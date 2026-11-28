@@ -245,7 +245,7 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 				// its type, as in kotlinc.
 				c.errorf(x.P, "UNINITIALIZED_PARAMETER", "parameter '%s' is uninitialized here", x.Name)
 				return c.uninitParams[i].Sym.Type
-			} else {
+			} else if !c.unseenTop(x.P, x.Name, false) {
 				c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 			}
 			return types.InvalidType
@@ -3015,6 +3015,20 @@ func (c *Checker) unsafeCallResult(x *syntax.Call, rt types.Type, name string) t
 }
 
 func (c *Checker) member(x *syntax.Member) types.Type {
+	n := len(c.errs)
+	t := c.member1(x)
+	if len(c.errs) > n {
+		if e := c.errs[n]; e.Name == "UNRESOLVED_REFERENCE" && e.Pos == x.P && strings.HasPrefix(e.Msg, "unresolved reference: ") {
+			if cls := c.classRef(x); cls != nil && !cls.Object {
+				// A.B, of a class B without a companion, as K2 has it.
+				e.Name, e.Msg = "NO_COMPANION_OBJECT", "class '"+cls.DisplayName()+"' cannot be used as a value"
+			}
+		}
+	}
+	return t
+}
+
+func (c *Checker) member1(x *syntax.Member) types.Type {
 	if cl, ok := x.X.(*syntax.ClassLit); ok && x.Name == "java" && !x.Safe {
 		// X::class.java is the Java class, without a KClass.
 		t := c.classLit(cl, true)
@@ -3269,6 +3283,14 @@ func (c *Checker) memberOn(x *syntax.Member, xt types.Type) types.Type {
 		if t, found = c.extProp(x, rt); !found {
 			if t, ok := c.unstableMember(x); ok {
 				return t
+			}
+			if t, ok := c.invisibleMemberProp(x, rt); ok {
+				return t
+			}
+			if c.assignTarget != x && c.hasFun(rt, x.Name, &syntax.Call{P: x.P, Fun: x}) {
+				// K2 resolves x.f as the call x.f() of a function f.
+				c.errorf(x.P, "FUNCTION_CALL_EXPECTED", "function invocation '%s()' expected", x.Name)
+				return types.InvalidType
 			}
 			c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 		}
@@ -3819,7 +3841,9 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			c.args(x, nil)
 			return types.InvalidType
 		}
-		c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
+		if !c.unseenTop(fn.P, name, true) {
+			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
+		}
 		c.args(x, nil)
 		return types.InvalidType
 

@@ -907,8 +907,13 @@ type ClassSym struct {
 	// name and parameter count, or "prop " and a property's name, whether
 	// the class declares them abstract.
 	InvisibleMembers map[string]bool
-	Final            bool // can't be subclassed
-	Private          bool // not public
+	// Unseen are the private and internal members of a class of another
+	// module, by "fun " or "prop " and name: whether each is internal,
+	// else private. Only errors use them, as kotlinc reports a use of one
+	// as INVISIBLE_REFERENCE, not UNRESOLVED_REFERENCE.
+	Unseen  map[string]bool
+	Final   bool // can't be subclassed
+	Private bool // not public
 	// PackagePrivate is set, with Private, on a Java class of package
 	// visibility, which only code in its package sees, as its
 	// package-private members.
