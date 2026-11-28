@@ -465,7 +465,8 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 				ok = false
 				continue
 			}
-			var array syntax.Pos // that of arrayOf(a, b) or [a, b], whose elements these are
+			var namedSingle syntax.Expr // v = x, for a vararg v
+			var array syntax.Pos        // that of arrayOf(a, b) or [a, b], whose elements these are
 			if arg.array && !v.Vararg && val.Array {
 				array = arg.pos
 			}
@@ -483,9 +484,9 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 					elems = inner
 				} else if _, spread := elems[0].(*syntax.Spread); !spread {
 					if v.Vararg {
-						// K2 reports both.
-						c.errorf(elems[0].Pos(), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: a single value is passed, but %s was expected", t)
-						c.errorf(elems[0].Pos(), "ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_ANNOTATION_ERROR", "assigning single elements to varargs in named form is prohibited")
+						// Unless it is an array, which isn't constant
+						// (namedSingle), K2 reports both.
+						namedSingle = elems[0]
 					} else {
 						c.errorf(elems[0].Pos(), "ANNOTATION_ARGUMENT_MUST_BE_CONST", "argument type mismatch: a single value is passed, but %s was expected", t)
 					}
@@ -498,11 +499,40 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 			nonConst := false
 			for _, x := range elems {
 				n := len(c.errs)
-				e, eok := c.annotationElem(x, elem)
+				var e syntax.AnnotationElem
+				var eok bool
+				if sp, spread := x.(*syntax.Spread); spread {
+					// *a, of an array a that isn't arrayOf(…): an array,
+					// not an element, which isn't constant.
+					e, eok = c.annotationElem(sp.X, t)
+				} else {
+					e, eok = c.annotationElem(x, elem)
+				}
+				if x == namedSingle {
+					mismatch, others := false, false
+					for _, err := range c.errs[n:] {
+						switch {
+						case err.Name == "ARGUMENT_TYPE_MISMATCH" && err.Pos == x.Pos():
+							mismatch = true
+						case err.Msg != nonConstArgMsg && !nonConstArgNames[err.Name]:
+							others = true
+						}
+					}
+					if xt := x.Type(); xt.K == types.Class && xt.C.Array && c.subtype(xt, t) && mismatch && !others {
+						// v = a, of an array a: it isn't constant.
+						c.errs = c.errs[:n]
+						name, msg := nonConstArgError(x)
+						c.errorf(x.Pos(), name, "%s", msg)
+					} else {
+						c.errorf(x.Pos(), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: a single value is passed, but %s was expected", t)
+						c.errorf(x.Pos(), "ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_ANNOTATION_ERROR", "assigning single elements to varargs in named form is prohibited")
+					}
+					eok = false
+				}
 				ok = ok && eok
 				val.Elems = append(val.Elems, e)
 				for _, err := range c.errs[n:] {
-					if err.Msg == nonConstArgMsg || err.Name == "NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION" {
+					if err.Msg == nonConstArgMsg || nonConstArgNames[err.Name] {
 						// Of KClasses, only a class literal's, T::class,
 						// not ""::class or a val's, which kotlinc
 						// reports as not being class literals.
@@ -736,6 +766,14 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 	}
 	before := len(c.errs)
 	vt := c.value(x, t)
+	// An error inside x, after its start, hides its constness, but not
+	// one of a class literal's class.
+	inner := false
+	if _, lit := x.(*syntax.ClassLit); !lit {
+		for _, e := range c.errs[before:] {
+			inner = inner || e.Pos != syntax.StartPos(x)
+		}
+	}
 	c.assignable(vt, t, x.Pos(), "ARGUMENT_TYPE_MISMATCH")
 	// The post-pass over the code doesn't enter annotations: their
 	// arguments' warnings, which don't depend on smart casts, are
@@ -747,11 +785,14 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 		}
 		return true
 	})
-	if len(c.errs) == before {
-		if bad := c.nonConst(x); bad != nil && nonConstRef(bad) {
-			c.errorf(bad.Pos(), "NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "only 'const val' can be used in constant expressions")
-		} else if bad != nil {
-			c.errorf(bad.Pos(), "ANNOTATION_ARGUMENT_MUST_BE_CONST", nonConstArgMsg)
+	// Whatever else is wrong with it, as kotlinc: a val of another
+	// type, or one read before the instance exists, or a call or class
+	// literal that doesn't resolve. nonConst takes a name that doesn't
+	// resolve for a constant, whose error is enough.
+	if !inner {
+		if bad := c.nonConst(x); bad != nil {
+			name, msg := nonConstArgError(bad)
+			c.errorf(bad.Pos(), name, "%s", msg)
 		} else if lit, ok := x.(*syntax.ClassLit); ok && vt.K == types.Invalid {
 			// A::class of a typealias of an unresolved class, whose
 			// error is the alias's: kotlinc has no class to write.
@@ -770,6 +811,39 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 // nonConstArgMsg is the error of an annotation's argument that isn't a
 // constant.
 const nonConstArgMsg = "annotation argument must be a compile-time constant"
+
+// nonConstArgError returns the error, name and message, of bad, the part
+// of an annotation's argument that nonConst found isn't constant, as
+// kotlinc names it by what bad is: a class literal of a type parameter or
+// of an expression, another KClass or enum value, or a val that isn't
+// const.
+func nonConstArgError(bad syntax.Expr) (string, string) {
+	if lit, ok := bad.(*syntax.ClassLit); ok {
+		if !lit.Bound || lit.X != nil && lit.X.Type().IsParam() {
+			return "ANNOTATION_ARGUMENT_KCLASS_LITERAL_OF_TYPE_PARAMETER_ERROR", "type parameter in class literal is deprecated in an annotation argument"
+		}
+		return "ANNOTATION_ARGUMENT_MUST_BE_KCLASS_LITERAL", "an annotation argument must be a class literal (T::class)"
+	}
+	if nonConstRef(bad) {
+		return "NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "only 'const val' can be used in constant expressions"
+	}
+	switch t := bad.Type(); {
+	case t.K != types.Class || t.N:
+	case t.C.Name == "kotlin/reflect/KClass":
+		return "ANNOTATION_ARGUMENT_MUST_BE_KCLASS_LITERAL", "an annotation argument must be a class literal (T::class)"
+	case t.C.Entries != nil:
+		return "ANNOTATION_ARGUMENT_MUST_BE_ENUM_CONST", "an enum annotation argument must be an enum constant"
+	}
+	return "ANNOTATION_ARGUMENT_MUST_BE_CONST", nonConstArgMsg
+}
+
+// nonConstArgNames are the names of nonConstArgError's errors.
+var nonConstArgNames = map[string]bool{
+	"ANNOTATION_ARGUMENT_KCLASS_LITERAL_OF_TYPE_PARAMETER_ERROR": true,
+	"ANNOTATION_ARGUMENT_MUST_BE_KCLASS_LITERAL":                 true,
+	"NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION":                  true,
+	"ANNOTATION_ARGUMENT_MUST_BE_ENUM_CONST":                     true,
+}
 
 // declAnnotations checks the annotations of declaration d, in class owner
 // (nil at top level), and of its parameters, accessors and members.

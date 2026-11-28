@@ -4027,6 +4027,9 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			id := &syntax.Ident{Name: fn.Name}
 			id.P = fn.P
 			x.Fun, x.Args = id, append([]syntax.Expr{fn.X}, x.Args...)
+			if x.Names != nil {
+				x.Names = append([]string{""}, x.Names...)
+			}
 			return c.invoke(x, want, sink)
 		}
 		rw := noWant
