@@ -106,7 +106,9 @@ type lowerer struct {
 	errorIDs []psi.NodeID
 
 	annotated map[any][]syntax.Annotation
-	anonFuns  int
+	// propTypeArgs are File.PropTypeArgs.
+	propTypeArgs map[syntax.Expr]syntax.Pos
+	anonFuns     int
 
 	// hoisted are the ANNOTATED_EXPRESSIONs whose annotations were
 	// lowered as their statement's.
@@ -241,6 +243,7 @@ func lowerFile(s *psi.Snapshot, recovering, signatures bool) (*syntax.File, *Pro
 	f.SuppressShadowed = l.suppressShadowed
 	f.SuppressDSL = l.suppressDSL
 	f.Annotated = l.annotated
+	f.PropTypeArgs = l.propTypeArgs
 	syntax.FinishFile(f, l.path)
 	return f, &Provenance{l.prov, l.annots, l.negated}, l.errs
 }

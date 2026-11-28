@@ -130,6 +130,9 @@ type lowered struct {
 	errs   []*syntax.Error
 	broken bool         // lowered recovering from syntax errors
 	lines  map[int]bool // lines with syntax errors
+	// syntax are the syntax errors whose lines' checker errors are left
+	// out (syntax.ErrorLines).
+	syntax syntax.ErrorLines
 	// lost is set if lowering may have left out a declaration, rather
 	// than statements of a closed body: the other files were checked
 	// without it.
@@ -143,16 +146,23 @@ type lowered struct {
 
 // lowerSnapshot lowers s, recovering from its syntax errors as kotlinc
 // does.
-func lowerSnapshot(s *psi.Snapshot) lowered {
-	var lw lowered
+func lowerSnapshot(s *psi.Snapshot) (lw lowered) {
+	var at []syntax.Pos
 	for _, d := range s.Diagnostics() {
-		if line, _, err := s.Position(d.Range.Start); err == nil {
+		if line, col, err := s.Position(d.Range.Start); err == nil {
 			if lw.lines == nil {
 				lw.lines = map[int]bool{}
 			}
 			lw.lines[line] = true
+			at = append(at, syntax.Pos{Line: line, Col: col})
 		}
 	}
+	defer func() {
+		for _, e := range lw.errs {
+			at = append(at, e.Pos)
+		}
+		lw.syntax = syntax.NewErrorLines(lw.file, at)
+	}()
 	var errs []*syntax.Error
 	if len(s.Diagnostics()) == 0 {
 		lw.file, lw.prov, errs = lowerSafely(s, false)
@@ -453,7 +463,7 @@ func (l *Library) run(ctx context.Context, snaps []*psi.Snapshot, opts Options, 
 			}
 			continue
 		}
-		if unchecked(i) || !e.IsWarning() && low[i].lines[e.Pos.Line] || lostWarning(low[i].file, e) {
+		if unchecked(i) || !e.IsWarning() && low[i].syntax.Hides(e.Pos) || lostWarning(low[i].file, e) {
 			continue
 		}
 		perFile[i] = append(perFile[i], checkerDiag(snaps[i].Path(), e))

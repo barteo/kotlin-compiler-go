@@ -508,7 +508,7 @@ func (l *Library) incremental(ctx context.Context, snaps []*psi.Snapshot, opts O
 		if !found || !dirty[i] {
 			return nil, nil, false, whole("error of an unchecked file") // not a checked file's
 		}
-		if !e.IsWarning() && low[i].lines[e.Pos.Line] || lostWarning(low[i].file, e) {
+		if !e.IsWarning() && low[i].syntax.Hides(e.Pos) || lostWarning(low[i].file, e) {
 			continue
 		}
 		diags[i] = append(diags[i], checkerDiag(snaps[i].Path(), e))

@@ -2055,7 +2055,7 @@ func (c *Checker) declare() {
 			}
 		case *syntax.ClassDecl:
 			_, dup := c.pkg.Classes[d.Name]
-			dup = (dup || c.pkg.Aliases[d.Name] != nil) && d.Name != "<no name provided>"
+			dup = (dup || c.pkg.Aliases[d.Name] != nil) && d.Name != noName
 			if dup {
 				c.errorf(d.P, "CLASSIFIER_REDECLARATION", "redeclaration: class %s", d.Name)
 			}
@@ -2186,7 +2186,7 @@ func (c *Checker) declareClass(d *syntax.ClassDecl, name string, outer *types.Cl
 			c.declareClass(md, name+"$"+md.Name, sym)
 			continue
 		}
-		if _, dup := sym.Nested[md.Name]; (dup || sym.Aliases[md.Name] != nil) && md.Name != "<no name provided>" {
+		if _, dup := sym.Nested[md.Name]; (dup || sym.Aliases[md.Name] != nil) && md.Name != noName {
 			c.errorf(md.P, "REDECLARATION", "redeclaration: class %s", md.Name)
 		}
 		n := c.declareClass(md, name+"$"+md.Name, sym)

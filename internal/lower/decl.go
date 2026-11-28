@@ -191,7 +191,13 @@ func (l *lowerer) fun(n psi.NodeRef) *syntax.FunDecl {
 		return fd
 	}
 	if !seenName {
-		l.fail(child(n, psi.KindVALUE_PARAMETER_LIST), "expected a name")
+		if !l.recovering || !has(n, psi.KindVALUE_PARAMETER_LIST) {
+			l.fail(child(n, psi.KindVALUE_PARAMETER_LIST), "expected a name")
+		}
+		// fun () {} where a declaration is expected: as kotlinc, an
+		// error, and a function no name refers to.
+		fd.Name = NoNameProvided
+		l.errorLater(fd.P, "function declaration must have a name")
 	}
 	if fd.Params == nil && !has(n, psi.KindVALUE_PARAMETER_LIST) {
 		l.fail(n, "expected '('")

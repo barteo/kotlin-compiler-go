@@ -38,7 +38,7 @@ func (c *Checker) shadowWarnings() {
 func (c *Checker) extShadowed(d syntax.Decl) {
 	switch d := d.(type) {
 	case *syntax.FunDecl:
-		if d.Recv == nil || d.Sym == nil || !d.Sym.Ext || d.Generated || d.Name == "" {
+		if d.Recv == nil || d.Sym == nil || !d.Sym.Ext || d.Generated || d.Name == "" || d.Name == noName {
 			return
 		}
 		if !c.shadowable(&d.Modifiers, d.Sym.Recv) {

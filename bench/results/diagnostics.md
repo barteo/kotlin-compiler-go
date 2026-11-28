@@ -122,61 +122,61 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 ### Errors by name
 
-kc reports 19007 of the 22025 expected errors (86.3%) on their lines under kotlinc's names, and 2903 (13.2% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 19177 of the 22025 expected errors (87.1%) on their lines under kotlinc's names, and 2733 (12.5% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
 The diagnostics kc reports most often under other names:
 
 | Diagnostic | Expected | Reported | Named | Other name |
 |:---|---:|---:|---:|---:|
-| `ARGUMENT_TYPE_MISMATCH` | 1491 | 1472 | 1207 | 265 |
-| `UNRESOLVED_REFERENCE` | 2553 | 2525 | 2294 | 231 |
+| `ARGUMENT_TYPE_MISMATCH` | 1491 | 1472 | 1212 | 260 |
+| `UNRESOLVED_REFERENCE` | 2553 | 2525 | 2315 | 210 |
 | `INVISIBLE_REFERENCE` | 525 | 523 | 391 | 132 |
 | `CANNOT_INFER_PARAMETER_TYPE` | 635 | 630 | 510 | 120 |
 | `INAPPLICABLE_CANDIDATE` | 127 | 127 | 8 | 119 |
 | `SMARTCAST_IMPOSSIBLE` | 183 | 183 | 68 | 115 |
-| `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 251 | 244 | 140 | 104 |
-| `WRONG_MODIFIER_TARGET` | 375 | 375 | 281 | 94 |
+| `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 251 | 244 | 142 | 102 |
+| `WRONG_MODIFIER_TARGET` | 375 | 375 | 286 | 89 |
 | `NONE_APPLICABLE` | 150 | 150 | 62 | 88 |
-| `NO_VALUE_FOR_PARAMETER` | 175 | 174 | 102 | 72 |
+| `NO_VALUE_FOR_PARAMETER` | 175 | 174 | 106 | 68 |
 | `DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE` | 45 | 45 | 0 | 45 |
 | `ANNOTATION_ARGUMENT_MUST_BE_CONST` | 224 | 222 | 182 | 40 |
-| `RETURN_TYPE_MISMATCH` | 418 | 413 | 373 | 40 |
 | `NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION` | 96 | 96 | 58 | 38 |
-| `EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS` | 37 | 37 | 0 | 37 |
 | `INITIALIZER_TYPE_MISMATCH` | 428 | 426 | 389 | 37 |
+| `RETURN_TYPE_MISMATCH` | 418 | 413 | 376 | 37 |
 | `INCOMPATIBLE_MODIFIERS` | 74 | 74 | 43 | 31 |
-| `FUNCTION_CALL_EXPECTED` | 29 | 29 | 0 | 29 |
-| `UNSUPPORTED` | 233 | 232 | 204 | 28 |
+| `FUNCTION_CALL_EXPECTED` | 29 | 29 | 1 | 28 |
 | `ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_FUNCTION_ERROR` | 27 | 27 | 0 | 27 |
-| `NO_COMPANION_OBJECT` | 53 | 53 | 30 | 23 |
+| `UNSUPPORTED` | 233 | 232 | 205 | 27 |
 | `INACCESSIBLE_OUTER_CLASS_RECEIVER` | 40 | 40 | 18 | 22 |
-| `TOO_MANY_ARGUMENTS` | 118 | 118 | 96 | 22 |
 | `WRONG_NUMBER_OF_TYPE_ARGUMENTS` | 163 | 161 | 140 | 21 |
 | `INSTANCE_ACCESS_BEFORE_SUPER_CALL` | 116 | 116 | 96 | 20 |
+| `TOO_MANY_ARGUMENTS` | 118 | 118 | 98 | 20 |
 | `TYPE_MISMATCH` | 33 | 31 | 11 | 20 |
+| `NO_COMPANION_OBJECT` | 53 | 53 | 34 | 19 |
 | `SUPERTYPE_INITIALIZED_IN_INTERFACE` | 18 | 18 | 0 | 18 |
 | `CANNOT_INFER_VALUE_PARAMETER_TYPE` | 91 | 91 | 74 | 17 |
-| `FUNCTION_DECLARATION_WITH_NO_NAME` | 17 | 17 | 0 | 17 |
 | `OVERLOAD_RESOLUTION_AMBIGUITY` | 159 | 157 | 140 | 17 |
-| `ILLEGAL_SELECTOR` | 15 | 15 | 0 | 15 |
 | `MEMBER_PROJECTED_OUT` | 50 | 48 | 33 | 15 |
-| `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` | 87 | 87 | 72 | 15 |
 | `ASSIGNMENT_TYPE_MISMATCH` | 114 | 113 | 99 | 14 |
 | `KOTLIN_ACTUAL_ANNOTATION_HAS_NO_EFFECT_IN_KOTLIN` | 14 | 14 | 0 | 14 |
 | `NAMED_PARAMETER_NOT_FOUND` | 29 | 29 | 15 | 14 |
 | `NULL_FOR_NONNULL_TYPE` | 155 | 154 | 140 | 14 |
 | `DELEGATE_SPECIAL_FUNCTION_MISSING` | 15 | 15 | 2 | 13 |
 | `PROPERTY_INITIALIZER_NO_BACKING_FIELD` | 32 | 32 | 19 | 13 |
+| `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` | 87 | 87 | 74 | 13 |
+| `EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS` | 37 | 37 | 25 | 12 |
 | `PRIVATE_TYPE_USED_IN_NON_PRIVATE_INLINE_FUNCTION_ERROR` | 12 | 12 | 0 | 12 |
+| `PROTECTED_CONSTRUCTOR_NOT_IN_SUPER_CALL` | 12 | 12 | 0 | 12 |
+| `RETURN_NOT_ALLOWED` | 63 | 62 | 50 | 12 |
 
 What kc reports instead, by the expected error and kc's names of the errors on its line (`-` for an error kc doesn't name):
 
 | Expected | kc | Count |
 |:---|:---|---:|
-| `UNRESOLVED_REFERENCE` | `SYNTAX` | 110 |
 | `INVISIBLE_REFERENCE` | `UNRESOLVED_REFERENCE` | 97 |
+| `UNRESOLVED_REFERENCE` | `SYNTAX` | 87 |
 | `SMARTCAST_IMPOSSIBLE` | `UNSAFE_CALL` | 69 |
-| `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | `UNRESOLVED_REFERENCE` | 55 |
+| `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | `UNRESOLVED_REFERENCE` | 53 |
 | `CANNOT_INFER_PARAMETER_TYPE` | `UPPER_BOUND_VIOLATED` | 39 |
 | `INAPPLICABLE_CANDIDATE` | `ARGUMENT_TYPE_MISMATCH` | 39 |
 | `SMARTCAST_IMPOSSIBLE` | `UNRESOLVED_REFERENCE` | 39 |
@@ -184,24 +184,20 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `ARGUMENT_TYPE_MISMATCH` | `UPPER_BOUND_VIOLATED` | 35 |
 | `ARGUMENT_TYPE_MISMATCH` | `TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR` | 31 |
 | `NONE_APPLICABLE` | `UNRESOLVED_REFERENCE` | 31 |
-| `EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS` | `SYNTAX` | 30 |
-| `CANNOT_INFER_PARAMETER_TYPE` | `UNRESOLVED_REFERENCE` | 25 |
 | `ARGUMENT_TYPE_MISMATCH` | `CANNOT_INFER_PARAMETER_TYPE` | 23 |
+| `CANNOT_INFER_PARAMETER_TYPE` | `UNRESOLVED_REFERENCE` | 23 |
 | `UNRESOLVED_REFERENCE` | `FUNCTION_EXPECTED` | 22 |
 | `ARGUMENT_TYPE_MISMATCH` | `UNRESOLVED_REFERENCE` | 21 |
 | `ARGUMENT_TYPE_MISMATCH` | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 21 |
 | `ARGUMENT_TYPE_MISMATCH` | `NONE_APPLICABLE` | 20 |
+| `FUNCTION_CALL_EXPECTED` | `UNRESOLVED_REFERENCE` | 20 |
 | `ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_FUNCTION_ERROR` | `ARGUMENT_TYPE_MISMATCH` | 19 |
-| `FUNCTION_CALL_EXPECTED` | `UNRESOLVED_REFERENCE` | 19 |
 | `UNSUPPORTED` | `UNRESOLVED_REFERENCE` | 19 |
 | `WRONG_MODIFIER_TARGET` | `MUST_BE_INITIALIZED_OR_BE_ABSTRACT` | 19 |
 | `WRONG_MODIFIER_TARGET` | `UNRESOLVED_REFERENCE` | 19 |
 | `ARGUMENT_TYPE_MISMATCH` | `RETURN_TYPE_MISMATCH` | 18 |
-| `NO_VALUE_FOR_PARAMETER` | `SYNTAX` | 18 |
-| `FUNCTION_DECLARATION_WITH_NO_NAME` | `SYNTAX` | 17 |
 | `INCOMPATIBLE_MODIFIERS` | `WRONG_MODIFIER_TARGET` | 16 |
 | `NO_COMPANION_OBJECT` | `UNRESOLVED_REFERENCE` | 16 |
-| `ILLEGAL_SELECTOR` | `SYNTAX` | 15 |
 | `ANNOTATION_ARGUMENT_MUST_BE_CONST` | `ARGUMENT_TYPE_MISMATCH` | 14 |
 | `ANNOTATION_ARGUMENT_MUST_BE_CONST` | `UNRESOLVED_REFERENCE` | 14 |
 | `ARGUMENT_TYPE_MISMATCH` | `NULL_FOR_NONNULL_TYPE` | 14 |
@@ -211,9 +207,13 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `ARGUMENT_TYPE_MISMATCH` | `NO_VALUE_FOR_PARAMETER` | 13 |
 | `INITIALIZER_TYPE_MISMATCH` | `ARGUMENT_TYPE_MISMATCH` | 12 |
 | `PRIVATE_TYPE_USED_IN_NON_PRIVATE_INLINE_FUNCTION_ERROR` | `-` | 12 |
-| `ANONYMOUS_FUNCTION_WITH_NAME` | `SYNTAX` | 11 |
+| `TYPE_PARAMETER_IS_NOT_AN_EXPRESSION` | `UNRESOLVED_REFERENCE` | 12 |
 | `INAPPLICABLE_TARGET_ON_PROPERTY` | `WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET` | 11 |
-| *731 more* | | |
+| `NO_VALUE_FOR_PARAMETER` | `NAMED_ARGUMENTS_NOT_ALLOWED` | 11 |
+| `OVERLOAD_RESOLUTION_AMBIGUITY` | `CANNOT_INFER_PARAMETER_TYPE` | 11 |
+| `PROPERTY_INITIALIZER_NO_BACKING_FIELD` | `WRONG_MODIFIER_TARGET` | 11 |
+| `WRONG_NUMBER_OF_TYPE_ARGUMENTS` | `TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED` | 11 |
+| *724 more* | | |
 
 ## Errors kotlinc doesn't report
 
@@ -238,7 +238,6 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | `TYPE_PARAMETER_AS_REIFIED` | 6 |
 | `CANNOT_INFER_VALUE_PARAMETER_TYPE` | 5 |
 | `MEMBER_PROJECTED_OUT` | 5 |
-| `SYNTAX` | 5 |
 | `UPPER_BOUND_VIOLATED` | 5 |
 | `BREAK_OR_CONTINUE_JUMPS_ACROSS_FUNCTION_BOUNDARY` | 4 |
 | `CAPTURED_VAL_INITIALIZATION` | 4 |
@@ -251,6 +250,7 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | `INFIX_MODIFIER_REQUIRED` | 3 |
 | `NAMED_ARGUMENTS_NOT_ALLOWED` | 3 |
 | `NO_VALUE_FOR_PARAMETER` | 3 |
+| `SYNTAX` | 3 |
 | *43 more* | |
 
 ## Unsupported features
@@ -263,7 +263,7 @@ At each step, the feature that unblocks the most tests given the ones before it.
 
 ## Warnings
 
-Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 3600 of the 3667 warnings the tests expect (98.2%) on their lines, and 14 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
+Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 3600 of the 3667 warnings the tests expect (98.2%) on their lines, and 20 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
 
 Of the 127 warnings kc reports, 95 are on every line the tests expect them and nowhere else; the table lists the other 32.
 
@@ -284,7 +284,7 @@ Of the 127 warnings kc reports, 95 are on every line the tests expect them and n
 | `PLATFORM_CLASS_MAPPED_TO_KOTLIN` | 62 | 60 | 0 |
 | `USELESS_ELVIS` | 44 | 43 | 0 |
 | `NO_REFLECTION_IN_CLASS_PATH` | 36 | 36 | 1 |
-| `UNUSED_VARIABLE` | 35 | 35 | 3 |
+| `UNUSED_VARIABLE` | 35 | 35 | 9 |
 | `ASSIGNED_VALUE_IS_NEVER_READ` | 32 | 30 | 0 |
 | `WRONG_NUMBER_OF_TYPE_ARGUMENTS_WARNING` | 31 | 30 | 0 |
 | `REDUNDANT_ELSE_IN_WHEN` | 26 | 24 | 0 |

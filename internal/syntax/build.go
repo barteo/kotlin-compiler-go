@@ -435,7 +435,7 @@ func NoContexts(m *Modifiers, what string, r Reporter) {
 // be.
 func CheckLocalFun(fd *FunDecl, r Reporter) {
 	if fd.Body == nil && fd.ExprBody == nil && !fd.External {
-		r.Fail(fd.P, "a local function must have a body")
+		r.Later(fd.P, "a local function must have a body")
 	}
 }
 

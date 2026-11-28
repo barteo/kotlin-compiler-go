@@ -2234,10 +2234,12 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee) {
 		c.errorf(p, diag, "no function '%s' takes %d arguments", name, len(x.Args))
 	}
 	excess, vararg := excessArg(x, cands)
-	if excess < 0 && slices.ContainsFunc(x.Args, syntax.IsInvalid) {
-		// f( cut short by a syntax error: as kotlinc, whose candidates
-		// aren't inapplicable to an argument of no type, the arguments
-		// missing after it aren't reported.
+	if excess < 0 && len(x.Args) > 0 && syntax.IsInvalid(x.Args[len(x.Args)-1]) {
+		// f(a, cut short by a syntax error: as kotlinc, whose
+		// candidates aren't inapplicable to an argument of no type, the
+		// arguments missing after it aren't reported. An empty argument
+		// before others, f(, b), is an argument of no type, which
+		// doesn't stop kotlinc reporting those missing after them.
 		return
 	}
 	switch {
