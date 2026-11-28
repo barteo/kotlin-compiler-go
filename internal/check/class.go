@@ -115,6 +115,10 @@ func (c *Checker) resolveSupertypes() {
 func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map[*types.ClassSym]bool) types.Type {
 	cls := cd.Sym
 	t := c.resolveType(st.Type)
+	if cd.Interface && st.Call != nil {
+		// As in K2, besides what is wrong with the supertype itself.
+		c.errorf(st.Type.P, "SUPERTYPE_INITIALIZED_IN_INTERFACE", "an interface cannot initialize a supertype")
+	}
 	switch {
 	case t.K == types.Invalid:
 		if c.errorSupers == nil {

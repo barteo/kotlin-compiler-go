@@ -1,0 +1,95 @@
+package check
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/barteo/kotlin-compiler-go/internal/classpath"
+	"github.com/barteo/kotlin-compiler-go/internal/syntax"
+)
+
+// checkErrorNames checks src against the standard library and returns its
+// errors, one "line:NAME" each, sorted.
+func checkErrorNames(t *testing.T, src string) []string {
+	t.Helper()
+	lib, err := classpath.FindStdlib()
+	if err != nil {
+		t.Skip(err)
+	}
+	jdk, err := classpath.FindJDK()
+	if err != nil {
+		t.Skip(err)
+	}
+	cp, err := classpath.Open(jdk, []string{lib})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, errs := syntax.Parse("t.kt", src)
+	if len(errs) > 0 {
+		t.Fatal(errs[0])
+	}
+	ds, err := CheckOptions(context.Background(), []*syntax.File{f}, NewLibrary(cp), 1, nil, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, d := range ds {
+		if !d.IsWarning() {
+			got = append(got, fmt.Sprintf("%d:%s", d.Pos.Line, d.Name))
+		}
+	}
+	sort.Strings(got)
+	return got
+}
+
+// TestErrorNames checks that errors carry the names kotlinc reports them
+// by, where kc once named them otherwise.
+func TestErrorNames(t *testing.T) {
+	for _, tc := range []struct {
+		name, src string
+		want      []string
+	}{
+		{"supertype initialized in interface", `
+interface A
+open class C
+interface B : A()
+interface D : C()
+`, []string{"4:NO_CONSTRUCTOR", "4:SUPERTYPE_INITIALIZED_IN_INTERFACE", "5:INTERFACE_WITH_SUPERCLASS", "5:SUPERTYPE_INITIALIZED_IN_INTERFACE"}},
+		{"type parameter as an expression", `
+fun use(a: Any) {}
+fun <T> f() {
+    use(T)
+    T()
+    T = ""
+    T.create()
+}
+`, []string{"4:TYPE_PARAMETER_IS_NOT_AN_EXPRESSION", "5:TYPE_PARAMETER_IS_NOT_AN_EXPRESSION", "6:TYPE_PARAMETER_IS_NOT_AN_EXPRESSION", "6:VARIABLE_EXPECTED",
+			"7:TYPE_PARAMETER_ON_LHS_OF_DOT", "7:UNRESOLVED_REFERENCE"}},
+		{"protected constructor outside a super call", `
+open class A protected constructor(x: Int) {
+    public constructor(x: Double) : this(3)
+}
+open class P private constructor(x: Int) {
+    constructor(x: Double) : this(1)
+}
+class B : A(1) {
+    fun f() {
+        A(1)
+        A(5.0)
+        P(1)
+    }
+}
+`, []string{"10:PROTECTED_CONSTRUCTOR_NOT_IN_SUPER_CALL", "12:INVISIBLE_REFERENCE"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := checkErrorNames(t, tc.src)
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("got %s, want %s", strings.Join(got, " "), strings.Join(tc.want, " "))
+			}
+		})
+	}
+}

@@ -183,7 +183,10 @@ type loopCtx struct {
 
 // Checker checks one file. Only one goroutine uses a Checker at a time.
 type Checker struct {
-	u *Universe
+	// dotRecv is the member expression whose receiver is being checked,
+	// for the errors of a type parameter on the left of its dot.
+	dotRecv *syntax.Member
+	u       *Universe
 	// superCallNoPrimary are the classes without a primary constructor
 	// whose supertype is initialized (reported, and the call dropped):
 	// kotlinc's class still has a primary constructor without
@@ -1130,9 +1133,9 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 
 // backendErrorPrefixes start the messages of the errors that kotlinc's
 // JVM backend reports (JvmBackendErrors): CONFLICTING_JVM_DECLARATIONS,
-// CONFLICTING_INHERITED_JVM_DECLARATIONS, ACCIDENTAL_OVERRIDE and
-// DUPLICATE_CLASS_NAMES.
-var backendErrorPrefixes = []string{"platform declaration clash", "inherited platform declarations clash", "accidental override", "duplicate JVM class name"}
+// CONFLICTING_INHERITED_JVM_DECLARATIONS, ACCIDENTAL_OVERRIDE,
+// DUPLICATE_CLASS_NAMES and PRIVATE_TYPE_USED_IN_NON_PRIVATE_INLINE_FUNCTION_ERROR.
+var backendErrorPrefixes = []string{"platform declaration clash", "inherited platform declarations clash", "accidental override", "duplicate JVM class name", "private type '"}
 
 // dropBackendErrors returns a module's errors without those of kotlinc's
 // JVM backend if there are others: kotlinc doesn't run its backend on a

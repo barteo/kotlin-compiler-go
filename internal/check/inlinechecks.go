@@ -582,7 +582,7 @@ func (c *Checker) privateTypesInlined(d *syntax.FunDecl) {
 			return true
 		}
 		if k := usesPrivateClass(g); k != nil {
-			c.errorf(x.P, "", "private type '%s' is used in non-private inline function '%s' through '%s'", k.Name, d.Name, g.Name)
+			c.errorf(x.P, "PRIVATE_TYPE_USED_IN_NON_PRIVATE_INLINE_FUNCTION_ERROR", "private type '%s' is used in non-private inline function '%s' through '%s'", k.Name, d.Name, g.Name)
 		}
 		return true
 	}
