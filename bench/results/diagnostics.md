@@ -122,13 +122,13 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 ### Errors by name
 
-kc reports 19631 of the 22025 expected errors (89.1%) on their lines under kotlinc's names, and 2279 (10.4% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 19658 of the 22025 expected errors (89.3%) on their lines under kotlinc's names, and 2252 (10.3% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
 The diagnostics kc reports most often under other names:
 
 | Diagnostic | Expected | Reported | Named | Other name |
 |:---|---:|---:|---:|---:|
-| `ARGUMENT_TYPE_MISMATCH` | 1491 | 1472 | 1242 | 230 |
+| `ARGUMENT_TYPE_MISMATCH` | 1491 | 1472 | 1246 | 226 |
 | `UNRESOLVED_REFERENCE` | 2553 | 2525 | 2314 | 211 |
 | `CANNOT_INFER_PARAMETER_TYPE` | 635 | 630 | 540 | 90 |
 | `WRONG_MODIFIER_TARGET` | 375 | 375 | 286 | 89 |
@@ -143,7 +143,6 @@ The diagnostics kc reports most often under other names:
 | `INITIALIZER_TYPE_MISMATCH` | 428 | 426 | 389 | 37 |
 | `RETURN_TYPE_MISMATCH` | 418 | 413 | 376 | 37 |
 | `INCOMPATIBLE_MODIFIERS` | 74 | 74 | 43 | 31 |
-| `ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_FUNCTION_ERROR` | 27 | 27 | 0 | 27 |
 | `UNSUPPORTED` | 233 | 232 | 205 | 27 |
 | `INACCESSIBLE_OUTER_CLASS_RECEIVER` | 40 | 40 | 18 | 22 |
 | `WRONG_NUMBER_OF_TYPE_ARGUMENTS` | 163 | 161 | 140 | 21 |
@@ -168,6 +167,7 @@ The diagnostics kc reports most often under other names:
 | `UNSAFE_IMPLICIT_INVOKE_CALL` | 25 | 25 | 14 | 11 |
 | `WRONG_ANNOTATION_TARGET` | 403 | 403 | 392 | 11 |
 | `WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET` | 97 | 96 | 85 | 11 |
+| `ANNOTATION_ARGUMENT_MUST_BE_KCLASS_LITERAL` | 10 | 10 | 0 | 10 |
 
 What kc reports instead, by the expected error and kc's names of the errors on its line (`-` for an error kc doesn't name):
 
@@ -182,7 +182,6 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `ARGUMENT_TYPE_MISMATCH` | `CANNOT_INFER_PARAMETER_TYPE` | 23 |
 | `UNRESOLVED_REFERENCE` | `FUNCTION_EXPECTED` | 22 |
 | `ARGUMENT_TYPE_MISMATCH` | `NONE_APPLICABLE` | 20 |
-| `ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_FUNCTION_ERROR` | `ARGUMENT_TYPE_MISMATCH` | 19 |
 | `UNSUPPORTED` | `UNRESOLVED_REFERENCE` | 19 |
 | `WRONG_MODIFIER_TARGET` | `MUST_BE_INITIALIZED_OR_BE_ABSTRACT` | 19 |
 | `WRONG_MODIFIER_TARGET` | `UNRESOLVED_REFERENCE` | 19 |
@@ -213,7 +212,8 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `NAMED_PARAMETER_NOT_FOUND` | `NAMED_ARGUMENTS_NOT_ALLOWED` | 10 |
 | `NO_VALUE_FOR_PARAMETER` | `MIXING_NAMED_AND_POSITIONAL_ARGUMENTS` | 10 |
 | `TYPEALIAS_AS_CALLABLE_QUALIFIER_IN_IMPORT_ERROR` | `UNRESOLVED_IMPORT` | 10 |
-| *699 more* | | |
+| `TYPE_MISMATCH` | `ARGUMENT_TYPE_MISMATCH` | 10 |
+| *694 more* | | |
 
 ## Errors kotlinc doesn't report
 

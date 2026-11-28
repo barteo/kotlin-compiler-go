@@ -100,6 +100,16 @@ abstract class F {
 val g by box()
 `, []string{"8:DELEGATE_SPECIAL_FUNCTION_MISSING", "9:DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE", "11:ABSTRACT_DELEGATED_PROPERTY", "11:DELEGATE_SPECIAL_FUNCTION_MISSING",
 			"12:ABSTRACT_PROPERTY_WITHOUT_TYPE", "14:CANNOT_INFER_PARAMETER_TYPE", "14:DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE"}},
+		{"single element for a named vararg", `
+annotation class Ann(vararg val s: String)
+fun foo(vararg s: Int) {}
+@Ann(s = "x")
+fun test(i: IntArray) {
+    foo(s = 1)
+    foo(s = i)
+}
+`, []string{"4:ARGUMENT_TYPE_MISMATCH", "4:ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_ANNOTATION_ERROR",
+			"6:ARGUMENT_TYPE_MISMATCH", "6:ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_FUNCTION_ERROR"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)

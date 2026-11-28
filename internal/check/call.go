@@ -1524,7 +1524,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				c.errorf(syntax.StartPos(a), "ARGUMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", a.Type(), w)
 				continue
 			}
-			c.assignable(a.Type(), want, syntax.StartPos(a), projectedOut(x, &best.callee, i, want))
+			c.argAssignable(a.Type(), want, x, &best.callee, i)
 			c.javaVariance(f, best.param(i), a, s.finalArg(params[i]))
 			if best.param(i).Exact && c.subtype(a.Type(), want) && !c.subtype(want, a.Type()) {
 				// @Exact: the argument's type must be the parameter's.
@@ -2354,7 +2354,7 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 		c.samArgs(x, ts, func(i int) types.Type { return best.argType(i, x.Args) })
 		for i, t := range ts {
 			if ch, ok := x.Args[i].(*syntax.Checked); !ok || ch.SAM == nil {
-				c.assignable(t, best.argType(i, x.Args), syntax.StartPos(x.Args[i]), projectedOut(x, best, i, best.argType(i, x.Args)))
+				c.argAssignable(t, best.argType(i, x.Args), x, best, i)
 			}
 		}
 		if best.ext.K != types.Invalid {
@@ -3543,6 +3543,19 @@ func (c *Checker) ambiguousLambdas(x *syntax.Call) {
 // receiver whose projection made the parameter's type, a type parameter,
 // Nothing, as list.add(1) of a MutableList<out Number>; else
 // ARGUMENT_TYPE_MISMATCH.
+// argAssignable checks that argument i of call x, of type from, can be
+// passed as a want for callee cl's parameter. As in K2, a single element
+// passed for a vararg parameter in named form, f(xs = 1), is also
+// ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_FUNCTION_ERROR.
+func (c *Checker) argAssignable(from, want types.Type, x *syntax.Call, cl *callee, i int) {
+	a := x.Args[i]
+	n := len(c.errs)
+	c.assignable(from, want, syntax.StartPos(a), projectedOut(x, cl, i, want))
+	if len(c.errs) > n && cl.param(i).Vararg && i < len(cl.names) && cl.names[i] != "" && !isSpread(a) {
+		c.errorf(syntax.StartPos(a), "ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_FUNCTION_ERROR", "assigning single elements to varargs in named form is prohibited")
+	}
+}
+
 func projectedOut(x *syntax.Call, cl *callee, i int, want types.Type) string {
 	if m, ok := x.Fun.(*syntax.Member); ok && want.K == types.Nothing && !want.N && i < len(x.Args) && projectedCall(m.X, x.Args) {
 		if _, null := x.Args[i].(*syntax.NullLit); !null {
