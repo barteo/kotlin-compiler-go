@@ -117,6 +117,12 @@ type assignment struct {
 	// class's interface delegation kotlinc doesn't report.
 	delegated map[*types.VarSym]bool
 	inSupers  bool // walking the class's superclass call and delegates
+	// objectSuper is set while walking an object's superclass call, whose
+	// bare-name reads of the object's properties are reported as kotlinc
+	// does (INSTANCE_ACCESS_BEFORE_SUPER_CALL, by selfCalls), not as reads
+	// of uninitialized variables. A qualified Obj.x still is one.
+	objectSuper bool
+	bareMember  bool // walking a bare name's member expansion in objectSuper
 	// consts are those of inited that are const, which only another
 	// const's initializer (constInit) can read before they are assigned.
 	consts    map[*types.VarSym]bool
@@ -606,7 +612,7 @@ func (a *assignment) read(v *types.VarSym, p syntax.Pos, s *daState) {
 		}
 		return
 	}
-	if v == nil || !a.tracked(v) || s.def[v] || a.quiet > 0 || a.reported[p] || a.foreign > 0 {
+	if v == nil || !a.tracked(v) || s.def[v] || a.quiet > 0 || a.reported[p] || a.foreign > 0 || a.bareMember {
 		return // in dead code too, as kotlinc
 	}
 	if (v.Kind == types.Prop || v.Kind == types.Global) && a.lambdas > 0 {
@@ -859,11 +865,16 @@ func (a *assignment) expr(x syntax.Expr, s *daState) {
 			a.companion(x.P)
 		}
 		if x.Sym == nil && x.Member != nil {
+			bare := a.bareMember
+			a.bareMember = a.objectSuper
 			a.expr(x.Member, s) // a member of an outer class or an object
+			a.bareMember = bare
 			break
 		}
 		a.entry(x.Sym, x.P)
-		a.read(x.Sym, x.P, s)
+		if !a.objectSuper {
+			a.read(x.Sym, x.P, s)
+		}
 	case *syntax.StringLit:
 		for _, p := range x.Parts {
 			a.expr(p.X, s)
@@ -1224,9 +1235,11 @@ func (a *assignment) supers(d *syntax.ClassDecl, s *daState) {
 		a.inSupers = false
 	}
 	if call != nil {
+		a.objectSuper = d.Object
 		for _, arg := range call.Args {
 			a.expr(arg, s)
 		}
+		a.objectSuper = false
 	}
 }
 

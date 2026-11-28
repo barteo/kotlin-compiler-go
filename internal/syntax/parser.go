@@ -1139,10 +1139,10 @@ func (p *parser) parseTypeArgs() []*TypeArg {
 			a.Variance = types.Star
 		default:
 			a.Variance = p.variance()
-			if t := p.tok(); t.Kind == IDENT && t.Text == "_" && !t.Quoted && a.Variance == types.Inv {
+			a.Type = p.parseType()
+			if last := p.toks[p.i-1]; a.Variance == types.Inv && UnderscoreType(a.Type, last.Kind == IDENT && last.Text == "_" && !last.Quoted) {
 				a.Underscore = true
 			}
-			a.Type = p.parseType()
 		}
 		args = append(args, a)
 		p.skipNL()

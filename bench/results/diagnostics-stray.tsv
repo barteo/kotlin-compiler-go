@@ -1,4 +1,4 @@
-tests/BinaryCallsOnNullableValues.kt	rejects invalid	BinaryCallsOnNullableValues.kt:25	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type Int?
+tests/BinaryCallsOnNullableValues.kt	rejects invalid	BinaryCallsOnNullableValues.kt:25	UNSAFE_OPERATOR_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type Int?
 tests/BreakContinue.kt	rejects invalid	BreakContinue.kt:88	MULTIPLE_LABELS_ARE_FORBIDDEN	multiple labels are forbidden
 tests/InvokeAndRecursiveResolve.kt	rejects invalid	InvokeAndRecursiveResolve.kt:16	TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM	type checking has run into a recursive problem; specify the type of 'test'
 tests/KotlinActualAnnotationHasNoEffectInKotlin.kt	rejects invalid	KotlinActualAnnotationHasNoEffectInKotlin.kt:4	UNRESOLVED_IMPORT	unresolved import: kotlin.annotations.jvm.KotlinActual
@@ -91,7 +91,7 @@ tests/inference/capturedTypes/equalityOfStarProjection.kt	rejects invalid	equali
 tests/inference/capturedTypes/equalityOfStarProjection.kt	rejects invalid	equalityOfStarProjection.kt:62	MEMBER_PROJECTED_OUT	type mismatch: inferred type is Any? but Nothing was expected
 tests/inference/capturedTypes/equalityOfStarProjection.kt	rejects invalid	equalityOfStarProjection.kt:68	MEMBER_PROJECTED_OUT	type mismatch: inferred type is Any? but Nothing was expected
 tests/inference/capturedTypes/nullableCaptruredTypeAgainstNullableVariable.kt	rejects invalid	main.kt:9	UPPER_BOUND_VIOLATED	type argument is not within its bounds: inferred type Number? of type parameter 'T' is not a subtype of Any
-tests/inference/coercionToUnit/coercionToUnitWithNothingType.kt	rejects invalid	test.kt:35	UNRESOLVED_REFERENCE	unresolved or unsupported type: dynamic
+tests/inference/coercionToUnit/coercionToUnitWithNothingType.kt	rejects invalid	test.kt:35	UNSUPPORTED	unsupported [dynamic type]
 tests/inference/commonSuperTypeOfErrorTypes.kt	rejects invalid	commonSuperTypeOfErrorTypes.kt:11	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/inference/commonSuperTypeOfErrorTypes.kt	rejects invalid	commonSuperTypeOfErrorTypes.kt:16	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/inference/commonSystem/cstWithTypeContainingNonFixedVariable.kt	rejects invalid	cstWithTypeContainingNonFixedVariable.kt:40	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Inv<Inv<<error>>> but Inv<SubInv<Int>> was expected

@@ -111,7 +111,11 @@ func (c *Checker) superOuter(cls *types.ClassSym, x *syntax.Call) bool {
 	}
 	outer, _ := c.implicitOuter(sc.Outer, x.P)
 	if outer == nil {
-		c.errorf(x.P, "INNER_CLASS_CONSTRUCTOR_NO_RECEIVER", "constructor of inner class %s can be called only with receiver of containing class", sc.DisplayName())
+		if c.outerInaccessible(sc.Outer) {
+			c.errorf(x.P, "INACCESSIBLE_OUTER_CLASS_RECEIVER", "outer class '%s' of non-inner class cannot be used as receiver", sc.Outer.DisplayName())
+		} else {
+			c.errorf(x.P, "INNER_CLASS_CONSTRUCTOR_NO_RECEIVER", "constructor of inner class %s can be called only with receiver of containing class", sc.DisplayName())
+		}
 		c.args(x, nil)
 		return false
 	}

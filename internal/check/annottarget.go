@@ -168,6 +168,15 @@ func (c *Checker) annotationTarget(a *syntax.Annotation, cls *types.ClassSym, si
 			c.errorf(a.P, "WRONG_ANNOTATION_TARGET", "this annotation is not applicable to target '%s'", site.name)
 		}
 	default:
+		switch site.kind {
+		case siteClass, siteCtor, siteFun:
+			switch a.Target {
+			case "get", "set", "property", "setparam":
+				// As kotlinc, besides the target the annotation's class
+				// may not have there.
+				c.errorf(a.P, "INAPPLICABLE_TARGET_ON_PROPERTY", "'@%s:' annotations could be applied only to property declarations", a.Target)
+			}
+		}
 		want, ok := useSiteTargets[a.Target]
 		if !ok || !c.useSiteApplies(a.Target, site) {
 			return

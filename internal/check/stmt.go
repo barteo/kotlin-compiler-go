@@ -685,7 +685,7 @@ func (c *Checker) varStmt(s *syntax.VarStmt) {
 	case s.Type != nil:
 		t = c.resolveType(s.Type)
 		c.markRecvParam(s.Init)
-		c.assignable(c.value(s.Init, t), t, syntax.StartPos(s.Init), "INITIALIZER_TYPE_MISMATCH")
+		c.assignableExpr(c.value(s.Init, t), t, s.Init, syntax.StartPos(s.Init), "INITIALIZER_TYPE_MISMATCH")
 	default:
 		c.elvisFull, _ = s.Init.(*syntax.Binary) // see elvisHint
 		nerrs := len(c.errs)
@@ -1028,7 +1028,12 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 			return t, false
 		}
 		if !sym.Mutable && !c.assignsDeferred(sym) {
-			c.errorf(x.P, "VAL_REASSIGNMENT", "val cannot be reassigned")
+			if sym.Kind == types.BackingField {
+				// field of a val, in its getter.
+				c.errorf(x.P, "VAL_REASSIGNMENT_VIA_BACKING_FIELD_ERROR", "reassignment of read-only property via backing field")
+			} else {
+				c.errorf(x.P, "VAL_REASSIGNMENT", "val cannot be reassigned")
+			}
 			return sym.Type, false
 		}
 		if c.propVisible(sym) && !c.setterVisible(sym) {
@@ -1517,7 +1522,7 @@ func (c *Checker) assign(s *syntax.Assign) {
 	if s.Op == syntax.ASSIGN {
 		n := len(c.errs)
 		vt := c.value(s.Value, tt)
-		c.assignable(vt, tt, syntax.StartPos(s.Value), "ASSIGNMENT_TYPE_MISMATCH")
+		c.assignableExpr(vt, tt, s.Value, syntax.StartPos(s.Value), "ASSIGNMENT_TYPE_MISMATCH")
 		if id, ok := s.Value.(*syntax.Ident); len(c.errs) == n && !(ok && strings.HasPrefix(id.Name, "$p")) {
 			// Not a property reference's set, which is mutable still,
 			// as kotlinc's: Klass<*>::mutableProperty.

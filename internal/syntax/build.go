@@ -495,6 +495,14 @@ func ValOnParam(kw, of string, p Pos, r Reporter) {
 	r.Later(p, "'%s' on %s parameter is not allowed", kw, of)
 }
 
+// UnderscoreType reports whether t, a type argument, is _, which a call
+// infers, with annotations or not (@A _). plain says the argument starts
+// with _ or annotations, then _, without parentheses: (_) is a type
+// named _.
+func UnderscoreType(t *TypeRef, plain bool) bool {
+	return plain && t != nil && t.Name == "_" && t.Args == nil && !t.Nullable && t.Outer == nil && t.And == nil && t.Params == nil && t.Ret == nil
+}
+
 // VarianceMod adds variance modifier w, written at p, to the variance v
 // of a type parameter or argument, reporting a repeated one
 // (REPEATED_MODIFIER) and in with out (INCOMPATIBLE_MODIFIERS, at both,

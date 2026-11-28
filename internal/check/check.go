@@ -1517,6 +1517,10 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 			if cls == nil {
 				if f, ok := unsupportedTypes[ref.Name]; ok {
 					c.unsupported(ref.P, f, "unresolved or unsupported type: %s", ref.Name)
+				} else if ref.Name == "dynamic" && ref.Args == nil {
+					// Kotlin/JS's dynamic type, which kotlinc parses on
+					// the JVM too, to report it.
+					c.errorf(ref.P, "UNSUPPORTED", "unsupported [dynamic type]")
 				} else if !c.enumEntryType(ref) {
 					c.errorf(ref.P, "UNRESOLVED_REFERENCE", "unresolved or unsupported type: %s", ref.Name)
 				}
@@ -2811,7 +2815,12 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 	// accessors would need one is reported as such (propContexts), and
 	// is checked as if it had one, as kotlinc does.
 	fieldUsed := sym.FieldUsed && len(d.Contexts) == 0 // field is unresolved in the accessors of one with contexts
-	hasField := !sym.Abstract && (d.Getter == nil || d.Mutable && d.Setter == nil || fieldUsed)
+	// An accessor without a body is a default one, which reads or writes
+	// the field, unless it is (wrongly) abstract, as in kotlinc's
+	// hasBackingField.
+	defGetter := d.Getter == nil && !abstractAccessor(d, false)
+	defSetter := d.Mutable && d.Setter == nil && !abstractAccessor(d, true)
+	hasField := !sym.Abstract && (defGetter || defSetter || fieldUsed)
 	ext := d.Getter != nil && d.Getter.External || d.Setter != nil && d.Setter.External
 	if ext && !sym.Abstract && (owner == nil || !owner.Interface) {
 		// kotlinc gives the property a field, which its external
@@ -4530,7 +4539,7 @@ func (c *Checker) checkFun(d *syntax.FunDecl, cls *types.ClassSym) {
 		return
 	}
 	if sym.Resolved {
-		c.assignable(c.returnValue(d.ExprBody, sym.Ret), sym.Ret, syntax.StartPos(d.ExprBody), "RETURN_TYPE_MISMATCH")
+		c.assignableExpr(c.returnValue(d.ExprBody, sym.Ret), sym.Ret, d.ExprBody, syntax.StartPos(d.ExprBody), "RETURN_TYPE_MISMATCH")
 		return
 	}
 	c.retAllowed = false // `return` needs an explicit return type
@@ -4577,7 +4586,7 @@ func (c *Checker) checkPropInit(d *syntax.PropDecl, cls *types.ClassSym) {
 	}
 	if sym.Resolved {
 		c.markRecvParam(d.Init)
-		c.assignable(c.value(d.Init, sym.Type), sym.Type, syntax.StartPos(d.Init), "INITIALIZER_TYPE_MISMATCH")
+		c.assignableExpr(c.value(d.Init, sym.Type), sym.Type, d.Init, syntax.StartPos(d.Init), "INITIALIZER_TYPE_MISMATCH")
 		return
 	}
 	var t types.Type
@@ -4893,6 +4902,23 @@ func (c *Checker) assignable(from, to types.Type, p syntax.Pos, name string) {
 	}
 }
 
+// assignableExpr checks, as assignable, that expression x of type from
+// can be assigned to a to. As kotlinc does, only a null literal is
+// NULL_FOR_NONNULL_TYPE: another value of type Nothing?, as a variable
+// smart cast by x == null, is a mismatch of what expects it.
+func (c *Checker) assignableExpr(from, to types.Type, x syntax.Expr, p syntax.Pos, name string) {
+	n := len(c.errs)
+	c.assignable(from, to, p, name)
+	if isNullLit(x) {
+		return
+	}
+	for _, e := range c.errs[n:] {
+		if e.Name == "NULL_FOR_NONNULL_TYPE" {
+			e.Name = name
+		}
+	}
+}
+
 // cancelled reports whether done, a context's Done channel, is closed.
 func cancelled(done <-chan struct{}) bool {
 	select {
@@ -4987,4 +5013,20 @@ func (c *Checker) inlineAccessorBody() bool {
 	}
 	d, ok := c.fn.Decl.(*syntax.FunDecl)
 	return ok && inlineAccessorDecl(d)
+}
+
+// abstractAccessor reports whether property d's getter, or setter if set,
+// is written abstract, without a body.
+func abstractAccessor(d *syntax.PropDecl, set bool) bool {
+	for i, ms := range d.AccessorMods {
+		if d.AccessorSets[i] != set {
+			continue
+		}
+		for _, m := range ms {
+			if m.Name == "abstract" {
+				return true
+			}
+		}
+	}
+	return false
 }

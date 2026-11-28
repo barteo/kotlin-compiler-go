@@ -1063,6 +1063,11 @@ func (c *Checker) localUseSite(a *syntax.Annotation, site annotSite) {
 	case "", "delegate":
 	case "get", "set", "property", "setparam":
 		c.errorf(a.P, "INAPPLICABLE_TARGET_ON_PROPERTY", "'@%s:' annotations could be applied only to property declarations", a.Target)
+		if a.Target == "get" || a.Target == "property" {
+			// A local variable has neither, as kotlinc reports too;
+			// a val has no setter to be wrong about.
+			c.errorf(a.P, "WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET", "this annotation is not applicable to target '%s' and use-site target '@%s'", site.name, a.Target)
+		}
 	case "param":
 		c.errorf(a.P, "INAPPLICABLE_PARAM_TARGET", "'@param:' annotations could be applied only to primary constructor parameters")
 	case "file":

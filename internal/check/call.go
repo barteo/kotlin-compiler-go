@@ -786,6 +786,13 @@ func (c *Checker) typeArgs(x *syntax.Call) []types.Type {
 			continue
 		}
 		if a.Underscore {
+			if a.Type != nil {
+				// As kotlinc, which takes no annotations on what it
+				// infers: @A _.
+				for _, an := range a.Type.Annotations {
+					c.errorf(an.P, "UNSUPPORTED", "unsupported [annotations on an underscored type argument]")
+				}
+			}
 			ts[i] = types.InvalidType
 			continue
 		}
@@ -3550,7 +3557,7 @@ func (c *Checker) ambiguousLambdas(x *syntax.Call) {
 func (c *Checker) argAssignable(from, want types.Type, x *syntax.Call, cl *callee, i int) {
 	a := x.Args[i]
 	n := len(c.errs)
-	c.assignable(from, want, syntax.StartPos(a), projectedOut(x, cl, i, want))
+	c.assignableExpr(from, want, a, syntax.StartPos(a), projectedOut(x, cl, i, want))
 	if len(c.errs) > n && cl.param(i).Vararg && i < len(cl.names) && cl.names[i] != "" && !isSpread(a) {
 		c.errorf(syntax.StartPos(a), "ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_FUNCTION_ERROR", "assigning single elements to varargs in named form is prohibited")
 	}
