@@ -268,8 +268,13 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 		}
 		return c
 	case psi.KindFUN:
-		if has(n, psi.KindIDENTIFIER) {
-			l.fail(n, "unexpected fun")
+		if id := child(n, psi.KindIDENTIFIER); id.Valid() {
+			// fun f() {} as an expression: as kotlinc, an error, and a
+			// function whose value is Unit.
+			l.errorLater(l.pos(id), "anonymous functions with names are prohibited")
+			f := l.anonFun(n, "")
+			f.AnonNamed = true
+			return f
 		}
 		return l.anonFun(n, "")
 	}
@@ -455,12 +460,16 @@ func (l *lowerer) qualified(n psi.NodeRef) syntax.Expr {
 		callee := exprChild(sel)
 		switch callee.NumericKind() {
 		case psi.KindREFERENCE_EXPRESSION:
+			if l.typeArgsOnly(sel) {
+				return l.propTypeArg(l.memberExpr(x, callee, safe), sel)
+			}
 			return l.callOn(l.memberExpr(x, callee, safe), l.typeArgsOf(sel), sel)
-		case psi.KindPARENTHESIZED:
-			if safe {
+		default:
+			if safe || callee.NumericKind() != psi.KindPARENTHESIZED &&
+				(!l.recovering || callee.NumericKind() == psi.KindLAMBDA_EXPRESSION) {
 				break
 			}
-			// r.(f)(args) is (f)(r, args).
+			// r.(f)(args) is (f)(r, args), as is r.if (c) f else g().
 			c := l.callOn(l.expr(callee), nil, sel)
 			c.Args = append([]syntax.Expr{x}, c.Args...)
 			c.Recv = true
@@ -469,6 +478,12 @@ func (l *lowerer) qualified(n psi.NodeRef) syntax.Expr {
 			}
 			return c
 		}
+	}
+	if l.recovering && sel.NumericKind() != psi.KindERROR_ELEMENT && sel.NumericKind() != psi.KindCALL_EXPRESSION && !sel.IsLeaf() {
+		// a."b", a.{ }, a.if (c) b: as FIR, an error, and the selector's
+		// value.
+		l.errorLater(l.pos(sel), "the expression cannot be a selector (occur after a dot)")
+		return l.expr(sel)
 	}
 	l.fail(sel, "expected a name")
 	return nil
@@ -509,7 +524,39 @@ func (l *lowerer) call(n psi.NodeRef) syntax.Expr {
 			return lam
 		}
 	}
+	if callee.NumericKind() == psi.KindREFERENCE_EXPRESSION && l.typeArgsOnly(n) {
+		return l.propTypeArg(l.expr(callee), n)
+	}
 	return l.callOn(l.expr(callee), l.typeArgsOf(n), n)
+}
+
+// typeArgsOnly reports whether CALL_EXPRESSION n, in a tree recovered
+// from syntax errors, has type arguments but no arguments, x<Int>, which
+// kotlinc's parser takes as a call too, and FIR as a property access.
+// Not a receiver, C<Int>.Companion, which FIR takes as a qualifier.
+func (l *lowerer) typeArgsOnly(n psi.NodeRef) bool {
+	if !l.recovering || !has(n, psi.KindTYPE_ARGUMENT_LIST) ||
+		has(n, psi.KindVALUE_ARGUMENT_LIST) || has(n, psi.KindLAMBDA_ARGUMENT) {
+		return false
+	}
+	p := n.Parent()
+	switch p.NumericKind() {
+	case psi.KindDOT_QUALIFIED_EXPRESSION, psi.KindSAFE_ACCESS_EXPRESSION:
+		if ops := operands(p); len(ops) > 0 && ops[0] == n {
+			return false
+		}
+	}
+	return true
+}
+
+// propTypeArg returns x, the name or member access that CALL_EXPRESSION
+// n calls with type arguments only, noting them (File.PropTypeArgs).
+func (l *lowerer) propTypeArg(x syntax.Expr, n psi.NodeRef) syntax.Expr {
+	if l.propTypeArgs == nil {
+		l.propTypeArgs = map[syntax.Expr]syntax.Pos{}
+	}
+	l.propTypeArgs[x] = l.pos(child(n, psi.KindTYPE_ARGUMENT_LIST))
+	return x
 }
 
 // callOn returns a call of fn with type arguments targs and the value
@@ -1021,6 +1068,12 @@ func (l *lowerer) anonFun(n psi.NodeRef, label string) *syntax.Lambda {
 		x := l.expr(exprAfter(n, psi.KindEQ))
 		lam.Body = &syntax.Block{P: x.Pos(), Stmts: []syntax.Stmt{&syntax.ExprStmt{X: x}}}
 		lam.AnonExpr = true
+	case lam.AnonRet == nil:
+		// fun () without a body: as kotlinc, an error, and a function
+		// that does nothing.
+		l.errorLater(lam.P, "an anonymous function must have a body")
+		lam.Body = &syntax.Block{P: l.end(n)}
+		lam.AnonUnit = true
 	default:
 		l.failAt(l.end(n), "expected the body of an anonymous function")
 	}

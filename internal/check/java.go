@@ -671,7 +671,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 					}
 					cls.JavaHidden.Fields = append(cls.JavaHidden.Fields, &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, javaFieldType(ft)), Kind: kind,
 						Owner: cls, Resolved: true, Final: true, JvmField: true, Mutable: fd.Access&classfile.AccFinal == 0,
-						Constant: fieldConstant(fd)})
+						Constant: fieldConstant(fd), PackagePrivate: packagePrivate(fd.Access)})
 				}
 			}
 			continue
@@ -3664,7 +3664,9 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 			}
 			return t
 		}
-		c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
+		if !c.unseenMember(fn.P, cls, "fun", fn.Name) && !c.wrongReceiver(fn.P, fn.Name, false) {
+			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
+		}
 		c.args(x, nil)
 		return types.InvalidType
 	}
@@ -3879,6 +3881,12 @@ func (c *Checker) inferSyntheticGetter(cls *types.ClassSym, name string) {
 // javaProperty checks x.name on a Java object, which Kotlin maps to
 // getName() (or isName() for names starting with "is") and setName(v).
 func (c *Checker) javaProperty(x *syntax.Member, rt types.Type) (types.Type, bool) {
+	return c.javaProperty1(x, rt, false)
+}
+
+// javaProperty1 is javaProperty, with the getters the code can't see too
+// if all is set.
+func (c *Checker) javaProperty1(x *syntax.Member, rt types.Type, all bool) (types.Type, bool) {
 	cls := c.classOf(rt)
 	if cls == nil {
 		return types.InvalidType, false
@@ -3930,7 +3938,11 @@ func (c *Checker) javaProperty(x *syntax.Member, rt types.Type) (types.Type, boo
 	}
 	getter := func(name string) *types.FunSym {
 		var g *types.FunSym
-		for _, f := range c.accessible(cls, c.javaMethods(cls, name)) {
+		ms := c.javaMethods(cls, name)
+		if !all {
+			ms = c.accessible(cls, ms)
+		}
+		for _, f := range ms {
 			// Only Java methods are seen as properties, and the program's
 			// overrides of them; not generic ones, nor an annotation's
 			// elements, but by their own names (see annotElem).

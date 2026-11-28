@@ -21,7 +21,7 @@ fun <T> f7(x: T) {
 fun <T> f8(x: T<Int>) {} // ERROR type arguments are not allowed for type parameters
 
 fun main() {
-    val n = NonNull(null) // ERROR inferred type Nothing? of type parameter 'T' is not a subtype of Any
+    val n = NonNull(null) // ERROR cannot infer type for type parameter 'T'
     val b: Box<Any> = Box<String>("a") // ERROR inferred type is Box<String> but Box<Any> was expected
     val c = id<Int, Int>(1) // ERROR one type argument expected for 'id<T>'
     val d = plain<Int>(1) // ERROR no type arguments expected for 'plain'
@@ -66,7 +66,7 @@ fun <R : T & Any, T> notCyclic() {}
 fun <T> twoClasses(x: T) where T : Number, T : Exception {} // ERROR only one of the upper bounds can be a class
 fun <T, U> boundedByParam(x: T) where T : U, T : Comparable<T> {} // ERROR type parameter cannot have any other bounds if it's bounded by another type parameter
 fun <T> outOfBounds(x: T) where T : CharSequence, T : Comparable<T> {}
-fun useOutOfBounds() = outOfBounds(1) // ERROR type argument is not within its bounds: inferred type Int of type parameter 'T' is not a subtype of CharSequence
+fun useOutOfBounds() = outOfBounds(1) // ERROR argument type mismatch: actual type is Int, but CharSequence was expected
 
 // Only a compiler plugin's code may call a constructor with type arguments
 // out of their bounds.

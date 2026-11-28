@@ -52,6 +52,17 @@ func init() {
 		{`^too many characters in a character literal`, "TOO_MANY_CHARACTERS_IN_CHARACTER_LITERAL"},
 		{`^unterminated character literal`, "INCORRECT_CHARACTER_LITERAL"},
 		{`^('val'|'var'|'.*') on catch parameter is not allowed`, "VAL_OR_VAR_ON_CATCH_PARAMETER"},
+		{`^'(val|var)' on function parameter is not allowed`, "VAL_OR_VAR_ON_FUN_PARAMETER"},
+		{`^'(val|var)' on secondary constructor parameter is not allowed`, "VAL_OR_VAR_ON_SECONDARY_CONSTRUCTOR_PARAMETER"},
+		{`^modifier 'vararg' is only allowed on parameters`, "WRONG_MODIFIER_TARGET"},
+		{`^delegated property cannot have accessors with non-default implementations`, "ACCESSOR_FOR_DELEGATED_PROPERTY"},
+		{`^a 'val'-property cannot have a setter`, "VAL_WITH_SETTER"},
+		{`^a type annotation is required on a value parameter`, "VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE"},
+		{`^the package name has characters the JVM doesn't allow`, "INVALID_CHARACTERS"},
+		{`^(a local function|an anonymous function) must have a body`, "NON_MEMBER_FUNCTION_NO_BODY"},
+		{`^anonymous functions with names are prohibited`, "ANONYMOUS_FUNCTION_WITH_NAME"},
+		{`^function declaration must have a name`, "FUNCTION_DECLARATION_WITH_NO_NAME"},
+		{`^the expression cannot be a selector`, "ILLEGAL_SELECTOR"},
 		{`^illegal variable declaration in 'when' subject`, "ILLEGAL_DECLARATION_IN_WHEN_SUBJECT"},
 		{`^deprecated syntax: use '\|\|' instead of commas in a when-condition`, "COMMA_IN_WHEN_CONDITION_WITHOUT_ARGUMENT"},
 		{`^confusing branch condition`, "CONFUSING_BRANCH_CONDITION_ERROR"},
@@ -79,4 +90,50 @@ func ErrorName(msg string) string {
 		}
 	}
 	return "SYNTAX"
+}
+
+// ErrorLines are the first columns of a file's syntax errors, by line,
+// on the lines recovery left code out of. The checker's errors on such a
+// line are left out if they are at or after the syntax error: they may be
+// about what was left out from there. Those before it are about code
+// kotlinc's parser read as kc's did, and kotlinc reports them too, as it
+// does those on a line whose code recovery kept, with an invalid
+// expression for what is missing.
+type ErrorLines map[int]int
+
+// NewErrorLines returns the ErrorLines of the syntax errors at ps in f.
+func NewErrorLines(f *File, ps []Pos) ErrorLines {
+	ls := ErrorLines{}
+	for _, p := range ps {
+		if !f.lostOn(p.Line) {
+			continue
+		}
+		if c, ok := ls[p.Line]; !ok || p.Col < c {
+			ls[p.Line] = p.Col
+		}
+	}
+	return ls
+}
+
+// lostOn reports whether recovery left out code on line n of f, or f
+// wasn't lowered.
+func (f *File) lostOn(n int) bool {
+	if f == nil {
+		return true
+	}
+	if f.Lost == nil {
+		return false
+	}
+	for _, s := range f.Lost.Dropped {
+		if s.From.Line <= n && n <= s.To.Line {
+			return true
+		}
+	}
+	return false
+}
+
+// Hides reports whether a checker's error at p is left out.
+func (ls ErrorLines) Hides(p Pos) bool {
+	c, ok := ls[p.Line]
+	return ok && p.Col >= c
 }

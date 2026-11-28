@@ -372,6 +372,117 @@ func (c *Checker) invisibleProp(p syntax.Pos, v *types.VarSym) {
 	c.errorf(p, "INVISIBLE_REFERENCE", "cannot access '%s': it is %s", v.Name, visibilityOf(vis, v.Owner))
 }
 
+// invisibleMemberProp checks x.Name, which no property of x.X's type rt
+// that the code can see takes, as the one it can't see, if rt's class has
+// one, as K2 does: the INVISIBLE_REFERENCE of a supertype's private
+// property, a Java field the code can't see, or a Java property whose
+// getter it can't see, not UNRESOLVED_REFERENCE.
+//
+// Not in a file that suppresses INVISIBLE_REFERENCE, which would let
+// through what kc can't compile.
+func (c *Checker) invisibleMemberProp(x *syntax.Member, rt types.Type) (types.Type, bool) {
+	cls := c.classOf(rt)
+	if cls == nil || c.file.SuppressInvisible {
+		return types.Type{}, false
+	}
+	if p := c.userProp1(cls, x.Name, false); p != nil && (!c.propVisible(p) || propNotInherited(p, cls) || p.Owner != nil && p.Owner.External && !c.visibleField(p)) {
+		ensureVar(p)
+		x.Prop = p
+		c.invisibleProp(x.P, p)
+		return c.memberSubst(rt, p.Owner).Apply(p.Type), true
+	}
+	if f := hiddenField(cls, x.Name); f != nil {
+		what := "private"
+		if f.PackagePrivate {
+			what = "package-private"
+		}
+		c.errorf(x.P, "INVISIBLE_REFERENCE", "cannot access '%s': it is %s in '%s'", x.Name, what, f.Owner.DisplayName())
+		x.Prop = f
+		return c.memberSubst(rt, f.Owner).Apply(f.Type), true
+	}
+	n := len(c.errs)
+	if t, ok := c.javaProperty1(x, rt, true); ok && x.Getter != nil {
+		if len(c.errs) == n {
+			c.invisibleFun(x.P, x.Getter)
+		}
+		return t, true
+	}
+	x.Getter, x.Setter = nil, nil
+	c.errs = c.errs[:n]
+	if c.unseenMember(x.P, cls, "prop", x.Name) {
+		return types.InvalidType, true
+	}
+	return types.Type{}, false
+}
+
+// hiddenField returns the instance field name of a Java source class,
+// cls or a superclass of it, that Kotlin can't use (types.JavaHidden), or
+// nil.
+func hiddenField(cls *types.ClassSym, name string) *types.VarSym {
+	for s := cls; s != nil; s = s.Super {
+		if h := s.JavaHidden; h != nil {
+			for _, f := range h.Fields {
+				if f.Name == name && f.Kind == types.Prop {
+					return f
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// unseenTop reports the use of name, of a function if fun is set and
+// else of a property, as a private or internal top-level declaration of
+// a library package that the file star-imports, if it is one, unless the
+// file suppresses INVISIBLE_REFERENCE (see invisibleMemberProp). Not of
+// the default imports: kotlinc's tests without WITH_STDLIB have a
+// standard library without most of those kc has.
+func (c *Checker) unseenTop(p syntax.Pos, name string, fun bool) bool {
+	if !c.u.ext.kotlin || c.file.SuppressInvisible {
+		return false
+	}
+	for _, r := range c.starPkgs() {
+		if c.renamedAway(r.name, name) {
+			continue
+		}
+		if found, internal := c.u.ext.pkgUnseen(r, name, fun); found {
+			what := "private"
+			if internal {
+				what = "internal"
+			}
+			c.errorf(p, "INVISIBLE_REFERENCE", "cannot access '%s': it is %s in file", name, what)
+			return true
+		}
+	}
+	return false
+}
+
+// unseenMember reports the use of name, of kind "fun" or "prop", as a
+// private or internal member of another module's class, cls or a
+// supertype of it, if it is one (types.ClassSym.Unseen), unless the file
+// suppresses INVISIBLE_REFERENCE (see invisibleMemberProp).
+func (c *Checker) unseenMember(p syntax.Pos, cls *types.ClassSym, kind, name string) bool {
+	if cls == nil || c.file.SuppressInvisible {
+		return false
+	}
+	found := false
+	cls.Supertypes(func(s *types.ClassSym) bool {
+		s.Ensure()
+		internal, ok := s.Unseen[kind+" "+name]
+		if !ok {
+			return true
+		}
+		what := "private"
+		if internal {
+			what = "internal"
+		}
+		c.errorf(p, "INVISIBLE_REFERENCE", "cannot access '%s': it is %s in '%s'", name, what, s.DisplayName())
+		found = true
+		return false
+	})
+	return found
+}
+
 // invisibleSetter reports an assignment of a property whose setter the
 // code can't see.
 func (c *Checker) invisibleSetter(p syntax.Pos, v *types.VarSym) {

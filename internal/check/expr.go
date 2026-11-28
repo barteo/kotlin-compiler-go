@@ -69,7 +69,11 @@ func (c *Checker) expr(x syntax.Expr, want types.Type) types.Type {
 	}
 	allowRange, sink := c.allowRange, c.sink
 	c.allowRange, c.sink = false, nil
+	nerrs := len(c.errs)
 	t := c.expr1(x, want, allowRange, sink)
+	if p, ok := c.file.PropTypeArgs[x]; ok {
+		c.propTypeArgs(x, p, nerrs)
+	}
 	if p := c.u.probe; p != nil && c.file == p.File {
 		c.probeAt(x, want)
 	}
@@ -241,7 +245,7 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 				// its type, as in kotlinc.
 				c.errorf(x.P, "UNINITIALIZED_PARAMETER", "parameter '%s' is uninitialized here", x.Name)
 				return c.uninitParams[i].Sym.Type
-			} else {
+			} else if !c.unseenTop(x.P, x.Name, false) && !c.wrongReceiverProp(x.P, x.Name, true) {
 				c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 			}
 			return types.InvalidType
@@ -370,6 +374,9 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 			// x!! smart-casts x for the code after it.
 			k.t = k.t.NonNull()
 			c.scope.narrows = append(append(c.scope.narrows, k), c.impliedBy(k)...)
+		} else if sk, ok := c.shadowKeyOf(x.X); ok && types.MayBeNull(sk.t) {
+			sk.t = sk.t.NonNull() // see shadowKeyOf
+			c.scope.narrows = append(c.scope.narrows, sk)
 		}
 		c.scope.narrows = append(c.scope.narrows, c.notNullCast(x.X)...)
 		return t.NonNull()
@@ -407,6 +414,10 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 		c.jump(x)
 		return types.NothingType
 	case *syntax.Lambda:
+		if x.AnonNamed {
+			c.lambda(x, noWant)
+			return types.UnitType
+		}
 		return c.lambda(x, want)
 	}
 	c.errorf(x.Pos(), "", "unsupported expression")
@@ -2130,6 +2141,14 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 			k, ok = c.memberKey(m, m.Type())
 		}
 		if !ok {
+			if sk, sok := c.shadowKeyOf(x.X); sok {
+				// A property that isn't stable: see shadowKeyOf.
+				sk.t = x.Target
+				if x.Not {
+					return nil, append(safe, sk)
+				}
+				return append(safe, sk), nil
+			}
 			if x.Not {
 				return nil, safe
 			}
@@ -2524,10 +2543,7 @@ func (c *Checker) equalNonNull(x syntax.Expr) []narrow {
 		return c.equalNonNull(as.X)
 	}
 	n := c.safeReceivers(x)
-	k, ok := c.narrowKeyOf(x)
-	if m, safe := x.(*syntax.Member); safe && m.Safe {
-		k, ok = c.memberKey(m, m.Type())
-	}
+	k, ok := c.chainKeyOf(x)
 	if ok && types.MayBeNull(k.t) {
 		k.t = k.t.NonNull()
 		n = append(append(n, k), c.impliedBy(k)...)
@@ -2786,11 +2802,21 @@ func (c *Checker) callReceiver(fn *syntax.Member, want types.Type) (types.Type, 
 			fn.X = checked(fn.X, w)
 			return w, nil, true
 		}
+		if c.namedOnNonNull(t, fn.Name) && c.shadowImpossible(fn.X) {
+			return t, nil, false
+		}
+		if nn := t.NonNull(); (nn.IsPrimitive() || nn == types.StringType) && !c.builtinNamed(nn, fn.Name) && c.wrongReceiver(fn.P, fn.Name, false) {
+			// Only another receiver's extensions of the name: s.foo()
+			// of a String? s, for an Int.foo().
+			return t, nil, false
+		}
 		if !c.namedOnNonNull(t, fn.Name) {
 			// kotlinc reports the unsafe call of a function it resolves
 			// on the non-null receiver, and an unresolved one otherwise:
 			// x.inc() of an Any? x.
-			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
+			if !c.wrongReceiver(fn.P, fn.Name, false) {
+				c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
+			}
 			return t, nil, false
 		}
 		c.errorf(fn.P, "UNSAFE_CALL", "only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type %s", t)
@@ -2802,6 +2828,13 @@ func (c *Checker) callReceiver(fn *syntax.Member, want types.Type) (types.Type, 
 		if w, ok := c.smartcastImpossible(fn.X, fn.Name, false); ok {
 			fn.X = checked(fn.X, w)
 			return w, nil, true
+		}
+		if k, ok := c.shadowKeyOf(fn.X); ok && k.t.K == types.Class && !types.MayBeNull(k.t) && k.t != t && c.hasNamed(k.t, fn.Name) {
+			// A smart cast of a property that isn't stable, which K2
+			// reports (see shadowKeyOf).
+			c.errorf(fn.X.Pos(), "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is a property that can change", k.t, k.sym.Name)
+			fn.X = checked(fn.X, k.t)
+			return k.t, nil, true
 		}
 	}
 	return t.NonNull(), nil, true
@@ -3007,6 +3040,20 @@ func (c *Checker) unsafeCallResult(x *syntax.Call, rt types.Type, name string) t
 }
 
 func (c *Checker) member(x *syntax.Member) types.Type {
+	n := len(c.errs)
+	t := c.member1(x)
+	if len(c.errs) > n {
+		if e := c.errs[n]; e.Name == "UNRESOLVED_REFERENCE" && e.Pos == x.P && strings.HasPrefix(e.Msg, "unresolved reference: ") {
+			if cls := c.classRef(x); cls != nil && !cls.Object {
+				// A.B, of a class B without a companion, as K2 has it.
+				e.Name, e.Msg = "NO_COMPANION_OBJECT", "class '"+cls.DisplayName()+"' cannot be used as a value"
+			}
+		}
+	}
+	return t
+}
+
+func (c *Checker) member1(x *syntax.Member) types.Type {
 	if cl, ok := x.X.(*syntax.ClassLit); ok && x.Name == "java" && !x.Safe {
 		// X::class.java is the Java class, without a KClass.
 		t := c.classLit(cl, true)
@@ -3144,8 +3191,18 @@ func (c *Checker) member(x *syntax.Member) types.Type {
 			c.errs = c.errs[:n+1]
 			return types.InvalidType
 		}
+		if len(c.errs) > n && c.errs[n].Name == "SMARTCAST_IMPOSSIBLE" && c.errs[n].Pos == x.X.Pos() {
+			// shadowMember found x.Name on x.X's smart cast.
+			return t
+		}
 		ok := len(c.errs) == n
 		c.errs = c.errs[:n]
+		if c.shadowImpossible(x.X) {
+			if ok {
+				return t
+			}
+			return types.InvalidType
+		}
 		c.errorf(x.P, "UNSAFE_CALL", "only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type %s", xt)
 		if ok {
 			return t
@@ -3261,6 +3318,20 @@ func (c *Checker) memberOn(x *syntax.Member, xt types.Type) types.Type {
 		if t, found = c.extProp(x, rt); !found {
 			if t, ok := c.unstableMember(x); ok {
 				return t
+			}
+			if t, ok := c.shadowMember(x); ok {
+				return t
+			}
+			if t, ok := c.invisibleMemberProp(x, rt); ok {
+				return t
+			}
+			if c.assignTarget != x && c.hasFun(rt, x.Name, &syntax.Call{P: x.P, Fun: x}) {
+				// K2 resolves x.f as the call x.f() of a function f.
+				c.errorf(x.P, "FUNCTION_CALL_EXPECTED", "function invocation '%s()' expected", x.Name)
+				return types.InvalidType
+			}
+			if c.wrongReceiverProp(x.P, x.Name, false) {
+				return types.InvalidType
 			}
 			c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 		}
@@ -3811,7 +3882,9 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			c.args(x, nil)
 			return types.InvalidType
 		}
-		c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
+		if !c.unseenTop(fn.P, name, true) && !c.wrongReceiver(fn.P, name, true) {
+			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
+		}
 		c.args(x, nil)
 		return types.InvalidType
 
@@ -4765,7 +4838,9 @@ func (c *Checker) builtinMember(x *syntax.Call, fn *syntax.Member, rt types.Type
 			c.args(x, nil)
 			return t
 		}
-		c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
+		if !c.wrongReceiver(fn.P, fn.Name, false) {
+			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
+		}
 		c.args(x, nil)
 		return types.InvalidType
 	}
@@ -6002,4 +6077,17 @@ func (c *Checker) headerInstance(name string, call bool) bool {
 	_, found := c.extProp(&syntax.Member{Name: name}, t)
 	c.errs = c.errs[:n]
 	return found
+}
+
+// propTypeArgs reports the type arguments at p of x, a name or member
+// access written with type arguments but without a call, x<Int>, as
+// kotlinc does, unless the name is unresolved: the errors of x are those
+// after the first nerrs.
+func (c *Checker) propTypeArgs(x syntax.Expr, p syntax.Pos, nerrs int) {
+	for _, e := range c.errs[nerrs:] {
+		if e.Name == "UNRESOLVED_REFERENCE" && e.Pos == x.Pos() {
+			return
+		}
+	}
+	c.errorf(p, "EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS", "explicit type arguments are not allowed on a property access")
 }

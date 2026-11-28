@@ -889,6 +889,7 @@ func (c *Checker) typeArgBounds(x *syntax.Call, cd *candidate, targs []types.Typ
 		// warning: its class's type arguments are the expansion's.
 		return
 	}
+	violated := false
 	for j, p := range cd.tparams {
 		t := targs[j]
 		if x.TypeArgs[j].Underscore || t.K == types.Invalid {
@@ -899,8 +900,17 @@ func (c *Checker) typeArgBounds(x *syntax.Call, cd *candidate, targs []types.Typ
 			// which only a written type takes: X : C<T> for a B<out N>.
 			if b = s.final(cd.sub.ApplyParam(b)); !b.HasVars() && b.K != types.Invalid && !c.subtype(t, b) {
 				c.errorf(x.TypeArgs[j].P, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: type parameter '%s' must be subtype of '%s', but actual: '%s'", p.Name, b, t)
+				violated = true
 			}
 		}
+	}
+	if violated && len(x.Args) > 0 {
+		// K2 doesn't apply the candidate to the arguments either.
+		p := x.Fun.Pos()
+		if m, ok := x.Fun.(*syntax.Member); ok {
+			p = m.P
+		}
+		c.errorf(p, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: its type arguments aren't within their bounds")
 	}
 }
 
@@ -2234,10 +2244,12 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee) {
 		c.errorf(p, diag, "no function '%s' takes %d arguments", name, len(x.Args))
 	}
 	excess, vararg := excessArg(x, cands)
-	if excess < 0 && slices.ContainsFunc(x.Args, syntax.IsInvalid) {
-		// f( cut short by a syntax error: as kotlinc, whose candidates
-		// aren't inapplicable to an argument of no type, the arguments
-		// missing after it aren't reported.
+	if excess < 0 && len(x.Args) > 0 && syntax.IsInvalid(x.Args[len(x.Args)-1]) {
+		// f(a, cut short by a syntax error: as kotlinc, whose
+		// candidates aren't inapplicable to an argument of no type, the
+		// arguments missing after it aren't reported. An empty argument
+		// before others, f(, b), is an argument of no type, which
+		// doesn't stop kotlinc reporting those missing after them.
 		return
 	}
 	switch {
@@ -2567,6 +2579,11 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 			// integer literal's neither: it is checked against the type
 			// the others infer.
 			continue
+		}
+		if p.K == types.TypeVar {
+			if tv := cd.sys.byVar[p.Param()]; tv != nil && !tv.fixed {
+				tv.args = append(tv.args, x.Args[i])
+			}
 		}
 		if lit, ok := x.Args[i].(*syntax.IntLit); ok && !lit.Long && !lit.Unsigned {
 			if p.K == types.TypeVar && cd.sys.addLit(p, lit) {

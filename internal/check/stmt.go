@@ -20,7 +20,7 @@ func (c *Checker) block(b *syntax.Block, want types.Type, valueUsed bool) types.
 	if lf, ok := braceless(b).(*syntax.LocalFun); ok {
 		// for (x in xs) fun f() {}: a body without braces is an
 		// expression, which a named function can't be.
-		c.errorf(lf.Decl.P, "ANONYMOUS_FUNCTION_WITH_NAME", "anonymous functions with names are prohibited")
+		c.errorf(lf.Decl.P, "SINGLE_ANONYMOUS_FUNCTION_WITH_NAME_ERROR", "anonymous functions with names are prohibited")
 	}
 	c.push()
 	t := c.stmts(b, want, valueUsed)
@@ -313,6 +313,9 @@ func (c *Checker) narrowAfter(s syntax.Stmt) {
 // castNarrow returns the smart cast that x as T makes, after it.
 func (c *Checker) castNarrow(as *syntax.As) (narrow, bool) {
 	k, ok := c.narrowKeyOf(as.X)
+	if !ok {
+		k, ok = c.shadowKeyOf(as.X)
+	}
 	if !ok || as.Target.K == types.Invalid {
 		return k, false
 	}

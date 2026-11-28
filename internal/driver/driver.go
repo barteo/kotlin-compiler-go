@@ -941,9 +941,11 @@ func lowerRecovering(s *psi.Snapshot) (f *syntax.File, errs []*syntax.Error) {
 
 // checkRecovered checks files, some of which have syntax errors, errLists
 // by file, as far as the parser recovered them, and returns the syntax
-// errors, diags, with the checker's errors on the lines without one. A
-// declaration or statement with a syntax error is left out of its file,
-// so the checker's errors on its lines would be about what parsing left.
+// errors, diags, with the checker's errors but for those at or after a
+// syntax error on a line recovery left code out of: a declaration or
+// statement with a syntax error is left out of its file, so the
+// checker's errors there would be about what parsing left
+// (syntax.ErrorLines).
 // Of its warnings, added to warnings, only those are reported that what
 // is left out can't be the reason for (check.Options.Recovered): many
 // are about what isn't used, which a declaration left out may use. The
@@ -951,14 +953,13 @@ func lowerRecovering(s *psi.Snapshot) (f *syntax.File, errs []*syntax.Error) {
 // none, are reported only on lines the checker reports no error on:
 // there, the checker's is kotlinc's error.
 func checkRecovered(files []*syntax.File, errLists, softLists [][]*syntax.Error, lib *check.Library, opts Options, major uint16, diags []error, warnings *[]*syntax.Error) error {
-	syntaxLines := map[string]map[int]bool{}
+	syntaxLines := map[string]syntax.ErrorLines{}
 	for i, es := range errLists {
-		for _, e := range es {
-			if syntaxLines[files[i].Path] == nil {
-				syntaxLines[files[i].Path] = map[int]bool{}
-			}
-			syntaxLines[files[i].Path][e.Pos.Line] = true
+		ps := make([]syntax.Pos, len(es))
+		for j, e := range es {
+			ps[j] = e.Pos
 		}
+		syntaxLines[files[i].Path] = syntax.NewErrorLines(files[i], ps)
 	}
 	checked, _ := check.CheckOptions(context.Background(), files, lib, opts.Jobs, nil, check.Options{JVMTarget: major,
 		Warnings: true, Recovered: true, ExtraWarnings: opts.ExtraWarnings, ExperimentalWarnings: opts.ExperimentalWarnings})
@@ -968,7 +969,7 @@ func checkRecovered(files []*syntax.File, errLists, softLists [][]*syntax.Error,
 			*warnings = append(*warnings, e)
 			continue
 		}
-		if !syntaxLines[e.File][e.Pos.Line] {
+		if !syntaxLines[e.File].Hides(e.Pos) {
 			diags = append(diags, e)
 			if checkerLines[e.File] == nil {
 				checkerLines[e.File] = map[int]bool{}

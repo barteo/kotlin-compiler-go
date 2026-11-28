@@ -78,12 +78,16 @@ Medians of 6 runs, Go 1.27.2, 4-core Intel Xeon (linux/amd64), on
   grammar accepts and FIR rejects, with that error reported, such as a
   local variable's type parameters; a placeholder of no type for a
   missing argument, selector, callee or loop range; a class where an
-  expression is expected, checked as a local class. It leaves out only
+  expression is expected, checked as a local class; a function with no
+  name or body, a named anonymous function, type arguments with no call,
+  and a selector that isn't a name. It leaves out only
   the statements, or declarations, it still can't lower, and records
   them in `syntax.File.Lost`, which scopes the warnings reported (see
   [unsupported.md](unsupported.md)) and which `kc -features` prints as
   `dropped` lines. So the type errors around a syntax error are
-  reported too. Parsing every file with both would add about 35 ms, 5%, to
+  reported too, but for those at or after the first syntax error on a
+  line it left code out of, which would be about what parsing left
+  (`syntax.ErrorLines`). Parsing every file with both would add about 35 ms, 5%, to
   compiling kotlinx-coroutines-core: the parse ends after the class path's
   index, so nothing hides it.
 

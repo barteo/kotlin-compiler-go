@@ -402,6 +402,7 @@ func overloadConflicts(ovs []overload, reported map[any]bool) {
 			switch {
 			case a.ctor && b.ctor, // a class's, which resolveSecondaries reports
 				a.decl == b.decl,
+				a.name == noName, // fun () {}, which no call can resolve to
 				a.c != b.c && (a.private && b.private || a.main && b.main),
 				(a.hidden || b.hidden) && !a.open && !b.open,
 				a.low != b.low,
@@ -884,3 +885,8 @@ func aliasedPropConflicts(ovs []overload) {
 		}
 	}
 }
+
+// noName is the name of a declaration written without one, as lowering
+// a psi tree recovered from the syntax error names it
+// (lower.NoNameProvided), as kotlinc does.
+const noName = "<no name provided>"

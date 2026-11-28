@@ -67,6 +67,12 @@ type File struct {
 	// assignments, and expressions, @A x, which the checker checks but
 	// class files don't keep.
 	Annotated map[any][]Annotation
+	// PropTypeArgs are, in a file with syntax errors, the names and
+	// member accesses written with type arguments but without a call,
+	// x<Int>, by the position of their type arguments: as kotlinc, they
+	// are read as the name is, and the type arguments reported
+	// (EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS).
+	PropTypeArgs map[Expr]Pos
 	// Arities is set by the checker: bit n is set if the file uses
 	// function types with n parameters.
 	Arities uint32
@@ -1771,6 +1777,10 @@ type Lambda struct {
 	AnonRecv *TypeRef
 	AnonRet  *TypeRef
 	AnonUnit bool
+	// AnonNamed is set on an anonymous function written with a name,
+	// fun f() {}, an error: kotlinc's tree has a local function there,
+	// and the expression's value is Unit.
+	AnonNamed bool
 	// AnonExpr is set on an anonymous function with an expression body,
 	// fun (): Unit = x, whose value isn't coerced to Unit.
 	AnonExpr bool

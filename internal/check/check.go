@@ -206,6 +206,9 @@ type Checker struct {
 	// unstableCasts are the smart-cast types of the local vars that
 	// lookupVar couldn't smart cast, since a closure may assign them.
 	unstableCasts map[*syntax.Ident]types.Type
+	// shadowSyms are the variables that stand for the reads of properties
+	// that aren't stable in smart casts (see shadowKeyOf).
+	shadowSyms map[shadowKey]*types.VarSym
 	// lastUnstable is the type that the last lookupVar couldn't smart
 	// cast its variable to, if any.
 	lastUnstable types.Type
@@ -2055,7 +2058,7 @@ func (c *Checker) declare() {
 			}
 		case *syntax.ClassDecl:
 			_, dup := c.pkg.Classes[d.Name]
-			dup = (dup || c.pkg.Aliases[d.Name] != nil) && d.Name != "<no name provided>"
+			dup = (dup || c.pkg.Aliases[d.Name] != nil) && d.Name != noName
 			if dup {
 				c.errorf(d.P, "CLASSIFIER_REDECLARATION", "redeclaration: class %s", d.Name)
 			}
@@ -2186,7 +2189,7 @@ func (c *Checker) declareClass(d *syntax.ClassDecl, name string, outer *types.Cl
 			c.declareClass(md, name+"$"+md.Name, sym)
 			continue
 		}
-		if _, dup := sym.Nested[md.Name]; (dup || sym.Aliases[md.Name] != nil) && md.Name != "<no name provided>" {
+		if _, dup := sym.Nested[md.Name]; (dup || sym.Aliases[md.Name] != nil) && md.Name != noName {
 			c.errorf(md.P, "REDECLARATION", "redeclaration: class %s", md.Name)
 		}
 		n := c.declareClass(md, name+"$"+md.Name, sym)

@@ -2116,9 +2116,18 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 		}
 		cls.InvisibleMembers[key] = flags.Modality() == kmeta.Abstract
 	}
+	unseen := func(key string, v kmeta.Visibility) {
+		if cls.Unseen == nil {
+			cls.Unseen = map[string]bool{}
+		}
+		cls.Unseen[key] = v == kmeta.Internal
+	}
 	for _, f := range kc.Funcs {
 		if f.Flags.Visibility() == kmeta.Internal && !friend && f.Flags.MemberKind() != 1 && f.Recv == nil {
 			invisible(f.Name+"/"+strconv.Itoa(len(f.Params)), f.Flags)
+		}
+		if !visibleOutside(f.Flags.Visibility(), friend) && f.Flags.MemberKind() != 1 && f.Recv == nil {
+			unseen("fun "+f.Name, f.Flags.Visibility())
 		}
 		if !visibleOutside(f.Flags.Visibility(), friend) || f.Flags.MemberKind() == 1 /* fake override */ {
 			continue
@@ -2214,6 +2223,9 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 				cls.ExtProps[p.Name] = append(cls.ExtProps[p.Name], g)
 			}
 			continue
+		}
+		if !visibleOutside(p.Flags.Visibility(), friend) && p.Flags.MemberKind() != 1 {
+			unseen("prop "+p.Name, p.Flags.Visibility())
 		}
 		if kp := t.kprop(p, cls, scope, methods, metaGetter, metaSetter); kp != nil {
 			inlineIn(cls.Name, kp.Getter, kp.Setter)
@@ -2888,6 +2900,44 @@ func (t *classTable) pkgExtPropsIn(r *pkgRef, name string) []*types.FunSym {
 	p.props[name] = gs
 	t.timed(start, len(gs))
 	return gs
+}
+
+// pkgUnseen reports whether a package has a top-level function (if fun
+// is set) or property with a name, not an extension, that other modules
+// can't see, and whether it is internal, else private: kotlinc reports
+// a use of it as INVISIBLE_REFERENCE.
+func (t *classTable) pkgUnseen(r *pkgRef, name string, fun bool) (found, internal bool) {
+	t = t.root()
+	p := t.read(r.k)
+	if p == nil || !p.names[name] {
+		return false, false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, part := range p.parts {
+		if fun {
+			decls, err := part.meta.Functions(name)
+			if err != nil {
+				continue
+			}
+			for _, f := range decls {
+				if f.Recv == nil && !public(f.Flags.Visibility(), part.friend) {
+					return true, f.Flags.Visibility() == kmeta.Internal
+				}
+			}
+			continue
+		}
+		decls, err := part.meta.Properties(name)
+		if err != nil {
+			continue
+		}
+		for _, pr := range decls {
+			if pr.Recv == nil && !public(pr.Flags.Visibility(), part.friend) {
+				return true, pr.Flags.Visibility() == kmeta.Internal
+			}
+		}
+	}
+	return false, false
 }
 
 // pkgVar returns a package's public top-level property with a name that
