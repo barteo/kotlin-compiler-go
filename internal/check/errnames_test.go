@@ -133,6 +133,15 @@ class X {
     }
 }
 `, []string{"8:SMARTCAST_IMPOSSIBLE", "9:SMARTCAST_IMPOSSIBLE", "11:SMARTCAST_IMPOSSIBLE"}},
+		{"value with no invoke called by its name", `
+class A(val p: Int)
+fun f(i: Int, a: A) {
+    i()
+    (i)()
+    a.p()
+    1()
+}
+`, []string{"4:UNRESOLVED_REFERENCE", "5:UNRESOLVED_REFERENCE", "6:FUNCTION_EXPECTED", "7:FUNCTION_EXPECTED"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)

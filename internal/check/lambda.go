@@ -1291,7 +1291,10 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 			}
 		}
 		if id, ok := x.Fun.(*syntax.Ident); ok {
-			c.errorf(x.Fun.Pos(), "FUNCTION_EXPECTED", "expression '%s' of type %s cannot be invoked as a function", id.Name, ft)
+			// K2 resolves a name called as a function among functions
+			// and the invoke of variables: one with no invoke is
+			// unresolved. a.p() is FUNCTION_EXPECTED.
+			c.errorf(id.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s (of type %s, which cannot be invoked as a function)", id.Name, ft)
 		} else {
 			c.errorf(x.Fun.Pos(), "FUNCTION_EXPECTED", "expression of type %s cannot be invoked as a function", ft)
 		}
