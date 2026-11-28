@@ -81,7 +81,21 @@ func deprecatedHidden(f *types.FunSym) bool {
 // only where there is an implicit one. It reports whether there are such
 // extensions.
 func (c *Checker) wrongReceiver(p syntax.Pos, name string, bare bool) bool {
-	return c.wrongReceiver1(p, name, bare, c.wrongRecvFuns)
+	n := len(c.errs)
+	if !c.wrongReceiver1(p, name, bare, c.wrongRecvFuns) {
+		return false
+	}
+	// As kotlinc, the type parameters of the one function, which nothing
+	// infers without its receiver, arguments or type arguments: 1.a() of
+	// a <R> List<R>.a().
+	if x := c.wrongRecvCall; x != nil && len(x.Args) == 0 && len(x.TypeArgs) == 0 && len(c.errs) == n+1 && c.errs[n].Name == "UNRESOLVED_REFERENCE_WRONG_RECEIVER" {
+		if fs := c.wrongRecvFuns(name); len(fs) == 1 && calleePos(x) == p {
+			for _, tp := range fs[0].TypeParams {
+				c.errorf(p, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", tp.Name)
+			}
+		}
+	}
+	return true
 }
 
 // wrongReceiverProp is wrongReceiver for the read of a property.

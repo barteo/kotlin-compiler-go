@@ -1335,13 +1335,26 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 		c.errorf(x.TypeArgs[0].P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "no type arguments expected for 'invoke'")
 		x.TypeArgs = nil
 	}
-	for i := range x.Args {
-		if x.Name(i) != "" {
-			// Function types' parameter names are documentation only.
-			c.errorf(x.Args[i].Pos(), "NAMED_ARGUMENTS_NOT_ALLOWED", "named arguments are not allowed for function types")
-			x.Names = nil
-			break
+	if x.Names != nil {
+		// Function types' parameter names are documentation only.
+		// The arguments start with those of its context parameters and
+		// receiver, passed as the call's above, which names don't name.
+		names := funTypeNames(x.Fun)
+		if names != nil {
+			pre := rt.Contexts()
+			if rt.IsExtFunc() {
+				pre++
+			}
+			names = append(make([]string, pre), names...)
 		}
+		if c.funTypeNamedArgs(x, names, rt.A.Len()-1) {
+			c.args(x, nil)
+			if r := rt.A.List[rt.A.Len()-1].T; !r.HasParams() && !r.HasVars() {
+				return r
+			}
+			return types.InvalidType
+		}
+		x.Names = nil
 	}
 	return c.resolve(x, methodCallees(rt.C.Methods["invoke"], func(*types.FunSym) types.Subst { return classSubst(rt) }), want, sink)
 }
@@ -4162,4 +4175,85 @@ func (c *Checker) argLambda(x *syntax.Lambda) bool {
 		inspectClass(&syntax.ClassDecl{Members: c.file.Decls}, visit)
 	}
 	return c.argLambdas[x]
+}
+
+// funTypeNamedArgs reports the named arguments of call x of a value of a
+// function type with nparams parameters, named names where its type
+// writes them (nil if not known): each is NAMED_ARGUMENTS_NOT_ALLOWED,
+// and, as kotlinc, one that names no parameter is NAMED_PARAMETER_NOT_FOUND
+// too, and the parameters that the others leave without a value
+// NO_VALUE_FOR_PARAMETER. It reports whether those are missing, which
+// the call can't be resolved without.
+func (c *Checker) funTypeNamedArgs(x *syntax.Call, names []string, nparams int) bool {
+	used := make([]bool, nparams)
+	pi, notFound := 0, false
+	for i := range x.Args {
+		name := x.Name(i)
+		switch {
+		case x.Trailing() && i == len(x.Args)-1:
+			if nparams > 0 {
+				used[nparams-1] = true
+			}
+		case name == "":
+			if pi < nparams {
+				used[pi] = true
+				pi++
+			}
+		default:
+			c.errorf(x.Args[i].Pos(), "NAMED_ARGUMENTS_NOT_ALLOWED", "named arguments are not allowed for function types")
+			j := slices.Index(names, name)
+			if j < 0 || j >= nparams {
+				c.errorf(x.Args[i].Pos(), "NAMED_PARAMETER_NOT_FOUND", "cannot find a parameter with this name: %s", name)
+				notFound = true
+				continue
+			}
+			used[j] = true
+			if j == pi {
+				pi++
+			}
+		}
+	}
+	if !notFound {
+		return false
+	}
+	missing := false
+	for j, u := range used {
+		if !u {
+			name := fmt.Sprintf("p%d", j+1)
+			if j < len(names) && names[j] != "" {
+				name = names[j]
+			}
+			c.errorf(x.P, "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", name)
+			missing = true
+		}
+	}
+	return missing
+}
+
+// funTypeNames returns the parameter names that the declared function
+// type of fun, a variable or property invoked, writes, or nil.
+func funTypeNames(fun syntax.Expr) []string {
+	var v *types.VarSym
+	switch f := fun.(type) {
+	case *syntax.Ident:
+		v = f.Sym
+	case *syntax.Member:
+		v = f.Prop
+	}
+	if v == nil {
+		return nil
+	}
+	var tr *syntax.TypeRef
+	switch d := v.Decl.(type) {
+	case *syntax.Param:
+		tr = d.Type
+	case *syntax.PropDecl:
+		tr = d.Type
+	case *syntax.VarStmt:
+		tr = d.Type
+	}
+	if tr == nil || tr.Ret == nil {
+		return nil
+	}
+	return tr.Names
 }

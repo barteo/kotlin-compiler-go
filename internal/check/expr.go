@@ -2867,6 +2867,21 @@ func (c *Checker) inaccessibleOuters() []*types.ClassSym {
 	return out
 }
 
+// outerInaccessible reports whether an instance of class outer would be
+// an outer instance that a nested class (or object) around the code cuts
+// off: an inner class's constructor needs it, which kotlinc reports as
+// INACCESSIBLE_OUTER_CLASS_RECEIVER. In a class's header, its own outer
+// classes count.
+func (c *Checker) outerInaccessible(outer *types.ClassSym) bool {
+	saved := c.cls
+	if c.cls == nil && c.staticCls != nil {
+		c.cls = c.staticCls
+	}
+	os := c.inaccessibleOuters()
+	c.cls = saved
+	return slices.ContainsFunc(os, func(o *types.ClassSym) bool { return o.IsSubclassOf(outer) })
+}
+
 // inaccessibleOuterCall reports at p a call of function name, with a
 // receiver of type *recv or else none, that resolves only to a function
 // of a class of inaccessibleOuters, which needs an instance of it: a
@@ -3494,6 +3509,9 @@ func (c *Checker) call(x *syntax.Call, want types.Type, sink *system) types.Type
 }
 
 func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Type {
+	savedRecvCall := c.wrongRecvCall
+	c.wrongRecvCall = x
+	defer func() { c.wrongRecvCall = savedRecvCall }()
 	if m, ok := x.Fun.(*syntax.Member); x.Recv || ok && (m.Paren || m.Grouped) {
 		// (a?.b)(v) invokes the value of a?.b: the parentheses end
 		// its chain. So does (a.b)(v), of a property b, not a function.
@@ -4012,6 +4030,9 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			id := &syntax.Ident{Name: fn.Name}
 			id.P = fn.P
 			x.Fun, x.Args = id, append([]syntax.Expr{fn.X}, x.Args...)
+			if x.Names != nil {
+				x.Names = append([]string{""}, x.Names...)
+			}
 			return c.invoke(x, want, sink)
 		}
 		rw := noWant
@@ -4020,8 +4041,10 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			// a Long is expected are a Long's. Not 1.inc().
 			rw = types.LongType
 		}
+		nerr := len(c.errs)
 		rt, nullExts, ok := c.callReceiver(fn, rw)
 		if !ok {
+			unsafeOperatorName(x, fn.Name, c.errs[nerr:])
 			c.args(x, nil)
 			return c.unsafeCallResult(x, rt, fn.Name)
 		}
@@ -5963,7 +5986,7 @@ func (c *Checker) jump(x *syntax.Jump) {
 		case !c.retAllowed:
 			c.errorf(x.P, "RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE", "'return' needs an explicit return type on '%s'", c.fn.Name)
 		case x.X != nil:
-			c.assignable(c.returnValue(x.X, c.retType), c.retType, syntax.StartPos(x.X), "RETURN_TYPE_MISMATCH")
+			c.assignableExpr(c.returnValue(x.X, c.retType), c.retType, x.X, syntax.StartPos(x.X), "RETURN_TYPE_MISMATCH")
 		case c.retType.K != types.Unit && c.retType.K != types.Invalid:
 			c.errorf(x.P, "RETURN_TYPE_MISMATCH", "this function must return a value of type %s", c.retType)
 		}
@@ -6109,4 +6132,26 @@ func (c *Checker) propTypeArgs(x syntax.Expr, p syntax.Pos, nerrs int) {
 		}
 	}
 	c.errorf(p, "EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS", "explicit type arguments are not allowed on a property access")
+}
+
+// unsafeOperatorName names the unsafe calls among errs, of call x of
+// name on a nullable receiver, as kotlinc does where an infix call or a
+// binary operator makes it: UNSAFE_INFIX_CALL for a plus 1 and
+// UNSAFE_OPERATOR_CALL for a + 1, a += 1 or 1 in a. A unary operator's,
+// -a, stays UNSAFE_CALL.
+func unsafeOperatorName(x *syntax.Call, name string, errs []*syntax.Error) {
+	var n string
+	switch {
+	case x.Infix:
+		n = "UNSAFE_INFIX_CALL"
+	case x.Operator && len(x.Args) > 0 && name != "getValue" && name != "setValue" && name != "provideDelegate":
+		n = "UNSAFE_OPERATOR_CALL"
+	default:
+		return
+	}
+	for _, e := range errs {
+		if e.Name == "UNSAFE_CALL" {
+			e.Name = n
+		}
+	}
 }

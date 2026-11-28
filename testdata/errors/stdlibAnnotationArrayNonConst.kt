@@ -24,7 +24,7 @@ fun ok() {}
 
 @K(
     arrayOf(
-        ""::class, // ERROR annotation argument must be a compile-time constant
+        ""::class, // ERROR an annotation argument must be a class literal
         String::class
     )
 )
@@ -34,7 +34,7 @@ val kclass = String::class
 
 @K(
     arrayOf(
-        kclass, // ERROR annotation argument must be a compile-time constant
+        kclass, // ERROR an annotation argument must be a class literal
         Int::class
     )
 )

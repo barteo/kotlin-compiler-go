@@ -1136,6 +1136,15 @@ func (c *Checker) resolveImports() {
 		if pkg == "kotlin" && builtinFuns[simple] && alias == simple {
 			continue // import kotlin.arrayOfNulls: built in, imported by default
 		}
+		if a := c.lookupAlias(pkg); a != nil && !imp.Star && strings.Contains(pkg, ".") {
+			if cls := c.aliasClass(a); cls != nil && cls.Nested[simple] == nil && (!cls.External || c.u.ext.class(cls.Name+"$"+simple) == nil) {
+				// import p.Alias.member: an alias names no scope of
+				// callables, as kotlinc reports. Its nested classes
+				// import, unresolved where used.
+				c.errorf(imp.P, "TYPEALIAS_AS_CALLABLE_QUALIFIER_IN_IMPORT_ERROR", "typealias '%s' cannot be used as a qualifier of a callable in an import", a.Name)
+				continue
+			}
+		}
 		c.errorf(imp.P, "UNRESOLVED_IMPORT", "unresolved import: %s", imp.Path)
 	}
 	for _, imp := range c.file.Imports {
@@ -3436,6 +3445,8 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 			if !qualified && c.cls == nil && c.staticCls != nil && c.staticCls.IsSubclassOf(cls.Outer) {
 				// Inner() in the outer class's header, before its instance.
 				c.errorf(p, "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "cannot access '<this>' before the instance has been initialized")
+			} else if !qualified && c.outerInaccessible(cls.Outer) {
+				c.errorf(p, "INACCESSIBLE_OUTER_CLASS_RECEIVER", "outer class '%s' of non-inner class cannot be used as receiver", cls.Outer.DisplayName())
 			} else {
 				c.errorf(p, "INNER_CLASS_CONSTRUCTOR_NO_RECEIVER", "constructor of inner class %s can be called only with receiver of containing class", cls.DisplayName())
 			}
@@ -3908,6 +3919,11 @@ func (c *Checker) staticField(x *syntax.Member, cls *types.ClassSym) types.Type 
 	}
 	f := c.staticFieldOf(cls, x.Name)
 	if f == nil {
+		if fs := staticFields(cls, x.Name); len(fs) > 0 && !c.file.SuppressInvisible {
+			// One the code can't see, as kotlinc reports it.
+			c.invisibleProp(x.P, fs[0])
+			return fs[0].Type
+		}
 		c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 		return types.InvalidType
 	}

@@ -7,9 +7,9 @@ object O {
 class Outer {
     inner class Inner
     class Nested {
-        fun make() = Inner() // ERROR constructor of inner class Outer.Inner can be called only with receiver of containing class
+        fun make() = Inner() // ERROR of non-inner class cannot be used as receiver
     }
-    class NestedDefault(val i: Any = Inner()) // ERROR constructor of inner class Outer.Inner can be called only with receiver of containing class
+    class NestedDefault(val i: Any = Inner()) // ERROR of non-inner class cannot be used as receiver
 }
 
 class G<T> {
@@ -20,9 +20,9 @@ fun f(i: G<Int>.I, j: G.I) {} // ERROR one type argument expected for class G
 
 open class Outer2 {
     open inner class Inner
-    class Nested : Inner() // ERROR constructor of inner class Outer2.Inner can be called only with receiver of containing class
+    class Nested : Inner() // ERROR of non-inner class cannot be used as receiver
     class Nested2 : Inner {
-        constructor() // ERROR constructor of inner class Outer2.Inner can be called only with receiver of containing class
+        constructor() // ERROR of non-inner class cannot be used as receiver
     }
 }
 

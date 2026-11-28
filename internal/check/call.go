@@ -405,6 +405,15 @@ func paramIndex(ps []*types.VarSym, name string) int {
 // namedArgError reports why a call with named arguments fits none of the
 // candidates, if a name is the reason.
 func (c *Checker) namedArgError(x *syntax.Call, cands []callee) bool {
+	if len(cands) == 1 && cands[0].f.Name == "invoke" && cands[0].f.Owner != nil && cands[0].f.Owner.Func {
+		// f.invoke(a = 1) of a value of a function type, as f(a = 1).
+		var names []string
+		if m, ok := x.Fun.(*syntax.Member); ok {
+			names = funTypeNames(m.X)
+		}
+		c.funTypeNamedArgs(x, names, len(cands[0].f.Params))
+		return true
+	}
 	for _, cl := range cands {
 		if o := cl.f.Owner; o != nil && o.External && o.KotlinName == "" {
 			c.errorf(x.P, "NAMED_ARGUMENTS_NOT_ALLOWED", "named arguments are not allowed for non-Kotlin functions")
@@ -432,6 +441,7 @@ func (c *Checker) namedArgError(x *syntax.Call, cands []callee) bool {
 				return true
 			}
 			c.errorf(x.Args[i].Pos(), "NAMED_PARAMETER_NOT_FOUND", "cannot find a parameter with this name: %s", name)
+			c.namedNoValue(x, cands)
 			return true
 		}
 	}
@@ -449,6 +459,7 @@ func (c *Checker) namedArgError(x *syntax.Call, cands []callee) bool {
 			for j := i + 1; j < len(x.Args); j++ {
 				if x.Name(j) == "" && !(x.Trailing() && j == len(x.Args)-1) {
 					c.errorf(x.Args[j].Pos(), "MIXING_NAMED_AND_POSITIONAL_ARGUMENTS", "mixing named and positioned arguments is not allowed")
+					c.namedNoValue(x, cands)
 					return true
 				}
 			}
@@ -456,6 +467,62 @@ func (c *Checker) namedArgError(x *syntax.Call, cands []callee) bool {
 		}
 	}
 	return false
+}
+
+// namedNoValue reports, after namedArgError's error, the parameters of
+// call x's only candidate that get no value, as kotlinc maps what it
+// can: the positional arguments until one follows a named argument out
+// of its position, and the named arguments it finds.
+func (c *Checker) namedNoValue(x *syntax.Call, cands []callee) {
+	var f *types.FunSym
+	for _, cl := range cands {
+		if cl.f.Hidden {
+			continue
+		}
+		if f != nil {
+			return
+		}
+		f = cl.f
+	}
+	if f == nil || len(x.Args) > 0 && syntax.IsInvalid(x.Args[len(x.Args)-1]) {
+		return // f(a = 1, /), cut short by a syntax error: as arityError
+	}
+	ps := f.Params
+	used := make([]bool, len(ps))
+	pi, named := 0, false
+	for i := range x.Args {
+		name := x.Name(i)
+		switch {
+		case x.Trailing() && i == len(x.Args)-1:
+			if len(ps) > 0 && !ps[len(ps)-1].Vararg {
+				used[len(ps)-1] = true
+			}
+		case name == "":
+			if named || pi >= len(ps) {
+				continue // MIXING_NAMED_AND_POSITIONAL_ARGUMENTS
+			}
+			used[pi] = true
+			if !ps[pi].Vararg {
+				pi++
+			}
+		default:
+			j := paramIndex(ps, name)
+			if j < 0 {
+				continue // NAMED_PARAMETER_NOT_FOUND
+			}
+			if j == pi && !named {
+				pi++
+			} else {
+				named = true
+			}
+			used[j] = true
+		}
+	}
+	for j, p := range ps {
+		if !used[j] && !p.Vararg && !p.Default {
+			c.errorf(x.P, "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", p.Name)
+		}
+	}
 }
 
 func methodCallees(fs []*types.FunSym, recv func(*types.FunSym) types.Subst) []callee {
@@ -786,6 +853,13 @@ func (c *Checker) typeArgs(x *syntax.Call) []types.Type {
 			continue
 		}
 		if a.Underscore {
+			if a.Type != nil {
+				// As kotlinc, which takes no annotations on what it
+				// infers: @A _.
+				for _, an := range a.Type.Annotations {
+					c.errorf(an.P, "UNSUPPORTED", "unsupported [annotations on an underscored type argument]")
+				}
+			}
 			ts[i] = types.InvalidType
 			continue
 		}
@@ -1633,8 +1707,32 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		}
 	}
 	sys.dep = c.dependentRun(best, ts, want)
+	n := len(c.errs)
 	sys.finish()
+	c.ambiguousRefArgs(x, n)
 	return c.unitResult(f.Ret, sys.final(ret))
+}
+
+// ambiguousRefArgs reports, if call x's type parameters couldn't be
+// inferred (errors since n), its arguments ::f that name several
+// functions none of which is the most specific, as kotlinc does: with
+// nothing to choose by, each is ambiguous too.
+func (c *Checker) ambiguousRefArgs(x *syntax.Call, n int) {
+	if !slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool { return e.Name == "CANNOT_INFER_PARAMETER_TYPE" }) {
+		return
+	}
+	for _, a := range x.Args {
+		l, ok := a.(*syntax.Lambda)
+		if !ok || l.Ref == nil || l.Ref.X != nil || l.Ref.Type != nil {
+			continue
+		}
+		if slices.ContainsFunc(c.errs, func(e *syntax.Error) bool { return e.Pos == l.P }) {
+			continue
+		}
+		if fs := c.refFuns(l.Ref, types.InvalidType, nil, false); len(fs) > 1 && c.mostSpecificFun(fs) == nil {
+			c.errorf(l.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity for %s: specify the expected function type", refString(l.Ref))
+		}
+	}
 }
 
 // exactRecvArgs constrains the type arguments of extension candidate
@@ -2257,6 +2355,10 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee) {
 		report(x.P, "NONE_APPLICABLE")
 	case excess < 0:
 		report(x.P, "NO_VALUE_FOR_PARAMETER")
+		if x.Names == nil && len(x.TypeArgs) == 0 {
+			c.partialArgs(x, cands[0].f)
+			return
+		}
 	case vararg:
 		c.errorf(x.Args[excess].Pos(), "VARARG_OUTSIDE_PARENTHESES", "passing value as a vararg is only allowed inside a parenthesized argument list")
 	default:
@@ -2277,6 +2379,48 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee) {
 		return
 	}
 	c.args(x, nil)
+}
+
+// partialArgs checks the arguments of call x, too few for f, against the
+// parameters they map to, as kotlinc does besides NO_VALUE_FOR_PARAMETER:
+// in order, a vararg taking the rest, and a trailing lambda the last
+// parameter. Those of types of f's type parameters aren't checked.
+func (c *Checker) partialArgs(x *syntax.Call, f *types.FunSym) {
+	ps := f.Params
+	pi := 0
+	for i := range x.Args {
+		j := -1
+		switch {
+		case x.Trailing() && i == len(x.Args)-1:
+			j = len(ps) - 1
+		case pi < len(ps):
+			j = pi
+			if !ps[pi].Vararg {
+				pi++
+			}
+		}
+		want := noWant
+		if j >= 0 && !ps[j].Type.HasParams() && ps[j].Type.K != types.Invalid && !isSpread(x.Args[i]) {
+			want = ps[j].Type
+		}
+		if _, lambda := x.Args[i].(*syntax.Lambda); lambda && want != noWant {
+			w := want.Flex().NonNull()
+			if fn := w.K == types.Any || w.K == types.Invalid || w.IsParam() || w.K == types.Class && (w.IsFunc() || w.C.Interface || w.C.Func); !fn {
+				// {} for an Int, which no function value is.
+				c.argValue(&x.Args[i], noWant, nil)
+				c.errorf(x.Args[i].Pos(), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: a lambda is passed, but %s was expected", want)
+				continue
+			}
+		}
+		arg := want
+		if _, lambda := x.Args[i].(*syntax.Lambda); lambda && !want.Flex().NonNull().IsFunc() {
+			arg = noWant
+		}
+		t := c.argValue(&x.Args[i], arg, nil)
+		if want != noWant && t.K != types.Invalid && !c.subtype(t, want) {
+			c.errorf(x.Args[i].Pos(), "ARGUMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", t, want)
+		}
+	}
 }
 
 // newLineLambdaExcess reports whether call x's trailing lambda, on a new
@@ -3550,7 +3694,7 @@ func (c *Checker) ambiguousLambdas(x *syntax.Call) {
 func (c *Checker) argAssignable(from, want types.Type, x *syntax.Call, cl *callee, i int) {
 	a := x.Args[i]
 	n := len(c.errs)
-	c.assignable(from, want, syntax.StartPos(a), projectedOut(x, cl, i, want))
+	c.assignableExpr(from, want, a, syntax.StartPos(a), projectedOut(x, cl, i, want))
 	if len(c.errs) > n && cl.param(i).Vararg && i < len(cl.names) && cl.names[i] != "" && !isSpread(a) {
 		c.errorf(syntax.StartPos(a), "ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_FUNCTION_ERROR", "assigning single elements to varargs in named form is prohibited")
 	}

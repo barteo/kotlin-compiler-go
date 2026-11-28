@@ -2119,6 +2119,28 @@ func (c *Checker) superOuterArgs(cls *types.ClassSym, x *syntax.Call) bool {
 	return true
 }
 
+// declaresMember reports whether class cls of the program declares a
+// property or function of the name in its body.
+func declaresMember(cls *types.ClassSym, name string) bool {
+	cd, ok := cls.Decl.(*syntax.ClassDecl)
+	if !ok {
+		return false
+	}
+	for _, m := range cd.Members {
+		switch m := m.(type) {
+		case *syntax.PropDecl:
+			if m.Name == name {
+				return true
+			}
+		case *syntax.FunDecl:
+			if m.Name == name {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // selfCalls reports the uses of object obj in its own superclass's
 // constructor call x, which runs before the object exists: prop, this.prop
 // and Companion.prop in companion object : Foo(...).
@@ -2147,6 +2169,12 @@ func (c *Checker) selfCalls(obj *types.ClassSym, x *syntax.Call) {
 			at := e
 			if id, ok := e.(*syntax.Ident); ok && id.Member != nil && self(id.Member.X) {
 				at = id // a member of the object in scope
+				if declaresMember(obj, id.Name) {
+					// One the object declares, not inherits, as kotlinc
+					// reports it.
+					c.errorf(at.Pos(), "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "cannot access '%s' before the instance has been initialized", id.Name)
+					return false
+				}
 			} else if !self(e) {
 				return true
 			}

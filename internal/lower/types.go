@@ -312,10 +312,10 @@ func (l *lowerer) typeArgs(n psi.NodeRef) []*syntax.TypeArg {
 				}
 			}
 			tr := child(c, psi.KindTYPE_REFERENCE)
-			if a.Variance == types.Inv && tr.Text() == "_" {
+			a.Type = l.typeRef(tr)
+			if a.Variance == types.Inv && syntax.UnderscoreType(a.Type, strings.HasSuffix(tr.Text(), "_") && !strings.HasSuffix(tr.Text(), "`_")) {
 				a.Underscore = true
 			}
-			a.Type = l.typeRef(tr)
 			if m := child(c, psi.KindMODIFIER_LIST); m.Valid() {
 				l.projectionAnnotations(m, a.Type)
 			}
@@ -524,6 +524,7 @@ func (l *lowerer) modifiers(n psi.NodeRef) syntax.Modifiers {
 // modifiersOf lowers the children of a MODIFIER_LIST.
 func (l *lowerer) modifiersOf(cs []psi.NodeRef) syntax.Modifiers {
 	var m syntax.Modifiers
+	variance := "" // the first of in and out written, where they don't apply
 	for _, c := range cs {
 		switch c.NumericKind() {
 		case psi.KindANNOTATION_ENTRY:
@@ -545,11 +546,21 @@ func (l *lowerer) modifiersOf(cs []psi.NodeRef) syntax.Modifiers {
 			if !c.IsLeaf() {
 				l.fail(c, "'%s' is not supported", c.Text())
 			}
-			if !m.Set(c.Text(), l.pos(c)) {
+			if t := c.Text(); !m.Set(t, l.pos(c)) {
 				// in, out or reified, which only type parameters take, as
-				// kotlinc's WRONG_MODIFIER_TARGET. The declaration is kept,
+				// kotlinc's WRONG_MODIFIER_TARGET; the second of in and out
+				// is incompatible with the first, as kotlinc's modifier
+				// checker finds before the target. The declaration is kept,
 				// so that its other modifiers and its body are checked.
-				l.errorLater(l.pos(c), "modifier '%s' is not applicable here", c.Text())
+				switch {
+				case variance != "" && (t == "in" || t == "out") && t != variance:
+					l.errorLater(l.pos(c), "modifier '%s' is incompatible with '%s'", t, variance)
+				default:
+					if variance == "" && (t == "in" || t == "out") {
+						variance = t
+					}
+					l.errorLater(l.pos(c), "modifier '%s' is not applicable here", t)
+				}
 			}
 		}
 	}

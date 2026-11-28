@@ -22,6 +22,7 @@ func init() {
 		{`^'interface' is not allowed here: local interfaces`, "LOCAL_INTERFACE_NOT_ALLOWED"},
 		{`^modifier '.*' is not applicable (to|here)`, "WRONG_MODIFIER_TARGET"},
 		{`^repeated '.*'$`, "REPEATED_MODIFIER"},
+		{`^modifier '.*' is incompatible with '.*'`, "INCOMPATIBLE_MODIFIERS"},
 		{`^this annotation is not applicable to target '.*' and use-site target`, "WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET"},
 		{`^repeated context parameter lists`, "MULTIPLE_CONTEXT_LISTS"},
 		{`^context parameters must be named`, "CONTEXT_PARAMETER_WITHOUT_NAME"},

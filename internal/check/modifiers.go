@@ -164,8 +164,10 @@ type modScope struct {
 }
 
 type modChecker struct {
-	c       *Checker
-	lines   map[int]bool // lines that have an error
+	c *Checker
+	// seen are the errors already reported, by position and name, so
+	// that a modifier isn't reported twice for the same reason.
+	seen    map[modErr]bool
 	locals  map[*syntax.ClassDecl]bool
 	sealeds []*syntax.ClassDecl // local classes to check the supertypes of
 }
@@ -175,10 +177,10 @@ func (c *Checker) checkModifiers() {
 	if c.file == nil {
 		return
 	}
-	m := &modChecker{c: c, lines: map[int]bool{}, locals: map[*syntax.ClassDecl]bool{}}
+	m := &modChecker{c: c, seen: map[modErr]bool{}, locals: map[*syntax.ClassDecl]bool{}}
 	for _, e := range c.errs {
 		if e.File == c.file.Path {
-			m.lines[e.Pos.Line] = true
+			m.seen[modErr{e.Pos, e.Name}] = true
 		}
 	}
 	file := modScope{parent: tFile}
@@ -201,11 +203,19 @@ func (m *modChecker) deprecatedMod(written []syntax.Mod, mod, name, msg string) 
 	}
 }
 
+type modErr struct {
+	p    syntax.Pos
+	name string
+}
+
+// errorf reports an error of the modifier at p, as kotlinc's modifier
+// checker does: once for each modifier and reason, whatever else is
+// wrong on its line.
 func (m *modChecker) errorf(p syntax.Pos, name, format string, args ...any) {
-	if m.lines[p.Line] {
+	if m.seen[modErr{p, name}] {
 		return
 	}
-	m.lines[p.Line] = true
+	m.seen[modErr{p, name}] = true
 	m.c.errs = append(m.c.errs, &syntax.Error{File: m.c.file.Path, Pos: p, Msg: fmt.Sprintf(format, args...), Name: name})
 }
 

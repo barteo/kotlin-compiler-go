@@ -111,7 +111,11 @@ func (c *Checker) superOuter(cls *types.ClassSym, x *syntax.Call) bool {
 	}
 	outer, _ := c.implicitOuter(sc.Outer, x.P)
 	if outer == nil {
-		c.errorf(x.P, "INNER_CLASS_CONSTRUCTOR_NO_RECEIVER", "constructor of inner class %s can be called only with receiver of containing class", sc.DisplayName())
+		if c.outerInaccessible(sc.Outer) {
+			c.errorf(x.P, "INACCESSIBLE_OUTER_CLASS_RECEIVER", "outer class '%s' of non-inner class cannot be used as receiver", sc.Outer.DisplayName())
+		} else {
+			c.errorf(x.P, "INNER_CLASS_CONSTRUCTOR_NO_RECEIVER", "constructor of inner class %s can be called only with receiver of containing class", sc.DisplayName())
+		}
 		c.args(x, nil)
 		return false
 	}
@@ -270,7 +274,21 @@ func (c *Checker) innerType(ref *syntax.TypeRef) types.Type {
 		if t := c.resolveType(&r); len(c.errs) == n {
 			return t
 		}
+		// Of its errors, kotlinc reports the nested class's wrong
+		// number of type arguments too, Foo<String>.Bar of a Bar<X>: in
+		// a type, instead of the outer class's arguments; left of :: or
+		// in a class literal, besides.
+		var counts []*syntax.Error
+		for _, e := range c.errs[n:] {
+			if e.Name == "WRONG_NUMBER_OF_TYPE_ARGUMENTS" {
+				counts = append(counts, e)
+			}
+		}
 		c.errs = c.errs[:n]
+		if len(counts) > 0 && !c.classLitLHS {
+			c.errs = c.errs[:n-1] // the outer class's arguments' error, above
+		}
+		c.errs = append(c.errs, counts...)
 		return types.InvalidType
 	}
 	own := len(cls.TypeParams) - cls.OuterParams

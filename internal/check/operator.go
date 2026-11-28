@@ -599,13 +599,26 @@ func (c *Checker) compoundOp(s *syntax.Assign, tt, want types.Type, mutable bool
 // incDecOp checks x++ or x-- on a target of type t that isn't a number or
 // a Char: x = x.inc(), whose read keep may change, as reassign returns it.
 func (c *Checker) incDecOp(u *syntax.Unary, t types.Type, keep func(func(syntax.Expr) syntax.Expr) func(syntax.Expr) syntax.Expr) ([]syntax.Stmt, func() syntax.Expr) {
-	return c.reassign(u.P, u.X, t, keep(func(read syntax.Expr) syntax.Expr {
+	var call *syntax.Call
+	n := len(c.errs)
+	stmts, ref := c.reassign(u.P, u.X, t, keep(func(read syntax.Expr) syntax.Expr {
 		m := &syntax.Member{X: read, Name: opNames[u.Op]}
 		m.P = u.P
-		call := &syntax.Call{Fun: m, Operator: true}
+		call = &syntax.Call{Fun: m, Operator: true}
 		call.P = u.P
 		return call
 	}))
+	if call != nil && call.Type().K == types.Unit && !call.Type().N {
+		// An inc or dec that returns Unit can't be assigned back, which
+		// kotlinc reports as such, not as the assignment's mismatch.
+		for _, e := range c.errs[n:] {
+			if e.Name == "ASSIGNMENT_TYPE_MISMATCH" {
+				e.Name = "INC_DEC_SHOULD_NOT_RETURN_UNIT"
+				e.Msg = "functions inc(), dec() shouldn't return Unit to be used by operators ++, --"
+			}
+		}
+	}
+	return stmts, ref
 }
 
 // reassign checks target = value(target), for a target already checked
