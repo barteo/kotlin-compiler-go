@@ -3711,9 +3711,16 @@ func (c *Checker) argAssignable(from, want types.Type, x *syntax.Call, cl *calle
 }
 
 func projectedOut(x *syntax.Call, cl *callee, i int, want types.Type) string {
-	if m, ok := x.Fun.(*syntax.Member); ok && want.K == types.Nothing && !want.N && i < len(x.Args) && projectedCall(m.X, x.Args) {
+	var recv syntax.Expr
+	if m, ok := x.Fun.(*syntax.Member); ok {
+		recv = m.X
+	} else if cl.f != nil && cl.f.Name == "invoke" && x.Fun.Type().IsFunc() {
+		recv = x.Fun // f(1) of a Function1<*, *> f: f.invoke(1)
+	}
+	if recv != nil && want.K == types.Nothing && !want.N && i < len(x.Args) && projectedCall(recv, x.Args) {
 		if _, null := x.Args[i].(*syntax.NullLit); !null {
-			if p := cl.param(i); p != nil && p.Type.IsParam() {
+			if p := cl.param(i); p != nil && (p.Type.IsParam() || p.Vararg && !isSpread(x.Args[i]) && types.VarargElem(p.Type).IsParam()) {
+				// Or an element of a vararg of the type parameter's.
 				return "MEMBER_PROJECTED_OUT"
 			}
 		}

@@ -239,6 +239,40 @@ class C(val a: String) {
     @Anno(b) constructor() : this("")
 }
 `, []string{"5:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "5:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION"}},
+		{"value called with only invoke functions of other receivers", `
+fun Int.invoke(a: Int) {}
+fun Int.invoke(a: Int, b: Int) {}
+class A
+fun f(a: A) {
+    a()
+    a(1)
+}
+`, []string{"6:NONE_APPLICABLE", "7:NONE_APPLICABLE"}},
+		{"function value with a receiver called on another receiver", `
+fun test(fn: String.() -> Unit, g: String.(Int) -> Unit) {
+    1.fn()
+    1.(g)(2)
+    11.(g)()
+    "".fn()
+}
+`, []string{"3:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "4:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "5:UNRESOLVED_REFERENCE_WRONG_RECEIVER"}},
+		{"argument for a projected-out parameter", `
+class A<T> { fun foo(vararg x: T) {} }
+fun test(a: A<out CharSequence>, f: Function1<*, *>) {
+    a.foo("", "")
+    f(1)
+}
+`, []string{"4:MEMBER_PROJECTED_OUT", "4:MEMBER_PROJECTED_OUT", "5:MEMBER_PROJECTED_OUT"}},
+		{"smart cast of a var that a closure declared before the check assigns", `
+fun foo() {
+    var s: String? = ""
+    fun closure() { s = null }
+    if (s != null) {
+        closure()
+        s.length
+    }
+}
+`, []string{"7:SMARTCAST_IMPOSSIBLE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)

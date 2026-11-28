@@ -494,9 +494,7 @@ func (c *Checker) lookupVar(name string) (*types.VarSym, types.Type, bool, bool)
 		t := c.scope.narrowed(sym)
 		c.lastUnstable = types.Type{}
 		if t != sym.Type && isVar(sym) && !c.varStable(sym, t) {
-			if !c.scope.narrowedStale(sym) {
-				c.lastUnstable = t
-			}
+			c.lastUnstable = t
 			t = sym.Type // a lambda may assign it
 		}
 		return sym, t, needsCast(sym.Type, t), true
@@ -4094,6 +4092,9 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			x.Fun, x.Args = id, append([]syntax.Expr{fn.X}, x.Args...)
 			if x.Names != nil {
 				x.Names = append([]string{""}, x.Names...)
+			}
+			if rt := ft.Flex().NonNull(); ok && rt.Contexts() == 0 && c.wrongFunRecv(x, rt, fn.P) {
+				return types.InvalidType
 			}
 			return c.invoke(x, want, sink)
 		}

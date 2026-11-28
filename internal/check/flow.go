@@ -1371,7 +1371,7 @@ func (c *Checker) narrowKeyOf(x syntax.Expr) (narrow, bool) {
 	if sym == nil {
 		return narrow{}, false
 	}
-	return narrow{sym: sym, t: c.scope.narrowed(sym), stale: isVar(sym) && len(c.nestedAssigns[sym]) > 0}, true
+	return narrow{sym: sym, t: c.scope.narrowed(sym)}, true
 }
 
 // memberSym returns the stable property that m reads, or nil.
