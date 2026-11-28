@@ -110,6 +110,15 @@ fun test(i: IntArray) {
 }
 `, []string{"4:ARGUMENT_TYPE_MISMATCH", "4:ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_ANNOTATION_ERROR",
 			"6:ARGUMENT_TYPE_MISMATCH", "6:ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_FUNCTION_ERROR"}},
+		{"callable reference that takes no expected parameters", `
+fun foo(b: (Any, Any) -> Unit) {}
+fun of(vararg args: Any) {}
+fun ofString(vararg args: String) {}
+fun main() {
+    foo(::of)
+    foo(::ofString)
+}
+`, []string{"7:INAPPLICABLE_CANDIDATE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)
