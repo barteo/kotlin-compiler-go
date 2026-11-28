@@ -973,7 +973,12 @@ func (c *Checker) typeArgBounds(x *syntax.Call, cd *candidate, targs []types.Typ
 			// A bound with a receiver's projection holds its capture,
 			// which only a written type takes: X : C<T> for a B<out N>.
 			if b = s.final(cd.sub.ApplyParam(b)); !b.HasVars() && b.K != types.Invalid && !c.subtype(t, b) {
-				c.errorf(x.TypeArgs[j].P, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: type parameter '%s' must be subtype of '%s', but actual: '%s'", p.Name, b, t)
+				if id, ok := x.Fun.(*syntax.Ident); ok && x.Ctor != nil && c.lookupAlias(id.Name) != nil {
+					// TA<Alpha, String, _>() of a typealias TA's class.
+					c.errorf(x.TypeArgs[j].P, "UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION", "type argument is not within its bounds in the expansion of typealias %s: type parameter '%s' must be subtype of '%s', but actual: '%s'", id.Name, p.Name, b, t)
+				} else {
+					c.errorf(x.TypeArgs[j].P, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: type parameter '%s' must be subtype of '%s', but actual: '%s'", p.Name, b, t)
+				}
 				violated = true
 			}
 		}
@@ -2349,6 +2354,11 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee) {
 		// before others, f(, b), is an argument of no type, which
 		// doesn't stop kotlinc reporting those missing after them.
 		return
+	}
+	if len(cands) == 1 {
+		// kotlinc resolves the call to its one candidate all the same,
+		// which a suspend function's context must allow.
+		c.suspendCall(x.P, cands[0].f)
 	}
 	switch {
 	case len(cands) > 1:

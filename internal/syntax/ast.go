@@ -2008,6 +2008,10 @@ type Jump struct {
 	Kind  Kind
 	X     Expr   // return value, or the exception thrown
 	Label string // return@label, break@label, continue@label
+	// LabelKind says, of return@label, what the parser found the label
+	// to name around it: the checker reports a label it can't return to
+	// by it.
+	LabelKind LabelKind
 	// Lambda is set by the checker on a return from a lambda,
 	// return@label: the lambda it leaves.
 	Lambda *Lambda

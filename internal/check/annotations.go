@@ -767,11 +767,13 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 	before := len(c.errs)
 	vt := c.value(x, t)
 	// An error inside x, after its start, hides its constness, but not
-	// one of a class literal's class.
+	// one of a class literal's class, nor a read of a property that
+	// resolves but can't be read there: "$prop" of the class whose member
+	// the annotation is on, which kotlinc reports isn't const too.
 	inner := false
 	if _, lit := x.(*syntax.ClassLit); !lit {
 		for _, e := range c.errs[before:] {
-			inner = inner || e.Pos != syntax.StartPos(x)
+			inner = inner || e.Pos != syntax.StartPos(x) && e.Name != "INSTANCE_ACCESS_BEFORE_SUPER_CALL"
 		}
 	}
 	c.assignable(vt, t, x.Pos(), "ARGUMENT_TYPE_MISMATCH")

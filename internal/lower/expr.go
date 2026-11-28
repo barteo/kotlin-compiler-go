@@ -214,7 +214,7 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 	case psi.KindLAMBDA_EXPRESSION:
 		return l.lambda(n)
 	case psi.KindLABELED_EXPRESSION:
-		n = l.innermostLabel(n)
+		n, outer := l.innermostLabel(n)
 		name := l.label(n)
 		x := exprChild(n)
 		switch x.NumericKind() {
@@ -224,10 +224,12 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 			lam := l.lambda(x)
 			lam.Label = name
 			l.prov[lam] = x.ID()
+			l.deadLabel(lam, outer...)
 			return lam
 		case psi.KindFUN:
 			f := l.anonFun(x, name)
 			l.prov[f] = x.ID()
+			l.deadLabel(f, outer...)
 			return f
 		}
 		// A label on another expression has no effect, but on a lambda in
@@ -236,6 +238,9 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 		e := l.expr(x)
 		if lam, ok := e.(*syntax.Lambda); ok && lam.Label == "" {
 			lam.Label = name
+			l.deadLabel(e, outer...)
+		} else {
+			l.deadLabel(e, append(outer, name)...)
 		}
 		return e
 	case psi.KindANNOTATED_EXPRESSION:
@@ -319,12 +324,27 @@ func (l *lowerer) checkGlued(n psi.NodeRef) {
 
 // innermostLabel returns the innermost of the labels n starts with, as
 // a@ b@ while (c), reporting the others, as kotlinc does.
-func (l *lowerer) innermostLabel(n psi.NodeRef) psi.NodeRef {
+// The others' names are returned, outermost first.
+func (l *lowerer) innermostLabel(n psi.NodeRef) (psi.NodeRef, []string) {
+	var outer []string
 	for x := exprChild(n); x.NumericKind() == psi.KindLABELED_EXPRESSION; x = exprChild(n) {
 		l.errorLater(l.pos(child(n, psi.KindLABEL_QUALIFIER)), "multiple labels are forbidden")
+		outer = append(outer, l.label(n))
 		n = x
 	}
-	return n
+	return n, outer
+}
+
+// deadLabel records labels on n, a statement or an expression that a
+// return can't name (see syntax.ResolveReturnLabels).
+func (l *lowerer) deadLabel(n any, labels ...string) {
+	if len(labels) == 0 {
+		return
+	}
+	if l.deadLabels == nil {
+		l.deadLabels = map[any][]string{}
+	}
+	l.deadLabels[n] = append(l.deadLabels[n], labels...)
 }
 
 // newLineBefore reports whether whitespace between n and the node before

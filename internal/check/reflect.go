@@ -1,6 +1,7 @@
 package check
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -107,6 +108,10 @@ func (c *Checker) classLitType(ref *syntax.TypeRef, callable bool) types.Type {
 		}
 		if tp.Reified && !callable {
 			return types.ParamType(tp) // known in each copy of the function
+		}
+		if callable {
+			c.errorf(ref.P, "CALLABLE_REFERENCE_LHS_NOT_A_CLASS", "left-hand side of callable reference cannot be a type parameter")
+			return types.InvalidType
 		}
 		c.errorf(ref.P, "TYPE_PARAMETER_AS_REIFIED", "cannot use '%s' as reified type parameter", ref.Name)
 		return types.InvalidType
@@ -707,7 +712,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 					c.unitRefVar(x, p)
 				}
 			} else {
-				c.inapplicableRef(n, p)
+				c.inapplicableRef(n, p, r.Bound)
 			}
 			return ps, rt, ok
 		}
@@ -724,10 +729,15 @@ var refCallErrors = map[string]bool{"ARGUMENT_TYPE_MISMATCH": true, "TOO_MANY_AR
 
 // inapplicableRef names the errors after the first n of the call a
 // callable reference at p makes, as K2 names them: one
-// INAPPLICABLE_CANDIDATE for those of refCallErrors.
-func (c *Checker) inapplicableRef(n int, p syntax.Pos) {
+// INAPPLICABLE_CANDIDATE for those of refCallErrors, and an unsafe call on
+// the receiver bound, of a nullable type, UNSAFE_CALLABLE_REFERENCE.
+func (c *Checker) inapplicableRef(n int, p syntax.Pos, bound *types.VarSym) {
 	errs, seen := c.errs[:n], false
 	for _, e := range c.errs[n:] {
+		if e.Name == "UNSAFE_CALL" && e.Pos == p && bound != nil && strings.HasPrefix(e.Msg, "only safe") {
+			e.Name = "UNSAFE_CALLABLE_REFERENCE"
+			e.Msg = fmt.Sprintf("bound callable reference cannot be created on nullable receiver of type '%s'", bound.Type)
+		}
 		if refCallErrors[e.Name] && e.Pos == p {
 			if seen {
 				continue

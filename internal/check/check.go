@@ -654,22 +654,23 @@ type state struct {
 	// compiler plugin (FunDecl.Plugin), and in its lambdas: its explicit
 	// type arguments needn't be within their bounds, as kotlinc's
 	// plugins, which write IR, don't check them either.
-	plugin     bool
-	scope      *scope
-	cls        *types.ClassSym
-	this       *types.VarSym // what smart casts of this narrow; nil outside classes
-	fn         *types.FunSym // nil in property initializers and init blocks
-	retType    types.Type
-	retAllowed bool
-	exprRets   *[]exprRet // see exprBodyReturn
-	loops      []*loopCtx
-	finallies  []finallyCtx // the finally blocks around the code
-	allowRange bool
-	tparams    []*types.TypeParamSym // type parameters in scope, innermost first
-	lambdas    []*syntax.Lambda      // lambdas being checked, outermost first
-	recvs      []implicitRecv        // the receivers of lambdas with receivers, innermost last
-	ctxs       []implicitRecv        // the context parameters in scope, innermost last: see context.go
-	lrets      []*lambdaResult       // the labeled returns of each of lambdas
+	plugin      bool
+	scope       *scope
+	cls         *types.ClassSym
+	this        *types.VarSym // what smart casts of this narrow; nil outside classes
+	fn          *types.FunSym // nil in property initializers and init blocks
+	plainAssign bool          // lvalue checks the target of a plain assignment, x = v
+	retType     types.Type
+	retAllowed  bool
+	exprRets    *[]exprRet // see exprBodyReturn
+	loops       []*loopCtx
+	finallies   []finallyCtx // the finally blocks around the code
+	allowRange  bool
+	tparams     []*types.TypeParamSym // type parameters in scope, innermost first
+	lambdas     []*syntax.Lambda      // lambdas being checked, outermost first
+	recvs       []implicitRecv        // the receivers of lambdas with receivers, innermost last
+	ctxs        []implicitRecv        // the context parameters in scope, innermost last: see context.go
+	lrets       []*lambdaResult       // the labeled returns of each of lambdas
 	// defaultsOf is the function whose default value of parameter
 	// defaultParam is being checked.
 	defaultsOf *types.FunSym
@@ -1821,7 +1822,12 @@ func (c *Checker) checkBoundsOf(t types.Type, ref *syntax.TypeRef, n int) {
 				continue
 			}
 			if b = s.Apply(b); !c.subtype(a.T, b) {
-				c.errorf(p, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: type parameter '%s' must be subtype of '%s', but actual: '%s'", ps[i].Name, b, a.T)
+				if alias := c.lookupAlias(ref.Name); alias != nil && ref.Name != "" {
+					// N<String> for typealias N<T> = Num<T>, as K2 names it.
+					c.errorf(p, "UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION", "type argument is not within its bounds in the expansion of typealias %s: type parameter '%s' must be subtype of '%s', but actual: '%s'", alias.Name, ps[i].Name, b, a.T)
+				} else {
+					c.errorf(p, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: type parameter '%s' must be subtype of '%s', but actual: '%s'", ps[i].Name, b, a.T)
+				}
 			}
 		}
 	}

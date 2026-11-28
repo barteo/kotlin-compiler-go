@@ -2198,7 +2198,13 @@ func (c *Checker) superTarget(s *syntax.Super, name string, call bool) (types.Ty
 	case s.Label != "" && (cls == nil || s.Label != simpleName(cls)):
 		r := c.outerRecv(s.Label)
 		if r == nil {
-			c.errorf(s.P, "UNRESOLVED_LABEL", "unresolved label: %s", s.Label)
+			if slices.ContainsFunc(c.recvs, func(r implicitRecv) bool { return r.label == s.Label }) {
+				// super@f in an extension function f: its receiver has
+				// no supertype to call.
+				c.errorf(s.P, "SUPER_NOT_AVAILABLE", "'super' is not available here")
+			} else {
+				c.errorf(s.P, "UNRESOLVED_LABEL", "unresolved label: %s", s.Label)
+			}
 			return types.InvalidType, false
 		}
 		s.Outer = recvThis(r, s.P)
@@ -2211,6 +2217,10 @@ func (c *Checker) superTarget(s *syntax.Super, name string, call bool) (types.Ty
 		s.Outer = recvThis(r, s.P)
 		c.value(s.Outer, noWant)
 		cls = r.sym.Type.C
+	case cls == nil && c.staticCls == nil:
+		// Outside any class: a top-level or extension function's.
+		c.errorf(s.P, "SUPER_NOT_AVAILABLE", "'super' is not available here")
+		return types.InvalidType, false
 	case cls == nil || cls.Decl == nil:
 		c.errorf(s.P, "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "'super' is not an expression, it can only be used on the left-hand side of a dot ('.')")
 		return types.InvalidType, false
