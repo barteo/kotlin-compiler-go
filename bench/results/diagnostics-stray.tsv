@@ -271,9 +271,9 @@ tests/problems/kt34064.kt	rejects invalid	kt34064.kt:14	MANY_IMPL_MEMBER_NOT_IMP
 tests/problems/kt34064.kt	rejects invalid	kt34064.kt:14	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'AB' is not abstract and does not implement abstract member 'a'
 tests/properties/inferenceFromGetters/objectExpression.kt	rejects invalid	objectExpression.kt:33	UNRESOLVED_REFERENCE	unresolved reference: bar
 tests/properties/inferenceFromGetters/objectExpression.kt	rejects invalid	objectExpression.kt:34	UNRESOLVED_REFERENCE	unresolved reference: bar
-tests/propertyOfFinalClassSmartcastEdgeCases.kt	rejects invalid	Kotlin.kt:39	UNRESOLVED_REFERENCE	unresolved reference: type
-tests/propertyOfFinalClassSmartcastEdgeCases.kt	rejects invalid	Kotlin.kt:48	UNRESOLVED_REFERENCE	unresolved reference: type
-tests/propertyOfFinalClassSmartcastEdgeCases.kt	rejects invalid	Kotlin.kt:63	UNRESOLVED_REFERENCE	unresolved reference: type
+tests/propertyOfFinalClassSmartcastEdgeCases.kt	rejects invalid	Kotlin.kt:39	SMARTCAST_IMPOSSIBLE	smart cast to 'LocalClass' is impossible, because 'value' is a property that can change
+tests/propertyOfFinalClassSmartcastEdgeCases.kt	rejects invalid	Kotlin.kt:48	SMARTCAST_IMPOSSIBLE	smart cast to 'LocalClass' is impossible, because 'value' is a property that can change
+tests/propertyOfFinalClassSmartcastEdgeCases.kt	rejects invalid	Kotlin.kt:63	SMARTCAST_IMPOSSIBLE	smart cast to 'LocalClass' is impossible, because 'value' is a property that can change
 tests/redeclarations/SingletonAndFunctionSameName.kt	rejects invalid	SingletonAndFunctionSameName.kt:12	CONFLICTING_OVERLOADS	conflicting overloads: En
 tests/regressions/kt30245.kt	rejects invalid	kt30245.kt:115	INITIALIZER_TYPE_MISMATCH	the anonymous function's receiver doesn't match the expected function type
 tests/regressions/kt30245.kt	rejects invalid	kt30245.kt:116	ARGUMENT_TYPE_MISMATCH	expected 1 parameter of type Int, but 0 were declared

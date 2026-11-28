@@ -119,6 +119,20 @@ fun main() {
     foo(::ofString)
 }
 `, []string{"7:INAPPLICABLE_CANDIDATE"}},
+		{"smart cast of a property read by its name", `
+import kotlin.reflect.KProperty
+class D { operator fun getValue(t: Any?, p: KProperty<*>): Any = "" }
+var top: String? = null
+class X {
+    var x: String? = null
+    fun fn() {
+        if (x != null) x.length
+        if (top != null) top.length
+        val d by D()
+        if (d is String) d.length
+    }
+}
+`, []string{"8:SMARTCAST_IMPOSSIBLE", "9:SMARTCAST_IMPOSSIBLE", "11:SMARTCAST_IMPOSSIBLE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)

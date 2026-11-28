@@ -1193,6 +1193,11 @@ func (c *Checker) shadowKeyOf1(x syntax.Expr, safe bool) (narrow, bool) {
 	implicit := false
 	if !ok {
 		id, isID := x.(*syntax.Ident)
+		if isID && id.Member == nil && id.Sym != nil && (id.Sym.Kind == types.Prop || id.Sym.Kind == types.Global || id.Sym.Delegate != nil) && !c.stable(id.Sym) {
+			// A property of this, a top-level or a local delegated one,
+			// read by its name: keyed as this.p is.
+			return c.shadowNarrow(shadowKey{nil, id.Sym}, id.Name, x.Type())
+		}
 		if !isID || id.Member == nil {
 			return narrow{}, false
 		}
@@ -1213,22 +1218,26 @@ func (c *Checker) shadowKeyOf1(x syntax.Expr, safe bool) (narrow, bool) {
 		return narrow{}, false
 	}
 	var recv *types.VarSym
-	if this, isThis := m.X.(*syntax.This); !implicit && (!isThis || this.Recv != nil) {
+	if this, isThis := m.X.(*syntax.This); !implicit && m.Field == nil && (!isThis || this.Recv != nil) {
 		if recv = c.narrowSym(m.X); recv == nil {
 			return narrow{}, false
 		}
 	}
-	declared := x.Type()
+	return c.shadowNarrow(shadowKey{recv, prop}, m.Name, x.Type())
+}
+
+// shadowNarrow returns the narrowing of k's variable, named name, of
+// type declared (see shadowKeyOf).
+func (c *Checker) shadowNarrow(k shadowKey, name string, declared types.Type) (narrow, bool) {
 	if declared.K == types.Invalid {
 		return narrow{}, false
 	}
-	k := shadowKey{recv, prop}
 	sym := c.shadowSyms[k]
 	if sym == nil {
 		if c.shadowSyms == nil {
 			c.shadowSyms = map[shadowKey]*types.VarSym{}
 		}
-		sym = &types.VarSym{Name: m.Name, Type: declared, Kind: types.Local, Resolved: true}
+		sym = &types.VarSym{Name: name, Type: declared, Kind: types.Local, Resolved: true}
 		c.shadowSyms[k] = sym
 	}
 	return narrow{sym: sym, t: c.scope.narrowed(sym)}, true
