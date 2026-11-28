@@ -313,6 +313,9 @@ func (c *Checker) narrowAfter(s syntax.Stmt) {
 // castNarrow returns the smart cast that x as T makes, after it.
 func (c *Checker) castNarrow(as *syntax.As) (narrow, bool) {
 	k, ok := c.narrowKeyOf(as.X)
+	if !ok {
+		k, ok = c.shadowKeyOf(as.X)
+	}
 	if !ok || as.Target.K == types.Invalid {
 		return k, false
 	}

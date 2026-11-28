@@ -206,6 +206,9 @@ type Checker struct {
 	// unstableCasts are the smart-cast types of the local vars that
 	// lookupVar couldn't smart cast, since a closure may assign them.
 	unstableCasts map[*syntax.Ident]types.Type
+	// shadowSyms are the variables that stand for the reads of properties
+	// that aren't stable in smart casts (see shadowKeyOf).
+	shadowSyms map[shadowKey]*types.VarSym
 	// lastUnstable is the type that the last lookupVar couldn't smart
 	// cast its variable to, if any.
 	lastUnstable types.Type

@@ -374,6 +374,9 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 			// x!! smart-casts x for the code after it.
 			k.t = k.t.NonNull()
 			c.scope.narrows = append(append(c.scope.narrows, k), c.impliedBy(k)...)
+		} else if sk, ok := c.shadowKeyOf(x.X); ok && types.MayBeNull(sk.t) {
+			sk.t = sk.t.NonNull() // see shadowKeyOf
+			c.scope.narrows = append(c.scope.narrows, sk)
 		}
 		c.scope.narrows = append(c.scope.narrows, c.notNullCast(x.X)...)
 		return t.NonNull()
@@ -2138,6 +2141,14 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 			k, ok = c.memberKey(m, m.Type())
 		}
 		if !ok {
+			if sk, sok := c.shadowKeyOf(x.X); sok {
+				// A property that isn't stable: see shadowKeyOf.
+				sk.t = x.Target
+				if x.Not {
+					return nil, append(safe, sk)
+				}
+				return append(safe, sk), nil
+			}
 			if x.Not {
 				return nil, safe
 			}
@@ -2532,10 +2543,7 @@ func (c *Checker) equalNonNull(x syntax.Expr) []narrow {
 		return c.equalNonNull(as.X)
 	}
 	n := c.safeReceivers(x)
-	k, ok := c.narrowKeyOf(x)
-	if m, safe := x.(*syntax.Member); safe && m.Safe {
-		k, ok = c.memberKey(m, m.Type())
-	}
+	k, ok := c.chainKeyOf(x)
 	if ok && types.MayBeNull(k.t) {
 		k.t = k.t.NonNull()
 		n = append(append(n, k), c.impliedBy(k)...)
@@ -2794,6 +2802,9 @@ func (c *Checker) callReceiver(fn *syntax.Member, want types.Type) (types.Type, 
 			fn.X = checked(fn.X, w)
 			return w, nil, true
 		}
+		if c.namedOnNonNull(t, fn.Name) && c.shadowImpossible(fn.X) {
+			return t, nil, false
+		}
 		if nn := t.NonNull(); (nn.IsPrimitive() || nn == types.StringType) && !c.builtinNamed(nn, fn.Name) && c.wrongReceiver(fn.P, fn.Name, false) {
 			// Only another receiver's extensions of the name: s.foo()
 			// of a String? s, for an Int.foo().
@@ -2817,6 +2828,13 @@ func (c *Checker) callReceiver(fn *syntax.Member, want types.Type) (types.Type, 
 		if w, ok := c.smartcastImpossible(fn.X, fn.Name, false); ok {
 			fn.X = checked(fn.X, w)
 			return w, nil, true
+		}
+		if k, ok := c.shadowKeyOf(fn.X); ok && k.t.K == types.Class && !types.MayBeNull(k.t) && k.t != t && c.hasNamed(k.t, fn.Name) {
+			// A smart cast of a property that isn't stable, which K2
+			// reports (see shadowKeyOf).
+			c.errorf(fn.X.Pos(), "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is a property that can change", k.t, k.sym.Name)
+			fn.X = checked(fn.X, k.t)
+			return k.t, nil, true
 		}
 	}
 	return t.NonNull(), nil, true
@@ -3173,8 +3191,18 @@ func (c *Checker) member1(x *syntax.Member) types.Type {
 			c.errs = c.errs[:n+1]
 			return types.InvalidType
 		}
+		if len(c.errs) > n && c.errs[n].Name == "SMARTCAST_IMPOSSIBLE" && c.errs[n].Pos == x.X.Pos() {
+			// shadowMember found x.Name on x.X's smart cast.
+			return t
+		}
 		ok := len(c.errs) == n
 		c.errs = c.errs[:n]
+		if c.shadowImpossible(x.X) {
+			if ok {
+				return t
+			}
+			return types.InvalidType
+		}
 		c.errorf(x.P, "UNSAFE_CALL", "only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type %s", xt)
 		if ok {
 			return t
@@ -3289,6 +3317,9 @@ func (c *Checker) memberOn(x *syntax.Member, xt types.Type) types.Type {
 	if !found {
 		if t, found = c.extProp(x, rt); !found {
 			if t, ok := c.unstableMember(x); ok {
+				return t
+			}
+			if t, ok := c.shadowMember(x); ok {
 				return t
 			}
 			if t, ok := c.invisibleMemberProp(x, rt); ok {

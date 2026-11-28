@@ -1170,19 +1170,130 @@ func (c *Checker) ranNarrows(x syntax.Expr) []narrow {
 	return out
 }
 
+// shadowKey keys Checker.shadowSyms: a property, getter or field read
+// through a stable variable, or nil for this.
+type shadowKey struct {
+	recv *types.VarSym
+	prop any
+}
+
+// shadowKeyOf returns, for x, a read of a property that isn't stable, a.p
+// or p of an implicit receiver, a narrowing of a variable that stands for
+// it, which only reports read: K2 records the smart casts of such a
+// property but doesn't apply them, and reports SMARTCAST_IMPOSSIBLE
+// where one would have made the code valid. Lookups of the program's
+// variables never find the variable, so it changes no type.
+func (c *Checker) shadowKeyOf(x syntax.Expr) (narrow, bool) {
+	return c.shadowKeyOf1(x, false)
+}
+
+// shadowKeyOf1 is shadowKeyOf, also of a?.p, as a.p, if safe is set.
+func (c *Checker) shadowKeyOf1(x syntax.Expr, safe bool) (narrow, bool) {
+	m, ok := x.(*syntax.Member)
+	implicit := false
+	if !ok {
+		id, isID := x.(*syntax.Ident)
+		if !isID || id.Member == nil {
+			return narrow{}, false
+		}
+		m, implicit = id.Member, true
+	}
+	if m.Safe && !safe {
+		return narrow{}, false
+	}
+	var prop any
+	switch {
+	case m.Prop != nil:
+		prop = m.Prop
+	case m.Getter != nil:
+		prop = m.Getter
+	case m.Field != nil:
+		prop = m.Field
+	default:
+		return narrow{}, false
+	}
+	var recv *types.VarSym
+	if this, isThis := m.X.(*syntax.This); !implicit && (!isThis || this.Recv != nil) {
+		if recv = c.narrowSym(m.X); recv == nil {
+			return narrow{}, false
+		}
+	}
+	declared := x.Type()
+	if declared.K == types.Invalid {
+		return narrow{}, false
+	}
+	k := shadowKey{recv, prop}
+	sym := c.shadowSyms[k]
+	if sym == nil {
+		if c.shadowSyms == nil {
+			c.shadowSyms = map[shadowKey]*types.VarSym{}
+		}
+		sym = &types.VarSym{Name: m.Name, Type: declared, Kind: types.Local, Resolved: true}
+		c.shadowSyms[k] = sym
+	}
+	return narrow{sym: sym, t: c.scope.narrowed(sym)}, true
+}
+
+// shadowImpossible reports SMARTCAST_IMPOSSIBLE for x, a read of a
+// property that isn't stable, if its smart casts (see shadowKeyOf) make it
+// non-null where the code needs it so.
+func (c *Checker) shadowImpossible(x syntax.Expr) bool {
+	k, ok := c.shadowKeyOf(x)
+	if !ok || types.MayBeNull(k.t) || k.t.K == types.Invalid {
+		return false
+	}
+	c.errorf(x.Pos(), "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is a property that can change", k.t, k.sym.Name)
+	return true
+}
+
+// shadowMember checks x.Name, which x.X's type doesn't take, on the type
+// a smart cast of x.X gives it if x.X is a property that isn't stable
+// (see shadowKeyOf), if that type takes it: K2's SMARTCAST_IMPOSSIBLE.
+func (c *Checker) shadowMember(x *syntax.Member) (types.Type, bool) {
+	if x.Safe {
+		return types.Type{}, false
+	}
+	k, ok := c.shadowKeyOf(x.X)
+	if !ok || k.t.K == types.Invalid || k.t == x.X.Type() || types.MayBeNull(k.t) {
+		return types.Type{}, false
+	}
+	orig, n := x.X, len(c.errs)
+	x.X = checked(orig, k.t)
+	t := c.memberOn(x, k.t)
+	if len(c.errs) > n && c.errs[n].Name == "UNRESOLVED_REFERENCE" && c.errs[n].Pos == x.P || libraryExt(x.Getter) {
+		c.errs, x.X = c.errs[:n], orig
+		return types.Type{}, false
+	}
+	errs := slices.Clone(c.errs[n:])
+	c.errs = c.errs[:n]
+	c.errorf(orig.Pos(), "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is a property that can change", k.t, k.sym.Name)
+	c.errs = append(c.errs, errs...)
+	return t, true
+}
+
 // chainKeyOf is narrowKeyOf that also takes a?.b, as a.b, which a?.b
 // != null smart casts.
 func (c *Checker) chainKeyOf(x syntax.Expr) (narrow, bool) {
 	if m, ok := x.(*syntax.Member); ok && m.Safe {
-		return c.memberKey(m, m.Type())
+		if k, ok := c.memberKey(m, m.Type()); ok {
+			return k, true
+		}
+		return c.shadowKeyOf1(m, true)
 	}
-	return c.narrowKeyOf(x)
+	if k, ok := c.narrowKeyOf(x); ok {
+		return k, true
+	}
+	return c.shadowKeyOf(x)
 }
 
 // notNullOf returns the smart cast of stable value x to its type without
 // null, which holds where it isn't null.
 func (c *Checker) notNullOf(x syntax.Expr) []narrow {
-	if k, ok := c.narrowKeyOf(x); ok {
+	k, ok := c.narrowKeyOf(x)
+	if !ok {
+		k, ok = c.shadowKeyOf(x)
+	}
+	if ok {
 		if k.t.K == types.Invalid {
 			// An error type smart-cast to non-null, whose members K2
 			// reports unresolved (see reportedError).

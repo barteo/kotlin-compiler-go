@@ -387,7 +387,7 @@ fun propertyOfCapturedVar() {
     var b = Stable("")
     later { b = Stable("") }
     b.x as String
-    b.x.length // ERROR unresolved reference: length
+    b.x.length // ERROR smart cast to 'String' is impossible
 }
 
 // A var whose value has a lambda, as rem { } has, is as stable in a
