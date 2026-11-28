@@ -7,6 +7,6 @@ fun classes(g: G<String>, bad: G<String?>, s: String?) { // ERROR type argument 
     g.foo(null) // ERROR type mismatch
     g.f = null // ERROR type mismatch
     val f: String = g.f
-    G.cmp(s) // ERROR not within its bounds
+    G.cmp(s) // ERROR argument type mismatch: actual type is String?
     G.two(null)
 }

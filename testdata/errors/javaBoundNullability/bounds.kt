@@ -13,11 +13,11 @@ fun classes(g: G<String>, bad: G<String?>, s: String?) { // ERROR type argument 
 }
 
 fun methods(s: String?) {
-    M.id(null) // ERROR not within its bounds
-    M.id(s) // ERROR not within its bounds
+    M.id(null) // ERROR argument type mismatch: actual type is Nothing?
+    M.id(s) // ERROR argument type mismatch: actual type is String?
     M.id<String?>("") // ERROR not within its bounds
     val a: String = M.id("")
-    M.cmp(s) // ERROR not within its bounds
+    M.cmp(s) // ERROR argument type mismatch: actual type is String?
     M.num(null)
     M.num<Int?>(null)
     M.two(null)

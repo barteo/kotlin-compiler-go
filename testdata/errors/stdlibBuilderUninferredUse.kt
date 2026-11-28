@@ -40,7 +40,7 @@ fun <T : DifferentType> consumeDifferent(value: T) {}
 fun test3() {
     val buildee = build {
         set(TargetType())
-        consumeDifferent(get()) // ERROR is not a subtype of DifferentType
+        consumeDifferent(get()) // ERROR actual type is TargetType, but DifferentType was expected
     }
     plain(buildee)
 }

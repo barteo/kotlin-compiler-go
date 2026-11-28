@@ -31,6 +31,10 @@ type tvar struct {
 	lower []types.Type
 	upper []types.Type
 	lits  []*syntax.IntLit // integer literals passed for the variable: Int, or Long if needed
+	// args are the arguments passed for a parameter of the variable's
+	// type itself, as e of fun <E : B> f(e: E): one whose type isn't
+	// within the bound is K2's ARGUMENT_TYPE_MISMATCH.
+	args []syntax.Expr
 	// coercedUnits counts the lower bounds Unit that empty lambdas gave,
 	// which aren't input types (see onlyInputOK).
 	coercedUnits int
@@ -299,6 +303,7 @@ func (s *system) clone() *system {
 		c.declUp = slices.Clone(tv.declUp)
 		c.boundUp = slices.Clone(tv.boundUp)
 		c.lits = append([]*syntax.IntLit{}, tv.lits...)
+		c.args = slices.Clip(tv.args)
 		n.vars = append(n.vars, &c)
 		n.byVar[c.v] = &c
 	}
@@ -1421,6 +1426,17 @@ func (s *system) fix(tv *tvar) {
 		// A plugin's code isn't checked, as kotlinc's plugins write IR:
 		// serialization's passes a class's T to encodeNullableSerializableElement<T : Any>.
 		if b = s.apply(b); !captured && !tv.proj && !inBounds[i] && !c.state.plugin && !b.HasVars() && !c.subtype(val, b) {
+			if len(tv.args) > 0 && !slices.ContainsFunc(tv.args, func(a syntax.Expr) bool { return a.Type().HasVars() }) {
+				// K2 infers no type from an argument outside the bound:
+				// the argument doesn't fit its parameter. Not one of a
+				// builder's variable's type, whose system kc would then
+				// fail.
+				s.errs = append(s.errs, inferError{tv.pos, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."})
+				for _, a := range tv.args {
+					s.errs = append(s.errs, inferError{a.Pos(), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is " + val.String() + ", but " + b.String() + " was expected"})
+				}
+				break
+			}
 			s.errs = append(s.errs, inferError{tv.pos, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: inferred type " +
 				val.String() + " of type parameter '" + tv.v.Name + "' is not a subtype of " + b.String()})
 		}

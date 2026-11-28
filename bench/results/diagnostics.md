@@ -122,18 +122,18 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 ### Errors by name
 
-kc reports 19346 of the 22025 expected errors (87.8%) on their lines under kotlinc's names, and 2564 (11.7% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 19449 of the 22025 expected errors (88.3%) on their lines under kotlinc's names, and 2461 (11.2% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
 The diagnostics kc reports most often under other names:
 
 | Diagnostic | Expected | Reported | Named | Other name |
 |:---|---:|---:|---:|---:|
-| `ARGUMENT_TYPE_MISMATCH` | 1491 | 1472 | 1212 | 260 |
+| `ARGUMENT_TYPE_MISMATCH` | 1491 | 1472 | 1242 | 230 |
 | `UNRESOLVED_REFERENCE` | 2553 | 2525 | 2315 | 210 |
-| `CANNOT_INFER_PARAMETER_TYPE` | 635 | 630 | 510 | 120 |
-| `INAPPLICABLE_CANDIDATE` | 127 | 127 | 8 | 119 |
 | `SMARTCAST_IMPOSSIBLE` | 183 | 183 | 68 | 115 |
+| `CANNOT_INFER_PARAMETER_TYPE` | 635 | 630 | 540 | 90 |
 | `WRONG_MODIFIER_TARGET` | 375 | 375 | 286 | 89 |
+| `INAPPLICABLE_CANDIDATE` | 127 | 127 | 51 | 76 |
 | `NONE_APPLICABLE` | 150 | 150 | 80 | 70 |
 | `NO_VALUE_FOR_PARAMETER` | 175 | 174 | 106 | 68 |
 | `INVISIBLE_REFERENCE` | 525 | 523 | 469 | 54 |
@@ -175,11 +175,8 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 |:---|:---|---:|
 | `UNRESOLVED_REFERENCE` | `SYNTAX` | 87 |
 | `SMARTCAST_IMPOSSIBLE` | `UNSAFE_CALL` | 69 |
-| `CANNOT_INFER_PARAMETER_TYPE` | `UPPER_BOUND_VIOLATED` | 39 |
 | `INAPPLICABLE_CANDIDATE` | `ARGUMENT_TYPE_MISMATCH` | 39 |
 | `SMARTCAST_IMPOSSIBLE` | `UNRESOLVED_REFERENCE` | 39 |
-| `INAPPLICABLE_CANDIDATE` | `UPPER_BOUND_VIOLATED` | 37 |
-| `ARGUMENT_TYPE_MISMATCH` | `UPPER_BOUND_VIOLATED` | 35 |
 | `ARGUMENT_TYPE_MISMATCH` | `TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR` | 31 |
 | `ARGUMENT_TYPE_MISMATCH` | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 24 |
 | `ARGUMENT_TYPE_MISMATCH` | `CANNOT_INFER_PARAMETER_TYPE` | 23 |
@@ -213,7 +210,10 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `WRONG_NUMBER_OF_TYPE_ARGUMENTS` | `TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED` | 11 |
 | `ANNOTATION_ARGUMENT_MUST_BE_KCLASS_LITERAL` | `ANNOTATION_ARGUMENT_MUST_BE_CONST` | 10 |
 | `CANNOT_INFER_PARAMETER_TYPE` | `ARGUMENT_TYPE_MISMATCH` | 10 |
-| *731 more* | | |
+| `DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE` | `ARGUMENT_TYPE_MISMATCH` | 10 |
+| `DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE` | `CANNOT_INFER_PARAMETER_TYPE` | 10 |
+| `INC_DEC_SHOULD_NOT_RETURN_UNIT` | `ASSIGNMENT_TYPE_MISMATCH` | 10 |
+| *729 more* | | |
 
 ## Errors kotlinc doesn't report
 
