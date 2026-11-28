@@ -3919,6 +3919,11 @@ func (c *Checker) staticField(x *syntax.Member, cls *types.ClassSym) types.Type 
 	}
 	f := c.staticFieldOf(cls, x.Name)
 	if f == nil {
+		if fs := staticFields(cls, x.Name); len(fs) > 0 && !c.file.SuppressInvisible {
+			// One the code can't see, as kotlinc reports it.
+			c.invisibleProp(x.P, fs[0])
+			return fs[0].Type
+		}
 		c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 		return types.InvalidType
 	}

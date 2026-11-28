@@ -3509,6 +3509,9 @@ func (c *Checker) call(x *syntax.Call, want types.Type, sink *system) types.Type
 }
 
 func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Type {
+	savedRecvCall := c.wrongRecvCall
+	c.wrongRecvCall = x
+	defer func() { c.wrongRecvCall = savedRecvCall }()
 	if m, ok := x.Fun.(*syntax.Member); x.Recv || ok && (m.Paren || m.Grouped) {
 		// (a?.b)(v) invokes the value of a?.b: the parentheses end
 		// its chain. So does (a.b)(v), of a property b, not a function.

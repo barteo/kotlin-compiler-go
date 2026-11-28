@@ -218,6 +218,9 @@ type Checker struct {
 	// orderDependent is the property whose type extFuncVar couldn't use
 	// because it is being inferred or its inference ran into a cycle.
 	orderDependent *types.VarSym
+	// wrongRecvCall is the call being resolved whose function wrongReceiver
+	// may report, for the type parameters it leaves uninferred.
+	wrongRecvCall *syntax.Call
 	// inferring is the symbol of the innermost declaration whose omitted
 	// type the checker is inferring, a *types.FunSym or *types.VarSym.
 	inferring any

@@ -1707,8 +1707,32 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		}
 	}
 	sys.dep = c.dependentRun(best, ts, want)
+	n := len(c.errs)
 	sys.finish()
+	c.ambiguousRefArgs(x, n)
 	return c.unitResult(f.Ret, sys.final(ret))
+}
+
+// ambiguousRefArgs reports, if call x's type parameters couldn't be
+// inferred (errors since n), its arguments ::f that name several
+// functions none of which is the most specific, as kotlinc does: with
+// nothing to choose by, each is ambiguous too.
+func (c *Checker) ambiguousRefArgs(x *syntax.Call, n int) {
+	if !slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool { return e.Name == "CANNOT_INFER_PARAMETER_TYPE" }) {
+		return
+	}
+	for _, a := range x.Args {
+		l, ok := a.(*syntax.Lambda)
+		if !ok || l.Ref == nil || l.Ref.X != nil || l.Ref.Type != nil {
+			continue
+		}
+		if slices.ContainsFunc(c.errs, func(e *syntax.Error) bool { return e.Pos == l.P }) {
+			continue
+		}
+		if fs := c.refFuns(l.Ref, types.InvalidType, nil, false); len(fs) > 1 && c.mostSpecificFun(fs) == nil {
+			c.errorf(l.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity for %s: specify the expected function type", refString(l.Ref))
+		}
+	}
 }
 
 // exactRecvArgs constrains the type arguments of extension candidate
@@ -2331,6 +2355,10 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee) {
 		report(x.P, "NONE_APPLICABLE")
 	case excess < 0:
 		report(x.P, "NO_VALUE_FOR_PARAMETER")
+		if x.Names == nil && len(x.TypeArgs) == 0 {
+			c.partialArgs(x, cands[0].f)
+			return
+		}
 	case vararg:
 		c.errorf(x.Args[excess].Pos(), "VARARG_OUTSIDE_PARENTHESES", "passing value as a vararg is only allowed inside a parenthesized argument list")
 	default:
@@ -2351,6 +2379,48 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee) {
 		return
 	}
 	c.args(x, nil)
+}
+
+// partialArgs checks the arguments of call x, too few for f, against the
+// parameters they map to, as kotlinc does besides NO_VALUE_FOR_PARAMETER:
+// in order, a vararg taking the rest, and a trailing lambda the last
+// parameter. Those of types of f's type parameters aren't checked.
+func (c *Checker) partialArgs(x *syntax.Call, f *types.FunSym) {
+	ps := f.Params
+	pi := 0
+	for i := range x.Args {
+		j := -1
+		switch {
+		case x.Trailing() && i == len(x.Args)-1:
+			j = len(ps) - 1
+		case pi < len(ps):
+			j = pi
+			if !ps[pi].Vararg {
+				pi++
+			}
+		}
+		want := noWant
+		if j >= 0 && !ps[j].Type.HasParams() && ps[j].Type.K != types.Invalid && !isSpread(x.Args[i]) {
+			want = ps[j].Type
+		}
+		if _, lambda := x.Args[i].(*syntax.Lambda); lambda && want != noWant {
+			w := want.Flex().NonNull()
+			if fn := w.K == types.Any || w.K == types.Invalid || w.IsParam() || w.K == types.Class && (w.IsFunc() || w.C.Interface || w.C.Func); !fn {
+				// {} for an Int, which no function value is.
+				c.argValue(&x.Args[i], noWant, nil)
+				c.errorf(x.Args[i].Pos(), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: a lambda is passed, but %s was expected", want)
+				continue
+			}
+		}
+		arg := want
+		if _, lambda := x.Args[i].(*syntax.Lambda); lambda && !want.Flex().NonNull().IsFunc() {
+			arg = noWant
+		}
+		t := c.argValue(&x.Args[i], arg, nil)
+		if want != noWant && t.K != types.Invalid && !c.subtype(t, want) {
+			c.errorf(x.Args[i].Pos(), "ARGUMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", t, want)
+		}
+	}
 }
 
 // newLineLambdaExcess reports whether call x's trailing lambda, on a new
