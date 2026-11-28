@@ -3664,7 +3664,7 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 			}
 			return t
 		}
-		if !c.unseenMember(fn.P, cls, "fun", fn.Name) {
+		if !c.unseenMember(fn.P, cls, "fun", fn.Name) && !c.wrongReceiver(fn.P, fn.Name, false) {
 			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 		}
 		c.args(x, nil)

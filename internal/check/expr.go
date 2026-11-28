@@ -245,7 +245,7 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 				// its type, as in kotlinc.
 				c.errorf(x.P, "UNINITIALIZED_PARAMETER", "parameter '%s' is uninitialized here", x.Name)
 				return c.uninitParams[i].Sym.Type
-			} else if !c.unseenTop(x.P, x.Name, false) {
+			} else if !c.unseenTop(x.P, x.Name, false) && !c.wrongReceiverProp(x.P, x.Name, true) {
 				c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 			}
 			return types.InvalidType
@@ -2794,11 +2794,18 @@ func (c *Checker) callReceiver(fn *syntax.Member, want types.Type) (types.Type, 
 			fn.X = checked(fn.X, w)
 			return w, nil, true
 		}
+		if nn := t.NonNull(); (nn.IsPrimitive() || nn == types.StringType) && !c.builtinNamed(nn, fn.Name) && c.wrongReceiver(fn.P, fn.Name, false) {
+			// Only another receiver's extensions of the name: s.foo()
+			// of a String? s, for an Int.foo().
+			return t, nil, false
+		}
 		if !c.namedOnNonNull(t, fn.Name) {
 			// kotlinc reports the unsafe call of a function it resolves
 			// on the non-null receiver, and an unresolved one otherwise:
 			// x.inc() of an Any? x.
-			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
+			if !c.wrongReceiver(fn.P, fn.Name, false) {
+				c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
+			}
 			return t, nil, false
 		}
 		c.errorf(fn.P, "UNSAFE_CALL", "only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type %s", t)
@@ -3290,6 +3297,9 @@ func (c *Checker) memberOn(x *syntax.Member, xt types.Type) types.Type {
 			if c.assignTarget != x && c.hasFun(rt, x.Name, &syntax.Call{P: x.P, Fun: x}) {
 				// K2 resolves x.f as the call x.f() of a function f.
 				c.errorf(x.P, "FUNCTION_CALL_EXPECTED", "function invocation '%s()' expected", x.Name)
+				return types.InvalidType
+			}
+			if c.wrongReceiverProp(x.P, x.Name, false) {
 				return types.InvalidType
 			}
 			c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
@@ -3841,7 +3851,7 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			c.args(x, nil)
 			return types.InvalidType
 		}
-		if !c.unseenTop(fn.P, name, true) {
+		if !c.unseenTop(fn.P, name, true) && !c.wrongReceiver(fn.P, name, true) {
 			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
 		}
 		c.args(x, nil)
@@ -4797,7 +4807,9 @@ func (c *Checker) builtinMember(x *syntax.Call, fn *syntax.Member, rt types.Type
 			c.args(x, nil)
 			return t
 		}
-		c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
+		if !c.wrongReceiver(fn.P, fn.Name, false) {
+			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
+		}
 		c.args(x, nil)
 		return types.InvalidType
 	}
