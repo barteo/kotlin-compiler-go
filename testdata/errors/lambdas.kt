@@ -14,7 +14,7 @@ fun main() {
     pair { it } // ERROR expected 2 parameters of types Int, Int, but 0 were declared
     val d: (String) -> Int = { s: Int -> s } // ERROR expected parameter of type String
     val n = 5
-    n(1) // ERROR expression 'n' of type Int cannot be invoked as a function
+    n(1) // ERROR unresolved reference: n (of type Int, which cannot be invoked
     val f: ((Int) -> Int)? = null
     f(1) // ERROR reference has a nullable type '((Int) -> Int)?'
     val g = { x: Int -> x }

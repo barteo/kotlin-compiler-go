@@ -706,12 +706,38 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				if ok && w.ret.K == types.Unit {
 					c.unitRefVar(x, p)
 				}
+			} else {
+				c.inapplicableRef(n, p)
 			}
 			return ps, rt, ok
 		}
 		c.errs = c.errs[:n]
 	}
 	return nil, types.InvalidType, false
+}
+
+// refCallErrors are the names of the errors of the call a callable
+// reference makes that K2 reports as the reference's
+// INAPPLICABLE_CANDIDATE: the referenced function doesn't take the
+// expected type's parameters.
+var refCallErrors = map[string]bool{"ARGUMENT_TYPE_MISMATCH": true, "TOO_MANY_ARGUMENTS": true, "NO_VALUE_FOR_PARAMETER": true}
+
+// inapplicableRef names the errors after the first n of the call a
+// callable reference at p makes, as K2 names them: one
+// INAPPLICABLE_CANDIDATE for those of refCallErrors.
+func (c *Checker) inapplicableRef(n int, p syntax.Pos) {
+	errs, seen := c.errs[:n], false
+	for _, e := range c.errs[n:] {
+		if refCallErrors[e.Name] && e.Pos == p {
+			if seen {
+				continue
+			}
+			seen = true
+			e.Name = "INAPPLICABLE_CANDIDATE"
+		}
+		errs = append(errs, e)
+	}
+	c.errs = errs
 }
 
 // unitRefVar reports, of reference x expected to be a function that

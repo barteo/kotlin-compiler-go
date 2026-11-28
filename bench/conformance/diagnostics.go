@@ -747,10 +747,11 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 // backendMessages are the beginnings of kc's messages for the JVM
 // backend's errors, which kc reports in its checker.
 var backendMessages = map[string]string{
-	"CONFLICTING_JVM_DECLARATIONS":           "platform declaration clash",
-	"CONFLICTING_INHERITED_JVM_DECLARATIONS": "inherited platform declarations clash",
-	"ACCIDENTAL_OVERRIDE":                    "accidental override",
-	"DUPLICATE_CLASS_NAMES":                  "duplicate JVM class name",
+	"CONFLICTING_JVM_DECLARATIONS":                           "platform declaration clash",
+	"CONFLICTING_INHERITED_JVM_DECLARATIONS":                 "inherited platform declarations clash",
+	"ACCIDENTAL_OVERRIDE":                                    "accidental override",
+	"DUPLICATE_CLASS_NAMES":                                  "duplicate JVM class name",
+	"PRIVATE_TYPE_USED_IN_NON_PRIVATE_INLINE_FUNCTION_ERROR": "private type '",
 }
 
 // dropOffBackendErrors returns kc's errors without those of the JVM

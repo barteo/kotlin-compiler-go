@@ -245,6 +245,14 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 				// its type, as in kotlinc.
 				c.errorf(x.P, "UNINITIALIZED_PARAMETER", "parameter '%s' is uninitialized here", x.Name)
 				return c.uninitParams[i].Sym.Type
+			} else if c.lookupTypeParam(x.Name) != nil {
+				if m := c.dotRecv; m != nil && m.X == syntax.Expr(x) {
+					// T.f(): K2 resolves nothing on a type parameter.
+					c.errorf(x.P, "TYPE_PARAMETER_ON_LHS_OF_DOT", "type parameter '%s' cannot have or inherit a companion object, so it cannot be on the left-hand side of a dot", x.Name)
+					c.errorf(m.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", m.Name)
+				} else {
+					c.errorf(x.P, "TYPE_PARAMETER_IS_NOT_AN_EXPRESSION", "type parameter '%s' cannot be used as an expression", x.Name)
+				}
 			} else if !c.unseenTop(x.P, x.Name, false) && !c.wrongReceiverProp(x.P, x.Name, true) {
 				c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 			}
@@ -2744,7 +2752,9 @@ func (c *Checker) intersectionView(t types.Type, name string) (types.Type, bool)
 // returns them, and the receiver's type stays nullable.
 func (c *Checker) callReceiver(fn *syntax.Member, want types.Type) (types.Type, []callee, bool) {
 	c.entriesQualifier(fn.X)
+	c.dotRecv = fn
 	vt := c.value(fn.X, want)
+	c.dotRecv = nil
 	if id, ok := fn.X.(*syntax.Ident); ok && id.Sym != nil && len(c.stubs) > 0 && c.stub(vt.Flex()) == nil {
 		// A variable declared with a builder's variable for its type and
 		// smart-cast by an assignment is a PTV & TargetType: a member
@@ -3151,7 +3161,10 @@ func (c *Checker) member1(x *syntax.Member) types.Type {
 		x.X = lit
 		return types.StringType
 	}
-	xt := c.fixedStub(c.declaredIfNull(x.X, c.value(x.X, noWant)))
+	c.dotRecv = x
+	xv := c.value(x.X, noWant)
+	c.dotRecv = nil
+	xt := c.fixedStub(c.declaredIfNull(x.X, xv))
 	if xt.K == types.Invalid {
 		if reportedError(xt) {
 			c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
@@ -3447,7 +3460,11 @@ func (c *Checker) call(x *syntax.Call, want types.Type, sink *system) types.Type
 	for _, r := range c.pclaRuns {
 		marks = append(marks, mark{len(r.cons), len(r.joined), len(r.extra)})
 	}
+	nerrs := len(c.errs)
 	t := c.call1(x, want, sink)
+	if delegateCall(x) {
+		c.delegateErrors(x, nerrs)
+	}
 	if id, ok := x.Fun.(*syntax.Ident); ok && id.Underscore && x.Ctor != nil {
 		// _<Any>() of a class `_`, not the CHECK_TYPE helper.
 		c.errorf(id.P, "UNDERSCORE_USAGE_WITHOUT_BACKTICKS", "names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)")
@@ -3882,7 +3899,9 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			c.args(x, nil)
 			return types.InvalidType
 		}
-		if !c.unseenTop(fn.P, name, true) && !c.wrongReceiver(fn.P, name, true) {
+		if c.lookupTypeParam(name) != nil {
+			c.errorf(fn.P, "TYPE_PARAMETER_IS_NOT_AN_EXPRESSION", "type parameter '%s' cannot be used as an expression", name)
+		} else if !c.unseenTop(fn.P, name, true) && !c.wrongReceiver(fn.P, name, true) {
 			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
 		}
 		c.args(x, nil)

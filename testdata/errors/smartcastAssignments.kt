@@ -336,7 +336,7 @@ fun assignedInEarlierArgument() {
 
 class VarProp(var x: Int?) {
     init {
-        if (x != null) x.inc() // ERROR only safe (?.) or non-null asserted
+        if (x != null) x.inc() // ERROR smart cast to 'Int' is impossible
     }
 }
 
@@ -347,7 +347,7 @@ class ValProp(val x: Int?) {
 }
 
 open class OpenProp(open val x: Int?) {
-    val y = if (x != null) x.inc() else 0 // ERROR only safe (?.) or non-null asserted
+    val y = if (x != null) x.inc() else 0 // ERROR smart cast to 'Int' is impossible
 }
 
 class FunProp(var f: (() -> Unit)?) {

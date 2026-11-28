@@ -3473,7 +3473,10 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		// the object is created, as kotlinc does.
 		x.Ctor = cls
 		var cands []callee
-		for _, f := range ctors {
+		// A subclass sees the protected constructors, as in K2, to
+		// report the one it calls outside a super call.
+		prot := c.protectedCtors(cls, ctors)
+		for _, f := range slices.Concat(ctors, prot) {
 			cands = append(cands, callee{f: f, tparams: cls.TypeParams[:len(cls.TypeParams)-cls.OuterParams], recv: c.outerSubst})
 		}
 		switch {
@@ -3490,10 +3493,17 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 			c.args(x, nil)
 			return types.InvalidType
 		}
+		if f := c.invisibleCtorTakes(cls, slices.Concat(ctors, prot), x); f != nil {
+			// As in K2, which resolves to a constructor it can't see
+			// rather than report the others' mismatches.
+			c.errorf(p, "INVISIBLE_REFERENCE", "cannot access 'constructor': it is %s in '%s'", visibilityName(ctorVisibility(f)), cls.DisplayName())
+			c.args(x, nil)
+			return types.InvalidType
+		}
 		if cls.Local {
 			defer c.localConstructed(cls)
 		}
-		return c.resolve(x, cands, want, sink)
+		return c.protectedNotSuper(x, prot, p, c.resolve(x, cands, want, sink))
 	}
 	if !c.usable(cls, p) {
 		c.args(x, nil)
@@ -3503,7 +3513,7 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		return c.samConstructor(x, cls, want, sink)
 	}
 	var cands []callee
-	var ctors []*types.FunSym
+	var ctors, prot []*types.FunSym
 	if !cls.Abstract {
 		all := cls.Ctors
 		if c.file.SuppressInvisible {
@@ -3524,11 +3534,17 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		// A protected constructor is also for code in the class's package,
 		// as in Java.
 		samePkg := c.javaPackage(cls)
+		sub := !samePkg && c.seesProtected(cls)
 		for _, f := range all {
 			if !f.Protected || samePkg {
 				ctors = append(ctors, f)
 				cands = append(cands, callee{f: f, tparams: append(own[:len(own):len(own)], f.TypeParams...), recv: c.outerSubst})
+			} else if sub {
+				prot = append(prot, f) // see protectedCtors
 			}
+		}
+		for _, f := range prot {
+			cands = append(cands, callee{f: f, tparams: append(own[:len(own):len(own)], f.TypeParams...), recv: c.outerSubst})
 		}
 	}
 	if comp := cls.Companion; comp != nil && c.companionInvokes(comp, x) && !c.ctorsTakeArgs(ctors, x) {
@@ -3544,7 +3560,55 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		return types.InvalidType
 	}
 	x.Ctor = cls
-	return c.resolve(x, cands, want, sink)
+	return c.protectedNotSuper(x, prot, p, c.resolve(x, cands, want, sink))
+}
+
+// protectedCtors returns the protected constructors of one of the
+// program's classes that visibleCtors leaves out of visible, if the code
+// is in a subclass, which sees them.
+func (c *Checker) protectedCtors(cls *types.ClassSym, visible []*types.FunSym) []*types.FunSym {
+	var out []*types.FunSym
+	for _, f := range userCtors(cls) {
+		if ctorVisibility(f) == syntax.Protected && !slices.Contains(visible, f) {
+			out = append(out, f)
+		}
+	}
+	if len(out) == 0 || !c.seesProtected(cls) {
+		return nil
+	}
+	return out
+}
+
+// invisibleCtorTakes returns the first constructor of one of the program's
+// classes that the code can't call, of those but visible, that takes x's
+// arguments, if none of visible does.
+func (c *Checker) invisibleCtorTakes(cls *types.ClassSym, visible []*types.FunSym, x *syntax.Call) *types.FunSym {
+	var hidden []*types.FunSym
+	for _, f := range userCtors(cls) {
+		if !slices.Contains(visible, f) {
+			hidden = append(hidden, f)
+		}
+	}
+	if len(hidden) == 0 || len(visible) == 0 || c.ctorsTakeArgs(visible, x) {
+		return nil
+	}
+	for _, f := range hidden {
+		if c.ctorsTakeArgs([]*types.FunSym{f}, x) {
+			return f
+		}
+	}
+	return nil
+}
+
+// protectedNotSuper reports a call that resolved to one of a class's
+// protected constructors, prot, which only a subclass's super call may
+// call (PROTECTED_CONSTRUCTOR_NOT_IN_SUPER_CALL), and returns t.
+func (c *Checker) protectedNotSuper(x *syntax.Call, prot []*types.FunSym, p syntax.Pos, t types.Type) types.Type {
+	if x.Sym != nil && slices.Contains(prot, x.Sym) {
+		c.errorf(p, "PROTECTED_CONSTRUCTOR_NOT_IN_SUPER_CALL", "protected constructor '%s' cannot be called outside of a super constructor call", x.Ctor.DisplayName())
+		return types.InvalidType
+	}
+	return t
 }
 
 // samConstructor checks Runnable { ... }: a lambda converted to a Java

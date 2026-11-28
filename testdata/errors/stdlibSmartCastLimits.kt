@@ -66,8 +66,8 @@ fun assignedAgain(start: String?) {
 fun delegatedLocal() {
     val x: Any by lazy { "" }
     if (x is String) {
-        x.length // ERROR unresolved reference: length
+        x.length // ERROR smart cast to 'String' is impossible
     }
     require(x is String)
-    x.length // ERROR unresolved reference: length
+    x.length // ERROR smart cast to 'String' is impossible
 }

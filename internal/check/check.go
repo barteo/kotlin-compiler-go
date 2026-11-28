@@ -183,7 +183,10 @@ type loopCtx struct {
 
 // Checker checks one file. Only one goroutine uses a Checker at a time.
 type Checker struct {
-	u *Universe
+	// dotRecv is the member expression whose receiver is being checked,
+	// for the errors of a type parameter on the left of its dot.
+	dotRecv *syntax.Member
+	u       *Universe
 	// superCallNoPrimary are the classes without a primary constructor
 	// whose supertype is initialized (reported, and the call dropped):
 	// kotlinc's class still has a primary constructor without
@@ -1130,9 +1133,9 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 
 // backendErrorPrefixes start the messages of the errors that kotlinc's
 // JVM backend reports (JvmBackendErrors): CONFLICTING_JVM_DECLARATIONS,
-// CONFLICTING_INHERITED_JVM_DECLARATIONS, ACCIDENTAL_OVERRIDE and
-// DUPLICATE_CLASS_NAMES.
-var backendErrorPrefixes = []string{"platform declaration clash", "inherited platform declarations clash", "accidental override", "duplicate JVM class name"}
+// CONFLICTING_INHERITED_JVM_DECLARATIONS, ACCIDENTAL_OVERRIDE,
+// DUPLICATE_CLASS_NAMES and PRIVATE_TYPE_USED_IN_NON_PRIVATE_INLINE_FUNCTION_ERROR.
+var backendErrorPrefixes = []string{"platform declaration clash", "inherited platform declarations clash", "accidental override", "duplicate JVM class name", "private type '"}
 
 // dropBackendErrors returns a module's errors without those of kotlinc's
 // JVM backend if there are others: kotlinc doesn't run its backend on a
@@ -2835,7 +2838,7 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 	switch {
 	case d.Abstract && ext:
 		// Reported with the accessors, by externalAccessors.
-	case sym.Abstract && (d.Init != nil || d.Getter != nil || d.Setter != nil):
+	case sym.Abstract && d.Field == nil && (d.Init != nil || d.Getter != nil || d.Setter != nil):
 		name := "ABSTRACT_PROPERTY_WITH_INITIALIZER"
 		if d.Init == nil && d.Getter != nil {
 			name = "ABSTRACT_PROPERTY_WITH_GETTER"
@@ -2946,7 +2949,11 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 			c.setterParamType(d)
 		}
 	case d.Init == nil && (d.Getter == nil || d.Getter.ExprBody == nil):
-		c.errorf(d.P, "PROPERTY_WITH_NO_TYPE_NO_INITIALIZER", "this property must have a type, be initialized, or have a getter with an expression body")
+		name := "PROPERTY_WITH_NO_TYPE_NO_INITIALIZER"
+		if sym.Abstract {
+			name = "ABSTRACT_PROPERTY_WITHOUT_TYPE"
+		}
+		c.errorf(d.P, name, "this property must have a type, be initialized, or have a getter with an expression body")
 		sym.Type, sym.Resolved = types.InvalidType, true
 		if d.Getter != nil {
 			d.Getter.Sym.Ret, d.Getter.Sym.Resolved = types.InvalidType, true

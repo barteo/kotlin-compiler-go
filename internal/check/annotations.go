@@ -483,6 +483,8 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 					elems = inner
 				} else if _, spread := elems[0].(*syntax.Spread); !spread {
 					if v.Vararg {
+						// K2 reports both.
+						c.errorf(elems[0].Pos(), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: a single value is passed, but %s was expected", t)
 						c.errorf(elems[0].Pos(), "ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_ANNOTATION_ERROR", "assigning single elements to varargs in named form is prohibited")
 					} else {
 						c.errorf(elems[0].Pos(), "ANNOTATION_ARGUMENT_MUST_BE_CONST", "argument type mismatch: a single value is passed, but %s was expected", t)

@@ -1008,6 +1008,11 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 	case *syntax.Ident:
 		sym, _, _, ok := c.lookupVar(x.Name)
 		if !ok {
+			if c.lookupTypeParam(x.Name) != nil {
+				c.errorf(x.P, "TYPE_PARAMETER_IS_NOT_AN_EXPRESSION", "type parameter '%s' cannot be used as an expression", x.Name)
+				c.errorf(x.P, "VARIABLE_EXPECTED", "variable expected")
+				return types.InvalidType, false
+			}
 			c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 			return types.InvalidType, false
 		}
