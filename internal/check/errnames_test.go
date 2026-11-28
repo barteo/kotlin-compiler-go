@@ -84,9 +84,26 @@ class B : A(1) {
     }
 }
 `, []string{"10:PROTECTED_CONSTRUCTOR_NOT_IN_SUPER_CALL", "12:INVISIBLE_REFERENCE"}},
+		{"delegated property operators", `
+import kotlin.reflect.KProperty
+class D { operator fun getValue(t: Any?, p: KProperty<*>): Int = 1 }
+class E { operator fun getValue(t: String, p: KProperty<*>): Int = 1 }
+class Box<T> { operator fun getValue(t: Any?, p: KProperty<*>): T = TODO() }
+fun <T> box(): Box<T> = Box()
+val a: Int by D()
+var b: Int by D()
+val c: Int by E()
+abstract class F {
+    abstract val d: Int by TODO()
+    abstract val e
+}
+val g by box()
+`, []string{"8:DELEGATE_SPECIAL_FUNCTION_MISSING", "9:DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE", "11:ABSTRACT_DELEGATED_PROPERTY", "11:DELEGATE_SPECIAL_FUNCTION_MISSING",
+			"12:ABSTRACT_PROPERTY_WITHOUT_TYPE", "14:CANNOT_INFER_PARAMETER_TYPE", "14:DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)
+			slices.Sort(tc.want)
 			if !slices.Equal(got, tc.want) {
 				t.Errorf("got %s, want %s", strings.Join(got, " "), strings.Join(tc.want, " "))
 			}

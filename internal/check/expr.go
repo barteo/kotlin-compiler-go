@@ -3460,7 +3460,11 @@ func (c *Checker) call(x *syntax.Call, want types.Type, sink *system) types.Type
 	for _, r := range c.pclaRuns {
 		marks = append(marks, mark{len(r.cons), len(r.joined), len(r.extra)})
 	}
+	nerrs := len(c.errs)
 	t := c.call1(x, want, sink)
+	if delegateCall(x) {
+		c.delegateErrors(x, nerrs)
+	}
 	if id, ok := x.Fun.(*syntax.Ident); ok && id.Underscore && x.Ctor != nil {
 		// _<Any>() of a class `_`, not the CHECK_TYPE helper.
 		c.errorf(id.P, "UNDERSCORE_USAGE_WITHOUT_BACKTICKS", "names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)")

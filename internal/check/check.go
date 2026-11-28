@@ -2838,7 +2838,7 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 	switch {
 	case d.Abstract && ext:
 		// Reported with the accessors, by externalAccessors.
-	case sym.Abstract && (d.Init != nil || d.Getter != nil || d.Setter != nil):
+	case sym.Abstract && d.Field == nil && (d.Init != nil || d.Getter != nil || d.Setter != nil):
 		name := "ABSTRACT_PROPERTY_WITH_INITIALIZER"
 		if d.Init == nil && d.Getter != nil {
 			name = "ABSTRACT_PROPERTY_WITH_GETTER"
@@ -2949,7 +2949,11 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 			c.setterParamType(d)
 		}
 	case d.Init == nil && (d.Getter == nil || d.Getter.ExprBody == nil):
-		c.errorf(d.P, "PROPERTY_WITH_NO_TYPE_NO_INITIALIZER", "this property must have a type, be initialized, or have a getter with an expression body")
+		name := "PROPERTY_WITH_NO_TYPE_NO_INITIALIZER"
+		if sym.Abstract {
+			name = "ABSTRACT_PROPERTY_WITHOUT_TYPE"
+		}
+		c.errorf(d.P, name, "this property must have a type, be initialized, or have a getter with an expression body")
 		sym.Type, sym.Resolved = types.InvalidType, true
 		if d.Getter != nil {
 			d.Getter.Sym.Ret, d.Getter.Sym.Resolved = types.InvalidType, true

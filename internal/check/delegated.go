@@ -104,6 +104,7 @@ func (c *Checker) localDelegate(s *syntax.VarStmt) {
 // String>. It returns x's type and what its provideDelegate returns, or
 // noWant if it has none.
 func (c *Checker) inferDelegate(x syntax.Expr, pt, owner, this types.Type, mutable bool) (types.Type, types.Type) {
+	n := len(c.errs)
 	s := newSystem(c)
 	t := c.delegateValue(x, s)
 	// A constraint that can't hold is left out, for the operator calls'
@@ -149,6 +150,14 @@ func (c *Checker) inferDelegate(x syntax.Expr, pt, owner, this types.Type, mutab
 	s.finish()
 	t = s.final(t)
 	x.SetType(t)
+	if call, ok := x.(*syntax.Call); ok && !call.Operator && slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool { return e.Name == "CANNOT_INFER_PARAMETER_TYPE" }) {
+		// As in K2, whose getValue and setValue then take nothing: a
+		// delegate call whose type arguments aren't inferred.
+		c.errorf(pos, "DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE", "property delegate must have a 'getValue' method: the delegate's type isn't inferred")
+		if mutable {
+			c.errorf(pos, "DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE", "property delegate must have a 'setValue' method: the delegate's type isn't inferred")
+		}
+	}
 	if provided.K != types.Invalid {
 		provided = s.final(provided)
 	}
@@ -404,4 +413,66 @@ func hasGenericProp(cls *types.ClassSym, seen map[*types.ClassSym]bool) bool {
 		}
 	}
 	return false
+}
+
+// delegateCall reports whether x is a delegated property's getValue,
+// setValue or provideDelegate call, which the parser and localDelegate
+// build with the property's KProperty for their second argument.
+func delegateCall(x *syntax.Call) bool {
+	if !x.Operator || len(x.Args) < 2 {
+		return false
+	}
+	if _, ok := x.Args[1].(*syntax.PropRef); !ok {
+		return false
+	}
+	m, ok := x.Fun.(*syntax.Member)
+	return ok && (m.Name == "getValue" || m.Name == "setValue" || m.Name == "provideDelegate")
+}
+
+// delegateNames are the names K2 gives the errors of a delegated
+// property's operator call, by those of the errors of an ordinary call:
+// none of the operator's name, none applicable, or several.
+var delegateNames = map[string]string{
+	"UNRESOLVED_REFERENCE":                "DELEGATE_SPECIAL_FUNCTION_MISSING",
+	"UNRESOLVED_REFERENCE_WRONG_RECEIVER": "DELEGATE_SPECIAL_FUNCTION_MISSING",
+	"OVERLOAD_RESOLUTION_AMBIGUITY":       "DELEGATE_SPECIAL_FUNCTION_AMBIGUITY",
+	"ARGUMENT_TYPE_MISMATCH":              "DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE",
+	"NO_VALUE_FOR_PARAMETER":              "DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE",
+	"NULL_FOR_NONNULL_TYPE":               "DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE",
+	"TOO_MANY_ARGUMENTS":                  "DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE",
+	"NONE_APPLICABLE":                     "DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE",
+	"INAPPLICABLE_CANDIDATE":              "DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE",
+	"UPPER_BOUND_VIOLATED":                "DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE",
+	"UNSAFE_CALL":                         "DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE",
+}
+
+// delegateErrors names the errors that delegated property operator call
+// x added after the first n, at the call, as K2 names them: one error,
+// the first, of each name.
+func (c *Checker) delegateErrors(x *syntax.Call, n int) {
+	seen := map[string]bool{}
+	errs := c.errs[:n]
+	// Nothing, as of by TODO(), has no operators: K2 finds none, where
+	// kc finds them all.
+	nothing := x.Fun.(*syntax.Member).X.Type().K == types.Nothing
+	for _, e := range c.errs[n:] {
+		if name, ok := delegateNames[e.Name]; ok && e.Pos == x.P {
+			if nothing {
+				name = "DELEGATE_SPECIAL_FUNCTION_MISSING"
+				e.Msg = fmt.Sprintf("property delegate of type Nothing has no '%s' method", x.Fun.(*syntax.Member).Name)
+			}
+			if seen[name] {
+				continue
+			}
+			seen[name] = true
+			e.Name = name
+		}
+		errs = append(errs, e)
+	}
+	c.errs = errs
+	if !seen["DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE"] && slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool { return e.Name == "CANNOT_INFER_PARAMETER_TYPE" && e.Pos == x.P }) {
+		// K2 reports both: the operator's type arguments aren't
+		// inferred, and so it doesn't apply.
+		c.errorf(x.P, "DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE", "property delegate's '%s' method doesn't apply: its type arguments aren't inferred", x.Fun.(*syntax.Member).Name)
+	}
 }
