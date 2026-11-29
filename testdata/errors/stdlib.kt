@@ -16,7 +16,7 @@ fun main() {
     for (c in 5) { // ERROR for-loop range must have an 'iterator()' method
     }
     val p = Pair(1, 2)
-    println(p[0]) // ERROR unresolved reference: get
+    println(p[0]) // ERROR no get method providing array access
     p.first = 3 // ERROR val cannot be reassigned
     val q: Pair<String, Int>? = null
     for (x in q) { // ERROR not nullable value required
@@ -28,7 +28,7 @@ fun main() {
     val chars: Int = 'a'.rangeUntil('c') // ERROR type mismatch: inferred type is CharRange but Int was expected
     val s: Int = 1.rangeTo("abc")
     println(1.rangeTo('c')) // ERROR type mismatch: inferred type is Char but String was expected
-    xs[0] += 1 // ERROR unresolved reference: set
+    xs[0] += 1 // ERROR no set method providing array access
     println(Box()[0]) // ERROR 'operator' modifier is required on 'get' in 'Box'
 
     // Extensions, varargs and defaults.
@@ -38,7 +38,7 @@ fun main() {
     println(xs.nope()) // ERROR unresolved reference: nope
     println(5.lastIndex) // ERROR unresolved reference: lastIndex
     val m = mapOf(1 to "a")
-    m[2] = "b" // ERROR unresolved reference: set
+    m[2] = "b" // ERROR no set method providing array access
     println(listOf<Int>("a")) // ERROR none of the 2 candidates for 'listOf' takes (String)
 }
 

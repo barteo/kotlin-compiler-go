@@ -721,6 +721,21 @@ func (c *Checker) rangeValue(x *syntax.Binary, want types.Type) types.Type {
 		call.SetType(t)
 		return t
 	case syntax.RANGE_LT, syntax.UNTIL:
+		if xt := x.X.Type().Flex(); x.Op == syntax.RANGE_LT && (xt == types.CharType || xt == types.LongType || isIntLike(xt)) && len(c.extCallees("until", xt)) == 0 {
+			// a..<b is a member of the builtins, rangeUntil, without
+			// the standard library's until (kotlinc's minimal test
+			// library): a..(b - 1), which differs only for a b of
+			// MIN_VALUE.
+			one := &syntax.IntLit{Val: 1}
+			one.P = x.P
+			y := &syntax.Binary{Op: syntax.MINUS, X: x.Y, Y: one}
+			y.P = x.P
+			r := &syntax.Binary{Op: syntax.RANGE, X: x.X, Y: y}
+			r.P = x.P
+			t := c.rangeValue(r, want)
+			x.Call = r.Call
+			return t
+		}
 		return infix("until", x.X)
 	case syntax.DOWN_TO:
 		return infix("downTo", x.X)
@@ -4732,7 +4747,11 @@ func (c *Checker) index(x *syntax.Index, name string, args []syntax.Expr, want t
 	}
 	c.indexCalls[call] = true
 	x.Call = call
+	n := len(c.errs)
 	t := c.expr(call, want)
+	if c.incDecIndex == 0 {
+		c.noIndexMethod(n, x.P, name)
+	}
 	if f := call.Sym; f != nil && !f.Operator {
 		c.errorf(x.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s' in '%s'", name, f.Owner.DisplayName())
 	}
@@ -4741,6 +4760,17 @@ func (c *Checker) index(x *syntax.Index, name string, args []syntax.Expr, want t
 		return types.InvalidType
 	}
 	return t
+}
+
+// noIndexMethod renames the errors from n on that say an index operator's
+// get or set at p isn't found, as kotlinc's NO_GET_METHOD and
+// NO_SET_METHOD, which it reports in place of an unresolved reference.
+func (c *Checker) noIndexMethod(n int, p syntax.Pos, name string) {
+	for _, e := range c.errs[n:] {
+		if e.Name == "UNRESOLVED_REFERENCE" && e.Pos == p && e.Msg == "unresolved reference: "+name {
+			e.Name, e.Msg = "NO_"+strings.ToUpper(name)+"_METHOD", "no "+name+" method providing array access"
+		}
+	}
 }
 
 // safeChain reports whether x ends a chain of safe calls that an index

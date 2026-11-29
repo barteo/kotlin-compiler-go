@@ -236,8 +236,14 @@ func collectionArgs(cls *types.ClassSym) map[byte]types.Type {
 // mapCollectionMembers gives the members of Java class cls that Kotlin
 // collections declare their Kotlin signatures, as K2's JvmMappedScope
 // does: ArrayList<String>'s contains(Object) is a contains(String!), and
-// HashMap<String, Int>'s get(Object) a get(String!).
-func mapCollectionMembers(cls *types.ClassSym) {
+// HashMap<String, Int>'s get(Object) a get(String!). Unless cls purely
+// implements a Kotlin collection (pure), the collection's type arguments
+// are those of a Java supertype, platform types: a Map<Integer, Double>'s
+// containsKey takes an Int!, and null. A member that cls also declares
+// with the Kotlin signature's parameters, as contains(String) beside
+// contains(Object) in a Collection<String>, is the one Kotlin calls: the
+// mapped one is hidden.
+func mapCollectionMembers(cls *types.ClassSym, pure bool) {
 	if _, kind := kotlinCollectionKinds[cls.Name]; kotlinMapped[cls.Name] || !kind && len(cls.Supers) == 0 {
 		return
 	}
@@ -257,14 +263,37 @@ func mapCollectionMembers(cls *types.ClassSym) {
 		if !ok || t.A.Len() <= i || t.A.Get(i).V != types.Inv {
 			return types.Type{}, false
 		}
+		if a := t.A.Get(i).T; !pure && !a.P && a.K != types.Unit {
+			a.N, a.P, a.D = true, true, false // Integer's Int! too
+			return a, true
+		}
 		return t.A.Get(i).T, true
 	}
+	// declared reports whether cls declares another method name than the
+	// one of descriptor desc whose parameters are ps.
+	declared := func(name, desc string, ps []types.Type) bool {
+		return slices.ContainsFunc(cls.Methods[name], func(f *types.FunSym) bool {
+			if f.Desc == desc || len(f.Params) != len(ps) {
+				return false
+			}
+			for j, p := range f.Params {
+				// Not a primitive's: containsKey(int) beside a
+				// Map<Integer, V>'s containsKey(Object) is an overload.
+				if p.Type.IsPrimitive() || p.Type.NonNull().String() != ps[j].NonNull().String() {
+					return false
+				}
+			}
+			return true
+		})
+	}
 	retype := func(name, desc string, ps ...types.Type) {
+		hide := declared(name, desc, ps)
 		for i, f := range cls.Methods[name] {
 			if f.Desc != desc || len(f.Params) != len(ps) {
 				continue
 			}
 			g := *f
+			g.Hidden = g.Hidden || hide
 			g.Params = make([]*types.VarSym, len(f.Params))
 			for j, p := range f.Params {
 				q := *p

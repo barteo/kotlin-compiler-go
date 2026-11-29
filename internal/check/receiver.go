@@ -570,6 +570,9 @@ func (c *Checker) memberFun(t types.Type, name string, x *syntax.Call) bool {
 		if builtinFun(t, name, len(x.Args)) {
 			return true
 		}
+		if anyMember[name] && len(x.Args) == map[bool]int{true: 1}[name == "equals"] && (t == types.StringType || t.IsNumeric() || t == types.CharType || t == types.BoolType) {
+			return true // Any's, of a built-in type: "".hashCode()
+		}
 		if cls := c.classOf(t); cls != nil {
 			cls.Ensure()
 			if !cls.Missing && fits(c.accessible(cls, c.javaMethods(cls, name))) {
@@ -954,6 +957,10 @@ func builtinRefParams(t types.Type, name string) ([]types.Type, bool) {
 		return []types.Type{types.AnyType.Nullable()}, true // String?.plus(Any?)
 	case types.MayBeNull(t) && !t.P && name == "toString":
 		return nil, true // Any?.toString(), a built-in extension
+	case t.Flex() == types.StringType && name == "hashCode":
+		return nil, true // Any's, which String inherits: s::hashCode, of a String! too
+	case t.Flex() == types.StringType && name == "equals":
+		return []types.Type{types.AnyType.Nullable()}, true
 	case builtinFun(t, name, 0):
 		return nil, true
 	case !builtinFun(t, name, 1):

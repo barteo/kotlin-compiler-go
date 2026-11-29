@@ -397,8 +397,13 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			return nil, types.InvalidType, false
 		}
 		// Only a Kotlin fun interface has a constructor to refer to.
-		if cls := c.lookupClass(r.Name); cls != nil && !cls.Fun && cls.KotlinName == "" && c.sam(cls) != nil {
+		if cls := c.lookupClass(r.Name); cls != nil && !cls.Fun && !isAnnotationClass(cls) && cls.KotlinName == "" && c.sam(cls) != nil {
 			c.errorf(p, "JAVA_SAM_INTERFACE_CONSTRUCTOR_REFERENCE", "Java SAM interface constructor references are prohibited: %s", refString(r))
+			return nil, types.InvalidType, false
+		}
+		if cls := c.lookupClass(r.Name); cls != nil && cls.External && !cls.KotlinAnnotation() && isAnnotationClass(cls) {
+			// A Java annotation's, which has no constructor either.
+			c.errorf(p, "CALLABLE_REFERENCE_TO_ANNOTATION_CONSTRUCTOR", "annotation class cannot be instantiated")
 			return nil, types.InvalidType, false
 		}
 	}
