@@ -672,6 +672,11 @@ func (l *lowerer) paramType(c, name psi.NodeRef) *syntax.TypeRef {
 	if !tr.Valid() {
 		pos, msg := l.end(name), "a type annotation is required on a value parameter"
 		if e := child(c, psi.KindERROR_ELEMENT); e.Valid() {
+			if has(c, psi.KindEQ) {
+				// val x = 1: as FIR, the missing type is reported too,
+				// which it isn't without a default value.
+				l.errorLater(l.pos(name), "%s", msg)
+			}
 			pos, msg = l.syntaxMessage(e)
 		}
 		l.errorLater(pos, "%s", msg)

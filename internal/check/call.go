@@ -1081,6 +1081,8 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	}
 	if len(byArity) == 0 {
 		switch {
+		case x.Names != nil && c.mappedArgErrors(x, name, cands):
+			return soleResult(cands)
 		case x.Names != nil && c.namedArgError(x, cands):
 			c.args(x, nil)
 			return soleResult(cands)
@@ -2430,24 +2432,11 @@ func (c *Checker) partialArgs(x *syntax.Call, f *types.FunSym) {
 		want := noWant
 		if j >= 0 && !ps[j].Type.HasParams() && ps[j].Type.K != types.Invalid && !isSpread(x.Args[i]) {
 			want = ps[j].Type
-		}
-		if _, lambda := x.Args[i].(*syntax.Lambda); lambda && want != noWant {
-			w := want.Flex().NonNull()
-			if fn := w.K == types.Any || w.K == types.Invalid || w.IsParam() || w.K == types.Class && (w.IsFunc() || w.C.Interface || w.C.Func); !fn {
-				// {} for an Int, which no function value is.
-				c.argValue(&x.Args[i], noWant, nil)
-				c.errorf(x.Args[i].Pos(), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: a lambda is passed, but %s was expected", want)
-				continue
+			if ps[j].Vararg {
+				want = types.VarargElem(want)
 			}
 		}
-		arg := want
-		if _, lambda := x.Args[i].(*syntax.Lambda); lambda && !want.Flex().NonNull().IsFunc() {
-			arg = noWant
-		}
-		t := c.argValue(&x.Args[i], arg, nil)
-		if want != noWant && t.K != types.Invalid && !c.subtype(t, want) {
-			c.errorf(x.Args[i].Pos(), "ARGUMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", t, want)
-		}
+		c.mappedArg(x, i, want)
 	}
 }
 

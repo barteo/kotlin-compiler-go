@@ -5661,6 +5661,7 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 			case cond.Is || cond.NotIs:
 				if x.Subject == nil {
 					c.errorf(cond.P, "EXPECTED_CONDITION", "'is' conditions need a 'when' subject")
+					c.resolveType(cond.Type) // as K2, an unresolved type is reported too
 					continue
 				}
 				cond.Target = c.checkTarget(cond.Type, st, nil, true)

@@ -129,8 +129,19 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 		ix := &syntax.Index{X: l.expr(exprChild(n))}
 		indices := child(n, psi.KindINDICES)
 		ix.P = l.pos(indices)
-		for _, c := range operands(indices) {
-			ix.Args = append(ix.Args, l.expr(c))
+		var last psi.NodeRef
+		for _, c := range kids(indices) {
+			if isExpr(c) {
+				ix.Args = append(ix.Args, l.expr(c))
+			}
+			if k := c.NumericKind(); k != psi.KindCOMMA && k != psi.KindRBRACKET {
+				last = c
+			}
+		}
+		if l.recovering && emptyIndex(last) {
+			// a[i, ]: as FIR, an argument of no type, which the call's
+			// missing arguments aren't reported after.
+			ix.Args = append(ix.Args, syntax.Invalid(l.pos(last)))
 		}
 		return ix
 	case psi.KindINTEGER_CONSTANT:
@@ -1251,13 +1262,23 @@ func (l *lowerer) whenEntry(w *syntax.When, e psi.NodeRef) *syntax.WhenBranch {
 			continue
 		}
 		if len(br.Conds) > 0 && w.Subject == nil {
-			if comma := prev(c); comma.NumericKind() == psi.KindCOMMA {
+			comma := prev(c)
+			if whenEntryError(comma) {
+				comma = prev(comma) // a, , b: the comma after a
+			}
+			if comma.NumericKind() == psi.KindCOMMA {
 				l.errorLater(l.pos(comma), "%s", syntax.WhenCommaMsg)
 			}
 		}
 		br.Conds = append(br.Conds, wc)
 	}
 	body := exprAfter(e, psi.KindARROW)
+	if l.recovering && !has(e, psi.KindARROW) {
+		// is A, is B with no arrow: as FIR, a branch of no value.
+		p := l.end(e)
+		br.Body = &syntax.Block{P: p, Stmts: []syntax.Stmt{&syntax.ExprStmt{X: syntax.Invalid(p)}}}
+		return br
+	}
 	if !body.Valid() {
 		l.failAt(l.end(e), "expected an expression")
 	}
