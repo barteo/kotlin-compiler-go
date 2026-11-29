@@ -88,8 +88,9 @@ Medians of 6 runs, Go 1.27.2, 4-core Intel Xeon (linux/amd64), on
   property's receiver, a local typealias (which declares nothing), a
   safe callable reference (`f()?::g`), a `when` entry with a stray comma
   or no arrow, an empty index (`a[i, , j]`), an annotation whose
-  use-site target has no colon (`@file A`) and a parameter without a
-  type, each with `kotlinc`'s error. It
+  use-site target has no colon (`@file A`), a parameter without a
+  type and a binary operator with a missing operand (`a +`, `13+~/12`),
+  each with `kotlinc`'s error. It
   leaves out only
   the statements, or declarations, it still can't lower, and records
   them in `syntax.File.Lost`, which scopes the warnings reported (see

@@ -204,6 +204,10 @@ type Checker struct {
 	// namedRecv are the receivers of the member calls with named
 	// arguments, for ambiguousParamName.
 	namedRecv map[*syntax.Call]namedRecv
+	// kotlinNames are the Java methods that override functions of
+	// Kotlin, by receiver class and method, with their names (see
+	// kotlinNamed).
+	kotlinNames map[[2]any]*types.FunSym
 	// isRef is the type of the is check being resolved.
 	isRef *syntax.TypeRef
 	// unstableCasts are the smart-cast types of the local vars that

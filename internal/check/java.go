@@ -3769,6 +3769,7 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 			c.namedRecv = map[*syntax.Call]namedRecv{}
 		}
 		c.namedRecv[x] = namedRecv{cls, rt}
+		ms = c.kotlinOverrideNames(cls, rt, ms)
 	}
 	if x.Operator {
 		ms = slices.DeleteFunc(slices.Clone(ms), varargNonOperator)

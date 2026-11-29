@@ -109,7 +109,7 @@ func kotlinParamNames(cls *types.ClassSym) {
 // kc names a Java method's parameters p, but for those Kotlin names (see
 // kotlinParamNames).
 func (c *Checker) javaNamedArgs(x *syntax.Call, f *types.FunSym) {
-	if f.Owner == nil || !isJavaClass(f.Owner) || !slices.ContainsFunc(f.Params, func(p *types.VarSym) bool { return p.Name == "p" }) {
+	if f.Owner == nil || f.KotlinNames || !isJavaClass(f.Owner) || !slices.ContainsFunc(f.Params, func(p *types.VarSym) bool { return p.Name == "p" }) {
 		return
 	}
 	for i, a := range x.Args {
@@ -118,4 +118,80 @@ func (c *Checker) javaNamedArgs(x *syntax.Call, f *types.FunSym) {
 			return
 		}
 	}
+}
+
+// kotlinOverrideNames returns methods ms, of Java class cls, the type of
+// a call's receiver rt, with those that override functions of Kotlin
+// taking their parameter names, as K2 does: J().foo(b = 2) of a Java
+// class's foo(int ax, int bx) that implements a Kotlin interface's
+// foo(a: Int, b: Int). If the functions it overrides name a parameter
+// differently, the method takes no names, and naming one is ambiguous
+// (see ambiguousParamName).
+func (c *Checker) kotlinOverrideNames(cls *types.ClassSym, rt types.Type, ms []*types.FunSym) []*types.FunSym {
+	var out []*types.FunSym
+	for i, f := range ms {
+		g := c.kotlinNamed(cls, rt, f)
+		if g != f && out == nil {
+			out = slices.Clone(ms)
+		}
+		if out != nil {
+			out[i] = g
+		}
+	}
+	if out == nil {
+		return ms
+	}
+	return out
+}
+
+// kotlinNamed returns Java method f, a member of cls, with the parameter
+// names of the Kotlin functions it overrides, for kotlinOverrideNames.
+func (c *Checker) kotlinNamed(cls *types.ClassSym, rt types.Type, f *types.FunSym) *types.FunSym {
+	if f.Owner == nil || f.Static || f.KotlinNames || !isJavaClass(f.Owner) || len(f.Params) == 0 ||
+		!slices.ContainsFunc(f.Params, func(p *types.VarSym) bool { return p.Name == "p" }) {
+		return f
+	}
+	key := [2]any{cls, f}
+	if g, ok := c.kotlinNames[key]; ok {
+		return g
+	}
+	var names []string
+	agree, found := true, false
+	cls.Supertypes(func(s *types.ClassSym) bool {
+		for _, o := range s.Methods[f.Name] {
+			if o == f || o.Static || o.Private || !stableParamNames(o) || !c.sameParams(rt, f, o) {
+				continue
+			}
+			if !found {
+				found = true
+				for _, p := range o.Params {
+					names = append(names, p.Name)
+				}
+				continue
+			}
+			for j, p := range o.Params {
+				agree = agree && p.Name == names[j]
+			}
+		}
+		return true
+	})
+	g := f
+	if found {
+		k := *f
+		k.KotlinNames = true
+		if agree {
+			k.Params = make([]*types.VarSym, len(f.Params))
+			for j, p := range f.Params {
+				q := *p
+				q.Name = names[j]
+				k.Params[j] = &q
+			}
+		}
+		g = &k
+	}
+	if c.kotlinNames == nil {
+		c.kotlinNames = map[[2]any]*types.FunSym{}
+	}
+	c.kotlinNames[key] = g
+	return g
 }

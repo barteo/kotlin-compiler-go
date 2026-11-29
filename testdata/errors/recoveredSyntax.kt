@@ -30,3 +30,18 @@ fun emptyArguments() {
 }
 
 fun two(i: Int, s: String) {}
+
+class NoPlus
+
+fun plusOnTheRight(arg: NoPlus) {
+    arg+ // ERROR unresolved reference: plus
+}
+
+fun missingLeft(a: Int) {
+    a in ) // ERROR unresolved reference: in
+    13+~/12 // ERROR unresolved reference: /
+}
+
+fun resolvedOnTheLeft(a: Int) {
+    a + // ERROR Expecting an element
+}

@@ -54,6 +54,9 @@ func (l *lowerer) expr(n psi.NodeRef) syntax.Expr {
 	if k := n.NumericKind(); k == psi.KindCLASS || k == psi.KindOBJECT_DECLARATION {
 		return l.declExpr(n) // whose wrapper is no psi node's
 	}
+	if l.recovering && missingOperand(n) {
+		return l.missingOperandExpr(n)
+	}
 	x := l.expr1(n)
 	if _, ok := l.prov[x]; !ok {
 		l.prov[x] = n.ID()
@@ -399,10 +402,13 @@ func (l *lowerer) annotationsOf(n psi.NodeRef) []syntax.Annotation {
 
 func (l *lowerer) binary(n psi.NodeRef) syntax.Expr {
 	ops := operands(n)
+	op := opOf(n)
+	if len(ops) != 2 && l.recovering {
+		ops = withMissingOperands(n)
+	}
 	if len(ops) != 2 {
 		l.fail(n, "expected an expression")
 	}
-	op := opOf(n)
 	opPos := l.pos(op)
 	if op.NumericKind() == psi.KindIDENTIFIER {
 		var k syntax.Kind
@@ -435,6 +441,32 @@ func (l *lowerer) binary(n psi.NodeRef) syntax.Expr {
 	b := &syntax.Binary{Op: k, X: l.expr(ops[0]), Y: l.expr(ops[1])}
 	b.P = opPos
 	return b
+}
+
+// withMissingOperands returns the operands of BINARY_EXPRESSION n, with
+// a missing one (see missingOperand) as an error element that expr lowers
+// to an expression of no type, recorded in File.MissingOperands; nil if
+// one is neither.
+func withMissingOperands(n psi.NodeRef) []psi.NodeRef {
+	op := child(n, psi.KindOPERATION_REFERENCE)
+	ops := []psi.NodeRef{prev(op), next(op)}
+	for _, o := range ops {
+		if !isExpr(o) && !missingOperand(o) {
+			return nil
+		}
+	}
+	return ops
+}
+
+// missingOperandExpr returns the expression of no type that stands for
+// the missing operand e, recorded in File.MissingOperands.
+func (l *lowerer) missingOperandExpr(e psi.NodeRef) syntax.Expr {
+	x := syntax.Invalid(l.pos(e))
+	if l.missingOps == nil {
+		l.missingOps = map[syntax.Expr]bool{}
+	}
+	l.missingOps[x] = true
+	return x
 }
 
 func (l *lowerer) prefix(n psi.NodeRef) syntax.Expr {

@@ -415,7 +415,7 @@ func (c *Checker) namedArgError(x *syntax.Call, cands []callee) bool {
 		return true
 	}
 	for _, cl := range cands {
-		if o := cl.f.Owner; o != nil && o.External && o.KotlinName == "" {
+		if o := cl.f.Owner; o != nil && o.External && o.KotlinName == "" && !cl.f.KotlinNames {
 			c.errorf(x.P, "NAMED_ARGUMENTS_NOT_ALLOWED", "named arguments are not allowed for non-Kotlin functions")
 			return true
 		}

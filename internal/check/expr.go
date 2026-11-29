@@ -912,6 +912,9 @@ func isRangeOp(k syntax.Kind) bool {
 }
 
 func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) types.Type {
+	if t, ok := c.missingOperand(x); ok {
+		return t
+	}
 	switch x.Op {
 	case syntax.AND, syntax.OR:
 		c.value(x.X, types.BoolType)
