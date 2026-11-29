@@ -12,7 +12,7 @@ import (
 	"github.com/barteo/kotlin-compiler-go/psi"
 )
 
-// The facts of a model (OpKaFacts), for a linter such as detekt: what
+// The facts of a model (OpKaFacts), for a linter: what
 // package analysis resolved in the sources' code, keyed by psi node. The
 // layouts below are mirrored by jvm/kc-aa's KcFacts.
 //
