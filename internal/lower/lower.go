@@ -87,7 +87,8 @@ type WhenSubject struct{ When *syntax.When }
 type bailout struct{}
 
 type lowerer struct {
-	typeArgDepth int // how deep in type arguments the type being lowered is
+	deadLabels   map[any][]string // see syntax.ResolveReturnLabels
+	typeArgDepth int              // how deep in type arguments the type being lowered is
 	s            *psi.Snapshot
 	src          string
 	path         string
@@ -244,6 +245,7 @@ func lowerFile(s *psi.Snapshot, recovering, signatures bool) (*syntax.File, *Pro
 	f.SuppressDSL = l.suppressDSL
 	f.Annotated = l.annotated
 	f.PropTypeArgs = l.propTypeArgs
+	syntax.ResolveReturnLabels(f, l.deadLabels)
 	syntax.FinishFile(f, l.path)
 	return f, &Provenance{l.prov, l.annots, l.negated}, l.errs
 }

@@ -1051,6 +1051,14 @@ func (c *Checker) labeledReturn(x *syntax.Jump) bool {
 			return fail()
 		}
 		return false
+	case i < 0 && x.LabelKind == syntax.LabelFun:
+		// A function or lambda outside the one being checked, which
+		// return@outer from a local function or an object can't leave.
+		c.errorf(x.P, "RETURN_NOT_ALLOWED", "'return@%s' is not allowed here", x.Label)
+		return fail()
+	case i < 0 && x.LabelKind == syntax.LabelNotFun:
+		c.errorf(x.P, "NOT_A_FUNCTION_LABEL", "target label does not denote a function: %s", x.Label)
+		return fail()
 	case i < 0:
 		c.errorf(x.P, "UNRESOLVED_LABEL", "unresolved label: %s", x.Label)
 		return fail()
@@ -1330,7 +1338,13 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 				return t
 			}
 		}
-		if id, ok := x.Fun.(*syntax.Ident); ok {
+		if types.MayBeNull(ft) && !ft.P && c.invokeTakes(ft.NonNull(), x) {
+			// s(1) for s: String? and an invoke of String's: the
+			// invoke needs a safe call.
+			c.errorf(x.Fun.Pos(), "UNSAFE_IMPLICIT_INVOKE_CALL", "reference has a nullable type '%s', use explicit '?.invoke()' to make a function-like call instead", ft)
+		} else if id, ok := x.Fun.(*syntax.Ident); ok && c.wrongInvokeReceiver(id.P, ft) {
+			// Only invoke functions of other receivers.
+		} else if ok {
 			// K2 resolves a name called as a function among functions
 			// and the invoke of variables: one with no invoke is
 			// unresolved. a.p() is FUNCTION_EXPECTED.
@@ -1359,6 +1373,9 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 	if x.Recv && !rt.IsExtFunc() {
 		c.errorf(x.P, "NO_RECEIVER_ALLOWED", "no receiver can be passed to a value of type %s", ft)
 		c.args(x, nil)
+		return types.InvalidType
+	}
+	if x.Recv && c.wrongFunRecv(x, rt, x.Fun.Pos()) {
 		return types.InvalidType
 	}
 	if m, ok := x.Fun.(*syntax.Member); ok && m.Written && !x.Recv {
@@ -1397,6 +1414,28 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 		x.Names = nil
 	}
 	return c.resolve(x, methodCallees(rt.C.Methods["invoke"], func(*types.FunSym) types.Subst { return classSubst(rt) }), want, sink)
+}
+
+// wrongFunRecv reports, at p, call x of a value of function type rt with
+// a receiver, which x passes as its first argument, if rt's receiver type
+// doesn't take it: as K2, an inapplicable invoke, whatever the other
+// arguments, r.(f)(b) or r.f(b) for an f: String.(Int) -> Unit and an
+// Int r. It reports whether it did.
+func (c *Checker) wrongFunRecv(x *syntax.Call, rt types.Type, p syntax.Pos) bool {
+	if !rt.IsExtFunc() || len(x.Args) == 0 {
+		return false
+	}
+	rp := rt.A.List[rt.Contexts()].T
+	if rp.HasParams() || rp.HasVars() {
+		return false
+	}
+	at := c.argTypes(x)[0]
+	if at.K == types.Invalid || at.K == 0 || c.subtype(at, rp) {
+		return false
+	}
+	c.errorf(p, "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "unresolved reference: invoke, which needs a receiver of type %s, not %s", rp, at)
+	c.args(x, nil)
+	return true
 }
 
 // sam returns the single abstract method of an interface of the class

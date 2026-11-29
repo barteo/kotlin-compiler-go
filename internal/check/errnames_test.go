@@ -142,6 +142,137 @@ fun f(i: Int, a: A) {
     1()
 }
 `, []string{"4:UNRESOLVED_REFERENCE", "5:UNRESOLVED_REFERENCE", "6:FUNCTION_EXPECTED", "7:FUNCTION_EXPECTED"}},
+		{"return to a label that isn't a function's here", `
+fun outer() {
+    fun local() {
+        return@outer
+    }
+    val o = object {
+        fun m() { return@outer }
+    }
+    loop@ while (true) {
+        listOf(1).forEach { return@loop }
+    }
+}
+`, []string{"4:RETURN_NOT_ALLOWED", "7:RETURN_NOT_ALLOWED", "10:NOT_A_FUNCTION_LABEL"}},
+		{"super outside a class", `
+fun top() {
+    super.toString()
+}
+fun String.ext() {
+    super@ext.hashCode()
+}
+`, []string{"3:SUPER_NOT_AVAILABLE", "6:SUPER_NOT_AVAILABLE"}},
+		{"captured member val initialization", `
+fun later(f: () -> Unit) {}
+class A {
+    val x: Int
+    init {
+        later { x = 1 }
+    }
+    fun f() {
+        val y: Int
+        later { y = 2 }
+    }
+}
+`, []string{"4:MUST_BE_INITIALIZED_OR_BE_ABSTRACT", "6:CAPTURED_MEMBER_VAL_INITIALIZATION", "10:CAPTURED_VAL_INITIALIZATION"}},
+		{"private inline function called from a public one", `
+private inline fun hidden() {}
+inline fun shown() {
+    hidden()
+}
+class C {
+    private inline fun p() {}
+    inline fun q() = p()
+}
+`, []string{"4:NON_PUBLIC_INLINE_CALL_FROM_PUBLIC_INLINE", "8:NON_PUBLIC_INLINE_CALL_FROM_PUBLIC_INLINE"}},
+		{"upper bound violated in a typealias expansion", `
+class Num<T : Number>
+typealias N<T> = Num<T>
+val a: N<String>? = null
+val b: Num<String>? = null
+`, []string{"4:UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION", "5:UPPER_BOUND_VIOLATED"}},
+		{"object, class or package where a variable or value is expected", `
+object O
+class K
+fun f() {
+    O = 1
+    K = 2
+    kotlin = 3
+    O++
+    val x = kotlin
+    val y = kotlin.collections
+}
+`, []string{"5:VARIABLE_EXPECTED", "6:NO_COMPANION_OBJECT", "6:VARIABLE_EXPECTED", "7:EXPRESSION_EXPECTED_PACKAGE_FOUND", "7:VARIABLE_EXPECTED",
+			"8:VARIABLE_EXPECTED", "9:EXPRESSION_EXPECTED_PACKAGE_FOUND", "10:EXPRESSION_EXPECTED_PACKAGE_FOUND"}},
+		{"callable reference on a type parameter or a nullable value", `
+fun <T> f(s: String?) {
+    val r = T::toString
+    val b = s::length
+}
+`, []string{"3:CALLABLE_REFERENCE_LHS_NOT_A_CLASS", "4:UNSAFE_CALLABLE_REFERENCE"}},
+		{"nullable value invoked", `
+class O { operator fun invoke() {} }
+class Cls { fun m() { q() } }
+val Cls.p: O get() = O()
+val Cls.q: O? get() = null
+operator fun String.invoke(i: Int) {}
+fun f(a: Cls?, b: Cls, s: String?) {
+    a?.p()
+    b.q()
+    b?.q()
+    a.p()
+    s(1)
+}
+`, []string{"3:UNSAFE_IMPLICIT_INVOKE_CALL", "9:UNSAFE_IMPLICIT_INVOKE_CALL", "10:UNSAFE_IMPLICIT_INVOKE_CALL", "11:FUNCTION_EXPECTED", "12:UNSAFE_IMPLICIT_INVOKE_CALL"}},
+		{"suspend function called with the wrong number of arguments", `
+suspend fun s(x: Int) {}
+fun m() {
+    s()
+    s(1, 2)
+}
+`, []string{"4:ILLEGAL_SUSPEND_FUNCTION_CALL", "4:NO_VALUE_FOR_PARAMETER", "5:ILLEGAL_SUSPEND_FUNCTION_CALL", "5:TOO_MANY_ARGUMENTS"}},
+		{"instance val in an annotation argument", `
+annotation class Anno(val s: String)
+class C(val a: String) {
+    val b = ""
+    @Anno(b) constructor() : this("")
+}
+`, []string{"5:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "5:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION"}},
+		{"value called with only invoke functions of other receivers", `
+fun Int.invoke(a: Int) {}
+fun Int.invoke(a: Int, b: Int) {}
+class A
+fun f(a: A) {
+    a()
+    a(1)
+}
+`, []string{"6:NONE_APPLICABLE", "7:NONE_APPLICABLE"}},
+		{"function value with a receiver called on another receiver", `
+fun test(fn: String.() -> Unit, g: String.(Int) -> Unit) {
+    1.fn()
+    1.(g)(2)
+    11.(g)()
+    "".fn()
+}
+`, []string{"3:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "4:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "5:UNRESOLVED_REFERENCE_WRONG_RECEIVER"}},
+		{"argument for a projected-out parameter", `
+class A<T> { fun foo(vararg x: T) {} }
+fun test(a: A<out CharSequence>, f: Function1<*, *>) {
+    a.foo("", "")
+    f(1)
+}
+`, []string{"4:MEMBER_PROJECTED_OUT", "4:MEMBER_PROJECTED_OUT", "5:MEMBER_PROJECTED_OUT"}},
+		{"smart cast of a var that a closure declared before the check assigns", `
+fun foo() {
+    var s: String? = ""
+    fun closure() { s = null }
+    if (s != null) {
+        closure()
+        s.length
+    }
+}
+`, []string{"7:SMARTCAST_IMPOSSIBLE"}},
 		// As in K2, run { } in a class is this.run { }: x in its lambda is
 		// the lambda's receiver's, and assigning it there doesn't
 		// initialize the class's val but reassigns it. A local val is
