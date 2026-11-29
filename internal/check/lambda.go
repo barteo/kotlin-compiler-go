@@ -1200,7 +1200,47 @@ func (c *Checker) setThis(l *syntax.Lambda) {
 
 // invoke checks a call of a value of function type, f(x).
 func (c *Checker) invoke(x *syntax.Call, want types.Type, sink *system) types.Type {
-	return c.invokeValue(x, c.value(x.Fun, noWant), want, sink)
+	n := len(c.errs)
+	ft := c.value(x.Fun, noWant)
+	if id, ok := x.Fun.(*syntax.Ident); ok && types.MayBeNull(ft) && !ft.P {
+		if t, ok := c.outerInvokeValue(id, n); ok {
+			ft = t
+		}
+	}
+	return c.invokeValue(x, ft, want, sink)
+}
+
+// outerInvokeValue checks again id, called as a function, that is a
+// property of a lambda's receiver whose value may be null, as the scopes
+// outside the receiver see it, and returns its type there if it can't be
+// null. As in K2, the receiver's property, whose invoke can't be called on
+// null, gives way to the next level's: f() in run { } in a class, which is
+// this.run { }, is the class's f with its smart cast. The errors after n
+// are those of the first check.
+func (c *Checker) outerInvokeValue(id *syntax.Ident, n int) (types.Type, bool) {
+	if id.Member == nil {
+		return types.InvalidType, false
+	}
+	th, ok := id.Member.X.(*syntax.This)
+	if !ok || !th.Implicit || th.Recv == nil || th.Recv.Kind != types.Param {
+		return types.InvalidType, false
+	}
+	i := slices.IndexFunc(c.recvs, func(r implicitRecv) bool { return r.sym == th.Recv })
+	if i < 0 {
+		return types.InvalidType, false
+	}
+	saved, recvs, m := *id, c.recvs, len(c.errs)
+	id.Member = nil
+	c.recvs = c.recvs[:i:i]
+	t := c.value(id, noWant)
+	c.recvs = recvs
+	if len(c.errs) > m || t.K == types.Invalid || types.MayBeNull(t) {
+		c.errs = c.errs[:m]
+		*id = saved
+		return types.InvalidType, false
+	}
+	c.errs = c.errs[:n]
+	return t, true
 }
 
 // failedSyntheticInit reports whether v is a local variable without a

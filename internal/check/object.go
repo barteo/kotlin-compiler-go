@@ -321,10 +321,7 @@ func (c *Checker) objectExtension(name string, x *syntax.Call) *types.ClassSym {
 				fs = append(fs, cl.f)
 			}
 		}
-		// As for this's extensions, a top-level function of their
-		// package comes first: run { } is kotlin's run(block), not
-		// Companion.run { }.
-		if len(fs) > 0 && !c.sameScopeTopFun(name, x, fs) {
+		if len(fs) > 0 {
 			return obj
 		}
 	}

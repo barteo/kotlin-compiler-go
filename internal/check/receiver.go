@@ -2,7 +2,6 @@ package check
 
 import (
 	"fmt"
-	"path"
 	"slices"
 	"strings"
 
@@ -347,6 +346,13 @@ func (c *Checker) recvCall(x *syntax.Call, id *syntax.Ident) bool {
 		if !c.hasFun(t, id.Name, x) && !c.hasFunProp(t, id.Name, x) && !c.extPropInvoked(m, t, c.classOf(t), x) {
 			continue
 		}
+		if r.sym.Kind == types.Param && !c.hasFun(t, id.Name, x) && !c.extPropInvoked(m, t, c.classOf(t), x) && c.nullableFunProp(t, id.Name) {
+			// A lambda's receiver's property of a nullable function type,
+			// which can't be invoked, gives way to the scopes outside as
+			// in K2: fn() in run { } in a class is the class's fn, with
+			// its smart cast (see outerInvokeValue).
+			continue
+		}
 		if i > 0 && !c.explicitRecvFits(t, id.Name, x) {
 			// function<A>() for fun <T> T.function() is an outer A
 			// receiver's, not an inner B's.
@@ -608,6 +614,21 @@ func (c *Checker) providesDelegate(t types.Type, call *syntax.Call) bool {
 // transformAll(it) in a lambda in an extension of clikt's
 // OptionWithValues, or of a class with an invoke operator, as fixture()
 // in kotlinfixture's factory { }, Generator's fixture.invoke().
+// nullableFunProp reports whether a receiver of type t has a property
+// named name, of the program, whose function type may be null.
+func (c *Checker) nullableFunProp(t types.Type, name string) bool {
+	cls := c.classOf(t.Flex())
+	if cls == nil || cls.External {
+		return false
+	}
+	p := c.userProp(cls, name)
+	if p == nil {
+		return false
+	}
+	ensureVar(p)
+	return p.Type.IsFunc() && types.MayBeNull(p.Type) && !p.Type.P
+}
+
 func (c *Checker) hasFunProp(t types.Type, name string, x *syntax.Call) bool {
 	t = t.Flex()
 	if types.MayBeNull(t) {
@@ -682,9 +703,6 @@ func (c *Checker) thisExtension(name string, x *syntax.Call) bool {
 			fs = append(fs, cl.f)
 		}
 	}
-	if len(fs) > 0 && c.sameScopeTopFun(name, x, fs) {
-		return false
-	}
 	if len(fs) == 0 || !hasLambda(x.Args) {
 		return len(fs) > 0
 	}
@@ -694,48 +712,6 @@ func (c *Checker) thisExtension(name string, x *syntax.Call) bool {
 	// message) gives way to the top-level log(tag: String, priority,
 	// message) in log(TAG, INFO) { }.
 	return c.takeTypes(fs, x, c.argTypes(x))
-}
-
-// sameScopeTopFun reports whether a top-level function that isn't an
-// extension may take call x, in the package of each of extensions fs:
-// K2 tries a scope's functions before its extensions of implicit
-// receivers, so run { } in a class is kotlin's run(block), not
-// this.run { }, whose lambda would read the class's properties through
-// its own receiver, without their smart casts. A function of another
-// package that may take x doesn't count.
-func (c *Checker) sameScopeTopFun(name string, x *syntax.Call, fs []*types.FunSym) bool {
-	pkgs := map[string]bool{}
-	var ts []types.Type
-	for _, f := range append(slices.Clip(c.topFuns(name)), c.kotlinFuns(name, false)...) {
-		if !f.Ext && f.Facade != "" && c.mayTake(f, x) {
-			if ts == nil {
-				ts = c.argTypes(x)
-			}
-			if c.takeTypes([]*types.FunSym{f}, x, ts) {
-				pkgs[path.Dir(f.Facade)] = true
-			}
-		}
-	}
-	if len(pkgs) == 0 {
-		return false
-	}
-	extPkgs := map[string]bool{}
-	for _, f := range fs {
-		if f.Facade == "" || !pkgs[path.Dir(f.Facade)] {
-			return false
-		}
-		extPkgs[path.Dir(f.Facade)] = true
-	}
-	// A function of another scope that may take x, such as the file's
-	// package's run(block), still gives way to the extensions: run { } in
-	// a class doesn't call it, though the top-level functions of its
-	// package come before kotlin's.
-	for p := range pkgs {
-		if !extPkgs[p] {
-			return false
-		}
-	}
-	return true
 }
 
 // lowPriorityGivesWay drops the members marked

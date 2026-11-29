@@ -142,6 +142,47 @@ fun f(i: Int, a: A) {
     1()
 }
 `, []string{"4:UNRESOLVED_REFERENCE", "5:UNRESOLVED_REFERENCE", "6:FUNCTION_EXPECTED", "7:FUNCTION_EXPECTED"}},
+		// As in K2, run { } in a class is this.run { }: x in its lambda is
+		// the lambda's receiver's, and assigning it there doesn't
+		// initialize the class's val but reassigns it. A local val is
+		// initialized, run being called exactly once.
+		{"member val assigned through a lambda's receiver", `
+class A {
+    val x: Int
+    init {
+        run { x = 1 }
+    }
+    fun f() {
+        val y: Int
+        run { y = 2 }
+    }
+}
+`, []string{"3:MUST_BE_INITIALIZED_OR_BE_ABSTRACT", "5:VAL_REASSIGNMENT"}},
+		{"member val assigned through another receiver that is this", `
+class A {
+    val x: Int
+    var v: Int
+    init {
+        with(this) { x = 1 }
+        apply { v = 2 }
+        fun A.g() { x = 3 }
+        val h: A.() -> Unit = { x = 4 }
+    }
+}
+`, []string{"3:MUST_BE_INITIALIZED_OR_BE_ABSTRACT", "4:MUST_BE_INITIALIZED_OR_BE_ABSTRACT", "6:VAL_REASSIGNMENT", "8:VAL_REASSIGNMENT", "9:VAL_REASSIGNMENT"}},
+		{"member val assigned through the class's this in a lambda", `
+class A {
+    val x: Int
+    val y: Int
+    val z: Int
+    init {
+        run { println(z) }
+        kotlin.run { x = 1 }
+        run { this@A.y = 2 }
+        also { z = 3 }
+    }
+}
+`, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)
