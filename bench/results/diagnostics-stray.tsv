@@ -4,7 +4,6 @@ tests/BreakContinue.kt	rejects invalid	BreakContinue.kt:88	MULTIPLE_LABELS_ARE_F
 tests/InvokeAndRecursiveResolve.kt	rejects invalid	InvokeAndRecursiveResolve.kt:16	TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM	type checking has run into a recursive problem; specify the type of 'test'
 tests/PackageQualified.kt	rejects invalid	a.kt:3	UNRESOLVED_IMPORT	unresolved import: java.*
 tests/ResolveToJava.kt	rejects invalid	a.kt:2	UNRESOLVED_IMPORT	unresolved import: java.*
-tests/annotations/AnnotationInContract.kt	rejects invalid	AnnotationInContract.kt:6	ERROR_IN_CONTRACT_DESCRIPTION	error in contract description: the contract is empty
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:6	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:9	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:9	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'C' is not abstract and does not implement abstract member 'annotationType'
@@ -79,8 +78,6 @@ tests/generics/innerClasses/simpleOutUseSite.kt	rejects invalid	simpleOutUseSite
 tests/generics/innerClasses/simpleOutUseSite.kt	rejects invalid	simpleOutUseSite.kt:33	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Outer.Inner<out String> but Outer.Inner<out Nothing> was expected
 tests/generics/wildcardInValueParameter.kt	rejects invalid	main.kt:2	UNRESOLVED_REFERENCE	unresolved reference: foo
 tests/generics/wildcardInValueParameter.kt	rejects invalid	main.kt:4	UNRESOLVED_REFERENCE	unresolved reference: bar
-tests/imports/CheckJavaVisibility.kt	rejects invalid	k1.kt:7	UNRESOLVED_IMPORT	unresolved import: j.JavaPublic.javaProtected
-tests/imports/CheckJavaVisibility.kt	rejects invalid	k1.kt:15	UNRESOLVED_IMPORT	unresolved import: j.JavaProtected.javaPProtected
 tests/incompleteCode/incompleteAssignment.kt	rejects invalid	incompleteAssignment.kt:12	NO_RETURN_IN_FUNCTION_WITH_BLOCK_BODY	missing return statement in function 'sum'
 tests/inference/capturedTypes/equalityOfStarProjection.kt	rejects invalid	equalityOfStarProjection.kt:19	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Any? but Nothing was expected
 tests/inference/capturedTypes/equalityOfStarProjection.kt	rejects invalid	equalityOfStarProjection.kt:23	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Any? but Nothing was expected
@@ -285,8 +282,8 @@ tests/resolve/operatorAndInfixResolve.kt	rejects invalid	operatorAndInfixResolve
 tests/resolve/operatorAndInfixResolve.kt	rejects invalid	operatorAndInfixResolve.kt:80	DELEGATE_SPECIAL_FUNCTION_MISSING	unresolved reference: getValue
 tests/resolve/operatorAndInfixResolve.kt	rejects invalid	operatorAndInfixResolve.kt:80	NO_COMPANION_OBJECT	class 'X' cannot be used as a value
 tests/resolve/priority/samConstructorVsFunction.kt	rejects invalid	test1.kt:10	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is () -> String but Foo<String> was expected
-tests/samConversions/samWithLambdaNoFlexible.kt	rejects invalid	Test.kt:9	EXPECTED_PARAMETER_TYPE_MISMATCH	expected parameter of type String?
-tests/samConversions/samWithLambdaNoFlexible.kt	rejects invalid	Test.kt:25	EXPECTED_PARAMETER_TYPE_MISMATCH	expected parameter of type String?
+tests/samConversions/samWithLambdaNoFlexible.kt	rejects invalid	Test.kt:9	ARGUMENT_TYPE_MISMATCH	expected parameter of type String?
+tests/samConversions/samWithLambdaNoFlexible.kt	rejects invalid	Test.kt:25	ARGUMENT_TYPE_MISMATCH	expected parameter of type String?
 tests/scopes/kotlinAccessorsLikeFunctionsThrowJavaClass.kt	rejects invalid	A.kt:2	CONFLICTING_JVM_DECLARATIONS	platform declaration clash: the following declarations have the same JVM signature (getScope()Ljava/lang/String;)
 tests/scopes/kotlinAccessorsLikeFunctionsThrowJavaClass.kt	rejects invalid	A.kt:7	CONFLICTING_JVM_DECLARATIONS	platform declaration clash: the following declarations have the same JVM signature (getScope()Ljava/lang/String;)
 tests/scopes/kt1080.kt	rejects invalid	a.kt:7	UNRESOLVED_IMPORT	unresolved import: b.*
@@ -308,10 +305,10 @@ tests/smartCasts/inference/syntheticPropertyOnUnstableSmartcast.kt	rejects inval
 tests/smartCasts/inference/syntheticPropertyOnUnstableSmartcast.kt	rejects invalid	p/test.kt:14	UNRESOLVED_REFERENCE	unresolved reference: name
 tests/smartCasts/inference/syntheticPropertyOnUnstableSmartcast.kt	rejects invalid	p/test.kt:15	UNRESOLVED_REFERENCE	unresolved reference: name
 tests/smartCasts/intersectionScope/properties.kt	rejects invalid	properties.kt:20	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<String?> but CheckTypeInv<String> was expected
-tests/smartCasts/lambdasWithContracts/lambdaWithCallInPlaceAndAssignmentOperator.kt	rejects invalid	lambdaWithCallInPlaceAndAssignmentOperator.kt:188	UNRESOLVED_REFERENCE	unresolved reference: length
+tests/smartCasts/lambdasWithContracts/lambdaWithCallInPlaceAndAssignmentOperator.kt	rejects invalid	lambdaWithCallInPlaceAndAssignmentOperator.kt:188	SMARTCAST_IMPOSSIBLE	smart cast to 'String' is impossible, because 'x' is a local variable that is mutated in a capturing closure
 tests/smartCasts/lambdasWithContracts/lambdaWithCallInPlaceAndBounds.kt	rejects invalid	lambdaWithCallInPlaceAndBounds.kt:228	UNRESOLVED_REFERENCE	unresolved reference: length
 tests/smartCasts/lambdasWithContracts/lambdaWithCallInPlaceAndBounds.kt	rejects invalid	lambdaWithCallInPlaceAndBounds.kt:241	UNRESOLVED_REFERENCE	unresolved reference: length
-tests/smartCasts/lambdasWithContracts/lambdaWithCallInPlaceAssignmnetsAndCycles.kt	rejects invalid	lambdaWithCallInPlaceAssignmnetsAndCycles.kt:123	UNRESOLVED_REFERENCE	unresolved reference: length
+tests/smartCasts/lambdasWithContracts/lambdaWithCallInPlaceAssignmnetsAndCycles.kt	rejects invalid	lambdaWithCallInPlaceAssignmnetsAndCycles.kt:123	SMARTCAST_IMPOSSIBLE	smart cast to 'String' is impossible, because 'x' is a local variable that is mutated in a capturing closure
 tests/smartCasts/savedSmartcastResult.kt	rejects invalid	savedSmartcastResult.kt:34	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type String?
 tests/smartCasts/smartCastOnObject.kt	rejects invalid	smartCastOnObject.kt:7	RETURN_TYPE_MISMATCH	type mismatch: inferred type is Some but T? was expected
 tests/smartCasts/smartCastOnObject.kt	rejects invalid	smartCastOnObject.kt:19	RETURN_TYPE_MISMATCH	type mismatch: inferred type is Some but T? was expected

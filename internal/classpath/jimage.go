@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"sync"
+	"unsafe"
 
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 )
@@ -151,44 +152,90 @@ func (j *jimage) read(e *entry) ([]byte, error) {
 
 func (j *jimage) close() error { return j.f.Close() }
 
-func (p *Path) addJImage(path string) error {
+// openJImage indexes the JDK's module image at path: its classes, by
+// internal name, and its packages and module-info classes.
+func openJImage(path string) (*jimage, map[string]uint64, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	j := &jimage{f: f, packages: map[string]string{}, moduleInfos: map[string]entry{}}
 	j.exports = sync.OnceValue(j.readExports)
-	p.sources = append(p.sources, j)
+	classes, err := j.index(path)
+	if err != nil {
+		return j, nil, err
+	}
+	return j, classes, nil
+}
 
+// A jimageLoc is where a class of the image is: the offset of its
+// resource in the high 32 bits, and its size in the low ones.
+func jimageLoc(off, size uint64) (uint64, bool) {
+	return off<<32 | size, off < 1<<32 && size < 1<<32
+}
+
+// entry returns the entry of the class at loc, a jimageLoc.
+func (j *jimage) entry(loc uint64) entry {
+	return entry{src: j, off: int64(loc >> 32), size: int64(loc & (1<<32 - 1))}
+}
+
+// index reads the image's index: it returns the image's classes, by
+// internal name, at their jimageLocs, and fills in j.packages and
+// j.moduleInfos.
+func (j *jimage) index(path string) (map[string]uint64, error) {
+	f := j.f
 	const headerSize = 28
 	var hb [headerSize]byte
 	if _, err := f.ReadAt(hb[:], 0); err != nil {
-		return fmt.Errorf("%s: %w", path, err)
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	var h [7]uint32
 	for i := range h {
 		h[i] = binary.LittleEndian.Uint32(hb[4*i:])
 	}
 	if h[0] != jimageMagic {
-		return fmt.Errorf("%s: not a little-endian jimage file", path)
+		return nil, fmt.Errorf("%s: not a little-endian jimage file", path)
 	}
 	if major := h[1] >> 16; major != 1 {
-		return fmt.Errorf("%s: unsupported jimage version %d", path, major)
+		return nil, fmt.Errorf("%s: unsupported jimage version %d", path, major)
 	}
 	tableLen, locSize, strSize := int64(h[4]), int64(h[5]), int64(h[6])
 	j.indexSize = headerSize + 8*tableLen + locSize + strSize
 
 	index := make([]byte, j.indexSize-headerSize)
 	if _, err := f.ReadAt(index, headerSize); err != nil {
-		return fmt.Errorf("%s: %w", path, err)
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	offsets := index[4*tableLen : 8*tableLen]
 	locs := index[8*tableLen : 8*tableLen+locSize]
 	j.strs = index[8*tableLen+locSize:]
 	str := j.str
 
+	// The JDK has about 28,000 classes, of about 30,000 resources.
+	classes := make(map[string]uint64, tableLen)
+	// The names are cut from large buffers, not allocated one by one; a
+	// buffer, once its bytes are names, isn't written again.
+	var arena []byte
+	name := func(parent, base []byte) string {
+		n := len(parent) + 1 + len(base)
+		if len(parent) == 0 {
+			n = len(base)
+		}
+		if cap(arena)-len(arena) < n {
+			arena = make([]byte, 0, max(n, 64<<10))
+		}
+		start := len(arena)
+		if len(parent) > 0 {
+			arena = append(append(arena, parent...), '/')
+		}
+		arena = append(arena, base...)
+		return unsafe.String(&arena[start], n)
+	}
 	var attrs [8]uint64
-	var name []byte
+	// parent is the name of the parent at offset parentOff, and pkgOff
+	// that of the last package recorded.
+	parentOff, pkgOff := ^uint64(0), ^uint64(0)
+	var parent []byte
 	for i := range tableLen {
 		loc := int(binary.LittleEndian.Uint32(offsets[4*i:]))
 		attrs = [8]uint64{}
@@ -200,7 +247,7 @@ func (p *Path) addJImage(path string) error {
 			}
 			n := int(b&7) + 1
 			if loc+1+n > len(locs) {
-				return fmt.Errorf("%s: bad location", path)
+				return nil, fmt.Errorf("%s: bad location", path)
 			}
 			var v uint64
 			for _, c := range locs[loc+1 : loc+1+n] {
@@ -211,41 +258,55 @@ func (p *Path) addJImage(path string) error {
 			}
 			loc += 1 + n
 		}
-		ext, err := str(attrs[attrExtension])
-		if err != nil {
-			return fmt.Errorf("%s: %w", path, err)
-		}
-		if string(ext) != "class" {
+		// The extension, "class" for a class, is most often another's.
+		if ext := attrs[attrExtension]; ext >= uint64(len(j.strs)) || !bytes.HasPrefix(j.strs[ext:], []byte("class\x00")) {
+			if _, err := str(ext); err != nil {
+				return nil, fmt.Errorf("%s: %w", path, err)
+			}
 			continue
 		}
-		parent, err1 := str(attrs[attrParent])
-		base, err2 := str(attrs[attrBase])
-		if err := errors.Join(err1, err2); err != nil {
-			return fmt.Errorf("%s: %w", path, err)
+		// Classes of a package follow each other: its name is read once.
+		if attrs[attrParent] != parentOff {
+			var err error
+			if parent, err = str(attrs[attrParent]); err != nil {
+				return nil, fmt.Errorf("%s: %w", path, err)
+			}
+			parentOff = attrs[attrParent]
+		}
+		base, err := str(attrs[attrBase])
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
 		}
 		size := attrs[attrUncompressed]
 		if attrs[attrCompressed] != 0 {
 			size = attrs[attrCompressed]
 		}
-		module, err := str(attrs[attrModule])
-		if err != nil {
-			return fmt.Errorf("%s: %w", path, err)
+		at, ok := jimageLoc(attrs[attrOffset], size)
+		if !ok {
+			return nil, fmt.Errorf("%s: resource too large", path)
 		}
 		if string(base) == "module-info" {
 			if len(parent) == 0 {
-				j.moduleInfos[string(module)] = entry{src: j, off: int64(attrs[attrOffset]), size: int64(size)}
+				module, err := str(attrs[attrModule])
+				if err != nil {
+					return nil, fmt.Errorf("%s: %w", path, err)
+				}
+				j.moduleInfos[string(module)] = j.entry(at)
 			}
 			continue
 		}
-		if _, ok := j.packages[string(parent)]; !ok {
-			j.packages[string(parent)] = string(module)
+		if attrs[attrParent] != pkgOff {
+			pkgOff = attrs[attrParent]
+			if _, ok := j.packages[string(parent)]; !ok {
+				module, err := str(attrs[attrModule])
+				if err != nil {
+					return nil, fmt.Errorf("%s: %w", path, err)
+				}
+				j.packages[string(parent)] = string(module)
+			}
 		}
-		name = name[:0]
-		if len(parent) > 0 {
-			name = append(append(name, parent...), '/')
-		}
-		name = append(name, base...)
-		p.add(string(name), entry{src: j, off: int64(attrs[attrOffset]), size: int64(size)})
+		// A package is a module's, so no two classes have a name.
+		classes[name(parent, base)] = at
 	}
-	return nil
+	return classes, nil
 }

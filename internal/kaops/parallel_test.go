@@ -77,7 +77,7 @@ fun <T : Comparable<T>> f%d(c: C%d<T>, y: T): Int = c.list.map { it.compareTo(y)
 		}
 		var w wire.Writer
 		writeFiles(&w, m)
-		out := factsOf(m)
+		out := factsOf(m, nil)
 		var b bytes.Buffer
 		b.Write(w.Message())
 		for i := range out.facts {

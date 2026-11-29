@@ -187,6 +187,19 @@ func (s *scope) narrowedMember(recv, v *types.VarSym, declared types.Type) types
 	return declared
 }
 
+// narrowedDepth returns the depth of the scope that the smart cast of
+// variable v in effect is made in, or -1 if it has none.
+func (s *scope) narrowedDepth(v *types.VarSym) int {
+	for sc := s; sc != nil; sc = sc.parent {
+		for i := len(sc.narrows) - 1; i >= 0; i-- {
+			if n := sc.narrows[i]; n.sym == v && n.recv == nil && !n.onlyNot {
+				return sc.depth
+			}
+		}
+	}
+	return -1
+}
+
 // narrowedStale reports whether the smart cast of variable v in effect is
 // stale.
 func (s *scope) narrowedStale(v *types.VarSym) bool {

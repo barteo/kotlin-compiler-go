@@ -22,7 +22,7 @@ import java.util.concurrent.CompletionException
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * The facts of a round's sources' code, for a linter (detekt): what kc
+ * The facts of a round's sources' code, for a linter: what kc
  * resolved in their bodies (libkc's OpKaFacts), keyed by psi node, read
  * file by file as they are first asked for. Their types become the round's
  * types ([KcClassType]...), and the declarations they name the round's
@@ -189,7 +189,7 @@ internal class KcLint(
 
     /** The model's symbol of a source declaration, if it has one. */
     private fun modelSymbol(e: PsiElement): KaDeclarationSymbol? =
-        round.byPsi[e] as? KaDeclarationSymbol
+        round.symbolOf(e) as? KaDeclarationSymbol
 
     /**
      * The symbol of a declaration in the sources: the model's, or else one

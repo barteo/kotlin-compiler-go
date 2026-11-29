@@ -221,6 +221,11 @@ func (c *Checker) dropContract(b *syntax.Block, imported bool, o contractOwner) 
 			for _, a := range c.file.Annotated[n] {
 				c.errorf(a.P, "ANNOTATION_IN_CONTRACT_ERROR", "annotations are prohibited inside contracts")
 			}
+			if x, ok := n.(syntax.Expr); ok && syntax.IsInvalid(x) {
+				// Of nothing, which syntax errors leave out: kotlinc
+				// resolves them, @unresolved (see allAnnotations).
+				c.contractAnnots = append(c.contractAnnots, c.file.Annotated[n]...)
+			}
 			// As kotlinc, they suppress what they name all the same.
 			if as, ok := c.file.Annotated[n]; ok {
 				c.contractSuppress = annotationsRange(c.contractSuppress, as, nodePos(n), nodeEnd(n))
@@ -592,6 +597,9 @@ func (c *Checker) contractDescription(call *syntax.Call, l *syntax.Lambda, o con
 			x = s.X
 		case syntax.Expr:
 			x = s
+		}
+		if x != nil && syntax.IsInvalid(x) {
+			continue // what syntax errors left out, which psi reports
 		}
 		if p, ok := o.contextCallsInPlace(x); ok {
 			// As kotlinc, at the contract call.

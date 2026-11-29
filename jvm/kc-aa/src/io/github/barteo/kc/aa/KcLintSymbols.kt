@@ -45,6 +45,51 @@ internal fun lintVisibility(d: KtDeclaration): KaSymbolVisibility = when {
     else -> KaSymbolVisibility.PUBLIC
 }
 
+/**
+ * A member's visibility: [lintVisibility], or for an override that writes
+ * none, the visibility of the member it overrides, which Kotlin's override
+ * inherits: protected or internal.
+ */
+internal fun lintMemberVisibility(session: KcLint, d: KtCallableDeclaration): KaSymbolVisibility {
+    val written = lintVisibility(d)
+    if (written != KaSymbolVisibility.PUBLIC || !d.has(KtTokens.OVERRIDE_KEYWORD) || d.has(KtTokens.PUBLIC_KEYWORD)) return written
+    return lintOverriddenVisibility(session, d, d.containingClassOrObject ?: return written, HashSet()) ?: written
+}
+
+/**
+ * The visibility of the member of [cls]'s supertypes that [d] overrides,
+ * if it is protected or internal; [seen] are the classes looked at.
+ */
+private fun lintOverriddenVisibility(session: KcLint, d: KtCallableDeclaration, cls: KtClassOrObject, seen: MutableSet<KtClassOrObject>): KaSymbolVisibility? {
+    if (!seen.add(cls)) return null
+    val name = d.nameAsName ?: return null
+    val params = (d as? KtNamedFunction)?.valueParameters?.size
+    for (entry in cls.superTypeListEntries) {
+        val t = lintTypeOfRef(session, entry.typeReference) ?: continue
+        val sup = (session.round.expand(t) as? org.jetbrains.kotlin.analysis.api.types.KaClassType)?.symbol ?: continue
+        if (sup is KcClassSymbol) {
+            // A class of kc's model: its member scope has what it inherits too.
+            val overridden = session.round.members(sup).callables.firstOrNull { c ->
+                if (params != null) c is KaNamedFunctionSymbol && c.name == name && c.valueParameters.size == params
+                else c is KaPropertySymbol && c.name == name
+            } ?: continue
+            return overridden.visibility.takeIf { it == KaSymbolVisibility.PROTECTED || it == KaSymbolVisibility.INTERNAL }
+        }
+        // A class only the facts know: its PSI.
+        val psi = sup.psi as? KtClassOrObject ?: continue
+        val own = psi.declarations.firstOrNull { o ->
+            if (params != null) o is KtNamedFunction && o.nameAsName == name && o.valueParameters.size == params
+            else o is KtProperty && o.nameAsName == name
+        } ?: psi.primaryConstructorParameters.takeIf { params == null }?.firstOrNull { it.hasValOrVar() && it.nameAsName == name }
+        if (own != null) {
+            val v = if (own is KtCallableDeclaration && own !is KtParameter) lintMemberVisibility(session, own) else lintVisibility(own)
+            return v.takeIf { it == KaSymbolVisibility.PROTECTED || it == KaSymbolVisibility.INTERNAL }
+        }
+        lintOverriddenVisibility(session, d, psi, seen)?.let { return it }
+    }
+    return null
+}
+
 internal fun lintCompilerVisibility(v: KaSymbolVisibility): Visibility = when (v) {
     KaSymbolVisibility.PRIVATE -> Visibilities.Private
     KaSymbolVisibility.PROTECTED -> Visibilities.Protected
@@ -211,7 +256,7 @@ internal class KcLintFunctionSymbol(private val session: KcLint, private val f: 
     override val isBuiltinFunctionInvoke: Boolean get() = false
     override val hasStableParameterNames: Boolean get() = true
     override val modality: KaSymbolModality get() = lintMemberModality(f)
-    override val visibility: KaSymbolVisibility get() = lintVisibility(f)
+    override val visibility: KaSymbolVisibility get() = lintMemberVisibility(session, f)
     override val compilerVisibility: Visibility get() = lintCompilerVisibility(visibility)
     override val location: KaSymbolLocation get() = lintLocation(f)
     override val contextParameters: List<KaContextParameterSymbol> get() = emptyList()
@@ -298,7 +343,7 @@ internal class KcLintPropertySymbol(private val session: KcLint, private val p: 
     override val isFromPrimaryConstructor: Boolean get() = false
     override val initializer: org.jetbrains.kotlin.analysis.api.KaInitializerValue? get() = null
     override val modality: KaSymbolModality get() = lintMemberModality(p)
-    override val visibility: KaSymbolVisibility get() = lintVisibility(p)
+    override val visibility: KaSymbolVisibility get() = lintMemberVisibility(session, p)
     override val compilerVisibility: Visibility get() = lintCompilerVisibility(visibility)
     override val location: KaSymbolLocation get() = lintLocation(p)
     override val contextParameters: List<KaContextParameterSymbol> get() = emptyList()

@@ -137,7 +137,7 @@ nothing. It gives those files coordinates, POMs, module metadata and, given `SIG
 signatures, and writes them to `mavenLocal` or to its `build/staging` repository. `jvm/publish/central.sh`
 uploads that repository to Maven Central through the Central Portal. `jvm/publish/smoke` is a
 Gradle build that depends on the artifacts by their coordinates and runs `KcStandalone` over
-`jvm/detekt/test/src`, in a JVM of its own and in the Gradle daemon. The release workflow
+its fixture, in a JVM of its own and in the Gradle daemon. The release workflow
 (`.github/workflows/release.yml`) runs all of it on the six platforms, and the upload for a
 pushed tag. The Analysis API checks run it on linux-x86_64 for every pull request.
 
@@ -156,7 +156,7 @@ calling `sun.misc.Signal.handle` for SIGSEGV. Two things keep that small:
 - `jvm/libkc/build.sh` builds libkc with asynchronous preemption off (`asyncpreemptoff=1`, as
   the binary's GODEBUG default, set through the linker's `runtime.godebugDefault`, since
   `//go:debug` doesn't take runtime settings). Go then never signals SIGURG, and kc's
-  goroutines yield at function calls. `bench/detekt-ab.sh` over detekt-rules-style's 98 files, 9 runs
+  goroutines yield at function calls. detekt on kc over detekt-rules-style's 98 files, 9 runs
   each, finds no difference beyond noise: medians of 4.39 s and 4.50 s, minimums of 4.13 s
   and 4.07 s, with preemption on and off.
 - The JVM's own handlers for SIGINT, SIGTERM and SIGQUIT aren't Go's in a library, so Ctrl-C and
@@ -165,8 +165,7 @@ calling `sun.misc.Signal.handle` for SIGSEGV. Two things keep that small:
 macOS works the same way (its libjsig is `libjsig.dylib`, preloaded with `DYLD_INSERT_LIBRARIES`,
 which nothing can set for a daemon either). Windows has no POSIX signals. Go installs a vectored
 exception handler that passes on the exceptions of code that isn't Go's to the JVM's structured
-exception handling. Where a build does start the JVM, as `jvm/detekt/run.sh` does, preloading
-libjsig is still the safer setting. If a platform turns out to need it, the fallback is to run
+exception handling. Where a build starts the JVM itself, preloading libjsig is still the safer setting. If a platform turns out to need it, the fallback is to run
 kc-aa in a forked worker that sets `LD_PRELOAD` (Gradle's process isolation, a `Test` task's
 `environment`).
 

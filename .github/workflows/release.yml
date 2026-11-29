@@ -301,9 +301,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: |
-            jvm/publish/smoke
-            jvm/detekt/test
+          sparse-checkout: jvm/publish/smoke
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -319,7 +317,7 @@ jobs:
       # kc's artifacts from the staging repository by their coordinates,
       # the library from this platform's natives jar, without LD_PRELOAD:
       # in a JVM of its own, and in the Gradle daemon.
-      - name: KcStandalone over jvm/detekt/test/src
+      - name: KcStandalone over the smoke test's fixture
         run: |
           repo=$PWD/staging
           if [ "$RUNNER_OS" = Windows ]; then repo=$(cygpath -m "$repo"); fi

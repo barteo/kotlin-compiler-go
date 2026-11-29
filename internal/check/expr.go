@@ -494,9 +494,7 @@ func (c *Checker) lookupVar(name string) (*types.VarSym, types.Type, bool, bool)
 		t := c.scope.narrowed(sym)
 		c.lastUnstable = types.Type{}
 		if t != sym.Type && isVar(sym) && !c.varStable(sym, t) {
-			if !c.scope.narrowedStale(sym) {
-				c.lastUnstable = t
-			}
+			c.lastUnstable, _ = c.unstableNarrowing(sym)
 			t = sym.Type // a lambda may assign it
 		}
 		return sym, t, needsCast(sym.Type, t), true
@@ -1876,6 +1874,18 @@ func (c *Checker) hasNamed(t types.Type, name string) bool {
 	return found
 }
 
+// hasNamedFun reports whether type t has a member or extension function
+// name.
+func (c *Checker) hasNamedFun(t types.Type, name string) bool {
+	if cls := c.classOf(t.NonNull()); cls != nil {
+		cls.Ensure()
+		if len(c.javaMethods(cls, name)) > 0 {
+			return true
+		}
+	}
+	return len(c.extCallees(name, t)) > 0
+}
+
 // lowPriorityVar reports whether property v of the program is annotated
 // @LowPriorityInOverloadResolution, which a property or object of the
 // same name in another scope wins over.
@@ -2863,6 +2873,12 @@ func (c *Checker) callReceiver(fn *syntax.Member, call *syntax.Call, want types.
 				return t, nil, false
 			}
 		}
+		if f := c.onlyInvisibleMember(fn, t); f != nil {
+			// As K2, a member the code can't see is that error, not the
+			// unsafe call: x.foo() of a Base? x, with a protected foo.
+			c.invisibleFun(fn.P, f)
+			return t, nil, false
+		}
 		c.errorf(fn.P, "UNSAFE_CALL", "only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type %s", t)
 		return t, nil, false
 	}
@@ -3301,6 +3317,12 @@ func (c *Checker) member1(x *syntax.Member) types.Type {
 			// shadowMember found x.Name on x.X's smart cast.
 			return t
 		}
+		if len(c.errs) > n && c.errs[n].Name == "INVISIBLE_REFERENCE" && c.errs[n].Pos == x.P {
+			// As K2, a property the code can't see is that error, not
+			// the unsafe call: x.x of a Base? x, with a protected x.
+			c.errs = c.errs[:n+1]
+			return types.InvalidType
+		}
 		ok := len(c.errs) == n
 		c.errs = c.errs[:n]
 		if c.shadowImpossible(x.X) {
@@ -3435,6 +3457,19 @@ func (c *Checker) memberOn(x *syntax.Member, xt types.Type) types.Type {
 				// K2 resolves x.f as the call x.f() of a function f.
 				c.errorf(x.P, "FUNCTION_CALL_EXPECTED", "function invocation '%s()' expected", x.Name)
 				return types.InvalidType
+			}
+			if c.assignTarget != x && x.Written && c.hasNamedFun(rt, x.Name) {
+				// And of one that takes arguments, with the errors of
+				// the call without them: f.bar of a bar(i: Int).
+				c.errorf(x.P, "FUNCTION_CALL_EXPECTED", "function invocation '%s()' expected", x.Name)
+				call := &syntax.Call{Fun: &syntax.Member{X: x.X, Name: x.Name, Safe: x.Safe}}
+				call.P = x.P
+				call.Fun.(*syntax.Member).P = x.P
+				t := c.expr(call, noWant)
+				if t.K == types.Invalid {
+					c.noArgsCall = x
+				}
+				return t
 			}
 			if c.wrongReceiverProp(x.P, x.Name, false) {
 				return types.InvalidType
@@ -4132,6 +4167,11 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 		}
 		nerr := len(c.errs)
 		rt, nullExts, ok := c.callReceiver(fn, x, rw)
+		if !ok && rt.K == types.Invalid && x.Infix && fn.X == c.noArgsCall {
+			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
+			c.args(x, nil)
+			return types.InvalidType
+		}
 		if !ok {
 			unsafeOperatorName(x, fn.Name, c.errs[nerr:])
 			c.args(x, nil)

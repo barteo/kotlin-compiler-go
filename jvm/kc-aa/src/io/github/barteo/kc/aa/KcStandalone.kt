@@ -5,6 +5,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.StandardFileSystems
 import com.intellij.openapi.vfs.VirtualFileManager
+import com.intellij.psi.PsiJavaFile
 import org.jetbrains.kotlin.analysis.api.KaSession
 import org.jetbrains.kotlin.psi.KtFile
 import java.io.File
@@ -13,10 +14,11 @@ import java.util.concurrent.CompletionException
 import java.util.concurrent.Executors
 
 /**
- * kc's Analysis API for a client other than KSP: a linter, such as detekt
- * (jvm/detekt's patches), that analyzes one module's Kotlin sources once.
+ * kc's Analysis API for a client other than KSP: a linter that analyzes
+ * one module's Kotlin sources once.
  * Its session answers what kc resolved in the code too ([KcLint]), and a
- * member kc doesn't answer returns an empty value ([KcMissing.lenient]).
+ * member kc doesn't answer returns an empty value while the session is
+ * open ([KcMissing.lenient]).
  * Nothing here needs KSP on the class path.
  */
 object KcStandalone {
@@ -32,9 +34,9 @@ object KcStandalone {
 
     /**
      * Starts kc's check of [config]'s module before the session is opened,
-     * as soon as a linter knows its sources, class path and options:
-     * detekt-cli calls it before it reads its configuration and builds its
-     * compiler configuration. [open] takes it over if it gets the same
+     * as soon as a linter knows its sources, class path and options, such
+     * as before it reads its own configuration and builds its compiler
+     * configuration. [open] takes it over if it gets the same
      * module; otherwise it is closed when it ends.
      */
     @JvmStatic
@@ -70,13 +72,22 @@ object KcStandalone {
      */
     @JvmStatic
     fun open(disposable: Disposable, config: KcModuleConfig): Session {
-        KcMissing.lenient = true
         return Session(disposable, config)
     }
 
     /** A module's session: its IntelliJ project, its files and kc's analysis of them. */
     class Session internal constructor(disposable: Disposable, private val config: KcModuleConfig) {
         private val start = System.nanoTime()
+
+        /** Set by [close], which runs once. */
+        private val closed = java.util.concurrent.atomic.AtomicBoolean()
+
+        init {
+            // Lenient until [close]; registered first, so that a session
+            // whose construction fails still ends it when disposed.
+            KcMissing.beginLenient()
+            Disposer.register(disposable, Disposable { close() })
+        }
 
         /**
          * kc's check of the module, which reads the sources from their
@@ -93,10 +104,6 @@ object KcStandalone {
         }
 
         private val environment = KcEnvironment("standalone", config)
-
-        init {
-            Disposer.register(disposable, Disposable { close() })
-        }
 
         val project: Project get() = environment.project
 
@@ -131,6 +138,10 @@ object KcStandalone {
          */
         private val analysis = CompletableFuture<KaSession>()
 
+        /** Whether the thread that completes [analysis] was started. */
+        @Volatile
+        private var analyzing = false
+
         init {
             registerProjectService(org.jetbrains.kotlin.psi.KotlinReferenceProvidersService::class.java, KcReferenceProviders)
             environment.provider.lazySession = lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
@@ -144,6 +155,7 @@ object KcStandalone {
                 }
             }
             if (!prestart) check.start()
+            analyzing = true
             Thread(null, {
                 try {
                     analysis.complete(analyze())
@@ -185,7 +197,11 @@ object KcStandalone {
                 t.mark("psi")
                 val byPath = files.associateBy { File(it.virtualFile.path).canonicalPath }
                 val joined = m.files.map { f -> f to (byPath[f.path] ?: error("kc: no PSI for ${f.path}")) }
-                val round = KcRound(joined, { id -> KcOps.cls(model, id) }, { fq -> KcOps.pkg(model, fq) }, emptyList(), project, errors)
+                val fs = VirtualFileManager.getInstance().getFileSystem(StandardFileSystems.FILE_PROTOCOL)
+                val java = check.key.paths.filter { it.endsWith(".java") }.mapNotNull { p ->
+                    fs.refreshAndFindFileByPath(p)?.let { environment.psiFile(it) as? PsiJavaFile }
+                }
+                val round = KcRound(joined, { id -> KcOps.cls(model, id) }, { fq -> KcOps.pkg(model, fq) }, java, project, errors)
                 val lint = KcLint(round, joined, facts)
                 t.mark("round")
                 t.print("standalone files=${files.size}")
@@ -198,11 +214,18 @@ object KcStandalone {
         }
 
         private fun close() {
-            // The analysis owns the handles until it ends.
-            runCatching { analysis.join() }
-            environment.provider.clear()
-            check.close()
-            environment.dispose()
+            if (!closed.compareAndSet(false, true)) return
+            // Each step on its own: a session whose construction failed
+            // has only some of what they release.
+            try {
+                // The analysis owns the handles until it ends.
+                if (analyzing) runCatching { analysis.join() }
+                runCatching { environment.provider.clear() }
+                runCatching { check.close() }
+                runCatching { environment.dispose() }
+            } finally {
+                KcMissing.endLenient()
+            }
         }
     }
 
@@ -222,19 +245,25 @@ object KcStandalone {
             val optIns: List<String>,
         ) {
             companion object {
+                // The Kotlin sources and, as KSP's session passes them, the
+                // Java sources of every root, which kc's check reads too:
+                // without them, Kotlin code that uses the module's Java
+                // classes doesn't compile, and the module has no facts.
                 fun of(config: KcModuleConfig) = Key(
-                    paths = config.sourceRoots.asSequence()
-                        .flatMap { root -> root.walkTopDown().filter { it.isFile && it.extension == "kt" } }
-                        .map { it.canonicalPath }
-                        .distinct()
-                        .sorted()
-                        .toList(),
+                    paths = (sources(config.sourceRoots, "kt") + sources(config.allSourceRoots, "java")).distinct().toList(),
                     jdkHome = config.jdkHome?.path,
                     moduleName = config.moduleName,
                     classPath = (config.libraries + config.friends).map { it.path }.distinct(),
                     friendPaths = config.friends.map { it.path },
                     optIns = config.optIns,
                 )
+
+                private fun sources(roots: List<File>, extension: String): List<String> = roots.asSequence()
+                    .flatMap { root -> root.walkTopDown().filter { it.isFile && it.extension == extension } }
+                    .map { it.canonicalPath }
+                    .distinct()
+                    .sorted()
+                    .toList()
             }
         }
 

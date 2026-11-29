@@ -4,7 +4,7 @@ import io.github.barteo.kc.Wire
 
 // The facts of a model's sources (libkc's OpKaFacts, internal/kaops/facts.go):
 // what package analysis resolved in their code, keyed by psi node, for a
-// linter (detekt). The layouts are documented in internal/kaops/facts.go.
+// linter. The layouts are documented in internal/kaops/facts.go.
 // Their types and symbols are package analysis's, not the model's (KcType,
 // KcDecl): KcLint reads them into the round's types and symbols.
 

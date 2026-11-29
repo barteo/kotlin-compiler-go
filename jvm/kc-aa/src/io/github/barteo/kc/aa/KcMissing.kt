@@ -7,17 +7,32 @@ import java.util.concurrent.atomic.AtomicLong
  * The Analysis API members kc doesn't answer, as the generated stubs and
  * the session report them. By default, for KSP, such a member throws
  * UnsupportedOperationException("kc: Class.member"), so that what kc lacks
- * fails with its name. In lenient mode, which [KcStandalone] turns on for a
- * linter (detekt), it returns an empty value of its type instead (null,
+ * fails with its name. In lenient mode, which [KcStandalone] turns on while a
+ * linter's session is open, it returns an empty value of its type instead (null,
  * false, 0, an empty collection) and is counted: a linter's rule then sees
  * nothing rather than failing. -Dkc.strict makes it throw in lenient mode
  * too, and -Dkc.trace prints the counts at exit.
  */
 object KcMissing {
-    /** Whether unanswered members return empty values: set by [KcStandalone]. */
-    @Volatile
-    var lenient = false
-        internal set
+    /**
+     * Whether unanswered members return empty values: while a [KcStandalone]
+     * session is open. The stubs that answer for kc know no session, so
+     * a KSP run in the same class loader at the same time is lenient too;
+     * once the last linter's session is closed, it fails fast again.
+     */
+    val lenient: Boolean get() = lenientSessions.get() > 0
+
+    private val lenientSessions = java.util.concurrent.atomic.AtomicInteger()
+
+    /** A linter's session opened: unanswered members return empty values until it is closed ([endLenient]). */
+    internal fun beginLenient() {
+        lenientSessions.incrementAndGet()
+    }
+
+    /** A session [beginLenient] counted is closed. */
+    internal fun endLenient() {
+        lenientSessions.decrementAndGet()
+    }
 
     /** Whether -Dkc.strict is set: an unanswered member throws even in lenient mode. */
     internal val strict = System.getProperty("kc.strict") == "true"

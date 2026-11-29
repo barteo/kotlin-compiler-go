@@ -233,47 +233,36 @@ func (c *Checker) serialization() {
 		}
 	}
 	visit(c.file.Decls, prefix)
-	// Classes declared in blocks, which the plugin serializes too.
-	eachNode(reflect.ValueOf(c.file.Decls), map[uintptr]bool{}, func(n any) {
-		switch n := n.(type) {
-		case *syntax.ClassDecl:
-			if !seen[n] && c.serialAnnotated(n.Annotations) {
-				c.unsupported(n.P, "serialization", "local @Serializable classes are not supported")
+	// Classes declared in blocks, which the plugin serializes too: local
+	// classes, and the classes nested in them and in object expressions.
+	var nested func(cd *syntax.ClassDecl)
+	nested = func(cd *syntax.ClassDecl) {
+		for _, m := range cd.Members {
+			if m, ok := m.(*syntax.ClassDecl); ok {
+				if c.serialAnnotated(m.Annotations) {
+					c.unsupported(m.P, "serialization", "local @Serializable classes are not supported")
+				}
+				nested(m)
 			}
+		}
+	}
+	walkCode(c.file.Decls, func(n any) bool {
+		switch n := n.(type) {
 		case *syntax.LocalClass:
 			if c.serialAnnotated(n.Annotations) {
 				c.unsupported(n.Decl.P, "serialization", "local @Serializable classes are not supported")
 			}
+			if c.serialAnnotated(n.Decl.Annotations) {
+				c.unsupported(n.Decl.P, "serialization", "local @Serializable classes are not supported")
+			}
+			nested(n.Decl)
+		case *syntax.ObjectExpr:
+			if n.Decl != nil {
+				nested(n.Decl)
+			}
 		}
+		return true
 	})
-}
-
-// eachNode calls fn for each node of a parsed tree.
-func eachNode(v reflect.Value, seen map[uintptr]bool, fn func(any)) {
-	switch v.Kind() {
-	case reflect.Pointer:
-		if v.IsNil() || seen[v.Pointer()] || v.Type().Elem().PkgPath() != posType.PkgPath() {
-			return
-		}
-		seen[v.Pointer()] = true
-		fn(v.Interface())
-		eachNode(v.Elem(), seen, fn)
-	case reflect.Interface:
-		if !v.IsNil() {
-			eachNode(v.Elem(), seen, fn)
-		}
-	case reflect.Slice:
-		for i := range v.Len() {
-			eachNode(v.Index(i), seen, fn)
-		}
-	case reflect.Struct:
-		if v.Type().PkgPath() != posType.PkgPath() {
-			return
-		}
-		for i := range v.NumField() {
-			eachNode(v.Field(i), seen, fn)
-		}
-	}
 }
 
 // serialAnnotated reports whether annotations as, a class's, have

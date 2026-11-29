@@ -1,6 +1,6 @@
 // Smoke test of kc's published artifacts (jvm/publish): a Kotlin/JVM project that depends on
 // io.github.barteo.kc:kc-aa and the host's libkc natives jar by their coordinates, and runs
-// KcStandalone over jvm/detekt/test/src (Smoke.kt):
+// KcStandalone over fixture/, Kotlin sources detekt's rules find issues in (Smoke.kt):
 //
 //   gradle -p jvm/publish/smoke run        in a JVM of its own, without -Dkc.lib or LD_PRELOAD
 //   gradle -p jvm/publish/smoke daemon     in the Gradle daemon, as a worker without isolation,
@@ -58,7 +58,7 @@ kotlin {
     }
 }
 
-val fixture = rootDir.resolve("../../detekt/test/src")
+val fixture = rootDir.resolve("fixture")
 val stdlib = configurations.runtimeClasspath.map { cp -> cp.files.first { it.name.matches(Regex("kotlin-stdlib-[0-9].*\\.jar")) } }
 // The JDK the build runs on, which runs the smoke test too.
 val jdkHome = providers.provider { File(System.getProperty("java.home")) }

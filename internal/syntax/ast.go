@@ -25,7 +25,11 @@ type File struct {
 	// checker does, but annotate nothing. The file then has a syntax
 	// error.
 	Dangling []Annotation
-	Facade   string // JVM internal name of the class holding top-level declarations
+	// DanglingContexts are the context parameters of those modifier
+	// lists, context(a: A), whose types and annotations kotlinc
+	// resolves too.
+	DanglingContexts []*Param
+	Facade           string // JVM internal name of the class holding top-level declarations
 	// Part is set on a file annotated @file:JvmMultifileClass: the class
 	// that holds its top-level declarations, Facade__FileKt, whose
 	// non-private ones Facade, the multi-file class, calls. Others call
@@ -765,8 +769,10 @@ type ClassDecl struct {
 	Modifiers
 	P Pos
 	// Dangling are the annotations of modifier lists in the class's body
-	// that no member follows (see File.Dangling).
-	Dangling []Annotation
+	// that no member follows (see File.Dangling), and their context
+	// parameters.
+	Dangling         []Annotation
+	DanglingContexts []*Param
 	// Generated is set on a declaration a compiler plugin of kc's
 	// declares, which the opt-in and deprecation checks skip.
 	Generated  bool

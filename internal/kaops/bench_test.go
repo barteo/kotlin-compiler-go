@@ -18,7 +18,7 @@ import (
 //	KC_LINT_SRC=dir1:dir2 KC_LINT_CP=a.jar:b.jar go test ./internal/kaops -run TestLintStages -v
 //
 // It prints the time of each stage that OpKaOpen with facts, OpKaUpdate
-// and OpKaFacts run, as detekt on kc calls them: the update, which parses,
+// and OpKaFacts run, as a linter's session calls them: the update, which parses,
 // checks and builds the facts, the split of the facts by file, and
 // encoding every file's facts, one by one and on all cores.
 // KC_LINT_OPTINS adds -opt-ins. It is skipped without KC_LINT_SRC.
@@ -53,7 +53,7 @@ func TestLintStages(t *testing.T) {
 		if len(m.Diagnostics) > 0 {
 			t.Fatalf("%d diagnostics, first: %v", len(m.Diagnostics), m.Diagnostics[0])
 		}
-		out := factsOf(m)
+		out := factsOf(m, nil)
 		lap("split facts by file")
 		var bytes, nfacts int
 		for i := range out.facts {

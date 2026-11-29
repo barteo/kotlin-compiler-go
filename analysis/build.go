@@ -734,14 +734,17 @@ func (b *builder) declares(v *types.VarSym, el ElementID) {
 	}
 }
 
-// varDecl records d, a VALUE_PARAMETER, as the declaration of v, which
-// has no declaration node of its own, and sets its declaration fact.
+// varDecl sets the declaration fact of d, a VALUE_PARAMETER that declares
+// v, and records d as v's declaration if v has no declaration node of its
+// own.
 func (b *builder) varDecl(v *types.VarSym, d psi.NodeRef, snap psi.SnapshotID) {
-	if !d.Valid() || b.decl(v.Decl) != nil {
+	if !d.Valid() {
 		return
 	}
 	el := ElementID{snap, d.ID()}
-	b.varDecls[v] = el
+	if b.decl(v.Decl) == nil {
+		b.varDecls[v] = el
+	}
 	b.set(el, Fact{Role: "declaration", Symbol: b.sym(v)})
 }
 
@@ -1150,7 +1153,7 @@ func (b *builder) member(x *syntax.Member, f *Fact) {
 func (b *builder) flow(v *types.VarSym, t types.Type, f *Fact) {
 	d := v.Type
 	if (d.N || d.P) && !t.N && !t.P && t.K != types.Invalid && t.K != types.Nothing {
-		if dt := b.cv.typ(d); dt != nil && t == d.NonNull() {
+		if dt := b.cv.typ(d); dt != nil && dropsNullOnly(d, t) {
 			f.Type = dt
 		}
 		f.FlowNonNull, f.DefinitelyNonNull = true, true
@@ -1159,6 +1162,15 @@ func (b *builder) flow(v *types.VarSym, t types.Type, f *Fact) {
 		// A T whose bound is nullable that a smart cast makes T & Any.
 		f.FlowNonNull, f.DefinitelyNonNull = true, true
 	}
+}
+
+// dropsNullOnly reports whether t, a smart cast of a value of type d, is d
+// made non-null: the same classifier and arguments (interned, so equal
+// arguments are the same *Args), whatever its markers.
+func dropsNullOnly(d, t types.Type) bool {
+	n := d.NonNull()
+	n.D, n.M, n.B = t.D, t.M, t.B
+	return n == t
 }
 
 // substituted reports whether member f, called on a receiver of class
@@ -1424,8 +1436,8 @@ func (b *builder) builtinMember(m *syntax.Member, x *syntax.Call) *Call {
 
 // builtinParamNames returns the names of the parameters of a built-in
 // member function called with n arguments, as Kotlin declares them, or
-// nil if kc doesn't know them: a linter's rule reads the names, as
-// detekt's UnnamedParameterUse does of s.substring(a, b).
+// nil if kc doesn't know them: a linter's rule may read the names, as of
+// s.substring(a, b), to ask for named arguments.
 func builtinParamNames(name string, n int) []string {
 	var names []string
 	switch name {
