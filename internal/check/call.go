@@ -1559,6 +1559,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		}
 		sys.lambdas = append(sys.lambdas, pendingLambda{l, params[i], c.argScope(x.Args, i), c.ownParamArg(&best.callee, x, i), false, best.varResult(i)})
 	}
+	sys.fixups = append(sys.fixups, func(s *system) { c.uninferredDNNArgs(x, best, ts, s) })
 	if best.ext.K != types.Invalid {
 		recvParam := best.sub.ApplyIn(f.Recv)
 		sys.fixups = append(sys.fixups, func(s *system) {
@@ -3921,4 +3922,38 @@ func (c *Checker) recvFirstMismatch(x *syntax.Call, best *candidate, ts []types.
 		c.assignableExpr(ts[m.i], m.pt, x.Args[m.i], syntax.StartPos(x.Args[m.i]), "ARGUMENT_TYPE_MISMATCH")
 	}
 	return len(bad) > 0
+}
+
+// uninferredDNNArgs reports the arguments of call x of best, of types ts,
+// that may be null where their parameter's type has a definitely non-null
+// variable that couldn't be inferred, T & Any: as K2, which checks them
+// against the error type that is still not null, they don't fit, also
+// within a type argument, Foo<A, B> for a Foo<T & Any, U>.
+func (c *Checker) uninferredDNNArgs(x *syntax.Call, best *candidate, ts []types.Type, s *system) {
+	var nullAt func(a, p types.Type) bool
+	nullAt = func(a, p types.Type) bool {
+		if p.K == types.TypeVar && p.D {
+			tv := s.byVar[p.Param()]
+			return tv != nil && tv.uninferred && types.MayBeNull(a) && !a.P
+		}
+		a = a.Flex()
+		if p.K != types.Class || a.K != types.Class || a.C != p.C || a.A == nil || p.A == nil || len(a.A.List) != len(p.A.List) {
+			return false
+		}
+		for j, pa := range p.A.List {
+			if aa := a.A.List[j]; aa.V == types.Inv && pa.V == types.Inv && nullAt(aa.T, pa.T) {
+				return true
+			}
+		}
+		return false
+	}
+	for i, t := range ts {
+		if i >= len(x.Args) || i >= len(best.params) || t.K == types.Invalid {
+			continue
+		}
+		p := x.Args[i].Pos()
+		if nullAt(t, best.params[i]) && !slices.ContainsFunc(c.errs, func(e *syntax.Error) bool { return e.Pos == p }) {
+			c.errorf(p, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is %s, but %s was expected", t, best.params[i])
+		}
+	}
 }

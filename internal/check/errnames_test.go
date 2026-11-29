@@ -456,6 +456,18 @@ fun test(x: HashMap<String, Int>) {
     x[""] = nullableInt
 }
 `, []string{"5:ARGUMENT_TYPE_MISMATCH", "6:ARGUMENT_TYPE_MISMATCH"}},
+		{"a nullable argument for an uninferred T & Any", `
+class Foo<T, U>
+fun <W> foo(x: W & Any) {}
+fun <T, U> bar(x: Foo<T & Any, U>) {}
+fun <R, T : Any> use(x: String?, r: R, t: T, f: Foo<R, R>) {
+    foo(x)
+    foo(r)
+    foo(t)
+    bar(f)
+}
+`, []string{"6:CANNOT_INFER_PARAMETER_TYPE", "6:ARGUMENT_TYPE_MISMATCH", "7:CANNOT_INFER_PARAMETER_TYPE", "7:ARGUMENT_TYPE_MISMATCH",
+			"9:CANNOT_INFER_PARAMETER_TYPE", "9:CANNOT_INFER_PARAMETER_TYPE", "9:ARGUMENT_TYPE_MISMATCH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)
