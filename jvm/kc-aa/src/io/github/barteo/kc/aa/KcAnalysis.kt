@@ -6,6 +6,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiMember
 import com.intellij.psi.search.GlobalSearchScope
 import org.jetbrains.kotlin.analysis.api.KaSession
+import org.jetbrains.kotlin.analysis.api.internals.KaInternals
 import org.jetbrains.kotlin.analysis.api.annotations.KaAnnotationValue
 import org.jetbrains.kotlin.analysis.api.lifetime.KaLifetimeToken
 import org.jetbrains.kotlin.analysis.api.projectStructure.KaModule
@@ -496,10 +497,22 @@ class KcAnalysis internal constructor(
         internal fun of(session: KaSession): KcAnalysis =
             (Proxy.getInvocationHandler(session) as Handler).analysis
 
+        /**
+         * A session answered by [analysis]: a proxy of [KaSession], and of
+         * [KaInternals], whose components the Analysis API's context-parameter
+         * functions call ([KcInternals]).
+         */
         internal fun session(analysis: KcAnalysis): KaSession =
-            Proxy.newProxyInstance(KaSession::class.java.classLoader, arrayOf(KaSession::class.java), Handler(analysis)) as KaSession
+            Proxy.newProxyInstance(
+                KaSession::class.java.classLoader,
+                arrayOf(KaSession::class.java, KaInternals::class.java),
+                Handler(analysis),
+            ) as KaSession
 
         private class Handler(val analysis: KcAnalysis) : InvocationHandler {
+            /** The session's [KaInternals] components, by type. */
+            private val components = ConcurrentHashMap<Class<*>, Any>()
+
             override fun invoke(proxy: Any, method: Method, args: Array<out Any?>?): Any? {
                 val a = args ?: emptyArray()
                 if (KcStats.enabled) KcStats.count("KaSession." + method.name, null)
@@ -508,6 +521,7 @@ class KcAnalysis internal constructor(
                     "hashCode" -> if (a.isEmpty()) return System.identityHashCode(proxy)
                     "toString" -> if (a.isEmpty()) return "KcSession"
                 }
+                if (KcInternals.isComponent(method)) return KcInternals.component(proxy as KaSession, method, components)
                 // A member kc doesn't implement is cached as [none], so that
                 // it isn't looked for again on every call.
                 val found = dispatch[method] ?: (implementation(method) ?: none).let { dispatch.putIfAbsent(method, it) ?: it }
@@ -524,22 +538,8 @@ class KcAnalysis internal constructor(
             }
 
             /** A member kc doesn't answer: its empty value in lenient mode ([KcMissing]); otherwise it throws. */
-            private fun missing(m: Method): Any? {
-                val what = "KaSession.${m.name}(${m.parameterTypes.joinToString { it.simpleName }})"
-                val r = m.returnType
-                val default: Any? = when {
-                    r == java.lang.Boolean.TYPE -> false
-                    r == Integer.TYPE -> 0
-                    r == java.lang.Void.TYPE -> null
-                    r.isPrimitive -> KcMissing.fail(what)
-                    List::class.java.isAssignableFrom(r) || r == Collection::class.java -> emptyList<Any>()
-                    r == Set::class.java -> emptySet<Any>()
-                    r == Map::class.java -> emptyMap<Any, Any>()
-                    r == Sequence::class.java -> emptySequence<Any>()
-                    else -> null
-                }
-                return KcMissing.miss(what, default)
-            }
+            private fun missing(m: Method): Any? =
+                KcInternals.missing("KaSession.${m.name}(${m.parameterTypes.joinToString { it.simpleName }})", m.returnType)
         }
 
         /**
