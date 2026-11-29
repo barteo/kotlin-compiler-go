@@ -704,7 +704,13 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 			// But a bare return@l, which is an error for a Unit?, drops
 			// the last expression's value: val f: () -> Unit? = l@ {
 			// if (b) return@l; "" }.
-			c.assignable(bt, w.ret, resultPos(x), "RETURN_TYPE_MISMATCH")
+			n := len(c.errs)
+			c.assignable(bt, w.ret, resultPos(x), resultMismatch(x))
+			if len(c.errs) > n && resultMismatch(x) == "ARGUMENT_TYPE_MISMATCH" && c.anonExprBody(x) {
+				// The result of an anonymous function's expression
+				// body too, as K2 reports: fun() = {} for a () -> Int.
+				c.errorf(x.P, "RETURN_TYPE_MISMATCH", "%s", c.errs[n].Msg)
+			}
 		}
 		return ps, w.ret, ok
 	}
@@ -1022,6 +1028,31 @@ func (c *Checker) markTailIfs(e syntax.Expr) {
 			c.markTailIfs(x)
 		}
 	}
+}
+
+// resultMismatch returns the name of the error of lambda x whose result
+// isn't of the type expected: RETURN_TYPE_MISMATCH, at resultPos; but as
+// K2, ARGUMENT_TYPE_MISMATCH of a lambda without statements, whose Unit is
+// a mismatch of its whole function type: foo {} for an (Int) -> String.
+func resultMismatch(x *syntax.Lambda) string {
+	if !x.Anon && x.Body != nil && len(x.Body.Stmts) == 0 {
+		return "ARGUMENT_TYPE_MISMATCH"
+	}
+	return "RETURN_TYPE_MISMATCH"
+}
+
+// anonExprBody reports whether x is the expression body of the innermost
+// lambda it is in, an anonymous function: fun() = { }.
+func (c *Checker) anonExprBody(x *syntax.Lambda) bool {
+	if len(c.lambdas) == 0 {
+		return false
+	}
+	f := c.lambdas[len(c.lambdas)-1]
+	if f == nil || !f.Anon || !f.AnonExpr || f.Body == nil || len(f.Body.Stmts) != 1 {
+		return false
+	}
+	es, ok := f.Body.Stmts[0].(*syntax.ExprStmt)
+	return ok && es.X == syntax.Expr(x)
 }
 
 // resultPos is where a lambda's result is reported: its last expression.
@@ -2249,6 +2280,20 @@ func endsInLambda(l *syntax.Lambda) bool {
 	}
 	_, ok = x.(*syntax.Lambda)
 	return ok
+}
+
+// endsInPlainLambda reports whether lambda l ends with a lambda that
+// isn't an anonymous function.
+func endsInPlainLambda(l *syntax.Lambda) bool {
+	if l.Body == nil || len(l.Body.Stmts) == 0 {
+		return false
+	}
+	es, ok := l.Body.Stmts[len(l.Body.Stmts)-1].(*syntax.ExprStmt)
+	if !ok {
+		return false
+	}
+	f, ok := es.X.(*syntax.Lambda)
+	return ok && !f.Anon
 }
 
 // endsInAnonFun reports whether lambda l's result is an anonymous
@@ -3684,7 +3729,7 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 		// Checked to choose the overload, with these parameter types.
 		bt = pre
 		if w.check && w.ret.K != types.Unit {
-			c.assignable(bt, w.ret, resultPos(l), "RETURN_TYPE_MISMATCH")
+			c.assignable(bt, w.ret, resultPos(l), resultMismatch(l))
 			bt = w.ret
 		}
 	} else {
@@ -3707,6 +3752,7 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 	// where it is and, as the lower bound it still is, at the call, as
 	// kotlinc does; one with an expression body only where it is.
 	contradicts := false
+	var argCall syntax.Expr // see tvar.argCall
 	if tv := s.unfixedVar(r); tv != nil && bt.K != types.Invalid && bt.K != types.Unit && !bt.HasVars() && !r.N {
 		for _, u := range tv.v.Bounds {
 			if u = s.apply(u); !u.HasVars() && u.K != types.Invalid && !c.subtype(bt, u) {
@@ -3722,6 +3768,11 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 				break
 			}
 			contradicts = true
+			if !endsInPlainLambda(l) {
+				// A lambda it ends with is reported where it is, as
+				// K2 does: takeString(run { {} }).
+				argCall = tv.argCall
+			}
 		}
 	}
 	if r.HasVars() && bt.K != types.Invalid && (bt.K != types.Unit || r.K == types.TypeVar) && !contradicts {
@@ -3740,7 +3791,11 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 		rr := c.nullableUnit(ret, s.final(ret))
 		if r.HasVars() && rr.K != types.Unit && rr.K != types.Invalid {
 			bt := s.final(bt) // the call it ends with may have been inferred with s
-			c.assignable(bt, captured(bt, ret, rr), resultPos(l), "RETURN_TYPE_MISMATCH")
+			if argCall != nil {
+				c.assignable(bt, captured(bt, ret, rr), syntax.StartPos(argCall), "ARGUMENT_TYPE_MISMATCH")
+			} else {
+				c.assignable(bt, captured(bt, ret, rr), resultPos(l), resultMismatch(l))
+			}
 		}
 		if sam != nil {
 			l.SAM, l.Ret, l.T = sam, rr, s.final(pt)

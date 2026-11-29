@@ -363,6 +363,26 @@ fun test() {
 }
 `, []string{"9:ARGUMENT_TYPE_MISMATCH", "10:EXPECTED_PARAMETER_TYPE_MISMATCH", "11:ARGUMENT_TYPE_MISMATCH", "12:EXPECTED_PARAMETER_TYPE_MISMATCH",
 			"13:ARGUMENT_TYPE_MISMATCH", "14:EXPECTED_PARAMETER_TYPE_MISMATCH", "15:INITIALIZER_TYPE_MISMATCH", "16:INITIALIZER_TYPE_MISMATCH"}},
+		{"result of a lambda, if or call passed for a parameter", `
+fun foo(f: (Int) -> String) {}
+fun takeString(s: String) {}
+fun <T> gen(f: () -> T): T = f()
+fun test(flag: Boolean) {
+    foo {}
+    foo { x -> x }
+    takeString(run { 1 })
+    takeString(gen { 1 })
+    takeString(run { {} })
+    takeString(if (flag) 1 else "")
+    val s: String = run { 1 }
+    val t: String = if (flag) 1 else ""
+    val u: () -> String = {}
+    val a: () -> () -> Int = fun() = {}
+}
+fun ret(flag: Boolean): String = if (flag) 1 else ""
+`, []string{"6:ARGUMENT_TYPE_MISMATCH", "7:RETURN_TYPE_MISMATCH", "8:ARGUMENT_TYPE_MISMATCH", "9:ARGUMENT_TYPE_MISMATCH", "10:RETURN_TYPE_MISMATCH",
+			"11:ARGUMENT_TYPE_MISMATCH", "12:RETURN_TYPE_MISMATCH", "13:INITIALIZER_TYPE_MISMATCH", "14:ARGUMENT_TYPE_MISMATCH", "15:ARGUMENT_TYPE_MISMATCH",
+			"15:RETURN_TYPE_MISMATCH", "17:RETURN_TYPE_MISMATCH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)

@@ -1708,9 +1708,10 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			}
 			if c.argWant == syntax.Expr(x) {
 				trial.argParams++
+				trial.argCall = x
 			}
 			trial.sub(ret, want)
-			trial.expecting, trial.typeArgs, trial.argParams, trial.strictArgs = 0, 0, 0, 0
+			trial.expecting, trial.typeArgs, trial.argParams, trial.strictArgs, trial.argCall = 0, 0, 0, 0, nil
 			if trial.ok {
 				sys = trial
 			}
