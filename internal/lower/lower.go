@@ -229,7 +229,7 @@ func lowerFile(s *psi.Snapshot, recovering, signatures bool) (*syntax.File, *Pro
 		// Every error element is under a declaration that reports it;
 		// this keeps a file with one from ever lowering cleanly.
 		for _, id := range l.errorIDs {
-			if e := s.Node(id); !l.recoverable(e) {
+			if e := s.Node(id); !l.recoverable(e) && !(recovering && nonLocalDestructuring(e)) {
 				l.attempt(func() { l.failSyntax(e) })
 				l.lose(e)
 				break
@@ -377,11 +377,24 @@ func (l *lowerer) syntaxError(n psi.NodeRef) {
 	i := sort.Search(len(l.errorIDs), func(i int) bool { return l.errorIDs[i] >= lo })
 	for ; i < len(l.errorIDs) && l.errorIDs[i] < hi; i++ {
 		e := l.s.Node(l.errorIDs[i])
-		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || emptyIndex(e) || emptySelector(e) || missingRParen(e) || errorCallee(e) || namelessFun(e.Parent()) && !prev(e).Valid() && !first(e).Valid()) {
+		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || emptyIndex(e) || emptySelector(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || missingType(e) || namelessFun(e.Parent()) && !prev(e).Valid() && !first(e).Valid()) {
 			continue
 		}
 		l.failSyntax(e)
 	}
+}
+
+// nonLocalDestructuring reports whether the psi error element e is the
+// entries of a destructuring declaration at the top level or in a class
+// body, val (a, b) = p, whose initializer the lowering keeps when
+// recovering (see lowerer.nonLocalDestructuring).
+func nonLocalDestructuring(e psi.NodeRef) bool {
+	d := e.Parent()
+	if d.NumericKind() != psi.KindDESTRUCTURING_DECLARATION || first(e).NumericKind() != psi.KindLPAR || !has(d, psi.KindEQ) {
+		return false
+	}
+	k := d.Parent().NumericKind()
+	return k == psi.KindFILE || k == psi.KindCLASS_BODY
 }
 
 // missingRange reports whether the psi error element e is where a for

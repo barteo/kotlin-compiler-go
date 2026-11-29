@@ -259,3 +259,48 @@ func TestLost(t *testing.T) {
 		})
 	}
 }
+
+// TestRecoveredParts checks the code FileRecovering keeps of
+// declarations with syntax errors, whose types, annotations and
+// initializers kotlinc still resolves.
+func TestRecoveredParts(t *testing.T) {
+	param := func(f *syntax.File) *syntax.TypeRef {
+		return f.Decls[0].(*syntax.FunDecl).Params[0].Type
+	}
+	for _, tc := range []struct {
+		name, src string
+		ok        func(f *syntax.File) bool
+	}{
+		{"dangling context", "context(a: A)\n", func(f *syntax.File) bool {
+			return len(f.DanglingContexts) == 1 && f.DanglingContexts[0].Type.Name == "A"
+		}},
+		{"member dangling context", "class C {\n    context(a: A)\n}\n", func(f *syntax.File) bool {
+			return len(f.Decls[0].(*syntax.ClassDecl).DanglingContexts) == 1
+		}},
+		{"top-level destructuring", "val (a, b) = 1 to 2\n", func(f *syntax.File) bool {
+			fd, ok := f.Decls[0].(*syntax.FunDecl)
+			return ok && fd.Generated && fd.Visibility == syntax.Private && fd.ExprBody != nil
+		}},
+		{"member destructuring", "class C {\n    val (a, b) = 1 to 2\n}\n", func(f *syntax.File) bool {
+			fd, ok := f.Decls[0].(*syntax.ClassDecl).Members[0].(*syntax.FunDecl)
+			return ok && fd.Generated && fd.ExprBody != nil
+		}},
+		{"qualified type without its name", "fun foo(a: A.) {}\n", func(f *syntax.File) bool {
+			return param(f).Name == "A"
+		}},
+		{"annotated type without a type", "fun foo(a: List<@Anno(X)>) {}\n", func(f *syntax.File) bool {
+			arg := param(f).Args[0].Type
+			return arg.Known != nil && len(arg.Annotations) == 1
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, _, errs := FileRecovering(psi.Parse("A.kt", tc.src))
+			if f.Lost != nil && f.Lost.Decls {
+				t.Fatalf("lost declarations (errors %v)", errs)
+			}
+			if !tc.ok(f) {
+				t.Errorf("not kept (errors %v)", errs)
+			}
+		})
+	}
+}

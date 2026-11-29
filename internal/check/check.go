@@ -1452,6 +1452,11 @@ func (c *Checker) resolveType(ref *syntax.TypeRef) types.Type {
 // resolveTypeRef is resolveType without the type's DSL markers.
 func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 	if ref.Known != nil {
+		if ref.Known.K == types.Invalid {
+			// The annotations of a type syntax errors leave out,
+			// List<@A(x)>.
+			c.noteTypeAnnotations(ref)
+		}
 		return *ref.Known
 	}
 	c.noteTypeAnnotations(ref)

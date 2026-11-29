@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"fmt"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 	"github.com/barteo/kotlin-compiler-go/psi"
@@ -131,10 +132,11 @@ func (l *lowerer) topLevel(f *syntax.File, n psi.NodeRef) {
 		syntax.NoContexts(&m, "type aliases", l)
 		add(l.typeAlias(n, m))
 	case psi.KindDESTRUCTURING_DECLARATION:
-		l.newDestructuring(n)
-		l.failAt(l.pos(child(n, psi.KindLPAR)), "Destructuring declarations are only allowed for local variables/values")
+		add(l.nonLocalDestructuring(n))
 	case psi.KindMODIFIER_LIST:
-		f.Dangling = append(f.Dangling, l.dangling(n)...)
+		m := l.dangling(n)
+		f.Dangling = append(f.Dangling, m.Annotations...)
+		f.DanglingContexts = append(f.DanglingContexts, m.Contexts...)
 	default:
 		l.fail(n, "unexpected declaration")
 	}
@@ -752,8 +754,12 @@ func (l *lowerer) member(cd *syntax.ClassDecl, n psi.NodeRef) {
 			}
 		}
 		l.unsupported(pos, "companion block", "companion blocks are not supported")
+	case psi.KindDESTRUCTURING_DECLARATION:
+		cd.Members = append(cd.Members, l.nonLocalDestructuring(n))
 	case psi.KindMODIFIER_LIST:
-		cd.Dangling = append(cd.Dangling, l.dangling(n)...)
+		m := l.dangling(n)
+		cd.Dangling = append(cd.Dangling, m.Annotations...)
+		cd.DanglingContexts = append(cd.DanglingContexts, m.Contexts...)
 	default:
 		l.fail(n, "unexpected member declaration")
 	}
@@ -763,11 +769,31 @@ func (l *lowerer) member(cd *syntax.ClassDecl, n psi.NodeRef) {
 // declaration follows, to check as kotlinc does. psi reports the missing
 // declaration in an error element after n; if there is none, n is
 // reported.
-func (l *lowerer) dangling(n psi.NodeRef) []syntax.Annotation {
+func (l *lowerer) dangling(n psi.NodeRef) syntax.Modifiers {
 	if next(n).NumericKind() != psi.KindERROR_ELEMENT {
 		l.fail(n, "unexpected declaration")
 	}
-	return l.modifiers(n).Annotations
+	return l.modifiers(n)
+}
+
+// nonLocalDestructuring lowers a DESTRUCTURING_DECLARATION n at the top
+// level or in a class body, an error. When recovering, it is a hidden
+// private function of its initializer, which kotlinc checks too: val
+// (a, b) = 1 to 2 without the standard library has an unresolved to.
+func (l *lowerer) nonLocalDestructuring(n psi.NodeRef) *syntax.FunDecl {
+	l.newDestructuring(n)
+	lp := l.pos(child(n, psi.KindLPAR))
+	if e := child(n, psi.KindERROR_ELEMENT); e.Valid() {
+		lp = l.pos(e) // which holds the entries
+	}
+	const msg = "Destructuring declarations are only allowed for local variables/values"
+	if !l.recovering || !has(n, psi.KindEQ) {
+		l.failAt(lp, msg)
+	}
+	init := l.expr(exprAfter(n, psi.KindEQ)) // psi reports the error
+	fd := &syntax.FunDecl{P: lp, Name: fmt.Sprintf("destructuring$%d$%d", lp.Line, lp.Col), ExprBody: init, Generated: true}
+	fd.Visibility, fd.End = syntax.Private, l.lastTok(n)
+	return record(l, fd, n)
 }
 
 // secondaryCtor lowers a SECONDARY_CONSTRUCTOR with modifiers m.
