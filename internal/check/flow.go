@@ -372,6 +372,8 @@ func (c *Checker) assignedNested(v *types.VarSym, t types.Type) {
 	depth = c.pastInPlace(depth, v.Name)
 	if depth < c.scope.depth {
 		c.nestedAssigns[v] = append(c.nestedAssigns[v], t)
+	} else {
+		delete(c.aliasVars, v) // see bindValue for a new alias
 	}
 	if depth < len(c.lambdas) && depth < c.scope.depth {
 		key := varFrame{v, c.lambdas[depth]}
@@ -809,6 +811,10 @@ func (c *Checker) alias(v *types.VarSym, k narrow) {
 	if c.sameAs == nil {
 		c.sameAs = map[flowKey][]narrow{}
 	}
+	if c.aliasVars == nil {
+		c.aliasVars = map[*types.VarSym]bool{}
+	}
+	c.aliasVars[v] = true
 	declared := k.t
 	if k.recv == nil {
 		declared = k.sym.Type
@@ -1371,7 +1377,7 @@ func (c *Checker) narrowKeyOf(x syntax.Expr) (narrow, bool) {
 	if sym == nil {
 		return narrow{}, false
 	}
-	return narrow{sym: sym, t: c.scope.narrowed(sym)}, true
+	return narrow{sym: sym, t: c.scope.narrowed(sym), stale: isVar(sym) && len(c.nestedAssigns[sym]) > 0 && c.aliasVars[sym]}, true
 }
 
 // memberSym returns the stable property that m reads, or nil.

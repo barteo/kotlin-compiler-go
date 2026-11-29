@@ -15,7 +15,7 @@ fun smart(s: String?, t: String?): Int {
     val clear = { w = null }
     if (w != null) {
         clear()
-        println(w.length) // ERROR only safe (?.) or non-null asserted
+        println(w.length) // ERROR smart cast to 'String' is impossible, because 'w' is a local variable that is mutated in a capturing closure
     }
     return t.length
 }
@@ -52,7 +52,7 @@ fun captured(): Int {
     x = "b"
     var y: String? = "z"
     fun clears() { y = null }
-    if (y != null) return y.length // ERROR only safe (?.) or non-null asserted
+    if (y != null) return y.length // ERROR smart cast to 'String' is impossible, because 'y' is a local variable that is mutated in a capturing closure
     var z: String? = null
     fun sets() { z = "abc" }
     sets()

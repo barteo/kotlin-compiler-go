@@ -595,6 +595,11 @@ type Checker struct {
 	varSites      map[*types.VarSym]varSite
 	concurrent    map[varFrame]bool
 	nestedAssigns map[*types.VarSym][]types.Type
+	// aliasVars holds the local vars last given, in their own function,
+	// the value of another (see alias): a closure's assignment ends the
+	// alias where the closure runs, but not for kotlinc's smart casts of
+	// the var (see narrow.stale).
+	aliasVars map[*types.VarSym]bool
 	frameAssigns  map[varFrame][]types.Type
 	// classFrames are the frames of object expressions and local
 	// classes, with their declarations, and nullFrames whether such a
