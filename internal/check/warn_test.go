@@ -663,6 +663,28 @@ func TestWarningsInferredBounds(t *testing.T) {
 	checkReference(t, "testdata/inferredbounds.kt", Options{Warnings: true})
 }
 
+// TestWarningsNestedBounds checks an argument's call's type argument out of
+// its bound by the type an outer call's variable is fixed to, as kotlinc
+// 2.4.21 reports it: the outer call's TYPE_MISMATCH, and the warning of the
+// argument's call (cstWithTypeContainingNonFixedVariable). Out of it by
+// the argument call's own constraint, it is the argument call's error.
+func TestWarningsNestedBounds(t *testing.T) {
+	got := checkWarnings(t, `fun <T> select(x: T, y: T): T = x
+open class Inv<K>
+class SubInv<V> : Inv<V>()
+fun <K : Number> create(): Inv<K> = TODO()
+fun take(x: Inv<String>) {}
+fun f() {
+    select(SubInv<String>(),
+        create())
+    take(create())
+}
+`)
+	if want := "7:error,8:UPPER_BOUND_VIOLATED_DEPRECATION_WARNING,9:error"; strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
 // TestWarningsEmptyIntersection checks the warnings of type arguments
 // inferred as empty intersections against kotlinc's of
 // testdata/emptyinter.kt.

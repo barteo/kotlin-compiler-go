@@ -4266,7 +4266,7 @@ tests/inference/incorporation/allowBigIncorporatedConstraints.kt	accepts valid
 tests/inference/incorporation/flexibleIntersectionType.kt	accepts valid		
 tests/inference/incorporation/incorporationOfDeepSuperType.kt	rejects invalid	on an expected line	
 tests/inference/incorporation/insideOtherConstraintsWithFlexibleTypes.kt	rejects invalid	on an expected line	
-tests/inference/incorporation/insideOtherConstraintsWithFlexibleTypesOriginal.kt	rejects invalid	elsewhere	
+tests/inference/incorporation/insideOtherConstraintsWithFlexibleTypesOriginal.kt	rejects invalid	on an expected line	
 tests/inference/inferInFunctionLiterals.kt	accepts valid		
 tests/inference/inferInFunctionLiteralsWithReturn.kt	accepts valid		
 tests/inference/inferenceForkRegression.kt	accepts valid		

@@ -62,6 +62,14 @@ type tvar struct {
 	// is not within the bounds the first one is, as K2 has it.
 	captArgs  []syntax.Expr
 	plainProj bool
+	// call is the call whose type parameter the variable stands for, and
+	// viaFix is set once it is constrained by a type another variable is
+	// fixed to: of an argument's call, such a variable out of its bound
+	// makes the outer call K2's TYPE_MISMATCH, and its own call is only
+	// warned of, with outerBound the bound (see fix).
+	call       *syntax.Call
+	viaFix     bool
+	outerBound types.Type
 	// captBound is set if the variable's bound is a captured type, of out
 	// X or *, only Nothing is a subtype of.
 	captBound bool
@@ -207,6 +215,11 @@ type system struct {
 	// argParams is set while an argument is constrained by its
 	// parameter's type (see tvar.argUp).
 	argParams int
+	// call is the call the system infers, of whose arguments' calls it
+	// takes over the variables (see tvar.call); fixing is the variable
+	// being fixed, while the constraints of its value are added.
+	call   *syntax.Call
+	fixing *tvar
 	// captArg is the argument, a captured type (see Checker.captExprs),
 	// whose constraint is added while it is set.
 	captArg syntax.Expr
@@ -310,11 +323,11 @@ func (s *system) fresh(ps []*types.TypeParamSym, base types.Subst, pos syntax.Po
 
 func (s *system) clone() *system {
 	if len(s.vars) == 0 && len(s.fixups) == 0 && len(s.errs) == 0 && len(s.lambdas) == 0 {
-		return &system{c: s.c, ok: s.ok}
+		return &system{c: s.c, ok: s.ok, call: s.call}
 	}
 	n := &system{c: s.c, byVar: make(map[*types.TypeParamSym]*tvar, len(s.vars)), vals: make(types.Subst, len(s.vals)),
 		fixups: append([]func(*system){}, s.fixups...), errs: append([]inferError{}, s.errs...), ok: s.ok,
-		lambdas: append([]pendingLambda{}, s.lambdas...), forks: slices.Clip(s.forks), wholeForks: s.wholeForks}
+		lambdas: append([]pendingLambda{}, s.lambdas...), forks: slices.Clip(s.forks), wholeForks: s.wholeForks, call: s.call}
 	for _, tv := range s.vars {
 		c := *tv
 		c.lower = append([]types.Type{}, tv.lower...)
@@ -763,6 +776,9 @@ func (s *system) unfixedVar(t types.Type) *tvar {
 }
 
 func (s *system) addLower(tv *tvar, t types.Type) {
+	if s.fixing != nil && s.fixing != tv {
+		tv.viaFix = true
+	}
 	if s.inArgs > 0 && s.nest == 0 {
 		if !slices.Contains(tv.lower, t) {
 			tv.inCapt = append(tv.inCapt, t)
@@ -832,6 +848,9 @@ func (s *system) flexRelaxes(tv *tvar, u types.Type) bool {
 }
 
 func (s *system) addUpper(tv *tvar, t types.Type) {
+	if s.fixing != nil && s.fixing != tv {
+		tv.viaFix = true
+	}
 	for _, u := range tv.upper {
 		if u == t {
 			if !s.argUpper() || s.nest == 0 {
@@ -1452,12 +1471,15 @@ func (s *system) fix(tv *tvar) {
 		// Klass<Klass<*>>; T alone is still Klass<*>.
 		defer func() { s.vals[tv.v] = types.Arg{V: types.Star} }()
 	}
+	fixing := s.fixing
+	s.fixing = tv
 	for _, l := range tv.lower {
 		s.sub(l, val)
 	}
 	for _, u := range tv.upper {
 		s.sub(val, u)
 	}
+	s.fixing = fixing
 	if tv.captBound && len(lowers) > 0 && !captured && !tv.proj && val.K != types.Nothing {
 		tv.boundErr = true
 		s.errs = append(s.errs, inferError{tv.pos, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: inferred type " +
@@ -1500,6 +1522,19 @@ func (s *system) fix(tv *tvar) {
 				// alone, B : Builder<B> or E : Enum<E>, is, as is one over
 				// the others alone, T : IBar<S>, or a proper one.
 				continue
+			}
+			if tv.viaFix && tv.call != nil && s.call != nil && tv.call != s.call && !val.HasVars() {
+				// A variable of an argument's call, out of its bound by
+				// the value another variable is fixed to, as K of
+				// select(SubInv<String>(), create()) for <K : Number>
+				// create(): Inv<K>: K2 finds the outer call's system
+				// contradictory, TYPE_MISMATCH, and only warns of the
+				// argument's call (see noteInferredBounds).
+				tv.outerBound = b
+				if e := (inferError{s.call.Fun.Pos(), "TYPE_MISMATCH", "type mismatch: inferred type is " + val.String() + " but " + b.String() + " was expected"}); !slices.Contains(s.errs, e) {
+					s.errs = append(s.errs, e)
+				}
+				break
 			}
 			tv.boundErr = true
 			s.errs = append(s.errs, inferError{tv.pos, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: inferred type " +

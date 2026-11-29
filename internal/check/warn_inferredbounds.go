@@ -45,6 +45,10 @@ func (c *Checker) noteInferredBounds(x *syntax.Call, tps, all []*types.TypeParam
 // is out of, if kc is certain it is (see noteInferredBounds).
 func (c *Checker) outOfSelfBound(tp *types.TypeParamSym, all []*types.TypeParamSym, sub types.Subst, s *system) (b, t types.Type, ok bool) {
 	tv := s.varOf(sub[tp].T)
+	if tv != nil && tv.outerBound.K != types.Invalid {
+		// Out of a bound by an outer call's variable (see fix).
+		return s.final(tv.outerBound), s.final(sub.Apply(types.ParamType(tp))), true
+	}
 	if tv == nil || tv.uninferred || tv.argOut || tv.boundErr || tv.approx || tv.star || tv.proj || tv.synth || tv.capt.V != types.Inv {
 		return b, t, false
 	}

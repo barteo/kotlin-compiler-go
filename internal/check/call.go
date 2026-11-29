@@ -2787,6 +2787,14 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 	if cd.pre == nil && slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { return castParamArg(a) != nil }) {
 		cd.pre = cd.sys.clone()
 	}
+	if cd.sys.call == nil {
+		cd.sys.call = x
+	}
+	for _, tv := range cd.sys.vars {
+		if tv.call == nil {
+			tv.call = x
+		}
+	}
 	for _, p := range partials {
 		cd.sys.merge(p.clone())
 	}
