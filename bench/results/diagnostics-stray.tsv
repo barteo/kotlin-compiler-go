@@ -234,7 +234,7 @@ tests/parenthesesWithIndexedAssignmentOrSetValCornerCases.kt	rejects invalid	par
 tests/parenthesesWithIndexedAssignmentOrSetVarCornerCases.kt	rejects invalid	parenthesesWithIndexedAssignmentOrSetVarCornerCases.kt:58	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type Array<PlusAssignExt>?
 tests/parenthesesWithIndexedAssignmentOrSetVarCornerCases.kt	rejects invalid	parenthesesWithIndexedAssignmentOrSetVarCornerCases.kt:61	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type Array<PlusAndPlusAssignExt>?
 tests/platformTypes/nullabilityWarnings/arithmetic.kt	rejects invalid	k.kt:19	UNRESOLVED_REFERENCE	operator '++' cannot be applied to Int?
-tests/platformTypes/nullabilityWarnings/arithmetic.kt	rejects invalid	k.kt:23	UNSAFE_OPERATOR_CALL	operator '+' cannot be applied to Int and Int?
+tests/platformTypes/nullabilityWarnings/arithmetic.kt	rejects invalid	k.kt:23	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Int? but Int was expected
 tests/platformTypes/nullabilityWarnings/arithmetic.kt	rejects invalid	k.kt:27	UNSAFE_OPERATOR_CALL	operator '+' cannot be applied to Int? and Int
 tests/platformTypes/nullabilityWarnings/arithmetic.kt	rejects invalid	k.kt:39	NONE_APPLICABLE	operator '+=' cannot be applied to Int? and Int
 tests/platformTypes/rawOverrides.kt	rejects invalid	main.kt:2	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'E' is not abstract and does not implement abstract member 'foo'

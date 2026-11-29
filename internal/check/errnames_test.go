@@ -525,6 +525,40 @@ fun test3() {
     }
 }
 `, []string{"7:SMARTCAST_IMPOSSIBLE", "8:UNSAFE_CALL", "17:SMARTCAST_IMPOSSIBLE", "24:SMARTCAST_IMPOSSIBLE"}},
+		{"operators of types without them, and calls on nullable receivers", `
+class A {
+    fun f(x: Boolean): Int = 0
+    fun f(y: String): Int = 0
+    fun g(x: Boolean): Int = 0
+}
+operator fun A.unaryMinus() {}
+class B
+operator fun B.unaryMinus() {}
+operator fun B.plus(b: B) {}
+fun test(a: A?, b: B?, n: Int?, s: String?, c: Char, k: Boolean?) {
+    a.f()
+    a.g(1)
+    -false
+    b + 1
+    true + 1
+    !"x"
+    !s
+    -s
+    !k
+    1 + n
+    1 < n
+    1 < "x"
+    "x" < 1
+    'a' + 'b'
+    -c
+    c * 2
+}
+`, []string{"12:NONE_APPLICABLE", "12:UNSAFE_CALL", "13:UNSAFE_CALL", "13:ARGUMENT_TYPE_MISMATCH",
+			"14:NONE_APPLICABLE", "15:UNSAFE_OPERATOR_CALL", "15:ARGUMENT_TYPE_MISMATCH",
+			"16:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "17:UNRESOLVED_REFERENCE", "18:UNRESOLVED_REFERENCE",
+			"19:NONE_APPLICABLE", "20:UNSAFE_CALL", "21:ARGUMENT_TYPE_MISMATCH", "22:ARGUMENT_TYPE_MISMATCH",
+			"23:NONE_APPLICABLE", "24:NONE_APPLICABLE", "24:ARGUMENT_TYPE_MISMATCH", "25:NONE_APPLICABLE",
+			"26:NONE_APPLICABLE", "27:UNRESOLVED_REFERENCE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)

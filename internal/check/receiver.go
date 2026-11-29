@@ -981,6 +981,9 @@ func builtinRefParams(t types.Type, name string) ([]types.Type, bool) {
 	return nil, false // the numbers' operators are overloaded
 }
 
+// numberOnlyOp are the operator functions numbers have and Char doesn't.
+var numberOnlyOp = map[string]bool{"unaryPlus": true, "unaryMinus": true, "times": true, "div": true, "rem": true, "mod": true}
+
 // builtinFun reports whether a builtin type has a builtin member function
 // (see builtinMember) with a name that takes n arguments.
 func builtinFun(t types.Type, name string, n int) bool {
@@ -998,7 +1001,7 @@ func builtinFun(t types.Type, name string, n int) bool {
 		if _, _, ok := conversion(name); ok {
 			return n == 0
 		}
-		if k, ok := types.OperatorFuns[name]; ok {
+		if k, ok := types.OperatorFuns[name]; ok && (t != types.CharType || !numberOnlyOp[name]) {
 			return k == n
 		}
 		if (t == types.IntType || t == types.LongType) && types.BitwiseOps[name] {

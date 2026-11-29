@@ -157,6 +157,48 @@ func builtinOperand(t types.Type) bool {
 		t.IsParam() || t.K == types.Invalid || t.K == types.Nothing || t.K == types.Range
 }
 
+// builtinNullable reports whether t is a nullable number or Char, or
+// Nothing, or null's type, whose arithmetic and comparisons are UNSAFE_OPERATOR_CALL:
+// those of a non-null one are built in.
+func builtinNullable(t types.Type) bool {
+	t = t.Flex()
+	n := t.NonNull()
+	return t.K == types.Nothing || t.K == types.Null || t.K == types.Invalid || types.MayBeNull(t) && (n.IsNumeric() || n == types.CharType)
+}
+
+// compareMismatch reports, as K2, a comparison of a built-in type's value
+// of type xt with one of type yt its compareTo doesn't take: none of a
+// number's, 1 < "x", but the one of a nullable number's type; Char's and Boolean's single one's mismatch, 'c' < 1;
+// and for a String, none of its member and its compareTo(ignoreCase)
+// extension, whose shared mismatch is the argument's too.
+func (c *Checker) compareMismatch(x *syntax.Binary, xt, yt types.Type) {
+	switch n := xt.NonNull(); {
+	case n.IsNumeric() && types.MayBeNull(yt) && yt.NonNull().IsNumeric() && !c.unstableCast(x.Y):
+		// The compareTo of the non-null number fails only by its
+		// nullability: compareTo(Int) of 1 < n for an Int? n.
+		c.assignableExpr(yt, yt.NonNull(), x.Y, syntax.StartPos(x.Y), "ARGUMENT_TYPE_MISMATCH")
+	case n.IsNumeric():
+		c.errorf(x.P, "NONE_APPLICABLE", "none of the following candidates is applicable: compareTo of %s for %s", xt, yt)
+	case n == types.StringType:
+		c.errorf(x.P, "NONE_APPLICABLE", "none of the following candidates is applicable: compareTo of %s for %s", xt, yt)
+		c.assignableExpr(yt, n, x.Y, syntax.StartPos(x.Y), "ARGUMENT_TYPE_MISMATCH")
+	default:
+		c.assignableExpr(yt, n, x.Y, syntax.StartPos(x.Y), "ARGUMENT_TYPE_MISMATCH")
+	}
+}
+
+// unstableCast reports whether x is a var whose smart cast a closure's
+// assignment makes unstable, which K2 doesn't rank as a nullable
+// argument: d + a of a captured var a: Int? is NONE_APPLICABLE.
+func (c *Checker) unstableCast(x syntax.Expr) bool {
+	id, ok := x.(*syntax.Ident)
+	if !ok {
+		return false
+	}
+	_, ok = c.unstableCasts[id]
+	return ok
+}
+
 // classBound reports whether t is a type parameter bounded by a class
 // type, whose operator functions x op= v calls: destination += pair for a
 // destination: M, M : MutableMap<in K, in V>.
