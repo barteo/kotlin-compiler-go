@@ -2435,7 +2435,7 @@ func ParseAnnotationArg(path string, arg *AnnotationArg) (elems []Expr, array bo
 			elems, err = nil, p.err
 		}
 	}()
-	if p.at(LBRACK) {
+	if p.at(LBRACK) && p.wholeArg(p.matching(p.i)) {
 		array = true
 		p.next()
 		for !p.at(RBRACK) {
@@ -2458,6 +2458,13 @@ func ParseAnnotationArg(path string, arg *AnnotationArg) (elems []Expr, array bo
 		p.unexpected("the end of the argument")
 	}
 	return elems, array, nil
+}
+
+// wholeArg reports whether the bracket that closes at j ends an
+// annotation's argument: [a, b] is an array literal, [a] == [b] an
+// expression of array literals. An unclosed one is an array literal too.
+func (p *parser) wholeArg(j int) bool {
+	return j+1 >= len(p.toks) || p.toks[j].Kind == EOF || p.toks[j+1].Kind == EOF
 }
 
 // annotationEnd returns the index of the token after the annotation at j,

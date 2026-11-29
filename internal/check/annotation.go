@@ -209,6 +209,10 @@ func (c *Checker) annotationParam(cls *types.ClassSym, cp *syntax.CtorParam) {
 		c.errorf(cp.P, "VAR_ANNOTATION_PARAMETER", "an annotation parameter cannot be 'var'")
 	}
 	switch t := cp.Sym.Type; {
+	case t.K == types.Invalid && cp.Type != nil && cp.Type.Known != nil:
+		// No type written, val x = 1 in a file with syntax errors: as
+		// K2, whose error type isn't one an annotation can have.
+		c.errorf(cp.Type.P, "INVALID_TYPE_OF_ANNOTATION_MEMBER", "invalid type of annotation member")
 	case t.K == types.Invalid:
 	case t.N:
 		c.errorf(cp.Type.P, "NULLABLE_TYPE_OF_ANNOTATION_MEMBER", "annotation parameters cannot be nullable")

@@ -1132,6 +1132,12 @@ func (a *assignment) expr(x syntax.Expr, s *daState) {
 
 func (a *assignment) when(x *syntax.When, s *daState) {
 	a.expr(x.Subject, s)
+	if v := x.SubjSym; v != nil && v.Deferred && a.foreign == 0 {
+		// A subject variable without an initializer, recovered.
+		a.depth[v] = a.lambdas
+		delete(s.def, v)
+		delete(s.maybe, v)
+	}
 	var outs []*daState
 	els := false
 	for _, b := range x.Branches {

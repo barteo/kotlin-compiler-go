@@ -912,6 +912,9 @@ func isRangeOp(k syntax.Kind) bool {
 }
 
 func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) types.Type {
+	if t, ok := c.missingOperand(x); ok {
+		return t
+	}
 	switch x.Op {
 	case syntax.AND, syntax.OR:
 		c.value(x.X, types.BoolType)
@@ -3131,6 +3134,9 @@ func (c *Checker) member(x *syntax.Member) types.Type {
 			return types.InvalidType
 		}
 	}
+	if t, ok := c.typedMember(x); ok {
+		return t
+	}
 	n := len(c.errs)
 	t := c.member1(x)
 	if len(c.errs) > n {
@@ -3593,6 +3599,9 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 		return c.invoke(x, want, sink) // (a)(v): the value of a, not a function a
 	}
 	if t, ok := c.safeChainInvoke(x, want, sink); ok {
+		return t
+	}
+	if t, ok := c.typedCall(x); ok {
 		return t
 	}
 	switch fn := x.Fun.(type) {
@@ -5600,7 +5609,11 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 			} else {
 				st = c.value(x.Subject, noWant)
 			}
-			x.SubjSym = &types.VarSym{Name: x.SubjVar, Type: st, Kind: types.Local}
+			// when (val y: Any), recovered: as kotlinc, y has no value.
+			x.SubjSym = &types.VarSym{Name: x.SubjVar, Type: st, Kind: types.Local, Deferred: syntax.IsInvalid(x.Subject)}
+			if x.SubjSym.Deferred {
+				c.deferred++
+			}
 			c.scope.declare(x.SubjSym)
 			c.bindValue(x.SubjSym, x.Subject, x.SubjType != nil)
 			subj, hasSubj = narrow{sym: x.SubjSym, t: st}, true
@@ -5651,6 +5664,7 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 			case cond.Is || cond.NotIs:
 				if x.Subject == nil {
 					c.errorf(cond.P, "EXPECTED_CONDITION", "'is' conditions need a 'when' subject")
+					c.resolveType(cond.Type) // as K2, an unresolved type is reported too
 					continue
 				}
 				cond.Target = c.checkTarget(cond.Type, st, nil, true)

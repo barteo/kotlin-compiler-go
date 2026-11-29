@@ -331,8 +331,8 @@ func (c *Checker) binaryWarnings(x *syntax.Binary) {
 			c.warnf(syntax.StartPos(x.X), "SENSELESS_COMPARISON", "condition is always '%v'", eq == (t.K == types.Null))
 		}
 	case syntax.ELVIS:
-		if x.X == nil {
-			return
+		if x.X == nil || c.file.MissingOperands[x.Y] {
+			return // null ?: and a syntax error: kotlinc doesn't warn
 		}
 		// As kotlinc's FirUselessElvisChecker: null ?: y, then a left
 		// operand that can't be null, then x ?: null.

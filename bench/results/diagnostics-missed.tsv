@@ -77,7 +77,6 @@ tests/syntheticExtensions/javaProperties/OverrideGetterOnly.kt	KotlinFile.kt:6	A
 tests/typealias/innerTypeAliasAsType.kt	innerTypeAliasAsType.kt:30	WRONG_NUMBER_OF_TYPE_ARGUMENTS	nearby
 tests/typealias/innerTypeAliasAsType.kt	innerTypeAliasAsType.kt:33	WRONG_NUMBER_OF_TYPE_ARGUMENTS	nearby
 tests/when/guard/typeCheckerBehaves.kt	typeCheckerBehaves.kt:33	NO_ELSE_IN_WHEN	nearby
-tests/when/withSubjectVariable/unsupportedVariableDeclarationsInWhenSubject.kt	unsupportedVariableDeclarationsInWhenSubject.kt:15	UNINITIALIZED_VARIABLE	syntax-error
 testsWithStdLib/annotations/annotationAllRepeatable.kt	annotationAllRepeatable.kt:31	REPEATED_ANNOTATION	nearby
 testsWithStdLib/kt9078.kt	kt9078.kt:7	UNRESOLVED_REFERENCE	missing-check
 testsWithStdLib/problems/dynamicVsNothingInIf.kt	dynamicVsNothingInIf.kt:11	UNSUPPORTED	missing-check

@@ -234,9 +234,6 @@ tests/modifiers/operatorInfix/MemberFunctions.kt	rejects invalid	MemberFunctions
 tests/modifiers/operatorInfix/MemberFunctions.kt	rejects invalid	MemberFunctions.kt:39	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Int but String was expected
 tests/modifiers/operatorInfix/MemberFunctions.kt	rejects invalid	MemberFunctions.kt:39	INFIX_MODIFIER_REQUIRED	'infix' modifier is required on 'minus'
 tests/multimodule/FluctuatingTypeInference.kt	rejects invalid	foo.kt:10	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Any but Base was expected
-tests/namedArguments/mixedNamedPosition/javaOverrideOfKotlinNamed.kt	rejects invalid	I.kt:10	NAMED_ARGUMENTS_NOT_ALLOWED	named arguments are not allowed for non-Kotlin functions
-tests/namedArguments/mixedNamedPosition/javaOverrideOfKotlinNamed.kt	rejects invalid	I.kt:12	NAMED_ARGUMENTS_NOT_ALLOWED	named arguments are not allowed for non-Kotlin functions
-tests/namedArguments/mixedNamedPosition/javaOverrideOfKotlinNamed.kt	rejects invalid	I.kt:19	NAMED_ARGUMENTS_NOT_ALLOWED	named arguments are not allowed for non-Kotlin functions
 tests/nestedTypeAliases/companion.kt	rejects invalid	companion.kt:42	UNRESOLVED_REFERENCE	unresolved reference: NestedCompanionTA
 tests/nestedTypeAliases/innerRHSInGeneric.kt	rejects invalid	innerRHSInGeneric.kt:62	UNRESOLVED_REFERENCE	unresolved reference: InnerGenericTA2
 tests/nestedTypeAliases/innerRHSInGeneric.kt	rejects invalid	innerRHSInGeneric.kt:63	UNRESOLVED_REFERENCE	unresolved reference: InnerGenericTA2
