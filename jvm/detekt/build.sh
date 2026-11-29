@@ -21,7 +21,7 @@ set -euo pipefail
 
 DETEKT_REPO=https://github.com/barteo/detekt.git
 DETEKT_BRANCH=kc-analysis-api
-DETEKT_COMMIT=6e88d0a9bb6df0cd8429ad108c1f030393432783
+DETEKT_COMMIT=84c6e3228ba8f64e937dd0f453f6fffefc3dcadd
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
