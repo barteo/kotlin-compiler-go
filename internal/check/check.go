@@ -204,6 +204,10 @@ type Checker struct {
 	// namedRecv are the receivers of the member calls with named
 	// arguments, for ambiguousParamName.
 	namedRecv map[*syntax.Call]namedRecv
+	// kotlinNames are the Java methods that override functions of
+	// Kotlin, by receiver class and method, with their names (see
+	// kotlinNamed).
+	kotlinNames map[[2]any]*types.FunSym
 	// isRef is the type of the is check being resolved.
 	isRef *syntax.TypeRef
 	// unstableCasts are the smart-cast types of the local vars that
@@ -568,6 +572,10 @@ type Checker struct {
 	// a[i] = v, whose arguments K2 constrains as an assignment's value:
 	// not as an argument's (see tvar.argUp).
 	indexCalls map[*syntax.Call]bool
+	// incDecIndex is set while x[i]++ or ++x[i] checks the get and set of
+	// x[i], whose errors kc names UNRESOLVED_REFERENCE, as K2 does in a
+	// builder's lambda, rather than NO_GET_METHOD (see noIndexMethod).
+	incDecIndex int
 	// elvisFull is the initializer being checked of a local declared
 	// without a type, which nothing else is expected of: an elvis that
 	// is one is completed on its own.
@@ -595,7 +603,12 @@ type Checker struct {
 	varSites      map[*types.VarSym]varSite
 	concurrent    map[varFrame]bool
 	nestedAssigns map[*types.VarSym][]types.Type
-	frameAssigns  map[varFrame][]types.Type
+	// aliasVars holds the local vars last given, in their own function,
+	// the value of another (see alias): a closure's assignment ends the
+	// alias where the closure runs, but not for kotlinc's smart casts of
+	// the var (see narrow.stale).
+	aliasVars    map[*types.VarSym]bool
+	frameAssigns map[varFrame][]types.Type
 	// classFrames are the frames of object expressions and local
 	// classes, with their declarations, and nullFrames whether such a
 	// class's code assigns null to a var it captures (see varStable).
@@ -654,22 +667,23 @@ type state struct {
 	// compiler plugin (FunDecl.Plugin), and in its lambdas: its explicit
 	// type arguments needn't be within their bounds, as kotlinc's
 	// plugins, which write IR, don't check them either.
-	plugin     bool
-	scope      *scope
-	cls        *types.ClassSym
-	this       *types.VarSym // what smart casts of this narrow; nil outside classes
-	fn         *types.FunSym // nil in property initializers and init blocks
-	retType    types.Type
-	retAllowed bool
-	exprRets   *[]exprRet // see exprBodyReturn
-	loops      []*loopCtx
-	finallies  []finallyCtx // the finally blocks around the code
-	allowRange bool
-	tparams    []*types.TypeParamSym // type parameters in scope, innermost first
-	lambdas    []*syntax.Lambda      // lambdas being checked, outermost first
-	recvs      []implicitRecv        // the receivers of lambdas with receivers, innermost last
-	ctxs       []implicitRecv        // the context parameters in scope, innermost last: see context.go
-	lrets      []*lambdaResult       // the labeled returns of each of lambdas
+	plugin      bool
+	scope       *scope
+	cls         *types.ClassSym
+	this        *types.VarSym // what smart casts of this narrow; nil outside classes
+	fn          *types.FunSym // nil in property initializers and init blocks
+	plainAssign bool          // lvalue checks the target of a plain assignment, x = v
+	retType     types.Type
+	retAllowed  bool
+	exprRets    *[]exprRet // see exprBodyReturn
+	loops       []*loopCtx
+	finallies   []finallyCtx // the finally blocks around the code
+	allowRange  bool
+	tparams     []*types.TypeParamSym // type parameters in scope, innermost first
+	lambdas     []*syntax.Lambda      // lambdas being checked, outermost first
+	recvs       []implicitRecv        // the receivers of lambdas with receivers, innermost last
+	ctxs        []implicitRecv        // the context parameters in scope, innermost last: see context.go
+	lrets       []*lambdaResult       // the labeled returns of each of lambdas
 	// defaultsOf is the function whose default value of parameter
 	// defaultParam is being checked.
 	defaultsOf *types.FunSym
@@ -1821,7 +1835,12 @@ func (c *Checker) checkBoundsOf(t types.Type, ref *syntax.TypeRef, n int) {
 				continue
 			}
 			if b = s.Apply(b); !c.subtype(a.T, b) {
-				c.errorf(p, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: type parameter '%s' must be subtype of '%s', but actual: '%s'", ps[i].Name, b, a.T)
+				if alias := c.lookupAlias(ref.Name); alias != nil && ref.Name != "" {
+					// N<String> for typealias N<T> = Num<T>, as K2 names it.
+					c.errorf(p, "UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION", "type argument is not within its bounds in the expansion of typealias %s: type parameter '%s' must be subtype of '%s', but actual: '%s'", alias.Name, ps[i].Name, b, a.T)
+				} else {
+					c.errorf(p, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: type parameter '%s' must be subtype of '%s', but actual: '%s'", ps[i].Name, b, a.T)
+				}
 			}
 		}
 	}

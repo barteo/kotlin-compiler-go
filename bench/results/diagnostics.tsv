@@ -5116,7 +5116,7 @@ tests/inlineClasses/reservedMethodsInInterfaces.kt	rejects invalid	on an expecte
 tests/inlineClasses/synchronizedForbidden.kt	skip	LANGUAGE	
 tests/inlineClasses/typedEqualsOperatorDeclarationCheck.kt	skip	LANGUAGE	
 tests/inlineClasses/typedEqualsOperatorModifierInInlineClass.kt	skip	LANGUAGE	
-tests/inlineClasses/unsignedLiteralsWithoutArtifactOnClasspath.kt	accepts invalid	UNSIGNED_LITERAL_WITHOUT_DECLARATIONS_ON_CLASSPATH	unsignedLiteralsWithoutArtifactOnClasspath.kt:2: UNSIGNED_LITERAL_WITHOUT_DECLARATIONS_ON_CLASSPATH
+tests/inlineClasses/unsignedLiteralsWithoutArtifactOnClasspath.kt	rejects invalid	on an expected line	
 tests/inlineClasses/varargsOnParametersOfInlineClassType.kt	skip	LANGUAGE	
 tests/inlineConstructorParameter.kt	skip	LANGUAGE	
 tests/inlineConstructorParameter_on.kt	skip	LANGUAGE	
@@ -5266,7 +5266,7 @@ tests/j+k/collectionOverrides/charBuffer.kt	accepts valid
 tests/j+k/collectionOverrides/collectionStringImpl.kt	accepts valid		
 tests/j+k/collectionOverrides/commonCollections.kt	rejects invalid	on an expected line	
 tests/j+k/collectionOverrides/contains.kt	rejects invalid	on an expected line	
-tests/j+k/collectionOverrides/containsAll.kt	accepts invalid	ARGUMENT_TYPE_MISMATCH	main.kt:16: ARGUMENT_TYPE_MISMATCH
+tests/j+k/collectionOverrides/containsAll.kt	rejects invalid	on an expected line	
 tests/j+k/collectionOverrides/containsAndOverload.kt	rejects invalid	on an expected line	
 tests/j+k/collectionOverrides/containsAndOverloadWithoutExplicitOverride.kt	rejects invalid	on an expected line	
 tests/j+k/collectionOverrides/getCharSequence.kt	accepts valid		
@@ -6651,7 +6651,7 @@ tests/nullableTypes/inferenceFlexibleTToNullable.kt	rejects invalid	on an expect
 tests/nullableTypes/kt58844.kt	rejects invalid	on an expected line	
 tests/nullableTypes/notUselessComparasionAfterSmartcast.kt	rejects invalid	on an expected line	
 tests/nullableTypes/nullAssertOnTypeWithNullableUpperBound.kt	accepts invalid	(no error marked)	
-tests/nullableTypes/nullableArgumentForIn.kt	accepts invalid	ARGUMENT_TYPE_MISMATCH	nullableArgumentForIn.kt:3: ARGUMENT_TYPE_MISMATCH
+tests/nullableTypes/nullableArgumentForIn.kt	rejects invalid	on an expected line	
 tests/nullableTypes/nullableArgumentToNonNullParameterPlatform.kt	rejects invalid	on an expected line	
 tests/nullableTypes/nullableArgumentToNonNullParameterSimple.kt	rejects invalid	on an expected line	
 tests/nullableTypes/nullableSupertypeWithTypealiases.kt	skip	LANGUAGE	
@@ -9131,7 +9131,7 @@ tests/typealias/recursive.kt	rejects invalid	on an expected line
 tests/typealias/returnTypeNothingShouldBeSpecifiedExplicitly.kt	rejects invalid	on an expected line	
 tests/typealias/simpleTypeAlias.kt	accepts valid		
 tests/typealias/starImportOnTypeAlias.kt	rejects invalid	on an expected line	
-tests/typealias/starProjection.kt	accepts invalid	MEMBER_PROJECTED_OUT	starProjection.kt:13: MEMBER_PROJECTED_OUT
+tests/typealias/starProjection.kt	rejects invalid	on an expected line	
 tests/typealias/starProjectionInTypeAliasArgument.kt	accepts valid		
 tests/typealias/substitutionVariance.kt	rejects invalid	on an expected line	
 tests/typealias/throwJLException.kt	rejects invalid	on an expected line	
@@ -9264,7 +9264,7 @@ tests/valueClasses/presenceOfInitializerBlockInsideValueClass.kt	skip	ALLOW_KOTL
 tests/valueClasses/presenceOfPublicPrimaryConstructorForValueClass.kt	skip	ALLOW_KOTLIN_PACKAGE	
 tests/valueClasses/propertiesWithBackingFieldsInsideValueClass.kt	skip	ALLOW_KOTLIN_PACKAGE	
 tests/valueClasses/recursiveValueClasses.kt	skip	ALLOW_KOTLIN_PACKAGE	
-tests/valueClasses/unsignedLiteralsWithoutArtifactOnClasspath.kt	accepts invalid	UNSIGNED_LITERAL_WITHOUT_DECLARATIONS_ON_CLASSPATH	unsignedLiteralsWithoutArtifactOnClasspath.kt:2: UNSIGNED_LITERAL_WITHOUT_DECLARATIONS_ON_CLASSPATH
+tests/valueClasses/unsignedLiteralsWithoutArtifactOnClasspath.kt	rejects invalid	on an expected line	
 tests/valueClasses/valueClassCanOnlyImplementInterfaces.kt	skip	ALLOW_KOTLIN_PACKAGE	
 tests/valueClasses/valueClassCannotImplementInterfaceByDelegation.kt	skip	ALLOW_KOTLIN_PACKAGE	
 tests/valueClasses/valueClassConstructorParameterWithDefaultValue.kt	skip	ALLOW_KOTLIN_PACKAGE	

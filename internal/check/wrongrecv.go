@@ -118,3 +118,26 @@ func (c *Checker) wrongReceiver1(p syntax.Pos, name string, bare bool, cands fun
 	}
 	return true
 }
+
+// wrongInvokeReceiver reports, at p, a variable of type t called by its
+// name, whose type has no invoke, if extension functions named invoke
+// take other receivers only, as K2 does: UNRESOLVED_REFERENCE_WRONG_RECEIVER
+// for one, NONE_APPLICABLE for several. It reports whether there are
+// such functions.
+func (c *Checker) wrongInvokeReceiver(p syntax.Pos, t types.Type) bool {
+	fs := c.wrongRecvFuns("invoke")
+	for _, f := range fs {
+		if c.recvFits(t, f.Recv) {
+			return false
+		}
+	}
+	switch len(fs) {
+	case 0:
+		return false
+	case 1:
+		c.errorf(p, "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "unresolved reference: invoke, which needs a receiver of type %s", fs[0].Recv)
+	default:
+		c.errorf(p, "NONE_APPLICABLE", "none of the %d candidates for 'invoke' takes the receiver", len(fs))
+	}
+	return true
+}

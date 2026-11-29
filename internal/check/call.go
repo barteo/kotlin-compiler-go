@@ -415,7 +415,7 @@ func (c *Checker) namedArgError(x *syntax.Call, cands []callee) bool {
 		return true
 	}
 	for _, cl := range cands {
-		if o := cl.f.Owner; o != nil && o.External && o.KotlinName == "" {
+		if o := cl.f.Owner; o != nil && o.External && o.KotlinName == "" && !cl.f.KotlinNames {
 			c.errorf(x.P, "NAMED_ARGUMENTS_NOT_ALLOWED", "named arguments are not allowed for non-Kotlin functions")
 			return true
 		}
@@ -973,7 +973,12 @@ func (c *Checker) typeArgBounds(x *syntax.Call, cd *candidate, targs []types.Typ
 			// A bound with a receiver's projection holds its capture,
 			// which only a written type takes: X : C<T> for a B<out N>.
 			if b = s.final(cd.sub.ApplyParam(b)); !b.HasVars() && b.K != types.Invalid && !c.subtype(t, b) {
-				c.errorf(x.TypeArgs[j].P, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: type parameter '%s' must be subtype of '%s', but actual: '%s'", p.Name, b, t)
+				if id, ok := x.Fun.(*syntax.Ident); ok && x.Ctor != nil && c.lookupAlias(id.Name) != nil {
+					// TA<Alpha, String, _>() of a typealias TA's class.
+					c.errorf(x.TypeArgs[j].P, "UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION", "type argument is not within its bounds in the expansion of typealias %s: type parameter '%s' must be subtype of '%s', but actual: '%s'", id.Name, p.Name, b, t)
+				} else {
+					c.errorf(x.TypeArgs[j].P, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: type parameter '%s' must be subtype of '%s', but actual: '%s'", p.Name, b, t)
+				}
 				violated = true
 			}
 		}
@@ -1076,9 +1081,29 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	}
 	if len(byArity) == 0 {
 		switch {
+		case x.Names != nil && c.mappedArgErrors(x, name, cands):
+			return soleResult(cands)
 		case x.Names != nil && c.namedArgError(x, cands):
 			c.args(x, nil)
 			return soleResult(cands)
+		case len(nonVarargSpreads(x, cands)) > 0:
+			// As kotlinc: NON_VARARG_SPREAD at each *, and the call
+			// resolved as if the arguments weren't spread.
+			drop := nonVarargSpreads(x, cands)
+			stars := make([]syntax.Pos, len(drop))
+			for k, i := range drop {
+				stars[k] = x.Args[i].Pos()
+				c.errorf(stars[k], "NON_VARARG_SPREAD", "the spread operator (*foo) can only be applied in a vararg position")
+				x.Args[i] = x.Args[i].(*syntax.Spread).X
+			}
+			t := c.resolve1(x, cands, want, sink)
+			for k, i := range drop {
+				// SPREAD_OF_NULLABLE too, of the *.
+				if at := x.Args[i].Type(); at.NonNull().IsArray() && types.MayBeNull(at) && !at.P {
+					c.errorf(stars[k], "SPREAD_OF_NULLABLE", "the spread operator cannot be applied to a nullable array: %s", at)
+				}
+			}
+			return t
 		case spreadMisplaced(x, cands):
 			c.errorf(x.P, "NON_VARARG_SPREAD", "the spread operator (*foo) can only be applied in a vararg position")
 		case why != "":
@@ -2350,6 +2375,11 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee) {
 		// doesn't stop kotlinc reporting those missing after them.
 		return
 	}
+	if len(cands) == 1 {
+		// kotlinc resolves the call to its one candidate all the same,
+		// which a suspend function's context must allow.
+		c.suspendCall(x.P, cands[0].f)
+	}
 	switch {
 	case len(cands) > 1:
 		report(x.P, "NONE_APPLICABLE")
@@ -2402,24 +2432,11 @@ func (c *Checker) partialArgs(x *syntax.Call, f *types.FunSym) {
 		want := noWant
 		if j >= 0 && !ps[j].Type.HasParams() && ps[j].Type.K != types.Invalid && !isSpread(x.Args[i]) {
 			want = ps[j].Type
-		}
-		if _, lambda := x.Args[i].(*syntax.Lambda); lambda && want != noWant {
-			w := want.Flex().NonNull()
-			if fn := w.K == types.Any || w.K == types.Invalid || w.IsParam() || w.K == types.Class && (w.IsFunc() || w.C.Interface || w.C.Func); !fn {
-				// {} for an Int, which no function value is.
-				c.argValue(&x.Args[i], noWant, nil)
-				c.errorf(x.Args[i].Pos(), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: a lambda is passed, but %s was expected", want)
-				continue
+			if ps[j].Vararg {
+				want = types.VarargElem(want)
 			}
 		}
-		arg := want
-		if _, lambda := x.Args[i].(*syntax.Lambda); lambda && !want.Flex().NonNull().IsFunc() {
-			arg = noWant
-		}
-		t := c.argValue(&x.Args[i], arg, nil)
-		if want != noWant && t.K != types.Invalid && !c.subtype(t, want) {
-			c.errorf(x.Args[i].Pos(), "ARGUMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", t, want)
-		}
+		c.mappedArg(x, i, want)
 	}
 }
 
@@ -2458,6 +2475,43 @@ func excessArg(x *syntax.Call, cands []callee) (int, bool) {
 		return -1, false
 	}
 	return excess, vararg && excess == last
+}
+
+// nonVarargSpreads returns the arguments of call x that a candidate
+// takes, once they aren't spread, by parameters that aren't varargs:
+// f(*1, "2") for f(x: Int, vararg a: String).
+func nonVarargSpreads(x *syntax.Call, cands []callee) []int {
+	if !slices.ContainsFunc(x.Args, isSpread) {
+		return nil
+	}
+	plain := *x
+	plain.Args = make([]syntax.Expr, len(x.Args))
+	for i, a := range x.Args {
+		if s, ok := a.(*syntax.Spread); ok {
+			a = s.X
+		}
+		plain.Args[i] = a
+	}
+	for _, cl := range cands {
+		amap, ok := mapArgs(cl.f, &plain)
+		if !ok {
+			continue
+		}
+		var drop []int
+		for i, a := range x.Args {
+			j := i
+			if amap != nil {
+				j = amap[i]
+			}
+			if isSpread(a) && j >= 0 && j < len(cl.f.Params) && !cl.f.Params[j].Vararg {
+				drop = append(drop, i)
+			}
+		}
+		if len(drop) > 0 {
+			return drop
+		}
+	}
+	return nil
 }
 
 // spreadMisplaced reports whether a call spreads an array where none of
@@ -3701,9 +3755,16 @@ func (c *Checker) argAssignable(from, want types.Type, x *syntax.Call, cl *calle
 }
 
 func projectedOut(x *syntax.Call, cl *callee, i int, want types.Type) string {
-	if m, ok := x.Fun.(*syntax.Member); ok && want.K == types.Nothing && !want.N && i < len(x.Args) && projectedCall(m.X, x.Args) {
+	var recv syntax.Expr
+	if m, ok := x.Fun.(*syntax.Member); ok {
+		recv = m.X
+	} else if cl.f != nil && cl.f.Name == "invoke" && x.Fun.Type().IsFunc() {
+		recv = x.Fun // f(1) of a Function1<*, *> f: f.invoke(1)
+	}
+	if recv != nil && want.K == types.Nothing && !want.N && i < len(x.Args) && projectedCall(recv, x.Args) {
 		if _, null := x.Args[i].(*syntax.NullLit); !null {
-			if p := cl.param(i); p != nil && p.Type.IsParam() {
+			if p := cl.param(i); p != nil && (p.Type.IsParam() || p.Vararg && !isSpread(x.Args[i]) && types.VarargElem(p.Type).IsParam()) {
+				// Or an element of a vararg of the type parameter's.
 				return "MEMBER_PROJECTED_OUT"
 			}
 		}

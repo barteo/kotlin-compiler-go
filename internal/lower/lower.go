@@ -87,7 +87,8 @@ type WhenSubject struct{ When *syntax.When }
 type bailout struct{}
 
 type lowerer struct {
-	typeArgDepth int // how deep in type arguments the type being lowered is
+	deadLabels   map[any][]string // see syntax.ResolveReturnLabels
+	typeArgDepth int              // how deep in type arguments the type being lowered is
 	s            *psi.Snapshot
 	src          string
 	path         string
@@ -108,7 +109,11 @@ type lowerer struct {
 	annotated map[any][]syntax.Annotation
 	// propTypeArgs are File.PropTypeArgs.
 	propTypeArgs map[syntax.Expr]syntax.Pos
-	anonFuns     int
+	// qualTypeArgs are File.QualifierTypeArgs.
+	qualTypeArgs map[syntax.Expr]syntax.Pos
+	// missingOps are File.MissingOperands.
+	missingOps map[syntax.Expr]bool
+	anonFuns   int
 
 	// hoisted are the ANNOTATED_EXPRESSIONs whose annotations were
 	// lowered as their statement's.
@@ -244,6 +249,9 @@ func lowerFile(s *psi.Snapshot, recovering, signatures bool) (*syntax.File, *Pro
 	f.SuppressDSL = l.suppressDSL
 	f.Annotated = l.annotated
 	f.PropTypeArgs = l.propTypeArgs
+	f.QualifierTypeArgs = l.qualTypeArgs
+	f.MissingOperands = l.missingOps
+	syntax.ResolveReturnLabels(f, l.deadLabels)
 	syntax.FinishFile(f, l.path)
 	return f, &Provenance{l.prov, l.annots, l.negated}, l.errs
 }
@@ -369,7 +377,7 @@ func (l *lowerer) syntaxError(n psi.NodeRef) {
 	i := sort.Search(len(l.errorIDs), func(i int) bool { return l.errorIDs[i] >= lo })
 	for ; i < len(l.errorIDs) && l.errorIDs[i] < hi; i++ {
 		e := l.s.Node(l.errorIDs[i])
-		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || emptySelector(e) || missingRParen(e) || errorCallee(e) || namelessFun(e.Parent()) && !prev(e).Valid() && !first(e).Valid()) {
+		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || emptyIndex(e) || emptySelector(e) || missingRParen(e) || errorCallee(e) || namelessFun(e.Parent()) && !prev(e).Valid() && !first(e).Valid()) {
 			continue
 		}
 		l.failSyntax(e)
@@ -385,6 +393,54 @@ func missingRange(e psi.NodeRef) bool {
 		return p.Parent().NumericKind() == psi.KindFOR && !next(e).Valid() && !prev(e).Valid() && inertError(e)
 	}
 	return p.NumericKind() == psi.KindFOR && !has(p, psi.KindLOOP_RANGE) && inertError(e)
+}
+
+// emptyIndex reports whether the psi node e is an empty error element
+// among the indices of an indexing expression, a[i, , j], which FIR
+// drops, unless it is the last one, a[i, ], which cuts the call short;
+// not a missing bracket, a[i.
+func emptyIndex(e psi.NodeRef) bool {
+	if e.NumericKind() != psi.KindERROR_ELEMENT || first(e).Valid() || e.Parent().NumericKind() != psi.KindINDICES {
+		return false
+	}
+	k := prev(e).NumericKind()
+	return k == psi.KindCOMMA || k == psi.KindLBRACKET
+}
+
+// missingTargetColon reports whether the psi error element e is where
+// the colon after an annotation's use-site target is missing, @file A or
+// @file @A, which FIR takes as @file:A.
+func missingTargetColon(e psi.NodeRef) bool {
+	if e.NumericKind() != psi.KindERROR_ELEMENT || e.Parent().NumericKind() != psi.KindANNOTATION_ENTRY || prev(e).NumericKind() != psi.KindANNOTATION_TARGET {
+		return false
+	}
+	c := first(e)
+	return !c.Valid() || c.NumericKind() == psi.KindAT && !next(c).Valid()
+}
+
+// missingOperand reports whether the psi node e is an error element
+// where an operand of a binary operator is missing, a + or ~/ b: empty or
+// a stray token, which FIR keeps the operator with.
+func missingOperand(e psi.NodeRef) bool {
+	if e.NumericKind() != psi.KindERROR_ELEMENT || e.Parent().NumericKind() != psi.KindBINARY_EXPRESSION {
+		return false
+	}
+	c := first(e)
+	return !c.Valid() || c.IsLeaf() && !next(c).Valid()
+}
+
+// whenEntryError reports whether the psi error element e is one that
+// FIR keeps a when entry with: a stray comma between its conditions,
+// a, , b, or its missing arrow, is A, is B with nothing after; the entry's
+// lowering skips the one and gives the other an invalid body.
+func whenEntryError(e psi.NodeRef) bool {
+	if e.NumericKind() != psi.KindERROR_ELEMENT || e.Parent().NumericKind() != psi.KindWHEN_ENTRY {
+		return false
+	}
+	if c := first(e); c.Valid() {
+		return c.NumericKind() == psi.KindCOMMA && !next(c).Valid()
+	}
+	return !next(e).Valid() && !has(e.Parent(), psi.KindARROW)
 }
 
 // emptyArgument reports whether the psi node e is an empty error element

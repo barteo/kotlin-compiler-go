@@ -58,6 +58,12 @@ type compiler struct {
 	// annotations is the JetBrains annotations jar, which the test
 	// infrastructure puts on every module's class path, if set.
 	annotations string
+	// minimalStdlib is the minimal standard library that a diagnostics
+	// test without WITH_STDLIB compiles against (see writeMinimalStdlib).
+	minimalStdlib string
+	// annotationsJVM is kotlin-annotations-jvm.jar, which a test with
+	// WITH_KOTLIN_JVM_ANNOTATIONS compiles against, if set.
+	annotationsJVM string
 	// checkerSets is set to enable kotlinc's extra and experimental
 	// checkers as the diagnostics tests' infrastructure does: see
 	// checkerFlags.
@@ -66,9 +72,15 @@ type compiler struct {
 
 // libraries says which of the libraries a test compiles against.
 type libraries struct {
-	stdlib  bool // the standard library and kotlin-test
-	reflect bool
-	optIns  []string // the opt-ins the test infrastructure gives it
+	stdlib bool // the standard library and kotlin-test
+	// minimal is set for the minimal standard library instead of
+	// stdlib's (see writeMinimalStdlib).
+	minimal bool
+	// annotationsJVM is set for kotlin-annotations-jvm
+	// (WITH_KOTLIN_JVM_ANNOTATIONS).
+	annotationsJVM bool
+	reflect        bool
+	optIns         []string // the opt-ins the test infrastructure gives it
 }
 
 // compile writes the test's files and extra into dir and compiles them.
@@ -108,8 +120,14 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 		if c.annotations != "" {
 			cp = append(cp, c.annotations)
 		}
-		if libs.stdlib {
+		switch {
+		case libs.minimal:
+			cp = append(cp, c.minimalStdlib)
+		case libs.stdlib:
 			cp = append(cp, c.libs...)
+		}
+		if libs.annotationsJVM && c.annotationsJVM != "" {
+			cp = append(cp, c.annotationsJVM)
 		}
 		if libs.reflect {
 			cp = append(cp, c.reflect)

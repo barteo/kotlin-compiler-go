@@ -361,7 +361,10 @@ Java classes directly for the rest. Also:
   types are the standard library's.
 
 - Ranges work only in `for` loops and `in` checks; they aren't values
-  (`val r = 1..10` needs `IntRange`).
+  (`val r = 1..10` needs `IntRange`). With a library that has the range
+  classes but not the `until` extension (`kotlinc`'s minimal test
+  library), `a..<b` as a value is `a..(b - 1)`, which differs for a `b`
+  of `MIN_VALUE`.
 - `X::class` isn't a `KClass`; `X::class.java` works.
 - Suspend functions and coroutines aren't available.
 - Programs that use function types need the interfaces `kc` writes to

@@ -52,6 +52,7 @@ func main() {
 	reflectJar := flag.String("reflect", "", "kotlin-reflect.jar")
 	kotlinTest := flag.String("test", "", "kotlin-test.jar, which the box tests' kotlin.test functions are in")
 	annotations := flag.String("annotations", "", "annotations-13.0.jar, the JetBrains annotations (org.jetbrains.annotations), which the test infrastructure puts on every test's class path")
+	annotationsJVM := flag.String("annotations-jvm", "", "kotlin-annotations-jvm.jar, which the diagnostics tests with WITH_KOTLIN_JVM_ANNOTATIONS compile against")
 	java := flag.String("java", "java", "the java command")
 	javac := flag.String("javac", "javac", "the javac command")
 	out := flag.String("o", "", "the Markdown report to write")
@@ -92,7 +93,7 @@ func main() {
 	if *kotlinTest != "" {
 		libs = append(libs, *kotlinTest)
 	}
-	comp := &compiler{kc: *kc, kotlinc: *kotlinc, javac: *javac, libs: libs, reflect: *reflectJar, annotations: *annotations, timeout: 2 * time.Minute,
+	comp := &compiler{kc: *kc, kotlinc: *kotlinc, javac: *javac, libs: libs, reflect: *reflectJar, annotations: *annotations, annotationsJVM: *annotationsJVM, timeout: 2 * time.Minute,
 		checkerSets: *mode == "diagnostics"}
 	if *serve && *kotlinc == "" {
 		comp.servers = newKcPool(*kc, *jobs)
@@ -209,6 +210,10 @@ func main() {
 	case "diagnostics":
 		c := &diagConfig{kotlin: *kotlin, suite: suite, work: *work, jobs: *jobs, keep: *keep, comp: comp, strayErrs: *strayErrs, marks: *marksOut, strayWarns: *strayWarns}
 		if c.stdlibOnly, c.stdlibOnlyPackages, err = stdlibOnlyNames(*stdlib); err != nil {
+			log.Fatal(err)
+		}
+		comp.minimalStdlib = filepath.Join(*work, "minimal-stdlib.jar")
+		if _, err := writeMinimalStdlib(*stdlib, comp.minimalStdlib); err != nil {
 			log.Fatal(err)
 		}
 		if rs, report, err = runDiagnostics(c, tests, *tag); err != nil {

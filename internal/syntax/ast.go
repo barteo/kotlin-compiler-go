@@ -73,6 +73,17 @@ type File struct {
 	// are read as the name is, and the type arguments reported
 	// (EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS).
 	PropTypeArgs map[Expr]Pos
+	// QualifierTypeArgs are, in a file with syntax errors, the names
+	// written with type arguments but without a call before a dot,
+	// C<Int>.Companion, by the position of their type arguments: as
+	// kotlinc, the name is a class qualifier that has them, through which
+	// a member is unresolved and a nested class is reported.
+	QualifierTypeArgs map[Expr]Pos
+	// MissingOperands are, in a file with syntax errors, the operands
+	// of binary operators that are missing, a + or / b, each an
+	// expression of no type (see Invalid): as kotlinc, an operator whose
+	// left operand is missing is unresolved.
+	MissingOperands map[Expr]bool
 	// Arities is set by the checker: bit n is set if the file uses
 	// function types with n parameters.
 	Arities uint32
@@ -2008,6 +2019,10 @@ type Jump struct {
 	Kind  Kind
 	X     Expr   // return value, or the exception thrown
 	Label string // return@label, break@label, continue@label
+	// LabelKind says, of return@label, what the parser found the label
+	// to name around it: the checker reports a label it can't return to
+	// by it.
+	LabelKind LabelKind
 	// Lambda is set by the checker on a return from a lambda,
 	// return@label: the lambda it leaves.
 	Lambda *Lambda

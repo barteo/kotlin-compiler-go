@@ -24,6 +24,9 @@ type parser struct {
 	// ltParen is set on x < (... > ...), a comparison kotlinc's parser
 	// may take for type arguments: see File.AmbiguousLT.
 	ltParen bool
+	// deadLabels are the labels of statements and expressions that nothing
+	// can return to, L@ val x = e or L@ run { }, by the node they label.
+	deadLabels map[any][]string
 	// noTrailing is set while parsing a delegate in a class header, where a
 	// brace starts the class body rather than a trailing lambda.
 	noTrailing bool
@@ -93,6 +96,7 @@ func Parse(path, src string) (f *File, errs []*Error) {
 	f.SuppressDSL = p.suppressDSL
 	f.Annotated = p.annotated
 	f.AmbiguousLT = p.ltParen
+	ResolveReturnLabels(f, p.deadLabels)
 	FinishFile(f, path)
 	return f, nil
 }
@@ -114,6 +118,7 @@ func ParseAll(path, src string) (*File, []*Error) {
 	f.SuppressShadowed = p.suppressShadowed
 	f.SuppressDSL = p.suppressDSL
 	f.Annotated = p.annotated
+	ResolveReturnLabels(f, p.deadLabels)
 	FinishFile(f, path)
 	return f, p.errs
 }
@@ -2430,7 +2435,7 @@ func ParseAnnotationArg(path string, arg *AnnotationArg) (elems []Expr, array bo
 			elems, err = nil, p.err
 		}
 	}()
-	if p.at(LBRACK) {
+	if p.at(LBRACK) && p.wholeArg(p.matching(p.i)) {
 		array = true
 		p.next()
 		for !p.at(RBRACK) {
@@ -2453,6 +2458,13 @@ func ParseAnnotationArg(path string, arg *AnnotationArg) (elems []Expr, array bo
 		p.unexpected("the end of the argument")
 	}
 	return elems, array, nil
+}
+
+// wholeArg reports whether the bracket that closes at j ends an
+// annotation's argument: [a, b] is an array literal, [a] == [b] an
+// expression of array literals. An unclosed one is an array literal too.
+func (p *parser) wholeArg(j int) bool {
+	return j+1 >= len(p.toks) || p.toks[j].Kind == EOF || p.toks[j+1].Kind == EOF
 }
 
 // annotationEnd returns the index of the token after the annotation at j,
@@ -2667,7 +2679,9 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 			// A label on a declaration has no effect: L@ val x = e.
 			p.next()
 			p.skipNL()
-			return p.parseStmt()
+			st := p.parseStmt()
+			p.deadLabel(st, t.Text)
+			return st
 		case FUN:
 			// A labeled local function, L@ fun f() { ... }, whose body can
 			// return@L, as return@f.
@@ -3396,6 +3410,8 @@ func (p *parser) parsePrimary() Expr {
 		x := p.parsePrefix()
 		if l, ok := x.(*Lambda); ok && l.Label == "" {
 			l.Label = t.Text
+		} else {
+			p.deadLabel(x, t.Text)
 		}
 		return x
 	}

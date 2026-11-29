@@ -529,7 +529,7 @@ func (c *Checker) publicInline(d *syntax.FunDecl, cls *types.ClassSym) {
 		}
 		if m.Visibility == syntax.Private || m.Visibility == syntax.Internal {
 			diag := "NON_PUBLIC_CALL_FROM_PUBLIC_INLINE"
-			if what == "function" && m.Inline {
+			if (what == "function" || what == "property") && m.Inline {
 				diag = "NON_PUBLIC_INLINE_CALL_FROM_PUBLIC_INLINE"
 			}
 			c.errorf(p, diag, "public-API inline function cannot access non-public-API %s '%s'", what, name)
@@ -541,7 +541,14 @@ func (c *Checker) publicInline(d *syntax.FunDecl, cls *types.ClassSym) {
 		if v.Owner != nil && localType(types.ClassType(v.Owner)) {
 			return
 		}
-		report(p, "property", v.Name, varModifiers(v))
+		m := varModifiers(v)
+		if d, ok := v.Decl.(*syntax.PropDecl); ok && (d.InlineGetter || d.InlineSetter) {
+			// One with an inline accessor is an inline call too.
+			inl := *m
+			inl.Inline = true
+			m = &inl
+		}
+		report(p, "property", v.Name, m)
 		if v.Owner == nil || c.hasErrorAt(p, "public-API inline") {
 			return
 		}
