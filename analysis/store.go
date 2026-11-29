@@ -59,6 +59,7 @@ type factExtra struct {
 	returnTarget, receiverTarget *ElementID
 	implicitReceiver             *ElementID
 	delegatedCalls, accessors    []*callRec
+	operatorCalls                []*callRec
 }
 
 // callRec is a stored Call: its callee's signature, a Call whose fields
@@ -97,6 +98,7 @@ func (ff *fileFacts) find(node psi.NodeID) (int, bool) {
 type view struct {
 	call                      Call
 	accessors, delegatedCalls []Call
+	operatorCalls             []Call
 }
 
 // load sets *f to the ith fact, sharing the stored values: neither f nor
@@ -111,6 +113,7 @@ func (ff *fileFacts) load(i int, f *Fact, v *view) {
 	if x != nil {
 		f.Accessors = loadCalls(x.accessors, &v.accessors)
 		f.DelegatedCalls = loadCalls(x.delegatedCalls, &v.delegatedCalls)
+		f.OperatorCalls = loadCalls(x.operatorCalls, &v.operatorCalls)
 	}
 }
 
@@ -153,6 +156,7 @@ func (ff *fileFacts) fact(i int) Fact {
 	if x != nil {
 		f.Accessors = copyRecs(x.accessors)
 		f.DelegatedCalls = copyRecs(x.delegatedCalls)
+		f.OperatorCalls = copyRecs(x.operatorCalls)
 	}
 	return f
 }
@@ -248,6 +252,7 @@ func (ff *fileFacts) set(i int, f *Fact, st *store) {
 		lambdaReceiver:   st.types.canon(f.LambdaReceiver), delegateType: st.types.canon(f.DelegateType),
 		returnTarget: f.ReturnTarget, receiverTarget: f.ReceiverTarget, implicitReceiver: f.ImplicitReceiver,
 		delegatedCalls: st.callList(f.DelegatedCalls), accessors: st.callList(f.Accessors),
+		operatorCalls: st.callList(f.OperatorCalls),
 	}
 	switch old := ff.facts[i].extra; {
 	case old != 0:
@@ -264,7 +269,8 @@ func (ff *fileFacts) set(i int, f *Fact, st *store) {
 func (x *factExtra) isZero() bool {
 	return x.builtin == "" && x.importableName == "" && x.pkg == "" && x.when == nil && x.nonNullLeftSubtypeRight == nil &&
 		x.deprecated == nil && x.lambdaParameters == nil && x.lambdaReceiver == nil && x.delegateType == nil &&
-		x.returnTarget == nil && x.receiverTarget == nil && x.implicitReceiver == nil && x.delegatedCalls == nil && x.accessors == nil
+		x.returnTarget == nil && x.receiverTarget == nil && x.implicitReceiver == nil && x.delegatedCalls == nil && x.accessors == nil &&
+		x.operatorCalls == nil
 }
 
 func (st *store) callList(cs []Call) []*callRec {
@@ -382,6 +388,7 @@ func copyCallShape(c Call) Call {
 
 func hashCall(h *maphash.Hash, c *Call) {
 	h.WriteString(c.Name)
+	h.WriteString(c.OwnerClassID)
 	if c.Declaration != nil {
 		writeID(h, *c.Declaration)
 	}
@@ -407,6 +414,7 @@ func sameCall(a, b *Call) bool {
 		a.ReturnType != b.ReturnType || a.DeclaredReturnType != b.DeclaredReturnType || a.TypeParameters != b.TypeParameters ||
 		a.Suspend != b.Suspend || a.Inline != b.Inline || a.Operator != b.Operator || a.FromJava != b.FromJava ||
 		a.StableNames != b.StableNames || a.ValueInvocation != b.ValueInvocation ||
+		a.OwnerClassID != b.OwnerClassID || a.Substituted != b.Substituted ||
 		!sameSlice(a.ParameterNames, b.ParameterNames) || !sameSlice(a.Varargs, b.Varargs) || !sameSlice(a.ArgumentMapping, b.ArgumentMapping) ||
 		!sameSlice(a.TypeParameterNames, b.TypeParameterNames) || !sameSlice(a.Annotations, b.Annotations) ||
 		!sameSlice(a.OwnerAnnotations, b.OwnerAnnotations) || !sameSlice(a.PackageAnnotations, b.PackageAnnotations) ||
@@ -434,6 +442,7 @@ func sameCall(a, b *Call) bool {
 func sameInterned(a, b *Type) bool {
 	return a.Name == b.Name && a.Nullable == b.Nullable && a.MarkedNullable == b.MarkedNullable && a.Platform == b.Platform &&
 		a.Parameter == b.Parameter && a.ParameterOwner == b.ParameterOwner && a.SAM == b.SAM && a.Suspend == b.Suspend &&
+		a.ClassID == b.ClassID && a.Receiver == b.Receiver &&
 		a.Projection == b.Projection && sameArray(a.Arguments, b.Arguments) && sameArray(a.Supertypes, b.Supertypes)
 }
 

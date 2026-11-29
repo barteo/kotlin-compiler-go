@@ -710,6 +710,9 @@ func factIDs(f *Fact, fn func(*ElementID)) {
 	for i := range f.Accessors {
 		callIDs(&f.Accessors[i], fn)
 	}
+	for i := range f.OperatorCalls {
+		callIDs(&f.OperatorCalls[i], fn)
+	}
 }
 
 // symbolIDs calls fn with each element s refers to.

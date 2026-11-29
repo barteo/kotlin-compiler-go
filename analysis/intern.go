@@ -20,6 +20,7 @@ type typeTable struct {
 // identity (types that differ only there are kept apart).
 type typeKey struct {
 	name, projection string
+	classID          string
 	flags            uint16
 	owner            ElementID
 	args             string
@@ -37,6 +38,7 @@ const (
 	tOwner
 	tArgs   // Arguments isn't nil
 	tSupers // Supertypes isn't nil
+	tReceiver
 )
 
 func newTypeTable() *typeTable {
@@ -46,9 +48,9 @@ func newTypeTable() *typeTable {
 // make returns the interned type of base, which has no Arguments, with
 // args as its arguments: interned types, or nil for none.
 func (tt *typeTable) make(base Type, args []*Type) *Type {
-	k := typeKey{name: base.Name, projection: base.Projection, supers: unsafe.SliceData(base.Supertypes), nsupers: len(base.Supertypes)}
+	k := typeKey{name: base.Name, projection: base.Projection, classID: base.ClassID, supers: unsafe.SliceData(base.Supertypes), nsupers: len(base.Supertypes)}
 	for i, b := range []bool{base.Nullable, base.MarkedNullable, base.Platform, base.Parameter, base.SAM, base.Suspend,
-		base.ParameterOwner != nil, args != nil, base.Supertypes != nil} {
+		base.ParameterOwner != nil, args != nil, base.Supertypes != nil, base.Receiver} {
 		if b {
 			k.flags |= 1 << i
 		}
@@ -61,7 +63,7 @@ func (tt *typeTable) make(base Type, args []*Type) *Type {
 		for _, a := range args {
 			tt.buf = binary.LittleEndian.AppendUint32(tt.buf, tt.ids[a])
 		}
-		if t, ok := tt.m[typeKey{name: k.name, projection: k.projection, flags: k.flags, owner: k.owner, args: unsafe.String(unsafe.SliceData(tt.buf), len(tt.buf)), supers: k.supers, nsupers: k.nsupers}]; ok {
+		if t, ok := tt.m[typeKey{name: k.name, projection: k.projection, classID: k.classID, flags: k.flags, owner: k.owner, args: unsafe.String(unsafe.SliceData(tt.buf), len(tt.buf)), supers: k.supers, nsupers: k.nsupers}]; ok {
 			return t
 		}
 		k.args = string(tt.buf)
