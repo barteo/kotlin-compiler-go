@@ -468,6 +468,36 @@ fun <R, T : Any> use(x: String?, r: R, t: T, f: Foo<R, R>) {
 }
 `, []string{"6:CANNOT_INFER_PARAMETER_TYPE", "6:ARGUMENT_TYPE_MISMATCH", "7:CANNOT_INFER_PARAMETER_TYPE", "7:ARGUMENT_TYPE_MISMATCH",
 			"9:CANNOT_INFER_PARAMETER_TYPE", "9:CANNOT_INFER_PARAMETER_TYPE", "9:ARGUMENT_TYPE_MISMATCH"}},
+		{"the least bad of several inapplicable candidates", `
+fun foo(x: String) {}
+fun foo(x: Int) {}
+fun <T : Number> gen(x: T) {}
+fun <T : CharSequence> gen(x: List<T>) {}
+fun bar(a: Any) {}
+fun bar(a: Int) {}
+fun baz() {}
+fun baz(s: Int) {}
+fun test(n: Int?) {
+    foo(n)
+    gen(n)
+    bar(1, 2)
+    bar()
+    baz(1, 2)
+}
+`, []string{"11:ARGUMENT_TYPE_MISMATCH", "12:NONE_APPLICABLE", "13:TOO_MANY_ARGUMENTS", "14:NONE_APPLICABLE", "14:NO_VALUE_FOR_PARAMETER",
+			"15:NONE_APPLICABLE"}},
+		{"inapplicable candidates by their declared parameter types", `
+class In<in T> {
+    fun f(t: T) {}
+    fun f(t: Int) = t
+}
+class A<T1, T2> {
+    constructor(x: T1, y: T2)
+    constructor(x: T1, y: Int) : this(x, "")
+    constructor(x: T1, y: T2, z: String) : this(y, x)
+}
+fun test(x: In<*>) = x.f("1")
+`, []string{"8:ARGUMENT_TYPE_MISMATCH", "9:ARGUMENT_TYPE_MISMATCH", "9:ARGUMENT_TYPE_MISMATCH", "11:NONE_APPLICABLE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)

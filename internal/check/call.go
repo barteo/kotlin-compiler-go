@@ -1488,6 +1488,12 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		if best == nil && len(match) > 1 {
 			best = c.byLambdaResult(x, match)
 		}
+		if best == nil && len(match) == 0 {
+			if best = c.failedBest(cs, x, ts, partials); best != nil {
+				// Its errors, as a single candidate's.
+				c.constrain(best, x, ts, partials, false)
+			}
+		}
 		if best == nil {
 			names := make([]string, len(ts))
 			for i, t := range ts {
@@ -2442,7 +2448,16 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee) {
 	}
 	switch {
 	case len(cands) > 1:
+		if cl := c.arityBest(x, cands); cl != nil {
+			c.arityError(x, name, []callee{*cl})
+			return
+		}
 		report(x.P, "NONE_APPLICABLE")
+		// As K2's NONE_APPLICABLE, the errors every candidate has are
+		// the call's too: bar() of bar(a: Any) and bar(a: Int).
+		for _, p := range sharedMissing(x, cands) {
+			c.errorf(x.P, "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", p)
+		}
 	case excess < 0:
 		report(x.P, "NO_VALUE_FOR_PARAMETER")
 		if x.Names == nil && len(x.TypeArgs) == 0 {
@@ -2469,6 +2484,77 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee) {
 		return
 	}
 	c.args(x, nil)
+}
+
+// positionalArgs reports whether call x passes its arguments by their
+// positions alone, which arityBest and sharedMissing map to its
+// candidates' parameters.
+func positionalArgs(x *syntax.Call) bool {
+	return x.Names == nil && !x.Recv && !x.Trailing() && !slices.ContainsFunc(x.Args, isSpread)
+}
+
+// arityBest returns the candidate whose errors a call none of the plain
+// candidates cands take as many arguments of reports, if there is one, as
+// K2's reduceCandidates: the most specific by the parameters the
+// arguments map to, where all map as many. bar(1, 2) of bar(a: Any) and
+// bar(a: Int) is bar(Int)'s TOO_MANY_ARGUMENTS.
+func (c *Checker) arityBest(x *syntax.Call, cands []callee) *callee {
+	if !positionalArgs(x) {
+		return nil
+	}
+	m := -1
+	for _, cl := range cands {
+		if len(cl.tparams) > 0 || cl.usesVararg() || cl.f.Hidden {
+			return nil
+		}
+		n := min(len(x.Args), len(cl.f.Params))
+		if m >= 0 && n != m {
+			return nil
+		}
+		m = n
+	}
+	var best *callee
+	for k := range cands {
+		f := &cands[k]
+		maximal := true
+		for _, g := range cands {
+			for i := range m {
+				if !c.subtype(f.f.Params[i].Type, g.f.Params[i].Type) {
+					maximal = false
+				}
+			}
+		}
+		if maximal {
+			if best != nil {
+				return nil
+			}
+			best = f
+		}
+	}
+	return best
+}
+
+// sharedMissing returns the names of the parameters that every one of
+// the candidates of call x lacks an argument for.
+func sharedMissing(x *syntax.Call, cands []callee) []string {
+	if !positionalArgs(x) {
+		return nil
+	}
+	var shared []string
+	for k, cl := range cands {
+		var missing []string
+		for _, p := range cl.f.Params[min(len(x.Args), len(cl.f.Params)):] {
+			if !p.Default && !p.Vararg {
+				missing = append(missing, p.Name)
+			}
+		}
+		if k == 0 {
+			shared = missing
+		} else {
+			shared = slices.DeleteFunc(shared, func(n string) bool { return !slices.Contains(missing, n) })
+		}
+	}
+	return shared
 }
 
 // partialArgs checks the arguments of call x, too few for f, against the
@@ -2685,6 +2771,19 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 		if i := preferred(len(maximal), x.Args, func(i int) *callee { return maximal[i] }); i >= 0 {
 			best = maximal[i]
 		}
+		if best == nil && len(match) == 0 {
+			if best = c.plainFailedBest(x, cs, ts); best != nil {
+				// Its errors, as a single candidate's.
+				for i, t := range ts {
+					if ch, ok := x.Args[i].(*syntax.Checked); !ok || ch.SAM == nil {
+						c.argAssignable(t, best.argType(i, x.Args), x, best, i)
+					}
+				}
+				if best.ext.K != types.Invalid {
+					c.assignable(best.ext, best.f.Recv, x.Fun.Pos(), "UNRESOLVED_REFERENCE_WRONG_RECEIVER")
+				}
+			}
+		}
 		if best == nil {
 			names := make([]string, len(ts))
 			for i, t := range ts {
@@ -2730,6 +2829,174 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 		return f.Owner.This()
 	}
 	return f.Ret
+}
+
+// nullableArgs returns ts with the nullable types made non-null, other
+// than null's, and whether there were any: a candidate that takes these
+// fails only by its arguments' nullability, which K2 ranks as UNSAFE_CALL,
+// above other mismatches (ArgumentTypeMismatch's isMismatchDueToNullability).
+func nullableArgs(ts []types.Type) ([]types.Type, bool) {
+	var out []types.Type
+	for i, t := range ts {
+		if t.N && t.K != types.Nothing && t.K != types.Invalid {
+			if out == nil {
+				out = slices.Clone(ts)
+			}
+			out[i] = t.NonNull()
+		}
+	}
+	return out, out != nil
+}
+
+// plainFailedBest returns the candidate whose errors a call none of the
+// plain candidates cs take reports, if there is one, as K2's
+// reduceCandidates: of the candidates grouped by their worst failure, the
+// least bad group's most specific. Those that take the arguments but for
+// their nullability are better than those that don't take the arguments,
+// which are better than those that don't take the receiver: foo(nullX) of
+// foo(String) and foo(Int) is foo(Int)'s argument mismatch, not
+// NONE_APPLICABLE.
+func (c *Checker) plainFailedBest(x *syntax.Call, cs []callee, ts []types.Type) *callee {
+	args := x.Args
+	var group []*callee
+	if nn, ok := nullableArgs(ts); ok {
+		group = c.plainApplicable(cs, args, nn, false)
+	}
+	if len(group) == 0 {
+		for k := range cs {
+			if cl := &cs[k]; cl.ext.K == types.Invalid || c.subtype(cl.ext, cl.f.Recv) {
+				group = append(group, cl)
+			}
+		}
+	}
+	if len(group) == 0 {
+		for k := range cs {
+			group = append(group, &cs[k])
+		}
+	}
+	if len(group) > 1 && slices.ContainsFunc(group, func(cl *callee) bool { return capturedParam(x, cl, cl.argType) }) {
+		return nil
+	}
+	var maximal *callee
+	for _, cl := range group {
+		if c.plainMostSpecific(cl, group, args, ts) {
+			if maximal != nil {
+				maximal = nil
+				break
+			}
+			maximal = cl
+		}
+	}
+	if maximal == nil && len(group) > 1 && !slices.ContainsFunc(group, func(cl *callee) bool { return cl.given == nil }) {
+		// A delegation call's constructors, this(x, "") of
+		// constructor(x: T1, y: T2) and constructor(x: T1, y: Int), whose
+		// class's type parameters the call is given: K2 compares them as
+		// the constructors' own, so the second is more specific.
+		for _, cl := range group {
+			if !slices.ContainsFunc(group, func(g *callee) bool { return !c.declaredMoreSpecific(cl, g, args) }) {
+				if maximal != nil {
+					return nil
+				}
+				maximal = cl
+			}
+		}
+	}
+	return maximal
+}
+
+// failedBest is plainFailedBest of generic candidates.
+func (c *Checker) failedBest(cs []*candidate, x *syntax.Call, ts []types.Type, partials []*system) *candidate {
+	var group []*candidate
+	for _, cd := range cs {
+		// Only of parameters of proper types: an Int? for a T : Number
+		// fails by the bound, which is K2's constraint error, not an
+		// argument's mismatch.
+		proper := slices.Clone(ts)
+		for i, p := range cd.params {
+			if p.HasVars() {
+				proper[i] = types.InvalidType
+			}
+		}
+		if nn, ok := nullableArgs(proper); ok {
+			for i, t := range nn {
+				if t.K == types.Invalid {
+					nn[i] = ts[i]
+				}
+			}
+			if len(c.applicable([]*candidate{cd}, x, nn, partials, false)) > 0 {
+				group = append(group, cd)
+			}
+		}
+	}
+	if len(group) == 0 {
+		for _, cd := range cs {
+			if !c.recvFails(cd, x) {
+				group = append(group, cd)
+			}
+		}
+	}
+	if len(group) == 0 {
+		group = cs
+	}
+	if len(group) > 1 && slices.ContainsFunc(group, func(cd *candidate) bool {
+		return capturedParam(x, &cd.callee, func(i int, _ []syntax.Expr) types.Type { return cd.params[i] })
+	}) {
+		return nil
+	}
+	var maximal *candidate
+	for _, cd := range group {
+		if c.mostSpecific(cd, group, x.Args) {
+			if maximal != nil {
+				return nil
+			}
+			maximal = cd
+		}
+	}
+	return maximal
+}
+
+// declaredMoreSpecific reports whether f's declared parameter types for
+// the arguments are at least as specific as g's, g's own and its given
+// type parameters taking any type.
+func (c *Checker) declaredMoreSpecific(f, g *callee, args []syntax.Expr) bool {
+	for i := range args {
+		fp, gp := f.argType(i, args), g.argType(i, args)
+		if gp.K == types.TypeParam && !gp.N {
+			if _, ok := g.given[gp.Param()]; ok || slices.Contains(g.tparams, gp.Param()) {
+				continue
+			}
+		}
+		if !c.subtype(fp, gp) {
+			return false
+		}
+	}
+	return true
+}
+
+// capturedParam reports whether candidate cl's parameter for an argument
+// of call x is Nothing, as a type parameter its receiver's projection
+// makes it: K2 compares the candidates by their declared parameter types,
+// where no other type is more or less specific than the class's type
+// parameter, so f("1") of an In<*> or an In<out String> is NONE_APPLICABLE
+// for f(t: T) and f(t: Int).
+func capturedParam(x *syntax.Call, cl *callee, param func(int, []syntax.Expr) types.Type) bool {
+	for i := range x.Args {
+		if p := param(i, x.Args); p.K == types.Nothing && !p.N {
+			return true
+		}
+	}
+	return false
+}
+
+// recvFails reports whether extension candidate cd can't take the
+// receiver of call x.
+func (c *Checker) recvFails(cd *candidate, x *syntax.Call) bool {
+	if cd.ext.K == types.Invalid {
+		return false
+	}
+	s := cd.sys.clone()
+	s.sub(c.platformRecv(x, cd.ext), cd.sub.ApplyIn(cd.f.Recv))
+	return !s.ok
 }
 
 func (c *Checker) plainApplicable(cs []callee, args []syntax.Expr, ts []types.Type, longLits bool) []*callee {
