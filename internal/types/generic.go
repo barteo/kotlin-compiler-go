@@ -600,21 +600,33 @@ func (s Subst) applyA(t Type, pos Variance, mode substMode) (Type, bool) {
 // one: a raw B's foo(Map<String, String>) takes a raw Map. As in K2, a
 // type with a generic method's own parameter isn't: <E> foo(ML<E>) still
 // takes an ML<E>.
+//
+// t is looked at first: a parameter of t that s doesn't replace by a raw
+// argument answers without looking through s, which an inference's
+// substitution, of all the variables fixed so far, would make quadratic
+// to fix them all (see system.complete).
 func (s Subst) erases(t Type) bool {
-	raw := false
-	for _, a := range s {
-		if a.Raw {
-			raw = true
-			break
-		}
-	}
-	return raw && !t.Has(func(u Type) bool {
+	raw, other := false, false
+	t.Has(func(u Type) bool {
 		if !u.IsParam() {
 			return false
 		}
-		a, ok := s[u.Param()]
-		return !ok || !a.Raw
+		if a, ok := s[u.Param()]; ok && a.Raw {
+			raw = true
+			return false
+		}
+		other = true
+		return true
 	})
+	if other || raw {
+		return !other
+	}
+	for _, a := range s {
+		if a.Raw {
+			return true
+		}
+	}
+	return false
 }
 
 // projected reports whether t is a parameter that s replaces by an out or
