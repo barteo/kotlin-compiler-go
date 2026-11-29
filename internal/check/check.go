@@ -599,8 +599,8 @@ type Checker struct {
 	// the value of another (see alias): a closure's assignment ends the
 	// alias where the closure runs, but not for kotlinc's smart casts of
 	// the var (see narrow.stale).
-	aliasVars map[*types.VarSym]bool
-	frameAssigns  map[varFrame][]types.Type
+	aliasVars    map[*types.VarSym]bool
+	frameAssigns map[varFrame][]types.Type
 	// classFrames are the frames of object expressions and local
 	// classes, with their declarations, and nullFrames whether such a
 	// class's code assigns null to a var it captures (see varStable).
