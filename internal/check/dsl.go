@@ -107,9 +107,21 @@ func (c *Checker) annotationMarkers(as []syntax.Annotation) []string {
 // declaredDslMarker reports whether annotation class a of the program is
 // declared @DslMarker, as a typealias may be resolved before a's own
 // annotations are.
+//
+// It reads only the names of a's annotations: a may be another file's,
+// whose worker sets their Class and Values as the bodies are checked in
+// parallel, so the annotations aren't copied.
 func declaredDslMarker(a *types.ClassSym) bool {
 	d, _ := a.Decl.(*syntax.ClassDecl)
-	return d != nil && slices.ContainsFunc(d.Annotations, func(m syntax.Annotation) bool { return m.Is("DslMarker") })
+	if d == nil {
+		return false
+	}
+	for i := range d.Annotations {
+		if d.Annotations[i].Is("DslMarker") {
+			return true
+		}
+	}
+	return false
 }
 
 // dslMarkers returns the names of the DSL markers of values of type t:

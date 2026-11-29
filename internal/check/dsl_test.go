@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -98,4 +99,53 @@ func TestDslMarkersAcrossChecks(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+// A DSL marker of the program is one when files checked in parallel use
+// it: its file's worker resolves the marker's own annotations, which
+// keep their classes, while the others read them to tell it is a marker.
+func TestDslMarkerInParallel(t *testing.T) {
+	lib, err := classpath.FindStdlib()
+	if err != nil {
+		t.Skip(err)
+	}
+	cp, err := classpath.Open("", []string{lib})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cp.Close()
+	const n, markers = 32, 8
+	var markerSrc, uses strings.Builder
+	for m := range markers {
+		fmt.Fprintf(&markerSrc, "@DslMarker\n@Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION, AnnotationTarget.PROPERTY)\nannotation class M%d\n", m)
+		fmt.Fprintf(&uses, "    @M%d val p%d = 1\n    @M%d fun f%d() {}\n", m, m, m, m)
+	}
+	for range 3 {
+		var fs []*syntax.File
+		for i := range n {
+			src := fmt.Sprintf("class C%d {\n%s}\n", i, uses.String())
+			if i == n/2 {
+				src = markerSrc.String()
+			}
+			f, errs := syntax.Parse(fmt.Sprintf("f%d.kt", i), src)
+			if len(errs) > 0 {
+				t.Fatal(errs[0])
+			}
+			fs = append(fs, f)
+		}
+		ds, err := CheckOptions(context.Background(), fs, NewLibrary(cp), 8, nil, Options{Warnings: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]bool{}
+		for _, d := range ds {
+			if d.Name != "DSL_MARKER_APPLIED_TO_WRONG_TARGET" {
+				t.Fatalf("%s:%d: %s", d.File, d.Pos.Line, d.Msg)
+			}
+			got[d.File] = true
+		}
+		if len(got) != n-1 {
+			t.Fatalf("DSL_MARKER_APPLIED_TO_WRONG_TARGET in %d files, want %d", len(got), n-1)
+		}
+	}
 }
