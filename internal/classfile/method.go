@@ -229,7 +229,7 @@ func NewMethodReader(data []byte) (*MethodReader, error) {
 		}
 		if string(name) == "RuntimeVisibleAnnotations" {
 			end := r.pos + size
-			k, err := kotlinMeta(r, p, &Info{})
+			k, err := kotlinMeta(r, p, nil)
 			if err != nil {
 				return nil, err
 			}

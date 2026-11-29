@@ -428,7 +428,7 @@ func TestRoundTrip(t *testing.T) {
 	classes := stdlibClasses(t)
 	var n, failed int
 	meta := func(h Header) *classfile.KotlinMeta {
-		return &classfile.KotlinMeta{K: h.K, MV: h.MV, XI: h.XI, D1: h.D1, D2: h.D2}
+		return &classfile.KotlinMeta{K: h.K, MV: h.MV, XI: h.XI, D1: mutf8(h.D1), D2: h.D2}
 	}
 	report := func(name string, a, b any) {
 		failed++
@@ -537,7 +537,7 @@ func TestEncodeD1(t *testing.T) {
 	for _, s := range d1 {
 		c.Utf8(s) // panics if the modified UTF-8 is over 65535 bytes
 	}
-	if got := Bytes(d1); !slices.Equal(got, b) {
+	if got := Bytes(mutf8(d1)); !slices.Equal(got, b) {
 		t.Errorf("decoded %d bytes, want the %d encoded", len(got), len(b))
 	}
 }
@@ -556,7 +556,7 @@ func TestContractEffects(t *testing.T) {
 		{Returns: ReturnsNull, Param: 1, Null: true},
 	}
 	h := WritePackage(&PackageData{Funcs: []*Function{f}})
-	p, err := ReadPackage(&classfile.KotlinMeta{K: h.K, MV: h.MV, XI: h.XI, D1: h.D1, D2: h.D2})
+	p, err := ReadPackage(&classfile.KotlinMeta{K: h.K, MV: h.MV, XI: h.XI, D1: mutf8(h.D1), D2: h.D2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -618,7 +618,7 @@ func TestTypeAliasAnnotations(t *testing.T) {
 	a := &TypeAlias{Flags: MakeFlags(true, Public, Final, 0), Name: "S", Underlying: str, Expanded: str,
 		Annotations: []*Annotation{{Class: "a/Marker"}, dep}}
 	h := WritePackage(&PackageData{Aliases: []*TypeAlias{a}})
-	p, err := ReadPackage(&classfile.KotlinMeta{K: h.K, MV: h.MV, XI: h.XI, D1: h.D1, D2: h.D2})
+	p, err := ReadPackage(&classfile.KotlinMeta{K: h.K, MV: h.MV, XI: h.XI, D1: mutf8(h.D1), D2: h.D2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -629,4 +629,24 @@ func TestTypeAliasAnnotations(t *testing.T) {
 	if !reflect.DeepEqual(as[0].Annotations, a.Annotations) {
 		t.Errorf("annotations decoded as %+v, want %+v", as[0].Annotations, a.Annotations)
 	}
+}
+
+// mutf8 encodes strings in modified UTF-8, as a class file holds d1.
+func mutf8(ss []string) [][]byte {
+	out := make([][]byte, len(ss))
+	for i, s := range ss {
+		var b []byte
+		for _, r := range s {
+			switch {
+			case r != 0 && r < 0x80:
+				b = append(b, byte(r))
+			case r < 0x800:
+				b = append(b, byte(0xC0|r>>6), byte(0x80|r&0x3F))
+			default:
+				b = append(b, byte(0xE0|r>>12), byte(0x80|(r>>6)&0x3F), byte(0x80|r&0x3F))
+			}
+		}
+		out[i] = b
+	}
+	return out
 }

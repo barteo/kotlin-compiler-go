@@ -103,9 +103,12 @@ type InnerClass struct {
 // which describes the class's Kotlin declarations. Package kmeta decodes D1
 // and D2.
 type KotlinMeta struct {
-	K  int      // kind: 1 class, 2 file facade, 3 synthetic class, 4 multi-file facade, 5 multi-file part
-	MV []int    // metadata version
-	D1 []string // protobuf message, encoded as strings
+	K  int   // kind: 1 class, 2 file facade, 3 synthetic class, 4 multi-file facade, 5 multi-file part
+	MV []int // metadata version
+	// D1 holds the protobuf messages, encoded as strings: their bytes in
+	// modified UTF-8, as the class file has them, which kmeta.Bytes
+	// decodes straight to the messages' bytes.
+	D1 [][]byte
 	D2 []string // strings the message refers to
 	XS string   // multi-file part: the facade's internal name
 	PN string   // package name, if it differs from the JVM package
@@ -732,7 +735,12 @@ func Parse(data []byte) (*Info, error) {
 // kotlinMeta reads a RuntimeVisibleAnnotations attribute and returns the
 // arguments of @kotlin.Metadata, if present. It records an annotation
 // class's retention and targets in info, and the others' descriptors.
+// With info nil it skips d1 and d2, for a reader that needs only xs.
 func kotlinMeta(r *reader, p *pool, info *Info) (*KotlinMeta, error) {
+	full := info != nil
+	if !full {
+		info = &Info{}
+	}
 	var meta *KotlinMeta
 	var since sinceKotlin
 	for range r.u2() {
@@ -869,18 +877,29 @@ func kotlinMeta(r *reader, p *pool, info *Info) (*KotlinMeta, error) {
 					meta.MV = append(meta.MV, v)
 					return err
 				})
-			case "d1", "d2":
-				var ss []string
+			case "d1":
+				if !full {
+					skipValue(r)
+					break
+				}
 				err = arrayValue(r, func() error {
-					v, err := stringValue(r, p)
-					ss = append(ss, v)
+					if tag := r.u1(); tag != 's' {
+						return fmt.Errorf("element value %q, want s", tag)
+					}
+					v, err := p.rawUTF8(r.u2())
+					meta.D1 = append(meta.D1, v)
 					return err
 				})
-				if string(name) == "d1" {
-					meta.D1 = ss
-				} else {
-					meta.D2 = ss
+			case "d2":
+				if !full {
+					skipValue(r)
+					break
 				}
+				err = arrayValue(r, func() error {
+					v, err := stringValue(r, p)
+					meta.D2 = append(meta.D2, v)
+					return err
+				})
 			default:
 				skipValue(r)
 			}
