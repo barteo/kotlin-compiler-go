@@ -2863,6 +2863,12 @@ func (c *Checker) callReceiver(fn *syntax.Member, call *syntax.Call, want types.
 				return t, nil, false
 			}
 		}
+		if f := c.onlyInvisibleMember(fn, t); f != nil {
+			// As K2, a member the code can't see is that error, not the
+			// unsafe call: x.foo() of a Base? x, with a protected foo.
+			c.invisibleFun(fn.P, f)
+			return t, nil, false
+		}
 		c.errorf(fn.P, "UNSAFE_CALL", "only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type %s", t)
 		return t, nil, false
 	}
@@ -3300,6 +3306,12 @@ func (c *Checker) member1(x *syntax.Member) types.Type {
 		if len(c.errs) > n && c.errs[n].Name == "SMARTCAST_IMPOSSIBLE" && c.errs[n].Pos == x.X.Pos() {
 			// shadowMember found x.Name on x.X's smart cast.
 			return t
+		}
+		if len(c.errs) > n && c.errs[n].Name == "INVISIBLE_REFERENCE" && c.errs[n].Pos == x.P {
+			// As K2, a property the code can't see is that error, not
+			// the unsafe call: x.x of a Base? x, with a protected x.
+			c.errs = c.errs[:n+1]
+			return types.InvalidType
 		}
 		ok := len(c.errs) == n
 		c.errs = c.errs[:n]

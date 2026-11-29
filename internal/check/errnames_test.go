@@ -383,6 +383,22 @@ fun ret(flag: Boolean): String = if (flag) 1 else ""
 `, []string{"6:ARGUMENT_TYPE_MISMATCH", "7:RETURN_TYPE_MISMATCH", "8:ARGUMENT_TYPE_MISMATCH", "9:ARGUMENT_TYPE_MISMATCH", "10:RETURN_TYPE_MISMATCH",
 			"11:ARGUMENT_TYPE_MISMATCH", "12:RETURN_TYPE_MISMATCH", "13:INITIALIZER_TYPE_MISMATCH", "14:ARGUMENT_TYPE_MISMATCH", "15:ARGUMENT_TYPE_MISMATCH",
 			"15:RETURN_TYPE_MISMATCH", "17:RETURN_TYPE_MISMATCH"}},
+		{"protected member on a nullable receiver", `
+open class Base {
+    protected fun foo() {}
+    protected var x: Int = 1
+    var y: Int = 1
+        protected set
+}
+class Derived : Base() {
+    fun baz(x: Base?) {
+        x.foo()
+        x.x = x.x + 1
+        x.y = 2
+        x.bar()
+    }
+}
+`, []string{"10:INVISIBLE_REFERENCE", "11:INVISIBLE_REFERENCE", "11:INVISIBLE_REFERENCE", "12:INVISIBLE_SETTER", "12:UNSAFE_CALL", "13:UNRESOLVED_REFERENCE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)
