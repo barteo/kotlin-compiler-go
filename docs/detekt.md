@@ -20,7 +20,9 @@ detekt-cli 2.0.0-alpha.6 was run with `--analysis-mode full --all-rules` on a
 | kotlinx-coroutines-core 1.11.0 (`common`, `concurrent`, `jvm`) | 169 | 35.8 s | 6.4 s | 5.6× | 2748 of 2778 (98.9%) | 2760 of 2763 (99.9%) |
 
 - Each time is the median of 5 runs, stock's and kc's round robin
-  (`bench/detekt-vs-stock.sh`), after a first run of each that writes kc's
+  (the fork's
+  [`kc/bench/vs-stock.sh`](https://github.com/barteo/detekt/blob/kc-analysis-api/kc/bench/vs-stock.sh)),
+  after a first run of each that writes kc's
   class-data sharing archive.
 - kc's findings are the same in every run, and the same serially and with
   `--parallel`. Stock's are the same in every run too.
@@ -39,8 +41,8 @@ So stock reports `DefaultExecutor`'s private constants, which are used, as
 unused, and misses findings in code it leaves unresolved. "Multiplatform
 stock" is stock with a source module per fragment, each depending on the
 fragments it refines, as Gradle's multiplatform compilations have them
-(`STOCK_FRAGMENTS` in `bench/detekt-vs-stock.sh`, which runs
-`bench/detekt-stock-mpp`). Against it:
+(`STOCK_FRAGMENTS` in the fork's `kc/bench/vs-stock.sh`, which runs its
+`kc/bench/stock-mpp`). Against it:
 - On kotlinpoet, the findings are the same.
 - On kotlinx-coroutines-core, kc reports no finding that it doesn't, and
   lacks 3 of its findings, for the reasons under [Differences](#differences):
