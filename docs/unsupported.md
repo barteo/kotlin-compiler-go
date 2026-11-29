@@ -608,7 +608,14 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `foo(block: () -> E)` of an `A<out CharSequence>`, `x.foo { it }`
   isn't for `foo(f: (E) -> E)`). A variable of another lambda's input
   types fixed to the capture takes the projection's type, as K2
-  approximates it; other variables keep the capture.
+  approximates it; other variables keep the capture. A generic
+  extension property's value, whose type has an invariant argument
+  that captures an `out` projection, is the capture only where it is
+  passed directly as a generic call's argument: the variable the
+  argument fixes isn't then within its bounds the way the projection
+  is (`Enum.valueOf(d::class.myJava, s)` for `KClass<T & Any>.myJava:
+  Class<T>` is an argument mismatch, KT-79864). Stored in a value, it
+  reads as the projection.
 - A lambda's result chooses between overloads of the program's
   functions only when one of them is marked
   `@OverloadResolutionByLambdaReturnType`, as in K2, but between

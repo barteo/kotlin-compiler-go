@@ -2867,6 +2867,9 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 		if inProjected(t) {
 			cd.sys.inArgs++
 		}
+		if c.captExprs[x.Args[i]] {
+			cd.sys.captArg = x.Args[i]
+		}
 		if c.plainArgs(x) {
 			cd.sys.argParams++
 			cd.sys.sub(t, p)
@@ -2874,7 +2877,7 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 		} else {
 			cd.sys.sub(t, p)
 		}
-		cd.sys.inArgs = 0
+		cd.sys.inArgs, cd.sys.captArg = 0, nil
 	}
 	c.constrainContexts(cd, x)
 }
@@ -2920,8 +2923,7 @@ func (c *Checker) constrainContexts(cd *candidate, x *syntax.Call) {
 		if want.HasVars() {
 			v, t, ok, amb := c.contextValue(x.P, func(t types.Type) bool {
 				trial := cd.sys.clone()
-				trial.sub(t, want)
-				return trial.ok && trial.litsFitUppers()
+				return c.contextFits(trial, t, want) && trial.litsFitUppers()
 			})
 			if ok {
 				a = contextArg{x: v, t: t, ambiguous: amb}

@@ -115,14 +115,14 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 ### Errors by name
 
-kc reports 20677 of the 22025 expected errors (93.9%) on their lines under kotlinc's names, and 1264 (5.8% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 20684 of the 22025 expected errors (93.9%) on their lines under kotlinc's names, and 1257 (5.7% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
 The diagnostics kc reports most often under other names:
 
 | Diagnostic | Expected | Reported | Named | Other name |
 |:---|---:|---:|---:|---:|
 | `UNRESOLVED_REFERENCE` | 2553 | 2537 | 2410 | 127 |
-| `ARGUMENT_TYPE_MISMATCH` | 1491 | 1479 | 1368 | 111 |
+| `ARGUMENT_TYPE_MISMATCH` | 1491 | 1479 | 1370 | 109 |
 | `CANNOT_INFER_PARAMETER_TYPE` | 635 | 630 | 557 | 73 |
 | `NONE_APPLICABLE` | 150 | 150 | 85 | 65 |
 | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 251 | 244 | 205 | 39 |
@@ -147,10 +147,10 @@ The diagnostics kc reports most often under other names:
 | `CONSTRUCTOR_OR_SUPERTYPE_ON_TYPEALIAS_WITH_TYPE_PROJECTION_ERROR` | 17 | 17 | 8 | 9 |
 | `LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR` | 13 | 13 | 4 | 9 |
 | `NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION` | 96 | 96 | 87 | 9 |
-| `NO_CONTEXT_ARGUMENT` | 85 | 85 | 76 | 9 |
 | `SYNTAX` | 886 | 886 | 877 | 9 |
 | `WRONG_ANNOTATION_TARGET` | 403 | 403 | 394 | 9 |
 | `MANY_CLASSES_IN_SUPERTYPE_LIST` | 12 | 12 | 4 | 8 |
+| `NO_CONTEXT_ARGUMENT` | 85 | 85 | 77 | 8 |
 | `SUPERTYPE_NOT_INITIALIZED` | 32 | 32 | 24 | 8 |
 | `UNSUPPORTED` | 233 | 232 | 224 | 8 |
 | `WRONG_MODIFIER_TARGET` | 375 | 375 | 367 | 8 |
@@ -184,7 +184,6 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `RETURN_TYPE_MISMATCH` | `INITIALIZER_TYPE_MISMATCH` | 7 |
 | `UNRESOLVED_REFERENCE` | `INVISIBLE_REFERENCE` | 7 |
 | `ANNOTATION_ARGUMENT_MUST_BE_CONST` | `UNRESOLVED_REFERENCE` | 6 |
-| `CANNOT_INFER_PARAMETER_TYPE` | `UPPER_BOUND_VIOLATED` | 6 |
 | `INACCESSIBLE_OUTER_CLASS_RECEIVER` | `INSTANCE_ACCESS_BEFORE_SUPER_CALL,NESTED_CLASS_NOT_ALLOWED,NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION,UNRESOLVED_REFERENCE` | 6 |
 | `INAPPLICABLE_CANDIDATE` | `RETURN_TYPE_MISMATCH` | 6 |
 | `NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION` | `ANNOTATION_ARGUMENT_MUST_BE_CONST` | 6 |
@@ -193,8 +192,8 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `UNRESOLVED_REFERENCE` | `ARGUMENT_TYPE_MISMATCH` | 6 |
 | `UNRESOLVED_REFERENCE` | `UNSAFE_CALL` | 6 |
 | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | `CANNOT_INFER_PARAMETER_TYPE` | 6 |
-| `ARGUMENT_TYPE_MISMATCH` | `UPPER_BOUND_VIOLATED` | 5 |
 | `CANNOT_INFER_PARAMETER_TYPE` | `OVERLOAD_RESOLUTION_AMBIGUITY,UNRESOLVED_REFERENCE` | 5 |
+| `CANNOT_INFER_PARAMETER_TYPE` | `UPPER_BOUND_VIOLATED` | 5 |
 | `CANNOT_INFER_VALUE_PARAMETER_TYPE` | `ARGUMENT_TYPE_MISMATCH` | 5 |
 | `CANNOT_INFER_VALUE_PARAMETER_TYPE` | `INITIALIZER_TYPE_MISMATCH` | 5 |
 | `CONFLICTING_OVERLOADS` | `INCORRECT_TYPE_PARAMETER_OF_PROPERTY` | 5 |
@@ -206,7 +205,8 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `NO_VALUE_FOR_PARAMETER` | `UNRESOLVED_REFERENCE` | 5 |
 | `NULL_FOR_NONNULL_TYPE` | `RETURN_TYPE_MISMATCH` | 5 |
 | `PACKAGE_CANNOT_BE_IMPORTED` | `UNRESOLVED_IMPORT` | 5 |
-| *541 more* | | |
+| `RETURN_NOT_ALLOWED` | `BREAK_OR_CONTINUE_JUMPS_ACROSS_FUNCTION_BOUNDARY` | 5 |
+| *538 more* | | |
 
 ## Errors kotlinc doesn't report
 
@@ -214,11 +214,11 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 
 | Error | Count |
 |:---|---:|
-| `UNRESOLVED_REFERENCE` | 85 |
+| `UNRESOLVED_REFERENCE` | 84 |
 | `ARGUMENT_TYPE_MISMATCH` | 40 |
 | `CANNOT_INFER_PARAMETER_TYPE` | 36 |
 | `ABSTRACT_MEMBER_NOT_IMPLEMENTED` | 19 |
-| `INITIALIZER_TYPE_MISMATCH` | 14 |
+| `INITIALIZER_TYPE_MISMATCH` | 13 |
 | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 11 |
 | `UNSAFE_CALL` | 10 |
 | `OVERLOAD_RESOLUTION_AMBIGUITY` | 9 |
@@ -232,19 +232,19 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | `CANNOT_INFER_VALUE_PARAMETER_TYPE` | 5 |
 | `FUNCTION_CALL_EXPECTED` | 5 |
 | `MEMBER_PROJECTED_OUT` | 5 |
-| `UPPER_BOUND_VIOLATED` | 5 |
 | `BREAK_OR_CONTINUE_JUMPS_ACROSS_FUNCTION_BOUNDARY` | 4 |
 | `CALLABLE_REFERENCE_LHS_NOT_A_CLASS` | 4 |
 | `CAPTURED_VAL_INITIALIZATION` | 4 |
 | `EXTENDING_AN_ANNOTATION_CLASS_ERROR` | 4 |
 | `NONE_APPLICABLE` | 4 |
 | `NOTHING_TO_OVERRIDE` | 4 |
-| `NO_CONTEXT_ARGUMENT` | 4 |
 | `NO_ELSE_IN_WHEN` | 4 |
 | `USAGE_IS_NOT_INLINABLE` | 4 |
 | `DELEGATE_SPECIAL_FUNCTION_MISSING` | 3 |
 | `INFIX_MODIFIER_REQUIRED` | 3 |
-| *44 more* | |
+| `SYNTAX` | 3 |
+| `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` | 3 |
+| *43 more* | |
 
 ## Unsupported features
 

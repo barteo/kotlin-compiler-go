@@ -24,15 +24,8 @@ tests/cfg/flowFromTwoInplaceLambdas.kt	rejects invalid	flowFromTwoInplaceLambdas
 tests/contextParameters/callableReferenceCompatibility.kt	rejects invalid	test.kt:23	OVERLOAD_RESOLUTION_AMBIGUITY	overload resolution ambiguity for ::bar: specify the expected function type
 tests/contextParameters/callableReferenceCompatibility.kt	rejects invalid	test.kt:25	OVERLOAD_RESOLUTION_AMBIGUITY	overload resolution ambiguity for ::baz: specify the expected function type
 tests/contextParameters/declarationAndUsages/anonymousFunctionWithWrongShape.kt	rejects invalid	anonymousFunctionWithWrongShape.kt:10	INITIALIZER_TYPE_MISMATCH	the anonymous function's receiver doesn't match the expected function type
-tests/contextParameters/declarationAndUsages/contextInCompanionObject.kt	rejects invalid	contextInCompanionObject.kt:15	NO_CONTEXT_ARGUMENT	no context argument for 'c: Test.Named' found
-tests/contextParameters/declarationAndUsages/contextInCompanionObject.kt	rejects invalid	contextInCompanionObject.kt:16	UNRESOLVED_REFERENCE	unresolved reference: b
 tests/contextParameters/declarationAndUsages/onConstructor.kt	rejects invalid	onConstructor.kt:17	SUPERTYPE_NOT_INITIALIZED	this type has a constructor, and thus must be initialized here
 tests/contextParameters/diagnostics/coroutineContextIsReserved.kt	rejects invalid	coroutineContextIsReserved.kt:38	COROUTINE_CONTEXT_AS_CONTEXT_PARAMETER_IS_RESERVED	context parameter of type 'kotlin.coroutines.CoroutineContext' is reserved for future use
-tests/contextParameters/inaccessibleReceiver.kt	rejects invalid	inaccessibleReceiver.kt:15	NO_CONTEXT_ARGUMENT	no context argument for 't: T' found
-tests/contextParameters/inaccessibleReceiver.kt	rejects invalid	inaccessibleReceiver.kt:18	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is O.FooImpl.Bar but O was expected
-tests/contextParameters/inaccessibleReceiver.kt	rejects invalid	inaccessibleReceiver.kt:18	UPPER_BOUND_VIOLATED	type argument is not within its bounds: inferred type O.FooImpl.Bar of type parameter 'T' is not a subtype of Foo
-tests/contextParameters/inaccessibleReceiver.kt	rejects invalid	inaccessibleReceiver.kt:19	NO_CONTEXT_ARGUMENT	no context argument for 'Foo' found
-tests/contextParameters/inaccessibleReceiver.kt	rejects invalid	inaccessibleReceiver.kt:19	NO_VALUE_FOR_PARAMETER	no function 'invoke' takes 0 arguments
 tests/contextParameters/operators/invokeOnTypeWithContext.kt	rejects invalid	invokeOnTypeWithContext.kt:17	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R'. Specify it explicitly.
 tests/contextParameters/operators/invokeOnTypeWithContext.kt	rejects invalid	invokeOnTypeWithContext.kt:18	FUNCTION_EXPECTED	expression of type Test1 cannot be invoked as a function
 tests/contextParameters/overrides/intersectionOverrideWithContextTypeAndJava.kt	rejects invalid	test.kt:4	ARGUMENT_TYPE_MISMATCH	expected 2 parameters of types String!, String!, but 1 were declared
@@ -87,7 +80,6 @@ tests/inference/capturedTypes/equalityOfStarProjection.kt	rejects invalid	equali
 tests/inference/capturedTypes/equalityOfStarProjection.kt	rejects invalid	equalityOfStarProjection.kt:56	MEMBER_PROJECTED_OUT	type mismatch: inferred type is Any? but Nothing was expected
 tests/inference/capturedTypes/equalityOfStarProjection.kt	rejects invalid	equalityOfStarProjection.kt:62	MEMBER_PROJECTED_OUT	type mismatch: inferred type is Any? but Nothing was expected
 tests/inference/capturedTypes/equalityOfStarProjection.kt	rejects invalid	equalityOfStarProjection.kt:68	MEMBER_PROJECTED_OUT	type mismatch: inferred type is Any? but Nothing was expected
-tests/inference/capturedTypes/nullableCaptruredTypeAgainstNullableVariable.kt	rejects invalid	main.kt:9	UPPER_BOUND_VIOLATED	type argument is not within its bounds: inferred type Number? of type parameter 'T' is not a subtype of Any
 tests/inference/coercionToUnit/coercionToUnitWithNothingType.kt	rejects invalid	test.kt:35	UNSUPPORTED	unsupported [dynamic type]
 tests/inference/commonSuperTypeOfErrorTypes.kt	rejects invalid	commonSuperTypeOfErrorTypes.kt:11	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/inference/commonSuperTypeOfErrorTypes.kt	rejects invalid	commonSuperTypeOfErrorTypes.kt:16	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
@@ -125,8 +117,6 @@ tests/inference/functionPlaceholderError.kt	rejects invalid	functionPlaceholderE
 tests/inference/functionPlaceholderError.kt	rejects invalid	functionPlaceholderError.kt:13	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/inference/incorporation/insideOtherConstraintsWithFlexibleTypes.kt	rejects invalid	main.kt:14	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'E1'. Specify it explicitly.
 tests/inference/incorporation/insideOtherConstraintsWithFlexibleTypes.kt	rejects invalid	main.kt:19	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'E1'. Specify it explicitly.
-tests/inference/kt79864.kt	rejects invalid	kt79864.kt:10	UPPER_BOUND_VIOLATED	type argument is not within its bounds: inferred type F! of type parameter 'T' is not a subtype of Enum<F!>!
-tests/inference/kt79864.kt	rejects invalid	kt79864.kt:16	UPPER_BOUND_VIOLATED	type argument is not within its bounds: inferred type F! of type parameter 'T' is not a subtype of Enum<F!>!
 tests/inference/nestedCalls/binaryExpressions.kt	rejects invalid	binaryExpressions.kt:30	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/inference/nestedCalls/binaryExpressions.kt	rejects invalid	binaryExpressions.kt:30	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/inference/nestedIfWithExpectedType.kt	rejects invalid	nestedIfWithExpectedType.kt:19	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
@@ -240,7 +230,6 @@ tests/operatorsOverloading/implicitInvokeOnPropertyInItsInitializer.kt	rejects i
 tests/override/clashesOnInheritance/kt13355.kt	rejects invalid	kt13355.kt:14	PROPERTY_TYPE_MISMATCH_ON_INHERITANCE	the types of the inherited property 'foo' of IFooStr and BaseAny don't match: Any isn't a subtype of String
 tests/overrides/simpleMostSpecific.kt	rejects invalid	simpleMostSpecific.kt:31	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<String?> but CheckTypeInv<String> was expected
 tests/overrides/simpleMostSpecific.kt	rejects invalid	simpleMostSpecific.kt:38	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<CharSequence> but CheckTypeInv<String> was expected
-tests/overrides/supertypeGenericsComplex.kt	rejects invalid	supertypeGenericsComplex.kt:13	UPPER_BOUND_VIOLATED	type argument is not within its bounds: inferred type X of type parameter 'D' is not a subtype of Out<CharSequence>
 tests/parenthesesWithIndexedAssignmentOrSetValCornerCases.kt	rejects invalid	parenthesesWithIndexedAssignmentOrSetValCornerCases.kt:58	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type Array<PlusAssignExt>?
 tests/parenthesesWithIndexedAssignmentOrSetValCornerCases.kt	rejects invalid	parenthesesWithIndexedAssignmentOrSetValCornerCases.kt:61	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type Array<PlusAndPlusAssignExt>?
 tests/parenthesesWithIndexedAssignmentOrSetVarCornerCases.kt	rejects invalid	parenthesesWithIndexedAssignmentOrSetVarCornerCases.kt:58	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type Array<PlusAssignExt>?

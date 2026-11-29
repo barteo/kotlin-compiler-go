@@ -726,6 +726,12 @@ func (s Subst) applyArgA(a Arg, pos, v Variance, mode substMode) (Arg, bool) {
 				return Arg{V: a.V, T: withFlags(r.T, a.T)}, r.V == Out || r.V == In
 			case pos == In && r.V == Out && a.V != In:
 				return Arg{V: Out, T: withFlags(NothingType, a.T)}, r.V == Out || r.V == In
+			case a.V == Inv && r.V == Out && pos == Out && a.T.P && a.T.K == TypeParam && r.T.N && !r.T.P && r.T.K != Null && r.T.K != Nothing:
+				// A Java class's L!, as of its supertype Bar<L>, read
+				// through the capture of out X?: K2's Captured(out X?)!,
+				// approximated as X!. A Java Foo<out Number?> is a
+				// Bar<Number!>, not a Bar<Number?>.
+				return Arg{V: Out, T: r.T.Platform()}, true
 			case a.V == Inv || a.V == r.V:
 				return Arg{V: r.V, T: withFlags(r.T, a.T)}, r.V == Out || r.V == In
 			case pos == In:

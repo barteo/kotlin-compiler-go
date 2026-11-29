@@ -119,6 +119,10 @@ func (c *Checker) thisExpr(x *syntax.This) types.Type {
 		p.Col += len("this")
 		c.warnf(p, "LABEL_NAME_CLASH", "there is more than one label with such a name in this scope")
 	}
+	if x.Obj != nil && x.Implicit {
+		// An enclosing object a context argument is (see contextValue).
+		return x.Obj.This()
+	}
 	r := c.receiverFor(x)
 	if obj := c.headerThis(x, r); obj != nil {
 		x.Obj = obj
