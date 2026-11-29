@@ -196,7 +196,7 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 	t := c.lambdaType(x, ps, r)
 	if x.Anon && isSuspendFunc(want) && proper {
 		// Of its own function type, which isn't suspend: see anonWant.
-		c.assignable(t, want, x.P, "ARGUMENT_TYPE_MISMATCH")
+		c.assignable(t, want, x.P, c.lambdaMismatch(x))
 		return types.InvalidType
 	}
 	if x.Ref != nil && c.u.ext.kotlin && (want.K == types.Invalid || want.NonNull().K == types.Any) && t.K == types.Class && len(ps) <= types.MaxArity {
@@ -470,7 +470,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 	case x.Arrow:
 		count := !w.known || len(x.Params) == len(params)
 		if !count {
-			c.errorf(x.P, "ARGUMENT_TYPE_MISMATCH", "expected %s, but %d were declared", paramsString(params), len(x.Params))
+			c.errorf(x.P, c.lambdaMismatch(x), "expected %s, but %d were declared", paramsString(params), len(x.Params))
 			ok = false
 		}
 		for i, p := range x.Params {
@@ -514,7 +514,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 			c.errorf(x.P, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer a type for this parameter. Please specify it explicitly.")
 		}
 	case w.known && len(params) > 1:
-		c.errorf(x.P, "ARGUMENT_TYPE_MISMATCH", "expected %s, but 0 were declared", paramsString(params))
+		c.errorf(x.P, c.lambdaMismatch(x), "expected %s, but 0 were declared", paramsString(params))
 		x.It = &types.VarSym{Name: "it", Type: types.InvalidType, Kind: types.Param}
 		ok = false
 	}
@@ -3997,6 +3997,17 @@ func (c *Checker) destructureParams(x *syntax.Lambda) {
 	}
 }
 
+// lambdaMismatch returns the name of the error of lambda x whose shape
+// doesn't fit the function type expected of it: as K2,
+// INITIALIZER_TYPE_MISMATCH where x is the initializer of a declaration
+// of that type, val f: (Any) -> Unit = { -> }; else ARGUMENT_TYPE_MISMATCH.
+func (c *Checker) lambdaMismatch(x *syntax.Lambda) string {
+	if c.initExpr == syntax.Expr(x) {
+		return "INITIALIZER_TYPE_MISMATCH"
+	}
+	return "ARGUMENT_TYPE_MISMATCH"
+}
+
 // anonWant gives an anonymous function's types to what is expected of it:
 // its receiver's and parameters', which it declares, where the context
 // doesn't give them, and its result type, declared or Unit for a block
@@ -4022,7 +4033,7 @@ func (c *Checker) anonWant(x *syntax.Lambda, w *lambdaWant) bool {
 		c.errorf(x.P, "INITIALIZER_TYPE_MISMATCH", "the anonymous function's receiver doesn't match the expected function type")
 		return false
 	} else if len(x.AnonCtx) != w.ctx && !c.leadingContexts(x, *w) {
-		c.errorf(x.P, "ARGUMENT_TYPE_MISMATCH", "the anonymous function's context parameters don't match the expected function type")
+		c.errorf(x.P, c.lambdaMismatch(x), "the anonymous function's context parameters don't match the expected function type")
 		return false
 	}
 	// Unlike a lambda, an anonymous function is never suspend, nor

@@ -334,6 +334,16 @@ fun usage(y: Int) {
     sam({ x: String -> false }, { x: CharSequence -> true })
 }
 `, []string{"14:TYPE_MISMATCH", "15:TYPE_MISMATCH", "16:INITIALIZER_TYPE_MISMATCH", "16:TYPE_MISMATCH", "17:TYPE_MISMATCH", "18:TYPE_MISMATCH"}},
+		{"lambda of the wrong shape as an initializer", `
+fun foo(f: (Any) -> Unit) {}
+val f: (Any) -> Unit = { -> }
+val c: (Int, String) -> Int = fun (x) = 3
+val s: suspend () -> Unit = fun () {}
+fun test() {
+    val w: String.() -> String = { x: String, y: Int -> "" }
+    foo { -> }
+}
+`, []string{"3:INITIALIZER_TYPE_MISMATCH", "4:INITIALIZER_TYPE_MISMATCH", "5:INITIALIZER_TYPE_MISMATCH", "7:INITIALIZER_TYPE_MISMATCH", "8:ARGUMENT_TYPE_MISMATCH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)

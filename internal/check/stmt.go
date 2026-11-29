@@ -685,7 +685,10 @@ func (c *Checker) varStmt(s *syntax.VarStmt) {
 	case s.Type != nil:
 		t = c.resolveType(s.Type)
 		c.markRecvParam(s.Init)
+		prev := c.initExpr
+		c.initExpr = s.Init
 		v := c.value(s.Init, t)
+		c.initExpr = prev
 		n := len(c.errs)
 		c.assignableExpr(v, t, s.Init, syntax.StartPos(s.Init), "INITIALIZER_TYPE_MISMATCH")
 		c.noInferInit(s.Init, n)
