@@ -1107,7 +1107,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		})
 	}
 
-	optInErrors(checkers, checked)
+	optInErrors(checkers, checked, jobs)
 	localClassNames(checkers)
 	var errs, warns []*syntax.Error
 	for _, c := range checked {
@@ -1415,6 +1415,40 @@ type warnKey struct {
 // with a stable name for it, as the parser does.
 func (c *Checker) unsupported(p syntax.Pos, feature, format string, args ...any) {
 	c.errs = append(c.errs, &syntax.Error{File: c.file.Path, Pos: p, Msg: fmt.Sprintf(format, args...), Feature: feature})
+}
+
+// eachChecker calls fn for each checker of cs, on up to jobs goroutines,
+// and returns when all calls have; a panic in one is re-raised here.
+func eachChecker(cs []*Checker, jobs int, fn func(c *Checker)) {
+	if jobs <= 1 || len(cs) <= 1 {
+		for _, c := range cs {
+			fn(c)
+		}
+		return
+	}
+	var wg sync.WaitGroup
+	var next atomic.Int64
+	var crash atomic.Pointer[workerPanic]
+	for range min(jobs, len(cs)) {
+		wg.Go(func() {
+			defer func() {
+				if v := recover(); v != nil {
+					crash.CompareAndSwap(nil, &workerPanic{v, debug.Stack()})
+				}
+			}()
+			for crash.Load() == nil {
+				i := int(next.Add(1)) - 1
+				if i >= len(cs) {
+					return
+				}
+				fn(cs[i])
+			}
+		})
+	}
+	wg.Wait()
+	if p := crash.Load(); p != nil {
+		panic(p)
+	}
 }
 
 // unsupportedTypes names the feature of built-in Kotlin types kc doesn't
