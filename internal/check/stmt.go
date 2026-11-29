@@ -1013,7 +1013,20 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 				c.errorf(x.P, "VARIABLE_EXPECTED", "variable expected")
 				return types.InvalidType, false
 			}
-			c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
+			switch cls := c.findClass(x.Name); {
+			case c.packageName(x.Name):
+				c.errorf(x.P, "EXPRESSION_EXPECTED_PACKAGE_FOUND", "expression expected, but a package name found")
+				c.errorf(x.P, "VARIABLE_EXPECTED", "variable expected")
+			case cls != nil && (objectOf(cls) != nil || c.plainAssign):
+				// An object, AAA++, or a class assigned: neither is a
+				// variable. A class's operator, C += v, is unresolved.
+				if objectOf(cls) == nil {
+					c.errorf(x.P, "NO_COMPANION_OBJECT", "class '%s' cannot be used as a value", x.Name)
+				}
+				c.errorf(x.P, "VARIABLE_EXPECTED", "variable expected")
+			default:
+				c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
+			}
 			return types.InvalidType, false
 		}
 		if p := propParam(sym); p != nil {
@@ -1077,7 +1090,9 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 			c.errorf(x.P, "VAL_REASSIGNMENT", "val cannot be reassigned")
 			return t, false
 		case x.Getter != nil && x.Setter == nil:
-			if !missingAccessor(x.Getter) {
+			if owner, what := c.hiddenSetter(x); owner != nil {
+				c.errorf(x.P, "INVISIBLE_SETTER", invisibleSetterMsg+"'%s': the setter is %s in '%s'", x.Name, what, owner.DisplayName())
+			} else if !missingAccessor(x.Getter) {
 				c.errorf(x.P, "VAL_REASSIGNMENT", "val cannot be reassigned")
 			}
 			return t, false
@@ -1483,7 +1498,9 @@ func (c *Checker) assign(s *syntax.Assign) {
 			tt = c.expr(s.Target, noWant) // Obj += v: Obj.plusAssign(v)
 			break
 		}
+		c.plainAssign = s.Op == syntax.ASSIGN
 		tt, mutable = c.lvalue(s.Target)
+		c.plainAssign = false
 	default:
 		if s.Op == syntax.ASSIGN {
 			tt, mutable = c.lvalue(s.Target) // reports it

@@ -24,6 +24,9 @@ type parser struct {
 	// ltParen is set on x < (... > ...), a comparison kotlinc's parser
 	// may take for type arguments: see File.AmbiguousLT.
 	ltParen bool
+	// deadLabels are the labels of statements and expressions that nothing
+	// can return to, L@ val x = e or L@ run { }, by the node they label.
+	deadLabels map[any][]string
 	// noTrailing is set while parsing a delegate in a class header, where a
 	// brace starts the class body rather than a trailing lambda.
 	noTrailing bool
@@ -93,6 +96,7 @@ func Parse(path, src string) (f *File, errs []*Error) {
 	f.SuppressDSL = p.suppressDSL
 	f.Annotated = p.annotated
 	f.AmbiguousLT = p.ltParen
+	ResolveReturnLabels(f, p.deadLabels)
 	FinishFile(f, path)
 	return f, nil
 }
@@ -114,6 +118,7 @@ func ParseAll(path, src string) (*File, []*Error) {
 	f.SuppressShadowed = p.suppressShadowed
 	f.SuppressDSL = p.suppressDSL
 	f.Annotated = p.annotated
+	ResolveReturnLabels(f, p.deadLabels)
 	FinishFile(f, path)
 	return f, p.errs
 }
@@ -2667,7 +2672,9 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 			// A label on a declaration has no effect: L@ val x = e.
 			p.next()
 			p.skipNL()
-			return p.parseStmt()
+			st := p.parseStmt()
+			p.deadLabel(st, t.Text)
+			return st
 		case FUN:
 			// A labeled local function, L@ fun f() { ... }, whose body can
 			// return@L, as return@f.
@@ -3396,6 +3403,8 @@ func (p *parser) parsePrimary() Expr {
 		x := p.parsePrefix()
 		if l, ok := x.(*Lambda); ok && l.Label == "" {
 			l.Label = t.Text
+		} else {
+			p.deadLabel(x, t.Text)
 		}
 		return x
 	}

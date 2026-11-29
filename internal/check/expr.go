@@ -240,6 +240,9 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 				return t
 			} else if c.headerInstance(x.Name, false) {
 				c.errorf(x.P, "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "cannot access '<this>' before the instance has been initialized")
+				// The property it resolves to, which isn't const in an
+				// annotation's argument either (see annotationElem).
+				x.Sym = c.memberProp(c.staticCls, x.Name)
 			} else if i := slices.IndexFunc(c.uninitParams, func(p *syntax.Param) bool { return p.Name == x.Name && p.Sym != nil }); i >= 0 {
 				// A parameter that a default value before it uses: it has
 				// its type, as in kotlinc.
@@ -253,6 +256,8 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 				} else {
 					c.errorf(x.P, "TYPE_PARAMETER_IS_NOT_AN_EXPRESSION", "type parameter '%s' cannot be used as an expression", x.Name)
 				}
+			} else if (c.dotRecv == nil || c.dotRecv.X != syntax.Expr(x)) && c.packageName(x.Name) {
+				c.errorf(x.P, "EXPRESSION_EXPECTED_PACKAGE_FOUND", "expression expected, but a package name found")
 			} else if !c.unseenTop(x.P, x.Name, false) && !c.wrongReceiverProp(x.P, x.Name, true) {
 				c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 			}
@@ -2750,7 +2755,8 @@ func (c *Checker) intersectionView(t types.Type, name string) (types.Type, bool)
 // nullable receiver can be called without ?. if extensions for nullable
 // receivers take it, as String?.isNullOrEmpty() does: callReceiver
 // returns them, and the receiver's type stays nullable.
-func (c *Checker) callReceiver(fn *syntax.Member, want types.Type) (types.Type, []callee, bool) {
+// call is the call of fn, x.f(args).
+func (c *Checker) callReceiver(fn *syntax.Member, call *syntax.Call, want types.Type) (types.Type, []callee, bool) {
 	c.entriesQualifier(fn.X)
 	c.dotRecv = fn
 	vt := c.value(fn.X, want)
@@ -2828,6 +2834,16 @@ func (c *Checker) callReceiver(fn *syntax.Member, want types.Type) (types.Type, 
 				c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 			}
 			return t, nil, false
+		}
+		if call != nil {
+			nn := t.NonNull()
+			if pt, ok := c.extPropInvokedType(fn, nn, c.classOf(nn), call); ok {
+				// An extension property of the non-null type, invoked:
+				// kotlinc finds the property, whose receiver doesn't fit,
+				// and no invoke.
+				c.errorf(fn.P, "FUNCTION_EXPECTED", "expression '%s' of type %s cannot be invoked as a function", fn.Name, pt)
+				return t, nil, false
+			}
 		}
 		c.errorf(fn.P, "UNSAFE_CALL", "only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type %s", t)
 		return t, nil, false
@@ -2968,6 +2984,34 @@ func (c *Checker) nullableImplicit(name string, call *syntax.Call) (types.Type, 
 	return types.InvalidType, false
 }
 
+// nullableImplicitInvoke returns the type of the extension property named
+// name of an implicit receiver, if call x, f(args), would invoke its
+// value but for its being nullable: val C.f: Invokable? in a member of C.
+func (c *Checker) nullableImplicitInvoke(p syntax.Pos, name string, x *syntax.Call) (types.Type, bool) {
+	for i := len(c.recvs) - 1; i >= 0; i-- {
+		r := &c.recvs[i]
+		t := c.scope.narrowed(r.sym)
+		if t.K == types.Invalid {
+			continue
+		}
+		m := &syntax.Member{X: recvThis(r, p), Name: name}
+		m.P = p
+		if pt, ok := c.extPropInvokedType(m, t, c.classOf(t), x); ok && types.MayBeNull(pt) && !pt.P {
+			return pt, true
+		}
+	}
+	if c.cls != nil {
+		this := &syntax.This{Class: true}
+		this.P = p
+		m := &syntax.Member{X: this, Name: name}
+		m.P = p
+		if pt, ok := c.extPropInvokedType(m, c.cls.This(), c.cls, x); ok && types.MayBeNull(pt) && !pt.P {
+			return pt, true
+		}
+	}
+	return types.InvalidType, false
+}
+
 // hasPropOn reports whether a receiver of type t, not nullable, has a
 // property named name: a read of it checks without errors.
 func (c *Checker) hasPropOn(t types.Type, name string) bool {
@@ -3065,6 +3109,13 @@ func (c *Checker) unsafeCallResult(x *syntax.Call, rt types.Type, name string) t
 }
 
 func (c *Checker) member(x *syntax.Member) types.Type {
+	if c.dotRecv == nil || c.dotRecv.X != syntax.Expr(x) {
+		// A package or a class without a companion as a value: a.b, a.b.C.
+		if name := c.qualifiedName(x); strings.Contains(name, ".") && c.packageName(name) {
+			c.errorf(x.P, "EXPRESSION_EXPECTED_PACKAGE_FOUND", "expression expected, but a package name found")
+			return types.InvalidType
+		}
+	}
 	n := len(c.errs)
 	t := c.member1(x)
 	if len(c.errs) > n {
@@ -3072,6 +3123,12 @@ func (c *Checker) member(x *syntax.Member) types.Type {
 			if cls := c.classRef(x); cls != nil && !cls.Object {
 				// A.B, of a class B without a companion, as K2 has it.
 				e.Name, e.Msg = "NO_COMPANION_OBJECT", "class '"+cls.DisplayName()+"' cannot be used as a value"
+			}
+		} else if e.Name == "UNRESOLVED_REFERENCE" && e.Pos == rootPos(x) && strings.HasPrefix(e.Msg, "unresolved reference: ") {
+			if cls := c.classRef(x); cls != nil && objectOf(cls) == nil && (c.dotRecv == nil || c.dotRecv.X != syntax.Expr(x)) {
+				// a.b.C, of a class path class C without a companion,
+				// whose package a.b isn't a value.
+				e.Pos, e.Name, e.Msg = x.P, "NO_COMPANION_OBJECT", "class '"+cls.DisplayName()+"' cannot be used as a value"
 			}
 		}
 	}
@@ -3896,6 +3953,11 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			c.args(x, nil)
 			return c.unsafeCallResult(x, rt, name)
 		}
+		if t, ok := c.nullableImplicitInvoke(fn.P, name, x); ok {
+			c.errorf(fn.P, "UNSAFE_IMPLICIT_INVOKE_CALL", "reference has a nullable type '%s', use explicit '?.invoke()' to make a function-like call instead", t)
+			c.args(x, nil)
+			return types.InvalidType
+		}
 		if t, ok := c.inaccessibleOuterCall(fn.P, name, nil); ok {
 			c.args(x, nil)
 			return t
@@ -4033,6 +4095,9 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			if x.Names != nil {
 				x.Names = append([]string{""}, x.Names...)
 			}
+			if rt := ft.Flex().NonNull(); ok && rt.Contexts() == 0 && c.wrongFunRecv(x, rt, fn.P) {
+				return types.InvalidType
+			}
 			return c.invoke(x, want, sink)
 		}
 		rw := noWant
@@ -4042,7 +4107,7 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			rw = types.LongType
 		}
 		nerr := len(c.errs)
-		rt, nullExts, ok := c.callReceiver(fn, rw)
+		rt, nullExts, ok := c.callReceiver(fn, x, rw)
 		if !ok {
 			unsafeOperatorName(x, fn.Name, c.errs[nerr:])
 			c.args(x, nil)
@@ -4156,6 +4221,18 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 				return c.innerConstruct(x, n, fn.X, rt, fn.P, want, sink) // outer.Inner()
 			}
 		}
+		if nullExts == nil && fn.Safe {
+			if pt, ok := c.extPropInvokedType(fn, rt.NonNull(), cls, x); ok {
+				if types.MayBeNull(pt) && !pt.P {
+					c.errorf(fn.P, "UNSAFE_IMPLICIT_INVOKE_CALL", "reference has a nullable type '%s', use explicit '?.invoke()' to make a function-like call instead", pt)
+					c.args(x, nil)
+					return types.InvalidType
+				}
+				// x?.f(y), an extension property's value invoked: x?.let
+				// { it.f(y) }.
+				return c.safeInvoke(x, fn, want, sink)
+			}
+		}
 		if nullExts == nil && !fn.Safe && c.extPropInvoked(fn, rt, cls, x) {
 			// An extension property of function type, called: x.f(y).
 			fn.X = checked(fn.X, rt)
@@ -4263,15 +4340,27 @@ func (c *Checker) kotlinIntrinsic(fn *syntax.Member) bool {
 // receiver has no member or extension function f and no member property
 // f, and an extension property f whose value may take the arguments.
 func (c *Checker) extPropInvoked(fn *syntax.Member, rt types.Type, cls *types.ClassSym, x *syntax.Call) bool {
+	_, ok := c.extPropInvokedType(fn, rt, cls, x)
+	return ok
+}
+
+// extPropInvokedType is extPropInvoked, which also returns the type of the
+// property's value.
+func (c *Checker) extPropInvokedType(fn *syntax.Member, rt types.Type, cls *types.ClassSym, x *syntax.Call) (types.Type, bool) {
 	if cls != nil && c.hasProp(cls, fn.Name) || c.hasFun(rt, fn.Name, x) {
-		return false
+		return types.InvalidType, false
 	}
 	probe := &syntax.Member{X: checked(fn.X, rt), Name: fn.Name}
 	probe.P = fn.P
 	n := len(c.errs)
 	pt, ok := c.extProp(probe, rt)
 	c.errs = c.errs[:n]
-	return ok && c.invokableWith(pt, x)
+	if ok && types.MayBeNull(pt) && !pt.P && c.extCallees(fn.Name, rt) == nil {
+		// Of a nullable type with an invoke: an unsafe implicit invoke,
+		// which invokeValue reports.
+		return pt, c.invokableWith(pt.NonNull(), x)
+	}
+	return pt, ok && c.invokableWith(pt, x)
 }
 
 // uninvokable reports whether top-level property v, named name, can't be

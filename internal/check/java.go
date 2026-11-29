@@ -489,7 +489,8 @@ func (t *classTable) load(cls *types.ClassSym) {
 			continue
 		}
 		f := &types.FunSym{Name: m.Name, Owner: cls, Desc: m.Desc, Static: m.Access&classfile.AccStatic != 0, Operator: true, Resolved: true,
-			Protected: m.Access&classfile.AccProtected != 0, PackagePrivate: pkgPrivate, Final: m.Access&classfile.AccFinal != 0 || cls.Final}
+			Protected: m.Access&classfile.AccProtected != 0, PackagePrivate: pkgPrivate, Final: m.Access&classfile.AccFinal != 0 || cls.Final,
+			Private: hidden && m.Access&classfile.AccPrivate != 0}
 		// A varargs method's last parameter is parsed as its element type.
 		desc, sig := m.Desc, m.Sig
 		varargs := m.Access&classfile.AccVarargs != 0
@@ -2366,6 +2367,14 @@ func (c *Checker) binaryNestedName(names []string) bool {
 		}
 	}
 	return false
+}
+
+// packageName reports whether name, as a or a.b, names a package of the
+// program or the class path, and not a variable or a class.
+func (c *Checker) packageName(name string) bool {
+	root, _, _ := strings.Cut(name, ".")
+	return name != "" && !c.isVar(root) && c.findClass(root) == nil &&
+		(c.u.isPackage(name) || c.u.ext.hasPackageTree(strings.ReplaceAll(name, ".", "/")))
 }
 
 // qualifierValue reports, as K2 does, a class without a companion object
@@ -4492,4 +4501,13 @@ func javaAnnotationElement(cls *types.ClassSym, name string) *types.FunSym {
 func (c *Checker) javaClassNarrowed(x syntax.Expr) bool {
 	k, ok := c.narrowKeyOf(x)
 	return ok && c.scope.javaClassNarrowed(k.recv, k.sym)
+}
+
+// rootPos returns the position of the name a qualified name a.b.c starts
+// with.
+func rootPos(x syntax.Expr) syntax.Pos {
+	for m, ok := x.(*syntax.Member); ok; m, ok = x.(*syntax.Member) {
+		x = m.X
+	}
+	return x.Pos()
 }

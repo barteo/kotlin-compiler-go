@@ -26,8 +26,9 @@ type narrow struct {
 	// kotlinc keeps the Java class, whose length() is a method.
 	javaClass bool
 	// stale is set on a smart cast of a local var made once a closure
-	// assigns it: kotlinc doesn't record that, where it reports one made
-	// before as impossible (see smartcastImpossible).
+	// assigns it, while the var is an alias of another value (see alias),
+	// as after var x = s: kotlinc doesn't record that, where it reports
+	// other such smart casts as impossible (see smartcastImpossible).
 	stale bool
 }
 

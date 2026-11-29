@@ -973,7 +973,12 @@ func (c *Checker) typeArgBounds(x *syntax.Call, cd *candidate, targs []types.Typ
 			// A bound with a receiver's projection holds its capture,
 			// which only a written type takes: X : C<T> for a B<out N>.
 			if b = s.final(cd.sub.ApplyParam(b)); !b.HasVars() && b.K != types.Invalid && !c.subtype(t, b) {
-				c.errorf(x.TypeArgs[j].P, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: type parameter '%s' must be subtype of '%s', but actual: '%s'", p.Name, b, t)
+				if id, ok := x.Fun.(*syntax.Ident); ok && x.Ctor != nil && c.lookupAlias(id.Name) != nil {
+					// TA<Alpha, String, _>() of a typealias TA's class.
+					c.errorf(x.TypeArgs[j].P, "UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION", "type argument is not within its bounds in the expansion of typealias %s: type parameter '%s' must be subtype of '%s', but actual: '%s'", id.Name, p.Name, b, t)
+				} else {
+					c.errorf(x.TypeArgs[j].P, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: type parameter '%s' must be subtype of '%s', but actual: '%s'", p.Name, b, t)
+				}
 				violated = true
 			}
 		}
@@ -2350,6 +2355,11 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee) {
 		// doesn't stop kotlinc reporting those missing after them.
 		return
 	}
+	if len(cands) == 1 {
+		// kotlinc resolves the call to its one candidate all the same,
+		// which a suspend function's context must allow.
+		c.suspendCall(x.P, cands[0].f)
+	}
 	switch {
 	case len(cands) > 1:
 		report(x.P, "NONE_APPLICABLE")
@@ -3701,9 +3711,16 @@ func (c *Checker) argAssignable(from, want types.Type, x *syntax.Call, cl *calle
 }
 
 func projectedOut(x *syntax.Call, cl *callee, i int, want types.Type) string {
-	if m, ok := x.Fun.(*syntax.Member); ok && want.K == types.Nothing && !want.N && i < len(x.Args) && projectedCall(m.X, x.Args) {
+	var recv syntax.Expr
+	if m, ok := x.Fun.(*syntax.Member); ok {
+		recv = m.X
+	} else if cl.f != nil && cl.f.Name == "invoke" && x.Fun.Type().IsFunc() {
+		recv = x.Fun // f(1) of a Function1<*, *> f: f.invoke(1)
+	}
+	if recv != nil && want.K == types.Nothing && !want.N && i < len(x.Args) && projectedCall(recv, x.Args) {
 		if _, null := x.Args[i].(*syntax.NullLit); !null {
-			if p := cl.param(i); p != nil && p.Type.IsParam() {
+			if p := cl.param(i); p != nil && (p.Type.IsParam() || p.Vararg && !isSpread(x.Args[i]) && types.VarargElem(p.Type).IsParam()) {
+				// Or an element of a vararg of the type parameter's.
 				return "MEMBER_PROJECTED_OUT"
 			}
 		}

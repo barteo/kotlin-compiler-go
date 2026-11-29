@@ -283,8 +283,6 @@ tests/resolve/dslMarker/dslMarkerWithTypealiasRecursion.kt	rejects invalid	dslMa
 tests/resolve/dslMarker/threeImplicitReceivers2.kt	rejects invalid	threeImplicitReceivers2.kt:58	UNRESOLVED_REFERENCE	unresolved reference: x
 tests/resolve/invoke/invokeAndSmartCast.kt	rejects invalid	invokeAndSmartCast.kt:7	UNSAFE_IMPLICIT_INVOKE_CALL	reference has a nullable type '(String.() -> Unit)?', use explicit '?.invoke()' to make a function-like call instead
 tests/resolve/invoke/invokeOnVariableWithExtensionFunctionType.kt	rejects invalid	1.kt:14	UNRESOLVED_REFERENCE	unresolved reference: foo
-tests/resolve/invoke/kt30695_2.kt	rejects invalid	test.kt:19	UNRESOLVED_REFERENCE	unresolved reference: extensionProperty
-tests/resolve/invoke/kt30695_2.kt	rejects invalid	test.kt:31	UNRESOLVED_REFERENCE	unresolved reference: extensionProperty
 tests/resolve/operatorAndInfixResolve.kt	rejects invalid	operatorAndInfixResolve.kt:32	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is String but Int was expected
 tests/resolve/operatorAndInfixResolve.kt	rejects invalid	operatorAndInfixResolve.kt:60	NO_VALUE_FOR_PARAMETER	no function '<init>' takes 0 arguments
 tests/resolve/operatorAndInfixResolve.kt	rejects invalid	operatorAndInfixResolve.kt:80	DELEGATE_SPECIAL_FUNCTION_MISSING	unresolved reference: getValue
@@ -331,10 +329,10 @@ tests/syntheticSet.kt	rejects invalid	test.kt:12	ARGUMENT_TYPE_MISMATCH	type mis
 tests/typeParameters/anonymousFunction.kt	rejects invalid	anonymousFunction.kt:8	UNRESOLVED_REFERENCE	unresolved or unsupported type: T
 tests/typeParameters/memberTypeParameterVsNestedClass2.kt	rejects invalid	memberTypeParameterVsNestedClass2.kt:15	TYPE_PARAMETER_AS_REIFIED	cannot use 'T' as reified type parameter
 tests/typeParameters/memberTypeParameterVsNestedClass2.kt	rejects invalid	memberTypeParameterVsNestedClass2.kt:25	TYPE_PARAMETER_AS_REIFIED	cannot use 'T' as reified type parameter
-tests/typeParameters/memberTypeParameterVsNestedClassReference.kt	rejects invalid	memberTypeParameterVsNestedClassReference.kt:35	TYPE_PARAMETER_AS_REIFIED	cannot use 'OuterParam' as reified type parameter
-tests/typeParameters/memberTypeParameterVsNestedClassReference.kt	rejects invalid	memberTypeParameterVsNestedClassReference.kt:40	TYPE_PARAMETER_AS_REIFIED	cannot use 'OuterParam' as reified type parameter
-tests/typeParameters/memberTypeParameterVsNestedClassReference.kt	rejects invalid	memberTypeParameterVsNestedClassReference.kt:46	TYPE_PARAMETER_AS_REIFIED	cannot use 'OuterParam' as reified type parameter
-tests/typeParameters/memberTypeParameterVsNestedClassReference.kt	rejects invalid	memberTypeParameterVsNestedClassReference.kt:51	TYPE_PARAMETER_AS_REIFIED	cannot use 'OuterParam' as reified type parameter
+tests/typeParameters/memberTypeParameterVsNestedClassReference.kt	rejects invalid	memberTypeParameterVsNestedClassReference.kt:35	CALLABLE_REFERENCE_LHS_NOT_A_CLASS	left-hand side of callable reference cannot be a type parameter
+tests/typeParameters/memberTypeParameterVsNestedClassReference.kt	rejects invalid	memberTypeParameterVsNestedClassReference.kt:40	CALLABLE_REFERENCE_LHS_NOT_A_CLASS	left-hand side of callable reference cannot be a type parameter
+tests/typeParameters/memberTypeParameterVsNestedClassReference.kt	rejects invalid	memberTypeParameterVsNestedClassReference.kt:46	CALLABLE_REFERENCE_LHS_NOT_A_CLASS	left-hand side of callable reference cannot be a type parameter
+tests/typeParameters/memberTypeParameterVsNestedClassReference.kt	rejects invalid	memberTypeParameterVsNestedClassReference.kt:51	CALLABLE_REFERENCE_LHS_NOT_A_CLASS	left-hand side of callable reference cannot be a type parameter
 tests/typealias/constructorCallThroughPrivateAlias.kt	rejects invalid	main.kt:11	INVISIBLE_REFERENCE	cannot access 'A3': it is private in file
 tests/typealias/constructorCallThroughPrivateAlias.kt	rejects invalid	main.kt:11	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<B> but CheckTypeInv<String> was expected
 tests/typealias/importFromTypeAliasObject.kt	rejects invalid	2.kt:4	UNRESOLVED_REFERENCE	unresolved reference: foo
