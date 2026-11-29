@@ -448,6 +448,14 @@ val r = ::E
 val s = S()
 `, []string{"2:ENUM_CLASS_CONSTRUCTOR_CALL", "4:CREATING_AN_INSTANCE_OF_ABSTRACT_CLASS", "6:CREATING_AN_INSTANCE_OF_ABSTRACT_CLASS",
 			"7:INVISIBLE_REFERENCE", "7:ENUM_CLASS_CONSTRUCTOR_CALL", "8:INVISIBLE_REFERENCE", "9:INVISIBLE_REFERENCE"}},
+		{"an extension's receiver fixes its type variables first", `
+fun bar(): String? = null
+val nullableInt: Int? = null
+fun test(x: HashMap<String, Int>) {
+    x[bar()] = 1
+    x[""] = nullableInt
+}
+`, []string{"5:ARGUMENT_TYPE_MISMATCH", "6:ARGUMENT_TYPE_MISMATCH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)

@@ -1584,6 +1584,11 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				c.assignable(best.ext, want, syntax.StartPos(x), "TYPE_MISMATCH")
 			} else {
 				c.assignable(best.ext, want, x.Fun.Pos(), "UNRESOLVED_REFERENCE_WRONG_RECEIVER")
+				if len(c.errs) > n && !delegateCall(x) && c.recvFirstMismatch(x, best, ts) {
+					// As K2, which fixes the variables to the receiver
+					// first, the arguments that don't fit are wrong.
+					c.errs = slices.Delete(c.errs, n, n+1)
+				}
 			}
 			if len(c.errs) == n {
 				c.exactRecvMismatch(x, best, ts, s)
@@ -3872,4 +3877,48 @@ func projectedType(t types.Type, captured bool) bool {
 		}
 	}
 	return false
+}
+
+// recvFirstMismatch reports, for extension call x of best with argument
+// types ts, whose receiver doesn't fit the receiver type inference gave,
+// whether inferring the call's type variables from the receiver alone,
+// as K2 does first, leaves arguments that don't fit, and if so reports
+// them: x[bar()] = 1 for a HashMap<String, Int> x, a String? bar() and
+// MutableMap<K, V>.set(K, V). The receiver alone must give the type of
+// each argument's parameter.
+func (c *Checker) recvFirstMismatch(x *syntax.Call, best *candidate, ts []types.Type) bool {
+	sys := newSystem(c)
+	sub := sys.fresh(best.tparams, best.recv, x.P)
+	sys.sub(best.ext, sub.ApplyIn(best.f.Recv))
+	if !sys.ok {
+		return false
+	}
+	sys.complete()
+	type mismatch struct {
+		i  int
+		pt types.Type
+	}
+	var bad []mismatch
+	for i, t := range ts {
+		if i >= len(x.Args) || t.K == types.Invalid {
+			continue
+		}
+		pt := sub.Apply(best.argType(i, x.Args))
+		if pt.HasVars() && sys.apply(pt).HasVars() {
+			if _, lambda := x.Args[i].(*syntax.Lambda); lambda {
+				continue
+			}
+			return false
+		}
+		if pt = sys.apply(pt); !c.subtype(t, pt) {
+			if _, lambda := x.Args[i].(*syntax.Lambda); lambda {
+				return false
+			}
+			bad = append(bad, mismatch{i, pt})
+		}
+	}
+	for _, m := range bad {
+		c.assignableExpr(ts[m.i], m.pt, x.Args[m.i], syntax.StartPos(x.Args[m.i]), "ARGUMENT_TYPE_MISMATCH")
+	}
+	return len(bad) > 0
 }
