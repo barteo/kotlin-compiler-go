@@ -732,6 +732,7 @@ func (w *optWalker) typeRef(ref *syntax.TypeRef) {
 		w.annotationAsType(r.P, k, !w.inClassLit)
 		switch k := k.(type) {
 		case *types.ClassSym:
+			w.kotlinActual(r.P, k)
 			w.deprecatedUse(r.P, k.DisplayName(), classDepr(k))
 		case *types.AliasSym:
 			if d, ok := k.Decl.(*syntax.TypeAliasDecl); ok {
@@ -748,6 +749,15 @@ func (w *optWalker) typeRef(ref *syntax.TypeRef) {
 			}
 		}
 	})
+}
+
+// kotlinActual reports a use of kotlin-annotations-jvm's KotlinActual,
+// for Java sources, in Kotlin, where kotlinc says it has no effect: as an
+// annotation, a type, a class literal, a constructor call or a reference.
+func (w *optWalker) kotlinActual(p syntax.Pos, cls *types.ClassSym) {
+	if cls != nil && cls.Name == "kotlin/annotations/jvm/KotlinActual" {
+		w.errorf(p, "KOTLIN_ACTUAL_ANNOTATION_HAS_NO_EFFECT_IN_KOTLIN", "'@KotlinActual' has no effect in Kotlin: it is meant for Java sources")
+	}
 }
 
 // classLitDeprecation reports the class of class literal n, A::class, a
@@ -907,6 +917,7 @@ func (w *optWalker) annotationErrors(as []syntax.Annotation) {
 		a := &as[i]
 		cls := w.o.annClass(a)
 		if cls != nil {
+			w.kotlinActual(annotationNamePos(a), cls)
 			// A deprecated annotation class, used as an annotation.
 			w.deprecatedUse(annotationNamePos(a), cls.DisplayName(), notHidden(classDepr(cls)))
 		}
@@ -1581,6 +1592,7 @@ func (w *optWalker) visit(n any) bool {
 		w.inClassLit = false
 		if n.Ref == nil && n.X != nil && !n.Bound && n.Class.K == types.Class {
 			// A class named as an expression, RequiresOptIn::class.
+			w.kotlinActual(n.X.Pos(), n.Class.C)
 			w.annotationAsType(n.X.Pos(), n.Class.C, false)
 			w.classLitDeprecation(n)
 			if _, ok := n.X.(*syntax.Member); ok {
@@ -1590,6 +1602,11 @@ func (w *optWalker) visit(n any) bool {
 	case *syntax.CallableRef:
 		w.typeRef(n.Type)
 	case *syntax.Lambda:
+		if r := n.Ref; r != nil && r.X == nil && r.Type == nil {
+			if cls := w.c.lookupClass(r.Name); cls != nil && isAnnotationClass(cls) {
+				w.kotlinActual(n.Pos(), cls) // ::KotlinActual
+			}
+		}
 		if n.Ref != nil && n.Body != nil {
 			syntax.Inspect(n.Body, func(m any) bool {
 				switch m := m.(type) {
@@ -1659,6 +1676,7 @@ func (w *optWalker) call(n *syntax.Call) {
 	}
 	w.javaPrivateKotlin(n, p)
 	if n.Ctor != nil {
+		w.kotlinActual(n.Pos(), n.Ctor)
 		w.require(p, w.o.classMarkers(n.Ctor))
 		level := classDepr(n.Ctor)
 		var alias *types.AliasSym

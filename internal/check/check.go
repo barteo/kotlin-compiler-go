@@ -568,6 +568,10 @@ type Checker struct {
 	// a[i] = v, whose arguments K2 constrains as an assignment's value:
 	// not as an argument's (see tvar.argUp).
 	indexCalls map[*syntax.Call]bool
+	// incDecIndex is set while x[i]++ or ++x[i] checks the get and set of
+	// x[i], whose errors kc names UNRESOLVED_REFERENCE, as K2 does in a
+	// builder's lambda, rather than NO_GET_METHOD (see noIndexMethod).
+	incDecIndex int
 	// elvisFull is the initializer being checked of a local declared
 	// without a type, which nothing else is expected of: an elvis that
 	// is one is completed on its own.

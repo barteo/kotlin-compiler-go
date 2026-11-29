@@ -218,17 +218,29 @@ valid code, and lists the warnings `kc` doesn't report.
 
 Four things differ from the test infrastructure:
 
-- **The standard library.** Without `WITH_STDLIB`, the infrastructure
-  gives `kotlinc` an unpublished minimal library. Both compilers get the
-  full one instead, so a test can resolve what it expects not to. The
-  most common such call, `x.hashCode()` or `x.toString()` on a nullable
-  `x` that the markup expects to be an `UNSAFE_CALL` (or that it
-  can't be smart cast, a `SMARTCAST_IMPOSSIBLE`), would resolve to
-  the full library's `Any?` extension: the harness calls an extension of
-  `Any` that it declares at the end of the file instead, which both
-  compilers then reject unless `x` is smart cast to non-null. It does
-  the same for a bound reference, `x::hashCode`, that the markup expects
-  to be an `UNSAFE_CALLABLE_REFERENCE`.
+- **The standard library.** Without `WITH_STDLIB` (or `WITH_REFLECT`,
+  or a directory whose test class adds it: `testsWithStdLib/`,
+  `tests/unsignedTypes/`, `tests/collectionLiterals/stdlibTypes/`,
+  `tests/jvm/`, `tests/testsWithJava17/` and `tests/testsWithJava21/`),
+  the infrastructure gives `kotlinc` an unpublished minimal library
+  (`libraries/stdlib/jvm-minimal-for-test`): the built-in classes, but
+  of the top-level functions only a few (`Standard.kt`'s, contracts,
+  `contextOf`, `enumEntries`), and no unsigned types. The harness gives
+  `kc` a stand-in, `minimal-stdlib.jar` in its work directory, which it
+  builds from `kotlin-stdlib.jar` at startup: every class but the
+  unsigned types and the file facades (and multifile parts) that declare
+  a public top-level function or property the minimal library doesn't
+  have. A test can still resolve what it expects not to through what the
+  two differ by. The most common such call, `x.hashCode()` or
+  `x.toString()` on a nullable `x` that the markup expects to be an
+  `UNSAFE_CALL` (or that it can't be smart cast, a
+  `SMARTCAST_IMPOSSIBLE`), would resolve to the full library's `Any?`
+  extension in a test with it: the harness calls an extension of `Any`
+  that it declares at the end of the file instead, which both compilers
+  then reject unless `x` is smart cast to non-null. It does the same for
+  a bound reference, `x::hashCode`, that the markup expects to be an
+  `UNSAFE_CALLABLE_REFERENCE`. `WITH_KOTLIN_JVM_ANNOTATIONS` puts
+  `kotlin-annotations-jvm.jar` (`-annotations-jvm`) on the class path.
 - **The `CHECK_TYPE` helpers** declare names (`_`) that `kotlinc` reports
   outside the infrastructure. A test that adds them stops in the
   frontend even when valid, so only its marks count.
@@ -272,13 +284,6 @@ Some *accepts invalid* tests are out of `kc`'s reach, and stay so.
 `kotlinc` compiles them under the harness too (see the self-check
 below), except for the FIR2IR tests:
 
-- **A class path without the standard library**: the two
-  `unsignedLiteralsWithoutArtifactOnClasspath` tests, and
-  `nullableTypes/nullableArgumentForIn`, whose `Int? in IntRange` the full
-  library's `contains` extension resolves (see above). The same goes for
-  `j+k/collectionOverrides/containsAll` and the library's `containsAll`
-  extension, and for `typealias/starProjection`, whose index of a
-  `Map<*, *>` the library's `get` extension resolves.
 - **A directive `kc` doesn't model**: `PROGRESSIVE_MODE`
   (`dataClassInternalConstructorUsageWillBecomeInaccessible`).
 - **Java source roots**: `j+k/differentFilename` and
@@ -387,9 +392,11 @@ by cause*), the first of these that applies:
 - *accepted*: `kc` compiled the test.
 - *environment*: the test runs `kotlinc` with less of a library than the
   harness gives `kc`, which then resolves what `kotlinc` reports
-  unresolved. With no `WITH_STDLIB`, `kotlinc` has the test
-  infrastructure's minimal standard library
-  (`libraries/stdlib/jvm-minimal-for-test`), and the error is an
+  unresolved. With the minimal standard library stand-in (see above)
+  this is rare; the cause is kept for what the two still differ by. With
+  no `WITH_STDLIB`, `kotlinc` has the test infrastructure's minimal
+  standard library (`libraries/stdlib/jvm-minimal-for-test`), and the
+  error is an
   unsigned literal (`UNSIGNED_LITERAL_WITHOUT_DECLARATIONS_ON_CLASSPATH`),
   an `UNRESOLVED_REFERENCE` of a name that only the full standard
   library declares at the top level (`listOf`, `println`,

@@ -1084,6 +1084,24 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		case x.Names != nil && c.namedArgError(x, cands):
 			c.args(x, nil)
 			return soleResult(cands)
+		case len(nonVarargSpreads(x, cands)) > 0:
+			// As kotlinc: NON_VARARG_SPREAD at each *, and the call
+			// resolved as if the arguments weren't spread.
+			drop := nonVarargSpreads(x, cands)
+			stars := make([]syntax.Pos, len(drop))
+			for k, i := range drop {
+				stars[k] = x.Args[i].Pos()
+				c.errorf(stars[k], "NON_VARARG_SPREAD", "the spread operator (*foo) can only be applied in a vararg position")
+				x.Args[i] = x.Args[i].(*syntax.Spread).X
+			}
+			t := c.resolve1(x, cands, want, sink)
+			for k, i := range drop {
+				// SPREAD_OF_NULLABLE too, of the *.
+				if at := x.Args[i].Type(); at.NonNull().IsArray() && types.MayBeNull(at) && !at.P {
+					c.errorf(stars[k], "SPREAD_OF_NULLABLE", "the spread operator cannot be applied to a nullable array: %s", at)
+				}
+			}
+			return t
 		case spreadMisplaced(x, cands):
 			c.errorf(x.P, "NON_VARARG_SPREAD", "the spread operator (*foo) can only be applied in a vararg position")
 		case why != "":
@@ -2468,6 +2486,43 @@ func excessArg(x *syntax.Call, cands []callee) (int, bool) {
 		return -1, false
 	}
 	return excess, vararg && excess == last
+}
+
+// nonVarargSpreads returns the arguments of call x that a candidate
+// takes, once they aren't spread, by parameters that aren't varargs:
+// f(*1, "2") for f(x: Int, vararg a: String).
+func nonVarargSpreads(x *syntax.Call, cands []callee) []int {
+	if !slices.ContainsFunc(x.Args, isSpread) {
+		return nil
+	}
+	plain := *x
+	plain.Args = make([]syntax.Expr, len(x.Args))
+	for i, a := range x.Args {
+		if s, ok := a.(*syntax.Spread); ok {
+			a = s.X
+		}
+		plain.Args[i] = a
+	}
+	for _, cl := range cands {
+		amap, ok := mapArgs(cl.f, &plain)
+		if !ok {
+			continue
+		}
+		var drop []int
+		for i, a := range x.Args {
+			j := i
+			if amap != nil {
+				j = amap[i]
+			}
+			if isSpread(a) && j >= 0 && j < len(cl.f.Params) && !cl.f.Params[j].Vararg {
+				drop = append(drop, i)
+			}
+		}
+		if len(drop) > 0 {
+			return drop
+		}
+	}
+	return nil
 }
 
 // spreadMisplaced reports whether a call spreads an array where none of

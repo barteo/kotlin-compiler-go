@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
@@ -156,4 +157,165 @@ func (dt *diagTest) environment(e mark) bool {
 		return dt.stdlibOnly[name]
 	}
 	return false
+}
+
+// unsignedClass reports whether the class file cls (an internal name) is
+// one of the standard library's unsigned types, their arrays, ranges and
+// functions, which the minimal standard library doesn't have.
+func unsignedClass(cls string) bool {
+	simple := cls[strings.LastIndexByte(cls, '/')+1:]
+	switch {
+	case strings.HasPrefix(cls, "kotlin/U") && !strings.Contains(cls[len("kotlin/"):], "/"):
+		for _, u := range []string{"UByte", "UShort", "UInt", "ULong", "UnsignedKt"} {
+			if strings.HasPrefix(simple, u) {
+				return true
+			}
+		}
+	case strings.HasPrefix(cls, "kotlin/ranges/U"):
+		return true
+	case strings.HasPrefix(cls, "kotlin/collections/unsigned/"), cls == "kotlin/collections/UArraySortingKt":
+		return true
+	}
+	return false
+}
+
+// writeMinimalStdlib writes to out a copy of the standard library jar
+// that stands for the minimal standard library kotlinc's test
+// infrastructure compiles a test without WITH_STDLIB against
+// (libraries/stdlib/jvm-minimal-for-test). That one has the built-in
+// classes (its .kotlin_builtins are the full standard library's) and a few
+// source files' top-level declarations: Standard.kt, the array factories,
+// contracts, contextOf, enumEntries, its atomics' updates and its
+// Throwable extensions (minimalStdlibNames). The copy keeps the classes
+// but the unsigned types, which the minimal one doesn't declare, and of
+// the file facades and multi-file parts only those whose public top-level
+// functions and properties are all the minimal one's, and the multi-file
+// facades of the parts it keeps. So a test resolves what kotlinc resolves:
+// not listOf, nor the stdlib's extensions that would take the place of an
+// inapplicable member, as Collection.containsAll or Map.get. It returns
+// the facades and parts it kept.
+func writeMinimalStdlib(jar, out string) ([]string, error) {
+	z, err := zip.OpenReader(jar)
+	if err != nil {
+		return nil, err
+	}
+	defer z.Close()
+	type entry struct {
+		f    *zip.File
+		data []byte
+		meta *classfile.KotlinMeta
+	}
+	var entries []entry
+	keptParts := map[string]bool{} // multi-file facades with a kept part
+	var kept []string
+	for _, f := range z.File {
+		e := entry{f: f}
+		cls, isClass := strings.CutSuffix(f.Name, ".class")
+		if isClass && unsignedClass(cls) {
+			continue
+		}
+		if isClass {
+			r, err := f.Open()
+			if err != nil {
+				return nil, err
+			}
+			e.data, err = io.ReadAll(r)
+			r.Close()
+			if err != nil {
+				return nil, err
+			}
+			if info, err := classfile.Parse(e.data); err == nil && info.Kotlin != nil {
+				e.meta = info.Kotlin
+			}
+			if m := e.meta; m != nil && (m.K == 2 || m.K == 5) {
+				if !minimalFacade(m) {
+					continue
+				}
+				kept = append(kept, cls)
+				if m.K == 5 {
+					keptParts[m.XS] = true
+				}
+			}
+		}
+		entries = append(entries, e)
+	}
+	w, err := os.Create(out)
+	if err != nil {
+		return nil, err
+	}
+	zw := zip.NewWriter(w)
+	for _, e := range entries {
+		if e.meta != nil && e.meta.K == 4 && !keptParts[strings.TrimSuffix(e.f.Name, ".class")] {
+			continue
+		}
+		if strings.HasSuffix(e.f.Name, "/") {
+			// A directory, whose deflated empty data Copy can't write.
+			if _, err := zw.Create(e.f.Name); err != nil {
+				w.Close()
+				return nil, err
+			}
+			continue
+		}
+		if e.data == nil {
+			if err := zw.Copy(e.f); err != nil {
+				w.Close()
+				return nil, err
+			}
+			continue
+		}
+		fw, err := zw.Create(e.f.Name)
+		if err == nil {
+			_, err = fw.Write(e.data)
+		}
+		if err != nil {
+			w.Close()
+			return nil, err
+		}
+	}
+	if err := zw.Close(); err != nil {
+		w.Close()
+		return nil, err
+	}
+	return kept, w.Close()
+}
+
+// minimalFacade reports whether the file facade or multi-file part m
+// declares only top-level functions and properties of the minimal
+// standard library, as far as they are public: its private and internal
+// helpers don't count.
+func minimalFacade(m *classfile.KotlinMeta) bool {
+	p, err := kmeta.ReadPackage(m)
+	if err != nil {
+		return false
+	}
+	funcs, props, _ := p.Names()
+	for _, n := range funcs {
+		if minimalStdlibNames[n] {
+			continue
+		}
+		fs, err := p.Functions(n)
+		if err != nil {
+			return false
+		}
+		for _, f := range fs {
+			if v := f.Flags.Visibility(); v == kmeta.Public || v == kmeta.Protected {
+				return false
+			}
+		}
+	}
+	for _, n := range props {
+		if minimalStdlibNames[n] {
+			continue
+		}
+		ps, err := p.Properties(n)
+		if err != nil {
+			return false
+		}
+		for _, q := range ps {
+			if v := q.Flags.Visibility(); v == kmeta.Public || v == kmeta.Protected {
+				return false
+			}
+		}
+	}
+	return true
 }

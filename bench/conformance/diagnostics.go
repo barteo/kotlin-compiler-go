@@ -598,7 +598,7 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 	if vs := t.values("RUN_PIPELINE_TILL"); len(vs) > 0 {
 		dt.pipeline = vs[0]
 	}
-	stdlib := t.has("WITH_STDLIB") || strings.HasPrefix(t.path, "testsWithStdLib/")
+	stdlib := withStdlib(t)
 	if !stdlib {
 		dt.stdlibOnly, dt.stdlibOnlyPackages = c.stdlibOnly, c.stdlibOnlyPackages
 	}
@@ -665,15 +665,17 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 	libs := libraries{
 		// Without WITH_STDLIB, the test infrastructure gives kotlinc a
 		// minimal standard library, which isn't published: the built-in
-		// declarations, run, let and a few more. kotlinc can't compile
-		// without one, and kc lacks some of the built-ins (List,
-		// KProperty) without one, so both get the standard library. A
-		// test can then resolve what it expects to be unresolved; the
-		// self-check counts those. Not Any?.hashCode() or toString(),
-		// which nonNullAnyCalls takes out of the test's calls.
-		stdlib:  true,
-		reflect: t.has("WITH_REFLECT"),
-		optIns:  t.values("OPT_IN"),
+		// declarations, run, let and a few more. kc gets a copy of the
+		// standard library cut down to it (see writeMinimalStdlib), so
+		// that a test doesn't resolve what kotlinc doesn't, such as
+		// listOf, UInt or an extension that takes the place of an
+		// inapplicable member. Not Any?.hashCode() or toString(), which
+		// nonNullAnyCalls takes out of the test's calls.
+		stdlib:         true,
+		minimal:        !stdlib,
+		annotationsJVM: t.has("WITH_KOTLIN_JVM_ANNOTATIONS"),
+		reflect:        t.has("WITH_REFLECT"),
+		optIns:         t.values("OPT_IN"),
 	}
 	cr, err := c.comp.compile(t, dir, helpers, libs)
 	if err != nil {
@@ -1118,4 +1120,25 @@ func reportNames(sb *strings.Builder, rl []nameRecall, misnamed, unknown map[str
 		slices.Sort(us)
 		fmt.Fprintf(sb, "Names kc gives its errors that kotlinc doesn't declare as errors (a plugin's, or a mistake): %s.\n\n", strings.Join(us, ", "))
 	}
+}
+
+// withStdlibDirs are the directories whose tests kotlinc's test
+// infrastructure compiles with WITH_STDLIB, whether or not they say so:
+// BaseDiagnosticConfiguration's, and the JDK 21 tests', which call
+// listOf without it and expect no error.
+var withStdlibDirs = []string{"testsWithStdLib/", "tests/unsignedTypes/", "tests/collectionLiterals/stdlibTypes/", "tests/jvm/", "tests/testsWithJava17/", "tests/testsWithJava21/"}
+
+// withStdlib reports whether the test compiles against the standard
+// library, not the minimal one: it has WITH_STDLIB, or WITH_REFLECT, which
+// gives kotlinc both, or is in one of withStdlibDirs.
+func withStdlib(t *test) bool {
+	if t.has("WITH_STDLIB") || t.has("WITH_REFLECT") {
+		return true
+	}
+	for _, d := range withStdlibDirs {
+		if strings.HasPrefix(t.path, d) {
+			return true
+		}
+	}
+	return false
 }

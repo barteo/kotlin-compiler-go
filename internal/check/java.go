@@ -607,7 +607,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 	if t.kotlin {
 		inheritPure(cls, pure)
 	}
-	mapCollectionMembers(cls)
+	mapCollectionMembers(cls, pure != nil)
 	purelyImplement(cls, pure)
 	kotlinParamNames(cls)
 	builtinParamNames(cls)
@@ -3213,6 +3213,23 @@ func (c *Checker) hasSize(cls *types.ClassSym) bool {
 // those with the same parameter types once the receiver's type
 // arguments are substituted, such as Comparable<BigInteger>.compareTo(T)
 // after BigInteger.compareTo(BigInteger).
+// skipFieldDesc returns d after its first field descriptor.
+func skipFieldDesc(d string) string {
+	i := 0
+	for i < len(d) && d[i] == '[' {
+		i++
+	}
+	if i < len(d) && d[i] == 'L' {
+		if j := strings.IndexByte(d[i:], ';'); j >= 0 {
+			return d[i+j+1:]
+		}
+	}
+	if i < len(d) {
+		return d[i+1:]
+	}
+	return d[i:]
+}
+
 func (c *Checker) dedupe(cands []callee) []callee {
 	generic := func(cl callee) bool {
 		if len(cl.tparams) > 0 {
@@ -3227,13 +3244,37 @@ func (c *Checker) dedupe(cands []callee) []callee {
 	}
 	// A Java method whose boxed parameter an annotation makes non-null
 	// takes the primitive, as Kotlin sees it: B.foo(@NotNull Integer)
-	// overrides A.foo(int), both foo(Int) (KT-9182).
+	// overrides A.foo(int), both foo(Int) (KT-9182). So does a mapped
+	// collection member, a Collection<String>'s contains(Object), a
+	// contains(String!), which a Kotlin contains(String) overrides.
+	// Not one whose number or other primitive parameter's descriptor
+	// differs otherwise, as a Map<Integer, V>'s containsKey(Object), a
+	// containsKey(Int!) to Kotlin, which a subclass's containsKey(int)
+	// doesn't override.
 	boxed := func(cl callee) bool {
 		if cl.f.Desc == "" || cl.f.Owner == nil || !cl.f.Owner.External {
 			return false
 		}
 		d, ok := types.ParamsDesc(cl.f.Params)
-		return ok && !strings.HasPrefix(cl.f.Desc, d)
+		if !ok || strings.HasPrefix(cl.f.Desc, d) {
+			return false
+		}
+		rest := cl.f.Desc[1:]
+		for _, p := range cl.f.Params {
+			pd, ok := types.ParamDesc(p.Type)
+			bd, bok := types.ParamDesc(p.Type.Nullable())
+			switch {
+			case ok && strings.HasPrefix(rest, pd):
+				rest = rest[len(pd):]
+			case bok && p.Type.IsPrimitive() && strings.HasPrefix(rest, bd):
+				rest = rest[len(bd):]
+			case !ok || types.IsPrimitiveKind(p.Type.K):
+				return false // a primitive's, or a boxed one's
+			default:
+				rest = skipFieldDesc(rest)
+			}
+		}
+		return true
 	}
 	any := false
 	for _, cl := range cands {
@@ -3421,7 +3462,7 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		c.args(x, nil)
 		return types.InvalidType
 	}
-	if cls.Annotation && x.FromRef {
+	if x.FromRef && isAnnotationClass(cls) {
 		c.errorf(p, "CALLABLE_REFERENCE_TO_ANNOTATION_CONSTRUCTOR", "annotation class cannot be instantiated")
 		c.args(x, nil)
 		return types.InvalidType
@@ -3575,6 +3616,11 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		return c.call(x, want, sink)
 	}
 	if len(cands) == 0 {
+		if cls.Name == "kotlin/annotations/jvm/KotlinActual" {
+			// Which the opt-in pass reports of a constructor call that
+			// resolves.
+			c.errorf(p, "KOTLIN_ACTUAL_ANNOTATION_HAS_NO_EFFECT_IN_KOTLIN", "'@KotlinActual' has no effect in Kotlin: it is meant for Java sources")
+		}
 		c.errorf(p, "INTERFACE_AS_FUNCTION", "cannot create an instance of %s", cls.DisplayName())
 		c.args(x, nil)
 		return types.InvalidType

@@ -1794,15 +1794,20 @@ func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 			call.P = u.P
 			return call
 		}
-		if stmts, reread, ok := c.indexCompound(u.P, ix, "", nil, keep(inc)); ok {
+		c.incDecIndex++
+		stmts, reread, ok := c.indexCompound(u.P, ix, "", nil, keep(inc))
+		if ok {
 			if !value && u.Prefix && len(stmts) > 0 {
 				// As kotlinc does, ++a[i] reads a[i] again after the
 				// set, also where its value isn't used.
 				x := reread()
 				stmts = append(stmts, &syntax.ExprStmt{X: checked(x, c.value(x, noWant))})
 			}
-			return result(stmts, reread)
+			t := result(stmts, reread)
+			c.incDecIndex--
+			return t
 		}
+		c.incDecIndex--
 	}
 	c.rewrite(&u.X, c.objectTarget(c.thisJavaTarget(c.importTarget(c.recvTarget(u.X)))))
 	t, mutable := c.lvalue(u.X)
