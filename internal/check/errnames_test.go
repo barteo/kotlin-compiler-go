@@ -314,6 +314,26 @@ class A {
     }
 }
 `, nil},
+		{"mismatch of a @NoInfer type", `
+@Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+fun <T> test1(t1: T, t2: @kotlin.internal.NoInfer T): T = t1
+@Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+fun <T> @kotlin.internal.NoInfer T.test2(t1: T): T = t1
+class In<in T>
+@Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+fun <E> id(e: E): In<@kotlin.internal.NoInfer E> = TODO()
+fun test5(x: In<String>) {}
+fun interface Predicate<in T> { fun accept(i: T): Boolean }
+@Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+fun <T> sam(a: Predicate<@kotlin.internal.NoInfer T>, b: Predicate<T>): T = TODO()
+fun usage(y: Int) {
+    test1(1, "312")
+    1.test2("")
+    val x: In<String> = id(y)
+    test5(id(y))
+    sam({ x: String -> false }, { x: CharSequence -> true })
+}
+`, []string{"14:TYPE_MISMATCH", "15:TYPE_MISMATCH", "16:INITIALIZER_TYPE_MISMATCH", "16:TYPE_MISMATCH", "17:TYPE_MISMATCH", "18:TYPE_MISMATCH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)

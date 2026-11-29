@@ -685,7 +685,10 @@ func (c *Checker) varStmt(s *syntax.VarStmt) {
 	case s.Type != nil:
 		t = c.resolveType(s.Type)
 		c.markRecvParam(s.Init)
-		c.assignableExpr(c.value(s.Init, t), t, s.Init, syntax.StartPos(s.Init), "INITIALIZER_TYPE_MISMATCH")
+		v := c.value(s.Init, t)
+		n := len(c.errs)
+		c.assignableExpr(v, t, s.Init, syntax.StartPos(s.Init), "INITIALIZER_TYPE_MISMATCH")
+		c.noInferInit(s.Init, n)
 	default:
 		c.elvisFull, _ = s.Init.(*syntax.Binary) // see elvisHint
 		nerrs := len(c.errs)

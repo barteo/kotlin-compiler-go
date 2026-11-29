@@ -419,8 +419,9 @@ type Checker struct {
 	// markRecvParam).
 	recvParamLambdas map[*syntax.Lambda]bool
 	// noInferLambdas are the lambdas passed for @NoInfer parameters, whose
-	// declared parameter types don't constrain the call's variables.
-	noInferLambdas map[*syntax.Lambda]bool
+	// declared parameter types don't constrain the call's variables, each
+	// with the start of its call, where a mismatch of its type is reported.
+	noInferLambdas map[*syntax.Lambda]syntax.Pos
 	// stubDepth is the number of stubInference runs in progress.
 	stubDepth int
 	// shadowed are the calls whose implicit receiver a context parameter
@@ -4608,7 +4609,10 @@ func (c *Checker) checkPropInit(d *syntax.PropDecl, cls *types.ClassSym) {
 	}
 	if sym.Resolved {
 		c.markRecvParam(d.Init)
-		c.assignableExpr(c.value(d.Init, sym.Type), sym.Type, d.Init, syntax.StartPos(d.Init), "INITIALIZER_TYPE_MISMATCH")
+		v := c.value(d.Init, sym.Type)
+		n := len(c.errs)
+		c.assignableExpr(v, sym.Type, d.Init, syntax.StartPos(d.Init), "INITIALIZER_TYPE_MISMATCH")
+		c.noInferInit(d.Init, n)
 		return
 	}
 	var t types.Type

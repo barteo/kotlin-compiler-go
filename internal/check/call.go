@@ -1529,9 +1529,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			// types its parameters declare: Predicate<@NoInfer T>'s
 			// { x: String -> } is checked against the T the others give.
 			if c.noInferLambdas == nil {
-				c.noInferLambdas = map[*syntax.Lambda]bool{}
+				c.noInferLambdas = map[*syntax.Lambda]syntax.Pos{}
 			}
-			c.noInferLambdas[l] = true
+			c.noInferLambdas[l] = syntax.StartPos(x)
 		} else if trial := c.typedLambdaParams(sys, l, params[i]); trial != nil {
 			sys = trial
 		}
@@ -1556,7 +1556,13 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				want = captured(view, recvParam, want)
 			}
 			n := len(c.errs)
-			c.assignable(best.ext, want, x.Fun.Pos(), "UNRESOLVED_REFERENCE_WRONG_RECEIVER")
+			if f.NoInferRecv && f.Recv.HasParams() {
+				// A @NoInfer receiver's mismatch is the call's (see
+				// noInferMismatch): 1.test2("").
+				c.assignable(best.ext, want, syntax.StartPos(x), "TYPE_MISMATCH")
+			} else {
+				c.assignable(best.ext, want, x.Fun.Pos(), "UNRESOLVED_REFERENCE_WRONG_RECEIVER")
+			}
 			if len(c.errs) == n {
 				c.exactRecvMismatch(x, best, ts, s)
 			}
@@ -3748,9 +3754,46 @@ func (c *Checker) ambiguousLambdas(x *syntax.Call) {
 func (c *Checker) argAssignable(from, want types.Type, x *syntax.Call, cl *callee, i int) {
 	a := x.Args[i]
 	n := len(c.errs)
+	if noInferMismatch(a, cl, i) {
+		// As K2, a mismatch of a @NoInfer type, the parameter's or that
+		// of the result of a call passed for it (In<@NoInfer E> of
+		// id(y)), is the call's TYPE_MISMATCH: test1(1, "312").
+		c.assignableExpr(from, want, a, syntax.StartPos(x), "TYPE_MISMATCH")
+		return
+	}
 	c.assignableExpr(from, want, a, syntax.StartPos(a), projectedOut(x, cl, i, want))
 	if len(c.errs) > n && cl.param(i).Vararg && i < len(cl.names) && cl.names[i] != "" && !isSpread(a) {
 		c.errorf(syntax.StartPos(a), "ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_FUNCTION_ERROR", "assigning single elements to varargs in named form is prohibited")
+	}
+}
+
+// noInferMismatch reports whether a mismatch of argument a, i of callee
+// cl, is of a @NoInfer type: the parameter's type is a type parameter's
+// annotated @NoInfer, or a is a call whose generic result is.
+func noInferMismatch(a syntax.Expr, cl *callee, i int) bool {
+	if p := cl.param(i); p != nil && p.NoInfer && p.Type.HasParams() {
+		return true
+	}
+	if ac, ok := a.(*syntax.Call); ok && ac.Sym != nil && ac.Sym.NoInferRet && ac.Sym.Ret.HasParams() {
+		return true
+	}
+	return false
+}
+
+// noInferInit reports, as K2 does, a TYPE_MISMATCH on an initializer
+// that is a call whose generic result is annotated @NoInfer, besides the
+// INITIALIZER_TYPE_MISMATCH reported since the checker had n errors:
+// val x: In<String> = id(y) for an In<@NoInfer E>.
+func (c *Checker) noInferInit(init syntax.Expr, n int) {
+	ic, ok := init.(*syntax.Call)
+	if !ok || ic.Sym == nil || !ic.Sym.NoInferRet || !ic.Sym.Ret.HasParams() {
+		return
+	}
+	for _, e := range c.errs[n:] {
+		if e.Name == "INITIALIZER_TYPE_MISMATCH" {
+			c.errorf(syntax.StartPos(init), "TYPE_MISMATCH", "%s", e.Msg)
+			return
+		}
 	}
 }
 

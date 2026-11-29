@@ -228,7 +228,7 @@ func (c *Checker) readyFirst(s *system) {
 		for _, p := range c.inputs(s, pl) {
 			ok = ok && s.known(p)
 		}
-		if c.noInferLambdas[pl.l] {
+		if c.isNoInferLambda(pl.l) {
 			// A @NoInfer parameter's lambda is checked against what the
 			// others infer (see noInferLambdas).
 			noInfer = append(noInfer, pl)
@@ -351,4 +351,11 @@ func (s *system) deepFuncUpper(v types.Type, depth int) (types.Type, bool) {
 		}
 	}
 	return types.InvalidType, false
+}
+
+// isNoInferLambda reports whether l is passed for a @NoInfer parameter
+// (see noInferLambdas).
+func (c *Checker) isNoInferLambda(l *syntax.Lambda) bool {
+	_, ok := c.noInferLambdas[l]
+	return ok
 }

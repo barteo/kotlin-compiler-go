@@ -479,7 +479,13 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 			case p.Type != nil:
 				t = c.resolveType(p.Type)
 				if count && w.known && i < len(params) && !(star(i) && !x.Anon) && !c.subtype(params[i], t) {
-					c.errorf(p.P, "EXPECTED_PARAMETER_TYPE_MISMATCH", "expected parameter of type %s", params[i])
+					if call, ok := c.noInferLambdas[x]; ok {
+						// As K2, a mismatch of a @NoInfer type is the
+						// call's (see noInferMismatch).
+						c.errorf(call, "TYPE_MISMATCH", "expected parameter of type %s", params[i])
+					} else {
+						c.errorf(p.P, "EXPECTED_PARAMETER_TYPE_MISMATCH", "expected parameter of type %s", params[i])
+					}
 					ok = false
 				}
 			case w.known && i < len(params):
@@ -3517,7 +3523,7 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 	// gave as R's upper bound, not B.
 	declared := false
 	for i, d := range c.declaredParams(l, ft, len(params)) {
-		if d.K != types.Invalid && s.apply(params[i]).HasVars() && !c.noInferLambdas[l] {
+		if d.K != types.Invalid && s.apply(params[i]).HasVars() && !c.isNoInferLambda(l) {
 			trial := s.clone()
 			if trial.sub(params[i], d); trial.ok {
 				*s = *trial
