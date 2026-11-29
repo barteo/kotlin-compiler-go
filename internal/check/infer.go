@@ -1528,6 +1528,13 @@ func (s *system) hasProperLower(tv *tvar) bool {
 func (s *system) selfTypeBounds(tv *tvar) (bs, own []types.Type, ok bool) {
 	self := false
 	for _, b := range tv.v.Bounds {
+		if s.selfDependent(b, tv) {
+			// A bound over the variable and the call's other type
+			// parameters, X : C<X, S>, is no self type to K2, even with
+			// S fixed: makeC("") can't infer X, as m() can for <X : C<X,
+			// String>>.
+			return nil, nil, false
+		}
 		b = s.apply(b)
 		if b.Has(func(u types.Type) bool {
 			if u.K != types.TypeVar || u.Param() == tv.v {
