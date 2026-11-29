@@ -18,12 +18,15 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * The entry point of libkc (cmd/libkc in kotlin-compiler-go).
  *
- * <p>The library is loaded from the path in the system property {@code kc.lib}, or else as
- * {@code kc} from {@code java.library.path}, once in a JVM: by {@link KcBridge}, which the
- * first class loader to initialize this class sets up and every other one shares. So this
- * class works in any number of class loaders, alive together or one after another. They must
- * name the same library file: a JVM holds one libkc. Initializing this class also checks that
- * the library's ABI version is the one this class was written for.
+ * <p>The library is loaded from the path in the system property {@code kc.lib}; or else from
+ * this class loader's class path, where the jar of {@code
+ * io.github.barteo.kc:libkc:<version>:natives-<os>-<arch>} has it, copied to a cache directory
+ * ({@link KcLibrary}); or else as {@code kc} from {@code java.library.path}. That is once in a
+ * JVM: by {@link KcBridge}, which the first class loader to initialize this class sets up and
+ * every other one shares. So this class works in any number of class loaders, alive together
+ * or one after another. They must name the same library: the same file for {@code kc.lib},
+ * the same content (SHA-256) from the class path. A JVM holds one libkc. Initializing this
+ * class also checks that the library's ABI version is the one this class was written for.
  */
 public final class KcNative {
   /** The ABI version this class expects; internal/kcabi.Version on the Go side. */
@@ -79,6 +82,12 @@ public final class KcNative {
       File f = new File(path).getCanonicalFile();
       path = f.getPath();
       id = path + " " + f.length() + " " + f.lastModified();
+    } else {
+      KcLibrary.Found found = KcLibrary.find(KcNative.class.getClassLoader());
+      if (found != null) {
+        path = found.path().toString();
+        id = "sha256:" + found.sha256();
+      }
     }
     // A string literal is one object in a JVM, whichever class loader's class names it.
     synchronized (KcBridge.NAME) {
@@ -89,7 +98,10 @@ public final class KcNative {
       }
       Object loaded = bridge.getMethod("library").invoke(null);
       if (!id.equals(loaded)) {
-        throw new UnsatisfiedLinkError("this JVM has loaded libkc (" + loaded + "), and can't load another (" + id + ")");
+        String version = KcNative.class.getPackage().getImplementationVersion();
+        throw new UnsatisfiedLinkError("this JVM has loaded libkc (" + loaded + "), and can't load another (" + id
+            + (version != null ? ", kc-aa " + version : "") + "): restart the JVM (a Gradle daemon: ./gradlew --stop), "
+            + "or run each version of kc-aa in a process of its own");
       }
       return bridge;
     }

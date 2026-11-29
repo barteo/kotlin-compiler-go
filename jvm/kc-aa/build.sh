@@ -79,8 +79,7 @@ for m in KaImplementationDetail KaExperimentalApi KaNonPublicApi KaIdeApi KaPlat
 done
 
 # libkc.so.
-(cd "$root" && CGO_CFLAGS="-I$java_home/include -I$java_home/include/linux" \
-	go build -tags libkc -buildmode=c-shared -o "$out/libkc.so" ./cmd/libkc)
+"$here/../libkc/build.sh" "$out" >/dev/null
 
 # The stubs of the Analysis API classes kc implements.
 stubbed=(
@@ -114,8 +113,12 @@ kotlinc -cp "$deps:$classes" -d "$classes" -module-name kc-aa -jvm-target 17 -jv
 	-nowarn "$out/Stubs.kt" $(find "$here/src" -name '*.kt')
 cp -R "$here/src/META-INF" "$classes/"
 cp "$root/psi/kinds.txt" "$classes/io/github/barteo/kc/aa/kinds.txt"
+# The manifest names kc-aa's version: KC_VERSION, as the release names it
+# (2.4.21-1), or else <kotlin>-SNAPSHOT.
+version=${KC_VERSION:-$(sed -n 's/^  KOTLIN_VERSION: *//p' "$root/.github/workflows/pr-checks.yml")-SNAPSHOT}
+printf 'Implementation-Title: kc-aa\nImplementation-Version: %s\nImplementation-Vendor: kotlin-compiler-go\n' "$version" > "$out/manifest.txt"
 rm -f "$out/kc-aa.jar"
-(cd "$classes" && jar cf "$out/kc-aa.jar" .)
+(cd "$classes" && jar cfm "$out/kc-aa.jar" "$out/manifest.txt" .)
 echo "$out/kc-aa.jar"
 
 # build/kc-ksp. Its lib/ has no class of the jars a processor shares with
