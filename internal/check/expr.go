@@ -1874,6 +1874,18 @@ func (c *Checker) hasNamed(t types.Type, name string) bool {
 	return found
 }
 
+// hasNamedFun reports whether type t has a member or extension function
+// name.
+func (c *Checker) hasNamedFun(t types.Type, name string) bool {
+	if cls := c.classOf(t.NonNull()); cls != nil {
+		cls.Ensure()
+		if len(c.javaMethods(cls, name)) > 0 {
+			return true
+		}
+	}
+	return len(c.extCallees(name, t)) > 0
+}
+
 // lowPriorityVar reports whether property v of the program is annotated
 // @LowPriorityInOverloadResolution, which a property or object of the
 // same name in another scope wins over.
@@ -3446,6 +3458,19 @@ func (c *Checker) memberOn(x *syntax.Member, xt types.Type) types.Type {
 				c.errorf(x.P, "FUNCTION_CALL_EXPECTED", "function invocation '%s()' expected", x.Name)
 				return types.InvalidType
 			}
+			if c.assignTarget != x && x.Written && c.hasNamedFun(rt, x.Name) {
+				// And of one that takes arguments, with the errors of
+				// the call without them: f.bar of a bar(i: Int).
+				c.errorf(x.P, "FUNCTION_CALL_EXPECTED", "function invocation '%s()' expected", x.Name)
+				call := &syntax.Call{Fun: &syntax.Member{X: x.X, Name: x.Name, Safe: x.Safe}}
+				call.P = x.P
+				call.Fun.(*syntax.Member).P = x.P
+				t := c.expr(call, noWant)
+				if t.K == types.Invalid {
+					c.noArgsCall = x
+				}
+				return t
+			}
 			if c.wrongReceiverProp(x.P, x.Name, false) {
 				return types.InvalidType
 			}
@@ -4142,6 +4167,11 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 		}
 		nerr := len(c.errs)
 		rt, nullExts, ok := c.callReceiver(fn, x, rw)
+		if !ok && rt.K == types.Invalid && x.Infix && fn.X == c.noArgsCall {
+			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
+			c.args(x, nil)
+			return types.InvalidType
+		}
 		if !ok {
 			unsafeOperatorName(x, fn.Name, c.errs[nerr:])
 			c.args(x, nil)

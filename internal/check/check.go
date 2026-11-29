@@ -425,6 +425,10 @@ type Checker struct {
 	// initExpr is the initializer of a declaration with a type that is
 	// being checked (see lambdaMismatch).
 	initExpr syntax.Expr
+	// noArgsCall is the last property syntax naming a function that
+	// takes arguments, whose call without them has an error type: K2
+	// reports an infix call on it as unresolved, x?.let l { }.
+	noArgsCall syntax.Expr
 	// stubDepth is the number of stubInference runs in progress.
 	stubDepth int
 	// shadowed are the calls whose implicit receiver a context parameter

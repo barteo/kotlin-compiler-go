@@ -417,6 +417,17 @@ fun test36() {
     }
 }
 `, []string{"8:SMARTCAST_IMPOSSIBLE", "15:UNRESOLVED_REFERENCE"}},
+		{"property syntax naming a function that takes arguments", `
+class F {
+    fun prop(): Int = 1
+    fun bar(i: Int): Int = i
+}
+fun test(f: F) {
+    f.prop
+    f.bar
+}
+fun lambda(x: Int?) = x?.let l { 0 }
+`, []string{"7:FUNCTION_CALL_EXPECTED", "8:FUNCTION_CALL_EXPECTED", "8:NO_VALUE_FOR_PARAMETER", "10:FUNCTION_CALL_EXPECTED", "10:NO_VALUE_FOR_PARAMETER", "10:UNRESOLVED_REFERENCE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)
