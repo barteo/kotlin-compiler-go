@@ -2035,7 +2035,8 @@ func (c *Checker) superCtor(d *syntax.ClassDecl) {
 	c.state = state{scope: c.ctorScope(d.Sym), tparams: d.Sym.TypeParams, staticCls: d.Sym}
 	c.inAnon(d.Sym)
 	c.lookupCls = d.Sym // its nested classes
-	defer func() { c.lookupCls = nil }()
+	c.superCtorCall = x
+	defer func() { c.lookupCls, c.superCtorCall = nil, nil }()
 	cands := superCands(d.Sym)
 	if len(x.TypeArgs) > 0 && sc.OuterParams > 0 && !sc.External && len(x.TypeArgs) != len(sc.TypeParams)-sc.OuterParams {
 		// Type arguments of a typealias are for all of an inner class's

@@ -386,6 +386,14 @@ type Checker struct {
 	// inferredBounds are the calls with a type argument they infer out
 	// of its bounds: see noteInferredBounds.
 	inferredBounds map[*syntax.Call]inferredBound
+	// providing is the provideDelegate call of a delegate whose type is
+	// inferred with its operators, while it is checked: its type
+	// arguments' bounds are only warned of, as K2 does
+	// (successfulProvideDelegateLeadsToRedGetValue of KT-61077).
+	providing *syntax.Call
+	// superCtorCall is a class's supertype's constructor call, B<X>(x) of
+	// class A : B<X>(x), while it is checked.
+	superCtorCall *syntax.Call
 	// unitInters are the calls a lambda ends with that a bare return
 	// leaves it too, whose type argument K2 infers as the intersection of
 	// Unit and its bound, if it is or may be empty (see
@@ -4643,7 +4651,9 @@ func (c *Checker) checkPropInit(d *syntax.PropDecl, cls *types.ClassSym) {
 	}
 	var t types.Type
 	provided := noWant
+	inferred := false
 	if want := c.delegateWant(d); want.K == types.Invalid && (delegateTyped(d.DelegateOf) || untypedDelegate(d.DelegateOf)) {
+		inferred = true
 		p := d.DelegateOf
 		owner := types.NothingType.Nullable()
 		if p.Ref != nil && p.Ref.Recv {
@@ -4661,7 +4671,7 @@ func (c *Checker) checkPropInit(d *syntax.PropDecl, cls *types.ClassSym) {
 		c.delegateUsesTypeParam(d.Init, p, t)
 	}
 	if p := d.DelegateOf; p != nil && p.Ref != nil && t.K != types.Invalid {
-		t = c.provideDelegate(d, p, t, provided)
+		t = c.provideDelegate(d, p, t, provided, inferred)
 	}
 	c.ambiguousAnon(d, cls, t)
 	if sym.Type = t; d.DelegateOf != nil && !keepsAnon(&d.Modifiers, cls) {
@@ -4680,8 +4690,9 @@ func (c *Checker) checkPropInit(d *syntax.PropDecl, cls *types.ClassSym) {
 // its field d of type t, the result of t's provideDelegate operator, if it
 // has one: d.provideDelegate(thisRef, property), as clikt's options and
 // arguments register themselves with their command. Its result is
-// expected to be of type want.
-func (c *Checker) provideDelegate(d, p *syntax.PropDecl, t, want types.Type) types.Type {
+// expected to be of type want. If inferred, t is inferred with the
+// delegate's operators (see providing).
+func (c *Checker) provideDelegate(d, p *syntax.PropDecl, t, want types.Type, inferred bool) types.Type {
 	pos := d.Init.Pos()
 	var this syntax.Expr
 	if p.Ref.Recv {
@@ -4701,7 +4712,31 @@ func (c *Checker) provideDelegate(d, p *syntax.PropDecl, t, want types.Type) typ
 		return t
 	}
 	d.Init = call
-	return c.value(call, want)
+	return c.providedDelegate(call, want, inferred, p.Mutable, d.P)
+}
+
+// providedDelegate checks call, a delegated property's provideDelegate
+// operator call, whose result is expected to be of type want, and returns
+// its type. If inferred, the delegate's type is inferred with its
+// operators, and, as in K2, a type argument of call out of its bounds is
+// only warned of (see providing), but its result has no getValue, nor
+// setValue if mutable, which it reports at by
+// (successfulProvideDelegateLeadsToRedGetValue of KT-61077).
+func (c *Checker) providedDelegate(call *syntax.Call, want types.Type, inferred, mutable bool, by syntax.Pos) types.Type {
+	if !inferred {
+		return c.value(call, want)
+	}
+	defer func(p *syntax.Call) { c.providing = p }(c.providing)
+	c.providing = call
+	t := c.value(call, want)
+	if _, ok := c.inferredBounds[call]; !ok {
+		return t
+	}
+	c.errorf(by, "DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE", "property delegate must have a 'getValue' method: none applies to what its provideDelegate returns with a type argument out of its bounds")
+	if mutable {
+		c.errorf(by, "DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE", "property delegate must have a 'setValue' method: none applies to what its provideDelegate returns with a type argument out of its bounds")
+	}
+	return types.InvalidType
 }
 
 // delegateWant returns the type a delegated property's delegate is

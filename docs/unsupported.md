@@ -179,7 +179,10 @@ own tests.
     class in its type's type arguments, and of a call's inferred type
     argument out of a bound over its type parameter and the call's
     others, as `B : Builder<B, S>`, which K2 doesn't solve as a
-    constraint, so that the call compiles. Not of a platform type, nor
+    constraint, so that the call compiles, of one inferred for a call
+    given too few type arguments, and of a provideDelegate's, of a
+    delegate whose type is inferred with its operators, whose result
+    then has no `getValue` (KT-61077). Not of a platform type, nor
     of a type parameter that `kc` approximates as a captured star, nor
     of a call `kc` reports an error of the type argument for: one out
     of a proper bound is K2's `CANNOT_INFER_PARAMETER_TYPE`, with

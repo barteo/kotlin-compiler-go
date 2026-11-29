@@ -108,6 +108,12 @@ type tvar struct {
 	// boundErr is set when the value the variable was fixed to is out of
 	// one of its bounds, reported as an error.
 	boundErr bool
+	// warnBounds is set for a variable whose bounds K2 doesn't solve as
+	// constraints, but only checks the type argument against once the
+	// call is complete, which warns (see noteInferredBounds): of a type
+	// argument kc adds to a call given too few, or of the provideDelegate
+	// of a delegate whose type is inferred with its operators.
+	warnBounds bool
 	// boundUp are the upper bounds that come from another variable's
 	// declared bound, which, as K2's DeclaredUpperBoundConstraintPosition,
 	// don't make the variable ready to fix.
@@ -1525,6 +1531,9 @@ func (s *system) fix(tv *tvar) {
 					s.errs = append(s.errs, inferError{a.Pos(), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is " + val.String() + ", but " + b.String() + " was expected"})
 				}
 				break
+			}
+			if tv.warnBounds && !val.HasVars() {
+				continue
 			}
 			if s.selfDependent(tv.v.Bounds[i], tv) {
 				// A bound over the variable and other variables of the

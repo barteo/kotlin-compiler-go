@@ -243,7 +243,7 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | `INFIX_MODIFIER_REQUIRED` | 3 |
 | `SYNTAX` | 3 |
 | `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` | 3 |
-| *43 more* | |
+| *42 more* | |
 
 ## Unsupported features
 
@@ -255,9 +255,9 @@ At each step, the feature that unblocks the most tests given the ones before it.
 
 ## Warnings
 
-Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 3607 of the 3667 warnings the tests expect (98.4%) on their lines, and 23 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
+Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 3609 of the 3667 warnings the tests expect (98.4%) on their lines, and 23 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
 
-Of the 127 warnings kc reports, 94 are on every line the tests expect them and nowhere else; the table lists the other 33.
+Of the 127 warnings kc reports, 95 are on every line the tests expect them and nowhere else; the table lists the other 32.
 
 | Warning kc reports | Expected | On their lines | Elsewhere |
 |:---|---:|---:|---:|
@@ -287,7 +287,6 @@ Of the 127 warnings kc reports, 94 are on every line the tests expect them and n
 | `ARRAY_EQUALITY_OPERATOR_CAN_BE_REPLACED_WITH_CONTENT_EQUALS` | 13 | 12 | 0 |
 | `WRONG_INVOCATION_KIND` | 12 | 10 | 0 |
 | `REDUNDANT_SPREAD_OPERATOR_IN_NAMED_FORM_IN_FUNCTION` | 11 | 11 | 3 |
-| `UPPER_BOUND_VIOLATED_DEPRECATION_WARNING` | 10 | 8 | 0 |
 | `FORBIDDEN_IDENTITY_EQUALS_WARNING` | 8 | 7 | 0 |
 | `REDUNDANT_EXPLICIT_BACKING_FIELD` | 7 | 6 | 0 |
 | `REDUNDANT_SPREAD_OPERATOR_IN_NAMED_FORM_IN_ANNOTATION` | 7 | 6 | 0 |

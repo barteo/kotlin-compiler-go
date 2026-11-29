@@ -193,7 +193,6 @@ tests/integerLiterals/IltAsExtensionReceiver.kt	rejects invalid	IltAsExtensionRe
 tests/intersectedVisibilitiesAccessorDifferences_Useful1.kt	rejects invalid	intersectedVisibilitiesAccessorDifferences_Useful1.kt:21	VAR_IMPLEMENTED_BY_INHERITED_VAL_ERROR	var 'x' of C is implemented by an inherited val of I
 tests/invalidAnnotation.kt	rejects invalid	invalidAnnotation.kt:8	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'X' is not abstract and does not implement abstract member 'close'
 tests/invisibleClassInsteadOfFun.kt	rejects invalid	Main.kt:4	INVISIBLE_REFERENCE	cannot access 'QueryPagingSource': it is internal in module
-tests/j+k/genericConstructor/superCall.kt	rejects invalid	main.kt:2	WRONG_NUMBER_OF_TYPE_ARGUMENTS	2 type arguments expected for '<init><E, T>'
 tests/j+k/orderOfSupertypesAndFakeOverrides_1.kt	rejects invalid	main.kt:8	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is String? but String was expected
 tests/j+k/orderOfSupertypesAndFakeOverrides_2.kt	rejects invalid	main.kt:9	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is String? but String was expected
 tests/j+k/properties/unitVsVoid.kt	rejects invalid	main.kt:7	NULL_FOR_NONNULL_TYPE	type mismatch: inferred type is Nothing? but Unit was expected

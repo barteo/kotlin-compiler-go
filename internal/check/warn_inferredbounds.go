@@ -56,7 +56,7 @@ func (c *Checker) outOfSelfBound(tp *types.TypeParamSym, all []*types.TypeParamS
 		return b, t, false
 	}
 	for _, b := range tp.Bounds {
-		if !selfDependentBound(b, tp, all) {
+		if !tv.warnBounds && !selfDependentBound(b, tp, all) {
 			// A proper bound, or one over tp alone or over the others
 			// alone, is a constraint of K2's: out of it, the call is an
 			// error (see fix), or the type argument is the intersection

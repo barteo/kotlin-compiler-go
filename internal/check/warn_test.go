@@ -686,6 +686,32 @@ fun f() {
 	}
 }
 
+// TestWarningsUncheckedBounds checks type arguments whose bounds K2
+// checks only once the call is complete, as kotlinc 2.4.21 reports them:
+// a provideDelegate's, of a delegate whose type is inferred with its
+// operators, whose result then has no getValue (KT-61077), and one
+// inferred for a call given too few type arguments (kt51148).
+func TestWarningsUncheckedBounds(t *testing.T) {
+	got := checkWarnings(t, `import kotlin.reflect.KProperty
+class Box<V>
+fun <T : CharSequence> materialize(): Box<T> = TODO()
+operator fun <K : Comparable<K>> Box<K>.provideDelegate(receiver: Any?, property: KProperty<*>): K = TODO()
+operator fun <Q> Q.getValue(thisRef: Any?, property: KProperty<*>): Q = TODO()
+val test: CharSequence by materialize()
+fun local() {
+    val x: CharSequence by materialize()
+}
+interface Sh<V>
+enum class En { A }
+fun <V, T> some(): String where T : Enum<T>, T : Sh<V> = ""
+fun g() = some<En>()
+`)
+	slices.Sort(got)
+	if want := "13:UPPER_BOUND_VIOLATED_DEPRECATION_WARNING,13:error,6:UPPER_BOUND_VIOLATED_DEPRECATION_WARNING,6:error,8:UPPER_BOUND_VIOLATED_DEPRECATION_WARNING,8:error"; strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
 // TestWarningsEmptyIntersection checks the warnings of type arguments
 // inferred as empty intersections against kotlinc's of
 // testdata/emptyinter.kt.

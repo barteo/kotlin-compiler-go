@@ -901,6 +901,11 @@ func underscoreSub(sys *system, tparams []*types.TypeParamSym, recv types.Subst,
 		}
 	}
 	sub := sys.fresh(inferred, base, pos)
+	for j, p := range tparams {
+		if typeArgs[j].Padded {
+			sys.varOf(sub[p].T).warnBounds = true
+		}
+	}
 	given := func(t types.Type) bool {
 		return t.IsParam() && slices.Contains(tparams, t.Param()) && !slices.Contains(inferred, t.Param())
 	}
@@ -1162,12 +1167,20 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			// others: HashMap<String>() can't infer its V. (FIR's type
 			// of a call given too many has error type arguments.)
 			cl := byArity[0]
-			c.errorf(x.TypeArgs[0].P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for '%s%s'", countArgs(len(cl.tparams)), name, types.TypeParamsString(cl.tparams))
+			// A Java constructor's own type parameters take no type
+			// arguments in a supertype's constructor call, which infers
+			// them: A<CharSequence>("", x) of class A<E> and its <T
+			// extends E> A(E, List<T>) gives E only. Elsewhere, as in K2,
+			// the call is given too few.
+			ctorOwn := x == c.superCtorCall && cl.f.Name == "<init>" && len(cl.f.TypeParams) > 0 && len(targs) == len(cl.tparams)-len(cl.f.TypeParams)
+			if !ctorOwn {
+				c.errorf(x.TypeArgs[0].P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for '%s%s'", countArgs(len(cl.tparams)), name, types.TypeParamsString(cl.tparams))
+			}
 			n := len(cl.tparams)
 			args := slices.Clone(x.TypeArgs[:min(n, len(x.TypeArgs))])
 			targs = targs[:min(n, len(targs))]
 			for len(args) < n {
-				args = append(args, &syntax.TypeArg{P: x.TypeArgs[0].P, Underscore: true, Padded: true})
+				args = append(args, &syntax.TypeArg{P: x.TypeArgs[0].P, Underscore: true, Padded: !ctorOwn})
 				targs = append(targs, types.InvalidType)
 			}
 			x.TypeArgs = args
@@ -2796,6 +2809,7 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 	for _, tv := range cd.sys.vars {
 		if tv.call == nil {
 			tv.call = x
+			tv.warnBounds = tv.warnBounds || x == c.providing
 		}
 	}
 	for _, p := range partials {
