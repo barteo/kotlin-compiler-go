@@ -14,7 +14,7 @@ dependencyResolutionManagement {
     repositories {
         val repo = providers.gradleProperty("kc.repo").orNull
         if (repo != null) {
-            maven { url = uri(repo) }
+            maven { url = java.io.File(repo).toURI() }
         } else {
             mavenLocal {
                 content { includeGroup("io.github.barteo.kc") }

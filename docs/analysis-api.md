@@ -95,6 +95,81 @@ Hilt's Android processors (`@AndroidEntryPoint`, `@HiltAndroidApp`, `@HiltViewMo
 
 `build.sh test` and `stock` run Hilt's processors over `test/hilt-android/src` against hilt-android's class files and stand-ins for the Android classes (`test/hilt-android/stubs`), a three-round processor over `test/rounds/src`, a failing processor over `test/errors/src` (on kc only: stock KSP 2.3.13 fails in that check), and a processor that lists the members of a library class whose class file names a class missing from the class path, as an Android library's implementation dependency is missing from its consumers' (`test/missing`).
 
+## Published artifacts
+
+kc's Analysis API is published to Maven, so that a Gradle build, such as detekt's, depends on it
+with ordinary coordinates (`jvm/README.md`, "Maven artifacts"). Group `io.github.barteo.kc`, version
+the kc release's (`<kotlin>-<n>`, such as `2.4.21-1`):
+
+- `kc-aa`: `jvm/kc-aa/build.sh`'s `kc-aa.jar`. Its dependencies are `kc-aa-api` and
+  `org.jetbrains.kotlin:kotlin-compiler:2.4.21` (compile), plus `kotlin-stdlib` and `kotlin-reflect`
+  2.4.21, `kotlinx-coroutines-core-jvm` 1.8.0, `org.jetbrains:annotations` 23.0.0 and `caffeine`
+  2.9.3 (runtime). KSP's jars aren't among them: only the KSP backend uses them, and it runs on a
+  class path of its own (`kc-ksp`).
+- `kc-aa-api`: the Analysis API 2.4.21 that `jvm/aa-api` builds from the Kotlin sources, unshaded,
+  against the unshaded `kotlin-compiler`, with a NOTICE that says so. It is published, rather than
+  sending clients to JetBrains' `analysis-api-*-for-ide` artifacts, for three reasons. Those live
+  on JetBrains' own repository, not Maven Central. kc-aa's stubs extend the classes of this jar.
+  And the for-ide jars bring other modules' classes with them (impl-base, low-level-api-fir) that
+  would sit next to kc's. Its Gradle module metadata declares the capabilities
+  `org.jetbrains.kotlin:analysis-api-for-ide` and `analysis-api-platform-interface-for-ide`. So a
+  build that gets JetBrains' jars too, such as detekt's before it drops them, fails with a
+  capability conflict, instead of running with two copies of the Analysis API.
+- `libkc`, classifier `natives-<os>-<arch>`: a jar per platform (`linux`, `macos`, `windows` ×
+  `x86_64`, `aarch64`). Each holds `io/github/barteo/kc/natives/<platform>/<libkc.so|libkc.dylib|kc.dll>`
+  and its SHA-256 (`jvm/libkc/natives.sh`). Some 8 MB each, which is why there is a jar per platform
+  rather than one jar with all six. The release workflow builds each on its own platform's runner
+  (`jvm/libkc/build.sh`: cgo, the runner JDK's JNI headers, llvm-mingw on Windows on Arm).
+
+**Finding the library.** `KcNative` loads libkc from `-Dkc.lib` if it is set. Otherwise it loads
+it from its own class loader's class path, where the natives jar has it, and failing that as
+`kc` from `java.library.path`. A JVM can't load a library out of a jar, so `KcLibrary` copies it
+to `<cache>/libkc/<sha256>/` and loads it from there. `<cache>` is `-Dkc.cache.dir`, or else
+`$XDG_CACHE_HOME/kc` or `~/.cache/kc`, `~/Library/Caches/kc`, or `%LOCALAPPDATA%\kc`. The copy is
+written to a temporary file and moved into place, and a copy that is there already is used as it
+is, never written again: another JVM may have it loaded, and on Windows that locks it. The class
+loaders of a JVM match the library by its hash, so Gradle's workers, and the daemon's later builds,
+share the one the first loaded.
+
+**Building them.** `jvm/kc-aa/package.sh` builds the jars, reproducibly (sorted entries, the last
+commit's time), into `jvm/kc-aa/build/publish`. `jvm/publish` is a Gradle build that compiles
+nothing. It gives those files coordinates, POMs, module metadata and, given `SIGNING_KEY`, PGP
+signatures, and writes them to `mavenLocal` or to its `build/staging` repository. `jvm/publish/central.sh`
+uploads that repository to Maven Central through the Central Portal. `jvm/publish/smoke` is a
+Gradle build that depends on the artifacts by their coordinates and runs `KcStandalone` over
+`jvm/detekt/test/src`, in a JVM of its own and in the Gradle daemon. The release workflow
+(`.github/workflows/release.yml`) runs all of it on the six platforms, and the upload for a
+pushed tag. The Analysis API checks run it on linux-x86_64 for every pull request.
+
+**Signals.** libkc puts Go's runtime into the JVM's process. In a library (`-buildmode=c-shared`),
+Go installs handlers only for the synchronous signals (SIGSEGV, SIGBUS, SIGFPE), SIGPIPE and
+the preemption signal (SIGURG). It keeps the handlers it replaces, the JVM's, since the JVM
+installs its own before `System.load`. A signal that comes from code that isn't Go's, as the
+JVM's implicit null checks and safepoint polls do, goes on to them. So the library works in a JVM
+nobody preloaded libjsig into: `jvm/libkc/test.sh` runs its stress test (implicit null checks,
+stack overflows, panics on 32 threads) with and without libjsig, in a JVM and in a Gradle daemon,
+and the smoke test and KSP on kc run in daemons without it. What libjsig adds is that a handler
+the JVM installs later, for a signal Go handles, is chained to Go's rather than replacing it.
+Without libjsig, such a handler would take Go's signals: a profiler agent attached later, or code
+calling `sun.misc.Signal.handle` for SIGSEGV. Two things keep that small:
+
+- `jvm/libkc/build.sh` builds libkc with asynchronous preemption off (`asyncpreemptoff=1`, as
+  the binary's GODEBUG default, set through the linker's `runtime.godebugDefault`, since
+  `//go:debug` doesn't take runtime settings). Go then never signals SIGURG, and kc's
+  goroutines yield at function calls. `bench/detekt-ab.sh` over detekt-rules-style's 98 files, 9 runs
+  each, finds no difference beyond noise: medians of 4.39 s and 4.50 s, minimums of 4.13 s
+  and 4.07 s, with preemption on and off.
+- The JVM's own handlers for SIGINT, SIGTERM and SIGQUIT aren't Go's in a library, so Ctrl-C and
+  thread dumps work as before.
+
+macOS works the same way (its libjsig is `libjsig.dylib`, preloaded with `DYLD_INSERT_LIBRARIES`,
+which nothing can set for a daemon either). Windows has no POSIX signals. Go installs a vectored
+exception handler that passes on the exceptions of code that isn't Go's to the JVM's structured
+exception handling. Where a build does start the JVM, as `jvm/detekt/run.sh` does, preloading
+libjsig is still the safer setting. If a platform turns out to need it, the fallback is to run
+kc-aa in a forked worker that sets `LD_PRELOAD` (Gradle's process isolation, a `Test` task's
+`environment`).
+
 ## Gaps and open questions
 
 - **Slice simplifications.** These go when the symbol model and the
@@ -128,7 +203,7 @@ Hilt's Android processors (`@AndroidEntryPoint`, `@HiltAndroidApp`, `@HiltViewMo
 - **Aliases inside a class path typealias's expansion** are expanded, not
   kept as abbreviations: its right side isn't read. A source typealias's
   are kept.
-- **One libkc file per daemon.** The class loaders of a JVM share one libkc (above), so they must name the same file, by path, size and modification time: another one, as after an upgrade of kc, fails with `UnsatisfiedLinkError` until the daemon restarts. Loading it next to the first would put a second Go runtime into the process. The bridge between them is not versioned either: a change to `KcBridge`'s methods needs a new JVM.
+- **One libkc per daemon.** The class loaders of a JVM share one libkc (above), so they must name the same library: with `-Dkc.lib`, the same file, by path, size and modification time; from a natives jar, the same content, by SHA-256 ("Published artifacts" below). Another one, as after an upgrade of kc, fails with `UnsatisfiedLinkError` until the daemon restarts. Loading it next to the first would put a second Go runtime into the process. The bridge between them is not versioned either: a change to `KcBridge`'s methods needs a new JVM.
 - **What keeps a dropped class loader.** libkc closes a class loader's sessions and models once the JVM has collected it, which the JVM does not do while something holds it. The IntelliJ core leaves a thread local on the thread that ran KSP (`KotlinBinaryClassCache`), AWT keeps the context class loader of the first thread that used it, and the JDK's method handle caches hold classes by soft references until memory runs short. `jvm/kc-aa/test/Loaders.java` runs KSP on threads that end, uses AWT first, and has the collector clear soft references.
 - **Incremental lookups.** KSP finds the files a change dirties in the lookups its tracker recorded: FIR records a file's when it resolves one of its declarations, for a processor or for another declaration that depends on it. kc checks every file up front, so it replays a file's lookups (`KcFile.lookups`) into the tracker when a client is given a fact of the file that kc resolved: a type, an annotation, a visibility or modality, a constant (`KcFileSymbol.reach`). A file whose declarations are only listed and named has none, as on stock KSP. The files that declare a name a replayed file looks up are replayed too, and so on, which covers what FIR resolves on its own: a supertype's class, a typealias, the callee of a body it resolves. That is more than FIR resolves, so kc still dirties some files stock KSP leaves clean: `test/ic/src/n/Route.kt`, which no processor reads but a processed class's function names in its signature (`test/ic/stock.diff`). Following only supertypes, typealiases, annotations and the names expressions look up would be closer, but kc checks no body whose declaration has a written type, and FIR resolves some of those for a client (a property's accessors), so that misses files stock KSP records lookups for.
 - **Incremental checking.** An edit that changes only bodies checks

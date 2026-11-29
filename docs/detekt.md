@@ -166,7 +166,18 @@ jvm/detekt/build.sh test
   (change `0005`), while detekt reads its configuration and the session
   builds its IntelliJ environment.
 - Go's runtime runs in the JVM's process, so `run.sh` preloads the JDK's
-  `libjsig.so`. That chains Go's signal handlers with the JVM's.
+  `libjsig.so`. That chains Go's signal handlers with the JVM's. It is the
+  safer setting, not a requirement: a Gradle build can't preload anything
+  into its daemon, and kc-aa runs without it
+  ([analysis-api.md](analysis-api.md#published-artifacts), "Signals").
+- A Gradle build, such as detekt's own, depends on kc-aa by its Maven
+  coordinates (`io.github.barteo.kc:kc-aa`, and the platform's
+  `io.github.barteo.kc:libkc:<version>:natives-<os>-<arch>`;
+  [jvm/README.md](../jvm/README.md#maven-artifacts)). kc-aa then finds
+  libkc on its class path. Nothing sets `-Dkc.lib` or `idea.home.path`.
+  `kc-aa-api` declares the capabilities of JetBrains'
+  `analysis-api-for-ide` artifacts, so the build must drop those.
+  `build.sh` keeps building detekt from the local `kc-aa.jar`.
 - `build.sh test` runs detekt with `--all-rules` on the fixture in
   `jvm/detekt/test/src`. It compares the findings with `test/want.txt`, which
   is also what stock detekt finds there. CI runs it.
