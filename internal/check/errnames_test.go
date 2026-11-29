@@ -428,6 +428,15 @@ fun test(f: F) {
 }
 fun lambda(x: Int?) = x?.let l { 0 }
 `, []string{"7:FUNCTION_CALL_EXPECTED", "8:FUNCTION_CALL_EXPECTED", "8:NO_VALUE_FOR_PARAMETER", "10:FUNCTION_CALL_EXPECTED", "10:NO_VALUE_FOR_PARAMETER", "10:UNRESOLVED_REFERENCE"}},
+		{"wrong number of type arguments", `
+fun myFun(i: String) {}
+fun myFun(i: Int) {}
+fun test() {
+    myFun<Int>(3)
+    val m1 = java.util.HashMap<String, String, String>()
+    val m2 = java.util.HashMap<String>()
+}
+`, []string{"5:NONE_APPLICABLE", "6:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "7:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "7:CANNOT_INFER_PARAMETER_TYPE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)

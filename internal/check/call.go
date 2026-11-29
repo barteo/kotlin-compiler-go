@@ -1148,6 +1148,28 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				ok = append(ok, cl)
 			}
 		}
+		if len(ok) == 0 && len(byArity) > 1 {
+			// As K2, none of the candidates takes them.
+			c.errorf(x.P, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes %s", len(byArity), name, countArgs(len(targs)))
+			c.args(x, nil)
+			return types.InvalidType
+		}
+		if len(ok) == 0 && len(byArity[0].tparams) > 0 && !hasUnderscore(x.TypeArgs) {
+			// As K2, the candidate is called with those of the type
+			// arguments it has parameters for, in order, inferring the
+			// others: HashMap<String>() can't infer its V.
+			cl := byArity[0]
+			c.errorf(x.TypeArgs[0].P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for '%s%s'", countArgs(len(cl.tparams)), name, types.TypeParamsString(cl.tparams))
+			n := len(cl.tparams)
+			args := slices.Clone(x.TypeArgs[:min(n, len(x.TypeArgs))])
+			targs = targs[:min(n, len(targs))]
+			for len(args) < n {
+				args = append(args, &syntax.TypeArg{P: x.TypeArgs[0].P, Underscore: true})
+				targs = append(targs, types.InvalidType)
+			}
+			x.TypeArgs = args
+			ok = byArity
+		}
 		if len(ok) == 0 {
 			cl := byArity[0]
 			c.errorf(x.TypeArgs[0].P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for '%s%s'", countArgs(len(cl.tparams)), name, types.TypeParamsString(cl.tparams))
