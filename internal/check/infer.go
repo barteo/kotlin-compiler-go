@@ -138,6 +138,9 @@ type tvar struct {
 	// neither Foo? <: V! nor null passed for V! with them, so that call
 	// is a mismatch for a String? s, and so is kg<String>(JavaBox(null)).
 	strictArg []types.Type
+	// sched is what complete's schedule keeps of the variable while
+	// complete runs.
+	sched *schedEntry
 }
 
 // inferError is an error of inference, which kotlinc names name.
@@ -208,6 +211,8 @@ type system struct {
 	// of an elvis and the type its right side gives it, where nothing
 	// else is expected (see elvisHint).
 	elvisRet, elvisWant types.Type
+	// sched is complete's schedule while it runs (see touch).
+	sched *schedule
 }
 
 // fork is K2's fork point: an intersection below a class type through
@@ -304,6 +309,7 @@ func (s *system) clone() *system {
 		c.boundUp = slices.Clone(tv.boundUp)
 		c.lits = append([]*syntax.IntLit{}, tv.lits...)
 		c.args = slices.Clip(tv.args)
+		c.sched = nil
 		n.vars = append(n.vars, &c)
 		n.byVar[c.v] = &c
 	}
@@ -658,6 +664,7 @@ func (s *system) subArgs(sup, b types.Type) {
 				default:
 					tv.star = true
 					tv.starArg = true
+					s.touch(tv)
 					if s.nest == 0 && !ba.T.D && tv.capt.V == types.Inv && !selfBounded(sup.C, i) {
 						// A star's capture, which a parameter of the
 						// argument's supertype takes too: Fu<F> for a CF<*>.
@@ -745,6 +752,7 @@ func (s *system) addLower(tv *tvar, t types.Type) {
 		}
 	}
 	tv.lower = append(tv.lower, t)
+	s.touch(tv)
 	if s.strictArgs > 0 {
 		tv.strictArg = append(tv.strictArg, t)
 	}
@@ -777,6 +785,7 @@ func (s *system) addFlexLower(tv *tvar, t types.Type) {
 		return
 	}
 	tv.lower = append(tv.lower, t)
+	s.touch(tv)
 	tv.flexLower = append(tv.flexLower, t)
 	for _, u := range tv.upper {
 		if s.flexRelaxes(tv, u) {
@@ -807,12 +816,17 @@ func (s *system) addUpper(tv *tvar, t types.Type) {
 			}
 			if s.declaring == 0 {
 				// A constraint of the call's own, not only declared.
+				n := len(tv.declUp)
 				tv.declUp = slices.DeleteFunc(tv.declUp, func(d types.Type) bool { return d == t })
+				if len(tv.declUp) != n {
+					s.touch(tv)
+				}
 			}
 			return
 		}
 	}
 	tv.upper = append(tv.upper, t)
+	s.touch(tv)
 	if s.declaring > 0 {
 		tv.declUp = append(tv.declUp, t)
 	}
@@ -845,6 +859,7 @@ func (s *system) addUpper(tv *tvar, t types.Type) {
 			if b = s.apply(b); !b.HasVars() && !(b.K == types.Any && b.N) {
 				if !slices.Contains(tv.upper, b) {
 					tv.boundUp = append(tv.boundUp, b)
+					s.touch(tv)
 				}
 				s.addUpper(tv, b)
 			}
@@ -859,6 +874,7 @@ func (s *system) addLit(v types.Type, lit *syntax.IntLit) bool {
 		return false
 	}
 	tv.lits = append(tv.lits, lit)
+	s.touch(tv)
 	return true
 }
 
@@ -926,93 +942,24 @@ func (s *system) unfixed() bool {
 // once the bounds it depends on are known.
 func (s *system) complete() {
 	s.resolveForks()
-	for {
-		var pick *tvar
-		best := -2
-		for _, tv := range s.vars {
-			if tv.fixed {
-				continue
-			}
-			if len(tv.lower) == 0 && len(tv.upper) == 0 && len(tv.lits) == 0 && !(tv.star && s.isUpperOf(tv)) {
-				// Without bounds, last: fixing the others may give it
-				// some, as T's value Map<String, Int> does K and V in
-				// stateIn(initialValue = emptyMap()) on a Flow<Map<..>>.
-				// A captured star that another variable is below is
-				// known: G of <G : Enum<G>, T : G> on an Enum<*> is
-				// fixed before T. As an argument of another's bound, ER
-				// in ED : EventData<ER>, it still waits.
-				if best < -1 {
-					pick, best = tv, -1
-				}
-				continue
-			}
-			// Prefer variables whose bounds are all known, then those with
-			// a known lower bound.
-			score := 0
-			allProper := true
-			nested := false
-			for _, l := range tv.lower {
-				if s.proper(l) {
-					score = 2
-				} else if !(tv.starArg && s.isVar(l)) {
-					// A captured star is known whatever the variables it
-					// is equal to: A of id's Inv<A> for a star() of Inv<*>
-					// in hh(id(star())), which hh's A then is.
-					allProper = false
-					nested = nested || !s.isVar(l)
-				}
-			}
-			// An upper bound that is another variable, as T2 in T1 <: T2,
-			// is that variable's lower bound too, which is fixed first.
-			varUppers, boundUppers := 0, 0
-			for _, u := range tv.upper {
-				switch {
-				case slices.Contains(tv.boundUp, u) && s.proper(u):
-					// Known, but not one to make the variable ready
-					// before one with a constraint of the call's own.
-					boundUppers++
-					score = max(score, 1)
-				case s.proper(u):
-					score = max(score, 1)
-				case s.isVar(u):
-					varUppers++
-				default:
-					allProper = false
-				}
-			}
-			if len(tv.lits) > 0 {
-				score = max(score, 1)
-			}
-			if slices.ContainsFunc(tv.lower, func(l types.Type) bool { return l.P && s.proper(l) }) {
-				// K2's HAS_PROPER_FLEXIBLE_LOWER_CONSTRAINT.
-				score += 4
-			}
-			if allProper && (varUppers == 0 || len(tv.upper)-boundUppers > varUppers || len(tv.lower) > 0 || len(tv.lits) > 0) {
-				score += 3
-			}
-			if nested && score > 0 {
-				// A lower bound with variables in it, as B<T2> of
-				// listOf(a(), b()), waits for them: its type then counts.
-				score--
-			}
-			if score > best {
-				pick, best = tv, score
-			}
+	st := newSchedule(s)
+	defer func() {
+		if schedDone != nil {
+			schedDone(st)
 		}
+		st.release()
+	}()
+	for {
+		st.update()
+		if schedCheck {
+			st.check()
+		}
+		pick, k2 := st.tree.best()
 		if pick == nil {
 			return
 		}
 		if k2Readiness != "kc" {
-			var k2 *tvar
-			bestR := -1
-			for _, tv := range s.vars {
-				if !tv.fixed {
-					if r := s.readiness(tv); r > bestR {
-						k2, bestR = tv, r
-					}
-				}
-			}
-			if best >= 0 && len(k2.lower) == 0 && len(k2.upper) == 0 && len(k2.lits) == 0 && !k2.star {
+			if pick.sched.score >= 0 && len(k2.lower) == 0 && len(k2.upper) == 0 && len(k2.lits) == 0 && !k2.star {
 				// One without bounds still waits for the others, whose
 				// values may give it some: T of failure(e) in
 				// cont.resume(failure(e)), for a builder's Continuation
@@ -1030,6 +977,51 @@ func (s *system) complete() {
 		}
 		s.fix(pick)
 	}
+}
+
+// scoreOf is complete's own score of unfixed variable tv, from what its
+// bounds count (see boundSum): the greatest is fixed first, and of equal
+// ones the first in the call. upperOf is whether tv is an upper bound of
+// another unfixed variable (see isUpperOf), which only a captured star
+// asks.
+func (s *system) scoreOf(tv *tvar, sum *boundSum, upperOf bool) int {
+	if len(tv.lower) == 0 && len(tv.upper) == 0 && len(tv.lits) == 0 && !(tv.star && upperOf) {
+		// Without bounds, last: fixing the others may give it some, as
+		// T's value Map<String, Int> does K and V in stateIn(initialValue
+		// = emptyMap()) on a Flow<Map<..>>. A captured star that another
+		// variable is below is known: G of <G : Enum<G>, T : G> on an
+		// Enum<*> is fixed before T. As an argument of another's bound,
+		// ER in ED : EventData<ER>, it still waits.
+		return -1
+	}
+	// Prefer variables whose bounds are all known, then those with a
+	// known lower bound.
+	score := 0
+	if sum[shProperLow] > 0 {
+		score = 2
+	}
+	// An upper bound that is another variable, as T2 in T1 <: T2, is
+	// that variable's lower bound too, which is fixed first. One from
+	// another's declared bound is known, but not one to make the
+	// variable ready before one with a constraint of the call's own.
+	if sum[shProperUp] > 0 || len(tv.lits) > 0 {
+		score = max(score, 1)
+	}
+	if sum[shFlexLow] > 0 {
+		// K2's HAS_PROPER_FLEXIBLE_LOWER_CONSTRAINT.
+		score += 4
+	}
+	allProper := sum[shLooseLow] == 0 && sum[shOtherUp] == 0
+	varUppers, boundUppers := sum[shVarUp], sum[shBoundUp]
+	if allProper && (varUppers == 0 || len(tv.upper)-boundUppers > varUppers || len(tv.lower) > 0 || len(tv.lits) > 0) {
+		score += 3
+	}
+	if sum[shNestedLow] > 0 && score > 0 {
+		// A lower bound with variables in it, as B<T2> of listOf(a(),
+		// b()), waits for them: its type then counts.
+		score--
+	}
+	return score
 }
 
 // k2Readiness, from $KC_READINESS, keeps complete's own order of fixing
@@ -1101,6 +1093,7 @@ func (s *system) fix(tv *tvar) {
 			for _, lit := range w.lits {
 				if !slices.Contains(tv.lits, lit) {
 					tv.lits = append(tv.lits, lit)
+					s.touch(tv)
 				}
 			}
 		}
@@ -1387,6 +1380,7 @@ func (s *system) fix(tv *tvar) {
 			"' must be mentioned in input types (argument types, receiver type, or expected type). Try to specify it explicitly."})
 	}
 	tv.fixed = true
+	s.touch(tv)
 	if s.vals == nil {
 		s.vals = types.Subst{}
 	}
@@ -1399,9 +1393,13 @@ func (s *system) fix(tv *tvar) {
 	// is known from the receiver.
 	for _, o := range s.vars {
 		if len(o.declUp) > 0 {
+			n := len(o.declUp)
 			o.declUp = slices.DeleteFunc(o.declUp, func(u types.Type) bool {
 				return u.Has(func(w types.Type) bool { return w.K == types.TypeVar && w.Param() == tv.v })
 			})
+			if len(o.declUp) != n {
+				s.touch(o)
+			}
 		}
 	}
 	switch {
@@ -1903,8 +1901,11 @@ func (s *system) upperOnly(t types.Type) bool {
 }
 
 // isVar reports whether t is an unfixed variable of s, or its nullable.
-func (s *system) isVar(t types.Type) bool {
-	t = s.apply(t)
+func (s *system) isVar(t types.Type) bool { return s.isVarApplied(s.apply(t)) }
+
+// isVarApplied is isVar of t with the substitution of fixed variables
+// applied.
+func (s *system) isVarApplied(t types.Type) bool {
 	if t.K != types.TypeVar {
 		return false
 	}
@@ -2003,11 +2004,13 @@ func (s *system) dropTailLowers(tv *tvar) {
 			continue
 		}
 		tv.lower = slices.DeleteFunc(tv.lower, func(t types.Type) bool { return s.unfixedVar(t) == w })
+		s.touch(tv)
 		// With the Unit that the bound through tv gave it, which the
 		// bounds exclude.
 		w.upper = slices.DeleteFunc(w.upper, func(t types.Type) bool {
 			return s.unfixedVar(t) == tv || s.apply(t) == types.UnitType
 		})
+		s.touch(w)
 	}
 	tv.tailLow = nil
 }

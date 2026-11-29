@@ -205,7 +205,9 @@ func (c *Checker) delegateOp(s *system, rt types.Type, name string, pos syntax.P
 	}
 	sub := s.fresh(f.TypeParams, base, pos)
 	for _, p := range f.TypeParams {
-		s.byVar[sub[p].T.Param()].star = true
+		tv := s.byVar[sub[p].T.Param()]
+		tv.star = true
+		s.touch(tv)
 	}
 	if ext {
 		trial := s.clone()

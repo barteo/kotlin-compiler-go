@@ -1,8 +1,6 @@
 package check
 
 import (
-	"slices"
-
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
 
@@ -26,40 +24,30 @@ const (
 // variable with a greater one is fixed first, and of equal ones the
 // first in the call.
 func (s *system) readiness(tv *tvar) int {
+	sum := s.boundSum(tv, s.freshMemos(tv, tv.lower, true), s.freshMemos(tv, tv.upper, false))
+	return s.readinessOf(tv, &sum, tv.starArg && s.isUpperOf(tv))
+}
+
+// readinessOf is tv's readiness from what its bounds count (see
+// boundSum); upperOf is whether it is an upper bound of another unfixed
+// variable (see isUpperOf), which only a captured star asks.
+func (s *system) readinessOf(tv *tvar, sum *boundSum, upperOf bool) int {
 	r := 0
-	declared := func(u types.Type) bool { return slices.Contains(tv.declUp, u) }
-	incorporated := func(u types.Type) bool { return declared(u) || slices.Contains(tv.boundUp, u) }
-	proper, nonTrivial, notDecl, nonLit, lower := false, false, false, false, false
-	for _, l := range tv.lower {
-		if !s.proper(l) {
-			continue
-		}
-		proper, nonLit = true, true
-		l = s.apply(l)
-		if l.K != types.Nothing && l.K != types.Null {
-			nonTrivial, notDecl, lower = true, true, true
-		}
-		if l.P {
-			r |= rdFlexLower
-		}
-	}
-	for _, u := range tv.upper {
-		if !s.proper(u) || declared(u) {
-			continue
-		}
-		proper, nonLit = true, true
-		a := s.apply(u)
-		if !(a.K == types.Any && a.N) {
-			nonTrivial = true
-			if !incorporated(u) {
-				notDecl = true
-			}
-		}
+	// A proper constraint; one other than >: Nothing; one not
+	// incorporated from a declared bound. A declared bound itself doesn't
+	// count, nor does an upper bound Any? as a nontrivial one.
+	proper := sum[shProperLow] > 0 || sum[shCountedUp] > 0
+	nonLit := proper
+	nonTrivial := sum[shNontrivLow] > 0 || sum[shNontrivUp] > 0
+	notDecl := sum[shNontrivLow] > 0 || sum[shNotDeclUp] > 0
+	lower := sum[shNontrivLow] > 0
+	if sum[shFlexAppLow] > 0 {
+		r |= rdFlexLower
 	}
 	if len(tv.lits) > 0 {
 		proper, nonTrivial, notDecl, lower = true, true, true, true
 	}
-	if tv.starArg && (len(tv.lower) > 0 || len(tv.upper) > 0 || s.isUpperOf(tv)) {
+	if tv.starArg && (len(tv.lower) > 0 || len(tv.upper) > 0 || upperOf) {
 		// A captured star of an argument's type: K2's equality with the
 		// captured type, a proper one. Not one only in another's bound,
 		// ER of ED : EventData<ER>, which that one's fixing gives.
@@ -69,7 +57,7 @@ func (s *system) readiness(tv *tvar) int {
 	if proper {
 		r |= rdProper
 	}
-	if !slices.ContainsFunc(append(slices.Clip(tv.lower), tv.upper...), s.dependsOnOthers(tv)) && !slices.ContainsFunc(tv.lower, s.safeResult(tv)) {
+	if sum[shDeps] == 0 && sum[shSafeLow] == 0 {
 		r |= rdNoDeps
 	}
 	if nonTrivial {
@@ -84,14 +72,12 @@ func (s *system) readiness(tv *tvar) int {
 	if nonLit {
 		r |= rdNonLit
 	}
-	if !slices.ContainsFunc(tv.lower, func(l types.Type) bool { l = s.apply(l); return l.K == types.Nothing && !l.N }) {
+	if sum[shNothingLow] == 0 {
 		r |= rdNoNothing
 	}
-	for _, l := range tv.lower {
-		if s.proper(l) && slices.ContainsFunc(tv.upper, func(u types.Type) bool { return s.apply(u) == s.apply(l) }) {
-			r |= rdEquality
-			break
-		}
+	if sum[shEqualLow] > 0 {
+		// A proper equality: the same type above and below.
+		r |= rdEquality
 	}
 	if lower {
 		r |= rdLower
@@ -99,34 +85,30 @@ func (s *system) readiness(tv *tvar) int {
 	return r
 }
 
-// dependsOnOthers returns whether a constraint of tv has another unfixed
-// variable in a type argument (hasDependencyToOtherTypeVariable).
-func (s *system) dependsOnOthers(tv *tvar) func(types.Type) bool {
-	return func(t types.Type) bool {
-		t = s.apply(t)
-		if t.A == nil || t.A.Len() == 0 {
+// dependsOnOthers reports whether t, a constraint of tv with the
+// substitution of fixed variables applied, has another unfixed variable
+// in a type argument (hasDependencyToOtherTypeVariable).
+func (s *system) dependsOnOthers(tv *tvar, t types.Type) bool {
+	if t.A == nil || t.A.Len() == 0 {
+		return false
+	}
+	return t.Has(func(u types.Type) bool {
+		if u.K != types.TypeVar || u.Param() == tv.v {
 			return false
 		}
-		return t.Has(func(u types.Type) bool {
-			if u.K != types.TypeVar || u.Param() == tv.v {
-				return false
-			}
-			o := s.byVar[u.Param()]
-			return o != nil && !o.fixed
-		})
-	}
+		o := s.byVar[u.Param()]
+		return o != nil && !o.fixed
+	})
 }
 
-// safeResult returns whether a lower constraint of tv is another unfixed
-// variable made nullable, the result of a safe call: K2 completes a safe
-// call's selector on its own, before the call it is an argument of.
-func (s *system) safeResult(tv *tvar) func(types.Type) bool {
-	return func(t types.Type) bool {
-		t = s.apply(t)
-		if t.K != types.TypeVar || !t.N || t.Param() == tv.v {
-			return false
-		}
-		o := s.byVar[t.Param()]
-		return o != nil && !o.fixed
+// safeResult reports whether t, a lower constraint of tv with the
+// substitution of fixed variables applied, is another unfixed variable
+// made nullable, the result of a safe call: K2 completes a safe call's
+// selector on its own, before the call it is an argument of.
+func (s *system) safeResult(tv *tvar, t types.Type) bool {
+	if t.K != types.TypeVar || !t.N || t.Param() == tv.v {
+		return false
 	}
+	o := s.byVar[t.Param()]
+	return o != nil && !o.fixed
 }

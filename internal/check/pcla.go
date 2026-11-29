@@ -422,6 +422,7 @@ func (s *system) pclaComplete(sub types.Subst) {
 				continue
 			}
 			tv.fixed = true
+			s.touch(tv)
 		}
 		s.vals[v] = a
 	}
@@ -439,6 +440,7 @@ func (s *system) pclaComplete(sub types.Subst) {
 		if !tv.fixed && len(tv.lits) == 0 && (slices.ContainsFunc(tv.lower, uninferred) || slices.ContainsFunc(tv.upper, uninferred)) &&
 			!slices.ContainsFunc(tv.lower, func(l types.Type) bool { return !uninferred(l) && s.proper(l) }) {
 			tv.fixed = true
+			s.touch(tv)
 			s.vals[tv.v] = types.Arg{T: types.InvalidType}
 			if msg := "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."; !slices.Contains(s.errs, inferError{tv.pos, "CANNOT_INFER_PARAMETER_TYPE", msg}) {
 				s.errs = append(s.errs, inferError{tv.pos, "CANNOT_INFER_PARAMETER_TYPE", msg})
