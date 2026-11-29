@@ -1,9 +1,9 @@
 # detekt on kc
 
 detekt 2.0 resolves types through the Kotlin Analysis API (AA) in standalone
-mode. [`jvm/detekt`](../jvm/detekt) builds detekt-cli from the sources of
-[detekt's fork](https://github.com/barteo/detekt/commits/kc-analysis-api), with a few
-changes, on [kc's Analysis API](analysis-api.md) (`jvm/kc-aa`, the same
+mode. [detekt's fork](https://github.com/barteo/detekt/commits/kc-analysis-api)
+builds detekt-cli from its sources, with a few changes, on
+[kc's Analysis API](analysis-api.md) (`jvm/kc-aa`, the same
 implementation the KSP backend uses) instead of FIR. kc answers detekt's
 questions from its [analysis facts](psi.md).
 
@@ -67,10 +67,17 @@ detekt-cli (kc's fork)        jvm/kc-aa                              Go: libkc.s
 ```
 
 **Build.**
-- `jvm/detekt/build.sh` fetches detekt's fork, branch
+- The build lives in detekt's fork, branch
   [`kc-analysis-api`](https://github.com/barteo/detekt/commits/kc-analysis-api)
-  of `barteo/detekt`, at the commit it pins: tag `v2.0.0-alpha.6` and one commit per change.
-- It compiles the modules detekt-cli runs with kotlinc 2.4.21, one at a time,
+  of `barteo/detekt`: tag `v2.0.0-alpha.6`, one commit per change, and a last
+  commit adding `kc/`. That holds `kc/build.sh`, `kc/run.sh`, the fixture and
+  its expected findings, and a workflow that runs the fixture test against a
+  pinned kc commit (`KC_COMMIT`). `kc/README.md` there describes them.
+- `jvm/detekt/build.sh` here pins the fork's commit (`DETEKT_COMMIT`),
+  checks it out into `jvm/detekt/build/detekt`, and runs its `kc/build.sh`
+  against this checkout of kc (`KC_SRC`), writing into `jvm/detekt/build`.
+  `jvm/detekt/run.sh` runs the fork's `kc/run.sh` on that build.
+- `kc/build.sh` compiles the modules detekt-cli runs with kotlinc 2.4.21, one at a time,
   against `jvm/aa-api`'s AA 2.4.21 jar and `kc-aa.jar`. The modules are the
   API, core, parser, psi utilities, metrics, tooling, utils, the rule sets,
   the reports and the command line.
@@ -81,7 +88,7 @@ detekt-cli (kc's fork)        jvm/kc-aa                              Go: libkc.s
   build passes those `-opt-in`s.
 
 **The changes.** They are the fork's commits on top of the tag, numbered
-`0001`–`0008` here in their order. Each commit's message says why it's
+`0001`–`0008` here in their order, before the commit adding `kc/`. Each commit's message says why it's
 needed.
 - `0001` replaces detekt's `buildStandaloneAnalysisAPISession` with
   `KcStandalone.open`. It passes the module's source roots, class path,
@@ -167,17 +174,22 @@ jvm/detekt/build.sh test
   builds its IntelliJ environment.
 - Go's runtime runs in the JVM's process, so `run.sh` preloads the JDK's
   `libjsig.so`. That chains Go's signal handlers with the JVM's.
-- `build.sh test` runs detekt with `--all-rules` on the fixture in
-  `jvm/detekt/test/src`. It compares the findings with `test/want.txt`, which
-  is also what stock detekt finds there. CI runs it.
+- `build.sh test` runs detekt with `--all-rules` on the fork's fixture,
+  `kc/test/src`. It compares the findings with `kc/test/want.txt`, which is
+  also what stock detekt finds there. CI runs it here, against the PR's kc,
+  and in the fork, against its pinned kc.
 
 **Changing detekt.**
 1. In a clone of `barteo/detekt`, check out `kc-analysis-api`, and edit and
-   commit there: amend the change's commit, or add a new one.
+   commit there. A change to detekt is a commit of its own, before the one
+   adding `kc/`; a change to the build or the fixture goes in `kc/`.
 2. Run `DETEKT_SRC=<the clone> jvm/detekt/build.sh test`, which builds the
-   clone as it is.
+   clone as it is against this checkout of kc. In the clone,
+   `KC_SRC=<kc checkout> kc/build.sh test` does the same.
 3. Push the branch, and set `DETEKT_COMMIT` in `jvm/detekt/build.sh` to its
    head.
+4. When kc changes what detekt depends on, set `KC_COMMIT` in the fork's
+   `kc/build.sh` to a kc commit that has it, so the fork's own CI follows.
 
 ## Differences
 

@@ -3,8 +3,9 @@ name: Analysis API checks
 # The JVM half of kc's Analysis API (jvm/, docs/analysis-api.md): the JNI
 # bridge's stress test, and the kc KSP backend run over the slice, Moshi,
 # Dagger, Room and Hilt projects, its output compared with the recorded
-# output and with stock KSP's, and detekt on kc (jvm/detekt, docs/detekt.md)
-# over its fixture. The Go half's tests run in PR checks.
+# output and with stock KSP's, and detekt on kc (jvm/detekt, docs/detekt.md):
+# detekt's fork at the commit jvm/detekt/build.sh pins, over the fork's
+# fixture. The Go half's tests run in PR checks.
 
 on:
   pull_request:
@@ -80,7 +81,9 @@ jobs:
         run: jvm/kc-aa/build.sh ${{ matrix.check.mode }}
 
   # A job of its own, to run alongside the KSP backend's: build.sh builds
-  # kc-aa.jar and libkc.so, which kc-aa/build.sh rebuilds every run.
+  # kc-aa.jar and libkc.so, which kc-aa/build.sh rebuilds every run. It
+  # checks out detekt's fork, which holds the build and the fixture, and
+  # builds it against this checkout of kc.
   detekt:
     name: detekt on kc
     runs-on: ubuntu-latest
@@ -108,5 +111,5 @@ jobs:
           key: kc-detekt-m2-${{ hashFiles('jvm/detekt/build.sh') }}
           restore-keys: kc-detekt-m2-
 
-      - name: detekt on kc over its fixture
+      - name: detekt on kc over the fork's fixture
         run: jvm/detekt/build.sh test
