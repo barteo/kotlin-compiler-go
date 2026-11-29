@@ -19,11 +19,9 @@ detekt-cli 2.0.0-alpha.6 was run with `--analysis-mode full --all-rules` on a
 | kotlinpoet 2.4.0 (`commonMain`, `jvmMain`) | 39 | 22.2 s | 3.7 s | 5.9× | 1597 of 1597 (100%) | 1601 of 1601 (100%) |
 | kotlinx-coroutines-core 1.11.0 (`common`, `concurrent`, `jvm`) | 169 | 35.8 s | 6.4 s | 5.6× | 2748 of 2778 (98.9%) | 2760 of 2763 (99.9%) |
 
-- Each time is the median of 5 runs, stock's and kc's round robin
-  (the fork's
-  [`kc/bench/vs-stock.sh`](https://github.com/barteo/detekt/blob/kc-analysis-api/kc/bench/vs-stock.sh)),
-  after a first run of each that writes kc's
-  class-data sharing archive.
+- Each time is the median of 5 runs, stock's and kc's round robin (the
+  fork's [`kc/bench/vs-stock.sh`](https://github.com/barteo/detekt/blob/kc-analysis-api/kc/bench/vs-stock.sh)),
+  after a first run of each that writes kc's class-data sharing archive.
 - kc's findings are the same in every run, and the same serially and with
   `--parallel`. Stock's are the same in every run too.
 - The ratio depends on the machine's load. On the same cloud machine under
@@ -32,17 +30,11 @@ detekt-cli 2.0.0-alpha.6 was run with `--analysis-mode full --all-rules` on a
 
 A finding matches when its file, line, column and rule are the same.
 
-detekt-cli analyzes all the source roots as one module. There, an `expect`
-declaration and its `actual` one are redeclarations of each other:
-- much of the bodies of `actual` classes doesn't resolve;
-- calls of an `expect` function with an `actual` one are ambiguous.
-
-So stock reports `DefaultExecutor`'s private constants, which are used, as
-unused, and misses findings in code it leaves unresolved. "Multiplatform
-stock" is stock with a source module per fragment, each depending on the
-fragments it refines, as Gradle's multiplatform compilations have them
-(`STOCK_FRAGMENTS` in the fork's `kc/bench/vs-stock.sh`, which runs its
-`kc/bench/stock-mpp`). Against it:
+Plain stock analyzes all the source roots as one module, where an `expect`
+declaration and its `actual` one clash. "Multiplatform stock" has a source
+module per fragment, as Gradle's multiplatform compilations do. The fork's
+[`kc/README.md`](https://github.com/barteo/detekt/blob/kc-analysis-api/kc/README.md#comparing-with-stock)
+describes both. Against multiplatform stock:
 - On kotlinpoet, the findings are the same.
 - On kotlinx-coroutines-core, kc reports no finding that it doesn't, and
   lacks 3 of its findings, for the reasons under [Differences](#differences):
@@ -53,9 +45,9 @@ Against plain stock, kc has 4 findings more on kotlinpoet, all in `actual`
 classes. On kotlinx-coroutines-core, it lacks 30 of stock's and has 12 that
 stock lacks.
 
-Most of the time stock saves goes into detekt's `ValidateClasspath` step.
-Stock collects diagnostics on every file there, which is full FIR resolution.
-kc reports its errors when it analyzes the sources.
+Most of the time kc saves is stock's `ValidateClasspath` step, where stock
+collects diagnostics on every file, which is full FIR resolution. kc reports
+its errors when it analyzes the sources.
 
 ## How it works
 
@@ -68,33 +60,31 @@ detekt-cli (kc's fork)        jvm/kc-aa                              Go: libkc.s
                           real KtFile PSI ↔ kc psi node index
 ```
 
-**Build.**
-- detekt on kc lives in detekt's fork, branch
+**Two sides.**
+- detekt's side lives in detekt's fork, branch
   [`kc-analysis-api`](https://github.com/barteo/detekt/commits/kc-analysis-api)
-  of `barteo/detekt`: tag `v2.0.0-alpha.6`, one commit per change, and `kc/`,
-  which holds the build, `run.sh`, the fixture with its expected findings,
-  the comparison with stock and a workflow that checks the fork against a
-  pinned kc commit. Its [`kc/README.md`](https://github.com/barteo/detekt/blob/kc-analysis-api/kc/README.md) describes the build, the
-  running and each of the changes.
-- `kc/build.sh` compiles the modules detekt-cli runs with kotlinc 2.4.21,
-  against `jvm/aa-api`'s AA 2.4.21 jar and `kc-aa.jar`, without Gradle.
-- `jvm/detekt/build.sh` here pins the fork's commit (`DETEKT_COMMIT`),
-  checks it out into `jvm/detekt/build/detekt`, and runs its `kc/build.sh`
-  against this checkout of kc, writing into `jvm/detekt/build`.
+  of `barteo/detekt`: its changes to detekt, its build, `run.sh`, the
+  fixture and the comparison with stock. Its
+  [`kc/README.md`](https://github.com/barteo/detekt/blob/kc-analysis-api/kc/README.md)
+  describes them.
+- kc's side is `jvm/kc-aa` and the Go below it. `jvm/detekt/build.sh` pins
+  the fork's commit (`DETEKT_COMMIT`), checks it out into
+  `jvm/detekt/build/detekt`, and runs its `kc/build.sh` against this
+  checkout of kc, writing into `jvm/detekt/build`.
 
-**The changes** to detekt are the fork's commits on the tag. The ones that
-meet kc:
-- `0001` replaces detekt's `buildStandaloneAnalysisAPISession` with
-  `KcStandalone.open`, passing the module's source roots, class path,
-  friend paths, JDK home, JVM target, `-opt-in`s and language settings.
-- `0002` makes the rules that read a compiler warning match it by factory
-  name, not by FIR's `KaFirDiagnostic` classes, so they read kc's
-  `directDiagnostics`.
-- `0005` starts kc's check as soon as detekt-cli has parsed its arguments
-  (`KcStandalone.prestart`), while detekt reads its configuration and the
-  session builds its IntelliJ environment.
-
-The others are detekt's own speedups and a fix for kotlin-compiler 2.4.21.
+**Entry points.** The fork calls kc-aa in three places:
+- `KcStandalone.open` replaces detekt's
+  `buildStandaloneAnalysisAPISession`. It takes a `KcModuleConfig`: the
+  module's source roots, class path, friend paths, JDK home, JVM target,
+  `-opt-in`s and language settings. Its `Session` holds the IntelliJ
+  project and the module's `KtFile`s.
+- `KcStandalone.prestart` starts kc's check as soon as detekt-cli has
+  parsed its arguments, while detekt reads its configuration and the
+  session builds its IntelliJ environment. `open` takes the check over
+  when it gets the same module.
+- The rules that read a compiler warning match it by factory name, such as
+  `UNNECESSARY_SAFE_CALL`, not by FIR's `KaFirDiagnostic` classes, so they
+  read kc's `directDiagnostics`.
 
 **Analysis.**
 - When detekt opens the session, kc's ka operations open the module with
@@ -105,9 +95,9 @@ The others are detekt's own speedups and a fix for kotlin-compiler 2.4.21.
   - If the sources don't compile, kc prints the errors and the session has
     no facts, so detekt's type-resolution rules see no types.
   - Otherwise, each file's facts are joined with its PSI when a rule first
-    asks about the file. The facts are keyed by `psi` node: types, symbols, resolved calls
-    with argument mappings, smart casts, and whether an expression is used
-    as one.
+    asks about the file. The facts are keyed by `psi` node: types, symbols,
+    resolved calls with argument mappings, smart casts, and whether an
+    expression is used as one.
 - Symbols and types are kc-aa's own, the ones KSP sees. Source declarations
   come from the round's PSI index. Library classes and callables come from the
   class path.
@@ -137,26 +127,27 @@ The others are detekt's own speedups and a fix for kotlin-compiler 2.4.21.
 
 ## Running
 
-```
-jvm/detekt/build.sh
+From a kc checkout:
+
+```bash
+jvm/detekt/build.sh        # the fork at DETEKT_COMMIT, against this kc
+jvm/detekt/build.sh test   # the fork's fixture, as CI runs it
 KC_DETEKT_OUT=jvm/detekt/build jvm/detekt/build/detekt/kc/run.sh -i src --analysis-mode full -cp ... --jdk-home ... [-opt-in=...]
-jvm/detekt/build.sh test
 ```
 
-- The fork's `kc/run.sh` runs that build, which `KC_DETEKT_OUT` locates.
-  It takes detekt-cli's arguments, with compiler options such as `-opt-in`
-  last. It runs detekt with `--parallel`, a class-data sharing archive and
-  the parallel collector, and preloads the JDK's `libjsig.so` so that Go's
-  signal handlers chain with the JVM's. The fork's
-  [`kc/README.md`](https://github.com/barteo/detekt/blob/kc-analysis-api/kc/README.md) has the details.
 - `build.sh test` runs detekt with `--all-rules` on the fork's fixture,
-  `kc/test/src`, and compares the findings with `kc/test/want.txt`, which is
-  also what stock detekt finds there. CI runs it here, against the PR's kc,
+  `kc/test/src`, and compares the findings with `kc/test/want.txt`, which
+  is what stock detekt finds there. CI runs it here, against the PR's kc,
   and in the fork, against its pinned kc.
+- The fork's `kc/run.sh` runs the build, which `KC_DETEKT_OUT` locates.
+  Its options, such as `KC_JAVA_OPTS=-Dkc.trace=true`, are in the fork's
+  [`kc/README.md`](https://github.com/barteo/detekt/blob/kc-analysis-api/kc/README.md#running).
 - `DETEKT_SRC=<a clone of the fork> jvm/detekt/build.sh test` builds the
   clone as it is against this checkout of kc. A change to detekt is
-  committed and pushed in the fork, and then `DETEKT_COMMIT` here is set to
-  it ([Changing detekt on kc](https://github.com/barteo/detekt/blob/kc-analysis-api/kc/README.md#changing-detekt-on-kc)).
+  committed and pushed in the fork, and then `DETEKT_COMMIT` here is set
+  to it ([Changing detekt on kc](https://github.com/barteo/detekt/blob/kc-analysis-api/kc/README.md#changing-detekt-on-kc)).
+  A change to kc that detekt depends on goes the other way: the fork's
+  `KC_COMMIT` is set to a kc commit that has it.
 
 ## Differences
 
