@@ -805,6 +805,71 @@ func (c *Checker) javaSetterVisible(setter *types.FunSym, x syntax.Expr) bool {
 	return c.funVisible(setter) && (!protectedFun(setter) || c.protectedVia(setter.Owner, x))
 }
 
+// hiddenSetter returns the class of the setter of the property x
+// reads through getter x.Getter, if the code can't call it, and the
+// setter's visibility: a Java class's private setFoo(String) of getFoo(),
+// or another module's var with an internal set, which leave x a val to
+// the code. It returns nil if the property has no such setter.
+func (c *Checker) hiddenSetter(x *syntax.Member) (*types.ClassSym, string) {
+	g := x.Getter
+	if g.Ext || g.Owner == nil || !g.Owner.External {
+		return nil, ""
+	}
+	if g.Owner.KProps != nil {
+		if kp := g.Owner.KProps[x.Name]; kp != nil {
+			for q := range kpropAlts(kp) {
+				if q.Getter == g && q.HiddenSetter != "" {
+					return g.Owner, q.HiddenSetter
+				}
+			}
+		}
+		return nil, ""
+	}
+	if g.Owner.KotlinName != "" {
+		return nil, ""
+	}
+	name := ""
+	switch {
+	case strings.HasPrefix(g.Name, "get"):
+		name = "set" + g.Name[3:]
+	case strings.HasPrefix(g.Name, "is"):
+		name = "set" + g.Name[2:]
+	default:
+		return nil, ""
+	}
+	cls := c.classOf(x.X.Type().NonNull())
+	if cls == nil {
+		return nil, ""
+	}
+	fits := func(f *types.FunSym) bool {
+		return f.Name == name && !f.Static && len(f.Params) == 1 && len(f.TypeParams) == 0
+	}
+	what := func(f *types.FunSym) string {
+		switch {
+		case f.Private:
+			return "private"
+		case f.Protected:
+			return "protected"
+		}
+		return "package-private"
+	}
+	for _, f := range c.javaMethods(cls, name) {
+		if fits(f) && !c.funVisible(f) {
+			return f.Owner, what(f)
+		}
+	}
+	for s := cls; s != nil; s = s.Super {
+		if h := s.JavaHidden; h != nil {
+			for _, f := range h.Methods {
+				if fits(f) {
+					return f.Owner, what(f)
+				}
+			}
+		}
+	}
+	return nil, ""
+}
+
 // protectedOuter returns, for a protected nested Java class, the class
 // it is nested in, and nil for another class.
 func (c *Checker) protectedOuter(cls *types.ClassSym) *types.ClassSym {

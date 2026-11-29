@@ -373,7 +373,7 @@ class KcAnalysis internal constructor(
     fun isSubtypeOf(a: KaType, s: KaClassLikeSymbol, policy: KaSubtypingErrorTypePolicy): Boolean =
         s.classId?.let { round.relations.isSubtype(a, it, policy == KaSubtypingErrorTypePolicy.LENIENT) } ?: false
 
-    // The members a linter (detekt) needs: what kc resolved in the code
+    // The members a linter needs: what kc resolved in the code
     // (KcLint's facts). They are KcLintAnalysis's; KSP has no facts.
 
     private val linted: KcLintAnalysis by lazy(LazyThreadSafetyMode.PUBLICATION) { KcLintAnalysis(this, lint ?: unsupported("the code's facts: not a linter's session")) }

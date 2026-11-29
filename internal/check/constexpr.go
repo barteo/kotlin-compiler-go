@@ -91,7 +91,9 @@ func nonConstRef(x syntax.Expr) bool {
 				continue
 			}
 			if !constType(p.X.Type()) {
-				return false
+				// But a val that can't be read there, as "$prop" before
+				// the instance exists, which has no type.
+				return p.X.Type().K == types.Invalid && nonConstRef(p.X)
 			}
 			if r := nonConst(p.X, 1); r != nil {
 				return nonConstRef(r)

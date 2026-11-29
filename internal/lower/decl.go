@@ -672,6 +672,11 @@ func (l *lowerer) paramType(c, name psi.NodeRef) *syntax.TypeRef {
 	if !tr.Valid() {
 		pos, msg := l.end(name), "a type annotation is required on a value parameter"
 		if e := child(c, psi.KindERROR_ELEMENT); e.Valid() {
+			if has(c, psi.KindEQ) {
+				// val x = 1: as FIR, the missing type is reported too,
+				// which it isn't without a default value.
+				l.errorLater(l.pos(name), "%s", msg)
+			}
 			pos, msg = l.syntaxMessage(e)
 		}
 		l.errorLater(pos, "%s", msg)
@@ -817,6 +822,11 @@ func (l *lowerer) objectExpr(n psi.NodeRef) *syntax.ObjectExpr {
 	if tps := child(od, psi.KindTYPE_PARAMETER_LIST); tps.Valid() {
 		// object<T> { }, which kc's parser reads as comparisons.
 		l.errorLater(l.pos(tps), "type parameters are not allowed for objects")
+	}
+	if pc := child(od, psi.KindPRIMARY_CONSTRUCTOR); pc.Valid() {
+		// object (val x: Int) { }: as kotlinc, the object is kept,
+		// without the constructor.
+		l.errorLater(l.pos(pc), "constructors are not allowed for objects")
 	}
 	if st := child(od, psi.KindSUPER_TYPE_LIST); st.Valid() {
 		cd.Supers = l.supertypes(st)

@@ -1,7 +1,7 @@
 // GenStubs writes Stubs.kt: for each Analysis API class or interface named
 // on the command line, an abstract class Stub<Name> that implements every
 // abstract member with KcMissing: it throws UnsupportedOperationException
-// ("kc: ..."), or, in KcMissing's lenient mode (detekt's), records the
+// ("kc: ..."), or, in KcMissing's lenient mode (a linter's), records the
 // member and returns an empty value of its type (null, false, 0, an empty
 // collection) if the type has one. kc's implementations extend the stubs
 // and override what they support, so the members a client reaches that kc

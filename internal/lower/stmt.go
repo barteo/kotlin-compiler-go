@@ -1,6 +1,8 @@
 package lower
 
 import (
+	"strings"
+
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 	"github.com/barteo/kotlin-compiler-go/psi"
@@ -155,7 +157,7 @@ func (l *lowerer) bodyOf(n psi.NodeRef) *syntax.Block {
 		return l.block(n)
 	}
 	if n.NumericKind() == psi.KindLABELED_EXPRESSION {
-		n = l.innermostLabel(n)
+		n, _ = l.innermostLabel(n)
 		// while (c) a@ { ... }: a labeled block, kotlinc's parser's, where
 		// kc's reads a lambda. Its label names no loop, so a jump to it
 		// is an error.
@@ -268,7 +270,15 @@ func (l *lowerer) stmt(n psi.NodeRef) syntax.Stmt {
 		lc.Annotations = append(as, lc.Annotations...)
 		return record(l, lc, n)
 	case psi.KindTYPEALIAS:
-		l.fail(n, "unexpected typealias")
+		if !l.recovering {
+			l.fail(n, "unexpected typealias")
+		}
+		// As kotlinc, a local typealias is reported and declares nothing.
+		l.errorLater(l.pos(n), "unsupported [local type aliases]")
+		if t := child(n, psi.KindTYPE_REFERENCE); t.Valid() && l.typeParamOfOuter(n, t) {
+			l.errorLater(l.pos(t), "typealias should expand to a class, an interface or an object, not a type parameter")
+		}
+		return &syntax.ExprStmt{X: syntax.Invalid(l.pos(n))}
 	}
 
 	as := l.hoist(n)
@@ -306,10 +316,25 @@ func (l *lowerer) annotatedStmt(n psi.NodeRef) psi.NodeRef {
 	return n
 }
 
+// typeParamOfOuter reports whether type reference t of typealias n is
+// a type parameter, nullable or not, of a declaration around n.
+func (l *lowerer) typeParamOfOuter(n, t psi.NodeRef) bool {
+	name := strings.TrimSuffix(strings.TrimSpace(t.Text()), "?")
+	for p := n.Parent(); p.Valid(); p = p.Parent() {
+		for _, tp := range kids(child(p, psi.KindTYPE_PARAMETER_LIST)) {
+			if tp.NumericKind() == psi.KindTYPE_PARAMETER && ident(child(tp, psi.KindIDENTIFIER)) == name {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (l *lowerer) stmt1(n psi.NodeRef) syntax.Stmt {
 	switch n.NumericKind() {
 	case psi.KindLABELED_EXPRESSION:
-		n = l.innermostLabel(n)
+		var outer []string
+		n, outer = l.innermostLabel(n)
 		x := exprChild(n)
 		switch x.NumericKind() {
 		case psi.KindFOR, psi.KindWHILE, psi.KindDO_WHILE:
@@ -320,6 +345,7 @@ func (l *lowerer) stmt1(n psi.NodeRef) syntax.Stmt {
 			case *syntax.While:
 				s.Label = l.label(n)
 			}
+			l.deadLabel(s, outer...)
 			return s
 		}
 	case psi.KindFOR:
@@ -329,9 +355,14 @@ func (l *lowerer) stmt1(n psi.NodeRef) syntax.Stmt {
 			l.failAt(l.end(n), "expected a name")
 		}
 		if m := child(vp, psi.KindMODIFIER_LIST); m.Valid() {
-			// Only annotations: for (@A x in xs).
+			// Only annotations: for (@A x in xs). As kotlinc, a loop
+			// variable's modifiers are reported, and the loop kept.
 			for _, c := range kids(m) {
-				if k := c.NumericKind(); k != psi.KindANNOTATION_ENTRY && k != psi.KindANNOTATION {
+				switch k := c.NumericKind(); {
+				case k == psi.KindANNOTATION_ENTRY || k == psi.KindANNOTATION:
+				case c.IsLeaf():
+					l.errorLater(l.pos(c), "modifier '%s' is not applicable to 'local variable'", c.Text())
+				default:
 					l.unexpected(m)
 				}
 			}
@@ -418,12 +449,26 @@ func (l *lowerer) localVar(n psi.NodeRef) *syntax.VarStmt {
 			l.unexpected(c)
 		}
 	}
+	t := child(n, psi.KindTYPE_REFERENCE)
 	if c := prev(name); c.NumericKind() == psi.KindDOT {
-		l.unexpected(c)
+		r := prev(c)
+		if r.NumericKind() != psi.KindTYPE_REFERENCE {
+			l.unexpected(c)
+		}
+		// val String.n = 1: as kotlinc, a local variable, without the
+		// receiver, its type the one after the name.
+		l.errorLater(l.pos(r), "local extension properties are not allowed")
+		t = psi.NodeRef{}
+		for c := next(name); c.Valid(); c = next(c) {
+			if c.NumericKind() == psi.KindTYPE_REFERENCE {
+				t = c
+				break
+			}
+		}
 	}
 	vs := &syntax.VarStmt{P: l.pos(kw), Name: ident(name), Mutable: kw.NumericKind() == psi.KindVAR_KEYWORD, TypeParams: tps}
 	record(l, vs, n)
-	if t := child(n, psi.KindTYPE_REFERENCE); t.Valid() {
+	if t.Valid() {
 		vs.Type = l.typeRef(t)
 	}
 	switch {

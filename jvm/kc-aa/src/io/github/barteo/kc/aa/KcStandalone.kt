@@ -13,8 +13,8 @@ import java.util.concurrent.CompletionException
 import java.util.concurrent.Executors
 
 /**
- * kc's Analysis API for a client other than KSP: a linter, such as detekt
- * (jvm/detekt's patches), that analyzes one module's Kotlin sources once.
+ * kc's Analysis API for a client other than KSP: a linter that analyzes
+ * one module's Kotlin sources once.
  * Its session answers what kc resolved in the code too ([KcLint]), and a
  * member kc doesn't answer returns an empty value ([KcMissing.lenient]).
  * Nothing here needs KSP on the class path.
@@ -32,9 +32,9 @@ object KcStandalone {
 
     /**
      * Starts kc's check of [config]'s module before the session is opened,
-     * as soon as a linter knows its sources, class path and options:
-     * detekt-cli calls it before it reads its configuration and builds its
-     * compiler configuration. [open] takes it over if it gets the same
+     * as soon as a linter knows its sources, class path and options, such
+     * as before it reads its own configuration and builds its compiler
+     * configuration. [open] takes it over if it gets the same
      * module; otherwise it is closed when it ends.
      */
     @JvmStatic

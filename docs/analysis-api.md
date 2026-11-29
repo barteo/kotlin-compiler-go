@@ -53,7 +53,8 @@ without errors has all its facts, and one with errors those of what kc
 resolved, with what the checker reported unresolved as error types and
 `KaErrorCallInfo`s. Only a file with a syntax error or an unsupported
 feature has none. `KcStandalone.Session.fileStatus` and `diagnostics` tell
-which ([detekt.md](detekt.md)). KSP's sessions read the model, which has
+which, so that a linter ([detekt's fork](detekt.md)) can skip its rules
+that need types in a file without any. KSP's sessions read the model, which has
 the declarations of sources with errors too.
 
 **PSI.** KSP needs real `KtFile` and `KtElement` objects. The JVM side parses

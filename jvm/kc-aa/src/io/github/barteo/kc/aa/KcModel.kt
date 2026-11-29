@@ -25,7 +25,7 @@ internal object KcOps {
         val friendPaths: List<String> = emptyList(),
         /** Whether kc reads no JDK; without one and without a JDK home, kc finds the JDK as it does by default. */
         val noJdk: Boolean = jdkHome == null,
-        /** Whether the session's models have the facts of the sources' code ([facts]): detekt's, not KSP's. */
+        /** Whether the session's models have the facts of the sources' code ([facts]): a linter's, not KSP's. */
         val facts: Boolean = false,
         /** The module's -opt-in markers. */
         val optIns: List<String> = emptyList(),

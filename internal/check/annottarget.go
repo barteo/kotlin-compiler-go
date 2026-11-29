@@ -192,6 +192,15 @@ func (c *Checker) annotationTarget(a *syntax.Annotation, cls *types.ClassSym, si
 // kotlinc reports it on, not those it reports another error for, as
 // @param: on a function.
 func (c *Checker) useSiteApplies(u string, site annotSite) bool {
+	if u == "file" {
+		// @file: on a declaration: kotlinc reports both that it isn't on
+		// the file (INAPPLICABLE_FILE_TARGET) and its target.
+		switch site.kind {
+		case siteFile, siteProp, siteCtorProp, siteClass, siteCtor, siteFun, siteParam, siteType:
+			return true
+		}
+		return false
+	}
 	switch site.kind {
 	case siteProp:
 		return u != "param" && u != "file"

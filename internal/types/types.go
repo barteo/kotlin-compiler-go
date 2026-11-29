@@ -587,6 +587,10 @@ type FunSym struct {
 	ExtSetter   *FunSym
 	Unsupported bool // kc can't call it: see Why
 	Hidden      bool // @Deprecated(level = HIDDEN): compiled, but not a candidate for calls
+	// KotlinNames is set on a Java method that overrides functions of
+	// Kotlin: calls name its parameters as theirs (see
+	// check.kotlinOverrideNames), not as a Java method's, which they can't.
+	KotlinNames bool
 	// Annotations are the descriptors of the annotations of a method of
 	// the class path, La/b/C;, and Deprecated its deprecation: the
 	// program's functions have their declaration's.
@@ -844,6 +848,9 @@ type KProp struct {
 	Getter *FunSym // Ret is the property's type
 	Setter *FunSym // nil for a val
 	Alt    *KProp  // as VarSym.Alt
+	// HiddenSetter is the visibility of a var's setter that the code
+	// can't use, "internal" or "private", where Setter is nil.
+	HiddenSetter string
 	// Stable is set on a final val with a field and the default getter of
 	// a friend path's class, which smart casts as the module's own do: the
 	// symbol that stands for it in them.

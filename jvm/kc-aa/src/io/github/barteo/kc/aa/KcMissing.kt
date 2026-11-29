@@ -8,7 +8,7 @@ import java.util.concurrent.atomic.AtomicLong
  * the session report them. By default, for KSP, such a member throws
  * UnsupportedOperationException("kc: Class.member"), so that what kc lacks
  * fails with its name. In lenient mode, which [KcStandalone] turns on for a
- * linter (detekt), it returns an empty value of its type instead (null,
+ * linter, it returns an empty value of its type instead (null,
  * false, 0, an empty collection) and is counted: a linter's rule then sees
  * nothing rather than failing. -Dkc.strict makes it throw in lenient mode
  * too, and -Dkc.trace prints the counts at exit.

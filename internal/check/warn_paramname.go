@@ -193,7 +193,7 @@ func (c *Checker) ambiguousParamName(x *syntax.Call, cands []callee, name string
 	found := false
 	for _, cl := range cands {
 		f := cl.f
-		if f.Owner == nil || f.Static || !stableParamNames(f) {
+		if f.Owner == nil || f.Static || !stableParamNames(f) && !f.KotlinNames {
 			continue
 		}
 		r.cls.Supertypes(func(s *types.ClassSym) bool {

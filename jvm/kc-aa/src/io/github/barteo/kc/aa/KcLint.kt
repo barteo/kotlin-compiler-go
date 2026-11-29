@@ -22,7 +22,7 @@ import java.util.concurrent.CompletionException
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * The facts of a round's sources' code, for a linter (detekt): what kc
+ * The facts of a round's sources' code, for a linter: what kc
  * resolved in their bodies (libkc's OpKaFacts), keyed by psi node, read
  * file by file as they are first asked for. Their types become the round's
  * types ([KcClassType]...), and the declarations they name the round's

@@ -1440,8 +1440,8 @@ func (b *builder) builtinMember(m *syntax.Member, x *syntax.Call) *Call {
 
 // builtinParamNames returns the names of the parameters of a built-in
 // member function called with n arguments, as Kotlin declares them, or
-// nil if kc doesn't know them: a linter's rule reads the names, as
-// detekt's UnnamedParameterUse does of s.substring(a, b).
+// nil if kc doesn't know them: a linter's rule may read the names, as of
+// s.substring(a, b), to ask for named arguments.
 func builtinParamNames(name string, n int) []string {
 	var names []string
 	switch name {

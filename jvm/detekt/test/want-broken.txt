@@ -1,8 +1,0 @@
-fixture/Broken.kt:12:17 UnusedPrivateProperty
-fixture/Broken.kt:18:9 ForbiddenMethodCall
-fixture/Broken.kt:33:12 NullableToStringCall
-fixture/Broken.kt:8:14 MayBeConstant
-fixture/Clean.kt:11:13 FunctionOnlyReturningConstant
-fixture/Clean.kt:14:5 VarCouldBeVal
-fixture/Clean.kt:7:13 UnnecessarySafeCall
-fixture/Clean.kt:8:12 NullableToStringCall
