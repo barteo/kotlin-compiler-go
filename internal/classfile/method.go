@@ -188,9 +188,12 @@ func NewMethodReader(data []byte) (*MethodReader, error) {
 		name := must(p.utf8(r.u2()))
 		desc := must(p.utf8(r.u2()))
 		for range r.u2() {
-			attr := must(p.utf8(r.u2()))
+			attr, err := p.rawUTF8(r.u2())
+			if err != nil {
+				errs = append(errs, err)
+			}
 			size := int(r.u4())
-			if attr == "Code" {
+			if string(attr) == "Code" {
 				e := &methodEntry{name: name, desc: desc, access: access, start: r.pos, end: r.pos + size}
 				key := methodKey{name, desc}
 				if mr.methods[key] != nil {
@@ -207,9 +210,12 @@ func NewMethodReader(data []byte) (*MethodReader, error) {
 	}
 	// The class's attributes: @kotlin.Metadata names a part's facade.
 	for range r.u2() {
-		name := must(p.utf8(r.u2()))
+		name, err := p.rawUTF8(r.u2())
+		if err != nil {
+			errs = append(errs, err)
+		}
 		size := int(r.u4())
-		if name == "BootstrapMethods" {
+		if string(name) == "BootstrapMethods" {
 			// For the invokedynamic instructions of the methods.
 			end := r.pos + size
 			for range r.u2() {
@@ -221,7 +227,7 @@ func NewMethodReader(data []byte) (*MethodReader, error) {
 			}
 			size = end - r.pos
 		}
-		if name == "RuntimeVisibleAnnotations" {
+		if string(name) == "RuntimeVisibleAnnotations" {
 			end := r.pos + size
 			k, err := kotlinMeta(r, p, &Info{})
 			if err != nil {
@@ -262,19 +268,19 @@ func (m *Method) readCode(r *reader, p *pool) error {
 		m.Handlers = append(m.Handlers, h)
 	}
 	for range r.u2() {
-		name, err := p.utf8(r.u2())
+		name, err := p.rawUTF8(r.u2())
 		if err != nil {
 			return err
 		}
 		size := int(r.u4())
-		if name == "LineNumberTable" {
+		if string(name) == "LineNumberTable" {
 			for range r.u2() {
 				pc := int(r.u2())
 				m.Lines = append(m.Lines, [2]int{pc, int(r.u2())})
 			}
 			continue
 		}
-		if name != "StackMapTable" {
+		if string(name) != "StackMapTable" {
 			r.skip(size)
 			continue
 		}
