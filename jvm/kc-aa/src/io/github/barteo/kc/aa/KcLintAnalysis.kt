@@ -285,7 +285,23 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
 
     // Calls.
 
-    fun resolveToCall(e: KtElement): KaCallInfo? = call(e)?.let(::KcLintSuccessCallInfo)
+    /**
+     * [e]'s call; for a call kc reported it couldn't resolve, an error with
+     * no candidates, as FIR's for an unresolved reference.
+     */
+    fun resolveToCall(e: KtElement): KaCallInfo? =
+        call(e)?.let(::KcLintSuccessCallInfo) ?: if (unresolved(e)) KcLintErrorCallInfo(e, round.token) else null
+
+    /**
+     * Whether kc reported it couldn't resolve [e]: an unresolved name, the
+     * call whose callee it is, or the qualified expression it ends
+     * ([KcFact.unresolved]). Not the same as having no fact, which only
+     * says kc doesn't know.
+     */
+    fun unresolved(e: KtElement): Boolean = when (e) {
+        is KtParenthesizedExpression -> e.expression?.let(::unresolved) == true
+        else -> s.fact(e)?.unresolved == true
+    }
 
     fun resolveSymbol(e: KtResolvable): KaSymbol? = when (e) {
         is KtSimpleNameExpression -> referenced(e)
@@ -587,8 +603,8 @@ internal class KcLintDiagnostic(
     override val factoryName: String,
     override val defaultMessage: String,
     override val token: KaLifetimeToken,
+    override val severity: org.jetbrains.kotlin.analysis.api.diagnostics.KaSeverity = org.jetbrains.kotlin.analysis.api.diagnostics.KaSeverity.WARNING,
 ) : org.jetbrains.kotlin.analysis.api.diagnostics.KaDiagnosticWithPsi<PsiElement> {
     override val textRanges: Collection<com.intellij.openapi.util.TextRange> get() = listOf(psi.textRange)
     override val diagnosticClass get() = KcLintDiagnostic::class
-    override val severity get() = org.jetbrains.kotlin.analysis.api.diagnostics.KaSeverity.WARNING
 }

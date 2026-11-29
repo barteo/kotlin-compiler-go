@@ -111,8 +111,12 @@ module:
 Code that `kc` can't compile is reported as diagnostics (`source_error`,
 or `unsupported:<feature>` for constructs `kc` doesn't support). Errors the
 checker finds in otherwise supported code don't stop the facts: like
-kotlinc, it resolves what it can, and the facts are of what it resolved, so
-an unresolved reference has no symbol and an expression of no type no type.
+kotlinc, it resolves what it can, and the facts are of what it resolved.
+A name the checker reports as unresolved (`UNRESOLVED_REFERENCE`), the
+call whose callee it is and the qualified expression it ends are
+`Unresolved`, with an `Error` type. A variable of an unresolved type, and
+each reference to it, keeps its symbol and has an `Error` type. Another
+expression of no type has no type.
 A missing fact is then unknown, not absent. Syntax errors, unsupported
 constructs and duplicate facade classes stop analysis before checking, with
 no facts at all. Scripts (`.kts`) return `ErrUnsupported`.

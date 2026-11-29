@@ -18,14 +18,16 @@ import (
 // has none of. Those are the files with syntax errors, which the checker
 // may have left out, and those that use a feature kc doesn't support; a
 // feature error placed in no file stops the facts. A file with errors
-// keeps its facts: rules then see what kc resolved there, and only a
-// node kc couldn't resolve has no fact, as under FIR.
+// keeps its facts: rules then see what kc resolved there, and what the
+// checker reported unresolved is marked so (analysis.Fact.Unresolved),
+// as FIR marks it.
 type factBuild struct {
-	snaps []*psi.Snapshot
-	files []*syntax.File
-	provs []*lower.Provenance
-	rec   facts.Recorder
-	cp    *classpath.Path
+	snaps     []*psi.Snapshot
+	files     []*syntax.File
+	provs     []*lower.Provenance
+	rec       facts.Recorder
+	cp        *classpath.Path
+	checkErrs []*syntax.Error // the check's
 
 	skip   []bool // the files with no facts of their own
 	errs   []bool // the files with errors
@@ -37,10 +39,10 @@ type factBuild struct {
 }
 
 // newFactBuild is the build of the facts of files, which a check reported
-// to rec, with broken the files with syntax errors and diags the model's
-// diagnostics so far.
-func newFactBuild(snaps []*psi.Snapshot, files []*syntax.File, provs []*lower.Provenance, rec facts.Recorder, cp *classpath.Path, broken map[int]bool, diags []Diagnostic) *factBuild {
-	b := &factBuild{snaps: snaps, files: files, provs: provs, rec: rec, cp: cp,
+// to rec with errors checkErrs, with broken the files with syntax errors
+// and diags the model's diagnostics so far.
+func newFactBuild(snaps []*psi.Snapshot, files []*syntax.File, provs []*lower.Provenance, rec facts.Recorder, cp *classpath.Path, checkErrs []*syntax.Error, broken map[int]bool, diags []Diagnostic) *factBuild {
+	b := &factBuild{snaps: snaps, files: files, provs: provs, rec: rec, cp: cp, checkErrs: checkErrs,
 		skip: make([]bool, len(snaps)), errs: make([]bool, len(snaps))}
 	for i := range broken {
 		b.skip[i], b.errs[i] = true, true
@@ -100,7 +102,7 @@ func (b *factBuild) try(skip []bool) (res *analysis.Result, p any) {
 			res, p = nil, v
 		}
 	}()
-	return facts.Build(b.snaps, b.files, b.provs, b.rec, b.cp, skip).(*analysis.Result), nil
+	return facts.Build(b.snaps, b.files, b.provs, b.rec, b.cp, skip, b.checkErrs).(*analysis.Result), nil
 }
 
 // apply gives m the facts and each file's FactStatus, and a diagnostic if

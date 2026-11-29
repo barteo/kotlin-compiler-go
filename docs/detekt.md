@@ -114,8 +114,23 @@ needed.
   disk, builds both the model KSP uses and package analysis's facts per
   file. Meanwhile a small pool parses the PSI, and then decodes each file's
   facts. The first `analyze` waits for the check and the round.
-  - If the sources don't compile, kc prints the errors and the session has
-    no facts, so detekt's type-resolution rules see no types.
+  - Errors in the sources don't stop the facts, as they don't stop FIR's
+    resolution. Each file gets a status (`KcStandalone.Session.fileStatus`):
+    - A file without errors has all its facts (`COMPLETE`).
+    - A file with errors (`PARTIAL`) has the facts of what kc resolved
+      despite them. A name kc reports it couldn't resolve, its call, and
+      the qualified expression it ends are marked unresolved, as under FIR:
+      their type is an error type, `resolveToCall` gives a `KaErrorCallInfo`
+      with no candidates, and the reference resolves to no symbol. A
+      variable of an unresolved type has an error type, and so do its
+      references.
+    - A file with a syntax error, or one that uses a feature kc doesn't
+      support ([unsupported.md](unsupported.md)), has no facts (`NONE`), as
+      package analysis has none for it. So does one whose PSI differs from
+      kc's tree. detekt's type-resolution rules see no types there.
+  - kc prints the errors, and `collectDiagnostics` reports them on their
+    files. So detekt's `ValidateClasspath` step logs and counts them as it
+    does FIR's ("There were N compiler errors found during analysis").
   - Otherwise, each file's facts are joined with its PSI when a rule first
     asks about the file. The facts are keyed by `psi` node: types, symbols, resolved calls
     with argument mappings, smart casts, and whether an expression is used
@@ -182,6 +197,22 @@ jvm/detekt/build.sh test
 ## Differences
 
 These are the known causes of the differences that remain:
+
+- **Sources with errors.** kotlinpoet with an error put in it (a type
+  mismatch in a new file, or unresolved calls and names in `CodeBlock.kt`)
+  has kc's findings without the error everywhere else, and stock's in the
+  file with the error, as `bench/detekt-broken.sh` checks. Still, errors
+  can leave kc with less than FIR has:
+  - A call whose argument has an error type isn't resolved: kc gives up
+    where FIR still picks an overload, without reporting another error.
+  - An ambiguous call, or one with no applicable candidate, has no call and
+    isn't marked unresolved, so `resolveToCall` returns null where FIR
+    gives a `KaErrorCallInfo` with the candidates.
+  - A file with a syntax error or an unsupported feature has no types at
+    all. Its rules that need types see no references, so they can report
+    what is used as unused. Stock resolves the rest of such a file.
+  - An error kc reports that kotlinc doesn't makes a file `PARTIAL`, where
+    stock has it complete.
 
 - **Common code.** kc checks every body against the `actual` declarations,
   as one platform compilation. K2 resolves common code in its own fragment,

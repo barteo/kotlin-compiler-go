@@ -480,6 +480,9 @@ func (s *Session) Update(ctx context.Context, sources []Source) (*Model, error) 
 	// were, or it would check too many (declEdits, dependents).
 	var only map[*syntax.File]bool
 	var dirty map[int]bool
+	// A session with facts checks everything every time: its facts, and
+	// each file's FactStatus, are built from one check of all the files,
+	// and aren't kept for an update to reuse.
 	if len(broken) == 0 && !s.facts {
 		if changed := prev.bodyEdits(paths, sources, texts, javaTexts, snaps); changed != nil {
 			incrementalUpdates.Add(1)
@@ -569,7 +572,7 @@ func (s *Session) Update(ctx context.Context, sources []Source) (*Model, error) 
 		var factsDone chan any
 		var fb *factBuild
 		if rec.facts != nil {
-			fb = newFactBuild(snaps, files, provs, rec.facts, ml.cp, broken, m.Diagnostics)
+			fb = newFactBuild(snaps, files, provs, rec.facts, ml.cp, checkErrs, broken, m.Diagnostics)
 		}
 		if fb != nil && !SerialModel {
 			factsDone = make(chan any, 1)

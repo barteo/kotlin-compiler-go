@@ -13,8 +13,8 @@ import (
 type decoded struct {
 	status uint64 // ka.FactStatus
 	types  []dtype
-	syms  map[uint64]dsym
-	facts map[uint64]dfact // by node
+	syms   map[uint64]dsym
+	facts  map[uint64]dfact // by node
 }
 
 type dtype struct {
@@ -362,6 +362,19 @@ func TestFactsWithErrors(t *testing.T) {
 			}
 			if call == nil || call.decl[0] != 1 {
 				t.Errorf("b.kt's call of g: %+v", call)
+			}
+			// nope() is unresolved (flag 256), of an error type (128).
+			unresolved := 0
+			for _, f := range ds[1].facts {
+				if f.flags&256 != 0 {
+					unresolved++
+					if f.typ == 0 || ds[1].types[f.typ-1].flags&128 == 0 || f.sym != 0 {
+						t.Errorf("unresolved fact %+v", f)
+					}
+				}
+			}
+			if unresolved != 2 {
+				t.Errorf("%d unresolved facts in b.kt, want nope and nope()", unresolved)
 			}
 		}
 		for _, x := range []int64{model, session} {

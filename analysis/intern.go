@@ -39,6 +39,7 @@ const (
 	tArgs   // Arguments isn't nil
 	tSupers // Supertypes isn't nil
 	tReceiver
+	tError
 )
 
 func newTypeTable() *typeTable {
@@ -50,7 +51,7 @@ func newTypeTable() *typeTable {
 func (tt *typeTable) make(base Type, args []*Type) *Type {
 	k := typeKey{name: base.Name, projection: base.Projection, classID: base.ClassID, supers: unsafe.SliceData(base.Supertypes), nsupers: len(base.Supertypes)}
 	for i, b := range []bool{base.Nullable, base.MarkedNullable, base.Platform, base.Parameter, base.SAM, base.Suspend,
-		base.ParameterOwner != nil, args != nil, base.Supertypes != nil, base.Receiver} {
+		base.ParameterOwner != nil, args != nil, base.Supertypes != nil, base.Receiver, base.Error} {
 		if b {
 			k.flags |= 1 << i
 		}

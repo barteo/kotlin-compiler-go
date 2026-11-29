@@ -31,6 +31,8 @@ internal class KcFType(
     val sam get() = flags and 16 != 0
     val suspend get() = flags and 32 != 0
     val receiver get() = flags and 64 != 0
+    /** A type kc couldn't resolve, in a file with errors: it has no name. */
+    val error get() = flags and 128 != 0
     val star get() = projection == 3
 
     override fun toString() = name + (if (args.isEmpty()) "" else args.joinToString(", ", "<", ">")) + if (markedNullable) "?" else if (platform) "!" else ""
@@ -142,6 +144,12 @@ internal class KcFact(
     val unreachable get() = flags and 32 != 0
     val suspendOperation get() = flags and 64 != 0
     val implicitParameter get() = flags and 128 != 0
+    /**
+     * A name kc reported it couldn't resolve, the call whose callee it is,
+     * or the qualified expression it ends: it resolves to nothing, as an
+     * unresolved reference under FIR, and its type is an error type.
+     */
+    val unresolved get() = flags and 256 != 0
 }
 
 /**

@@ -18,7 +18,8 @@
 #
 # "test" then runs detekt with --all-rules and type resolution over
 # test/src and compares its findings, one "file:line:column rule" per line,
-# with test/want.txt; DETEKT_UPDATE=1 rewrites want.txt. want.txt is also
+# with test/want.txt, and the same over test/broken, sources with errors,
+# with test/want-broken.txt; DETEKT_UPDATE=1 rewrites them. Both are also
 # what stock detekt-cli finds there.
 #
 # Only what detekt-cli runs is built: detekt-api, -core, -parser,
@@ -168,27 +169,37 @@ echo "$out/detekt.jar"
 
 [ "$mode" = test ] || exit 0
 
-# The fixture's findings, with the stdlib and the JDK.
+# fixture NAME SRC WANT runs detekt over the fixture in SRC, with the
+# stdlib and the JDK, and compares its findings with WANT.
+fixture() {
+	local name=$1 src=$2 want=$3 dir=$out/test/$1
+	mkdir -p "$dir"
+	"$here/run.sh" -i "$src" --analysis-mode full --all-rules -cp "$lib/kotlin-stdlib-2.4.21.jar" \
+		--jdk-home "$java_home" -r checkstyle:"$dir/findings.xml" > "$dir/run.txt" 2>&1 || true
+	[ -s "$dir/findings.xml" ] || { cat "$dir/run.txt" >&2; echo "build.sh: detekt wrote no report for $name" >&2; exit 1; }
+	# detekt reports paths relative to the working directory.
+	python3 -I - "$dir/findings.xml" "$src" > "$dir/findings.txt" <<-'EOF'
+	import os, sys, xml.etree.ElementTree as ET
+	src = os.path.realpath(sys.argv[2]) + "/"
+	out = []
+	for f in ET.parse(sys.argv[1]).getroot().iter("file"):
+	    name = os.path.realpath(f.get("name")).replace(src, "")
+	    for e in f.iter("error"):
+	        out.append(f"{name}:{e.get('line')}:{e.get('column')} {e.get('source').split('.')[-1]}")
+	print("\n".join(sorted(out)))
+	EOF
+	if grep -q '^kc: ' "$dir/run.txt"; then
+		grep '^kc: ' "$dir/run.txt" >&2
+	fi
+	if [ "${DETEKT_UPDATE:-}" = 1 ]; then
+		cp "$dir/findings.txt" "$want"
+	fi
+	diff -u "$want" "$dir/findings.txt"
+	echo "detekt: $name ok ($(wc -l < "$dir/findings.txt") findings)"
+}
+
 rm -rf "$out/test"
-mkdir -p "$out/test"
-"$here/run.sh" -i "$here/test/src" --analysis-mode full --all-rules -cp "$lib/kotlin-stdlib-2.4.21.jar" \
-	--jdk-home "$java_home" -r checkstyle:"$out/test/findings.xml" > "$out/test/run.txt" 2>&1 || true
-[ -s "$out/test/findings.xml" ] || { cat "$out/test/run.txt" >&2; echo "build.sh: detekt wrote no report" >&2; exit 1; }
-# detekt reports paths relative to the working directory.
-python3 -I - "$out/test/findings.xml" > "$out/test/findings.txt" <<-'EOF'
-import re, sys, xml.etree.ElementTree as ET
-out = []
-for f in ET.parse(sys.argv[1]).getroot().iter("file"):
-    name = re.sub(r"^.*?test/src/", "", f.get("name"))
-    for e in f.iter("error"):
-        out.append(f"{name}:{e.get('line')}:{e.get('column')} {e.get('source').split('.')[-1]}")
-print("\n".join(sorted(out)))
-EOF
-if grep -q '^kc: ' "$out/test/run.txt"; then
-	grep '^kc: ' "$out/test/run.txt" >&2
-fi
-if [ "${DETEKT_UPDATE:-}" = 1 ]; then
-	cp "$out/test/findings.txt" "$here/test/want.txt"
-fi
-diff -u "$here/test/want.txt" "$out/test/findings.txt"
-echo "detekt: ok ($(wc -l < "$out/test/findings.txt") findings)"
+fixture src "$here/test/src" "$here/test/want.txt"
+# Sources with errors: the findings are still stock's, which resolves
+# what it can around the errors (want-broken.txt is stock detekt-cli's).
+fixture broken "$here/test/broken" "$here/test/want-broken.txt"

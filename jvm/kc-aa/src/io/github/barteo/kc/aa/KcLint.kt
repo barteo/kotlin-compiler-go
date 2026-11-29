@@ -107,7 +107,12 @@ internal class KcLint(
         val file = e.containingFile as? KtFile ?: return null
         val d = data(file) ?: return null
         val id = d.ids[e.node] ?: return null
-        return d.facts?.get(id)
+        val f = d.facts?.get(id)
+        // kc doesn't know, which isn't that the node resolves to nothing
+        // (KcFact.unresolved): -Dkc.trace counts these apart from the
+        // members kc doesn't answer.
+        if (f == null && KcStats.enabled && d.facts?.status == KcFileFacts.PARTIAL) KcStats.count("no fact in a file with errors", e)
+        return f
     }
 
     fun psi(el: KcFElem?): PsiElement? {
@@ -137,6 +142,7 @@ internal class KcLint(
     fun type(t: KcFType?, nonNull: Boolean = false): KaType {
         KcStats.count("type(KcFType)", t)
         if (t == null) return KcErrorType(round, "unresolved")
+        if (t.error) return KcErrorType(round, t.name.ifEmpty { "unresolved" }, t.markedNullable)
         val cache = if (nonNull) nonNullTypes else types
         cache[t]?.let { return it }
         val made = makeType(t, nonNull)
