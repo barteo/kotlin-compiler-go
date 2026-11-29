@@ -44,6 +44,10 @@ func (l *lowerer) typeWith(n psi.NodeRef, recv bool) (*syntax.TypeRef, []syntax.
 		case psi.KindQUEST:
 			quest = c
 		case psi.KindLPAR, psi.KindRPAR:
+		case psi.KindERROR_ELEMENT:
+			if !l.recovering || !missingType(c) {
+				l.unexpected(c)
+			}
 		default:
 			l.unexpected(c)
 		}
@@ -81,6 +85,11 @@ func (l *lowerer) typeWith(n psi.NodeRef, recv bool) (*syntax.TypeRef, []syntax.
 				l.unexpected(c)
 			}
 		}
+	}
+	if !elem.Valid() && l.recovering && has(n, psi.KindERROR_ELEMENT) {
+		// An annotated type with nothing after it, List<@A(x)>: an
+		// error type, whose annotations kotlinc resolves.
+		return &syntax.TypeRef{P: l.pos(child(n, psi.KindERROR_ELEMENT)), Known: &types.InvalidType, Annotations: as}, recvAs
 	}
 	if !elem.Valid() {
 		l.fail(n, "expected a type")
@@ -252,6 +261,11 @@ func (l *lowerer) userType(n psi.NodeRef) *syntax.TypeRef {
 			case psi.KindTYPE_ARGUMENT_LIST:
 				s.args = c
 			case psi.KindDOT:
+			case psi.KindERROR_ELEMENT:
+				if !l.recovering || !missingType(c) {
+					l.unexpected(c)
+				}
+				return // A. is its qualifier A, as for FIR
 			default:
 				l.unexpected(c)
 			}
@@ -627,4 +641,20 @@ func (l *lowerer) contextParams(n psi.NodeRef) []*syntax.Param {
 		l.fail(child(n, psi.KindRPAR), "expected a context parameter")
 	}
 	return ps
+}
+
+// missingType reports whether the psi node e is an empty error element
+// where a type or the last name of a qualified type is missing: A. or
+// List<@A(x)>, which the lowering of a type leaves out as FIR does.
+func missingType(e psi.NodeRef) bool {
+	if e.NumericKind() != psi.KindERROR_ELEMENT || first(e).Valid() || next(e).Valid() {
+		return false
+	}
+	switch p := e.Parent(); p.NumericKind() {
+	case psi.KindUSER_TYPE:
+		return prev(e).NumericKind() == psi.KindDOT
+	case psi.KindTYPE_REFERENCE:
+		return prev(e).NumericKind() == psi.KindMODIFIER_LIST
+	}
+	return false
 }

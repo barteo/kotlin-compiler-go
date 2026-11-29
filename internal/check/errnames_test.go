@@ -314,6 +314,160 @@ class A {
     }
 }
 `, nil},
+		{"mismatch of a @NoInfer type", `
+@Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+fun <T> test1(t1: T, t2: @kotlin.internal.NoInfer T): T = t1
+@Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+fun <T> @kotlin.internal.NoInfer T.test2(t1: T): T = t1
+class In<in T>
+@Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+fun <E> id(e: E): In<@kotlin.internal.NoInfer E> = TODO()
+fun test5(x: In<String>) {}
+fun interface Predicate<in T> { fun accept(i: T): Boolean }
+@Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+fun <T> sam(a: Predicate<@kotlin.internal.NoInfer T>, b: Predicate<T>): T = TODO()
+fun usage(y: Int) {
+    test1(1, "312")
+    1.test2("")
+    val x: In<String> = id(y)
+    test5(id(y))
+    sam({ x: String -> false }, { x: CharSequence -> true })
+}
+`, []string{"14:TYPE_MISMATCH", "15:TYPE_MISMATCH", "16:INITIALIZER_TYPE_MISMATCH", "16:TYPE_MISMATCH", "17:TYPE_MISMATCH", "18:TYPE_MISMATCH"}},
+		{"lambda of the wrong shape as an initializer", `
+fun foo(f: (Any) -> Unit) {}
+val f: (Any) -> Unit = { -> }
+val c: (Int, String) -> Int = fun (x) = 3
+val s: suspend () -> Unit = fun () {}
+fun test() {
+    val w: String.() -> String = { x: String, y: Int -> "" }
+    foo { -> }
+}
+`, []string{"3:INITIALIZER_TYPE_MISMATCH", "4:INITIALIZER_TYPE_MISMATCH", "5:INITIALIZER_TYPE_MISMATCH", "7:INITIALIZER_TYPE_MISMATCH", "8:ARGUMENT_TYPE_MISMATCH"}},
+		{"lambda parameter of a type other than the expected one", `
+interface Trait
+class Sub : Trait
+class Other
+fun foo(f: (Trait) -> Unit) {}
+fun interface Sam { fun f(t: Trait) }
+fun sam(s: Sam) {}
+fun test() {
+    foo(fun(t: Sub) {})
+    foo(fun(t: Other) {})
+    foo { t: Sub -> }
+    foo { t: Other -> }
+    sam { t: Sub -> }
+    sam { t: Other -> }
+    val v: (Trait) -> Unit = { t: Other -> }
+    val y: (Trait) -> Unit = { t: Sub -> }
+}
+`, []string{"9:ARGUMENT_TYPE_MISMATCH", "10:EXPECTED_PARAMETER_TYPE_MISMATCH", "11:ARGUMENT_TYPE_MISMATCH", "12:EXPECTED_PARAMETER_TYPE_MISMATCH",
+			"13:ARGUMENT_TYPE_MISMATCH", "14:EXPECTED_PARAMETER_TYPE_MISMATCH", "15:INITIALIZER_TYPE_MISMATCH", "16:INITIALIZER_TYPE_MISMATCH"}},
+		{"result of a lambda, if or call passed for a parameter", `
+fun foo(f: (Int) -> String) {}
+fun takeString(s: String) {}
+fun <T> gen(f: () -> T): T = f()
+fun test(flag: Boolean) {
+    foo {}
+    foo { x -> x }
+    takeString(run { 1 })
+    takeString(gen { 1 })
+    takeString(run { {} })
+    takeString(if (flag) 1 else "")
+    val s: String = run { 1 }
+    val t: String = if (flag) 1 else ""
+    val u: () -> String = {}
+    val a: () -> () -> Int = fun() = {}
+}
+fun ret(flag: Boolean): String = if (flag) 1 else ""
+`, []string{"6:ARGUMENT_TYPE_MISMATCH", "7:RETURN_TYPE_MISMATCH", "8:ARGUMENT_TYPE_MISMATCH", "9:ARGUMENT_TYPE_MISMATCH", "10:RETURN_TYPE_MISMATCH",
+			"11:ARGUMENT_TYPE_MISMATCH", "12:RETURN_TYPE_MISMATCH", "13:INITIALIZER_TYPE_MISMATCH", "14:ARGUMENT_TYPE_MISMATCH", "15:ARGUMENT_TYPE_MISMATCH",
+			"15:RETURN_TYPE_MISMATCH", "17:RETURN_TYPE_MISMATCH"}},
+		{"protected member on a nullable receiver", `
+open class Base {
+    protected fun foo() {}
+    protected var x: Int = 1
+    var y: Int = 1
+        protected set
+}
+class Derived : Base() {
+    fun baz(x: Base?) {
+        x.foo()
+        x.x = x.x + 1
+        x.y = 2
+        x.bar()
+    }
+}
+`, []string{"10:INVISIBLE_REFERENCE", "11:INVISIBLE_REFERENCE", "11:INVISIBLE_REFERENCE", "12:INVISIBLE_SETTER", "12:UNSAFE_CALL", "13:UNRESOLVED_REFERENCE"}},
+		{"compound assignment on a smart cast a closure makes unstable", `
+fun runWithoutContract(block: () -> Unit): Unit = block()
+fun <R> materialize(): R = null!!
+fun test3() {
+    var x: Any? = materialize()
+    require(x is String)
+    runWithoutContract {
+        x += ""
+    }
+}
+fun test36() {
+    var y: Any? = materialize()
+    runWithoutContract {
+        require(y is String)
+        y += ""
+    }
+}
+`, []string{"8:SMARTCAST_IMPOSSIBLE", "15:UNRESOLVED_REFERENCE"}},
+		{"property syntax naming a function that takes arguments", `
+class F {
+    fun prop(): Int = 1
+    fun bar(i: Int): Int = i
+}
+fun test(f: F) {
+    f.prop
+    f.bar
+}
+fun lambda(x: Int?) = x?.let l { 0 }
+`, []string{"7:FUNCTION_CALL_EXPECTED", "8:FUNCTION_CALL_EXPECTED", "8:NO_VALUE_FOR_PARAMETER", "10:FUNCTION_CALL_EXPECTED", "10:NO_VALUE_FOR_PARAMETER", "10:UNRESOLVED_REFERENCE"}},
+		{"wrong number of type arguments", `
+fun myFun(i: String) {}
+fun myFun(i: Int) {}
+fun test() {
+    myFun<Int>(3)
+    val m1 = java.util.HashMap<String, String, String>()
+    val m2 = java.util.HashMap<String>()
+}
+`, []string{"5:NONE_APPLICABLE", "6:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "7:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "7:CANNOT_INFER_PARAMETER_TYPE"}},
+		{"enum and sealed class constructors called from outside", `
+enum class E { A, B; fun f() = E() }
+sealed class S {
+    companion object { fun s() = S() }
+}
+class T : S() { fun t() = S() }
+val e = E()
+val r = ::E
+val s = S()
+`, []string{"2:ENUM_CLASS_CONSTRUCTOR_CALL", "4:CREATING_AN_INSTANCE_OF_ABSTRACT_CLASS", "6:CREATING_AN_INSTANCE_OF_ABSTRACT_CLASS",
+			"7:INVISIBLE_REFERENCE", "7:ENUM_CLASS_CONSTRUCTOR_CALL", "8:INVISIBLE_REFERENCE", "9:INVISIBLE_REFERENCE"}},
+		{"an extension's receiver fixes its type variables first", `
+fun bar(): String? = null
+val nullableInt: Int? = null
+fun test(x: HashMap<String, Int>) {
+    x[bar()] = 1
+    x[""] = nullableInt
+}
+`, []string{"5:ARGUMENT_TYPE_MISMATCH", "6:ARGUMENT_TYPE_MISMATCH"}},
+		{"a nullable argument for an uninferred T & Any", `
+class Foo<T, U>
+fun <W> foo(x: W & Any) {}
+fun <T, U> bar(x: Foo<T & Any, U>) {}
+fun <R, T : Any> use(x: String?, r: R, t: T, f: Foo<R, R>) {
+    foo(x)
+    foo(r)
+    foo(t)
+    bar(f)
+}
+`, []string{"6:CANNOT_INFER_PARAMETER_TYPE", "6:ARGUMENT_TYPE_MISMATCH", "7:CANNOT_INFER_PARAMETER_TYPE", "7:ARGUMENT_TYPE_MISMATCH",
+			"9:CANNOT_INFER_PARAMETER_TYPE", "9:CANNOT_INFER_PARAMETER_TYPE", "9:ARGUMENT_TYPE_MISMATCH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)

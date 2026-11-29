@@ -287,6 +287,9 @@ type Checker struct {
 	// took out of the functions' bodies, by body, whose opt-in
 	// optInErrors checks.
 	contractAt map[*syntax.Block]syntax.Pos
+	// contractAnnots are the annotations of nothing in contracts, which
+	// syntax errors leave, for allAnnotations to resolve.
+	contractAnnots []syntax.Annotation
 	// contractSuppress are the ranges of the @Suppress annotations on the
 	// contract { } calls that dropContract removes, and in them.
 	contractSuppress []suppressRange
@@ -419,8 +422,16 @@ type Checker struct {
 	// markRecvParam).
 	recvParamLambdas map[*syntax.Lambda]bool
 	// noInferLambdas are the lambdas passed for @NoInfer parameters, whose
-	// declared parameter types don't constrain the call's variables.
-	noInferLambdas map[*syntax.Lambda]bool
+	// declared parameter types don't constrain the call's variables, each
+	// with the start of its call, where a mismatch of its type is reported.
+	noInferLambdas map[*syntax.Lambda]syntax.Pos
+	// initExpr is the initializer of a declaration with a type that is
+	// being checked (see lambdaMismatch).
+	initExpr syntax.Expr
+	// noArgsCall is the last property syntax naming a function that
+	// takes arguments, whose call without them has an error type: K2
+	// reports an infix call on it as unresolved, x?.let l { }.
+	noArgsCall syntax.Expr
 	// stubDepth is the number of stubInference runs in progress.
 	stubDepth int
 	// shadowed are the calls whose implicit receiver a context parameter
@@ -1444,6 +1455,11 @@ func (c *Checker) resolveType(ref *syntax.TypeRef) types.Type {
 // resolveTypeRef is resolveType without the type's DSL markers.
 func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 	if ref.Known != nil {
+		if ref.Known.K == types.Invalid {
+			// The annotations of a type syntax errors leave out,
+			// List<@A(x)>.
+			c.noteTypeAnnotations(ref)
+		}
 		return *ref.Known
 	}
 	c.noteTypeAnnotations(ref)
@@ -4608,7 +4624,13 @@ func (c *Checker) checkPropInit(d *syntax.PropDecl, cls *types.ClassSym) {
 	}
 	if sym.Resolved {
 		c.markRecvParam(d.Init)
-		c.assignableExpr(c.value(d.Init, sym.Type), sym.Type, d.Init, syntax.StartPos(d.Init), "INITIALIZER_TYPE_MISMATCH")
+		prev := c.initExpr
+		c.initExpr = d.Init
+		v := c.value(d.Init, sym.Type)
+		c.initExpr = prev
+		n := len(c.errs)
+		c.assignableExpr(v, sym.Type, d.Init, syntax.StartPos(d.Init), "INITIALIZER_TYPE_MISMATCH")
+		c.noInferInit(d.Init, n)
 		return
 	}
 	var t types.Type

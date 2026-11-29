@@ -41,6 +41,7 @@ type lambdaWant struct {
 	prop    bool // a callable reference must name a property: see kpropRef
 	prop1   bool // with prop: the expected type is a KProperty1, which has a receiver
 	kprop   bool // a callable reference to a property may be a KProperty object
+	sam     bool // the lambda is converted to a fun interface or a Java interface
 	// stars are the parameters whose type is a star projection, which
 	// any declared type takes, as the captured type's Nothing below it.
 	stars []bool
@@ -171,7 +172,7 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 		// = { it.length }, or return { ... } from a fun f(): Runnable.
 		if m, ft := c.samTarget(want.Flex()); m != nil && !m.Composable {
 			ps, r, _ := funcParts(ft)
-			if _, r, ok := c.checkLambda(x, lambdaWant{params: ps, known: true, recv: ft.E, ctx: ft.Contexts(), suspend: m.Suspend, ret: r, check: true}); ok {
+			if _, r, ok := c.checkLambda(x, lambdaWant{params: ps, known: true, recv: ft.E, ctx: ft.Contexts(), suspend: m.Suspend, ret: r, check: true, sam: true}); ok {
 				p := want.Flex().NonNull()
 				x.SAM, x.Ret, x.T = m, r, p
 				return p
@@ -196,7 +197,7 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 	t := c.lambdaType(x, ps, r)
 	if x.Anon && isSuspendFunc(want) && proper {
 		// Of its own function type, which isn't suspend: see anonWant.
-		c.assignable(t, want, x.P, "ARGUMENT_TYPE_MISMATCH")
+		c.assignable(t, want, x.P, c.lambdaMismatch(x))
 		return types.InvalidType
 	}
 	if x.Ref != nil && c.u.ext.kotlin && (want.K == types.Invalid || want.NonNull().K == types.Any) && t.K == types.Class && len(ps) <= types.MaxArity {
@@ -470,7 +471,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 	case x.Arrow:
 		count := !w.known || len(x.Params) == len(params)
 		if !count {
-			c.errorf(x.P, "ARGUMENT_TYPE_MISMATCH", "expected %s, but %d were declared", paramsString(params), len(x.Params))
+			c.errorf(x.P, c.lambdaMismatch(x), "expected %s, but %d were declared", paramsString(params), len(x.Params))
 			ok = false
 		}
 		for i, p := range x.Params {
@@ -479,7 +480,19 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 			case p.Type != nil:
 				t = c.resolveType(p.Type)
 				if count && w.known && i < len(params) && !(star(i) && !x.Anon) && !c.subtype(params[i], t) {
-					c.errorf(p.P, "EXPECTED_PARAMETER_TYPE_MISMATCH", "expected parameter of type %s", params[i])
+					if call, ok := c.noInferLambdas[x]; ok {
+						// As K2, a mismatch of a @NoInfer type is the
+						// call's (see noInferMismatch).
+						c.errorf(call, "TYPE_MISMATCH", "expected parameter of type %s", params[i])
+					} else if c.initExpr == syntax.Expr(x) || params[i].K == types.Nothing || c.subtype(t, params[i]) {
+						// As K2, an initializer's, or one whose declared
+						// type is narrower than the expected one, is a
+						// mismatch of the whole function type:
+						// foo(fun(t: Sub) = s) for a (Trait) -> Trait.
+						c.errorf(x.P, c.lambdaMismatch(x), "expected parameter of type %s", params[i])
+					} else {
+						c.errorf(p.P, "EXPECTED_PARAMETER_TYPE_MISMATCH", "expected parameter of type %s", params[i])
+					}
 					ok = false
 				}
 			case w.known && i < len(params):
@@ -508,7 +521,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 			c.errorf(x.P, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer a type for this parameter. Please specify it explicitly.")
 		}
 	case w.known && len(params) > 1:
-		c.errorf(x.P, "ARGUMENT_TYPE_MISMATCH", "expected %s, but 0 were declared", paramsString(params))
+		c.errorf(x.P, c.lambdaMismatch(x), "expected %s, but 0 were declared", paramsString(params))
 		x.It = &types.VarSym{Name: "it", Type: types.InvalidType, Kind: types.Param}
 		ok = false
 	}
@@ -691,7 +704,13 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 			// But a bare return@l, which is an error for a Unit?, drops
 			// the last expression's value: val f: () -> Unit? = l@ {
 			// if (b) return@l; "" }.
-			c.assignable(bt, w.ret, resultPos(x), "RETURN_TYPE_MISMATCH")
+			n := len(c.errs)
+			c.assignable(bt, w.ret, resultPos(x), resultMismatch(x))
+			if len(c.errs) > n && resultMismatch(x) == "ARGUMENT_TYPE_MISMATCH" && c.anonExprBody(x) {
+				// The result of an anonymous function's expression
+				// body too, as K2 reports: fun() = {} for a () -> Int.
+				c.errorf(x.P, "RETURN_TYPE_MISMATCH", "%s", c.errs[n].Msg)
+			}
 		}
 		return ps, w.ret, ok
 	}
@@ -1009,6 +1028,31 @@ func (c *Checker) markTailIfs(e syntax.Expr) {
 			c.markTailIfs(x)
 		}
 	}
+}
+
+// resultMismatch returns the name of the error of lambda x whose result
+// isn't of the type expected: RETURN_TYPE_MISMATCH, at resultPos; but as
+// K2, ARGUMENT_TYPE_MISMATCH of a lambda without statements, whose Unit is
+// a mismatch of its whole function type: foo {} for an (Int) -> String.
+func resultMismatch(x *syntax.Lambda) string {
+	if !x.Anon && x.Body != nil && len(x.Body.Stmts) == 0 {
+		return "ARGUMENT_TYPE_MISMATCH"
+	}
+	return "RETURN_TYPE_MISMATCH"
+}
+
+// anonExprBody reports whether x is the expression body of the innermost
+// lambda it is in, an anonymous function: fun() = { }.
+func (c *Checker) anonExprBody(x *syntax.Lambda) bool {
+	if len(c.lambdas) == 0 {
+		return false
+	}
+	f := c.lambdas[len(c.lambdas)-1]
+	if f == nil || !f.Anon || !f.AnonExpr || f.Body == nil || len(f.Body.Stmts) != 1 {
+		return false
+	}
+	es, ok := f.Body.Stmts[0].(*syntax.ExprStmt)
+	return ok && es.X == syntax.Expr(x)
 }
 
 // resultPos is where a lambda's result is reported: its last expression.
@@ -1891,7 +1935,7 @@ func (c *Checker) argValue(arg *syntax.Expr, p types.Type, f *types.FunSym) type
 				return c.value(obj, p)
 			}
 			ps, r, _ := funcParts(ft)
-			_, r, _ = c.checkLambda(l, lambdaWant{params: ps, known: true, recv: ft.E, ctx: ft.Contexts(), suspend: m.Suspend, ret: r, check: true})
+			_, r, _ = c.checkLambda(l, lambdaWant{params: ps, known: true, recv: ft.E, ctx: ft.Contexts(), suspend: m.Suspend, ret: r, check: true, sam: true})
 			l.SAM, l.Ret, l.T = m, r, p
 			c.samRef(l)
 			return p
@@ -2236,6 +2280,20 @@ func endsInLambda(l *syntax.Lambda) bool {
 	}
 	_, ok = x.(*syntax.Lambda)
 	return ok
+}
+
+// endsInPlainLambda reports whether lambda l ends with a lambda that
+// isn't an anonymous function.
+func endsInPlainLambda(l *syntax.Lambda) bool {
+	if l.Body == nil || len(l.Body.Stmts) == 0 {
+		return false
+	}
+	es, ok := l.Body.Stmts[len(l.Body.Stmts)-1].(*syntax.ExprStmt)
+	if !ok {
+		return false
+	}
+	f, ok := es.X.(*syntax.Lambda)
+	return ok && !f.Anon
 }
 
 // endsInAnonFun reports whether lambda l's result is an anonymous
@@ -3517,7 +3575,7 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 	// gave as R's upper bound, not B.
 	declared := false
 	for i, d := range c.declaredParams(l, ft, len(params)) {
-		if d.K != types.Invalid && s.apply(params[i]).HasVars() && !c.noInferLambdas[l] {
+		if d.K != types.Invalid && s.apply(params[i]).HasVars() && !c.isNoInferLambda(l) {
 			trial := s.clone()
 			if trial.sub(params[i], d); trial.ok {
 				*s = *trial
@@ -3671,7 +3729,7 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 		// Checked to choose the overload, with these parameter types.
 		bt = pre
 		if w.check && w.ret.K != types.Unit {
-			c.assignable(bt, w.ret, resultPos(l), "RETURN_TYPE_MISMATCH")
+			c.assignable(bt, w.ret, resultPos(l), resultMismatch(l))
 			bt = w.ret
 		}
 	} else {
@@ -3694,6 +3752,7 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 	// where it is and, as the lower bound it still is, at the call, as
 	// kotlinc does; one with an expression body only where it is.
 	contradicts := false
+	var argCall syntax.Expr // see tvar.argCall
 	if tv := s.unfixedVar(r); tv != nil && bt.K != types.Invalid && bt.K != types.Unit && !bt.HasVars() && !r.N {
 		for _, u := range tv.v.Bounds {
 			if u = s.apply(u); !u.HasVars() && u.K != types.Invalid && !c.subtype(bt, u) {
@@ -3709,6 +3768,11 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 				break
 			}
 			contradicts = true
+			if !endsInPlainLambda(l) {
+				// A lambda it ends with is reported where it is, as
+				// K2 does: takeString(run { {} }).
+				argCall = tv.argCall
+			}
 		}
 	}
 	if r.HasVars() && bt.K != types.Invalid && (bt.K != types.Unit || r.K == types.TypeVar) && !contradicts {
@@ -3727,7 +3791,11 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 		rr := c.nullableUnit(ret, s.final(ret))
 		if r.HasVars() && rr.K != types.Unit && rr.K != types.Invalid {
 			bt := s.final(bt) // the call it ends with may have been inferred with s
-			c.assignable(bt, captured(bt, ret, rr), resultPos(l), "RETURN_TYPE_MISMATCH")
+			if argCall != nil {
+				c.assignable(bt, captured(bt, ret, rr), syntax.StartPos(argCall), "ARGUMENT_TYPE_MISMATCH")
+			} else {
+				c.assignable(bt, captured(bt, ret, rr), resultPos(l), resultMismatch(l))
+			}
 		}
 		if sam != nil {
 			l.SAM, l.Ret, l.T = sam, rr, s.final(pt)
@@ -3991,6 +4059,17 @@ func (c *Checker) destructureParams(x *syntax.Lambda) {
 	}
 }
 
+// lambdaMismatch returns the name of the error of lambda x whose shape
+// doesn't fit the function type expected of it: as K2,
+// INITIALIZER_TYPE_MISMATCH where x is the initializer of a declaration
+// of that type, val f: (Any) -> Unit = { -> }; else ARGUMENT_TYPE_MISMATCH.
+func (c *Checker) lambdaMismatch(x *syntax.Lambda) string {
+	if c.initExpr == syntax.Expr(x) {
+		return "INITIALIZER_TYPE_MISMATCH"
+	}
+	return "ARGUMENT_TYPE_MISMATCH"
+}
+
 // anonWant gives an anonymous function's types to what is expected of it:
 // its receiver's and parameters', which it declares, where the context
 // doesn't give them, and its result type, declared or Unit for a block
@@ -4016,7 +4095,7 @@ func (c *Checker) anonWant(x *syntax.Lambda, w *lambdaWant) bool {
 		c.errorf(x.P, "INITIALIZER_TYPE_MISMATCH", "the anonymous function's receiver doesn't match the expected function type")
 		return false
 	} else if len(x.AnonCtx) != w.ctx && !c.leadingContexts(x, *w) {
-		c.errorf(x.P, "ARGUMENT_TYPE_MISMATCH", "the anonymous function's context parameters don't match the expected function type")
+		c.errorf(x.P, c.lambdaMismatch(x), "the anonymous function's context parameters don't match the expected function type")
 		return false
 	}
 	// Unlike a lambda, an anonymous function is never suspend, nor

@@ -101,6 +101,11 @@ type tvar struct {
 	// result that contradicts them is reported against (see
 	// postponedLambda).
 	wantUp []types.Type
+	// argCall is set when the type expected of the call is the type of a
+	// parameter it is passed for: the call, whose mismatch a lambda's
+	// result that contradicts wantUp is, as K2 reports it:
+	// takeString(run { 1 }).
+	argCall syntax.Expr
 	// flexNull is set when null is passed for the variable's flexible
 	// type, V!: as K2's nullability constraint, it makes the variable
 	// Nothing? only if no other bound decides it, as T of a Java
@@ -185,6 +190,9 @@ type system struct {
 	// argParams is set while an argument is constrained by its
 	// parameter's type (see tvar.argUp).
 	argParams int
+	// argCall is the call, an argument, whose expected type is added
+	// while expecting is set and it is (see tvar.argCall).
+	argCall syntax.Expr
 	// inArgs is set while an argument whose type has an in projection
 	// among its type arguments is constrained by its parameter's type
 	// (see tvar.inCapt).
@@ -818,6 +826,9 @@ func (s *system) addUpper(tv *tvar, t types.Type) {
 	}
 	if s.expecting > 0 {
 		tv.wantUp = append(tv.wantUp, t)
+		if s.argCall != nil {
+			tv.argCall = s.argCall
+		}
 	}
 	if s.typeArgs > 0 {
 		tv.typeArgUp = append(tv.typeArgUp, t)

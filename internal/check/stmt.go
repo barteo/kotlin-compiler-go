@@ -685,7 +685,13 @@ func (c *Checker) varStmt(s *syntax.VarStmt) {
 	case s.Type != nil:
 		t = c.resolveType(s.Type)
 		c.markRecvParam(s.Init)
-		c.assignableExpr(c.value(s.Init, t), t, s.Init, syntax.StartPos(s.Init), "INITIALIZER_TYPE_MISMATCH")
+		prev := c.initExpr
+		c.initExpr = s.Init
+		v := c.value(s.Init, t)
+		c.initExpr = prev
+		n := len(c.errs)
+		c.assignableExpr(v, t, s.Init, syntax.StartPos(s.Init), "INITIALIZER_TYPE_MISMATCH")
+		c.noInferInit(s.Init, n)
 	default:
 		c.elvisFull, _ = s.Init.(*syntax.Binary) // see elvisHint
 		nerrs := len(c.errs)
@@ -1577,6 +1583,9 @@ func (c *Checker) assign(s *syntax.Assign) {
 	rt := c.targetCast(s.Target, tt)
 	if rt == stubTarget {
 		rt = tt // no smart cast
+	}
+	if v != nil && c.unstableCompound(s, v, tt) {
+		return
 	}
 	if mutable && builtinOperand(rt) && !classBound(rt) &&
 		(rt != tt || s.Op == syntax.PLUS_EQ && types.MayBeNull(rt) && !rt.P && rt.NonNull() == types.StringType) {

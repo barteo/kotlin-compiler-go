@@ -229,7 +229,7 @@ func lowerFile(s *psi.Snapshot, recovering, signatures bool) (*syntax.File, *Pro
 		// Every error element is under a declaration that reports it;
 		// this keeps a file with one from ever lowering cleanly.
 		for _, id := range l.errorIDs {
-			if e := s.Node(id); !l.recoverable(e) {
+			if e := s.Node(id); !l.recoverable(e) && !(recovering && nonLocalDestructuring(e)) {
 				l.attempt(func() { l.failSyntax(e) })
 				l.lose(e)
 				break
@@ -377,11 +377,44 @@ func (l *lowerer) syntaxError(n psi.NodeRef) {
 	i := sort.Search(len(l.errorIDs), func(i int) bool { return l.errorIDs[i] >= lo })
 	for ; i < len(l.errorIDs) && l.errorIDs[i] < hi; i++ {
 		e := l.s.Node(l.errorIDs[i])
-		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || emptyIndex(e) || emptySelector(e) || missingRParen(e) || errorCallee(e) || namelessFun(e.Parent()) && !prev(e).Valid() && !first(e).Valid()) {
+		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || emptyIndex(e) || emptySelector(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || missingType(e) || annotatedNothing(e) || namelessRef(e) || namelessFun(e.Parent()) && !prev(e).Valid() && !first(e).Valid()) {
 			continue
 		}
 		l.failSyntax(e)
 	}
+}
+
+// nonLocalDestructuring reports whether the psi error element e is the
+// entries of a destructuring declaration at the top level or in a class
+// body, val (a, b) = p, whose initializer the lowering keeps when
+// recovering (see lowerer.nonLocalDestructuring).
+func nonLocalDestructuring(e psi.NodeRef) bool {
+	d := e.Parent()
+	if d.NumericKind() != psi.KindDESTRUCTURING_DECLARATION || first(e).NumericKind() != psi.KindLPAR || !has(d, psi.KindEQ) {
+		return false
+	}
+	k := d.Parent().NumericKind()
+	return k == psi.KindFILE || k == psi.KindCLASS_BODY
+}
+
+// annotatedNothing reports whether the psi node e is the empty error
+// element of an annotated expression with nothing after its
+// annotations, @A at the end of a block, which the lowering keeps as an
+// expression of no type.
+func annotatedNothing(e psi.NodeRef) bool {
+	p := e.Parent()
+	return e.NumericKind() == psi.KindERROR_ELEMENT && !first(e).Valid() && !next(e).Valid() &&
+		p.NumericKind() == psi.KindANNOTATED_EXPRESSION && !exprChild(p).Valid()
+}
+
+// namelessRef reports whether the psi node e is the empty error element
+// of a callable reference without a receiver or a name, f(::), which the
+// lowering keeps as an expression of no type.
+func namelessRef(e psi.NodeRef) bool {
+	r := e.Parent()
+	return e.NumericKind() == psi.KindERROR_ELEMENT && !first(e).Valid() && !next(e).Valid() && !prev(e).Valid() &&
+		r.NumericKind() == psi.KindREFERENCE_EXPRESSION && r.Parent().NumericKind() == psi.KindCALLABLE_REFERENCE_EXPRESSION &&
+		prev(r).NumericKind() == psi.KindCOLONCOLON && !prev(prev(r)).Valid()
 }
 
 // missingRange reports whether the psi error element e is where a for
@@ -491,7 +524,8 @@ func namelessFun(n psi.NodeRef) bool {
 // emptySelector reports whether the psi node e is the empty error element
 // of a qualified expression without its selector, f()., whose lowering
 // keeps the receiver as FIR does. A receiver of names only may be a
-// package or a class, which FIR resolves differently, and isn't kept.
+// package or a class, which FIR resolves differently, and isn't kept,
+// but in a string template.
 func emptySelector(e psi.NodeRef) bool {
 	p := e.Parent()
 	if e.NumericKind() != psi.KindERROR_ELEMENT || first(e).Valid() || next(e).Valid() ||
@@ -502,6 +536,11 @@ func emptySelector(e psi.NodeRef) bool {
 		return false
 	}
 	x := exprChild(p)
+	if p.Parent().NumericKind() == psi.KindLONG_STRING_TEMPLATE_ENTRY && x.NumericKind() == psi.KindREFERENCE_EXPRESSION {
+		// But a single name in a template, "${buf.}", which kotlinc
+		// resolves as a value.
+		return true
+	}
 	for x.NumericKind() == psi.KindDOT_QUALIFIED_EXPRESSION {
 		ops := operands(x)
 		if len(ops) != 2 || ops[1].NumericKind() != psi.KindREFERENCE_EXPRESSION {

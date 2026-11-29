@@ -54,6 +54,11 @@ func (c *Checker) checkMemberImport(mi memberImport) {
 	case c.importedStatic(mi) || mi.owner.Object && c.objectHas(mi.owner, mi.name):
 	case c.objectHas(mi.owner, mi.name):
 		c.errorf(mi.p, "CANNOT_BE_IMPORTED", "cannot import '%s'. Functions and properties can only be imported from packages or objects", mi.name)
+	case protectedStaticField(mi.owner, mi.name):
+		// Which an import may name, as kotlinc.
+	case hiddenStatic(mi.owner, mi.name) || slices.ContainsFunc(staticFields(mi.owner, mi.name), func(f *types.VarSym) bool { return !f.Protected }):
+		// A Java class's static the code can't see.
+		c.errorf(mi.p, "INVISIBLE_REFERENCE", "cannot access '%s': it is invisible in '%s'", mi.name, mi.owner.DisplayName())
 	default:
 		c.errorf(mi.p, "UNRESOLVED_IMPORT", "unresolved import: %s", mi.path)
 	}
@@ -409,4 +414,22 @@ func (c *Checker) importedValues(name string) int {
 		}
 	}
 	return len(seen)
+}
+
+// hiddenStatic reports whether Java source class cls has a static method
+// or a field named name that Kotlin can't use (see types.JavaHidden), but
+// for a protected one, which an import may name.
+func hiddenStatic(cls *types.ClassSym, name string) bool {
+	if cls.JavaHidden == nil {
+		return false
+	}
+	return slices.ContainsFunc(cls.JavaHidden.Methods, func(f *types.FunSym) bool { return f.Static && f.Name == name }) ||
+		slices.ContainsFunc(cls.JavaHidden.Fields, func(v *types.VarSym) bool { return v.Name == name && !v.Protected })
+}
+
+// protectedStaticField reports whether Java class cls has a protected
+// static field named name.
+func protectedStaticField(cls *types.ClassSym, name string) bool {
+	isProt := func(f *types.VarSym) bool { return f.Protected && f.Name == name }
+	return slices.ContainsFunc(staticFields(cls, name), isProt) || cls.JavaHidden != nil && slices.ContainsFunc(cls.JavaHidden.Fields, isProt)
 }
