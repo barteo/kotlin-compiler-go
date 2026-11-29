@@ -60,8 +60,8 @@ for n in $sizes; do
 	hyperfine --warmup 1 --runs 5 --style basic \
 		--export-json "$work/kc-$n.json" \
 		--prepare "rm -rf $work/out-kc && sleep $cooldown" \
-		-n "kc -j 1" "$work/kc -j 1 -cp $stdlib -d $work/out-kc $src" \
-		-n "kc -j $cpus" "$work/kc -j $cpus -cp $stdlib -d $work/out-kc $src"
+		-n "kc -j 1" "$work/kc -j 1 -nowarn -cp $stdlib -d $work/out-kc $src" \
+		-n "kc -j $cpus" "$work/kc -j $cpus -nowarn -cp $stdlib -d $work/out-kc $src"
 	hyperfine --runs "$runs" --style basic \
 		--export-json "$work/kotlinc-$n.json" \
 		--prepare "rm -rf $work/out-kotlinc && sleep $cooldown" \

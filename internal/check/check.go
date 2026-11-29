@@ -1124,10 +1124,13 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		c.jvmDefaultModeAnnotations()
 		c.typeOfSuspend()
 		c.synchronizedLocks()
-		if !opts.Signatures {
+		if !opts.Signatures && opts.Warnings {
 			c.localWarnings()
 		}
-		c.suppressErrors()
+		// Without warnings, only errors are there to suppress.
+		if opts.Warnings || len(c.errs) > 0 {
+			c.suppressErrors()
+		}
 		byPos := func(ds []*syntax.Error) {
 			sort.SliceStable(ds, func(i, j int) bool {
 				a, b := ds[i].Pos, ds[j].Pos

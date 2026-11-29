@@ -68,8 +68,8 @@ kotlinc_args="-nowarn -Xmulti-platform -Xexpect-actual-classes -Xfragments=commo
 # shellcheck disable=SC2086 # the arguments are words
 hyperfine --warmup 1 --runs 10 --style basic --export-json "$work/kc.json" \
 	--prepare "rm -rf $work/out-kc && sleep $cooldown" \
-	-n "kc -j 1" "$work/kc -j 1 $opts -cp $cp -d $work/out-kc $(echo $dirs)" \
-	-n "kc -j $cpus" "$work/kc -j $cpus $opts -cp $cp -d $work/out-kc $(echo $dirs)"
+	-n "kc -j 1" "$work/kc -j 1 -nowarn $opts -cp $cp -d $work/out-kc $(echo $dirs)" \
+	-n "kc -j $cpus" "$work/kc -j $cpus -nowarn $opts -cp $cp -d $work/out-kc $(echo $dirs)"
 # shellcheck disable=SC2086
 hyperfine --runs "$runs" --style basic --export-json "$work/kotlinc.json" \
 	--prepare "rm -rf $work/out-kotlinc && sleep $cooldown" \

@@ -92,6 +92,9 @@ type Options struct {
 	// -Wextra, and ExperimentalWarnings those it reports with
 	// -Xuse-fir-experimental-checkers: see check.Options.
 	ExtraWarnings, ExperimentalWarnings bool
+	// NoWarn leaves out the warnings, as kotlinc's -nowarn: the checker
+	// doesn't look for those it finds in passes of their own.
+	NoWarn bool
 	// ExplicitAPI is kotlinc's -Xexplicit-api and ExplicitReturnTypes
 	// its -XXexplicit-return-types: see check.Options.
 	ExplicitAPI, ExplicitReturnTypes check.APIMode
@@ -419,7 +422,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		}
 		phase("metro")
 	}
-	checked, _ := check.CheckOptions(context.Background(), files, r.lib, opts.Jobs, nil, check.Options{Warnings: true,
+	checked, _ := check.CheckOptions(context.Background(), files, r.lib, opts.Jobs, nil, check.Options{Warnings: !opts.NoWarn,
 		JVMTarget: major, ExtraWarnings: opts.ExtraWarnings, ExperimentalWarnings: opts.ExperimentalWarnings,
 		ExplicitAPI: opts.ExplicitAPI, ExplicitReturnTypes: opts.ExplicitReturnTypes, NotMultiplatform: !opts.MultiPlatform})
 	for _, e := range checked {
