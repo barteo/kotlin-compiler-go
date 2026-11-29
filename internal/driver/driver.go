@@ -316,9 +316,18 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		close(prefetched)
 	}()
 	openCP := sync.OnceValue(func() cpResult { return <-cpDone })
+	// What the files import is loaded in the background too, once they
+	// are parsed (see check.Library.PrefetchFiles), until the check is
+	// done.
+	var stopImports atomic.Bool
+	var importsDone chan struct{}
 	defer func() {
 		if r := openCP(); r.err == nil {
 			<-prefetched
+			if importsDone != nil {
+				stopImports.Store(true)
+				<-importsDone
+			}
 			r.done()
 		}
 	}()
@@ -417,6 +426,14 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	if broken {
 		return checkRecovered(files, errLists, softLists, r.lib, opts, major, diags, warnings)
 	}
+	if len(javaPaths) == 0 && !opts.Metro {
+		importsDone = make(chan struct{})
+		go func() {
+			defer close(importsDone)
+			// On the cores the check leaves idle, and one at least.
+			r.lib.PrefetchFiles(files, srcs, max(1, runtime.GOMAXPROCS(0)-max(1, opts.Jobs)), stopImports.Load)
+		}()
+	}
 	if opts.Metro && opts.MetroOptions["enabled"] != "false" && slices.ContainsFunc(files, check.UsesMetro) {
 		r.lib.MetroOptions = opts.MetroOptions
 		var err error
@@ -435,6 +452,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 			diags = append(diags, e)
 		}
 	}
+	stopImports.Store(true)
 	if len(diags) > 0 {
 		return errors.Join(diags...)
 	}

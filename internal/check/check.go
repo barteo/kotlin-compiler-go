@@ -936,6 +936,170 @@ func (l *Library) Prefetch() {
 	wg.Wait()
 }
 
+// PrefetchFiles loads the classes of the class path that files are
+// likely to use, which checking would load as it came to them: those they
+// import by name, those of the packages they import with a star and of
+// the default imports whose names their sources, srcs, mention, with their
+// members and supertypes, and the Kotlin declarations of the packages they
+// import with a star. It is meant to run while the files are checked, on
+// the cores checking leaves idle: it uses up to jobs goroutines, and stops
+// early once stop returns true. Checking finds what it loaded loaded, or
+// waits for it. It does nothing for files whose classes would take the
+// place of the class path's (see shadowedBy), or with Java sources, whose
+// classes checking declares first.
+func (l *Library) PrefetchFiles(files []*syntax.File, srcs []string, jobs int, stop func() bool) {
+	t := l.t
+	if t.cp == nil || t.parent != nil || t.cp.HasSources() || t.shadowedBy(files) {
+		return
+	}
+	// What to load: the star-imported packages' declarations, then the
+	// classes imported by name, then those the simple names of the
+	// sources name in the files' packages, star imports and default
+	// imports.
+	type ref struct{ pkg, name string } // pkg dotted
+	var pkgs []string
+	var refs []ref
+	seen := map[ref]bool{}
+	add := func(r ref) {
+		if !seen[r] {
+			seen[r] = true
+			refs = append(refs, r)
+		}
+	}
+	starsOf := make([][]string, len(files))
+	for i, f := range files {
+		for _, imp := range f.Imports {
+			switch {
+			case imp.Path == "":
+			case imp.Star:
+				starsOf[i] = append(starsOf[i], imp.Path)
+				if t.kotlin && !seen[ref{pkg: imp.Path}] {
+					seen[ref{pkg: imp.Path}] = true
+					pkgs = append(pkgs, imp.Path)
+				}
+			default:
+				j := strings.LastIndexByte(imp.Path, '.')
+				add(ref{imp.Path[:max(j, 0)], imp.Path[j+1:]})
+			}
+		}
+	}
+	defaults := []string{"java.lang"}
+	if t.kotlin {
+		defaults = append(defaults, defaultPackages...)
+	}
+	for i, f := range files {
+		if i >= len(srcs) {
+			break
+		}
+		scopes := slices.Concat([]string{f.Package}, starsOf[i], defaults)
+		for _, name := range capitalWords(srcs[i]) {
+			for _, p := range scopes {
+				add(ref{p, name})
+			}
+		}
+	}
+	load := func(r ref) {
+		var cls *types.ClassSym
+		if t.kotlin {
+			cls = t.pkgClassIn(t.pkgRef(r.pkg), r.name)
+		} else {
+			path := strings.ReplaceAll(r.pkg, ".", "/")
+			cls = t.classIn(path, classpath.Hash(path), r.name)
+		}
+		if cls == nil {
+			// import a.b.Outer.Nested
+			if name := importedClass(t, qualified(strings.ReplaceAll(r.pkg, ".", "/"), r.name)); name != "" && strings.Contains(name, "$") {
+				cls = t.class(name)
+			}
+		}
+		if cls != nil && cls.External {
+			ensureSupers(cls, 0, stop)
+			if cls.Companion != nil {
+				cls.Companion.Ensure()
+			}
+		}
+	}
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range max(1, min(jobs, len(pkgs)+len(refs))) {
+		wg.Go(func() {
+			for !stop() {
+				i := int(next.Add(1) - 1)
+				switch {
+				case i < len(pkgs):
+					t.pkg(pkgs[i])
+				case i < len(pkgs)+len(refs):
+					load(refs[i-len(pkgs)])
+				default:
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+}
+
+// ensureSupers loads class cls of the class path and its supertypes.
+func ensureSupers(cls *types.ClassSym, depth int, stop func() bool) {
+	if cls == nil || !cls.External || depth > 20 || stop() {
+		return
+	}
+	cls.Ensure()
+	if cls.Supers != nil {
+		for _, s := range cls.Supers {
+			if s.K == types.Class {
+				ensureSupers(s.C, depth+1, stop)
+			}
+		}
+		return
+	}
+	ensureSupers(cls.Super, depth+1, stop)
+	for _, i := range cls.Interfaces {
+		ensureSupers(i, depth+1, stop)
+	}
+}
+
+// capitalWords returns the words of src that may name classes: those that
+// start with an upper-case ASCII letter, once each, in order.
+func capitalWords(src string) []string {
+	var names []string
+	seen := map[string]bool{}
+	for i := 0; i < len(src); {
+		c := src[i]
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c >= 0x80) {
+			i++
+			continue
+		}
+		j := i
+		for j < len(src) && (src[j] >= 'a' && src[j] <= 'z' || src[j] >= 'A' && src[j] <= 'Z' || src[j] >= '0' && src[j] <= '9' || src[j] == '_' || src[j] >= 0x80) {
+			j++
+		}
+		if w := src[i:j]; c >= 'A' && c <= 'Z' && !seen[w] {
+			seen[w] = true
+			names = append(names, w)
+		}
+		i = j
+	}
+	return names
+}
+
+// importedClass returns the internal name of the class of the class
+// path that an import's path names, or "": a/b/C, or a/b$C if a.b is a
+// class.
+func importedClass(t *classTable, path string) string {
+	name := path
+	for {
+		if t.cp.Has(name) {
+			return name
+		}
+		i := strings.LastIndexByte(name, '/')
+		if i < 0 {
+			return ""
+		}
+		name = name[:i] + "$" + name[i+1:]
+	}
+}
+
 // CheckWith is Check with a library that may have been prefetched.
 func CheckWith(files []*syntax.File, lib *Library, jobs int) []*syntax.Error {
 	errs, _ := CheckContext(context.Background(), files, lib, jobs, nil)
