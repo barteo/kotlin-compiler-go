@@ -1584,6 +1584,9 @@ func (c *Checker) assign(s *syntax.Assign) {
 	if rt == stubTarget {
 		rt = tt // no smart cast
 	}
+	if v != nil && c.unstableCompound(s, v, tt) {
+		return
+	}
 	if mutable && builtinOperand(rt) && !classBound(rt) &&
 		(rt != tt || s.Op == syntax.PLUS_EQ && types.MayBeNull(rt) && !rt.P && rt.NonNull() == types.StringType) {
 		// x op= v on an x that a smart cast narrows, an Int? known to be

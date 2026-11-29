@@ -494,9 +494,7 @@ func (c *Checker) lookupVar(name string) (*types.VarSym, types.Type, bool, bool)
 		t := c.scope.narrowed(sym)
 		c.lastUnstable = types.Type{}
 		if t != sym.Type && isVar(sym) && !c.varStable(sym, t) {
-			if !c.scope.narrowedStale(sym) {
-				c.lastUnstable = t
-			}
+			c.lastUnstable, _ = c.unstableNarrowing(sym)
 			t = sym.Type // a lambda may assign it
 		}
 		return sym, t, needsCast(sym.Type, t), true

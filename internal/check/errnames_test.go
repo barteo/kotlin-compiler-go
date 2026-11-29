@@ -399,6 +399,24 @@ class Derived : Base() {
     }
 }
 `, []string{"10:INVISIBLE_REFERENCE", "11:INVISIBLE_REFERENCE", "11:INVISIBLE_REFERENCE", "12:INVISIBLE_SETTER", "12:UNSAFE_CALL", "13:UNRESOLVED_REFERENCE"}},
+		{"compound assignment on a smart cast a closure makes unstable", `
+fun runWithoutContract(block: () -> Unit): Unit = block()
+fun <R> materialize(): R = null!!
+fun test3() {
+    var x: Any? = materialize()
+    require(x is String)
+    runWithoutContract {
+        x += ""
+    }
+}
+fun test36() {
+    var y: Any? = materialize()
+    runWithoutContract {
+        require(y is String)
+        y += ""
+    }
+}
+`, []string{"8:SMARTCAST_IMPOSSIBLE", "15:UNRESOLVED_REFERENCE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)
