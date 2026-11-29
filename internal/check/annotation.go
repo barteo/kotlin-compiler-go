@@ -69,25 +69,107 @@ func declaredAnnotation(m *syntax.Modifiers) (types.Retention, types.Targets) {
 	return ret, targets
 }
 
+// recordComponentAnnotation reports whether Java applies the program's
+// annotation class of modifiers m to record components: if its
+// @java.lang.annotation.Target, written qualified, has RECORD_COMPONENT,
+// or else it has no Kotlin @Target either, from which kotlinc writes
+// one that hasn't.
+func recordComponentAnnotation(m *syntax.Modifiers) bool {
+	kotlin := false
+	for i := range m.Annotations {
+		a := &m.Annotations[i]
+		switch {
+		case a.Target != "":
+		case a.Name == "java.lang.annotation.Target":
+			for _, arg := range a.Args {
+				for _, t := range arg.Toks {
+					if t.Kind == syntax.IDENT && t.Text == "RECORD_COMPONENT" {
+						return true
+					}
+				}
+			}
+			return false
+		case a.Name == "Target" || a.Name == "kotlin.annotation.Target":
+			kotlin = true
+		}
+	}
+	return !kotlin
+}
+
+// resolveAnnotationTargets gives the program's annotation classes whose
+// @Target has an argument of another class than AnnotationTarget no
+// targets, as K2, which reports the argument's type: @Target(
+// AnnotationTarget.TYPE) where AnnotationTarget is a nested enum of the
+// class's supertype (ARGUMENT_TYPE_MISMATCH). declaredAnnotation read
+// the targets from the arguments' names alone. Only a qualified argument
+// is resolved, by its qualifier.
+func (c *Checker) resolveAnnotationTargets() {
+	saved := c.lookupCls
+	defer func() { c.lookupCls = saved }()
+	for _, d := range c.classes {
+		if !d.Annotation || d.Sym == nil {
+			continue
+		}
+		c.lookupCls = d.Sym.Outer // as the class's own annotations are resolved
+		for i := range d.Annotations {
+			a := &d.Annotations[i]
+			if a.Target != "" || a.Name != "Target" && a.Name != "kotlin.annotation.Target" {
+				continue
+			}
+			for _, arg := range a.Args {
+				q, ok := argQualifier(arg.Toks)
+				if !ok {
+					continue
+				}
+				if cls := c.lookupClass(q); cls != nil && cls.Name != "kotlin/annotation/AnnotationTarget" {
+					d.Sym.Targets = 0
+				}
+			}
+		}
+	}
+}
+
+// argQualifier returns the qualifier of an argument written as a
+// qualified name, a.b.C.X's a.b.C.
+func argQualifier(toks []syntax.Token) (string, bool) {
+	if len(toks) < 3 || len(toks)%2 == 0 {
+		return "", false
+	}
+	var sb strings.Builder
+	for i, t := range toks {
+		want := syntax.IDENT
+		if i%2 == 1 {
+			want = syntax.DOT
+		}
+		if t.Kind != want {
+			return "", false
+		}
+		if i < len(toks)-2 {
+			sb.WriteString(t.Text)
+		}
+	}
+	return sb.String(), true
+}
+
 // annotationClass checks the declaration of an annotation class, with
 // kotlinc's messages.
 func (c *Checker) annotationClass(d *syntax.ClassDecl) {
 	switch {
 	case d.Interface:
-		c.errorf(d.P, "modifier 'annotation' is not applicable to 'interface'")
+		c.errorf(d.P, "WRONG_MODIFIER_TARGET", "modifier 'annotation' is not applicable to 'interface'")
 	case d.Object:
-		c.errorf(d.P, "modifier 'annotation' is not applicable to 'object'")
+		c.errorf(d.P, "WRONG_MODIFIER_TARGET", "modifier 'annotation' is not applicable to 'object'")
 	}
 	for _, m := range []struct {
 		set  bool
 		name string
 	}{{d.Open, "open"}, {d.Abstract, "abstract"}, {d.Sealed, "sealed"}, {d.Data, "data"}, {d.Enum, "enum"}} {
 		if m.set {
-			c.errorf(d.P, "modifier '%s' is not applicable to 'annotation class'", m.name)
+			c.errorf(d.P, "WRONG_MODIFIER_TARGET", "modifier '%s' is not applicable to 'annotation class'", m.name)
 		}
 	}
 	if len(d.Supers) > 0 {
-		c.errorf(d.Supers[0].Type.P, "annotation class cannot have supertypes")
+		c.errorf(d.Supers[0].Type.P, "SUPERTYPES_FOR_ANNOTATION_CLASS", "annotation class cannot have supertypes")
 	}
 	if ret, targets := declaredAnnotation(&d.Modifiers); ret != types.RetentionSource && targets&types.TargetExpression != 0 {
 		// Class files don't keep an expression's annotations.
@@ -97,7 +179,7 @@ func (c *Checker) annotationClass(d *syntax.ClassDecl) {
 		} else if a := d.Find("", "Target"); a != nil {
 			p = a.P
 		}
-		c.errorf(p, "expression annotations with retention other than SOURCE are prohibited")
+		c.errorf(p, "RESTRICTED_RETENTION_FOR_EXPRESSION_ANNOTATION_ERROR", "expression annotations with retention other than SOURCE are prohibited")
 	}
 	for _, m := range d.Members {
 		var p syntax.Pos
@@ -113,7 +195,7 @@ func (c *Checker) annotationClass(d *syntax.ClassDecl) {
 		case *syntax.SecondaryCtor:
 			p = m.P
 		}
-		c.errorf(p, "members are prohibited in annotation classes")
+		c.errorf(p, "ANNOTATION_CLASS_MEMBER", "members are prohibited in annotation classes")
 	}
 }
 
@@ -122,16 +204,16 @@ func (c *Checker) annotationClass(d *syntax.ClassDecl) {
 func (c *Checker) annotationParam(cls *types.ClassSym, cp *syntax.CtorParam) {
 	switch {
 	case !cp.IsProp:
-		c.errorf(cp.P, "'val' keyword is missing in annotation parameter")
+		c.errorf(cp.P, "MISSING_VAL_ON_ANNOTATION_PARAMETER", "'val' keyword is missing in annotation parameter")
 	case cp.Mutable:
-		c.errorf(cp.P, "an annotation parameter cannot be 'var'")
+		c.errorf(cp.P, "VAR_ANNOTATION_PARAMETER", "an annotation parameter cannot be 'var'")
 	}
 	switch t := cp.Sym.Type; {
 	case t.K == types.Invalid:
 	case t.N:
-		c.errorf(cp.Type.P, "annotation parameters cannot be nullable")
+		c.errorf(cp.Type.P, "NULLABLE_TYPE_OF_ANNOTATION_MEMBER", "annotation parameters cannot be nullable")
 	case !annotationType(t, true):
-		c.errorf(cp.Type.P, "invalid type of annotation member")
+		c.errorf(cp.Type.P, "INVALID_TYPE_OF_ANNOTATION_MEMBER", "invalid type of annotation member")
 	}
 	cls.AnnotationParams = append(cls.AnnotationParams, cp.Sym)
 }
@@ -142,7 +224,7 @@ func (c *Checker) annotationParam(cls *types.ClassSym, cp *syntax.CtorParam) {
 func (c *Checker) annotationCycles(d *syntax.ClassDecl) {
 	for _, cp := range d.CtorParams {
 		if t := cp.Sym.Type; t.K == types.Class && !t.N && annotationCycle(t.C, d.Sym, map[*types.ClassSym]bool{}) {
-			c.errorf(cp.P, "type of this annotation parameter refers back to its annotation class")
+			c.errorf(cp.P, "CYCLE_IN_ANNOTATION_PARAMETER_ERROR", "type of this annotation parameter refers back to its annotation class")
 		}
 	}
 }
@@ -293,6 +375,6 @@ func completeDefault(v *classfile.ElementValue, t types.Type) bool {
 // class, which Kotlin doesn't allow.
 func (c *Checker) localAnnotationClass(d *syntax.ClassDecl) {
 	if d.Annotation {
-		c.errorf(d.P, "annotation class cannot be local")
+		c.errorf(d.P, "LOCAL_ANNOTATION_CLASS_ERROR", "annotation class cannot be local")
 	}
 }

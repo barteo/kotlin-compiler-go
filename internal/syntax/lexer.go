@@ -83,7 +83,7 @@ func tokenizeArgAt(file, src string, pos Pos) ([]Token, []*Error) {
 }
 
 func (lx *lexer) errorf(p Pos, msg string) {
-	lx.errs = append(lx.errs, &Error{File: lx.file, Pos: p, Msg: msg})
+	lx.errs = append(lx.errs, &Error{File: lx.file, Pos: p, Msg: msg, Name: ErrorName(msg)})
 }
 
 func (lx *lexer) pos() Pos { return Pos{lx.line, lx.col} }
@@ -105,6 +105,12 @@ func (lx *lexer) advance(n int) {
 		}
 		lx.off++
 	}
+}
+
+// afterAt reports whether the last token is an @ right before p.
+func (lx *lexer) afterAt(p Pos) bool {
+	n := len(lx.toks)
+	return n > 0 && lx.toks[n-1].Kind == AT && lx.toks[n-1].Pos == Pos{p.Line, p.Col - 1}
 }
 
 func (lx *lexer) emit(k Kind, p Pos, text string) {
@@ -244,9 +250,9 @@ func (lx *lexer) checkGlued(i int) {
 	prev, t := &lx.toks[i-1], &lx.toks[i]
 	switch {
 	case literalToken(prev.Kind) && gluedToken(t.Kind):
-		lx.glued = append(lx.glued, &Error{File: lx.file, Pos: t.Pos, Msg: gluedLiteralMsg})
+		lx.glued = append(lx.glued, &Error{File: lx.file, Pos: t.Pos, Msg: gluedLiteralMsg, Name: "UNSUPPORTED"})
 	case gluedToken(prev.Kind) && literalToken(t.Kind):
-		lx.glued = append(lx.glued, &Error{File: lx.file, Pos: prev.Pos, Msg: gluedLiteralMsg})
+		lx.glued = append(lx.glued, &Error{File: lx.file, Pos: prev.Pos, Msg: gluedLiteralMsg, Name: "UNSUPPORTED"})
 	}
 }
 
@@ -281,8 +287,9 @@ func (lx *lexer) next() {
 		word := lx.src[start:lx.off]
 		k, ok := keywords[word]
 		switch {
-		case !ok && lx.peekByte(0) == '@':
-			// A label: loop@ for (...), lit@{ ... }.
+		case !ok && lx.peekByte(0) == '@' && !lx.afterAt(p):
+			// A label: loop@ for (...), lit@{ ... }, but not the name of
+			// an annotation followed by another: @A@B.
 			lx.advance(1)
 			if strings.Trim(word, "_") == "" {
 				lx.errorf(p, "names _, __, ___, ... are reserved in Kotlin")
@@ -564,6 +571,8 @@ func charValue(text string) (rune, string) {
 			return r, ""
 		}
 		return 0, "invalid unicode escape"
+	case s == "\\":
+		return 0, "illegal escape: \\" // '\', unterminated
 	case s[0] == '\\':
 		if r, ok := escape(s[1]); ok && len(s) == 2 {
 			return r, ""

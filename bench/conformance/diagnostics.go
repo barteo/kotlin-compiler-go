@@ -173,6 +173,13 @@ type diagConfig struct {
 	// and missedWarns the expected warnings (missedWarningLines).
 	missed      []string
 	missedWarns []string
+	// misnamed are the expected errors kc didn't report under their
+	// names on their lines, as misnamed-errors TSV lines (misnamedLines).
+	misnamed []string
+	// stdlibOnly and stdlibOnlyPackages are the standard library's
+	// top-level names and packages that the minimal one doesn't have
+	// (stdlibOnlyNames).
+	stdlibOnly, stdlibOnlyPackages map[string]bool
 }
 
 // missedLines returns the expected errors of the tests kc checked that
@@ -194,11 +201,56 @@ func missedLines(rs []*result, dts []*diagTest) []string {
 	return ls
 }
 
+// misnamedLines returns the expected errors of the tests kc checked that
+// it didn't report under their names on their lines, as TSV lines: the
+// test's path, file:line, the diagnostic's name, and the names of kc's
+// errors on the line, "-" for one kc doesn't name, or "missed" if there
+// are none, sorted.
+func misnamedLines(rs []*result, dts []*diagTest) []string {
+	var ls []string
+	for i, dt := range dts {
+		if dt == nil || !marksChecked(rs[i].category) {
+			continue
+		}
+		for _, e := range dt.errors {
+			if !dt.named(e) {
+				ls = append(ls, fmt.Sprintf("%s\t%s:%d\t%s\t%s", rs[i].path, e.file, e.line, e.name, dt.namesOn(e)))
+			}
+		}
+	}
+	slices.Sort(ls)
+	return ls
+}
+
+// misnamedHeader is the first line of a misnamed-errors TSV file.
+const misnamedHeader = "path\tfile:line\tname\tkc"
+
+// namesOn returns the names of kc's errors on the line of e, distinct,
+// sorted and separated by commas, with "-" for an error kc doesn't
+// name, or "missed" if kc reported none there.
+func (dt *diagTest) namesOn(e mark) string {
+	var ns []string
+	for _, d := range dt.kc {
+		if d.file == e.file && d.line == e.line {
+			n := d.name
+			if n == "" {
+				n = "-"
+			}
+			ns = append(ns, n)
+		}
+	}
+	if len(ns) == 0 {
+		return "missed"
+	}
+	slices.Sort(ns)
+	return strings.Join(slices.Compact(ns), ",")
+}
+
 // missedWarningLines returns the expected warnings of the tests kc
 // compiled that it didn't report on their lines, as TSV lines like
-// missedLines': the cause is that kc's parser rejected the test, which
-// leaves out the warnings of what it didn't recover, that the warning is
-// in a module that wasn't compiled, or neither.
+// missedLines': the cause is that the warning is in code that kc's
+// recovery from syntax errors left out, that it is in a module that
+// wasn't compiled, or neither.
 func missedWarningLines(sev map[string]string, rs []*result, dts []*diagTest) []string {
 	var ls []string
 	for i, dt := range dts {
@@ -219,7 +271,7 @@ func missedWarningLines(sev map[string]string, rs []*result, dts []*diagTest) []
 // its line: the first of the causes that applies.
 func (dt *diagTest) warnMissCause(m mark) string {
 	switch {
-	case dt.parseErrs:
+	case dt.inDropped(m.file, m.line):
 		return causeParse
 	case dt.tried != nil && !dt.tried[m.file]:
 		return causeModule
@@ -315,25 +367,46 @@ type diagTest struct {
 	// it doesn't mark. Warnings don't decide the test's category.
 	kcWarns []diag
 	off     map[string]bool
-	// parseErrs is whether kc's parser rejects the test's code, and tried
-	// the files of the modules kc compiled or tried to: what missCause
-	// needs.
-	parseErrs bool
-	tried     map[string]bool
+	// dropped are the lines of the code kc left out of its check when
+	// recovering from syntax errors, by file, and tried the files of the
+	// modules kc compiled or tried to: what missCause needs.
+	dropped map[string][]lineSpan
+	tried   map[string]bool
+	// stdlibOnly and stdlibOnlyPackages, for a test without WITH_STDLIB,
+	// are the top-level names and the packages of the standard library
+	// kc gets that kotlinc's minimal one doesn't have (environment), and
+	// nil otherwise.
+	stdlibOnly, stdlibOnlyPackages map[string]bool
+	// mockJDK is set for a test kotlinc compiles against the test
+	// infrastructure's mock JDK, which has no java.util.function, where
+	// kc gets the real one.
+	mockJDK bool
+}
+
+// inDropped reports whether line of file is in code kc left out of its
+// check (dropped).
+func (dt *diagTest) inDropped(file string, line int) bool {
+	for _, s := range dt.dropped[file] {
+		if line >= s.from && line <= s.to {
+			return true
+		}
+	}
+	return false
 }
 
 // The causes of an expected error that kc doesn't report on its line.
 const (
 	causeAccepted     = "accepted"            // kc compiled the test
-	causeParse        = "syntax-error"        // kc's parser rejected it, and checked only what it recovered
+	causeParse        = "syntax-error"        // it is in code kc's recovery from syntax errors left out
 	causeModule       = "module-not-compiled" // it is in a module after one that failed
+	causeEnvironment  = "environment"         // kc has a declaration kotlinc's test infrastructure leaves out (environment)
 	causeNearby       = "nearby"              // kc reported an error within cascadeLines of it, on a line without a mark
 	causeMissingCheck = "missing-check"       // none of those
 	cascadeLines      = 3
 )
 
 // causes are the causes in the order the report lists them.
-var causes = []string{causeAccepted, causeParse, causeModule, causeNearby, causeMissingCheck}
+var causes = []string{causeAccepted, causeEnvironment, causeParse, causeModule, causeNearby, causeMissingCheck}
 
 // missCause returns why kc didn't report the expected error e on its
 // line, given the test's category: the first of the causes that applies.
@@ -341,7 +414,9 @@ func (dt *diagTest) missCause(category string, e mark) string {
 	switch {
 	case category == catAcceptsInvalid:
 		return causeAccepted
-	case dt.parseErrs:
+	case dt.environment(e):
+		return causeEnvironment
+	case dt.inDropped(e.file, e.line):
 		return causeParse
 	case dt.tried != nil && !dt.tried[e.file]:
 		return causeModule
@@ -397,6 +472,7 @@ func runDiagnostics(c *diagConfig, tests []*test, tag string) ([]*result, string
 		}
 	}
 	c.missed = missedLines(results, dts)
+	c.misnamed = misnamedLines(results, dts)
 	c.missedWarns = missedWarningLines(c.sev, results, dts)
 	return results, reportDiagnostics(c, results, dts, tag), nil
 }
@@ -443,7 +519,11 @@ func writeStray(name string, rs []*result, dts []*diagTest) error {
 		}
 		for _, d := range dt.stray() {
 			msg := strings.NewReplacer("\t", " ", "\n", " ").Replace(d.msg)
-			fmt.Fprintf(&sb, "%s\t%s\t%s:%d\t%s\n", rs[i].path, rs[i].category, d.file, d.line, msg)
+			name := d.name
+			if name == "" {
+				name = "-"
+			}
+			fmt.Fprintf(&sb, "%s\t%s\t%s:%d\t%s\t%s\n", rs[i].path, rs[i].category, d.file, d.line, name, msg)
 		}
 	}
 	return os.WriteFile(name, []byte(sb.String()), 0o644)
@@ -465,11 +545,47 @@ func (dt *diagTest) stray() []diag {
 // the markup leaves it out.
 func (dt *diagTest) switchedOff(d diag) bool {
 	for name := range dt.off {
-		if check.IsNamed(d.msg, name) {
+		if d.name == name || check.IsNamed(d.msg, name) {
+			return true
+		}
+		if re := offNames[name]; re != nil && re.MatchString(d.msg) {
 			return true
 		}
 	}
 	return false
+}
+
+// offNames maps the names of errors that the tests' DIAGNOSTICS
+// directives switch off to kc's messages for them, beyond those that
+// check.IsNamed knows, which are the errors @Suppress may silence.
+var offNames = map[string]*regexp.Regexp{}
+
+func init() {
+	for n, m := range map[string]string{
+		"ABSTRACT_SUPER_CALL":                                `^abstract member cannot be accessed directly`,
+		"CANNOT_CHECK_FOR_ERASED":                            `^cannot check for instance of erased type`,
+		"CONFLICTING_PROJECTION":                             `^projection is conflicting with variance`,
+		"EXPOSED_PARAMETER_TYPE":                             ` function exposes its .* parameter type `,
+		"EXPOSED_SUPER_INTERFACE":                            ` sub-interface exposes its .* supertype `,
+		"GETTER_VISIBILITY_DIFFERS_FROM_PROPERTY_VISIBILITY": `^getter visibility must be the same as property visibility`,
+		"INCOMPATIBLE_MODIFIERS":                             `^modifier '.*' is incompatible with `,
+		"INFIX_MODIFIER_REQUIRED":                            `^'infix' modifier is required on `,
+		"MANY_COMPANION_OBJECTS":                             `^only one companion object is allowed in a class`,
+		"MULTIPLE_LABELS_ARE_FORBIDDEN":                      `^multiple labels are forbidden`,
+		"NON_ASCENDING_VERSION_ANNOTATION":                   `^version .* is lower than the earlier `,
+		"NON_LOCAL_RETURN_NOT_ALLOWED":                       ` here: it may contain non-local returns`,
+		"NULLABLE_INLINE_PARAMETER":                          `^inline-parameter .* must not be nullable`,
+		"RECURSION_IN_INLINE":                                `^inline function .* cannot be recursive`,
+		"SUPERTYPES_FOR_ANNOTATION_CLASS":                    `^annotation class cannot have supertypes`,
+		"TYPE_PARAMETER_AS_REIFIED":                          `^cannot use .* as reified type parameter`,
+		"TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM":         `^type checking has run into a recursive problem`,
+		"TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM_ERROR":   `^type checking has run into a recursive problem`,
+		"UNDERSCORE_IS_RESERVED":                             `^names _, __, ___, \.\.\. are reserved in Kotlin`,
+		"UNSUPPORTED":                                        `^unresolved or unsupported type: dynamic$`,
+		"VARIABLE_EXPECTED":                                  `^variable expected`,
+	} {
+		offNames[n] = regexp.MustCompile(m)
+	}
 }
 
 func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
@@ -483,13 +599,22 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 		dt.pipeline = vs[0]
 	}
 	stdlib := t.has("WITH_STDLIB") || strings.HasPrefix(t.path, "testsWithStdLib/")
+	if !stdlib {
+		dt.stdlibOnly, dt.stdlibOnlyPackages = c.stdlibOnly, c.stdlibOnlyPackages
+	}
+	dt.mockJDK = !t.has("FULL_JDK")
 	for _, f := range t.files() {
 		if !stdlib && strings.HasSuffix(f.name, ".kt") {
 			f.text = nonNullAnyCalls(f.text)
 		}
 		var es []expected
 		f.text, es = stripMarkup(f.text)
-		for _, e := range es {
+		lines := strings.Split(f.text, "\n")
+		for i, e := range es {
+			if e.name == "UNRESOLVED_IMPORT" && e.line <= len(lines) {
+				es[i].imported = importedPrefix(lines[e.line-1], e.text)
+				e = es[i]
+			}
 			m := mark{f.name, e}
 			dt.marks = append(dt.marks, m)
 			if c.sev[e.name] == sevError {
@@ -556,7 +681,7 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 		return r, nil
 	}
 	dt.kcWarns, dt.off = cr.warns, switchedOff(t, dt.marks)
-	dt.parseErrs, dt.tried = len(parseErrs) > 0, cr.tried
+	dt.dropped, dt.tried = cr.dropped, cr.tried
 	rejected := false
 	switch {
 	case cr.crash != "":
@@ -622,10 +747,11 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 // backendMessages are the beginnings of kc's messages for the JVM
 // backend's errors, which kc reports in its checker.
 var backendMessages = map[string]string{
-	"CONFLICTING_JVM_DECLARATIONS":           "platform declaration clash",
-	"CONFLICTING_INHERITED_JVM_DECLARATIONS": "inherited platform declarations clash",
-	"ACCIDENTAL_OVERRIDE":                    "accidental override",
-	"DUPLICATE_CLASS_NAMES":                  "duplicate JVM class name",
+	"CONFLICTING_JVM_DECLARATIONS":                           "platform declaration clash",
+	"CONFLICTING_INHERITED_JVM_DECLARATIONS":                 "inherited platform declarations clash",
+	"ACCIDENTAL_OVERRIDE":                                    "accidental override",
+	"DUPLICATE_CLASS_NAMES":                                  "duplicate JVM class name",
+	"PRIVATE_TYPE_USED_IN_NON_PRIVATE_INLINE_FUNCTION_ERROR": "private type '",
 }
 
 // dropOffBackendErrors returns kc's errors without those of the JVM
@@ -650,6 +776,17 @@ func dropOffBackendErrors(t *test, ds []diag) []diag {
 func (dt *diagTest) hit(e mark) bool {
 	for _, d := range dt.kc {
 		if d.file == e.file && d.line == e.line {
+			return true
+		}
+	}
+	return false
+}
+
+// named reports whether kc reported an error on the line of e under its
+// name.
+func (dt *diagTest) named(e mark) bool {
+	for _, d := range dt.kc {
+		if d.file == e.file && d.line == e.line && d.name == e.name {
 			return true
 		}
 	}
@@ -753,13 +890,11 @@ func reportDiagnostics(c *diagConfig, rs []*result, dts []*diagTest, tag string)
 	reportKeys(&sb, rs, catRejectsValid, "First error", 40, false)
 
 	fmt.Fprintf(&sb, "## Errors by diagnostic\n\nFor each expected error of the tests kc checked (not unsupported), whether kc reported an error on its line. Sorted by the errors kc missed.\n\n")
-	type recall struct {
-		name           string
-		expected, hits int
-	}
-	byName := map[string]*recall{}
+	byName := map[string]*nameRecall{}
 	extra := map[string]int{}
 	missed := map[string]map[string]int{} // by cause, by name
+	misnamed := map[string]int{}          // by name and kc's names on its line
+	kcUnknown := map[string]int{}         // kc's error names kotlinc doesn't declare as errors
 	for i, dt := range dts {
 		if dt == nil || rs[i].category == catUnsupported || rs[i].category == catCrash || rs[i].category == catKc {
 			continue
@@ -767,10 +902,15 @@ func reportDiagnostics(c *diagConfig, rs []*result, dts []*diagTest, tag string)
 		for _, e := range dt.errors {
 			rc := byName[e.name]
 			if rc == nil {
-				rc = &recall{name: e.name}
+				rc = &nameRecall{name: e.name}
 				byName[e.name] = rc
 			}
 			rc.expected++
+			if dt.named(e) {
+				rc.named++
+			} else if n := dt.namesOn(e); n != "missed" {
+				misnamed[e.name+"\t"+n]++
+			}
 			if dt.hit(e) {
 				rc.hits++
 			} else {
@@ -783,35 +923,47 @@ func reportDiagnostics(c *diagConfig, rs []*result, dts []*diagTest, tag string)
 		}
 		// kc's errors on lines without an expected diagnostic.
 		for _, d := range dt.stray() {
-			extra[template(d.msg)]++
+			extra[strayKey(d)]++
+		}
+		for _, d := range dt.kc {
+			if d.name != "" && d.feature == "" && c.sev[d.name] != sevError {
+				kcUnknown[d.name]++
+			}
 		}
 	}
-	var rl []*recall
-	totalExp, totalHit := 0, 0
+	var rl []*nameRecall
+	totalExp, totalHit, totalNamed := 0, 0, 0
 	for _, rc := range byName {
 		rl = append(rl, rc)
 		totalExp += rc.expected
 		totalHit += rc.hits
+		totalNamed += rc.named
 	}
-	slices.SortFunc(rl, func(a, b *recall) int {
+	slices.SortFunc(rl, func(a, b *nameRecall) int {
 		if d := (b.expected - b.hits) - (a.expected - a.hits); d != 0 {
 			return d
 		}
 		return strings.Compare(a.name, b.name)
 	})
-	fmt.Fprintf(&sb, "kc reports %d of %d expected errors (%s) on their lines.\n\n", totalHit, totalExp, pct(totalHit, totalExp))
-	fmt.Fprintf(&sb, "| Diagnostic | Expected | Reported | Missed |\n|:---|---:|---:|---:|\n")
-	for i, rc := range rl {
-		if i == 60 {
-			fmt.Fprintf(&sb, "| *%d more* | | | |\n", len(rl)-i)
-			break
+	// Only the diagnostics kc misses somewhere: the rest work.
+	gaps := slices.DeleteFunc(slices.Clone(rl), func(rc *nameRecall) bool { return rc.hits == rc.expected })
+	fmt.Fprintf(&sb, "kc reports %d of %d expected errors (%s) on their lines. Of the %d diagnostics expected, kc reports every one of %d on its line; the table lists the other %d.\n\n",
+		totalHit, totalExp, pct(totalHit, totalExp), len(rl), len(rl)-len(gaps), len(gaps))
+	if len(gaps) > 0 {
+		fmt.Fprintf(&sb, "| Diagnostic | Expected | Reported | Missed |\n|:---|---:|---:|---:|\n")
+		for _, rc := range gaps {
+			fmt.Fprintf(&sb, "| `%s` | %d | %d | %d |\n", rc.name, rc.expected, rc.hits, rc.expected-rc.hits)
 		}
-		fmt.Fprintf(&sb, "| `%s` | %d | %d | %d |\n", rc.name, rc.expected, rc.hits, rc.expected-rc.hits)
+		fmt.Fprintln(&sb)
 	}
-	fmt.Fprintln(&sb)
 	reportMissCauses(&sb, missed, totalExp-totalHit)
+	var nrl []nameRecall
+	for _, rc := range rl {
+		nrl = append(nrl, *rc)
+	}
+	reportNames(&sb, nrl, misnamed, kcUnknown, totalExp, totalHit, totalNamed)
 
-	fmt.Fprintf(&sb, "## Errors kotlinc doesn't report\n\nkc's errors on lines where the markup expects no diagnostic, in the tests it checked, with names replaced by _. Not those of an error the test's `DIAGNOSTICS` directive switches off, which kotlinc reports too, as far as kc's messages name it. In a test kotlinc compiles, one is a false error; in one it rejects, it can also be the same error on another line, or one kotlinc doesn't report after a first.\n\n")
+	fmt.Fprintf(&sb, "## Errors kotlinc doesn't report\n\nkc's errors on lines where the markup expects no diagnostic, in the tests it checked, by their names, or by their messages with names replaced by _ for those kc doesn't name. Not those of an error the test's `DIAGNOSTICS` directive switches off, which kotlinc reports too, as far as kc's messages name it. In a test kotlinc compiles, one is a false error; in one it rejects, it can also be the same error on another line, or one kotlinc doesn't report after a first.\n\n")
 	type kc struct {
 		key string
 		n   int
@@ -854,8 +1006,8 @@ func reportDiagnostics(c *diagConfig, rs []*result, dts []*diagTest, tag string)
 // (missCause), each with the diagnostics it misses most.
 func reportMissCauses(sb *strings.Builder, missed map[string]map[string]int, total int) {
 	fmt.Fprintf(sb, "### Missed errors by cause\n\n")
-	fmt.Fprintf(sb, "Why kc reports no error on the line of an expected one: *%s*, it compiled the test; *%s*, its parser rejected the code, and kc checked it as recovered from kotlinc's grammar, without the statements and declarations it couldn't lower; *%s*, the error is in a module after one that failed, which isn't compiled; *%s*, kc reported an error within %d lines of it on a line the markup expects none on (most likely the error, at another position); *%s*, none of those.\n\n",
-		causeAccepted, causeParse, causeModule, causeNearby, cascadeLines, causeMissingCheck)
+	fmt.Fprintf(sb, "Why kc reports no error on the line of an expected one, the first that applies: *%s*, it compiled the test; *%s*, the test has no `WITH_STDLIB`, which gives kotlinc the test infrastructure's minimal standard library, and the error is an unsigned literal, a name, index operator or package that only the full one, which kc gets, declares (`println`, `listOf`, `MutableMap.set`, `kotlin.math`), or the test has no `FULL_JDK`, which gives kotlinc the mock JDK, and the error is an import of a package that only the real one has (`java.util.function`); *%s*, kc's parser rejected the code, and kc checked it as recovered from kotlinc's grammar, and the error is in a statement or declaration that recovery left out; *%s*, the error is in a module after one that failed, which isn't compiled; *%s*, kc reported an error within %d lines of it on a line the markup expects none on (most likely the error, at another position); *%s*, none of those.\n\n",
+		causeAccepted, causeEnvironment, causeParse, causeModule, causeNearby, cascadeLines, causeMissingCheck)
 	fmt.Fprintf(sb, "| Cause | Missed | Share | Most missed |\n|:---|---:|---:|:---|\n")
 	for _, cause := range causes {
 		byName := missed[cause]
@@ -893,4 +1045,77 @@ func reportKeysSole(sb *strings.Builder, rs []*result, category, keyName string,
 	var t strings.Builder
 	reportKeys(&t, rs, category, keyName, limit, true)
 	sb.WriteString(strings.Replace(t.String(), "| Only blocker |", "| Only error |", 1))
+}
+
+// strayKey is the key of d, one of kc's errors on a line without an
+// expected diagnostic, in the report: its name, or its message with
+// names replaced by _ if kc doesn't name it.
+func strayKey(d diag) string {
+	if d.name != "" {
+		return d.name
+	}
+	return template(d.msg)
+}
+
+// nameRecall is how many of the expected errors of a diagnostic kc
+// reports on their lines, and how many of those under its name.
+type nameRecall struct {
+	name                  string
+	expected, hits, named int
+}
+
+// reportNames writes how many of the expected errors kc reports under
+// kotlinc's names, the diagnostics it names least, the names it gives
+// those it doesn't, and the names of its errors that kotlinc doesn't
+// declare as errors.
+func reportNames(sb *strings.Builder, rl []nameRecall, misnamed, unknown map[string]int, totalExp, totalHit, totalNamed int) {
+	fmt.Fprintf(sb, "### Errors by name\n\n")
+	fmt.Fprintf(sb, "kc reports %d of the %d expected errors (%s) on their lines under kotlinc's names, and %d (%s of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.\n\n",
+		totalNamed, totalExp, pct(totalNamed, totalExp), totalHit-totalNamed, pct(totalHit-totalNamed, totalHit))
+	slices.SortFunc(rl, func(a, b nameRecall) int {
+		if d := (b.hits - b.named) - (a.hits - a.named); d != 0 {
+			return d
+		}
+		return strings.Compare(a.name, b.name)
+	})
+	fmt.Fprintf(sb, "The diagnostics kc reports most often under other names:\n\n| Diagnostic | Expected | Reported | Named | Other name |\n|:---|---:|---:|---:|---:|\n")
+	for i, rc := range rl {
+		if i == 40 || rc.hits == rc.named {
+			break
+		}
+		fmt.Fprintf(sb, "| `%s` | %d | %d | %d | %d |\n", rc.name, rc.expected, rc.hits, rc.named, rc.hits-rc.named)
+	}
+	fmt.Fprintln(sb)
+	type pair struct {
+		key string
+		n   int
+	}
+	var ps []pair
+	for k, n := range misnamed {
+		ps = append(ps, pair{k, n})
+	}
+	slices.SortFunc(ps, func(a, b pair) int {
+		if a.n != b.n {
+			return b.n - a.n
+		}
+		return strings.Compare(a.key, b.key)
+	})
+	fmt.Fprintf(sb, "What kc reports instead, by the expected error and kc's names of the errors on its line (`-` for an error kc doesn't name):\n\n| Expected | kc | Count |\n|:---|:---|---:|\n")
+	for i, p := range ps {
+		if i == 40 {
+			fmt.Fprintf(sb, "| *%d more* | | |\n", len(ps)-i)
+			break
+		}
+		exp, kc, _ := strings.Cut(p.key, "\t")
+		fmt.Fprintf(sb, "| `%s` | %s | %d |\n", exp, cell(kc), p.n)
+	}
+	fmt.Fprintln(sb)
+	if len(unknown) > 0 {
+		var us []string
+		for n, k := range unknown {
+			us = append(us, fmt.Sprintf("`%s` (%d)", n, k))
+		}
+		slices.Sort(us)
+		fmt.Fprintf(sb, "Names kc gives its errors that kotlinc doesn't declare as errors (a plugin's, or a mistake): %s.\n\n", strings.Join(us, ", "))
+	}
 }

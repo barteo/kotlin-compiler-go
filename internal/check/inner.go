@@ -23,13 +23,13 @@ import (
 func (c *Checker) declareInner(d *syntax.ClassDecl, sym, outer *types.ClassSym) {
 	switch {
 	case outer == nil:
-		c.errorf(d.P, "modifier 'inner' is not applicable to 'top level class'")
+		c.errorf(d.P, "WRONG_MODIFIER_TARGET", "modifier 'inner' is not applicable to 'top level class'")
 		return
 	case outer.Interface || outer.Object:
-		c.errorf(d.P, "modifier 'inner' is not applicable inside an object or an interface")
+		c.errorf(d.P, "WRONG_MODIFIER_CONTAINING_DECLARATION", "modifier 'inner' is not applicable inside an object or an interface")
 		return
 	case d.Interface || d.Object || d.Enum || d.Annotation:
-		c.errorf(d.PosOf("inner", d.P), "modifier 'inner' is only applicable to classes")
+		c.errorf(d.PosOf("inner", d.P), "WRONG_MODIFIER_TARGET", "modifier 'inner' is only applicable to classes")
 		return
 	}
 	sym.Inner = true
@@ -111,7 +111,11 @@ func (c *Checker) superOuter(cls *types.ClassSym, x *syntax.Call) bool {
 	}
 	outer, _ := c.implicitOuter(sc.Outer, x.P)
 	if outer == nil {
-		c.errorf(x.P, "constructor of inner class %s can be called only with receiver of containing class", sc.DisplayName())
+		if c.outerInaccessible(sc.Outer) {
+			c.errorf(x.P, "INACCESSIBLE_OUTER_CLASS_RECEIVER", "outer class '%s' of non-inner class cannot be used as receiver", sc.Outer.DisplayName())
+		} else {
+			c.errorf(x.P, "INNER_CLASS_CONSTRUCTOR_NO_RECEIVER", "constructor of inner class %s can be called only with receiver of containing class", sc.DisplayName())
+		}
 		c.args(x, nil)
 		return false
 	}
@@ -185,6 +189,18 @@ func (c *Checker) extInnerOf(cls *types.ClassSym, name string) *types.ClassSym {
 // a typealias name expands to: outer.Alias() for typealias Alias =
 // Outer.Inner. It returns the alias too, or nil.
 func (c *Checker) innerNamed(cls *types.ClassSym, name string) (*types.ClassSym, *types.AliasSym) {
+	// A nested class that isn't inner hides its superclasses' inner
+	// classes of the name: b.Inner() for a B with a class Inner is
+	// unresolved, whatever B's superclass has.
+	for s := cls; s != nil; s = s.Super {
+		s.Ensure()
+		if n := c.nestedOf(s, name); n != nil {
+			if n.Ensure(); !n.Inner {
+				return nil, nil
+			}
+			break
+		}
+	}
 	if n := innerOf(cls, name); n != nil {
 		return n, nil
 	}
@@ -240,29 +256,76 @@ func (c *Checker) typeParamInScope(p *types.TypeParamSym) bool {
 func (c *Checker) innerType(ref *syntax.TypeRef) types.Type {
 	cls := c.lookupClass(ref.Name)
 	if cls == nil {
-		c.errorf(ref.P, "unresolved or unsupported type: %s", ref.Name)
+		if !c.enumEntryType(ref) {
+			c.errorf(ref.P, "UNRESOLVED_REFERENCE", "unresolved or unsupported type: %s", ref.Name)
+		}
 		return types.InvalidType
 	}
 	if cls.Ensure(); !cls.Inner {
-		c.errorf(ref.P, "type arguments are only allowed on an outer class of an inner class: %s", ref.Name)
+		c.errorf(ref.P, "TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED", "type arguments are only allowed on an outer class of an inner class: %s", ref.Name)
+		if ref.Outer == nil {
+			return types.InvalidType
+		}
+		// The nested class with its own arguments, as kotlinc goes on
+		// with it: a function returning it must still return.
+		r := *ref
+		r.Outer = nil
+		n := len(c.errs)
+		if t := c.resolveType(&r); len(c.errs) == n {
+			return t
+		}
+		// Of its errors, kotlinc reports the nested class's wrong
+		// number of type arguments too, Foo<String>.Bar of a Bar<X>: in
+		// a type, instead of the outer class's arguments; left of :: or
+		// in a class literal, besides.
+		var counts []*syntax.Error
+		for _, e := range c.errs[n:] {
+			if e.Name == "WRONG_NUMBER_OF_TYPE_ARGUMENTS" {
+				counts = append(counts, e)
+			}
+		}
+		c.errs = c.errs[:n]
+		if len(counts) > 0 && !c.classLitLHS {
+			c.errs = c.errs[:n-1] // the outer class's arguments' error, above
+		}
+		c.errs = append(c.errs, counts...)
 		return types.InvalidType
 	}
 	own := len(cls.TypeParams) - cls.OuterParams
+	if ref == c.bareRef && bareRef(ref) && (own > 0 || ref.Outer != nil || strings.Contains(ref.Name, ".")) && !inLocal(cls) {
+		// x is Inner, x as Outer.Inner.Inner2: a bare type, whose
+		// arguments, the outer classes' too, follow from x's type. Not
+		// in a local class, which K2 doesn't infer
+		// (NO_TYPE_ARGUMENTS_ON_RHS).
+		return c.bareType(cls, ref, c.bareSubject)
+	}
 	lhsOuter := c.refLHSOuter
 	c.refLHSOuter = false
 	defer func() { c.refLHSOuter = lhsOuter }()
 	if (c.refLHS || lhsOuter) && ref.Outer == nil && len(ref.Args) < len(cls.TypeParams) {
 		// Inner<B>::f in Outer's code, or Inner<B> of Inner<B>.Deeper<C>::f:
 		// kotlinc wants the outer classes' type arguments too.
-		c.errorf(ref.P, "%s expected for class %s", countArgs(len(cls.TypeParams)), cls.DisplayName())
+		c.errorf(ref.P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for class %s", countArgs(len(cls.TypeParams)), cls.DisplayName())
 		return types.InvalidType
 	}
-	if c.refLHS && ref.Outer != nil && !c.segmentsFit(ref) {
-		if t, ok := c.flatInnerType(cls, ref); ok {
-			if t.K != types.Invalid {
-				c.lhsArgsWarning(cls, ref, t)
+	if c.refLHS && ref.Outer != nil {
+		nested := c.nestedOuterArgs(cls, ref)
+		if nested != nil || !c.segmentsFit(ref) {
+			if t, ok := c.flatInnerType(cls, ref); ok {
+				if nested != nil {
+					// Outer<A>.Nested.Inner<B, C>: kotlinc's error of the
+					// arguments of the class Nested is in, and its warning
+					// of the arguments it takes as Nested's.
+					top := cls
+					for ; top.Inner && top.Outer != nil; top = top.Outer {
+					}
+					c.errorf(nested.P, "TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED", "type arguments are only allowed on an outer class of an inner class: %s", top.DisplayName())
+				}
+				if t.K != types.Invalid {
+					c.lhsArgsWarning(cls, ref, t)
+				}
+				return t
 			}
-			return t
 		}
 	}
 	args := make([]types.Arg, 0, len(cls.TypeParams))
@@ -272,7 +335,7 @@ func (c *Checker) innerType(ref *syntax.TypeRef) types.Type {
 	if c.refLHS && len(ref.Args) > own && len(ref.Args) <= len(cls.TypeParams) {
 		extra = len(ref.Args) - own
 	} else if len(ref.Args) != own {
-		c.errorf(ref.P, "%s expected for class %s", countArgs(own), cls.DisplayName())
+		c.errorf(ref.P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for class %s", countArgs(own), cls.DisplayName())
 		return types.InvalidType
 	}
 	inner := c.refLHS
@@ -303,14 +366,19 @@ func (c *Checker) innerType(ref *syntax.TypeRef) types.Type {
 		outer = k.This()
 	} else {
 		// In the outer class's code, where its type parameters are.
-		for _, p := range cls.TypeParams[own+extra:] {
-			if c.typeParamInScope(p) {
+		// G.I written qualified needs G's own arguments even in G's code;
+		// those of G's outer classes are taken as in scope (A.B in G<T>
+		// for G<T>.A.B).
+		qualified := strings.Contains(ref.Name, ".")
+		outerOwn := len(cls.Outer.TypeParams) - cls.Outer.OuterParams
+		for i, p := range cls.TypeParams[own+extra:] {
+			if c.typeParamInScope(p) && !(qualified && i < outerOwn) {
 				continue
 			}
 			if strings.Contains(ref.Name, ".") { // G.I for G<T>.I
-				c.errorf(ref.P, "%s expected for class %s", countArgs(cls.OuterParams), cls.Outer.DisplayName())
+				c.errorf(ref.P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for class %s", countArgs(cls.OuterParams), cls.Outer.DisplayName())
 			} else {
-				c.errorf(ref.P, "type arguments of the outer class of %s are needed here: write %s<...>.%s", cls.DisplayName(), cls.Outer.DisplayName(), ref.Name)
+				c.errorf(ref.P, "OUTER_CLASS_ARGUMENTS_REQUIRED", "type arguments of the outer class of %s are needed here: write %s<...>.%s", cls.DisplayName(), cls.Outer.DisplayName(), ref.Name)
 			}
 			return types.InvalidType
 		}
@@ -318,7 +386,7 @@ func (c *Checker) innerType(ref *syntax.TypeRef) types.Type {
 	}
 	sup, ok := c.outerAs(outer, cls.Outer)
 	if !ok {
-		c.errorf(ref.P, "%s is not an inner class of %s", ref.Name, outer)
+		c.errorf(ref.P, "UNRESOLVED_REFERENCE", "%s is not an inner class of %s", ref.Name, outer)
 		return types.InvalidType
 	}
 	for i := range cls.TypeParams[own+extra:] {
@@ -332,6 +400,54 @@ func (c *Checker) innerType(ref *syntax.TypeRef) types.Type {
 		c.lhsArgsWarning(cls, ref, t)
 	}
 	return c.nullable(t, ref)
+}
+
+// funCaptured returns the type parameters that local class k, not an
+// inner class, captures of the functions around it, if it captures only
+// those: those a type of it on a callable reference's left side takes as
+// in scope (see applyTypeArgs).
+func funCaptured(k *types.ClassSym) []*types.TypeParamSym {
+	if k == nil || k.Inner {
+		return nil
+	}
+	_, hidden := localOwnParams(k)
+	if len(hidden) == 0 {
+		return nil
+	}
+	out := make([]*types.TypeParamSym, 0, len(hidden))
+	for _, a := range hidden {
+		p := a.T.Param()
+		if p == nil {
+			return nil
+		}
+		if _, ok := p.Owner.(*types.ClassSym); ok {
+			return nil
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// nestedOuterArgs returns the outermost segment of ref, the type of inner
+// class cls on a callable reference's left side, that has type arguments
+// but names a class outside cls's chain of inner classes, as Outer<A> of
+// Outer<A>.Nested.Inner for a class Nested nested in Outer, or nil.
+func (c *Checker) nestedOuterArgs(cls *types.ClassSym, ref *syntax.TypeRef) *syntax.TypeRef {
+	chain := map[*types.ClassSym]bool{cls: true}
+	for k := cls; k.Inner && k.Outer != nil; k = k.Outer {
+		chain[k.Outer] = true
+	}
+	var out *syntax.TypeRef
+	for seg := ref; seg != nil; seg = seg.Outer {
+		k := c.lookupClass(seg.Name)
+		if k == nil {
+			return nil
+		}
+		if !chain[k] && seg.Args != nil {
+			out = seg
+		}
+	}
+	return out
 }
 
 // segmentsFit reports whether each class of the type of an inner class
@@ -349,9 +465,9 @@ func (c *Checker) segmentsFit(ref *syntax.TypeRef) bool {
 		chain[k.Outer] = true
 	}
 	for k := range chain {
-		if _, hidden := localOwnParams(k); hidden != nil {
-			// A local class that captures type parameters, whose type
-			// arguments kotlinc wants all of.
+		if _, hidden := localOwnParams(k); hidden != nil && funCaptured(k) == nil {
+			// A local class that captures type parameters of a class,
+			// whose type arguments kotlinc wants all of.
 			return true
 		}
 	}
@@ -383,7 +499,7 @@ func (c *Checker) segmentsFit(ref *syntax.TypeRef) bool {
 			return true // reported as unresolved
 		}
 		k.Ensure()
-		own := len(k.TypeParams)
+		own := len(k.TypeParams) - len(funCaptured(k))
 		if k.Inner {
 			if own -= k.OuterParams; seg.Outer == nil && k.OuterParams > 0 {
 				return false
@@ -407,12 +523,24 @@ func (c *Checker) flatInnerType(cls *types.ClassSym, ref *syntax.TypeRef) (types
 	for seg := ref; seg != nil; seg = seg.Outer {
 		flat = append(flat, seg.Args...)
 	}
-	if len(flat) != len(cls.TypeParams) {
+	// The type parameters of the functions around a local class it
+	// captures, last, are themselves.
+	top := cls
+	for ; top.Inner && top.Outer != nil; top = top.Outer {
+	}
+	var captured []*types.TypeParamSym
+	for _, p := range funCaptured(top) {
+		// An inner class of a local class doesn't have them.
+		if slices.Contains(cls.TypeParams, p) {
+			captured = append(captured, p)
+		}
+	}
+	if len(flat)+len(captured) != len(cls.TypeParams) {
 		return types.InvalidType, false
 	}
 	defer func(old bool) { c.refLHS = old }(c.refLHS)
 	c.refLHS = false
-	args := make([]types.Arg, len(flat))
+	args := make([]types.Arg, len(flat), len(cls.TypeParams))
 	for i, a := range flat {
 		args[i] = types.Arg{V: a.Variance}
 		if a.Variance != types.Star {
@@ -420,6 +548,9 @@ func (c *Checker) flatInnerType(cls *types.ClassSym, ref *syntax.TypeRef) (types
 				return args[i].T, true
 			}
 		}
+	}
+	for _, p := range captured {
+		args = append(args, types.Arg{T: types.ParamType(p)})
 	}
 	t := types.GenericType(cls, args)
 	if !c.noBoundChecks {
@@ -470,4 +601,48 @@ func (c *Checker) aliasOuter(a *types.AliasSym, n *types.ClassSym) types.Type {
 func (c *Checker) aliasOuterFits(a *types.AliasSym, n *types.ClassSym, rt types.Type) bool {
 	ot := c.aliasOuter(a, n)
 	return ot.K == types.Invalid || c.subtype(rt.NonNull(), ot)
+}
+
+// bareRef reports whether type ref is written without type arguments,
+// its outer classes too: Outer.Inner.
+func bareRef(ref *syntax.TypeRef) bool {
+	for r := ref; r != nil; r = r.Outer {
+		if r.Args != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// inLocal reports whether cls is a local class or in one.
+func inLocal(cls *types.ClassSym) bool {
+	for k := cls; k != nil; k = k.Outer {
+		if k.Local {
+			return true
+		}
+	}
+	return false
+}
+
+// enumEntryType reports kotlinc's error for type ref if it names an entry
+// of an enum class, E.A: an is check's IS_ENUM_ENTRY, or else
+// ENUM_ENTRY_AS_TYPE.
+func (c *Checker) enumEntryType(ref *syntax.TypeRef) bool {
+	i := strings.LastIndexByte(ref.Name, '.')
+	if i < 0 {
+		return false
+	}
+	cls := c.lookupClass(ref.Name[:i])
+	if cls == nil {
+		return false
+	}
+	if cls.Ensure(); !slices.Contains(cls.Entries, ref.Name[i+1:]) {
+		return false
+	}
+	if ref == c.isRef {
+		c.errorf(ref.P, "IS_ENUM_ENTRY", "'is' over enum entry is prohibited, use comparison instead")
+	} else {
+		c.errorf(ref.P, "ENUM_ENTRY_AS_TYPE", "use of enum entry names as types is prohibited, use enum type instead")
+	}
+	return true
 }

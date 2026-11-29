@@ -8,7 +8,7 @@ const val cnst = "2"
 
 @Ann(
     arrayOf( // ERROR only 'const val' can be used in constant expressions
-        foo, // ERROR annotation argument must be a compile-time constant
+        foo, // ERROR only 'const val' can be used in constant expressions
         cnst
     )
 )
@@ -24,7 +24,7 @@ fun ok() {}
 
 @K(
     arrayOf(
-        ""::class, // ERROR annotation argument must be a compile-time constant
+        ""::class, // ERROR an annotation argument must be a class literal
         String::class
     )
 )
@@ -34,7 +34,7 @@ val kclass = String::class
 
 @K(
     arrayOf(
-        kclass, // ERROR annotation argument must be a compile-time constant
+        kclass, // ERROR an annotation argument must be a class literal
         Int::class
     )
 )

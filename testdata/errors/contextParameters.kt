@@ -117,3 +117,28 @@ fun inner() {
     on(Named("w")) { hello() } // the receiver is nearer
     fun Named.local() = hello() // the local function's receiver is nearer
 }
+
+class CtxA
+interface CtxFirst {
+    context(a: CtxA)
+    val cb: String
+}
+interface CtxSecond {
+    context(a: Any)
+    val cb: String
+}
+interface CtxBoth : CtxFirst, CtxSecond
+
+context(x: CtxA)
+fun bothContexts(a: CtxBoth) {
+    a.cb // ERROR overload resolution ambiguity: cb
+}
+
+// As kotlinc's parser, val or var after the first context parameter.
+context(_: Logger, val v: String) // ERROR 'val' on function parameter is not allowed
+fun valContext() = v
+
+fun namedInType(f: context(s: String) () -> Unit) { // ERROR named context parameters in function types are unsupported: use the syntax 'context(Type)' instead
+    namedInType { s } // ERROR unresolved reference: s
+    f("x")
+}

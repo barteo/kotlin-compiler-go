@@ -20,10 +20,15 @@ func (c *Checker) block(b *syntax.Block, want types.Type, valueUsed bool) types.
 	if lf, ok := braceless(b).(*syntax.LocalFun); ok {
 		// for (x in xs) fun f() {}: a body without braces is an
 		// expression, which a named function can't be.
-		c.errorf(lf.Decl.P, "anonymous functions with names are prohibited")
+		c.errorf(lf.Decl.P, "SINGLE_ANONYMOUS_FUNCTION_WITH_NAME_ERROR", "anonymous functions with names are prohibited")
 	}
 	c.push()
 	t := c.stmts(b, want, valueUsed)
+	if b.LostJump {
+		// A statement left out may jump, as kotlinc, which keeps it,
+		// may find: return a + of a function's body is its return.
+		t = types.NothingType
+	}
 	if exit != nil {
 		exit.record(c, t)
 	}
@@ -237,7 +242,9 @@ func (c *Checker) returnNarrows(call *syntax.Call) []narrow {
 func (c *Checker) narrowAfter(s syntax.Stmt) {
 	cast := func(as *syntax.As) {
 		if k, ok := c.castNarrow(as); ok {
-			c.scope.narrows = append(c.scope.narrows, k)
+			// And the values that hold x's: after val a = d.any; a as A,
+			// d.any is an A, as in K2.
+			c.scope.narrows = append(append(c.scope.narrows, k), c.impliedBy(k)...)
 		}
 	}
 	// A call anywhere in the statement that always returns before the
@@ -306,6 +313,9 @@ func (c *Checker) narrowAfter(s syntax.Stmt) {
 // castNarrow returns the smart cast that x as T makes, after it.
 func (c *Checker) castNarrow(as *syntax.As) (narrow, bool) {
 	k, ok := c.narrowKeyOf(as.X)
+	if !ok {
+		k, ok = c.shadowKeyOf(as.X)
+	}
 	if !ok || as.Target.K == types.Invalid {
 		return k, false
 	}
@@ -471,13 +481,14 @@ func (c *Checker) stmt(s syntax.Stmt, valueUsed bool, want types.Type) types.Typ
 	case *syntax.While:
 		return c.while(s)
 	case *syntax.For:
+		c.localAnnotations(s.Annotations, localVarSite)
 		if len(s.Names) > 0 && s.Var == "" {
 			// for ((k, v) in m) is for (e in m) { val (k, v) = e }.
 			c.temps++
 			s.Var = fmt.Sprintf("<element%d>", c.temps)
 			id := &syntax.Ident{Name: s.Var}
 			id.P = s.P
-			d := &syntax.Destructure{P: s.P, Names: s.Names, Types: s.Types, Init: id}
+			d := &syntax.Destructure{P: s.P, Names: s.Names, Types: s.Types, Annotations: s.Entries, Init: id}
 			s.Body.Stmts = append([]syntax.Stmt{d}, s.Body.Stmts...)
 		}
 		elem := types.IntType
@@ -552,11 +563,15 @@ func (c *Checker) while(s *syntax.While) types.Type {
 		c.value(s.Cond, types.BoolType)
 		c.wantBool(s.Cond)
 		c.loops = c.loops[:len(c.loops)-1]
-		_, whenFalse := c.narrowing(s.Cond)
-		c.push()
-		c.scope.narrows = append(c.scope.narrows, whenFalse...)
-		exits = append(exits, c.flowState())
-		c.pop()
+		if lit, ok := s.Cond.(*syntax.BoolLit); !ok || !lit.Val || !loop.hasBreak {
+			// do { … } while (true) ends only at its breaks; without
+			// any, what follows is dead, and sees the body's smart casts.
+			_, whenFalse := c.narrowing(s.Cond)
+			c.push()
+			c.scope.narrows = append(c.scope.narrows, whenFalse...)
+			exits = append(exits, c.flowState())
+			c.pop()
+		}
 		c.pop()
 	} else {
 		pre := c.loopEntry(vars)
@@ -625,7 +640,7 @@ func (c *Checker) exprStmt(x syntax.Expr) types.Type {
 		}
 	}
 	if t.K == types.Range {
-		c.errorf(x.Pos(), "ranges are only supported in 'for' loops and 'in' checks")
+		c.errorf(x.Pos(), "", "ranges are only supported in 'for' loops and 'in' checks")
 	}
 	if t.K == types.Nothing {
 		return t
@@ -634,6 +649,17 @@ func (c *Checker) exprStmt(x syntax.Expr) types.Type {
 }
 
 func (c *Checker) varStmt(s *syntax.VarStmt) {
+	// The site of the declaration, before checking its value: a lambda's
+	// block in the value moves c.site to its statements.
+	site := c.site
+	if s.TypeParams != nil {
+		// As kotlinc's, the bounds of type parameters lowering reported
+		// are checked, with the parameters in scope only there.
+		saved := c.tparams
+		c.tparams = append(c.declareTypeParams(s.TypeParams, nil, false), saved...)
+		c.resolveBounds(s.TypeParams)
+		c.tparams = saved
+	}
 	if s.Init != nil {
 		c.jvmFunctionInit(s.Type, s.Init)
 	}
@@ -659,7 +685,7 @@ func (c *Checker) varStmt(s *syntax.VarStmt) {
 	case s.Type != nil:
 		t = c.resolveType(s.Type)
 		c.markRecvParam(s.Init)
-		c.assignable(c.value(s.Init, t), t, syntax.StartPos(s.Init))
+		c.assignableExpr(c.value(s.Init, t), t, s.Init, syntax.StartPos(s.Init), "INITIALIZER_TYPE_MISMATCH")
 	default:
 		c.elvisFull, _ = s.Init.(*syntax.Binary) // see elvisHint
 		nerrs := len(c.errs)
@@ -683,8 +709,8 @@ func (c *Checker) varStmt(s *syntax.VarStmt) {
 		c.lateinitChecks(s.LateinitP, s.Mutable, s.Init != nil, false, t)
 		s.Sym.Lateinit = true
 	}
-	if s.Mutable && c.site.b != nil && c.site.b.Stmts[c.site.i] == syntax.Stmt(s) {
-		c.varSites[s.Sym] = c.site
+	if s.Mutable && site.b != nil && site.b.Stmts[site.i] == syntax.Stmt(s) {
+		c.varSites[s.Sym] = site
 	}
 	if s.Sym.Deferred {
 		c.deferred++
@@ -694,11 +720,11 @@ func (c *Checker) varStmt(s *syntax.VarStmt) {
 	}
 	c.scope.shadow(s.Sym)
 	if !c.scope.declare(s.Sym) {
-		c.errorf(s.P, "conflicting declarations: %s", s.Name)
+		c.errorf(s.P, "REDECLARATION", "conflicting declarations: %s", s.Name)
 		// And the local it conflicts with, as kotlinc.
 		for _, w := range c.scope.vars {
 			if prev, ok := w.Decl.(*syntax.VarStmt); ok && w.Name == s.Name && !c.hasErrorAt(prev.P, "conflicting declarations") {
-				c.errorf(prev.P, "conflicting declarations: %s", s.Name)
+				c.errorf(prev.P, "REDECLARATION", "conflicting declarations: %s", s.Name)
 			}
 		}
 	}
@@ -729,7 +755,8 @@ func (c *Checker) smartCastFrom(x syntax.Expr, t types.Type) (types.Type, bool) 
 // given (typed), v is an alias of x, a stable value or a local var (see
 // alias), and if v is a val, its not being null implies that the
 // receivers of x's safe calls aren't null either, as for val t = a?.b,
-// where t != null means a != null.
+// where t != null means a != null, and that the value x safe-casts is of
+// the cast's type.
 func (c *Checker) bindValue(v *types.VarSym, x syntax.Expr, typed bool) {
 	if k, ok := c.narrowKeyOf(x); ok && !typed && c.aliasable(k) {
 		c.alias(v, k)
@@ -738,8 +765,17 @@ func (c *Checker) bindValue(v *types.VarSym, x syntax.Expr, typed bool) {
 		return
 	}
 	var ns []narrow
-	for _, k := range c.safeReceivers(x) {
+	// And of a safe cast: after val c = a as? T, c != null means a is a T.
+	for _, k := range append(c.safeReceivers(x), c.safeCastNonNull(x)...) {
 		if c.aliasable(k) {
+			ns = append(ns, k)
+		}
+	}
+	if m, ok := x.(*syntax.Member); ok && m.Safe {
+		// Nor the stable property it reads: after val t = a?.b, t != null
+		// means a.b != null, as in K2.
+		if k, ok := c.memberKey(m, m.Type()); ok && types.MayBeNull(k.t) && c.aliasable(k) {
+			k.t = k.t.NonNull()
 			ns = append(ns, k)
 		}
 	}
@@ -897,7 +933,7 @@ func (c *Checker) destructure(s *syntax.Destructure) {
 	for i, vs := range s.Stmts {
 		c.varStmt(vs)
 		if call, ok := vs.Init.(*syntax.Call); ok && i > 0 && call.Sym != nil && !call.Sym.Operator {
-			c.errorf(s.P, "'operator' modifier is required on '%s'", call.Sym.Name)
+			c.errorf(s.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s'", call.Sym.Name)
 		}
 	}
 }
@@ -934,7 +970,7 @@ func (c *Checker) castThisAssign(target syntax.Expr, p *types.VarSym) (types.Typ
 		c.castThisAssigns = map[syntax.Expr]bool{}
 	}
 	c.castThisAssigns[target] = true
-	c.errorf(target.Pos(), "val cannot be reassigned")
+	c.errorf(target.Pos(), "VAL_REASSIGNMENT", "val cannot be reassigned")
 	return t, true
 }
 
@@ -972,7 +1008,12 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 	case *syntax.Ident:
 		sym, _, _, ok := c.lookupVar(x.Name)
 		if !ok {
-			c.errorf(x.P, "unresolved reference: %s", x.Name)
+			if c.lookupTypeParam(x.Name) != nil {
+				c.errorf(x.P, "TYPE_PARAMETER_IS_NOT_AN_EXPRESSION", "type parameter '%s' cannot be used as an expression", x.Name)
+				c.errorf(x.P, "VARIABLE_EXPECTED", "variable expected")
+				return types.InvalidType, false
+			}
+			c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 			return types.InvalidType, false
 		}
 		if p := propParam(sym); p != nil {
@@ -987,7 +1028,12 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 			return t, false
 		}
 		if !sym.Mutable && !c.assignsDeferred(sym) {
-			c.errorf(x.P, "val cannot be reassigned")
+			if sym.Kind == types.BackingField {
+				// field of a val, in its getter.
+				c.errorf(x.P, "VAL_REASSIGNMENT_VIA_BACKING_FIELD_ERROR", "reassignment of read-only property via backing field")
+			} else {
+				c.errorf(x.P, "VAL_REASSIGNMENT", "val cannot be reassigned")
+			}
 			return sym.Type, false
 		}
 		if c.propVisible(sym) && !c.setterVisible(sym) {
@@ -1028,14 +1074,21 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 			}
 			return t, true
 		case x.Field != nil:
-			c.errorf(x.P, "val cannot be reassigned")
+			c.errorf(x.P, "VAL_REASSIGNMENT", "val cannot be reassigned")
 			return t, false
 		case x.Getter != nil && x.Setter == nil:
-			c.errorf(x.P, "val cannot be reassigned")
+			if !missingAccessor(x.Getter) {
+				c.errorf(x.P, "VAL_REASSIGNMENT", "val cannot be reassigned")
+			}
 			return t, false
 		case x.Getter != nil && !c.javaSetterVisible(x.Setter, x.X):
-			c.errorf(x.P, invisibleSetterMsg+"'%s': the setter is %s", x.Name, visibilityOf(memberVisibility(x.Setter), x.Setter.Owner))
+			c.errorf(x.P, "INVISIBLE_SETTER", invisibleSetterMsg+"'%s': the setter is %s", x.Name, visibilityOf(memberVisibility(x.Setter), x.Setter.Owner))
 			return t, false
+		case x.Getter != nil && !x.Setter.Ext && x.Setter.Owner != nil && x.X.Type().K == types.Class && kotlinGetter(x.Getter):
+			// A Kotlin override of a Java getter gives the property its
+			// type, which the value must fit too: as in K2, a String
+			// one with Java's setSomething(Object) takes no 1.
+			return t, true
 		case x.Getter != nil && !x.Setter.Ext && x.Setter.Owner != nil && x.X.Type().K == types.Class:
 			// A Java setter's parameter: a List, where the getter
 			// gives a MutableList.
@@ -1053,7 +1106,7 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 		}
 		if x.Prop == nil {
 			if t.K != types.Invalid {
-				c.errorf(x.P, "variable expected")
+				c.errorf(x.P, "VARIABLE_EXPECTED", "variable expected")
 			}
 			return types.InvalidType, false
 		}
@@ -1063,7 +1116,7 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 			}
 		}
 		if _, this := x.X.(*syntax.This); !x.Prop.Mutable && !(this && c.assignsDeferred(x.Prop)) {
-			c.errorf(x.P, "val cannot be reassigned")
+			c.errorf(x.P, "VAL_REASSIGNMENT", "val cannot be reassigned")
 			return t, false
 		}
 		if c.propVisible(x.Prop) && !c.setterVisible(x.Prop) ||
@@ -1081,8 +1134,15 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 		}
 		return t, true
 	}
-	c.errorf(x.Pos(), "variable expected")
+	c.errorf(x.Pos(), "VARIABLE_EXPECTED", "variable expected")
 	return types.InvalidType, false
+}
+
+// kotlinGetter reports whether g, the getter of a synthetic property, is
+// a Kotlin function of the program.
+func kotlinGetter(g *types.FunSym) bool {
+	_, ok := g.Decl.(*syntax.FunDecl)
+	return ok && g.Owner != nil && !isJavaClass(g.Owner)
 }
 
 // extSetterProjectedOut reports whether generic extension property x's
@@ -1156,7 +1216,7 @@ func (c *Checker) starWrite(target syntax.Expr, vt types.Type) {
 	}
 	want := types.GenericType(wt.C, args)
 	if !c.subtype(vt.NonNull(), want) {
-		c.errorf(x.P, "type mismatch: inferred type is %s but %s was expected", vt, want)
+		c.errorf(x.P, "ASSIGNMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", vt, want)
 	}
 }
 
@@ -1171,7 +1231,7 @@ func (c *Checker) forIterator(s *syntax.For, t types.Type) types.Type {
 			// An extension of a nullable receiver: T?.iterator().
 			return c.forCalls(s)
 		}
-		c.errorf(s.Range.Pos(), "not nullable value required to call an 'iterator()' method on for-loop range")
+		c.errorf(s.Range.Pos(), "ITERATOR_ON_NULLABLE", "not nullable value required to call an 'iterator()' method on for-loop range")
 		return types.InvalidType
 	}
 	if t.NonNull().IsArray() {
@@ -1213,6 +1273,9 @@ func (c *Checker) forIterator(s *syntax.For, t types.Type) types.Type {
 		// Int: as kotlinc's nextInt(), the element is no platform type.
 		elem = elem.Flex()
 	}
+	c.noteOperator(t.NonNull(), "iterator", iter)
+	c.noteOperator(it, "hasNext", hasNext)
+	c.noteOperator(it, "next", next)
 	for _, f := range []*types.FunSym{iter, hasNext, next} {
 		if f != nil {
 			c.suspendCall(s.Range.Pos(), f)
@@ -1241,7 +1304,7 @@ func (c *Checker) forCalls(s *syntax.For) types.Type {
 	p, t := s.Range.Pos(), s.Range.Type()
 	none := &syntax.Call{}
 	if !c.hasFun(t, "iterator", none) {
-		c.errorf(p, "for-loop range must have an 'iterator()' method")
+		c.errorf(p, "ITERATOR_MISSING", "for-loop range must have an 'iterator()' method")
 		return types.InvalidType
 	}
 	iter, it := c.opCall(p, checked(s.Range, t), "iterator", nil, noWant)
@@ -1250,7 +1313,11 @@ func (c *Checker) forCalls(s *syntax.For) types.Type {
 	}
 	iv := c.temp(p, "iterator", iter, it)
 	if !c.hasFun(it, "hasNext", none) || !c.hasFun(it, "next", none) {
-		c.errorf(p, "the iterator of the for-loop range has no 'hasNext()' or 'next()' method")
+		name := "HAS_NEXT_MISSING"
+		if c.hasFun(it, "hasNext", none) {
+			name = "NEXT_MISSING"
+		}
+		c.errorf(p, name, "the iterator of the for-loop range has no 'hasNext()' or 'next()' method")
 		return types.InvalidType
 	}
 	hasNext, ht := c.opCall(p, tempRef(iv, p), "hasNext", nil, noWant)
@@ -1259,7 +1326,7 @@ func (c *Checker) forCalls(s *syntax.For) types.Type {
 		return types.InvalidType
 	}
 	if ht.Flex() != types.BoolType {
-		c.errorf(p, "the iterator of the for-loop range has no 'hasNext()' or 'next()' method")
+		c.errorf(p, "HAS_NEXT_FUNCTION_TYPE_MISMATCH", "the iterator of the for-loop range has no 'hasNext()' or 'next()' method")
 		return types.InvalidType
 	}
 	s.IterVar, s.HasNextX, s.NextX = iv, hasNext, next
@@ -1455,7 +1522,7 @@ func (c *Checker) assign(s *syntax.Assign) {
 	if s.Op == syntax.ASSIGN {
 		n := len(c.errs)
 		vt := c.value(s.Value, tt)
-		c.assignable(vt, tt, syntax.StartPos(s.Value))
+		c.assignableExpr(vt, tt, s.Value, syntax.StartPos(s.Value), "ASSIGNMENT_TYPE_MISMATCH")
 		if id, ok := s.Value.(*syntax.Ident); len(c.errs) == n && !(ok && strings.HasPrefix(id.Name, "$p")) {
 			// Not a property reference's set, which is mutable still,
 			// as kotlinc's: Klass<*>::mutableProperty.
@@ -1512,13 +1579,21 @@ func (c *Checker) assign(s *syntax.Assign) {
 		if kt, ok := c.loopKept[v]; v != nil && ok && len(c.errs) == n {
 			// A loop around kept v smart cast to kt for its whole body.
 			if t := c.scope.narrowed(v); t != kt {
-				c.errorf(s.P, "smart cast to '%s' is impossible, because '%s' is a local variable that the loop changes to %s", kt, v.Name, t)
+				c.errorf(s.P, "UNRESOLVED_REFERENCE", "smart cast to '%s' is impossible, because '%s' is a local variable that the loop changes to %s", kt, v.Name, t)
 			}
 		}
 		return
 	}
+	// x op= v on a local var x that a smart cast narrows reads x with it:
+	// x.plusAssign(v) for a MutableList? known not to be null.
+	var recv syntax.Expr
+	if v != nil && rt != tt {
+		id := &syntax.Ident{Name: v.Name}
+		id.P = s.Target.Pos()
+		recv = checked(id, c.expr(id, noWant))
+		rt = recv.Type()
+	}
 	if v != nil {
-		defer c.reset([]*types.VarSym{v})
 		c.assignedNested(v, v.Type)
 		c.assignChecked(s, v.Type)
 	}
@@ -1533,21 +1608,26 @@ func (c *Checker) assign(s *syntax.Assign) {
 		if v != nil {
 			want = v.Type
 		}
-		c.compoundOp(s, tt, want, mutable)
+		if !c.compoundOp(s, tt, want, mutable, recv, rt) && v != nil {
+			c.reset([]*types.VarSym{v})
+		}
 		return
+	}
+	if v != nil {
+		defer c.reset([]*types.VarSym{v})
 	}
 	if c.opProperty(s.Target, tt, opNames[s.Op], s.Value) {
 		// An extension property plusAssign of a function type isn't an
 		// operator, though x.plusAssign(v) invokes it.
 		if mutable {
-			c.errorf(s.P, "assignment operators ambiguity: '%s' and '%s' both apply", opNames[s.Op], opNames[arithOf(s.Op)])
+			c.errorf(s.P, "ASSIGN_OPERATOR_AMBIGUITY", "assignment operators ambiguity: '%s' and '%s' both apply", opNames[s.Op], opNames[arithOf(s.Op)])
 		} else {
-			c.errorf(s.P, "property '%s' cannot be used as operator", opNames[s.Op])
+			c.errorf(s.P, "NOT_FUNCTION_AS_OPERATOR", "property '%s' cannot be used as operator", opNames[s.Op])
 		}
 		return
 	}
 	if notVar {
-		c.errorf(s.Target.Pos(), "variable expected")
+		c.errorf(s.Target.Pos(), "VARIABLE_EXPECTED", "variable expected")
 		return
 	}
 	s.OpType = tt
@@ -1568,9 +1648,9 @@ func (c *Checker) assign(s *syntax.Assign) {
 		// type Nothing, an out-projected property's setter, whose
 		// assignment is an error.
 	case !ok:
-		c.errorf(s.P, "operator '%s' cannot be applied to %s and %s", s.Op, tt, vt)
+		c.errorf(s.P, "NONE_APPLICABLE", "operator '%s' cannot be applied to %s and %s", s.Op, tt, vt)
 	case rt != tt.Flex():
-		c.errorf(s.Value.Pos(), "type mismatch: inferred type is %s but %s was expected", rt, tt)
+		c.errorf(s.Value.Pos(), "ASSIGNMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", rt, tt)
 	default:
 		s.OpType = op
 	}
@@ -1669,8 +1749,8 @@ func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 			// As in K2, which doesn't fix a builder's variable for the
 			// element that x[i]++ reads and writes: its get and its set
 			// aren't found.
-			c.errorf(ix.P, "unresolved reference: get")
-			c.errorf(ix.P, "unresolved reference: set")
+			c.errorf(ix.P, "UNRESOLVED_REFERENCE", "unresolved reference: get")
+			c.errorf(ix.P, "UNRESOLVED_REFERENCE", "unresolved reference: set")
 			return types.InvalidType
 		}
 		// An element of a list or a map: x.set(i, x.get(i).inc()).
@@ -1724,7 +1804,7 @@ func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 		return result(c.incDecOp(u, t, keep))
 	}
 	if t.K != types.Invalid && !t.Flex().IsNumeric() && t.Flex() != types.CharType {
-		c.errorf(u.P, "operator '%s' cannot be applied to %s", u.Op, t)
+		c.errorf(u.P, "UNRESOLVED_REFERENCE", "operator '%s' cannot be applied to %s", u.Op, t)
 		return types.InvalidType
 	}
 	return t
@@ -1774,7 +1854,7 @@ func (c *Checker) isInitialized(x *syntax.Member, r *syntax.CallableRef) types.T
 		p, recv = m.Prop, m.X
 	}
 	if p == nil || !p.Lateinit || p.Kind != types.Prop && p.Kind != types.Global {
-		c.errorf(x.P, "this declaration can only be called on a reference to a lateinit property")
+		c.errorf(x.P, "LATEINIT_INTRINSIC_CALL_ON_NON_LATEINIT", "this declaration can only be called on a reference to a lateinit property")
 		return types.InvalidType
 	}
 	// Where its backing field is: in its class, or for a top-level one
@@ -1784,13 +1864,13 @@ func (c *Checker) isInitialized(x *syntax.Member, r *syntax.CallableRef) types.T
 		inside = k == p.Owner
 	}
 	if !inside {
-		c.errorf(x.P, "backing field of 'var %s: %s' is not accessible at this point", p.Name, p.Type)
+		c.errorf(x.P, "LATEINIT_INTRINSIC_CALL_ON_NON_ACCESSIBLE_PROPERTY", "backing field of 'var %s: %s' is not accessible at this point", p.Name, p.Type)
 		return types.InvalidType
 	}
 	if fd, ok := c.fnDecl(); ok && c.inInlineFun && len(c.lambdas) == c.base && (fd.Inline || inlineAccessorDecl(fd)) {
 		// Its copies elsewhere couldn't read the field; a lambda's
 		// can, as kotlinc has it.
-		c.errorf(x.P, "this declaration cannot be used inside an inline function")
+		c.errorf(x.P, "LATEINIT_INTRINSIC_CALL_IN_INLINE_FUNCTION", "this declaration cannot be used inside an inline function")
 	}
 	x.X, x.Prop, x.Builtin = recv, p, types.IsInitialized
 	return types.BoolType
@@ -1810,7 +1890,7 @@ func (c *Checker) fnDecl() (*syntax.FunDecl, bool) {
 // replaces with a read of the field.
 func (c *Checker) lateinitIntrinsic(x *syntax.Member) {
 	if g := x.Getter; g != nil && g.Ext && g.Name == "isInitialized" && g.Facade == "kotlin/LateinitKt" {
-		c.errorf(x.P, "this declaration can only be called on a property literal (e.g. 'Foo::bar')")
+		c.errorf(x.P, "LATEINIT_INTRINSIC_CALL_ON_NON_LITERAL", "this declaration can only be called on a property literal (e.g. 'Foo::bar')")
 	}
 }
 

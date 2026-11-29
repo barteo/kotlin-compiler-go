@@ -208,14 +208,14 @@ fun readInInlined(arg: Int?) {
 fun readInCrossinline(arg: Int?) {
     var x = arg
     if (x == null) return
-    crossInlined { x.inc() } // ERROR only safe (?.) or non-null asserted
+    crossInlined { x.inc() } // ERROR smart cast to 'Int' is impossible, because 'x' is a local variable that is mutated in a capturing closure
     x = 42
 }
 
 fun readInEscaping(arg: Int?) {
     var x = arg
     if (x == null) return
-    escaping { x.inc() } // ERROR only safe (?.) or non-null asserted
+    escaping { x.inc() } // ERROR smart cast to 'Int' is impossible, because 'x' is a local variable that is mutated in a capturing closure
     x = 42
 }
 
@@ -307,7 +307,7 @@ fun assignedOtherInEscaping(x: Any) {
     escaping {
         y = 10
         y = "a"
-        y.length // ERROR unresolved reference: length
+        y.length // ERROR smart cast to 'String' is impossible, because 'y' is a local variable that is mutated in a capturing closure
     }
 }
 
@@ -336,7 +336,7 @@ fun assignedInEarlierArgument() {
 
 class VarProp(var x: Int?) {
     init {
-        if (x != null) x.inc() // ERROR only safe (?.) or non-null asserted
+        if (x != null) x.inc() // ERROR smart cast to 'Int' is impossible
     }
 }
 
@@ -347,7 +347,7 @@ class ValProp(val x: Int?) {
 }
 
 open class OpenProp(open val x: Int?) {
-    val y = if (x != null) x.inc() else 0 // ERROR only safe (?.) or non-null asserted
+    val y = if (x != null) x.inc() else 0 // ERROR smart cast to 'Int' is impossible
 }
 
 class FunProp(var f: (() -> Unit)?) {
@@ -387,5 +387,27 @@ fun propertyOfCapturedVar() {
     var b = Stable("")
     later { b = Stable("") }
     b.x as String
-    b.x.length // ERROR unresolved reference: length
+    b.x.length // ERROR smart cast to 'String' is impossible
+}
+
+// A var whose value has a lambda, as rem { } has, is as stable in a
+// lambda as any other var.
+class S { fun n() = 1 }
+
+fun <T> rem(f: () -> T): T = f()
+
+fun lambdaInValue() {
+    var s = rem { null as S? }
+    later { if (s == null) { s = S() }; s.n() }
+}
+
+fun lambdaInTypedValue() {
+    var s: S? = rem { null }
+    later { if (s != null) s.n() }
+}
+
+fun lambdaInValueAssignedAfter() {
+    var s = rem { null as S? }
+    later { if (s != null) s.n() } // ERROR only safe (?.) or non-null asserted
+    s = null
 }

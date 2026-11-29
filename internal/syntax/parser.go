@@ -27,6 +27,10 @@ type parser struct {
 	// noTrailing is set while parsing a delegate in a class header, where a
 	// brace starts the class body rather than a trailing lambda.
 	noTrailing bool
+	// ctorMods is set while parsing the modifiers of a primary
+	// constructor, which can come right before its parameters when the
+	// constructor keyword is missing: class A private (x: Int).
+	ctorMods bool
 	// typeArgs is the depth of type argument lists being parsed, in which
 	// a qualified type name goes on past newlines: List<a.b
 	// .C>.
@@ -41,6 +45,10 @@ type parser struct {
 	// suppressInvisible is set once an annotation suppresses
 	// INVISIBLE_MEMBER or INVISIBLE_REFERENCE (see File.SuppressInvisible).
 	suppressInvisible bool
+	// typeAnnotation is set while parseType reads a type's annotations,
+	// whose arguments may follow a space, as kotlinc has it (see
+	// annotation).
+	typeAnnotation bool
 	// suppressShadowed is set once an annotation suppresses
 	// RECEIVER_SHADOWED_BY_CONTEXT_PARAMETER (see File.SuppressShadowed).
 	suppressShadowed bool
@@ -268,13 +276,15 @@ func (p *parser) next() Token {
 }
 
 func (p *parser) failAt(pos Pos, format string, args ...any) {
-	p.err = &Error{File: p.file, Pos: pos, Msg: fmt.Sprintf(format, args...)}
+	msg := fmt.Sprintf(format, args...)
+	p.err = &Error{File: p.file, Pos: pos, Msg: msg, Name: ErrorName(msg)}
 	panic(bailout{})
 }
 
 // errorLater records an error that parsing goes on after.
 func (p *parser) errorLater(pos Pos, format string, args ...any) {
-	p.later = append(p.later, &Error{File: p.file, Pos: pos, Msg: fmt.Sprintf(format, args...)})
+	msg := fmt.Sprintf(format, args...)
+	p.later = append(p.later, &Error{File: p.file, Pos: pos, Msg: msg, Name: ErrorName(msg)})
 }
 
 // unsupported reports the use of a Kotlin feature kc doesn't support.
@@ -405,7 +415,7 @@ func (p *parser) modifiers() Modifiers {
 			}
 			m.Contexts, m.ContextP = p.contextParams(), t.Pos
 			p.skipNL()
-		case !declStart(p.toks[p.i+1].Kind):
+		case !declStart(p.toks[p.i+1].Kind) && !(p.ctorMods && p.toks[p.i+1].Kind == LPAREN):
 			return m
 		case m.Set(t.Text, t.Pos):
 			p.next()
@@ -436,6 +446,12 @@ func (p *parser) contextParams() []*Param {
 			}
 		}
 		m := p.modifiers()
+		// As kotlinc's parser, val or var only on a context parameter
+		// after the first: before it, context( starts a property.
+		if t := p.tok(); (t.Kind == VAL || t.Kind == VAR) && len(ps) > 0 {
+			p.next()
+			ValOnParam(t.Kind.String(), "function", t.Pos, p)
+		}
 		if !p.at(IDENT) || p.toks[p.i+1].Kind != COLON {
 			p.failAt(p.tok().Pos, "context parameters must be named: use '_' for an anonymous one, context(_: Type)")
 		}
@@ -499,7 +515,28 @@ func (p *parser) contextAnonFun() bool {
 	}
 	for j++; p.toks[j].Kind == NL; j++ {
 	}
-	return p.toks[j].Kind == FUN && p.anonFunAt(j)
+	return p.toks[j].Kind == FUN && p.anonFunAt(j) || p.anonFunAfterMods(j)
+}
+
+// anonFunAfterMods reports whether modifier keywords at i are an
+// anonymous function's, tailrec fun () {}.
+func (p *parser) anonFunAfterMods(i int) bool {
+	j := i
+	for p.toks[j].Kind == IDENT && isModifier(p.toks[j].Text) {
+		j++
+	}
+	return j > i && p.toks[j].Kind == FUN && p.anonFunAt(j)
+}
+
+// anonMods parses the modifier keywords before an anonymous function's
+// fun.
+func (p *parser) anonMods() []Mod {
+	var ms []Mod
+	for t := p.tok(); t.Kind == IDENT && isModifier(t.Text); t = p.tok() {
+		p.next()
+		ms = append(ms, Mod{Name: t.Text, P: t.Pos})
+	}
+	return ms
 }
 
 // danglingContexts reports context parameters that no declaration
@@ -875,7 +912,9 @@ func (p *parser) parseType() *TypeRef {
 	var wild Wildcards
 	var as []Annotation
 	for p.at(AT) {
+		p.typeAnnotation = true
 		a := p.annotation()
+		p.typeAnnotation = false
 		p.skipNL()
 		as = append(as, a)
 		if a.Target == "receiver" {
@@ -932,6 +971,11 @@ func (p *parser) parseType() *TypeRef {
 			p.failAt(p.tok().Pos, "expected a context parameter type")
 		}
 		for p.skipNL(); !p.at(RPAREN); p.skipNL() {
+			if t := p.tok(); t.Kind == IDENT && p.toks[p.i+1].Kind == COLON {
+				p.errorLater(t.Pos, NamedContextInTypeMsg)
+				p.next()
+				p.next()
+			}
 			ctx = append(ctx, p.parseType())
 			p.skipNL()
 			if !p.comma() {
@@ -1095,10 +1139,10 @@ func (p *parser) parseTypeArgs() []*TypeArg {
 			a.Variance = types.Star
 		default:
 			a.Variance = p.variance()
-			if t := p.tok(); t.Kind == IDENT && t.Text == "_" && !t.Quoted && a.Variance == types.Inv {
+			a.Type = p.parseType()
+			if last := p.toks[p.i-1]; a.Variance == types.Inv && UnderscoreType(a.Type, last.Kind == IDENT && last.Text == "_" && !last.Quoted) {
 				a.Underscore = true
 			}
-			a.Type = p.parseType()
 		}
 		args = append(args, a)
 		p.skipNL()
@@ -1158,6 +1202,9 @@ func (p *parser) parseTypeParams() []*TypeParam {
 		tp := &TypeParam{Variance: p.variance(), Reified: reified, Annotations: as, OnlyInput: onlyInput}
 		name := p.ident()
 		tp.P, tp.Name = name.Pos, name.Text
+		if strings.Trim(name.Text, "_") == "" && !name.Quoted {
+			p.errorLater(name.Pos, "names _, __, ___, ... are reserved in Kotlin")
+		}
 		if p.peekPastNL() == COLON {
 			p.op()
 			tp.Bounds = []*TypeRef{p.parseType()}
@@ -1363,6 +1410,11 @@ func (p *parser) parseFun() *FunDecl {
 	}
 	recv, recvAs := p.receiver(true)
 	name := p.ident()
+	if p.at(LT) && tps == nil {
+		// fun f<T>(), kotlinc's DEPRECATED_TYPE_PARAMETER_SYNTAX.
+		p.errorLater(p.tok().Pos, "type parameters must be placed before the name of the function")
+		tps = p.parseTypeParams()
+	}
 	fd := &FunDecl{P: pos, Name: name.Text, TypeParams: tps, Recv: recv, RecvAnnotations: recvAs, Params: p.params("function")}
 	// The return type can go on the next line, and its ':' too.
 	if p.peekPastNL() == COLON {
@@ -1465,7 +1517,9 @@ func (p *parser) receiver(fun bool) (*TypeRef, []Annotation) {
 	}
 	start := p.i
 	for p.at(AT) {
+		p.typeAnnotation = true
 		p.annotation() // parseType's
+		p.typeAnnotation = false
 	}
 	dot := p.receiverDot(fun)
 	p.i = start
@@ -1804,13 +1858,11 @@ func (p *parser) setter(pd *PropDecl, pos Pos, m Modifiers) *FunDecl {
 	st.External, st.ExternalP = m.External, m.ExternalP
 	p.expect(LPAREN)
 	p.skipNL()
-	var anns []Annotation
-	for p.at(AT) {
-		anns = append(anns, p.annotation())
-		p.skipNL()
-	}
+	pm := p.modifiers() // the checker reports those a setter's parameter can't have
+	NoContexts(&pm, "value parameters", p)
 	name := p.ident()
-	param := &Param{P: name.Pos, Name: name.Text, Annotations: anns}
+	param := &Param{P: name.Pos, Name: name.Text, Annotations: pm.Annotations, Vararg: pm.Vararg, Mods: pm.Written,
+		Noinline: pm.Noinline, Crossinline: pm.Crossinline}
 	if p.at(COLON) {
 		p.next()
 		param.Type = p.parseType()
@@ -1907,7 +1959,10 @@ func (p *parser) parseClass(m Modifiers) *ClassDecl {
 	// The primary constructor's modifiers, as in
 	// class A private constructor(...).
 	if t := p.tok(); t.Kind == AT || t.Kind == IDENT && t.Text != "where" {
+		start := p.i
+		p.ctorMods = true
 		cd.CtorMods = p.modifiers()
+		p.ctorMods = false
 		NoContexts(&cd.CtorMods, "primary constructors", p)
 		if t := p.tok(); t.Kind == IDENT && t.Text == "constructor" {
 			p.next()
@@ -1915,6 +1970,10 @@ func (p *parser) parseClass(m Modifiers) *ClassDecl {
 				p.failAt(p.tok().Pos, "expected '(' after 'constructor'")
 			}
 			p.skipNL()
+		} else if p.i > start && p.at(LPAREN) {
+			// class A private (x: Int), which kotlinc parses as the
+			// primary constructor (MISSING_CONSTRUCTOR_KEYWORD).
+			p.errorLater(p.toks[start].Pos, "use the 'constructor' keyword after the modifiers of the primary constructor")
 		}
 	}
 	if p.at(LPAREN) {
@@ -2229,8 +2288,14 @@ func (p *parser) annotation() Annotation {
 		last = p.toks[p.i-1]
 	}
 	// Arguments follow the name with no space between: @A(x), not @A (x),
-	// but for one on a declaration, on its line: @A (x) fun f().
-	if t := p.tok(); t.Kind == LPAREN && t.Pos.Line == last.Pos.Line && (t.Pos.Col == last.Pos.Col+utf8.RuneCountInString(last.Text) || p.declAfter(p.matching(p.i)+1)) {
+	// but for one on a declaration, on its line: @A (x) fun f(). On a
+	// type, kotlinc takes them after a space too, unless an arrow
+	// follows, which makes them a function type's parameters, or they
+	// aren't arguments, as a parenthesized function type:
+	// @A () @A () -> Unit is @A() on @A () -> Unit, and @A (() -> Unit)
+	// is @A on (() -> Unit).
+	if t := p.tok(); t.Kind == LPAREN && t.Pos.Line == last.Pos.Line && (t.Pos.Col == last.Pos.Col+utf8.RuneCountInString(last.Text) || p.declAfter(p.matching(p.i)+1) ||
+		p.typeAnnotation && p.toks[p.matching(p.i)+1].Kind != ARROW && !p.arrowIn(p.i)) {
 		end := p.matching(p.i)
 		a.Args = p.annotationArgs(p.i+1, end)
 		p.i = end + 1
@@ -2240,6 +2305,25 @@ func (p *parser) annotation() Annotation {
 	p.suppressShadowed = p.suppressShadowed || sh
 	p.suppressDSL = p.suppressDSL || dsl
 	return a
+}
+
+// arrowIn reports whether the parentheses that open at i hold an arrow
+// outside other brackets, which no argument list does: (() -> Unit).
+func (p *parser) arrowIn(i int) bool {
+	end, depth := p.matching(i), 0
+	for j := i + 1; j < end; j++ {
+		switch p.toks[j].Kind {
+		case LPAREN, LBRACK, LBRACE:
+			depth++
+		case RPAREN, RBRACK, RBRACE:
+			depth--
+		case ARROW:
+			if depth == 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // declAfter reports whether the token at i, after an annotation, starts
@@ -2279,6 +2363,8 @@ func (p *parser) annotationArgs(i, end int) []AnnotationArg {
 			switch p.toks[i].Kind {
 			case LPAREN, LBRACK, LBRACE:
 				i = p.matching(i)
+			case LT:
+				i = p.typeArgsEnd(i) // A<B, C>(x): its commas aren't the arguments'
 			}
 			i++
 		}
@@ -2287,6 +2373,28 @@ func (p *parser) annotationArgs(i, end int) []AnnotationArg {
 		i++ // the comma
 	}
 	return args
+}
+
+// typeArgsEnd returns the index of the > that closes the type arguments of
+// a call at the < at token i, or i if they aren't (see typeArgsAhead).
+func (p *parser) typeArgsEnd(i int) int {
+	saved := p.i
+	p.i = i
+	ahead := p.typeArgsAhead()
+	p.i = saved
+	if !ahead {
+		return i
+	}
+	for j, depth := i, 0; ; j++ {
+		switch p.toks[j].Kind {
+		case LT:
+			depth++
+		case GT:
+			if depth--; depth == 0 {
+				return j
+			}
+		}
+	}
 }
 
 // AnnotationArgToks returns the tokens of an annotation's argument that
@@ -2469,8 +2577,13 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 			d.Init = p.parseExpr()
 			return d
 		}
+		var tps []*TypeParam
+		if lt := p.tok(); lt.Kind == LT {
+			tps = p.parseTypeParams()
+			p.errorLater(lt.Pos, LocalTypeParamsMsg)
+		}
 		name := p.ident()
-		vs := &VarStmt{P: t.Pos, Name: name.Text, Mutable: t.Kind == VAR}
+		vs := &VarStmt{P: t.Pos, Name: name.Text, Mutable: t.Kind == VAR, TypeParams: tps}
 		if p.at(COLON) {
 			p.next()
 			p.skipNL()
@@ -2499,8 +2612,12 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 		p.next()
 		p.expect(LPAREN)
 		f := &For{P: t.Pos}
+		for p.at(AT) {
+			f.Annotations = append(f.Annotations, p.annotation()) // for (@A i in r)
+			p.skipNL()
+		}
 		if p.at(LPAREN) {
-			f.Names, f.Types = p.destructuringNames() // for ((k, v) in m)
+			f.Names, f.Types, f.Entries = p.destructuringEntries() // for ((k, v) in m)
 		} else {
 			f.Var = p.ident().Text
 			if p.at(COLON) {
@@ -2585,6 +2702,9 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 			case FUN:
 				if p.toks[j+1].Kind == INTERFACE {
 					return p.localClass(p.modifiers())
+				}
+				if p.anonFunAt(j) {
+					break // an anonymous function's: tailrec fun () {}
 				}
 				return p.localFun(p.modifiers())
 			case CLASS, INTERFACE, OBJECT:
@@ -3132,8 +3252,18 @@ func (p *parser) parsePrimary() Expr {
 			// context parameters.
 			ctx := p.contextParams()
 			p.skipNL()
+			mods := p.anonMods()
 			l := p.anonFun("")
-			l.P, l.AnonCtx = t.Pos, ctx
+			l.P, l.AnonCtx, l.AnonMods = t.Pos, ctx, mods
+			l.SuspendMod = slices.ContainsFunc(mods, func(m Mod) bool { return m.Name == "suspend" })
+			return l
+		}
+		if p.anonFunAfterMods(p.i) {
+			mods := p.anonMods()
+			l := p.anonFun("")
+			l.P, l.AnonMods = mods[0].P, mods // it starts at its modifiers
+			// As kotlinc, a suspend one's body is checked as suspend.
+			l.SuspendMod = slices.ContainsFunc(mods, func(m Mod) bool { return m.Name == "suspend" })
 			return l
 		}
 		if t.Text == "suspend" && p.toks[p.i+1].Kind == LBRACE {
@@ -3146,11 +3276,13 @@ func (p *parser) parsePrimary() Expr {
 			return l
 		}
 		p.next()
-		if t.Text != "_" || !p.at(LT) {
-			// _<T>() calls the CHECK_TYPE helper of kotlinc's tests.
+		underscore := t.Text == "_" && p.at(LT)
+		if !underscore {
 			p.underscoreRef(*t)
 		}
-		id := &Ident{Name: t.Text}
+		// _<T>() calls the CHECK_TYPE helper of kotlinc's tests, or
+		// another _ the checker reports.
+		id := &Ident{Name: t.Text, Underscore: underscore && t.Kind == IDENT && !t.Quoted}
 		id.P = t.Pos
 		return id
 	case LPAREN:
@@ -3328,7 +3460,9 @@ func (p *parser) intLit(t Token) Expr {
 	}
 	lit, ok := IntLiteral(t.Pos, t.Text, t.Kind == UNSIGNED)
 	if !ok {
-		p.failAt(t.Pos, "the value is out of range")
+		// As kotlinc, an error that leaves the code around it checked.
+		p.errorLater(t.Pos, "the value is out of range")
+		return Invalid(t.Pos)
 	}
 	return lit
 }
@@ -3484,6 +3618,10 @@ func (p *parser) parseTry() Expr {
 			as = append(as, p.annotation())
 			p.skipNL()
 		}
+		if t := p.tok(); t.Kind == VAL || t.Kind == VAR {
+			p.next()
+			p.errorLater(t.Pos, "'%s' on catch parameter is not allowed", t.Kind)
+		}
 		name := p.ident()
 		p.expect(COLON)
 		c := &Catch{P: t.Pos, Name: name.Text, Quoted: name.Quoted, Type: p.parseType(), Annotations: as}
@@ -3595,12 +3733,16 @@ func (p *parser) parseWhen() Expr {
 					}
 				}
 				br.Conds = append(br.Conds, c)
+				comma := p.tok().Pos
 				if !p.comma() {
 					break
 				}
 				p.skipNL()
 				if p.at(ARROW) {
 					break // a trailing comma
+				}
+				if n.Subject == nil {
+					p.errorLater(comma, "%s", WhenCommaMsg)
 				}
 			}
 		}
@@ -3621,11 +3763,14 @@ func (p *parser) parseWhen() Expr {
 }
 
 // Parenthesized marks x, a safe call a?.b or a?.f() or an index of one,
-// a?.b[i], as written in parentheses (see exprBase.Paren).
+// a?.b[i], as written in parentheses (see exprBase.Paren), and an
+// identifier or a member access, which a call then invokes.
 func Parenthesized(x Expr) {
 	switch x := x.(type) {
+	case *Ident:
+		x.Grouped = true
 	case *Member:
-		x.Paren, x.Written = x.Safe, false
+		x.Paren, x.Written, x.Grouped = x.Safe, false, true
 	case *Call:
 		x.Paren = true
 	case *Index:

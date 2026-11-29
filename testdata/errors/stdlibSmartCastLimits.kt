@@ -46,7 +46,7 @@ fun untrusted(o: Open, d: Data, i: Int, a: Any?, b: String?) {
     if (o == a) a.name // ERROR unresolved reference: name
     if (d == a) a.s // ERROR unresolved reference: s
     if (i == a) a.inc() // ERROR unresolved reference: inc
-    if (b == a) a.length // ERROR Any?
+    if (b == a) a.length // ERROR unresolved reference: length
 }
 
 fun oneOfSeveralIsNull(a: String?): Int = when (a) {
@@ -66,8 +66,8 @@ fun assignedAgain(start: String?) {
 fun delegatedLocal() {
     val x: Any by lazy { "" }
     if (x is String) {
-        x.length // ERROR unresolved reference: length
+        x.length // ERROR smart cast to 'String' is impossible
     }
     require(x is String)
-    x.length // ERROR unresolved reference: length
+    x.length // ERROR smart cast to 'String' is impossible
 }

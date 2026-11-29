@@ -29,9 +29,10 @@ key and detail. Flags after the mode go to the harness:
   (the first field of a TSV line; `#` starts a comment).
 - `-errors FILE` (diagnostics) writes `kc`'s errors on lines where the
   markup expects no diagnostic to a TSV file: the test, its category, the
-  file and line, and the message. It leaves out errors of a kind the
-  test's `DIAGNOSTICS` directive switches off, where `kc`'s message names
-  the kind (`check.IsNamed`).
+  file and line, the error's name and the message. It leaves out errors
+  of a kind the test's `DIAGNOSTICS` directive switches off. `bench/kotlin-tests.sh diagnostics` writes
+  it to [bench/results/diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv),
+  the backlog of errors `kotlinc` doesn't report.
 - `-marks FILE` (diagnostics) writes each diagnostic the markup expects
   to a TSV file: the test, its category, the file and line, the
   diagnostic and its severity, and `hit` if `kc` reported on its line an
@@ -67,8 +68,20 @@ key and detail. Flags after the mode go to the harness:
   on their lines, by their names.
   `bench/kotlin-tests.sh diagnostics` writes them to
   [bench/results/diagnostics-missed-warnings.tsv](../bench/results/diagnostics-missed-warnings.tsv),
-  the backlog of missed warnings. A warning's cause is *syntax-error*,
-  *module-not-compiled* or *missing-check*.
+  the backlog of missed warnings. A warning's cause is *syntax-error*
+  (in a range recovery left out), *module-not-compiled* or
+  *missing-check*.
+- `-misnamed FILE` and `-misnamed-baseline FILE` (diagnostics) do the
+  same for the expected errors `kc` doesn't report under their names on
+  their lines: each line has the test, the file and line, the
+  diagnostic, and the names of `kc`'s errors on the line (`-` for one
+  `kc` doesn't name), or `missed` if there are none. `kc` gives each
+  error the name `kotlinc` gives it, as it does its warnings, so an
+  error on the right line under another name is a different error, or
+  the right one called something else. `bench/kotlin-tests.sh
+  diagnostics` writes it to
+  [bench/results/diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv),
+  the backlog of misnamed errors.
 - `-kotlinc kotlinc -sample 100` runs a random sample with `kotlinc`
   instead of `kc` (see [Checking the harness](#checking-the-harness)).
 - `-serve=false` starts a `kc` process for each module, instead of
@@ -337,9 +350,15 @@ Kotlin 2.4.21's tests on `kc`:
 | crash | 0 | |
 
 `kc` agrees with `kotlinc` on 99% of the diagnostics tests, and reports
-21,745 of the 22,025 expected errors (98.7%) on their lines, and 3,550 of
-the 3,667 expected warnings (96.8%), with 18 warnings on lines that expect
-none. Tests with Java sources are 1,221 of the run, and 5 of the 15
+21,910 of the 22,025 expected errors (99.5%) on their lines, 20,137 of
+them (91.9%) under the names `kotlinc` gives them (the rest is the
+backlog in
+[diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
+and 3,600 of
+the 3,667 expected warnings (98.2%), with 20 warnings on lines that expect
+none. It reports 410 errors on lines that expect none, in 216 tests, all
+of which `kotlinc` rejects for another error
+([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)). Tests with Java sources are 1,221 of the run, and 5 of the 15
 that *accept invalid* code. The reports break the failures down; the
 largest groups are:
 
@@ -366,14 +385,37 @@ The diagnostics report sorts the missed errors by cause (*Missed errors
 by cause*), the first of these that applies:
 
 - *accepted*: `kc` compiled the test.
-- *syntax-error*: `kc`'s parser rejected the code. `kc` then checks
-  it as `psi`, which has `kotlinc`'s grammar, parses it, leaving out
-  only the statements, or declarations outside function bodies, that
-  have a syntax error or that it can't lower, so the errors in those
-  are missed.
+- *environment*: the test runs `kotlinc` with less of a library than the
+  harness gives `kc`, which then resolves what `kotlinc` reports
+  unresolved. With no `WITH_STDLIB`, `kotlinc` has the test
+  infrastructure's minimal standard library
+  (`libraries/stdlib/jvm-minimal-for-test`), and the error is an
+  unsigned literal (`UNSIGNED_LITERAL_WITHOUT_DECLARATIONS_ON_CLASSPATH`),
+  an `UNRESOLVED_REFERENCE` of a name that only the full standard
+  library declares at the top level (`listOf`, `println`,
+  `requireNotNull`, `map`, or `..` and `..<` of `Comparable`s), an
+  index operator only it declares (`NO_GET_METHOD`, `NO_SET_METHOD`:
+  `MutableMap.set`), or an `UNRESOLVED_IMPORT` of a package only it has
+  (`kotlin.math`). The harness reads these names from the standard
+  library's file facades' metadata. With no `FULL_JDK`, `kotlinc` has
+  the mock JDK, and the error is an `UNRESOLVED_IMPORT` of a package it
+  leaves out (`java.util.function`, `java.util.stream`, `java.time`).
+- *syntax-error*: `kc`'s parser rejected the code, and the error is in
+  code that recovery left out. `kc` checks such a file as `psi`, which
+  has `kotlinc`'s grammar, parses it, keeping what FIR keeps of the
+  broken constructs, and leaving out the statements, or declarations,
+  that it can't lower (see [psi.md](psi.md)). `kc -features` prints each
+  range it left out as a `dropped` line, which the harness reads.
 - *module-not-compiled*: the error is in a module after one that
   failed, which the harness doesn't compile.
 - *nearby*: `kc` reported an error within three lines of it, on a line
   the markup expects none on: most likely this error, at another
   position.
 - *missing-check*: none of those.
+
+Some *missing-check* errors are out of reach for the same reason: the
+harness puts a real JDK on every test's class path, so `kc` resolves the
+members a test against the mock JDK, or JDK 17, expects to be
+unresolved, such as `Method.parameters`, and names of the standard
+library that aren't top-level, such as members a lambda's `it` of an
+unresolved call would have, stay *missing-check*.

@@ -14,7 +14,7 @@ fun main() {
     pair { it } // ERROR expected 2 parameters of types Int, Int, but 0 were declared
     val d: (String) -> Int = { s: Int -> s } // ERROR expected parameter of type String
     val n = 5
-    n(1) // ERROR expression 'n' of type Int cannot be invoked as a function
+    n(1) // ERROR unresolved reference: n (of type Int, which cannot be invoked
     val f: ((Int) -> Int)? = null
     f(1) // ERROR reference has a nullable type '((Int) -> Int)?'
     val g = { x: Int -> x }
@@ -22,7 +22,7 @@ fun main() {
     g(1, 2) // ERROR no function 'invoke' takes 2 arguments
     val h: () -> Unit = { return } // ERROR 'return' is not allowed here
     while (true) {
-        run { break } // ERROR 'break' is not allowed outside a loop
+        run { break } // ERROR 'break' crosses a function boundary
     }
     val k: Int = run { "s" } // ERROR inferred type is String but Int was expected
     val p: (Int) -> Int = square // ERROR unresolved reference: square

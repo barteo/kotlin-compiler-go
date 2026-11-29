@@ -12,16 +12,37 @@ func (l *lowerer) block(n psi.NodeRef) *syntax.Block {
 		l.failAt(l.posAt(len(l.src)), "expected '{'")
 	}
 	lb, rb := child(n, psi.KindLBRACE), child(n, psi.KindRBRACE)
+	p := l.pos(lb)
 	if !lb.Valid() {
-		l.fail(n, "expected '{'")
+		// finally x: as FIR, recovering, the block of what follows,
+		// which psi starts with an empty error element.
+		if e := first(n); !l.recovering || e.NumericKind() != psi.KindERROR_ELEMENT || first(e).Valid() {
+			l.fail(n, "expected '{'")
+		}
+		p = l.pos(n)
 	}
 	end := l.pos(rb)
 	if !rb.Valid() {
 		l.missingBrace(n)
 		end = l.end(n)
 	}
-	b := &syntax.Block{P: l.pos(lb), End: end, Stmts: l.stmts(n)}
+	b := &syntax.Block{P: p, End: end}
+	b.Stmts, b.LostJump = l.stmts(n)
 	return record(l, b, n)
+}
+
+// bodyBlock lowers the BLOCK body of a function, property accessor,
+// class initializer or secondary constructor: empty if Signatures skips
+// it (SkippedBody).
+func (l *lowerer) bodyBlock(n psi.NodeRef) *syntax.Block {
+	if !l.signatures || !n.Valid() || !SkippedBody(n) {
+		return l.block(n)
+	}
+	lb, rb := child(n, psi.KindLBRACE), child(n, psi.KindRBRACE)
+	if !lb.Valid() || !rb.Valid() {
+		return l.block(n)
+	}
+	return record(l, &syntax.Block{P: l.pos(lb), End: l.pos(rb)}, n)
 }
 
 // missingBrace reports the closing brace missing at the end of n. When
@@ -35,9 +56,9 @@ func (l *lowerer) missingBrace(n psi.NodeRef) {
 	l.failAt(l.end(n), "expected '}'")
 }
 
-// stmts lowers the statements of a BLOCK.
-func (l *lowerer) stmts(n psi.NodeRef) []syntax.Stmt {
-	var out []syntax.Stmt
+// stmts lowers the statements of a BLOCK, and reports whether one left out,
+// recovering, has a jump (syntax.Block.LostJump).
+func (l *lowerer) stmts(n psi.NodeRef) (out []syntax.Stmt, lostJump bool) {
 	for _, c := range kids(n) {
 		switch c.NumericKind() {
 		case psi.KindLBRACE, psi.KindRBRACE, psi.KindSEMICOLON:
@@ -62,11 +83,30 @@ func (l *lowerer) stmts(n psi.NodeRef) []syntax.Stmt {
 			e2.Pos = l.pos(c)
 			l.errs[len(l.errs)-1] = &e2
 		}
+		l.lose(c)
+		lostJump = lostJump || hasJump(c)
 		if v := l.placeholderVar(c); v != nil {
 			out = append(out, v)
 		}
 	}
-	return out
+	return out, lostJump
+}
+
+// hasJump reports whether n is or has a return or a throw, outside of
+// lambdas and local declarations, whose jumps are their own.
+func hasJump(n psi.NodeRef) bool {
+	switch n.NumericKind() {
+	case psi.KindRETURN, psi.KindTHROW:
+		return true
+	case psi.KindLAMBDA_EXPRESSION, psi.KindFUNCTION_LITERAL, psi.KindFUN, psi.KindCLASS, psi.KindOBJECT_LITERAL, psi.KindOBJECT_DECLARATION:
+		return false
+	}
+	for _, c := range kids(n) {
+		if hasJump(c) {
+			return true
+		}
+	}
+	return false
 }
 
 // before reports whether a is before b.
@@ -289,17 +329,30 @@ func (l *lowerer) stmt1(n psi.NodeRef) syntax.Stmt {
 			l.failAt(l.end(n), "expected a name")
 		}
 		if m := child(vp, psi.KindMODIFIER_LIST); m.Valid() {
-			l.unexpected(m)
+			// Only annotations: for (@A x in xs).
+			for _, c := range kids(m) {
+				if k := c.NumericKind(); k != psi.KindANNOTATION_ENTRY && k != psi.KindANNOTATION {
+					l.unexpected(m)
+				}
+			}
+			f.Annotations = l.annotationsOf(m)
 		}
 		if d := child(vp, psi.KindDESTRUCTURING_DECLARATION); d.Valid() {
-			f.Names, f.Types = l.destructuringNames(d)
+			f.Names, f.Types, f.Entries = l.destructuringEntries(d)
 		} else {
 			f.Var = ident(child(vp, psi.KindIDENTIFIER))
 			if t := child(vp, psi.KindTYPE_REFERENCE); t.Valid() {
 				f.Type = l.typeRef(t)
 			}
 		}
-		f.Range = l.expr(exprChild(child(n, psi.KindLOOP_RANGE)))
+		if r := child(n, psi.KindLOOP_RANGE); l.recovering && (!r.Valid() || first(r).NumericKind() == psi.KindERROR_ELEMENT) {
+			// for (x) or for (x in ): as kotlinc, a range of no type,
+			// which has no iterator().
+			l.errorLater(l.pos(n), "for-loop range must have an 'iterator()' method")
+			f.Range = syntax.Invalid(l.pos(n))
+		} else {
+			f.Range = l.expr(exprChild(r))
+		}
 		f.Body = l.loopBody(n)
 		return record(l, f, n)
 	case psi.KindWHILE:
@@ -352,7 +405,15 @@ func (l *lowerer) localVar(n psi.NodeRef) *syntax.VarStmt {
 	if !name.Valid() {
 		l.failAt(l.end(kw), "expected a name")
 	}
+	var tps []*syntax.TypeParam
+	if c := child(n, psi.KindTYPE_PARAMETER_LIST); c.Valid() && !has(n, psi.KindTYPE_CONSTRAINT_LIST) {
+		tps = l.typeParams(c)
+		l.errorLater(l.pos(c), syntax.LocalTypeParamsMsg)
+	}
 	for _, k := range []psi.Kind{psi.KindTYPE_PARAMETER_LIST, psi.KindPROPERTY_ACCESSOR, psi.KindTYPE_CONSTRAINT_LIST} {
+		if k == psi.KindTYPE_PARAMETER_LIST && tps != nil {
+			continue
+		}
 		if c := child(n, k); c.Valid() {
 			l.unexpected(c)
 		}
@@ -360,7 +421,7 @@ func (l *lowerer) localVar(n psi.NodeRef) *syntax.VarStmt {
 	if c := prev(name); c.NumericKind() == psi.KindDOT {
 		l.unexpected(c)
 	}
-	vs := &syntax.VarStmt{P: l.pos(kw), Name: ident(name), Mutable: kw.NumericKind() == psi.KindVAR_KEYWORD}
+	vs := &syntax.VarStmt{P: l.pos(kw), Name: ident(name), Mutable: kw.NumericKind() == psi.KindVAR_KEYWORD, TypeParams: tps}
 	record(l, vs, n)
 	if t := child(n, psi.KindTYPE_REFERENCE); t.Valid() {
 		vs.Type = l.typeRef(t)

@@ -12,7 +12,7 @@ import (
 func init() {
 	facts.NewRecorder = func() facts.Recorder { return newRecorder() }
 	facts.Build = func(snaps []*psi.Snapshot, files []*syntax.File, provs []*lower.Provenance, rec facts.Recorder, cp *classpath.Path) any {
-		res := &Result{facts: map[ElementID]*Fact{}}
+		res := &Result{}
 		b := newBuilder(res, snaps, files, provs, rec.(*recorder))
 		b.cp = cp
 		b.build()

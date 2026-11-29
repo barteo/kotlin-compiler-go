@@ -60,7 +60,7 @@ func dropContracts(checkers []*Checker) {
 // of a local class or object.
 func (c *Checker) misplacedContracts(body *syntax.Block, exprBody syntax.Expr, imported bool) {
 	if call, ok := exprBody.(*syntax.Call); ok && c.contractCall(call, imported) {
-		c.errorf(call.Fun.Pos(), "contracts are only allowed in function body blocks")
+		c.errorf(call.Fun.Pos(), "CONTRACT_NOT_ALLOWED", "contracts are only allowed in function body blocks")
 		exprBody = nil
 		for _, a := range call.Args {
 			c.contractsIn(a, imported, false)
@@ -103,9 +103,9 @@ func (c *Checker) contractsIn(n any, imported, local bool) {
 		case *syntax.Call:
 			if c.contractCall(x, imported) {
 				if local {
-					c.errorf(x.Fun.Pos(), "contracts are not allowed for local functions")
+					c.errorf(x.Fun.Pos(), "CONTRACT_NOT_ALLOWED", "contracts are not allowed for local functions")
 				} else {
-					c.errorf(x.Fun.Pos(), "contract should be the first statement")
+					c.errorf(x.Fun.Pos(), "CONTRACT_NOT_ALLOWED", "contract should be the first statement")
 				}
 			}
 		}
@@ -212,14 +212,14 @@ func (c *Checker) dropContract(b *syntax.Block, imported bool, o contractOwner) 
 	}
 	l, ok := call.Args[0].(*syntax.Lambda)
 	if !ok || l.Anon {
-		c.errorf(call.P, "contract is not allowed here: its argument must be a lambda")
+		c.errorf(call.P, "CONTRACT_NOT_ALLOWED", "contract is not allowed here: its argument must be a lambda")
 		return nil, nil, nil, nil, nil, nil
 	}
 	c.contractDescription(call, l, o)
 	if c.file != nil && c.file.Annotated != nil {
 		syntax.Inspect(l.Body, func(n any) bool {
 			for _, a := range c.file.Annotated[n] {
-				c.errorf(a.P, "annotations are prohibited inside contracts")
+				c.errorf(a.P, "ANNOTATION_IN_CONTRACT_ERROR", "annotations are prohibited inside contracts")
 			}
 			// As kotlinc, they suppress what they name all the same.
 			if as, ok := c.file.Annotated[n]; ok {
@@ -250,6 +250,9 @@ func (c *Checker) dropContract(b *syntax.Block, imported bool, o contractOwner) 
 				conds = append(conds, c.Args[0])
 			case o.condition(m.X) && o.simpleEffect(c.Args[0]):
 				conds = append(conds, m.X)
+			case o.simpleEffect(m.X) && builderNullCheck(c.Args[0]):
+				// this != null: not a condition, but checked as one.
+				conds = append(conds, c.Args[0])
 			}
 		}
 		if ims, ok := contractImplies(c); ok {
@@ -289,7 +292,8 @@ func (c *Checker) dropContract(b *syntax.Block, imported bool, o contractOwner) 
 	return once, inPlace, atLeast, implies, calls, conds
 }
 
-// contractImplies reads returns(value) implies (p != null), (p is T) or
+// contractImplies reads returns(value), for true, false or null,
+// implies (p != null), (p is T) or
 // (p), for a Boolean p, or a conjunction of them, and returnsNotNull()
 // implies them, (x is Int && y is
 // String), each of which holds when the function returns the value.
@@ -314,13 +318,16 @@ func contractImplies(c *syntax.Call) ([]syntax.Implies, bool) {
 		}
 		im.Returns = 2
 	} else if len(ret.Args) == 1 {
-		v, ok := ret.Args[0].(*syntax.BoolLit)
-		if !ok {
+		switch v := ret.Args[0].(type) {
+		case *syntax.BoolLit:
+			im.Returns = 0
+			if v.Val {
+				im.Returns = 1
+			}
+		case *syntax.NullLit:
+			im.Returns = 3
+		default:
 			return nil, false
-		}
-		im.Returns = 0
-		if v.Val {
-			im.Returns = 1
 		}
 	}
 	var out []syntax.Implies
@@ -342,12 +349,18 @@ func contractImplies(c *syntax.Call) ([]syntax.Implies, bool) {
 }
 
 // impliedCondition reads one condition of a contract's implies, im with
-// its Returns set: p != null, p is T or p.
+// its Returns set: p != null, p == null, p is T or p.
 func impliedCondition(im syntax.Implies, cond syntax.Expr) (syntax.Implies, bool) {
 	var p syntax.Expr
 	switch x := cond.(type) {
 	case *syntax.Binary:
-		if _, null := x.Y.(*syntax.NullLit); !null || x.Op != syntax.NE && x.Op != syntax.NOT_EQ_EQ {
+		_, null := x.Y.(*syntax.NullLit)
+		switch {
+		case !null:
+			return im, false
+		case x.Op == syntax.EQ || x.Op == syntax.EQ_EQ_EQ:
+			im.Null = true // p == null
+		case x.Op != syntax.NE && x.Op != syntax.NOT_EQ_EQ:
 			return im, false
 		}
 		p = x.X
@@ -359,6 +372,14 @@ func impliedCondition(im syntax.Implies, cond syntax.Expr) (syntax.Implies, bool
 	case *syntax.Ident:
 		p, im.Holds = x, true
 	case *syntax.Unary:
+		if b, ok := x.X.(*syntax.Binary); ok && x.Op == syntax.NOT {
+			// !(p == null) is p != null.
+			if _, null := b.Y.(*syntax.NullLit); !null || b.Op != syntax.EQ && b.Op != syntax.EQ_EQ_EQ {
+				return im, false
+			}
+			p = b.X
+			break
+		}
 		id, ok := x.X.(*syntax.Ident)
 		if x.Op != syntax.NOT || !ok {
 			return im, false
@@ -383,7 +404,7 @@ func impliedCondition(im syntax.Implies, cond syntax.Expr) (syntax.Implies, bool
 // symbol, once its parameters are declared.
 func (c *Checker) contractEffects(d *syntax.FunDecl, sym *types.FunSym) {
 	for _, im := range d.Implies {
-		e := types.Effect{Returns: im.Returns, Param: -2, Holds: im.Holds, Negated: im.Negated}
+		e := types.Effect{Returns: im.Returns, Param: -2, Holds: im.Holds, Negated: im.Negated, Null: im.Null}
 		if im.Param == "this" {
 			if d.Recv != nil {
 				e.Param = -1
@@ -470,6 +491,11 @@ func (c *Checker) contractCondWarnings(x syntax.Expr, env map[string]types.Type,
 			_, rf := c.contractCondWarnings(x.Y, with(env, lf), sym)
 			return nil, with(lf, rf)
 		case syntax.EQ, syntax.NE, syntax.EQ_EQ_EQ, syntax.NOT_EQ_EQ:
+			if builderNullCheck(x) {
+				// The builder, never null.
+				c.warnf(x.X.Pos(), "SENSELESS_COMPARISON", "condition is always '%v'", x.Op == syntax.NE || x.Op == syntax.NOT_EQ_EQ)
+				return nil, nil
+			}
 			id, ok := x.X.(*syntax.Ident)
 			if _, null := x.Y.(*syntax.NullLit); !ok || !null {
 				return nil, nil
@@ -520,6 +546,24 @@ func (c *Checker) contractCondWarnings(x syntax.Expr, env map[string]types.Type,
 	return nil, nil
 }
 
+// builderNullCheck reports whether x compares an unlabeled this with
+// null in a contract: this is the ContractBuilder there, which kotlinc
+// reports the comparison of as senseless.
+func builderNullCheck(x syntax.Expr) bool {
+	b, ok := x.(*syntax.Binary)
+	if !ok {
+		return false
+	}
+	switch b.Op {
+	case syntax.EQ, syntax.NE, syntax.EQ_EQ_EQ, syntax.NOT_EQ_EQ:
+	default:
+		return false
+	}
+	th, ok := b.X.(*syntax.This)
+	_, null := b.Y.(*syntax.NullLit)
+	return ok && null && th.Label == ""
+}
+
 // contractOwner is the function, or property accessor, a contract
 // describes.
 type contractOwner struct {
@@ -538,7 +582,7 @@ type contractOwner struct {
 // checks, comparisons with null, !, && and ||.
 func (c *Checker) contractDescription(call *syntax.Call, l *syntax.Lambda, o contractOwner) {
 	if len(l.Body.Stmts) == 0 {
-		c.errorf(call.P, "error in contract description: the contract is empty")
+		c.errorf(call.P, "ERROR_IN_CONTRACT_DESCRIPTION", "error in contract description: the contract is empty")
 		return
 	}
 	for _, s := range l.Body.Stmts {
@@ -548,6 +592,11 @@ func (c *Checker) contractDescription(call *syntax.Call, l *syntax.Lambda, o con
 			x = s.X
 		case syntax.Expr:
 			x = s
+		}
+		if p, ok := o.contextCallsInPlace(x); ok {
+			// As kotlinc, at the contract call.
+			c.errorf(call.P, "ERROR_IN_CONTRACT_DESCRIPTION", "error in contract description: callsInPlace contract cannot be applied to context parameter '%s' because context arguments can never be lambdas", p)
+			continue
 		}
 		if x == nil || !o.effect(x) {
 			p := l.P
@@ -566,9 +615,31 @@ func (c *Checker) contractDescription(call *syntax.Call, l *syntax.Lambda, o con
 			if x != nil {
 				p = x.Pos()
 			}
-			c.errorf(p, "error in contract description: not an effect that a contract can declare")
+			c.errorf(p, "ERROR_IN_CONTRACT_DESCRIPTION", "error in contract description: not an effect that a contract can declare")
 		}
 	}
+}
+
+// contextCallsInPlace returns the name of the context parameter x is a
+// callsInPlace of, if it is one.
+func (o contractOwner) contextCallsInPlace(x syntax.Expr) (string, bool) {
+	call, ok := x.(*syntax.Call)
+	if !ok || len(call.Args) == 0 {
+		return "", false
+	}
+	if f, ok := call.Fun.(*syntax.Ident); !ok || f.Name != "callsInPlace" {
+		return "", false
+	}
+	id, ok := call.Args[0].(*syntax.Ident)
+	if !ok {
+		return "", false
+	}
+	for _, p := range o.contexts {
+		if p.Name == id.Name {
+			return id.Name, true
+		}
+	}
+	return "", false
 }
 
 // effect says whether x declares an effect.

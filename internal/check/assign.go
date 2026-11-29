@@ -117,6 +117,12 @@ type assignment struct {
 	// class's interface delegation kotlinc doesn't report.
 	delegated map[*types.VarSym]bool
 	inSupers  bool // walking the class's superclass call and delegates
+	// objectSuper is set while walking an object's superclass call, whose
+	// bare-name reads of the object's properties are reported as kotlinc
+	// does (INSTANCE_ACCESS_BEFORE_SUPER_CALL, by selfCalls), not as reads
+	// of uninitialized variables. A qualified Obj.x still is one.
+	objectSuper bool
+	bareMember  bool // walking a bare name's member expansion in objectSuper
 	// consts are those of inited that are const, which only another
 	// const's initializer (constInit) can read before they are assigned.
 	consts    map[*types.VarSym]bool
@@ -124,6 +130,10 @@ type assignment struct {
 	// inPlaceLambdas are those of the lambdas the code is in that a
 	// contract says are called in place, though maybe not once.
 	inPlaceLambdas int
+	// calledInPlace counts the lambdas the code is in that a contract
+	// says are called in place, inlined or not: a val they assign is
+	// reassigned, not captured, to kotlinc.
+	calledInPlace int
 	// concurrent counts, for the vals that more than one lambda of a
 	// call assigns, each called once, the walks of those lambdas the
 	// code is in: as K2 has it, they may run in either order, so each
@@ -157,6 +167,49 @@ type assignment struct {
 	// lateRead are those it may read before assigning them, and
 	// lateOther those it assigns in a lambda or a local class.
 	lateinit, lateRead, lateOther map[*types.VarSym]bool
+}
+
+// postponedArg is a call's lambda argument k, analyzed after the
+// call's other arguments, with the state before it.
+type postponedArg struct {
+	k      int
+	l      *syntax.Lambda
+	before *daState
+}
+
+// laterArgs reports whether args, a call's arguments after a lambda's,
+// have one that isn't a lambda, which the lambda is analyzed after.
+func laterArgs(args []syntax.Expr) bool {
+	for _, arg := range args {
+		if _, ok := arg.(*syntax.Lambda); !ok {
+			return true
+		}
+	}
+	return false
+}
+
+// lambdaArg walks lambda l, call x's argument k, that x doesn't call
+// exactly once.
+func (a *assignment) lambdaArg(x *syntax.Call, k int, l *syntax.Lambda, s *daState) {
+	if l.InPlace {
+		a.calledInPlace++
+		defer func() { a.calledInPlace-- }()
+	}
+	if x.Sym != nil && (isInlineFun(x.Sym) || x.Sym.Declared != nil) {
+		a.inlined++
+		if l.InPlace {
+			a.inPlaceLambdas++
+		}
+		a.expr(l, s)
+		if l.InPlace {
+			a.inPlaceLambdas--
+		}
+		a.inlined--
+		a.atLeastOnce(x, k, s)
+		return
+	}
+	a.expr(l, s)
+	a.atLeastOnce(x, k, s)
 }
 
 // daOnce records the states at the returns from a lambda that its
@@ -421,11 +474,11 @@ func (c *Checker) classAssignment(d *syntax.ClassDecl) {
 				// field, unless it has an initializer that what else
 				// the property has keeps from being its own.
 				if bf.Init == nil && pd.Getter == nil && pd.Setter == nil {
-					c.errorf(bf.P, "an explicit backing field must be initialized")
+					c.errorf(bf.P, "EXPLICIT_FIELD_MUST_BE_INITIALIZED", "an explicit backing field must be initialized")
 				}
 				continue
 			}
-			c.errorf(pd.P, "property must be initialized or be abstract")
+			c.errorf(pd.P, "MUST_BE_INITIALIZED_OR_BE_ABSTRACT", "property must be initialized or be abstract")
 		}
 	}
 	for _, pd := range lates {
@@ -490,7 +543,7 @@ func (a *assignment) trackInits(decls []syntax.Decl) {
 				a.delegated = map[*types.VarSym]bool{}
 			}
 			a.delegated[v] = true
-		case pd.Init == nil || pd.Getter != nil || pd.Field != nil:
+		case pd.Init == nil || pd.Field != nil:
 			continue
 		}
 		if v == nil || v.Deferred {
@@ -524,7 +577,7 @@ func (a *assignment) inits(decls []syntax.Decl, s *daState) {
 				// that it be initialized.
 				s.def[m.Sym] = true
 			}
-			if m.Init == nil || m.Getter != nil {
+			if m.Init == nil {
 				continue
 			}
 			a.constInit = m.Const
@@ -559,7 +612,7 @@ func (a *assignment) read(v *types.VarSym, p syntax.Pos, s *daState) {
 		}
 		return
 	}
-	if v == nil || !a.tracked(v) || s.def[v] || a.quiet > 0 || a.reported[p] || a.foreign > 0 {
+	if v == nil || !a.tracked(v) || s.def[v] || a.quiet > 0 || a.reported[p] || a.foreign > 0 || a.bareMember {
 		return // in dead code too, as kotlinc
 	}
 	if (v.Kind == types.Prop || v.Kind == types.Global) && a.lambdas > 0 {
@@ -569,7 +622,7 @@ func (a *assignment) read(v *types.VarSym, p syntax.Pos, s *daState) {
 		return
 	}
 	a.reported[p] = true
-	a.c.errorf(p, "variable '%s' must be initialized", v.Name)
+	a.c.errorf(p, "UNINITIALIZED_VARIABLE", "variable '%s' must be initialized", v.Name)
 }
 
 // assign records an assignment of v.
@@ -585,7 +638,7 @@ func (a *assignment) assign(v *types.VarSym, p syntax.Pos, s *daState) {
 	}
 	if a.foreign > 0 {
 		if !v.Mutable && v.Kind == types.Local && a.lambdas > a.depth[v] && a.quiet == 0 && !s.dead {
-			a.c.errorf(p, "captured values cannot be initialized because of possible reassignments")
+			a.c.errorf(p, "CAPTURED_VAL_INITIALIZATION", "captured values cannot be initialized because of possible reassignments")
 		}
 		return
 	}
@@ -594,20 +647,24 @@ func (a *assignment) assign(v *types.VarSym, p syntax.Pos, s *daState) {
 	case s.dead:
 		// Code no path reaches, which kotlinc checks too.
 		if !v.Mutable && s.maybe[v] && a.lambdas <= a.depth[v] {
-			a.c.errorf(p, "val cannot be reassigned")
+			a.c.errorf(p, "VAL_REASSIGNMENT", "val cannot be reassigned")
 		}
 	case !v.Mutable && a.concurrent[v] > 0 && v.Kind == types.Prop:
-		a.c.errorf(p, "initialization of captured member values is prohibited because of possible reassignments")
+		a.c.errorf(p, "CAPTURED_MEMBER_VAL_INITIALIZATION", "initialization of captured member values is prohibited because of possible reassignments")
 	case !v.Mutable && a.concurrent[v] > 0:
-		a.c.errorf(p, "captured values cannot be initialized because of possible reassignments")
+		a.c.errorf(p, "CAPTURED_VAL_INITIALIZATION", "captured values cannot be initialized because of possible reassignments")
+	case !v.Mutable && a.lambdas > a.depth[v] && a.lambdas-a.depth[v] <= a.calledInPlace:
+		// In lambdas a contract says are called in place, but maybe more
+		// than once, kotlinc reports the val as reassigned.
+		a.c.errorf(p, "VAL_REASSIGNMENT", "val cannot be reassigned")
 	case !v.Mutable && a.lambdas > a.depth[v]:
-		a.c.errorf(p, "captured values cannot be initialized because of possible reassignments")
+		a.c.errorf(p, "CAPTURED_VAL_INITIALIZATION", "captured values cannot be initialized because of possible reassignments")
 	case !v.Mutable && v.Kind == types.Prop && a.notInlined():
 		// The lambda's contract says it runs once, but in its own
 		// method, which can't assign the class's final field.
-		a.c.errorf(p, "initialization of captured member values must be inlined")
+		a.c.errorf(p, "NON_INLINE_MEMBER_VAL_INITIALIZATION", "initialization of captured member values must be inlined")
 	case !v.Mutable && s.maybe[v]:
-		a.c.errorf(p, "val cannot be reassigned")
+		a.c.errorf(p, "VAL_REASSIGNMENT", "val cannot be reassigned")
 	}
 	if !v.Mutable && v.Kind == types.Local {
 		for _, o := range a.once {
@@ -804,15 +861,20 @@ func (a *assignment) expr(x syntax.Expr, s *daState) {
 	case nil:
 		return
 	case *syntax.Ident:
-		if a.comp != nil && (x.Object == a.comp || x.Sym != nil && x.Sym.Kind == types.Prop && x.Sym.Owner == a.comp && !x.Sym.Const) {
+		if a.comp != nil && (x.Object == a.comp || x.Sym != nil && x.Sym.Kind == types.Prop && x.Sym.Owner == a.comp) {
 			a.companion(x.P)
 		}
 		if x.Sym == nil && x.Member != nil {
+			bare := a.bareMember
+			a.bareMember = a.objectSuper
 			a.expr(x.Member, s) // a member of an outer class or an object
+			a.bareMember = bare
 			break
 		}
 		a.entry(x.Sym, x.P)
-		a.read(x.Sym, x.P, s)
+		if !a.objectSuper {
+			a.read(x.Sym, x.P, s)
+		}
 	case *syntax.StringLit:
 		for _, p := range x.Parts {
 			a.expr(p.X, s)
@@ -847,7 +909,16 @@ func (a *assignment) expr(x syntax.Expr, s *daState) {
 		a.expr(x.X, s)
 	case *syntax.Member:
 		if x.Prop != nil && x.Prop.Const {
-			break // inlined
+			// Inlined, but kotlinc still reports the enum's companion
+			// as uninitialized, whose constant it is.
+			if a.comp != nil {
+				if id, ok := x.X.(*syntax.Ident); ok && id.Object == a.comp {
+					a.companion(id.P)
+				} else if x.Object == a.comp || x.Prop.Owner == a.comp {
+					a.companion(x.P)
+				}
+			}
+			break
 		}
 		if a.comp != nil && x.Object == a.comp {
 			a.companion(x.P)
@@ -889,6 +960,7 @@ func (a *assignment) expr(x syntax.Expr, s *daState) {
 			as = s.clone() // the arguments don't run on null
 		}
 		concurrent := a.concurrentVals(x)
+		var postponed []postponedArg
 		// What one of the lambdas called once assigns isn't assigned in
 		// the others, which may run first.
 		var assigned []*types.VarSym
@@ -921,22 +993,37 @@ func (a *assignment) expr(x syntax.Expr, s *daState) {
 				}
 				continue
 			}
-			if l, ok := arg.(*syntax.Lambda); ok && x.Sym != nil && (isInlineFun(x.Sym) || x.Sym.Declared != nil) {
-				a.inlined++
-				if l.InPlace {
-					a.inPlaceLambdas++
-				}
-				a.expr(arg, as)
-				if l.InPlace {
-					a.inPlaceLambdas--
-				}
-				a.inlined--
-				a.atLeastOnce(x, k, as)
+			if l, ok := arg.(*syntax.Lambda); ok && !laterArgs(x.Args[k+1:]) {
+				a.lambdaArg(x, k, l, as)
+				continue
+			}
+			if l, ok := arg.(*syntax.Lambda); ok {
+				// As in K2, a lambda is analyzed after the call's other
+				// arguments, which may assign what it reads: f({ x.length
+				// }, if (b) { x = ""; "" } else { x = ""; "" }). Not a
+				// val that a lambda that isn't inlined reads, which it
+				// may read once the call has it, wherever it runs.
+				postponed = append(postponed, postponedArg{k, l, as.clone()})
 				continue
 			}
 			a.expr(arg, as)
-			if _, ok := arg.(*syntax.Lambda); ok {
-				a.atLeastOnce(x, k, as)
+		}
+		for _, p := range postponed {
+			st := as.clone()
+			if !p.l.Inline && !p.l.InlineArg {
+				for v := range st.def {
+					if !v.Mutable && !p.before.def[v] {
+						delete(st.def, v)
+					}
+				}
+			}
+			base := maps.Clone(st.def)
+			a.lambdaArg(x, p.k, p.l, st)
+			as.mergeMaybe(st)
+			for v := range st.def {
+				if !base[v] {
+					as.def[v] = true
+				}
 			}
 		}
 		if as != s {
@@ -1148,9 +1235,11 @@ func (a *assignment) supers(d *syntax.ClassDecl, s *daState) {
 		a.inSupers = false
 	}
 	if call != nil {
+		a.objectSuper = d.Object
 		for _, arg := range call.Args {
 			a.expr(arg, s)
 		}
+		a.objectSuper = false
 	}
 }
 
@@ -1196,7 +1285,7 @@ func (a *assignment) entry(v *types.VarSym, p syntax.Pos) {
 	if v == nil || !a.entries[v] || a.quiet > 0 || a.lambdas > a.inlined {
 		return
 	}
-	a.c.errorf(p, "enum entry '%s' is uninitialized here", v.Name)
+	a.c.errorf(p, "UNINITIALIZED_ENUM_ENTRY", "enum entry '%s' is uninitialized here", v.Name)
 }
 
 // companion reports an access of the enum's companion object in its
@@ -1205,7 +1294,7 @@ func (a *assignment) companion(p syntax.Pos) {
 	if a.quiet > 0 || a.lambdas > a.inPlaceLambdas || a.libOnce > 0 {
 		return
 	}
-	a.c.errorf(p, "companion object of enum class '%s' is uninitialized here", a.comp.Outer.Name)
+	a.c.errorf(p, "UNINITIALIZED_ENUM_COMPANION", "companion object of enum class '%s' is uninitialized here", a.comp.Outer.Name)
 }
 
 // getterField reports whether property d's getter uses its backing field.

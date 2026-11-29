@@ -29,16 +29,24 @@ import (
 // public-API inline function's uses are checked by publicInline
 // (NON_PUBLIC_CALL_FROM_PUBLIC_INLINE), which kotlinc reports instead of
 // the last two.
+//
+// An inline function of a local class or an object expression, even a
+// private one, isn't private to K2 either, but only its uses of a private
+// class's members are checked.
 func (c *Checker) lessVisibleInline(d *syntax.FunDecl, cls *types.ClassSym) {
-	if d.Sym == nil || effectivelyPrivate(d.Visibility, cls) {
+	if d.Sym == nil {
 		return
 	}
+	local := false
 	for k := cls; k != nil; k = k.Outer {
 		if k.Local || k.Anonymous {
-			return
+			local = true
 		}
 	}
-	publicAPI := publicAPIInline(d, cls)
+	if !local && effectivelyPrivate(d.Visibility, cls) {
+		return
+	}
+	publicAPI := !local && publicAPIInline(d, cls)
 	level := "internal"
 	if publicAPI {
 		level = "public"
@@ -58,7 +66,7 @@ func (c *Checker) lessVisibleInline(d *syntax.FunDecl, cls *types.ClassSym) {
 		return true
 	})
 	reported := map[syntax.Pos]map[string]bool{}
-	report := func(p syntax.Pos, format string, args ...any) {
+	report := func(p syntax.Pos, name, format string, args ...any) {
 		msg := fmt.Sprintf(format, args...)
 		if reported[p][msg] {
 			return
@@ -67,7 +75,7 @@ func (c *Checker) lessVisibleInline(d *syntax.FunDecl, cls *types.ClassSym) {
 			reported[p] = map[string]bool{}
 		}
 		reported[p][msg] = true
-		c.errorf(p, "%s", msg)
+		c.errorf(p, name, "%s", msg)
 	}
 	// lessVisible returns how type t, or a type among its arguments, is
 	// less visible than d, and that type, or "".
@@ -92,19 +100,22 @@ func (c *Checker) lessVisibleInline(d *syntax.FunDecl, cls *types.ClassSym) {
 		return "", t
 	}
 	access := func(p syntax.Pos, t types.Type) {
+		if local {
+			return
+		}
 		if why, u := lessVisible(t); why != "" {
-			report(p, "'%s' type '%s' is accessed from '%s' inline declaration", why, u, level)
+			report(p, "LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR", "'%s' type '%s' is accessed from '%s' inline declaration", why, u, level)
 		}
 	}
 	// signature checks the use at p of a declaration named what, with the
 	// types ts in its signature.
 	signature := func(p syntax.Pos, what string, ts ...types.Type) {
-		if publicAPI {
+		if publicAPI || local {
 			return
 		}
 		for _, t := range ts {
 			if why, u := lessVisible(t); why != "" {
-				report(p, "the signature of '%s' contains '%s' type '%s', but is accessed from '%s' inline declaration", what, why, u, level)
+				report(p, "LESS_VISIBLE_TYPE_IN_INLINE_ACCESSED_SIGNATURE_ERROR", "the signature of '%s' contains '%s' type '%s', but is accessed from '%s' inline declaration", what, why, u, level)
 			}
 		}
 	}
@@ -112,7 +123,7 @@ func (c *Checker) lessVisibleInline(d *syntax.FunDecl, cls *types.ClassSym) {
 		if publicAPI || owner == nil || !privateClassMember(owner) {
 			return
 		}
-		report(p, "non-private inline function '%s' cannot access members of private class '%s'", funText(d.Sym), what)
+		report(p, "PRIVATE_CLASS_MEMBER_FROM_INLINE", "non-private inline function '%s' cannot access members of private class '%s'", funText(d.Sym), what)
 	}
 	ownerType := func(owner *types.ClassSym, static bool) []types.Type {
 		if owner == nil || static {

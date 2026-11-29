@@ -31,7 +31,19 @@ type tvar struct {
 	lower []types.Type
 	upper []types.Type
 	lits  []*syntax.IntLit // integer literals passed for the variable: Int, or Long if needed
-	fixed bool
+	// args are the arguments passed for a parameter of the variable's
+	// type itself, as e of fun <E : B> f(e: E): one whose type isn't
+	// within the bound is K2's ARGUMENT_TYPE_MISMATCH.
+	args []syntax.Expr
+	// coercedUnits counts the lower bounds Unit that empty lambdas gave,
+	// which aren't input types (see onlyInputOK).
+	coercedUnits int
+	// inCapt are the lower bounds that are only the types of arguments
+	// with an in projection among their type arguments, Inv<in Number>
+	// for T of contains(element: T): in K2 the argument's type is
+	// captured, which is never what the call infers (see onlyInputOK).
+	inCapt []types.Type
+	fixed  bool
 	// star is set when the variable stands for a captured star
 	// projection, as T in KClass<T>.java for a KClass<*>: without other
 	// bounds, it is its declared bound.
@@ -52,6 +64,12 @@ type tvar struct {
 	// fixed to it, which Subst approximates as Kotlin does, out Int in
 	// an invariant argument and Int at the top level (V is Inv if none).
 	capt types.Arg
+	// captures counts the projections of arguments' types the variable
+	// is equal to at the top level of a parameter's type, as T of
+	// MutableList<T> for a MutableList<out Number>: each is a capture of
+	// its own, so a second one, even of the same value's type, is
+	// another type that the variable can't be equal to as well.
+	captures int
 	// invRet is set when the variable is in an invariant or contravariant
 	// position of its call's result type, as T of Bar<T>, where K2 infers
 	// it from a T <: V? as T rather than T & Any.
@@ -68,6 +86,16 @@ type tvar struct {
 	// call's own type parameters, R <: T of <T : A, R : T>: a variable
 	// with no other constraints can't be inferred, as K2 has it.
 	declUp []types.Type
+	// uninferred is set when the variable was fixed without a value, as
+	// its call's error: a bound that is it says nothing of another
+	// variable, which can't be inferred either, as K of id(materialize())
+	// (see fix).
+	uninferred bool
+	// tailLow are the variables that a lambda's result variable has as
+	// lower bounds from the last expression of its body, checked before
+	// the variable's expected type was known: T of materializeNumber() in
+	// run { materializeNumber() } (see dropTailLowers).
+	tailLow []types.Type
 	// wantUp are the upper bounds added from the type expected of the
 	// call, T <: String of val s: String = run { }, which a lambda's
 	// result that contradicts them is reported against (see
@@ -112,9 +140,11 @@ type tvar struct {
 	strictArg []types.Type
 }
 
+// inferError is an error of inference, which kotlinc names name.
 type inferError struct {
-	pos syntax.Pos
-	msg string
+	pos  syntax.Pos
+	name string
+	msg  string
 }
 
 type system struct {
@@ -155,6 +185,10 @@ type system struct {
 	// argParams is set while an argument is constrained by its
 	// parameter's type (see tvar.argUp).
 	argParams int
+	// inArgs is set while an argument whose type has an in projection
+	// among its type arguments is constrained by its parameter's type
+	// (see tvar.inCapt).
+	inArgs int
 	// strictArgs is set while an argument is constrained by a parameter's
 	// type in which explicit type arguments are not flexible (see
 	// tvar.strictArg).
@@ -258,15 +292,18 @@ func (s *system) clone() *system {
 		c.lower = append([]types.Type{}, tv.lower...)
 		c.upper = append([]types.Type{}, tv.upper...)
 		c.wantUp = slices.Clip(tv.wantUp)
+		c.tailLow = slices.Clip(tv.tailLow)
 		c.typeArgUp = slices.Clip(tv.typeArgUp)
 		c.flexLower = slices.Clip(tv.flexLower)
 		c.argUp, c.argTopUp = slices.Clip(tv.argUp), slices.Clip(tv.argTopUp)
 		c.strictArg = slices.Clip(tv.strictArg)
+		c.inCapt = slices.Clone(tv.inCapt)
 		// declUp is edited in place (see addUpper), and boundUp appended to:
 		// a clone that shared them would change the system it is a copy of.
 		c.declUp = slices.Clone(tv.declUp)
 		c.boundUp = slices.Clone(tv.boundUp)
 		c.lits = append([]*syntax.IntLit{}, tv.lits...)
+		c.args = slices.Clip(tv.args)
 		n.vars = append(n.vars, &c)
 		n.byVar[c.v] = &c
 	}
@@ -585,6 +622,15 @@ func (s *system) subArgs(sup, b types.Type) {
 				if s.nest == 0 && !ba.T.D && ta.V != types.Star && !ta.T.HasVars() {
 					tv.capt = ta
 				}
+				if s.nest == 0 && !ba.T.D && (ta.V == types.Star || !ta.T.HasVars()) {
+					if tv.captures++; tv.captures > 1 {
+						// Two captures, as of cp(a, b) for fun <T> cp(a:
+						// MutableList<T>, b: MutableList<T>) with two
+						// MutableList<out Number>s: T can't be both.
+						s.ok = false
+						return
+					}
+				}
 				switch ta.V {
 				case types.Out:
 					if s.nest == 0 && tv.v.Origin != nil {
@@ -592,8 +638,8 @@ func (s *system) subArgs(sup, b types.Type) {
 						// variable X, which K2 can't approximate, can't be
 						// inferred: capture(getOut()) for an Inv<out R>.
 						if s.c.stub(ta.T.Flex()) != nil {
-							if msg := "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."; !slices.Contains(s.errs, inferError{tv.pos, msg}) {
-								s.errs = append(s.errs, inferError{tv.pos, msg})
+							if msg := "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."; !slices.Contains(s.errs, inferError{tv.pos, "CANNOT_INFER_PARAMETER_TYPE", msg}) {
+								s.errs = append(s.errs, inferError{tv.pos, "CANNOT_INFER_PARAMETER_TYPE", msg})
 							}
 						}
 					}
@@ -681,6 +727,13 @@ func (s *system) unfixedVar(t types.Type) *tvar {
 }
 
 func (s *system) addLower(tv *tvar, t types.Type) {
+	if s.inArgs > 0 && s.nest == 0 {
+		if !slices.Contains(tv.lower, t) {
+			tv.inCapt = append(tv.inCapt, t)
+		}
+	} else {
+		tv.inCapt = slices.DeleteFunc(tv.inCapt, func(c types.Type) bool { return c == t })
+	}
 	for _, l := range tv.lower {
 		if l == t {
 			// Passed for a type that isn't flexible too.
@@ -697,6 +750,17 @@ func (s *system) addLower(tv *tvar, t types.Type) {
 	}
 	for _, u := range tv.upper {
 		s.sub(t, u)
+	}
+	if t.K == types.Class && t.HasVars() && !s.c.onlyStubs(t) {
+		// As K2's declared upper bound constraint, a proper declared
+		// bound is above a lower bound with variables in it: E of
+		// <E : Out<String>> foo(x: E) for foo(Out()) gives Out's X
+		// String.
+		for _, b := range tv.v.Bounds {
+			if !b.HasVars() && b.K == types.Class && !(b.C == types.AnyType.C && b.N) && !slices.Contains(tv.upper, b) {
+				s.sub(t, b)
+			}
+		}
 	}
 }
 
@@ -1028,6 +1092,7 @@ func (s *system) fix(tv *tvar) {
 		s.resolveForks()
 		tv = s.byVar[tv.v] // a clone's, if a branch was taken
 	}
+	s.dropTailLowers(tv)
 	// An unfixed variable below it with only integer literals passes
 	// them on, as K2 incorporates ILT <: T1 and T1 <: T: T of both(id(1),
 	// id("")) has 1 and "" below.
@@ -1043,7 +1108,20 @@ func (s *system) fix(tv *tvar) {
 	c := s.c
 	var lowers, uppers []types.Type
 	var stubs []types.Type
+	// A variable that couldn't be inferred, with the error reported, is
+	// no bound: as in K2, the others it bounds can't be inferred either,
+	// and are reported too, as each of id(id(materialize())).
+	uninferred := func(t types.Type) bool {
+		if t.K != types.TypeVar {
+			return false
+		}
+		w := s.byVar[t.Param()]
+		return w != nil && w != tv && w.uninferred
+	}
 	for _, l := range tv.lower {
+		if uninferred(l) {
+			continue
+		}
 		if l = s.apply(l); !l.HasVars() {
 			// listOf(set(key, null)) is a List<Nothing?>.
 			lowers = append(lowers, types.ApproxFlexNothing(l))
@@ -1057,6 +1135,9 @@ func (s *system) fix(tv *tvar) {
 	}
 	var upperStubs []types.Type
 	for _, u := range tv.upper {
+		if uninferred(u) {
+			continue
+		}
 		if u = s.apply(u); !u.HasVars() {
 			uppers = append(uppers, u)
 		} else if s.c.onlyStubs(u) {
@@ -1114,11 +1195,29 @@ func (s *system) fix(tv *tvar) {
 	case declOnly:
 		// Only its declared bounds: R of <T : A, R : T> in a call that
 		// gives neither.
-		s.errs = append(s.errs, inferError{tv.pos, "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."})
+		s.errs = append(s.errs, inferError{tv.pos, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."})
+		tv.uninferred = true
 	case len(lowers) > 0:
 		val = lowers[0]
 		for _, l := range lowers[1:] {
 			val = c.lub(val, l)
+		}
+		for _, l := range tv.lower {
+			// A lower bound with variables in it, of a supertype's class,
+			// takes part as that class, as in K2's common supertype:
+			// List<E> of emptyList() and MutableList<X> give List<X>,
+			// and E is then X. A platform type, (Mutable)List<X>!,
+			// takes a List<E> as it is.
+			l = s.apply(l)
+			if !l.HasVars() || l.K != types.Class || l.C == nil || s.c.onlyStubs(l) || val.K != types.Class || val.C == nil || val.C == l.C || val.P {
+				continue
+			}
+			if sup, ok := c.asSuper(val, l.C); ok {
+				if val.N {
+					sup = sup.Nullable()
+				}
+				val = sup
+			}
 		}
 		if len(tv.lits) > 0 && !litsFit(tv.lits, val) {
 			val = c.lub(val, s.litType(tv, nil))
@@ -1240,7 +1339,8 @@ func (s *system) fix(tv *tvar) {
 			val = b
 			break
 		}
-		s.errs = append(s.errs, inferError{tv.pos, "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."})
+		s.errs = append(s.errs, inferError{tv.pos, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."})
+		tv.uninferred = true
 		if s.nothingFix {
 			val = types.NothingType
 		}
@@ -1266,7 +1366,7 @@ func (s *system) fix(tv *tvar) {
 				inBounds[i] = true
 			case tv.v.Origin != nil && tv.v.Origin.Reified:
 				// An intersection is no reified type argument.
-				s.errs = append(s.errs, inferError{tv.pos, "type argument for reified type parameter '" + tv.v.Name +
+				s.errs = append(s.errs, inferError{tv.pos, "TYPE_INTERSECTION_AS_REIFIED_ERROR", "type argument for reified type parameter '" + tv.v.Name +
 					"' was inferred to the intersection of ['" + b.String() + "' & '" + val.String() + "']"})
 				inBounds[i] = true
 			default:
@@ -1283,7 +1383,7 @@ func (s *system) fix(tv *tvar) {
 		val = approxCaptures(val)
 	}
 	if !s.onlyInputOK(tv, val) {
-		s.errs = append(s.errs, inferError{tv.pos, "type inference failed. The value of the type parameter '" + tv.v.Name +
+		s.errs = append(s.errs, inferError{tv.pos, "TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR", "type inference failed. The value of the type parameter '" + tv.v.Name +
 			"' must be mentioned in input types (argument types, receiver type, or expected type). Try to specify it explicitly."})
 	}
 	tv.fixed = true
@@ -1319,14 +1419,25 @@ func (s *system) fix(tv *tvar) {
 		s.sub(val, u)
 	}
 	if tv.captBound && len(lowers) > 0 && !captured && !tv.proj && val.K != types.Nothing {
-		s.errs = append(s.errs, inferError{tv.pos, "type argument is not within its bounds: inferred type " +
+		s.errs = append(s.errs, inferError{tv.pos, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: inferred type " +
 			val.String() + " of type parameter '" + tv.v.Name + "' is not a subtype of its bound's captured type"})
 	}
 	for i, b := range tv.v.Bounds {
 		// A plugin's code isn't checked, as kotlinc's plugins write IR:
 		// serialization's passes a class's T to encodeNullableSerializableElement<T : Any>.
 		if b = s.apply(b); !captured && !tv.proj && !inBounds[i] && !c.state.plugin && !b.HasVars() && !c.subtype(val, b) {
-			s.errs = append(s.errs, inferError{tv.pos, "type argument is not within its bounds: inferred type " +
+			if len(tv.args) > 0 && !slices.ContainsFunc(tv.args, func(a syntax.Expr) bool { return a.Type().HasVars() }) {
+				// K2 infers no type from an argument outside the bound:
+				// the argument doesn't fit its parameter. Not one of a
+				// builder's variable's type, whose system kc would then
+				// fail.
+				s.errs = append(s.errs, inferError{tv.pos, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."})
+				for _, a := range tv.args {
+					s.errs = append(s.errs, inferError{a.Pos(), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is " + val.String() + ", but " + b.String() + " was expected"})
+				}
+				break
+			}
+			s.errs = append(s.errs, inferError{tv.pos, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: inferred type " +
 				val.String() + " of type parameter '" + tv.v.Name + "' is not a subtype of " + b.String()})
 		}
 	}
@@ -1513,7 +1624,7 @@ func (s *system) finish() {
 	n := 0
 	report := func() {
 		for ; n < len(s.errs); n++ {
-			s.c.errorf(s.errs[n].pos, "%s", s.errs[n].msg)
+			s.c.errorf(s.errs[n].pos, s.errs[n].name, "%s", s.errs[n].msg)
 		}
 	}
 	report()
@@ -1870,6 +1981,35 @@ func (s *system) unitBound(v types.Type) bool {
 		return false
 	}
 	return slices.ContainsFunc(tv.v.Bounds, func(b types.Type) bool { b = s.apply(b); return b.K == types.Unit && !b.N })
+}
+
+// dropTailLowers drops the lower bounds of lambda's result variable tv
+// that the last expression of its body gave (tailLow), where an upper
+// bound Unit, from the type expected of tv's call, makes the lambda one
+// coerced to Unit, and the expression's variable's declared bounds a
+// Unit can't be within. As K2 adds the last expression's type as a
+// constraint of a lambda coerced to Unit only if it is compatible, the
+// expression is then a statement, and its variable not inferred: T of
+// materializeNumber<T : Number>() in run { run { materializeNumber() } }
+// where a Unit is expected, which is that of the outer lambda coerced
+// to Unit.
+func (s *system) dropTailLowers(tv *tvar) {
+	if len(tv.tailLow) == 0 || !slices.ContainsFunc(tv.upper, func(u types.Type) bool { u = s.apply(u); return u.K == types.Unit && !u.N }) {
+		return
+	}
+	for _, l := range tv.tailLow {
+		w := s.unfixedVar(l)
+		if w == nil || w == tv || !s.boundExcludes(l, types.UnitType) {
+			continue
+		}
+		tv.lower = slices.DeleteFunc(tv.lower, func(t types.Type) bool { return s.unfixedVar(t) == w })
+		// With the Unit that the bound through tv gave it, which the
+		// bounds exclude.
+		w.upper = slices.DeleteFunc(w.upper, func(t types.Type) bool {
+			return s.unfixedVar(t) == tv || s.apply(t) == types.UnitType
+		})
+	}
+	tv.tailLow = nil
 }
 
 // boundExcludes reports whether t is an unfixed variable whose declared

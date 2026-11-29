@@ -102,6 +102,10 @@ type Options struct {
 	// compiles of the same configuration, and gives this compile those
 	// of an earlier one: see Libraries.
 	Libraries *Libraries
+	// Lost, if set, is told what recovery from syntax errors left out of
+	// each file that has them, and so wasn't checked (syntax.Lost): all
+	// of each file, if a file can't be recovered.
+	Lost func(path string, lost *syntax.Lost)
 }
 
 // parallel runs fn(i) for i in [0, n) on up to jobs goroutines.
@@ -352,6 +356,9 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		for _, e := range es {
 			early = append(early, e)
 		}
+	}
+	if opts.Lost != nil {
+		reportLost(opts.Lost, paths, srcs, files, unrecovered)
 	}
 	if unrecovered {
 		return errors.Join(early...)
@@ -869,6 +876,20 @@ func planMetro(files []*syntax.File, srcs []string, frontend string, lib *check.
 	return again, nil
 }
 
+// reportLost tells lost what recovery left out of files: all of every
+// file if one can't be recovered, as none is then checked.
+func reportLost(lost func(string, *syntax.Lost), paths, srcs []string, files []*syntax.File, unrecovered bool) {
+	for i, f := range files {
+		switch {
+		case unrecovered:
+			end := syntax.Pos{Line: strings.Count(srcs[i], "\n") + 2, Col: 1}
+			lost(paths[i], &syntax.Lost{Decls: true, Dropped: []syntax.Span{{From: syntax.Pos{Line: 1, Col: 1}, To: end}}})
+		case f.Lost != nil:
+			lost(paths[i], f.Lost)
+		}
+	}
+}
+
 // parse parses a source file with frontend. If it has syntax errors, it
 // returns all of them, as kotlinc reports them (see syntaxErrors), with
 // the file as far as parsing recovered: without the declarations and
@@ -920,9 +941,11 @@ func lowerRecovering(s *psi.Snapshot) (f *syntax.File, errs []*syntax.Error) {
 
 // checkRecovered checks files, some of which have syntax errors, errLists
 // by file, as far as the parser recovered them, and returns the syntax
-// errors, diags, with the checker's errors on the lines without one. A
-// declaration or statement with a syntax error is left out of its file,
-// so the checker's errors on its lines would be about what parsing left.
+// errors, diags, with the checker's errors but for those at or after a
+// syntax error on a line recovery left code out of: a declaration or
+// statement with a syntax error is left out of its file, so the
+// checker's errors there would be about what parsing left
+// (syntax.ErrorLines).
 // Of its warnings, added to warnings, only those are reported that what
 // is left out can't be the reason for (check.Options.Recovered): many
 // are about what isn't used, which a declaration left out may use. The
@@ -930,14 +953,13 @@ func lowerRecovering(s *psi.Snapshot) (f *syntax.File, errs []*syntax.Error) {
 // none, are reported only on lines the checker reports no error on:
 // there, the checker's is kotlinc's error.
 func checkRecovered(files []*syntax.File, errLists, softLists [][]*syntax.Error, lib *check.Library, opts Options, major uint16, diags []error, warnings *[]*syntax.Error) error {
-	syntaxLines := map[string]map[int]bool{}
+	syntaxLines := map[string]syntax.ErrorLines{}
 	for i, es := range errLists {
-		for _, e := range es {
-			if syntaxLines[files[i].Path] == nil {
-				syntaxLines[files[i].Path] = map[int]bool{}
-			}
-			syntaxLines[files[i].Path][e.Pos.Line] = true
+		ps := make([]syntax.Pos, len(es))
+		for j, e := range es {
+			ps[j] = e.Pos
 		}
+		syntaxLines[files[i].Path] = syntax.NewErrorLines(files[i], ps)
 	}
 	checked, _ := check.CheckOptions(context.Background(), files, lib, opts.Jobs, nil, check.Options{JVMTarget: major,
 		Warnings: true, Recovered: true, ExtraWarnings: opts.ExtraWarnings, ExperimentalWarnings: opts.ExperimentalWarnings})
@@ -947,7 +969,7 @@ func checkRecovered(files []*syntax.File, errLists, softLists [][]*syntax.Error,
 			*warnings = append(*warnings, e)
 			continue
 		}
-		if !syntaxLines[e.File][e.Pos.Line] {
+		if !syntaxLines[e.File].Hides(e.Pos) {
 			diags = append(diags, e)
 			if checkerLines[e.File] == nil {
 				checkerLines[e.File] = map[int]bool{}

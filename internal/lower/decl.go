@@ -151,6 +151,10 @@ func (l *lowerer) fun(n psi.NodeRef) *syntax.FunDecl {
 	for _, c := range kids(n) {
 		switch c.NumericKind() {
 		case psi.KindTYPE_PARAMETER_LIST:
+			if seenName && !tpl.Valid() {
+				// As kc's parser: fun f<T>().
+				l.errorLater(l.pos(c), "type parameters must be placed before the name of the function")
+			}
 			tpl = c
 		case psi.KindTYPE_REFERENCE:
 			switch {
@@ -169,7 +173,7 @@ func (l *lowerer) fun(n psi.NodeRef) *syntax.FunDecl {
 		case psi.KindTYPE_CONSTRAINT_LIST:
 			where = c
 		case psi.KindBLOCK:
-			fd.Body = l.block(c)
+			fd.Body = l.bodyBlock(c)
 		case psi.KindEQ:
 			fd.ExprBody = l.expr(exprAfter(n, psi.KindEQ))
 		}
@@ -180,8 +184,20 @@ func (l *lowerer) fun(n psi.NodeRef) *syntax.FunDecl {
 			l.whereClause(where, fd.TypeParams)
 		}
 	}
+	if !seenName && l.recovering && namelessFun(n) {
+		// { ... } where a declaration is expected: as FIR, a function
+		// named as a nameless object is, with no parameters.
+		fd.Name = NoNameProvided
+		return fd
+	}
 	if !seenName {
-		l.fail(child(n, psi.KindVALUE_PARAMETER_LIST), "expected a name")
+		if !l.recovering || !has(n, psi.KindVALUE_PARAMETER_LIST) {
+			l.fail(child(n, psi.KindVALUE_PARAMETER_LIST), "expected a name")
+		}
+		// fun () {} where a declaration is expected: as kotlinc, an
+		// error, and a function no name refers to.
+		fd.Name = NoNameProvided
+		l.errorLater(fd.P, "function declaration must have a name")
 	}
 	if fd.Params == nil && !has(n, psi.KindVALUE_PARAMETER_LIST) {
 		l.fail(n, "expected '('")
@@ -361,15 +377,12 @@ func (l *lowerer) accessor(pd *syntax.PropDecl, n psi.NodeRef) {
 			param.Type = l.typeRef(t)
 		}
 		if mods := child(vp, psi.KindMODIFIER_LIST); mods.Valid() {
-			for _, k := range kids(mods) {
-				if k.NumericKind() == psi.KindANNOTATION_ENTRY {
-					param.Annotations = append(param.Annotations, l.annotation(k))
-				} else if k.NumericKind() == psi.KindANNOTATION {
-					param.Annotations = append(param.Annotations, l.bracketAnnotations(k)...)
-				} else {
-					l.unexpected(k)
-				}
-			}
+			// The checker reports the modifiers a setter's parameter can't
+			// have, as kc's parser.
+			pm := l.modifiers(mods)
+			syntax.NoContexts(&pm, "value parameters", l)
+			param.Annotations, param.Vararg, param.Mods = pm.Annotations, pm.Vararg, pm.Written
+			param.Noinline, param.Crossinline = pm.Noinline, pm.Crossinline
 		}
 		fd.Params = []*syntax.Param{param}
 		if ret.Valid() {
@@ -380,7 +393,7 @@ func (l *lowerer) accessor(pd *syntax.PropDecl, n psi.NodeRef) {
 	}
 	switch {
 	case has(n, psi.KindBLOCK):
-		fd.Body = l.block(child(n, psi.KindBLOCK))
+		fd.Body = l.bodyBlock(child(n, psi.KindBLOCK))
 	case has(n, psi.KindEQ):
 		fd.ExprBody = l.expr(exprAfter(n, psi.KindEQ))
 	default:
@@ -473,9 +486,20 @@ func (l *lowerer) class(n psi.NodeRef, m syntax.Modifiers) *syntax.ClassDecl {
 	}
 	cd.TypeParams = l.typeParams(child(n, psi.KindTYPE_PARAMETER_LIST))
 	if pc := child(n, psi.KindPRIMARY_CONSTRUCTOR); pc.Valid() {
-		cd.CtorMods = l.modifiers(child(pc, psi.KindMODIFIER_LIST))
+		ml := child(pc, psi.KindMODIFIER_LIST)
+		cd.CtorMods = l.modifiers(ml)
 		syntax.NoContexts(&cd.CtorMods, "primary constructors", l)
-		if ps := child(pc, psi.KindVALUE_PARAMETER_LIST); ps.Valid() {
+		ps := child(pc, psi.KindVALUE_PARAMETER_LIST)
+		// As kc's parser: class A private (x: Int). Recovering, as FIR,
+		// class A private {} too, with a primary constructor.
+		bare := l.recovering && missingCtorKeyword(next(pc))
+		if ml.Valid() && !has(pc, psi.KindCONSTRUCTOR_KEYWORD) && (ps.Valid() || bare) {
+			l.errorLater(l.pos(ml), "use the 'constructor' keyword after the modifiers of the primary constructor")
+		}
+		if bare {
+			cd.HasPrimary, cd.WrittenPrimary = true, true
+		}
+		if ps.Valid() {
 			cd.HasPrimary, cd.WrittenPrimary = true, true
 			cd.CtorParams = l.ctorParams(ps)
 		}
@@ -713,7 +737,7 @@ func (l *lowerer) member(cd *syntax.ClassDecl, n psi.NodeRef) {
 		if !b.Valid() {
 			l.failAt(l.end(n), "expected '{'")
 		}
-		cd.Members = append(cd.Members, record(l, &syntax.InitBlock{P: l.pos(child(n, psi.KindINIT_KEYWORD)), Body: l.block(b),
+		cd.Members = append(cd.Members, record(l, &syntax.InitBlock{P: l.pos(child(n, psi.KindINIT_KEYWORD)), Body: l.bodyBlock(b),
 			Annotations: m.Annotations}, n))
 	case psi.KindCOMPANION_BLOCK:
 		pos := l.pos(n)
@@ -756,7 +780,7 @@ func (l *lowerer) secondaryCtor(n psi.NodeRef, m syntax.Modifiers) *syntax.Secon
 		}
 	}
 	if b := child(n, psi.KindBLOCK); b.Valid() {
-		sc.Body = l.block(b)
+		sc.Body = l.bodyBlock(b)
 	}
 	return sc
 }

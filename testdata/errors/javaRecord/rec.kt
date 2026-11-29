@@ -7,5 +7,5 @@ fun use(r: R<Int>, s: R<*>) {
     val c: Int = r.x()
     val d: Any? = s.x
     r.other()
-    r.other // ERROR unresolved
+    r.other // ERROR function invocation 'other()' expected
 }

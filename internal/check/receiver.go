@@ -112,7 +112,7 @@ func (c *Checker) lambdaLabels(label string) int {
 // thisExpr checks this, or this@label.
 func (c *Checker) thisExpr(x *syntax.This) types.Type {
 	if x.Label != "" && !x.Class && x.Recv == nil && c.ambiguousLabel(x.Label) {
-		c.errorf(x.P, "ambiguous label: %s", x.Label)
+		c.errorf(x.P, "AMBIGUOUS_LABEL", "ambiguous label: %s", x.Label)
 	} else if x.Label != "" && !x.Class && x.Recv == nil && c.lambdaLabels(x.Label) > 1 {
 		// this@block in lambdas of nested block { } calls: the
 		// innermost, of which kotlinc warns.
@@ -136,7 +136,7 @@ func (c *Checker) thisExpr(x *syntax.This) types.Type {
 				if c.uninferredThis == nil {
 					c.uninferredThis = map[*syntax.Lambda][]*syntax.Error{}
 				}
-				c.uninferredThis[l] = append(c.uninferredThis[l], &syntax.Error{File: c.file.Path, Pos: x.P,
+				c.uninferredThis[l] = append(c.uninferredThis[l], &syntax.Error{File: c.file.Path, Pos: x.P, Name: "CANNOT_INFER_PARAMETER_TYPE",
 					Msg: fmt.Sprintf("cannot infer type for type parameter '%s'. Specify it explicitly.", name)})
 			}
 		}
@@ -149,15 +149,20 @@ func (c *Checker) thisExpr(x *syntax.This) types.Type {
 		return t
 	}
 	if c.cls == nil {
-		if x.Label != "" {
-			c.errorf(x.P, "unresolved label: %s", x.Label)
+		if k := c.staticCls; x.Label != "" && k != nil && !k.Object && x.Label == k.DisplayName()[strings.LastIndexByte(k.DisplayName(), '.')+1:] {
+			// this@A in A's header.
+			c.errorf(x.P, "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "'this' is not defined in this context")
 			return types.InvalidType
 		}
-		c.errorf(x.P, "'this' is not defined in this context")
+		if x.Label != "" {
+			c.errorf(x.P, "UNRESOLVED_LABEL", "unresolved label: %s", x.Label)
+			return types.InvalidType
+		}
+		c.errorf(x.P, "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "'this' is not defined in this context")
 		return types.InvalidType
 	}
 	if name := c.cls.DisplayName(); x.Label != "" && x.Label != name[strings.LastIndexByte(name, '.')+1:] {
-		c.errorf(x.P, "unresolved label: %s", x.Label)
+		c.errorf(x.P, "UNRESOLVED_LABEL", "unresolved label: %s", x.Label)
 		return types.InvalidType
 	}
 	c.captureThis()
@@ -241,7 +246,10 @@ func (c *Checker) recvMember(x *syntax.Ident) (types.Type, bool) {
 		c.noCapture = saved
 		// A property private to this is still the receiver's, as in K2,
 		// and its use an error.
-		if len(c.errs) > n && !(len(c.errs) == n+1 && m.Prop != nil && m.Prop.PrivateToThis && strings.Contains(c.errs[n].Msg, privateToThisMsg)) {
+		// So is one whose type is a recursive problem here, y of
+		// private val y = object { val a = y }.
+		if len(c.errs) > n && !(len(c.errs) == n+1 && m.Prop != nil && m.Prop.PrivateToThis && strings.Contains(c.errs[n].Msg, privateToThisMsg)) &&
+			!(m.Prop != nil && allRecursive(c.errs[n:])) {
 			c.errs = c.errs[:n]
 			continue
 		}
@@ -250,6 +258,17 @@ func (c *Checker) recvMember(x *syntax.Ident) (types.Type, bool) {
 		return t, true
 	}
 	return types.InvalidType, false
+}
+
+// allRecursive reports whether errs are all errors of a type checking
+// that ran into a recursive problem.
+func allRecursive(errs []*syntax.Error) bool {
+	for _, e := range errs {
+		if !strings.HasPrefix(e.Msg, "type checking has run into a recursive problem") {
+			return false
+		}
+	}
+	return true
 }
 
 // headerStaticProp reports whether, in a class's header, such as its
@@ -520,6 +539,16 @@ func (c *Checker) innerMemberTakes(name string, x *syntax.Call, depth int) bool 
 
 func (c *Checker) memberFun(t types.Type, name string, x *syntax.Call) bool {
 	t = t.Flex()
+	if t.IsIntersection() {
+		// A member of any of its components: foo() on a this smart cast
+		// to B & A is A's.
+		for _, b := range t.Param().Bounds {
+			if c.memberFun(b, name, x) {
+				return true
+			}
+		}
+		return false
+	}
 	fits := func(fs []*types.FunSym) bool {
 		for _, f := range fs {
 			if c.mayTake(f, x) {
@@ -784,6 +813,15 @@ func (c *Checker) mayTake(f *types.FunSym, x *syntax.Call) bool {
 // again.
 func (c *Checker) argTypes(x *syntax.Call) []types.Type {
 	ts := make([]types.Type, len(x.Args))
+	// The smart casts the arguments make are the call's, once it is
+	// checked: take(e as Int) on an implicit receiver isn't a useless
+	// cast, as it would be if checked with e already an Int.
+	sc, narrows := c.scope, slices.Clip(c.scope.narrows)
+	defer func() {
+		if c.scope == sc {
+			sc.narrows = narrows
+		}
+	}()
 	for i, a := range x.Args {
 		ok := true
 		syntax.Inspect(a, func(n any) bool {
@@ -1012,6 +1050,9 @@ func (c *Checker) implicitArg(x *syntax.Call, ft types.Type) {
 		r := &c.recvs[i]
 		if c.subtype(c.scope.narrowed(r.sym), recv) {
 			x.Args = append([]syntax.Expr{recvThis(r, x.P)}, x.Args...)
+			if x.Names != nil {
+				x.Names = append([]string{""}, x.Names...)
+			}
 			c.dslInvoke(x, r.sym)
 			return
 		}
@@ -1020,6 +1061,9 @@ func (c *Checker) implicitArg(x *syntax.Call, ft types.Type) {
 		this := &syntax.This{}
 		this.P = x.P
 		x.Args = append([]syntax.Expr{this}, x.Args...)
+		if x.Names != nil {
+			x.Names = append([]string{""}, x.Names...)
+		}
 		c.dslInvoke(x, nil)
 	}
 }

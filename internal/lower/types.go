@@ -1,6 +1,8 @@
 package lower
 
 import (
+	"strings"
+
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 	"github.com/barteo/kotlin-compiler-go/psi"
@@ -157,9 +159,12 @@ func (l *lowerer) typeElem(n psi.NodeRef, recv bool) *syntax.TypeRef {
 					case psi.KindCONTEXT_RECEIVER:
 						ft.Contexts = append(ft.Contexts, l.typeRef(child(k, psi.KindTYPE_REFERENCE)))
 					case psi.KindVALUE_PARAMETER:
-						// kc reads only types here: context(a: A) () -> R
-						// fails at the colon.
-						l.fail(child(k, psi.KindCOLON), "expected ')', found ':'")
+						tr := child(k, psi.KindTYPE_REFERENCE)
+						if !tr.Valid() {
+							l.fail(k, "expected a context parameter type")
+						}
+						l.errorLater(l.pos(k), syntax.NamedContextInTypeMsg)
+						ft.Contexts = append(ft.Contexts, l.typeRef(tr))
 					}
 				}
 				if len(ft.Contexts) == 0 {
@@ -307,10 +312,10 @@ func (l *lowerer) typeArgs(n psi.NodeRef) []*syntax.TypeArg {
 				}
 			}
 			tr := child(c, psi.KindTYPE_REFERENCE)
-			if a.Variance == types.Inv && tr.Text() == "_" {
+			a.Type = l.typeRef(tr)
+			if a.Variance == types.Inv && syntax.UnderscoreType(a.Type, strings.HasSuffix(tr.Text(), "_") && !strings.HasSuffix(tr.Text(), "`_")) {
 				a.Underscore = true
 			}
-			a.Type = l.typeRef(tr)
 			if m := child(c, psi.KindMODIFIER_LIST); m.Valid() {
 				l.projectionAnnotations(m, a.Type)
 			}
@@ -350,6 +355,9 @@ func (l *lowerer) typeParams(n psi.NodeRef) []*syntax.TypeParam {
 		}
 		name := child(c, psi.KindIDENTIFIER)
 		tp := record(l, &syntax.TypeParam{P: l.pos(name), Name: ident(name)}, c)
+		if s := name.Text(); s != "" && strings.Trim(s, "_") == "" {
+			l.errorLater(l.pos(name), "names _, __, ___, ... are reserved in Kotlin")
+		}
 		if m := child(c, psi.KindMODIFIER_LIST); m.Valid() {
 			var vp syntax.Pos
 			for _, k := range kids(m) {
@@ -434,7 +442,7 @@ func (l *lowerer) annotation(n psi.NodeRef) syntax.Annotation {
 		}
 	}
 	if args := child(n, psi.KindVALUE_ARGUMENT_LIST); args.Valid() {
-		if pv := args.PreviousSibling(); pv.Valid() && pv.IsTrivia() {
+		if pv := args.PreviousSibling(); pv.Valid() && pv.IsTrivia() && !onType(n) {
 			l.fail(args, "unexpected '('")
 		}
 		a.Args = l.annotationArgs(args)
@@ -444,6 +452,17 @@ func (l *lowerer) annotation(n psi.NodeRef) syntax.Annotation {
 	l.suppressShadowed = l.suppressShadowed || sh
 	l.suppressDSL = l.suppressDSL || dsl
 	return a
+}
+
+// onType reports whether annotation entry n is on a type, where kotlinc
+// takes arguments after a space: @A () @B () -> Unit is @A() on @B () ->
+// Unit.
+func onType(n psi.NodeRef) bool {
+	m := n.Parent()
+	if m.NumericKind() == psi.KindANNOTATION { // @[A B]
+		m = m.Parent()
+	}
+	return m.NumericKind() == psi.KindMODIFIER_LIST && m.Parent().NumericKind() == psi.KindTYPE_REFERENCE
 }
 
 // segments returns the REFERENCE_EXPRESSIONs of a USER_TYPE's names, in
@@ -505,6 +524,7 @@ func (l *lowerer) modifiers(n psi.NodeRef) syntax.Modifiers {
 // modifiersOf lowers the children of a MODIFIER_LIST.
 func (l *lowerer) modifiersOf(cs []psi.NodeRef) syntax.Modifiers {
 	var m syntax.Modifiers
+	variance := "" // the first of in and out written, where they don't apply
 	for _, c := range cs {
 		switch c.NumericKind() {
 		case psi.KindANNOTATION_ENTRY:
@@ -526,11 +546,21 @@ func (l *lowerer) modifiersOf(cs []psi.NodeRef) syntax.Modifiers {
 			if !c.IsLeaf() {
 				l.fail(c, "'%s' is not supported", c.Text())
 			}
-			if !m.Set(c.Text(), l.pos(c)) {
+			if t := c.Text(); !m.Set(t, l.pos(c)) {
 				// in, out or reified, which only type parameters take, as
-				// kotlinc's WRONG_MODIFIER_TARGET. The declaration is kept,
+				// kotlinc's WRONG_MODIFIER_TARGET; the second of in and out
+				// is incompatible with the first, as kotlinc's modifier
+				// checker finds before the target. The declaration is kept,
 				// so that its other modifiers and its body are checked.
-				l.errorLater(l.pos(c), "modifier '%s' is not applicable here", c.Text())
+				switch {
+				case variance != "" && (t == "in" || t == "out") && t != variance:
+					l.errorLater(l.pos(c), "modifier '%s' is incompatible with '%s'", t, variance)
+				default:
+					if variance == "" && (t == "in" || t == "out") {
+						variance = t
+					}
+					l.errorLater(l.pos(c), "modifier '%s' is not applicable here", t)
+				}
 			}
 		}
 	}
@@ -569,8 +599,11 @@ func (l *lowerer) contextParams(n psi.NodeRef) []*syntax.Param {
 			}
 		}
 		name := child(c, psi.KindIDENTIFIER)
-		if !name.Valid() || prev(name).NumericKind() == psi.KindVAL_KEYWORD || prev(name).NumericKind() == psi.KindVAR_KEYWORD {
+		if !name.Valid() {
 			l.fail(c, "context parameters must be named: use '_' for an anonymous one, context(_: Type)")
+		}
+		if k := prev(name); k.NumericKind() == psi.KindVAL_KEYWORD || k.NumericKind() == psi.KindVAR_KEYWORD {
+			syntax.ValOnParam(k.Text(), "function", l.pos(k), l)
 		}
 		tr := child(c, psi.KindTYPE_REFERENCE)
 		if !tr.Valid() {

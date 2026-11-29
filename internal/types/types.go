@@ -400,6 +400,11 @@ type VarSym struct {
 	// its accessors are static methods of the object's class, or for a
 	// companion object, static methods of the outer class call them.
 	JvmStatic bool
+	// StaticGetter and StaticSetter are set on a property of an object
+	// whose getter or setter is @JvmStatic: by JvmStatic, both, or by
+	// the accessor's own annotation, @get:JvmStatic or @JvmStatic set,
+	// that one alone.
+	StaticGetter, StaticSetter bool
 	// Bridges are the JVM names and descriptors, getX()I, of the getters
 	// of overridden properties whose erasure or name differs from this
 	// property's getter's.
@@ -453,9 +458,9 @@ func (c *ClassSym) KotlinAnnotation() bool {
 // kotlinc writes it: a property of a named object, whose class holds it,
 // or of a class's companion object, whose outer class does (ConstOwner),
 // where kotlin-reflect looks for it. An interface's or an annotation
-// class's companion holds its properties' fields itself, but for an
-// interface's @JvmField ones, as does one whose outer class has a
-// property of the same name.
+// class's companion holds its properties' static fields itself, but for an
+// interface's @JvmField ones. A property whose outer class has a property
+// of the same name has an instance field in the companion.
 func (v *VarSym) StaticField() bool {
 	o := v.Owner
 	if v.Kind != Prop || o == nil || !o.Object || o.Anonymous || o.External || v.Const {
@@ -466,7 +471,7 @@ func (v *VarSym) StaticField() bool {
 	}
 	outer := o.CompanionOf
 	if outer.Interface || outer.Annotation {
-		return false
+		return true
 	}
 	// Where the outer class has a field of the name, kotlinc renames that;
 	// kc leaves the companion's field in the companion instead.
@@ -478,13 +483,17 @@ func (v *VarSym) StaticField() bool {
 	return outer.Fields[v.Name] == nil
 }
 
-// ConstOwner returns the class whose static field holds const property p
-// of an object: the object's class, or a companion's outer class.
+// ConstOwner returns the class whose static field holds property p of an
+// object, a const one or one with StaticField: the object's class, or a
+// companion's outer class. An interface's or an annotation class's
+// companion holds the fields of its properties itself, but for its consts'
+// and its @JvmField ones'.
 func (v *VarSym) ConstOwner() *ClassSym {
-	if c := v.Owner.CompanionOf; c != nil {
-		return c
+	c := v.Owner.CompanionOf
+	if c == nil || (c.Interface || c.Annotation) && !v.Const && !v.JvmField {
+		return v.Owner
 	}
-	return v.Owner
+	return c
 }
 
 // HasField reports whether a class or top-level property has a backing
@@ -517,14 +526,16 @@ func (v *VarSym) UnitLocal() bool { return v.Kind == Local && v.Type.K == Unit &
 // FunSym is a top-level function, method, constructor or builtin.
 // Effect is a contract's returns(value) implies (p != null) or (p is
 // T): if the function returns true (Returns 1), false (Returns 0), at
-// all (Returns -1) or a value that isn't null (Returns 2), its parameter
-// at Param (-1: the extension receiver) isn't null, or is an Is when that
-// isn't nil.
+// all (Returns -1), a value that isn't null (Returns 2) or null (Returns
+// 3), its parameter
+// at Param (-1: the extension receiver) isn't null, is null if Null, or
+// is an Is when that isn't nil.
 type Effect struct {
 	Returns, Param int
 	Is             *Type
 	Holds          bool // the parameter, a Boolean, is true: its argument's smart casts
 	Negated        bool // with Holds, it is false: the smart casts of its argument being false
+	Null           bool // the parameter is null, rather than not null
 }
 
 type FunSym struct {
@@ -556,7 +567,11 @@ type FunSym struct {
 	// @kotlin.internal.NoInfer: the expected type doesn't constrain the
 	// call's variables.
 	NoInferRet bool
-	Recv       Type // Invalid if kc doesn't support the receiver's type
+	// NoInferRecv is set when the receiver type is annotated
+	// @kotlin.internal.NoInfer: the receiver doesn't constrain the
+	// call's variables, and is checked against the type they infer.
+	NoInferRecv bool
+	Recv        Type // Invalid if kc doesn't support the receiver's type
 	// Contexts are the context parameters of a function of the program,
 	// context(a: A) fun f(), which calls pass implicitly. On the JVM,
 	// it takes them first, before the extension receiver.
@@ -894,8 +909,13 @@ type ClassSym struct {
 	// name and parameter count, or "prop " and a property's name, whether
 	// the class declares them abstract.
 	InvisibleMembers map[string]bool
-	Final            bool // can't be subclassed
-	Private          bool // not public
+	// Unseen are the private and internal members of a class of another
+	// module, by "fun " or "prop " and name: whether each is internal,
+	// else private. Only errors use them, as kotlinc reports a use of one
+	// as INVISIBLE_REFERENCE, not UNRESOLVED_REFERENCE.
+	Unseen  map[string]bool
+	Final   bool // can't be subclassed
+	Private bool // not public
 	// PackagePrivate is set, with Private, on a Java class of package
 	// visibility, which only code in its package sees, as its
 	// package-private members.
@@ -906,6 +926,10 @@ type ClassSym struct {
 	// JavaOuter is set on a protected or private nested Java class that
 	// isn't inner, whose Outer isn't: the class it is nested in.
 	JavaOuter *ClassSym
+	// SourceOuter is set on a nested class of the program's Java sources
+	// that isn't inner, whose Outer isn't: the class it is nested in,
+	// whose supertypes a Kotlin supertype written through it depends on.
+	SourceOuter *ClassSym
 	// Internal is set on a Kotlin class that is internal to its module,
 	// with Private: code under @Suppress("INVISIBLE_REFERENCE") may use it.
 	Internal   bool
@@ -978,6 +1002,11 @@ type ClassSym struct {
 	// on a type. They decide where an annotation without a use-site
 	// target goes, as Kotlin's default rule does.
 	TargetsRead bool
+	// RecordComponent is set on an annotation class that Java applies to
+	// record components: one whose Java @Target has RECORD_COMPONENT, or
+	// that has none. A record's component has those of its field's
+	// annotations, as kotlinc writes it.
+	RecordComponent bool
 	// Repeatable is set on an annotation class annotated @Repeatable,
 	// @JvmRepeatable or Java's @Repeatable: an element can have several
 	// of its annotations.

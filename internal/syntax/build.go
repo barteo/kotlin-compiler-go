@@ -435,18 +435,20 @@ func NoContexts(m *Modifiers, what string, r Reporter) {
 // be.
 func CheckLocalFun(fd *FunDecl, r Reporter) {
 	if fd.Body == nil && fd.ExprBody == nil && !fd.External {
-		r.Fail(fd.P, "a local function must have a body")
+		r.Later(fd.P, "a local function must have a body")
 	}
 }
 
 // CheckDelegated reports the accessors with bodies of delegated property
-// pd.
+// pd, each as kotlinc does, and drops them: the property is checked as
+// delegated.
 func CheckDelegated(pd *PropDecl, r Reporter) {
 	for _, a := range []*FunDecl{pd.Getter, pd.Setter} {
 		if a != nil {
-			r.Fail(a.P, "delegated property cannot have accessors with non-default implementations")
+			r.Later(a.P, "delegated property cannot have accessors with non-default implementations")
 		}
 	}
+	pd.Getter, pd.Setter = nil, nil
 }
 
 // AccessorMods records in property pd the modifiers m of its accessor
@@ -454,6 +456,10 @@ func CheckDelegated(pd *PropDecl, r Reporter) {
 // property's, with the accessor as their target, as @get:A is.
 func AccessorMods(pd *PropDecl, name string, pos Pos, m *Modifiers, r Reporter) {
 	NoContexts(m, "property accessors", r)
+	if name == "set" && !pd.Mutable {
+		// Checked as kotlinc does, with the setter (VAL_WITH_SETTER).
+		r.Later(pos, "a 'val'-property cannot have a setter")
+	}
 	if pd.AccessorP.Line == 0 {
 		pd.AccessorP = pos
 	}
@@ -489,6 +495,14 @@ func ValOnParam(kw, of string, p Pos, r Reporter) {
 	r.Later(p, "'%s' on %s parameter is not allowed", kw, of)
 }
 
+// UnderscoreType reports whether t, a type argument, is _, which a call
+// infers, with annotations or not (@A _). plain says the argument starts
+// with _ or annotations, then _, without parentheses: (_) is a type
+// named _.
+func UnderscoreType(t *TypeRef, plain bool) bool {
+	return plain && t != nil && t.Name == "_" && t.Args == nil && !t.Nullable && t.Outer == nil && t.And == nil && t.Params == nil && t.Ret == nil
+}
+
 // VarianceMod adds variance modifier w, written at p, to the variance v
 // of a type parameter or argument, reporting a repeated one
 // (REPEATED_MODIFIER) and in with out (INCOMPATIBLE_MODIFIERS, at both,
@@ -514,14 +528,43 @@ func VarianceMod(v *types.Variance, prevP *Pos, w types.Variance, p Pos, r Repor
 	}
 }
 
-// CheckAccessor reports a second getter or setter of property pd, or a
-// setter of a val, at accessor name written at pos.
+// Invalid returns an expression of no type, at p, for one an error
+// replaced, which the checker reports nothing more about.
+func Invalid(p Pos) Expr {
+	n := &NullLit{}
+	n.P = p
+	x := &As{X: n, Ref: &TypeRef{P: p, Known: &types.InvalidType}}
+	x.P = p
+	return x
+}
+
+// IsInvalid reports whether x is an expression Invalid made.
+func IsInvalid(x Expr) bool {
+	a, ok := x.(*As)
+	if !ok || a.Ref == nil || a.Ref.Known == nil || a.Ref.Known.K != types.Invalid {
+		return false
+	}
+	_, null := a.X.(*NullLit)
+	return null
+}
+
+// LocalTypeParamsMsg is kotlinc's LOCAL_VARIABLE_WITH_TYPE_PARAMETERS.
+const LocalTypeParamsMsg = "local variables are not allowed to have type parameters"
+
+// NamedContextInTypeMsg is kotlinc's NAMED_CONTEXT_PARAMETER_IN_FUNCTION_TYPE,
+// for context(a: A) () -> R, whose name nothing can use.
+const NamedContextInTypeMsg = "named context parameters in function types are unsupported: use the syntax 'context(Type)' instead"
+
+// WhenCommaMsg is kotlinc's COMMA_IN_WHEN_CONDITION_WITHOUT_ARGUMENT,
+// for a, b -> in a when without a subject.
+const WhenCommaMsg = "deprecated syntax: use '||' instead of commas in a when-condition for 'when' without an argument"
+
+// CheckAccessor reports a second getter or setter of property pd at
+// accessor name written at pos.
 func CheckAccessor(pd *PropDecl, name string, pos Pos, r Reporter) {
 	switch {
 	case name == "get" && pd.Getter != nil:
 		r.Fail(pos, "property has two getters")
-	case name == "set" && !pd.Mutable:
-		r.Fail(pos, "a 'val'-property cannot have a setter")
 	case name == "set" && pd.Setter != nil:
 		r.Fail(pos, "property has two setters")
 	}

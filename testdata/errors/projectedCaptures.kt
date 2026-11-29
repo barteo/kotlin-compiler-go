@@ -32,11 +32,11 @@ fun test(a: A<out CharSequence>, b: A<in CharSequence>, z: Out<CharSequence>) {
     a.each { val n: Int = it.length }
     a.each { val s: CharSequence = it.self() }
 
-    a.out(Out<CharSequence>()) // ERROR type argument is not within its bounds
+    a.out(Out<CharSequence>()) // ERROR argument type mismatch: actual type is Out<CharSequence>
     a.out(Out<Nothing>())
-    a.inv(Inv<CharSequence>()) // ERROR type argument is not within its bounds
+    a.inv(Inv<CharSequence>()) // ERROR argument type mismatch: actual type is Inv<CharSequence>
     a.into(In<CharSequence>())
-    b.inv(Inv<CharSequence>()) // ERROR type argument is not within its bounds
-    b.into(In<CharSequence>()) // ERROR type argument is not within its bounds
+    b.inv(Inv<CharSequence>()) // ERROR argument type mismatch: actual type is Inv<CharSequence>
+    b.into(In<CharSequence>()) // ERROR argument type mismatch: actual type is In<CharSequence>
     b.into(In<Any?>())
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -769,7 +770,10 @@ func TestLibrary(t *testing.T) {
 				appOut := t.TempDir()
 				cp := strings.Join(append([]string{libOut}, deps[1:]...), string(os.PathListSeparator))
 				args := append(append([]string{"-nowarn", "-cp", cp, "-d", appOut}, appFlags...), app...)
-				if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+				// kotlinc's own assertions check the bytecode of kc's inline functions as kotlinc's inliner reads it.
+				cmd := exec.Command(kotlinc, args...)
+				cmd.Env = append(os.Environ(), "JAVA_OPTS=-ea")
+				if out, err := cmd.CombinedOutput(); err != nil {
 					t.Fatalf("kotlinc: %v\n%s", err, out)
 				}
 				run(t, appOut)
@@ -998,10 +1002,77 @@ fun main() {
 	}
 }
 
+// TestInterfaceCasts checks that a value used as an interface its class
+// implements is cast to it, as kotlinc does: R8 checks the types where
+// branches join, and if (b) c else Impl() of an interface its library
+// classes lack doesn't type check without the cast, so R8 makes the
+// method throw.
+func TestInterfaceCasts(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	tmp := t.TempDir()
+	src := filepath.Join(tmp, "casts.kt")
+	if err := os.WriteFile(src, []byte(`interface Collector {
+    fun report(message: String)
+}
+
+class Printing : Collector {
+    override fun report(message: String) = println(message)
+}
+
+class Casts {
+    fun branch(b: Boolean, c: Collector): Collector = if (b) c else Printing()
+
+    fun choice(i: Int, c: Collector): Collector = when (i) {
+        0 -> Printing()
+        else -> c
+    }
+
+    fun fallback(c: Collector?): Collector = c ?: Printing()
+
+    fun direct(): Collector = Printing()
+}
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(tmp, "out")
+	if err := Compile([]string{src}, Options{OutDir: out, Jobs: 1, ClassPath: []string{lib}}); err != nil {
+		t.Fatalf("compile: %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(out, "Casts.class"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ms, err := classfile.ReadMethods(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{"branch": true, "choice": true, "fallback": true, "direct": true}
+	for _, m := range ms {
+		if !want[m.Name] {
+			continue
+		}
+		insns, err := m.Decode()
+		if err != nil {
+			t.Fatalf("%s: %v", m.Name, err)
+		}
+		if !slices.ContainsFunc(insns, func(in classfile.Insn) bool { return in.Op == classfile.CHECKCAST && in.Class == "Collector" }) {
+			t.Errorf("%s doesn't cast its Printing to Collector", m.Name)
+		}
+		delete(want, m.Name)
+	}
+	if len(want) > 0 {
+		t.Errorf("methods not found: %v", want)
+	}
+}
+
 // TestCompanionAccessors checks that a companion object's code reads and
 // writes its properties whose fields the outer class holds through their
 // accessors, as kotlinc's does, so a mock of the companion answers for
-// them, and the fields of those with a private accessor directly.
+// them, and the private fields of those with a private accessor through
+// the outer class's access$getX$cp and access$setX$cp.
 func TestCompanionAccessors(t *testing.T) {
 	lib := stdlib()
 	if lib == "" {
@@ -1049,7 +1120,7 @@ func TestCompanionAccessors(t *testing.T) {
 	want := map[string][]string{
 		"viaGetter": {"getExisting"},
 		"viaSetter": {"getCount", "setCount"},
-		"direct":    {"existing", "hidden", "hidden"},
+		"direct":    {"access$setExisting$cp", "access$getHidden$cp", "access$setHidden$cp"},
 	}
 	for _, m := range ms {
 		names, ok := want[m.Name]
@@ -1063,7 +1134,7 @@ func TestCompanionAccessors(t *testing.T) {
 		var got []string
 		for i := range insns {
 			switch in := &insns[i]; in.Op {
-			case classfile.INVOKEVIRTUAL, classfile.GETSTATIC, classfile.PUTSTATIC:
+			case classfile.INVOKEVIRTUAL, classfile.INVOKESTATIC, classfile.GETSTATIC, classfile.PUTSTATIC:
 				if in.Owner == "Manager" || in.Owner == "Manager$Companion" {
 					got = append(got, in.Name)
 				}
@@ -1315,6 +1386,104 @@ func TestLambdaInvoke(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Errorf("%s: methods\n%s\nwant kotlinc's\n%s", name, strings.Join(got, "\n"), strings.Join(want, "\n"))
 		}
+	}
+}
+
+// TestMembers compiles testdata/members/ with kotlinc and kc, both with
+// -jvm-default=disable and then both with -jvm-default=enable, and
+// compares the members of the classes both write: each has the same
+// fields and methods, by name and descriptor, with the same access flags,
+// and each field the same ConstantValue. The methods of lambdas aren't
+// compared.
+func TestMembers(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	kotlinc, err := exec.LookPath("kotlinc")
+	if err != nil {
+		t.Skip("kotlinc not found on PATH")
+	}
+	srcs := sources(t, "../../testdata/members")
+	methods := func(t *testing.T, dir string) map[string]map[string]uint16 {
+		out := map[string]map[string]uint16{}
+		err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || !strings.HasSuffix(path, ".class") {
+				return err
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			info, err := classfile.Parse(data)
+			if err != nil {
+				return err
+			}
+			ms := map[string]uint16{}
+			for _, f := range info.Fields {
+				key := f.Name + ":" + f.Desc
+				if f.Constant != nil {
+					key += fmt.Sprintf(" = %#v", f.Constant)
+				}
+				ms[key] = f.Access
+			}
+			for _, m := range info.Methods {
+				if !strings.Contains(m.Name, "$lambda$") {
+					ms[m.Name+m.Desc] = m.Access
+				}
+			}
+			out[info.Name] = ms
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	for _, mode := range []string{"disable", "enable"} {
+		t.Run(mode, func(t *testing.T) {
+			kotlincOut, kcOut := t.TempDir(), t.TempDir()
+			args := append([]string{"-nowarn", "-jvm-default=" + mode, "-d", kotlincOut}, srcs...)
+			if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+				t.Fatalf("kotlinc: %v\n%s", err, out)
+			}
+			opts := Options{OutDir: kcOut, Jobs: runtime.NumCPU(), ClassPath: []string{lib},
+				NoJVMDefault: mode == "disable", JVMDefaultCompat: mode == "enable"}
+			if err := Compile(srcs, opts); err != nil {
+				t.Fatalf("compile: %v", err)
+			}
+			want, got := methods(t, kotlincOut), methods(t, kcOut)
+			compared := 0
+			for _, cls := range slices.Sorted(maps.Keys(want)) {
+				gm, ok := got[cls]
+				if !ok {
+					t.Errorf("%s: only kotlinc writes the class", cls)
+					continue
+				}
+				for _, m := range slices.Sorted(maps.Keys(want[cls])) {
+					compared++
+					switch access, ok := gm[m]; {
+					case !ok:
+						t.Errorf("%s.%s: only kotlinc writes the member", cls, m)
+					case access != want[cls][m]:
+						t.Errorf("%s.%s: access flags %#x, want kotlinc's %#x", cls, m, access, want[cls][m])
+					}
+				}
+				for _, m := range slices.Sorted(maps.Keys(gm)) {
+					if _, ok := want[cls][m]; !ok {
+						t.Errorf("%s.%s: kotlinc writes no such member", cls, m)
+					}
+				}
+			}
+			for _, cls := range slices.Sorted(maps.Keys(got)) {
+				if _, ok := want[cls]; !ok {
+					t.Errorf("%s: kotlinc writes no such class", cls)
+				}
+			}
+			if compared < 200 {
+				t.Errorf("compared only %d members", compared)
+			}
+		})
 	}
 }
 

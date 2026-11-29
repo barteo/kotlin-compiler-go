@@ -52,9 +52,11 @@ func (c *Checker) nestedClassifier(name string) classifier {
 				// A class path class's, as java.util.AbstractMap's
 				// SimpleEntry, or clikt's AbstractHelpFormatter's
 				// RenderedSection.
-				if n := c.nestedOf(s, name); n != nil && !privateClass(n) {
+				if n := c.nestedOf(s, name); n != nil && (!privateClass(n) || n.PackagePrivate && c.samePackage(n)) {
 					// A private one isn't inherited: AbstractList's
-					// SubList in a subclass's.
+					// SubList in a subclass's. A package-private one is,
+					// in its package: B_S of class X : D() for a Java
+					// class B { static class B_S {} } that D extends.
 					found = classifier{cls: n}
 				}
 			} else if n := s.Nested[name]; n != nil {
@@ -97,6 +99,17 @@ func (c *Checker) dottedClass(parts []string) *types.ClassSym {
 	}
 	if cls := c.findClass(parts[0]); cls != nil && !cls.External {
 		return nestedPath(cls, parts[1:])
+	}
+	if c.findClassifier(parts[0]) == (classifier{}) && !c.u.isPackage(parts[0]) {
+		if cls := c.rootQualifier(parts[0]); cls != nil {
+			// Klass.Nested of the root package's Klass (see rootQualifier).
+			for _, n := range parts[1:] {
+				if cls = c.nestedOf(cls, n); cls == nil {
+					break
+				}
+			}
+			return cls
+		}
 	}
 	return nil
 }
@@ -255,6 +268,13 @@ func (c *Checker) objectTaking(name string, x *syntax.Call) *types.ClassSym {
 	return nil
 }
 
+// ctorsTakeArgs reports whether one of a class's constructors fs may take
+// x's arguments, also by the types of those it checks ahead: V(name())
+// calls the companion's invoke(String) when the constructor takes an Int.
+func (c *Checker) ctorsTakeArgs(fs []*types.FunSym, x *syntax.Call) bool {
+	return c.anyMayTake(fs, x) && c.takeTypes(fs, x, c.argTypes(x))
+}
+
 // anyMayTake reports whether one of fs may take x's arguments.
 func (c *Checker) anyMayTake(fs []*types.FunSym, x *syntax.Call) bool {
 	for _, f := range fs {
@@ -384,7 +404,7 @@ func (c *Checker) entriesEnum() *types.ClassSym {
 func (c *Checker) enumEntries(x *syntax.Member, cls *types.ClassSym) types.Type {
 	ee := c.u.ext.pkgClass("kotlin.enums", "EnumEntries")
 	if ee == nil {
-		c.errorf(x.P, "unresolved reference: entries")
+		c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: entries")
 		return types.InvalidType
 	}
 	t := types.GenericType(ee, []types.Arg{{T: types.ClassType(cls)}})

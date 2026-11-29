@@ -46,7 +46,7 @@ How each number is measured, and the full tables with CPU time, are in
   agrees with `kotlinc` on only 99% of the diagnostics tests. Of the
   warnings, it reports more than 170 kinds, such as deprecations, opt-ins,
   useless and unchecked casts, unreachable code and unnecessary safe
-  calls: 93% of those the diagnostics tests expect.
+  calls: 97% of those the diagnostics tests expect.
 - **Anything but the JVM.** There is no Kotlin/Native, JS or Wasm, and no
   language versions.
 - **Incremental compilation, a Gradle plugin and IDE support.**
@@ -92,9 +92,9 @@ Even without its checkers, `kotlinc` would take 67 s, 9x as long as
 ### Install a release
 
 The [releases](https://github.com/barteo/kotlin-compiler-go/releases) have
-`kc` for Linux and macOS, on x86_64 (`amd64`) and arm64. Each archive holds
-the binary, this README, the license and the [Gradle init
-script](#use-it-in-a-gradle-build). `kc` still needs a JDK, and
+`kc` for Linux, macOS and Windows, on x86_64 (`amd64`) and arm64. Each
+archive (a `.zip` for Windows, a `.tar.gz` otherwise) holds the binary, this
+README, the license and the [Gradle init script](#use-it-in-a-gradle-build). `kc` still needs a JDK, and
 `kotlin-stdlib.jar` on the class path for most programs (below).
 
 Set `V` to the release's name, as the releases page lists it:
@@ -110,6 +110,22 @@ kc -version
 
 The macOS binaries aren't signed. If macOS refuses to run one that a browser
 downloaded, clear its quarantine with `xattr -d com.apple.quarantine kc`.
+
+On Windows, in PowerShell (`windows_arm64` for arm64), compare the archive's
+hash with its line in `SHA256SUMS` before you unpack it, and add the
+unpacked folder to `PATH` to run `kc` from anywhere:
+
+```powershell
+$V = "<release>"; $P = "windows_amd64"
+Invoke-WebRequest -OutFile "kc_${V}_$P.zip" "https://github.com/barteo/kotlin-compiler-go/releases/download/$V/kc_${V}_$P.zip"
+Invoke-WebRequest -OutFile SHA256SUMS "https://github.com/barteo/kotlin-compiler-go/releases/download/$V/SHA256SUMS"
+(Get-FileHash "kc_${V}_$P.zip").Hash; Select-String "kc_${V}_$P.zip" SHA256SUMS
+Expand-Archive "kc_${V}_$P.zip" .
+.\kc_${V}_$P\kc.exe -version
+```
+
+The Windows binaries aren't signed either, so SmartScreen may warn about
+them. On Windows, `-cp` entries are separated by `;`.
 
 ### Build from source
 
@@ -165,6 +181,7 @@ Arguments can be files or directories. Flags:
 | `-Xuse-fir-experimental-checkers` | also report the warnings of `kotlinc`'s experimental checkers (`REDUNDANT_INTERPOLATION_PREFIX`, `EMPTY_RANGE`), as in `kotlinc` |
 | `-Werror` | fail if there are warnings, as in `kotlinc` |
 | `-nowarn` | don't print warnings (and don't fail with `-Werror`), as in `kotlinc` |
+| `@file` | the arguments in `file`, separated by whitespace and grouped by quotes, as `kotlinc`'s and `java`'s argument files |
 
 `kc -serve` compiles again and again for a tool that runs many small
 compiles: each line of stdin is one compile's arguments as a JSON array,
@@ -175,7 +192,7 @@ is most of a small compile's work. The conformance tests use it
 
 ### Use it in a Gradle build
 
-There is no Gradle plugin. [tools/gradle/use-kc.init.gradle.kts](tools/gradle/use-kc.init.gradle.kts) is an init script that makes every Kotlin/JVM compile task of a build run `kc` instead of `kotlinc`: `compileKotlin`, Android's `compile<Variant>Kotlin`, and a multiplatform module's `compileAndroidMain` and `compileKotlinJvm`. `kc` gets the task's own sources, Java sources, class path, friend paths, module name, `-jvm-default` mode, JVM target, explicit API mode, `-Xmulti-platform` for a multiplatform module and Compose, kotlinx.serialization, Parcelize and Metro plugins, with Metro's options. A module compiles against its class path and then the JDK of its Java toolchain, so an Android module's `android.jar` stands in for the JDK's classes. Dexing, R8, javac and packaging then use `kc`'s classes. It is meant for fast local builds; CI and release builds should keep `kotlinc`.
+There is no Gradle plugin. [tools/gradle/use-kc.init.gradle.kts](tools/gradle/use-kc.init.gradle.kts) is an init script that makes every Kotlin/JVM compile task of a build run `kc` instead of `kotlinc`: `compileKotlin`, Android's `compile<Variant>Kotlin`, and a multiplatform module's `compileAndroidMain` and `compileKotlinJvm`. `kc` gets the task's own sources, Java sources, class path, friend paths, module name, `-jvm-default` mode, JVM target, explicit API mode, the markers it opts in to (`optIn` and `-opt-in`), `-Xmulti-platform` for a multiplatform module and Compose, kotlinx.serialization, Parcelize and Metro plugins, with Metro's options. A module compiles against its class path and then the JDK of its Java toolchain, so an Android module's `android.jar` stands in for the JDK's classes. Dexing, R8, javac and packaging then use `kc`'s classes. It is meant for fast local builds; CI and release builds should keep `kotlinc`.
 
 ```sh
 KC=$PWD/bin/kc ./gradlew assembleDebug --init-script /path/to/kotlin-compiler-go/tools/gradle/use-kc.init.gradle.kts
@@ -320,9 +337,9 @@ checks passed:
 git tag -a <kotlin>-<n> -m "kc <kotlin>-<n>" && git push origin <kotlin>-<n>
 ```
 
-[.github/workflows/release.yml](.github/workflows/release.yml) builds the four
-archives, runs each binary on its own platform, and publishes them with
-`SHA256SUMS` and notes generated from the merged pull requests. It fails on a
+[.github/workflows/release.yml](.github/workflows/release.yml) builds the six
+archives (Linux, macOS and Windows, on amd64 and arm64), runs each binary on
+its own platform, and publishes them with `SHA256SUMS` and notes generated from the merged pull requests. It fails on a
 tag whose Kotlin release isn't `KOTLIN_VERSION`. A suffix after `<n>`, such
 as `-rc.1`, makes a prerelease. Running the workflow by hand
 builds and tests the archives without publishing them.

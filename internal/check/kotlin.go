@@ -166,10 +166,13 @@ var mutators = map[string]bool{
 type kotlinTable struct {
 	builtinsOnce sync.Once
 	builtins     map[string]*kmeta.Class // the built-in classes, by class id
-	collections  map[string]*types.ClassSym
-	atomics      map[string]*types.ClassSym // kotlin.concurrent.atomics' types: see atomics.go
-	raw          map[string]*types.ClassSym // the Java collection interfaces themselves
-	kfuncs       map[int]*types.ClassSym    // kotlin.reflect.KFunctionN, by N, and KSuspendFunctionN, by -1-N
+	// probeBuiltins are the classes of built-in types' members that
+	// probes list (see builtinMembers), by class id, under mu.
+	probeBuiltins map[string]*types.ClassSym
+	collections   map[string]*types.ClassSym
+	atomics       map[string]*types.ClassSym // kotlin.concurrent.atomics' types: see atomics.go
+	raw           map[string]*types.ClassSym // the Java collection interfaces themselves
+	kfuncs        map[int]*types.ClassSym    // kotlin.reflect.KFunctionN, by N, and KSuspendFunctionN, by -1-N
 
 	moduleOnce sync.Once
 	parts      map[string][]kmeta.Part // by package name
@@ -722,7 +725,7 @@ func (t *classTable) ktype(kt *kmeta.Type, scope tscope) (types.Type, bool) {
 	if !raw {
 		cls = t.arityMismatch(cls, kt)
 	}
-	if len(kt.Args) == 0 || raw {
+	if len(kt.Args) == 0 && !outerArgs(kt) || raw {
 		// A non-generic class, or a raw Java type.
 		return nullable(types.ClassType(cls)), true
 	}
@@ -761,6 +764,17 @@ func (t *classTable) ktype(kt *kmeta.Type, scope tscope) (types.Type, bool) {
 		r = r.WithContexts(kt.Contexts)
 	}
 	return nullable(r), true
+}
+
+// outerArgs reports whether a type of an inner class has its outer
+// classes' type arguments: Outer<S>.Inner.
+func outerArgs(kt *kmeta.Type) bool {
+	for o := kt.Outer; o != nil; o = o.Outer {
+		if len(o.Args) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // arityMismatch returns cls, the class kt names, or a stand-in of its name
@@ -1074,6 +1088,7 @@ func (t *classTable) kfun(f *kmeta.Function, owner *types.ClassSym, scope tscope
 		sym.Ext = true
 		recv, recvOK := t.ktype(f.Recv, scope)
 		sym.Recv = recv
+		sym.NoInferRecv = kNoInfer(f.Recv)
 		ok = ok && recvOK
 	}
 	sym.Infix = f.IsInfix()
@@ -1116,8 +1131,10 @@ func (t *classTable) kfun(f *kmeta.Function, owner *types.ClassSym, scope tscope
 				r = 0
 			case kmeta.ReturnsNotNull:
 				r = 2
+			case kmeta.ReturnsNull:
+				r = 3
 			}
-			e := types.Effect{Returns: r, Param: im.Param, Holds: im.Holds, Negated: im.Negated}
+			e := types.Effect{Returns: r, Param: im.Param, Holds: im.Holds, Negated: im.Negated, Null: im.Null}
 			if im.Is != nil {
 				is, isOK := t.ktype(im.Is, scope)
 				if !isOK {
@@ -1580,13 +1597,20 @@ func (t *classTable) companionFields(name string) (map[string]*kmeta.Type, map[s
 	if err != nil {
 		return nil, nil
 	}
+	return fieldProps(kc), accessorFields(kc)
+}
+
+// fieldProps returns the types of a class's properties that are fields
+// without a getter, its const and @JvmField properties, by their field
+// names.
+func fieldProps(kc *kmeta.Class) map[string]*kmeta.Type {
 	m := map[string]*kmeta.Type{}
 	for _, p := range kc.Props {
 		if p.Getter == nil && p.Field != nil && p.Recv == nil && len(p.TypeParams) == 0 {
 			m[p.Field.Name] = p.Type
 		}
 	}
-	return m, accessorFields(kc)
+	return m
 }
 
 // accessorFields returns the names of the fields of a class's properties
@@ -2045,13 +2069,20 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 	}
 	if k := kc.Kind(); k == kmeta.KindObject || k == kmeta.KindCompanion && builtinCompanions[cls.Name] {
 		// An object's const and @JvmField properties are its public static
-		// fields: IntCompanionObject.MAX_VALUE.
-		accessors := accessorFields(kc)
+		// fields, of the types its metadata gives them:
+		// IntCompanionObject.MAX_VALUE.
+		props, accessors := fieldProps(kc), accessorFields(kc)
 		for _, fd := range info.Fields {
 			if fd.Access&classfile.AccPublic == 0 || fd.Access&classfile.AccStatic == 0 || fd.Access&classfile.AccSynthetic != 0 || fd.Name == "INSTANCE" || accessors[fd.Name] {
 				continue
 			}
-			if ft, ok := t.fieldType(fd.Desc); ok && ft.K != types.Unit {
+			ft, ok := t.fieldType(fd.Desc)
+			if kt := props[fd.Name]; kt != nil {
+				if pt, pok := t.ktype(kt, tscope{}); pok {
+					ft, ok = pt, true
+				}
+			}
+			if ok && ft.K != types.Unit {
 				cls.Fields[fd.Name] = &types.VarSym{Name: fd.Name, Type: ft, Kind: types.Static, Owner: cls, Resolved: true,
 					Constant: fieldConstant(fd), Mutable: fd.Access&classfile.AccFinal == 0}
 			}
@@ -2086,9 +2117,18 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 		}
 		cls.InvisibleMembers[key] = flags.Modality() == kmeta.Abstract
 	}
+	unseen := func(key string, v kmeta.Visibility) {
+		if cls.Unseen == nil {
+			cls.Unseen = map[string]bool{}
+		}
+		cls.Unseen[key] = v == kmeta.Internal
+	}
 	for _, f := range kc.Funcs {
 		if f.Flags.Visibility() == kmeta.Internal && !friend && f.Flags.MemberKind() != 1 && f.Recv == nil {
 			invisible(f.Name+"/"+strconv.Itoa(len(f.Params)), f.Flags)
+		}
+		if !visibleOutside(f.Flags.Visibility(), friend) && f.Flags.MemberKind() != 1 && f.Recv == nil {
+			unseen("fun "+f.Name, f.Flags.Visibility())
 		}
 		if !visibleOutside(f.Flags.Visibility(), friend) || f.Flags.MemberKind() == 1 /* fake override */ {
 			continue
@@ -2184,6 +2224,9 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 				cls.ExtProps[p.Name] = append(cls.ExtProps[p.Name], g)
 			}
 			continue
+		}
+		if !visibleOutside(p.Flags.Visibility(), friend) && p.Flags.MemberKind() != 1 {
+			unseen("prop "+p.Name, p.Flags.Visibility())
 		}
 		if kp := t.kprop(p, cls, scope, methods, metaGetter, metaSetter); kp != nil {
 			inlineIn(cls.Name, kp.Getter, kp.Setter)
@@ -2858,6 +2901,44 @@ func (t *classTable) pkgExtPropsIn(r *pkgRef, name string) []*types.FunSym {
 	p.props[name] = gs
 	t.timed(start, len(gs))
 	return gs
+}
+
+// pkgUnseen reports whether a package has a top-level function (if fun
+// is set) or property with a name, not an extension, that other modules
+// can't see, and whether it is internal, else private: kotlinc reports
+// a use of it as INVISIBLE_REFERENCE.
+func (t *classTable) pkgUnseen(r *pkgRef, name string, fun bool) (found, internal bool) {
+	t = t.root()
+	p := t.read(r.k)
+	if p == nil || !p.names[name] {
+		return false, false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, part := range p.parts {
+		if fun {
+			decls, err := part.meta.Functions(name)
+			if err != nil {
+				continue
+			}
+			for _, f := range decls {
+				if f.Recv == nil && !public(f.Flags.Visibility(), part.friend) {
+					return true, f.Flags.Visibility() == kmeta.Internal
+				}
+			}
+			continue
+		}
+		decls, err := part.meta.Properties(name)
+		if err != nil {
+			continue
+		}
+		for _, pr := range decls {
+			if pr.Recv == nil && !public(pr.Flags.Visibility(), part.friend) {
+				return true, pr.Flags.Visibility() == kmeta.Internal
+			}
+		}
+	}
+	return false, false
 }
 
 // pkgVar returns a package's public top-level property with a name that

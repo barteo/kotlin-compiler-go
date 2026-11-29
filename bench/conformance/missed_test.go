@@ -6,7 +6,7 @@ import (
 )
 
 func TestMissCause(t *testing.T) {
-	e := mark{"a.kt", expected{"X", 10}}
+	e := mark{"a.kt", expected{name: "X", line: 10}}
 	tests := []struct {
 		name     string
 		dt       diagTest
@@ -14,16 +14,54 @@ func TestMissCause(t *testing.T) {
 		want     string
 	}{
 		{"accepted", diagTest{}, catAcceptsInvalid, causeAccepted},
-		{"parse", diagTest{parseErrs: true, kc: []diag{{file: "a.kt", line: 1}}}, catRejectsInvalid, causeParse},
+		{"dropped", diagTest{dropped: map[string][]lineSpan{"a.kt": {{9, 11}}}, kc: []diag{{file: "a.kt", line: 1}}}, catRejectsInvalid, causeParse},
+		{"dropped elsewhere", diagTest{dropped: map[string][]lineSpan{"a.kt": {{1, 3}}, "b.kt": {{10, 10}}}, kc: []diag{{file: "a.kt", line: 1}}}, catRejectsInvalid, causeMissingCheck},
 		{"module", diagTest{tried: map[string]bool{"b.kt": true}, kc: []diag{{file: "b.kt", line: 1}}}, catRejectsInvalid, causeModule},
 		{"nearby", diagTest{kc: []diag{{file: "a.kt", line: 12}}}, catRejectsInvalid, causeNearby},
 		{"other file", diagTest{kc: []diag{{file: "b.kt", line: 10}}}, catRejectsInvalid, causeMissingCheck},
 		{"far", diagTest{kc: []diag{{file: "a.kt", line: 20}}}, catRejectsInvalid, causeMissingCheck},
-		{"nearby, marked", diagTest{kc: []diag{{file: "a.kt", line: 11}}, marks: []mark{{"a.kt", expected{"Y", 11}}}}, catRejectsInvalid, causeMissingCheck},
+		{"nearby, marked", diagTest{kc: []diag{{file: "a.kt", line: 11}}, marks: []mark{{"a.kt", expected{name: "Y", line: 11}}}}, catRejectsInvalid, causeMissingCheck},
 	}
 	for _, tt := range tests {
 		if got := tt.dt.missCause(tt.category, e); got != tt.want {
 			t.Errorf("%s: missCause = %s, want %s", tt.name, got, tt.want)
+		}
+	}
+	// Names only the full standard library declares, in a test without
+	// WITH_STDLIB.
+	only := map[string]bool{"println": true, "rangeTo": true}
+	for _, tt := range []struct {
+		dt   diagTest
+		e    expected
+		want string
+	}{
+		{diagTest{stdlibOnly: only}, expected{name: "UNRESOLVED_REFERENCE", line: 10, text: "println"}, causeEnvironment},
+		{diagTest{stdlibOnly: only}, expected{name: "UNRESOLVED_REFERENCE", line: 10, text: ".."}, causeEnvironment},
+		{diagTest{stdlibOnly: only}, expected{name: "UNSIGNED_LITERAL_WITHOUT_DECLARATIONS_ON_CLASSPATH", line: 10, text: "1u"}, causeEnvironment},
+		{diagTest{stdlibOnly: only}, expected{name: "UNRESOLVED_REFERENCE", line: 10, text: "foo"}, causeMissingCheck},
+		{diagTest{stdlibOnly: only}, expected{name: "ARGUMENT_TYPE_MISMATCH", line: 10, text: "println"}, causeMissingCheck},
+		{diagTest{}, expected{name: "UNRESOLVED_REFERENCE", line: 10, text: "println"}, causeMissingCheck},
+		{diagTest{stdlibOnly: only, dropped: map[string][]lineSpan{"a.kt": {{10, 10}}}}, expected{name: "UNRESOLVED_REFERENCE", line: 10, text: "println"}, causeEnvironment},
+		{diagTest{stdlibOnly: only, stdlibOnlyPackages: map[string]bool{"kotlin.math": true}}, expected{name: "UNRESOLVED_IMPORT", line: 10, text: "math", imported: "kotlin.math"}, causeEnvironment},
+		{diagTest{stdlibOnly: only, stdlibOnlyPackages: map[string]bool{"kotlin.math": true}}, expected{name: "UNRESOLVED_IMPORT", line: 10, text: "foo", imported: "kotlin.foo"}, causeMissingCheck},
+		{diagTest{mockJDK: true}, expected{name: "UNRESOLVED_IMPORT", line: 10, text: "function", imported: "java.util.function"}, causeEnvironment},
+		{diagTest{}, expected{name: "UNRESOLVED_IMPORT", line: 10, text: "function", imported: "java.util.function"}, causeMissingCheck},
+	} {
+		if got := tt.dt.missCause(catRejectsInvalid, mark{"a.kt", tt.e}); got != tt.want {
+			t.Errorf("%+v: missCause = %s, want %s", tt.e, got, tt.want)
+		}
+	}
+}
+
+func TestImportedPrefix(t *testing.T) {
+	for _, tt := range []struct{ line, elem, want string }{
+		{"import kotlin.math.*", "math", "kotlin.math"},
+		{"import java.util.function.Supplier;", "function", "java.util.function"},
+		{"  import a.`b`.c as d", "b", "a.b"},
+		{"val x = 1", "x", ""},
+	} {
+		if got := importedPrefix(tt.line, tt.elem); got != tt.want {
+			t.Errorf("importedPrefix(%q, %q) = %q, want %q", tt.line, tt.elem, got, tt.want)
 		}
 	}
 }
@@ -56,7 +94,7 @@ func TestCompareMissed(t *testing.T) {
 
 func TestMissedWarningLines(t *testing.T) {
 	sev := map[string]string{"W": sevWarning, "E": sevError}
-	w := func(file string, line int) mark { return mark{file, expected{"W", line}} }
+	w := func(file string, line int) mark { return mark{file, expected{name: "W", line: line}} }
 	rs := []*result{
 		{path: "hit.kt", category: catAcceptsValid},
 		{path: "broken.kt", category: catRejectsInvalid},
@@ -66,9 +104,9 @@ func TestMissedWarningLines(t *testing.T) {
 	dts := []*diagTest{
 		// One of two warnings on their lines, an error mark, and a
 		// warning of another name on the missed one's line.
-		{marks: []mark{w("a.kt", 1), w("a.kt", 2), {"a.kt", expected{"E", 3}}},
+		{marks: []mark{w("a.kt", 1), w("a.kt", 2), {"a.kt", expected{name: "E", line: 3}}},
 			kcWarns: []diag{{file: "a.kt", line: 1, name: "W"}, {file: "a.kt", line: 2, name: "V"}}},
-		{marks: []mark{w("b.kt", 4)}, parseErrs: true},
+		{marks: []mark{w("b.kt", 4)}, dropped: map[string][]lineSpan{"b.kt": {{3, 5}}}},
 		{marks: []mark{w("c.kt", 5), w("d.kt", 6)}, tried: map[string]bool{"c.kt": true}},
 		{marks: []mark{w("e.kt", 7)}},
 	}

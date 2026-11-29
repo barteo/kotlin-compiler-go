@@ -1,6 +1,7 @@
 package check
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
@@ -39,7 +40,10 @@ func (c *Checker) tryExpr(x *syntax.Try, want types.Type, valueUsed bool) types.
 		}
 	}
 	// After the try, the smart casts are those where its body and its
-	// catch blocks end, past its finally block, whose vars have its.
+	// catch blocks end, of any value, as x as A in a try whose catch
+	// blocks jump makes x an A after it, past its finally block, whose
+	// vars have its, and whose own smart casts add to them: an x that is
+	// a C there is an A & C.
 	var ends []*branchExit
 	var finallyEnd *branchExit
 	defer func() {
@@ -50,28 +54,35 @@ func (c *Checker) tryExpr(x *syntax.Try, want types.Type, valueUsed bool) types.
 				states = append(states, e.state)
 			}
 		}
+		var fvars []*types.VarSym
+		if x.Finally != nil {
+			fvars = c.watchedVars(x.Finally)
+		}
+		finallyOK := finallyEnd != nil && !finallyEnd.jumped && finallyEnd.state != nil
 		if len(states) == 0 {
+			// The code after is unreachable, but checked, as K2 does,
+			// with the finally block's smart casts.
+			if finallyOK {
+				c.scope.narrows = append(c.scope.narrows, c.finallyNarrows(finallyEnd.state, nil, fvars)...)
+			}
 			return
 		}
-		after := onlyVars(c.joinFlows(states), allVars)
+		after := c.joinFlows(states)
 		if finallyEnd != nil {
-			var fvars []*types.VarSym
-			if x.Finally != nil {
-				fvars = c.watchedVars(x.Finally)
-			}
 			kept := after[:0:0]
 			for _, n := range after {
-				if !slices.Contains(fvars, n.sym) {
+				if n.recv != nil || !slices.Contains(fvars, n.sym) {
 					kept = append(kept, n)
 				}
 			}
 			after = kept
-			if !finallyEnd.jumped && finallyEnd.state != nil {
+			if finallyOK {
 				for _, v := range fvars {
 					if t, ok := finallyEnd.state[flowKey{sym: v}]; ok && t != v.Type {
 						after = append(after, narrow{sym: v, t: t})
 					}
 				}
+				after = append(after, c.finallyNarrows(finallyEnd.state, after, fvars)...)
 			}
 		}
 		c.scope.narrows = append(c.scope.narrows, after...)
@@ -97,6 +108,7 @@ func (c *Checker) tryExpr(x *syntax.Try, want types.Type, valueUsed bool) types.
 		return c.block(b, want, valueUsed)
 	}
 	result := block(x.Body)
+	ts, bodies := []types.Type{result}, []*syntax.Block{x.Body}
 	if len(x.Catches) > 0 {
 		inBody = c.tryAssigned(bodyVars, x.Body)
 	}
@@ -107,19 +119,19 @@ func (c *Checker) tryExpr(x *syntax.Try, want types.Type, valueUsed bool) types.
 		if t.IsParam() && t.Param() != nil && !t.Param().Reified {
 			// The JVM's exception table names a class, which only an
 			// inlined copy knows.
-			c.errorf(cb.Type.P, "non-reified type parameters cannot be used by catch parameters")
+			c.errorf(cb.Type.P, "TYPE_PARAMETER_IN_CATCH_CLAUSE", "non-reified type parameters cannot be used by catch parameters")
 			t = types.InvalidType
 		}
 		if t.K == types.Nothing && !t.N {
-			c.errorf(cb.Type.P, "throwable type mismatch: actual type is 'Nothing'")
+			c.errorf(cb.Type.P, "THROWABLE_TYPE_MISMATCH", "throwable type mismatch: actual type is 'Nothing'")
 			t = types.InvalidType
 		}
 		if t.K != types.Invalid && !c.throwable(t) {
-			c.errorf(cb.Type.P, "the type of a catch parameter must be a subtype of Throwable")
+			c.errorf(cb.Type.P, "THROWABLE_TYPE_MISMATCH", "the type of a catch parameter must be a subtype of Throwable")
 			t = types.InvalidType
 		}
 		if t.N {
-			c.errorf(cb.Type.P, "a catch parameter can't be nullable")
+			c.errorf(cb.Type.P, "THROWABLE_TYPE_MISMATCH", "a catch parameter can't be nullable")
 		}
 		cb.Sym = &types.VarSym{Name: cb.Name, Type: t.NonNull(), Kind: types.Local, Decl: cb}
 		c.push()
@@ -131,12 +143,13 @@ func (c *Checker) tryExpr(x *syntax.Try, want types.Type, valueUsed bool) types.
 		}
 		ends = append(ends, c.watchExit(nil))
 		bt := block(cb.Body)
+		ts, bodies = append(ts, bt), append(bodies, cb.Body)
 		c.pop()
 		allJump = allJump && bt.K == types.Nothing
 		if valueUsed {
 			j, ok := c.joinBranch(result, bt, want, x.P)
 			if !ok {
-				c.errorf(cb.Body.P, "type mismatch: 'try' and 'catch' blocks have incompatible types %s and %s", result, bt)
+				c.errorf(cb.Body.P, "", "type mismatch: 'try' and 'catch' blocks have incompatible types %s and %s", result, bt)
 				if x.Finally != nil {
 					c.finallies = c.finallies[:len(c.finallies)-1]
 				}
@@ -146,7 +159,7 @@ func (c *Checker) tryExpr(x *syntax.Try, want types.Type, valueUsed bool) types.
 		}
 	}
 	if pending != nil {
-		result = c.completeBranches(*pending, result, want, true)
+		result = c.completeBranches(*pending, result, want, true, jumped(*pending, ts, bodies))
 	}
 	if x.Finally != nil {
 		c.finallies = c.finallies[:len(c.finallies)-1]
@@ -166,6 +179,17 @@ func (c *Checker) tryExpr(x *syntax.Try, want types.Type, valueUsed bool) types.
 			// loop.
 			return types.NothingType
 		}
+		// They jump once the finally block has run, with its smart casts.
+		if finallyEnd.state != nil {
+			fvars := c.watchedVars(x.Finally)
+			for _, j := range saved {
+				for _, sts := range [][]flowState{j.breaks, j.continues} {
+					for i, st := range sts {
+						sts[i] = c.withFinally(st, finallyEnd.state, fvars)
+					}
+				}
+			}
+		}
 		c.addLoopExits(saved)
 	}
 	if !valueUsed {
@@ -175,6 +199,61 @@ func (c *Checker) tryExpr(x *syntax.Try, want types.Type, valueUsed bool) types.
 		return types.UnitType
 	}
 	return result
+}
+
+// finallyNarrows returns the smart casts that a finally block, which
+// ends in state, adds to those after its try's body and catch blocks,
+// after, of the values it doesn't assign, fvars: of a value that after
+// narrows too, the intersection of its types. They are sorted, as
+// joinFlows's are.
+func (c *Checker) finallyNarrows(state flowState, after []narrow, fvars []*types.VarSym) []narrow {
+	var out []narrow
+	for k, t := range state {
+		if k.sym == nil || k.recv == nil && slices.Contains(fvars, k.sym) || k.recv != nil && slices.Contains(fvars, k.recv) {
+			continue
+		}
+		cur := c.scope.narrowedMember(k.recv, k.sym, k.sym.Type)
+		for _, n := range after {
+			if n.recv == k.recv && n.sym == k.sym {
+				cur = n.t
+			}
+		}
+		if c.subtype(cur, t) {
+			continue
+		}
+		out = append(out, narrow{recv: k.recv, sym: k.sym, t: c.isNarrowed(cur, t)})
+	}
+	slices.SortFunc(out, cmpNarrow)
+	return out
+}
+
+// withFinally returns flow state st, where a break or a continue in a
+// try or a catch block jumps from, with the smart casts that its finally
+// block, which ends in fstate, adds to those of the values it doesn't
+// assign, fvars: of a value narrowed in both, the intersection of its
+// types.
+func (c *Checker) withFinally(st, fstate flowState, fvars []*types.VarSym) flowState {
+	var out flowState
+	for k, t := range fstate {
+		if k.sym == nil || k.recv == nil && slices.Contains(fvars, k.sym) || k.recv != nil && slices.Contains(fvars, k.recv) {
+			continue
+		}
+		cur, ok := st[k]
+		if !ok {
+			cur = k.sym.Type
+		}
+		if c.subtype(cur, t) {
+			continue
+		}
+		if out == nil {
+			out = maps.Clone(st)
+		}
+		out[k] = c.isNarrowed(cur, t)
+	}
+	if out == nil {
+		return st
+	}
+	return out
 }
 
 // loopExit is what a loop knows of its breaks and continues.
@@ -256,7 +335,7 @@ func (c *Checker) throw(x *syntax.Jump) {
 	}
 	if t.K != types.Invalid && t.K != types.Nothing && (!c.throwable(t.NonNull()) || types.MayBeNull(t) && !t.P) {
 		// A platform value may be thrown, but not a nullable one.
-		c.errorf(x.X.Pos(), "type mismatch: inferred type is %s but Throwable was expected", t)
+		c.errorf(x.X.Pos(), "TYPE_MISMATCH", "type mismatch: inferred type is %s but Throwable was expected", t)
 	}
 }
 
@@ -277,7 +356,7 @@ func (c *Checker) assertCall(x *syntax.Call, b types.Builtin, name string, want 
 	c.noSpread(x)
 	args, msg := syntax.AssertArgs(x)
 	if len(x.TypeArgs) > 0 {
-		c.errorf(x.TypeArgs[0].P, "no type arguments expected for '%s'", name)
+		c.errorf(x.TypeArgs[0].P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "no type arguments expected for '%s'", name)
 	}
 	exc := map[types.Builtin]string{
 		types.Require: "java/lang/IllegalArgumentException", types.RequireNotNull: "java/lang/IllegalArgumentException",
@@ -289,7 +368,7 @@ func (c *Checker) assertCall(x *syntax.Call, b types.Builtin, name string, want 
 	}
 	x.Sym = &types.FunSym{Name: name, Facade: exc, Resolved: true}
 	wrong := func() types.Type {
-		c.errorf(x.P, "no function '%s' takes %d arguments", name, len(x.Args))
+		c.errorf(x.P, "TOO_MANY_ARGUMENTS", "no function '%s' takes %d arguments", name, len(x.Args))
 		c.args(x, nil)
 		return types.InvalidType
 	}
@@ -309,14 +388,14 @@ func (c *Checker) assertCall(x *syntax.Call, b types.Builtin, name string, want 
 		}
 		ft := c.u.ext.funcs.Type(nil, types.AnyType)
 		c.useArity(0)
-		c.assignable(c.value(msg, ft), ft, msg.Pos())
+		c.assignable(c.value(msg, ft), ft, msg.Pos(), "ARGUMENT_TYPE_MISMATCH")
 	}
 	switch b {
 	case types.Require, types.Check:
 		if len(args) != 1 {
 			return wrong()
 		}
-		c.assignable(c.value(args[0], types.BoolType), types.BoolType, args[0].Pos())
+		c.assignable(c.value(args[0], types.BoolType), types.BoolType, args[0].Pos(), "ARGUMENT_TYPE_MISMATCH")
 		return types.UnitType
 	case types.RequireNotNull, types.CheckNotNull:
 		if len(args) != 1 {
@@ -341,7 +420,7 @@ func (c *Checker) assertCall(x *syntax.Call, b types.Builtin, name string, want 
 			return wrong()
 		}
 		if len(args) == 1 {
-			c.assignable(c.value(args[0], types.StringType), types.StringType, args[0].Pos())
+			c.assignable(c.value(args[0], types.StringType), types.StringType, args[0].Pos(), "ARGUMENT_TYPE_MISMATCH")
 		}
 	}
 	return types.NothingType

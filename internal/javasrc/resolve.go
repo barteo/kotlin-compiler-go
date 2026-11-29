@@ -567,7 +567,9 @@ func (s *Set) Info(name string) (*classfile.Info, error) {
 	case KindInterface:
 		flags |= classfile.AccInterface | classfile.AccAbstract
 		info.Super = "java/lang/Object"
-		supers = c.Extends
+		// interface I implements J, which javac rejects, extends J for
+		// K2's Java model, as kc reads it too.
+		supers = append(slices.Clone(c.Extends), c.Implements...)
 	case KindAnnotation:
 		flags |= classfile.AccInterface | classfile.AccAbstract | classfile.AccAnnotation
 		info.Super = "java/lang/Object"
@@ -609,6 +611,9 @@ func (s *Set) Info(name string) (*classfile.Info, error) {
 		if n, _ := r.superType(t); n != "" && n != "java/lang/Object" {
 			info.Permitted = append(info.Permitted, n)
 		}
+	}
+	if c.Sealed && len(c.Permits) == 0 {
+		info.Permitted = s.sameFileSubclasses(c, name)
 	}
 	if c.Outer != nil {
 		// As javac writes it: the class's own kind flags too.
@@ -729,7 +734,7 @@ func (s *Set) Info(name string) (*classfile.Info, error) {
 			access |= classfile.AccPublic | classfile.AccStatic | classfile.AccFinal
 		}
 		fieldMarked := r.nullMarked(nil)
-		m := classfile.Member{Access: access, Name: f.Name, Desc: r.desc(f.Type), Annotations: r.markNonNull(fieldMarked, f.Type, r.nullability(f.Annotations)), Deprecated: r.deprecation(f.Annotations, f.DocDeprecated)}
+		m := classfile.Member{Access: access, Name: f.Name, Desc: r.desc(f.Type), Annotations: r.markNonNull(fieldMarked, f.Type, r.nullability(f.Annotations)), When: r.nonnullWhen(f.Annotations), Deprecated: r.deprecation(f.Annotations, f.DocDeprecated)}
 		if r.generic(f.Type) {
 			m.Sig = r.sig(f.Type)
 		}
@@ -789,7 +794,7 @@ func (s *Set) Info(name string) (*classfile.Info, error) {
 		}
 		desc, sig := mr.methodDesc(m.TypeParams, outer, params, ret, m.Throws)
 		declared[m.Name+desc] = true
-		mm := classfile.Member{Access: access, Name: m.Name, Desc: desc, Sig: sig, Annotations: mr.methodAnnotations(m.Annotations), Deprecated: mr.deprecation(m.Annotations, m.DocDeprecated)}
+		mm := classfile.Member{Access: access, Name: m.Name, Desc: desc, Sig: sig, Annotations: mr.methodAnnotations(m.Annotations), When: mr.nonnullWhen(m.Annotations), Deprecated: mr.deprecation(m.Annotations, m.DocDeprecated)}
 		marked := mr.nullMarked(m.Annotations)
 		if marked && m.Ret != nil && len(mr.nullability(m.Annotations)) == 0 {
 			mm.Annotations = append(mm.Annotations, mr.markNonNull(true, m.Ret, nil)...)
@@ -807,6 +812,12 @@ func (s *Set) Info(name string) (*classfile.Info, error) {
 					mm.ParamAnnotations = make([][]string, len(m.Params))
 				}
 				mm.ParamAnnotations[i] = as
+			}
+			if w := mr.nonnullWhen(p.Annotations); w != "" {
+				if mm.ParamWhen == nil {
+					mm.ParamWhen = make([]string, len(m.Params))
+				}
+				mm.ParamWhen[i] = w
 			}
 		}
 		info.Methods = append(info.Methods, mm)
@@ -867,6 +878,31 @@ func superResolver(s *Set, k *Class) *resolver {
 		return &resolver{s: s, c: k.Outer}
 	}
 	return &resolver{s: s, c: k, noInherit: true}
+}
+
+// sameFileSubclasses returns the classes of sealed class c's file that
+// extend it directly: as javac infers them, those it permits when it has
+// no permits clause.
+func (s *Set) sameFileSubclasses(c *Class, name string) []string {
+	var out []string
+	var walk func(k *Class)
+	walk = func(k *Class) {
+		if k != c {
+			for _, t := range append(slices.Clone(k.Extends), k.Implements...) {
+				if n, _ := superResolver(s, k).classType(t); n == name {
+					out = append(out, internalName(k))
+					break
+				}
+			}
+		}
+		for _, n := range k.Nested {
+			walk(n)
+		}
+	}
+	for _, k := range c.file.Classes {
+		walk(k)
+	}
+	return out
 }
 
 // superType resolves a supertype's name.

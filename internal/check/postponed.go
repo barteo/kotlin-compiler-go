@@ -17,8 +17,12 @@ import (
 // passed for T takes its parameter types from it, or from a declared
 // bound, as A's of fun <A : (Int) -> Unit> take(x: A). If the function
 // type is another argument's, a lower bound of a variable tv is below,
-// only its inputs are tv's: see openResult.
-func (s *system) funcUpper(tv *tvar) (types.Type, bool) {
+// only its inputs are tv's: see openResult. For a callable reference l
+// that may name several functions, those lower bounds must all take the
+// same inputs, as their common supertype otherwise takes others: ::foo4
+// of select(id(::foo4), id { x: A -> }, id { x: B -> }) is ambiguous for
+// an (A & B) -> Unit.
+func (s *system) funcUpper(tv *tvar, l *syntax.Lambda) (types.Type, bool) {
 	if slices.ContainsFunc(tv.lower, s.proper) || slices.ContainsFunc(tv.upper, s.proper) {
 		return types.InvalidType, false
 	}
@@ -28,6 +32,8 @@ func (s *system) funcUpper(tv *tvar) (types.Type, bool) {
 	}
 	seen := map[*tvar]bool{tv: true}
 	queue := []*tvar{tv}
+	overloaded := l != nil && l.Ref != nil && len(s.c.refShapes(l)) > 1
+	var first types.Type // the first lower bound, for an overloaded reference
 	for len(queue) > 0 {
 		v := queue[0]
 		queue = queue[1:]
@@ -52,12 +58,24 @@ func (s *system) funcUpper(tv *tvar) (types.Type, bool) {
 				continue
 			}
 			if !u.HasVars() && u.Flex().IsFunc() {
-				if b.lower {
+				switch {
+				case first.K != types.Invalid:
+					if b.lower && !s.c.sameInputs(first.Flex(), u.Flex()) {
+						return types.InvalidType, false
+					}
+					continue
+				case b.lower && overloaded:
+					first = u
+					continue
+				case b.lower:
 					u = s.openResult(u.Flex(), tv.pos)
 				}
 				return u, true
 			}
 		}
+	}
+	if first.K != types.Invalid {
+		return s.openResult(first.Flex(), tv.pos), true
 	}
 	return types.InvalidType, false
 }
@@ -192,7 +210,7 @@ func (c *Checker) readyFirst(s *system) {
 	if len(s.lambdas) < 2 {
 		return
 	}
-	var ready, rest, late []pendingLambda
+	var ready, rest, late, noInfer []pendingLambda
 	waits := func(pl pendingLambda) bool {
 		// A deferred lambda waits for one written before it whose
 		// variable is fixed first (see nestedInputs).
@@ -210,7 +228,11 @@ func (c *Checker) readyFirst(s *system) {
 		for _, p := range c.inputs(s, pl) {
 			ok = ok && s.known(p)
 		}
-		if c.returnedInputsOpen(s, pl) {
+		if c.noInferLambdas[pl.l] {
+			// A @NoInfer parameter's lambda is checked against what the
+			// others infer (see noInferLambdas).
+			noInfer = append(noInfer, pl)
+		} else if c.returnedInputsOpen(s, pl) {
 			late = append(late, pl)
 		} else if ok && !waits(pl) {
 			ready = append(ready, pl)
@@ -230,7 +252,7 @@ func (c *Checker) readyFirst(s *system) {
 			return 0
 		})
 	}
-	s.lambdas = slices.Concat(ready, rest, late)
+	s.lambdas = slices.Concat(ready, rest, late, noInfer)
 }
 
 // untypedDelegate reports whether p is a property without a type whose
@@ -270,7 +292,7 @@ func (c *Checker) sinkLambda(sink *system, p pendingBranch) types.Type {
 	l := p.body.Stmts[0].(*syntax.ExprStmt).X.(*syntax.Lambda)
 	k := &types.TypeParamSym{Name: "K"}
 	v := sink.fresh([]*types.TypeParamSym{k}, nil, l.P)[k].T
-	sink.lambdas = append(sink.lambdas, pendingLambda{l, v, p.scope, false, false})
+	sink.lambdas = append(sink.lambdas, pendingLambda{l, v, p.scope, false, false, false})
 	body := p.body
 	sink.fixups = append(sink.fixups, func(s *system) { body.T = s.final(v) })
 	return v

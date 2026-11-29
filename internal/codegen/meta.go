@@ -59,12 +59,18 @@ func (g *gen) writeMetadata() {
 		// An object expression's class: local, as kotlinc writes it.
 		if c := g.shared.classes[cd.Sym.Name]; c != nil {
 			h := kmeta.WriteClass(g.classMeta(cd))
-			if inInline(cd) && !cd.EnclosingFun.Private {
+			if publicABI(cd) {
 				h.XI |= kmeta.XIPublicABI
 			}
 			g.annotateMeta(c, h)
 		}
 	}
+}
+
+// publicABI reports whether d is the class of an object expression in an inline function that other modules copy.
+func publicABI(d any) bool {
+	cd, ok := d.(*syntax.ClassDecl)
+	return ok && inInline(cd) && !cd.EnclosingFun.Private
 }
 
 // inlineXI returns metadata h of a class of local code, with extra flags
@@ -361,7 +367,7 @@ func visibility(v syntax.Visibility) kmeta.Visibility {
 func annotated(as []syntax.Annotation, p placement) bool {
 	for i := range as {
 		a := &as[i]
-		if a.Class != nil && !a.Implicit && (a.Target == p.site || a.Target == "" && p.dflt != nil && p.dflt(a.Class)) {
+		if a.Class != nil && !a.Implicit && p.places(a, a.Class) {
 			return true
 		}
 	}
@@ -578,7 +584,7 @@ func (g *gen) funMeta(s *metaScope, fd *syntax.FunDecl, owner *types.ClassSym) *
 		}
 	}
 	for _, e := range sym.Implies {
-		im := kmeta.Implies{Returns: kmeta.ReturnsAny, Param: e.Param, Holds: e.Holds, Negated: e.Negated}
+		im := kmeta.Implies{Returns: kmeta.ReturnsAny, Param: e.Param, Holds: e.Holds, Negated: e.Negated, Null: e.Null}
 		switch e.Returns {
 		case 1:
 			im.Returns = kmeta.ReturnsTrue
@@ -586,6 +592,8 @@ func (g *gen) funMeta(s *metaScope, fd *syntax.FunDecl, owner *types.ClassSym) *
 			im.Returns = kmeta.ReturnsFalse
 		case 2:
 			im.Returns = kmeta.ReturnsNotNull
+		case 3:
+			im.Returns = kmeta.ReturnsNull
 		}
 		if e.Is != nil {
 			im.Is = s.typ(*e.Is)

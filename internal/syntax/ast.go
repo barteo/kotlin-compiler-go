@@ -46,6 +46,9 @@ type File struct {
 	// the statements and declarations left out of the file, which
 	// kotlinc reports all the same (REDUNDANT_INTERPOLATION_PREFIX).
 	RedundantPrefixes []Pos
+	// Lost is what recovery from syntax errors left out of the file that
+	// kotlinc's tree keeps (lower.FileRecovering); nil if nothing.
+	Lost *Lost
 	// SuppressInvisible is set on a file with an annotation, on any
 	// declaration or expression, that suppresses INVISIBLE_MEMBER or
 	// INVISIBLE_REFERENCE: its code may call the class path's internal
@@ -64,6 +67,12 @@ type File struct {
 	// assignments, and expressions, @A x, which the checker checks but
 	// class files don't keep.
 	Annotated map[any][]Annotation
+	// PropTypeArgs are, in a file with syntax errors, the names and
+	// member accesses written with type arguments but without a call,
+	// x<Int>, by the position of their type arguments: as kotlinc, they
+	// are read as the name is, and the type arguments reported
+	// (EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS).
+	PropTypeArgs map[Expr]Pos
 	// Arities is set by the checker: bit n is set if the file uses
 	// function types with n parameters.
 	Arities uint32
@@ -79,6 +88,38 @@ type File struct {
 	// level and local, whose delegates use them, in the facade's
 	// $$delegatedProperties array.
 	KProps []*PropRef
+}
+
+// Lost is what recovery from syntax errors left out of a file: the
+// statements and declarations with a syntax error, or that lowering
+// can't lower (lower.FileRecovering).
+type Lost struct {
+	// Decls is set if what was left out can change what the rest of the
+	// module sees: a declaration, an import, the package directive, a
+	// file annotation, or a statement in a body whose callers see into
+	// it, such as an inline function's, a contract's, or an initializer
+	// or expression body with an inferred type.
+	Decls bool
+	// Bodies are the top-level and member declarations whose bodies lost
+	// only statements, which nothing outside them sees: the outermost
+	// declaration around each, or the class of an init block, which
+	// shares its property initializers' control flow.
+	Bodies []Span
+	// Dropped are the statements and declarations left out.
+	Dropped []Span
+}
+
+// Span is the source between two positions, To exclusive.
+type Span struct{ From, To Pos }
+
+// Contains reports whether p is in s.
+func (s Span) Contains(p Pos) bool {
+	return !p.Before(s.From) && p.Before(s.To)
+}
+
+// Before reports whether p is before q.
+func (p Pos) Before(q Pos) bool {
+	return p.Line < q.Line || p.Line == q.Line && p.Col < q.Col
 }
 
 // Class returns the class that holds the file's top-level declarations:
@@ -1003,6 +1044,13 @@ type Block struct {
 	End   Pos // the closing brace, if the block has braces
 	Stmts []Stmt
 	T     types.Type // value type: the last expression's type, Unit, or Nothing
+	// LostJump is set if a statement or a when branch recovery from a
+	// syntax error left out of the block has a return or a throw,
+	// outside of lambdas and local declarations: kotlinc, which keeps
+	// it, may find that the block jumps, and so that a function body
+	// has its return. The checker takes the block for one of type
+	// Nothing.
+	LostJump bool
 }
 
 type ExprStmt struct{ X Expr }
@@ -1042,9 +1090,12 @@ type VarStmt struct {
 	LateinitP Pos
 	// Mods are the modifiers written on a local variable.
 	Mods []Mod
-	Type *TypeRef
-	Init Expr // nil for a variable assigned later
-	Sym  *types.VarSym
+	// TypeParams are those written on a local variable, val <T> x,
+	// an error: their bounds are checked, but they aren't in scope.
+	TypeParams []*TypeParam
+	Type       *TypeRef
+	Init       Expr // nil for a variable assigned later
+	Sym        *types.VarSym
 
 	// A local delegated property, val x by d, keeps d in Delegate, which
 	// the checker puts in a hidden local, DelegateSym: reading x is Get,
@@ -1092,9 +1143,14 @@ type For struct {
 	Names []string   // for ((a, b) in xs): the names of a destructuring declaration
 	Types []*TypeRef // and their types, nil where omitted
 	Type  *TypeRef   // for (x: T in xs): the variable's type, nil if omitted
-	Sym   *types.VarSym
-	Range Expr // *Binary with RANGE, RANGE_LT, UNTIL, DOWN_TO or STEP, or a collection
-	Body  *Block
+	// Annotations are the variable's, for (@A x in xs), and Entries
+	// those of the names of a destructuring declaration, nil where there
+	// are none. The checker checks them; class files don't keep them.
+	Annotations []Annotation
+	Entries     [][]Annotation
+	Sym         *types.VarSym
+	Range       Expr // *Binary with RANGE, RANGE_LT, UNTIL, DOWN_TO or STEP, or a collection
+	Body        *Block
 
 	// A loop over a collection calls Range's iterator(), and the
 	// iterator's hasNext() and next(). Iter is nil for a range, and for
@@ -1196,6 +1252,14 @@ type Ident struct {
 	exprBase
 	Name string
 	Sym  *types.VarSym
+	// Underscore is set on a _ without back-ticks that a call with type
+	// arguments calls, _<T>(), which the parser doesn't report: the
+	// CHECK_TYPE helper of kotlinc's tests is a function of that name.
+	// The checker reports it where it calls a constructor.
+	Underscore bool
+	// Grouped is set on an identifier written in parentheses: (a)() calls
+	// invoke on the value of a, not a function a.
+	Grouped bool
 	// Getter is set for a property inherited from a Java or Kotlin class,
 	// read through this: message in a subclass of Exception.
 	Getter *types.FunSym
@@ -1276,7 +1340,7 @@ type CharLit struct {
 
 // Implies is a contract's returns(value) implies (p != null) or (p is T)
 // effect: Returns is 1 for returns(true), 0 for returns(false), -1 for
-// returns() and 2 for returnsNotNull(); Param names the parameter, "this" the extension receiver;
+// returns(), 2 for returnsNotNull() and 3 for returns(null); Param names the parameter, "this" the extension receiver;
 // Is is T, or nil for p != null.
 type Implies struct {
 	Returns int
@@ -1284,6 +1348,7 @@ type Implies struct {
 	Is      *TypeRef
 	Holds   bool // implies (p): p, a Boolean, is true
 	Negated bool // with Holds, implies (!p): p is false
+	Null    bool // implies (p == null)
 }
 
 // CallsEffect is a contract's callsInPlace(Param, InvocationKind.Kind)
@@ -1440,6 +1505,9 @@ type Member struct {
 	// B.() -> Unit, isn't invoked with an implicit B, as (x.f)() is. The
 	// checker's own member accesses, this.f() for f(), don't have it.
 	Written bool
+	// Grouped is set on x.f written in parentheses: (x.f)() calls invoke
+	// on the value of x.f, not a function f.
+	Grouped bool
 	// Groups is set by the checker on a safe call in composable code that
 	// calls composables: the call runs in a replace group, and a null
 	// receiver's path in an empty one.
@@ -1666,6 +1734,10 @@ type Lambda struct {
 	// calls it exactly once, as its contract says: the vars it assigns
 	// keep their narrowing at its start.
 	Once bool
+	// AtMostOnce is set by the checker on a lambda passed to a function
+	// that calls it at most once, callsInPlace(f, AT_MOST_ONCE): like
+	// Once, the vars it assigns keep their narrowing at its start.
+	AtMostOnce bool
 	// InPlace is set by the checker on a lambda passed to a function
 	// whose contract says it calls it in place, any number of times.
 	InPlace bool
@@ -1705,6 +1777,10 @@ type Lambda struct {
 	AnonRecv *TypeRef
 	AnonRet  *TypeRef
 	AnonUnit bool
+	// AnonNamed is set on an anonymous function written with a name,
+	// fun f() {}, an error: kotlinc's tree has a local function there,
+	// and the expression's value is Unit.
+	AnonNamed bool
 	// AnonExpr is set on an anonymous function with an expression body,
 	// fun (): Unit = x, whose value isn't coerced to Unit.
 	AnonExpr bool
@@ -1712,6 +1788,9 @@ type Lambda struct {
 	// context(a: A) fun () = a, whose symbols are Ctx's. The checker
 	// names a lambda's it makes too, without types: see suspendConverted.
 	AnonCtx []*Param
+	// AnonMods are the modifier keywords written on an anonymous
+	// function, tailrec fun () {}: none applies, as the checker reports.
+	AnonMods []Mod
 	// Annotated is set on a lambda annotated @Composable, which is
 	// composable whatever its expected type, with -compose.
 	Annotated bool

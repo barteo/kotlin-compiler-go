@@ -1,0 +1,120 @@
+package check
+
+import (
+	"github.com/barteo/kotlin-compiler-go/internal/syntax"
+	"github.com/barteo/kotlin-compiler-go/internal/types"
+)
+
+// wrongRecvFuns returns the extension functions named name that a call
+// could have chosen but for its receiver: the local ones, the program's,
+// and those of the file's explicit and star imports. Not the standard
+// library's default imports: kotlinc's tests without WITH_STDLIB have a
+// standard library without most of those kc has.
+func (c *Checker) wrongRecvFuns(name string) []*types.FunSym {
+	var out []*types.FunSym
+	seen := map[*types.FunSym]bool{}
+	add := func(fs []*types.FunSym) {
+		for _, f := range fs {
+			if f.Ext && !seen[f] && !c.hiddenFun(f) && !deprecatedHidden(f) {
+				seen[f] = true
+				out = append(out, f)
+			}
+		}
+	}
+	if c.scope != nil {
+		add(c.localExts(name))
+	}
+	add(c.userFuns[name])
+	add(c.funImports[name])
+	add(c.funsOf(c.pkg, name))
+	for _, p := range c.userStars {
+		add(c.funsOf(p, name))
+	}
+	if c.u.ext.kotlin {
+		for _, r := range c.starPkgs() {
+			if !c.renamedAway(r.name, name) {
+				add(c.u.ext.pkgFunsWhereIn(r, name, false, extFuns, nil))
+			}
+		}
+	}
+	return out
+}
+
+// wrongRecvProps is wrongRecvFuns for extension properties: their
+// getters.
+func (c *Checker) wrongRecvProps(name string) []*types.FunSym {
+	var out []*types.FunSym
+	seen := map[*types.FunSym]bool{}
+	add := func(gs []*types.FunSym) {
+		for _, g := range gs {
+			if !seen[g] && !deprecatedHidden(g) {
+				seen[g] = true
+				out = append(out, g)
+			}
+		}
+	}
+	add(c.userExtProps[name])
+	add(c.pkg.ExtProps[name])
+	for _, p := range c.userStars {
+		add(p.ExtProps[name])
+	}
+	if c.u.ext.kotlin {
+		for _, r := range c.starPkgs() {
+			if !c.renamedAway(r.name, name) {
+				add(c.u.ext.pkgExtPropsIn(r, name))
+			}
+		}
+	}
+	return out
+}
+
+// deprecatedHidden reports whether f is deprecated with level HIDDEN,
+// which no call chooses.
+func deprecatedHidden(f *types.FunSym) bool {
+	return f.Hidden || f.Deprecated != nil && f.Deprecated.Level == "HIDDEN"
+}
+
+// wrongReceiver reports a call of name, which no function takes with
+// its receiver, as K2 does if extensions of the name take other
+// receivers: UNRESOLVED_REFERENCE_WRONG_RECEIVER for one, NONE_APPLICABLE
+// for several. A call without an explicit receiver, bare, is reported so
+// only where there is an implicit one. It reports whether there are such
+// extensions.
+func (c *Checker) wrongReceiver(p syntax.Pos, name string, bare bool) bool {
+	n := len(c.errs)
+	if !c.wrongReceiver1(p, name, bare, c.wrongRecvFuns) {
+		return false
+	}
+	// As kotlinc, the type parameters of the one function, which nothing
+	// infers without its receiver, arguments or type arguments: 1.a() of
+	// a <R> List<R>.a().
+	if x := c.wrongRecvCall; x != nil && len(x.Args) == 0 && len(x.TypeArgs) == 0 && len(c.errs) == n+1 && c.errs[n].Name == "UNRESOLVED_REFERENCE_WRONG_RECEIVER" {
+		if fs := c.wrongRecvFuns(name); len(fs) == 1 && calleePos(x) == p {
+			for _, tp := range fs[0].TypeParams {
+				c.errorf(p, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", tp.Name)
+			}
+		}
+	}
+	return true
+}
+
+// wrongReceiverProp is wrongReceiver for the read of a property.
+func (c *Checker) wrongReceiverProp(p syntax.Pos, name string, bare bool) bool {
+	return c.wrongReceiver1(p, name, bare, c.wrongRecvProps)
+}
+
+func (c *Checker) wrongReceiver1(p syntax.Pos, name string, bare bool, cands func(string) []*types.FunSym) bool {
+	if bare && c.this == nil && len(c.recvs) == 0 {
+		return false
+	}
+	fs := cands(name)
+	switch len(fs) {
+	case 0:
+		return false
+	case 1:
+		c.errorf(p, "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "unresolved reference: %s, which needs a receiver of type %s", name, fs[0].Recv)
+	default:
+		c.errorf(p, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes the receiver", len(fs), name)
+	}
+	return true
+}

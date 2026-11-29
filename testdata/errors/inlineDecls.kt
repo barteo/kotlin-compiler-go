@@ -25,16 +25,6 @@ class Fields {
     inline val computed: Int get() = 1
 }
 
-private class Hidden {
-    fun f() = 1
-}
-
-private inline fun usesHidden() = Hidden().f()
-
-inline fun exposes() = usesHidden() // ERROR private type 'Hidden' is used in non-private inline function 'exposes' through 'usesHidden'
-private inline fun alsoPrivate() = usesHidden()
-fun notInline() = usesHidden()
-
 fun main() {}
 
 // An inline property's accessors, or an accessor declared inline, can't

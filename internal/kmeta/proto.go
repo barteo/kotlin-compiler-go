@@ -174,19 +174,21 @@ var ComposeMetadata = PluginData{Plugin: "androidx.compose.compiler.plugins.kotl
 // Implies is a contract's returns(value) implies (p != null), (p is T)
 // or (p) effect: if the function returns Returns, the parameter at Param
 // (-1: the extension receiver) isn't null, is an Is if that isn't nil, or
-// is true if Holds. Returns is ReturnsTrue, ReturnsFalse, ReturnsAny,
-// for returns(), or ReturnsNotNull, for returnsNotNull().
+// is true if Holds. Returns is ReturnsTrue, ReturnsFalse, ReturnsNull,
+// ReturnsAny, for returns(), or ReturnsNotNull, for returnsNotNull().
 type Implies struct {
 	Returns, Param int
 	Is             *Type
 	Holds          bool
 	Negated        bool // with Holds: the parameter is false, implies (!p)
+	Null           bool // the parameter is null, implies (p == null)
 }
 
 // The values of Implies.Returns.
 const (
 	ReturnsTrue    = 0
 	ReturnsFalse   = 1
+	ReturnsNull    = 2
 	ReturnsAny     = -1
 	ReturnsNotNull = -3
 )
@@ -827,7 +829,7 @@ func (s scope) contract(msg []byte) ([]InPlace, []Implies) {
 			case 2:
 				x := s.expression(e.bytes())
 				param = x.param
-				if x.constant == ReturnsTrue || x.constant == ReturnsFalse {
+				if x.constant == ReturnsTrue || x.constant == ReturnsFalse || x.constant == ReturnsNull {
 					returns = x.constant
 				} else {
 					returns = -2
@@ -873,6 +875,9 @@ func impliedBy(returns int, x expression) (Implies, bool) {
 		return Implies{}, false
 	case x.param >= -1 && (x.flags == 3 && x.is == nil || x.flags == 0 && x.is != nil):
 		return Implies{Returns: returns, Param: x.param, Is: x.is}, true
+	case x.param >= -1 && x.flags == 2 && x.is == nil:
+		// A null check: p == null.
+		return Implies{Returns: returns, Param: x.param, Null: true}, true
 	case x.param >= 0 && x.flags == 0 && x.is == nil && x.constant < 0:
 		return Implies{Returns: returns, Param: x.param, Holds: true}, true
 	case x.param >= 0 && x.flags == 1 && x.is == nil && x.constant < 0:

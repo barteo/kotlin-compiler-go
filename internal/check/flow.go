@@ -99,10 +99,22 @@ func (c *Checker) varStable(v *types.VarSym, t types.Type) bool {
 			return false
 		}
 	}
+	site, ok := c.varSites[v]
+	if ok && t.K != types.Invalid {
+		// As in K2, of a smart cast to t, an assignment that may run
+		// while the frame does keeps it if it has been checked already
+		// and assigns a value of type t: x = "" before a lambda in a loop
+		// keeps x a String in it. ++ and -- aren't assignments here.
+		for _, a := range c.outsideAssigns(site.b.Stmts[site.i+1:], v, key.frame) {
+			if at, ok := c.assignTypes[a]; !ok || !c.subtype(at, t) {
+				return false
+			}
+		}
+		return true
+	}
 	if assigned, ok := c.concurrent[key]; ok {
 		return !assigned
 	}
-	site, ok := c.varSites[v]
 	assigned := !ok || assignedOutside(site.b.Stmts[site.i+1:], v.Name, key.frame)
 	c.concurrent[key] = assigned
 	return !assigned
@@ -267,6 +279,71 @@ func assignedOutside1(node any, name string, frame *syntax.Lambda) bool {
 		return !found
 	})
 	return found
+}
+
+// outsideAssigns returns the assignments of local var v in stmts that may
+// run while frame does, as assignedOutside finds them: after frame's
+// start, in a loop around it, its own included, or in other nested code.
+// Unlike assignedOutside, it leaves out x++ and x--, which K2's
+// FirLocalVariableAssignmentAnalyzer doesn't record.
+func (c *Checker) outsideAssigns(stmts []syntax.Stmt, v *types.VarSym, frame *syntax.Lambda) []*syntax.Assign {
+	key := varFrame{v, frame}
+	if as, ok := c.outsideMemo[key]; ok {
+		return as
+	}
+	var as []*syntax.Assign
+	var walk func(node any)
+	walk = func(node any) {
+		inspect(node, func(n any) bool {
+			switch n := n.(type) {
+			case *syntax.Block:
+				if n == nil || n == node {
+					break
+				}
+				// A var of the name in the block shadows v after it.
+				for _, st := range n.Stmts {
+					walk(st)
+					if slices.Contains(declaredNames(st), v.Name) {
+						break
+					}
+				}
+				return false
+			case *syntax.Lambda:
+				if n != frame {
+					as = append(as, c.assignsIn(n, v.Name)...)
+				}
+				return false
+			case *syntax.LocalFun:
+				if n.Frame != frame {
+					as = append(as, c.assignsIn(n, v.Name)...)
+				}
+				return false
+			case *syntax.ObjectExpr:
+				if n.Decl.P != frame.P {
+					as = append(as, c.assignsIn(n, v.Name)...)
+				}
+				return false
+			case *syntax.While, *syntax.For:
+				if hasFrame(n, frame) {
+					as = append(as, c.assignsIn(n, v.Name)...)
+					return false
+				}
+			case *syntax.Assign:
+				if id, ok := n.Target.(*syntax.Ident); ok && id.Name == v.Name && (n.P.Line > frame.P.Line || n.P.Line == frame.P.Line && n.P.Col > frame.P.Col) {
+					as = append(as, n)
+				}
+			}
+			return true
+		})
+	}
+	for _, s := range stmts {
+		walk(s)
+	}
+	if c.outsideMemo == nil {
+		c.outsideMemo = map[varFrame][]*syntax.Assign{}
+	}
+	c.outsideMemo[key] = slices.Compact(as)
+	return c.outsideMemo[key]
 }
 
 // hasFrame reports whether node has the lambda, the local function or
@@ -518,7 +595,7 @@ func (c *Checker) loopVars(nodes ...any) ([]*types.VarSym, []*types.VarSym, func
 	var old []types.Type
 	var had []bool
 	for _, v := range vars {
-		incDec := onlyIncDec(v.Name, nodes)
+		incDec := onlyIncDec(v.Name, nodes, false)
 		if incDec {
 			aliased = append(aliased, v)
 		} else {
@@ -548,9 +625,9 @@ func (c *Checker) loopVars(nodes ...any) ([]*types.VarSym, []*types.VarSym, func
 }
 
 // onlyIncDec reports whether every assignment of the local name in nodes
-// is a ++, a -- or an op=, outside lambdas, local functions and classes,
-// and object expressions.
-func onlyIncDec(name string, nodes []any) bool {
+// is a ++, a -- or, unless strict, an op=, outside lambdas, local
+// functions and classes, and object expressions.
+func onlyIncDec(name string, nodes []any, strict bool) bool {
 	ok := true
 	for _, node := range nodes {
 		if b, isBlock := node.(*syntax.Block); node == nil || isBlock && b == nil {
@@ -564,7 +641,7 @@ func onlyIncDec(name string, nodes []any) bool {
 				}
 				return false
 			case *syntax.Assign:
-				if id, isID := n.Target.(*syntax.Ident); isID && id.Name == name && n.Op == syntax.ASSIGN {
+				if id, isID := n.Target.(*syntax.Ident); isID && id.Name == name && (n.Op == syntax.ASSIGN || strict) {
 					ok = false
 				}
 			}
@@ -695,7 +772,33 @@ func (c *Checker) aliasable(k narrow) bool {
 // positive smart casts (see varStable), not the values it isn't, nor the
 // smart casts of its properties.
 func (c *Checker) varUntouched(v *types.VarSym) bool {
-	return !isVar(v) || len(c.nestedAssigns[v]) == 0 && c.varStable(v, types.Type{})
+	return !isVar(v) || len(c.nestedAssigns[v]) == 0 && c.varStable(v, types.Type{}) && !c.frameAssignsVar(v)
+}
+
+// frameAssignsVar reports whether the outermost frame entered since local
+// var v's declaration that doesn't run in place assigns v, before the
+// code here or after it: the frame may run while it runs, as K2 has it,
+// so in myRunUnknown { when (x) { … }; x = E.A } the when knows nothing
+// of the values x isn't.
+func (c *Checker) frameAssignsVar(v *types.VarSym) bool {
+	found, depth := c.scope.find(v.Name)
+	if found != v {
+		return false
+	}
+	depth = c.pastInPlace(depth, v.Name)
+	if depth >= c.scope.depth || depth >= len(c.lambdas) {
+		return false
+	}
+	f := c.lambdas[depth]
+	var node any = f
+	if f.Body == nil {
+		if d, ok := c.classFrames[f]; ok {
+			node = d
+		} else if node = c.frameNodes[f]; node == nil {
+			return false
+		}
+	}
+	return len(c.assignsIn(node, v.Name)) > 0
 }
 
 // alias records that local v holds the value of k, as after val v = x,
@@ -748,17 +851,30 @@ func (c *Checker) unalias(v *types.VarSym) {
 // another value of v doesn't have: y.x of if (y.x != null) { y = My(null)
 // } is an Int? again.
 func (c *Checker) dropMembers(v *types.VarSym) {
-	var syms []*types.VarSym
+	var keys []flowKey
 	for sc := c.scope; sc != nil; sc = sc.parent {
 		for _, n := range sc.narrows {
-			if n.recv == v && !slices.Contains(syms, n.sym) {
-				syms = append(syms, n.sym)
+			// And of the paths through them, y.x.x and y.x of y?.x?.x.
+			k := flowKey{n.recv, n.sym}
+			if (n.recv == v || n.recv != nil && c.pathOf(n.recv, v) || n.recv == nil && c.pathOf(n.sym, v)) && !slices.Contains(keys, k) {
+				keys = append(keys, k)
 			}
 		}
 	}
-	for _, p := range syms {
-		c.scope.narrows = append(c.scope.narrows, narrow{recv: v, sym: p, t: p.Type})
+	for _, k := range keys {
+		c.scope.narrows = append(c.scope.narrows, narrow{recv: k.recv, sym: k.sym, t: k.sym.Type})
 	}
+}
+
+// pathOf reports whether p is the path of a property through v, v.a or
+// v.a.b, as narrowSym makes them.
+func (c *Checker) pathOf(p, v *types.VarSym) bool {
+	for k, q := range c.paths {
+		if q == p {
+			return k[0] == v || c.pathOf(k[0], v)
+		}
+	}
+	return false
 }
 
 // flowKey is a value that smart casts narrow: a variable, or a property
@@ -1054,24 +1170,166 @@ func (c *Checker) ranNarrows(x syntax.Expr) []narrow {
 	return out
 }
 
+// shadowKey keys Checker.shadowSyms: a property, getter or field read
+// through a stable variable, or nil for this.
+type shadowKey struct {
+	recv *types.VarSym
+	prop any
+}
+
+// shadowKeyOf returns, for x, a read of a property that isn't stable, a.p
+// or p of an implicit receiver, a narrowing of a variable that stands for
+// it, which only reports read: K2 records the smart casts of such a
+// property but doesn't apply them, and reports SMARTCAST_IMPOSSIBLE
+// where one would have made the code valid. Lookups of the program's
+// variables never find the variable, so it changes no type.
+func (c *Checker) shadowKeyOf(x syntax.Expr) (narrow, bool) {
+	return c.shadowKeyOf1(x, false)
+}
+
+// shadowKeyOf1 is shadowKeyOf, also of a?.p, as a.p, if safe is set.
+func (c *Checker) shadowKeyOf1(x syntax.Expr, safe bool) (narrow, bool) {
+	m, ok := x.(*syntax.Member)
+	implicit := false
+	if !ok {
+		id, isID := x.(*syntax.Ident)
+		if isID && id.Member == nil && id.Sym != nil && (id.Sym.Kind == types.Prop || id.Sym.Kind == types.Global || id.Sym.Delegate != nil) && !c.stable(id.Sym) {
+			// A property of this, a top-level or a local delegated one,
+			// read by its name: keyed as this.p is.
+			return c.shadowNarrow(shadowKey{nil, id.Sym}, id.Name, x.Type())
+		}
+		if !isID || id.Member == nil {
+			return narrow{}, false
+		}
+		m, implicit = id.Member, true
+	}
+	if m.Safe && !safe {
+		return narrow{}, false
+	}
+	var prop any
+	switch {
+	case m.Prop != nil:
+		prop = m.Prop
+	case m.Getter != nil:
+		prop = m.Getter
+	case m.Field != nil:
+		prop = m.Field
+	default:
+		return narrow{}, false
+	}
+	var recv *types.VarSym
+	if this, isThis := m.X.(*syntax.This); !implicit && m.Field == nil && (!isThis || this.Recv != nil) {
+		if recv = c.narrowSym(m.X); recv == nil {
+			return narrow{}, false
+		}
+	}
+	return c.shadowNarrow(shadowKey{recv, prop}, m.Name, x.Type())
+}
+
+// shadowNarrow returns the narrowing of k's variable, named name, of
+// type declared (see shadowKeyOf).
+func (c *Checker) shadowNarrow(k shadowKey, name string, declared types.Type) (narrow, bool) {
+	if declared.K == types.Invalid {
+		return narrow{}, false
+	}
+	sym := c.shadowSyms[k]
+	if sym == nil {
+		if c.shadowSyms == nil {
+			c.shadowSyms = map[shadowKey]*types.VarSym{}
+		}
+		sym = &types.VarSym{Name: name, Type: declared, Kind: types.Local, Resolved: true}
+		c.shadowSyms[k] = sym
+	}
+	return narrow{sym: sym, t: c.scope.narrowed(sym)}, true
+}
+
+// shadowImpossible reports SMARTCAST_IMPOSSIBLE for x, a read of a
+// property that isn't stable, if its smart casts (see shadowKeyOf) make it
+// non-null where the code needs it so.
+func (c *Checker) shadowImpossible(x syntax.Expr) bool {
+	k, ok := c.shadowKeyOf(x)
+	if !ok || types.MayBeNull(k.t) || k.t.K == types.Invalid {
+		return false
+	}
+	c.errorf(x.Pos(), "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is a property that can change", k.t, k.sym.Name)
+	return true
+}
+
+// shadowMember checks x.Name, which x.X's type doesn't take, on the type
+// a smart cast of x.X gives it if x.X is a property that isn't stable
+// (see shadowKeyOf), if that type takes it: K2's SMARTCAST_IMPOSSIBLE.
+func (c *Checker) shadowMember(x *syntax.Member) (types.Type, bool) {
+	if x.Safe {
+		return types.Type{}, false
+	}
+	k, ok := c.shadowKeyOf(x.X)
+	if !ok || k.t.K == types.Invalid || k.t == x.X.Type() || types.MayBeNull(k.t) {
+		return types.Type{}, false
+	}
+	orig, n := x.X, len(c.errs)
+	x.X = checked(orig, k.t)
+	t := c.memberOn(x, k.t)
+	if len(c.errs) > n && c.errs[n].Name == "UNRESOLVED_REFERENCE" && c.errs[n].Pos == x.P || libraryExt(x.Getter) {
+		c.errs, x.X = c.errs[:n], orig
+		return types.Type{}, false
+	}
+	errs := slices.Clone(c.errs[n:])
+	c.errs = c.errs[:n]
+	c.errorf(orig.Pos(), "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is a property that can change", k.t, k.sym.Name)
+	c.errs = append(c.errs, errs...)
+	return t, true
+}
+
 // chainKeyOf is narrowKeyOf that also takes a?.b, as a.b, which a?.b
 // != null smart casts.
 func (c *Checker) chainKeyOf(x syntax.Expr) (narrow, bool) {
 	if m, ok := x.(*syntax.Member); ok && m.Safe {
-		return c.memberKey(m, m.Type())
+		if k, ok := c.memberKey(m, m.Type()); ok {
+			return k, true
+		}
+		return c.shadowKeyOf1(m, true)
 	}
-	return c.narrowKeyOf(x)
+	if k, ok := c.narrowKeyOf(x); ok {
+		return k, true
+	}
+	return c.shadowKeyOf(x)
 }
 
 // notNullOf returns the smart cast of stable value x to its type without
 // null, which holds where it isn't null.
 func (c *Checker) notNullOf(x syntax.Expr) []narrow {
-	if k, ok := c.narrowKeyOf(x); ok && k.t.K != types.Invalid {
-		k.t = k.t.NonNull()
+	k, ok := c.narrowKeyOf(x)
+	if !ok {
+		k, ok = c.shadowKeyOf(x)
+	}
+	if ok {
+		if k.t.K == types.Invalid {
+			// An error type smart-cast to non-null, whose members K2
+			// reports unresolved (see reportedError).
+			k.t = errorNotNull
+		} else {
+			k.t = k.t.NonNull()
+		}
 		return []narrow{k}
 	}
 	return nil
 }
+
+// errorNotNull is an error type whose members are reported unresolved
+// (see reportedError): K2's ConeErrorType & Any of an error type
+// smart-cast to non-null, or an error type of another diagnostic than an
+// unresolved name's, as that of Outer.Inner() without an outer instance
+// or of a written type that doesn't resolve.
+var errorNotNull = types.Type{K: types.Invalid, D: true}
+
+// reportedError reports whether t is an error type whose members are
+// reported unresolved, as K2 reports them on a receiver that isn't the
+// error type of a name it couldn't resolve (ErrorNodeDiagnosticCollector-
+// Component's cannotBeResolved): an error type smart-cast to non-null,
+// xmlText.value for a val xmlText = unresolved() after xmlText == null
+// is false, or the value of an inner class's constructor called without
+// an outer instance.
+func reportedError(t types.Type) bool { return t.K == types.Invalid && t.D }
 
 // assignedVal narrows a val property that an initializer block or a
 // constructor assigns, x = v, to v's type, as assignedVar a local var.
@@ -1095,6 +1353,14 @@ func (c *Checker) narrowKeyOf(x syntax.Expr) (narrow, bool) {
 		if m.Safe {
 			return narrow{}, false
 		}
+		if m.Field != nil {
+			// A Java class's static field: J.f, stable if final and of
+			// the program's Java sources.
+			if !c.stable(m.Field) {
+				return narrow{}, false
+			}
+			return narrow{sym: m.Field, t: c.scope.narrowed(m.Field)}, true
+		}
 		return c.memberKey(m, m.T)
 	}
 	if id, ok := x.(*syntax.Ident); ok && id.Member != nil && !id.Member.Safe {
@@ -1105,7 +1371,7 @@ func (c *Checker) narrowKeyOf(x syntax.Expr) (narrow, bool) {
 	if sym == nil {
 		return narrow{}, false
 	}
-	return narrow{sym: sym, t: c.scope.narrowed(sym)}, true
+	return narrow{sym: sym, t: c.scope.narrowed(sym), stale: isVar(sym) && len(c.nestedAssigns[sym]) > 0}, true
 }
 
 // memberSym returns the stable property that m reads, or nil.
@@ -1186,6 +1452,27 @@ func (c *Checker) thisType() types.Type {
 
 // isNull reports whether x is null: the literal, or a value of type
 // Nothing?, whose only value it is.
+// neverFalse reports whether checked condition cond is always true:
+// true, or a value whose type isn't nullable compared with null by != or
+// !==, which kotlinc warns is senseless.
+func neverFalse(cond syntax.Expr) bool {
+	switch x := unchecked(cond).(type) {
+	case *syntax.BoolLit:
+		return x.Val
+	case *syntax.Binary:
+		if x.Op != syntax.NE && x.Op != syntax.NOT_EQ_EQ {
+			return false
+		}
+		if _, ok := unchecked(x.Y).(*syntax.NullLit); ok {
+			return definitelyNonNull(x.X.Type())
+		}
+		if _, ok := unchecked(x.X).(*syntax.NullLit); ok {
+			return definitelyNonNull(x.Y.Type())
+		}
+	}
+	return false
+}
+
 func isNull(x syntax.Expr) bool {
 	if _, ok := x.(*syntax.NullLit); ok {
 		return true
@@ -1196,7 +1483,10 @@ func isNull(x syntax.Expr) bool {
 
 // boolEquality returns the smart casts of c == true and the like: those
 // of c, or of !c, when one side is a Boolean literal and the other a
-// condition.
+// condition. A Boolean? condition, as a?.f() or a call of a function
+// that returns one, equal to true is true, so not null, and equal to
+// false is false: a?.returnsTrue(s) == true tells what returnsTrue's
+// contract says of s. Not equal, it may be null, and tells nothing.
 func (c *Checker) boolEquality(x *syntax.Binary) (whenTrue, whenFalse []narrow, ok bool) {
 	lit, cond := x.X, x.Y
 	l, isLit := lit.(*syntax.BoolLit)
@@ -1206,11 +1496,23 @@ func (c *Checker) boolEquality(x *syntax.Binary) (whenTrue, whenFalse []narrow, 
 			return nil, nil, false
 		}
 	}
-	if cond.Type().Flex() != types.BoolType {
+	ct := cond.Type().Flex()
+	if ct.NonNull() != types.BoolType {
 		return nil, nil, false
 	}
+	eq := x.Op == syntax.EQ || x.Op == syntax.EQ_EQ_EQ
 	whenTrue, whenFalse = c.narrowing(cond)
-	if l.Val != (x.Op == syntax.EQ || x.Op == syntax.EQ_EQ_EQ) {
+	if ct.N {
+		if !l.Val {
+			whenTrue = whenFalse
+		}
+		whenTrue, whenFalse = append(whenTrue[:len(whenTrue):len(whenTrue)], c.equalNonNull(cond)...), nil
+		if !eq {
+			whenTrue, whenFalse = whenFalse, whenTrue
+		}
+		return whenTrue, whenFalse, true
+	}
+	if l.Val != eq {
 		whenTrue, whenFalse = whenFalse, whenTrue
 	}
 	return whenTrue, whenFalse, true
@@ -1670,4 +1972,79 @@ func (c *Checker) assignsIn(node any, name string) []*syntax.Assign {
 	}
 	c.frameMemo[key] = as
 	return as
+}
+
+// smartcastImpossible reports kotlinc's SMARTCAST_IMPOSSIBLE when x, the
+// receiver of a member name that its type doesn't take, is a local var
+// whose smart-cast type would take it, but a closure may assign it. It
+// returns that type, on which kotlinc goes on resolving.
+func (c *Checker) smartcastImpossible(x syntax.Expr, name string, nullable bool) (types.Type, bool) {
+	id, ok := x.(*syntax.Ident)
+	if !ok {
+		return types.Type{}, false
+	}
+	w, ok := c.unstableCasts[id]
+	if !ok || types.MayBeNull(w) || !c.namedOnNonNull(w, name) || !nullable && !c.unstableTakes(w, name) {
+		return types.Type{}, false
+	}
+	c.errorf(id.P, "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is a local variable that is mutated in a capturing closure", w, id.Name)
+	return w, true
+}
+
+// unstableMember checks x.Name, which x.X's type doesn't take, on the
+// smart-cast type a closure's assignment rules out, if x.X is such a local
+// var and that type takes it: kotlinc's SMARTCAST_IMPOSSIBLE.
+func (c *Checker) unstableMember(x *syntax.Member) (types.Type, bool) {
+	id, ok := x.X.(*syntax.Ident)
+	if !ok || x.Safe {
+		return types.Type{}, false
+	}
+	w, ok := c.unstableCasts[id]
+	if !ok || types.MayBeNull(w) {
+		return types.Type{}, false
+	}
+	n := len(c.errs)
+	x.X = checked(id, w)
+	t := c.memberOn(x, w)
+	if len(c.errs) > n && c.errs[n].Name == "UNRESOLVED_REFERENCE" && c.errs[n].Pos == x.P || libraryExt(x.Getter) {
+		c.errs, x.X = c.errs[:n], id
+		return types.Type{}, false
+	}
+	errs := slices.Clone(c.errs[n:])
+	c.errs = c.errs[:n]
+	c.errorf(id.P, "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is a local variable that is mutated in a capturing closure", w, id.Name)
+	c.errs = append(c.errs, errs...)
+	return t, true
+}
+
+// unstableTakes reports whether kotlinc resolves name on w, the type of an
+// unstable smart cast of a receiver whose own type doesn't take it: a
+// member of w does, or an extension of the program's, not one of the
+// libraries': of an Any y smart cast to String, y.length, not y.indices.
+func (c *Checker) unstableTakes(w types.Type, name string) bool {
+	if w == types.StringType {
+		switch name {
+		case "length", "get", "plus", "subSequence", "compareTo":
+			return true
+		}
+	} else if cls := c.classOf(w); cls != nil {
+		cls.Ensure()
+		if len(c.javaMethods(cls, name)) > 0 || c.hasProp(cls, name) {
+			return true
+		}
+	}
+	if slices.ContainsFunc(c.extCallees(name, w), func(e callee) bool { return e.f.Decl != nil }) {
+		return true
+	}
+	n := len(c.errs)
+	m := &syntax.Member{Name: name}
+	_, found := c.extProp(m, w)
+	c.errs = c.errs[:n]
+	return found && !libraryExt(m.Getter)
+}
+
+// libraryExt reports whether f is a top-level extension function read
+// from a class file.
+func libraryExt(f *types.FunSym) bool {
+	return f != nil && f.Owner == nil && f.Recv.K != types.Invalid && f.Decl == nil
 }

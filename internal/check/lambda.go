@@ -33,10 +33,14 @@ type lambdaWant struct {
 	composable bool         // the expected type is a composable function type
 	ret        types.Type   // expected result type, or noWant
 	check      bool         // the body must have type ret; otherwise ret is only a hint
-	recover    bool         // checking after an error: unknown parameters are not reported
-	prop       bool         // a callable reference must name a property: see kpropRef
-	prop1      bool         // with prop: the expected type is a KProperty1, which has a receiver
-	kprop      bool         // a callable reference to a property may be a KProperty object
+	// varRet is set when ret is a call's type variable, fixed already:
+	// R of run<Any> { ... }. As K2 constrains the variable with a bare
+	// return's Unit, rather than check it, one is fine then.
+	varRet  bool
+	recover bool // checking after an error: unknown parameters are not reported
+	prop    bool // a callable reference must name a property: see kpropRef
+	prop1   bool // with prop: the expected type is a KProperty1, which has a receiver
+	kprop   bool // a callable reference to a property may be a KProperty object
 	// stars are the parameters whose type is a star projection, which
 	// any declared type takes, as the captured type's Nothing below it.
 	stars []bool
@@ -47,9 +51,11 @@ type lambdaResult struct {
 	label string
 	want  types.Type // noWant if unknown
 	check bool       // the values must have type want
-	types []types.Type
-	vals  []syntax.Expr // the values of types, nil for a bare return's Unit
-	bare  bool          // a return@label without a value: the result is Unit
+	// varRet: a bare return is fine if Unit is a want (see lambdaWant).
+	varRet bool
+	types  []types.Type
+	vals   []syntax.Expr // the values of types, nil for a bare return's Unit
+	bare   bool          // a return@label without a value: the result is Unit
 	// postponed are the values whose type arguments only the lambda's
 	// result can give: return@flatMap emptyList(), with the state where
 	// they are.
@@ -86,9 +92,9 @@ func (c *Checker) useArity(n int) {
 func (c *Checker) arityOK(p syntax.Pos, n int, what string) bool {
 	switch {
 	case n > types.MaxVarArity:
-		c.errorf(p, "%s with more than %d parameters are prohibited", what, types.MaxVarArity)
+		c.errorf(p, "FUNCTION_TYPE_OF_TOO_LARGE_ARITY", "%s with more than %d parameters are prohibited", what, types.MaxVarArity)
 	case n > types.MaxArity && c.u.ext.funcs == types.KcFunctions:
-		c.errorf(p, "%s with more than %d parameters need the Kotlin standard library", what, types.MaxArity)
+		c.errorf(p, "", "%s with more than %d parameters need the Kotlin standard library", what, types.MaxArity)
 	default:
 		return true
 	}
@@ -116,8 +122,11 @@ func funcParts(t types.Type) ([]types.Type, types.Type, bool) {
 			ps[i] = a.T
 		}
 	}
+	// A result that is an in projection, Function0<in Int>, can only be
+	// written (CONFLICTING_PROJECTION): as K2, a lambda still returns
+	// its type.
 	ret := t.A.Get(n).T
-	if v := t.A.Get(n).V; v == types.In || v == types.Star {
+	if t.A.Get(n).V == types.Star {
 		ret = types.AnyType.Nullable()
 	}
 	return ps, ret, true
@@ -187,7 +196,7 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 	t := c.lambdaType(x, ps, r)
 	if x.Anon && isSuspendFunc(want) && proper {
 		// Of its own function type, which isn't suspend: see anonWant.
-		c.assignable(t, want, x.P)
+		c.assignable(t, want, x.P, "ARGUMENT_TYPE_MISMATCH")
 		return types.InvalidType
 	}
 	if x.Ref != nil && c.u.ext.kotlin && (want.K == types.Invalid || want.NonNull().K == types.Any) && t.K == types.Class && len(ps) <= types.MaxArity {
@@ -282,13 +291,13 @@ func refAdaptation(x *syntax.Lambda, call *syntax.Call) (bool, int32) {
 func (c *Checker) lambdaType(x *syntax.Lambda, ps []types.Type, r types.Type) types.Type {
 	x.Ret = r
 	if n := len(ps); x.Suspend && n+1 > types.MaxVarArity {
-		c.errorf(x.P, "suspend lambdas with more than %d parameters are prohibited", types.MaxVarArity-1)
+		c.errorf(x.P, "FUNCTION_TYPE_OF_TOO_LARGE_ARITY", "suspend lambdas with more than %d parameters are prohibited", types.MaxVarArity-1)
 		return types.InvalidType
 	} else if x.Suspend && x.Ref != nil && n >= types.MaxArity {
 		// Its KSuspendFunctionN, whose invoke takes a continuation too,
 		// can't be called: kotlinc's
 		// K_SUSPEND_FUNCTION_TYPE_OF_DANGEROUSLY_LARGE_ARITY.
-		c.errorf(x.P, "references to suspend functions with %d or more parameters are prohibited", types.MaxArity)
+		c.errorf(x.P, "", "references to suspend functions with %d or more parameters are prohibited", types.MaxArity)
 		return types.InvalidType
 	} else if !c.arityOK(x.P, n, "lambdas") {
 		return types.InvalidType
@@ -380,6 +389,11 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 	recv := x.Recv
 	x.It, x.Recv = nil, nil
 	x.Suspend = w.suspend || x.SuspendMod
+	if x.Suspend && c.file.Annotated != nil {
+		if as, ok := c.file.Annotated[x]; ok {
+			c.synchronizedLambda(x, as)
+		}
+	}
 	x.Composable = c.u.compose && (w.composable || x.Annotated)
 	if w.composable && !c.u.compose {
 		c.unsupported(x.P, "compose", "composable lambdas need -compose")
@@ -412,7 +426,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 				if p.Type == nil {
 					// A lambda the checker made, which only names them.
 				} else if pt := c.resolveType(p.Type); !c.subtype(t, pt) {
-					c.errorf(p.P, "expected context parameter of type %s", t)
+					c.errorf(p.P, "EXPECTED_PARAMETER_TYPE_MISMATCH", "expected context parameter of type %s", t)
 					ok = false
 				}
 			}
@@ -438,7 +452,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 			// fun String.() {} for an Int.() -> Unit: as a parameter's
 			// type, the receiver's may be a supertype of the expected one.
 			if rt := c.resolveType(x.AnonRecv); rt.K != types.Invalid && params[0].K != types.Invalid && !c.subtype(params[0], rt) {
-				c.errorf(x.AnonRecv.P, "expected receiver of type %s", params[0])
+				c.errorf(x.AnonRecv.P, "INITIALIZER_TYPE_MISMATCH", "expected receiver of type %s", params[0])
 				ok = false
 			}
 		}
@@ -456,7 +470,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 	case x.Arrow:
 		count := !w.known || len(x.Params) == len(params)
 		if !count {
-			c.errorf(x.P, "expected %s, but %d were declared", paramsString(params), len(x.Params))
+			c.errorf(x.P, "ARGUMENT_TYPE_MISMATCH", "expected %s, but %d were declared", paramsString(params), len(x.Params))
 			ok = false
 		}
 		for i, p := range x.Params {
@@ -465,33 +479,36 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 			case p.Type != nil:
 				t = c.resolveType(p.Type)
 				if count && w.known && i < len(params) && !(star(i) && !x.Anon) && !c.subtype(params[i], t) {
-					c.errorf(p.P, "expected parameter of type %s", params[i])
+					c.errorf(p.P, "EXPECTED_PARAMETER_TYPE_MISMATCH", "expected parameter of type %s", params[i])
 					ok = false
 				}
 			case w.known && i < len(params):
 				t = params[i]
 				if t == cyclicParamType && !w.recover && ok && len(c.errs) == errs0 {
-					c.errorf(p.P, "cannot infer a type for this parameter. Please specify it explicitly.")
+					c.errorf(p.P, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer a type for this parameter. Please specify it explicitly.")
 				}
 			case !w.recover && (ok || !count && !w.recv && w.ctx == 0 && i >= len(params)):
 				// Also one past those expected: x and y of foo { x, y -> }
 				// for a () -> String, as kotlinc reports both. Not for a
 				// function type with a receiver or contexts, which a lambda may
 				// declare as its first parameters.
-				c.errorf(p.P, "cannot infer a type for this parameter. Please specify it explicitly.")
+				c.errorf(p.P, c.untypedParamName(x, w.known), "cannot infer a type for this parameter. Please specify it explicitly.")
 			}
 			p.Sym = &types.VarSym{Name: p.Name, Type: t, Kind: types.Param, Decl: p}
 			syms = append(syms, p.Sym)
 		}
 	case w.recover:
-		x.It = &types.VarSym{Name: "it", Type: types.InvalidType, Kind: types.Param}
+		// The lambda of a call without a candidate, unresolved or none
+		// of whose candidates take it, has no expected type, and so, as
+		// in K2, no implicit parameter: it in l.unresolved { it } is
+		// unresolved.
 	case w.known && len(params) == 1:
 		x.It = &types.VarSym{Name: "it", Type: params[0], Kind: types.Param}
 		if params[0] == cyclicParamType && ok && len(c.errs) == errs0 {
-			c.errorf(x.P, "cannot infer a type for this parameter. Please specify it explicitly.")
+			c.errorf(x.P, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer a type for this parameter. Please specify it explicitly.")
 		}
 	case w.known && len(params) > 1:
-		c.errorf(x.P, "expected %s, but 0 were declared", paramsString(params))
+		c.errorf(x.P, "ARGUMENT_TYPE_MISMATCH", "expected %s, but 0 were declared", paramsString(params))
 		x.It = &types.VarSym{Name: "it", Type: types.InvalidType, Kind: types.Param}
 		ok = false
 	}
@@ -517,7 +534,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 		}
 		lp, _ := s.Decl.(*syntax.LambdaParam)
 		if (s.Name != "_" || lp != nil && lp.Quoted) && !c.scope.declare(s) {
-			c.errorf(lp.P, "conflicting declarations: %s", s.Name)
+			c.errorf(lp.P, "REDECLARATION", "conflicting declarations: %s", s.Name)
 			// As in kotlinc, the name is the later parameter's.
 			for i, v := range c.scope.vars {
 				if v.Name == s.Name {
@@ -528,24 +545,37 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 	}
 	for _, p := range x.AnonCtx {
 		if p.Name != "_" && p.Sym != nil && !c.scope.declare(p.Sym) {
-			c.errorf(p.P, "conflicting declarations: %s", p.Name)
+			c.errorf(p.P, "REDECLARATION", "conflicting declarations: %s", p.Name)
 		}
 	}
+	c.anonModifiers(x.AnonMods)
 	c.pushContexts(x.Ctx, x)
 	if x.Recv != nil {
 		c.recvs = append(c.recvs[:len(c.recvs):len(c.recvs)], implicitRecv{sym: x.Recv, label: x.Label, depth: len(c.lambdas), owner: x})
 		syms = append([]*types.VarSym{x.Recv}, syms...)
 	}
 	syms = append(x.Ctx[:len(x.Ctx):len(x.Ctx)], syms...)
-	if !x.Once {
+	unkeep := func() {}
+	if !x.Once && !x.AtMostOnce {
 		// As in a loop, the vars it assigns lose their narrowing at its
-		// start: it may run again after it assigns them.
-		c.reset(c.watchedVars(x.Body))
+		// start: it may run again after it assigns them. As K2 has it, a
+		// lambda that may run again is a loop: those it only increments,
+		// decrements or assigns with op= keep theirs (see loopVars).
+		var vars, aliased []*types.VarSym
+		vars, aliased, unkeep = c.loopVars(x.Body)
+		if !x.InPlace && (!x.Inline || x.Crossinline) {
+			// One that may run at any time ends the aliases of those it
+			// assigns with op= too, which K2 counts as assignments there,
+			// but not ++ and --, which it doesn't.
+			aliased = slices.DeleteFunc(aliased, func(v *types.VarSym) bool { return !onlyIncDec(v.Name, []any{x.Body}, true) })
+		}
+		c.resetEntry(vars, aliased)
 	}
 	if !x.Inline {
 		// An inlined lambda's body is part of the enclosing function: return,
 		// break and continue can leave it, and a try in it is in the
 		// arguments of a constructor call that the lambda is.
+		c.loopsOutside = c.loopsOutside || len(c.loops) > 0
 		c.retAllowed, c.loops, c.ctorArgs = false, nil, false
 	}
 	c.allowRange = false
@@ -556,7 +586,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 		// unused.
 		w.ret = types.UnitType
 	}
-	lr := &lambdaResult{label: x.Label, want: w.ret, check: w.check, nothingTail: whenTailReturn(x)}
+	lr := &lambdaResult{label: x.Label, want: w.ret, check: w.check, varRet: w.varRet, nothingTail: whenTailReturn(x)}
 	c.lrets = append(c.lrets[:len(c.lrets):len(c.lrets)], lr)
 	unit := w.ret.K == types.Unit
 	x.UnitCoerced = unit && !w.ret.N && x.Ref == nil && !x.Anon && !platUnit
@@ -573,7 +603,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 			// lambda's is: (fun() = "1") isn't a () -> Unit.
 			if e := tailExpr(x.Body); e != nil {
 				if t := c.safeUnit(e, e.Type()); t.K != types.Invalid && !c.subtype(t, types.UnitType) {
-					c.errorf(e.Pos(), "type mismatch: inferred type is %s but Unit was expected", t)
+					c.errorf(e.Pos(), "RETURN_TYPE_MISMATCH", "type mismatch: inferred type is %s but Unit was expected", t)
 				}
 			}
 		}
@@ -620,6 +650,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 		// return@map listOf(it); listOf() }.
 		c.tailBelowReturns(tail, bt, lr.types)
 	}
+	unkeep()
 	c.state = saved
 	// As in Kotlin, the vars declared outside it that it assigns lose the
 	// smart casts they have where it is, though it may run in place and
@@ -634,7 +665,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 		unit = true
 		for i, t := range lr.types {
 			if v := lr.vals[i]; v != nil && t.K != types.Invalid && !c.subtype(t, types.UnitType) {
-				c.errorf(v.Pos(), "type mismatch: inferred type is %s but Unit was expected", t)
+				c.errorf(v.Pos(), "RETURN_TYPE_MISMATCH", "type mismatch: inferred type is %s but Unit was expected", t)
 			}
 		}
 	}
@@ -642,7 +673,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 		for _, t := range lr.types {
 			j, ok := c.join(bt, t)
 			if !ok {
-				c.errorf(x.P, "type mismatch: lambda results have incompatible types %s and %s", bt, t)
+				c.errorf(x.P, "", "type mismatch: lambda results have incompatible types %s and %s", bt, t)
 			}
 			bt = j
 		}
@@ -660,7 +691,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 			// But a bare return@l, which is an error for a Unit?, drops
 			// the last expression's value: val f: () -> Unit? = l@ {
 			// if (b) return@l; "" }.
-			c.assignable(bt, w.ret, resultPos(x))
+			c.assignable(bt, w.ret, resultPos(x), "RETURN_TYPE_MISMATCH")
 		}
 		return ps, w.ret, ok
 	}
@@ -742,6 +773,14 @@ func (c *Checker) lambdaBody(b *syntax.Block, want types.Type) types.Type {
 	if !valueUsed && t.K != types.Nothing {
 		return types.UnitType
 	}
+	if valueUsed && t.K == types.Nothing {
+		// A last statement after a jump whose value has an error type
+		// is the lambda's result, as K2's, which infers nothing from
+		// it: run { return; x.unresolved() }.
+		if xt := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt).X.Type(); xt.K == types.Invalid {
+			return xt
+		}
+	}
 	return t
 }
 
@@ -792,7 +831,7 @@ func (c *Checker) unitTail(b *syntax.Block) types.Type {
 	// Unit is the expected type too, which a builder's call, whose
 	// variables only its lambdas would otherwise give, takes:
 	// coerceToUnit { builder {} } infers builder's K as Unit.
-	c.completeBranches(pending, target, target, false)
+	c.completeBranches(pending, target, target, false, false)
 	if t.K == types.Nothing {
 		return t
 	}
@@ -817,10 +856,27 @@ func (c *Checker) bareTail(b *syntax.Block) types.Type {
 			// be empty; kc, without intersection types, the bound:
 			// I of run { if (b) return@run; materializeI() }, whose
 			// value is dropped.
-			return c.completeBranches(pending, unitExcludingBound(p.sys, p.t), noWant, true)
+			bound := unitExcludingBound(p.sys, p.t)
+			tv := p.sys.unfixedVar(p.t)
+			t := c.completeBranches(pending, bound, noWant, true, false)
+			if call := lastCall(p.body); call != nil && tv != nil {
+				c.noteUnitIntersection(call, tv.v, bound)
+			}
+			return t
 		}
 	}
-	return c.completeBranches(pending, types.UnitType, noWant, true)
+	return c.completeBranches(pending, types.UnitType, noWant, true, false)
+}
+
+// lastCall returns the call b ends with, or nil.
+func lastCall(b *syntax.Block) *syntax.Call {
+	if n := len(b.Stmts); n > 0 {
+		if es, ok := b.Stmts[n-1].(*syntax.ExprStmt); ok {
+			call, _ := unchecked(es.X).(*syntax.Call)
+			return call
+		}
+	}
+	return nil
 }
 
 // unitExcludingBound returns a proper declared bound of t, a variable of
@@ -996,7 +1052,7 @@ func (c *Checker) labeledReturn(x *syntax.Jump) bool {
 		}
 		return false
 	case i < 0:
-		c.errorf(x.P, "unresolved label: %s", x.Label)
+		c.errorf(x.P, "UNRESOLVED_LABEL", "unresolved label: %s", x.Label)
 		return fail()
 	case !c.leave(i+1, x):
 		return fail()
@@ -1021,12 +1077,12 @@ func (c *Checker) labeledReturn(x *syntax.Jump) bool {
 				t = c.value(x.X, types.UnitType)
 			}
 			if t.K != types.Invalid && !c.subtype(t, types.UnitType) {
-				c.errorf(x.X.Pos(), "type mismatch: inferred type is %s but Unit was expected", t)
+				c.errorf(x.X.Pos(), "RETURN_TYPE_MISMATCH", "type mismatch: inferred type is %s but Unit was expected", t)
 			}
 		}
 	case x.X == nil:
-		if lr.check && lr.want.K != types.Invalid {
-			c.errorf(x.P, "this lambda must return a value of type %s", lr.want)
+		if lr.check && lr.want.K != types.Invalid && !(lr.varRet && c.subtype(types.UnitType, lr.want)) {
+			c.errorf(x.P, "RETURN_TYPE_MISMATCH", "this lambda must return a value of type %s", lr.want)
 		}
 		lr.types = append(lr.types, types.UnitType)
 		lr.vals = append(lr.vals, nil)
@@ -1044,7 +1100,7 @@ func (c *Checker) labeledReturn(x *syntax.Jump) bool {
 		}
 		switch {
 		case lr.check && lr.want.K != types.Invalid:
-			c.assignable(t, lr.want, syntax.StartPos(x.X))
+			c.assignable(t, lr.want, syntax.StartPos(x.X), "RETURN_TYPE_MISMATCH")
 		case len(c.errs) > n && simpleExpr(x.X):
 			// As kotlinc postpones its type variables, the value is
 			// checked against the lambda's other results.
@@ -1084,11 +1140,11 @@ func (c *Checker) leave(from int, x *syntax.Jump) bool {
 		j := c.jumps[l]
 		switch {
 		case !l.Inline && x.Label != "":
-			c.errorf(x.P, "'%s' is not allowed here: it would leave the innermost lambda", what)
+			c.errorf(x.P, "RETURN_NOT_ALLOWED", "'%s' is not allowed here: it would leave the innermost lambda", what)
 		case !l.Inline:
-			c.errorf(x.P, "'%s' is not allowed here", what)
+			c.errorf(x.P, "RETURN_NOT_ALLOWED", "'%s' is not allowed here", what)
 		case j.crossinline:
-			c.errorf(x.P, "'%s' is not allowed here: '%s' takes the lambda as crossinline", what, j.callee)
+			c.errorf(x.P, "BREAK_OR_CONTINUE_JUMPS_ACROSS_FUNCTION_BOUNDARY", "'%s' is not allowed here: '%s' takes the lambda as crossinline", what, j.callee)
 		case j.inTry:
 			c.unsupported(x.P, "non-local jump from a try", "a non-local %s from '%s' isn't supported: kc doesn't copy its finally block", x.Kind, j.callee)
 		case j.composable:
@@ -1207,7 +1263,7 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 		// no invoke to call: its name is unresolved. (Not in a lambda,
 		// where kotlinc's builder inference can still infer the values
 		// kc fails to.)
-		c.errorf(id.P, "unresolved reference: %s", id.Name)
+		c.errorf(id.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", id.Name)
 		c.args(x, nil)
 		return types.InvalidType
 	}
@@ -1218,7 +1274,7 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 	if m, ok := x.Fun.(*syntax.Member); ok && x.Operator {
 		// a + b is a.plus(b) for a function plus, not a property's
 		// value invoked.
-		c.errorf(x.P, "property '%s' cannot be used as operator", m.Name)
+		c.errorf(x.P, "NOT_FUNCTION_AS_OPERATOR", "property '%s' cannot be used as operator", m.Name)
 		c.args(x, nil)
 		return types.InvalidType
 	}
@@ -1235,15 +1291,18 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 			}
 		}
 		if id, ok := x.Fun.(*syntax.Ident); ok {
-			c.errorf(x.Fun.Pos(), "expression '%s' of type %s cannot be invoked as a function", id.Name, ft)
+			// K2 resolves a name called as a function among functions
+			// and the invoke of variables: one with no invoke is
+			// unresolved. a.p() is FUNCTION_EXPECTED.
+			c.errorf(id.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s (of type %s, which cannot be invoked as a function)", id.Name, ft)
 		} else {
-			c.errorf(x.Fun.Pos(), "expression of type %s cannot be invoked as a function", ft)
+			c.errorf(x.Fun.Pos(), "FUNCTION_EXPECTED", "expression of type %s cannot be invoked as a function", ft)
 		}
 		c.args(x, nil)
 		return types.InvalidType
 	}
 	if types.MayBeNull(ft) && !ft.P {
-		c.errorf(x.Fun.Pos(), "reference has a nullable type '%s', use explicit '?.invoke()' to make a function-like call instead", ft)
+		c.errorf(x.Fun.Pos(), "UNSAFE_IMPLICIT_INVOKE_CALL", "reference has a nullable type '%s', use explicit '?.invoke()' to make a function-like call instead", ft)
 		c.args(x, nil)
 		return types.InvalidType
 	}
@@ -1254,11 +1313,11 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 		if m, ok := x.Fun.(*syntax.Member); ok {
 			p = m.P
 		}
-		c.errorf(p, "'infix' modifier is required on 'invoke'")
+		c.errorf(p, "INFIX_MODIFIER_REQUIRED", "'infix' modifier is required on 'invoke'")
 	}
 	rt := ft.NonNull()
 	if x.Recv && !rt.IsExtFunc() {
-		c.errorf(x.P, "no receiver can be passed to a value of type %s", ft)
+		c.errorf(x.P, "NO_RECEIVER_ALLOWED", "no receiver can be passed to a value of type %s", ft)
 		c.args(x, nil)
 		return types.InvalidType
 	}
@@ -1273,16 +1332,29 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 	x.Invoke = true
 	c.useArity(rt.A.Len() - 1)
 	if len(x.TypeArgs) > 0 {
-		c.errorf(x.TypeArgs[0].P, "no type arguments expected for 'invoke'")
+		c.errorf(x.TypeArgs[0].P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "no type arguments expected for 'invoke'")
 		x.TypeArgs = nil
 	}
-	for i := range x.Args {
-		if x.Name(i) != "" {
-			// Function types' parameter names are documentation only.
-			c.errorf(x.Args[i].Pos(), "named arguments are not allowed for function types")
-			x.Names = nil
-			break
+	if x.Names != nil {
+		// Function types' parameter names are documentation only.
+		// The arguments start with those of its context parameters and
+		// receiver, passed as the call's above, which names don't name.
+		names := funTypeNames(x.Fun)
+		if names != nil {
+			pre := rt.Contexts()
+			if rt.IsExtFunc() {
+				pre++
+			}
+			names = append(make([]string, pre), names...)
 		}
+		if c.funTypeNamedArgs(x, names, rt.A.Len()-1) {
+			c.args(x, nil)
+			if r := rt.A.List[rt.A.Len()-1].T; !r.HasParams() && !r.HasVars() {
+				return r
+			}
+			return types.InvalidType
+		}
+		x.Names = nil
 	}
 	return c.resolve(x, methodCallees(rt.C.Methods["invoke"], func(*types.FunSym) types.Subst { return classSubst(rt) }), want, sink)
 }
@@ -1385,6 +1457,13 @@ func abstractMethods(cls *types.ClassSym) []*types.FunSym {
 	var out []*types.FunSym
 	seen := map[string]bool{}
 	cls.Supertypes(func(s *types.ClassSym) bool {
+		if s.Name == "java/lang/Object" && s != cls {
+			// Its methods aren't abstract, and they don't implement a
+			// superinterface's: a Java interface's Object, which its
+			// walk meets before the Kotlin fun interface K1 it extends,
+			// doesn't hide K1's abstract equals.
+			return true
+		}
 		// And the member extensions of the class path's: Compose's
 		// MeasurePolicy's MeasureScope.measure.
 		for _, methods := range []map[string][]*types.FunSym{s.Methods, s.ExtMethods} {
@@ -1394,13 +1473,18 @@ func abstractMethods(cls *types.ClassSym) []*types.FunSym {
 					// of the program, which has no descriptor yet, by their
 					// number.
 					key := name + f.Desc[:strings.IndexByte(f.Desc, ')')+1]
+					arity := fmt.Sprintf("%s/%d", name, len(f.Params))
 					if f.Desc == "" {
-						key = fmt.Sprintf("%s/%d", name, len(f.Params))
+						key = arity
 					}
-					if seen[key] {
+					// A function type's invoke is overridden by any invoke with
+					// as many parameters, whatever the descriptors: a suspend
+					// function type's has the continuation too.
+					if seen[key] || s.Func && seen[arity] {
 						continue // overridden in a subinterface
 					}
 					seen[key] = true
+					seen[arity] = true
 					if f.Abstract && !objectMethods[key] {
 						out = append(out, f)
 					}
@@ -1422,7 +1506,7 @@ func (c *Checker) checkFunInterface(d *syntax.ClassDecl) {
 	for _, m := range d.Members {
 		if p, ok := m.(*syntax.PropDecl); ok && p.Sym != nil && p.Sym.Abstract {
 			own[p.Sym] = true
-			c.errorf(p.P, "fun interfaces cannot have abstract properties")
+			c.errorf(p.P, "FUN_INTERFACE_CANNOT_HAVE_ABSTRACT_PROPERTIES", "fun interfaces cannot have abstract properties")
 		}
 	}
 	props := false
@@ -1433,11 +1517,11 @@ func (c *Checker) checkFunInterface(d *syntax.ClassDecl) {
 		return true
 	})
 	if props {
-		c.errorf(d.P, "fun interfaces cannot have abstract properties")
+		c.errorf(d.P, "FUN_INTERFACE_CANNOT_HAVE_ABSTRACT_PROPERTIES", "fun interfaces cannot have abstract properties")
 	}
 	ms := abstractMethods(d.Sym)
 	if len(ms) != 1 {
-		c.errorf(d.P, "fun interfaces must have exactly one abstract method")
+		c.errorf(d.P, "FUN_INTERFACE_WRONG_COUNT_OF_ABSTRACT_MEMBERS", "fun interfaces must have exactly one abstract method")
 		return
 	}
 	f := ms[0]
@@ -1452,7 +1536,7 @@ func (c *Checker) checkFunInterface(d *syntax.ClassDecl) {
 		if decl != nil && len(decl.TypeParams) > 0 {
 			p = decl.TypeParams[0].P
 		}
-		c.errorf(p, "single abstract member cannot declare type parameters")
+		c.errorf(p, "FUN_INTERFACE_ABSTRACT_METHOD_WITH_TYPE_PARAMETERS", "single abstract member cannot declare type parameters")
 	}
 	for i, p := range f.Params {
 		if p.Default {
@@ -1460,7 +1544,7 @@ func (c *Checker) checkFunInterface(d *syntax.ClassDecl) {
 			if decl != nil && i < len(decl.Params) {
 				pos = decl.Params[i].P
 			}
-			c.errorf(pos, "single abstract member cannot declare default values")
+			c.errorf(pos, "FUN_INTERFACE_ABSTRACT_METHOD_WITH_DEFAULT_VALUE", "single abstract member cannot declare default values")
 			break
 		}
 	}
@@ -1515,8 +1599,8 @@ func (c *Checker) samTarget(p types.Type) (*types.FunSym, types.Type) {
 // cyclicParamType is the type samTarget gives a lambda's parameter for
 // which a cycle of star-projected bounds leaves none (see
 // starBoundCycle): an invalid type, which no other check makes definitely
-// non-null, for checkLambda to report.
-var cyclicParamType = types.Type{K: types.Invalid, D: true}
+// non-null, for checkLambda to report. B tells it from errorNotNull.
+var cyclicParamType = types.Type{K: types.Invalid, D: true, B: true}
 
 // starBoundCycle reports whether type parameter p of class type t's
 // class is star-projected in t, and its first bound, through other
@@ -1532,8 +1616,21 @@ func starBoundCycle(t types.Type, p *types.TypeParamSym) bool {
 			return true
 		}
 		seen[p] = true
-		if len(p.Bounds) == 0 || !p.Bounds[0].IsParam() {
+		if len(p.Bounds) == 0 {
 			return false
+		}
+		if b := p.Bounds[0]; !b.IsParam() {
+			// A bound that mentions a star-projected parameter of the
+			// class in its arguments leaves none either: F of a
+			// Function<?, ?> for F extends Map<String, E>, or of a G<?>
+			// for F extends Comparable<F>.
+			return b.Has(func(u types.Type) bool {
+				if !u.IsParam() {
+					return false
+				}
+				q := u.Param()
+				return q.Owner == any(t.C) && q.Index < len(ps) && ps[q.Index] == q && t.A.Get(q.Index).V == types.Star
+			})
 		}
 		p = p.Bounds[0].Param()
 	}
@@ -1972,6 +2069,9 @@ type pendingLambda struct {
 	// deferred marks a nested call's lambda that waits for a lambda
 	// written before it: see afterOpenLambda.
 	deferred bool
+	// varRet marks one whose result is the callee's type parameter (see
+	// lambdaWant.varRet).
+	varRet bool
 }
 
 // afterOpenLambda reports whether call x, an argument whose inference
@@ -2101,7 +2201,7 @@ func (c *Checker) runLambdas(s *system, readyOnly bool) {
 		pl := s.lambdas[i]
 		var shape types.Type
 		if tv := s.unfixedVar(s.apply(pl.p)); tv != nil && !readyOnly {
-			if u, ok := s.funcUpper(tv); ok {
+			if u, ok := s.funcUpper(tv, pl.l); ok {
 				s.addUpper(tv, u)
 				if u.HasVars() {
 					// Another argument's inputs, with a result of its
@@ -2132,6 +2232,10 @@ func (c *Checker) runLambdas(s *system, readyOnly bool) {
 			// One passed for a variable without bounds waits for the call
 			// it is an argument of, which may give it a function type.
 			ready = ready && !((untypedParams(pl.l) || untypedResult(pl.l)) && s.openVar(pl.p))
+			// So does a reference that may name several functions, which
+			// it chooses by the function type the variable will have:
+			// ::foo of val f: (Int) -> Unit = id(id(::foo)).
+			ready = ready && !(pl.l.Ref != nil && s.openVar(pl.p) && len(c.refShapes(pl.l)) > 1)
 		}
 		if !ready {
 			rest = append(rest, pl)
@@ -2152,7 +2256,7 @@ func (c *Checker) runLambdas(s *system, readyOnly bool) {
 		if _, _, fn := funcParts(pl.p); fn && pl.l.Ref != nil {
 			c.adaptedRef = pl.l // see unitRefVar
 		}
-		c.postponedLambda(s, pl.l, p, pl.noSAM)
+		c.postponedLambda(s, pl.l, p, pl.noSAM, pl.varRet)
 		c.scope, c.adaptedRef = saved, savedRef
 		if tv := s.unfixedVar(s.apply(pl.p)); tv != nil && shape.K != types.Invalid && s.unfixedVar(shape) == nil {
 			// The lambda's type is below the variable too, as K2's
@@ -3234,8 +3338,9 @@ func declaredIn(l *syntax.Lambda) map[string]bool {
 // postponedLambda checks a lambda argument of a call being inferred, for
 // a parameter of type p. The variables in its parameter types are fixed
 // first; its result then constrains the variables in the result type.
-// With noSAM it isn't converted to a fun interface p is.
-func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noSAM bool) {
+// With noSAM it isn't converted to a fun interface p is. varRet is set
+// when its result is the callee's type parameter.
+func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noSAM, varRet bool) {
 	pt := s.apply(p)
 	if wantsKProp(l, pt) {
 		// Its type doesn't depend on the parameter's.
@@ -3246,11 +3351,19 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 		case pt.HasVars():
 			s.sub(lt, pt)
 		default:
-			c.assignable(lt, pt, l.P)
+			c.assignable(lt, pt, l.P, "INAPPLICABLE_CANDIDATE")
 		}
 		return
 	}
-	if _, ok := c.kfunWant(pt); ok && l.Ref != nil && pt.HasVars() {
+	if _, ok := c.kfunWant(pt); ok && l.Ref != nil && !pt.HasVars() && !projected(pt) {
+		// A KFunctionN that explicit type arguments give chooses among
+		// the functions the reference may name: bar<Foo>(Foo::resolve).
+		// One with a projection, KFunction2<out Foo, String, String>,
+		// tells nothing of the parameter it projects.
+		l.T = c.lambda(l, pt)
+		return
+	}
+	if _, ok := c.kfunWant(pt); ok && l.Ref != nil && pt.HasVars() && !projected(pt) {
 		// A KFunctionN's variables are those of the reference's function,
 		// which refArgFit or onlyRefFit gave: foo(Sample::bar) for
 		// foo(x: KFunction1<T, R>) names bar().
@@ -3298,12 +3411,12 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 			// As kotlinc, the variable whose value is a lambda with a
 			// parameter it can't infer can't be inferred either: T of
 			// callParam { p -> p } for a callParam(arg: T).
-			s.errs = append(s.errs, inferError{tv.pos, "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."})
+			s.errs = append(s.errs, inferError{tv.pos, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."})
 		}
 		if pt.HasVars() {
 			s.sub(lt, pt)
 		} else {
-			c.assignable(lt, pt, l.P)
+			c.assignable(lt, pt, l.P, "ARGUMENT_TYPE_MISMATCH")
 		}
 		return
 	}
@@ -3325,7 +3438,7 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 	// gave as R's upper bound, not B.
 	declared := false
 	for i, d := range c.declaredParams(l, ft, len(params)) {
-		if d.K != types.Invalid && s.apply(params[i]).HasVars() {
+		if d.K != types.Invalid && s.apply(params[i]).HasVars() && !c.noInferLambdas[l] {
 			trial := s.clone()
 			if trial.sub(params[i], d); trial.ok {
 				*s = *trial
@@ -3339,7 +3452,7 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 						want = s.apply(tv.lower[0])
 					}
 				}
-				c.errorf(l.P, "type mismatch: inferred type is %s but %s was expected", d, want)
+				c.errorf(l.P, "ARGUMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", d, want)
 			}
 			params[i], declared = d, true
 		}
@@ -3386,7 +3499,7 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 		if tv := vars[i]; tv != nil && params[i].K == types.Invalid && l.Arrow && l.Ref == nil && !ft.Flex().E && ft.Flex().Contexts() == 0 &&
 			i < len(l.Params) && l.Params[i].Type == nil &&
 			slices.ContainsFunc(s.errs[errs0:], func(e inferError) bool { return e.pos == tv.pos }) {
-			s.errs = append(s.errs, inferError{l.Params[i].P, "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."})
+			s.errs = append(s.errs, inferError{l.Params[i].P, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."})
 		}
 		// Or has a type argument that wasn't inferred: this of
 		// materialize().apply { plain(this) } for a Processor<M>.
@@ -3401,6 +3514,17 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 		}
 	}
 	w := lambdaWant{params: params, known: true, recv: ft.Flex().E, ctx: ft.Flex().Contexts(), suspend: isSuspendFunc(ft), composable: isComposableFunc(ft), ret: noWant, stars: starParams(ft)}
+	if l.Anon && sam == nil && w.recv && l.AnonRecv == nil && !anonRecvParam(l, w) && !s.apply(ft).HasVars() {
+		// Unlike a lambda's, an anonymous function's receiver isn't
+		// implicit: id(fun (x: String) = 10) for an Int.(String) -> Int
+		// is a (String) -> Int, as in K2.
+		lt := c.lambda(l, noWant)
+		l.T = lt
+		if lt.K != types.Invalid {
+			c.assignable(lt, s.apply(ft), l.P, "ARGUMENT_TYPE_MISMATCH")
+		}
+		return
+	}
 	if sam == nil {
 		if _, pr, ok := funcParts(p); ok {
 			ret = pr
@@ -3409,7 +3533,7 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 	r := c.nullableUnit(ret, s.apply(ret))
 	switch {
 	case !r.HasVars():
-		w.ret, w.check = r, true
+		w.ret, w.check, w.varRet = r, true, varRet || ret.K == types.TypeVar
 	case r.K == types.TypeVar:
 		// R? that the expected type makes Unit is Unit?, whose result
 		// isn't coerced to Unit: foo { if (c) Unit else null }.
@@ -3468,7 +3592,7 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 		// Checked to choose the overload, with these parameter types.
 		bt = pre
 		if w.check && w.ret.K != types.Unit {
-			c.assignable(bt, w.ret, resultPos(l))
+			c.assignable(bt, w.ret, resultPos(l), "RETURN_TYPE_MISMATCH")
 			bt = w.ret
 		}
 	} else {
@@ -3502,7 +3626,7 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 				continue
 			}
 			if endsInAnonFun(l) {
-				c.errorf(resultPos(l), "type mismatch: inferred type is %s but %s was expected", bt, u)
+				c.errorf(resultPos(l), "RETURN_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", bt, u)
 				break
 			}
 			contradicts = true
@@ -3512,13 +3636,19 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 		trial := s.clone()
 		if trial.sub(bt, r); trial.ok || !declared {
 			s.sub(bt, r)
+			if tv := s.unfixedVar(r); tv != nil && bt == types.UnitType && !l.Anon && l.Body != nil && len(l.Body.Stmts) == 0 {
+				tv.coercedUnits++ // { }'s
+			}
+			if tv := s.unfixedVar(r); tv != nil && w.ret.K == types.Invalid && s.unfixedVar(bt) != nil && !l.Anon {
+				tv.tailLow = append(tv.tailLow, bt)
+			}
 		}
 	}
 	s.fixups = append(s.fixups, func(s *system) {
 		rr := c.nullableUnit(ret, s.final(ret))
 		if r.HasVars() && rr.K != types.Unit && rr.K != types.Invalid {
 			bt := s.final(bt) // the call it ends with may have been inferred with s
-			c.assignable(bt, captured(bt, ret, rr), resultPos(l))
+			c.assignable(bt, captured(bt, ret, rr), resultPos(l), "RETURN_TYPE_MISMATCH")
 		}
 		if sam != nil {
 			l.SAM, l.Ret, l.T = sam, rr, s.final(pt)
@@ -3797,17 +3927,17 @@ func (c *Checker) anonWant(x *syntax.Lambda, w *lambdaWant) bool {
 		}
 		for _, p := range x.Params {
 			if p.Type == nil {
-				c.errorf(p.P, "the parameters of an anonymous function need types")
+				c.errorf(p.P, c.untypedParamName(x, false), "the parameters of an anonymous function need types")
 				return false
 			}
 			ps = append(ps, c.resolveType(p.Type))
 		}
 		*w = lambdaWant{params: ps, known: true, recv: x.AnonRecv != nil, ctx: len(x.AnonCtx), ret: noWant}
 	} else if x.AnonRecv != nil != w.recv && !anonRecvParam(x, *w) {
-		c.errorf(x.P, "the anonymous function's receiver doesn't match the expected function type")
+		c.errorf(x.P, "INITIALIZER_TYPE_MISMATCH", "the anonymous function's receiver doesn't match the expected function type")
 		return false
 	} else if len(x.AnonCtx) != w.ctx && !c.leadingContexts(x, *w) {
-		c.errorf(x.P, "the anonymous function's context parameters don't match the expected function type")
+		c.errorf(x.P, "ARGUMENT_TYPE_MISMATCH", "the anonymous function's context parameters don't match the expected function type")
 		return false
 	}
 	// Unlike a lambda, an anonymous function is never suspend, nor
@@ -3942,4 +4072,188 @@ func (r *stubRun) force(at int, t, u types.Type) {
 	for _, k := range later {
 		r.add(k[0], k[1])
 	}
+}
+
+// projected reports whether one of t's type arguments is a projection.
+func projected(t types.Type) bool {
+	t = t.Flex().NonNull()
+	if t.A == nil {
+		return false
+	}
+	for i := range t.A.Len() {
+		if t.A.Get(i).V != types.Inv {
+			return true
+		}
+	}
+	return false
+}
+
+// anonModifiers reports the modifiers written on an anonymous function,
+// as kotlinc's declaration checkers do for one: it has no name, so it
+// can't call itself, be an operator or infix function, or be expected.
+func (c *Checker) anonModifiers(mods []syntax.Mod) {
+	for _, m := range mods {
+		switch m.Name {
+		case "inline":
+			c.errorf(m.P, "NOT_YET_SUPPORTED_LOCAL_INLINE_FUNCTION", "local inline functions are not yet supported")
+		case "tailrec":
+			c.warnf(m.P, "NO_TAIL_CALLS_FOUND", "a function is marked as tail-recursive but no tail calls are found")
+		case "operator":
+			c.errorf(m.P, "INAPPLICABLE_OPERATOR_MODIFIER", "'operator' modifier is inapplicable on this function: illegal function name")
+		case "infix":
+			c.errorf(m.P, "INAPPLICABLE_INFIX_MODIFIER", "'infix' modifier is inapplicable on this function: must be a member or an extension function")
+		case "external":
+			c.errorf(m.P, "EXTERNAL_DECLARATION_CANNOT_HAVE_BODY", "external declaration cannot have a body")
+		case "suspend":
+			c.errorf(m.P, "ANONYMOUS_SUSPEND_FUNCTION", "anonymous suspend functions are prohibited")
+		default:
+			c.errorf(m.P, "WRONG_MODIFIER_TARGET", "modifier '%s' is not applicable to 'anonymous function'", m.Name)
+		}
+	}
+}
+
+// untypedParamName returns K2's name for a parameter of lambda or
+// anonymous function x that has no type and none is inferred: a lambda
+// passed to a call, or one whose expected type is a function type,
+// can't infer it (CANNOT_INFER_VALUE_PARAMETER_TYPE); one elsewhere, as
+// a property's initializer or a lambda called right away, needs it
+// written (VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE).
+func (c *Checker) untypedParamName(x *syntax.Lambda, known bool) string {
+	if known || c.argLambda(x) {
+		return "CANNOT_INFER_VALUE_PARAMETER_TYPE"
+	}
+	return "VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE"
+}
+
+// argLambda reports whether lambda x is analyzed as part of a call in
+// the file, as K2 does: an argument of a call, the value of a branch of
+// an if, a when or a try, which are K2's synthetic calls, or the result
+// of a lambda argument. It is only asked of lambdas with errors, so the
+// file's lambdas are found once, when first asked.
+func (c *Checker) argLambda(x *syntax.Lambda) bool {
+	if c.argLambdas == nil {
+		c.argLambdas = map[*syntax.Lambda]bool{}
+		mark := func(b *syntax.Block) {
+			if b == nil || len(b.Stmts) == 0 {
+				return
+			}
+			if es, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt); ok {
+				if l, ok := es.X.(*syntax.Lambda); ok {
+					c.argLambdas[l] = true
+				}
+			}
+		}
+		var visit func(n any) bool
+		visit = func(n any) bool {
+			switch n := n.(type) {
+			case *syntax.Call:
+				for _, a := range n.Args {
+					if l, ok := a.(*syntax.Lambda); ok {
+						c.argLambdas[l] = true
+						mark(l.Body)
+					}
+				}
+			case *syntax.If:
+				mark(n.Then)
+				mark(n.Else)
+			case *syntax.When:
+				for _, br := range n.Branches {
+					mark(br.Body)
+				}
+			case *syntax.Try:
+				mark(n.Body)
+				for _, ct := range n.Catches {
+					mark(ct.Body)
+				}
+			case *syntax.ObjectExpr:
+				inspectClass(n.Decl, visit)
+			case *syntax.LocalClass:
+				inspectClass(n.Decl, visit)
+			}
+			return true
+		}
+		inspectClass(&syntax.ClassDecl{Members: c.file.Decls}, visit)
+	}
+	return c.argLambdas[x]
+}
+
+// funTypeNamedArgs reports the named arguments of call x of a value of a
+// function type with nparams parameters, named names where its type
+// writes them (nil if not known): each is NAMED_ARGUMENTS_NOT_ALLOWED,
+// and, as kotlinc, one that names no parameter is NAMED_PARAMETER_NOT_FOUND
+// too, and the parameters that the others leave without a value
+// NO_VALUE_FOR_PARAMETER. It reports whether those are missing, which
+// the call can't be resolved without.
+func (c *Checker) funTypeNamedArgs(x *syntax.Call, names []string, nparams int) bool {
+	used := make([]bool, nparams)
+	pi, notFound := 0, false
+	for i := range x.Args {
+		name := x.Name(i)
+		switch {
+		case x.Trailing() && i == len(x.Args)-1:
+			if nparams > 0 {
+				used[nparams-1] = true
+			}
+		case name == "":
+			if pi < nparams {
+				used[pi] = true
+				pi++
+			}
+		default:
+			c.errorf(x.Args[i].Pos(), "NAMED_ARGUMENTS_NOT_ALLOWED", "named arguments are not allowed for function types")
+			j := slices.Index(names, name)
+			if j < 0 || j >= nparams {
+				c.errorf(x.Args[i].Pos(), "NAMED_PARAMETER_NOT_FOUND", "cannot find a parameter with this name: %s", name)
+				notFound = true
+				continue
+			}
+			used[j] = true
+			if j == pi {
+				pi++
+			}
+		}
+	}
+	if !notFound {
+		return false
+	}
+	missing := false
+	for j, u := range used {
+		if !u {
+			name := fmt.Sprintf("p%d", j+1)
+			if j < len(names) && names[j] != "" {
+				name = names[j]
+			}
+			c.errorf(x.P, "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", name)
+			missing = true
+		}
+	}
+	return missing
+}
+
+// funTypeNames returns the parameter names that the declared function
+// type of fun, a variable or property invoked, writes, or nil.
+func funTypeNames(fun syntax.Expr) []string {
+	var v *types.VarSym
+	switch f := fun.(type) {
+	case *syntax.Ident:
+		v = f.Sym
+	case *syntax.Member:
+		v = f.Prop
+	}
+	if v == nil {
+		return nil
+	}
+	var tr *syntax.TypeRef
+	switch d := v.Decl.(type) {
+	case *syntax.Param:
+		tr = d.Type
+	case *syntax.PropDecl:
+		tr = d.Type
+	case *syntax.VarStmt:
+		tr = d.Type
+	}
+	if tr == nil || tr.Ret == nil {
+		return nil
+	}
+	return tr.Names
 }

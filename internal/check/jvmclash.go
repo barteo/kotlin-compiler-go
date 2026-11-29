@@ -142,12 +142,12 @@ func (c *Checker) propMembers(out []jvmMember, p *types.VarSym, private bool, po
 	}
 	ctx = ctx[:len(ctx)-1]
 	if gd, ok := types.Desc(types.GetterType(p)); ok {
-		out = append(out, jvmMember{sig: types.GetterJVM(p) + ctx + ")" + gd, pos: getPos, prop: p, private: private, static: p.JvmStatic && p.Owner != nil && p.Owner.CompanionOf == nil})
+		out = append(out, jvmMember{sig: types.GetterJVM(p) + ctx + ")" + gd, pos: getPos, prop: p, private: private, static: p.StaticGetter && p.Owner != nil && p.Owner.CompanionOf == nil})
 	}
 	if p.Mutable && !p.SetterPrivate {
 		if fd, ok := types.ParamDesc(types.FieldType(p)); ok {
 			out = append(out, jvmMember{sig: types.SetterJVM(p) + ctx + fd + ")V", pos: setPos, prop: p, setter: true, private: private,
-				static: p.JvmStatic && p.Owner != nil && p.Owner.CompanionOf == nil})
+				static: p.StaticSetter && p.Owner != nil && p.Owner.CompanionOf == nil})
 		}
 	}
 	return out
@@ -472,7 +472,7 @@ func (c *Checker) classClashes(d *syntax.ClassDecl) {
 	c.sameContainer(own)
 	c.copiedFieldClashes(d)
 	if c.bigArityFuns(cls) {
-		c.errorf(d.P, "inherited platform declarations clash: class '%s' implements several function types with more than 22 parameters", cls.DisplayName())
+		c.errorf(d.P, "CONFLICTING_INHERITED_JVM_DECLARATIONS", "inherited platform declarations clash: class '%s' implements several function types with more than 22 parameters", cls.DisplayName())
 	}
 	inherited := c.inheritedMembers(cls)
 	this := cls.This()
@@ -484,14 +484,17 @@ func (c *Checker) classClashes(d *syntax.ClassDecl) {
 		if m.private || m.field() {
 			continue
 		}
+		if m.fun != nil && !m.accessor() && !m.static && !m.synth && c.mixedOverrideClash(cls, m) {
+			continue
+		}
 		if !cls.Interface && !m.static && objectFinals[m.sig] {
-			c.errorf(m.pos, "accidental override: the following declarations have the same JVM signature (%s)", m.sig)
+			c.errorf(m.pos, "ACCIDENTAL_OVERRIDE", "accidental override: the following declarations have the same JVM signature (%s)", m.sig)
 			continue
 		}
 		for j := range inherited {
 			g := &inherited[j]
 			if g.sig == m.sig && (g.static || !c.sameMember(this, m, g) && !c.overridesViaJava(cls, m, g) && !c.joinedByJava(cls, m, g)) {
-				c.errorf(m.pos, "accidental override: the following declarations have the same JVM signature (%s)", m.sig)
+				c.errorf(m.pos, "ACCIDENTAL_OVERRIDE", "accidental override: the following declarations have the same JVM signature (%s)", m.sig)
 				if cls.Interface && withBody(m) && withBody(g) && defaultImpls == "" {
 					defaultImpls = m.sig
 				}
@@ -512,7 +515,7 @@ func (c *Checker) classClashes(d *syntax.ClassDecl) {
 			}
 		}
 		if defaultImpls != "" {
-			c.errorf(d.P, "platform declaration clash: the following declarations have the same JVM signature (%s)", defaultImpls)
+			c.errorf(d.P, "CONFLICTING_JVM_DECLARATIONS", "platform declaration clash: the following declarations have the same JVM signature (%s)", defaultImpls)
 		}
 	}
 	if comp := cls.Companion; comp != nil {
@@ -528,7 +531,7 @@ func (c *Checker) classClashes(d *syntax.ClassDecl) {
 		for j := i + 1; j < len(inherited); j++ {
 			h := &inherited[j]
 			if h.sig == g.sig && !h.static && !(g.via != nil && g.via == h.via) && !c.javaInherits(cls, g.owner(), h.owner()) && !(g.fun != nil && g.fun == h.fun || g.prop != nil && g.prop == h.prop && g.setter == h.setter) && (!c.sameMember(this, g, h) || c.javaNullabilityClash(g, h)) {
-				c.errorf(d.P, "inherited platform declarations clash: the following declarations have the same JVM signature (%s)", g.sig)
+				c.errorf(d.P, "CONFLICTING_INHERITED_JVM_DECLARATIONS", "inherited platform declarations clash: the following declarations have the same JVM signature (%s)", g.sig)
 				return
 			}
 		}
@@ -569,7 +572,7 @@ func (c *Checker) jvmStaticClashes(comp *types.ClassSym, inherited []jvmMember, 
 		sig := types.InstanceJVM(fd.Sym) + desc
 		for _, g := range inherited {
 			if g.sig == sig {
-				c.errorf(fd.P, "accidental override: the following declarations have the same JVM signature (%s)", sig)
+				c.errorf(fd.P, "ACCIDENTAL_OVERRIDE", "accidental override: the following declarations have the same JVM signature (%s)", sig)
 				break
 			}
 		}
@@ -600,9 +603,9 @@ func (c *Checker) sameContainer(ms []jvmMember) {
 		sig := strings.TrimPrefix(m.sig, "field ")
 		if !reported[first] && first.pos != m.pos {
 			reported[first] = true
-			c.errorf(first.pos, "platform declaration clash: the following declarations have the same JVM signature (%s)", sig)
+			c.errorf(first.pos, "CONFLICTING_JVM_DECLARATIONS", "platform declaration clash: the following declarations have the same JVM signature (%s)", sig)
 		}
-		c.errorf(m.pos, "platform declaration clash: the following declarations have the same JVM signature (%s)", sig)
+		c.errorf(m.pos, "CONFLICTING_JVM_DECLARATIONS", "platform declaration clash: the following declarations have the same JVM signature (%s)", sig)
 	}
 }
 
@@ -648,8 +651,8 @@ func (c *Checker) copiedFieldClashes(d *syntax.ClassDecl) {
 			continue
 		}
 		sig := q.Name + fd
-		c.errorf(q.P, "platform declaration clash: the following declarations have the same JVM signature (%s)", sig)
-		c.errorf(o.P, "platform declaration clash: the following declarations have the same JVM signature (%s)", sig)
+		c.errorf(q.P, "CONFLICTING_JVM_DECLARATIONS", "platform declaration clash: the following declarations have the same JVM signature (%s)", sig)
+		c.errorf(o.P, "CONFLICTING_JVM_DECLARATIONS", "platform declaration clash: the following declarations have the same JVM signature (%s)", sig)
 	}
 }
 
@@ -689,9 +692,9 @@ func (c *Checker) ctorClashes(d *syntax.ClassDecl) {
 					// At each of them, as the backend reports it.
 					if !g.reported {
 						g.reported = true
-						c.errorf(g.pos, "platform declaration clash: the following constructors have the same JVM signature (<init>%sV)", desc)
+						c.errorf(g.pos, "CONFLICTING_JVM_DECLARATIONS", "platform declaration clash: the following constructors have the same JVM signature (<init>%sV)", desc)
 					}
-					c.errorf(pos, "platform declaration clash: the following constructors have the same JVM signature (<init>%sV)", desc)
+					c.errorf(pos, "CONFLICTING_JVM_DECLARATIONS", "platform declaration clash: the following constructors have the same JVM signature (<init>%sV)", desc)
 					return
 				}
 			}
@@ -723,4 +726,85 @@ func jvmDesc(f *types.FunSym) string {
 		}
 	}
 	return memberDesc(f)
+}
+
+// erasedCollectionMethod reports whether f, a Java method, implements a
+// member of Kotlin's collections that takes an element or a key with a
+// parameter of type Object, which Kotlin sees as of that type:
+// contains(Object) of a Java class that implements Collection<String> is
+// its contains(String!) (see mapCollectionMembers).
+func erasedCollectionMethod(f *types.FunSym) bool {
+	switch f.Name {
+	case "contains", "remove", "indexOf", "lastIndexOf", "containsKey", "containsValue", "get":
+	default:
+		return false
+	}
+	return len(f.Params) == 1 && f.Params[0].Type.K != types.Any && strings.HasPrefix(jvmDesc(f), "(Ljava/lang/Object;)")
+}
+
+// mixedOverrideClash reports whether own function m of class cls, an
+// override, overrides both a method of the program's Java sources and an
+// open one of another JVM signature that implements the same member of a
+// Kotlin built-in type, which it reports: KA's contains(x: String) of
+// class KA : A(), for a Java class A implements Collection<String> with
+// contains(String) and contains(Object), or a get(index: Int) of a
+// CharSequence's with get(int) and charAt(int). kotlinc compiles one
+// method for both, which the JVM sees as overriding only one.
+func (c *Checker) mixedOverrideClash(cls *types.ClassSym, m *jvmMember) bool {
+	f := m.fun
+	if fd, ok := f.Decl.(*syntax.FunDecl); !ok || !fd.Override || cls.Interface {
+		return false
+	}
+	java := func(g *types.FunSym) bool {
+		return g.Decl == nil && !g.Static && !g.Private && g.Owner != nil && c.u.ext.javaSource(g.Owner)
+	}
+	var plain, special *types.FunSym
+	kind := "a function with erased parameters"
+	for _, g := range c.overridden(cls, f) {
+		switch {
+		case !java(g):
+		case erasedCollectionMethod(g):
+			if !g.Final {
+				special = g
+			}
+		case plain == nil:
+			plain = g
+		}
+	}
+	if plain == nil {
+		return false
+	}
+	if special == nil {
+		// The Java method of another name that implements f's member:
+		// CharSequence's get is charAt, MutableList's removeAt remove.
+		name, base, desc := "", "", ""
+		switch {
+		case len(f.Params) != 1 || f.Params[0].Type != types.IntType:
+		case f.Name == "get":
+			name, base, desc = "charAt", charSequence, "(I)C"
+		case f.Name == "removeAt":
+			name, base, desc = "remove", "java/util/List", "(I)"
+		}
+		if name == "" {
+			return false
+		}
+		cls.Supertypes(func(s *types.ClassSym) bool {
+			if s == cls || !c.u.ext.javaSource(s) || !c.isSubclassOf(s, base) {
+				return true
+			}
+			for _, g := range s.Methods[name] {
+				if java(g) && !g.Final && g.Owner == s && strings.HasPrefix(jvmDesc(g), desc) {
+					special = g
+				}
+			}
+			return special == nil
+		})
+		kind = "a renamed function"
+	}
+	if special == nil || special.JVM()+jvmDesc(special) == plain.JVM()+jvmDesc(plain) {
+		return false
+	}
+	c.errorf(m.pos, "ACCIDENTAL_OVERRIDE_CLASH_BY_JVM_SIGNATURE", "this function accidentally overrides both '%s' defined in '%s' and %s '%s' defined in '%s' from JVM point of view because of mixed Java/Kotlin hierarchy",
+		plain.Name, plain.Owner.DisplayName(), kind, special.Name, special.Owner.DisplayName())
+	return true
 }

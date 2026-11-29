@@ -112,10 +112,10 @@ func (c *Checker) impossibleIs(p syntax.Pos, orig, smart, t types.Type, not bool
 		return
 	}
 	if null {
-		c.errorf(p, "check for instance is always '%v': %s and %s have no common instances but null", !not, orig, t)
+		c.errorf(p, "IMPOSSIBLE_IS_CHECK_RELYING_ON_NULL_ERROR", "check for instance is always '%v': %s and %s have no common instances but null", !not, orig, t)
 		return
 	}
-	c.errorf(p, "check for instance is always '%v': %s and %s are incompatible", not, orig, t)
+	c.errorf(p, "IMPOSSIBLE_IS_CHECK_ERROR", "check for instance is always '%v': %s and %s are incompatible", not, orig, t)
 }
 
 // rules1 reports whether values of the types l and r can't be the same
@@ -284,8 +284,9 @@ func (c *Checker) asExpr(x *syntax.As) types.Type {
 		return t.Nullable()
 	}
 	if k, ok := c.castNarrow(x); ok {
-		// x is a T from here on: in (x as T).f(x), (x as T) + x.
-		c.scope.narrows = append(c.scope.narrows, k)
+		// x is a T from here on: in (x as T).f(x), (x as T) + x, and so
+		// are the values that hold x's.
+		c.scope.narrows = append(append(c.scope.narrows, k), c.impliedBy(k)...)
 	}
 	if !types.MayBeNull(t) {
 		// a?.b as T, for a T that isn't nullable: a isn't null.
@@ -325,8 +326,11 @@ func (c *Checker) earlierCasts(x syntax.Expr, v *types.VarSym) []types.Type {
 // with and its earlier smart casts. as doesn't check them.
 func (c *Checker) checkTarget(ref *syntax.TypeRef, subject types.Type, known []types.Type, is bool) types.Type {
 	c.bareRef, c.bareSubject = ref, subject
+	if is {
+		c.isRef = ref
+	}
 	t := c.resolveType(ref)
-	c.bareRef = nil
+	c.bareRef, c.isRef = nil, nil
 	subject = c.bareSubject // with a builder's variable fixed (see bareType)
 	switch {
 	case t.K == types.Invalid:
@@ -336,14 +340,14 @@ func (c *Checker) checkTarget(ref *syntax.TypeRef, subject types.Type, known []t
 		if u := c.u.ext.class("kotlin/Unit"); u != nil {
 			return types.ClassType(u)
 		}
-		c.errorf(ref.P, "cannot check for an instance of %s", t)
+		c.errorf(ref.P, "", "cannot check for an instance of %s", t)
 		return types.InvalidType
 	case t.K == types.Range:
-		c.errorf(ref.P, "cannot check for an instance of %s", t)
+		c.errorf(ref.P, "", "cannot check for an instance of %s", t)
 		return types.InvalidType
 	case t.IsParam():
 		if is && !t.Param().Reified && !c.paramKnown(t, subject) && !slices.ContainsFunc(known, func(k types.Type) bool { return c.paramKnown(t, k) }) {
-			c.errorf(ref.P, "cannot check for instance of erased type: %s", t)
+			c.errorf(ref.P, "CANNOT_CHECK_FOR_ERASED", "cannot check for instance of erased type: %s", t)
 			return types.InvalidType
 		}
 		return t
@@ -354,7 +358,14 @@ func (c *Checker) checkTarget(ref *syntax.TypeRef, subject types.Type, known []t
 		return types.InvalidType
 	}
 	if is && t.A != nil && !allStar(t) && !c.argsKnown(t, subject, ref) && !slices.ContainsFunc(known, func(k types.Type) bool { return c.argsKnown(t, k, ref) }) {
-		c.errorf(ref.P, "cannot check for instance of erased type: %s", t)
+		c.errorf(ref.P, "CANNOT_CHECK_FOR_ERASED", "cannot check for instance of erased type: %s", t)
+		return types.InvalidType
+	}
+	if is && innerOfErasedLocal(t.C) && !(subject.K == types.Class && subject.C.IsSubclassOf(t.C)) {
+		// An inner class of a local class that captures a function's
+		// type parameter, Outer<*>.Inner in fun <E> f, has it too, as in
+		// K2, though kc's type doesn't carry it.
+		c.errorf(ref.P, "CANNOT_CHECK_FOR_ERASED", "cannot check for instance of erased type: %s", t)
 		return types.InvalidType
 	}
 	if is && t.A != nil && allStar(t) {
@@ -413,8 +424,21 @@ func (c *Checker) bareType(cls *types.ClassSym, ref *syntax.TypeRef, subject typ
 		c.bareSubject = subject
 	}
 	t, known, _ := c.bareArgs(cls, ref, subject)
-	if !known && ref == c.bareRef && ref != nil && subject.K != types.Invalid && !subject.IsParam() {
-		c.errorf(ref.P, "%s expected for %s: its type arguments don't follow from %s; use %s",
+	own, hidden := localOwnParams(cls)
+	switch {
+	case known && hidden != nil && len(own) > 0 && ref == c.bareRef && ref != nil:
+		// A local class that captures its function's type parameters,
+		// whose bare type K2 doesn't infer (NO_TYPE_ARGUMENTS_ON_RHS).
+		star := types.GenericType(cls, append(slices.Repeat([]types.Arg{{V: types.Star}}, len(own)), hidden...))
+		c.errorf(ref.P, "NO_TYPE_ARGUMENTS_ON_RHS", "%s expected for %s; use %s if you don't want to pass type arguments",
+			countArgs(len(own)), types.ClassType(cls), star)
+	case known || ref != c.bareRef || ref == nil || subject.IsParam():
+	case subject.K == types.Invalid:
+		// As kotlinc, whose subject of an error type gives no arguments.
+		c.errorf(ref.P, "NO_TYPE_ARGUMENTS_ON_RHS", "%s expected for %s; use %s if you don't want to pass type arguments",
+			countArgs(len(cls.TypeParams)), types.ClassType(cls), t.NonNull())
+	default:
+		c.errorf(ref.P, "NO_TYPE_ARGUMENTS_ON_RHS", "%s expected for %s: its type arguments don't follow from %s; use %s",
 			countArgs(len(cls.TypeParams)), types.ClassType(cls), subject, t.NonNull())
 	}
 	return t
@@ -569,6 +593,11 @@ func (c *Checker) stable(v *types.VarSym) bool {
 		return c.stableOn(v, c.thisType())
 	case types.Global:
 		return v.Getter == nil
+	case types.Static:
+		// A final static field of the program's Java sources, as K2 has
+		// it; not of the class path's, which another version of the
+		// class may make a var.
+		return v.Owner != nil && v.Owner.External && c.u.ext.javaSource(v.Owner)
 	}
 	return false
 }
@@ -578,6 +607,9 @@ func (c *Checker) stable(v *types.VarSym) bool {
 func (c *Checker) narrowSym(x syntax.Expr) *types.VarSym {
 	if obj := objectNamed(x); obj != nil {
 		return c.objectSym(obj) // an object is stable: Obj.y is Int
+	}
+	if e := c.entrySym(x); e != nil {
+		return e // so is an enum entry: E.A.text
 	}
 	switch x := x.(type) {
 	case *syntax.Ident:
@@ -606,7 +638,9 @@ func (c *Checker) narrowSym(x syntax.Expr) *types.VarSym {
 		if this, ok := x.X.(*syntax.This); ok && this.Recv == nil {
 			return prop // this.p is p, as in memberKey
 		}
-		if r := c.narrowSym(x.X); r != nil && !r.Mutable {
+		// Or of a local var that no code nested in the function assigns,
+		// whose assignments undo the path's smart casts (see dropMembers).
+		if r := c.narrowSym(x.X); r != nil && (!r.Mutable || isVar(r) && c.varUntouched(r)) {
 			k := [2]*types.VarSym{r, prop}
 			if c.paths == nil {
 				c.paths = map[[2]*types.VarSym]*types.VarSym{}
@@ -831,8 +865,18 @@ func (c *Checker) thisMethods(name string) bool {
 	if !ok {
 		return false
 	}
-	cls := c.classOf(t)
-	return cls != nil && len(c.javaMethods(cls, name)) > 0
+	ts := []types.Type{t}
+	if nn := t.NonNull(); nn.IsIntersection() {
+		// Any of an intersection's components, A & B after this is A
+		// and this is B.
+		ts = nn.Param().Bounds
+	}
+	for _, t := range ts {
+		if cls := c.classOf(t); cls != nil && len(c.javaMethods(cls, name)) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // coverage is what the branches of a when with a subject cover, for its
@@ -959,6 +1003,16 @@ func (c *Checker) covers(t types.Type, cv *coverage) bool {
 			}
 		}
 		return false
+	case t.K == types.TypeParam:
+		// A value of a type parameter's type is a value of each of its
+		// bounds, as in K2: when (e) over a T : MyEnum covers its
+		// entries.
+		for _, b := range t.Param().Bounds {
+			if c.covers(b, cv) {
+				return true
+			}
+		}
+		return false
 	case t.K != types.Class:
 		return false
 	}
@@ -1029,6 +1083,29 @@ func enumerable(t types.Type) bool {
 	case t.K == types.Class:
 		t.C.Ensure()
 		return t.C.Entries != nil || t.C.Sealed
+	}
+	return false
+}
+
+// innerOfErasedLocal reports whether cls is an inner class of a local
+// class that captures a type parameter of a function around it that
+// isn't reified.
+func innerOfErasedLocal(cls *types.ClassSym) bool {
+	if !cls.Inner {
+		return false
+	}
+	for o := cls.Outer; o != nil; o = o.Outer {
+		_, hidden := localOwnParams(o)
+		for _, a := range hidden {
+			if p := a.T.Param(); p != nil && !p.Reified {
+				if _, ok := p.Owner.(*types.FunSym); ok {
+					return true
+				}
+			}
+		}
+		if !o.Inner {
+			break
+		}
 	}
 	return false
 }

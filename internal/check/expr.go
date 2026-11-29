@@ -14,7 +14,7 @@ func (c *Checker) value(x syntax.Expr, want types.Type) types.Type {
 	t := c.expr(x, want)
 	switch t.K {
 	case types.Range:
-		c.errorf(x.Pos(), "ranges are only supported in 'for' loops and 'in' checks")
+		c.errorf(x.Pos(), "", "ranges are only supported in 'for' loops and 'in' checks")
 		return types.InvalidType
 	case types.Unit:
 		if want.K != types.Unit {
@@ -59,7 +59,7 @@ func (c *Checker) rangeExpr(x syntax.Expr) types.Type {
 
 func (c *Checker) wantBool(x syntax.Expr) {
 	if t := x.Type().Flex(); t != types.BoolType && t.K != types.Invalid && t.K != types.Nothing {
-		c.errorf(x.Pos(), "type mismatch: inferred type is %s but Boolean was expected", t)
+		c.errorf(x.Pos(), "CONDITION_TYPE_MISMATCH", "type mismatch: inferred type is %s but Boolean was expected", t)
 	}
 }
 
@@ -69,7 +69,14 @@ func (c *Checker) expr(x syntax.Expr, want types.Type) types.Type {
 	}
 	allowRange, sink := c.allowRange, c.sink
 	c.allowRange, c.sink = false, nil
+	nerrs := len(c.errs)
 	t := c.expr1(x, want, allowRange, sink)
+	if p, ok := c.file.PropTypeArgs[x]; ok {
+		c.propTypeArgs(x, p, nerrs)
+	}
+	if p := c.u.probe; p != nil && c.file == p.File {
+		c.probeAt(x, want)
+	}
 	switch x := x.(type) {
 	case *syntax.Ident:
 		c.propShadowed(x)
@@ -132,6 +139,12 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 		sym, t, cast, ok := c.lookupVar(x.Name)
 		if ok {
 			c.recursiveVarRef(sym, x.P)
+			if c.lastUnstable.K != types.Invalid {
+				if c.unstableCasts == nil {
+					c.unstableCasts = map[*syntax.Ident]types.Type{}
+				}
+				c.unstableCasts[x] = c.lastUnstable
+			}
 		}
 		if ok && sym.Kind == types.Global && (c.cls != nil || c.staticCls != nil) {
 			// As in Kotlin, the implicit receivers come before the
@@ -154,10 +167,13 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 			}
 		}
 		if ok && (sym.Ambiguous || c.starVarAmbiguous(x.Name, sym)) {
-			c.errorf(x.P, "overload resolution ambiguity: %s", x.Name)
+			c.errorf(x.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s", x.Name)
 		}
 		if ok {
 			c.checkTopVar(sym, x.P)
+			if sym.Kind == types.Prop && sym.Owner != nil && c.cls != nil && isJavaClass(sym.Owner) && c.memberProp(c.cls, x.Name) == sym {
+				c.shadowedField(c.cls, sym, x.P) // a of this
+			}
 			if v, imported := c.userVars[x.Name]; imported && v == sym {
 				c.importAmbiguity(x)
 			}
@@ -214,11 +230,31 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 				}
 			}
 			if len(c.topFuns(x.Name)) > 0 {
-				c.errorf(x.P, "function invocation '%s()' expected; use ::%s for a reference", x.Name, x.Name)
+				c.errorf(x.P, "FUNCTION_CALL_EXPECTED", "function invocation '%s()' expected; use ::%s for a reference", x.Name, x.Name)
 			} else if cls != nil {
-				c.errorf(x.P, "class '%s' cannot be used as a value", x.Name)
-			} else {
-				c.errorf(x.P, "unresolved reference: %s", x.Name)
+				c.errorf(x.P, "NO_COMPANION_OBJECT", "class '%s' cannot be used as a value", x.Name)
+				return types.UnitType // as K2 types it: id(A) infers its T
+			} else if rt, ok := c.nullableImplicit(x.Name, nil); ok {
+				return c.unsafeImplicitProp(x, rt)
+			} else if t, ok := c.inaccessibleOuterProp(x); ok {
+				return t
+			} else if c.headerInstance(x.Name, false) {
+				c.errorf(x.P, "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "cannot access '<this>' before the instance has been initialized")
+			} else if i := slices.IndexFunc(c.uninitParams, func(p *syntax.Param) bool { return p.Name == x.Name && p.Sym != nil }); i >= 0 {
+				// A parameter that a default value before it uses: it has
+				// its type, as in kotlinc.
+				c.errorf(x.P, "UNINITIALIZED_PARAMETER", "parameter '%s' is uninitialized here", x.Name)
+				return c.uninitParams[i].Sym.Type
+			} else if c.lookupTypeParam(x.Name) != nil {
+				if m := c.dotRecv; m != nil && m.X == syntax.Expr(x) {
+					// T.f(): K2 resolves nothing on a type parameter.
+					c.errorf(x.P, "TYPE_PARAMETER_ON_LHS_OF_DOT", "type parameter '%s' cannot have or inherit a companion object, so it cannot be on the left-hand side of a dot", x.Name)
+					c.errorf(m.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", m.Name)
+				} else {
+					c.errorf(x.P, "TYPE_PARAMETER_IS_NOT_AN_EXPRESSION", "type parameter '%s' cannot be used as an expression", x.Name)
+				}
+			} else if !c.unseenTop(x.P, x.Name, false) && !c.wrongReceiverProp(x.P, x.Name, true) {
+				c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 			}
 			return types.InvalidType
 		}
@@ -244,7 +280,7 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 			x.Unit = true // a local of type Unit has no storage
 		}
 		if sym.Suspend {
-			c.suspendCall(x.P, &types.FunSym{Name: sym.Name, Suspend: true})
+			c.suspendPropRead(x.P, sym.Name)
 		}
 		return t
 	case *syntax.Checked:
@@ -258,7 +294,7 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 	case *syntax.As:
 		return c.asExpr(x)
 	case *syntax.Super:
-		c.errorf(x.P, "'super' is not an expression, it can only be used on the left-hand side of a dot ('.')")
+		c.errorf(x.P, "SUPER_IS_NOT_AN_EXPRESSION", "'super' is not an expression, it can only be used on the left-hand side of a dot ('.')")
 		return types.InvalidType
 	case *syntax.This:
 		return c.thisExpr(x)
@@ -346,6 +382,9 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 			// x!! smart-casts x for the code after it.
 			k.t = k.t.NonNull()
 			c.scope.narrows = append(append(c.scope.narrows, k), c.impliedBy(k)...)
+		} else if sk, ok := c.shadowKeyOf(x.X); ok && types.MayBeNull(sk.t) {
+			sk.t = sk.t.NonNull() // see shadowKeyOf
+			c.scope.narrows = append(c.scope.narrows, sk)
 		}
 		c.scope.narrows = append(c.scope.narrows, c.notNullCast(x.X)...)
 		return t.NonNull()
@@ -368,10 +407,10 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 		switch {
 		case t.K == types.Invalid:
 		case !t.NonNull().IsArray() && !(t.K == types.Class && types.IsUnsignedArray(t.C)):
-			c.errorf(x.P, "the spread operator can only be applied to arrays, not to %s", t)
+			c.errorf(x.P, "ARGUMENT_TYPE_MISMATCH", "the spread operator can only be applied to arrays, not to %s", t)
 			return types.InvalidType
 		case types.MayBeNull(t) && !t.P:
-			c.errorf(x.P, "the spread operator cannot be applied to a nullable array: %s", t)
+			c.errorf(x.P, "SPREAD_OF_NULLABLE", "the spread operator cannot be applied to a nullable array: %s", t)
 			return types.InvalidType
 		}
 		return t.Flex()
@@ -383,9 +422,13 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 		c.jump(x)
 		return types.NothingType
 	case *syntax.Lambda:
+		if x.AnonNamed {
+			c.lambda(x, noWant)
+			return types.UnitType
+		}
 		return c.lambda(x, want)
 	}
-	c.errorf(x.Pos(), "unsupported expression")
+	c.errorf(x.Pos(), "", "unsupported expression")
 	return types.InvalidType
 }
 
@@ -444,7 +487,11 @@ func (c *Checker) lookupVar(name string) (*types.VarSym, types.Type, bool, bool)
 			c.capture(sym, depth)
 		}
 		t := c.scope.narrowed(sym)
+		c.lastUnstable = types.Type{}
 		if t != sym.Type && isVar(sym) && !c.varStable(sym, t) {
+			if !c.scope.narrowedStale(sym) {
+				c.lastUnstable = t
+			}
 			t = sym.Type // a lambda may assign it
 		}
 		return sym, t, needsCast(sym.Type, t), true
@@ -519,7 +566,8 @@ func (c *Checker) unsignedLit(x *syntax.IntLit, want types.Type) types.Type {
 	}
 	cls := c.u.ext.class(name)
 	if cls == nil {
-		c.unsupported(x.P, "unsigned integers", "unsigned integers need the standard library")
+		// As kotlinc, without the standard library's unsigned types.
+		c.errorf(x.P, "UNSIGNED_LITERAL_WITHOUT_DECLARATIONS_ON_CLASSPATH", "type of the constant expression cannot be resolved. Please make sure you have the required dependencies for unsigned types in the classpath")
 		return types.InvalidType
 	}
 	if !cls.Value {
@@ -599,7 +647,7 @@ func (c *Checker) unary(x *syntax.Unary, want types.Type) types.Type {
 			return c.unaryOp(x, t, want)
 		}
 		if t.K != types.Invalid && !t.IsNumeric() {
-			c.errorf(x.P, "operator '%s' cannot be applied to %s", x.Op, t)
+			c.errorf(x.P, "UNSAFE_CALL", "operator '%s' cannot be applied to %s", x.Op, t)
 			return types.InvalidType
 		}
 		if t.K == types.Byte || t.K == types.Short {
@@ -656,7 +704,7 @@ func (c *Checker) rangeValue(x *syntax.Binary, want types.Type) types.Type {
 		}
 		cls := c.u.ext.pkgClass("kotlin.ranges", name)
 		if cls == nil {
-			c.errorf(x.P, "ranges are only supported in 'for' loops and 'in' checks")
+			c.errorf(x.P, "", "ranges are only supported in 'for' loops and 'in' checks")
 			return types.InvalidType
 		}
 		id := &syntax.Ident{Name: name}
@@ -772,7 +820,8 @@ func (c *Checker) convert(x syntax.Expr, t types.Type) syntax.Expr {
 }
 
 // literalArith reports whether x is arithmetic of integer literals
-// without a type of their own: 8 * 1024 or -1, but not 1L or 1u.
+// without a type of their own: 8 * 1024 or -1, or 2.plus(1) or 1.shl(3),
+// operator functions called by name, but not 1L or 1u, nor 1.inc().
 func literalArith(x syntax.Expr) bool {
 	switch x := x.(type) {
 	case *syntax.IntLit:
@@ -784,8 +833,31 @@ func literalArith(x syntax.Expr) bool {
 		case syntax.PLUS, syntax.MINUS, syntax.STAR, syntax.SLASH, syntax.PERCENT:
 			return literalArith(x.X) && literalArith(x.Y)
 		}
+	case *syntax.Call:
+		_, ok := literalOpCall(x)
+		return ok
 	}
 	return false
+}
+
+// literalOpCall returns the receiver of x if it is an operator function
+// of integer literals called by name, 2.plus(1) or (1 + 2).inv(), which
+// is a literal's type, as 2 + 1 is.
+func literalOpCall(x *syntax.Call) (*syntax.Member, bool) {
+	m, ok := x.Fun.(*syntax.Member)
+	if !ok || m.Safe || x.Invoke || len(x.TypeArgs) > 0 || !intLiteralOps[m.Name] || len(x.Args) > 1 || !literalArith(m.X) {
+		return nil, false
+	}
+	unary := m.Name == "inv" || m.Name == "unaryPlus" || m.Name == "unaryMinus"
+	if unary != (len(x.Args) == 0) {
+		return nil, false
+	}
+	for _, a := range x.Args {
+		if !literalArith(a) {
+			return nil, false
+		}
+	}
+	return m, true
 }
 
 // isIntOrLong reports whether t is Int or Long, which an Int or Long
@@ -920,7 +992,7 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 		c.mayNotRun(nn, nonNull)
 		t, ok := c.join(xt.NonNull(), yt)
 		if !ok {
-			c.errorf(x.P, "type mismatch: incompatible types %s and %s", xt.NonNull(), yt)
+			c.errorf(x.P, "", "type mismatch: incompatible types %s and %s", xt.NonNull(), yt)
 			return types.InvalidType
 		}
 		if yt.K == types.Unit && !yt.N && t.K == types.Class && t.C.Name == "kotlin/Unit" && !t.N {
@@ -1003,11 +1075,11 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 			if c.u.ext.kotlin {
 				return c.rangeValue(x, want)
 			}
-			c.errorf(x.P, "ranges are only supported in 'for' loops and 'in' checks")
+			c.errorf(x.P, "", "ranges are only supported in 'for' loops and 'in' checks")
 		}
 		if x.Op == syntax.STEP {
 			if xr, ok := x.X.(*syntax.Binary); !ok || !isRangeOp(xr.Op) || xr.Op == syntax.STEP {
-				c.errorf(x.P, "'step' must follow a range")
+				c.errorf(x.P, "", "'step' must follow a range")
 			}
 			rt := c.rangeExpr(x.X)
 			if rt.K != types.Range && rt.K != types.Invalid && c.u.ext.kotlin {
@@ -1062,7 +1134,7 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 		if r, ok := x.Y.(*syntax.Binary); !ok || !isRangeOp(r.Op) {
 			return c.containsOp(x)
 		} else if r.Op == syntax.STEP {
-			c.errorf(x.Y.Pos(), "'in' is only supported with ranges written in place, without 'step'")
+			c.errorf(x.Y.Pos(), "", "'in' is only supported with ranges written in place, without 'step'")
 		}
 		rt := c.rangeExpr(x.Y)
 		if rt.K != types.Range && rt.K != types.Invalid {
@@ -1188,7 +1260,7 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 			return types.NothingType
 		}
 		if !ok {
-			c.errorf(x.P, "operator '%s' cannot be applied to %s and %s", x.Op, xt, yt)
+			c.errorf(x.P, "UNSAFE_OPERATOR_CALL", "operator '%s' cannot be applied to %s and %s", x.Op, xt, yt)
 			return types.InvalidType
 		}
 		x.OpType = op
@@ -1211,11 +1283,11 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 			x.Y = checked(x.Y, yt)
 			return c.binaryOp(x, xt, want)
 		default:
-			c.errorf(x.P, "operator '%s' cannot be applied to %s and %s", x.Op, xt, yt)
+			c.errorf(x.P, "UNSAFE_OPERATOR_CALL", "operator '%s' cannot be applied to %s and %s", x.Op, xt, yt)
 		}
 		return types.BoolType
 	}
-	c.errorf(x.P, "unsupported operator %s", x.Op)
+	c.errorf(x.P, "", "unsupported operator %s", x.Op)
 	return types.InvalidType
 }
 
@@ -1256,7 +1328,7 @@ func (c *Checker) wantInt(x syntax.Expr, t types.Type) { c.wantType(x, t, types.
 // wantType checks that x, of type t, has the builtin type w.
 func (c *Checker) wantType(x syntax.Expr, t, w types.Type) {
 	if t = t.Flex(); t != w && t.K != types.Invalid && w.K != types.Invalid {
-		c.errorf(x.Pos(), "type mismatch: inferred type is %s but %s was expected", t, w)
+		c.errorf(x.Pos(), "ARGUMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", t, w)
 	}
 }
 
@@ -1278,7 +1350,7 @@ func (c *Checker) equality(p syntax.Pos, op syntax.Kind, xt, yt types.Type) type
 		if o.K == types.Unit || o.K == types.Null || o.IsParam() || o.NonNull().K == types.Any {
 			return types.AnyType.Nullable()
 		}
-		c.errorf(p, "operator '==' cannot be applied to %s and %s", xt, yt)
+		c.errorf(p, "EQUALITY_NOT_APPLICABLE", "operator '==' cannot be applied to %s and %s", xt, yt)
 		return types.InvalidType
 	}
 	if xt.K == types.Null || yt.K == types.Null {
@@ -1295,7 +1367,7 @@ func (c *Checker) equality(p syntax.Pos, op syntax.Kind, xt, yt types.Type) type
 		}
 	}
 	if (op == syntax.EQ_EQ_EQ || op == syntax.NOT_EQ_EQ) && (types.IsValue(xt) || types.IsValue(yt)) {
-		c.errorf(p, "identity equality for arguments of types '%s' and '%s' is prohibited", xt, yt)
+		c.errorf(p, "FORBIDDEN_IDENTITY_EQUALS", "identity equality for arguments of types '%s' and '%s' is prohibited", xt, yt)
 		return types.InvalidType
 	}
 	if xt.IsParam() || yt.IsParam() || xt.K == types.Class && yt.K == types.Class && xt.C == yt.C {
@@ -1307,7 +1379,7 @@ func (c *Checker) equality(p syntax.Pos, op syntax.Kind, xt, yt types.Type) type
 			if op == syntax.EQ_EQ_EQ || op == syntax.NOT_EQ_EQ {
 				name = "==="
 			}
-			c.errorf(p, "operator '%s' cannot be applied to %s and %s", name, xt, yt)
+			c.errorf(p, "EQUALITY_NOT_APPLICABLE", "operator '%s' cannot be applied to %s and %s", name, xt, yt)
 			return types.InvalidType
 		}
 		return types.AnyType.Nullable()
@@ -1322,17 +1394,35 @@ func (c *Checker) equality(p syntax.Pos, op syntax.Kind, xt, yt types.Type) type
 		if !c.equalityInapplicable(op, xt, yt) {
 			return types.AnyType.Nullable()
 		}
-		name := "=="
-		if op == syntax.EQ_EQ_EQ || op == syntax.NOT_EQ_EQ {
-			name = "==="
-		}
-		c.errorf(p, "operator '%s' cannot be applied to %s and %s", name, xt, yt)
+		c.equalityError(p, op, xt, yt)
 		return types.InvalidType
 	}
 	if xt.IsPrimitive() && yt.IsPrimitive() {
 		return xt
 	}
 	return xt.Nullable()
+}
+
+// equalityError reports that values of types xt and yt can't be compared
+// with op, under the name K2's FirEqualityCompatibilityChecker gives it:
+// an identity comparison of a primitive is FORBIDDEN_IDENTITY_EQUALS, and
+// one of enums that K1 let have subtypes, as two enums, or an enum and an
+// interface, INCOMPATIBLE_ENUM_COMPARISON_ERROR.
+func (c *Checker) equalityError(p syntax.Pos, op syntax.Kind, xt, yt types.Type) {
+	x, y := xt.Flex().NonNull(), yt.Flex().NonNull()
+	identity := op == syntax.EQ_EQ_EQ || op == syntax.NOT_EQ_EQ
+	switch {
+	case identity && (types.IsPrimitiveKind(x.K) || types.IsPrimitiveKind(y.K)):
+		c.errorf(p, "FORBIDDEN_IDENTITY_EQUALS", "identity equality for arguments of types '%s' and '%s' is prohibited", xt, yt)
+	case (c.enumType(x) || c.enumType(y)) && canHaveSubtypesK1(x) && canHaveSubtypesK1(y):
+		c.errorf(p, "INCOMPATIBLE_ENUM_COMPARISON_ERROR", "comparison of incompatible enums '%s' and '%s' is always unsuccessful", xt, yt)
+	default:
+		name := "=="
+		if identity {
+			name = "==="
+		}
+		c.errorf(p, "EQUALITY_NOT_APPLICABLE", "operator '%s' cannot be applied to %s and %s", name, xt, yt)
+	}
 }
 
 // equalityInapplicable reports whether K2 rejects comparing values of
@@ -1507,6 +1597,35 @@ func canHaveSubtypesK1(t types.Type) bool {
 	return false
 }
 
+// componentEquality reports whether op applies to a component of
+// intersection xt or yt and the other operand's type, or a component of
+// it.
+func (c *Checker) componentEquality(p syntax.Pos, op syntax.Kind, xt, yt types.Type) bool {
+	if !xt.IsIntersection() && !yt.IsIntersection() {
+		return false
+	}
+	comps := func(t types.Type) []types.Type {
+		if t.IsIntersection() {
+			return t.Param().Bounds
+		}
+		return []types.Type{t}
+	}
+	n := len(c.errs)
+	defer func() { c.errs = c.errs[:n] }()
+	for _, a := range comps(xt) {
+		for _, b := range comps(yt) {
+			if a.IsIntersection() || b.IsIntersection() {
+				continue
+			}
+			if t := c.equality(p, op, a, b); t.K != types.Invalid && len(c.errs) == n {
+				return true
+			}
+			c.errs = c.errs[:n]
+		}
+	}
+	return false
+}
+
 // castEquality is equality for the operands of x, of types xt and yt,
 // where an operand smart-cast to another class is compared as Kotlin
 // does: two numbers, as numbers of the wider type, -0.0 == 0 for x is
@@ -1555,6 +1674,11 @@ func (c *Checker) castEquality(x *syntax.Binary, xt, yt types.Type) types.Type {
 		// values without identity.
 		general := m == n+1 && strings.HasPrefix(c.errs[n].Msg, "operator '") && c.generalEquality(x.Op, xt, yt)
 		c.errs = c.errs[:n]
+		if general && c.componentEquality(x.P, x.Op, xt, yt) {
+			// As K2, an intersection compares as any of its components:
+			// x == "" for an x smart cast to String & Int.
+			general = false
+		}
 		if general {
 			c.warnf(syntax.StartPos(x), "EQUALITY_NOT_APPLICABLE_WARNING", "operator '%s' cannot be applied to '%s' and '%s'", x.Op, xt, yt)
 		}
@@ -1791,6 +1915,38 @@ func (c *Checker) suspendRecv(fn *syntax.Member, t types.Type) (types.Type, bool
 	return st, len(c.extCallees(fn.Name, st)) > 0
 }
 
+// primitiveCtor returns the primitive type that a call of name, a
+// built-in type's name or a typealias of it, would construct, or "".
+func (c *Checker) primitiveCtor(name string) string {
+	t := types.InvalidType
+	if a := c.lookupAlias(name); a != nil {
+		c.resolveAlias(a)
+		t = a.Type
+	} else if !c.hidesBuiltin(name) && c.lookupClass(name) == nil {
+		t = map[string]types.Type{"Int": types.IntType, "Long": types.LongType, "Short": types.ShortType, "Byte": types.ByteType,
+			"Double": types.DoubleType, "Float": types.FloatType, "Boolean": types.BoolType, "Char": types.CharType}[name]
+	}
+	if t.N || types.PrimOf(t.K).Box == "" {
+		return ""
+	}
+	return t.String()
+}
+
+// namedOnNonNull reports whether the non-null type of a nullable receiver
+// of type t may have a function called name: a member, an extension, a
+// property that can be invoked. It is true where kc can't tell, as for a
+// type parameter's bounds or a built-in type's members.
+func (c *Checker) namedOnNonNull(t types.Type, name string) bool {
+	nn := t.NonNull()
+	switch {
+	case t.K == types.Null || anyMember[name]:
+		return true
+	case nn.K == types.Any, nn.K == types.Class && !nn.IsIntersection():
+		return c.hasNamed(nn, name)
+	}
+	return true
+}
+
 // builtinNamed reports whether builtin type t, as Int or String, has a
 // member or extension name.
 func (c *Checker) builtinNamed(t types.Type, name string) bool {
@@ -1835,10 +1991,15 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 				k, ok = c.chainKeyOf(x.Y)
 			}
 			var n, null []narrow
+			if ynull {
+				null = c.callNull(x.X)
+			} else if xnull {
+				null = c.callNull(x.Y)
+			}
 			if ok && types.MayBeNull(k.t) {
 				kn := k
 				kn.t = types.NullType
-				null = []narrow{kn}
+				null = append([]narrow{kn}, null...)
 				base := k.t
 				if id, isID := unchecked(nullSide(x)).(*syntax.Ident); isID {
 					if v := c.narrowSym(id); v != nil {
@@ -1851,15 +2012,18 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 					k.t = k.t.NonNull()
 				}
 				n = append([]narrow{k}, c.impliedBy(k)...)
+			} else if ok && k.t.K == types.Invalid && !k.t.D {
+				k.t = errorNotNull // see reportedError
+				n = []narrow{k}
 			}
 			// a?.b != null, and a?.b == c where c isn't null, mean that a
 			// isn't null.
 			eq := x.Op == syntax.EQ || x.Op == syntax.EQ_EQ_EQ
 			switch {
 			case ynull:
-				n = append(append(n, c.safeReceivers(x.X)...), c.safeCastNonNull(x.X)...)
+				n = append(append(append(n, c.safeReceivers(x.X)...), c.safeCastNonNull(x.X)...), c.callNonNull(x.X)...)
 			case xnull:
-				n = append(append(n, c.safeReceivers(x.Y)...), c.safeCastNonNull(x.Y)...)
+				n = append(append(append(n, c.safeReceivers(x.Y)...), c.safeCastNonNull(x.Y)...), c.callNonNull(x.Y)...)
 			case equalsNonNull(x.Y.Type()):
 				n, eq = c.equalNonNull(x.X), !eq
 			case equalsNonNull(x.X.Type()):
@@ -1876,6 +2040,16 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 					whenTrue = append(whenTrue[:len(whenTrue):len(whenTrue)], same...)
 				} else {
 					whenFalse = append(whenFalse[:len(whenFalse):len(whenFalse)], same...)
+				}
+			}
+			// f(x) == Unit: f returned, whichever way the comparison
+			// goes, so its contract's returns() implies holds.
+			for _, side := range []syntax.Expr{x.X, x.Y} {
+				if call, ok := side.(*syntax.Call); ok {
+					if ran := c.contractNarrows(call, -1); len(ran) > 0 {
+						whenTrue = append(whenTrue[:len(whenTrue):len(whenTrue)], ran...)
+						whenFalse = append(whenFalse[:len(whenFalse):len(whenFalse)], ran...)
+					}
 				}
 			}
 			if len(whenTrue) == 0 && len(whenFalse) == 0 {
@@ -1900,12 +2074,20 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 				// that can't be reached learns nothing.
 				return nil, c.eitherNarrows(f1, t1, f2)
 			}
-			return append(append(t1[:len(t1):len(t1)], t2...), c.asserted(x.Y)...), c.eitherNarrows(f1, t1, f2)
+			if isTrue(x.Y) {
+				// a && true is false where a is.
+				return t1, f1
+			}
+			// So did its casts: x of b && x as Boolean.
+			return append(append(t1[:len(t1):len(t1)], t2...), c.ranNarrows(x.Y)...), c.eitherNarrows(f1, t1, f2)
 		case syntax.ELVIS:
 			return c.elvisNarrowing(x)
 		case syntax.OR:
 			if isTrue(x.X) {
 				return nil, nil // as false && b
+			}
+			if lit, ok := x.X.(*syntax.BoolLit); ok && !lit.Val {
+				return c.narrowing(x.Y) // false || b is b
 			}
 			t1, f1 := c.narrowing(x.X)
 			c.push()
@@ -1915,7 +2097,10 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 			if neverCompletes(x.Y) {
 				return c.eitherNarrows(t1, f1, t2), nil // never false
 			}
-			return c.eitherNarrows(t1, f1, t2), append(append(f1[:len(f1):len(f1)], f2...), c.asserted(x.Y)...)
+			if lit, ok := x.Y.(*syntax.BoolLit); ok && !lit.Val {
+				return t1, f1 // a || false is true where a is
+			}
+			return c.eitherNarrows(t1, f1, t2), append(append(f1[:len(f1):len(f1)], f2...), c.ranNarrows(x.Y)...)
 		}
 	case *syntax.Unary:
 		if x.Op == syntax.NOT {
@@ -1964,6 +2149,14 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 			k, ok = c.memberKey(m, m.Type())
 		}
 		if !ok {
+			if sk, sok := c.shadowKeyOf(x.X); sok {
+				// A property that isn't stable: see shadowKeyOf.
+				sk.t = x.Target
+				if x.Not {
+					return nil, append(safe, sk)
+				}
+				return append(safe, sk), nil
+			}
 			if x.Not {
 				return nil, safe
 			}
@@ -2155,17 +2348,23 @@ func (c *Checker) safeEquals(t types.Type) bool {
 
 // contractNarrows returns the smart casts that the contract of a call's
 // function implies when it returns a value (1: true, 0: false, -1: at
-// all): the arguments it says aren't null, or are of a type, then.
+// all, 2: not null, 3: null): the arguments it says aren't null, or are
+// of a type, then.
 func (c *Checker) contractNarrows(x *syntax.Call, returns int) []narrow {
 	f := x.Sym
 	if f == nil || len(f.Implies) == 0 {
 		return nil
 	}
 	var out []narrow
+	// Each effect builds on those before it: myRequireAnd(x is B, x is
+	// C) makes x a B & C.
+	c.push()
+	defer c.pop()
 	for _, e := range f.Implies {
 		if e.Returns != returns {
 			continue
 		}
+		c.scope.narrows = out
 		var arg syntax.Expr
 		if e.Param < 0 {
 			m, ok := x.Fun.(*syntax.Member)
@@ -2197,6 +2396,14 @@ func (c *Checker) contractNarrows(x *syntax.Call, returns int) []narrow {
 				whenTrue = whenFalse // implies (!p)
 			}
 			out = append(out, whenTrue...)
+			continue
+		}
+		if e.Null {
+			// The argument is null: of type Nothing?, as after x == null.
+			if k, ok := c.chainKeyOf(arg); ok && types.MayBeNull(k.t) {
+				k.t = types.NullType
+				out = append(out, k)
+			}
 			continue
 		}
 		if e.Is == nil {
@@ -2339,18 +2546,42 @@ func (c *Checker) equalNonNull(x syntax.Expr) []narrow {
 			k.t = k.t.NonNull()
 			return append([]narrow{k}, c.impliedBy(k)...)
 		}
-		return nil
+		// Nor is a, nor the receivers of its safe calls: x of
+		// x?.bar as? String ?: return, as in K2.
+		return c.equalNonNull(as.X)
 	}
 	n := c.safeReceivers(x)
-	k, ok := c.narrowKeyOf(x)
-	if m, safe := x.(*syntax.Member); safe && m.Safe {
-		k, ok = c.memberKey(m, m.Type())
-	}
+	k, ok := c.chainKeyOf(x)
 	if ok && types.MayBeNull(k.t) {
 		k.t = k.t.NonNull()
 		n = append(append(n, k), c.impliedBy(k)...)
+	} else if ok && k.t.K == types.Invalid && !k.t.D {
+		k.t = errorNotNull // see reportedError
+		n = append(n, k)
 	}
-	return n
+	// f(x) isn't null: what f's returnsNotNull() implies, as in
+	// notEqualsNull(nullWhenNotString(x)).
+	return append(n, c.callNonNull(x)...)
+}
+
+// callNonNull returns what call x not being null tells: what its
+// function's returnsNotNull() implies, as of a?.f(s) != null.
+func (c *Checker) callNonNull(x syntax.Expr) []narrow {
+	if call, ok := x.(*syntax.Call); ok {
+		return c.contractNarrows(call, 2)
+	}
+	return nil
+}
+
+// callNull returns what call x being null tells: what its function's
+// returns(null) implies. Not of a safe call, a?.f(s), which is null
+// where a is too.
+func (c *Checker) callNull(x syntax.Expr) []narrow {
+	call, ok := x.(*syntax.Call)
+	if !ok || safeCallOf(call) {
+		return nil
+	}
+	return c.contractNarrows(call, 3)
 }
 
 // safeCastNonNull returns what a as? T not being null tells: a is a T.
@@ -2398,7 +2629,7 @@ func (c *Checker) receiver(x syntax.Expr, safe bool, name string, p syntax.Pos) 
 		return t, false
 	}
 	if types.MayBeNull(t) && !t.P && !safe {
-		c.errorf(p, "only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type %s", t)
+		c.errorf(p, "UNSAFE_CALL", "only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type %s", t)
 		return types.InvalidType, false
 	}
 	return t.NonNull(), true
@@ -2469,13 +2700,61 @@ func signedIntLit(x syntax.Expr) bool {
 	return false
 }
 
+// intersectionView returns the type of an intersection t, of smart
+// casts, whose member or extension name a call or a property read on it
+// finds, where kc's
+// lookup in t itself wouldn't find it: a built-in type's, String's or
+// Int's, that none of its class types has, wherever it is in t, as
+// x.length after x is A and x is String, or of an Int & String x after
+// x is String and x is Int; and o.trim() of a String & T is a String,
+// not CharSequence.trim()'s CharSequence, but not o.compareTo(p) for
+// T : Comparable<T>, whose bound has it too. Of an intersection whose
+// first type is a built-in one without name, its first class type with
+// it: x.foo() after x is A and x is Int.
+func (c *Checker) intersectionView(t types.Type, name string) (types.Type, bool) {
+	if !t.IsIntersection() {
+		return types.InvalidType, false
+	}
+	bounds := t.Param().Bounds
+	others := func(i int) bool {
+		for j, b := range bounds {
+			if j != i && !finalBuiltin(b.NonNull()) && c.hasNamed(b, name) {
+				return true
+			}
+		}
+		return false
+	}
+	builtin := func(b types.Type) bool {
+		// String's length and Char's code are built-in properties.
+		return b == types.StringType && name == "length" || b == types.CharType && name == "code" || c.builtinNamed(b, name)
+	}
+	for i, b := range bounds {
+		if b = b.NonNull(); finalBuiltin(b) && builtin(b) {
+			if others(i) {
+				break
+			}
+			return b, true
+		}
+	}
+	if first := bounds[0].NonNull(); finalBuiltin(first) && !builtin(first) {
+		for _, b := range bounds[1:] {
+			if b.K == types.Class && c.hasNamed(b, name) {
+				return b.NonNull(), true
+			}
+		}
+	}
+	return types.InvalidType, false
+}
+
 // callReceiver checks the receiver of a member call, expecting want. A
 // nullable receiver can be called without ?. if extensions for nullable
 // receivers take it, as String?.isNullOrEmpty() does: callReceiver
 // returns them, and the receiver's type stays nullable.
 func (c *Checker) callReceiver(fn *syntax.Member, want types.Type) (types.Type, []callee, bool) {
 	c.entriesQualifier(fn.X)
+	c.dotRecv = fn
 	vt := c.value(fn.X, want)
+	c.dotRecv = nil
 	if id, ok := fn.X.(*syntax.Ident); ok && id.Sym != nil && len(c.stubs) > 0 && c.stub(vt.Flex()) == nil {
 		// A variable declared with a builder's variable for its type and
 		// smart-cast by an assignment is a PTV & TargetType: a member
@@ -2484,36 +2763,21 @@ func (c *Checker) callReceiver(fn *syntax.Member, want types.Type) (types.Type, 
 	}
 	t := c.fixedStub(c.declaredIfNull(fn.X, vt))
 	if t.K == types.Invalid {
+		if reportedError(t) && !anyMember[fn.Name] { // K2 finds Any's members
+			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
+			return types.InvalidType, nil, false
+		}
 		return t, nil, false
 	}
 	if c.unfixedReceiver(fn.X, t, fn.Name, fn.P) {
 		return types.InvalidType, nil, false
 	}
 	t = c.castView(fn.X, t, fn.Name)
-	if t.IsIntersection() && t.Param().Bounds[0].K == types.String && c.hasNamed(types.StringType, fn.Name) &&
-		!slices.ContainsFunc(t.Param().Bounds[1:], func(b types.Type) bool { return c.hasNamed(b, fn.Name) }) {
-		// A String & T, of a smart cast of a T, has String's built-in
-		// members and extensions, as the String did: o.trim() is a
-		// String, not CharSequence.trim()'s CharSequence. Not a name
-		// T's bounds have too: o.compareTo(p) for T : Comparable<T>.
-		st := types.StringType
+	if b, ok := c.intersectionView(t, fn.Name); ok {
 		if types.MayBeNull(t) {
-			st = st.Nullable()
+			b = b.Nullable()
 		}
-		fn.X, t = checked(fn.X, st), st
-	}
-	if t.IsIntersection() && finalBuiltin(t.Param().Bounds[0].NonNull()) && !c.builtinNamed(t.Param().Bounds[0].NonNull(), fn.Name) {
-		// An Int & A of a smart cast has A's members too: x.foo() after
-		// x is A and x is Int.
-		for _, b := range t.Param().Bounds[1:] {
-			if b.K == types.Class && c.hasNamed(b, fn.Name) {
-				if types.MayBeNull(t) {
-					b = b.Nullable()
-				}
-				fn.X, t = checked(fn.X, b), b
-				break
-			}
-		}
+		fn.X, t = checked(fn.X, b), b
 	}
 	if vt.K == types.Null && t.K != types.Null && !fn.Safe && c.extCallees(fn.Name, t) == nil {
 		// A variable known to be null is a Nothing?, which any extension
@@ -2544,13 +2808,277 @@ func (c *Checker) callReceiver(fn *syntax.Member, want types.Type) (types.Type, 
 		if fn.Name == "plus" && (t.NonNull() == types.StringType || t.K == types.Null) {
 			return t, nil, true // String?.plus(Any?), a built-in extension
 		}
-		c.errorf(fn.P, "only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type %s", t)
-		return types.InvalidType, nil, false
+		if w, ok := c.smartcastImpossible(fn.X, fn.Name, true); ok {
+			fn.X = checked(fn.X, w)
+			return w, nil, true
+		}
+		if c.namedOnNonNull(t, fn.Name) && c.shadowImpossible(fn.X) {
+			return t, nil, false
+		}
+		if nn := t.NonNull(); (nn.IsPrimitive() || nn == types.StringType) && !c.builtinNamed(nn, fn.Name) && c.wrongReceiver(fn.P, fn.Name, false) {
+			// Only another receiver's extensions of the name: s.foo()
+			// of a String? s, for an Int.foo().
+			return t, nil, false
+		}
+		if !c.namedOnNonNull(t, fn.Name) {
+			// kotlinc reports the unsafe call of a function it resolves
+			// on the non-null receiver, and an unresolved one otherwise:
+			// x.inc() of an Any? x.
+			if !c.wrongReceiver(fn.P, fn.Name, false) {
+				c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
+			}
+			return t, nil, false
+		}
+		c.errorf(fn.P, "UNSAFE_CALL", "only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type %s", t)
+		return t, nil, false
+	}
+	if !fn.Safe && !c.namedOnNonNull(t, fn.Name) && len(c.extCallees(fn.Name, t)) == 0 {
+		// Nor does the declared type take it: kotlinc resolves it on the
+		// smart-cast type that a closure's assignment rules out.
+		if w, ok := c.smartcastImpossible(fn.X, fn.Name, false); ok {
+			fn.X = checked(fn.X, w)
+			return w, nil, true
+		}
+		if k, ok := c.shadowKeyOf(fn.X); ok && k.t.K == types.Class && !types.MayBeNull(k.t) && k.t != t && c.hasNamed(k.t, fn.Name) {
+			// A smart cast of a property that isn't stable, which K2
+			// reports (see shadowKeyOf).
+			c.errorf(fn.X.Pos(), "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is a property that can change", k.t, k.sym.Name)
+			fn.X = checked(fn.X, k.t)
+			return k.t, nil, true
+		}
 	}
 	return t.NonNull(), nil, true
 }
 
+// inaccessibleOuters returns the classes around the current one whose
+// instances its code has no receivers of, innermost first: those outside
+// a nested class that isn't inner. A companion object isn't such a class
+// for kotlinc, which reports an outer class's member there unresolved.
+func (c *Checker) inaccessibleOuters() []*types.ClassSym {
+	var out []*types.ClassSym
+	cut := false
+	for k := c.cls; k != nil; k = k.Outer {
+		if cut {
+			out = append(out, k)
+		} else if o := k.Outer; o != nil && !k.Inner && !k.Local && !k.Anonymous && o.Companion != k {
+			cut = true
+		}
+	}
+	return out
+}
+
+// outerInaccessible reports whether an instance of class outer would be
+// an outer instance that a nested class (or object) around the code cuts
+// off: an inner class's constructor needs it, which kotlinc reports as
+// INACCESSIBLE_OUTER_CLASS_RECEIVER. In a class's header, its own outer
+// classes count.
+func (c *Checker) outerInaccessible(outer *types.ClassSym) bool {
+	saved := c.cls
+	if c.cls == nil && c.staticCls != nil {
+		c.cls = c.staticCls
+	}
+	os := c.inaccessibleOuters()
+	c.cls = saved
+	return slices.ContainsFunc(os, func(o *types.ClassSym) bool { return o.IsSubclassOf(outer) })
+}
+
+// inaccessibleOuterCall reports at p a call of function name, with a
+// receiver of type *recv or else none, that resolves only to a function
+// of a class of inaccessibleOuters, which needs an instance of it: a
+// member, a member extension taking the receiver, or, without one, an
+// extension of the class. As kotlinc, which reports the call
+// (INACCESSIBLE_OUTER_CLASS_RECEIVER), it has the function's result
+// type, if the call doesn't infer it. It reports whether there is one.
+func (c *Checker) inaccessibleOuterCall(p syntax.Pos, name string, recv *types.Type) (types.Type, bool) {
+	for _, o := range c.inaccessibleOuters() {
+		var fs []*types.FunSym
+		if recv == nil {
+			for _, f := range c.javaMethods(o, name) {
+				if !f.Static {
+					fs = append(fs, f)
+				}
+			}
+		}
+		for _, f := range o.ExtMethods[name] {
+			// Without a receiver, an implicit one's, as with(s) { f() }.
+			if recv == nil || f.Recv.K != types.Invalid && c.recvFits(*recv, f.Recv) {
+				fs = append(fs, f)
+			}
+		}
+		if len(fs) == 0 && recv == nil {
+			fs = calleeFuns(c.extCallees(name, o.This()))
+		}
+		if len(fs) == 0 {
+			continue
+		}
+		c.errorf(p, "INACCESSIBLE_OUTER_CLASS_RECEIVER", "outer class '%s' of non-inner class cannot be used as receiver", o.DisplayName())
+		if len(fs) > 1 {
+			return types.InvalidType, true
+		}
+		f := fs[0]
+		if ensureFun(f); !f.Resolved || len(f.TypeParams) > 0 || f.Ret.K == types.Invalid || f.Ret.HasParams() || f.Ret.HasVars() {
+			return types.InvalidType, true
+		}
+		return f.Ret, true
+	}
+	return types.InvalidType, false
+}
+
+// inaccessibleOuterProp reports the read x of a property of a class of
+// inaccessibleOuters, which needs an instance of it, and returns the
+// property's type, as kotlinc's. It reports whether there is one.
+func (c *Checker) inaccessibleOuterProp(x *syntax.Ident) (types.Type, bool) {
+	for _, o := range c.inaccessibleOuters() {
+		p := c.userProp(o, x.Name)
+		if p == nil {
+			continue
+		}
+		c.errorf(x.P, "INACCESSIBLE_OUTER_CLASS_RECEIVER", "outer class '%s' of non-inner class cannot be used as receiver", o.DisplayName())
+		if ensureVar(p); !p.Resolved || p.Type.HasParams() || p.Type.HasVars() {
+			return types.InvalidType, true
+		}
+		return p.Type, true
+	}
+	return types.InvalidType, false
+}
+
+// nullableImplicit returns the type of the innermost implicit receiver
+// whose type is nullable and whose non-null type has a member or an
+// extension named name, a property if call is nil, else a function call
+// may call: where nothing else has the name, kotlinc resolves it on that
+// receiver and reports the unsafe call, as length in with(s) { length }
+// for a String? s.
+func (c *Checker) nullableImplicit(name string, call *syntax.Call) (types.Type, bool) {
+	for i := len(c.recvs) - 1; i >= 0; i-- {
+		t := c.scope.narrowed(c.recvs[i].sym)
+		if t.K == types.Invalid || !types.MayBeNull(t) || t.P {
+			continue
+		}
+		nn := t.NonNull()
+		if call != nil {
+			if cls := c.classOf(nn); cls != nil && len(c.javaMethods(cls, name)) > 0 || len(c.extCallees(name, nn)) > 0 {
+				return t, true
+			}
+			continue
+		}
+		if c.hasPropOn(nn, name) {
+			return t, true
+		}
+	}
+	return types.InvalidType, false
+}
+
+// hasPropOn reports whether a receiver of type t, not nullable, has a
+// property named name: a read of it checks without errors.
+func (c *Checker) hasPropOn(t types.Type, name string) bool {
+	n := len(c.errs)
+	_, ok := c.propOn(t, name)
+	c.errs = c.errs[:n]
+	return ok
+}
+
+// propOn checks the read of property name on a receiver of type t, and
+// returns its type and whether it checks without errors, which it leaves
+// for the caller to roll back.
+func (c *Checker) propOn(t types.Type, name string) (types.Type, bool) {
+	r := &syntax.Ident{Name: "$receiver"}
+	m := &syntax.Member{X: checked(r, t), Name: name}
+	n := len(c.errs)
+	pt := c.memberOn(m, t)
+	return pt, len(c.errs) == n && pt.K != types.Invalid
+}
+
+// unsafeImplicitProp reports the read x of a property of the implicit
+// receiver of nullable type rt, which nullableImplicit found, and returns
+// the property's type, as kotlinc's on the non-null receiver.
+func (c *Checker) unsafeImplicitProp(x *syntax.Ident, rt types.Type) types.Type {
+	c.errorf(x.P, "UNSAFE_CALL", "only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type %s", rt)
+	n := len(c.errs)
+	t, ok := c.propOn(rt.NonNull(), x.Name)
+	c.errs = c.errs[:n]
+	if !ok {
+		return types.InvalidType
+	}
+	return t
+}
+
+// unsafeCallResult returns the type of call x, x.name(...), whose receiver is of
+// nullable type rt, an error kotlinc reports while it still resolves the
+// call on the non-null receiver, which then has its function's result
+// type: run { x.foo() } infers its R from it. kc takes the result type
+// that all the receiver's functions of the name share, if it doesn't
+// depend on their type parameters, and otherwise the error type.
+func (c *Checker) unsafeCallResult(x *syntax.Call, rt types.Type, name string) types.Type {
+	if rt.K == types.Invalid {
+		// Or of an error type's: K2 finds Any's members, so that
+		// unresolved.toString() is a String.
+		switch {
+		case len(c.errs) == 0 || x.Names != nil:
+		case name == "toString" && len(x.Args) == 0:
+			return types.StringType
+		case name == "hashCode" && len(x.Args) == 0:
+			return types.IntType
+		case name == "equals" && len(x.Args) == 1:
+			return types.BoolType
+		}
+		return types.InvalidType
+	}
+	rt = rt.NonNull()
+	var ms []*types.FunSym
+	if cls := c.classOf(rt); cls != nil {
+		ms = c.javaMethods(cls, name)
+	}
+	ext := len(ms) == 0
+	if ext {
+		// Or its extensions', as foo() of fun J.foo() in
+		// with(j) { foo() } for a J? j.
+		ms = calleeFuns(c.extCallees(name, rt))
+	}
+	if len(ms) == 0 {
+		return types.InvalidType
+	}
+	res := types.InvalidType
+	for _, f := range ms {
+		if ensureFun(f); !f.Resolved || len(f.TypeParams) > 0 || f.Ret.K == types.Invalid {
+			return types.InvalidType
+		}
+		t := f.Ret
+		if !ext {
+			t = c.memberSubst(rt, f.Owner).Apply(f.Ret)
+		}
+		classParam := func(u types.Type) bool {
+			if !u.IsParam() {
+				return false
+			}
+			_, ok := u.Param().Owner.(*types.ClassSym)
+			return ok
+		}
+		if t.HasVars() || t.Has(classParam) {
+			return types.InvalidType
+		}
+		if res.K != types.Invalid && res != t {
+			return types.InvalidType
+		}
+		res = t
+	}
+	return res
+}
+
 func (c *Checker) member(x *syntax.Member) types.Type {
+	n := len(c.errs)
+	t := c.member1(x)
+	if len(c.errs) > n {
+		if e := c.errs[n]; e.Name == "UNRESOLVED_REFERENCE" && e.Pos == x.P && strings.HasPrefix(e.Msg, "unresolved reference: ") {
+			if cls := c.classRef(x); cls != nil && !cls.Object {
+				// A.B, of a class B without a companion, as K2 has it.
+				e.Name, e.Msg = "NO_COMPANION_OBJECT", "class '"+cls.DisplayName()+"' cannot be used as a value"
+			}
+		}
+	}
+	return t
+}
+
+func (c *Checker) member1(x *syntax.Member) types.Type {
 	if cl, ok := x.X.(*syntax.ClassLit); ok && x.Name == "java" && !x.Safe {
 		// X::class.java is the Java class, without a KClass.
 		t := c.classLit(cl, true)
@@ -2590,7 +3118,7 @@ func (c *Checker) member(x *syntax.Member) types.Type {
 		// A top-level property by its qualified name: a.b.x.
 		v, ok := pkg.Vars[x.Name]
 		if !ok {
-			c.errorf(x.P, "unresolved reference: %s", x.Name)
+			c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 			return types.InvalidType
 		}
 		ensureVar(v)
@@ -2606,13 +3134,14 @@ func (c *Checker) member(x *syntax.Member) types.Type {
 		// A library's: kotlin.coroutines.coroutineContext.
 		x.Prop = v
 		if v.Suspend {
-			c.suspendCall(x.P, &types.FunSym{Name: v.Name, Suspend: true})
+			c.suspendPropRead(x.P, v.Name)
 		}
 		return v.Type
 	}
 	if cls := c.classRef(x.X); cls != nil && (objectOf(cls) == nil || c.hasStatic(cls, x.Name)) {
 		return c.staticField(x, cls)
 	}
+	c.rootObject(x.X)
 	if id, ok := x.X.(*syntax.Ident); ok && !c.isVar(id.Name) {
 		// A constant of a built-in type's companion: Int.MAX_VALUE.
 		if obj := c.builtinCompanion(id.Name); obj != nil && c.hasStatic(obj, x.Name) {
@@ -2647,23 +3176,73 @@ func (c *Checker) member(x *syntax.Member) types.Type {
 		x.X = lit
 		return types.StringType
 	}
-	xt := c.fixedStub(c.declaredIfNull(x.X, c.value(x.X, noWant)))
+	c.dotRecv = x
+	xv := c.value(x.X, noWant)
+	c.dotRecv = nil
+	xt := c.fixedStub(c.declaredIfNull(x.X, xv))
 	if xt.K == types.Invalid {
+		if reportedError(xt) {
+			c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
+			return types.InvalidType
+		}
 		return xt
 	}
 	if c.unfixedReceiver(x.X, xt, x.Name, x.P) {
 		return types.InvalidType
 	}
 	xt = c.castView(x.X, xt, x.Name)
+	if b, ok := c.intersectionView(xt, x.Name); ok {
+		if types.MayBeNull(xt) {
+			b = b.Nullable()
+		}
+		x.X, xt = checked(x.X, b), b
+	}
 	x.X, xt = builtinBound(x.X, xt)
 	if types.MayBeNull(xt) && !xt.P && !x.Safe {
 		// Only an extension property for nullable receivers takes it.
 		if t, ok := c.extProp(x, xt); ok {
 			return t
 		}
-		c.errorf(x.P, "only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type %s", xt)
+		// As kotlinc, the property is still read, on the non-null
+		// receiver, and has its type: val s: String = x.length, of a
+		// String? x, is a mismatch too, and run { x.length } an Int. If
+		// that takes another error, the read is the error type; if the
+		// non-null receiver has no property of the name, kotlinc reports
+		// it unresolved rather than the unsafe call: x.length of an Any? x.
+		if w, ok := c.smartcastImpossible(x.X, x.Name, true); ok {
+			x.X = checked(x.X, w)
+			return c.memberOn(x, w)
+		}
+		n := len(c.errs)
+		t := c.memberOn(x, xt)
+		if len(c.errs) > n && c.errs[n].Name == "UNRESOLVED_REFERENCE" && c.errs[n].Pos == x.P && !c.namedOnNonNull(xt, x.Name) {
+			c.errs = c.errs[:n+1]
+			return types.InvalidType
+		}
+		if len(c.errs) > n && c.errs[n].Name == "SMARTCAST_IMPOSSIBLE" && c.errs[n].Pos == x.X.Pos() {
+			// shadowMember found x.Name on x.X's smart cast.
+			return t
+		}
+		ok := len(c.errs) == n
+		c.errs = c.errs[:n]
+		if c.shadowImpossible(x.X) {
+			if ok {
+				return t
+			}
+			return types.InvalidType
+		}
+		c.errorf(x.P, "UNSAFE_CALL", "only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type %s", xt)
+		if ok {
+			return t
+		}
 		return types.InvalidType
 	}
+	return c.memberOn(x, xt)
+}
+
+// memberOn checks the read of property x.Name on x.X, of type xt, which
+// takes it: xt's non-null type does.
+func (c *Checker) memberOn(x *syntax.Member, xt types.Type) types.Type {
 	rt := c.propBound(x, xt.NonNull())
 	var t types.Type
 	cls := c.classOf(rt)
@@ -2744,6 +3323,8 @@ func (c *Checker) member(x *syntax.Member) types.Type {
 		x.Prop = instanceField(cls, x.Name)
 		if x.Prop.Protected && !c.protectedVia(x.Prop.Owner, x.X) {
 			c.invisibleProp(x.P, x.Prop)
+		} else {
+			c.shadowedField(cls, x.Prop, x.P)
 		}
 		t = c.memberSubst(rt, x.Prop.Owner).Apply(x.Prop.Type)
 	default:
@@ -2751,7 +3332,7 @@ func (c *Checker) member(x *syntax.Member) types.Type {
 		c.protectedGetter(x)
 	}
 	if x.Prop != nil && x.Prop.Ambiguous {
-		c.errorf(x.P, "overload resolution ambiguity: %s", x.Name)
+		c.errorf(x.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s", x.Name)
 	}
 	if found && x.Prop == nil && x.Getter != nil && !x.Safe {
 		// A smart cast of a.b, for a friend path's stable property.
@@ -2763,7 +3344,24 @@ func (c *Checker) member(x *syntax.Member) types.Type {
 	}
 	if !found {
 		if t, found = c.extProp(x, rt); !found {
-			c.errorf(x.P, "unresolved reference: %s", x.Name)
+			if t, ok := c.unstableMember(x); ok {
+				return t
+			}
+			if t, ok := c.shadowMember(x); ok {
+				return t
+			}
+			if t, ok := c.invisibleMemberProp(x, rt); ok {
+				return t
+			}
+			if c.assignTarget != x && c.hasFun(rt, x.Name, &syntax.Call{P: x.P, Fun: x}) {
+				// K2 resolves x.f as the call x.f() of a function f.
+				c.errorf(x.P, "FUNCTION_CALL_EXPECTED", "function invocation '%s()' expected", x.Name)
+				return types.InvalidType
+			}
+			if c.wrongReceiverProp(x.P, x.Name, false) {
+				return types.InvalidType
+			}
+			c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 		}
 	}
 	if t.K == types.Invalid {
@@ -2877,7 +3475,15 @@ func (c *Checker) call(x *syntax.Call, want types.Type, sink *system) types.Type
 	for _, r := range c.pclaRuns {
 		marks = append(marks, mark{len(r.cons), len(r.joined), len(r.extra)})
 	}
+	nerrs := len(c.errs)
 	t := c.call1(x, want, sink)
+	if delegateCall(x) {
+		c.delegateErrors(x, nerrs)
+	}
+	if id, ok := x.Fun.(*syntax.Ident); ok && id.Underscore && x.Ctor != nil {
+		// _<Any>() of a class `_`, not the CHECK_TYPE helper.
+		c.errorf(id.P, "UNDERSCORE_USAGE_WITHOUT_BACKTICKS", "names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)")
+	}
 	if c.ambiguities > amb {
 		// An ambiguous call in a builder's lambda gives the builder's
 		// variables nothing, as in kotlinc: what its candidates
@@ -2903,10 +3509,16 @@ func (c *Checker) call(x *syntax.Call, want types.Type, sink *system) types.Type
 }
 
 func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Type {
-	if m, ok := x.Fun.(*syntax.Member); x.Recv || ok && m.Paren {
+	savedRecvCall := c.wrongRecvCall
+	c.wrongRecvCall = x
+	defer func() { c.wrongRecvCall = savedRecvCall }()
+	if m, ok := x.Fun.(*syntax.Member); x.Recv || ok && (m.Paren || m.Grouped) {
 		// (a?.b)(v) invokes the value of a?.b: the parentheses end
-		// its chain.
+		// its chain. So does (a.b)(v), of a property b, not a function.
 		return c.invoke(x, want, sink)
+	}
+	if id, ok := x.Fun.(*syntax.Ident); ok && id.Grouped {
+		return c.invoke(x, want, sink) // (a)(v): the value of a, not a function a
 	}
 	if t, ok := c.safeChainInvoke(x, want, sink); ok {
 		return t
@@ -3099,8 +3711,10 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 				return c.call(x, want, sink)
 			}
 		}
-		if mi, ok := c.callableImport(name); ok {
+		if mi, ok := c.callableImport(name); ok && !(!c.memberImportTakes(name, x) && c.ctorTakes(name, x)) {
 			// An imported static method or method of an object: f() is C.f().
+			// Not where only the constructor of a class imported with
+			// it takes the arguments: import a.S.A of class A and fun A(c).
 			m := c.importedRef(mi, fn.P)
 			x.Fun = m
 			if m.X.(*syntax.Ident).Object != nil {
@@ -3114,6 +3728,8 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 		if fs := c.visible(c.topFunsFor(name, x), x); len(fs) > 0 {
 			if cls := c.findClass(name); c.ctorBeatsFuns(cls, fs, x) {
 				return c.construct(x, cls, fn.P, want, sink)
+			} else if c.starCtorTiesFuns(name, cls, fs, x) {
+				c.errorf(fn.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s is a constructor and a function of the star imports", name)
 			}
 			// The program's functions that don't fit the call give way to
 			// the class path's, as in Kotlin, where each level of scope is
@@ -3196,7 +3812,7 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 		}
 		if (cls != nil || alias != nil) && len(fs) == 0 && c.ambiguousCtor(name) {
 			// import a.A.B, import a.D.B: B() is unresolved, as K2's.
-			c.errorf(fn.P, "unresolved reference: %s", name)
+			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
 			c.args(x, nil)
 			return types.InvalidType
 		}
@@ -3246,14 +3862,14 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			c.noSpread(x)
 			x.Sym, x.Builtin = b, b.Builtin
 			if len(x.TypeArgs) > 0 {
-				c.errorf(x.TypeArgs[0].P, "no type arguments expected for '%s'", name)
+				c.errorf(x.TypeArgs[0].P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "no type arguments expected for '%s'", name)
 			}
 			if len(x.Args) > 1 || b.Builtin == types.Print && len(x.Args) != 1 {
-				c.errorf(x.P, "wrong number of arguments for %s", name)
+				c.errorf(x.P, "NONE_APPLICABLE", "wrong number of arguments for %s", name)
 			}
 			for _, a := range x.Args {
 				if c.value(a, noWant).K == types.Unit {
-					c.errorf(a.Pos(), "printing Unit is not supported")
+					c.errorf(a.Pos(), "", "printing Unit is not supported")
 				}
 			}
 			return types.UnitType
@@ -3275,11 +3891,46 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 				return types.InvalidType
 			}
 		}
-		c.errorf(fn.P, "unresolved reference: %s", name)
+		if rt, ok := c.nullableImplicit(name, x); ok {
+			c.errorf(fn.P, "UNSAFE_CALL", "only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type %s", rt)
+			c.args(x, nil)
+			return c.unsafeCallResult(x, rt, name)
+		}
+		if t, ok := c.inaccessibleOuterCall(fn.P, name, nil); ok {
+			c.args(x, nil)
+			return t
+		}
+		if c.headerInstance(name, true) {
+			c.errorf(fn.P, "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "cannot access '<this>' before the instance has been initialized")
+			c.args(x, nil)
+			return types.InvalidType
+		}
+		if p := c.primitiveCtor(name); p != "" {
+			// kotlinc's primitive types have a private constructor without
+			// parameters: Int() can't access it, and Int(42) passes it too
+			// many arguments.
+			if len(x.Args) == 0 {
+				c.errorf(fn.P, "INVISIBLE_REFERENCE", "cannot access 'constructor(): %s': it is private in 'kotlin/%s'", p, p)
+			} else {
+				c.errorf(x.Args[0].Pos(), "TOO_MANY_ARGUMENTS", "too many arguments for 'constructor(): %s'", p)
+			}
+			c.args(x, nil)
+			return types.InvalidType
+		}
+		if c.lookupTypeParam(name) != nil {
+			c.errorf(fn.P, "TYPE_PARAMETER_IS_NOT_AN_EXPRESSION", "type parameter '%s' cannot be used as an expression", name)
+		} else if !c.unseenTop(fn.P, name, true) && !c.wrongReceiver(fn.P, name, true) {
+			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
+		}
 		c.args(x, nil)
 		return types.InvalidType
 
 	case *syntax.Member:
+		if id, ok := fn.X.(*syntax.Ident); ok && fn.Static != nil && id.Object == nil {
+			// A static call checked before, as argTypes checks arguments:
+			// f() of import p.J.f is J.f(), and J may not be in scope.
+			return c.staticCall(x, fn, fn.Static, want, sink)
+		}
 		if fn.Safe && c.qualifierValue(fn.X) {
 			c.noteQualifierSafe(fn)
 			c.args(x, nil)
@@ -3330,13 +3981,14 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			return c.construct(x, cls, fn.P, want, sink) // java.util.Random(1)
 		}
 		if pkg != nil {
-			c.errorf(fn.P, "unresolved reference: %s", fn.Name)
+			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 			c.args(x, nil)
 			return types.InvalidType
 		}
 		if cls := c.classRef(fn.X); cls != nil && (objectOf(cls) == nil || len(javaStatics(cls, fn.Name)) > 0) {
 			return c.staticCall(x, fn, cls, want, sink)
 		}
+		c.rootObject(fn.X)
 		if s, ok := fn.X.(*syntax.Super); ok {
 			c.superSafeCall(fn)
 			return c.superCall(x, fn, s, want, sink)
@@ -3362,27 +4014,39 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			x.Fun, x.Args, x.Names = let, []syntax.Expr{lam}, nil
 			return c.call(x, want, sink)
 		}
-		_, ok := c.extFuncVar(fn.Name)
+		ft, ok := c.extFuncVar(fn.Name)
 		if p := c.orderDependent; p != nil && p.Owner != nil {
 			c.warnf(fn.P, "IMPLICIT_PROPERTY_TYPE_MAKES_BEHAVIOR_ORDER_DEPENDANT",
 				"the resolution result depends on the declaration order. This can lead to false-positive errors in the IDE. Specify the type of '%s' defined in '%s' explicitly", p.Name, p.Owner.DisplayName())
 		}
 		if (ok || c.extRefLocal(fn.Name)) && !fn.Safe && !c.memberExtFirst(fn, x) {
 			// x.f() calls a function value with a receiver: f(x).
+			if rt := ft.Flex().NonNull(); ok && rt.Contexts() > 0 && len(x.Args)+1 == rt.A.Len()-1 {
+				// With an argument for each context parameter, x among
+				// them, which K2 doesn't support: "".f(1, true) for an
+				// f: context(String, Int) Boolean.() -> Unit.
+				c.errorf(fn.P, "UNSUPPORTED_CONTEXTUAL_DECLARATION_CALL", "unsupported contextual declaration call: '%s' takes its context arguments implicitly", fn.Name)
+			}
 			id := &syntax.Ident{Name: fn.Name}
 			id.P = fn.P
 			x.Fun, x.Args = id, append([]syntax.Expr{fn.X}, x.Args...)
+			if x.Names != nil {
+				x.Names = append([]string{""}, x.Names...)
+			}
 			return c.invoke(x, want, sink)
 		}
 		rw := noWant
-		if types.BitwiseOps[fn.Name] && want.Flex().NonNull() == types.LongType && intLitExpr(fn.X) && !slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { return !intLitExpr(a) }) {
-			// As 1 + 2, 1 shl 31 where a Long is expected is a Long's.
+		if intLiteralOps[fn.Name] && want.Flex().NonNull() == types.LongType && literalArith(fn.X) && !slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { return !literalArith(a) }) {
+			// As 1 + 2, 1 shl 31, 1.plus(2) and (2 + 2 * 3).inv() where
+			// a Long is expected are a Long's. Not 1.inc().
 			rw = types.LongType
 		}
+		nerr := len(c.errs)
 		rt, nullExts, ok := c.callReceiver(fn, rw)
 		if !ok {
+			unsafeOperatorName(x, fn.Name, c.errs[nerr:])
 			c.args(x, nil)
-			return types.InvalidType
+			return c.unsafeCallResult(x, rt, fn.Name)
 		}
 		n := c.safeReceivers(x)
 		if r, ok := fn.X.(*syntax.Call); ok && !fn.Safe {
@@ -3421,7 +4085,7 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 		if types.MayBeNull(rt) && !rt.P && !fn.Safe && nullExts == nil && fn.Name == "plus" {
 			// String?.plus(Any?): "null" for null, as s + x.
 			if len(x.Args) != 1 || x.Names != nil {
-				c.errorf(x.P, "wrong number of arguments for %s", fn.Name)
+				c.errorf(x.P, "TOO_MANY_ARGUMENTS", "wrong number of arguments for %s", fn.Name)
 				c.args(x, nil)
 				return types.InvalidType
 			}
@@ -3435,7 +4099,7 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 		if types.MayBeNull(rt) && !rt.P && !fn.Safe && nullExts == nil {
 			// Any?.toString(): String.valueOf(x), "null" for null.
 			if len(x.Args) != 0 {
-				c.errorf(x.P, "wrong number of arguments for %s", fn.Name)
+				c.errorf(x.P, "UNSAFE_CALL", "wrong number of arguments for %s", fn.Name)
 				c.args(x, nil)
 			}
 			x.Builtin = types.ToString
@@ -3468,7 +4132,7 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 				if alias != nil && !c.aliasOuterFits(alias, n, rt) {
 					// x.GIntI() for typealias GIntI = Generic<Int>.Inner
 					// needs an x that is a Generic<Int>.
-					c.errorf(fn.P, "unresolved reference: %s, which needs a receiver of type %s", fn.Name, c.aliasOuter(alias, n))
+					c.errorf(fn.P, "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "unresolved reference: %s, which needs a receiver of type %s", fn.Name, c.aliasOuter(alias, n))
 					c.args(x, nil)
 					return types.InvalidType
 				}
@@ -3537,13 +4201,21 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 		}
 		if x.Sym != nil {
 			x.Builtin = x.Sym.Builtin
+			if x.Infix && !x.Sym.Infix || x.Operator && !x.Sym.Operator {
+				if c.noneApplicable(x, fn, rt) {
+					// As K2, none of several candidates the call may be
+					// is applicable: its type is an error, which a
+					// lambda's result can't infer a type with.
+					t = types.InvalidType
+				}
+			}
 			if x.Infix && !x.Sym.Infix {
-				c.errorf(fn.P, "'infix' modifier is required on '%s'", fn.Name)
+				c.errorf(fn.P, "INFIX_MODIFIER_REQUIRED", "'infix' modifier is required on '%s'", fn.Name)
 			}
 			if x.Operator && !x.Sym.Operator {
-				c.errorf(x.P, "'operator' modifier is required on '%s'", fn.Name)
+				c.errorf(x.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s'", fn.Name)
 			} else if x.Operator && renamedOperator(x.Sym, fn.Name) {
-				c.errorf(x.P, "'operator' modifier is required on '%s': operator '%s' is imported as '%s'", fn.Name, x.Sym.Name, fn.Name)
+				c.errorf(x.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s': operator '%s' is imported as '%s'", fn.Name, x.Sym.Name, fn.Name)
 			}
 			if isArrayFactory(x.Builtin) {
 				c.reified(x, t, sink)
@@ -3561,6 +4233,19 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 		return t
 	}
 	return c.invoke(x, want, sink)
+}
+
+// noneApplicable reports whether infix or operator call x of a local
+// extension lacking the modifier has a top-level extension of the name
+// that may take it too. K2 then reports that none of them is applicable,
+// rather than resolving x to the local one.
+func (c *Checker) noneApplicable(x *syntax.Call, fn *syntax.Member, rt types.Type) bool {
+	if _, local := x.Sym.Decl.(*syntax.LocalFun); !local || !x.Sym.Ext {
+		return false
+	}
+	return slices.ContainsFunc(slices.Concat(c.funsOf(c.pkg, fn.Name), c.userFuns[fn.Name]), func(f *types.FunSym) bool {
+		return f.Ext && f != x.Sym && c.recvFits(rt, f.Recv) && c.mayTake(f, x)
+	})
 }
 
 // kotlinIntrinsic reports whether fn, kotlin.f in a call, names an array
@@ -3935,7 +4620,7 @@ func constructible(cls *types.ClassSym) bool {
 func (c *Checker) noSpread(x *syntax.Call) {
 	for _, a := range x.Args {
 		if isSpread(a) {
-			c.errorf(a.Pos(), "the spread operator (*foo) can only be applied in a vararg position")
+			c.errorf(a.Pos(), "NON_VARARG_SPREAD", "the spread operator (*foo) can only be applied in a vararg position")
 		}
 	}
 }
@@ -3960,10 +4645,10 @@ func (c *Checker) index(x *syntax.Index, name string, args []syntax.Expr, want t
 	x.Call = call
 	t := c.expr(call, want)
 	if f := call.Sym; f != nil && !f.Operator {
-		c.errorf(x.P, "'operator' modifier is required on '%s' in '%s'", name, f.Owner.DisplayName())
+		c.errorf(x.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s' in '%s'", name, f.Owner.DisplayName())
 	}
 	if rt := chainType(x.X); safe && rt.K != types.Invalid && types.MayBeNull(rt) && !rt.P {
-		c.errorf(x.P, "only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type %s", rt)
+		c.errorf(x.P, "UNSAFE_CALL", "only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type %s", rt)
 		return types.InvalidType
 	}
 	return t
@@ -4060,7 +4745,7 @@ func (c *Checker) builtinMember(x *syntax.Call, fn *syntax.Member, rt types.Type
 		infix := x.Infix
 		if t, ok := c.memberRange(x, fn, rt, want); ok {
 			if infix {
-				c.errorf(fn.P, "'infix' modifier is required on '%s'", fn.Name)
+				c.errorf(fn.P, "INFIX_MODIFIER_REQUIRED", "'infix' modifier is required on '%s'", fn.Name)
 			}
 			return t
 		}
@@ -4085,7 +4770,7 @@ func (c *Checker) builtinMember(x *syntax.Call, fn *syntax.Member, rt types.Type
 			x.Args[0] = checked(x.Args[0], at)
 			return c.resolve(x, cands, want, sink)
 		}
-		c.errorf(x.Args[0].Pos(), "type mismatch: inferred type is %s but %s was expected", at, rt)
+		c.errorf(x.Args[0].Pos(), "NONE_APPLICABLE", "type mismatch: inferred type is %s but %s was expected", at, rt)
 		return types.InvalidType
 	}
 	type sig struct {
@@ -4133,7 +4818,7 @@ func (c *Checker) builtinMember(x *syntax.Call, fn *syntax.Member, rt types.Type
 		if b, t, ok := conversion(fn.Name); ok {
 			s = &sig{b, nil, t}
 			if via := deprecatedConversion(rt, b); via != "" {
-				c.errorf(fn.P, "'%s' is deprecated: convert to %s first", fn.Name, via)
+				c.errorf(fn.P, "DEPRECATION_ERROR", "'%s' is deprecated: convert to %s first", fn.Name, via)
 			}
 		} else if m, ok := types.CharMethods[fn.Name]; ok && rt == types.CharType {
 			ret := types.CharType
@@ -4173,6 +4858,16 @@ func (c *Checker) builtinMember(x *syntax.Call, fn *syntax.Member, rt types.Type
 			// String.subSequence(start, end).
 			return c.resolve(x, c.memberCallees(c.javaMethods(str, fn.Name), types.StringType), want, sink)
 		}
+		if str := c.u.ext.class("java/lang/String"); str != nil && rt == types.StringType && fn.Name == "compareTo" && x.Names == nil && len(x.Args) == 1 && !x.Infix && !hasLambda(x.Args) {
+			// String's member compareTo(other: String), which wins over
+			// extensions when it takes the argument, also a call's:
+			// a.compareTo(name()) isn't an operator String.compareTo(Version).
+			at := c.value(x.Args[0], noWant)
+			x.Args[0] = checked(x.Args[0], at)
+			if at.K != types.Invalid && c.subtype(at, types.StringType) {
+				return c.resolve(x, c.memberCallees(c.javaMethods(str, fn.Name), types.StringType), want, sink)
+			}
+		}
 		if cands := c.extCalleesFor(fn.Name, rt, x); len(cands) > 0 {
 			return c.resolve(x, cands, want, sink)
 		}
@@ -4181,7 +4876,13 @@ func (c *Checker) builtinMember(x *syntax.Call, fn *syntax.Member, rt types.Type
 			// so that 0.0.equals(-0.0) is false, as in Kotlin.
 			return c.resolve(x, c.memberCallees(c.javaMethods(object, fn.Name), types.AnyType), want, sink)
 		}
-		c.errorf(fn.P, "unresolved reference: %s", fn.Name)
+		if t, ok := c.inaccessibleOuterCall(fn.P, fn.Name, &rt); ok {
+			c.args(x, nil)
+			return t
+		}
+		if !c.wrongReceiver(fn.P, fn.Name, false) {
+			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
+		}
 		c.args(x, nil)
 		return types.InvalidType
 	}
@@ -4193,7 +4894,7 @@ func (c *Checker) builtinMember(x *syntax.Call, fn *syntax.Member, rt types.Type
 	}
 	c.noSpread(x)
 	if len(x.Args) != len(s.params) {
-		c.errorf(x.P, "wrong number of arguments for %s", fn.Name)
+		c.errorf(x.P, "TOO_MANY_ARGUMENTS", "wrong number of arguments for %s", fn.Name)
 		c.args(x, nil)
 		return s.ret
 	}
@@ -4206,7 +4907,7 @@ func (c *Checker) builtinMember(x *syntax.Call, fn *syntax.Member, rt types.Type
 				return c.resolve(x, cands, want, sink)
 			}
 		}
-		c.assignable(at, s.params[i], a.Pos())
+		c.assignable(at, s.params[i], a.Pos(), "ARGUMENT_TYPE_MISMATCH")
 	}
 	x.Builtin = s.b
 	c.builtinInfix(x, fn)
@@ -4218,7 +4919,7 @@ func (c *Checker) builtinMember(x *syntax.Call, fn *syntax.Member, rt types.Type
 // and Boolean (and, or, xor, shl, shr, ushr) are infix.
 func (c *Checker) builtinInfix(x *syntax.Call, fn *syntax.Member) {
 	if x.Infix && x.Builtin != types.Bitwise {
-		c.errorf(fn.P, "'infix' modifier is required on '%s'", fn.Name)
+		c.errorf(fn.P, "INFIX_MODIFIER_REQUIRED", "'infix' modifier is required on '%s'", fn.Name)
 	}
 }
 
@@ -4273,7 +4974,7 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 		// if (c) else x, or if (c) x else;, as kotlinc's
 		// INVALID_IF_AS_EXPRESSION: an empty branch without braces is no
 		// value, where {} is Unit.
-		c.errorf(x.P, "'if' must have both main and 'else' branches if used as an expression")
+		c.errorf(x.P, "INVALID_IF_AS_EXPRESSION", "'if' must have both main and 'else' branches if used as an expression")
 	}
 
 	// The vars the branches assign have the join of their types at the
@@ -4301,10 +5002,10 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 	}
 	if x.Else == nil {
 		if valueUsed && !c.tailIfs[x] {
-			c.errorf(x.P, "'if' must have both main and 'else' branches if used as an expression")
+			c.errorf(x.P, "INVALID_IF_AS_EXPRESSION", "'if' must have both main and 'else' branches if used as an expression")
 			return types.InvalidType
 		}
-		c.completeBranches(pending, types.NothingType, noWant, false)
+		c.completeBranches(pending, types.NothingType, noWant, false, false)
 		return types.UnitType
 	}
 	c.push()
@@ -4312,8 +5013,9 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 	exits = append(exits, c.watchExit(vars))
 	elseT := c.ifBranch(x.Else, lambdaBranchWant(x.Else, thenT, want, valueUsed), valueUsed, sink == nil, &pending)
 	c.pop()
+	jumps := jumped(pending, []types.Type{thenT, elseT}, []*syntax.Block{x.Then, x.Else})
 	if !valueUsed {
-		c.completeBranches(pending, c.unusedJoin(types.NothingType, x.Then, x.Else), noWant, false)
+		c.completeBranches(pending, c.unusedJoin(types.NothingType, x.Then, x.Else), noWant, false, jumps)
 		c.noteBranchJoin(x, c.statementJoin(x.Then, x.Else))
 		thenT, elseT = inferredJump(thenT, x.Then), inferredJump(elseT, x.Else)
 		if thenT.K == types.Nothing && elseT.K == types.Nothing {
@@ -4323,13 +5025,13 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 	}
 	t, ok := c.joinBranches(thenT, elseT, want, x.P)
 	if !ok {
-		c.errorf(x.P, "type mismatch: 'if' branches have incompatible types %s and %s", thenT, elseT)
+		c.errorf(x.P, "", "type mismatch: 'if' branches have incompatible types %s and %s", thenT, elseT)
 		return types.InvalidType
 	}
 	if sink != nil {
 		return c.sinkBranches(sink, pending, t)
 	}
-	t = c.completeBranches(pending, t, want, true)
+	t = c.completeBranches(pending, t, want, true, jumps)
 	if want.K == types.Invalid {
 		c.noteBranchJoin(x, t)
 	}
@@ -4517,7 +5219,12 @@ func (c *Checker) branchLambda(p pendingBranch, result, want types.Type) types.T
 // completeBranches completes the pending branches with the type of the
 // others, result, or the expected type, and returns the type of all. If
 // the value isn't used, only the open ones take the others' type.
-func (c *Checker) completeBranches(pending []pendingBranch, result, want types.Type, valueUsed bool) types.Type {
+//
+// jumps is set when one of the other branches is Nothing, as a jump: as
+// K2's synthetic call's K, which a Nothing or a null fixes when nothing
+// else does, a call's variables are then Nothing, or Nothing? with a
+// null: T of make() in if (c) make() else TODO().
+func (c *Checker) completeBranches(pending []pendingBranch, result, want types.Type, valueUsed, jumps bool) types.Type {
 	c.openLast(pending)
 	done := types.NothingType // the completed pending branches' type
 	for _, p := range pending {
@@ -4550,11 +5257,15 @@ func (c *Checker) completeBranches(pending []pendingBranch, result, want types.T
 			// Nothing, or null's Nothing?, which the branches join with.
 			target = want
 		}
+		jumpTarget := false
+		if target.K == types.Invalid && (jumps && result.K == types.Nothing || result.K == types.Null) && len(p.sys.lambdas) == 0 {
+			target, jumpTarget = result, true
+		}
 		forced := false
 		if target.K != types.Invalid && !target.HasVars() && (valueUsed || p.open) {
 			if trial := c.branchTrial(p.sys, p.t, target); trial != nil { // see expected.go
 				p.sys = trial
-			} else {
+			} else if !jumpTarget {
 				// Not the Unit that a lambda's unused last statement is
 				// coerced to: put("a", listOf(1)) at the end of buildMap's
 				// lambda doesn't make V? a Unit.
@@ -4590,6 +5301,30 @@ func (c *Checker) completeBranches(pending []pendingBranch, result, want types.T
 		}
 	}
 	return result
+}
+
+// jumped reports whether one of bodies, the branches of an if or when of
+// types ts, isn't pending and is Nothing: it jumps.
+func jumped(pending []pendingBranch, ts []types.Type, bodies []*syntax.Block) bool {
+	for i, b := range bodies {
+		if b != nil && ts[i].K == types.Nothing && !slices.ContainsFunc(pending, func(p pendingBranch) bool { return p.body == b }) {
+			return true
+		}
+	}
+	return false
+}
+
+// incompatibleCond renames errs, the errors of a when's condition
+// compared with its subject, as kotlinc's INCOMPATIBLE_TYPES, where an ==
+// is EQUALITY_NOT_APPLICABLE: when (a) { true -> } for an a of an
+// interface type A has incompatible types A and Boolean.
+func incompatibleCond(errs []*syntax.Error) {
+	const eq = "operator '==' cannot be applied to "
+	for _, e := range errs {
+		if rest, ok := strings.CutPrefix(e.Msg, eq); ok && e.Name == "EQUALITY_NOT_APPLICABLE" {
+			e.Msg, e.Name = "incompatible types "+rest, "INCOMPATIBLE_TYPES"
+		}
+	}
 }
 
 // noteBranchJoin records t, the join of the types of the branches of
@@ -4741,7 +5476,7 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 		if x.SubjVar != "" {
 			if x.SubjType != nil {
 				declared := c.resolveType(x.SubjType)
-				c.assignable(c.value(x.Subject, declared), declared, x.Subject.Pos())
+				c.assignable(c.value(x.Subject, declared), declared, x.Subject.Pos(), "INITIALIZER_TYPE_MISMATCH")
 				st = declared
 			} else {
 				st = c.value(x.Subject, noWant)
@@ -4771,10 +5506,11 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 	nullFirst := true               // no branch so far matches null
 	funcBranch := types.InvalidType // see lambdaBranchWant
 	var bts []types.Type            // the branches' types
+	anyJump := false                // a branch that isn't pending jumps
 	for i, br := range x.Branches {
 		if br.Else && br.Guard == nil { // else if guard -> can be anywhere
 			if i != len(x.Branches)-1 {
-				c.errorf(br.P, "'else' must be the last branch")
+				c.errorf(br.P, "ELSE_MISPLACED_IN_WHEN", "'else' must be the last branch")
 			}
 			hasElse = true
 		}
@@ -4795,7 +5531,7 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 			switch {
 			case cond.Is || cond.NotIs:
 				if x.Subject == nil {
-					c.errorf(cond.P, "'is' conditions need a 'when' subject")
+					c.errorf(cond.P, "EXPECTED_CONDITION", "'is' conditions need a 'when' subject")
 					continue
 				}
 				cond.Target = c.checkTarget(cond.Type, st, nil, true)
@@ -4832,7 +5568,7 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 				}
 			case cond.In || cond.NotIn:
 				if x.Subject == nil {
-					c.errorf(cond.X.Pos(), "'in' conditions need a 'when' subject")
+					c.errorf(cond.X.Pos(), "EXPECTED_CONDITION", "'in' conditions need a 'when' subject")
 					c.value(cond.X, noWant)
 					break
 				}
@@ -4862,11 +5598,11 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 					call.P = cond.X.Pos()
 					cond.Call = call
 					if t := c.expr(call, types.BoolType); t.K != types.Invalid && t.Flex() != types.BoolType {
-						c.errorf(cond.X.Pos(), "'contains' must return Boolean, not %s", t)
+						c.errorf(cond.X.Pos(), "CONDITION_TYPE_MISMATCH", "'contains' must return Boolean, not %s", t)
 					}
 					break
 				} else if r.Op == syntax.STEP {
-					c.errorf(cond.X.Pos(), "'in' is only supported with ranges written in place, without 'step'")
+					c.errorf(cond.X.Pos(), "", "'in' is only supported with ranges written in place, without 'step'")
 					rt = c.rangeExpr(cond.X)
 				}
 				if e := rt.RangeElem(); st.IsIntersection() && slices.Contains(st.Param().Bounds, e) {
@@ -4877,7 +5613,7 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 					// At the condition, in 1..10, which takes the subject
 					// as its argument.
 					if t := st.Flex(); t != w && t.K != types.Invalid && w.K != types.Invalid {
-						c.errorf(cond.P, "type mismatch: inferred type is %s but %s was expected", t, w)
+						c.errorf(cond.P, "ARGUMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", t, w)
 					}
 				}
 			case x.Subject != nil:
@@ -4900,6 +5636,7 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 				if cond.OpType.K == types.Invalid {
 					n := len(c.errs)
 					cond.OpType = c.equality(cond.X.Pos(), syntax.EQ, st, ct)
+					incompatibleCond(c.errs[n:])
 					if dt, ok := declaredOf(x.Subject); ok && cond.OpType.K == types.Invalid {
 						// A smart-cast subject, compared with a value its
 						// declared type may be equal to: as kotlinc, only
@@ -4983,19 +5720,33 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 		}
 		if br.Guard != nil {
 			cov = saved
+			// The branch isn't taken where its condition fails or its
+			// guard does: later branches learn what both say, as K2's
+			// smart casts after it. A guard that can't fail leaves the
+			// condition's: x is an Int after !is Int if x !== null, for
+			// an x that isn't null.
+			condFalse := slices.Clone(later[laterLen:])
 			later = later[:laterLen]
 			switch {
 			case x.Subject == nil:
-				c.errorf(br.Guard.Pos(), "guard conditions are only allowed in 'when' with a subject")
+				c.errorf(br.Guard.Pos(), "WHEN_GUARD_WITHOUT_SUBJECT", "guard conditions are only allowed in 'when' with a subject")
 			case len(br.Conds) > 1:
-				c.errorf(br.Guard.Pos(), "a guard condition is not allowed after several conditions separated by commas")
+				c.errorf(br.Guard.Pos(), "COMMA_IN_WHEN_CONDITION_WITH_WHEN_GUARD", "a guard condition is not allowed after several conditions separated by commas")
 			}
+			condTrue := whenTrue
 			c.push()
 			c.scope.narrows = append(c.scope.narrows, whenTrue...)
 			c.value(br.Guard, types.BoolType)
 			c.wantBool(br.Guard)
-			t, _ := c.narrowing(br.Guard)
+			t, f := c.narrowing(br.Guard)
 			c.pop()
+			if x.Subject != nil && single && len(condFalse) > 0 {
+				if neverFalse(br.Guard) {
+					later = append(later, condFalse...)
+				} else {
+					later = append(later, c.eitherNarrows(condFalse, condTrue, f)...)
+				}
+			}
 			whenTrue = append(whenTrue, t...)
 		}
 		c.push()
@@ -5010,6 +5761,7 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 		// A branch whose check is pending, as 2 of null -> 2, has type
 		// Nothing until then, but doesn't jump.
 		jumped := bt.K == types.Nothing && len(pending) == npending
+		anyJump = anyJump || jumped
 		if !jumped {
 			allJump = false
 		}
@@ -5041,7 +5793,7 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 			}
 			t, ok := c.joinBranches(result, bt, want, x.P)
 			if !ok {
-				c.errorf(br.Body.P, "type mismatch: 'when' branches have incompatible types %s and %s", result, bt)
+				c.errorf(br.Body.P, "", "type mismatch: 'when' branches have incompatible types %s and %s", result, bt)
 				return types.InvalidType
 			}
 			result = t
@@ -5060,6 +5812,14 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 	}
 	covered := x.Subject != nil && c.covers(st, &cov)
 	exhaustive := hasElse || covered
+	// The subject or the first condition, which is always evaluated,
+	// jumps: when (x) { return "" if g -> {} } returns, as in kotlinc.
+	jumps := x.Subject != nil && x.Subject.Type().K == types.Nothing
+	if len(x.Branches) > 0 && len(x.Branches[0].Conds) > 0 {
+		if cx := x.Branches[0].Conds[0].X; cx != nil && cx.Type().K == types.Nothing {
+			jumps = true
+		}
+	}
 	if !exhaustive {
 		exits = append(exits, c.startExit(vars, later)) // no branch matched
 	}
@@ -5068,7 +5828,7 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 		// branches were checked as values.
 		x.Soft = false
 		valueUsed = false
-		c.completeBranches(pending, result, want, true)
+		c.completeBranches(pending, result, want, true, anyJump)
 		pending = nil
 	}
 	if c.u.rec != nil {
@@ -5083,10 +5843,13 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 		// As of Kotlin 1.7, a when statement over a Boolean, an enum or a
 		// sealed class must be exhaustive too.
 		if valueUsed || x.Subject != nil && enumerable(st) {
-			c.errorf(x.P, "'when' expression must be exhaustive, add necessary 'else' branch")
+			c.errorf(x.P, "NO_ELSE_IN_WHEN", "'when' expression must be exhaustive, add necessary 'else' branch")
 			return types.InvalidType
 		}
-		c.completeBranches(pending, types.NothingType, noWant, false)
+		c.completeBranches(pending, types.NothingType, noWant, false, false)
+		if jumps {
+			return types.NothingType
+		}
 		return types.UnitType
 	}
 	if !hasElse {
@@ -5098,7 +5861,7 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 		}
 	}
 	if !valueUsed {
-		c.completeBranches(pending, unused, noWant, false)
+		c.completeBranches(pending, unused, noWant, false, anyJump)
 		bodies := make([]*syntax.Block, len(x.Branches))
 		for i, br := range x.Branches {
 			bodies[i] = br.Body
@@ -5110,7 +5873,7 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 				allJump = allJump && inferredJump(bts[i], br.Body).K == types.Nothing
 			}
 		}
-		if allJump {
+		if allJump || jumps {
 			return types.NothingType
 		}
 		return types.UnitType
@@ -5121,7 +5884,7 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 	if sink != nil {
 		return c.sinkBranches(sink, pending, result)
 	}
-	result = c.completeBranches(pending, result, want, true)
+	result = c.completeBranches(pending, result, want, true, anyJump)
 	if want.K == types.Invalid {
 		c.noteBranchJoin(x, result)
 	}
@@ -5217,24 +5980,24 @@ func (c *Checker) jump(x *syntax.Jump) {
 		}
 		switch {
 		case c.fn == nil:
-			c.errorf(x.P, "'return' is not allowed here")
+			c.errorf(x.P, "RETURN_NOT_ALLOWED", "'return' is not allowed here")
 		case !c.leave(c.base, x):
 		case !c.retAllowed && c.exprBodyReturn(x):
 		case !c.retAllowed:
-			c.errorf(x.P, "'return' needs an explicit return type on '%s'", c.fn.Name)
+			c.errorf(x.P, "RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE", "'return' needs an explicit return type on '%s'", c.fn.Name)
 		case x.X != nil:
-			c.assignable(c.returnValue(x.X, c.retType), c.retType, syntax.StartPos(x.X))
+			c.assignableExpr(c.returnValue(x.X, c.retType), c.retType, x.X, syntax.StartPos(x.X), "RETURN_TYPE_MISMATCH")
 		case c.retType.K != types.Unit && c.retType.K != types.Invalid:
-			c.errorf(x.P, "this function must return a value of type %s", c.retType)
+			c.errorf(x.P, "RETURN_TYPE_MISMATCH", "this function must return a value of type %s", c.retType)
 		}
 	case syntax.THROW:
 		c.throw(x)
 	case syntax.BREAK, syntax.CONTINUE:
 		if len(c.loops) == 0 {
 			if c.loopsOutside {
-				c.errorf(x.P, "'%s' crosses a function boundary", x.Kind)
+				c.errorf(x.P, "BREAK_OR_CONTINUE_JUMPS_ACROSS_FUNCTION_BOUNDARY", "'%s' crosses a function boundary", x.Kind)
 			} else {
-				c.errorf(x.P, "'%s' is not allowed outside a loop", x.Kind)
+				c.errorf(x.P, "BREAK_OR_CONTINUE_OUTSIDE_A_LOOP", "'%s' is not allowed outside a loop", x.Kind)
 			}
 			return
 		}
@@ -5245,7 +6008,7 @@ func (c *Checker) jump(x *syntax.Jump) {
 				i--
 			}
 			if i < 0 {
-				c.errorf(x.P, "unresolved label: %s", x.Label)
+				c.errorf(x.P, "NOT_A_LOOP_LABEL", "unresolved label: %s", x.Label)
 				return
 			}
 			loop = c.loops[i]
@@ -5333,4 +6096,62 @@ func starsBounded(t types.Type) types.Type {
 		n = n.Nullable()
 	}
 	return n
+}
+
+// headerInstance reports whether name, which nothing in scope has, is a
+// member or an extension of the class whose header the code is in, a
+// function if call is set: its instance doesn't exist yet, kotlinc's
+// INSTANCE_ACCESS_BEFORE_SUPER_CALL, as a of class A(n: Int = a).
+func (c *Checker) headerInstance(name string, call bool) bool {
+	cls := c.staticCls
+	if c.cls != nil || cls == nil || cls.Object || cls.Interface {
+		return false
+	}
+	cls.Ensure()
+	t := cls.This()
+	if call {
+		return len(c.javaMethods(cls, name)) > 0 || len(c.extCallees(name, t)) > 0
+	}
+	if c.memberProp(cls, name) != nil {
+		return true
+	}
+	n := len(c.errs)
+	_, found := c.extProp(&syntax.Member{Name: name}, t)
+	c.errs = c.errs[:n]
+	return found
+}
+
+// propTypeArgs reports the type arguments at p of x, a name or member
+// access written with type arguments but without a call, x<Int>, as
+// kotlinc does, unless the name is unresolved: the errors of x are those
+// after the first nerrs.
+func (c *Checker) propTypeArgs(x syntax.Expr, p syntax.Pos, nerrs int) {
+	for _, e := range c.errs[nerrs:] {
+		if e.Name == "UNRESOLVED_REFERENCE" && e.Pos == x.Pos() {
+			return
+		}
+	}
+	c.errorf(p, "EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS", "explicit type arguments are not allowed on a property access")
+}
+
+// unsafeOperatorName names the unsafe calls among errs, of call x of
+// name on a nullable receiver, as kotlinc does where an infix call or a
+// binary operator makes it: UNSAFE_INFIX_CALL for a plus 1 and
+// UNSAFE_OPERATOR_CALL for a + 1, a += 1 or 1 in a. A unary operator's,
+// -a, stays UNSAFE_CALL.
+func unsafeOperatorName(x *syntax.Call, name string, errs []*syntax.Error) {
+	var n string
+	switch {
+	case x.Infix:
+		n = "UNSAFE_INFIX_CALL"
+	case x.Operator && len(x.Args) > 0 && name != "getValue" && name != "setValue" && name != "provideDelegate":
+		n = "UNSAFE_OPERATOR_CALL"
+	default:
+		return
+	}
+	for _, e := range errs {
+		if e.Name == "UNSAFE_CALL" {
+			e.Name = n
+		}
+	}
 }

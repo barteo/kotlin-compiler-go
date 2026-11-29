@@ -24,6 +24,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/barteo/kotlin-compiler-go/internal/driver"
 	"github.com/barteo/kotlin-compiler-go/psi"
 )
 
@@ -47,13 +48,29 @@ type Config struct {
 	// Jobs is how many goroutines lower and check the sources; less than
 	// 1 means 1.
 	Jobs int
-	// OptIns are the qualified names of the requirement markers the
-	// whole module opts in to, as kotlinc's -opt-in.
-	OptIns []string
 	// ExplicitAPIMode is kotlinc's -Xexplicit-api: "", "disable",
 	// "warning" or "strict". Strict mode reports its errors among the
 	// diagnostics; warning mode's warnings aren't reported.
 	ExplicitAPIMode string
+	// Serialization, Parcelize and Compose check the sources as kotlinc
+	// does with those compiler plugins applied.
+	Serialization, Parcelize, Compose bool
+	// OptIns are the requirement markers the module opts in to, by
+	// qualified name, as kotlinc's -opt-in.
+	OptIns []string
+	// JVMTarget is the JVM version the module's class files are for, as
+	// kotlinc's -jvm-target ("1.8" if empty). Library.Analyze reports a
+	// call of an inline function built for a higher one.
+	JVMTarget string
+}
+
+// driverOptions returns the driver's options for the class path of cfg.
+func driverOptions(cfg Config) driver.Options {
+	return driver.Options{
+		JDKHome: cfg.JDKHome, NoJDK: cfg.NoJDK, ClassPath: cfg.ClassPath, FriendPaths: cfg.FriendPaths,
+		ModuleName: cfg.ModuleName, Jobs: max(cfg.Jobs, 1),
+		Serialization: cfg.Serialization, Parcelize: cfg.Parcelize, Compose: cfg.Compose, OptIns: cfg.OptIns,
+	}
 }
 
 // ErrUnsupported is returned, wrapped, for input kc can't analyze at
@@ -76,6 +93,12 @@ type Diagnostic struct {
 	Column  int    `json:"column"`
 	Code    string `json:"code"`
 	Message string `json:"message"`
+	// Severity is "error" or, from Library.Analyze with warnings,
+	// "warning". Name is kotlinc's name of the diagnostic, as
+	// UNRESOLVED_REFERENCE or DEPRECATION, if kc knows it: every warning
+	// has one.
+	Severity string `json:"severity,omitempty"`
+	Name     string `json:"name,omitempty"`
 }
 
 // Type is a resolved Kotlin type.
@@ -278,6 +301,9 @@ type Fact struct {
 	// implicit it if ImplicitParameter is set.
 	LambdaParameters  []uint32 `json:"lambdaParameters,omitempty"`
 	ImplicitParameter bool     `json:"implicitParameter,omitempty"`
+	// LambdaReceiver is the type of a lambda's receiver, the this in its
+	// body, if it has one.
+	LambdaReceiver *Type `json:"lambdaReceiver,omitempty"`
 	// ReturnTarget is the function or lambda a return leaves;
 	// ReceiverTarget the class, function or lambda whose receiver a this
 	// is.
@@ -351,13 +377,18 @@ type Data struct {
 	Capabilities []string `json:"capabilities"`
 }
 
-// Result is the outcome of analyzing a module. Its methods return copies
-// that callers may change, and are safe for concurrent use.
+// Result is the outcome of analyzing a module. Its methods but Facts
+// return copies that callers may change, and are safe for concurrent use.
 type Result struct {
-	facts   map[ElementID]*Fact
-	order   []ElementID
-	symbols []Symbol // by ID-1
+	// files are the facts of each snapshot, as passed, in node order.
+	// A Result doesn't change: a Session's update shares the files it
+	// keeps with the last.
+	files   []fileFacts
+	index   map[psi.SnapshotID]int // of files
+	symbols []Symbol               // by ID-1
 	diags   []Diagnostic
+	// completion is what Options.Complete asked for.
+	completion *Completion
 }
 
 // Fact returns the fact of the node id names.
@@ -365,11 +396,52 @@ func (r *Result) Fact(id ElementID) (Fact, bool) {
 	if r == nil {
 		return Fact{}, false
 	}
-	f, ok := r.facts[id]
+	i, ok := r.index[id.Snapshot]
 	if !ok {
 		return Fact{}, false
 	}
-	return copyFact(*f), true
+	ff := &r.files[i]
+	j, ok := ff.find(id.Node)
+	if !ok {
+		return Fact{}, false
+	}
+	return ff.fact(j), true
+}
+
+// Facts calls fn with each fact of the snapshot's file, in node order,
+// until fn returns false. Unlike Fact, it doesn't copy: *f and all it
+// points to are the Result's, shared with other facts, and reused for the
+// next fact, so they are only valid until fn returns and must not be
+// changed. Fact returns a copy to keep.
+func (r *Result) Facts(snapshot psi.SnapshotID, fn func(f *Fact) bool) {
+	if r == nil {
+		return
+	}
+	i, ok := r.index[snapshot]
+	if !ok {
+		return
+	}
+	ff := &r.files[i]
+	var f Fact
+	// Room for a property's accessors and a delegate's calls, which are
+	// at most two each but for their overridden ones.
+	v := view{accessors: make([]Call, 0, 4), delegatedCalls: make([]Call, 0, 2)}
+	for j := range ff.facts {
+		ff.load(j, &f, &v)
+		if !fn(&f) {
+			return
+		}
+	}
+}
+
+// setFiles makes files the facts of snaps.
+func (r *Result) setFiles(snaps []*psi.Snapshot, files []fileFacts) {
+	r.files = files
+	r.index = make(map[psi.SnapshotID]int, len(snaps))
+	for i, s := range snaps {
+		r.index[s.ID()] = i
+		files[i].snap = s.ID()
+	}
 }
 
 // Symbol returns the symbol with ID id.
@@ -398,8 +470,16 @@ func (r *Result) Data() Data {
 	if r == nil {
 		return d
 	}
-	for _, id := range r.order {
-		d.Facts = append(d.Facts, copyFact(*r.facts[id]))
+	n := 0
+	for i := range r.files {
+		n += len(r.files[i].facts)
+	}
+	d.Facts = make([]Fact, 0, n)
+	for i := range r.files {
+		ff := &r.files[i]
+		for j := range ff.facts {
+			d.Facts = append(d.Facts, ff.fact(j))
+		}
 	}
 	for _, s := range r.symbols {
 		d.Symbols = append(d.Symbols, copySymbol(s))
@@ -408,17 +488,29 @@ func (r *Result) Data() Data {
 }
 
 // SharedData returns the facts, in order, and the symbols, as Data does
-// but without copying them: they are the Result's own, which the caller
-// must not change. It is for callers that only read them once, such as
+// but without copying them: they share the Result's stored values, which
+// the caller must not change. It is for callers that only read them once, such as
 // libkc's lint operations, for which Data's copies cost as much as a
 // third of the analysis.
 func (r *Result) SharedData() (facts []*Fact, symbols []Symbol) {
 	if r == nil {
 		return nil, nil
 	}
-	facts = make([]*Fact, len(r.order))
-	for i, id := range r.order {
-		facts[i] = r.facts[id]
+	n := 0
+	for i := range r.files {
+		n += len(r.files[i].facts)
+	}
+	all := make([]Fact, n)
+	facts = make([]*Fact, n)
+	k := 0
+	for i := range r.files {
+		ff := &r.files[i]
+		for j := range ff.facts {
+			// A view of its own, since the facts are kept.
+			ff.load(j, &all[k], &view{})
+			facts[k] = &all[k]
+			k++
+		}
 	}
 	return facts, r.symbols
 }
@@ -554,6 +646,7 @@ func copyFact(f Fact) Fact {
 	}
 	f.LambdaParameters = slices.Clone(f.LambdaParameters)
 	f.ReturnTarget = copyID(f.ReturnTarget)
+	f.LambdaReceiver = copyType(f.LambdaReceiver)
 	f.ReceiverTarget = copyID(f.ReceiverTarget)
 	f.ImplicitReceiver = copyID(f.ImplicitReceiver)
 	f.DelegateType = copyType(f.DelegateType)

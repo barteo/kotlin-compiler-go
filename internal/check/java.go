@@ -395,6 +395,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 			cls.Targets |= types.TargetProperty
 		}
 		cls.TargetsKnown = known
+		cls.RecordComponent = info.JavaTargets == nil || slices.Contains(info.JavaTargets, "RECORD_COMPONENT")
 		cls.TargetsRead = known || info.KotlinTargets != nil || info.Kotlin != nil || info.JavaTargets != nil
 	}
 	cls.MethodAnnotations = func(name, desc string) (*classfile.MethodAnnotations, error) {
@@ -451,6 +452,9 @@ func (t *classTable) load(cls *types.ClassSym) {
 			cls.Inner, cls.Outer = true, o
 			outer = o.TypeParams
 		}
+	}
+	if info.Inner != nil && info.Inner.Outer != "" && cls.Outer == nil && t.cp != nil && t.cp.IsSource(cls.Name) {
+		cls.SourceOuter = t.class(info.Inner.Outer)
 	}
 	if info.Sig != "" || len(outer) > 0 {
 		t.classSignature(cls, info.Sig, outer, info.BoundAnnotations)
@@ -513,8 +517,9 @@ func (t *classTable) load(cls *types.ClassSym) {
 		// javac leaves out synthetic parameters, which come first.
 		off := len(f.Params) - len(m.ParamAnnotations)
 		if t.javaTypes {
-			f.Ret = enhanceSignature(m.Annotations, f.Ret)
+			f.Ret = enhanceSignature(classfile.Nullability(m.Annotations, m.When), f.Ret)
 			for i, as := range m.ParamAnnotations {
+				as = classfile.Nullability(as, paramWhen(m, i))
 				// A declaration annotation on a vararg is the array's,
 				// not its elements', which the parameter's type is.
 				// jSpecify's are type annotations: a vararg's are its
@@ -545,7 +550,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 					continue
 				}
 				if pt := f.Params[off+i].Type; pt.P && pt.IsParam() {
-					if pt = enhance(as, pt); !pt.N {
+					if pt = enhance(classfile.Nullability(as, paramWhen(m, i)), pt); !pt.N {
 						pt.D = true
 						f.Params[off+i].Type = pt
 					}
@@ -666,7 +671,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 					}
 					cls.JavaHidden.Fields = append(cls.JavaHidden.Fields, &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, javaFieldType(ft)), Kind: kind,
 						Owner: cls, Resolved: true, Final: true, JvmField: true, Mutable: fd.Access&classfile.AccFinal == 0,
-						Constant: fieldConstant(fd)})
+						Constant: fieldConstant(fd), PackagePrivate: packagePrivate(fd.Access)})
 				}
 			}
 			continue
@@ -707,20 +712,33 @@ func (t *classTable) fieldNullability(fd classfile.Member, ft types.Type) types.
 	if !t.javaTypes {
 		return ft
 	}
-	if e := enhance(fd.Annotations, ft); !e.IsPrimitive() {
+	if e := enhance(classfile.Nullability(fd.Annotations, fd.When), ft); !e.IsPrimitive() {
 		return e
 	}
 	return ft
 }
 
+// paramWhen returns the when element of the JSR-305 @Nonnull of method
+// m's parameter i, by its index in m.ParamAnnotations
+// (classfile.Member.ParamWhen).
+func paramWhen(m classfile.Member, i int) string {
+	if i < len(m.ParamWhen) {
+		return m.ParamWhen[i]
+	}
+	return ""
+}
+
 // Nullability annotations kotlinc reads on Java declarations, by
 // descriptor: true for those that make a type non-null, false for
-// nullable. JSR-305's javax.annotation ones and androidx's RecentlyNonNull
-// and RecentlyNullable only warn by default, and leave platform types as
-// they are.
+// nullable. JSR-305's @javax.annotation.Nonnull is as its when element
+// makes it (classfile.Nullability). The other JSR-305 annotations that
+// say what a type is, its nicknames (TypeQualifierNickname) and defaults
+// (TypeQualifierDefault), such as Spring's @NonNullApi, and androidx's
+// RecentlyNonNull and RecentlyNullable, only warn by default, and leave
+// platform types as they are.
 var javaNullability = func() map[string]bool {
 	m := map[string]bool{}
-	for _, n := range []string{"org/jetbrains/annotations/NotNull", "androidx/annotation/NonNull",
+	for _, n := range []string{"org/jetbrains/annotations/NotNull", "javax/annotation/Nonnull", "androidx/annotation/NonNull",
 		"android/support/annotation/NonNull", "android/annotation/NonNull", "com/android/annotations/NonNull",
 		"org/eclipse/jdt/annotation/NonNull", "org/checkerframework/checker/nullness/qual/NonNull",
 		"org/checkerframework/checker/nullness/compatqual/NonNullDecl", "edu/umd/cs/findbugs/annotations/NonNull",
@@ -728,7 +746,8 @@ var javaNullability = func() map[string]bool {
 		"org/jspecify/annotations/NonNull"} {
 		m["L"+n+";"] = true
 	}
-	for _, n := range []string{"org/jetbrains/annotations/Nullable", "androidx/annotation/Nullable",
+	for _, n := range []string{"org/jetbrains/annotations/Nullable", "javax/annotation/Nullable",
+		"javax/annotation/CheckForNull", "androidx/annotation/Nullable",
 		"android/support/annotation/Nullable", "android/annotation/Nullable", "com/android/annotations/Nullable",
 		"org/eclipse/jdt/annotation/Nullable", "org/checkerframework/checker/nullness/qual/Nullable",
 		"org/checkerframework/checker/nullness/compatqual/NullableDecl", "edu/umd/cs/findbugs/annotations/Nullable",
@@ -921,7 +940,7 @@ func (c *Checker) resolveImports() {
 				// Imported twice: its members aren't overloads of
 				// themselves. An object's is an error each time.
 				if owner := c.importOwner(imp.Path); c.u.Pkgs[imp.Path] == nil && owner != nil && owner.Object && !owner.External && !ext.hasPackage(name) && !ext.isKotlinPackage(imp.Path) {
-					c.errorf(imp.P, "cannot import on demand from object '%s'", owner.DisplayName())
+					c.errorf(imp.P, "CANNOT_ALL_UNDER_IMPORT_FROM_SINGLETON", "cannot import on demand from object '%s'", owner.DisplayName())
 				}
 				continue
 			}
@@ -933,13 +952,15 @@ func (c *Checker) resolveImports() {
 			if ext.hasPackage(name) || ext.isKotlinPackage(imp.Path) {
 				c.stars = append(c.stars, name)
 			} else if owner := c.importOwner(imp.Path); user == nil && owner != nil && owner.Object && !owner.External {
-				c.errorf(imp.P, "cannot import on demand from object '%s'", owner.DisplayName())
+				// Its members are imported all the same, as K2 does.
+				c.errorf(imp.P, "CANNOT_ALL_UNDER_IMPORT_FROM_SINGLETON", "cannot import on demand from object '%s'", owner.DisplayName())
+				memberStars = append(memberStars, imp)
 			} else if user == nil && owner != nil {
 				memberStars = append(memberStars, imp)
 			} else if a := c.importedAlias(imp.Path); user == nil && a != nil {
 				c.aliasStars = append(c.aliasStars, aliasStar{alias: a, imp: imp})
 			} else if user == nil && !optionalExpectationPackages[imp.Path] {
-				c.errorf(imp.P, "unresolved import: %s.*", imp.Path)
+				c.errorf(imp.P, "UNRESOLVED_IMPORT", "unresolved import: %s.*", imp.Path)
 			}
 			continue
 		}
@@ -1003,7 +1024,7 @@ func (c *Checker) resolveImports() {
 			}
 			if found {
 				if c.importsOnlyHidden(user, simple) {
-					c.errorf(imp.P, "cannot access '%s': it is private in file", simple)
+					c.errorf(imp.P, "INVISIBLE_REFERENCE", "cannot access '%s': it is private in file", simple)
 				}
 				continue
 			}
@@ -1056,6 +1077,14 @@ func (c *Checker) resolveImports() {
 		if cls != nil || ta != nil {
 			classifiers[alias] = append(classifiers[alias], imp.P)
 		}
+		if ta != nil && cls == nil && len(fs) == 0 && v == nil && len(gs) == 0 {
+			// As kotlinc 2.4 (ForbidTypeAliasWithMissingDependencyType),
+			// a library's typealias whose class isn't on the class path
+			// imports nothing, though its uses are still the alias.
+			if ac := c.aliasClass(ta); ac != nil && ac.Missing {
+				c.errorf(imp.P, "UNRESOLVED_IMPORT", "unresolved import: %s", imp.Path)
+			}
+		}
 		if cls != nil || ta != nil || len(fs) > 0 || v != nil || len(gs) > 0 {
 			continue
 		}
@@ -1067,6 +1096,13 @@ func (c *Checker) resolveImports() {
 			if n := c.nestedOf(owner, simple); n != nil {
 				c.imports[alias] = n
 				classifiers[alias] = append(classifiers[alias], imp.P)
+				if cd, _ := owner.Decl.(*syntax.ClassDecl); cd != nil && owner.Object && slices.ContainsFunc(cd.Members, func(m syntax.Decl) bool {
+					fd, ok := m.(*syntax.FunDecl)
+					return ok && fd.Name == simple
+				}) && c.memberImports[alias].owner == nil {
+					// import a.S.A of an object's class A and its fun A(c: Int).
+					c.memberImports[alias] = memberImport{owner: owner, name: simple, p: imp.P, path: imp.Path}
+				}
 			} else if a := owner.Aliases[simple]; a != nil {
 				c.aliasImports[alias] = a // import p.Outer.A of a nested typealias
 				classifiers[alias] = append(classifiers[alias], imp.P)
@@ -1100,7 +1136,16 @@ func (c *Checker) resolveImports() {
 		if pkg == "kotlin" && builtinFuns[simple] && alias == simple {
 			continue // import kotlin.arrayOfNulls: built in, imported by default
 		}
-		c.errorf(imp.P, "unresolved import: %s", imp.Path)
+		if a := c.lookupAlias(pkg); a != nil && !imp.Star && strings.Contains(pkg, ".") {
+			if cls := c.aliasClass(a); cls != nil && cls.Nested[simple] == nil && (!cls.External || c.u.ext.class(cls.Name+"$"+simple) == nil) {
+				// import p.Alias.member: an alias names no scope of
+				// callables, as kotlinc reports. Its nested classes
+				// import, unresolved where used.
+				c.errorf(imp.P, "TYPEALIAS_AS_CALLABLE_QUALIFIER_IN_IMPORT_ERROR", "typealias '%s' cannot be used as a qualifier of a callable in an import", a.Name)
+				continue
+			}
+		}
+		c.errorf(imp.P, "UNRESOLVED_IMPORT", "unresolved import: %s", imp.Path)
 	}
 	for _, imp := range c.file.Imports {
 		alias := imp.Alias
@@ -1108,8 +1153,12 @@ func (c *Checker) resolveImports() {
 			alias = imp.Path[strings.LastIndexByte(imp.Path, '.')+1:]
 		}
 		if ps := classifiers[alias]; !imp.Star && len(ps) > 1 && slices.Contains(ps, imp.P) {
-			c.conflictingImports[alias] = true
-			c.errorf(imp.P, "conflicting import: imported name '%s' is ambiguous", imp.Path[strings.LastIndexByte(imp.Path, '.')+1:])
+			// The same class imported twice is still the class, as
+			// kotlinc resolves it, for all the error.
+			c.conflictingImports[alias] = c.conflictingImports[alias] || slices.ContainsFunc(c.file.Imports, func(o *syntax.Import) bool {
+				return slices.Contains(ps, o.P) && o.Path != imp.Path
+			})
+			c.errorf(imp.P, "CONFLICTING_IMPORT", "conflicting import: imported name '%s' is ambiguous", imp.Path[strings.LastIndexByte(imp.Path, '.')+1:])
 		}
 	}
 	// import java.nio.file.StandardOpenOption.* imports a Java class's
@@ -1132,9 +1181,9 @@ func (c *Checker) checkImportVisible(cls *types.ClassSym, p syntax.Pos) {
 	if cls.External && !cls.FromKotlin && !c.file.SuppressInvisible {
 		// A Java class's: import p.Foo.Nested of a package-private p.Foo.
 		if cls.Ensure(); cls.Private && !cls.Missing && !(cls.PackagePrivate && c.samePackage(cls)) {
-			c.errorf(p, "cannot access '%s': it is not public", cls.DisplayName())
+			c.errorf(p, "INVISIBLE_REFERENCE", "cannot access '%s': it is not public", cls.DisplayName())
 		} else if o := c.invisibleJavaOuter(cls); o != nil {
-			c.errorf(p, "cannot access '%s': it is not public", o.DisplayName())
+			c.errorf(p, "INVISIBLE_REFERENCE", "cannot access '%s': it is not public", o.DisplayName())
 		}
 		return
 	}
@@ -1183,9 +1232,18 @@ var optionalExpectationPackages = map[string]bool{
 // does, common code can import and use them, and the JVM drops them.
 var optionalExpectations = map[string]bool{
 	"kotlin.js.JsName":                         true,
+	"kotlin.js.JsSymbol":                       true,
+	"kotlin.js.JsFileName":                     true,
 	"kotlin.js.JsExport":                       true,
+	"kotlin.js.JsExport.Ignore":                true,
+	"kotlin.js.JsExport.Default":               true,
+	"kotlin.js.JsStatic":                       true,
+	"kotlin.js.JsNoRuntime":                    true,
 	"kotlin.native.CName":                      true,
+	"kotlin.native.FreezingIsDeprecated":       true,
 	"kotlin.native.ObjCName":                   true,
+	"kotlin.native.ObjCEnum":                   true,
+	"kotlin.native.HidesFromObjC":              true,
 	"kotlin.native.HiddenFromObjC":             true,
 	"kotlin.native.ShouldRefineInSwift":        true,
 	"kotlin.native.RefinesInSwift":             true,
@@ -1637,6 +1695,14 @@ func (c *Checker) extCalleesFor(name string, rt types.Type, x *syntax.Call) []ca
 			// import foo.foo as invoke doesn't make foo one of 42()'s
 			// next to an operator Int.invoke.
 			out = slices.DeleteFunc(out, func(cl callee) bool { return !cl.f.Operator })
+		} else if x != nil && len(out) > 0 && (x.Operator || x.Infix && !slices.ContainsFunc(out, func(cl callee) bool { return cl.f.Infix })) {
+			// A level whose candidates all lack the modifier gives way
+			// to the next, as in K2: a local fun Example.minus to a
+			// top-level operator one, for a - b.
+			if unfit == nil {
+				unfit = out
+			}
+			return nil
 		}
 		if x != nil && len(out) > 0 && !slices.ContainsFunc(out, func(cl callee) bool { return c.recvTakes(rt, cl.f.Recv) && c.mayTake(cl.f, x) }) {
 			if unfit == nil {
@@ -1901,7 +1967,7 @@ func (c *Checker) extProp(x *syntax.Member, rt types.Type) (types.Type, bool) {
 			// ambiguous: import b.d, import c.d of A.d.
 			for _, g := range c.userExtProps[x.Name] {
 				if g != best && len(g.TypeParams) == 0 && c.recvFits(rt, g.Recv) && c.sameType(g.Recv, best.Recv) {
-					c.errorf(x.P, "overload resolution ambiguity: %s", x.Name)
+					c.errorf(x.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s", x.Name)
 					break
 				}
 			}
@@ -2173,7 +2239,10 @@ func (c *Checker) classRef(x syntax.Expr) *types.ClassSym {
 		if c.isVar(x.Name) {
 			return nil
 		}
-		return c.findClass(x.Name)
+		if cls := c.findClass(x.Name); cls != nil {
+			return cls
+		}
+		return c.rootQualifier(x.Name)
 	case *syntax.Member:
 		var parts []string
 		var e syntax.Expr = x
@@ -2223,6 +2292,14 @@ func (c *Checker) classRef(x syntax.Expr) *types.ClassSym {
 		if c.u.isPackage(strings.ReplaceAll(path, "/", ".")) {
 			return nil
 		}
+		if cls := c.rootQualifier(id.Name); cls != nil && !c.u.isPackage(id.Name) {
+			for i := len(parts) - 1; i >= 0 && cls != nil; i-- {
+				cls = c.nestedOf(cls, parts[i])
+			}
+			if cls != nil {
+				return cls // Klass.Nested of the root package's Klass
+			}
+		}
 		if c.binaryNestedName(names) {
 			return nil
 		}
@@ -2244,6 +2321,48 @@ func (c *Checker) classRef(x syntax.Expr) *types.ClassSym {
 		}
 	}
 	return nil
+}
+
+// rootQualifier returns the class that name, the first name of a
+// qualified name, names in the root package, or that a typealias there
+// expands to, for a file of another package, which doesn't see the root
+// package's classifiers by their simple names: as in K2 (KT-69985),
+// Klass.Nested and Klass.companionFun() find the root package's Klass,
+// though Klass alone doesn't.
+func (c *Checker) rootQualifier(name string) *types.ClassSym {
+	if c.pkg == nil || c.pkg.Name == "" {
+		return nil
+	}
+	if p := c.u.Pkgs[""]; p != nil {
+		if cls := p.Classes[name]; cls != nil && !c.privateElsewhere(classifier{cls: cls}) {
+			return cls
+		}
+		if a := p.Aliases[name]; a != nil && !c.privateElsewhere(classifier{alias: a}) {
+			return c.aliasClass(a)
+		}
+	}
+	if cls := c.u.ext.class(name); cls != nil && !privateClass(cls) {
+		return cls
+	}
+	if c.u.ext.kotlin {
+		return c.u.ext.pkgClass("", name) // a typealias of another module's
+	}
+	return nil
+}
+
+// rootObject resolves x, the receiver of a member, to the object that a
+// class of the root package is or has as its companion, where x names
+// nothing else (see rootQualifier): Objekt.f(), Klass.companionF().
+func (c *Checker) rootObject(x syntax.Expr) {
+	id, ok := x.(*syntax.Ident)
+	if !ok || id.Object != nil || c.pkg == nil || c.pkg.Name == "" || c.isVar(id.Name) || c.findClass(id.Name) != nil || c.u.isPackage(id.Name) {
+		return
+	}
+	if cls := c.rootQualifier(id.Name); cls != nil {
+		if obj := objectOf(cls); obj != nil {
+			id.Object = obj
+		}
+	}
 }
 
 // defaultImported reports whether a simple name finds cls, a class on the
@@ -2293,11 +2412,11 @@ func (c *Checker) qualifierValue(x syntax.Expr) bool {
 		if objectOf(cls) != nil {
 			return false
 		}
-		c.errorf(x.Pos(), "classifier '%s' does not have a companion object, so it cannot be used as an expression", cls.DisplayName())
+		c.errorf(x.Pos(), "NO_COMPANION_OBJECT", "classifier '%s' does not have a companion object, so it cannot be used as an expression", cls.DisplayName())
 		return true
 	}
 	if name := c.qualifiedName(x); name != "" && c.u.isPackage(name) {
-		c.errorf(x.Pos(), "expression expected, but a package name found")
+		c.errorf(x.Pos(), "EXPRESSION_EXPECTED_PACKAGE_FOUND", "expression expected, but a package name found")
 		return true
 	}
 	return false
@@ -2352,12 +2471,12 @@ func (c *Checker) usable(cls *types.ClassSym, p syntax.Pos) bool {
 	cls.Ensure()
 	switch {
 	case cls.Missing:
-		c.errorf(p, "cannot read class %s", cls.Name)
+		c.errorf(p, "MISSING_DEPENDENCY_CLASS", "cannot read class %s", cls.Name)
 	case cls.Private && !(cls.Internal && c.file.SuppressInvisible) && !(cls.PackagePrivate && c.samePackage(cls)):
 		// SafeCollector : ContinuationImpl under @Suppress("INVISIBLE_REFERENCE").
-		c.errorf(p, "class %s is not public", cls.DisplayName())
+		c.errorf(p, "INVISIBLE_REFERENCE", "class %s is not public", cls.DisplayName())
 	case c.invisibleJavaOuter(cls) != nil:
-		c.errorf(p, "class %s is not public", c.invisibleJavaOuter(cls).DisplayName())
+		c.errorf(p, "INVISIBLE_REFERENCE", "class %s is not public", c.invisibleJavaOuter(cls).DisplayName())
 	default:
 		c.checkModuleExport(cls, p)
 		return true
@@ -2404,7 +2523,7 @@ func (c *Checker) checkModuleExport(cls *types.ClassSym, p syntax.Pos) {
 		if i := strings.LastIndexByte(cls.Name, '/'); i >= 0 {
 			pkg = strings.ReplaceAll(cls.Name[:i], "/", ".")
 		}
-		c.errorf(p, "symbol is declared in module '%s' which does not export package '%s'", module, pkg)
+		c.errorf(p, "JAVA_MODULE_DOES_NOT_EXPORT_PACKAGE", "symbol is declared in module '%s' which does not export package '%s'", module, pkg)
 	}
 }
 
@@ -2524,7 +2643,9 @@ func (c *Checker) javaMethods(cls *types.ClassSym, name string) []*types.FunSym 
 // override inherits the nullability of its parameters, C's foo(F x) of
 // A's foo(@NotNull T x). So for a result of a platform type that a
 // Kotlin member it overrides gives as not null (see kotlinNonNullRet),
-// as K2 enhances it.
+// as K2 enhances it, with the read-only collection type of the members
+// it overrides (see readOnlyRet): List<String>, not MutableList<String>,
+// for a java.util.List.
 func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*types.FunSym {
 	var out []*types.FunSym
 	for i, f := range ms {
@@ -2535,6 +2656,9 @@ func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*
 		if f.Ret.P && (isJavaClass(f.Owner) || f.Platform && f.Owner.Java != nil) && kotlinNonNullRet(f) {
 			cp := *f
 			cp.Ret.P, cp.Ret.N = false, false
+			if cp.Ret.K == types.Class && cp.Ret.C.ReadOnly != nil && readOnlyRet(f, cp.Ret.C.ReadOnly) {
+				cp.Ret.C = cp.Ret.C.ReadOnly
+			}
 			fo = &cp
 		}
 		if !isJavaClass(f.Owner) || !slices.ContainsFunc(f.Params, func(p *types.VarSym) bool { return p.Type.P }) {
@@ -2625,6 +2749,30 @@ func kotlinNonNullRet(f *types.FunSym) bool {
 		return true
 	})
 	return found
+}
+
+// readOnlyRet reports whether the Kotlin members that Java method f
+// overrides return read-only collection type ro, and none another type:
+// List for a Kotlin interface's List result, not for ArrayList's
+// iterator(), which overrides MutableCollection's.
+func readOnlyRet(f *types.FunSym, ro *types.ClassSym) bool {
+	found, other := false, false
+	f.Owner.Supertypes(func(s *types.ClassSym) bool {
+		if s == f.Owner || isJavaClass(s) {
+			return true
+		}
+		for _, g := range s.Methods[f.Name] {
+			if !g.Static && !g.Private && !g.Platform && len(g.Params) == len(f.Params) && jvmDesc(g) == jvmDesc(f) {
+				if g.Ret.K == types.Class && g.Ret.C == ro {
+					found = true
+				} else {
+					other = true
+				}
+			}
+		}
+		return true
+	})
+	return found && !other
 }
 
 // substOverrides reports whether Java method f overrides g, a method of
@@ -2869,7 +3017,7 @@ func javaMethods(cls *types.ClassSym, name string) []*types.FunSym {
 		var own []string
 		for _, f := range s.Methods[name] {
 			params := paramKey(f)
-			if seen[params] || javaRemoveAt(cls, f) || kotlinShaped(s, f) {
+			if seen[params] || javaRemoveAt(cls, f) || kotlinShaped(s, f) || irrelevantObjectImpl(cls, s, f) {
 				continue
 			}
 			// The program's overloads in one class are distinct even when
@@ -2903,6 +3051,63 @@ func cloneable(cls *types.ClassSym) bool {
 		return !found
 	})
 	return found
+}
+
+// declaredProtected replaces, among the methods ms of the class cls that
+// variable x is smart-cast to, the protected members of cls the code
+// can't call on a cls by Kotlin's rule with the members of x's declared
+// class of the same parameters that it can call, as K2, which drops
+// them, has the declared type's candidates too: b.foo(d, d) for b: B
+// smart-cast to C, in B's code, is B's foo(Derived, Derived), not C's
+// protected override of it.
+func (c *Checker) declaredProtected(x syntax.Expr, cls *types.ClassSym, ms []*types.FunSym) []*types.FunSym {
+	d := c.declaredClass(x, cls)
+	if d == nil || d.External || cls.External || !cls.IsSubclassOf(d) || len(ms) == 0 {
+		return ms
+	}
+	out, cloned := ms, false
+	for _, f := range c.javaMethods(cls, ms[0].Name) {
+		if !protectedFun(f) || f.Owner == d || d.IsSubclassOf(f.Owner) || c.strictProtectedVia(f.Owner, cls) {
+			continue
+		}
+		if !cloned {
+			out, cloned = slices.Clone(ms), true
+		}
+		out = slices.DeleteFunc(out, func(g *types.FunSym) bool { return g == f })
+		key := paramKey(f)
+		for _, g := range c.javaMethods(d, f.Name) {
+			if paramKey(g) == key && c.funVisible(g) && (!protectedFun(g) || c.strictProtectedVia(g.Owner, d)) && !slices.Contains(out, g) {
+				out = append(out, g)
+			}
+		}
+	}
+	return out
+}
+
+// irrelevantObjectImpl reports whether f, a method of a Java class s that
+// isn't a collection, taking an Object, is one that implements a
+// collection's member taking an element in cls, which is a collection
+// through a subclass of s: AImpl's remove(Object) in class X : A(), for a
+// Java class A extends AImpl implements List<String>. K2 sees the
+// collection's remove(element: String), which a supertype has.
+func irrelevantObjectImpl(cls, s *types.ClassSym, f *types.FunSym) bool {
+	switch f.Name {
+	case "remove", "contains", "indexOf", "lastIndexOf":
+	default:
+		return false
+	}
+	if s == cls || f.Static || !isJavaClass(s) || len(f.Params) != 1 || f.Params[0].Type.K != types.Any {
+		return false
+	}
+	coll := func(k *types.ClassSym) bool {
+		found := false
+		k.Supertypes(func(t *types.ClassSym) bool {
+			found = t.Name == "java/util/Collection"
+			return !found
+		})
+		return found
+	}
+	return !coll(s) && coll(cls)
 }
 
 // javaRemoveAt reports whether f, a method of class cls or of one of its
@@ -3142,6 +3347,49 @@ func (c *Checker) ctorBeatsFuns(cls *types.ClassSym, fs []*types.FunSym, x *synt
 	return false
 }
 
+// starCtorTiesFuns reports whether a constructor of the program's class
+// cls, star-imported as name, may take call x and none of the functions fs,
+// also star-imported, that may is more specific: as K2's, a class and
+// functions of its name at one level of scope are candidates together, an
+// abstract class's constructor included (its call is an error too), so
+// with import a.* and import b.*, Cls() for a.Cls and b.Cls() is
+// ambiguous.
+func (c *Checker) starCtorTiesFuns(name string, cls *types.ClassSym, fs []*types.FunSym, x *syntax.Call) bool {
+	if cls == nil || cls.External || cls.Object || cls.Interface || cls.Entries != nil || cls.Array || cls.Local {
+		return false
+	}
+	if _, ok := c.imports[name]; ok || c.pkg.Classes[name] != nil || len(c.userFuns[name]) > 0 {
+		return false
+	}
+	var stars []*types.FunSym
+	starCls := false
+	for _, p := range c.userStars {
+		if p == c.pkg || c.renamedAway(p.Name, name) {
+			continue
+		}
+		stars = append(stars, nonExt(c.funsOf(p, name))...)
+		starCls = starCls || p.Classes[name] == cls
+	}
+	if !starCls || slices.ContainsFunc(fs, func(f *types.FunSym) bool { return !slices.Contains(stars, f) }) {
+		return false
+	}
+	var fit []*types.FunSym
+	for _, f := range fs {
+		if c.mayTake(f, x) {
+			fit = append(fit, f)
+		}
+	}
+	if len(fit) == 0 {
+		return false
+	}
+	for _, k := range c.visibleCtors(cls) {
+		if c.mayTake(k, x) && !slices.ContainsFunc(fit, func(g *types.FunSym) bool { return c.paramsMoreSpecific(g, k) && !c.paramsMoreSpecific(k, g) }) {
+			return true
+		}
+	}
+	return false
+}
+
 // ctorsTake reports whether a constructor of cls may take call x.
 func (c *Checker) ctorsTake(cls *types.ClassSym, x *syntax.Call) bool {
 	if !constructible(cls) || cls.Object || cls.Interface || cls.Entries != nil || cls.Array {
@@ -3191,17 +3439,17 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		}
 	}
 	if cls.Object {
-		c.errorf(p, "expression '%s' of type '%s' cannot be invoked as a function", cls.DisplayName(), cls.DisplayName())
+		c.errorf(p, "UNRESOLVED_REFERENCE", "expression '%s' of type '%s' cannot be invoked as a function", cls.DisplayName(), cls.DisplayName())
 		c.args(x, nil)
 		return types.InvalidType
 	}
 	if cls.Entries != nil && !cls.External {
-		c.errorf(p, "enum types cannot be instantiated")
+		c.errorf(p, "ENUM_CLASS_CONSTRUCTOR_CALL", "enum types cannot be instantiated")
 		c.args(x, nil)
 		return types.InvalidType
 	}
 	if cls.Annotation && x.FromRef {
-		c.errorf(p, "annotation class cannot be instantiated")
+		c.errorf(p, "CALLABLE_REFERENCE_TO_ANNOTATION_CONSTRUCTOR", "annotation class cannot be instantiated")
 		c.args(x, nil)
 		return types.InvalidType
 	}
@@ -3221,11 +3469,25 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		c.value(x.Outer, noWant)
 	}
 	if cls.Inner && x.Outer == nil {
-		outer, ot := c.implicitOuter(cls.Outer, p)
+		// Outer.Inner(), qualified by a class, takes no implicit outer
+		// instance, even in Outer's code.
+		_, qualified := x.Fun.(*syntax.Member)
+		var outer syntax.Expr
+		var ot types.Type
+		if !qualified {
+			outer, ot = c.implicitOuter(cls.Outer, p)
+		}
 		if outer == nil {
-			c.errorf(p, "constructor of inner class %s can be called only with receiver of containing class", cls.DisplayName())
+			if !qualified && c.cls == nil && c.staticCls != nil && c.staticCls.IsSubclassOf(cls.Outer) {
+				// Inner() in the outer class's header, before its instance.
+				c.errorf(p, "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "cannot access '<this>' before the instance has been initialized")
+			} else if !qualified && c.outerInaccessible(cls.Outer) {
+				c.errorf(p, "INACCESSIBLE_OUTER_CLASS_RECEIVER", "outer class '%s' of non-inner class cannot be used as receiver", cls.Outer.DisplayName())
+			} else {
+				c.errorf(p, "INNER_CLASS_CONSTRUCTOR_NO_RECEIVER", "constructor of inner class %s can be called only with receiver of containing class", cls.DisplayName())
+			}
 			c.args(x, nil)
-			return types.InvalidType
+			return errorNotNull // see reportedError
 		}
 		return c.innerConstruct(x, cls, outer, ot, p, want, sink)
 	}
@@ -3235,7 +3497,7 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 	if !cls.External {
 		c.checkClassVisible(cls, p)
 		ctors := c.visibleCtors(cls)
-		if comp := cls.Companion; comp != nil && !c.anyMayTake(ctors, x) && c.companionInvokes(comp, x) {
+		if comp := cls.Companion; comp != nil && c.companionInvokes(comp, x) && !c.ctorsTakeArgs(ctors, x) {
 			// The companion's invoke operator, as kotlinc calls it when
 			// no constructor it sees takes the arguments: A(x) is
 			// A.Companion.invoke(x), a member or an extension, also for
@@ -3246,11 +3508,11 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 			return c.call(x, want, sink)
 		}
 		if cls.Abstract {
-			kind := "an abstract class"
+			kind, name := "an abstract class", "CREATING_AN_INSTANCE_OF_ABSTRACT_CLASS"
 			if cls.Interface {
-				kind = "an interface"
+				kind, name = "an interface", "INTERFACE_AS_FUNCTION"
 			}
-			c.errorf(p, "cannot create an instance of %s: %s", kind, cls.DisplayName())
+			c.errorf(p, name, "cannot create an instance of %s: %s", kind, cls.DisplayName())
 			c.args(x, nil)
 			return types.InvalidType
 		}
@@ -3258,7 +3520,10 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		// the object is created, as kotlinc does.
 		x.Ctor = cls
 		var cands []callee
-		for _, f := range ctors {
+		// A subclass sees the protected constructors, as in K2, to
+		// report the one it calls outside a super call.
+		prot := c.protectedCtors(cls, ctors)
+		for _, f := range slices.Concat(ctors, prot) {
 			cands = append(cands, callee{f: f, tparams: cls.TypeParams[:len(cls.TypeParams)-cls.OuterParams], recv: c.outerSubst})
 		}
 		switch {
@@ -3267,18 +3532,25 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 			if ctorVisibility(userCtors(cls)[0]) == syntax.Protected {
 				what = "protected"
 			}
-			c.errorf(p, "cannot access 'constructor': it is %s in '%s'", what, cls.DisplayName())
+			c.errorf(p, "INVISIBLE_REFERENCE", "cannot access 'constructor': it is %s in '%s'", what, cls.DisplayName())
 			c.args(x, nil)
 			return types.InvalidType
 		case len(cands) == 0:
-			c.errorf(p, "cannot create an instance of %s", cls.DisplayName())
+			c.errorf(p, "NONE_APPLICABLE", "cannot create an instance of %s", cls.DisplayName())
+			c.args(x, nil)
+			return types.InvalidType
+		}
+		if f := c.invisibleCtorTakes(cls, slices.Concat(ctors, prot), x); f != nil {
+			// As in K2, which resolves to a constructor it can't see
+			// rather than report the others' mismatches.
+			c.errorf(p, "INVISIBLE_REFERENCE", "cannot access 'constructor': it is %s in '%s'", visibilityName(ctorVisibility(f)), cls.DisplayName())
 			c.args(x, nil)
 			return types.InvalidType
 		}
 		if cls.Local {
 			defer c.localConstructed(cls)
 		}
-		return c.resolve(x, cands, want, sink)
+		return c.protectedNotSuper(x, prot, p, c.resolve(x, cands, want, sink))
 	}
 	if !c.usable(cls, p) {
 		c.args(x, nil)
@@ -3288,7 +3560,7 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		return c.samConstructor(x, cls, want, sink)
 	}
 	var cands []callee
-	var ctors []*types.FunSym
+	var ctors, prot []*types.FunSym
 	if !cls.Abstract {
 		all := cls.Ctors
 		if c.file.SuppressInvisible {
@@ -3309,14 +3581,20 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		// A protected constructor is also for code in the class's package,
 		// as in Java.
 		samePkg := c.javaPackage(cls)
+		sub := !samePkg && c.seesProtected(cls)
 		for _, f := range all {
 			if !f.Protected || samePkg {
 				ctors = append(ctors, f)
 				cands = append(cands, callee{f: f, tparams: append(own[:len(own):len(own)], f.TypeParams...), recv: c.outerSubst})
+			} else if sub {
+				prot = append(prot, f) // see protectedCtors
 			}
 		}
+		for _, f := range prot {
+			cands = append(cands, callee{f: f, tparams: append(own[:len(own):len(own)], f.TypeParams...), recv: c.outerSubst})
+		}
 	}
-	if comp := cls.Companion; comp != nil && !c.anyMayTake(ctors, x) && c.companionInvokes(comp, x) {
+	if comp := cls.Companion; comp != nil && c.companionInvokes(comp, x) && !c.ctorsTakeArgs(ctors, x) {
 		// A library's companion invoke operator: TypeVariableName("T").
 		m := &syntax.Member{X: objectIdent(comp, p), Name: "invoke"}
 		m.P = p
@@ -3324,12 +3602,60 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		return c.call(x, want, sink)
 	}
 	if len(cands) == 0 {
-		c.errorf(p, "cannot create an instance of %s", cls.DisplayName())
+		c.errorf(p, "INTERFACE_AS_FUNCTION", "cannot create an instance of %s", cls.DisplayName())
 		c.args(x, nil)
 		return types.InvalidType
 	}
 	x.Ctor = cls
-	return c.resolve(x, cands, want, sink)
+	return c.protectedNotSuper(x, prot, p, c.resolve(x, cands, want, sink))
+}
+
+// protectedCtors returns the protected constructors of one of the
+// program's classes that visibleCtors leaves out of visible, if the code
+// is in a subclass, which sees them.
+func (c *Checker) protectedCtors(cls *types.ClassSym, visible []*types.FunSym) []*types.FunSym {
+	var out []*types.FunSym
+	for _, f := range userCtors(cls) {
+		if ctorVisibility(f) == syntax.Protected && !slices.Contains(visible, f) {
+			out = append(out, f)
+		}
+	}
+	if len(out) == 0 || !c.seesProtected(cls) {
+		return nil
+	}
+	return out
+}
+
+// invisibleCtorTakes returns the first constructor of one of the program's
+// classes that the code can't call, of those but visible, that takes x's
+// arguments, if none of visible does.
+func (c *Checker) invisibleCtorTakes(cls *types.ClassSym, visible []*types.FunSym, x *syntax.Call) *types.FunSym {
+	var hidden []*types.FunSym
+	for _, f := range userCtors(cls) {
+		if !slices.Contains(visible, f) {
+			hidden = append(hidden, f)
+		}
+	}
+	if len(hidden) == 0 || len(visible) == 0 || c.ctorsTakeArgs(visible, x) {
+		return nil
+	}
+	for _, f := range hidden {
+		if c.ctorsTakeArgs([]*types.FunSym{f}, x) {
+			return f
+		}
+	}
+	return nil
+}
+
+// protectedNotSuper reports a call that resolved to one of a class's
+// protected constructors, prot, which only a subclass's super call may
+// call (PROTECTED_CONSTRUCTOR_NOT_IN_SUPER_CALL), and returns t.
+func (c *Checker) protectedNotSuper(x *syntax.Call, prot []*types.FunSym, p syntax.Pos, t types.Type) types.Type {
+	if x.Sym != nil && slices.Contains(prot, x.Sym) {
+		c.errorf(p, "PROTECTED_CONSTRUCTOR_NOT_IN_SUPER_CALL", "protected constructor '%s' cannot be called outside of a super constructor call", x.Ctor.DisplayName())
+		return types.InvalidType
+	}
+	return t
 }
 
 // samConstructor checks Runnable { ... }: a lambda converted to a Java
@@ -3345,7 +3671,7 @@ func (c *Checker) samConstructor(x *syntax.Call, cls *types.ClassSym, want types
 		// It takes the method's function type, not the interface.
 		if ch, ok := x.Args[0].(*syntax.Checked); !ok || ch.SAM == nil {
 			_, ft := c.samTarget(rt)
-			c.errorf(x.Args[0].Pos(), "type mismatch: inferred type is %s but %s was expected", x.Args[0].Type(), ft)
+			c.errorf(x.Args[0].Pos(), "ARGUMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", x.Args[0].Type(), ft)
 			return types.InvalidType
 		}
 	}
@@ -3382,9 +3708,9 @@ func (c *Checker) staticCall(x *syntax.Call, fn *syntax.Member, cls *types.Class
 	}
 	if len(ms) == 0 {
 		if cls.External && len(c.javaMethods(cls, fn.Name)) > 0 {
-			c.errorf(fn.P, "'%s' is not a static method of %s", fn.Name, cls.DisplayName())
+			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "'%s' is not a static method of %s", fn.Name, cls.DisplayName())
 		} else {
-			c.errorf(fn.P, "unresolved reference: %s", fn.Name)
+			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 		}
 		c.args(x, nil)
 		return types.InvalidType
@@ -3397,19 +3723,19 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 	cls := c.classOf(rt)
 	if cls == nil || !c.usable(cls, fn.P) {
 		if cls == nil {
-			c.errorf(fn.P, "unresolved reference: %s", fn.Name)
+			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 		}
 		c.args(x, nil)
 		return types.InvalidType
 	}
 	if (fn.Name == "length" && c.isCharSequence(cls) || fn.Name == "size" && c.hasSize(cls)) && !c.javaClassNarrowed(fn.X) {
-		c.errorf(fn.P, "expression '%s' of type Int cannot be invoked as a function", fn.Name)
+		c.errorf(fn.P, "FUNCTION_EXPECTED", "expression '%s' of type Int cannot be invoked as a function", fn.Name)
 		c.args(x, nil)
 		return types.InvalidType
 	}
 	if m := javaAnnotationElement(cls, fn.Name); m != nil {
 		// Kotlin sees a Java annotation's elements as properties.
-		c.errorf(fn.P, "expression '%s' of type %s cannot be invoked as a function", fn.Name, c.kclassOfJava(m.Ret))
+		c.errorf(fn.P, "FUNCTION_EXPECTED", "expression '%s' of type %s cannot be invoked as a function", fn.Name, c.kclassOfJava(m.Ret))
 		c.args(x, nil)
 		return types.InvalidType
 	}
@@ -3417,8 +3743,13 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 		return c.resolve(x, hides, want, sink)
 	}
 	ms := c.lowPriorityGivesWay(c.callableOn(c.accessible(cls, c.javaMethods(cls, fn.Name), c.declaredClass(fn.X, cls)), fn.X), fn.Name, rt, x)
+	ms = c.declaredProtected(fn.X, cls, ms)
 	if slices.ContainsFunc(x.Names, func(n string) bool { return n != "" }) {
 		defer c.ambiguousNamedArgs(x, cls, rt)
+		if c.namedRecv == nil {
+			c.namedRecv = map[*syntax.Call]namedRecv{}
+		}
+		c.namedRecv[x] = namedRecv{cls, rt}
 	}
 	if x.Operator {
 		ms = slices.DeleteFunc(slices.Clone(ms), varargNonOperator)
@@ -3444,7 +3775,9 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 			}
 			return t
 		}
-		c.errorf(fn.P, "unresolved reference: %s", fn.Name)
+		if !c.unseenMember(fn.P, cls, "fun", fn.Name) && !c.wrongReceiver(fn.P, fn.Name, false) {
+			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
+		}
 		c.args(x, nil)
 		return types.InvalidType
 	}
@@ -3622,16 +3955,26 @@ func (c *Checker) staticField(x *syntax.Member, cls *types.ClassSym) types.Type 
 	}
 	f := c.staticFieldOf(cls, x.Name)
 	if f == nil {
-		c.errorf(x.P, "unresolved reference: %s", x.Name)
+		if fs := staticFields(cls, x.Name); len(fs) > 0 && !c.file.SuppressInvisible {
+			// One the code can't see, as kotlinc reports it.
+			c.invisibleProp(x.P, fs[0])
+			return fs[0].Type
+		}
+		c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 		return types.InvalidType
 	}
 	if fs := c.visibleStaticFields(cls, x.Name); len(fs) > 1 {
-		c.errorf(x.P, "overload resolution ambiguity: %s is a static field of both %s and %s", x.Name, fs[0].Owner.DisplayName(), fs[1].Owner.DisplayName())
+		c.errorf(x.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s is a static field of both %s and %s", x.Name, fs[0].Owner.DisplayName(), fs[1].Owner.DisplayName())
 	}
 	if f.Ambiguous {
-		c.errorf(x.P, "overload resolution ambiguity: %s", x.Name)
+		c.errorf(x.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s", x.Name)
 	}
 	x.Field = f
+	if c.stable(f) {
+		// A final field of the program's Java sources, smart cast as in
+		// K2 (see stable).
+		return c.scope.narrowed(f)
+	}
 	return f.Type
 }
 
@@ -3654,6 +3997,12 @@ func (c *Checker) inferSyntheticGetter(cls *types.ClassSym, name string) {
 // javaProperty checks x.name on a Java object, which Kotlin maps to
 // getName() (or isName() for names starting with "is") and setName(v).
 func (c *Checker) javaProperty(x *syntax.Member, rt types.Type) (types.Type, bool) {
+	return c.javaProperty1(x, rt, false)
+}
+
+// javaProperty1 is javaProperty, with the getters the code can't see too
+// if all is set.
+func (c *Checker) javaProperty1(x *syntax.Member, rt types.Type, all bool) (types.Type, bool) {
 	cls := c.classOf(rt)
 	if cls == nil {
 		return types.InvalidType, false
@@ -3686,8 +4035,10 @@ func (c *Checker) javaProperty(x *syntax.Member, rt types.Type) (types.Type, boo
 	case cls.External && cls.Retention != types.NoRetention:
 		getterName, special = x.Name, true // a Java annotation's element: name()
 		annotElem = true
-	case recordComponent(cls, x.Name):
-		getterName, special = x.Name, true // a Java record's component: x()
+	case recordComponent(cls, x.Name) && !slices.ContainsFunc(c.javaMethods(cls, getterName), func(f *types.FunSym) bool { return len(f.Params) == 0 }):
+		// A Java record's component: x(), unless the record has a getX(),
+		// which K2 reads as its property.
+		getterName, special = x.Name, true
 	}
 	setterName := types.SetterName(x.Name)
 	// Not those of an earlier check of x, an extension property's: a
@@ -3703,12 +4054,22 @@ func (c *Checker) javaProperty(x *syntax.Member, rt types.Type) (types.Type, boo
 	}
 	getter := func(name string) *types.FunSym {
 		var g *types.FunSym
-		for _, f := range c.accessible(cls, c.javaMethods(cls, name)) {
+		ms := c.javaMethods(cls, name)
+		if !all {
+			ms = c.accessible(cls, ms)
+		}
+		for _, f := range ms {
 			// Only Java methods are seen as properties, and the program's
 			// overrides of them; not generic ones, nor an annotation's
 			// elements, but by their own names (see annotElem).
 			// isX() is the getter of isX whatever its result, as Rx's
 			// Maybe.isEmpty(), a Single<Boolean>.
+			if fd, ok := f.Decl.(*syntax.FunDecl); ok && !fd.Override && (name == "getFirst" || name == "getLast") {
+				// A program's getFirst() without override doesn't
+				// override JDK 21's, hidden in Kotlin's List, and isn't a
+				// property's getter.
+				continue
+			}
 			if c.javaAccessorIn(cls, f) && len(f.Params) == 0 && len(f.TypeParams) == 0 && !f.Unsupported && f.Ret.K != types.Unit &&
 				!overridesKotlinFun(cls, f) && (special || f.Owner == nil || !isAnnotationClass(f.Owner)) {
 				g = f
@@ -3728,7 +4089,7 @@ func (c *Checker) javaProperty(x *syntax.Member, rt types.Type) (types.Type, boo
 			}
 		}
 		if len(found) > 1 {
-			c.errorf(x.P, "overload resolution ambiguity: %s is the property of %s() and %s()", x.Name, found[0].Name, found[1].Name)
+			c.errorf(x.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s is the property of %s() and %s()", x.Name, found[0].Name, found[1].Name)
 			return types.InvalidType, true
 		}
 		if len(found) == 1 {
@@ -3747,7 +4108,7 @@ func (c *Checker) javaProperty(x *syntax.Member, rt types.Type) (types.Type, boo
 	if g := x.Getter; g.InProgress && !g.Resolved {
 		// The program's override whose return type is being inferred:
 		// override fun getFoo() = foo.
-		c.errorf(x.P, "type checking has run into a recursive problem; specify the return type of '%s'", g.Name)
+		c.errorf(x.P, "TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "type checking has run into a recursive problem; specify the return type of '%s'", g.Name)
 		return types.InvalidType, true
 	}
 	sub := c.memberSubst(rt, x.Getter.Owner)
@@ -4102,7 +4463,7 @@ func (c *Checker) javaCycle(st *syntax.SuperType) {
 		return cyclic == nil
 	})
 	if cyclic != nil {
-		c.errorf(st.Type.P, "there's a cycle in the inheritance hierarchy of '%s'", cyclic.DisplayName())
+		c.errorf(st.Type.P, "", "there's a cycle in the inheritance hierarchy of '%s'", cyclic.DisplayName())
 	}
 }
 
@@ -4115,7 +4476,7 @@ func (c *Checker) javaBoundCycle(ref *syntax.TypeRef, t types.Type) {
 	}
 	for _, p := range t.C.TypeParams {
 		if types.ParamCycle(p) {
-			c.errorf(ref.P, "the upper bounds of the type parameters of '%s' are a cycle", t.C.DisplayName())
+			c.errorf(ref.P, "", "the upper bounds of the type parameters of '%s' are a cycle", t.C.DisplayName())
 			return
 		}
 	}

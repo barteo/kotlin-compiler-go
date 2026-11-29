@@ -35,6 +35,12 @@ type anonCtx struct {
 	localCalls *[]localCall
 	staticCls  *types.ClassSym // the class whose static scope the code is in, outside a class
 	outer      *types.VarSym   // the enclosing class's this, if in a class
+	// loopsOutside is set for a class declared in a loop, which break
+	// and continue in its code can't leave.
+	loopsOutside bool
+	// outerSuspend is set for a class that a suspend function or lambda
+	// encloses.
+	outerSuspend bool
 }
 
 // inAnon makes the state of code in class cls, if it is an object
@@ -70,6 +76,7 @@ func (c *Checker) inAnon(cls *types.ClassSym) {
 	c.ctxs = append(ctx.ctxs[:len(ctx.ctxs):len(ctx.ctxs)], ownCtx...)
 	c.tparams = append(c.tparams[:len(c.tparams):len(c.tparams)], ctx.tparams...)
 	c.localCalls = ctx.localCalls
+	c.loopsOutside, c.outerSuspend = ctx.loopsOutside, ctx.outerSuspend
 }
 
 // ownProp reports whether the object expression, inner class or local
@@ -95,7 +102,7 @@ func (c *Checker) objectExpr(x *syntax.ObjectExpr) types.Type {
 	d := x.Decl
 	for _, m := range d.Members {
 		if sc, ok := m.(*syntax.SecondaryCtor); ok {
-			c.errorf(sc.P, "constructors are not allowed for objects")
+			c.errorf(sc.P, "CONSTRUCTOR_IN_OBJECT", "constructors are not allowed for objects")
 			return types.InvalidType
 		}
 	}
@@ -135,6 +142,10 @@ func (c *Checker) localClass(s *syntax.LocalClass) {
 		}
 		c.localClasses[sym] = localClassFrame{frame, depth}
 	})
+	// Its annotations are the statement's: classRules doesn't see them.
+	if a := c.findAnnotation(s.Annotations, "", "JvmRecord", "kotlin/jvm/JvmRecord"); a != nil && recordSuper(d) == nil {
+		c.jvmRecord(d, a)
+	}
 }
 
 // localClassFrame is a local class's capture frame, and the depth of the
@@ -161,16 +172,16 @@ func (c *Checker) localConstructed(cls *types.ClassSym) {
 // setup marks, with its capture frame, before the class is checked; or
 // nil if kc doesn't support it. what and whats name the class in errors.
 func (c *Checker) anonClass(d *syntax.ClassDecl, what, whats string, name func() string, setup func(*types.ClassSym, *syntax.Lambda)) *types.ClassSym {
-	if !c.localMembers(d, what) {
-		return nil
-	}
+	// A class Kotlin doesn't allow here is reported, and checked as the
+	// nested class it would be, as kotlinc checks it.
+	c.localMembers(d, what)
 	if (c.fn != nil && c.fn.Decl != nil && syntax.SourceInline(c.fn) != nil || c.inInlineFun && c.inlineAccessorBody()) && d.Local {
 		// Reported, with its functions, as kotlinc does; its code is
 		// still checked, which the error keeps from being generated.
-		c.errorf(d.P, "local classes are not yet supported in inline functions")
+		c.errorf(d.P, "NOT_YET_SUPPORTED_IN_INLINE", "local classes are not yet supported in inline functions")
 		for _, m := range d.Members {
 			if fd, ok := m.(*syntax.FunDecl); ok && !fd.Generated {
-				c.errorf(fd.P, "local functions are not yet supported in inline functions")
+				c.errorf(fd.P, "NOT_YET_SUPPORTED_IN_INLINE", "local functions are not yet supported in inline functions")
 			}
 		}
 	}
@@ -198,7 +209,8 @@ func (c *Checker) anonClass(d *syntax.ClassDecl, what, whats string, name func()
 	c.classFrames[frame] = d
 	depth := len(c.lambdas)
 	ctx := &anonCtx{scope: c.scope, lambdas: append(c.lambdas[:depth:depth], frame),
-		lrets: append(c.lrets[:len(c.lrets):len(c.lrets)], &lambdaResult{}), tparams: c.tparams, localCalls: c.localCalls}
+		lrets: append(c.lrets[:len(c.lrets):len(c.lrets)], &lambdaResult{}), tparams: c.tparams, localCalls: c.localCalls,
+		loopsOutside: c.loopsOutside || len(c.loops) > 0, outerSuspend: c.inCoroutine()}
 	if c.cls == nil {
 		ctx.staticCls = c.staticCls
 	}
@@ -250,7 +262,11 @@ func (c *Checker) anonClass(d *syntax.ClassDecl, what, whats string, name func()
 	for i := 0; i < len(c.classes); i++ {
 		for _, m := range c.classes[i].Members {
 			if m, ok := m.(*syntax.ClassDecl); ok {
-				c.localInner(m)
+				if m.Sym.Inner {
+					c.localInner(m)
+				} else {
+					c.localNested(m)
+				}
 				c.classes = append(c.classes, m)
 			}
 		}
@@ -265,7 +281,13 @@ func (c *Checker) anonClass(d *syntax.ClassDecl, what, whats string, name func()
 		c.resolveBounds(d.TypeParams)
 	}
 	c.tparams, c.lookupCls, c.noBoundChecks = savedT, savedL, savedChecks
+	// Cycles among the local classes, as findCycles finds the file's:
+	// open inner class A : C() { inner class Inner }; inner class C : A.Inner().
+	savedCyclic := c.cyclic
+	c.cyclic = nil
+	c.findCycles()
 	c.checkSupers()
+	c.cyclic = savedCyclic
 	c.genericThrowable(sym, ctx, d.P)
 	for _, d := range c.classes {
 		c.lookupCls = d.Sym
@@ -320,7 +342,7 @@ func (c *Checker) genericThrowable(sym *types.ClassSym, ctx *anonCtx, p syntax.P
 		return
 	}
 	if thr := c.u.ext.class("java/lang/Throwable"); thr != nil && sym.IsSubclassOf(thr) {
-		c.errorf(p, "inner class of generic class extending 'Throwable' is prohibited")
+		c.errorf(p, "INNER_CLASS_OF_GENERIC_THROWABLE_SUBCLASS", "inner class of generic class extending 'Throwable' is prohibited")
 	}
 }
 
@@ -336,15 +358,15 @@ func (c *Checker) localMembers(d *syntax.ClassDecl, what string) bool {
 		}
 		switch {
 		case m.Companion:
-			c.errorf(m.P, "modifier 'companion' is not applicable inside '%s'", what)
+			c.errorf(m.P, "WRONG_MODIFIER_CONTAINING_DECLARATION", "modifier 'companion' is not applicable inside '%s'", what)
 		case m.Object:
-			c.errorf(m.P, "named object '%s' cannot be local. Try to use an anonymous object instead", m.Name)
+			c.errorf(m.P, "LOCAL_OBJECT_NOT_ALLOWED", "named object '%s' cannot be local. Try to use an anonymous object instead", m.Name)
 		case m.Enum:
-			c.errorf(m.P, "modifier 'enum' is not applicable to 'local class'")
+			c.errorf(m.P, "WRONG_MODIFIER_TARGET", "modifier 'enum' is not applicable to 'local class'")
 		case m.Interface:
-			c.errorf(m.P, "'Interface' is prohibited here")
+			c.errorf(m.P, "NESTED_CLASS_NOT_ALLOWED", "'Interface' is prohibited here")
 		case !m.Inner:
-			c.errorf(m.P, "'Class' is prohibited here")
+			c.errorf(m.P, "NESTED_CLASS_NOT_ALLOWED", "'Class' is prohibited here")
 		default:
 			ok = c.localMembers(m, what) && ok
 			continue
@@ -363,7 +385,7 @@ func (c *Checker) localInner(d *syntax.ClassDecl) {
 	outer := d.Sym.Outer
 	oc := c.anon[outer]
 	depth := len(oc.lambdas)
-	ctx := &anonCtx{scope: oc.scope, lambdas: oc.lambdas, lrets: oc.lrets, tparams: oc.tparams, localCalls: oc.localCalls}
+	ctx := &anonCtx{scope: oc.scope, lambdas: oc.lambdas, lrets: oc.lrets, tparams: oc.tparams, localCalls: oc.localCalls, loopsOutside: oc.loopsOutside, outerSuspend: oc.outerSuspend}
 	for _, r := range oc.recvs {
 		if r.depth >= depth {
 			v := &types.VarSym{Name: r.sym.Name, Kind: types.Local, Type: r.sym.Type, OuterOf: d.OuterThis, OuterCls: outer}
@@ -376,6 +398,15 @@ func (c *Checker) localInner(d *syntax.ClassDecl) {
 	this.depth = depth
 	ctx.recvs = append(ctx.recvs, this)
 	c.anon[d.Sym] = ctx
+}
+
+// localNested makes the code of class d, a class Kotlin doesn't allow in
+// a local class or an object expression's class, and that is reported,
+// see the code around that class without its receivers, as kotlinc
+// checks it: class C { class D { fun c(): C = C() } } in a function.
+func (c *Checker) localNested(d *syntax.ClassDecl) {
+	oc := c.anon[d.Sym.Outer]
+	c.anon[d.Sym] = &anonCtx{scope: oc.scope, lambdas: oc.lambdas, lrets: oc.lrets, tparams: oc.tparams, localCalls: oc.localCalls, loopsOutside: oc.loopsOutside, outerSuspend: oc.outerSuspend}
 }
 
 // localName names a local class as kotlinc does: after the class or the

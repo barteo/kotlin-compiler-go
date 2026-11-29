@@ -31,7 +31,7 @@ func analyze(ctx context.Context, cfg Config, snaps []*psi.Snapshot) (*Result, e
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	res := &Result{facts: map[ElementID]*Fact{}}
+	res := &Result{}
 	for i, es := range errLists {
 		for _, e := range es {
 			res.diags = append(res.diags, diagnostic(snaps[i].Path(), e))
@@ -100,7 +100,7 @@ func diagnostic(path string, e *syntax.Error) Diagnostic {
 	if e.Feature != "" {
 		code = "unsupported:" + e.Feature
 	}
-	return Diagnostic{Path: path, Line: e.Pos.Line, Column: e.Pos.Col, Code: code, Message: e.Msg}
+	return Diagnostic{Path: path, Line: e.Pos.Line, Column: e.Pos.Col, Code: code, Severity: e.Severity.String(), Name: e.Name, Message: e.Msg}
 }
 
 // duplicateClasses reports two files with the same facade class, which
@@ -113,7 +113,7 @@ func duplicateClasses(files []*syntax.File) *Diagnostic {
 			continue
 		}
 		if prev, dup := classes[f.Class()]; dup {
-			return &Diagnostic{Path: f.Path, Line: 1, Column: 1, Code: "source_error",
+			return &Diagnostic{Path: f.Path, Line: 1, Column: 1, Code: "source_error", Severity: "error",
 				Message: fmt.Sprintf("duplicate JVM class name %s (also from %s)", f.Class(), prev)}
 		}
 		classes[f.Class()] = f.Path
@@ -123,7 +123,7 @@ func duplicateClasses(files []*syntax.File) *Diagnostic {
 	}
 	for name := range multifile {
 		if prev, dup := classes[name]; dup {
-			return &Diagnostic{Path: prev, Line: 1, Column: 1, Code: "source_error",
+			return &Diagnostic{Path: prev, Line: 1, Column: 1, Code: "source_error", Severity: "error",
 				Message: fmt.Sprintf("duplicate JVM class name %s (also a multi-file class)", name)}
 		}
 	}
@@ -139,6 +139,9 @@ func newRecorder() *recorder {
 // recorder keeps what the checker reports, the last report of each node.
 type recorder struct {
 	mu sync.Mutex
+	// lookups are the names each file looked up (check.LookupRecorder),
+	// for a Session's incremental updates.
+	lookups map[*syntax.File][]lookup
 	// overridden returns the functions a method overrides, directly.
 	overridden  func(*types.FunSym) []*types.FunSym
 	when        map[*syntax.When]whenReport
@@ -231,7 +234,9 @@ type builder struct {
 	provs []*lower.Provenance
 	rec   *recorder
 	where map[any]ElementID // AST nodes' psi nodes
-	cv    converter
+	// snapAt are the snapshots by ID.
+	snapAt map[psi.SnapshotID]*psi.Snapshot
+	cv     converter
 
 	// names are the fully qualified names of the functions the checker
 	// makes up for the standard library's preconditions.
@@ -244,6 +249,16 @@ type builder struct {
 
 	symIDs map[any]uint32
 	syms   []any // *types.VarSym, *types.FunSym or *types.ClassSym, by ID-1
+
+	// facts are the facts found, by element, which build sorts into the
+	// Result's files.
+	facts map[ElementID]*Fact
+	// broken, if it isn't nil, says whose facts the Result leaves out:
+	// the files an incremental update keeps the facts of.
+	broken []bool
+
+	// probe is the completion's, if one is asked for.
+	probe *check.Probe
 
 	// negatedAt are the PREFIX_EXPRESSIONs of literals folded from them:
 	// -1 is the literal's statement.
@@ -270,9 +285,13 @@ type builder struct {
 }
 
 func newBuilder(res *Result, snaps []*psi.Snapshot, files []*syntax.File, provs []*lower.Provenance, rec *recorder) *builder {
-	b := &builder{res: res, snaps: snaps, files: files, provs: provs, rec: rec,
+	b := &builder{res: res, snaps: snaps, files: files, provs: provs, rec: rec, facts: map[ElementID]*Fact{},
 		where: map[any]ElementID{}, names: map[*types.FunSym]string{}, symIDs: map[any]uint32{}, receivers: map[*types.VarSym]ElementID{}, varDecls: map[*types.VarSym]ElementID{}, getterProps: map[*syntax.FunDecl]*types.VarSym{}, libProps: map[*types.FunSym]*types.VarSym{}, classAt: map[ElementID]*types.ClassSym{}, negatedAt: map[*syntax.IntLit]ElementID{}, pkgAnnots: map[string][]string{}}
-	b.cv = converter{decl: b.decl, supers: map[*types.ClassSym][]string{}}
+	b.cv = converter{decl: b.decl, supers: map[*types.ClassSym][]string{}, types: newTypeTable()}
+	b.snapAt = make(map[psi.SnapshotID]*psi.Snapshot, len(snaps))
+	for _, s := range snaps {
+		b.snapAt[s.ID()] = s
+	}
 	return b
 }
 
@@ -301,8 +320,20 @@ func rank(n any) int {
 
 func (b *builder) build() {
 	entries := make([][]entry, len(b.snaps))
+	var classes []*types.ClassSym // the classes of the files left out
 	for i, p := range b.provs {
 		sid := b.snaps[i].ID()
+		if b.isBroken(i) {
+			// Only where its declarations are, which the facts name, and
+			// its classes, which the symbols have as the others' do.
+			p.Each(func(n any, id psi.NodeID) {
+				b.where[n] = ElementID{sid, id}
+				if d, ok := n.(*syntax.ClassDecl); ok && d.Sym != nil {
+					classes = append(classes, d.Sym)
+				}
+			})
+			continue
+		}
 		p.Each(func(n any, id psi.NodeID) {
 			b.where[n] = ElementID{sid, id}
 			entries[i] = append(entries[i], entry{n, id, rank(n)})
@@ -353,35 +384,49 @@ func (b *builder) build() {
 	for _, f := range b.later {
 		f()
 	}
+	for _, c := range classes {
+		b.sym(c)
+	}
 	b.packages(entries)
 	b.negated()
 	b.usedAsExpression()
 	b.wrappers()
 	b.unreachable()
 	b.annotations()
+	if b.probe != nil {
+		b.res.completion = b.completion(b.probe)
+	}
 	b.symbols()
 
-	for id := range b.res.facts {
-		b.res.order = append(b.res.order, id)
-	}
+	// The facts by file, in node order, but the broken files', stored.
+	byFile := make([][]*Fact, len(b.snaps))
 	index := map[psi.SnapshotID]int{}
 	for i, s := range b.snaps {
 		index[s.ID()] = i
 	}
-	slices.SortFunc(b.res.order, func(a, c ElementID) int {
-		if r := cmp.Compare(index[a.Snapshot], index[c.Snapshot]); r != 0 {
-			return r
+	for el, f := range b.facts {
+		if i, ok := index[el.Snapshot]; ok && !b.isBroken(i) {
+			byFile[i] = append(byFile[i], f)
 		}
-		return cmp.Compare(a.Node, c.Node)
-	})
+	}
+	st := newStore(b.cv.types)
+	files := make([]fileFacts, len(b.snaps))
+	for i, fs := range byFile {
+		slices.SortFunc(fs, func(a, c *Fact) int { return cmp.Compare(a.Element.Node, c.Element.Node) })
+		files[i] = st.freezeFile(b.snaps[i].ID(), fs)
+	}
+	b.res.setFiles(b.snaps, files)
 }
+
+// isBroken reports whether the Result leaves out the ith file's facts.
+func (b *builder) isBroken(i int) bool { return b.broken != nil && b.broken[i] }
 
 // fact returns the fact of el, adding it.
 func (b *builder) fact(el ElementID) *Fact {
-	f := b.res.facts[el]
+	f := b.facts[el]
 	if f == nil {
 		f = &Fact{Element: el}
-		b.res.facts[el] = f
+		b.facts[el] = f
 	}
 	return f
 }
@@ -398,10 +443,8 @@ func (b *builder) decl(d any) *ElementID {
 }
 
 func (b *builder) node(el ElementID) psi.NodeRef {
-	for _, s := range b.snaps {
-		if s.ID() == el.Snapshot {
-			return s.Node(el.Node)
-		}
+	if s := b.snapAt[el.Snapshot]; s != nil {
+		return s.Node(el.Node)
 	}
 	return psi.NodeRef{}
 }
@@ -520,6 +563,9 @@ func merge(f *Fact, src Fact) {
 	if f.LambdaParameters == nil {
 		f.LambdaParameters, f.ImplicitParameter = src.LambdaParameters, src.ImplicitParameter
 	}
+	if f.LambdaReceiver == nil {
+		f.LambdaReceiver = src.LambdaReceiver
+	}
 	if f.ReturnTarget == nil {
 		f.ReturnTarget = src.ReturnTarget
 	}
@@ -582,7 +628,7 @@ func (b *builder) typeRef(r *syntax.TypeRef, t types.Type) {
 			break
 		}
 		if k == "TYPE_REFERENCE" {
-			b.set(ElementID{Snapshot: el.Snapshot, Node: n.ID()}, Fact{Role: "type", Type: copyType(ct), ImportableName: f.ImportableName})
+			b.set(ElementID{Snapshot: el.Snapshot, Node: n.ID()}, Fact{Role: "type", Type: ct, ImportableName: f.ImportableName})
 			break
 		}
 	}
@@ -875,6 +921,7 @@ func (b *builder) expr(x syntax.Expr, el ElementID) {
 		}
 		if x.Recv != nil {
 			b.receivers[x.Recv] = el
+			f.LambdaReceiver = b.cv.typ(x.Recv.Type)
 		}
 		switch {
 		case x.Ref != nil:
@@ -1241,7 +1288,8 @@ func (b *builder) callExpr(x *syntax.Call, el ElementID, f *Fact) {
 	if !ok || fe == el {
 		return
 	}
-	cf := Fact{Role: "reference", Symbol: s, Call: copyCall(f.Call), Builtin: f.Builtin, ImplicitReceiver: copyID(f.ImplicitReceiver)}
+	// The call is shared: no fact's call changes once it is set.
+	cf := Fact{Role: "reference", Symbol: s, Call: f.Call, Builtin: f.Builtin, ImplicitReceiver: f.ImplicitReceiver}
 	if x.Sym != nil {
 		cf.Deprecated = deprecated(symDeprecation(x.Sym))
 	}
@@ -1423,17 +1471,20 @@ var textExtensions = map[types.Builtin]struct{ name, recv string }{
 // literals' facts, as calls of unaryMinus on the literals' values.
 func (b *builder) negated() {
 	for i, p := range b.provs {
+		if b.isBroken(i) {
+			continue
+		}
 		sid := b.snaps[i].ID()
 		p.Negated(func(id psi.NodeID, lit *syntax.IntLit) {
 			el, ok := b.where[lit]
 			if !ok {
 				return
 			}
-			src, ok := b.res.facts[el]
+			src, ok := b.facts[el]
 			if !ok || src.Type == nil {
 				return
 			}
-			cp := copyFact(*src)
+			cp := *src // what it points to is shared: it doesn't change once set
 			cp.Element = ElementID{sid, id}
 			b.negatedAt[lit] = cp.Element
 			// -128 as a Byte is still Int.unaryMinus of 128.
@@ -1980,7 +2031,7 @@ func (b *builder) usedAsExpression() {
 			reported[ElementID{el.Snapshot, t.ID()}] = used
 		}
 	}
-	for el, f := range b.res.facts {
+	for el, f := range b.facts {
 		if f.Role != "expression" && f.Role != "reference" {
 			continue
 		}
@@ -1997,7 +2048,10 @@ func (b *builder) usedAsExpression() {
 // wrappers gives wrappers their inner expressions' facts, innermost
 // first.
 func (b *builder) wrappers() {
-	for _, s := range b.snaps {
+	for i, s := range b.snaps {
+		if b.isBroken(i) {
+			continue
+		}
 		for id := psi.NodeID(s.NodeCount()); id >= 1; id-- {
 			n := s.Node(id)
 			if !isWrapper(n.NumericKind()) {
@@ -2007,12 +2061,12 @@ func (b *builder) wrappers() {
 			if !in.Valid() {
 				continue
 			}
-			src, ok := b.res.facts[ElementID{s.ID(), in.ID()}]
+			src, ok := b.facts[ElementID{s.ID(), in.ID()}]
 			if !ok {
 				continue
 			}
 			el := ElementID{s.ID(), id}
-			cp := copyFact(*src)
+			cp := *src // what it points to is shared: it doesn't change once set
 			cp.Element = el
 			merge(b.fact(el), cp)
 		}
@@ -2037,6 +2091,9 @@ func (b *builder) unreachable() {
 // the USER_TYPE and TYPE_REFERENCE of each entry's CONSTRUCTOR_CALLEE.
 func (b *builder) annotations() {
 	for i, f := range b.files {
+		if b.isBroken(i) {
+			continue
+		}
 		for at, cls := range b.rec.annots[f] {
 			id := b.provs[i].Annotation(at)
 			if id == 0 {
@@ -2063,7 +2120,7 @@ func (b *builder) annotations() {
 			}
 			b.set(ElementID{sid, ref.ID()}, Fact{Role: "type", Type: ct})
 			if u := ref.ChildKind(psi.KindUSER_TYPE); u.Valid() {
-				b.set(ElementID{sid, u.ID()}, Fact{Role: "type", Type: copyType(ct), Deprecated: deprecated(classDeprecation(cls))})
+				b.set(ElementID{sid, u.ID()}, Fact{Role: "type", Type: ct, Deprecated: deprecated(classDeprecation(cls))})
 			}
 		}
 	}
@@ -2305,7 +2362,7 @@ func (b *builder) suspendCall(l *syntax.Lambda, el ElementID) {
 	call := ElementID{el.Snapshot, n.ID()}
 	b.set(call, Fact{Role: "expression", Type: t, Call: c, Builtin: c.Name})
 	if callee := n.ChildKind(psi.KindREFERENCE_EXPRESSION); callee.Valid() {
-		b.set(ElementID{el.Snapshot, callee.ID()}, Fact{Role: "reference", Call: copyCall(c), Builtin: c.Name, ImportableName: c.Name})
+		b.set(ElementID{el.Snapshot, callee.ID()}, Fact{Role: "reference", Call: c, Builtin: c.Name, ImportableName: c.Name})
 	}
 }
 

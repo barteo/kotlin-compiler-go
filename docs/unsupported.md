@@ -76,7 +76,6 @@ own tests.
   - Those of types and type arguments:
     `MUTABLE_PROPERTY_WITH_CAPTURED_TYPE`,
     `TYPE_ARGUMENTS_NOT_ALLOWED_WARNING`,
-    `TYPE_ARGUMENTS_NOT_ALLOWED_IN_PACKAGE_QUALIFIER_WARNING`,
     `EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS_WARNING`,
     `CONFLICTING_PROJECTION_IN_CALLABLE_REFERENCE_WARNING`,
     `LOCAL_VARIABLE_WITH_TYPE_PARAMETERS_WARNING`,
@@ -106,14 +105,21 @@ own tests.
     `RETURN_VALUE_NOT_USED_COERCION` and
     `OVERRIDING_IGNORABLE_WITH_MUST_USE`.
 
-  Of a program with a syntax error, which `kc` checks without the
-  statements and declarations that have the errors, only the warnings
-  that what is left out can't be the reason for are reported: those
-  judged by the syntax and modifiers of what is kept, by the types of a
-  declaration's header, or by two declarations that are both kept, such
-  as `REDUNDANT_MODIFIER` and `FINAL_UPPER_BOUND`; not those of what
-  isn't used or reached, of an expression's type, of what a name
-  resolves to, or of overrides. `kotlinc`'s command line prints no
+  Of a program with a syntax error, `kc` checks what `kotlinc`'s FIR
+  keeps of the broken code, but leaves out the statements and
+  declarations it can't lower. Where it left something out, only the
+  warnings that what is left out can't be the reason for are reported:
+  those judged by the syntax and modifiers of what is kept, by literals
+  alone, by the types of a declaration's header, or by two declarations
+  that are both kept, such as `REDUNDANT_MODIFIER`, `FINAL_UPPER_BOUND`
+  and a `USELESS_IS_CHECK` of a literal; not those of what isn't used or
+  reached, of an expression's type, of what a name resolves to, or of
+  overrides. That is so in the whole module if it left out a
+  declaration, or code other declarations see (an inline function's
+  body, a contract, an expression body or initializer whose type is
+  inferred); else only in the outermost declarations whose bodies lost
+  statements, with a class's whole body for an `init` block. The other
+  warnings are all reported. `kotlinc`'s command line prints no
   warnings at all with an error.
 
   These are reported only in part:
@@ -175,12 +181,10 @@ own tests.
   - `INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING` and
     `INFERRED_TYPE_VARIABLE_INTO_POSSIBLE_EMPTY_INTERSECTION` of a call's
     type argument that `kc` infers as an intersection, or that only
-    upper constraints and its declared bounds give, and of a delegated
-    property's `getValue`; not of a callable reference's vararg
-    adaptation or a lambda's last expression after a bare `return`.
-  - `ERROR_SUPPRESSION`, reported, as `kotlinc` 2.4.21 does, for every
-    error name in a `@Suppress`, but not in one on a type or a
-    supertype.
+    upper constraints and its declared bounds give, of a delegated
+    property's `getValue`, and of a lambda's last call after a bare
+    `return`, with Unit; not of a callable reference's vararg
+    adaptation.
   - `DSL_MARKER_APPLIED_TO_WRONG_TARGET` not on a lambda.
   - `REDUNDANT_EXPLICIT_BACKING_FIELD` not of a field the property
     can't have.
@@ -196,8 +200,8 @@ own tests.
     constructors whose `this(...)` calls loop.
   - `WRONG_NUMBER_OF_TYPE_ARGUMENTS_WARNING` and
     `WRONG_NUMBER_OF_TYPE_ARGUMENTS_IN_LOCAL_CLASS_IN_LHS_WARNING` not
-    through a typealias, nor of an inner class of a generic nested
-    class, nor of a local class inside a generic class.
+    through a typealias, nor of the inner classes of a local class that
+    captures a class's type parameters.
   - `ILLEGAL_TYPE_ARGUMENT_FOR_VARARG_PARAMETER_WARNING` not of a
     constructor call.
   - `CONTEXTUAL_OVERLOAD_SHADOWED` not where a platform type or a type
@@ -271,13 +275,11 @@ own tests.
 - A captured `var` is smart cast as in K2: not where a lambda or local
   function that may run later assigns it, nor where the outermost lambda
   entered since its declaration holds an assignment that isn't checked
-  yet or assigns another type. In a loop, `kc` is stricter: any
-  assignment in a lambda the loop holds counts, `x++` among them,
-  whatever type it assigns.
-- Two private classes or typealiases of one name in different files of
-  a package aren't reported as a `CLASSIFIER_REDECLARATION`, and each
-  file's uses resolve to its own, where K2 resolves them to the first
-  file's and reports them as invisible.
+  yet or assigns another type, nor where an assignment that may run
+  while the lambda does, in a loop around it among them, does; `x++` and
+  `x--` aren't assignments there. A lambda that may run more than once
+  is a loop: it drops the smart casts of the vars it assigns with `=` at
+  its start.
 - Two classes of one name on the class path, from different modules,
   are one class, the first, as in K2. A type in the other module's class
   files with another number of type arguments is a type of neither, so
@@ -354,6 +356,10 @@ methods, and `require`, `check`, `error` and `TODO` (which throws an
 `toTypedArray()` and `String.trim()` need the standard library. Use the
 Java classes directly for the rest. Also:
 
+- Unsigned literals (`1u`) are an error, as with `kotlinc`
+  (`UNSIGNED_LITERAL_WITHOUT_DECLARATIONS_ON_CLASSPATH`): the unsigned
+  types are the standard library's.
+
 - Ranges work only in `for` loops and `in` checks; they aren't values
   (`val r = 1..10` needs `IntRange`).
 - `X::class` isn't a `KClass`; `X::class.java` works.
@@ -369,6 +375,11 @@ Java classes directly for the rest. Also:
   class, can't be inlined. A call of one with reified type parameters,
   or of an inline-only one, is reported; another is called as a
   function instead, and its lambdas can't return from the caller.
+  `kotlinc` 2.x never writes such a call in an inline function: it
+  compiles a lambda there to a class, even with `-Xlambdas=indy`, and
+  `kc` copies that class as it inlines. Only libraries built by older
+  `kotlinc` versions with `-Xlambdas=indy` or `-Xsam-conversions=indy`,
+  or by other compilers, have them.
 - An inline function of a class file built for a higher JVM target
   than `-jvm-target` (default 1.8), such as one `kotlinc` compiled for
   JVM 9 and later with `StringConcatFactory` string templates, is an
@@ -546,7 +557,13 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   captures a projection of an argument is inferred as that projection,
   so a parameter of the argument's own or a supertype's type takes it
   (`Future<F>` for a `CompletableFuture<*>`), and a reified one is an
-  error. A member's parameter whose type holds a projected argument
+  error. As in K2, a call's arguments can't give such a variable a
+  second capture, or a type below it other than `Nothing`: `cp(x, y)`
+  for `fun <T> cp(a: MutableList<T>, b: MutableList<T>)` and two
+  `MutableList<out Number>`s, or `foo(m)` for a `Map<*, *>` passed for
+  a `Map<T, T>`, is an error; but only where the projections are the
+  arguments' own type arguments, not those of a receiver or nested
+  deeper in a parameter's type. A member's parameter whose type holds a projected argument
   takes `Nothing` there, except a lambda's function type (see below);
   a function value passed for it can't return the capture, and a
   member's type parameter, explicit or inferred, is checked against a
@@ -597,7 +614,10 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `contains`, `remove`, `containsAll`, `removeAll`, `retainAll`,
   `indexOf`, `lastIndexOf`, and a map's `containsKey`, `containsValue`,
   `get`, `getOrDefault` and both `remove`s; others keep Java's, though
-  named arguments take Kotlin's parameter names.
+  named arguments take Kotlin's parameter names. Only the collection
+  class's own methods are mapped: one it inherits from a superclass
+  that isn't a collection, as `remove(Object)` of
+  `class A extends AImpl implements List<String>`, keeps Java's.
 - K2's predefined nullability of JDK members is applied to the members
   of the classes it names, not to their overrides in other classes:
   `Map`'s `compute` takes a function that may return null, `HashMap`'s
@@ -650,6 +670,13 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 - Without an expected type, a reference to a generic function whose
   type parameters its receiver's type doesn't give (`Box<Int>::first`
   for `fun <T> Box<T>.first()` is fine) is an error.
+- A value of an error type has members without errors where K2
+  reports some of them unresolved: an element of an array of such a
+  type, or a property whose delegate has no `getValue`. (The members
+  of such a value smart-cast to non-null, of a variable whose written
+  type doesn't resolve or names only classes deprecated with level
+  `HIDDEN`, several of them, or of an inner class constructed without
+  an outer instance, are reported, but not `Any`'s.)
 - Where annotations are written isn't checked for Java annotations
   without `@Target` or from Java sources, nor whether they repeat on a
   property or with a use-site target, nor, for any annotation, for

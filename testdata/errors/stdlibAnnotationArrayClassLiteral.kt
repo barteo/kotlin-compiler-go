@@ -7,7 +7,7 @@ fun ok() {}
 
 inline val <reified T> T.test
     get() = @AnnArray(arrayOf( // ERROR only 'const val' can be used in constant expressions
-        T::class, // ERROR annotation argument must be a compile-time constant
-        Array<T>::class, // ERROR annotation argument must be a compile-time constant
-        Array<Array<T>>::class // ERROR annotation argument must be a compile-time constant
+        T::class, // ERROR type parameter in class literal is deprecated
+        Array<T>::class, // ERROR type parameter in class literal is deprecated
+        Array<Array<T>>::class // ERROR type parameter in class literal is deprecated
     )) object {}

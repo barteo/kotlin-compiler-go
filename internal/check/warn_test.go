@@ -74,6 +74,23 @@ typealias NA<T> = Num<T>
 fun f(x: NL<Any>) {}
 val direct = NA<Any>()
 val nested = NL<Any>()`, []string{"6:error", "7:error", "7:error", "8:UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_DEPRECATION_WARNING"}},
+		{"cast in an argument of a call on a nested implicit receiver", `
+class Q
+class R { fun take(x: Int) {} }
+fun f(a: Q, e: Any, i: Int) {
+    with(a) { with(R()) { take(e as Int); e.inc(); take(i as Int) } }
+}`, []string{"5:USELESS_CAST"}},
+		{"cast of a value a val safe-casts and isn't null", `
+interface S { val foo: Int }
+fun g(a: Any?): Int {
+    val c = a as? S
+    if (c != null) {
+        println(a as S)
+        val x = a as S
+        return a.foo + x.foo
+    }
+    return 0
+}`, []string{"6:USELESS_CAST", "7:USELESS_CAST"}},
 		{"blank trimMargin prefix in an annotation", `
 annotation class Ann(val s: String)
 @Ann("".trimMargin(" ")) val a = 1`, []string{"3:TRIM_MARGIN_BLANK_PREFIX", "3:error"}},
@@ -204,7 +221,13 @@ class K { tailrec fun Int.t6(): Int = (this - 1).t6() }
 @Suppress("x")
 tailrec
 fun t7(n: Int) {}
-`, []string{"3:NO_TAIL_CALLS_FOUND", "4:NON_TAIL_RECURSIVE_CALL", "4:NO_TAIL_CALLS_FOUND", "5:NON_TAIL_RECURSIVE_CALL", "5:NO_TAIL_CALLS_FOUND", "8:NO_TAIL_CALLS_FOUND"}},
+val t8 = tailrec fun() {}
+fun t9() {
+    tailrec fun() {}
+    fun() {}
+}
+`, []string{"10:NO_TAIL_CALLS_FOUND", "12:NO_TAIL_CALLS_FOUND", "12:UNUSED_EXPRESSION", "13:UNUSED_EXPRESSION",
+			"3:NO_TAIL_CALLS_FOUND", "4:NON_TAIL_RECURSIVE_CALL", "4:NO_TAIL_CALLS_FOUND", "5:NON_TAIL_RECURSIVE_CALL", "5:NO_TAIL_CALLS_FOUND", "8:NO_TAIL_CALLS_FOUND"}},
 		{"useless cast", `
 fun <T> g(): T = TODO()
 fun f(s: String, a: Any) {
@@ -300,6 +323,21 @@ fun <T> h(a: Any, t: T?) {
 `)
 	want := "10:UNCHECKED_CAST,11:UNCHECKED_CAST,15:UNCHECKED_CAST,16:UNCHECKED_CAST,2:UNCHECKED_CAST,3:UNCHECKED_CAST,4:UNCHECKED_CAST,9:UNCHECKED_CAST"
 	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
+func TestWarningsUncheckedCastFixedSupertypeArg(t *testing.T) {
+	// KTest's K doesn't follow from KI<String>: KTest<K> : KI<String>.
+	got := checkWarnings(t, `interface KI<K>
+interface KTest<K> : KI<String>
+interface KSame<K> : KI<K>
+fun m(z: KI<String>) {
+    z as KTest<Int>
+    z as KSame<String>
+}
+`)
+	if want := "5:UNCHECKED_CAST"; strings.Join(got, ",") != want {
 		t.Errorf("got %v, want %s", got, want)
 	}
 }
@@ -1012,4 +1050,17 @@ fun b%d() {
 	if len(got) != 16 {
 		t.Errorf("OPT_IN_WITHOUT_ARGUMENTS in %d files, want 16: %v", len(got), got)
 	}
+}
+
+// TestWarningsWhenGuards checks the warnings of the checks after guarded
+// when branches against kotlinc's, which testdata/whenguard.kt records.
+func TestWarningsWhenGuards(t *testing.T) {
+	checkReference(t, "testdata/whenguard.kt", Options{Warnings: true})
+}
+
+// TestWarningsLHSPackage checks the warnings of the type arguments of
+// package qualifiers on class literals' left sides against kotlinc's,
+// which testdata/lhspackage.kt records.
+func TestWarningsLHSPackage(t *testing.T) {
+	checkReference(t, "testdata/lhspackage.kt", Options{Warnings: true})
 }

@@ -44,6 +44,13 @@ func (c *Checker) localAnnotations(as []syntax.Annotation, site annotSite) {
 	}
 	n := len(c.errs)
 	c.checkAnnotations(as, c.cls, site, true)
+	c.dropRepeatedErrors(n)
+}
+
+// dropRepeatedErrors drops the errors reported since there were n that
+// were reported before, as by an earlier check of the same local code,
+// which a lambda's is when it is checked again.
+func (c *Checker) dropRepeatedErrors(n int) {
 	if len(c.errs) == n {
 		return
 	}
@@ -151,9 +158,9 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 			// Unlike a call, an annotation entry doesn't infer its
 			// type arguments; a typealias may give them.
 			if len(ps) == 0 {
-				c.errorf(a.P, "no type arguments expected for annotation class %s", cls.DisplayName())
+				c.errorf(a.P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "no type arguments expected for annotation class %s", cls.DisplayName())
 			} else {
-				c.errorf(a.P, "%s expected for annotation class %s%s", countArgs(len(ps)), cls.DisplayName(), types.TypeParamsString(ps))
+				c.errorf(a.P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for annotation class %s%s", countArgs(len(ps)), cls.DisplayName(), types.TypeParamsString(ps))
 			}
 		} else if c.u.rec != nil {
 			// The type arguments, @A<String>, are only reported: a
@@ -195,7 +202,7 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 			arg := &a.Args[j]
 			elems, array, err := syntax.ParseAnnotationArg(c.file.Path, arg)
 			if err != nil {
-				c.errorf(err.Pos, "%s", err.Msg)
+				c.errorf(err.Pos, "SYNTAX", "%s", err.Msg)
 				ok = false
 				continue
 			}
@@ -394,7 +401,7 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 		case arg.name != "":
 			j = slices.IndexFunc(params, func(v *types.VarSym) bool { return v.Name == arg.name })
 			if j < 0 {
-				c.errorf(arg.pos, "cannot find a parameter with this name: %s", arg.name)
+				c.errorf(arg.pos, "NAMED_PARAMETER_NOT_FOUND", "cannot find a parameter with this name: %s", arg.name)
 				ok = false
 				continue
 			}
@@ -409,7 +416,7 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 				next++
 			}
 		default:
-			c.errorf(arg.pos, "too many arguments for annotation %s", cls.Name)
+			c.errorf(arg.pos, "TOO_MANY_ARGUMENTS", "too many arguments for annotation %s", cls.Name)
 			ok = false
 			continue
 		}
@@ -423,7 +430,7 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 				// No arguments for a vararg parameter: kotlinc writes [].
 				values = append(values, syntax.AnnotationValue{Name: v.Name, Type: v.Type, Array: true, Omitted: true})
 			case !v.Default && (cls.Annotation || javaAnnotation(cls) || cls.External && cls.FromKotlin && cls.AnnotationParams != nil):
-				c.errorf(p, "no value passed for parameter '%s'", v.Name)
+				c.errorf(p, "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", v.Name)
 				ok = false
 			}
 			continue
@@ -449,16 +456,17 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 			if v.Vararg && arg.name == "" && arg.array && val.Array {
 				// [a, b] in a vararg's place is one element, an array:
 				// @A([""]) of vararg s: String, unlike @A(*[""]).
-				c.errorf(arg.pos, "argument type mismatch: actual type is %s but %s was expected", types.ArrayOf(elem), elem)
+				c.errorf(arg.pos, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is %s but %s was expected", types.ArrayOf(elem), elem)
 				ok = false
 				continue
 			}
 			if sp, spread := firstSpread(elems); spread && !v.Vararg {
-				c.errorf(sp.P, "the spread operator (*foo) can only be applied in a vararg position")
+				c.errorf(sp.P, "NON_VARARG_SPREAD", "the spread operator (*foo) can only be applied in a vararg position")
 				ok = false
 				continue
 			}
-			var array syntax.Pos // that of arrayOf(a, b) or [a, b], whose elements these are
+			var namedSingle syntax.Expr // v = x, for a vararg v
+			var array syntax.Pos        // that of arrayOf(a, b) or [a, b], whose elements these are
 			if arg.array && !v.Vararg && val.Array {
 				array = arg.pos
 			}
@@ -469,16 +477,18 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 					array = elems[0].Pos()
 					if got := arrayFactoryType(elems[0]); got.K != types.Invalid && got.C != t.C && t.K != types.Invalid {
 						// intArrayOf() for a vararg of Strings
-						c.errorf(elems[0].Pos(), "argument type mismatch: actual type is %s but %s was expected", got, t)
+						c.errorf(elems[0].Pos(), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is %s but %s was expected", got, t)
 						ok = false
 						continue
 					}
 					elems = inner
 				} else if _, spread := elems[0].(*syntax.Spread); !spread {
 					if v.Vararg {
-						c.errorf(elems[0].Pos(), "assigning single elements to varargs in named form is prohibited")
+						// Unless it is an array, which isn't constant
+						// (namedSingle), K2 reports both.
+						namedSingle = elems[0]
 					} else {
-						c.errorf(elems[0].Pos(), "argument type mismatch: a single value is passed, but %s was expected", t)
+						c.errorf(elems[0].Pos(), "ANNOTATION_ARGUMENT_MUST_BE_CONST", "argument type mismatch: a single value is passed, but %s was expected", t)
 					}
 					ok = false
 				}
@@ -489,11 +499,40 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 			nonConst := false
 			for _, x := range elems {
 				n := len(c.errs)
-				e, eok := c.annotationElem(x, elem)
+				var e syntax.AnnotationElem
+				var eok bool
+				if sp, spread := x.(*syntax.Spread); spread {
+					// *a, of an array a that isn't arrayOf(…): an array,
+					// not an element, which isn't constant.
+					e, eok = c.annotationElem(sp.X, t)
+				} else {
+					e, eok = c.annotationElem(x, elem)
+				}
+				if x == namedSingle {
+					mismatch, others := false, false
+					for _, err := range c.errs[n:] {
+						switch {
+						case err.Name == "ARGUMENT_TYPE_MISMATCH" && err.Pos == x.Pos():
+							mismatch = true
+						case err.Msg != nonConstArgMsg && !nonConstArgNames[err.Name]:
+							others = true
+						}
+					}
+					if xt := x.Type(); xt.K == types.Class && xt.C.Array && c.subtype(xt, t) && mismatch && !others {
+						// v = a, of an array a: it isn't constant.
+						c.errs = c.errs[:n]
+						name, msg := nonConstArgError(x)
+						c.errorf(x.Pos(), name, "%s", msg)
+					} else {
+						c.errorf(x.Pos(), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: a single value is passed, but %s was expected", t)
+						c.errorf(x.Pos(), "ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_ANNOTATION_ERROR", "assigning single elements to varargs in named form is prohibited")
+					}
+					eok = false
+				}
 				ok = ok && eok
 				val.Elems = append(val.Elems, e)
 				for _, err := range c.errs[n:] {
-					if err.Msg == nonConstArgMsg {
+					if err.Msg == nonConstArgMsg || nonConstArgNames[err.Name] {
 						// Of KClasses, only a class literal's, T::class,
 						// not ""::class or a val's, which kotlinc
 						// reports as not being class literals.
@@ -505,7 +544,7 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 			}
 			if nonConst && array.Line > 0 {
 				// As kotlinc, the array isn't constant either.
-				c.errorf(array, "only 'const val' can be used in constant expressions")
+				c.errorf(array, "NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "only 'const val' can be used in constant expressions")
 			}
 			if ok && arg.array && targs != nil && !v.Vararg && val.Array {
 				ok = c.literalAnnotations(cls, targs, v.Type, elems, arg.pos)
@@ -609,7 +648,7 @@ func (c *Checker) literalAnnotations(cls *types.ClassSym, targs []*syntax.TypeAr
 		elem = c.lub(elem, t)
 	}
 	got := types.GenericType(want.C, []types.Arg{{V: types.Inv, T: elem}})
-	c.errorf(pos, "argument type mismatch: actual type is %s but %s was expected", got, want)
+	c.errorf(pos, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is %s but %s was expected", got, want)
 	return false
 }
 
@@ -689,7 +728,7 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 		if t.C.Retention != types.NoRetention {
 			call, ok := x.(*syntax.Call)
 			if !ok {
-				c.errorf(x.Pos(), "an annotation argument must be an annotation: %s", t)
+				c.errorf(x.Pos(), "ANNOTATION_ARGUMENT_MUST_BE_CONST", "an annotation argument must be an annotation: %s", t)
 				return syntax.AnnotationElem{}, false
 			}
 			args := make([]annotArg, len(call.Args))
@@ -700,6 +739,24 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 				}
 			}
 			values, ok := c.annotationValues(t.C, nil, args, call.Pos())
+			if ok && len(call.TypeArgs) > 0 && t.A != nil && len(call.TypeArgs) == len(t.C.TypeParams) && len(t.A.List) == len(call.TypeArgs) {
+				// Its explicit type arguments, which an annotation call
+				// doesn't infer: Test2<String, C<String>>(…) for a
+				// Test2<Int, C<Int>>.
+				targs := make([]types.Arg, len(call.TypeArgs))
+				for i, ta := range call.TypeArgs {
+					if ta.Type == nil || ta.Underscore {
+						targs = nil
+						break
+					}
+					targs[i] = types.Arg{V: ta.Variance, T: c.resolveType(ta.Type)}
+				}
+				if targs != nil {
+					n := len(c.errs)
+					c.assignable(types.GenericType(t.C, targs), t, call.Pos(), "ARGUMENT_TYPE_MISMATCH")
+					ok = len(c.errs) == n
+				}
+			}
 			nested := &syntax.Annotation{P: call.Pos(), Class: t.C, Values: values}
 			if rec := c.u.rec; rec != nil {
 				rec.Annotation(c.file, nested, t.C)
@@ -708,7 +765,16 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 		}
 	}
 	before := len(c.errs)
-	c.assignable(c.value(x, t), t, x.Pos())
+	vt := c.value(x, t)
+	// An error inside x, after its start, hides its constness, but not
+	// one of a class literal's class.
+	inner := false
+	if _, lit := x.(*syntax.ClassLit); !lit {
+		for _, e := range c.errs[before:] {
+			inner = inner || e.Pos != syntax.StartPos(x)
+		}
+	}
+	c.assignable(vt, t, x.Pos(), "ARGUMENT_TYPE_MISMATCH")
 	// The post-pass over the code doesn't enter annotations: their
 	// arguments' warnings, which don't depend on smart casts, are
 	// reported here, with an error too, as kotlinc does.
@@ -719,9 +785,24 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 		}
 		return true
 	})
-	if len(c.errs) == before {
+	// Whatever else is wrong with it, as kotlinc: a val of another
+	// type, or one read before the instance exists, or a call or class
+	// literal that doesn't resolve. nonConst takes a name that doesn't
+	// resolve for a constant, whose error is enough.
+	if !inner {
 		if bad := c.nonConst(x); bad != nil {
-			c.errorf(bad.Pos(), nonConstArgMsg)
+			name, msg := nonConstArgError(bad)
+			c.errorf(bad.Pos(), name, "%s", msg)
+		} else if lit, ok := x.(*syntax.ClassLit); ok && vt.K == types.Invalid {
+			// A::class of a typealias of an unresolved class, whose
+			// error is the alias's: kotlinc has no class to write.
+			p := lit.P
+			if lit.Ref != nil {
+				p = lit.Ref.P
+			} else if lit.X != nil {
+				p = syntax.StartPos(lit.X)
+			}
+			c.errorf(p, "ANNOTATION_ARGUMENT_MUST_BE_CONST", nonConstArgMsg)
 		}
 	}
 	return syntax.AnnotationElem{X: x}, len(c.errs) == before
@@ -730,6 +811,39 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 // nonConstArgMsg is the error of an annotation's argument that isn't a
 // constant.
 const nonConstArgMsg = "annotation argument must be a compile-time constant"
+
+// nonConstArgError returns the error, name and message, of bad, the part
+// of an annotation's argument that nonConst found isn't constant, as
+// kotlinc names it by what bad is: a class literal of a type parameter or
+// of an expression, another KClass or enum value, or a val that isn't
+// const.
+func nonConstArgError(bad syntax.Expr) (string, string) {
+	if lit, ok := bad.(*syntax.ClassLit); ok {
+		if !lit.Bound || lit.X != nil && lit.X.Type().IsParam() {
+			return "ANNOTATION_ARGUMENT_KCLASS_LITERAL_OF_TYPE_PARAMETER_ERROR", "type parameter in class literal is deprecated in an annotation argument"
+		}
+		return "ANNOTATION_ARGUMENT_MUST_BE_KCLASS_LITERAL", "an annotation argument must be a class literal (T::class)"
+	}
+	if nonConstRef(bad) {
+		return "NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "only 'const val' can be used in constant expressions"
+	}
+	switch t := bad.Type(); {
+	case t.K != types.Class || t.N:
+	case t.C.Name == "kotlin/reflect/KClass":
+		return "ANNOTATION_ARGUMENT_MUST_BE_KCLASS_LITERAL", "an annotation argument must be a class literal (T::class)"
+	case t.C.Entries != nil:
+		return "ANNOTATION_ARGUMENT_MUST_BE_ENUM_CONST", "an enum annotation argument must be an enum constant"
+	}
+	return "ANNOTATION_ARGUMENT_MUST_BE_CONST", nonConstArgMsg
+}
+
+// nonConstArgNames are the names of nonConstArgError's errors.
+var nonConstArgNames = map[string]bool{
+	"ANNOTATION_ARGUMENT_KCLASS_LITERAL_OF_TYPE_PARAMETER_ERROR": true,
+	"ANNOTATION_ARGUMENT_MUST_BE_KCLASS_LITERAL":                 true,
+	"NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION":                  true,
+	"ANNOTATION_ARGUMENT_MUST_BE_ENUM_CONST":                     true,
+}
 
 // declAnnotations checks the annotations of declaration d, in class owner
 // (nil at top level), and of its parameters, accessors and members.
@@ -778,9 +892,14 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 		if d.Sym != nil && !hasField && !externalAccessors(d) {
 			// Its annotations go to the property, as it has no field.
 			site.targets &^= types.TargetField
-			site.name = "member property without backing field or delegate"
+			if d.Field != nil {
+				site.name += " with delegate"
+			} else {
+				site.name += " without backing field or delegate"
+			}
 		}
 		c.annotations(d.Annotations, owner, site)
+		c.volatile(d.Annotations, d.Mutable, d.Field != nil)
 		if d.Field != nil {
 			c.noAllTarget(d.Annotations, "delegated properties")
 		} else if d.Sym != nil {
@@ -800,7 +919,11 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 	case *syntax.TypeAliasDecl:
 		c.noAllTarget(d.Annotations, "elements other than properties")
 		c.noFileTarget(d.Annotations)
-		c.annotations(d.Annotations, owner, typealiasSite)
+		// An inner one, reported, sees the class's instance members, as
+		// in kotlinc: @Anno(CONST) inner typealias B, for a member CONST.
+		site := typealiasSite
+		site.outerThis = d.Inner
+		c.annotations(d.Annotations, owner, site)
 		c.typeParamAnnotations(d.TypeParams, owner)
 		c.signatureTypeAnnotations(owner, d.Type)
 	case *syntax.ClassDecl:
@@ -850,9 +973,19 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 				}
 			} else {
 				c.allTargets(cp.Modifiers.Annotations, true, cp.Mutable, !cls.Annotation)
+				c.volatile(cp.Modifiers.Annotations, cp.Mutable, false)
+				c.synchronized(&cp.Modifiers, cls, "get", false, false)
+				c.synchronized(&cp.Modifiers, cls, "set", false, false)
 			}
 			if cp.IsProp && !cp.Mutable {
 				c.setOnImmutable(cp.Modifiers.Annotations)
+			}
+			if cp.IsProp {
+				for _, a := range cp.Modifiers.Annotations {
+					if a.Target == "delegate" {
+						c.errorf(a.P, "INAPPLICABLE_TARGET_PROPERTY_HAS_NO_DELEGATE", delegateNoDelegate)
+					}
+				}
 			}
 		}
 		c.headerParams = nil
@@ -864,7 +997,7 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 		}
 		for _, m := range d.Members {
 			switch m := m.(type) {
-			case *syntax.FunDecl, *syntax.PropDecl:
+			case *syntax.FunDecl, *syntax.PropDecl, *syntax.TypeAliasDecl:
 				c.declAnnotations(m, cls)
 			case *syntax.InitBlock:
 				c.annotations(m.Annotations, cls, initSite)
@@ -896,7 +1029,7 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 func (c *Checker) setOnImmutable(as []syntax.Annotation) {
 	for _, a := range as {
 		if a.Target == "set" || a.Target == "setparam" {
-			c.errorf(a.P, "'@%s:' annotations could be applied only to mutable properties", a.Target)
+			c.errorf(a.P, "INAPPLICABLE_TARGET_PROPERTY_IMMUTABLE", "'@%s:' annotations could be applied only to mutable properties", a.Target)
 		}
 	}
 }
@@ -911,7 +1044,7 @@ const ctorParamNoProp = "constructor parameters without corresponding property (
 func (c *Checker) noAllTarget(as []syntax.Annotation, why string) {
 	for _, a := range as {
 		if a.Target == "all" && !a.OnAccessor {
-			c.errorf(a.P, "'@all:' annotations cannot be applied to %s", why)
+			c.errorf(a.P, "INAPPLICABLE_ALL_TARGET", "'@all:' annotations cannot be applied to %s", why)
 		}
 	}
 }
@@ -932,12 +1065,12 @@ func (c *Checker) allTargets(as []syntax.Annotation, ctorParam, mutable, hasFiel
 		}
 		t := cls.Targets
 		if t&types.TargetField != 0 && t&types.TargetProperty == 0 && !hasField {
-			c.errorf(a.P, "this annotation is not applicable to target 'member property without backing field or delegate'")
+			c.errorf(a.P, "WRONG_ANNOTATION_TARGET", "this annotation is not applicable to target 'member property without backing field or delegate'")
 			continue
 		}
 		if t&types.TargetProperty == 0 && (t&types.TargetField == 0 || !hasField) && t&types.TargetGetter == 0 &&
 			(t&types.TargetValueParameter == 0 || !ctorParam && !mutable) {
-			c.errorf(a.P, "this annotation is not applicable to target 'member property' and use-site target '@all'")
+			c.errorf(a.P, "WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET", "this annotation is not applicable to target 'member property' and use-site target '@all'")
 		}
 	}
 }
@@ -947,7 +1080,7 @@ func (c *Checker) allTargets(as []syntax.Annotation, ctorParam, mutable, hasFiel
 func (c *Checker) noReceiver(as []syntax.Annotation) {
 	for _, a := range as {
 		if a.Target == "receiver" {
-			c.errorf(a.P, "this annotation is not applicable to target 'declaration' and use-site target '@receiver'")
+			c.errorf(a.P, "WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET", "this annotation is not applicable to target 'declaration' and use-site target '@receiver'")
 		}
 	}
 }
@@ -958,7 +1091,7 @@ func (c *Checker) noReceiver(as []syntax.Annotation) {
 func (c *Checker) noParamTarget(as []syntax.Annotation) {
 	for _, a := range as {
 		if a.Target == "param" {
-			c.errorf(a.P, "'@param:' annotations could be applied only to primary constructor parameters")
+			c.errorf(a.P, "INAPPLICABLE_PARAM_TARGET", "'@param:' annotations could be applied only to primary constructor parameters")
 		}
 	}
 }
@@ -969,7 +1102,7 @@ func (c *Checker) noParamTarget(as []syntax.Annotation) {
 func (c *Checker) noFileTarget(as []syntax.Annotation) {
 	for _, a := range as {
 		if a.Target == "file" {
-			c.errorf(a.P, "'@file:' annotations could be applied only to the file")
+			c.errorf(a.P, "INAPPLICABLE_FILE_TARGET", "'@file:' annotations could be applied only to the file")
 		}
 	}
 }
@@ -985,13 +1118,13 @@ func (c *Checker) onAccessor(as []syntax.Annotation) {
 		}
 		switch a.Target {
 		case "get", "set", "property", "setparam":
-			c.errorf(a.P, "'@%s:' annotations could be applied only to property declarations", a.Target)
+			c.errorf(a.P, "INAPPLICABLE_TARGET_ON_PROPERTY", "'@%s:' annotations could be applied only to property declarations", a.Target)
 		case "param":
-			c.errorf(a.P, "'@param:' annotations could be applied only to primary constructor parameters")
+			c.errorf(a.P, "INAPPLICABLE_PARAM_TARGET", "'@param:' annotations could be applied only to primary constructor parameters")
 		case "file":
-			c.errorf(a.P, "'@file:' annotations could be applied only to the file")
+			c.errorf(a.P, "INAPPLICABLE_FILE_TARGET", "'@file:' annotations could be applied only to the file")
 		default:
-			c.errorf(a.P, "this annotation is not applicable to target 'getter' and use-site target '@%s'", a.Target)
+			c.errorf(a.P, "INAPPLICABLE_ALL_TARGET", "this annotation is not applicable to target 'getter' and use-site target '@%s'", a.Target)
 		}
 	}
 }
@@ -1003,24 +1136,41 @@ func (c *Checker) localUseSite(a *syntax.Annotation, site annotSite) {
 	switch a.Target {
 	case "", "delegate":
 	case "get", "set", "property", "setparam":
-		c.errorf(a.P, "'@%s:' annotations could be applied only to property declarations", a.Target)
+		c.errorf(a.P, "INAPPLICABLE_TARGET_ON_PROPERTY", "'@%s:' annotations could be applied only to property declarations", a.Target)
+		if a.Target == "get" || a.Target == "property" {
+			// A local variable has neither, as kotlinc reports too;
+			// a val has no setter to be wrong about.
+			c.errorf(a.P, "WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET", "this annotation is not applicable to target '%s' and use-site target '@%s'", site.name, a.Target)
+		}
 	case "param":
-		c.errorf(a.P, "'@param:' annotations could be applied only to primary constructor parameters")
+		c.errorf(a.P, "INAPPLICABLE_PARAM_TARGET", "'@param:' annotations could be applied only to primary constructor parameters")
 	case "file":
-		c.errorf(a.P, "'@file:' annotations could be applied only to the file")
+		c.errorf(a.P, "INAPPLICABLE_FILE_TARGET", "'@file:' annotations could be applied only to the file")
 	case "all":
-		c.errorf(a.P, "'@all:' annotations cannot be applied to local properties, only member or top-level properties are allowed")
+		c.errorf(a.P, "INAPPLICABLE_ALL_TARGET", "'@all:' annotations cannot be applied to local properties, only member or top-level properties are allowed")
 	default:
-		c.errorf(a.P, "this annotation is not applicable to target '%s' and use-site target '@%s'", site.name, a.Target)
+		c.errorf(a.P, "WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET", "this annotation is not applicable to target '%s' and use-site target '@%s'", site.name, a.Target)
 	}
 }
 
 // fieldless reports the annotations of property d with the use-site
 // target field when it has no backing field: a delegated property's
 // (INAPPLICABLE_TARGET_PROPERTY_HAS_NO_BACKING_FIELD), or one whose
-// accessors don't use one (WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET).
+// accessors don't use one (WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET);
+// and those with the use-site target delegate when it isn't delegated
+// (INAPPLICABLE_TARGET_PROPERTY_HAS_NO_DELEGATE).
 func (c *Checker) fieldless(d *syntax.PropDecl) {
-	if d.Sym == nil || d.Expect || d.BackingField != nil || d.Lateinit || d.Const {
+	if d.Sym == nil || d.Expect {
+		return
+	}
+	if d.Field == nil {
+		for _, a := range d.Annotations {
+			if a.Target == "delegate" {
+				c.errorf(a.P, "INAPPLICABLE_TARGET_PROPERTY_HAS_NO_DELEGATE", delegateNoDelegate)
+			}
+		}
+	}
+	if d.BackingField != nil || d.Lateinit || d.Const {
 		return
 	}
 	if externalAccessors(d) {
@@ -1032,12 +1182,15 @@ func (c *Checker) fieldless(d *syntax.PropDecl) {
 		}
 		switch {
 		case d.Field != nil:
-			c.errorf(a.P, "'@field:' annotations could be applied only to properties with backing fields")
+			c.errorf(a.P, "INAPPLICABLE_TARGET_PROPERTY_HAS_NO_BACKING_FIELD", "'@field:' annotations could be applied only to properties with backing fields")
 		case !d.Sym.HasField():
-			c.errorf(a.P, "this annotation is not applicable to target 'member property without backing field or delegate' and use-site target '@field'")
+			c.errorf(a.P, "WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET", "this annotation is not applicable to target 'member property without backing field or delegate' and use-site target '@field'")
 		}
 	}
 }
+
+// delegateNoDelegate is kotlinc's INAPPLICABLE_TARGET_PROPERTY_HAS_NO_DELEGATE.
+const delegateNoDelegate = "'@delegate:' annotations can only be applied to delegated properties"
 
 // externalAccessors reports whether property d has an external accessor,
 // whose field is the native code's business.
@@ -1060,7 +1213,7 @@ func (c *Checker) repeatedSetparam(d *syntax.PropDecl) {
 		}
 		for _, b := range on {
 			if b.Target == "" && cmp.Or(b.Class, b.Source) == cls {
-				c.errorf(a.P, "this annotation is not repeatable")
+				c.errorf(a.P, "REPEATED_ANNOTATION", "this annotation is not repeatable")
 				break
 			}
 		}

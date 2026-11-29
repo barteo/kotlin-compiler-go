@@ -34,7 +34,7 @@ fun main() {
     println(-a) // ERROR no function 'unaryMinus' takes 0 arguments
     println(a < a) // ERROR 'compareTo' must return Int, not String
     println(a in a) // ERROR 'contains' must return Boolean
-    println(a(1)) // ERROR expression 'a' of type V cannot be invoked as a function
+    println(a(1)) // ERROR unresolved reference: a (of type V, which cannot be invoked
     var both = Both(1)
     both += 1 // ERROR assignment operators ambiguity
     val bothVal = Both(1)
