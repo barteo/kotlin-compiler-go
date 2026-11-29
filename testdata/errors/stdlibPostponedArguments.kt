@@ -43,6 +43,9 @@ class Box { fun m() = 1 }
 operator fun Box.invoke() = 2
 class Smart {
     val box: Box? = null
-    // kotlin's run(block), not this.run { }: box keeps its smart cast.
-    fun f() = if (box != null) run { box.m() + box() } else 0
+    // As in K2, run { } in a class is this.run { }, whose lambda reads box
+    // through its own receiver, without the smart cast; kotlin.run(block)
+    // keeps it.
+    fun f() = if (box != null) run { box.m() } else 0 // ERROR only safe (?.) or non-null asserted (!!.) calls are allowed
+    fun g() = if (box != null) kotlin.run { box.m() + box() } else 0
 }

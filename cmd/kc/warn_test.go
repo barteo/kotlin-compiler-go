@@ -168,7 +168,7 @@ func TestWarningsLostCode(t *testing.T) {
     s?.length
     x is Any
     1 is Int
-    val y = 1 +
+    val y = if
 }
 fun h(x: Any, s: String) {
     s?.length

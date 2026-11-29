@@ -299,6 +299,13 @@ func (l *lowerer) typeArgs(n psi.NodeRef) []*syntax.TypeArg {
 		a := record(l, &syntax.TypeArg{P: l.pos(c)}, c)
 		if has(c, psi.KindMUL) {
 			a.Variance = types.Star
+			// List<out *>: as kotlinc, the star, with its modifiers
+			// reported.
+			for _, k := range kids(child(c, psi.KindMODIFIER_LIST)) {
+				if k.IsLeaf() {
+					l.errorLater(l.pos(k), "modifier '%s' is not applicable to 'star projection'", k.Text())
+				}
+			}
 		} else {
 			if m := child(c, psi.KindMODIFIER_LIST); m.Valid() {
 				var vp syntax.Pos

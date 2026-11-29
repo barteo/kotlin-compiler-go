@@ -489,7 +489,8 @@ func (t *classTable) load(cls *types.ClassSym) {
 			continue
 		}
 		f := &types.FunSym{Name: m.Name, Owner: cls, Desc: m.Desc, Static: m.Access&classfile.AccStatic != 0, Operator: true, Resolved: true,
-			Protected: m.Access&classfile.AccProtected != 0, PackagePrivate: pkgPrivate, Final: m.Access&classfile.AccFinal != 0 || cls.Final}
+			Protected: m.Access&classfile.AccProtected != 0, PackagePrivate: pkgPrivate, Final: m.Access&classfile.AccFinal != 0 || cls.Final,
+			Private: hidden && m.Access&classfile.AccPrivate != 0}
 		// A varargs method's last parameter is parsed as its element type.
 		desc, sig := m.Desc, m.Sig
 		varargs := m.Access&classfile.AccVarargs != 0
@@ -606,7 +607,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 	if t.kotlin {
 		inheritPure(cls, pure)
 	}
-	mapCollectionMembers(cls)
+	mapCollectionMembers(cls, pure != nil)
 	purelyImplement(cls, pure)
 	kotlinParamNames(cls)
 	builtinParamNames(cls)
@@ -2404,6 +2405,14 @@ func (c *Checker) binaryNestedName(names []string) bool {
 	return false
 }
 
+// packageName reports whether name, as a or a.b, names a package of the
+// program or the class path, and not a variable or a class.
+func (c *Checker) packageName(name string) bool {
+	root, _, _ := strings.Cut(name, ".")
+	return name != "" && !c.isVar(root) && c.findClass(root) == nil &&
+		(c.u.isPackage(name) || c.u.ext.hasPackageTree(strings.ReplaceAll(name, ".", "/")))
+}
+
 // qualifierValue reports, as K2 does, a class without a companion object
 // or a package as the receiver of a safe call x?.y, which is a value:
 // Test?.FOO for a Java class Test, or foo?.s for a package foo.
@@ -3240,6 +3249,23 @@ func (c *Checker) hasSize(cls *types.ClassSym) bool {
 // those with the same parameter types once the receiver's type
 // arguments are substituted, such as Comparable<BigInteger>.compareTo(T)
 // after BigInteger.compareTo(BigInteger).
+// skipFieldDesc returns d after its first field descriptor.
+func skipFieldDesc(d string) string {
+	i := 0
+	for i < len(d) && d[i] == '[' {
+		i++
+	}
+	if i < len(d) && d[i] == 'L' {
+		if j := strings.IndexByte(d[i:], ';'); j >= 0 {
+			return d[i+j+1:]
+		}
+	}
+	if i < len(d) {
+		return d[i+1:]
+	}
+	return d[i:]
+}
+
 func (c *Checker) dedupe(cands []callee) []callee {
 	generic := func(cl callee) bool {
 		if len(cl.tparams) > 0 {
@@ -3254,13 +3280,37 @@ func (c *Checker) dedupe(cands []callee) []callee {
 	}
 	// A Java method whose boxed parameter an annotation makes non-null
 	// takes the primitive, as Kotlin sees it: B.foo(@NotNull Integer)
-	// overrides A.foo(int), both foo(Int) (KT-9182).
+	// overrides A.foo(int), both foo(Int) (KT-9182). So does a mapped
+	// collection member, a Collection<String>'s contains(Object), a
+	// contains(String!), which a Kotlin contains(String) overrides.
+	// Not one whose number or other primitive parameter's descriptor
+	// differs otherwise, as a Map<Integer, V>'s containsKey(Object), a
+	// containsKey(Int!) to Kotlin, which a subclass's containsKey(int)
+	// doesn't override.
 	boxed := func(cl callee) bool {
 		if cl.f.Desc == "" || cl.f.Owner == nil || !cl.f.Owner.External {
 			return false
 		}
 		d, ok := types.ParamsDesc(cl.f.Params)
-		return ok && !strings.HasPrefix(cl.f.Desc, d)
+		if !ok || strings.HasPrefix(cl.f.Desc, d) {
+			return false
+		}
+		rest := cl.f.Desc[1:]
+		for _, p := range cl.f.Params {
+			pd, ok := types.ParamDesc(p.Type)
+			bd, bok := types.ParamDesc(p.Type.Nullable())
+			switch {
+			case ok && strings.HasPrefix(rest, pd):
+				rest = rest[len(pd):]
+			case bok && p.Type.IsPrimitive() && strings.HasPrefix(rest, bd):
+				rest = rest[len(bd):]
+			case !ok || types.IsPrimitiveKind(p.Type.K):
+				return false // a primitive's, or a boxed one's
+			default:
+				rest = skipFieldDesc(rest)
+			}
+		}
+		return true
 	}
 	any := false
 	for _, cl := range cands {
@@ -3448,7 +3498,7 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		c.args(x, nil)
 		return types.InvalidType
 	}
-	if cls.Annotation && x.FromRef {
+	if x.FromRef && isAnnotationClass(cls) {
 		c.errorf(p, "CALLABLE_REFERENCE_TO_ANNOTATION_CONSTRUCTOR", "annotation class cannot be instantiated")
 		c.args(x, nil)
 		return types.InvalidType
@@ -3602,6 +3652,11 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		return c.call(x, want, sink)
 	}
 	if len(cands) == 0 {
+		if cls.Name == "kotlin/annotations/jvm/KotlinActual" {
+			// Which the opt-in pass reports of a constructor call that
+			// resolves.
+			c.errorf(p, "KOTLIN_ACTUAL_ANNOTATION_HAS_NO_EFFECT_IN_KOTLIN", "'@KotlinActual' has no effect in Kotlin: it is meant for Java sources")
+		}
 		c.errorf(p, "INTERFACE_AS_FUNCTION", "cannot create an instance of %s", cls.DisplayName())
 		c.args(x, nil)
 		return types.InvalidType
@@ -3750,6 +3805,7 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 			c.namedRecv = map[*syntax.Call]namedRecv{}
 		}
 		c.namedRecv[x] = namedRecv{cls, rt}
+		ms = c.kotlinOverrideNames(cls, rt, ms)
 	}
 	if x.Operator {
 		ms = slices.DeleteFunc(slices.Clone(ms), varargNonOperator)
@@ -4528,4 +4584,13 @@ func javaAnnotationElement(cls *types.ClassSym, name string) *types.FunSym {
 func (c *Checker) javaClassNarrowed(x syntax.Expr) bool {
 	k, ok := c.narrowKeyOf(x)
 	return ok && c.scope.javaClassNarrowed(k.recv, k.sym)
+}
+
+// rootPos returns the position of the name a qualified name a.b.c starts
+// with.
+func rootPos(x syntax.Expr) syntax.Pos {
+	for m, ok := x.(*syntax.Member); ok; m, ok = x.(*syntax.Member) {
+		x = m.X
+	}
+	return x.Pos()
 }

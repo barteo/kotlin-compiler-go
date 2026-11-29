@@ -1489,6 +1489,11 @@ func (t *classTable) kprop(p *kmeta.Property, owner *types.ClassSym, scope tscop
 			Protected: p.SetterFlags.Visibility() == kmeta.Protected, Params: []*types.VarSym{{Name: "value", Type: pt, Kind: types.Param}}, Contexts: ctx,
 			Declared: inlineAccessor(p.SetterFlags)}
 		matchJVM(kp.Setter)
+	} else if p.IsVar() && s != nil {
+		kp.HiddenSetter = "private"
+		if p.SetterFlags.Visibility() == kmeta.Internal {
+			kp.HiddenSetter = "internal"
+		}
 	}
 	return kp
 }

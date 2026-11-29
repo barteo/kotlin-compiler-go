@@ -185,7 +185,7 @@ func (c *Checker) argsFit(sup, u types.Type) bool {
 
 // starArgBound returns what the i-th type argument of sup, a class type,
 // reads as when it is a star: its type parameter's bound, or Any? if it
-// has none or more than one. Saver<T, *>, for Saver<Original, Saveable :
+// has none or more than one (Any! for a Java class's). Saver<T, *>, for Saver<Original, Saveable :
 // Any>, is a Saver<T, out Any>.
 func starArgBound(sup types.Type, i int) types.Type {
 	sup.C.Ensure()
@@ -194,6 +194,12 @@ func starArgBound(sup types.Type, i int) types.Type {
 	}
 	tp := sup.C.TypeParams[i]
 	switch {
+	case len(tp.Bounds) == 0 && isJavaClass(sup.C):
+		// A Java class's parameter without a bound, whose bound is
+		// Object: Any!, as K2's capture of the star approximates it. T
+		// of foo(Name<T>) for a Java Name<*> is an out Any!, whose Java
+		// T! a call reads as Any!.
+		return types.AnyType.Nullable().Platform()
 	case len(tp.Bounds) != 1:
 	case !tp.Bounds[0].HasParams():
 		return tp.Bounds[0]
