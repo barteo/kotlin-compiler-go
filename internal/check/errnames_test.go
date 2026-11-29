@@ -437,6 +437,17 @@ fun test() {
     val m2 = java.util.HashMap<String>()
 }
 `, []string{"5:NONE_APPLICABLE", "6:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "7:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "7:CANNOT_INFER_PARAMETER_TYPE"}},
+		{"enum and sealed class constructors called from outside", `
+enum class E { A, B; fun f() = E() }
+sealed class S {
+    companion object { fun s() = S() }
+}
+class T : S() { fun t() = S() }
+val e = E()
+val r = ::E
+val s = S()
+`, []string{"2:ENUM_CLASS_CONSTRUCTOR_CALL", "4:CREATING_AN_INSTANCE_OF_ABSTRACT_CLASS", "6:CREATING_AN_INSTANCE_OF_ABSTRACT_CLASS",
+			"7:INVISIBLE_REFERENCE", "7:ENUM_CLASS_CONSTRUCTOR_CALL", "8:INVISIBLE_REFERENCE", "9:INVISIBLE_REFERENCE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)
