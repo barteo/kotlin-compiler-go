@@ -390,14 +390,21 @@ func (p *Path) Classes(pkg string) (names []string, ok bool) {
 }
 
 func (p *Path) indexPackages() packageIndex {
+	p.ownPackage("") // p.pkgClasses
 	idx := packageIndex{classes: map[string][]string{}, all: map[string]bool{}}
-	for name := range p.classes {
-		pkg, rel := "", name
-		if i := strings.LastIndexByte(name, '/'); i >= 0 {
-			pkg, rel = name[:i], name[i+1:]
+	for pkg, names := range p.pkgClasses {
+		var top []string
+		for _, name := range names {
+			rel := name
+			if pkg != "" {
+				rel = name[len(pkg)+1:]
+			}
+			if !strings.Contains(rel, "$") && rel != "module-info" && rel != "package-info" {
+				top = append(top, name)
+			}
 		}
-		if !strings.Contains(rel, "$") && rel != "module-info" && rel != "package-info" {
-			idx.classes[pkg] = append(idx.classes[pkg], name)
+		if top != nil {
+			idx.classes[pkg] = top // sorted, as names are
 		}
 		for q := pkg; !idx.all[q]; {
 			idx.all[q] = true
@@ -411,9 +418,6 @@ func (p *Path) indexPackages() packageIndex {
 			}
 			q = q[:i]
 		}
-	}
-	for _, names := range idx.classes {
-		slices.Sort(names)
 	}
 	return idx
 }

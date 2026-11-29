@@ -76,6 +76,18 @@ func (p *Path) filter() *nameFilter {
 	return p.names
 }
 
+// Warm builds the indexes of the path's classes that lookups otherwise
+// build on first use, each on a goroutine of its own, and returns at once:
+// the name filter (MayHave) and the classes by package (Classes, and
+// Package's, from which byPackage cuts its lists). A lookup that comes
+// first waits for the index it needs. It is called once no more classes
+// are added (AddSource), as the compiler parses the sources, so that the
+// checker finds the indexes built.
+func (p *Path) Warm() {
+	go p.filter()
+	go p.byPackage()
+}
+
 // MayHave reports whether a class whose internal name hashes to h may be
 // on the path: false means Has would report false for it.
 func (p *Path) MayHave(h uint64) bool {

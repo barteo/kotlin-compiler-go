@@ -303,6 +303,9 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 				r.done = func() { r.cp.Close() }
 			}
 		}
+		if r.err == nil {
+			r.cp.Warm()
+		}
 		lib := r.lib
 		cpDone <- r
 		if lib != nil {
