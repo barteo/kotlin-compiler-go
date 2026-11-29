@@ -7,11 +7,12 @@
 #
 #	jvm/detekt/build.sh [test]
 #
-# It writes build/detekt.jar and build/classpath.txt (the class path
-# run.sh runs it with) and, through jvm/kc-aa/build.sh, kc-aa.jar and
-# libkc.so. "test" then runs detekt with --all-rules over the fork's
-# fixture, kc/test/src, and compares the findings with kc/test/want.txt,
-# which is what stock detekt-cli finds there.
+# It writes build/detekt.jar and build/classpath.txt (the class path the
+# fork's kc/run.sh runs it with, given KC_DETEKT_OUT=jvm/detekt/build)
+# and, through jvm/kc-aa/build.sh, kc-aa.jar and libkc.so. "test" then
+# runs detekt with --all-rules over the fork's fixture, kc/test/src, and
+# compares the findings with kc/test/want.txt, which is what stock
+# detekt-cli finds there.
 #
 # The checkout of the fork is build/detekt, a shallow one of
 # $DETEKT_COMMIT, made again when it is at another commit. DETEKT_SRC=DIR

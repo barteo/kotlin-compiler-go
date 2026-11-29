@@ -11,7 +11,7 @@ questions from its [analysis facts](psi.md).
 
 detekt-cli 2.0.0-alpha.6 was run with `--analysis-mode full --all-rules` on a
 4-core machine. Stock is the released `detekt-cli-2.0.0-alpha.6-all.jar` with
-`--parallel`. "On kc" is `jvm/detekt/run.sh`, which runs the rules with
+`--parallel`. "On kc" is the fork's `kc/run.sh`, which runs the rules with
 `--parallel`. Both used the same inputs, class path and `-opt-in`s.
 
 | Target | Files | Stock, `--parallel` | On kc | Speedup | Findings that match stock | Multiplatform stock |
@@ -81,7 +81,6 @@ detekt-cli (kc's fork)        jvm/kc-aa                              Go: libkc.s
 - `jvm/detekt/build.sh` here pins the fork's commit (`DETEKT_COMMIT`),
   checks it out into `jvm/detekt/build/detekt`, and runs its `kc/build.sh`
   against this checkout of kc, writing into `jvm/detekt/build`.
-  `jvm/detekt/run.sh` runs the fork's `kc/run.sh` on that build.
 
 **The changes** to detekt are the fork's commits on the tag. The ones that
 meet kc:
@@ -140,14 +139,15 @@ The others are detekt's own speedups and a fix for kotlin-compiler 2.4.21.
 
 ```
 jvm/detekt/build.sh
-jvm/detekt/run.sh -i src --analysis-mode full -cp ... --jdk-home ... [-opt-in=...]
+KC_DETEKT_OUT=jvm/detekt/build jvm/detekt/build/detekt/kc/run.sh -i src --analysis-mode full -cp ... --jdk-home ... [-opt-in=...]
 jvm/detekt/build.sh test
 ```
 
-- `run.sh` takes detekt-cli's arguments, with compiler options such as
-  `-opt-in` last. It runs detekt with `--parallel`, a class-data sharing
-  archive and the parallel collector, and preloads the JDK's `libjsig.so`
-  so that Go's signal handlers chain with the JVM's. The fork's
+- The fork's `kc/run.sh` runs that build, which `KC_DETEKT_OUT` locates.
+  It takes detekt-cli's arguments, with compiler options such as `-opt-in`
+  last. It runs detekt with `--parallel`, a class-data sharing archive and
+  the parallel collector, and preloads the JDK's `libjsig.so` so that Go's
+  signal handlers chain with the JVM's. The fork's
   [`kc/README.md`](https://github.com/barteo/detekt/blob/kc-analysis-api/kc/README.md) has the details.
 - `build.sh test` runs detekt with `--all-rules` on the fork's fixture,
   `kc/test/src`, and compares the findings with `kc/test/want.txt`, which is
