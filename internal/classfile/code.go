@@ -233,8 +233,7 @@ type Code struct {
 	reachable  bool
 	placed     []*Label // labels reached by an edge, in placement order
 	handlers   []handler
-	frames     int // StackMapTable entries, set by encodeFrames
-	smt        []byte
+	frames     int // StackMapTable entries, set by appendFrames
 	err        error
 	lines      []lineEntry
 	vars       []localVar
