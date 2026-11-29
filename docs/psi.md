@@ -80,7 +80,14 @@ Medians of 6 runs, Go 1.27.2, 4-core Intel Xeon (linux/amd64), on
   missing argument, selector, callee or loop range; a class where an
   expression is expected, checked as a local class; a function with no
   name or body, a named anonymous function, type arguments with no call,
-  and a selector that isn't a name. It leaves out only
+  a qualifier with type arguments (`C<Int>.Companion`, through which
+  members are unresolved and nested classes reported), a selector that
+  isn't a name, a catch parameter's default value, a loop variable's or
+  a star projection's modifiers, a `when` subject variable without an
+  initializer, an object expression's constructor, a local extension
+  property's receiver, a local typealias (which declares nothing) and a
+  safe callable reference (`f()?::g`), each with `kotlinc`'s error. It
+  leaves out only
   the statements, or declarations, it still can't lower, and records
   them in `syntax.File.Lost`, which scopes the warnings reported (see
   [unsupported.md](unsupported.md)) and which `kc -features` prints as

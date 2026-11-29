@@ -818,6 +818,11 @@ func (l *lowerer) objectExpr(n psi.NodeRef) *syntax.ObjectExpr {
 		// object<T> { }, which kc's parser reads as comparisons.
 		l.errorLater(l.pos(tps), "type parameters are not allowed for objects")
 	}
+	if pc := child(od, psi.KindPRIMARY_CONSTRUCTOR); pc.Valid() {
+		// object (val x: Int) { }: as kotlinc, the object is kept,
+		// without the constructor.
+		l.errorLater(l.pos(pc), "constructors are not allowed for objects")
+	}
 	if st := child(od, psi.KindSUPER_TYPE_LIST); st.Valid() {
 		cd.Supers = l.supertypes(st)
 	}

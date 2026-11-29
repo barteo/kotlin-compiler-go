@@ -109,6 +109,8 @@ type lowerer struct {
 	annotated map[any][]syntax.Annotation
 	// propTypeArgs are File.PropTypeArgs.
 	propTypeArgs map[syntax.Expr]syntax.Pos
+	// qualTypeArgs are File.QualifierTypeArgs.
+	qualTypeArgs map[syntax.Expr]syntax.Pos
 	anonFuns     int
 
 	// hoisted are the ANNOTATED_EXPRESSIONs whose annotations were
@@ -245,6 +247,7 @@ func lowerFile(s *psi.Snapshot, recovering, signatures bool) (*syntax.File, *Pro
 	f.SuppressDSL = l.suppressDSL
 	f.Annotated = l.annotated
 	f.PropTypeArgs = l.propTypeArgs
+	f.QualifierTypeArgs = l.qualTypeArgs
 	syntax.ResolveReturnLabels(f, l.deadLabels)
 	syntax.FinishFile(f, l.path)
 	return f, &Provenance{l.prov, l.annots, l.negated}, l.errs
