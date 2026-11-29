@@ -14,7 +14,8 @@ import java.util.concurrent.Executors
 
 /**
  * kc's Analysis API for a client other than KSP: a linter, such as detekt
- * (jvm/detekt's patches), that analyzes one module's Kotlin sources once.
+ * (detekt's fork, branch kc-analysis-api of barteo/detekt, which
+ * jvm/detekt builds), that analyzes one module's Kotlin sources once.
  * Its session answers what kc resolved in the code too ([KcLint]), and a
  * member kc doesn't answer returns an empty value ([KcMissing.lenient]).
  * Nothing here needs KSP on the class path.
