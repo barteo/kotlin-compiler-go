@@ -97,3 +97,14 @@ internal class KcLintVariableAccessCall(
 internal class KcLintSuccessCallInfo(override val call: KaCall) : StubKaSuccessCallInfo() {
     override val token get() = call.token
 }
+
+/**
+ * The call info of a call kc reported it couldn't resolve
+ * ([KcLintAnalysis.unresolved]): no candidates, as FIR's for an unresolved
+ * reference, with the error on [e].
+ */
+internal class KcLintErrorCallInfo(e: org.jetbrains.kotlin.psi.KtElement, override val token: org.jetbrains.kotlin.analysis.api.lifetime.KaLifetimeToken) : StubKaErrorCallInfo() {
+    override val candidateCalls: List<KaCall> get() = emptyList()
+    override val diagnostic: org.jetbrains.kotlin.analysis.api.diagnostics.KaDiagnostic =
+        KcLintDiagnostic(e, "UNRESOLVED_REFERENCE", "Unresolved reference: ${e.text}", token, org.jetbrains.kotlin.analysis.api.diagnostics.KaSeverity.ERROR)
+}

@@ -11,9 +11,10 @@ import (
 
 // decoded is a file's facts as the JVM reads them.
 type decoded struct {
-	types []dtype
-	syms  map[uint64]dsym
-	facts map[uint64]dfact // by node
+	status uint64 // ka.FactStatus
+	types  []dtype
+	syms   map[uint64]dsym
+	facts  map[uint64]dfact // by node
 }
 
 type dtype struct {
@@ -94,6 +95,7 @@ func decode(t *testing.T, msg []byte) decoded {
 	t.Helper()
 	r := wire.NewReader(msg)
 	d := decoded{syms: map[uint64]dsym{}, facts: map[uint64]dfact{}}
+	d.status = r.Uint()
 	for n := r.Uint(); n > 0 && r.Err() == nil; n-- {
 		ty := dtype{name: r.String()}
 		_ = r.String() // class id
@@ -276,12 +278,23 @@ func TestFacts(t *testing.T) {
 	}
 }
 
-// TestNoFacts checks that a session without facts has none, and that one
-// with them has none for sources with errors.
-func TestNoFacts(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "a.kt")
-	if err := os.WriteFile(path, []byte("package p\nfun f(): Int = 1\nfun h(): Int = nope()\n"), 0o666); err != nil {
-		t.Fatal(err)
+// TestFactsWithErrors checks that errors in the sources don't stop the
+// facts: a file without errors has all of its own, one with errors the
+// checker found has those of what kc resolved, and one with a syntax
+// error none, as package analysis has. A session without facts has none.
+func TestFactsWithErrors(t *testing.T) {
+	dir := t.TempDir()
+	var paths []string
+	for i, src := range []string{
+		"package p\nfun g(): Int = 2\n",
+		"package p\nfun f(): Int = g()\nfun h(): Int = nope()\n",
+		"package p\nfun k(: Int = 3\n",
+	} {
+		path := filepath.Join(dir, string(rune('a'+i))+".kt")
+		if err := os.WriteFile(path, []byte(src), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, path)
 	}
 	for _, withFacts := range []bool{false, true} {
 		var w wire.Writer
@@ -300,23 +313,69 @@ func TestNoFacts(t *testing.T) {
 		session := wire.NewReader(resp).Int()
 		w = wire.Writer{}
 		w.Int(session)
-		w.Uint(1)
-		w.String(path)
+		w.Uint(uint64(len(paths)))
+		for _, p := range paths {
+			w.String(p)
+		}
 		w.Uint(0)
 		resp, err = kcabi.Call(OpKaUpdate, w.Message())
 		if err != nil {
 			t.Fatal(err)
 		}
 		model := wire.NewReader(resp).Int()
-		w = wire.Writer{}
-		w.Int(model)
-		w.Uint(0)
-		resp, err = kcabi.Call(OpKaFacts, w.Message())
-		if err != nil {
-			t.Fatal(err)
+		var ds []decoded
+		for i := range paths {
+			w = wire.Writer{}
+			w.Int(model)
+			w.Uint(uint64(i))
+			resp, err = kcabi.Call(OpKaFacts, w.Message())
+			if err != nil {
+				t.Fatal(err)
+			}
+			ds = append(ds, decode(t, resp))
 		}
-		if d := decode(t, resp); len(d.facts) != 0 {
-			t.Errorf("facts %t: %d facts", withFacts, len(d.facts))
+		if !withFacts {
+			for i, d := range ds {
+				if d.status != 0 || len(d.facts) != 0 {
+					t.Errorf("no facts: file %d has status %d and %d facts", i, d.status, len(d.facts))
+				}
+			}
+		} else {
+			for i, want := range []uint64{1, 2, 0} {
+				if ds[i].status != want {
+					t.Errorf("file %d: status %d, want %d", i, ds[i].status, want)
+				}
+			}
+			if len(ds[0].facts) == 0 {
+				t.Error("a.kt has no facts")
+			}
+			if len(ds[2].facts) != 0 {
+				t.Errorf("c.kt, with a syntax error, has %d facts", len(ds[2].facts))
+			}
+			// b.kt's call of g, next to the unresolved nope(), resolves to
+			// a.kt's g.
+			var call *dcall
+			for _, f := range ds[1].facts {
+				if f.call != nil && f.call.name == "p.g" {
+					call = f.call
+				}
+			}
+			if call == nil || call.decl[0] != 1 {
+				t.Errorf("b.kt's call of g: %+v", call)
+			}
+			// nope() is unresolved (flag 256), of an error type (128).
+			unresolved := 0
+			for _, f := range ds[1].facts {
+				if f.flags&256 != 0 {
+					unresolved++
+					if f.typ == 0 || ds[1].types[f.typ-1].flags&128 == 0 || f.sym != 0 {
+						t.Errorf("unresolved fact %+v", f)
+					}
+				}
+			}
+			if unresolved != 2 {
+				t.Errorf("%d unresolved facts in b.kt, want nope and nope()", unresolved)
+			}
 		}
 		for _, x := range []int64{model, session} {
 			w = wire.Writer{}

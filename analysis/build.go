@@ -71,6 +71,7 @@ func analyze(ctx context.Context, cfg Config, snaps []*psi.Snapshot) (*Result, e
 
 	b := newBuilder(res, snaps, files, provs, rec)
 	b.cp = cp
+	b.setErrors(errs)
 	b.build()
 	return res, nil
 }
@@ -253,8 +254,14 @@ type builder struct {
 	// facts are the facts found, by element, which build sorts into the
 	// Result's files.
 	facts map[ElementID]*Fact
+	// errFiles are the files with errors, and unresolvedAt where in them
+	// the checker reported a name it couldn't resolve (setErrors).
+	errFiles     map[psi.SnapshotID]bool
+	unresolvedAt map[psi.SnapshotID]map[syntax.Pos]bool
+
 	// broken, if it isn't nil, says whose facts the Result leaves out:
-	// the files an incremental update keeps the facts of.
+	// the files an incremental update keeps the facts of, or those
+	// analysis/ka has no facts of (facts.Build's skip).
 	broken []bool
 
 	// probe is the completion's, if one is asked for.
@@ -397,6 +404,8 @@ func (b *builder) build() {
 		b.res.completion = b.completion(b.probe)
 	}
 	b.symbols()
+
+	b.unresolved()
 
 	// The facts by file, in node order, but the broken files', stored.
 	byFile := make([][]*Fact, len(b.snaps))
@@ -949,6 +958,13 @@ func (b *builder) expr(x syntax.Expr, el ElementID) {
 	case *syntax.ObjectExpr:
 		if x.Decl != nil && x.Decl.Sym != nil {
 			f.Symbol = b.sym(x.Decl.Sym)
+		}
+	}
+	if f.Type == nil && f.Symbol != 0 && b.errFiles[el.Snapshot] && x.Type().K == types.Invalid {
+		switch x.(type) {
+		case *syntax.Ident, *syntax.Member:
+			// A variable of a type kc couldn't resolve.
+			f.Type = &errorType
 		}
 	}
 	if m := safeAccess(x); m != nil && m.SelNonNull {
@@ -2179,6 +2195,7 @@ func (b *builder) symbol(id uint32, s any) Symbol {
 		if sym.Declaration == nil && s.Name == "<init>" && s.Owner != nil {
 			sym.Declaration = b.decl(s.Owner.Decl)
 		}
+		b.errorTypeOf(&sym, s.Ret)
 	case *types.VarSym:
 		switch s.Kind {
 		case types.Local:
@@ -2201,6 +2218,7 @@ func (b *builder) symbol(id uint32, s any) Symbol {
 		if el, ok := b.varDecls[s]; ok && sym.Declaration == nil {
 			sym.Declaration = &el
 		}
+		b.errorTypeOf(&sym, s.Type)
 	}
 	return sym
 }
@@ -2464,4 +2482,115 @@ func classPackage(c *types.ClassSym) string {
 		return facadePackage(c.KotlinName)
 	}
 	return facadePackage(c.Name)
+}
+
+// errorType is the type of what kc couldn't resolve, in a file with
+// errors.
+var errorType = Type{Error: true}
+
+// setErrors tells the builder the errors the sources have: the files
+// with errors, and where in them the checker reported a name it couldn't
+// resolve (unresolved).
+func (b *builder) setErrors(errs []*syntax.Error) {
+	byPath := make(map[string]psi.SnapshotID, len(b.snaps))
+	for _, s := range b.snaps {
+		byPath[s.Path()] = s.ID()
+	}
+	b.errFiles = map[psi.SnapshotID]bool{}
+	b.unresolvedAt = map[psi.SnapshotID]map[syntax.Pos]bool{}
+	for _, e := range errs {
+		id, ok := byPath[e.File]
+		if !ok || e.Severity == syntax.SevWarning {
+			continue
+		}
+		b.errFiles[id] = true
+		if e.Name == "UNRESOLVED_REFERENCE" {
+			if b.unresolvedAt[id] == nil {
+				b.unresolvedAt[id] = map[syntax.Pos]bool{}
+			}
+			b.unresolvedAt[id][e.Pos] = true
+		}
+	}
+}
+
+// errorTypeOf gives sym, declared in a file with errors, an Error type if
+// t, its type, is one kc couldn't resolve.
+func (b *builder) errorTypeOf(sym *Symbol, t types.Type) {
+	if t.K == types.Invalid && sym.Type.Name == "" && sym.Declaration != nil && b.errFiles[sym.Declaration.Snapshot] {
+		sym.Type = errorType
+	}
+}
+
+// unresolved marks the names the checker reported it couldn't resolve,
+// the calls whose callees they are and the qualified expressions whose
+// selectors either is (Fact.Unresolved): the reference expressions that
+// start where an UNRESOLVED_REFERENCE error is and have no symbol.
+func (b *builder) unresolved() {
+	for id, at := range b.unresolvedAt {
+		snap := b.snapAt[id]
+		if snap == nil {
+			continue
+		}
+		src := snap.Source()
+		line, lineStart := 1, 0
+		next := 0 // the offset up to which line and lineStart are known
+		pos := func(off int) syntax.Pos {
+			for ; next < off; next++ {
+				if src[next] == '\n' {
+					line, lineStart = line+1, next+1
+				}
+			}
+			return syntax.Pos{Line: line, Col: off - lineStart + 1}
+		}
+		for nid := psi.NodeID(1); int(nid) <= snap.NodeCount(); nid++ {
+			n := snap.Node(nid)
+			if n.NumericKind() != psi.KindREFERENCE_EXPRESSION || !at[pos(n.Range().Start)] {
+				continue
+			}
+			el := ElementID{id, nid}
+			if f := b.facts[el]; f != nil && (f.Symbol != 0 || f.Call != nil) {
+				continue
+			}
+			b.markUnresolved(el, "reference")
+			// The call whose callee it is, and the qualified expression
+			// whose selector the name or the call is.
+			sel := n
+			if p := n.Parent(); p.NumericKind() == psi.KindCALL_EXPRESSION && p.FirstChild().ID() == nid {
+				if f := b.facts[ElementID{id, p.ID()}]; f == nil || f.Call == nil {
+					b.markUnresolved(ElementID{id, p.ID()}, "expression")
+					sel = p
+				}
+			}
+			if p := sel.Parent(); p.NumericKind() == psi.KindDOT_QUALIFIED_EXPRESSION || p.NumericKind() == psi.KindSAFE_ACCESS_EXPRESSION {
+				if lastChild(p).ID() == sel.ID() {
+					if f := b.facts[ElementID{id, p.ID()}]; f == nil || f.Call == nil && f.Symbol == 0 {
+						b.markUnresolved(ElementID{id, p.ID()}, "expression")
+					}
+				}
+			}
+		}
+	}
+}
+
+// markUnresolved sets el's fact Unresolved, of an Error type.
+func (b *builder) markUnresolved(el ElementID, role string) {
+	f := b.fact(el)
+	if f.Role == "" {
+		f.Role = role
+	}
+	f.Unresolved = true
+	if f.Type == nil {
+		f.Type = &errorType
+	}
+}
+
+// lastChild is n's last child that isn't trivia.
+func lastChild(n psi.NodeRef) psi.NodeRef {
+	var last psi.NodeRef
+	for c := n.FirstChild(); c.Valid(); c = c.NextSibling() {
+		if !c.IsTrivia() {
+			last = c
+		}
+	}
+	return last
 }

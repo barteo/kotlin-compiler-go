@@ -31,6 +31,8 @@ internal class KcFType(
     val sam get() = flags and 16 != 0
     val suspend get() = flags and 32 != 0
     val receiver get() = flags and 64 != 0
+    /** A type kc couldn't resolve, in a file with errors: it has no name. */
+    val error get() = flags and 128 != 0
     val star get() = projection == 3
 
     override fun toString() = name + (if (args.isEmpty()) "" else args.joinToString(", ", "<", ">")) + if (markedNullable) "?" else if (platform) "!" else ""
@@ -142,14 +144,29 @@ internal class KcFact(
     val unreachable get() = flags and 32 != 0
     val suspendOperation get() = flags and 64 != 0
     val implicitParameter get() = flags and 128 != 0
+    /**
+     * A name kc reported it couldn't resolve, the call whose callee it is,
+     * or the qualified expression it ends: it resolves to nothing, as an
+     * unresolved reference under FIR, and its type is an error type.
+     */
+    val unresolved get() = flags and 256 != 0
 }
 
-/** A file's facts, by node, and the symbols they name. */
-internal class KcFileFacts(val facts: Array<KcFact?>, val symbols: List<KcFSym>) {
+/**
+ * A file's facts, by node, and the symbols they name. [status] is how far
+ * they go (Go's ka.FactStatus): [NONE], [COMPLETE], or [PARTIAL] for a file
+ * with errors, whose facts are what kc resolved despite them.
+ */
+internal class KcFileFacts(val facts: Array<KcFact?>, val symbols: List<KcFSym>, val status: Int) {
     operator fun get(node: Int): KcFact? = facts.getOrNull(node)
 
     companion object {
+        const val NONE = 0
+        const val COMPLETE = 1
+        const val PARTIAL = 2
+
         fun read(r: Wire.Reader, nodes: Int): KcFileFacts {
+            val status = r.readUint().toInt()
             val types = ArrayList<KcFType>()
             repeat(r.readUint().toInt()) {
                 val name = r.readString()
@@ -217,7 +234,7 @@ internal class KcFileFacts(val facts: Array<KcFact?>, val symbols: List<KcFSym>)
                     implicit, delegate, delegated, accessors, deprecated, flags, operators)
                 if (node in facts.indices) facts[node] = f
             }
-            return KcFileFacts(facts, syms)
+            return KcFileFacts(facts, syms, status)
         }
 
         private fun elem(r: Wire.Reader): KcFElem? {

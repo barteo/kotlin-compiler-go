@@ -16,7 +16,7 @@ import (
 // package analysis resolved in the sources' code, keyed by psi node. The
 // layouts below are mirrored by jvm/kc-aa's KcFacts.
 //
-// OpKaFacts: model:Int file:Uint → types symbols facts
+// OpKaFacts: model:Int file:Uint → status:Uint types symbols facts
 //
 //	types   = n:Uint type*n
 //	type    = name:String classID:String tflags:Uint owner:elem projection:Uint
@@ -36,6 +36,10 @@ import (
 //	elem    = file:Uint [node:Uint]
 //	opt     = Uint
 //
+// status is the file's ka.FactStatus: 0 none, 1 complete, 2 partial (the
+// checker found errors in the file, and the facts are what it resolved
+// despite them: a node without a fact is unknown, not absent).
+//
 // It returns package analysis's facts of the Kotlin file at index file of
 // the model's files (those of an OpenFacts session's update, facts true in
 // OpKaOpen's config), in node order, with the types they use and the symbols they name. A
@@ -52,10 +56,12 @@ import (
 // symbol:Uint*n), 1024 returnTarget:elem, 2048 receiverTarget:elem,
 // 4096 implicitReceiver:elem, 8192 delegateType:Uint, 16384
 // delegatedCalls (n:Uint call*n), 32768 accessors (n:Uint call*n),
-// 65536 deprecated:String, 131072 flags:Uint.
+// 65536 deprecated:String, 131072 flags:Uint, 262144 operatorCalls
+// (n:Uint call*n).
 //
 // The bit sets: tflags 1 nullable, 2 marked nullable, 4 platform,
-// 8 parameter, 16 SAM, 32 suspend, 64 a function type's receiver;
+// 8 parameter, 16 SAM, 32 suspend, 64 a function type's receiver, 128
+// an error type (what kc couldn't resolve, in a file with errors);
 // projection 0 none, 1 in, 2 out, 3 star;
 // a symbol's kind 1 class, 2 function, 3 constructor, 4 property, 5 local,
 // 6 parameter; sflags 1 shadowed, 2 has abstract members, 4 has concrete
@@ -64,11 +70,15 @@ import (
 // invocation; pflags 1 vararg, 2 crossinline, 4 noinline; a fact's flags
 // 1 classifier, 2 flow non-null, 4 definitely non-null, 8 impossible
 // cast, 16 used as expression, 32 unreachable, 64 suspend operation,
-// 128 implicit parameter.
+// 128 implicit parameter, 256 unresolved (analysis.Fact.Unresolved: a
+// name the checker couldn't resolve, its call, or the qualified
+// expression it ends).
 //
 //
-// A model whose sources have errors, or one of a session without facts,
-// has no facts: each file's list is empty.
+// A model of a session without facts has none: each file's status is 0
+// and its list empty. Errors in the sources don't stop the facts, as
+// they don't stop package analysis's: only a file with a syntax error or
+// an unsupported feature has none (ka.FactStatus).
 
 // result is a model's facts and symbols, split by file.
 type result struct {
@@ -143,7 +153,7 @@ func factsOp(req []byte) ([]byte, error) {
 	if i < 0 || i >= len(res.facts) {
 		return nil, errBadFile(i)
 	}
-	return encodeFile(res, res.facts[i]), nil
+	return encodeFile(res, uint64(m.Files[i].Facts), res.facts[i]), nil
 }
 
 type errBadFile int
@@ -161,7 +171,7 @@ type encoder struct {
 	body  wire.Writer
 }
 
-func encodeFile(res *result, facts []*analysis.Fact) []byte {
+func encodeFile(res *result, status uint64, facts []*analysis.Fact) []byte {
 	e := &encoder{res: res, index: map[string]int{}}
 	// The symbols the facts name.
 	seen := map[uint32]bool{}
@@ -188,6 +198,7 @@ func encodeFile(res *result, facts []*analysis.Fact) []byte {
 		e.fact(facts[i])
 	}
 	var w wire.Writer
+	w.Uint(status)
 	w.Uint(uint64(e.nType))
 	out := append(w.Message(), e.types.Message()...)
 	out = append(out, symw.Message()...)
@@ -225,7 +236,7 @@ func (e *encoder) fact(f *analysis.Fact) {
 		}
 	}
 	role := map[string]uint64{"declaration": 1, "reference": 2, "expression": 3}[f.Role]
-	flags := bits(f.Classifier, f.FlowNonNull, f.DefinitelyNonNull, f.ImpossibleCast, f.UsedAsExpression, f.Unreachable, f.SuspendOperation, f.ImplicitParameter)
+	flags := bits(f.Classifier, f.FlowNonNull, f.DefinitelyNonNull, f.ImpossibleCast, f.UsedAsExpression, f.Unreachable, f.SuspendOperation, f.ImplicitParameter, f.Unresolved)
 	set(0, role != 0)
 	set(1, f.Type != nil)
 	set(2, f.Symbol != 0)
@@ -377,7 +388,7 @@ func (e *encoder) typ(t *analysis.Type) int {
 	w := &e.types
 	w.String(t.Name)
 	w.String(t.ClassID)
-	w.Uint(bits(t.Nullable, t.MarkedNullable, t.Platform, t.Parameter, t.SAM, t.Suspend, t.Receiver))
+	w.Uint(bits(t.Nullable, t.MarkedNullable, t.Platform, t.Parameter, t.SAM, t.Suspend, t.Receiver, t.Error))
 	e.elem(w, t.ParameterOwner)
 	w.Uint(map[string]uint64{"in": 1, "out": 2, "*": 3}[t.Projection])
 	w.Uint(uint64(len(args)))
@@ -399,7 +410,7 @@ func typeKey(t *analysis.Type) string {
 		b.WriteByte(0)
 		b.WriteString(t.ClassID)
 		b.WriteByte(0)
-		b.WriteString(strconv.FormatUint(bits(t.Nullable, t.MarkedNullable, t.Platform, t.Parameter, t.SAM, t.Suspend, t.Receiver), 10))
+		b.WriteString(strconv.FormatUint(bits(t.Nullable, t.MarkedNullable, t.Platform, t.Parameter, t.SAM, t.Suspend, t.Receiver, t.Error), 10))
 		if o := t.ParameterOwner; o != nil {
 			b.WriteString("@" + strconv.Itoa(int(o.Snapshot)) + ":" + strconv.Itoa(int(o.Node)))
 		}

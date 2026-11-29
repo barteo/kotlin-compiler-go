@@ -320,12 +320,12 @@ func TestDiagnostics(t *testing.T) {
 		t.Errorf("diagnostics: %+v", d)
 	}
 	// The error doesn't stop the declaration's facts; the unresolved
-	// reference has none.
+	// reference has no symbol, and an error type.
 	if f := fact(t, r, at(t, s, "FUN", "fun f() = undefined", 0)); f.Symbol == 0 {
 		t.Errorf("f has no symbol: %+v", f)
 	}
-	if f, ok := r.Fact(ElementID{s.ID(), at(t, s, "REFERENCE_EXPRESSION", "undefined", 0).ID()}); ok && (f.Symbol != 0 || f.Type != nil) {
-		t.Errorf("unresolved reference has a fact: %+v", f)
+	if f := fact(t, r, at(t, s, "REFERENCE_EXPRESSION", "undefined", 0)); f.Symbol != 0 || !f.Unresolved || f.Type == nil || !f.Type.Error {
+		t.Errorf("unresolved reference: %+v", f)
 	}
 }
 
@@ -1407,5 +1407,59 @@ fun g(b: IntBox, o: Box<String>, s: Same<String>) {
 		if f.Call == nil || f.Call.Substituted != want.sub {
 			t.Errorf("%s: substituted %v, want %v: %+v", want.text, f.Call != nil && f.Call.Substituted, want.sub, f.Call)
 		}
+	}
+}
+
+// TestUnresolvedFacts checks what a file with errors tells of what kc
+// couldn't resolve: the names the checker reported, the calls they are
+// the callees of and the qualified expressions they end are Unresolved,
+// of an Error type, as are a variable of an unresolved type and its
+// references; what resolved around them keeps its facts, and a package
+// qualifier none of them.
+func TestUnresolvedFacts(t *testing.T) {
+	src := "fun f(a: Int): Int {\n    val b = a + 1\n    nope(a, b)\n    val c: Nope = a\n    val d = c.foo(b)\n    kotlin.io.println(b)\n    return b\n}\n"
+	s := psi.Parse("a.kt", src)
+	r, err := AnalyzeArena(context.Background(), withStdlib(t), []*psi.Snapshot{s})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Diagnostics()) != 3 {
+		t.Fatalf("diagnostics: %v", r.Diagnostics())
+	}
+	unresolved := func(kind, text string, i int) Fact {
+		t.Helper()
+		f := fact(t, r, at(t, s, kind, text, i))
+		if !f.Unresolved || f.Type == nil || !f.Type.Error || f.Symbol != 0 {
+			t.Errorf("%s %q: %+v", kind, text, f)
+		}
+		return f
+	}
+	unresolved("REFERENCE_EXPRESSION", "nope", 0)
+	unresolved("CALL_EXPRESSION", "nope(a, b)", 0)
+	unresolved("REFERENCE_EXPRESSION", "foo", 0)
+	unresolved("CALL_EXPRESSION", "foo(b)", 0)
+	unresolved("DOT_QUALIFIED_EXPRESSION", "c.foo(b)", 0)
+	// c resolves, to a variable of an unresolved type.
+	c := fact(t, r, at(t, s, "REFERENCE_EXPRESSION", "c", 0))
+	if c.Unresolved || c.Symbol == 0 || c.Type == nil || !c.Type.Error {
+		t.Errorf("c: %+v", c)
+	}
+	if sym, _ := r.Symbol(c.Symbol); !sym.Type.Error {
+		t.Errorf("c's symbol: %+v", sym)
+	}
+	// What resolved keeps its facts: the arguments of the unresolved
+	// call, and a package's names, which aren't Unresolved.
+	for i, name := range []string{"a", "b"} {
+		if f := fact(t, r, at(t, s, "REFERENCE_EXPRESSION", name, i+1)); f.Symbol == 0 || f.Unresolved {
+			t.Errorf("%s in nope(a, b): %+v", name, f)
+		}
+	}
+	for _, name := range []string{"kotlin", "io"} {
+		if f, ok := r.Fact(ElementID{s.ID(), at(t, s, "REFERENCE_EXPRESSION", name, 0).ID()}); ok && f.Unresolved {
+			t.Errorf("%s: %+v", name, f)
+		}
+	}
+	if f := fact(t, r, at(t, s, "CALL_EXPRESSION", "println(b)", 0)); f.Call == nil || f.Unresolved {
+		t.Errorf("println(b): %+v", f)
 	}
 }

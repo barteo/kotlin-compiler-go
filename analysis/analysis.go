@@ -131,6 +131,10 @@ type Type struct {
 	// Receiver is set on a function type with a receiver, A.(B) -> R,
 	// whose first argument is the receiver's type.
 	Receiver bool `json:"receiver,omitempty"`
+	// Error is set on a type kc couldn't resolve, which only happens in
+	// a file with errors: an unresolved reference's, or a variable's whose
+	// declared type is unresolved. It has no Name.
+	Error bool `json:"error,omitempty"`
 	// Projection is a type argument's projection: "", "in", "out" or
 	// "*".
 	Projection string `json:"projection,omitempty"`
@@ -158,7 +162,8 @@ type Symbol struct {
 	Owner string `json:"owner,omitempty"`
 	// Type is a variable's type, a function's return type, or a class's
 	// own type. It is zero, with no Name, if kc couldn't resolve it, which
-	// only happens in sources with errors.
+	// only happens in sources with errors; in a file with errors, it is
+	// then an Error type.
 	Type Type `json:"type"`
 	// Declaration is the psi node that declares the symbol, if it is in
 	// the sources.
@@ -291,6 +296,12 @@ type Fact struct {
 	UsedAsExpression bool `json:"usedAsExpression,omitempty"`
 	// Unreachable is set on a statement that can't be reached.
 	Unreachable bool `json:"unreachable,omitempty"`
+	// Unresolved is set, in a file with errors, on a name the checker
+	// reported it couldn't resolve, on the call whose callee it is, and on
+	// the qualified expression whose selector either is: their Type is an
+	// Error type. A node without a fact is unknown; an Unresolved one is
+	// known to resolve to nothing, as an unresolved reference under FIR.
+	Unresolved bool `json:"unresolved,omitempty"`
 	// SuspendOperation is set on an operation that suspends other than
 	// a call: a for loop whose iterator(), hasNext() or next() is a
 	// suspend operator. An operator that is written, such as x + y or

@@ -75,6 +75,25 @@ object KcStandalone {
         return Session(disposable, config)
     }
 
+    /** How far kc's types go in a file ([Session.fileStatus]). */
+    enum class FileStatus {
+        /** The file has no errors, and kc resolved all of it. */
+        COMPLETE,
+
+        /**
+         * kc found errors in the file: the types are those of what it
+         * resolved despite them. What it couldn't resolve has an error
+         * type or no symbol, as under FIR.
+         */
+        PARTIAL,
+
+        /**
+         * The file has no types: it has a syntax error, uses a feature kc
+         * doesn't support, or its PSI differs from kc's tree.
+         */
+        NONE,
+    }
+
     /** A module's session: its IntelliJ project, its files and kc's analysis of them. */
     class Session internal constructor(disposable: Disposable, private val config: KcModuleConfig) {
         private val start = System.nanoTime()
@@ -142,6 +161,11 @@ object KcStandalone {
         @Volatile
         private var analyzing = false
 
+        // What the analysis found, set before it completes: declared ahead
+        // of the init block that starts it.
+        @Volatile private var lint: KcLint? = null
+        @Volatile private var errors: List<KcDiagnostic> = emptyList()
+
         init {
             registerProjectService(org.jetbrains.kotlin.psi.KotlinReferenceProvidersService::class.java, KcReferenceProviders)
             environment.provider.lazySession = lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
@@ -165,6 +189,41 @@ object KcStandalone {
             }, "kc-analysis", 16L shl 20).apply { isDaemon = true }.start()
         }
 
+        /** Waits for kc's analysis of the module, rethrowing its failure. */
+        private fun analyzed() {
+            try {
+                analysis.join()
+            } catch (e: CompletionException) {
+                throw e.cause ?: e
+            }
+        }
+
+        /**
+         * The errors kc found in the module's sources, once it has analyzed
+         * them, as `path:line:column: message`; the notes of features kc
+         * doesn't support are marked `unsupported: feature:`.
+         */
+        val diagnostics: List<String>
+            get() {
+                analyzed()
+                return errors.map { it.toString() }
+            }
+
+        /**
+         * How far kc's types go in [file], one of the session's files, once
+         * kc has analyzed the module. A linter may skip the rules that need
+         * types in a file whose status is [FileStatus.NONE], where they would
+         * see no references at all.
+         */
+        fun fileStatus(file: KtFile): FileStatus {
+            analyzed()
+            return when (lint?.status(file)) {
+                KcFileFacts.COMPLETE -> FileStatus.COMPLETE
+                KcFileFacts.PARTIAL -> FileStatus.PARTIAL
+                else -> FileStatus.NONE
+            }
+        }
+
         /** kc's analysis of the module: its model, the round of it and the facts of its code. */
         private fun analyze(): KaSession {
             val t = KcTimer()
@@ -186,11 +245,13 @@ object KcStandalone {
                 val model = m.handle
                 t.mark("check")
                 val errors = m.diagnostics
-                var facts: List<CompletableFuture<KcFileFacts>>? = null
-                if (errors.isEmpty()) {
-                    facts = m.files.mapIndexed { i, f -> CompletableFuture.supplyAsync({ KcOps.facts(m.handle, i, f.nodes) }, pool) }
-                } else {
-                    System.err.println("kc: kc can't compile the sources (${errors.size} errors), so the type-resolution rules see no types:")
+                // Errors don't stop the facts: a file with errors has those
+                // of what kc resolved despite them, and only one with a
+                // syntax error or a feature kc doesn't support has none.
+                val facts = m.files.mapIndexed { i, f -> CompletableFuture.supplyAsync({ KcOps.facts(m.handle, i, f.nodes) }, pool) }
+                if (errors.isNotEmpty()) {
+                    val inFiles = errors.mapNotNull { it.path.ifEmpty { null } }.distinct().size
+                    System.err.println("kc: kc found ${errors.size} errors in $inFiles files; the type-resolution rules see what kc resolved despite them:")
                     errors.take(10).forEach { System.err.println("kc:   $it") }
                 }
                 val files = parsed.join()
@@ -203,6 +264,8 @@ object KcStandalone {
                 }
                 val round = KcRound(joined, { id -> KcOps.cls(model, id) }, { fq -> KcOps.pkg(model, fq) }, java, project, errors)
                 val lint = KcLint(round, joined, facts)
+                this.lint = lint
+                this.errors = errors
                 t.mark("round")
                 t.print("standalone files=${files.size}")
                 KcMissing.log("analyzed ${files.size} files in ${(System.nanoTime() - start) / 1_000_000} ms")

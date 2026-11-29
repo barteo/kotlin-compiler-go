@@ -47,6 +47,16 @@ KSP fork (jvm/ksp)                JVM: jvm/kc-aa (Kotlin)                Go: lib
 - A call costs about 0.5 µs, so a call returns a whole record (flags, names,
   supertypes, annotation headers) and the JVM caches it per handle.
 
+**Sources with errors.** A linter's session (`KcStandalone`, detekt) has
+facts despite errors in the sources, as FIR resolves despite them: a file
+without errors has all its facts, and one with errors those of what kc
+resolved, with what the checker reported unresolved as error types and
+`KaErrorCallInfo`s. Only a file with a syntax error or an unsupported
+feature has none. `KcStandalone.Session.fileStatus` and `diagnostics` tell
+which, so that a linter ([detekt's fork](detekt.md)) can skip its rules
+that need types in a file without any. KSP's sessions read the model, which has
+the declarations of sources with errors too.
+
 **PSI.** KSP needs real `KtFile` and `KtElement` objects. The JVM side parses
 the files KSP touches with kotlin-compiler 2.4.21's PSI and maps them to
 `kc`'s `psi` nodes by preorder index. The two trees have the same shape

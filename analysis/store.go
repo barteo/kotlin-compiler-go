@@ -58,6 +58,7 @@ type factExtra struct {
 	lambdaReceiver, delegateType *Type
 	returnTarget, receiverTarget *ElementID
 	implicitReceiver             *ElementID
+	unresolved                   bool
 	delegatedCalls, accessors    []*callRec
 	operatorCalls                []*callRec
 }
@@ -144,6 +145,7 @@ func (ff *fileFacts) loadPlain(i int, f *Fact) *factExtra {
 	f.When, f.NonNullLeftSubtypeRight, f.Deprecated = x.when, x.nonNullLeftSubtypeRight, x.deprecated
 	f.LambdaParameters, f.LambdaReceiver, f.DelegateType = x.lambdaParameters, x.lambdaReceiver, x.delegateType
 	f.ReturnTarget, f.ReceiverTarget, f.ImplicitReceiver = x.returnTarget, x.receiverTarget, x.implicitReceiver
+	f.Unresolved = x.unresolved
 	return x
 }
 
@@ -253,6 +255,7 @@ func (ff *fileFacts) set(i int, f *Fact, st *store) {
 		returnTarget: f.ReturnTarget, receiverTarget: f.ReceiverTarget, implicitReceiver: f.ImplicitReceiver,
 		delegatedCalls: st.callList(f.DelegatedCalls), accessors: st.callList(f.Accessors),
 		operatorCalls: st.callList(f.OperatorCalls),
+		unresolved:    f.Unresolved,
 	}
 	switch old := ff.facts[i].extra; {
 	case old != 0:
@@ -270,7 +273,7 @@ func (x *factExtra) isZero() bool {
 	return x.builtin == "" && x.importableName == "" && x.pkg == "" && x.when == nil && x.nonNullLeftSubtypeRight == nil &&
 		x.deprecated == nil && x.lambdaParameters == nil && x.lambdaReceiver == nil && x.delegateType == nil &&
 		x.returnTarget == nil && x.receiverTarget == nil && x.implicitReceiver == nil && x.delegatedCalls == nil && x.accessors == nil &&
-		x.operatorCalls == nil
+		x.operatorCalls == nil && !x.unresolved
 }
 
 func (st *store) callList(cs []Call) []*callRec {
@@ -442,7 +445,7 @@ func sameCall(a, b *Call) bool {
 func sameInterned(a, b *Type) bool {
 	return a.Name == b.Name && a.Nullable == b.Nullable && a.MarkedNullable == b.MarkedNullable && a.Platform == b.Platform &&
 		a.Parameter == b.Parameter && a.ParameterOwner == b.ParameterOwner && a.SAM == b.SAM && a.Suspend == b.Suspend &&
-		a.ClassID == b.ClassID && a.Receiver == b.Receiver &&
+		a.ClassID == b.ClassID && a.Receiver == b.Receiver && a.Error == b.Error &&
 		a.Projection == b.Projection && sameArray(a.Arguments, b.Arguments) && sameArray(a.Supertypes, b.Supertypes)
 }
 

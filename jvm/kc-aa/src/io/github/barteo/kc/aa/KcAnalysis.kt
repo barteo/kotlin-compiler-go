@@ -351,12 +351,10 @@ class KcAnalysis internal constructor(
     // KaDiagnosticProvider
     /**
      * The errors kc found in [file]; its notes of features it doesn't
-     * support aren't errors in the file.
+     * support aren't errors in the file. A linter (detekt's
+     * `ValidateClasspath`) logs and counts them as it does FIR's.
      */
     fun collectDiagnostics(file: KtFile, filter: KaDiagnosticCheckerFilter): Collection<KaDiagnosticWithPsi<*>> {
-        // A linter's session reports kc's errors itself (KcStandalone): it
-        // has no facts then, so its type-resolution rules see no types.
-        if (lint != null) return emptyList()
         val path = file.virtualFile?.path?.let { java.io.File(it).canonicalPath } ?: return emptyList()
         return round.diagnostics.filter { it.feature.isEmpty() && java.io.File(it.path).canonicalPath == path }
             .map { KcDiagnosticWithPsi(it, file, round.token) }

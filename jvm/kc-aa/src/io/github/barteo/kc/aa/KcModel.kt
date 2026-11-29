@@ -34,7 +34,8 @@ internal object KcOps {
     /**
      * The facts of the file at [index] of model [model]'s files, which has
      * [nodes] psi nodes: none unless the model's session was opened with
-     * [Config.facts] and its sources have no errors.
+     * [Config.facts]. Errors in the sources don't stop them: the file's
+     * [KcFileFacts.status] says how far they go.
      */
     fun facts(model: Long, index: Int, nodes: Int): KcFileFacts =
         KcFileFacts.read(Wire.Reader(KcNative.call(FACTS, Wire.Writer().writeInt(model).writeUint(index.toLong()).message())), nodes)

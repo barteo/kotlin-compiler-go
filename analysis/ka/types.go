@@ -484,6 +484,10 @@ func classID(c *types.ClassSym) string {
 	if c == nil {
 		return ""
 	}
+	// A library class's Kotlin name is read from its metadata when it is
+	// loaded: the facts, built alongside the files' models, may load it
+	// meanwhile, and Ensure orders that load before this read.
+	c.Ensure()
 	if c.KotlinName != "" {
 		return c.KotlinName
 	}

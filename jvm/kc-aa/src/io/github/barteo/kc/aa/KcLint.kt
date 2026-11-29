@@ -39,12 +39,25 @@ internal class KcLint(
     private val files: List<Pair<KcFile, KtFile>>,
     /**
      * Each file's facts, being decoded in the background, if the model has
-     * facts: the sources have no errors.
+     * facts. Errors in the sources don't stop them: each file's
+     * [KcFileFacts.status] says how far its own go.
      */
     private val prefetched: List<CompletableFuture<KcFileFacts>>?,
 ) {
-    /** Whether the model has facts: the sources have no errors. */
+    /** Whether the model has facts at all; a file's own may still be missing ([status]). */
     val hasFacts: Boolean get() = prefetched != null
+
+    /**
+     * How far [file]'s facts go: [KcFileFacts.NONE] for a file without
+     * them (a syntax error, a feature kc doesn't support, PSI that differs
+     * from kc's tree, or a model without facts), [KcFileFacts.PARTIAL] for
+     * one with errors, whose facts are what kc resolved despite them, and
+     * [KcFileFacts.COMPLETE].
+     */
+    fun status(file: KtFile): Int = data(file)?.facts?.status ?: KcFileFacts.NONE
+
+    /** Whether [file] has facts of its own: [status] isn't [KcFileFacts.NONE]. */
+    fun hasFacts(file: KtFile): Boolean = status(file) != KcFileFacts.NONE
 
     val token get() = round.token
     val noAnnotations: KaAnnotationList by lazy(LazyThreadSafetyMode.PUBLICATION) { KcAnnotationList(emptyList(), round.token) }
@@ -94,7 +107,12 @@ internal class KcLint(
         val file = e.containingFile as? KtFile ?: return null
         val d = data(file) ?: return null
         val id = d.ids[e.node] ?: return null
-        return d.facts?.get(id)
+        val f = d.facts?.get(id)
+        // kc doesn't know, which isn't that the node resolves to nothing
+        // (KcFact.unresolved): -Dkc.trace counts these apart from the
+        // members kc doesn't answer.
+        if (f == null && KcStats.enabled && d.facts?.status == KcFileFacts.PARTIAL) KcStats.count("no fact in a file with errors", e)
+        return f
     }
 
     fun psi(el: KcFElem?): PsiElement? {
@@ -124,6 +142,7 @@ internal class KcLint(
     fun type(t: KcFType?, nonNull: Boolean = false): KaType {
         KcStats.count("type(KcFType)", t)
         if (t == null) return KcErrorType(round, "unresolved")
+        if (t.error) return KcErrorType(round, t.name.ifEmpty { "unresolved" }, t.markedNullable)
         val cache = if (nonNull) nonNullTypes else types
         cache[t]?.let { return it }
         val made = makeType(t, nonNull)
