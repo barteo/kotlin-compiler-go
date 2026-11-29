@@ -41,6 +41,7 @@ type lambdaWant struct {
 	prop    bool // a callable reference must name a property: see kpropRef
 	prop1   bool // with prop: the expected type is a KProperty1, which has a receiver
 	kprop   bool // a callable reference to a property may be a KProperty object
+	sam     bool // the lambda is converted to a fun interface or a Java interface
 	// stars are the parameters whose type is a star projection, which
 	// any declared type takes, as the captured type's Nothing below it.
 	stars []bool
@@ -171,7 +172,7 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 		// = { it.length }, or return { ... } from a fun f(): Runnable.
 		if m, ft := c.samTarget(want.Flex()); m != nil && !m.Composable {
 			ps, r, _ := funcParts(ft)
-			if _, r, ok := c.checkLambda(x, lambdaWant{params: ps, known: true, recv: ft.E, ctx: ft.Contexts(), suspend: m.Suspend, ret: r, check: true}); ok {
+			if _, r, ok := c.checkLambda(x, lambdaWant{params: ps, known: true, recv: ft.E, ctx: ft.Contexts(), suspend: m.Suspend, ret: r, check: true, sam: true}); ok {
 				p := want.Flex().NonNull()
 				x.SAM, x.Ret, x.T = m, r, p
 				return p
@@ -483,6 +484,12 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 						// As K2, a mismatch of a @NoInfer type is the
 						// call's (see noInferMismatch).
 						c.errorf(call, "TYPE_MISMATCH", "expected parameter of type %s", params[i])
+					} else if c.initExpr == syntax.Expr(x) || params[i].K == types.Nothing || c.subtype(t, params[i]) {
+						// As K2, an initializer's, or one whose declared
+						// type is narrower than the expected one, is a
+						// mismatch of the whole function type:
+						// foo(fun(t: Sub) = s) for a (Trait) -> Trait.
+						c.errorf(x.P, c.lambdaMismatch(x), "expected parameter of type %s", params[i])
 					} else {
 						c.errorf(p.P, "EXPECTED_PARAMETER_TYPE_MISMATCH", "expected parameter of type %s", params[i])
 					}
@@ -1897,7 +1904,7 @@ func (c *Checker) argValue(arg *syntax.Expr, p types.Type, f *types.FunSym) type
 				return c.value(obj, p)
 			}
 			ps, r, _ := funcParts(ft)
-			_, r, _ = c.checkLambda(l, lambdaWant{params: ps, known: true, recv: ft.E, ctx: ft.Contexts(), suspend: m.Suspend, ret: r, check: true})
+			_, r, _ = c.checkLambda(l, lambdaWant{params: ps, known: true, recv: ft.E, ctx: ft.Contexts(), suspend: m.Suspend, ret: r, check: true, sam: true})
 			l.SAM, l.Ret, l.T = m, r, p
 			c.samRef(l)
 			return p

@@ -344,6 +344,25 @@ fun test() {
     foo { -> }
 }
 `, []string{"3:INITIALIZER_TYPE_MISMATCH", "4:INITIALIZER_TYPE_MISMATCH", "5:INITIALIZER_TYPE_MISMATCH", "7:INITIALIZER_TYPE_MISMATCH", "8:ARGUMENT_TYPE_MISMATCH"}},
+		{"lambda parameter of a type other than the expected one", `
+interface Trait
+class Sub : Trait
+class Other
+fun foo(f: (Trait) -> Unit) {}
+fun interface Sam { fun f(t: Trait) }
+fun sam(s: Sam) {}
+fun test() {
+    foo(fun(t: Sub) {})
+    foo(fun(t: Other) {})
+    foo { t: Sub -> }
+    foo { t: Other -> }
+    sam { t: Sub -> }
+    sam { t: Other -> }
+    val v: (Trait) -> Unit = { t: Other -> }
+    val y: (Trait) -> Unit = { t: Sub -> }
+}
+`, []string{"9:ARGUMENT_TYPE_MISMATCH", "10:EXPECTED_PARAMETER_TYPE_MISMATCH", "11:ARGUMENT_TYPE_MISMATCH", "12:EXPECTED_PARAMETER_TYPE_MISMATCH",
+			"13:ARGUMENT_TYPE_MISMATCH", "14:EXPECTED_PARAMETER_TYPE_MISMATCH", "15:INITIALIZER_TYPE_MISMATCH", "16:INITIALIZER_TYPE_MISMATCH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)
