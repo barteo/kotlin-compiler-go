@@ -45,6 +45,12 @@ type entry struct {
 type Path struct {
 	classes  map[string]entry // internal name -> where to read it
 	packages map[string]bool  // internal package names, e.g. java/util
+	// jdk are the classes of the JDK's module image that classes doesn't
+	// have, as the image's locations (see jimageLoc), and image the image,
+	// whose packages it knows: Open indexes them apart, concurrently with
+	// the jars and directories.
+	jdk   map[string]uint64
+	image *jimage
 	// dups are the names of classes more than one entry of the class
 	// path has, of which the first is read: see Duplicated.
 	dups map[string]bool
@@ -126,10 +132,33 @@ func Open(jdkHome string, entries []string, friends ...string) (*Path, error) {
 		resources: make(map[string][]entry),
 	}
 	p.byPackage = sync.OnceValue(p.indexPackages)
+	// The JDK is indexed on a goroutine of its own, into a map of its
+	// own, while the entries are: its classes are added after theirs.
+	type jdkResult struct {
+		j       *jimage
+		classes map[string]uint64
+		err     error
+	}
+	var jdkDone chan jdkResult
+	if jdkHome != "" {
+		jdkDone = make(chan jdkResult, 1)
+		go func() {
+			j, classes, err := openJImage(filepath.Join(jdkHome, "lib", "modules"))
+			jdkDone <- jdkResult{j, classes, err}
+		}()
+	}
+	closeJDK := func() {
+		if jdkDone != nil {
+			if r := <-jdkDone; r.j != nil {
+				r.j.close()
+			}
+		}
+	}
 	for _, e := range entries {
 		fi, err := os.Stat(e)
 		if err != nil {
 			p.Close()
+			closeJDK()
 			return nil, fmt.Errorf("class path: %w", err)
 		}
 		friend := false
@@ -143,13 +172,29 @@ func Open(jdkHome string, entries []string, friends ...string) (*Path, error) {
 		}
 		if err != nil {
 			p.Close()
+			closeJDK()
 			return nil, fmt.Errorf("class path: %s: %w", e, err)
 		}
 	}
-	if jdkHome != "" {
-		if err := p.addJImage(filepath.Join(jdkHome, "lib", "modules")); err != nil {
+	if jdkDone != nil {
+		r := <-jdkDone
+		if r.j != nil {
+			p.sources = append(p.sources, r.j)
+		}
+		if r.err != nil {
 			p.Close()
-			return nil, err
+			return nil, r.err
+		}
+		p.image, p.jdk = r.j, r.classes
+		// The entries' classes hide the JDK's, which are duplicates.
+		for name := range p.classes {
+			if _, dup := p.jdk[name]; dup {
+				if p.dups == nil {
+					p.dups = map[string]bool{}
+				}
+				p.dups[name] = true
+				delete(p.jdk, name)
+			}
 		}
 	}
 	p.IndexTime = time.Since(start)
@@ -172,6 +217,29 @@ func (p *Path) add(name string, e entry) {
 	}
 }
 
+// lookup returns where to read class name of p's own, and whether p has
+// it: the entries' and the sources' classes, then the JDK's.
+func (p *Path) lookup(name string) (entry, bool) {
+	if e, ok := p.classes[name]; ok {
+		return e, true
+	}
+	loc, ok := p.jdk[name]
+	if !ok {
+		return entry{}, false
+	}
+	return p.image.entry(loc), true
+}
+
+// eachName calls f with the name of each of p's own classes.
+func (p *Path) eachName(f func(name string)) {
+	for name := range p.classes {
+		f(name)
+	}
+	for name := range p.jdk {
+		f(name)
+	}
+}
+
 // Duplicated reports whether more than one entry of the class path has
 // the class name, as two modules that each declare a class of a name: the
 // first entry's is the class, and a signature of the other's may name it
@@ -190,6 +258,7 @@ func (p *Path) Duplicated(name string) bool {
 // shared.
 func (p *Path) AddSource(name string, info func() (*classfile.Info, error)) {
 	p.classes[name] = entry{info: info}
+	delete(p.jdk, name)
 	if p.names != nil {
 		p.names.add(Hash(name))
 	}
@@ -210,7 +279,7 @@ func (p *Path) AddSource(name string, info func() (*classfile.Info, error)) {
 // and returns the module. A class of a jar, a directory or a source file
 // is never hidden.
 func (p *Path) ModuleHidden(name string) (module string, hidden bool) {
-	e, ok := p.classes[name]
+	e, ok := p.lookup(name)
 	if !ok {
 		if p.base != nil {
 			return p.base.ModuleHidden(name)
@@ -341,19 +410,27 @@ func (p *Path) Len() int {
 	if p.base != nil {
 		return p.base.Len() + len(p.classes)
 	}
-	return len(p.classes)
+	return len(p.classes) + len(p.jdk)
 }
 
 // Has reports whether a class exists, by internal name (java/util/Random).
 func (p *Path) Has(name string) bool {
-	_, ok := p.classes[name]
+	_, ok := p.lookup(name)
 	return ok || p.base != nil && p.base.Has(name)
 }
 
 // HasPackage reports whether any class is in the package, by internal name
 // (java/util).
 func (p *Path) HasPackage(pkg string) bool {
-	return p.packages[pkg] || p.base != nil && p.base.HasPackage(pkg)
+	if p.packages[pkg] {
+		return true
+	}
+	if p.image != nil {
+		if _, ok := p.image.packages[pkg]; ok {
+			return true
+		}
+	}
+	return p.base != nil && p.base.HasPackage(pkg)
 }
 
 // packageIndex is Path.byPackage's result.
@@ -390,14 +467,21 @@ func (p *Path) Classes(pkg string) (names []string, ok bool) {
 }
 
 func (p *Path) indexPackages() packageIndex {
+	p.ownPackage("") // p.pkgClasses
 	idx := packageIndex{classes: map[string][]string{}, all: map[string]bool{}}
-	for name := range p.classes {
-		pkg, rel := "", name
-		if i := strings.LastIndexByte(name, '/'); i >= 0 {
-			pkg, rel = name[:i], name[i+1:]
+	for pkg, names := range p.pkgClasses {
+		var top []string
+		for _, name := range names {
+			rel := name
+			if pkg != "" {
+				rel = name[len(pkg)+1:]
+			}
+			if !strings.Contains(rel, "$") && rel != "module-info" && rel != "package-info" {
+				top = append(top, name)
+			}
 		}
-		if !strings.Contains(rel, "$") && rel != "module-info" && rel != "package-info" {
-			idx.classes[pkg] = append(idx.classes[pkg], name)
+		if top != nil {
+			idx.classes[pkg] = top // sorted, as names are
 		}
 		for q := pkg; !idx.all[q]; {
 			idx.all[q] = true
@@ -411,9 +495,6 @@ func (p *Path) indexPackages() packageIndex {
 			}
 			q = q[:i]
 		}
-	}
-	for _, names := range idx.classes {
-		slices.Sort(names)
 	}
 	return idx
 }
@@ -443,14 +524,14 @@ func (p *Path) Package(pkg string) []string {
 func (p *Path) ownPackage(pkg string) []string {
 	p.pkgOnce.Do(func() {
 		p.pkgClasses = map[string][]string{}
-		for name := range p.classes {
+		p.eachName(func(name string) {
 			i := strings.LastIndexByte(name, '/')
 			pk := ""
 			if i >= 0 {
 				pk = name[:i]
 			}
 			p.pkgClasses[pk] = append(p.pkgClasses[pk], name)
-		}
+		})
 		for _, names := range p.pkgClasses {
 			slices.Sort(names)
 		}
@@ -461,7 +542,7 @@ func (p *Path) ownPackage(pkg string) []string {
 // Bytes reads a class file by internal name. The returned bytes are shared
 // for the lifetime of Path and must not be modified.
 func (p *Path) Bytes(name string) ([]byte, error) {
-	e, ok := p.classes[name]
+	e, ok := p.lookup(name)
 	if !ok && p.base != nil {
 		return p.base.Bytes(name)
 	}
@@ -488,7 +569,7 @@ func (p *Path) Bytes(name string) ([]byte, error) {
 // MethodReader indexes a class's methods once and decodes their bodies on
 // demand. It shares the class bytes and constant pool across inline calls.
 func (p *Path) MethodReader(name string) (*classfile.MethodReader, error) {
-	if _, own := p.classes[name]; !own && p.base != nil {
+	if _, own := p.lookup(name); !own && p.base != nil {
 		return p.base.MethodReader(name)
 	}
 	if load, ok := p.methods.Load(name); ok {
@@ -507,7 +588,7 @@ func (p *Path) MethodReader(name string) (*classfile.MethodReader, error) {
 
 // Friend reports whether a class is in a friend path, by internal name.
 func (p *Path) Friend(name string) bool {
-	if e, own := p.classes[name]; own || p.base == nil {
+	if e, own := p.lookup(name); own || p.base == nil {
 		return e.friend
 	}
 	return p.base.Friend(name)
@@ -516,7 +597,7 @@ func (p *Path) Friend(name string) bool {
 // Load reads and parses a class by internal name. The result is shared and
 // must not be modified. Source declarations are supplied by their owner.
 func (p *Path) Load(name string) (*classfile.Info, error) {
-	e, own := p.classes[name]
+	e, own := p.lookup(name)
 	if e.info != nil {
 		return e.info()
 	}

@@ -372,3 +372,86 @@ func TestModuleHidden(t *testing.T) {
 		}
 	}
 }
+
+// The indexes over the JDK's classes and an entry's, which hides some of
+// them, answer as the names do: Classes, Package, Has, HasPackage and
+// MayHave, with the JDK indexed apart and the indexes built by Warm.
+func TestIndexes(t *testing.T) {
+	home := jdk(t)
+	dir := t.TempDir()
+	var own []string
+	for _, name := range []string{"java/lang/Runnable", "java/lang/Mine", "java/lang/Mine$Inner", "demo/A", "demo/A$B", "demo/package-info", "demo/sub/C", "Root"} {
+		c := classfile.NewClass(classfile.AccPublic|classfile.AccSuper, name, "java/lang/Object")
+		path := filepath.Join(dir, filepath.FromSlash(name)+".class")
+		os.MkdirAll(filepath.Dir(path), 0o755)
+		os.WriteFile(path, c.Bytes(), 0o644)
+		own = append(own, name)
+	}
+	jdkOnly, err := Open(home, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer jdkOnly.Close()
+	p, err := Open(home, []string{dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	p.Warm()
+
+	names := map[string]bool{}
+	jdkOnly.eachName(func(n string) { names[n] = true })
+	for _, n := range own {
+		names[n] = true
+	}
+	if p.Len() != len(names) {
+		t.Errorf("Len() = %d, want %d", p.Len(), len(names))
+	}
+	if !p.Duplicated("java/lang/Runnable") || p.Duplicated("java/lang/Mine") || p.Duplicated("java/lang/String") {
+		t.Error("Duplicated is wrong")
+	}
+	if e, _ := p.lookup("java/lang/Runnable"); e.src == nil || e.file == nil {
+		t.Error("java/lang/Runnable is not the entry's")
+	}
+	byPkg := map[string][]string{}
+	top := map[string][]string{}
+	all := map[string]bool{}
+	for n := range names {
+		pkg, rel := "", n
+		if i := strings.LastIndexByte(n, '/'); i >= 0 {
+			pkg, rel = n[:i], n[i+1:]
+		}
+		byPkg[pkg] = append(byPkg[pkg], n)
+		if !strings.Contains(rel, "$") && rel != "module-info" && rel != "package-info" {
+			top[pkg] = append(top[pkg], n)
+		}
+		for q := pkg; ; q = q[:strings.LastIndexByte(q, '/')] {
+			all[q] = true
+			if !strings.Contains(q, "/") {
+				all[""] = true
+				break
+			}
+		}
+		if !p.Has(n) || !p.MayHave(Hash(n)) {
+			t.Fatalf("%s: not found", n)
+		}
+	}
+	for pkg := range all {
+		want := top[pkg]
+		slices.Sort(want)
+		if got, ok := p.Classes(pkg); !ok || !slices.Equal(got, want) {
+			t.Fatalf("Classes(%q) = %d names, %v; want %d", pkg, len(got), ok, len(want))
+		}
+		want = byPkg[pkg]
+		slices.Sort(want)
+		if got := p.Package(pkg); !slices.Equal(got, want) {
+			t.Fatalf("Package(%q) = %d names; want %d", pkg, len(got), len(want))
+		}
+		if len(byPkg[pkg]) > 0 != p.HasPackage(pkg) {
+			t.Fatalf("HasPackage(%q) = %v", pkg, p.HasPackage(pkg))
+		}
+	}
+	if _, ok := p.Classes("nope"); ok || p.Has("java/lang/Nope") || p.HasPackage("nope") {
+		t.Error("found what isn't there")
+	}
+}

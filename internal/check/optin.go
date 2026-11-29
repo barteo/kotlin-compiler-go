@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
@@ -44,25 +45,28 @@ import (
 // or are deprecated with level ERROR or HIDDEN, and errors in the markers
 // and the version strings of @SinceKotlin and the like, in the checked
 // files; the markers are all the program's.
-func optInErrors(checkers, checked []*Checker) {
+// The files are walked in parallel, by up to jobs goroutines; each
+// reports to its own checker.
+func optInErrors(checkers, checked []*Checker, jobs int) {
 	if len(checkers) == 0 {
 		return
 	}
 	o := &optPass{u: checkers[0].u, annClasses: map[string][]*types.ClassSym{}, aliases: map[string][]*types.AliasSym{},
 		markers: map[*types.ClassSym]*optMarker{}, descs: map[string]*optMarker{}, extClasses: map[*types.ClassSym][]*optMarker{},
-		seen: map[optErrKey]bool{}, extProps: map[*types.FunSym]*types.VarSym{}}
+		extProps: map[*types.FunSym]*types.VarSym{}}
 	for _, c := range checkers {
 		o.collect(c.file.Decls)
 	}
-	for _, c := range checked {
-		w := &optWalker{o: o, c: c, writes: map[syntax.Expr]bool{}, readWrites: map[syntax.Expr]bool{}}
+	eachChecker(checked, jobs, func(c *Checker) {
+		w := &optWalker{o: o, c: c, writes: map[syntax.Expr]bool{}, readWrites: map[syntax.Expr]bool{},
+			seen: map[optErrKey]bool{}}
 		w.push(c.file.Annotations)
 		w.annotationErrors(c.file.Annotations)
 		w.imports(c.file.Imports)
 		for _, d := range c.file.Decls {
 			w.decl(d)
 		}
-	}
+	})
 }
 
 // imports reports the imports of what is nested in one of the program's
@@ -139,13 +143,14 @@ type optPass struct {
 	// typealiases, by simple name.
 	annClasses map[string][]*types.ClassSym
 	aliases    map[string][]*types.AliasSym
+	// markers caches marker. descs are the markers that annotation
+	// descriptors of the class path name, nil for those that aren't, and
+	// extClasses the error-level markers of classes of the class path.
+	// The files' walkers share them, under mu.
+	mu         sync.Mutex
 	markers    map[*types.ClassSym]*optMarker
-	// descs are the markers that annotation descriptors of the class path
-	// name, nil for those that aren't, and extClasses the error-level
-	// markers of classes of the class path.
 	descs      map[string]*optMarker
 	extClasses map[*types.ClassSym][]*optMarker
-	seen       map[optErrKey]bool
 	// extProps are the program's extension properties, by their
 	// getters' and setters' symbols, whose deprecations are theirs.
 	extProps map[*types.FunSym]*types.VarSym
@@ -229,10 +234,13 @@ func (o *optPass) marker(cls *types.ClassSym) *optMarker {
 	if cls == nil {
 		return nil
 	}
-	if m, ok := o.markers[cls]; ok {
+	o.mu.Lock()
+	m, ok := o.markers[cls]
+	o.mu.Unlock()
+	if ok {
 		return m
 	}
-	var m *optMarker
+	m = nil
 	if cls.External && !neverMarker("L"+cls.Name+";") {
 		cls.Ensure()
 		if cls.OptInLevel != "" {
@@ -253,8 +261,7 @@ func (o *optPass) marker(cls *types.ClassSym) *optMarker {
 			}
 		}
 	}
-	o.markers[cls] = m
-	return m
+	return cacheOnce(&o.mu, o.markers, cls, m)
 }
 
 // descMarkers returns the markers among the annotations of a
@@ -262,12 +269,14 @@ func (o *optPass) marker(cls *types.ClassSym) *optMarker {
 func (o *optPass) descMarkers(descs []string) []*optMarker {
 	var out []*optMarker
 	for _, d := range descs {
+		o.mu.Lock()
 		m, ok := o.descs[d]
+		o.mu.Unlock()
 		if !ok {
 			if !neverMarker(d) && len(d) > 2 && d[0] == 'L' && d[len(d)-1] == ';' {
 				m = o.marker(o.u.ext.class(d[1 : len(d)-1]))
 			}
-			o.descs[d] = m
+			m = cacheOnce(&o.mu, o.descs, d, m)
 		}
 		if m != nil {
 			out = append(out, m)
@@ -409,7 +418,9 @@ func (o *optPass) extOuter(cls *types.ClassSym) *types.ClassSym {
 // extClassMarkers returns the markers among the annotations of
 // a class of the class path.
 func (o *optPass) extClassMarkers(cls *types.ClassSym) []*optMarker {
+	o.mu.Lock()
 	ms, ok := o.extClasses[cls]
+	o.mu.Unlock()
 	if ok {
 		return ms
 	}
@@ -419,8 +430,19 @@ func (o *optPass) extClassMarkers(cls *types.ClassSym) []*optMarker {
 			ms = append(ms, m)
 		}
 	}
-	o.extClasses[cls] = ms
-	return ms
+	return cacheOnce(&o.mu, o.extClasses, cls, ms)
+}
+
+// cacheOnce stores v as m's value of k, under mu, unless another
+// goroutine stored one first, and returns the stored value.
+func cacheOnce[K comparable, V any](mu *sync.Mutex, m map[K]V, k K, v V) V {
+	mu.Lock()
+	defer mu.Unlock()
+	if old, ok := m[k]; ok {
+		return old
+	}
+	m[k] = v
+	return v
 }
 
 // aliasMarkers returns the markers of a typealias: its own,
@@ -602,6 +624,8 @@ func classDepr(cls *types.ClassSym) depr {
 type optWalker struct {
 	o *optPass
 	c *Checker
+	// seen are the diagnostics reported, once at a line.
+	seen map[optErrKey]bool
 	// scope are the annotations of the file, the declarations and the
 	// annotated code the walk is in, and classes the classes.
 	scope   [][]syntax.Annotation
@@ -627,10 +651,10 @@ func (w *optWalker) pop()                        { w.scope = w.scope[:len(w.scop
 func (w *optWalker) errorf(p syntax.Pos, name, format string, args ...any) {
 	msg := fmt.Sprintf(format, args...)
 	k := optErrKey{w.c.file.Path, p.Line, msg}
-	if w.o.seen[k] {
+	if w.seen[k] {
 		return
 	}
-	w.o.seen[k] = true
+	w.seen[k] = true
 	w.c.errorf(p, name, "%s", msg)
 }
 
@@ -714,10 +738,10 @@ func (w *optWalker) deprecatedPropUse(p syntax.Pos, name string, d depr) {
 func (w *optWalker) warnf(p syntax.Pos, name, format string, args ...any) {
 	msg := fmt.Sprintf(format, args...)
 	k := optErrKey{w.c.file.Path, p.Line, name + "\x00" + msg}
-	if w.o.seen[k] {
+	if w.seen[k] {
 		return
 	}
-	w.o.seen[k] = true
+	w.seen[k] = true
 	w.c.warnf(p, name, "%s", msg)
 }
 

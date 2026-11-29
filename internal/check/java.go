@@ -3494,7 +3494,13 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		return types.InvalidType
 	}
 	if cls.Entries != nil && !cls.External {
-		c.errorf(p, "ENUM_CLASS_CONSTRUCTOR_CALL", "enum types cannot be instantiated")
+		if !c.inside(cls) {
+			// As K2, its constructors are private: only that, of ::E.
+			c.errorf(p, "INVISIBLE_REFERENCE", "cannot access 'constructor': it is private in '%s'", cls.DisplayName())
+		}
+		if !x.FromRef || c.inside(cls) {
+			c.errorf(p, "ENUM_CLASS_CONSTRUCTOR_CALL", "enum types cannot be instantiated")
+		}
 		c.args(x, nil)
 		return types.InvalidType
 	}
@@ -3556,6 +3562,13 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 			m.P = p
 			x.Fun = m
 			return c.call(x, want, sink)
+		}
+		if cls.Sealed && !cls.Interface && !c.inside(cls) && (c.cls == nil || !c.cls.IsSubclassOf(cls)) {
+			// As K2, whose sealed classes' constructors are protected
+			// or private.
+			c.errorf(p, "INVISIBLE_REFERENCE", "cannot access 'constructor': it is protected in '%s'", cls.DisplayName())
+			c.args(x, nil)
+			return types.InvalidType
 		}
 		if cls.Abstract {
 			kind, name := "an abstract class", "CREATING_AN_INSTANCE_OF_ABSTRACT_CLASS"
@@ -3764,6 +3777,9 @@ func (c *Checker) staticCall(x *syntax.Call, fn *syntax.Member, cls *types.Class
 	if len(ms) == 0 {
 		if cls.External && len(c.javaMethods(cls, fn.Name)) > 0 {
 			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "'%s' is not a static method of %s", fn.Name, cls.DisplayName())
+		} else if hiddenMethod(cls, fn.Name, true) && !c.file.SuppressInvisible {
+			// One of a Java source class the code can't see.
+			c.errorf(fn.P, "INVISIBLE_REFERENCE", "cannot access '%s': it is invisible in '%s'", fn.Name, cls.DisplayName())
 		} else {
 			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 		}
@@ -3831,7 +3847,10 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 			}
 			return t
 		}
-		if !c.unseenMember(fn.P, cls, "fun", fn.Name) && !c.wrongReceiver(fn.P, fn.Name, false) {
+		if hiddenMethod(cls, fn.Name, false) && !c.file.SuppressInvisible {
+			// One of a Java source class the code can't see.
+			c.errorf(fn.P, "INVISIBLE_REFERENCE", "cannot access '%s': it is invisible in '%s'", fn.Name, cls.DisplayName())
+		} else if !c.unseenMember(fn.P, cls, "fun", fn.Name) && !c.wrongReceiver(fn.P, fn.Name, false) {
 			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 		}
 		c.args(x, nil)
@@ -4015,6 +4034,10 @@ func (c *Checker) staticField(x *syntax.Member, cls *types.ClassSym) types.Type 
 			// One the code can't see, as kotlinc reports it.
 			c.invisibleProp(x.P, fs[0])
 			return fs[0].Type
+		}
+		if hiddenStatic(cls, x.Name) && !c.file.SuppressInvisible {
+			c.errorf(x.P, "INVISIBLE_REFERENCE", "cannot access '%s': it is invisible in '%s'", x.Name, cls.DisplayName())
+			return types.InvalidType
 		}
 		c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 		return types.InvalidType
@@ -4593,4 +4616,16 @@ func rootPos(x syntax.Expr) syntax.Pos {
 		x = m.X
 	}
 	return x.Pos()
+}
+
+// hiddenMethod reports whether Java source class cls, or a Java
+// superclass of it, has a method named name that Kotlin can't use (see
+// types.JavaHidden), a static one if static.
+func hiddenMethod(cls *types.ClassSym, name string, static bool) bool {
+	for s := cls; s != nil && s.JavaHidden != nil; s = s.Super {
+		if slices.ContainsFunc(s.JavaHidden.Methods, func(f *types.FunSym) bool { return f.Static == static && f.Name == name }) {
+			return true
+		}
+	}
+	return false
 }

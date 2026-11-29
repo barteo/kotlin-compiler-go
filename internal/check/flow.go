@@ -1997,6 +1997,39 @@ func (c *Checker) smartcastImpossible(x syntax.Expr, name string, nullable bool)
 	return w, true
 }
 
+// unstableNarrowing returns the smart cast of var sym that a closure's
+// assignment makes unstable here, which kotlinc reports as
+// SMARTCAST_IMPOSSIBLE where only it takes a use of sym.
+func (c *Checker) unstableNarrowing(sym *types.VarSym) (types.Type, bool) {
+	t := c.scope.narrowed(sym)
+	if t == sym.Type || !isVar(sym) || c.varStable(sym, t) || c.scope.narrowedStale(sym) {
+		return types.Type{}, false
+	}
+	return t, true
+}
+
+// unstableCompound reports, as K2 does, x op= v on a var x of type tt
+// whose operator only the smart cast a closure's assignment rules out
+// takes as SMARTCAST_IMPOSSIBLE: x += "" of an Any? x smart cast to
+// String outside a lambda without a contract. It reports whether it did.
+func (c *Checker) unstableCompound(s *syntax.Assign, v *types.VarSym, tt types.Type) bool {
+	assignName, opName := opNames[s.Op], opNames[arithOf(s.Op)]
+	w, ok := c.unstableNarrowing(v)
+	if !ok || c.scope.narrowedDepth(v) >= len(c.lambdas) {
+		// Not one made in the lambda it is in: y += "" after
+		// require(y is String) in the lambda that assigns y stays
+		// unresolved, as in K2.
+		return false
+	}
+	if types.MayBeNull(w) || c.namedOnNonNull(tt, assignName) || c.namedOnNonNull(tt, opName) ||
+		!c.builtinNamed(w, assignName) && !c.builtinNamed(w, opName) {
+		return false
+	}
+	c.errorf(s.Target.Pos(), "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is a local variable that is mutated in a capturing closure", w, v.Name)
+	c.unresolvedArg(s.Value)
+	return true
+}
+
 // unstableMember checks x.Name, which x.X's type doesn't take, on the
 // smart-cast type a closure's assignment rules out, if x.X is such a local
 // var and that type takes it: kotlinc's SMARTCAST_IMPOSSIBLE.

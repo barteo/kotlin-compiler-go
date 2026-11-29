@@ -995,3 +995,21 @@ func (c *Checker) inPrivateClass(cls *types.ClassSym) bool {
 	}
 	return true
 }
+
+// onlyInvisibleMember returns a member function fn.Name of the non-null
+// type of t, the type of receiver fn.X, if the code can see none of them
+// on it and no extension takes the name; else nil.
+func (c *Checker) onlyInvisibleMember(fn *syntax.Member, t types.Type) *types.FunSym {
+	cls := c.classOf(t.NonNull())
+	if cls == nil || len(c.extCallees(fn.Name, t.NonNull())) > 0 {
+		return nil
+	}
+	cls.Ensure()
+	ms := c.javaMethods(cls, fn.Name)
+	if len(ms) == 0 || slices.ContainsFunc(ms, func(f *types.FunSym) bool {
+		return c.funVisible(f) && (!protectedFun(f) || c.protectedVia1(f.Owner, f, fn.X))
+	}) {
+		return nil
+	}
+	return ms[0]
+}

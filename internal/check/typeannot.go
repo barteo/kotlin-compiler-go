@@ -267,3 +267,17 @@ func repeatable(cls *types.ClassSym) bool {
 	}
 	return false
 }
+
+// danglingContexts resolves the types of the context parameters ps of
+// a modifier list no declaration follows, in class owner or at the top
+// level, and checks their annotations and those of their types, as
+// kotlinc does.
+func (c *Checker) danglingContexts(ps []*syntax.Param, owner *types.ClassSym) {
+	for _, p := range ps {
+		c.annotations(p.Annotations, owner, annotSite{kind: siteUnchecked})
+		if p.Type != nil {
+			c.resolveType(p.Type)
+		}
+	}
+	c.paramTypeAnnotations(owner, ps)
+}

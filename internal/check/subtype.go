@@ -621,10 +621,11 @@ func joinNull(t, a, b types.Type) types.Type {
 func (c *Checker) joinBranch(result, bt, want types.Type, p syntax.Pos) (types.Type, bool) {
 	if want.K != types.Invalid && !want.HasVars() && isBuiltin(result) && isBuiltin(bt) && result.NonNull() != bt.NonNull() &&
 		!c.subtype(types.AnyType, want.NonNull()) {
+		name := c.branchMismatch(p)
 		if !c.subtype(bt, want) {
-			c.errorf(p, "RETURN_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", bt, want)
+			c.errorf(p, name, "type mismatch: inferred type is %s but %s was expected", bt, want)
 		} else {
-			c.errorf(p, "RETURN_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", result, want)
+			c.errorf(p, name, "type mismatch: inferred type is %s but %s was expected", result, want)
 		}
 		return want, true
 	}
@@ -636,6 +637,21 @@ func (c *Checker) joinBranch(result, bt, want types.Type, p syntax.Pos) (types.T
 		return want, true
 	}
 	return t, ok
+}
+
+// branchMismatch returns the name of the error of an if, when or try at
+// p whose type doesn't fit the type expected of it: as K2,
+// ARGUMENT_TYPE_MISMATCH where it is an argument, foo(if (b) 1 else ""),
+// INITIALIZER_TYPE_MISMATCH where it is a declaration's initializer, and
+// else RETURN_TYPE_MISMATCH.
+func (c *Checker) branchMismatch(p syntax.Pos) string {
+	switch {
+	case c.argWant != nil && syntax.StartPos(c.argWant) == p:
+		return "ARGUMENT_TYPE_MISMATCH"
+	case c.initExpr != nil && syntax.StartPos(c.initExpr) == p:
+		return "INITIALIZER_TYPE_MISMATCH"
+	}
+	return "RETURN_TYPE_MISMATCH"
 }
 
 func isBuiltin(t types.Type) bool {

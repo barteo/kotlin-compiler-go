@@ -171,6 +171,8 @@ func (m *metroAnalysis) options(opts map[string]string) error {
 func (c *Checker) allAnnotations() {
 	c.annotations(c.file.Annotations, nil, fileSite)
 	c.annotations(c.file.Dangling, nil, annotSite{kind: siteUnchecked})
+	c.danglingContexts(c.file.DanglingContexts, nil)
+	c.annotations(c.contractAnnots, nil, annotSite{kind: siteUnchecked})
 	for _, d := range c.file.Decls {
 		c.declAnnotations(d, nil)
 	}
