@@ -53,6 +53,7 @@ func classFQ(c *types.ClassSym) string {
 	if c == nil {
 		return ""
 	}
+	c.Ensure()
 	if c.KotlinName != "" {
 		return strings.ReplaceAll(c.KotlinName, "/", ".")
 	}
@@ -70,6 +71,7 @@ func classID(c *types.ClassSym) string {
 	if c == nil {
 		return ""
 	}
+	c.Ensure()
 	if c.KotlinName != "" {
 		return c.KotlinName
 	}
@@ -212,6 +214,10 @@ func (cv *converter) nameOf(c *types.ClassSym) className {
 	if n, ok := cv.names[c]; ok {
 		return n
 	}
+	// A library class's names and flags are read from its class file
+	// when it is loaded, which analysis/ka's models, built alongside the
+	// facts, may do meanwhile: Ensure orders that load before these reads.
+	c.Ensure()
 	n := className{fq: classFQ(c), id: classID(c), sam: c.Fun || (kotlinNames[javaFQ(c)] == "" && check.JavaSAM(c))}
 	if cv.names == nil {
 		cv.names = map[*types.ClassSym]className{}
