@@ -1130,7 +1130,7 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 				return t, false
 			}
 		}
-		if _, this := x.X.(*syntax.This); !x.Prop.Mutable && !(this && c.assignsDeferred(x.Prop)) {
+		if !x.Prop.Mutable && !(ownThis(x.X) && c.assignsDeferred(x.Prop)) {
 			c.errorf(x.P, "VAL_REASSIGNMENT", "val cannot be reassigned")
 			return t, false
 		}

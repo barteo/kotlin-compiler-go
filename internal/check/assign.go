@@ -301,7 +301,7 @@ func (a *assignment) concurrentVals(x *syntax.Call) []*types.VarSym {
 			case *syntax.Ident:
 				v = t.Sym
 			case *syntax.Member:
-				if _, this := t.X.(*syntax.This); this {
+				if ownThis(t.X) {
 					v = t.Prop
 				}
 			}
@@ -596,6 +596,17 @@ func (a *assignment) inits(decls []syntax.Decl, s *daState) {
 	}
 }
 
+// ownThis reports whether x is this of the class, also as an object
+// expression or a local class in it sees it, not the receiver of a lambda
+// or an extension function: as in K2, a property is initialized only
+// through the class's own this. Through another receiver, even one that
+// is this (run { x = 1 }, with(this) { x = 1 }), it is reassigned, and its
+// reads aren't checked.
+func ownThis(x syntax.Expr) bool {
+	th, ok := x.(*syntax.This)
+	return ok && (th.Recv == nil || th.Recv.Kind != types.Param)
+}
+
 // tracked reports whether v is a variable whose assignment is checked.
 func (a *assignment) tracked(v *types.VarSym) bool {
 	_, ok := a.depth[v]
@@ -838,7 +849,7 @@ func (a *assignment) assignStmt(st *syntax.Assign, s *daState) {
 			v = t.Sym
 		}
 	case *syntax.Member:
-		if _, this := t.X.(*syntax.This); this {
+		if ownThis(t.X) {
 			if !a.c.castThisAssigns[t] {
 				v = t.Prop
 			}
@@ -929,7 +940,7 @@ func (a *assignment) expr(x syntax.Expr, s *daState) {
 		if x.Static != nil || x.Object != nil {
 			break
 		}
-		if _, this := x.X.(*syntax.This); this && x.Prop != nil {
+		if ownThis(x.X) && x.Prop != nil {
 			a.read(x.Prop, x.P, s)
 			break
 		}

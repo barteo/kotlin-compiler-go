@@ -1,6 +1,7 @@
 // Lambdas in branches take the other branches' function type, its
 // receiver as their first parameter; a typed lambda for a bare variable
-// has its own type; run { } in a class keeps the class's smart casts.
+// has its own type; kotlin.run { } in a class keeps the class's smart
+// casts, which run { }, this.run { } there, doesn't.
 
 fun pick(b: Boolean): String.(String) -> String =
     if (b) {{ s, t -> s + "+" + t }} else {{ s: String, t: String -> t + "-" + s }}
@@ -20,7 +21,7 @@ class B : A<Function2<*, *, Function0<String>>>({ p1: List<*>, p2: String -> { "
 class Box { fun m() = 1 }
 operator fun Box.invoke() = 2
 class Smart(val box: Box?) {
-    fun f() = if (box != null) run { box.m() + box() } else 0
+    fun f() = if (box != null) kotlin.run { box.m() + box() } else 0
 }
 
 fun main() {
