@@ -189,7 +189,7 @@ internal class KcLint(
 
     /** The model's symbol of a source declaration, if it has one. */
     private fun modelSymbol(e: PsiElement): KaDeclarationSymbol? =
-        round.byPsi[e] as? KaDeclarationSymbol
+        round.symbolOf(e) as? KaDeclarationSymbol
 
     /**
      * The symbol of a declaration in the sources: the model's, or else one

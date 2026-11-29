@@ -84,8 +84,11 @@ var results struct {
 	m  map[*ka.Model]*result
 }
 
-// factsOf returns m's result.
-func factsOf(m *ka.Model) *result {
+// factsOf returns m's result. It keeps it for m's next OpKaFacts unless
+// live, if not nil, reports that m is closed: OpKaClose deletes the handle
+// before it drops the result (dropFacts), so a model closed while its
+// result was being made isn't kept for good.
+func factsOf(m *ka.Model, live func() bool) *result {
 	results.mu.Lock()
 	defer results.mu.Unlock()
 	if r, ok := results.m[m]; ok {
@@ -104,6 +107,9 @@ func factsOf(m *ka.Model) *result {
 				out.facts[i] = append(out.facts[i], f)
 			}
 		}
+	}
+	if live != nil && !live() {
+		return out
 	}
 	if results.m == nil {
 		results.m = map[*ka.Model]*result{}
@@ -130,7 +136,10 @@ func factsOp(req []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	res := factsOf(m)
+	res := factsOf(m, func() bool {
+		x, err := handles.Get(h)
+		return err == nil && x == any(m)
+	})
 	if i < 0 || i >= len(res.facts) {
 		return nil, errBadFile(i)
 	}

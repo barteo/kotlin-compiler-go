@@ -78,6 +78,15 @@ internal class KcRound(
     /** Source symbols by their PSI, for `KaSession.symbol`. */
     val byPsi = ConcurrentHashMap<PsiElement, KaSymbol>()
 
+    /**
+     * The symbol of [psi]: [byPsi]'s, or, on the thread whose load
+     * registered it and hasn't ended (a load nested in another), the
+     * pending one. Only the thread holding [loadLock] can see a symbol not
+     * yet published; other threads find it in [byPsi] once the load ends.
+     */
+    fun symbolOf(psi: PsiElement): KaSymbol? =
+        byPsi[psi] ?: if (Thread.holdsLock(loadLock)) pendingPsi[psi] else null
+
     val classes = ConcurrentHashMap<ClassId, KaNamedClassSymbol>()
     val typeAliases = ConcurrentHashMap<ClassId, KaTypeAliasSymbol>()
 

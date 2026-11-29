@@ -53,7 +53,7 @@ func TestLintStages(t *testing.T) {
 		if len(m.Diagnostics) > 0 {
 			t.Fatalf("%d diagnostics, first: %v", len(m.Diagnostics), m.Diagnostics[0])
 		}
-		out := factsOf(m)
+		out := factsOf(m, nil)
 		lap("split facts by file")
 		var bytes, nfacts int
 		for i := range out.facts {
