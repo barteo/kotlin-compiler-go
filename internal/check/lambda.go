@@ -3137,7 +3137,7 @@ func (r *stubRun) fixAll() (*system, [][2]types.Type) {
 	defer func() { c.stubs = saved }()
 	trial, useful := r.buildShared(saved)
 	trial.forks = append(trial.forks, r.forks...)
-	trial.wholeForks = true
+	trial.wholeForks, trial.pcla = true, true
 	trial.resolveForks()
 	for _, v := range r.vars {
 		trial.fixVarsIn(types.VarType(v))

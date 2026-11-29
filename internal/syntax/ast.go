@@ -267,6 +267,7 @@ type TypeArg struct {
 	Variance   types.Variance // Inv, Out, In or Star
 	Type       *TypeRef       // nil for *
 	Underscore bool           // _, a call's type argument it infers
+	Padded     bool           // an _ the checker adds for a type argument a call is given too few of
 }
 
 // TypeParam is a declared type parameter: T, out T : Bound.

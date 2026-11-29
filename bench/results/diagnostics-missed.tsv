@@ -20,8 +20,6 @@ tests/fakeExpression.kt	fakeExpression.kt:8	RETURN_NOT_ALLOWED	syntax-error
 tests/fakeExpression.kt	fakeExpression.kt:8	RETURN_TYPE_MISMATCH	syntax-error
 tests/incompleteCode/controlStructuresErrors.kt	controlStructuresErrors.kt:22	UNRESOLVED_REFERENCE	environment
 tests/inference/completion/lambdaWithVariableAndNothing.kt	lambdaWithVariableAndNothing.kt:34	UNSAFE_CALL	nearby
-tests/inference/incorporation/insideOtherConstraintsWithFlexibleTypesOriginal.kt	main.kt:18	TYPE_MISMATCH	missing-check
-tests/inference/incorporation/insideOtherConstraintsWithFlexibleTypesOriginal.kt	main.kt:28	TYPE_MISMATCH	missing-check
 tests/inference/pcla/fixationOnDemand/scopeNavigation/compositeTypes/ContravariantTypeVariableCapture.kt	ContravariantTypeVariableCapture.kt:10	UNRESOLVED_REFERENCE	nearby
 tests/inference/pcla/fixationOnDemand/scopeNavigation/compositeTypes/CovariantTypeVariableCapture.kt	CovariantTypeVariableCapture.kt:10	UNRESOLVED_REFERENCE	nearby
 tests/inference/pcla/fixationOnDemand/scopeNavigation/compositeTypes/TypeVariableStarCapture.kt	TypeVariableStarCapture.kt:10	UNRESOLVED_REFERENCE	nearby

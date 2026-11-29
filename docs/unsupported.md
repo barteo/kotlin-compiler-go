@@ -62,8 +62,7 @@ own tests.
     `EXPOSED_TYPE_PARAMETER_BOUND_DEPRECATION_WARNING`,
     `TYPE_PARAMETER_AS_REIFIED_DEPRECATION_WARNING`,
     `TYPE_INTERSECTION_AS_REIFIED_DEPRECATION_WARNING`, and
-    `UPPER_BOUND_VIOLATED_DEPRECATION_WARNING` but of a typealias's
-    constructor call (see below).
+    `UPPER_BOUND_VIOLATED_DEPRECATION_WARNING` but in part (see below).
     Of the diagnostics that are a `_WARNING` until a language version
     makes them an `_ERROR`, `kc` reports only
     `IMPOSSIBLE_IS_CHECK_WARNING`,
@@ -175,9 +174,28 @@ own tests.
     and a class compared with `===`.
   - `INCOMPATIBLE_TYPES_WARNING` only of a `when` whose subject is a
     smart-cast variable.
-  - `UPPER_BOUND_VIOLATED_DEPRECATION_WARNING` only of a typealias's
+  - `UPPER_BOUND_VIOLATED_DEPRECATION_WARNING` of a typealias's
     constructor call that infers the typealias's type arguments, of a
-    class in its type's type arguments.
+    class in its type's type arguments, and of a call's inferred type
+    argument out of a bound over its type parameter and the call's
+    others, as `B : Builder<B, S>`, which K2 doesn't solve as a
+    constraint, so that the call compiles, of one inferred for a call
+    given too few type arguments, and of a provideDelegate's, of a
+    delegate whose type is inferred with its operators, whose result
+    then has no `getValue` (KT-61077). Not of a platform type, nor
+    of a type parameter that `kc` approximates as a captured star, nor
+    of a call `kc` reports an error of the type argument for: one out
+    of a proper bound is K2's `CANNOT_INFER_PARAMETER_TYPE`, with
+    `ARGUMENT_TYPE_MISMATCH` on the argument whose type puts it out of
+    the bound, or on the call where it is an argument for a parameter
+    of a proper type; one out of a bound over the type parameter alone,
+    as `E : Enum<E>`, and one out of a proper bound in a builder's
+    lambda, is named `UPPER_BOUND_VIOLATED`. Where an argument's call's
+    type argument is out of such a bound by the type an outer call's
+    variable is fixed to, as `K` of `select(SubInv<String>(),
+    create())` for `<K : Number> create(): Inv<K>`, the error is the
+    outer call's `TYPE_MISMATCH` and the argument's call has the
+    warning, as in K2.
   - `INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING` and
     `INFERRED_TYPE_VARIABLE_INTO_POSSIBLE_EMPTY_INTERSECTION` of a call's
     type argument that `kc` infers as an intersection, or that only
@@ -600,7 +618,14 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `foo(block: () -> E)` of an `A<out CharSequence>`, `x.foo { it }`
   isn't for `foo(f: (E) -> E)`). A variable of another lambda's input
   types fixed to the capture takes the projection's type, as K2
-  approximates it; other variables keep the capture.
+  approximates it; other variables keep the capture. A generic
+  extension property's value, whose type has an invariant argument
+  that captures an `out` projection, is the capture only where it is
+  passed directly as a generic call's argument: the variable the
+  argument fixes isn't then within its bounds the way the projection
+  is (`Enum.valueOf(d::class.myJava, s)` for `KClass<T & Any>.myJava:
+  Class<T>` is an argument mismatch, KT-79864). Stored in a value, it
+  reads as the projection.
 - A lambda's result chooses between overloads of the program's
   functions only when one of them is marked
   `@OverloadResolutionByLambdaReturnType`, as in K2, but between

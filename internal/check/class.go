@@ -71,6 +71,9 @@ func (c *Checker) resolveSupertypes() {
 			}
 			seen[t.C] = true
 			cls.Supers = append(cls.Supers, t)
+			if cd.Interface && !t.C.Interface {
+				continue // INTERFACE_WITH_SUPERCLASS: a supertype, no superclass
+			}
 			if t.C.Interface {
 				cls.Interfaces = append(cls.Interfaces, t.C)
 			} else {
@@ -165,8 +168,11 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 	case st.Delegate != nil:
 		c.errorf(st.Type.P, "DELEGATION_NOT_TO_INTERFACE", "delegation is supported only for interfaces")
 	case cd.Interface:
+		// As in FIR, the interface is still a subtype of the class:
+		// X : Out<String> is an Out<CharSequence>.
 		c.errorf(st.Type.P, "INTERFACE_WITH_SUPERCLASS", "an interface cannot inherit from a class")
 		c.interfaceSuper(cd, sc)
+		return t
 	case cls.Super != nil:
 		c.errorf(st.Type.P, "MANY_CLASSES_IN_SUPERTYPE_LIST", "only one class may appear in a supertype list")
 	case sc.Final:
@@ -2029,7 +2035,8 @@ func (c *Checker) superCtor(d *syntax.ClassDecl) {
 	c.state = state{scope: c.ctorScope(d.Sym), tparams: d.Sym.TypeParams, staticCls: d.Sym}
 	c.inAnon(d.Sym)
 	c.lookupCls = d.Sym // its nested classes
-	defer func() { c.lookupCls = nil }()
+	c.superCtorCall = x
+	defer func() { c.lookupCls, c.superCtorCall = nil, nil }()
 	cands := superCands(d.Sym)
 	if len(x.TypeArgs) > 0 && sc.OuterParams > 0 && !sc.External && len(x.TypeArgs) != len(sc.TypeParams)-sc.OuterParams {
 		// Type arguments of a typealias are for all of an inner class's
@@ -2262,6 +2269,12 @@ func (c *Checker) superTarget(s *syntax.Super, name string, call bool) (types.Ty
 			c.errorf(s.Iface.P, "NOT_A_SUPERTYPE", "not an immediate supertype")
 			return t, false
 		}
+		if cls.Interface && t.K == types.Class && !t.C.Interface {
+			// A class an interface inherits from, INTERFACE_WITH_SUPERCLASS
+			// (see supertype), is no superclass of its own.
+			c.errorf(s.P, "SUPERCLASS_NOT_ACCESSIBLE_FROM_INTERFACE", "superclass is not accessible from an interface")
+			return types.InvalidType, false
+		}
 		if s.Outer != nil && s.Iface.Args != nil && c.sameArgs(t, want) {
 			// kotlinc reports it of an outer class's super only.
 			c.warnf(s.Iface.P, "TYPE_ARGUMENTS_REDUNDANT_IN_SUPER_QUALIFIER", "type arguments do not need to be specified in a 'super' qualifier")
@@ -2269,6 +2282,9 @@ func (c *Checker) superTarget(s *syntax.Super, name string, call bool) (types.Ty
 	default:
 		var has []types.Type
 		for _, st := range cls.Supers {
+			if cls.Interface && st.K == types.Class && !st.C.Interface {
+				continue // INTERFACE_WITH_SUPERCLASS, as above
+			}
 			if c.superHas(st.C, name, call) {
 				has = append(has, st)
 			}

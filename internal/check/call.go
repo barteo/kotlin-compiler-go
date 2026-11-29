@@ -901,6 +901,11 @@ func underscoreSub(sys *system, tparams []*types.TypeParamSym, recv types.Subst,
 		}
 	}
 	sub := sys.fresh(inferred, base, pos)
+	for j, p := range tparams {
+		if typeArgs[j].Padded {
+			sys.varOf(sub[p].T).warnBounds = true
+		}
+	}
 	given := func(t types.Type) bool {
 		return t.IsParam() && slices.Contains(tparams, t.Param()) && !slices.Contains(inferred, t.Param())
 	}
@@ -1162,12 +1167,20 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			// others: HashMap<String>() can't infer its V. (FIR's type
 			// of a call given too many has error type arguments.)
 			cl := byArity[0]
-			c.errorf(x.TypeArgs[0].P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for '%s%s'", countArgs(len(cl.tparams)), name, types.TypeParamsString(cl.tparams))
+			// A Java constructor's own type parameters take no type
+			// arguments in a supertype's constructor call, which infers
+			// them: A<CharSequence>("", x) of class A<E> and its <T
+			// extends E> A(E, List<T>) gives E only. Elsewhere, as in K2,
+			// the call is given too few.
+			ctorOwn := x == c.superCtorCall && cl.f.Name == "<init>" && len(cl.f.TypeParams) > 0 && len(targs) == len(cl.tparams)-len(cl.f.TypeParams)
+			if !ctorOwn {
+				c.errorf(x.TypeArgs[0].P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for '%s%s'", countArgs(len(cl.tparams)), name, types.TypeParamsString(cl.tparams))
+			}
 			n := len(cl.tparams)
 			args := slices.Clone(x.TypeArgs[:min(n, len(x.TypeArgs))])
 			targs = targs[:min(n, len(targs))]
 			for len(args) < n {
-				args = append(args, &syntax.TypeArg{P: x.TypeArgs[0].P, Underscore: true})
+				args = append(args, &syntax.TypeArg{P: x.TypeArgs[0].P, Underscore: true, Padded: !ctorOwn})
 				targs = append(targs, types.InvalidType)
 			}
 			x.TypeArgs = args
@@ -1582,6 +1595,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				want = captured(view, recvParam, want)
 			}
 			n := len(c.errs)
+			if c.recvOutReported(x, best, s) {
+				return
+			}
 			if f.NoInferRecv && f.Recv.HasParams() {
 				// A @NoInfer receiver's mismatch is the call's (see
 				// noInferMismatch): 1.test2("").
@@ -1623,7 +1639,10 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		sys.fixups = append(sys.fixups, func(s *system) {
 			c.notePlatformArgs(x, best.tparams, best.sub, s)
 			c.noteEmptyIntersection(x, best.tparams, best.sub, s)
+			c.noteInferredBounds(x, best.tparams, best.tparams, best.sub, s)
 		})
+	} else if hasUnderscore(x.TypeArgs) {
+		sys.fixups = append(sys.fixups, func(s *system) { c.underscoreBounds(x, best, s) })
 	}
 	c.javaNamedArgs(x, f)
 	sys.fixups = append(sys.fixups, func(s *system) {
@@ -1767,6 +1786,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		trial.typeArgs, trial.argParams, trial.strictArgs = 0, 0, 0
 		if trial.ok {
 			sys = trial
+			if c.argWant == syntax.Expr(x) {
+				sys.argOf = x
+			}
 		}
 	}
 	sys.dep = c.dependentRun(best, ts, want)
@@ -2784,6 +2806,15 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 	if cd.pre == nil && slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { return castParamArg(a) != nil }) {
 		cd.pre = cd.sys.clone()
 	}
+	if cd.sys.call == nil {
+		cd.sys.call = x
+	}
+	for _, tv := range cd.sys.vars {
+		if tv.call == nil {
+			tv.call = x
+			tv.warnBounds = tv.warnBounds || x == c.providing
+		}
+	}
 	for _, p := range partials {
 		cd.sys.merge(p.clone())
 	}
@@ -2806,6 +2837,7 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 			// A @NoInfer receiver adds no constraint either.
 			cd.sys.sub(recv, want)
 			c.exactRecvArgs(cd, recv, want)
+			c.recvOutOfBounds(cd.sys, want)
 		}
 	}
 	for i, t := range ts {
@@ -2819,6 +2851,12 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 		if p.K == types.TypeVar {
 			if tv := cd.sys.byVar[p.Param()]; tv != nil && !tv.fixed {
 				tv.args = append(tv.args, x.Args[i])
+			}
+		} else if p.HasVars() {
+			for _, tv := range cd.sys.vars {
+				if !tv.fixed && p.Has(func(u types.Type) bool { return u.K == types.TypeVar && u.Param() == tv.v }) {
+					tv.argsIn = append(tv.argsIn, x.Args[i])
+				}
 			}
 		}
 		if lit, ok := x.Args[i].(*syntax.IntLit); ok && !lit.Long && !lit.Unsigned {
@@ -2864,6 +2902,9 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 		if inProjected(t) {
 			cd.sys.inArgs++
 		}
+		if c.captExprs[x.Args[i]] {
+			cd.sys.captArg = x.Args[i]
+		}
 		if c.plainArgs(x) {
 			cd.sys.argParams++
 			cd.sys.sub(t, p)
@@ -2871,7 +2912,7 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 		} else {
 			cd.sys.sub(t, p)
 		}
-		cd.sys.inArgs = 0
+		cd.sys.inArgs, cd.sys.captArg = 0, nil
 	}
 	c.constrainContexts(cd, x)
 }
@@ -2917,8 +2958,7 @@ func (c *Checker) constrainContexts(cd *candidate, x *syntax.Call) {
 		if want.HasVars() {
 			v, t, ok, amb := c.contextValue(x.P, func(t types.Type) bool {
 				trial := cd.sys.clone()
-				trial.sub(t, want)
-				return trial.ok && trial.litsFitUppers()
+				return c.contextFits(trial, t, want) && trial.litsFitUppers()
 			})
 			if ok {
 				a = contextArg{x: v, t: t, ambiguous: amb}

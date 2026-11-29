@@ -656,6 +656,62 @@ func TestWarningsAliasBounds(t *testing.T) {
 	checkReference(t, "testdata/aliasbounds.kt", Options{Warnings: true})
 }
 
+// TestWarningsInferredBounds checks the warnings of type arguments a call
+// infers out of a bound over its other type parameters against kotlinc's
+// of testdata/inferredbounds.kt.
+func TestWarningsInferredBounds(t *testing.T) {
+	checkReference(t, "testdata/inferredbounds.kt", Options{Warnings: true})
+}
+
+// TestWarningsNestedBounds checks an argument's call's type argument out of
+// its bound by the type an outer call's variable is fixed to, as kotlinc
+// 2.4.21 reports it: the outer call's TYPE_MISMATCH, and the warning of the
+// argument's call (cstWithTypeContainingNonFixedVariable). Out of it by
+// the parameter's type the argument call is passed for, the argument
+// call's CANNOT_INFER_PARAMETER_TYPE and ARGUMENT_TYPE_MISMATCH.
+func TestWarningsNestedBounds(t *testing.T) {
+	got := checkWarnings(t, `fun <T> select(x: T, y: T): T = x
+open class Inv<K>
+class SubInv<V> : Inv<V>()
+fun <K : Number> create(): Inv<K> = TODO()
+fun take(x: Inv<String>) {}
+fun f() {
+    select(SubInv<String>(),
+        create())
+    take(create())
+}
+`)
+	if want := "7:error,8:UPPER_BOUND_VIOLATED_DEPRECATION_WARNING,9:error,9:error"; strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
+// TestWarningsUncheckedBounds checks type arguments whose bounds K2
+// checks only once the call is complete, as kotlinc 2.4.21 reports them:
+// a provideDelegate's, of a delegate whose type is inferred with its
+// operators, whose result then has no getValue (KT-61077), and one
+// inferred for a call given too few type arguments (kt51148).
+func TestWarningsUncheckedBounds(t *testing.T) {
+	got := checkWarnings(t, `import kotlin.reflect.KProperty
+class Box<V>
+fun <T : CharSequence> materialize(): Box<T> = TODO()
+operator fun <K : Comparable<K>> Box<K>.provideDelegate(receiver: Any?, property: KProperty<*>): K = TODO()
+operator fun <Q> Q.getValue(thisRef: Any?, property: KProperty<*>): Q = TODO()
+val test: CharSequence by materialize()
+fun local() {
+    val x: CharSequence by materialize()
+}
+interface Sh<V>
+enum class En { A }
+fun <V, T> some(): String where T : Enum<T>, T : Sh<V> = ""
+fun g() = some<En>()
+`)
+	slices.Sort(got)
+	if want := "13:UPPER_BOUND_VIOLATED_DEPRECATION_WARNING,13:error,6:UPPER_BOUND_VIOLATED_DEPRECATION_WARNING,6:error,8:UPPER_BOUND_VIOLATED_DEPRECATION_WARNING,8:error"; strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
 // TestWarningsEmptyIntersection checks the warnings of type arguments
 // inferred as empty intersections against kotlinc's of
 // testdata/emptyinter.kt.

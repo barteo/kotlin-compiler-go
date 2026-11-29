@@ -167,11 +167,18 @@ func ownUpper(tv *tvar) bool {
 
 // delegateAt returns the position kotlinc reports call x at if it is a
 // delegated property's operator call, x$delegate.getValue(this, ref),
-// which isn't written: its delegate's; p otherwise.
+// which isn't written: its delegate's, as the start of the delegate of
+// its provideDelegate call; p otherwise.
 func delegateAt(x *syntax.Call, p syntax.Pos) syntax.Pos {
 	m, ok := x.Fun.(*syntax.Member)
 	if !ok || !x.Operator {
 		return p
+	}
+	if m.Name == "provideDelegate" {
+		if ch, ok := m.X.(*syntax.Checked); ok {
+			return syntax.StartPos(ch.X)
+		}
+		return syntax.StartPos(m.X)
 	}
 	var v *types.VarSym
 	switch f := m.X.(type) {

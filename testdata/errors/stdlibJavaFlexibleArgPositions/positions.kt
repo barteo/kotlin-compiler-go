@@ -43,7 +43,7 @@ fun rejected(s: String?, c: Boolean, ml: java.util.HashMap<String, List<String>>
     N.nn<String>(JavaBox(null)) // ERROR type mismatch
     N.nl<String>(Collections.singletonList(s)) // ERROR type mismatch
     N.nl<String>(Collections.singletonList(null)) // ERROR type mismatch
-    N.nn(JavaBox(s)) // ERROR not within its bounds
+    N.nn(JavaBox(s)) // ERROR cannot infer type for type parameter 'T'
     listOf<List<String>>(J.listOf(s)) // ERROR type mismatch
 }
 

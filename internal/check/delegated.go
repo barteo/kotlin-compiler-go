@@ -44,7 +44,9 @@ func (c *Checker) localDelegate(s *syntax.VarStmt) {
 	}
 	var dt types.Type
 	provided := noWant
+	inferred := false
 	if want.K == types.Invalid && (s.Type == nil || t.K != types.Invalid) {
+		inferred = true
 		// Without a type, getValue's thisRef, a Nothing?, still infers
 		// the delegate's: T of a ReadOnlyProperty { _, p -> p }.
 		null := types.NothingType.Nullable()
@@ -61,7 +63,7 @@ func (c *Checker) localDelegate(s *syntax.VarStmt) {
 		null.P, m.P, call.P = s.P, s.P, s.P
 		if c.providesDelegate(dt, call) {
 			s.Delegate = call
-			dt = c.value(call, provided)
+			dt = c.providedDelegate(call, provided, inferred, s.Mutable, s.P)
 		}
 	}
 	s.DelegateSym = &types.VarSym{Name: s.Name + "$delegate", Type: dt, Kind: types.Local, Decl: s}
@@ -205,7 +207,10 @@ func (c *Checker) delegateOp(s *system, rt types.Type, name string, pos syntax.P
 	}
 	sub := s.fresh(f.TypeParams, base, pos)
 	for _, p := range f.TypeParams {
-		s.byVar[sub[p].T.Param()].star = true
+		tv := s.byVar[sub[p].T.Param()]
+		// provideDelegate's type arguments' bounds are only warned of
+		// (see Checker.providing).
+		tv.star, tv.warnBounds = true, name == "provideDelegate"
 	}
 	if ext {
 		trial := s.clone()

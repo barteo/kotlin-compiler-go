@@ -35,6 +35,11 @@ type tvar struct {
 	// type itself, as e of fun <E : B> f(e: E): one whose type isn't
 	// within the bound is K2's ARGUMENT_TYPE_MISMATCH.
 	args []syntax.Expr
+	// argsIn are the arguments passed for a parameter whose type has the
+	// variable in it, not as the type itself, as Inv<E> of f(x: Inv<E>):
+	// out of a proper bound by such an argument's type, K2's argument
+	// doesn't fit (see fix).
+	argsIn []syntax.Expr
 	// coercedUnits counts the lower bounds Unit that empty lambdas gave,
 	// which aren't input types (see onlyInputOK).
 	coercedUnits int
@@ -56,6 +61,20 @@ type tvar struct {
 	// T in Array<T> for an Array<out Enum<*>>: the capture is within T's
 	// bounds, even where its approximation isn't.
 	proj bool
+	// captArgs are the arguments whose types are themselves captured
+	// types, not approximated (see Checker.captExprs), that set proj, and
+	// plainProj is set if another argument did: the capture of a capture
+	// is not within the bounds the first one is, as K2 has it.
+	captArgs  []syntax.Expr
+	plainProj bool
+	// call is the call whose type parameter the variable stands for, and
+	// viaFix is set once it is constrained by a type another variable is
+	// fixed to: of an argument's call, such a variable out of its bound
+	// makes the outer call K2's TYPE_MISMATCH, and its own call is only
+	// warned of, with outerBound the bound (see fix).
+	call       *syntax.Call
+	viaFix     bool
+	outerBound types.Type
 	// captBound is set if the variable's bound is a captured type, of out
 	// X or *, only Nothing is a subtype of.
 	captBound bool
@@ -78,6 +97,27 @@ type tvar struct {
 	// the code can give: openResult's. One without bounds, of a lambda
 	// whose body has errors, is the error type, without another error.
 	synth bool
+	// approx is set when the variable was fixed to the approximation of
+	// a captured star, of its own bounds or a projection's, whose
+	// bounds K2 doesn't check (see noteInferredBounds).
+	approx bool
+	// argOut is set when an argument passed for the variable is out of
+	// its bound, which K2 reports as the argument's mismatch, not
+	// inferring the variable.
+	argOut bool
+	// boundErr is set when the value the variable was fixed to is out of
+	// one of its bounds, reported as an error.
+	boundErr bool
+	// warnBounds is set for a variable whose bounds K2 doesn't solve as
+	// constraints, but only checks the type argument against once the
+	// call is complete, which warns (see noteInferredBounds): of a type
+	// argument kc adds to a call given too few, or of the provideDelegate
+	// of a delegate whose type is inferred with its operators.
+	warnBounds bool
+	// recvOut is set when the call's receiver gives the variable a type
+	// out of one of its proper bounds: K2 finds the candidate doesn't take
+	// the receiver, as 1.c() of <T : A> T.c() (see Checker.recvOutOfBounds).
+	recvOut bool
 	// boundUp are the upper bounds that come from another variable's
 	// declared bound, which, as K2's DeclaredUpperBoundConstraintPosition,
 	// don't make the variable ready to fix.
@@ -190,6 +230,20 @@ type system struct {
 	// argParams is set while an argument is constrained by its
 	// parameter's type (see tvar.argUp).
 	argParams int
+	// call is the call the system infers, of whose arguments' calls it
+	// takes over the variables (see tvar.call); fixing is the variable
+	// being fixed, while the constraints of its value are added.
+	call   *syntax.Call
+	fixing *tvar
+	// argOf is set on the system of a call that is an argument whose
+	// parameter's type is the type expected of it.
+	argOf syntax.Expr
+	// pcla is set on a builder's run's trial system (see stubRun.fixAll),
+	// which tells a variable out of its bound by UPPER_BOUND_VIOLATED.
+	pcla bool
+	// captArg is the argument, a captured type (see Checker.captExprs),
+	// whose constraint is added while it is set.
+	captArg syntax.Expr
 	// argCall is the call, an argument, whose expected type is added
 	// while expecting is set and it is (see tvar.argCall).
 	argCall syntax.Expr
@@ -290,11 +344,11 @@ func (s *system) fresh(ps []*types.TypeParamSym, base types.Subst, pos syntax.Po
 
 func (s *system) clone() *system {
 	if len(s.vars) == 0 && len(s.fixups) == 0 && len(s.errs) == 0 && len(s.lambdas) == 0 {
-		return &system{c: s.c, ok: s.ok}
+		return &system{c: s.c, ok: s.ok, call: s.call}
 	}
 	n := &system{c: s.c, byVar: make(map[*types.TypeParamSym]*tvar, len(s.vars)), vals: make(types.Subst, len(s.vals)),
 		fixups: append([]func(*system){}, s.fixups...), errs: append([]inferError{}, s.errs...), ok: s.ok,
-		lambdas: append([]pendingLambda{}, s.lambdas...), forks: slices.Clip(s.forks), wholeForks: s.wholeForks}
+		lambdas: append([]pendingLambda{}, s.lambdas...), forks: slices.Clip(s.forks), wholeForks: s.wholeForks, call: s.call, argOf: s.argOf, pcla: s.pcla}
 	for _, tv := range s.vars {
 		c := *tv
 		c.lower = append([]types.Type{}, tv.lower...)
@@ -312,6 +366,7 @@ func (s *system) clone() *system {
 		c.boundUp = slices.Clone(tv.boundUp)
 		c.lits = append([]*syntax.IntLit{}, tv.lits...)
 		c.args = slices.Clip(tv.args)
+		c.argsIn = slices.Clip(tv.argsIn)
 		n.vars = append(n.vars, &c)
 		n.byVar[c.v] = &c
 	}
@@ -627,7 +682,10 @@ func (s *system) subArgs(sup, b types.Type) {
 					s.ok = false
 					return
 				}
-				if s.nest == 0 && !ba.T.D && ta.V != types.Star && !ta.T.HasVars() {
+				if s.nest == 0 && ta.V != types.Star && !ta.T.HasVars() && (!ba.T.D || ta.V == types.Out && !types.MayBeNull(ta.T)) {
+					// T & Any captures an out projection of a type that
+					// isn't null as T does: T of KClass<T & Any>.java for
+					// the KClass<out F> of f::class is out F, as K2 has it.
 					tv.capt = ta
 				}
 				if s.nest == 0 && !ba.T.D && (ta.V == types.Star || !ta.T.HasVars()) {
@@ -652,6 +710,11 @@ func (s *system) subArgs(sup, b types.Type) {
 						}
 					}
 					tv.proj = true
+					if s.nest == 0 && s.captArg != nil {
+						tv.captArgs = append(tv.captArgs, s.captArg)
+					} else {
+						tv.plainProj = true
+					}
 					s.addLower(tv, ta.T)
 				case types.In:
 					tv.proj = true
@@ -735,6 +798,9 @@ func (s *system) unfixedVar(t types.Type) *tvar {
 }
 
 func (s *system) addLower(tv *tvar, t types.Type) {
+	if s.fixing != nil && s.fixing != tv {
+		tv.viaFix = true
+	}
 	if s.inArgs > 0 && s.nest == 0 {
 		if !slices.Contains(tv.lower, t) {
 			tv.inCapt = append(tv.inCapt, t)
@@ -804,6 +870,9 @@ func (s *system) flexRelaxes(tv *tvar, u types.Type) bool {
 }
 
 func (s *system) addUpper(tv *tvar, t types.Type) {
+	if s.fixing != nil && s.fixing != tv {
+		tv.viaFix = true
+	}
 	for _, u := range tv.upper {
 		if u == t {
 			if !s.argUpper() || s.nest == 0 {
@@ -1398,6 +1467,7 @@ func (s *system) fix(tv *tvar) {
 			"' must be mentioned in input types (argument types, receiver type, or expected type). Try to specify it explicitly."})
 	}
 	tv.fixed = true
+	tv.approx = captured
 	if s.vals == nil {
 		s.vals = types.Subst{}
 	}
@@ -1423,28 +1493,98 @@ func (s *system) fix(tv *tvar) {
 		// Klass<Klass<*>>; T alone is still Klass<*>.
 		defer func() { s.vals[tv.v] = types.Arg{V: types.Star} }()
 	}
+	fixing := s.fixing
+	s.fixing = tv
 	for _, l := range tv.lower {
 		s.sub(l, val)
 	}
 	for _, u := range tv.upper {
 		s.sub(val, u)
 	}
+	s.fixing = fixing
 	if tv.captBound && len(lowers) > 0 && !captured && !tv.proj && val.K != types.Nothing {
+		tv.boundErr = true
 		s.errs = append(s.errs, inferError{tv.pos, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: inferred type " +
 			val.String() + " of type parameter '" + tv.v.Name + "' is not a subtype of its bound's captured type"})
 	}
+	// A projection of arguments' captured types only, not approximated,
+	// is a capture of a capture, not within the bounds: valueOf(d::class
+	// .myJava, s) for <T : Enum<T>> valueOf(Class<T>, String) is an
+	// argument out of its parameter type in K2, while the same argument
+	// stored first, Class<out F>, isn't.
+	proj := tv.proj && (tv.plainProj || len(tv.captArgs) == 0)
 	for i, b := range tv.v.Bounds {
 		// A plugin's code isn't checked, as kotlinc's plugins write IR:
 		// serialization's passes a class's T to encodeNullableSerializableElement<T : Any>.
-		if b = s.apply(b); !captured && !tv.proj && !inBounds[i] && !c.state.plugin && !b.HasVars() && !c.subtype(val, b) {
+		if b = s.apply(b); !captured && !proj && !inBounds[i] && !c.state.plugin && !b.HasVars() && !c.subtype(val, b) {
+			if tv.proj {
+				tv.boundErr = true
+				for _, a := range tv.captArgs {
+					s.errs = append(s.errs, inferError{a.Pos(), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is " + a.Type().String() + ", which is not a subtype of the parameter type the call infers"})
+				}
+				break
+			}
 			if len(tv.args) > 0 && !slices.ContainsFunc(tv.args, func(a syntax.Expr) bool { return a.Type().HasVars() }) {
 				// K2 infers no type from an argument outside the bound:
 				// the argument doesn't fit its parameter. Not one of a
 				// builder's variable's type, whose system kc would then
 				// fail.
 				s.errs = append(s.errs, inferError{tv.pos, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."})
+				tv.argOut = true
 				for _, a := range tv.args {
 					s.errs = append(s.errs, inferError{a.Pos(), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is " + val.String() + ", but " + b.String() + " was expected"})
+				}
+				break
+			}
+			if tv.warnBounds && !val.HasVars() {
+				continue
+			}
+			if s.selfDependent(tv.v.Bounds[i], tv) {
+				// A bound over the variable and other variables of the
+				// call, B : Builder<B, S>, is no constraint K2 checks the
+				// fixed B against: it only warns of it once the call is
+				// complete (see noteInferredBounds). One over the variable
+				// alone, B : Builder<B> or E : Enum<E>, is, as is one over
+				// the others alone, T : IBar<S>, or a proper one.
+				continue
+			}
+			if tv.viaFix && tv.call != nil && s.call != nil && tv.call != s.call && !val.HasVars() {
+				// A variable of an argument's call, out of its bound by
+				// the value another variable is fixed to, as K of
+				// select(SubInv<String>(), create()) for <K : Number>
+				// create(): Inv<K>: K2 finds the outer call's system
+				// contradictory, TYPE_MISMATCH, and only warns of the
+				// argument's call (see noteInferredBounds).
+				tv.outerBound = b
+				if e := (inferError{s.call.Fun.Pos(), "TYPE_MISMATCH", "type mismatch: inferred type is " + val.String() + " but " + b.String() + " was expected"}); !slices.Contains(s.errs, e) {
+					s.errs = append(s.errs, e)
+				}
+				break
+			}
+			tv.boundErr = true
+			if tv.recvOut {
+				break
+			}
+			if !tv.v.Bounds[i].HasVars() && !val.HasVars() && !s.pcla {
+				// Out of a proper bound, K2 can't infer the variable: of
+				// take(create()) for take(Inv<String>) and <K : Number>
+				// create(): Inv<K>, or val x: Inv<String> = create(). An
+				// argument whose type puts it there doesn't fit its
+				// parameter, Inv<String>() of inv(Inv<K>).
+				if e := (inferError{tv.pos, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."}); !slices.Contains(s.errs, e) {
+					s.errs = append(s.errs, e)
+				}
+				if s.argOf != nil && len(tv.args) == 0 && len(tv.argsIn) == 0 {
+					// Out of it by the parameter's type the call is passed
+					// for, the call doesn't fit the parameter.
+					s.errs = append(s.errs, inferError{syntax.StartPos(s.argOf), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: type parameter '" + tv.v.Name +
+						"' of the call would be " + val.String() + ", not a subtype of " + b.String()})
+				}
+				for _, a := range tv.argsIn {
+					if at := a.Type(); !at.HasVars() && at.K != types.Invalid {
+						s.errs = append(s.errs, inferError{syntax.StartPos(a), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is " + at.String() +
+							", for which type parameter '" + tv.v.Name + "' would be " + val.String() + ", not a subtype of " + b.String()})
+					}
 				}
 				break
 			}
@@ -1474,6 +1614,13 @@ func (s *system) hasProperLower(tv *tvar) bool {
 func (s *system) selfTypeBounds(tv *tvar) (bs, own []types.Type, ok bool) {
 	self := false
 	for _, b := range tv.v.Bounds {
+		if s.selfDependent(b, tv) {
+			// A bound over the variable and the call's other type
+			// parameters, X : C<X, S>, is no self type to K2, even with
+			// S fixed: makeC("") can't infer X, as m() can for <X : C<X,
+			// String>>.
+			return nil, nil, false
+		}
 		b = s.apply(b)
 		if b.Has(func(u types.Type) bool {
 			if u.K != types.TypeVar || u.Param() == tv.v {
@@ -2111,4 +2258,37 @@ func (s *system) captureFits(tv *tvar, p *types.TypeParamSym) bool {
 		}
 	}
 	return true
+}
+
+// selfDependent reports whether bound t of variable tv mentions tv and
+// another variable of system s, B : Builder<B, S>.
+func (s *system) selfDependent(t types.Type, tv *tvar) bool {
+	if !t.HasVars() {
+		return false
+	}
+	self := t.Has(func(u types.Type) bool { return u.K == types.TypeVar && u.Param() == tv.v })
+	return self && t.Has(func(u types.Type) bool { return u.K == types.TypeVar && u.Param() != tv.v && s.byVar[u.Param()] != nil })
+}
+
+// noteCaptured records expression x, of declared type ret with fresh
+// variables vars of system s, if its type is a captured type K2 keeps (see
+// Checker.captExprs): one of the variables, equal to the capture of an out
+// projection, is a type argument of ret, not ret itself.
+func (c *Checker) noteCaptured(x syntax.Expr, ret types.Type, vars types.Subst, s *system) {
+	capt := false
+	if ret.K == types.Class && ret.A != nil {
+		for _, a := range ret.A.List {
+			if tv := s.varOf(vars.Apply(a.T).Flex()); a.V == types.Inv && tv != nil && tv.capt.V == types.Out {
+				capt = true
+			}
+		}
+	}
+	if !capt {
+		delete(c.captExprs, x)
+		return
+	}
+	if c.captExprs == nil {
+		c.captExprs = map[syntax.Expr]bool{}
+	}
+	c.captExprs[x] = true
 }

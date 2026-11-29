@@ -236,7 +236,35 @@ func (c *Checker) contextValue(p syntax.Pos, fits func(types.Type) bool) (x synt
 			return this, t, true, false
 		}
 	}
+	for _, obj := range c.scopeObjects() {
+		// An enclosing object, or a companion, is an implicit receiver
+		// past the class's own, in a nested class too.
+		if t := obj.This(); fits(t) {
+			this := &syntax.This{Obj: obj, Implicit: true}
+			this.P = p
+			return this, t, true, false
+		}
+	}
 	return nil, types.InvalidType, false, false
+}
+
+// contextFits reports whether an implicit value of type t is a context
+// argument for a parameter of type want in system trial, which it
+// constrains. A value out of the declared bound of the variable want is
+// isn't, as K2's bound is a constraint: in a nested class of object O : Foo,
+// the nested class's this isn't one for a T : Foo, O is.
+func (c *Checker) contextFits(trial *system, t, want types.Type) bool {
+	if trial.sub(t, want); !trial.ok {
+		return false
+	}
+	if tv := trial.varOf(want); tv != nil {
+		for _, b := range tv.v.Bounds {
+			if b = trial.apply(b); !b.HasVars() && !c.subtype(t, b) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // contextArg is a context argument a call of a callee passes: an implicit
@@ -295,9 +323,7 @@ func (c *Checker) contextArgs(cl *callee, x *syntax.Call) ([]contextArg, bool) {
 	for k, cp := range ctx {
 		want := sub.ApplyIn(cp.Type)
 		v, t, ok, amb := c.contextValue(x.P, func(t types.Type) bool {
-			trial := sys.clone()
-			trial.sub(t, want)
-			return trial.ok
+			return c.contextFits(sys.clone(), t, want)
 		})
 		if !ok {
 			return nil, false
