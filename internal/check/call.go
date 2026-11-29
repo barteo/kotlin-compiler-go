@@ -1770,6 +1770,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		trial.typeArgs, trial.argParams, trial.strictArgs = 0, 0, 0
 		if trial.ok {
 			sys = trial
+			if c.argWant == syntax.Expr(x) {
+				sys.argOf = x
+			}
 		}
 	}
 	sys.dep = c.dependentRun(best, ts, want)
@@ -2830,6 +2833,12 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 		if p.K == types.TypeVar {
 			if tv := cd.sys.byVar[p.Param()]; tv != nil && !tv.fixed {
 				tv.args = append(tv.args, x.Args[i])
+			}
+		} else if p.HasVars() {
+			for _, tv := range cd.sys.vars {
+				if !tv.fixed && p.Has(func(u types.Type) bool { return u.K == types.TypeVar && u.Param() == tv.v }) {
+					tv.argsIn = append(tv.argsIn, x.Args[i])
+				}
 			}
 		}
 		if lit, ok := x.Args[i].(*syntax.IntLit); ok && !lit.Long && !lit.Unsigned {

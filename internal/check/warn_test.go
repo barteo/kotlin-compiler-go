@@ -667,7 +667,8 @@ func TestWarningsInferredBounds(t *testing.T) {
 // its bound by the type an outer call's variable is fixed to, as kotlinc
 // 2.4.21 reports it: the outer call's TYPE_MISMATCH, and the warning of the
 // argument's call (cstWithTypeContainingNonFixedVariable). Out of it by
-// the argument call's own constraint, it is the argument call's error.
+// the parameter's type the argument call is passed for, the argument
+// call's CANNOT_INFER_PARAMETER_TYPE and ARGUMENT_TYPE_MISMATCH.
 func TestWarningsNestedBounds(t *testing.T) {
 	got := checkWarnings(t, `fun <T> select(x: T, y: T): T = x
 open class Inv<K>
@@ -680,7 +681,7 @@ fun f() {
     take(create())
 }
 `)
-	if want := "7:error,8:UPPER_BOUND_VIOLATED_DEPRECATION_WARNING,9:error"; strings.Join(got, ",") != want {
+	if want := "7:error,8:UPPER_BOUND_VIOLATED_DEPRECATION_WARNING,9:error,9:error"; strings.Join(got, ",") != want {
 		t.Errorf("got %v, want %s", got, want)
 	}
 }

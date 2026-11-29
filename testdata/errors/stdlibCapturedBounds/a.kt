@@ -22,7 +22,7 @@ open class Bar<out K>(val x: K)
 fun javaCapture(x: Foo<out Number?>, w: Foo<Number?>) {
     val a: Number = x.foo()
     val b: Number = x.x
-    w.foo() // ERROR inferred type Number? of type parameter 'T' is not a subtype of Any
+    w.foo() // ERROR cannot infer type for type parameter 'T'
 }
 
 open class Out<out T>

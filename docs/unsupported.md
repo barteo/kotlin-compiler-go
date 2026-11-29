@@ -182,15 +182,17 @@ own tests.
     constraint, so that the call compiles. Not of a platform type, nor
     of a type parameter that `kc` approximates as a captured star, nor
     of a call `kc` reports an error of the type argument for: one out
-    of a proper bound, or of a bound over the type parameter alone, as
-    `E : Enum<E>`, is an error, as in K2, named `UPPER_BOUND_VIOLATED`.
-    Where an argument's call's type argument is out of such a bound by
-    the type an outer call's variable is fixed to, as `K` of
-    `select(SubInv<String>(), create())` for `<K : Number> create():
-    Inv<K>`, the error is the outer call's `TYPE_MISMATCH` and the
-    argument's call has the warning, as in K2; where another
-    constraint of the argument's call puts it out of the bound, K2's
-    `CANNOT_INFER_PARAMETER_TYPE` is kc's `UPPER_BOUND_VIOLATED`.
+    of a proper bound is K2's `CANNOT_INFER_PARAMETER_TYPE`, with
+    `ARGUMENT_TYPE_MISMATCH` on the argument whose type puts it out of
+    the bound, or on the call where it is an argument for a parameter
+    of a proper type; one out of a bound over the type parameter alone,
+    as `E : Enum<E>`, and one out of a proper bound in a builder's
+    lambda, is named `UPPER_BOUND_VIOLATED`. Where an argument's call's
+    type argument is out of such a bound by the type an outer call's
+    variable is fixed to, as `K` of `select(SubInv<String>(),
+    create())` for `<K : Number> create(): Inv<K>`, the error is the
+    outer call's `TYPE_MISMATCH` and the argument's call has the
+    warning, as in K2.
   - `INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING` and
     `INFERRED_TYPE_VARIABLE_INTO_POSSIBLE_EMPTY_INTERSECTION` of a call's
     type argument that `kc` infers as an intersection, or that only

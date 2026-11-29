@@ -355,8 +355,8 @@ Kotlin 2.4.21's tests on `kc`:
 | crash | 0 | |
 
 `kc` agrees with `kotlinc` on 99.9% of the diagnostics tests, and reports
-21,943 of the 22,025 expected errors (99.6%) on their lines, 20,688 of
-them (93.9%) under the names `kotlinc` gives them (the rest is the
+21,943 of the 22,025 expected errors (99.6%) on their lines, 20,699 of
+them (94.0%) under the names `kotlinc` gives them (the rest is the
 backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
 and 3,607 of

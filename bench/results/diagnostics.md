@@ -114,15 +114,15 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 ### Errors by name
 
-kc reports 20688 of the 22025 expected errors (93.9%) on their lines under kotlinc's names, and 1255 (5.7% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 20699 of the 22025 expected errors (94.0%) on their lines under kotlinc's names, and 1244 (5.7% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
 The diagnostics kc reports most often under other names:
 
 | Diagnostic | Expected | Reported | Named | Other name |
 |:---|---:|---:|---:|---:|
 | `UNRESOLVED_REFERENCE` | 2553 | 2537 | 2410 | 127 |
-| `ARGUMENT_TYPE_MISMATCH` | 1491 | 1479 | 1370 | 109 |
-| `CANNOT_INFER_PARAMETER_TYPE` | 635 | 630 | 557 | 73 |
+| `ARGUMENT_TYPE_MISMATCH` | 1491 | 1479 | 1373 | 106 |
+| `CANNOT_INFER_PARAMETER_TYPE` | 635 | 630 | 563 | 67 |
 | `NONE_APPLICABLE` | 150 | 150 | 85 | 65 |
 | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 251 | 244 | 205 | 39 |
 | `RETURN_TYPE_MISMATCH` | 418 | 413 | 377 | 36 |
@@ -178,6 +178,7 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `ARGUMENT_TYPE_MISMATCH` | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 8 |
 | `NONE_APPLICABLE` | `UNSAFE_CALL` | 8 |
 | `UNRESOLVED_REFERENCE` | `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` | 8 |
+| `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | `CANNOT_INFER_PARAMETER_TYPE` | 8 |
 | `INVISIBLE_REFERENCE` | `UNRESOLVED_REFERENCE` | 7 |
 | `NONE_APPLICABLE` | `ARGUMENT_TYPE_MISMATCH,UNRESOLVED_REFERENCE` | 7 |
 | `RETURN_TYPE_MISMATCH` | `INITIALIZER_TYPE_MISMATCH` | 7 |
@@ -185,27 +186,26 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `ANNOTATION_ARGUMENT_MUST_BE_CONST` | `UNRESOLVED_REFERENCE` | 6 |
 | `INACCESSIBLE_OUTER_CLASS_RECEIVER` | `INSTANCE_ACCESS_BEFORE_SUPER_CALL,NESTED_CLASS_NOT_ALLOWED,NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION,UNRESOLVED_REFERENCE` | 6 |
 | `INAPPLICABLE_CANDIDATE` | `RETURN_TYPE_MISMATCH` | 6 |
+| `NONE_APPLICABLE` | `CANNOT_INFER_PARAMETER_TYPE` | 6 |
 | `NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION` | `ANNOTATION_ARGUMENT_MUST_BE_CONST` | 6 |
 | `RETURN_TYPE_MISMATCH` | `ARGUMENT_TYPE_MISMATCH` | 6 |
 | `RETURN_TYPE_MISMATCH` | `RETURN_NOT_ALLOWED` | 6 |
 | `UNRESOLVED_REFERENCE` | `ARGUMENT_TYPE_MISMATCH` | 6 |
 | `UNRESOLVED_REFERENCE` | `UNSAFE_CALL` | 6 |
-| `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | `CANNOT_INFER_PARAMETER_TYPE` | 6 |
 | `CANNOT_INFER_PARAMETER_TYPE` | `OVERLOAD_RESOLUTION_AMBIGUITY,UNRESOLVED_REFERENCE` | 5 |
-| `CANNOT_INFER_PARAMETER_TYPE` | `UPPER_BOUND_VIOLATED` | 5 |
 | `CANNOT_INFER_VALUE_PARAMETER_TYPE` | `ARGUMENT_TYPE_MISMATCH` | 5 |
 | `CANNOT_INFER_VALUE_PARAMETER_TYPE` | `INITIALIZER_TYPE_MISMATCH` | 5 |
 | `CONFLICTING_OVERLOADS` | `INCORRECT_TYPE_PARAMETER_OF_PROPERTY` | 5 |
 | `INITIALIZER_TYPE_MISMATCH` | `WRONG_NUMBER_OF_TYPE_ARGUMENTS` | 5 |
 | `INVALID_DEFAULT_VALUE_DEPENDENCY` | `UNINITIALIZED_PARAMETER` | 5 |
 | `MUST_BE_INITIALIZED` | `MUST_BE_INITIALIZED_OR_BE_ABSTRACT` | 5 |
-| `NONE_APPLICABLE` | `UPPER_BOUND_VIOLATED` | 5 |
 | `NO_VALUE_FOR_PARAMETER` | `NONE_APPLICABLE` | 5 |
 | `NO_VALUE_FOR_PARAMETER` | `UNRESOLVED_REFERENCE` | 5 |
 | `NULL_FOR_NONNULL_TYPE` | `RETURN_TYPE_MISMATCH` | 5 |
 | `PACKAGE_CANNOT_BE_IMPORTED` | `UNRESOLVED_IMPORT` | 5 |
 | `RETURN_NOT_ALLOWED` | `BREAK_OR_CONTINUE_JUMPS_ACROSS_FUNCTION_BOUNDARY` | 5 |
-| *537 more* | | |
+| `SMARTCAST_IMPOSSIBLE` | `UNRESOLVED_REFERENCE` | 5 |
+| *533 more* | | |
 
 ## Errors kotlinc doesn't report
 

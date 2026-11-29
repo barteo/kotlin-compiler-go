@@ -35,6 +35,11 @@ type tvar struct {
 	// type itself, as e of fun <E : B> f(e: E): one whose type isn't
 	// within the bound is K2's ARGUMENT_TYPE_MISMATCH.
 	args []syntax.Expr
+	// argsIn are the arguments passed for a parameter whose type has the
+	// variable in it, not as the type itself, as Inv<E> of f(x: Inv<E>):
+	// out of a proper bound by such an argument's type, K2's argument
+	// doesn't fit (see fix).
+	argsIn []syntax.Expr
 	// coercedUnits counts the lower bounds Unit that empty lambdas gave,
 	// which aren't input types (see onlyInputOK).
 	coercedUnits int
@@ -220,6 +225,12 @@ type system struct {
 	// being fixed, while the constraints of its value are added.
 	call   *syntax.Call
 	fixing *tvar
+	// argOf is set on the system of a call that is an argument whose
+	// parameter's type is the type expected of it.
+	argOf syntax.Expr
+	// pcla is set on a builder's run's trial system (see stubRun.fixAll),
+	// which tells a variable out of its bound by UPPER_BOUND_VIOLATED.
+	pcla bool
 	// captArg is the argument, a captured type (see Checker.captExprs),
 	// whose constraint is added while it is set.
 	captArg syntax.Expr
@@ -327,7 +338,7 @@ func (s *system) clone() *system {
 	}
 	n := &system{c: s.c, byVar: make(map[*types.TypeParamSym]*tvar, len(s.vars)), vals: make(types.Subst, len(s.vals)),
 		fixups: append([]func(*system){}, s.fixups...), errs: append([]inferError{}, s.errs...), ok: s.ok,
-		lambdas: append([]pendingLambda{}, s.lambdas...), forks: slices.Clip(s.forks), wholeForks: s.wholeForks, call: s.call}
+		lambdas: append([]pendingLambda{}, s.lambdas...), forks: slices.Clip(s.forks), wholeForks: s.wholeForks, call: s.call, argOf: s.argOf, pcla: s.pcla}
 	for _, tv := range s.vars {
 		c := *tv
 		c.lower = append([]types.Type{}, tv.lower...)
@@ -345,6 +356,7 @@ func (s *system) clone() *system {
 		c.boundUp = slices.Clone(tv.boundUp)
 		c.lits = append([]*syntax.IntLit{}, tv.lits...)
 		c.args = slices.Clip(tv.args)
+		c.argsIn = slices.Clip(tv.argsIn)
 		n.vars = append(n.vars, &c)
 		n.byVar[c.v] = &c
 	}
@@ -1537,6 +1549,29 @@ func (s *system) fix(tv *tvar) {
 				break
 			}
 			tv.boundErr = true
+			if !tv.v.Bounds[i].HasVars() && !val.HasVars() && !s.pcla {
+				// Out of a proper bound, K2 can't infer the variable: of
+				// take(create()) for take(Inv<String>) and <K : Number>
+				// create(): Inv<K>, or val x: Inv<String> = create(). An
+				// argument whose type puts it there doesn't fit its
+				// parameter, Inv<String>() of inv(Inv<K>).
+				if e := (inferError{tv.pos, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."}); !slices.Contains(s.errs, e) {
+					s.errs = append(s.errs, e)
+				}
+				if s.argOf != nil && len(tv.args) == 0 && len(tv.argsIn) == 0 {
+					// Out of it by the parameter's type the call is passed
+					// for, the call doesn't fit the parameter.
+					s.errs = append(s.errs, inferError{syntax.StartPos(s.argOf), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: type parameter '" + tv.v.Name +
+						"' of the call would be " + val.String() + ", not a subtype of " + b.String()})
+				}
+				for _, a := range tv.argsIn {
+					if at := a.Type(); !at.HasVars() && at.K != types.Invalid {
+						s.errs = append(s.errs, inferError{syntax.StartPos(a), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is " + at.String() +
+							", for which type parameter '" + tv.v.Name + "' would be " + val.String() + ", not a subtype of " + b.String()})
+					}
+				}
+				break
+			}
 			s.errs = append(s.errs, inferError{tv.pos, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: inferred type " +
 				val.String() + " of type parameter '" + tv.v.Name + "' is not a subtype of " + b.String()})
 		}
