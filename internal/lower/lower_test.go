@@ -292,6 +292,17 @@ func TestRecoveredParts(t *testing.T) {
 			arg := param(f).Args[0].Type
 			return arg.Known != nil && len(arg.Annotations) == 1
 		}},
+		{"annotation of nothing", "fun foo() {\n    @Anno\n}\n", func(f *syntax.File) bool {
+			x := f.Decls[0].(*syntax.FunDecl).Body.Stmts[0].(*syntax.ExprStmt).X
+			return syntax.IsInvalid(x) && len(f.Annotated[x]) == 1
+		}},
+		{"nameless callable reference", "fun foo() {\n    f(::)\n}\n", func(f *syntax.File) bool {
+			c := f.Decls[0].(*syntax.FunDecl).Body.Stmts[0].(*syntax.ExprStmt).X.(*syntax.Call)
+			return syntax.IsInvalid(c.Args[0])
+		}},
+		{"selector missing in a template", "fun foo() = \"${buf.}\"\n", func(f *syntax.File) bool {
+			return f.Decls[0].(*syntax.FunDecl).ExprBody != nil
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, _, errs := FileRecovering(psi.Parse("A.kt", tc.src))

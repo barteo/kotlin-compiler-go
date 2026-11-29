@@ -258,12 +258,23 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 		}
 		return e
 	case psi.KindANNOTATED_EXPRESSION:
+		var x syntax.Expr
+		if e := child(n, psi.KindERROR_ELEMENT); l.recovering && annotatedNothing(e) {
+			// @A with nothing after it: an expression of no type,
+			// whose annotations kotlinc resolves.
+			x = syntax.Invalid(l.pos(e))
+		}
 		if l.hoisted[n.ID()] {
 			// A statement's annotations, lowered with the statement.
+			if x != nil {
+				return x
+			}
 			return l.expr(exprChild(n))
 		}
 		as := l.annotationsOf(n)
-		x := l.expr(exprChild(n))
+		if x == nil {
+			x = l.expr(exprChild(n))
+		}
 		if lam, ok := x.(*syntax.Lambda); ok {
 			for _, a := range as {
 				syntax.AnnotateLambda(lam, a)
@@ -887,6 +898,10 @@ func (l *lowerer) classLit(n psi.NodeRef) syntax.Expr {
 
 func (l *lowerer) callableRef(n psi.NodeRef) syntax.Expr {
 	cc := child(n, psi.KindCOLONCOLON)
+	if e := first(next(cc)); l.recovering && namelessRef(e) {
+		// f(::): an expression of no type, as FIR's error reference.
+		return syntax.Invalid(l.pos(e))
+	}
 	x, ref := l.colonColonLeft(n)
 	name := next(cc)
 	if name.NumericKind() != psi.KindREFERENCE_EXPRESSION {

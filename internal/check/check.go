@@ -287,6 +287,9 @@ type Checker struct {
 	// took out of the functions' bodies, by body, whose opt-in
 	// optInErrors checks.
 	contractAt map[*syntax.Block]syntax.Pos
+	// contractAnnots are the annotations of nothing in contracts, which
+	// syntax errors leave, for allAnnotations to resolve.
+	contractAnnots []syntax.Annotation
 	// contractSuppress are the ranges of the @Suppress annotations on the
 	// contract { } calls that dropContract removes, and in them.
 	contractSuppress []suppressRange
