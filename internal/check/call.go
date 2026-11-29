@@ -563,7 +563,14 @@ type candidate struct {
 func (c *Checker) args(x *syntax.Call, cl *callee) []types.Type {
 	ts := make([]types.Type, len(x.Args))
 	plain := cl != nil && c.plainArgs(x)
+	was := c.argLambdaNarrows(x)
+	if len(was) > 0 {
+		defer c.endUnstable(was)
+	}
 	for i := range x.Args {
+		if i > 0 && len(was) > 0 {
+			c.resetUnstable(c.watchedVars(innerLambdas(x.Args[i-1])...), was)
+		}
 		want := noWant
 		var f *types.FunSym
 		if cl != nil {
@@ -1293,12 +1300,16 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	ts := make([]types.Type, len(x.Args))
 	var partials []*system
 	var lambdas []int
+	was := c.argLambdaNarrows(x)
+	if len(was) > 0 {
+		defer c.endUnstable(was)
+	}
 	for i, a := range x.Args {
 		if i > 0 {
 			// The vars that the lambdas of the arguments before it assign
 			// lose their smart casts, though they are checked after it:
 			// x of f(g { x = null }, x).
-			c.reset(c.watchedVars(innerLambdas(x.Args[i-1])...))
+			c.resetUnstable(c.watchedVars(innerLambdas(x.Args[i-1])...), was)
 		}
 		if _, ok := a.(*syntax.Lambda); ok {
 			lambdas = append(lambdas, i)
@@ -2831,6 +2842,34 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 	return f.Ret
 }
 
+// argLambdaNarrows returns the smart casts, where call x starts, of the
+// vars that the lambdas of its arguments but the last assign.
+func (c *Checker) argLambdaNarrows(x *syntax.Call) map[*types.VarSym]types.Type {
+	var was map[*types.VarSym]types.Type
+	for _, a := range x.Args[:max(len(x.Args)-1, 0)] {
+		for _, v := range c.watchedVars(innerLambdas(a)...) {
+			if t := c.scope.narrowed(v); t != v.Type {
+				if was == nil {
+					was = map[*types.VarSym]types.Type{}
+				}
+				was[v] = t
+			}
+		}
+	}
+	return was
+}
+
+// endUnstable ends, past a call, which has run its lambdas, the unstable
+// smart casts of the vars of was its arguments' lambdas assign: x of
+// f(g { x = null }, 1); x.length is a String?.
+func (c *Checker) endUnstable(was map[*types.VarSym]types.Type) {
+	for v := range was {
+		if c.scope.narrowedUnstable(v).K != types.Invalid {
+			c.scope.narrows = append(c.scope.narrows, narrow{sym: v, t: v.Type})
+		}
+	}
+}
+
 // nullableArgs returns ts with the nullable types made non-null, other
 // than null's, and whether there were any: a candidate that takes these
 // fails only by its arguments' nullability, which K2 ranks as UNSAFE_CALL,
@@ -4099,6 +4138,14 @@ func (c *Checker) argAssignable(from, want types.Type, x *syntax.Call, cl *calle
 		// id(y)), is the call's TYPE_MISMATCH: test1(1, "312").
 		c.assignableExpr(from, want, a, syntax.StartPos(x), "TYPE_MISMATCH")
 		return
+	}
+	if id, ok := a.(*syntax.Ident); ok {
+		// As K2, a var whose smart cast only a closure's assignment rules
+		// out (see smartcastImpossible), which the parameter would take.
+		if w, ok := c.unstableCasts[id]; ok && w.K != types.Invalid && !want.HasVars() && !c.subtype(from, want) && c.subtype(w, want) {
+			c.errorf(id.P, "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is a local variable that is mutated in a capturing closure", w, id.Name)
+			return
+		}
 	}
 	c.assignableExpr(from, want, a, syntax.StartPos(a), projectedOut(x, cl, i, want))
 	if len(c.errs) > n && cl.param(i).Vararg && i < len(cl.names) && cl.names[i] != "" && !isSpread(a) {

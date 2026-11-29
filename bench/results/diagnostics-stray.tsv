@@ -387,4 +387,4 @@ testsWithStdLib/properties/backingField/lateinitBackingFields.kt	rejects invalid
 testsWithStdLib/regression/ea65206.kt	rejects invalid	ea65206.kt:7	UNRESOLVED_REFERENCE	unresolved reference: x
 testsWithStdLib/resolve/hidesMembers2.kt	rejects invalid	hidesMembers2.kt:20	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<B> but CheckTypeInv<A> was expected
 testsWithStdLib/resolve/hidesMembers2.kt	rejects invalid	hidesMembers2.kt:23	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<B> but CheckTypeInv<A> was expected
-testsWithStdLib/smartcasts/lambdaInCallArgs.kt	rejects invalid	lambdaInCallArgs.kt:36	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type String?
+testsWithStdLib/smartcasts/lambdaInCallArgs.kt	rejects invalid	lambdaInCallArgs.kt:36	SMARTCAST_IMPOSSIBLE	smart cast to 'String' is impossible, because 'x' is a local variable that is mutated in a capturing closure

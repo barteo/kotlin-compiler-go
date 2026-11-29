@@ -498,6 +498,33 @@ class A<T1, T2> {
 }
 fun test(x: In<*>) = x.f("1")
 `, []string{"8:ARGUMENT_TYPE_MISMATCH", "9:ARGUMENT_TYPE_MISMATCH", "9:ARGUMENT_TYPE_MISMATCH", "11:NONE_APPLICABLE"}},
+		{"smart casts that lambdas which may run later end", `
+fun foo(x: Int, y: Any?, z: Int) {}
+fun trans(n: Int, f: () -> Boolean) = if (f()) n else null
+fun test1() {
+    var x: String? = null
+    if (x != null) {
+        foo(x.length, run { x = "" }, x.length)
+        x.length
+    }
+}
+fun test2() {
+    var s: String? = ""
+    if (s != null) {
+        val block: () -> Unit
+        run { block = { s = null } }
+        block()
+        s.length
+    }
+}
+fun test3() {
+    var i: Int? = 5
+    if (i != null) {
+        fun can(): Boolean { i = null; return true }
+        trans(i, ::can)
+    }
+}
+`, []string{"7:SMARTCAST_IMPOSSIBLE", "8:UNSAFE_CALL", "17:SMARTCAST_IMPOSSIBLE", "24:SMARTCAST_IMPOSSIBLE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)

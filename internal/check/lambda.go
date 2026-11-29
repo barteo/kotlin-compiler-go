@@ -669,8 +669,26 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 	// smart casts they have where it is, though it may run in place and
 	// assign only values of their narrowed types: x of if (x != null) {
 	// run { x = "a" }; x.length } is a String?. A check after it narrows
-	// them again (see varStable).
-	c.reset(c.watchedVars(x.Body))
+	// them again (see varStable). Those that only a lambda that may run
+	// at any time assigns, this one or one nested in it, keep their smart
+	// casts as unstable ones, as in K2: s of exactlyOnce { block = { s =
+	// null } }; s.length is SMARTCAST_IMPOSSIBLE.
+	if vars := c.watchedVars(x.Body); !x.InPlace && (!x.Inline || x.Crossinline) {
+		c.resetUnstable(vars, c.smartCasts(vars))
+	} else if esc := escapingAssigns(x.Body); len(vars) > 0 && len(esc) > 0 {
+		var stable, unstable []*types.VarSym
+		for _, v := range vars {
+			if slices.Contains(esc, v.Name) {
+				unstable = append(unstable, v)
+			} else {
+				stable = append(stable, v)
+			}
+		}
+		c.resetUnstable(unstable, c.smartCasts(unstable))
+		c.reset(stable)
+	} else {
+		c.reset(vars)
+	}
 	if lr.bare && !(w.check && w.ret.K != types.Invalid) {
 		// As kotlinc infers it, the last expression's value is dropped,
 		// and the lambda's other results must be Units:

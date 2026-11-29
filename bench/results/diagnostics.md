@@ -114,7 +114,7 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 ### Errors by name
 
-kc reports 20727 of the 22025 expected errors (94.1%) on their lines under kotlinc's names, and 1216 (5.5% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 20741 of the 22025 expected errors (94.2%) on their lines under kotlinc's names, and 1202 (5.5% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
 The diagnostics kc reports most often under other names:
 
@@ -127,7 +127,6 @@ The diagnostics kc reports most often under other names:
 | `RETURN_TYPE_MISMATCH` | 418 | 413 | 377 | 36 |
 | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 251 | 244 | 209 | 35 |
 | `INAPPLICABLE_CANDIDATE` | 127 | 127 | 100 | 27 |
-| `SMARTCAST_IMPOSSIBLE` | 183 | 183 | 156 | 27 |
 | `NO_VALUE_FOR_PARAMETER` | 175 | 174 | 152 | 22 |
 | `CANNOT_INFER_VALUE_PARAMETER_TYPE` | 91 | 91 | 74 | 17 |
 | `INVISIBLE_REFERENCE` | 525 | 523 | 506 | 17 |
@@ -135,6 +134,7 @@ The diagnostics kc reports most often under other names:
 | `WRONG_NUMBER_OF_TYPE_ARGUMENTS` | 163 | 161 | 146 | 15 |
 | `NULL_FOR_NONNULL_TYPE` | 155 | 154 | 140 | 14 |
 | `INITIALIZER_TYPE_MISMATCH` | 428 | 426 | 413 | 13 |
+| `SMARTCAST_IMPOSSIBLE` | 183 | 183 | 170 | 13 |
 | `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` | 87 | 87 | 74 | 13 |
 | `INACCESSIBLE_OUTER_CLASS_RECEIVER` | 40 | 40 | 28 | 12 |
 | `ASSIGNMENT_TYPE_MISMATCH` | 114 | 113 | 102 | 11 |
@@ -166,7 +166,6 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | Expected | kc | Count |
 |:---|:---|---:|
 | `UNRESOLVED_REFERENCE` | `SYNTAX` | 33 |
-| `SMARTCAST_IMPOSSIBLE` | `UNSAFE_CALL` | 15 |
 | `ARGUMENT_TYPE_MISMATCH` | `UNRESOLVED_REFERENCE` | 14 |
 | `CANNOT_INFER_PARAMETER_TYPE` | `UNRESOLVED_REFERENCE` | 14 |
 | `NONE_APPLICABLE` | `UNRESOLVED_REFERENCE` | 14 |
@@ -205,6 +204,7 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `SMARTCAST_IMPOSSIBLE` | `UNRESOLVED_REFERENCE` | 5 |
 | `TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS` | `OUTER_CLASS_ARGUMENTS_REQUIRED` | 5 |
 | `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` | `ANNOTATION_ARGUMENT_MUST_BE_CONST` | 5 |
+| `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` | `UNRESOLVED_REFERENCE` | 5 |
 | *530 more* | | |
 
 ## Errors kotlinc doesn't report
@@ -219,11 +219,11 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | `ABSTRACT_MEMBER_NOT_IMPLEMENTED` | 19 |
 | `INITIALIZER_TYPE_MISMATCH` | 13 |
 | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 11 |
-| `UNSAFE_CALL` | 10 |
 | `OVERLOAD_RESOLUTION_AMBIGUITY` | 9 |
+| `UNSAFE_CALL` | 9 |
 | `ASSIGNMENT_TYPE_MISMATCH` | 8 |
+| `SMARTCAST_IMPOSSIBLE` | 8 |
 | `UNRESOLVED_IMPORT` | 8 |
-| `SMARTCAST_IMPOSSIBLE` | 7 |
 | `VAL_REASSIGNMENT` | 7 |
 | `CONDITION_TYPE_MISMATCH` | 6 |
 | `RETURN_TYPE_MISMATCH` | 6 |
