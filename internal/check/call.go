@@ -1148,16 +1148,19 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				ok = append(ok, cl)
 			}
 		}
-		if len(ok) == 0 && len(byArity) > 1 {
-			// As K2, none of the candidates takes them.
+		if len(ok) == 0 && len(byArity) > 1 && !slices.ContainsFunc(byArity, func(cl callee) bool { return len(cl.tparams) > 0 }) {
+			// As K2, none of the candidates, which take no type
+			// arguments, takes them.
 			c.errorf(x.P, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes %s", len(byArity), name, countArgs(len(targs)))
 			c.args(x, nil)
 			return types.InvalidType
 		}
-		if len(ok) == 0 && len(byArity[0].tparams) > 0 && !hasUnderscore(x.TypeArgs) {
+		if n := len(byArity[0].tparams); len(ok) == 0 && len(byArity) == 1 && n > 0 && (len(targs) < n || !c.u.partial) &&
+			!hasUnderscore(x.TypeArgs) && !slices.ContainsFunc(targs, func(t types.Type) bool { return t.K == types.Invalid }) {
 			// As K2, the candidate is called with those of the type
 			// arguments it has parameters for, in order, inferring the
-			// others: HashMap<String>() can't infer its V.
+			// others: HashMap<String>() can't infer its V. (FIR's type
+			// of a call given too many has error type arguments.)
 			cl := byArity[0]
 			c.errorf(x.TypeArgs[0].P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for '%s%s'", countArgs(len(cl.tparams)), name, types.TypeParamsString(cl.tparams))
 			n := len(cl.tparams)

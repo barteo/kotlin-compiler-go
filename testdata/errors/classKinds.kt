@@ -42,7 +42,7 @@ fun named() {
     val d = P(1).copy(w = 3) // ERROR cannot find a parameter with this name: w
     val e = java.lang.Integer.valueOf(s = "1") // ERROR named arguments are not allowed for non-Kotlin functions
     val f = Dir() // ERROR enum types cannot be instantiated
-    val g = Shape() // ERROR cannot create an instance of an abstract class: Shape
+    val g = Shape() // ERROR cannot access 'constructor': it is protected in 'Shape'
     val (x, y, z) = P(1) // ERROR unresolved reference: component3
 }
 
