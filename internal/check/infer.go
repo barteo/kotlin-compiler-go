@@ -114,6 +114,10 @@ type tvar struct {
 	// argument kc adds to a call given too few, or of the provideDelegate
 	// of a delegate whose type is inferred with its operators.
 	warnBounds bool
+	// recvOut is set when the call's receiver gives the variable a type
+	// out of one of its proper bounds: K2 finds the candidate doesn't take
+	// the receiver, as 1.c() of <T : A> T.c() (see Checker.recvOutOfBounds).
+	recvOut bool
 	// boundUp are the upper bounds that come from another variable's
 	// declared bound, which, as K2's DeclaredUpperBoundConstraintPosition,
 	// don't make the variable ready to fix.
@@ -1558,6 +1562,9 @@ func (s *system) fix(tv *tvar) {
 				break
 			}
 			tv.boundErr = true
+			if tv.recvOut {
+				break
+			}
 			if !tv.v.Bounds[i].HasVars() && !val.HasVars() && !s.pcla {
 				// Out of a proper bound, K2 can't infer the variable: of
 				// take(create()) for take(Inv<String>) and <K : Number>

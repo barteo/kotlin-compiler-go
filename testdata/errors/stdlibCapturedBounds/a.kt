@@ -22,7 +22,7 @@ open class Bar<out K>(val x: K)
 fun javaCapture(x: Foo<out Number?>, w: Foo<Number?>) {
     val a: Number = x.foo()
     val b: Number = x.x
-    w.foo() // ERROR cannot infer type for type parameter 'T'
+    w.foo() // ERROR unresolved reference: foo
 }
 
 open class Out<out T>

@@ -1,6 +1,8 @@
 package check
 
 import (
+	"slices"
+
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -138,6 +140,69 @@ func (c *Checker) wrongInvokeReceiver(p syntax.Pos, t types.Type) bool {
 		c.errorf(p, "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "unresolved reference: invoke, which needs a receiver of type %s", fs[0].Recv)
 	default:
 		c.errorf(p, "NONE_APPLICABLE", "none of the %d candidates for 'invoke' takes the receiver", len(fs))
+	}
+	return true
+}
+
+// recvOutOfBounds marks the variables of s in want, the type of the
+// receiver a call's candidate takes, that the receiver's constraint gives
+// a type out of one of their proper bounds: K2 doesn't take the receiver,
+// a candidate it throws out, as 1.c() of <T : A> T.c(), or
+// getOrNull() of an Optional<Any?> for <T : Any> Optional<out T>.getOrNull().
+func (c *Checker) recvOutOfBounds(s *system, want types.Type) {
+	for _, tv := range s.vars {
+		if tv.fixed || tv.proj || !want.Has(func(u types.Type) bool { return u.K == types.TypeVar && u.Param() == tv.v }) {
+			// A captured projection is within the bounds (see tvar.proj):
+			// x.boo1() of a Foo<out Number?> for <T : Any> Foo<T>.boo1().
+			continue
+		}
+		for _, b := range tv.v.Bounds {
+			if b.HasVars() || b.HasParams() {
+				continue
+			}
+			for _, l := range tv.lower {
+				if certainType(l) && !c.subtype(l, b) {
+					tv.recvOut = true
+				}
+			}
+		}
+	}
+}
+
+// recvOutReported reports call x of candidate best, whose system s is
+// solved, as no candidate taking its receiver if the receiver gives a
+// type argument out of its bounds (see recvOutOfBounds), and whether it
+// does.
+func (c *Checker) recvOutReported(x *syntax.Call, best *candidate, s *system) bool {
+	out := false
+	for _, tp := range best.tparams {
+		if a := best.sub[tp].T; a.K == types.TypeVar {
+			if tv := s.byVar[a.Param()]; tv != nil && tv.recvOut {
+				out = true
+			}
+		}
+	}
+	if !out {
+		return false
+	}
+	// The candidates K2 throws out: the extensions of the name, the
+	// default imports' too, as List<T>.getOrNull(index) next to
+	// Optional<out T>.getOrNull().
+	name := best.f.Name
+	fs := c.wrongRecvFuns(name)
+	if c.u.ext.kotlin {
+		for _, r := range c.u.ext.defaultRefs() {
+			for _, f := range c.u.ext.pkgFunsWhereIn(r, name, false, extFuns, nil) {
+				if f.Ext && !slices.Contains(fs, f) && !c.hiddenFun(f) && !deprecatedHidden(f) {
+					fs = append(fs, f)
+				}
+			}
+		}
+	}
+	if len(fs) > 1 {
+		c.errorf(calleePos(x), "NONE_APPLICABLE", "none of the %d candidates for '%s' takes the receiver", len(fs), name)
+	} else {
+		c.errorf(calleePos(x), "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "unresolved reference: %s, which needs a receiver of type %s within its bounds", name, best.f.Recv)
 	}
 	return true
 }
