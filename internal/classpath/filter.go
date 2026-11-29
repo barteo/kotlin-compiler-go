@@ -67,10 +67,8 @@ func (f *nameFilter) has(h uint64) bool {
 // filter returns the filter of the path's own classes, built on first use.
 func (p *Path) filter() *nameFilter {
 	p.filterOnce.Do(func() {
-		f := newNameFilter(len(p.classes))
-		for name := range p.classes {
-			f.add(Hash(name))
-		}
+		f := newNameFilter(len(p.classes) + len(p.jdk))
+		p.eachName(func(name string) { f.add(Hash(name)) })
 		p.names = f
 	})
 	return p.names
