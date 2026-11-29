@@ -680,7 +680,7 @@ func (c *Checker) inferredAliasBounds(x *syntax.Call) {
 			}
 			for _, b := range t.C.TypeParams[i].Bounds {
 				if b = s.Apply(b); b.K != types.Invalid && !b.HasVars() && !c.subtype(a.T, b) {
-					c.warnf(calleePos(x), "UPPER_BOUND_VIOLATED_DEPRECATION_WARNING", "type argument is not within its bounds: type parameter '%s' must be subtype of '%s', but actual: '%s'. This will become an error in future releases", t.C.TypeParams[i].Name, b, a.T)
+					c.boundDeprecationWarning(calleePos(x), t.C.TypeParams[i].Name, b, a.T)
 					return true
 				}
 			}

@@ -656,6 +656,13 @@ func TestWarningsAliasBounds(t *testing.T) {
 	checkReference(t, "testdata/aliasbounds.kt", Options{Warnings: true})
 }
 
+// TestWarningsInferredBounds checks the warnings of type arguments a call
+// infers out of a bound over its other type parameters against kotlinc's
+// of testdata/inferredbounds.kt.
+func TestWarningsInferredBounds(t *testing.T) {
+	checkReference(t, "testdata/inferredbounds.kt", Options{Warnings: true})
+}
+
 // TestWarningsEmptyIntersection checks the warnings of type arguments
 // inferred as empty intersections against kotlinc's of
 // testdata/emptyinter.kt.

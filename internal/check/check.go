@@ -378,6 +378,9 @@ type Checker struct {
 	// an intersection that is or may be empty: see
 	// noteEmptyIntersection.
 	emptyInters map[*syntax.Call]emptyInter
+	// inferredBounds are the calls with a type argument they infer out
+	// of its bounds: see noteInferredBounds.
+	inferredBounds map[*syntax.Call]inferredBound
 	// unitInters are the calls a lambda ends with that a bare return
 	// leaves it too, whose type argument K2 infers as the intersection of
 	// Unit and its bound, if it is or may be empty (see

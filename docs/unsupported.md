@@ -62,8 +62,7 @@ own tests.
     `EXPOSED_TYPE_PARAMETER_BOUND_DEPRECATION_WARNING`,
     `TYPE_PARAMETER_AS_REIFIED_DEPRECATION_WARNING`,
     `TYPE_INTERSECTION_AS_REIFIED_DEPRECATION_WARNING`, and
-    `UPPER_BOUND_VIOLATED_DEPRECATION_WARNING` but of a typealias's
-    constructor call (see below).
+    `UPPER_BOUND_VIOLATED_DEPRECATION_WARNING` but in part (see below).
     Of the diagnostics that are a `_WARNING` until a language version
     makes them an `_ERROR`, `kc` reports only
     `IMPOSSIBLE_IS_CHECK_WARNING`,
@@ -175,9 +174,18 @@ own tests.
     and a class compared with `===`.
   - `INCOMPATIBLE_TYPES_WARNING` only of a `when` whose subject is a
     smart-cast variable.
-  - `UPPER_BOUND_VIOLATED_DEPRECATION_WARNING` only of a typealias's
+  - `UPPER_BOUND_VIOLATED_DEPRECATION_WARNING` of a typealias's
     constructor call that infers the typealias's type arguments, of a
-    class in its type's type arguments.
+    class in its type's type arguments, and of a call's inferred type
+    argument out of a bound over its type parameter and the call's
+    others, as `B : Builder<B, S>`, which K2 doesn't solve as a
+    constraint, so that the call compiles. Not of a platform type, nor
+    of a type parameter that `kc` approximates as a captured star, nor
+    of a call `kc` reports an error of the type argument for: one out
+    of a proper bound, or of a bound over the type parameter alone, as
+    `E : Enum<E>`, is an error, as in K2, but named
+    `UPPER_BOUND_VIOLATED`, where K2 reports the call's
+    `TYPE_MISMATCH`, and without the warning K2 may report with it.
   - `INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING` and
     `INFERRED_TYPE_VARIABLE_INTO_POSSIBLE_EMPTY_INTERSECTION` of a call's
     type argument that `kc` infers as an intersection, or that only

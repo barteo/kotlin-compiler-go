@@ -78,6 +78,17 @@ type tvar struct {
 	// the code can give: openResult's. One without bounds, of a lambda
 	// whose body has errors, is the error type, without another error.
 	synth bool
+	// approx is set when the variable was fixed to the approximation of
+	// a captured star, of its own bounds or a projection's, whose
+	// bounds K2 doesn't check (see noteInferredBounds).
+	approx bool
+	// argOut is set when an argument passed for the variable is out of
+	// its bound, which K2 reports as the argument's mismatch, not
+	// inferring the variable.
+	argOut bool
+	// boundErr is set when the value the variable was fixed to is out of
+	// one of its bounds, reported as an error.
+	boundErr bool
 	// boundUp are the upper bounds that come from another variable's
 	// declared bound, which, as K2's DeclaredUpperBoundConstraintPosition,
 	// don't make the variable ready to fix.
@@ -1398,6 +1409,7 @@ func (s *system) fix(tv *tvar) {
 			"' must be mentioned in input types (argument types, receiver type, or expected type). Try to specify it explicitly."})
 	}
 	tv.fixed = true
+	tv.approx = captured
 	if s.vals == nil {
 		s.vals = types.Subst{}
 	}
@@ -1430,6 +1442,7 @@ func (s *system) fix(tv *tvar) {
 		s.sub(val, u)
 	}
 	if tv.captBound && len(lowers) > 0 && !captured && !tv.proj && val.K != types.Nothing {
+		tv.boundErr = true
 		s.errs = append(s.errs, inferError{tv.pos, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: inferred type " +
 			val.String() + " of type parameter '" + tv.v.Name + "' is not a subtype of its bound's captured type"})
 	}
@@ -1443,11 +1456,22 @@ func (s *system) fix(tv *tvar) {
 				// builder's variable's type, whose system kc would then
 				// fail.
 				s.errs = append(s.errs, inferError{tv.pos, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."})
+				tv.argOut = true
 				for _, a := range tv.args {
 					s.errs = append(s.errs, inferError{a.Pos(), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is " + val.String() + ", but " + b.String() + " was expected"})
 				}
 				break
 			}
+			if s.selfDependent(tv.v.Bounds[i], tv) {
+				// A bound over the variable and other variables of the
+				// call, B : Builder<B, S>, is no constraint K2 checks the
+				// fixed B against: it only warns of it once the call is
+				// complete (see noteInferredBounds). One over the variable
+				// alone, B : Builder<B> or E : Enum<E>, is, as is one over
+				// the others alone, T : IBar<S>, or a proper one.
+				continue
+			}
+			tv.boundErr = true
 			s.errs = append(s.errs, inferError{tv.pos, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: inferred type " +
 				val.String() + " of type parameter '" + tv.v.Name + "' is not a subtype of " + b.String()})
 		}
@@ -2111,4 +2135,14 @@ func (s *system) captureFits(tv *tvar, p *types.TypeParamSym) bool {
 		}
 	}
 	return true
+}
+
+// selfDependent reports whether bound t of variable tv mentions tv and
+// another variable of system s, B : Builder<B, S>.
+func (s *system) selfDependent(t types.Type, tv *tvar) bool {
+	if !t.HasVars() {
+		return false
+	}
+	self := t.Has(func(u types.Type) bool { return u.K == types.TypeVar && u.Param() == tv.v })
+	return self && t.Has(func(u types.Type) bool { return u.K == types.TypeVar && u.Param() != tv.v && s.byVar[u.Param()] != nil })
 }

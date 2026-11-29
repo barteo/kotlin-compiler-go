@@ -1167,7 +1167,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			args := slices.Clone(x.TypeArgs[:min(n, len(x.TypeArgs))])
 			targs = targs[:min(n, len(targs))]
 			for len(args) < n {
-				args = append(args, &syntax.TypeArg{P: x.TypeArgs[0].P, Underscore: true})
+				args = append(args, &syntax.TypeArg{P: x.TypeArgs[0].P, Underscore: true, Padded: true})
 				targs = append(targs, types.InvalidType)
 			}
 			x.TypeArgs = args
@@ -1623,7 +1623,10 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		sys.fixups = append(sys.fixups, func(s *system) {
 			c.notePlatformArgs(x, best.tparams, best.sub, s)
 			c.noteEmptyIntersection(x, best.tparams, best.sub, s)
+			c.noteInferredBounds(x, best.tparams, best.tparams, best.sub, s)
 		})
+	} else if hasUnderscore(x.TypeArgs) {
+		sys.fixups = append(sys.fixups, func(s *system) { c.underscoreBounds(x, best, s) })
 	}
 	c.javaNamedArgs(x, f)
 	sys.fixups = append(sys.fixups, func(s *system) {
