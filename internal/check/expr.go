@@ -2897,6 +2897,9 @@ func (c *Checker) callReceiver(fn *syntax.Member, call *syntax.Call, want types.
 			fn.X = checked(fn.X, w)
 			return w, nil, true
 		}
+		if w, ok := c.shadowCastImpossible(fn, t); ok && !c.namedOnNonNull(t, fn.Name) {
+			return w, nil, true
+		}
 		if c.namedOnNonNull(t, fn.Name) && c.shadowImpossible(fn.X) {
 			return t, nil, false
 		}
@@ -2940,15 +2943,42 @@ func (c *Checker) callReceiver(fn *syntax.Member, call *syntax.Call, want types.
 			fn.X = checked(fn.X, w)
 			return w, nil, true
 		}
-		if k, ok := c.shadowKeyOf(fn.X); ok && k.t.K == types.Class && !types.MayBeNull(k.t) && k.t != t && c.hasNamed(k.t, fn.Name) {
-			// A smart cast of a property that isn't stable, which K2
-			// reports (see shadowKeyOf).
-			c.errorf(fn.X.Pos(), "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is a property that can change", k.t, k.sym.Name)
-			fn.X = checked(fn.X, k.t)
-			return k.t, nil, true
+		if w, ok := c.shadowCastImpossible(fn, t); ok {
+			return w, nil, true
 		}
 	}
 	return t.NonNull(), nil, true
+}
+
+// shadowCastImpossible reports SMARTCAST_IMPOSSIBLE for the receiver of
+// fn, of type t, a property that isn't stable (see shadowKeyOf), if its
+// smart cast's type has fn's name and t hasn't: x.inc() after x is Int
+// of a local delegated val x: Any?, or ctx.doJob(2) of an open val ctx.
+// It returns the type of the smart cast, which the call resolves on.
+func (c *Checker) shadowCastImpossible(fn *syntax.Member, t types.Type) (types.Type, bool) {
+	k, ok := c.shadowKeyOf(fn.X)
+	if !ok || types.MayBeNull(k.t) || k.t == t || k.t.K == types.Invalid {
+		return types.Type{}, false
+	}
+	switch n := k.t; {
+	case n.K == types.Class:
+		if !c.hasNamed(n, fn.Name) {
+			return types.Type{}, false
+		}
+	case n.IsPrimitive() || n == types.StringType:
+		if !c.builtinNamed(n, fn.Name) {
+			return types.Type{}, false
+		}
+	default:
+		return types.Type{}, false
+	}
+	why := "a property that can change"
+	if id, ok := fn.X.(*syntax.Ident); ok && id.Sym != nil && id.Sym.Delegate != nil {
+		why = "a delegated property"
+	}
+	c.errorf(fn.X.Pos(), "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is %s", k.t, k.sym.Name, why)
+	fn.X = checked(fn.X, k.t)
+	return k.t, true
 }
 
 // inaccessibleOuters returns the classes around the current one whose
@@ -4091,8 +4121,13 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 		}
 		if c.lookupTypeParam(name) != nil {
 			c.errorf(fn.P, "TYPE_PARAMETER_IS_NOT_AN_EXPRESSION", "type parameter '%s' cannot be used as an expression", name)
-		} else if !c.unseenTop(fn.P, name, true) && !c.wrongReceiver(fn.P, name, true) {
-			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
+		} else if !c.unseenTop(fn.P, name, true) {
+			if c.namedRecvCall(x, fn) {
+				return c.call(x, want, sink)
+			}
+			if !c.wrongReceiver(fn.P, name, true) {
+				c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
+			}
 		}
 		c.args(x, nil)
 		return types.InvalidType
@@ -5720,6 +5755,12 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 			st = c.value(x.Subject, noWant)
 			x.SubjSym = &types.VarSym{Name: "<subject>", Type: st, Kind: types.Local}
 			subj, hasSubj = c.narrowKeyOf(x.Subject)
+			if sk, ok := c.shadowKeyOf(x.Subject); !hasSubj && ok {
+				// A property that isn't stable, whose smart casts only
+				// report its reads (see shadowKeyOf): ctx.doJob(2) in
+				// when (ctx) { is CtxImpl -> } of an open val ctx.
+				subj, hasSubj = sk, true
+			}
 			if !hasSubj {
 				// Not a stable value, but the subject's own value, which the
 				// conditions test, is: not null after null -> in

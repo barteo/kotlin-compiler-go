@@ -559,6 +559,46 @@ fun test(a: A?, b: B?, n: Int?, s: String?, c: Char, k: Boolean?) {
 			"19:NONE_APPLICABLE", "20:UNSAFE_CALL", "21:ARGUMENT_TYPE_MISMATCH", "22:ARGUMENT_TYPE_MISMATCH",
 			"23:NONE_APPLICABLE", "24:NONE_APPLICABLE", "24:ARGUMENT_TYPE_MISMATCH", "25:NONE_APPLICABLE",
 			"26:NONE_APPLICABLE", "27:UNRESOLVED_REFERENCE"}},
+		{"an outer implicit receiver's function that fails by its arguments", `
+@DslMarker annotation class M
+@M class A
+@M class B
+fun A.ext(x: Int) {}
+fun a(f: A.() -> Unit) {}
+fun b(f: B.() -> Unit) {}
+class C
+fun C.cx(x: Int) {}
+fun C.run() {
+    "".apply { cx("") }
+    1.apply { cx() }
+    a { b { ext("") } }
+    a { cx("") }
+}
+`, []string{"11:ARGUMENT_TYPE_MISMATCH", "12:NO_VALUE_FOR_PARAMETER", "13:DSL_SCOPE_VIOLATION", "13:ARGUMENT_TYPE_MISMATCH", "14:ARGUMENT_TYPE_MISMATCH"}},
+		{"smart casts of when subjects and delegated locals that aren't stable", `
+import kotlin.reflect.KProperty
+interface Ctx
+class CtxImpl : Ctx {
+    fun doJob(a: Int) {}
+    fun doJob(s: String) {}
+}
+open class Test(open val ctx: Ctx) {
+    fun test() {
+        when (ctx) {
+            is CtxImpl -> ctx.doJob(2)
+        }
+    }
+}
+class D {
+    operator fun getValue(thisRef: Any?, property: KProperty<*>): Any? = 42
+}
+fun f() {
+    val x: Any? by D()
+    if (x is Int) {
+        x.inc()
+    }
+}
+`, []string{"11:SMARTCAST_IMPOSSIBLE", "21:SMARTCAST_IMPOSSIBLE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)

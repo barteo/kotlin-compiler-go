@@ -387,6 +387,25 @@ func (c *Checker) recvCall(x *syntax.Call, id *syntax.Ident) bool {
 	return false
 }
 
+// namedRecvCall rewrites an unqualified call f(args) that no function
+// takes to a call on the innermost implicit receiver with a function f,
+// whatever its parameters: as K2 ranks a candidate that fails by its
+// arguments above one whose receiver doesn't fit, fn("") in
+// "".apply { } for an A.fn(b: Int) in an extension of A is A's fn, an
+// argument's mismatch. It reports false if no receiver has one.
+func (c *Checker) namedRecvCall(x *syntax.Call, id *syntax.Ident) bool {
+	for i := len(c.recvs) - 1; i >= 0; i-- {
+		r := &c.recvs[i]
+		if c.hasNamedFun(c.scope.narrowed(r.sym), id.Name) {
+			m := &syntax.Member{X: recvThis(r, id.P), Name: id.Name}
+			m.P = id.P
+			c.rewriteFun(x, m)
+			return true
+		}
+	}
+	return false
+}
+
 // explicitRecvFits reports whether a receiver of type t may take call x
 // with explicit type arguments: false only if all the functions it may
 // take are extensions whose receiver's type, with those arguments,
