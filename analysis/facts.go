@@ -11,10 +11,11 @@ import (
 // The hooks analysis/ka builds facts from its own check with.
 func init() {
 	facts.NewRecorder = func() facts.Recorder { return newRecorder() }
-	facts.Build = func(snaps []*psi.Snapshot, files []*syntax.File, provs []*lower.Provenance, rec facts.Recorder, cp *classpath.Path) any {
+	facts.Build = func(snaps []*psi.Snapshot, files []*syntax.File, provs []*lower.Provenance, rec facts.Recorder, cp *classpath.Path, skip []bool) any {
 		res := &Result{}
 		b := newBuilder(res, snaps, files, provs, rec.(*recorder))
 		b.cp = cp
+		b.broken = skip
 		b.build()
 		return res
 	}

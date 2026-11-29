@@ -25,6 +25,8 @@ var (
 	NewRecorder func() Recorder
 	// Build returns the *analysis.Result of the files lowered from
 	// snaps, with provenances provs, which a check reported to rec, with
-	// cp the class path the check read.
-	Build func(snaps []*psi.Snapshot, files []*syntax.File, provs []*lower.Provenance, rec Recorder, cp *classpath.Path) any
+	// cp the class path the check read. The files skip marks, if it
+	// isn't nil, have no facts of their own: only the places of their
+	// declarations, which the others' facts name.
+	Build func(snaps []*psi.Snapshot, files []*syntax.File, provs []*lower.Provenance, rec Recorder, cp *classpath.Path, skip []bool) any
 )

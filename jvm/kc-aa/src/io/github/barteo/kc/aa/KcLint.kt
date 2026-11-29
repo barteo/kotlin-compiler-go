@@ -39,12 +39,25 @@ internal class KcLint(
     private val files: List<Pair<KcFile, KtFile>>,
     /**
      * Each file's facts, being decoded in the background, if the model has
-     * facts: the sources have no errors.
+     * facts. Errors in the sources don't stop them: each file's
+     * [KcFileFacts.status] says how far its own go.
      */
     private val prefetched: List<CompletableFuture<KcFileFacts>>?,
 ) {
-    /** Whether the model has facts: the sources have no errors. */
+    /** Whether the model has facts at all; a file's own may still be missing ([status]). */
     val hasFacts: Boolean get() = prefetched != null
+
+    /**
+     * How far [file]'s facts go: [KcFileFacts.NONE] for a file without
+     * them (a syntax error, a feature kc doesn't support, PSI that differs
+     * from kc's tree, or a model without facts), [KcFileFacts.PARTIAL] for
+     * one with errors, whose facts are what kc resolved despite them, and
+     * [KcFileFacts.COMPLETE].
+     */
+    fun status(file: KtFile): Int = data(file)?.facts?.status ?: KcFileFacts.NONE
+
+    /** Whether [file] has facts of its own: [status] isn't [KcFileFacts.NONE]. */
+    fun hasFacts(file: KtFile): Boolean = status(file) != KcFileFacts.NONE
 
     val token get() = round.token
     val noAnnotations: KaAnnotationList by lazy(LazyThreadSafetyMode.PUBLICATION) { KcAnnotationList(emptyList(), round.token) }

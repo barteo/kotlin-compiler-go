@@ -144,12 +144,21 @@ internal class KcFact(
     val implicitParameter get() = flags and 128 != 0
 }
 
-/** A file's facts, by node, and the symbols they name. */
-internal class KcFileFacts(val facts: Array<KcFact?>, val symbols: List<KcFSym>) {
+/**
+ * A file's facts, by node, and the symbols they name. [status] is how far
+ * they go (Go's ka.FactStatus): [NONE], [COMPLETE], or [PARTIAL] for a file
+ * with errors, whose facts are what kc resolved despite them.
+ */
+internal class KcFileFacts(val facts: Array<KcFact?>, val symbols: List<KcFSym>, val status: Int) {
     operator fun get(node: Int): KcFact? = facts.getOrNull(node)
 
     companion object {
+        const val NONE = 0
+        const val COMPLETE = 1
+        const val PARTIAL = 2
+
         fun read(r: Wire.Reader, nodes: Int): KcFileFacts {
+            val status = r.readUint().toInt()
             val types = ArrayList<KcFType>()
             repeat(r.readUint().toInt()) {
                 val name = r.readString()
@@ -217,7 +226,7 @@ internal class KcFileFacts(val facts: Array<KcFact?>, val symbols: List<KcFSym>)
                     implicit, delegate, delegated, accessors, deprecated, flags, operators)
                 if (node in facts.indices) facts[node] = f
             }
-            return KcFileFacts(facts, syms)
+            return KcFileFacts(facts, syms, status)
         }
 
         private fun elem(r: Wire.Reader): KcFElem? {

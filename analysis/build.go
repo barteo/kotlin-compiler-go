@@ -254,7 +254,8 @@ type builder struct {
 	// Result's files.
 	facts map[ElementID]*Fact
 	// broken, if it isn't nil, says whose facts the Result leaves out:
-	// the files an incremental update keeps the facts of.
+	// the files an incremental update keeps the facts of, or those
+	// analysis/ka has no facts of (facts.Build's skip).
 	broken []bool
 
 	// probe is the completion's, if one is asked for.

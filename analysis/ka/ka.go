@@ -219,8 +219,10 @@ type Model struct {
 	// using it.
 	Check uint64
 	// Facts are package analysis's facts of the sources, from the
-	// update's check, if the session is OpenFacts's and the sources have
-	// no errors; nil otherwise.
+	// update's check, if the session is OpenFacts's; nil otherwise, or if
+	// an error kc can't place in a file stops them. As package analysis's
+	// own, they are built despite the errors the checker finds, for what
+	// it resolved: each File's Facts says how far its facts go.
 	Facts *analysis.Result
 
 	lib       *library // the class path's classes; see Class
@@ -251,7 +253,27 @@ type File struct {
 	// tracker records for it, and more. A file with syntax errors has
 	// none.
 	Lookups []Lookup
+	// Facts says how far Model.Facts cover the file.
+	Facts FactStatus
 }
+
+// FactStatus says how far a model's facts cover a file.
+type FactStatus uint8
+
+const (
+	// FactsNone: the file has no facts. A model without facts, a file
+	// with a syntax error, one that uses a feature kc doesn't support,
+	// and one the checker had to leave out have none, as package
+	// analysis has none for them.
+	FactsNone FactStatus = iota
+	// FactsComplete: the file has no errors, and its facts are all that
+	// kc resolved in it.
+	FactsComplete
+	// FactsPartial: the checker found errors in the file, and its facts
+	// are what it resolved despite them. A node without a fact is then
+	// unknown, not absent.
+	FactsPartial
+)
 
 // Lookup is a name looked up in a scope: a package, a.b ("" for the
 // default package), or a class, a.b.Outer.Inner.
@@ -541,12 +563,19 @@ func (s *Session) Update(ctx context.Context, sources []Source) (*Model, error) 
 		// The facts and the files' models only read what the check
 		// found, so the facts are built on a goroutine of their own while
 		// the files' models are built on the others.
+		// They are built despite the errors the checker finds, as package
+		// analysis builds its own, but not for the files it has none of
+		// (factSkip).
 		var factsDone chan any
-		if rec.facts != nil && len(m.Diagnostics) == 0 && !SerialModel {
+		var fb *factBuild
+		if rec.facts != nil {
+			fb = newFactBuild(snaps, files, provs, rec.facts, ml.cp, broken, m.Diagnostics)
+		}
+		if fb != nil && !SerialModel {
 			factsDone = make(chan any, 1)
 			go func() {
 				defer func() { factsDone <- recover() }()
-				m.Facts = facts.Build(snaps, files, provs, rec.facts, ml.cp).(*analysis.Result)
+				fb.run()
 			}()
 		}
 		m.Files = make([]*File, len(files))
@@ -590,9 +619,11 @@ func (s *Session) Update(ctx context.Context, sources []Source) (*Model, error) 
 			if p := <-factsDone; p != nil {
 				panic(p)
 			}
-			tm.Mark("facts")
-		} else if rec.facts != nil && len(m.Diagnostics) == 0 {
-			m.Facts = facts.Build(snaps, files, provs, rec.facts, ml.cp).(*analysis.Result)
+		} else if fb != nil {
+			fb.run()
+		}
+		if fb != nil {
+			fb.apply(m)
 			tm.Mark("facts")
 		}
 		if dirty == nil {

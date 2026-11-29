@@ -57,7 +57,7 @@ func TestLintStages(t *testing.T) {
 		lap("split facts by file")
 		var bytes, nfacts int
 		for i := range out.facts {
-			b := encodeFile(out, out.facts[i])
+			b := encodeFile(out, 1, out.facts[i])
 			bytes += len(b)
 			nfacts += len(out.facts[i])
 		}
@@ -69,7 +69,7 @@ func TestLintStages(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				for i := range next {
-					encodeFile(out, out.facts[i])
+					encodeFile(out, 1, out.facts[i])
 				}
 			}()
 		}

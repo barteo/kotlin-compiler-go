@@ -16,7 +16,7 @@ import (
 // package analysis resolved in the sources' code, keyed by psi node. The
 // layouts below are mirrored by jvm/kc-aa's KcFacts.
 //
-// OpKaFacts: model:Int file:Uint → types symbols facts
+// OpKaFacts: model:Int file:Uint → status:Uint types symbols facts
 //
 //	types   = n:Uint type*n
 //	type    = name:String classID:String tflags:Uint owner:elem projection:Uint
@@ -35,6 +35,10 @@ import (
 //	param   = type:Uint name:String pflags:Uint
 //	elem    = file:Uint [node:Uint]
 //	opt     = Uint
+//
+// status is the file's ka.FactStatus: 0 none, 1 complete, 2 partial (the
+// checker found errors in the file, and the facts are what it resolved
+// despite them: a node without a fact is unknown, not absent).
 //
 // It returns package analysis's facts of the Kotlin file at index file of
 // the model's files (those of an OpenFacts session's update, facts true in
@@ -67,8 +71,10 @@ import (
 // 128 implicit parameter.
 //
 //
-// A model whose sources have errors, or one of a session without facts,
-// has no facts: each file's list is empty.
+// A model of a session without facts has none: each file's status is 0
+// and its list empty. Errors in the sources don't stop the facts, as
+// they don't stop package analysis's: only a file with a syntax error or
+// an unsupported feature has none (ka.FactStatus).
 
 // result is a model's facts and symbols, split by file.
 type result struct {
@@ -134,7 +140,7 @@ func factsOp(req []byte) ([]byte, error) {
 	if i < 0 || i >= len(res.facts) {
 		return nil, errBadFile(i)
 	}
-	return encodeFile(res, res.facts[i]), nil
+	return encodeFile(res, uint64(m.Files[i].Facts), res.facts[i]), nil
 }
 
 type errBadFile int
@@ -152,7 +158,7 @@ type encoder struct {
 	body  wire.Writer
 }
 
-func encodeFile(res *result, facts []*analysis.Fact) []byte {
+func encodeFile(res *result, status uint64, facts []*analysis.Fact) []byte {
 	e := &encoder{res: res, index: map[string]int{}}
 	// The symbols the facts name.
 	seen := map[uint32]bool{}
@@ -179,6 +185,7 @@ func encodeFile(res *result, facts []*analysis.Fact) []byte {
 		e.fact(facts[i])
 	}
 	var w wire.Writer
+	w.Uint(status)
 	w.Uint(uint64(e.nType))
 	out := append(w.Message(), e.types.Message()...)
 	out = append(out, symw.Message()...)

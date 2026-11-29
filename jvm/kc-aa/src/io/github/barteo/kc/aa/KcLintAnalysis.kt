@@ -64,7 +64,7 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
      * no warnings itself.
      */
     fun directDiagnostics(e: KtElement): List<org.jetbrains.kotlin.analysis.api.diagnostics.KaDiagnosticWithPsi<*>> {
-        if (!s.hasFacts) return emptyList()
+        if (!s.hasFacts(e.containingKtFile)) return emptyList()
         val out = ArrayList<org.jetbrains.kotlin.analysis.api.diagnostics.KaDiagnosticWithPsi<*>>()
         fun add(name: String, message: String) { out += KcLintDiagnostic(e, name, message, round.token) }
         when (e) {
