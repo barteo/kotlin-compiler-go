@@ -3914,6 +3914,9 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			// An imported static method or method of an object: f() is C.f().
 			// Not where only the constructor of a class imported with
 			// it takes the arguments: import a.S.A of class A and fun A(c).
+			if t, ok := c.explicitImportsCall(x, fn, mi, want, sink); ok {
+				return t
+			}
 			m := c.importedRef(mi, fn.P)
 			x.Fun = m
 			if m.X.(*syntax.Ident).Object != nil {
@@ -4753,6 +4756,30 @@ func (c *Checker) expansionOutOfBounds(a *types.AliasSym, args []*syntax.TypeArg
 
 // memberImportTakes reports whether a member of an object that the file
 // imports by name, as import p.Utils.group, may take call x's arguments.
+// explicitImportsCall checks call x of a name that the file imports
+// explicitly both as static methods of a Java class (mi) and as Kotlin
+// functions, of the program or the class path. Explicit imports are one
+// level of scope, as in kotlinc, so the most specific of them all is
+// called: the Kotlin assertThat(List<Finding>) of import
+// dev.detekt.test.assertj.assertThat next to import
+// org.assertj.core.api.Assertions.assertThat. It reports whether it
+// checked the call: not for other imports, which the static methods
+// alone answer, as before.
+func (c *Checker) explicitImportsCall(x *syntax.Call, fn *syntax.Ident, mi memberImport, want types.Type, sink *system) (types.Type, bool) {
+	fs := nonExt(append(slices.Clone(c.userFuns[fn.Name]), c.funImports[fn.Name]...))
+	if len(fs) == 0 || mi.star || mi.owner.Object || len(c.moreMemberImports[fn.Name]) > 0 || !c.usable(mi.owner, fn.P) {
+		return types.Type{}, false
+	}
+	ms := javaStatics(mi.owner, mi.name)
+	t := c.resolve(x, methodCallees(append(slices.Clone(fs), ms...), nil), want, sink)
+	if slices.Contains(ms, x.Sym) {
+		m := c.importedRef(mi, fn.P)
+		m.Static, m.T = mi.owner, types.ClassType(mi.owner)
+		x.Fun = m
+	}
+	return t, true
+}
+
 func (c *Checker) memberImportTakes(name string, x *syntax.Call) bool {
 	for _, mi := range c.memberImportsOf(name) {
 		if c.anyMayTake(c.javaMethods(mi.owner, mi.name), x) {
