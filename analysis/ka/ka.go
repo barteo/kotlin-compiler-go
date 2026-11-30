@@ -386,6 +386,13 @@ func (s *Session) Update(ctx context.Context, sources []Source) (*Model, error) 
 	if !valid {
 		return nil, fmt.Errorf("ka: unsupported JVM target %q: 1.8, or 9 to 25", s.cfg.JVMTarget)
 	}
+	api, valid := check.ParseAPIMode(s.cfg.ExplicitAPIMode)
+	if !valid {
+		return nil, fmt.Errorf("ka: invalid explicit API mode %q: disable, warning or strict", s.cfg.ExplicitAPIMode)
+	}
+	// What every check of the update checks for: the module's JVM target
+	// and explicit API mode.
+	base := check.Options{JVMTarget: major, ExplicitAPI: api}
 	var javaSources []Source
 	sources = slices.DeleteFunc(slices.Clone(sources), func(src Source) bool {
 		if strings.HasSuffix(src.Path, ".java") {
@@ -416,7 +423,10 @@ func (s *Session) Update(ctx context.Context, sources []Source) (*Model, error) 
 		return nil, err
 	}
 	cache := &sl.checks
-	prev, whole := cache.find("", paths, texts)
+	// A check is reused only by an update that checks for the same JVM
+	// target and explicit API mode.
+	reuseKey := fmt.Sprintf("target=%d api=%d", base.JVMTarget, base.ExplicitAPI)
+	prev, whole := cache.find(reuseKey, paths, texts)
 	if s.facts {
 		whole = false
 	}
@@ -511,11 +521,11 @@ func (s *Session) Update(ctx context.Context, sources []Source) (*Model, error) 
 		var others []otherFile
 		if ex.paired {
 			var err error
-			if others, err = otherView(ctx, snaps, m.lib, lib, java, jobs, major, files, only, s.facts); err != nil {
+			if others, err = otherView(ctx, snaps, m.lib, lib, java, jobs, base, files, only, s.facts); err != nil {
 				return nil, err
 			}
 		}
-		rec, checkErrs, err := checkFiles(ctx, files, lib, jobs, major, only, namesIn(snaps, files, only), s.facts)
+		rec, checkErrs, err := checkFiles(ctx, files, lib, jobs, base, only, namesIn(snaps, files, only), s.facts)
 		if !rec.bodies.IsZero() {
 			tm.MarkAt("signatures", rec.bodies)
 		}
@@ -533,7 +543,7 @@ func (s *Session) Update(ctx context.Context, sources []Source) (*Model, error) 
 					clean = append(clean, f)
 				}
 			}
-			rec, checkErrs, err = checkFiles(ctx, clean, lib, jobs, major, nil, nil, false)
+			rec, checkErrs, err = checkFiles(ctx, clean, lib, jobs, base, nil, nil, false)
 		}
 		if err != nil {
 			return nil, err
@@ -653,7 +663,7 @@ func (s *Session) Update(ctx context.Context, sources []Source) (*Model, error) 
 		tm.Mark("lower")
 	}
 	if cache != nil && !s.facts {
-		c := &checked{check: m.Check, paths: paths, texts: slices.Concat(texts, javaTexts), files: m.Files, diags: m.Diagnostics,
+		c := &checked{check: m.Check, key: reuseKey, paths: paths, texts: slices.Concat(texts, javaTexts), files: m.Files, diags: m.Diagnostics,
 			clean: len(broken) == 0,
 			snaps: make(map[string]checkedSnap, len(sources))}
 		for i, src := range sources {
@@ -727,7 +737,7 @@ type otherFile struct {
 // files first adds to its model: nothing for a file that isn't in only, if
 // only isn't nil. The second view is lowered and checked for that alone,
 // and a check that crashes leaves it out. bodies is lowerAll's.
-func otherView(ctx context.Context, snaps []*psi.Snapshot, ml *library, lib *check.Library, java *driver.JavaSources, jobs int, major uint16, first []*syntax.File, only map[*syntax.File]bool, bodies bool) ([]otherFile, error) {
+func otherView(ctx context.Context, snaps []*psi.Snapshot, ml *library, lib *check.Library, java *driver.JavaSources, jobs int, base check.Options, first []*syntax.File, only map[*syntax.File]bool, bodies bool) ([]otherFile, error) {
 	files, provs, _, ex := lowerAll(snaps, nil, jobs, true, bodies)
 	if java != nil {
 		java.SetKotlin(files)
@@ -742,7 +752,7 @@ func otherView(ctx context.Context, snaps []*psi.Snapshot, ml *library, lib *che
 			}
 		}
 	}
-	rec, _, err := checkFiles(ctx, files, lib, jobs, major, checked, namesIn(snaps, files, checked), false)
+	rec, _, err := checkFiles(ctx, files, lib, jobs, base, checked, namesIn(snaps, files, checked), false)
 	if _, crashed := err.(checkPanic); crashed {
 		return nil, nil
 	}
@@ -816,11 +826,11 @@ func panicStack() string {
 	return strings.Join(lines, "\n")
 }
 
-// checkFiles checks files for class files of version major (the
-// module's JVM target, Config.JVMTarget); with withFacts, their bodies too,
-// and rec's facts recorder hears what package analysis builds its facts
-// from.
-func checkFiles(ctx context.Context, files []*syntax.File, lib *check.Library, jobs int, major uint16, only map[*syntax.File]bool, infer map[string]bool, withFacts bool) (rec *recorder, errs []*syntax.Error, err error) {
+// checkFiles checks files with base's options (the module's JVM target,
+// Config.JVMTarget, and explicit API mode, Config.ExplicitAPIMode); with
+// withFacts, their bodies too, and rec's facts recorder hears what package
+// analysis builds its facts from.
+func checkFiles(ctx context.Context, files []*syntax.File, lib *check.Library, jobs int, base check.Options, only map[*syntax.File]bool, infer map[string]bool, withFacts bool) (rec *recorder, errs []*syntax.Error, err error) {
 	rec = &recorder{annots: map[*syntax.File]map[syntax.Pos]*types.ClassSym{},
 		values: map[*syntax.File]map[syntax.Pos][]syntax.AnnotationValue{}, refs: map[*syntax.TypeRef]types.Type{},
 		aliases: map[*syntax.TypeRef]*types.AliasSym{}, annotAliases: map[*syntax.File]map[syntax.Pos]*types.AliasSym{},
@@ -833,7 +843,7 @@ func checkFiles(ctx context.Context, files []*syntax.File, lib *check.Library, j
 			err = checkPanic{v, panicStack()}
 		}
 	}()
-	errs, err = check.CheckOptions(ctx, files, lib, jobs, rec, check.Options{Signatures: !withFacts, Only: only, Infer: infer, JVMTarget: major})
+	errs, err = check.CheckOptions(ctx, files, lib, jobs, rec, check.Options{Signatures: !withFacts, Only: only, Infer: infer, JVMTarget: base.JVMTarget, ExplicitAPI: base.ExplicitAPI})
 	return rec, errs, err
 }
 

@@ -7,6 +7,7 @@ import com.intellij.openapi.vfs.StandardFileSystems
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.psi.PsiJavaFile
 import org.jetbrains.kotlin.analysis.api.KaSession
+import org.jetbrains.kotlin.config.AnalysisFlags
 import org.jetbrains.kotlin.psi.KtFile
 import java.io.File
 import java.util.concurrent.CompletableFuture
@@ -307,6 +308,7 @@ object KcStandalone {
             val friendPaths: List<String>,
             val optIns: List<String>,
             val jvmTarget: String?,
+            val explicitApi: String?,
         ) {
             companion object {
                 // The Kotlin sources and, as KSP's session passes them, the
@@ -321,6 +323,9 @@ object KcStandalone {
                     friendPaths = config.friends.map { it.path },
                     optIns = config.optIns,
                     jvmTarget = config.jvmTarget,
+                    // The language version settings' explicit API mode, as
+                    // kotlinc's -Xexplicit-api sets it: disable, warning or strict.
+                    explicitApi = config.languageVersionSettings.getFlag(AnalysisFlags.explicitApiMode).state,
                 )
 
                 private fun sources(roots: List<File>, extension: String): List<String> = roots.asSequence()
@@ -372,6 +377,7 @@ object KcStandalone {
                     facts = true,
                     optIns = key.optIns,
                     jvmTarget = key.jvmTarget,
+                    explicitApi = key.explicitApi,
                 ),
             )
             t.mark("open")
