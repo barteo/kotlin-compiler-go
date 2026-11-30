@@ -42,3 +42,11 @@ open class Props {
         fine = 1
     }
 }
+
+fun invoker(f: () -> Int) = f()
+
+fun leftBare(): Any = { return } // ERROR this function must return a value of type Any
+fun leftValue(): String {
+    invoker { return 2 } // ERROR type mismatch: inferred type is Int but String was expected
+    return ""
+}

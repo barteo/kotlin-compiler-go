@@ -1258,7 +1258,8 @@ func (c *Checker) labeledReturn(x *syntax.Jump) bool {
 	switch {
 	case i < 0 && c.fn != nil && c.fn.Name == x.Label:
 		if !c.leave(c.base, x) {
-			return fail()
+			c.leftReturnValue(x)
+			return true
 		}
 		return false
 	case i < 0 && x.LabelKind == syntax.LabelFun:

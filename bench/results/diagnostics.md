@@ -106,13 +106,13 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 ### Errors by name
 
-kc reports 20938 of the 22025 expected errors (95.1%) on their lines under kotlinc's names, and 1035 (4.7% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 20941 of the 22025 expected errors (95.1%) on their lines under kotlinc's names, and 1032 (4.7% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
-Of those, 488 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 470 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 77 are *mixed*.
+Of those, 485 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 470 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 77 are *mixed*.
 
 | Kind | Errors | Most often |
 |:---|---:|:---|
-| secondary | 488 | `UNRESOLVED_REFERENCE` 73, `ARGUMENT_TYPE_MISMATCH` 46, `CANNOT_INFER_PARAMETER_TYPE` 40, `RETURN_TYPE_MISMATCH` 14, `NONE_APPLICABLE` 10 |
+| secondary | 485 | `UNRESOLVED_REFERENCE` 73, `ARGUMENT_TYPE_MISMATCH` 46, `CANNOT_INFER_PARAMETER_TYPE` 40, `RETURN_TYPE_MISMATCH` 11, `NONE_APPLICABLE` 10 |
 | other name | 470 | `UNRESOLVED_REFERENCE` 36, `NONE_APPLICABLE` 34, `ARGUMENT_TYPE_MISMATCH` 29, `UNRESOLVED_REFERENCE_WRONG_RECEIVER` 21, `INVISIBLE_REFERENCE` 11 |
 | mixed | 77 | `CANNOT_INFER_PARAMETER_TYPE` 7, `INACCESSIBLE_OUTER_CLASS_RECEIVER` 7, `INAPPLICABLE_CANDIDATE` 4, `NONE_APPLICABLE` 4, `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` 4 |
 
@@ -125,8 +125,8 @@ The diagnostics kc reports most often under other names:
 | `CANNOT_INFER_PARAMETER_TYPE` | 635 | 634 | 577 | 57 |
 | `NONE_APPLICABLE` | 150 | 150 | 102 | 48 |
 | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 251 | 251 | 220 | 31 |
-| `RETURN_TYPE_MISMATCH` | 418 | 415 | 394 | 21 |
 | `INAPPLICABLE_CANDIDATE` | 127 | 127 | 107 | 20 |
+| `RETURN_TYPE_MISMATCH` | 418 | 415 | 397 | 18 |
 | `INVISIBLE_REFERENCE` | 525 | 523 | 508 | 15 |
 | `NO_VALUE_FOR_PARAMETER` | 175 | 174 | 159 | 15 |
 | `WRONG_NUMBER_OF_TYPE_ARGUMENTS` | 163 | 163 | 148 | 15 |
@@ -181,7 +181,6 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `INACCESSIBLE_OUTER_CLASS_RECEIVER` | `ANNOTATION_ARGUMENT_MUST_BE_CONST,INSTANCE_ACCESS_BEFORE_SUPER_CALL,NESTED_CLASS_NOT_ALLOWED,NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION,UNRESOLVED_REFERENCE` | 6 |
 | `NONE_APPLICABLE` | `UNSAFE_CALL` | 6 |
 | `NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION` | `ANNOTATION_ARGUMENT_MUST_BE_CONST` | 6 |
-| `RETURN_TYPE_MISMATCH` | `RETURN_NOT_ALLOWED` | 6 |
 | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | `CANNOT_INFER_PARAMETER_TYPE` | 6 |
 | `CANNOT_INFER_PARAMETER_TYPE` | `OVERLOAD_RESOLUTION_AMBIGUITY,UNRESOLVED_REFERENCE` | 5 |
 | `CONFLICTING_OVERLOADS` | `INCORRECT_TYPE_PARAMETER_OF_PROPERTY` | 5 |
@@ -205,6 +204,7 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `CANNOT_INFER_PARAMETER_TYPE` | `INAPPLICABLE_CANDIDATE,UPPER_BOUND_VIOLATED` | 4 |
 | `CANNOT_INFER_PARAMETER_TYPE` | `NONE_APPLICABLE` | 4 |
 | `CANNOT_INFER_VISIBILITY` | `MANY_IMPL_MEMBER_NOT_IMPLEMENTED` | 4 |
+| `CONST_VAL_WITH_NON_CONST_INITIALIZER` | `VARIABLE_EXPECTED` | 4 |
 | *488 more* | | |
 
 ## Errors kotlinc doesn't report
