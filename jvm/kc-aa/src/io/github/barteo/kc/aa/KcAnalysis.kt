@@ -8,6 +8,9 @@ import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.util.PsiTreeUtil
 import org.jetbrains.kotlin.analysis.api.KaSession
 import org.jetbrains.kotlin.analysis.api.internals.KaInternals
+import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
+import org.jetbrains.kotlin.analysis.api.symbols.KaClassKind
+import org.jetbrains.kotlin.analysis.api.annotations.KaAnnotationTarget
 import org.jetbrains.kotlin.analysis.api.annotations.KaAnnotationValue
 import org.jetbrains.kotlin.analysis.api.lifetime.KaLifetimeToken
 import org.jetbrains.kotlin.analysis.api.projectStructure.KaModule
@@ -497,6 +500,29 @@ class KcAnalysis internal constructor(
     fun getAnnotationApplicableTargets(c: KaClassSymbol): Set<org.jetbrains.kotlin.descriptors.annotations.KotlinTarget>? =
         KcMissing.miss("KaSession.annotationApplicableTargets", null)
 
+    /**
+     * The targets annotation class [c] applies to, as FIR's: those its
+     * Kotlin @Target or Java @Target names (a Java ElementType as the
+     * Kotlin target it maps to), or Kotlin's default targets without one;
+     * null for a class that isn't an annotation class.
+     */
+    @OptIn(KaExperimentalApi::class)
+    fun getApplicableAnnotationTargets(c: KaClassSymbol): Set<KaAnnotationTarget>? {
+        if (c.classKind != KaClassKind.ANNOTATION_CLASS) return null
+        val kotlinTarget = c.annotations.firstOrNull { it.classId == KOTLIN_TARGET }
+        val javaTarget = if (kotlinTarget == null) c.annotations.firstOrNull { it.classId == JAVA_TARGET } else null
+        val target = kotlinTarget ?: javaTarget ?: return DEFAULT_ANNOTATION_TARGETS.mapNotNullTo(LinkedHashSet(), ::annotationTarget)
+        fun entries(v: KaAnnotationValue): List<String> = when (v) {
+            is KaAnnotationValue.ArrayValue -> v.values.flatMap(::entries)
+            is KaAnnotationValue.EnumEntryValue -> listOfNotNull(v.callableId?.callableName?.asString())
+            else -> emptyList()
+        }
+        val names = target.arguments.flatMap { entries(it.expression) }
+        return names.mapNotNullTo(LinkedHashSet()) { n ->
+            if (javaTarget != null) JAVA_ELEMENT_TYPES[n]?.let(::annotationTarget) else annotationTarget(n)
+        }
+    }
+
     // KaScopeProvider: scope contexts, from PSI.
     fun scopeContext(file: KtFile, position: KtElement): org.jetbrains.kotlin.analysis.api.components.KaScopeContext =
         linted.scopeContext(file, position)
@@ -531,6 +557,26 @@ class KcAnalysis internal constructor(
         private val none: Method = Any::class.java.getMethod("hashCode")
 
         private val ANY = ClassId.fromString("kotlin/Any")
+        private val KOTLIN_TARGET = ClassId.fromString("kotlin/annotation/Target")
+        private val JAVA_TARGET = ClassId.fromString("java/lang/annotation/Target")
+
+        /** The targets of a Kotlin annotation class without @Target (KotlinTarget.DEFAULT_TARGET_SET). */
+        private val DEFAULT_ANNOTATION_TARGETS = listOf(
+            "CLASS", "PROPERTY", "FIELD", "LOCAL_VARIABLE", "VALUE_PARAMETER", "CONSTRUCTOR", "FUNCTION",
+            "PROPERTY_GETTER", "PROPERTY_SETTER",
+        )
+
+        /** The Kotlin targets of Java's ElementTypes, as kotlinc maps a Java @Target. */
+        private val JAVA_ELEMENT_TYPES = mapOf(
+            "TYPE" to "CLASS", "ANNOTATION_TYPE" to "ANNOTATION_CLASS", "TYPE_PARAMETER" to "TYPE_PARAMETER",
+            "FIELD" to "FIELD", "LOCAL_VARIABLE" to "LOCAL_VARIABLE", "PARAMETER" to "VALUE_PARAMETER",
+            "CONSTRUCTOR" to "CONSTRUCTOR", "METHOD" to "FUNCTION", "TYPE_USE" to "TYPE",
+        )
+
+        /** The [KaAnnotationTarget] constant named [name], if there is one. */
+        @OptIn(KaExperimentalApi::class)
+        private fun annotationTarget(name: String): KaAnnotationTarget? =
+            runCatching { KaAnnotationTarget::class.java.getField(name).get(null) as KaAnnotationTarget }.getOrNull()
         private val ARRAY = ClassId.fromString("kotlin/Array")
 
         /** The element types whose varargs are primitive arrays, IntArray, or unsigned ones, UIntArray. */
