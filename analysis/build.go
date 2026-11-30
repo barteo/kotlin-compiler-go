@@ -1209,16 +1209,22 @@ func (b *builder) member(x *syntax.Member, f *Fact) {
 }
 
 // builtinOwner is the class whose member a read of a mapped collection's
-// property, mutableListOf<Int>().size, reads: the receiver's built-in
-// class, which declares every member it inherits (the built-ins have
-// their fake overrides), where kc's is the Java class's, java.util.List,
-// named as Kotlin's read-only kotlin.collections.List.
+// property, mutableListOf<Int>().size, reads: the receiver's class,
+// which declares every member it inherits (the built-ins have their
+// fake overrides, and FIR gives a Java class's its own, overriding or
+// inherited: SimpleEntry(k, v).key is java.util.AbstractMap.SimpleEntry's
+// key), where kc's is the Java interface's, java.util.List, named as
+// Kotlin's read-only kotlin.collections.List.
 func (b *builder) builtinOwner(owner string, x *syntax.Member) string {
 	if x.X == nil || x.Static != nil || !strings.HasPrefix(owner, "kotlin/collections/") {
 		return owner
 	}
-	rt := b.cv.typ(x.X.Type().NonNull())
-	if rt == nil || !strings.HasPrefix(rt.ClassID, "kotlin/collections/") || rt.ClassID == owner {
+	t := x.X.Type().NonNull()
+	if t.K != types.Class || t.C == nil {
+		return owner
+	}
+	rt := b.cv.typ(t)
+	if rt == nil || rt.ClassID == "" || rt.ClassID == owner {
 		return owner
 	}
 	return rt.ClassID

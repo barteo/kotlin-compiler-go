@@ -109,3 +109,21 @@ func TestBuiltinMemberReads(t *testing.T) {
 		}
 	}
 }
+
+// TestJavaReceiverMemberReads checks that a read of a mapped collection's
+// property on a Java class, SimpleEntry(k, v).key, reads the member of
+// that class, as FIR gives a Java class its own, overriding or inherited.
+func TestJavaReceiverMemberReads(t *testing.T) {
+	r, s := analyzed(t, withJDK(t), `fun f(e: java.util.AbstractMap.SimpleEntry<String, Int>, l: java.util.ArrayList<Int>, m: Map.Entry<String, Int>) = e.key + l.size + m.value
+`)
+	for _, c := range []struct{ name, want string }{
+		{"key", "java/util/AbstractMap.SimpleEntry"},
+		{"size", "java/util/ArrayList"},
+		{"value", "kotlin/collections/Map.Entry"},
+	} {
+		f := fact(t, r, at(t, s, "REFERENCE_EXPRESSION", c.name, 0))
+		if len(f.Accessors) == 0 || f.Accessors[0].OwnerClassID != c.want {
+			t.Errorf("%s: accessors %+v, want a getter of %s", c.name, f.Accessors, c.want)
+		}
+	}
+}
