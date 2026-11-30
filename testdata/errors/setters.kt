@@ -6,7 +6,7 @@ class A {
 class B {
     val noField: Int = 1 // ERROR initializer is not allowed here because this property has no backing field
         get() = 2
-    val needsInit: Int // ERROR property must be initialized or be abstract
+    val needsInit: Int // ERROR property must be initialized
         get() = field
 }
 

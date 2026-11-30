@@ -1258,7 +1258,8 @@ func (c *Checker) labeledReturn(x *syntax.Jump) bool {
 	switch {
 	case i < 0 && c.fn != nil && c.fn.Name == x.Label:
 		if !c.leave(c.base, x) {
-			return fail()
+			c.leftReturnValue(x)
+			return true
 		}
 		return false
 	case i < 0 && x.LabelKind == syntax.LabelFun:
@@ -1361,6 +1362,10 @@ func (c *Checker) leave(from int, x *syntax.Jump) bool {
 			c.errorf(x.P, "RETURN_NOT_ALLOWED", "'%s' is not allowed here: it would leave the innermost lambda", what)
 		case !l.Inline:
 			c.errorf(x.P, "RETURN_NOT_ALLOWED", "'%s' is not allowed here", what)
+		case j.crossinline && x.Kind == syntax.RETURN:
+			// kotlinc's name for a jump out of a crossinline lambda is
+			// that of a break or continue only.
+			c.errorf(x.P, "RETURN_NOT_ALLOWED", "'%s' is not allowed here: '%s' takes the lambda as crossinline", what, j.callee)
 		case j.crossinline:
 			c.errorf(x.P, "BREAK_OR_CONTINUE_JUMPS_ACROSS_FUNCTION_BOUNDARY", "'%s' is not allowed here: '%s' takes the lambda as crossinline", what, j.callee)
 		case j.inTry:
@@ -1584,6 +1589,8 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 			// s(1) for s: String? and an invoke of String's: the
 			// invoke needs a safe call.
 			c.errorf(x.Fun.Pos(), "UNSAFE_IMPLICIT_INVOKE_CALL", "reference has a nullable type '%s', use explicit '?.invoke()' to make a function-like call instead", ft)
+		} else if f := c.contextlessFun(ft.NonNull(), "invoke", x); f != nil {
+			c.noContextArg(x.Fun.Pos(), f)
 		} else if id, ok := x.Fun.(*syntax.Ident); ok && c.wrongInvokeReceiver(id.P, ft) {
 			// Only invoke functions of other receivers.
 		} else if ok {

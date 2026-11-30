@@ -78,8 +78,11 @@ key and detail. Flags after the mode go to the harness:
   `kc` doesn't name), or `missed` if there are none. `kc` gives each
   error the name `kotlinc` gives it, as it does its warnings, so an
   error on the right line under another name is a different error, or
-  the right one called something else. `bench/kotlin-tests.sh
-  diagnostics` writes it to
+  the right one called something else. The report tells these apart: an
+  error is *secondary* where each of `kc`'s errors on its line is another
+  one the line expects (`kc` found the line's error, but not this one,
+  which `kotlinc` reports too), and *other name* where none is.
+  `bench/kotlin-tests.sh diagnostics` writes it to
   [bench/results/diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv),
   the backlog of misnamed errors.
 - `-kotlinc kotlinc -sample 100` runs a random sample with `kotlinc`
@@ -360,8 +363,8 @@ Kotlin 2.4.21's tests on `kc`:
 | crash | 0 | |
 
 `kc` agrees with `kotlinc` on 99.9% of the diagnostics tests, and reports
-21,973 of the 22,025 expected errors (99.8%) on their lines, 20,884 of
-them (94.8%) under the names `kotlinc` gives them (the rest is the
+21,973 of the 22,025 expected errors (99.8%) on their lines, 20,963 of
+them (95.2%) under the names `kotlinc` gives them (the rest is the
 backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
 and 3,609 of

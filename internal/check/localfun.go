@@ -136,11 +136,13 @@ func (c *Checker) localFun(s *syntax.LocalFun) {
 	c.loops, c.ctorArgs, c.allowRange = nil, false, false
 	// A default value can use the parameters before it, and what the
 	// enclosing code can.
+	// Nor those of a default value it is in, nor the ones after it.
+	outerUninit := c.uninitParams
 	for i, p := range d.Params {
 		if p.Default != nil {
-			c.uninitParams = d.Params[i:]
+			c.uninitParams = append(slices.Clip(d.Params[i:]), outerUninit...)
 			c.assignable(c.value(p.Default, p.Sym.Type), p.Sym.Type, p.Default.Pos(), "INITIALIZER_TYPE_MISMATCH")
-			c.uninitParams = nil
+			c.uninitParams = outerUninit
 		}
 		c.scope.shadow(p.Sym)
 		c.scope.declare(p.Sym)
