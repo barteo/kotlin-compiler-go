@@ -1342,6 +1342,13 @@ func (c *Checker) importOwner(name string) *types.ClassSym {
 	if cls := c.userClassPath(parts); cls != nil {
 		return cls
 	}
+	if len(parts) == 3 && parts[0] == "kotlin" && parts[2] == "Companion" && kotlinTypes[parts[1]] {
+		// import kotlin.Int.Companion.MIN_VALUE: a member of a built-in
+		// type's companion object, IntCompanionObject on the JVM.
+		if obj := c.builtinCompanion(parts[1]); obj != nil {
+			return obj
+		}
+	}
 	ext := c.u.ext
 	// On the JVM, a nested class's name is its outer class's, $ and its
 	// own.
