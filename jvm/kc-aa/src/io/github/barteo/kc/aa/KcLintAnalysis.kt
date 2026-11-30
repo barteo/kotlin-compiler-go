@@ -410,6 +410,20 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
         }
     }
 
+    /**
+     * The calls of its delegate's getValue and setValue that delegate [e]'s
+     * property makes, as FIR resolves the delegate. The facts give them
+     * the property.
+     */
+    @Suppress("UNCHECKED_CAST")
+    fun delegatedPropertyCall(e: KtPropertyDelegate): KaDelegatedPropertyCall? {
+        val property = e.parent as? KtProperty ?: return null
+        val calls = s.fact(property)?.delegatedCalls.orEmpty()
+        fun named(name: String) = calls.firstOrNull { it.simpleName == name }?.let { functionCall(e, it) } as? KaFunctionCall<KaNamedFunctionSymbol>
+        val get = named("getValue") ?: return null
+        return KcLintDelegatedPropertyCall(get, named("setValue"))
+    }
+
     private fun receiverValue(e: KtElement, implicit: KcFElem?, passed: KcFType?): KaReceiverValue? {
         explicitReceiver(e)?.let { (expr, safe) ->
             val f = s.fact(expr)
