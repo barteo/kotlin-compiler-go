@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # build.sh builds the kc KSP backend: the Analysis API answered by kc
-# through libkc (jvm/kc-aa/src), and the libkc.so it loads.
+# through libkc (jvm/kc-aa/src), and the libkc it loads.
 #
 #	jvm/kc-aa/build.sh [test|stock|ksp|members|kotlinpoet]
 #
-# It writes build/kc-aa.jar and build/libkc.so, and build/kc-ksp, the
+# It writes build/kc-aa.jar and build/libkc.so (libkc.dylib on macOS,
+# kc.dll on Windows: jvm/libkc/build.sh), and build/kc-ksp, the
 # directory that tools/gradle/use-kc.init.gradle.kts takes as KC_KSP to run
 # a Gradle build's KSP tasks on kc (gradle.sh tests it): the jar of
-# loader/, which KSP's Gradle plugin calls, KSP's API, libkc.so, and in
+# loader/, which KSP's Gradle plugin calls, KSP's API, libkc as libkc.so
+# (the name loader/ gives kc.lib on every platform), and in
 # lib/ the KSP fork, kc-aa and their libraries. With "test" it then runs
 # KSP's processing loop on the kc backend over test/slice, with a processor
 # that prints the annotated symbols (test/PrintAnnotated.kt), and compares
@@ -78,8 +80,8 @@ for m in KaImplementationDetail KaExperimentalApi KaNonPublicApi KaIdeApi KaPlat
 	optins="$optins -opt-in=org.jetbrains.kotlin.analysis.api.$m"
 done
 
-# libkc.so.
-"$here/../libkc/build.sh" "$out" >/dev/null
+# libkc, under the host's name for it.
+libkc=$("$here/../libkc/build.sh" "$out")
 
 # The stubs of the Analysis API classes kc implements.
 stubbed=(
@@ -129,7 +131,8 @@ mkdir -p "$home/lib" "$out/loader-classes"
 javac --release 17 -cp "$m2/symbol-processing-common-deps-2.3.13.jar" -d "$out/loader-classes" \
 	"$here/loader/com/google/devtools/ksp/impl/KSPLoader.java"
 (cd "$out/loader-classes" && jar cf "$home/kc-ksp-loader.jar" .)
-cp "$kspwork/symbol-processing-api.jar" "$out/libkc.so" "$home/"
+cp "$kspwork/symbol-processing-api.jar" "$home/"
+cp "$libkc" "$home/libkc.so"
 cp "$out/kc-aa.jar" "$kspwork/ksp-aa-kc.jar" "$aa" "$lib/kotlin-compiler-2.4.21.jar" "$lib/kotlin-reflect-2.4.21.jar" \
 	"$lib/kotlinx-coroutines-core-jvm-1.8.0.jar" "$lib/annotations-23.0.0.jar" "$lib/caffeine-2.9.3.jar" \
 	"$m2/kotlinx-serialization-core-jvm-1.6.3.jar" "$m2/kotlinx-serialization-json-jvm-1.6.3.jar" "$home/lib/"
@@ -208,7 +211,7 @@ if [ "$mode" = kotlinpoet ]; then
 	classes="com.squareup.kotlinpoet.ksp.test.processor.TestProcessorTest com.squareup.kotlinpoet.ksp.test.processor.KsTypesTest"
 	sources=$lib/kotlin-stdlib-2.4.21.jar:$kp/proc${poet}
 	mkdir -p "$kp/work"
-	(cd "$kp/work" && LD_PRELOAD=$java_home/lib/libjsig.so java -Xss8m ${KSP_JAVA_OPTS:-} -Dksp.backend=kc -Dkc.lib="$out/libkc.so" \
+	(cd "$kp/work" && LD_PRELOAD=$java_home/lib/libjsig.so java -Xss8m ${KSP_JAVA_OPTS:-} -Dksp.backend=kc -Dkc.lib="$libkc" \
 		-Didea.home.path="$out" -Dkotlinpoet.classpath="$sources" \
 		-cp "$kp/shim-kc:$kp/tests:$kp/proc:$out/kc-aa.jar:$deps$poet$junit" org.junit.runner.JUnitCore $classes > "$kp/kc.txt" 2>&1) || true
 	(cd "$kp/work" && java -Dkotlinpoet.classpath="$sources" -cp "$kp/shim-stock:$kp/tests:$kp/proc:$lib/kotlin-stdlib-2.4.21.jar${stockcp}${poet}${junit}" \
@@ -228,7 +231,7 @@ if [ "$mode" = ksp ]; then
 	kotlinc -cp "$deps" -d "$kt/classes" -jvm-target 17 -jvm-default=enable $optins -nowarn \
 		$(find "$ksp/test-utils/src/main/kotlin" "$ksp/kotlin-analysis-api/src/test/kotlin/com/google/devtools/ksp/processor" -name '*.kt') \
 		"$here/ksptest/KspSuite.kt"
-	LD_PRELOAD=$java_home/lib/libjsig.so java -Xss8m ${KSP_JAVA_OPTS:-} -Dksp.backend=kc -Dkc.lib="$out/libkc.so" -Didea.home.path="$out" \
+	LD_PRELOAD=$java_home/lib/libjsig.so java -Xss8m ${KSP_JAVA_OPTS:-} -Dksp.backend=kc -Dkc.lib="$libkc" -Didea.home.path="$out" \
 		-Dksptest.stdlib="$lib/kotlin-stdlib-2.4.21.jar" -Dksptest.annotations="$lib/annotations-23.0.0.jar" \
 		-cp "$kt/classes:$out/kc-aa.jar:$deps" KspSuiteKt "$ksp" "$kt/work" "$kt/results.txt" \
 		"$lib/kotlin-compiler-2.4.21.jar:$lib/kotlin-stdlib-2.4.21.jar:$lib/kotlinx-coroutines-core-jvm-1.8.0.jar:$lib/annotations-23.0.0.jar" \
@@ -262,7 +265,7 @@ slice=(a.Marker a.Other kotlin.Suppress e.Args e.Inner kotlin.Deprecated java.be
 	fun:kotlin.collections.listOf fun:g.top prop:kotlin.collections.lastIndex prop:kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED prop:g.topProp alias:g.Holder jvm:h.Sigs annots:a.Targets entries:b.E entries:b.Level entries:b.Step a.OnField a.FieldOrFun a.Anywhere)
 rm -rf "$out/test-classes" "$out/slice"
 kotlinc -cp "$deps:$out/kc-aa.jar" -d "$out/test-classes" -jvm-target 17 -nowarn "$here/test/PrintAnnotated.kt"
-LD_PRELOAD=$java_home/lib/libjsig.so java -Dksp.backend=kc -Dkc.lib="$out/libkc.so" \
+LD_PRELOAD=$java_home/lib/libjsig.so java -Dksp.backend=kc -Dkc.lib="$libkc" \
 	-Dkc.stdlib="$lib/kotlin-stdlib-2.4.21.jar" -Didea.home.path="$out" \
 	-cp "$out/test-classes:$out/kc-aa.jar:$deps" PrintAnnotatedKt "$here/test/slice/src" "$out/slice" "${slice[@]}" \
 	> "$out/slice.txt"
@@ -323,7 +326,7 @@ done
 moshiprocs=$procs
 rm -rf "$out/runksp-classes" "$out/moshi"
 kotlinc -cp "$deps:$out/kc-aa.jar" -d "$out/runksp-classes" -jvm-target 17 -nowarn "$here/test/RunKsp.kt"
-LD_PRELOAD=$java_home/lib/libjsig.so java -Dksp.backend=kc -Dkc.lib="$out/libkc.so" -Didea.home.path="$out" \
+LD_PRELOAD=$java_home/lib/libjsig.so java -Dksp.backend=kc -Dkc.lib="$libkc" -Didea.home.path="$out" \
 	-cp "$out/runksp-classes:$out/kc-aa.jar:$deps$procs" RunKspKt \
 	"$here/test/moshi/src" "$out/moshi" "$lib/kotlin-stdlib-2.4.21.jar:$out/m2/moshi-1.15.2.jar:$out/m2/okio-jvm-3.7.0.jar" \
 	> "$out/moshi.txt"
@@ -361,7 +364,7 @@ icrun() {
 	rm -rf "$d/out/caches" "$d/clean/caches"
 	diff -ru "$d/clean" "$d/out"
 }
-icrun "$out/ic" env LD_PRELOAD="$java_home/lib/libjsig.so" java -Dksp.backend=kc -Dkc.lib="$out/libkc.so" -Didea.home.path="$out" \
+icrun "$out/ic" env LD_PRELOAD="$java_home/lib/libjsig.so" java -Dksp.backend=kc -Dkc.lib="$libkc" -Didea.home.path="$out" \
 	-cp "$out/runksp-classes:$out/kc-aa.jar:$deps$procs"
 diff -u "$here/test/ic/dirty.txt" "$out/ic/dirty.txt"
 echo "incremental: ok ($(wc -l < "$out/ic/dirty.txt") of $(find "$here/test/ic/src" -type f | wc -l) files dirty)"
@@ -393,7 +396,7 @@ for jar in com/google/dagger/dagger-compiler/2.59.2/dagger-compiler-2.59.2.jar \
 	procs=$procs:$out/m2/$(basename "$jar")
 done
 rm -rf "$out/dagger"
-LD_PRELOAD=$java_home/lib/libjsig.so java -Dksp.backend=kc -Dkc.lib="$out/libkc.so" -Didea.home.path="$out" \
+LD_PRELOAD=$java_home/lib/libjsig.so java -Dksp.backend=kc -Dkc.lib="$libkc" -Didea.home.path="$out" \
 	-cp "$out/runksp-classes$procs:$out/kc-aa.jar:$deps" RunKspKt \
 	"$here/test/dagger/src" "$out/dagger" \
 	"$lib/kotlin-stdlib-2.4.21.jar:$out/m2/dagger-2.59.2.jar:$out/m2/javax.inject-1.jar:$out/m2/jakarta.inject-api-2.0.1.jar" \
@@ -414,7 +417,7 @@ rm -rf "$out/loaders" "$out/loaders-classes"
 javac -d "$out/loaders-classes" "$here/test/Loaders.java"
 moshirun=("$out/runksp-classes:$out/kc-aa.jar:$deps$moshiprocs" "$here/test/moshi/src")
 moshilibs=$lib/kotlin-stdlib-2.4.21.jar:$out/m2/moshi-1.15.2.jar:$out/m2/okio-jvm-3.7.0.jar
-LD_PRELOAD=$java_home/lib/libjsig.so java -Dksp.backend=kc -Dkc.lib="$out/libkc.so" -Didea.home.path="$out" \
+LD_PRELOAD=$java_home/lib/libjsig.so java -Dksp.backend=kc -Dkc.lib="$libkc" -Didea.home.path="$out" \
 	-Djava.awt.headless=true -XX:SoftRefLRUPolicyMSPerMB=0 -cp "$out/loaders-classes" Loaders "$out/kc-aa.jar" \
 	"${moshirun[@]}" "$out/loaders/moshi" "$moshilibs" \
 	"$out/runksp-classes$procs:$out/kc-aa.jar:$deps" "$here/test/dagger/src" "$out/loaders/dagger" \
@@ -446,7 +449,7 @@ procs=$(jars androidx.room:room-migration-jvm:2.8.4 androidx.room:room-common-jv
 	com.google.errorprone:error_prone_annotations:2.26.1)
 serialization=$(jars org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.8.1 org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.8.1)
 rm -rf "$out/room"
-LD_PRELOAD=$java_home/lib/libjsig.so java -Dksp.backend=kc -Dkc.lib="$out/libkc.so" -Didea.home.path="$out" \
+LD_PRELOAD=$java_home/lib/libjsig.so java -Dksp.backend=kc -Dkc.lib="$libkc" -Didea.home.path="$out" \
 	-cp "$out/runksp-classes$procs:$out/kc-aa.jar:$deps" RunKspKt "$here/test/room/src" "$out/room" "$roomlibs" \
 	> "$out/room.txt"
 rm -rf "$out/room/caches" "$out/room/classes"
@@ -465,7 +468,7 @@ procs=$(jars com.google.dagger:hilt-compiler:2.59.2 com.google.dagger:dagger-com
 	org.checkerframework:checker-compat-qual:2.5.3 org.checkerframework:checker-qual:3.41.0 \
 	com.google.errorprone:error_prone_annotations:2.23.0 org.jetbrains:annotations:13.0)
 rm -rf "$out/hilt"
-LD_PRELOAD=$java_home/lib/libjsig.so java -Dksp.backend=kc -Dkc.lib="$out/libkc.so" -Didea.home.path="$out" \
+LD_PRELOAD=$java_home/lib/libjsig.so java -Dksp.backend=kc -Dkc.lib="$libkc" -Didea.home.path="$out" \
 	-cp "$out/runksp-classes$procs:$out/kc-aa.jar:$deps" RunKspKt "$here/test/hilt/src" "$out/hilt" "$hiltlibs" \
 	> "$out/hilt.txt"
 rm -rf "$out/hilt/caches" "$out/hilt/classes"
@@ -489,7 +492,7 @@ androidlibs=$hiltlibs:$(aar com.google.dagger:hilt-android:2.59.2):$out/hilt-and
 androidsrc=$here/test/hilt-android/src:$here/test/hilt-android/missing
 androidopts="-Dksp.arg.dagger.hilt.android.internal.disableAndroidSuperclassValidation=true"
 androidopts="$androidopts -Dksp.arg.dagger.hilt.internal.useAggregatingRootProcessor=false"
-LD_PRELOAD=$java_home/lib/libjsig.so java $androidopts -Dksp.backend=kc -Dkc.lib="$out/libkc.so" -Didea.home.path="$out" \
+LD_PRELOAD=$java_home/lib/libjsig.so java $androidopts -Dksp.backend=kc -Dkc.lib="$libkc" -Didea.home.path="$out" \
 	-cp "$out/runksp-classes$procs:$out/kc-aa.jar:$deps" RunKspKt "$androidsrc" "$out/hilt-android" "$androidlibs" \
 	> "$out/hilt-android.txt"
 rm -rf "$out/hilt-android/caches" "$out/hilt-android/classes"
@@ -504,7 +507,7 @@ stock hilt-android "$androidsrc" "$androidlibs" "$procs" "$androidopts"
 injectlibs=$lib/kotlin-stdlib-2.4.21.jar$(jars "${inject_libs[@]}")
 procs=$(jars "${inject_procs[@]}")
 rm -rf "$out/inject"
-LD_PRELOAD=$java_home/lib/libjsig.so java -Dksp.backend=kc -Dkc.lib="$out/libkc.so" -Didea.home.path="$out" \
+LD_PRELOAD=$java_home/lib/libjsig.so java -Dksp.backend=kc -Dkc.lib="$libkc" -Didea.home.path="$out" \
 	-cp "$out/runksp-classes$procs:$out/kc-aa.jar:$deps" RunKspKt "$here/test/inject/src" "$out/inject" "$injectlibs" \
 	> "$out/inject.txt"
 rm -rf "$out/inject/caches" "$out/inject/classes"
@@ -523,7 +526,7 @@ kotlinc -cp "$lib/kotlin-stdlib-2.4.21.jar:$kspwork/symbol-processing-api.jar" -
 	"$here/test/rounds/Rounds.kt"
 mkdir -p "$out/rounds-classes/META-INF/services"
 echo RoundsProvider > "$out/rounds-classes/META-INF/services/com.google.devtools.ksp.processing.SymbolProcessorProvider"
-LD_PRELOAD=$java_home/lib/libjsig.so java -Dksp.backend=kc -Dkc.lib="$out/libkc.so" -Didea.home.path="$out" \
+LD_PRELOAD=$java_home/lib/libjsig.so java -Dksp.backend=kc -Dkc.lib="$libkc" -Didea.home.path="$out" \
 	-cp "$out/runksp-classes:$out/rounds-classes:$out/kc-aa.jar:$deps" RunKspKt "$here/test/rounds/src" "$out/rounds" \
 	"$lib/kotlin-stdlib-2.4.21.jar" > "$out/rounds.txt"
 diff -u "$here/test/rounds/want.txt" "$out/rounds/resources/rounds.txt"
@@ -548,7 +551,7 @@ kotlinc -cp "$lib/kotlin-stdlib-2.4.21.jar:$kspwork/symbol-processing-api.jar" -
 	"$here/test/errors/Fail.kt"
 mkdir -p "$out/errors-classes/META-INF/services"
 echo FailProvider > "$out/errors-classes/META-INF/services/com.google.devtools.ksp.processing.SymbolProcessorProvider"
-if LD_PRELOAD=$java_home/lib/libjsig.so java -Dksp.backend=kc -Dkc.lib="$out/libkc.so" -Didea.home.path="$out" \
+if LD_PRELOAD=$java_home/lib/libjsig.so java -Dksp.backend=kc -Dkc.lib="$libkc" -Didea.home.path="$out" \
 	-cp "$out/runksp-classes:$out/errors-classes:$out/kc-aa.jar:$deps" RunKspKt "$here/test/errors/src" "$out/errors" \
 	"$lib/kotlin-stdlib-2.4.21.jar" > "$out/errors.txt" 2> "$out/errors.err"; then
 	echo "build.sh: test/errors: KSP didn't fail" >&2
@@ -567,7 +570,7 @@ kotlinc -cp "$lib/kotlin-stdlib-2.4.21.jar:$kspwork/symbol-processing-api.jar" -
 	"$here/test/missing/Missing.kt"
 mkdir -p "$out/missing-classes/META-INF/services"
 echo MissingProvider > "$out/missing-classes/META-INF/services/com.google.devtools.ksp.processing.SymbolProcessorProvider"
-LD_PRELOAD=$java_home/lib/libjsig.so java -Dksp.backend=kc -Dkc.lib="$out/libkc.so" -Didea.home.path="$out" \
+LD_PRELOAD=$java_home/lib/libjsig.so java -Dksp.backend=kc -Dkc.lib="$libkc" -Didea.home.path="$out" \
 	-cp "$out/runksp-classes:$out/missing-classes:$out/kc-aa.jar:$deps" RunKspKt "$here/test/missing/src" "$out/missing" \
 	"$lib/kotlin-stdlib-2.4.21.jar:$out/missing-lib" > "$out/missing.txt"
 diff -u "$here/test/missing/want.txt" "$out/missing/resources/missing.txt"
@@ -590,7 +593,7 @@ if [ "$mode" = stock ]; then
 		"$here/test/dump/Dump.kt"
 	mkdir -p "$out/dump-classes/META-INF/services"
 	echo DumpProvider > "$out/dump-classes/META-INF/services/com.google.devtools.ksp.processing.SymbolProcessorProvider"
-	LD_PRELOAD=$java_home/lib/libjsig.so java -Dksp.backend=kc -Dkc.lib="$out/libkc.so" -Didea.home.path="$out" \
+	LD_PRELOAD=$java_home/lib/libjsig.so java -Dksp.backend=kc -Dkc.lib="$libkc" -Didea.home.path="$out" \
 		-cp "$out/runksp-classes:$out/dump-classes:$out/kc-aa.jar:$deps" RunKspKt "$here/test/dump/src" "$out/dump" \
 		"$lib/kotlin-stdlib-2.4.21.jar" > "$out/dump.txt"
 	java -cp "$out/runksp-stock:$out/dump-classes$stockcp" RunKspKt "$here/test/dump/src" \
