@@ -536,6 +536,11 @@ type Checker struct {
 	// aliasCtors are the calls of typealiases' constructors, with their
 	// aliases: see ownParamArg.
 	aliasCtors map[*syntax.Call]*types.AliasSym
+	// aliasInners are the types of the calls of typealiases'
+	// constructors of inner classes whose expansions fix the outer
+	// class's type arguments: Generic<Int>.Inner of GIntI() for
+	// typealias GIntI = Generic<Int>.Inner.
+	aliasInners map[*syntax.Call]types.Type
 	// libAliasCtors are the calls of constructors through a library's
 	// typealias, which resolves to its class: HashSet(c) (see
 	// tvar.strictFlex).

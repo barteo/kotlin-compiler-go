@@ -222,8 +222,6 @@ tests/multimodule/FluctuatingTypeInference.kt	rejects invalid	foo.kt:10	INITIALI
 tests/nestedTypeAliases/companion.kt	rejects invalid	companion.kt:42	UNRESOLVED_REFERENCE	unresolved reference: NestedCompanionTA
 tests/nestedTypeAliases/innerRHSInGeneric.kt	rejects invalid	innerRHSInGeneric.kt:62	UNRESOLVED_REFERENCE	unresolved reference: InnerGenericTA2
 tests/nestedTypeAliases/innerRHSInGeneric.kt	rejects invalid	innerRHSInGeneric.kt:63	UNRESOLVED_REFERENCE	unresolved reference: InnerGenericTA2
-tests/nestedTypeAliases/innerRHSInGeneric.kt	rejects invalid	innerRHSInGeneric.kt:76	UNRESOLVED_REFERENCE	unresolved reference: InnerTA
-tests/nestedTypeAliases/innerRHSInGeneric.kt	rejects invalid	innerRHSInGeneric.kt:78	UNRESOLVED_REFERENCE	unresolved reference: InnerTAWithTP
 tests/operatorsOverloading/implicitInvokeOnPropertyInItsInitializer.kt	rejects invalid	implicitInvokeOnPropertyInItsInitializer.kt:15	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Int but String was expected
 tests/override/clashesOnInheritance/kt13355.kt	rejects invalid	kt13355.kt:14	PROPERTY_TYPE_MISMATCH_ON_INHERITANCE	the types of the inherited property 'foo' of IFooStr and BaseAny don't match: Any isn't a subtype of String
 tests/parenthesesWithIndexedAssignmentOrSetValCornerCases.kt	rejects invalid	parenthesesWithIndexedAssignmentOrSetValCornerCases.kt:58	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type Array<PlusAssignExt>?

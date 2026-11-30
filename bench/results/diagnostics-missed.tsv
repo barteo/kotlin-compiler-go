@@ -55,10 +55,6 @@ tests/kt41984.kt	main.kt:15	OVERLOAD_RESOLUTION_AMBIGUITY	missing-check
 tests/kt41984.kt	main.kt:9	NOTHING_TO_OVERRIDE	missing-check
 tests/kt56769.kt	kt56769.kt:25	WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET	missing-check
 tests/multimodule/FluctuatingTypeInference.kt	foo.kt:9	INITIALIZER_TYPE_MISMATCH	nearby
-tests/nestedTypeAliases/innerRHSInGeneric.kt	innerRHSInGeneric.kt:42	RETURN_TYPE_MISMATCH	missing-check
-tests/nestedTypeAliases/innerRHSInGeneric.kt	innerRHSInGeneric.kt:42	UNRESOLVED_REFERENCE_WRONG_RECEIVER	missing-check
-tests/nestedTypeAliases/innerRHSInGeneric.kt	innerRHSInGeneric.kt:49	RETURN_TYPE_MISMATCH	missing-check
-tests/nestedTypeAliases/innerRHSInGeneric.kt	innerRHSInGeneric.kt:49	UNRESOLVED_REFERENCE_WRONG_RECEIVER	missing-check
 tests/nestedTypeAliases/innerRHSInGeneric.kt	innerRHSInGeneric.kt:66	TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS	nearby
 tests/numbers/numbersInSimpleConstraints.kt	numbersInSimpleConstraints.kt:39	UNRESOLVED_REFERENCE_WRONG_RECEIVER	missing-check
 tests/numbers/numbersInSimpleConstraints.kt	numbersInSimpleConstraints.kt:64	UNRESOLVED_REFERENCE_WRONG_RECEIVER	missing-check

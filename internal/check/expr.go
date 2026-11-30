@@ -4357,7 +4357,7 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 					// needs an x that is a Generic<Int>.
 					c.errorf(fn.P, "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "unresolved reference: %s, which needs a receiver of type %s", fn.Name, c.aliasOuter(alias, n))
 					c.args(x, nil)
-					return types.InvalidType
+					return alias.Type // still the alias's, as in K2
 				}
 				if alias != nil && hasUnderscore(x.TypeArgs) {
 					// outer.Alias<_>(): the class's, which the call infers.
@@ -4368,6 +4368,13 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 				} else if alias != nil && len(x.TypeArgs) > 0 {
 					// outer.Alias<A>(): the alias's type arguments.
 					if want = c.expandAlias(alias, &syntax.TypeRef{P: fn.P, Name: alias.Name, Args: x.TypeArgs}); want.K == types.Invalid {
+						c.args(x, nil)
+						return want
+					}
+					if c.wrongAliasOuter(fn.Name, fn.P, innerOuter(want, n), rt) {
+						// this.TA<T>() for typealias TA<T> = Outer<T>.Inner
+						// needs a this that is an Outer<T>; the call is
+						// still of the alias's type, as in K2.
 						c.args(x, nil)
 						return want
 					}

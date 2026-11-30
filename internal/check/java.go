@@ -1466,6 +1466,10 @@ func (c *Checker) findClassifier1(name string) classifier {
 		if cls := c.nestedOf(owner, name); cls != nil && visible(classifier{cls: cls}) {
 			return classifier{cls: cls}
 		}
+		// import p.Owner.*: its nested typealiases too.
+		if a := owner.Aliases[name]; a != nil && visible(classifier{alias: a}) {
+			return classifier{alias: a}
+		}
 	}
 	if cls := c.extClass(name); cls != nil && visible(classifier{cls: cls}) {
 		return classifier{cls: cls}
@@ -3586,6 +3590,13 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 			}
 			c.args(x, nil)
 			return errorNotNull // see reportedError
+		}
+		if a, t := c.aliasCtors[x], c.aliasInners[x]; a != nil && c.wrongAliasOuter(a.Name, p, innerOuter(t, cls), ot) {
+			// GIntI() in Generic<T>'s code, for typealias GIntI =
+			// Generic<Int>.Inner, needs a this that is a Generic<Int>;
+			// the call is still of the alias's type, as in K2.
+			c.args(x, nil)
+			return t
 		}
 		return c.innerConstruct(x, cls, outer, ot, p, want, sink)
 	}
