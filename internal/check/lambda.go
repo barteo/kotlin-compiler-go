@@ -1361,6 +1361,10 @@ func (c *Checker) leave(from int, x *syntax.Jump) bool {
 			c.errorf(x.P, "RETURN_NOT_ALLOWED", "'%s' is not allowed here: it would leave the innermost lambda", what)
 		case !l.Inline:
 			c.errorf(x.P, "RETURN_NOT_ALLOWED", "'%s' is not allowed here", what)
+		case j.crossinline && x.Kind == syntax.RETURN:
+			// kotlinc's name for a jump out of a crossinline lambda is
+			// that of a break or continue only.
+			c.errorf(x.P, "RETURN_NOT_ALLOWED", "'%s' is not allowed here: '%s' takes the lambda as crossinline", what, j.callee)
 		case j.crossinline:
 			c.errorf(x.P, "BREAK_OR_CONTINUE_JUMPS_ACROSS_FUNCTION_BOUNDARY", "'%s' is not allowed here: '%s' takes the lambda as crossinline", what, j.callee)
 		case j.inTry:

@@ -247,6 +247,9 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 				// A parameter that a default value before it uses: it has
 				// its type, as in kotlinc.
 				c.errorf(x.P, "UNINITIALIZED_PARAMETER", "parameter '%s' is uninitialized here", x.Name)
+				// It still resolves to the parameter, which the checks
+				// of default values, as versionOverloads', look at.
+				x.Sym = c.uninitParams[i].Sym
 				return c.uninitParams[i].Sym.Type
 			} else if c.lookupTypeParam(x.Name) != nil {
 				if m := c.dotRecv; m != nil && m.X == syntax.Expr(x) {

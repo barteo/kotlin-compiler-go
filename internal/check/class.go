@@ -167,6 +167,9 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 		return t
 	case st.Delegate != nil:
 		c.errorf(st.Type.P, "DELEGATION_NOT_TO_INTERFACE", "delegation is supported only for interfaces")
+		if !cd.Interface {
+			c.superNotInitialized(cd, st, sc)
+		}
 	case cd.Interface:
 		// As in FIR, the interface is still a subtype of the class:
 		// X : Out<String> is an Out<CharSequence>.
@@ -182,6 +185,9 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 			name = "SINGLETON_IN_SUPERTYPE"
 		}
 		c.errorf(st.Type.P, name, "this type is final, so it cannot be inherited from")
+		if !sc.Object {
+			c.superNotInitialized(cd, st, sc)
+		}
 		return t
 	case !cd.HasPrimary && st.Call != nil:
 		c.errorf(st.Type.P, "SUPERTYPE_INITIALIZED_WITHOUT_PRIMARY_CONSTRUCTOR", "supertype initialization is impossible without a primary constructor")
@@ -201,12 +207,56 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 		st.Call = nil
 		return t
 	case st.Call == nil && cd.HasPrimary:
-		c.errorf(st.Type.P, "SUPERTYPE_NOT_INITIALIZED", "this type has a constructor, and thus must be initialized here")
+		c.superNotInitialized(cd, st, sc)
 		return t
 	default:
 		return t
 	}
 	return types.InvalidType
+}
+
+// superNotInitialized reports superclass sc, which cd's supertype st
+// names without calling a constructor, if cd has a primary constructor
+// to call it from (SUPERTYPE_NOT_INITIALIZED). As kotlinc, it does so
+// also after a FINAL_SUPERTYPE or DELEGATION_NOT_TO_INTERFACE, though not
+// of an enum, and, where sc's one constructor can't be called without
+// arguments, reports the call kotlinc resolves as missing them
+// (NO_VALUE_FOR_PARAMETER).
+func (c *Checker) superNotInitialized(cd *syntax.ClassDecl, st *syntax.SuperType, sc *types.ClassSym) {
+	if st.Call != nil || !cd.HasPrimary || sc.Super != nil && sc.Super.Name == "java/lang/Enum" {
+		return
+	}
+	c.errorf(st.Type.P, "SUPERTYPE_NOT_INITIALIZED", "this type has a constructor, and thus must be initialized here")
+	// The first parameter without a default value of sc's one
+	// constructor: of the program's class's declaration, whose
+	// constructors may not be declared yet.
+	missing := ""
+	if d, ok := sc.Decl.(*syntax.ClassDecl); ok {
+		if !d.HasPrimary || len(d.Secondaries()) > 0 {
+			return
+		}
+		for _, p := range d.CtorParams {
+			if p.Default == nil && !p.Param.Vararg {
+				missing = p.Name
+				break
+			}
+		}
+	} else {
+		if len(sc.Ctors) != 1 {
+			return
+		}
+		f := sc.Ctors[0]
+		ensureFun(f)
+		for _, p := range f.Params {
+			if !p.Default && !p.Vararg {
+				missing = p.Name
+				break
+			}
+		}
+	}
+	if missing != "" {
+		c.errorf(st.Type.P, "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", missing)
+	}
 }
 
 // interfaceSuper records sc, a class interface cd inherits from, which is
