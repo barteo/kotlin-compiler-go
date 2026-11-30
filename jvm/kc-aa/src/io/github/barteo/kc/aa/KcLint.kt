@@ -222,6 +222,8 @@ internal class KcLint(
             is KtClassOrObject ->
                 if (e is KtObjectDeclaration && e.isObjectLiteral()) KcLintAnonymousObjectSymbol(this, e) else KcLintClassSymbol(this, e)
             is KtObjectLiteralExpression -> return declarationSymbol(e.objectDeclaration)
+            // The facts name a catch clause as its parameter's declaration.
+            is KtCatchClause -> return e.catchParameter?.let(::declarationSymbol)
             is KtNamedFunction ->
                 if (e.nameIdentifier == null && e.isLocal) KcLintAnonymousFunctionSymbol(this, e) else KcLintFunctionSymbol(this, e)
             is KtFunctionLiteral -> KcLintAnonymousFunctionSymbol(this, e)

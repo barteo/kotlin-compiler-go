@@ -42,6 +42,7 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
             // entry is the value of has its last expression's type, as in
             // kotlinc; the facts give the block none.
             is KtBlockExpression -> if (s.fact(e)?.type == null && isValueBlock(e)) return blockType(e) else e
+            is KtTryExpression -> { jumpingFinallyTryType(e)?.let { return it }; e }
             // A call's callee has no type, as in kotlinc, unless it is a
             // value the call invokes: block in block().
             is KtNameReferenceExpression -> {
@@ -66,6 +67,21 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
         is KtTryExpression, is KtCatchClause, is KtFinallySection, is KtWhenEntry -> true
         is KtContainerNodeForControlStructureBody -> p.parent is KtIfExpression
         else -> false
+    }
+
+    /**
+     * The type of a try whose finally block jumps, which the facts give
+     * as Nothing (no code after it runs): as kotlinc types it, the
+     * common type of its try and catch blocks, Unit in
+     * try { } finally { return@l }. When they differ, null: the facts'.
+     */
+    private fun jumpingFinallyTryType(t: KtTryExpression): KaType? {
+        if (t.finallyBlock == null) return null
+        val f = s.fact(t)?.type ?: return null
+        if (classFq(s.type(f)) != "kotlin.Nothing") return null
+        val blocks = listOf(t.tryBlock) + t.catchClauses.map { it.catchBody as? KtBlockExpression ?: return null }
+        val types = blocks.map { blockType(it) ?: return null }.filter { classFq(it) != "kotlin.Nothing" }
+        return types.distinct().singleOrNull()
     }
 
     /** A value block's type: its last expression's, or Unit if it has none or ends with a declaration. */
