@@ -4261,6 +4261,11 @@ func (c *Checker) argAssignable(from, want types.Type, x *syntax.Call, cl *calle
 			return
 		}
 	}
+	if want.K == types.Nothing && !want.N && c.sameCaptureArg(x, cl, i) {
+		// A read of the projection the parameter's Nothing stands for,
+		// from the same stable receiver: one capture to K2.
+		return
+	}
 	name := projectedOut(x, cl, i, want)
 	if l, ok := a.(*syntax.Lambda); ok && l.Ref != nil && name == "ARGUMENT_TYPE_MISMATCH" && cl.f.Builtin != types.ArrayLiteral {
 		// A callable reference passed for a parameter it doesn't fit is

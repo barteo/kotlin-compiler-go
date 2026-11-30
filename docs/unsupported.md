@@ -593,8 +593,16 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   a `Map<T, T>`, is an error; but only where the projections are the
   arguments' own type arguments, not those of a receiver or nested
   deeper in a parameter's type. A member's parameter whose type holds a projected argument
-  takes `Nothing` there, except a lambda's function type (see below);
-  a function value passed for it can't return the capture, and a
+  takes `Nothing` there, except a lambda's function type (see below),
+  and a value read directly from the same stable receiver: a parameter,
+  a local `val` or a `var` not assigned in the call's arguments, or
+  `this`, whose member's declared type is the same capture, as K2
+  captures the receiver once (`a[0] = a[1]` of an `Array<*>`,
+  `l.add(l[0])` of a `MutableList<*>`, `b.put(b.take())`, and
+  `encodeToString(sv.serializer, sv.value)` for a callee's own type
+  parameter). Not a value stored in a local first, nor one read through
+  `!!`, an `if` or a scope function's result. A function value passed
+  for such a parameter can't return the capture, and a
   member's type parameter, explicit or inferred, is checked against a
   bound with a projection approximated as such a parameter is (`E :
   Out<T>` of an `A<out CharSequence>` is bounded by `Out<Nothing>`). Two reads
