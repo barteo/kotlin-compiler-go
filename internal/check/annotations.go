@@ -770,10 +770,13 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 	// one of a class literal's class, nor a read of a property that
 	// resolves but can't be read there: "$prop" of the class whose member
 	// the annotation is on, which kotlinc reports isn't const too.
-	inner := false
+	inner, unresolved := false, false
 	if _, lit := x.(*syntax.ClassLit); !lit {
 		for _, e := range c.errs[before:] {
-			inner = inner || e.Pos != syntax.StartPos(x) && e.Name != "INSTANCE_ACCESS_BEFORE_SUPER_CALL"
+			if e.Pos != syntax.StartPos(x) && e.Name != "INSTANCE_ACCESS_BEFORE_SUPER_CALL" {
+				inner = true
+				unresolved = unresolved || e.Name == "UNRESOLVED_REFERENCE"
+			}
 		}
 	}
 	c.assignable(vt, t, x.Pos(), "ARGUMENT_TYPE_MISMATCH")
@@ -791,6 +794,12 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 	// type, or one read before the instance exists, or a call or class
 	// literal that doesn't resolve. nonConst takes a name that doesn't
 	// resolve for a constant, whose error is enough.
+	if unresolved && callLikeArg(x) && !holdsLambda(x) {
+		// A call, an operator or a template with a name in it that
+		// doesn't resolve isn't constant either, which kotlinc reports
+		// at the argument's start: "a" open "b", -foo, 1.plus(foo).
+		c.errorf(syntax.StartPos(x), "ANNOTATION_ARGUMENT_MUST_BE_CONST", nonConstArgMsg)
+	}
 	if !inner {
 		if bad := c.nonConst(x); bad != nil {
 			name, msg := nonConstArgError(bad)
@@ -1300,6 +1309,50 @@ func optInMarkerClass(cls *types.ClassSym) bool {
 	if cls.External {
 		cls.Ensure()
 		return cls.OptInLevel != ""
+	}
+	return false
+}
+
+// holdsLambda reports whether x has a lambda in it, whose unresolved names
+// kotlinc's report of a constant doesn't follow: listOf({ it }). Not
+// the lambda that recovery wraps a class in expression position in (see
+// lower's declExpr), which is no lambda to kotlinc.
+func holdsLambda(x syntax.Expr) bool {
+	found := false
+	syntax.Inspect(x, func(n any) bool {
+		if lam, ok := n.(*syntax.Lambda); ok {
+			if len(lam.Body.Stmts) == 1 {
+				if _, ok := lam.Body.Stmts[0].(*syntax.LocalClass); ok {
+					return false
+				}
+			}
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
+// callLikeArg reports whether an annotation's argument is a call of
+// something other than an array factory, an operator, or a template with
+// an entry: the arguments kotlinc reports aren't constant even when a
+// name in them doesn't resolve. A bare or qualified name, a cast or
+// parentheses around one, and an array, it reports only unresolved.
+func callLikeArg(x syntax.Expr) bool {
+	switch x := x.(type) {
+	case *syntax.Binary, *syntax.Unary:
+		return true
+	case *syntax.Call:
+		if id, ok := x.Fun.(*syntax.Ident); ok && strings.HasSuffix(id.Name, "rrayOf") || ok && id.Name == "emptyArray" {
+			return false
+		}
+		return true
+	case *syntax.StringLit:
+		for _, p := range x.Parts {
+			if p.X != nil {
+				return true
+			}
+		}
 	}
 	return false
 }

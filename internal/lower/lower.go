@@ -583,6 +583,12 @@ func (l *lowerer) recoverable(e psi.NodeRef) bool {
 	if unnamedSubject(p) {
 		return true
 	}
+	if p.NumericKind() == psi.KindVALUE_PARAMETER && emptyParam(p) && p.Parent().NumericKind() == psi.KindVALUE_PARAMETER_LIST &&
+		(p.Parent().Parent().NumericKind() == psi.KindFUN || p.Parent().Parent().NumericKind() == psi.KindSECONDARY_CONSTRUCTOR) {
+		// fun f(a: Int, , c: Char): a parameter of no name and an
+		// error type to FIR.
+		return true
+	}
 	return p.NumericKind() == psi.KindVALUE_PARAMETER && !has(p, psi.KindTYPE_REFERENCE) &&
 		has(p, psi.KindIDENTIFIER) && p.Parent().NumericKind() == psi.KindVALUE_PARAMETER_LIST &&
 		(p.Parent().Parent().NumericKind() == psi.KindPRIMARY_CONSTRUCTOR ||

@@ -223,6 +223,13 @@ func (l *lowerer) params(n psi.NodeRef, of string) []*syntax.Param {
 			}
 		}
 		name := child(c, psi.KindIDENTIFIER)
+		if !name.Valid() && l.recovering && emptyParam(c) {
+			// fun f(a: Int, , c: Char): as FIR, a parameter of
+			// no name and an error type, which psi reports.
+			p := record(l, &syntax.Param{P: l.pos(c), Name: NoNameProvided, Type: &syntax.TypeRef{P: l.pos(c), Known: &types.InvalidType}}, c)
+			ps = append(ps, p)
+			continue
+		}
 		if !name.Valid() {
 			l.fail(c, "expected a name")
 		}
@@ -870,4 +877,11 @@ func (l *lowerer) objectExpr(n psi.NodeRef) *syntax.ObjectExpr {
 	x := &syntax.ObjectExpr{Decl: cd}
 	x.P = cd.P
 	return record(l, x, n)
+}
+
+// emptyParam reports whether the VALUE_PARAMETER c is only an empty
+// error element, as between the commas of f(a: Int, , c: Char).
+func emptyParam(c psi.NodeRef) bool {
+	ks := kids(c)
+	return len(ks) == 1 && ks[0].NumericKind() == psi.KindERROR_ELEMENT && !first(ks[0]).Valid()
 }
