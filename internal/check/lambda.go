@@ -198,6 +198,9 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 	n := len(c.errs)
 	ps, r, ok := c.checkLambda(x, w)
 	if !ok {
+		if x.Ref != nil && proper && !w.known {
+			c.ambiguousRefWant(x, want, n)
+		}
 		return types.InvalidType // already reported
 	}
 	if x.KProp != nil {
@@ -244,6 +247,23 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 	}
 	c.funRef(x, t, len(ps))
 	return t
+}
+
+// ambiguousRefWant names the ambiguity of reference x, which names several
+// functions, reported since n, NONE_APPLICABLE where the type expected of
+// it is one that no function's reference is, as K2 does: takeS(::over)
+// for a String.
+func (c *Checker) ambiguousRefWant(x *syntax.Lambda, want types.Type, n int) {
+	k := c.u.ext.class("kotlin/reflect/KFunction0")
+	if want.K == types.Invalid || want.IsParam() || want.HasVars() || k == nil || k.Missing || c.subtype(types.GenericType(k, []types.Arg{{V: types.Out, T: types.NothingType}}), want) {
+		return
+	}
+	for _, e := range c.errs[n:] {
+		if e.Name == "OVERLOAD_RESOLUTION_AMBIGUITY" && e.Pos == x.P {
+			e.Name = "NONE_APPLICABLE"
+			e.Msg = fmt.Sprintf("none of the functions %s names is a %s", refString(x.Ref), want)
+		}
+	}
 }
 
 // anonReturns returns the values anonymous function x returns: its

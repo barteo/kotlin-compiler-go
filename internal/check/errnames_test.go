@@ -139,6 +139,20 @@ fun test() {
 }
 `, []string{"8:RETURN_TYPE_MISMATCH", "9:ARGUMENT_TYPE_MISMATCH", "11:INAPPLICABLE_CANDIDATE", "12:INAPPLICABLE_CANDIDATE", "13:INITIALIZER_TYPE_MISMATCH",
 			"14:ASSIGNMENT_TYPE_MISMATCH", "15:INAPPLICABLE_CANDIDATE", "16:INAPPLICABLE_CANDIDATE"}},
+		{"callable references of several functions none of which fits", `
+fun over(): String = ""
+fun over(x: Int): String = ""
+fun takeS(s: String) {}
+fun takeF1(f: (String) -> String) {}
+var v: () -> Int = { 1 }
+fun test() {
+    takeS(::over)
+    takeF1(::over)
+    val z: String = ::over
+    val d: (Int) -> Int = ::over
+    v = ::over
+}
+`, []string{"8:NONE_APPLICABLE", "9:NONE_APPLICABLE", "10:NONE_APPLICABLE", "11:NONE_APPLICABLE", "12:NONE_APPLICABLE"}},
 		{"supertype initialized in interface", `
 interface A
 open class C

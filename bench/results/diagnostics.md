@@ -110,7 +110,7 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 ### Errors by name
 
-kc reports 20850 of the 22025 expected errors (94.7%) on their lines under kotlinc's names, and 1104 (5.0% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 20852 of the 22025 expected errors (94.7%) on their lines under kotlinc's names, and 1102 (5.0% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
 The diagnostics kc reports most often under other names:
 
@@ -119,7 +119,7 @@ The diagnostics kc reports most often under other names:
 | `UNRESOLVED_REFERENCE` | 2553 | 2537 | 2422 | 115 |
 | `ARGUMENT_TYPE_MISMATCH` | 1491 | 1480 | 1397 | 83 |
 | `CANNOT_INFER_PARAMETER_TYPE` | 635 | 630 | 573 | 57 |
-| `NONE_APPLICABLE` | 150 | 150 | 100 | 50 |
+| `NONE_APPLICABLE` | 150 | 150 | 102 | 48 |
 | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 251 | 246 | 215 | 31 |
 | `NO_VALUE_FOR_PARAMETER` | 175 | 174 | 152 | 22 |
 | `RETURN_TYPE_MISMATCH` | 418 | 415 | 394 | 21 |
@@ -185,7 +185,6 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `INITIALIZER_TYPE_MISMATCH` | `WRONG_NUMBER_OF_TYPE_ARGUMENTS` | 5 |
 | `INVALID_DEFAULT_VALUE_DEPENDENCY` | `UNINITIALIZED_PARAMETER` | 5 |
 | `MUST_BE_INITIALIZED` | `MUST_BE_INITIALIZED_OR_BE_ABSTRACT` | 5 |
-| `NONE_APPLICABLE` | `INAPPLICABLE_CANDIDATE` | 5 |
 | `NO_VALUE_FOR_PARAMETER` | `UNRESOLVED_REFERENCE` | 5 |
 | `NULL_FOR_NONNULL_TYPE` | `RETURN_TYPE_MISMATCH` | 5 |
 | `PACKAGE_CANNOT_BE_IMPORTED` | `UNRESOLVED_IMPORT` | 5 |
@@ -201,6 +200,7 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `WRONG_NUMBER_OF_TYPE_ARGUMENTS` | `UNRESOLVED_REFERENCE` | 5 |
 | `ANNOTATION_ON_SUPERCLASS_ERROR` | `WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET` | 4 |
 | `ANNOTATION_PARAMETER_DEFAULT_VALUE_MUST_BE_CONSTANT` | `INITIALIZER_TYPE_MISMATCH` | 4 |
+| `ANONYMOUS_FUNCTION_WITH_NAME` | `SYNTAX` | 4 |
 | *506 more* | | |
 
 ## Errors kotlinc doesn't report
