@@ -2012,7 +2012,7 @@ func (c *Checker) extProp(x *syntax.Member, rt types.Type) (types.Type, bool) {
 			// Two explicitly imported ones for one receiver type are
 			// ambiguous: import b.d, import c.d of A.d.
 			for _, g := range c.userExtProps[x.Name] {
-				if g != best && len(g.TypeParams) == 0 && c.recvFits(rt, g.Recv) && c.sameType(g.Recv, best.Recv) {
+				if g != best && !g.Hidden && len(g.TypeParams) == 0 && c.recvFits(rt, g.Recv) && c.sameType(g.Recv, best.Recv) {
 					c.errorf(x.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s", x.Name)
 					break
 				}
