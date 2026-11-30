@@ -3977,7 +3977,7 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 				c.errs = c.errs[:n]
 			}
 		}
-		if v := c.topVar(name); v != nil && !(c.libraryVar(v) && len(c.kotlinFuns(name, false)) > 0) && !c.uninvokable(v, name) {
+		if v := c.topVar(name); v != nil && !(c.libraryVar(v) && len(c.kotlinFuns(name, false)) > 0) && !c.importedCtorFirst(name, x) && !c.uninvokable(v, name) {
 			// A property of function type, invoked; a library's function
 			// of the same name comes first: EmptySerializersModule().
 			return c.invoke(x, want, sink)
@@ -4616,6 +4616,23 @@ func (c *Checker) propertyCalled(x *syntax.Call, fn *syntax.Member, rt types.Typ
 // invoked while a class or function of the name can be called: in Kotlin
 // such a property isn't a candidate, so val Border = 1.dp doesn't hide
 // the constructor Border(width, color).
+// importedCtorFirst reports whether an explicitly imported class's
+// constructor may take call x, which then comes before a property of the
+// file's package of the name, invoked, as an explicit import comes before
+// the package's declarations: Style() in private val base = Style(), next
+// to val Style = base.copy(), whose type isn't needed.
+func (c *Checker) importedCtorFirst(name string, x *syntax.Call) bool {
+	if _, ok := c.userVars[name]; ok {
+		return false
+	}
+	cls := c.imports[name]
+	if cls == nil || !constructible(cls) {
+		return false
+	}
+	cls.Ensure()
+	return c.anyMayTake(cls.Ctors, x)
+}
+
 func (c *Checker) uninvokable(v *types.VarSym, name string) bool {
 	other := c.namesCallee(name)
 	if v.InProgress {
