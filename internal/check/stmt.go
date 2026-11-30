@@ -1896,7 +1896,10 @@ func (c *Checker) isInitialized(x *syntax.Member, r *syntax.CallableRef) types.T
 		id.P = x.P
 		c.value(id, noWant)
 		p = id.Sym
-		if p != nil && p.Kind == types.Prop {
+		if m := id.Member; p == nil && m != nil {
+			// A property of a lambda's receiver, ::x in run { }.
+			p, recv = m.Prop, m.X
+		} else if p != nil && p.Kind == types.Prop {
 			// The instance of the class the code is in, if the property
 			// is its, not a nearer lambda's receiver.
 			th := &syntax.This{Class: c.cls != nil && c.cls.IsSubclassOf(p.Owner)}
