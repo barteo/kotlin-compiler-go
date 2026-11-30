@@ -582,22 +582,32 @@ func (c *Checker) join(a, b types.Type) (types.Type, bool) {
 		return a, true
 	}
 	if isBuiltin(a) && isBuiltin(b) {
-		// Two different value types, as Char and String, have only Any
-		// in common to kc: Kotlin's Comparable<*> & Serializable is an
-		// intersection type.
 		if a.K == types.Range || b.K == types.Range {
 			return types.InvalidType, false
 		}
-		t := types.AnyType
-		if a.Flex().NonNull().IsNumeric() && b.Flex().NonNull().IsNumeric() {
-			// Two numbers: Number, which they also are.
-			if n := c.u.ext.class("java/lang/Number"); n != nil {
-				t = types.ClassType(n)
-			}
-		}
-		return joinNull(t, a, b), true
+		return joinNull(c.builtinJoin(a, b), a, b), true
 	}
 	return joinNull(c.commonSuper(a.NonNull(), b.NonNull(), 0), a, b), true
+}
+
+// builtinJoin returns the common supertype of two different built-in
+// value types, as K2's: Number & Comparable<*> of two numbers,
+// Comparable<*> & Serializable of others, as Int and String, and Any of
+// Unit and another. Number comes first, so that two numbers' join erases
+// to it.
+func (c *Checker) builtinJoin(a, b types.Type) types.Type {
+	if a.K == types.Unit || b.K == types.Unit {
+		return types.AnyType
+	}
+	num, cmp, ser := c.u.ext.class("java/lang/Number"), c.u.ext.class("java/lang/Comparable"), c.u.ext.class("java/io/Serializable")
+	if num == nil || cmp == nil || ser == nil {
+		return types.AnyType
+	}
+	comparable := types.GenericType(cmp, []types.Arg{{V: types.Star}})
+	if a.Flex().NonNull().IsNumeric() && b.Flex().NonNull().IsNumeric() {
+		return c.intersect([]types.Type{types.ClassType(num), comparable})
+	}
+	return c.intersect([]types.Type{comparable, types.ClassType(ser)})
 }
 
 // joinNull returns t, the common supertype of a and b, nullable if one
@@ -615,12 +625,12 @@ func joinNull(t, a, b types.Type) types.Type {
 
 // joinBranch joins the type of a branch of an if, when or try, bt, with
 // the result of the branches before it. Where they are different value
-// types, as Int and String, and the expected type is one of them, the
+// types, as Int and String, and one doesn't fit the expected type, the
 // mismatch is reported at p, the start of the if, when or try, where
 // kotlinc reports the whole expression's type not fitting it.
 func (c *Checker) joinBranch(result, bt, want types.Type, p syntax.Pos) (types.Type, bool) {
 	if want.K != types.Invalid && !want.HasVars() && isBuiltin(result) && isBuiltin(bt) && result.NonNull() != bt.NonNull() &&
-		!c.subtype(types.AnyType, want.NonNull()) {
+		!c.subtype(types.AnyType, want.NonNull()) && !(c.subtype(result, want) && c.subtype(bt, want)) {
 		name := c.branchMismatch(p)
 		if !c.subtype(bt, want) {
 			c.errorf(p, name, "type mismatch: inferred type is %s but %s was expected", bt, want)

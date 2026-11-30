@@ -542,9 +542,11 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   from the constraints alone, where Kotlin infers `Foo & Bar`. A smart cast of a `T` to a value class is
   that type alone, which a generic call expecting a `T` takes only
   directly, as `listOf(o)`, not through another call, as `mapOf(o to o)`
-  for an `o` of a value class. The common
-  supertype of two builtin types is `Any`, or `Number` for numbers (for
-  `Int` and `String`, Kotlin's is `Comparable<*> & Serializable`).
+  for an `o` of a value class. A private
+  declaration whose inferred type is an intersection, as
+  `private fun f(b: Boolean) = if (b) 1 else ""`, erases to the
+  intersection's first type (here `Comparable`), where kotlinc erases it
+  to `Object`.
 - Variables are fixed in K2's readiness order, but their constraints
   are bounds without K2's kinds and origins: an invariant argument is
   two bounds rather than an equality, and of the origins only declared
