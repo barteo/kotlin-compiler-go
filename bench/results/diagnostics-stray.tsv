@@ -6,7 +6,6 @@ tests/PackageQualified.kt	rejects invalid	a.kt:3	UNRESOLVED_IMPORT	unresolved im
 tests/ResolveToJava.kt	rejects invalid	a.kt:2	UNRESOLVED_IMPORT	unresolved import: java.*
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:6	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:9	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
-tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:9	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'C' is not abstract and does not implement abstract member 'annotationType'
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:12	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:13	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/backingField/TopLevelPropertyInitialization.kt	rejects invalid	TopLevelPropertyInitialization.kt:86	MUST_BE_INITIALIZED	property must be initialized or be abstract
@@ -67,14 +66,6 @@ tests/generics/innerClasses/simpleOutUseSite.kt	rejects invalid	simpleOutUseSite
 tests/generics/wildcardInValueParameter.kt	rejects invalid	main.kt:2	UNRESOLVED_REFERENCE	unresolved reference: foo
 tests/generics/wildcardInValueParameter.kt	rejects invalid	main.kt:4	UNRESOLVED_REFERENCE	unresolved reference: bar
 tests/incompleteCode/incompleteAssignment.kt	rejects invalid	incompleteAssignment.kt:12	NO_RETURN_IN_FUNCTION_WITH_BLOCK_BODY	missing return statement in function 'sum'
-tests/inference/capturedTypes/equalityOfStarProjection.kt	rejects invalid	equalityOfStarProjection.kt:19	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Any? but Nothing was expected
-tests/inference/capturedTypes/equalityOfStarProjection.kt	rejects invalid	equalityOfStarProjection.kt:23	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Any? but Nothing was expected
-tests/inference/capturedTypes/equalityOfStarProjection.kt	rejects invalid	equalityOfStarProjection.kt:27	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Any? but Nothing was expected
-tests/inference/capturedTypes/equalityOfStarProjection.kt	rejects invalid	equalityOfStarProjection.kt:31	MEMBER_PROJECTED_OUT	type mismatch: inferred type is Any? but Nothing was expected
-tests/inference/capturedTypes/equalityOfStarProjection.kt	rejects invalid	equalityOfStarProjection.kt:37	MEMBER_PROJECTED_OUT	type mismatch: inferred type is Any? but Nothing was expected
-tests/inference/capturedTypes/equalityOfStarProjection.kt	rejects invalid	equalityOfStarProjection.kt:56	MEMBER_PROJECTED_OUT	type mismatch: inferred type is Any? but Nothing was expected
-tests/inference/capturedTypes/equalityOfStarProjection.kt	rejects invalid	equalityOfStarProjection.kt:62	MEMBER_PROJECTED_OUT	type mismatch: inferred type is Any? but Nothing was expected
-tests/inference/capturedTypes/equalityOfStarProjection.kt	rejects invalid	equalityOfStarProjection.kt:68	MEMBER_PROJECTED_OUT	type mismatch: inferred type is Any? but Nothing was expected
 tests/inference/coercionToUnit/coercionToUnitWithNothingType.kt	rejects invalid	test.kt:35	UNSUPPORTED	unsupported [dynamic type]
 tests/inference/commonSuperTypeOfErrorTypes.kt	rejects invalid	commonSuperTypeOfErrorTypes.kt:11	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/inference/commonSuperTypeOfErrorTypes.kt	rejects invalid	commonSuperTypeOfErrorTypes.kt:16	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
@@ -85,14 +76,6 @@ tests/inference/commonSystem/cstWithTypeContainingNonFixedVariable.kt	rejects in
 tests/inference/completion/lambdaWithVariableAndNothing.kt	rejects invalid	lambdaWithVariableAndNothing.kt:18	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type String?
 tests/inference/completion/lambdaWithVariableAndNothing.kt	rejects invalid	lambdaWithVariableAndNothing.kt:32	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is () -> String but Nothing was expected
 tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract members: 'isExternal', 'isInfix', 'isInline', 'isOperator', 'isSuspend', 'call', 'callBy', 'isAbstract', 'isFinal', 'isOpen', 'parameters', 'returnType', 'typeParameters', 'visibility', 'annotations'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:163	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'K'. Specify it explicitly.
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:163	CANNOT_INFER_VALUE_PARAMETER_TYPE	cannot infer a type for this parameter. Please specify it explicitly.
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:163	CANNOT_INFER_VALUE_PARAMETER_TYPE	cannot infer a type for this parameter. Please specify it explicitly.
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:164	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'K'. Specify it explicitly.
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:164	CANNOT_INFER_VALUE_PARAMETER_TYPE	cannot infer a type for this parameter. Please specify it explicitly.
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:164	CANNOT_INFER_VALUE_PARAMETER_TYPE	cannot infer a type for this parameter. Please specify it explicitly.
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:165	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'K'. Specify it explicitly.
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:165	CANNOT_INFER_VALUE_PARAMETER_TYPE	cannot infer a type for this parameter. Please specify it explicitly.
 tests/inference/forks/overloadResolutionByLambdaReturnTypeAndExpectedType.kt	rejects invalid	overloadResolutionByLambdaReturnTypeAndExpectedType.kt:18	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is MyList<String> but MyList<E> was expected
 tests/inference/functionPlaceholderError.kt	rejects invalid	functionPlaceholderError.kt:13	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/inference/functionPlaceholderError.kt	rejects invalid	functionPlaceholderError.kt:13	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
@@ -103,14 +86,6 @@ tests/inference/nestedCalls/binaryExpressions.kt	rejects invalid	binaryExpressio
 tests/inference/nestedIfWithExpectedType.kt	rejects invalid	nestedIfWithExpectedType.kt:19	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/inference/nestedIfWithExpectedType.kt	rejects invalid	nestedIfWithExpectedType.kt:30	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/inference/nothingType/notEnoughInformationFromNullabilityConstraint.kt	rejects invalid	notEnoughInformationFromNullabilityConstraint.kt:15	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'M'. Specify it explicitly.
-tests/inference/pcla/csForks/relatedToOuter.kt	rejects invalid	relatedToOuter.kt:24	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'S'. Specify it explicitly.
-tests/inference/pcla/csForks/relatedToOuter.kt	rejects invalid	relatedToOuter.kt:29	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is Controller<S> but Controller<F> was expected
-tests/inference/pcla/csForks/relatedToOuter.kt	rejects invalid	relatedToOuter.kt:29	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'F'. Specify it explicitly.
-tests/inference/pcla/csForks/relatedToOuter.kt	rejects invalid	relatedToOuter.kt:29	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is T but F was expected
-tests/inference/pcla/csForks/relatedToOuter.kt	rejects invalid	relatedToOuter.kt:44	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'S'. Specify it explicitly.
-tests/inference/pcla/csForks/relatedToOuter.kt	rejects invalid	relatedToOuter.kt:52	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is Controller<S> but Controller<F> was expected
-tests/inference/pcla/csForks/relatedToOuter.kt	rejects invalid	relatedToOuter.kt:52	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'F'. Specify it explicitly.
-tests/inference/pcla/csForks/relatedToOuter.kt	rejects invalid	relatedToOuter.kt:52	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is T but F was expected
 tests/inference/pcla/fixationOnDemand/scopeNavigation/compositeTypes/ContravariantTypeVariableCapture.kt	rejects invalid	ContravariantTypeVariableCapture.kt:12	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Interloper but ScopeOwner was expected
 tests/inference/pcla/fixationOnDemand/scopeNavigation/compositeTypes/CovariantTypeVariableCapture.kt	rejects invalid	CovariantTypeVariableCapture.kt:12	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Interloper but ScopeOwner was expected
 tests/inference/pcla/fixationOnDemand/scopeNavigation/compositeTypes/IntersectedTypeVariable.kt	rejects invalid	IntersectedTypeVariable.kt:10	UNRESOLVED_REFERENCE	unresolved reference: function
@@ -125,7 +100,6 @@ tests/inference/pcla/fixationOnDemand/syntaxForms/IndexingOperatorCall.kt	reject
 tests/inference/pcla/fixingTVForLambadaWithShallowDependencyToOuter2.kt	rejects invalid	fixingTVForLambadaWithShallowDependencyToOuter2.kt:24	UNRESOLVED_REFERENCE	unresolved reference: length
 tests/inference/pcla/issues/kt53422b.kt	rejects invalid	kt53422b.kt:17	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Buildee<TargetTypeBase> but Buildee<TargetType> was expected
 tests/inference/pcla/issues/kt59426.kt	rejects invalid	kt59426.kt:12	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Buildee<DifferentType> but Buildee<TargetType> was expected
-tests/inference/pcla/stubTypes/capturedTypesId.kt	rejects invalid	main.kt:16	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R'. Specify it explicitly.
 tests/inference/pcla/stubTypes/commonSuperTypeInvariant.kt	rejects invalid	main.kt:68	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R2'. Specify it explicitly.
 tests/inference/pcla/stubTypes/commonSuperTypeInvariant.kt	rejects invalid	main.kt:70	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'E'. Specify it explicitly.
 tests/inference/pcla/stubTypes/commonSuperTypeInvariant.kt	rejects invalid	main.kt:72	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'E'. Specify it explicitly.
@@ -154,6 +128,7 @@ tests/inline/nonLocalBreakContinue/withOverrideByInline.kt	rejects invalid	withO
 tests/inline/superCallDepecation.kt	rejects invalid	main.kt:103	SUPER_CALL_FROM_PUBLIC_INLINE	accessing super members from public-API inline function is prohibited
 tests/inner/innerConstructorsFromQualifiersWithIrrelevantCandidate.kt	rejects invalid	Outer.kt:22	INNER_CLASS_CONSTRUCTOR_NO_RECEIVER	constructor of inner class Outer.Inner can be called only with receiver of containing class
 tests/innerClasses/inCallableReferenceLHS/withInvokeCall.kt	rejects invalid	withInvokeCall.kt:10	SYNTAX	expected expression, found ')'
+tests/integerLiterals/IltAsExtensionReceiver.kt	rejects invalid	IltAsExtensionReceiver.kt:18	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is String but Int was expected
 tests/integerLiterals/IltAsExtensionReceiver.kt	rejects invalid	IltAsExtensionReceiver.kt:18	UNRESOLVED_REFERENCE_WRONG_RECEIVER	unresolved reference: foo, which needs a receiver of type Long
 tests/intersectedVisibilitiesAccessorDifferences_Useful1.kt	rejects invalid	intersectedVisibilitiesAccessorDifferences_Useful1.kt:21	VAR_IMPLEMENTED_BY_INHERITED_VAL_ERROR	var 'x' of C is implemented by an inherited val of I
 tests/invalidAnnotation.kt	rejects invalid	invalidAnnotation.kt:8	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'X' is not abstract and does not implement abstract member 'close'
@@ -174,11 +149,6 @@ tests/kt56723.kt	rejects invalid	kt56723.kt:81	DELEGATE_SPECIAL_FUNCTION_MISSING
 tests/kt56723.kt	rejects invalid	kt56723.kt:81	DELEGATE_SPECIAL_FUNCTION_MISSING	unresolved reference: setValue
 tests/lambdaInCallInAnnotation.kt	rejects invalid	lambdaInCallInAnnotation.kt:7	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<() -> <error>> but String was expected
 tests/lambdaInCallInAnnotation.kt	rejects invalid	lambdaInCallInAnnotation.kt:7	UNRESOLVED_REFERENCE	unresolved reference: it
-tests/mappingWithEmptyParameter.kt	rejects invalid	mappingWithEmptyParameter.kt:17	UNRESOLVED_REFERENCE	unresolved reference: normalParams
-tests/mappingWithEmptyParameter.kt	rejects invalid	mappingWithEmptyParameter.kt:20	UNRESOLVED_REFERENCE	unresolved reference: functionalType
-tests/mappingWithEmptyParameter.kt	rejects invalid	mappingWithEmptyParameter.kt:24	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R'. Specify it explicitly.
-tests/mappingWithEmptyParameter.kt	rejects invalid	mappingWithEmptyParameter.kt:25	UNRESOLVED_REFERENCE	unresolved reference: contextParams
-tests/mappingWithEmptyParameter.kt	rejects invalid	mappingWithEmptyParameter.kt:26	UNRESOLVED_REFERENCE	unresolved reference: contextualFunctionalType
 tests/modifiers/inlineValueClass.kt	rejects invalid	inlineValueClass.kt:5	JVM_INLINE_WITHOUT_VALUE_CLASS	'@JvmInline' annotation is applicable only to value classes
 tests/modifiers/inlineValueClass.kt	rejects invalid	inlineValueClass.kt:8	JVM_INLINE_WITHOUT_VALUE_CLASS	'@JvmInline' annotation is applicable only to value classes
 tests/multimodule/FluctuatingTypeInference.kt	rejects invalid	foo.kt:10	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Any but Base was expected
