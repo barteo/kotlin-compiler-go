@@ -75,6 +75,18 @@ internal class KcLintSimpleFunctionCall(
     override fun toString() = "call ${signature.symbol}"
 }
 
+/** A delegated property's calls of its delegate's getValue and setValue, as FIR resolves its delegate. */
+@OptIn(org.jetbrains.kotlin.analysis.api.KaExperimentalApi::class)
+internal class KcLintDelegatedPropertyCall(
+    override val valueGetterCall: KaFunctionCall<KaNamedFunctionSymbol>,
+    override val valueSetterCall: KaFunctionCall<KaNamedFunctionSymbol>?,
+) : StubKaDelegatedPropertyCall() {
+    override val token get() = valueGetterCall.token
+    override val provideDelegateCall: KaFunctionCall<KaNamedFunctionSymbol>? get() = null
+    override val calls: List<KaSingleCall<*, *>> get() = listOfNotNull(valueGetterCall, valueSetterCall)
+    override fun toString() = "delegated $valueGetterCall"
+}
+
 internal object KcLintRead : KaVariableAccessCall.Kind.Read, KaSimpleVariableAccess.Read
 
 internal class KcLintWrite(override val value: KtExpression?) : KaVariableAccessCall.Kind.Write, KaSimpleVariableAccess.Write

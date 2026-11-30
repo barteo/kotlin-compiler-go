@@ -95,7 +95,7 @@ stubbed=(
 	annotations.KaAnnotation projectStructure.KaSourceModule projectStructure.KaLibraryModule
 	symbols.pointers.KaSymbolPointer
 	symbols.KaLocalVariableSymbol symbols.KaAnonymousFunctionSymbol
-	resolution.KaSimpleFunctionCall resolution.KaSimpleVariableAccessCall resolution.KaPartiallyAppliedSymbol
+	resolution.KaSimpleFunctionCall resolution.KaDelegatedPropertyCall resolution.KaSimpleVariableAccessCall resolution.KaPartiallyAppliedSymbol
 	resolution.KaSuccessCallInfo resolution.KaErrorCallInfo resolution.KaExplicitReceiverValue resolution.KaImplicitReceiverValue
 	resolution.KaSmartCastedReceiverValue signatures.KaFunctionSignature signatures.KaVariableSignature
 )

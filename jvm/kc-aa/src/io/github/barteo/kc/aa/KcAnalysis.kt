@@ -442,7 +442,7 @@ class KcAnalysis internal constructor(
     fun resolveCall(e: org.jetbrains.kotlin.resolution.KtResolvableCall): org.jetbrains.kotlin.analysis.api.resolution.KaSingleOrMultiCall? =
         (e as? KtElement)?.let(linted::call) as? org.jetbrains.kotlin.analysis.api.resolution.KaSingleOrMultiCall
     fun resolveCall(e: KtPropertyDelegate): org.jetbrains.kotlin.analysis.api.resolution.KaDelegatedPropertyCall? =
-        KcMissing.miss("KaSession.resolveCall(KtPropertyDelegate)", null)
+        if (lint != null) linted.delegatedPropertyCall(e) else KcMissing.miss("KaSession.resolveCall(KtPropertyDelegate)", null)
     fun resolveSymbol(e: KtNameReferenceExpression): KaDeclarationSymbol? = linted.referenced(e) as? KaDeclarationSymbol
     fun resolveSymbol(e: org.jetbrains.kotlin.resolution.KtResolvable): KaSymbol? = linted.resolveSymbol(e)
     fun resolveSymbols(e: org.jetbrains.kotlin.resolution.KtResolvable): Collection<KaSymbol> = when (e) {
