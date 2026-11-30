@@ -377,7 +377,13 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
             is KtCallExpression -> return functionCall(e, s.fact(e)?.call ?: s.fact(e.calleeExpression)?.call)
             is KtSimpleNameExpression -> {
                 val parent = e.parent
-                if (parent is KtCallExpression && parent.calleeExpression == e) return call(parent)
+                if (parent is KtCallExpression && parent.calleeExpression == e) {
+                    // The callee of a value's invocation, block in block(),
+                    // is the value's read, as FIR resolves it: the call is
+                    // the invoke, which the value is the receiver of.
+                    if (invokedValue(parent) == e) s.fact(e)?.let { f -> variableAccess(e, f)?.let { return it } }
+                    return call(parent)
+                }
                 if (parent is KtBinaryExpression && parent.operationReference == e) return call(parent)
                 if (parent is KtUnaryExpression && parent.operationReference == e) return call(parent)
                 val f = s.fact(e) ?: return null
@@ -410,7 +416,20 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
         }
     }
 
+    /** The value call [e] invokes by its name, block in block(), if it is one. */
+    private fun invokedValue(e: KtCallExpression): KtSimpleNameExpression? {
+        val callee = e.calleeExpression as? KtSimpleNameExpression ?: return null
+        return callee.takeIf { (s.fact(e)?.call ?: s.fact(callee)?.call)?.valueInvocation == true }
+    }
+
     private fun receiverValue(e: KtElement, implicit: KcFElem?, passed: KcFType?): KaReceiverValue? {
+        // A value's invoke, block(), is dispatched on the value, its
+        // explicit receiver in FIR, whatever the call's qualifier.
+        (e as? KtCallExpression)?.let(::invokedValue)?.let { v ->
+            if (e.parent !is KtQualifiedExpression || (e.parent as KtQualifiedExpression).selectorExpression != e) {
+                return KcLintExplicitReceiver(v, false, s.type(s.fact(v)?.type ?: passed))
+            }
+        }
         explicitReceiver(e)?.let { (expr, safe) ->
             val f = s.fact(expr)
             val declared = f?.type ?: passed
