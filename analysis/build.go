@@ -1570,12 +1570,12 @@ func (b *builder) builtinMember(m *syntax.Member, x *syntax.Call) *Call {
 		// toString() of a nullable value is the extension Any?.toString().
 		c.Name, c.Extension = "kotlin.toString", true
 		c.Receiver = b.cv.typ(t)
-		c.DeclaredReceiver = &Type{Name: "kotlin.Any", Nullable: true, MarkedNullable: true}
+		c.DeclaredReceiver = &Type{Name: "kotlin.Any", ClassID: "kotlin/Any", Nullable: true, MarkedNullable: true}
 	case ok && m.Name == ext.name:
 		// A function of kotlin.text, an extension of String or
 		// CharSequence the checker builds in.
 		c.Name, c.Extension = "kotlin.text."+m.Name, true
-		c.DeclaredReceiver = &Type{Name: ext.recv}
+		c.DeclaredReceiver = &Type{Name: ext.recv, ClassID: strings.ReplaceAll(ext.recv, ".", "/")}
 	}
 	return c
 }
