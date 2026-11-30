@@ -49,44 +49,45 @@ does. Gradle itself, incremental compilation and tests are left out.
 ## Results
 
 A Linux x86_64 cloud machine (4 CPUs, 15 GB), JDK 21, hyperfine 2.0.0,
-with the commands above, on 19 November 2026, with `kc` at `c81677a`.
+with the commands above, on 30 November 2026, with `kc` at `50a2202`.
 
 Wall time:
 
 | Input | Files | Lines | `kc -j 1` | `kc -j 4` | `kotlinc` cold | `kotlinc` warm | Warm `kotlinc` / `kc -j 1` |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Generated | 500 | 202k | 5.82 s | 4.46 s | 97.9 s | 89.1 s | 15.3x |
-| kotlinpoet | 39 | 8.7k | 290 ms | 210 ms | 15.5 s | 3.03 s | 10.4x |
-| kotlinx-coroutines-core | 169 | 34k | 565 ms | 436 ms | 23.8 s | 5.88 s | 10.4x |
-| Ktor, 3 modules | 236 | 24k | 709 ms | 598 ms | 39.5 s | 5.78 s | 8.2x |
+| Generated | 500 | 202k | 5.42 s | 3.76 s | 86.3 s | 56.0 s | 10.3x |
+| kotlinpoet | 39 | 8.7k | 279 ms | 207 ms | 14.1 s | 2.79 s | 10.0x |
+| kotlinx-coroutines-core | 169 | 34k | 555 ms | 451 ms | 24.0 s | 5.01 s | 9.0x |
+| Ktor, 3 modules | 236 | 24k | 638 ms | 491 ms | 38.2 s | 4.64 s | 7.3x |
 
 Peak memory (resident set size):
 
 | Input | Files | Lines | `kc -j 1` | `kc -j 4` | `kotlinc` cold | Cold `kotlinc` / `kc -j 1` |
 |---|---:|---:|---:|---:|---:|---:|
-| Generated | 500 | 202k | 802 MB | 912 MB | 3.42 GB | 4.3x |
-| kotlinpoet | 39 | 8.7k | 89 MB | 99 MB | 966 MB | 11x |
-| kotlinx-coroutines-core | 169 | 34k | 131 MB | 144 MB | 1.23 GB | 9.4x |
-| Ktor, 3 modules | 236 | 24k | 91 MB | 96 MB | 971 MB | 11x |
+| Generated | 500 | 202k | 890 MB | 970 MB | 3.28 GB | 3.7x |
+| kotlinpoet | 39 | 8.7k | 101 MB | 108 MB | 947 MB | 9.4x |
+| kotlinx-coroutines-core | 169 | 34k | 141 MB | 156 MB | 1.06 GB | 7.5x |
+| Ktor, 3 modules | 236 | 24k | 98 MB | 107 MB | 974 MB | 9.9x |
 
 - `kotlinc` runs with an 8 GB heap limit (`HEAP`). Warm `kotlinc`'s
   memory isn't measured.
-- Since `a009992`, `kc -j 1` took 10% less time on kotlinpoet and
-  coroutines, and 2% less on the generated project and Ktor. Two changes
-  made it, each timed against its parent in one session: a filter of the
-  class path's names rules out absent classes without building their
-  names (5–8% on kotlinpoet, coroutines and the generated project, 2% on
-  Ktor), and the constant pool finds entries by the indexes they hold
-  instead of by concatenated strings (2–4%). The generated project's
-  `kc` time moved less here than in those one-session timings, within
-  the variation between sessions.
-- Against the run at `a009992`, warm `kotlinc` was 5% slower on
-  coroutines, 1% slower on Ktor and 4% faster on kotlinpoet. At that
-  run's times kotlinpoet would be 10.9x, coroutines 9.9x and Ktor 8.1x:
-  coroutines is at about 10x, and Ktor is still below it.
+- Against the run at `c81677a` (19 November), `kc -j 1` took 10% less
+  time on Ktor, 7% less on the generated project, 4% less on kotlinpoet
+  and 2% less on coroutines; `kc -j 4` took 18% less on Ktor and 16% less
+  on the generated project. The Ktor changes since (#246, #251) walk the
+  files for opt-in errors in parallel, skip the warning-only passes under
+  `-nowarn`, and read class files and the standard library's metadata
+  with fewer copies.
+- Warm `kotlinc` was faster in this session than in the last: 20% on
+  Ktor, 15% on coroutines and 8% on kotlinpoet, while cold `kotlinc`
+  moved by under 10%. So the ratios fell although `kc` got faster: at the
+  last run's warm times Ktor would be 9.1x, coroutines 10.6x and
+  kotlinpoet 10.9x. Ktor is still the furthest from 10x: there it would
+  take `kc -j 1` at 464 ms, 27% less than now.
+- Peak memory grew by 7–13% on the libraries since `c81677a`, and 11% on
+  the generated project; which change grew it isn't measured yet.
 - Warm `kotlinc` doesn't settle at 500 files on this machine: its four
-  runs took 87–102 s, against a median of 77.5 s in the run before
-  (13.3x at that time). The generated row is the least certain.
+  runs took 85, 68, 56 and 52 s. The generated row is the least certain.
 - Times vary by 10–20% between sessions, for both compilers, and more
   on a busy cloud machine. To measure a change to `kc`, time both builds
   in one session.
