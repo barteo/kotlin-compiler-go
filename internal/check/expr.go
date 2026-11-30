@@ -988,7 +988,7 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 		}
 		xt := c.safeUnit(x.X, c.value(x.X, xw)) // x?.f() ?: y for a Unit f
 		c.elvisCall = nil
-		if xw.K == types.Invalid && sink == nil && c.cannotInferSince(n) && retryableCall(x.X) {
+		if xw.K == types.Invalid && sink == nil && c.cannotInferSince(n) && (retryableCall(x.X) || retryableIndex(x.X)) {
 			// Nothing gives the left call's variables, but K2's K is fixed
 			// from the right side first, and the call's result is below it:
 			// V of fun <V : A> test(): V? is Nothing in test() ?: error("").
@@ -1022,6 +1022,16 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 			if cls := c.peekClass(x.Y); cls != nil && yw.K == types.Class && yw.C != cls {
 				if sup, ok := c.asSuper(yw, cls); ok {
 					yw = sup
+				} else {
+					// Or the nearest supertype of both classes: x ?:
+					// emptySet() for a List<Int>? x expects a
+					// Collection<Int>, which infers emptySet's T.
+					for _, s := range c.supertypes(types.ClassType(cls))[1:] {
+						if sup, ok := c.asSuper(yw, s.C); ok && s.C.Name != "kotlin/Any" {
+							yw = sup
+							break
+						}
+					}
 				}
 			}
 			// The left's type is a hint, not a type expected of the

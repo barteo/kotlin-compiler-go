@@ -1,6 +1,7 @@
 package check
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
@@ -92,6 +93,21 @@ func retryableCall(e syntax.Expr) bool {
 		return simpleExpr(f.X) || retryableCall(f.X)
 	}
 	return false
+}
+
+// retryableIndex reports whether e is an index of a simple receiver
+// with simple arguments, as c["key"], whose generic get may be checked
+// again with an expected type: T of operator fun <T> get(key: String):
+// List<T>? is the right side's in c["key"] ?: emptyList<Int>().
+func retryableIndex(e syntax.Expr) bool {
+	x, ok := e.(*syntax.Index)
+	return ok && simpleExpr(x.X) && !slices.ContainsFunc(x.Args, func(a syntax.Expr) bool {
+		switch a.(type) {
+		case *syntax.StringLit, *syntax.IntLit, *syntax.CharLit, *syntax.BoolLit:
+			return false
+		}
+		return !simpleExpr(a)
+	})
 }
 
 // elvisRight checks y, the right side of x ?: y, expecting want: the
