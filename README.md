@@ -187,12 +187,14 @@ Arguments can be files or directories. Flags:
 compiles: each line of stdin is one compile's arguments as a JSON array,
 answered on stdout with its exit code and output. It keeps the JDK's
 index and the classes it read from jars for the compiles after, which
-is most of a small compile's work. A module whose class path has its
-build's earlier modules' class directories after the jars reads those
-directories on their own over the kept jars. The conformance tests use
-it ([Conformance](docs/conformance.md#long-lived-kc)), and on Ktor's
-three modules it takes 40% less time than a process per module
-([Benchmark](docs/benchmark.md#warm-kc)).
+is most of a small compile's work. The build's own outputs on a
+module's class path, its earlier modules' class directories after the
+jars and the entries `-build-cp` names, are read anew for each compile
+over the kept jars. `kc -serve -libraries N` keeps N class paths (4 by
+default). The conformance tests use it
+([Conformance](docs/conformance.md#long-lived-kc)), as does the Gradle
+init script below, and on Ktor's three modules it takes 40% less time
+than a process per module ([Benchmark](docs/benchmark.md#warm-kc)).
 
 ### Use it in a Gradle build
 
@@ -201,6 +203,8 @@ There is no Gradle plugin. [tools/gradle/use-kc.init.gradle.kts](tools/gradle/us
 ```sh
 KC=$PWD/bin/kc ./gradlew assembleDebug --init-script /path/to/kotlin-compiler-go/tools/gradle/use-kc.init.gradle.kts
 ```
+
+The tasks compile on `kc -serve` processes that the Gradle daemon keeps for its later tasks and builds, as it keeps `kotlinc` warm in the Kotlin daemon. A server keeps the JDK's index and what it read of each module's libraries for that module's next compile, and reads the build's own outputs on the class path, the jars and directories under the root project's directory, anew each time. A task goes to the server that compiled it last if that one is free, and a new server starts when all are busy, so there are as many as the build ran tasks at once, each of about 200 MB for Ktor's modules. A server that fails, or that runs a `kc` binary since replaced, is replaced, and a task whose server didn't answer runs `kc` as a process of its own. On Ktor's three modules the compile tasks take 424 ms this way, against 804 ms with a process per task and 6.4 s with warm `kotlinc` ([Benchmark](docs/benchmark.md#in-gradle)). `KC_SERVE=0` runs a process per task.
 
 If `kc` fails on a module, `kotlinc` compiles that module and the build log says so. A module that uses a compiler plugin `kc` doesn't apply, such as one that generates code the program needs, is also left to `kotlinc`, with a warning that names the plugin. `kc` compiles whole modules, so the tasks are not incremental. A new `kc` binary recompiles every module, and a build without the init script recompiles with `kotlinc`.
 
@@ -213,6 +217,8 @@ If `kc` fails on a module, `kotlinc` compiles that module and the build log says
 | `KC_KSP` | the directory of kc's KSP backend, which also runs the KSP tasks on kc (below) |
 | `KC_IGNORE_PLUGINS` | comma-separated compiler plugins, as `artifact` or `group:artifact`, that `kc` may leave out because the program works without them (default: `compose-stability-compiler`) |
 | `KC_JDK_HOME` | the JDK to compile against, in place of the task's Java toolchain |
+| `KC_SERVE` | `0`: each task runs `kc` as a process of its own instead of on the daemon's `kc -serve` processes |
+| `KC_SERVE_LIBRARIES` | how many modules' class paths a server keeps (default 16) |
 
 `KC_VARIANTS` keeps `kc` out of the variants it doesn't list, so the init script can stay on for every build of a project while a release build is compiled by `kotlinc` alone:
 

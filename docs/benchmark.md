@@ -13,6 +13,7 @@ libraries. Earlier runs are in this file's git history.
 | `bench/ktor-time.sh` | Ktor 3.6.0: `ktor-io`, `ktor-utils`, `ktor-http` | `time-ktor.md` |
 | `bench/profile.sh [N]` | generated project, profiling `kotlinc` | `phases-N.md` |
 | `bench/serve.py RUNNER [JOBS]` | a library script's `kc` commands, on `kc -serve` | stdout ([Warm kc](#warm-kc)) |
+| `bench/ktor-gradle.sh [ROUNDS]` | Ktor's three modules, built by Gradle | `gradle-ktor.md` ([In Gradle](#in-gradle)) |
 
 ```sh
 bench/run.sh                                                  # 200 files, about 1 minute
@@ -133,6 +134,40 @@ module directories as a layer over the kept jars:
 - Warm `kotlinc`'s 4.75 s is from the table above. The ratios are of
   the medians; the first round, before the server is warm, isn't in
   them.
+
+## In Gradle
+
+`bench/ktor-gradle.sh` builds the same three Ktor modules with Gradle
+8.14, as a Kotlin Multiplatform build of their JVM target with Ktor's
+settings, and rebuilds them (`--rerun-tasks`) in one warm Gradle daemon:
+with `kotlinc`, in the warm Kotlin daemon, and with `kc` through
+[the init script](../README.md#use-it-in-a-gradle-build), as a process
+per task (`KC_SERVE=0`) and on the `kc -serve` processes the daemon
+keeps. In
+[gradle-ktor.md](../bench/results/gradle-ktor.md), 20 rounds, at
+`743eadf`, on the machine above:
+
+| Compiler | The 3 compile tasks | vs `kotlinc` | Whole build |
+|:---|---:|---:|---:|
+| `kotlinc` | 6,352 ms | 1.0x | 7,329 ms |
+| `kc`, a process per task | 804 ms | 7.9x | 1,750 ms |
+| `kc -serve` | 424 ms | 15.0x | 1,376 ms |
+
+- The compile tasks are timed in the daemon, from the start of each to
+  its end, so they include Gradle's work for the task (fingerprinting
+  its inputs) and the init script's. Warm `kotlinc` takes 1.6 s more
+  here than in `bench/warm`, which runs it without Gradle.
+- Gradle passes each module the earlier modules as jars, before the
+  libraries, and rebuilds them every build. The init script names
+  them in `-build-cp`, so a server keys each module's class path on
+  its libraries alone and reads the jars of `ktor-io` and `ktor-utils`
+  anew over them. The modules' libraries differ (`ktor-utils` adds
+  kotlinx.serialization and SLF4J), so each module has a class path of
+  its own on the server, which stays warm for its next build.
+- The whole build is the `gradle` command, with about 0.9 s of
+  configuration, jar tasks and client start-up that `kc` doesn't
+  change.
+- The output is the same as a process per task's, byte for byte.
 
 ## Where kotlinc's time goes
 
