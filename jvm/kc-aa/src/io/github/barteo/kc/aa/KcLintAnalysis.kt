@@ -16,6 +16,7 @@ import org.jetbrains.kotlin.analysis.api.symbols.*
 import org.jetbrains.kotlin.analysis.api.symbols.markers.KaDeclarationContainerSymbol
 import org.jetbrains.kotlin.analysis.api.types.KaClassType
 import org.jetbrains.kotlin.analysis.api.types.KaType
+import org.jetbrains.kotlin.analysis.api.types.KaTypeArgumentWithVariance
 import org.jetbrains.kotlin.lexer.KtTokens
 import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.FqName
@@ -35,6 +36,7 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
     // Expressions.
 
     fun expressionType(e: KtExpression): KaType? {
+        classLiteralReceiverType(e)?.let { return it }
         val target = when (e) {
             is KtParenthesizedExpression -> return e.expression?.let(::expressionType)
             is KtLabeledExpression -> return e.baseExpression?.let(::expressionType)
@@ -61,6 +63,27 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
         // parameter.
         if (f.flowNonNull && t.parameter) return KcDefinitelyNotNullType(round, s.type(t))
         return s.type(t, nonNull = f.flowNonNull)
+    }
+
+    /**
+     * The type of a class literal's receiver, java.util.ArrayList in
+     * java.util.ArrayList::class: the class it names, as FIR types the
+     * qualifier. The facts give the receiver no type.
+     */
+    private fun classLiteralReceiverType(e: KtExpression): KaType? {
+        val literal = e.parent as? KtClassLiteralExpression ?: return null
+        if (literal.receiverExpression != e) return null
+        val name = when (e) {
+            is KtDotQualifiedExpression -> e.selectorExpression as? KtSimpleNameExpression
+            is KtSimpleNameExpression -> e
+            else -> null
+        }
+        (name?.let(::resolveReference) as? KaClassSymbol)?.let { return defaultType(it) }
+        // Else the class of the literal's KClass<T>.
+        val t = s.fact(literal)?.type?.let { s.type(it) } as? KaClassType ?: return null
+        return (t.typeArguments.singleOrNull() as? KaTypeArgumentWithVariance)?.type?.let { arg ->
+            (arg as? KaClassType)?.symbol?.let(::defaultType)
+        }
     }
 
     /** Whether [b] is the value of the construct it is the body of: a try, a catch, a finally, an if's branch, a when's entry. */
