@@ -209,9 +209,9 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 
 | Error | Count |
 |:---|---:|
-| `UNRESOLVED_REFERENCE` | 79 |
+| `UNRESOLVED_REFERENCE` | 73 |
 | `ARGUMENT_TYPE_MISMATCH` | 41 |
-| `CANNOT_INFER_PARAMETER_TYPE` | 35 |
+| `CANNOT_INFER_PARAMETER_TYPE` | 39 |
 | `ABSTRACT_MEMBER_NOT_IMPLEMENTED` | 19 |
 | `INITIALIZER_TYPE_MISMATCH` | 13 |
 | `OVERLOAD_RESOLUTION_AMBIGUITY` | 9 |
@@ -220,9 +220,7 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 8 |
 | `CONDITION_TYPE_MISMATCH` | 6 |
 | `RETURN_TYPE_MISMATCH` | 6 |
-| `TOO_MANY_ARGUMENTS` | 6 |
 | `CANNOT_INFER_VALUE_PARAMETER_TYPE` | 5 |
-| `FUNCTION_CALL_EXPECTED` | 5 |
 | `MEMBER_PROJECTED_OUT` | 5 |
 | `VAL_REASSIGNMENT` | 5 |
 | `BREAK_OR_CONTINUE_JUMPS_ACROSS_FUNCTION_BOUNDARY` | 4 |
@@ -239,7 +237,9 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | `INFIX_MODIFIER_REQUIRED` | 3 |
 | `SYNTAX` | 3 |
 | `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` | 3 |
-| *42 more* | |
+| `UNDERSCORE_USAGE_WITHOUT_BACKTICKS` | 3 |
+| `there'_'B.Bn'` | 3 |
+| *40 more* | |
 
 ## Unsupported features
 

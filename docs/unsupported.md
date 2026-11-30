@@ -314,8 +314,9 @@ own tests.
   constraint system that the builder's call shares with the calls in
   the lambda and with the builders around and in it. A call that
   mentions the variables is postponed as K2's is, a variable is fixed on
-  demand, for a member of a value of its type or a type written without
-  its arguments in an `is` or `as`, only from the proper constraints it
+  demand, for a member or a bound callable reference (`v::member`) of a
+  value of its type or a type written without its arguments in an `is`
+  or `as`, only from the proper constraints it
   has at that statement, and the errors of this check are the lambda's:
   a member of a value whose variable can't be fixed yet is unresolved,
   whatever the statements after it infer, and doesn't keep the
@@ -345,6 +346,10 @@ own tests.
     the positions of K2's "cannot infer"
     on a parameter or a type argument (`CANNOT_INFER_PARAMETER_TYPE`)
     in a lambda with errors are kc's own.
+  - A bound reference to a generic member, `val f = v::genericFun`
+    followed by `f(x)`, is `CANNOT_INFER_PARAMETER_TYPE`, where K2
+    leaves the reference's variables to the builder's system and infers
+    them from the later call.
   - A fork of the constraint system over a builder's variables waits
     for its lambda's constraints. A call's variable that captures an
     `out` projection of a builder's variable is reported as uninferred,
