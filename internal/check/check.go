@@ -225,6 +225,12 @@ type Checker struct {
 	// wrongRecvCall is the call being resolved whose function wrongReceiver
 	// may report, for the type parameters it leaves uninferred.
 	wrongRecvCall *syntax.Call
+	// wrongRecvRet is the type of the call or read wrongReceiver last
+	// reported, if it reported one function, whose return type doesn't
+	// depend on its own type parameters: K2 gives the call that type
+	// despite the receiver, and checks what uses it. InvalidType
+	// otherwise.
+	wrongRecvRet types.Type
 	// inferring is the symbol of the innermost declaration whose omitted
 	// type the checker is inferring, a *types.FunSym or *types.VarSym.
 	inferring any

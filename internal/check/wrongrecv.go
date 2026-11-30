@@ -110,10 +110,14 @@ func (c *Checker) wrongReceiver1(p syntax.Pos, name string, bare bool, cands fun
 		return false
 	}
 	fs := cands(name)
+	c.wrongRecvRet = types.InvalidType
 	switch len(fs) {
 	case 0:
 		return false
 	case 1:
+		if f := fs[0]; !f.Ret.Has(func(u types.Type) bool { return u.IsParam() && slices.Contains(f.TypeParams, u.Param()) }) {
+			c.wrongRecvRet = f.Ret
+		}
 		c.errorf(p, "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "unresolved reference: %s, which needs a receiver of type %s", name, fs[0].Recv)
 	default:
 		c.errorf(p, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes the receiver", len(fs), name)
