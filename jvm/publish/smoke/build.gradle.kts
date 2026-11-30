@@ -5,7 +5,9 @@
 //   gradle -p jvm/publish/smoke run        in a JVM of its own, without -Dkc.lib or LD_PRELOAD
 //   gradle -p jvm/publish/smoke daemon     in the Gradle daemon, as a worker without isolation,
 //                                          three times: twice in one class loader and once in
-//                                          a new one, which shares the library the first loaded
+//                                          a new one, which shares the library the first loaded;
+//                                          then three sessions at once, the first in another new
+//                                          one, as a build's concurrent detekt tasks open theirs
 //
 //   -Pkc.version=V   the version (default: jvm/kc-aa/build/publish/version.txt)
 //   -Pkc.repo=DIR    resolve kc's artifacts from DIR instead of mavenLocal (settings.gradle.kts)
@@ -84,6 +86,8 @@ tasks.named<JavaExec>("run") {
 interface SmokeParameters : WorkParameters {
     val classpath: ConfigurableFileCollection
     val args: ListProperty<String>
+    /** SmokeKt's function to call: smoke, or smokeConcurrently. */
+    val entry: Property<String>
 }
 
 object Loaders {
@@ -103,7 +107,7 @@ abstract class SmokeWork : WorkAction<SmokeParameters> {
         val previous = Thread.currentThread().contextClassLoader
         Thread.currentThread().contextClassLoader = loader
         try {
-            val result = Class.forName("SmokeKt", true, loader).getMethod("smoke", Array<String>::class.java)
+            val result = Class.forName("SmokeKt", true, loader).getMethod(parameters.entry.get(), Array<String>::class.java)
                 .invoke(null, parameters.args.get().toTypedArray()) as IntArray
             check(result[0] > 0 && result[1] > 0) { "FAIL: ${result.toList()}" }
         } finally {
@@ -116,9 +120,11 @@ abstract class SmokeInDaemon : DefaultTask() {
     @get:Inject abstract val workers: WorkerExecutor
     @get:Classpath abstract val classpath: ConfigurableFileCollection
     @get:Input abstract val smokeArgs: ListProperty<String>
+    @get:Input abstract val entry: Property<String>
 
     init {
         outputs.upToDateWhen { false }
+        entry.convention("smoke")
     }
 
     @TaskAction
@@ -126,6 +132,7 @@ abstract class SmokeInDaemon : DefaultTask() {
         workers.noIsolation().submit(SmokeWork::class.java) {
             classpath.from(this@SmokeInDaemon.classpath)
             args.set(smokeArgs)
+            entry.set(this@SmokeInDaemon.entry)
         }
     }
 }
@@ -148,6 +155,15 @@ val daemon3 by tasks.registering(SmokeInDaemon::class) {
     smokeArgs.set(fixtureArgs)
     doFirst { extraDir.get().asFile.mkdirs() }
 }
+val concurrentDir = layout.buildDirectory.dir("concurrent")
+val daemon4 by tasks.registering(SmokeInDaemon::class) {
+    mustRunAfter(daemon3)
+    // A class loader of its own, whose IntelliJ application the three sessions are the first to use.
+    classpath.from(sourceSets.main.map { it.runtimeClasspath }, concurrentDir)
+    smokeArgs.set(fixtureArgs)
+    entry.set("smokeConcurrently")
+    doFirst { concurrentDir.get().asFile.mkdirs() }
+}
 tasks.register("daemon") {
-    dependsOn(daemon1, daemon2, daemon3)
+    dependsOn(daemon1, daemon2, daemon3, daemon4)
 }
