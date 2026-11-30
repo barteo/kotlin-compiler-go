@@ -433,6 +433,7 @@ class KcAnalysis internal constructor(
         return c?.valueArgumentMapping?.get(e)?.returnType
     }
     fun isUsedAsExpression(e: KtExpression): Boolean = linted.isUsedAsExpression(e)
+    fun computeMissingCases(e: KtWhenExpression): List<org.jetbrains.kotlin.diagnostics.WhenMissingCase> = linted.missingCases(e)
 
     // KaResolver
     fun resolveToCall(e: KtElement): org.jetbrains.kotlin.analysis.api.resolution.KaCallInfo? = linted.resolveToCall(e)
