@@ -53,6 +53,9 @@ func classFQ(c *types.ClassSym) string {
 	if c == nil {
 		return ""
 	}
+	if id, ok := companionClassID(c.Name); ok {
+		return strings.ReplaceAll(id, "/", ".")
+	}
 	c.Ensure()
 	if c.KotlinName != "" {
 		return strings.ReplaceAll(c.KotlinName, "/", ".")
@@ -71,6 +74,9 @@ func classID(c *types.ClassSym) string {
 	if c == nil {
 		return ""
 	}
+	if id, ok := companionClassID(c.Name); ok {
+		return id
+	}
 	c.Ensure()
 	if c.KotlinName != "" {
 		return c.KotlinName
@@ -81,6 +87,30 @@ func classID(c *types.ClassSym) string {
 	}
 	i := strings.LastIndexByte(c.Name, '/')
 	return c.Name[:i+1] + strings.ReplaceAll(c.Name[i+1:], "$", ".")
+}
+
+// builtinCompanionTypes are the built-in types whose companion objects
+// are JVM classes of kotlin.jvm.internal: Int.Companion is
+// IntCompanionObject.
+var builtinCompanionTypes = map[string]bool{
+	"Int": true, "Long": true, "Short": true, "Byte": true, "Char": true,
+	"Float": true, "Double": true, "Boolean": true, "String": true, "Enum": true,
+}
+
+// companionClassID returns the Kotlin class id of the companion object
+// whose JVM class is the internal name, kotlin/Int.Companion for
+// kotlin/jvm/internal/IntCompanionObject, as the checker resolves
+// Int.Companion and Int.MAX_VALUE's receiver.
+func companionClassID(name string) (string, bool) {
+	t, ok := strings.CutPrefix(name, "kotlin/jvm/internal/")
+	if !ok {
+		return "", false
+	}
+	t, ok = strings.CutSuffix(t, "CompanionObject")
+	if !ok || !builtinCompanionTypes[t] {
+		return "", false
+	}
+	return "kotlin/" + t + ".Companion", true
 }
 
 // fqClassID returns the class id of a top-level class named by the

@@ -386,10 +386,17 @@ internal class KcLint(
     companion object {
         /** The class id of a JVM binary name, a/b/C$D. */
         fun binaryClassId(name: String): ClassId {
+            // The JVM class of a built-in type's companion, kotlin/jvm/internal/IntCompanionObject: kotlin/Int.Companion.
+            name.removePrefix("kotlin/jvm/internal/").removeSuffix("CompanionObject").takeIf { it in BUILTIN_COMPANION_TYPES && name.endsWith("CompanionObject") }?.let {
+                return ClassId(FqName("kotlin"), FqName("$it.Companion"), false)
+            }
             val i = name.lastIndexOf('/')
             val pkg = if (i < 0) "" else name.substring(0, i).replace('/', '.')
             return ClassId(FqName(pkg), FqName(name.substring(i + 1).replace('$', '.')), false)
         }
+
+        /** The built-in types whose companion objects are JVM classes of kotlin.jvm.internal, as kc's facts name them. */
+        private val BUILTIN_COMPANION_TYPES = setOf("Int", "Long", "Short", "Byte", "Char", "Float", "Double", "Boolean", "String", "Enum")
 
         /** The class id of a dotted fully qualified name, as the conventions of class names split it. */
         fun fqClassId(fq: String): ClassId {

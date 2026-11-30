@@ -809,7 +809,10 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
             val next = (parent?.takeIf { it.receiverExpression == e }?.selectorExpression as? KtSimpleNameExpression)
                 ?.let { s.fact(it) }?.let { s.sym(it.symbol) }?.takeIf { it.kind == KcFSym.CLASS }
                 ?.let { s.symbol(it) as? KaClassLikeSymbol }
-            (next?.let(::containingDeclaration) as? KaClassLikeSymbol)?.takeIf { it.name == e.getReferencedNameAsName() }?.let { return it }
+            // A library class's outer class, kotlin.Int of Int.Companion, by its class id.
+            val outer = next?.let(::containingDeclaration) as? KaClassLikeSymbol
+                ?: next?.classId?.outerClassId?.let { round.classes[it] ?: round.libraryClass(it) }
+            (outer as? KaClassLikeSymbol)?.takeIf { it.name == e.getReferencedNameAsName() }?.let { return it }
             simpleClassName(e.containingKtFile, e.getReferencedName())?.let { return it }
         }
         val fq = FqName.fromSegments(names)
