@@ -903,10 +903,13 @@ func (c *Checker) takeTypes(fs []*types.FunSym, x *syntax.Call, ts []types.Type)
 // peekClass returns the class of the value of a call of a top-level
 // function, without checking it, if every function the name may call
 // returns that class: listOf(m) is a List, whatever its element type, so
-// it can't be a Module. It returns nil for other expressions.
+// it can't be a Module; listOf(::A, ::B) of callable references too, so
+// RuleSet(id, listOf(::A)) is a companion's invoke(id, List), not the
+// constructor RuleSet(id, Map). It returns nil for other expressions,
+// and calls with lambdas.
 func (c *Checker) peekClass(a syntax.Expr) *types.ClassSym {
 	x, ok := a.(*syntax.Call)
-	if !ok || hasLambda(x.Args) {
+	if !ok || slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { l, ok := a.(*syntax.Lambda); return ok && l.Ref == nil }) {
 		return nil
 	}
 	fn, ok := x.Fun.(*syntax.Ident)
