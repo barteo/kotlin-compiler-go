@@ -387,6 +387,25 @@ func (c *Checker) recvCall(x *syntax.Call, id *syntax.Ident) bool {
 	return false
 }
 
+// namedRecvCall rewrites an unqualified call f(args) that no function
+// takes to a call on the innermost implicit receiver with a function f,
+// whatever its parameters: as K2 ranks a candidate that fails by its
+// arguments above one whose receiver doesn't fit, fn("") in
+// "".apply { } for an A.fn(b: Int) in an extension of A is A's fn, an
+// argument's mismatch. It reports false if no receiver has one.
+func (c *Checker) namedRecvCall(x *syntax.Call, id *syntax.Ident) bool {
+	for i := len(c.recvs) - 1; i >= 0; i-- {
+		r := &c.recvs[i]
+		if c.hasNamedFun(c.scope.narrowed(r.sym), id.Name) {
+			m := &syntax.Member{X: recvThis(r, id.P), Name: id.Name}
+			m.P = id.P
+			c.rewriteFun(x, m)
+			return true
+		}
+	}
+	return false
+}
+
 // explicitRecvFits reports whether a receiver of type t may take call x
 // with explicit type arguments: false only if all the functions it may
 // take are extensions whose receiver's type, with those arguments,
@@ -981,6 +1000,9 @@ func builtinRefParams(t types.Type, name string) ([]types.Type, bool) {
 	return nil, false // the numbers' operators are overloaded
 }
 
+// numberOnlyOp are the operator functions numbers have and Char doesn't.
+var numberOnlyOp = map[string]bool{"unaryPlus": true, "unaryMinus": true, "times": true, "div": true, "rem": true, "mod": true}
+
 // builtinFun reports whether a builtin type has a builtin member function
 // (see builtinMember) with a name that takes n arguments.
 func builtinFun(t types.Type, name string, n int) bool {
@@ -998,7 +1020,7 @@ func builtinFun(t types.Type, name string, n int) bool {
 		if _, _, ok := conversion(name); ok {
 			return n == 0
 		}
-		if k, ok := types.OperatorFuns[name]; ok {
+		if k, ok := types.OperatorFuns[name]; ok && (t != types.CharType || !numberOnlyOp[name]) {
 			return k == n
 		}
 		if (t == types.IntType || t == types.LongType) && types.BitwiseOps[name] {

@@ -496,6 +496,8 @@ func (c *Checker) lookupVar(name string) (*types.VarSym, types.Type, bool, bool)
 		if t != sym.Type && isVar(sym) && !c.varStable(sym, t) {
 			c.lastUnstable, _ = c.unstableNarrowing(sym)
 			t = sym.Type // a lambda may assign it
+		} else if t == sym.Type && isVar(sym) {
+			c.lastUnstable = c.scope.narrowedUnstable(sym)
 		}
 		return sym, t, needsCast(sym.Type, t), true
 	}
@@ -649,6 +651,11 @@ func (c *Checker) unary(x *syntax.Unary, want types.Type) types.Type {
 		if !builtinOperand(t) || c.unaryExt(x, t) {
 			return c.unaryOp(x, t, want)
 		}
+		if t.K != types.Invalid && t.K != types.Nothing && !t.NonNull().IsNumeric() {
+			// As K2, the operator function of a type without it, which
+			// is unresolved: -"a", or -s for a String? s.
+			return c.unaryOp(x, t, want)
+		}
 		if t.K != types.Invalid && !t.IsNumeric() {
 			c.errorf(x.P, "UNSAFE_CALL", "operator '%s' cannot be applied to %s", x.Op, t)
 			return types.InvalidType
@@ -658,8 +665,19 @@ func (c *Checker) unary(x *syntax.Unary, want types.Type) types.Type {
 		}
 		return t
 	case syntax.NOT:
-		if t := c.fixedStub(c.value(x.X, types.BoolType)); !builtinOperand(t) || c.unaryExt(x, t.Flex()) {
+		t := c.fixedStub(c.value(x.X, types.BoolType))
+		if !builtinOperand(t) || c.unaryExt(x, t.Flex()) {
 			return c.unaryOp(x, t.Flex(), want)
+		}
+		switch f := t.Flex(); {
+		case f.K == types.Invalid || f.K == types.Nothing || f == types.BoolType:
+		case f.NonNull() == types.BoolType:
+			c.errorf(x.P, "UNSAFE_CALL", "only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type %s", f)
+			return types.BoolType
+		default:
+			// As K2, !x of a type other than Boolean is its unresolved
+			// not(): !1, or !s for a String? s.
+			return c.unaryOp(x, f, want)
 		}
 		c.wantBool(x.X)
 		return types.BoolType
@@ -1280,6 +1298,34 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 			x.OpType = types.NothingType
 			return types.NothingType
 		}
+		if !ok && (xt.IsNumeric() || xt == types.CharType) && types.MayBeNull(yt) && !c.unstableCast(x.Y) {
+			if op, t, ok := arith(x.Op, xt, yt.NonNull()); ok {
+				// As K2, the operator that takes the non-null number,
+				// which fails only by its nullability, is the one whose
+				// mismatch is reported: plus(Int) of 1 + n for an Int? n.
+				c.assignableExpr(yt, yt.NonNull(), x.Y, syntax.StartPos(x.Y), "ARGUMENT_TYPE_MISMATCH")
+				x.OpType = op
+				return t
+			}
+		}
+		if !ok && xt == types.CharType && (x.Op == syntax.PLUS || x.Op == syntax.MINUS) {
+			// Char's plus(Int) and the standard library's plus(String),
+			// or its minus(Char) and minus(Int): 'a' + 'b'.
+			c.errorf(x.P, "NONE_APPLICABLE", "none of the following candidates is applicable: operator '%s' of Char for %s", x.Op, yt)
+			return types.InvalidType
+		}
+		if !ok && !builtinNullable(xt) {
+			// As K2, the operator function, of a type without it or
+			// for another argument: true + 1 is unresolved, 1 - "1"
+			// none of Int's minus. Its type is an error's.
+			x.Y = checked(x.Y, yt)
+			n := len(c.errs)
+			t := c.binaryOp(x, xt, want)
+			if len(c.errs) > n {
+				return types.InvalidType
+			}
+			return t
+		}
 		if !ok {
 			c.errorf(x.P, "UNSAFE_OPERATOR_CALL", "operator '%s' cannot be applied to %s and %s", x.Op, xt, yt)
 			return types.InvalidType
@@ -1303,6 +1349,8 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 			// than its own compareTo takes: Int.compareTo(Char).
 			x.Y = checked(x.Y, yt)
 			return c.binaryOp(x, xt, want)
+		case !builtinNullable(xt):
+			c.compareMismatch(x, xt.Flex(), yt)
 		default:
 			c.errorf(x.P, "UNSAFE_OPERATOR_CALL", "operator '%s' cannot be applied to %s and %s", x.Op, xt, yt)
 		}
@@ -1983,6 +2031,9 @@ func (c *Checker) namedOnNonNull(t types.Type, name string) bool {
 // builtinNamed reports whether builtin type t, as Int or String, has a
 // member or extension name.
 func (c *Checker) builtinNamed(t types.Type, name string) bool {
+	if name == "compareTo" {
+		return true // all of them are Comparable
+	}
 	for n := range 4 {
 		if builtinFun(t, name, n) {
 			return true
@@ -2846,6 +2897,9 @@ func (c *Checker) callReceiver(fn *syntax.Member, call *syntax.Call, want types.
 			fn.X = checked(fn.X, w)
 			return w, nil, true
 		}
+		if w, ok := c.shadowCastImpossible(fn, t); ok && !c.namedOnNonNull(t, fn.Name) {
+			return w, nil, true
+		}
 		if c.namedOnNonNull(t, fn.Name) && c.shadowImpossible(fn.X) {
 			return t, nil, false
 		}
@@ -2854,10 +2908,10 @@ func (c *Checker) callReceiver(fn *syntax.Member, call *syntax.Call, want types.
 			// of a String? s, for an Int.foo().
 			return t, nil, false
 		}
-		if !c.namedOnNonNull(t, fn.Name) {
+		if nn := t.NonNull(); !c.namedOnNonNull(t, fn.Name) || call != nil && (nn.IsPrimitive() || nn == types.StringType) && !c.builtinNamed(nn, fn.Name) {
 			// kotlinc reports the unsafe call of a function it resolves
 			// on the non-null receiver, and an unresolved one otherwise:
-			// x.inc() of an Any? x.
+			// x.inc() of an Any? x, -s of a String? s.
 			if !c.wrongReceiver(fn.P, fn.Name, false) {
 				c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 			}
@@ -2889,15 +2943,42 @@ func (c *Checker) callReceiver(fn *syntax.Member, call *syntax.Call, want types.
 			fn.X = checked(fn.X, w)
 			return w, nil, true
 		}
-		if k, ok := c.shadowKeyOf(fn.X); ok && k.t.K == types.Class && !types.MayBeNull(k.t) && k.t != t && c.hasNamed(k.t, fn.Name) {
-			// A smart cast of a property that isn't stable, which K2
-			// reports (see shadowKeyOf).
-			c.errorf(fn.X.Pos(), "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is a property that can change", k.t, k.sym.Name)
-			fn.X = checked(fn.X, k.t)
-			return k.t, nil, true
+		if w, ok := c.shadowCastImpossible(fn, t); ok {
+			return w, nil, true
 		}
 	}
 	return t.NonNull(), nil, true
+}
+
+// shadowCastImpossible reports SMARTCAST_IMPOSSIBLE for the receiver of
+// fn, of type t, a property that isn't stable (see shadowKeyOf), if its
+// smart cast's type has fn's name and t hasn't: x.inc() after x is Int
+// of a local delegated val x: Any?, or ctx.doJob(2) of an open val ctx.
+// It returns the type of the smart cast, which the call resolves on.
+func (c *Checker) shadowCastImpossible(fn *syntax.Member, t types.Type) (types.Type, bool) {
+	k, ok := c.shadowKeyOf(fn.X)
+	if !ok || types.MayBeNull(k.t) || k.t == t || k.t.K == types.Invalid {
+		return types.Type{}, false
+	}
+	switch n := k.t; {
+	case n.K == types.Class:
+		if !c.hasNamed(n, fn.Name) {
+			return types.Type{}, false
+		}
+	case n.IsPrimitive() || n == types.StringType:
+		if !c.builtinNamed(n, fn.Name) {
+			return types.Type{}, false
+		}
+	default:
+		return types.Type{}, false
+	}
+	why := "a property that can change"
+	if id, ok := fn.X.(*syntax.Ident); ok && id.Sym != nil && id.Sym.Delegate != nil {
+		why = "a delegated property"
+	}
+	c.errorf(fn.X.Pos(), "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is %s", k.t, k.sym.Name, why)
+	fn.X = checked(fn.X, k.t)
+	return k.t, true
 }
 
 // inaccessibleOuters returns the classes around the current one whose
@@ -4040,8 +4121,13 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 		}
 		if c.lookupTypeParam(name) != nil {
 			c.errorf(fn.P, "TYPE_PARAMETER_IS_NOT_AN_EXPRESSION", "type parameter '%s' cannot be used as an expression", name)
-		} else if !c.unseenTop(fn.P, name, true) && !c.wrongReceiver(fn.P, name, true) {
-			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
+		} else if !c.unseenTop(fn.P, name, true) {
+			if c.namedRecvCall(x, fn) {
+				return c.call(x, want, sink)
+			}
+			if !c.wrongReceiver(fn.P, name, true) {
+				c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
+			}
 		}
 		c.args(x, nil)
 		return types.InvalidType
@@ -4171,6 +4257,14 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 			c.args(x, nil)
 			return types.InvalidType
+		}
+		if !ok && !x.Infix && (x.Operator && resolvedUnsafeOp[fn.Name] || !x.Operator && fn.Name != "get" && fn.Name != "set") && len(c.errs) == nerr+1 && c.errs[nerr].Name == "UNSAFE_CALL" && types.MayBeNull(rt) && rt.K != types.Null && c.hasNamedFun(rt.NonNull(), fn.Name) {
+			// As K2, the call resolves on the non-null receiver, whose
+			// errors it reports too: a.f() for an A? a of f(x: Boolean)
+			// is UNSAFE_CALL and NO_VALUE_FOR_PARAMETER.
+			unsafeOperatorName(x, fn.Name, c.errs[nerr:])
+			fn.X = checked(fn.X, rt.NonNull())
+			return c.call1(x, want, sink)
 		}
 		if !ok {
 			unsafeOperatorName(x, fn.Name, c.errs[nerr:])
@@ -4918,7 +5012,7 @@ func (c *Checker) builtinMember(x *syntax.Call, fn *syntax.Member, rt types.Type
 			return t
 		}
 	}
-	if n, ok := types.OperatorFuns[fn.Name]; ok && (rt.IsNumeric() || rt == types.CharType) && len(x.Args) == n && !c.builtinShadowed(fn.Name, rt, x) {
+	if n, ok := types.OperatorFuns[fn.Name]; ok && (rt.IsNumeric() || rt == types.CharType && !numberOnlyOp[fn.Name]) && len(x.Args) == n && !c.builtinShadowed(fn.Name, rt, x) {
 		// An operator function called by name, 1.plus(2), is the
 		// operator: 1 + 2.
 		c.noSpread(x)
@@ -5661,6 +5755,12 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 			st = c.value(x.Subject, noWant)
 			x.SubjSym = &types.VarSym{Name: "<subject>", Type: st, Kind: types.Local}
 			subj, hasSubj = c.narrowKeyOf(x.Subject)
+			if sk, ok := c.shadowKeyOf(x.Subject); !hasSubj && ok {
+				// A property that isn't stable, whose smart casts only
+				// report its reads (see shadowKeyOf): ctx.doJob(2) in
+				// when (ctx) { is CtxImpl -> } of an open val ctx.
+				subj, hasSubj = sk, true
+			}
 			if !hasSubj {
 				// Not a stable value, but the subject's own value, which the
 				// conditions test, is: not null after null -> in
@@ -6312,6 +6412,12 @@ func (c *Checker) propTypeArgs(x syntax.Expr, p syntax.Pos, nerrs int) {
 // binary operator makes it: UNSAFE_INFIX_CALL for a plus 1 and
 // UNSAFE_OPERATOR_CALL for a + 1, a += 1 or 1 in a. A unary operator's,
 // -a, stays UNSAFE_CALL.
+// resolvedUnsafeOp are the operators K2 resolves on a nullable
+// receiver's non-null type, whose errors it reports with
+// UNSAFE_OPERATOR_CALL: b + 1 for a B? b and a B.plus(b: B). Not the
+// get and set of the desugared x[i] += v.
+var resolvedUnsafeOp = map[string]bool{"plus": true, "minus": true, "times": true, "div": true, "rem": true, "rangeTo": true, "rangeUntil": true, "unaryPlus": true, "unaryMinus": true, "not": true}
+
 func unsafeOperatorName(x *syntax.Call, name string, errs []*syntax.Error) {
 	var n string
 	switch {

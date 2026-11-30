@@ -4,10 +4,10 @@ fun main() {
     val b: Byte = 300 // ERROR type mismatch: inferred type is Int but Byte was expected
     var c: Byte = 1
     c += 1 // ERROR type mismatch: inferred type is Int but Byte was expected
-    val x = 'a' + 'b' // ERROR operator '+' cannot be applied to Char and Char
-    val y = 1 + 'a' // ERROR operator '+' cannot be applied to Int and Char
+    val x = 'a' + 'b' // ERROR none of the following candidates is applicable
+    val y = 1 + 'a' // ERROR type mismatch: inferred type is Char but Int was expected
     val z: Char = 65 // ERROR type mismatch: inferred type is Int but Char was expected
-    val n = -'a' // ERROR operator '-' cannot be applied to Char
+    val n = -'a' // ERROR unresolved reference: unaryMinus
     val r = 'a'..5 // ERROR type mismatch: inferred type is Int but Char was expected
     println(f + d + b + c + x + y + n)
     println(z)

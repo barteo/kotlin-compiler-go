@@ -18,8 +18,8 @@ class Bounded<T : Int>(val i: T) {
 }
 
 fun main() {
-    println(+"x") // ERROR operator '+' cannot be applied to String
-    println(-"x") // ERROR operator '-' cannot be applied to String
+    println(+"x") // ERROR unresolved reference: unaryPlus, which needs a receiver of type A
+    println(-"x") // ERROR 'operator' modifier is required on 'unaryMinus'
     println("a"("b")) // ERROR cannot be invoked as a function
-    println(!"x") // ERROR type mismatch
+    println(!"x") // ERROR unresolved reference: not
 }

@@ -234,7 +234,7 @@ tests/parenthesesWithIndexedAssignmentOrSetValCornerCases.kt	rejects invalid	par
 tests/parenthesesWithIndexedAssignmentOrSetVarCornerCases.kt	rejects invalid	parenthesesWithIndexedAssignmentOrSetVarCornerCases.kt:58	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type Array<PlusAssignExt>?
 tests/parenthesesWithIndexedAssignmentOrSetVarCornerCases.kt	rejects invalid	parenthesesWithIndexedAssignmentOrSetVarCornerCases.kt:61	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type Array<PlusAndPlusAssignExt>?
 tests/platformTypes/nullabilityWarnings/arithmetic.kt	rejects invalid	k.kt:19	UNRESOLVED_REFERENCE	operator '++' cannot be applied to Int?
-tests/platformTypes/nullabilityWarnings/arithmetic.kt	rejects invalid	k.kt:23	UNSAFE_OPERATOR_CALL	operator '+' cannot be applied to Int and Int?
+tests/platformTypes/nullabilityWarnings/arithmetic.kt	rejects invalid	k.kt:23	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Int? but Int was expected
 tests/platformTypes/nullabilityWarnings/arithmetic.kt	rejects invalid	k.kt:27	UNSAFE_OPERATOR_CALL	operator '+' cannot be applied to Int? and Int
 tests/platformTypes/nullabilityWarnings/arithmetic.kt	rejects invalid	k.kt:39	NONE_APPLICABLE	operator '+=' cannot be applied to Int? and Int
 tests/platformTypes/rawOverrides.kt	rejects invalid	main.kt:2	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'E' is not abstract and does not implement abstract member 'foo'
@@ -261,7 +261,6 @@ tests/regressions/kt30245.kt	rejects invalid	kt30245.kt:115	INITIALIZER_TYPE_MIS
 tests/regressions/kt30245.kt	rejects invalid	kt30245.kt:116	ARGUMENT_TYPE_MISMATCH	expected 1 parameter of type Int, but 0 were declared
 tests/regressions/kt30245.kt	rejects invalid	kt30245.kt:116	INSTANCE_ACCESS_BEFORE_SUPER_CALL	'this' is not defined in this context
 tests/resolve/dslMarker/dslMarkerWithTypealiasRecursion.kt	rejects invalid	dslMarkerWithTypealiasRecursion.kt:15	UNRESOLVED_REFERENCE	unresolved reference: body
-tests/resolve/dslMarker/dslMarkerWithTypealiasRecursion.kt	rejects invalid	dslMarkerWithTypealiasRecursion.kt:19	UNRESOLVED_REFERENCE_WRONG_RECEIVER	unresolved reference: zbar, which needs a receiver of type Foo
 tests/resolve/dslMarker/threeImplicitReceivers2.kt	rejects invalid	threeImplicitReceivers2.kt:58	UNRESOLVED_REFERENCE	unresolved reference: x
 tests/resolve/invoke/invokeAndSmartCast.kt	rejects invalid	invokeAndSmartCast.kt:7	UNSAFE_IMPLICIT_INVOKE_CALL	reference has a nullable type '(String.() -> Unit)?', use explicit '?.invoke()' to make a function-like call instead
 tests/resolve/invoke/invokeOnVariableWithExtensionFunctionType.kt	rejects invalid	1.kt:14	UNRESOLVED_REFERENCE	unresolved reference: foo
@@ -387,4 +386,4 @@ testsWithStdLib/properties/backingField/lateinitBackingFields.kt	rejects invalid
 testsWithStdLib/regression/ea65206.kt	rejects invalid	ea65206.kt:7	UNRESOLVED_REFERENCE	unresolved reference: x
 testsWithStdLib/resolve/hidesMembers2.kt	rejects invalid	hidesMembers2.kt:20	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<B> but CheckTypeInv<A> was expected
 testsWithStdLib/resolve/hidesMembers2.kt	rejects invalid	hidesMembers2.kt:23	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<B> but CheckTypeInv<A> was expected
-testsWithStdLib/smartcasts/lambdaInCallArgs.kt	rejects invalid	lambdaInCallArgs.kt:36	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type String?
+testsWithStdLib/smartcasts/lambdaInCallArgs.kt	rejects invalid	lambdaInCallArgs.kt:36	SMARTCAST_IMPOSSIBLE	smart cast to 'String' is impossible, because 'x' is a local variable that is mutated in a capturing closure

@@ -468,6 +468,137 @@ fun <R, T : Any> use(x: String?, r: R, t: T, f: Foo<R, R>) {
 }
 `, []string{"6:CANNOT_INFER_PARAMETER_TYPE", "6:ARGUMENT_TYPE_MISMATCH", "7:CANNOT_INFER_PARAMETER_TYPE", "7:ARGUMENT_TYPE_MISMATCH",
 			"9:CANNOT_INFER_PARAMETER_TYPE", "9:CANNOT_INFER_PARAMETER_TYPE", "9:ARGUMENT_TYPE_MISMATCH"}},
+		{"the least bad of several inapplicable candidates", `
+fun foo(x: String) {}
+fun foo(x: Int) {}
+fun <T : Number> gen(x: T) {}
+fun <T : CharSequence> gen(x: List<T>) {}
+fun bar(a: Any) {}
+fun bar(a: Int) {}
+fun baz() {}
+fun baz(s: Int) {}
+fun test(n: Int?) {
+    foo(n)
+    gen(n)
+    bar(1, 2)
+    bar()
+    baz(1, 2)
+}
+`, []string{"11:ARGUMENT_TYPE_MISMATCH", "12:NONE_APPLICABLE", "13:TOO_MANY_ARGUMENTS", "14:NONE_APPLICABLE", "14:NO_VALUE_FOR_PARAMETER",
+			"15:NONE_APPLICABLE"}},
+		{"inapplicable candidates by their declared parameter types", `
+class In<in T> {
+    fun f(t: T) {}
+    fun f(t: Int) = t
+}
+class A<T1, T2> {
+    constructor(x: T1, y: T2)
+    constructor(x: T1, y: Int) : this(x, "")
+    constructor(x: T1, y: T2, z: String) : this(y, x)
+}
+fun test(x: In<*>) = x.f("1")
+`, []string{"8:ARGUMENT_TYPE_MISMATCH", "9:ARGUMENT_TYPE_MISMATCH", "9:ARGUMENT_TYPE_MISMATCH", "11:NONE_APPLICABLE"}},
+		{"smart casts that lambdas which may run later end", `
+fun foo(x: Int, y: Any?, z: Int) {}
+fun trans(n: Int, f: () -> Boolean) = if (f()) n else null
+fun test1() {
+    var x: String? = null
+    if (x != null) {
+        foo(x.length, run { x = "" }, x.length)
+        x.length
+    }
+}
+fun test2() {
+    var s: String? = ""
+    if (s != null) {
+        val block: () -> Unit
+        run { block = { s = null } }
+        block()
+        s.length
+    }
+}
+fun test3() {
+    var i: Int? = 5
+    if (i != null) {
+        fun can(): Boolean { i = null; return true }
+        trans(i, ::can)
+    }
+}
+`, []string{"7:SMARTCAST_IMPOSSIBLE", "8:UNSAFE_CALL", "17:SMARTCAST_IMPOSSIBLE", "24:SMARTCAST_IMPOSSIBLE"}},
+		{"operators of types without them, and calls on nullable receivers", `
+class A {
+    fun f(x: Boolean): Int = 0
+    fun f(y: String): Int = 0
+    fun g(x: Boolean): Int = 0
+}
+operator fun A.unaryMinus() {}
+class B
+operator fun B.unaryMinus() {}
+operator fun B.plus(b: B) {}
+fun test(a: A?, b: B?, n: Int?, s: String?, c: Char, k: Boolean?) {
+    a.f()
+    a.g(1)
+    -false
+    b + 1
+    true + 1
+    !"x"
+    !s
+    -s
+    !k
+    1 + n
+    1 < n
+    1 < "x"
+    "x" < 1
+    'a' + 'b'
+    -c
+    c * 2
+}
+`, []string{"12:NONE_APPLICABLE", "12:UNSAFE_CALL", "13:UNSAFE_CALL", "13:ARGUMENT_TYPE_MISMATCH",
+			"14:NONE_APPLICABLE", "15:UNSAFE_OPERATOR_CALL", "15:ARGUMENT_TYPE_MISMATCH",
+			"16:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "17:UNRESOLVED_REFERENCE", "18:UNRESOLVED_REFERENCE",
+			"19:NONE_APPLICABLE", "20:UNSAFE_CALL", "21:ARGUMENT_TYPE_MISMATCH", "22:ARGUMENT_TYPE_MISMATCH",
+			"23:NONE_APPLICABLE", "24:NONE_APPLICABLE", "24:ARGUMENT_TYPE_MISMATCH", "25:NONE_APPLICABLE",
+			"26:NONE_APPLICABLE", "27:UNRESOLVED_REFERENCE"}},
+		{"an outer implicit receiver's function that fails by its arguments", `
+@DslMarker annotation class M
+@M class A
+@M class B
+fun A.ext(x: Int) {}
+fun a(f: A.() -> Unit) {}
+fun b(f: B.() -> Unit) {}
+class C
+fun C.cx(x: Int) {}
+fun C.run() {
+    "".apply { cx("") }
+    1.apply { cx() }
+    a { b { ext("") } }
+    a { cx("") }
+}
+`, []string{"11:ARGUMENT_TYPE_MISMATCH", "12:NO_VALUE_FOR_PARAMETER", "13:DSL_SCOPE_VIOLATION", "13:ARGUMENT_TYPE_MISMATCH", "14:ARGUMENT_TYPE_MISMATCH"}},
+		{"smart casts of when subjects and delegated locals that aren't stable", `
+import kotlin.reflect.KProperty
+interface Ctx
+class CtxImpl : Ctx {
+    fun doJob(a: Int) {}
+    fun doJob(s: String) {}
+}
+open class Test(open val ctx: Ctx) {
+    fun test() {
+        when (ctx) {
+            is CtxImpl -> ctx.doJob(2)
+        }
+    }
+}
+class D {
+    operator fun getValue(thisRef: Any?, property: KProperty<*>): Any? = 42
+}
+fun f() {
+    val x: Any? by D()
+    if (x is Int) {
+        x.inc()
+    }
+}
+`, []string{"11:SMARTCAST_IMPOSSIBLE", "21:SMARTCAST_IMPOSSIBLE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)

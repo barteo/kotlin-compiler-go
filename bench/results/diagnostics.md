@@ -114,35 +114,34 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 ### Errors by name
 
-kc reports 20707 of the 22025 expected errors (94.0%) on their lines under kotlinc's names, and 1236 (5.6% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 20769 of the 22025 expected errors (94.3%) on their lines under kotlinc's names, and 1174 (5.4% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
 The diagnostics kc reports most often under other names:
 
 | Diagnostic | Expected | Reported | Named | Other name |
 |:---|---:|---:|---:|---:|
-| `UNRESOLVED_REFERENCE` | 2553 | 2537 | 2410 | 127 |
-| `ARGUMENT_TYPE_MISMATCH` | 1491 | 1479 | 1373 | 106 |
+| `UNRESOLVED_REFERENCE` | 2553 | 2537 | 2421 | 116 |
+| `ARGUMENT_TYPE_MISMATCH` | 1491 | 1479 | 1388 | 91 |
 | `CANNOT_INFER_PARAMETER_TYPE` | 635 | 630 | 563 | 67 |
-| `NONE_APPLICABLE` | 150 | 150 | 90 | 60 |
+| `NONE_APPLICABLE` | 150 | 150 | 94 | 56 |
 | `RETURN_TYPE_MISMATCH` | 418 | 413 | 377 | 36 |
-| `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 251 | 244 | 208 | 36 |
+| `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 251 | 244 | 212 | 32 |
 | `INAPPLICABLE_CANDIDATE` | 127 | 127 | 100 | 27 |
-| `NO_VALUE_FOR_PARAMETER` | 175 | 174 | 147 | 27 |
-| `SMARTCAST_IMPOSSIBLE` | 183 | 183 | 156 | 27 |
+| `NO_VALUE_FOR_PARAMETER` | 175 | 174 | 152 | 22 |
 | `CANNOT_INFER_VALUE_PARAMETER_TYPE` | 91 | 91 | 74 | 17 |
 | `INVISIBLE_REFERENCE` | 525 | 523 | 506 | 17 |
-| `TOO_MANY_ARGUMENTS` | 118 | 118 | 102 | 16 |
 | `WRONG_NUMBER_OF_TYPE_ARGUMENTS` | 163 | 161 | 146 | 15 |
 | `NULL_FOR_NONNULL_TYPE` | 155 | 154 | 140 | 14 |
 | `INITIALIZER_TYPE_MISMATCH` | 428 | 426 | 413 | 13 |
 | `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` | 87 | 87 | 74 | 13 |
 | `INACCESSIBLE_OUTER_CLASS_RECEIVER` | 40 | 40 | 28 | 12 |
+| `TOO_MANY_ARGUMENTS` | 118 | 118 | 106 | 12 |
 | `ASSIGNMENT_TYPE_MISMATCH` | 114 | 113 | 102 | 11 |
+| `SMARTCAST_IMPOSSIBLE` | 183 | 183 | 172 | 11 |
 | `ANNOTATION_ARGUMENT_MUST_BE_CONST` | 224 | 222 | 212 | 10 |
 | `EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS` | 37 | 37 | 27 | 10 |
 | `INSTANCE_ACCESS_BEFORE_SUPER_CALL` | 116 | 116 | 106 | 10 |
 | `MEMBER_PROJECTED_OUT` | 50 | 50 | 40 | 10 |
-| `UNSAFE_CALL` | 525 | 524 | 514 | 10 |
 | `CONSTRUCTOR_OR_SUPERTYPE_ON_TYPEALIAS_WITH_TYPE_PROJECTION_ERROR` | 17 | 17 | 8 | 9 |
 | `LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR` | 13 | 13 | 4 | 9 |
 | `NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION` | 96 | 96 | 87 | 9 |
@@ -159,6 +158,7 @@ The diagnostics kc reports most often under other names:
 | `MUST_BE_INITIALIZED_OR_BE_ABSTRACT` | 80 | 80 | 73 | 7 |
 | `NO_THIS` | 7 | 7 | 0 | 7 |
 | `UNINITIALIZED_PARAMETER` | 27 | 27 | 20 | 7 |
+| `UNSAFE_CALL` | 525 | 524 | 517 | 7 |
 | `EXTENDING_AN_ANNOTATION_CLASS_ERROR` | 8 | 8 | 2 | 6 |
 
 What kc reports instead, by the expected error and kc's names of the errors on its line (`-` for an error kc doesn't name):
@@ -166,18 +166,16 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | Expected | kc | Count |
 |:---|:---|---:|
 | `UNRESOLVED_REFERENCE` | `SYNTAX` | 33 |
-| `ARGUMENT_TYPE_MISMATCH` | `NONE_APPLICABLE` | 20 |
-| `SMARTCAST_IMPOSSIBLE` | `UNSAFE_CALL` | 15 |
 | `ARGUMENT_TYPE_MISMATCH` | `UNRESOLVED_REFERENCE` | 14 |
 | `CANNOT_INFER_PARAMETER_TYPE` | `UNRESOLVED_REFERENCE` | 14 |
 | `NONE_APPLICABLE` | `UNRESOLVED_REFERENCE` | 14 |
 | `ARGUMENT_TYPE_MISMATCH` | `CANNOT_INFER_PARAMETER_TYPE` | 13 |
 | `CANNOT_INFER_PARAMETER_TYPE` | `ARGUMENT_TYPE_MISMATCH` | 10 |
+| `ARGUMENT_TYPE_MISMATCH` | `NONE_APPLICABLE` | 9 |
 | `MEMBER_PROJECTED_OUT` | `ARGUMENT_TYPE_MISMATCH` | 9 |
 | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | `UNRESOLVED_REFERENCE` | 9 |
-| `ARGUMENT_TYPE_MISMATCH` | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 8 |
-| `NONE_APPLICABLE` | `UNSAFE_CALL` | 8 |
 | `UNRESOLVED_REFERENCE` | `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` | 8 |
+| `ARGUMENT_TYPE_MISMATCH` | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 7 |
 | `INVISIBLE_REFERENCE` | `UNRESOLVED_REFERENCE` | 7 |
 | `NONE_APPLICABLE` | `ARGUMENT_TYPE_MISMATCH,UNRESOLVED_REFERENCE` | 7 |
 | `RETURN_TYPE_MISMATCH` | `INITIALIZER_TYPE_MISMATCH` | 7 |
@@ -185,11 +183,11 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `ANNOTATION_ARGUMENT_MUST_BE_CONST` | `UNRESOLVED_REFERENCE` | 6 |
 | `INACCESSIBLE_OUTER_CLASS_RECEIVER` | `INSTANCE_ACCESS_BEFORE_SUPER_CALL,NESTED_CLASS_NOT_ALLOWED,NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION,UNRESOLVED_REFERENCE` | 6 |
 | `INAPPLICABLE_CANDIDATE` | `RETURN_TYPE_MISMATCH` | 6 |
+| `NONE_APPLICABLE` | `UNSAFE_CALL` | 6 |
 | `NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION` | `ANNOTATION_ARGUMENT_MUST_BE_CONST` | 6 |
 | `RETURN_TYPE_MISMATCH` | `ARGUMENT_TYPE_MISMATCH` | 6 |
 | `RETURN_TYPE_MISMATCH` | `RETURN_NOT_ALLOWED` | 6 |
 | `UNRESOLVED_REFERENCE` | `ARGUMENT_TYPE_MISMATCH` | 6 |
-| `UNRESOLVED_REFERENCE` | `UNSAFE_CALL` | 6 |
 | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | `CANNOT_INFER_PARAMETER_TYPE` | 6 |
 | `CANNOT_INFER_PARAMETER_TYPE` | `OVERLOAD_RESOLUTION_AMBIGUITY,UNRESOLVED_REFERENCE` | 5 |
 | `CANNOT_INFER_VALUE_PARAMETER_TYPE` | `ARGUMENT_TYPE_MISMATCH` | 5 |
@@ -198,14 +196,16 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `INITIALIZER_TYPE_MISMATCH` | `WRONG_NUMBER_OF_TYPE_ARGUMENTS` | 5 |
 | `INVALID_DEFAULT_VALUE_DEPENDENCY` | `UNINITIALIZED_PARAMETER` | 5 |
 | `MUST_BE_INITIALIZED` | `MUST_BE_INITIALIZED_OR_BE_ABSTRACT` | 5 |
-| `NO_VALUE_FOR_PARAMETER` | `NONE_APPLICABLE` | 5 |
 | `NO_VALUE_FOR_PARAMETER` | `UNRESOLVED_REFERENCE` | 5 |
 | `NULL_FOR_NONNULL_TYPE` | `RETURN_TYPE_MISMATCH` | 5 |
 | `PACKAGE_CANNOT_BE_IMPORTED` | `UNRESOLVED_IMPORT` | 5 |
 | `RETURN_NOT_ALLOWED` | `BREAK_OR_CONTINUE_JUMPS_ACROSS_FUNCTION_BOUNDARY` | 5 |
-| `SMARTCAST_IMPOSSIBLE` | `UNRESOLVED_REFERENCE` | 5 |
 | `TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS` | `OUTER_CLASS_ARGUMENTS_REQUIRED` | 5 |
-| *533 more* | | |
+| `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` | `ANNOTATION_ARGUMENT_MUST_BE_CONST` | 5 |
+| `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` | `UNRESOLVED_REFERENCE` | 5 |
+| `UNINITIALIZED_PARAMETER` | `UNRESOLVED_REFERENCE` | 5 |
+| `UNINITIALIZED_VARIABLE` | `INSTANCE_ACCESS_BEFORE_SUPER_CALL` | 5 |
+| *524 more* | | |
 
 ## Errors kotlinc doesn't report
 
@@ -214,16 +214,16 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | Error | Count |
 |:---|---:|
 | `UNRESOLVED_REFERENCE` | 84 |
-| `ARGUMENT_TYPE_MISMATCH` | 40 |
+| `ARGUMENT_TYPE_MISMATCH` | 41 |
 | `CANNOT_INFER_PARAMETER_TYPE` | 36 |
 | `ABSTRACT_MEMBER_NOT_IMPLEMENTED` | 19 |
 | `INITIALIZER_TYPE_MISMATCH` | 13 |
-| `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 11 |
-| `UNSAFE_CALL` | 10 |
+| `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 10 |
 | `OVERLOAD_RESOLUTION_AMBIGUITY` | 9 |
+| `UNSAFE_CALL` | 9 |
 | `ASSIGNMENT_TYPE_MISMATCH` | 8 |
+| `SMARTCAST_IMPOSSIBLE` | 8 |
 | `UNRESOLVED_IMPORT` | 8 |
-| `SMARTCAST_IMPOSSIBLE` | 7 |
 | `VAL_REASSIGNMENT` | 7 |
 | `CONDITION_TYPE_MISMATCH` | 6 |
 | `RETURN_TYPE_MISMATCH` | 6 |
@@ -255,9 +255,9 @@ At each step, the feature that unblocks the most tests given the ones before it.
 
 ## Warnings
 
-Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 3609 of the 3667 warnings the tests expect (98.4%) on their lines, and 23 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
+Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 3609 of the 3667 warnings the tests expect (98.4%) on their lines, and 24 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
 
-Of the 127 warnings kc reports, 95 are on every line the tests expect them and nowhere else; the table lists the other 32.
+Of the 127 warnings kc reports, 94 are on every line the tests expect them and nowhere else; the table lists the other 33.
 
 | Warning kc reports | Expected | On their lines | Elsewhere |
 |:---|---:|---:|---:|
@@ -288,6 +288,7 @@ Of the 127 warnings kc reports, 95 are on every line the tests expect them and n
 | `WRONG_INVOCATION_KIND` | 12 | 10 | 0 |
 | `REDUNDANT_SPREAD_OPERATOR_IN_NAMED_FORM_IN_FUNCTION` | 11 | 11 | 3 |
 | `FORBIDDEN_IDENTITY_EQUALS_WARNING` | 8 | 7 | 0 |
+| `SENSELESS_NULL_IN_WHEN` | 8 | 8 | 1 |
 | `REDUNDANT_EXPLICIT_BACKING_FIELD` | 7 | 6 | 0 |
 | `REDUNDANT_SPREAD_OPERATOR_IN_NAMED_FORM_IN_ANNOTATION` | 7 | 6 | 0 |
 | `UNNECESSARY_LATEINIT` | 7 | 5 | 0 |

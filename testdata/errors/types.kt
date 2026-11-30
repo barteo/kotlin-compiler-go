@@ -13,7 +13,7 @@ fun f(x: Int): String {
     println(b.nope) // ERROR unresolved reference: nope
     b.value = 2 // ERROR val cannot be reassigned
     x = 3 // ERROR val cannot be reassigned
-    println("a" - 1) // ERROR operator '-' cannot be applied to String and Int
+    println("a" - 1) // ERROR unresolved reference: minus
     return s
 }
 

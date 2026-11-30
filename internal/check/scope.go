@@ -30,6 +30,11 @@ type narrow struct {
 	// as after var x = s: kotlinc doesn't record that, where it reports
 	// other such smart casts as impossible (see smartcastImpossible).
 	stale bool
+	// unstable, if set on a narrowing back to the declared type, is the
+	// smart cast it ends only as one a lambda that may run at any time
+	// may assign the var in: it is SMARTCAST_IMPOSSIBLE, not the
+	// declared type's error, as x of f(run { x = "" }, x.length) in K2.
+	unstable types.Type
 }
 
 type scope struct {
@@ -202,6 +207,19 @@ func (s *scope) narrowedDepth(v *types.VarSym) int {
 
 // narrowedStale reports whether the smart cast of variable v in effect is
 // stale.
+// narrowedUnstable returns the unstable smart cast of variable v (see
+// narrow.unstable), if the narrowing in effect has one.
+func (s *scope) narrowedUnstable(v *types.VarSym) types.Type {
+	for sc := s; sc != nil; sc = sc.parent {
+		for i := len(sc.narrows) - 1; i >= 0; i-- {
+			if n := sc.narrows[i]; n.sym == v && n.recv == nil && !n.onlyNot {
+				return n.unstable
+			}
+		}
+	}
+	return types.Type{}
+}
+
 func (s *scope) narrowedStale(v *types.VarSym) bool {
 	for sc := s; sc != nil; sc = sc.parent {
 		for i := len(sc.narrows) - 1; i >= 0; i-- {

@@ -693,13 +693,81 @@ func narrowable(t types.Type) bool {
 	return true
 }
 
-// reset drops the narrowing of vars for the rest of the current scope.
+// reset drops the narrowing of vars for the rest of the current scope,
+// keeping an unstable smart cast (see narrow.unstable) as it is.
 func (c *Checker) reset(vars []*types.VarSym) {
 	for _, v := range vars {
-		c.scope.narrows = append(c.scope.narrows, narrow{sym: v, t: v.Type})
+		c.scope.narrows = append(c.scope.narrows, narrow{sym: v, t: v.Type, unstable: c.scope.narrowedUnstable(v)})
 		c.dropMembers(v)
 		c.unalias(v)
 	}
+}
+
+// resetUnstable is reset of the vars a call's argument's lambdas assign,
+// for its later arguments, which K2 resolves before the lambdas, or that
+// a lambda that may run at any time assigns: their smart casts of was,
+// the types they had before, are unstable there, not gone (see
+// narrow.unstable).
+func (c *Checker) resetUnstable(vars []*types.VarSym, was map[*types.VarSym]types.Type) {
+	for _, v := range vars {
+		n := narrow{sym: v, t: v.Type, unstable: c.scope.narrowedUnstable(v)}
+		if t, ok := was[v]; ok && t != v.Type {
+			n.unstable = t
+		}
+		c.scope.narrows = append(c.scope.narrows, n)
+		c.dropMembers(v)
+		c.unalias(v)
+	}
+}
+
+// smartCasts returns the smart casts of vars where they are: their
+// narrowed types, or their unstable smart casts.
+func (c *Checker) smartCasts(vars []*types.VarSym) map[*types.VarSym]types.Type {
+	was := map[*types.VarSym]types.Type{}
+	for _, v := range vars {
+		if t := c.scope.narrowed(v); t != v.Type {
+			was[v] = t
+		} else if t := c.scope.narrowedUnstable(v); t.K != types.Invalid {
+			was[v] = t
+		}
+	}
+	return was
+}
+
+// escapingAssigns returns the names that only code nested in node that
+// may run at any time assigns, a lambda that isn't called in place, a
+// local function or an object's, not node's own code or an in-place
+// lambda's.
+func escapingAssigns(node any) []string {
+	var direct, escaping []string
+	var walk func(node any, esc bool)
+	walk = func(node any, esc bool) {
+		syntax.Inspect(node, func(n any) bool {
+			if n == node {
+				return true
+			}
+			switch y := n.(type) {
+			case *syntax.Lambda:
+				walk(y.Body, esc || !y.InPlace && (!y.Inline || y.Crossinline))
+				return false
+			case *syntax.LocalFun, *syntax.LocalClass, *syntax.ObjectExpr:
+				for name := range assignedNames(y) {
+					escaping = append(escaping, name)
+				}
+				return false
+			}
+			if name, ok := assignedName(n); ok {
+				if esc {
+					escaping = append(escaping, name)
+				} else {
+					direct = append(direct, name)
+				}
+			}
+			return true
+		})
+	}
+	walk(node, false)
+	return slices.DeleteFunc(escaping, func(name string) bool { return slices.Contains(direct, name) })
 }
 
 // stableConds returns the smart casts of a Boolean val's condition (see
