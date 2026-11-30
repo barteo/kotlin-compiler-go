@@ -6,7 +6,7 @@ tests/PackageQualified.kt	rejects invalid	a.kt:3	UNRESOLVED_IMPORT	unresolved im
 tests/ResolveToJava.kt	rejects invalid	a.kt:2	UNRESOLVED_IMPORT	unresolved import: java.*
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:6	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:9	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
-tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:9	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'C' is not abstract and does not implement abstract member 'annotationType'
+tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:9	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'C' is not abstract and does not implement abstract members: 'annotationType'
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:12	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:13	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/backingField/TopLevelPropertyInitialization.kt	rejects invalid	TopLevelPropertyInitialization.kt:86	MUST_BE_INITIALIZED	property must be initialized or be abstract
@@ -87,21 +87,7 @@ tests/inference/commonSystem/cstWithTypeContainingNonFixedVariable.kt	rejects in
 tests/inference/commonSystem/cstWithTypeContainingNonFixedVariable.kt	rejects invalid	cstWithTypeContainingNonFixedVariable.kt:78	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'K'. Specify it explicitly.
 tests/inference/completion/lambdaWithVariableAndNothing.kt	rejects invalid	lambdaWithVariableAndNothing.kt:18	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type String?
 tests/inference/completion/lambdaWithVariableAndNothing.kt	rejects invalid	lambdaWithVariableAndNothing.kt:32	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is () -> String but Nothing was expected
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'isExternal'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'isInfix'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'isInline'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'isOperator'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'isSuspend'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'call'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'callBy'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'isAbstract'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'isFinal'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'isOpen'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'parameters'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'returnType'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'typeParameters'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'visibility'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'annotations'
+tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract members: 'isExternal', 'isInfix', 'isInline', 'isOperator', 'isSuspend', 'call', 'callBy', 'isAbstract', 'isFinal', 'isOpen', 'parameters', 'returnType', 'typeParameters', 'visibility', 'annotations'
 tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:163	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'K'. Specify it explicitly.
 tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:163	CANNOT_INFER_VALUE_PARAMETER_TYPE	cannot infer a type for this parameter. Please specify it explicitly.
 tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:163	CANNOT_INFER_VALUE_PARAMETER_TYPE	cannot infer a type for this parameter. Please specify it explicitly.
@@ -173,7 +159,7 @@ tests/inner/innerConstructorsFromQualifiersWithIrrelevantCandidate.kt	rejects in
 tests/innerClasses/inCallableReferenceLHS/withInvokeCall.kt	rejects invalid	withInvokeCall.kt:10	SYNTAX	expected expression, found ')'
 tests/integerLiterals/IltAsExtensionReceiver.kt	rejects invalid	IltAsExtensionReceiver.kt:18	UNRESOLVED_REFERENCE_WRONG_RECEIVER	unresolved reference: foo, which needs a receiver of type Long
 tests/intersectedVisibilitiesAccessorDifferences_Useful1.kt	rejects invalid	intersectedVisibilitiesAccessorDifferences_Useful1.kt:21	VAR_IMPLEMENTED_BY_INHERITED_VAL_ERROR	var 'x' of C is implemented by an inherited val of I
-tests/invalidAnnotation.kt	rejects invalid	invalidAnnotation.kt:8	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'X' is not abstract and does not implement abstract member 'close'
+tests/invalidAnnotation.kt	rejects invalid	invalidAnnotation.kt:8	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'X' is not abstract and does not implement abstract members: 'close'
 tests/invisibleClassInsteadOfFun.kt	rejects invalid	Main.kt:4	INVISIBLE_REFERENCE	cannot access 'QueryPagingSource': it is internal in module
 tests/j+k/orderOfSupertypesAndFakeOverrides_1.kt	rejects invalid	main.kt:8	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is String? but String was expected
 tests/j+k/orderOfSupertypesAndFakeOverrides_2.kt	rejects invalid	main.kt:9	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is String? but String was expected
@@ -212,7 +198,7 @@ tests/platformTypes/nullabilityWarnings/arithmetic.kt	rejects invalid	k.kt:19	UN
 tests/platformTypes/nullabilityWarnings/arithmetic.kt	rejects invalid	k.kt:23	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Int? but Int was expected
 tests/platformTypes/nullabilityWarnings/arithmetic.kt	rejects invalid	k.kt:27	UNSAFE_OPERATOR_CALL	operator '+' cannot be applied to Int? and Int
 tests/platformTypes/nullabilityWarnings/arithmetic.kt	rejects invalid	k.kt:39	NONE_APPLICABLE	operator '+=' cannot be applied to Int? and Int
-tests/platformTypes/rawOverrides.kt	rejects invalid	main.kt:2	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'E' is not abstract and does not implement abstract member 'foo'
+tests/platformTypes/rawOverrides.kt	rejects invalid	main.kt:2	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'E' is not abstract and does not implement abstract members: 'foo'
 tests/platformTypes/rawTypes/rawSupertypeOverride.kt	rejects invalid	main.kt:6	NOTHING_TO_OVERRIDE	'bar' overrides nothing
 tests/platformTypes/rawTypes/rawSupertypeOverride.kt	rejects invalid	main.kt:12	NOTHING_TO_OVERRIDE	'bar' overrides nothing
 tests/platformTypes/rawTypes/rawTypeSyntheticExtensions.kt	rejects invalid	main.kt:6	UNRESOLVED_REFERENCE	unresolved reference: length
@@ -220,7 +206,7 @@ tests/platformTypes/rawTypes/rawTypeSyntheticExtensions.kt	rejects invalid	main.
 tests/problems/invalidCode.kt	rejects invalid	a.kt:3	SYNTAX	expected identifier, found newline
 tests/problems/kt28430.kt	rejects invalid	kt28430.kt:13	UNRESOLVED_REFERENCE	unresolved reference: m1
 tests/problems/kt34064.kt	rejects invalid	kt34064.kt:14	MANY_IMPL_MEMBER_NOT_IMPLEMENTED	class 'AB' must override 'a' because it inherits multiple implementations for it
-tests/problems/kt34064.kt	rejects invalid	kt34064.kt:14	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'AB' is not abstract and does not implement abstract member 'a'
+tests/problems/kt34064.kt	rejects invalid	kt34064.kt:14	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'AB' is not abstract and does not implement abstract members: 'a'
 tests/properties/inferenceFromGetters/objectExpression.kt	rejects invalid	objectExpression.kt:33	UNRESOLVED_REFERENCE	unresolved reference: bar
 tests/properties/inferenceFromGetters/objectExpression.kt	rejects invalid	objectExpression.kt:34	UNRESOLVED_REFERENCE	unresolved reference: bar
 tests/propertyOfFinalClassSmartcastEdgeCases.kt	rejects invalid	Kotlin.kt:39	SMARTCAST_IMPOSSIBLE	smart cast to 'LocalClass' is impossible, because 'value' is a property that can change
@@ -316,7 +302,7 @@ tests/when/exhaustive/exhaustiveWithComplementaryLowersFromNegativeCheck.kt	reje
 tests/when/guard/typeCheckerBehaves.kt	rejects invalid	typeCheckerBehaves.kt:34	CONDITION_TYPE_MISMATCH	type mismatch: inferred type is T but Boolean was expected
 tests/when/guard/typeCheckerBehaves.kt	rejects invalid	typeCheckerBehaves.kt:36	CONDITION_TYPE_MISMATCH	type mismatch: inferred type is T but Boolean was expected
 testsWithStdLib/annotations/annotationAllRepeatable.kt	rejects invalid	annotationAllRepeatable.kt:32	REPEATED_ANNOTATION	this annotation is not repeatable
-testsWithStdLib/annotations/annotationApplicability/jvmName.kt	rejects invalid	jvmName.kt:107	ABSTRACT_CLASS_MEMBER_NOT_IMPLEMENTED	class 'D' is not abstract and does not implement abstract member 'privateAbstractFun'
+testsWithStdLib/annotations/annotationApplicability/jvmName.kt	rejects invalid	jvmName.kt:107	ABSTRACT_CLASS_MEMBER_NOT_IMPLEMENTED	class 'D' is not abstract and does not implement abstract members: 'privateAbstractFun'
 testsWithStdLib/annotations/throws.kt	rejects invalid	main4.kt:15	OVERLOAD_RESOLUTION_AMBIGUITY	overload resolution ambiguity: Throws is a classifier of more than one import
 testsWithStdLib/callableReferences/beyoundCalls.kt	rejects invalid	beyoundCalls.kt:9	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'bar' take (String)
 testsWithStdLib/callableReferences/fromBasicDiagnosticTests/moreSpecificAmbiguousExtensions.kt	rejects invalid	moreSpecificAmbiguousExtensions.kt:17	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'extFun' take (IB)

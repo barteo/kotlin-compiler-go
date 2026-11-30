@@ -153,6 +153,17 @@ fun test() {
     v = ::over
 }
 `, []string{"8:NONE_APPLICABLE", "9:NONE_APPLICABLE", "10:NONE_APPLICABLE", "11:NONE_APPLICABLE", "12:NONE_APPLICABLE"}},
+		{"abstract members not implemented, one error a class", `
+interface I {
+    fun a()
+    fun b()
+}
+abstract class C {
+    abstract fun c()
+    abstract fun d()
+}
+class X : C(), I
+`, []string{"10:ABSTRACT_CLASS_MEMBER_NOT_IMPLEMENTED", "10:ABSTRACT_MEMBER_NOT_IMPLEMENTED"}},
 		{"supertype initialized in interface", `
 interface A
 open class C
