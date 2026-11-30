@@ -155,6 +155,18 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
             })
         } ?: KcErrorType(round, "anonymous")
         is KaTypeParameterSymbol -> KcTypeParameterType(round, c.name, c, false)
+        // A typealias's is the type it expands to, written as the alias,
+        // as FIR's: kotlinx.coroutines.CancellationException is
+        // java.util.concurrent.CancellationException, a subtype of Exception.
+        is KaTypeAliasSymbol -> when (val expanded = c.expandedType) {
+            is KcClassType -> c.classId?.let { id ->
+                val alias = KcClassType(round, id, c.typeParameters.map { p ->
+                    KcTypeArgument(KcTypeParameterType(round, p.name, p, false), Variance.INVARIANT, round.token)
+                }, isAlias = true)
+                KcClassType(round, expanded.classId, expanded.typeArguments, expanded.marked, abbrev = alias, raw = expanded.raw)
+            } ?: expanded
+            else -> expanded
+        }
         else -> KcMissing.miss("KaSession.defaultType of ${c.javaClass.simpleName}", KcErrorType(round, c.toString()))
     }
 
@@ -469,7 +481,7 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
 
     private fun resolveReference(e: KtSimpleNameExpression): KaSymbol? {
         (e.parent as? KtThisExpression)?.takeIf { it.instanceReference == e }?.let { thisTarget(it)?.let { t -> return t } }
-        val f = s.fact(e) ?: return typeName(e) ?: annotationArgument(e)
+        val f = s.fact(e) ?: return refTarget(e) ?: typeName(e) ?: annotationArgument(e)
         val sym = s.sym(f.symbol)
         f.call?.let { c ->
             // A read of a property that calls its getter, passing context
@@ -486,6 +498,17 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
         }
         if (sym.kind == KcFSym.PROPERTY) return s.propertySymbol(sym, f.accessors.firstOrNull())
         return s.symbol(sym)
+    }
+
+    /**
+     * What the name of callable reference C::m, m, resolves to: the
+     * function or constructor its call names, as kotlinc resolves it.
+     * The facts give the reference expression the call, not the name.
+     */
+    private fun refTarget(e: KtSimpleNameExpression): KaSymbol? {
+        val ref = e.parent as? KtCallableReferenceExpression ?: return null
+        if (ref.callableReference != e) return null
+        return s.fact(ref)?.call?.let { s.callableSymbol(it) }
     }
 
     /**
