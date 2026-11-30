@@ -1716,7 +1716,7 @@ func (c *Checker) checkImplemented(d *syntax.ClassDecl, reported map[string]bool
 	report := func(p syntax.Pos, kind, format string, args ...any) {
 		name := args[len(args)-1]
 		if e := errs[place{p, kind}]; e != nil {
-			e.Msg += fmt.Sprintf(", '%s'", name)
+			e.Msg = strings.Replace(e.Msg, " abstract member '", " abstract members: '", 1) + fmt.Sprintf(", '%s'", name)
 			return
 		}
 		c.errorf(p, kind, format, args...)
@@ -1731,7 +1731,7 @@ func (c *Checker) checkImplemented(d *syntax.ClassDecl, reported map[string]bool
 				cls.Abstract = true
 				for _, e := range d.Entries {
 					if e.Body == nil {
-						report(e.P, "ABSTRACT_MEMBER_NOT_IMPLEMENTED_BY_ENUM_ENTRY", "enum entry '%s.%s' does not implement abstract members: '%s'", cls.DisplayName(), e.Name, name)
+						report(e.P, "ABSTRACT_MEMBER_NOT_IMPLEMENTED_BY_ENUM_ENTRY", "enum entry '%s.%s' does not implement abstract member '%s'", cls.DisplayName(), e.Name, name)
 					}
 				}
 				return
@@ -1741,9 +1741,9 @@ func (c *Checker) checkImplemented(d *syntax.ClassDecl, reported map[string]bool
 				kind = "ABSTRACT_CLASS_MEMBER_NOT_IMPLEMENTED"
 			}
 			if cls.Anonymous {
-				report(d.P, kind, "object is not abstract and does not implement abstract members: '%s'", name)
+				report(d.P, kind, "object is not abstract and does not implement abstract member '%s'", name)
 			} else {
-				report(d.P, kind, "class '%s' is not abstract and does not implement abstract members: '%s'", cls.DisplayName(), name)
+				report(d.P, kind, "class '%s' is not abstract and does not implement abstract member '%s'", cls.DisplayName(), name)
 			}
 		}
 	}

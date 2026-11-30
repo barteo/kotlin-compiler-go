@@ -8,7 +8,7 @@ fun Example.div(other: Example) = 0
 fun a(a: Example, b: Example) {
     with(a) { // ERROR cannot infer type for type parameter 'R'
         fun Example.div(other: Example) = ""
-        a div b // ERROR 'infix' modifier is required
+        a div b // ERROR none of the candidates for 'div' is applicable
     }
     run {
         a div b // ERROR 'infix' modifier is required

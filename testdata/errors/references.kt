@@ -29,5 +29,5 @@ fun refs() {
     val f = ::many
     val f2: Int = f(intArrayOf(1)) + f(1) // ERROR type mismatch: inferred type is Int but IntArray was expected
     val g: (Int) -> Int = ::pick
-    val h: (Int) -> String = ::pick // ERROR type mismatch
+    val h: (Int) -> String = ::pick // ERROR none of the 2 candidates for ::pick
 }

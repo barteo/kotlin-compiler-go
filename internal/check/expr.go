@@ -4500,7 +4500,9 @@ func (c *Checker) noneApplicable(x *syntax.Call, fn *syntax.Member, rt types.Typ
 	if cls := c.classOf(rt); cls != nil && !types.MayBeNull(rt) && slices.ContainsFunc(c.accessible(cls, c.javaMethods(cls, fn.Name)), lacks) {
 		return true
 	}
-	if slices.ContainsFunc(c.extCalleesFor(fn.Name, rt, x), func(cl callee) bool { return lacks(cl.f) }) {
+	// A member the call is hides the libraries' extensions: K2 reports
+	// the modifier xs contains 1 lacks of a list.
+	if slices.ContainsFunc(c.extCalleesFor(fn.Name, rt, x), func(cl callee) bool { return lacks(cl.f) && (x.Sym.Ext || cl.f.Decl != nil) }) {
 		return true
 	}
 	// A local extension's: the top-level ones, which it hides.

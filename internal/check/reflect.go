@@ -720,8 +720,8 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				}
 			} else {
 				c.inapplicableRef(n, p, r.Bound)
-				if len(c.refFuns(r, recvType, static, recv != nil)) > 1 {
-					c.noneApplicableRef(n, p, r)
+				if k := len(c.refFuns(r, recvType, static, recv != nil)); k > 1 {
+					c.noneApplicableRef(n, p, r, k)
 				}
 			}
 			return ps, rt, ok
@@ -761,11 +761,11 @@ func (c *Checker) inapplicableRef(n int, p syntax.Pos, bound *types.VarSym) {
 }
 
 // noneApplicableRef names the errors after the first n of reference r at
-// p, which names several functions, as K2 names them: none of them fits
+// p, which names k functions, as K2 names them: none of them fits
 // the type expected of it, one NONE_APPLICABLE for its inapplicable
 // candidate or its result's mismatch. takeF1(::over) for a
 // (String) -> String and over() and over(x: Int).
-func (c *Checker) noneApplicableRef(n int, p syntax.Pos, r *syntax.CallableRef) {
+func (c *Checker) noneApplicableRef(n int, p syntax.Pos, r *syntax.CallableRef, k int) {
 	errs, seen := c.errs[:n], false
 	for _, e := range c.errs[n:] {
 		switch e.Name {
@@ -778,7 +778,7 @@ func (c *Checker) noneApplicableRef(n int, p syntax.Pos, r *syntax.CallableRef) 
 			}
 			seen = true
 			e.Name = "NONE_APPLICABLE"
-			e.Msg = fmt.Sprintf("none of the functions %s names fits the type expected of it", refString(r))
+			e.Msg = fmt.Sprintf("none of the %d candidates for %s fits the type expected of it", k, refString(r))
 		}
 		errs = append(errs, e)
 	}

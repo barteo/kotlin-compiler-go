@@ -113,13 +113,14 @@ operator infix fun Example.minus(other: Example) = ""
 fun Example.div(other: Example) = ""
 fun Example.rem(other: Example) = ""
 fun consumeString(s: String) {}
-fun a(a: Example, b: Example) {
+fun a(a: Example, b: Example, xs: List<Int>) {
     consumeString(a minus b)
     a / b
     a div b
     a rem b
+    xs contains 1
 }
-`, []string{"12:NONE_APPLICABLE", "13:NONE_APPLICABLE", "14:INFIX_MODIFIER_REQUIRED"}},
+`, []string{"12:NONE_APPLICABLE", "13:NONE_APPLICABLE", "14:INFIX_MODIFIER_REQUIRED", "15:INFIX_MODIFIER_REQUIRED"}},
 		{"callable references of functions that don't fit", `
 fun callable(): String = ""
 fun skip() {}

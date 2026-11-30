@@ -1,6 +1,7 @@
 package check
 
 import (
+	"fmt"
 	"maps"
 	"math/bits"
 	"slices"
@@ -1662,7 +1663,12 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	if len(x.TypeArgs) == 0 && len(best.tparams) > 0 {
 		sys.fixups = append(sys.fixups, func(s *system) {
 			c.notePlatformArgs(x, best.tparams, best.sub, s)
-			c.noteEmptyIntersection(x, best.tparams, best.sub, s)
+			// A call whose argument didn't fit (see failedArgs) has
+			// lost that argument's constraints: K2 warns of no
+			// intersection its bounds leave.
+			if len(best.failedArgs) == 0 {
+				c.noteEmptyIntersection(x, best.tparams, best.sub, s)
+			}
 			c.noteInferredBounds(x, best.tparams, best.tparams, best.sub, s)
 		})
 	} else if hasUnderscore(x.TypeArgs) {
@@ -1705,10 +1711,19 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			}
 			n := len(c.errs)
 			c.argAssignable(a.Type(), want, x, &best.callee, i)
-			if best.failedArgs[i] && len(c.errs) == n && !slices.ContainsFunc(c.errs, func(e *syntax.Error) bool { return e.Pos == syntax.StartPos(a) }) {
-				// One whose constraint didn't hold (see argSub) doesn't fit
-				// the type its variables, not inferred, give either.
-				c.errorf(syntax.StartPos(a), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is %s, but %s was expected", a.Type(), params[i])
+			if best.failedArgs[i] {
+				// One whose constraint didn't hold (see argSub), named as
+				// the failed system would have named it.
+				for _, e := range c.errs[n:] {
+					if e.Name == "ARGUMENT_TYPE_MISMATCH" {
+						e.Msg = fmt.Sprintf("argument type mismatch: actual type is %s but %s was expected", a.Type(), want)
+					}
+				}
+				if len(c.errs) == n && !slices.ContainsFunc(c.errs, func(e *syntax.Error) bool { return e.Pos == syntax.StartPos(a) }) {
+					// It doesn't fit the type its variables, not inferred,
+					// give either.
+					c.errorf(syntax.StartPos(a), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is %s but %s was expected", a.Type(), params[i])
+				}
 			}
 			c.javaVariance(f, best.param(i), a, s.finalArg(params[i]))
 			if best.param(i).Exact && c.subtype(a.Type(), want) && !c.subtype(want, a.Type()) {
