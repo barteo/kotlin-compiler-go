@@ -1,7 +1,9 @@
 package driver
 
 import (
+	"archive/zip"
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -154,19 +156,28 @@ func TestLibrariesLayers(t *testing.T) {
 	if lib == "" {
 		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
 	}
-	type step struct{ a, b, err string }
+	// err is the error the compile of b must have, unless any: then it
+	// must only have the error, or none, that it has alone.
+	type step struct {
+		a, b, err string
+		any       bool
+	}
 	steps := []step{
-		{"package a\nclass A { fun f() = 1 }\nfun top() = \"x\"\ntypealias T = Int\n",
-			"package b\nimport a.*\nval x: Int = A().f()\nval y: String = top()\nval z: T = 3\nval l = listOf(A()).map { it.f() }\n", ""},
+		{a: "package a\nclass A { fun f() = 1 }\nfun top() = \"x\"\ntypealias T = Int\n",
+			b: "package b\nimport a.*\nval x: Int = A().f()\nval y: String = top()\nval z: T = 3\nval l = listOf(A()).map { it.f() }\n"},
 		// The next compile sees A's new members, not the last compile's.
-		{"package a\nclass A { fun f() = \"s\" }\nfun top() = 1\ntypealias T = String\n",
-			"package b\nimport a.*\nval x: Int = A().f()\n", "type mismatch"},
-		{"package a\nclass A { fun f() = \"s\" }\nfun top() = 1\ntypealias T = String\n",
-			"package b\nimport a.*\nval x: String = A().f()\nval y: Int = top()\nval z: T = \"t\"\n", ""},
+		{a: "package a\nclass A { fun f() = \"s\" }\nfun top() = 1\ntypealias T = String\n",
+			b: "package b\nimport a.*\nval x: Int = A().f()\n", err: "type mismatch"},
+		{a: "package a\nclass A { fun f() = \"s\" }\nfun top() = 1\ntypealias T = String\n",
+			b: "package b\nimport a.*\nval x: String = A().f()\nval y: Int = top()\nval z: T = \"t\"\n"},
 		// A module of a package the jars have is read with a library of
 		// its own.
-		{"package kotlin.sequences\nclass Extra { fun f() = 2 }\n",
-			"package b\nval x: Int = kotlin.sequences.Extra().f() + sequenceOf(1).first()\n", ""},
+		{a: "package kotlin.sequences\nclass Extra { fun f() = 2 }\n",
+			b: "package b\nval x: Int = kotlin.sequences.Extra().f() + sequenceOf(1).first()\n"},
+		// A module whose class the jars also have: the first on the
+		// class path wins, the module's if it comes first.
+		{a: "package kotlin.text\nclass Regex(val s: String) { fun g() = 5 }\n",
+			b: "package b\nval x: Int = kotlin.text.Regex(\"x\").g()\n", any: true},
 	}
 	write := func(dir, src string) string {
 		path := filepath.Join(dir, "a.kt")
@@ -187,43 +198,69 @@ func TestLibrariesLayers(t *testing.T) {
 		})
 		return m
 	}
-	ls := &Libraries{}
-	defer ls.Close()
-	// Every round writes module a to the same directory, as a build does.
-	aOut := filepath.Join(t.TempDir(), "a")
-	for round := range 2 {
-		for i, s := range steps {
-			os.RemoveAll(aOut)
-			dir := t.TempDir()
-			if err := Compile([]string{write(dir, s.a)}, Options{OutDir: aOut, Jobs: 1, ClassPath: []string{lib}, ModuleName: "a"}); err != nil {
-				t.Fatalf("round %d, step %d: module a: %v", round, i, err)
-			}
-			bSrc := write(t.TempDir(), s.b)
-			opts := Options{Jobs: 2, ClassPath: []string{lib, aOut}, ModuleName: "b"}
-			alone, shared := opts, opts
-			alone.OutDir, shared.OutDir = filepath.Join(dir, "alone"), filepath.Join(dir, "shared")
-			shared.Libraries = ls
-			aloneErr := Compile([]string{bSrc}, alone)
-			sharedErr := Compile([]string{bSrc}, shared)
-			if (sharedErr == nil) != (s.err == "") || s.err != "" && !strings.Contains(sharedErr.Error(), s.err) {
-				t.Fatalf("round %d, step %d: error %v, want %q", round, i, sharedErr, s.err)
-			}
-			if (aloneErr == nil) != (sharedErr == nil) {
-				t.Fatalf("round %d, step %d: alone: %v; shared: %v", round, i, aloneErr, sharedErr)
-			}
-			a, b := classes(alone.OutDir), classes(shared.OutDir)
-			if len(a) != len(b) {
-				t.Errorf("round %d, step %d: %d files alone, %d shared", round, i, len(a), len(b))
-			}
-			for name, data := range a {
-				if !bytes.Equal(data, b[name]) {
-					t.Errorf("round %d, step %d: %s differs from the one compiled alone", round, i, name)
+	jar := func(dir, path string) {
+		f, err := os.Create(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		zw := zip.NewWriter(f)
+		for rel, data := range classes(dir) {
+			w, _ := zw.Create(filepath.ToSlash(rel))
+			w.Write(data)
+		}
+		if err := zw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		f.Close()
+	}
+	// Module a is a directory after the jars, as a test's; or a jar
+	// before them that BuildClassPath names, as a Gradle build's.
+	for _, mode := range []string{"dir", "jar"} {
+		ls := &Libraries{}
+		// Every round writes module a to the same place, as a build does.
+		tmp := t.TempDir()
+		aOut, aJar := filepath.Join(tmp, "a"), filepath.Join(tmp, "a.jar")
+		for round := range 2 {
+			for i, s := range steps {
+				where := fmt.Sprintf("%s, round %d, step %d", mode, round, i)
+				os.RemoveAll(aOut)
+				dir := t.TempDir()
+				if err := Compile([]string{write(dir, s.a)}, Options{OutDir: aOut, Jobs: 1, ClassPath: []string{lib}, ModuleName: "a"}); err != nil {
+					t.Fatalf("%s: module a: %v", where, err)
+				}
+				bSrc := write(t.TempDir(), s.b)
+				opts := Options{Jobs: 2, ClassPath: []string{lib, aOut}, ModuleName: "b"}
+				if mode == "jar" {
+					jar(aOut, aJar)
+					opts.ClassPath = []string{aJar, lib}
+					opts.BuildClassPath = []string{aJar}
+				}
+				alone, shared := opts, opts
+				alone.OutDir, shared.OutDir = filepath.Join(dir, "alone"), filepath.Join(dir, "shared")
+				shared.Libraries = ls
+				aloneErr := Compile([]string{bSrc}, alone)
+				sharedErr := Compile([]string{bSrc}, shared)
+				if !s.any && ((sharedErr == nil) != (s.err == "") || s.err != "" && !strings.Contains(sharedErr.Error(), s.err)) {
+					t.Fatalf("%s: error %v, want %q", where, sharedErr, s.err)
+				}
+				if (aloneErr == nil) != (sharedErr == nil) {
+					t.Fatalf("%s: alone: %v; shared: %v", where, aloneErr, sharedErr)
+				}
+				a, b := classes(alone.OutDir), classes(shared.OutDir)
+				if len(a) != len(b) {
+					t.Errorf("%s: %d files alone, %d shared", where, len(a), len(b))
+				}
+				for name, data := range a {
+					if !bytes.Equal(data, b[name]) {
+						t.Errorf("%s: %s differs from the one compiled alone", where, name)
+					}
 				}
 			}
 		}
-	}
-	// The layered compiles shared one library, of the jars.
-	if len(ls.list) != 1 {
-		t.Errorf("%d shared libraries, want 1", len(ls.list))
+		// The layered compiles shared one library, of the jars.
+		if len(ls.list) != 1 {
+			t.Errorf("%s: %d shared libraries, want 1", mode, len(ls.list))
+		}
+		ls.Close()
 	}
 }

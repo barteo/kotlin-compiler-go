@@ -40,6 +40,16 @@
 //              Without it, the modules whose KSP tasks ran last keep their parsed files, models
 //              and class paths, so that a build after an edit reads only what changed: gigabytes
 //              in a large project, for a second or less of such a build.
+//   KC_SERVE   0: each task runs kc as a process of its own. Otherwise the tasks compile on
+//              kc -serve processes that the daemon keeps for its later tasks and builds, as it
+//              keeps kotlinc warm: a server keeps what it read of a module's class path for the
+//              module's next compile, and reads the build's own outputs on the class path (the
+//              jars and directories under the root project's directory) anew each time. A task
+//              goes to the server that compiled it last, if it is free, and a new server starts
+//              when every one is busy, so there are as many as the build ran tasks at once. A
+//              server that fails, and the servers of a kc binary that changed, are replaced;
+//              a task whose server fails runs kc as a process of its own.
+//   KC_SERVE_LIBRARIES  how many modules' class paths a server keeps (default 16)
 //   KC_JDK_HOME  JDK to compile against, in place of the task's Java toolchain
 //   KC_IGNORE_PLUGINS  comma-separated compiler plugins, as artifact or group:artifact, that kc
 //              may leave out because the program works without them (default:
@@ -53,6 +63,112 @@
 // so the tasks are not incremental. Included builds (build-logic) keep kotlinc. The script reads the tasks through reflection, as their types
 // are not on an init script's class path, so it depends on the Kotlin Gradle plugin's getters
 // (checked with 2.4.21).
+// The kc -serve processes of the daemon, for the compile tasks of its builds (see KC_SERVE). Each
+// line a server reads is a compile's arguments, as a JSON array, and each it writes the answer:
+// {"code": <exit code>, "out": "<what kc wrote>", "exit": <whether the server then exits>}.
+object KcServe {
+  class Server(val binary: String, val process: Process) {
+    val input = process.outputStream.bufferedWriter(Charsets.UTF_8)
+    val output = process.inputStream.bufferedReader(Charsets.UTF_8)
+    val tasks = HashSet<String>()
+  }
+  private var binary: String? = null
+  private val idle = ArrayList<Server>()
+
+  // compile runs kc's args, the arguments after the binary, for a task on a server, and returns
+  // kc's exit code and output, or null if no server answered.
+  fun compile(kc: String, args: List<String>, task: String): Pair<Int, String>? {
+    val server = take(kc, task) ?: return null
+    try {
+      server.input.write(args.joinToString(",", "[", "]") { quote(it) })
+      server.input.write("\n")
+      server.input.flush()
+      val answer = server.output.readLine()
+      if (answer == null) {
+        server.process.destroy()
+        return null
+      }
+      val code = Regex("\"code\":(-?\\d+)").find(answer)!!.groupValues[1].toInt()
+      val (out, end) = unquote(answer, answer.indexOf("\"out\":\"") + 7)
+      if ("\"exit\":true" in answer.substring(end)) server.input.close() else give(server, task)
+      return code to out
+    } catch (e: Exception) {
+      server.process.destroy()
+      return null
+    }
+  }
+
+  // take returns a free server for the task, the one that compiled it last if it is free, starting
+  // one if none is.
+  @Synchronized private fun take(kc: String, task: String): Server? {
+    val file = File(kc)
+    val stamp = if (file.isFile) "${file.canonicalPath} ${file.length()} ${file.lastModified()}" else kc
+    if (stamp != binary) {
+      idle.forEach { runCatching { it.input.close() } }
+      idle.clear()
+      binary = stamp
+    }
+    idle.removeAll { !it.process.isAlive }
+    val server = idle.lastOrNull { task in it.tasks } ?: idle.lastOrNull()
+    if (server != null) {
+      idle.remove(server)
+      return server
+    }
+    return runCatching {
+      val libraries = System.getenv("KC_SERVE_LIBRARIES") ?: "16"
+      val log = File(System.getProperty("java.io.tmpdir"), "kc-serve-${ProcessHandle.current().pid()}.log")
+      Server(stamp, ProcessBuilder(kc, "-serve", "-libraries", libraries)
+        .redirectError(ProcessBuilder.Redirect.appendTo(log)).start())
+    }.getOrNull()
+  }
+
+  @Synchronized private fun give(server: Server, task: String) {
+    if (server.binary != binary) {
+      server.input.close()
+      return
+    }
+    server.tasks += task
+    idle += server
+  }
+
+  private fun quote(s: String): String {
+    val b = StringBuilder("\"")
+    for (c in s) {
+      when {
+        c == '"' -> b.append("\\\"")
+        c == '\\' -> b.append("\\\\")
+        c < ' ' -> b.append(String.format("\\u%04x", c.code))
+        else -> b.append(c)
+      }
+    }
+    return b.append('"').toString()
+  }
+
+  // unquote decodes the JSON string that starts at start, after its quote, and returns it and the
+  // index after its closing quote.
+  private fun unquote(s: String, start: Int): Pair<String, Int> {
+    val b = StringBuilder()
+    var i = start
+    while (s[i] != '"') {
+      if (s[i] != '\\') {
+        b.append(s[i++])
+        continue
+      }
+      when (val e = s[i + 1]) {
+        'n' -> b.append('\n')
+        't' -> b.append('\t')
+        'r' -> b.append('\r')
+        'b' -> b.append('\b')
+        'f' -> b.append('\u000c')
+        'u' -> b.append(s.substring(i + 2, i + 6).toInt(16).toChar())
+        else -> b.append(e)
+      }
+      i += if (s[i + 1] == 'u') 6 else 2
+    }
+    return b.toString() to i + 1
+  }
+}
+
 if (gradle.parent == null) {
   // Kotlin/JVM compilations, Android's and a multiplatform module's JVM and Android targets'
   // included; not the multiplatform metadata (KotlinCompileCommon) or native ones.
@@ -63,6 +179,9 @@ if (gradle.parent == null) {
     System.getenv("KC")?.let { kc ->
       inputs.file(kc).withPropertyName("kcBinary").withPathSensitivity(PathSensitivity.NONE)
     }
+    // The class path entries under these are the build's own outputs, not its libraries.
+    val buildRoot = project.rootDir.canonicalPath + File.separator
+    val userHome = project.gradle.gradleUserHomeDir.canonicalPath + File.separator
     doFirst {
       val task = this
       fun call(target: Any, name: String): Any? =
@@ -181,7 +300,13 @@ if (gradle.parent == null) {
       // The JVM version the class files are for, the module's jvmTarget, as kotlinc's -jvm-target:
       // a library's inline functions built for a higher one are errors, as with kotlinc.
       option("getJvmTarget")?.let { call(it, "getTarget") as String }?.let { args += listOf("-jvm-target", it) }
+      if (option("getSuppressWarnings") == true) args += "-nowarn"
       if (libraries.isNotEmpty()) args += listOf("-cp", libraries.joinToString(File.pathSeparator))
+      // The build's earlier modules' outputs, which a server reads anew for each compile.
+      val outputs = libraries.filter { path ->
+        File(path).canonicalPath.let { it.startsWith(buildRoot) && !it.startsWith(userHome) }
+      }
+      if (outputs.isNotEmpty()) args += listOf("-build-cp", outputs.joinToString(File.pathSeparator))
       if (friends.isNotEmpty()) args += listOf("-friend-paths", friends.joinToString(File.pathSeparator))
       for (jar in plugins) {
         val flag = known.entries.firstOrNull { jar.contains(it.key) }?.value
@@ -205,9 +330,12 @@ if (gradle.parent == null) {
       dest.deleteRecursively()
       dest.mkdirs()
       val started = System.nanoTime()
-      val process = ProcessBuilder(args).redirectErrorStream(true).start()
-      val output = process.inputStream.bufferedReader().readText()
-      val exit = process.waitFor()
+      val served = if (System.getenv("KC_SERVE") == "0") null else KcServe.compile(kc, args.drop(1), task.path)
+      val (exit, output) = served ?: run {
+        val process = ProcessBuilder(args).redirectErrorStream(true).start()
+        val output = process.inputStream.bufferedReader().readText()
+        process.waitFor() to output
+      }
       val ms = (System.nanoTime() - started) / 1_000_000
       if (exit == 0) {
         if (output.isNotBlank()) logger.info(output)
@@ -215,7 +343,7 @@ if (gradle.parent == null) {
         for (prefix in listOf("getTaskBuildCacheableOutputDirectory", "getTaskBuildLocalStateDirectory")) {
           (callPrefixed(task, prefix) as? org.gradle.api.file.DirectoryProperty)?.orNull?.asFile?.deleteRecursively()
         }
-        logger.lifecycle("kc: ${task.path}: ${sources.size} files in $ms ms")
+        logger.lifecycle("kc: ${task.path}: ${sources.size} files in $ms ms${if (served != null) " (kc -serve)" else ""}")
         throw StopExecutionException()
       }
       // The errors, which follow the warnings of the files before them.

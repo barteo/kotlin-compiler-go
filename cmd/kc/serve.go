@@ -29,9 +29,10 @@ import (
 // generation that panicked, which a later compile mustn't see the
 // state of. A panic that kc doesn't recover ends the process as it
 // would end kc, with its trace on stderr. Requests are served one at a
-// time; the server exits at the end of in.
-func serve(in io.Reader, out io.Writer) error {
-	libs := &driver.Libraries{}
+// time; the server exits at the end of in. It keeps max libraries that
+// no compile uses.
+func serve(in io.Reader, out io.Writer, max int) error {
+	libs := &driver.Libraries{Max: max}
 	defer libs.Close()
 	r := bufio.NewReader(in)
 	enc := json.NewEncoder(out)

@@ -30,7 +30,9 @@ import (
 // which are identified by their size and modification time: a
 // directory's classes can change without the directory's own time
 // changing. Compiles with Java sources, which are added to the class
-// path, aren't shared either.
+// path, aren't shared either. Directories after the jars, and the
+// entries Options.BuildClassPath names wherever they are, are read anew
+// each compile over the other entries' shared library.
 type Libraries struct {
 	mu   sync.Mutex
 	list []*sharedLibrary // most recently used last
@@ -51,27 +53,36 @@ type sharedLibrary struct {
 // opened as for a compile without Libraries, and done closes the class
 // path.
 func (ls *Libraries) get(opts Options) (cp *classpath.Path, lib *check.Library, done func(), shared bool, err error) {
-	key := libraryKey(opts, opts.ClassPath)
-	var layer []string
-	if key == "" {
+	var base, layer []string
+	reordered := false
+	key := ""
+	if b, r, moved := splitBuild(opts.ClassPath, opts.BuildClassPath); len(r) > 0 {
+		// The build's own outputs, as its earlier modules' jars, which
+		// change from build to build: the other entries are shared, and
+		// the outputs put over them anew each compile.
+		base, layer, reordered = b, r, moved
+		key = libraryKey(opts, base)
+	} else if key = libraryKey(opts, opts.ClassPath); key != "" {
+		base = opts.ClassPath
+	} else if b, r := splitLayer(opts.ClassPath); len(b) > 0 {
 		// A class path of jars followed by directories, as a module's
 		// that the build's earlier modules compiled to directories: its
 		// jars are shared, and the rest is put over them anew each
 		// compile (see classpath.Path.Layer).
-		base, rest := splitLayer(opts.ClassPath)
-		if len(base) > 0 {
-			key = libraryKey(opts, base)
-			layer = rest
-		}
+		base, layer = b, r
+		key = libraryKey(opts, base)
 	}
-	if key == "" {
+	unshared := func() (*classpath.Path, *check.Library, func(), bool, error) {
 		cp, err := openClassPath(opts)
 		if err != nil {
 			return nil, nil, nil, false, err
 		}
 		return cp, newLibrary(cp, opts), func() { cp.Close() }, false, nil
 	}
-	s, err := ls.acquire(key, opts, len(layer))
+	if key == "" {
+		return unshared()
+	}
+	s, err := ls.acquire(key, opts, base)
 	if err != nil {
 		return nil, nil, nil, false, err
 	}
@@ -85,16 +96,19 @@ func (ls *Libraries) get(opts Options) (cp *classpath.Path, lib *check.Library, 
 		return s.cp, configure(s.lib.Clone(), opts), release, true, nil
 	}
 	lp, err := s.cp.Layer(layer, opts.FriendPaths...)
+	if err == nil && reordered && lp.HidesBase() {
+		// A build output's class that came before an entry of the same
+		// class on the class path: over the shared entries, theirs would
+		// hide it.
+		lp.Close()
+		err = classpath.ErrLayer
+	}
 	if err != nil {
 		release()
 		if !errors.Is(err, classpath.ErrLayer) {
 			return nil, nil, nil, false, err
 		}
-		cp, err := openClassPath(opts)
-		if err != nil {
-			return nil, nil, nil, false, err
-		}
-		return cp, newLibrary(cp, opts), func() { cp.Close() }, false, nil
+		return unshared()
 	}
 	done = sync.OnceFunc(func() {
 		lp.Close()
@@ -103,17 +117,22 @@ func (ls *Libraries) get(opts Options) (cp *classpath.Path, lib *check.Library, 
 	// The layer's classes are read by a library of the compile's own,
 	// which reads the others from the shared one, unless the layer's
 	// packages are also the jars': then the jars' classes are read
-	// again, from the shared class path.
+	// again, from the shared class path, or, if the build's outputs
+	// were moved after them, from the class path in its own order.
 	if l, ok := s.lib.Layer(lp); ok {
 		return lp, configure(l, opts), done, true, nil
+	}
+	if reordered {
+		done()
+		return unshared()
 	}
 	return lp, newLibrary(lp, opts), done, false, nil
 }
 
-// acquire returns the shared library of key, opening it for opts's
-// class path without its last layered entries if no compile has, and
-// counts the caller among its users.
-func (ls *Libraries) acquire(key string, opts Options, layered int) (*sharedLibrary, error) {
+// acquire returns the shared library of key, opening it for opts with
+// the class path base if no compile has, and counts the caller among its
+// users.
+func (ls *Libraries) acquire(key string, opts Options, base []string) (*sharedLibrary, error) {
 	ls.mu.Lock()
 	defer ls.mu.Unlock()
 	var s *sharedLibrary
@@ -125,18 +144,40 @@ func (ls *Libraries) acquire(key string, opts Options, layered int) (*sharedLibr
 		}
 	}
 	if s == nil {
-		base := opts
-		base.ClassPath = opts.ClassPath[:len(opts.ClassPath)-layered]
-		cp, err := openClassPath(base)
+		o := opts
+		o.ClassPath = base
+		cp, err := openClassPath(o)
 		if err != nil {
 			return nil, err
 		}
-		s = &sharedLibrary{key: key, cp: cp, lib: newLibrary(cp, base)}
+		s = &sharedLibrary{key: key, cp: cp, lib: newLibrary(cp, o)}
 	}
 	ls.list = append(ls.list, s)
 	s.refs++
 	ls.trimLocked()
 	return s, nil
+}
+
+// splitBuild splits a class path into the entries that aren't in build,
+// the build's own outputs, and those that are, each in class path order.
+// moved reports whether an output came before another entry.
+func splitBuild(entries, build []string) (base, outputs []string, moved bool) {
+	if len(build) == 0 {
+		return entries, nil, false
+	}
+	marked := map[string]bool{}
+	for _, b := range build {
+		marked[filepath.Clean(b)] = true
+	}
+	for _, e := range entries {
+		if marked[filepath.Clean(e)] {
+			outputs = append(outputs, e)
+		} else {
+			moved = moved || len(outputs) > 0
+			base = append(base, e)
+		}
+	}
+	return base, outputs, moved
 }
 
 // splitLayer splits a class path into the jars it starts with and the

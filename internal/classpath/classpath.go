@@ -73,6 +73,8 @@ type Path struct {
 	// hidesJDK is set on a Layer's path that has a class of its base's
 	// JDK, which its own entry would hide on a path of its own.
 	hidesJDK bool
+	// hidesBase is set on a Layer's path that has a class its base has.
+	hidesBase bool
 	// ownRes are a Layer's own entries' Kotlin metadata files, which
 	// resources has after its base's: see OwnResources.
 	ownRes map[string][]entry
@@ -200,6 +202,7 @@ func (p *Path) add(name string, e entry) {
 			p.hidesJDK = true
 		}
 		if p.base.Has(name) {
+			p.hidesBase = true
 			if p.dups == nil {
 				p.dups = map[string]bool{}
 			}
@@ -414,6 +417,10 @@ func (p *Path) addResource(name string, e entry) {
 		p.ownRes[name] = append(p.ownRes[name], e)
 	}
 }
+
+// HidesBase reports whether a Layer's own entries have a class its base
+// has, which the base's hides.
+func (p *Path) HidesBase() bool { return p.hidesBase }
 
 // Own reports whether a class is one of a Layer's own entries', not its
 // base's. It is false on a path that isn't a Layer's.

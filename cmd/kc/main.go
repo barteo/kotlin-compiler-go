@@ -1,7 +1,7 @@
 // Command kc compiles a subset of Kotlin to JVM class files.
 //
-//	kc [@argfile] [-d outdir] [-cp path] [-module-name name] [-jvm-target version] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xmulti-platform] [-j N] [-time] [-cpuprofile file] [-blockprofile file] [-features] files-or-dirs...
-//	kc -serve
+//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xmulti-platform] [-j N] [-time] [-cpuprofile file] [-blockprofile file] [-features] files-or-dirs...
+//	kc -serve [-libraries N]
 //	kc -version
 //
 // An argument @file stands for the arguments in the file, separated by
@@ -41,12 +41,19 @@ func main() {
 		printVersion(os.Stdout)
 		return
 	}
-	if len(os.Args) == 2 && (os.Args[1] == "-serve" || os.Args[1] == "--serve") {
+	if len(os.Args) >= 2 && (os.Args[1] == "-serve" || os.Args[1] == "--serve") {
+		flags := flag.NewFlagSet("kc -serve", flag.ExitOnError)
+		max := flags.Int("libraries", 4, "how many class paths, with what was read from them, to keep for later compiles when no compile uses them")
+		flags.Parse(os.Args[2:])
+		if flags.NArg() > 0 {
+			fmt.Fprintln(os.Stderr, "usage: kc -serve [-libraries N]")
+			os.Exit(2)
+		}
 		// The answers go to stdout, where what the compiler wrote would
 		// garble them.
 		out := os.Stdout
 		os.Stdout = os.Stderr
-		if err := serve(os.Stdin, out); err != nil {
+		if err := serve(os.Stdin, out, *max); err != nil {
 			fmt.Fprintln(os.Stderr, "kc -serve:", err)
 			os.Exit(1)
 		}
@@ -110,6 +117,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	flags.StringVar(&classPath, "cp", "", "class path: jars and directories separated by "+string(os.PathListSeparator))
 	flags.StringVar(&classPath, "classpath", "", "same as -cp")
 	friendPaths := flags.String("friend-paths", "", "entries of the class path whose internal declarations are visible, as a unit test's main code (kotlinc's -Xfriend-paths), separated by "+string(os.PathListSeparator))
+	buildPaths := flags.String("build-cp", "", "entries of the class path that the build writes, as its earlier modules' jars and class directories, separated by "+string(os.PathListSeparator)+": kc -serve reads them anew for each compile over the others, which it keeps")
 	jdkHome := flags.String("jdk-home", "", "JDK whose classes to use (default: $JAVA_HOME, or the java command on PATH)")
 	noJDK := flags.Bool("no-jdk", false, "don't use JDK classes")
 	moduleName := flags.String("module-name", "main", "the module's name, which internal members' JVM names end with")
@@ -200,6 +208,9 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	}
 	if *friendPaths != "" {
 		opts.FriendPaths = filepath.SplitList(*friendPaths)
+	}
+	if *buildPaths != "" {
+		opts.BuildClassPath = filepath.SplitList(*buildPaths)
 	}
 	if *timing {
 		opts.Timing = stderr
