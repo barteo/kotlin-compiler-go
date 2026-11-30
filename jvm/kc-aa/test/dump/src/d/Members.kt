@@ -49,3 +49,7 @@ class Plain(val s: Source<Int>) : Source<Int> by s
 
 @Suppress("UNUSED")
 class Suppressed
+
+// Delegation forwards a Java interface's abstract method only: its default
+// method stays the interface's, inherited.
+class JavaDelegating(d: JavaDefaults) : JavaDefaults by d

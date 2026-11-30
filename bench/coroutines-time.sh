@@ -15,6 +15,13 @@
 # Needs the same tools as bench/run.sh, the clone that bench/survey.sh
 # makes, and for the first run network access to Maven Central, for the
 # library's dependencies.
+#
+# Then it builds the same sources with Gradle (bench/gradle.py): with
+# kotlinc in the warm Kotlin daemon, and with kc through
+# tools/gradle/use-kc.init.gradle.kts, on kc -serve, at -j 1 and with a
+# goroutine per CPU. GRADLE: the gradle command (default gradle).
+# GRADLE_ROUNDS: rounds (default 12, at least 3). MAVEN_REPO: the Maven
+# repository to resolve from (default Maven Central).
 # COOLDOWN: seconds to idle before each run, outside the measured time (default 0).
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -30,18 +37,23 @@ warm_runs=${WARM_RUNS:-10}
 kotlin_home=${KOTLIN_HOME:-/opt/homebrew/opt/kotlin/libexec}
 stdlib="$kotlin_home/lib/kotlin-stdlib.jar"
 cpus=$(getconf _NPROCESSORS_ONLN)
+repo=${MAVEN_REPO:-https://repo1.maven.org/maven2/}
+gradle=${GRADLE:-gradle}
+gradle_rounds=${GRADLE_ROUNDS:-12}
 export JAVA_OPTS="-Xmx${HEAP:-8g}"
 export JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home}
 export PATH="$JAVA_HOME/bin:$PATH"
 
 [ -d "$src" ] || { echo "no kotlinx.coroutines clone at $src: run bench/survey.sh first"; exit 1; }
+command -v "$gradle" >/dev/null 2>&1 || { echo "no Gradle: install it, or set GRADLE to its command"; exit 1; }
+[ "$gradle_rounds" -ge 3 ] || { echo "GRADLE_ROUNDS must be 3 or more: the first two are left out"; exit 1; }
 mkdir -p "$deps"
 cp=$stdlib
 for jar in org/jetbrains/kotlinx/atomicfu-jvm/0.32.1/atomicfu-jvm-0.32.1.jar \
 	com/google/android/annotations/4.1.1.4/annotations-4.1.1.4.jar \
 	org/codehaus/mojo/animal-sniffer-annotations/1.24/animal-sniffer-annotations-1.24.jar; do
 	f="$deps/$(basename "$jar")"
-	[ -f "$f" ] || curl -fsSL -o "$f" "https://repo1.maven.org/maven2/$jar"
+	[ -f "$f" ] || curl -fsSL -o "$f" "${repo%/}/$jar"
 	cp="$cp:$f"
 done
 rm -rf "$work"
@@ -84,6 +96,54 @@ warm=$(java $JAVA_OPTS -Dcooldown="$cooldown" -cp "$work/warm:$kotlin_home/lib/*
 	$kotlinc_args -kotlin-home "$kotlin_home" -d "$work/out-warm" $all 2>/dev/null |
 	tee "$results/warm-coroutines.txt" | tail -1)
 echo "kotlinc (warm JVM): $warm"
+# Gradle: the same library as a multiplatform build of its JVM target.
+g="$work/gradle"
+mkdir -p "$g"
+cat > "$g/settings.gradle.kts" <<EOF
+pluginManagement { repositories { maven("$repo"); gradlePluginPortal() } }
+dependencyResolutionManagement { repositories { maven("$repo") } }
+rootProject.name = "kotlinx-coroutines-core"
+EOF
+gradle_optins=$(for o in $optins; do printf '"%s", ' "${o#-opt-in=}"; done)
+cat > "$g/build.gradle.kts" <<EOF
+import org.jetbrains.kotlin.gradle.dsl.*
+plugins { kotlin("multiplatform") version "2.4.21" }
+kotlin {
+    explicitApi()
+    jvm {
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_1_8)
+            moduleName.set("$module")
+            jvmDefault.set(JvmDefaultMode.ENABLE)
+            freeCompilerArgs.addAll("-Xno-param-assertions", "-Xno-call-assertions", "-Xno-receiver-assertions")
+        }
+    }
+    compilerOptions {
+        suppressWarnings.set(true)
+        progressiveMode.set(true)
+        optIn.addAll($gradle_optins)
+        freeCompilerArgs.addAll("-Xexpect-actual-classes", "-Xdont-warn-on-error-suppression")
+    }
+    val common = sourceSets.getByName("commonMain")
+    val concurrent = sourceSets.create("concurrentMain") { dependsOn(common) }
+    val jvm = sourceSets.getByName("jvmMain")
+    jvm.dependsOn(concurrent)
+    common.kotlin.setSrcDirs(listOf("$src/common/src"))
+    concurrent.kotlin.setSrcDirs(listOf("$src/concurrent/src"))
+    jvm.kotlin.setSrcDirs(listOf("$src/jvm/src"))
+    // Without the JPMS descriptor, which the commands above leave out too:
+    // a Java source makes Gradle check the Java task's JVM target against Kotlin's.
+    jvm.kotlin.exclude("module-info.java")
+    sourceSets.getByName("commonTest").kotlin.setSrcDirs(listOf<String>())
+    sourceSets.getByName("jvmTest").kotlin.setSrcDirs(listOf<String>())
+    common.dependencies { implementation("org.jetbrains.kotlinx:atomicfu:0.32.1") }
+    jvm.dependencies {
+        compileOnly("com.google.android:annotations:4.1.1.4")
+        compileOnly("org.codehaus.mojo:animal-sniffer-annotations:1.24")
+    }
+}
+EOF
+python3 "$root/bench/gradle.py" "$g" "$gradle_rounds" "$work/kc" :compileKotlinJvm > "$work/gradle.md"
 classes_kc=$(find "$work/out-kc" -name '*.class' | wc -l | tr -d ' ')
 classes_kotlinc=$(find "$work/out-kotlinc" -name '*.class' | wc -l | tr -d ' ')
 
@@ -103,5 +163,7 @@ classes_kotlinc=$(find "$work/out-kotlinc" -name '*.class' | wc -l | tr -d ' ')
 	echo
 	echo "- kotlinc in a warm JVM (median of the last $((warm_runs - warm_runs / 2)) of $warm_runs runs in one JVM): ${warm#warm median: }"
 	echo "- Class files: kc $classes_kc, kotlinc $classes_kotlinc"
+	echo
+	cat "$work/gradle.md"
 } >"$results/time-coroutines.md"
 echo "wrote bench/results/time-coroutines.md"

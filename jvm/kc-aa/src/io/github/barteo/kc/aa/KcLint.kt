@@ -14,7 +14,9 @@ import org.jetbrains.kotlin.analysis.api.types.KaTypeProjection
 import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.name.Name
+import org.jetbrains.kotlin.analysis.api.symbols.KaValueParameterSymbol
 import org.jetbrains.kotlin.psi.*
+import org.jetbrains.kotlin.psi.psiUtil.containingClassOrObject
 import org.jetbrains.kotlin.types.Variance
 import java.util.IdentityHashMap
 import java.util.concurrent.CompletableFuture
@@ -249,6 +251,54 @@ internal class KcLint(
         return (bySource.putIfAbsent(e, s) ?: s) as? KaDeclarationSymbol
     }
 
+    /**
+     * The symbol of the property [decl] declares, read at [at]. A primary
+     * constructor's `val`/`var` parameter declares a property as well as
+     * the parameter, which kc's symbol of the property stands for too: at
+     * [at] the name reads the parameter where the constructor's parameters
+     * are in scope ([seesConstructorParameters]), and the property
+     * elsewhere, as kotlinc resolves it.
+     */
+    private fun sourcePropertySymbol(decl: PsiElement, at: PsiElement?): KaDeclarationSymbol? {
+        val s = declarationSymbol(decl)
+        if (decl !is KtParameter || !decl.hasValOrVar() || s !is KaValueParameterSymbol) return s
+        if (at != null && seesConstructorParameters(at, decl)) return s
+        return s.generatedPrimaryConstructorProperty ?: s
+    }
+
+    /**
+     * Whether [at] is where the parameters of the primary constructor that
+     * declares [param] are in scope: its class's property initializers and
+     * delegates, init blocks and supertype list, and the defaults of the
+     * parameters, through local functions and object literals but not
+     * through a member function, an accessor or a nested class.
+     */
+    private fun seesConstructorParameters(at: PsiElement, param: KtParameter): Boolean {
+        val ctor = param.parent?.parent as? KtPrimaryConstructor ?: return false
+        val cls = ctor.getContainingClassOrObject()
+        var child = at
+        var p = at.parent
+        // An object literal's members see what the literal's place sees.
+        fun inLiteral(d: KtDeclaration) = (d.containingClassOrObject as? KtObjectDeclaration)?.isObjectLiteral() == true
+        while (p != null && p !is KtFile) {
+            when (p) {
+                is KtAnonymousInitializer -> if (!inLiteral(p)) return p.containingDeclaration == cls
+                is KtProperty -> if (!p.isLocal && !inLiteral(p)) {
+                    return p.containingClassOrObject == cls && (child == p.initializer || child == p.delegate)
+                }
+                is KtSuperTypeList -> if (p.parent == cls) return true
+                is KtParameter -> if (p.parent?.parent == ctor && child == p.defaultValue) return true
+                is KtSecondaryConstructor -> return false
+                is KtPropertyAccessor -> if (!inLiteral(p.property)) return false
+                is KtNamedFunction -> if (!p.isLocal && !inLiteral(p)) return false
+                is KtClassOrObject -> if (!(p is KtObjectDeclaration && p.isObjectLiteral())) return false
+            }
+            child = p
+            p = p.parent
+        }
+        return false
+    }
+
     /** The symbol kc's symbol [sym] stands for. */
     fun symbol(sym: KcFSym?): KaSymbol? {
         if (sym == null) return null
@@ -293,8 +343,8 @@ internal class KcLint(
     }
 
     /** The symbol of a property read through accessor [getter], named [sym]. */
-    fun propertySymbol(sym: KcFSym?, getter: KcFCall?): KaCallableSymbol? {
-        psi(sym?.declaration)?.let { decl -> (declarationSymbol(decl) as? KaCallableSymbol)?.let { return it } }
+    fun propertySymbol(sym: KcFSym?, getter: KcFCall?, at: PsiElement? = null): KaCallableSymbol? {
+        psi(sym?.declaration)?.let { decl -> (sourcePropertySymbol(decl, at) as? KaCallableSymbol)?.let { return it } }
         psi(getter?.declaration)?.let { decl -> (declarationSymbol(decl) as? KaCallableSymbol)?.let { return it } }
         if (sym == null && getter == null) return null
         val name = sym?.qualifiedName?.takeIf { it.isNotEmpty() } ?: getter?.name ?: sym!!.name

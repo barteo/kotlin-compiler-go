@@ -38,7 +38,7 @@ func TestServe(t *testing.T) {
 		in.Write(append(b, '\n'))
 	}
 	var answers strings.Builder
-	if err := serve(strings.NewReader(in.String()), &answers); err != nil {
+	if err := serve(strings.NewReader(in.String()), &answers, 0); err != nil {
 		t.Fatal(err)
 	}
 	type answer struct {

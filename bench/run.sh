@@ -8,8 +8,15 @@
 # always gets 5). WARM_RUNS: kotlinc runs in one JVM; the median of the
 # second half is reported. HEAP: kotlinc's maximum heap (default 8g).
 #
-# Needs: go, java (JDK 21), kotlinc, hyperfine. Results go to bench/results/.
+# Needs: go, java (JDK 21), kotlinc, hyperfine, Gradle. Results go to bench/results/.
 # COOLDOWN: seconds to idle before each run, outside the measured time (default 0).
+#
+# Then it builds each project with Gradle (bench/gradle.py): with kotlinc
+# in the warm Kotlin daemon, and with kc through
+# tools/gradle/use-kc.init.gradle.kts, on kc -serve, at -j 1 and with a
+# goroutine per CPU. GRADLE: the gradle command (default gradle).
+# GRADLE_ROUNDS: rounds (default 5, at least 3). MAVEN_REPO: the Maven
+# repository to resolve from (default Maven Central).
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 : "${TMPDIR:=/tmp}"
@@ -23,6 +30,11 @@ kotlin_home=${KOTLIN_HOME:-/opt/homebrew/opt/kotlin/libexec}
 # kotlinc always reads the Kotlin standard library; give kc the same jar.
 stdlib="$kotlin_home/lib/kotlin-stdlib.jar"
 cpus=$(getconf _NPROCESSORS_ONLN)
+repo=${MAVEN_REPO:-https://repo1.maven.org/maven2/}
+gradle=${GRADLE:-gradle}
+gradle_rounds=${GRADLE_ROUNDS:-5}
+command -v "$gradle" >/dev/null 2>&1 || { echo "no Gradle: install it, or set GRADLE to its command"; exit 1; }
+[ "$gradle_rounds" -ge 3 ] || { echo "GRADLE_ROUNDS must be 3 or more: the first two are left out"; exit 1; }
 # kotlinc's launcher defaults to -Xmx512M, too small for the larger projects.
 # HEAP: kotlinc's maximum heap; at 1,000 files, 4g leaves it mostly
 # collecting garbage.
@@ -82,6 +94,25 @@ json.dump({"results": r}, open(sys.argv[1], "w"), indent=2)' \
 	same=yes
 	[ "$sum_kc" = "$sum_kotlinc" ] || same="NO ($sum_kc vs $sum_kotlinc)"
 
+	# Gradle: the same project as a Kotlin/JVM module.
+	g="$work/gradle$n"
+	rm -rf "$g"
+	mkdir -p "$g"
+	cat > "$g/settings.gradle.kts" <<EOF
+pluginManagement { repositories { maven("$repo"); gradlePluginPortal() } }
+dependencyResolutionManagement { repositories { maven("$repo") } }
+rootProject.name = "gen$n"
+EOF
+	cat > "$g/build.gradle.kts" <<EOF
+plugins { kotlin("jvm") version "2.4.21" }
+kotlin {
+    compilerOptions { suppressWarnings.set(true) }
+    sourceSets.getByName("main").kotlin.setSrcDirs(listOf("$src"))
+    sourceSets.getByName("test").kotlin.setSrcDirs(listOf<String>())
+}
+EOF
+	python3 "$root/bench/gradle.py" "$g" "$gradle_rounds" "$work/kc" :compileKotlin > "$work/gradle$n.md"
+
 	{
 		echo "## $n files ($lines lines)"
 		echo
@@ -89,6 +120,8 @@ json.dump({"results": r}, open(sys.argv[1], "w"), indent=2)' \
 		echo
 		echo "- kotlinc in a warm JVM (median of the last $((iters - iters / 2)) of $iters runs in one JVM): ${warm#warm median: }"
 		echo "- Same program output: $same ($sum_kc)"
+		echo
+		sed 's/^## /### /' "$work/gradle$n.md"
 		echo
 	} >>"$summary"
 done

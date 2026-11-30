@@ -239,18 +239,29 @@ type pkgRef struct {
 	path string // internal: kotlin/collections
 	hash uint64 // classpath.Hash(path)
 	k    *kpkg  // its Kotlin declarations, read on first use; nil if none
+	// t is the table that reads k: see ownerOfPkg.
+	t *classTable
+}
+
+// table returns the table that reads r's declarations, for a lookup in
+// t's: r's own.
+func (r *pkgRef) table(t *classTable) *classTable {
+	if r.t != nil {
+		return r.t
+	}
+	return t.root()
 }
 
 // pkgRef returns the package of a name, dotted as kotlin.collections. A
 // slashed name finds the package's classes but no Kotlin declarations, as
 // pkg finds none for it.
 func (t *classTable) pkgRef(name string) *pkgRef {
-	t = t.root()
+	t = t.root().ownerOfPkg(name)
 	if r, ok := t.refs.Load(name); ok {
 		return r.(*pkgRef)
 	}
 	path := strings.ReplaceAll(name, ".", "/")
-	r := &pkgRef{name: name, path: path, hash: classpath.Hash(path)}
+	r := &pkgRef{name: name, path: path, hash: classpath.Hash(path), t: t}
 	if t.kotlin {
 		t.modules()
 		r.k = t.pkgs[name]
@@ -274,6 +285,9 @@ func (c *Checker) starPkgs() []*pkgRef {
 // defaultRefs returns the packages of defaultPackages.
 func (t *classTable) defaultRefs() []*pkgRef {
 	t = t.root()
+	if t.base != nil {
+		return t.base.defaultRefs()
+	}
 	t.defaultOnce.Do(func() {
 		for _, pkg := range defaultPackages {
 			t.defaultPkgs = append(t.defaultPkgs, t.pkgRef(pkg))
@@ -395,7 +409,7 @@ func fieldConstant(fd classfile.Member) any {
 // facadeConstant returns the value of the const val name of a file
 // facade, whose field it is, also of a multifile class's facade, or nil.
 func (t *classTable) facadeConstant(facade, name string) any {
-	t = t.root()
+	t = t.root().ownerOf(facade)
 	info, err := t.cp.Load(facade)
 	if err != nil {
 		return nil
@@ -434,6 +448,9 @@ func functionArity(name, pkg string) (int, bool) {
 // kclass returns the class a Kotlin class id names, or nil if it has no
 // class kc knows.
 func (t *classTable) kclass(id string) *types.ClassSym {
+	if o := t.ownerOf(strings.ReplaceAll(id, ".", "$")); o != t {
+		return o.kclass(id)
+	}
 	if _, ok := collectionJVM[id]; ok {
 		t.mu.Lock()
 		defer t.mu.Unlock()
@@ -464,6 +481,9 @@ func (t *classTable) kclass(id string) *types.ClassSym {
 // kotlin.reflect.KFunction objects on the JVM.
 func (t *classTable) kfunction(n int, suspend bool) *types.ClassSym {
 	t = t.root()
+	if t.base != nil {
+		t = t.base
+	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	key := n
@@ -557,6 +577,9 @@ func (t *classTable) collection(id string) *types.ClassSym {
 // code otherwise sees as a built-in type.
 func (t *classTable) rawClass(name string) *types.ClassSym {
 	t = t.root()
+	if t.base != nil {
+		t = t.base
+	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	c := t.raw[name]
@@ -569,6 +592,9 @@ func (t *classTable) rawClass(name string) *types.ClassSym {
 
 func (t *classTable) builtinClasses() map[string]*kmeta.Class {
 	t = t.root()
+	if t.base != nil {
+		t = t.base
+	}
 	t.builtinsOnce.Do(func() {
 		start := time.Now()
 		t.builtins = map[string]*kmeta.Class{}
@@ -1228,7 +1254,7 @@ func inlineInfo(f *kmeta.Function, private bool) *types.InlineInfo {
 type inlineKey struct{ class, name, desc string }
 
 func (t *classTable) loadInline(class string) func(name, desc string) (*inline.Body, error) {
-	t = t.root()
+	t = t.root().ownerOf(class)
 	return func(name, desc string) (*inline.Body, error) {
 		key := inlineKey{class, name, desc}
 		if load, ok := t.inlineBodies.Load(key); ok {
@@ -1593,7 +1619,7 @@ func (t *classTable) memberExtProp(p *kmeta.Property, owner *types.ClassSym, sco
 // properties, which have no getter. It also returns the fields of its
 // properties that have one, as accessorFields does.
 func (t *classTable) companionFields(name string) (map[string]*kmeta.Type, map[string]bool) {
-	t = t.root()
+	t = t.root().ownerOf(name)
 	info, err := t.cp.Load(name)
 	if err != nil || info.Kotlin == nil {
 		return nil, nil
@@ -2472,6 +2498,9 @@ func (t *classTable) loadCollection(cls *types.ClassSym) {
 // which Iterator declares.
 func (t *classTable) platform() map[string]bool {
 	t = t.root()
+	if t.base != nil {
+		t = t.base
+	}
 	t.platformOnce.Do(func() {
 		t.platformSet = map[string]bool{}
 		declared := map[string]bool{}
@@ -2500,7 +2529,7 @@ func (t *classTable) modules() map[string][]kmeta.Part {
 	t = t.root()
 	t.moduleOnce.Do(func() {
 		start := time.Now()
-		t.parts = map[string][]kmeta.Part{}
+		parts := map[string][]kmeta.Part{}
 		// Module names repeat across jars (common, or the empty module
 		// files of Compose's umbrella artifacts), so every copy is read. A
 		// class can still be listed twice, by a jar and its duplicate.
@@ -2515,30 +2544,37 @@ func (t *classTable) modules() map[string][]kmeta.Part {
 				if err != nil {
 					continue
 				}
-				for pkg, parts := range m.Packages {
-					for _, part := range parts {
+				for pkg, ps := range m.Packages {
+					for _, part := range ps {
 						if !seen[part.Class] {
 							seen[part.Class] = true
-							t.parts[pkg] = append(t.parts[pkg], part)
+							parts[pkg] = append(parts[pkg], part)
 						}
 					}
 				}
 			}
 		}
-		t.pkgs = make(map[string]*kpkg, len(t.parts))
-		for pkg := range t.parts {
-			t.pkgs[pkg] = &kpkg{name: pkg, funs: map[string][]*types.FunSym{}, props: map[string][]*types.FunSym{}, vars: map[string]*types.VarSym{},
-				aliases: map[string]*types.ClassSym{}, typeAliases: map[string]*types.AliasSym{}}
-		}
+		t.setModules(parts)
 		t.timed(start, 0)
 	})
 	return t.parts
 }
 
+// setModules sets the parts of the packages that have top-level Kotlin
+// declarations, and makes their packages, read on first use.
+func (t *classTable) setModules(parts map[string][]kmeta.Part) {
+	t.parts = parts
+	t.pkgs = make(map[string]*kpkg, len(t.parts))
+	for pkg := range t.parts {
+		t.pkgs[pkg] = &kpkg{name: pkg, funs: map[string][]*types.FunSym{}, props: map[string][]*types.FunSym{}, vars: map[string]*types.VarSym{},
+			aliases: map[string]*types.ClassSym{}, typeAliases: map[string]*types.AliasSym{}}
+	}
+}
+
 // isKotlinPackage reports whether a package (pkg.name) has top-level
 // Kotlin declarations.
 func (t *classTable) isKotlinPackage(pkg string) bool {
-	t = t.root()
+	t = t.root().ownerOfPkg(pkg)
 	if !t.kotlin {
 		return false
 	}
@@ -2549,7 +2585,7 @@ func (t *classTable) isKotlinPackage(pkg string) bool {
 // pkg returns a package's top-level declarations, reading them on first
 // use, or nil if it has none.
 func (t *classTable) pkg(name string) *kpkg {
-	t = t.root()
+	t = t.root().ownerOfPkg(name)
 	if !t.kotlin {
 		return nil
 	}
@@ -2669,7 +2705,7 @@ func (t *classTable) pkgFunsWhere(pkg, name string, internal bool, kind funKind,
 
 // pkgFunsWhereIn is pkgFunsWhere of a package resolved once.
 func (t *classTable) pkgFunsWhereIn(r *pkgRef, name string, internal bool, kind funKind, fits func(types.Type) bool) []*types.FunSym {
-	t = t.root()
+	t = r.table(t)
 	pkg := r.name
 	p := t.read(r.k)
 	if p == nil || !p.names[name] {
@@ -2851,7 +2887,7 @@ func (t *classTable) pkgExtProps(pkg, name string) []*types.FunSym {
 
 // pkgExtPropsIn is pkgExtProps of a package resolved once.
 func (t *classTable) pkgExtPropsIn(r *pkgRef, name string) []*types.FunSym {
-	t = t.root()
+	t = r.table(t)
 	p := t.read(r.k)
 	if p == nil || !p.names[name] {
 		return nil
@@ -2917,7 +2953,7 @@ func (t *classTable) pkgExtPropsIn(r *pkgRef, name string) []*types.FunSym {
 // can't see, and whether it is internal, else private: kotlinc reports
 // a use of it as INVISIBLE_REFERENCE.
 func (t *classTable) pkgUnseen(r *pkgRef, name string, fun bool) (found, internal bool) {
-	t = t.root()
+	t = r.table(t)
 	p := t.read(r.k)
 	if p == nil || !p.names[name] {
 		return false, false
@@ -2958,7 +2994,7 @@ func (t *classTable) pkgVar(pkg, name string) *types.VarSym {
 
 // pkgVarIn is pkgVar of a package resolved once.
 func (t *classTable) pkgVarIn(r *pkgRef, name string) *types.VarSym {
-	t = t.root()
+	t = r.table(t)
 	pkg := r.name
 	p := t.read(r.k)
 	if p == nil || !p.names[name] {
@@ -3151,7 +3187,7 @@ func (t *classTable) pkgClassFull(r *pkgRef, name string) *types.ClassSym {
 // pkgClassAlias returns the class a public typealias of a package named
 // name stands for, or nil.
 func (t *classTable) pkgClassAlias(r *pkgRef, name string) *types.ClassSym {
-	p := t.root().read(r.k)
+	p := r.table(t).read(r.k)
 	if p == nil || !p.names[name] {
 		return nil
 	}
@@ -3185,7 +3221,7 @@ func (t *classTable) pkgAlias(pkg, name string) *types.AliasSym {
 
 // pkgAliasIn is pkgAlias of a package resolved once.
 func (t *classTable) pkgAliasIn(r *pkgRef, name string) *types.AliasSym {
-	t = t.root()
+	t = r.table(t)
 	pkg := r.name
 	p := t.read(r.k)
 	if p == nil || !p.names[name] {

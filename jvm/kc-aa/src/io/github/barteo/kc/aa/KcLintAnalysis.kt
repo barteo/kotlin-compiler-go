@@ -469,7 +469,7 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
             sym == null && getter == null -> return null
             sym != null && (sym.kind == KcFSym.LOCAL || sym.kind == KcFSym.PARAMETER) -> s.symbol(sym) as? KaVariableSymbol
             sym != null && sym.kind == KcFSym.PROPERTY || getter != null ->
-                s.propertySymbol(sym?.takeIf { it.kind == KcFSym.PROPERTY }, getter) as? KaVariableSymbol
+                s.propertySymbol(sym?.takeIf { it.kind == KcFSym.PROPERTY }, getter, e) as? KaVariableSymbol
             else -> null
         } ?: return null
         // The signature has the variable's type; the fact's is the
@@ -532,7 +532,7 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
             f.accessors.firstOrNull()?.let { return s.propertySymbol(null, it) }
             return qualifierName(e)
         }
-        if (sym.kind == KcFSym.PROPERTY) return s.propertySymbol(sym, f.accessors.firstOrNull())
+        if (sym.kind == KcFSym.PROPERTY) return s.propertySymbol(sym, f.accessors.firstOrNull(), e)
         return s.symbol(sym)
     }
 

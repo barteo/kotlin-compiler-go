@@ -40,6 +40,13 @@ type Options struct {
 	// the module sees, as with kotlinc's -Xfriend-paths: a unit test's main
 	// code.
 	FriendPaths []string
+	// BuildClassPath names the entries of ClassPath that the build
+	// writes, as its earlier modules' jars and class directories, which
+	// Libraries reads anew for each compile over the others, which it
+	// keeps (see Libraries). It doesn't change what a compile sees: if an
+	// output and another entry have classes of a package, the compile
+	// reads its class path unshared, in its own order.
+	BuildClassPath []string
 	// KeepHidden keeps Java classes' members that Kotlin can't use, for
 	// the Analysis API: see check.Library.KeepHidden.
 	KeepHidden bool

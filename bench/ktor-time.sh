@@ -6,11 +6,21 @@
 #   COOLDOWN=0 RUNS=3 WARM_RUNS=10 bench/ktor-time.sh
 #
 # Needs the tools used by bench/run.sh, bench/survey.sh's Ktor clone,
-# and network access to Maven Central on the first run for dependencies.
+# and network access to Maven Central (MAVEN_REPO) on the first run for
+# dependencies.
 # RUNS: cold builds (10 kc builds). WARM_RUNS: complete builds in one JVM;
 # the median of the second half is reported. COOLDOWN: seconds idle before
 # each complete build, outside timing (default 0). No Gradle tasks, tests
 # or AtomicFU bytecode transformation are included in these compile times.
+#
+# Then it builds the three modules with Gradle (bench/gradle.py), as a
+# Kotlin Multiplatform build of their JVM target with Ktor's settings:
+# with kotlinc in the warm Kotlin daemon, and with kc through
+# tools/gradle/use-kc.init.gradle.kts, on kc -serve, at -j 1 and with a
+# goroutine per CPU. GRADLE: the gradle command (default gradle).
+# GRADLE_ROUNDS: rounds (default 12, at least 3). MAVEN_REPO: the Maven
+# repository for the dependencies and Gradle's plugins (default Maven
+# Central).
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 : "${TMPDIR:=/tmp}"
@@ -23,12 +33,17 @@ runs=${RUNS:-3}
 cooldown=${COOLDOWN:-0}
 warm_runs=${WARM_RUNS:-10}
 kotlin_home=${KOTLIN_HOME:-/opt/homebrew/opt/kotlin/libexec}
+repo=${MAVEN_REPO:-https://repo1.maven.org/maven2/}
+gradle=${GRADLE:-gradle}
+gradle_rounds=${GRADLE_ROUNDS:-12}
 cpus=$(getconf _NPROCESSORS_ONLN)
 export JAVA_OPTS="-Xmx${HEAP:-8g}"
 export JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home}
 export PATH="$JAVA_HOME/bin:$PATH"
 
 [ -d "$src" ] || { echo "no Ktor clone at $src: run bench/survey.sh first"; exit 1; }
+command -v "$gradle" >/dev/null 2>&1 || { echo "no Gradle: install it, or set GRADLE to its command"; exit 1; }
+[ "$gradle_rounds" -ge 3 ] || { echo "GRADLE_ROUNDS must be 3 or more: the first two are left out"; exit 1; }
 mkdir -p "$deps"
 cp="$kotlin_home/lib/kotlin-stdlib.jar"
 for jar in org/jetbrains/kotlinx/atomicfu-jvm/0.33.0/atomicfu-jvm-0.33.0.jar \
@@ -38,7 +53,7 @@ for jar in org/jetbrains/kotlinx/atomicfu-jvm/0.33.0/atomicfu-jvm-0.33.0.jar \
 	org/jetbrains/kotlinx/kotlinx-serialization-core-jvm/1.11.0/kotlinx-serialization-core-jvm-1.11.0.jar \
 	org/slf4j/slf4j-api/2.0.19/slf4j-api-2.0.19.jar; do
 	f="$deps/$(basename "$jar")"
-	[ -f "$f" ] || curl -fsSL -o "$f" "https://repo1.maven.org/maven2/$jar"
+	[ -f "$f" ] || curl -fsSL -o "$f" "${repo%/}/$jar"
 	cp="$cp:$f"
 done
 rm -rf "$work"
@@ -120,6 +135,69 @@ if ! java $JAVA_OPTS -Dcooldown="$cooldown" -cp "$work/warm:$kotlin_home/lib/*" 
 fi
 cat "$results/warm-ktor.txt"
 warm=$(tail -1 "$results/warm-ktor.txt")
+# Gradle: the three modules as a multiplatform build of their JVM target.
+g="$work/gradle"
+mkdir -p "$g/ktor-io" "$g/ktor-utils" "$g/ktor-http"
+cat > "$g/settings.gradle.kts" <<EOF
+pluginManagement { repositories { maven("$repo"); gradlePluginPortal() } }
+dependencyResolutionManagement { repositories { maven("$repo") } }
+rootProject.name = "ktor-kc"
+include(":ktor-io", ":ktor-utils", ":ktor-http")
+EOF
+cat > "$g/build.gradle.kts" <<EOF
+import org.jetbrains.kotlin.gradle.dsl.*
+plugins {
+    kotlin("multiplatform") version "2.4.21" apply false
+    kotlin("plugin.serialization") version "2.4.21" apply false
+}
+subprojects {
+    apply(plugin = "org.jetbrains.kotlin.multiplatform")
+    apply(plugin = "org.jetbrains.kotlin.plugin.serialization")
+    val src = "$src/\${project.name}"
+    extensions.configure<KotlinMultiplatformExtension> {
+        explicitApi()
+        jvm { compilerOptions { jvmTarget.set(JvmTarget.JVM_1_8) } }
+        compilerOptions {
+            languageVersion.set(KotlinVersion.KOTLIN_2_3)
+            apiVersion.set(KotlinVersion.KOTLIN_2_2)
+            suppressWarnings.set(true)
+            freeCompilerArgs.add("-Xexpect-actual-classes")
+        }
+        sourceSets.getByName("commonMain").kotlin.setSrcDirs(listOf("\$src/common/src"))
+        sourceSets.getByName("jvmMain").kotlin.setSrcDirs(listOf("\$src/jvm/src"))
+        sourceSets.getByName("commonTest").kotlin.setSrcDirs(listOf<String>())
+        sourceSets.getByName("jvmTest").kotlin.setSrcDirs(listOf<String>())
+        if (file("\$src/jvmAndPosix/src").exists()) {
+            val jvmAndPosix = sourceSets.create("jvmAndPosixMain") {
+                dependsOn(sourceSets.getByName("commonMain"))
+                kotlin.setSrcDirs(listOf("\$src/jvmAndPosix/src"))
+            }
+            sourceSets.getByName("jvmMain").dependsOn(jvmAndPosix)
+        }
+    }
+}
+EOF
+cat > "$g/ktor-io/build.gradle.kts" <<'EOF'
+kotlin { sourceSets.commonMain.dependencies {
+    api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+    api("org.jetbrains.kotlinx:kotlinx-io-core:0.9.1")
+    api("org.jetbrains.kotlinx:atomicfu:0.33.0")
+} }
+EOF
+cat > "$g/ktor-utils/build.gradle.kts" <<'EOF'
+kotlin {
+    sourceSets.commonMain.dependencies {
+        api(project(":ktor-io"))
+        api("org.jetbrains.kotlinx:kotlinx-serialization-core:1.11.0")
+    }
+    sourceSets.jvmMain.dependencies { api("org.slf4j:slf4j-api:2.0.19") }
+}
+EOF
+cat > "$g/ktor-http/build.gradle.kts" <<'EOF'
+kotlin { sourceSets.commonMain.dependencies { api(project(":ktor-utils")) } }
+EOF
+python3 "$root/bench/gradle.py" "$g" "$gradle_rounds" "$work/kc" :ktor-http:compileKotlinJvm > "$work/gradle.md"
+
 read -r files lines < "$work/sources.txt"
 classes_kc=$(find "$work/out-kc" -name '*.class' | wc -l | tr -d ' ')
 classes_kotlinc=$(find "$work/out-kotlinc" -name '*.class' | wc -l | tr -d ' ')
@@ -147,5 +225,7 @@ classes_kotlinc=$(find "$work/out-kotlinc" -name '*.class' | wc -l | tr -d ' ')
 	echo
 	echo "- kotlinc in a warm JVM (median of the last $((warm_runs - warm_runs / 2)) of $warm_runs complete builds): ${warm#warm median: }"
 	echo "- Class files: kc $classes_kc, kotlinc $classes_kotlinc"
+	echo
+	cat "$work/gradle.md"
 } > "$results/time-ktor.md"
 echo "wrote bench/results/time-ktor.md"

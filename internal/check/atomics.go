@@ -39,6 +39,9 @@ var atomicJVMNames = map[string]string{
 // atomic returns the class of a built-in atomic type, by class id.
 func (t *classTable) atomic(id string) *types.ClassSym {
 	t = t.root()
+	if t.base != nil {
+		t = t.base
+	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	c := t.atomics[id]
