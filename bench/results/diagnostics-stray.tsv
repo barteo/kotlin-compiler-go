@@ -142,8 +142,6 @@ tests/inference/pcla/fixationOnDemand/syntaxForms/IndexingOperatorCall.kt	reject
 tests/inference/pcla/fixingTVForLambadaWithShallowDependencyToOuter2.kt	rejects invalid	fixingTVForLambadaWithShallowDependencyToOuter2.kt:24	UNRESOLVED_REFERENCE	unresolved reference: length
 tests/inference/pcla/issues/kt53422b.kt	rejects invalid	kt53422b.kt:17	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Buildee<TargetTypeBase> but Buildee<TargetType> was expected
 tests/inference/pcla/issues/kt59426.kt	rejects invalid	kt59426.kt:12	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Buildee<DifferentType> but Buildee<TargetType> was expected
-tests/inference/pcla/noCompilerAssertionInAttemptToSemifixLowerVariablesOnlyConstraints.kt	rejects invalid	noCompilerAssertionInAttemptToSemifixLowerVariablesOnlyConstraints.kt:74	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'myMapWithArg' take (MyFlow<F3>, MyFlow<F4>, lambda)
-tests/inference/pcla/noCompilerAssertionInAttemptToSemifixLowerVariablesOnlyConstraints.kt	rejects invalid	noCompilerAssertionInAttemptToSemifixLowerVariablesOnlyConstraints.kt:79	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'myMapWithArg' take (MyFlow<F3>, MyFlow<F4>, lambda)
 tests/inference/pcla/stubTypes/capturedTypesId.kt	rejects invalid	main.kt:16	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R'. Specify it explicitly.
 tests/inference/pcla/stubTypes/commonSuperTypeInvariant.kt	rejects invalid	main.kt:68	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R2'. Specify it explicitly.
 tests/inference/pcla/stubTypes/commonSuperTypeInvariant.kt	rejects invalid	main.kt:70	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'E'. Specify it explicitly.

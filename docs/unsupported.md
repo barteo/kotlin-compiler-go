@@ -340,10 +340,8 @@ own tests.
     nested builders, `select(get(), Test.foo(this@outer.getInv()))`, is
     accepted where K2 reports its argument.
   - A lambda that a builder's lambda returns before its end, `if (b)
-    return@build { arg -> arg.length }`, an overload chosen by a
-    lambda's result type with a builder's variable in it, which K2
-    finds ambiguous where only other variables bound that variable, and
-    the positions of K2's "cannot infer"
+    return@build { arg -> arg.length }`, and the positions of K2's
+    "cannot infer"
     on a parameter or a type argument (`CANNOT_INFER_PARAMETER_TYPE`)
     in a lambda with errors are kc's own.
   - A bound reference to a generic member, `val f = v::genericFun`
