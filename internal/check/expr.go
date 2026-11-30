@@ -137,6 +137,13 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 			}
 		}
 		sym, t, cast, ok := c.lookupVar(x.Name)
+		if ok && sym.Kind == types.Global {
+			// A parameter the default value can't use yet comes before a
+			// top-level property: constructor(x: Int = x).
+			if t, ok := c.uninitParam(x); ok {
+				return t
+			}
+		}
 		if ok {
 			c.recursiveVarRef(sym, x.P)
 			if c.lastUnstable.K != types.Invalid {
@@ -243,11 +250,8 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 				// The property it resolves to, which isn't const in an
 				// annotation's argument either (see annotationElem).
 				x.Sym = c.memberProp(c.staticCls, x.Name)
-			} else if i := slices.IndexFunc(c.uninitParams, func(p *syntax.Param) bool { return p.Name == x.Name && p.Sym != nil }); i >= 0 {
-				// A parameter that a default value before it uses: it has
-				// its type, as in kotlinc.
-				c.errorf(x.P, "UNINITIALIZED_PARAMETER", "parameter '%s' is uninitialized here", x.Name)
-				return c.uninitParams[i].Sym.Type
+			} else if t, ok := c.uninitParam(x); ok {
+				return t
 			} else if c.lookupTypeParam(x.Name) != nil {
 				if m := c.dotRecv; m != nil && m.X == syntax.Expr(x) {
 					// T.f(): K2 resolves nothing on a type parameter.
@@ -4558,6 +4562,41 @@ func (c *Checker) extPropInvokedType(fn *syntax.Member, rt types.Type, cls *type
 	return pt, ok && c.invokableWith(pt, x)
 }
 
+// propertyCalled reports call x of fn, on a receiver of type rt, that no
+// function of the name takes, as FUNCTION_EXPECTED, as K2 does, if a
+// property of the name, whose value can't be invoked, is there instead:
+// s.length(). If wrongRecv, one of another receiver will do, which K2
+// finds all the same: t.isInterface() of a val MyClass.isInterface. It
+// reports whether it reported so, and checks the call's arguments.
+func (c *Checker) propertyCalled(x *syntax.Call, fn *syntax.Member, rt types.Type, wrongRecv bool) bool {
+	var pt types.Type
+	if wrongRecv {
+		gs := c.wrongRecvProps(fn.Name)
+		if len(gs) == 0 {
+			return false
+		}
+		for _, g := range gs {
+			if len(g.TypeParams) > 0 || c.invokable(g.Ret) {
+				return false
+			}
+		}
+		pt = gs[0].Ret
+	} else {
+		probe := &syntax.Member{X: checked(fn.X, rt), Name: fn.Name}
+		probe.P = fn.P
+		n := len(c.errs)
+		pt = c.member(probe)
+		found := len(c.errs) == n
+		c.errs = c.errs[:n]
+		if !found || pt.K == types.Invalid || c.invokable(pt) {
+			return false
+		}
+	}
+	c.errorf(fn.P, "FUNCTION_EXPECTED", "expression '%s' of type %s cannot be invoked as a function", fn.Name, pt)
+	c.args(x, nil)
+	return true
+}
+
 // uninvokable reports whether top-level property v, named name, can't be
 // invoked while a class or function of the name can be called: in Kotlin
 // such a property isn't a candidate, so val Border = 1.dp doesn't hide
@@ -5194,6 +5233,13 @@ func (c *Checker) builtinMember(x *syntax.Call, fn *syntax.Member, rt types.Type
 		if cands := c.extCalleesFor(fn.Name, rt, x); len(cands) > 0 {
 			return c.resolve(x, cands, want, sink)
 		}
+		if str := c.u.ext.class("java/lang/String"); str != nil && rt == types.StringType {
+			// CharSequence's JDK members that Kotlin's String has:
+			// s.chars() and s.codePoints().
+			if ms := stringJDKMembers(c.javaMethods(str, fn.Name)); len(ms) > 0 {
+				return c.resolve(x, c.memberCallees(ms, types.StringType), want, sink)
+			}
+		}
 		if object != nil && anyMember[fn.Name] {
 			// Any's members, of a number or a function value: boxed,
 			// so that 0.0.equals(-0.0) is false, as in Kotlin.
@@ -5203,9 +5249,15 @@ func (c *Checker) builtinMember(x *syntax.Call, fn *syntax.Member, rt types.Type
 			c.args(x, nil)
 			return t
 		}
+		if c.propertyCalled(x, fn, rt, false) {
+			return types.InvalidType
+		}
 		if c.wrongReceiver(fn.P, fn.Name, false) {
 			c.args(x, nil)
 			return c.wrongRecvRet
+		}
+		if c.propertyCalled(x, fn, rt, true) {
+			return types.InvalidType
 		}
 		c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 		c.args(x, nil)
@@ -6318,6 +6370,7 @@ func (c *Checker) jump(x *syntax.Jump) {
 		case c.fn == nil:
 			c.errorf(x.P, "RETURN_NOT_ALLOWED", "'return' is not allowed here")
 		case !c.leave(c.base, x):
+			c.leftReturnValue(x)
 		case !c.retAllowed && c.exprBodyReturn(x):
 		case !c.retAllowed:
 			c.errorf(x.P, "RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE", "'return' needs an explicit return type on '%s'", c.fn.Name)
@@ -6359,6 +6412,23 @@ func (c *Checker) jump(x *syntax.Jump) {
 		} else {
 			loop.hasContinue = true
 		}
+	}
+}
+
+// leftReturnValue checks the value of x, a return from c.fn out of a
+// lambda it can't leave, against the function's type all the same, as
+// kotlinc does: return 2 in a lambda of fun f(): String.
+func (c *Checker) leftReturnValue(x *syntax.Jump) {
+	switch {
+	case !c.fn.Resolved:
+		// Its type is inferred from its body: return needs it declared.
+		if x.X != nil {
+			c.value(x.X, noWant)
+		}
+	case x.X != nil:
+		c.assignableExpr(c.checkedValue(x.X, "RETURN_TYPE_MISMATCH", func() types.Type { return c.returnValue(x.X, c.retType) }), c.retType, x.X, syntax.StartPos(x.X), "RETURN_TYPE_MISMATCH")
+	case c.retType.K != types.Unit && c.retType.K != types.Invalid:
+		c.errorf(x.P, "RETURN_TYPE_MISMATCH", "this function must return a value of type %s", c.retType)
 	}
 }
 
@@ -6496,4 +6566,19 @@ func unsafeOperatorName(x *syntax.Call, name string, errs []*syntax.Error) {
 			e.Name = n
 		}
 	}
+}
+
+// uninitParam reports x, a name of a parameter that the default value
+// being checked can't use yet (state.uninitParams), and returns its type,
+// which kotlinc gives it. It reports whether x is one.
+func (c *Checker) uninitParam(x *syntax.Ident) (types.Type, bool) {
+	i := slices.IndexFunc(c.uninitParams, func(p *syntax.Param) bool { return p.Name == x.Name && p.Sym != nil })
+	if i < 0 {
+		return types.InvalidType, false
+	}
+	c.errorf(x.P, "UNINITIALIZED_PARAMETER", "parameter '%s' is uninitialized here", x.Name)
+	// It still resolves to the parameter, which the checks of default
+	// values, as versionOverloads', look at.
+	x.Sym = c.uninitParams[i].Sym
+	return x.Sym.Type, true
 }

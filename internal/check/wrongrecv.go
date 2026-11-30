@@ -56,6 +56,11 @@ func (c *Checker) wrongRecvProps(name string) []*types.FunSym {
 		}
 	}
 	add(c.userExtProps[name])
+	for _, mi := range c.memberImportsOf(name) {
+		if mi.owner.Object && !mi.star {
+			add(memberExtProps(mi.owner, mi.name)) // import Obj.ext
+		}
+	}
 	add(c.pkg.ExtProps[name])
 	for _, p := range c.userStars {
 		add(p.ExtProps[name])
@@ -169,6 +174,28 @@ func (c *Checker) recvOutOfBounds(s *system, want types.Type) {
 					tv.recvOut = true
 				}
 			}
+		}
+	}
+}
+
+// recvNullableCapture marks the variables of s that a receiver of type
+// recv, of the class of want, the type of the receiver the candidate
+// takes, gives the capture of an out projection for T? as an invariant
+// type argument: as K2, for which T? can't be the capture, the receiver
+// doesn't fit, a.filterNotNull() of an Array<out Int?> for
+// <T : Any> Array<T?>.filterNotNull().
+func recvNullableCapture(s *system, recv, want types.Type) {
+	recv = recv.Flex().NonNull()
+	if recv.K != types.Class || want.K != types.Class || recv.C != want.C || want.A.Len() == 0 || recv.A.Len() != want.A.Len() || len(want.C.TypeParams) != want.A.Len() {
+		return
+	}
+	for i, wa := range want.A.List {
+		ra := recv.A.List[i]
+		if ra.V != types.Out || wa.V != types.Inv || want.C.TypeParams[i].Var != types.Inv || wa.T.K != types.TypeVar || !wa.T.N || wa.T.P {
+			continue
+		}
+		if tv := s.byVar[wa.T.Param()]; tv != nil && !tv.fixed {
+			tv.recvOut, tv.recvNullCapt = true, true
 		}
 	}
 }

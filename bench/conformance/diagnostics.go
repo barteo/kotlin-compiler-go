@@ -222,6 +222,44 @@ func misnamedLines(rs []*result, dts []*diagTest) []string {
 	return ls
 }
 
+// The kinds of an expected error kc reports on its line only under other
+// names (misnameKind).
+const (
+	// misnamedSecondary: each of kc's errors on the line is another
+	// diagnostic the line expects. kc found the line's error, but not this
+	// one, which kotlinc reports too, most often after it.
+	misnamedSecondary = "secondary"
+	// misnamedMixed: some of them are.
+	misnamedMixed = "mixed"
+	// misnamedOther: none of them is: kc called the error something else.
+	misnamedOther = "other name"
+)
+
+// misnameKind returns the kind of e, an expected error kc reports on its
+// line, but not under its name.
+func (dt *diagTest) misnameKind(e mark) string {
+	expected, other := 0, 0
+	for _, d := range dt.kc {
+		if d.file != e.file || d.line != e.line {
+			continue
+		}
+		if d.name != "" && slices.ContainsFunc(dt.marks, func(m mark) bool {
+			return m.file == e.file && m.line == e.line && m.name == d.name
+		}) {
+			expected++
+		} else {
+			other++
+		}
+	}
+	switch {
+	case other == 0:
+		return misnamedSecondary
+	case expected > 0:
+		return misnamedMixed
+	}
+	return misnamedOther
+}
+
 // misnamedHeader is the first line of a misnamed-errors TSV file.
 const misnamedHeader = "path\tfile:line\tname\tkc"
 
@@ -894,9 +932,10 @@ func reportDiagnostics(c *diagConfig, rs []*result, dts []*diagTest, tag string)
 	fmt.Fprintf(&sb, "## Errors by diagnostic\n\nFor each expected error of the tests kc checked (not unsupported), whether kc reported an error on its line. Sorted by the errors kc missed.\n\n")
 	byName := map[string]*nameRecall{}
 	extra := map[string]int{}
-	missed := map[string]map[string]int{} // by cause, by name
-	misnamed := map[string]int{}          // by name and kc's names on its line
-	kcUnknown := map[string]int{}         // kc's error names kotlinc doesn't declare as errors
+	missed := map[string]map[string]int{}        // by cause, by name
+	misnamed := map[string]int{}                 // by name and kc's names on its line
+	misnamedKinds := map[string]map[string]int{} // by misnameKind, by name
+	kcUnknown := map[string]int{}                // kc's error names kotlinc doesn't declare as errors
 	for i, dt := range dts {
 		if dt == nil || rs[i].category == catUnsupported || rs[i].category == catCrash || rs[i].category == catKc {
 			continue
@@ -912,6 +951,11 @@ func reportDiagnostics(c *diagConfig, rs []*result, dts []*diagTest, tag string)
 				rc.named++
 			} else if n := dt.namesOn(e); n != "missed" {
 				misnamed[e.name+"\t"+n]++
+				k := dt.misnameKind(e)
+				if misnamedKinds[k] == nil {
+					misnamedKinds[k] = map[string]int{}
+				}
+				misnamedKinds[k][e.name]++
 			}
 			if dt.hit(e) {
 				rc.hits++
@@ -963,7 +1007,7 @@ func reportDiagnostics(c *diagConfig, rs []*result, dts []*diagTest, tag string)
 	for _, rc := range rl {
 		nrl = append(nrl, *rc)
 	}
-	reportNames(&sb, nrl, misnamed, kcUnknown, totalExp, totalHit, totalNamed)
+	reportNames(&sb, nrl, misnamed, misnamedKinds, kcUnknown, totalExp, totalHit, totalNamed)
 
 	fmt.Fprintf(&sb, "## Errors kotlinc doesn't report\n\nkc's errors on lines where the markup expects no diagnostic, in the tests it checked, by their names, or by their messages with names replaced by _ for those kc doesn't name. Not those of an error the test's `DIAGNOSTICS` directive switches off, which kotlinc reports too, as far as kc's messages name it. In a test kotlinc compiles, one is a false error; in one it rejects, it can also be the same error on another line, or one kotlinc doesn't report after a first.\n\n")
 	type kc struct {
@@ -1070,10 +1114,11 @@ type nameRecall struct {
 // kotlinc's names, the diagnostics it names least, the names it gives
 // those it doesn't, and the names of its errors that kotlinc doesn't
 // declare as errors.
-func reportNames(sb *strings.Builder, rl []nameRecall, misnamed, unknown map[string]int, totalExp, totalHit, totalNamed int) {
+func reportNames(sb *strings.Builder, rl []nameRecall, misnamed map[string]int, kinds map[string]map[string]int, unknown map[string]int, totalExp, totalHit, totalNamed int) {
 	fmt.Fprintf(sb, "### Errors by name\n\n")
 	fmt.Fprintf(sb, "kc reports %d of the %d expected errors (%s) on their lines under kotlinc's names, and %d (%s of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.\n\n",
 		totalNamed, totalExp, pct(totalNamed, totalExp), totalHit-totalNamed, pct(totalHit-totalNamed, totalHit))
+	reportMisnameKinds(sb, kinds)
 	slices.SortFunc(rl, func(a, b nameRecall) int {
 		if d := (b.hits - b.named) - (a.hits - a.named); d != 0 {
 			return d
@@ -1120,6 +1165,47 @@ func reportNames(sb *strings.Builder, rl []nameRecall, misnamed, unknown map[str
 		slices.Sort(us)
 		fmt.Fprintf(sb, "Names kc gives its errors that kotlinc doesn't declare as errors (a plugin's, or a mistake): %s.\n\n", strings.Join(us, ", "))
 	}
+}
+
+// reportMisnameKinds writes how many of the errors kc reports on their
+// lines only under other names are of each misnameKind, with the names
+// of each kind most often.
+func reportMisnameKinds(sb *strings.Builder, kinds map[string]map[string]int) {
+	total := func(k string) int {
+		n := 0
+		for _, c := range kinds[k] {
+			n += c
+		}
+		return n
+	}
+	fmt.Fprintf(sb, "Of those, %d are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. %d are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. %d are *mixed*.\n\n",
+		total(misnamedSecondary), total(misnamedOther), total(misnamedMixed))
+	fmt.Fprintf(sb, "| Kind | Errors | Most often |\n|:---|---:|:---|\n")
+	for _, k := range []string{misnamedSecondary, misnamedOther, misnamedMixed} {
+		type pair struct {
+			name string
+			n    int
+		}
+		var ps []pair
+		for n, c := range kinds[k] {
+			ps = append(ps, pair{n, c})
+		}
+		slices.SortFunc(ps, func(a, b pair) int {
+			if a.n != b.n {
+				return b.n - a.n
+			}
+			return strings.Compare(a.name, b.name)
+		})
+		var most []string
+		for i, p := range ps {
+			if i == 5 {
+				break
+			}
+			most = append(most, fmt.Sprintf("`%s` %d", p.name, p.n))
+		}
+		fmt.Fprintf(sb, "| %s | %d | %s |\n", k, total(k), strings.Join(most, ", "))
+	}
+	fmt.Fprintln(sb)
 }
 
 // withStdlibDirs are the directories whose tests kotlinc's test

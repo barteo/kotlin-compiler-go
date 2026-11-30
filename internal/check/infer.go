@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -118,6 +119,10 @@ type tvar struct {
 	// out of one of its proper bounds: K2 finds the candidate doesn't take
 	// the receiver, as 1.c() of <T : A> T.c() (see Checker.recvOutOfBounds).
 	recvOut bool
+	// recvNullCapt is set with recvOut when the receiver gives T? the
+	// capture of an out projection (see recvNullableCapture): the call
+	// is the receiver's error alone, not the variable's too.
+	recvNullCapt bool
 	// boundUp are the upper bounds that come from another variable's
 	// declared bound, which, as K2's DeclaredUpperBoundConstraintPosition,
 	// don't make the variable ready to fix.
@@ -1809,6 +1814,11 @@ func (s *system) finish() {
 	n := 0
 	report := func() {
 		for ; n < len(s.errs); n++ {
+			if e := s.errs[n]; e.name == "CANNOT_INFER_PARAMETER_TYPE" && slices.ContainsFunc(s.vars, func(tv *tvar) bool {
+				return tv.recvNullCapt && tv.v != nil && strings.Contains(e.msg, "'"+tv.v.Name+"'")
+			}) {
+				continue
+			}
 			s.c.errorf(s.errs[n].pos, s.errs[n].name, "%s", s.errs[n].msg)
 		}
 	}

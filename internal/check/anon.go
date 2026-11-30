@@ -45,6 +45,9 @@ type anonCtx struct {
 	// outerSuspend is set for a class that a suspend function or lambda
 	// encloses.
 	outerSuspend bool
+	// uninitParams are those of the default value the object expression
+	// is in (see state.uninitParams), which its code can't use either.
+	uninitParams []*syntax.Param
 }
 
 // inAnon makes the state of code in class cls, if it is an object
@@ -81,6 +84,7 @@ func (c *Checker) inAnon(cls *types.ClassSym) {
 	c.tparams = append(c.tparams[:len(c.tparams):len(c.tparams)], ctx.tparams...)
 	c.localCalls = ctx.localCalls
 	c.loopsOutside, c.outerSuspend = ctx.loopsOutside, ctx.outerSuspend
+	c.uninitParams = append(slices.Clip(c.uninitParams), ctx.uninitParams...)
 }
 
 // ownProp reports whether the object expression, inner class or local
@@ -215,7 +219,7 @@ func (c *Checker) anonClass(d *syntax.ClassDecl, what, whats string, name func()
 	depth := len(c.lambdas)
 	ctx := &anonCtx{scope: c.scope, lambdas: append(c.lambdas[:depth:depth], frame),
 		lrets: append(c.lrets[:len(c.lrets):len(c.lrets)], &lambdaResult{}), tparams: c.tparams, localCalls: c.localCalls,
-		loopsOutside: c.loopsOutside || len(c.loops) > 0, outerSuspend: c.inCoroutine(), inInline: inInline}
+		loopsOutside: c.loopsOutside || len(c.loops) > 0, outerSuspend: c.inCoroutine(), inInline: inInline, uninitParams: c.uninitParams}
 	if c.cls == nil {
 		ctx.staticCls = c.staticCls
 	}

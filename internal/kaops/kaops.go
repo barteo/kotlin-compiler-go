@@ -7,6 +7,7 @@
 //	config  = jdkHome:String noJDK:Bool moduleName:String jobs:Uint
 //	          n:Uint classPath:String*n m:Uint friendPath:String*m
 //	          facts:Bool k:Uint optIn:String*k jvmTarget:String
+//	          explicitAPI:String
 //
 // With facts, the session is ka.OpenFacts's: its updates check the
 // sources' bodies too and their models have facts (OpKaFacts, facts.go).
@@ -14,6 +15,8 @@
 // ("" if it sets none: 1.8, without kotlinc's checks that need a target). facts, optIn and jvmTarget were appended to the layout, so
 // a config that ends after the friend paths is read as without facts and
 // without -opt-ins, and one that ends after the opt-ins as for 1.8.
+// explicitAPI is its -Xexplicit-api mode ("" is disable), appended after
+// jvmTarget the same way.
 //
 // OpKaUpdate: session:Int n:Uint path:String*n k:Uint kept:Uint*k → model
 //
@@ -253,6 +256,11 @@ func open(req []byte) ([]byte, error) {
 	// checks for 1.8, as kotlinc does.
 	if r.Err() == nil && r.Len() > 0 {
 		cfg.JVMTarget = r.String()
+	}
+	// The explicit API mode, after the JVM target: a caller that names
+	// none checks with it disabled, as kotlinc does.
+	if r.Err() == nil && r.Len() > 0 {
+		cfg.ExplicitAPIMode = r.String()
 	}
 	if err := r.Err(); err != nil {
 		return nil, err

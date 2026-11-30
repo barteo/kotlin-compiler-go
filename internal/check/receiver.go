@@ -165,6 +165,14 @@ func (c *Checker) thisExpr(x *syntax.This) types.Type {
 		return types.InvalidType
 	}
 	if name := c.cls.DisplayName(); x.Label != "" && x.Label != name[strings.LastIndexByte(name, '.')+1:] {
+		// this@Outer of an outer class that a nested class cuts off: as
+		// kotlinc, it is that class's instance, which can't be had here.
+		for _, o := range c.inaccessibleOuters() {
+			if n := o.DisplayName(); x.Label == n[strings.LastIndexByte(n, '.')+1:] {
+				c.errorf(x.P, "INACCESSIBLE_OUTER_CLASS_RECEIVER", "outer class '%s' of non-inner class cannot be used as receiver", n)
+				return o.This()
+			}
+		}
 		c.errorf(x.P, "UNRESOLVED_LABEL", "unresolved label: %s", x.Label)
 		return types.InvalidType
 	}
@@ -783,7 +791,7 @@ func (c *Checker) mayTake(f *types.FunSym, x *syntax.Call) bool {
 		return false
 	}
 	cl := callee{f: f, tparams: f.TypeParams, amap: amap, names: x.Names}
-	if _, ok := c.contextArgs(&cl, x); !ok {
+	if _, ok := c.contextArgs(&cl, x); !ok && !c.ignoreContexts {
 		return false
 	}
 	for i, a := range x.Args {

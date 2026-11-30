@@ -492,7 +492,21 @@ func (c *Checker) classAssignment(d *syntax.ClassDecl) {
 				}
 				continue
 			}
-			c.errorf(pd.P, "MUST_BE_INITIALIZED_OR_BE_ABSTRACT", "property must be initialized or be abstract")
+			// As kotlinc, whether or not the property is open: its
+			// getter with a body could be what makes it need no field.
+			if pd.Getter != nil && hasBody(pd.Getter) {
+				c.errorf(pd.P, "MUST_BE_INITIALIZED", "property must be initialized")
+			} else {
+				c.errorf(pd.P, "MUST_BE_INITIALIZED_OR_BE_ABSTRACT", "property must be initialized or be abstract")
+			}
+		} else if c.openDeferred[pd.Sym] && !c.mustInit[pd.Sym] && !pd.Expect {
+			// Assigned by the constructors, but open: a subclass's
+			// override would be assigned instead.
+			if pd.Getter != nil && hasBody(pd.Getter) {
+				c.errorf(pd.P, "MUST_BE_INITIALIZED_OR_BE_FINAL", "property must be initialized or be final")
+			} else {
+				c.errorf(pd.P, "MUST_BE_INITIALIZED_OR_FINAL_OR_ABSTRACT", "property must be initialized, be final, or be abstract")
+			}
 		}
 	}
 	for _, pd := range lates {

@@ -31,6 +31,8 @@ internal object KcOps {
         val optIns: List<String> = emptyList(),
         /** The module's -jvm-target, as kotlinc names it; null is 1.8. */
         val jvmTarget: String? = null,
+        /** The module's -Xexplicit-api mode: disable, warning or strict; null is disable. */
+        val explicitApi: String? = null,
     )
 
     /**
@@ -55,6 +57,7 @@ internal object KcOps {
         w.writeBool(cfg.facts).writeUint(cfg.optIns.size.toLong())
         cfg.optIns.forEach { w.writeString(it) }
         w.writeString(cfg.jvmTarget ?: "")
+        w.writeString(cfg.explicitApi ?: "")
         return held(Wire.Reader(KcNative.call(OPEN, w.message())).readInt())
     }
 

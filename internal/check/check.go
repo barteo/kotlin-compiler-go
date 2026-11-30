@@ -436,6 +436,13 @@ type Checker struct {
 	// mustInit are the properties reported as needing an initializer
 	// (see initReported).
 	mustInit map[*types.VarSym]bool
+	// openDeferred are the open properties with a field and no
+	// initializer of classes, which need one even where the constructors
+	// assign them (see classAssignment).
+	openDeferred map[*types.VarSym]bool
+	// ignoreContexts is set while mayTake is to take a function whose
+	// context arguments aren't in scope (see contextlessFun).
+	ignoreContexts bool
 	// tailIfs are ifs without else that end a branch of the if a lambda
 	// ends with: statements, not values (see markTailIfs).
 	tailIfs map[*syntax.If]bool
@@ -3026,13 +3033,13 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 			c.errorf(d.P, "MUST_BE_INITIALIZED", "property must be initialized")
 			c.initReported(sym)
 		case !sym.Final && !owner.Final && d.Visibility != syntax.Private:
-			// A subclass's override would be assigned instead.
-			if d.Getter != nil && hasBody(d.Getter) {
-				c.errorf(d.P, "MUST_BE_INITIALIZED", "property must be initialized or be final")
-			} else {
-				c.errorf(d.P, "MUST_BE_INITIALIZED_OR_FINAL_OR_ABSTRACT", "property must be initialized, be final, or be abstract")
+			// A subclass's override would be assigned instead: an error
+			// even where the constructors assign it, which definite
+			// assignment names (classAssignment).
+			if c.openDeferred == nil {
+				c.openDeferred = map[*types.VarSym]bool{}
 			}
-			c.initReported(sym)
+			c.openDeferred[sym] = true
 		}
 		// Assigned in the constructor's code, as definite assignment
 		// checks.
@@ -4153,6 +4160,9 @@ func (c *Checker) checkClass(d *syntax.ClassDecl) {
 		if d.Ctor != nil {
 			c.checkDefaults(params, d.Sym, d.Ctor)
 		}
+		if d.SuperCall == nil && d.HasPrimary && c.errorSupers[d] {
+			c.errorSuperArgs(d)
+		}
 		if d.SuperCall != nil {
 			c.superCtor(d)
 		}
@@ -4201,9 +4211,11 @@ func (c *Checker) checkDefaults(params []*syntax.Param, cls *types.ClassSym, f *
 		declareNamedContexts(s, d)
 	}
 	c.inAnon(cls)
+	// Those of a default value an object expression's function is in.
+	outerUninit := c.uninitParams
 	for i, p := range params {
 		if p.Default != nil {
-			c.defaultParam, c.uninitParams = i, params[i:]
+			c.defaultParam, c.uninitParams = i, append(slices.Clip(params[i:]), outerUninit...)
 			before := len(c.errs)
 			c.annotDefault = ctor && cls != nil && cls.Annotation
 			c.assignable(c.value(p.Default, p.Sym.Type), p.Sym.Type, p.Default.Pos(), "INITIALIZER_TYPE_MISMATCH")
@@ -4211,7 +4223,7 @@ func (c *Checker) checkDefaults(params []*syntax.Param, cls *types.ClassSym, f *
 			if ctor && cls != nil && cls.Annotation && len(c.errs) == before && c.nonConst(p.Default) != nil {
 				c.errorf(p.Default.Pos(), "ANNOTATION_PARAMETER_DEFAULT_VALUE_MUST_BE_CONSTANT", "default value of annotation parameter must be a compile-time constant")
 			}
-			c.uninitParams = nil
+			c.uninitParams = outerUninit
 		}
 		s.declare(p.Sym)
 	}
