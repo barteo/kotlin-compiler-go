@@ -1793,7 +1793,10 @@ func (b *builder) call(x *syntax.Call) *Call {
 	sig := mappedSignature(f)
 	for _, p := range f.Params {
 		t := p.Type
-		if sig != nil {
+		switch {
+		case sig != nil && sig.anyParam:
+			t = types.AnyType.Nullable()
+		case sig != nil:
 			t = notPlatformParam(t)
 		}
 		pt := b.cv.typ(t)
@@ -1848,10 +1851,11 @@ func (b *builder) call(x *syntax.Call) *Call {
 	return c
 }
 
-// mappedMember is a member of a Kotlin collection that a Java class's
-// method implements: nullable when Kotlin's returns its type parameter
-// nullable, Map's get(key: K): V?.
-type mappedMember struct{ nullable bool }
+// mappedMember is a member of a Kotlin collection, or of kotlin.Any,
+// that a Java class's method implements: nullable when Kotlin's returns
+// its type parameter nullable, Map's get(key: K): V?, anyParam when its
+// parameter is an Any?, Any's equals(other: Any?).
+type mappedMember struct{ nullable, anyParam bool }
 
 // mappedMembers are the members of Kotlin's collections whose
 // declarations the facts give a Java method that implements them, by
@@ -1860,6 +1864,11 @@ type mappedMember struct{ nullable bool }
 // Kotlin members' signatures, HashMap's get(key: K): V?, where kc's
 // checker keeps the Java method's, get(key: K!): V!.
 var mappedMembers = map[string]map[string]map[int]mappedMember{
+	// Any's equals(other: Any?), which Java's equals(Object) overrides:
+	// a boxed number's, a String's, any Java class's.
+	"java/lang/Object": {
+		"equals": {1: {anyParam: true}},
+	},
 	"java/util/Map": {
 		"get":           {1: {nullable: true}},
 		"remove":        {1: {nullable: true}},
@@ -1885,9 +1894,10 @@ var mappedMembers = map[string]map[string]map[int]mappedMember{
 func mappedSignature(f *types.FunSym) *mappedMember {
 	// A Java collection interface's own method is on the JVM interface,
 	// which has the Kotlin collection's name, java.util.Map's
-	// kotlin/collections/MutableMap.
+	// kotlin/collections/MutableMap; a mapped built-in's, as
+	// java.lang.Object's, has the built-in's.
 	if f == nil || f.Static || f.Owner == nil || !f.Owner.External || f.Decl != nil ||
-		f.Owner.KotlinName != "" && !strings.HasPrefix(f.Owner.KotlinName, "kotlin/collections/") {
+		f.Owner.KotlinName != "" && !strings.HasPrefix(f.Owner.KotlinName, "kotlin/") {
 		return nil
 	}
 	var found *mappedMember
