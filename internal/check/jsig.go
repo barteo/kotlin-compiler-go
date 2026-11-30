@@ -119,6 +119,10 @@ func (p *sigParser) typeParams(owner any, annots [][]string) []*types.TypeParamS
 			}
 			tp.Bounds = append(tp.Bounds, b)
 		}
+		if n == 1 && i < len(annots) && p.t.javaTypes && len(tp.Bounds) == 0 {
+			_, nullable := boundNullability(annots[i])
+			tp.JavaNullableBound = nullable
+		}
 		if n == 1 && i < len(annots) && p.t.javaTypes && notNullBound(annots[i], tp) {
 			// T extends @NotNull Object is T : Any. Of several bounds, K2
 			// doesn't treat a not-null one alike for every argument.
@@ -141,13 +145,20 @@ func notNullBound(as []string, tp *types.TypeParamSym) bool {
 	if len(tp.Bounds) > 0 && tp.Bounds[0].K != types.Class {
 		return false
 	}
-	notNull, nullable := false, false
+	notNull, _ := boundNullability(as)
+	return notNull
+}
+
+// boundNullability reports whether the annotations as of a type
+// parameter's bound make it not-null, or nullable: one or the other,
+// neither if they say both.
+func boundNullability(as []string) (notNull, nullable bool) {
 	for _, a := range as {
 		if nn, ok := javaNullability[a]; ok {
 			notNull, nullable = notNull || nn, nullable || !nn
 		}
 	}
-	return notNull && !nullable
+	return notNull && !nullable, nullable && !notNull
 }
 
 // javaParamType returns the type of a use of Java type parameter tp in a

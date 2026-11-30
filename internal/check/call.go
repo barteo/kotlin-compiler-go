@@ -3353,10 +3353,10 @@ func (cd *candidate) typeArgParam(i int, args []syntax.Expr) bool {
 // strictTypeArgParam reports whether the type of cd's parameter for
 // argument i uses a type parameter the call's explicit type arguments give
 // as a type that isn't flexible: a Kotlin function's, or a Java one's
-// whose bound is annotated not-null (see tvar.strictArg).
+// whose bound is annotated, not-null or nullable (see tvar.strictArg).
 func (cd *candidate) strictTypeArgParam(i int, args []syntax.Expr) bool {
 	return cd.typeArgParam(i, args) && cd.argType(i, args).Has(func(u types.Type) bool {
-		return u.IsParam() && !u.P && slices.Contains(cd.tparams, u.Param())
+		return u.IsParam() && (!u.P || u.Param().JavaNullableBound) && slices.Contains(cd.tparams, u.Param())
 	})
 }
 
