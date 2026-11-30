@@ -56,7 +56,6 @@ tests/expresssions/genericDescriptor.kt	rejects invalid	test.kt:12	UNRESOLVED_RE
 tests/expresssions/genericDescriptor.kt	rejects invalid	test.kt:20	UNRESOLVED_REFERENCE	unresolved reference: name
 tests/expresssions/genericDescriptor.kt	rejects invalid	test.kt:21	UNRESOLVED_REFERENCE	unresolved reference: name
 tests/expresssions/invoke/threeReceiversCorrect.kt	rejects invalid	threeReceiversCorrect.kt:19	UNRESOLVED_REFERENCE	unresolved reference: foo
-tests/expresssions/propertyAccessWithExplicitTypeArguments.kt	rejects invalid	propertyAccessWithExplicitTypeArguments.kt:70	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'B'. Specify it explicitly.
 tests/extensions/ExtensionFunctions.kt	rejects invalid	a.kt:8	INFIX_MODIFIER_REQUIRED	'infix' modifier is required on 'plus'
 tests/functionLiterals/underscopeParameters.kt	rejects invalid	underscopeParameters.kt:37	UNDERSCORE_USAGE_WITHOUT_BACKTICKS	names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)
 tests/functionLiterals/underscopeParameters.kt	rejects invalid	underscopeParameters.kt:41	UNDERSCORE_USAGE_WITHOUT_BACKTICKS	names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)

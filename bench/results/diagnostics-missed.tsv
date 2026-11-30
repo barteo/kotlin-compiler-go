@@ -10,9 +10,6 @@ tests/callableReference/generic/argumentAndReturnExpectedType.kt	argumentAndRetu
 tests/crashOnPlusAssignWithUnresolvedInBuildList.kt	crashOnPlusAssignWithUnresolvedInBuildList.kt:7	UNRESOLVED_REFERENCE	missing-check
 tests/dynamicTypes/withInvisibleSynthesized.kt	k.kt:9	ARGUMENT_PASSED_TWICE	nearby
 tests/exhaustiveness/negative/exhaustiveWithNegativeMutableVar.kt	exhaustiveWithNegativeMutableVar.kt:73	UNRESOLVED_REFERENCE	environment
-tests/explicitDefinitelyNotNullableViaIntersection/notApplicable.kt	notApplicable.kt:13	INCORRECT_LEFT_COMPONENT_OF_INTERSECTION	missing-check
-tests/expresssions/propertyAccessWithExplicitTypeArguments.kt	propertyAccessWithExplicitTypeArguments.kt:57	TYPE_ARGUMENTS_NOT_ALLOWED	missing-check
-tests/expresssions/propertyAccessWithExplicitTypeArguments.kt	propertyAccessWithExplicitTypeArguments.kt:65	TYPE_ARGUMENTS_NOT_ALLOWED	missing-check
 tests/fakeExpression.kt	fakeExpression.kt:2	UNRESOLVED_IMPORT	environment
 tests/fakeExpression.kt	fakeExpression.kt:7	UNRESOLVED_REFERENCE	syntax-error
 tests/fakeExpression.kt	fakeExpression.kt:7	UNRESOLVED_REFERENCE	syntax-error
@@ -36,7 +33,6 @@ tests/inference/pcla/stubTypes/commonSuperTypeInvariant.kt	main.kt:44	ARGUMENT_T
 tests/inference/pcla/stubTypes/commonSuperTypeInvariant.kt	main.kt:46	ARGUMENT_TYPE_MISMATCH	missing-check
 tests/inference/upperBounds/typeParameterAsUpperBound.kt	typeParameterAsUpperBound.kt:5	INVISIBLE_REFERENCE	nearby
 tests/inference/upperBounds/typeParameterAsUpperBound.kt	typeParameterAsUpperBound.kt:5	INVISIBLE_REFERENCE	nearby
-tests/inline/property/unsupportedConstruction.kt	unsupportedConstruction.kt:9	NOT_YET_SUPPORTED_IN_INLINE	missing-check
 tests/j+k/differentFilename.kt	main.kt:2	MISSING_DEPENDENCY_CLASS	accepted
 tests/j+k/differentFilename.kt	main.kt:2	UNRESOLVED_REFERENCE	accepted
 tests/j+k/differentFilename.kt	main.kt:3	MISSING_DEPENDENCY_CLASS	accepted
@@ -53,7 +49,6 @@ tests/jvm/classpath/classFromJdkInLibrary.kt	source.kt:4	UNRESOLVED_REFERENCE	ac
 tests/jvm/dataClassNonPublicConstructor/dataClassInternalConstructorUsageWillBecomeInaccessible.kt	main.kt:2	DATA_CLASS_INVISIBLE_COPY_USAGE_ERROR	accepted
 tests/kt41984.kt	main.kt:15	OVERLOAD_RESOLUTION_AMBIGUITY	missing-check
 tests/kt41984.kt	main.kt:9	NOTHING_TO_OVERRIDE	missing-check
-tests/kt56769.kt	kt56769.kt:25	WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET	missing-check
 tests/multimodule/FluctuatingTypeInference.kt	foo.kt:9	INITIALIZER_TYPE_MISMATCH	nearby
 tests/nestedTypeAliases/innerRHSInGeneric.kt	innerRHSInGeneric.kt:66	TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS	nearby
 tests/numbers/numbersInSimpleConstraints.kt	numbersInSimpleConstraints.kt:39	UNRESOLVED_REFERENCE_WRONG_RECEIVER	missing-check

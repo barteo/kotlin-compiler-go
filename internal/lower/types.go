@@ -152,6 +152,10 @@ func (l *lowerer) typeElem(n psi.NodeRef, recv bool) *syntax.TypeRef {
 			}
 		}
 		t := l.typeRef(left)
+		if t.And != nil {
+			// (T & Any) & Any: the left part is itself an intersection.
+			t = &syntax.TypeRef{P: l.pos(left), Left: t}
+		}
 		t.And = l.typeRef(right)
 		return t
 	case psi.KindFUNCTION_TYPE:

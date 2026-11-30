@@ -2055,6 +2055,16 @@ func (c *Checker) extProp(x *syntax.Member, rt types.Type) (types.Type, bool) {
 	sys := newSystem(c)
 	vars := sys.fresh(best.TypeParams, bestSub, x.P)
 	sys.sub(rt, vars.ApplyIn(best.Recv))
+	for _, cp := range best.Contexts {
+		// As a call's (see constrainContexts), the context arguments'
+		// types constrain the type parameters too: context(_: C<B>) val
+		// <A, B> R<A>.p.
+		if want := vars.ApplyIn(cp.Type); want.HasVars() && !cp.NoInfer {
+			if _, t, ok, _ := c.contextValue(x.P, func(t types.Type) bool { return c.contextFits(sys.clone(), t, want) }); ok {
+				sys.sub(t, want)
+			}
+		}
+	}
 	sys.finish()
 	if hasReified(best) {
 		c.reifiedProp(x, best, vars, sys)

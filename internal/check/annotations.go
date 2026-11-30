@@ -864,7 +864,7 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 			return
 		}
 		c.annotations(f.Annotations, owner, site)
-		c.annotations(f.RecvAnnotations, owner, annotSite{})
+		c.annotations(f.RecvAnnotations, owner, recvSite)
 		c.signatureTypeAnnotations(owner, f.Recv, f.Ret)
 		c.paramTypeAnnotations(owner, f.Params)
 		if f.Property == "" {
@@ -911,7 +911,7 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 			c.setOnImmutable(d.Annotations)
 		}
 		c.fieldless(d)
-		c.annotations(d.RecvAnnotations, owner, annotSite{})
+		c.annotations(d.RecvAnnotations, owner, recvSite)
 		c.typeParamAnnotations(d.TypeParams, owner)
 		c.signatureTypeAnnotations(owner, d.Recv, d.Type)
 		params(d.Contexts)

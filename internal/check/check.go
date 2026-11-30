@@ -3289,18 +3289,33 @@ type boundDNN struct {
 // a definitely non-nullable type, T & Any, with kotlinc's messages.
 func (c *Checker) defNotNull(ref *syntax.TypeRef) types.Type {
 	left := *ref
-	left.And = nil
+	left.And, left.Left = nil, nil
+	// (T & Any)?, whose ? follows the &, makes the whole type nullable.
+	nullable := ref.Nullable && ref.And.P.Before(ref.Quest)
+	if nullable {
+		left.Nullable, left.Quest, left.Redundant = false, syntax.Pos{}, syntax.Pos{}
+	}
+	if ref.Left != nil {
+		left = *ref.Left
+	}
 	t := c.resolveType(&left)
 	and := c.resolveType(ref.And)
-	switch {
-	case t.K == types.Invalid || and.K == types.Invalid:
-		return types.InvalidType
-	case and != types.AnyType:
+	// As K2, each part is checked on its own; an intersection is neither
+	// a type parameter nor Any.
+	badRight := ref.And.And != nil || and.K != types.Invalid && and != types.AnyType
+	badLeft := ref.Left != nil || t.K != types.Invalid && (!t.IsParam() || t.N || t.D || !t.Param().NullableBound())
+	if badRight {
 		c.errorf(ref.And.P, "INCORRECT_RIGHT_COMPONENT_OF_INTERSECTION", "intersection types are supported only for definitely non-nullable types: right part must be non-nullable 'Any'")
-		return types.InvalidType
-	case !t.IsParam() || t.N || !t.Param().NullableBound():
+	}
+	if badLeft {
 		c.errorf(ref.P, "INCORRECT_LEFT_COMPONENT_OF_INTERSECTION", "intersection types are supported only for definitely non-nullable types: left part must be a type parameter with nullable bounds")
+	}
+	switch {
+	case badLeft || badRight || t.K == types.Invalid || and.K == types.Invalid:
 		return types.InvalidType
+	case nullable:
+		c.errorf(ref.P, "NULLABLE_ON_DEFINITELY_NOT_NULLABLE", "definitely non-nullable type cannot be marked as nullable")
+		return t.Nullable()
 	case c.boundDefNotNull != nil:
 		*c.boundDefNotNull = append(*c.boundDefNotNull, boundDNN{ref, t.Param()}) // checked again once the bounds are
 	}
@@ -4600,7 +4615,7 @@ func (c *Checker) checkFun(d *syntax.FunDecl, cls *types.ClassSym) {
 		s.declare(p)
 	}
 	c.state = state{scope: s, cls: cls, this: newThis(cls), fn: sym, retType: sym.Ret, retAllowed: true, tparams: funTypeParams(sym, cls),
-		recvs: extRecvs(d), ctxs: funContexts(d), plugin: d.Plugin, inInlineFun: d.Inline || inlineAccessorDecl(d)}
+		recvs: extRecvs(d), ctxs: funContexts(d), plugin: d.Plugin, inInlineFun: d.Inline || inlineAccessorDecl(d) || c.anon[cls] != nil && c.anon[cls].inInline}
 	c.inAnon(cls)
 	if sym.Suspend {
 		d.Continuation = c.anonName()
