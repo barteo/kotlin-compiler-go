@@ -362,7 +362,8 @@ func (l *Library) incremental(ctx context.Context, snaps []*psi.Snapshot, opts O
 		})
 		return hit
 	}
-	syms := slices.Clone(st.res.symbols)
+	syms := make([]Symbol, len(st.res.symbols), len(st.res.symbols)+len(st.res.symbols)/16+64)
+	copy(syms, st.res.symbols)
 	dead := make([]bool, len(syms))
 	for i := range syms {
 		if !touches(func(fn func(*ElementID)) { symbolIDs(&syms[i], fn) }) {
@@ -378,6 +379,7 @@ func (l *Library) incremental(ctx context.Context, snaps []*psi.Snapshot, opts O
 		syms[i] = s
 	}
 	isDead := func(id uint32) bool { return id != 0 && dead[id-1] }
+	anyDead := slices.Contains(dead, true)
 	kept := make([]fileFacts, n)
 	refs := make([][]psi.SnapshotID, n)
 	var remapped *store // stores the facts mapped, which share no values with the last Result's
@@ -388,7 +390,7 @@ func (l *Library) incremental(ctx context.Context, snaps []*psi.Snapshot, opts O
 		j := c.old[i]
 		ff := &st.res.files[j]
 		kept[i], refs[i] = *ff, st.refs[j]
-		if ff.anySymbol(isDead) {
+		if anyDead && ff.anySymbol(isDead) {
 			dirty[i] = true
 			continue
 		}
@@ -529,8 +531,16 @@ func (l *Library) incremental(ctx context.Context, snaps []*psi.Snapshot, opts O
 		b := newBuilder(built, snaps, files, provs, rec)
 		b.cp = cp
 		b.broken = make([]bool, n)
+		deadIn := map[psi.SnapshotID]bool{}
+		for i, d := range dead {
+			if d && st.res.symbols[i].Declaration != nil {
+				deadIn[st.res.symbols[i].Declaration.Snapshot] = true
+			}
+		}
+		b.noClasses = make([]bool, n)
 		for i := range dirty {
 			b.broken[i] = !dirty[i]
+			b.noClasses[i] = !dirty[i] && !c.changed[i] && !deadIn[snaps[i].ID()]
 		}
 		b.build()
 		builtSyms = b.syms
@@ -547,8 +557,14 @@ func (l *Library) incremental(ctx context.Context, snaps []*psi.Snapshot, opts O
 		}
 	}
 	byDecl := map[declKey]uint32{}
+	wantSnap := map[psi.SnapshotID]bool{}
+	for _, s := range built.symbols {
+		if s.Declaration != nil {
+			wantSnap[s.Declaration.Snapshot] = true
+		}
+	}
 	for i, s := range syms {
-		if s.Declaration != nil && !dead[i] {
+		if s.Declaration != nil && !dead[i] && wantSnap[s.Declaration.Snapshot] {
 			byDecl[declKey{*s.Declaration, s.Kind, s.Name}] = s.ID
 		}
 	}

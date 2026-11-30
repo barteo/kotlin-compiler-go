@@ -56,7 +56,7 @@ type lookups struct {
 // noteLookup reports name looked up in scope, once per file.
 func (c *Checker) noteLookup(scope string, kind LookupKind, name string) {
 	r := c.u.lookups
-	if r == nil || name == "" || strings.HasPrefix(name, "<") {
+	if !c.recordsLookups() || name == "" || strings.HasPrefix(name, "<") {
 		return
 	}
 	k := lookupKey{scope, name, kind}
@@ -74,7 +74,9 @@ func (c *Checker) noteLookup(scope string, kind LookupKind, name string) {
 }
 
 // recordsLookups reports whether lookups are being recorded.
-func (c *Checker) recordsLookups() bool { return c.u.lookups != nil }
+func (c *Checker) recordsLookups() bool {
+	return c.u.lookups != nil && (c.u.lookupOnly == nil || c.u.lookupOnly[c.file])
+}
 
 // classScope returns the qualified name of cls as a scope, or "" and false
 // for a class that other files can't see: a local or anonymous one.

@@ -263,6 +263,10 @@ type builder struct {
 	// the files an incremental update keeps the facts of, or those
 	// analysis/ka has no facts of (facts.Build's skip).
 	broken []bool
+	// noClasses says which broken files' classes the symbols needn't have:
+	// an incremental update's unchanged files, whose the last update's
+	// symbols already have (prototype).
+	noClasses []bool
 
 	// probe is the completion's, if one is asked for.
 	probe *check.Probe
@@ -335,7 +339,7 @@ func (b *builder) build() {
 			// its classes, which the symbols have as the others' do.
 			p.Each(func(n any, id psi.NodeID) {
 				b.where[n] = ElementID{sid, id}
-				if d, ok := n.(*syntax.ClassDecl); ok && d.Sym != nil {
+				if d, ok := n.(*syntax.ClassDecl); ok && d.Sym != nil && (b.noClasses == nil || !b.noClasses[i]) {
 					classes = append(classes, d.Sym)
 				}
 			})

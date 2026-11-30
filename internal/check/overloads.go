@@ -49,7 +49,12 @@ type overload struct {
 
 // conflicts reports the conflicting declarations of the program's
 // packages and classes.
-func conflicts(checkers []*Checker) {
+//
+// With only (Options.Only), the conflicts only the files checked report or
+// read (u.conflicted, in their JVM clashes): those of the packages with a
+// file checked, and of the classes of the files checked and their
+// supertypes (prototype).
+func conflicts(checkers []*Checker, only map[*syntax.File]bool) {
 	if len(checkers) == 0 {
 		return
 	}
@@ -66,7 +71,33 @@ func conflicts(checkers []*Checker) {
 		}
 		pkgs[c.file.Package] = append(pkgs[c.file.Package], c)
 	}
+	// wanted are the classes whose conflicts matter, with only.
+	var wanted map[*types.ClassSym]bool
+	if only != nil {
+		wanted = map[*types.ClassSym]bool{}
+		var add func(k *types.ClassSym)
+		add = func(k *types.ClassSym) {
+			if k == nil || wanted[k] {
+				return
+			}
+			wanted[k] = true
+			add(k.Super)
+			for _, i := range k.Interfaces {
+				add(i)
+			}
+		}
+		for _, c := range checkers {
+			if only[c.file] {
+				for _, d := range c.classes {
+					add(d.Sym)
+				}
+			}
+		}
+	}
 	for _, name := range order {
+		if only != nil && !slices.ContainsFunc(pkgs[name], func(c *Checker) bool { return only[c.file] }) {
+			continue
+		}
 		var ovs []overload
 		var decls []namedDecl
 		for _, c := range pkgs[name] {
@@ -87,6 +118,9 @@ func conflicts(checkers []*Checker) {
 	for _, c := range checkers {
 		for _, d := range c.classes {
 			if d.Sym == nil || d.Expect || d.Anonymous || d.Local {
+				continue
+			}
+			if wanted != nil && !wanted[d.Sym] {
 				continue
 			}
 			var ovs []overload

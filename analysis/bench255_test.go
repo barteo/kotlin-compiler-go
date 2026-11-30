@@ -505,3 +505,52 @@ func TestMem255(t *testing.T) {
 	fmt.Printf("%-66s %s\n", "allocated per full Analyze", mb(t1-t0))
 	runtime.KeepAlive(sess)
 }
+
+// TestB255Same checks, on BENCH255_DIR's module, that a Session's
+// incremental updates have the result Analyze has: after a body edit, a
+// signature edit, and one that adds a conflicting declaration.
+func TestB255Same(t *testing.T) {
+	dir := os.Getenv("BENCH255_DIR")
+	if dir == "" {
+		t.Skip("BENCH255_DIR not set")
+	}
+	jar, err := classpath.FindStdlib()
+	if err != nil {
+		t.Skip(err)
+	}
+	lib := openLib(t, Config{ClassPath: []string{jar}, Jobs: runtime.NumCPU()})
+	ents, _ := filepath.Glob(filepath.Join(dir, "*.kt"))
+	sort.Strings(ents)
+	var snaps []*psi.Snapshot
+	edited, text := -1, ""
+	for _, p := range ents {
+		b, _ := os.ReadFile(p)
+		if filepath.Base(p) == "File7.kt" {
+			edited, text = len(snaps), string(b)
+		}
+		snaps = append(snaps, psi.Parse(p, string(b)))
+	}
+	ctx := context.Background()
+	opts := Options{Warnings: true}
+	sess := lib.Session()
+	if _, err := sess.Update(ctx, snaps, opts); err != nil {
+		t.Fatal(err)
+	}
+	edits := []struct{ name, text string }{
+		{"body", strings.Replace(text, "    fun bump(by: Int): Int {\n", "    fun bump(by: Int): Int {\n        val kcEdit = compute3(2)\n", 1)},
+		{"signature", text + "\nfun kcEdit7(): Int = compute3(1).toInt()\n"},
+		{"conflict", text + "\nfun helper7(s: String?): Int = 1\nclass Item7Dup { fun bump(by: Int): Int = 1\n fun bump(by: Int): Int = 2 }\n"},
+		{"body again", strings.Replace(text, "    fun bump(by: Int): Int {\n", "    fun bump(by: Int): Int {\n        val kcEdit = undefinedThing\n", 1)},
+	}
+	before := sess.Stats().Incremental
+	for _, e := range edits {
+		cur := slices.Clone(snaps)
+		cur[edited] = psi.Parse(snaps[edited].Path(), e.text)
+		got, err := sess.Update(ctx, cur, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sameAsAnalyze(t, lib, got, cur, opts, e.name)
+	}
+	t.Logf("incremental updates: %d of %d", sess.Stats().Incremental-before, len(edits))
+}
