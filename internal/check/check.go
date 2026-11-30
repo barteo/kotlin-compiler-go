@@ -1553,6 +1553,15 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 		c.recordAlias(ref, a)
 		c.aliasRepeatedAnnotations(ref, a)
 		t := c.expandAlias(a, ref)
+		if innerAlias(a) && a.Outer != nil && t.K != types.Invalid && strings.Contains(ref.Name, ".") && c.enclosingSubclass(a.Outer) == nil {
+			// Outer.InnerAlias of an inner typealias of a generic
+			// Outer<T>, outside Outer: Outer's arguments are missing, as
+			// for Outer.Inner, so the expansion would keep a free T.
+			if own := len(a.Outer.TypeParams) - a.Outer.OuterParams; own > 0 {
+				c.errorf(ref.P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for class %s", countArgs(own), a.Outer.DisplayName())
+				return types.InvalidType
+			}
+		}
 		if innerAlias(a) && a.Outer != nil && t.K != types.Invalid {
 			// An inner typealias, in the code of its class or a subclass,
 			// of the class's type arguments there: CT of Base<T>'s
