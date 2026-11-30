@@ -1502,7 +1502,7 @@ func (b *builder) builtinUnary(op syntax.Kind, operand, result types.Type) *Call
 	if recv == nil {
 		return nil
 	}
-	return &Call{Name: recv.Name + "." + name, Receiver: recv,
+	return &Call{Name: recv.Name + "." + name, OwnerClassID: recv.ClassID, Receiver: recv,
 		ReturnType: b.cv.typ(result), DeclaredReturnType: b.cv.typ(result)}
 }
 
@@ -1531,7 +1531,7 @@ func (b *builder) builtinBinary(op syntax.Kind, left, right, result types.Type) 
 		result = types.IntType
 	}
 	ret := b.cv.typ(result)
-	return &Call{Name: recv.Name + "." + name, Receiver: recv, Parameters: []Type{*param}, ParameterNames: []string{"other"},
+	return &Call{Name: recv.Name + "." + name, OwnerClassID: recv.ClassID, Receiver: recv, Parameters: []Type{*param}, ParameterNames: []string{"other"},
 		Varargs: []bool{false}, ArgumentMapping: []int{0}, ReturnType: ret, DeclaredReturnType: ret, Operator: true, StableNames: true}
 }
 
@@ -1547,7 +1547,7 @@ func (b *builder) builtinMember(m *syntax.Member, x *syntax.Call) *Call {
 		return nil
 	}
 	// Built-ins are Kotlin's, whose parameter names are stable.
-	c := &Call{Name: recv.Name + "." + m.Name, Receiver: recv,
+	c := &Call{Name: recv.Name + "." + m.Name, OwnerClassID: recv.ClassID, Receiver: recv,
 		ReturnType: b.cv.typ(x.Type()), DeclaredReturnType: b.cv.typ(x.Type()),
 		ArgumentMapping: make([]int, len(x.Args)), StableNames: true}
 	for i := range c.ArgumentMapping {
@@ -1576,6 +1576,9 @@ func (b *builder) builtinMember(m *syntax.Member, x *syntax.Call) *Call {
 		// CharSequence the checker builds in.
 		c.Name, c.Extension = "kotlin.text."+m.Name, true
 		c.DeclaredReceiver = &Type{Name: ext.recv, ClassID: strings.ReplaceAll(ext.recv, ".", "/")}
+	}
+	if c.Extension {
+		c.OwnerClassID = "" // a top-level function's
 	}
 	return c
 }
