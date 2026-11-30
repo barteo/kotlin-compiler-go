@@ -3125,6 +3125,13 @@ func intrinsic(f *types.FunSym, facade string, jvm kmeta.JVMSig) {
 		i := strings.IndexByte(in.redirect, '(')
 		f.JVMName, f.Desc, f.Builtin = in.redirect[:i], in.redirect[i:], in.builtin
 	case in.builtin == types.NewInstance:
+		// The facade becomes the class to create; the function stays in
+		// its facade's Kotlin package, kotlin.collections.mutableListOf.
+		if f.Pkg == "" {
+			if i := strings.LastIndexByte(facade, '/'); i >= 0 {
+				f.Pkg = strings.ReplaceAll(facade[:i], "/", ".")
+			}
+		}
 		f.Builtin, f.Facade = in.builtin, in.class
 	default:
 		f.Builtin = in.builtin
