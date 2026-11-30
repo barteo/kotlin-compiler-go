@@ -570,6 +570,10 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
     private val references = java.util.concurrent.ConcurrentHashMap<KtSimpleNameExpression, Any>()
 
     private fun resolveReference(e: KtSimpleNameExpression): KaSymbol? {
+        // A qualified type's name, java.util.Map.Entry's Entry, names the
+        // class it spells, as kotlinc resolves it: a Java class the facts
+        // name as the Kotlin class it maps to (kotlin.collections.MutableMap.MutableEntry).
+        (e.parent as? KtUserType)?.takeIf { it.referenceExpression == e && it.qualifier != null }?.let(::writtenClass)?.let { return it }
         (e.parent as? KtThisExpression)?.takeIf { it.instanceReference == e }?.let { thisTarget(it)?.let { t -> return t } }
         val f = s.fact(e) ?: return refTarget(e) ?: typeName(e) ?: annotationArgument(e) ?: qualifierName(e)
         val sym = s.sym(f.symbol)

@@ -235,7 +235,36 @@ func (l *library) class(id string) *Decl {
 	if len(d.Supertypes) == 0 {
 		d.Supertypes = []*Type{{Kind: TypeClass, ClassID: "kotlin/Any"}}
 	}
+	if d.Flags&FlagJava != 0 {
+		l.mappedNested(d, cls)
+	}
 	return d
+}
+
+// mappedNested adds to d, the Java class cls by its own name, the nested
+// classes Kotlin maps too, by their own names: java/util/Map's
+// java/util/Map.Entry, which a Kotlin type naming it, java.util.Map.Entry,
+// is in FIR. The others are Java classes, which javaClass nests.
+func (l *library) mappedNested(d *Decl, cls *types.ClassSym) {
+	data, err := l.cp.Bytes(cls.Name)
+	if err != nil {
+		return
+	}
+	det, err := classfile.ParseDetails(data)
+	if err != nil {
+		return
+	}
+	for _, n := range det.Nested {
+		if !strings.HasPrefix(n, cls.Name+"$") {
+			continue
+		}
+		if nc := l.lib.Class(n); nc == nil || nc.Missing || nc.KotlinName == "" {
+			continue
+		}
+		if nd := l.class(d.ClassID + "." + n[len(cls.Name)+1:]); nd != nil {
+			d.Members = append(d.Members, nd)
+		}
+	}
 }
 
 // arrayClass matches the class IDs of Kotlin's built-in array classes.
