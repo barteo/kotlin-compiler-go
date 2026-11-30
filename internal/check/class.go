@@ -2191,6 +2191,22 @@ func (c *Checker) superCtor(d *syntax.ClassDecl) {
 	}
 }
 
+// errorSuperArgs checks the arguments of class d's call of a supertype
+// that doesn't resolve, as an unresolved call's, as K2 does: class A :
+// Undefined(id(materialize())) can't infer id's or materialize's type.
+func (c *Checker) errorSuperArgs(d *syntax.ClassDecl) {
+	for _, st := range d.Supers {
+		if st.Call == nil || st.T.K != types.Invalid {
+			continue
+		}
+		c.state = state{scope: c.ctorScope(d.Sym), tparams: d.Sym.TypeParams, staticCls: d.Sym}
+		c.inAnon(d.Sym)
+		c.lookupCls = d.Sym
+		c.args(st.Call, nil)
+		c.lookupCls = nil
+	}
+}
+
 // superViaAlias reports whether class d's superclass call x names a
 // typealias.
 func (c *Checker) superViaAlias(d *syntax.ClassDecl, x *syntax.Call) bool {

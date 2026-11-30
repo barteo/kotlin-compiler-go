@@ -71,3 +71,7 @@ fun uninferred() {
 }
 
 class Twice : Closed, Base() // ERROR only one class may appear in a supertype list
+
+fun <K> made(): K = null!!
+
+class OnUndefined : Undefined(made()) // ERROR cannot infer type for type parameter 'K'

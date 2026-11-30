@@ -4152,6 +4152,9 @@ func (c *Checker) checkClass(d *syntax.ClassDecl) {
 		if d.Ctor != nil {
 			c.checkDefaults(params, d.Sym, d.Ctor)
 		}
+		if d.SuperCall == nil && d.HasPrimary && c.errorSupers[d] {
+			c.errorSuperArgs(d)
+		}
 		if d.SuperCall != nil {
 			c.superCtor(d)
 		}
