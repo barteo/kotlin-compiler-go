@@ -1389,7 +1389,7 @@ func (c *Checker) findClassifier(name string) classifier {
 			return classifier{cls: k} // a local class
 		}
 	}
-	if c.recordsLookups() {
+	if c.u.lookups != nil {
 		defer c.noteClassifier(name)
 	}
 	nested := c.nestedClassifier(name)

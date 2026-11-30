@@ -111,8 +111,7 @@ type Universe struct {
 	ctx context.Context
 	rec Recorder
 	// lookups is rec if it records lookups (see lookups.go).
-	lookups    LookupRecorder
-	lookupOnly map[*syntax.File]bool // with Options.Only, the files whose lookups are recorded
+	lookups LookupRecorder
 
 	// typeAnnots holds the annotated *syntax.TypeRefs noted, and
 	// typeAnnotsDone those checked, for typeannot.go.
@@ -1039,14 +1038,10 @@ type Options struct {
 	// Probe, if it isn't nil, keeps what is in scope where the check
 	// reaches its identifier, for completion: see Probe.
 	Probe *Probe
-
-	// jobs is CheckOptions's, for the parallel parts of signatures.
-	jobs int
 }
 
 // CheckOptions is CheckContext, which checks what opts says.
 func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs int, rec Recorder, opts Options) ([]*syntax.Error, error) {
-	opts.jobs = jobs
 	u, checkers, err := signatures(ctx, files, lib, rec, opts)
 	if err != nil {
 		return nil, err
@@ -1255,7 +1250,6 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 		extraWarnings: opts.ExtraWarnings, experimentalWarnings: opts.ExperimentalWarnings,
 		explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, jvmTarget: max(int(opts.JVMTarget), 52)}
 	u.lookups, _ = rec.(LookupRecorder)
-	u.lookupOnly = opts.Only
 	u.noReflection = u.ext.class("kotlin/reflect/jvm/internal/ReflectionFactoryImpl") == nil
 	checkers := make([]*Checker, len(files))
 	for i, f := range files {
@@ -1318,8 +1312,9 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 	for _, c := range checkers {
 		c.checkSupers()
 	}
-	// Each file's own declarations: in parallel (prototype).
-	eachChecker(checkers, opts.jobs, (*Checker).resolveSignatures)
+	for _, c := range checkers {
+		c.resolveSignatures()
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
@@ -1346,7 +1341,9 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 	for _, c := range checked {
 		c.inferAll()
 	}
-	if opts.Only != nil && opts.Infer != nil { // prototype: without Infer, operators are inferred lazily too
+	// Without Infer, the operators are inferred lazily too, as the other
+	// names are (prototype).
+	if opts.Only != nil && opts.Infer != nil {
 		named := func(name string) bool { return opts.Infer[name] || isOperatorName(name) }
 		for _, c := range checkers {
 			if !opts.Only[c.file] {
