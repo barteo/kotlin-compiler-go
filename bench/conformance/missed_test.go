@@ -120,3 +120,24 @@ func TestMissedWarningLines(t *testing.T) {
 		t.Errorf("missedWarningLines:\ngot  %q\nwant %q", got, want)
 	}
 }
+
+func TestMisnameKind(t *testing.T) {
+	e := mark{"a.kt", expected{name: "X", line: 10}}
+	y := mark{"a.kt", expected{name: "Y", line: 10}}
+	for _, tt := range []struct {
+		name string
+		kc   []diag
+		want string
+	}{
+		{"another expected error", []diag{{file: "a.kt", line: 10, name: "Y"}}, misnamedSecondary},
+		{"another name", []diag{{file: "a.kt", line: 10, name: "Z"}}, misnamedOther},
+		{"unnamed", []diag{{file: "a.kt", line: 10}}, misnamedOther},
+		{"both", []diag{{file: "a.kt", line: 10, name: "Y"}, {file: "a.kt", line: 10, name: "Z"}}, misnamedMixed},
+		{"expected elsewhere", []diag{{file: "a.kt", line: 10, name: "Z"}, {file: "a.kt", line: 11, name: "Y"}}, misnamedOther},
+	} {
+		dt := diagTest{marks: []mark{e, y, {"a.kt", expected{name: "Z", line: 11}}}, kc: tt.kc}
+		if got := dt.misnameKind(e); got != tt.want {
+			t.Errorf("%s: misnameKind = %s, want %s", tt.name, got, tt.want)
+		}
+	}
+}

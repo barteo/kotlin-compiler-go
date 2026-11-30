@@ -108,6 +108,14 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 kc reports 20884 of the 22025 expected errors (94.8%) on their lines under kotlinc's names, and 1089 (5.0% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
+Of those, 511 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 497 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 81 are *mixed*.
+
+| Kind | Errors | Most often |
+|:---|---:|:---|
+| secondary | 511 | `UNRESOLVED_REFERENCE` 73, `ARGUMENT_TYPE_MISMATCH` 46, `CANNOT_INFER_PARAMETER_TYPE` 40, `RETURN_TYPE_MISMATCH` 14, `NO_VALUE_FOR_PARAMETER` 12 |
+| other name | 497 | `UNRESOLVED_REFERENCE` 36, `NONE_APPLICABLE` 34, `ARGUMENT_TYPE_MISMATCH` 29, `UNRESOLVED_REFERENCE_WRONG_RECEIVER` 21, `INVISIBLE_REFERENCE` 11 |
+| mixed | 81 | `CANNOT_INFER_PARAMETER_TYPE` 7, `INACCESSIBLE_OUTER_CLASS_RECEIVER` 7, `INAPPLICABLE_CANDIDATE` 4, `MUST_BE_INITIALIZED_OR_BE_ABSTRACT` 4, `NONE_APPLICABLE` 4 |
+
 The diagnostics kc reports most often under other names:
 
 | Diagnostic | Expected | Reported | Named | Other name |
