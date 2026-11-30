@@ -110,13 +110,13 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 ### Errors by name
 
-kc reports 20816 of the 22025 expected errors (94.5%) on their lines under kotlinc's names, and 1138 (5.2% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 20817 of the 22025 expected errors (94.5%) on their lines under kotlinc's names, and 1137 (5.2% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
 The diagnostics kc reports most often under other names:
 
 | Diagnostic | Expected | Reported | Named | Other name |
 |:---|---:|---:|---:|---:|
-| `UNRESOLVED_REFERENCE` | 2553 | 2537 | 2421 | 116 |
+| `UNRESOLVED_REFERENCE` | 2553 | 2537 | 2422 | 115 |
 | `ARGUMENT_TYPE_MISMATCH` | 1491 | 1480 | 1389 | 91 |
 | `CANNOT_INFER_PARAMETER_TYPE` | 635 | 630 | 563 | 67 |
 | `NONE_APPLICABLE` | 150 | 150 | 94 | 56 |

@@ -573,6 +573,13 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 				// (see markRecvParam): x of takeLambda1 { x -> "x" } for a
 				// String.() -> String.
 				c.errorf(p.P, c.untypedParamName(x, w.known), "cannot infer a type for this parameter. Please specify it explicitly.")
+				// Its members are unresolved, as in K2: y.length of
+				// foo { x, y -> y.length } for an (Int) -> Int. Not where
+				// the expected type is still unknown, which K2 may yet
+				// infer from elsewhere.
+				if w.known {
+					t = errorNotNull
+				}
 			}
 			p.Sym = &types.VarSym{Name: p.Name, Type: t, Kind: types.Param, Decl: p}
 			syms = append(syms, p.Sym)

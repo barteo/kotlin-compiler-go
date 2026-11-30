@@ -78,12 +78,15 @@ fun takeLambda1(f: String.() -> String) {}
 fun takeLambda2(f: String.(String) -> String) {}
 val x1: String.(String) -> String = { str, str2 -> "this" }
 val w4: String.() -> String = { x: String, y -> "" }
+fun foo(f: (Int) -> Int) {}
 fun t() {
     takeLambda2 { str, str2 -> "this" }
     takeLambda1 { x -> "x" }
+    foo { x, y -> y.length }
 }
-`, []string{"5:CANNOT_INFER_VALUE_PARAMETER_TYPE", "5:INITIALIZER_TYPE_MISMATCH", "7:ARGUMENT_TYPE_MISMATCH", "7:CANNOT_INFER_VALUE_PARAMETER_TYPE",
-			"8:ARGUMENT_TYPE_MISMATCH", "8:CANNOT_INFER_VALUE_PARAMETER_TYPE"}},
+`, []string{"5:CANNOT_INFER_VALUE_PARAMETER_TYPE", "5:INITIALIZER_TYPE_MISMATCH", "8:ARGUMENT_TYPE_MISMATCH", "8:CANNOT_INFER_VALUE_PARAMETER_TYPE",
+			"9:ARGUMENT_TYPE_MISMATCH", "9:CANNOT_INFER_VALUE_PARAMETER_TYPE",
+			"10:ARGUMENT_TYPE_MISMATCH", "10:CANNOT_INFER_VALUE_PARAMETER_TYPE", "10:UNRESOLVED_REFERENCE"}},
 		{"supertype initialized in interface", `
 interface A
 open class C
