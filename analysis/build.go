@@ -961,8 +961,13 @@ func (b *builder) expr(x syntax.Expr, el ElementID) {
 		}
 		switch {
 		case x.Ref != nil:
-			// A callable reference: the call its body makes.
-			f.Call = b.call(refCall(x))
+			// A callable reference: the call its body makes, or the
+			// property it reads.
+			if c := refCall(x); c != nil {
+				f.Call = b.call(c)
+			} else {
+				f.Symbol = b.refProp(x)
+			}
 		case x.SuspendMod:
 			b.suspendCall(x, el)
 		}
@@ -2392,6 +2397,55 @@ func refCall(l *syntax.Lambda) *syntax.Call {
 		return c == nil
 	})
 	return c
+}
+
+// refProp returns the symbol of the property that callable reference l
+// names, as kotlinc resolves the reference: the property of its
+// KProperty object, or the read of it the checker made l's body, p0.p
+// for C::p, whose expected type is a function type. 0 if it reads none.
+func (b *builder) refProp(l *syntax.Lambda) uint32 {
+	if k := l.KProp; k != nil {
+		switch {
+		case k.Prop != nil:
+			return b.sym(k.Prop)
+		case k.Getter != nil:
+			if v := b.libExtProp(k.Getter, l.Ref.Name, true); v != nil {
+				return b.sym(v)
+			}
+			return b.getterSym(k.Getter)
+		}
+	}
+	var s uint32
+	read := func(prop *types.VarSym, getter *types.FunSym) {
+		switch {
+		case prop != nil && (prop.Kind == types.Prop || prop.Kind == types.Global):
+			s = b.sym(prop)
+		case getter != nil:
+			if v := b.libExtProp(getter, l.Ref.Name, true); v != nil {
+				s = b.sym(v)
+			} else {
+				s = b.getterSym(getter)
+			}
+		}
+	}
+	syntax.Inspect(l.Body, func(n any) bool {
+		switch x := n.(type) {
+		case *syntax.Member:
+			if x.Name == l.Ref.Name {
+				read(x.Prop, x.Getter)
+			}
+		case *syntax.Ident:
+			switch {
+			case x.Name != l.Ref.Name:
+			case x.Member != nil:
+				read(x.Member.Prop, x.Member.Getter)
+			default:
+				read(x.Sym, x.Getter)
+			}
+		}
+		return s == 0
+	})
+	return s
 }
 
 // suspendCall describes suspend { ... }, which kc reads as a lambda with

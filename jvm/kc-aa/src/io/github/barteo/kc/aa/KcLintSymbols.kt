@@ -578,8 +578,24 @@ internal class KcLintLibraryFunctionSymbol(private val session: KcLint, private 
     private val fqName: String get() = call?.name ?: sym?.qualifiedName.orEmpty().ifEmpty { sym?.name.orEmpty() }
     override val name: Name get() = Name.guessByFirstCharacter(fqName.substringAfterLast('.'))
     override val callableId: CallableId?
-        get() = lintLibraryCallableId(fqName, call?.ownerClassId ?: sym?.owner?.takeIf { it.isNotEmpty() }?.let { KcLint.binaryClassId(it).asString() }.orEmpty())
+        get() = samConstructorId() ?: lintLibraryCallableId(fqName, call?.ownerClassId ?: sym?.owner?.takeIf { it.isNotEmpty() }?.let { KcLint.binaryClassId(it).asString() }.orEmpty())
     override val returnType: KaType get() = session.type(call?.declaredReturnType ?: call?.returnType ?: sym?.type)
+
+    /**
+     * A SAM constructor's callable id, for Runnable { } of interface
+     * java.lang.Runnable: java.lang.Runnable, the interface's name in its
+     * package (or outer class), as FIR names it and an import of it does,
+     * not a member Runnable of the interface. kc's callee is a function
+     * named as the interface it returns, of the interface.
+     */
+    private fun samConstructorId(): CallableId? {
+        val c = call ?: return null
+        if (c.isConstructor || c.extension || c.ownerClassId.isEmpty()) return null
+        if ((c.declaredReturnType ?: c.returnType)?.classId != c.ownerClassId) return null
+        val owner = runCatching { ClassId.fromString(c.ownerClassId) }.getOrNull() ?: return null
+        if (owner.shortClassName != name) return null
+        return owner.outerClassId?.let { CallableId(it, owner.shortClassName) } ?: CallableId(owner.packageFqName, owner.shortClassName)
+    }
     override val valueParameters: List<KaValueParameterSymbol> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         call?.params.orEmpty().map { p ->
             KcLintLibraryValueParameterSymbol(session, Name.guessByFirstCharacter(p.name.ifEmpty { "p" }),

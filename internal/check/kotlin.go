@@ -1729,6 +1729,10 @@ func annotateProp(p *kmeta.Property, annots map[string]*classfile.Member, get, s
 			f.PropAnnotations = prop.Annotations
 			if prop.Deprecated != nil && !prop.Deprecated.Java {
 				f.Deprecated = classFileDeprecation(prop.Deprecated)
+				// Hidden as the property is: KaSymbolProviderKt's
+				// KtDeclaration.symbol, moved to SymbolByPsiKt, of the
+				// same package and signature.
+				f.Hidden = f.Hidden || f.Deprecated.Level == "HIDDEN"
 			}
 		}
 	}
