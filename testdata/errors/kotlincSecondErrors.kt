@@ -59,3 +59,15 @@ fun calledProps(s: String, o: Other) {
     s.length() // ERROR expression 'length' of type Int cannot be invoked as a function
     o.flag() // ERROR expression 'flag' of type Int cannot be invoked as a function
 }
+
+fun <E> pair(x: E, y: Int): E = x
+class Holder<T>(t: T)
+
+fun uninferred() {
+    pair() // ERROR cannot infer type for type parameter 'E'
+    val s: String = pair() // ERROR no function 'pair' takes 0 arguments
+    Holder() // ERROR cannot infer type for type parameter 'T'
+    pair("") // ERROR no function 'pair' takes 1 arguments
+}
+
+class Twice : Closed, Base() // ERROR only one class may appear in a supertype list

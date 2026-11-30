@@ -226,6 +226,15 @@ func (c *Checker) superNotInitialized(cd *syntax.ClassDecl, st *syntax.SuperType
 	if st.Call != nil || !cd.HasPrimary || sc.Super != nil && sc.Super.Name == "java/lang/Enum" {
 		return
 	}
+	if slices.ContainsFunc(cd.Supers, func(o *syntax.SuperType) bool { return o != st && o.Call != nil }) {
+		return // another class is called: MANY_CLASSES_IN_SUPERTYPE_LIST
+	}
+	for s, seen := sc, map[*types.ClassSym]bool{}; s != nil && !seen[s]; s = s.Super {
+		if s == cd.Sym {
+			return // a cycle: CYCLIC_INHERITANCE_HIERARCHY
+		}
+		seen[s] = true
+	}
 	c.errorf(st.Type.P, "SUPERTYPE_NOT_INITIALIZED", "this type has a constructor, and thus must be initialized here")
 	// The first parameter without a default value of sc's one
 	// constructor: of the program's class's declaration, whose

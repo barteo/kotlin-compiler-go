@@ -1128,6 +1128,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			c.unsupported(x.P, feature, "%s", why)
 		case noCtx != nil:
 			c.noContextArg(x.P, noCtx)
+			if len(noCtx.Contexts) == 1 {
+				c.missingArgsUninferred(x, noCtx, noCtx.TypeParams, want.K != types.Invalid)
+			}
 			if ensureFun(noCtx); noCtx.Resolved && !noCtx.Ret.HasParams() && !noCtx.Ret.HasVars() {
 				// As K2, the call has its function's type all the same,
 				// for the code around it: run { f() } is no less a T.
@@ -1146,7 +1149,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			x.DropTrailing()
 			return c.resolve1(x, cands, want, sink)
 		default:
-			c.arityError(x, name, cands)
+			c.arityError(x, name, cands, want)
 			return soleResult(cands)
 		}
 		c.args(x, nil)
@@ -2527,7 +2530,7 @@ func soleResult(cands []callee) types.Type {
 // a vararg's arguments (VARARG_OUTSIDE_PARENTHESES).
 // The arguments before it are checked against their parameters, as
 // kotlinc does (ARGUMENT_TYPE_MISMATCH), where their types are known.
-func (c *Checker) arityError(x *syntax.Call, name string, cands []callee) {
+func (c *Checker) arityError(x *syntax.Call, name string, cands []callee, want types.Type) {
 	report := func(p syntax.Pos, diag string) {
 		c.errorf(p, diag, "no function '%s' takes %d arguments", name, len(x.Args))
 	}
@@ -2548,7 +2551,7 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee) {
 	switch {
 	case len(cands) > 1:
 		if cl := c.arityBest(x, cands); cl != nil {
-			c.arityError(x, name, []callee{*cl})
+			c.arityError(x, name, []callee{*cl}, want)
 			return
 		}
 		report(x.P, "NONE_APPLICABLE")
@@ -2559,6 +2562,9 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee) {
 		}
 	case excess < 0:
 		report(x.P, "NO_VALUE_FOR_PARAMETER")
+		if cl := cands[0]; cl.given == nil {
+			c.missingArgsUninferred(x, cl.f, cl.tparams, want.K != types.Invalid)
+		}
 		if x.Names == nil && len(x.TypeArgs) == 0 {
 			c.partialArgs(x, cands[0].f)
 			return
@@ -2588,6 +2594,71 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee) {
 		return
 	}
 	c.args(x, nil)
+}
+
+// missingArgsUninferred reports, as K2's CANNOT_INFER_PARAMETER_TYPE, the
+// type parameters tparams of call x of f, which misses arguments, that
+// nothing the call has constrains: not its receiver, the arguments it's
+// given, nor, if expected, the type expected of its result, nor another
+// such type parameter their bounds name: bar() of fun <E> bar(x: E).
+// Where it can't tell, a parameter is constrained.
+func (c *Checker) missingArgsUninferred(x *syntax.Call, f *types.FunSym, tparams []*types.TypeParamSym, expected bool) {
+	if len(x.TypeArgs) > 0 || len(tparams) == 0 || slices.ContainsFunc(x.Args, isSpread) {
+		return
+	}
+	constrained := map[*types.TypeParamSym]bool{}
+	mark := func(t types.Type) {
+		t.Has(func(u types.Type) bool {
+			if u.IsParam() {
+				constrained[u.Param()] = true
+			}
+			return false
+		})
+	}
+	if f.Ext {
+		mark(f.Recv)
+	}
+	if expected {
+		mark(f.Ret)
+	}
+	pi := 0
+	for i := range x.Args {
+		j := -1
+		switch {
+		case i < len(x.Names) && x.Names[i] != "":
+			j = slices.IndexFunc(f.Params, func(p *types.VarSym) bool { return p.Name == x.Names[i] })
+		case x.Trailing() && i == len(x.Args)-1:
+			j = len(f.Params) - 1
+		case pi < len(f.Params):
+			j = pi
+			if !f.Params[pi].Vararg {
+				pi++
+			}
+		}
+		if j < 0 {
+			return
+		}
+		mark(f.Params[j].Type)
+	}
+	for again := true; again; {
+		again = false
+		for _, tp := range tparams {
+			if constrained[tp] {
+				continue
+			}
+			for _, b := range tp.Bounds {
+				if b.Has(func(u types.Type) bool { return u.IsParam() && u.Param() != tp && constrained[u.Param()] }) {
+					constrained[tp], again = true, true
+					break
+				}
+			}
+		}
+	}
+	for _, tp := range tparams {
+		if !constrained[tp] {
+			c.errorf(calleePos(x), "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", tp.Name)
+		}
+	}
 }
 
 // positionalArgs reports whether call x passes its arguments by their

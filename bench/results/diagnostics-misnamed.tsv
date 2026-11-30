@@ -194,9 +194,7 @@ tests/contextParameters/declarationAndUsages/onClassifierDeclaration.kt	onClassi
 tests/contextParameters/declarationAndUsages/valVarOnContextParameter.kt	valVarOnContextParameter.kt:14	OVERLOAD_RESOLUTION_AMBIGUITY	UNRESOLVED_REFERENCE
 tests/contextParameters/declarationAndUsages/valVarOnContextParameter.kt	valVarOnContextParameter.kt:18	OVERLOAD_RESOLUTION_AMBIGUITY	UNRESOLVED_REFERENCE
 tests/contextParameters/diagnostics/anonymousFunctionsWithModifiers.kt	anonymousFunctionsWithModifiers.kt:15	ANONYMOUS_SUSPEND_FUNCTION	ARGUMENT_TYPE_MISMATCH
-tests/contextParameters/diagnostics/noContextArgument.kt	noContextArgument.kt:22	CANNOT_INFER_PARAMETER_TYPE	NO_CONTEXT_ARGUMENT
 tests/contextParameters/diagnostics/noContextArgument.kt	noContextArgument.kt:25	NO_CONTEXT_ARGUMENT	UNRESOLVED_REFERENCE
-tests/contextParameters/inaccessibleReceiver.kt	inaccessibleReceiver.kt:31	CANNOT_INFER_PARAMETER_TYPE	NO_CONTEXT_ARGUMENT
 tests/contextParameters/invoke.kt	invoke.kt:101	ARGUMENT_TYPE_MISMATCH	NO_VALUE_FOR_PARAMETER
 tests/contextParameters/invoke.kt	invoke.kt:102	ARGUMENT_TYPE_MISMATCH	NO_VALUE_FOR_PARAMETER
 tests/contextParameters/invoke.kt	invoke.kt:102	ARGUMENT_TYPE_MISMATCH	NO_VALUE_FOR_PARAMETER
@@ -308,7 +306,6 @@ tests/explicitDefinitelyNotNullableViaIntersection/dnnTypeProjectionInReceiver.k
 tests/exposed/exceptionOnFakeInvisible.kt	exceptionOnFakeInvisible.kt:11	INVISIBLE_REFERENCE	UNRESOLVED_REFERENCE
 tests/expressionsInQaSelectorsCornerCases.kt	expressionsInQaSelectorsCornerCases.kt:35	NO_RECEIVER_ALLOWED	UNRESOLVED_REFERENCE
 tests/expresssions/annotationWithReturn.kt	annotationWithReturn.kt:3	ANNOTATION_ARGUMENT_MUST_BE_CONST	RETURN_NOT_ALLOWED,WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET
-tests/extensions/ExtensionFunctions.kt	a.kt:21	CANNOT_INFER_PARAMETER_TYPE	NO_VALUE_FOR_PARAMETER
 tests/extensions/throwOutCandidatesByReceiver2.kt	throwOutCandidatesByReceiver2.kt:9	UNRESOLVED_REFERENCE_WRONG_RECEIVER	ARGUMENT_TYPE_MISMATCH,CANNOT_INFER_PARAMETER_TYPE
 tests/extensions/variableInvoke.kt	variableInvoke.kt:10	ARGUMENT_PASSED_TWICE	NAMED_ARGUMENTS_NOT_ALLOWED,NAMED_PARAMETER_NOT_FOUND,NO_VALUE_FOR_PARAMETER
 tests/extraCheckers/RedundantReturnUnitTypeChecker.kt	RedundantReturnUnitTypeChecker.kt:9	WRONG_ANNOTATION_TARGET	NOT_AN_ANNOTATION_CLASS
@@ -584,7 +581,6 @@ tests/j+k/differentFilename.kt	main.kt:2	UNRESOLVED_REFERENCE	missed
 tests/j+k/differentFilename.kt	main.kt:3	MISSING_DEPENDENCY_CLASS	missed
 tests/j+k/differentFilename.kt	main.kt:3	UNRESOLVED_REFERENCE	missed
 tests/j+k/differentFilename.kt	main.kt:5	UNRESOLVED_REFERENCE	missed
-tests/j+k/genericConstructor/recursive.kt	main.kt:2	CANNOT_INFER_PARAMETER_TYPE	NO_VALUE_FOR_PARAMETER
 tests/j+k/jSpecifyWithVarargs.kt	main.kt:3	NULL_FOR_NONNULL_TYPE	missed
 tests/j+k/packageVisibility.kt	b.kt:5	EXPOSED_PROPERTY_TYPE	INVISIBLE_REFERENCE
 tests/j+k/packageVisibility.kt	b.kt:9	EXPOSED_PROPERTY_TYPE	INVISIBLE_REFERENCE
@@ -776,7 +772,6 @@ tests/regressions/ea65509.kt	ea65509.kt:4	UNRESOLVED_REFERENCE	SYNTAX
 tests/regressions/itselfAsUpperBound.kt	itselfAsUpperBound.kt:4	CYCLIC_GENERIC_UPPER_BOUND	INCORRECT_TYPE_PARAMETER_OF_PROPERTY
 tests/regressions/itselfAsUpperBoundMember.kt	itselfAsUpperBoundMember.kt:5	CYCLIC_GENERIC_UPPER_BOUND	INCORRECT_TYPE_PARAMETER_OF_PROPERTY
 tests/regressions/itselfAsUpperBoundNotNull.kt	itselfAsUpperBoundNotNull.kt:4	CYCLIC_GENERIC_UPPER_BOUND	INCORRECT_TYPE_PARAMETER_OF_PROPERTY
-tests/regressions/kt10843.kt	kt10843.kt:3	CANNOT_INFER_PARAMETER_TYPE	FUNCTION_CALL_EXPECTED,NO_VALUE_FOR_PARAMETER,UNRESOLVED_REFERENCE
 tests/regressions/kt10843.kt	kt10843.kt:4	CANNOT_INFER_VALUE_PARAMETER_TYPE	VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE
 tests/regressions/kt10843.kt	kt10843.kt:5	UNRESOLVED_REFERENCE	UNRESOLVED_LABEL
 tests/regressions/kt13685.kt	kt13685.kt:6	UNRESOLVED_REFERENCE	SYNTAX
