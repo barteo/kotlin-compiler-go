@@ -502,10 +502,12 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
         val sym = s.sym(f.symbol)
         f.call?.let { c ->
             // A read of a property that calls its getter, passing context
-            // arguments, names the property, not the getter.
-            if (sym?.kind == KcFSym.PROPERTY && f.accessors.any { it.name == c.name }) {
+            // arguments, names the property, not the getter: the class
+            // path's, or one of the sources, whose getter is declared.
+            if (sym?.kind == KcFSym.PROPERTY && (f.accessors.any { it.name == c.name } || s.psi(c.declaration) is KtPropertyAccessor)) {
                 return s.propertySymbol(sym, f.accessors.firstOrNull())
             }
+            invokedObject(e, c)?.let { return it }
             // A constructor call's callee names the constructor; a call's, the function.
             if (!c.valueInvocation) return s.callableSymbol(c, sym)
         }
@@ -518,14 +520,33 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
     }
 
     /**
+     * The object whose invoke operator call [c] by name [e] calls: the
+     * companion of interface ProcessingSpec for ProcessingSpec {} with a
+     * companion's operator fun invoke, as kotlinc resolves the name; the
+     * call is the invoke. The facts give the name the call.
+     */
+    private fun invokedObject(e: KtSimpleNameExpression, c: KcFCall): KaSymbol? {
+        if (!c.operator || c.simpleName != "invoke" || c.extension || e.getReferencedName() == "invoke") return null
+        val id = c.receiver?.classId?.takeIf { it.isNotEmpty() } ?: c.ownerClassId.takeIf { it.isNotEmpty() } ?: return null
+        val classId = runCatching { ClassId.fromString(id) }.getOrNull() ?: return null
+        val cls = (round.classes[classId] ?: round.libraryClass(classId)) as? KaClassSymbol ?: return null
+        return cls.takeIf { it.classKind == KaClassKind.OBJECT || it.classKind == KaClassKind.COMPANION_OBJECT }
+    }
+
+    /**
      * What the name of callable reference C::m, m, resolves to: the
-     * function or constructor its call names, as kotlinc resolves it.
-     * The facts give the reference expression the call, not the name.
+     * function or constructor its call names, or the property it reads,
+     * as kotlinc resolves it. The facts give them the reference
+     * expression, not the name.
      */
     private fun refTarget(e: KtSimpleNameExpression): KaSymbol? {
         val ref = e.parent as? KtCallableReferenceExpression ?: return null
         if (ref.callableReference != e) return null
-        return s.fact(ref)?.call?.let { s.callableSymbol(it) }
+        val f = s.fact(ref) ?: return null
+        f.call?.let { return s.callableSymbol(it) }
+        // A property's reference, C::p: the property.
+        val sym = s.sym(f.symbol) ?: return null
+        return if (sym.kind == KcFSym.PROPERTY) s.propertySymbol(sym, null) else s.symbol(sym)
     }
 
     /**
