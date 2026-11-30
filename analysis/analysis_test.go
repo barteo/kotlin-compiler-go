@@ -989,7 +989,8 @@ fun h(s: String, n: String?, c: Boolean, k: (a: Int) -> Unit, a: Any?) {
 	} {
 		call := at(t, s, "DOT_QUALIFIED_EXPRESSION", want.text, 0).ChildKind(psi.KindCALL_EXPRESSION)
 		f := fact(t, r, call)
-		if f.Call == nil || f.Call.Name != want.name || !f.Call.Extension || f.Call.DeclaredReceiver == nil || f.Call.DeclaredReceiver.Name != want.recv {
+		if f.Call == nil || f.Call.Name != want.name || !f.Call.Extension || f.Call.DeclaredReceiver == nil || f.Call.DeclaredReceiver.Name != want.recv ||
+			f.Call.DeclaredReceiver.ClassID != strings.ReplaceAll(want.recv, ".", "/") {
 			t.Errorf("%s: %+v", want.text, f.Call)
 		}
 	}
