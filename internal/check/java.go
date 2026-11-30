@@ -40,6 +40,13 @@ type classTable struct {
 	parent *classTable
 	srcMu  sync.Mutex
 	srcM   map[string]*types.ClassSym
+
+	// base is set on a layer's table (see Library.Layer): the shared
+	// table of the class path that cp is a layer over, which reads the
+	// classes and packages that cp's own entries don't have (see
+	// ownerOf). ownPkgs are the packages, dotted, of cp's own entries.
+	base    *classTable
+	ownPkgs map[string]bool
 }
 
 // tableShared is the part of a class table its children share: the
@@ -172,6 +179,16 @@ func (u *Universe) cache(ts ...types.Type) *caches {
 			return &u.local
 		}
 	}
+	if b := u.ext.base; b != nil {
+		// A layer's library keeps the results that name its own classes;
+		// the others are its base's, which the next compile shares.
+		for _, t := range ts {
+			if t.Has(u.ext.layerType) {
+				return &u.ext.caches
+			}
+		}
+		return &b.caches
+	}
 	return &u.ext.caches
 }
 
@@ -223,6 +240,9 @@ func (t *classTable) javaSource(cls *types.ClassSym) bool {
 // collection interfaces are the mutable collection types, and the
 // function interfaces are function types.
 func (t *classTable) class(name string) *types.ClassSym {
+	if o := t.ownerOf(name); o != t {
+		return o.class(name)
+	}
 	if t.parent != nil {
 		if t.cp.IsSource(name) {
 			return t.sourceClass(name)
@@ -2972,7 +2992,7 @@ func (c *Checker) inheritExtDefaults(f *types.FunSym) {
 	if f.Decl != nil || f.Owner == nil || !f.Owner.External || f.Static || f.Name == "<init>" || len(f.Params) == 0 {
 		return
 	}
-	defaults := &c.u.ext.defaults
+	defaults := &c.u.ext.ownerOf(f.Owner.Name).defaults
 	if f.Owner.Source {
 		defaults = &c.u.defaults
 	}

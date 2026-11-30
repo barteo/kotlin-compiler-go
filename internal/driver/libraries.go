@@ -2,6 +2,7 @@ package driver
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -50,7 +51,19 @@ type sharedLibrary struct {
 // opened as for a compile without Libraries, and done closes the class
 // path.
 func (ls *Libraries) get(opts Options) (cp *classpath.Path, lib *check.Library, done func(), shared bool, err error) {
-	key := libraryKey(opts)
+	key := libraryKey(opts, opts.ClassPath)
+	var layer []string
+	if key == "" {
+		// A class path of jars followed by directories, as a module's
+		// that the build's earlier modules compiled to directories: its
+		// jars are shared, and the rest is put over them anew each
+		// compile (see classpath.Path.Layer).
+		base, rest := splitLayer(opts.ClassPath)
+		if len(base) > 0 {
+			key = libraryKey(opts, base)
+			layer = rest
+		}
+	}
 	if key == "" {
 		cp, err := openClassPath(opts)
 		if err != nil {
@@ -58,6 +71,49 @@ func (ls *Libraries) get(opts Options) (cp *classpath.Path, lib *check.Library, 
 		}
 		return cp, newLibrary(cp, opts), func() { cp.Close() }, false, nil
 	}
+	s, err := ls.acquire(key, opts, len(layer))
+	if err != nil {
+		return nil, nil, nil, false, err
+	}
+	release := sync.OnceFunc(func() {
+		ls.mu.Lock()
+		defer ls.mu.Unlock()
+		s.refs--
+		ls.trimLocked()
+	})
+	if layer == nil {
+		return s.cp, configure(s.lib.Clone(), opts), release, true, nil
+	}
+	lp, err := s.cp.Layer(layer, opts.FriendPaths...)
+	if err != nil {
+		release()
+		if !errors.Is(err, classpath.ErrLayer) {
+			return nil, nil, nil, false, err
+		}
+		cp, err := openClassPath(opts)
+		if err != nil {
+			return nil, nil, nil, false, err
+		}
+		return cp, newLibrary(cp, opts), func() { cp.Close() }, false, nil
+	}
+	done = sync.OnceFunc(func() {
+		lp.Close()
+		release()
+	})
+	// The layer's classes are read by a library of the compile's own,
+	// which reads the others from the shared one, unless the layer's
+	// packages are also the jars': then the jars' classes are read
+	// again, from the shared class path.
+	if l, ok := s.lib.Layer(lp); ok {
+		return lp, configure(l, opts), done, true, nil
+	}
+	return lp, newLibrary(lp, opts), done, false, nil
+}
+
+// acquire returns the shared library of key, opening it for opts's
+// class path without its last layered entries if no compile has, and
+// counts the caller among its users.
+func (ls *Libraries) acquire(key string, opts Options, layered int) (*sharedLibrary, error) {
 	ls.mu.Lock()
 	defer ls.mu.Unlock()
 	var s *sharedLibrary
@@ -69,21 +125,34 @@ func (ls *Libraries) get(opts Options) (cp *classpath.Path, lib *check.Library, 
 		}
 	}
 	if s == nil {
-		if cp, err = openClassPath(opts); err != nil {
-			return nil, nil, nil, false, err
+		base := opts
+		base.ClassPath = opts.ClassPath[:len(opts.ClassPath)-layered]
+		cp, err := openClassPath(base)
+		if err != nil {
+			return nil, err
 		}
-		s = &sharedLibrary{key: key, cp: cp, lib: newLibrary(cp, opts)}
+		s = &sharedLibrary{key: key, cp: cp, lib: newLibrary(cp, base)}
 	}
 	ls.list = append(ls.list, s)
 	s.refs++
 	ls.trimLocked()
-	done = sync.OnceFunc(func() {
-		ls.mu.Lock()
-		defer ls.mu.Unlock()
-		s.refs--
-		ls.trimLocked()
-	})
-	return s.cp, configure(s.lib.Clone(), opts), done, true, nil
+	return s, nil
+}
+
+// splitLayer splits a class path into the jars it starts with and the
+// rest, from its first directory on; base is empty if the class path
+// has no directory or starts with one.
+func splitLayer(entries []string) (base, rest []string) {
+	for i, e := range entries {
+		fi, err := os.Stat(e)
+		if err != nil {
+			return nil, nil
+		}
+		if fi.IsDir() {
+			return entries[:i], entries[i:]
+		}
+	}
+	return nil, nil
 }
 
 // trimLocked closes the least recently used libraries no compile uses,
@@ -126,13 +195,13 @@ func configure(lib *check.Library, opts Options) *check.Library {
 	return lib
 }
 
-// libraryKey returns what identifies the library of opts across
-// compiles: its class path, with the size and modification time of the
-// JDK's class image and of each jar, and the settings that the library's
-// classes are read with, or that checks might compute shared results
-// with. It returns "" if the library can't be shared: if the class path
-// has a directory or a file that can't be read.
-func libraryKey(opts Options) string {
+// libraryKey returns what identifies the library of opts, over the
+// class path entries, across compiles: the entries, with the size and
+// modification time of the JDK's class image and of each jar, and the
+// settings that the library's classes are read with, or that checks
+// might compute shared results with. It returns "" if the library can't
+// be shared: if entries has a directory or a file that can't be read.
+func libraryKey(opts Options, entries []string) string {
 	jdk := opts.JDKHome
 	if jdk == "" && !opts.NoJDK {
 		jdk, _ = classpath.FindJDK()
@@ -152,7 +221,7 @@ func libraryKey(opts Options) string {
 	if jdk != "" && !stamp(filepath.Join(jdk, "lib", "modules")) {
 		return ""
 	}
-	for _, p := range opts.ClassPath {
+	for _, p := range entries {
 		if !stamp(p) {
 			return ""
 		}

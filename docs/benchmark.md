@@ -12,6 +12,7 @@ libraries. Earlier runs are in this file's git history.
 | `bench/coroutines-time.sh` | kotlinx-coroutines-core 1.11.0, JVM | `time-coroutines.md` |
 | `bench/ktor-time.sh` | Ktor 3.6.0: `ktor-io`, `ktor-utils`, `ktor-http` | `time-ktor.md` |
 | `bench/profile.sh [N]` | generated project, profiling `kotlinc` | `phases-N.md` |
+| `bench/serve.py RUNNER [JOBS]` | a library script's `kc` commands, on `kc -serve` | stdout ([Warm kc](#warm-kc)) |
 
 ```sh
 bench/run.sh                                                  # 200 files, about 1 minute
@@ -83,7 +84,8 @@ Peak memory (resident set size):
   moved by under 10%. So the ratios fell although `kc` got faster: at the
   last run's warm times Ktor would be 9.1x, coroutines 10.6x and
   kotlinpoet 10.9x. Ktor is still the furthest from 10x: there it would
-  take `kc -j 1` at 464 ms, 27% less than now.
+  take `kc -j 1` at 464 ms, 27% less than now. Warm itself, on
+  `kc -serve`, it takes 387 ms, 12.0x ([Warm kc](#warm-kc)).
 - Peak memory grew by 7–13% on the libraries since `c81677a`, and 11% on
   the generated project; which change grew it isn't measured yet.
 - Warm `kotlinc` doesn't settle at 500 files on this machine: its four
@@ -97,6 +99,40 @@ Peak memory (resident set size):
 - Full tables, with CPU time, are in [bench/results](../bench/results/).
   Whether `kc`'s library builds are correct (API, `-Xverify:all`, the
   libraries' own tests) is checked in [Survey of real code](survey.md).
+
+## Warm kc
+
+Warm `kotlinc` compiles in a JVM it keeps; `kc -serve` keeps the class
+path and the classes it read from it in the same way
+([README](../README.md)). `bench/serve.py` runs a library script's
+`kc` commands on one server, the build's earlier modules' outputs on
+each later module's class path, interleaved with a process per module:
+
+```sh
+python3 bench/serve.py $TMPDIR/kc-ktor-time/run-kc.sh 1     # after bench/ktor-time.sh
+```
+
+Ktor's three modules, on the machine above, 20 rounds each, writing to
+`/dev/shm`, with `kc` before (`f85d26a`) and after the server read the
+module directories as a layer over the kept jars:
+
+| `kc` | `-j 1` | `-j 4` | Warm `kotlinc` / `kc -j 1` |
+|:---|---:|---:|---:|
+| A process per module | 637 ms | 455 ms | 7.3x |
+| `-serve`, before | 494 ms | 271 ms | 9.4x |
+| `-serve`, with layers | 387 ms | 175 ms | 12.0x |
+
+- Before, the server kept only class paths of jars, so `ktor-utils`
+  and `ktor-http`, whose class paths end with `ktor-io`'s (and
+  `ktor-utils`') output, indexed and read the jars again, as a new
+  process does. Now each reads the jars from the first module's class
+  path, and only the directories on its own: 76 and 119 classes, in
+  under 1 ms of indexing each. What checking learned about the jars'
+  classes (members, supertypes, Kotlin metadata) is shared too.
+- The output is the same as a process per module's, byte for byte (674
+  class files), at `-j 1` and `-j 4`.
+- Warm `kotlinc`'s 4.64 s is from the table above. Against `kc`'s first
+  round, before anything is warm (523 ms at `-j 1`), it is 8.9x.
 
 ## Where kotlinc's time goes
 

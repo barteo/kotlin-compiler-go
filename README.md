@@ -187,8 +187,12 @@ Arguments can be files or directories. Flags:
 compiles: each line of stdin is one compile's arguments as a JSON array,
 answered on stdout with its exit code and output. It keeps the JDK's
 index and the classes it read from jars for the compiles after, which
-is most of a small compile's work. The conformance tests use it
-([Conformance](docs/conformance.md#long-lived-kc)).
+is most of a small compile's work. A module whose class path has its
+build's earlier modules' class directories after the jars reads those
+directories on their own over the kept jars. The conformance tests use
+it ([Conformance](docs/conformance.md#long-lived-kc)), and on Ktor's
+three modules it takes 39% less time than a process per module
+([Benchmark](docs/benchmark.md#warm-kc)).
 
 ### Use it in a Gradle build
 

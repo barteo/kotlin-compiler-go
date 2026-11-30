@@ -455,3 +455,117 @@ func TestIndexes(t *testing.T) {
 		t.Error("found what isn't there")
 	}
 }
+
+func TestLayer(t *testing.T) {
+	home := jdk(t)
+	tmp := t.TempDir()
+	greeter := classfile.NewClass(classfile.AccPublic|classfile.AccSuper, "demo/Greeter", "java/lang/Object")
+	jarPath := filepath.Join(tmp, "demo.jar")
+	f, err := os.Create(jarPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(f)
+	w, _ := zw.Create("demo/Greeter.class")
+	w.Write(greeter.Bytes())
+	w, _ = zw.Create("META-INF/demo.kotlin_module")
+	w.Write([]byte("demo"))
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+
+	// A module's output: a class the jar also has, which the jar's hides,
+	// and classes and a module file of its own.
+	dir := filepath.Join(tmp, "classes")
+	os.MkdirAll(filepath.Join(dir, "demo"), 0o755)
+	os.MkdirAll(filepath.Join(dir, "lib", "sub"), 0o755)
+	os.MkdirAll(filepath.Join(dir, "META-INF"), 0o755)
+	shadow := classfile.NewClass(classfile.AccPublic, "demo/Greeter", "java/lang/Object")
+	os.WriteFile(filepath.Join(dir, "demo", "Greeter.class"), shadow.Bytes(), 0o644)
+	for _, n := range []string{"lib/Thing", "lib/sub/Other"} {
+		c := classfile.NewClass(classfile.AccPublic|classfile.AccSuper, n, "demo/Greeter")
+		os.WriteFile(filepath.Join(dir, n+".class"), c.Bytes(), 0o644)
+	}
+	os.WriteFile(filepath.Join(dir, "META-INF", "lib.kotlin_module"), []byte("lib"), 0o644)
+
+	base, err := Open(home, []string{jarPath})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer base.Close()
+	whole, err := Open(home, []string{jarPath, dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer whole.Close()
+
+	l, err := base.Layer([]string{dir}, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Len() != whole.Len() {
+		t.Errorf("layer Len = %d, Open of both = %d", l.Len(), whole.Len())
+	}
+	for _, name := range []string{"demo/Greeter", "lib/Thing", "lib/sub/Other", "java/lang/Object"} {
+		if !l.Has(name) {
+			t.Errorf("layer doesn't have %s", name)
+		}
+	}
+	if base.Has("lib/Thing") || base.HasPackage("lib") {
+		t.Error("the layer's classes leaked into its base")
+	}
+	if info, err := l.Load("demo/Greeter"); err != nil || info.Access&classfile.AccSuper == 0 {
+		t.Errorf("layer Load(demo/Greeter) = %+v, %v; want the jar's", info, err)
+	}
+	if !l.Duplicated("demo/Greeter") || l.Duplicated("lib/Thing") || base.Duplicated("demo/Greeter") {
+		t.Error("Duplicated: want only the layer's demo/Greeter")
+	}
+	if !l.Own("lib/Thing") || l.Own("demo/Greeter") || l.Own("java/lang/Object") || base.Own("demo/Greeter") {
+		t.Error("Own: want only the layer's own classes")
+	}
+	if got := l.OwnPackages(); !slices.Equal(got, []string{"lib", "lib/sub"}) {
+		t.Errorf("OwnPackages = %v", got)
+	}
+	if base.OwnPackages() != nil {
+		t.Error("OwnPackages of a path that isn't a layer")
+	}
+	if !l.Friend("lib/Thing") || l.Friend("demo/Greeter") {
+		t.Error("Friend: want the friend directory's classes")
+	}
+	if got, _ := l.Classes("lib"); !slices.Equal(got, []string{"lib/Thing"}) {
+		t.Errorf("layer Classes(lib) = %v", got)
+	}
+	if got := l.Resources(".kotlin_module"); !slices.Equal(got, whole.Resources(".kotlin_module")) {
+		t.Errorf("layer Resources = %v, Open of both = %v", got, whole.Resources(".kotlin_module"))
+	}
+	own, err := l.OwnResources(".kotlin_module")
+	if err != nil || len(own) != 1 || len(own["META-INF/lib.kotlin_module"]) != 1 || string(own["META-INF/lib.kotlin_module"][0]) != "lib" {
+		t.Errorf("OwnResources = %q, %v", own, err)
+	}
+	if got := base.Resources(".kotlin_module"); !slices.Equal(got, []string{"META-INF/demo.kotlin_module"}) {
+		t.Errorf("base Resources after Layer = %v", got)
+	}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := base.Bytes("demo/Greeter"); err != nil {
+		t.Errorf("base after layer Close: %v", err)
+	}
+	if _, err := l.Layer([]string{dir}); err != ErrLayer {
+		t.Errorf("Layer of a layer: %v, want ErrLayer", err)
+	}
+
+	// A class of the JDK's in a layer is ErrLayer: on a path of its own
+	// it would hide the JDK's.
+	jdkDir := filepath.Join(tmp, "jdk")
+	os.MkdirAll(filepath.Join(jdkDir, "java", "lang"), 0o755)
+	obj := classfile.NewClass(classfile.AccPublic, "java/lang/Object", "")
+	os.WriteFile(filepath.Join(jdkDir, "java", "lang", "Object.class"), obj.Bytes(), 0o644)
+	if _, err := base.Layer([]string{jdkDir}); err != ErrLayer {
+		t.Errorf("Layer over a JDK class: %v, want ErrLayer", err)
+	}
+	if _, err := base.Layer([]string{filepath.Join(tmp, "missing")}); err == nil {
+		t.Error("Layer of a missing entry: no error")
+	}
+}

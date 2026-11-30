@@ -8,6 +8,7 @@ package classpath
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -64,8 +65,17 @@ type Path struct {
 	// sourceCount counts the classes of source files: see AddSource.
 	sourceCount int
 	// base is the class path an overlay reads its other classes from:
-	// see Overlay.
+	// see Overlay and Layer.
 	base *Path
+	// layer is set on a Layer's path, whose own classes come after its
+	// base's: a class its base has hides its own.
+	layer bool
+	// hidesJDK is set on a Layer's path that has a class of its base's
+	// JDK, which its own entry would hide on a path of its own.
+	hidesJDK bool
+	// ownRes are a Layer's own entries' Kotlin metadata files, which
+	// resources has after its base's: see OwnResources.
+	ownRes map[string][]entry
 	// merged caches Classes's merge of an overlay's packages with its
 	// base's: string -> []string.
 	merged sync.Map
@@ -154,27 +164,10 @@ func Open(jdkHome string, entries []string, friends ...string) (*Path, error) {
 			}
 		}
 	}
-	for _, e := range entries {
-		fi, err := os.Stat(e)
-		if err != nil {
-			p.Close()
-			closeJDK()
-			return nil, fmt.Errorf("class path: %w", err)
-		}
-		friend := false
-		for _, f := range friends {
-			friend = friend || filepath.Clean(f) == filepath.Clean(e)
-		}
-		if fi.IsDir() {
-			err = p.addDir(e, friend)
-		} else {
-			err = p.addJar(e, friend)
-		}
-		if err != nil {
-			p.Close()
-			closeJDK()
-			return nil, fmt.Errorf("class path: %s: %w", e, err)
-		}
+	if err := p.addEntries(entries, friends); err != nil {
+		p.Close()
+		closeJDK()
+		return nil, err
 	}
 	if jdkDone != nil {
 		r := <-jdkDone
@@ -202,6 +195,18 @@ func Open(jdkHome string, entries []string, friends ...string) (*Path, error) {
 }
 
 func (p *Path) add(name string, e entry) {
+	if p.layer {
+		if _, ok := p.base.jdk[name]; ok {
+			p.hidesJDK = true
+		}
+		if p.base.Has(name) {
+			if p.dups == nil {
+				p.dups = map[string]bool{}
+			}
+			p.dups[name] = true
+			return
+		}
+	}
 	if _, dup := p.classes[name]; dup {
 		if p.dups == nil {
 			p.dups = map[string]bool{}
@@ -315,6 +320,73 @@ func (p *Path) Overlay() *Path {
 	return o
 }
 
+// ErrLayer is the error of Layer for entries it can't put over its
+// path as they would be on a path of their own.
+var ErrLayer = errors.New("class path entries can't be layered")
+
+// Layer returns the class path of p's entries followed by entries, jars
+// and directories, as Open(jdk, append(p's entries, entries...)) would
+// index them, reading p's classes from p: the classes p reads and parses
+// are shared by every layer over it, which indexes only its own
+// entries. A class of p hides one of entries of the same name, as an
+// earlier entry does. The entries also in friends are friend paths.
+// Closing the layer doesn't close p.
+//
+// It returns ErrLayer if a class of entries would hide one of the JDK's,
+// as entries do on a path of their own and can't over p, which put its
+// JDK after its own entries; p must have been opened by Open.
+func (p *Path) Layer(entries []string, friends ...string) (*Path, error) {
+	if p.base != nil {
+		return nil, ErrLayer
+	}
+	start := time.Now()
+	o := &Path{
+		classes:   map[string]entry{},
+		packages:  map[string]bool{},
+		resources: make(map[string][]entry, len(p.resources)),
+		resNames:  slices.Clip(p.resNames),
+		base:      p,
+		layer:     true,
+	}
+	for name, es := range p.resources {
+		o.resources[name] = slices.Clip(es)
+	}
+	o.byPackage = sync.OnceValue(o.indexPackages)
+	if err := o.addEntries(entries, friends); err != nil {
+		o.Close()
+		return nil, err
+	}
+	if o.hidesJDK {
+		o.Close()
+		return nil, ErrLayer
+	}
+	o.IndexTime = time.Since(start)
+	return o, nil
+}
+
+// addEntries indexes jars and directories, earlier ones winning.
+func (p *Path) addEntries(entries, friends []string) error {
+	for _, e := range entries {
+		fi, err := os.Stat(e)
+		if err != nil {
+			return fmt.Errorf("class path: %w", err)
+		}
+		friend := false
+		for _, f := range friends {
+			friend = friend || filepath.Clean(f) == filepath.Clean(e)
+		}
+		if fi.IsDir() {
+			err = p.addDir(e, friend)
+		} else {
+			err = p.addJar(e, friend)
+		}
+		if err != nil {
+			return fmt.Errorf("class path: %s: %w", e, err)
+		}
+	}
+	return nil
+}
+
 // HasSources reports whether AddSource added classes.
 func (p *Path) HasSources() bool { return p.sourceCount > 0 }
 
@@ -335,6 +407,51 @@ func (p *Path) addResource(name string, e entry) {
 		p.resNames = append(p.resNames, name)
 	}
 	p.resources[name] = append(p.resources[name], e)
+	if p.layer {
+		if p.ownRes == nil {
+			p.ownRes = map[string][]entry{}
+		}
+		p.ownRes[name] = append(p.ownRes[name], e)
+	}
+}
+
+// Own reports whether a class is one of a Layer's own entries', not its
+// base's. It is false on a path that isn't a Layer's.
+func (p *Path) Own(name string) bool {
+	if !p.layer {
+		return false
+	}
+	_, ok := p.classes[name]
+	return ok
+}
+
+// OwnPackages returns the internal names of the packages of a Layer's
+// own entries' classes.
+func (p *Path) OwnPackages() []string {
+	if !p.layer {
+		return nil
+	}
+	return slices.Sorted(maps.Keys(p.packages))
+}
+
+// OwnResources returns the copies of a Kotlin metadata file that a
+// Layer's own entries have, by the files' paths whose names end in
+// suffix, in class path order.
+func (p *Path) OwnResources(suffix string) (map[string][][]byte, error) {
+	all := map[string][][]byte{}
+	for name, es := range p.ownRes {
+		if !strings.HasSuffix(name, suffix) {
+			continue
+		}
+		for _, e := range es {
+			data, err := readResource(name, e)
+			if err != nil {
+				return nil, err
+			}
+			all[name] = append(all[name], data)
+		}
+	}
+	return all, nil
 }
 
 // Resource reads a Kotlin metadata file by its path in the jar or
@@ -393,11 +510,8 @@ func (p *Path) HasKotlin() bool {
 	return ok
 }
 
-// Close releases open files.
+// Close releases open files: those of p's own entries, not its base's.
 func (p *Path) Close() error {
-	if p.base != nil {
-		return nil
-	}
 	var errs []error
 	for _, s := range p.sources {
 		errs = append(errs, s.close())

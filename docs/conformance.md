@@ -98,9 +98,14 @@ library it reads it with (`driver.Libraries`) for its next compiles,
 and leaves each test's own classes to that test's check, as
 `analysis/ka` does for KSP. Only class paths of the JDK and jars are
 kept, keyed by their size and modification time and by the settings the
-library reads classes with; a later module of a test, compiled against
-the output directories of the modules it depends on, gets a class path
-of its own.
+library reads classes with. A later module of a test, compiled against
+the output directories of the modules it depends on after the jars,
+reads those directories as a layer over the kept jars
+(`classpath.Path.Layer`, `check.Library.Layer`): the layer indexes and
+decodes only the directories' classes and keeps them, and what checking
+computes from them, to that compile. A directory whose packages the
+jars also have, or that has a JDK class, gets a class path of its own,
+as does a class path that starts with a directory.
 
 On 4 CPUs this takes each suite from about 3 minutes to 10 to 15
 seconds; each server peaks at about 225 MB.

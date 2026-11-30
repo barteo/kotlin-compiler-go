@@ -450,6 +450,9 @@ func (c *Checker) probeClass(t types.Type) *types.ClassSym {
 // metadata, for completion; nil if there is none.
 func (t *classTable) builtinMembers(id string) *types.ClassSym {
 	t = t.root()
+	if t.base != nil {
+		t = t.base
+	}
 	t.mu.Lock()
 	if cls, ok := t.probeBuiltins[id]; ok {
 		t.mu.Unlock()
