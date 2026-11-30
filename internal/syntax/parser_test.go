@@ -117,6 +117,12 @@ func TestParseValid(t *testing.T) {
 		{"annotated reified type parameters", "inline fun <reified @A T, @B reified U> f() {}"},
 		{"annotation arguments before a declaration", "@A (1) typealias T = Int\n@B (\"x\") fun f() {}"},
 		{"trailing commas in lambda and catch parameters", "val g = { x: Int, -> x }\nfun f() {\n try { } catch (e: Exception,) { }\n}"},
+		// As in kotlinc, declarations need no separator but after a
+		// property.
+		{"declarations on one line", "class A { fun a() {} fun b() {} }\nclass A2 { fun a() {} val x = 1 }\nfun a() {} fun b() {}\n" +
+			"class A3 { fun a() = 1 fun b() {} }\nclass B fun f() {}\ntypealias T = Int fun g() {}\n" +
+			"class A4 { init {} class B {} object O {} fun f() {} }\nclass A5(val x: Int) { constructor() : this(1) {} fun f() {} }\n" +
+			"interface I { fun a() fun b() }\nenum class E { X, Y; fun a() {} fun b() {} }\nval o = object { fun a() {} fun b() {} }"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -153,6 +159,12 @@ func TestParseErrors(t *testing.T) {
 		{"fun f() {\n  fun a() = 1\n  ; println(a())\n}", "3:5", "Unexpected tokens (use ';' to separate expressions on the same line)"},
 		{"fun f() { println(1);; }", "1:21", "expected newline or ';', found ';;'"},
 		{"val x = 1;;", "1:10", "expected newline or ';', found ';;'"},
+		{"class A3 { val x = 1 fun b() {} }", "1:22", "expected newline or ';'"},
+		{"class A { val x: Int get() { return 1 } fun b() {} }", "1:41", "expected newline or ';'"},
+		{"val y by lazy { 1 } fun f() {}", "1:21", "expected newline or ';'"},
+		{"fun f() { fun g() {} val x = 1 }", "1:22", "expected newline or ';'"},
+		{"fun f() { val l = { fun g() {} val x = 1 } }", "1:32", "expected newline or ';'"},
+		{"class C { fun a() = 1 2 }", "1:23", "expected member declaration"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.src, func(t *testing.T) {

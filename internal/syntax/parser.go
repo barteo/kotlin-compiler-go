@@ -386,6 +386,17 @@ func (p *parser) endOfStatement() {
 	p.unexpected("newline or ';'")
 }
 
+// endOfDecl ends a class member or a top-level declaration, which starts
+// with kw. As in kotlinc's grammar, declarations need nothing between them,
+// as in class A { fun a() {} fun b() = 1 val x = 2 }, but a property does,
+// whose accessors can follow it on its line: val x = 1 fun b() {} is an
+// error, as is val x get() { ... } fun b() {}.
+func (p *parser) endOfDecl(kw Kind) {
+	if kw == VAL || kw == VAR {
+		p.endOfStatement()
+	}
+}
+
 var visibilities = map[string]Visibility{"public": Public, "private": Private, "protected": Protected, "internal": Internal}
 
 func isVisibility(s string) bool { _, ok := visibilities[s]; return ok }
@@ -846,6 +857,7 @@ func (p *parser) parseFile() *File {
 			default:
 				p.danglingContexts(m)
 			}
+			kw := p.tok().Kind
 			switch t := p.tok(); t.Kind {
 			case FUN:
 				if p.toks[p.i+1].Kind == INTERFACE {
@@ -874,7 +886,7 @@ func (p *parser) parseFile() *File {
 			default:
 				p.unexpected("declaration")
 			}
-			p.endOfStatement()
+			p.endOfDecl(kw)
 		})
 		p.skipSemis()
 	}
@@ -1435,10 +1447,9 @@ func (p *parser) parseFun() *FunDecl {
 		p.op()
 		fd.ExprBody = p.parseExpr()
 	default:
-		// No body: an abstract function.
-		if !p.at(NL) && !p.at(SEMI) && !p.at(RBRACE) && !p.at(EOF) {
-			p.unexpected("function body")
-		}
+		// No body: an abstract function. As in kotlinc's grammar, another
+		// declaration can follow on its line: interface I { fun a() fun b() }.
+		// What else follows is the caller's to reject.
 	}
 	return fd
 }
@@ -2195,6 +2206,7 @@ func (p *parser) supertypes(cd *ClassDecl) {
 func (p *parser) member(cd *ClassDecl) {
 	m := p.modifiers()
 	ParamOnly(m, p)
+	kw := p.tok().Kind
 	switch t := p.tok(); t.Kind {
 	case FUN:
 		if p.toks[p.i+1].Kind == INTERFACE {
@@ -2235,7 +2247,7 @@ func (p *parser) member(cd *ClassDecl) {
 		p.danglingContexts(m)
 		p.unexpected("member declaration")
 	}
-	p.endOfStatement()
+	p.endOfDecl(kw)
 }
 
 // primaryCtorAt reports whether the tokens at j start a primary
