@@ -10,10 +10,9 @@ libraries. Earlier runs are in this file's git history.
 | `bench/run.sh` | generated project | `summary-<sizes>.md` |
 | `bench/kotlinpoet-time.sh` | kotlinpoet 2.4.0, JVM | `time-kotlinpoet.md` |
 | `bench/coroutines-time.sh` | kotlinx-coroutines-core 1.11.0, JVM | `time-coroutines.md` |
-| `bench/ktor-time.sh` | Ktor 3.6.0: `ktor-io`, `ktor-utils`, `ktor-http` | `time-ktor.md` |
+| `bench/ktor-time.sh` | Ktor 3.6.0: `ktor-io`, `ktor-utils`, `ktor-http`, also in Gradle | `time-ktor.md` |
 | `bench/profile.sh [N]` | generated project, profiling `kotlinc` | `phases-N.md` |
 | `bench/serve.py RUNNER [JOBS]` | the `kc` commands of a script above, on `kc -serve` | stdout |
-| `bench/ktor-gradle.sh [ROUNDS]` | Ktor's three modules, built by Gradle | `gradle-ktor.md` |
 
 ```sh
 bench/run.sh                                                  # 200 files, about 1 minute
@@ -35,6 +34,18 @@ The settings are `SIZES` (files per generated project), `RUNS` (cold
 heap, 8 GB by default; 4 GB is too small at 1,000 files) and `COOLDOWN`
 (seconds idle before every compilation, outside the measured time, for
 laptops that throttle).
+
+`bench/ktor-time.sh` then builds the three modules with Gradle, if it is
+installed: a Kotlin Multiplatform build of their JVM target with Ktor's
+settings, rebuilt (`--rerun-tasks`) in one warm daemon with `kotlinc`,
+in the warm Kotlin daemon, and with `kc` through
+[the init script](../README.md#use-it-in-a-gradle-build), as a process
+per task (`KC_SERVE=0`) and on the `kc -serve` processes the daemon
+keeps. It times the compile tasks in the daemon, and the whole build.
+`GRADLE` is the command (default `gradle`), `GRADLE_ROUNDS` the rounds
+(default 12; `0` leaves Gradle out) and `MAVEN_REPO` the repository to
+resolve from, for the script's own downloads too (default Maven
+Central).
 
 `bench/gen` writes N files of about 400 lines in 10 packages, using most
 of the supported language: cross-file and JDK calls, lambdas, the
