@@ -144,6 +144,8 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
             else -> {}
         }
         if (e is KtExpression && s.fact(e)?.unreachable == true) add("UNREACHABLE_CODE", "Unreachable code.")
+        // A delegate whose getValue or setValue is deprecated: the facts give the property's delegate the deprecation.
+        (e.parent as? KtPropertyDelegate)?.takeIf { it.expression == e }?.let { s.fact(it)?.deprecated }?.let { add("DEPRECATION", it) }
         return out
     }
 

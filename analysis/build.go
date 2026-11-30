@@ -798,6 +798,7 @@ func (b *builder) propDecl(x *syntax.PropDecl, el ElementID) {
 	f := Fact{Role: "declaration", Symbol: b.sym(x.Sym)}
 	if x.Field != nil && x.Field.DelegateOf == x && x.Field.Sym != nil {
 		f.DelegateType = b.cv.typ(x.Field.Sym.Type)
+		var calls []*syntax.Call
 		for _, acc := range []*syntax.FunDecl{x.Getter, x.Setter} {
 			if acc == nil {
 				continue
@@ -810,6 +811,7 @@ func (b *builder) propDecl(x *syntax.PropDecl, el ElementID) {
 						}
 						f.DelegatedCalls = append(f.DelegatedCalls, *cl)
 					}
+					calls = append(calls, c)
 					return false
 				}
 				return true
@@ -822,11 +824,30 @@ func (b *builder) propDecl(x *syntax.PropDecl, el ElementID) {
 				syntax.Inspect(acc.ExprBody, visit)
 			}
 		}
+		b.delegateDeprecation(el, calls)
 	}
 	b.set(el, f)
 	b.typeRef(x.Type, x.Sym.Type)
 	if x.Recv != nil && x.Getter != nil && x.Getter.Sym != nil {
 		b.typeRef(x.Recv, x.Getter.Sym.Recv)
+	}
+}
+
+// delegateDeprecation gives the delegate of property el, its
+// PROPERTY_DELEGATE node, the deprecation of the first of the getValue and
+// setValue calls that is deprecated: kotlinc reports a deprecated delegate
+// operator on the delegate.
+func (b *builder) delegateDeprecation(el ElementID, calls []*syntax.Call) {
+	for _, c := range calls {
+		if c == nil || c.Sym == nil {
+			continue
+		}
+		if d := deprecated(symDeprecation(c.Sym)); d != nil {
+			if ref := b.node(el).ChildKind(psi.KindPROPERTY_DELEGATE); ref.Valid() {
+				b.set(ElementID{el.Snapshot, ref.ID()}, Fact{Deprecated: d})
+			}
+			return
+		}
 	}
 }
 
@@ -865,6 +886,7 @@ func (b *builder) varStmt(x *syntax.VarStmt, el ElementID) {
 				}
 			}
 		}
+		b.delegateDeprecation(el, []*syntax.Call{x.Get, x.Set})
 	}
 	b.set(el, f)
 	b.typeRef(x.Type, x.Sym.Type)

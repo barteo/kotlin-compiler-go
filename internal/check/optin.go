@@ -1594,6 +1594,15 @@ func (w *optWalker) visit(n any) bool {
 		return false
 	case *syntax.VarStmt:
 		w.typeRef(n.Type)
+		if n.Delegate != nil {
+			// val x by d calls d's getValue, and a var's setValue: a
+			// use of each at d, as a property's accessors are.
+			for _, c := range []*syntax.Call{n.Get, n.Set} {
+				if c != nil && c.Sym != nil {
+					w.fun1(c.Sym, n.Delegate.Pos(), types.InvalidType)
+				}
+			}
+		}
 	case *syntax.Destructure:
 		for _, t := range n.Types {
 			w.typeRef(t)
