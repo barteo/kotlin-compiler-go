@@ -12,7 +12,7 @@ libraries. Earlier runs are in this file's git history.
 | `bench/coroutines-time.sh` | kotlinx-coroutines-core 1.11.0, JVM | `time-coroutines.md` |
 | `bench/ktor-time.sh` | Ktor 3.6.0: `ktor-io`, `ktor-utils`, `ktor-http` | `time-ktor.md` |
 | `bench/profile.sh [N]` | generated project, profiling `kotlinc` | `phases-N.md` |
-| `bench/serve.py RUNNER [JOBS]` | the `kc` commands of a script above, on `kc -serve` | stdout ([Warm kc](#warm-kc)) |
+| `bench/serve.py RUNNER [JOBS]` | the `kc` commands of a script above, on `kc -serve` | stdout |
 | `bench/ktor-gradle.sh [ROUNDS]` | Ktor's three modules, built by Gradle | `gradle-ktor.md` |
 
 ```sh
@@ -54,8 +54,8 @@ A Linux x86_64 cloud machine (4 CPUs, 15 GB), JDK 21, hyperfine 2.0.0,
 with the commands above, on 30 November 2026, with `kc` at `209c907`.
 
 Wall time, both compilers warm: `kc` on one `kc -serve` that compiles
-the same input again and again (`bench/serve.py`, as in
-[Warm kc](#warm-kc)), as warm `kotlinc` does in one JVM:
+the same input again and again (`bench/serve.py`), as warm `kotlinc`
+does in one JVM:
 
 | Input | Files | Lines | `kc -j 1` warm | `kc -j 4` warm | `kotlinc` cold | `kotlinc` warm | Warm `kotlinc` / warm `kc -j 1` |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -85,14 +85,22 @@ Peak memory (resident set size), `kc` as a process:
 
 - Warm `kc` is the median of 20 rounds (10 for the generated project),
   after 2 left out, each a process and then the server compiling the
-  input, writing to the same disk as warm `kotlinc` (`OUT=$TMPDIR
-  bench/serve.py`). The ratios are of
-  the medians.
+  input, writing to the same disk as warm `kotlinc`. The ratios are of
+  the medians. `bench/serve.py` replays the `run-kc.sh` that each
+  library script writes in its work directory, or the `run-kc-N.sh` of
+  `bench/run.sh`; its output goes to `/dev/shm` unless `OUT` names
+  another directory:
+
+  ```sh
+  OUT=$TMPDIR python3 bench/serve.py $TMPDIR/kc-ktor-time/run-kc.sh 1        # after bench/ktor-time.sh
+  OUT=$TMPDIR python3 bench/serve.py $TMPDIR/kc-bench/run-kc-500.sh 1 12     # after bench/run.sh
+  ```
 - Warm, `kc` saves what a process does before it compiles: indexing the
   JDK and reading the jars' classes it uses. On one module that is
   100–400 ms. Ktor saves the most, as each of its three modules does
-  it in a process; on the server the later two also share the first's
-  jars ([Warm kc](#warm-kc)).
+  it in a process; on the server the later two read their jars from
+  the first's class path and only the earlier modules' outputs anew,
+  with the same output, byte for byte.
 - `kc -j 4` writes its class files faster than this machine's disk takes
   them: in this run, warm Ktor at `-j 4` took 451 ms writing to disk and
   210 ms writing to `/dev/shm`, and a process per module 794 ms against
@@ -120,50 +128,6 @@ Peak memory (resident set size), `kc` as a process:
 - Full tables, with CPU time, are in [bench/results](../bench/results/).
   Whether `kc`'s library builds are correct (API, `-Xverify:all`, the
   libraries' own tests) is checked in [Survey of real code](survey.md).
-
-## Warm kc
-
-Warm `kotlinc` compiles in a JVM it keeps; `kc -serve` keeps the class
-path and the classes it read from it in the same way
-([README](../README.md)). `bench/serve.py` runs a library script's
-`kc` commands on one server, the build's earlier modules' outputs on
-each later module's class path, interleaved with a process per module:
-
-```sh
-python3 bench/serve.py $TMPDIR/kc-ktor-time/run-kc.sh 1     # after bench/ktor-time.sh
-OUT=$TMPDIR python3 bench/serve.py $TMPDIR/kc-bench/run-kc-500.sh 4 12   # after bench/run.sh, writing to disk
-```
-
-The library scripts write `run-kc.sh` in their work directories
-(`kc-kotlinpoet-time`, `kc-coroutines-time`, `kc-ktor-time`), and
-`bench/run.sh` a `run-kc-N.sh` per size in `kc-bench`. The outputs go to
-`/dev/shm` unless `OUT` names another directory; the warm table in
-[Results](#results) wrote to `$TMPDIR`, on the disk where warm `kotlinc`
-writes.
-
-Ktor's three modules, in the last run, at `941736c`, on the previous
-instance of the machine, whose warm `kotlinc` took 3.96 s; 20 rounds
-each (after 2 left out), writing to `/dev/shm`, with `kc` before
-(`f85d26a`) and after (`941736c`) the server read the module
-directories as a layer over the kept jars:
-
-| `kc` | `-j 1` | `-j 4` | Warm `kotlinc` / `kc -j 1` |
-|:---|---:|---:|---:|
-| A process per module | 572 ms | 412 ms | 6.9x |
-| `-serve`, before | 423 ms | 258 ms | 9.4x |
-| `-serve`, with layers | 333 ms | 162 ms | 11.9x |
-
-- Before, the server kept only class paths of jars, so `ktor-utils`
-  and `ktor-http`, whose class paths end with `ktor-io`'s (and
-  `ktor-utils`') output, indexed and read the jars again, as a new
-  process does. Now each reads the jars from the first module's class
-  path, and only the directories on its own: 76 and 119 classes, in
-  under 1 ms of indexing each. What checking learned about the jars'
-  classes (members, supertypes, Kotlin metadata) is shared too.
-- The output is the same as a process per module's, byte for byte (674
-  files), at `-j 1` and `-j 4`.
-- The ratios are of the medians, against that run's warm `kotlinc`;
-  the first round, before the server is warm, isn't in them.
 
 ## Where kotlinc's time goes
 

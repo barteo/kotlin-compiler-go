@@ -193,8 +193,8 @@ jars and the entries `-build-cp` names, are read anew for each compile
 over the kept jars. `kc -serve -libraries N` keeps N class paths (4 by
 default). The conformance tests use it
 ([Conformance](docs/conformance.md#long-lived-kc)), as does the Gradle
-init script below, and on Ktor's three modules it takes 42% less time
-than a process per module ([Benchmark](docs/benchmark.md#warm-kc)).
+init script below, and on Ktor's three modules it takes 39% less time
+than a process per module ([Benchmark](docs/benchmark.md#results)).
 
 ### Use it in a Gradle build
 
