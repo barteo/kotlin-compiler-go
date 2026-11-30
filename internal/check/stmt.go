@@ -1607,11 +1607,12 @@ func (c *Checker) assign(s *syntax.Assign) {
 		return
 	}
 	if mutable && builtinOperand(rt) && !classBound(rt) &&
-		(rt != tt || s.Op == syntax.PLUS_EQ && types.MayBeNull(rt) && !rt.P && rt.NonNull() == types.StringType) {
+		(rt != tt || s.Op == syntax.PLUS_EQ && types.MayBeNull(rt) && !rt.P && rt.NonNull() == types.StringType ||
+			builtinNullable(rt) && !c.assignExt(tt, s) && c.extOp(rt, opNames[arithOf(s.Op)], s.Value)) {
 		// x op= v on an x that a smart cast narrows, an Int? known to be
-		// an Int, or on a String?, whose + is String?.plus: x = x op v,
-		// which reads x with its smart-cast type and narrows it to the
-		// result's.
+		// an Int, on a String?, whose + is String?.plus, or on an Int?
+		// with an operator extension Int?.plus: x = x op v, which reads x
+		// with its smart-cast type and narrows it to the result's.
 		op := arithOf(s.Op)
 		s.Stmts, _ = c.reassign(s.P, s.Target, tt, func(read syntax.Expr) syntax.Expr {
 			b := &syntax.Binary{Op: op, X: read, Y: s.Value}
@@ -1719,12 +1720,18 @@ func (c *Checker) namesObject(x syntax.Expr) bool {
 // assignExt reports whether a target of a built-in type tt has an
 // operator extension that x op= v may call, as Any.plusAssign for an Int.
 func (c *Checker) assignExt(tt types.Type, s *syntax.Assign) bool {
+	return c.extOp(tt, opNames[s.Op], s.Value)
+}
+
+// extOp reports whether a value of a built-in type tt has an operator
+// extension named name that may take the argument v.
+func (c *Checker) extOp(tt types.Type, name string, v syntax.Expr) bool {
 	t := tt.Flex()
 	if t.K == types.Invalid || t.K == types.Nothing || t.IsParam() {
 		return false
 	}
-	probe := &syntax.Call{Args: []syntax.Expr{s.Value}}
-	for _, cl := range c.extCalleesFor(opNames[s.Op], t, probe) {
+	probe := &syntax.Call{Args: []syntax.Expr{v}}
+	for _, cl := range c.extCalleesFor(name, t, probe) {
 		if cl.f.Operator && c.recvTakes(t, cl.f.Recv) && c.mayTake(cl.f, probe) {
 			return true
 		}
