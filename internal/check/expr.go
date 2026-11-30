@@ -137,6 +137,13 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 			}
 		}
 		sym, t, cast, ok := c.lookupVar(x.Name)
+		if ok && sym.Kind == types.Global {
+			// A parameter the default value can't use yet comes before a
+			// top-level property: constructor(x: Int = x).
+			if t, ok := c.uninitParam(x); ok {
+				return t
+			}
+		}
 		if ok {
 			c.recursiveVarRef(sym, x.P)
 			if c.lastUnstable.K != types.Invalid {
@@ -243,14 +250,8 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 				// The property it resolves to, which isn't const in an
 				// annotation's argument either (see annotationElem).
 				x.Sym = c.memberProp(c.staticCls, x.Name)
-			} else if i := slices.IndexFunc(c.uninitParams, func(p *syntax.Param) bool { return p.Name == x.Name && p.Sym != nil }); i >= 0 {
-				// A parameter that a default value before it uses: it has
-				// its type, as in kotlinc.
-				c.errorf(x.P, "UNINITIALIZED_PARAMETER", "parameter '%s' is uninitialized here", x.Name)
-				// It still resolves to the parameter, which the checks
-				// of default values, as versionOverloads', look at.
-				x.Sym = c.uninitParams[i].Sym
-				return c.uninitParams[i].Sym.Type
+			} else if t, ok := c.uninitParam(x); ok {
+				return t
 			} else if c.lookupTypeParam(x.Name) != nil {
 				if m := c.dotRecv; m != nil && m.X == syntax.Expr(x) {
 					// T.f(): K2 resolves nothing on a type parameter.
@@ -6499,4 +6500,19 @@ func unsafeOperatorName(x *syntax.Call, name string, errs []*syntax.Error) {
 			e.Name = n
 		}
 	}
+}
+
+// uninitParam reports x, a name of a parameter that the default value
+// being checked can't use yet (state.uninitParams), and returns its type,
+// which kotlinc gives it. It reports whether x is one.
+func (c *Checker) uninitParam(x *syntax.Ident) (types.Type, bool) {
+	i := slices.IndexFunc(c.uninitParams, func(p *syntax.Param) bool { return p.Name == x.Name && p.Sym != nil })
+	if i < 0 {
+		return types.InvalidType, false
+	}
+	c.errorf(x.P, "UNINITIALIZED_PARAMETER", "parameter '%s' is uninitialized here", x.Name)
+	// It still resolves to the parameter, which the checks of default
+	// values, as versionOverloads', look at.
+	x.Sym = c.uninitParams[i].Sym
+	return x.Sym.Type, true
 }

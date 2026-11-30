@@ -4197,9 +4197,11 @@ func (c *Checker) checkDefaults(params []*syntax.Param, cls *types.ClassSym, f *
 		declareNamedContexts(s, d)
 	}
 	c.inAnon(cls)
+	// Those of a default value an object expression's function is in.
+	outerUninit := c.uninitParams
 	for i, p := range params {
 		if p.Default != nil {
-			c.defaultParam, c.uninitParams = i, params[i:]
+			c.defaultParam, c.uninitParams = i, append(slices.Clip(params[i:]), outerUninit...)
 			before := len(c.errs)
 			c.annotDefault = ctor && cls != nil && cls.Annotation
 			c.assignable(c.value(p.Default, p.Sym.Type), p.Sym.Type, p.Default.Pos(), "INITIALIZER_TYPE_MISMATCH")
@@ -4207,7 +4209,7 @@ func (c *Checker) checkDefaults(params []*syntax.Param, cls *types.ClassSym, f *
 			if ctor && cls != nil && cls.Annotation && len(c.errs) == before && c.nonConst(p.Default) != nil {
 				c.errorf(p.Default.Pos(), "ANNOTATION_PARAMETER_DEFAULT_VALUE_MUST_BE_CONSTANT", "default value of annotation parameter must be a compile-time constant")
 			}
-			c.uninitParams = nil
+			c.uninitParams = outerUninit
 		}
 		s.declare(p.Sym)
 	}
