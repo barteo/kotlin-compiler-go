@@ -1932,6 +1932,11 @@ func (b *builder) call(x *syntax.Call) *Call {
 			}
 		}
 		c.DeclaredReturnType = b.cv.typ(rt)
+		// A safe call's value is nullable, the function's result needn't
+		// be: x?.asSequence() returns asSequence()'s Sequence<Char>.
+		if m, ok := x.Fun.(*syntax.Member); ok && m.Safe && !types.MayBeNull(f.Ret) {
+			c.ReturnType = b.cv.typ(x.Type().NonNull())
+		}
 	}
 	c.TypeParameters = len(f.TypeParams)
 	for _, p := range f.TypeParams {
