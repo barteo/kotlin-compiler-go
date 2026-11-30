@@ -991,9 +991,17 @@ type Options struct {
 	Only map[*syntax.File]bool
 	// Infer is, with Only, the names of the declarations of the files not
 	// checked whose omitted types are inferred up front, with the
-	// operators': those the checked files name. One that isn't is inferred
-	// when a checked file needs it, one at a time (lazily).
+	// operators' unless LazyOperators is set: those the checked files
+	// name. One that isn't is inferred when a checked file needs it, one
+	// at a time (lazily).
 	Infer map[string]bool
+	// LazyOperators is set, with Only, to infer the omitted types of the
+	// operators of the files not checked (isOperatorName), which calls
+	// don't name, as those of the names not in Infer: when a checked file
+	// needs them. Without it, they are all inferred up front, whether a
+	// checked file needs them or not. An analysis that infers nothing it
+	// doesn't need (analysis) sets it.
+	LazyOperators bool
 	// Warnings is set to return the warnings, after the errors, among
 	// the diagnostics: Severity tells them apart. Without it, only the
 	// errors are returned.
@@ -1065,7 +1073,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 	for _, c := range checked {
 		c.boxedReturns()
 	}
-	conflicts(checkers)
+	conflicts(checkers, opts.Only)
 	multifileSynthetic(checkers)
 	for _, c := range checked {
 		c.checkClashes()
@@ -1341,8 +1349,8 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 	for _, c := range checked {
 		c.inferAll()
 	}
-	if opts.Only != nil {
-		named := func(name string) bool { return opts.Infer[name] || isOperatorName(name) }
+	if opts.Only != nil && (len(opts.Infer) > 0 || !opts.LazyOperators) {
+		named := func(name string) bool { return opts.Infer[name] || !opts.LazyOperators && isOperatorName(name) }
 		for _, c := range checkers {
 			if !opts.Only[c.file] {
 				c.inferNamed(named)
@@ -3704,6 +3712,28 @@ func (c *Checker) lazily(resolved *bool, infer func()) func() {
 		}
 		infer()
 	}
+}
+
+// Inferred infers the omitted return type of function f, or the type of
+// the property f is an accessor of, if a check of only some files
+// (Options.Only) left it uninferred: a declaration of a file not checked
+// that no checked file needed, as one a called function overrides, whose
+// type a description of the call names.
+func Inferred(f *types.FunSym) {
+	if f.Resolved {
+		return
+	}
+	ensureFun(f)
+	if d, ok := f.Decl.(*syntax.FunDecl); ok && d.AccessorOf != nil {
+		ensureVar(d.AccessorOf)
+	}
+}
+
+// ensuredRet returns f's return type, inferred if it is omitted: of a
+// file a check of only some files may not have inferred it in.
+func ensuredRet(f *types.FunSym) types.Type {
+	ensureFun(f)
+	return f.Ret
 }
 
 func ensureFun(f *types.FunSym) {

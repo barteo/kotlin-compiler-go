@@ -1401,6 +1401,7 @@ func (c *Checker) operatorMember(rt types.Type, name string) (*types.FunSym, typ
 		cls.Ensure()
 		for _, f := range c.javaMethods(cls, name) {
 			if len(f.Params) == 0 && len(f.TypeParams) == 0 && !f.Unsupported && f.Operator {
+				ensureFun(f)
 				return f, c.memberSubst(rt, f.Owner).Apply(f.Ret)
 			}
 		}

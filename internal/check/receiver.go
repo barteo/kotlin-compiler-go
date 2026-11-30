@@ -1329,6 +1329,7 @@ func (c *Checker) callBound(t types.Type, x *syntax.Call, name string) types.Typ
 		n := 0
 		for _, f := range c.javaMethods(cls, name) {
 			if len(f.Params) == len(x.Args) && len(f.TypeParams) == 0 {
+				ensureFun(f)
 				r = c.memberSubst(b, f.Owner).Apply(f.Ret)
 				n++
 			}
