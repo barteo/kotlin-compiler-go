@@ -628,3 +628,25 @@ class Bag<T> implements Comparable<Bag<T>> {
 		t.Errorf("diagnostic: %+v", d)
 	}
 }
+
+// TestLibraryMappedNested checks that a Java class Kotlin maps, by its own
+// name, nests the classes Kotlin maps too, by their own names:
+// java/util/Map's java/util/Map.Entry, which a Kotlin type naming
+// java.util.Map.Entry is in FIR.
+func TestLibraryMappedNested(t *testing.T) {
+	m := updateWith(t, withJDK(t), "package p\nclass A")
+	defer m.Close()
+	d := m.Class("java/util/Map")
+	if d == nil {
+		t.Fatal("java/util/Map: nil")
+	}
+	var entry *Decl
+	for _, n := range d.Members {
+		if n.Name == "Entry" {
+			entry = n
+		}
+	}
+	if entry == nil || entry.ClassID != "java/util/Map.Entry" || entry.Kind != KindInterface || entry.Flags&FlagJava == 0 {
+		t.Fatalf("java/util/Map's Entry: %+v, want Java interface java/util/Map.Entry", entry)
+	}
+}
