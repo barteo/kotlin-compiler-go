@@ -1488,7 +1488,7 @@ func (b *builder) builtinUnary(op syntax.Kind, operand, result types.Type) *Call
 	if recv == nil {
 		return nil
 	}
-	return &Call{Name: recv.Name + "." + name, Receiver: recv,
+	return &Call{Name: recv.Name + "." + name, OwnerClassID: recv.ClassID, Receiver: recv,
 		ReturnType: b.cv.typ(result), DeclaredReturnType: b.cv.typ(result)}
 }
 
@@ -1517,7 +1517,7 @@ func (b *builder) builtinBinary(op syntax.Kind, left, right, result types.Type) 
 		result = types.IntType
 	}
 	ret := b.cv.typ(result)
-	return &Call{Name: recv.Name + "." + name, Receiver: recv, Parameters: []Type{*param}, ParameterNames: []string{"other"},
+	return &Call{Name: recv.Name + "." + name, OwnerClassID: recv.ClassID, Receiver: recv, Parameters: []Type{*param}, ParameterNames: []string{"other"},
 		Varargs: []bool{false}, ArgumentMapping: []int{0}, ReturnType: ret, DeclaredReturnType: ret, Operator: true, StableNames: true}
 }
 
@@ -1533,7 +1533,7 @@ func (b *builder) builtinMember(m *syntax.Member, x *syntax.Call) *Call {
 		return nil
 	}
 	// Built-ins are Kotlin's, whose parameter names are stable.
-	c := &Call{Name: recv.Name + "." + m.Name, Receiver: recv,
+	c := &Call{Name: recv.Name + "." + m.Name, OwnerClassID: recv.ClassID, Receiver: recv,
 		ReturnType: b.cv.typ(x.Type()), DeclaredReturnType: b.cv.typ(x.Type()),
 		ArgumentMapping: make([]int, len(x.Args)), StableNames: true}
 	for i := range c.ArgumentMapping {
@@ -1554,13 +1554,13 @@ func (b *builder) builtinMember(m *syntax.Member, x *syntax.Call) *Call {
 	switch ext, ok := textExtensions[x.Builtin]; {
 	case x.Builtin == types.ToString && len(x.Args) == 0 && !m.Safe && types.MayBeNull(t) && !t.P:
 		// toString() of a nullable value is the extension Any?.toString().
-		c.Name, c.Extension = "kotlin.toString", true
+		c.Name, c.Extension, c.OwnerClassID = "kotlin.toString", true, ""
 		c.Receiver = b.cv.typ(t)
 		c.DeclaredReceiver = &Type{Name: "kotlin.Any", Nullable: true, MarkedNullable: true}
 	case ok && m.Name == ext.name:
 		// A function of kotlin.text, an extension of String or
 		// CharSequence the checker builds in.
-		c.Name, c.Extension = "kotlin.text."+m.Name, true
+		c.Name, c.Extension, c.OwnerClassID = "kotlin.text."+m.Name, true, ""
 		c.DeclaredReceiver = &Type{Name: ext.recv}
 	}
 	return c
