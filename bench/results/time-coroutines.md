@@ -11,9 +11,9 @@ Kotlin/kotlinx.coroutines 1.11.0's kotlinx-coroutines-core for the JVM: 169 file
 
 | Command | Wall time | vs `kc -j 1` | CPU time (user+sys) | Peak memory |
 |:---|---:|---:|---:|---:|
-| `kc -j 1` | 576 ± 50 ms | — | 1,213 ms | 143 MB |
-| `kc -j 4` | 418 ± 38 ms | 1.4x faster | 1,234 ms | 155 MB |
-| `kotlinc (cold JVM)` | 19,926 ± 1,299 ms | 34.6x slower | 63,706 ms | 1,119 MB |
+| `kc -j 1` | 649 ± 52 ms | — | 1,247 ms | 144 MB |
+| `kc -j 4` | 542 ± 37 ms | 1.2x faster | 1,571 ms | 156 MB |
+| `kotlinc (cold JVM)` | 26,380 ± 375 ms | 40.7x slower | 82,878 ms | 1,070 MB |
 
-- kotlinc in a warm JVM (median of the last 5 of 10 runs in one JVM): 4472 ms
+- kotlinc in a warm JVM (median of the last 5 of 10 runs in one JVM): 6005 ms
 - Class files: kc 790, kotlinc 850

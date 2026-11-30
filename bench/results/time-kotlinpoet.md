@@ -11,9 +11,9 @@ square/kotlinpoet 2.4.0's JVM library: 39 files, 8696 lines (commonMain and jvmM
 
 | Command | Wall time | vs `kc -j 1` | CPU time (user+sys) | Peak memory |
 |:---|---:|---:|---:|---:|
-| `kc -j 1` | 264 ± 22 ms | — | 482 ms | 100 MB |
-| `kc -j 4` | 175 ± 7 ms | 1.5x faster | 472 ms | 106 MB |
-| `kotlinc (cold JVM)` | 14,819 ± 956 ms | 56.2x slower | 44,767 ms | 939 MB |
+| `kc -j 1` | 283 ± 25 ms | — | 487 ms | 100 MB |
+| `kc -j 4` | 225 ± 22 ms | 1.3x faster | 602 ms | 105 MB |
+| `kotlinc (cold JVM)` | 17,039 ± 291 ms | 60.3x slower | 51,259 ms | 950 MB |
 
-- kotlinc in a warm JVM (median of the last 5 of 10 runs in one JVM): 2257 ms
+- kotlinc in a warm JVM (median of the last 5 of 10 runs in one JVM): 3205 ms
 - Class files: kc 108, kotlinc 120

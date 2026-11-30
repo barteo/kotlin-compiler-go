@@ -11,10 +11,10 @@
 
 | Command | Wall time | vs `kc -j 1` | CPU time (user+sys) | Peak memory |
 |:---|---:|---:|---:|---:|
-| `kc -j 1` | 5,836 ± 485 ms | — | 12,357 ms | 896 MB |
-| `kc -j 4` | 3,940 ± 278 ms | 1.5x faster | 12,296 ms | 959 MB |
-| `kotlinc (cold JVM)` | 85,211 ms | 14.6x slower | 210,895 ms | 3,787 MB |
+| `kc -j 1` | 6,185 ± 212 ms | — | 12,911 ms | 889 MB |
+| `kc -j 4` | 4,022 ± 238 ms | 1.5x faster | 12,826 ms | 977 MB |
+| `kotlinc (cold JVM)` | 95,729 ms | 15.5x slower | 235,593 ms | 4,136 MB |
 
-- kotlinc in a warm JVM (median of the last 2 of 4 runs in one JVM): 51568 ms
+- kotlinc in a warm JVM (median of the last 2 of 4 runs in one JVM): 71847 ms
 - Same program output: yes (checksum: 2194537)
 
