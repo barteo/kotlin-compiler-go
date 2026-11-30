@@ -3555,7 +3555,7 @@ func (c *Checker) memberOn(x *syntax.Member, xt types.Type) types.Type {
 				return t
 			}
 			if c.wrongReceiverProp(x.P, x.Name, false) {
-				return types.InvalidType
+				return c.wrongRecvRet
 			}
 			c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 		}
@@ -4130,9 +4130,11 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			if c.namedRecvCall(x, fn) {
 				return c.call(x, want, sink)
 			}
-			if !c.wrongReceiver(fn.P, name, true) {
-				c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
+			if c.wrongReceiver(fn.P, name, true) {
+				c.args(x, nil)
+				return c.wrongRecvRet
 			}
+			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
 		}
 		c.args(x, nil)
 		return types.InvalidType
@@ -4273,6 +4275,9 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 		}
 		if !ok {
 			unsafeOperatorName(x, fn.Name, c.errs[nerr:])
+			if rt.K == types.Invalid && len(c.errs) == nerr {
+				c.errorRecvCall(x, fn)
+			}
 			c.args(x, nil)
 			return c.unsafeCallResult(x, rt, fn.Name)
 		}
@@ -5198,9 +5203,11 @@ func (c *Checker) builtinMember(x *syntax.Call, fn *syntax.Member, rt types.Type
 			c.args(x, nil)
 			return t
 		}
-		if !c.wrongReceiver(fn.P, fn.Name, false) {
-			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
+		if c.wrongReceiver(fn.P, fn.Name, false) {
+			c.args(x, nil)
+			return c.wrongRecvRet
 		}
+		c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 		c.args(x, nil)
 		return types.InvalidType
 	}

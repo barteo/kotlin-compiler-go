@@ -3918,7 +3918,11 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 		if hiddenMethod(cls, fn.Name, false) && !c.file.SuppressInvisible {
 			// One of a Java source class the code can't see.
 			c.errorf(fn.P, "INVISIBLE_REFERENCE", "cannot access '%s': it is invisible in '%s'", fn.Name, cls.DisplayName())
-		} else if !c.unseenMember(fn.P, cls, "fun", fn.Name) && !c.wrongReceiver(fn.P, fn.Name, false) {
+		} else if !c.unseenMember(fn.P, cls, "fun", fn.Name) {
+			if c.wrongReceiver(fn.P, fn.Name, false) {
+				c.args(x, nil)
+				return c.wrongRecvRet
+			}
 			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 		}
 		c.args(x, nil)

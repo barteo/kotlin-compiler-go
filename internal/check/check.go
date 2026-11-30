@@ -225,6 +225,12 @@ type Checker struct {
 	// wrongRecvCall is the call being resolved whose function wrongReceiver
 	// may report, for the type parameters it leaves uninferred.
 	wrongRecvCall *syntax.Call
+	// wrongRecvRet is the type of the call or read wrongReceiver last
+	// reported, if it reported one function, whose return type doesn't
+	// depend on its own type parameters: K2 gives the call that type
+	// despite the receiver, and checks what uses it. InvalidType
+	// otherwise.
+	wrongRecvRet types.Type
 	// inferring is the symbol of the innermost declaration whose omitted
 	// type the checker is inferring, a *types.FunSym or *types.VarSym.
 	inferring any
@@ -1561,6 +1567,15 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 		c.recordAlias(ref, a)
 		c.aliasRepeatedAnnotations(ref, a)
 		t := c.expandAlias(a, ref)
+		if innerAlias(a) && a.Outer != nil && t.K != types.Invalid && strings.Contains(ref.Name, ".") && c.enclosingSubclass(a.Outer) == nil {
+			// Outer.InnerAlias of an inner typealias of a generic
+			// Outer<T>, outside Outer: Outer's arguments are missing, as
+			// for Outer.Inner, so the expansion would keep a free T.
+			if own := len(a.Outer.TypeParams) - a.Outer.OuterParams; own > 0 {
+				c.errorf(ref.P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for class %s", countArgs(own), a.Outer.DisplayName())
+				return types.InvalidType
+			}
+		}
 		if innerAlias(a) && a.Outer != nil && t.K != types.Invalid {
 			// An inner typealias, in the code of its class or a subclass,
 			// of the class's type arguments there: CT of Base<T>'s

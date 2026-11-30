@@ -208,6 +208,10 @@ type system struct {
 	// the other: see afterOpenLambda.
 	openLambdas []*syntax.Lambda
 	ok          bool // false once a constraint cannot hold
+	// apart is set for a call in a builder's lambda whose constraints
+	// contradict the builder's run (see joinChecked): the run is solved
+	// without it, and it is completed on its own with the result.
+	apart bool
 	// nothingFix makes the variables it can't infer Nothing, besides the
 	// error: a builder's, whose lambda isn't inferred, as K2 fixes them
 	// (see lambdaResult.nothingTail).
@@ -1322,8 +1326,11 @@ func (s *system) fix(tv *tvar) {
 		}) {
 			val = val.Nullable()
 		}
+		// A null for a flexible T decides it, unless a lower bound does:
+		// one that isn't an explicit type argument's, or one that is but
+		// takes null itself, String? of foo9<String?>(JavaBox(null)).
 		if s.flexNull(tv) && len(tv.lits) == 0 && !slices.ContainsFunc(lowers, func(l types.Type) bool {
-			return l.K != types.Nothing && !slices.Contains(tv.strictArg, l)
+			return l.K != types.Nothing && (!slices.Contains(tv.strictArg, l) || types.AcceptsNull(l) && !l.P)
 		}) {
 			if u, ok := s.platformUpper(tv, uppers); ok {
 				// It is the platform form of an upper bound from a
@@ -1331,10 +1338,16 @@ func (s *system) fix(tv *tvar) {
 				// null) for a List<String> is a List<String!>.
 				val = u
 			} else if !slices.ContainsFunc(tv.upper, func(u types.Type) bool {
-				if slices.Contains(tv.typeArgUp, u) || slices.Contains(tv.strictArg, u) {
+				// Nor does the variable's declared bound, which null
+				// breaks instead: T : Any of kj(JavaBox(null)), whose T
+				// can't be inferred.
+				if slices.Contains(tv.typeArgUp, u) || slices.Contains(tv.strictArg, u) || slices.Contains(tv.boundUp, u) {
 					return false
 				}
 				u = s.apply(u)
+				if slices.ContainsFunc(tv.v.Bounds, func(b types.Type) bool { return s.c.sameType(s.apply(b), u) }) {
+					return false
+				}
 				return !u.HasVars() && !types.AcceptsNull(u)
 			}) {
 				val = types.NullType
@@ -1584,10 +1597,21 @@ func (s *system) fix(tv *tvar) {
 						"' of the call would be " + val.String() + ", not a subtype of " + b.String()})
 				}
 				for _, a := range tv.argsIn {
-					if at := a.Type(); !at.HasVars() && at.K != types.Invalid {
-						s.errs = append(s.errs, inferError{syntax.StartPos(a), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is " + at.String() +
-							", for which type parameter '" + tv.v.Name + "' would be " + val.String() + ", not a subtype of " + b.String()})
+					at := a.Type()
+					if at.K == types.Invalid || at.HasVars() && c.onlyStubs(at) {
+						continue
 					}
+					if at = s.apply(at); at.HasVars() {
+						// An argument whose own call's variables aren't
+						// fixed yet, JavaBox(null) of kj(JavaBox(null))
+						// for a <T : Any>: it is out of the bound all the
+						// same, as K2 reports.
+						s.errs = append(s.errs, inferError{syntax.StartPos(a), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: type parameter '" + tv.v.Name +
+							"' would be " + val.String() + ", not a subtype of " + b.String()})
+						continue
+					}
+					s.errs = append(s.errs, inferError{syntax.StartPos(a), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is " + at.String() +
+						", for which type parameter '" + tv.v.Name + "' would be " + val.String() + ", not a subtype of " + b.String()})
 				}
 				break
 			}
@@ -1774,7 +1798,7 @@ func (s *system) finish() {
 	}
 	if r != nil {
 		if !slices.Contains(r.joined, s) {
-			r.join(s)
+			r.joinChecked(s)
 		}
 	} else {
 		s.complete()

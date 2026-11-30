@@ -359,3 +359,73 @@ func (c *Checker) isNoInferLambda(l *syntax.Lambda) bool {
 	_, ok := c.noInferLambdas[l]
 	return ok
 }
+
+// relatedVars returns the unfixed variables that tv is related to through
+// bounds that are variables, in either direction: select's T and both
+// id's K of select(id { x: Int, y -> }, id { x, y: Number -> }).
+func (s *system) relatedVars(tv *tvar) map[*tvar]bool {
+	seen := map[*tvar]bool{tv: true}
+	queue := []*tvar{tv}
+	for len(queue) > 0 {
+		v := queue[0]
+		queue = queue[1:]
+		for _, b := range slices.Concat(v.lower, v.upper) {
+			if w := s.unfixedVar(s.apply(b).Flex()); w != nil && !seen[w] {
+				seen[w] = true
+				queue = append(queue, w)
+			}
+		}
+	}
+	return seen
+}
+
+// declaredShape returns, for pending lambda pl passed for variable tv,
+// which nothing gives a function type, the one that the parameter types
+// declared by the lambdas pending for tv and the variables related to it
+// give, with a result of its own (see openResult): as in K2, both
+// lambdas of select({ x: Int, y -> }, { x, y: Number -> }) take
+// (Int, Number). Each parameter must be declared by one of them; where
+// several declare it differently, it takes their intersection.
+func (c *Checker) declaredShape(s *system, tv *tvar, pl pendingLambda) (types.Type, bool) {
+	l := pl.l
+	if l.Ref != nil || l.Anon || !l.Arrow || l.Suspend || l.Composable || !untypedParams(l) {
+		return types.InvalidType, false
+	}
+	n := len(l.Params)
+	decl := make([]types.Type, n)
+	related := s.relatedVars(tv)
+	saved := c.scope
+	defer func() { c.scope = saved }()
+	for _, q := range s.lambdas {
+		if q.l.Ref != nil || q.l.Suspend || q.l.Composable || q.l.Recv != nil || len(q.l.Ctx) > 0 || !q.l.Arrow && !q.l.Anon ||
+			q.l.Anon && q.l.AnonRecv != nil || len(q.l.Params) != n {
+			continue
+		}
+		if qv := s.unfixedVar(s.apply(q.p).Flex()); qv == nil || !related[qv] {
+			continue
+		}
+		c.scope = q.scope
+		for i, p := range q.l.Params {
+			if p.Type == nil || p.Names != nil {
+				continue
+			}
+			errs := len(c.errs)
+			t := c.resolveType(p.Type)
+			if len(c.errs) > errs || t.K == types.Invalid {
+				c.errs = c.errs[:errs] // reported when the lambda is checked
+				return types.InvalidType, false
+			}
+			switch {
+			case decl[i].K == types.Invalid:
+				decl[i] = t
+			case !c.sameType(decl[i], t):
+				decl[i] = c.intersect([]types.Type{decl[i], t})
+			}
+		}
+	}
+	if slices.ContainsFunc(decl, func(t types.Type) bool { return t.K == types.Invalid }) {
+		return types.InvalidType, false
+	}
+	c.useArity(n)
+	return s.openResult(c.u.ext.funcs.Type(decl, types.AnyType.Nullable()), tv.pos), true
+}

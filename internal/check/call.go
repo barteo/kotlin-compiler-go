@@ -3353,10 +3353,10 @@ func (cd *candidate) typeArgParam(i int, args []syntax.Expr) bool {
 // strictTypeArgParam reports whether the type of cd's parameter for
 // argument i uses a type parameter the call's explicit type arguments give
 // as a type that isn't flexible: a Kotlin function's, or a Java one's
-// whose bound is annotated not-null (see tvar.strictArg).
+// whose bound is annotated, not-null or nullable (see tvar.strictArg).
 func (cd *candidate) strictTypeArgParam(i int, args []syntax.Expr) bool {
 	return cd.typeArgParam(i, args) && cd.argType(i, args).Has(func(u types.Type) bool {
-		return u.IsParam() && !u.P && slices.Contains(cd.tparams, u.Param())
+		return u.IsParam() && (!u.P || u.Param().JavaNullableBound) && slices.Contains(cd.tparams, u.Param())
 	})
 }
 
@@ -4260,6 +4260,11 @@ func (c *Checker) argAssignable(from, want types.Type, x *syntax.Call, cl *calle
 			c.errorf(id.P, "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is a local variable that is mutated in a capturing closure", w, id.Name)
 			return
 		}
+	}
+	if want.K == types.Nothing && !want.N && c.sameCaptureArg(x, cl, i) {
+		// A read of the projection the parameter's Nothing stands for,
+		// from the same stable receiver: one capture to K2.
+		return
 	}
 	name := projectedOut(x, cl, i, want)
 	if l, ok := a.(*syntax.Lambda); ok && l.Ref != nil && name == "ARGUMENT_TYPE_MISMATCH" && cl.f.Builtin != types.ArrayLiteral {

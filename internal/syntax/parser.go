@@ -2421,6 +2421,9 @@ func AnnotationArgToks(toks []Token) []Token {
 // ParseAnnotationArg parses an annotation's argument: an expression, or
 // an array literal [a, b], whose elements it returns with array set.
 func ParseAnnotationArg(path string, arg *AnnotationArg) (elems []Expr, array bool, err *Error) {
+	if arg.X != nil {
+		return []Expr{arg.X}, false, nil
+	}
 	toks := arg.Toks
 	if len(toks) == 0 {
 		return nil, false, nil

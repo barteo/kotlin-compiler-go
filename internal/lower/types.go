@@ -86,6 +86,15 @@ func (l *lowerer) typeWith(n psi.NodeRef, recv bool) (*syntax.TypeRef, []syntax.
 			}
 		}
 	}
+	if !elem.Valid() && l.recovering && has(n, psi.KindERROR_ELEMENT) && len(kids(n)) == 1 &&
+		(n.Parent().NumericKind() == psi.KindCONTEXT_RECEIVER || n.Parent().NumericKind() == psi.KindVALUE_PARAMETER) {
+		// An empty type of a function type's parameter or a context
+		// receiver, (, ) -> Unit: an error type to FIR, which takes any
+		// value. Any?, since kc's checker drops a whole function type
+		// with an invalid part, and the errors of its calls with it.
+		any := types.AnyType.Nullable()
+		return &syntax.TypeRef{P: l.pos(child(n, psi.KindERROR_ELEMENT)), Known: &any}, recvAs
+	}
 	if !elem.Valid() && l.recovering && has(n, psi.KindERROR_ELEMENT) {
 		// An annotated type with nothing after it, List<@A(x)>: an
 		// error type, whose annotations kotlinc resolves.
@@ -531,6 +540,18 @@ func (l *lowerer) annotationArgs(n psi.NodeRef) []syntax.AnnotationArg {
 			from := l.tokenStart(start)
 			toks, _ := syntax.TokenizeArgAt(l.path, l.src[from:c.Range().End], l.posAt(from))
 			arg.Toks = syntax.AnnotationArgToks(toks)
+			if l.recovering && declInExpr(c) {
+				func() {
+					defer func() {
+						if r := recover(); r != nil {
+							if _, ok := r.(bailout); !ok {
+								panic(r)
+							}
+						}
+					}()
+					arg.X = l.expr(start)
+				}()
+			}
 		}
 		args = append(args, arg)
 	}
@@ -599,6 +620,12 @@ func (l *lowerer) contextParams(n psi.NodeRef) []*syntax.Param {
 	for _, c := range kids(n) {
 		switch c.NumericKind() {
 		case psi.KindCONTEXT_RECEIVER:
+			if tr := child(c, psi.KindTYPE_REFERENCE); l.recovering && tr.Valid() && len(kids(tr)) == 1 && missingType(first(tr)) {
+				// context(, s: String): as FIR, an anonymous context
+				// parameter of an error type, which psi reports.
+				ps = append(ps, record(l, &syntax.Param{P: l.pos(c), Name: "_", Type: &syntax.TypeRef{P: l.pos(c), Known: &types.InvalidType}}, c))
+				continue
+			}
 			l.fail(c, "context parameters must be named: use '_' for an anonymous one, context(_: Type)")
 		case psi.KindVALUE_PARAMETER:
 		default:
@@ -658,7 +685,34 @@ func missingType(e psi.NodeRef) bool {
 	case psi.KindUSER_TYPE:
 		return prev(e).NumericKind() == psi.KindDOT
 	case psi.KindTYPE_REFERENCE:
+		if !prev(e).Valid() {
+			// (, ) -> Unit or context(, String): an empty type in a
+			// function type's parameters or a context list, an error type.
+			switch q := p.Parent(); q.NumericKind() {
+			case psi.KindCONTEXT_RECEIVER:
+				return true
+			case psi.KindVALUE_PARAMETER:
+				return q.Parent().Parent().NumericKind() == psi.KindFUNCTION_TYPE
+			}
+		}
 		return prev(e).NumericKind() == psi.KindMODIFIER_LIST
 	}
 	return false
+}
+
+// declInExpr reports whether n holds a class or an object declaration
+// in expression position, which kc's parser of annotation arguments
+// can't read: "a" open class C {} of a dangling file annotation.
+func declInExpr(n psi.NodeRef) bool {
+	found := false
+	psi.WalkNodes(n, func(k psi.NodeRef) bool {
+		switch k.NumericKind() {
+		case psi.KindCLASS, psi.KindOBJECT_DECLARATION:
+			if inExpressionContext(k) {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
 }

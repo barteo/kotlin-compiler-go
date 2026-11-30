@@ -211,6 +211,12 @@ type TypeParamSym struct {
 	// platform type and nor are its uses in its class's or method's
 	// members, as in K2.
 	JavaNotNull bool
+	// JavaNullableBound is set on a Java type parameter whose only bound
+	// is Object annotated nullable, T extends @Nullable Object: the call's
+	// explicit type argument for it is no flexible type in the types of
+	// its parameters, as in K2, so foo9<String>(JavaBox(null)) of a
+	// foo9(JavaBox<T>) doesn't fit.
+	JavaNullableBound bool
 	// OnlyInput is set on a parameter annotated @kotlin.internal.OnlyInputTypes,
 	// as T of contains(element: T): what a call infers for it must be the
 	// type of one of its inputs.

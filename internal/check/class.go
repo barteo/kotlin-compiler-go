@@ -1808,8 +1808,21 @@ invisible:
 		mapped = mapped || s.Java != nil
 		return !mapped
 	})
+	// A class that inherits from an annotation class, an error of its
+	// own, doesn't implement its members, nor those of
+	// java.lang.annotation.Annotation, which is kotlin.Annotation there:
+	// kotlinc reports no annotationType() of a class C : J for a Java
+	// interface J extends Target.
+	viaAnnotation := false
+	cls.Supertypes(func(s *types.ClassSym) bool {
+		viaAnnotation = s != cls && isAnnotationClass(s)
+		return !viaAnnotation
+	})
 	cls.Supertypes(func(s *types.ClassSym) bool {
 		if s == cls || mapped && s.External && s.KotlinName == "" && s.Java == nil {
+			return true
+		}
+		if viaAnnotation && (isAnnotationClass(s) || s.Name == "java/lang/annotation/Annotation") {
 			return true
 		}
 		// By name: the errors' order doesn't depend on the maps'.

@@ -536,6 +536,10 @@ type AnnotationElem struct {
 type AnnotationArg struct {
 	Name string  // the argument's name, if it is named
 	Toks []Token // the argument's tokens, without newlines
+	// X is the argument lowered from kotlinc's tree, when recovery keeps
+	// what kc's token parser can't read, a class in an expression; nil
+	// otherwise, and the checker parses Toks.
+	X Expr
 }
 
 // Is reports whether a names the annotation name, by its simple name or

@@ -336,7 +336,14 @@ own tests.
     One that a projection captures is fixed too, where K2 leaves its
     member unresolved (KT-71843). kc fixes one for `++x[i]` and
     `x[i]++` too, which K2 doesn't (KT-71778).
-  - A call of a Java generic method between the variables of two
+  - A call whose constraints contradict the others' in a builder's
+    lambda, `baz(a, 1)` after `baz(a, w)` fixed the builder's variable
+    to `T`, is that call's error, as in K2, and the builder's variables
+    are inferred without it; kc reports it at the call's receiver and
+    the argument that tied its variable, where K2 reports the argument
+    that doesn't fit (`1`). In nested builders, whose one system K2
+    fixes in an order kc doesn't follow, it still fails the calls after
+    it. A call of a Java generic method between the variables of two
     nested builders, `select(get(), Test.foo(this@outer.getInv()))`, is
     accepted where K2 reports its argument.
   - A lambda that a builder's lambda returns before its end, `if (b)
@@ -542,9 +549,11 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   from the constraints alone, where Kotlin infers `Foo & Bar`. A smart cast of a `T` to a value class is
   that type alone, which a generic call expecting a `T` takes only
   directly, as `listOf(o)`, not through another call, as `mapOf(o to o)`
-  for an `o` of a value class. The common
-  supertype of two builtin types is `Any`, or `Number` for numbers (for
-  `Int` and `String`, Kotlin's is `Comparable<*> & Serializable`).
+  for an `o` of a value class. A private
+  declaration whose inferred type is an intersection, as
+  `private fun f(b: Boolean) = if (b) 1 else ""`, erases to the
+  intersection's first type (here `Comparable`), where kotlinc erases it
+  to `Object`.
 - Variables are fixed in K2's readiness order, but their constraints
   are bounds without K2's kinds and origins: an invariant argument is
   two bounds rather than an equality, and of the origins only declared
@@ -593,8 +602,16 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   a `Map<T, T>`, is an error; but only where the projections are the
   arguments' own type arguments, not those of a receiver or nested
   deeper in a parameter's type. A member's parameter whose type holds a projected argument
-  takes `Nothing` there, except a lambda's function type (see below);
-  a function value passed for it can't return the capture, and a
+  takes `Nothing` there, except a lambda's function type (see below),
+  and a value read directly from the same stable receiver: a parameter,
+  a local `val` or a `var` not assigned in the call's arguments, or
+  `this`, whose member's declared type is the same capture, as K2
+  captures the receiver once (`a[0] = a[1]` of an `Array<*>`,
+  `l.add(l[0])` of a `MutableList<*>`, `b.put(b.take())`, and
+  `encodeToString(sv.serializer, sv.value)` for a callee's own type
+  parameter). Not a value stored in a local first, nor one read through
+  `!!`, an `if` or a scope function's result. A function value passed
+  for such a parameter can't return the capture, and a
   member's type parameter, explicit or inferred, is checked against a
   bound with a projection approximated as such a parameter is (`E :
   Out<T>` of an `A<out CharSequence>` is bounded by `Out<Nothing>`). Two reads
@@ -687,14 +704,14 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `JavaBox<@NotNull T>`. `@NullMarked` and `@NullUnmarked` are read only
   on the classes and methods of the program's Java sources, not on
   packages, modules or class files. A nullable one on a type parameter's
-  bound, `T extends @Nullable Object`, changes nothing: K2 rejects
-  `n2<String>(null)` for a Java `<T extends @Nullable Object> void n2(T)`,
-  which `kc` compiles.
-- A `null` passed for a Java parameter of a flexible type variable,
-  `JavaBox(null)`, whose variable is then equal to a type parameter bound
-  `Any`, as in `nn(JavaBox(null))` for a Java `<T extends @NotNull Object>
-  void nn(JavaBox<T>)`, infers the type parameter as `Any` where K2 can't
-  infer it: `kc` compiles the call.
+  only bound, `T extends @Nullable Object`, makes an explicit type
+  argument for it a type that isn't flexible inside the type of a
+  parameter, as in K2: `nb<String>(JavaBox(null))` for a Java `<T extends
+  @Nullable Object> void nb(JavaBox<T>)` is an error. But not where the
+  parameter's type is the type parameter itself, nor of a constructor:
+  K2 rejects `n2<String>(null)` for a `<T extends @Nullable Object> void
+  n2(T)`, and `val h: HC<String> = HC(null)` for a class `HC<T extends
+  @Nullable Object>` whose constructor takes a `T`, which `kc` compiles.
 - Of Java members, only those of the program's Java sources count
   toward an inherited member that must be overridden because it has
   several implementations; a class-path Java class's do not.
