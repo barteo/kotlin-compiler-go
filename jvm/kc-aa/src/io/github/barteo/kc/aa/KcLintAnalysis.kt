@@ -516,7 +516,7 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
     /** The declaration a name refers to. */
     fun referenced(e: KtSimpleNameExpression): KaSymbol? {
         KcStats.count("referenced(element)", e)
-        val r = references[e] ?: (resolveReference(e) ?: noCall).let { references.putIfAbsent(e, it) ?: it }
+        val r = references[e] ?: ((if (e is KtOperationReferenceExpression) operatorTarget(e) else resolveReference(e)) ?: noCall).let { references.putIfAbsent(e, it) ?: it }
         return r as? KaSymbol
     }
 
@@ -548,6 +548,23 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
         }
         if (sym.kind == KcFSym.PROPERTY) return s.propertySymbol(sym, f.accessors.firstOrNull(), f.accessors.getOrNull(1), at = e)
         return s.symbol(sym)
+    }
+
+    /**
+     * The operator function the operation [e] of a unary or binary
+     * expression calls, as kotlinc resolves it: the plus of a + b, a
+     * Foo.unaryMinus() of -foo. A sign of a number literal, -3, names
+     * none: kotlinc folds it into the constant.
+     */
+    private fun operatorTarget(e: KtOperationReferenceExpression): KaSymbol? {
+        val parent = e.parent as? KtOperationExpression ?: return null
+        if (parent.operationReference != e) return null
+        if (parent is KtPrefixExpression && KtPsiUtil.safeDeparenthesize(parent.baseExpression ?: return null) is KtConstantExpression &&
+            (e.getReferencedNameElementType() == KtTokens.MINUS || e.getReferencedNameElementType() == KtTokens.PLUS)
+        ) {
+            return null
+        }
+        return (call(parent) as? KaCallableMemberCall<*, *>)?.partiallyAppliedSymbol?.signature?.symbol
     }
 
     /**
