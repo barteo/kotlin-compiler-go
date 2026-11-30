@@ -1175,6 +1175,11 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 		if r, ok := x.Y.(*syntax.Binary); !ok || !isRangeOp(r.Op) {
 			return c.containsOp(x)
 		} else if r.Op == syntax.STEP {
+			if c.u.ext.kotlin {
+				// A progression of the standard library's, a value:
+				// y.contains(x), as kotlinc's x in 9 downTo 0 step 3.
+				return c.containsOp(x)
+			}
 			c.errorf(x.Y.Pos(), "", "'in' is only supported with ranges written in place, without 'step'")
 		}
 		rt := c.rangeExpr(x.Y)
@@ -5923,6 +5928,11 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 					} else if c.nullableIn(st, rt) {
 						cond.X, ok = c.rangeAsValue(r), false
 					}
+				}
+				if ok && r.Op == syntax.STEP && c.u.ext.kotlin {
+					// A progression of the standard library's, a value,
+					// as for in 9 downTo 0 step 3 ->.
+					ok = false
 				}
 				if !ok || !isRangeOp(r.Op) {
 					// X.contains(subject)
