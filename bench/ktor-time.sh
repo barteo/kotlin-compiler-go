@@ -13,16 +13,14 @@
 # each complete build, outside timing (default 0). No Gradle tasks, tests
 # or AtomicFU bytecode transformation are included in these compile times.
 #
-# Then, if Gradle is installed, it builds the three modules with Gradle too,
-# as a Kotlin Multiplatform build of their JVM target with Ktor's settings,
-# and rebuilds them (--rerun-tasks) in one warm daemon: with kotlinc, in the
-# warm Kotlin daemon, and with kc through tools/gradle/use-kc.init.gradle.kts,
-# as a process per task (KC_SERVE=0) and on the kc -serve processes the
-# daemon keeps. Each round rebuilds them once in each way, in turn; the
-# first two rounds are left out. GRADLE: the gradle command (default
-# gradle). GRADLE_ROUNDS: rounds (default 12; 0 leaves Gradle out).
-# MAVEN_REPO: the Maven repository for the dependencies and Gradle's
-# plugins (default Maven Central).
+# Then, if Gradle is installed, it builds the three modules with Gradle too
+# (bench/gradle.py), as a Kotlin Multiplatform build of their JVM target with
+# Ktor's settings: with kotlinc in the warm Kotlin daemon, and with kc
+# through tools/gradle/use-kc.init.gradle.kts, as a process per task and on
+# kc -serve. GRADLE: the gradle command (default gradle). GRADLE_ROUNDS:
+# rounds (default 12; 0 leaves Gradle out). MAVEN_REPO: the Maven
+# repository for the dependencies and Gradle's plugins (default Maven
+# Central).
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 : "${TMPDIR:=/tmp}"
@@ -36,7 +34,6 @@ cooldown=${COOLDOWN:-0}
 warm_runs=${WARM_RUNS:-10}
 kotlin_home=${KOTLIN_HOME:-/opt/homebrew/opt/kotlin/libexec}
 repo=${MAVEN_REPO:-https://repo1.maven.org/maven2/}
-gradle=${GRADLE:-gradle}
 gradle_rounds=${GRADLE_ROUNDS:-12}
 cpus=$(getconf _NPROCESSORS_ONLN)
 export JAVA_OPTS="-Xmx${HEAP:-8g}"
@@ -135,10 +132,9 @@ if ! java $JAVA_OPTS -Dcooldown="$cooldown" -cp "$work/warm:$kotlin_home/lib/*" 
 fi
 cat "$results/warm-ktor.txt"
 warm=$(tail -1 "$results/warm-ktor.txt")
-# Gradle: a build of the three modules, and the compile tasks' times, as
-# the daemon measures them.
+# Gradle: the three modules as a multiplatform build of their JVM target.
 gradle_md=
-if [ "$gradle_rounds" -gt 0 ] && command -v "$gradle" >/dev/null 2>&1; then
+if [ "$gradle_rounds" -gt 0 ] && command -v "${GRADLE:-gradle}" >/dev/null 2>&1; then
 	g="$work/gradle"
 	mkdir -p "$g/ktor-io" "$g/ktor-utils" "$g/ktor-http"
 	cat > "$g/settings.gradle.kts" <<EOF
@@ -199,63 +195,11 @@ EOF
 	cat > "$g/ktor-http/build.gradle.kts" <<'EOF'
 kotlin { sourceSets.commonMain.dependencies { api(project(":ktor-utils")) } }
 EOF
-	cat > "$g/gradle.properties" <<'EOF'
-org.gradle.jvmargs=-Xmx3g
-kotlin.daemon.jvmargs=-Xmx4g
-org.gradle.parallel=true
-kotlin.mpp.applyDefaultHierarchyTemplate=false
-kotlin.suppressGradlePluginWarnings=DeprecatedGradleVersionWarning
-EOF
-	cat > "$g/timing.init.gradle.kts" <<'EOF'
-val started = java.util.concurrent.ConcurrentHashMap<String, Long>()
-gradle.taskGraph.beforeTask { started[path] = System.nanoTime() }
-gradle.taskGraph.afterTask {
-    if (name == "compileKotlinJvm") println("TASK $path ${(System.nanoTime() - started[path]!!) / 1_000_000}")
-}
-EOF
-	python3 - "$g" "$gradle_rounds" "$root" "$gradle" "$work/kc" > "$work/gradle.md" <<'PY'
-import os, statistics, subprocess, sys, time
-g, rounds, root, gradle, kc = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4], sys.argv[5]
-init = os.path.join(root, 'tools/gradle/use-kc.init.gradle.kts')
-modes = {
-    'kotlinc': ([], {}),
-    'kc, a process per task': (['--init-script', init], {'KC_SERVE': '0'}),
-    'kc -serve': (['--init-script', init], {}),
-}
-timing = ['--console=plain', '--init-script', os.path.join(g, 'timing.init.gradle.kts')]
-times = {m: {'build': [], 'tasks': []} for m in modes}
-for k in range(rounds):
-    for mode, (args, env) in modes.items():
-        e = dict(os.environ, KC=kc, KC_STRICT='1', **env)
-        start = time.perf_counter()
-        r = subprocess.run([gradle, ':ktor-http:compileKotlinJvm', '--rerun-tasks', *timing, *args],
-                           cwd=g, env=e, capture_output=True, text=True)
-        wall = (time.perf_counter() - start) * 1000
-        tasks = [int(l.split()[2]) for l in r.stdout.splitlines() if l.startswith('TASK ')]
-        if r.returncode or len(tasks) != 3:
-            sys.exit(f'{mode}: gradle failed\n{r.stdout[-3000:]}\n{r.stderr[-3000:]}')
-        if k >= 2:
-            times[mode]['build'].append(wall)
-            times[mode]['tasks'].append(sum(tasks))
-    print(f'gradle round {k + 1} of {rounds}', file=sys.stderr)
-version = subprocess.run([gradle, '--version'], cwd=g, capture_output=True, text=True).stdout
-version = next((l for l in version.splitlines() if l.startswith('Gradle ')), 'Gradle')
-subprocess.run([gradle, '--stop'], cwd=g, capture_output=True)
-kotlinc = statistics.median(times['kotlinc']['tasks'])
-print('## In Gradle\n')
-print(f'{version}, rebuilding the three modules (`--rerun-tasks`) in one warm daemon: kotlinc in')
-print('the warm Kotlin daemon, and kc through `tools/gradle/use-kc.init.gradle.kts`, as a process')
-print(f'per task (`KC_SERVE=0`) and on `kc -serve`. Medians of {rounds - 2} rounds, after 2 left out.\n')
-print('| Compiler | The 3 compile tasks | vs kotlinc | Whole build |')
-print('|:---|---:|---:|---:|')
-for mode in modes:
-    t = statistics.median(times[mode]['tasks'])
-    b = statistics.median(times[mode]['build'])
-    print(f'| {mode} | {t:,.0f} ms | {kotlinc / t:.1f}x | {b:,.0f} ms |')
-print('\nThe compile tasks are timed in the daemon, from the start of each task to its end; the')
-print('whole build is the gradle command, with its configuration and the jar tasks.')
-PY
-	gradle_md="$work/gradle.md"
+	if python3 "$root/bench/gradle.py" "$g" "$gradle_rounds" "$work/kc" :ktor-http:compileKotlinJvm > "$work/gradle.md"; then
+		gradle_md="$work/gradle.md"
+	else
+		echo "the Gradle builds failed: time-ktor.md leaves them out" >&2
+	fi
 fi
 
 read -r files lines < "$work/sources.txt"
