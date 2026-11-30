@@ -18,6 +18,7 @@ import org.jetbrains.kotlin.analysis.api.types.KaClassType
 import org.jetbrains.kotlin.analysis.api.types.KaType
 import org.jetbrains.kotlin.analysis.api.types.KaTypeArgumentWithVariance
 import org.jetbrains.kotlin.lexer.KtTokens
+import org.jetbrains.kotlin.name.CallableId
 import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.name.Name
@@ -159,6 +160,35 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
 
     fun isUsedAsExpression(e: KtExpression): Boolean =
         s.fact(e)?.usedAsExpression ?: KcMissing.miss("KaSession.isUsedAsExpression without facts", true)
+
+    /**
+     * The cases when expression [e]'s branches miss, as kotlinc's
+     * exhaustiveness check names them: none with an else branch or
+     * branches that cover the subject; an enum's entries, true, false and
+     * null; Unknown for a subject of another type, or no subject. The
+     * facts name a sealed class's missing subclasses only by their
+     * simple names: each is Unknown.
+     */
+    fun missingCases(e: KtWhenExpression): List<org.jetbrains.kotlin.diagnostics.WhenMissingCase> {
+        if (e.elseExpression != null) return emptyList()
+        val w = s.fact(e)?.whenInfo ?: return KcMissing.miss("KaSession.computeMissingCases without facts", emptyList())
+        if (w.exhaustive) return emptyList()
+        if (w.category.isEmpty()) return listOf(org.jetbrains.kotlin.diagnostics.WhenMissingCase.Unknown)
+        val enumClass = if (w.category == "enum class") {
+            (e.subjectExpression?.let(::expressionType) as? KaClassType)?.classId
+        } else {
+            null
+        }
+        return w.missing.map { m ->
+            when {
+                m == "null" -> org.jetbrains.kotlin.diagnostics.WhenMissingCase.NullIsMissing
+                m == "true" && w.category == "boolean" -> org.jetbrains.kotlin.diagnostics.WhenMissingCase.BooleanIsMissing.TrueIsMissing
+                m == "false" && w.category == "boolean" -> org.jetbrains.kotlin.diagnostics.WhenMissingCase.BooleanIsMissing.FalseIsMissing
+                enumClass != null -> org.jetbrains.kotlin.diagnostics.WhenMissingCase.EnumCheckIsMissing(CallableId(enumClass, Name.identifier(m)))
+                else -> org.jetbrains.kotlin.diagnostics.WhenMissingCase.Unknown
+            }
+        }.ifEmpty { listOf(org.jetbrains.kotlin.diagnostics.WhenMissingCase.Unknown) }
+    }
 
     // Types.
 
