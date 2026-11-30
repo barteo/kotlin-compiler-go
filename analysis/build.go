@@ -922,6 +922,9 @@ func (b *builder) expr(x syntax.Expr, el ElementID) {
 		if f.Call == nil && (x.Op == syntax.EQ || x.Op == syntax.NE) {
 			f.Call = b.equalsCall(x.X.Type())
 		}
+		if f.Call == nil {
+			f.Call = b.builtinBinary(x.Op, x.X.Type(), x.Y.Type(), x.Type())
+		}
 		if sub, ok := b.rec.elvis[x]; ok {
 			f.NonNullLeftSubtypeRight = &sub
 			// x ?: y never evaluates y if x can't be null: kotlinc
@@ -1442,6 +1445,35 @@ func (b *builder) builtinUnary(op syntax.Kind, operand, result types.Type) *Call
 	}
 	return &Call{Name: recv.Name + "." + name, Receiver: recv,
 		ReturnType: b.cv.typ(result), DeclaredReturnType: b.cv.typ(result)}
+}
+
+// binaryNames are the operator functions of the binary operators the
+// checker builds in on primitive numbers.
+var binaryNames = map[syntax.Kind]string{
+	syntax.PLUS: "plus", syntax.MINUS: "minus", syntax.STAR: "times", syntax.SLASH: "div", syntax.PERCENT: "rem",
+	syntax.LT: "compareTo", syntax.GT: "compareTo", syntax.LE: "compareTo", syntax.GE: "compareTo",
+}
+
+// builtinBinary is the call of a binary operator the checker builds in on
+// primitive numbers, a * b of Ints Int.times(other: Int), as kotlinc
+// resolves it; nil for others. A comparison is compareTo's, which
+// returns an Int whatever the comparison's Boolean.
+func (b *builder) builtinBinary(op syntax.Kind, left, right, result types.Type) *Call {
+	name, ok := binaryNames[op]
+	left, right = left.NonNull(), right.NonNull()
+	if !ok || !left.IsNumeric() || !right.IsNumeric() {
+		return nil
+	}
+	recv, param := b.cv.typ(left), b.cv.typ(right)
+	if recv == nil || param == nil {
+		return nil
+	}
+	if name == "compareTo" {
+		result = types.IntType
+	}
+	ret := b.cv.typ(result)
+	return &Call{Name: recv.Name + "." + name, Receiver: recv, Parameters: []Type{*param}, ParameterNames: []string{"other"},
+		Varargs: []bool{false}, ArgumentMapping: []int{0}, ReturnType: ret, DeclaredReturnType: ret, Operator: true, StableNames: true}
 }
 
 // builtinMember is the call of a member function the checker builds in,
