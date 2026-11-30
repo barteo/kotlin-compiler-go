@@ -417,12 +417,15 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
             val explicit = KcLintExplicitReceiver(expr, safe, s.type(declared))
             return if (f?.flowNonNull == true) KcLintSmartCastReceiver(explicit, s.type(declared, nonNull = true)) else explicit
         }
-        val psi = s.psi(implicit) ?: return null
+        // A lambda with a receiver, apply { }, receives at its literal:
+        // the receiver is its receiver parameter's, as FIR's is.
+        val psi = s.psi(implicit)?.let { (it as? KtLambdaExpression)?.functionLiteral ?: it } ?: return null
         val owner: KaSymbol = when (psi) {
             is KtCallableDeclaration -> (s.declarationSymbol(psi) as? KaCallableSymbol)?.receiverParameter ?: s.declarationSymbol(psi)
             else -> s.declarationSymbol(psi)
         } ?: return null
-        val type = passed?.let { s.type(it) } ?: (owner as? KaClassSymbol)?.let(::defaultType) ?: return null
+        val type = passed?.let { s.type(it) } ?: (owner as? KaClassSymbol)?.let(::defaultType)
+            ?: (owner as? KaReceiverParameterSymbol)?.returnType ?: return null
         return KcLintImplicitReceiver(owner, type)
     }
 
