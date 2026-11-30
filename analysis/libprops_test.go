@@ -81,3 +81,31 @@ fun b(): Int = withSession { "ab".size2 }
 		t.Errorf("count: accessors %+v, want the getter and setter", f.Accessors)
 	}
 }
+
+// TestBuiltinMemberReads checks that a read of a member the checker builds
+// in names the standard library's property, as kotlinc resolves it:
+// kotlin.String's length and the extension property kotlin.code of Char;
+// and that a read of a mapped collection's property is of the receiver's
+// built-in class, MutableList's size, which the built-ins declare.
+func TestBuiltinMemberReads(t *testing.T) {
+	r, s := analyzed(t, withJDK(t), `fun foo() = "".length + mutableListOf<Int>().size + 'a'.code + listOf(1).size
+`)
+	for _, c := range []struct {
+		name, want, owner string
+	}{
+		{"length", "kotlin.String.length", "kotlin/String"},
+		{"code", "kotlin.code", ""},
+	} {
+		f := fact(t, r, at(t, s, "REFERENCE_EXPRESSION", c.name, 0))
+		sym := symbol(t, r, f.Symbol)
+		if sym.Kind != "property" || sym.QualifiedName != c.want || sym.Owner != c.owner {
+			t.Errorf("%s: %s %s of %q, want property %s of %q", c.name, sym.Kind, sym.QualifiedName, sym.Owner, c.want, c.owner)
+		}
+	}
+	for i, want := range []string{"kotlin/collections/MutableList", "kotlin/collections/List"} {
+		f := fact(t, r, at(t, s, "REFERENCE_EXPRESSION", "size", i))
+		if len(f.Accessors) == 0 || f.Accessors[0].OwnerClassID != want {
+			t.Errorf("size #%d: accessors %+v, want a getter of %s", i, f.Accessors, want)
+		}
+	}
+}

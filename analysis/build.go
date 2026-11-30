@@ -287,6 +287,8 @@ type builder struct {
 	// libProps are the extension properties of the class path, by
 	// their getters: see libExtProp.
 	libProps map[*types.FunSym]*types.VarSym
+	// builtinProps are the properties of built-in members: see builtinProp.
+	builtinProps map[types.Builtin]*types.VarSym
 	// classAt are the classes and objects the program declares, by
 	// their declarations' elements.
 	classAt map[ElementID]*types.ClassSym
@@ -297,7 +299,7 @@ type builder struct {
 
 func newBuilder(res *Result, snaps []*psi.Snapshot, files []*syntax.File, provs []*lower.Provenance, rec *recorder) *builder {
 	b := &builder{res: res, snaps: snaps, files: files, provs: provs, rec: rec, facts: map[ElementID]*Fact{},
-		where: map[any]ElementID{}, names: map[*types.FunSym]string{}, symIDs: map[any]uint32{}, receivers: map[*types.VarSym]ElementID{}, varDecls: map[*types.VarSym]ElementID{}, getterProps: map[*syntax.FunDecl]*types.VarSym{}, libProps: map[*types.FunSym]*types.VarSym{}, classAt: map[ElementID]*types.ClassSym{}, negatedAt: map[*syntax.IntLit]ElementID{}, pkgAnnots: map[string][]string{}}
+		where: map[any]ElementID{}, names: map[*types.FunSym]string{}, symIDs: map[any]uint32{}, receivers: map[*types.VarSym]ElementID{}, varDecls: map[*types.VarSym]ElementID{}, getterProps: map[*syntax.FunDecl]*types.VarSym{}, libProps: map[*types.FunSym]*types.VarSym{}, builtinProps: map[types.Builtin]*types.VarSym{}, classAt: map[ElementID]*types.ClassSym{}, negatedAt: map[*syntax.IntLit]ElementID{}, pkgAnnots: map[string][]string{}}
 	b.cv = converter{decl: b.decl, supers: map[*types.ClassSym][]string{}, types: newTypeTable()}
 	b.snapAt = make(map[psi.SnapshotID]*psi.Snapshot, len(snaps))
 	for _, s := range snaps {
@@ -1072,6 +1074,7 @@ func (b *builder) accessors(x *syntax.Member) []Call {
 		// A Java getter seen as a property, and its setter.
 		g := b.funCall(x.Getter)
 		g.Targets = b.targets(x.Getter)
+		g.OwnerClassID = b.builtinOwner(g.OwnerClassID, x)
 		out := []Call{g}
 		set := x.Setter
 		if set == nil {
@@ -1176,6 +1179,8 @@ func (b *builder) member(x *syntax.Member, f *Fact) {
 		f.Classifier = true
 		f.ImportableName = classFQ(x.Object)
 		f.Deprecated = deprecated(classDeprecation(x.Object))
+	case x.Builtin == types.StrLength || x.Builtin == types.CharCode:
+		f.Symbol = b.sym(b.builtinProp(x.Builtin))
 	}
 	lib := x.Prop == nil && x.Field == nil && b.libExtPropRead(x.Getter, x.Name, false, f)
 	if !lib && x.Prop == nil && x.Field == nil {
@@ -1198,6 +1203,46 @@ func (b *builder) member(x *syntax.Member, f *Fact) {
 	if !lib {
 		f.Accessors = b.accessors(x)
 	}
+}
+
+// builtinOwner is the class whose member a read of a mapped collection's
+// property, mutableListOf<Int>().size, reads: the receiver's built-in
+// class, which declares every member it inherits (the built-ins have
+// their fake overrides), where kc's is the Java class's, java.util.List,
+// named as Kotlin's read-only kotlin.collections.List.
+func (b *builder) builtinOwner(owner string, x *syntax.Member) string {
+	if x.X == nil || x.Static != nil || !strings.HasPrefix(owner, "kotlin/collections/") {
+		return owner
+	}
+	rt := b.cv.typ(x.X.Type().NonNull())
+	if rt == nil || !strings.HasPrefix(rt.ClassID, "kotlin/collections/") || rt.ClassID == owner {
+		return owner
+	}
+	return rt.ClassID
+}
+
+// builtinProp is the property of the standard library that a read of a
+// built-in member reads, which the checker builds in: kotlin.String's
+// length, a member, and Char.code, an extension property of package
+// kotlin (CharCodeKt).
+func (b *builder) builtinProp(bi types.Builtin) *types.VarSym {
+	if v := b.builtinProps[bi]; v != nil {
+		return v
+	}
+	var v *types.VarSym
+	switch bi {
+	case types.StrLength:
+		// kotlin.String has no class of the class path: its own symbol, as
+		// the built-ins declare it.
+		str := &types.ClassSym{Name: "kotlin/String", KotlinName: "kotlin/String", External: true, FromKotlin: true}
+		v = &types.VarSym{Name: "length", Type: types.IntType, Kind: types.Prop, Owner: str}
+	case types.CharCode:
+		v = &types.VarSym{Name: "code", Type: types.IntType, Kind: types.Global, Pkg: "kotlin", Facade: "kotlin/CharCodeKt"}
+	default:
+		return nil
+	}
+	b.builtinProps[bi] = v
+	return v
 }
 
 // flow sets the facts of a read of v whose type t a smart cast may have
