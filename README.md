@@ -191,7 +191,7 @@ is most of a small compile's work. The build's own outputs on a
 module's class path, its earlier modules' class directories after the
 jars and the entries `-build-cp` names, are read anew for each compile
 over the kept jars. `kc -serve -libraries N` keeps the N class paths
-that no compile is using (4 by default), dropping the least recently
+that no compile is using (16 by default), dropping the least recently
 used. The conformance tests use it
 ([Conformance](docs/conformance.md#long-lived-kc)), as does the Gradle
 init script below, and on Ktor's three modules it takes 38% less time
@@ -219,7 +219,7 @@ If `kc` fails on a module, `kotlinc` compiles that module and the build log says
 | `KC_IGNORE_PLUGINS` | comma-separated compiler plugins, as `artifact` or `group:artifact`, that `kc` may leave out because the program works without them (default: `compose-stability-compiler`) |
 | `KC_JDK_HOME` | the JDK to compile against, in place of the task's Java toolchain |
 | `KC_SERVE` | `0`: each task runs `kc` as a process of its own instead of on the daemon's `kc -serve` processes |
-| `KC_SERVE_LIBRARIES` | how many modules' class paths a server keeps, its `kc -serve -libraries` (default 16, not `kc`'s 4: one server compiles many of a build's modules) |
+| `KC_SERVE_LIBRARIES` | how many modules' class paths a server keeps, its `kc -serve -libraries` (default 16) |
 
 `KC_VARIANTS` keeps `kc` out of the variants it doesn't list, so the init script can stay on for every build of a project while a release build is compiled by `kotlinc` alone:
 

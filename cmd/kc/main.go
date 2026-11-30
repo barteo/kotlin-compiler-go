@@ -43,7 +43,7 @@ func main() {
 	}
 	if len(os.Args) >= 2 && (os.Args[1] == "-serve" || os.Args[1] == "--serve") {
 		flags := flag.NewFlagSet("kc -serve", flag.ExitOnError)
-		max := flags.Int("libraries", 4, "how many class paths, with what was read from them, to keep for later compiles when no compile uses them")
+		max := flags.Int("libraries", 16, "how many class paths, with what was read from them, to keep for later compiles when no compile uses them")
 		flags.Parse(os.Args[2:])
 		if flags.NArg() > 0 {
 			fmt.Fprintln(os.Stderr, "usage: kc -serve [-libraries N]")

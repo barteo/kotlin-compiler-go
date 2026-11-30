@@ -36,7 +36,7 @@ import (
 type Libraries struct {
 	mu   sync.Mutex
 	list []*sharedLibrary // most recently used last
-	// Max is how many libraries no compile uses are kept; 4 if 0.
+	// Max is how many libraries no compile uses are kept; 16 if 0.
 	Max int
 }
 
@@ -206,7 +206,7 @@ func (ls *Libraries) trimLocked() {
 		}
 	}
 	ls.list = slices.DeleteFunc(ls.list, func(s *sharedLibrary) bool {
-		if s.refs > 0 || idle <= cmp.Or(ls.Max, 4) {
+		if s.refs > 0 || idle <= cmp.Or(ls.Max, 16) {
 			return false
 		}
 		idle--

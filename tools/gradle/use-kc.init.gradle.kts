@@ -50,7 +50,7 @@
 //              server that fails, and the servers of a kc binary that changed, are replaced;
 //              a task whose server fails runs kc as a process of its own.
 //   KC_SERVE_LIBRARIES  how many modules' class paths a server keeps, its kc -serve -libraries
-//              (default 16, not kc's 4: one server compiles many of a build's modules)
+//              (default 16)
 //   KC_JDK_HOME  JDK to compile against, in place of the task's Java toolchain
 //   KC_IGNORE_PLUGINS  comma-separated compiler plugins, as artifact or group:artifact, that kc
 //              may leave out because the program works without them (default:
@@ -116,9 +116,10 @@ object KcServe {
       return server
     }
     return runCatching {
-      val libraries = System.getenv("KC_SERVE_LIBRARIES") ?: "16"
+      val command = mutableListOf(kc, "-serve")
+      System.getenv("KC_SERVE_LIBRARIES")?.let { command += listOf("-libraries", it) }
       val log = File(System.getProperty("java.io.tmpdir"), "kc-serve-${ProcessHandle.current().pid()}.log")
-      Server(stamp, ProcessBuilder(kc, "-serve", "-libraries", libraries)
+      Server(stamp, ProcessBuilder(command)
         .redirectError(ProcessBuilder.Redirect.appendTo(log)).start())
     }.getOrNull()
   }
