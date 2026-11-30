@@ -195,8 +195,8 @@ over the kept jars. `kc -serve -libraries N` keeps the N class paths
 that no compile is using (16 by default), dropping the least recently
 used. The conformance tests use it
 ([Conformance](docs/conformance.md#long-lived-kc)), as does the Gradle
-init script below, and on Ktor's three modules it takes 38% less time
-than a process per module ([Benchmark](docs/benchmark.md#results)).
+init script below, where it compiles Ktor's three modules in half the
+time of a process per task ([Benchmark](docs/benchmark.md#results)).
 
 ### Use it in a Gradle build
 

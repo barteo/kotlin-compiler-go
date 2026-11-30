@@ -12,7 +12,6 @@ libraries. Earlier runs are in this file's git history.
 | `bench/coroutines-time.sh` | kotlinx-coroutines-core 1.11.0, JVM | `time-coroutines.md` |
 | `bench/ktor-time.sh` | Ktor 3.6.0: `ktor-io`, `ktor-utils`, `ktor-http` | `time-ktor.md` |
 | `bench/profile.sh [N]` | generated project, profiling `kotlinc` | `phases-N.md` |
-| `bench/serve.py RUNNER [JOBS]` | the `kc` commands of a script above, on `kc -serve` | stdout |
 
 ```sh
 bench/run.sh                                                  # 200 files, about 1 minute
@@ -66,26 +65,28 @@ does. Incremental compilation and tests are left out.
 A Linux x86_64 cloud machine (4 CPUs, 15 GB), JDK 21, hyperfine 2.0.0,
 with the commands above, on 30 November 2026, with `kc` at `3ba9f97`.
 
-Wall time, both compilers warm: `kc` on one `kc -serve` that compiles
-the same input again and again (`bench/serve.py`), as warm `kotlinc`
-does in one JVM:
+Wall time of the compilers alone, as the scripts time them: `kc` as a
+process per run (per module for Ktor), with hyperfine, and `kotlinc`
+cold, a new JVM per run, and warm, compiling again and again in one JVM:
 
-| Input | Files | Lines | `kc -j 1` warm | `kc -j 4` warm | `kotlinc` cold | `kotlinc` warm | Warm `kotlinc` / warm `kc -j 1` |
+| Input | Files | Lines | `kc -j 1` | `kc -j 4` | `kotlinc` cold | `kotlinc` warm | Warm `kotlinc` / `kc -j 1` |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Generated | 500 | 202k | 5.33 s | 2.94 s | 113.0 s | 70.3 s | 13.2x |
-| kotlinpoet | 39 | 8.7k | 226 ms | 142 ms | 17.0 s | 3.55 s | 15.7x |
-| kotlinx-coroutines-core | 169 | 34k | 641 ms | 477 ms | 27.7 s | 6.41 s | 10.0x |
-| Ktor, 3 modules | 236 | 24k | 495 ms | 407 ms | 46.7 s | 6.37 s | 12.9x |
+| Generated | 500 | 202k | 6.42 s | 4.55 s | 113.0 s | 70.3 s | 10.9x |
+| kotlinpoet | 39 | 8.7k | 331 ms | 228 ms | 17.0 s | 3.55 s | 10.7x |
+| kotlinx-coroutines-core | 169 | 34k | 633 ms | 572 ms | 27.7 s | 6.41 s | 10.1x |
+| Ktor, 3 modules | 236 | 24k | 800 ms | 686 ms | 46.7 s | 6.37 s | 8.0x |
 
-`kc` as a process per run (per module for Ktor), as the scripts time it
-with hyperfine:
+In Gradle 8.14.3, with the Kotlin Gradle plugin 2.4.21: the compile
+tasks, rebuilt in one warm daemon, with `kotlinc` in the warm Kotlin
+daemon and with `kc` through the init script, as a process per task
+and on the `kc -serve` processes the daemon keeps:
 
-| Input | `kc -j 1` | `kc -j 4` | Warm `kotlinc` / `kc -j 1` |
-|---|---:|---:|---:|
-| Generated | 6.42 s | 4.55 s | 10.9x |
-| kotlinpoet | 331 ms | 228 ms | 10.7x |
-| kotlinx-coroutines-core | 633 ms | 572 ms | 10.1x |
-| Ktor, 3 modules | 800 ms | 686 ms | 8.0x |
+| Input | `kotlinc`, warm daemon | `kc`, a process per task | `kc -serve` | `kotlinc` / `kc -serve` |
+|---|---:|---:|---:|---:|
+| Generated | 56.7 s | 4.60 s | 4.13 s | 13.7x |
+| kotlinpoet | 4,046 ms | 318 ms | 188 ms | 21.6x |
+| kotlinx-coroutines-core | 6,518 ms | 679 ms | 558 ms | 11.7x |
+| Ktor, 3 modules | 6,402 ms | 818 ms | 410 ms | 15.6x |
 
 Peak memory (resident set size), `kc` as a process:
 
@@ -96,32 +97,26 @@ Peak memory (resident set size), `kc` as a process:
 | kotlinx-coroutines-core | 169 | 34k | 140 MB | 156 MB | 1.07 GB | 7.6x |
 | Ktor, 3 modules | 236 | 24k | 98 MB | 104 MB | 954 MB | 9.7x |
 
-- Warm `kc` is the median of 20 rounds (10 for the generated project),
-  after 2 left out, each a process and then the server compiling the
-  input, writing to the same disk as warm `kotlinc`. The ratios are of
-  the medians. `bench/serve.py` replays the `run-kc.sh` that each
-  library script writes in its work directory, or the `run-kc-N.sh` of
-  `bench/run.sh`; its output goes to `/dev/shm` unless `OUT` names
-  another directory:
-
-  ```sh
-  OUT=$TMPDIR python3 bench/serve.py $TMPDIR/kc-ktor-time/run-kc.sh 1        # after bench/ktor-time.sh
-  OUT=$TMPDIR python3 bench/serve.py $TMPDIR/kc-bench/run-kc-500.sh 1 12     # after bench/run.sh
-  ```
-- Warm, `kc` saves what a process does before it compiles: indexing the
-  JDK and reading the jars' classes it uses. On one module that is
-  100–400 ms. Ktor saves the most, as each of its three modules does
-  it in a process; on the server the later two read their jars from
+- The Gradle times are the compile tasks' own, from the start of each
+  task to its end, as the daemon measures them: medians of 10 rounds
+  (20 for Ktor, 3 for the generated project), after 2 left out. The
+  ratios are of the medians. The init script passes no `-j`, so `kc`
+  uses all 4 CPUs. The whole builds, with configuration and the jar
+  tasks, are in the results files.
+- On `kc -serve`, `kc` saves what a process does before it compiles:
+  indexing the JDK and reading the jars' classes it uses. On one module
+  that is 100–400 ms. Ktor saves the most, as each of its three modules
+  does it in a process; on a server the later two read their jars from
   the first's class path and only the earlier modules' outputs anew,
   with the same output, byte for byte.
 - `kc -j 4` can write its class files faster than this machine's disk
-  takes them: in an earlier run, warm Ktor at `-j 4` took 451 ms writing
-  to disk and 210 ms writing to `/dev/shm`, and a process per module
-  794 ms against 511 ms. At `-j 1` the disk cost little (436 ms against
-  433 ms warm).
-- `kotlinc` runs with an 8 GB heap limit (`HEAP`). Warm `kotlinc`'s
-  memory and the server's aren't measured; a server compiling Ktor's
-  three modules holds about 200 MB.
+  takes them: in an earlier run, a process per module for Ktor took
+  794 ms writing to disk and 511 ms writing to `/dev/shm`.
+- `kotlinc` runs with an 8 GB heap limit (`HEAP`), and the Kotlin daemon
+  with the same, except for Ktor's Gradle build, which ran before
+  `bench/gradle.py` and gave it 4 GB. Warm `kotlinc`'s memory and the
+  servers' aren't measured; a server compiling Ktor's three modules
+  holds about 200 MB.
 - The last run, at `209c907`, was an hour earlier on the same instance
   of the machine, and `kc` hasn't changed since. Warm `kotlinc` took 26%
   more time in this one on Ktor, 11% more on kotlinpoet, 7% more on

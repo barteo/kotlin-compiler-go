@@ -68,9 +68,6 @@ for n in $sizes; do
 	lines=$(cat "$src"/*.kt | wc -l | tr -d ' ')
 	echo "== $n files, $lines lines"
 
-	# The kc command, with "$1" for -j, for bench/serve.py.
-	printf '#!/bin/sh\nset -eu\n%s\n' "$work/kc -j \"\$1\" -nowarn -cp $stdlib -d $work/out-kc $src" >"$work/run-kc-$n.sh"
-	chmod +x "$work/run-kc-$n.sh"
 	# kc takes at most a few seconds and varies little, so 5 runs are enough.
 	hyperfine --warmup 1 --runs 5 --style basic \
 		--export-json "$work/kc-$n.json" \
