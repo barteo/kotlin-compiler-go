@@ -1028,7 +1028,23 @@ func countArgs(n int) string {
 // is left incomplete: its variables move to the sink, and the type it
 // returns may mention them.
 func (c *Checker) resolve(x *syntax.Call, cands []callee, want types.Type, sink *system) types.Type {
+	var refs map[int]string
+	if !x.Operator && !x.Infix {
+		refs = bareRefArgs(x)
+	}
+	var fit []callee // before resolve1, which reuses cands
+	if len(refs) > 0 {
+		for _, cl := range cands {
+			if _, ok := mapArgs(cl.f, x); ok && !cl.f.Hidden {
+				fit = append(fit, cl)
+			}
+		}
+	}
+	n := len(c.errs)
 	t := c.resolve1(x, cands, want, sink)
+	if len(refs) > 0 {
+		c.unresolvedRefArgs(x, refs, fit, want, n)
+	}
 	switch f := x.Sym; {
 	case f == nil:
 	case f.Name != "<init>":
@@ -1051,6 +1067,56 @@ func (c *Checker) resolve(x *syntax.Call, cands []callee, want types.Type, sink 
 		}
 	}
 	return t
+}
+
+// bareRefArgs returns the names of call x's arguments that are callable
+// references without a left side, ::f, by their indices.
+func bareRefArgs(x *syntax.Call) map[int]string {
+	var refs map[int]string
+	for i, a := range x.Args {
+		if l, ok := a.(*syntax.Lambda); ok && l.Ref != nil && l.Ref.X == nil && l.Ref.Type == nil {
+			if refs == nil {
+				refs = map[int]string{}
+			}
+			refs[i] = l.Ref.Name
+		}
+	}
+	return refs
+}
+
+// unresolvedRefArgs reports call x, of the candidates fit that take its
+// arguments, whose arguments refs, references ::f, named nothing when
+// it was resolved, since the error n: as K2, for which such an argument
+// makes a candidate inapplicable and constrains nothing, it's
+// NONE_APPLICABLE of several candidates, println(::unresolved), and of
+// one, the type parameters only those arguments would constrain can't be
+// inferred, setOf(::unresolved).
+func (c *Checker) unresolvedRefArgs(x *syntax.Call, refs map[int]string, fit []callee, want types.Type, n int) {
+	bad := map[int]bool{}
+	for i, name := range refs {
+		if slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool {
+			return e.Name == "UNRESOLVED_REFERENCE" && e.Msg == "unresolved reference: "+name
+		}) {
+			bad[i] = true
+		}
+	}
+	isVararg := func(cl callee) bool {
+		return slices.ContainsFunc(cl.f.Params, func(v *types.VarSym) bool { return v.Vararg })
+	}
+	if slices.ContainsFunc(fit, func(cl callee) bool { return !isVararg(cl) }) {
+		// The more specific: setOf(element) of setOf(vararg elements).
+		fit = slices.DeleteFunc(slices.Clone(fit), isVararg)
+	}
+	p := calleePos(x)
+	switch {
+	case len(bad) == 0:
+	case len(fit) > 1:
+		if !c.hasErrorAt(p, "none of the") {
+			c.errorf(p, "NONE_APPLICABLE", "none of the %d candidates for '%s' is applicable", len(fit), fit[0].f.Name)
+		}
+	case len(fit) == 1 && fit[0].given == nil && !c.hasErrorAt(p, "cannot infer type"):
+		c.missingArgsUninferred(x, fit[0].f, fit[0].tparams, want.K != types.Invalid, bad)
+	}
 }
 
 // checkTopVar reports a use of a property the code can't see: another
@@ -1129,7 +1195,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		case noCtx != nil:
 			c.noContextArg(x.P, noCtx)
 			if len(noCtx.Contexts) == 1 {
-				c.missingArgsUninferred(x, noCtx, noCtx.TypeParams, want.K != types.Invalid)
+				c.missingArgsUninferred(x, noCtx, noCtx.TypeParams, want.K != types.Invalid, nil)
 			}
 			if ensureFun(noCtx); noCtx.Resolved && !noCtx.Ret.HasParams() && !noCtx.Ret.HasVars() {
 				// As K2, the call has its function's type all the same,
@@ -2563,7 +2629,7 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee, want t
 	case excess < 0:
 		report(x.P, "NO_VALUE_FOR_PARAMETER")
 		if cl := cands[0]; cl.given == nil {
-			c.missingArgsUninferred(x, cl.f, cl.tparams, want.K != types.Invalid)
+			c.missingArgsUninferred(x, cl.f, cl.tparams, want.K != types.Invalid, nil)
 		}
 		if x.Names == nil && len(x.TypeArgs) == 0 {
 			c.partialArgs(x, cands[0].f)
@@ -2599,10 +2665,10 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee, want t
 // missingArgsUninferred reports, as K2's CANNOT_INFER_PARAMETER_TYPE, the
 // type parameters tparams of call x of f, which misses arguments, that
 // nothing the call has constrains: not its receiver, the arguments it's
-// given, nor, if expected, the type expected of its result, nor another
+// given but those of skip, nor, if expected, the type expected of its result, nor another
 // such type parameter their bounds name: bar() of fun <E> bar(x: E).
 // Where it can't tell, a parameter is constrained.
-func (c *Checker) missingArgsUninferred(x *syntax.Call, f *types.FunSym, tparams []*types.TypeParamSym, expected bool) {
+func (c *Checker) missingArgsUninferred(x *syntax.Call, f *types.FunSym, tparams []*types.TypeParamSym, expected bool, skip map[int]bool) {
 	if len(x.TypeArgs) > 0 || len(tparams) == 0 || slices.ContainsFunc(x.Args, isSpread) {
 		return
 	}
@@ -2638,7 +2704,9 @@ func (c *Checker) missingArgsUninferred(x *syntax.Call, f *types.FunSym, tparams
 		if j < 0 {
 			return
 		}
-		mark(f.Params[j].Type)
+		if !skip[i] {
+			mark(f.Params[j].Type)
+		}
 	}
 	for again := true; again; {
 		again = false

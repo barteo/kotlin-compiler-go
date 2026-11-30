@@ -75,3 +75,12 @@ class Twice : Closed, Base() // ERROR only one class may appear in a supertype l
 fun <K> made(): K = null!!
 
 class OnUndefined : Undefined(made()) // ERROR cannot infer type for type parameter 'K'
+
+fun over(x: Any?) {}
+fun over(x: Int) {}
+fun <T> single(x: T): T = x
+
+fun refsToNothing() {
+    over(::nothingHere) // ERROR none of the 2 candidates for 'over' is applicable
+    single(::nothingHere) // ERROR cannot infer type for type parameter 'T'
+}
