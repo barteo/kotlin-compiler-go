@@ -120,6 +120,25 @@ fun a(a: Example, b: Example) {
     a rem b
 }
 `, []string{"12:NONE_APPLICABLE", "13:NONE_APPLICABLE", "14:INFIX_MODIFIER_REQUIRED"}},
+		{"callable references of functions that don't fit", `
+fun callable(): String = ""
+fun skip() {}
+fun takeS(s: String) {}
+fun takeF(f: () -> Int) {}
+fun <T> runLike(block: () -> T): T = block()
+var v: () -> Int = { 1 }
+fun f1(): String = ::callable
+annotation class RefIntArray(val e: IntArray = [::skip])
+fun test() {
+    takeS(::callable)
+    takeF(::callable)
+    val b: () -> Int = ::callable
+    v = ::callable
+    val e: String = runLike { ::callable }
+    runLike<String> { ::callable }
+}
+`, []string{"8:RETURN_TYPE_MISMATCH", "9:ARGUMENT_TYPE_MISMATCH", "11:INAPPLICABLE_CANDIDATE", "12:INAPPLICABLE_CANDIDATE", "13:INITIALIZER_TYPE_MISMATCH",
+			"14:ASSIGNMENT_TYPE_MISMATCH", "15:INAPPLICABLE_CANDIDATE", "16:INAPPLICABLE_CANDIDATE"}},
 		{"supertype initialized in interface", `
 interface A
 open class C

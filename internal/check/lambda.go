@@ -806,7 +806,18 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 			// the last expression's value: val f: () -> Unit? = l@ {
 			// if (b) return@l; "" }.
 			n := len(c.errs)
-			c.assignable(bt, w.ret, resultPos(x), resultMismatch(x))
+			name := resultMismatch(x)
+			if x.Ref != nil {
+				name = c.refMismatch(x)
+			} else if tailRef(x) != nil {
+				// A callable reference that a lambda ends with, of a
+				// function that isn't the one expected, as K2 has it:
+				// runLike<String> { ::callable }.
+				name = "INAPPLICABLE_CANDIDATE"
+			}
+			if p := resultPos(x); name != "INAPPLICABLE_CANDIDATE" || !slices.ContainsFunc(c.errs, func(e *syntax.Error) bool { return e.Pos == p && e.Name == name }) {
+				c.assignable(bt, w.ret, p, name)
+			}
 			if len(c.errs) > n && resultMismatch(x) == "ARGUMENT_TYPE_MISMATCH" && c.anonExprBody(x) {
 				// The result of an anonymous function's expression
 				// body too, as K2 reports: fun() = {} for a () -> Int.
@@ -1162,6 +1173,32 @@ func (c *Checker) anonExprBody(x *syntax.Lambda) bool {
 	}
 	es, ok := f.Body.Stmts[0].(*syntax.ExprStmt)
 	return ok && es.X == syntax.Expr(x)
+}
+
+// refMismatch is the error of callable reference x of a function whose
+// result isn't the one expected, as K2 names it: the initializer's,
+// assignment's or function result's mismatch where x is one, and else,
+// an argument or the result of a lambda, the reference's
+// INAPPLICABLE_CANDIDATE: takeF(::callable) for a takeF(f: () -> Int).
+func (c *Checker) refMismatch(x *syntax.Lambda) string {
+	if name := c.lambdaMismatch(x); name != "ARGUMENT_TYPE_MISMATCH" && (len(c.lambdas) == 0 || tailRef(c.lambdas[len(c.lambdas)-1]) != x) {
+		return name
+	}
+	return "INAPPLICABLE_CANDIDATE"
+}
+
+// tailRef returns the callable reference that lambda x ends with, if it
+// does, and isn't one itself.
+func tailRef(x *syntax.Lambda) *syntax.Lambda {
+	if x == nil || x.Ref != nil || x.Body == nil || len(x.Body.Stmts) == 0 {
+		return nil
+	}
+	if s, ok := x.Body.Stmts[len(x.Body.Stmts)-1].(*syntax.ExprStmt); ok {
+		if l, ok := s.X.(*syntax.Lambda); ok && l.Ref != nil {
+			return l
+		}
+	}
+	return nil
 }
 
 // resultPos is where a lambda's result is reported: its last expression.
@@ -3934,6 +3971,10 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 			bt := s.final(bt) // the call it ends with may have been inferred with s
 			if argCall != nil {
 				c.assignable(bt, captured(bt, ret, rr), syntax.StartPos(argCall), "ARGUMENT_TYPE_MISMATCH")
+			} else if tailRef(l) != nil {
+				// A callable reference it ends with is K2's inapplicable
+				// candidate: runLike { ::callable } for a String.
+				c.assignable(bt, captured(bt, ret, rr), resultPos(l), "INAPPLICABLE_CANDIDATE")
 			} else {
 				c.assignable(bt, captured(bt, ret, rr), resultPos(l), resultMismatch(l))
 			}

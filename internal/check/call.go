@@ -4246,7 +4246,14 @@ func (c *Checker) argAssignable(from, want types.Type, x *syntax.Call, cl *calle
 			return
 		}
 	}
-	c.assignableExpr(from, want, a, syntax.StartPos(a), projectedOut(x, cl, i, want))
+	name := projectedOut(x, cl, i, want)
+	if l, ok := a.(*syntax.Lambda); ok && l.Ref != nil && name == "ARGUMENT_TYPE_MISMATCH" && cl.f.Builtin != types.ArrayLiteral {
+		// A callable reference passed for a parameter it doesn't fit is
+		// K2's inapplicable candidate: takeS(::callable) for a String.
+		// Not an element of an array literal: [::skip] for an IntArray.
+		name = "INAPPLICABLE_CANDIDATE"
+	}
+	c.assignableExpr(from, want, a, syntax.StartPos(a), name)
 	if len(c.errs) > n && cl.param(i).Vararg && i < len(cl.names) && cl.names[i] != "" && !isSpread(a) {
 		c.errorf(syntax.StartPos(a), "ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_FUNCTION_ERROR", "assigning single elements to varargs in named form is prohibited")
 	}
