@@ -84,3 +84,10 @@ fun refsToNothing() {
     over(::nothingHere) // ERROR none of the 2 candidates for 'over' is applicable
     single(::nothingHere) // ERROR cannot infer type for type parameter 'T'
 }
+
+fun <T : Any> Array<T?>.firstSet(): T = this[0]!!
+
+fun capturedNullable(a: Array<out Int?>, b: Array<Int?>) {
+    a.firstSet() // ERROR unresolved reference: firstSet, which needs a receiver of type Array<T?> within its bounds
+    b.firstSet()
+}

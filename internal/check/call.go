@@ -3376,6 +3376,7 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 			cd.sys.sub(recv, want)
 			c.exactRecvArgs(cd, recv, want)
 			c.recvOutOfBounds(cd.sys, want)
+			recvNullableCapture(cd.sys, recv, want)
 		}
 	}
 	for i, t := range ts {
