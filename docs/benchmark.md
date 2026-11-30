@@ -63,35 +63,41 @@ does. Incremental compilation and tests are left out.
 ## Results
 
 A Linux x86_64 cloud machine (4 CPUs, 15 GB), JDK 21, hyperfine 2.0.0,
-with the commands above, on 30 November 2026, with `kc` at `3ba9f97`.
+with the commands above, on 30 November 2026, with `kc` at `8e776a8`.
 
-In Gradle 8.14.3, with the Kotlin Gradle plugin 2.4.21: the compile
-tasks, rebuilt in one warm daemon, with `kotlinc` in the warm Kotlin
-daemon and with `kc` through the init script, as a process per task
-and on the `kc -serve` processes the daemon keeps:
+Wall time in Gradle 8.14.3, with the Kotlin Gradle plugin 2.4.21: the
+compile tasks, rebuilt in one warm daemon, with `kc` on the `kc -serve`
+processes the daemon keeps (`KC_JOBS` sets `-j`) and with warm `kotlinc`
+in the Kotlin daemon. Cold `kotlinc` is a new JVM per build (per module
+for Ktor), from the command line:
 
-| Input | `kotlinc`, warm daemon | `kc`, a process per task | `kc -serve` | `kotlinc` / `kc -serve` |
-|---|---:|---:|---:|---:|
-| Generated | 56.7 s | 4.60 s | 4.13 s | 13.7x |
-| kotlinpoet | 4,046 ms | 318 ms | 188 ms | 21.6x |
-| kotlinx-coroutines-core | 6,518 ms | 679 ms | 558 ms | 11.7x |
-| Ktor, 3 modules | 6,402 ms | 818 ms | 410 ms | 15.6x |
+| Input | Files | Lines | `kc -j 1` | `kc -j 4` | `kotlinc` cold | `kotlinc` warm | Warm `kotlinc` / `kc -j 1` |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Generated | 500 | 202k | 5.00 s | 3.23 s | 80.0 s | 51.1 s | 10.2x |
+| kotlinpoet | 39 | 8.7k | 239 ms | 146 ms | 13.9 s | 2.99 s | 12.5x |
+| kotlinx-coroutines-core | 169 | 34k | 576 ms | 394 ms | 22.8 s | 5.53 s | 9.6x |
+| Ktor, 3 modules | 236 | 24k | 565 ms | 407 ms | 36.6 s | 5.60 s | 9.9x |
 
 Peak memory (resident set size), `kc` as a process:
 
 | Input | Files | Lines | `kc -j 1` | `kc -j 4` | `kotlinc` cold | Cold `kotlinc` / `kc -j 1` |
 |---|---:|---:|---:|---:|---:|---:|
-| Generated | 500 | 202k | 895 MB | 961 MB | 4.07 GB | 4.6x |
-| kotlinpoet | 39 | 8.7k | 99 MB | 104 MB | 954 MB | 9.6x |
-| kotlinx-coroutines-core | 169 | 34k | 140 MB | 156 MB | 1.07 GB | 7.6x |
-| Ktor, 3 modules | 236 | 24k | 98 MB | 104 MB | 954 MB | 9.7x |
+| Generated | 500 | 202k | 906 MB | 980 MB | 3.60 GB | 4.0x |
+| kotlinpoet | 39 | 8.7k | 99 MB | 110 MB | 949 MB | 9.6x |
+| kotlinx-coroutines-core | 169 | 34k | 143 MB | 157 MB | 1.10 GB | 7.7x |
+| Ktor, 3 modules | 236 | 24k | 100 MB | 104 MB | 934 MB | 9.3x |
 
 - The Gradle times are the compile tasks' own, from the start of each
-  task to its end, as the daemon measures them: medians of 10 rounds
-  (20 for Ktor, 3 for the generated project), after 2 left out. The
-  ratios are of the medians. The init script passes no `-j`, so `kc`
-  uses all 4 CPUs. The whole builds, with configuration and the jar
-  tasks, are in the results files.
+  task to its end, as the daemon measures them: medians of 10 rounds (3
+  for the generated project), after 2 left out, each rebuilding with
+  `kotlinc`, `kc -j 1` and `kc -j 4` in turn. The ratios are of the
+  medians. The whole builds, with configuration and the jar tasks, are
+  in the results files. Cold `kotlinc` is the mean of 3 runs (1 for the
+  generated project) with hyperfine.
+- A task's time includes Gradle's own work for the task. On a single
+  large module that can outweigh what the server saves: a `kc -j 1`
+  process, timed alone with hyperfine, took 550 ms on coroutines, and
+  its task on `kc -serve` 576 ms.
 - On `kc -serve`, `kc` saves what a process does before it compiles:
   indexing the JDK and reading the jars' classes it uses. On one module
   that is 100–400 ms. Ktor saves the most, as each of its three modules
@@ -102,10 +108,8 @@ Peak memory (resident set size), `kc` as a process:
   takes them: in an earlier run, a process per module for Ktor took
   794 ms writing to disk and 511 ms writing to `/dev/shm`.
 - `kotlinc` runs with an 8 GB heap limit (`HEAP`), and the Kotlin daemon
-  with the same, except for Ktor's Gradle build, which ran before
-  `bench/gradle.py` and gave it 4 GB. Warm `kotlinc`'s memory and the
-  servers' aren't measured; a server compiling Ktor's three modules
-  holds about 200 MB.
+  with the same. Warm `kotlinc`'s memory and the servers' aren't
+  measured; a server compiling Ktor's three modules holds about 200 MB.
 - Times vary by 10–20% between sessions, for both compilers, and more
   on a busy cloud machine. To measure a change to `kc`, time both builds
   in one session.

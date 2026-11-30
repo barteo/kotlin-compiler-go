@@ -195,8 +195,7 @@ over the kept jars. `kc -serve -libraries N` keeps the N class paths
 that no compile is using (16 by default), dropping the least recently
 used. The conformance tests use it
 ([Conformance](docs/conformance.md#long-lived-kc)), as does the Gradle
-init script below, where it compiles Ktor's three modules in half the
-time of a process per task ([Benchmark](docs/benchmark.md#results)).
+init script below ([Benchmark](docs/benchmark.md#results)).
 
 ### Use it in a Gradle build
 
@@ -206,7 +205,7 @@ There is no Gradle plugin. [tools/gradle/use-kc.init.gradle.kts](tools/gradle/us
 KC=$PWD/bin/kc ./gradlew assembleDebug --init-script /path/to/kotlin-compiler-go/tools/gradle/use-kc.init.gradle.kts
 ```
 
-The tasks compile on `kc -serve` processes that the Gradle daemon keeps for its later tasks and builds, as it keeps `kotlinc` warm in the Kotlin daemon. A server keeps the JDK's index and what it read of each module's libraries for that module's next compile, and reads the build's own outputs on the class path, the jars and directories under the root project's directory, anew each time. A task goes to the server that compiled it last if that one is free, and a new server starts when all are busy, so there are as many as the build ran tasks at once, each of about 200 MB for Ktor's modules. A server that fails, or that runs a `kc` binary since replaced, is replaced, and a task whose server didn't answer runs `kc` as a process of its own. On Ktor's three modules the compile tasks take 410 ms this way, against 818 ms with a process per task and 6.4 s with warm `kotlinc` ([bench/results/time-ktor.md](bench/results/time-ktor.md), from `bench/ktor-time.sh`). `KC_SERVE=0` runs a process per task.
+The tasks compile on `kc -serve` processes that the Gradle daemon keeps for its later tasks and builds, as it keeps `kotlinc` warm in the Kotlin daemon. A server keeps the JDK's index and what it read of each module's libraries for that module's next compile, and reads the build's own outputs on the class path, the jars and directories under the root project's directory, anew each time. A task goes to the server that compiled it last if that one is free, and a new server starts when all are busy, so there are as many as the build ran tasks at once, each of about 200 MB for Ktor's modules. A server that fails, or that runs a `kc` binary since replaced, is replaced, and a task whose server didn't answer runs `kc` as a process of its own. On Ktor's three modules the compile tasks take 565 ms this way at `-j 1` and 407 ms at `-j 4`, against 5.6 s with warm `kotlinc` ([bench/results/time-ktor.md](bench/results/time-ktor.md), from `bench/ktor-time.sh`). `KC_SERVE=0` runs a process per task.
 
 If `kc` fails on a module, `kotlinc` compiles that module and the build log says so. A module that uses a compiler plugin `kc` doesn't apply, such as one that generates code the program needs, is also left to `kotlinc`, with a warning that names the plugin. `kc` compiles whole modules, so the tasks are not incremental. A new `kc` binary recompiles every module, and a build without the init script recompiles with `kotlinc`.
 
