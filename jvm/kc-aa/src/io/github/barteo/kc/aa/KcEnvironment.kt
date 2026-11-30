@@ -51,7 +51,10 @@ internal class KcEnvironment(val key: String, config: KcModuleConfig) {
             // leaves it out.
             conf.addJvmClasspathRoots((config.libraries + config.friends).distinct().filter { it.exists() })
             config.jdkHome?.let { conf.put(JVMConfigurationKeys.JDK_HOME, it) }
-            conf.addJavaSourceRoots(config.allSourceRoots.filter { it.exists() })
+            // A Java source root is a directory or a Java file: a linter's
+            // source roots can be Kotlin files, which the environment's
+            // Java classpath asserts aren't roots (with -ea, as in tests).
+            conf.addJavaSourceRoots(config.allSourceRoots.filter { it.isDirectory || (it.isFile && it.extension == "java") })
             conf.put(JVMConfigurationKeys.USE_PSI_CLASS_FILES_READING, true)
         }
         KotlinCoreEnvironment.createForProduction(disposable, conf, EnvironmentConfigFiles.JVM_CONFIG_FILES)
