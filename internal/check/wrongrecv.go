@@ -56,6 +56,11 @@ func (c *Checker) wrongRecvProps(name string) []*types.FunSym {
 		}
 	}
 	add(c.userExtProps[name])
+	for _, mi := range c.memberImportsOf(name) {
+		if mi.owner.Object && !mi.star {
+			add(memberExtProps(mi.owner, mi.name)) // import Obj.ext
+		}
+	}
 	add(c.pkg.ExtProps[name])
 	for _, p := range c.userStars {
 		add(p.ExtProps[name])
