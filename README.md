@@ -221,6 +221,7 @@ If `kc` fails on a module, `kotlinc` compiles that module and the build log says
 | `KC_JDK_HOME` | the JDK to compile against, in place of the task's Java toolchain |
 | `KC_SERVE` | `0`: each task runs `kc` as a process of its own instead of on the daemon's `kc -serve` processes |
 | `KC_SERVE_LIBRARIES` | how many modules' class paths a server keeps, its `kc -serve -libraries` (default 16) |
+| `KC_JOBS` | `kc`'s `-j`, how many goroutines check and generate code (default: one per CPU) |
 
 `KC_VARIANTS` keeps `kc` out of the variants it doesn't list, so the init script can stay on for every build of a project while a release build is compiled by `kotlinc` alone:
 

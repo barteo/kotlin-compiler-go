@@ -7,10 +7,10 @@ DIR is a Gradle build that the calling script wrote (settings.gradle.kts
 and build files). This adds its gradle.properties and an init script that
 times the compile tasks, and then rebuilds the TASKs (--rerun-tasks) in one
 warm Gradle daemon: with kotlinc, in the warm Kotlin daemon, and with KC
-through tools/gradle/use-kc.init.gradle.kts, as a process per task
-(KC_SERVE=0) and on the kc -serve processes the daemon keeps. Each of the
-ROUNDS rounds rebuilds them once in each way, in turn; the first two are
-left out.
+through tools/gradle/use-kc.init.gradle.kts, on the kc -serve processes the
+daemon keeps, at -j 1 and at -j with one goroutine per CPU (KC_JOBS). Each
+of the ROUNDS rounds rebuilds them once in each way, in turn; the first two
+are left out.
 
 GRADLE is the gradle command (default gradle), HEAP the Kotlin daemon's
 heap (default 8g).
@@ -44,16 +44,18 @@ gradle.taskGraph.afterTask {
     }
 }
 ''')
+cpus = os.cpu_count()
 modes = {
     'kotlinc': ([], {}),
-    'kc, a process per task': (['--init-script', init], {'KC_SERVE': '0'}),
-    'kc -serve': (['--init-script', init], {}),
+    'kc -j 1': (['--init-script', init], {'KC_JOBS': '1'}),
+    f'kc -j {cpus}': (['--init-script', init], {'KC_JOBS': str(cpus)}),
 }
 times = {m: {'build': [], 'tasks': []} for m in modes}
 compiles = None
 for k in range(rounds):
     for mode, (args, env) in modes.items():
         e = dict(os.environ, KC=kc, KC_STRICT='1', **env)
+        e.pop('KC_SERVE', None)
         start = time.perf_counter()
         r = subprocess.run([gradle, *tasks, '--rerun-tasks', '--console=plain', '--init-script', timing, *args],
                            cwd=d, env=e, capture_output=True, text=True)
@@ -74,8 +76,8 @@ kotlinc = statistics.median(times['kotlinc']['tasks'])
 what = 'the compile task' if compiles == 1 else f'the {compiles} compile tasks'
 print('## In Gradle\n')
 print(f'{version}, rebuilding {what} (`--rerun-tasks`) in one warm daemon: kotlinc in the warm')
-print('Kotlin daemon, and kc through `tools/gradle/use-kc.init.gradle.kts`, as a process per task')
-print(f'(`KC_SERVE=0`) and on `kc -serve`. Medians of {rounds - 2} rounds, after 2 left out.\n')
+print('Kotlin daemon, and kc through `tools/gradle/use-kc.init.gradle.kts`, on the `kc -serve`')
+print(f'processes the daemon keeps (`KC_JOBS` sets `-j`). Medians of {rounds - 2} rounds, after 2 left out.\n')
 print(f'| Compiler | {what[0].upper() + what[1:]} | vs kotlinc | Whole build |')
 print('|:---|---:|---:|---:|')
 for mode in modes:

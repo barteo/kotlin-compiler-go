@@ -39,10 +39,10 @@ Each script then builds the same input with Gradle
 libraries as Kotlin Multiplatform builds of their JVM target with their
 own settings. It rebuilds them (`--rerun-tasks`) in one warm daemon with
 `kotlinc`, in the warm Kotlin daemon, and with `kc` through
-[the init script](../README.md#use-it-in-a-gradle-build), as a process
-per task (`KC_SERVE=0`) and on the `kc -serve` processes the daemon
-keeps, and times the compile tasks in the daemon, and the whole build,
-for a table in its results file.
+[the init script](../README.md#use-it-in-a-gradle-build), on the
+`kc -serve` processes the daemon keeps, at `-j 1` and with a goroutine
+per CPU (`KC_JOBS`), and times the compile tasks in the daemon, and the
+whole build, for a table in its results file.
 `GRADLE` is the command (default `gradle`), `GRADLE_ROUNDS` the rounds
 (default 12, 5 for the generated project; at least 3) and
 `MAVEN_REPO` the repository to resolve from, for the scripts' own

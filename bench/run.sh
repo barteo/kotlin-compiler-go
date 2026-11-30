@@ -13,10 +13,10 @@
 #
 # Then it builds each project with Gradle (bench/gradle.py): with kotlinc
 # in the warm Kotlin daemon, and with kc through
-# tools/gradle/use-kc.init.gradle.kts, as a process per task and on
-# kc -serve. GRADLE: the gradle command (default gradle). GRADLE_ROUNDS:
-# rounds (default 5, at least 3). MAVEN_REPO: the Maven repository to
-# resolve from (default Maven Central).
+# tools/gradle/use-kc.init.gradle.kts, on kc -serve, at -j 1 and with a
+# goroutine per CPU. GRADLE: the gradle command (default gradle).
+# GRADLE_ROUNDS: rounds (default 5, at least 3). MAVEN_REPO: the Maven
+# repository to resolve from (default Maven Central).
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 : "${TMPDIR:=/tmp}"

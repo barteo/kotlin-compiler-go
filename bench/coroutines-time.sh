@@ -18,10 +18,10 @@
 #
 # Then it builds the same sources with Gradle (bench/gradle.py): with
 # kotlinc in the warm Kotlin daemon, and with kc through
-# tools/gradle/use-kc.init.gradle.kts, as a process per task and on
-# kc -serve. GRADLE: the gradle command (default gradle). GRADLE_ROUNDS:
-# rounds (default 12, at least 3). MAVEN_REPO: the Maven repository to
-# resolve from (default Maven Central).
+# tools/gradle/use-kc.init.gradle.kts, on kc -serve, at -j 1 and with a
+# goroutine per CPU. GRADLE: the gradle command (default gradle).
+# GRADLE_ROUNDS: rounds (default 12, at least 3). MAVEN_REPO: the Maven
+# repository to resolve from (default Maven Central).
 # COOLDOWN: seconds to idle before each run, outside the measured time (default 0).
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
