@@ -396,7 +396,11 @@ class KcAnalysis internal constructor(
         KcMissing.miss("KaSession.resolveCall(KtPropertyDelegate)", null)
     fun resolveSymbol(e: KtNameReferenceExpression): KaDeclarationSymbol? = linted.referenced(e) as? KaDeclarationSymbol
     fun resolveSymbol(e: org.jetbrains.kotlin.resolution.KtResolvable): KaSymbol? = linted.resolveSymbol(e)
-    fun resolveSymbols(e: org.jetbrains.kotlin.resolution.KtResolvable): Collection<KaSymbol> = listOfNotNull(resolveSymbol(e))
+    fun resolveSymbols(e: org.jetbrains.kotlin.resolution.KtResolvable): Collection<KaSymbol> = when (e) {
+        // A for loop's: the iterator(), hasNext() and next() it calls, as its KtForLoopInReference's.
+        is KtForExpression -> linted.loopOperators(e)
+        else -> listOfNotNull(resolveSymbol(e))
+    }
     fun resolveToSymbol(r: org.jetbrains.kotlin.idea.references.KtReference): KaSymbol? = when (r) {
         is org.jetbrains.kotlin.idea.references.KtSimpleNameReference -> linted.referenced(r.expression)
         // A call's invoke reference resolves only when the call is an
