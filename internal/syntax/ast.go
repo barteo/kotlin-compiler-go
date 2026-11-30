@@ -612,6 +612,8 @@ func (m *Modifiers) Hidden() bool {
 type FunDecl struct {
 	Modifiers
 	P Pos
+	// NameP is the position of the declaration's name, if written.
+	NameP Pos
 	// Generated is set on a declaration a compiler plugin of kc's
 	// declares, which the opt-in and deprecation checks skip.
 	Generated  bool
@@ -692,6 +694,8 @@ func SourceInline(f *types.FunSym) *FunDecl {
 type PropDecl struct {
 	Modifiers
 	P Pos
+	// NameP is the position of the declaration's name, if written.
+	NameP Pos
 	// Generated is set on a declaration a compiler plugin of kc's
 	// declares, which the opt-in and deprecation checks skip.
 	Generated  bool
@@ -775,6 +779,8 @@ type CtorParam struct {
 type ClassDecl struct {
 	Modifiers
 	P Pos
+	// NameP is the position of the declaration's name, if written.
+	NameP Pos
 	// Dangling are the annotations of modifier lists in the class's body
 	// that no member follows (see File.Dangling), and their context
 	// parameters.

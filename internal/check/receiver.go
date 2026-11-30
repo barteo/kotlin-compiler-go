@@ -840,7 +840,14 @@ func (c *Checker) mayTake(f *types.FunSym, x *syntax.Call) bool {
 // check without errors, and Invalid for the others. The call checks them
 // again.
 func (c *Checker) argTypes(x *syntax.Call) []types.Type {
-	ts := make([]types.Type, len(x.Args))
+	ts, _ := c.argErrors(x)
+	return ts
+}
+
+// argErrors is argTypes, and reports whether an argument it checked has
+// errors of its own: T::class of a T that isn't reified.
+func (c *Checker) argErrors(x *syntax.Call) (ts []types.Type, bad bool) {
+	ts = make([]types.Type, len(x.Args))
 	// The smart casts the arguments make are the call's, once it is
 	// checked: take(e as Int) on an implicit receiver isn't a useless
 	// cast, as it would be if checked with e already an Int.
@@ -866,11 +873,12 @@ func (c *Checker) argTypes(x *syntax.Call) []types.Type {
 		t := c.expr(a, noWant)
 		if len(c.errs) > n {
 			c.errs = c.errs[:n]
+			bad = true
 			continue
 		}
 		ts[i] = t
 	}
-	return ts
+	return ts, bad
 }
 
 // takeTypes reports whether one of fs may take a call's arguments of

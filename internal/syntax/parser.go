@@ -1432,7 +1432,7 @@ func (p *parser) parseFun() *FunDecl {
 		p.errorLater(p.tok().Pos, "type parameters must be placed before the name of the function")
 		tps = p.parseTypeParams()
 	}
-	fd := &FunDecl{P: pos, Name: name.Text, TypeParams: tps, Recv: recv, RecvAnnotations: recvAs, Params: p.params("function")}
+	fd := &FunDecl{P: pos, NameP: name.Pos, Name: name.Text, TypeParams: tps, Recv: recv, RecvAnnotations: recvAs, Params: p.params("function")}
 	// The return type can go on the next line, and its ':' too.
 	if p.peekPastNL() == COLON {
 		p.op()
@@ -1665,7 +1665,7 @@ func (p *parser) parseProp(m Modifiers) *PropDecl {
 	// reports its type parameters (INCORRECT_TYPE_PARAMETER_OF_PROPERTY).
 	recv, recvAs := p.receiver(false)
 	name := p.ident()
-	pd := &PropDecl{Modifiers: m, P: kw.Pos, Name: name.Text, Mutable: kw.Kind == VAR, TypeParams: tps, Recv: recv, RecvAnnotations: recvAs}
+	pd := &PropDecl{Modifiers: m, P: kw.Pos, NameP: name.Pos, Name: name.Text, Mutable: kw.Kind == VAR, TypeParams: tps, Recv: recv, RecvAnnotations: recvAs}
 	// The type can go on the next line.
 	if p.at(COLON) {
 		p.next()
@@ -1955,7 +1955,8 @@ func (p *parser) parseClass(m Modifiers) *ClassDecl {
 	default:
 		// The name can go on the next line: kotlinpoet wraps long ones.
 		p.skipNL()
-		cd.Name = p.ident().Text
+		name := p.ident()
+		cd.Name, cd.NameP = name.Text, name.Pos
 	}
 	if p.at(LT) {
 		cd.TypeParams = p.parseTypeParams()

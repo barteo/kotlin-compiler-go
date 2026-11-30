@@ -1663,12 +1663,12 @@ func (c *Checker) kclassSignatures() {
 			if d.Ret != nil || d.ExprBody == nil || d.Sym == nil || d.Generated {
 				continue
 			}
-			t, p = d.Sym.Ret, d.P
+			t, p = d.Sym.Ret, namePos(d.NameP, d.P)
 		case *syntax.PropDecl:
 			if d.Type != nil || d.Sym == nil || d.Generated {
 				continue
 			}
-			t, p = d.Sym.Type, d.P
+			t, p = d.Sym.Type, namePos(d.NameP, d.P)
 		default:
 			continue
 		}
@@ -1702,4 +1702,14 @@ func kclassErrorParams(t types.Type) []*types.TypeParamSym {
 		}
 	}
 	return ps
+}
+
+// namePos returns name, the position of a declaration's name, at which
+// kotlinc reports some of its errors, or at, the declaration's own, if
+// the name has none.
+func namePos(name, at syntax.Pos) syntax.Pos {
+	if name.Line == 0 {
+		return at
+	}
+	return name
 }

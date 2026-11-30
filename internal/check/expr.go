@@ -3961,6 +3961,13 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 					return t
 				}
 				c.errs = c.errs[:n]
+				// Errors the arguments have of their own, as T::class
+				// of a T that isn't reified, don't make the program's
+				// functions unfit, as in K2: mapOf(T::class, K::class)
+				// of a file's mapOf(a: A, b: B) is its own.
+				if ts, bad := c.argErrors(x); bad && c.takeTypes(fs, x, ts) {
+					return c.resolve(x, methodCallees(fs, nil), want, sink)
+				}
 			}
 		}
 		if v := c.topVar(name); v != nil && !(c.libraryVar(v) && len(c.kotlinFuns(name, false)) > 0) && !c.uninvokable(v, name) {

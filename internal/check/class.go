@@ -498,7 +498,7 @@ func (c *Checker) annotationSupers(cd *syntax.ClassDecl) {
 		return !found
 	})
 	if found {
-		c.errorf(cd.P, "EXTENDING_AN_ANNOTATION_CLASS_ERROR", "inheriting an annotation class is prohibited")
+		c.errorf(namePos(cd.NameP, cd.P), "EXTENDING_AN_ANNOTATION_CLASS_ERROR", "inheriting an annotation class is prohibited")
 	}
 }
 

@@ -16,6 +16,13 @@ import (
 // errors, one "line:NAME" each, sorted.
 func checkErrorNames(t *testing.T, src string) []string {
 	t.Helper()
+	return checkErrors(t, src, false)
+}
+
+// checkErrors is checkErrorNames, with each error's column too if cols
+// is set: line:col:NAME.
+func checkErrors(t *testing.T, src string, cols bool) []string {
+	t.Helper()
 	lib, err := classpath.FindStdlib()
 	if err != nil {
 		t.Skip(err)
@@ -38,7 +45,11 @@ func checkErrorNames(t *testing.T, src string) []string {
 	}
 	var got []string
 	for _, d := range ds {
-		if !d.IsWarning() {
+		switch {
+		case d.IsWarning():
+		case cols:
+			got = append(got, fmt.Sprintf("%d:%d:%s", d.Pos.Line, d.Pos.Col, d.Name))
+		default:
 			got = append(got, fmt.Sprintf("%d:%s", d.Pos.Line, d.Name))
 		}
 	}
@@ -777,11 +788,19 @@ fun <T> f5(): Any = T::class
 class Foo<T> {
     fun f() = T::class
 }
+fun <T, K> mapOf(e: T, b: K): Map<T, K> = null!!
+fun <T, K> f6() = mapOf(T::class, K::class)
+fun minOf(a: Long, b: Int): Long = a
+fun f7(): Long = minOf(1L, 2L)
 `, []string{"2:KCLASS_WITH_NULLABLE_TYPE_PARAMETER_IN_SIGNATURE", "2:TYPE_PARAMETER_AS_REIFIED", "3:TYPE_PARAMETER_AS_REIFIED",
 			"5:KCLASS_WITH_NULLABLE_TYPE_PARAMETER_IN_SIGNATURE", "5:KCLASS_WITH_NULLABLE_TYPE_PARAMETER_IN_SIGNATURE",
 			"5:TYPE_PARAMETER_AS_REIFIED", "5:TYPE_PARAMETER_AS_REIFIED",
 			"6:KCLASS_WITH_NULLABLE_TYPE_PARAMETER_IN_SIGNATURE", "6:TYPE_PARAMETER_AS_REIFIED", "7:TYPE_PARAMETER_AS_REIFIED",
-			"9:TYPE_PARAMETER_AS_REIFIED"}},
+			"9:TYPE_PARAMETER_AS_REIFIED",
+			// The file's own mapOf, not the standard library's, whose
+			// arguments, Pairs, these aren't.
+			"12:KCLASS_WITH_NULLABLE_TYPE_PARAMETER_IN_SIGNATURE", "12:KCLASS_WITH_NULLABLE_TYPE_PARAMETER_IN_SIGNATURE",
+			"12:TYPE_PARAMETER_AS_REIFIED", "12:TYPE_PARAMETER_AS_REIFIED"}},
 		{"type parameters of a property without a receiver", `
 val <T> a = 1
 val <T> List<T>.b get() = size
@@ -890,5 +909,25 @@ class T3
 				t.Errorf("got %s, want %s", strings.Join(got, " "), strings.Join(tc.want, " "))
 			}
 		})
+	}
+}
+
+// TestErrorsAtNames checks the errors kotlinc reports at a declaration's
+// name, not at its start.
+func TestErrorsAtNames(t *testing.T) {
+	src := `
+annotation class A
+abstract class B : A()
+class C : B()
+fun <T> f() = T::class
+private val <T> List<T>.p get() = T::class
+`
+	want := []string{"3:20:EXTENDING_AN_ANNOTATION_CLASS_ERROR", "3:20:FINAL_SUPERTYPE", "4:7:EXTENDING_AN_ANNOTATION_CLASS_ERROR",
+		"5:9:KCLASS_WITH_NULLABLE_TYPE_PARAMETER_IN_SIGNATURE", "5:15:TYPE_PARAMETER_AS_REIFIED",
+		"6:25:KCLASS_WITH_NULLABLE_TYPE_PARAMETER_IN_SIGNATURE", "6:35:TYPE_PARAMETER_AS_REIFIED"}
+	got := checkErrors(t, src, true)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("got %s, want %s", strings.Join(got, " "), strings.Join(want, " "))
 	}
 }
