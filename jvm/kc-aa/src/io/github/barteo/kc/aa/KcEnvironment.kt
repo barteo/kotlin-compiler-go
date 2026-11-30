@@ -72,26 +72,7 @@ internal class KcEnvironment(val key: String, config: KcModuleConfig) {
         register.invoke(project, KaSessionProvider::class.java, provider)
         register.invoke(project, KotlinModificationTrackerFactory::class.java, KcModificationTrackers)
         PsiElementFinder.EP.getPoint(project).registerExtension(kotlinClasses, disposable)
-        // The application's, which the environments of a process share, as
-        // KSP's standalone backend registers it: PluginException.createByClass
-        // needs one.
-        val app = ApplicationManager.getApplication()
-        if (app.getService(PluginProblemReporter::class.java) == null) {
-            app.javaClass.getMethod("registerService", Class::class.java, Any::class.java)
-                .invoke(app, PluginProblemReporter::class.java, KcPluginProblemReporter)
-        }
-        // What Java PSI's type inference needs and the core environment
-        // lacks. KSP checks the Java sources after a processor's error,
-        // which resolves their calls: one that takes a reference to a
-        // method with checked exceptions asks this extension point for
-        // handlers, and one whose result has wildcard arguments reads this
-        // registry key, which the IDE's Java plugin declares as true. The
-        // registry reads a key's system property before its own values.
-        if (!app.extensionArea.hasExtensionPoint(CustomExceptionHandler.KEY)) {
-            CoreApplicationEnvironment.registerApplicationExtensionPoint(CustomExceptionHandler.KEY, CustomExceptionHandler::class.java)
-        }
-        val freshVariables = "javac.fresh.variables.for.captured.wildcards.only"
-        if (System.getProperty(freshVariables) == null) System.setProperty(freshVariables, "true")
+        registerApplicationParts()
     }
 
     /** How many files [psiFile] parsed again because their text changed, and how many it reused. */
@@ -173,6 +154,36 @@ internal class KcEnvironment(val key: String, config: KcModuleConfig) {
     private companion object {
         /** A KSP run's rounds that check different sources: the first, and the ones with generated files. */
         const val KEEP_ROUNDS = 3
+
+        /**
+         * Registers what the application lacks, once: the environments of a
+         * process share it, and sessions open concurrently (a Gradle build's
+         * detekt tasks, in one class loader), so each part is looked for and
+         * registered under one lock. Two that looked at once both found it
+         * missing, and the second's registration failed ("Key ... duplicated").
+         */
+        @Synchronized
+        fun registerApplicationParts() {
+            // As KSP's standalone backend registers it: PluginException.createByClass
+            // needs one.
+            val app = ApplicationManager.getApplication()
+            if (app.getService(PluginProblemReporter::class.java) == null) {
+                app.javaClass.getMethod("registerService", Class::class.java, Any::class.java)
+                    .invoke(app, PluginProblemReporter::class.java, KcPluginProblemReporter)
+            }
+            // What Java PSI's type inference needs and the core environment
+            // lacks. KSP checks the Java sources after a processor's error,
+            // which resolves their calls: one that takes a reference to a
+            // method with checked exceptions asks this extension point for
+            // handlers, and one whose result has wildcard arguments reads this
+            // registry key, which the IDE's Java plugin declares as true. The
+            // registry reads a key's system property before its own values.
+            if (!app.extensionArea.hasExtensionPoint(CustomExceptionHandler.KEY)) {
+                CoreApplicationEnvironment.registerApplicationExtensionPoint(CustomExceptionHandler.KEY, CustomExceptionHandler::class.java)
+            }
+            val freshVariables = "javac.fresh.variables.for.captured.wildcards.only"
+            if (System.getProperty(freshVariables) == null) System.setProperty(freshVariables, "true")
+        }
     }
 }
 
