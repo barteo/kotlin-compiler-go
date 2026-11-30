@@ -16,7 +16,6 @@ import org.jetbrains.kotlin.analysis.api.symbols.*
 import org.jetbrains.kotlin.analysis.api.symbols.markers.KaDeclarationContainerSymbol
 import org.jetbrains.kotlin.analysis.api.types.KaClassType
 import org.jetbrains.kotlin.analysis.api.types.KaType
-import org.jetbrains.kotlin.diagnostics.WhenMissingCase
 import org.jetbrains.kotlin.lexer.KtTokens
 import org.jetbrains.kotlin.name.CallableId
 import org.jetbrains.kotlin.name.ClassId
@@ -147,11 +146,11 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
      * facts name a sealed class's missing subclasses only by their
      * simple names: each is Unknown.
      */
-    fun missingCases(e: KtWhenExpression): List<WhenMissingCase> {
+    fun missingCases(e: KtWhenExpression): List<org.jetbrains.kotlin.diagnostics.WhenMissingCase> {
         if (e.elseExpression != null) return emptyList()
         val w = s.fact(e)?.whenInfo ?: return KcMissing.miss("KaSession.computeMissingCases without facts", emptyList())
         if (w.exhaustive) return emptyList()
-        if (w.category.isEmpty()) return listOf(WhenMissingCase.Unknown)
+        if (w.category.isEmpty()) return listOf(org.jetbrains.kotlin.diagnostics.WhenMissingCase.Unknown)
         val enumClass = if (w.category == "enum class") {
             (e.subjectExpression?.let(::expressionType) as? KaClassType)?.classId
         } else {
@@ -159,13 +158,13 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
         }
         return w.missing.map { m ->
             when {
-                m == "null" -> WhenMissingCase.NullIsMissing
-                m == "true" && w.category == "boolean" -> WhenMissingCase.BooleanIsMissing.TrueIsMissing
-                m == "false" && w.category == "boolean" -> WhenMissingCase.BooleanIsMissing.FalseIsMissing
-                enumClass != null -> WhenMissingCase.EnumCheckIsMissing(CallableId(enumClass, Name.identifier(m)))
-                else -> WhenMissingCase.Unknown
+                m == "null" -> org.jetbrains.kotlin.diagnostics.WhenMissingCase.NullIsMissing
+                m == "true" && w.category == "boolean" -> org.jetbrains.kotlin.diagnostics.WhenMissingCase.BooleanIsMissing.TrueIsMissing
+                m == "false" && w.category == "boolean" -> org.jetbrains.kotlin.diagnostics.WhenMissingCase.BooleanIsMissing.FalseIsMissing
+                enumClass != null -> org.jetbrains.kotlin.diagnostics.WhenMissingCase.EnumCheckIsMissing(CallableId(enumClass, Name.identifier(m)))
+                else -> org.jetbrains.kotlin.diagnostics.WhenMissingCase.Unknown
             }
-        }.ifEmpty { listOf(WhenMissingCase.Unknown) }
+        }.ifEmpty { listOf(org.jetbrains.kotlin.diagnostics.WhenMissingCase.Unknown) }
     }
 
     // Types.
