@@ -386,6 +386,11 @@ func (s *Session) Update(ctx context.Context, sources []Source) (*Model, error) 
 	if !valid {
 		return nil, fmt.Errorf("ka: unsupported JVM target %q: 1.8, or 9 to 25", s.cfg.JVMTarget)
 	}
+	if s.cfg.JVMTarget == "" {
+		// No target set: 0, which checkFiles checks as kotlinc does
+		// for a session without a JVM target.
+		major = 0
+	}
 	var javaSources []Source
 	sources = slices.DeleteFunc(slices.Clone(sources), func(src Source) bool {
 		if strings.HasSuffix(src.Path, ".java") {
@@ -817,7 +822,8 @@ func panicStack() string {
 }
 
 // checkFiles checks files for class files of version major (the
-// module's JVM target, Config.JVMTarget); with withFacts, their bodies too,
+// module's JVM target, Config.JVMTarget, or 0 if it sets none: see
+// check.Options.NoJVMTarget); with withFacts, their bodies too,
 // and rec's facts recorder hears what package analysis builds its facts
 // from.
 func checkFiles(ctx context.Context, files []*syntax.File, lib *check.Library, jobs int, major uint16, only map[*syntax.File]bool, infer map[string]bool, withFacts bool) (rec *recorder, errs []*syntax.Error, err error) {
@@ -833,7 +839,7 @@ func checkFiles(ctx context.Context, files []*syntax.File, lib *check.Library, j
 			err = checkPanic{v, panicStack()}
 		}
 	}()
-	errs, err = check.CheckOptions(ctx, files, lib, jobs, rec, check.Options{Signatures: !withFacts, Only: only, Infer: infer, JVMTarget: major})
+	errs, err = check.CheckOptions(ctx, files, lib, jobs, rec, check.Options{Signatures: !withFacts, Only: only, Infer: infer, JVMTarget: major, NoJVMTarget: major == 0})
 	return rec, errs, err
 }
 

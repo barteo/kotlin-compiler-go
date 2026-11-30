@@ -11,7 +11,7 @@
 // With facts, the session is ka.OpenFacts's: its updates check the
 // sources' bodies too and their models have facts (OpKaFacts, facts.go).
 // optIn are the module's -opt-in markers, and jvmTarget its -jvm-target
-// ("" is 1.8). facts, optIn and jvmTarget were appended to the layout, so
+// ("" if it sets none: 1.8, without kotlinc's checks that need a target). facts, optIn and jvmTarget were appended to the layout, so
 // a config that ends after the friend paths is read as without facts and
 // without -opt-ins, and one that ends after the opt-ins as for 1.8.
 //

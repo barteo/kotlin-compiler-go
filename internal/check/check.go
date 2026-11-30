@@ -64,6 +64,8 @@ type Universe struct {
 	partial bool
 	// jvmTarget is Options.JVMTarget, set to 52 if it was 0.
 	jvmTarget int
+	// noJVMTarget is Options.NoJVMTarget.
+	noJVMTarget bool
 	// extraWarnings is Options.ExtraWarnings and experimentalWarnings
 	// Options.ExperimentalWarnings.
 	extraWarnings, experimentalWarnings bool
@@ -1023,6 +1025,12 @@ type Options struct {
 	// file of a higher version is an error, as kotlinc's
 	// INLINE_FROM_HIGHER_PLATFORM.
 	JVMTarget uint16
+	// NoJVMTarget says that the module sets no JVM target, as an Analysis
+	// API session whose FIR session has no FirJvmTargetProvider: the
+	// checks of kotlinc that read the target don't run. A call of an
+	// inline function of a class file of any version is not an error,
+	// and @JvmRecord needs no target of 16 or later.
+	NoJVMTarget bool
 	// Recovered says that the files are those of a program with syntax
 	// errors, as far as the parser recovered them (syntax.File.Lost): of
 	// the warnings, only those RecoveredWarning names are reported in
@@ -1268,7 +1276,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 		aliasFile: map[*types.AliasSym]*Checker{}, noJVMDefault: lib.NoJVMDefault, jvmDefaultCompat: lib.JVMDefaultCompat, parcelize: lib.Parcelize, serialization: lib.Serialization,
 		compose: lib.Compose, serialInterfaces: map[*syntax.ClassDecl]bool{}, optIns: lib.OptIns, metro: lib.MetroPlan, partial: opts.Signatures,
 		extraWarnings: opts.ExtraWarnings, experimentalWarnings: opts.ExperimentalWarnings,
-		explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, jvmTarget: max(int(opts.JVMTarget), 52)}
+		explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, jvmTarget: max(int(opts.JVMTarget), 52), noJVMTarget: opts.NoJVMTarget}
 	u.lookups, _ = rec.(LookupRecorder)
 	u.noReflection = u.ext.class("kotlin/reflect/jvm/internal/ReflectionFactoryImpl") == nil
 	checkers := make([]*Checker, len(files))

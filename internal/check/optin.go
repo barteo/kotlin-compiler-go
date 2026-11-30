@@ -2332,10 +2332,12 @@ func (w *optWalker) object(cls *types.ClassSym, p syntax.Pos) {
 // accessor of class, a class file of the class path, if its version is
 // higher than the program's JVM target, as kotlinc's
 // INLINE_FROM_HIGHER_PLATFORM: its body, which the JVM of the target may
-// not run, would be copied into the program's classes.
+// not run, would be copied into the program's classes. Without a JVM
+// target set, as kotlinc's FirJvmInlineTargetQualifiedAccessChecker, it
+// reports nothing.
 func (w *optWalker) inlineTarget(p syntax.Pos, class string) {
 	target := w.c.u.jvmTarget
-	if class == "" || w.c.u.ext.cp == nil {
+	if class == "" || w.c.u.ext.cp == nil || w.c.u.noJVMTarget {
 		return
 	}
 	data, err := w.c.u.ext.cp.Bytes(class)

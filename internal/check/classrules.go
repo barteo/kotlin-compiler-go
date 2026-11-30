@@ -56,11 +56,18 @@ func recordSuper(d *syntax.ClassDecl) *syntax.SuperType {
 
 // jvmRecordClass reports whether class d, whose annotations are resolved,
 // is compiled as a record: a data class annotated @JvmRecord, for a JVM
-// target that has records. Those jvmRecord rejects are compiled as
-// records as well, for the errors about their members.
+// target that has records, or none set. Those jvmRecord rejects are
+// compiled as records as well, for the errors about their members.
 func (c *Checker) jvmRecordClass(d *syntax.ClassDecl) bool {
-	return d.Data && !d.Object && c.u.jvmTarget >= 60 &&
+	return d.Data && !d.Object && c.recordTarget() &&
 		slices.ContainsFunc(d.Sym.Annotations, func(a *types.ClassSym) bool { return a.Name == "kotlin/jvm/JvmRecord" })
+}
+
+// recordTarget reports whether the JVM target has records, 16 or later,
+// or is not set: kotlinc's FirJvmRecordChecker checks the target only if
+// the session has one.
+func (c *Checker) recordTarget() bool {
+	return c.u.noJVMTarget || c.u.jvmTarget >= 60
 }
 
 // isRecord reports whether class cls is a record: one that extends
@@ -73,11 +80,11 @@ func isRecord(cls *types.ClassSym) bool {
 // FirJvmRecordChecker does: a record is a final data class, neither local
 // nor inner, whose constructor's parameters, at least one, all vals and
 // only the last a vararg, are its only fields, for a JVM target of 16 or
-// later. As kotlinc, it reports the first of these errors, and then the
-// others about the class's members.
+// later, if one is set. As kotlinc, it reports the first of these errors,
+// and then the others about the class's members.
 func (c *Checker) jvmRecord(d *syntax.ClassDecl, a *syntax.Annotation) {
 	switch {
-	case c.u.jvmTarget < 60:
+	case !c.recordTarget():
 		// At the start of the declaration, its annotations', as
 		// kotlinc.
 		p := a.P

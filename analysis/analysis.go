@@ -60,7 +60,9 @@ type Config struct {
 	OptIns []string
 	// JVMTarget is the JVM version the module's class files are for, as
 	// kotlinc's -jvm-target ("1.8" if empty). Library.Analyze reports a
-	// call of an inline function built for a higher one.
+	// call of an inline function built for a higher one. A ka session
+	// with none checks the module as an Analysis API session whose module
+	// sets no target (check.Options.NoJVMTarget).
 	JVMTarget string
 }
 
