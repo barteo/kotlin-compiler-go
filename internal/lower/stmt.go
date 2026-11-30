@@ -144,8 +144,9 @@ func (l *lowerer) placeholderVar(n psi.NodeRef) *syntax.VarStmt {
 // or a single statement.
 func (l *lowerer) body(n psi.NodeRef) *syntax.Block {
 	c := first(n)
-	if !c.Valid() {
-		// while (f());: the body is empty, at the semicolon.
+	if !c.Valid() || c.NumericKind() == psi.KindSEMICOLON {
+		// while (f());: the body is empty, at the semicolon. So is a
+		// then branch of if (c) ; else x, which keeps the semicolon.
 		return record(l, &syntax.Block{P: l.pos(n)}, n)
 	}
 	return l.bodyOf(c)
