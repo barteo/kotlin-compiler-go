@@ -1371,6 +1371,14 @@ func (b *builder) callExpr(x *syntax.Call, el ElementID, f *Fact) {
 			f.Call.Substituted = substituted(cls, x.Sym)
 		}
 	}
+	// An inner class's constructor called by its name, C() in its outer
+	// class, is dispatched on the outer class's instance this is, as
+	// kotlinc resolves it: the implicit receiver of the class around the
+	// call that is (or extends) C's outer class.
+	if f.Call != nil && x.Ctor != nil && x.Ctor.Inner && x.Ctor.Outer != nil {
+		f.Call.ImplicitReceiver = b.implicitReceiver(x.Fun, x.Ctor.Outer, el)
+		f.ImplicitReceiver = copyID(f.Call.ImplicitReceiver)
+	}
 	if f.Call != nil && x.Sym != nil && x.Sym.Decl == nil && strings.HasPrefix(f.Call.Name, "kotlin.") {
 		f.Builtin = f.Call.Name
 	}
