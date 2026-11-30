@@ -61,8 +61,8 @@ tests/resolve/newLineLambda.kt	newLineLambda.kt:114	RETURN_TYPE_MISMATCH	missing
 tests/resolve/priority/samConstructorVsFunction.kt	test1.kt:11	ARGUMENT_TYPE_MISMATCH	nearby
 tests/suspendConversion/suspendAnonymousAsNonSuspend.kt	suspendAnonymousAsNonSuspend.kt:7	CANNOT_INFER_PARAMETER_TYPE	missing-check
 tests/syntheticExtensions/javaProperties/OverrideGetterOnly.kt	KotlinFile.kt:6	ASSIGNMENT_TYPE_MISMATCH	nearby
-tests/typealias/innerTypeAliasAsType.kt	innerTypeAliasAsType.kt:30	WRONG_NUMBER_OF_TYPE_ARGUMENTS	nearby
-tests/typealias/innerTypeAliasAsType.kt	innerTypeAliasAsType.kt:33	WRONG_NUMBER_OF_TYPE_ARGUMENTS	nearby
+tests/typealias/innerTypeAliasAsType.kt	innerTypeAliasAsType.kt:30	WRONG_NUMBER_OF_TYPE_ARGUMENTS	missing-check
+tests/typealias/innerTypeAliasAsType.kt	innerTypeAliasAsType.kt:33	WRONG_NUMBER_OF_TYPE_ARGUMENTS	missing-check
 tests/when/guard/typeCheckerBehaves.kt	typeCheckerBehaves.kt:33	NO_ELSE_IN_WHEN	nearby
 testsWithStdLib/annotations/annotationAllRepeatable.kt	annotationAllRepeatable.kt:31	REPEATED_ANNOTATION	nearby
 testsWithStdLib/kt9078.kt	kt9078.kt:7	UNRESOLVED_REFERENCE	missing-check

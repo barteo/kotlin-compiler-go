@@ -1553,6 +1553,14 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 		c.recordAlias(ref, a)
 		c.aliasRepeatedAnnotations(ref, a)
 		t := c.expandAlias(a, ref)
+		if innerAlias(a) && a.Outer != nil && t.K != types.Invalid {
+			// An inner typealias, in the code of its class or a subclass,
+			// of the class's type arguments there: CT of Base<T>'s
+			// typealias CT = Cell<T> in a Derived : Base<Int>.
+			if k := c.enclosingSubclass(a.Outer); k != nil {
+				t = c.memberSubst(k.This(), a.Outer).Apply(t)
+			}
+		}
 		if !c.noBoundChecks {
 			c.arrayNothingRef(ref, t)
 		}

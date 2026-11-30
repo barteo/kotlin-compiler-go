@@ -164,6 +164,19 @@ abstract class C {
 }
 class X : C(), I
 `, []string{"10:ABSTRACT_CLASS_MEMBER_NOT_IMPLEMENTED", "10:ABSTRACT_MEMBER_NOT_IMPLEMENTED"}},
+		{"inner typealiases, an error, used with their class's arguments", `
+class Cell<T>(val x: T)
+open class C<T> {
+    inner class D
+    inner typealias DA = D
+    inner typealias CT = Cell<T>
+}
+class Derived : C<Int>() {
+    val a: CT = Cell(42)
+}
+fun test1(x: C<Int>.DA) = x
+val b: C<String>.CT = Cell("")
+`, []string{"5:WRONG_MODIFIER_TARGET", "6:WRONG_MODIFIER_TARGET"}},
 		{"supertype initialized in interface", `
 interface A
 open class C

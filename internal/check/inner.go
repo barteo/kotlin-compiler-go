@@ -249,11 +249,39 @@ func (c *Checker) typeParamInScope(p *types.TypeParamSym) bool {
 	return false
 }
 
+// outerAliasType resolves type ref to inner typealias a of a class, of
+// that class's type arguments written before it: C<Int>.DA for a
+// typealias DA = D in a C<T>, which K2 resolves with the class's
+// arguments, though it reports the inner typealias.
+func (c *Checker) outerAliasType(a *types.AliasSym, ref *syntax.TypeRef) types.Type {
+	outer := c.resolveType(ref.Outer)
+	if outer.K == types.Invalid {
+		return outer
+	}
+	r := *ref
+	r.Outer = nil
+	t := c.expandAlias(a, &r)
+	if t.K == types.Invalid {
+		return t
+	}
+	return c.memberSubst(outer, a.Outer).Apply(t)
+}
+
+// innerAlias reports whether a is a typealias of the program declared
+// inner, which is an error.
+func innerAlias(a *types.AliasSym) bool {
+	d, ok := a.Decl.(*syntax.TypeAliasDecl)
+	return ok && d.Inner
+}
+
 // innerType resolves a type of an inner class of a generic class: its own
 // type arguments, then the outer class's, of the type written before it,
 // Outer<A>.Inner<B>, or in the outer class's code, its own type
 // parameters.
 func (c *Checker) innerType(ref *syntax.TypeRef) types.Type {
+	if a := c.lookupAlias(ref.Name); a != nil && a.Outer != nil && ref.Outer != nil && innerAlias(a) {
+		return c.outerAliasType(a, ref)
+	}
 	cls := c.lookupClass(ref.Name)
 	if cls == nil {
 		if !c.enumEntryType(ref) {

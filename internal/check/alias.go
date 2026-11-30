@@ -70,6 +70,12 @@ func (c *Checker) resolveAlias(a *types.AliasSym) {
 	c.u.aliasStack = append(c.u.aliasStack, a)
 	savedParams, savedCls, savedChecks := c.tparams, c.lookupCls, c.noBoundChecks
 	c.tparams, c.lookupCls, c.noBoundChecks = a.TypeParams, a.Outer, true
+	if d.Inner && a.Outer != nil {
+		// An inner typealias, an error, sees its class's type parameters,
+		// as in K2: typealias TSDA = C<T>.D in a C<T> (see
+		// outerAliasType).
+		c.tparams = slices.Concat(a.TypeParams, a.Outer.TypeParams)
+	}
 	t := c.resolveType(d.Type)
 	c.tparams, c.lookupCls, c.noBoundChecks = savedParams, savedCls, savedChecks
 	c.u.aliasStack = c.u.aliasStack[:len(c.u.aliasStack)-1]
