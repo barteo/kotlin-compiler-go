@@ -470,11 +470,16 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
     private fun resolveReference(e: KtSimpleNameExpression): KaSymbol? {
         (e.parent as? KtThisExpression)?.takeIf { it.instanceReference == e }?.let { thisTarget(it)?.let { t -> return t } }
         val f = s.fact(e) ?: return typeName(e) ?: annotationArgument(e)
-        f.call?.let { c ->
-            // A constructor call's callee names the constructor; a call's, the function.
-            if (!c.valueInvocation) return s.callableSymbol(c, s.sym(f.symbol))
-        }
         val sym = s.sym(f.symbol)
+        f.call?.let { c ->
+            // A read of a property that calls its getter, passing context
+            // arguments, names the property, not the getter.
+            if (sym?.kind == KcFSym.PROPERTY && f.accessors.any { it.name == c.name }) {
+                return s.propertySymbol(sym, f.accessors.firstOrNull())
+            }
+            // A constructor call's callee names the constructor; a call's, the function.
+            if (!c.valueInvocation) return s.callableSymbol(c, sym)
+        }
         if (sym == null) {
             f.accessors.firstOrNull()?.let { return s.propertySymbol(null, it) }
             return null
