@@ -19,6 +19,7 @@ import org.jetbrains.kotlin.analysis.api.types.KaType
 import org.jetbrains.kotlin.lexer.KtTokens
 import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.FqName
+import org.jetbrains.kotlin.name.Name
 import org.jetbrains.kotlin.psi.*
 import org.jetbrains.kotlin.resolution.KtResolvable
 import org.jetbrains.kotlin.types.Variance
@@ -514,7 +515,7 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
 
     private fun resolveReference(e: KtSimpleNameExpression): KaSymbol? {
         (e.parent as? KtThisExpression)?.takeIf { it.instanceReference == e }?.let { thisTarget(it)?.let { t -> return t } }
-        val f = s.fact(e) ?: return refTarget(e) ?: typeName(e) ?: annotationArgument(e)
+        val f = s.fact(e) ?: return refTarget(e) ?: typeName(e) ?: annotationArgument(e) ?: qualifierName(e)
         val sym = s.sym(f.symbol)
         f.call?.let { c ->
             // A read of a property that calls its getter, passing context
@@ -529,7 +530,7 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
         }
         if (sym == null) {
             f.accessors.firstOrNull()?.let { return s.propertySymbol(null, it) }
-            return null
+            return qualifierName(e)
         }
         if (sym.kind == KcFSym.PROPERTY) return s.propertySymbol(sym, f.accessors.firstOrNull(), e)
         return s.symbol(sym)
@@ -621,6 +622,65 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
         val classId = runCatching { ClassId.fromString(id) }.getOrNull() ?: return null
         importedAlias(e.containingKtFile, e.getReferencedName(), classId)?.let { return it }
         return round.classes[classId] ?: round.libraryClass(classId)
+    }
+
+    /**
+     * What a name of a qualified expression's dotted prefix that the facts
+     * have nothing on refers to, as kotlinc resolves it: the class or the
+     * package the prefix up to it spells. A.Companion.foo()'s A, which kc
+     * resolves with Companion, is the class Companion is nested in;
+     * kotlin.collections.List::class's kotlin and collections are
+     * packages, its List the class.
+     */
+    private fun qualifierName(e: KtSimpleNameExpression): KaSymbol? {
+        if (e !is KtNameReferenceExpression) return null
+        val parent = e.parent as? KtDotQualifiedExpression
+        val names = when {
+            parent == null -> listOf(e.getReferencedName())
+            parent.selectorExpression == e -> dottedNames(parent) ?: return null
+            parent.receiverExpression == e -> listOf(e.getReferencedName())
+            else -> return null
+        }
+        if (names.size > 1) {
+            namedClassLike(names)?.let { return it }
+            // A class nested in the class the receiver names.
+            val receiver = (parent?.receiverExpression as? KtNameReferenceExpression ?: (parent?.receiverExpression as? KtDotQualifiedExpression)?.selectorExpression as? KtNameReferenceExpression)
+                ?.let { resolveReference(it) as? KaClassLikeSymbol }
+            receiver?.classId?.createNestedClassId(e.getReferencedNameAsName())?.let { id -> (round.classes[id] ?: round.libraryClass(id))?.let { return it } }
+        }
+        if (names.size == 1) {
+            // The class the next name is nested in, if the facts name a class
+            // with it (A.Companion's Companion): not this fallback, which would
+            // ask for this name again.
+            val next = (parent?.takeIf { it.receiverExpression == e }?.selectorExpression as? KtSimpleNameExpression)
+                ?.let { s.fact(it) }?.let { s.sym(it.symbol) }?.takeIf { it.kind == KcFSym.CLASS }
+                ?.let { s.symbol(it) as? KaClassLikeSymbol }
+            (next?.let(::containingDeclaration) as? KaClassLikeSymbol)?.takeIf { it.name == e.getReferencedNameAsName() }?.let { return it }
+            simpleClassName(e.containingKtFile, e.getReferencedName())?.let { return it }
+        }
+        val fq = FqName.fromSegments(names)
+        return if (round.packageExists(fq)) round.packageSymbol(fq) else null
+    }
+
+    /** The names of a dotted chain of simple names, a.b.C, or null if it has another part. */
+    private fun dottedNames(x: KtExpression): List<String>? = when (x) {
+        is KtNameReferenceExpression -> listOf(x.getReferencedName())
+        is KtDotQualifiedExpression -> {
+            val selector = x.selectorExpression as? KtNameReferenceExpression
+            selector?.let { dottedNames(x.receiverExpression)?.plus(it.getReferencedName()) }
+        }
+        else -> null
+    }
+
+    /** The class a simple [name] names in [file]: one an explicit import names, or one of the file's package. */
+    private fun simpleClassName(file: KtFile, name: String): KaSymbol? {
+        for (d in file.importDirectives) {
+            if (d.isAllUnder || d.importedName?.asString() != name) continue
+            val fq = d.importedFqName ?: continue
+            namedClassLike(fq.pathSegments().map { it.asString() })?.let { return it }
+        }
+        val id = ClassId(file.packageFqName, Name.identifier(name))
+        return round.classes[id] ?: round.typeAlias(id)
     }
 
     /** The typealias an explicit import names [name] that expands to class [classId], as kotlin.concurrent.Volatile to kotlin.jvm.Volatile. */
