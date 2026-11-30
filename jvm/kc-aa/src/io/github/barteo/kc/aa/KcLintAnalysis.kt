@@ -241,12 +241,18 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
         return out.asSequence()
     }
 
+    /** The type of anonymous object [c], whose class id is local, as FIR's. */
+    private fun anonymousType(c: KaClassSymbol): KaType {
+        val pkg = (c.psi?.containingFile as? KtFile)?.packageFqName ?: FqName.ROOT
+        return KcClassType(round, ClassId(pkg, FqName("<anonymous>"), true), local = c)
+    }
+
     fun defaultType(c: KaClassifierSymbol): KaType = when (c) {
         is KaClassSymbol -> c.classId?.let { id ->
             KcClassType(round, id, c.typeParameters.map { p ->
                 KcTypeArgument(KcTypeParameterType(round, p.name, p, false), Variance.INVARIANT, round.token)
             })
-        } ?: KcErrorType(round, "anonymous")
+        } ?: anonymousType(c)
         is KaTypeParameterSymbol -> KcTypeParameterType(round, c.name, c, false)
         // A typealias's is the type it expands to, written as the alias,
         // as FIR's: kotlinx.coroutines.CancellationException is
