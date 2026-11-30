@@ -833,6 +833,13 @@ func TestWarningsContextualShadowing(t *testing.T) {
 	checkReference(t, "testdata/ctxshadow.kt", Options{Warnings: true})
 }
 
+// TestWarningsContextSafeRead checks that a safe call reading a property
+// with context parameters is nullable: (s as? C)?.memberScope?.names
+// needs its second safe call, as kotlinc sees it.
+func TestWarningsContextSafeRead(t *testing.T) {
+	checkReference(t, "testdata/ctxsaferead.kt", Options{Warnings: true})
+}
+
 // TestWarningsRedundantVisibility checks REDUNDANT_VISIBILITY_MODIFIER,
 // with -Wextra, against kotlinc's warnings of testdata/visibility.kt.
 func TestWarningsRedundantVisibility(t *testing.T) {

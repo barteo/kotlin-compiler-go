@@ -844,6 +844,11 @@ func (c *Checker) contextRead(x syntax.Expr, t, want types.Type) types.Type {
 	t = c.resolve(call, cands, want, nil)
 	call.SetType(t)
 	setAccess(x, call)
+	if m != nil && m.Safe && t.K != types.Invalid {
+		// x?.p is null where x is: (s as? ClassSym)?.memberScope of a
+		// context(_: Session) val ClassSym.memberScope: Scope.
+		t = t.Nullable()
+	}
 	return t
 }
 
