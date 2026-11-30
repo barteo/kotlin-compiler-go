@@ -50,3 +50,12 @@ fun leftValue(): String {
     invoker { return 2 } // ERROR type mismatch: inferred type is Int but String was expected
     return ""
 }
+
+class Other
+class HasExt
+val HasExt.flag get() = 4
+
+fun calledProps(s: String, o: Other) {
+    s.length() // ERROR expression 'length' of type Int cannot be invoked as a function
+    o.flag() // ERROR expression 'flag' of type Int cannot be invoked as a function
+}

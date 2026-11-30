@@ -4562,6 +4562,41 @@ func (c *Checker) extPropInvokedType(fn *syntax.Member, rt types.Type, cls *type
 	return pt, ok && c.invokableWith(pt, x)
 }
 
+// propertyCalled reports call x of fn, on a receiver of type rt, that no
+// function of the name takes, as FUNCTION_EXPECTED, as K2 does, if a
+// property of the name, whose value can't be invoked, is there instead:
+// s.length(). If wrongRecv, one of another receiver will do, which K2
+// finds all the same: t.isInterface() of a val MyClass.isInterface. It
+// reports whether it reported so, and checks the call's arguments.
+func (c *Checker) propertyCalled(x *syntax.Call, fn *syntax.Member, rt types.Type, wrongRecv bool) bool {
+	var pt types.Type
+	if wrongRecv {
+		gs := c.wrongRecvProps(fn.Name)
+		if len(gs) == 0 {
+			return false
+		}
+		for _, g := range gs {
+			if len(g.TypeParams) > 0 || c.invokable(g.Ret) {
+				return false
+			}
+		}
+		pt = gs[0].Ret
+	} else {
+		probe := &syntax.Member{X: checked(fn.X, rt), Name: fn.Name}
+		probe.P = fn.P
+		n := len(c.errs)
+		pt = c.member(probe)
+		found := len(c.errs) == n
+		c.errs = c.errs[:n]
+		if !found || pt.K == types.Invalid || c.invokable(pt) {
+			return false
+		}
+	}
+	c.errorf(fn.P, "FUNCTION_EXPECTED", "expression '%s' of type %s cannot be invoked as a function", fn.Name, pt)
+	c.args(x, nil)
+	return true
+}
+
 // uninvokable reports whether top-level property v, named name, can't be
 // invoked while a class or function of the name can be called: in Kotlin
 // such a property isn't a candidate, so val Border = 1.dp doesn't hide
@@ -5207,9 +5242,15 @@ func (c *Checker) builtinMember(x *syntax.Call, fn *syntax.Member, rt types.Type
 			c.args(x, nil)
 			return t
 		}
+		if c.propertyCalled(x, fn, rt, false) {
+			return types.InvalidType
+		}
 		if c.wrongReceiver(fn.P, fn.Name, false) {
 			c.args(x, nil)
 			return c.wrongRecvRet
+		}
+		if c.propertyCalled(x, fn, rt, true) {
+			return types.InvalidType
 		}
 		c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 		c.args(x, nil)

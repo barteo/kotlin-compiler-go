@@ -3939,9 +3939,15 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 			// One of a Java source class the code can't see.
 			c.errorf(fn.P, "INVISIBLE_REFERENCE", "cannot access '%s': it is invisible in '%s'", fn.Name, cls.DisplayName())
 		} else if !c.unseenMember(fn.P, cls, "fun", fn.Name) {
+			if c.propertyCalled(x, fn, rt, false) {
+				return types.InvalidType
+			}
 			if c.wrongReceiver(fn.P, fn.Name, false) {
 				c.args(x, nil)
 				return c.wrongRecvRet
+			}
+			if c.propertyCalled(x, fn, rt, true) {
+				return types.InvalidType
 			}
 			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 		}
