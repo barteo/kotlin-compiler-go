@@ -1522,16 +1522,17 @@ func (c *Checker) checkInheritance(d *syntax.ClassDecl) {
 		p        *types.VarSym
 		override bool
 		pos      syntax.Pos
+		generic  bool // val <T> x: no override of a property without type parameters
 	}
 	var props []ownProp
 	for _, cp := range d.CtorParams {
 		if cp.PropSym != nil { // not an annotation class's parameter
-			props = append(props, ownProp{cp.PropSym, cp.Override, cp.P})
+			props = append(props, ownProp{cp.PropSym, cp.Override, cp.P, false})
 		}
 	}
 	for _, m := range d.Members {
 		if pd, ok := m.(*syntax.PropDecl); ok && pd.Recv == nil {
-			props = append(props, ownProp{pd.Sym, pd.Override, pd.P})
+			props = append(props, ownProp{pd.Sym, pd.Override, pd.P, len(pd.TypeParams) > 0})
 		}
 	}
 	for _, op := range props {
@@ -1541,6 +1542,20 @@ func (c *Checker) checkInheritance(d *syntax.ClassDecl) {
 			continue // only a field: it hides and overrides nothing
 		}
 		over := c.overriddenProps(cls, p)
+		if op.generic && len(over) > 0 {
+			// As in K2, a property with type parameters of its own
+			// overrides none of the supertypes' properties of its name,
+			// but clashes with them.
+			if op.override {
+				c.errorf(op.pos, "NOTHING_TO_OVERRIDE", "'%s' overrides nothing", p.Name)
+			}
+			kw := "val"
+			if p.Mutable {
+				kw = "var"
+			}
+			c.errorf(op.pos, "CONFLICTING_OVERLOADS", "conflicting overloads: %s %s", kw, p.Name)
+			continue
+		}
 		switch {
 		case len(over) == 0 && op.override && !c.errorSupers[d]:
 			c.errorf(op.pos, "NOTHING_TO_OVERRIDE", "'%s' overrides nothing", p.Name)

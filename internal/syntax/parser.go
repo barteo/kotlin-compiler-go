@@ -1661,10 +1661,9 @@ func (p *parser) parseProp(m Modifiers) *PropDecl {
 	case p.at(LPAREN) && p.receiverDot(false) < 0: // not a receiver: val (Int.() -> T).x
 		p.failAt(p.tok().Pos, "Destructuring declarations are only allowed for local variables/values")
 	}
+	// val <T> x without a receiver is kept, as by kotlinc, whose checker
+	// reports its type parameters (INCORRECT_TYPE_PARAMETER_OF_PROPERTY).
 	recv, recvAs := p.receiver(false)
-	if tps != nil && recv == nil && m.Contexts == nil {
-		p.failAt(kw.Pos, "type parameters of a property must be used in its receiver type")
-	}
 	name := p.ident()
 	pd := &PropDecl{Modifiers: m, P: kw.Pos, Name: name.Text, Mutable: kw.Kind == VAR, TypeParams: tps, Recv: recv, RecvAnnotations: recvAs}
 	// The type can go on the next line.

@@ -276,9 +276,6 @@ func (l *lowerer) prop(n psi.NodeRef, m syntax.Modifiers) *syntax.PropDecl {
 		case psi.KindIDENTIFIER:
 			seenName = true
 			pd.Name = ident(c)
-			if pd.TypeParams != nil && pd.Recv == nil && m.Contexts == nil {
-				l.failAt(pd.P, "type parameters of a property must be used in its receiver type")
-			}
 		case psi.KindCOLON:
 			seenColon = true
 		case psi.KindTYPE_CONSTRAINT_LIST:

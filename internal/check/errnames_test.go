@@ -782,6 +782,20 @@ class Foo<T> {
 			"5:TYPE_PARAMETER_AS_REIFIED", "5:TYPE_PARAMETER_AS_REIFIED",
 			"6:KCLASS_WITH_NULLABLE_TYPE_PARAMETER_IN_SIGNATURE", "6:TYPE_PARAMETER_AS_REIFIED", "7:TYPE_PARAMETER_AS_REIFIED",
 			"9:TYPE_PARAMETER_AS_REIFIED"}},
+		{"type parameters of a property without a receiver", `
+val <T> a = 1
+val <T> List<T>.b get() = size
+open class A {
+    open val p: Int = 1
+}
+class B : A() {
+    override val <T> p: Int = 2
+}
+var <T> c: Int
+    get() = 1
+    set(v) {}
+`, []string{"2:INCORRECT_TYPE_PARAMETER_OF_PROPERTY", "8:NOTHING_TO_OVERRIDE", "8:CONFLICTING_OVERLOADS",
+			"8:INCORRECT_TYPE_PARAMETER_OF_PROPERTY", "10:INCORRECT_TYPE_PARAMETER_OF_PROPERTY"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)
