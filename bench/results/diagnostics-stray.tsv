@@ -198,9 +198,6 @@ tests/mappingWithEmptyParameter.kt	rejects invalid	mappingWithEmptyParameter.kt:
 tests/mappingWithEmptyParameter.kt	rejects invalid	mappingWithEmptyParameter.kt:26	UNRESOLVED_REFERENCE	unresolved reference: contextualFunctionalType
 tests/modifiers/inlineValueClass.kt	rejects invalid	inlineValueClass.kt:5	JVM_INLINE_WITHOUT_VALUE_CLASS	'@JvmInline' annotation is applicable only to value classes
 tests/modifiers/inlineValueClass.kt	rejects invalid	inlineValueClass.kt:8	JVM_INLINE_WITHOUT_VALUE_CLASS	'@JvmInline' annotation is applicable only to value classes
-tests/modifiers/operatorInfix/MemberFunctions.kt	rejects invalid	MemberFunctions.kt:28	INFIX_MODIFIER_REQUIRED	'infix' modifier is required on 'minus'
-tests/modifiers/operatorInfix/MemberFunctions.kt	rejects invalid	MemberFunctions.kt:39	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Int but String was expected
-tests/modifiers/operatorInfix/MemberFunctions.kt	rejects invalid	MemberFunctions.kt:39	INFIX_MODIFIER_REQUIRED	'infix' modifier is required on 'minus'
 tests/multimodule/FluctuatingTypeInference.kt	rejects invalid	foo.kt:10	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Any but Base was expected
 tests/nestedTypeAliases/companion.kt	rejects invalid	companion.kt:42	UNRESOLVED_REFERENCE	unresolved reference: NestedCompanionTA
 tests/nestedTypeAliases/innerRHSInGeneric.kt	rejects invalid	innerRHSInGeneric.kt:62	UNRESOLVED_REFERENCE	unresolved reference: InnerGenericTA2

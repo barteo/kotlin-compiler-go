@@ -3894,6 +3894,11 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 			ms = slices.DeleteFunc(ms, func(f *types.FunSym) bool { return !f.Operator })
 		}
 	}
+	if x.Infix && slices.ContainsFunc(ms, func(f *types.FunSym) bool { return !f.Infix }) && slices.ContainsFunc(c.extCalleesFor(fn.Name, rt, x), func(cl callee) bool { return cl.f.Infix && c.mayTake(cl.f, x) }) {
+		// So does an infix one over a member that isn't infix: a minus b
+		// for a member minus and an infix extension.
+		ms = slices.DeleteFunc(slices.Clone(ms), func(f *types.FunSym) bool { return !f.Infix })
+	}
 	if len(ms) == 0 && fn.Name == "get" && c.isCharSequence(cls) {
 		ms = []*types.FunSym{c.charSequenceGet()} // s[i]: charAt(i)
 	}

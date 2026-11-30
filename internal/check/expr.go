@@ -4443,19 +4443,27 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 		}
 		if x.Sym != nil {
 			x.Builtin = x.Sym.Builtin
+			none := false
 			if x.Infix && !x.Sym.Infix || x.Operator && !x.Sym.Operator {
-				if c.noneApplicable(x, fn, rt) {
+				if none = c.noneApplicable(x, fn, rt); none {
 					// As K2, none of several candidates the call may be
 					// is applicable: its type is an error, which a
 					// lambda's result can't infer a type with.
 					t = types.InvalidType
+					p := x.P
+					if x.Infix {
+						p = fn.P
+					}
+					c.errorf(p, "NONE_APPLICABLE", "none of the candidates for '%s' is applicable", fn.Name)
 				}
 			}
-			if x.Infix && !x.Sym.Infix {
+			if x.Infix && !x.Sym.Infix && !none {
 				c.errorf(fn.P, "INFIX_MODIFIER_REQUIRED", "'infix' modifier is required on '%s'", fn.Name)
 			}
 			if x.Operator && !x.Sym.Operator {
-				c.errorf(x.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s'", fn.Name)
+				if !none {
+					c.errorf(x.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s'", fn.Name)
+				}
 			} else if x.Operator && renamedOperator(x.Sym, fn.Name) {
 				c.errorf(x.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s': operator '%s' is imported as '%s'", fn.Name, x.Sym.Name, fn.Name)
 			}
@@ -4477,16 +4485,26 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 	return c.invoke(x, want, sink)
 }
 
-// noneApplicable reports whether infix or operator call x of a local
-// extension lacking the modifier has a top-level extension of the name
-// that may take it too. K2 then reports that none of them is applicable,
-// rather than resolving x to the local one.
+// noneApplicable reports whether infix or operator call x, of x.Sym that
+// lacks the modifier, has another candidate that lacks it too and may
+// take it: a member or an extension of the name, in any scope. As in K2,
+// whose candidates without the modifier are inapplicable, none of them
+// is then applicable: a div b for a member div and an extension div, or
+// a local extension and a top-level one, neither of them infix.
 func (c *Checker) noneApplicable(x *syntax.Call, fn *syntax.Member, rt types.Type) bool {
-	if _, local := x.Sym.Decl.(*syntax.LocalFun); !local || !x.Sym.Ext {
-		return false
+	lacks := func(f *types.FunSym) bool {
+		return f != x.Sym && (x.Infix && !f.Infix || x.Operator && !f.Operator) && c.mayTake(f, x)
 	}
-	return slices.ContainsFunc(slices.Concat(c.funsOf(c.pkg, fn.Name), c.userFuns[fn.Name]), func(f *types.FunSym) bool {
-		return f.Ext && f != x.Sym && c.recvFits(rt, f.Recv) && c.mayTake(f, x)
+	if cls := c.classOf(rt); cls != nil && !types.MayBeNull(rt) && slices.ContainsFunc(c.accessible(cls, c.javaMethods(cls, fn.Name)), lacks) {
+		return true
+	}
+	if slices.ContainsFunc(c.extCalleesFor(fn.Name, rt, x), func(cl callee) bool { return lacks(cl.f) }) {
+		return true
+	}
+	// A local extension's: the top-level ones, which it hides.
+	_, local := x.Sym.Decl.(*syntax.LocalFun)
+	return local && x.Sym.Ext && slices.ContainsFunc(slices.Concat(c.funsOf(c.pkg, fn.Name), c.userFuns[fn.Name]), func(f *types.FunSym) bool {
+		return f.Ext && c.recvFits(rt, f.Recv) && lacks(f)
 	})
 }
 

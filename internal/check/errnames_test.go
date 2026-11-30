@@ -104,6 +104,22 @@ fun test(inv: A<Int>, array: Array<Array<out Int>>, i3: Inv<Inv<out Int>>) {
 }
 `, []string{"9:CANNOT_INFER_PARAMETER_TYPE", "9:ARGUMENT_TYPE_MISMATCH", "10:ARGUMENT_TYPE_MISMATCH", "11:ARGUMENT_TYPE_MISMATCH",
 			"12:CANNOT_INFER_PARAMETER_TYPE", "12:ARGUMENT_TYPE_MISMATCH", "13:ARGUMENT_TYPE_MISMATCH", "14:ARGUMENT_TYPE_MISMATCH"}},
+		{"infix and operator calls of candidates without the modifier", `
+class Example {
+    fun minus(other: Example) = 0
+    fun div(other: Example) = 0
+}
+operator infix fun Example.minus(other: Example) = ""
+fun Example.div(other: Example) = ""
+fun Example.rem(other: Example) = ""
+fun consumeString(s: String) {}
+fun a(a: Example, b: Example) {
+    consumeString(a minus b)
+    a / b
+    a div b
+    a rem b
+}
+`, []string{"12:NONE_APPLICABLE", "13:NONE_APPLICABLE", "14:INFIX_MODIFIER_REQUIRED"}},
 		{"supertype initialized in interface", `
 interface A
 open class C
