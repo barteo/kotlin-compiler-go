@@ -28,3 +28,17 @@ object O : Takes {} // ERROR no value passed for parameter 'y'
 class D : Defaults {} // ERROR this type has a constructor, and thus must be initialized here
 class F : Closed {} // ERROR this type has a constructor, and thus must be initialized here
 class G(b: Base) : Base by b {} // ERROR this type has a constructor, and thus must be initialized here
+
+open class Props {
+    open var assigned: Int // ERROR property must be initialized, be final, or be abstract
+    open var assignedGet: Int get() = field // ERROR property must be initialized or be final
+    var unassignedGet: Int get() = field // ERROR property must be initialized
+    open var unassigned: Int // ERROR property must be initialized or be abstract
+    var fine: Int
+
+    init {
+        assigned = 1
+        assignedGet = 1
+        fine = 1
+    }
+}

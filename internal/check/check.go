@@ -434,6 +434,10 @@ type Checker struct {
 	// mustInit are the properties reported as needing an initializer
 	// (see initReported).
 	mustInit map[*types.VarSym]bool
+	// openDeferred are the open properties with a field and no
+	// initializer of classes, which need one even where the constructors
+	// assign them (see classAssignment).
+	openDeferred map[*types.VarSym]bool
 	// tailIfs are ifs without else that end a branch of the if a lambda
 	// ends with: statements, not values (see markTailIfs).
 	tailIfs map[*syntax.If]bool
@@ -3018,13 +3022,13 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 			c.errorf(d.P, "MUST_BE_INITIALIZED", "property must be initialized")
 			c.initReported(sym)
 		case !sym.Final && !owner.Final && d.Visibility != syntax.Private:
-			// A subclass's override would be assigned instead.
-			if d.Getter != nil && hasBody(d.Getter) {
-				c.errorf(d.P, "MUST_BE_INITIALIZED", "property must be initialized or be final")
-			} else {
-				c.errorf(d.P, "MUST_BE_INITIALIZED_OR_FINAL_OR_ABSTRACT", "property must be initialized, be final, or be abstract")
+			// A subclass's override would be assigned instead: an error
+			// even where the constructors assign it, which definite
+			// assignment names (classAssignment).
+			if c.openDeferred == nil {
+				c.openDeferred = map[*types.VarSym]bool{}
 			}
-			c.initReported(sym)
+			c.openDeferred[sym] = true
 		}
 		// Assigned in the constructor's code, as definite assignment
 		// checks.
