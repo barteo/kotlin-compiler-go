@@ -506,8 +506,14 @@ func (b *builder) getterSym(g *types.FunSym) uint32 {
 // read of name through getter g reads, or nil: the checker knows only its
 // getter, but the property is what kotlinc resolves the name to, and
 // what an import of it names, kotlin.time.Duration.Companion.nanoseconds.
-func (b *builder) libExtProp(g *types.FunSym, name string) *types.VarSym {
-	if g == nil || !g.Ext || g.Decl != nil || name == "" {
+// With anyKotlin, it returns any property Kotlin compiled whose getter g
+// is, an object's or a companion's member or a top-level one: what a
+// bare name, imported or not, reads.
+func (b *builder) libExtProp(g *types.FunSym, name string, anyKotlin bool) *types.VarSym {
+	if g == nil || g.Decl != nil || name == "" {
+		return nil
+	}
+	if !g.Ext && !(anyKotlin && kotlinGetter(g)) {
 		return nil
 	}
 	if v := b.libProps[g]; v != nil {
@@ -521,11 +527,23 @@ func (b *builder) libExtProp(g *types.FunSym, name string) *types.VarSym {
 	return v
 }
 
+// kotlinGetter reports whether g, a getter of the class path, is a
+// Kotlin property's: a top-level one's, or a member of a class Kotlin
+// compiled. A Java class's getP is a method that Kotlin reads as a
+// synthetic property p, which isn't declared, nor imported.
+func kotlinGetter(g *types.FunSym) bool {
+	if g.Owner == nil {
+		return g.Facade != ""
+	}
+	return g.Owner.FromKotlin
+}
+
 // libExtPropRead sets the facts of a read of name through getter g, if
-// it is one of an extension property of the class path: the property,
-// with the getter as its accessor.
-func (b *builder) libExtPropRead(g *types.FunSym, name string, f *Fact) bool {
-	v := b.libExtProp(g, name)
+// it is one of an extension property of the class path (with anyKotlin,
+// of any property Kotlin compiled; see libExtProp): the property, with
+// the getter as its accessor.
+func (b *builder) libExtPropRead(g *types.FunSym, name string, anyKotlin bool, f *Fact) bool {
+	v := b.libExtProp(g, name, anyKotlin)
 	if v == nil {
 		return false
 	}
@@ -1021,7 +1039,9 @@ func (b *builder) ident(x *syntax.Ident, el ElementID, f *Fact) {
 		if x.Getter.Owner == nil {
 			f.ImportableName = funFQ(x.Getter)
 		}
-		b.libExtPropRead(x.Getter, x.Name, f)
+		// A bare name reads the property, as kotlinc resolves it and as
+		// an import of it, a.Ids.List, names it: not its getter.
+		b.libExtPropRead(x.Getter, x.Name, true, f)
 	case x.Object != nil:
 		f.Symbol = b.sym(x.Object)
 		f.Classifier = true
@@ -1146,7 +1166,15 @@ func (b *builder) member(x *syntax.Member, f *Fact) {
 		f.ImportableName = classFQ(x.Object)
 		f.Deprecated = deprecated(classDeprecation(x.Object))
 	}
-	lib := x.Prop == nil && x.Field == nil && b.libExtPropRead(x.Getter, x.Name, f)
+	lib := x.Prop == nil && x.Field == nil && b.libExtPropRead(x.Getter, x.Name, false, f)
+	if !lib && x.Prop == nil && x.Field == nil {
+		// a.p, or p of an object or companion an import names, reads
+		// the property Kotlin compiled, as kotlinc resolves it: not its
+		// getter. Its accessors stay the getter and setter.
+		if v := b.libExtProp(x.Getter, x.Name, true); v != nil {
+			f.Symbol = b.sym(v)
+		}
+	}
 	if x.Static != nil && !x.EvalX {
 		// X names the class: Math in Math.max.
 		if el, ok := b.where[x.X]; ok {
