@@ -49,7 +49,8 @@
 //              when every one is busy, so there are as many as the build ran tasks at once. A
 //              server that fails, and the servers of a kc binary that changed, are replaced;
 //              a task whose server fails runs kc as a process of its own.
-//   KC_SERVE_LIBRARIES  how many modules' class paths a server keeps (default 16)
+//   KC_SERVE_LIBRARIES  how many modules' class paths a server keeps, its kc -serve -libraries
+//              (default 16, not kc's 4: one server compiles many of a build's modules)
 //   KC_JDK_HOME  JDK to compile against, in place of the task's Java toolchain
 //   KC_IGNORE_PLUGINS  comma-separated compiler plugins, as artifact or group:artifact, that kc
 //              may leave out because the program works without them (default:
