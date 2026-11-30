@@ -133,6 +133,9 @@ kotlin {
     common.kotlin.setSrcDirs(listOf("$src/common/src"))
     concurrent.kotlin.setSrcDirs(listOf("$src/concurrent/src"))
     jvm.kotlin.setSrcDirs(listOf("$src/jvm/src"))
+    // Without the JPMS descriptor, which the commands above leave out too:
+    // a Java source makes Gradle check the Java task's JVM target against Kotlin's.
+    jvm.kotlin.exclude("module-info.java")
     sourceSets.getByName("commonTest").kotlin.setSrcDirs(listOf<String>())
     sourceSets.getByName("jvmTest").kotlin.setSrcDirs(listOf<String>())
     common.dependencies { implementation("org.jetbrains.kotlinx:atomicfu:0.32.1") }
