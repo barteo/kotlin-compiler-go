@@ -14,6 +14,11 @@
 # the third has another class path, so a new class loader, which shares
 # the library the first one loaded. GRADLE is the gradle command (default
 # gradle).
+#
+# Both also run Loaders with the library found on the class path, in a
+# natives jar (natives.sh), as the Maven artifacts deliver it, with no
+# kc.lib: it is copied to a cache directory once, and a second run loads
+# the same copy without writing it again.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
@@ -22,8 +27,7 @@ mkdir -p "$out/classes"
 java_home=${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")}
 export JAVA_TOOL_OPTIONS=${KC_JAVA_TOOL_OPTIONS:-}
 
-(cd "$root" && CGO_CFLAGS="-I$java_home/include -I$java_home/include/linux" \
-	go build -tags libkc -buildmode=c-shared -o "$out/libkc.so" ./cmd/libkc)
+"$here/build.sh" "$out" >/dev/null
 javac -d "$out/classes" $(find "$here/src" "$here/test" -name '*.java')
 
 if [ "${1:-}" = gradle ]; then
@@ -54,3 +58,25 @@ echo "== plain"
 stress "$@"
 echo "== with libjsig"
 LD_PRELOAD=$java_home/lib/libjsig.so stress "$@"
+
+# The library from a natives jar on the class path, and another natives
+# jar, whose library differs by a byte, which the JVM must refuse.
+echo "== from the class path"
+"$here/natives.sh" "$out/libkc.so" "$out/natives.jar" >/dev/null
+mkdir -p "$out/other"
+cp "$out/libkc.so" "$out/other/libkc.so"
+printf '\0' >> "$out/other/libkc.so"
+"$here/natives.sh" "$out/other/libkc.so" "$out/other-natives.jar" >/dev/null
+cache=$out/cache
+rm -rf "$cache"
+fromjar() {
+	java -Dkc.cache.dir="$cache" -cp "$out/classes" Loaders "$out/classes:$out/natives.jar" "$out/classes:$out/other-natives.jar"
+}
+fromjar
+copy=$cache/libkc/$(sha256sum "$out/libkc.so" | cut -d' ' -f1)/libkc.so
+[ -f "$copy" ] || { echo "FAIL: no $copy"; exit 1; }
+before=$(stat -c %Y.%i "$copy")
+sleep 1
+fromjar
+[ "$(stat -c %Y.%i "$copy")" = "$before" ] || { echo "FAIL: the second run wrote the cached library again"; exit 1; }
+echo "the cached library: loaded again as it was"

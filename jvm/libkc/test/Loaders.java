@@ -15,6 +15,12 @@ import java.util.concurrent.atomic.AtomicLong;
  * after another. Exits non-zero on any failure.
  *
  * <pre>java -Dkc.lib=/path/libkc.so -cp classes Loaders classes</pre>
+ *
+ * <p>Without {@code kc.lib}, the class loaders find the library on their class path, in a
+ * natives jar (jvm/libkc/natives.sh): the first argument is then the class path, and the
+ * second the class path with another natives jar, whose library the JVM must refuse.
+ *
+ * <pre>java -Dkc.cache.dir=DIR -cp classes Loaders classes:natives.jar classes:other-natives.jar</pre>
  */
 public class Loaders {
   // Operations of internal/kaops, and OpKaOpen's request for a module without a class path.
@@ -25,11 +31,16 @@ public class Loaders {
 
   /** A class loader with its own KcNative. */
   static final class Kc implements AutoCloseable {
-    final URLClassLoader loader = new URLClassLoader(classes, ClassLoader.getPlatformClassLoader());
+    final URLClassLoader loader;
     final Class<?> kc;
     final Method call, atUnload, cancelAtUnload;
 
     Kc() throws Exception {
+      this(classes);
+    }
+
+    Kc(URL[] urls) throws Exception {
+      loader = new URLClassLoader(urls, ClassLoader.getPlatformClassLoader());
       kc = Class.forName("io.github.barteo.kc.KcNative", true, loader);
       call = kc.getMethod("call", int.class, byte[].class);
       atUnload = kc.getMethod("atUnload", long.class, int.class, byte[].class);
@@ -64,8 +75,17 @@ public class Loaders {
     }
   }
 
+  static URL[] urls(String path) throws Exception {
+    String[] parts = path.split(File.pathSeparator);
+    URL[] urls = new URL[parts.length];
+    for (int i = 0; i < parts.length; i++) {
+      urls[i] = new File(parts[i]).toURI().toURL();
+    }
+    return urls;
+  }
+
   public static void main(String[] args) throws Throwable {
-    classes = new URL[] {new File(args[0]).toURI().toURL()};
+    classes = urls(args[0]);
 
     // 1. Two class loaders at once, each with its own classes, share the library.
     Kc a = new Kc(), b = new Kc();
@@ -135,6 +155,16 @@ public class Loaders {
 
     // 4. Another library file isn't loaded next to the first.
     String lib = System.getProperty("kc.lib");
+    if (lib == null) {
+      try {
+        new Kc(urls(args[1]));
+        check(false, "a second library loaded from the class path");
+      } catch (UnsatisfiedLinkError e) {
+        check(e.getMessage().contains("sha256:"), "the error doesn't name the library's hash: " + e.getMessage());
+      }
+      System.out.println("another library on the class path: refused");
+      return;
+    }
     Path copy = Files.createTempFile("libkc", ".so");
     try {
       Files.copy(Path.of(lib), copy, StandardCopyOption.REPLACE_EXISTING);

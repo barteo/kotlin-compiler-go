@@ -5,3 +5,4 @@ bin/
 /jvm/**/.gradle/
 /conformance
 /dist/
+/jvm/publish/smoke/build/

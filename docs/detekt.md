@@ -27,3 +27,15 @@ jvm/detekt/build.sh test
   it. The fork's
   [`kc/README.md`](https://github.com/barteo/detekt/blob/kc-analysis-api/kc/README.md)
   describes the build and how to run it.
+
+## Depending on kc-aa from Gradle
+
+detekt's own Gradle build can depend on kc-aa by its Maven coordinates:
+`io.github.barteo.kc:kc-aa`, plus the platform's
+`io.github.barteo.kc:libkc:<version>:natives-<os>-<arch>`
+([jvm/README.md](../jvm/README.md#maven-artifacts)).
+- kc-aa finds libkc in the natives jar on its class path, so nothing sets
+  `-Dkc.lib`, and it runs in the Gradle daemon without `LD_PRELOAD` of
+  libjsig ([analysis-api.md](analysis-api.md#published-artifacts), "Signals").
+- `kc-aa-api` declares the capabilities of JetBrains' `analysis-api-for-ide`
+  artifacts, so the build must drop those.

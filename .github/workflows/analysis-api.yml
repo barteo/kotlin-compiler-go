@@ -5,7 +5,9 @@ name: Analysis API checks
 # Dagger, Room and Hilt projects, its output compared with the recorded
 # output and with stock KSP's, and detekt on kc (jvm/detekt, docs/detekt.md):
 # detekt's fork at the commit jvm/detekt/build.sh pins, over the fork's
-# fixture. The Go half's tests run in PR checks.
+# fixture; and kc's Maven artifacts (jvm/publish) depended on by their
+# coordinates from a Gradle build on linux-x86_64. The Go half's tests run
+# in PR checks.
 
 on:
   pull_request:
@@ -113,3 +115,17 @@ jobs:
 
       - name: detekt on kc over the fork's fixture
         run: jvm/detekt/build.sh test
+
+      # The Maven artifacts, published to mavenLocal: a Gradle build that
+      # depends on them by their coordinates runs KcStandalone over its
+      # fixture, in a JVM of its own and in the Gradle daemon, without
+      # -Dkc.lib or LD_PRELOAD (jvm/publish/smoke).
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.14.3'
+      - name: Maven artifacts, depended on from Gradle
+        run: |
+          jvm/kc-aa/package.sh
+          gradle -q -p jvm/publish publishToMavenLocal
+          gradle -q -p jvm/publish/smoke run
+          gradle -q -p jvm/publish/smoke daemon

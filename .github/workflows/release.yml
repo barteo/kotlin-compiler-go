@@ -13,6 +13,17 @@ name: Release
 #
 # kc is pure Go (only cmd/libkc needs cgo), so one runner cross-compiles
 # every platform.
+#
+# It also builds kc's Maven artifacts (jvm/publish, docs/analysis-api.md,
+# "Published artifacts"): libkc, which needs cgo and the JDK's JNI headers,
+# on each platform's own runner, tested there without LD_PRELOAD; kc-aa and
+# kc-aa-api, and the natives jars, published to a staging repository and
+# signed; a Gradle build on each platform that depends on them by their
+# coordinates (jvm/publish/smoke); and, for a pushed tag, the upload to
+# Maven Central, in the "release" environment, whose secrets are the
+# Central Portal token (MAVEN_CENTRAL_USERNAME, MAVEN_CENTRAL_PASSWORD) and
+# the signing key (SIGNING_KEY, SIGNING_PASSWORD). The deployment waits on
+# central.sonatype.com for a person to release it.
 
 on:
   push:
@@ -162,6 +173,177 @@ jobs:
         run: |
           "$KC" -d "$RUNNER_TEMP/out" testdata/run/fizzBuzz.kt
           java -cp "$RUNNER_TEMP/out" FizzBuzzKt | tr -d '\r' | diff - <(tr -d '\r' < testdata/run/fizzBuzz.out)
+
+  libkc:
+    name: libkc (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux-x86_64, runner: ubuntu-latest, lib: libkc.so }
+          - { platform: linux-aarch64, runner: ubuntu-24.04-arm, lib: libkc.so }
+          - { platform: macos-x86_64, runner: macos-15-intel, lib: libkc.dylib }
+          - { platform: macos-aarch64, runner: macos-latest, lib: libkc.dylib }
+          - { platform: windows-x86_64, runner: windows-latest, lib: kc.dll }
+          - { platform: windows-aarch64, runner: windows-11-arm, lib: kc.dll }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.mod
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      # cgo on Windows on Arm needs a C compiler for it: llvm-mingw's.
+      - name: C compiler
+        if: matrix.platform == 'windows-aarch64'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo mstorsjo/llvm-mingw --pattern '*-ucrt-aarch64.zip' --dir "$RUNNER_TEMP"
+          pwsh -NoProfile -Command "Expand-Archive -Path (Get-Item '$RUNNER_TEMP/*-ucrt-aarch64.zip').FullName -DestinationPath '$RUNNER_TEMP/llvm-mingw'"
+          dir=$(cd "$RUNNER_TEMP"/llvm-mingw/*/bin && pwd -W)
+          echo "$dir" >> "$GITHUB_PATH"
+          echo "CC=$dir/aarch64-w64-mingw32-clang" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: |
+          jvm/libkc/build.sh build/libkc
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) \
+            jvm/libkc/natives.sh build/libkc/${{ matrix.lib }} dist/libkc-natives-${{ matrix.platform }}.jar ${{ matrix.platform }}
+
+      # The JNI bridge on this platform, without libjsig: its stress test,
+      # and class loaders that find the library in the natives jar.
+      - name: Test
+        run: |
+          out=build/libkc-test
+          mkdir -p "$out/classes" "$out/other"
+          javac -d "$out/classes" $(find jvm/libkc/src jvm/libkc/test -name '*.java')
+          java -Xss512k -Dkc.lib=build/libkc/${{ matrix.lib }} -cp "$out/classes" Stress
+          cp build/libkc/${{ matrix.lib }} "$out/other/${{ matrix.lib }}"
+          printf '\0' >> "$out/other/${{ matrix.lib }}"
+          jvm/libkc/natives.sh "$out/other/${{ matrix.lib }}" "$out/other.jar" ${{ matrix.platform }}
+          sep=:
+          if [ "$RUNNER_OS" = Windows ]; then sep=';'; fi
+          java -Dkc.cache.dir="$out/cache" -cp "$out/classes" Loaders \
+            "$out/classes${sep}dist/libkc-natives-${{ matrix.platform }}.jar" "$out/classes${sep}$out/other.jar"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: libkc-natives-${{ matrix.platform }}
+          path: dist/libkc-natives-${{ matrix.platform }}.jar
+          if-no-files-found: error
+
+  maven:
+    name: Maven artifacts
+    needs: [build, libkc]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.mod
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.14.3'
+      - name: Cache the Analysis API jar and the KSP fork
+        uses: actions/cache@v6
+        with:
+          path: jvm/ksp/build
+          key: kc-ksp-${{ hashFiles('jvm/aa-api/build.sh', 'jvm/ksp/build.sh') }}
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: libkc-natives-*
+          path: natives
+          merge-multiple: true
+
+      # A tag's artifacts are signed here, and so is a run by hand, to check
+      # the signing, when the secrets are there.
+      - name: Build, sign and stage
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          [ "$(ls natives/libkc-natives-*.jar | wc -l)" = 6 ] || { ls natives; echo "::error::not six natives jars"; exit 1; }
+          KC_VERSION=$VERSION KC_NATIVES=natives jvm/kc-aa/package.sh
+          gradle -q -p jvm/publish publishAllPublicationsToStagingRepository
+          find jvm/publish/build/staging -type f | sort
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: maven-staging
+          path: jvm/publish/build/staging
+          if-no-files-found: error
+
+  maven-smoke-test:
+    name: Maven smoke test (${{ matrix.runner }})
+    needs: [build, maven]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm, macos-15-intel, macos-latest, windows-latest, windows-11-arm]
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: jvm/publish/smoke
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.14.3'
+      - uses: actions/download-artifact@v8
+        with:
+          name: maven-staging
+          path: staging
+
+      # kc's artifacts from the staging repository by their coordinates,
+      # the library from this platform's natives jar, without LD_PRELOAD:
+      # in a JVM of its own, and in the Gradle daemon.
+      - name: KcStandalone over the smoke test's fixture
+        run: |
+          repo=$PWD/staging
+          if [ "$RUNNER_OS" = Windows ]; then repo=$(cygpath -m "$repo"); fi
+          gradle -q -p jvm/publish/smoke run "-Pkc.version=$VERSION" "-Pkc.repo=$repo"
+          gradle -q -p jvm/publish/smoke daemon "-Pkc.version=$VERSION" "-Pkc.repo=$repo"
+
+  maven-central:
+    name: Upload to Maven Central
+    needs: [maven, maven-smoke-test, smoke-test]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: jvm/publish
+      - uses: actions/download-artifact@v8
+        with:
+          name: maven-staging
+          path: jvm/publish/build/staging
+      - name: Upload
+        env:
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+        run: jvm/publish/central.sh USER_MANAGED
 
   publish:
     name: Publish the release
