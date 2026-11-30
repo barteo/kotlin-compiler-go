@@ -257,6 +257,20 @@ func calledOnce(x *syntax.Call, k int) bool {
 	return i < len(f.Once) && f.Once[i]
 }
 
+// calledAtMostOnce reports whether call x calls the lambda it takes as
+// its argument k at most once, callsInPlace(f, AT_MOST_ONCE).
+func calledAtMostOnce(x *syntax.Call, k int) bool {
+	f := x.Sym
+	if f == nil || f.AtMostOnce == nil {
+		return false
+	}
+	i := k
+	if x.ArgMap != nil {
+		i = x.ArgMap[k]
+	}
+	return i >= 0 && i < len(f.AtMostOnce) && f.AtMostOnce[i]
+}
+
 // inPlace walks a lambda that the call it is passed to calls exactly
 // once as if its body were the call's code: what it assigns is assigned
 // after the call.
@@ -1004,6 +1018,15 @@ func (a *assignment) expr(x syntax.Expr, s *daState) {
 				for _, v := range concurrent {
 					a.concurrent[v]--
 				}
+				continue
+			}
+			if l, ok := arg.(*syntax.Lambda); ok && calledAtMostOnce(x, k) && len(concurrent) == 0 {
+				// A lambda called at most once is walked as the call's
+				// code that may not run, as in K2: the val it assigns is
+				// maybe assigned after the call, not reassigned.
+				before := as.clone()
+				a.inPlace(x, l, as)
+				*as = *join(as, before)
 				continue
 			}
 			if l, ok := arg.(*syntax.Lambda); ok && !laterArgs(x.Args[k+1:]) {

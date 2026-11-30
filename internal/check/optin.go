@@ -90,6 +90,15 @@ func (w *optWalker) imports(imps []*syntax.Import) {
 					break outer
 				}
 			}
+			// import p.MarkerAlias.Nested: through a typealias of one.
+			if i > 1 && i < len(parts) {
+				if a := w.c.lookupAlias(prefix); a != nil {
+					if cls := w.c.aliasClass(a); cls != nil && w.o.marker(cls) != nil {
+						w.errorf(imp.P, "OPT_IN_MARKER_CAN_ONLY_BE_USED_AS_ANNOTATION_OR_ARGUMENT_IN_OPT_IN", "opt-in requirement marker '%s' can only be used as an annotation or as an argument to @OptIn", cls.DisplayName())
+						break outer
+					}
+				}
+			}
 		}
 	}
 }

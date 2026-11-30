@@ -9,7 +9,6 @@ tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:9	EXTEN
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:9	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'C' is not abstract and does not implement abstract member 'annotationType'
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:12	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:13	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
-tests/annotations/requiredAnnotationWithTypealiasedImportedArgument.kt	rejects invalid	requiredAnnotationWithTypealiasedImportedArgument.kt:10	UNRESOLVED_REFERENCE	unresolved reference: ANNOTATION_CLASS
 tests/backingField/TopLevelPropertyInitialization.kt	rejects invalid	TopLevelPropertyInitialization.kt:86	MUST_BE_INITIALIZED	property must be initialized or be abstract
 tests/backingField/TopLevelPropertyInitialization.kt	rejects invalid	TopLevelPropertyInitialization.kt:87	VAL_REASSIGNMENT	val cannot be reassigned
 tests/callableReference/adapted/adaptationByExpectTypeOutsideCall.kt	rejects invalid	adaptationByExpectTypeOutsideCall.kt:27	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is CharSequence but String was expected
@@ -238,11 +237,6 @@ tests/platformTypes/nullabilityWarnings/arithmetic.kt	rejects invalid	k.kt:23	AR
 tests/platformTypes/nullabilityWarnings/arithmetic.kt	rejects invalid	k.kt:27	UNSAFE_OPERATOR_CALL	operator '+' cannot be applied to Int? and Int
 tests/platformTypes/nullabilityWarnings/arithmetic.kt	rejects invalid	k.kt:39	NONE_APPLICABLE	operator '+=' cannot be applied to Int? and Int
 tests/platformTypes/rawOverrides.kt	rejects invalid	main.kt:2	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'E' is not abstract and does not implement abstract member 'foo'
-tests/platformTypes/rawTypes/arrays.kt	rejects invalid	main.kt:7	ASSIGNMENT_TYPE_MISMATCH	type mismatch: inferred type is Array<String> but Array<CharSequence!>! was expected
-tests/platformTypes/rawTypes/arrays.kt	rejects invalid	main.kt:10	ASSIGNMENT_TYPE_MISMATCH	type mismatch: inferred type is Array<Map<Int, Int>> but Array<MutableMap!>! was expected
-tests/platformTypes/rawTypes/arrays.kt	rejects invalid	main.kt:11	ASSIGNMENT_TYPE_MISMATCH	type mismatch: inferred type is Array<MutableMap<Int, Int>> but Array<MutableMap!>! was expected
-tests/platformTypes/rawTypes/arrays.kt	rejects invalid	main.kt:18	ASSIGNMENT_TYPE_MISMATCH	type mismatch: inferred type is Array<Array<Array<String>>> but Array<Array<Any!>!>! was expected
-tests/platformTypes/rawTypes/arrays.kt	rejects invalid	main.kt:20	ASSIGNMENT_TYPE_MISMATCH	type mismatch: inferred type is Array<List<String>> but Array<MutableList!>! was expected
 tests/platformTypes/rawTypes/rawSupertypeOverride.kt	rejects invalid	main.kt:6	NOTHING_TO_OVERRIDE	'bar' overrides nothing
 tests/platformTypes/rawTypes/rawSupertypeOverride.kt	rejects invalid	main.kt:12	NOTHING_TO_OVERRIDE	'bar' overrides nothing
 tests/platformTypes/rawTypes/rawTypeSyntheticExtensions.kt	rejects invalid	main.kt:6	UNRESOLVED_REFERENCE	unresolved reference: length
@@ -316,9 +310,6 @@ tests/typeParameters/memberTypeParameterVsNestedClassReference.kt	rejects invali
 tests/typeParameters/memberTypeParameterVsNestedClassReference.kt	rejects invalid	memberTypeParameterVsNestedClassReference.kt:51	CALLABLE_REFERENCE_LHS_NOT_A_CLASS	left-hand side of callable reference cannot be a type parameter
 tests/typealias/constructorCallThroughPrivateAlias.kt	rejects invalid	main.kt:11	INVISIBLE_REFERENCE	cannot access 'A3': it is private in file
 tests/typealias/constructorCallThroughPrivateAlias.kt	rejects invalid	main.kt:11	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<B> but CheckTypeInv<String> was expected
-tests/typealias/importFromTypeAliasObject.kt	rejects invalid	2.kt:4	UNRESOLVED_REFERENCE	unresolved reference: foo
-tests/typealias/importMemberFromJavaViaAlias.kt	rejects invalid	test.kt:9	UNRESOLVED_REFERENCE	unresolved reference: member
-tests/typealias/importNestedTypeFromTypeAlias.kt	rejects invalid	b.kt:2	UNRESOLVED_IMPORT	unresolved import: c.TA.Nested
 tests/typealias/inheritedNestedTypeAlias.kt	rejects invalid	inheritedNestedTypeAlias.kt:20	UNRESOLVED_REFERENCE	unresolved or unsupported type: Base.CT
 tests/typealias/innerTypeAliasAsType.kt	rejects invalid	innerTypeAliasAsType.kt:31	UNRESOLVED_REFERENCE	unresolved or unsupported type: Outer.InnerAlias
 tests/typealias/innerTypeAliasAsType.kt	rejects invalid	innerTypeAliasAsType.kt:32	UNRESOLVED_REFERENCE	unresolved or unsupported type: Outer.InnerAlias
@@ -337,9 +328,6 @@ tests/typealias/nestedCapturingTypeParameters.kt	rejects invalid	nestedCapturing
 tests/typealias/nestedCapturingTypeParameters.kt	rejects invalid	nestedCapturingTypeParameters.kt:24	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T2'. Specify it explicitly.
 tests/typealias/nestedSubstituted.kt	rejects invalid	nestedSubstituted.kt:10	UNRESOLVED_REFERENCE	unresolved or unsupported type: C.P2
 tests/typealias/privateInFileInDifferentModule.kt	rejects invalid	file2.kt:5	UNRESOLVED_REFERENCE	unresolved reference: TA
-tests/typealias/typeAliasesInImportDirectives.kt	rejects invalid	test.kt:3	UNRESOLVED_IMPORT	unresolved import: test.ClassAlias.Nested1
-tests/typealias/typeAliasesInImportDirectives.kt	rejects invalid	test.kt:9	UNRESOLVED_IMPORT	unresolved import: test.ObjectAlias.Nested2
-tests/typealias/typeAliasesInImportDirectives.kt	rejects invalid	test.kt:15	UNRESOLVED_IMPORT	unresolved import: test.EnumAlias.Nested3
 tests/valueParameterWithoutExplicitType.kt	rejects invalid	valueParameterWithoutExplicitType.kt:4	SYNTAX	expected ':', found ')'
 tests/visibility/checkCastToInaccessibleInterface.kt	rejects invalid	test2/source.kt:12	MULTIPLE_VARARG_PARAMETERS	multiple vararg-parameters are prohibited
 tests/visibility/checkCastToInaccessibleInterface.kt	rejects invalid	test2/source.kt:12	MULTIPLE_VARARG_PARAMETERS	multiple vararg-parameters are prohibited
@@ -362,8 +350,6 @@ testsWithStdLib/contracts/controlflow/flowInlining/labeledReturns.kt	rejects inv
 testsWithStdLib/contracts/controlflow/flowInlining/labeledReturns.kt	rejects invalid	labeledReturns.kt:79	CAPTURED_VAL_INITIALIZATION	captured values cannot be initialized because of possible reassignments
 testsWithStdLib/contracts/controlflow/flowInlining/throwIfNotCalled.kt	rejects invalid	throwIfNotCalled.kt:21	CAPTURED_VAL_INITIALIZATION	captured values cannot be initialized because of possible reassignments
 testsWithStdLib/contracts/controlflow/flowInlining/throwIfNotCalled.kt	rejects invalid	throwIfNotCalled.kt:38	CAPTURED_VAL_INITIALIZATION	captured values cannot be initialized because of possible reassignments
-testsWithStdLib/contracts/fromSource/good/callsInPlace/atMostOnce.kt	rejects invalid	atMostOnce.kt:25	VAL_REASSIGNMENT	val cannot be reassigned
-testsWithStdLib/contracts/fromSource/good/callsInPlace/atMostOnce.kt	rejects invalid	atMostOnce.kt:33	VAL_REASSIGNMENT	val cannot be reassigned
 testsWithStdLib/contracts/fromSource/good/returnsImplies/booleanOperators.kt	rejects invalid	booleanOperators.kt:66	UNRESOLVED_REFERENCE	unresolved reference: foo
 testsWithStdLib/coroutines/inference/extensionWithNonValuableConstraints.kt	rejects invalid	extensionWithNonValuableConstraints.kt:39	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'S'. Specify it explicitly.
 testsWithStdLib/coroutines/inference/plusAssignInCoroutineContext.kt	rejects invalid	plusAssignInCoroutineContext.kt:22	TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM	type checking has run into a recursive problem; specify the return type of 'foo'

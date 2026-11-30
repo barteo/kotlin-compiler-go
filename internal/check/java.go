@@ -890,6 +890,35 @@ func javaParam(t types.Type) types.Type {
 	return types.GenericType(t.C, []types.Arg{{V: types.Out, T: t.A.Get(0).T}}).Platform()
 }
 
+// javaArray returns a Java array type, T[] as Kotlin sees it, Array<(out)
+// T>!, as the type of what it takes: an array of T's subtypes, and so on
+// for the arrays it holds, Array<(out) Array<(out) E>!>! for E[][].
+func javaArray(t types.Type) types.Type {
+	if t.K != types.Class || t.C != types.ArrayClass || t.A.Get(0).V != types.Inv {
+		return t
+	}
+	e := t.A.Get(0).T
+	if e.P {
+		e = javaArray(e)
+	}
+	return types.GenericType(t.C, []types.Arg{{V: types.Out, T: e}}).Platform()
+}
+
+// javaFieldTarget returns the Java field that x names, or nil.
+func javaFieldTarget(x syntax.Expr) *types.VarSym {
+	var v *types.VarSym
+	switch x := x.(type) {
+	case *syntax.Member:
+		v = x.Prop
+	case *syntax.Ident:
+		v = x.Sym
+	}
+	if v == nil || !v.JvmField || v.Owner == nil || !v.Owner.External || v.Owner.FromKotlin {
+		return nil
+	}
+	return v
+}
+
 // Kotlin type names never refer to java.lang classes.
 var kotlinTypes = map[string]bool{
 	"Int": true, "Long": true, "Double": true, "Boolean": true, "String": true,
@@ -1138,11 +1167,23 @@ func (c *Checker) resolveImports() {
 			continue // import kotlin.arrayOfNulls: built in, imported by default
 		}
 		if a := c.lookupAlias(pkg); a != nil && !imp.Star && strings.Contains(pkg, ".") {
+			if c.aliasClass(a) != nil {
+				c.checkAliasVisible(a, imp.P)
+			}
 			if cls := c.aliasClass(a); cls != nil && cls.Nested[simple] == nil && (!cls.External || c.u.ext.class(cls.Name+"$"+simple) == nil) {
 				// import p.Alias.member: an alias names no scope of
-				// callables, as kotlinc reports. Its nested classes
-				// import, unresolved where used.
+				// callables, as kotlinc reports, but K2 still imports
+				// the member of its class.
 				c.errorf(imp.P, "TYPEALIAS_AS_CALLABLE_QUALIFIER_IN_IMPORT_ERROR", "typealias '%s' cannot be used as a qualifier of a callable in an import", a.Name)
+				if mi := (memberImport{owner: cls, name: simple, p: imp.P, path: imp.Path}); c.memberImports[alias].owner != nil {
+					c.moreMemberImports[alias] = append(c.moreMemberImports[alias], mi)
+				} else {
+					c.memberImports[alias] = mi
+				}
+				continue
+			} else if cls != nil {
+				// import p.Alias.Nested: accepted, as by kotlinc, but
+				// it imports nothing: the name is unresolved where used.
 				continue
 			}
 		}
