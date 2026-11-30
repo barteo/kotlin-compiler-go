@@ -28,6 +28,7 @@ import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.name.Name
 import org.jetbrains.kotlin.psi.*
+import org.jetbrains.kotlin.types.Variance
 import org.jetbrains.org.objectweb.asm.Type
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.InvocationTargetException
@@ -382,8 +383,20 @@ class KcAnalysis internal constructor(
     // KaExpressionTypeProvider
     fun getExpressionType(e: KtExpression): KaType? = linted.expressionType(e)
     fun getReturnType(d: KtDeclaration): KaType = when (val sym = getSymbol(d)) {
-        is KaCallableSymbol -> sym.returnType
+        // A vararg parameter's symbol has the element type, and its
+        // declaration the array's, as kotlinc types it in the function:
+        // Array<out String> for vararg s: String, IntArray for an Int.
+        is KaCallableSymbol -> if (d is KtParameter && d.isVarArg) varargArrayType(sym.returnType) else sym.returnType
         else -> KcErrorType(round, "return type of ${d.name}")
+    }
+
+    /** The type of a vararg parameter whose elements are [element]s. */
+    private fun varargArrayType(element: KaType): KaType {
+        val c = element as? KaClassType
+        if (c != null && !isMarkedNullable(c) && c.typeArguments.isEmpty() && c.classId.asFqNameString() in varargPrimitives) {
+            return KcClassType(round, ClassId.fromString(c.classId.asString() + "Array"), emptyList(), false)
+        }
+        return KcClassType(round, ARRAY, listOf(KcTypeArgument(element, Variance.OUT_VARIANCE, round.token)), false)
     }
     fun getExpectedType(e: PsiElement): KaType? = KcMissing.miss("KaSession.expectedType", null)
     fun isUsedAsExpression(e: KtExpression): Boolean = linted.isUsedAsExpression(e)
@@ -490,6 +503,10 @@ class KcAnalysis internal constructor(
         private val none: Method = Any::class.java.getMethod("hashCode")
 
         private val ANY = ClassId.fromString("kotlin/Any")
+        private val ARRAY = ClassId.fromString("kotlin/Array")
+
+        /** The element types whose varargs are primitive arrays, IntArray, or unsigned ones, UIntArray. */
+        private val varargPrimitives = (KcLintAnalysis.primitives + listOf("kotlin.UInt", "kotlin.ULong", "kotlin.UShort", "kotlin.UByte")).toSet()
 
         internal fun unsupported(what: String): Nothing = KcMissing.fail(what)
 
