@@ -177,7 +177,7 @@ internal class KcMemberBuilder(private val round: KcRound, private val c: KcClas
                 continue
             }
             val same = groupsByKey.getOrPut(k) { ArrayList() }
-            same.firstOrNull { matches(it[0], p) }?.add(p) ?: mutableListOf(p).also { groups.add(it); same.add(it) }
+            same.firstOrNull { g -> matches(g[0], p) && g.none { overloads(it, p) } }?.add(p) ?: mutableListOf(p).also { groups.add(it); same.add(it) }
         }
 
         // A member of an interface the class delegates to, but Any's, is
@@ -513,6 +513,19 @@ internal class KcMemberBuilder(private val round: KcRound, private val c: KcClas
             a is KaJavaFieldSymbol && b is KaJavaFieldSymbol -> a.name == b.name
             else -> false
         }
+    }
+
+    /**
+     * Whether [x] and [y] are overloads one class declares, not overrides
+     * of each other: a Java interface's write(int) and write(Integer),
+     * whose Kotlin types are equal but for nullability, or its <T extends
+     * Number> accept(T) and <T extends CharSequence> accept(T).
+     */
+    private fun overloads(x: Candidate, y: Candidate): Boolean {
+        val a = fakeOverrideOriginal(x.symbol)
+        val b = fakeOverrideOriginal(y.symbol)
+        val owner = a.callableId?.classId ?: return false
+        return a != b && owner == b.callableId?.classId
     }
 
     /** A Java method overrides only with a covariant return type; FIR drops the rest. */
