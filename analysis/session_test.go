@@ -7,10 +7,12 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/barteo/kotlin-compiler-go/internal/check"
 	"github.com/barteo/kotlin-compiler-go/psi"
 )
 
@@ -457,5 +459,278 @@ func TestSessionLostWarnings(t *testing.T) {
 			t.Errorf("%s: a.kt's UNNECESSARY_SAFE_CALL reported %v, want %v; diagnostics %+v", st.name, got, st.want, res.Diagnostics())
 		}
 		sameAsAnalyze(t, lib, res, snaps, opts, st.name)
+	}
+}
+
+// classSymbols returns r's symbols of the classes snaps declare, by
+// qualified name, without their IDs.
+func classSymbols(t *testing.T, r *Result, snaps []*psi.Snapshot) map[string]Symbol {
+	t.Helper()
+	current := map[psi.SnapshotID]bool{}
+	for _, s := range snaps {
+		current[s.ID()] = true
+	}
+	out := map[string]Symbol{}
+	for id := uint32(1); ; id++ {
+		s, ok := r.Symbol(id)
+		if !ok {
+			break
+		}
+		if s.Kind != "class" || s.Declaration == nil || !current[s.Declaration.Snapshot] {
+			continue
+		}
+		s.ID = 0
+		if prev, ok := out[s.QualifiedName]; ok && !reflect.DeepEqual(prev, s) {
+			t.Errorf("two symbols of class %s: %+v and %+v", s.QualifiedName, prev, s)
+		}
+		out[s.QualifiedName] = s
+	}
+	return out
+}
+
+// sameClasses checks that a session's result for snaps has the symbols of
+// the classes they declare that Library.Analyze has.
+func sameClasses(t *testing.T, lib *Library, got *Result, snaps []*psi.Snapshot, opts Options, step string) {
+	t.Helper()
+	want, err := lib.Analyze(context.Background(), snaps, opts)
+	if err != nil {
+		t.Fatalf("%s: Analyze: %v", step, err)
+	}
+	gc, wc := classSymbols(t, got, snaps), classSymbols(t, want, snaps)
+	for name, w := range wc {
+		if g, ok := gc[name]; !ok {
+			t.Errorf("%s: no symbol of class %s", step, name)
+		} else if !reflect.DeepEqual(g, w) {
+			t.Errorf("%s: class %s\n got  %+v\n want %+v", step, name, g, w)
+		}
+	}
+	for name := range gc {
+		if _, ok := wc[name]; !ok {
+			t.Errorf("%s: symbol of class %s, which Analyze doesn't have", step, name)
+		}
+	}
+}
+
+// sessOps declares operators whose return types are omitted, which
+// sessOpsUse calls in each way an operator is called: an update that
+// checks sessOpsUse only infers them as it needs them.
+const (
+	sessOps = `package p
+
+import kotlin.reflect.KProperty
+
+class V(val x: Int) {
+    operator fun plus(o: V) = V(x + o.x)
+    operator fun minus(o: V) = V(x - o.x)
+    operator fun times(k: Int) = V(x * k)
+    operator fun rem(o: V) = V(x % o.x)
+    operator fun unaryMinus() = V(-x)
+    operator fun not() = x == 0
+    operator fun inc() = V(x + 1)
+    operator fun get(i: Int) = x + i
+    operator fun invoke(s: String) = s.length + x
+    operator fun contains(i: Int) = i < x
+    operator fun compareTo(o: V) = x.compareTo(o.x)
+    operator fun component1() = x
+    operator fun component2() = "v$x"
+    operator fun rangeTo(o: V) = VRange(this, o)
+}
+
+class VRange(val a: V, val b: V) {
+    operator fun iterator() = VIter(a.x, b.x)
+}
+
+class VIter(var i: Int, val end: Int) {
+    operator fun hasNext() = i <= end
+    operator fun next() = V(i++)
+}
+
+class Grid {
+    val cells = mutableMapOf<Int, String>()
+    operator fun set(i: Int, s: String) = cells.put(i, s)
+    operator fun get(i: Int) = cells[i] ?: ""
+}
+
+class Acc {
+    var total = 0
+}
+
+operator fun Acc.plusAssign(k: Int) = Unit.also { total += k }
+
+class Twice(val v: Int) {
+    operator fun getValue(thisRef: Any?, p: KProperty<*>) = v * 2
+}
+
+class Provider(val v: Int) {
+    operator fun provideDelegate(thisRef: Any?, p: KProperty<*>) = Twice(v)
+}
+
+fun twice(v: Int) = Provider(v)
+
+operator fun String.times(n: Int) = this + n
+operator fun V.div(k: Int) = V(x / k)
+
+open class Scale {
+    open operator fun get(i: Int) = i
+    open infix fun times(n: Int) = n
+    open fun scale(n: Int) = n
+}
+
+class Double2 : Scale() {
+    override fun get(i: Int) = i * 2
+    override fun times(n: Int) = n * 2
+    override fun scale(n: Int) = n * 2
+}
+`
+	sessOpsUse = `package q
+
+import p.*
+
+fun use(): String {
+    val a = V(1)
+    val b = V(2)
+    val c = a + b - a * 3
+    val d = -c
+    val e = !d
+    var f = a
+    f++
+    val g = a[1] + a("xy")
+    val h = 3 in a
+    val i = a < b
+    val (j, k) = b
+    var sum = 0
+    for (v in a..b) sum += v.x
+    val grid = Grid()
+    grid[1] = "one"
+    val l = grid[1].length
+    val acc = Acc()
+    acc += 2
+    val m by twice(4)
+    val n = "ab" * 2
+    val o = b / 2
+    // Calls of overrides, whose descriptions name what they override.
+    val dbl = Double2()
+    val ov = dbl[5] + (dbl times 4) + dbl.scale(3)
+    return "$c $d $e $f $g $h $i $j ${k.length} $sum $l ${acc.total} ${m + 1} ${n.length} ${o.x} $ov"
+}
+`
+	sessBase = `package q
+
+open class Base {
+    fun some(s: String): Int = s.length
+}
+
+fun dup(x: Int) {}
+`
+)
+
+// TestSessionOperatorsAndConflicts checks that the updates of a session
+// that check a file calling the operators of a file they don't check,
+// whose omitted types they infer only as that file needs them
+// (check.Options.LazyOperators), and that check conflicting declarations,
+// which they look for in the files checked only, have the facts, the
+// diagnostics and the classes Library.Analyze has.
+func TestSessionOperatorsAndConflicts(t *testing.T) {
+	lib := openLib(t, withStdlib(t))
+	ctx := context.Background()
+	opts := Options{Warnings: true}
+	srcs := map[string]string{"ops.kt": sessOps, "use.kt": sessOpsUse, "base.kt": sessBase, "c.kt": sessC, "d.kt": sessD}
+	for i := range 4 {
+		srcs[fmt.Sprintf("more%d.kt", i)] = fmt.Sprintf("package r\n\nclass More%d {\n    fun n() = %d\n}\n", i, i)
+	}
+	srcs["a.kt"], srcs["b.kt"] = sessA, sessB
+	m := newModule(srcs)
+	s := lib.Session()
+	defer s.Close()
+	late := check.LateInferences.Load()
+	steps := []struct {
+		name        string
+		edit        func()
+		incremental bool
+	}{
+		{"first", func() {}, false},
+		{"body edit", func() { m.replace(t, "use.kt", "val c = a + b - a * 3", "val c = a + b - a * 4") }, true},
+		{"body error", func() {
+			m.replace(t, "use.kt", "    return \"$c", "    val wrong: String = a + b\n    val (x, y) = a\n    val z: Int = y\n    return \"$c")
+		}, true},
+		{"operator edit", func() { m.replace(t, "ops.kt", "operator fun get(i: Int) = x + i", "operator fun get(i: Int) = x * i") }, true},
+		{"operator signature edit", func() {
+			m.replace(t, "ops.kt", "operator fun component2() = \"v$x\"", "operator fun component2() = x.toLong()")
+		}, true},
+		{"conflicting declaration", func() { m.replace(t, "use.kt", "fun use(): String {", "fun dup(x: Int) {}\n\nfun use(): String {") }, true},
+		{"inherited conflict", func() {
+			m.set("sub.kt", "package q\n\nclass Sub : Base() {\n    fun <T> some(s: String): T = TODO()\n}\n")
+		}, true},
+		{"conflicts removed", func() {
+			m.remove("sub.kt")
+			m.replace(t, "use.kt", "fun dup(x: Int) {}\n\n", "")
+		}, true},
+		{"body edit after", func() { m.replace(t, "use.kt", "val g = a[1]", "val g = a[2]") }, true},
+	}
+	for _, st := range steps {
+		st.edit()
+		before := s.Stats()
+		snaps := m.list()
+		res, err := s.Update(ctx, snaps, opts)
+		if err != nil {
+			t.Fatalf("%s: %v", st.name, err)
+		}
+		if inc := s.Stats().Incremental > before.Incremental; inc != st.incremental {
+			t.Errorf("%s: incremental %v, want %v", st.name, inc, st.incremental)
+		}
+		sameAsAnalyze(t, lib, res, snaps, opts, st.name)
+		sameClasses(t, lib, res, snaps, opts, st.name)
+	}
+	if check.LateInferences.Load() == late {
+		t.Errorf("no operator of a file not checked inferred lazily")
+	}
+}
+
+// TestSessionDeclaredClasses checks that an update that doesn't check a
+// declared file still describes its classes as Library.Analyze does,
+// though what they inherit changed, and that the classes of the files it
+// keeps are those Library.Analyze has.
+func TestSessionDeclaredClasses(t *testing.T) {
+	lib := openLib(t, withStdlib(t))
+	ctx := context.Background()
+	srcs := map[string]string{
+		"base.kt": "package p\n\nabstract class Base {\n    abstract fun f(): Int\n}\n",
+		"mid.kt":  "package p\n\nabstract class Mid : Base()\n",
+		"leaf.kt": "package p\n\nclass Leaf : Mid() {\n    override fun f() = 2\n}\n",
+	}
+	for i := range 6 {
+		srcs[fmt.Sprintf("more%d.kt", i)] = fmt.Sprintf("package r\n\nopen class More%d {\n    fun n() = %d\n}\n", i, i)
+	}
+	m := newModule(srcs)
+	opts := Options{Declared: map[string]bool{"mid.kt": true}}
+	s := lib.Session()
+	defer s.Close()
+	steps := []struct {
+		name        string
+		edit        func()
+		incremental bool
+	}{
+		{"first", func() {}, false},
+		{"supertype's member made concrete", func() {
+			m.replace(t, "base.kt", "abstract fun f(): Int", "open fun f(): Int = 1")
+		}, true},
+		{"body edit", func() { m.replace(t, "leaf.kt", "override fun f() = 2", "override fun f() = 3") }, true},
+		{"supertype's member made abstract", func() {
+			m.replace(t, "base.kt", "open fun f(): Int = 1", "abstract fun f(): Int")
+		}, true},
+	}
+	for _, st := range steps {
+		st.edit()
+		before := s.Stats()
+		snaps := m.list()
+		res, err := s.Update(ctx, snaps, opts)
+		if err != nil {
+			t.Fatalf("%s: %v", st.name, err)
+		}
+		if inc := s.Stats().Incremental > before.Incremental; inc != st.incremental {
+			t.Errorf("%s: incremental %v, want %v", st.name, inc, st.incremental)
+		}
+		sameAsAnalyze(t, lib, res, snaps, opts, st.name)
+		sameClasses(t, lib, res, snaps, opts, st.name)
 	}
 }

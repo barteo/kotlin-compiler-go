@@ -806,7 +806,8 @@ func (c *Checker) intersectionOverride(rt types.Type, cls []callee) []callee {
 		}
 		// The return types are compared in f's type parameters: g's are
 		// f's, by position, as sameParams matches them.
-		best, bestRet := cl, cl.recv.Apply(f.Ret)
+		best, ensured := cl, false
+		var bestRet types.Type
 		rt.C.Supertypes(func(s *types.ClassSym) bool {
 			if s == f.Owner || f.Owner.IsSubclassOf(s) || s.IsSubclassOf(f.Owner) {
 				return true
@@ -819,6 +820,13 @@ func (c *Checker) intersectionOverride(rt types.Type, cls []callee) []callee {
 				if rawSubst(gs) {
 					continue
 				}
+				// Their omitted return types, which a check of only some
+				// files may not have inferred.
+				if !ensured {
+					ensureFun(f)
+					best, bestRet, ensured = cl, cl.recv.Apply(f.Ret), true
+				}
+				ensureFun(g)
 				if gt := c.overrideSubst(rt, f, g).Apply(g.Ret); c.subtype(gt, bestRet) && !c.subtype(bestRet, gt) {
 					best, bestRet = callee{f: g, recv: gs, tparams: g.TypeParams}, gt
 				}

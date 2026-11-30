@@ -462,14 +462,14 @@ func (c *Checker) opFits(t types.Type, name string, x *syntax.Call, want types.T
 				return true
 			}
 			for _, cl := range c.memberCallees(c.accessible(cls, c.javaMethods(cls, name)), t) {
-				if c.mayTake(cl.f, x) && c.retFits(substRet(cl.recv, cl.f.Ret), want, cl.tparams) {
+				if c.mayTake(cl.f, x) && c.retFits(substRet(cl.recv, ensuredRet(cl.f)), want, cl.tparams) {
 					return true
 				}
 			}
 		}
 	}
 	for _, cl := range c.extCalleesFor(name, t, x) {
-		if cl.f.Operator && c.recvTakes(t, cl.f.Recv) && c.mayTake(cl.f, x) && c.retFits(substRet(c.extRecvSubst(t, cl), cl.f.Ret), want, cl.tparams) {
+		if cl.f.Operator && c.recvTakes(t, cl.f.Recv) && c.mayTake(cl.f, x) && c.retFits(substRet(c.extRecvSubst(t, cl), ensuredRet(cl.f)), want, cl.tparams) {
 			return true
 		}
 	}

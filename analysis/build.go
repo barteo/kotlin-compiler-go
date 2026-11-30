@@ -263,6 +263,10 @@ type builder struct {
 	// the files an incremental update keeps the facts of, or those
 	// analysis/ka has no facts of (facts.Build's skip).
 	broken []bool
+	// keptClasses, if it isn't nil, says which broken files' classes the
+	// symbols needn't have: those whose symbols an incremental update
+	// keeps from the last one (see Library.incremental).
+	keptClasses []bool
 
 	// probe is the completion's, if one is asked for.
 	probe *check.Probe
@@ -332,10 +336,12 @@ func (b *builder) build() {
 		sid := b.snaps[i].ID()
 		if b.isBroken(i) {
 			// Only where its declarations are, which the facts name, and
-			// its classes, which the symbols have as the others' do.
+			// its classes, which the symbols have as the others' do, if
+			// they don't have them already.
+			withClasses := b.keptClasses == nil || !b.keptClasses[i]
 			p.Each(func(n any, id psi.NodeID) {
 				b.where[n] = ElementID{sid, id}
-				if d, ok := n.(*syntax.ClassDecl); ok && d.Sym != nil {
+				if d, ok := n.(*syntax.ClassDecl); ok && d.Sym != nil && withClasses {
 					classes = append(classes, d.Sym)
 				}
 			})
@@ -1688,6 +1694,9 @@ func (b *builder) targets(f *types.FunSym) []Call {
 // funCall describes function f as a call of it would, with no call's
 // arguments, receiver or annotations.
 func (b *builder) funCall(f *types.FunSym) Call {
+	// One a check of only some files didn't need: a target of a call, of
+	// a file not checked.
+	check.Inferred(f)
 	c := Call{Name: b.funFQ(f), OwnerClassID: classID(f.Owner), Declaration: b.decl(f.Decl), Extension: f.Ext}
 	if f.Ext {
 		c.DeclaredReceiver = b.cv.typ(f.Recv)

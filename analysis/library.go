@@ -428,8 +428,11 @@ func (l *Library) run(ctx context.Context, snaps []*psi.Snapshot, opts Options, 
 			}
 		}
 	}
+	// With Only, the files not checked infer what the checked files need
+	// of them, their operators too (LazyOperators).
 	copts := check.Options{
 		ExplicitAPI: mode, Warnings: opts.Warnings, ExtraWarnings: opts.Warnings && opts.ExtraWarnings, Raw: true, JVMTarget: l.major, Probe: probe,
+		LazyOperators: true,
 	}
 	switch {
 	case probe != nil:

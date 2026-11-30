@@ -362,7 +362,9 @@ func (l *Library) incremental(ctx context.Context, snaps []*psi.Snapshot, opts O
 		})
 		return hit
 	}
-	syms := slices.Clone(st.res.symbols)
+	// With room for the symbols the update adds, most often a few.
+	syms := make([]Symbol, len(st.res.symbols), len(st.res.symbols)+len(st.res.symbols)/16+64)
+	copy(syms, st.res.symbols)
 	dead := make([]bool, len(syms))
 	for i := range syms {
 		if !touches(func(fn func(*ElementID)) { symbolIDs(&syms[i], fn) }) {
@@ -377,6 +379,7 @@ func (l *Library) incremental(ctx context.Context, snaps []*psi.Snapshot, opts O
 		}
 		syms[i] = s
 	}
+	anyDead := slices.Contains(dead, true)
 	isDead := func(id uint32) bool { return id != 0 && dead[id-1] }
 	kept := make([]fileFacts, n)
 	refs := make([][]psi.SnapshotID, n)
@@ -388,7 +391,7 @@ func (l *Library) incremental(ctx context.Context, snaps []*psi.Snapshot, opts O
 		j := c.old[i]
 		ff := &st.res.files[j]
 		kept[i], refs[i] = *ff, st.refs[j]
-		if ff.anySymbol(isDead) {
+		if anyDead && ff.anySymbol(isDead) {
 			dirty[i] = true
 			continue
 		}
@@ -494,6 +497,7 @@ func (l *Library) incremental(ctx context.Context, snaps []*psi.Snapshot, opts O
 	mode, _ := check.ParseAPIMode(l.cfg.ExplicitAPIMode)
 	copts := check.Options{
 		ExplicitAPI: mode, Warnings: opts.Warnings, ExtraWarnings: opts.Warnings && opts.ExtraWarnings, Raw: true, JVMTarget: l.major, Only: only,
+		LazyOperators: true,
 	}
 	errs, err := check.CheckOptions(ctx, files, lib, jobs, lookupRecorder{rec}, copts)
 	if err != nil {
@@ -532,6 +536,25 @@ func (l *Library) incremental(ctx context.Context, snaps []*psi.Snapshot, opts O
 		for i := range dirty {
 			b.broken[i] = !dirty[i]
 		}
+		// The classes of the files kept, which the symbols already have
+		// as the last update described them, and which their numbering
+		// below keeps (keptSnap), aren't described again: but those of a
+		// file that declares a dead symbol, which may be one of them. A
+		// declared file's, which no lookups make checked when what they
+		// inherit changes, are described every update.
+		var deadIn map[psi.SnapshotID]bool
+		for i, d := range dead {
+			if d && st.res.symbols[i].Declaration != nil {
+				if deadIn == nil {
+					deadIn = map[psi.SnapshotID]bool{}
+				}
+				deadIn[st.res.symbols[i].Declaration.Snapshot] = true
+			}
+		}
+		b.keptClasses = make([]bool, n)
+		for i := range dirty {
+			b.keptClasses[i] = !dirty[i] && !isDeclared(i) && !deadIn[snaps[i].ID()]
+		}
 		b.build()
 		builtSyms = b.syms
 	}
@@ -546,9 +569,17 @@ func (l *Library) incremental(ctx context.Context, snaps []*psi.Snapshot, opts O
 			byPtr[p] = uint32(i + 1)
 		}
 	}
+	// byDecl has the kept symbols declared where the built ones are: a
+	// key names its snapshot.
+	builtIn := map[psi.SnapshotID]bool{}
+	for _, s := range built.symbols {
+		if s.Declaration != nil {
+			builtIn[s.Declaration.Snapshot] = true
+		}
+	}
 	byDecl := map[declKey]uint32{}
 	for i, s := range syms {
-		if s.Declaration != nil && !dead[i] {
+		if s.Declaration != nil && !dead[i] && builtIn[s.Declaration.Snapshot] {
 			byDecl[declKey{*s.Declaration, s.Kind, s.Name}] = s.ID
 		}
 	}

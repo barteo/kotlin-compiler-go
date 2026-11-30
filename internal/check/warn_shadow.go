@@ -135,6 +135,7 @@ func (c *Checker) shadowingProp(recv types.Type, name string) (shadowProp, bool)
 			}
 		default:
 			if p := s.Prop(name); p != nil && p.Kind == types.Prop && everywhereProp(p) {
+				ensureVar(p) // a check of only some files may not have inferred it
 				found, ok = shadowProp{typ: p.Type, owner: s, ctx: len(p.Contexts) > 0}, true
 			}
 		}

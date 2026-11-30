@@ -49,7 +49,20 @@ type overload struct {
 
 // conflicts reports the conflicting declarations of the program's
 // packages and classes.
-func conflicts(checkers []*Checker) {
+//
+// With only (Options.Only), whose files' errors alone are kept, it looks
+// only at the scopes those errors, and what they read, come from: the
+// packages with a file checked, whose files' declarations it compares
+// all, and the classes of the files checked. A scope reports at its own
+// declarations; keeps them from being reported twice in reported, where
+// only it and the scope that declares it (a class's package, or its
+// outer class, of the same file) mark them; and marks in u.conflicted the
+// functions it reports, which the JVM clashes of the files checked
+// (sameContainer) read of their own top-level and member functions only,
+// which no other scope reports. TestConflictsOnly checks that their
+// errors are those of a check of every file. classNames looks at the
+// whole program, any of whose classes another may have the JVM name of.
+func conflicts(checkers []*Checker, only map[*syntax.File]bool) {
 	if len(checkers) == 0 {
 		return
 	}
@@ -67,6 +80,9 @@ func conflicts(checkers []*Checker) {
 		pkgs[c.file.Package] = append(pkgs[c.file.Package], c)
 	}
 	for _, name := range order {
+		if only != nil && !slices.ContainsFunc(pkgs[name], func(c *Checker) bool { return only[c.file] }) {
+			continue
+		}
 		var ovs []overload
 		var decls []namedDecl
 		for _, c := range pkgs[name] {
@@ -85,6 +101,9 @@ func conflicts(checkers []*Checker) {
 		aliasedPropConflicts(ovs)
 	}
 	for _, c := range checkers {
+		if only != nil && !only[c.file] {
+			continue
+		}
 		for _, d := range c.classes {
 			if d.Sym == nil || d.Expect || d.Anonymous || d.Local {
 				continue
