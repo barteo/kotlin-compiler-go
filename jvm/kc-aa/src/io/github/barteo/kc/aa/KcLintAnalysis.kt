@@ -38,6 +38,10 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
             is KtParenthesizedExpression -> return e.expression?.let(::expressionType)
             is KtLabeledExpression -> return e.baseExpression?.let(::expressionType)
             is KtAnnotatedExpression -> return e.baseExpression?.let(::expressionType)
+            // A block a try, a catch, a finally, an if's branch or a when's
+            // entry is the value of has its last expression's type, as in
+            // kotlinc; the facts give the block none.
+            is KtBlockExpression -> if (s.fact(e)?.type == null && isValueBlock(e)) return blockType(e) else e
             // A call's callee has no type, as in kotlinc, unless it is a
             // value the call invokes: block in block().
             is KtNameReferenceExpression -> {
@@ -55,6 +59,19 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
         // parameter.
         if (f.flowNonNull && t.parameter) return KcDefinitelyNotNullType(round, s.type(t))
         return s.type(t, nonNull = f.flowNonNull)
+    }
+
+    /** Whether [b] is the value of the construct it is the body of: a try, a catch, a finally, an if's branch, a when's entry. */
+    private fun isValueBlock(b: KtBlockExpression): Boolean = when (val p = b.parent) {
+        is KtTryExpression, is KtCatchClause, is KtFinallySection, is KtWhenEntry -> true
+        is KtContainerNodeForControlStructureBody -> p.parent is KtIfExpression
+        else -> false
+    }
+
+    /** A value block's type: its last expression's, or Unit if it has none or ends with a declaration. */
+    private fun blockType(b: KtBlockExpression): KaType? = when (val last = b.statements.lastOrNull()) {
+        null, is KtDeclaration -> s.unit
+        else -> expressionType(last)
     }
 
     /**
