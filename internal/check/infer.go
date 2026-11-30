@@ -208,6 +208,10 @@ type system struct {
 	// the other: see afterOpenLambda.
 	openLambdas []*syntax.Lambda
 	ok          bool // false once a constraint cannot hold
+	// apart is set for a call in a builder's lambda whose constraints
+	// contradict the builder's run (see joinChecked): the run is solved
+	// without it, and it is completed on its own with the result.
+	apart bool
 	// nothingFix makes the variables it can't infer Nothing, besides the
 	// error: a builder's, whose lambda isn't inferred, as K2 fixes them
 	// (see lambdaResult.nothingTail).
@@ -1794,7 +1798,7 @@ func (s *system) finish() {
 	}
 	if r != nil {
 		if !slices.Contains(r.joined, s) {
-			r.join(s)
+			r.joinChecked(s)
 		}
 	} else {
 		s.complete()

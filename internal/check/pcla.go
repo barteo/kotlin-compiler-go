@@ -723,7 +723,7 @@ func (r *stubRun) buildShared(saved map[*types.TypeParamSym]*stubRun) (*system, 
 	systems := func(q *stubRun) []*system {
 		ss := []*system{q.s}
 		for _, j := range q.joined {
-			if j.ok && len(j.vars) > 0 {
+			if j.ok && !j.apart && len(j.vars) > 0 {
 				ss = append(ss, j)
 			}
 		}

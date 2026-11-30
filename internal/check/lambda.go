@@ -3255,6 +3255,43 @@ func (r *stubRun) join(s *system) {
 	}
 }
 
+// joinChecked joins s to r as join does, but if s's constraints
+// contradict the run's, which solved without it, s is apart: as K2
+// reports a call in a builder's lambda that contradicts the shared system
+// as that call's error, it says nothing of the variables (see build), the
+// calls after it are checked against the run without it, and it is
+// completed on its own with what the run infers, which reports its
+// mismatch. Nested builders keep one system: which of their calls K2
+// reports there depends on its fixation order, which kc doesn't follow.
+func (r *stubRun) joinChecked(s *system) {
+	if !s.ok || r.depth > 0 || r.nested() {
+		r.join(s)
+		return
+	}
+	before, _ := r.fixAll()
+	r.join(s)
+	if !before.ok || len(before.errs) > len(r.s.errs) {
+		return
+	}
+	if after, _ := r.fixAll(); !after.ok {
+		s.apart = true
+		if pclaDebug {
+			pclaLogf("PCLA joined call contradicts the run:\n")
+			after.pclaDump()
+		}
+	}
+}
+
+// nested reports whether another builder's run is open with r.
+func (r *stubRun) nested() bool {
+	for _, q := range r.s.c.stubs {
+		if q != r {
+			return true
+		}
+	}
+	return false
+}
+
 // add records t <: u in r, and reports whether it agrees with the
 // constraints recorded so far and the variables' declared bounds: as in
 // Kotlin, a candidate that would make them disagree isn't applicable.
@@ -3374,7 +3411,7 @@ func (r *stubRun) fixAll() (*system, [][2]types.Type) {
 func (r *stubRun) build(saved map[*types.TypeParamSym]*stubRun) (*system, [][2]types.Type) {
 	trial := r.s.clone()
 	for _, j := range r.joined {
-		if !j.ok {
+		if !j.ok || j.apart {
 			// A call that doesn't check reports its error: it says
 			// nothing of the variables.
 			continue

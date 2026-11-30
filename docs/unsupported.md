@@ -336,7 +336,14 @@ own tests.
     One that a projection captures is fixed too, where K2 leaves its
     member unresolved (KT-71843). kc fixes one for `++x[i]` and
     `x[i]++` too, which K2 doesn't (KT-71778).
-  - A call of a Java generic method between the variables of two
+  - A call whose constraints contradict the others' in a builder's
+    lambda, `baz(a, 1)` after `baz(a, w)` fixed the builder's variable
+    to `T`, is that call's error, as in K2, and the builder's variables
+    are inferred without it; kc reports it at the call's receiver and
+    the argument that tied its variable, where K2 reports the argument
+    that doesn't fit (`1`). In nested builders, whose one system K2
+    fixes in an order kc doesn't follow, it still fails the calls after
+    it. A call of a Java generic method between the variables of two
     nested builders, `select(get(), Test.foo(this@outer.getInv()))`, is
     accepted where K2 reports its argument.
   - A lambda that a builder's lambda returns before its end, `if (b)
