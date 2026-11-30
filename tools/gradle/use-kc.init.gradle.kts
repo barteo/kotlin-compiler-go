@@ -13,6 +13,13 @@
 //   KC_STRICT  1: a kc failure fails the build. Otherwise kotlinc compiles that module instead,
 //              from scratch, and the build log says so.
 //   KC_SKIP    comma-separated task paths to leave to kotlinc, such as :app:compileDebugKotlin
+//   KC_ANY_KOTLIN  1: kc compiles a module whatever the project's Kotlin version. Otherwise a
+//              module whose Kotlin Gradle plugin is of another minor version than the kotlinc kc
+//              follows (kc -kotlin-version), such as 2.5.0 for kc's 2.4.21, is left to kotlinc,
+//              with a warning, or fails the build under KC_STRICT=1, as kc would compile it by
+//              that kotlinc's rules. Another patch version, such as 2.4.10, only warns once: its
+//              class files may differ in small ways, as 2.4.10 writes no parameterless
+//              constructor for a class whose constructor takes a value class.
 //   KC_VARIANTS  comma-separated Android build types or variants, such as debug or freeDebug, to
 //              compile with kc, their unit and instrumented tests included. Every other variant
 //              keeps kotlinc, and its compile task is left as it is, so it never reuses classes kc
@@ -172,6 +179,27 @@ object KcServe {
   }
 }
 
+// The kotlinc version each kc binary follows, by kc -kotlin-version: null for a kc without it.
+object KcKotlin {
+  private val versions = HashMap<String, String?>()
+  private val warned = HashSet<String>()
+
+  @Synchronized fun of(kc: String): String? {
+    val file = File(kc)
+    val stamp = if (file.isFile) "${file.canonicalPath} ${file.length()} ${file.lastModified()}" else kc
+    return versions.getOrPut(stamp) {
+      runCatching {
+        val process = ProcessBuilder(kc, "-kotlin-version").redirectErrorStream(true).start()
+        val out = process.inputStream.bufferedReader().readText().trim()
+        out.takeIf { process.waitFor() == 0 && Regex("\\d+\\.\\d+\\.\\d+\\S*").matches(it) }
+      }.getOrNull()
+    }
+  }
+
+  // once reports whether the daemon has not warned of key yet.
+  @Synchronized fun once(key: String) = warned.add(key)
+}
+
 if (gradle.parent == null) {
   // Kotlin/JVM compilations, Android's and a multiplatform module's JVM and Android targets'
   // included; not the multiplatform metadata (KotlinCompileCommon) or native ones.
@@ -185,6 +213,12 @@ if (gradle.parent == null) {
     // The class path entries under these are the build's own outputs, not its libraries.
     val buildRoot = project.rootDir.canonicalPath + File.separator
     val userHome = project.gradle.gradleUserHomeDir.canonicalPath + File.separator
+    val build = System.identityHashCode(project.gradle)
+    // The project's Kotlin version, its Kotlin Gradle plugin's.
+    val projectKotlin = runCatching {
+      Class.forName("org.jetbrains.kotlin.gradle.plugin.KotlinPluginWrapperKt", false, javaClass.classLoader)
+        .getMethod("getKotlinPluginVersion", Project::class.java).invoke(null, project) as String
+    }.getOrNull()
     doFirst {
       val task = this
       fun call(target: Any, name: String): Any? =
@@ -202,6 +236,19 @@ if (gradle.parent == null) {
       }
       val kc = System.getenv("KC") ?: "kc"
       val strict = System.getenv("KC_STRICT") == "1"
+      val kcKotlin = KcKotlin.of(kc)
+      if (projectKotlin != null && kcKotlin != null && System.getenv("KC_ANY_KOTLIN") != "1") {
+        fun minor(v: String) = v.split('.', '-').take(2)
+        if (minor(projectKotlin) != minor(kcKotlin)) {
+          val why = "${task.path} builds with Kotlin $projectKotlin, and kc follows kotlinc $kcKotlin"
+          if (strict) throw GradleException("kc: $why (KC_ANY_KOTLIN=1 compiles it with kc)")
+          logger.warn("kc: $why, so kotlinc compiles it")
+          return@doFirst
+        }
+        if (projectKotlin != kcKotlin && KcKotlin.once("$build $projectKotlin")) {
+          logger.warn("kc: the build is Kotlin $projectKotlin, and kc follows kotlinc $kcKotlin: their class files may differ in small ways")
+        }
+      }
       val dest = (call(task, "getDestinationDirectory") as org.gradle.api.file.DirectoryProperty).get().asFile
       val sources = (files("getSources") + files("getJavaSources"))
         .filter { it.name.endsWith(".kt") || it.name.endsWith(".java") }

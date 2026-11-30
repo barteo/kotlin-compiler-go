@@ -271,6 +271,10 @@ func sinceDeprecation(d *Deprecation, since string) *Deprecation {
 
 var errTruncated = errors.New("truncated class file")
 
+// KotlinVersion is the kotlinc release whose language, checks and class
+// files kc follows.
+const KotlinVersion = "2.4.21"
+
 // APIVersion is the API version kotlinc 2.4 compiles against by default,
 // against which @DeprecatedSinceKotlin's versions are judged.
 const APIVersion = "2.4"
