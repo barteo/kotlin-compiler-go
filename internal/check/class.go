@@ -691,12 +691,19 @@ func (c *Checker) userProp1(cls *types.ClassSym, name string, inherited bool) *t
 		case q == nil:
 		case inherited && propNotInherited(q, cls):
 		case p != nil:
+			unrelated := q.Owner != nil && p.Owner != nil && !p.Owner.IsSubclassOf(q.Owner) && !q.Owner.IsSubclassOf(p.Owner)
 			// A val and a var of unrelated supertypes: the intersection
 			// override is a var, as C's x of A's abstract val x and
 			// B's var x.
-			if q.Mutable && q.Owner != nil && p.Owner != nil && !p.Owner.IsSubclassOf(q.Owner) && !q.Owner.IsSubclassOf(p.Owner) && c.propVisible(q) {
+			if q.Mutable && unrelated && c.propVisible(q) {
 				p = q
 				return false
+			}
+			// Of two abstract vals, the one of the most specific type: D's x of
+			// A's val x: CharSequence and C's val x: String is a String.
+			if !p.Mutable && p.Abstract && q.Abstract && unrelated && c.propVisible(q) && !p.Type.HasParams() && !q.Type.HasParams() &&
+				c.subtype(q.Type, p.Type) && !c.subtype(p.Type, q.Type) {
+				p = q
 			}
 		case c.propVisible(q):
 			p = q
@@ -794,24 +801,26 @@ func (c *Checker) intersectionOverride(rt types.Type, cls []callee) []callee {
 	}
 	for i, cl := range cls {
 		f := cl.f
-		if f.Owner == nil || f.Static || f.Ext || len(f.TypeParams) > 0 {
+		if f.Owner == nil || f.Static || f.Ext || len(f.TypeParams) > 0 && rawSubst(cl.recv) {
 			continue
 		}
+		// The return types are compared in f's type parameters: g's are
+		// f's, by position, as sameParams matches them.
 		best, bestRet := cl, cl.recv.Apply(f.Ret)
 		rt.C.Supertypes(func(s *types.ClassSym) bool {
 			if s == f.Owner || f.Owner.IsSubclassOf(s) || s.IsSubclassOf(f.Owner) {
 				return true
 			}
 			for _, g := range methodsNamed(s, f) {
-				if g.Static || g.Private || g.Ext || len(g.TypeParams) > 0 || !c.funVisible(g) || !c.sameParams(rt, f, g) {
+				if g.Static || g.Private || g.Ext || len(g.TypeParams) != len(f.TypeParams) || !c.funVisible(g) || !c.sameParams(rt, f, g) {
 					continue
 				}
 				gs := c.memberSubst(rt, g.Owner)
 				if rawSubst(gs) {
 					continue
 				}
-				if gt := gs.Apply(g.Ret); c.subtype(gt, bestRet) && !c.subtype(bestRet, gt) {
-					best, bestRet = callee{f: g, recv: gs}, gt
+				if gt := c.overrideSubst(rt, f, g).Apply(g.Ret); c.subtype(gt, bestRet) && !c.subtype(bestRet, gt) {
+					best, bestRet = callee{f: g, recv: gs, tparams: g.TypeParams}, gt
 				}
 			}
 			return true
