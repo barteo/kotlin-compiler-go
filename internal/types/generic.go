@@ -862,6 +862,12 @@ func withFlags(r, occ Type) Type {
 	case r.K == Invalid:
 		return r
 	case occ.N && !occ.P:
+		if r.P && r.K == Class && r.C.ReadOnly != nil {
+			// A Java collection, (Mutable)List<E>!, for a T?: kotlinc's
+			// (Mutable)List<E>?, which a read-only List is too. Of kc's
+			// types only the platform one is both.
+			return r
+		}
 		return r.Nullable()
 	case occ.P && occ.D && occ.K == TypeVar:
 		// An inference variable's (T & Any .. T?): see check's
