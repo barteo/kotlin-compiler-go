@@ -364,10 +364,26 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
     }
 
     fun resolveSymbol(e: KtResolvable): KaSymbol? = when (e) {
+        is KtLabelReferenceExpression -> labelTarget(e)
         is KtSimpleNameExpression -> referenced(e)
         is KtQualifiedExpression -> e.selectorExpression?.let { resolveSymbol(it as KtResolvable) }
         is KtElement -> (call(e) as? KaCallableMemberCall<*, *>)?.partiallyAppliedSymbol?.signature?.symbol
         else -> null
+    }
+
+    /**
+     * What the label of return@map resolves to: the function or lambda
+     * the return leaves, as kotlinc resolves it. Labels of break and
+     * continue name loops, no symbols.
+     */
+    private fun labelTarget(e: KtLabelReferenceExpression): KaSymbol? {
+        val ret = (e.parent as? KtContainerNode)?.parent as? KtReturnExpression ?: return null
+        if (ret.getTargetLabel() != e) return null
+        return when (val target = s.psi(s.fact(ret)?.returnTarget)) {
+            is KtLambdaExpression -> s.declarationSymbol(target.functionLiteral)
+            is KtDeclaration -> s.declarationSymbol(target)
+            else -> null
+        }
     }
 
     /** The call [e] makes, as the Analysis API's resolveToCall finds it. */
