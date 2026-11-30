@@ -1079,6 +1079,12 @@ func (c *Checker) refFuns(r *syntax.CallableRef, recvType types.Type, static *ty
 				break
 			}
 		}
+		if len(fs) == 0 {
+			// A member of an object in scope, as a call of the name
+			// finds it: ::f in a class's code for its companion's fun
+			// f(), or in a class nested in an object for the object's.
+			fs = c.outerObjectFuns(r.Name)
+		}
 	}
 	if slices.ContainsFunc(fs, func(f *types.FunSym) bool { return f.Hidden }) {
 		fs = slices.DeleteFunc(slices.Clone(fs), func(f *types.FunSym) bool { return f.Hidden })
