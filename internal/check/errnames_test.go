@@ -732,6 +732,56 @@ fun f() {
     }
 }
 `, []string{"11:SMARTCAST_IMPOSSIBLE", "21:SMARTCAST_IMPOSSIBLE"}},
+		{"this outside any class", `
+fun f() {
+    this
+}
+val String.bd = this + "!"
+class B(other: B? = this)
+fun g(h: Any) {}
+fun k() = g { -> this }
+`, []string{"3:NO_THIS", "5:EXTENSION_PROPERTY_WITH_BACKING_FIELD", "5:NO_THIS", "6:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "8:NO_THIS"}},
+		{"import of a package", `
+package a.b
+import a
+import a.b
+import java.util
+import nosuch
+`, []string{"3:PACKAGE_CANNOT_BE_IMPORTED", "4:PACKAGE_CANNOT_BE_IMPORTED", "5:PACKAGE_CANNOT_BE_IMPORTED", "6:UNRESOLVED_IMPORT"}},
+		{"each rule of a supertype list on its own", `
+open class C2
+open class C3
+interface T1
+interface Test3 : C2, C3
+enum class E : T1, C2(), Any()
+class X : C2(), C2()
+class Y : T1, T1()
+annotation class KA
+class Z : KA
+class W : Any(), C2()
+abstract class V : Z()
+`, []string{"5:INTERFACE_WITH_SUPERCLASS", "5:INTERFACE_WITH_SUPERCLASS", "5:MANY_CLASSES_IN_SUPERTYPE_LIST",
+			"6:CLASS_IN_SUPERTYPE_FOR_ENUM", "6:MANY_CLASSES_IN_SUPERTYPE_LIST",
+			"7:MANY_CLASSES_IN_SUPERTYPE_LIST", "7:SUPERTYPE_APPEARS_TWICE",
+			"8:NO_CONSTRUCTOR", "8:SUPERTYPE_APPEARS_TWICE",
+			"10:EXTENDING_AN_ANNOTATION_CLASS_ERROR", "10:FINAL_SUPERTYPE",
+			"11:MANY_CLASSES_IN_SUPERTYPE_LIST",
+			"12:EXTENDING_AN_ANNOTATION_CLASS_ERROR", "12:FINAL_SUPERTYPE"}},
+		{"KClass of a type parameter that may be null in a signature", `
+fun <T> f1() = T::class
+fun <T : Any> f2() = T::class
+fun <A, B> pairOf(a: A, b: B): Map<A, B> = null!!
+fun <T, K> f3() = pairOf(T::class, K::class)
+fun <T> f4() = pairOf(T::class, 1)
+fun <T> f5(): Any = T::class
+class Foo<T> {
+    fun f() = T::class
+}
+`, []string{"2:KCLASS_WITH_NULLABLE_TYPE_PARAMETER_IN_SIGNATURE", "2:TYPE_PARAMETER_AS_REIFIED", "3:TYPE_PARAMETER_AS_REIFIED",
+			"5:KCLASS_WITH_NULLABLE_TYPE_PARAMETER_IN_SIGNATURE", "5:KCLASS_WITH_NULLABLE_TYPE_PARAMETER_IN_SIGNATURE",
+			"5:TYPE_PARAMETER_AS_REIFIED", "5:TYPE_PARAMETER_AS_REIFIED",
+			"6:KCLASS_WITH_NULLABLE_TYPE_PARAMETER_IN_SIGNATURE", "6:TYPE_PARAMETER_AS_REIFIED", "7:TYPE_PARAMETER_AS_REIFIED",
+			"9:TYPE_PARAMETER_AS_REIFIED"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)

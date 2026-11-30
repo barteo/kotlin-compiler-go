@@ -182,7 +182,7 @@ tests/propertyOfFinalClassSmartcastEdgeCases.kt	rejects invalid	Kotlin.kt:63	SMA
 tests/redeclarations/SingletonAndFunctionSameName.kt	rejects invalid	SingletonAndFunctionSameName.kt:12	CONFLICTING_OVERLOADS	conflicting overloads: En
 tests/regressions/kt30245.kt	rejects invalid	kt30245.kt:115	INITIALIZER_TYPE_MISMATCH	the anonymous function's receiver doesn't match the expected function type
 tests/regressions/kt30245.kt	rejects invalid	kt30245.kt:116	ARGUMENT_TYPE_MISMATCH	expected 1 parameter of type Int, but 0 were declared
-tests/regressions/kt30245.kt	rejects invalid	kt30245.kt:116	INSTANCE_ACCESS_BEFORE_SUPER_CALL	'this' is not defined in this context
+tests/regressions/kt30245.kt	rejects invalid	kt30245.kt:116	NO_THIS	'this' is not defined in this context
 tests/resolve/dslMarker/dslMarkerWithTypealiasRecursion.kt	rejects invalid	dslMarkerWithTypealiasRecursion.kt:15	UNRESOLVED_REFERENCE	unresolved reference: body
 tests/resolve/dslMarker/threeImplicitReceivers2.kt	rejects invalid	threeImplicitReceivers2.kt:58	UNRESOLVED_REFERENCE	unresolved reference: x
 tests/resolve/invoke/invokeAndSmartCast.kt	rejects invalid	invokeAndSmartCast.kt:7	UNSAFE_IMPLICIT_INVOKE_CALL	reference has a nullable type '(String.() -> Unit)?', use explicit '?.invoke()' to make a function-like call instead

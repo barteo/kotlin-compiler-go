@@ -44,6 +44,7 @@ func (c *Checker) resolveSupertypes() {
 		cls.RestrictsSuspension = slices.ContainsFunc(cls.Annotations, func(a *types.ClassSym) bool { return a.Name == "kotlin/coroutines/RestrictsSuspension" })
 		cls.Supers = []types.Type{}
 		seen := map[*types.ClassSym]bool{}
+		classSeen := false
 		for _, st := range cd.Supers {
 			if st.Delegate != nil && cd.Interface {
 				c.errorf(st.Type.P, "DELEGATION_IN_INTERFACE", "delegation cannot be used in interfaces")
@@ -54,7 +55,7 @@ func (c *Checker) resolveSupertypes() {
 				c.errorf(st.Type.P, "UNSUPPORTED", "delegation without primary constructor is unsupported")
 				st.Delegate = nil
 			}
-			t := c.supertype(cd, st, seen)
+			t := c.supertype(cd, st, seen, &classSeen)
 			if t.E || t.X > 0 {
 				c.errorf(st.Type.P, "SUPERTYPE_IS_EXTENSION_OR_CONTEXT_FUNCTION_TYPE", "extension function type or function type with context parameters is not allowed as supertype")
 			}
@@ -114,13 +115,25 @@ func (c *Checker) resolveSupertypes() {
 	c.lookupCls = nil
 }
 
-// supertype resolves and checks one supertype of a class.
-func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map[*types.ClassSym]bool) types.Type {
-	cls := cd.Sym
+// supertype resolves and checks one supertype of a class. As K2's
+// FirSupertypesChecker, it checks each rule on its own: a supertype can
+// appear twice, be a class after another, a class of an interface and
+// final, all at once. classSeen is whether a class (not an interface:
+// Any and annotation classes too) came before it in the list.
+func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map[*types.ClassSym]bool, classSeen *bool) types.Type {
 	t := c.resolveType(st.Type)
 	if cd.Interface && st.Call != nil {
 		// As in K2, besides what is wrong with the supertype itself.
 		c.errorf(st.Type.P, "SUPERTYPE_INITIALIZED_IN_INTERFACE", "an interface cannot initialize a supertype")
+	}
+	// manyClasses reports a class after another in the list.
+	manyClasses := func() bool {
+		if *classSeen {
+			c.errorf(st.Type.P, "MANY_CLASSES_IN_SUPERTYPE_LIST", "only one class may appear in a supertype list")
+			return true
+		}
+		*classSeen = true
+		return false
 	}
 	switch {
 	case t.K == types.Invalid:
@@ -130,6 +143,7 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 		c.errorSupers[cd] = true
 		return t
 	case t.K == types.Any:
+		manyClasses()
 		if cd.Interface {
 			c.errorf(st.Type.P, "INTERFACE_WITH_SUPERCLASS", "an interface cannot inherit from a class")
 			c.interfaceSuper(cd, c.u.ext.class("java/lang/Object"))
@@ -149,10 +163,29 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 		// it doesn't see a Kotlin class do.
 		c.errorf(st.Type.P, "CLASS_INHERITS_JAVA_SEALED_CLASS", "a Kotlin class can't inherit from sealed Java class or interface '%s'", sc.DisplayName())
 	}
-	switch {
-	case seen[sc]:
+	// An annotation class, whose class file is an interface, is a class
+	// to K2, and final.
+	anno := isAnnotationClass(sc)
+	class := !sc.Interface || anno
+	twice := seen[sc]
+	if twice {
 		c.errorf(st.Type.P, "SUPERTYPE_APPEARS_TWICE", "a supertype appears twice")
-	case cd.Enum && !sc.Interface:
+	}
+	many := class && manyClasses()
+	if class && cd.Interface {
+		c.errorf(st.Type.P, "INTERFACE_WITH_SUPERCLASS", "an interface cannot inherit from a class")
+	}
+	if class && sc.Object {
+		c.errorf(st.Type.P, "SINGLETON_IN_SUPERTYPE", "this type is final, so it cannot be inherited from")
+	} else if class && (sc.Final || anno) {
+		c.errorf(st.Type.P, "FINAL_SUPERTYPE", "this type is final, so it cannot be inherited from")
+	}
+	switch {
+	case twice:
+		if !class && st.Call != nil {
+			c.errorf(st.Call.P, "NO_CONSTRUCTOR", "this type has no constructor, and thus must not be called")
+		}
+	case cd.Enum && class:
 		c.errorf(st.Type.P, "CLASS_IN_SUPERTYPE_FOR_ENUM", "an enum class cannot inherit from a class")
 	case sc.Name == "java/lang/Enum" && !cd.Interface:
 		// Only an enum class extends kotlin.Enum. As in FIR, the class
@@ -161,6 +194,12 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 		return t
 	case sc.Interface:
 		if st.Call != nil {
+			if anno {
+				// A class path's annotation class has a constructor
+				// to K2: the error is that it is inherited from.
+				st.Call = nil
+				return t
+			}
 			c.errorf(st.Call.P, "NO_CONSTRUCTOR", "this type has no constructor, and thus must not be called")
 			return types.InvalidType
 		}
@@ -173,18 +212,11 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 	case cd.Interface:
 		// As in FIR, the interface is still a subtype of the class:
 		// X : Out<String> is an Out<CharSequence>.
-		c.errorf(st.Type.P, "INTERFACE_WITH_SUPERCLASS", "an interface cannot inherit from a class")
 		c.interfaceSuper(cd, sc)
 		return t
-	case cls.Super != nil:
-		c.errorf(st.Type.P, "MANY_CLASSES_IN_SUPERTYPE_LIST", "only one class may appear in a supertype list")
+	case many:
 	case sc.Final:
 		// As in FIR, the class still inherits from it.
-		name := "FINAL_SUPERTYPE"
-		if sc.Object {
-			name = "SINGLETON_IN_SUPERTYPE"
-		}
-		c.errorf(st.Type.P, name, "this type is final, so it cannot be inherited from")
 		if !sc.Object {
 			c.superNotInitialized(cd, st, sc)
 		}
@@ -446,12 +478,14 @@ func (c *Checker) checkSupers() {
 
 // annotationSupers reports a class that inherits from an annotation
 // class, as kotlinc's EXTENDING_AN_ANNOTATION_CLASS_ERROR: on each
-// supertype that is one, or, if one is further up, on the class.
+// supertype that is one (which supertype reports final too), or, if one
+// is further up, on the class, as kotlinc 2.4's command line does, through
+// a Java class or interface too.
 func (c *Checker) annotationSupers(cd *syntax.ClassDecl) {
 	direct := false
 	for _, st := range cd.Supers {
 		if st.T.K == types.Class && isAnnotationClass(st.T.C) {
-			c.errorf(st.Type.P, "FINAL_SUPERTYPE", "inheriting an annotation class is prohibited")
+			c.errorf(st.Type.P, "EXTENDING_AN_ANNOTATION_CLASS_ERROR", "inheriting an annotation class is prohibited")
 			direct = true
 		}
 	}

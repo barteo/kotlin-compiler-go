@@ -1207,6 +1207,11 @@ func (c *Checker) resolveImports() {
 				continue
 			}
 		}
+		if c.u.isPackage(imp.Path) || ext.hasPackageTree(strings.ReplaceAll(imp.Path, ".", "/")) {
+			// import a.b of package a.b, as K2 reports.
+			c.errorf(imp.P, "PACKAGE_CANNOT_BE_IMPORTED", "packages cannot be imported")
+			continue
+		}
 		c.errorf(imp.P, "UNRESOLVED_IMPORT", "unresolved import: %s", imp.Path)
 	}
 	for _, imp := range c.file.Imports {

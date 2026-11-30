@@ -1168,6 +1168,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		}
 		c.checkModifiers()
 		c.checkExplicitAPI()
+		c.kclassSignatures()
 		c.classPathChecks()
 		c.jvmDefaultModeAnnotations()
 		c.typeOfSuspend()

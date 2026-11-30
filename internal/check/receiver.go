@@ -161,6 +161,12 @@ func (c *Checker) thisExpr(x *syntax.This) types.Type {
 			c.errorf(x.P, "UNRESOLVED_LABEL", "unresolved label: %s", x.Label)
 			return types.InvalidType
 		}
+		if c.staticCls == nil {
+			// Outside any class: a top-level declaration's, or an
+			// extension property's initializer or delegate.
+			c.errorf(x.P, "NO_THIS", "'this' is not defined in this context")
+			return types.InvalidType
+		}
 		c.errorf(x.P, "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "'this' is not defined in this context")
 		return types.InvalidType
 	}
