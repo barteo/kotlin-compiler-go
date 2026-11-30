@@ -13,6 +13,13 @@
 # 10). WARM_RUNS: kotlinc runs in one JVM, of which the median of the
 # second half is reported.
 #
+# Then it builds the same sources with Gradle (bench/gradle.py): with
+# kotlinc in the warm Kotlin daemon, and with kc through
+# tools/gradle/use-kc.init.gradle.kts, on kc -serve, at -j 1 and with a
+# goroutine per CPU. GRADLE: the gradle command (default gradle).
+# GRADLE_ROUNDS: rounds (default 12, at least 3). MAVEN_REPO: the Maven
+# repository to resolve from (default Maven Central).
+#
 # Needs the same tools as bench/run.sh, and the clone that
 # bench/survey.sh makes.
 # COOLDOWN: seconds to idle before each run, outside the measured time (default 0).
@@ -30,11 +37,16 @@ kotlin_home=${KOTLIN_HOME:-/opt/homebrew/opt/kotlin/libexec}
 stdlib="$kotlin_home/lib/kotlin-stdlib.jar"
 reflect="$kotlin_home/lib/kotlin-reflect.jar"
 cpus=$(getconf _NPROCESSORS_ONLN)
+repo=${MAVEN_REPO:-https://repo1.maven.org/maven2/}
+gradle=${GRADLE:-gradle}
+gradle_rounds=${GRADLE_ROUNDS:-12}
 export JAVA_OPTS="-Xmx${HEAP:-8g}"
 export JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home}
 export PATH="$JAVA_HOME/bin:$PATH"
 
 [ -d "$src" ] || { echo "no kotlinpoet clone at $src: run bench/survey.sh first"; exit 1; }
+command -v "$gradle" >/dev/null 2>&1 || { echo "no Gradle: install it, or set GRADLE to its command"; exit 1; }
+[ "$gradle_rounds" -ge 3 ] || { echo "GRADLE_ROUNDS must be 3 or more: the first two are left out"; exit 1; }
 rm -rf "$work"
 mkdir -p "$work/warm" "$results"
 (cd "$root" && go build -o "$work/kc" ./cmd/kc)
@@ -69,6 +81,39 @@ warm=$(java $JAVA_OPTS -Dcooldown="$cooldown" -cp "$work/warm:$kotlin_home/lib/*
 	$kotlinc_args -kotlin-home "$kotlin_home" -d "$work/out-warm" $common $jvm 2>/dev/null |
 	tee "$results/warm-kotlinpoet.txt" | tail -1)
 echo "kotlinc (warm JVM): $warm"
+# Gradle: the same library as a multiplatform build of its JVM target.
+g="$work/gradle"
+mkdir -p "$g"
+cat > "$g/settings.gradle.kts" <<EOF
+pluginManagement { repositories { maven("$repo"); gradlePluginPortal() } }
+dependencyResolutionManagement { repositories { maven("$repo") } }
+rootProject.name = "kotlinpoet"
+EOF
+cat > "$g/build.gradle.kts" <<EOF
+import org.jetbrains.kotlin.gradle.dsl.*
+plugins { kotlin("multiplatform") version "2.4.21" }
+kotlin {
+    jvm {
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_1_8)
+            moduleName.set("kotlinpoet")
+            jvmDefault.set(JvmDefaultMode.NO_COMPATIBILITY)
+            freeCompilerArgs.add("-Xjdk-release=8")
+        }
+    }
+    compilerOptions {
+        suppressWarnings.set(true)
+        optIn.add("com.squareup.kotlinpoet.DelicateKotlinPoetApi")
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
+    sourceSets.getByName("commonMain").kotlin.setSrcDirs(listOf("$src/commonMain"))
+    sourceSets.getByName("jvmMain").kotlin.setSrcDirs(listOf("$src/jvmMain"))
+    sourceSets.getByName("commonTest").kotlin.setSrcDirs(listOf<String>())
+    sourceSets.getByName("jvmTest").kotlin.setSrcDirs(listOf<String>())
+    sourceSets.getByName("jvmMain").dependencies { implementation("org.jetbrains.kotlin:kotlin-reflect:2.4.21") }
+}
+EOF
+python3 "$root/bench/gradle.py" "$g" "$gradle_rounds" "$work/kc" :compileKotlinJvm > "$work/gradle.md"
 classes_kc=$(find "$work/out-kc" -name '*.class' | wc -l | tr -d ' ')
 classes_kotlinc=$(find "$work/out-kotlinc" -name '*.class' | wc -l | tr -d ' ')
 
@@ -88,5 +133,7 @@ classes_kotlinc=$(find "$work/out-kotlinc" -name '*.class' | wc -l | tr -d ' ')
 	echo
 	echo "- kotlinc in a warm JVM (median of the last $((warm_runs - warm_runs / 2)) of $warm_runs runs in one JVM): ${warm#warm median: }"
 	echo "- Class files: kc $classes_kc, kotlinc $classes_kotlinc"
+	echo
+	cat "$work/gradle.md"
 } >"$results/time-kotlinpoet.md"
 echo "wrote bench/results/time-kotlinpoet.md"

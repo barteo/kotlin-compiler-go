@@ -130,11 +130,12 @@ them. On Windows, `-cp` entries are separated by `;`.
 ### Build from source
 
 Requires Go 1.27.2+ and a JDK. The tests and benchmarks also need
-`kotlinc` and `hyperfine`. On macOS: `brew install go openjdk@21 kotlin
-hyperfine`. On Linux, get Go from [go.dev/dl](https://go.dev/dl/) and the
-rest from your package manager (for example `apt install openjdk-21-jdk
-hyperfine`, plus `kotlinc` from the
-[Kotlin releases](https://github.com/JetBrains/kotlin/releases)).
+`kotlinc` and `hyperfine`, and the benchmarks Gradle. On macOS: `brew
+install go openjdk@21 kotlin hyperfine gradle`. On Linux, get Go from
+[go.dev/dl](https://go.dev/dl/) and the rest from your package manager
+(for example `apt install openjdk-21-jdk hyperfine`, plus `kotlinc` from
+the [Kotlin releases](https://github.com/JetBrains/kotlin/releases) and
+Gradle from [gradle.org](https://gradle.org/install/)).
 
 ```sh
 git clone https://github.com/barteo/kotlin-compiler-go && cd kotlin-compiler-go
@@ -187,8 +188,14 @@ Arguments can be files or directories. Flags:
 compiles: each line of stdin is one compile's arguments as a JSON array,
 answered on stdout with its exit code and output. It keeps the JDK's
 index and the classes it read from jars for the compiles after, which
-is most of a small compile's work. The conformance tests use it
-([Conformance](docs/conformance.md#long-lived-kc)).
+is most of a small compile's work. The build's own outputs on a
+module's class path, its earlier modules' class directories after the
+jars and the entries `-build-cp` names, are read anew for each compile
+over the kept jars. `kc -serve -libraries N` keeps the N class paths
+that no compile is using (16 by default), dropping the least recently
+used. The conformance tests use it
+([Conformance](docs/conformance.md#long-lived-kc)), as does the Gradle
+init script below ([Benchmark](docs/benchmark.md#results)).
 
 ### Use it in a Gradle build
 
@@ -197,6 +204,8 @@ There is no Gradle plugin. [tools/gradle/use-kc.init.gradle.kts](tools/gradle/us
 ```sh
 KC=$PWD/bin/kc ./gradlew assembleDebug --init-script /path/to/kotlin-compiler-go/tools/gradle/use-kc.init.gradle.kts
 ```
+
+The tasks compile on `kc -serve` processes that the Gradle daemon keeps for its later tasks and builds, as it keeps `kotlinc` warm in the Kotlin daemon. A server keeps the JDK's index and what it read of each module's libraries for that module's next compile, and reads the build's own outputs on the class path, the jars and directories under the root project's directory, anew each time. A task goes to the server that compiled it last if that one is free, and a new server starts when all are busy, so there are as many as the build ran tasks at once, each of about 200 MB for Ktor's modules. A server that fails, or that runs a `kc` binary since replaced, is replaced, and a task whose server didn't answer runs `kc` as a process of its own. On Ktor's three modules the compile tasks take 565 ms this way at `-j 1` and 407 ms at `-j 4`, against 5.6 s with warm `kotlinc` ([bench/results/time-ktor.md](bench/results/time-ktor.md), from `bench/ktor-time.sh`). `KC_SERVE=0` runs a process per task.
 
 If `kc` fails on a module, `kotlinc` compiles that module and the build log says so. A module that uses a compiler plugin `kc` doesn't apply, such as one that generates code the program needs, is also left to `kotlinc`, with a warning that names the plugin. `kc` compiles whole modules, so the tasks are not incremental. A new `kc` binary recompiles every module, and a build without the init script recompiles with `kotlinc`.
 
@@ -209,6 +218,9 @@ If `kc` fails on a module, `kotlinc` compiles that module and the build log says
 | `KC_KSP` | the directory of kc's KSP backend, which also runs the KSP tasks on kc (below) |
 | `KC_IGNORE_PLUGINS` | comma-separated compiler plugins, as `artifact` or `group:artifact`, that `kc` may leave out because the program works without them (default: `compose-stability-compiler`) |
 | `KC_JDK_HOME` | the JDK to compile against, in place of the task's Java toolchain |
+| `KC_SERVE` | `0`: each task runs `kc` as a process of its own instead of on the daemon's `kc -serve` processes |
+| `KC_SERVE_LIBRARIES` | how many modules' class paths a server keeps, its `kc -serve -libraries` (default 16) |
+| `KC_JOBS` | `kc`'s `-j`, how many goroutines check and generate code (default: one per CPU) |
 
 `KC_VARIANTS` keeps `kc` out of the variants it doesn't list, so the init script can stay on for every build of a project while a release build is compiled by `kotlinc` alone:
 
@@ -245,7 +257,8 @@ COOLDOWN=0 RUNS=3 WARM_RUNS=10 bench/coroutines-time.sh
 
 `bench/coroutines-time.sh` builds `kc`, downloads the library's
 dependencies from Maven Central, compiles it with both compilers using
-its Gradle build's options, and writes the table to
+its Gradle build's options, builds it with Gradle with each of them, and
+writes the tables to
 [bench/results/time-coroutines.md](bench/results/time-coroutines.md).
 It expects `kotlinc` and the JDK where Homebrew installs them; set
 `KOTLIN_HOME` and `JAVA_HOME` otherwise. `bench/kotlinpoet-time.sh` and
