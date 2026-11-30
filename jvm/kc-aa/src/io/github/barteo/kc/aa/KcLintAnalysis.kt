@@ -208,7 +208,7 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
     /** The declaration [sym], a symbol of PSI only kc's facts know, is in. */
     fun containingDeclaration(sym: KaSymbol): KaDeclarationSymbol? {
         if (sym is KcLintReceiverParameterSymbol) return sym.owningCallableSymbol as? KaDeclarationSymbol
-        val psi = sym.psi ?: return null
+        val psi = sym.psi ?: return libraryOwner(sym)
         var p = psi.parent
         while (p != null && p !is KtFile) {
             if (p is KtDeclaration && p !is KtDestructuringDeclaration || p is KtFunctionLiteral) {
@@ -217,6 +217,20 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
             p = p.parent
         }
         return null
+    }
+
+    /**
+     * The class a library callable only the facts know is a member of, as
+     * FIR's containingDeclaration: java.util.ArrayList for its get, the
+     * class a constructor makes. A top-level callable has none.
+     */
+    private fun libraryOwner(sym: KaSymbol): KaDeclarationSymbol? {
+        val id = when (sym) {
+            is KaConstructorSymbol -> sym.containingClassId
+            is KaCallableSymbol -> sym.callableId?.classId
+            else -> null
+        } ?: return null
+        return (round.classes[id] ?: round.libraryClass(id)) as? KaDeclarationSymbol
     }
 
     fun isPublicApi(sym: KaDeclarationSymbol): Boolean {
