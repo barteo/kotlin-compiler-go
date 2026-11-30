@@ -787,6 +787,12 @@ func TestWarningsJDKList(t *testing.T) {
 	checkReference(t, "testdata/jdklist.kt", Options{Warnings: true})
 }
 
+// TestStringJDKMembers checks the JDK members of kotlin.String by
+// testdata/stringjdk.kt.
+func TestStringJDKMembers(t *testing.T) {
+	checkReference(t, "testdata/stringjdk.kt", Options{Warnings: true})
+}
+
 // TestWarningsJavaField checks PROPERTY_HIDES_JAVA_FIELD by
 // testdata/javafield.kt.
 func TestWarningsJavaField(t *testing.T) {

@@ -5194,6 +5194,13 @@ func (c *Checker) builtinMember(x *syntax.Call, fn *syntax.Member, rt types.Type
 		if cands := c.extCalleesFor(fn.Name, rt, x); len(cands) > 0 {
 			return c.resolve(x, cands, want, sink)
 		}
+		if str := c.u.ext.class("java/lang/String"); str != nil && rt == types.StringType {
+			// CharSequence's JDK members that Kotlin's String has:
+			// s.chars() and s.codePoints().
+			if ms := stringJDKMembers(c.javaMethods(str, fn.Name)); len(ms) > 0 {
+				return c.resolve(x, c.memberCallees(ms, types.StringType), want, sink)
+			}
+		}
 		if object != nil && anyMember[fn.Name] {
 			// Any's members, of a number or a function value: boxed,
 			// so that 0.0.equals(-0.0) is false, as in Kotlin.

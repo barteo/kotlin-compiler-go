@@ -85,3 +85,25 @@ func (c *Checker) hiddenJDKMember(f *types.FunSym) bool {
 	}
 	return false
 }
+
+// charSequenceJDKMembers are the JDK members of java.lang.CharSequence
+// that K2 lets kotlin.CharSequence, and so kotlin.String, have
+// (JvmBuiltInsSignatures' visible signatures), by name+descriptor.
+// String's other JDK members, as strip(), are unresolved.
+var charSequenceJDKMembers = map[string]bool{
+	"chars()Ljava/util/stream/IntStream;":      true,
+	"codePoints()Ljava/util/stream/IntStream;": true,
+}
+
+// stringJDKMembers returns the methods of ms, the instance methods of
+// java.lang.String and its supertypes of one name, that are kotlin.String's
+// members: those of charSequenceJDKMembers, String's overrides included.
+func stringJDKMembers(ms []*types.FunSym) []*types.FunSym {
+	var out []*types.FunSym
+	for _, f := range ms {
+		if !f.Static && charSequenceJDKMembers[f.Name+f.Desc] {
+			out = append(out, f)
+		}
+	}
+	return out
+}
