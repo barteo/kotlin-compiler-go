@@ -70,8 +70,7 @@ if [ "$(git --git-dir="$src/.git" rev-parse -q --verify HEAD 2>/dev/null)" != "$
 fi
 
 (cd "$src" && find kotlin-analysis-api/src/main/kotlin common-util/src/main -name '*.kt' \
-	-not -path '*/backend/fir/*' -not -path '*/standalone/*' | sort) > "$work/sources.txt"
-sed -i "s|^|$src/|" "$work/sources.txt"
+	-not -path '*/backend/fir/*' -not -path '*/standalone/*' | sort | sed "s|^|$src/|") > "$work/sources.txt"
 
 runtime=$lib/kotlin-compiler-$VERSION.jar:$lib/kotlin-stdlib-$VERSION.jar:$lib/kotlin-reflect-$VERSION.jar:$lib/kotlinx-coroutines-core-jvm-1.8.0.jar:$lib/annotations-23.0.0.jar
 m2=$work/m2
@@ -99,7 +98,9 @@ java -Xmx4g -cp "$runtime" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
 # The service files; the stock backend they name is not in this jar.
 cp -R "$src/kotlin-analysis-api/src/main/resources/." "$out/"
 rm -f "$out/META-INF/services/com.google.devtools.ksp.impl.backend.KspBackend"
-rmdir -p --ignore-fail-on-non-empty "$out/META-INF/services"
+# The services directory, and META-INF, if nothing is left in them (as
+# GNU rmdir -p --ignore-fail-on-non-empty, which BSD rmdir hasn't).
+rmdir "$out/META-INF/services" 2>/dev/null && rmdir "$out/META-INF" 2>/dev/null || true
 jar=$work/ksp-aa-kc.jar
 rm -f "$jar"
 (cd "$out" && jar cf "$jar" .)
