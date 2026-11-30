@@ -32,7 +32,12 @@ const (
 
 	siteType      // a type: @A T
 	siteTypeParam // a type parameter
+	siteRecv      // an extension's receiver: @receiver:A T.f()
 )
+
+// recvSite is the site of an extension's receiver, whose annotations
+// with the use-site target @receiver: go to the receiver parameter.
+var recvSite = annotSite{siteRecv, types.TargetValueParameter, "type usage", false, false, false}
 
 // annotSite is an element annotations are written on: its kind, the
 // targets an annotation on it may have, and kotlinc's name for it.
@@ -133,6 +138,7 @@ var useSiteTargets = map[string]types.Targets{
 	"field": types.TargetField, "delegate": types.TargetField, "property": types.TargetProperty,
 	"get": types.TargetGetter, "set": types.TargetSetter, "setparam": types.TargetValueParameter,
 	"param": types.TargetValueParameter, "file": types.TargetFile,
+	"receiver": types.TargetValueParameter,
 }
 
 // annotationTarget checks where annotation a, of annotation class cls, is
@@ -224,6 +230,8 @@ func (c *Checker) useSiteApplies(u string, site annotSite) bool {
 		}
 	case siteType:
 		return true // kotlinc reports any use-site target on a type
+	case siteRecv:
+		return u == "receiver"
 	}
 	return false
 }
@@ -237,6 +245,8 @@ func useSiteOn(u string, site annotSite) bool {
 		return true
 	case siteFile:
 		return u == "file"
+	case siteRecv:
+		return u == "receiver"
 	}
 	return false
 }

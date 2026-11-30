@@ -9,7 +9,6 @@ tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:9	EXTEN
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:9	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'C' is not abstract and does not implement abstract member 'annotationType'
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:12	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:13	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
-tests/annotations/requiredAnnotationWithTypealiasedImportedArgument.kt	rejects invalid	requiredAnnotationWithTypealiasedImportedArgument.kt:10	UNRESOLVED_REFERENCE	unresolved reference: ANNOTATION_CLASS
 tests/backingField/TopLevelPropertyInitialization.kt	rejects invalid	TopLevelPropertyInitialization.kt:86	MUST_BE_INITIALIZED	property must be initialized or be abstract
 tests/backingField/TopLevelPropertyInitialization.kt	rejects invalid	TopLevelPropertyInitialization.kt:87	VAL_REASSIGNMENT	val cannot be reassigned
 tests/callableReference/adapted/adaptationByExpectTypeOutsideCall.kt	rejects invalid	adaptationByExpectTypeOutsideCall.kt:27	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is CharSequence but String was expected
@@ -57,7 +56,6 @@ tests/expresssions/genericDescriptor.kt	rejects invalid	test.kt:12	UNRESOLVED_RE
 tests/expresssions/genericDescriptor.kt	rejects invalid	test.kt:20	UNRESOLVED_REFERENCE	unresolved reference: name
 tests/expresssions/genericDescriptor.kt	rejects invalid	test.kt:21	UNRESOLVED_REFERENCE	unresolved reference: name
 tests/expresssions/invoke/threeReceiversCorrect.kt	rejects invalid	threeReceiversCorrect.kt:19	UNRESOLVED_REFERENCE	unresolved reference: foo
-tests/expresssions/propertyAccessWithExplicitTypeArguments.kt	rejects invalid	propertyAccessWithExplicitTypeArguments.kt:70	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'B'. Specify it explicitly.
 tests/extensions/ExtensionFunctions.kt	rejects invalid	a.kt:8	INFIX_MODIFIER_REQUIRED	'infix' modifier is required on 'plus'
 tests/functionLiterals/underscopeParameters.kt	rejects invalid	underscopeParameters.kt:37	UNDERSCORE_USAGE_WITHOUT_BACKTICKS	names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)
 tests/functionLiterals/underscopeParameters.kt	rejects invalid	underscopeParameters.kt:41	UNDERSCORE_USAGE_WITHOUT_BACKTICKS	names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)
@@ -134,31 +132,16 @@ tests/inference/pcla/fixationOnDemand/scopeNavigation/compositeTypes/Contravaria
 tests/inference/pcla/fixationOnDemand/scopeNavigation/compositeTypes/CovariantTypeVariableCapture.kt	rejects invalid	CovariantTypeVariableCapture.kt:12	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Interloper but ScopeOwner was expected
 tests/inference/pcla/fixationOnDemand/scopeNavigation/compositeTypes/IntersectedTypeVariable.kt	rejects invalid	IntersectedTypeVariable.kt:10	UNRESOLVED_REFERENCE	unresolved reference: function
 tests/inference/pcla/fixationOnDemand/scopeNavigation/compositeTypes/TypeVariableStarCapture.kt	rejects invalid	TypeVariableStarCapture.kt:12	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Interloper but ScopeOwner was expected
-tests/inference/pcla/fixationOnDemand/scopeNavigation/concreteScopeOwner/BasicCallableReference.kt	rejects invalid	BasicCallableReference.kt:6	FUNCTION_CALL_EXPECTED	function invocation 'memberFunction()' expected
-tests/inference/pcla/fixationOnDemand/scopeNavigation/concreteScopeOwner/BasicCallableReference.kt	rejects invalid	BasicCallableReference.kt:16	FUNCTION_CALL_EXPECTED	function invocation 'extensionFunction()' expected
-tests/inference/pcla/fixationOnDemand/scopeNavigation/concreteScopeOwner/ComplexCallableReference.kt	rejects invalid	ComplexCallableReference.kt:6	FUNCTION_CALL_EXPECTED	function invocation 'InnerKlass()' expected
-tests/inference/pcla/fixationOnDemand/scopeNavigation/concreteScopeOwner/GenericCallableReference.kt	rejects invalid	GenericCallableReference.kt:6	UNRESOLVED_REFERENCE	unresolved reference: memberFunction
-tests/inference/pcla/fixationOnDemand/scopeNavigation/concreteScopeOwner/GenericCallableReference.kt	rejects invalid	GenericCallableReference.kt:7	TOO_MANY_ARGUMENTS	no function 'invoke' takes 1 arguments
-tests/inference/pcla/fixationOnDemand/scopeNavigation/concreteScopeOwner/GenericCallableReference.kt	rejects invalid	GenericCallableReference.kt:17	UNRESOLVED_REFERENCE	unresolved reference: extensionFunction
-tests/inference/pcla/fixationOnDemand/scopeNavigation/concreteScopeOwner/GenericCallableReference.kt	rejects invalid	GenericCallableReference.kt:18	TOO_MANY_ARGUMENTS	no function 'invoke' takes 1 arguments
-tests/inference/pcla/fixationOnDemand/scopeNavigation/concreteScopeOwner/GenericCallableReference.kt	rejects invalid	GenericCallableReference.kt:28	UNRESOLVED_REFERENCE	unresolved reference: InnerKlass
-tests/inference/pcla/fixationOnDemand/scopeNavigation/concreteScopeOwner/GenericCallableReference.kt	rejects invalid	GenericCallableReference.kt:29	TOO_MANY_ARGUMENTS	no function 'invoke' takes 1 arguments
-tests/inference/pcla/fixationOnDemand/scopeNavigation/concreteScopeOwner/GenericCallableReference.kt	rejects invalid	GenericCallableReference.kt:39	CANNOT_INFER_PARAMETER_TYPE	not enough information to infer type arguments of ::fix: specify the expected function type
-tests/inference/pcla/fixationOnDemand/scopeNavigation/genericScopeOwner/BasicCallableReference.kt	rejects invalid	BasicCallableReference.kt:8	FUNCTION_CALL_EXPECTED	function invocation 'memberFunction()' expected
-tests/inference/pcla/fixationOnDemand/scopeNavigation/genericScopeOwner/BasicCallableReference.kt	rejects invalid	BasicCallableReference.kt:19	FUNCTION_CALL_EXPECTED	function invocation 'extensionFunction()' expected
-tests/inference/pcla/fixationOnDemand/scopeNavigation/genericScopeOwner/GenericCallableReference.kt	rejects invalid	GenericCallableReference.kt:8	UNRESOLVED_REFERENCE	unresolved reference: memberFunction
-tests/inference/pcla/fixationOnDemand/scopeNavigation/genericScopeOwner/GenericCallableReference.kt	rejects invalid	GenericCallableReference.kt:9	TOO_MANY_ARGUMENTS	no function 'invoke' takes 1 arguments
-tests/inference/pcla/fixationOnDemand/scopeNavigation/genericScopeOwner/GenericCallableReference.kt	rejects invalid	GenericCallableReference.kt:20	UNRESOLVED_REFERENCE	unresolved reference: extensionFunction
-tests/inference/pcla/fixationOnDemand/scopeNavigation/genericScopeOwner/GenericCallableReference.kt	rejects invalid	GenericCallableReference.kt:21	TOO_MANY_ARGUMENTS	no function 'invoke' takes 1 arguments
-tests/inference/pcla/fixationOnDemand/scopeNavigation/genericScopeOwner/GenericCallableReference.kt	rejects invalid	GenericCallableReference.kt:31	UNRESOLVED_REFERENCE	unresolved reference: InnerKlass
-tests/inference/pcla/fixationOnDemand/scopeNavigation/genericScopeOwner/GenericCallableReference.kt	rejects invalid	GenericCallableReference.kt:32	TOO_MANY_ARGUMENTS	no function 'invoke' takes 1 arguments
-tests/inference/pcla/fixationOnDemand/scopeNavigation/genericScopeOwner/GenericCallableReference.kt	rejects invalid	GenericCallableReference.kt:42	CANNOT_INFER_PARAMETER_TYPE	not enough information to infer type arguments of ::fix: specify the expected function type
+tests/inference/pcla/fixationOnDemand/scopeNavigation/concreteScopeOwner/GenericCallableReference.kt	rejects invalid	GenericCallableReference.kt:6	CANNOT_INFER_PARAMETER_TYPE	not enough information to infer type arguments of ::memberFunction: specify the expected function type
+tests/inference/pcla/fixationOnDemand/scopeNavigation/concreteScopeOwner/GenericCallableReference.kt	rejects invalid	GenericCallableReference.kt:17	CANNOT_INFER_PARAMETER_TYPE	not enough information to infer type arguments of ::extensionFunction: specify the expected function type
+tests/inference/pcla/fixationOnDemand/scopeNavigation/concreteScopeOwner/GenericCallableReference.kt	rejects invalid	GenericCallableReference.kt:28	CANNOT_INFER_PARAMETER_TYPE	not enough information to infer type arguments of ::InnerKlass: specify the expected function type
+tests/inference/pcla/fixationOnDemand/scopeNavigation/genericScopeOwner/GenericCallableReference.kt	rejects invalid	GenericCallableReference.kt:8	CANNOT_INFER_PARAMETER_TYPE	not enough information to infer type arguments of ::memberFunction: specify the expected function type
+tests/inference/pcla/fixationOnDemand/scopeNavigation/genericScopeOwner/GenericCallableReference.kt	rejects invalid	GenericCallableReference.kt:20	CANNOT_INFER_PARAMETER_TYPE	not enough information to infer type arguments of ::extensionFunction: specify the expected function type
+tests/inference/pcla/fixationOnDemand/scopeNavigation/genericScopeOwner/GenericCallableReference.kt	rejects invalid	GenericCallableReference.kt:31	CANNOT_INFER_PARAMETER_TYPE	not enough information to infer type arguments of ::InnerKlass: specify the expected function type
 tests/inference/pcla/fixationOnDemand/syntaxForms/IndexingOperatorCall.kt	rejects invalid	IndexingOperatorCall.kt:22	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type ScopeOwner
 tests/inference/pcla/fixingTVForLambadaWithShallowDependencyToOuter2.kt	rejects invalid	fixingTVForLambadaWithShallowDependencyToOuter2.kt:24	UNRESOLVED_REFERENCE	unresolved reference: length
 tests/inference/pcla/issues/kt53422b.kt	rejects invalid	kt53422b.kt:17	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Buildee<TargetTypeBase> but Buildee<TargetType> was expected
 tests/inference/pcla/issues/kt59426.kt	rejects invalid	kt59426.kt:12	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Buildee<DifferentType> but Buildee<TargetType> was expected
-tests/inference/pcla/noCompilerAssertionInAttemptToSemifixLowerVariablesOnlyConstraints.kt	rejects invalid	noCompilerAssertionInAttemptToSemifixLowerVariablesOnlyConstraints.kt:74	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'myMapWithArg' take (MyFlow<F3>, MyFlow<F4>, lambda)
-tests/inference/pcla/noCompilerAssertionInAttemptToSemifixLowerVariablesOnlyConstraints.kt	rejects invalid	noCompilerAssertionInAttemptToSemifixLowerVariablesOnlyConstraints.kt:79	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'myMapWithArg' take (MyFlow<F3>, MyFlow<F4>, lambda)
 tests/inference/pcla/stubTypes/capturedTypesId.kt	rejects invalid	main.kt:16	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R'. Specify it explicitly.
 tests/inference/pcla/stubTypes/commonSuperTypeInvariant.kt	rejects invalid	main.kt:68	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R2'. Specify it explicitly.
 tests/inference/pcla/stubTypes/commonSuperTypeInvariant.kt	rejects invalid	main.kt:70	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'E'. Specify it explicitly.
@@ -223,12 +206,8 @@ tests/multimodule/FluctuatingTypeInference.kt	rejects invalid	foo.kt:10	INITIALI
 tests/nestedTypeAliases/companion.kt	rejects invalid	companion.kt:42	UNRESOLVED_REFERENCE	unresolved reference: NestedCompanionTA
 tests/nestedTypeAliases/innerRHSInGeneric.kt	rejects invalid	innerRHSInGeneric.kt:62	UNRESOLVED_REFERENCE	unresolved reference: InnerGenericTA2
 tests/nestedTypeAliases/innerRHSInGeneric.kt	rejects invalid	innerRHSInGeneric.kt:63	UNRESOLVED_REFERENCE	unresolved reference: InnerGenericTA2
-tests/nestedTypeAliases/innerRHSInGeneric.kt	rejects invalid	innerRHSInGeneric.kt:76	UNRESOLVED_REFERENCE	unresolved reference: InnerTA
-tests/nestedTypeAliases/innerRHSInGeneric.kt	rejects invalid	innerRHSInGeneric.kt:78	UNRESOLVED_REFERENCE	unresolved reference: InnerTAWithTP
 tests/operatorsOverloading/implicitInvokeOnPropertyInItsInitializer.kt	rejects invalid	implicitInvokeOnPropertyInItsInitializer.kt:15	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Int but String was expected
 tests/override/clashesOnInheritance/kt13355.kt	rejects invalid	kt13355.kt:14	PROPERTY_TYPE_MISMATCH_ON_INHERITANCE	the types of the inherited property 'foo' of IFooStr and BaseAny don't match: Any isn't a subtype of String
-tests/overrides/simpleMostSpecific.kt	rejects invalid	simpleMostSpecific.kt:31	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<String?> but CheckTypeInv<String> was expected
-tests/overrides/simpleMostSpecific.kt	rejects invalid	simpleMostSpecific.kt:38	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<CharSequence> but CheckTypeInv<String> was expected
 tests/parenthesesWithIndexedAssignmentOrSetValCornerCases.kt	rejects invalid	parenthesesWithIndexedAssignmentOrSetValCornerCases.kt:58	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type Array<PlusAssignExt>?
 tests/parenthesesWithIndexedAssignmentOrSetValCornerCases.kt	rejects invalid	parenthesesWithIndexedAssignmentOrSetValCornerCases.kt:61	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type Array<PlusAndPlusAssignExt>?
 tests/parenthesesWithIndexedAssignmentOrSetVarCornerCases.kt	rejects invalid	parenthesesWithIndexedAssignmentOrSetVarCornerCases.kt:58	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type Array<PlusAssignExt>?
@@ -238,11 +217,6 @@ tests/platformTypes/nullabilityWarnings/arithmetic.kt	rejects invalid	k.kt:23	AR
 tests/platformTypes/nullabilityWarnings/arithmetic.kt	rejects invalid	k.kt:27	UNSAFE_OPERATOR_CALL	operator '+' cannot be applied to Int? and Int
 tests/platformTypes/nullabilityWarnings/arithmetic.kt	rejects invalid	k.kt:39	NONE_APPLICABLE	operator '+=' cannot be applied to Int? and Int
 tests/platformTypes/rawOverrides.kt	rejects invalid	main.kt:2	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'E' is not abstract and does not implement abstract member 'foo'
-tests/platformTypes/rawTypes/arrays.kt	rejects invalid	main.kt:7	ASSIGNMENT_TYPE_MISMATCH	type mismatch: inferred type is Array<String> but Array<CharSequence!>! was expected
-tests/platformTypes/rawTypes/arrays.kt	rejects invalid	main.kt:10	ASSIGNMENT_TYPE_MISMATCH	type mismatch: inferred type is Array<Map<Int, Int>> but Array<MutableMap!>! was expected
-tests/platformTypes/rawTypes/arrays.kt	rejects invalid	main.kt:11	ASSIGNMENT_TYPE_MISMATCH	type mismatch: inferred type is Array<MutableMap<Int, Int>> but Array<MutableMap!>! was expected
-tests/platformTypes/rawTypes/arrays.kt	rejects invalid	main.kt:18	ASSIGNMENT_TYPE_MISMATCH	type mismatch: inferred type is Array<Array<Array<String>>> but Array<Array<Any!>!>! was expected
-tests/platformTypes/rawTypes/arrays.kt	rejects invalid	main.kt:20	ASSIGNMENT_TYPE_MISMATCH	type mismatch: inferred type is Array<List<String>> but Array<MutableList!>! was expected
 tests/platformTypes/rawTypes/rawSupertypeOverride.kt	rejects invalid	main.kt:6	NOTHING_TO_OVERRIDE	'bar' overrides nothing
 tests/platformTypes/rawTypes/rawSupertypeOverride.kt	rejects invalid	main.kt:12	NOTHING_TO_OVERRIDE	'bar' overrides nothing
 tests/platformTypes/rawTypes/rawTypeSyntheticExtensions.kt	rejects invalid	main.kt:6	UNRESOLVED_REFERENCE	unresolved reference: length
@@ -316,9 +290,6 @@ tests/typeParameters/memberTypeParameterVsNestedClassReference.kt	rejects invali
 tests/typeParameters/memberTypeParameterVsNestedClassReference.kt	rejects invalid	memberTypeParameterVsNestedClassReference.kt:51	CALLABLE_REFERENCE_LHS_NOT_A_CLASS	left-hand side of callable reference cannot be a type parameter
 tests/typealias/constructorCallThroughPrivateAlias.kt	rejects invalid	main.kt:11	INVISIBLE_REFERENCE	cannot access 'A3': it is private in file
 tests/typealias/constructorCallThroughPrivateAlias.kt	rejects invalid	main.kt:11	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<B> but CheckTypeInv<String> was expected
-tests/typealias/importFromTypeAliasObject.kt	rejects invalid	2.kt:4	UNRESOLVED_REFERENCE	unresolved reference: foo
-tests/typealias/importMemberFromJavaViaAlias.kt	rejects invalid	test.kt:9	UNRESOLVED_REFERENCE	unresolved reference: member
-tests/typealias/importNestedTypeFromTypeAlias.kt	rejects invalid	b.kt:2	UNRESOLVED_IMPORT	unresolved import: c.TA.Nested
 tests/typealias/inheritedNestedTypeAlias.kt	rejects invalid	inheritedNestedTypeAlias.kt:20	UNRESOLVED_REFERENCE	unresolved or unsupported type: Base.CT
 tests/typealias/innerTypeAliasAsType.kt	rejects invalid	innerTypeAliasAsType.kt:31	UNRESOLVED_REFERENCE	unresolved or unsupported type: Outer.InnerAlias
 tests/typealias/innerTypeAliasAsType.kt	rejects invalid	innerTypeAliasAsType.kt:32	UNRESOLVED_REFERENCE	unresolved or unsupported type: Outer.InnerAlias
@@ -337,9 +308,6 @@ tests/typealias/nestedCapturingTypeParameters.kt	rejects invalid	nestedCapturing
 tests/typealias/nestedCapturingTypeParameters.kt	rejects invalid	nestedCapturingTypeParameters.kt:24	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T2'. Specify it explicitly.
 tests/typealias/nestedSubstituted.kt	rejects invalid	nestedSubstituted.kt:10	UNRESOLVED_REFERENCE	unresolved or unsupported type: C.P2
 tests/typealias/privateInFileInDifferentModule.kt	rejects invalid	file2.kt:5	UNRESOLVED_REFERENCE	unresolved reference: TA
-tests/typealias/typeAliasesInImportDirectives.kt	rejects invalid	test.kt:3	UNRESOLVED_IMPORT	unresolved import: test.ClassAlias.Nested1
-tests/typealias/typeAliasesInImportDirectives.kt	rejects invalid	test.kt:9	UNRESOLVED_IMPORT	unresolved import: test.ObjectAlias.Nested2
-tests/typealias/typeAliasesInImportDirectives.kt	rejects invalid	test.kt:15	UNRESOLVED_IMPORT	unresolved import: test.EnumAlias.Nested3
 tests/valueParameterWithoutExplicitType.kt	rejects invalid	valueParameterWithoutExplicitType.kt:4	SYNTAX	expected ':', found ')'
 tests/visibility/checkCastToInaccessibleInterface.kt	rejects invalid	test2/source.kt:12	MULTIPLE_VARARG_PARAMETERS	multiple vararg-parameters are prohibited
 tests/visibility/checkCastToInaccessibleInterface.kt	rejects invalid	test2/source.kt:12	MULTIPLE_VARARG_PARAMETERS	multiple vararg-parameters are prohibited
@@ -362,8 +330,6 @@ testsWithStdLib/contracts/controlflow/flowInlining/labeledReturns.kt	rejects inv
 testsWithStdLib/contracts/controlflow/flowInlining/labeledReturns.kt	rejects invalid	labeledReturns.kt:79	CAPTURED_VAL_INITIALIZATION	captured values cannot be initialized because of possible reassignments
 testsWithStdLib/contracts/controlflow/flowInlining/throwIfNotCalled.kt	rejects invalid	throwIfNotCalled.kt:21	CAPTURED_VAL_INITIALIZATION	captured values cannot be initialized because of possible reassignments
 testsWithStdLib/contracts/controlflow/flowInlining/throwIfNotCalled.kt	rejects invalid	throwIfNotCalled.kt:38	CAPTURED_VAL_INITIALIZATION	captured values cannot be initialized because of possible reassignments
-testsWithStdLib/contracts/fromSource/good/callsInPlace/atMostOnce.kt	rejects invalid	atMostOnce.kt:25	VAL_REASSIGNMENT	val cannot be reassigned
-testsWithStdLib/contracts/fromSource/good/callsInPlace/atMostOnce.kt	rejects invalid	atMostOnce.kt:33	VAL_REASSIGNMENT	val cannot be reassigned
 testsWithStdLib/contracts/fromSource/good/returnsImplies/booleanOperators.kt	rejects invalid	booleanOperators.kt:66	UNRESOLVED_REFERENCE	unresolved reference: foo
 testsWithStdLib/coroutines/inference/extensionWithNonValuableConstraints.kt	rejects invalid	extensionWithNonValuableConstraints.kt:39	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'S'. Specify it explicitly.
 testsWithStdLib/coroutines/inference/plusAssignInCoroutineContext.kt	rejects invalid	plusAssignInCoroutineContext.kt:22	TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM	type checking has run into a recursive problem; specify the return type of 'foo'

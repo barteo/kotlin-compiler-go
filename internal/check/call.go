@@ -2108,6 +2108,50 @@ func (c *Checker) unitResult(decl, r types.Type) types.Type {
 	return types.ClassType(u).Nullable()
 }
 
+// varLowersOnly returns the variable of sys that t mentions whose lower
+// bounds are all variables that have no type yet: those of sys without a
+// proper lower bound, or a builder's that other variables bound from
+// below, which can't be fixed on demand.
+func (c *Checker) varLowersOnly(sys *system, t types.Type) *tvar {
+	busy := map[*tvar]bool{}
+	var typed func(b types.Type) bool
+	typed = func(b types.Type) bool {
+		switch {
+		case sys.proper(b):
+			return true
+		case c.stub(b.Flex()) != nil:
+			// A builder's variable that nothing bounds from below yet
+			// isn't one: its call is checked as before.
+			r, v := c.stub(b.Flex()), b.Flex().Param()
+			_, ok := r.semiFix(v)
+			return ok || !r.hasLower(v)
+		case !sys.isVar(b):
+			return true // a type with variables in it, List<U>
+		}
+		tv := sys.byVar[b.Flex().Param()]
+		if tv == nil || tv.fixed || len(tv.lits) > 0 {
+			return true
+		}
+		if busy[tv] {
+			return false
+		}
+		busy[tv] = true
+		return slices.ContainsFunc(tv.lower, typed)
+	}
+	var only *tvar
+	sys.apply(t).Has(func(u types.Type) bool {
+		if u.K != types.TypeVar {
+			return false
+		}
+		tv := sys.byVar[u.Param()]
+		if tv != nil && !tv.fixed && len(tv.lits) == 0 && len(tv.lower) > 0 && !slices.ContainsFunc(tv.lower, typed) {
+			only = tv
+		}
+		return only != nil
+	})
+	return only
+}
+
 // byLambdaResult chooses among equally specific candidates that differ in
 // the result type of a lambda argument's parameter, as Kotlin does for the
 // standard library's functions marked @OverloadResolutionByLambdaReturnType,
@@ -2137,7 +2181,20 @@ func (c *Checker) byLambdaResult(x *syntax.Call, match []*candidate) *candidate 
 			return nil
 		}
 		n := len(sys.errs)
-		for _, p := range ps {
+		semi := map[int]bool{}
+		for i, p := range ps {
+			if tv := c.varLowersOnly(sys, p); tv != nil {
+				// As in K2, a variable whose lower bounds are only other
+				// variables, of no type yet, has no type to check the
+				// lambda with: the call is ambiguous, unless a variable
+				// bounds it from above, which it is semi-fixed to.
+				up := slices.IndexFunc(tv.upper, func(b types.Type) bool { return sys.isVar(b) || c.stub(b.Flex()) != nil })
+				if up < 0 || sys.apply(p) != types.VarType(tv.v) {
+					return nil
+				}
+				ps[i], semi[i] = tv.upper[up], true
+				continue
+			}
 			sys.fixVarsIn(p)
 		}
 		if len(sys.errs) > n {
@@ -2147,6 +2204,9 @@ func (c *Checker) byLambdaResult(x *syntax.Call, match []*candidate) *candidate 
 			return nil
 		}
 		for i := range ps {
+			if semi[i] {
+				continue
+			}
 			if ps[i] = sys.final(ps[i]); ps[i].K == types.Invalid {
 				return nil
 			}

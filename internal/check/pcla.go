@@ -821,6 +821,18 @@ func (r *stubRun) buildShared(saved map[*types.TypeParamSym]*stubRun) (*system, 
 	return trial, useful
 }
 
+// hasLower reports whether the constraints of r so far give its variable
+// v a lower bound, a proper one or not.
+func (r *stubRun) hasLower(v *types.TypeParamSym) bool {
+	c := r.s.c
+	saved := c.stubs
+	c.stubs = nil
+	defer func() { c.stubs = saved }()
+	trial, _ := r.buildShared(saved)
+	tv := trial.byVar[v]
+	return tv != nil && (len(tv.lower) > 0 || len(tv.lits) > 0)
+}
+
 // semiFix returns the type that the constraints of r so far give its
 // variable v, as K2 fixes a variable on demand
 // (semiFixCurrentResultIfTypeVariableAndReturnBinding): only one with a

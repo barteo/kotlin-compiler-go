@@ -1364,9 +1364,41 @@ func failedType(t types.Type) bool {
 	return t.IsFunc() && t.A.Get(t.A.Len()-1).T.K == types.Invalid
 }
 
+// genericProp reports whether f names a property with type parameters
+// of its own, val <T> R<T>.p.
+func genericProp(f syntax.Expr) bool {
+	var g *types.FunSym
+	var v *types.VarSym
+	switch f := f.(type) {
+	case *syntax.Ident:
+		g, v = f.Getter, f.Sym
+	case *syntax.Member:
+		g, v = f.Getter, f.Prop
+	}
+	if g != nil {
+		return len(g.TypeParams) > 0
+	}
+	if v != nil {
+		d, ok := v.Decl.(*syntax.PropDecl)
+		return ok && len(d.TypeParams) > 0
+	}
+	return false
+}
+
 // invokeValue checks a call of x.Fun, already checked to have type ft.
 func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system) types.Type {
 	ft = c.fixedStub(ft) // a builder's variable, fixed on demand
+	if len(x.TypeArgs) > 0 && genericProp(x.Fun) {
+		// As K2, p<A>() of a property with type parameters of its own:
+		// the type arguments are neither the property's nor its invoke's.
+		p := x.Fun.Pos()
+		if m, ok := x.Fun.(*syntax.Member); ok {
+			p = m.P
+		}
+		c.errorf(p, "TYPE_ARGUMENTS_NOT_ALLOWED", "type arguments are not allowed on implicit invoke call")
+		c.args(x, nil)
+		return types.InvalidType
+	}
 	if id, ok := x.Fun.(*syntax.Ident); ok && len(c.lambdas) == 0 && failedSyntheticInit(id.Sym) {
 		// As kotlinc, a local variable initialized with an if, a when,
 		// a try or a !! whose values all failed has an error type, with

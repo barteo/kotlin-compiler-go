@@ -26,7 +26,11 @@ import (
 // anonCtx is the code around an object expression, which its members'
 // code sees.
 type anonCtx struct {
-	scope      *scope
+	scope *scope
+	// inInline is set on a local class declared in the body of an inline
+	// function or accessor, whose members can't declare local functions
+	// or classes either, as kotlinc reports them.
+	inInline   bool
 	lambdas    []*syntax.Lambda // ending with the object's frame
 	lrets      []*lambdaResult
 	recvs      []implicitRecv
@@ -175,7 +179,8 @@ func (c *Checker) anonClass(d *syntax.ClassDecl, what, whats string, name func()
 	// A class Kotlin doesn't allow here is reported, and checked as the
 	// nested class it would be, as kotlinc checks it.
 	c.localMembers(d, what)
-	if (c.fn != nil && c.fn.Decl != nil && syntax.SourceInline(c.fn) != nil || c.inInlineFun && c.inlineAccessorBody()) && d.Local {
+	inInline := (c.fn != nil && c.fn.Decl != nil && syntax.SourceInline(c.fn) != nil || c.inInlineFun) && d.Local
+	if inInline {
 		// Reported, with its functions, as kotlinc does; its code is
 		// still checked, which the error keeps from being generated.
 		c.errorf(d.P, "NOT_YET_SUPPORTED_IN_INLINE", "local classes are not yet supported in inline functions")
@@ -210,7 +215,7 @@ func (c *Checker) anonClass(d *syntax.ClassDecl, what, whats string, name func()
 	depth := len(c.lambdas)
 	ctx := &anonCtx{scope: c.scope, lambdas: append(c.lambdas[:depth:depth], frame),
 		lrets: append(c.lrets[:len(c.lrets):len(c.lrets)], &lambdaResult{}), tparams: c.tparams, localCalls: c.localCalls,
-		loopsOutside: c.loopsOutside || len(c.loops) > 0, outerSuspend: c.inCoroutine()}
+		loopsOutside: c.loopsOutside || len(c.loops) > 0, outerSuspend: c.inCoroutine(), inInline: inInline}
 	if c.cls == nil {
 		ctx.staticCls = c.staticCls
 	}

@@ -1236,6 +1236,18 @@ func (c *Checker) starWrite(target syntax.Expr, vt types.Type) {
 		args = append(args, w)
 	}
 	want := types.GenericType(wt.C, args)
+	projected := declared.Has(func(t types.Type) bool {
+		if t.K != types.TypeParam {
+			return false
+		}
+		r, ok := sub[t.Param()]
+		return ok && r.V != types.Inv
+	})
+	if (declared.P || javaFieldTarget(target) != nil) && !projected {
+		// T[] takes arrays of T's subtypes; but E[][] of a J<*> only
+		// Nothing, as K2 approximates the capture.
+		want = javaArray(want)
+	}
 	if !c.subtype(vt.NonNull(), want) {
 		c.errorf(x.P, "ASSIGNMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", vt, want)
 	}
@@ -1544,8 +1556,14 @@ func (c *Checker) assign(s *syntax.Assign) {
 	}
 	if s.Op == syntax.ASSIGN {
 		n := len(c.errs)
-		vt := c.value(s.Value, tt)
-		c.assignableExpr(vt, tt, s.Value, syntax.StartPos(s.Value), "ASSIGNMENT_TYPE_MISMATCH")
+		want := tt
+		if tt.P || javaFieldTarget(s.Target) != nil {
+			// A Java array, Array<(out) T>!, takes arrays of T's
+			// subtypes, as a Java field of type T[] does.
+			want = javaArray(tt)
+		}
+		vt := c.value(s.Value, want)
+		c.assignableExpr(vt, want, s.Value, syntax.StartPos(s.Value), "ASSIGNMENT_TYPE_MISMATCH")
 		if id, ok := s.Value.(*syntax.Ident); len(c.errs) == n && !(ok && strings.HasPrefix(id.Name, "$p")) {
 			// Not a property reference's set, which is mutable still,
 			// as kotlinc's: Klass<*>::mutableProperty.

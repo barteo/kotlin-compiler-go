@@ -316,6 +316,12 @@ func (c *Checker) aliasConstruct(x *syntax.Call, a *types.AliasSym, cls *types.C
 			c.args(x, nil)
 			return t
 		}
+		if innerOuter(t, cls).K != types.Invalid {
+			if c.aliasInners == nil {
+				c.aliasInners = map[*syntax.Call]types.Type{}
+			}
+			c.aliasInners[x] = t
+		}
 		if t.K == types.Class && t.C == cls && t.A != nil && slices.ContainsFunc(t.A.List, func(a types.Arg) bool { return a.V != types.Inv }) {
 			// CIn() of typealias CIn = C<in Int>.
 			c.errorf(p, "PROJECTION_ON_NON_CLASS_TYPE_ARGUMENT", "type alias with projections in its expansion can't be used as a constructor or a supertype: %s", t)

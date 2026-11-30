@@ -378,7 +378,9 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			}
 			break
 		}
-		t := c.value(r.X, noWant)
+		// A builder's variable is fixed on demand, as for a member
+		// access: otvOwner.provide()::member in a pcla lambda.
+		t := c.fixedStub(c.value(r.X, noWant))
 		if t.K == types.Invalid {
 			if reportedError(t) {
 				c.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference: %s", r.Name)

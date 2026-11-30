@@ -890,6 +890,35 @@ func javaParam(t types.Type) types.Type {
 	return types.GenericType(t.C, []types.Arg{{V: types.Out, T: t.A.Get(0).T}}).Platform()
 }
 
+// javaArray returns a Java array type, T[] as Kotlin sees it, Array<(out)
+// T>!, as the type of what it takes: an array of T's subtypes, and so on
+// for the arrays it holds, Array<(out) Array<(out) E>!>! for E[][].
+func javaArray(t types.Type) types.Type {
+	if t.K != types.Class || t.C != types.ArrayClass || t.A.Get(0).V != types.Inv {
+		return t
+	}
+	e := t.A.Get(0).T
+	if e.P {
+		e = javaArray(e)
+	}
+	return types.GenericType(t.C, []types.Arg{{V: types.Out, T: e}}).Platform()
+}
+
+// javaFieldTarget returns the Java field that x names, or nil.
+func javaFieldTarget(x syntax.Expr) *types.VarSym {
+	var v *types.VarSym
+	switch x := x.(type) {
+	case *syntax.Member:
+		v = x.Prop
+	case *syntax.Ident:
+		v = x.Sym
+	}
+	if v == nil || !v.JvmField || v.Owner == nil || !v.Owner.External || v.Owner.FromKotlin {
+		return nil
+	}
+	return v
+}
+
 // Kotlin type names never refer to java.lang classes.
 var kotlinTypes = map[string]bool{
 	"Int": true, "Long": true, "Double": true, "Boolean": true, "String": true,
@@ -1138,11 +1167,23 @@ func (c *Checker) resolveImports() {
 			continue // import kotlin.arrayOfNulls: built in, imported by default
 		}
 		if a := c.lookupAlias(pkg); a != nil && !imp.Star && strings.Contains(pkg, ".") {
+			if c.aliasClass(a) != nil {
+				c.checkAliasVisible(a, imp.P)
+			}
 			if cls := c.aliasClass(a); cls != nil && cls.Nested[simple] == nil && (!cls.External || c.u.ext.class(cls.Name+"$"+simple) == nil) {
 				// import p.Alias.member: an alias names no scope of
-				// callables, as kotlinc reports. Its nested classes
-				// import, unresolved where used.
+				// callables, as kotlinc reports, but K2 still imports
+				// the member of its class.
 				c.errorf(imp.P, "TYPEALIAS_AS_CALLABLE_QUALIFIER_IN_IMPORT_ERROR", "typealias '%s' cannot be used as a qualifier of a callable in an import", a.Name)
+				if mi := (memberImport{owner: cls, name: simple, p: imp.P, path: imp.Path}); c.memberImports[alias].owner != nil {
+					c.moreMemberImports[alias] = append(c.moreMemberImports[alias], mi)
+				} else {
+					c.memberImports[alias] = mi
+				}
+				continue
+			} else if cls != nil {
+				// import p.Alias.Nested: accepted, as by kotlinc, but
+				// it imports nothing: the name is unresolved where used.
 				continue
 			}
 		}
@@ -1424,6 +1465,10 @@ func (c *Checker) findClassifier1(name string) classifier {
 	for _, owner := range c.starOwners {
 		if cls := c.nestedOf(owner, name); cls != nil && visible(classifier{cls: cls}) {
 			return classifier{cls: cls}
+		}
+		// import p.Owner.*: its nested typealiases too.
+		if a := owner.Aliases[name]; a != nil && visible(classifier{alias: a}) {
+			return classifier{alias: a}
 		}
 	}
 	if cls := c.extClass(name); cls != nil && visible(classifier{cls: cls}) {
@@ -2010,6 +2055,16 @@ func (c *Checker) extProp(x *syntax.Member, rt types.Type) (types.Type, bool) {
 	sys := newSystem(c)
 	vars := sys.fresh(best.TypeParams, bestSub, x.P)
 	sys.sub(rt, vars.ApplyIn(best.Recv))
+	for _, cp := range best.Contexts {
+		// As a call's (see constrainContexts), the context arguments'
+		// types constrain the type parameters too: context(_: C<B>) val
+		// <A, B> R<A>.p.
+		if want := vars.ApplyIn(cp.Type); want.HasVars() && !cp.NoInfer {
+			if _, t, ok, _ := c.contextValue(x.P, func(t types.Type) bool { return c.contextFits(sys.clone(), t, want) }); ok {
+				sys.sub(t, want)
+			}
+		}
+	}
 	sys.finish()
 	if hasReified(best) {
 		c.reifiedProp(x, best, vars, sys)
@@ -3545,6 +3600,13 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 			}
 			c.args(x, nil)
 			return errorNotNull // see reportedError
+		}
+		if a, t := c.aliasCtors[x], c.aliasInners[x]; a != nil && c.wrongAliasOuter(a.Name, p, innerOuter(t, cls), ot) {
+			// GIntI() in Generic<T>'s code, for typealias GIntI =
+			// Generic<Int>.Inner, needs a this that is a Generic<Int>;
+			// the call is still of the alias's type, as in K2.
+			c.args(x, nil)
+			return t
 		}
 		return c.innerConstruct(x, cls, outer, ot, p, want, sink)
 	}

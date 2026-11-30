@@ -587,12 +587,32 @@ func (c *Checker) outerAs(outer types.Type, k *types.ClassSym) (types.Type, bool
 // parameters, whose arguments the receiver gives, or the expansion
 // doesn't have the outer's arguments.
 func (c *Checker) aliasOuter(a *types.AliasSym, n *types.ClassSym) types.Type {
-	t := a.Type
-	if len(a.TypeParams) > 0 || !a.Resolved || t.K != types.Class || t.C != n || n.OuterParams == 0 || t.A == nil || t.A.Len() != len(n.TypeParams) {
+	if len(a.TypeParams) > 0 || !a.Resolved {
+		return types.InvalidType
+	}
+	return innerOuter(a.Type, n)
+}
+
+// innerOuter returns the outer class type that type t of inner class n
+// has, Generic<Int> of Generic<Int>.Inner, or InvalidType where t isn't
+// one with the outer's arguments or they aren't known.
+func innerOuter(t types.Type, n *types.ClassSym) types.Type {
+	if t.K != types.Class || t.C != n || !n.Inner || n.OuterParams == 0 || t.A == nil || t.A.Len() != len(n.TypeParams) || t.HasVars() {
 		return types.InvalidType
 	}
 	own := len(n.TypeParams) - n.OuterParams
 	return types.GenericType(n.Outer, t.A.List[own:])
+}
+
+// wrongAliasOuter reports outer type rt that can't construct inner class
+// n through the typealias whose expansion fixes outer type ot, with
+// kotlinc's error, and whether it did.
+func (c *Checker) wrongAliasOuter(name string, p syntax.Pos, ot, rt types.Type) bool {
+	if ot.K == types.Invalid || rt.K == types.Invalid || c.subtype(rt.NonNull(), ot) {
+		return false
+	}
+	c.errorf(p, "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "unresolved reference: %s, which needs a receiver of type %s", name, ot)
+	return true
 }
 
 // aliasOuterFits reports whether outer type rt can construct the inner

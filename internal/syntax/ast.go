@@ -225,8 +225,10 @@ type TypeRef struct {
 	Wildcards Wildcards
 	// And is the right part of an intersection type, T & Any, a
 	// definitely non-nullable type: the type written before & is this
-	// TypeRef without it.
-	And *TypeRef
+	// TypeRef without it, or Left if that is set: an intersection in
+	// parentheses, (T & Any) & Any, which kotlinc rejects.
+	And  *TypeRef
+	Left *TypeRef
 	// Annotations are the type's annotations as written, @A T, which
 	// the checker checks but writes nowhere.
 	Annotations []Annotation
