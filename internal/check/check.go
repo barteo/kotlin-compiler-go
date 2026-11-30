@@ -438,6 +438,9 @@ type Checker struct {
 	// initializer of classes, which need one even where the constructors
 	// assign them (see classAssignment).
 	openDeferred map[*types.VarSym]bool
+	// ignoreContexts is set while mayTake is to take a function whose
+	// context arguments aren't in scope (see contextlessFun).
+	ignoreContexts bool
 	// tailIfs are ifs without else that end a branch of the if a lambda
 	// ends with: statements, not values (see markTailIfs).
 	tailIfs map[*syntax.If]bool

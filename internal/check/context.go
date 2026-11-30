@@ -341,6 +341,32 @@ func (c *Checker) ambiguousContext(p syntax.Pos, t types.Type) {
 
 // noContextArg reports a call at p of f, none of whose candidates found
 // the context arguments.
+// contextlessFun returns a function name of type t, a member or an
+// extension with context parameters, that would take call x but for its
+// context arguments, or nil: kotlinc resolves the call to it, and
+// reports NO_CONTEXT_ARGUMENT.
+func (c *Checker) contextlessFun(t types.Type, name string, x *syntax.Call) *types.FunSym {
+	c.ignoreContexts = true
+	defer func() { c.ignoreContexts = false }()
+	var fs []*types.FunSym
+	if t = t.Flex(); t.K == types.Class && t.C != nil {
+		for _, f := range c.javaMethods(t.C, name) {
+			if !f.Static {
+				fs = append(fs, f)
+			}
+		}
+	}
+	for _, cl := range c.extCalleesFor(name, t, x) {
+		fs = append(fs, cl.f)
+	}
+	for _, f := range fs {
+		if len(f.Contexts) > 0 && c.mayTake(f, x) {
+			return f
+		}
+	}
+	return nil
+}
+
 func (c *Checker) noContextArg(p syntax.Pos, f *types.FunSym) {
 	for _, cp := range f.Contexts {
 		c.errorf(p, "NO_CONTEXT_ARGUMENT", "no context argument for '%s: %s' found", cp.Name, cp.Type)

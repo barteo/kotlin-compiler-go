@@ -2568,6 +2568,11 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee) {
 	default:
 		report(x.Args[excess].Pos(), "TOO_MANY_ARGUMENTS")
 		f := cands[0].f
+		if _, ok := c.contextArgs(&cands[0], x); !ok {
+			// As kotlinc, which resolves the call to its one candidate
+			// all the same: test(A()) of context(c: A) fun test().
+			c.noContextArg(x.Fun.Pos(), f)
+		}
 		for i := range x.Args {
 			want := noWant
 			if i < excess && !f.Params[i].Type.HasParams() {

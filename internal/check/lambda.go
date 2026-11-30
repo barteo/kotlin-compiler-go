@@ -1588,6 +1588,8 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 			// s(1) for s: String? and an invoke of String's: the
 			// invoke needs a safe call.
 			c.errorf(x.Fun.Pos(), "UNSAFE_IMPLICIT_INVOKE_CALL", "reference has a nullable type '%s', use explicit '?.invoke()' to make a function-like call instead", ft)
+		} else if f := c.contextlessFun(ft.NonNull(), "invoke", x); f != nil {
+			c.noContextArg(x.Fun.Pos(), f)
 		} else if id, ok := x.Fun.(*syntax.Ident); ok && c.wrongInvokeReceiver(id.P, ft) {
 			// Only invoke functions of other receivers.
 		} else if ok {

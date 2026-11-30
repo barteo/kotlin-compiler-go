@@ -623,6 +623,11 @@ func (c *Checker) compoundOp(s *syntax.Assign, tt, want types.Type, mutable bool
 		s.Stmts = []syntax.Stmt{&syntax.ExprStmt{X: call}}
 		return true
 	case !hasOp:
+		if f := c.contextlessFun(rt.NonNull(), assignName, probe); f != nil {
+			c.noContextArg(s.P, f)
+			c.unresolvedArg(s.Value)
+			return false
+		}
 		c.errorf(s.P, "UNRESOLVED_REFERENCE", "operator '%s' cannot be applied to %s", s.Op, rt)
 		return false
 	case !mutable:
