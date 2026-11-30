@@ -544,10 +544,53 @@ class KcAnalysis internal constructor(
 
     // KaRenderer: a declaration as its PSI's text up to its body.
     fun render(sym: KaDeclarationSymbol, renderer: org.jetbrains.kotlin.analysis.api.renderer.declarations.KaDeclarationRenderer): String {
-        val psi = sym.psi as? KtDeclaration ?: return sym.toString()
+        val psi = sym.psi as? KtDeclaration ?: return (sym as? KaNamedFunctionSymbol)?.let(::renderFunction) ?: sym.toString()
         val body = (psi as? KtDeclarationWithBody)?.bodyExpression ?: (psi as? KtClassOrObject)?.body
         val text = if (body == null) psi.text else psi.text.substring(0, body.startOffsetInParent)
         return text.trim()
+    }
+
+    /**
+     * A function that has no Kotlin source, a library's or a Java one's,
+     * as FIR's source renderer with qualified names spells it: fun <T :
+     * kotlin.CharSequence?> accept(value: T?). A platform type is its
+     * nullable bound, and a Unit result is left out.
+     */
+    private fun renderFunction(f: KaNamedFunctionSymbol): String = buildString {
+        append("fun ")
+        if (f.typeParameters.isNotEmpty()) {
+            append(
+                f.typeParameters.joinToString(", ", "<", "> ") { p ->
+                    val bound = p.upperBounds.firstOrNull()?.takeUnless { renderType(it) == "kotlin.Any?" }
+                    p.name.asString() + bound?.let { " : " + renderType(it) }.orEmpty()
+                }
+            )
+        }
+        f.receiverParameter?.let { append(renderType(it.returnType)).append('.') }
+        append(f.name.asString())
+        append(f.valueParameters.joinToString(", ", "(", ")") { p -> (if (p.isVararg) "vararg " else "") + p.name.asString() + ": " + renderType(p.returnType) })
+        val result = renderType(f.returnType)
+        if (result != "kotlin.Unit") append(": ").append(result)
+    }
+
+    /** [t] with qualified names, a platform type as its nullable bound. */
+    private fun renderType(t: KaType): String {
+        val nullable = if (t is KcTypeBase && t.marked) "?" else ""
+        return when (t) {
+            is KcFlexibleType -> renderType(t.upperBound)
+            is KcClassType, is KcFunctionType -> {
+                val c = t as org.jetbrains.kotlin.analysis.api.types.KaClassType
+                val args = if (c.typeArguments.isEmpty()) "" else c.typeArguments.joinToString(", ", "<", ">") { a ->
+                    when (a) {
+                        is org.jetbrains.kotlin.analysis.api.types.KaTypeArgumentWithVariance ->
+                            (if (a.variance == org.jetbrains.kotlin.types.Variance.INVARIANT) "" else a.variance.label + " ") + renderType(a.type)
+                        else -> "*"
+                    }
+                }
+                c.classId.asFqNameString() + args + nullable
+            }
+            else -> t.toString()
+        }
     }
 
     private fun base(type: KaType): KcTypeBase = type as? KcTypeBase ?: unsupported("type $type isn't kc's")
