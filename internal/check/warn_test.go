@@ -261,6 +261,16 @@ fun f() {
     old()
     gone()
 }`, []string{"5:DEPRECATION", "6:error"}},
+		{"deprecated local delegate operators", `
+import kotlin.reflect.KProperty
+class S
+@Deprecated("get") operator fun S.getValue(t: Any?, p: KProperty<*>) = 1
+@Deprecated("set") operator fun S.setValue(t: Any?, p: KProperty<*>, v: Int) {}
+fun f(s: S) {
+    val a by s
+    var b by s
+    b = a
+}`, []string{"7:DEPRECATION", "8:DEPRECATION", "8:DEPRECATION"}},
 		{"suppressed warnings", `
 @Deprecated("use g") fun old() {}
 @Suppress("DEPRECATION") fun f() { old() }
