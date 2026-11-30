@@ -50,6 +50,9 @@ opts="-module-name $module -jvm-default=no-compatibility -opt-in=com.squareup.ko
 kotlinc_args="-nowarn -Xmulti-platform -Xexpect-actual-classes -Xfragments=common,jvm -Xfragment-refines=jvm:common
 	-Xfragment-sources=$fragments -Xjdk-release=8 $opts -cp $reflect"
 
+# The kc command, with "$1" for -j, for bench/serve.py.
+printf '#!/bin/sh\nset -eu\n%s\n' "$work/kc -j \"\$1\" -nowarn -Xmulti-platform -module-name $module -cp $stdlib:$reflect -d $work/out-kc $src/commonMain $src/jvmMain" >"$work/run-kc.sh"
+chmod +x "$work/run-kc.sh"
 # shellcheck disable=SC2086 # the arguments are words
 hyperfine --warmup 1 --runs 10 --style basic --export-json "$work/kc.json" \
 	--prepare "rm -rf $work/out-kc && sleep $cooldown" \

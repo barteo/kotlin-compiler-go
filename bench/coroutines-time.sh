@@ -65,6 +65,9 @@ kotlinc_args="-nowarn -Xmulti-platform -Xexpect-actual-classes -Xfragments=commo
 	-progressive -Xexplicit-api=strict -Xdont-warn-on-error-suppression -Xno-param-assertions -Xno-call-assertions
 	-Xno-receiver-assertions -jvm-target 1.8 -cp $cp $opts"
 
+# The kc command, with "$1" for -j, for bench/serve.py.
+printf '#!/bin/sh\nset -eu\n%s\n' "$work/kc -j \"\$1\" -nowarn $opts -cp $cp -d $work/out-kc $(echo $dirs)" >"$work/run-kc.sh"
+chmod +x "$work/run-kc.sh"
 # shellcheck disable=SC2086 # the arguments are words
 hyperfine --warmup 1 --runs 10 --style basic --export-json "$work/kc.json" \
 	--prepare "rm -rf $work/out-kc && sleep $cooldown" \

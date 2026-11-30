@@ -3,8 +3,9 @@ process per command, as warm kotlinc compiles in one JVM.
 
     python3 bench/serve.py RUNNER [JOBS [ROUNDS [KC...]]]
 
-RUNNER is a run-kc.sh that bench/ktor-time.sh (or coroutines-time.sh,
-kotlinpoet-time.sh) wrote: a kc command per module, with "$1" for -j.
+RUNNER is a run-kc.sh that bench/ktor-time.sh, coroutines-time.sh or
+kotlinpoet-time.sh wrote in its work directory, or a run-kc-N.sh of
+bench/run.sh: a kc command per module, with "$1" for -j.
 Each round builds every module once with each KC (the runner's kc by
 default), cold and then warm, in turn, into outputs of their own under
 OUT (/dev/shm if it exists, as disk writes vary a lot between runs).
