@@ -5,6 +5,7 @@ import com.intellij.psi.PsiClass
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiMember
 import com.intellij.psi.search.GlobalSearchScope
+import com.intellij.psi.util.PsiTreeUtil
 import org.jetbrains.kotlin.analysis.api.KaSession
 import org.jetbrains.kotlin.analysis.api.internals.KaInternals
 import org.jetbrains.kotlin.analysis.api.annotations.KaAnnotationValue
@@ -245,6 +246,16 @@ class KcAnalysis internal constructor(
 
     // KaTypeProvider
     fun getType(ref: KtTypeReference): KaType {
+        // A vararg parameter's type reference, String in vararg s: String,
+        // is its array's type, Array<out String>, as FIR resolves it: in a
+        // linter's session (KSP reads the parameter's symbol).
+        val p = ref.parent as? KtParameter
+        if (lint != null && p != null && p.isVarArg && p.typeReference == ref) return varargArrayType(writtenType(ref))
+        return writtenType(ref)
+    }
+
+    /** The type [ref] names, as written. */
+    private fun writtenType(ref: KtTypeReference): KaType {
         round.reach(ref)
         val entry = (ref.parent as? KtConstructorCalleeExpression)?.parent as? KtAnnotationEntry
         if (entry != null) {
@@ -398,7 +409,20 @@ class KcAnalysis internal constructor(
         }
         return KcClassType(round, ARRAY, listOf(KcTypeArgument(element, Variance.OUT_VARIANCE, round.token)), false)
     }
-    fun getExpectedType(e: PsiElement): KaType? = KcMissing.miss("KaSession.expectedType", null)
+    /**
+     * What [e] is expected to be: for an argument of a call, the type of
+     * the parameter it is passed as, block's suspend CoroutineScope.() -> Unit
+     * in launch { }. kc answers nothing else.
+     */
+    fun getExpectedType(e: PsiElement): KaType? {
+        val arg = (e as? KtExpression)?.parent as? KtValueArgument
+            ?: return KcMissing.miss("KaSession.expectedType", null)
+        val call = PsiTreeUtil.getParentOfType(arg, KtCallElement::class.java, true)
+            ?: return KcMissing.miss("KaSession.expectedType", null)
+        val c = (linted.resolveToCall(call) as? org.jetbrains.kotlin.analysis.api.resolution.KaSuccessCallInfo)?.call
+            as? org.jetbrains.kotlin.analysis.api.resolution.KaFunctionCall<*>
+        return c?.valueArgumentMapping?.get(e)?.returnType
+    }
     fun isUsedAsExpression(e: KtExpression): Boolean = linted.isUsedAsExpression(e)
 
     // KaResolver
