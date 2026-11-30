@@ -341,8 +341,20 @@ func (c *Checker) recvCall(x *syntax.Call, id *syntax.Ident) bool {
 		if r.outer && c.cls != nil && (c.hasFun(c.cls.This(), id.Name, x) || c.ownStaticTakes(id.Name, x)) {
 			// The object's own, or a static method of its Java
 			// superclass: foo() in an inner class B : A() is A.foo(),
-			// not the outer class's foo().
-			return false
+			// not the outer class's foo(). Unless only its members have
+			// the name and none takes the arguments' types, and the
+			// outer class's do, as each level of scope in Kotlin:
+			// check(path, config) in an inner class with a
+			// check(path, excludes) is the outer class's.
+			if c.ownStaticTakes(id.Name, x) || !c.onlyMembers(c.cls.This(), id.Name, x) || !c.memberFun(c.scope.narrowed(r.sym), id.Name, x) {
+				return false
+			}
+			if ts == nil {
+				ts = c.argTypes(x)
+			}
+			if c.membersTake(c.cls.This(), id.Name, x, ts) || !c.membersTake(c.scope.narrowed(r.sym), id.Name, x, ts) {
+				return false
+			}
 		}
 		m := &syntax.Member{X: recvThis(r, id.P), Name: id.Name}
 		m.P = id.P
