@@ -487,8 +487,10 @@ class KcAnalysis internal constructor(
     fun isArrayOrPrimitiveArray(t: KaType) =
         linted.classFq(t)?.let { it == "kotlin.Array" || it in KcLintAnalysis.primitiveArrays } == true
     fun getArrayElementType(t: KaType): KaType? = linted.arrayElementType(t)
-    fun getAllSupertypes(t: KaType): Sequence<KaType> = getAllSupertypes(t, false)
-    fun getAllSupertypes(t: KaType, shouldApproximate: Boolean): Sequence<KaType> = linted.allSupertypes(t)
+    fun getAllSupertypes(t: KaType): Sequence<KaType> = allSupertypes(t, false)
+    // The session's member, which the context-parameter `allSupertypes` calls through KaInternals.
+    fun allSupertypes(t: KaType, shouldApproximate: Boolean): Sequence<KaType> = linted.allSupertypes(t)
+    fun getAllSupertypes(t: KaType, shouldApproximate: Boolean): Sequence<KaType> = allSupertypes(t, shouldApproximate)
     fun getDirectSupertypes(t: KaType, shouldApproximate: Boolean): Sequence<KaType> = directSupertypes(t, shouldApproximate)
     fun getDefaultType(c: KaClassifierSymbol): KaType = linted.defaultType(c)
     fun getSymbol(t: KaType): KaClassLikeSymbol? = (round.expand(t).let { (it as? KcFlexibleType)?.lowerBound ?: it } as? KaClassType)?.symbol
