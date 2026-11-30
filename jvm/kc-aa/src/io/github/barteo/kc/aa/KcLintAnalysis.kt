@@ -134,6 +134,10 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
     /** The operators for loop [e] calls: its iterator(), hasNext() and next(). */
     fun loopOperators(e: KtForExpression): List<KaSymbol> = s.fact(e)?.operatorCalls?.map { s.callableSymbol(it) }.orEmpty()
 
+    /** The operators delegate [e]'s property calls: its getValue, setValue and provideDelegate. The facts give them the property. */
+    fun delegateOperators(e: KtPropertyDelegate): List<KaSymbol> =
+        (e.parent as? KtProperty)?.let { s.fact(it) }?.delegatedCalls?.map { s.callableSymbol(it) }.orEmpty()
+
     fun isUsedAsExpression(e: KtExpression): Boolean =
         s.fact(e)?.usedAsExpression ?: KcMissing.miss("KaSession.isUsedAsExpression without facts", true)
 

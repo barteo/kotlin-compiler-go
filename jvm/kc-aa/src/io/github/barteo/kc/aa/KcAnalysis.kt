@@ -445,6 +445,8 @@ class KcAnalysis internal constructor(
     fun resolveSymbols(e: org.jetbrains.kotlin.resolution.KtResolvable): Collection<KaSymbol> = when (e) {
         // A for loop's: the iterator(), hasNext() and next() it calls, as its KtForLoopInReference's.
         is KtForExpression -> linted.loopOperators(e)
+        // A property delegate's: the getValue, setValue and provideDelegate its property calls.
+        is KtPropertyDelegate -> linted.delegateOperators(e)
         else -> listOfNotNull(resolveSymbol(e))
     }
     fun resolveToSymbol(r: org.jetbrains.kotlin.idea.references.KtReference): KaSymbol? = when (r) {
