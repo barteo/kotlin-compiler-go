@@ -53,6 +53,26 @@ func TestErrorNames(t *testing.T) {
 		name, src string
 		want      []string
 	}{
+		{"lambdas and anonymous functions that don't fit their expected types", `
+fun produceSuspend(f: () -> suspend () -> Unit) {}
+fun produce(): suspend () -> Unit = fun () {}
+fun foo1(f: (Int) -> String) {}
+var f14: Function<Int> = { "" }
+var v: (Int) -> Unit = {}
+val a0: () -> Int = fun(): String = "1"
+val a1: () -> Int = fun(): String { return "1" }
+val f6: () -> Int = { it: Any -> "" }
+fun r1(): (Int) -> Unit = { -> }
+fun t() {
+    produceSuspend { fun() {} }
+    f14 = { "" }
+    v = { -> }
+    foo1 { x, y -> 42 }
+    foo1(fun(): String = "1")
+}
+`, []string{"3:RETURN_TYPE_MISMATCH", "5:RETURN_TYPE_MISMATCH", "7:RETURN_TYPE_MISMATCH", "8:RETURN_TYPE_MISMATCH", "9:INITIALIZER_TYPE_MISMATCH", "10:RETURN_TYPE_MISMATCH",
+			"12:RETURN_TYPE_MISMATCH", "13:RETURN_TYPE_MISMATCH", "14:ASSIGNMENT_TYPE_MISMATCH",
+			"15:ARGUMENT_TYPE_MISMATCH", "15:CANNOT_INFER_VALUE_PARAMETER_TYPE", "15:RETURN_TYPE_MISMATCH", "16:ARGUMENT_TYPE_MISMATCH"}},
 		{"supertype initialized in interface", `
 interface A
 open class C

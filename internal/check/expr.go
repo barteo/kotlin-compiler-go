@@ -6266,7 +6266,7 @@ func (c *Checker) jump(x *syntax.Jump) {
 		case !c.retAllowed:
 			c.errorf(x.P, "RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE", "'return' needs an explicit return type on '%s'", c.fn.Name)
 		case x.X != nil:
-			c.assignableExpr(c.returnValue(x.X, c.retType), c.retType, x.X, syntax.StartPos(x.X), "RETURN_TYPE_MISMATCH")
+			c.assignableExpr(c.checkedValue(x.X, "RETURN_TYPE_MISMATCH", func() types.Type { return c.returnValue(x.X, c.retType) }), c.retType, x.X, syntax.StartPos(x.X), "RETURN_TYPE_MISMATCH")
 		case c.retType.K != types.Unit && c.retType.K != types.Invalid:
 			c.errorf(x.P, "RETURN_TYPE_MISMATCH", "this function must return a value of type %s", c.retType)
 		}

@@ -650,6 +650,8 @@ func (c *Checker) branchMismatch(p syntax.Pos) string {
 		return "ARGUMENT_TYPE_MISMATCH"
 	case c.initExpr != nil && syntax.StartPos(c.initExpr) == p:
 		return "INITIALIZER_TYPE_MISMATCH"
+	case c.valueExpr != nil && syntax.StartPos(c.valueExpr) == p:
+		return c.valueName
 	}
 	return "RETURN_TYPE_MISMATCH"
 }

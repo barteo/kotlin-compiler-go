@@ -1562,7 +1562,7 @@ func (c *Checker) assign(s *syntax.Assign) {
 			// subtypes, as a Java field of type T[] does.
 			want = javaArray(tt)
 		}
-		vt := c.value(s.Value, want)
+		vt := c.checkedValue(s.Value, "ASSIGNMENT_TYPE_MISMATCH", func() types.Type { return c.value(s.Value, want) })
 		c.assignableExpr(vt, want, s.Value, syntax.StartPos(s.Value), "ASSIGNMENT_TYPE_MISMATCH")
 		if id, ok := s.Value.(*syntax.Ident); len(c.errs) == n && !(ok && strings.HasPrefix(id.Name, "$p")) {
 			// Not a property reference's set, which is mutable still,

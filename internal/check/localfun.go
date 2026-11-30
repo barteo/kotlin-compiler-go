@@ -154,7 +154,7 @@ func (c *Checker) localFun(s *syntax.LocalFun) {
 			c.errorf(closing(d.Body), "NO_RETURN_IN_FUNCTION_WITH_BLOCK_BODY", "missing return statement in function '%s'", d.Name)
 		}
 	case sym.Resolved:
-		c.assignable(c.returnValue(d.ExprBody, sym.Ret), sym.Ret, syntax.StartPos(d.ExprBody), "RETURN_TYPE_MISMATCH")
+		c.assignable(c.checkedValue(d.ExprBody, "RETURN_TYPE_MISMATCH", func() types.Type { return c.returnValue(d.ExprBody, sym.Ret) }), sym.Ret, syntax.StartPos(d.ExprBody), "RETURN_TYPE_MISMATCH")
 	default:
 		sym.InProgress = true
 		rets := []exprRet{}
