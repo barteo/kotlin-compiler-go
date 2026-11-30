@@ -64,8 +64,13 @@ class KcAnalysis internal constructor(
 
     // KaSymbolProvider
     fun getSymbol(file: KtFile): KaFileSymbol = round.byPsi[file] as? KaFileSymbol ?: noSymbol(file)
-    fun getSymbol(declaration: KtDeclaration): KaDeclarationSymbol =
-        round.byPsi[declaration] as? KaDeclarationSymbol ?: lint?.declarationSymbol(declaration) ?: noSymbol(declaration)
+    fun getSymbol(declaration: KtDeclaration): KaDeclarationSymbol {
+        // A linter's local variable (isLocalVariable) is the symbol its
+        // references resolve to (KcLint.declarationSymbol), not the
+        // property KSP's model has.
+        if (lint != null && isLocalVariable(declaration)) lint.declarationSymbol(declaration)?.let { return it }
+        return round.byPsi[declaration] as? KaDeclarationSymbol ?: lint?.declarationSymbol(declaration) ?: noSymbol(declaration)
+    }
     fun getSymbol(c: KtClassOrObject): KaClassSymbol? = round.byPsi[c] as? KaClassSymbol ?: lint?.declarationSymbol(c) as? KaClassSymbol
     fun getNamedClassSymbol(c: KtClassOrObject): KaNamedClassSymbol? =
         round.byPsi[c] as? KaNamedClassSymbol ?: lint?.declarationSymbol(c) as? KaNamedClassSymbol
@@ -79,6 +84,7 @@ class KcAnalysis internal constructor(
     fun getSymbol(d: KtObjectDeclaration): KaClassSymbol = getSymbol(d as KtDeclaration) as KaClassSymbol
     fun getSymbol(d: KtDestructuringDeclaration): KaDestructuringDeclarationSymbol =
         getSymbol(d as KtDeclaration) as KaDestructuringDeclarationSymbol
+    fun getSymbol(d: KtDestructuringDeclarationEntry): KaVariableSymbol = getSymbol(d as KtDeclaration) as KaVariableSymbol
     fun getSymbol(d: KtTypeParameter): KaTypeParameterSymbol = getSymbol(d as KtDeclaration) as KaTypeParameterSymbol
     fun getSymbol(d: KtConstructor<*>): KaConstructorSymbol = getSymbol(d as KtDeclaration) as KaConstructorSymbol
     fun getSymbol(d: KtTypeAlias): KaTypeAliasSymbol = getSymbol(d as KtDeclaration) as KaTypeAliasSymbol

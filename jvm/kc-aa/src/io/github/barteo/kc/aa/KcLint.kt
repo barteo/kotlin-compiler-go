@@ -218,7 +218,9 @@ internal class KcLint(
      */
     fun declarationSymbol(e: PsiElement?): KaDeclarationSymbol? {
         if (e == null) return null
-        modelSymbol(e)?.let { return it }
+        // The model has a function's local properties as properties, for
+        // KSP; the Analysis API has them as local variables.
+        if (!isLocalVariable(e)) modelSymbol(e)?.let { return it }
         bySource[e]?.let { return it as? KaDeclarationSymbol }
         val s: KaSymbol = when (e) {
             is KtClassOrObject ->
@@ -384,3 +386,6 @@ internal class KcLint(
         }
     }
 }
+
+/** Whether [e] declares a local variable: a function's local property or a destructuring declaration's entry, which kc's model has as properties. */
+internal fun isLocalVariable(e: PsiElement): Boolean = (e is KtProperty && e.isLocal) || e is KtDestructuringDeclarationEntry
