@@ -51,44 +51,50 @@ does. Gradle itself, incremental compilation and tests are left out.
 ## Results
 
 A Linux x86_64 cloud machine (4 CPUs, 15 GB), JDK 21, hyperfine 2.0.0,
-with the commands above, on 30 November 2026, with `kc` at `c42342b`.
+with the commands above, on 30 November 2026, with `kc` at `941736c`.
 
 Wall time:
 
 | Input | Files | Lines | `kc -j 1` | `kc -j 4` | `kotlinc` cold | `kotlinc` warm | Warm `kotlinc` / `kc -j 1` |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Generated | 500 | 202k | 5.48 s | 3.58 s | 81.0 s | 58.8 s | 10.7x |
-| kotlinpoet | 39 | 8.7k | 261 ms | 177 ms | 13.9 s | 2.58 s | 9.9x |
-| kotlinx-coroutines-core | 169 | 34k | 492 ms | 419 ms | 22.6 s | 4.80 s | 9.7x |
-| Ktor, 3 modules | 236 | 24k | 618 ms | 542 ms | 38.1 s | 4.75 s | 7.7x |
+| Generated | 500 | 202k | 5.84 s | 3.94 s | 85.2 s | 51.6 s | 8.8x |
+| kotlinpoet | 39 | 8.7k | 264 ms | 175 ms | 14.8 s | 2.26 s | 8.5x |
+| kotlinx-coroutines-core | 169 | 34k | 576 ms | 418 ms | 19.9 s | 4.47 s | 7.8x |
+| Ktor, 3 modules | 236 | 24k | 639 ms | 516 ms | 35.7 s | 3.96 s | 6.2x |
 
 Peak memory (resident set size):
 
 | Input | Files | Lines | `kc -j 1` | `kc -j 4` | `kotlinc` cold | Cold `kotlinc` / `kc -j 1` |
 |---|---:|---:|---:|---:|---:|---:|
-| Generated | 500 | 202k | 891 MB | 997 MB | 3.43 GB | 3.8x |
-| kotlinpoet | 39 | 8.7k | 99 MB | 106 MB | 954 MB | 9.6x |
-| kotlinx-coroutines-core | 169 | 34k | 140 MB | 157 MB | 1.05 GB | 7.5x |
-| Ktor, 3 modules | 236 | 24k | 98 MB | 107 MB | 968 MB | 9.9x |
+| Generated | 500 | 202k | 896 MB | 959 MB | 3.79 GB | 4.2x |
+| kotlinpoet | 39 | 8.7k | 100 MB | 106 MB | 939 MB | 9.4x |
+| kotlinx-coroutines-core | 169 | 34k | 143 MB | 155 MB | 1.12 GB | 7.8x |
+| Ktor, 3 modules | 236 | 24k | 98 MB | 104 MB | 967 MB | 9.9x |
 
 - `kotlinc` runs with an 8 GB heap limit (`HEAP`). Warm `kotlinc`'s
   memory isn't measured.
-- A `kc` process compiles as it did at `50a2202`, the last run's
-  revision, earlier on the same day: the change since (`c42342b`) is to
-  `kc -serve` ([Warm kc](#warm-kc)). So the differences between the two
-  runs are noise: `kc -j 1` took 11% less time on coroutines, 6% less on
-  kotlinpoet, 3% less on Ktor and 1% more on the generated project;
-  `kc -j 4` took 15% less on kotlinpoet and 10% more on Ktor. Warm
-  `kotlinc` moved by 2–8% either way.
+- A `kc` process compiles as it did at `c42342b`, the last run's
+  revision, earlier on the same day: the changes since are to the
+  Gradle init script and to what `kc -serve` shares ([In
+  Gradle](#in-gradle)). So the differences between the two runs are
+  noise: `kc -j 1` took 1–7% more time on kotlinpoet, Ktor and the
+  generated project, and 17% more on coroutines, whose runs varied by
+  ±50 ms; `kc -j 4` moved by up to 10% either way.
+- Warm `kotlinc` was faster in this run than in the last: 17% on Ktor,
+  12% on kotlinpoet and the generated project, 7% on coroutines. That
+  is most of why the ratios fell: at the last run's warm times Ktor
+  would be 7.4x, kotlinpoet 9.8x, coroutines 8.3x and the generated
+  project 10.1x.
 - Ktor is still the furthest from 10x with a process per module: there
-  it would take `kc -j 1` at 475 ms, 23% less than now. Warm itself, on
-  `kc -serve`, it takes 392 ms, 12.1x ([Warm kc](#warm-kc)).
+  it would take `kc -j 1` at 396 ms, 38% less than now. Warm itself, on
+  `kc -serve`, it takes 333 ms, 11.9x ([Warm kc](#warm-kc)), and in
+  Gradle 13.1x ([In Gradle](#in-gradle)).
 - `kc -j 4` on Ktor gains least from more cores: three modules of 50 to
   100 files, compiled one after another, each with its own start-up, and
-  class files written to disk. Writing to `/dev/shm` it took 437 ms
-  ([Warm kc](#warm-kc)), against 542 ms here.
+  class files written to disk. Writing to `/dev/shm` it took 412 ms
+  ([Warm kc](#warm-kc)), against 516 ms here.
 - Warm `kotlinc` doesn't settle at 500 files on this machine: its four
-  runs took 79, 67, 59 and 56 s. The generated row is the least certain.
+  runs took 79, 60, 52 and 50 s. The generated row is the least certain.
 - Times vary by 10–20% between sessions, for both compilers, and more
   on a busy cloud machine. To measure a change to `kc`, time both builds
   in one session.
@@ -113,14 +119,14 @@ python3 bench/serve.py $TMPDIR/kc-ktor-time/run-kc.sh 1     # after bench/ktor-t
 
 Ktor's three modules, on the machine above, in the same session as the
 tables above, 20 rounds each (after 2 left out), writing to `/dev/shm`,
-with `kc` before (`f85d26a`) and after (`c42342b`) the server read the
+with `kc` before (`f85d26a`) and after (`941736c`) the server read the
 module directories as a layer over the kept jars:
 
 | `kc` | `-j 1` | `-j 4` | Warm `kotlinc` / `kc -j 1` |
 |:---|---:|---:|---:|
-| A process per module | 650 ms | 437 ms | 7.3x |
-| `-serve`, before | 483 ms | 274 ms | 9.8x |
-| `-serve`, with layers | 392 ms | 172 ms | 12.1x |
+| A process per module | 572 ms | 412 ms | 6.9x |
+| `-serve`, before | 423 ms | 258 ms | 9.4x |
+| `-serve`, with layers | 333 ms | 162 ms | 11.9x |
 
 - Before, the server kept only class paths of jars, so `ktor-utils`
   and `ktor-http`, whose class paths end with `ktor-io`'s (and
@@ -131,7 +137,7 @@ module directories as a layer over the kept jars:
   classes (members, supertypes, Kotlin metadata) is shared too.
 - The output is the same as a process per module's, byte for byte (674
   files), at `-j 1` and `-j 4`.
-- Warm `kotlinc`'s 4.75 s is from the table above. The ratios are of
+- Warm `kotlinc`'s 3.96 s is from the table above. The ratios are of
   the medians; the first round, before the server is warm, isn't in
   them.
 
@@ -145,17 +151,18 @@ with `kotlinc`, in the warm Kotlin daemon, and with `kc` through
 per task (`KC_SERVE=0`) and on the `kc -serve` processes the daemon
 keeps. In
 [gradle-ktor.md](../bench/results/gradle-ktor.md), 20 rounds, at
-`743eadf`, on the machine above:
+`941736c`, on the machine above, in the same session as the tables
+above:
 
 | Compiler | The 3 compile tasks | vs `kotlinc` | Whole build |
 |:---|---:|---:|---:|
-| `kotlinc` | 6,352 ms | 1.0x | 7,329 ms |
-| `kc`, a process per task | 804 ms | 7.9x | 1,750 ms |
-| `kc -serve` | 424 ms | 15.0x | 1,376 ms |
+| `kotlinc` | 4,922 ms | 1.0x | 5,635 ms |
+| `kc`, a process per task | 680 ms | 7.2x | 1,491 ms |
+| `kc -serve` | 376 ms | 13.1x | 1,188 ms |
 
 - The compile tasks are timed in the daemon, from the start of each to
   its end, so they include Gradle's work for the task (fingerprinting
-  its inputs) and the init script's. Warm `kotlinc` takes 1.6 s more
+  its inputs) and the init script's. Warm `kotlinc` takes 1.0 s more
   here than in `bench/warm`, which runs it without Gradle.
 - Gradle passes each module the earlier modules as jars, before the
   libraries, and rebuilds them every build. The init script names
@@ -164,7 +171,7 @@ keeps. In
   anew over them. The modules' libraries differ (`ktor-utils` adds
   kotlinx.serialization and SLF4J), so each module has a class path of
   its own on the server, which stays warm for its next build.
-- The whole build is the `gradle` command, with about 0.9 s of
+- The whole build is the `gradle` command, with about 0.8 s of
   configuration, jar tasks and client start-up that `kc` doesn't
   change.
 - The output is the same as a process per task's, byte for byte.

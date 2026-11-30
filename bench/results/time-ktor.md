@@ -6,7 +6,7 @@ Cold kotlinc starts one JVM per module; warm kotlinc runs all three in one JVM.
 These are compiler timings, excluding Gradle, tests and AtomicFU bytecode transformation.
 
 - Machine: Linux x86_64, 4 CPUs
-- Revision: c42342b0
+- Revision: 941736c0
 - go version go1.27.2 linux/amd64
 - Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
 - info: kotlinc-jvm 2.4.21 (JRE 21.0.13.1+2-1-24.04.1-Ubuntu)
@@ -18,9 +18,9 @@ These are compiler timings, excluding Gradle, tests and AtomicFU bytecode transf
 
 | Command | Wall time | vs `kc -j 1` | CPU time (user+sys) | Peak memory |
 |:---|---:|---:|---:|---:|
-| `kc -j 1` | 618 ± 21 ms | — | 1,206 ms | 98 MB |
-| `kc -j 4` | 542 ± 28 ms | 1.1x faster | 1,531 ms | 107 MB |
-| `kotlinc (cold JVM)` | 38,094 ± 1,551 ms | 61.7x slower | 111,801 ms | 968 MB |
+| `kc -j 1` | 639 ± 16 ms | — | 1,264 ms | 98 MB |
+| `kc -j 4` | 516 ± 27 ms | 1.2x faster | 1,466 ms | 104 MB |
+| `kotlinc (cold JVM)` | 35,733 ± 1,460 ms | 55.9x slower | 105,481 ms | 967 MB |
 
-- kotlinc in a warm JVM (median of the last 5 of 10 complete builds): 4746 ms
+- kotlinc in a warm JVM (median of the last 5 of 10 complete builds): 3963 ms
 - Class files: kc 671, kotlinc 668
