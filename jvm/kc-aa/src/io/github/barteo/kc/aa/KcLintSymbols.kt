@@ -368,7 +368,7 @@ internal class KcLintGetterSymbol(private val session: KcLint, private val prope
     override val isOverride: Boolean get() = property.isOverride
     override val modality: KaSymbolModality get() = property.modality
     override val visibility: KaSymbolVisibility get() = property.visibility
-    override val compilerVisibility: Visibility get() = property.compilerVisibility
+    override val compilerVisibility: Visibility get() = Visibilities.Public
     override val receiverParameter: KaReceiverParameterSymbol? get() = property.receiverParameter
     override val annotations: KaAnnotationList get() = KcLintAnnotations.of(session, a)
     override fun createPointer(): KaSymbolPointer<KaPropertyGetterSymbol> = KcLintPointer(this)
@@ -655,7 +655,12 @@ internal class KcLintLibraryConstructorSymbol(private val session: KcLint, priva
     override fun createPointer(): KaSymbolPointer<KaConstructorSymbol> = KcLintPointer(this)
 }
 
-internal class KcLintLibraryPropertySymbol(private val session: KcLint, private val sym: KcFSym?, private val getterCall: KcFCall?) : StubKaKotlinPropertySymbol() {
+internal class KcLintLibraryPropertySymbol(
+    private val session: KcLint,
+    private val sym: KcFSym?,
+    private val getterCall: KcFCall?,
+    private val setterCall: KcFCall? = null,
+) : StubKaKotlinPropertySymbol() {
     override val token get() = session.token
     override val psi: PsiElement? get() = null
     override val origin get() = lintLibraryOrigin(getterCall?.fromJava == true)
@@ -670,11 +675,15 @@ internal class KcLintLibraryPropertySymbol(private val session: KcLint, private 
             return lintLibraryCallableId(fq, owner)
         }
     override val returnType: KaType get() = session.type(sym?.type ?: getterCall?.declaredReturnType)
-    override val isVal: Boolean get() = KcMissing.miss("library KaKotlinPropertySymbol.isVal", true)
+    // A read's facts give the setter of a var as its second accessor.
+    override val isVal: Boolean get() = setterCall == null
     override val hasGetter get() = true
     override val hasSetter get() = !isVal
-    override val getter: KaPropertyGetterSymbol? get() = null
-    override val setter: KaPropertySetterSymbol? get() = null
+    /** A Kotlin property's accessors, which have no callable ids of their own, as FIR's. */
+    override val getter: KaPropertyGetterSymbol by lazy(LazyThreadSafetyMode.PUBLICATION) { KcLintLibraryGetterSymbol(session, this, null) }
+    override val setter: KaPropertySetterSymbol? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        setterCall?.let { KcLintLibrarySetterSymbol(session, this, null, it.params.firstOrNull()?.type) }
+    }
     override val hasBackingField get() = KcMissing.miss("library KaKotlinPropertySymbol.hasBackingField", false)
     override val backingFieldSymbol: KaBackingFieldSymbol? get() = null
     override val receiverParameter: KaReceiverParameterSymbol? get() = null
@@ -698,4 +707,93 @@ internal class KcLintLibraryPropertySymbol(private val session: KcLint, private 
     override val annotations: KaAnnotationList get() = KcLintAnnotations.ofNames(session, getterCall?.annotations.orEmpty())
     override fun createPointer(): KaSymbolPointer<KaKotlinPropertySymbol> = KcLintPointer(this)
     override fun toString() = "val $callableId"
+}
+
+/**
+ * A Java getter read as a property, calendar.firstDayOfWeek, as FIR's
+ * synthetic Java property: named [name] as the read names it, a member of
+ * the getter's class, with the getter and setter methods [getterCall] and
+ * [setterCall] call as its accessors, whose callable ids are theirs.
+ */
+internal class KcLintSyntheticJavaPropertySymbol(
+    private val session: KcLint,
+    override val name: Name,
+    private val getterCall: KcFCall,
+    private val setterCall: KcFCall?,
+) : StubKaSyntheticJavaPropertySymbol() {
+    override val token get() = session.token
+    override val psi: PsiElement? get() = null
+    override val origin get() = KaSymbolOrigin.JAVA_SYNTHETIC_PROPERTY
+    override val callableId: CallableId?
+        get() = runCatching { ClassId.fromString(getterCall.ownerClassId) }.getOrNull()?.let { CallableId(it, name) }
+    override val javaGetterSymbol: KaNamedFunctionSymbol by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        session.callableSymbol(getterCall) as KaNamedFunctionSymbol
+    }
+    override val javaSetterSymbol: KaNamedFunctionSymbol? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        setterCall?.let { session.callableSymbol(it) as? KaNamedFunctionSymbol }
+    }
+    override val returnType: KaType get() = session.type(getterCall.returnType ?: getterCall.declaredReturnType)
+    override val isVal get() = setterCall == null
+    override val hasSetter get() = setterCall != null
+    override val getter: KaPropertyGetterSymbol by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        KcLintLibraryGetterSymbol(session, this, javaGetterSymbol.callableId)
+    }
+    override val setter: KaPropertySetterSymbol? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        setterCall?.let { KcLintLibrarySetterSymbol(session, this, javaSetterSymbol?.callableId, it.params.firstOrNull()?.type) }
+    }
+    override val isOverride get() = false
+    override val isExtension get() = false
+    override val isStatic get() = false
+    override val isExpect get() = false
+    override val isActual get() = false
+    override val isExternal get() = false
+    override val receiverParameter: KaReceiverParameterSymbol? get() = null
+    override val typeParameters: List<KaTypeParameterSymbol> get() = emptyList()
+    override val modality get() = KaSymbolModality.OPEN
+    override val visibility get() = KaSymbolVisibility.PUBLIC
+    override val compilerVisibility: Visibility get() = Visibilities.Public
+    override val annotations: KaAnnotationList get() = KcLintAnnotations.ofNames(session, getterCall.annotations)
+    override fun createPointer(): KaSymbolPointer<KaSyntheticJavaPropertySymbol> = KcLintPointer(this)
+    override fun toString() = "val $callableId"
+}
+
+/** The getter of library property [property]: of a Java synthetic one, the Java getter's [callableId]. */
+internal class KcLintLibraryGetterSymbol(
+    private val session: KcLint,
+    val property: KaPropertySymbol,
+    override val callableId: CallableId?,
+) : StubKaPropertyGetterSymbol() {
+    override val token get() = session.token
+    override val psi: PsiElement? get() = null
+    override val origin get() = property.origin
+    override val returnType: KaType get() = property.returnType
+    override val receiverParameter: KaReceiverParameterSymbol? get() = property.receiverParameter
+    override val modality get() = property.modality
+    override val visibility get() = property.visibility
+    override val compilerVisibility: Visibility get() = Visibilities.Public
+    override val annotations: KaAnnotationList get() = session.noAnnotations
+    override fun createPointer(): KaSymbolPointer<KaPropertyGetterSymbol> = KcLintPointer(this)
+}
+
+/** The setter of library property [property], whose value is of [valueType]: of a Java synthetic one, the Java setter's [callableId]. */
+internal class KcLintLibrarySetterSymbol(
+    private val session: KcLint,
+    val property: KaPropertySymbol,
+    override val callableId: CallableId?,
+    private val valueType: KcFType?,
+) : StubKaPropertySetterSymbol() {
+    override val token get() = session.token
+    override val psi: PsiElement? get() = null
+    override val origin get() = property.origin
+    override val returnType: KaType get() = session.unit
+    override val receiverParameter: KaReceiverParameterSymbol? get() = property.receiverParameter
+    override val parameter: KaValueParameterSymbol by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        KcLintLibraryValueParameterSymbol(session, Name.identifier("value"), valueType?.let { session.type(it) } ?: property.returnType,
+            false, false, false, property.origin == KaSymbolOrigin.JAVA_SYNTHETIC_PROPERTY)
+    }
+    override val modality get() = property.modality
+    override val visibility get() = property.visibility
+    override val compilerVisibility: Visibility get() = Visibilities.Public
+    override val annotations: KaAnnotationList get() = session.noAnnotations
+    override fun createPointer(): KaSymbolPointer<KaPropertySetterSymbol> = KcLintPointer(this)
 }

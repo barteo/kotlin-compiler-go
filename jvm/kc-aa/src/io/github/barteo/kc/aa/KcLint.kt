@@ -343,12 +343,25 @@ internal class KcLint(
     }
 
     /** The symbol of a property read through accessor [getter], named [sym]. */
-    fun propertySymbol(sym: KcFSym?, getter: KcFCall?, at: PsiElement? = null): KaCallableSymbol? {
+    fun propertySymbol(sym: KcFSym?, getter: KcFCall?, setter: KcFCall? = null, at: PsiElement? = null): KaCallableSymbol? {
         psi(sym?.declaration)?.let { decl -> (sourcePropertySymbol(decl, at) as? KaCallableSymbol)?.let { return it } }
         psi(getter?.declaration)?.let { decl -> (declarationSymbol(decl) as? KaCallableSymbol)?.let { return it } }
         if (sym == null && getter == null) return null
+        // A Java getter read as a property, with no Kotlin property of the name.
+        if (sym == null && getter != null && getter.fromJava && !getter.extension) {
+            javaPropertyName(getter.simpleName)?.let { name ->
+                return keyed("jp:${getter.ownerClassId}.$name") { KcLintSyntheticJavaPropertySymbol(this, name, getter, setter) }
+            }
+        }
         val name = sym?.qualifiedName?.takeIf { it.isNotEmpty() } ?: getter?.name ?: sym!!.name
-        return keyed("p:$name:${sym?.owner}") { KcLintLibraryPropertySymbol(this, sym, getter) }
+        return keyed("p:$name:${sym?.owner}") { KcLintLibraryPropertySymbol(this, sym, getter, setter) }
+    }
+
+    /** The name of the property Java getter [getter] makes, as FIR's: getFoo's foo, isFoo's isFoo; null for no getter's name. */
+    private fun javaPropertyName(getter: String): Name? = when {
+        getter.length > 2 && getter.startsWith("is") && !getter[2].isLowerCase() -> Name.identifier(getter)
+        getter.length > 3 && getter.startsWith("get") && !getter[3].isLowerCase() -> Name.identifier(decapitalizeSmart(getter.substring(3)))
+        else -> null
     }
 
     /** The symbol of the class [id] names: the round's. */
