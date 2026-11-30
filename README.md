@@ -191,7 +191,7 @@ is most of a small compile's work. A module whose class path has its
 build's earlier modules' class directories after the jars reads those
 directories on their own over the kept jars. The conformance tests use
 it ([Conformance](docs/conformance.md#long-lived-kc)), and on Ktor's
-three modules it takes 39% less time than a process per module
+three modules it takes 40% less time than a process per module
 ([Benchmark](docs/benchmark.md#warm-kc)).
 
 ### Use it in a Gradle build
