@@ -181,12 +181,14 @@ internal class KcMemberBuilder(private val round: KcRound, private val c: KcClas
         }
 
         // A member of an interface the class delegates to, but Any's, is
-        // the class's own, as FIR generates it, overriding each supertype's.
+        // the class's own, as FIR generates it, overriding each supertype's;
+        // of a Java interface only an abstract one is: a default method
+        // stays inherited, as kotlinc generates no member for it.
         val declaredEnd = callables.size
         for (g in groups) {
             val members = mostSpecific(g)
             val key = c.info.key + "/~" + callables.size
-            val delegate = g.firstOrNull { it.delegated && declaredOriginals(it.symbol).none(::isAnyMember) }
+            val delegate = g.firstOrNull { it.delegated && declaredOriginals(it.symbol).none(::isAnyMember) && !isJavaDefault(it.symbol) }
             if (delegate != null) {
                 val overrides = g.flatMap { declaredOriginals(it.symbol) }.distinct()
                 callables += fake(delegate, KaSymbolOrigin.DELEGATED, if (overrides.size > 1) overrides else emptyList(), key)
@@ -442,6 +444,12 @@ internal class KcMemberBuilder(private val round: KcRound, private val c: KcClas
 
     /** Whether [s] is declared by kotlin.Any. */
     private fun isAnyMember(s: KaCallableSymbol) = s.callableId?.classId?.asString() == "kotlin/Any"
+
+    /** Whether [s] is a method a Java interface declares with a body, which delegation doesn't forward. */
+    private fun isJavaDefault(s: KaCallableSymbol): Boolean =
+        s.modality != KaSymbolModality.ABSTRACT && declaredOriginals(s).all {
+            it.origin == KaSymbolOrigin.JAVA_LIBRARY || it.origin == KaSymbolOrigin.JAVA_SOURCE
+        }
 
     /** Whether [m]'s substitutor changes none of its types. */
     private fun unchanged(m: Candidate): Boolean {
