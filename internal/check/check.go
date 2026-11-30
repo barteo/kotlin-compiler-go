@@ -444,6 +444,12 @@ type Checker struct {
 	// initExpr is the initializer of a declaration with a type that is
 	// being checked (see lambdaMismatch).
 	initExpr syntax.Expr
+	// valueExpr is a function's result or an assignment's value that is
+	// being checked against the type expected of it, and valueName the
+	// error of a mismatch there, RETURN_TYPE_MISMATCH or
+	// ASSIGNMENT_TYPE_MISMATCH (see lambdaMismatch and checkedValue).
+	valueExpr syntax.Expr
+	valueName string
 	// noArgsCall is the last property syntax naming a function that
 	// takes arguments, whose call without them has an error type: K2
 	// reports an infix call on it as unresolved, x?.let l { }.
@@ -1547,6 +1553,14 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 		c.recordAlias(ref, a)
 		c.aliasRepeatedAnnotations(ref, a)
 		t := c.expandAlias(a, ref)
+		if innerAlias(a) && a.Outer != nil && t.K != types.Invalid {
+			// An inner typealias, in the code of its class or a subclass,
+			// of the class's type arguments there: CT of Base<T>'s
+			// typealias CT = Cell<T> in a Derived : Base<Int>.
+			if k := c.enclosingSubclass(a.Outer); k != nil {
+				t = c.memberSubst(k.This(), a.Outer).Apply(t)
+			}
+		}
 		if !c.noBoundChecks {
 			c.arrayNothingRef(ref, t)
 		}
@@ -4650,7 +4664,7 @@ func (c *Checker) checkFun(d *syntax.FunDecl, cls *types.ClassSym) {
 		return
 	}
 	if sym.Resolved {
-		c.assignableExpr(c.returnValue(d.ExprBody, sym.Ret), sym.Ret, d.ExprBody, syntax.StartPos(d.ExprBody), "RETURN_TYPE_MISMATCH")
+		c.assignableExpr(c.checkedValue(d.ExprBody, "RETURN_TYPE_MISMATCH", func() types.Type { return c.returnValue(d.ExprBody, sym.Ret) }), sym.Ret, d.ExprBody, syntax.StartPos(d.ExprBody), "RETURN_TYPE_MISMATCH")
 		return
 	}
 	c.retAllowed = false // `return` needs an explicit return type

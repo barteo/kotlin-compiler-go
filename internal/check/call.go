@@ -1,6 +1,7 @@
 package check
 
 import (
+	"fmt"
 	"maps"
 	"math/bits"
 	"slices"
@@ -556,6 +557,11 @@ type candidate struct {
 	// where an argument is a smart-cast variable of a type parameter's
 	// type: see declaredCastArgs.
 	pre *system
+	// isolate is set on the candidate a call is checked against when it
+	// is the only one, or none applies (see argSub), and failedArgs are
+	// then the arguments whose constraints don't hold.
+	isolate    bool
+	failedArgs map[int]bool
 }
 
 // args checks call arguments against the parameter types of cl (nil: no
@@ -1378,6 +1384,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	var best *candidate
 	if single {
 		best = cs[0]
+		best.isolate = !delegateCall(x)
 		c.constrain(best, x, ts, partials, false)
 	} else {
 		for i, t := range ts {
@@ -1502,6 +1509,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		if best == nil && len(match) == 0 {
 			if best = c.failedBest(cs, x, ts, partials); best != nil {
 				// Its errors, as a single candidate's.
+				best.isolate = !delegateCall(x)
 				c.constrain(best, x, ts, partials, false)
 			}
 		}
@@ -1655,7 +1663,12 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	if len(x.TypeArgs) == 0 && len(best.tparams) > 0 {
 		sys.fixups = append(sys.fixups, func(s *system) {
 			c.notePlatformArgs(x, best.tparams, best.sub, s)
-			c.noteEmptyIntersection(x, best.tparams, best.sub, s)
+			// A call whose argument didn't fit (see failedArgs) has
+			// lost that argument's constraints: K2 warns of no
+			// intersection its bounds leave.
+			if len(best.failedArgs) == 0 {
+				c.noteEmptyIntersection(x, best.tparams, best.sub, s)
+			}
 			c.noteInferredBounds(x, best.tparams, best.tparams, best.sub, s)
 		})
 	} else if hasUnderscore(x.TypeArgs) {
@@ -1696,7 +1709,22 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				c.errorf(syntax.StartPos(a), "ARGUMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", a.Type(), w)
 				continue
 			}
+			n := len(c.errs)
 			c.argAssignable(a.Type(), want, x, &best.callee, i)
+			if best.failedArgs[i] {
+				// One whose constraint didn't hold (see argSub), named as
+				// the failed system would have named it.
+				for _, e := range c.errs[n:] {
+					if e.Name == "ARGUMENT_TYPE_MISMATCH" {
+						e.Msg = fmt.Sprintf("argument type mismatch: actual type is %s but %s was expected", a.Type(), want)
+					}
+				}
+				if len(c.errs) == n && !slices.ContainsFunc(c.errs, func(e *syntax.Error) bool { return e.Pos == syntax.StartPos(a) }) {
+					// It doesn't fit the type its variables, not inferred,
+					// give either.
+					c.errorf(syntax.StartPos(a), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is %s but %s was expected", a.Type(), params[i])
+				}
+			}
 			c.javaVariance(f, best.param(i), a, s.finalArg(params[i]))
 			if best.param(i).Exact && c.subtype(a.Type(), want) && !c.subtype(want, a.Type()) {
 				// @Exact: the argument's type must be the parameter's.
@@ -3241,7 +3269,7 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 				cd.susps = map[int]bool{}
 			}
 			cd.susps[i] = true
-			cd.sys.sub(t, ft)
+			c.argSub(cd, i, t, ft)
 			continue
 		}
 		if m, ft, ok := c.samConstraint(cd, t, p, x.Args[i]); ok && !c.ownParamArg(&cd.callee, x, i) {
@@ -3249,7 +3277,7 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 				cd.sams = map[int]*types.FunSym{}
 			}
 			cd.sams[i] = m
-			cd.sys.sub(t, ft)
+			c.argSub(cd, i, t, ft)
 			continue
 		}
 		if cd.typeArgParam(i, x.Args) {
@@ -3258,7 +3286,7 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 			if strict {
 				cd.sys.strictArgs++
 			}
-			cd.sys.sub(t, p)
+			c.argSub(cd, i, t, p)
 			cd.sys.typeArgs--
 			if strict {
 				cd.sys.strictArgs--
@@ -3273,14 +3301,40 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 		}
 		if c.plainArgs(x) {
 			cd.sys.argParams++
-			cd.sys.sub(t, p)
+			c.argSub(cd, i, t, p)
 			cd.sys.argParams--
 		} else {
-			cd.sys.sub(t, p)
+			c.argSub(cd, i, t, p)
 		}
 		cd.sys.inArgs, cd.sys.captArg = 0, nil
 	}
 	c.constrainContexts(cd, x)
+}
+
+// argSub adds to candidate cd's system the constraint of its argument i,
+// of type t, for parameter type p. Of a candidate cd.isolate, an argument
+// whose constraint doesn't hold adds none, as in K2, so that the others,
+// and the type expected of the call, still infer its variables: T of
+// g(inv, 1) for an A<Int> and g(i: A<T?>, b: T) is Int, and of doA(inv)
+// for doA(i: A<T?>) none, which is CANNOT_INFER_PARAMETER_TYPE with the
+// argument's mismatch (see failedArgs). Not an argument whose type has
+// variables, a generic call's, whose constraints K2 adds once its own
+// variables are fixed: generic(select(a, b)) for an Inv<A> a and Inv<B> b.
+// Nor a Java type, whose captured raw types kc approximates. Nor in a
+// delegate's operator call, whose failure is the delegate's.
+func (c *Checker) argSub(cd *candidate, i int, t, p types.Type) {
+	if !cd.isolate || !cd.sys.ok || cd.pre != nil || !p.HasVars() || t.HasVars() || t.P {
+		cd.sys.sub(t, p)
+		return
+	}
+	snap := cd.sys.clone()
+	if cd.sys.sub(t, p); !cd.sys.ok {
+		*cd.sys = *snap
+		if cd.failedArgs == nil {
+			cd.failedArgs = map[int]bool{}
+		}
+		cd.failedArgs[i] = true
+	}
 }
 
 // inProjected reports whether type t has an in projection among its own
@@ -4207,7 +4261,14 @@ func (c *Checker) argAssignable(from, want types.Type, x *syntax.Call, cl *calle
 			return
 		}
 	}
-	c.assignableExpr(from, want, a, syntax.StartPos(a), projectedOut(x, cl, i, want))
+	name := projectedOut(x, cl, i, want)
+	if l, ok := a.(*syntax.Lambda); ok && l.Ref != nil && name == "ARGUMENT_TYPE_MISMATCH" && cl.f.Builtin != types.ArrayLiteral {
+		// A callable reference passed for a parameter it doesn't fit is
+		// K2's inapplicable candidate: takeS(::callable) for a String.
+		// Not an element of an array literal: [::skip] for an IntArray.
+		name = "INAPPLICABLE_CANDIDATE"
+	}
+	c.assignableExpr(from, want, a, syntax.StartPos(a), name)
 	if len(c.errs) > n && cl.param(i).Vararg && i < len(cl.names) && cl.names[i] != "" && !isSpread(a) {
 		c.errorf(syntax.StartPos(a), "ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_FUNCTION_ERROR", "assigning single elements to varargs in named form is prohibited")
 	}

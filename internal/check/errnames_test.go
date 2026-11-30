@@ -53,6 +53,139 @@ func TestErrorNames(t *testing.T) {
 		name, src string
 		want      []string
 	}{
+		{"lambdas and anonymous functions that don't fit their expected types", `
+fun produceSuspend(f: () -> suspend () -> Unit) {}
+fun produce(): suspend () -> Unit = fun () {}
+fun foo1(f: (Int) -> String) {}
+var f14: Function<Int> = { "" }
+var v: (Int) -> Unit = {}
+val a0: () -> Int = fun(): String = "1"
+val a1: () -> Int = fun(): String { return "1" }
+val f6: () -> Int = { it: Any -> "" }
+fun r1(): (Int) -> Unit = { -> }
+fun t() {
+    produceSuspend { fun() {} }
+    f14 = { "" }
+    v = { -> }
+    foo1 { x, y -> 42 }
+    foo1(fun(): String = "1")
+}
+`, []string{"3:RETURN_TYPE_MISMATCH", "5:RETURN_TYPE_MISMATCH", "7:RETURN_TYPE_MISMATCH", "8:RETURN_TYPE_MISMATCH", "9:INITIALIZER_TYPE_MISMATCH", "10:RETURN_TYPE_MISMATCH",
+			"12:RETURN_TYPE_MISMATCH", "13:RETURN_TYPE_MISMATCH", "14:ASSIGNMENT_TYPE_MISMATCH",
+			"15:ARGUMENT_TYPE_MISMATCH", "15:CANNOT_INFER_VALUE_PARAMETER_TYPE", "15:RETURN_TYPE_MISMATCH", "16:ARGUMENT_TYPE_MISMATCH"}},
+		{"lambda parameters past a function type's receiver", `
+fun takeLambda1(f: String.() -> String) {}
+fun takeLambda2(f: String.(String) -> String) {}
+val x1: String.(String) -> String = { str, str2 -> "this" }
+val w4: String.() -> String = { x: String, y -> "" }
+fun foo(f: (Int) -> Int) {}
+fun t() {
+    takeLambda2 { str, str2 -> "this" }
+    takeLambda1 { x -> "x" }
+    foo { x, y -> y.length }
+}
+`, []string{"5:CANNOT_INFER_VALUE_PARAMETER_TYPE", "5:INITIALIZER_TYPE_MISMATCH", "8:ARGUMENT_TYPE_MISMATCH", "8:CANNOT_INFER_VALUE_PARAMETER_TYPE",
+			"9:ARGUMENT_TYPE_MISMATCH", "9:CANNOT_INFER_VALUE_PARAMETER_TYPE",
+			"10:ARGUMENT_TYPE_MISMATCH", "10:CANNOT_INFER_VALUE_PARAMETER_TYPE", "10:UNRESOLVED_REFERENCE"}},
+		{"generic call whose argument's constraint doesn't hold", `
+interface A<T>
+class Inv<T>
+fun <T: Any> doA(i: A<T?>) {}
+fun <T: Any> g(i: A<T?>, b: T) {}
+fun <T> foo(array: Array<Array<T>>): Array<Array<T>> = array
+fun <T> n(a: Inv<Inv<T>>): T = null!!
+fun test(inv: A<Int>, array: Array<Array<out Int>>, i3: Inv<Inv<out Int>>) {
+    doA(inv)
+    g(inv, 1)
+    g(inv, "")
+    foo(array)
+    val f: Array<out Array<out Int>> = foo(array)
+    val s: String = n(i3)
+}
+`, []string{"9:CANNOT_INFER_PARAMETER_TYPE", "9:ARGUMENT_TYPE_MISMATCH", "10:ARGUMENT_TYPE_MISMATCH", "11:ARGUMENT_TYPE_MISMATCH",
+			"12:CANNOT_INFER_PARAMETER_TYPE", "12:ARGUMENT_TYPE_MISMATCH", "13:ARGUMENT_TYPE_MISMATCH", "14:ARGUMENT_TYPE_MISMATCH"}},
+		{"infix and operator calls of candidates without the modifier", `
+class Example {
+    fun minus(other: Example) = 0
+    fun div(other: Example) = 0
+}
+operator infix fun Example.minus(other: Example) = ""
+fun Example.div(other: Example) = ""
+fun Example.rem(other: Example) = ""
+fun consumeString(s: String) {}
+fun a(a: Example, b: Example, xs: List<Int>) {
+    consumeString(a minus b)
+    a / b
+    a div b
+    a rem b
+    xs contains 1
+}
+`, []string{"12:NONE_APPLICABLE", "13:NONE_APPLICABLE", "14:INFIX_MODIFIER_REQUIRED", "15:INFIX_MODIFIER_REQUIRED"}},
+		{"callable references of functions that don't fit", `
+fun callable(): String = ""
+fun skip() {}
+fun takeS(s: String) {}
+fun takeF(f: () -> Int) {}
+fun <T> runLike(block: () -> T): T = block()
+var v: () -> Int = { 1 }
+fun f1(): String = ::callable
+annotation class RefIntArray(val e: IntArray = [::skip])
+fun test() {
+    takeS(::callable)
+    takeF(::callable)
+    val b: () -> Int = ::callable
+    v = ::callable
+    val e: String = runLike { ::callable }
+    runLike<String> { ::callable }
+}
+`, []string{"8:RETURN_TYPE_MISMATCH", "9:ARGUMENT_TYPE_MISMATCH", "11:INAPPLICABLE_CANDIDATE", "12:INAPPLICABLE_CANDIDATE", "13:INITIALIZER_TYPE_MISMATCH",
+			"14:ASSIGNMENT_TYPE_MISMATCH", "15:INAPPLICABLE_CANDIDATE", "16:INAPPLICABLE_CANDIDATE"}},
+		{"callable references of several functions none of which fits", `
+fun over(): String = ""
+fun over(x: Int): String = ""
+fun takeS(s: String) {}
+fun takeF1(f: (String) -> String) {}
+var v: () -> Int = { 1 }
+fun test() {
+    takeS(::over)
+    takeF1(::over)
+    val z: String = ::over
+    val d: (Int) -> Int = ::over
+    v = ::over
+}
+`, []string{"8:NONE_APPLICABLE", "9:NONE_APPLICABLE", "10:NONE_APPLICABLE", "11:NONE_APPLICABLE", "12:NONE_APPLICABLE"}},
+		{"abstract members not implemented, one error a class", `
+interface I {
+    fun a()
+    fun b()
+}
+abstract class C {
+    abstract fun c()
+    abstract fun d()
+}
+class X : C(), I
+`, []string{"10:ABSTRACT_CLASS_MEMBER_NOT_IMPLEMENTED", "10:ABSTRACT_MEMBER_NOT_IMPLEMENTED"}},
+		{"inner typealiases, an error, used with their class's arguments", `
+class Cell<T>(val x: T)
+open class C<T> {
+    inner class D
+    inner typealias DA = D
+    inner typealias CT = Cell<T>
+}
+class Derived : C<Int>() {
+    val a: CT = Cell(42)
+}
+fun test1(x: C<Int>.DA) = x
+val b: C<String>.CT = Cell("")
+`, []string{"5:WRONG_MODIFIER_TARGET", "6:WRONG_MODIFIER_TARGET"}},
+		{"nullable array spread for a Kotlin vararg", `
+val args: Array<String>? = null
+fun bar(x: Int, vararg s: String) {}
+fun f() {
+    bar(2, *args)
+    bar(2, s = *args)
+}
+`, []string{"5:SPREAD_OF_NULLABLE", "5:ARGUMENT_TYPE_MISMATCH", "6:SPREAD_OF_NULLABLE", "6:ARGUMENT_TYPE_MISMATCH"}},
 		{"supertype initialized in interface", `
 interface A
 open class C

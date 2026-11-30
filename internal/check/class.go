@@ -1706,6 +1706,22 @@ func (c *Checker) checkImplemented(d *syntax.ClassDecl, reported map[string]bool
 	this := cls.This()
 	// missing reports the abstract member name of supertype s, which
 	// kotlinc names by whether s is a class or an interface.
+	// As K2, each error lists the members, which are one error of each
+	// name at a place: errs are those reported, by place and name.
+	type place struct {
+		p    syntax.Pos
+		kind string
+	}
+	errs := map[place]*syntax.Error{}
+	report := func(p syntax.Pos, kind, format string, args ...any) {
+		name := args[len(args)-1]
+		if e := errs[place{p, kind}]; e != nil {
+			e.Msg = strings.Replace(e.Msg, " abstract member '", " abstract members: '", 1) + fmt.Sprintf(", '%s'", name)
+			return
+		}
+		c.errorf(p, kind, format, args...)
+		errs[place{p, kind}] = c.errs[len(c.errs)-1]
+	}
 	missing := func(s *types.ClassSym, name string) {
 		if !reported[name] {
 			reported[name] = true
@@ -1715,7 +1731,7 @@ func (c *Checker) checkImplemented(d *syntax.ClassDecl, reported map[string]bool
 				cls.Abstract = true
 				for _, e := range d.Entries {
 					if e.Body == nil {
-						c.errorf(e.P, "ABSTRACT_MEMBER_NOT_IMPLEMENTED_BY_ENUM_ENTRY", "enum entry '%s.%s' does not implement abstract member '%s'", cls.DisplayName(), e.Name, name)
+						report(e.P, "ABSTRACT_MEMBER_NOT_IMPLEMENTED_BY_ENUM_ENTRY", "enum entry '%s.%s' does not implement abstract member '%s'", cls.DisplayName(), e.Name, name)
 					}
 				}
 				return
@@ -1725,9 +1741,9 @@ func (c *Checker) checkImplemented(d *syntax.ClassDecl, reported map[string]bool
 				kind = "ABSTRACT_CLASS_MEMBER_NOT_IMPLEMENTED"
 			}
 			if cls.Anonymous {
-				c.errorf(d.P, kind, "object is not abstract and does not implement abstract member '%s'", name)
+				report(d.P, kind, "object is not abstract and does not implement abstract member '%s'", name)
 			} else {
-				c.errorf(d.P, kind, "class '%s' is not abstract and does not implement abstract member '%s'", cls.DisplayName(), name)
+				report(d.P, kind, "class '%s' is not abstract and does not implement abstract member '%s'", cls.DisplayName(), name)
 			}
 		}
 	}

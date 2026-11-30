@@ -14,9 +14,9 @@ tests/backingField/TopLevelPropertyInitialization.kt	rejects invalid	TopLevelPro
 tests/callableReference/adapted/adaptationByExpectTypeOutsideCall.kt	rejects invalid	adaptationByExpectTypeOutsideCall.kt:27	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is CharSequence but String was expected
 tests/callableReference/bound/reservedExpressionSyntax.kt	rejects invalid	reservedExpressionSyntax.kt:21	NONE_APPLICABLE	type mismatch: a::foo needs a receiver of type a<*>, but () -> Unit was expected
 tests/callableReference/function/innerConstructorFromExtension.kt	rejects invalid	innerConstructorFromExtension.kt:12	UNRESOLVED_REFERENCE	unresolved reference: Inner
-tests/callableReference/function/noAmbiguityMemberVsTopLevel.kt	rejects invalid	noAmbiguityMemberVsTopLevel.kt:27	RETURN_TYPE_MISMATCH	type mismatch: inferred type is Unit but String was expected
+tests/callableReference/function/noAmbiguityMemberVsTopLevel.kt	rejects invalid	noAmbiguityMemberVsTopLevel.kt:27	INAPPLICABLE_CANDIDATE	type mismatch: inferred type is Unit but String was expected
 tests/callableReference/resolve/moreSpecificAmbiguousExtensions.kt	rejects invalid	moreSpecificAmbiguousExtensions.kt:19	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'extFun' take (IB)
-tests/callableReference/resolve/withExtFun.kt	rejects invalid	withExtFun.kt:23	RETURN_TYPE_MISMATCH	type mismatch: inferred type is Unit but String was expected
+tests/callableReference/resolve/withExtFun.kt	rejects invalid	withExtFun.kt:23	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Unit but String was expected
 tests/cast/bare/ErrorsInSubstitution.kt	rejects invalid	ErrorsInSubstitution.kt:8	NO_TYPE_ARGUMENTS_ON_RHS	one type argument expected for G; use G<*> if you don't want to pass type arguments
 tests/cfa/reassignOfNonMemberProperty_lateInitialization.kt	rejects invalid	reassignOfNonMemberProperty_lateInitialization.kt:35	VAL_REASSIGNMENT	val cannot be reassigned
 tests/cfg/flowFromTwoInplaceLambdas.kt	rejects invalid	flowFromTwoInplaceLambdas.kt:89	UNRESOLVED_REFERENCE	unresolved reference: length
@@ -61,9 +61,6 @@ tests/functionLiterals/underscopeParameters.kt	rejects invalid	underscopeParamet
 tests/functionLiterals/underscopeParameters.kt	rejects invalid	underscopeParameters.kt:41	UNDERSCORE_USAGE_WITHOUT_BACKTICKS	names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)
 tests/functionLiterals/underscopeParameters.kt	rejects invalid	underscopeParameters.kt:45	UNDERSCORE_USAGE_WITHOUT_BACKTICKS	names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)
 tests/generics/innerClasses/implicitArguments/fromCompanionObject_after.kt	rejects invalid	fromCompanionObject_after.kt:20	UNRESOLVED_REFERENCE	unresolved reference: Inner
-tests/generics/innerClasses/implicitArguments/fromSuperClasses.kt	rejects invalid	fromSuperClasses.kt:24	UNRESOLVED_REFERENCE	unresolved reference: _
-tests/generics/innerClasses/implicitArguments/fromSuperClasses.kt	rejects invalid	fromSuperClasses.kt:26	UNRESOLVED_REFERENCE	unresolved reference: _
-tests/generics/innerClasses/implicitArguments/fromSuperClassesTransitive.kt	rejects invalid	fromSuperClassesTransitive.kt:19	UNRESOLVED_REFERENCE	unresolved reference: _
 tests/generics/innerClasses/innerClassGenericBounds.kt	rejects invalid	kt35566.kt:9	ASSIGNMENT_TYPE_MISMATCH	type mismatch: inferred type is M but L? was expected
 tests/generics/innerClasses/simpleOutUseSite.kt	rejects invalid	simpleOutUseSite.kt:32	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Outer.Inner<out String> but Outer.Inner<out Nothing> was expected
 tests/generics/innerClasses/simpleOutUseSite.kt	rejects invalid	simpleOutUseSite.kt:33	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Outer.Inner<out String> but Outer.Inner<out Nothing> was expected
@@ -87,21 +84,7 @@ tests/inference/commonSystem/cstWithTypeContainingNonFixedVariable.kt	rejects in
 tests/inference/commonSystem/cstWithTypeContainingNonFixedVariable.kt	rejects invalid	cstWithTypeContainingNonFixedVariable.kt:78	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'K'. Specify it explicitly.
 tests/inference/completion/lambdaWithVariableAndNothing.kt	rejects invalid	lambdaWithVariableAndNothing.kt:18	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type String?
 tests/inference/completion/lambdaWithVariableAndNothing.kt	rejects invalid	lambdaWithVariableAndNothing.kt:32	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is () -> String but Nothing was expected
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'isExternal'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'isInfix'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'isInline'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'isOperator'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'isSuspend'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'call'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'callBy'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'isAbstract'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'isFinal'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'isOpen'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'parameters'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'returnType'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'typeParameters'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'visibility'
-tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract member 'annotations'
+tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract members: 'isExternal', 'isInfix', 'isInline', 'isOperator', 'isSuspend', 'call', 'callBy', 'isAbstract', 'isFinal', 'isOpen', 'parameters', 'returnType', 'typeParameters', 'visibility', 'annotations'
 tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:163	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'K'. Specify it explicitly.
 tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:163	CANNOT_INFER_VALUE_PARAMETER_TYPE	cannot infer a type for this parameter. Please specify it explicitly.
 tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:163	CANNOT_INFER_VALUE_PARAMETER_TYPE	cannot infer a type for this parameter. Please specify it explicitly.
@@ -158,7 +141,6 @@ tests/inference/pcla/stubTypes/commonSuperTypeInvariant.kt	rejects invalid	main.
 tests/inference/pcla/stubTypes/commonSuperTypeInvariant.kt	rejects invalid	main.kt:76	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is String? but String! was expected
 tests/inference/pcla/stubTypes/commonSuperTypeInvariant.kt	rejects invalid	main.kt:76	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is T! but Inv<E?> was expected
 tests/inference/pcla/stubTypes/commonSuperTypeInvariant.kt	rejects invalid	main.kt:76	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Inv<R2> but T! was expected
-tests/inference/unsoundness1.kt	rejects invalid	unsoundness1.kt:21	RETURN_TYPE_MISMATCH	type mismatch: inferred type is Any? but U was expected
 tests/inference/upperBounds/typeParameterAsUpperBound.kt	rejects invalid	typeParameterAsUpperBound.kt:6	BOUNDS_NOT_ALLOWED_IF_BOUNDED_BY_TYPE_PARAMETER	type parameter cannot have any other bounds if it's bounded by another type parameter
 tests/infos/SmartCasts.kt	rejects invalid	SmartCasts.kt:166	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is String? but String was expected
 tests/inline/binaryExpressions/assignment.kt	rejects invalid	assignment.kt:7	USAGE_IS_NOT_INLINABLE	illegal usage of inline-parameter 'p' in 'modAssign': add 'noinline' modifier to the parameter declaration
@@ -199,9 +181,6 @@ tests/mappingWithEmptyParameter.kt	rejects invalid	mappingWithEmptyParameter.kt:
 tests/mappingWithEmptyParameter.kt	rejects invalid	mappingWithEmptyParameter.kt:26	UNRESOLVED_REFERENCE	unresolved reference: contextualFunctionalType
 tests/modifiers/inlineValueClass.kt	rejects invalid	inlineValueClass.kt:5	JVM_INLINE_WITHOUT_VALUE_CLASS	'@JvmInline' annotation is applicable only to value classes
 tests/modifiers/inlineValueClass.kt	rejects invalid	inlineValueClass.kt:8	JVM_INLINE_WITHOUT_VALUE_CLASS	'@JvmInline' annotation is applicable only to value classes
-tests/modifiers/operatorInfix/MemberFunctions.kt	rejects invalid	MemberFunctions.kt:28	INFIX_MODIFIER_REQUIRED	'infix' modifier is required on 'minus'
-tests/modifiers/operatorInfix/MemberFunctions.kt	rejects invalid	MemberFunctions.kt:39	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Int but String was expected
-tests/modifiers/operatorInfix/MemberFunctions.kt	rejects invalid	MemberFunctions.kt:39	INFIX_MODIFIER_REQUIRED	'infix' modifier is required on 'minus'
 tests/multimodule/FluctuatingTypeInference.kt	rejects invalid	foo.kt:10	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Any but Base was expected
 tests/nestedTypeAliases/companion.kt	rejects invalid	companion.kt:42	UNRESOLVED_REFERENCE	unresolved reference: NestedCompanionTA
 tests/nestedTypeAliases/innerRHSInGeneric.kt	rejects invalid	innerRHSInGeneric.kt:62	UNRESOLVED_REFERENCE	unresolved reference: InnerGenericTA2
@@ -290,23 +269,9 @@ tests/typeParameters/memberTypeParameterVsNestedClassReference.kt	rejects invali
 tests/typeParameters/memberTypeParameterVsNestedClassReference.kt	rejects invalid	memberTypeParameterVsNestedClassReference.kt:51	CALLABLE_REFERENCE_LHS_NOT_A_CLASS	left-hand side of callable reference cannot be a type parameter
 tests/typealias/constructorCallThroughPrivateAlias.kt	rejects invalid	main.kt:11	INVISIBLE_REFERENCE	cannot access 'A3': it is private in file
 tests/typealias/constructorCallThroughPrivateAlias.kt	rejects invalid	main.kt:11	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<B> but CheckTypeInv<String> was expected
-tests/typealias/inheritedNestedTypeAlias.kt	rejects invalid	inheritedNestedTypeAlias.kt:20	UNRESOLVED_REFERENCE	unresolved or unsupported type: Base.CT
-tests/typealias/innerTypeAliasAsType.kt	rejects invalid	innerTypeAliasAsType.kt:31	UNRESOLVED_REFERENCE	unresolved or unsupported type: Outer.InnerAlias
-tests/typealias/innerTypeAliasAsType.kt	rejects invalid	innerTypeAliasAsType.kt:32	UNRESOLVED_REFERENCE	unresolved or unsupported type: Outer.InnerAlias
-tests/typealias/innerTypeAliasAsType.kt	rejects invalid	innerTypeAliasAsType.kt:34	UNRESOLVED_REFERENCE	unresolved or unsupported type: Outer.GenericInnerAlias
-tests/typealias/innerTypeAliasAsType.kt	rejects invalid	innerTypeAliasAsType.kt:35	UNRESOLVED_REFERENCE	unresolved or unsupported type: Outer.GenericInnerAlias
-tests/typealias/innerTypeAliasAsType2.kt	rejects invalid	innerTypeAliasAsType2.kt:15	UNRESOLVED_REFERENCE	unresolved or unsupported type: C.DA
-tests/typealias/innerTypeAliasAsType2.kt	rejects invalid	innerTypeAliasAsType2.kt:17	UNRESOLVED_REFERENCE	unresolved or unsupported type: C.TSDA
-tests/typealias/innerTypeAliasAsType2.kt	rejects invalid	innerTypeAliasAsType2.kt:18	UNRESOLVED_REFERENCE	unresolved or unsupported type: C.TC
-tests/typealias/innerTypeAliasAsType2.kt	rejects invalid	innerTypeAliasAsType2.kt:20	UNRESOLVED_REFERENCE	unresolved or unsupported type: C.DA
-tests/typealias/innerTypeAliasAsType2.kt	rejects invalid	innerTypeAliasAsType2.kt:21	UNRESOLVED_REFERENCE	unresolved or unsupported type: C.TSDA
-tests/typealias/innerTypeAliasAsType2.kt	rejects invalid	innerTypeAliasAsType2.kt:22	UNRESOLVED_REFERENCE	unresolved or unsupported type: C.TC
 tests/typealias/innerTypeAliasConstructor.kt	rejects invalid	innerTypeAliasConstructor.kt:13	UNRESOLVED_REFERENCE	unresolved reference: P
 tests/typealias/innerTypeAliasConstructor.kt	rejects invalid	innerTypeAliasConstructor.kt:19	UNRESOLVED_REFERENCE	unresolved reference: P1
 tests/typealias/innerTypeAliasConstructor.kt	rejects invalid	innerTypeAliasConstructor.kt:20	UNRESOLVED_REFERENCE	unresolved reference: P2
-tests/typealias/nestedCapturingTypeParameters.kt	rejects invalid	nestedCapturingTypeParameters.kt:23	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T2'. Specify it explicitly.
-tests/typealias/nestedCapturingTypeParameters.kt	rejects invalid	nestedCapturingTypeParameters.kt:24	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T2'. Specify it explicitly.
-tests/typealias/nestedSubstituted.kt	rejects invalid	nestedSubstituted.kt:10	UNRESOLVED_REFERENCE	unresolved or unsupported type: C.P2
 tests/typealias/privateInFileInDifferentModule.kt	rejects invalid	file2.kt:5	UNRESOLVED_REFERENCE	unresolved reference: TA
 tests/valueParameterWithoutExplicitType.kt	rejects invalid	valueParameterWithoutExplicitType.kt:4	SYNTAX	expected ':', found ')'
 tests/visibility/checkCastToInaccessibleInterface.kt	rejects invalid	test2/source.kt:12	MULTIPLE_VARARG_PARAMETERS	multiple vararg-parameters are prohibited

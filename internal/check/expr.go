@@ -416,7 +416,9 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 			return types.InvalidType
 		case types.MayBeNull(t) && !t.P:
 			c.errorf(x.P, "SPREAD_OF_NULLABLE", "the spread operator cannot be applied to a nullable array: %s", t)
-			return types.InvalidType
+			// The array is still passed, as in K2, which a Kotlin
+			// vararg's array doesn't take: bar(2, *args) for an
+			// Array<String>? args and bar(x: Int, vararg s: String).
 		}
 		return t.Flex()
 	case *syntax.If:
@@ -4443,19 +4445,27 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 		}
 		if x.Sym != nil {
 			x.Builtin = x.Sym.Builtin
+			none := false
 			if x.Infix && !x.Sym.Infix || x.Operator && !x.Sym.Operator {
-				if c.noneApplicable(x, fn, rt) {
+				if none = c.noneApplicable(x, fn, rt); none {
 					// As K2, none of several candidates the call may be
 					// is applicable: its type is an error, which a
 					// lambda's result can't infer a type with.
 					t = types.InvalidType
+					p := x.P
+					if x.Infix {
+						p = fn.P
+					}
+					c.errorf(p, "NONE_APPLICABLE", "none of the candidates for '%s' is applicable", fn.Name)
 				}
 			}
-			if x.Infix && !x.Sym.Infix {
+			if x.Infix && !x.Sym.Infix && !none {
 				c.errorf(fn.P, "INFIX_MODIFIER_REQUIRED", "'infix' modifier is required on '%s'", fn.Name)
 			}
 			if x.Operator && !x.Sym.Operator {
-				c.errorf(x.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s'", fn.Name)
+				if !none {
+					c.errorf(x.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s'", fn.Name)
+				}
 			} else if x.Operator && renamedOperator(x.Sym, fn.Name) {
 				c.errorf(x.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s': operator '%s' is imported as '%s'", fn.Name, x.Sym.Name, fn.Name)
 			}
@@ -4477,16 +4487,28 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 	return c.invoke(x, want, sink)
 }
 
-// noneApplicable reports whether infix or operator call x of a local
-// extension lacking the modifier has a top-level extension of the name
-// that may take it too. K2 then reports that none of them is applicable,
-// rather than resolving x to the local one.
+// noneApplicable reports whether infix or operator call x, of x.Sym that
+// lacks the modifier, has another candidate that lacks it too and may
+// take it: a member or an extension of the name, in any scope. As in K2,
+// whose candidates without the modifier are inapplicable, none of them
+// is then applicable: a div b for a member div and an extension div, or
+// a local extension and a top-level one, neither of them infix.
 func (c *Checker) noneApplicable(x *syntax.Call, fn *syntax.Member, rt types.Type) bool {
-	if _, local := x.Sym.Decl.(*syntax.LocalFun); !local || !x.Sym.Ext {
-		return false
+	lacks := func(f *types.FunSym) bool {
+		return f != x.Sym && (x.Infix && !f.Infix || x.Operator && !f.Operator) && c.mayTake(f, x)
 	}
-	return slices.ContainsFunc(slices.Concat(c.funsOf(c.pkg, fn.Name), c.userFuns[fn.Name]), func(f *types.FunSym) bool {
-		return f.Ext && f != x.Sym && c.recvFits(rt, f.Recv) && c.mayTake(f, x)
+	if cls := c.classOf(rt); cls != nil && !types.MayBeNull(rt) && slices.ContainsFunc(c.accessible(cls, c.javaMethods(cls, fn.Name)), lacks) {
+		return true
+	}
+	// A member the call is hides the libraries' extensions: K2 reports
+	// the modifier xs contains 1 lacks of a list.
+	if slices.ContainsFunc(c.extCalleesFor(fn.Name, rt, x), func(cl callee) bool { return lacks(cl.f) && (x.Sym.Ext || cl.f.Decl != nil) }) {
+		return true
+	}
+	// A local extension's: the top-level ones, which it hides.
+	_, local := x.Sym.Decl.(*syntax.LocalFun)
+	return local && x.Sym.Ext && slices.ContainsFunc(slices.Concat(c.funsOf(c.pkg, fn.Name), c.userFuns[fn.Name]), func(f *types.FunSym) bool {
+		return f.Ext && c.recvFits(rt, f.Recv) && lacks(f)
 	})
 }
 
@@ -6266,7 +6288,7 @@ func (c *Checker) jump(x *syntax.Jump) {
 		case !c.retAllowed:
 			c.errorf(x.P, "RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE", "'return' needs an explicit return type on '%s'", c.fn.Name)
 		case x.X != nil:
-			c.assignableExpr(c.returnValue(x.X, c.retType), c.retType, x.X, syntax.StartPos(x.X), "RETURN_TYPE_MISMATCH")
+			c.assignableExpr(c.checkedValue(x.X, "RETURN_TYPE_MISMATCH", func() types.Type { return c.returnValue(x.X, c.retType) }), c.retType, x.X, syntax.StartPos(x.X), "RETURN_TYPE_MISMATCH")
 		case c.retType.K != types.Unit && c.retType.K != types.Invalid:
 			c.errorf(x.P, "RETURN_TYPE_MISMATCH", "this function must return a value of type %s", c.retType)
 		}

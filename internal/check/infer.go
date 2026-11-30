@@ -678,7 +678,10 @@ func (s *system) subArgs(sup, b types.Type) {
 				// an Array<out X> is X's capture, which kc approximates
 				// by its bound. A Java method's T! is the variable too.
 				tv := s.unfixedVar(ba.T.Flex())
-				if tv == nil {
+				if tv == nil || s.nest > 0 && s.argParams > 0 && ta.V != types.Star && !ta.T.HasVars() {
+					// Nor is one within a type argument, which isn't
+					// captured: T of foo(Array<Array<T>>) for an
+					// Array<Array<out Int>>.
 					s.ok = false
 					return
 				}

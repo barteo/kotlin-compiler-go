@@ -66,6 +66,10 @@ fun f(s: String, n: String?) {
     s!!.length
     n!!.length
 }`, []string{"3:UNNECESSARY_NOT_NULL_ASSERTION"}},
+		{"no empty intersection of a call whose argument doesn't fit", `
+fun <T, R, C : MutableCollection<in R>> Array<out T>.into(result: C, f: (T) -> R): C = result
+fun Array<Int>.ints(): IntArray = into(IntArray(size), { it })
+fun Array<Int>.list(): ArrayList<Int> = into(ArrayList<Int>(size), { it })`, []string{"3:error"}},
 		{"bounds in a typealias's expansion: errors but in a constructor call", `
 class NumColl<T : Collection<Number>>
 class Num<T : Number>
