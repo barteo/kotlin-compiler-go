@@ -150,6 +150,8 @@ class KcAnalysis internal constructor(
         is KcSyntheticSetterSymbol -> s.property
         is KcRenamedFunctionSymbol -> s.owner
         is KcFakeGetterSymbol -> s.property
+        is KcLintLibraryGetterSymbol -> s.property
+        is KcLintLibrarySetterSymbol -> s.property
         is KcFakeSetterSymbol -> s.property
         is KcFakeValueParameterSymbol -> s.owner
         is KcFakeReceiverParameterSymbol -> s.owningCallableSymbol
