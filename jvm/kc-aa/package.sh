@@ -36,14 +36,20 @@ echo "$KC_VERSION" > "$dst/version.txt"
 date=$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$SOURCE_DATE_EPOCH" +%Y-%m-%dT%H:%M:%SZ)
 dateopt=--date=$date
 jar --help 2>&1 | grep -q -- --date || dateopt=
-# pack JAR DIR... writes JAR of the contents of each DIR, in sorted order.
+# pack [-m MANIFEST] JAR DIR... writes JAR of the contents of each DIR, in
+# sorted order, with MANIFEST's entries in its manifest, or with no manifest.
 pack() {
-	local jar=$1 tmp
+	local mf=(--no-manifest) jar tmp
+	if [ "$1" = -m ]; then
+		mf=(--manifest "$2")
+		shift 2
+	fi
+	jar=$1
 	shift
 	tmp=$(mktemp -d)
 	for d; do cp -R "$d/." "$tmp/"; done
 	(cd "$tmp" && find . -type f | LC_ALL=C sort | sed 's|^\./||' > "$tmp.list" &&
-		jar --create $dateopt --file "$jar" --no-manifest @"$tmp.list")
+		jar --create $dateopt --file "$jar" "${mf[@]}" @"$tmp.list")
 	rm -rf "$tmp" "$tmp.list"
 }
 # repack JAR OUT rewrites JAR as OUT with sorted entries and fixed times.
@@ -97,9 +103,14 @@ cp "$root/LICENSE" "$meta/META-INF/LICENSE"
 cp "$dst/NOTICE-kc-aa-api" "$meta/META-INF/NOTICE"
 apiclasses=$(mktemp -d)
 (cd "$apiclasses" && jar xf "$aa/kc-aa-api-2.4.21.jar" && rm -f META-INF/MANIFEST.MF)
-pack "$dst/kc-aa-api.jar" "$apiclasses" "$meta"
+# A manifest of its own, as a jar has: Kotlin scripting's
+# classpathFromClassloader, which detekt's tests take the class path of the
+# code they analyze from, finds a jar by its META-INF/MANIFEST.MF, and
+# missed kc-aa-api, whose classes such code then couldn't import.
+printf 'Implementation-Title: kc-aa-api\nImplementation-Version: %s\n' "$KC_VERSION" > "$meta.mf"
+pack -m "$meta.mf" "$dst/kc-aa-api.jar" "$apiclasses" "$meta"
 pack "$dst/kc-aa-api-sources.jar" "$aa/src" "$meta"
-rm -rf "$apiclasses" "$meta"
+rm -rf "$apiclasses" "$meta" "$meta.mf"
 
 # libkc's sources: cmd/libkc, the JNI side, and the Java side of it.
 srcs=$(mktemp -d)
