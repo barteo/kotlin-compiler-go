@@ -267,7 +267,8 @@ class KcAnalysis internal constructor(
         round.reach(ref)
         val entry = (ref.parent as? KtConstructorCalleeExpression)?.parent as? KtAnnotationEntry
         if (entry != null) {
-            val id = round.annotationClasses[entry] ?: return KcErrorType(round, ref.text)
+            // An annotation of an expression, @Suppress("x") { }, which the model doesn't keep: as the facts type it.
+            val id = round.annotationClasses[entry] ?: return lint?.let { lintTypeOfRef(it, ref) } ?: KcErrorType(round, ref.text)
             // The type arguments written, @A<String>, as the model has them.
             val args = (ref.typeElement as? KtUserType)?.typeArguments.orEmpty().map { p ->
                 val t = p.typeReference?.let(round::typeOf) ?: return@map KcStarProjection(round.token)
