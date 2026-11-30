@@ -177,6 +177,14 @@ class Derived : C<Int>() {
 fun test1(x: C<Int>.DA) = x
 val b: C<String>.CT = Cell("")
 `, []string{"5:WRONG_MODIFIER_TARGET", "6:WRONG_MODIFIER_TARGET"}},
+		{"nullable array spread for a Kotlin vararg", `
+val args: Array<String>? = null
+fun bar(x: Int, vararg s: String) {}
+fun f() {
+    bar(2, *args)
+    bar(2, s = *args)
+}
+`, []string{"5:SPREAD_OF_NULLABLE", "5:ARGUMENT_TYPE_MISMATCH", "6:SPREAD_OF_NULLABLE", "6:ARGUMENT_TYPE_MISMATCH"}},
 		{"supertype initialized in interface", `
 interface A
 open class C

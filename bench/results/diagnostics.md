@@ -110,14 +110,14 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 ### Errors by name
 
-kc reports 20852 of the 22025 expected errors (94.7%) on their lines under kotlinc's names, and 1102 (5.0% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 20856 of the 22025 expected errors (94.7%) on their lines under kotlinc's names, and 1098 (5.0% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
 The diagnostics kc reports most often under other names:
 
 | Diagnostic | Expected | Reported | Named | Other name |
 |:---|---:|---:|---:|---:|
 | `UNRESOLVED_REFERENCE` | 2553 | 2537 | 2422 | 115 |
-| `ARGUMENT_TYPE_MISMATCH` | 1491 | 1480 | 1397 | 83 |
+| `ARGUMENT_TYPE_MISMATCH` | 1491 | 1480 | 1401 | 79 |
 | `CANNOT_INFER_PARAMETER_TYPE` | 635 | 630 | 573 | 57 |
 | `NONE_APPLICABLE` | 150 | 150 | 102 | 48 |
 | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 251 | 246 | 215 | 31 |
@@ -201,7 +201,7 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `ANNOTATION_ON_SUPERCLASS_ERROR` | `WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET` | 4 |
 | `ANNOTATION_PARAMETER_DEFAULT_VALUE_MUST_BE_CONSTANT` | `INITIALIZER_TYPE_MISMATCH` | 4 |
 | `ANONYMOUS_FUNCTION_WITH_NAME` | `SYNTAX` | 4 |
-| *506 more* | | |
+| *505 more* | | |
 
 ## Errors kotlinc doesn't report
 

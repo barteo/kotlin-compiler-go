@@ -416,7 +416,9 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 			return types.InvalidType
 		case types.MayBeNull(t) && !t.P:
 			c.errorf(x.P, "SPREAD_OF_NULLABLE", "the spread operator cannot be applied to a nullable array: %s", t)
-			return types.InvalidType
+			// The array is still passed, as in K2, which a Kotlin
+			// vararg's array doesn't take: bar(2, *args) for an
+			// Array<String>? args and bar(x: Int, vararg s: String).
 		}
 		return t.Flex()
 	case *syntax.If:
