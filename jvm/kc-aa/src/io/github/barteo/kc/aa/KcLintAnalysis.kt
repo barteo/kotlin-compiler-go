@@ -319,7 +319,17 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
             } as? KtSimpleNameExpression
             val sym = ref?.let(::referenced) as? KaDeclarationSymbol
                 ?: d.importedFqName?.let { fq -> s.sourceClass(ClassId.topLevel(fq))?.let { s.declarationSymbol(it) } ?: namedClass(fq.pathSegments().map { it.asString() }) }
-            sym?.let(imported::add)
+            if (sym != null) {
+                imported += sym
+                continue
+            }
+            // Else the sources' top-level functions and properties it
+            // imports, every overload of a function, which the facts name
+            // no symbol for in an import.
+            val fq = d.importedFqName?.takeIf { !it.isRoot } ?: continue
+            s.packageDeclarations(fq.parent())
+                .filter { it is KtCallableDeclaration && it.nameAsName == fq.shortName() }
+                .mapNotNullTo(imported) { s.declarationSymbol(it) }
         }
         val pkg = s.packageDeclarations(file.packageFqName).mapNotNull { s.declarationSymbol(it) }
         return listOf(
