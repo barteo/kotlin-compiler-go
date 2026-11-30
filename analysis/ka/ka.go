@@ -390,9 +390,9 @@ func (s *Session) Update(ctx context.Context, sources []Source) (*Model, error) 
 	if !valid {
 		return nil, fmt.Errorf("ka: invalid explicit API mode %q: disable, warning or strict", s.cfg.ExplicitAPIMode)
 	}
-	// What every check of the update checks for: the module's JVM target
-	// and explicit API mode.
-	base := check.Options{JVMTarget: major, ExplicitAPI: api}
+	// What every check of the update checks for: the module's JVM target,
+	// none if it sets none, and explicit API mode.
+	base := check.Options{JVMTarget: major, NoJVMTarget: s.cfg.JVMTarget == "", ExplicitAPI: api}
 	var javaSources []Source
 	sources = slices.DeleteFunc(slices.Clone(sources), func(src Source) bool {
 		if strings.HasSuffix(src.Path, ".java") {
@@ -425,7 +425,7 @@ func (s *Session) Update(ctx context.Context, sources []Source) (*Model, error) 
 	cache := &sl.checks
 	// A check is reused only by an update that checks for the same JVM
 	// target and explicit API mode.
-	reuseKey := fmt.Sprintf("target=%d api=%d", base.JVMTarget, base.ExplicitAPI)
+	reuseKey := fmt.Sprintf("target=%d none=%v api=%d", base.JVMTarget, base.NoJVMTarget, base.ExplicitAPI)
 	prev, whole := cache.find(reuseKey, paths, texts)
 	if s.facts {
 		whole = false
@@ -827,9 +827,9 @@ func panicStack() string {
 }
 
 // checkFiles checks files with base's options (the module's JVM target,
-// Config.JVMTarget, and explicit API mode, Config.ExplicitAPIMode); with
-// withFacts, their bodies too, and rec's facts recorder hears what package
-// analysis builds its facts from.
+// Config.JVMTarget, whether it sets none, and explicit API mode,
+// Config.ExplicitAPIMode); with withFacts, their bodies too, and rec's
+// facts recorder hears what package analysis builds its facts from.
 func checkFiles(ctx context.Context, files []*syntax.File, lib *check.Library, jobs int, base check.Options, only map[*syntax.File]bool, infer map[string]bool, withFacts bool) (rec *recorder, errs []*syntax.Error, err error) {
 	rec = &recorder{annots: map[*syntax.File]map[syntax.Pos]*types.ClassSym{},
 		values: map[*syntax.File]map[syntax.Pos][]syntax.AnnotationValue{}, refs: map[*syntax.TypeRef]types.Type{},
@@ -843,7 +843,7 @@ func checkFiles(ctx context.Context, files []*syntax.File, lib *check.Library, j
 			err = checkPanic{v, panicStack()}
 		}
 	}()
-	errs, err = check.CheckOptions(ctx, files, lib, jobs, rec, check.Options{Signatures: !withFacts, Only: only, Infer: infer, JVMTarget: base.JVMTarget, ExplicitAPI: base.ExplicitAPI})
+	errs, err = check.CheckOptions(ctx, files, lib, jobs, rec, check.Options{Signatures: !withFacts, Only: only, Infer: infer, JVMTarget: base.JVMTarget, NoJVMTarget: base.NoJVMTarget, ExplicitAPI: base.ExplicitAPI})
 	return rec, errs, err
 }
 
