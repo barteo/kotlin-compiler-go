@@ -218,3 +218,87 @@ func (c *Checker) uninferredArg(x *syntax.Call) {
 		}
 	}
 }
+
+// errorRecvCall reports, for call x of a member on fn.X, a receiver of
+// the error type, what K2 reports where x takes a lambda and its name is
+// that of exactly one generic extension taking as many arguments: as K2
+// adds the call to the system with the error type for its receiver,
+// none of the extension's type parameters is inferred, nor the lambda's
+// parameters of their types. x.flatMap { y -> } for an unresolved x and
+// fun <X, Y> Flow<X>.flatMap(f: (X) -> Flow<Y>): X and Y at flatMap, and
+// y. A call that could be of several, or without a lambda, says
+// nothing.
+func (c *Checker) errorRecvCall(x *syntax.Call, fn *syntax.Member) {
+	if !slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { l, ok := a.(*syntax.Lambda); return ok && l.Ref == nil }) {
+		return
+	}
+	var f *types.FunSym
+	for _, cl := range c.extCalleesFor(fn.Name, types.NothingType, nil) {
+		g := cl.f
+		if len(g.Params) != len(x.Args) || slices.ContainsFunc(g.Params, func(p *types.VarSym) bool { return p.Vararg || p.Default }) {
+			continue
+		}
+		if f != nil {
+			return
+		}
+		f = g
+	}
+	if f == nil || len(f.TypeParams) == 0 {
+		return
+	}
+	// A lambda's parameter of a type parameter's type that it declares
+	// gives that type parameter: E of x.each { e: String -> }.
+	given := map[*types.TypeParamSym]bool{}
+	lambdas := func(visit func(l *syntax.Lambda, ps []types.Type)) {
+		for i, a := range x.Args {
+			l, ok := a.(*syntax.Lambda)
+			if !ok || l.Ref != nil || l.Recv != nil || f.Params[i].Type.IsExtFunc() {
+				continue
+			}
+			if ps, _, ok := funcParts(f.Params[i].Type.Flex().NonNull()); ok {
+				visit(l, ps)
+			}
+		}
+	}
+	lambdas(func(l *syntax.Lambda, ps []types.Type) {
+		for j, p := range l.Params {
+			if j < len(ps) && p.Type != nil && ps[j].K == types.TypeParam {
+				given[ps[j].Param()] = true
+			}
+		}
+	})
+	cannot := func(p syntax.Pos, v *types.TypeParamSym) {
+		msg := "cannot infer type for type parameter '" + v.Name + "'. Specify it explicitly."
+		if !given[v] && !c.hasErrorAt(p, msg) {
+			c.errorf(p, "CANNOT_INFER_PARAMETER_TYPE", "%s", msg)
+		}
+	}
+	for _, v := range f.TypeParams {
+		cannot(fn.P, v)
+	}
+	// The first of the type parameters in t, if any.
+	own := func(t types.Type) *types.TypeParamSym {
+		var v *types.TypeParamSym
+		t.Has(func(u types.Type) bool {
+			if u.K == types.TypeParam && slices.Contains(f.TypeParams, u.Param()) {
+				v = u.Param()
+			}
+			return v != nil
+		})
+		return v
+	}
+	lambdas(func(l *syntax.Lambda, ps []types.Type) {
+		switch {
+		case !l.Arrow && len(ps) == 1:
+			if v := own(ps[0]); v != nil {
+				cannot(l.P, v)
+			}
+		case l.Arrow && len(l.Params) == len(ps):
+			for j, p := range l.Params {
+				if v := own(ps[j]); v != nil && p.Type == nil && p.Names == nil {
+					cannot(p.P, v)
+				}
+			}
+		}
+	})
+}

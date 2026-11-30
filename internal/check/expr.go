@@ -4272,6 +4272,9 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 		}
 		if !ok {
 			unsafeOperatorName(x, fn.Name, c.errs[nerr:])
+			if rt.K == types.Invalid && len(c.errs) == nerr {
+				c.errorRecvCall(x, fn)
+			}
 			c.args(x, nil)
 			return c.unsafeCallResult(x, rt, fn.Name)
 		}
