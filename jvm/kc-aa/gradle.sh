@@ -95,7 +95,8 @@ project() {
 				room)
 					echo '    implementation("androidx.room:room-runtime:2.8.4")'
 					echo '    ksp("androidx.room:room-compiler:2.8.4")'
-					sed -i 's/exportSchema = false/exportSchema = true/' "$p/$m/src/main/kotlin/r/Db.kt"
+					db="$p/$m/src/main/kotlin/r/Db.kt"
+					sed 's/exportSchema = false/exportSchema = true/' "$db" > "$db.tmp" && mv "$db.tmp" "$db"
 					room='ksp { arg("room.schemaLocation", layout.buildDirectory.dir("schemas").get().asFile.path) }'
 					;;
 				esac
