@@ -29,6 +29,8 @@ internal object KcOps {
         val facts: Boolean = false,
         /** The module's -opt-in markers. */
         val optIns: List<String> = emptyList(),
+        /** The module's -jvm-target, as kotlinc names it; null is 1.8. */
+        val jvmTarget: String? = null,
     )
 
     /**
@@ -52,6 +54,7 @@ internal object KcOps {
         cfg.friendPaths.forEach { w.writeString(it) }
         w.writeBool(cfg.facts).writeUint(cfg.optIns.size.toLong())
         cfg.optIns.forEach { w.writeString(it) }
+        w.writeString(cfg.jvmTarget ?: "")
         return held(Wire.Reader(KcNative.call(OPEN, w.message())).readInt())
     }
 

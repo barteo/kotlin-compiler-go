@@ -306,6 +306,7 @@ object KcStandalone {
             val classPath: List<String>,
             val friendPaths: List<String>,
             val optIns: List<String>,
+            val jvmTarget: String?,
         ) {
             companion object {
                 // The Kotlin sources and, as KSP's session passes them, the
@@ -319,6 +320,7 @@ object KcStandalone {
                     classPath = (config.libraries + config.friends).map { it.path }.distinct(),
                     friendPaths = config.friends.map { it.path },
                     optIns = config.optIns,
+                    jvmTarget = config.jvmTarget,
                 )
 
                 private fun sources(roots: List<File>, extension: String): List<String> = roots.asSequence()
@@ -369,6 +371,7 @@ object KcStandalone {
                     friendPaths = key.friendPaths,
                     facts = true,
                     optIns = key.optIns,
+                    jvmTarget = key.jvmTarget,
                 ),
             )
             t.mark("open")

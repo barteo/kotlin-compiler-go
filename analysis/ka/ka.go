@@ -26,6 +26,7 @@ import (
 	"github.com/barteo/kotlin-compiler-go/analysis"
 	"github.com/barteo/kotlin-compiler-go/analysis/internal/facts"
 	"github.com/barteo/kotlin-compiler-go/internal/check"
+	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/driver"
 	"github.com/barteo/kotlin-compiler-go/internal/javasrc"
 	"github.com/barteo/kotlin-compiler-go/internal/lower"
@@ -381,6 +382,10 @@ func (s *Session) Update(ctx context.Context, sources []Source) (*Model, error) 
 	tm := NewTimer()
 	defer tm.Print(fmt.Sprintf("update files=%d", len(sources)))
 	jobs := max(s.cfg.Jobs, 1)
+	major, valid := cf.TargetMajor(s.cfg.JVMTarget)
+	if !valid {
+		return nil, fmt.Errorf("ka: unsupported JVM target %q: 1.8, or 9 to 25", s.cfg.JVMTarget)
+	}
 	var javaSources []Source
 	sources = slices.DeleteFunc(slices.Clone(sources), func(src Source) bool {
 		if strings.HasSuffix(src.Path, ".java") {
@@ -506,11 +511,11 @@ func (s *Session) Update(ctx context.Context, sources []Source) (*Model, error) 
 		var others []otherFile
 		if ex.paired {
 			var err error
-			if others, err = otherView(ctx, snaps, m.lib, lib, java, jobs, files, only, s.facts); err != nil {
+			if others, err = otherView(ctx, snaps, m.lib, lib, java, jobs, major, files, only, s.facts); err != nil {
 				return nil, err
 			}
 		}
-		rec, checkErrs, err := checkFiles(ctx, files, lib, jobs, only, namesIn(snaps, files, only), s.facts)
+		rec, checkErrs, err := checkFiles(ctx, files, lib, jobs, major, only, namesIn(snaps, files, only), s.facts)
 		if !rec.bodies.IsZero() {
 			tm.MarkAt("signatures", rec.bodies)
 		}
@@ -528,7 +533,7 @@ func (s *Session) Update(ctx context.Context, sources []Source) (*Model, error) 
 					clean = append(clean, f)
 				}
 			}
-			rec, checkErrs, err = checkFiles(ctx, clean, lib, jobs, nil, nil, false)
+			rec, checkErrs, err = checkFiles(ctx, clean, lib, jobs, major, nil, nil, false)
 		}
 		if err != nil {
 			return nil, err
@@ -722,7 +727,7 @@ type otherFile struct {
 // files first adds to its model: nothing for a file that isn't in only, if
 // only isn't nil. The second view is lowered and checked for that alone,
 // and a check that crashes leaves it out. bodies is lowerAll's.
-func otherView(ctx context.Context, snaps []*psi.Snapshot, ml *library, lib *check.Library, java *driver.JavaSources, jobs int, first []*syntax.File, only map[*syntax.File]bool, bodies bool) ([]otherFile, error) {
+func otherView(ctx context.Context, snaps []*psi.Snapshot, ml *library, lib *check.Library, java *driver.JavaSources, jobs int, major uint16, first []*syntax.File, only map[*syntax.File]bool, bodies bool) ([]otherFile, error) {
 	files, provs, _, ex := lowerAll(snaps, nil, jobs, true, bodies)
 	if java != nil {
 		java.SetKotlin(files)
@@ -737,7 +742,7 @@ func otherView(ctx context.Context, snaps []*psi.Snapshot, ml *library, lib *che
 			}
 		}
 	}
-	rec, _, err := checkFiles(ctx, files, lib, jobs, checked, namesIn(snaps, files, checked), false)
+	rec, _, err := checkFiles(ctx, files, lib, jobs, major, checked, namesIn(snaps, files, checked), false)
 	if _, crashed := err.(checkPanic); crashed {
 		return nil, nil
 	}
@@ -811,9 +816,11 @@ func panicStack() string {
 	return strings.Join(lines, "\n")
 }
 
-// checkFiles checks files; with withFacts, their bodies too, and rec's
-// facts recorder hears what package analysis builds its facts from.
-func checkFiles(ctx context.Context, files []*syntax.File, lib *check.Library, jobs int, only map[*syntax.File]bool, infer map[string]bool, withFacts bool) (rec *recorder, errs []*syntax.Error, err error) {
+// checkFiles checks files for class files of version major (the
+// module's JVM target, Config.JVMTarget); with withFacts, their bodies too,
+// and rec's facts recorder hears what package analysis builds its facts
+// from.
+func checkFiles(ctx context.Context, files []*syntax.File, lib *check.Library, jobs int, major uint16, only map[*syntax.File]bool, infer map[string]bool, withFacts bool) (rec *recorder, errs []*syntax.Error, err error) {
 	rec = &recorder{annots: map[*syntax.File]map[syntax.Pos]*types.ClassSym{},
 		values: map[*syntax.File]map[syntax.Pos][]syntax.AnnotationValue{}, refs: map[*syntax.TypeRef]types.Type{},
 		aliases: map[*syntax.TypeRef]*types.AliasSym{}, annotAliases: map[*syntax.File]map[syntax.Pos]*types.AliasSym{},
@@ -826,7 +833,7 @@ func checkFiles(ctx context.Context, files []*syntax.File, lib *check.Library, j
 			err = checkPanic{v, panicStack()}
 		}
 	}()
-	errs, err = check.CheckOptions(ctx, files, lib, jobs, rec, check.Options{Signatures: !withFacts, Only: only, Infer: infer})
+	errs, err = check.CheckOptions(ctx, files, lib, jobs, rec, check.Options{Signatures: !withFacts, Only: only, Infer: infer, JVMTarget: major})
 	return rec, errs, err
 }
 

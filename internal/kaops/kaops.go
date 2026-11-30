@@ -6,13 +6,14 @@
 //
 //	config  = jdkHome:String noJDK:Bool moduleName:String jobs:Uint
 //	          n:Uint classPath:String*n m:Uint friendPath:String*m
-//	          facts:Bool k:Uint optIn:String*k
+//	          facts:Bool k:Uint optIn:String*k jvmTarget:String
 //
 // With facts, the session is ka.OpenFacts's: its updates check the
 // sources' bodies too and their models have facts (OpKaFacts, facts.go).
-// optIn are the module's -opt-in markers. facts and optIn were appended
-// to the layout, so a config that ends after the friend paths is read as
-// without facts and without -opt-ins.
+// optIn are the module's -opt-in markers, and jvmTarget its -jvm-target
+// ("" is 1.8). facts, optIn and jvmTarget were appended to the layout, so
+// a config that ends after the friend paths is read as without facts and
+// without -opt-ins, and one that ends after the opt-ins as for 1.8.
 //
 // OpKaUpdate: session:Int n:Uint path:String*n k:Uint kept:Uint*k → model
 //
@@ -247,6 +248,11 @@ func open(req []byte) ([]byte, error) {
 		for n := r.Uint(); n > 0 && r.Err() == nil; n-- {
 			cfg.OptIns = append(cfg.OptIns, r.String())
 		}
+	}
+	// The JVM target, after the opt-ins: a caller that names none
+	// checks for 1.8, as kotlinc does.
+	if r.Err() == nil && r.Len() > 0 {
+		cfg.JVMTarget = r.String()
 	}
 	if err := r.Err(); err != nil {
 		return nil, err
