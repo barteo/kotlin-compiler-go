@@ -158,7 +158,6 @@ tests/inference/pcla/stubTypes/commonSuperTypeInvariant.kt	rejects invalid	main.
 tests/inference/pcla/stubTypes/commonSuperTypeInvariant.kt	rejects invalid	main.kt:76	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is String? but String! was expected
 tests/inference/pcla/stubTypes/commonSuperTypeInvariant.kt	rejects invalid	main.kt:76	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is T! but Inv<E?> was expected
 tests/inference/pcla/stubTypes/commonSuperTypeInvariant.kt	rejects invalid	main.kt:76	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Inv<R2> but T! was expected
-tests/inference/unsoundness1.kt	rejects invalid	unsoundness1.kt:21	RETURN_TYPE_MISMATCH	type mismatch: inferred type is Any? but U was expected
 tests/inference/upperBounds/typeParameterAsUpperBound.kt	rejects invalid	typeParameterAsUpperBound.kt:6	BOUNDS_NOT_ALLOWED_IF_BOUNDED_BY_TYPE_PARAMETER	type parameter cannot have any other bounds if it's bounded by another type parameter
 tests/infos/SmartCasts.kt	rejects invalid	SmartCasts.kt:166	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is String? but String was expected
 tests/inline/binaryExpressions/assignment.kt	rejects invalid	assignment.kt:7	USAGE_IS_NOT_INLINABLE	illegal usage of inline-parameter 'p' in 'modAssign': add 'noinline' modifier to the parameter declaration

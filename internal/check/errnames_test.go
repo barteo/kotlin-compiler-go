@@ -87,6 +87,23 @@ fun t() {
 `, []string{"5:CANNOT_INFER_VALUE_PARAMETER_TYPE", "5:INITIALIZER_TYPE_MISMATCH", "8:ARGUMENT_TYPE_MISMATCH", "8:CANNOT_INFER_VALUE_PARAMETER_TYPE",
 			"9:ARGUMENT_TYPE_MISMATCH", "9:CANNOT_INFER_VALUE_PARAMETER_TYPE",
 			"10:ARGUMENT_TYPE_MISMATCH", "10:CANNOT_INFER_VALUE_PARAMETER_TYPE", "10:UNRESOLVED_REFERENCE"}},
+		{"generic call whose argument's constraint doesn't hold", `
+interface A<T>
+class Inv<T>
+fun <T: Any> doA(i: A<T?>) {}
+fun <T: Any> g(i: A<T?>, b: T) {}
+fun <T> foo(array: Array<Array<T>>): Array<Array<T>> = array
+fun <T> n(a: Inv<Inv<T>>): T = null!!
+fun test(inv: A<Int>, array: Array<Array<out Int>>, i3: Inv<Inv<out Int>>) {
+    doA(inv)
+    g(inv, 1)
+    g(inv, "")
+    foo(array)
+    val f: Array<out Array<out Int>> = foo(array)
+    val s: String = n(i3)
+}
+`, []string{"9:CANNOT_INFER_PARAMETER_TYPE", "9:ARGUMENT_TYPE_MISMATCH", "10:ARGUMENT_TYPE_MISMATCH", "11:ARGUMENT_TYPE_MISMATCH",
+			"12:CANNOT_INFER_PARAMETER_TYPE", "12:ARGUMENT_TYPE_MISMATCH", "13:ARGUMENT_TYPE_MISMATCH", "14:ARGUMENT_TYPE_MISMATCH"}},
 		{"supertype initialized in interface", `
 interface A
 open class C
