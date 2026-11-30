@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode/utf16"
 	"unicode/utf8"
 )
@@ -102,9 +103,12 @@ type InnerClass struct {
 // which describes the class's Kotlin declarations. Package kmeta decodes D1
 // and D2.
 type KotlinMeta struct {
-	K  int      // kind: 1 class, 2 file facade, 3 synthetic class, 4 multi-file facade, 5 multi-file part
-	MV []int    // metadata version
-	D1 []string // protobuf message, encoded as strings
+	K  int   // kind: 1 class, 2 file facade, 3 synthetic class, 4 multi-file facade, 5 multi-file part
+	MV []int // metadata version
+	// D1 holds the protobuf messages, encoded as strings: their bytes in
+	// modified UTF-8, as the class file has them, which kmeta.Bytes
+	// decodes straight to the messages' bytes.
+	D1 [][]byte
 	D2 []string // strings the message refers to
 	XS string   // multi-file part: the facade's internal name
 	PN string   // package name, if it differs from the JVM package
@@ -225,12 +229,12 @@ func (s sinceKotlin) level(mv []int) string {
 func deprecationPairs(r *reader, p *pool, d *Deprecation) sinceKotlin {
 	since := sinceKotlin{set: d == nil}
 	for range r.u2() {
-		name, err := p.utf8(r.u2())
+		b, err := p.rawUTF8(r.u2())
 		if err != nil {
 			skipValue(r)
 			continue
 		}
-		switch tag := r.u1(); {
+		switch tag, name := r.u1(), string(b); {
 		case d == nil && tag == 's' && name == "warningSince":
 			since.warning, _ = p.utf8(r.u2())
 		case d == nil && tag == 's' && name == "hiddenSince":
@@ -357,15 +361,36 @@ type pool struct {
 	// bootstrap is the class's BootstrapMethods: each a method handle and
 	// its static arguments, constants of the pool.
 	bootstrap [][]uint16
+	// strs memoizes decoded Utf8 entries by index, if not nil: Parse's
+	// pool, which lives only while it reads, so that a descriptor or an
+	// annotation's type that many members share is decoded once.
+	strs []string
 }
 
 func (p *pool) utf8(i uint16) (string, error) {
+	if p.strs != nil && int(i) < len(p.strs) && p.strs[i] != "" {
+		return p.strs[i], nil
+	}
+	b, err := p.rawUTF8(i)
+	if err != nil {
+		return "", err
+	}
+	s := decodeModifiedUTF8(b)
+	if p.strs != nil {
+		p.strs[i] = s
+	}
+	return s, nil
+}
+
+// rawUTF8 returns the bytes of a Utf8 entry as they are, in modified
+// UTF-8, for comparing them with an ASCII name without decoding them.
+func (p *pool) rawUTF8(i uint16) ([]byte, error) {
 	if int(i) >= len(p.tags) || p.tags[i] != tagUtf8 {
-		return "", fmt.Errorf("constant %d is not a Utf8 entry", i)
+		return nil, fmt.Errorf("constant %d is not a Utf8 entry", i)
 	}
 	off := p.offs[i]
 	n := int(binary.BigEndian.Uint16(p.b[off:]))
-	return decodeModifiedUTF8(p.b[off+2 : off+2+n]), nil
+	return p.b[off+2 : off+2+n], nil
 }
 
 func (p *pool) int(i uint16) (int, error) {
@@ -438,6 +463,9 @@ func readPool(r *reader) (*pool, error) {
 	return p, nil
 }
 
+// memos are the pools' memos of Parse, for reuse.
+var memos sync.Pool
+
 // Parse reads the declarations of a class file.
 func Parse(data []byte) (*Info, error) {
 	r := &reader{b: data}
@@ -446,11 +474,32 @@ func Parse(data []byte) (*Info, error) {
 		return nil, err
 	}
 
+	sp, _ := memos.Get().(*[]string)
+	if sp == nil {
+		sp = new([]string)
+	}
+	if cap(*sp) < len(p.tags) {
+		*sp = make([]string, len(p.tags))
+	}
+	p.strs = (*sp)[:len(p.tags)]
+	defer func() {
+		clear(p.strs)
+		memos.Put(sp)
+	}()
 	must := func(s string, e error) string {
 		if e != nil && err == nil {
 			err = e
 		}
 		return s
+	}
+	// attr reads an attribute's name, as its bytes: only compared with
+	// the names this reads.
+	attr := func() []byte {
+		b, e := p.rawUTF8(r.u2())
+		if e != nil && err == nil {
+			err = e
+		}
+		return b
 	}
 	info := &Info{Access: r.u2(), StabilityInferred: -1}
 	info.Name = must(p.class(r.u2()))
@@ -469,29 +518,29 @@ func Parse(data []byte) (*Info, error) {
 			m.Name = must(p.utf8(r.u2()))
 			m.Desc = must(p.utf8(r.u2()))
 			for range r.u2() {
-				name := must(p.utf8(r.u2()))
+				name := attr()
 				size := int(r.u4())
 				switch {
-				case name == "Signature" && size == 2:
+				case string(name) == "Signature" && size == 2:
 					m.Sig = must(p.utf8(r.u2()))
 					size = 0
-				case name == "ConstantValue" && size == 2:
+				case string(name) == "ConstantValue" && size == 2:
 					m.Constant = p.constantValue(r.u2())
 					size = 0
-				case name == "AnnotationDefault" && info.Access&AccAnnotation != 0:
+				case string(name) == "AnnotationDefault" && info.Access&AccAnnotation != 0:
 					end := r.pos + size
 					if v, ok := readValue(r, p, 0); ok {
 						m.Default = &v
 					}
 					r.pos = min(end, len(r.b))
 					size = 0
-				case name == "Deprecated":
+				case string(name) == "Deprecated":
 					m.Deprecated = javaDeprecation(m.Deprecated)
-				case name == "RuntimeVisibleTypeAnnotations", name == "RuntimeInvisibleTypeAnnotations":
+				case string(name) == "RuntimeVisibleTypeAnnotations", string(name) == "RuntimeInvisibleTypeAnnotations":
 					end := min(r.pos+size, len(r.b))
 					m.BoundAnnotations = boundAnnotations(m.BoundAnnotations, readTypeAnnotations(r, p), TargetTypeParamBound)
 					r.pos, size = end, 0
-				case name == "RuntimeInvisibleParameterAnnotations", name == "RuntimeVisibleParameterAnnotations":
+				case string(name) == "RuntimeInvisibleParameterAnnotations", string(name) == "RuntimeVisibleParameterAnnotations":
 					end := r.pos + size
 					n := int(r.u1())
 					if len(m.ParamAnnotations) < n {
@@ -513,7 +562,7 @@ func Parse(data []byte) (*Info, error) {
 						}
 					}
 					size = end - r.pos
-				case name == "RuntimeInvisibleAnnotations":
+				case string(name) == "RuntimeInvisibleAnnotations":
 					end := r.pos + size
 					for range r.u2() {
 						typ, e := p.utf8(r.u2())
@@ -527,7 +576,7 @@ func Parse(data []byte) (*Info, error) {
 						}
 					}
 					size = end - r.pos
-				case name == "RuntimeVisibleAnnotations":
+				case string(name) == "RuntimeVisibleAnnotations":
 					end := r.pos + size
 					for range r.u2() {
 						typ, e := p.utf8(r.u2())
@@ -564,17 +613,17 @@ func Parse(data []byte) (*Info, error) {
 	info.Fields = members()
 	info.Methods = members()
 	for range r.u2() {
-		name := must(p.utf8(r.u2()))
+		name := attr()
 		size := int(r.u4())
 		switch {
-		case name == "Signature" && size == 2:
+		case string(name) == "Signature" && size == 2:
 			info.Sig = must(p.utf8(r.u2()))
 			size = 0
-		case name == "RuntimeVisibleTypeAnnotations", name == "RuntimeInvisibleTypeAnnotations":
+		case string(name) == "RuntimeVisibleTypeAnnotations", string(name) == "RuntimeInvisibleTypeAnnotations":
 			end := min(r.pos+size, len(r.b))
 			info.BoundAnnotations = boundAnnotations(info.BoundAnnotations, readTypeAnnotations(r, p), TargetClassTypeParamBound)
 			r.pos, size = end, 0
-		case name == "InnerClasses":
+		case string(name) == "InnerClasses":
 			for range r.u2() {
 				inner, outer := r.u2(), r.u2()
 				r.u2() // the simple name
@@ -589,15 +638,15 @@ func Parse(data []byte) (*Info, error) {
 				info.Inner = ic
 			}
 			size = 0
-		case name == "Deprecated":
+		case string(name) == "Deprecated":
 			info.Deprecated = javaDeprecation(info.Deprecated)
-		case name == "PermittedSubclasses":
+		case string(name) == "PermittedSubclasses":
 			info.Sealed = true
 			for range r.u2() {
 				info.Permitted = append(info.Permitted, must(p.class(r.u2())))
 			}
 			size = 0
-		case name == "Record":
+		case string(name) == "Record":
 			end := r.pos + size
 			for range r.u2() {
 				info.RecordComponents = append(info.RecordComponents, must(p.utf8(r.u2())))
@@ -608,7 +657,7 @@ func Parse(data []byte) (*Info, error) {
 				}
 			}
 			size = end - r.pos
-		case name == "RuntimeVisibleAnnotations":
+		case string(name) == "RuntimeVisibleAnnotations":
 			end := r.pos + size
 			k, e := kotlinMeta(r, p, info)
 			if e != nil && err == nil {
@@ -616,7 +665,7 @@ func Parse(data []byte) (*Info, error) {
 			}
 			info.Kotlin = k
 			size = end - r.pos
-		case name == "RuntimeInvisibleAnnotations":
+		case string(name) == "RuntimeInvisibleAnnotations":
 			end := r.pos + size
 			for range r.u2() {
 				typ, e := p.utf8(r.u2())
@@ -686,7 +735,12 @@ func Parse(data []byte) (*Info, error) {
 // kotlinMeta reads a RuntimeVisibleAnnotations attribute and returns the
 // arguments of @kotlin.Metadata, if present. It records an annotation
 // class's retention and targets in info, and the others' descriptors.
+// With info nil it skips d1 and d2, for a reader that needs only xs.
 func kotlinMeta(r *reader, p *pool, info *Info) (*KotlinMeta, error) {
+	full := info != nil
+	if !full {
+		info = &Info{}
+	}
 	var meta *KotlinMeta
 	var since sinceKotlin
 	for range r.u2() {
@@ -803,11 +857,11 @@ func kotlinMeta(r *reader, p *pool, info *Info) (*KotlinMeta, error) {
 		}
 		meta = &KotlinMeta{K: 1}
 		for range r.u2() {
-			name, err := p.utf8(r.u2())
+			name, err := p.rawUTF8(r.u2())
 			if err != nil {
 				return nil, err
 			}
-			switch name {
+			switch string(name) {
 			case "k":
 				meta.K, err = intValue(r, p)
 				meta.KWritten = true
@@ -823,18 +877,29 @@ func kotlinMeta(r *reader, p *pool, info *Info) (*KotlinMeta, error) {
 					meta.MV = append(meta.MV, v)
 					return err
 				})
-			case "d1", "d2":
-				var ss []string
+			case "d1":
+				if !full {
+					skipValue(r)
+					break
+				}
 				err = arrayValue(r, func() error {
-					v, err := stringValue(r, p)
-					ss = append(ss, v)
+					if tag := r.u1(); tag != 's' {
+						return fmt.Errorf("element value %q, want s", tag)
+					}
+					v, err := p.rawUTF8(r.u2())
+					meta.D1 = append(meta.D1, v)
 					return err
 				})
-				if name == "d1" {
-					meta.D1 = ss
-				} else {
-					meta.D2 = ss
+			case "d2":
+				if !full {
+					skipValue(r)
+					break
 				}
+				err = arrayValue(r, func() error {
+					v, err := stringValue(r, p)
+					meta.D2 = append(meta.D2, v)
+					return err
+				})
 			default:
 				skipValue(r)
 			}

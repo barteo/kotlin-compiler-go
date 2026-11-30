@@ -1,9 +1,6 @@
 package kmeta
 
-import (
-	"strings"
-	"unicode/utf8"
-)
+import "strings"
 
 // names turns the indices in a message into strings and class ids.
 type names interface {
@@ -13,38 +10,55 @@ type names interface {
 	class(i int) string
 }
 
-// Bytes decodes the d1 argument of @kotlin.Metadata into the bytes of the
+// Bytes decodes the d1 argument of @kotlin.Metadata, its strings in
+// modified UTF-8 as the class file has them, into the bytes of the
 // protobuf messages (BitEncoding.decodeBytes).
-func Bytes(d1 []string) []byte {
+func Bytes(d1 [][]byte) []byte {
 	n := 0
 	for _, s := range d1 {
 		n += len(s)
 	}
 	out := make([]byte, 0, n)
-	if len(d1) > 0 && d1[0] != "" {
-		r, size := utf8.DecodeRuneInString(d1[0])
-		switch r {
-		case 0: // UTF-8 mode: each char is a byte
-			for i, s := range d1 {
-				if i == 0 {
-					s = s[size:]
+	utf8Mode := false
+	first := true // the first char of d1[0] may mark the mode
+	for _, s := range d1 {
+		for i := 0; i < len(s); {
+			var c uint16
+			if b := s[i]; b < 0x80 {
+				c = uint16(b)
+				i++
+			} else {
+				var size int
+				if c, size = unit(s, i); size == 0 {
+					break
 				}
-				for _, c := range s {
-					out = append(out, byte(c))
+				i += size
+			}
+			if first {
+				first = false
+				switch c {
+				case 0: // UTF-8 mode: each char is a byte
+					utf8Mode = true
+					continue
+				case 0xFFFF: // the 8-to-7 mode marker
+					continue
 				}
 			}
-			return out
-		case 0xFFFF: // the 8-to-7 mode marker
-			d1 = append([]string{d1[0][size:]}, d1[1:]...)
+			if utf8Mode {
+				out = append(out, byte(c))
+			} else {
+				// 8-to-7 mode: each char holds 7 bits, incremented by one.
+				out = append(out, byte(c+0x7f)&0x7f)
+			}
 		}
+		first = false
 	}
-	// 8-to-7 mode: each char holds 7 bits, incremented by one.
-	for _, s := range d1 {
-		for _, c := range s {
-			out = append(out, byte(c+0x7f)&0x7f)
-		}
+	if utf8Mode {
+		return out
 	}
-	res := make([]byte, 7*len(out)/8)
+	// Pack the 7-bit units in place: unit idx, the first one a byte reads,
+	// is never before the byte.
+	res := out[:7*len(out)/8]
 	idx, bit := 0, 0
 	for i := range res {
 		first := int(out[idx]) >> bit
@@ -59,6 +73,21 @@ func Bytes(d1 []string) []byte {
 		}
 	}
 	return res
+}
+
+// unit decodes the UTF-16 unit of modified UTF-8 at b[i:], and returns it
+// and its length in bytes, or 0 at a truncated end.
+func unit(b []byte, i int) (uint16, int) {
+	c := b[i]
+	switch {
+	case c < 0x80:
+		return uint16(c), 1
+	case c&0xE0 == 0xC0 && i+1 < len(b):
+		return uint16(c&0x1F)<<6 | uint16(b[i+1]&0x3F), 2
+	case i+2 < len(b):
+		return uint16(c&0x0F)<<12 | uint16(b[i+1]&0x3F)<<6 | uint16(b[i+2]&0x3F), 3
+	}
+	return 0, 0
 }
 
 // jvmNames resolves strings in class file metadata: the d2 strings,

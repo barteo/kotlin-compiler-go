@@ -235,9 +235,9 @@ func (c *Code) frameList() []frame {
 	return out
 }
 
-// encodeFrames builds the StackMapTable attribute's entries.
-func (c *Code) encodeFrames() {
-	var out []byte
+// appendFrames appends the StackMapTable attribute's entries and sets
+// c.frames to their number.
+func (c *Code) appendFrames(out []byte) []byte {
 	frames := c.frameList()
 	prev, prevLocals := -1, c.entry
 	for _, f := range frames {
@@ -266,5 +266,5 @@ func (c *Code) encodeFrames() {
 		prev, prevLocals = f.pos, f.locals
 	}
 	c.frames = len(frames)
-	c.smt = out
+	return out
 }

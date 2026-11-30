@@ -92,14 +92,40 @@ func (c *Code) EndScope(mark int) {
 // debugAttrs returns the encoded LineNumberTable and LocalVariableTable
 // entries (without the attribute headers), each nil if it has none.
 func (c *Code) debugAttrs() (lines, vars []byte, nlines, nvars int) {
-	n := len(c.buf)
+	if nlines = c.numLines(); nlines > 0 {
+		lines = c.appendLines(nil)
+	}
+	vars, nvars = c.appendVars(nil)
+	return
+}
+
+// numLines returns the number of LineNumberTable entries.
+func (c *Code) numLines() int {
+	n := 0
 	for _, e := range c.lines {
-		if e.pc >= n {
+		if e.pc >= len(c.buf) {
 			break
 		}
-		lines = u2(u2(lines, uint16(e.pc)), uint16(e.line))
-		nlines++
+		n++
 	}
+	return n
+}
+
+// appendLines appends the LineNumberTable entries.
+func (c *Code) appendLines(b []byte) []byte {
+	for _, e := range c.lines {
+		if e.pc >= len(c.buf) {
+			break
+		}
+		b = u2(u2(b, uint16(e.pc)), uint16(e.line))
+	}
+	return b
+}
+
+// appendVars appends the LocalVariableTable entries and returns their
+// number.
+func (c *Code) appendVars(vars []byte) ([]byte, int) {
+	n, nvars := len(c.buf), 0
 	vs := c.vars
 	if c.hasThis && n > 0 && !slices.ContainsFunc(vs, func(v localVar) bool { return v.slot == 0 }) {
 		vs = append([]localVar{{start: 0, end: n, slot: 0, name: "this"}}, vs...)
@@ -123,7 +149,7 @@ func (c *Code) debugAttrs() (lines, vars []byte, nlines, nvars int) {
 		vars = u2(vars, uint16(v.slot))
 		nvars++
 	}
-	return
+	return vars, nvars
 }
 
 // LineNumbers returns the method's line table as pairs of a code offset

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -619,51 +620,60 @@ func (c *Class) MethodSignature(name, desc string) string {
 	return ""
 }
 
-// attr is an attribute: its name's constant and its contents.
-type attr struct {
-	name uint16
-	data []byte
+// beginAttr appends the header of an attribute whose name and length
+// endAttr fills in, and returns where it starts: an attribute is written
+// straight into the class file's buffer, its name's constant added to the
+// pool where the attribute's contents add their constants, before or
+// after them, which fixes the pool's order.
+func beginAttr(b []byte) ([]byte, int) { return append(b, 0, 0, 0, 0, 0, 0), len(b) }
+
+// endAttr fills in the header of the attribute that starts at at and ends
+// at the end of b.
+func endAttr(b []byte, at int, name uint16) {
+	binary.BigEndian.PutUint16(b[at:], name)
+	binary.BigEndian.PutUint32(b[at+2:], uint32(len(b)-at-6))
 }
 
-func appendAttrs(out []byte, attrs []attr) []byte {
-	out = u2(out, uint16(len(attrs)))
-	for _, a := range attrs {
-		out = u2(out, a.name)
-		out = u4(out, uint32(len(a.data)))
-		out = append(out, a.data...)
-	}
-	return out
-}
-
-// annotationAttrs returns the attributes of annotations as.
-func (c *Class) annotationAttrs(attrs []attr, as annotations) []attr {
+// appendAnnotationAttrs appends the attributes of annotations as and
+// returns how many it appended.
+func (c *Class) appendAnnotationAttrs(b []byte, as annotations) ([]byte, int) {
+	n := 0
 	enc := func(name string, list []Annotation) {
 		if len(list) == 0 {
 			return
 		}
-		b := u2(nil, uint16(len(list)))
+		var at int
+		b, at = beginAttr(b)
+		b = u2(b, uint16(len(list)))
 		for _, a := range list {
 			b = c.annotation(b, a)
 		}
-		attrs = append(attrs, attr{c.Utf8(name), b})
+		endAttr(b, at, c.Utf8(name))
+		n++
 	}
 	enc("RuntimeVisibleAnnotations", as.visible)
 	enc("RuntimeInvisibleAnnotations", as.invisible)
-	return attrs
+	return b, n
 }
 
-// memberAttrs returns the annotation attributes of a member.
-func (c *Class) memberAttrs(attrs []attr, m *member) []attr {
+// appendMemberAttrs appends the annotation attributes of a member and
+// returns how many it appended.
+func (c *Class) appendMemberAttrs(b []byte, m *member) ([]byte, int) {
+	n := 0
 	if m.deprecated {
-		attrs = append(attrs, attr{c.Utf8("Deprecated"), nil})
+		b = u4(u2(b, c.Utf8("Deprecated")), 0)
+		n++
 	}
 	if m.signature != "" {
-		attrs = append(attrs, attr{c.Utf8("Signature"), u2(nil, c.Utf8(m.signature))})
+		name := c.Utf8("Signature")
+		b = u2(u4(u2(b, name), 2), c.Utf8(m.signature))
+		n++
 	}
-	attrs = c.annotationAttrs(attrs, m.anns)
+	b, k := c.appendAnnotationAttrs(b, m.anns)
+	n += k
 	if len(m.params) > 0 {
 		k := min(m.synthetic, len(m.params))
-		n := len(paramTypes(m.descriptor)) - m.synthetic
+		np := len(paramTypes(m.descriptor)) - m.synthetic
 		params := func(name string, visible bool) {
 			any := false
 			for _, p := range m.params[k:] {
@@ -674,8 +684,10 @@ func (c *Class) memberAttrs(attrs []attr, m *member) []attr {
 			if !any {
 				return
 			}
-			b := []byte{byte(n)}
-			for i := m.synthetic; i < m.synthetic+n; i++ {
+			var at int
+			b, at = beginAttr(b)
+			b = append(b, byte(np))
+			for i := m.synthetic; i < m.synthetic+np; i++ {
 				var list []Annotation
 				if i < len(m.params) {
 					list = m.params[i].invisible
@@ -688,16 +700,26 @@ func (c *Class) memberAttrs(attrs []attr, m *member) []attr {
 					b = c.annotation(b, a)
 				}
 			}
-			attrs = append(attrs, attr{c.Utf8(name), b})
+			endAttr(b, at, c.Utf8(name))
+			n++
 		}
 		params("RuntimeVisibleParameterAnnotations", true)
 		params("RuntimeInvisibleParameterAnnotations", false)
 	}
 	if m.deflt != nil {
-		attrs = append(attrs, attr{c.Utf8("AnnotationDefault"), c.elementValue(nil, *m.deflt)})
+		name := c.Utf8("AnnotationDefault")
+		var at int
+		b, at = beginAttr(b)
+		b = c.elementValue(b, *m.deflt)
+		endAttr(b, at, name)
+		n++
 	}
-	return attrs
+	return b, n
 }
+
+// bodies are buffers for the part of class files after the constant pool,
+// which Bytes writes before it knows the pool's size.
+var bodies sync.Pool
 
 // Bytes serializes the class.
 func (c *Class) Bytes() []byte {
@@ -707,67 +729,111 @@ func (c *Class) Bytes() []byte {
 	for i, name := range c.Interfaces {
 		ifaces[i] = c.Class(name)
 	}
-	// The attributes add constants, so they are all encoded before the
-	// pool is written.
-	fieldAttrs := make([][]attr, len(c.fields))
-	for i, f := range c.fields {
-		var attrs []attr
-		if f.constant != 0 {
-			attrs = append(attrs, attr{c.Utf8("ConstantValue"), u2(nil, f.constant)})
-		}
-		fieldAttrs[i] = c.memberAttrs(attrs, f)
+	// The members and attributes add constants, so they are written to a
+	// buffer of their own, in the order they add them, and copied after the
+	// pool.
+	bp, _ := bodies.Get().(*[]byte)
+	if bp == nil {
+		bp = new([]byte)
 	}
-	methodAttrs := make([][]attr, len(c.methods))
-	for i, m := range c.methods {
-		var attrs []attr
+	defer bodies.Put(bp)
+	b := (*bp)[:0]
+	b = u2(b, uint16(len(c.fields)))
+	for _, f := range c.fields {
+		b = u2(u2(u2(b, f.access), f.name), f.desc)
+		countAt, n := len(b), 0
+		b = append(b, 0, 0)
+		if f.constant != 0 {
+			b = u2(u4(u2(b, c.Utf8("ConstantValue")), 2), f.constant)
+			n++
+		}
+		var k int
+		b, k = c.appendMemberAttrs(b, f)
+		binary.BigEndian.PutUint16(b[countAt:], uint16(n+k))
+	}
+	b = u2(b, uint16(len(c.methods)))
+	for _, m := range c.methods {
+		b = u2(u2(u2(b, m.access), m.name), m.desc)
+		countAt, n := len(b), 0
+		b = append(b, 0, 0)
 		if m.code != nil {
-			attrs = append(attrs, attr{c.Utf8("Code"), c.codeAttr(m)})
+			name := c.Utf8("Code")
+			var at int
+			b, at = beginAttr(b)
+			b = c.appendCode(b, m)
+			endAttr(b, at, name)
+			n++
 		}
 		if len(m.exceptions) > 0 {
-			b := u2(nil, uint16(len(m.exceptions)))
+			var at int
+			b, at = beginAttr(b)
+			b = u2(b, uint16(len(m.exceptions)))
 			for _, e := range m.exceptions {
 				b = u2(b, e)
 			}
-			attrs = append(attrs, attr{c.Utf8("Exceptions"), b})
+			endAttr(b, at, c.Utf8("Exceptions"))
+			n++
 		}
-		methodAttrs[i] = c.memberAttrs(attrs, m)
+		var k int
+		b, k = c.appendMemberAttrs(b, m)
+		binary.BigEndian.PutUint16(b[countAt:], uint16(n+k))
 	}
-	var classAttrs []attr
+	classAt, n := len(b), 0
+	b = append(b, 0, 0)
 	if c.SourceFile != "" {
-		classAttrs = append(classAttrs, attr{c.Utf8("SourceFile"), u2(nil, c.Utf8(c.SourceFile))})
+		name := c.Utf8("SourceFile")
+		b = u2(u4(u2(b, name), 2), c.Utf8(c.SourceFile))
+		n++
 	}
 	// The InnerClasses attribute's place: it is encoded last, as it lists
 	// the nested classes the other attributes' constants name.
-	innerAt := len(classAttrs)
+	innerAt := len(b)
 	if c.Signature != "" {
-		classAttrs = append(classAttrs, attr{c.Utf8("Signature"), u2(nil, c.Utf8(c.Signature))})
+		name := c.Utf8("Signature")
+		b = u2(u4(u2(b, name), 2), c.Utf8(c.Signature))
+		n++
 	}
 	if e := c.Enclosing; e != nil {
 		var m uint16
 		if e.Name != "" {
 			m = c.NameAndType(e.Name, e.Desc)
 		}
-		classAttrs = append(classAttrs, attr{c.Utf8("EnclosingMethod"), u2(u2(nil, c.Class(e.Class)), m)})
+		name := c.Utf8("EnclosingMethod")
+		b = u2(u2(u4(u2(b, name), 4), c.Class(e.Class)), m)
+		n++
 	}
-	classAttrs = c.annotationAttrs(classAttrs, c.anns)
+	b, k := c.appendAnnotationAttrs(b, c.anns)
+	n += k
 	if len(c.Permitted) > 0 {
-		b := u2(nil, uint16(len(c.Permitted)))
+		var at int
+		b, at = beginAttr(b)
+		b = u2(b, uint16(len(c.Permitted)))
 		for _, name := range c.Permitted {
 			b = u2(b, c.Class(name))
 		}
-		classAttrs = append(classAttrs, attr{c.Utf8("PermittedSubclasses"), b})
+		endAttr(b, at, c.Utf8("PermittedSubclasses"))
+		n++
 	}
 	if len(c.components) > 0 {
-		b := u2(nil, uint16(len(c.components)))
+		var at int
+		b, at = beginAttr(b)
+		b = u2(b, uint16(len(c.components)))
 		for _, m := range c.components {
 			b = u2(u2(b, m.name), m.desc)
-			b = appendAttrs(b, c.memberAttrs(nil, m))
+			countAt := len(b)
+			b = append(b, 0, 0)
+			var k int
+			b, k = c.appendMemberAttrs(b, m)
+			binary.BigEndian.PutUint16(b[countAt:], uint16(k))
 		}
-		classAttrs = append(classAttrs, attr{c.Utf8("Record"), b})
+		endAttr(b, at, c.Utf8("Record"))
+		n++
 	}
 	if len(c.bootstrap) > 0 {
 		// After the code, which adds bootstrap methods.
-		b := u2(nil, uint16(len(c.bootstrap)))
+		var at int
+		b, at = beginAttr(b)
+		b = u2(b, uint16(len(c.bootstrap)))
 		for _, m := range c.bootstrap {
 			b = u2(b, m[0])
 			b = u2(b, uint16(len(m)-1))
@@ -775,14 +841,25 @@ func (c *Class) Bytes() []byte {
 				b = u2(b, a)
 			}
 		}
-		classAttrs = append(classAttrs, attr{c.Utf8("BootstrapMethods"), b})
+		endAttr(b, at, c.Utf8("BootstrapMethods"))
+		n++
 	}
-
-	if b := c.innerClassesAttr(); b != nil {
-		classAttrs = slices.Insert(classAttrs, innerAt, attr{c.Utf8("InnerClasses"), b})
+	// The InnerClasses attribute, after the others, moves to its place
+	// when the parts are copied.
+	end := len(b)
+	b = c.appendInnerClasses(b)
+	if len(b) > end {
+		b, _ = beginAttr(b)
+		endAttr(b, len(b)-6, c.Utf8("InnerClasses"))
+		binary.BigEndian.PutUint32(b[len(b)-4:], uint32(len(b)-6-end))
+		n++
 	}
+	binary.BigEndian.PutUint16(b[classAt:], uint16(n))
+	*bp = b
 
-	out := u4(nil, 0xCAFEBABE)
+	size := 10 + len(c.buf) + 8 + 2*len(ifaces) + len(b)
+	out := make([]byte, 0, size)
+	out = u4(out, 0xCAFEBABE)
 	out = u2(out, 0)
 	out = u2(out, majorVersion)
 	out = u2(out, c.count)
@@ -794,24 +871,20 @@ func (c *Class) Bytes() []byte {
 	for _, i := range ifaces {
 		out = u2(out, i)
 	}
-	out = u2(out, uint16(len(c.fields)))
-	for i, f := range c.fields {
-		out = u2(u2(u2(out, f.access), f.name), f.desc)
-		out = appendAttrs(out, fieldAttrs[i])
+	out = append(out, b[:innerAt]...)
+	if len(b) > end {
+		out = append(out, b[len(b)-6:]...) // the InnerClasses header
+		out = append(out, b[end:len(b)-6]...)
 	}
-	out = u2(out, uint16(len(c.methods)))
-	for i, m := range c.methods {
-		out = u2(u2(u2(out, m.access), m.name), m.desc)
-		out = appendAttrs(out, methodAttrs[i])
-	}
-	return appendAttrs(out, classAttrs)
+	out = append(out, b[innerAt:end]...)
+	return out
 }
 
-// innerClassesAttr returns the InnerClasses attribute's contents, or nil
-// if it has no entries: InnerClasses, then the nested classes the
+// appendInnerClasses appends the InnerClasses attribute's contents, or
+// nothing if it has no entries: InnerClasses, then the nested classes the
 // constants name that Nested knows, in the order of their names, which
 // puts a class after the classes it is nested in.
-func (c *Class) innerClassesAttr() []byte {
+func (c *Class) appendInnerClasses(b []byte) []byte {
 	// A class is listed once, which the JVM requires: the code generator
 	// may add it from both the class and its outer class.
 	var entries []InnerClassEntry
@@ -854,9 +927,9 @@ func (c *Class) innerClassesAttr() []byte {
 		entries = append(entries, named...)
 	}
 	if len(entries) == 0 {
-		return nil
+		return b
 	}
-	b := u2(nil, uint16(len(entries)))
+	b = u2(b, uint16(len(entries)))
 	for _, e := range entries {
 		var outer, simple uint16
 		if e.Outer != "" {
@@ -911,9 +984,9 @@ func descriptorNames(s string, add func(string)) {
 	}
 }
 
-// codeAttr finishes a method's code and returns its Code attribute's
+// appendCode finishes a method's code and appends its Code attribute's
 // contents, with its frames and debug information.
-func (c *Class) codeAttr(m *member) []byte {
+func (c *Class) appendCode(b []byte, m *member) []byte {
 	code := m.code
 	if err := code.finish(); err != nil {
 		panic(err)
@@ -921,19 +994,7 @@ func (c *Class) codeAttr(m *member) []byte {
 	if c.Line > 0 && len(code.lines) == 0 && len(code.buf) > 0 && m.access&(AccSynthetic|AccBridge) == 0 {
 		code.lines = []lineEntry{{0, c.Line}}
 	}
-	code.encodeFrames()
-	var attrs []attr
-	if code.frames > 0 {
-		attrs = append(attrs, attr{c.Utf8("StackMapTable"), append(u2(nil, uint16(code.frames)), code.smt...)})
-	}
-	lines, vars, nlines, nvars := code.debugAttrs()
-	if nlines > 0 {
-		attrs = append(attrs, attr{c.Utf8("LineNumberTable"), append(u2(nil, uint16(nlines)), lines...)})
-	}
-	if nvars > 0 {
-		attrs = append(attrs, attr{c.Utf8("LocalVariableTable"), append(u2(nil, uint16(nvars)), vars...)})
-	}
-	b := u2(nil, uint16(code.max))
+	b = u2(b, uint16(code.max))
 	b = u2(b, uint16(code.maxLocals))
 	b = u4(b, uint32(len(code.buf)))
 	b = append(b, code.buf...)
@@ -941,5 +1002,48 @@ func (c *Class) codeAttr(m *member) []byte {
 	for _, h := range code.handlers {
 		b = u2(u2(u2(u2(b, uint16(h.start)), uint16(h.end)), uint16(h.handler.pos)), h.catchType)
 	}
-	return appendAttrs(b, attrs)
+	countAt, n := len(b), 0
+	b = append(b, 0, 0)
+	// The attributes' constants are added in this order: the frames',
+	// StackMapTable, the local variables', LineNumberTable,
+	// LocalVariableTable.
+	b, at := beginAttr(b)
+	b = append(b, 0, 0)
+	b = code.appendFrames(b)
+	if code.frames > 0 {
+		binary.BigEndian.PutUint16(b[at+6:], uint16(code.frames))
+		endAttr(b, at, c.Utf8("StackMapTable"))
+		n++
+	} else {
+		b = b[:at]
+	}
+	linesAt, varsAt := -1, -1
+	if nlines := code.numLines(); nlines > 0 {
+		b, linesAt = beginAttr(b)
+		b = code.appendLines(u2(b, uint16(nlines)))
+	}
+	b, varsAt = beginAttr(b)
+	b = append(b, 0, 0)
+	b, nvars := code.appendVars(b)
+	if nvars > 0 {
+		binary.BigEndian.PutUint16(b[varsAt+6:], uint16(nvars))
+	} else {
+		b, varsAt = b[:varsAt], -1
+	}
+	if linesAt >= 0 {
+		// Its length is up to the variables'.
+		binary.BigEndian.PutUint16(b[linesAt:], c.Utf8("LineNumberTable"))
+		end := len(b)
+		if varsAt >= 0 {
+			end = varsAt
+		}
+		binary.BigEndian.PutUint32(b[linesAt+2:], uint32(end-linesAt-6))
+		n++
+	}
+	if varsAt >= 0 {
+		endAttr(b, varsAt, c.Utf8("LocalVariableTable"))
+		n++
+	}
+	binary.BigEndian.PutUint16(b[countAt:], uint16(n))
+	return b
 }
