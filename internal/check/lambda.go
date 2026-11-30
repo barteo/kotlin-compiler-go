@@ -2543,6 +2543,10 @@ func (c *Checker) runLambdas(s *system, readyOnly bool) {
 					// own: the lambda has this type.
 					shape = u
 				}
+			} else if u, ok := c.declaredShape(s, tv, pl); ok && !slices.ContainsFunc(append(tv.lower[:len(tv.lower):len(tv.lower)], tv.upper...), s.proper) {
+				// The parameter types the lambdas for related variables
+				// declare.
+				shape = u
 			}
 		}
 		if tv := s.unfixedVar(s.apply(pl.p)); tv != nil && slices.ContainsFunc(append(tv.lower[:len(tv.lower):len(tv.lower)], tv.upper...), s.proper) && !ownLambda(s, tv, pl.l) {
