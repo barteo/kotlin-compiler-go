@@ -313,7 +313,8 @@ class KcAnalysis internal constructor(
     fun isNullable(type: KaType): Boolean = round.relations.isNullable(type)
     fun hasFlexibleNullability(type: KaType): Boolean =
         type is KcFlexibleType && isMarkedNullable(type.upperBound) && !isMarkedNullable(type.lowerBound)
-    fun isAnyType(type: KaType): Boolean = round.expand(type).let { it is KcClassType && !it.marked && it.classId == ANY }
+    /** Whether [type] is kotlin.Any, nullable or not: the Analysis API's isClassType(Any), which a flexible type isn't. */
+    fun isAnyType(type: KaType): Boolean = round.expand(type).let { it is KcClassType && it.classId == ANY }
 
     // KaBuiltinTypesProvider
     fun getBuiltinTypes(): org.jetbrains.kotlin.analysis.api.components.KaBuiltinTypes = builtins
