@@ -413,3 +413,95 @@ func BenchmarkB255Search(b *testing.B) {
 		}
 	}
 }
+
+func heapNow() (alloc, total uint64) {
+	runtime.GC()
+	runtime.GC()
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	return m.HeapAlloc, m.TotalAlloc
+}
+
+// TestMem255 measures the heap a Session retains today, and what its
+// updates and kcls's searches allocate.
+func TestMem255(t *testing.T) {
+	dir := os.Getenv("BENCH255_DIR")
+	if dir == "" {
+		t.Skip("BENCH255_DIR not set")
+	}
+	jar, err := classpath.FindStdlib()
+	if err != nil {
+		t.Skip(err)
+	}
+	lib, err := OpenLibrary(Config{ClassPath: []string{jar}, Jobs: runtime.NumCPU()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lib.Close()
+	ents, _ := filepath.Glob(filepath.Join(dir, "*.kt"))
+	sort.Strings(ents)
+	var snaps []*psi.Snapshot
+	edited, text := -1, ""
+	for _, p := range ents {
+		b, _ := os.ReadFile(p)
+		if filepath.Base(p) == "File7.kt" {
+			edited, text = len(snaps), string(b)
+		}
+		snaps = append(snaps, psi.Parse(p, string(b)))
+	}
+	ctx := context.Background()
+	opts := Options{Warnings: true}
+	mb := func(b uint64) string { return fmt.Sprintf("%7.1f MB", float64(b)/(1<<20)) }
+	// Warm the class table.
+	if _, err := lib.Analyze(ctx, snaps, opts); err != nil {
+		t.Fatal(err)
+	}
+	fmt.Printf("module: %d files\n", len(snaps))
+	base, _ := heapNow()
+	fmt.Printf("%-66s %s\n", "heap: library (warm) + parsed snapshots", mb(base))
+	sess := lib.Session()
+	res, err := sess.Update(ctx, snaps, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res
+	h1, _ := heapNow()
+	fmt.Printf("%-66s %s\n", "session state retained today (after a full update)", mb(h1-base))
+	cur := slices.Clone(snaps)
+	var allocs []uint64
+	for k := range 6 {
+		cur = slices.Clone(cur)
+		cur[edited] = psi.Parse(snaps[edited].Path(), strings.Replace(text, "    fun bump(by: Int): Int {\n", "    fun bump(by: Int): Int {\n        val kcEdit = "+strconv.Itoa(k)+"\n", 1))
+		_, t0 := heapNow()
+		r, err := sess.Update(ctx, cur, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, t1 := heapNow()
+		allocs = append(allocs, t1-t0)
+		_ = r
+	}
+	h2, _ := heapNow()
+	sort.Slice(allocs, func(i, j int) bool { return allocs[i] < allocs[j] })
+	fmt.Printf("%-66s %s\n", "session state retained after 6 body edits", mb(h2-base))
+	fmt.Printf("%-66s %s\n", "allocated per body-edit Update", mb(allocs[len(allocs)/2]))
+	decl := map[string]bool{}
+	for _, s := range snaps {
+		if !words(s, false)["compute7"] {
+			decl[s.Path()] = true
+		}
+	}
+	_, t0 := heapNow()
+	if _, err := lib.Analyze(ctx, snaps, Options{Warnings: true, Declared: decl}); err != nil {
+		t.Fatal(err)
+	}
+	_, t1 := heapNow()
+	fmt.Printf("%-66s %s\n", "allocated per kcls search (Analyze, 2 checked)", mb(t1-t0))
+	_, t0 = heapNow()
+	if _, err := lib.Analyze(ctx, snaps, opts); err != nil {
+		t.Fatal(err)
+	}
+	_, t1 = heapNow()
+	fmt.Printf("%-66s %s\n", "allocated per full Analyze", mb(t1-t0))
+	runtime.KeepAlive(sess)
+}
