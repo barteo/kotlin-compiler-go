@@ -35,7 +35,7 @@ heap, 8 GB by default; 4 GB is too small at 1,000 files) and `COOLDOWN`
 (seconds idle before every compilation, outside the measured time, for
 laptops that throttle).
 
-Each script then builds the same input with Gradle, if it is installed
+Each script then builds the same input with Gradle
 (`bench/gradle.py`): the generated project as a Kotlin/JVM module, the
 libraries as Kotlin Multiplatform builds of their JVM target with their
 own settings. It rebuilds them (`--rerun-tasks`) in one warm daemon with
@@ -45,7 +45,7 @@ per task (`KC_SERVE=0`) and on the `kc -serve` processes the daemon
 keeps, and times the compile tasks in the daemon, and the whole build,
 for a table in its results file.
 `GRADLE` is the command (default `gradle`), `GRADLE_ROUNDS` the rounds
-(default 12, 5 for the generated project; `0` leaves Gradle out) and
+(default 12, 5 for the generated project; at least 3) and
 `MAVEN_REPO` the repository to resolve from, for the scripts' own
 downloads too (default Maven Central).
 

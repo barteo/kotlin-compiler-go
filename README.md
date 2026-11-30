@@ -130,11 +130,12 @@ them. On Windows, `-cp` entries are separated by `;`.
 ### Build from source
 
 Requires Go 1.27.2+ and a JDK. The tests and benchmarks also need
-`kotlinc` and `hyperfine`. On macOS: `brew install go openjdk@21 kotlin
-hyperfine`. On Linux, get Go from [go.dev/dl](https://go.dev/dl/) and the
-rest from your package manager (for example `apt install openjdk-21-jdk
-hyperfine`, plus `kotlinc` from the
-[Kotlin releases](https://github.com/JetBrains/kotlin/releases)).
+`kotlinc` and `hyperfine`, and the benchmarks Gradle. On macOS: `brew
+install go openjdk@21 kotlin hyperfine gradle`. On Linux, get Go from
+[go.dev/dl](https://go.dev/dl/) and the rest from your package manager
+(for example `apt install openjdk-21-jdk hyperfine`, plus `kotlinc` from
+the [Kotlin releases](https://github.com/JetBrains/kotlin/releases) and
+Gradle from [gradle.org](https://gradle.org/install/)).
 
 ```sh
 git clone https://github.com/barteo/kotlin-compiler-go && cd kotlin-compiler-go
@@ -256,7 +257,8 @@ COOLDOWN=0 RUNS=3 WARM_RUNS=10 bench/coroutines-time.sh
 
 `bench/coroutines-time.sh` builds `kc`, downloads the library's
 dependencies from Maven Central, compiles it with both compilers using
-its Gradle build's options, and writes the table to
+its Gradle build's options, builds it with Gradle with each of them, and
+writes the tables to
 [bench/results/time-coroutines.md](bench/results/time-coroutines.md).
 It expects `kotlinc` and the JDK where Homebrew installs them; set
 `KOTLIN_HOME` and `JAVA_HOME` otherwise. `bench/kotlinpoet-time.sh` and

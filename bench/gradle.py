@@ -22,6 +22,8 @@ import sys
 import time
 
 d, rounds, kc, tasks = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4:]
+if rounds < 3:
+    sys.exit('gradle.py: ROUNDS must be 3 or more: the first two are left out')
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 gradle = os.environ.get('GRADLE', 'gradle')
 init = os.path.join(root, 'tools/gradle/use-kc.init.gradle.kts')
