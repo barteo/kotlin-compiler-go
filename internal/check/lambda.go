@@ -565,11 +565,13 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 				if t == cyclicParamType && !w.recover && ok && len(c.errs) == errs0 {
 					c.errorf(p.P, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer a type for this parameter. Please specify it explicitly.")
 				}
-			case !w.recover && (ok || !count && !w.recv && w.ctx == 0 && i >= len(params)):
+			case !w.recover && (ok || !count && i >= len(params)):
 				// Also one past those expected: x and y of foo { x, y -> }
-				// for a () -> String, as kotlinc reports both. Not for a
-				// function type with a receiver or contexts, which a lambda may
-				// declare as its first parameters.
+				// for a () -> String, as kotlinc reports both, and past
+				// those after a receiver and contexts, which a lambda
+				// declares as its first parameters only where it may
+				// (see markRecvParam): x of takeLambda1 { x -> "x" } for a
+				// String.() -> String.
 				c.errorf(p.P, c.untypedParamName(x, w.known), "cannot infer a type for this parameter. Please specify it explicitly.")
 			}
 			p.Sym = &types.VarSym{Name: p.Name, Type: t, Kind: types.Param, Decl: p}

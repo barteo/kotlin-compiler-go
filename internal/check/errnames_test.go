@@ -73,6 +73,17 @@ fun t() {
 `, []string{"3:RETURN_TYPE_MISMATCH", "5:RETURN_TYPE_MISMATCH", "7:RETURN_TYPE_MISMATCH", "8:RETURN_TYPE_MISMATCH", "9:INITIALIZER_TYPE_MISMATCH", "10:RETURN_TYPE_MISMATCH",
 			"12:RETURN_TYPE_MISMATCH", "13:RETURN_TYPE_MISMATCH", "14:ASSIGNMENT_TYPE_MISMATCH",
 			"15:ARGUMENT_TYPE_MISMATCH", "15:CANNOT_INFER_VALUE_PARAMETER_TYPE", "15:RETURN_TYPE_MISMATCH", "16:ARGUMENT_TYPE_MISMATCH"}},
+		{"lambda parameters past a function type's receiver", `
+fun takeLambda1(f: String.() -> String) {}
+fun takeLambda2(f: String.(String) -> String) {}
+val x1: String.(String) -> String = { str, str2 -> "this" }
+val w4: String.() -> String = { x: String, y -> "" }
+fun t() {
+    takeLambda2 { str, str2 -> "this" }
+    takeLambda1 { x -> "x" }
+}
+`, []string{"5:CANNOT_INFER_VALUE_PARAMETER_TYPE", "5:INITIALIZER_TYPE_MISMATCH", "7:ARGUMENT_TYPE_MISMATCH", "7:CANNOT_INFER_VALUE_PARAMETER_TYPE",
+			"8:ARGUMENT_TYPE_MISMATCH", "8:CANNOT_INFER_VALUE_PARAMETER_TYPE"}},
 		{"supertype initialized in interface", `
 interface A
 open class C
