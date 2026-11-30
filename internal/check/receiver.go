@@ -1403,3 +1403,34 @@ func (c *Checker) topExtFuncVar(name string) bool {
 	}
 	return true
 }
+
+// headerFieldRead reports x, this.p in a class's header (the arguments of
+// its supertype's or its constructors' calls, its constructors' default
+// values), as kotlinc's UNINITIALIZED_VARIABLE if p is a property its body
+// declares with a backing field or a delegate: not a constructor's
+// property, an inherited one, one with only a getter, or a lateinit var.
+// this itself is reported as INSTANCE_ACCESS_BEFORE_SUPER_CALL.
+func (c *Checker) headerFieldRead(x *syntax.Member) {
+	th, ok := x.X.(*syntax.This)
+	k := c.staticCls
+	if !ok || c.cls != nil || k == nil || k.Object {
+		return
+	}
+	if name := k.DisplayName(); th.Label != "" && th.Label != name[strings.LastIndexByte(name, '.')+1:] {
+		return
+	}
+	cd, ok := k.Decl.(*syntax.ClassDecl)
+	if !ok {
+		return
+	}
+	for _, m := range cd.Members {
+		pd, ok := m.(*syntax.PropDecl)
+		if !ok || pd.Name != x.Name || pd.Recv != nil || pd.DelegateOf != nil || pd.Lateinit || pd.Abstract {
+			continue
+		}
+		if pd.Field != nil || pd.Init != nil || pd.BackingField != nil || pd.Getter == nil && pd.Setter == nil {
+			c.errorf(syntax.StartPos(x), "UNINITIALIZED_VARIABLE", "variable '%s' must be initialized", x.Name)
+		}
+		return
+	}
+}

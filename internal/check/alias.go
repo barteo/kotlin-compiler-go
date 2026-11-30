@@ -1,6 +1,7 @@
 package check
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -68,8 +69,11 @@ func (c *Checker) resolveAlias(a *types.AliasSym) {
 	}
 	a.Resolving = true
 	c.u.aliasStack = append(c.u.aliasStack, a)
-	savedParams, savedCls, savedChecks := c.tparams, c.lookupCls, c.noBoundChecks
-	c.tparams, c.lookupCls, c.noBoundChecks = a.TypeParams, a.Outer, true
+	savedParams, savedCls, savedChecks, savedNested := c.tparams, c.lookupCls, c.noBoundChecks, c.nestedAlias
+	c.tparams, c.lookupCls, c.noBoundChecks, c.nestedAlias = a.TypeParams, a.Outer, true, nil
+	if a.Outer != nil && !d.Inner {
+		c.nestedAlias = a
+	}
 	if d.Inner && a.Outer != nil {
 		// An inner typealias, an error, sees its class's type parameters,
 		// as in K2: typealias TSDA = C<T>.D in a C<T> (see
@@ -77,7 +81,7 @@ func (c *Checker) resolveAlias(a *types.AliasSym) {
 		c.tparams = slices.Concat(a.TypeParams, a.Outer.TypeParams)
 	}
 	t := c.resolveType(d.Type)
-	c.tparams, c.lookupCls, c.noBoundChecks = savedParams, savedCls, savedChecks
+	c.tparams, c.lookupCls, c.noBoundChecks, c.nestedAlias = savedParams, savedCls, savedChecks, savedNested
 	c.u.aliasStack = c.u.aliasStack[:len(c.u.aliasStack)-1]
 	a.Resolving = false
 	if !a.Resolved { // not already invalid as part of a cycle
@@ -124,6 +128,11 @@ func (c *Checker) lookupAlias(name string) *types.AliasSym {
 // for, with the reference's type arguments.
 func (c *Checker) expandAlias(a *types.AliasSym, ref *syntax.TypeRef) types.Type {
 	c.resolveAlias(a)
+	if a.Captures != "" {
+		// typealias B = Generic<A>, of a typealias A = Inner that
+		// captures: so does B's expansion.
+		c.aliasCaptures(a.Captures)
+	}
 	if ref.Args == nil && ref == c.bareRef && bareAlias(a) {
 		return c.bareType(a.Type.C, ref, c.bareSubject)
 	}
@@ -132,11 +141,7 @@ func (c *Checker) expandAlias(a *types.AliasSym, ref *syntax.TypeRef) types.Type
 		if ref.Args != nil {
 			p = ref.Args[0].P
 		}
-		if len(a.TypeParams) == 0 {
-			c.errorf(p, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "no type arguments expected for typealias %s", a.Name)
-		} else {
-			c.errorf(p, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for typealias %s%s", countArgs(len(a.TypeParams)), a.Name, types.TypeParamsString(a.TypeParams))
-		}
+		c.errorf(p, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s", aliasArgsMsg(a))
 		return types.InvalidType
 	}
 	args := make([]types.Arg, len(ref.Args))
@@ -709,4 +714,30 @@ func (c *Checker) inferredAliasBounds(x *syntax.Call) {
 			return
 		}
 	}
+}
+
+// aliasCaptures reports the nested typealias whose right side is being
+// resolved, if any, as capturing the outer classes' type parameters
+// params, as kotlinc's TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS:
+// typealias TA = Inner, of an inner class of a generic class, is
+// C<T>.Inner, with no T in scope. It reports whether there is one.
+func (c *Checker) aliasCaptures(params string) bool {
+	a := c.nestedAlias
+	if a == nil || c.lookupCls != a.Outer {
+		return false
+	}
+	if a.Captures == "" {
+		a.Captures = params
+		c.errorf(a.Decl.(*syntax.TypeAliasDecl).Type.P, "TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "type alias expansion captures outer type parameters: %s", params)
+	}
+	return true
+}
+
+// aliasArgsMsg is the message of the error of a reference to typealias a
+// with another number of type arguments than it has.
+func aliasArgsMsg(a *types.AliasSym) string {
+	if len(a.TypeParams) == 0 {
+		return "no type arguments expected for typealias " + a.Name
+	}
+	return fmt.Sprintf("%s expected for typealias %s%s", countArgs(len(a.TypeParams)), a.Name, types.TypeParamsString(a.TypeParams))
 }

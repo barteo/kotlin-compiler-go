@@ -3242,6 +3242,7 @@ func (c *Checker) member(x *syntax.Member) types.Type {
 	}
 	n := len(c.errs)
 	t := c.member1(x)
+	c.headerFieldRead(x)
 	if len(c.errs) > n {
 		if e := c.errs[n]; e.Name == "UNRESOLVED_REFERENCE" && e.Pos == x.P && strings.HasPrefix(e.Msg, "unresolved reference: ") {
 			if cls := c.classRef(x); cls != nil && !cls.Object {

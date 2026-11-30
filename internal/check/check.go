@@ -756,6 +756,10 @@ type state struct {
 	// but this isn't: in the arguments of its constructors' this(...) and
 	// super(...) calls.
 	staticCls *types.ClassSym
+	// nestedAlias is the typealias nested in a class whose right side is
+	// being resolved, which its class's type parameters aren't in scope
+	// of (see aliasCaptures).
+	nestedAlias *types.AliasSym
 	// ctorArgs is set while the arguments of an annotation's
 	// constructor call are checked: on the JVM, the object is already on
 	// the stack, uninitialized. It isn't set for those of this(...) and

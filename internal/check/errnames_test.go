@@ -796,6 +796,92 @@ var <T> c: Int
     set(v) {}
 `, []string{"2:INCORRECT_TYPE_PARAMETER_OF_PROPERTY", "8:NOTHING_TO_OVERRIDE", "8:CONFLICTING_OVERLOADS",
 			"8:INCORRECT_TYPE_PARAMETER_OF_PROPERTY", "10:INCORRECT_TYPE_PARAMETER_OF_PROPERTY"}},
+		{"this.p in a class header, of a property with a field", `
+open class B(x: Any?)
+class C1(val z: Int) : B(this.z)
+class C2 : B(this.g) { val g get() = 1 }
+class C3 : B(this.l) { lateinit var l: String }
+open class P(val w: Int) : B(1)
+class C4 : P(this.w)
+class C5 : B(this.y) { val y = 1 }
+class C6 : B(this.v) { var v: Int; init { v = 1 } }
+class C7 {
+    val p = 1
+    constructor(x: Int)
+    constructor() : this(this.p)
+    constructor(a: String, b: Int = this.p) : this(1)
+}
+class C8 : B(this.f()) { fun f() = 1 }
+class C9 : B(this@C9.y) { val y = 1 }
+class C10 : B(this.d) { val d by lazy { 1 } }
+`, []string{"3:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "4:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "5:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "7:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "8:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "9:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "13:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "14:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "16:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "17:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "18:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "8:UNINITIALIZED_VARIABLE", "9:UNINITIALIZED_VARIABLE", "13:UNINITIALIZED_VARIABLE", "14:UNINITIALIZED_VARIABLE", "17:UNINITIALIZED_VARIABLE", "18:UNINITIALIZED_VARIABLE"}},
+		{"nested typealias that captures outer type parameters", `
+class Generic<T> { inner class Inner }
+open class Owner<TO> {
+    inner class Inner
+    inner class InnerGeneric<TI>
+    typealias WrongInnerTA = Inner
+    typealias WrongInnerGenericTA<T> = InnerGeneric<T>
+    typealias A1 = Generic<Inner>
+    typealias A2 = Generic<WrongInnerTA>
+    typealias A3<L> = InnerGeneric<InnerGeneric<L>>
+    typealias Ok = Owner<Int>.Inner
+    typealias A4 = WrongInnerTA
+    fun f(x: WrongInnerTA) {}
+}
+class Two<A, B> {
+    inner class I
+    typealias T2 = I
+}
+`, []string{"6:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "7:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "8:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "9:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "10:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "12:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "17:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS"}},
+		{"misplaced type arguments on a callable reference's left side, counted", `
+class Z<T> { fun foo() {} }
+class Outer<T> {
+    class Middle<B, A> { inner class Inner<C> { fun foo() {} } }
+    inner class In<U> {
+        typealias Base = String
+        typealias WithParam<L> = Z<L>
+    }
+}
+fun f() {
+    Outer<Any>.Middle<String, Int>.Inner<Char>::foo
+    Outer.Middle<String, Int>.Inner<Char>::foo
+    Outer<Int>.In<String>.Base::length
+    Outer<Int>.In.WithParam<String>::foo
+    Outer.In<String>.WithParam::foo
+    Outer.In.WithParam<String>::foo
+}
+`, []string{"11:TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED", "11:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "13:TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED", "13:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "14:TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED", "14:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "15:TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED"}},
+		{"annotations on a local variable's type parameters", `
+annotation class A1
+annotation class A2(val some: Int = 12)
+fun f() {
+    val <@A1 @A2("x") T> local = 12
+}
+`, []string{"5:LOCAL_VARIABLE_WITH_TYPE_PARAMETERS", "5:WRONG_ANNOTATION_TARGET", "5:WRONG_ANNOTATION_TARGET", "5:ARGUMENT_TYPE_MISMATCH"}},
+		{"arrays of annotation arguments that aren't constant", `
+@Repeatable
+annotation class Ann(vararg val i: Int)
+annotation class L(vararg val value: Long)
+annotation class AnnAnn(vararg val a: Ann)
+annotation class Arr(val a: Array<Ann>)
+var i = 1
+const val k = 1
+fun nl(): Long = 1
+val iAnn = Ann(1)
+@Ann(*intArrayOf(i))
+@Ann(*intArrayOf(k), *intArrayOf(i, k))
+@Ann(*intArrayOf(k))
+class T1
+@L(value = [nl()])
+@AnnAnn(*arrayOf(iAnn))
+@Arr(arrayOf(iAnn))
+class T2
+@Arr([iAnn])
+@AnnAnn(*[iAnn])
+@Ann(*[i])
+class T3
+`, []string{"11:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "11:ANNOTATION_ARGUMENT_MUST_BE_CONST", "12:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "12:ANNOTATION_ARGUMENT_MUST_BE_CONST", "15:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "15:ANNOTATION_ARGUMENT_MUST_BE_CONST", "16:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "16:ANNOTATION_ARGUMENT_MUST_BE_CONST", "17:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "17:ANNOTATION_ARGUMENT_MUST_BE_CONST", "19:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "19:ANNOTATION_ARGUMENT_MUST_BE_CONST", "20:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "20:ANNOTATION_ARGUMENT_MUST_BE_CONST", "21:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "21:ANNOTATION_ARGUMENT_MUST_BE_CONST"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)
