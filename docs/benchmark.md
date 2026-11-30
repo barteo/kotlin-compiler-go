@@ -65,17 +65,6 @@ does. Incremental compilation and tests are left out.
 A Linux x86_64 cloud machine (4 CPUs, 15 GB), JDK 21, hyperfine 2.0.0,
 with the commands above, on 30 November 2026, with `kc` at `3ba9f97`.
 
-Wall time of the compilers alone, as the scripts time them: `kc` as a
-process per run (per module for Ktor), with hyperfine, and `kotlinc`
-cold, a new JVM per run, and warm, compiling again and again in one JVM:
-
-| Input | Files | Lines | `kc -j 1` | `kc -j 4` | `kotlinc` cold | `kotlinc` warm | Warm `kotlinc` / `kc -j 1` |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Generated | 500 | 202k | 6.42 s | 4.55 s | 113.0 s | 70.3 s | 10.9x |
-| kotlinpoet | 39 | 8.7k | 331 ms | 228 ms | 17.0 s | 3.55 s | 10.7x |
-| kotlinx-coroutines-core | 169 | 34k | 633 ms | 572 ms | 27.7 s | 6.41 s | 10.1x |
-| Ktor, 3 modules | 236 | 24k | 800 ms | 686 ms | 46.7 s | 6.37 s | 8.0x |
-
 In Gradle 8.14.3, with the Kotlin Gradle plugin 2.4.21: the compile
 tasks, rebuilt in one warm daemon, with `kotlinc` in the warm Kotlin
 daemon and with `kc` through the init script, as a process per task
@@ -117,13 +106,6 @@ Peak memory (resident set size), `kc` as a process:
   `bench/gradle.py` and gave it 4 GB. Warm `kotlinc`'s memory and the
   servers' aren't measured; a server compiling Ktor's three modules
   holds about 200 MB.
-- The last run, at `209c907`, was an hour earlier on the same instance
-  of the machine, and `kc` hasn't changed since. Warm `kotlinc` took 26%
-  more time in this one on Ktor, 11% more on kotlinpoet, 7% more on
-  coroutines and 2% less on the generated project; a process of
-  `kc -j 1` from 3% less (coroutines) to 17% more (kotlinpoet).
-- Warm `kotlinc` doesn't settle at 500 files on this machine: its four
-  runs took 110, 90, 70 and 68 s. The generated row is the least certain.
 - Times vary by 10–20% between sessions, for both compilers, and more
   on a busy cloud machine. To measure a change to `kc`, time both builds
   in one session.
