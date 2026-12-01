@@ -21,8 +21,6 @@ javaLambdas # compile: ../../testdata/run/javaLambdas.kt:52:19: unresolved refer
 javaLambdas/stdlib # compile: ../../testdata/run/javaLambdas.kt:52:19: unresolved reference: stream
 javaSettersWithResult # compile: ../../testdata/run/javaSettersWithResult.kt:1:1: unresolved import: java.nio.file.attribute.FileTime
 javaSettersWithResult/stdlib # compile: ../../testdata/run/javaSettersWithResult.kt:1:1: unresolved import: java.nio.file.attribute.FileTime
-javaStatics # exit code 1
-javaStatics/stdlib # exit code 1
 localExternal # compile: ../../testdata/run/localExternal.kt:59:34: unresolved reference: declaredMethods
 localExternal/stdlib # compile: ../../testdata/run/localExternal.kt:59:34: unresolved reference: declaredMethods
 nullChecks # compile: ../../testdata/run/nullChecks.kt:32:29: unresolved reference: getMethod
