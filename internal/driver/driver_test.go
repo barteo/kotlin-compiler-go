@@ -2815,7 +2815,7 @@ func TestJavaNullabilityWarnings(t *testing.T) {
 			}
 			got := map[string]bool{}
 			for _, w := range ws {
-				if strings.HasSuffix(w.Name, "_BASED_ON_JAVA_ANNOTATIONS") || strings.HasPrefix(w.Name, "UNNECESSARY_") {
+				if strings.HasSuffix(w.Name, "_BASED_ON_JAVA_ANNOTATIONS") || strings.HasPrefix(w.Name, "UNNECESSARY_") || w.Name == "WRONG_TYPE_FOR_JAVA_OVERRIDE" {
 					got[fmt.Sprintf("%s:%d:%s", filepath.Base(w.File), w.Pos.Line, w.Name)] = true
 				}
 			}

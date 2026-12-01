@@ -388,8 +388,8 @@ Kotlin 2.4.21's tests on `kc`:
 them (96.1%) under the names `kotlinc` gives them (the rest is the
 backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 3,749 of
-the 3,822 expected warnings (98.1%), with 15 warnings on lines that expect
+and 3,756 of
+the 3,822 expected warnings (98.3%), with 15 warnings on lines that expect
 none: 3 `DEPRECATION`s of JDK members that the harness's JDK 21 has
 deprecated or added, where the tests expect an older JDK; 9
 `UNUSED_VARIABLE`s in the two tests that use `CHECK_TYPE`, whose markup

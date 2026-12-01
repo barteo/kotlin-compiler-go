@@ -262,9 +262,9 @@ At each step, the feature that unblocks the most tests given the ones before it.
 
 ## Warnings
 
-Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 3749 of the 3822 warnings the tests expect (98.1%) on their lines, and 15 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
+Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 3756 of the 3822 warnings the tests expect (98.3%) on their lines, and 15 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
 
-Of the 129 warnings kc reports, 96 are on every line the tests expect them and nowhere else; the table lists the other 33.
+Of the 130 warnings kc reports, 97 are on every line the tests expect them and nowhere else; the table lists the other 33.
 
 | Warning kc reports | Expected | On their lines | Elsewhere |
 |:---|---:|---:|---:|
@@ -306,7 +306,6 @@ The warnings the tests expect that kc doesn't report, as a backlog.
 
 | Warning | Count |
 |:---|---:|
-| `WRONG_TYPE_FOR_JAVA_OVERRIDE` | 7 |
 | `MISSING_DEPENDENCY_SUPERCLASS_WARNING` | 3 |
 | `REDUNDANT_RETURN` | 2 |
 | `CANNOT_CHANGE_ACCESS_PRIVILEGE_WARNING` | 1 |

@@ -24,7 +24,6 @@ own tests.
     `UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_BASED_ON_JAVA_ANNOTATIONS`,
     `TYPE_MISMATCH_WHEN_FLEXIBILITY_CHANGES`,
     `EXPANSIVE_INHERITANCE_IN_JAVA`, `FINITE_BOUNDS_VIOLATION_IN_JAVA`,
-    `WRONG_TYPE_FOR_JAVA_OVERRIDE`,
     `SYNTHETIC_PROPERTY_WITHOUT_JAVA_ORIGIN`,
     `SYNCHRONIZED_BLOCK_ON_JAVA_VALUE_BASED_CLASS` and
     `IDENTITY_SENSITIVE_OPERATIONS_WITH_VALUE_TYPE`.
@@ -151,8 +150,12 @@ own tests.
     warn-level nullability a Java method inherits from those it
     overrides isn't read, though the nullability their annotations give
     its result is, as in `kotlinc`, over its class's own warn-level
-    default. `kc` has no `-Xjsr305` or `-Xnullability-annotations` options
-    to change the report levels.
+    default. `WRONG_TYPE_FOR_JAVA_OVERRIDE` is reported of a Kotlin
+    override of such a method, by the top of its result's and
+    parameters' types: written as nullable or a type parameter that may
+    be where the method's is not null, or, for a parameter it makes
+    nullable, as one that can't be. `kc` has no `-Xjsr305` or
+    `-Xnullability-annotations` options to change the report levels.
   - Type checks and casts, such as `USELESS_IS_CHECK`,
     `IMPOSSIBLE_IS_CHECK_WARNING`, `USELESS_CAST` and
     `CAST_NEVER_SUCCEEDS`, are judged as `kotlinc` judges them, by the
