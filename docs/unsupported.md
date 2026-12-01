@@ -16,8 +16,7 @@ own tests.
   silences a warning by its name, or all of them with `"warnings"`.
   These warnings of `kotlinc` 2.4.21 aren't reported:
   - Those of Java's nullability and type annotations and Java
-    declarations: `TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS`,
-    `RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS`,
+    declarations (but see below):
     `RECEIVER_MUTABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS`,
     `NULLABILITY_MISMATCH_BASED_ON_EXPLICIT_TYPE_ARGUMENTS_FOR_JAVA`,
     `UNEXHAUSTIVE_WHEN_BASED_ON_JAVA_ANNOTATIONS`,
@@ -124,7 +123,34 @@ own tests.
   These are reported only in part:
   - The null checks, such as `UNNECESSARY_SAFE_CALL`,
     `SENSELESS_COMPARISON` and `USELESS_ELVIS`, never of a platform
-    type, a type parameter or a type `kc` couldn't resolve.
+    type, a type parameter or a type `kc` couldn't resolve, but
+    `UNNECESSARY_SAFE_CALL` and `UNNECESSARY_NOT_NULL_ASSERTION` of a
+    value that Java annotations that only warn say isn't null (see
+    the next item).
+  - `TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` and
+    `RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS`, of the
+    nullability that the Java annotations `kotlinc` only warns by
+    under its default report levels give Java declarations: JSR-305's
+    nicknames of `@Nonnull` (`@TypeQualifierNickname`, as Spring's
+    `@Nullable`), its defaults (`@TypeQualifierDefault`, as
+    `@ParametersAreNonnullByDefault` or Spring's `@NonNullApi` and
+    `@NonNullFields`) on methods, classes, outer classes and packages
+    (`package-info`), androidx's `RecentlyNonNull` and
+    `RecentlyNullable`, and Vert.x's `@Nullable`. The receiver warning
+    is reported of an explicit receiver of a member, of an extension on
+    a type that isn't nullable, of an operator or a `for` loop; the
+    mismatch of an argument, an assigned value, a condition, a thrown
+    value, and the value of a declaration of a type that isn't
+    nullable. The values judged are calls of Java methods, reads of
+    Java fields, and `val`s and the file's properties initialized with
+    them without a declared type; not implicit receivers (in `with`,
+    context arguments), destructuring, delegates, a generic callee's
+    parameter of a type parameter, or a value `kc` smart casts. A Java
+    method that overrides another keeps such nullability only where the
+    methods it overrides have the same, as `kotlinc` merges theirs; the
+    nullability a Java method inherits from those it overrides isn't
+    read. `kc` has no `-Xjsr305` or `-Xnullability-annotations` options
+    to change the report levels.
   - Type checks and casts, such as `USELESS_IS_CHECK`,
     `IMPOSSIBLE_IS_CHECK_WARNING`, `USELESS_CAST` and
     `CAST_NEVER_SUCCEEDS`, are judged as `kotlinc` judges them, by the

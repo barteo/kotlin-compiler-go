@@ -384,6 +384,10 @@ type Checker struct {
 	// class that is a Kotlin one, java.lang.Integer of
 	// java.lang.Integer::class.java: the Kotlin class's name.
 	platformArgs map[any]string
+	// warnVars are the vals and the file's properties without declared
+	// types whose initializers are nullable or not null by Java
+	// annotations kotlinc only warns by: see noteWarnVar.
+	warnVars map[*types.VarSym]types.WarnNull
 	// emptyInters are the calls with a type argument they infer that is
 	// an intersection that is or may be empty: see
 	// noteEmptyIntersection.

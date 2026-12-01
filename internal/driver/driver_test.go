@@ -2754,3 +2754,97 @@ func coroutineShapes(t *testing.T, dir string) map[string]bool {
 func kotlinxCoroutines(lib string) string {
 	return filepath.Join(filepath.Dir(lib), "kotlinx-coroutines-core-jvm.jar")
 }
+
+// warningComment marks a line of TestJavaNullabilityWarnings's Kotlin
+// sources with the warning expected on it.
+var warningComment = regexp.MustCompile(`// WARNING ([A-Z_]+)$`)
+
+// TestJavaNullabilityWarnings checks the warnings of the nullability that
+// Java annotations kotlinc only warns by give Java declarations (JSR-305's
+// nicknames and defaults, androidx's RecentlyNonNull, ...): each
+// testdata/javawarnings/X/ is compiled with its Java sources and
+// jsr305/'s, the stubs of JSR-305's annotations, and then against them
+// compiled by javac, with the "// WARNING NAME" comments of its Kotlin
+// sources giving the warnings of the nullability annotations expected on
+// their lines, and no errors.
+func TestJavaNullabilityWarnings(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	base := "../../testdata/javawarnings"
+	dirs, _ := filepath.Glob(filepath.Join(base, "*"))
+	var stubs []string
+	filepath.WalkDir(filepath.Join(base, "jsr305"), func(p string, d fs.DirEntry, err error) error {
+		if err == nil && strings.HasSuffix(p, ".java") {
+			stubs = append(stubs, p)
+		}
+		return nil
+	})
+	for _, dir := range dirs {
+		if filepath.Base(dir) == "jsr305" {
+			continue
+		}
+		var kts, javas []string
+		filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+			switch {
+			case err != nil:
+			case strings.HasSuffix(p, ".kt"):
+				kts = append(kts, p)
+			case strings.HasSuffix(p, ".java"):
+				javas = append(javas, p)
+			}
+			return nil
+		})
+		want := map[string]bool{}
+		for _, kt := range kts {
+			b, err := os.ReadFile(kt)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i, line := range strings.Split(string(b), "\n") {
+				if m := warningComment.FindStringSubmatch(line); m != nil {
+					want[fmt.Sprintf("%s:%d:%s", filepath.Base(kt), i+1, m[1])] = true
+				}
+			}
+		}
+		check := func(t *testing.T, srcs, cp []string) {
+			ws, err := CompileWarnings(srcs, Options{OutDir: t.TempDir(), Jobs: 1, JavaTypes: true, ClassPath: cp})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := map[string]bool{}
+			for _, w := range ws {
+				if strings.HasSuffix(w.Name, "_BASED_ON_JAVA_ANNOTATIONS") || strings.HasPrefix(w.Name, "UNNECESSARY_") {
+					got[fmt.Sprintf("%s:%d:%s", filepath.Base(w.File), w.Pos.Line, w.Name)] = true
+				}
+			}
+			for _, k := range slices.Sorted(maps.Keys(want)) {
+				if !got[k] {
+					t.Errorf("missing warning %s", k)
+				}
+			}
+			for _, k := range slices.Sorted(maps.Keys(got)) {
+				if !want[k] {
+					t.Errorf("unexpected warning %s", k)
+				}
+			}
+		}
+		t.Run(filepath.Base(dir), func(t *testing.T) {
+			t.Run("sources", func(t *testing.T) {
+				check(t, slices.Concat(kts, javas, stubs), []string{lib})
+			})
+			t.Run("classes", func(t *testing.T) {
+				javac, err := exec.LookPath("javac")
+				if err != nil {
+					t.Skip("javac not found on PATH")
+				}
+				out := t.TempDir()
+				if b, err := exec.Command(javac, append([]string{"-nowarn", "-d", out}, slices.Concat(javas, stubs)...)...).CombinedOutput(); err != nil {
+					t.Fatalf("javac: %v\n%s", err, b)
+				}
+				check(t, kts, []string{lib, out})
+			})
+		})
+	}
+}

@@ -16,6 +16,9 @@ type File struct {
 	Package string // dotted; "" for the default package
 	Imports []Import
 	Classes []*Class // top-level
+	// PackageAnnotations are the annotations of the package declaration,
+	// which a package-info.java has.
+	PackageAnnotations []*Annotation
 }
 
 // Import is an import declaration.
@@ -254,6 +257,7 @@ func (p *parser) compilationUnit() {
 	if p.isWord("package") {
 		p.next()
 		p.file.Package = p.qualified()
+		p.file.PackageAnnotations = mods.Annotations
 		// As Kotlin's Java parser, a missing ; after the package
 		// declaration is no error: kotlinc's EnumEntryVsStaticAmbiguity4.
 		p.accept(";")

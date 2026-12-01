@@ -216,6 +216,9 @@ func main() {
 		if _, err := writeMinimalStdlib(*stdlib, comp.minimalStdlib); err != nil {
 			log.Fatal(err)
 		}
+		if err := comp.buildForeign(*kotlin, *work); err != nil {
+			log.Fatal(err)
+		}
 		if rs, report, err = runDiagnostics(c, tests, *tag); err != nil {
 			log.Fatal(err)
 		}

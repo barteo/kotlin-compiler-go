@@ -52,8 +52,51 @@ func NewSet(files []*File) *Set {
 		for _, c := range f.Classes {
 			add(prefix, c)
 		}
+		if len(f.PackageAnnotations) > 0 {
+			// The package's annotations, as javac writes them: a
+			// synthetic interface package-info, which Kotlin code can't
+			// name. The checker reads JSR-305's defaults of the package
+			// from it, as Spring's @NonNullApi.
+			add(prefix, &Class{Name: packageInfo, Kind: KindInterface, Modifiers: Modifiers{Annotations: f.PackageAnnotations}, file: f})
+		}
 	}
 	return s
+}
+
+// packageInfo is the name of the class that holds a package's
+// annotations.
+const packageInfo = "package-info"
+
+// classAnnotations records in info the descriptors of a class's
+// annotations as, as a class file's Visible has them: those that resolve,
+// but the annotations of annotation classes that Info records otherwise.
+// It records what JSR-305's meta-annotations make an annotation class:
+// its own @Nonnull's when element and its @TypeQualifierDefault's element
+// types (see classfile.Info.NonnullWhen).
+func (r *resolver) classAnnotations(info *classfile.Info, as []*Annotation) {
+	for _, a := range as {
+		ds := r.annotations([]*Annotation{a})
+		if len(ds) == 0 {
+			continue
+		}
+		switch d := ds[0].Type; d {
+		case "Ljava/lang/annotation/Retention;", "Ljava/lang/annotation/Target;", "Ljava/lang/annotation/Repeatable;",
+			"Lkotlin/annotation/Target;", "Lkotlin/Metadata;":
+		case classfile.JSR305Nonnull:
+			info.Visible = append(info.Visible, d)
+			info.NonnullWhen = r.nonnullWhen([]*Annotation{a})
+		case "Ljavax/annotation/meta/TypeQualifierDefault;":
+			info.Visible = append(info.Visible, d)
+			info.QualifierDefault = []string{}
+			for _, arg := range a.Args {
+				if arg != "ElementType" && arg != "value" && strings.ToUpper(arg) == arg {
+					info.QualifierDefault = append(info.QualifierDefault, arg)
+				}
+			}
+		default:
+			info.Visible = append(info.Visible, d)
+		}
+	}
 }
 
 // Names returns the internal names of the classes, sorted.
@@ -148,6 +191,24 @@ func (r *resolver) annotationNames(as []*Annotation) []string {
 			}
 		}
 		out = append(out, "L"+name+";")
+	}
+	return out
+}
+
+// withOthers returns out, a field's or a parameter's nullability
+// annotations, with the descriptors of its other annotations as, as its
+// class file lists them all: one may be a nickname of JSR-305's
+// qualifier, such as @MyNonnull, which the checker resolves.
+func (r *resolver) withOthers(out []string, as []*Annotation) []string {
+	for _, a := range as {
+		if nullabilityNames[a.Name[strings.LastIndexByte(a.Name, '.')+1:]] {
+			continue // nullability's
+		}
+		for _, c := range r.annotations([]*Annotation{a}) {
+			if !slices.Contains(out, c.Type) {
+				out = append(out, c.Type)
+			}
+		}
 	}
 	return out
 }
@@ -652,6 +713,7 @@ func (s *Set) Info(name string) (*classfile.Info, error) {
 		info.Sig = b.String()
 	}
 	info.BoundAnnotations = r.boundAnnotations(c.TypeParams)
+	r.classAnnotations(info, c.Annotations)
 
 	for _, a := range c.Annotations {
 		switch a.Name {
@@ -734,7 +796,7 @@ func (s *Set) Info(name string) (*classfile.Info, error) {
 			access |= classfile.AccPublic | classfile.AccStatic | classfile.AccFinal
 		}
 		fieldMarked := r.nullMarked(nil)
-		m := classfile.Member{Access: access, Name: f.Name, Desc: r.desc(f.Type), Annotations: r.markNonNull(fieldMarked, f.Type, r.nullability(f.Annotations)), When: r.nonnullWhen(f.Annotations), Deprecated: r.deprecation(f.Annotations, f.DocDeprecated)}
+		m := classfile.Member{Access: access, Name: f.Name, Desc: r.desc(f.Type), Annotations: r.withOthers(r.markNonNull(fieldMarked, f.Type, r.nullability(f.Annotations)), f.Annotations), When: r.nonnullWhen(f.Annotations), Deprecated: r.deprecation(f.Annotations, f.DocDeprecated)}
 		if r.generic(f.Type) {
 			m.Sig = r.sig(f.Type)
 		}
@@ -807,7 +869,7 @@ func (s *Set) Info(name string) (*classfile.Info, error) {
 			mm.Default = &classfile.ElementValue{}
 		}
 		for i, p := range m.Params {
-			if as := mr.markNonNull(marked, p.Type, mr.nullability(p.Annotations)); as != nil {
+			if as := mr.withOthers(mr.markNonNull(marked, p.Type, mr.nullability(p.Annotations)), p.Annotations); as != nil {
 				if mm.ParamAnnotations == nil {
 					mm.ParamAnnotations = make([][]string, len(m.Params))
 				}
