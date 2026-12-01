@@ -128,6 +128,9 @@ func (vm *VM) define(name string) (*Class, error) {
 	if name[0] == '[' {
 		return vm.arrayClass(name)
 	}
+	if c, err := vm.defineGo(name); c != nil || err != nil {
+		return c, err
+	}
 	data, err := vm.classBytes(name)
 	if err != nil {
 		return nil, &errNoClass{name}

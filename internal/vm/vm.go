@@ -41,6 +41,11 @@ type VM struct {
 	runtime *Object // the java.lang.Runtime
 
 	boxOnce  sync.Once
+
+	modOnce      sync.Once
+	modSlot      int
+	abstractList *Class
+
 	boxClass map[byte]*Class
 	boxCache map[byte][]*Object
 
