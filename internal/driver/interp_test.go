@@ -156,7 +156,7 @@ func readSkipList(t *testing.T) map[string]string {
 
 // interpProgram compiles and runs a test program in the VM. It returns
 // why it failed, or "", and what the runtime library lacked.
-func interpProgram(f, lib string, withLib bool) (reason string, missing []string) {
+func interpProgram(f, lib string, withLib bool, jars ...string) (reason string, missing []string) {
 	want, err := os.ReadFile(strings.TrimSuffix(f, ".kt") + ".out")
 	if err != nil {
 		return "missing .out", nil
@@ -172,6 +172,7 @@ func interpProgram(f, lib string, withLib bool) (reason string, missing []string
 			opts.ClassPath = append(opts.ClassPath, kotlinxCoroutines(lib))
 		}
 	}
+	opts.ClassPath = append(opts.ClassPath, jars...)
 	srcs, main := []string{f}, f
 	if !strings.HasSuffix(f, ".kt") {
 		var err error
@@ -268,4 +269,49 @@ func facadeOf(path string) string {
 		return ""
 	}
 	return f.Facade
+}
+
+// TestInterpJars runs the programs of testdata/interp_jars, which use
+// Java and Kotlin libraries, in the VM: kc run with the libraries' jars
+// on its class path. A program's first line names the jars it needs
+// ("// JARS: a.jar b.jar"), which the test looks for in the directories
+// KC_TEST_JARS lists and in the standard library's directory; it skips
+// a program whose jars it doesn't find.
+func TestInterpJars(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("no kotlin-stdlib")
+	}
+	dirs := append(filepath.SplitList(os.Getenv("KC_TEST_JARS")), filepath.Dir(lib))
+	files, _ := filepath.Glob("../../testdata/interp_jars/*.kt")
+	for _, f := range files {
+		t.Run(strings.TrimSuffix(filepath.Base(f), ".kt"), func(t *testing.T) {
+			t.Parallel()
+			src, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			names, ok := strings.CutPrefix(firstLine(string(src)), "// JARS:")
+			if !ok {
+				t.Fatalf("%s: no // JARS: line", f)
+			}
+			var jars []string
+			for _, n := range strings.Fields(names) {
+				found := ""
+				for _, d := range dirs {
+					if _, err := os.Stat(filepath.Join(d, n)); err == nil {
+						found = filepath.Join(d, n)
+						break
+					}
+				}
+				if found == "" {
+					t.Skipf("%s not found in KC_TEST_JARS", n)
+				}
+				jars = append(jars, found)
+			}
+			if reason, _ := interpProgram(f, lib, true, jars...); reason != "" {
+				t.Error(reason)
+			}
+		})
+	}
 }

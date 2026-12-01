@@ -1,6 +1,7 @@
 package vm
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -121,6 +122,10 @@ func translateRegex(src string, flags int32) (string, string) {
 				} else if i < len(src) {
 					name = src[i : i+1]
 					i++
+				}
+				if blk, ok := blockOf(name); ok {
+					writeClass(&b, fmt.Sprintf(`\x{%x}-\x{%x}`, blk.lo, blk.hi), e == 'P', inClass > 0)
+					continue
 				}
 				name = strings.TrimPrefix(name, "Is")
 				if body, ok := posixClasses[name]; ok {

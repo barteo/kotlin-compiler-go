@@ -207,6 +207,10 @@ java/util/ServiceLoader
 java/util/ServiceConfigurationError
 java/util/WeakHashMap
 java/util/EnumMap
+java/util/Vector
+java/util/Stack
+java/util/EmptyStackException
+java/util/BitSet
 java/io/ByteArrayInputStream
 java/io/FilterInputStream
 java/io/DataInput

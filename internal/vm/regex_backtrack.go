@@ -634,6 +634,9 @@ func unicodeClass(name string) func(r rune) bool {
 	if f, ok := posix[name]; ok {
 		return f
 	}
+	if b, ok := blockOf(name); ok {
+		return func(r rune) bool { return r >= b.lo && r <= b.hi }
+	}
 	n := name
 	for _, prefix := range []string{"Is", "general_category=", "gc=", "script=", "sc=", "In", "block=", "blk="} {
 		if t, ok := strings.CutPrefix(n, prefix); ok && t != "" {
