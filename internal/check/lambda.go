@@ -810,6 +810,13 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 		}
 	}
 	if !unit && !(w.check && w.ret.K != types.Invalid) {
+		if tail := c.tailSink; tail != nil && len(lr.types) > 0 && bt.HasVars() && tail.owns(bt) {
+			// Not with the variables of the call the lambda ends with,
+			// unfixed, which would join as Any?: as K2 has it, they are
+			// fixed with the lambda's result type, the common supertype of
+			// its results: Int of run { if (b) return@run 0; id(1) }.
+			bt = c.tailResult(tail, bt, lr.types)
+		}
 		for _, t := range lr.types {
 			j, ok := c.join(bt, t)
 			if !ok {
@@ -4428,12 +4435,13 @@ func anonRecvParam(x *syntax.Lambda, w lambdaWant) bool {
 
 // tailBelowReturns constrains bt, the type of the call a lambda ends with,
 // of system tail, to be below the common supertype of the lambda's other
-// results, ts, if they are all known and that holds.
-func (c *Checker) tailBelowReturns(tail *system, bt types.Type, ts []types.Type) {
+// results, ts, if they are all known and that holds, and returns that
+// supertype if so.
+func (c *Checker) tailBelowReturns(tail *system, bt types.Type, ts []types.Type) (types.Type, bool) {
 	want := types.InvalidType
 	for _, t := range ts {
 		if t.K == types.Invalid || t.HasVars() {
-			return
+			return want, false
 		}
 		if t.K == types.Nothing {
 			continue
@@ -4443,16 +4451,46 @@ func (c *Checker) tailBelowReturns(tail *system, bt types.Type, ts []types.Type)
 		} else if j, ok := c.join(want, t); ok {
 			want = j
 		} else {
-			return
+			return types.InvalidType, false
 		}
 	}
 	if want.K == types.Invalid {
-		return
+		return want, false
 	}
 	trial := tail.clone()
 	if trial.sub(bt, want); trial.ok {
 		*tail = *trial
+		return want, true
 	}
+	return types.InvalidType, false
+}
+
+// tailResult returns the type to join the lambda's other results, ts, with
+// in place of bt, the type of the call the lambda ends with, of system
+// tail, which still has its variables: the common supertype of ts, if bt
+// can be below it, as Pair<Int, Int> of run { if (b) return@run 0 to 0;
+// 1 to 2 }; else bt as the call infers it on its own, as String of
+// run { if (b) return@run 1; id("a") }, which joins with Int as K2's
+// common supertype does. Else bt.
+func (c *Checker) tailResult(tail *system, bt types.Type, ts []types.Type) types.Type {
+	below := tail.clone()
+	if want, ok := c.tailBelowReturns(below, bt, ts); ok {
+		// That the system is still consistent isn't enough: the literal's
+		// Int that A of id(1) is above may only be fixed later, after
+		// return@run null bounds it by Nothing?.
+		trial := below.clone()
+		trial.complete()
+		if trial.ok && len(trial.errs) == 0 && trial.proper(bt) && c.subtype(trial.apply(bt), want) {
+			*tail = *below
+			return want
+		}
+	}
+	if !tail.selfInferable(bt) {
+		return bt
+	}
+	trial := tail.clone()
+	trial.complete()
+	return trial.apply(bt)
 }
 
 // freeStubRun returns the builder's run that s, a pending branch's call's

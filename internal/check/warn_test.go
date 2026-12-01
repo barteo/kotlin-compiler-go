@@ -843,6 +843,13 @@ func TestWarningsExprBodyReturn(t *testing.T) {
 	checkReference(t, "testdata/exprret.kt", Options{Warnings: true})
 }
 
+// TestTailCallBelowReturns checks lambdas with labelled returns that end
+// with a generic call against testdata/tailreturns.kt, of which kotlinc
+// reports nothing (#330).
+func TestTailCallBelowReturns(t *testing.T) {
+	checkReference(t, "testdata/tailreturns.kt", Options{Warnings: true})
+}
+
 // TestWarningsContextualShadowing checks CONTEXTUAL_OVERLOAD_SHADOWED
 // against kotlinc's warnings of testdata/ctxshadow.kt.
 func TestWarningsContextualShadowing(t *testing.T) {
