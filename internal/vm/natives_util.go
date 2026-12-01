@@ -368,22 +368,6 @@ func init() {
 			return Ref(o), nil
 		}),
 		"getResourceAsStream(Ljava/lang/String;)Ljava/io/InputStream;", nat(func(t *Thread, a []Value) (Value, *Object) { return void, nil }),
-		"getAnnotation(Ljava/lang/Class;)Ljava/lang/annotation/Annotation;", nat(func(t *Thread, a []Value) (Value, *Object) {
-			t.vm.missing("reflection: Class.getAnnotation")
-			return void, nil
-		}),
-		"isAnnotationPresent(Ljava/lang/Class;)Z", nat(func(t *Thread, a []Value) (Value, *Object) {
-			t.vm.missing("reflection: Class.isAnnotationPresent")
-			return Bool(false), nil
-		}),
-		"getAnnotations()[Ljava/lang/annotation/Annotation;", nat(func(t *Thread, a []Value) (Value, *Object) {
-			t.vm.missing("reflection: Class.getAnnotations")
-			return Ref(t.vm.NewObjectArray("java/lang/annotation/Annotation", nil)), nil
-		}),
-		"getDeclaredAnnotations()[Ljava/lang/annotation/Annotation;", nat(func(t *Thread, a []Value) (Value, *Object) {
-			t.vm.missing("reflection: Class.getDeclaredAnnotations")
-			return Ref(t.vm.NewObjectArray("java/lang/annotation/Annotation", nil)), nil
-		}),
 	)
 	clinits["java/lang/Class"] = func(t *Thread, c *Class) *Object { return nil }
 

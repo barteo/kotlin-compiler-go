@@ -70,6 +70,9 @@ type VM struct {
 	poolNumber atomic.Int64 // Executors.defaultThreadFactory's
 	asyncPool  *Object      // CompletableFuture's default executor
 	asyncOnce  sync.Once
+
+	reflMu sync.Mutex
+	refl   map[*Class]*cf.Reflect
 }
 
 // Config configures a VM.

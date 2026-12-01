@@ -1,6 +1,7 @@
 package vm
 
 import (
+	"strings"
 	"fmt"
 	"sync/atomic"
 
@@ -83,7 +84,29 @@ func (m *Method) prepare() error {
 type errNoNative struct{ m *Method }
 
 func (e *errNoNative) Error() string {
-	return "kc run has no native " + e.m.Class.Name + "." + e.m.Name + e.m.Desc
+	m := e.m
+	if _, ok := m.Class.vm.base[m.Class.Name]; ok || m.Class.isGo() {
+		return "kc run has no native " + m.Class.Name + "." + m.Name + m.Desc
+	}
+	// HotSpot's message, for a program's native methods.
+	ps := paramTypes(m.Desc)
+	names := make([]string, len(ps))
+	for i, p := range ps {
+		names[i] = javaTypeName(p)
+	}
+	ret := m.Desc[strings.IndexByte(m.Desc, ')')+1:]
+	return "'" + javaTypeName(ret) + " " + m.Class.JavaName() + "." + m.Name + "(" + strings.Join(names, ", ") + ")'"
+}
+
+// javaTypeName is a descriptor's type as Java source names it.
+func javaTypeName(d string) string {
+	switch d[0] {
+	case '[':
+		return javaTypeName(d[1:]) + "[]"
+	case 'L':
+		return strings.ReplaceAll(d[1:len(d)-1], "/", ".")
+	}
+	return map[byte]string{'Z': "boolean", 'B': "byte", 'C': "char", 'S': "short", 'I': "int", 'J': "long", 'F': "float", 'D': "double", 'V': "void"}[d[0]]
 }
 
 type errAbstract struct{ m *Method }
