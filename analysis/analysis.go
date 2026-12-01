@@ -500,32 +500,39 @@ func (r *Result) Data() Data {
 	return d
 }
 
-// SharedData returns the facts, in order, and the symbols, as Data does
-// but without copying them: they share the Result's stored values, which
-// the caller must not change. It is for callers that only read them once, such as
-// libkc's lint operations, for which Data's copies cost as much as a
-// third of the analysis.
-func (r *Result) SharedData() (facts []*Fact, symbols []Symbol) {
+// SharedFacts returns the facts of the snapshot's file, in node order, as
+// Data does but without copying them: they share the Result's stored
+// values, which the caller must not change. It is for callers that only
+// read them once, such as libkc's lint operations, for which Data's copies
+// cost as much as a third of the analysis. Each file's are made when they
+// are asked for, so that a caller encoding one file at a time, as those
+// operations do on several threads, holds no other file's.
+func (r *Result) SharedFacts(snapshot psi.SnapshotID) []*Fact {
 	if r == nil {
-		return nil, nil
+		return nil
 	}
-	n := 0
-	for i := range r.files {
-		n += len(r.files[i].facts)
+	i, ok := r.index[snapshot]
+	if !ok {
+		return nil
 	}
-	all := make([]Fact, n)
-	facts = make([]*Fact, n)
-	k := 0
-	for i := range r.files {
-		ff := &r.files[i]
-		for j := range ff.facts {
-			// A view of its own, since the facts are kept.
-			ff.load(j, &all[k], &view{})
-			facts[k] = &all[k]
-			k++
-		}
+	ff := &r.files[i]
+	all := make([]Fact, len(ff.facts))
+	facts := make([]*Fact, len(ff.facts))
+	for j := range ff.facts {
+		// A view of its own, since the facts are kept.
+		ff.load(j, &all[j], &view{})
+		facts[j] = &all[j]
 	}
-	return facts, r.symbols
+	return facts
+}
+
+// SharedSymbols returns the symbols, by ID-1, as Data does but without
+// copying them: the Result's, which the caller must not change.
+func (r *Result) SharedSymbols() []Symbol {
+	if r == nil {
+		return nil
+	}
+	return r.symbols
 }
 
 // Capabilities returns the fact families this package computes.

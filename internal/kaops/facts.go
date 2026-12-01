@@ -80,11 +80,21 @@ import (
 // they don't stop package analysis's: only a file with a syntax error or
 // an unsupported feature has none (ka.FactStatus).
 
-// result is a model's facts and symbols, split by file.
+// result is what encoding a model's facts needs: its symbols and its
+// files' indexes. A file's facts are made when it is encoded (fileFacts).
 type result struct {
-	facts   [][]*analysis.Fact // by file; the analysis's own, read only
-	symbols []analysis.Symbol  // by ID-1
+	model   *ka.Model
+	symbols []analysis.Symbol // by ID-1; the analysis's own, read only
 	files   map[psi.SnapshotID]int
+}
+
+// fileFacts returns the facts of the model's file i: the analysis's own,
+// read only, made for this call and not kept.
+func (r *result) fileFacts(i int) []*analysis.Fact {
+	if r.model.Facts == nil {
+		return nil
+	}
+	return r.model.Facts.SharedFacts(r.model.Files[i].Snapshot.ID())
 }
 
 // results are the models' results, made on their first OpKaFacts and
@@ -104,20 +114,12 @@ func factsOf(m *ka.Model, live func() bool) *result {
 	if r, ok := results.m[m]; ok {
 		return r
 	}
-	out := &result{facts: make([][]*analysis.Fact, len(m.Files)), files: map[psi.SnapshotID]int{}}
+	out := &result{model: m, files: map[psi.SnapshotID]int{}}
 	for i, f := range m.Files {
 		out.files[f.Snapshot.ID()] = i
 	}
-	if m.Facts != nil {
-		// The analysis's own facts, not Data's copies: they are only read.
-		facts, symbols := m.Facts.SharedData()
-		out.symbols = symbols
-		for _, f := range facts {
-			if i, ok := out.files[f.Element.Snapshot]; ok {
-				out.facts[i] = append(out.facts[i], f)
-			}
-		}
-	}
+	// The analysis's own symbols, not Data's copies: they are only read.
+	out.symbols = m.Facts.SharedSymbols()
 	if live != nil && !live() {
 		return out
 	}
@@ -150,10 +152,10 @@ func factsOp(req []byte) ([]byte, error) {
 		x, err := handles.Get(h)
 		return err == nil && x == any(m)
 	})
-	if i < 0 || i >= len(res.facts) {
+	if i < 0 || i >= len(m.Files) {
 		return nil, errBadFile(i)
 	}
-	return encodeFile(res, uint64(m.Files[i].Facts), res.facts[i]), nil
+	return encodeFile(res, uint64(m.Files[i].Facts), res.fileFacts(i)), nil
 }
 
 type errBadFile int
@@ -235,7 +237,15 @@ func (e *encoder) fact(f *analysis.Fact) {
 			mask |= 1 << bit
 		}
 	}
-	role := map[string]uint64{"declaration": 1, "reference": 2, "expression": 3}[f.Role]
+	var role uint64
+	switch f.Role {
+	case "declaration":
+		role = 1
+	case "reference":
+		role = 2
+	case "expression":
+		role = 3
+	}
 	flags := bits(f.Classifier, f.FlowNonNull, f.DefinitelyNonNull, f.ImpossibleCast, f.UsedAsExpression, f.Unreachable, f.SuspendOperation, f.ImplicitParameter, f.Unresolved)
 	set(0, role != 0)
 	set(1, f.Type != nil)

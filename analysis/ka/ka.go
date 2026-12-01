@@ -525,7 +525,7 @@ func (s *Session) Update(ctx context.Context, sources []Source) (*Model, error) 
 				return nil, err
 			}
 		}
-		rec, checkErrs, err := checkFiles(ctx, files, lib, jobs, base, only, namesIn(snaps, files, only), s.facts)
+		rec, checkErrs, err := checkFiles(ctx, files, lib, jobs, base, only, namesIn(snaps, files, only), s.facts, !s.facts)
 		if !rec.bodies.IsZero() {
 			tm.MarkAt("signatures", rec.bodies)
 		}
@@ -543,7 +543,7 @@ func (s *Session) Update(ctx context.Context, sources []Source) (*Model, error) 
 					clean = append(clean, f)
 				}
 			}
-			rec, checkErrs, err = checkFiles(ctx, clean, lib, jobs, base, nil, nil, false)
+			rec, checkErrs, err = checkFiles(ctx, clean, lib, jobs, base, nil, nil, false, !s.facts)
 		}
 		if err != nil {
 			return nil, err
@@ -752,7 +752,7 @@ func otherView(ctx context.Context, snaps []*psi.Snapshot, ml *library, lib *che
 			}
 		}
 	}
-	rec, _, err := checkFiles(ctx, files, lib, jobs, base, checked, namesIn(snaps, files, checked), false)
+	rec, _, err := checkFiles(ctx, files, lib, jobs, base, checked, namesIn(snaps, files, checked), false, !bodies)
 	if _, crashed := err.(checkPanic); crashed {
 		return nil, nil
 	}
@@ -830,11 +830,15 @@ func panicStack() string {
 // Config.JVMTarget, whether it sets none, and explicit API mode,
 // Config.ExplicitAPIMode); with withFacts, their bodies too, and rec's
 // facts recorder hears what package analysis builds its facts from.
-func checkFiles(ctx context.Context, files []*syntax.File, lib *check.Library, jobs int, base check.Options, only map[*syntax.File]bool, infer map[string]bool, withFacts bool) (rec *recorder, errs []*syntax.Error, err error) {
+//
+// A session with facts records no lookups (lookups is false): it checks
+// all its files every time, and its models' lookups, which only find the
+// files an incremental update dirties, aren't read.
+func checkFiles(ctx context.Context, files []*syntax.File, lib *check.Library, jobs int, base check.Options, only map[*syntax.File]bool, infer map[string]bool, withFacts, lookups bool) (rec *recorder, errs []*syntax.Error, err error) {
 	rec = &recorder{annots: map[*syntax.File]map[syntax.Pos]*types.ClassSym{},
 		values: map[*syntax.File]map[syntax.Pos][]syntax.AnnotationValue{}, refs: map[*syntax.TypeRef]types.Type{},
 		aliases: map[*syntax.TypeRef]*types.AliasSym{}, annotAliases: map[*syntax.File]map[syntax.Pos]*types.AliasSym{},
-		lookups: map[*syntax.File][]Lookup{}}
+		lookups: map[*syntax.File][]Lookup{}, noLookups: !lookups}
 	if withFacts {
 		rec.facts = facts.NewRecorder()
 	}
@@ -873,8 +877,10 @@ type recorder struct {
 	annotAliases map[*syntax.File]map[syntax.Pos]*types.AliasSym
 	// bodies is when the checker started the bodies.
 	bodies time.Time
-	// lookups are the files' lookups, as the checker reports them.
-	lookups map[*syntax.File][]Lookup
+	// lookups are the files' lookups, as the checker reports them, unless
+	// noLookups: then the checker reports none (RecordsLookups).
+	lookups   map[*syntax.File][]Lookup
+	noLookups bool
 	// facts is package analysis's recorder, which hears what this one
 	// does, if the session builds facts; nil otherwise.
 	facts facts.Recorder
@@ -886,6 +892,9 @@ func (r *recorder) Overridden(fn func(*types.FunSym) []*types.FunSym) {
 		r.facts.Overridden(fn)
 	}
 }
+
+// RecordsLookups tells the checker whether to report lookups.
+func (r *recorder) RecordsLookups() bool { return !r.noLookups }
 
 func (r *recorder) Lookup(f *syntax.File, scope string, kind check.LookupKind, name string) {
 	k := PackageLookup

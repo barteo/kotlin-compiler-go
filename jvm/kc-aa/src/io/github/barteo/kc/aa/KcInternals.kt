@@ -54,20 +54,23 @@ internal object KcInternals {
                 "toString" -> if (a.isEmpty()) return "Kc${type.simpleName}"
             }
             val route = routes[method] ?: (route(method) ?: none).let { routes.putIfAbsent(method, it) ?: it }
-            val what = "${type.simpleName}.${method.name}(${method.parameterTypes.joinToString { it.simpleName }})"
             if (KcStats.enabled) KcStats.count(type.simpleName + "." + method.name, null)
             val busy = active.get()
-            if (route === none || !busy.add(method)) return missing(what, method.returnType)
+            if (route === none || !busy.add(method)) return missing(method)
             try {
                 val converted = Array(a.size) { i -> route.args[i](a[i]) }
                 val r = route.result(Proxy.getInvocationHandler(session).invoke(session, route.target, converted))
-                return if (r == null || box(method.returnType).isInstance(r)) r else missing(what, method.returnType)
+                return if (r == null || box(method.returnType).isInstance(r)) r else missing(method)
             } catch (e: InvocationTargetException) {
                 throw e.targetException
             } finally {
                 busy.remove(method)
             }
         }
+
+        /** [method] as missing: its name is made only then, not on every call. */
+        private fun missing(method: Method): Any? =
+            missing("${type.simpleName}.${method.name}(${method.parameterTypes.joinToString { it.simpleName }})", method.returnType)
     }
 
     /** The session member that answers component member [m], if any. */

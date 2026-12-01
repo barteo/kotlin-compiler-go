@@ -80,8 +80,10 @@ internal class KcLint(
 
     fun data(file: KtFile): FileData? = indexOf[file]?.let(::data)
 
-    fun data(i: Int): FileData? {
-        data[i]?.let { return it }
+    fun data(i: Int): FileData? = data[i] ?: load(i)
+
+    /** [data] the first time a file's is asked for: kept apart, so that the JIT inlines the lookup without it. */
+    private fun load(i: Int): FileData {
         synchronized(locks[i]) {
             data[i]?.let { return it }
             val kf = files[i].first
