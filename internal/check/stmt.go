@@ -488,7 +488,7 @@ func (c *Checker) stmt(s syntax.Stmt, valueUsed bool, want types.Type) types.Typ
 			s.Var = fmt.Sprintf("<element%d>", c.temps)
 			id := &syntax.Ident{Name: s.Var}
 			id.P = s.P
-			d := &syntax.Destructure{P: s.P, Names: s.Names, Types: s.Types, Annotations: s.Entries, Init: id}
+			d := &syntax.Destructure{P: s.P, Names: s.Names, Types: s.Types, Annotations: s.Entries, Form: s.Form, Init: id}
 			s.Body.Stmts = append([]syntax.Stmt{d}, s.Body.Stmts...)
 		}
 		elem := types.IntType
@@ -918,36 +918,101 @@ func (c *Checker) safeIncDec(u *syntax.Unary, recv syntax.Expr, build func(synta
 }
 
 // destructure checks val (a, b) = e, as val t = e; val a =
-// t.component1(); val b = t.component2().
+// t.component1(); val b = t.component2(). The forms of Kotlin 2.5 (see
+// syntax.DestructForm) are checked so too, but for the name-based one,
+// (val a, var b = p) = e, which is val t = e; val a = t.a; var b = t.p.
 func (c *Checker) destructure(s *syntax.Destructure) {
+	c.destructForm(s.Names, s.Form)
+	nameBased := s.Form.NameBased()
 	if s.Stmts == nil {
 		c.temps++
 		tmp := fmt.Sprintf("<destructured%d>", c.temps)
 		s.Stmts = []*syntax.VarStmt{{P: s.P, Name: tmp, Init: s.Init}}
 		for i, name := range s.Names {
-			if name == "_" {
+			var e syntax.DestructEntry
+			if s.Form != nil && i < len(s.Form.Entries) {
+				e = s.Form.Entries[i]
+			}
+			if name == "_" && (!nameBased || e.Prop == "") {
+				// Nothing to declare: in the name-based form, (val _ =
+				// p) reads p, but (val _) is an error (destructForm).
 				continue
+			}
+			var t *syntax.TypeRef
+			if i < len(s.Types) {
+				t = s.Types[i]
+			}
+			vs := &syntax.VarStmt{P: s.P, Name: name, Mutable: s.Mutable, Type: t}
+			if s.Form != nil {
+				vs.P = e.P
+				if s.Form.Full {
+					vs.Mutable = e.Var
+				}
 			}
 			id := &syntax.Ident{Name: tmp}
 			id.P = s.P
-			m := &syntax.Member{X: id, Name: fmt.Sprintf("component%d", i+1)}
-			m.P = s.P
-			call := &syntax.Call{Fun: m}
-			call.P = s.P
-			vs := &syntax.VarStmt{P: s.P, Name: name, Mutable: s.Mutable, Init: call}
-			if i < len(s.Types) {
-				vs.Type = s.Types[i]
+			if nameBased {
+				// t.p, at p, as kotlinc reports what is wrong with the
+				// read there: at the type of an entry that doesn't
+				// rename a property and is of the wrong type.
+				prop, at := e.Prop, e.PropP
+				if prop == "" {
+					prop, at = name, e.P
+					if t != nil {
+						id.P = t.P
+					}
+				} else {
+					id.P = at
+				}
+				m := &syntax.Member{X: id, Name: prop}
+				m.P = at
+				vs.Init = m
+			} else {
+				m := &syntax.Member{X: id, Name: fmt.Sprintf("component%d", i+1)}
+				m.P = s.P
+				call := &syntax.Call{Fun: m}
+				call.P = s.P
+				vs.Init = call
 			}
 			s.Stmts = append(s.Stmts, vs)
 		}
 	}
 	for i, vs := range s.Stmts {
+		if m, ok := vs.Init.(*syntax.Member); ok && i > 0 && nameBased {
+			c.nameBasedRead = m
+		}
 		c.varStmt(vs)
+		c.nameBasedRead = nil
 		if call, ok := vs.Init.(*syntax.Call); ok && i > 0 && call.Sym != nil && !call.Sym.Operator {
 			c.errorf(s.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s'", call.Sym.Name)
 		}
 	}
 }
+
+// destructForm reports what is wrong with the form of Kotlin 2.5 that a
+// destructuring declaration of names is written in, f, as kotlinc does:
+// unless Options.NameBasedDestructuring is set, as kotlinc 2.4 does, the
+// [ of a form in square brackets or the val or var of each entry of the
+// name-based form, whose entries are checked as they would be with it.
+func (c *Checker) destructForm(names []string, f *syntax.DestructForm) {
+	switch {
+	case f == nil:
+	case f.NameBased():
+		for i, e := range f.Entries {
+			if i < len(names) && names[i] == "_" && e.Prop == "" {
+				c.errorf(e.P, "NAME_BASED_DESTRUCTURING_UNDERSCORE_WITHOUT_RENAMING", "underscore in name-based destructuring without renaming is forbidden")
+			} else if !c.u.nameBasedDestructuring {
+				c.errorf(e.Kw, "UNSUPPORTED_FEATURE", nameBasedDestructuringMsg)
+			}
+		}
+	case !c.u.nameBasedDestructuring:
+		c.errorf(f.Bracket, "UNSUPPORTED_FEATURE", nameBasedDestructuringMsg)
+	}
+}
+
+// nameBasedDestructuringMsg is kotlinc 2.4's error for the forms of
+// destructuring declarations of Kotlin 2.5.
+const nameBasedDestructuringMsg = `the feature "name based destructuring" is only available since language version 2.5`
 
 // assignsDeferred reports whether a val declared without a value can be
 // assigned here, the first time: a local anywhere, a property of the

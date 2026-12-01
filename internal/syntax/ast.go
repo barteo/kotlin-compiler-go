@@ -1178,6 +1178,7 @@ type For struct {
 	// are none. The checker checks them; class files don't keep them.
 	Annotations []Annotation
 	Entries     [][]Annotation
+	Form        *DestructForm // see Destructure.Form
 	Sym         *types.VarSym
 	Range       Expr // *Binary with RANGE, RANGE_LT, UNTIL, DOWN_TO or STEP, or a collection
 	Body        *Block
@@ -1209,8 +1210,51 @@ type Destructure struct {
 	// don't keep them.
 	Annotations [][]Annotation
 	Mutable     bool
-	Init        Expr
-	Stmts       []*VarStmt
+	// Form is how the declaration is written if it is in a form of
+	// Kotlin 2.5 (see DestructForm); nil for val (a, b) = e.
+	Form  *DestructForm
+	Init  Expr
+	Stmts []*VarStmt
+}
+
+// DestructForm is how a destructuring declaration in a form of Kotlin
+// 2.5, kotlinc's LanguageFeature NameBasedDestructuring, is written: in
+// square brackets, val [a, b] = e and [val a, var b] = e, which call
+// componentN() as val (a, b) = e does, or in the full form, whose
+// entries are declared with val or var, (val a, var b = p) = e, which
+// reads the properties the entries name. The forms are parsed whether
+// the feature is on or not; the checker reports them if it is off.
+type DestructForm struct {
+	// Bracket is the position of the [ of a form in square brackets; its
+	// Line is 0 in parentheses.
+	Bracket Pos
+	// Full is set when the entries are declared with val or var.
+	Full    bool
+	Entries []DestructEntry
+}
+
+// DestructEntry is an entry of a destructuring declaration (see
+// DestructForm).
+type DestructEntry struct {
+	P   Pos  // the name's position
+	Kw  Pos  // in the full form, the position of val or var
+	Var bool // in the full form, declared with var
+	// Prop is the property that an entry of the name-based form reads,
+	// the one it renames, (val a = p), and PropP its position. Prop is ""
+	// where the entry isn't renamed: it reads the property it names.
+	Prop  string
+	PropP Pos
+}
+
+// NameBased reports whether f is the name-based form, (val a, val b) =
+// e.
+func (f *DestructForm) NameBased() bool {
+	return f != nil && f.Full && f.Bracket.Line == 0
+}
+
+// Positional reports whether f is a form in square brackets.
+func (f *DestructForm) Positional() bool {
+	return f != nil && f.Bracket.Line != 0
 }
 
 func (*Destructure) stmtNode() {}
@@ -1711,9 +1755,10 @@ type LambdaParam struct {
 	// Quoted is set on a name written in backticks: `_` is a name, which
 	// _ isn't.
 	Quoted bool
-	Names  []string   // the names of a destructured parameter's components
-	Types  []*TypeRef // and their types, nil where omitted
-	Type   *TypeRef   // nil: from the expected type
+	Names  []string      // the names of a destructured parameter's components
+	Types  []*TypeRef    // and their types, nil where omitted
+	Form   *DestructForm // see Destructure.Form
+	Type   *TypeRef      // nil: from the expected type
 	Sym    *types.VarSym
 	// Mods are the modifiers written on an anonymous function's
 	// parameter, which ignores them: fun (vararg x: Int) {}, and

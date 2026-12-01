@@ -660,6 +660,31 @@ fun f FUN
 	}
 }
 
+// TestNameBasedDestructuring checks that each entry of a name-based
+// destructuring declaration, whose val or var it writes itself, is
+// mutable as it says, not as its first.
+func TestNameBasedDestructuring(t *testing.T) {
+	m := update(t, `package a
+class P(val x: Int, val y: String)
+
+fun f(p: P) {
+    (val a = x, var y) = p
+}
+`)
+	f := m.Files[0]
+	ds := f.Decls[1].Locals
+	if len(ds) != 1 || ds[0].Kind != KindDestructuring || len(ds[0].Params) != 2 {
+		t.Fatalf("locals %+v", ds)
+	}
+	a, y := ds[0].Params[0], ds[0].Params[1]
+	if a.Name != "a" || a.Flags&FlagMutable != 0 {
+		t.Errorf("a: name %s, flags %x", a.Name, a.Flags)
+	}
+	if y.Name != "y" || y.Flags&FlagMutable == 0 {
+		t.Errorf("y: name %s, flags %x", y.Name, y.Flags)
+	}
+}
+
 // TestPartialTypes checks that a class type with an unresolved argument,
 // and a generic call with too many type arguments, keep their class, as
 // FIR has them, and only the unresolved parts are error types.

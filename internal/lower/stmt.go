@@ -244,12 +244,27 @@ func (l *lowerer) stmt(n psi.NodeRef) syntax.Stmt {
 		if !kw.Valid() {
 			kw = child(n, psi.KindVAR_KEYWORD)
 		}
-		d := &syntax.Destructure{P: l.pos(kw), Mutable: kw.NumericKind() == psi.KindVAR_KEYWORD}
-		d.Names, d.Types, d.Annotations = l.destructuringEntries(n)
-		if !has(n, psi.KindEQ) {
-			l.failAt(l.end(n), "expected '='")
+		if !kw.Valid() {
+			// (val a, var b) = e or [val a] = e, whose entries say
+			// whether they are var.
+			if kw = child(n, psi.KindLPAR); !kw.Valid() {
+				kw = child(n, psi.KindLBRACKET)
+			}
 		}
-		d.Init = l.expr(exprAfter(n, psi.KindEQ))
+		d := &syntax.Destructure{P: l.pos(kw), Mutable: kw.NumericKind() == psi.KindVAR_KEYWORD}
+		d.Names, d.Types, d.Annotations, d.Form = l.destructuringEntries(n)
+		for _, w := range m.Written {
+			// As kotlinc: public val (a, b) = e, or const (val a) = e.
+			l.errorLater(w.P, "modifier '%s' is not applicable to 'destructuring declaration'", w.Name)
+		}
+		if !has(n, psi.KindEQ) {
+			// As kotlinc, an error that leaves the declaration checked,
+			// with a value of no type.
+			l.errorLater(l.pos(n), "initializer required for destructuring declaration")
+			d.Init = syntax.Invalid(l.end(n))
+		} else {
+			d.Init = l.expr(exprAfter(n, psi.KindEQ))
+		}
 		if hasKw {
 			syntax.Annotate(&l.annotated, d, m.Annotations)
 		}
@@ -370,7 +385,7 @@ func (l *lowerer) stmt1(n psi.NodeRef) syntax.Stmt {
 			f.Annotations = l.annotationsOf(m)
 		}
 		if d := child(vp, psi.KindDESTRUCTURING_DECLARATION); d.Valid() {
-			f.Names, f.Types, f.Entries = l.destructuringEntries(d)
+			f.Names, f.Types, f.Entries, f.Form = l.destructuringEntries(d)
 		} else {
 			f.Var = ident(child(vp, psi.KindIDENTIFIER))
 			if t := child(vp, psi.KindTYPE_REFERENCE); t.Valid() {
