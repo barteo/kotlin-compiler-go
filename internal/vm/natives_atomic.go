@@ -42,14 +42,10 @@ func init() {
 	// ops returns the natives of an atomic of a kind, whose location
 	// loc finds from the arguments; skip is the number of arguments
 	// before the operands (1 for an atomic, 2 for an updater's object).
-	ops := func(kind byte, loc func(t *Thread, a []Value) (atomicLoc, *Object), skip int) []any {
+	ops := func(kind byte, loc func(t *Thread, a []Value) (atomicLoc, *Object), skip int, pre string) []any {
 		d := string(kind)
 		if kind == 'L' {
 			d = obj
-		}
-		pre := ""
-		if skip == 2 {
-			pre = obj
 		}
 		get := func(t *Thread, a []Value) (Value, *Object) {
 			l, exc := loc(t, a)
@@ -234,7 +230,7 @@ func init() {
 		if k.kind == 'L' {
 			d = obj
 		}
-		reg(class, ops(k.kind, self, 1)...)
+		reg(class, ops(k.kind, self, 1, "")...)
 		reg(class,
 			"<init>()V", nat(func(t *Thread, a []Value) (Value, *Object) {
 				a[0].R.native = &atomicVal{}
@@ -302,7 +298,7 @@ func init() {
 		k := k
 		class := "java/util/concurrent/atomic/" + k.name
 		impl := class + "$Impl"
-		defGoClass(impl, class, nil, ops(k.kind, upd, 2)...)
+		defGoClass(impl, class, nil, ops(k.kind, upd, 2, obj)...)
 		newUpd := func(t *Thread, mirror, name *Object) (Value, *Object) {
 			if mirror == nil || name == nil {
 				return void, t.npe("")
@@ -328,5 +324,90 @@ func init() {
 				return newUpd(t, a[0].R, a[1].R)
 			}))
 		}
+	}
+
+	// AtomicIntegerArray, AtomicLongArray, AtomicReferenceArray.
+	elem := func(t *Thread, a []Value) (atomicLoc, *Object) {
+		vs := a[0].R.native.([]Value)
+		i := a[1].I()
+		if i < 0 || int(i) >= len(vs) {
+			return atomicLoc{}, t.ioobe(int(i), len(vs))
+		}
+		return atomicLoc{atomicLock(a[0].R), &vs[i]}, nil
+	}
+	for _, k := range []struct {
+		name string
+		kind byte
+		arr  string
+	}{{"AtomicIntegerArray", 'I', "[I"}, {"AtomicLongArray", 'J', "[J"}, {"AtomicReferenceArray", 'L', "[Ljava/lang/Object;"}} {
+		k := k
+		class := "java/util/concurrent/atomic/" + k.name
+		reg(class, ops(k.kind, elem, 2, "I")...)
+		reg(class,
+			"<init>(I)V", nat(func(t *Thread, a []Value) (Value, *Object) {
+				if a[1].I() < 0 {
+					return void, t.throwNew("java/lang/NegativeArraySizeException", itoa(a[1].I()))
+				}
+				a[0].R.native = make([]Value, a[1].I())
+				return void, nil
+			}),
+			"<init>("+k.arr+")V", nat(func(t *Thread, a []Value) (Value, *Object) {
+				if a[1].R == nil {
+					return void, t.npe("")
+				}
+				n := arrayLen(a[1].R)
+				vs := make([]Value, n)
+				for i := range vs {
+					vs[i], _, _ = t.arrayElem(a[1].R, int32(i))
+				}
+				a[0].R.native = vs
+				return void, nil
+			}),
+			"length()I", nat(func(t *Thread, a []Value) (Value, *Object) { return Int(int32(len(a[0].R.native.([]Value)))), nil }),
+			"toString()Ljava/lang/String;", nat(func(t *Thread, a []Value) (Value, *Object) {
+				l := atomicLock(a[0].R)
+				l.Lock()
+				vs := append([]Value(nil), a[0].R.native.([]Value)...)
+				l.Unlock()
+				b := []uint16{'['}
+				for i, v := range vs {
+					if i > 0 {
+						b = append(b, ',', ' ')
+					}
+					if k.kind == 'L' {
+						s, exc := t.toStringObj(v.R)
+						if exc != nil {
+							return void, exc
+						}
+						b = append(b, chars(s)...)
+					} else {
+						b = append(b, toUTF16(primString(v, k.kind))...)
+					}
+				}
+				return t.newString(append(b, ']')), nil
+			}),
+		)
+		d := string(k.kind)
+		if k.kind == 'L' {
+			d = obj
+		}
+		reg(class,
+			"getPlain(I)"+d, nat(func(t *Thread, a []Value) (Value, *Object) {
+				l, exc := elem(t, a)
+				if exc != nil {
+					return void, exc
+				}
+				return *l.p, nil
+			}),
+			"getAcquire(I)"+d, nat(func(t *Thread, a []Value) (Value, *Object) {
+				l, exc := elem(t, a)
+				if exc != nil {
+					return void, exc
+				}
+				l.lock.Lock()
+				defer l.lock.Unlock()
+				return *l.p, nil
+			}),
+		)
 	}
 }

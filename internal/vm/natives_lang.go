@@ -166,9 +166,9 @@ func init() {
 			return a[0], nil
 		}),
 		"printStackTrace()V", Native(func(t *Thread, a []Value) (Value, *Object) {
-			t.vm.stdout.Flush()
-			t.printStackTrace(a[0].R, t.vm.stderr)
-			t.vm.stderr.Flush()
+			var b strings.Builder
+			t.printStackTrace(a[0].R, &b)
+			t.vm.writeErr(b.String())
 			return void, nil
 		}),
 		"printStackTrace(Ljava/io/PrintStream;)V", Native(func(t *Thread, a []Value) (Value, *Object) {

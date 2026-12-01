@@ -13,6 +13,7 @@ type threadState struct {
 	main     bool // the main thread
 	id       int64
 	done     chan struct{}
+	ueh      *Object // setUncaughtExceptionHandler's
 }
 
 // wait is Object.wait: it waits for a notify, or ms milliseconds if ms

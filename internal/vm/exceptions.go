@@ -138,10 +138,10 @@ func (vm *VM) uncaught(t *Thread, exc *Object) { vm.uncaughtIn(t, "main", exc) }
 func (vm *VM) uncaughtIn(t *Thread, name string, exc *Object) {
 	vm.errMu.Lock()
 	defer vm.errMu.Unlock()
-	vm.stdout.Flush()
-	vm.stderr.WriteString("Exception in thread \"" + name + "\" ")
-	t.printStackTrace(exc, vm.stderr)
-	vm.stderr.Flush()
+	var b strings.Builder
+	b.WriteString("Exception in thread \"" + name + "\" ")
+	t.printStackTrace(exc, &b)
+	vm.writeErr(b.String())
 }
 
 type stringWriter interface{ WriteString(string) (int, error) }

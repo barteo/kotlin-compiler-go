@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"io"
 	"strings"
-	"sync"
 	"unicode"
 	"unicode/utf16"
 )
@@ -16,7 +15,6 @@ func (s *strBuf) clone() any { return &strBuf{b: append([]uint16(nil), s.b...)} 
 
 // printStream is a PrintStream's payload.
 type printStream struct {
-	mu        sync.Mutex
 	w         *bufio.Writer
 	vm        *VM
 	autoFlush bool
@@ -25,8 +23,8 @@ type printStream struct {
 }
 
 func (p *printStream) write(cs []uint16) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+	p.vm.outMu.Lock()
+	defer p.vm.outMu.Unlock()
 	if p.autoFlush {
 		p.vm.stdout.Flush() // keep the order of System.out and System.err
 	}
@@ -57,12 +55,12 @@ func (p *printStream) write(cs []uint16) {
 }
 
 func (p *printStream) writeBytes(b []byte) {
-	p.mu.Lock()
+	p.vm.outMu.Lock()
 	p.w.Write(b)
 	if p.autoFlush {
 		p.w.Flush()
 	}
-	p.mu.Unlock()
+	p.vm.outMu.Unlock()
 }
 
 // inputStream is System.in's payload.
@@ -1403,16 +1401,16 @@ func init() {
 		"println()V", nat(func(t *Thread, a []Value) (Value, *Object) { ps(a).write([]uint16{'\n'}); return void, nil }),
 		"flush()V", nat(func(t *Thread, a []Value) (Value, *Object) {
 			p := ps(a)
-			p.mu.Lock()
+			p.vm.outMu.Lock()
 			p.w.Flush()
-			p.mu.Unlock()
+			p.vm.outMu.Unlock()
 			return void, nil
 		}),
 		"close()V", nat(func(t *Thread, a []Value) (Value, *Object) {
 			p := ps(a)
-			p.mu.Lock()
+			p.vm.outMu.Lock()
 			p.w.Flush()
-			p.mu.Unlock()
+			p.vm.outMu.Unlock()
 			return void, nil
 		}),
 		"checkError()Z", nat(func(t *Thread, a []Value) (Value, *Object) { return Bool(false), nil }),
@@ -1519,7 +1517,7 @@ func init() {
 			if s == nil {
 				return Int(-1), nil
 			}
-			t.vm.stdout.Flush()
+			t.vm.flushOut()
 			var b [1]byte
 			if n, _ := io.ReadFull(s.r, b[:]); n == 0 {
 				return Int(-1), nil
@@ -1545,7 +1543,7 @@ func init() {
 			if n == 0 {
 				return Int(0), nil
 			}
-			t.vm.stdout.Flush()
+			t.vm.flushOut()
 			buf := make([]byte, n)
 			k, err := s.r.Read(buf)
 			if k == 0 && err != nil {

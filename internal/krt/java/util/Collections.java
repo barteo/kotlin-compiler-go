@@ -51,6 +51,7 @@ public class Collections {
     public static native <K, V> java.util.NavigableMap<K, V> checkedNavigableMap(java.util.NavigableMap<K, V> p0, java.lang.Class<K> p1, java.lang.Class<V> p2);
     public static native <T> java.util.Iterator<T> emptyIterator();
     public static native <T> java.util.ListIterator<T> emptyListIterator();
+    public static native <T> java.util.Enumeration<T> emptyEnumeration();
     public static final native <T> java.util.Set<T> emptySet();
     public static native <E> java.util.SortedSet<E> emptySortedSet();
     public static native <E> java.util.NavigableSet<E> emptyNavigableSet();
@@ -64,6 +65,8 @@ public class Collections {
     public static native <T> java.util.List<T> nCopies(int p0, T p1);
     public static native <T> java.util.Comparator<T> reverseOrder();
     public static native <T> java.util.Comparator<T> reverseOrder(java.util.Comparator<T> p0);
+    public static native <T> java.util.Enumeration<T> enumeration(java.util.Collection<T> p0);
+    public static native <T> java.util.ArrayList<T> list(java.util.Enumeration<T> p0);
     public static native int frequency(java.util.Collection<?> p0, java.lang.Object p1);
     public static native boolean disjoint(java.util.Collection<?> p0, java.util.Collection<?> p1);
     public static native <T> boolean addAll(java.util.Collection<? super T> p0, T... p1);

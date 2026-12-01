@@ -345,19 +345,9 @@ func init() {
 			}
 			return a[0], nil
 		}),
-		"forName(Ljava/lang/String;)Ljava/lang/Class;", nat(func(t *Thread, a []Value) (Value, *Object) {
-			if a[0].R == nil {
-				return void, t.npe("")
-			}
-			name := GoString(a[0].R)
-			c, err := t.vm.Load(strings.ReplaceAll(name, ".", "/"))
-			if err != nil || strings.Contains(name, "/") {
-				return void, t.throwNew("java/lang/ClassNotFoundException", name)
-			}
-			if exc := t.initClass(c); exc != nil {
-				return void, exc
-			}
-			return Ref(c.Mirror()), nil
+		"forName(Ljava/lang/String;)Ljava/lang/Class;", nat(func(t *Thread, a []Value) (Value, *Object) { return t.forName(a[0].R, true) }),
+		"forName(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;", nat(func(t *Thread, a []Value) (Value, *Object) {
+			return t.forName(a[0].R, a[1].Z())
 		}),
 		"newInstance()Ljava/lang/Object;", nat(func(t *Thread, a []Value) (Value, *Object) {
 			c := cls(a)
@@ -547,9 +537,9 @@ func init() {
 		}),
 		"dumpStack()V", nat(func(t *Thread, a []Value) (Value, *Object) {
 			exc := t.newThrowable("java/lang/Exception", t.vm.Intern("Stack trace"), nil)
-			t.vm.stdout.Flush()
-			t.printStackTrace(exc, t.vm.stderr)
-			t.vm.stderr.Flush()
+			var b strings.Builder
+			t.printStackTrace(exc, &b)
+			t.vm.writeErr(b.String())
 			return void, nil
 		}),
 		"activeCount()I", nat(func(t *Thread, a []Value) (Value, *Object) { return Int(1), nil }),
@@ -584,7 +574,7 @@ func (t *Thread) sleep(ms int64) *Object {
 	if t.interrupted.Swap(false) {
 		return t.throwNew("java/lang/InterruptedException", "sleep interrupted")
 	}
-	t.vm.stdout.Flush()
+	t.vm.flushOut()
 	timer := time.NewTimer(time.Duration(ms) * time.Millisecond)
 	defer timer.Stop()
 	select {
@@ -657,7 +647,7 @@ func (t *Thread) startThread(o *Object) *Object {
 		}()
 		_, exc := nt.InvokeVirtual(o, "run", "()V")
 		if exc != nil {
-			vm.uncaughtIn(nt, s.name, exc)
+			vm.dispatchUncaught(nt, s, exc)
 		}
 	}()
 	return nil
@@ -1335,4 +1325,27 @@ func regObjectArrays() {
 		}),
 	)
 	_ = math.MaxInt
+}
+
+// forName is Class.forName: name is a binary name, as java.lang.String
+// or [I.
+func (t *Thread) forName(nameObj *Object, initialize bool) (Value, *Object) {
+	if nameObj == nil {
+		return void, t.npe("")
+	}
+	name := GoString(nameObj)
+	internal := strings.ReplaceAll(name, ".", "/")
+	if strings.HasPrefix(name, "[") && strings.HasSuffix(name, ";") || strings.HasPrefix(name, "[") && len(strings.TrimLeft(name, "[")) == 1 {
+		internal = strings.ReplaceAll(name, ".", "/")
+	}
+	c, err := t.vm.Load(internal)
+	if err != nil || strings.Contains(name, "/") || c.prim != 0 {
+		return void, t.throwNew("java/lang/ClassNotFoundException", name)
+	}
+	if initialize {
+		if exc := t.initClass(c); exc != nil {
+			return void, exc
+		}
+	}
+	return Ref(c.Mirror()), nil
 }

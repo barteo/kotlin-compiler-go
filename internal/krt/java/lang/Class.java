@@ -2,10 +2,11 @@
 
 package java.lang;
 
-public final class Class<T> implements java.io.Serializable {
+public final class Class<T> implements java.io.Serializable, java.lang.reflect.GenericDeclaration, java.lang.reflect.Type, java.lang.reflect.AnnotatedElement {
     public native java.lang.String toString();
     public native java.lang.String toGenericString();
     public static native java.lang.Class<?> forName(java.lang.String p0);
+    public static native java.lang.Class<?> forName(java.lang.String p0, boolean p1, java.lang.ClassLoader p2);
     public native T newInstance();
     public native boolean isInstance(java.lang.Object p0);
     public native boolean isAssignableFrom(java.lang.Class<?> p0);
@@ -15,12 +16,17 @@ public final class Class<T> implements java.io.Serializable {
     public native boolean isAnnotation();
     public native boolean isSynthetic();
     public native java.lang.String getName();
+    public native java.lang.ClassLoader getClassLoader();
     public native java.lang.Class<? super T> getSuperclass();
+    public native java.lang.reflect.Type getGenericSuperclass();
     public native java.lang.String getPackageName();
     public native java.lang.Class<?>[] getInterfaces();
+    public native java.lang.reflect.Type[] getGenericInterfaces();
     public native java.lang.Class<?> getComponentType();
     public native int getModifiers();
     public native java.lang.Object[] getSigners();
+    public native java.lang.reflect.Method getEnclosingMethod();
+    public native java.lang.reflect.Constructor<?> getEnclosingConstructor();
     public native java.lang.Class<?> getDeclaringClass();
     public native java.lang.Class<?> getEnclosingClass();
     public native java.lang.String getSimpleName();
@@ -31,7 +37,19 @@ public final class Class<T> implements java.io.Serializable {
     public native boolean isLocalClass();
     public native boolean isMemberClass();
     public native java.lang.Class<?>[] getClasses();
+    public native java.lang.reflect.Field[] getFields();
+    public native java.lang.reflect.Method[] getMethods();
+    public native java.lang.reflect.Constructor<?>[] getConstructors();
+    public native java.lang.reflect.Field getField(java.lang.String p0);
+    public native java.lang.reflect.Method getMethod(java.lang.String p0, java.lang.Class<?>... p1);
+    public native java.lang.reflect.Constructor<T> getConstructor(java.lang.Class<?>... p0);
     public native java.lang.Class<?>[] getDeclaredClasses();
+    public native java.lang.reflect.Field[] getDeclaredFields();
+    public native java.lang.reflect.Method[] getDeclaredMethods();
+    public native java.lang.reflect.Constructor<?>[] getDeclaredConstructors();
+    public native java.lang.reflect.Field getDeclaredField(java.lang.String p0);
+    public native java.lang.reflect.Method getDeclaredMethod(java.lang.String p0, java.lang.Class<?>... p1);
+    public native java.lang.reflect.Constructor<T> getDeclaredConstructor(java.lang.Class<?>... p0);
     public native java.io.InputStream getResourceAsStream(java.lang.String p0);
     public native boolean desiredAssertionStatus();
     public native boolean isEnum();

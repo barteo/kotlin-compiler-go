@@ -2,6 +2,8 @@ package vm
 
 import (
 	"errors"
+	"fmt"
+	"os"
 	"strings"
 	"sync/atomic"
 
@@ -68,7 +70,38 @@ func (t *Thread) release(f []Value) {
 // invoke runs method m with arguments args (this first, for an instance
 // method), which it doesn't keep, and returns its result or the
 // exception it throws.
+// KC_TRACE is a debugging aid: a comma-separated list of methods, as
+// owner.name, whose calls kc run prints to stderr with their callers.
+var (
+	traceMethods = strings.Split(os.Getenv("KC_TRACE"), ",")
+	traceOn      = os.Getenv("KC_TRACE") != ""
+)
+
+func (t *Thread) traceCall(m *Method, args []Value) {
+	name := m.Class.Name + "." + m.Name
+	for _, tm := range traceMethods {
+		if tm != "" && name == tm {
+			var b strings.Builder
+			fmt.Fprintf(&b, "TRACE %s [%p] %s", name, t, m.Desc)
+			for _, a := range args {
+				if a.R != nil {
+					fmt.Fprintf(&b, " %s@%x", a.R.class.Name, uint32(a.R.IdentityHash()))
+				} else {
+					fmt.Fprintf(&b, " %d", a.N)
+				}
+			}
+			for i := len(t.frames) - 1; i >= 0 && i >= len(t.frames)-8; i-- {
+				fmt.Fprintf(&b, "\n    %s.%s", t.frames[i].m.Class.Name, t.frames[i].m.Name)
+			}
+			fmt.Fprintln(os.Stderr, b.String())
+		}
+	}
+}
+
 func (t *Thread) invoke(m *Method, args []Value) (Value, *Object) {
+	if traceOn {
+		t.traceCall(m, args)
+	}
 	if m.code == nil && m.native == nil {
 		if err := m.prepare(); err != nil {
 			return Value{}, t.methodError(m, err)

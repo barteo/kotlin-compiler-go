@@ -21,6 +21,8 @@ type hashMap struct {
 	head, tail  *hnode
 	owner       *Object // the map, for LinkedHashMap.removeEldestEntry
 	readOnly    bool
+	chm         bool // a ConcurrentHashMap: its sizing, resizing and iterators
+	identity    bool // an IdentityHashMap: keys compare by identity
 }
 
 type hnode struct {
@@ -121,6 +123,10 @@ func (m *hashMap) resize() {
 			tab[e.hash&int32(newCap-1)] = e
 			continue
 		}
+		if m.chm {
+			tab[j], tab[j+oldCap] = chmSplit(e, oldCap)
+			continue
+		}
 		var loHead, loTail, hiHead, hiTail *hnode
 		for ; e != nil; e = e.next {
 			if e.hash&int32(oldCap) == 0 {
@@ -151,6 +157,34 @@ func (m *hashMap) resize() {
 	m.table = tab
 }
 
+// chmSplit splits a bin of a ConcurrentHashMap's table as its transfer
+// does: the last run of nodes going to the same new bin stays in order,
+// and the nodes before it are pushed on the front of their new bins.
+func chmSplit(head *hnode, n int) (lo, hi *hnode) {
+	runBit := head.hash & int32(n)
+	lastRun := head
+	for p := head.next; p != nil; p = p.next {
+		if b := p.hash & int32(n); b != runBit {
+			runBit, lastRun = b, p
+		}
+	}
+	if runBit == 0 {
+		lo = lastRun
+	} else {
+		hi = lastRun
+	}
+	for p := head; p != lastRun; {
+		next := p.next
+		if p.hash&int32(n) == 0 {
+			p.next, lo = lo, p
+		} else {
+			p.next, hi = hi, p
+		}
+		p = next
+	}
+	return lo, hi
+}
+
 // spread is HashMap.hash.
 func (t *Thread) spread(key *Object) (int32, *Object) {
 	if key == nil {
@@ -170,17 +204,37 @@ func (t *Thread) keyEq(key, k *Object) (bool, *Object) {
 	return t.equals(key, k)
 }
 
+// keyHash is a key's hash in a map.
+func (t *Thread) keyHash(m *hashMap, key *Object) (int32, *Object) {
+	if m.identity {
+		if key == nil {
+			return 0, nil
+		}
+		h := key.IdentityHash()
+		return h ^ int32(uint32(h)>>16), nil
+	}
+	return t.spread(key)
+}
+
+// sameKey reports whether a map's keys are equal.
+func (t *Thread) sameKey(m *hashMap, key, k *Object) (bool, *Object) {
+	if m.identity {
+		return key == k, nil
+	}
+	return t.keyEq(key, k)
+}
+
 func (t *Thread) getNode(m *hashMap, key *Object) (*hnode, *Object) {
 	if m.size == 0 {
 		return nil, nil
 	}
-	h, exc := t.spread(key)
+	h, exc := t.keyHash(m, key)
 	if exc != nil {
 		return nil, exc
 	}
 	for e := m.table[h&int32(len(m.table)-1)]; e != nil; e = e.next {
 		if e.hash == h {
-			eq, exc := t.keyEq(key, e.key)
+			eq, exc := t.sameKey(m, key, e.key)
 			if exc != nil {
 				return nil, exc
 			}
@@ -228,7 +282,7 @@ func (m *hashMap) putNode(h int32, key, val *Object, e *hnode) *hnode {
 	}
 	m.mod++
 	m.size++
-	if m.size > m.threshold {
+	if m.size > m.threshold || m.chm && m.size >= m.threshold {
 		m.resize()
 	}
 	return n
@@ -240,14 +294,14 @@ func (t *Thread) mapPut(m *hashMap, key, val *Object, onlyIfAbsent bool) (*Objec
 	if m.readOnly {
 		return nil, false, t.uoe()
 	}
-	h, exc := t.spread(key)
+	h, exc := t.keyHash(m, key)
 	if exc != nil {
 		return nil, false, exc
 	}
 	if m.table != nil {
 		for e := m.table[h&int32(len(m.table)-1)]; e != nil; e = e.next {
 			if e.hash == h {
-				eq, exc := t.keyEq(key, e.key)
+				eq, exc := t.sameKey(m, key, e.key)
 				if exc != nil {
 					return nil, false, exc
 				}
@@ -714,12 +768,12 @@ func init() {
 			}
 			m := hm(a)
 			mod := m.mod
-			for e := m.first(); e != nil && m.mod == mod; e = m.nextNode(e) {
+			for e := m.first(); e != nil && (m.mod == mod || m.chm); e = m.nextNode(e) {
 				if _, exc := t.vcall(a[1].R, "accept", "("+obj+obj+")V", Ref(e.key), Ref(e.val)); exc != nil {
 					return void, exc
 				}
 			}
-			if m.mod != mod {
+			if m.mod != mod && !m.chm {
 				return void, t.cme()
 			}
 			return void, nil
@@ -740,7 +794,7 @@ func init() {
 				}
 				e.val = v
 			}
-			if m.mod != mod {
+			if m.mod != mod && !m.chm {
 				return void, t.cme()
 			}
 			return void, nil
@@ -762,7 +816,7 @@ func init() {
 			if exc != nil {
 				return void, exc
 			}
-			if m.mod != mod {
+			if m.mod != mod && !m.chm {
 				return void, t.cme()
 			}
 			if v == nil {
@@ -791,7 +845,7 @@ func init() {
 			if exc != nil {
 				return void, exc
 			}
-			if m.mod != mod {
+			if m.mod != mod && !m.chm {
 				return void, t.cme()
 			}
 			if v == nil {
@@ -819,7 +873,7 @@ func init() {
 			if exc != nil {
 				return void, exc
 			}
-			if m.mod != mod {
+			if m.mod != mod && !m.chm {
 				return void, t.cme()
 			}
 			switch {
@@ -856,7 +910,7 @@ func init() {
 			if exc != nil {
 				return void, exc
 			}
-			if m.mod != mod {
+			if m.mod != mod && !m.chm {
 				return void, t.cme()
 			}
 			if v == nil {
@@ -885,7 +939,7 @@ func init() {
 			return Int(h), exc
 		}),
 	}
-	ctor := func(class string, linked bool) {
+	ctor := func(class string, linked, identity bool) {
 		init := func(t *Thread, a []Value, capacity int, lf float32, access bool) *Object {
 			if capacity < 0 {
 				return t.throwNew("java/lang/IllegalArgumentException", "Illegal initial capacity: "+itoa(capacity))
@@ -894,6 +948,7 @@ func init() {
 				return t.throwNew("java/lang/IllegalArgumentException", "Illegal load factor: "+javaFloat(float64(lf), 32))
 			}
 			m := newHashMap(capacity, lf, linked)
+			m.identity = identity
 			m.accessOrder = access
 			m.owner = a[0].R
 			a[0].R.native = m
@@ -902,6 +957,7 @@ func init() {
 		reg(class,
 			"<init>()V", nat(func(t *Thread, a []Value) (Value, *Object) {
 				m := newHashMap(-1, 0.75, linked)
+				m.identity = identity
 				m.owner = a[0].R
 				a[0].R.native = m
 				return void, nil
@@ -917,6 +973,7 @@ func init() {
 					return void, exc
 				}
 				m := newHashMap(-1, 0.75, linked)
+				m.identity = identity
 				m.owner = a[0].R
 				a[0].R.native = m
 				m.putAllInit(len(ks))
@@ -930,8 +987,21 @@ func init() {
 		)
 		reg(class, mapNatives...)
 	}
-	ctor("java/util/HashMap", false)
-	ctor("java/util/LinkedHashMap", true)
+	ctor("java/util/HashMap", false, false)
+	ctor("java/util/LinkedHashMap", true, false)
+	ctor("java/util/IdentityHashMap", false, true)
+	ctor("java/util/WeakHashMap", false, false)
+	reg("java/util/WeakHashMap", "newWeakHashMap(I)Ljava/util/WeakHashMap;", nat(func(t *Thread, a []Value) (Value, *Object) {
+		o, exc := t.allocInit("java/util/WeakHashMap")
+		if exc != nil {
+			return void, exc
+		}
+		m := newHashMap(int(a[0].I()), 0.75, false)
+		m.owner = o
+		o.native = m
+		return Ref(o), nil
+	}))
+	regConcurrentHashMap(mapNatives)
 	reg("java/util/LinkedHashMap",
 		"removeEldestEntry(Ljava/util/Map$Entry;)Z", nat(func(t *Thread, a []Value) (Value, *Object) { return Bool(false), nil }),
 		"putLast("+obj+obj+")"+obj, nat(func(t *Thread, a []Value) (Value, *Object) {
@@ -1019,7 +1089,7 @@ func init() {
 		"hasNext()Z", nat(func(t *Thread, a []Value) (Value, *Object) { return Bool(hi(a).next != nil), nil }),
 		"next()"+obj, nat(func(t *Thread, a []Value) (Value, *Object) {
 			it := hi(a)
-			if it.m.mod != it.mod {
+			if it.m.mod != it.mod && !it.m.chm {
 				return void, t.cme()
 			}
 			e := it.next
@@ -1044,10 +1114,12 @@ func init() {
 			if it.current == nil {
 				return void, t.throwNew("java/lang/IllegalStateException", "")
 			}
-			if it.m.mod != it.mod {
+			if it.m.mod != it.mod && !it.m.chm {
 				return void, t.cme()
 			}
-			it.m.removeNode(it.current)
+			if e, _ := t.getNode(it.m, it.current.key); e == it.current {
+				it.m.removeNode(it.current)
+			}
 			it.current = nil
 			it.mod = it.m.mod
 			return void, nil

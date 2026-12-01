@@ -42,14 +42,24 @@ public class Thread implements java.lang.Runnable {
     public final native boolean isDaemon();
     public final native void checkAccess();
     public native java.lang.String toString();
+    public native java.lang.ClassLoader getContextClassLoader();
+    public native void setContextClassLoader(java.lang.ClassLoader p0);
     public static native boolean holdsLock(java.lang.Object p0);
     public native java.lang.StackTraceElement[] getStackTrace();
     public static native java.util.Map<java.lang.Thread, java.lang.StackTraceElement[]> getAllStackTraces();
     public native long getId();
     public final native long threadId();
     public native java.lang.Thread.State getState();
+    public static native void setDefaultUncaughtExceptionHandler(java.lang.Thread.UncaughtExceptionHandler p0);
+    public static native java.lang.Thread.UncaughtExceptionHandler getDefaultUncaughtExceptionHandler();
+    public native java.lang.Thread.UncaughtExceptionHandler getUncaughtExceptionHandler();
+    public native void setUncaughtExceptionHandler(java.lang.Thread.UncaughtExceptionHandler p0);
 
     public static enum State {
         NEW, RUNNABLE, BLOCKED, WAITING, TIMED_WAITING, TERMINATED;
+    }
+
+    public static interface UncaughtExceptionHandler {
+        void uncaughtException(java.lang.Thread p0, java.lang.Throwable p1);
     }
 }

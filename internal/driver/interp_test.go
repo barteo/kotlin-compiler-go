@@ -64,9 +64,6 @@ func TestInterp(t *testing.T) {
 				if withLib && lib == "" || !withLib && usesStdlib(f) {
 					continue
 				}
-				if withLib && (strings.HasPrefix(name, "stdlibReflect") || strings.HasPrefix(name, "stdlibCoroutines")) {
-					continue // kotlin-reflect and kotlinx.coroutines: later
-				}
 				t.Run(sub, func(t *testing.T) {
 					t.Parallel()
 					reason, missing := interpProgram(f, lib, withLib)
@@ -167,6 +164,13 @@ func interpProgram(f, lib string, withLib bool) (reason string, missing []string
 	opts := Options{Jobs: runtime.NumCPU(), Runtime: true}
 	if withLib {
 		opts.ClassPath = []string{lib}
+		// kotlin-reflect and kotlinx.coroutines, as TestRun adds them.
+		if strings.HasPrefix(filepath.Base(f), "stdlibReflect") {
+			opts.ClassPath = append(opts.ClassPath, filepath.Join(filepath.Dir(lib), "kotlin-reflect.jar"))
+		}
+		if strings.HasPrefix(filepath.Base(f), "stdlibCoroutines") {
+			opts.ClassPath = append(opts.ClassPath, kotlinxCoroutines(lib))
+		}
 	}
 	srcs, main := []string{f}, f
 	if !strings.HasSuffix(f, ".kt") {

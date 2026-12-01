@@ -33,6 +33,7 @@ type VM struct {
 	clinits map[string]func(t *Thread, c *Class) *Object
 
 	stdout, stderr *bufio.Writer
+	outMu          sync.Mutex // guards stdout and stderr
 	errMu          sync.Mutex
 	stdin          *bufio.Reader
 	args           []string
@@ -56,6 +57,19 @@ type VM struct {
 	misses   map[string]int
 	threads  sync.WaitGroup
 	mainDone chan struct{}
+
+	// stop is closed when the run ends, to release daemon threads that
+	// wait; stopOnce closes it.
+	stop     chan struct{}
+	stopOnce sync.Once
+
+	sysLoader  *Object // the system ClassLoader
+	defaultUEH *Object // Thread.setDefaultUncaughtExceptionHandler's
+	loaderOnce sync.Once
+
+	poolNumber atomic.Int64 // Executors.defaultThreadFactory's
+	asyncPool  *Object      // CompletableFuture's default executor
+	asyncOnce  sync.Once
 }
 
 // Config configures a VM.
@@ -92,7 +106,7 @@ func New(cfg Config) (*VM, error) {
 	vm := &VM{cp: cfg.ClassPath, mem: cfg.Classes, base: base, classes: map[string]*Class{}, prims: map[byte]*Class{},
 		interned: map[string]*Object{}, clinits: clinits,
 		stdout: bufio.NewWriterSize(cfg.Stdout, 1<<16), stderr: bufio.NewWriter(cfg.Stderr), stdin: bufio.NewReader(cfg.Stdin),
-		props: map[string]string{}, misses: map[string]int{}}
+		props: map[string]string{}, misses: map[string]int{}, stop: make(chan struct{})}
 	for k, v := range defaultProps {
 		vm.props[k] = v
 	}
@@ -122,6 +136,7 @@ func (vm *VM) RunMain(class string, args []string) (code int) {
 	vm.args = args
 	t := vm.newThread()
 	defer vm.flush()
+	defer vm.stopDaemons()
 	defer func() {
 		if r := recover(); r != nil {
 			if e, ok := r.(exit); ok {
@@ -177,8 +192,27 @@ func (vm *VM) startMain(t *Thread) *Object {
 func (vm *VM) waitThreads() { vm.threads.Wait() }
 
 func (vm *VM) flush() {
+	vm.outMu.Lock()
 	vm.stdout.Flush()
 	vm.stderr.Flush()
+	vm.outMu.Unlock()
+}
+
+// writeErr writes to System.err after flushing System.out.
+func (vm *VM) writeErr(s string) {
+	vm.outMu.Lock()
+	vm.stdout.Flush()
+	vm.stderr.WriteString(s)
+	vm.stderr.Flush()
+	vm.outMu.Unlock()
+}
+
+// stopDaemons ends the daemon threads still running when the run ends.
+func (vm *VM) stopDaemons() {
+	vm.stopOnce.Do(func() {
+		vm.halted.Store(true)
+		close(vm.stop)
+	})
 }
 
 // Exit ends the run with an exit code, as System.exit.
@@ -354,4 +388,11 @@ func Mains(classes map[string][]byte) []string {
 	}
 	slices.Sort(mains)
 	return mains
+}
+
+// flushOut flushes System.out.
+func (vm *VM) flushOut() {
+	vm.outMu.Lock()
+	vm.stdout.Flush()
+	vm.outMu.Unlock()
 }

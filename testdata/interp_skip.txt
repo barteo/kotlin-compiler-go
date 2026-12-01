@@ -1,18 +1,16 @@
 # The testdata/run programs kc run can't run yet: see TestInterp.
-annotationClasses # compile: ../../testdata/run/annotationClasses.kt:35:21: unresolved reference: declaredMethods
-annotationClasses/stdlib # compile: ../../testdata/run/annotationClasses.kt:35:21: unresolved reference: declaredMethods
+annotationClasses # exit code 1
+annotationClasses/stdlib # exit code 1
 arrayEdges # compile: ../../testdata/run/arrayEdges.kt:56:15: unresolved reference: java
 arrayEdges/stdlib # compile: ../../testdata/run/arrayEdges.kt:56:15: unresolved reference: java
-expectActual # compile: ../../testdata/run/expectActual/Platform.jvm.kt:27:25: unresolved or unsupported type: java.util.concurrent.locks.ReentrantLock
-expectActual/stdlib # compile: ../../testdata/run/expectActual/Platform.jvm.kt:27:25: unresolved or unsupported type: java.util.concurrent.locks.ReentrantLock
-external # compile: ../../testdata/run/external.kt:61:34: unresolved reference: declaredMethods
-external/stdlib # compile: ../../testdata/run/external.kt:61:34: unresolved reference: declaredMethods
+external # exit code 1
+external/stdlib # exit code 1
 frames # compile: ../../testdata/run/frames.kt:4:1: unresolved import: java.math.BigInteger
 frames/stdlib # compile: ../../testdata/run/frames.kt:4:1: unresolved import: java.math.BigInteger
 java # compile: ../../testdata/run/java.kt:1:1: unresolved import: java.math.BigInteger
 java/stdlib # compile: ../../testdata/run/java.kt:1:1: unresolved import: java.math.BigInteger
-javaArrayParamOverride # compile: ../../testdata/run/javaArrayParamOverride.kt:1:1: unresolved import: java.lang.reflect.InvocationHandler
-javaArrayParamOverride/stdlib # compile: ../../testdata/run/javaArrayParamOverride.kt:1:1: unresolved import: java.lang.reflect.InvocationHandler
+javaArrayParamOverride # exit code 1
+javaArrayParamOverride/stdlib # exit code 1
 javaConstants # compile: ../../testdata/run/javaConstants.kt:1:1: unresolved import: java.util.Calendar
 javaConstants/stdlib # compile: ../../testdata/run/javaConstants.kt:1:1: unresolved import: java.util.Calendar
 javaGenerics # compile: ../../testdata/run/javaGenerics.kt:2:1: unresolved import: java.math.BigInteger
@@ -21,88 +19,91 @@ javaLambdas # compile: ../../testdata/run/javaLambdas.kt:52:19: unresolved refer
 javaLambdas/stdlib # compile: ../../testdata/run/javaLambdas.kt:52:19: unresolved reference: stream
 javaSettersWithResult # compile: ../../testdata/run/javaSettersWithResult.kt:1:1: unresolved import: java.nio.file.attribute.FileTime
 javaSettersWithResult/stdlib # compile: ../../testdata/run/javaSettersWithResult.kt:1:1: unresolved import: java.nio.file.attribute.FileTime
-localExternal # compile: ../../testdata/run/localExternal.kt:59:34: unresolved reference: declaredMethods
-localExternal/stdlib # compile: ../../testdata/run/localExternal.kt:59:34: unresolved reference: declaredMethods
-nullChecks # compile: ../../testdata/run/nullChecks.kt:32:29: unresolved reference: getMethod
-nullChecks/stdlib # compile: ../../testdata/run/nullChecks.kt:32:29: unresolved reference: getMethod
+localExternal # exit code 1
+localExternal/stdlib # exit code 1
+nullChecks # compile: ../../testdata/run/nullChecks.kt:67:27: unresolved reference: java
+nullChecks/stdlib # compile: ../../testdata/run/nullChecks.kt:67:27: unresolved reference: java
 platformSmartCasts # compile: ../../testdata/run/platformSmartCasts.kt:5:1: unresolved import: java.io.File
 platformSmartCasts/stdlib # compile: ../../testdata/run/platformSmartCasts.kt:5:1: unresolved import: java.io.File
 receiverGetterClassName # compile: ../../testdata/run/receiverGetterClassName.kt:4:1: unresolved import: java.text.SimpleDateFormat
 receiverGetterClassName/stdlib # compile: ../../testdata/run/receiverGetterClassName.kt:4:1: unresolved import: java.text.SimpleDateFormat
-stdlibAllTarget/stdlib # compile: ../../testdata/run/stdlibAllTarget.kt:35:17: unresolved reference: declaredFields
-stdlibAnnotationClasses/stdlib # compile: ../../testdata/run/stdlibAnnotationClasses.kt:9:35: unresolved reference: declaredMethods
+stdlibAllTarget/stdlib # exit code 1
+stdlibAnnotationClasses/stdlib # exit code 1
 stdlibAnnotationConstants/stdlib # compile: ../../testdata/run/stdlibAnnotationConstants.kt:4:1: unresolved import: java.util.Calendar.MONDAY
 stdlibAnnotationInstances/stdlib # output mismatch
-stdlibAnnotationNestedArgs/stdlib # compile: ../../testdata/run/stdlibAnnotationNestedArgs.kt:21:27: unresolved reference: getMethod
+stdlibAnnotationNestedArgs/stdlib # exit code 1
 stdlibAnnotationUnsigned/stdlib # exit code 1
-stdlibAnnotations/stdlib # compile: ../../testdata/run/stdlibAnnotations.kt:42:17: unresolved reference: getMethod
+stdlibAnnotations/stdlib # exit code 1
 stdlibClassesOperators/stdlib # compile: ../../testdata/run/stdlibClassesOperators.kt:1:1: unresolved import: java.util.stream.Stream
 stdlibClikt/stdlib # compile: ../../testdata/run/stdlibClikt/main.kt:5:1: unresolved import: java.nio.file.StandardOpenOption.*
-stdlibCollectionSupertypes/stdlib # compile: ../../testdata/run/stdlibCollectionSupertypes.kt:64:25: unresolved reference: methods
+stdlibCollectionSupertypes/stdlib # compile: ../../testdata/run/stdlibCollectionSupertypes.kt:78:15: unresolved reference: stream
 stdlibCollections/stdlib # compile: ../../testdata/run/stdlibCollections.kt:78:16: unresolved reference: stream
-stdlibCompanionFields/stdlib # compile: ../../testdata/run/stdlibCompanionFields.kt:74:35: unresolved reference: getDeclaredField
+stdlibCompanionFields/stdlib # exit code 1
 stdlibContextMembers/stdlib # compile: ../../testdata/run/stdlibContextMembers.kt:173:45: unresolved reference: contextOf
 stdlibContextObjects/stdlib # compile: ../../testdata/run/stdlibContextObjects.kt:12:52: unresolved reference: contextOf
 stdlibContextParameters/stdlib # compile: ../../testdata/run/stdlibContextParameters.kt:268:5: unresolved reference: context
 stdlibContextReferences/stdlib # compile: ../../testdata/run/stdlibContextReferences.kt:53:29: unresolved reference: contextOf
-stdlibDefaultBridgeAnnotations/stdlib # compile: ../../testdata/run/stdlibDefaultBridgeAnnotations.kt:22:32: unresolved reference: declaredMethods
-stdlibDefaultImplsInherited/stdlib # compile: ../../testdata/run/stdlibDefaultImplsInherited.kt:60:17: unresolved reference: declaredMethods
-stdlibDefaultImplsSignatures/stdlib # compile: ../../testdata/run/stdlibDefaultImplsSignatures.kt:27:35: unresolved reference: declaredMethods
-stdlibDelegated/stdlib # compile: ../../testdata/run/stdlibDelegated.kt:123:32: unresolved reference: declaredFields
+stdlibCoroutinesAbi/stdlib # exit code 1
+stdlibDefaultBridgeAnnotations/stdlib # exit code 1
+stdlibDefaultImplsInherited/stdlib # exit code 1
+stdlibDefaultImplsSignatures/stdlib # exit code 1
+stdlibDelegated/stdlib # exit code 1
 stdlibEnumEntryUse/stdlib # compile: ../../testdata/run/stdlibEnumEntryUse.kt:2:1: unresolved import: java.io.StringReader
-stdlibFinallyCopies/stdlib # compile: ../../testdata/run/stdlibFinallyCopies.kt:4:1: unresolved import: java.util.concurrent.locks.ReentrantLock
+stdlibFinallyCopies/stdlib # exit code 1
 stdlibInferenceJoins/stdlib # compile: ../../testdata/run/stdlibInferenceJoins.kt:10:22: unresolved or unsupported type: java.util.EventListener
 stdlibInline/stdlib # compile: ../../testdata/run/stdlibInline.kt:4:1: unresolved import: java.io.File
 stdlibInlineClasses/stdlib # output mismatch
-stdlibInlineFinally/stdlib # compile: ../../testdata/run/stdlibInlineFinally.kt:7:1: unresolved import: java.util.concurrent.locks.ReentrantLock
+stdlibInlineFinally/stdlib # compile: ../../testdata/run/stdlibInlineFinally.kt:21:20: a non-local return from 'use' isn't supported: kc doesn't copy its finally block
 stdlibInlineLambdas/stdlib # compile: ../../testdata/run/stdlibInlineLambdas.kt:4:1: unresolved import: java.io.StringReader
-stdlibInterfaceCompanionFields/stdlib # compile: ../../testdata/run/stdlibInterfaceCompanionFields.kt:59:19: unresolved reference: getDeclaredField
-stdlibInterfaceCompanionPrivateConst/stdlib # compile: ../../testdata/run/stdlibInterfaceCompanionPrivateConst.kt:18:29: unresolved reference: declaredFields
+stdlibInterfaceCompanionFields/stdlib # exit code 1
+stdlibInterfaceCompanionPrivateConst/stdlib # exit code 1
 stdlibJavaAnnotationVarargValue/stdlib # compile: ../../testdata/run/stdlibJavaAnnotationVarargValue.kt:1:1: unresolved import: java.beans.ConstructorProperties
 stdlibJavaComparableJoin/stdlib # compile: ../../testdata/run/stdlibJavaComparableJoin.kt:1:1: unresolved import: java.util.Date
-stdlibJavaMapCompute/stdlib # compile: ../../testdata/run/stdlibJavaMapCompute.kt:6:1: unresolved import: java.util.concurrent.ConcurrentHashMap
 stdlibJavaMembers/stdlib # compile: ../../testdata/run/stdlibJavaMembers.kt:15:62: unresolved reference: SimpleEntry
-stdlibJvmAbi/stdlib # compile: ../../testdata/run/stdlibJvmAbi.kt:6:1: unresolved import: java.lang.reflect.Member
-stdlibJvmDefaultInherited/stdlib # compile: ../../testdata/run/stdlibJvmDefaultInherited.kt:61:17: unresolved reference: declaredMethods
+stdlibJvmAbi/stdlib # exit code 1
+stdlibJvmDefaultInherited/stdlib # exit code 1
 stdlibJvmRecord/stdlib # compile: ../../testdata/run/stdlibJvmRecord.kt:59:18: unresolved reference: recordComponents
-stdlibJvmStaticAccessors/stdlib # compile: ../../testdata/run/stdlibJvmStaticAccessors.kt:47:17: unresolved reference: declaredMethods
-stdlibJvmStaticExtensions/stdlib # compile: ../../testdata/run/stdlibJvmStaticExtensions.kt:64:25: unresolved reference: getDeclaredMethod
-stdlibJvmStaticObjects/stdlib # compile: ../../testdata/run/stdlibJvmStaticObjects.kt:68:25: unresolved reference: getDeclaredMethod
-stdlibKoin/stdlib # compile: ../../testdata/run/stdlibKoin.kt:122:9: unresolved reference: declaredFields
+stdlibJvmStaticAccessors/stdlib # exit code 1
+stdlibJvmStaticExtensions/stdlib # exit code 1
+stdlibJvmStaticObjects/stdlib # exit code 1
+stdlibKoin/stdlib # exit code 1
 stdlibKotlinQualified/stdlib # output mismatch
 stdlibKotlincShapes/stdlib # exit code 1
 stdlibKtorIo/stdlib # compile: ../../testdata/run/stdlibKtorIo.kt:36:21: unresolved reference: java
-stdlibKtorUtils/stdlib # compile: ../../testdata/run/stdlibKtorUtils.kt:179:13: unresolved reference: java
-stdlibLateinit/stdlib # compile: ../../testdata/run/stdlibLateinit.kt:51:38: unresolved reference: declaredFields
-stdlibLowPriorityMember/stdlib # compile: ../../testdata/run/stdlibLowPriorityMember.kt:36:25: unresolved reference: getMethod
-stdlibMemberFlags/stdlib # compile: ../../testdata/run/stdlibMemberFlags.kt:92:21: unresolved reference: declaredMethods
+stdlibLateinit/stdlib # exit code 1
+stdlibLowPriorityMember/stdlib # exit code 1
+stdlibMemberFlags/stdlib # exit code 1
 stdlibMemberImports/stdlib # compile: ../../testdata/run/stdlibMemberImports.kt:1:1: unresolved import: java.nio.charset.StandardCharsets.UTF_8
-stdlibMultifileLateinit/stdlib # compile: ../../testdata/run/stdlibMultifileLateinit/main.kt:22:20: unresolved reference: getMethod
+stdlibMultifileLateinit/stdlib # exit code 1
 stdlibNullChecksOfNonNull/stdlib # compile: ../../testdata/run/stdlibNullChecksOfNonNull.kt:1:1: unresolved import: java.util.Properties
 stdlibOkioIdioms/stdlib # compile: ../../testdata/run/stdlibOkioIdioms.kt:6:1: unresolved import: java.io.File
 stdlibOperators/stdlib # compile: ../../testdata/run/stdlibOperators.kt:5:1: unresolved import: java.math.BigInteger
 stdlibPlatformInference/stdlib # output mismatch
-stdlibPlatformStarProjection/stdlib # compile: ../../testdata/run/stdlibPlatformStarProjection.kt:10:9: unresolved reference: getDeclaredConstructor
-stdlibPrivateJvmStatic/stdlib # compile: ../../testdata/run/stdlibPrivateJvmStatic.kt:22:36: unresolved reference: getDeclaredMethod
-stdlibProjectedLambdaParams/stdlib # compile: ../../testdata/run/stdlibProjectedLambdaParams.kt:1:1: unresolved import: java.util.concurrent.CompletableFuture
-stdlibReceiverCalls/stdlib # compile: ../../testdata/run/stdlibReceiverCalls.kt:62:35: unresolved reference: getMethod
+stdlibPlatformStarProjection/stdlib # exit code 1
+stdlibPrivateJvmStatic/stdlib # exit code 1
+stdlibReceiverCalls/stdlib # exit code 1
 stdlibReferenceKindOverloads/stdlib # compile: ../../testdata/run/stdlibReferenceKindOverloads.kt:1:1: unresolved import: java.util.UUID
-stdlibReifiedUnit/stdlib # compile: ../../testdata/run/stdlibReifiedUnit.kt:6:50: unresolved reference: getField
+stdlibReflect/stdlib # exit code 1
+stdlibReflectCompanionFields/stdlib # exit code 1
+stdlibReflectLocalDelegated/stdlib # exit code 1
+stdlibReflectPrivateValue/stdlib # exit code 1
+stdlibReflectTypeOfPlatform/stdlib # exit code 1
+stdlibReifiedUnit/stdlib # exit code 1
 stdlibResolutionLevels/stdlib # compile: ../../testdata/run/stdlibResolutionLevels/time/delay.kt:4:1: unresolved import: java.time.Duration
 stdlibResolutionSmartCasts/stdlib # compile: ../../testdata/run/stdlibResolutionSmartCasts.kt:5:1: unresolved import: kotlin.concurrent.atomics.ExperimentalAtomicApi
-stdlibSafeUnitReturns/stdlib # compile: ../../testdata/run/stdlibSafeUnitReturns.kt:45:34: unresolved reference: declaredMethods
+stdlibSafeUnitReturns/stdlib # exit code 1
 stdlibSealedPermitted/stdlib # exit code 1
 stdlibSerialization/stdlib # compile: ../../testdata/run/stdlibSerialization.kt:82:14: unresolved or unsupported type: ClassValue
-stdlibSetters/stdlib # compile: ../../testdata/run/stdlibSetters.kt:188:33: unresolved reference: methods
+stdlibSetters/stdlib # exit code 1
 stdlibSignatures/stdlib # compile: ../../testdata/run/stdlibSignatures.kt:41:20: unresolved reference: typeParameters
 stdlibStringFromArrays/stdlib # compile: ../../testdata/run/stdlibStringFromArrays.kt:13:20: unresolved reference: java
 stdlibSuspend/stdlib # output mismatch
-stdlibSuspendDebug/stdlib # compile: ../../testdata/run/stdlibSuspendDebug.kt:18:30: unresolved reference: declaredFields
+stdlibSuspendDebug/stdlib # exit code 1
 stdlibSuspendInline/stdlib # compile: ../../testdata/run/stdlibSuspendInline.kt:2:1: unresolved import: java.io.StringReader
-stdlibSuspendSharedVars/stdlib # compile: ../../testdata/run/stdlibSuspendSharedVars.kt:65:56: unresolved reference: declaredMethods
+stdlibSuspendSharedVars/stdlib # exit code 1
 stdlibUnitClassLiteral/stdlib # exit code 1
-stdlibUnusedSuspendResult/stdlib # compile: ../../testdata/run/stdlibUnusedSuspendResult.kt:3:1: unresolved import: java.lang.reflect.Proxy
-stdlibValueClasses/stdlib # compile: ../../testdata/run/stdlibValueClasses.kt:45:21: unresolved reference: declaredMethods
+stdlibUnusedSuspendResult/stdlib # exit code 1
+stdlibValueClasses/stdlib # exit code 1
 stdlibWire/stdlib # compile: ../../testdata/run/stdlibWire.kt:4:1: unresolved import: java.time.Duration
-valueClasses # compile: ../../testdata/run/valueClasses.kt:85:16: unresolved reference: declaredMethods
-valueClasses/stdlib # compile: ../../testdata/run/valueClasses.kt:85:16: unresolved reference: declaredMethods
+valueClasses # exit code 1
+valueClasses/stdlib # exit code 1

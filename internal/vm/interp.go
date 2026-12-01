@@ -561,7 +561,15 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 				exc = t.npe("Cannot assign field \"" + in.sym.name + "\" because value is null")
 				break
 			}
-			o.fields[r.field.slot] = stack[sp-n]
+			if r.field.Access&cf.AccVolatile != 0 {
+				// A field updater's compareAndSet holds this lock.
+				l := atomicLock(o)
+				l.Lock()
+				o.fields[r.field.slot] = stack[sp-n]
+				l.Unlock()
+			} else {
+				o.fields[r.field.slot] = stack[sp-n]
+			}
 			sp -= n + 1
 		case cf.INVOKEVIRTUAL, cf.INVOKEINTERFACE, cf.INVOKESPECIAL, cf.INVOKESTATIC:
 			r, e := t.resolveMethod(in.sym, in.op)
