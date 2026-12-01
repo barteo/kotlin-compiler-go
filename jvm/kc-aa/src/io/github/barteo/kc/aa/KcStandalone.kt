@@ -123,7 +123,7 @@ object KcStandalone {
             if (prestart) check.start()
         }
 
-        private val environment = KcEnvironment("standalone", config)
+        private val environment = KcEnvironment("standalone", config, kcTrees = true)
 
         val project: Project get() = environment.project
 

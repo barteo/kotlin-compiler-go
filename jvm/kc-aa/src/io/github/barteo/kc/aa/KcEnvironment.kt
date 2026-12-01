@@ -32,7 +32,12 @@ import java.io.File
  * has changed. It owns its disposable, not the run's. One session uses it
  * at a time ([KcEnvironments.acquire]).
  */
-internal class KcEnvironment(val key: String, config: KcModuleConfig) {
+internal class KcEnvironment(
+    val key: String,
+    config: KcModuleConfig,
+    /** Whether its Kotlin files' trees are built from kc's parse ([KcPsiBuilder]): a linter's. */
+    private val kcTrees: Boolean = false,
+) {
     private val disposable: Disposable = Disposer.newDisposable("kc environment")
 
     val env: KotlinCoreEnvironment = run {
@@ -103,6 +108,7 @@ internal class KcEnvironment(val key: String, config: KcModuleConfig) {
             reparsed++
         }
         parsedBytes[vf] = bytes
+        if (kcTrees && KcPsiBuilder.enabled && vf.extension == "kt") fm.setViewProvider(vf, KcViewProvider(psiManager, vf))
         return psiManager.findFile(vf)
     }
 

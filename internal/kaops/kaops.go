@@ -184,6 +184,7 @@ func init() {
 		return w.Message(), nil
 	})
 	kcabi.Register(OpKaFacts, factsOp)
+	kcabi.Register(OpKaTree, treeOp)
 	kcabi.Register(OpKaTrim, func([]byte) ([]byte, error) { return nil, ka.Trim() })
 }
 

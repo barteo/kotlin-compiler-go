@@ -24,7 +24,7 @@ internal object KcKinds {
         text.trim().split(Regex("\\s+")).withIndex().associate { (i, k) -> k to i + 1 }
     }
     private val aliases = mapOf("EXCLEQEQEQ" to "EXCLEQEQ")
-    private val file = numbers.getValue("FILE")
+    val file = numbers.getValue("FILE")
 
     private val byType: IdentityHashMap<IElementType, Int> = IdentityHashMap<IElementType, String>().let { names ->
         for (c in listOf(KtNodeTypes::class.java, KtStubElementTypes::class.java, KtTokens::class.java, KDocTokens::class.java, TokenType::class.java)) {
@@ -37,6 +37,24 @@ internal object KcKinds {
             }
         }
         IdentityHashMap<IElementType, Int>().also { m -> names.forEach { (t, n) -> m[t] = numbers[n] ?: 0 } }
+    }
+
+    /**
+     * The element type of each kind, by number: the inverse of [byType],
+     * where a kind two types have goes to the one listed first, a stub
+     * element type before a node type, as the parser makes them.
+     */
+    fun types(): Array<IElementType?> {
+        val out = arrayOfNulls<IElementType>(numbers.size + 1)
+        for (c in listOf(KtStubElementTypes::class.java, KtNodeTypes::class.java, KtTokens::class.java, KDocTokens::class.java, TokenType::class.java)) {
+            for (f in c.fields) {
+                if (!Modifier.isStatic(f.modifiers) || !IElementType::class.java.isAssignableFrom(f.type)) continue
+                val t = f.get(null) as? IElementType ?: continue
+                val k = byType[t] ?: continue
+                if (k != 0 && out[k] == null) out[k] = t
+            }
+        }
+        return out
     }
 
     /**
