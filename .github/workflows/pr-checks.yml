@@ -138,6 +138,14 @@ jobs:
           java -version
           kotlinc -version
 
+      # The library jars TestInterpJars runs programs against; it skips
+      # without them.
+      - name: Fetch interp jars
+        if: matrix.shard.name == 'driver others'
+        run: |
+          dir=$(KC_JARS_DIR="$RUNNER_TEMP/interp-jars" bench/interp-jars.sh)
+          echo "KC_TEST_JARS=$dir" >> "$GITHUB_ENV"
+
       - name: go test
         run: go test -race -v ${{ matrix.shard.args }} ${{ matrix.shard.packages }} 2>&1 | tee "$RUNNER_TEMP/test.log"
 
@@ -152,6 +160,7 @@ jobs:
           pattern='^ +[A-Za-z0-9_]+_test\.go:[0-9]+: (java|javac|javap|kotlinc) not found on PATH$'
           pattern+='|^ +[A-Za-z0-9_]+_test\.go:[0-9]+: .*KOTLIN_HOME'
           pattern+='|^ +[A-Za-z0-9_]+_test\.go:[0-9]+: (no JDK|the JDK has no lib/src\.zip)$'
+          pattern+='|^ +[A-Za-z0-9_]+_test\.go:[0-9]+: .* not found in KC_TEST_JARS$'
           skipped=$(grep -E "$pattern" "$RUNNER_TEMP/test.log" | sed -E 's/^ +//' | sort | uniq -c || true)
           if [ -n "$skipped" ]; then
             echo "::error::Tests skipped because a tool is missing from the runner:"

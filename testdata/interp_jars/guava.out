@@ -1,0 +1,14 @@
+[pear, apple, fig]
+[2, 1, 3]
+{a=1, b=2, c=3}
+[3, 1, 2]
+x, y
+a=1&b=2&c=3
+[a, b, c]
+{k=v, x=y}
+007 ababab true
+[[1, 2], [3, 4], [5]]
+[apple, fig, pear]
+[1, 2] 3
+IAE: too few: 3
+UOE

@@ -991,6 +991,9 @@ func init() {
 	ctor("java/util/LinkedHashMap", true, false)
 	ctor("java/util/IdentityHashMap", false, true)
 	ctor("java/util/WeakHashMap", false, false)
+	ctor("java/util/Hashtable", false, false)
+	ctor("java/util/Properties", false, false)
+	regHashtable()
 	reg("java/util/WeakHashMap", "newWeakHashMap(I)Ljava/util/WeakHashMap;", nat(func(t *Thread, a []Value) (Value, *Object) {
 		o, exc := t.allocInit("java/util/WeakHashMap")
 		if exc != nil {

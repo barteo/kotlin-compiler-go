@@ -1229,6 +1229,20 @@ func regObjectArrays() {
 			}
 			return Ref(copyOf(t, a[0].R, int(from), int(to), a[0].R.class)), nil
 		}),
+		"copyOfRange("+d+"IILjava/lang/Class;)"+d, nat(func(t *Thread, a []Value) (Value, *Object) {
+			xs, exc := arr(t, a[0].R)
+			if exc != nil {
+				return void, exc
+			}
+			from, to := a[1].I(), a[2].I()
+			if from > to {
+				return void, t.throwNew("java/lang/IllegalArgumentException", itoa(from)+" > "+itoa(to))
+			}
+			if from < 0 || int(from) > len(xs) {
+				return void, t.aioobe(from, len(xs))
+			}
+			return Ref(copyOf(t, a[0].R, int(from), int(to), classOf(a[3].R))), nil
+		}),
 		"sort("+d+")V", nat(func(t *Thread, a []Value) (Value, *Object) {
 			xs, exc := arr(t, a[0].R)
 			if exc != nil {

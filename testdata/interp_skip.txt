@@ -14,8 +14,6 @@ stdlibJavaAnnotationVarargValue/stdlib # exit code 1: java.lang.NullPointerExcep
 stdlibJavaMembers/stdlib # exit code 1: java.lang.NullPointerException: Cannot invoke "java.lang.Deprecated.since()" because value is null
 stdlibJvmRecord/stdlib # compile: ../../testdata/run/stdlibJvmRecord.kt:59:18: unresolved reference: recordComponents
 stdlibMemberImports/stdlib # compile: ../../testdata/run/stdlibMemberImports.kt:3:1: unresolved import: javax.lang.model.element.NestingKind.MEMBER
-stdlibNullChecksOfNonNull/stdlib # exit code 1: java.lang.UnsatisfiedLinkError: kc run has no native java/util/Properties.<init>()V
 stdlibResolutionLevels/stdlib # compile: ../../testdata/run/stdlibResolutionLevels/time/delay.kt:4:1: unresolved import: java.time.Duration
 stdlibSerialization/stdlib # compile: ../../testdata/run/stdlibSerialization.kt:82:14: unresolved or unsupported type: ClassValue
-stdlibStringFromArrays/stdlib # exit code 1: java.lang.UnsatisfiedLinkError: kc run has no native java/util/Base64.getDecoder()Ljava/util/Base64$Decoder;
 stdlibWire/stdlib # compile: ../../testdata/run/stdlibWire.kt:4:1: unresolved import: java.time.Duration
