@@ -40,8 +40,8 @@ type VM struct {
 	ioMu         sync.Mutex
 	charsets     map[string]*Object // by canonical name
 	deleteOnExit []string
-	args           []string
-	props          map[string]string
+	args         []string
+	props        map[string]string
 
 	runtime *Object // the java.lang.Runtime
 
