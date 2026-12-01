@@ -231,6 +231,9 @@ func (c *Checker) checkInheritedFuns(d *syntax.ClassDecl, mixed bool) map[string
 		}
 		switch {
 		case classImpls > 0 && impls > 1:
+			if c.implVisibilitiesDiffer(len(gr), func(i int) (syntax.Visibility, bool) { return memberVisibility(gr[i]), !gr[i].Abstract }) {
+				c.errorf(d.P, "CANNOT_INFER_VISIBILITY", "cannot infer the visibility of '%s': %s inherits implementations of it of different visibilities", name, classKind(cls))
+			}
 			c.errorf(d.P, "MANY_IMPL_MEMBER_NOT_IMPLEMENTED", "%s must override '%s' because it inherits many implementations of it", classKind(cls), name)
 			reported[name] = true
 		case classImpls == 0 && impls > 0 && classMembers == 0:
@@ -321,6 +324,25 @@ func (c *Checker) checkJDKImpls(d *syntax.ClassDecl, reported map[string]bool) {
 		}
 		reported[name] = true
 	}
+}
+
+// implVisibilitiesDiffer reports whether the n inherited members that
+// at(i) describes include implementations of different visibilities,
+// whose intersection override kotlinc can't give a visibility.
+func (c *Checker) implVisibilitiesDiffer(n int, at func(i int) (syntax.Visibility, bool)) bool {
+	var first syntax.Visibility
+	seen := false
+	for i := range n {
+		v, impl := at(i)
+		switch {
+		case !impl:
+		case !seen:
+			first, seen = v, true
+		case v != first:
+			return true
+		}
+	}
+	return false
 }
 
 // classKind describes a class in a message: class 'A', interface 'I', or
@@ -426,6 +448,9 @@ func (c *Checker) checkInheritedProps(d *syntax.ClassDecl, reported map[string]b
 		}
 		switch {
 		case classImpls > 0 && impls > 1:
+			if c.implVisibilitiesDiffer(len(gr), func(i int) (syntax.Visibility, bool) { return gr[i].vis, !gr[i].abstract }) {
+				c.errorf(d.P, "CANNOT_INFER_VISIBILITY", "cannot infer the visibility of '%s': %s inherits implementations of it of different visibilities", name, classKind(cls))
+			}
 			c.errorf(d.P, "MANY_IMPL_MEMBER_NOT_IMPLEMENTED", "%s must override '%s' because it inherits many implementations of it", classKind(cls), name)
 			reported[name] = true
 			continue

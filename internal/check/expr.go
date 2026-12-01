@@ -1468,6 +1468,11 @@ func (c *Checker) equality(p syntax.Pos, op syntax.Kind, xt, yt types.Type) type
 			name := "=="
 			if op == syntax.EQ_EQ_EQ || op == syntax.NOT_EQ_EQ {
 				name = "==="
+				if types.IsPrimitiveKind(xt.Flex().NonNull().K) || types.IsPrimitiveKind(yt.Flex().NonNull().K) {
+					// p === 20, as K2's FirEqualityCompatibilityChecker.
+					c.errorf(p, "FORBIDDEN_IDENTITY_EQUALS", "identity equality for arguments of types '%s' and '%s' is prohibited", xt, yt)
+					return types.InvalidType
+				}
 			}
 			c.errorf(p, "EQUALITY_NOT_APPLICABLE", "operator '%s' cannot be applied to %s and %s", name, xt, yt)
 			return types.InvalidType
@@ -3025,13 +3030,23 @@ func (c *Checker) inaccessibleOuters() []*types.ClassSym {
 // INACCESSIBLE_OUTER_CLASS_RECEIVER. In a class's header, its own outer
 // classes count.
 func (c *Checker) outerInaccessible(outer *types.ClassSym) bool {
+	return slices.ContainsFunc(c.headerInaccessibleOuters(), func(o *types.ClassSym) bool { return o.IsSubclassOf(outer) })
+}
+
+// headerInaccessibleOuters returns inaccessibleOuters, of the class
+// whose header the code is in outside a class's body: Outer for prop in
+// @Anno("$prop") class N<@Anno("$prop") T> : @Anno("$prop") A() of a
+// nested class N.
+func (c *Checker) headerInaccessibleOuters() []*types.ClassSym {
 	saved := c.cls
-	if c.cls == nil && c.staticCls != nil {
+	if c.cls == nil && c.annotCls != nil {
+		c.cls = c.annotCls
+	} else if c.cls == nil && c.staticCls != nil {
 		c.cls = c.staticCls
 	}
 	os := c.inaccessibleOuters()
 	c.cls = saved
-	return slices.ContainsFunc(os, func(o *types.ClassSym) bool { return o.IsSubclassOf(outer) })
+	return os
 }
 
 // inaccessibleOuterCall reports at p a call of function name, with a
@@ -3080,12 +3095,15 @@ func (c *Checker) inaccessibleOuterCall(p syntax.Pos, name string, recv *types.T
 // inaccessibleOuters, which needs an instance of it, and returns the
 // property's type, as kotlinc's. It reports whether there is one.
 func (c *Checker) inaccessibleOuterProp(x *syntax.Ident) (types.Type, bool) {
-	for _, o := range c.inaccessibleOuters() {
+	for _, o := range c.headerInaccessibleOuters() {
 		p := c.userProp(o, x.Name)
 		if p == nil {
 			continue
 		}
 		c.errorf(x.P, "INACCESSIBLE_OUTER_CLASS_RECEIVER", "outer class '%s' of non-inner class cannot be used as receiver", o.DisplayName())
+		// The property it resolves to, which isn't const in an
+		// annotation's argument either (see annotationElem).
+		x.Sym = p
 		if ensureVar(p); !p.Resolved || p.Type.HasParams() || p.Type.HasVars() {
 			return types.InvalidType, true
 		}
@@ -4112,7 +4130,9 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			return c.invoke(x, want, sink)
 		}
 		if c.cls != nil {
-			if hidden := c.javaMethods(c.cls, name); len(hidden) > 0 {
+			// A @Deprecated(level = HIDDEN) one isn't a candidate at
+			// all: memberFun() is unresolved, as in K2.
+			if hidden := slices.DeleteFunc(slices.Clone(c.javaMethods(c.cls, name)), func(f *types.FunSym) bool { return f.Hidden }); len(hidden) > 0 {
 				// Only methods of this that the code can't see: a
 				// superclass's private ones.
 				c.invisibleFun(fn.P, hidden[0])

@@ -1037,6 +1037,124 @@ fun test(mc: MutableCollection<out CharSequence>, l: List<String>) {
     l.contains(1)
 }
 `, []string{"3:ARGUMENT_TYPE_MISMATCH", "4:ARGUMENT_TYPE_MISMATCH", "7:TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR"}},
+		{"calls of hidden members through an implicit receiver", `
+open class A {
+    @Deprecated("hidden", level = DeprecationLevel.HIDDEN)
+    open fun memberFun() {}
+    @Deprecated("hidden", level = DeprecationLevel.HIDDEN)
+    private fun privateFun() {}
+    fun foo() {
+        memberFun()
+        privateFun(1)
+    }
+}
+class B : A() {
+    fun g() {
+        privateFun()
+    }
+}
+`, []string{"8:UNRESOLVED_REFERENCE", "9:UNRESOLVED_REFERENCE", "14:UNRESOLVED_REFERENCE"}},
+		{"an outer class's property in a nested class's annotations", `
+@Target(AnnotationTarget.TYPE, AnnotationTarget.CLASS, AnnotationTarget.TYPE_PARAMETER)
+annotation class Anno(val position: String)
+open class A<T>
+class Outer {
+    val prop = 0
+    @Anno("class $prop")
+    class N<@Anno("tp $prop") T> : @Anno("st $prop") A<Int>()
+    @Anno("inner $prop")
+    inner class I
+}
+`, []string{"7:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "7:INACCESSIBLE_OUTER_CLASS_RECEIVER", "8:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "8:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "8:INACCESSIBLE_OUTER_CLASS_RECEIVER", "8:INACCESSIBLE_OUTER_CLASS_RECEIVER", "9:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION"}},
+		{"properties on the left of :: with type arguments or a ?", `
+class a<T> { fun foo() {} }
+class b<T1, T2> { fun foo() {} }
+fun Int.foo() {}
+class Test {
+    val <T> List<T>.a: Int get() = size
+    val <T> List<T>.b: Int? get() = size
+    fun <T> List<T>.t1(): () -> Unit = a::foo
+    fun <T> List<T>.t2(): () -> Unit = a<T>::foo
+    fun <T> List<T>.t3(): () -> Unit = b?::foo
+    fun <T> List<T>.t4() = a<T>::class
+    fun <T> List<T>.t5() = b?::class
+    fun <T> List<T>.t6() = unresolved?::foo
+}
+`, []string{"9:EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS", "10:SAFE_CALLABLE_REFERENCE_CALL", "10:UNSAFE_CALLABLE_REFERENCE", "11:EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS", "12:EXPRESSION_OF_NULLABLE_TYPE_IN_CLASS_LITERAL_LHS", "13:SAFE_CALLABLE_REFERENCE_CALL", "13:UNRESOLVED_REFERENCE"}},
+		{"secondary constructors of an object", `
+object A2 {
+    constructor(x: Int = "", y: Int) : this(x * y) {
+        val s: String = 1
+    }
+    constructor(x: String) : super()
+    constructor(x: Long) : this()
+}
+`, []string{"3:CONSTRUCTOR_IN_OBJECT", "3:INITIALIZER_TYPE_MISMATCH", "3:NONE_APPLICABLE", "3:UNRESOLVED_REFERENCE", "4:INITIALIZER_TYPE_MISMATCH", "6:CONSTRUCTOR_IN_OBJECT", "7:CONSTRUCTOR_IN_OBJECT", "7:UNRESOLVED_REFERENCE"}},
+		{"annotation parameters' default values of another type that aren't constant", `
+fun skip() {}
+fun s(): String = ""
+annotation class A1(val e: Int = [{}])
+annotation class A2(val e: Int = s())
+annotation class A3(val e: Int = [1])
+annotation class A4(val e: Array<String> = ::skip)
+annotation class A5(val e: Array<String> = [::skip])
+`, []string{"4:ANNOTATION_PARAMETER_DEFAULT_VALUE_MUST_BE_CONSTANT", "4:INITIALIZER_TYPE_MISMATCH", "5:ANNOTATION_PARAMETER_DEFAULT_VALUE_MUST_BE_CONSTANT", "5:INITIALIZER_TYPE_MISMATCH", "6:INITIALIZER_TYPE_MISMATCH", "7:INITIALIZER_TYPE_MISMATCH", "8:ANNOTATION_PARAMETER_DEFAULT_VALUE_MUST_BE_CONSTANT", "8:INITIALIZER_TYPE_MISMATCH"}},
+		{"inc and dec that return another type, and of constants", `
+class WrongIncDec() {
+    operator fun inc(): Int = 1
+    operator fun dec(): Int = 1
+}
+fun test() {
+    var x = WrongIncDec()
+    x++
+    --x
+}
+const val a = 1
+const val i1 = 1++
+const val i2 = --1
+`, []string{"3:INAPPLICABLE_OPERATOR_MODIFIER", "4:INAPPLICABLE_OPERATOR_MODIFIER", "8:RESULT_TYPE_MISMATCH", "9:RESULT_TYPE_MISMATCH", "12:CONST_VAL_WITH_NON_CONST_INITIALIZER", "12:VARIABLE_EXPECTED", "13:CONST_VAL_WITH_NON_CONST_INITIALIZER", "13:VARIABLE_EXPECTED"}},
+		{"identity equality of a type parameter and a primitive", `
+interface Buffered
+interface AIPowered
+fun <P> p1(printer: P, s: String) where P : Buffered, P : AIPowered {
+    printer === 20
+    printer == 20
+    printer !== 'c'
+}
+`, []string{"5:FORBIDDEN_IDENTITY_EQUALS", "6:EQUALITY_NOT_APPLICABLE", "7:FORBIDDEN_IDENTITY_EQUALS"}},
+		{"variance conflicts in a typealias's expansion", `
+interface I1<S>
+interface Out<out T>
+typealias A1<S> = I1<S>
+typealias AOut<T> = Out<T>
+typealias L<T> = List<I1<T>>
+class T1<out S> : A1<S>
+class T2<out S> { fun f(): A1<S> = TODO() }
+class T3<in S> { fun f(): AOut<S> = TODO() }
+class T4<out S> { fun f(): List<A1<S>> = TODO() }
+class T5<out S> { fun f(): L<S> = TODO() }
+abstract class T6<out S> : List<A1<S>>
+`, []string{"7:TYPE_VARIANCE_CONFLICT_IN_EXPANDED_TYPE", "8:TYPE_VARIANCE_CONFLICT_IN_EXPANDED_TYPE", "9:TYPE_VARIANCE_CONFLICT_IN_EXPANDED_TYPE", "10:TYPE_VARIANCE_CONFLICT_IN_EXPANDED_TYPE", "11:TYPE_VARIANCE_CONFLICT_ERROR", "12:TYPE_VARIANCE_CONFLICT_ERROR"}},
+		{"bounds violated deeper in a typealias's expansion", `
+interface I
+open class TK<T : I, K : I>
+typealias One<X> = TK<X, X>
+typealias OneList<X> = List<TK<X, X>>
+fun foo1(x: One<Any>) {}
+fun foo2(x: OneList<Any>) {}
+`, []string{"6:UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION", "6:UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION", "7:UPPER_BOUND_VIOLATED", "7:UPPER_BOUND_VIOLATED"}},
+		{"implementations of different visibilities inherited together", `
+abstract class CV { internal val x: Int get() = 10 }
+interface IV { val x: Int get() = 10 }
+abstract class CC3 : CV(), IV
+abstract class CF { internal open fun f() {} }
+interface IF { fun f() {} }
+abstract class CC5 : CF(), IF
+abstract class CH { open fun f() {} }
+abstract class CC7 : CH(), IF
+abstract class CA { internal abstract val x: Int }
+abstract class CA3 : CA(), IV
+`, []string{"4:CANNOT_INFER_VISIBILITY", "4:MANY_IMPL_MEMBER_NOT_IMPLEMENTED", "7:CANNOT_INFER_VISIBILITY", "7:MANY_IMPL_MEMBER_NOT_IMPLEMENTED", "9:MANY_IMPL_MEMBER_NOT_IMPLEMENTED"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)

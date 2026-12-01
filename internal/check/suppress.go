@@ -44,6 +44,7 @@ func init() {
 		"PRIVATE_SETTER_FOR_ABSTRACT_PROPERTY":              `^private setters are not allowed for abstract properties`,
 		"SUBCLASS_OPT_IN_INAPPLICABLE":                      `^'@SubclassOptInRequired' is not applicable to `,
 		"TYPE_VARIANCE_CONFLICT_ERROR":                      `^type parameter .* is declared as '.*' but occurs in '.*' position`,
+		"TYPE_VARIANCE_CONFLICT_IN_EXPANDED_TYPE":           `^type parameter .* is declared as '.*' but occurs in '.*' position`,
 		"UPPER_BOUND_CANNOT_BE_ARRAY":                       `^upper bound of a type parameter cannot be an array`,
 		"CREATING_AN_INSTANCE_OF_ABSTRACT_CLASS":            `^cannot create an instance of an abstract class`,
 		"DATA_CLASS_VARARG_PARAMETER":                       `^primary constructor vararg parameters are forbidden for data classes`,

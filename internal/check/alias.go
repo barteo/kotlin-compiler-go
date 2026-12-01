@@ -563,10 +563,18 @@ func (c *Checker) expansionBounds(a *types.AliasSym, args []types.Arg, known []b
 	unknown := func(t types.Type) bool {
 		return skip != nil && skip(t) || t.Has(func(u types.Type) bool { return u.K == types.TypeVar || u.IsParam() && u.Param().Owner == a })
 	}
-	var walk func(t types.Type)
-	walk = func(t types.Type) {
+	// As K2 names them, the violations in the class the typealias
+	// expands to are in its expansion, not those in the type arguments
+	// of that class: TK of OneList<Any> for typealias OneList<X> =
+	// List<TK<X, X>> is UPPER_BOUND_VIOLATED.
+	var walk func(t types.Type, top bool)
+	walk = func(t types.Type, top bool) {
 		if t.K != types.Class || t.A == nil {
 			return
+		}
+		in := a
+		if !top {
+			in = nil
 		}
 		at := func(i int) syntax.Pos {
 			if x := t.A.Get(i); x.V != types.Star && x.T.IsParam() && x.T.Param().Owner == a && x.T.Param().Index < len(ref.Args) {
@@ -580,14 +588,14 @@ func (c *Checker) expansionBounds(a *types.AliasSym, args []types.Arg, known []b
 			// the alias's arguments is only a warning, as in K2.
 			warn = func(i int) bool { return at(i) == ref.P }
 		}
-		c.argBounds(s.ApplyExact(t), at, unknown, erase, a, warn)
+		c.argBounds(s.ApplyExact(t), at, unknown, erase, in, warn)
 		for _, x := range t.A.List {
 			if x.V != types.Star {
-				walk(x.T)
+				walk(x.T, false)
 			}
 		}
 	}
-	walk(a.Type)
+	walk(a.Type, true)
 }
 
 // argBounds checks the type arguments of class type t, but those skip

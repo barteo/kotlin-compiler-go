@@ -237,7 +237,7 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 			continue
 		}
 		saved, savedLookup := c.state, c.lookupCls
-		c.state = state{scope: &scope{}, staticCls: annotationStatics(owner, site)}
+		c.state = state{scope: &scope{}, staticCls: annotationStatics(owner, site), annotCls: c.annotNested}
 		if site.header && site.kind != siteCtor {
 			for _, p := range c.headerParams {
 				c.scope.declare(p)
@@ -799,11 +799,12 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 	// An error inside x, after its start, hides its constness, but not
 	// one of a class literal's class, nor a read of a property that
 	// resolves but can't be read there: "$prop" of the class whose member
-	// the annotation is on, which kotlinc reports isn't const too.
+	// the annotation is on, or of the outer class of a nested class's,
+	// which kotlinc reports isn't const too.
 	inner, unresolved := false, false
 	if _, lit := x.(*syntax.ClassLit); !lit {
 		for _, e := range c.errs[before:] {
-			if e.Pos != syntax.StartPos(x) && e.Name != "INSTANCE_ACCESS_BEFORE_SUPER_CALL" {
+			if e.Pos != syntax.StartPos(x) && e.Name != "INSTANCE_ACCESS_BEFORE_SUPER_CALL" && e.Name != "INACCESSIBLE_OUTER_CLASS_RECEIVER" {
 				inner = true
 				unresolved = unresolved || e.Name == "UNRESOLVED_REFERENCE"
 			}
@@ -981,7 +982,9 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 		c.noFileTarget(d.CtorMods.Annotations)
 		c.publishedApi(&d.Modifiers)
 		c.publishedApi(&d.CtorMods)
+		c.annotNested = cls
 		c.annotations(d.Annotations, cls, classSite(d))
+		c.annotNested = nil
 		if d.Annotation {
 			c.repeatableContainer(d)
 		}
@@ -990,9 +993,11 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 			c.typeParamAnnotations(d.TypeParams, cls)
 			superSite := typeSite
 			superSite.outerThis = cls.Inner
+			c.annotNested = cls
 			for _, s := range d.Supers {
 				c.typeAnnotationsAt(cls.Outer, superSite, s.Type) // outside it, as its annotations
 			}
+			c.annotNested = nil
 		}
 		for _, cp := range d.CtorParams {
 			c.signatureTypeAnnotations(cls, cp.Type)

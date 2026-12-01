@@ -17,12 +17,21 @@ import (
 func (c *Checker) classLit(x *syntax.ClassLit, java bool) types.Type {
 	x.Java = java
 	var t types.Type
-	if x.Ref != nil {
+	if x.Ref != nil && !c.valueLHS(x.Ref) {
 		t = c.classLitType(x.Ref, false)
-	} else if name, ok := c.typeName(x.X); ok {
+	} else if name, ok := c.typeName(x.X); x.Ref == nil && ok {
 		t = c.classLitType(&syntax.TypeRef{P: x.X.Pos(), Name: name}, false)
 	} else {
-		vt := c.value(x.X, noWant)
+		var vt types.Type
+		if x.Ref != nil {
+			// a<T>::class or b?::class of a property a or b: the value,
+			// as K2 reads it, whose ? makes its type nullable.
+			if vt = c.valueLHSType(x.Ref); x.Ref.Nullable && vt.K != types.Invalid {
+				vt = vt.Nullable()
+			}
+		} else {
+			vt = c.value(x.X, noWant)
+		}
 		if vt.K == types.Invalid {
 			return vt
 		}
@@ -70,7 +79,7 @@ func (c *Checker) typeName(x syntax.Expr) (string, bool) {
 			x = e.X
 			continue
 		case *syntax.Ident:
-			if c.isVar(e.Name) {
+			if c.isVar(e.Name) || len(parts) == 0 && c.implicitExtProp(e.Name) {
 				return "", false
 			}
 			parts = append(parts, e.Name)
@@ -338,6 +347,22 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		}
 	}
 	switch {
+	case r.Type != nil && c.valueLHS(r.Type):
+		// a<T>::foo or b?::foo of a property a or b, or of a b that is
+		// nothing: as K2 reads it, a reference bound to the value, whose
+		// ? is reserved syntax.
+		t := c.valueLHSType(r.Type)
+		if r.Type.Nullable {
+			c.errorf(r.Type.P, "SAFE_CALLABLE_REFERENCE_CALL", "this syntax is reserved for future use: safe callable references")
+		}
+		if t = c.fixedStub(t); t.K == types.Invalid {
+			return nil, types.InvalidType, false
+		}
+		c.bindRef(r, t)
+		id := &syntax.Ident{Name: r.Type.Name}
+		id.P = r.Type.P
+		r.BoundExpr = id
+		recv = func() syntax.Expr { return ident(r.Bound.Name) }
 	case r.Type != nil:
 		recvType = c.classLitType(r.Type, true)
 		if recvType.K == types.Class && isJavaClass(recvType.C) {
@@ -390,7 +415,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		c.bindRef(r, t)
 		recv = func() syntax.Expr { return ident(r.Bound.Name) }
 	}
-	if recvType.K == types.Invalid && (r.Type != nil || (r.X != nil && recv == nil && nested == nil)) {
+	if recvType.K == types.Invalid && recv == nil && (r.Type != nil || r.X != nil && nested == nil) {
 		return nil, types.InvalidType, false
 	}
 	if r.X == nil && r.Type == nil {
@@ -1781,4 +1806,88 @@ func (c *Checker) hasExtProp(name string, t types.Type) bool {
 	_, found := c.extProp(&syntax.Member{Name: name}, t)
 	c.errs = c.errs[:n]
 	return found
+}
+
+// valueLHS reports whether ref, on the left of :: with type arguments or
+// a ?, is a value, as K2 reads it: a name of a property in scope, or a
+// chain of members from one, a of a<T>::foo or a.b<Int>.c::foo, or, with
+// a ?, a simple name of nothing at all, unresolved?::foo.
+func (c *Checker) valueLHS(ref *syntax.TypeRef) bool {
+	if ref.Known != nil {
+		return false
+	}
+	first := ref
+	for first.Outer != nil {
+		first = first.Outer
+	}
+	head, _, dotted := strings.Cut(first.Name, ".")
+	if kotlinTypes[head] || c.lookupTypeParam(head) != nil {
+		return false
+	}
+	if c.isVar(head) || c.implicitExtProp(head) {
+		return true
+	}
+	return !dotted && ref.Outer == nil && ref.Nullable && len(ref.Args) == 0 && c.lookupClass(ref.Name) == nil && c.lookupAlias(ref.Name) == nil
+}
+
+// valueLHSType returns the type of the value that ref, of valueLHS,
+// names, and reports its type arguments, as kotlinc does
+// (EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS).
+func (c *Checker) valueLHSType(ref *syntax.TypeRef) types.Type {
+	var chain []*syntax.TypeRef // outermost first
+	for r := ref; r != nil; r = r.Outer {
+		chain = append([]*syntax.TypeRef{r}, chain...)
+	}
+	var x syntax.Expr
+	var argsAt []syntax.Pos
+	done := ""
+	for _, r := range chain {
+		names := strings.TrimPrefix(r.Name, done)
+		done = r.Name + "."
+		for _, name := range strings.Split(strings.TrimPrefix(names, "."), ".") {
+			if x == nil {
+				id := &syntax.Ident{Name: name}
+				id.P = ref.P
+				x = id
+			} else {
+				m := &syntax.Member{X: x, Name: name}
+				m.P = ref.P
+				x = m
+			}
+		}
+		if len(r.Args) > 0 {
+			argsAt = append(argsAt, r.ArgsP)
+		}
+	}
+	n := len(c.errs)
+	t := c.value(x, noWant)
+	unresolved := slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool { return e.Name == "UNRESOLVED_REFERENCE" })
+	for _, r := range chain {
+		for _, a := range r.Args {
+			if a.Type != nil {
+				c.resolveType(a.Type)
+			}
+		}
+	}
+	if !unresolved {
+		for _, p := range argsAt {
+			c.errorf(p, "EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS", "explicit type arguments are not allowed on a property access")
+		}
+	}
+	return t
+}
+
+// implicitExtProp reports whether an extension property named name takes
+// an implicit receiver: a of val <T> List<T>.a in fun <T> List<T>.f().
+func (c *Checker) implicitExtProp(name string) bool {
+	has := func(v *types.VarSym) bool { return v != nil && c.hasExtProp(name, c.scope.narrowed(v)) }
+	if has(c.this) {
+		return true
+	}
+	for i := range c.recvs {
+		if has(c.recvs[i].sym) {
+			return true
+		}
+	}
+	return false
 }

@@ -42,6 +42,10 @@ func (c *Checker) constInit(d *syntax.PropDecl) {
 		return
 	}
 	if d.Init.Type().K == types.Invalid {
+		if u, ok := d.Init.(*syntax.Unary); ok && (u.Op == syntax.INC || u.Op == syntax.DEC) {
+			// 1++, which isn't a variable: as K2, not a constant either.
+			c.errorf(d.Init.Pos(), "CONST_VAL_WITH_NON_CONST_INITIALIZER", "const 'val' initializer should be a constant value")
+		}
 		return
 	}
 	bad := nonConst(d.Init, 0)
