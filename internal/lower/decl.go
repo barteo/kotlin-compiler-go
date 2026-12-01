@@ -167,7 +167,7 @@ func (l *lowerer) fun(n psi.NodeRef) *syntax.FunDecl {
 			}
 		case psi.KindIDENTIFIER:
 			seenName = true
-			fd.Name = ident(c)
+			fd.Name, fd.NameP = ident(c), l.pos(c)
 		case psi.KindVALUE_PARAMETER_LIST:
 			fd.Params = l.params(c, "function")
 		case psi.KindCOLON:
@@ -275,10 +275,7 @@ func (l *lowerer) prop(n psi.NodeRef, m syntax.Modifiers) *syntax.PropDecl {
 			}
 		case psi.KindIDENTIFIER:
 			seenName = true
-			pd.Name = ident(c)
-			if pd.TypeParams != nil && pd.Recv == nil && m.Contexts == nil {
-				l.failAt(pd.P, "type parameters of a property must be used in its receiver type")
-			}
+			pd.Name, pd.NameP = ident(c), l.pos(c)
 		case psi.KindCOLON:
 			seenColon = true
 		case psi.KindTYPE_CONSTRAINT_LIST:
@@ -491,7 +488,7 @@ func (l *lowerer) class(n psi.NodeRef, m syntax.Modifiers) *syntax.ClassDecl {
 	case !name.Valid():
 		l.failAt(l.end(kw), "expected a name")
 	default:
-		cd.Name = ident(name)
+		cd.Name, cd.NameP = ident(name), l.pos(name)
 	}
 	cd.TypeParams = l.typeParams(child(n, psi.KindTYPE_PARAMETER_LIST))
 	if pc := child(n, psi.KindPRIMARY_CONSTRUCTOR); pc.Valid() {

@@ -22,6 +22,10 @@ type AliasSym struct {
 	// deprecation: what the opt-in and deprecation checks know of it.
 	Annotations []string
 	Deprecated  *Deprecation
+	// Captures lists the outer classes' type parameters that the
+	// expansion of a nested typealias of the program uses without their
+	// being in scope, as kotlinc reports them: "'T' defined in 'C'".
+	Captures string
 }
 
 // Expand returns the type the alias stands for with these type

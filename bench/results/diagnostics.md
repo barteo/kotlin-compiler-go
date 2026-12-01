@@ -63,7 +63,7 @@ Tests kotlinc compiles that kc's checker rejects, by kc's first error, with name
 
 For each expected error of the tests kc checked (not unsupported), whether kc reported an error on its line. Sorted by the errors kc missed.
 
-kc reports 21973 of 22025 expected errors (99.8%) on their lines. Of the 599 diagnostics expected, kc reports every one of 576 on its line; the table lists the other 23.
+kc reports 21974 of 22025 expected errors (99.8%) on their lines. Of the 599 diagnostics expected, kc reports every one of 577 on its line; the table lists the other 22.
 
 | Diagnostic | Expected | Reported | Missed |
 |:---|---:|---:|---:|
@@ -87,7 +87,6 @@ kc reports 21973 of 22025 expected errors (99.8%) on their lines. Of the 599 dia
 | `OVERLOAD_RESOLUTION_AMBIGUITY` | 159 | 158 | 1 |
 | `REPEATED_ANNOTATION` | 69 | 68 | 1 |
 | `RETURN_NOT_ALLOWED` | 63 | 62 | 1 |
-| `TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS` | 6 | 5 | 1 |
 | `UNSAFE_CALL` | 525 | 524 | 1 |
 | `UNSUPPORTED` | 233 | 232 | 1 |
 
@@ -97,31 +96,31 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 | Cause | Missed | Share | Most missed |
 |:---|---:|---:|:---|
-| accepted | 11 | 21.2% | `UNRESOLVED_REFERENCE` 5, `MISSING_DEPENDENCY_CLASS` 2, `OTHER_ERROR_WITH_REASON` 2, `ARGUMENT_TYPE_MISMATCH` 1, `DATA_CLASS_INVISIBLE_COPY_USAGE_ERROR` 1 |
-| environment | 5 | 9.6% | `UNRESOLVED_IMPORT` 3, `UNRESOLVED_REFERENCE` 2 |
-| syntax-error | 4 | 7.7% | `UNRESOLVED_REFERENCE` 2, `RETURN_NOT_ALLOWED` 1, `RETURN_TYPE_MISMATCH` 1 |
+| accepted | 11 | 21.6% | `UNRESOLVED_REFERENCE` 5, `MISSING_DEPENDENCY_CLASS` 2, `OTHER_ERROR_WITH_REASON` 2, `ARGUMENT_TYPE_MISMATCH` 1, `DATA_CLASS_INVISIBLE_COPY_USAGE_ERROR` 1 |
+| environment | 5 | 9.8% | `UNRESOLVED_IMPORT` 3, `UNRESOLVED_REFERENCE` 2 |
+| syntax-error | 4 | 7.8% | `UNRESOLVED_REFERENCE` 2, `RETURN_NOT_ALLOWED` 1, `RETURN_TYPE_MISMATCH` 1 |
 | module-not-compiled | 0 | 0.0% |  |
-| nearby | 16 | 30.8% | `UNRESOLVED_REFERENCE` 4, `INVISIBLE_REFERENCE` 2, `ARGUMENT_PASSED_TWICE` 1, `ARGUMENT_TYPE_MISMATCH` 1, `ASSIGNMENT_TYPE_MISMATCH` 1 |
-| missing-check | 16 | 30.8% | `ARGUMENT_TYPE_MISMATCH` 5, `UNRESOLVED_REFERENCE` 3, `RETURN_TYPE_MISMATCH` 2, `CANNOT_INFER_PARAMETER_TYPE` 1, `INITIALIZER_TYPE_MISMATCH` 1 |
+| nearby | 15 | 29.4% | `UNRESOLVED_REFERENCE` 4, `INVISIBLE_REFERENCE` 2, `ARGUMENT_PASSED_TWICE` 1, `ARGUMENT_TYPE_MISMATCH` 1, `ASSIGNMENT_TYPE_MISMATCH` 1 |
+| missing-check | 16 | 31.4% | `ARGUMENT_TYPE_MISMATCH` 5, `UNRESOLVED_REFERENCE` 3, `RETURN_TYPE_MISMATCH` 2, `CANNOT_INFER_PARAMETER_TYPE` 1, `INITIALIZER_TYPE_MISMATCH` 1 |
 
 ### Errors by name
 
-kc reports 20963 of the 22025 expected errors (95.2%) on their lines under kotlinc's names, and 1010 (4.6% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 21048 of the 22025 expected errors (95.6%) on their lines under kotlinc's names, and 926 (4.2% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
-Of those, 474 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 459 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 77 are *mixed*.
+Of those, 428 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 425 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 73 are *mixed*.
 
 | Kind | Errors | Most often |
 |:---|---:|:---|
-| secondary | 474 | `UNRESOLVED_REFERENCE` 73, `ARGUMENT_TYPE_MISMATCH` 46, `CANNOT_INFER_PARAMETER_TYPE` 30, `RETURN_TYPE_MISMATCH` 11, `INITIALIZER_TYPE_MISMATCH` 9 |
-| other name | 459 | `UNRESOLVED_REFERENCE` 36, `NONE_APPLICABLE` 34, `ARGUMENT_TYPE_MISMATCH` 29, `UNRESOLVED_REFERENCE_WRONG_RECEIVER` 14, `INVISIBLE_REFERENCE` 11 |
-| mixed | 77 | `CANNOT_INFER_PARAMETER_TYPE` 7, `INACCESSIBLE_OUTER_CLASS_RECEIVER` 7, `INAPPLICABLE_CANDIDATE` 4, `NONE_APPLICABLE` 4, `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` 4 |
+| secondary | 428 | `UNRESOLVED_REFERENCE` 72, `ARGUMENT_TYPE_MISMATCH` 45, `CANNOT_INFER_PARAMETER_TYPE` 30, `RETURN_TYPE_MISMATCH` 11, `INITIALIZER_TYPE_MISMATCH` 9 |
+| other name | 425 | `UNRESOLVED_REFERENCE` 36, `NONE_APPLICABLE` 34, `ARGUMENT_TYPE_MISMATCH` 29, `UNRESOLVED_REFERENCE_WRONG_RECEIVER` 14, `INVISIBLE_REFERENCE` 11 |
+| mixed | 73 | `CANNOT_INFER_PARAMETER_TYPE` 7, `INACCESSIBLE_OUTER_CLASS_RECEIVER` 7, `INAPPLICABLE_CANDIDATE` 4, `NONE_APPLICABLE` 4, `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` 4 |
 
 The diagnostics kc reports most often under other names:
 
 | Diagnostic | Expected | Reported | Named | Other name |
 |:---|---:|---:|---:|---:|
-| `UNRESOLVED_REFERENCE` | 2553 | 2537 | 2424 | 113 |
-| `ARGUMENT_TYPE_MISMATCH` | 1491 | 1484 | 1407 | 77 |
+| `UNRESOLVED_REFERENCE` | 2553 | 2537 | 2425 | 112 |
+| `ARGUMENT_TYPE_MISMATCH` | 1491 | 1484 | 1408 | 76 |
 | `CANNOT_INFER_PARAMETER_TYPE` | 635 | 634 | 587 | 47 |
 | `NONE_APPLICABLE` | 150 | 150 | 103 | 47 |
 | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 251 | 251 | 227 | 24 |
@@ -129,37 +128,37 @@ The diagnostics kc reports most often under other names:
 | `RETURN_TYPE_MISMATCH` | 418 | 415 | 397 | 18 |
 | `INVISIBLE_REFERENCE` | 525 | 523 | 508 | 15 |
 | `NO_VALUE_FOR_PARAMETER` | 175 | 174 | 159 | 15 |
-| `WRONG_NUMBER_OF_TYPE_ARGUMENTS` | 163 | 163 | 148 | 15 |
 | `INITIALIZER_TYPE_MISMATCH` | 428 | 426 | 413 | 13 |
 | `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` | 87 | 87 | 74 | 13 |
 | `NULL_FOR_NONNULL_TYPE` | 155 | 154 | 142 | 12 |
-| `TOO_MANY_ARGUMENTS` | 118 | 118 | 106 | 12 |
 | `SMARTCAST_IMPOSSIBLE` | 183 | 183 | 172 | 11 |
+| `TOO_MANY_ARGUMENTS` | 118 | 118 | 107 | 11 |
 | `EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS` | 37 | 37 | 27 | 10 |
 | `INSTANCE_ACCESS_BEFORE_SUPER_CALL` | 116 | 116 | 106 | 10 |
 | `MEMBER_PROJECTED_OUT` | 50 | 50 | 40 | 10 |
 | `CANNOT_INFER_VALUE_PARAMETER_TYPE` | 91 | 91 | 82 | 9 |
 | `CONSTRUCTOR_OR_SUPERTYPE_ON_TYPEALIAS_WITH_TYPE_PROJECTION_ERROR` | 17 | 17 | 8 | 9 |
 | `LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR` | 13 | 13 | 4 | 9 |
-| `NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION` | 96 | 96 | 87 | 9 |
 | `SYNTAX` | 886 | 886 | 877 | 9 |
-| `WRONG_ANNOTATION_TARGET` | 403 | 403 | 394 | 9 |
 | `ANNOTATION_ARGUMENT_MUST_BE_CONST` | 224 | 224 | 216 | 8 |
 | `ASSIGNMENT_TYPE_MISMATCH` | 114 | 113 | 105 | 8 |
 | `INACCESSIBLE_OUTER_CLASS_RECEIVER` | 40 | 40 | 32 | 8 |
-| `MANY_CLASSES_IN_SUPERTYPE_LIST` | 12 | 12 | 4 | 8 |
 | `UNSUPPORTED` | 233 | 232 | 224 | 8 |
 | `WRONG_MODIFIER_TARGET` | 375 | 375 | 367 | 8 |
 | `CANNOT_INFER_IT_PARAMETER_TYPE` | 7 | 7 | 0 | 7 |
 | `CONFLICTING_INHERITED_MEMBERS` | 15 | 15 | 8 | 7 |
-| `CYCLIC_GENERIC_UPPER_BOUND` | 37 | 37 | 30 | 7 |
-| `NO_THIS` | 7 | 7 | 0 | 7 |
 | `UNSAFE_CALL` | 525 | 524 | 517 | 7 |
-| `EXTENDING_AN_ANNOTATION_CLASS_ERROR` | 8 | 8 | 2 | 6 |
+| `WRONG_NUMBER_OF_TYPE_ARGUMENTS` | 163 | 163 | 156 | 7 |
 | `FUNCTION_CALL_EXPECTED` | 29 | 29 | 23 | 6 |
-| `KCLASS_WITH_NULLABLE_TYPE_PARAMETER_IN_SIGNATURE` | 6 | 6 | 0 | 6 |
 | `OVERLOAD_RESOLUTION_AMBIGUITY` | 159 | 158 | 152 | 6 |
-| `PACKAGE_CANNOT_BE_IMPORTED` | 6 | 6 | 0 | 6 |
+| `UPPER_BOUND_VIOLATED` | 125 | 125 | 119 | 6 |
+| `VAL_REASSIGNMENT` | 231 | 231 | 225 | 6 |
+| `ANNOTATION_PARAMETER_DEFAULT_VALUE_MUST_BE_CONSTANT` | 39 | 39 | 34 | 5 |
+| `CONST_VAL_WITH_NON_CONST_INITIALIZER` | 251 | 251 | 246 | 5 |
+| `INFIX_MODIFIER_REQUIRED` | 46 | 46 | 41 | 5 |
+| `ITERATOR_MISSING` | 10 | 10 | 5 | 5 |
+| `NO_TYPE_ARGUMENTS_ON_RHS` | 26 | 26 | 21 | 5 |
+| `TYPE_MISMATCH` | 33 | 33 | 28 | 5 |
 
 What kc reports instead, by the expected error and kc's names of the errors on its line (`-` for an error kc doesn't name):
 
@@ -179,20 +178,12 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `ARGUMENT_TYPE_MISMATCH` | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 6 |
 | `INACCESSIBLE_OUTER_CLASS_RECEIVER` | `ANNOTATION_ARGUMENT_MUST_BE_CONST,INSTANCE_ACCESS_BEFORE_SUPER_CALL,NESTED_CLASS_NOT_ALLOWED,NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION,UNRESOLVED_REFERENCE` | 6 |
 | `NONE_APPLICABLE` | `UNSAFE_CALL` | 6 |
-| `NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION` | `ANNOTATION_ARGUMENT_MUST_BE_CONST` | 6 |
 | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | `UNRESOLVED_REFERENCE` | 6 |
 | `CANNOT_INFER_PARAMETER_TYPE` | `OVERLOAD_RESOLUTION_AMBIGUITY,UNRESOLVED_REFERENCE` | 5 |
-| `CONFLICTING_OVERLOADS` | `INCORRECT_TYPE_PARAMETER_OF_PROPERTY` | 5 |
 | `INITIALIZER_TYPE_MISMATCH` | `WRONG_NUMBER_OF_TYPE_ARGUMENTS` | 5 |
 | `NULL_FOR_NONNULL_TYPE` | `RETURN_TYPE_MISMATCH` | 5 |
-| `PACKAGE_CANNOT_BE_IMPORTED` | `UNRESOLVED_IMPORT` | 5 |
-| `TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS` | `OUTER_CLASS_ARGUMENTS_REQUIRED` | 5 |
 | `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` | `ANNOTATION_ARGUMENT_MUST_BE_CONST` | 5 |
-| `UNINITIALIZED_VARIABLE` | `INSTANCE_ACCESS_BEFORE_SUPER_CALL` | 5 |
 | `UNRESOLVED_REFERENCE` | `ARGUMENT_TYPE_MISMATCH` | 5 |
-| `WRONG_ANNOTATION_TARGET` | `LOCAL_VARIABLE_WITH_TYPE_PARAMETERS` | 5 |
-| `WRONG_NUMBER_OF_TYPE_ARGUMENTS` | `TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED` | 5 |
-| `WRONG_NUMBER_OF_TYPE_ARGUMENTS` | `UNRESOLVED_REFERENCE` | 5 |
 | `ANNOTATION_ARGUMENT_MUST_BE_CONST` | `UNRESOLVED_REFERENCE` | 4 |
 | `ANNOTATION_ON_SUPERCLASS_ERROR` | `WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET` | 4 |
 | `ANNOTATION_PARAMETER_DEFAULT_VALUE_MUST_BE_CONSTANT` | `INITIALIZER_TYPE_MISMATCH` | 4 |
@@ -205,7 +196,15 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `CANNOT_INFER_VISIBILITY` | `MANY_IMPL_MEMBER_NOT_IMPLEMENTED` | 4 |
 | `CONST_VAL_WITH_NON_CONST_INITIALIZER` | `VARIABLE_EXPECTED` | 4 |
 | `CYCLIC_GENERIC_UPPER_BOUND` | `BOUNDS_NOT_ALLOWED_IF_BOUNDED_BY_TYPE_PARAMETER` | 4 |
-| *484 more* | | |
+| `EXPOSED_PROPERTY_TYPE` | `INVISIBLE_REFERENCE` | 4 |
+| `FORBIDDEN_IDENTITY_EQUALS` | `EQUALITY_NOT_APPLICABLE` | 4 |
+| `FUNCTION_CALL_EXPECTED` | `UNRESOLVED_REFERENCE` | 4 |
+| `INAPPLICABLE_CANDIDATE` | `CANNOT_INFER_PARAMETER_TYPE` | 4 |
+| `INCOMPATIBLE_MODIFIERS` | `WRONG_MODIFIER_TARGET` | 4 |
+| `INFERENCE_ERROR` | `ERROR_IN_CONTRACT_DESCRIPTION` | 4 |
+| `INSTANCE_ACCESS_BEFORE_SUPER_CALL` | `UNRESOLVED_LABEL,UNRESOLVED_REFERENCE` | 4 |
+| `LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR` | `PROTECTED_CALL_FROM_PUBLIC_INLINE_ERROR` | 4 |
+| *449 more* | | |
 
 ## Errors kotlinc doesn't report
 

@@ -32,8 +32,8 @@ func (c *Checker) classLit(x *syntax.ClassLit, java bool) types.Type {
 		}
 		t, x.Bound = vt.NonNull(), true
 	}
-	if t.K == types.Invalid {
-		return t
+	if t.K == types.Invalid && (t.ErrorParam() == nil || java || !c.u.ext.kotlin) {
+		return types.InvalidType
 	}
 	x.Class = t
 	var cls *types.ClassSym
@@ -114,7 +114,7 @@ func (c *Checker) classLitType(ref *syntax.TypeRef, callable bool) types.Type {
 			return types.InvalidType
 		}
 		c.errorf(ref.P, "TYPE_PARAMETER_AS_REIFIED", "cannot use '%s' as reified type parameter", ref.Name)
-		return types.InvalidType
+		return types.ParamErrorType(tp) // KClass<T> is then K2's KClass<ERROR>
 	}
 	if o := ref.Outer; o != nil && o.Outer == nil && c.packageQualifierArgs(ref) {
 		// org.example<Int>.foo.A::class: kotlinc warns of the type
@@ -1652,4 +1652,70 @@ func (c *Checker) starAliasBounds(t types.Type, p syntax.Pos) {
 			}
 		}
 	}
+}
+
+// kclassSignatures reports, as K2's FirKClassWithIncorrectTypeArgumentChecker,
+// a top-level function or property whose inferred type is KClass<T>, or
+// has KClass<T> as a type argument (List<KClass<T>>), of a T::class of a
+// type parameter T that isn't reified and may be null: once for each such
+// KClass, on the declaration (KCLASS_WITH_NULLABLE_TYPE_PARAMETER_IN_SIGNATURE).
+// T::class is an error then too, but its type, KClass<T>, has no other.
+func (c *Checker) kclassSignatures() {
+	for _, d := range c.file.Decls {
+		var t types.Type
+		var p syntax.Pos
+		switch d := d.(type) {
+		case *syntax.FunDecl:
+			if d.Ret != nil || d.ExprBody == nil || d.Sym == nil || d.Generated {
+				continue
+			}
+			t, p = d.Sym.Ret, namePos(d.NameP, d.P)
+		case *syntax.PropDecl:
+			if d.Type != nil || d.Sym == nil || d.Generated {
+				continue
+			}
+			t, p = d.Sym.Type, namePos(d.NameP, d.P)
+		default:
+			continue
+		}
+		for _, tp := range kclassErrorParams(t) {
+			c.errorf(p, "KCLASS_WITH_NULLABLE_TYPE_PARAMETER_IN_SIGNATURE",
+				"declaration has an inconsistent return type. Add upper bound 'Any' for type parameter '%s' or specify return type explicitly", tp.Name)
+		}
+	}
+}
+
+// kclassErrorParams returns the nullable type parameters of the
+// KClass<T> of a T::class that t is, or has as type arguments, in order.
+func kclassErrorParams(t types.Type) []*types.TypeParamSym {
+	var ps []*types.TypeParamSym
+	kclass := func(t types.Type) {
+		if t.K != types.Class || t.C.Name != "kotlin/reflect/KClass" || t.A.Len() != 1 {
+			return
+		}
+		if a := t.A.Get(0); a.V != types.Star {
+			if tp := a.T.ErrorParam(); tp != nil && tp.NullableBound() {
+				ps = append(ps, tp)
+			}
+		}
+	}
+	kclass(t)
+	if t.K == types.Class {
+		for i := range t.A.Len() {
+			if a := t.A.Get(i); a.V != types.Star {
+				kclass(a.T)
+			}
+		}
+	}
+	return ps
+}
+
+// namePos returns name, the position of a declaration's name, at which
+// kotlinc reports some of its errors, or at, the declaration's own, if
+// the name has none.
+func namePos(name, at syntax.Pos) syntax.Pos {
+	if name.Line == 0 {
+		return at
+	}
+	return name
 }

@@ -34,7 +34,6 @@ func init() {
 		{`^type parameters must be placed before the name of the function`, "DEPRECATED_TYPE_PARAMETER_SYNTAX"},
 		{`^type parameter annotations are not allowed inside where clauses`, "ANNOTATION_IN_WHERE_CLAUSE_ERROR"},
 		{`^'.*' does not refer to a type parameter of this declaration`, "NAME_IN_CONSTRAINT_IS_NOT_A_TYPE_PARAMETER"},
-		{`^type parameters of a property must be used in its receiver type`, "INCORRECT_TYPE_PARAMETER_OF_PROPERTY"},
 		{`^type parameters are not allowed for objects`, "TYPE_PARAMETERS_IN_OBJECT"},
 		{`^type parameters are not allowed for anonymous functions`, "TYPE_PARAMETERS_NOT_ALLOWED"},
 		{`^local variables are not allowed to have type parameters`, "LOCAL_VARIABLE_WITH_TYPE_PARAMETERS"},

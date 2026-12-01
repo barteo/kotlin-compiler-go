@@ -137,7 +137,6 @@ func TestParseErrors(t *testing.T) {
 	tests := []struct{ src, pos, msg string }{
 		{"fun f() { 1 + }", "1:15", "expected expression"},
 		{"fun f() { val a = 1 val b = 2 }", "1:21", "expected newline or ';'"},
-		{"val <T> x = 1", "1:1", "type parameters of a property must be used in its receiver type"},
 		{"val c = 'a", "1:9", "unterminated character literal"},
 		{"val s = \"\"\"abc", "1:9", "unterminated string literal"},
 		{"fun f(g: (Int, Int)) {}", "1:20", "expected '->'"},

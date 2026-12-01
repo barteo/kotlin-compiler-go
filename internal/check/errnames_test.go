@@ -16,6 +16,13 @@ import (
 // errors, one "line:NAME" each, sorted.
 func checkErrorNames(t *testing.T, src string) []string {
 	t.Helper()
+	return checkErrors(t, src, false)
+}
+
+// checkErrors is checkErrorNames, with each error's column too if cols
+// is set: line:col:NAME.
+func checkErrors(t *testing.T, src string, cols bool) []string {
+	t.Helper()
 	lib, err := classpath.FindStdlib()
 	if err != nil {
 		t.Skip(err)
@@ -38,7 +45,11 @@ func checkErrorNames(t *testing.T, src string) []string {
 	}
 	var got []string
 	for _, d := range ds {
-		if !d.IsWarning() {
+		switch {
+		case d.IsWarning():
+		case cols:
+			got = append(got, fmt.Sprintf("%d:%d:%s", d.Pos.Line, d.Pos.Col, d.Name))
+		default:
 			got = append(got, fmt.Sprintf("%d:%s", d.Pos.Line, d.Name))
 		}
 	}
@@ -732,6 +743,164 @@ fun f() {
     }
 }
 `, []string{"11:SMARTCAST_IMPOSSIBLE", "21:SMARTCAST_IMPOSSIBLE"}},
+		{"this outside any class", `
+fun f() {
+    this
+}
+val String.bd = this + "!"
+class B(other: B? = this)
+fun g(h: Any) {}
+fun k() = g { -> this }
+`, []string{"3:NO_THIS", "5:EXTENSION_PROPERTY_WITH_BACKING_FIELD", "5:NO_THIS", "6:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "8:NO_THIS"}},
+		{"import of a package", `
+package a.b
+import a
+import a.b
+import java.util
+import nosuch
+`, []string{"3:PACKAGE_CANNOT_BE_IMPORTED", "4:PACKAGE_CANNOT_BE_IMPORTED", "5:PACKAGE_CANNOT_BE_IMPORTED", "6:UNRESOLVED_IMPORT"}},
+		{"each rule of a supertype list on its own", `
+open class C2
+open class C3
+interface T1
+interface Test3 : C2, C3
+enum class E : T1, C2(), Any()
+class X : C2(), C2()
+class Y : T1, T1()
+annotation class KA
+class Z : KA
+class W : Any(), C2()
+abstract class V : Z()
+`, []string{"5:INTERFACE_WITH_SUPERCLASS", "5:INTERFACE_WITH_SUPERCLASS", "5:MANY_CLASSES_IN_SUPERTYPE_LIST",
+			"6:CLASS_IN_SUPERTYPE_FOR_ENUM", "6:MANY_CLASSES_IN_SUPERTYPE_LIST",
+			"7:MANY_CLASSES_IN_SUPERTYPE_LIST", "7:SUPERTYPE_APPEARS_TWICE",
+			"8:NO_CONSTRUCTOR", "8:SUPERTYPE_APPEARS_TWICE",
+			"10:EXTENDING_AN_ANNOTATION_CLASS_ERROR", "10:FINAL_SUPERTYPE",
+			"11:MANY_CLASSES_IN_SUPERTYPE_LIST",
+			"12:EXTENDING_AN_ANNOTATION_CLASS_ERROR", "12:FINAL_SUPERTYPE"}},
+		{"KClass of a type parameter that may be null in a signature", `
+fun <T> f1() = T::class
+fun <T : Any> f2() = T::class
+fun <A, B> pairOf(a: A, b: B): Map<A, B> = null!!
+fun <T, K> f3() = pairOf(T::class, K::class)
+fun <T> f4() = pairOf(T::class, 1)
+fun <T> f5(): Any = T::class
+class Foo<T> {
+    fun f() = T::class
+}
+fun <T, K> mapOf(e: T, b: K): Map<T, K> = null!!
+fun <T, K> f6() = mapOf(T::class, K::class)
+fun minOf(a: Long, b: Int): Long = a
+fun f7(): Long = minOf(1L, 2L)
+`, []string{"2:KCLASS_WITH_NULLABLE_TYPE_PARAMETER_IN_SIGNATURE", "2:TYPE_PARAMETER_AS_REIFIED", "3:TYPE_PARAMETER_AS_REIFIED",
+			"5:KCLASS_WITH_NULLABLE_TYPE_PARAMETER_IN_SIGNATURE", "5:KCLASS_WITH_NULLABLE_TYPE_PARAMETER_IN_SIGNATURE",
+			"5:TYPE_PARAMETER_AS_REIFIED", "5:TYPE_PARAMETER_AS_REIFIED",
+			"6:KCLASS_WITH_NULLABLE_TYPE_PARAMETER_IN_SIGNATURE", "6:TYPE_PARAMETER_AS_REIFIED", "7:TYPE_PARAMETER_AS_REIFIED",
+			"9:TYPE_PARAMETER_AS_REIFIED",
+			// The file's own mapOf, not the standard library's, whose
+			// arguments, Pairs, these aren't.
+			"12:KCLASS_WITH_NULLABLE_TYPE_PARAMETER_IN_SIGNATURE", "12:KCLASS_WITH_NULLABLE_TYPE_PARAMETER_IN_SIGNATURE",
+			"12:TYPE_PARAMETER_AS_REIFIED", "12:TYPE_PARAMETER_AS_REIFIED"}},
+		{"type parameters of a property without a receiver", `
+val <T> a = 1
+val <T> List<T>.b get() = size
+open class A {
+    open val p: Int = 1
+}
+class B : A() {
+    override val <T> p: Int = 2
+}
+var <T> c: Int
+    get() = 1
+    set(v) {}
+`, []string{"2:INCORRECT_TYPE_PARAMETER_OF_PROPERTY", "8:NOTHING_TO_OVERRIDE", "8:CONFLICTING_OVERLOADS",
+			"8:INCORRECT_TYPE_PARAMETER_OF_PROPERTY", "10:INCORRECT_TYPE_PARAMETER_OF_PROPERTY"}},
+		{"this.p in a class header, of a property with a field", `
+open class B(x: Any?)
+class C1(val z: Int) : B(this.z)
+class C2 : B(this.g) { val g get() = 1 }
+class C3 : B(this.l) { lateinit var l: String }
+open class P(val w: Int) : B(1)
+class C4 : P(this.w)
+class C5 : B(this.y) { val y = 1 }
+class C6 : B(this.v) { var v: Int; init { v = 1 } }
+class C7 {
+    val p = 1
+    constructor(x: Int)
+    constructor() : this(this.p)
+    constructor(a: String, b: Int = this.p) : this(1)
+}
+class C8 : B(this.f()) { fun f() = 1 }
+class C9 : B(this@C9.y) { val y = 1 }
+class C10 : B(this.d) { val d by lazy { 1 } }
+`, []string{"3:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "4:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "5:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "7:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "8:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "9:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "13:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "14:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "16:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "17:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "18:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "8:UNINITIALIZED_VARIABLE", "9:UNINITIALIZED_VARIABLE", "13:UNINITIALIZED_VARIABLE", "14:UNINITIALIZED_VARIABLE", "17:UNINITIALIZED_VARIABLE", "18:UNINITIALIZED_VARIABLE"}},
+		{"nested typealias that captures outer type parameters", `
+class Generic<T> { inner class Inner }
+open class Owner<TO> {
+    inner class Inner
+    inner class InnerGeneric<TI>
+    typealias WrongInnerTA = Inner
+    typealias WrongInnerGenericTA<T> = InnerGeneric<T>
+    typealias A1 = Generic<Inner>
+    typealias A2 = Generic<WrongInnerTA>
+    typealias A3<L> = InnerGeneric<InnerGeneric<L>>
+    typealias Ok = Owner<Int>.Inner
+    typealias A4 = WrongInnerTA
+    fun f(x: WrongInnerTA) {}
+}
+class Two<A, B> {
+    inner class I
+    typealias T2 = I
+}
+`, []string{"6:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "7:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "8:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "9:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "10:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "12:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "17:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS"}},
+		{"misplaced type arguments on a callable reference's left side, counted", `
+class Z<T> { fun foo() {} }
+class Outer<T> {
+    class Middle<B, A> { inner class Inner<C> { fun foo() {} } }
+    inner class In<U> {
+        typealias Base = String
+        typealias WithParam<L> = Z<L>
+    }
+}
+fun f() {
+    Outer<Any>.Middle<String, Int>.Inner<Char>::foo
+    Outer.Middle<String, Int>.Inner<Char>::foo
+    Outer<Int>.In<String>.Base::length
+    Outer<Int>.In.WithParam<String>::foo
+    Outer.In<String>.WithParam::foo
+    Outer.In.WithParam<String>::foo
+}
+`, []string{"11:TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED", "11:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "13:TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED", "13:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "14:TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED", "14:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "15:TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED"}},
+		{"annotations on a local variable's type parameters", `
+annotation class A1
+annotation class A2(val some: Int = 12)
+fun f() {
+    val <@A1 @A2("x") T> local = 12
+}
+`, []string{"5:LOCAL_VARIABLE_WITH_TYPE_PARAMETERS", "5:WRONG_ANNOTATION_TARGET", "5:WRONG_ANNOTATION_TARGET", "5:ARGUMENT_TYPE_MISMATCH"}},
+		{"arrays of annotation arguments that aren't constant", `
+@Repeatable
+annotation class Ann(vararg val i: Int)
+annotation class L(vararg val value: Long)
+annotation class AnnAnn(vararg val a: Ann)
+annotation class Arr(val a: Array<Ann>)
+var i = 1
+const val k = 1
+fun nl(): Long = 1
+val iAnn = Ann(1)
+@Ann(*intArrayOf(i))
+@Ann(*intArrayOf(k), *intArrayOf(i, k))
+@Ann(*intArrayOf(k))
+class T1
+@L(value = [nl()])
+@AnnAnn(*arrayOf(iAnn))
+@Arr(arrayOf(iAnn))
+class T2
+@Arr([iAnn])
+@AnnAnn(*[iAnn])
+@Ann(*[i])
+class T3
+`, []string{"11:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "11:ANNOTATION_ARGUMENT_MUST_BE_CONST", "12:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "12:ANNOTATION_ARGUMENT_MUST_BE_CONST", "15:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "15:ANNOTATION_ARGUMENT_MUST_BE_CONST", "16:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "16:ANNOTATION_ARGUMENT_MUST_BE_CONST", "17:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "17:ANNOTATION_ARGUMENT_MUST_BE_CONST", "19:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "19:ANNOTATION_ARGUMENT_MUST_BE_CONST", "20:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "20:ANNOTATION_ARGUMENT_MUST_BE_CONST", "21:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "21:ANNOTATION_ARGUMENT_MUST_BE_CONST"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)
@@ -740,5 +909,25 @@ fun f() {
 				t.Errorf("got %s, want %s", strings.Join(got, " "), strings.Join(tc.want, " "))
 			}
 		})
+	}
+}
+
+// TestErrorsAtNames checks the errors kotlinc reports at a declaration's
+// name, not at its start.
+func TestErrorsAtNames(t *testing.T) {
+	src := `
+annotation class A
+abstract class B : A()
+class C : B()
+fun <T> f() = T::class
+private val <T> List<T>.p get() = T::class
+`
+	want := []string{"3:20:EXTENDING_AN_ANNOTATION_CLASS_ERROR", "3:20:FINAL_SUPERTYPE", "4:7:EXTENDING_AN_ANNOTATION_CLASS_ERROR",
+		"5:9:KCLASS_WITH_NULLABLE_TYPE_PARAMETER_IN_SIGNATURE", "5:15:TYPE_PARAMETER_AS_REIFIED",
+		"6:25:KCLASS_WITH_NULLABLE_TYPE_PARAMETER_IN_SIGNATURE", "6:35:TYPE_PARAMETER_AS_REIFIED"}
+	got := checkErrors(t, src, true)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("got %s, want %s", strings.Join(got, " "), strings.Join(want, " "))
 	}
 }

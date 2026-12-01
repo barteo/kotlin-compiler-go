@@ -758,6 +758,10 @@ type state struct {
 	// but this isn't: in the arguments of its constructors' this(...) and
 	// super(...) calls.
 	staticCls *types.ClassSym
+	// nestedAlias is the typealias nested in a class whose right side is
+	// being resolved, which its class's type parameters aren't in scope
+	// of (see aliasCaptures).
+	nestedAlias *types.AliasSym
 	// ctorArgs is set while the arguments of an annotation's
 	// constructor call are checked: on the JVM, the object is already on
 	// the stack, uninitialized. It isn't set for those of this(...) and
@@ -1176,6 +1180,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		}
 		c.checkModifiers()
 		c.checkExplicitAPI()
+		c.kclassSignatures()
 		c.classPathChecks()
 		c.jvmDefaultModeAnnotations()
 		c.typeOfSuspend()
@@ -3087,8 +3092,22 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		if d.Setter != nil {
 			d.Setter.Sym.TypeParams = g.Sym.TypeParams
 		}
+	} else if len(d.TypeParams) > 0 {
+		// val <T> x = ...: as in K2, its type and initializer see T,
+		// which no read could infer (see unusedPropTypeParams).
+		tps := c.declareTypeParams(d.TypeParams, sym, false)
+		var outer []*types.TypeParamSym
+		if owner != nil {
+			outer = owner.TypeParams
+		}
+		c.tparams = append(slices.Clip(tps), outer...)
+		defer func() { c.tparams = nil }()
+		c.resolveBounds(d.TypeParams)
 	}
 	c.propContexts(d, sym)
+	if d.Recv == nil {
+		c.unusedPropTypeParams(d, types.InvalidType, sym.Contexts)
+	}
 	c.externalAccessors(d, owner)
 	switch {
 	case d.Type != nil:
@@ -4762,6 +4781,14 @@ func (c *Checker) checkPropInit(d *syntax.PropDecl, cls *types.ClassSym) {
 		c.tparams = cls.TypeParams
 	}
 	c.inAnon(cls)
+	if d.DelegateOf == nil && d.Recv == nil {
+		// val <T> x = T::class: the initializer sees T (see resolveProp).
+		for _, tp := range d.TypeParams {
+			if tp.Sym != nil {
+				c.tparams = append(slices.Clip(c.tparams), tp.Sym)
+			}
+		}
+	}
 	if p := d.DelegateOf; p != nil {
 		// The delegate sees the property's own type parameters.
 		for _, tp := range p.TypeParams {
