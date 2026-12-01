@@ -352,3 +352,71 @@ fun jvm(r: Runnable, t: Text): Int {
 		t.Errorf("diagnostics: %+v", m.Diagnostics)
 	}
 }
+
+// TestFragmentFacts checks that, in a session of fragments, a call in
+// common code of a member of an expect class whose actual one is a
+// typealias of a Java class calls the expect class's member, as K2's
+// check of the common fragment does, and that one in the jvm fragment
+// calls the Java method; and that without fragments both call the Java
+// method.
+func TestFragmentFacts(t *testing.T) {
+	srcs := []string{`package a
+
+expect class Ref<V>(value: V) {
+    fun get(): V
+    fun compareAndSet(expect: V, update: V): Boolean
+}
+fun common(r: Ref<Int>) = r.compareAndSet(1, 2)
+`, `package a
+
+actual typealias Ref<V> = java.util.concurrent.atomic.AtomicReference<V>
+fun jvm(r: Ref<Int>) = r.compareAndSet(1, 2)
+`}
+	paths := []string{"/m/common/a/C.kt", "/m/jvm/a/J.kt"}
+	sources := make([]Source, len(srcs))
+	for i := range srcs {
+		sources[i] = Source{Path: paths[i], Text: &srcs[i]}
+	}
+	fragments := []Fragment{{Name: "common", Roots: []string{"/m/common"}}, {Name: "jvm", Roots: []string{"/m/jvm/"}, Refines: []string{"common"}}}
+	for _, tc := range []struct {
+		name       string
+		s          *Session
+		commonJava bool
+	}{
+		{"plain", OpenFacts(withJDK(t)), true},
+		{"fragments", OpenFragments(withJDK(t), fragments), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			defer tc.s.Close()
+			m, err := tc.s.Update(context.Background(), sources)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer m.Close()
+			if len(m.Diagnostics) != 0 {
+				t.Errorf("diagnostics: %+v", m.Diagnostics)
+			}
+			got := map[string]string{}
+			for _, f := range m.Facts.Data().Facts {
+				if f.Call == nil || !strings.HasSuffix(f.Call.Name, ".compareAndSet") {
+					continue
+				}
+				file := "common"
+				if f.Element.Snapshot == m.Files[1].Snapshot.ID() {
+					file = "jvm"
+				}
+				got[file] = fmt.Sprintf("%s java=%v decl=%v", f.Call.Name, f.Call.FromJava, f.Call.Declaration != nil)
+			}
+			want := map[string]string{
+				"common": "a.Ref.compareAndSet java=false decl=true",
+				"jvm":    "java.util.concurrent.atomic.AtomicReference.compareAndSet java=true decl=false",
+			}
+			if tc.commonJava {
+				want["common"] = want["jvm"]
+			}
+			if fmt.Sprint(got) != fmt.Sprint(want) {
+				t.Errorf("calls:\n got %v\nwant %v", got, want)
+			}
+		})
+	}
+}

@@ -270,7 +270,12 @@ object KcStandalone {
                 t.mark("round")
                 t.print("standalone files=${files.size}")
                 KcMissing.log("analyzed ${files.size} files in ${(System.nanoTime() - start) / 1_000_000} ms")
-                return KcAnalysis.session(KcAnalysis(round, KcModule(project, config), KcLibraryModule(project, config), lint))
+                return KcAnalysis.session(
+                    KcAnalysis(
+                        round, KcModule(project, config), KcLibraryModule(project, config), lint,
+                        config.fragments.takeIf { it.isNotEmpty() }?.let(::KcFragments),
+                    ),
+                )
             } finally {
                 // Every task is submitted by now: the pool ends with them.
                 pool.shutdown()
@@ -309,6 +314,7 @@ object KcStandalone {
             val optIns: List<String>,
             val jvmTarget: String?,
             val explicitApi: String?,
+            val fragments: List<Triple<String, List<String>, List<String>>>,
         ) {
             companion object {
                 // The Kotlin sources and, as KSP's session passes them, the
@@ -326,6 +332,8 @@ object KcStandalone {
                     // The language version settings' explicit API mode, as
                     // kotlinc's -Xexplicit-api sets it: disable, warning or strict.
                     explicitApi = config.languageVersionSettings.getFlag(AnalysisFlags.explicitApiMode).state,
+                    // Their roots as the sources' paths are: canonical.
+                    fragments = config.fragments.map { f -> Triple(f.name, f.roots.map { it.canonicalPath }, f.refines) },
                 )
 
                 private fun sources(roots: List<File>, extension: String): List<String> = roots.asSequence()
@@ -378,6 +386,7 @@ object KcStandalone {
                     optIns = key.optIns,
                     jvmTarget = key.jvmTarget,
                     explicitApi = key.explicitApi,
+                    fragments = key.fragments,
                 ),
             )
             t.mark("open")

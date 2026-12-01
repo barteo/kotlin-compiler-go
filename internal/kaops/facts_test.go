@@ -386,3 +386,94 @@ func TestFactsWithErrors(t *testing.T) {
 		}
 	}
 }
+
+// TestOpenFragments checks OpKaOpen's fragments: given them, a call in
+// common code of a member of an expect class calls the expect member, and
+// without them the actual one.
+func TestOpenFragments(t *testing.T) {
+	dir := t.TempDir()
+	common, jvm := filepath.Join(dir, "common"), filepath.Join(dir, "jvm")
+	a, b := filepath.Join(common, "a.kt"), filepath.Join(jvm, "b.kt")
+	for p, text := range map[string]string{
+		a: "package p\nexpect class Box() {\n    fun size(): Int\n}\nfun f(): Int = Box().size()\n",
+		b: "package p\nactual class Box actual constructor() {\n    actual fun size(): Int = 0\n}\n",
+	} {
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, fragments := range []bool{false, true} {
+		var w wire.Writer
+		w.String("")
+		w.Bool(true) // no JDK
+		w.String("m")
+		w.Uint(1)
+		w.Uint(0)    // no class path
+		w.Uint(0)    // no friend paths
+		w.Bool(true) // facts
+		w.Uint(0)    // no opt-ins
+		w.String("") // JVM target
+		w.String("") // explicit API mode
+		if fragments {
+			w.Uint(2)
+			w.String("common")
+			w.Uint(1)
+			w.String(common)
+			w.Uint(0)
+			w.String("jvm")
+			w.Uint(1)
+			w.String(jvm)
+			w.Uint(1)
+			w.String("common")
+		} else {
+			w.Uint(0)
+		}
+		resp, err := kcabi.Call(OpKaOpen, w.Message())
+		if err != nil {
+			t.Fatal(err)
+		}
+		session := wire.NewReader(resp).Int()
+		w = wire.Writer{}
+		w.Int(session)
+		w.Uint(2)
+		w.String(a)
+		w.String(b)
+		w.Uint(0) // nothing kept
+		resp, err = kcabi.Call(OpKaUpdate, w.Message())
+		if err != nil {
+			t.Fatal(err)
+		}
+		h := wire.NewReader(resp).Int()
+		w = wire.Writer{}
+		w.Int(h)
+		w.Uint(0)
+		resp, err = kcabi.Call(OpKaFacts, w.Message())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var call *dcall
+		for _, f := range decode(t, resp).facts {
+			if f.call != nil && f.call.name == "p.Box.size" {
+				call = f.call
+			}
+		}
+		// The declaring file, 1-based: the expect member's is the first.
+		want := uint64(2)
+		if fragments {
+			want = 1
+		}
+		if call == nil || call.decl[0] != want {
+			t.Errorf("fragments %v: call %+v, want it declared in file %d", fragments, call, want)
+		}
+		for _, x := range []int64{h, session} {
+			w = wire.Writer{}
+			w.Int(x)
+			if _, err := kcabi.Call(OpKaClose, w.Message()); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
