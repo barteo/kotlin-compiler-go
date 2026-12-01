@@ -12,7 +12,7 @@ import java.util.concurrent.ConcurrentHashMap
  * The session's [KaInternals]: the components the Analysis API's
  * context-parameter functions call (`context(session: KaSession) val
  * KtDeclaration.symbol` is `(session as KaInternals).symbolProvider.symbol(this)`).
- * kc's session implements it too (see [KcAnalysis.session]).
+ * kc's session proxy implements it too (see [KcAnalysis.session]).
  *
  * Each component is a proxy whose members answer as the session's member
  * of the same name, or of the getter's name for a property (`symbol(KtDeclaration)`
@@ -59,7 +59,7 @@ internal object KcInternals {
             if (route === none || !busy.add(method)) return missing(method)
             try {
                 val converted = Array(a.size) { i -> route.args[i](a[i]) }
-                val r = route.result(route.target.invoke(session, *converted))
+                val r = route.result(Proxy.getInvocationHandler(session).invoke(session, route.target, converted))
                 return if (r == null || box(method.returnType).isInstance(r)) r else missing(method)
             } catch (e: InvocationTargetException) {
                 throw e.targetException
