@@ -6,8 +6,8 @@ name: Analysis API checks
 # output and with stock KSP's, and detekt on kc (jvm/detekt, docs/detekt.md):
 # detekt's fork at the commit jvm/detekt/build.sh pins, over the fork's
 # fixture; and kc's Maven artifacts (jvm/publish) depended on by their
-# coordinates from a Gradle build on linux-x86_64. The Go half's tests run
-# in PR checks.
+# coordinates from a Gradle build on linux-x86_64, and built and depended
+# on the same way on Windows. The Go half's tests run in PR checks.
 
 on:
   pull_request:
@@ -129,3 +129,28 @@ jobs:
           gradle -q -p jvm/publish publishToMavenLocal
           gradle -q -p jvm/publish/smoke run
           gradle -q -p jvm/publish/smoke daemon
+
+  # kc's Maven artifacts built on Windows from the scripts, as detekt's fork
+  # builds them for its Windows CI, and run as on Linux (jvm/publish/smoke).
+  maven-windows:
+    name: Maven artifacts on Windows
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.mod
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.14.3'
+      - name: Maven artifacts, depended on from Gradle
+        run: |
+          jvm/kc-aa/package.sh
+          gradle -q -p jvm/publish publishToMavenLocal
+          gradle -q -p jvm/publish/smoke run

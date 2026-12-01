@@ -65,12 +65,18 @@ if [ "$(git --git-dir="$src/.git" rev-parse -q --verify HEAD 2>/dev/null)" != "$
 	rm -rf "$src"
 	git init -q "$src"
 	git -C "$src" remote add origin "$KSP_REPO"
+	# Paths longer than Windows allows by default.
+	git -C "$src" config core.longpaths true
 	git -C "$src" fetch -q --depth 1 origin $KSP_COMMIT
 	git -C "$src" checkout -q -b $KSP_BRANCH FETCH_HEAD
 fi
 
+# native_paths prints the paths on its input as the JVM reads them: on
+# Windows (Git Bash) as Windows paths, since the shell converts the paths in
+# a command's arguments but not those in an @argfile.
+native_paths() { if command -v cygpath >/dev/null 2>&1; then cygpath -m -f -; else cat; fi; }
 (cd "$src" && find kotlin-analysis-api/src/main/kotlin common-util/src/main -name '*.kt' \
-	-not -path '*/backend/fir/*' -not -path '*/standalone/*' | sort | sed "s|^|$src/|") > "$work/sources.txt"
+	-not -path '*/backend/fir/*' -not -path '*/standalone/*' | sort | sed "s|^|$src/|") | native_paths > "$work/sources.txt"
 
 runtime=$lib/kotlin-compiler-$VERSION.jar:$lib/kotlin-stdlib-$VERSION.jar:$lib/kotlin-reflect-$VERSION.jar:$lib/kotlinx-coroutines-core-jvm-1.8.0.jar:$lib/annotations-23.0.0.jar
 m2=$work/m2
