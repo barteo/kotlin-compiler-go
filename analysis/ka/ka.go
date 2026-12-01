@@ -843,7 +843,7 @@ func checkFiles(ctx context.Context, files []*syntax.File, lib *check.Library, j
 			err = checkPanic{v, panicStack()}
 		}
 	}()
-	errs, err = check.CheckOptions(ctx, files, lib, jobs, rec, check.Options{Signatures: !withFacts, Only: only, Infer: infer, JVMTarget: base.JVMTarget, NoJVMTarget: base.NoJVMTarget, ExplicitAPI: base.ExplicitAPI})
+	errs, err = check.CheckOptions(ctx, files, lib, jobs, rec, check.Options{Signatures: !withFacts, DeadCode: withFacts, Only: only, Infer: infer, JVMTarget: base.JVMTarget, NoJVMTarget: base.NoJVMTarget, ExplicitAPI: base.ExplicitAPI})
 	return rec, errs, err
 }
 
@@ -980,6 +980,13 @@ func (r *recorder) Stmt(st syntax.Stmt, valueUsed bool) {
 func (r *recorder) Unreachable(st syntax.Stmt) {
 	if r.facts != nil {
 		r.facts.Unreachable(st)
+	}
+}
+
+// DeadCode implements check.DeadCodeRecorder, for the facts.
+func (r *recorder) DeadCode(n any) {
+	if r.facts != nil {
+		r.facts.DeadCode(n)
 	}
 }
 

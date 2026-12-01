@@ -416,6 +416,9 @@ type Checker struct {
 	// deadLogic are the && and || operations in code reported as
 	// unreachable, whose right operands deadLogicOperand doesn't judge.
 	deadLogic map[*syntax.Binary]bool
+	// deadSels are the calls and member accesses in code reported as
+	// unreachable, which deadSelector doesn't judge.
+	deadSels map[syntax.Expr]bool
 	// refLHS is set while the type on a callable reference's left side
 	// is resolved, where an inner class's type arguments may go on to
 	// its outer classes': Y<Int, Int>::foo for X<A>.Y<B>.
@@ -1058,6 +1061,10 @@ type Options struct {
 	// ExtraWarnings also reports the warnings of kotlinc's extra checkers,
 	// which kotlinc reports only with -Wextra, as UNREACHABLE_CODE.
 	ExtraWarnings bool
+	// DeadCode judges the code that can't run as kotlinc's extra
+	// UnreachableCodeChecker does, for the Recorder, if it is a
+	// DeadCodeRecorder, without reporting warnings.
+	DeadCode bool
 	// ExperimentalWarnings also reports the warnings of kotlinc's
 	// experimental checkers, which kotlinc reports only with
 	// -Xuse-fir-experimental-checkers, as REDUNDANT_INTERPOLATION_PREFIX.
@@ -1187,6 +1194,11 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		c.synchronizedLocks()
 		if !opts.Signatures && opts.Warnings {
 			c.localWarnings()
+		}
+		if !opts.Signatures && opts.DeadCode && !(opts.Warnings && c.u.extraWarnings) {
+			if _, ok := c.u.rec.(DeadCodeRecorder); ok {
+				c.deadCode()
+			}
 		}
 		// Without warnings, only errors are there to suppress.
 		if opts.Warnings || len(c.errs) > 0 {
