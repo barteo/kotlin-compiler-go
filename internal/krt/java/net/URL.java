@@ -22,6 +22,7 @@ public final class URL implements java.io.Serializable {
     public native boolean sameFile(java.net.URL p0);
     public native java.lang.String toString();
     public native java.lang.String toExternalForm();
+    public native java.net.URI toURI();
     public native java.net.URLConnection openConnection();
     public final native java.io.InputStream openStream();
     public final native java.lang.Object getContent();

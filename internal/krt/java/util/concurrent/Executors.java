@@ -23,6 +23,8 @@ public class Executors {
     public static native java.util.concurrent.ThreadFactory privilegedThreadFactory();
     public static native <T> java.util.concurrent.Callable<T> callable(java.lang.Runnable p0, T p1);
     public static native java.util.concurrent.Callable<java.lang.Object> callable(java.lang.Runnable p0);
+    public static native java.util.concurrent.Callable<java.lang.Object> callable(java.security.PrivilegedAction<?> p0);
+    public static native java.util.concurrent.Callable<java.lang.Object> callable(java.security.PrivilegedExceptionAction<?> p0);
     public static native <T> java.util.concurrent.Callable<T> privilegedCallable(java.util.concurrent.Callable<T> p0);
     public static native <T> java.util.concurrent.Callable<T> privilegedCallableUsingCurrentClassLoader(java.util.concurrent.Callable<T> p0);
 }

@@ -9,11 +9,15 @@ public final class System {
     public static native void setIn(java.io.InputStream p0);
     public static native void setOut(java.io.PrintStream p0);
     public static native void setErr(java.io.PrintStream p0);
+    public static native void setSecurityManager(java.lang.SecurityManager p0);
+    public static native java.lang.SecurityManager getSecurityManager();
     public static native long currentTimeMillis();
     public static native long nanoTime();
     public static native void arraycopy(java.lang.Object p0, int p1, java.lang.Object p2, int p3, int p4);
     public static native int identityHashCode(java.lang.Object p0);
+    public static native java.util.Properties getProperties();
     public static native java.lang.String lineSeparator();
+    public static native void setProperties(java.util.Properties p0);
     public static native java.lang.String getProperty(java.lang.String p0);
     public static native java.lang.String getProperty(java.lang.String p0, java.lang.String p1);
     public static native java.lang.String setProperty(java.lang.String p0, java.lang.String p1);

@@ -341,3 +341,60 @@ java/beans/PropertyDescriptor
 java/beans/IntrospectionException
 java/beans/Transient
 java/beans/ConstructorProperties
+
+java/lang/SecurityManager
+java/lang/ThreadDeath
+java/lang/BootstrapMethodError
+java/lang/ClassCircularityError
+java/lang/ClassFormatError
+java/lang/IllegalAccessError
+java/lang/VerifyError
+java/lang/SuppressWarnings
+java/net/URI
+java/net/URISyntaxException
+java/net/InetAddress
+java/net/Inet4Address
+java/net/Inet6Address
+java/net/SocketAddress
+java/net/InetSocketAddress
+java/net/UnknownHostException
+java/util/EnumSet
+java/util/Currency
+java/util/Dictionary
+java/util/Hashtable
+java/util/Properties
+java/util/StringTokenizer
+java/util/AbstractMap$SimpleEntry
+java/util/AbstractMap$SimpleImmutableEntry
+java/util/EventListener
+java/util/IllformedLocaleException
+java/util/Base64
+java/util/Base64$Encoder
+java/util/Base64$Decoder
+java/util/concurrent/ConcurrentNavigableMap
+java/util/concurrent/ConcurrentSkipListMap
+java/util/concurrent/ConcurrentLinkedDeque
+java/util/concurrent/ArrayBlockingQueue
+java/io/ObjectStreamException
+java/io/InvalidObjectException
+java/io/NotSerializableException
+java/io/CharConversionException
+java/io/ObjectInput
+java/io/ObjectOutput
+java/io/Externalizable
+java/io/ObjectStreamClass
+java/io/ObjectInputStream
+java/io/ObjectOutputStream
+java/security/PrivilegedAction
+java/security/PrivilegedExceptionAction
+java/security/PrivilegedActionException
+java/security/AccessController
+java/sql/SQLException
+java/sql/Blob
+
+# gson and others allocate objects without a constructor through
+# Unsafe; the rest of Unsafe stays out so libraries take their
+# portable paths.
+sun/misc/Unsafe
+= sun/misc/Unsafe theUnsafe
+= sun/misc/Unsafe allocateInstance

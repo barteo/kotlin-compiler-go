@@ -20,4 +20,26 @@ public abstract class AbstractMap<K, V> implements java.util.Map<K, V> {
     public native int hashCode();
     public native java.lang.String toString();
     protected native java.lang.Object clone();
+
+    public static class SimpleEntry<K, V> implements java.util.Map.Entry<K, V>, java.io.Serializable {
+        public SimpleEntry(K p0, V p1) {}
+        public SimpleEntry(java.util.Map.Entry<? extends K, ? extends V> p0) {}
+        public native K getKey();
+        public native V getValue();
+        public native V setValue(V p0);
+        public native boolean equals(java.lang.Object p0);
+        public native int hashCode();
+        public native java.lang.String toString();
+    }
+
+    public static class SimpleImmutableEntry<K, V> implements java.util.Map.Entry<K, V>, java.io.Serializable {
+        public SimpleImmutableEntry(K p0, V p1) {}
+        public SimpleImmutableEntry(java.util.Map.Entry<? extends K, ? extends V> p0) {}
+        public native K getKey();
+        public native V getValue();
+        public native V setValue(V p0);
+        public native boolean equals(java.lang.Object p0);
+        public native int hashCode();
+        public native java.lang.String toString();
+    }
 }

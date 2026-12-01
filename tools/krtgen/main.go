@@ -90,7 +90,9 @@ func fail(err error) {
 // readList reads the class list: one class per line, by internal name,
 // with # comments. A line "+ class member-name" keeps a member of a
 // class that krtgen would otherwise leave out, such as a
-// package-private one.
+// package-private one. Lines "= class member-name" declare only the
+// members they name of a class, for an API that is better absent than
+// half there (sun.misc.Unsafe).
 func readList(path string) (names []string, extra map[string]bool, err error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -109,6 +111,9 @@ func readList(path string) (names []string, extra map[string]bool, err error) {
 		case len(fs) == 0:
 		case fs[0] == "+" && len(fs) == 3:
 			extra[fs[1]+"."+fs[2]] = true
+		case fs[0] == "=" && len(fs) == 3:
+			extra["="+fs[1]] = true
+			extra["="+fs[1]+"."+fs[2]] = true
 		case len(fs) == 1:
 			names = append(names, fs[0])
 		default:
@@ -286,6 +291,9 @@ func (g *gen) class(b *strings.Builder, name, simple, indent string) {
 }
 
 func (g *gen) visible(class string, m classfile.Member) bool {
+	if g.extra["="+class] {
+		return g.extra["="+class+"."+m.Name]
+	}
 	return m.Access&(classfile.AccPublic|classfile.AccProtected) != 0 || g.extra[class+"."+m.Name]
 }
 

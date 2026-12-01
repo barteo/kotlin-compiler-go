@@ -10,6 +10,7 @@ public class File implements java.io.Serializable, java.lang.Comparable<java.io.
     public File(java.lang.String p0) {}
     public File(java.lang.String p0, java.lang.String p1) {}
     public File(java.io.File p0, java.lang.String p1) {}
+    public File(java.net.URI p0) {}
     public native java.lang.String getName();
     public native java.lang.String getParent();
     public native java.io.File getParentFile();
@@ -20,6 +21,7 @@ public class File implements java.io.Serializable, java.lang.Comparable<java.io.
     public native java.lang.String getCanonicalPath();
     public native java.io.File getCanonicalFile();
     public native java.net.URL toURL();
+    public native java.net.URI toURI();
     public native boolean canRead();
     public native boolean canWrite();
     public native boolean exists();

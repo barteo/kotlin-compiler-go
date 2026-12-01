@@ -16,15 +16,14 @@ stdlibClassesOperators/stdlib # compile: ../../testdata/run/stdlibClassesOperato
 stdlibClikt/stdlib # compile: ../../testdata/run/stdlibClikt/main.kt:5:1: unresolved import: java.nio.file.StandardOpenOption.*
 stdlibCollectionSupertypes/stdlib # compile: ../../testdata/run/stdlibCollectionSupertypes.kt:78:15: unresolved reference: stream
 stdlibCollections/stdlib # compile: ../../testdata/run/stdlibCollections.kt:78:16: unresolved reference: stream
-stdlibInferenceJoins/stdlib # compile: ../../testdata/run/stdlibInferenceJoins.kt:10:22: unresolved or unsupported type: java.util.EventListener
-stdlibJavaAnnotationVarargValue/stdlib # compile: ../../testdata/run/stdlibJavaAnnotationVarargValue.kt:3:1: unresolved reference: SuppressWarnings
+stdlibJavaAnnotationVarargValue/stdlib # exit code 1: java.lang.NullPointerException: Cannot invoke "java.beans.ConstructorProperties.value()" because value is null
 stdlibJavaComparableJoin/stdlib # exit code 1: java.lang.UnsatisfiedLinkError: kc run has no native java/util/Date.<init>(J)V
-stdlibJavaMembers/stdlib # compile: ../../testdata/run/stdlibJavaMembers.kt:15:62: unresolved reference: SimpleEntry
+stdlibJavaMembers/stdlib # exit code 1: java.lang.UnsatisfiedLinkError: kc run has no native java/util/AbstractMap$SimpleEntry.<init>(Ljava/lang/Object;Ljava/lang/Object;)V
 stdlibJvmRecord/stdlib # compile: ../../testdata/run/stdlibJvmRecord.kt:59:18: unresolved reference: recordComponents
 stdlibMemberImports/stdlib # compile: ../../testdata/run/stdlibMemberImports.kt:3:1: unresolved import: javax.lang.model.element.NestingKind.MEMBER
-stdlibNullChecksOfNonNull/stdlib # compile: ../../testdata/run/stdlibNullChecksOfNonNull.kt:1:1: unresolved import: java.util.Properties
+stdlibNullChecksOfNonNull/stdlib # exit code 1: java.lang.UnsatisfiedLinkError: kc run has no native java/util/Properties.<init>()V
 stdlibOkioIdioms/stdlib # exit code 1: java.lang.UnsatisfiedLinkError: kc run has no native java/util/GregorianCalendar.<init>()V
 stdlibResolutionLevels/stdlib # compile: ../../testdata/run/stdlibResolutionLevels/time/delay.kt:4:1: unresolved import: java.time.Duration
 stdlibSerialization/stdlib # compile: ../../testdata/run/stdlibSerialization.kt:82:14: unresolved or unsupported type: ClassValue
-stdlibStringFromArrays/stdlib # compile: ../../testdata/run/stdlibStringFromArrays.kt:13:20: unresolved reference: java
+stdlibStringFromArrays/stdlib # exit code 1: java.lang.UnsatisfiedLinkError: kc run has no native java/util/Base64.getDecoder()Ljava/util/Base64$Decoder;
 stdlibWire/stdlib # compile: ../../testdata/run/stdlibWire.kt:4:1: unresolved import: java.time.Duration
