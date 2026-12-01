@@ -1381,12 +1381,12 @@ func TestKotlin24Syntax(t *testing.T) {
 }
 
 // TestUnsupportedSyntax checks that Kotlin 2.4 syntax kc can't compile is
-// reported as a diagnostic, with no facts.
+// reported as a diagnostic, with no facts. Destructuring by name or in
+// square brackets, which language version 2.4 doesn't support either, kc
+// checks as kotlinc does: TestNameBasedDestructuringFacts.
 func TestUnsupportedSyntax(t *testing.T) {
 	for _, src := range []string{
 		"class A { companion { val x = 1 } }\n",
-		"fun f(p: Pair<Int, Int>) { val [a, b] = p }\n",
-		"fun f(p: Pair<Int, Int>) { (val a, val b) = p }\n",
 	} {
 		s := psi.Parse("a.kt", src)
 		r, err := AnalyzeArena(context.Background(), Config{NoJDK: true}, []*psi.Snapshot{s})
