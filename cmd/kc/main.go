@@ -2,11 +2,16 @@
 //
 //	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xmulti-platform] [-j N] [-time] [-cpuprofile file] [-blockprofile file] [-features] files-or-dirs...
 //	kc -serve [-libraries N]
+//	kc run [-cp path] [-main class] [-D name=value] [-no-stdlib] files-or-dirs... [-- args...]
 //	kc -version
 //
 // An argument @file stands for the arguments in the file, separated by
 // whitespace, which quotes ("a b" or 'a b') group, as kotlinc's and
 // java's argument files.
+//
+// kc run compiles the program in memory and runs it in kc's own JVM
+// bytecode interpreter, with kc's runtime library standing in for the
+// JDK: no java and no JDK are needed. See run.go.
 //
 // kc -serve compiles again and again, as a tool that runs many small
 // compiles (bench/conformance) asks: see serve.go.
@@ -62,6 +67,9 @@ func main() {
 			os.Exit(1)
 		}
 		return
+	}
+	if len(os.Args) >= 2 && os.Args[1] == "run" {
+		os.Exit(run(os.Args[2:], os.Stdout, os.Stderr))
 	}
 	code, _ := compile(os.Args[1:], os.Stderr, nil)
 	os.Exit(code)

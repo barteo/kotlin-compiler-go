@@ -1,0 +1,427 @@
+package vm
+
+import (
+	"errors"
+	"strings"
+	"sync/atomic"
+
+	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
+)
+
+// Thread is a Java thread: a goroutine running Java code.
+type Thread struct {
+	vm     *VM
+	stack  []Value // the current chunk of the value stack
+	sp     int
+	chunks []chunk // earlier chunks, which deeper frames didn't fit in
+	frames []*frame
+	free   []*frame
+	obj    *Object // the java.lang.Thread
+	// interrupted is the thread's interrupt status; wake wakes it from
+	// sleep, wait and join when another thread interrupts it.
+	interrupted atomic.Bool
+	wake        chan struct{}
+	park        chan struct{}
+}
+
+type chunk struct {
+	stack []Value
+	sp    int
+}
+
+// frame is a method's activation, for stack traces.
+type frame struct {
+	m  *Method
+	pc int
+}
+
+// maxDepth is how deep calls nest before StackOverflowError.
+const maxDepth = 9000
+
+func (vm *VM) newThread() *Thread {
+	return &Thread{vm: vm, stack: make([]Value, 1<<14), park: make(chan struct{}, 1), wake: make(chan struct{}, 1)}
+}
+
+// alloc returns n slots of the value stack for a frame.
+func (t *Thread) alloc(n int) []Value {
+	if t.sp+n > len(t.stack) {
+		t.chunks = append(t.chunks, chunk{t.stack, t.sp})
+		t.stack = make([]Value, max(len(t.stack), n, 1<<14))
+		t.sp = 0
+	}
+	f := t.stack[t.sp : t.sp+n : t.sp+n]
+	t.sp += n
+	return f
+}
+
+// release frees the n slots alloc returned last.
+func (t *Thread) release(f []Value) {
+	clear(f)
+	t.sp -= len(f)
+	if t.sp == 0 && len(t.chunks) > 0 {
+		c := t.chunks[len(t.chunks)-1]
+		t.chunks = t.chunks[:len(t.chunks)-1]
+		t.stack, t.sp = c.stack, c.sp
+	}
+}
+
+// invoke runs method m with arguments args (this first, for an instance
+// method), which it doesn't keep, and returns its result or the
+// exception it throws.
+func (t *Thread) invoke(m *Method, args []Value) (Value, *Object) {
+	if m.code == nil && m.native == nil {
+		if err := m.prepare(); err != nil {
+			return Value{}, t.methodError(m, err)
+		}
+	}
+	if m.native != nil {
+		fr := t.push(m)
+		v, exc := m.native(t, args)
+		t.pop(fr)
+		return v, exc
+	}
+	if len(t.frames) >= maxDepth {
+		return Value{}, t.throwNew("java/lang/StackOverflowError", "")
+	}
+	if t.vm.halted.Load() {
+		return Value{}, t.halt()
+	}
+	fr := t.push(m)
+	f := t.alloc(m.maxLocals + m.maxStack + 1)
+	copy(f, args)
+	if m.Access&cf.AccSynchronized != 0 {
+		lock := t.syncObject(m, args)
+		lock.monitor().enter(t)
+		defer lock.monitor().exit(t)
+	}
+	v, exc := t.run(m, f, fr)
+	t.release(f)
+	t.pop(fr)
+	return v, exc
+}
+
+func (t *Thread) syncObject(m *Method, args []Value) *Object {
+	if m.Static() {
+		return m.Class.Mirror()
+	}
+	return args[0].R
+}
+
+func (t *Thread) push(m *Method) *frame {
+	var fr *frame
+	if n := len(t.free); n > 0 {
+		fr = t.free[n-1]
+		t.free = t.free[:n-1]
+	} else {
+		fr = &frame{}
+	}
+	fr.m, fr.pc = m, 0
+	t.frames = append(t.frames, fr)
+	return fr
+}
+
+func (t *Thread) pop(fr *frame) {
+	t.frames = t.frames[:len(t.frames)-1]
+	t.free = append(t.free, fr)
+}
+
+// Invoke calls a method, as natives call Java code.
+func (t *Thread) Invoke(m *Method, args ...Value) (Value, *Object) {
+	if m.Static() && m.Class.state != stateInitialized {
+		if exc := t.initClass(m.Class); exc != nil {
+			return Value{}, exc
+		}
+	}
+	// Spread longs and doubles over two slots, as the code expects.
+	slots := make([]Value, 0, m.slots)
+	ps := paramTypes(m.Desc)
+	i := 0
+	if !m.Static() {
+		slots = append(slots, args[0])
+		i = 1
+	}
+	for _, p := range ps {
+		slots = append(slots, args[i])
+		if wide(p[0]) {
+			slots = append(slots, Value{})
+		}
+		i++
+	}
+	return t.invoke(m, slots)
+}
+
+// InvokeVirtual calls an instance method on obj by name and descriptor,
+// selecting it by obj's class.
+func (t *Thread) InvokeVirtual(obj *Object, name, desc string, args ...Value) (Value, *Object) {
+	if obj == nil {
+		return Value{}, t.npe("Cannot invoke \"" + name + "\" because value is null")
+	}
+	m := obj.class.findVirtual(name + desc)
+	if m == nil {
+		return Value{}, t.throwNew("java/lang/AbstractMethodError", obj.class.JavaName()+"."+name+desc)
+	}
+	return t.Invoke(m, append([]Value{Ref(obj)}, args...)...)
+}
+
+// InvokeStatic calls a static method by class, name and descriptor.
+func (t *Thread) InvokeStatic(class, name, desc string, args ...Value) (Value, *Object) {
+	c, exc := t.LoadClass(class)
+	if exc != nil {
+		return Value{}, exc
+	}
+	m := c.method(name + desc)
+	if m == nil || !m.Static() {
+		return Value{}, t.throwNew("java/lang/NoSuchMethodError", c.JavaName()+"."+name+desc)
+	}
+	return t.Invoke(m, args...)
+}
+
+// LoadClass loads a class, or returns NoClassDefFoundError.
+func (t *Thread) LoadClass(name string) (*Class, *Object) {
+	c, err := t.vm.Load(name)
+	if err != nil {
+		return nil, t.linkError(err)
+	}
+	return c, nil
+}
+
+// methodError turns an error preparing a method into an exception.
+func (t *Thread) methodError(m *Method, err error) *Object {
+	var nn *errNoNative
+	var ab *errAbstract
+	switch {
+	case errors.As(err, &nn):
+		t.vm.missing(nn.Error())
+		return t.throwNew("java/lang/UnsatisfiedLinkError", nn.Error())
+	case errors.As(err, &ab):
+		return t.throwNew("java/lang/AbstractMethodError", ab.Error())
+	}
+	return t.throwNew("java/lang/VerifyError", err.Error())
+}
+
+// linkError turns an error loading a class into an exception.
+func (t *Thread) linkError(err error) *Object {
+	var nc *errNoClass
+	if errors.As(err, &nc) {
+		t.vm.missing("class " + nc.name)
+		return t.throwNew("java/lang/NoClassDefFoundError", nc.name)
+	}
+	return t.throwNew("java/lang/ClassFormatError", err.Error())
+}
+
+// initClass runs a class's static initialization, as the JVM does
+// before its first use.
+func (t *Thread) initClass(c *Class) *Object {
+	c.initMu.Lock()
+	for c.state == stateInitializing && c.initThread != t {
+		c.initCond.Wait()
+	}
+	switch {
+	case c.state == stateInitialized, c.state == stateInitializing:
+		c.initMu.Unlock()
+		return nil
+	case c.state == stateError:
+		c.initMu.Unlock()
+		return t.throwNew("java/lang/NoClassDefFoundError", "Could not initialize class "+c.JavaName())
+	}
+	c.state = stateInitializing
+	c.initThread = t
+	c.initMu.Unlock()
+
+	fail := func(exc *Object) *Object {
+		c.initMu.Lock()
+		c.state = stateError
+		c.initErr = exc
+		c.initCond.Broadcast()
+		c.initMu.Unlock()
+		return exc
+	}
+	if c.Super != nil && !c.IsInterface() && c.Super.state != stateInitialized {
+		if exc := t.initClass(c.Super); exc != nil {
+			return fail(exc)
+		}
+	}
+	if hook := t.vm.clinits[c.Name]; hook != nil && t.vm.base[c.Name] != nil {
+		if exc := hook(t, c); exc != nil {
+			return fail(exc)
+		}
+	}
+	if m := c.methods["<clinit>()V"]; m != nil {
+		if _, exc := t.invoke(m, nil); exc != nil {
+			if !exc.class.SubclassOf(t.vm.mustLoad("java/lang/Error")) {
+				exc = t.newThrowable("java/lang/ExceptionInInitializerError", nil, exc)
+			}
+			return fail(exc)
+		}
+	}
+	c.initMu.Lock()
+	c.state = stateInitialized
+	c.initCond.Broadcast()
+	c.initMu.Unlock()
+	return nil
+}
+
+// findHandler returns where the handler of exception exc thrown at
+// instruction pc starts, or -1 if m has none.
+func (t *Thread) findHandler(m *Method, pc int, exc *Object) int {
+	for i := range m.handlers {
+		h := &m.handlers[i]
+		if pc < h.start || pc >= h.end {
+			continue
+		}
+		if h.catch == "" {
+			return h.handler
+		}
+		c := h.class.Load()
+		if c == nil {
+			var err error
+			if c, err = t.vm.Load(h.catch); err != nil {
+				continue
+			}
+			h.class.Store(c)
+		}
+		if exc.class.SubclassOf(c) {
+			return h.handler
+		}
+	}
+	return -1
+}
+
+// resolveClass resolves an instruction's class reference.
+func (t *Thread) resolveClass(s *symbol) (*Class, *Object) {
+	if r := s.res.Load(); r != nil {
+		return r.class, nil
+	}
+	c, err := t.vm.Load(s.class)
+	if err != nil {
+		return nil, t.linkError(err)
+	}
+	s.res.Store(&resolved{class: c})
+	return c, nil
+}
+
+func (t *Thread) resolveField(s *symbol, static bool) (*resolved, *Object) {
+	if r := s.res.Load(); r != nil {
+		return r, nil
+	}
+	c, err := t.vm.Load(s.owner)
+	if err != nil {
+		return nil, t.linkError(err)
+	}
+	f := c.field(s.name, s.desc)
+	if f == nil || f.Static() != static {
+		if f == nil {
+			t.vm.missing("field " + s.owner + "." + s.name + ":" + s.desc)
+		}
+		if f == nil {
+			return nil, t.throwNew("java/lang/NoSuchFieldError", s.name)
+		}
+		return nil, t.throwNew("java/lang/IncompatibleClassChangeError", "Expected static field "+c.JavaName()+"."+s.name)
+	}
+	r := &resolved{field: f}
+	s.res.Store(r)
+	return r, nil
+}
+
+func (t *Thread) resolveMethod(s *symbol, op byte) (*resolved, *Object) {
+	if r := s.res.Load(); r != nil {
+		return r, nil
+	}
+	c, err := t.vm.Load(s.owner)
+	if err != nil {
+		return nil, t.linkError(err)
+	}
+	key := s.name + s.desc
+	var m *Method
+	if c.IsArray() {
+		c = t.vm.mustLoad("java/lang/Object")
+	}
+	m = c.method(key)
+	if m == nil {
+		t.vm.missing("method " + s.owner + "." + key)
+		return nil, t.throwNew("java/lang/NoSuchMethodError", "'"+javaSignature(s)+"'")
+	}
+	if op == cf.INVOKESPECIAL && s.name != "<init>" && m.Access&cf.AccPrivate == 0 {
+		// A super call: the method its class's superclass selects,
+		// unless it names an interface's method.
+		if !c.IsInterface() {
+			if sel := c.findVirtual(key); sel != nil {
+				m = sel
+			}
+		}
+	}
+	r := &resolved{method: m}
+	s.res.Store(r)
+	return r, nil
+}
+
+// ldc loads a string, class, method type or method handle constant.
+func (t *Thread) ldc(s *symbol) (Value, *Object) {
+	if r := s.res.Load(); r != nil {
+		return r.value, nil
+	}
+	var v Value
+	switch s.kind {
+	case cf.ConstString:
+		v = Ref(t.vm.Intern(s.str))
+	case cf.ConstClass:
+		c, err := t.vm.Load(s.class)
+		if err != nil {
+			return Value{}, t.linkError(err)
+		}
+		v = Ref(c.Mirror())
+	default:
+		return Value{}, t.throwNew("java/lang/InternalError", "kc run: unsupported constant")
+	}
+	s.res.Store(&resolved{value: v})
+	return v, nil
+}
+
+// javaMethodName names a method as HotSpot's helpful NullPointerException
+// messages do: Owner.name().
+func javaMethodName(s *symbol) string {
+	return strings.ReplaceAll(s.owner, "/", ".") + "." + s.name + "(" + javaParams(s.desc) + ")"
+}
+
+func javaParams(desc string) string {
+	var ps []string
+	for _, p := range paramTypes(desc) {
+		ps = append(ps, javaType(p))
+	}
+	return strings.Join(ps, ", ")
+}
+
+func javaSignature(s *symbol) string {
+	return javaType(returnType(s.desc)) + " " + strings.ReplaceAll(s.owner, "/", ".") + "." + s.name + "(" + javaParams(s.desc) + ")"
+}
+
+// javaType writes a descriptor as Java source writes the type.
+func javaType(d string) string {
+	dims := 0
+	for d[dims] == '[' {
+		dims++
+	}
+	var t string
+	if d[dims] == 'L' {
+		t = strings.ReplaceAll(d[dims+1:len(d)-1], "/", ".")
+	} else {
+		t = primNames[d[dims]]
+	}
+	return t + strings.Repeat("[]", dims)
+}
+
+// castMessage is HotSpot's message of a ClassCastException.
+func castMessage(from, to *Class) string {
+	where := func(c *Class) string {
+		if c.vm.isBase(c) {
+			return "module java.base of loader 'bootstrap'"
+		}
+		return "unnamed module of loader 'app'"
+	}
+	f, d := from.JavaName(), to.JavaName()
+	wf, wd := where(from), where(to)
+	if wf == wd {
+		return "class " + f + " cannot be cast to class " + d + " (" + f + " and " + d + " are in " + wf + ")"
+	}
+	return "class " + f + " cannot be cast to class " + d + " (" + f + " is in " + wf + "; " + d + " is in " + wd + ")"
+}

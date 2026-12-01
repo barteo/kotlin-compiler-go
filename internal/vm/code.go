@@ -1,0 +1,181 @@
+package vm
+
+import (
+	"fmt"
+	"sync/atomic"
+
+	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
+)
+
+// instr is a decoded instruction, as the interpreter runs it.
+type instr struct {
+	op  byte
+	a   int32   // a local, a branch target (an instruction index), an int constant, newarray's type, dimensions
+	b   int32   // iinc's increment
+	sym *symbol // what a field, method, class or constant instruction refers to
+}
+
+// symbol is an instruction's symbolic reference and, once resolved, what
+// it refers to.
+type symbol struct {
+	owner, name, desc string
+	iface             bool
+	class             string // new, anewarray, checkcast, instanceof, multianewarray, ldc of a class
+	kind              cf.ConstKind
+	value             Value // ldc of a primitive
+	str               string
+	handle            *cf.Handle
+	bsm               *cf.Bootstrap
+	keys              []int32 // switches
+	targets           []int32
+	res               atomic.Pointer[resolved]
+}
+
+// resolved is what a symbol refers to.
+type resolved struct {
+	class  *Class
+	field  *Field
+	method *Method
+	value  Value // ldc of a string or class
+	// inline cache of a virtual or interface call: the receiver class
+	// last seen, and the method it selected.
+	ic atomic.Pointer[icEntry]
+	// site is an invokedynamic call site's linkage.
+	site *callSite
+}
+
+type icEntry struct {
+	class  *Class
+	method *Method
+}
+
+// handler is an exception table entry, by instruction index.
+type handler struct {
+	start, end, handler int
+	catch               string
+	class               atomic.Pointer[Class]
+}
+
+// prepare decodes a method's code, or finds its native.
+func (m *Method) prepare() error {
+	m.once.Do(func() {
+		if m.Access&cf.AccNative != 0 {
+			m.native = m.Class.vm.findNative(m)
+			if m.native == nil {
+				m.err = &errNoNative{m}
+			}
+			return
+		}
+		if m.Access&cf.AccAbstract != 0 {
+			m.err = &errAbstract{m}
+			return
+		}
+		raw, err := m.Class.reader.ReadMethod(m.Name, m.Desc)
+		if err != nil {
+			m.err = err
+			return
+		}
+		m.err = m.decode(raw)
+	})
+	return m.err
+}
+
+type errNoNative struct{ m *Method }
+
+func (e *errNoNative) Error() string {
+	return "kc run has no native " + e.m.Class.Name + "." + e.m.Name + e.m.Desc
+}
+
+type errAbstract struct{ m *Method }
+
+func (e *errAbstract) Error() string { return e.m.Class.JavaName() + "." + e.m.Name + e.m.Desc }
+
+func (m *Method) decode(raw *cf.Method) error {
+	insns, err := raw.DecodeAll()
+	if err != nil {
+		return fmt.Errorf("%s: %w", m, err)
+	}
+	index := make(map[int]int32, len(insns)+1)
+	for i, in := range insns {
+		index[in.Off] = int32(i)
+	}
+	index[len(raw.Code)] = int32(len(insns))
+	target := func(off int) int32 {
+		i, ok := index[off]
+		if !ok {
+			panic(fmt.Sprintf("%s: branch to %d", m, off))
+		}
+		return i
+	}
+	m.maxLocals, m.maxStack = raw.MaxLocals, raw.MaxStack
+	m.code = make([]instr, len(insns))
+	for i := range insns {
+		in := &insns[i]
+		out := &m.code[i]
+		out.op = in.Op
+		switch op := in.Op; {
+		case op == cf.BIPUSH || op == cf.SIPUSH:
+			out.a = int32(in.Int)
+		case op == cf.LDC:
+			s := &symbol{kind: in.Const, str: in.Str, class: in.Class, handle: in.Handle}
+			switch in.Const {
+			case cf.ConstInt:
+				s.value = Int(int32(in.Int))
+			case cf.ConstLong:
+				s.value = Long(in.Int)
+			case cf.ConstFloat:
+				s.value = Float(float32(in.Float))
+			case cf.ConstDouble:
+				s.value = Double(in.Float)
+			}
+			out.sym = s
+		case op >= cf.ILOAD && op <= cf.ALOAD, op >= cf.ISTORE && op <= cf.ASTORE, op == cf.RET:
+			out.a = int32(in.Local)
+		case op == cf.IINC:
+			out.a, out.b = int32(in.Local), int32(in.Int)
+		case op >= cf.IFEQ && op <= cf.GOTO, op == cf.IFNULL || op == cf.IFNONNULL:
+			out.a = target(in.Target)
+		case op == cf.TABLESWITCH || op == cf.LOOKUPSWITCH:
+			s := &symbol{keys: in.Keys}
+			for _, t := range in.Targets {
+				s.targets = append(s.targets, target(t))
+			}
+			out.a = target(in.Target)
+			out.sym = s
+		case op >= cf.GETSTATIC && op <= cf.INVOKEINTERFACE:
+			out.sym = &symbol{owner: in.Owner, name: in.Name, desc: in.Desc, iface: in.Iface}
+		case op == cf.INVOKEDYNAMIC:
+			out.sym = &symbol{name: in.Name, desc: in.Desc, bsm: in.Bootstrap}
+		case op == cf.NEW || op == cf.ANEWARRAY || op == cf.CHECKCAST || op == cf.INSTANCEOF:
+			out.sym = &symbol{class: in.Class}
+		case op == cf.MULTIANEWARRAY:
+			out.sym = &symbol{class: in.Class}
+			out.a = int32(in.Int)
+		case op == cf.NEWARRAY:
+			out.a = int32(in.Int)
+		case op >= cf.ICONST_M1 && op <= cf.ICONST_5:
+			out.a = int32(in.Int)
+		}
+	}
+	for _, h := range raw.Handlers {
+		m.handlers = append(m.handlers, handler{start: int(target(h.Start)), end: int(target(h.End)), handler: int(target(h.Handler)), catch: h.Catch})
+	}
+	for _, l := range raw.Lines {
+		if i, ok := index[l[0]]; ok {
+			m.lines = append(m.lines, [2]int{int(i), l[1]})
+		}
+	}
+	return nil
+}
+
+// line returns the source line of instruction pc, or -1.
+func (m *Method) line(pc int) int {
+	line := -1
+	best := -1
+	for _, l := range m.lines {
+		if l[0] <= pc && l[0] > best {
+			best, line = l[0], l[1]
+		}
+	}
+	return line
+}
