@@ -1,6 +1,7 @@
 package driver
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -34,7 +35,10 @@ func TestMissingDependencies(t *testing.T) {
 import r.*
 
 interface Mid : Missed
-class Impl : Mid { fun own() = 1 }
+class Impl : Mid {
+    fun own() = 1
+    val Mid.all: Missed? get() = null
+}
 open class Base {
     fun take(s: Some?) {}
     fun give(): Some? = null
@@ -58,6 +62,10 @@ fun interface Sam { fun foo(x: @Anno String) }
 		// Impl's own.
 		{"fun f(i: l.Impl) = i.hashCode()", "cannot access 'r.Missed' which is a supertype of 'l.Impl'"},
 		{"class C : l.Mid", "cannot access 'r.Missed' which is a supertype of 'a.C'"},
+		// Both a missing class, all's type, and a missing supertype, of
+		// its dispatch receiver's class, as K2 reports them.
+		{"fun l.Impl.t() { val x = all }", "cannot access class 'r.Missed'"},
+		{"fun l.Impl.t() { val x = all }", "cannot access 'r.Missed' which is a supertype of 'l.Impl'"},
 		// ForbidTypeAliasWithMissingDependencyType: the alias's expansion.
 		{"fun f(): l.ToSome? = null", "cannot access class 'r.Some?'"},
 		// ForbidImplicitTypeAnnotationWithMissingDependency.
@@ -84,5 +92,22 @@ fun interface Sam { fun foo(x: @Anno String) }
 	}
 	if _, err := compile("app", "package a\n\nfun f() = l.same()\n", root, lib, lib2); err != nil {
 		t.Errorf("same function of two modules: %v", err)
+	}
+	// A constructor call of a class with a missing supertype is a
+	// warning, MISSING_DEPENDENCY_SUPERCLASS_WARNING, at the class's name.
+	path := filepath.Join(dir, "warn.kt")
+	if err := os.WriteFile(path, []byte("package a\n\nimport l.Impl\n\nfun f() = Impl()\nfun g() = l.Base()\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ws, err := CompileWarnings([]string{path}, Options{OutDir: filepath.Join(dir, "warn"), Jobs: 1, ClassPath: []string{std, lib}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, w := range ws {
+		got = append(got, fmt.Sprintf("%d:%d:%s", w.Pos.Line, w.Pos.Col, w.Name))
+	}
+	if want := "5:11:MISSING_DEPENDENCY_SUPERCLASS_WARNING"; strings.Join(got, " ") != want {
+		t.Errorf("warnings: got %v, want %s", got, want)
 	}
 }
