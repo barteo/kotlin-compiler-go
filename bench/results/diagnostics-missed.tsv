@@ -1,6 +1,7 @@
 path	file:line	name	cause
 tests/PackageQualified.kt	c.kt:4	INITIALIZER_TYPE_MISMATCH	missing-check
 tests/crashOnPlusAssignWithUnresolvedInBuildList.kt	crashOnPlusAssignWithUnresolvedInBuildList.kt:7	UNRESOLVED_REFERENCE	missing-check
+tests/crvDisabled/contractDisabledErrorMessage.kt	contractDisabledErrorMessage.kt:10	ERROR_IN_CONTRACT_DESCRIPTION	accepted
 tests/dynamicTypes/withInvisibleSynthesized.kt	k.kt:9	ARGUMENT_PASSED_TWICE	nearby
 tests/exhaustiveness/negative/exhaustiveWithNegativeMutableVar.kt	exhaustiveWithNegativeMutableVar.kt:73	UNRESOLVED_REFERENCE	environment
 tests/fakeExpression.kt	fakeExpression.kt:2	UNRESOLVED_IMPORT	environment

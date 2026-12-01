@@ -2,20 +2,20 @@
 
 The diagnostics tests of JetBrains/kotlin v2.4.21 for the JVM (`compiler/testData/diagnostics/`: tests/, testsWithStdLib/, testsWithJvmBackend/, testsWithAnyBackend/, foreignAnnotationsTests/), each compiled by kc. A test's markup marks the diagnostics kotlinc reports, and its `RUN_PIPELINE_TILL` says whether kotlinc stops with errors in the frontend (`FRONTEND`, `FIR2IR`) or goes on to the backend (`BACKEND`). `bench/kotlin-tests.sh diagnostics` writes this file, and [docs/conformance.md](../../docs/conformance.md) explains it.
 
-Of 11157 test files, 2422 are skipped and 8735 run.
+Of 11157 test files, 2339 are skipped and 8818 run.
 
 | Result | Tests | Share |
 |:---|---:|---:|
-| rejects invalid | 4512 | 51.7% |
-| accepts valid | 4213 | 48.2% |
-| accepts invalid | 10 | 0.1% |
-| rejects valid | 0 | 0.0% |
+| rejects invalid | 4514 | 51.2% |
+| accepts valid | 4292 | 48.7% |
+| accepts invalid | 11 | 0.1% |
+| rejects valid | 1 | 0.0% |
 | parse/unsupported | 0 | 0.0% |
 | crash | 0 | 0.0% |
 
 *Rejects invalid* and *accepts valid* agree with kotlinc. *Accepts invalid* is code kotlinc rejects that kc compiles; *rejects valid*, code kotlinc compiles that kc's checker rejects. Both are bugs. A *parse/unsupported* test uses a feature kc doesn't support, which says nothing about its checks.
 
-Of the 4512 tests both reject, kc reports an error on the line of an expected one in 4490.
+Of the 4514 tests both reject, kc reports an error on the line of an expected one in 4492.
 
 A test is invalid if it stops before the backend or marks an error: one that runs to it (`BACKEND`) can mark the JVM backend's errors, such as `CONFLICTING_JVM_DECLARATIONS`. Of the tests run, 222 stop at `FRONTEND` but mark no error: most add the `CHECK_TYPE` helpers, whose names (`_`) kotlinc reports outside the test infrastructure, and count as valid; the others leave their errors out with the `DIAGNOSTICS` directive. 115 run to the backend and mark one. 5 marked names have no declared severity (debug information, for one), and count as neither.
 
@@ -31,7 +31,6 @@ Tests for other platforms, that need language features off by default or compile
 | `modules with dependsOn` | 358 | `tests/multiplatform/abstractEnumInIr.kt`, `tests/multiplatform/actualAnnotationsNotMatchExpect/actualInnerClassMissingMember.kt` |
 | `ALLOW_KOTLIN_PACKAGE` | 97 | `foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/NullUnmarkedAndNullMarkedConflictA.kt`, `foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/NullUnmarkedAndNullMarkedConflictB.kt` |
 | `LANGUAGE_FEATURE_TOGGLED` | 93 | `tests/annotatedPackageQualifiers.kt`, `tests/annotationUsedAsAnnotationArgument.kt` |
-| `return value checker (crv/, crvFull/)` | 83 | `tests/crv/assignments.kt`, `tests/crv/basicJInterop.kt` |
 | `JSPECIFY_STATE: warn` | 56 | `foreignAnnotationsTests/java8Tests/jspecify/WhenWarn.kt`, `foreignAnnotationsTests/java8Tests/jspecify/strictMode/nullUnmarkedOverrides.kt` |
 | `API_VERSION` | 53 | `tests/deprecated/deprecatedSinceKotlin/error.kt`, `tests/deprecated/deprecatedSinceKotlin/hidden.kt` |
 | `JDK_KIND` | 27 | `tests/errorProneAtomicArrayPrimitivesAllJavaMethods.kt`, `tests/identityComparisonOnJavaValueBasedClassesWarning.kt` |
@@ -62,21 +61,26 @@ Tests kotlinc rejects that kc compiles, by the errors their markup expects. A te
 | `OTHER_ERROR_WITH_REASON` | 2 | 2 | `testsWithStdLib/typealias/upperBoundViolated.kt`, `testsWithStdLib/typealias/upperBoundViolated2.kt` |
 | `ARGUMENT_TYPE_MISMATCH` | 1 | 1 | `tests/regressions/kt334.kt` |
 | `DATA_CLASS_INVISIBLE_COPY_USAGE_ERROR` | 1 | 1 | `tests/jvm/dataClassNonPublicConstructor/dataClassInternalConstructorUsageWillBecomeInaccessible.kt` |
+| `ERROR_IN_CONTRACT_DESCRIPTION` | 1 | 1 | `tests/crvDisabled/contractDisabledErrorMessage.kt` |
 | `MISSING_DEPENDENCY_CLASS` | 1 | 0 | `tests/j+k/differentFilename.kt` |
 
 ## Rejects valid
 
 Tests kotlinc compiles that kc's checker rejects, by kc's first error, with names replaced by _.
 
+| First error | Tests | Examples |
+|:---|---:|:---|
+| `unresolved reference: _` | 1 | `tests/crv/ignorabilityOnClassMembers.kt` |
+
 ## Errors by diagnostic
 
 For each expected error of the tests kc checked (not unsupported), whether kc reported an error on its line. Sorted by the errors kc missed.
 
-kc reports 22267 of 22316 expected errors (99.8%) on their lines. Of the 599 diagnostics expected, kc reports every one of 579 on its line; the table lists the other 20.
+kc reports 22279 of 22329 expected errors (99.8%) on their lines. Of the 600 diagnostics expected, kc reports every one of 579 on its line; the table lists the other 21.
 
 | Diagnostic | Expected | Reported | Missed |
 |:---|---:|---:|---:|
-| `UNRESOLVED_REFERENCE` | 2553 | 2537 | 16 |
+| `UNRESOLVED_REFERENCE` | 2559 | 2543 | 16 |
 | `ARGUMENT_TYPE_MISMATCH` | 1547 | 1540 | 7 |
 | `RETURN_TYPE_MISMATCH` | 419 | 416 | 3 |
 | `UNRESOLVED_IMPORT` | 57 | 54 | 3 |
@@ -89,6 +93,7 @@ kc reports 22267 of 22316 expected errors (99.8%) on their lines. Of the 599 dia
 | `CANNOT_CHECK_FOR_ERASED` | 27 | 26 | 1 |
 | `CANNOT_INFER_PARAMETER_TYPE` | 656 | 655 | 1 |
 | `DATA_CLASS_INVISIBLE_COPY_USAGE_ERROR` | 1 | 0 | 1 |
+| `ERROR_IN_CONTRACT_DESCRIPTION` | 39 | 38 | 1 |
 | `NO_ELSE_IN_WHEN` | 220 | 219 | 1 |
 | `NO_VALUE_FOR_PARAMETER` | 175 | 174 | 1 |
 | `OVERLOAD_RESOLUTION_AMBIGUITY` | 159 | 158 | 1 |
@@ -103,16 +108,16 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 | Cause | Missed | Share | Most missed |
 |:---|---:|---:|:---|
-| accepted | 11 | 22.4% | `UNRESOLVED_REFERENCE` 5, `MISSING_DEPENDENCY_CLASS` 2, `OTHER_ERROR_WITH_REASON` 2, `ARGUMENT_TYPE_MISMATCH` 1, `DATA_CLASS_INVISIBLE_COPY_USAGE_ERROR` 1 |
-| environment | 5 | 10.2% | `UNRESOLVED_IMPORT` 3, `UNRESOLVED_REFERENCE` 2 |
-| syntax-error | 4 | 8.2% | `UNRESOLVED_REFERENCE` 2, `RETURN_NOT_ALLOWED` 1, `RETURN_TYPE_MISMATCH` 1 |
+| accepted | 12 | 24.0% | `UNRESOLVED_REFERENCE` 5, `MISSING_DEPENDENCY_CLASS` 2, `OTHER_ERROR_WITH_REASON` 2, `ARGUMENT_TYPE_MISMATCH` 1, `DATA_CLASS_INVISIBLE_COPY_USAGE_ERROR` 1 |
+| environment | 5 | 10.0% | `UNRESOLVED_IMPORT` 3, `UNRESOLVED_REFERENCE` 2 |
+| syntax-error | 4 | 8.0% | `UNRESOLVED_REFERENCE` 2, `RETURN_NOT_ALLOWED` 1, `RETURN_TYPE_MISMATCH` 1 |
 | module-not-compiled | 0 | 0.0% |  |
-| nearby | 15 | 30.6% | `UNRESOLVED_REFERENCE` 4, `INVISIBLE_REFERENCE` 2, `ARGUMENT_PASSED_TWICE` 1, `ARGUMENT_TYPE_MISMATCH` 1, `ASSIGNMENT_TYPE_MISMATCH` 1 |
-| missing-check | 14 | 28.6% | `ARGUMENT_TYPE_MISMATCH` 5, `UNRESOLVED_REFERENCE` 3, `RETURN_TYPE_MISMATCH` 2, `CANNOT_INFER_PARAMETER_TYPE` 1, `INITIALIZER_TYPE_MISMATCH` 1 |
+| nearby | 15 | 30.0% | `UNRESOLVED_REFERENCE` 4, `INVISIBLE_REFERENCE` 2, `ARGUMENT_PASSED_TWICE` 1, `ARGUMENT_TYPE_MISMATCH` 1, `ASSIGNMENT_TYPE_MISMATCH` 1 |
+| missing-check | 14 | 28.0% | `ARGUMENT_TYPE_MISMATCH` 5, `UNRESOLVED_REFERENCE` 3, `RETURN_TYPE_MISMATCH` 2, `CANNOT_INFER_PARAMETER_TYPE` 1, `INITIALIZER_TYPE_MISMATCH` 1 |
 
 ### Errors by name
 
-kc reports 21441 of the 22316 expected errors (96.1%) on their lines under kotlinc's names, and 826 (3.7% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 21453 of the 22329 expected errors (96.1%) on their lines under kotlinc's names, and 826 (3.7% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
 Of those, 406 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 354 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 66 are *mixed*.
 
@@ -126,10 +131,10 @@ The diagnostics kc reports most often under other names:
 
 | Diagnostic | Expected | Reported | Named | Other name |
 |:---|---:|---:|---:|---:|
-| `UNRESOLVED_REFERENCE` | 2553 | 2537 | 2434 | 103 |
+| `UNRESOLVED_REFERENCE` | 2559 | 2543 | 2440 | 103 |
 | `ARGUMENT_TYPE_MISMATCH` | 1547 | 1540 | 1466 | 74 |
 | `CANNOT_INFER_PARAMETER_TYPE` | 656 | 655 | 605 | 50 |
-| `NONE_APPLICABLE` | 150 | 150 | 114 | 36 |
+| `NONE_APPLICABLE` | 152 | 152 | 116 | 36 |
 | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 251 | 251 | 227 | 24 |
 | `INAPPLICABLE_CANDIDATE` | 127 | 127 | 107 | 20 |
 | `RETURN_TYPE_MISMATCH` | 419 | 416 | 398 | 18 |
@@ -261,21 +266,23 @@ At each step, the feature that unblocks the most tests given the ones before it.
 
 ## Warnings
 
-Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 3759 of the 3822 warnings the tests expect (98.4%) on their lines, and 15 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
+Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 4157 of the 4221 warnings the tests expect (98.5%) on their lines, and 77 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
 
-Of the 132 warnings kc reports, 97 are on every line the tests expect them and nowhere else; the table lists the other 35.
+Of the 135 warnings kc reports, 98 are on every line the tests expect them and nowhere else; the table lists the other 37.
 
 | Warning kc reports | Expected | On their lines | Elsewhere |
 |:---|---:|---:|---:|
+| `RETURN_VALUE_NOT_USED` | 363 | 363 | 62 |
 | `DEPRECATION` | 203 | 202 | 3 |
 | `UNREACHABLE_CODE` | 158 | 157 | 0 |
+| `UNUSED_EXPRESSION` | 152 | 151 | 0 |
 | `USELESS_IS_CHECK` | 127 | 125 | 0 |
 | `UNNECESSARY_NOT_NULL_ASSERTION` | 121 | 120 | 0 |
 | `UNNECESSARY_SAFE_CALL` | 105 | 104 | 0 |
 | `SENSELESS_COMPARISON` | 93 | 91 | 0 |
 | `CAST_NEVER_SUCCEEDS` | 92 | 91 | 0 |
 | `USELESS_CAST` | 92 | 90 | 0 |
-| `UNCHECKED_CAST` | 88 | 87 | 0 |
+| `UNCHECKED_CAST` | 89 | 88 | 0 |
 | `OPT_IN_USAGE` | 83 | 80 | 0 |
 | `FINAL_UPPER_BOUND` | 69 | 68 | 0 |
 | `EXTENSION_SHADOWED_BY_MEMBER` | 67 | 65 | 0 |

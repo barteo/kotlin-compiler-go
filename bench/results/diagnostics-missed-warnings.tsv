@@ -16,6 +16,7 @@ tests/controlFlowAnalysis/deadCode/commentsInDeadCode.kt	commentsInDeadCode.kt:8
 tests/controlFlowAnalysis/reassignmentInTryCatch.kt	reassignmentInTryCatch.kt:25	ASSIGNED_VALUE_IS_NEVER_READ	missing-check
 tests/controlFlowAnalysis/unnecessaryLateinit/secondaryConstructorDelegateItself.kt	secondaryConstructorDelegateItself.kt:5	UNNECESSARY_LATEINIT	missing-check
 tests/controlStructures/ifWhenWithoutElse.kt	ifWhenWithoutElse.kt:61	USELESS_ELVIS	missing-check
+tests/crv/ignorabilityOnClassMembers.kt	ignorabilityOnClassMembers.kt:65	UNUSED_EXPRESSION	missing-check
 tests/declarationChecks/finiteBoundRestriction/JavaSuperType.kt	1.kt:1	FINITE_BOUNDS_VIOLATION_IN_JAVA	missing-check
 tests/declarationChecks/nonExpansiveInheritanceRestriction/JavaWithKotlin2.kt	1.kt:1	EXPANSIVE_INHERITANCE_IN_JAVA	missing-check
 tests/enum/equalityOfFlexibleTypeParameters.kt	B.kt:3	FORBIDDEN_IDENTITY_EQUALS_WARNING	missing-check
