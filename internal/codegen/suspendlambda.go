@@ -103,7 +103,7 @@ func (g *gen) suspendSAM(x *syntax.Lambda) bool {
 		access = cf.AccPublic // as lambdaClass's
 	}
 	c := cf.NewClass(access|cf.AccFinal|cf.AccSuper, name, "java/lang/Object")
-	c.Interfaces = []string{m.Owner.Name}
+	c.Interfaces = []string{samIface(x)}
 	if x.KFun != nil {
 		c.Interfaces = append(c.Interfaces, adapter)
 	}
