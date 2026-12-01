@@ -871,6 +871,10 @@ func (c *Checker) safeIf(p syntax.Pos, recv syntax.Expr, build func(syntax.Expr)
 	null.P = recv.Pos()
 	cond := &syntax.Binary{Op: syntax.NE, X: tempRef(tmp, recv.Pos()), Y: null}
 	cond.P = recv.Pos()
+	if c.safeConds == nil {
+		c.safeConds = map[*syntax.Binary]bool{}
+	}
+	c.safeConds[cond] = true
 	ifs := &syntax.If{Cond: cond}
 	ifs.P = p
 	return tmp, ifs, target

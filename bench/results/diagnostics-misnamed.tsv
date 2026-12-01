@@ -1,5 +1,4 @@
 path	file:line	name	kc
-foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedJavaWildcardsInNonNullContext.kt	kotlin.kt:5	NULL_FOR_NONNULL_TYPE	missed
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/TypeParameterBounds.kt	main.kt:11	NULL_FOR_NONNULL_TYPE	INAPPLICABLE_CANDIDATE,UPPER_BOUND_VIOLATED
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/TypeParameterBounds.kt	main.kt:15	NULL_FOR_NONNULL_TYPE	INAPPLICABLE_CANDIDATE,UPPER_BOUND_VIOLATED
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/TypeParameterBounds.kt	main.kt:3	NULL_FOR_NONNULL_TYPE	INAPPLICABLE_CANDIDATE,UPPER_BOUND_VIOLATED
@@ -14,11 +13,6 @@ foreignAnnotationsTests/java8Tests/misc/returnType.kt	main.kt:36	CANNOT_INFER_PA
 foreignAnnotationsTests/java8Tests/misc/valueParameter.kt	main.kt:19	ARGUMENT_TYPE_MISMATCH	CANNOT_INFER_PARAMETER_TYPE
 foreignAnnotationsTests/java8Tests/misc/valueParameter.kt	main.kt:23	ARGUMENT_TYPE_MISMATCH	CANNOT_INFER_PARAMETER_TYPE
 foreignAnnotationsTests/java8Tests/misc/valueParameter.kt	main.kt:31	ARGUMENT_TYPE_MISMATCH	CANNOT_INFER_PARAMETER_TYPE
-foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/typeQualifierDefault/nullabilityFromOverridden.kt	main.kt:13	UNSAFE_CALL	missed
-foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/typeQualifierDefault/nullabilityFromOverridden.kt	main.kt:21	UNSAFE_CALL	missed
-foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/typeQualifierDefault/overridingDefaultQualifier.kt	main.kt:15	UNSAFE_CALL	missed
-foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/typeQualifierDefault/overridingDefaultQualifier.kt	main.kt:33	UNSAFE_CALL	missed
-foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/typeQualifierDefault/overridingDefaultQualifier.kt	main.kt:51	UNSAFE_CALL	missed
 tests/AbstractInAbstractClass.kt	AbstractInAbstractClass.kt:14	PRIVATE_SETTER_FOR_ABSTRACT_PROPERTY	ABSTRACT_PROPERTY_WITH_INITIALIZER
 tests/AbstractInAbstractClass.kt	AbstractInAbstractClass.kt:19	ABSTRACT_PROPERTY_WITH_SETTER	ABSTRACT_PROPERTY_WITH_INITIALIZER,UNRESOLVED_REFERENCE
 tests/AbstractInAbstractClass.kt	AbstractInAbstractClass.kt:24	ABSTRACT_PROPERTY_WITH_GETTER	ABSTRACT_PROPERTY_WITH_INITIALIZER
@@ -480,7 +474,6 @@ tests/j+k/differentFilename.kt	main.kt:2	UNRESOLVED_REFERENCE	missed
 tests/j+k/differentFilename.kt	main.kt:3	MISSING_DEPENDENCY_CLASS	missed
 tests/j+k/differentFilename.kt	main.kt:3	UNRESOLVED_REFERENCE	missed
 tests/j+k/differentFilename.kt	main.kt:5	UNRESOLVED_REFERENCE	missed
-tests/j+k/jSpecifyWithVarargs.kt	main.kt:3	NULL_FOR_NONNULL_TYPE	missed
 tests/j+k/packageVisibility.kt	b.kt:5	EXPOSED_PROPERTY_TYPE	INVISIBLE_REFERENCE
 tests/j+k/packageVisibility.kt	b.kt:9	EXPOSED_PROPERTY_TYPE	INVISIBLE_REFERENCE
 tests/j+k/packageVisibility.kt	c.kt:5	EXPOSED_PROPERTY_TYPE	INVISIBLE_REFERENCE
@@ -543,7 +536,6 @@ tests/multimodule/BoxedInaccessibleGenericTypeUsedByDependencies.kt	BoxedInacces
 tests/multimodule/FluctuatingTypeInference.kt	foo.kt:9	INITIALIZER_TYPE_MISMATCH	missed
 tests/multimodule/hiddenClass/deprecatedHiddenMultipleClasses.kt	oneExplicitImportOtherStars.kt:5	NONE_APPLICABLE	DEPRECATION_ERROR
 tests/multimodule/hiddenClass/deprecatedHiddenMultipleClasses.kt	severalStarImports.kt:5	NONE_APPLICABLE	DEPRECATION_ERROR
-tests/multimodule/inaccessibleSuperTypeWithRepeatedContext.kt	c.kt:5	MISSING_DEPENDENCY_SUPERCLASS	MISSING_DEPENDENCY_CLASS
 tests/namedArguments/disallowForDelegationToJavaMethods.kt	1.kt:6	NAMED_ARGUMENTS_NOT_ALLOWED	NAMED_PARAMETER_NOT_FOUND,NO_VALUE_FOR_PARAMETER
 tests/namedArguments/disallowForJavaMethods.kt	1.kt:15	NAMED_PARAMETER_NOT_FOUND	NAMED_ARGUMENTS_NOT_ALLOWED
 tests/namedArguments/disallowForJavaMethods.kt	1.kt:15	NO_VALUE_FOR_PARAMETER	NAMED_ARGUMENTS_NOT_ALLOWED
@@ -586,7 +578,6 @@ tests/parenthesesWithIndexedAssignmentOrSetVarCornerCases.kt	parenthesesWithInde
 tests/placeholderProjectionInCallables.kt	placeholderProjectionInCallables.kt:11	PLACEHOLDER_PROJECTION_IN_QUALIFIER	UNRESOLVED_REFERENCE
 tests/placeholderProjectionInCallables.kt	placeholderProjectionInCallables.kt:13	PLACEHOLDER_PROJECTION_IN_QUALIFIER	UNRESOLVED_REFERENCE
 tests/platformTypes/comparingWithWrongNullabilityWithoutWrtHack.kt	comparingWithWrongNullabilityWithoutWrtHack.kt:8	ARGUMENT_TYPE_MISMATCH	INAPPLICABLE_CANDIDATE,UPPER_BOUND_VIOLATED
-tests/platformTypes/genericVarianceViolation/smartCast.kt	main.kt:4	JAVA_TYPE_MISMATCH	ARGUMENT_TYPE_MISMATCH
 tests/platformTypes/javaMappedCtors.kt	javaMappedCtors.kt:18	TOO_MANY_ARGUMENTS	ARGUMENT_TYPE_MISMATCH
 tests/platformTypes/noAnnotationInClassPath.kt	main.kt:2	UNSAFE_CALL	ARGUMENT_TYPE_MISMATCH,UNRESOLVED_REFERENCE
 tests/platformTypes/nullabilityWarnings/arithmetic.kt	k.kt:15	UNSAFE_CALL	UNRESOLVED_REFERENCE

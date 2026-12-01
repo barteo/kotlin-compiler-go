@@ -25,6 +25,7 @@ package check
 var recoveredWarnings = map[string]bool{
 	// Literals and syntax.
 	"REDUNDANT_INTERPOLATION_PREFIX":                        true,
+	"REDUNDANT_RETURN":                                      true, // fun f(): T = return x
 	"USELESS_ELVIS_LEFT_IS_NULL":                            true, // null ?: y
 	"NOT_NULL_ASSERTION_ON_LAMBDA_EXPRESSION":               true,
 	"NOT_NULL_ASSERTION_ON_CALLABLE_REFERENCE":              true,

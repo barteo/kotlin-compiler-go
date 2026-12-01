@@ -206,10 +206,14 @@ func (c *Checker) classPathChecks() {
 // and of classes whose supertypes include one,
 // MISSING_DEPENDENCY_SUPERCLASS, as K2's FirMissingDependency*Checkers
 // do with the language features of Kotlin 2.4: a constructor call's
-// class with a missing supertype is only a warning there, and kc
-// reports none.
+// class with a missing supertype is only a warning there,
+// MISSING_DEPENDENCY_SUPERCLASS_WARNING.
 func (c *Checker) missingDependencies() {
 	reported := map[syntax.Pos]bool{}
+	// K2 reports a missing supertype where it reports a missing class
+	// too: allHierarchy, of a class whose supertype is missing and whose
+	// type is, has both.
+	reportedSuper := map[syntax.Pos]bool{}
 	report := func(p syntax.Pos, s missingSet) {
 		if len(s) == 0 || reported[p] {
 			return
@@ -222,7 +226,7 @@ func (c *Checker) missingDependencies() {
 		c.errorf(p, "MISSING_DEPENDENCY_CLASS", "cannot access class '%s'. Check your module classpath for missing or conflicting dependencies", strings.Join(names, "', '"))
 	}
 	superclass := func(p syntax.Pos, classes ...*types.ClassSym) {
-		if reported[p] {
+		if reportedSuper[p] {
 			return
 		}
 		for _, cls := range classes {
@@ -230,10 +234,26 @@ func (c *Checker) missingDependencies() {
 				continue
 			}
 			if ms := missingSupers(cls); len(ms) > 0 {
-				reported[p] = true
+				reportedSuper[p] = true
 				c.errorf(p, "MISSING_DEPENDENCY_SUPERCLASS", "cannot access '%s' which is a supertype of '%s'. Check your module classpath for missing or conflicting dependencies", missingName(ms[0]), missingName(cls))
 				return
 			}
+		}
+	}
+	// ctorWarning reports a constructor call of a class with a missing
+	// supertype: only a warning with Kotlin 2.4's language features.
+	ctorWarning := func(x *syntax.Call) {
+		p := x.P
+		if x.Fun != nil {
+			p = x.Fun.Pos()
+		}
+		cls := x.Ctor
+		if reported[p] || isMissingDep(cls) {
+			return
+		}
+		if ms := missingSupers(cls); len(ms) > 0 {
+			reported[p] = true
+			c.warnf(p, "MISSING_DEPENDENCY_SUPERCLASS_WARNING", "cannot access '%s' which is a supertype of '%s'. Check your module classpath for missing or conflicting dependencies. This will become an error in a future release", missingName(ms[0]), missingName(cls))
 		}
 	}
 	// access checks a call or a property's read: its declaration's
@@ -306,6 +326,9 @@ func (c *Checker) missingDependencies() {
 				}
 			}
 			f := x.Sym
+			if x.Ctor != nil && !x.Invoke {
+				ctorWarning(x)
+			}
 			if f == nil || x.Ctor != nil || x.Invoke || f.Name == "<init>" {
 				return true
 			}

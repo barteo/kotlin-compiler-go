@@ -55,6 +55,10 @@ type Type struct {
 	B bool
 	// M is the type's DSL markers, from its annotations: see Markers.
 	M uint8
+	// F marks a Java collection type that an annotation makes nullable
+	// or non-null, which is still, as a platform one is, both the mutable
+	// collection and the read-only one: K2's (Mutable)List<T>?.
+	F bool
 	C *ClassSym // Class
 	// A is a Class's interned type arguments (nil if it has none). For
 	// TypeParam and TypeVar it holds the parameter: see Param.
@@ -604,7 +608,11 @@ type FunSym struct {
 	// WarnRet is, for a Java method, the nullability that annotations
 	// kotlinc only warns by give its platform result type (see
 	// WarnNull).
-	WarnRet     WarnNull
+	WarnRet WarnNull
+	// MarkedRet is set on a Java method whose result jSpecify's
+	// null-marked code, not an annotation, makes not a platform type:
+	// a method that overrides it doesn't inherit that nullability.
+	MarkedRet   bool
 	Unsupported bool // kc can't call it: see Why
 	Hidden      bool // @Deprecated(level = HIDDEN): compiled, but not a candidate for calls
 	// KotlinNames is set on a Java method that overrides functions of
