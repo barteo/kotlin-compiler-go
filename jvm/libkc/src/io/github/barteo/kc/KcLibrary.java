@@ -123,11 +123,14 @@ final class KcLibrary {
     }
   }
 
-  /** {@code kc.cache.dir}, or else the user's cache directory's {@code kc}. */
+  /**
+   * {@code kc.cache.dir}, or else the user's cache directory's {@code kc}, as an absolute path:
+   * {@link System#load} takes no other, and {@code kc.cache.dir} may be relative.
+   */
   static Path cacheDir() {
     String dir = System.getProperty("kc.cache.dir");
     if (dir != null && !dir.isEmpty()) {
-      return Paths.get(dir);
+      return Paths.get(dir).toAbsolutePath();
     }
     String home = System.getProperty("user.home", ".");
     String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
@@ -145,7 +148,7 @@ final class KcLibrary {
         base = home + "/.cache";
       }
     }
-    return Paths.get(base, "kc");
+    return Paths.get(base, "kc").toAbsolutePath();
   }
 
   private static MessageDigest sha256Digest() {
