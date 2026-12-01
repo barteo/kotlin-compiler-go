@@ -1,6 +1,9 @@
 package check
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -27,6 +30,11 @@ type sigParser struct {
 	// T): such names are parameters that nothing substitutes.
 	foreign  *types.ClassSym
 	foreigns map[string]*types.TypeParamSym
+	// inBound is set while parsing the bound a star stands for (see
+	// forcedStars), whose own stars stay stars, and marked in jSpecify's
+	// null-marked code, whose default nullability K2 prefers to a forced
+	// flexibility: its stars stay stars too.
+	inBound, marked bool
 }
 
 // declaredVariance overrides the variance of Java type parameters that
@@ -316,6 +324,9 @@ func (p *sigParser) refType() types.Type {
 		if !p.ok {
 			return types.InvalidType
 		}
+		if p.t.javaTypes && !p.inBound && !p.marked && slices.ContainsFunc(args, func(a types.Arg) bool { return a.V == types.Star }) {
+			p.t.forcedStars(name, args)
+		}
 		return p.t.classType(name, args)
 	}
 	p.fail()
@@ -342,6 +353,71 @@ func (p *sigParser) typeArgs() []types.Arg {
 	}
 	p.expect('>')
 	return args
+}
+
+// forcedStars replaces the stars among args, the arguments of Java class
+// name, its own first, for its type parameters whose bounds have
+// nullability annotations that are jSpecify's alone or make it nullable:
+// as K2's enhancement has it (FORCE_FLEXIBILITY), C<?> is then C<out B!>
+// for the parameter's first bound B, or C<out Any!> where B names C's
+// type parameters. So a call's variable for a C<?> parameter is bounded
+// by B: u.boxId(Box.make()) infers V of Box<V extends @Nullable Object>.
+func (t *classTable) forcedStars(name string, args []types.Arg) {
+	if t.cp == nil {
+		return
+	}
+	info, err := t.cp.Load(name)
+	if err != nil || info.Kotlin != nil || len(info.BoundAnnotations) == 0 || !strings.HasPrefix(info.Sig, "<") {
+		return
+	}
+	p := &sigParser{t: t, s: info.Sig, i: 1, ok: true, inBound: true}
+	for i := 0; p.ok && p.peek() != '>'; i++ {
+		p.ident(":")
+		var bounds []string
+		for p.ok && p.peek() == ':' {
+			p.i++
+			if !p.isTypeStart() {
+				continue
+			}
+			start := p.i
+			p.skipRef()
+			bounds = append(bounds, p.s[start:p.i])
+		}
+		if i >= len(args) || args[i].V != types.Star || i >= len(info.BoundAnnotations) || !forcesFlexibility(info.BoundAnnotations[i]) {
+			continue
+		}
+		// A bound that names a type parameter, which a sigParser without
+		// a scope fails on, makes it Any.
+		b := types.AnyType
+		for j, bs := range bounds {
+			bp := &sigParser{t: t, s: bs, ok: true, inBound: true}
+			bt := bp.refType()
+			if !bp.ok || bt.K == types.Invalid {
+				b = types.AnyType
+				break
+			}
+			if j == 0 {
+				b = bt.NonNull()
+			}
+		}
+		args[i] = types.Arg{V: types.Out, T: b.Platform()}
+	}
+}
+
+// forcesFlexibility reports whether the annotations as of a Java type
+// parameter's bounds make a star of it a flexible out projection of its
+// bound (see forcedStars): nullability annotations that are all
+// jSpecify's, which don't make the parameter's uses non-null, or that
+// make it nullable.
+func forcesFlexibility(as []string) bool {
+	any, jspecify := false, true
+	for _, a := range as {
+		if _, ok := javaNullability[a]; ok {
+			any = true
+			jspecify = jspecify && strings.HasPrefix(a, "Lorg/jspecify/")
+		}
+	}
+	return any && (jspecify || nullKindOf(as) == nullNullable)
 }
 
 // classType maps a Java class type to the platform type Kotlin sees.
@@ -382,7 +458,7 @@ var covariantMapped = map[string]bool{"java/lang/Iterable": true, "java/util/Ite
 // annotation isn't null, and the supertypes' arguments are as
 // nullability type annotations, nulls, and null-marked code make them.
 func (t *classTable) classSignature(cls *types.ClassSym, sig string, outer []*types.TypeParamSym, bounds [][]string, nulls []classfile.TypeNull, marked bool) {
-	p := &sigParser{t: t, s: sig, ok: true, scope: outer}
+	p := &sigParser{t: t, s: sig, ok: true, scope: outer, marked: marked}
 	ps := p.typeParams(cls, bounds, marked)
 	var supers []types.Type
 	for n := 0; p.ok && p.i < len(p.s); n++ {
@@ -424,7 +500,7 @@ func (t *classTable) classSignature(cls *types.ClassSym, sig string, outer []*ty
 // In jSpecify's null-marked code, marked, a bound without a nullability
 // annotation isn't null.
 func (t *classTable) methodSignature(f *types.FunSym, cls *types.ClassSym, sig string, nparams int, bounds [][]string, marked bool) bool {
-	p := &sigParser{t: t, s: sig, ok: true, scope: cls.TypeParams}
+	p := &sigParser{t: t, s: sig, ok: true, scope: cls.TypeParams, marked: marked}
 	if f.Static {
 		p.scope = nil
 	}
@@ -448,9 +524,10 @@ func (t *classTable) methodSignature(f *types.FunSym, cls *types.ClassSym, sig s
 
 // fieldSignature returns the type of a field from its signature, which
 // may mention the type parameters scope: an instance field's class's, as
-// T element of Ref.ObjectRef<T>.
-func (t *classTable) fieldSignature(sig string, scope []*types.TypeParamSym) (types.Type, bool) {
-	p := &sigParser{t: t, s: sig, ok: true, scope: scope}
+// T element of Ref.ObjectRef<T>. marked is set in jSpecify's null-marked
+// code.
+func (t *classTable) fieldSignature(sig string, scope []*types.TypeParamSym, marked bool) (types.Type, bool) {
+	p := &sigParser{t: t, s: sig, ok: true, scope: scope, marked: marked}
 	ft := p.refType()
 	return ft, p.ok && p.i == len(p.s)
 }

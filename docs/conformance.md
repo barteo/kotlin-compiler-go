@@ -377,9 +377,9 @@ Kotlin 2.4.21's tests on `kc`:
 |:---|---:|---:|
 | run (of 11,157) | 8,735 | |
 | rejects invalid | 4,512 | 51.7% |
-| accepts valid | 4,212 | 48.2% |
+| accepts valid | 4,213 | 48.2% |
 | accepts invalid | 10 | 0.1% |
-| rejects valid | 1 | |
+| rejects valid | 0 | |
 | parse/unsupported | 0 | |
 | crash | 0 | |
 
@@ -390,13 +390,12 @@ backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
 and 3,749 of
 the 3,822 expected warnings (98.1%), with 24 warnings on lines that expect
-none. It reports 289 errors on lines that expect none, in 178 tests, all
-but 1 of which `kotlinc` rejects for another error
+none. It reports 288 errors on lines that expect none, in 177 tests, all
+of which `kotlinc` rejects for another error
 ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)). Of the
 tests that *accept invalid* code, none is a test of Java's nullability
-annotations (`foreignAnnotationsTests/`), and the one that *rejects
-valid* code is. The reports break the failures down; the largest groups
-are:
+annotations (`foreignAnnotationsTests/`), and none *rejects valid* code.
+The reports break the failures down; the largest groups are:
 
 - **Silent miscompilation**: none. No box test that `kc` compiles
   gives a wrong result, throws, or fails to verify or link.
@@ -405,10 +404,7 @@ are:
   typealiases' bound violations (`OTHER_ERROR_WITH_REASON` 2), no other
   error being expected by more than one, and all but one out of reach
   (see above).
-- **Rejects valid**: 1 test of jSpecify's annotations in strict mode, a
-  `@NullMarked` method called through a star projection, whose type
-  argument `kc` infers from a type parameter's bound only where that is a
-  single class; no box test is rejected.
+- **Rejects valid**: none, and no box test is rejected.
 - **Crashes**: none, and no harness errors.
 
 The committed `.tsv` files serve as a ratchet: a change must make

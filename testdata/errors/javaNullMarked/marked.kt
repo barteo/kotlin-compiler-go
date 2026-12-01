@@ -40,3 +40,15 @@ fun scopes() {
     val a: Int = Old.s() // ERROR type mismatch: inferred type is String but Int was expected
     pm.PM.take(null) // ERROR inferred type is Nothing? but
 }
+
+// A star of a type parameter whose bound has a jSpecify annotation, in a
+// signature that isn't null-marked, is a flexible out projection of the
+// bound, which bounds a call's variable for it; in null-marked code, as
+// NB.star()'s, and in Kotlin's signatures it stays a star.
+fun takeStar(b: NB<*>) {}
+
+fun forcedStars() {
+    Stars.id(NB.make())
+    val a: String = Stars.id(NB.star()) // ERROR inferred type is NB<out Any!>! but String was expected
+    takeStar(NB.make()) // ERROR cannot infer type for type parameter 'T'
+}

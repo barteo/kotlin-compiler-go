@@ -1,4 +1,3 @@
-foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullMarkedWithStarType.kt	rejects valid	a.kt:2	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'V'. Specify it explicitly.
 tests/BinaryCallsOnNullableValues.kt	rejects invalid	BinaryCallsOnNullableValues.kt:25	UNSAFE_OPERATOR_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type Int?
 tests/BinaryCallsOnNullableValues.kt	rejects invalid	BinaryCallsOnNullableValues.kt:26	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Int? but Int was expected
 tests/BreakContinue.kt	rejects invalid	BreakContinue.kt:88	MULTIPLE_LABELS_ARE_FORBIDDEN	multiple labels are forbidden

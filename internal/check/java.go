@@ -650,7 +650,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 			// modCount is in its subclasses.
 			if ft, ok := t.fieldType(fd.Desc); ok && ft.K != types.Unit {
 				if fd.Sig != "" {
-					if st, sok := t.fieldSignature(fd.Sig, cls.TypeParams); sok {
+					if st, sok := t.fieldSignature(fd.Sig, cls.TypeParams, classMarked); sok {
 						ft = st
 					}
 				}
@@ -676,7 +676,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 				}
 				if ft, ok := t.fieldType(fd.Desc); ok && ft.K != types.Unit {
 					if fd.Sig != "" {
-						if st, sok := t.fieldSignature(fd.Sig, tps); sok {
+						if st, sok := t.fieldSignature(fd.Sig, tps, classMarked); sok {
 							ft = st
 						}
 					}
@@ -693,7 +693,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 		}
 		ft, ok := t.fieldType(fd.Desc)
 		if fd.Sig != "" {
-			ft, ok = t.fieldSignature(fd.Sig, nil)
+			ft, ok = t.fieldSignature(fd.Sig, nil, classMarked)
 		}
 		if prev := cls.Fields[fd.Name]; prev != nil && prev.Kind == types.Static && prev.Owner == cls {
 			prev.Ambiguous = true

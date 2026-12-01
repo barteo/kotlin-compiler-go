@@ -614,8 +614,12 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   its type from the variable's upper bound only when that is a suspend
   function type or a Java SAM interface; a lambda passed through another
   call (`id({ -> })`) isn't converted. A Java type parameter without
-  constraints is inferred as its bound only when that bound is one
-  class other than `Object`.
+  constraints is inferred as its bound when that bound is one class
+  other than `Object`, where K2 infers it so only when another
+  variable's constraint ties it to the bound, as E of a SAM
+  constructor's `ThrowableComputable<T, E extends Throwable>` passed to
+  a call of its `E`: `kc` compiles `J.make()` for a `<V extends
+  CharSequence>`, which K2 reports (`CANNOT_INFER_PARAMETER_TYPE`).
 - `kc` has no captured types: a projection a variable stands for is
   approximated by its bounds where it is substituted. A variable that
   captures a projection of an argument is inferred as that projection,
@@ -735,10 +739,12 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   null-marked code a type no annotation is on isn't a platform type, a
   bound, `Object` included, is non-null, a type parameter's use is as its
   argument is, and `@NullnessUnspecified` makes a type flexible again.
-  Not read: an annotation on a wildcard itself, `List<@NotNull ?>`. A
-  call whose type argument for a Java type parameter only a star
-  projection's bound would give is an error (`CANNOT_INFER_PARAMETER_TYPE`)
-  unless that bound is a single class, which K2 infers. A nullable one on
+  Not read: an annotation on a wildcard itself, `List<@NotNull ?>`. As
+  in K2, outside null-marked code a `?` for a class's type parameter
+  whose bounds have nullability annotations that are jSpecify's, or
+  that make it nullable, is an `out` projection of its first bound as a
+  platform type (`Box<?>` is `Box<out Any!>` for `Box<V extends
+  @Nullable Object>`), which bounds a call's variable for it. A nullable one on
   a type parameter's only bound, `T extends @Nullable Object`, makes an
   explicit type argument for it a type that isn't flexible inside the
   type of a parameter, as in K2: `nb<String>(JavaBox(null))` for a Java `<T extends

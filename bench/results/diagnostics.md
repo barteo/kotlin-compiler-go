@@ -7,9 +7,9 @@ Of 11157 test files, 2422 are skipped and 8735 run.
 | Result | Tests | Share |
 |:---|---:|---:|
 | rejects invalid | 4512 | 51.7% |
-| accepts valid | 4212 | 48.2% |
+| accepts valid | 4213 | 48.2% |
 | accepts invalid | 10 | 0.1% |
-| rejects valid | 1 | 0.0% |
+| rejects valid | 0 | 0.0% |
 | parse/unsupported | 0 | 0.0% |
 | crash | 0 | 0.0% |
 
@@ -67,10 +67,6 @@ Tests kotlinc rejects that kc compiles, by the errors their markup expects. A te
 ## Rejects valid
 
 Tests kotlinc compiles that kc's checker rejects, by kc's first error, with names replaced by _.
-
-| First error | Tests | Examples |
-|:---|---:|:---|
-| `cannot infer type for type parameter '_'. Specify it explicitly.` | 1 | `foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullMarkedWithStarType.kt` |
 
 ## Errors by diagnostic
 
@@ -226,7 +222,7 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 |:---|---:|
 | `UNRESOLVED_REFERENCE` | 54 |
 | `ARGUMENT_TYPE_MISMATCH` | 35 |
-| `CANNOT_INFER_PARAMETER_TYPE` | 29 |
+| `CANNOT_INFER_PARAMETER_TYPE` | 28 |
 | `INITIALIZER_TYPE_MISMATCH` | 15 |
 | `UNSAFE_CALL` | 9 |
 | `SMARTCAST_IMPOSSIBLE` | 8 |
