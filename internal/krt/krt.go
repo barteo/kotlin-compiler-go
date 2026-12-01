@@ -1,7 +1,7 @@
 // Package krt is kc's Java runtime library: the part of the JDK's class
 // library that programs run by kc run can use, in place of a JDK.
 //
-// Its API is declared in Java source under java/, which tools/krtgen
+// Its API is declared in Java source under java/ and javax/, which tools/krtgen
 // writes from the classes classes.txt lists. Build makes class files of
 // those declarations, without code: every method that isn't abstract is
 // native, and internal/vm implements it in Go. tools/krtarchive stores
@@ -28,7 +28,7 @@ import (
 //go:generate go run ../../tools/krtgen -root .
 //go:generate go run ../../tools/krtarchive -root .
 
-// archive is the class files Build makes of java/, which
+// archive is the class files Build makes of the declarations, which
 // tools/krtarchive writes: see Archive.
 //
 //go:embed classes.bin
@@ -95,11 +95,13 @@ func ReadArchive(b []byte) (map[string][]byte, error) {
 	return out, nil
 }
 
-// Build makes the class files of the declarations under java/ in fsys,
-// the runtime library's directory: what classes.bin holds.
+// Build makes the class files of the declarations in fsys, the runtime
+// library's directory, where krtgen writes each class's as
+// <package path>/<class>.java (java/..., javax/...): what classes.bin
+// holds.
 func Build(fsys fs.FS) (map[string][]byte, error) {
 	var files []*javasrc.File
-	err := fs.WalkDir(fsys, "java", func(path string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(fsys, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".java") {
 			return err
 		}

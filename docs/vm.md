@@ -7,7 +7,7 @@
 - `internal/vm`: the interpreter. Natives, the Go implementations of the runtime library's methods, live in `natives_*.go` and are registered with `reg(class, "name+desc", ...)`.
 - `internal/krt`: kc's runtime library, which stands in for the JDK both to compile against (`kc -runtime`, `kc run`) and to run.
   - `classes.txt` lists its classes.
-  - `go run ./tools/krtgen` writes their API, without bodies, as Java declarations under `java/`. It needs a local JDK 21.
+  - `go run ./tools/krtgen` writes their API, without bodies, as Java declarations under `java/` and `javax/`. It needs a local JDK 21.
   - `go run ./tools/krtarchive` builds class files of those declarations into `classes.bin`, which kc embeds. It needs no JDK, and `TestArchive` fails if `classes.bin` is out of date.
   - `go generate ./internal/krt` runs both.
 - `cmd/kc/run.go`: the `kc run` command.

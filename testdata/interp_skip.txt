@@ -23,7 +23,7 @@ stdlibJavaMembers/stdlib # compile: ../../testdata/run/stdlibJavaMembers.kt:15:6
 stdlibJvmRecord/stdlib # compile: ../../testdata/run/stdlibJvmRecord.kt:59:18: unresolved reference: recordComponents
 stdlibMemberImports/stdlib # compile: ../../testdata/run/stdlibMemberImports.kt:3:1: unresolved import: javax.lang.model.element.NestingKind.MEMBER
 stdlibNullChecksOfNonNull/stdlib # compile: ../../testdata/run/stdlibNullChecksOfNonNull.kt:1:1: unresolved import: java.util.Properties
-stdlibOkioIdioms/stdlib # compile: ../../testdata/run/stdlibOkioIdioms.kt:8:1: unresolved import: java.security.MessageDigest
+stdlibOkioIdioms/stdlib # compile: ../../testdata/run/stdlibOkioIdioms.kt:9:1: unresolved import: java.util.GregorianCalendar
 stdlibReferenceKindOverloads/stdlib # compile: ../../testdata/run/stdlibReferenceKindOverloads.kt:1:1: unresolved import: java.util.UUID
 stdlibResolutionLevels/stdlib # compile: ../../testdata/run/stdlibResolutionLevels/time/delay.kt:4:1: unresolved import: java.time.Duration
 stdlibSerialization/stdlib # compile: ../../testdata/run/stdlibSerialization.kt:82:14: unresolved or unsupported type: ClassValue

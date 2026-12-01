@@ -1,6 +1,8 @@
 package vm
 
 import (
+	crand "crypto/rand"
+	"encoding/binary"
 	"math"
 	"sync"
 	"time"
@@ -40,6 +42,9 @@ func (j *joiner) String() []uint16 {
 // jrandom is the payload of a Random: Java's linear congruential
 // generator, so that seeded sequences are Java's.
 type jrandom struct {
+	// secure is set for a SecureRandom, whose bits come from crypto/rand
+	// and whose seed changes nothing.
+	secure       bool
 	mu           sync.Mutex
 	seed         int64
 	nextGaussian float64
@@ -59,6 +64,9 @@ func newSeed() int64 {
 }
 
 func (r *jrandom) setSeed(s int64) {
+	if r.secure {
+		return
+	}
 	r.mu.Lock()
 	r.seed = (s ^ randMult) & randMask
 	r.haveGaussian = false
@@ -66,6 +74,11 @@ func (r *jrandom) setSeed(s int64) {
 }
 
 func (r *jrandom) next(bits uint) int32 {
+	if r.secure {
+		var b [4]byte
+		crand.Read(b[:])
+		return int32(binary.BigEndian.Uint32(b[:]) >> (32 - bits))
+	}
 	r.mu.Lock()
 	r.seed = (r.seed*randMult + 0xB) & randMask
 	s := r.seed

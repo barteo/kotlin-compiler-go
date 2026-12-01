@@ -39,14 +39,14 @@ func TestClasses(t *testing.T) {
 }
 
 // TestArchive checks that classes.bin holds the class files of the
-// declarations under java/: go run ./tools/krtarchive updates it.
+// declarations under java/ and javax/: go run ./tools/krtarchive updates it.
 func TestArchive(t *testing.T) {
 	built, err := Build(os.DirFS("."))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(Archive(built), archive) {
-		t.Fatal("classes.bin is out of date with java/: run go run ./tools/krtarchive")
+		t.Fatal("classes.bin is out of date with the declarations: run go run ./tools/krtarchive")
 	}
 	back, err := ReadArchive(Archive(built))
 	if err != nil {
