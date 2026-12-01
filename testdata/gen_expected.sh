@@ -120,6 +120,12 @@ for f in "$@"; do
 	case $base in
 	stdlibCoroutines*) cp=$kotlinx ;;
 	esac
+	# The kotlin command adds kotlin-reflect, which TestRun only puts on
+	# the class path of stdlibReflect* programs.
+	reflect=-no-reflect
+	case $(basename "$name") in
+	stdlibReflect*) reflect="" ;;
+	esac
 	if [ -d "$name" ]; then
 		# The files one by one: -Xcommon-sources only matches them so.
 		srcs=$(find "$name" -name '*.kt' | sort)
@@ -135,7 +141,7 @@ for f in "$@"; do
 	if [ -n "$pkg" ]; then
 		facade="$pkg.$facade"
 	fi
-	kotlin -cp "$out${cp:+:$cp}" "$facade" >"$name.out" 2>/dev/null
+	kotlin $reflect -cp "$out${cp:+:$cp}" "$facade" >"$name.out" 2>/dev/null
 	echo "wrote $name.out"
 done
 
