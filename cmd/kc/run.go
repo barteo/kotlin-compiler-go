@@ -8,8 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/pprof"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/barteo/kotlin-compiler-go/internal/classpath"
 	"github.com/barteo/kotlin-compiler-go/internal/driver"
@@ -22,7 +24,7 @@ import (
 // returns the exit code: the program's, or kc's own for a bad command
 // line (2) or compile errors (1).
 //
-//	kc run [-cp path] [-main class] [-D name=value] [-no-stdlib] [-nowarn] [-j N] files-or-dirs... [-- args...]
+//	kc run [-cp path] [-main class] [-D name=value] [-no-stdlib] [-nowarn] [-j N] [-time] [-cpuprofile file] files-or-dirs... [-- args...]
 func run(args []string, stdout, stderr io.Writer) int {
 	args, err := expandArgFiles(args)
 	if err != nil {
@@ -43,6 +45,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	nowarn := flags.Bool("nowarn", false, "don't report warnings")
 	jobs := flags.Int("j", runtime.NumCPU(), "number of parallel compile workers")
 	moduleName := flags.String("module-name", "main", "the module's name")
+	timing := flags.Bool("time", false, "print how long each phase took: the compile's, then the VM's start and the program's run")
+	cpuProfile := flags.String("cpuprofile", "", "write a CPU profile of the compile and the run to this file, for go tool pprof")
 	missing := flags.Bool("vm-trace-missing", false, "print what the program used that kc's runtime library lacks, after it ends")
 	props := map[string]string{}
 	flags.Func("D", "a system property, name=value; may be repeated", func(v string) error {
@@ -51,7 +55,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return nil
 	})
 	flags.Usage = func() {
-		fmt.Fprintln(stderr, "usage: kc run [-cp path] [-main class] [-D name=value] [-no-stdlib] [-nowarn] [-j N] files-or-dirs... [-- args...]")
+		fmt.Fprintln(stderr, "usage: kc run [-cp path] [-main class] [-D name=value] [-no-stdlib] [-nowarn] [-j N] [-time] [-cpuprofile file] files-or-dirs... [-- args...]")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
@@ -81,7 +85,32 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "kc run: no .kt files in %s\n", strings.Join(flags.Args(), " "))
 		return 1
 	}
+	if *cpuProfile != "" {
+		f, err := os.Create(*cpuProfile)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		defer f.Close()
+		if err := pprof.StartCPUProfile(f); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		defer pprof.StopCPUProfile()
+	}
+	// phase prints how long a phase took, as the compile's -time lines.
+	start := time.Now()
+	phase := func(name string) {
+		if *timing {
+			now := time.Now()
+			fmt.Fprintf(stderr, "%-8s %v\n", name, now.Sub(start).Round(time.Microsecond))
+			start = now
+		}
+	}
 	opts := driver.Options{Runtime: true, Jobs: *jobs, ModuleName: *moduleName, NoWarn: *nowarn, JavaTypes: true}
+	if *timing {
+		opts.Timing = stderr
+	}
 	if classPath != "" {
 		opts.ClassPath = filepath.SplitList(classPath)
 	}
@@ -91,6 +120,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	prog, warnings, err := driver.CompileMem(paths, opts)
+	phase("compile")
 	if !*nowarn {
 		for _, w := range warnings {
 			fmt.Fprintln(stderr, w)
@@ -114,7 +144,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "kc run:", err)
 		return 1
 	}
+	phase("vm")
 	code := m.RunMain(class, progArgs)
+	phase("run")
 	if *missing {
 		miss := m.Missing()
 		for _, k := range m.MissingList() {

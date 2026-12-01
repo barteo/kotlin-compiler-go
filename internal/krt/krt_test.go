@@ -1,6 +1,8 @@
 package krt
 
 import (
+	"bytes"
+	"os"
 	"testing"
 
 	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
@@ -33,5 +35,32 @@ func TestClasses(t *testing.T) {
 	}
 	if !found {
 		t.Error("String.length()I is not native")
+	}
+}
+
+// TestArchive checks that classes.bin holds the class files of the
+// declarations under java/: go run ./tools/krtarchive updates it.
+func TestArchive(t *testing.T) {
+	built, err := Build(os.DirFS("."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(Archive(built), archive) {
+		t.Fatal("classes.bin is out of date with java/: run go run ./tools/krtarchive")
+	}
+	back, err := ReadArchive(Archive(built))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(back) != len(built) {
+		t.Fatalf("read back %d classes of %d", len(back), len(built))
+	}
+	for n, b := range built {
+		if !bytes.Equal(back[n], b) {
+			t.Errorf("%s reads back different", n)
+		}
+	}
+	if _, err := ReadArchive(archive[:len(archive)-1]); err == nil {
+		t.Error("a truncated archive reads")
 	}
 }

@@ -7,6 +7,9 @@
 //
 //	go run ./tools/krtgen [-jdk-home dir]
 //
+// Then run go run ./tools/krtarchive to rebuild internal/krt/classes.bin,
+// the class files kc embeds; go generate ./internal/krt runs both.
+//
 // Members whose types name a class the list doesn't have are left out,
 // as are supertypes the list doesn't have.
 package main

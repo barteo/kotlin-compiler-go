@@ -2,17 +2,22 @@
 // library that programs run by kc run can use, in place of a JDK.
 //
 // Its API is declared in Java source under java/, which tools/krtgen
-// writes from the classes classes.txt lists. Classes builds class files
-// of those declarations, without code: every method that isn't abstract
-// is native, and internal/vm implements it in Go. kc compiles a program
+// writes from the classes classes.txt lists. Build makes class files of
+// those declarations, without code: every method that isn't abstract is
+// native, and internal/vm implements it in Go. tools/krtarchive stores
+// them in classes.bin, which Classes reads, so that kc doesn't parse the
+// declarations each time it starts. kc compiles a program
 // for kc run against these class files, so that it can use only what
 // the runtime implements, and the interpreter loads them.
 package krt
 
 import (
-	"embed"
+	_ "embed"
+	"encoding/binary"
+	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
 	"sync"
 
@@ -20,24 +25,85 @@ import (
 	"github.com/barteo/kotlin-compiler-go/internal/javasrc"
 )
 
-//go:generate go run ../../tools/krtgen
+//go:generate go run ../../tools/krtgen -root .
+//go:generate go run ../../tools/krtarchive -root .
 
-//go:embed java
-var sources embed.FS
+// archive is the class files Build makes of java/, which
+// tools/krtarchive writes: see Archive.
+//
+//go:embed classes.bin
+var archive []byte
 
 // Classes returns the runtime library's class files, by internal name.
-// The map is shared and must not be modified.
+// The map is shared and must not be modified, nor the class files.
 func Classes() (map[string][]byte, error) { return classes() }
 
-var classes = sync.OnceValues(build)
+var classes = sync.OnceValues(func() (map[string][]byte, error) { return ReadArchive(archive) })
 
-func build() (map[string][]byte, error) {
+// Archive encodes class files as classes.bin holds them: a uvarint
+// count, then for each class in name order its name and its bytes, each
+// a uvarint length and the bytes.
+func Archive(classes map[string][]byte) []byte {
+	names := make([]string, 0, len(classes))
+	for n := range classes {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	b := binary.AppendUvarint(nil, uint64(len(names)))
+	for _, n := range names {
+		b = binary.AppendUvarint(b, uint64(len(n)))
+		b = append(b, n...)
+		b = binary.AppendUvarint(b, uint64(len(classes[n])))
+		b = append(b, classes[n]...)
+	}
+	return b
+}
+
+// ReadArchive decodes what Archive encodes. The class files share b's
+// memory.
+func ReadArchive(b []byte) (map[string][]byte, error) {
+	bad := errors.New("krt: corrupt class archive")
+	next := func() ([]byte, bool) {
+		n, k := binary.Uvarint(b)
+		if k <= 0 || uint64(len(b)-k) < n {
+			return nil, false
+		}
+		v := b[k : k+int(n) : k+int(n)]
+		b = b[k+int(n):]
+		return v, true
+	}
+	count, k := binary.Uvarint(b)
+	if k <= 0 {
+		return nil, bad
+	}
+	b = b[k:]
+	out := make(map[string][]byte, count)
+	for range count {
+		name, ok := next()
+		if !ok {
+			return nil, bad
+		}
+		data, ok := next()
+		if !ok {
+			return nil, bad
+		}
+		out[string(name)] = data
+	}
+	if len(b) != 0 {
+		return nil, bad
+	}
+	return out, nil
+}
+
+// Build makes the class files of the declarations under java/ in fsys,
+// the runtime library's directory: what classes.bin holds.
+func Build(fsys fs.FS) (map[string][]byte, error) {
 	var files []*javasrc.File
-	err := fs.WalkDir(sources, "java", func(path string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(fsys, "java", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".java") {
 			return err
 		}
-		src, err := sources.ReadFile(path)
+		src, err := fs.ReadFile(fsys, path)
 		if err != nil {
 			return err
 		}
