@@ -170,6 +170,9 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 			args = append(args, "-jvm-default="+mode)
 		}
 		args = append(args, explicitAPIFlags(t, m)...)
+		if mode := returnValueMode(t, m); mode != "" {
+			args = append(args, "-Xreturn-value-checker="+mode)
+		}
 		if target := moduleDirective(t, m, "JVM_TARGET"); target != "" {
 			args = append(args, "-jvm-target", target)
 		}
@@ -550,6 +553,28 @@ func explicitAPIFlags(t *test, m *module) []string {
 		flags = append(flags, "-XXexplicit-return-types=strict")
 	}
 	return flags
+}
+
+// returnValueMode returns the -Xreturn-value-checker mode module m is
+// compiled with, as kotlinc's option for both compilers: the
+// RETURN_VALUE_CHECKER_MODE directive's, or that the test classes of
+// crv/ and crvFull/ set, or "" for the default, disable.
+func returnValueMode(t *test, m *module) string {
+	switch moduleDirective(t, m, "RETURN_VALUE_CHECKER_MODE") {
+	case "CHECKER":
+		return "check"
+	case "FULL":
+		return "full"
+	case "DISABLED":
+		return "disable"
+	}
+	switch {
+	case strings.HasPrefix(t.path, "tests/crv/"):
+		return "check"
+	case strings.HasPrefix(t.path, "tests/crvFull/"):
+		return "full"
+	}
+	return ""
 }
 
 // jvmDefaultMode returns the -jvm-default mode the JVM_DEFAULT_MODE

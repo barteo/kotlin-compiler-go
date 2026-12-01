@@ -78,6 +78,15 @@ type Universe struct {
 	explicitAPI, explicitReturnTypes APIMode
 	// notMultiplatform is Options.NotMultiplatform.
 	notMultiplatform bool
+	// returnValues is Options.ReturnValues. rvOwners are the program's
+	// classes, with their files' checkers, and rvDone the declarations
+	// whose return value statuses returnValueStatuses computed.
+	returnValues ReturnValueMode
+	rvOwners     map[*types.ClassSym]*rvClass
+	rvDone       map[any]bool
+	// rvAnnotations are the annotations written before a local class or an
+	// object expression, which its declaration lacks.
+	rvAnnotations map[*syntax.ClassDecl][]syntax.Annotation
 	// ambiguous are Options.Ambiguous.
 	ambiguous map[any]bool
 	// noReflection is set if kotlin-reflect isn't on the class path,
@@ -1115,6 +1124,10 @@ type Options struct {
 	// declarations of the program's public API must say their types if
 	// they are inferred.
 	ExplicitReturnTypes APIMode
+	// ReturnValues is kotlinc's -Xreturn-value-checker: which unused
+	// return values are reported, and the return value statuses of the
+	// program's declarations, which their metadata keeps.
+	ReturnValues ReturnValueMode
 	// NotMultiplatform is set for a compilation that isn't multiplatform,
 	// as kotlinc's without -Xmulti-platform: the expect and actual
 	// modifiers are errors (NOT_A_MULTIPLATFORM_COMPILATION).
@@ -1214,6 +1227,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 
 	optInErrors(checkers, checked, jobs)
 	localClassNames(checkers)
+	returnValueStatuses(checkers)
 	var errs, warns []*syntax.Error
 	for _, c := range checked {
 		c.shadowedErrors()
@@ -1230,6 +1244,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		c.jvmDefaultModeAnnotations()
 		c.typeOfSuspend()
 		c.synchronizedLocks()
+		c.returnValueChecks(!opts.Signatures && opts.Warnings)
 		if !opts.Signatures && opts.Warnings {
 			c.localWarnings()
 		}
@@ -1338,7 +1353,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 		aliasFile: map[*types.AliasSym]*Checker{}, noJVMDefault: lib.NoJVMDefault, jvmDefaultCompat: lib.JVMDefaultCompat, parcelize: lib.Parcelize, serialization: lib.Serialization,
 		compose: lib.Compose, serialInterfaces: map[*syntax.ClassDecl]bool{}, optIns: lib.OptIns, metro: lib.MetroPlan, partial: opts.Signatures,
 		extraWarnings: opts.ExtraWarnings, experimentalWarnings: opts.ExperimentalWarnings,
-		explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, jvmTarget: max(int(opts.JVMTarget), 52), noJVMTarget: opts.NoJVMTarget}
+		explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, returnValues: opts.ReturnValues, jvmTarget: max(int(opts.JVMTarget), 52), noJVMTarget: opts.NoJVMTarget}
 	u.lookups, _ = rec.(LookupRecorder)
 	if o, ok := rec.(lookupOptOut); ok && !o.RecordsLookups() {
 		u.lookups = nil

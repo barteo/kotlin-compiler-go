@@ -529,6 +529,7 @@ func (g *gen) funMeta(s *metaScope, fd *syntax.FunDecl, owner *types.ClassSym) *
 	if fd.Operator || sym.KotlinOperator {
 		f.Flags |= kmeta.FunOperator // overrides of operators are operators
 	}
+	f.Flags |= kmeta.FunReturnValue(kmeta.ReturnValueStatus(sym.ReturnValue))
 	switch sym.Inherited {
 	case types.InheritProtected:
 		f.Flags = f.Flags&^(7<<1) | kmeta.Flags(kmeta.Protected)<<1
@@ -646,7 +647,7 @@ func (g *gen) propMeta(s *metaScope, p *types.VarSym, pd *syntax.PropDecl, cp *s
 			}
 		}
 	}
-	flags := kmeta.MakeFlags(ann, vis, mod, kmeta.KindDeclaration) | kmeta.PropGetter
+	flags := kmeta.MakeFlags(ann, vis, mod, kmeta.KindDeclaration) | kmeta.PropGetter | kmeta.PropReturnValue(kmeta.ReturnValueStatus(p.ReturnValue))
 	accessor := kmeta.MakeFlags(false, vis, mod, 0)
 	kp := &kmeta.Property{Name: p.Name, TypeParams: tps, Type: s.typ(p.Type), GetterFlags: accessor, SetterFlags: accessor}
 	if p.Mutable {
@@ -1095,7 +1096,7 @@ func (g *gen) classMeta(cd *syntax.ClassDecl) *kmeta.Class {
 		fs, ftps := s.with(f.TypeParams)
 		anyBounds(ftps)
 		kf := &kmeta.Function{
-			Flags:      kmeta.MakeFlags(false, kmeta.Public, kmeta.Open, kmeta.KindDelegation),
+			Flags:      kmeta.MakeFlags(false, kmeta.Public, kmeta.Open, kmeta.KindDelegation) | kmeta.FunReturnValue(kmeta.ReturnValueStatus(dl.Target.ReturnValue)),
 			Name:       f.Name,
 			TypeParams: ftps,
 			Params:     fs.params(f.Params, nil),
@@ -1171,7 +1172,7 @@ func (g *gen) ctorsMeta(s *metaScope, cd *syntax.ClassDecl) []*kmeta.Constructor
 		for i, cp := range cd.CtorParams {
 			decls[i] = &cp.Param
 		}
-		k := &kmeta.Constructor{Flags: kmeta.MakeFlags(annotated(cd.CtorMods.Annotations, all), vis, 0, 0),
+		k := &kmeta.Constructor{Flags: kmeta.MakeFlags(annotated(cd.CtorMods.Annotations, all), vis, 0, 0) | kmeta.CtorReturnValue(kmeta.ReturnValueStatus(cls.Ctor.ReturnValue)),
 			Params: s.params(cls.Ctor.Params, decls), JVM: kmeta.JVMSig{Name: "<init>", Desc: ctorDesc(cd)}}
 		// A parameter's annotations are its modifiers', placed as
 		// annotateCtor places them.
@@ -1209,7 +1210,7 @@ func (g *gen) ctorsMeta(s *metaScope, cd *syntax.ClassDecl) []*kmeta.Constructor
 			vis = kmeta.Internal // as write$Self is
 		}
 		out = append(out, &kmeta.Constructor{
-			Flags:  kmeta.MakeFlags(annotated(sc.Annotations, all), vis, 0, 0) | kmeta.CtorSecondary,
+			Flags:  kmeta.MakeFlags(annotated(sc.Annotations, all), vis, 0, 0) | kmeta.CtorSecondary | kmeta.CtorReturnValue(kmeta.ReturnValueStatus(f.ReturnValue)),
 			Params: s.params(f.Params, sc.Params),
 			JVM:    jvm,
 		})
@@ -1227,7 +1228,7 @@ func (g *gen) dataMeta(s *metaScope, cd *syntax.ClassDecl) []*kmeta.Function {
 		if f == nil || f.Decl != nil {
 			return
 		}
-		kf := &kmeta.Function{Flags: kmeta.MakeFlags(false, vis, mod, kmeta.KindSynthesized), Name: f.Name,
+		kf := &kmeta.Function{Flags: kmeta.MakeFlags(false, vis, mod, kmeta.KindSynthesized) | kmeta.FunReturnValue(kmeta.ReturnValueStatus(f.ReturnValue)), Name: f.Name,
 			Params: s.params(f.Params, nil), Ret: s.typ(f.Ret), JVM: kmeta.JVMSig{Name: f.JVM(), Desc: funDesc(f)}}
 		if operator {
 			kf.Flags |= kmeta.FunOperator
@@ -1276,7 +1277,8 @@ func objectMembersMeta(cd *syntax.ClassDecl, u *types.Type) []*kmeta.Function {
 			jname += "-impl"
 			desc = "(" + descOrPanic(*u) + desc[1:]
 		}
-		f := &kmeta.Function{Flags: kmeta.MakeFlags(false, kmeta.Public, kmeta.Open, kmeta.KindSynthesized), Name: name,
+		// Any's members are must-use, and so are their overrides.
+		f := &kmeta.Function{Flags: kmeta.MakeFlags(false, kmeta.Public, kmeta.Open, kmeta.KindSynthesized) | kmeta.FunReturnValue(kmeta.ReturnValueMustUse), Name: name,
 			Params: params, Ret: ret, JVM: kmeta.JVMSig{Name: jname, Desc: desc}}
 		if name == "equals" {
 			f.Flags |= kmeta.FunOperator
@@ -1338,7 +1340,8 @@ func delegatedExtPropMeta(s *metaScope, name string, getter, target *types.FunSy
 		return accessor
 	}
 	kp := &kmeta.Property{Name: name, TypeParams: tps, Recv: s.typ(getter.Recv), Type: s.typ(getter.Ret), GetterFlags: flags(target),
-		Flags:  kmeta.MakeFlags(false, kmeta.Public, kmeta.Open, kmeta.KindDelegation) | kmeta.PropGetter,
+		Flags: kmeta.MakeFlags(false, kmeta.Public, kmeta.Open, kmeta.KindDelegation) | kmeta.PropGetter |
+			kmeta.PropReturnValue(kmeta.ReturnValueStatus(target.ReturnValue)),
 		Getter: &kmeta.JVMSig{Name: getter.JVM(), Desc: funDesc(getter)}}
 	kp.SetterFlags = kp.Flags & 0x3f
 	if set := getter.ExtSetter; set != nil {
@@ -1377,7 +1380,8 @@ func delegatedPropMeta(s *metaScope, cd *syntax.ClassDecl, name string, getter, 
 		}
 	}
 	kp := &kmeta.Property{Name: name, Type: s.typ(getter.Ret), GetterFlags: accessor,
-		Flags:  kmeta.MakeFlags(ann, kmeta.Public, kmeta.Open, kmeta.KindDelegation) | kmeta.PropGetter,
+		Flags: kmeta.MakeFlags(ann, kmeta.Public, kmeta.Open, kmeta.KindDelegation) | kmeta.PropGetter |
+			kmeta.PropReturnValue(kmeta.ReturnValueStatus(delegatedPropReturnValue(name, target))),
 		Getter: &kmeta.JVMSig{Name: getter.JVM(), Desc: funDesc(getter)}}
 	kp.SetterFlags = kp.Flags & 0x3f
 	for _, dl := range cd.Delegated {
@@ -1388,6 +1392,18 @@ func delegatedPropMeta(s *metaScope, cd *syntax.ClassDecl, name string, getter, 
 		}
 	}
 	return kp
+}
+
+// delegatedPropReturnValue returns the return value status of the
+// interface's property name that a delegated property implements, whose
+// getter is target: the source property's, or the library getter's.
+func delegatedPropReturnValue(name string, target *types.FunSym) types.ReturnValue {
+	for _, p := range target.Owner.Props {
+		if p.Name == name && p.Decl != nil {
+			return p.ReturnValue
+		}
+	}
+	return target.ReturnValue
 }
 
 // localsMeta returns the metadata of the local delegated properties in

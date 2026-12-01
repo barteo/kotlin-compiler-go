@@ -257,8 +257,9 @@ Four things differ from the test infrastructure:
   options are compiled with them where `kc` has them (explicit API mode in
   `testsWithExplicitApi/`, explicit return types in
   `testsWithExplicitReturnTypes/`, as for the `EXPLICIT_API_MODE`
-  directive), and skipped where it doesn't (the return value checker in
-  `crv/`, header mode, strict equality), as are tests
+  directive; the return value checker's `check` mode in `crv/` and `full`
+  in `crvFull/`, as for the `RETURN_VALUE_CHECKER_MODE` directive), and
+  skipped where it doesn't (header mode, strict equality), as are tests
   with `LANGUAGE` features (but those on by default in Kotlin 2.4),
   multiplatform modules or `IGNORE_FIR_DIAGNOSTICS`. So are `IDE_MODE`
   tests that mark the error form of a diagnostic (such as

@@ -216,6 +216,11 @@ func (f *Function) IsInline() bool   { return f.Flags>>10&1 != 0 }
 func (f *Function) IsSuspend() bool  { return f.Flags>>13&1 != 0 }
 func (f *Function) IsExpect() bool   { return f.Flags>>14&1 != 0 }
 
+// ReturnValue is the function's return value status (Flags.RETURN_VALUE_STATUS_FUNCTION).
+func (f *Function) ReturnValue() ReturnValueStatus {
+	return ReturnValueStatus(f.Flags >> funReturnValueShift & 3)
+}
+
 // Property is a property: top-level, member or extension.
 type Property struct {
 	Flags       Flags
@@ -245,6 +250,43 @@ func (p *Property) IsVar() bool     { return p.Flags>>8&1 != 0 }
 func (p *Property) HasGetter() bool { return p.Flags>>9&1 != 0 }
 func (p *Property) HasSetter() bool { return p.Flags>>10&1 != 0 }
 func (p *Property) IsConst() bool   { return p.Flags>>11&1 != 0 }
+
+// ReturnValue is the property's return value status (Flags.RETURN_VALUE_STATUS_PROPERTY).
+func (p *Property) ReturnValue() ReturnValueStatus {
+	return ReturnValueStatus(p.Flags >> propReturnValueShift & 3)
+}
+
+// ReturnValue is the constructor's return value status (Flags.RETURN_VALUE_STATUS_CTOR).
+func (c *Constructor) ReturnValue() ReturnValueStatus {
+	return ReturnValueStatus(c.Flags >> ctorReturnValueShift & 3)
+}
+
+// ReturnValueStatus is metadata's ReturnValueStatus: whether a call's
+// value must be used, as kotlinc's return value checker judges it
+// (-Xreturn-value-checker).
+type ReturnValueStatus int
+
+const (
+	ReturnValueUnspecified ReturnValueStatus = iota
+	ReturnValueMustUse
+	ReturnValueIgnorable // EXPLICITLY_IGNORABLE: @IgnorableReturnValue
+)
+
+// The positions of the two bits of the return value status in the flags
+// of functions (after IS_FUNCTION_WITH_NON_STABLE_PARAMETER_NAMES, bit
+// 15), properties (after IS_EXPECT_PROPERTY, bit 16) and constructors
+// (after IS_CONSTRUCTOR_WITH_NON_STABLE_PARAMETER_NAMES, bit 5).
+const (
+	funReturnValueShift  = 16
+	propReturnValueShift = 17
+	ctorReturnValueShift = 6
+)
+
+// FunReturnValue, PropReturnValue and CtorReturnValue return the flags
+// of the return value status s of a function, property or constructor.
+func FunReturnValue(s ReturnValueStatus) Flags  { return Flags(s&3) << funReturnValueShift }
+func PropReturnValue(s ReturnValueStatus) Flags { return Flags(s&3) << propReturnValueShift }
+func CtorReturnValue(s ReturnValueStatus) Flags { return Flags(s&3) << ctorReturnValueShift }
 
 // Property flags beyond IsConst.
 const (

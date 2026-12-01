@@ -328,6 +328,8 @@ if (gradle.parent == null) {
         }.getOrNull()
       if (explicitApi != null) args += "-Xexplicit-api=$explicitApi"
       freeArgs.lastOrNull { it.startsWith("-XXexplicit-return-types=") }?.let { args += it }
+      // The return value checker, as kotlinc's -Xreturn-value-checker in the free arguments.
+      freeArgs.lastOrNull { it.startsWith("-Xreturn-value-checker=") }?.let { args += it }
       // The requirement markers the whole module opts in to, as kotlinc's -opt-in: the module's
       // optIn option and -opt-in in its free arguments, each of which may list several.
       val freeOptIns = freeArgs.indices.mapNotNull { i ->
