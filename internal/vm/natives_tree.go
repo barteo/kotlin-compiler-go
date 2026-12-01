@@ -12,6 +12,8 @@ type treeMap struct {
 	cmp   *Object // the Comparator, or nil for natural ordering
 	mod   int
 	isSet bool // a TreeSet's: its views may add keys
+	// keyType is an EnumMap's enum class, whose constants alone are keys.
+	keyType *Class
 }
 
 // treeView is the payload of a TreeMap, a TreeSet and their views: the
@@ -666,6 +668,133 @@ func init() {
 			return void, nil
 		}),
 		"clone()"+obj, nat(cloneTree),
+	)
+	// EnumMap: a TreeMap of the enum's natural, ordinal, order.
+	em := "java/util/EnumMap"
+	reg(em, mapNatives...)
+	isKey := func(v *treeView, k *Object) bool {
+		_, ok := k.nativeEnum()
+		return ok && enumClass(k.class) == v.t.keyType
+	}
+	enumMap := func(o *Object, kt *Class) *treeView {
+		v := newTree(o, nil, false)
+		v.t.keyType = kt
+		return v
+	}
+	copyEnumMap := func(t *Thread, o, from *Object) *Object {
+		src, ok := from.native.(*treeView)
+		if !ok || src.t.keyType == nil {
+			return nil
+		}
+		v := enumMap(o, src.t.keyType)
+		ns, exc := t.viewNodes(src)
+		if exc != nil {
+			return exc
+		}
+		for _, n := range ns {
+			v.t.nodes = append(v.t.nodes, &hnode{key: n.key, val: n.val})
+		}
+		return nil
+	}
+	reg(em,
+		"<init>(Ljava/lang/Class;)V", nat(func(t *Thread, a []Value) (Value, *Object) {
+			if a[1].R == nil {
+				return void, t.npe("")
+			}
+			enumMap(a[0].R, classOf(a[1].R))
+			return void, nil
+		}),
+		"<init>(Ljava/util/EnumMap;)V", nat(func(t *Thread, a []Value) (Value, *Object) {
+			if a[1].R == nil {
+				return void, t.npe("")
+			}
+			return void, copyEnumMap(t, a[0].R, a[1].R)
+		}),
+		"<init>("+mp+")V", nat(func(t *Thread, a []Value) (Value, *Object) {
+			if a[1].R == nil {
+				return void, t.npe("")
+			}
+			if src, ok := a[1].R.native.(*treeView); ok && src.t.keyType != nil {
+				return void, copyEnumMap(t, a[0].R, a[1].R)
+			}
+			ks, vs, exc := t.mapEntries(a[1].R)
+			if exc != nil {
+				return void, exc
+			}
+			if len(ks) == 0 {
+				return void, t.throwNew("java/lang/IllegalArgumentException", "Specified map is empty")
+			}
+			if ks[0] == nil {
+				return void, t.npe("")
+			}
+			v := enumMap(a[0].R, enumClass(ks[0].class))
+			for i, k := range ks {
+				if k == nil {
+					return void, t.npe("")
+				}
+				if _, _, exc := t.tput(v, k, vs[i], false); exc != nil {
+					return void, exc
+				}
+			}
+			return void, nil
+		}),
+		"get("+obj+")"+obj, nat(func(t *Thread, a []Value) (Value, *Object) {
+			v := tv(a)
+			if a[1].R == nil || !isKey(v, a[1].R) {
+				return void, nil
+			}
+			n, exc := t.tget(v, a[1].R)
+			if n == nil {
+				return void, exc
+			}
+			return Ref(n.val), exc
+		}),
+		"containsKey("+obj+")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
+			v := tv(a)
+			if a[1].R == nil || !isKey(v, a[1].R) {
+				return Bool(false), nil
+			}
+			n, exc := t.tget(v, a[1].R)
+			return Bool(n != nil), exc
+		}),
+		"remove("+obj+")"+obj, nat(func(t *Thread, a []Value) (Value, *Object) {
+			v := tv(a)
+			if a[1].R == nil || !isKey(v, a[1].R) {
+				return void, nil
+			}
+			n, exc := t.tremove(v, a[1].R)
+			if n == nil {
+				return void, exc
+			}
+			return Ref(n.val), exc
+		}),
+		"put(Ljava/lang/Enum;"+obj+")"+obj, nat(func(t *Thread, a []Value) (Value, *Object) {
+			v := tv(a)
+			if a[1].R == nil {
+				return void, t.npe("")
+			}
+			if !isKey(v, a[1].R) {
+				return void, t.throwNew("java/lang/ClassCastException", "class "+a[1].R.class.JavaName()+" != class "+v.t.keyType.JavaName())
+			}
+			old, _, exc := t.tput(v, a[1].R, a[2].R, false)
+			return Ref(old), exc
+		}),
+		"equals("+obj+")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
+			eq, exc := t.mapEquals(a[0].R, a[1].R)
+			return Bool(eq), exc
+		}),
+		"hashCode()I", nat(func(t *Thread, a []Value) (Value, *Object) {
+			ks, vs, exc := t.mapEntries(a[0].R)
+			if exc != nil {
+				return void, exc
+			}
+			h, exc := t.mapHash(ks, vs)
+			return Int(h), exc
+		}),
+		"clone()Ljava/util/EnumMap;", nat(func(t *Thread, a []Value) (Value, *Object) {
+			o := cloneObject(a[0].R)
+			return Ref(o), copyEnumMap(t, o, a[0].R)
+		}),
 	)
 	defGoClass("java/util/TreeMap$NavigableSubMap", "java/util/AbstractMap", []string{"java/util/NavigableMap", "java/io/Serializable"}, mapNatives...)
 

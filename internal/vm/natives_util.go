@@ -367,7 +367,6 @@ func init() {
 			}
 			return Ref(o), nil
 		}),
-		"getResourceAsStream(Ljava/lang/String;)Ljava/io/InputStream;", nat(func(t *Thread, a []Value) (Value, *Object) { return void, nil }),
 	)
 	clinits["java/lang/Class"] = func(t *Thread, c *Class) *Object { return nil }
 

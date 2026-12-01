@@ -1704,3 +1704,86 @@ func (t *Thread) listBinarySearch(list, key, cmp *Object) (Value, *Object) {
 	}
 	return Int(int32(-(lo + 1))), nil
 }
+
+// AbstractSequentialList: the positional operations by listIterator(int).
+func init() {
+	const (
+		obj = "Ljava/lang/Object;"
+		li  = "(I)Ljava/util/ListIterator;"
+	)
+	seq := "java/util/AbstractSequentialList"
+	// at returns a list iterator at index i, which has a next element.
+	at := func(t *Thread, list *Object, i int32) (*Object, *Object) {
+		it, exc := t.vcall(list, "listIterator", li, Int(i))
+		if exc != nil {
+			return nil, exc
+		}
+		return it.R, nil
+	}
+	next := func(t *Thread, it *Object, i int32) (Value, *Object) {
+		v, exc := t.vcall(it, "next", "()"+obj)
+		if exc != nil && exc.class.isSubclassOfName("java/util/NoSuchElementException") {
+			return void, t.throwNew("java/lang/IndexOutOfBoundsException", "Index: "+itoa(int(i)))
+		}
+		return v, exc
+	}
+	reg(seq,
+		"iterator()Ljava/util/Iterator;", Native(func(t *Thread, a []Value) (Value, *Object) {
+			return t.vcall(a[0].R, "listIterator", "()Ljava/util/ListIterator;")
+		}),
+		"get(I)"+obj, Native(func(t *Thread, a []Value) (Value, *Object) {
+			it, exc := at(t, a[0].R, a[1].I())
+			if exc != nil {
+				return void, exc
+			}
+			return next(t, it, a[1].I())
+		}),
+		"set(I"+obj+")"+obj, Native(func(t *Thread, a []Value) (Value, *Object) {
+			it, exc := at(t, a[0].R, a[1].I())
+			if exc != nil {
+				return void, exc
+			}
+			old, exc := next(t, it, a[1].I())
+			if exc != nil {
+				return void, exc
+			}
+			_, exc = t.vcall(it, "set", "("+obj+")V", a[2])
+			return old, exc
+		}),
+		"add(I"+obj+")V", Native(func(t *Thread, a []Value) (Value, *Object) {
+			it, exc := at(t, a[0].R, a[1].I())
+			if exc != nil {
+				return void, exc
+			}
+			return t.vcall(it, "add", "("+obj+")V", a[2])
+		}),
+		"remove(I)"+obj, Native(func(t *Thread, a []Value) (Value, *Object) {
+			it, exc := at(t, a[0].R, a[1].I())
+			if exc != nil {
+				return void, exc
+			}
+			old, exc := next(t, it, a[1].I())
+			if exc != nil {
+				return void, exc
+			}
+			_, exc = t.vcall(it, "remove", "()V")
+			return old, exc
+		}),
+		"addAll(ILjava/util/Collection;)Z", Native(func(t *Thread, a []Value) (Value, *Object) {
+			es, exc := t.elems(a[2].R)
+			if exc != nil {
+				return void, exc
+			}
+			it, exc := at(t, a[0].R, a[1].I())
+			if exc != nil {
+				return void, exc
+			}
+			for _, e := range es {
+				if _, exc := t.vcall(it, "add", "("+obj+")V", Ref(e)); exc != nil {
+					return void, exc
+				}
+			}
+			return Bool(len(es) > 0), nil
+		}),
+	)
+}

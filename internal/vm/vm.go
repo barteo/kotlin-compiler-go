@@ -73,6 +73,12 @@ type VM struct {
 
 	reflMu sync.Mutex
 	refl   map[*Class]*cf.Reflect
+
+	goMu        sync.Mutex
+	goDefs      map[string]*goClassDef // the Go classes made at run time
+	annotations map[*Class]string      // annotation -> its instances' class
+	proxies     map[string]string      // interfaces -> proxy class
+	nproxies    int
 }
 
 // Config configures a VM.
@@ -128,6 +134,8 @@ var defaultProps = map[string]string{
 	"line.separator": "\n", "file.separator": "/", "path.separator": ":",
 	"java.version": "21", "java.vendor": "kc", "java.vm.name": "kc", "os.name": "Linux",
 	"file.encoding": "UTF-8", "native.encoding": "UTF-8", "user.dir": ".", "java.specification.version": "21",
+	"java.specification.name": "Java Platform API Specification", "java.specification.vendor": "Oracle Corporation",
+	"java.vm.specification.version": "21", "java.class.version": "65.0",
 }
 
 // exit is the panic that ends a run: System.exit, or Runtime.halt.

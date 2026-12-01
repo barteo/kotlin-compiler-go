@@ -107,9 +107,7 @@ func (t *Thread) finish(f *ftask, state int, val, exc *Object) bool {
 }
 
 func (c *Class) isGo() bool {
-	goClassMu.Lock()
-	defer goClassMu.Unlock()
-	return goClassDefs[c.Name] != nil
+	return c.vm.goDef(c.Name) != nil
 }
 
 // runTask is FutureTask.run, or runAndReset if reset: it reports

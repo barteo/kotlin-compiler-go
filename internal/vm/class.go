@@ -368,7 +368,13 @@ func (c *Class) findVirtual(key string) *Method {
 		}
 	}
 	if found == nil || found.Access&cf.AccAbstract != 0 {
-		if m := c.bridgeTarget(key); m != nil {
+		if m := c.bridgeTarget(key, nil); m != nil {
+			found = m
+		}
+	} else if found.Class != c && c.vm.isBase(found.Class) && c.vm.isBase(c) {
+		// A runtime library class below the one found may have the method
+		// a bridge would call, as EnumMap.put(Enum, Object) is Map.put's.
+		if m := c.bridgeTarget(key, found.Class); m != nil {
 			found = m
 		}
 	}
@@ -385,12 +391,14 @@ func (c *Class) findVirtual(key string) *Method {
 // (a covariant return, as StringBuilder.append(CharSequence)Appendable)
 // and then the only loose match (a generic parameter, as
 // Integer.compareTo(Object)).
-func (c *Class) bridgeTarget(key string) *Method {
+//
+// The search stops at class stop, if not nil.
+func (c *Class) bridgeTarget(key string, stop *Class) *Method {
 	i := strings.IndexByte(key, '(')
 	name, desc := key[:i], key[i:]
 	params := desc[:strings.IndexByte(desc, ')')+1]
 	want := paramKinds(params)
-	for k := c; k != nil && !k.IsInterface(); k = k.Super {
+	for k := c; k != nil && k != stop && !k.IsInterface(); k = k.Super {
 		var loose *Method
 		n := 0
 		for _, m := range k.methods {

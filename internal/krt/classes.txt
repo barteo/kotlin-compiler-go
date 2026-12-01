@@ -167,6 +167,9 @@ java/util/regex/Pattern
 java/util/regex/PatternSyntaxException
 
 java/lang/ClassLoader
+java/net/URL
+java/net/URLConnection
+java/net/MalformedURLException
 java/lang/IllegalThreadStateException
 java/lang/InheritableThreadLocal
 java/lang/SecurityException
@@ -188,11 +191,24 @@ java/lang/reflect/Parameter
 java/lang/reflect/Proxy
 java/lang/reflect/Type
 java/lang/reflect/UndeclaredThrowableException
+java/lang/reflect/ParameterizedType
+java/lang/reflect/TypeVariable
+java/lang/reflect/WildcardType
+java/lang/reflect/GenericArrayType
 
 java/util/Enumeration
 java/util/IdentityHashMap
 java/util/ServiceLoader
 java/util/WeakHashMap
+java/util/EnumMap
+java/io/ByteArrayInputStream
+java/io/FilterInputStream
+java/io/DataInput
+java/io/DataOutput
+java/io/DataInputStream
+java/io/DataOutputStream
+java/io/EOFException
+java/io/ByteArrayOutputStream
 
 java/util/concurrent/AbstractExecutorService
 java/util/concurrent/BlockingQueue

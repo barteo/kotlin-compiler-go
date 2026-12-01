@@ -3,6 +3,7 @@ package vm
 import (
 	"bufio"
 	"io"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf16"
@@ -20,6 +21,7 @@ type printStream struct {
 	autoFlush bool
 	high      uint16 // a high surrogate waiting for its low one
 	out       *Object
+	sink      *javaSink // a PrintStream over a Java OutputStream's
 }
 
 func (p *printStream) write(cs []uint16) {
@@ -653,6 +655,87 @@ func init() {
 				return void, t.npe("")
 			}
 			return Int(int32(indexOf(this(a), chars(a[1].R), 0))), nil
+		}),
+		"indexOf(Ljava/lang/String;II)I", nat(func(t *Thread, a []Value) (Value, *Object) {
+			if a[1].R == nil {
+				return void, t.npe("")
+			}
+			cs := this(a)
+			from, to := int(a[2].I()), int(a[3].I())
+			if from < 0 || from > to || to > len(cs) {
+				return void, t.sioobe("begin " + itoa(from) + ", end " + itoa(to) + ", length " + itoa(len(cs)))
+			}
+			i := indexOf(cs[:to], chars(a[1].R), from)
+			return Int(int32(i)), nil
+		}),
+		"<init>([BIILjava/lang/String;)V", nat(func(t *Thread, a []Value) (Value, *Object) {
+			if a[1].R == nil || a[4].R == nil {
+				return void, t.npe("")
+			}
+			b := a[1].R.native.([]int8)
+			off, n := int(a[2].I()), int(a[3].I())
+			if off < 0 || n < 0 || off > len(b)-n {
+				return void, t.sioobe("offset " + itoa(off) + ", count " + itoa(n) + ", length " + itoa(len(b)))
+			}
+			setStr(a, decodeBytes(b[off:off+n], GoString(a[4].R)))
+			return void, nil
+		}),
+		"<init>([BI)V", nat(func(t *Thread, a []Value) (Value, *Object) {
+			if a[1].R == nil {
+				return void, t.npe("")
+			}
+			b := a[1].R.native.([]int8)
+			cs := make([]uint16, len(b))
+			for i, x := range b {
+				cs[i] = uint16(a[2].I()&0xFF)<<8 | uint16(uint8(x))
+			}
+			setStr(a, cs)
+			return void, nil
+		}),
+		"<init>([BIII)V", nat(func(t *Thread, a []Value) (Value, *Object) {
+			if a[1].R == nil {
+				return void, t.npe("")
+			}
+			b := a[1].R.native.([]int8)
+			off, n := int(a[3].I()), int(a[4].I())
+			if off < 0 || n < 0 || off > len(b)-n {
+				return void, t.sioobe("offset " + itoa(off) + ", count " + itoa(n) + ", length " + itoa(len(b)))
+			}
+			cs := make([]uint16, n)
+			for i := range cs {
+				cs[i] = uint16(a[2].I()&0xFF)<<8 | uint16(uint8(b[off+i]))
+			}
+			setStr(a, cs)
+			return void, nil
+		}),
+		"getBytes(II[BI)V", nat(func(t *Thread, a []Value) (Value, *Object) {
+			cs := this(a)
+			begin, end := int(a[1].I()), int(a[2].I())
+			if exc := t.checkRange(begin, end, len(cs)); exc != nil {
+				return void, exc
+			}
+			if a[3].R == nil {
+				return void, t.npe("")
+			}
+			dst := a[3].R.native.([]int8)
+			at := int(a[4].I())
+			if at < 0 || at+end-begin > len(dst) {
+				return void, t.throwNew("java/lang/ArrayIndexOutOfBoundsException", "")
+			}
+			for i := begin; i < end; i++ {
+				dst[at+i-begin] = int8(cs[i])
+			}
+			return void, nil
+		}),
+		"stripIndent()Ljava/lang/String;", nat(func(t *Thread, a []Value) (Value, *Object) {
+			return t.newString(toUTF16(stripIndent(string(utf16.Decode(this(a)))))), nil
+		}),
+		"translateEscapes()Ljava/lang/String;", nat(func(t *Thread, a []Value) (Value, *Object) {
+			cs, bad := translateEscapes(this(a))
+			if bad != "" {
+				return void, t.throwNew("java/lang/IllegalArgumentException", bad)
+			}
+			return t.newString(cs), nil
 		}),
 		"indexOf(Ljava/lang/String;I)I", nat(func(t *Thread, a []Value) (Value, *Object) {
 			if a[1].R == nil {
@@ -1577,6 +1660,7 @@ func init() {
 		"close()V", nat(func(t *Thread, a []Value) (Value, *Object) { return void, nil }),
 		"markSupported()Z", nat(func(t *Thread, a []Value) (Value, *Object) { return Bool(false), nil }),
 	)
+	regIO()
 }
 
 func int8sToBytes(b []int8) []byte {
@@ -1610,4 +1694,89 @@ func (vm *VM) initString() {
 		}
 		return compareFold(chars(x), chars(y)), nil
 	})))
+}
+
+// stripIndent is String.stripIndent.
+func stripIndent(s string) string {
+	lines := strings.Split(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(s), "\n")
+	isBlank := func(l string) bool { return strings.TrimLeft(l, " \t\f\v") == "" }
+	lead := func(l string) int { return len(l) - len(strings.TrimLeft(l, " \t\f\v")) }
+	min := -1
+	for i, l := range lines {
+		if isBlank(l) && i != len(lines)-1 {
+			continue
+		}
+		n := lead(l)
+		if isBlank(l) {
+			n = len(l)
+		}
+		if min < 0 || n < min {
+			min = n
+		}
+	}
+	if min < 0 {
+		min = 0
+	}
+	for i, l := range lines {
+		if isBlank(l) {
+			lines[i] = ""
+			continue
+		}
+		lines[i] = strings.TrimRight(l[min:], " \t\f\v")
+	}
+	return strings.Join(lines, "\n")
+}
+
+// translateEscapes is String.translateEscapes, or the message of its
+// IllegalArgumentException.
+func translateEscapes(cs []uint16) ([]uint16, string) {
+	out := make([]uint16, 0, len(cs))
+	for i := 0; i < len(cs); i++ {
+		c := cs[i]
+		if c != '\\' {
+			out = append(out, c)
+			continue
+		}
+		i++
+		if i >= len(cs) {
+			return nil, "Invalid escape sequence: \\"
+		}
+		switch e := cs[i]; e {
+		case 'b':
+			out = append(out, '\b')
+		case 'f':
+			out = append(out, '\f')
+		case 'n':
+			out = append(out, '\n')
+		case 'r':
+			out = append(out, '\r')
+		case 's':
+			out = append(out, ' ')
+		case 't':
+			out = append(out, '\t')
+		case '\'', '"', '\\':
+			out = append(out, e)
+		case '\n':
+		case '\r':
+			if i+1 < len(cs) && cs[i+1] == '\n' {
+				i++
+			}
+		default:
+			if e >= '0' && e <= '7' {
+				limit := 2
+				if e > '3' {
+					limit = 1
+				}
+				v := int(e - '0')
+				for ; limit > 0 && i+1 < len(cs) && cs[i+1] >= '0' && cs[i+1] <= '7'; limit-- {
+					i++
+					v = v*8 + int(cs[i]-'0')
+				}
+				out = append(out, uint16(v))
+				continue
+			}
+			return nil, "Invalid escape sequence: \\" + string(rune(e)) + " \\\\u" + strings.ToUpper(strconv.FormatInt(int64(0x10000+int(e)), 16)[1:])
+		}
+	}
+	return out, ""
 }

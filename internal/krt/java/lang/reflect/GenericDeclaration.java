@@ -3,4 +3,5 @@
 package java.lang.reflect;
 
 public interface GenericDeclaration extends java.lang.reflect.AnnotatedElement {
+    java.lang.reflect.TypeVariable<?>[] getTypeParameters();
 }

@@ -6,6 +6,7 @@ public abstract class Executable extends java.lang.reflect.AccessibleObject impl
     public abstract java.lang.Class<?> getDeclaringClass();
     public abstract java.lang.String getName();
     public abstract int getModifiers();
+    public abstract java.lang.reflect.TypeVariable<?>[] getTypeParameters();
     public abstract java.lang.Class<?>[] getParameterTypes();
     public abstract int getParameterCount();
     public native java.lang.reflect.Type[] getGenericParameterTypes();

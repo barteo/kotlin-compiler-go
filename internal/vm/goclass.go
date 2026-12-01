@@ -24,13 +24,43 @@ var (
 
 // defGoClass registers a Go class; the VM defines it when first asked.
 func defGoClass(name, super string, ifaces []string, methods ...any) {
+	d := newGoClassDef(name, super, ifaces, methods)
+	goClassMu.Lock()
+	goClassDefs[name] = d
+	goClassMu.Unlock()
+}
+
+func newGoClassDef(name, super string, ifaces []string, methods []any) *goClassDef {
 	d := &goClassDef{name: name, super: super, ifaces: ifaces, methods: map[string]Native{}, access: cf.AccPublic | cf.AccFinal | cf.AccSuper}
 	for i := 0; i < len(methods); i += 2 {
 		d.methods[methods[i].(string)] = methods[i+1].(Native)
 	}
+	return d
+}
+
+// defGo defines a Go class of this VM only, as the classes made at run
+// time are: annotations' and proxies'.
+func (vm *VM) defGo(name, super string, ifaces []string, methods ...any) {
+	d := newGoClassDef(name, super, ifaces, methods)
+	vm.goMu.Lock()
+	if vm.goDefs == nil {
+		vm.goDefs = map[string]*goClassDef{}
+	}
+	vm.goDefs[name] = d
+	vm.goMu.Unlock()
+}
+
+// goDef returns the Go class of a name, or nil.
+func (vm *VM) goDef(name string) *goClassDef {
+	vm.goMu.Lock()
+	d := vm.goDefs[name]
+	vm.goMu.Unlock()
+	if d != nil {
+		return d
+	}
 	goClassMu.Lock()
-	goClassDefs[name] = d
-	goClassMu.Unlock()
+	defer goClassMu.Unlock()
+	return goClassDefs[name]
 }
 
 // goClass returns a Go class of this VM, defining it the first time.
@@ -44,9 +74,7 @@ func (vm *VM) goClass(name string) *Class {
 
 // defineGo defines a Go class, or returns nil if name isn't one.
 func (vm *VM) defineGo(name string) (*Class, error) {
-	goClassMu.Lock()
-	d := goClassDefs[name]
-	goClassMu.Unlock()
+	d := vm.goDef(name)
 	if d == nil {
 		return nil, nil
 	}

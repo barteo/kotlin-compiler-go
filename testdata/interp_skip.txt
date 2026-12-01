@@ -20,7 +20,6 @@ platformSmartCasts/stdlib # compile: ../../testdata/run/platformSmartCasts.kt:5:
 receiverGetterClassName # compile: ../../testdata/run/receiverGetterClassName.kt:4:1: unresolved import: java.text.SimpleDateFormat
 receiverGetterClassName/stdlib # compile: ../../testdata/run/receiverGetterClassName.kt:4:1: unresolved import: java.text.SimpleDateFormat
 stdlibAnnotationConstants/stdlib # compile: ../../testdata/run/stdlibAnnotationConstants.kt:4:1: unresolved import: java.util.Calendar.MONDAY
-stdlibAnnotationInstances/stdlib # exit code 1
 stdlibClassesOperators/stdlib # compile: ../../testdata/run/stdlibClassesOperators.kt:1:1: unresolved import: java.util.stream.Stream
 stdlibClikt/stdlib # compile: ../../testdata/run/stdlibClikt/main.kt:5:1: unresolved import: java.nio.file.StandardOpenOption.*
 stdlibCollectionSupertypes/stdlib # compile: ../../testdata/run/stdlibCollectionSupertypes.kt:78:15: unresolved reference: stream
@@ -29,10 +28,7 @@ stdlibContextMembers/stdlib # compile: ../../testdata/run/stdlibContextMembers.k
 stdlibContextObjects/stdlib # compile: ../../testdata/run/stdlibContextObjects.kt:12:52: unresolved reference: contextOf
 stdlibContextParameters/stdlib # compile: ../../testdata/run/stdlibContextParameters.kt:268:5: unresolved reference: context
 stdlibContextReferences/stdlib # compile: ../../testdata/run/stdlibContextReferences.kt:53:29: unresolved reference: contextOf
-stdlibCoroutinesAbi/stdlib # output mismatch
-stdlibDefaultImplsSignatures/stdlib # output mismatch
 stdlibEnumEntryUse/stdlib # compile: ../../testdata/run/stdlibEnumEntryUse.kt:2:1: unresolved import: java.io.StringReader
-stdlibFinallyCopies/stdlib # exit code 1
 stdlibInferenceJoins/stdlib # compile: ../../testdata/run/stdlibInferenceJoins.kt:10:22: unresolved or unsupported type: java.util.EventListener
 stdlibInline/stdlib # compile: ../../testdata/run/stdlibInline.kt:4:1: unresolved import: java.io.File
 stdlibInlineFinally/stdlib # compile: ../../testdata/run/stdlibInlineFinally.kt:21:20: a non-local return from 'use' isn't supported: kc doesn't copy its finally block
@@ -47,19 +43,11 @@ stdlibMemberImports/stdlib # compile: ../../testdata/run/stdlibMemberImports.kt:
 stdlibNullChecksOfNonNull/stdlib # compile: ../../testdata/run/stdlibNullChecksOfNonNull.kt:1:1: unresolved import: java.util.Properties
 stdlibOkioIdioms/stdlib # compile: ../../testdata/run/stdlibOkioIdioms.kt:6:1: unresolved import: java.io.File
 stdlibOperators/stdlib # compile: ../../testdata/run/stdlibOperators.kt:5:1: unresolved import: java.math.BigInteger
-stdlibPlatformInference/stdlib # output mismatch
 stdlibReferenceKindOverloads/stdlib # compile: ../../testdata/run/stdlibReferenceKindOverloads.kt:1:1: unresolved import: java.util.UUID
-stdlibReflect/stdlib # exit code 1
-stdlibReflectCompanionFields/stdlib # exit code 1
-stdlibReflectLocalDelegated/stdlib # exit code 1
-stdlibReflectPrivateValue/stdlib # exit code 1
-stdlibReflectTypeOfPlatform/stdlib # exit code 1
 stdlibResolutionLevels/stdlib # compile: ../../testdata/run/stdlibResolutionLevels/time/delay.kt:4:1: unresolved import: java.time.Duration
 stdlibResolutionSmartCasts/stdlib # compile: ../../testdata/run/stdlibResolutionSmartCasts.kt:5:1: unresolved import: kotlin.concurrent.atomics.ExperimentalAtomicApi
 stdlibSerialization/stdlib # compile: ../../testdata/run/stdlibSerialization.kt:82:14: unresolved or unsupported type: ClassValue
-stdlibSignatures/stdlib # compile: ../../testdata/run/stdlibSignatures.kt:41:20: unresolved reference: typeParameters
 stdlibStringFromArrays/stdlib # compile: ../../testdata/run/stdlibStringFromArrays.kt:13:20: unresolved reference: java
 stdlibSuspend/stdlib # exit code 1
 stdlibSuspendInline/stdlib # compile: ../../testdata/run/stdlibSuspendInline.kt:2:1: unresolved import: java.io.StringReader
-stdlibUnitClassLiteral/stdlib # exit code 1
 stdlibWire/stdlib # compile: ../../testdata/run/stdlibWire.kt:4:1: unresolved import: java.time.Duration

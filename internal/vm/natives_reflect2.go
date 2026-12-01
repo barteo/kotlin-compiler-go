@@ -4,8 +4,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
-	"sync/atomic"
 
 	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
 )
@@ -273,62 +271,12 @@ const (
 	fieldModifiers       = 0xDF
 )
 
+// modifiers is getModifiers: the access flags HotSpot keeps.
 func (m *member) modifiers() int32 {
 	if m.f != nil {
-		return int32(m.f.Access & fieldModifiers)
+		return int32(m.f.Access & 0x50DF)
 	}
-	if m.m.Name == "<init>" {
-		return int32(m.m.Access & constructorModifiers)
-	}
-	return int32(m.m.Access & methodModifiers)
-}
-
-// memberString is Method's, Constructor's or Field's toString.
-func (vm *VM) memberString(mb *member) string {
-	var b strings.Builder
-	mods := mb.modifiers()
-	if mb.m != nil && mb.m.Name != "<init>" && mb.m.Class.IsInterface() && mb.m.Access&(cf.AccAbstract|cf.AccStatic) == 0 && mb.m.Access&cf.AccPublic != 0 {
-		mods &^= 0 // a default method
-		if s := modifierString(mods); s != "" {
-			b.WriteString(s + " ")
-		}
-		b.WriteString("default ")
-	} else if mb.m != nil && mb.m.Class.IsInterface() {
-		if s := modifierString(mods &^ cf.AccAbstract); s != "" {
-			b.WriteString(s + " ")
-		}
-		if mods&cf.AccAbstract != 0 {
-			b.Reset()
-			if s := modifierString(mods); s != "" {
-				b.WriteString(s + " ")
-			}
-		}
-	} else if s := modifierString(mods); s != "" {
-		b.WriteString(s + " ")
-	}
-	if mb.f != nil {
-		b.WriteString(descTypeName(vm, mb.f.Desc) + " " + mb.f.Class.typeName() + "." + mb.f.Name)
-		return b.String()
-	}
-	m := mb.m
-	if m.Name == "<init>" {
-		b.WriteString(m.Class.typeName())
-	} else {
-		b.WriteString(descTypeName(vm, retDesc(m.Desc)) + " " + m.Class.typeName() + "." + m.Name)
-	}
-	var ps []string
-	for _, p := range paramTypes(m.Desc) {
-		ps = append(ps, descTypeName(vm, p))
-	}
-	b.WriteString("(" + strings.Join(ps, ",") + ")")
-	if ex := m.Class.methodInfo(m).Exceptions; len(ex) > 0 {
-		var es []string
-		for _, e := range ex {
-			es = append(es, strings.ReplaceAll(e, "/", "."))
-		}
-		b.WriteString(" throws " + strings.Join(es, ","))
-	}
-	return b.String()
+	return int32(m.m.Access & 0x1DFF)
 }
 
 // callerClass is the class of the method that called the native running.
@@ -586,12 +534,14 @@ func (t *Thread) elementValue(ev cf.ElementValue, d string) (Value, *Object) {
 	return void, nil
 }
 
-var annotationClasses sync.Map // annotation class name -> proxy class name
-
 // annotationProxy defines the Go class of an annotation's instances.
 func annotationProxy(c *Class) string {
-	if n, ok := annotationClasses.Load(c.Name); ok {
-		return n.(string)
+	vm := c.vm
+	vm.goMu.Lock()
+	n, ok := vm.annotations[c]
+	vm.goMu.Unlock()
+	if ok {
+		return n
 	}
 	name := c.Name + "$$Annotation"
 	var methods []any
@@ -655,8 +605,13 @@ func annotationProxy(c *Class) string {
 			return Bool(true), nil
 		}),
 	)
-	defGoClass(name, "", []string{c.Name, "java/lang/annotation/Annotation"}, methods...)
-	annotationClasses.Store(c.Name, name)
+	vm.defGo(name, "", []string{c.Name, "java/lang/annotation/Annotation"}, methods...)
+	vm.goMu.Lock()
+	if vm.annotations == nil {
+		vm.annotations = map[*Class]string{}
+	}
+	vm.annotations[c] = name
+	vm.goMu.Unlock()
 	return name
 }
 
@@ -808,7 +763,7 @@ func (t *Thread) valueString(v Value, d string) (string, *Object) {
 			n = "<no canonical name>"
 		}
 		return n + ".class", nil
-	case isEnum(o.class):
+	case isEnumConst(o):
 		return GoString(enumOf(o).name), nil
 	}
 	s, exc := t.toStringObj(o)
@@ -963,19 +918,19 @@ type proxy struct {
 	h *Object
 }
 
-var proxyCount atomic.Int64
-var proxyClasses sync.Map // interfaces, joined -> class name
-
 func (t *Thread) proxyClass(ifaces []*Class) string {
 	var names []string
 	for _, i := range ifaces {
 		names = append(names, i.Name)
 	}
 	key := strings.Join(names, ",")
-	if n, ok := proxyClasses.Load(key); ok {
-		return n.(string)
+	vm := t.vm
+	vm.goMu.Lock()
+	n, ok := vm.proxies[key]
+	vm.goMu.Unlock()
+	if ok {
+		return n
 	}
-	name := "jdk/proxy1/$Proxy" + strconv.FormatInt(proxyCount.Add(1)-1, 10)
 	var methods []any
 	seen := map[string]bool{}
 	add := func(m *Method) {
@@ -1052,8 +1007,22 @@ func (t *Thread) proxyClass(ifaces []*Class) string {
 	for _, i := range ifaces {
 		walk(i)
 	}
-	defGoClass(name, "java/lang/reflect/Proxy", names, methods...)
-	proxyClasses.Store(key, name)
+	vm.goMu.Lock()
+	defer vm.goMu.Unlock()
+	if n, ok := vm.proxies[key]; ok {
+		return n
+	}
+	name := "jdk/proxy1/$Proxy" + strconv.Itoa(vm.nproxies)
+	vm.nproxies++
+	d := newGoClassDef(name, "java/lang/reflect/Proxy", names, methods)
+	if vm.goDefs == nil {
+		vm.goDefs = map[string]*goClassDef{}
+	}
+	if vm.proxies == nil {
+		vm.proxies = map[string]string{}
+	}
+	vm.goDefs[name] = d
+	vm.proxies[key] = name
 	return name
 }
 
@@ -1286,8 +1255,8 @@ func init() {
 			}
 			return Int(javaStringHash(m.m.Class.JavaName()) ^ javaStringHash(m.m.Name)), nil
 		}),
-		"toString()" + str, nat(func(t *Thread, a []Value) (Value, *Object) { return t.str(t.vm.memberString(mb(a))), nil }),
-		"toGenericString()" + str, nat(func(t *Thread, a []Value) (Value, *Object) { return t.str(t.vm.memberString(mb(a))), nil }),
+		"toString()" + str, nat(func(t *Thread, a []Value) (Value, *Object) { return t.str(t.vm.memberString(mb(a), false)), nil }),
+		"toGenericString()" + str, nat(func(t *Thread, a []Value) (Value, *Object) { return t.str(t.vm.memberString(mb(a), false)), nil }),
 		"setAccessible(Z)V", nat(func(t *Thread, a []Value) (Value, *Object) { mb(a).accessible = a[1].Z(); return void, nil }),
 	}
 	paramNatives := []any{
@@ -1597,6 +1566,7 @@ func init() {
 			return Ref(p.h), nil
 		}),
 	)
+	regGenericNatives()
 }
 
 func fieldAnnots(f *Field) []cf.Annotation {
@@ -1639,4 +1609,14 @@ func (t *Thread) enclosing(c *Class, ctor bool) (Value, *Object) {
 		return void, t.throwNew("java/lang/InternalError", "Enclosing method not found")
 	}
 	return Ref(t.methodObj(m)), nil
+}
+
+func isEnumConst(o *Object) bool {
+	_, ok := o.native.(*enumState)
+	return ok
+}
+
+func (o *Object) nativeEnum() (*enumState, bool) {
+	e, ok := o.native.(*enumState)
+	return e, ok
 }

@@ -18,8 +18,15 @@ public abstract class ClassLoader {
     protected final native java.lang.Class<?> findSystemClass(java.lang.String p0);
     protected final native java.lang.Class<?> findLoadedClass(java.lang.String p0);
     protected final native void setSigners(java.lang.Class<?> p0, java.lang.Object[] p1);
+    protected native java.net.URL findResource(java.lang.String p0, java.lang.String p1);
+    public native java.net.URL getResource(java.lang.String p0);
+    public native java.util.Enumeration<java.net.URL> getResources(java.lang.String p0);
+    protected native java.net.URL findResource(java.lang.String p0);
+    protected native java.util.Enumeration<java.net.URL> findResources(java.lang.String p0);
     protected static native boolean registerAsParallelCapable();
     public final native boolean isRegisteredAsParallelCapable();
+    public static native java.net.URL getSystemResource(java.lang.String p0);
+    public static native java.util.Enumeration<java.net.URL> getSystemResources(java.lang.String p0);
     public native java.io.InputStream getResourceAsStream(java.lang.String p0);
     public static native java.io.InputStream getSystemResourceAsStream(java.lang.String p0);
     public final native java.lang.ClassLoader getParent();

@@ -7,6 +7,7 @@ public final class Method extends java.lang.reflect.Executable {
     public native java.lang.Class<?> getDeclaringClass();
     public native java.lang.String getName();
     public native int getModifiers();
+    public native java.lang.reflect.TypeVariable<java.lang.reflect.Method>[] getTypeParameters();
     public native java.lang.Class<?> getReturnType();
     public native java.lang.reflect.Type getGenericReturnType();
     public native java.lang.Class<?>[] getParameterTypes();

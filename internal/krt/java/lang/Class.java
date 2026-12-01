@@ -17,6 +17,7 @@ public final class Class<T> implements java.io.Serializable, java.lang.reflect.G
     public native boolean isSynthetic();
     public native java.lang.String getName();
     public native java.lang.ClassLoader getClassLoader();
+    public native java.lang.reflect.TypeVariable<java.lang.Class<T>>[] getTypeParameters();
     public native java.lang.Class<? super T> getSuperclass();
     public native java.lang.reflect.Type getGenericSuperclass();
     public native java.lang.String getPackageName();
@@ -51,6 +52,7 @@ public final class Class<T> implements java.io.Serializable, java.lang.reflect.G
     public native java.lang.reflect.Method getDeclaredMethod(java.lang.String p0, java.lang.Class<?>... p1);
     public native java.lang.reflect.Constructor<T> getDeclaredConstructor(java.lang.Class<?>... p0);
     public native java.io.InputStream getResourceAsStream(java.lang.String p0);
+    public native java.net.URL getResource(java.lang.String p0);
     public native boolean desiredAssertionStatus();
     public native boolean isEnum();
     public native boolean isRecord();

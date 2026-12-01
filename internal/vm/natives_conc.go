@@ -231,6 +231,7 @@ type rwlock struct {
 	wholds  int
 	readers map[*Thread]int
 	free    signal
+	fair    bool
 }
 
 // rwPart is the payload of a ReentrantReadWriteLock's read or write lock.
@@ -509,12 +510,44 @@ func init() {
 		return Ref(p)
 	}
 	newRW := nat(func(t *Thread, a []Value) (Value, *Object) {
-		a[0].R.native = &rwlock{readers: map[*Thread]int{}}
+		l := &rwlock{readers: map[*Thread]int{}}
+		if len(a) > 1 {
+			l.fair = a[1].Z()
+		}
+		a[0].R.native = l
 		return void, nil
 	})
+	rwl := func(a []Value) *rwlock { return a[0].R.native.(*rwlock) }
 	reg(rw,
 		"<init>()V", newRW,
 		"<init>(Z)V", newRW,
+		"isFair()Z", nat(func(t *Thread, a []Value) (Value, *Object) { return Bool(rwl(a).fair), nil }),
+		"getWriteHoldCount()I", nat(func(t *Thread, a []Value) (Value, *Object) {
+			l := rwl(a)
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			if l.writer != t {
+				return Int(0), nil
+			}
+			return Int(int32(l.wholds)), nil
+		}),
+		"getReadHoldCount()I", nat(func(t *Thread, a []Value) (Value, *Object) {
+			l := rwl(a)
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			return Int(int32(l.readers[t])), nil
+		}),
+		"getOwner()Ljava/lang/Thread;", nat(func(t *Thread, a []Value) (Value, *Object) {
+			l := rwl(a)
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			if l.writer == nil {
+				return void, nil
+			}
+			return Ref(l.writer.obj), nil
+		}),
+		"hasQueuedThreads()Z", nat(func(t *Thread, a []Value) (Value, *Object) { return Bool(false), nil }),
+		"getQueueLength()I", nat(func(t *Thread, a []Value) (Value, *Object) { return Int(0), nil }),
 		"readLock()L"+rw+"$ReadLock;", nat(func(t *Thread, a []Value) (Value, *Object) { return part(t, a[0].R, false), nil }),
 		"writeLock()L"+rw+"$WriteLock;", nat(func(t *Thread, a []Value) (Value, *Object) { return part(t, a[0].R, true), nil }),
 		"readLock()Ljava/util/concurrent/locks/Lock;", nat(func(t *Thread, a []Value) (Value, *Object) { return part(t, a[0].R, false), nil }),
@@ -543,6 +576,23 @@ func init() {
 		}),
 	)
 	pp := func(a []Value) *rwPart { return a[0].R.native.(*rwPart) }
+	reg(rw+"$WriteLock",
+		"getHoldCount()I", nat(func(t *Thread, a []Value) (Value, *Object) {
+			l := pp(a).l
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			if l.writer != t {
+				return Int(0), nil
+			}
+			return Int(int32(l.wholds)), nil
+		}),
+		"isHeldByCurrentThread()Z", nat(func(t *Thread, a []Value) (Value, *Object) {
+			l := pp(a).l
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			return Bool(l.writer == t), nil
+		}),
+	)
 	for _, class := range []string{rw + "$ReadLock", rw + "$WriteLock"} {
 		reg(class,
 			"lock()V", nat(func(t *Thread, a []Value) (Value, *Object) {
@@ -741,6 +791,7 @@ func init() {
 		"isEnqueued()Z", nat(func(t *Thread, a []Value) (Value, *Object) { return Bool(false), nil }),
 		"reachabilityFence("+obj+")V", nat(func(t *Thread, a []Value) (Value, *Object) { return void, nil }),
 	)
+	reg("java/lang/ref/SoftReference", "get()"+obj, natives["java/lang/ref/Reference.get()"+obj])
 	reg("java/lang/ref/ReferenceQueue",
 		"<init>()V", nat(func(t *Thread, a []Value) (Value, *Object) { return void, nil }),
 		"poll()Ljava/lang/ref/Reference;", nat(func(t *Thread, a []Value) (Value, *Object) { return void, nil }),
@@ -765,8 +816,6 @@ func init() {
 		}),
 		"getParent()Ljava/lang/ClassLoader;", nat(func(t *Thread, a []Value) (Value, *Object) { return void, nil }),
 		"getName()Ljava/lang/String;", nat(func(t *Thread, a []Value) (Value, *Object) { return t.str("app"), nil }),
-		"getResource(Ljava/lang/String;)Ljava/net/URL;", nat(func(t *Thread, a []Value) (Value, *Object) { return void, nil }),
-		"getResourceAsStream(Ljava/lang/String;)Ljava/io/InputStream;", nat(func(t *Thread, a []Value) (Value, *Object) { return void, nil }),
 		"setDefaultAssertionStatus(Z)V", nat(func(t *Thread, a []Value) (Value, *Object) { return void, nil }),
 	)
 	defGoClass("java/lang/ClassLoader$App", "java/lang/ClassLoader", nil)

@@ -7,6 +7,7 @@ public final class Constructor<T> extends java.lang.reflect.Executable {
     public native java.lang.Class<T> getDeclaringClass();
     public native java.lang.String getName();
     public native int getModifiers();
+    public native java.lang.reflect.TypeVariable<java.lang.reflect.Constructor<T>>[] getTypeParameters();
     public native java.lang.Class<?>[] getParameterTypes();
     public native int getParameterCount();
     public native java.lang.reflect.Type[] getGenericParameterTypes();

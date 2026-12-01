@@ -1,8 +1,8 @@
 package vm
 
 import (
-	"strings"
 	"fmt"
+	"strings"
 	"sync/atomic"
 
 	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
