@@ -245,6 +245,8 @@ func (t *Thread) initClass(c *Class) *Object {
 		if exc := hook(t, c); exc != nil {
 			return fail(exc)
 		}
+	} else if t.vm.base[c.Name] != nil && isEnum(c) {
+		t.initBaseEnum(c)
 	}
 	if m := c.methods["<clinit>()V"]; m != nil {
 		if _, exc := t.invoke(m, nil); exc != nil {

@@ -40,7 +40,7 @@ type VM struct {
 
 	runtime *Object // the java.lang.Runtime
 
-	boxOnce  sync.Once
+	boxOnce sync.Once
 
 	modOnce      sync.Once
 	modSlot      int
@@ -103,6 +103,7 @@ func New(cfg Config) (*VM, error) {
 		return nil, err
 	}
 	vm.stringClass.state = stateInitialized
+	vm.initString()
 	return vm, nil
 }
 

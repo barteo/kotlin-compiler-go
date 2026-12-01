@@ -39,6 +39,8 @@ public final class Arrays {
     public static native void sort(java.lang.Object[] p0, int p1, int p2);
     public static native <T> void sort(T[] p0, java.util.Comparator<? super T> p1);
     public static native <T> void sort(T[] p0, int p1, int p2, java.util.Comparator<? super T> p3);
+    public static native <T> void parallelPrefix(T[] p0, java.util.function.BinaryOperator<T> p1);
+    public static native <T> void parallelPrefix(T[] p0, int p1, int p2, java.util.function.BinaryOperator<T> p3);
     public static native int binarySearch(long[] p0, long p1);
     public static native int binarySearch(long[] p0, int p1, int p2, long p3);
     public static native int binarySearch(int[] p0, int p1);
@@ -137,6 +139,8 @@ public final class Arrays {
     public static native java.lang.String toString(double[] p0);
     public static native java.lang.String toString(java.lang.Object[] p0);
     public static native java.lang.String deepToString(java.lang.Object[] p0);
+    public static native <T> void setAll(T[] p0, java.util.function.IntFunction<? extends T> p1);
+    public static native <T> void parallelSetAll(T[] p0, java.util.function.IntFunction<? extends T> p1);
     public static native int compare(boolean[] p0, boolean[] p1);
     public static native int compare(boolean[] p0, int p1, int p2, boolean[] p3, int p4, int p5);
     public static native int compare(byte[] p0, byte[] p1);

@@ -367,10 +367,81 @@ func (c *Class) findVirtual(key string) *Method {
 			found = m
 		}
 	}
+	if found == nil || found.Access&cf.AccAbstract != 0 {
+		if m := c.bridgeTarget(key); m != nil {
+			found = m
+		}
+	}
 	if found != nil {
 		c.vcache.Store(key, found)
 	}
 	return found
+}
+
+// bridgeTarget stands in for the bridge methods javac would generate in
+// the runtime library's classes, whose declarations have none: a call of
+// key with no implementation runs the native method of the same name
+// whose parameters erase to the same kinds, preferring exact parameters
+// (a covariant return, as StringBuilder.append(CharSequence)Appendable)
+// and then the only loose match (a generic parameter, as
+// Integer.compareTo(Object)).
+func (c *Class) bridgeTarget(key string) *Method {
+	i := strings.IndexByte(key, '(')
+	name, desc := key[:i], key[i:]
+	params := desc[:strings.IndexByte(desc, ')')+1]
+	want := paramKinds(params)
+	for k := c; k != nil && !k.IsInterface(); k = k.Super {
+		var loose *Method
+		n := 0
+		for _, m := range k.methods {
+			if m.Name != name || m.Access&(cf.AccNative|cf.AccStatic|cf.AccAbstract) != cf.AccNative {
+				continue
+			}
+			if strings.HasPrefix(m.Desc, params) {
+				return m
+			}
+			if paramKinds(m.Desc[:strings.IndexByte(m.Desc, ')')+1]) == want && retKind(m.Desc) == retKind(desc) {
+				loose = m
+				n++
+			}
+		}
+		if n == 1 {
+			return loose
+		}
+	}
+	return nil
+}
+
+// paramKinds maps a parameter list to its kinds: primitives as
+// themselves, references as L.
+func paramKinds(params string) string {
+	var b strings.Builder
+	for i := 1; i < len(params) && params[i] != ')'; i++ {
+		switch params[i] {
+		case 'L':
+			i = strings.IndexByte(params[i:], ';') + i
+			b.WriteByte('L')
+		case '[':
+			for params[i] == '[' {
+				i++
+			}
+			if params[i] == 'L' {
+				i = strings.IndexByte(params[i:], ';') + i
+			}
+			b.WriteByte('L')
+		default:
+			b.WriteByte(params[i])
+		}
+	}
+	return b.String()
+}
+
+func retKind(desc string) byte {
+	r := desc[strings.IndexByte(desc, ')')+1]
+	if r == '[' {
+		return 'L'
+	}
+	return r
 }
 
 // Method returns the method of name and descriptor that a virtual call

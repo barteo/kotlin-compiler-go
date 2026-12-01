@@ -388,6 +388,11 @@ func throwableCtor(m *Method) Native {
 			// AssertionError(boolean) and such: the value's string.
 			th.message = t.vm.NewString(primString(a[1], ps[0][0]))
 		}
+		if m := o.class.findVirtual("fillInStackTrace()Ljava/lang/Throwable;"); m != nil && m.Access&cf.AccNative == 0 {
+			// A subclass overrides it, often to skip the trace.
+			_, exc := t.Invoke(m, Ref(o))
+			return void, exc
+		}
 		t.fillInStackTrace(o)
 		return void, nil
 	}

@@ -955,7 +955,6 @@ func init() {
 			return t.stringArray(parts), nil
 		}),
 	)
-	clinits["java/lang/String"] = func(t *Thread, c *Class) *Object { return nil }
 
 	// StringBuilder and StringBuffer.
 	for _, class := range []string{"java/lang/StringBuilder", "java/lang/StringBuffer"} {
@@ -1602,4 +1601,15 @@ func itox(i int32) string {
 		u >>= 4
 	}
 	return string(b)
+}
+
+// initString sets String's statics: the VM marks String initialized
+// when it starts.
+func (vm *VM) initString() {
+	setStatic(vm.stringClass, "CASE_INSENSITIVE_ORDER", Ref(vm.newComparator(func(t *Thread, x, y *Object) (int32, *Object) {
+		if x == nil || y == nil {
+			return 0, t.npe("")
+		}
+		return compareFold(chars(x), chars(y)), nil
+	})))
 }

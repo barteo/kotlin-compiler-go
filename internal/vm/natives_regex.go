@@ -455,24 +455,35 @@ func (t *Thread) split(so *Object, regex string, limit int) ([][]uint16, *Object
 			sep, fast = cs[0], true
 		}
 	}
-	var spans [][2]int // the matches, in chars
-	if fast {
-		for i, c := range s {
-			if c == sep {
-				spans = append(spans, [2]int{i, i + 1})
-			}
-		}
-	} else {
+	if !fast {
 		r, exc := t.regex(regex, 0)
 		if exc != nil {
 			return nil, exc
 		}
-		str := GoString(so)
-		idx := byteToCharIndex(str)
-		for _, m := range r.re.FindAllStringIndex(str, -1) {
-			spans = append(spans, [2]int{idx[m[0]], idx[m[1]]})
+		return t.splitRe(so, r, limit)
+	}
+	var spans [][2]int // the matches, in chars
+	for i, c := range s {
+		if c == sep {
+			spans = append(spans, [2]int{i, i + 1})
 		}
 	}
+	return splitSpans(s, spans, limit), nil
+}
+
+// splitRe is Pattern.split.
+func (t *Thread) splitRe(so *Object, r *jregex, limit int) ([][]uint16, *Object) {
+	str := GoString(so)
+	idx := byteToCharIndex(str)
+	var spans [][2]int
+	for _, m := range r.re.FindAllStringIndex(str, -1) {
+		spans = append(spans, [2]int{idx[m[0]], idx[m[1]]})
+	}
+	return splitSpans(chars(so), spans, limit), nil
+}
+
+// splitSpans splits s around the matches spans as String.split does.
+func splitSpans(s []uint16, spans [][2]int, limit int) [][]uint16 {
 	var parts [][]uint16
 	index := 0
 	limited := limit > 0
@@ -488,7 +499,7 @@ func (t *Thread) split(so *Object, regex string, limit int) ([][]uint16, *Object
 		}
 	}
 	if index == 0 && len(parts) == 0 {
-		return [][]uint16{s}, nil
+		return [][]uint16{s}
 	}
 	parts = append(parts, s[index:])
 	if limit == 0 {
@@ -496,7 +507,7 @@ func (t *Thread) split(so *Object, regex string, limit int) ([][]uint16, *Object
 			parts = parts[:len(parts)-1]
 		}
 	}
-	return parts, nil
+	return parts
 }
 
 // byteToCharIndex maps the byte offsets of a Go string to UTF-16 indices.

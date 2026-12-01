@@ -2,7 +2,7 @@
 
 package java.util;
 
-public class LinkedHashMap<K, V> extends java.util.HashMap<K, V> {
+public class LinkedHashMap<K, V> extends java.util.HashMap<K, V> implements java.util.Map<K, V> {
     public native V putFirst(K p0, V p1);
     public native V putLast(K p0, V p1);
     public LinkedHashMap(int p0, float p1) {}

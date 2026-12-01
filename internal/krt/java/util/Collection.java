@@ -9,6 +9,7 @@ public interface Collection<E> extends java.lang.Iterable<E> {
     java.util.Iterator<E> iterator();
     java.lang.Object[] toArray();
     <T> T[] toArray(T[] p0);
+    default <T> T[] toArray(java.util.function.IntFunction<T[]> p0) {}
     boolean add(E p0);
     boolean remove(java.lang.Object p0);
     boolean containsAll(java.util.Collection<?> p0);

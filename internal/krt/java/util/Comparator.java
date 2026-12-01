@@ -9,10 +9,16 @@ public interface Comparator<T> {
     default java.util.Comparator<T> thenComparing(java.util.Comparator<? super T> p0) {}
     default <U> java.util.Comparator<T> thenComparing(java.util.function.Function<? super T, ? extends U> p0, java.util.Comparator<? super U> p1) {}
     default <U extends java.lang.Comparable<? super U>> java.util.Comparator<T> thenComparing(java.util.function.Function<? super T, ? extends U> p0) {}
+    default java.util.Comparator<T> thenComparingInt(java.util.function.ToIntFunction<? super T> p0) {}
+    default java.util.Comparator<T> thenComparingLong(java.util.function.ToLongFunction<? super T> p0) {}
+    default java.util.Comparator<T> thenComparingDouble(java.util.function.ToDoubleFunction<? super T> p0) {}
     static <T extends java.lang.Comparable<? super T>> java.util.Comparator<T> reverseOrder() {}
     static <T extends java.lang.Comparable<? super T>> java.util.Comparator<T> naturalOrder() {}
     static <T> java.util.Comparator<T> nullsFirst(java.util.Comparator<? super T> p0) {}
     static <T> java.util.Comparator<T> nullsLast(java.util.Comparator<? super T> p0) {}
     static <T, U> java.util.Comparator<T> comparing(java.util.function.Function<? super T, ? extends U> p0, java.util.Comparator<? super U> p1) {}
     static <T, U extends java.lang.Comparable<? super U>> java.util.Comparator<T> comparing(java.util.function.Function<? super T, ? extends U> p0) {}
+    static <T> java.util.Comparator<T> comparingInt(java.util.function.ToIntFunction<? super T> p0) {}
+    static <T> java.util.Comparator<T> comparingLong(java.util.function.ToLongFunction<? super T> p0) {}
+    static <T> java.util.Comparator<T> comparingDouble(java.util.function.ToDoubleFunction<? super T> p0) {}
 }

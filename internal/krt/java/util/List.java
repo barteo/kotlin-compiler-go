@@ -2,7 +2,7 @@
 
 package java.util;
 
-public interface List<E> {
+public interface List<E> extends java.util.Collection<E> {
     int size();
     boolean isEmpty();
     boolean contains(java.lang.Object p0);

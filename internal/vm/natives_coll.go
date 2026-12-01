@@ -369,7 +369,9 @@ func init() {
 		return Bool(r), exc
 	}))
 	reg("java/util/Iterator",
-		"remove()V", nat(func(t *Thread, a []Value) (Value, *Object) { return void, t.throwNew("java/lang/UnsupportedOperationException", "remove") }),
+		"remove()V", nat(func(t *Thread, a []Value) (Value, *Object) {
+			return void, t.throwNew("java/lang/UnsupportedOperationException", "remove")
+		}),
 		"forEachRemaining(Ljava/util/function/Consumer;)V", nat(func(t *Thread, a []Value) (Value, *Object) {
 			for {
 				has, exc := t.vcall(a[0].R, "hasNext", "()Z")
@@ -797,7 +799,7 @@ func init() {
 	// ArrayList.
 	al := func(a []Value) *arrayList { return a[0].R.native.(*arrayList) }
 	alInit := func(t *Thread, a []Value, xs []*Object) { a[0].R.native = &arrayList{a: xs} }
-	reg("java/util/ArrayList",
+	alNatives := []any{
 		"<init>()V", nat(func(t *Thread, a []Value) (Value, *Object) { alInit(t, a, nil); return void, nil }),
 		"<init>(I)V", nat(func(t *Thread, a []Value) (Value, *Object) {
 			n := a[1].I()
@@ -807,7 +809,7 @@ func init() {
 			alInit(t, a, make([]*Object, 0, n))
 			return void, nil
 		}),
-		"<init>("+coll+")V", nat(func(t *Thread, a []Value) (Value, *Object) {
+		"<init>(" + coll + ")V", nat(func(t *Thread, a []Value) (Value, *Object) {
 			xs, exc := t.elems(a[1].R)
 			if exc != nil {
 				return void, exc
@@ -817,28 +819,28 @@ func init() {
 		}),
 		"size()I", nat(func(t *Thread, a []Value) (Value, *Object) { return Int(int32(len(al(a).a))), nil }),
 		"isEmpty()Z", nat(func(t *Thread, a []Value) (Value, *Object) { return Bool(len(al(a).a) == 0), nil }),
-		"get(I)"+obj, nat(func(t *Thread, a []Value) (Value, *Object) {
+		"get(I)" + obj, nat(func(t *Thread, a []Value) (Value, *Object) {
 			l, i := al(a), int(a[1].I())
 			if i < 0 || i >= len(l.a) {
 				return void, t.ioobe(i, len(l.a))
 			}
 			return Ref(l.a[i]), nil
 		}),
-		"getFirst()"+obj, nat(func(t *Thread, a []Value) (Value, *Object) {
+		"getFirst()" + obj, nat(func(t *Thread, a []Value) (Value, *Object) {
 			l := al(a)
 			if len(l.a) == 0 {
 				return void, t.nsee("")
 			}
 			return Ref(l.a[0]), nil
 		}),
-		"getLast()"+obj, nat(func(t *Thread, a []Value) (Value, *Object) {
+		"getLast()" + obj, nat(func(t *Thread, a []Value) (Value, *Object) {
 			l := al(a)
 			if len(l.a) == 0 {
 				return void, t.nsee("")
 			}
 			return Ref(l.a[len(l.a)-1]), nil
 		}),
-		"set(I"+obj+")"+obj, nat(func(t *Thread, a []Value) (Value, *Object) {
+		"set(I" + obj + ")" + obj, nat(func(t *Thread, a []Value) (Value, *Object) {
 			l, i := al(a), int(a[1].I())
 			if i < 0 || i >= len(l.a) {
 				return void, t.ioobe(i, len(l.a))
@@ -847,19 +849,19 @@ func init() {
 			l.a[i] = a[2].R
 			return Ref(old), nil
 		}),
-		"add("+obj+")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
+		"add(" + obj + ")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
 			l := al(a)
 			t.bumpMod(a[0].R)
 			l.a = append(l.a, a[1].R)
 			return Bool(true), nil
 		}),
-		"addLast("+obj+")V", nat(func(t *Thread, a []Value) (Value, *Object) {
+		"addLast(" + obj + ")V", nat(func(t *Thread, a []Value) (Value, *Object) {
 			l := al(a)
 			t.bumpMod(a[0].R)
 			l.a = append(l.a, a[1].R)
 			return void, nil
 		}),
-		"add(I"+obj+")V", nat(func(t *Thread, a []Value) (Value, *Object) {
+		"add(I" + obj + ")V", nat(func(t *Thread, a []Value) (Value, *Object) {
 			l, i := al(a), int(a[1].I())
 			if i < 0 || i > len(l.a) {
 				return void, t.ioobe(i, len(l.a))
@@ -868,13 +870,13 @@ func init() {
 			l.a = slices.Insert(l.a, i, a[2].R)
 			return void, nil
 		}),
-		"addFirst("+obj+")V", nat(func(t *Thread, a []Value) (Value, *Object) {
+		"addFirst(" + obj + ")V", nat(func(t *Thread, a []Value) (Value, *Object) {
 			l := al(a)
 			t.bumpMod(a[0].R)
 			l.a = slices.Insert(l.a, 0, a[1].R)
 			return void, nil
 		}),
-		"remove(I)"+obj, nat(func(t *Thread, a []Value) (Value, *Object) {
+		"remove(I)" + obj, nat(func(t *Thread, a []Value) (Value, *Object) {
 			l, i := al(a), int(a[1].I())
 			if i < 0 || i >= len(l.a) {
 				return void, t.ioobe(i, len(l.a))
@@ -884,7 +886,7 @@ func init() {
 			l.a = slices.Delete(l.a, i, i+1)
 			return Ref(old), nil
 		}),
-		"removeFirst()"+obj, nat(func(t *Thread, a []Value) (Value, *Object) {
+		"removeFirst()" + obj, nat(func(t *Thread, a []Value) (Value, *Object) {
 			l := al(a)
 			if len(l.a) == 0 {
 				return void, t.nsee("")
@@ -894,7 +896,7 @@ func init() {
 			l.a = slices.Delete(l.a, 0, 1)
 			return Ref(old), nil
 		}),
-		"removeLast()"+obj, nat(func(t *Thread, a []Value) (Value, *Object) {
+		"removeLast()" + obj, nat(func(t *Thread, a []Value) (Value, *Object) {
 			l := al(a)
 			if len(l.a) == 0 {
 				return void, t.nsee("")
@@ -904,7 +906,7 @@ func init() {
 			l.a = l.a[:len(l.a)-1]
 			return Ref(old), nil
 		}),
-		"remove("+obj+")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
+		"remove(" + obj + ")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
 			l := al(a)
 			i, exc := t.indexIn(l.a, a[1].R)
 			if exc != nil || i < 0 {
@@ -933,7 +935,7 @@ func init() {
 			l.a = l.a[:0]
 			return void, nil
 		}),
-		"addAll("+coll+")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
+		"addAll(" + coll + ")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
 			xs, exc := t.elems(a[1].R)
 			if exc != nil {
 				return void, exc
@@ -943,7 +945,7 @@ func init() {
 			l.a = append(l.a, slices.Clone(xs)...)
 			return Bool(len(xs) > 0), nil
 		}),
-		"addAll(I"+coll+")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
+		"addAll(I" + coll + ")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
 			l, i := al(a), int(a[1].I())
 			if i < 0 || i > len(l.a) {
 				return void, t.ioobe(i, len(l.a))
@@ -956,15 +958,15 @@ func init() {
 			l.a = slices.Insert(l.a, i, slices.Clone(xs)...)
 			return Bool(len(xs) > 0), nil
 		}),
-		"contains("+obj+")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
+		"contains(" + obj + ")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
 			i, exc := t.indexIn(al(a).a, a[1].R)
 			return Bool(i >= 0), exc
 		}),
-		"indexOf("+obj+")I", nat(func(t *Thread, a []Value) (Value, *Object) {
+		"indexOf(" + obj + ")I", nat(func(t *Thread, a []Value) (Value, *Object) {
 			i, exc := t.indexIn(al(a).a, a[1].R)
 			return Int(int32(i)), exc
 		}),
-		"lastIndexOf("+obj+")I", nat(func(t *Thread, a []Value) (Value, *Object) {
+		"lastIndexOf(" + obj + ")I", nat(func(t *Thread, a []Value) (Value, *Object) {
 			xs := al(a).a
 			for i := len(xs) - 1; i >= 0; i-- {
 				eq, exc := t.equals(a[1].R, xs[i])
@@ -977,8 +979,8 @@ func init() {
 			}
 			return Int(-1), nil
 		}),
-		"toArray()"+objs, nat(func(t *Thread, a []Value) (Value, *Object) { return t.objectArray(al(a).a), nil }),
-		"toArray("+objs+")"+objs, nat(func(t *Thread, a []Value) (Value, *Object) { return t.toArrayInto(al(a).a, a[1].R) }),
+		"toArray()" + objs, nat(func(t *Thread, a []Value) (Value, *Object) { return t.objectArray(al(a).a), nil }),
+		"toArray(" + objs + ")" + objs, nat(func(t *Thread, a []Value) (Value, *Object) { return t.toArrayInto(al(a).a, a[1].R) }),
 		"iterator()Ljava/util/Iterator;", nat(func(t *Thread, a []Value) (Value, *Object) {
 			return Ref(t.vm.newGo("java/util/ArrayList$Itr", &listItr{list: a[0].R, lastRet: -1, mod: t.modCount(a[0].R)})), nil
 		}),
@@ -995,7 +997,7 @@ func init() {
 		"subList(II)Ljava/util/List;", nat(func(t *Thread, a []Value) (Value, *Object) {
 			return t.subList(a[0].R, int(a[1].I()), int(a[2].I()))
 		}),
-		"equals("+obj+")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
+		"equals(" + obj + ")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
 			eq, exc := t.listEquals(a[0].R, a[1].R)
 			return Bool(eq), exc
 		}),
@@ -1003,7 +1005,7 @@ func init() {
 			h, exc := t.listHash(al(a).a)
 			return Int(h), exc
 		}),
-		"clone()"+obj, nat(func(t *Thread, a []Value) (Value, *Object) {
+		"clone()" + obj, nat(func(t *Thread, a []Value) (Value, *Object) {
 			o := cloneObject(a[0].R)
 			if s := t.vm.modCountSlot(o.class); s >= 0 {
 				o.fields[s] = Int(0)
@@ -1062,10 +1064,10 @@ func init() {
 			t.bumpMod(a[0].R)
 			return Bool(true), nil
 		}),
-		"removeAll("+coll+")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
+		"removeAll(" + coll + ")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
 			return t.batchRemove(a[0].R, a[1].R, false)
 		}),
-		"retainAll("+coll+")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
+		"retainAll(" + coll + ")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
 			return t.batchRemove(a[0].R, a[1].R, true)
 		}),
 		"replaceAll(Ljava/util/function/UnaryOperator;)V", nat(func(t *Thread, a []Value) (Value, *Object) {
@@ -1095,7 +1097,10 @@ func init() {
 			t.bumpMod(a[0].R)
 			return void, nil
 		}),
-	)
+	}
+	reg("java/util/ArrayList", alNatives...)
+	reg("java/util/LinkedList", alNatives...)
+	reg("java/util/ArrayDeque", alNatives...)
 	// ArrayList's iterator, by its payload.
 	defGoClass("java/util/ArrayList$Itr", "", []string{"java/util/Iterator"},
 		"hasNext()Z", nat(func(t *Thread, a []Value) (Value, *Object) {
@@ -1460,14 +1465,6 @@ func init() {
 		}),
 		"binarySearch(Ljava/util/List;"+obj+"Ljava/util/Comparator;)I", nat(func(t *Thread, a []Value) (Value, *Object) {
 			return t.listBinarySearch(a[0].R, a[1].R, a[2].R)
-		}),
-		"reverseOrder()Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) {
-			natural := t.comparator(nil)
-			return Ref(t.goComparator(func(x, y *Object) (int32, *Object) { return natural(y, x) })), nil
-		}),
-		"reverseOrder(Ljava/util/Comparator;)Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) {
-			c := t.comparator(a[0].R)
-			return Ref(t.goComparator(func(x, y *Object) (int32, *Object) { return c(y, x) })), nil
 		}),
 		"emptyIterator()Ljava/util/Iterator;", nat(func(t *Thread, a []Value) (Value, *Object) {
 			return t.vcall(t.newFixedList(nil, true), "iterator", "()Ljava/util/Iterator;")

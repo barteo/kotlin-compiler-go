@@ -2,7 +2,7 @@
 
 package java.util;
 
-public class LinkedHashSet<E> extends java.util.HashSet<E> implements java.lang.Cloneable, java.io.Serializable {
+public class LinkedHashSet<E> extends java.util.HashSet<E> implements java.util.Collection<E>, java.util.Set<E>, java.lang.Cloneable, java.io.Serializable {
     public LinkedHashSet(int p0, float p1) {}
     public LinkedHashSet(int p0) {}
     public LinkedHashSet() {}

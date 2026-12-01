@@ -47,4 +47,9 @@ public class Thread implements java.lang.Runnable {
     public static native java.util.Map<java.lang.Thread, java.lang.StackTraceElement[]> getAllStackTraces();
     public native long getId();
     public final native long threadId();
+    public native java.lang.Thread.State getState();
+
+    public static enum State {
+        NEW, RUNNABLE, BLOCKED, WAITING, TIMED_WAITING, TERMINATED;
+    }
 }

@@ -13,6 +13,7 @@ type throwable struct {
 	trace      []traceElem
 	stackTrace *Object // a StackTraceElement[] setStackTrace gave
 	suppressed []*Object
+	extra      any // a subclass's state, such as PatternSyntaxException's
 }
 
 type traceElem struct {

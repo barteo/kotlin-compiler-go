@@ -558,9 +558,21 @@ func (t *Thread) mapHash(ks, vs []*Object) (int32, *Object) {
 	return h, nil
 }
 
-// goComparator returns a Comparator implemented by a Go function.
-func (t *Thread) goComparator(f func(x, y *Object) (int32, *Object)) *Object {
-	return t.vm.newGo("java/util/Comparators$GoComparator", f)
+// cmpFunc is the payload of a Comparator implemented in Go.
+type cmpFunc func(t *Thread, x, y *Object) (int32, *Object)
+
+// newComparator returns a Comparator implemented by a Go function.
+func (vm *VM) newComparator(f cmpFunc) *Object {
+	return vm.newGo("java/util/Comparators$GoComparator", f)
+}
+
+// goCmp returns a Go comparator's function.
+func goCmp(c *Object) (cmpFunc, bool) {
+	if c == nil {
+		return nil, false
+	}
+	f, ok := c.native.(cmpFunc)
+	return f, ok
 }
 
 func init() {
@@ -896,7 +908,9 @@ func init() {
 			}),
 			"<init>(I)V", nat(func(t *Thread, a []Value) (Value, *Object) { return void, init(t, a, int(a[1].I()), 0.75, false) }),
 			"<init>(IF)V", nat(func(t *Thread, a []Value) (Value, *Object) { return void, init(t, a, int(a[1].I()), a[2].F(), false) }),
-			"<init>(IFZ)V", nat(func(t *Thread, a []Value) (Value, *Object) { return void, init(t, a, int(a[1].I()), a[2].F(), a[3].Z()) }),
+			"<init>(IFZ)V", nat(func(t *Thread, a []Value) (Value, *Object) {
+				return void, init(t, a, int(a[1].I()), a[2].F(), a[3].Z())
+			}),
 			"<init>("+mp+")V", nat(func(t *Thread, a []Value) (Value, *Object) {
 				ks, vs, exc := t.mapEntries(a[1].R)
 				if exc != nil {
@@ -1712,19 +1726,27 @@ func init() {
 		"replaceAll("+bif+")V", ro, "remove("+obj+obj+")Z", ro, "replace("+obj+obj+")"+obj, ro, "replace("+obj+obj+obj+")Z", ro,
 	)
 
-	// Comparators.
-	cmpf := func(a []Value) func(x, y *Object) (int32, *Object) {
-		return a[0].R.native.(func(x, y *Object) (int32, *Object))
-	}
+	// Comparators. A Go comparator's function takes the calling thread:
+	// a comparator may be shared by threads.
 	defGoClass("java/util/Comparators$GoComparator", "", []string{"java/util/Comparator", "java/io/Serializable"},
 		"compare("+obj+obj+")I", nat(func(t *Thread, a []Value) (Value, *Object) {
-			r, exc := cmpf(a)(a[1].R, a[2].R)
+			r, exc := a[0].R.native.(cmpFunc)(t, a[1].R, a[2].R)
 			return Int(r), exc
 		}),
 	)
-	keyCmp := func(t *Thread, key, c *Object) func(x, y *Object) (int32, *Object) {
-		compare := t.comparator(c)
-		return func(x, y *Object) (int32, *Object) {
+	// by compares with Comparator c, natural order if nil.
+	by := func(c *Object) cmpFunc {
+		if f, ok := goCmp(c); ok {
+			return f
+		}
+		return func(t *Thread, x, y *Object) (int32, *Object) { return t.comparator(c)(x, y) }
+	}
+	rev := func(f cmpFunc) cmpFunc {
+		return func(t *Thread, x, y *Object) (int32, *Object) { return f(t, y, x) }
+	}
+	keyCmp := func(key, c *Object) cmpFunc {
+		compare := by(c)
+		return func(t *Thread, x, y *Object) (int32, *Object) {
 			kx, exc := t.apply(key, x)
 			if exc != nil {
 				return 0, exc
@@ -1733,24 +1755,21 @@ func init() {
 			if exc != nil {
 				return 0, exc
 			}
-			return compare(kx, ky)
+			return compare(t, kx, ky)
 		}
 	}
-	then := func(first, second func(x, y *Object) (int32, *Object)) func(x, y *Object) (int32, *Object) {
-		return func(x, y *Object) (int32, *Object) {
-			r, exc := first(x, y)
+	then := func(first, second cmpFunc) cmpFunc {
+		return func(t *Thread, x, y *Object) (int32, *Object) {
+			r, exc := first(t, x, y)
 			if exc != nil || r != 0 {
 				return r, exc
 			}
-			return second(x, y)
+			return second(t, x, y)
 		}
 	}
-	nulls := func(t *Thread, c *Object, first bool) func(x, y *Object) (int32, *Object) {
-		var compare func(x, y *Object) (int32, *Object)
-		if c != nil {
-			compare = t.comparator(c)
-		}
-		return func(x, y *Object) (int32, *Object) {
+	nulls := func(c *Object, first bool) cmpFunc {
+		compare := by(c)
+		return func(t *Thread, x, y *Object) (int32, *Object) {
 			switch {
 			case x == nil && y == nil:
 				return 0, nil
@@ -1764,58 +1783,98 @@ func init() {
 					return 1, nil
 				}
 				return -1, nil
-			case compare == nil:
+			case c == nil:
 				return 0, nil
 			}
-			return compare(x, y)
+			return compare(t, x, y)
 		}
 	}
+	keyed := func(prim byte, name, desc string) func(key *Object) cmpFunc {
+		return func(key *Object) cmpFunc {
+			return func(t *Thread, x, y *Object) (int32, *Object) {
+				kx, exc := t.vcall(key, name, desc, Ref(x))
+				if exc != nil {
+					return 0, exc
+				}
+				ky, exc := t.vcall(key, name, desc, Ref(y))
+				if exc != nil {
+					return 0, exc
+				}
+				switch prim {
+				case 'J':
+					return cmp3(kx.J() < ky.J(), kx.J() > ky.J()), nil
+				case 'D':
+					return int32(javaCmp(kx.D(), ky.D())), nil
+				}
+				return cmp3(kx.I() < ky.I(), kx.I() > ky.I()), nil
+			}
+		}
+	}
+	comparingInt := keyed('I', "applyAsInt", "("+obj+")I")
+	comparingLong := keyed('J', "applyAsLong", "("+obj+")J")
+	comparingDouble := keyed('D', "applyAsDouble", "("+obj+")D")
+	mk := func(t *Thread, f cmpFunc) (Value, *Object) { return Ref(t.vm.newComparator(f)), nil }
 	reg("java/util/Comparator",
-		"reversed()Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) {
-			c := t.comparator(a[0].R)
-			return Ref(t.goComparator(func(x, y *Object) (int32, *Object) { return c(y, x) })), nil
-		}),
+		"reversed()Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) { return mk(t, rev(by(a[0].R))) }),
 		"thenComparing(Ljava/util/Comparator;)Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) {
 			if a[1].R == nil {
 				return void, t.npe("")
 			}
-			return Ref(t.goComparator(then(t.comparator(a[0].R), t.comparator(a[1].R)))), nil
+			return mk(t, then(by(a[0].R), by(a[1].R)))
 		}),
 		"thenComparing(Ljava/util/function/Function;)Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) {
-			return Ref(t.goComparator(then(t.comparator(a[0].R), keyCmp(t, a[1].R, nil)))), nil
+			return mk(t, then(by(a[0].R), keyCmp(a[1].R, nil)))
 		}),
 		"thenComparing(Ljava/util/function/Function;Ljava/util/Comparator;)Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) {
-			return Ref(t.goComparator(then(t.comparator(a[0].R), keyCmp(t, a[1].R, a[2].R)))), nil
+			return mk(t, then(by(a[0].R), keyCmp(a[1].R, a[2].R)))
 		}),
-		"naturalOrder()Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) {
-			return Ref(t.goComparator(t.comparator(nil))), nil
+		"thenComparingInt(Ljava/util/function/ToIntFunction;)Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) {
+			return mk(t, then(by(a[0].R), comparingInt(a[1].R)))
 		}),
-		"reverseOrder()Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) {
-			c := t.comparator(nil)
-			return Ref(t.goComparator(func(x, y *Object) (int32, *Object) { return c(y, x) })), nil
+		"thenComparingLong(Ljava/util/function/ToLongFunction;)Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) {
+			return mk(t, then(by(a[0].R), comparingLong(a[1].R)))
 		}),
+		"thenComparingDouble(Ljava/util/function/ToDoubleFunction;)Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) {
+			return mk(t, then(by(a[0].R), comparingDouble(a[1].R)))
+		}),
+		"naturalOrder()Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) { return mk(t, by(nil)) }),
+		"reverseOrder()Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) { return mk(t, rev(by(nil))) }),
 		"comparing(Ljava/util/function/Function;)Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) {
 			if a[0].R == nil {
 				return void, t.npe("")
 			}
-			return Ref(t.goComparator(keyCmp(t, a[0].R, nil))), nil
+			return mk(t, keyCmp(a[0].R, nil))
 		}),
 		"comparing(Ljava/util/function/Function;Ljava/util/Comparator;)Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) {
 			if a[0].R == nil || a[1].R == nil {
 				return void, t.npe("")
 			}
-			return Ref(t.goComparator(keyCmp(t, a[0].R, a[1].R))), nil
+			return mk(t, keyCmp(a[0].R, a[1].R))
 		}),
-		"nullsFirst(Ljava/util/Comparator;)Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) {
-			return Ref(t.goComparator(nulls(t, a[0].R, true))), nil
+		"comparingInt(Ljava/util/function/ToIntFunction;)Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) {
+			return mk(t, comparingInt(a[0].R))
 		}),
-		"nullsLast(Ljava/util/Comparator;)Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) {
-			return Ref(t.goComparator(nulls(t, a[0].R, false))), nil
+		"comparingLong(Ljava/util/function/ToLongFunction;)Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) {
+			return mk(t, comparingLong(a[0].R))
+		}),
+		"comparingDouble(Ljava/util/function/ToDoubleFunction;)Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) {
+			return mk(t, comparingDouble(a[0].R))
+		}),
+		"nullsFirst(Ljava/util/Comparator;)Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) { return mk(t, nulls(a[0].R, true)) }),
+		"nullsLast(Ljava/util/Comparator;)Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) { return mk(t, nulls(a[0].R, false)) }),
+	)
+	reg("java/util/Collections",
+		"reverseOrder()Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) { return mk(t, rev(by(nil))) }),
+		"reverseOrder(Ljava/util/Comparator;)Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) {
+			if a[0].R == nil {
+				return mk(t, rev(by(nil)))
+			}
+			return mk(t, rev(by(a[0].R)))
 		}),
 	)
-	byEntry := func(t *Thread, c *Object, key bool) func(x, y *Object) (int32, *Object) {
-		compare := t.comparator(c)
-		return func(x, y *Object) (int32, *Object) {
+	byEntry := func(c *Object, key bool) cmpFunc {
+		compare := by(c)
+		return func(t *Thread, x, y *Object) (int32, *Object) {
 			kx, vx, exc := t.entryKV(x)
 			if exc != nil {
 				return 0, exc
@@ -1825,19 +1884,19 @@ func init() {
 				return 0, exc
 			}
 			if key {
-				return compare(kx, ky)
+				return compare(t, kx, ky)
 			}
-			return compare(vx, vy)
+			return compare(t, vx, vy)
 		}
 	}
 	reg("java/util/Map$Entry",
-		"comparingByKey()Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) { return Ref(t.goComparator(byEntry(t, nil, true))), nil }),
-		"comparingByValue()Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) { return Ref(t.goComparator(byEntry(t, nil, false))), nil }),
+		"comparingByKey()Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) { return mk(t, byEntry(nil, true)) }),
+		"comparingByValue()Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) { return mk(t, byEntry(nil, false)) }),
 		"comparingByKey(Ljava/util/Comparator;)Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) {
-			return Ref(t.goComparator(byEntry(t, a[0].R, true))), nil
+			return mk(t, byEntry(a[0].R, true))
 		}),
 		"comparingByValue(Ljava/util/Comparator;)Ljava/util/Comparator;", nat(func(t *Thread, a []Value) (Value, *Object) {
-			return Ref(t.goComparator(byEntry(t, a[0].R, false))), nil
+			return mk(t, byEntry(a[0].R, false))
 		}),
 		"copyOf(Ljava/util/Map$Entry;)Ljava/util/Map$Entry;", nat(func(t *Thread, a []Value) (Value, *Object) {
 			k, v, exc := t.entryKV(a[0].R)

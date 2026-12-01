@@ -48,4 +48,5 @@ public final class Float extends java.lang.Number implements java.lang.Comparabl
     public static native float sum(float p0, float p1);
     public static native float max(float p0, float p1);
     public static native float min(float p0, float p1);
+    public native java.util.Optional<java.lang.Float> describeConstable();
 }

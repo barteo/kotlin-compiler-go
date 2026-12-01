@@ -18,6 +18,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -157,9 +158,11 @@ func (g *gen) class(b *strings.Builder, name, simple, indent string) {
 		if ok && info.Super != "java/lang/Object" && !isEnum {
 			supers = append(supers, sup)
 		}
-		for !s.done() {
+		for n := 0; !s.done(); n++ {
 			if t, ok := s.fieldType(); ok {
 				ifaces = append(ifaces, t)
+			} else if n < len(info.Interfaces) {
+				ifaces = append(ifaces, g.knownSupers(info.Interfaces[n], typeArgs(t))...)
 			}
 		}
 	} else {
@@ -169,9 +172,12 @@ func (g *gen) class(b *strings.Builder, name, simple, indent string) {
 		for _, i := range info.Interfaces {
 			if g.known[i] {
 				ifaces = append(ifaces, javaName(i))
+			} else {
+				ifaces = append(ifaces, g.knownSupers(i, nil)...)
 			}
 		}
 	}
+	ifaces = slices.Compact(ifaces)
 	if kind == "@interface" {
 		ifaces = nil
 	}
@@ -487,6 +493,90 @@ func descParams(desc string) []string {
 		i = j + 1
 	}
 	return ps
+}
+
+// knownSupers returns the superinterfaces of interface name, which the
+// list doesn't have, that it does have, with name's type arguments args
+// substituted for its type parameters: List extends Collection through
+// SequencedCollection.
+func (g *gen) knownSupers(name string, args []string) []string {
+	info := g.infos[name]
+	if info == nil {
+		var err error
+		if info, err = g.cp.Load(name); err != nil || info == nil {
+			return nil
+		}
+	}
+	var out []string
+	if info.Sig == "" {
+		for _, i := range info.Interfaces {
+			if g.known[i] {
+				out = append(out, javaName(i))
+			} else {
+				out = append(out, g.knownSupers(i, nil)...)
+			}
+		}
+		return out
+	}
+	s := &sigReader{s: info.Sig, g: g}
+	var params []string
+	for _, p := range typeArgs("x" + s.typeParams()) {
+		params = append(params, strings.Fields(p)[0])
+	}
+	subst := func(t string) string {
+		if len(args) != len(params) {
+			return t
+		}
+		for i, p := range params {
+			t = regexp.MustCompile(`\b`+regexp.QuoteMeta(p)+`\b`).ReplaceAllString(t, "\x00"+strconv.Itoa(i)+"\x00")
+		}
+		for i := range params {
+			t = strings.ReplaceAll(t, "\x00"+strconv.Itoa(i)+"\x00", args[i])
+		}
+		return t
+	}
+	s.fieldType() // the superclass
+	for n := 0; !s.done(); n++ {
+		t, ok := s.fieldType()
+		if ok {
+			out = append(out, subst(t))
+		} else if n < len(info.Interfaces) {
+			var sub []string
+			for _, a := range typeArgs(t) {
+				sub = append(sub, subst(a))
+			}
+			out = append(out, g.knownSupers(info.Interfaces[n], sub)...)
+		}
+	}
+	return out
+}
+
+// typeArgs splits the type arguments of a type in Java syntax.
+func typeArgs(t string) []string {
+	i := strings.IndexByte(t, '<')
+	if i < 0 {
+		return nil
+	}
+	var out []string
+	depth, start := 0, i+1
+	for j := i; j < len(t); j++ {
+		switch t[j] {
+		case '<':
+			depth++
+		case '>':
+			depth--
+			if depth == 0 {
+				out = append(out, strings.TrimSpace(t[start:j]))
+				return out
+			}
+		case ',':
+			if depth == 1 {
+				out = append(out, strings.TrimSpace(t[start:j]))
+				start = j + 1
+			}
+		}
+	}
+	return out
 }
 
 // sigReader reads a generic signature, writing its types in Java syntax.
