@@ -7,6 +7,7 @@ package javasrc
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -86,6 +87,8 @@ type Class struct {
 type TypeParam struct {
 	Name   string
 	Bounds []*Type
+	// Annotations are the type parameter's own: <@NotNull T>.
+	Annotations []*Annotation
 }
 
 // Type is a type as written. A primitive type or void has Prim set; a
@@ -98,6 +101,39 @@ type Type struct {
 	// primitive, before it or its last segment: @NotNull Object or
 	// java.lang.@NotNull Object, not those of its array dimensions.
 	Annotations []*Annotation
+	// DimAnnotations are the type annotations of its array dimensions,
+	// outermost first, as String @A [] @B [] is a String @B [] array of
+	// @A: nil if none has any, else one per dimension.
+	DimAnnotations [][]*Annotation
+}
+
+// dimAnnotations returns the annotations of t's array dimension i, the
+// outermost first.
+func (t *Type) dimAnnotations(i int) []*Annotation {
+	if i < len(t.DimAnnotations) {
+		return t.DimAnnotations[i]
+	}
+	return nil
+}
+
+// addDims adds n array dimensions to t, with annotations as (nil, or one
+// per dimension) outside those it has, as the dimensions after a
+// declaration's name are: String @A [] f @B [] is a String @B [] @A [].
+func (t *Type) addDims(n int, as [][]*Annotation) {
+	if n == 0 {
+		return
+	}
+	if as != nil || t.DimAnnotations != nil {
+		if as == nil {
+			as = make([][]*Annotation, n)
+		}
+		inner := t.DimAnnotations
+		if inner == nil {
+			inner = make([][]*Annotation, t.Dims)
+		}
+		t.DimAnnotations = append(slices.Clip(as), inner...)
+	}
+	t.Dims += n
 }
 
 // Seg is a segment of a class type's name: Map or Entry<K, V> of
@@ -111,6 +147,8 @@ type Seg struct {
 type TypeArg struct {
 	Wild byte // 0 for T, '*' for ?, '+' for ? extends T, '-' for ? super T
 	Type *Type
+	// Annotations are a wildcard's own: @A ? extends T.
+	Annotations []*Annotation
 }
 
 // Field is a field, or one of the variables of a field declaration.
@@ -413,7 +451,7 @@ func (p *parser) typeDecl(mods Modifiers, outer *Class) *Class {
 			p.modifiers()
 			t := p.typ()
 			if p.accept("...") {
-				t.Dims++
+				t.addDims(1, nil)
 			}
 			c.Components = append(c.Components, &Param{Type: t, Name: p.ident()})
 			if !p.accept(",") {
@@ -458,8 +496,8 @@ func (p *parser) typeParams() []*TypeParam {
 	}
 	var tps []*TypeParam
 	for {
-		p.modifiers()
-		tp := &TypeParam{Name: p.ident()}
+		as := p.modifiers().Annotations
+		tp := &TypeParam{Name: p.ident(), Annotations: as}
 		if p.isWord("extends") {
 			p.next()
 			tp.Bounds = append(tp.Bounds, p.typ())
@@ -503,23 +541,31 @@ func (p *parser) typ() *Type {
 			p.next()
 		}
 	}
-	t.Dims = p.dims()
+	t.addDims(p.dims())
 	return t
 }
 
-// dims parses [] pairs, maybe annotated.
-func (p *parser) dims() int {
+// dims parses [] pairs, maybe annotated, and returns their number and
+// their annotations, nil if none has any, else one per pair.
+func (p *parser) dims() (int, [][]*Annotation) {
 	n := 0
+	var as [][]*Annotation
 	for {
 		save := p.pos
-		p.modifiers()
+		a := p.modifiers().Annotations
 		if p.is("[") && p.peek(1).text == "]" {
 			p.pos += 2
 			n++
+			if a != nil && as == nil {
+				as = make([][]*Annotation, n-1, n)
+			}
+			if as != nil {
+				as = append(as, a)
+			}
 			continue
 		}
 		p.pos = save
-		return n
+		return n, as
 	}
 }
 
@@ -530,9 +576,10 @@ func (p *parser) typeArgs() []*TypeArg {
 		return args // the diamond, in an initializer only
 	}
 	for {
-		p.modifiers()
+		mods := p.modifiers().Annotations
 		a := &TypeArg{}
 		if p.accept("?") {
+			a.Annotations = mods
 			a.Wild = '*'
 			if p.isWord("extends") {
 				p.next()
@@ -543,6 +590,9 @@ func (p *parser) typeArgs() []*TypeArg {
 			}
 		} else {
 			a.Type = p.typ()
+			if mods != nil {
+				a.Type.Annotations = append(mods, a.Type.Annotations...)
+			}
 		}
 		args = append(args, a)
 		if !p.accept(",") {
@@ -675,13 +725,15 @@ func (p *parser) member(c *Class) {
 	if p.is("(") {
 		m := &Method{Modifiers: mods, TypeParams: tps, Ret: t, Name: name}
 		p.params(m)
-		t.Dims += p.dims()
+		t.addDims(p.dims())
 		p.methodRest(m)
 		c.Methods = append(c.Methods, m)
 		return
 	}
 	for {
-		f := &Field{Modifiers: mods, Type: &Type{Prim: t.Prim, Segs: t.Segs, Dims: t.Dims + p.dims()}, Name: name}
+		ft := &Type{Prim: t.Prim, Segs: t.Segs, Dims: t.Dims, Annotations: t.Annotations, DimAnnotations: t.DimAnnotations}
+		ft.addDims(p.dims())
+		f := &Field{Modifiers: mods, Type: ft, Name: name}
 		c.Fields = append(c.Fields, f)
 		if p.accept("=") {
 			f.Init = p.initializer()
@@ -709,9 +761,17 @@ func (p *parser) params(m *Method) {
 	for !p.is(")") {
 		mods := p.modifiers()
 		t := p.typ()
-		if p.accept("...") {
-			t.Dims++
+		save := p.pos
+		// String @NonNull ... args: the array's annotations.
+		if as := p.modifiers().Annotations; p.accept("...") {
+			var das [][]*Annotation
+			if as != nil {
+				das = [][]*Annotation{as}
+			}
+			t.addDims(1, das)
 			m.Varargs = true
+		} else {
+			p.pos = save
 		}
 		if p.isWord("this") {
 			// A receiver parameter, which isn't a parameter.
@@ -720,7 +780,7 @@ func (p *parser) params(m *Method) {
 			p.pos += 3
 		} else {
 			name := p.ident()
-			t.Dims += p.dims()
+			t.addDims(p.dims())
 			m.Params = append(m.Params, &Param{Type: t, Name: name, Annotations: mods.Annotations})
 		}
 		if !p.accept(",") {

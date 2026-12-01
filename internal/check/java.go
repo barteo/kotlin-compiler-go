@@ -479,8 +479,10 @@ func (t *classTable) load(cls *types.ClassSym) {
 	if info.Inner != nil && info.Inner.Outer != "" && cls.Outer == nil && t.cp != nil && t.cp.IsSource(cls.Name) {
 		cls.SourceOuter = t.class(info.Inner.Outer)
 	}
+	// jSpecify's null-marked code: the class's members' by default.
+	classMarked := t.javaTypes && t.nullMarkedClass(cls, info)
 	if info.Sig != "" || len(outer) > 0 {
-		t.classSignature(cls, info.Sig, outer, info.BoundAnnotations)
+		t.classSignature(cls, info.Sig, outer, info.BoundAnnotations, info.TypeNulls, classMarked)
 	}
 	pure := t.pureInterface(cls, info)
 	if pure != nil && t.kotlin {
@@ -536,8 +538,9 @@ func (t *classTable) load(cls *types.ClassSym) {
 			// Kotlin does: outer.Inner(x) passes it.
 			f.Params = f.Params[1:]
 		}
+		marked := t.javaTypes && (m.NullMarked > 0 || m.NullMarked == 0 && classMarked)
 		if sig != "" {
-			ok = t.methodSignature(f, cls, sig, len(f.Params), m.BoundAnnotations)
+			ok = t.methodSignature(f, cls, sig, len(f.Params), m.BoundAnnotations, marked)
 		}
 		for _, p := range f.Params {
 			p.Type = javaParam(p.Type)
@@ -545,29 +548,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 		// javac leaves out synthetic parameters, which come first.
 		off := len(f.Params) - len(m.ParamAnnotations)
 		if t.javaTypes {
-			f.Ret = enhanceSignature(classfile.Nullability(m.Annotations, m.When), f.Ret)
-			for i, as := range m.ParamAnnotations {
-				as = classfile.Nullability(as, paramWhen(m, i))
-				// A declaration annotation on a vararg is the array's,
-				// not its elements', which the parameter's type is.
-				// jSpecify's are type annotations: a vararg's are its
-				// elements'.
-				switch {
-				case off+i < 0:
-				case !(varargs && off+i == len(f.Params)-1):
-					pt := f.Params[off+i].Type
-					f.Params[off+i].Type = enhanceSignature(as, pt)
-					if pt.P && f.Params[off+i].Type.IsPrimitive() {
-						// A java.lang.Long that isn't null is a Long,
-						// which the method still takes boxed.
-						f.BoxedParams = append(f.BoxedParams, off+i)
-					}
-				default:
-					f.Params[off+i].Type = enhanceSignature(slices.DeleteFunc(slices.Clone(as), func(a string) bool {
-						return !strings.HasPrefix(a, "Lorg/jspecify/annotations/")
-					}), f.Params[off+i].Type)
-				}
-			}
+			t.enhanceMethod(f, m, off, varargs, marked)
 		} else if m.Access&classfile.AccAbstract != 0 {
 			// An abstract method's parameter of a type parameter's type
 			// that is annotated as not null is a T & Any: the lambda for
@@ -680,7 +661,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 					prev.Ambiguous = true
 					continue
 				}
-				cls.JavaFields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, javaFieldType(ft)), WarnNull: t.fieldWarnNull(fd, scopes), Kind: types.Prop, Owner: cls, Resolved: true, Final: true,
+				cls.JavaFields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, javaFieldType(ft), classMarked), WarnNull: t.fieldWarnNull(fd, scopes), Kind: types.Prop, Owner: cls, Resolved: true, Final: true,
 					JvmField: true, Mutable: fd.Access&classfile.AccFinal == 0, Protected: fd.Access&classfile.AccProtected != 0, PackagePrivate: pkgPrivate,
 					Deprecated: classFileDeprecation(fd.Deprecated)}
 			}
@@ -703,7 +684,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 					if static {
 						kind = types.Static
 					}
-					cls.JavaHidden.Fields = append(cls.JavaHidden.Fields, &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, javaFieldType(ft)), Kind: kind,
+					cls.JavaHidden.Fields = append(cls.JavaHidden.Fields, &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, javaFieldType(ft), classMarked), Kind: kind,
 						Owner: cls, Resolved: true, Final: true, JvmField: true, Mutable: fd.Access&classfile.AccFinal == 0,
 						Constant: fieldConstant(fd), PackagePrivate: packagePrivate(fd.Access)})
 				}
@@ -719,7 +700,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 			continue
 		}
 		if ok && ft.K != types.Unit {
-			cls.Fields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, ft), WarnNull: t.fieldWarnNull(fd, scopes), Kind: types.Static, Owner: cls, Resolved: true,
+			cls.Fields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, ft, classMarked), WarnNull: t.fieldWarnNull(fd, scopes), Kind: types.Static, Owner: cls, Resolved: true,
 				Constant: fieldConstant(fd), Mutable: fd.Access&classfile.AccFinal == 0, PackagePrivate: pkgPrivate,
 				Protected: fd.Access&classfile.AccProtected != 0, MaybeConst: fd.MaybeConstant, ConstReads: fd.KotlinReads, Deprecated: classFileDeprecation(fd.Deprecated)}
 		}
@@ -740,16 +721,78 @@ func javaFieldType(ft types.Type) types.Type {
 }
 
 // fieldNullability returns the type ft of field fd as its annotations
-// make it, under Library.JavaTypes. A java.lang.Long that isn't null
+// make it, and its type annotations, under Library.JavaTypes, in
+// jSpecify's null-marked code if marked. A java.lang.Long that isn't null
 // stays a platform type: the field holds the box, not a Long.
-func (t *classTable) fieldNullability(fd classfile.Member, ft types.Type) types.Type {
+func (t *classTable) fieldNullability(fd classfile.Member, ft types.Type, marked bool) types.Type {
 	if !t.javaTypes {
 		return ft
 	}
-	if e := enhance(classfile.Nullability(fd.Annotations, fd.When), ft); !e.IsPrimitive() {
-		return e
+	decl := classfile.Nullability(fd.Annotations, fd.When)
+	array := arrayDepth(ft)
+	as := append(t.withoutTypeAnnotations(decl, array), topTypeNulls(fd.TypeNulls, classfile.TargetField, 0)...)
+	e := enhance(as, ft)
+	u := t.typeUseOf(fd.TypeNulls, classfile.TargetField, 0, decl, array, false, marked)
+	if u.active() {
+		u.topKind = nullKindOf(as)
+		e = u.apply(e, nil, true)
 	}
-	return ft
+	if e.IsPrimitive() {
+		return ft
+	}
+	return e
+}
+
+// enhanceMethod gives the result and parameters of Java method f, of
+// class file member m, the types its nullability annotations and type
+// annotations make them, in jSpecify's null-marked code if marked:
+// m.ParamAnnotations are those of f.Params from off.
+func (t *classTable) enhanceMethod(f *types.FunSym, m classfile.Member, off int, varargs, marked bool) {
+	decl := classfile.Nullability(m.Annotations, m.When)
+	array := arrayDepth(f.Ret)
+	as := append(t.withoutTypeAnnotations(decl, array), topTypeNulls(m.TypeNulls, classfile.TargetReturn, 0)...)
+	f.Ret = enhanceSignature(as, f.Ret)
+	if u := t.typeUseOf(m.TypeNulls, classfile.TargetReturn, 0, decl, array, false, marked && m.Name != "<init>"); u.active() {
+		u.topKind = nullKindOf(as)
+		f.Ret = u.apply(f.Ret, nil, true)
+	}
+	for j, p := range f.Params {
+		var as []string
+		if i := j - off; i >= 0 && i < len(m.ParamAnnotations) {
+			as = classfile.Nullability(m.ParamAnnotations[i], paramWhen(m, i))
+		}
+		// Object's equals takes null, whatever null-marked code says of
+		// an override's parameter, as in K2.
+		marked := marked && !(m.Name == "equals" && m.Desc == "(Ljava/lang/Object;)Z")
+		pt := p.Type
+		if varargs && j == len(f.Params)-1 {
+			// A declaration annotation on a vararg is the array's, not
+			// its elements', which the parameter's type is, but for a
+			// type annotation, which javac writes on the elements, as
+			// jSpecify's.
+			u := t.typeUseOf(m.TypeNulls, classfile.TargetParam, j, as, arrayDepth(pt)+1, true, marked)
+			if u.active() {
+				if e := u.apply(pt, nil, false); !e.IsPrimitive() || pt.IsPrimitive() {
+					p.Type = e
+				}
+			}
+			continue
+		}
+		array := arrayDepth(pt)
+		decl := as
+		as = append(t.withoutTypeAnnotations(decl, array), topTypeNulls(m.TypeNulls, classfile.TargetParam, j)...)
+		e := enhanceSignature(as, pt)
+		if u := t.typeUseOf(m.TypeNulls, classfile.TargetParam, j, decl, array, false, marked); u.active() {
+			u.topKind = nullKindOf(as)
+			e = u.apply(e, nil, true)
+		}
+		p.Type = e
+		if pt.P && e.IsPrimitive() {
+			// A java.lang.Long that isn't null is a Long, which the
+			// method still takes boxed.
+			f.BoxedParams = append(f.BoxedParams, j)
+		}
+	}
 }
 
 // warnSignature sets the nullability, for warnings, of the result and
@@ -820,7 +863,7 @@ var javaNullability = func() map[string]bool {
 		"org/checkerframework/checker/nullness/compatqual/NullableDecl", "edu/umd/cs/findbugs/annotations/Nullable",
 		"edu/umd/cs/findbugs/annotations/CheckForNull", "edu/umd/cs/findbugs/annotations/PossiblyNull",
 		"io/reactivex/annotations/Nullable", "io/reactivex/rxjava3/annotations/Nullable",
-		"org/jspecify/annotations/Nullable", "jakarta/annotation/Nullable"} {
+		"org/jspecify/annotations/Nullable", "org/jspecify/nullness/Nullable", "jakarta/annotation/Nullable"} {
 		m["L"+n+";"] = false
 	}
 	return m

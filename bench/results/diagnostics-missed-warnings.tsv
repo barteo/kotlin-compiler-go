@@ -1,6 +1,4 @@
 path	file:line	name	cause
-foreignAnnotationsTests/java8Tests/jspecify/strictMode/kt86319.kt	main.kt:7	UNNECESSARY_SAFE_CALL	missing-check
-foreignAnnotationsTests/java8Tests/jspecify/strictMode/overrideWithConflictingArgumentType.kt	main.kt:3	UNNECESSARY_SAFE_CALL	missing-check
 foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/fromPlatformTypes/delegatedProperties.kt	k.kt:2	RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS	missing-check
 foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/fromPlatformTypes/delegatedProperties.kt	k.kt:2	RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS	missing-check
 foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/fromPlatformTypes/derefenceExtension.kt	k.kt:14	RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS	missing-check

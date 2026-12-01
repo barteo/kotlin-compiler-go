@@ -376,40 +376,39 @@ Kotlin 2.4.21's tests on `kc`:
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
 | run (of 11,157) | 8,735 | |
-| rejects invalid | 4,491 | 51.4% |
-| accepts valid | 4,210 | 48.2% |
-| accepts invalid | 31 | 0.4% |
-| rejects valid | 3 | |
+| rejects invalid | 4,512 | 51.7% |
+| accepts valid | 4,212 | 48.2% |
+| accepts invalid | 10 | 0.1% |
+| rejects valid | 1 | |
 | parse/unsupported | 0 | |
 | crash | 0 | |
 
-`kc` agrees with `kotlinc` on 99.6% of the diagnostics tests, and reports
-22,140 of the 22,316 expected errors (99.2%) on their lines, 21,326 of
-them (95.6%) under the names `kotlinc` gives them (the rest is the
+`kc` agrees with `kotlinc` on 99.9% of the diagnostics tests, and reports
+22,260 of the 22,316 expected errors (99.7%) on their lines, 21,432 of
+them (96.0%) under the names `kotlinc` gives them (the rest is the
 backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 3,747 of
-the 3,822 expected warnings (98.0%), with 24 warnings on lines that expect
-none. It reports 301 errors on lines that expect none, in 182 tests, all
-but 3 of which `kotlinc` rejects for another error
+and 3,749 of
+the 3,822 expected warnings (98.1%), with 24 warnings on lines that expect
+none. It reports 289 errors on lines that expect none, in 178 tests, all
+but 1 of which `kotlinc` rejects for another error
 ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)). Of the
-tests that *accept invalid* code, 21 and all 3 that *reject valid* code
-are tests of Java's nullability annotations (`foreignAnnotationsTests/`),
-almost all of jSpecify's in strict mode. The reports break the failures
-down; the largest groups are:
+tests that *accept invalid* code, none is a test of Java's nullability
+annotations (`foreignAnnotationsTests/`), and the one that *rejects
+valid* code is. The reports break the failures down; the largest groups
+are:
 
 - **Silent miscompilation**: none. No box test that `kc` compiles
   gives a wrong result, throws, or fails to verify or link.
-- **Accepts invalid**, by the tests that expect each error: of Java's
-  nullability annotations, `NULL_FOR_NONNULL_TYPE` (12),
-  `ARGUMENT_TYPE_MISMATCH` (6) and `UPPER_BOUND_VIOLATED` (5), where
-  jSpecify's `@NullMarked` code in strict mode is checked only in part;
-  of the other tests, unresolved names (`UNRESOLVED_REFERENCE` 3) and
-  tests that mark no error (3), no other error being expected by more
-  than two, and all but one out of reach (see above).
-- **Rejects valid**: 3 tests of jSpecify's annotations in strict mode
-  (`@NullMarked` with a star projection, conflicting `@NullUnmarked`
-  overrides, and an `equals` override); no box test is rejected.
+- **Accepts invalid**, by the tests that expect each error: unresolved
+  names (`UNRESOLVED_REFERENCE` 3), tests that mark no error (3) and
+  typealiases' bound violations (`OTHER_ERROR_WITH_REASON` 2), no other
+  error being expected by more than one, and all but one out of reach
+  (see above).
+- **Rejects valid**: 1 test of jSpecify's annotations in strict mode, a
+  `@NullMarked` method called through a star projection, whose type
+  argument `kc` infers from a type parameter's bound only where that is a
+  single class; no box test is rejected.
 - **Crashes**: none, and no harness errors.
 
 The committed `.tsv` files serve as a ratchet: a change must make

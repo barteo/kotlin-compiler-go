@@ -1399,7 +1399,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			continue
 		}
 		if single && !cs[0].params[i].HasVars() {
-			if cs[0].typeArgParam(i, x.Args) {
+			if cs[0].typeArgParam(i, x.Args) && !cs[0].notNullTypeArgParam(i, x.Args) {
 				c.typeArgWant, c.typeArgStrict = a, cs[0].strictTypeArgParam(i, x.Args)
 			} else if c.plainArgs(x) {
 				c.argWant = a
@@ -3506,6 +3506,18 @@ func inProjected(t types.Type) bool {
 // i is given by the call's explicit type arguments (see tvar.typeArgUp).
 func (cd *candidate) typeArgParam(i int, args []syntax.Expr) bool {
 	return cd.explicit && slices.ContainsFunc(cd.tparams, func(tp *types.TypeParamSym) bool { return mentionsParam(cd.argType(i, args), tp) })
+}
+
+// notNullTypeArgParam reports whether the type of cd's parameter for
+// argument i uses the type parameters the call's explicit type arguments
+// give only made not null, T & Any: K2's constraints through those don't
+// leave a null for a flexible type to decide a variable (see
+// tvar.typeArgUp), so foo6<String>(JavaBox(null)) for a Java
+// foo6(JavaBox<@NotNull T>) is a JavaBox<String>.
+func (cd *candidate) notNullTypeArgParam(i int, args []syntax.Expr) bool {
+	return !cd.argType(i, args).Has(func(u types.Type) bool {
+		return u.IsParam() && !u.D && slices.Contains(cd.tparams, u.Param())
+	})
 }
 
 // strictTypeArgParam reports whether the type of cd's parameter for

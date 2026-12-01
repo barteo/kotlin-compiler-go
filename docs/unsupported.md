@@ -721,18 +721,27 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   property or a variable of that type, which is an error, as with
   `kotlinc`: one passed for a parameter of that type is taken.
 - Nullability annotations, jSpecify's `@Nullable` and `@NonNull` among
-  them, are read only at the top of a Java method's, parameter's or
-  field's type, and of a type parameter's bound: there, from Java sources
-  and class files, a not-null one on a type parameter's only bound, `T
-  extends @NotNull Object`, makes the bound and the type parameter's uses
-  in its class's or method's members non-null, as in K2. One on a bound
-  among several isn't read, nor are those inside a type, such as
-  `JavaBox<@NotNull T>`. `@NullMarked` and `@NullUnmarked` are read only
-  on the classes and methods of the program's Java sources, not on
-  packages, modules or class files. A nullable one on a type parameter's
-  only bound, `T extends @Nullable Object`, makes an explicit type
-  argument for it a type that isn't flexible inside the type of a
-  parameter, as in K2: `nb<String>(JavaBox(null))` for a Java `<T extends
+  them, are read, from Java sources and class files, at the top of a Java
+  method's, parameter's or field's type, inside it (on type arguments,
+  wildcards' bounds, array elements and dimensions, and a vararg's
+  element), on supertypes' type arguments, and on type parameters'
+  bounds, as K2 reads them; one whose class is a type annotation
+  (`TYPE_USE`), written before an array type, annotates its element, as
+  javac writes it. A not-null one on a type parameter's bound, `T extends
+  @NotNull Object`, makes the bound and the type parameter's uses in its
+  class's or method's members non-null. jSpecify's `@NullMarked` and
+  `@NullUnmarked` are read on methods, classes, the classes they are in
+  and packages (`package-info`), but not on modules (`module-info`): in
+  null-marked code a type no annotation is on isn't a platform type, a
+  bound, `Object` included, is non-null, a type parameter's use is as its
+  argument is, and `@NullnessUnspecified` makes a type flexible again.
+  Not read: an annotation on a wildcard itself, `List<@NotNull ?>`. A
+  call whose type argument for a Java type parameter only a star
+  projection's bound would give is an error (`CANNOT_INFER_PARAMETER_TYPE`)
+  unless that bound is a single class, which K2 infers. A nullable one on
+  a type parameter's only bound, `T extends @Nullable Object`, makes an
+  explicit type argument for it a type that isn't flexible inside the
+  type of a parameter, as in K2: `nb<String>(JavaBox(null))` for a Java `<T extends
   @Nullable Object> void nb(JavaBox<T>)` is an error. But not where the
   parameter's type is the type parameter itself, nor of a constructor:
   K2 rejects `n2<String>(null)` for a `<T extends @Nullable Object> void
