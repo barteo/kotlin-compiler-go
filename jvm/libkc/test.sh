@@ -80,3 +80,8 @@ sleep 1
 fromjar
 [ "$(stat -c %Y.%i "$copy")" = "$before" ] || { echo "FAIL: the second run wrote the cached library again"; exit 1; }
 echo "the cached library: loaded again as it was"
+# A relative kc.cache.dir names the same copy: System.load takes only an
+# absolute path.
+(cd "$out" && cache=cache fromjar)
+[ "$(stat -c %Y.%i "$copy")" = "$before" ] || { echo "FAIL: a relative kc.cache.dir wrote the cached library again"; exit 1; }
+echo "a relative kc.cache.dir: the same copy"
