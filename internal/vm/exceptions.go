@@ -237,3 +237,11 @@ func (e traceElem) location() string {
 	}
 	return fmt.Sprintf("%s:%d", e.m.Class.sourceFile, e.line)
 }
+
+// stackTrace returns an exception's stack trace as printStackTrace
+// prints it.
+func (t *Thread) stackTrace(exc *Object) string {
+	var b strings.Builder
+	t.printStackTrace(exc, &b)
+	return b.String()
+}

@@ -71,6 +71,9 @@ type compiler struct {
 	// checkers as the diagnostics tests' infrastructure does: see
 	// checkerFlags.
 	checkerSets bool
+	// runtime compiles against kc's runtime library (kc -runtime)
+	// instead of a JDK, for the -vm mode.
+	runtime bool
 }
 
 // libraries says which of the libraries a test compiles against.
@@ -153,6 +156,9 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 			args = append(args, "-no-stdlib", "-no-reflect", "-nowarn")
 		} else {
 			args = append(args, "-features", "-j", "1")
+			if c.runtime {
+				args = append(args, "-runtime")
+			}
 			if c.checkerSets {
 				args = append(args, checkerFlags(t, m)...)
 			}

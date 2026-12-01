@@ -45,6 +45,7 @@ type boxConfig struct {
 	keep    bool
 	comp    *compiler
 	pool    *pool
+	vm      *vmRunner // runs box() in kc's interpreter instead of pool, if set
 }
 
 var boxFunRE = regexp.MustCompile(`(?m)^\s*fun\s+box\s*\(\s*\)`)
@@ -237,6 +238,10 @@ func (c *boxConfig) runOne(i int, t *test) *result {
 	}
 	if !cr.ok {
 		classifyCompile(r, cr)
+		return r
+	}
+	if c.vm != nil {
+		classifyVM(r, c.vm.run(facadeClass(boxFile(t)), reverse(cr.outDirs), withReflect))
 		return r
 	}
 	o := c.pool.run(facadeClass(boxFile(t)), reverse(cr.outDirs), withReflect)

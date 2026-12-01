@@ -244,12 +244,14 @@ func configure(lib *check.Library, opts Options) *check.Library {
 // be shared: if entries has a directory or a file that can't be read.
 func libraryKey(opts Options, entries []string) string {
 	jdk := opts.JDKHome
-	if jdk == "" && !opts.NoJDK {
+	if opts.Runtime {
+		jdk = "" // kc's runtime library, which is the same in each compile
+	} else if jdk == "" && !opts.NoJDK {
 		jdk, _ = classpath.FindJDK()
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "jdk=%q friends=%q hidden=%t javatypes=%t serialization=%t parcelize=%t compose=%t nojvmdefault=%t jvmdefaultcompat=%t\n",
-		jdk, opts.FriendPaths, opts.KeepHidden, opts.JavaTypes, opts.Serialization, opts.Parcelize, opts.Compose,
+	fmt.Fprintf(&b, "runtime=%t jdk=%q friends=%q hidden=%t javatypes=%t serialization=%t parcelize=%t compose=%t nojvmdefault=%t jvmdefaultcompat=%t\n",
+		opts.Runtime, jdk, opts.FriendPaths, opts.KeepHidden, opts.JavaTypes, opts.Serialization, opts.Parcelize, opts.Compose,
 		opts.NoJVMDefault, opts.JVMDefaultCompat)
 	stamp := func(path string) bool {
 		fi, err := os.Stat(path)

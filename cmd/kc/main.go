@@ -132,6 +132,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	buildPaths := flags.String("build-cp", "", "entries of the class path that the build writes, as its earlier modules' jars and class directories, separated by "+string(os.PathListSeparator)+": kc -serve reads them anew for each compile over the others, which it keeps")
 	jdkHome := flags.String("jdk-home", "", "JDK whose classes to use (default: $JAVA_HOME, or the java command on PATH)")
 	noJDK := flags.Bool("no-jdk", false, "don't use JDK classes")
+	useRuntime := flags.Bool("runtime", false, "compile against kc's own runtime library instead of a JDK, for kc run's interpreter")
 	moduleName := flags.String("module-name", "main", "the module's name, which internal members' JVM names end with")
 	parcelize := flags.Bool("parcelize", false, "compile as kotlinc does with the parcelize compiler plugin: classes annotated @Parcelize get their Parcelable members")
 	serialization := flags.Bool("serialization", false, "compile as kotlinc does with the kotlinx.serialization compiler plugin: classes annotated @Serializable get their serializers")
@@ -214,7 +215,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	opts := driver.Options{OutDir: *outDir, JVMTarget: *jvmTarget, Jobs: *jobs, JDKHome: *jdkHome, NoJDK: *noJDK, ModuleName: *moduleName,
 		NoJVMDefault: *jvmDefault == "disable", JVMDefaultCompat: *jvmDefault == "enable", Parcelize: *parcelize, Serialization: *serialization, Compose: *compose, Metro: *metro, MetroOptions: metroOptions, Debug: *debug, OptIns: optIns,
 		ExtraWarnings: *wextra, ExperimentalWarnings: *experimental, ExplicitAPI: apiMode, ExplicitReturnTypes: returnTypesMode, MultiPlatform: *multiPlatform,
-		NoWarn: *nowarn, Libraries: libs, JavaTypes: true}
+		NoWarn: *nowarn, Libraries: libs, JavaTypes: true, Runtime: *useRuntime}
 	if classPath != "" {
 		opts.ClassPath = filepath.SplitList(classPath)
 	}

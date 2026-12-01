@@ -76,6 +76,8 @@ func main() {
 	timeout := flag.Duration("timeout", 10*time.Second, "how long a test's box() may run")
 	work := flag.String("work", filepath.Join(os.TempDir(), "kc-conformance"), "directory for the compiled tests")
 	keep := flag.Bool("keep", false, "keep the compiled tests in -work")
+	useVM := flag.Bool("vm", false, "box mode: compile the tests against kc's runtime library (kc -runtime) instead of a JDK, and run box() in kc's interpreter in this process instead of a JVM; -jvm-results makes the report a differential one")
+	jvmResults := flag.String("jvm-results", "", "-vm mode: the TSV file of a run on the JVM (bench/results/box.tsv) to compare with in the report")
 	serve := flag.Bool("serve", true, "compile on -j long-lived kc -serve processes, which keep the class path and the standard library's classes they read from test to test, instead of a kc process a module")
 	flag.Parse()
 	if *kotlin == "" || *stdlib == "" {
@@ -94,7 +96,7 @@ func main() {
 		libs = append(libs, *kotlinTest)
 	}
 	comp := &compiler{kc: *kc, kotlinc: *kotlinc, javac: *javac, libs: libs, reflect: *reflectJar, annotations: *annotations, annotationsJVM: *annotationsJVM, timeout: 2 * time.Minute,
-		checkerSets: *mode == "diagnostics"}
+		checkerSets: *mode == "diagnostics", runtime: *useVM}
 	if *serve && *kotlinc == "" {
 		comp.servers = newKcPool(*kc, *jobs)
 		defer comp.servers.close()
@@ -184,8 +186,28 @@ func main() {
 	var report string
 	var missed, misnamed, missedWarns []string // diagnostics mode: missedLines, misnamedLines, missedWarningLines
 	good := func(cat string) bool { return cat == catPass }
-	switch *mode {
-	case "box":
+	switch {
+	case *mode == "box" && *useVM:
+		c := &boxConfig{
+			suite:   suite,
+			helpers: filepath.Join(*kotlin, "compiler/testData/diagnostics/helpers"),
+			work:    *work,
+			jobs:    *jobs,
+			keep:    *keep,
+			comp:    comp,
+			vm:      &vmRunner{libs: libs, reflect: *reflectJar, timeout: *timeout},
+		}
+		rs = runBox(c, tests)
+		var jvmCats map[string]string
+		if *jvmResults != "" {
+			data, err := os.ReadFile(*jvmResults)
+			if err != nil {
+				log.Fatal(err)
+			}
+			jvmCats = baselineCategories(data)
+		}
+		report = reportVM(rs, *tag, jvmCats)
+	case *mode == "box":
 		classes := filepath.Join(*work, "runner")
 		src := filepath.Join(filepath.Dir(must(os.Executable())), "BoxRunner.java")
 		if _, err := os.Stat(src); err != nil {
@@ -207,7 +229,7 @@ func main() {
 		rs = runBox(c, tests)
 		p.close()
 		report = reportBox(rs, *tag, *kotlinc != "")
-	case "diagnostics":
+	case *mode == "diagnostics":
 		c := &diagConfig{kotlin: *kotlin, suite: suite, work: *work, jobs: *jobs, keep: *keep, comp: comp, strayErrs: *strayErrs, marks: *marksOut, strayWarns: *strayWarns}
 		if c.stdlibOnly, c.stdlibOnlyPackages, err = stdlibOnlyNames(*stdlib); err != nil {
 			log.Fatal(err)

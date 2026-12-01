@@ -193,6 +193,31 @@ and the features new in Kotlin 2.4, which `kotlin24Features` in
 The last five are silent miscompilation: `kc` accepted the program and
 wrote classes that don't do what `kotlinc`'s do.
 
+### In kc's interpreter (`-vm`)
+
+`-vm` runs the box tests the way `kc run` runs a program, with no JDK
+and no JVM. Each test is compiled against kc's own runtime library
+(`kc -runtime`, `internal/krt`) instead of the JDK. Its `box()` then runs
+in kc's interpreter (`internal/vm`), inside the harness process.
+`-jvm-results bench/results/box.tsv` compares the outcome with the JVM
+run:
+
+```sh
+go build -o bin/kc ./cmd/kc
+go run ./bench/conformance -vm -kotlin "$TMPDIR/kc-kotlin-tests" -tag v2.4.21 -kc bin/kc \
+    -stdlib "$KOTLIN_HOME/lib/kotlin-stdlib.jar" -test "$KOTLIN_HOME/lib/kotlin-test.jar" \
+    -reflect "$KOTLIN_HOME/lib/kotlin-reflect.jar" -annotations "$KOTLIN_HOME/lib/annotations-13.0.jar" \
+    -jvm-results bench/results/box.tsv -o bench/results/box-vm.md -tsv bench/results/box-vm.tsv
+```
+
+The report is [bench/results/box-vm.md](../bench/results/box-vm.md).
+Two categories mean something different in this mode:
+
+- A *check error* is usually a JDK class or member that the runtime
+  library doesn't declare.
+- *Missing krt API* is a class or native method that `box()` asked for
+  at run time and the library lacks.
+
 ## Diagnostics tests
 
 The JVM tests are those of `tests/`, `testsWithStdLib/`,

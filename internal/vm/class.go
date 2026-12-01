@@ -343,6 +343,57 @@ func (c *Class) interfaceMethod(key string, seen map[*Class]bool) *Method {
 	return abstract
 }
 
+// maximallySpecific selects the interface method of key that a class c
+// without one of its own inherits, as the JVM does: of the superinterfaces
+// of c that declare it, the ones none of the others extend, preferring
+// one with a body. (The order of the search breaks a tie, which javac
+// and kotlinc reject.)
+func (c *Class) maximallySpecific(key string) *Method {
+	var cands []*Method
+	seen := map[*Class]bool{}
+	var walk func(i *Class)
+	walk = func(i *Class) {
+		if seen[i] {
+			return
+		}
+		seen[i] = true
+		if m := i.methods[key]; m != nil && m.Access&(cf.AccStatic|cf.AccPrivate) == 0 {
+			cands = append(cands, m)
+		}
+		for _, j := range i.Interfaces {
+			walk(j)
+		}
+	}
+	for k := c; k != nil; k = k.Super {
+		for _, i := range k.Interfaces {
+			walk(i)
+		}
+	}
+	var abstract *Method
+	for _, m := range cands {
+		specific := true
+		for _, o := range cands {
+			if o != m && o.Class != m.Class && o.Class.implements(m.Class) {
+				specific = false
+				break
+			}
+		}
+		if !specific {
+			continue
+		}
+		if m.Access&cf.AccAbstract == 0 {
+			return m
+		}
+		if abstract == nil {
+			abstract = m
+		}
+	}
+	if abstract == nil && len(cands) > 0 {
+		return cands[0]
+	}
+	return abstract
+}
+
 // findVirtual selects the method a virtual or interface call of key
 // runs on an object of class c.
 func (c *Class) findVirtual(key string) *Method {
@@ -363,7 +414,7 @@ func (c *Class) findVirtual(key string) *Method {
 		}
 	}
 	if found == nil || found.Access&cf.AccAbstract != 0 {
-		if m := c.interfaceMethod(key, map[*Class]bool{}); m != nil && (found == nil || m.Access&cf.AccAbstract == 0) {
+		if m := c.maximallySpecific(key); m != nil && (found == nil || m.Access&cf.AccAbstract == 0) {
 			found = m
 		}
 	}

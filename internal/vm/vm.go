@@ -412,3 +412,42 @@ func (vm *VM) flushOut() {
 	vm.stdout.Flush()
 	vm.outMu.Unlock()
 }
+
+// CallString runs a class's static method of no arguments that returns
+// a String, as a test runner calls box(). It returns the String, or
+// "null"; if the method throws, the exception's stack trace in thrown;
+// if the run ends with System.exit, the exit code in thrown.
+func (vm *VM) CallString(class, name string) (result, thrown string, err error) {
+	t := vm.newThread()
+	defer vm.flush()
+	defer vm.deleteFiles()
+	defer vm.stopDaemons()
+	defer func() {
+		if r := recover(); r != nil {
+			e, ok := r.(exit)
+			if !ok {
+				panic(r)
+			}
+			thrown = fmt.Sprintf("System.exit(%d)", e.code)
+		}
+	}()
+	c, lerr := vm.Load(class)
+	if lerr != nil {
+		return "", "", lerr
+	}
+	m := c.methods[name+"()Ljava/lang/String;"]
+	if m == nil || !m.Static() {
+		return "", "", fmt.Errorf("%s has no static %s()", c.JavaName(), name)
+	}
+	if exc := vm.startMain(t); exc != nil {
+		return "", t.stackTrace(exc), nil
+	}
+	v, exc := t.Invoke(m)
+	if exc != nil {
+		return "", t.stackTrace(exc), nil
+	}
+	if v.R == nil {
+		return "null", "", nil
+	}
+	return GoString(v.R), "", nil
+}
