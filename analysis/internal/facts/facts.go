@@ -21,6 +21,13 @@ type Recorder interface {
 	check.DeadCodeRecorder
 }
 
+// Hidden ends the name of a declaration that analysis/ka's plain view
+// hides from resolution, as FIR's single module of a multiplatform
+// module's fragments hides the members of an actual class that its expect
+// class doesn't declare. Graft takes it off the names of the facts'
+// symbols.
+const Hidden = "$kc$hidden"
+
 var (
 	// NewRecorder returns a new analysis recorder.
 	NewRecorder func() Recorder
@@ -36,6 +43,7 @@ var (
 	// returned for the same snapshots from another check of them. The
 	// symbols those facts name are numbered into dst's: the same symbol
 	// of the library, or a declaration of the sources of the same kind
-	// and name, as one of dst's is that one, and the others are added.
+	// and name, as one of dst's is that one, and the others are added. A
+	// symbol declared in a file in from is described as src has it.
 	Graft func(dst, src any, from map[psi.SnapshotID]bool) any
 )

@@ -78,6 +78,8 @@ type Universe struct {
 	explicitAPI, explicitReturnTypes APIMode
 	// notMultiplatform is Options.NotMultiplatform.
 	notMultiplatform bool
+	// ambiguous are Options.Ambiguous.
+	ambiguous map[any]bool
 	// noReflection is set if kotlin-reflect isn't on the class path,
 	// whose ReflectionFactoryImpl the standard library's reflection uses
 	// if it is.
@@ -1065,6 +1067,14 @@ type Options struct {
 	// UnreachableCodeChecker does, for the Recorder, if it is a
 	// DeadCodeRecorder, without reporting warnings.
 	DeadCode bool
+	// Ambiguous are function declarations whose calls are ambiguous, as
+	// FIR has the calls of an expect function and its actual one when
+	// both are declarations of one module (analysis/ka's plain view): a
+	// call of one has no callee, OVERLOAD_RESOLUTION_AMBIGUITY, and an
+	// error type. And, as FIR's error type fits every candidate, a call
+	// with an argument of an error type among more than one candidate
+	// that take its arguments is ambiguous too: println(x) of such an x.
+	Ambiguous map[syntax.Decl]bool
 	// ExperimentalWarnings also reports the warnings of kotlinc's
 	// experimental checkers, which kotlinc reports only with
 	// -Xuse-fir-experimental-checkers, as REDUNDANT_INTERPOLATION_PREFIX.
@@ -1302,6 +1312,12 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 		extraWarnings: opts.ExtraWarnings, experimentalWarnings: opts.ExperimentalWarnings,
 		explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, jvmTarget: max(int(opts.JVMTarget), 52), noJVMTarget: opts.NoJVMTarget}
 	u.lookups, _ = rec.(LookupRecorder)
+	if len(opts.Ambiguous) > 0 {
+		u.ambiguous = make(map[any]bool, len(opts.Ambiguous))
+		for d := range opts.Ambiguous {
+			u.ambiguous[d] = true
+		}
+	}
 	u.noReflection = u.ext.class("kotlin/reflect/jvm/internal/ReflectionFactoryImpl") == nil
 	checkers := make([]*Checker, len(files))
 	for i, f := range files {

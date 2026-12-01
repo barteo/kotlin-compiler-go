@@ -2,6 +2,7 @@ package analysis
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/analysis/internal/facts"
 	"github.com/barteo/kotlin-compiler-go/internal/classpath"
@@ -28,7 +29,8 @@ func init() {
 	}
 }
 
-// graft is facts.Graft.
+// graft is facts.Graft. A symbol declared in a file in from is src's,
+// with the ID of dst's symbol of that declaration, if it has one.
 func graft(dst, src *Result, from map[psi.SnapshotID]bool) *Result {
 	out := &Result{symbols: slices.Clone(dst.symbols), index: dst.index, diags: dst.diags, completion: dst.completion, built: dst.built}
 	byPtr := make(map[any]uint32, len(dst.built))
@@ -52,12 +54,21 @@ func graft(dst, src *Result, from map[psi.SnapshotID]bool) *Result {
 			return n
 		}
 		s := src.symbols[id-1]
+		s.Name = strings.TrimSuffix(s.Name, facts.Hidden)
+		s.QualifiedName = strings.ReplaceAll(s.QualifiedName, facts.Hidden, "")
 		var n uint32
 		if int(id) <= len(src.built) && src.built[id-1] != nil {
 			n = byPtr[src.built[id-1]]
 		}
 		if n == 0 && s.Declaration != nil {
 			n = byDecl[declKey{*s.Declaration, s.Kind, s.Name}]
+			if n != 0 && from[s.Declaration.Snapshot] {
+				// Declared in a file whose facts are src's: as src's
+				// check has it, its type an error one where that check
+				// couldn't resolve it.
+				s.ID = n
+				out.symbols[n-1] = s
+			}
 		}
 		if n == 0 {
 			n = uint32(len(out.symbols) + 1)

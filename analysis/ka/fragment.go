@@ -9,6 +9,7 @@ import (
 	"github.com/barteo/kotlin-compiler-go/analysis/internal/facts"
 	"github.com/barteo/kotlin-compiler-go/internal/check"
 	"github.com/barteo/kotlin-compiler-go/internal/driver"
+	"github.com/barteo/kotlin-compiler-go/internal/lower"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/psi"
 )
@@ -86,7 +87,6 @@ func (s *Session) fragmentFacts(ctx context.Context, m *Model, snaps []*psi.Snap
 	for _, d := range m.Diagnostics {
 		errPaths[d.Path] = true
 	}
-	res := any(m.Facts)
 	for k := range s.fragments {
 		sees := closure(s.fragments, k)
 		visible := make([]bool, len(snaps))
@@ -102,45 +102,88 @@ func (s *Session) fragmentFacts(ctx context.Context, m *Model, snaps []*psi.Snap
 		if !ex.hidden {
 			continue // it sees them all: the module's view
 		}
-		only := map[*syntax.File]bool{}
-		skip := map[int]bool{}
-		for i, f := range files {
-			if of[i] == k && !broken[i] {
-				only[f] = true
-			} else {
-				skip[i] = true
-			}
-		}
-		if java != nil {
-			java.SetKotlin(files)
-		}
-		rec, errs, err := checkFiles(ctx, files, lib, jobs, base, only, namesIn(snaps, files, only), true)
-		if java != nil {
-			java.SetKotlin(first)
-		}
-		if err != nil || rec.facts == nil {
-			continue
-		}
-		viewErrs := map[string]bool{}
-		for _, e := range errs {
-			if !e.IsWarning() {
-				viewErrs[e.File] = true
-			}
-		}
-		fb := newFactBuild(snaps, files, provs, rec.facts, m.lib.cp, errs, skip, m.Diagnostics)
-		fb.run()
-		if fb.res == nil {
-			continue
-		}
-		from := map[psi.SnapshotID]bool{}
-		for i, snap := range snaps {
-			if of[i] == k && !fb.skip[i] && (!viewErrs[snap.Path()] || errPaths[snap.Path()]) {
-				from[snap.ID()] = true
-			}
-		}
-		if len(from) > 0 {
-			res = facts.Graft(res, fb.res, from)
+		v := view{files: files, provs: provs, broken: broken, in: func(i int) bool { return of[i] == k }}
+		viewFacts(ctx, m, snaps, lib, java, jobs, base, first, v, func(path string, viewErr bool) bool {
+			return !viewErr || errPaths[path]
+		})
+	}
+}
+
+// plainFacts gives every file the facts of the plain view of the
+// module's sources (plainView), as one module of all its fragments is to
+// FIR: a session without fragments is stock detekt-cli's single module.
+// Its errors, which that view is expected to have, don't stop them.
+func plainFacts(ctx context.Context, m *Model, snaps []*psi.Snapshot, lib *check.Library, java *driver.JavaSources, jobs int, base check.Options, first []*syntax.File) {
+	if m.Facts == nil {
+		return
+	}
+	files, provs, broken, _ := lowerAll(snaps, nil, jobs, false, true)
+	changed, ambiguous := plainView(files)
+	if !changed {
+		return
+	}
+	base.Ambiguous = ambiguous
+	v := view{files: files, provs: provs, broken: broken, in: func(int) bool { return true }}
+	viewFacts(ctx, m, snaps, lib, java, jobs, base, first, v, func(string, bool) bool { return true })
+}
+
+// view is another lowering of a model's sources, whose check gives the
+// files in it facts of their own.
+type view struct {
+	files  []*syntax.File
+	provs  []*lower.Provenance
+	broken map[int]bool
+	in     func(i int) bool // the files whose facts are the view's
+}
+
+// viewFacts checks the files in v and grafts their facts into m.Facts:
+// those of each file keep reports, given the file's path and whether the
+// view's check found errors in it. A check that fails leaves m.Facts as
+// it is. first are the model's own files, which the Java sources get
+// back.
+func viewFacts(ctx context.Context, m *Model, snaps []*psi.Snapshot, lib *check.Library, java *driver.JavaSources, jobs int, base check.Options, first []*syntax.File, v view, keep func(path string, viewErr bool) bool) {
+	only := map[*syntax.File]bool{}
+	skip := map[int]bool{}
+	all := true
+	for i, f := range v.files {
+		if v.in(i) && !v.broken[i] {
+			only[f] = true
+		} else {
+			skip[i] = true
+			all = false
 		}
 	}
-	m.Facts = res.(*analysis.Result)
+	if all {
+		only = nil
+	}
+	if java != nil {
+		java.SetKotlin(v.files)
+	}
+	rec, errs, err := checkFiles(ctx, v.files, lib, jobs, base, only, namesIn(snaps, v.files, only), true)
+	if java != nil {
+		java.SetKotlin(first)
+	}
+	if err != nil || rec.facts == nil {
+		return
+	}
+	viewErrs := map[string]bool{}
+	for _, e := range errs {
+		if !e.IsWarning() {
+			viewErrs[e.File] = true
+		}
+	}
+	fb := newFactBuild(snaps, v.files, v.provs, rec.facts, m.lib.cp, errs, skip, m.Diagnostics)
+	fb.run()
+	if fb.res == nil {
+		return
+	}
+	from := map[psi.SnapshotID]bool{}
+	for i, snap := range snaps {
+		if v.in(i) && !fb.skip[i] && keep(snap.Path(), viewErrs[snap.Path()]) {
+			from[snap.ID()] = true
+		}
+	}
+	if len(from) > 0 {
+		m.Facts = facts.Graft(m.Facts, fb.res, from).(*analysis.Result)
+	}
 }
