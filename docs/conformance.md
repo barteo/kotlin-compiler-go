@@ -363,13 +363,13 @@ Kotlin 2.4.21's tests on `kc`:
 | crash | 0 | |
 
 `kc` agrees with `kotlinc` on 99.9% of the diagnostics tests, and reports
-21,974 of the 22,025 expected errors (99.8%) on their lines, 21,048 of
-them (95.6%) under the names `kotlinc` gives them (the rest is the
+21,974 of the 22,025 expected errors (99.8%) on their lines, 21,160 of
+them (96.1%) under the names `kotlinc` gives them (the rest is the
 backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
 and 3,609 of
 the 3,667 expected warnings (98.4%), with 24 warnings on lines that expect
-none. It reports 290 errors on lines that expect none, in 179 tests, all
+none. It reports 289 errors on lines that expect none, in 178 tests, all
 of which `kotlinc` rejects for another error
 ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)). Tests with Java sources are 1,221 of the run, and 4 of the 10
 that *accept invalid* code. The reports break the failures down; the

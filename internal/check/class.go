@@ -1465,6 +1465,14 @@ func (c *Checker) checkInheritance(d *syntax.ClassDecl) {
 		if !fd.Explicit {
 			c.inferredVisibility(fd, over)
 		}
+		// As K2, an override of both a suspend function and one that isn't
+		// (class B : A1, A2 where A1.foo is suspend) is
+		// CONFLICTING_INHERITED_MEMBERS, not a mismatch with each.
+		conflicting := slices.ContainsFunc(over, func(o *types.FunSym) bool { return o.Suspend && !o.Owner.Func }) &&
+			slices.ContainsFunc(over, func(o *types.FunSym) bool { return !o.Suspend && !o.Owner.Func })
+		if conflicting {
+			c.errorf(fd.P, "CONFLICTING_INHERITED_MEMBERS", "'%s' inherits conflicting members: a suspend function and a function that isn't", f.Name)
+		}
 		for _, o := range over {
 			if o.Infix {
 				f.Infix = true // an override of an infix function is one
@@ -1478,6 +1486,8 @@ func (c *Checker) checkInheritance(d *syntax.ClassDecl) {
 			}
 			switch {
 			case mixed && f.Suspend != o.Suspend && o.Owner.Func:
+				continue
+			case conflicting && f.Suspend != o.Suspend:
 				continue
 			case f.Suspend && !o.Suspend:
 				c.errorf(fd.P, "NON_SUSPEND_OVERRIDDEN_BY_SUSPEND", "suspend function '%s' cannot override non-suspend function '%s' defined in '%s'", f.Name, f.Name, o.Owner.DisplayName())
@@ -2211,6 +2221,7 @@ func (c *Checker) superCtor(d *syntax.ClassDecl) {
 		return
 	}
 	want := noWant
+	written := x.TypeArgs
 	if len(x.TypeArgs) > 0 && sc.OuterParams == 0 && c.superViaAlias(d, x) {
 		// A typealias's type arguments are its own, Alias<String> for
 		// typealias Alias<X> = Inv<X, Inv<X, X>>: its expansion, the
@@ -2226,7 +2237,7 @@ func (c *Checker) superCtor(d *syntax.ClassDecl) {
 			}
 		}
 		if want.K != types.Invalid && slices.ContainsFunc(want.A.List, func(a types.Arg) bool { return a.V != types.Inv }) {
-			c.errorf(x.P, "PROJECTION_IN_IMMEDIATE_ARGUMENT_TO_SUPERTYPE", "type alias with projections in its expansion can't be used as a constructor or a supertype: %s", want)
+			c.errorf(x.P, aliasProjectionError(written, "PROJECTION_IN_IMMEDIATE_ARGUMENT_TO_SUPERTYPE"), "type alias with projections in its expansion can't be used as a constructor or a supertype: %s", want)
 			c.args(x, nil)
 			return
 		}

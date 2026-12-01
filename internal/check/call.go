@@ -1674,6 +1674,12 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		} else if trial := c.typedLambdaParams(sys, l, params[i]); trial != nil {
 			sys = trial
 		}
+		if projectedOut(x, &best.callee, i, params[i]) == "MEMBER_PROJECTED_OUT" {
+			if c.projectedLambdas == nil {
+				c.projectedLambdas = map[*syntax.Lambda]bool{}
+			}
+			c.projectedLambdas[l] = true
+		}
 		sys.lambdas = append(sys.lambdas, pendingLambda{l, params[i], c.argScope(x.Args, i), c.ownParamArg(&best.callee, x, i), false, best.varResult(i)})
 	}
 	sys.fixups = append(sys.fixups, func(s *system) { c.uninferredDNNArgs(x, best, ts, s) })
