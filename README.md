@@ -209,11 +209,14 @@ The tasks compile on `kc -serve` processes that the Gradle daemon keeps for its 
 
 If `kc` fails on a module, `kotlinc` compiles that module and the build log says so. A module that uses a compiler plugin `kc` doesn't apply, such as one that generates code the program needs, is also left to `kotlinc`, with a warning that names the plugin. `kc` compiles whole modules, so the tasks are not incremental. A new `kc` binary recompiles every module, and a build without the init script recompiles with `kotlinc`.
 
+`kc` follows one `kotlinc` release, which `kc -kotlin-version` prints (2.4.21). A module whose Kotlin Gradle plugin is of another minor version, such as 2.5.0, is left to `kotlinc` with a warning, as `kc` would compile it by other rules. Another patch version, such as 2.4.10, only warns once, as its class files may differ in small ways.
+
 | Variable | Meaning |
 |---|---|
 | `KC` | the `kc` binary (default: `kc` on `PATH`) |
-| `KC_STRICT` | `1`: a `kc` failure or an unsupported compiler plugin fails the build instead of falling back to `kotlinc` |
+| `KC_STRICT` | `1`: a `kc` failure, an unsupported compiler plugin or another Kotlin minor version fails the build instead of falling back to `kotlinc` |
 | `KC_SKIP` | comma-separated task paths to leave to `kotlinc`, such as `:app:compileDebugKotlin` |
+| `KC_ANY_KOTLIN` | `1`: `kc` compiles a module whatever the project's Kotlin version |
 | `KC_VARIANTS` | comma-separated Android build types or variants, such as `debug` or `freeDebug`, to compile with `kc`; every other variant keeps `kotlinc` |
 | `KC_KSP` | the directory of kc's KSP backend, which also runs the KSP tasks on kc (below) |
 | `KC_IGNORE_PLUGINS` | comma-separated compiler plugins, as `artifact` or `group:artifact`, that `kc` may leave out because the program works without them (default: `compose-stability-compiler`) |

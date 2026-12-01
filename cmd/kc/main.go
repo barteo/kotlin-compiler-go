@@ -41,6 +41,10 @@ func main() {
 		printVersion(os.Stdout)
 		return
 	}
+	if len(os.Args) == 2 && (os.Args[1] == "-kotlin-version" || os.Args[1] == "--kotlin-version") {
+		fmt.Println(classfile.KotlinVersion)
+		return
+	}
 	if len(os.Args) >= 2 && (os.Args[1] == "-serve" || os.Args[1] == "--serve") {
 		flags := flag.NewFlagSet("kc -serve", flag.ExitOnError)
 		max := flags.Int("libraries", 16, "how many class paths, with what was read from them, to keep for later compiles when no compile uses them")
@@ -149,7 +153,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	multiPlatform := flags.Bool("Xmulti-platform", false, "compile multiplatform sources' expect and actual declarations, as kotlinc's -Xmulti-platform, without which they are errors")
 	jvmDefault := flags.String("jvm-default", "no-compatibility", "how interfaces' bodies compile, as with kotlinc: no-compatibility (JVM default methods), enable (also in DefaultImpls classes) or disable (DefaultImpls classes)")
 	flags.Usage = func() {
-		fmt.Fprintln(stderr, "usage: kc -version | kc [-d outdir] [-cp path] [-module-name name] [-parcelize] [-serialization] [-compose] [-metro] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xmulti-platform] [-j N] [-time] files-or-dirs...")
+		fmt.Fprintln(stderr, "usage: kc -version | kc -kotlin-version | kc [-d outdir] [-cp path] [-module-name name] [-parcelize] [-serialization] [-compose] [-metro] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xmulti-platform] [-j N] [-time] files-or-dirs...")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
