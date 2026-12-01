@@ -19,6 +19,7 @@ import com.intellij.psi.tree.ICustomParsingType
 import com.intellij.psi.tree.IElementType
 import com.intellij.psi.tree.ILazyParseableElementType
 import io.github.barteo.kc.Wire
+import java.lang.ref.SoftReference
 import org.jetbrains.kotlin.idea.KotlinFileType
 import org.jetbrains.kotlin.idea.KotlinLanguage
 import org.jetbrains.kotlin.lexer.KtTokens
@@ -56,7 +57,7 @@ internal object KcPsiBuilder {
     fun build(text: CharSequence, fileType: ILazyParseableElementType): FileElement? {
         val r = Wire.Reader(KcOps.tree(text.toString()))
         if (r.readUint() != 0L) return null
-        val root = ASTFactory.lazy(fileType, null) as FileElement
+        val root = KcFileElement(fileType)
         val table = root.charTable
         if (r.readUint().toInt() != KcKinds.file) return null
         val v = r.readUint()
@@ -85,6 +86,7 @@ internal object KcPsiBuilder {
 
         repeat((v ushr 1).toInt()) { root.rawAddChildrenWithoutNotifications(node()) }
         if (offset != text.length) return null
+        root.keepText(text)
         return root
     }
 
@@ -105,6 +107,33 @@ internal object KcPsiBuilder {
             }
         }
         if (a.size != b.size) System.err.println("kc: psi of $path has ${a.size - 1} nodes from kc, ${b.size - 1} from the parser")
+    }
+}
+
+/**
+ * The file element [KcPsiBuilder] builds: an already parsed [FileElement],
+ * as `ASTFactory.lazy(fileType, null)` makes, that keeps the file's text as
+ * the parser's keeps it once parsed (`LazyParseableElement` holds it in a
+ * soft reference), so [getText] doesn't join the leaves' texts again. Joining
+ * them asserts read access, which needs the IntelliJ application, and a
+ * file's text is also read after it's gone, as detekt's tests do. A change
+ * to the tree drops the text, as it does the parser's.
+ */
+internal class KcFileElement(type: IElementType) : FileElement(type, null) {
+    @Volatile private var kept: SoftReference<CharSequence>? = null
+
+    /** Keeps [text], the file's text, once the tree is built. */
+    fun keepText(text: CharSequence) {
+        kept = SoftReference(text)
+    }
+
+    override fun getText(): String = kept?.get()?.toString() ?: super.getText()
+
+    override fun getChars(): CharSequence = kept?.get() ?: super.getChars()
+
+    override fun clearCaches() {
+        super.clearCaches()
+        kept = null
     }
 }
 

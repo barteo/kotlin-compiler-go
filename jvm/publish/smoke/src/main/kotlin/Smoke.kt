@@ -5,7 +5,8 @@
 //
 //   Smoke <source root> <jdk home> <library>...
 //
-// Exits non-zero if the session finds no declarations or resolves no call.
+// Exits non-zero if the session finds no declarations or resolves no call, or if a file's text,
+// read once the session is disposed (as detekt's tests read a finding's file), isn't its source.
 
 import com.intellij.openapi.util.Disposer
 import io.github.barteo.kc.aa.KcModuleConfig
@@ -13,6 +14,7 @@ import io.github.barteo.kc.aa.KcStandalone
 import org.jetbrains.kotlin.analysis.api.analyze
 import org.jetbrains.kotlin.analysis.api.resolution.successfulFunctionCallOrNull
 import org.jetbrains.kotlin.psi.KtCallExpression
+import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtNamedDeclaration
 import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
 import java.io.File
@@ -44,9 +46,11 @@ fun smoke(args: Array<String>): IntArray {
     val disposable = Disposer.newDisposable("smoke")
     var declarations = 0
     var resolved = 0
+    var files = emptyList<KtFile>()
     try {
         val session = KcStandalone.open(disposable, config)
-        for (file in session.ktFiles) {
+        files = session.ktFiles
+        for (file in files) {
             analyze(file) {
                 val decls = file.collectDescendantsOfType<KtNamedDeclaration>().filter { it.name != null }
                 val withSymbols = decls.count { runCatching { it.symbol }.isSuccess }
@@ -59,6 +63,9 @@ fun smoke(args: Array<String>): IntArray {
         }
     } finally {
         Disposer.dispose(disposable)
+    }
+    for (file in files) {
+        check(file.text == File(file.virtualFile.path).readText()) { "${file.virtualFile.path}: its text read after the session differs from its source" }
     }
     println("kc-aa ${KcStandalone::class.java.`package`.implementationVersion}: $declarations declarations, $resolved calls resolved")
     return intArrayOf(declarations, resolved)
