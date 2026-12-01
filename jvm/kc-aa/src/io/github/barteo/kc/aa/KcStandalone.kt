@@ -237,10 +237,13 @@ object KcStandalone {
                 // not scripts. A script is told by its extension: KtFile.isScript
                 // builds the file's stubs, which parses it a second time, and
                 // makes its PSI switch from the stubs to the tree later.
+                // Each file's tree in preorder, which the round and the
+                // facts' join share.
                 val parsed = CompletableFuture.supplyAsync({ ktFiles.filter { it.virtualFile != null && it.virtualFile.extension == "kt" } }, pool)
                     .thenCompose { files ->
-                        CompletableFuture.allOf(*files.map { f -> CompletableFuture.runAsync({ KcRound.preorder(f.node) }, pool) }.toTypedArray())
-                            .thenApply { files }
+                        val trees = files.map { f -> CompletableFuture.supplyAsync({ KcRound.tree(f) }, pool) }
+                        CompletableFuture.allOf(*trees.toTypedArray())
+                            .thenApply { files.zip(trees.map { it.join() }) }
                     }
                 val m = check.join()
                 val model = m.handle
@@ -257,13 +260,18 @@ object KcStandalone {
                 }
                 val files = parsed.join()
                 t.mark("psi")
-                val byPath = files.associateBy { File(it.virtualFile.path).canonicalPath }
-                val joined = m.files.map { f -> f to (byPath[f.path] ?: error("kc: no PSI for ${f.path}")) }
+                val byPath = files.associateBy { File(it.first.virtualFile.path).canonicalPath }
+                val trees = ArrayList<KcRound.Tree>(m.files.size)
+                val joined = m.files.map { f ->
+                    val (kt, tree) = byPath[f.path] ?: error("kc: no PSI for ${f.path}")
+                    trees += tree
+                    f to kt
+                }
                 val fs = VirtualFileManager.getInstance().getFileSystem(StandardFileSystems.FILE_PROTOCOL)
                 val java = check.key.paths.filter { it.endsWith(".java") }.mapNotNull { p ->
                     fs.refreshAndFindFileByPath(p)?.let { environment.psiFile(it) as? PsiJavaFile }
                 }
-                val round = KcRound(joined, { id -> KcOps.cls(model, id) }, { fq -> KcOps.pkg(model, fq) }, java, project, errors)
+                val round = KcRound(joined, { id -> KcOps.cls(model, id) }, { fq -> KcOps.pkg(model, fq) }, java, project, errors, trees)
                 val lint = KcLint(round, joined, facts)
                 this.lint = lint
                 this.errors = errors

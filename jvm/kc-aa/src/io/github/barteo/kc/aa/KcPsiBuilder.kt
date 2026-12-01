@@ -52,8 +52,12 @@ internal object KcPsiBuilder {
     /** The element type of each of kc's kinds, by number (psi/kinds.txt). */
     private val types: Array<IElementType?> by lazy { KcKinds.types() }
 
-    /** The tree of [text], a file of element type [fileType], built from kc's parse; null if kc doesn't give one. */
-    fun build(text: CharSequence, fileType: ILazyParseableElementType): FileElement? {
+    /**
+     * The tree of [text], a file of element type [fileType], built from
+     * kc's parse, with its nodes in preorder and their kinds' hash, as
+     * [KcRound.tree] walks them; null if kc doesn't give one.
+     */
+    fun build(text: CharSequence, fileType: ILazyParseableElementType): Pair<FileElement, KcRound.Tree>? {
         val r = Wire.Reader(KcOps.tree(text.toString()))
         if (r.readUint() != 0L) return null
         val root = ASTFactory.lazy(fileType, null) as FileElement
@@ -62,30 +66,41 @@ internal object KcPsiBuilder {
         val v = r.readUint()
         if (v and 1L != 0L) return null
         var offset = 0
+        val nodes = ArrayList<ASTNode?>()
+        nodes.add(null)
+        nodes.add(root)
+        var hash = KcKinds.hash(KcKinds.HASH_START, KcKinds.file)
 
         fun node(): TreeElement {
             val type = types[r.readUint().toInt()] ?: error("kc: a kind with no element type")
             val v = r.readUint()
+            val n: TreeElement
             if (v and 1L != 0L) {
                 val end = offset + (v ushr 1).toInt()
                 val t = table.intern(text, offset, end)
                 offset = end
-                return when {
+                n = when {
                     KtTokens.WHITESPACES.contains(type) -> PsiWhiteSpaceImpl(t)
                     type is ICustomParsingType -> type.parse(t, table) as TreeElement
                     type is ILazyParseableElementType -> ASTFactory.lazy(type, t)
                     else -> ASTFactory.leaf(type, t)
                 }
+                nodes.add(n)
+                hash = KcKinds.hash(hash, KcKinds.number(n.elementType))
+                return n
             }
             val e: CompositeElement =
                 if (type is ILazyParseableElementType && type !is ICompositeElementType) ASTFactory.lazy(type, null) else ASTFactory.composite(type)
+            nodes.add(e)
+            hash = KcKinds.hash(hash, KcKinds.number(e.elementType))
             repeat((v ushr 1).toInt()) { e.rawAddChildrenWithoutNotifications(node()) }
             return e
         }
 
         repeat((v ushr 1).toInt()) { root.rawAddChildrenWithoutNotifications(node()) }
         if (offset != text.length) return null
-        return root
+        @Suppress("UNCHECKED_CAST")
+        return root to KcRound.Tree(nodes.toTypedArray() as Array<ASTNode>, hash)
     }
 
     /**
@@ -110,6 +125,12 @@ internal object KcPsiBuilder {
 
 /** A Kotlin file whose tree [KcPsiBuilder] builds. */
 internal class KcKtFile(viewProvider: FileViewProvider) : KtFile(viewProvider, false) {
+    /** The tree [KcPsiBuilder] built, in preorder, until [KcRound.tree] takes it. */
+    @Volatile
+    private var tree: KcRound.Tree? = null
+
+    fun takeTree(): KcRound.Tree? = tree.also { tree = null }
+
     override fun createFileElement(text: CharSequence): FileElement {
         val type = fileElementType ?: return super.createFileElement(text)
         val built = runCatching { KcPsiBuilder.build(text, type) }.getOrNull()
@@ -117,9 +138,10 @@ internal class KcKtFile(viewProvider: FileViewProvider) : KtFile(viewProvider, f
         if (built == null) return super.createFileElement(text)
         if (KcPsiBuilder.mode == "verify") {
             val parsed = PsiFileFactory.getInstance(project).createFileFromText("verify.kt", KotlinLanguage.INSTANCE, text)
-            KcPsiBuilder.verify(viewProvider.virtualFile.path, built, parsed.node)
+            KcPsiBuilder.verify(viewProvider.virtualFile.path, built.first, parsed.node)
         }
-        return built
+        tree = built.second
+        return built.first
     }
 }
 

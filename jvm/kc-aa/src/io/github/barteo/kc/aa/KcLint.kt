@@ -66,8 +66,11 @@ internal class KcLint(
 
     private val indexOf = IdentityHashMap<KtFile, Int>().also { m -> files.forEachIndexed { i, (_, f) -> m[f] = i } }
 
-    /** A file's facts and the join of its PSI with kc's psi nodes. */
-    inner class FileData(val nodes: Array<ASTNode>, val ids: IdentityHashMap<ASTNode, Int>, val facts: KcFileFacts?)
+    /**
+     * A file's facts and the join of its PSI with kc's psi nodes: [nodes]
+     * by ID, the round's, and [ids], the ID of each node that has a fact.
+     */
+    inner class FileData(val nodes: Array<ASTNode>, val ids: KcNodeIndex, val facts: KcFileFacts?)
 
     private val data = arrayOfNulls<FileData>(files.size)
     private val locks = Array(files.size) { Any() }
@@ -81,13 +84,12 @@ internal class KcLint(
         data[i]?.let { return it }
         synchronized(locks[i]) {
             data[i]?.let { return it }
-            val (kf, file) = files[i]
-            val nodes = KcRound.preorder(file.node)
-            val ids = IdentityHashMap<ASTNode, Int>(nodes.size * 2)
-            for (n in 1 until nodes.size) ids[nodes[n]] = n
+            val kf = files[i].first
+            val tree = round.trees[i]
+            val nodes = tree.nodes
             var facts: KcFileFacts? = null
             if (prefetched != null) {
-                if (kf.nodes != nodes.size - 1 || kf.kinds != KcKinds.hash(nodes)) {
+                if (!tree.matches(kf)) {
                     System.err.println("kc: the PSI of ${kf.path} differs from kc's tree (${kf.nodes} nodes in kc, ${nodes.size - 1} in PSI), so it has no types")
                 } else {
                     facts = try {
@@ -98,7 +100,7 @@ internal class KcLint(
                     facts.symbols.forEach { syms.putIfAbsent(it.id, it) }
                 }
             }
-            return FileData(nodes, ids, facts).also { data[i] = it }
+            return FileData(nodes, KcNodeIndex(nodes, facts), facts).also { data[i] = it }
         }
     }
 
@@ -108,8 +110,7 @@ internal class KcLint(
         if (e == null) return null
         val file = e.containingFile as? KtFile ?: return null
         val d = data(file) ?: return null
-        val id = d.ids[e.node] ?: return null
-        val f = d.facts?.get(id)
+        val f = d.ids[e.node].let { if (it == 0) null else d.facts?.get(it) }
         // kc doesn't know, which isn't that the node resolves to nothing
         // (KcFact.unresolved): -Dkc.trace counts these apart from the
         // members kc doesn't answer.
@@ -409,3 +410,47 @@ internal class KcLint(
 
 /** Whether [e] declares a local variable: a function's local property or a destructuring declaration's entry, which kc's model has as properties. */
 internal fun isLocalVariable(e: PsiElement): Boolean = (e is KtProperty && e.isLocal) || e is KtDestructuringDeclarationEntry
+
+/**
+ * The preorder IDs of a file's nodes that have a fact, by node identity:
+ * an open-addressed table, which holds a fraction of the file's nodes and no
+ * boxed IDs, where an IdentityHashMap of every node took about 40 bytes a
+ * node for the session's life.
+ */
+internal class KcNodeIndex(nodes: Array<ASTNode>, facts: KcFileFacts?) {
+    private val keys: Array<ASTNode?>
+    private val ids: IntArray
+    private val mask: Int
+
+    init {
+        var n = 0
+        if (facts != null) for (i in 1 until nodes.size) if (facts[i] != null) n++
+        // A power of two at least twice the entries: probes stay short.
+        val size = if (n == 0) 1 else Integer.highestOneBit(n * 2 - 1) shl 1
+        keys = arrayOfNulls(size)
+        ids = IntArray(size)
+        mask = size - 1
+        if (facts != null && n > 0) for (i in 1 until nodes.size) {
+            if (facts[i] == null) continue
+            var j = slot(nodes[i])
+            while (keys[j] != null) j = (j + 1) and mask
+            keys[j] = nodes[i]
+            ids[j] = i
+        }
+    }
+
+    private fun slot(n: ASTNode): Int {
+        val h = System.identityHashCode(n)
+        return (h xor (h ushr 16)) and mask
+    }
+
+    /** [n]'s ID, or 0 if it has no fact. */
+    operator fun get(n: ASTNode): Int {
+        var j = slot(n)
+        while (true) {
+            val k = keys[j] ?: return 0
+            if (k === n) return ids[j]
+            j = (j + 1) and mask
+        }
+    }
+}
