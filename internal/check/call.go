@@ -3715,14 +3715,29 @@ func (c *Checker) applicable(cs []*candidate, x *syntax.Call, ts []types.Type, p
 // emptyUppers reports whether a variable of candidate cd without lower
 // constraints has upper constraints, its declared bounds among them,
 // whose intersection is or may be empty (see emptyIntersection), as
-// K2's CheckIncompatibleTypeVariableUpperBounds finds them.
+// K2's CheckIncompatibleTypeVariableUpperBounds finds them. kc counts
+// the declared bounds of the candidate's own variables and of the Java
+// variables of its arguments' calls (see javaBound).
 func (c *Checker) emptyUppers(cd *candidate) bool {
 	s := cd.sys.clone()
+	own := map[*types.TypeParamSym]bool{}
 	for _, p := range cd.tparams {
 		if v := cd.sub[p].T; v.K == types.TypeVar {
+			own[v.Param()] = true
 			for _, b := range v.Param().Bounds {
 				s.sub(v, b)
 			}
+		}
+	}
+	// So does the declared bound of a Java variable of an argument's call
+	// inferred with the candidate: println(J.v()) for <V extends
+	// CharSequence> V v() takes no println(Int), only println(Any?).
+	for _, tv := range s.vars {
+		if own[tv.v] || tv.fixed {
+			continue
+		}
+		if b, ok := s.javaBound(tv); ok {
+			s.sub(types.VarType(tv.v), b)
 		}
 	}
 	for _, tv := range s.vars {

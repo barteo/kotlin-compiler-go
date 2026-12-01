@@ -613,9 +613,16 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   variable has one lower bound. A lambda passed for a variable takes
   its type from the variable's upper bound only when that is a suspend
   function type or a Java SAM interface; a lambda passed through another
-  call (`id({ -> })`) isn't converted. A Java type parameter without
-  constraints is inferred as its bound only when that bound is one
-  class other than `Object`.
+  call (`id({ -> })`) isn't converted. As in K2, a Java type parameter
+  without constraints can't be inferred (`J.make()` of `<V extends
+  CharSequence>`), and one whose only constraints tie it to another
+  variable, as a SAM constructor's `E` passed for `run`'s
+  (`run(Comp { 1 })`), is inferred as its bound; but only when that
+  bound is one class other than `Object`. Among overloads, the declared
+  bound of an argument's call's variable rules out a candidate whose
+  parameter's class can't meet it (`println(J.v())` is `println(Any?)`)
+  only for a Java variable with such a bound, where K2 counts every
+  variable's bounds.
 - `kc` has no captured types: a projection a variable stands for is
   approximated by its bounds where it is substituted. A variable that
   captures a projection of an argument is inferred as that projection,
