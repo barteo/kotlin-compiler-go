@@ -28,7 +28,7 @@ fun jdk() {
     val r = ArrayList<String>()
     r.add(null) // ERROR type mismatch
     r.remove(null) // ERROR must be mentioned in input types
-    r.addAll(listOf(null)) // ERROR addAll
+    r.addAll(listOf(null)) // ERROR type mismatch
     val m: MutableList<String?> = r // ERROR type mismatch
     val m2: List<String?> = r
     val h = HashMap<String, Int>()

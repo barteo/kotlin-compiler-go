@@ -334,8 +334,9 @@ func (c *Checker) aliasConstruct(x *syntax.Call, a *types.AliasSym, cls *types.C
 			c.aliasInners[x] = t
 		}
 		if t.K == types.Class && t.C == cls && t.A != nil && slices.ContainsFunc(t.A.List, func(a types.Arg) bool { return a.V != types.Inv }) {
-			// CIn() of typealias CIn = C<in Int>.
-			c.errorf(p, "PROJECTION_ON_NON_CLASS_TYPE_ARGUMENT", "type alias with projections in its expansion can't be used as a constructor or a supertype: %s", t)
+			// CIn() of typealias CIn = C<in Int>; CT<*>() of typealias
+			// CT<T> = C<T> is a projected type argument of the call.
+			c.errorf(p, aliasProjectionError(x.TypeArgs, "PROJECTION_ON_NON_CLASS_TYPE_ARGUMENT"), "type alias with projections in its expansion can't be used as a constructor or a supertype: %s", t)
 			c.args(x, nil)
 			return types.InvalidType
 		}
@@ -740,4 +741,17 @@ func aliasArgsMsg(a *types.AliasSym) string {
 		return "no type arguments expected for typealias " + a.Name
 	}
 	return fmt.Sprintf("%s expected for typealias %s%s", countArgs(len(a.TypeParams)), a.Name, types.TypeParamsString(a.TypeParams))
+}
+
+// aliasProjectionError names the error of a constructor call or a
+// supertype through a typealias whose expansion has projected type
+// arguments, as K2 does: other, the projection's own, where the written
+// type arguments project (CT<*>() for typealias CT<T> = C<T>), else
+// CONSTRUCTOR_OR_SUPERTYPE_ON_TYPEALIAS_WITH_TYPE_PROJECTION_ERROR (CIn()
+// for typealias CIn = C<in Int>).
+func aliasProjectionError(written []*syntax.TypeArg, other string) string {
+	if slices.ContainsFunc(written, func(a *syntax.TypeArg) bool { return a.Variance != types.Inv }) {
+		return other
+	}
+	return "CONSTRUCTOR_OR_SUPERTYPE_ON_TYPEALIAS_WITH_TYPE_PROJECTION_ERROR"
 }

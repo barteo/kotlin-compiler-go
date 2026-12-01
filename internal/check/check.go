@@ -456,6 +456,10 @@ type Checker struct {
 	// declared parameter types don't constrain the call's variables, each
 	// with the start of its call, where a mismatch of its type is reported.
 	noInferLambdas map[*syntax.Lambda]syntax.Pos
+	// projectedLambdas are the lambdas passed for a parameter whose type
+	// a receiver's projection made Nothing, whose mismatch is K2's
+	// MEMBER_PROJECTED_OUT: t.testFun { } of a TestDummyClass<out R>.
+	projectedLambdas map[*syntax.Lambda]bool
 	// initExpr is the initializer of a declaration with a type that is
 	// being checked (see lambdaMismatch).
 	initExpr syntax.Expr

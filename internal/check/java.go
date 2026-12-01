@@ -4023,7 +4023,17 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 				return c.mapGet(x, fn, cls, t)
 			}
 			c.errs = c.errs[:n]
-			return c.resolve(x, exts, want, sink)
+			if t := c.resolve(x, exts, want, sink); len(c.errs) == n || slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool { return !inapplicableErr[e.Name] }) {
+				return t
+			}
+			// As K2's tower, where the extensions are inapplicable too, the
+			// members, an earlier group, give the errors:
+			// mc.addAll(listOf("")) of a MutableCollection<out CharSequence>
+			// is the member's argument mismatch. Not where an extension
+			// applies but for its errors after, as contains' of
+			// @OnlyInputTypes.
+			c.errs = c.errs[:n]
+			return c.mapGet(x, fn, cls, c.resolve(x, cands, want, sink))
 		}
 	}
 	return c.mapGet(x, fn, cls, c.resolve(x, cands, want, sink))
@@ -4739,3 +4749,7 @@ func hiddenMethod(cls *types.ClassSym, name string, static bool) bool {
 	}
 	return false
 }
+
+// inapplicableErr are the names of the errors of a call none of whose
+// candidates applies.
+var inapplicableErr = map[string]bool{"NONE_APPLICABLE": true, "INAPPLICABLE_CANDIDATE": true, "ARGUMENT_TYPE_MISMATCH": true}

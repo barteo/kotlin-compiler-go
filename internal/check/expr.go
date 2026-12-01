@@ -249,7 +249,7 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 				c.errorf(x.P, "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "cannot access '<this>' before the instance has been initialized")
 				// The property it resolves to, which isn't const in an
 				// annotation's argument either (see annotationElem).
-				x.Sym = c.memberProp(c.staticCls, x.Name)
+				x.Sym = c.memberProp(c.headerCls(), x.Name)
 			} else if t, ok := c.uninitParam(x); ok {
 				return t
 			} else if c.lookupTypeParam(x.Name) != nil {
@@ -6554,8 +6554,8 @@ func starsBounded(t types.Type) types.Type {
 // function if call is set: its instance doesn't exist yet, kotlinc's
 // INSTANCE_ACCESS_BEFORE_SUPER_CALL, as a of class A(n: Int = a).
 func (c *Checker) headerInstance(name string, call bool) bool {
-	cls := c.staticCls
-	if c.cls != nil || cls == nil || cls.Object || cls.Interface {
+	cls := c.headerCls()
+	if cls == nil || cls.Object || cls.Interface {
 		return false
 	}
 	cls.Ensure()
@@ -6570,6 +6570,27 @@ func (c *Checker) headerInstance(name string, call bool) bool {
 	_, found := c.extProp(&syntax.Member{Name: name}, t)
 	c.errs = c.errs[:n]
 	return found
+}
+
+// headerCls returns the class whose header the code is in, whose
+// instance doesn't exist yet: c.staticCls outside a class, or that of an
+// object expression's members in such a header, as K2's header call
+// checker sees them (this(object { fun bar() = foo() })).
+func (c *Checker) headerCls() *types.ClassSym {
+	k := c.cls
+	if k == nil {
+		return c.staticCls
+	}
+	for {
+		ctx := c.anon[k]
+		if ctx == nil || k.Outer != nil {
+			return nil
+		}
+		if ctx.outer == nil {
+			return ctx.staticCls
+		}
+		k = ctx.outer.Type.C
+	}
 }
 
 // propTypeArgs reports the type arguments at p of x, a name or member

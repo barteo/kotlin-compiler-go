@@ -451,6 +451,19 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			return call(member(x, r.Name), ps, 0)
 		}}
 	}
+	if r.X != nil && recv == nil && nested == nil && recvType.K == types.Class && !c.hasCallable(recvType.C, r.Name) {
+		// Only extensions that class C declares, of another receiver, as
+		// Foo::x for Foo's Int.x and String.x: K2 finds them, but a
+		// reference can't take both receivers.
+		if k := c.otherMemberExts(recvType, r.Name); k > 0 && len(c.extCallees(r.Name, recvType)) == 0 && !c.hasExtProp(r.Name, recvType) {
+			if k == 1 {
+				c.errorf(p, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s is an extension declared in a class, of another receiver", refString(r))
+			} else {
+				c.errorf(p, "NONE_APPLICABLE", "none of the %d candidates for %s is applicable: they are extensions declared in a class, of other receivers", k, refString(r))
+			}
+			return nil, types.InvalidType, false
+		}
+	}
 	// A Java class's static field, or an enum's entries, is a property
 	// without a receiver: JavaClass::staticField is a KProperty0, as
 	// Some::entries. An enum's entry isn't: My::V is unsupported, as in
@@ -1718,4 +1731,54 @@ func namePos(name, at syntax.Pos) syntax.Pos {
 		return at
 	}
 	return name
+}
+
+// otherMemberExts returns the number of the extension functions and
+// properties named name that class type t, or a supertype, declares,
+// none of them of a receiver t is: Int.x and String.x of Foo for Foo::x
+// in Foo, where they are in scope. It returns 0 if one of them extends t,
+// which memberExtRef reports, or the code isn't in the class.
+func (c *Checker) otherMemberExts(t types.Type, name string) int {
+	n := 0
+	seen := map[*types.ClassSym]bool{}
+	var walk func(k *types.ClassSym) bool
+	walk = func(k *types.ClassSym) bool {
+		if k == nil || seen[k] {
+			return true
+		}
+		seen[k] = true
+		k.Ensure()
+		if !slices.ContainsFunc(c.enclosingClasses(), func(e *types.ClassSym) bool { return e == k || e.IsSubclassOf(k) }) {
+			// Outside the class, its extensions aren't in scope at all:
+			// A::extInt is unresolved, as in K2.
+			return false
+		}
+		for _, fs := range [][]*types.FunSym{k.ExtMethods[name], k.ExtProps[name]} {
+			for _, f := range fs {
+				if f.Recv.K == types.Invalid || c.subtype(t, f.Recv) {
+					return false
+				}
+				n++
+			}
+		}
+		for _, st := range k.Supers {
+			if st.K == types.Class && !walk(st.C) {
+				return false
+			}
+		}
+		return true
+	}
+	if !walk(t.C) {
+		return 0
+	}
+	return n
+}
+
+// hasExtProp reports whether an extension property named name takes a
+// receiver of type t, without reporting errors.
+func (c *Checker) hasExtProp(name string, t types.Type) bool {
+	n := len(c.errs)
+	_, found := c.extProp(&syntax.Member{Name: name}, t)
+	c.errs = c.errs[:n]
+	return found
 }

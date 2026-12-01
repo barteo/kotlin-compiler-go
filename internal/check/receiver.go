@@ -179,6 +179,11 @@ func (c *Checker) thisExpr(x *syntax.This) types.Type {
 				return o.This()
 			}
 		}
+		if k := c.headerCls(); k != nil && !k.Object && x.Label == simpleName(k) {
+			// this@A in an object expression in A's header, as K2.
+			c.errorf(x.P, "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "'this' is not defined in this context")
+			return types.InvalidType
+		}
 		c.errorf(x.P, "UNRESOLVED_LABEL", "unresolved label: %s", x.Label)
 		return types.InvalidType
 	}
