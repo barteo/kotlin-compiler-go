@@ -1324,6 +1324,9 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 		extraWarnings: opts.ExtraWarnings, experimentalWarnings: opts.ExperimentalWarnings,
 		explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, jvmTarget: max(int(opts.JVMTarget), 52), noJVMTarget: opts.NoJVMTarget}
 	u.lookups, _ = rec.(LookupRecorder)
+	if o, ok := rec.(lookupOptOut); ok && !o.RecordsLookups() {
+		u.lookups = nil
+	}
 	if len(opts.Ambiguous) > 0 {
 		u.ambiguous = make(map[any]bool, len(opts.Ambiguous))
 		for d := range opts.Ambiguous {

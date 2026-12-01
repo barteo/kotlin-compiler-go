@@ -40,6 +40,13 @@ type LookupRecorder interface {
 	Lookup(f *syntax.File, scope string, kind LookupKind, name string)
 }
 
+// lookupOptOut is a LookupRecorder that may not want them: one whose
+// RecordsLookups reports false is told none, and the checker doesn't
+// track them, as for a Recorder that isn't a LookupRecorder.
+type lookupOptOut interface {
+	RecordsLookups() bool
+}
+
 type lookupKey struct {
 	scope, name string
 	kind        LookupKind

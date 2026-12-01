@@ -15,6 +15,7 @@ internal object KcOps {
     const val PACKAGE = 14
     const val TRIM = 16
     const val FACTS = 17
+    const val TREE = 18
 
     class Config(
         val jdkHome: String?,
@@ -45,6 +46,9 @@ internal object KcOps {
      */
     fun facts(model: Long, index: Int, nodes: Int): KcFileFacts =
         KcFileFacts.read(Wire.Reader(KcNative.call(FACTS, Wire.Writer().writeInt(model).writeUint(index.toLong()).message())), nodes)
+
+    /** kc's parse of a Kotlin file's [text], as OpKaTree lays it out ([KcPsiBuilder]). */
+    fun tree(text: String): ByteArray = KcNative.call(TREE, Wire.Writer().writeString(text).message())
 
     fun open(cfg: Config): Long {
         val w = Wire.Writer()

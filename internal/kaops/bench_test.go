@@ -56,10 +56,10 @@ func TestLintStages(t *testing.T) {
 		out := factsOf(m, nil)
 		lap("split facts by file")
 		var bytes, nfacts int
-		for i := range out.facts {
-			b := encodeFile(out, 1, out.facts[i])
+		for i := range len(m.Files) {
+			b := encodeFile(out, 1, out.fileFacts(i))
 			bytes += len(b)
-			nfacts += len(out.facts[i])
+			nfacts += len(out.fileFacts(i))
 		}
 		lap("encode all files, serially")
 		var wg sync.WaitGroup
@@ -69,18 +69,18 @@ func TestLintStages(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				for i := range next {
-					encodeFile(out, 1, out.facts[i])
+					encodeFile(out, 1, out.fileFacts(i))
 				}
 			}()
 		}
-		for i := range out.facts {
+		for i := range len(m.Files) {
 			next <- i
 		}
 		close(next)
 		wg.Wait()
 		lap("encode all files, on 4 goroutines")
 		if round == 0 {
-			t.Logf("%d files, %d facts, %d symbols, %d bytes of facts", len(out.facts), nfacts, len(out.symbols), bytes)
+			t.Logf("%d files, %d facts, %d symbols, %d bytes of facts", len(m.Files), nfacts, len(out.symbols), bytes)
 		}
 		dropFacts(m)
 		m.Close()

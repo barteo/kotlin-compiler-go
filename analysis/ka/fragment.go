@@ -159,7 +159,7 @@ func viewFacts(ctx context.Context, m *Model, snaps []*psi.Snapshot, lib *check.
 	if java != nil {
 		java.SetKotlin(v.files)
 	}
-	rec, errs, err := checkFiles(ctx, v.files, lib, jobs, base, only, namesIn(snaps, v.files, only), true)
+	rec, errs, err := checkFiles(ctx, v.files, lib, jobs, base, only, namesIn(snaps, v.files, only), true, false)
 	if java != nil {
 		java.SetKotlin(first)
 	}

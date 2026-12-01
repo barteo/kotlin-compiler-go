@@ -80,8 +80,8 @@ fun <T : Comparable<T>> f%d(c: C%d<T>, y: T): Int = c.list.map { it.compareTo(y)
 		out := factsOf(m, nil)
 		var b bytes.Buffer
 		b.Write(w.Message())
-		for i := range out.facts {
-			b.Write(encodeFile(out, 1, out.facts[i]))
+		for i := range len(m.Files) {
+			b.Write(encodeFile(out, 1, out.fileFacts(i)))
 		}
 		return b.Bytes()
 	}
