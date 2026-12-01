@@ -113,14 +113,14 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 ### Errors by name
 
-kc reports 21437 of the 22316 expected errors (96.1%) on their lines under kotlinc's names, and 828 (3.7% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 21438 of the 22316 expected errors (96.1%) on their lines under kotlinc's names, and 827 (3.7% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
-Of those, 407 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 355 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 66 are *mixed*.
+Of those, 407 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 354 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 66 are *mixed*.
 
 | Kind | Errors | Most often |
 |:---|---:|:---|
 | secondary | 407 | `UNRESOLVED_REFERENCE` 69, `ARGUMENT_TYPE_MISMATCH` 48, `CANNOT_INFER_PARAMETER_TYPE` 33, `RETURN_TYPE_MISMATCH` 11, `CANNOT_INFER_VALUE_PARAMETER_TYPE` 8 |
-| other name | 355 | `UNRESOLVED_REFERENCE` 30, `NONE_APPLICABLE` 28, `ARGUMENT_TYPE_MISMATCH` 24, `UNRESOLVED_REFERENCE_WRONG_RECEIVER` 14, `INVISIBLE_REFERENCE` 11 |
+| other name | 354 | `UNRESOLVED_REFERENCE` 30, `NONE_APPLICABLE` 28, `ARGUMENT_TYPE_MISMATCH` 24, `UNRESOLVED_REFERENCE_WRONG_RECEIVER` 14, `INVISIBLE_REFERENCE` 11 |
 | mixed | 66 | `NULL_FOR_NONNULL_TYPE` 10, `CANNOT_INFER_PARAMETER_TYPE` 7, `INAPPLICABLE_CANDIDATE` 4, `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` 4, `UNRESOLVED_REFERENCE` 4 |
 
 The diagnostics kc reports most often under other names:
@@ -212,7 +212,7 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `UNRESOLVED_REFERENCE` | `NO_COMPANION_OBJECT` | 4 |
 | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | `OVERLOAD_RESOLUTION_AMBIGUITY,UNRESOLVED_REFERENCE` | 4 |
 | `UNSAFE_CALL` | `UNRESOLVED_REFERENCE` | 4 |
-| *413 more* | | |
+| *412 more* | | |
 
 ## Errors kotlinc doesn't report
 
@@ -262,21 +262,21 @@ At each step, the feature that unblocks the most tests given the ones before it.
 
 ## Warnings
 
-Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 3749 of the 3822 warnings the tests expect (98.1%) on their lines, and 24 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
+Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 3749 of the 3822 warnings the tests expect (98.1%) on their lines, and 15 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
 
-Of the 129 warnings kc reports, 94 are on every line the tests expect them and nowhere else; the table lists the other 35.
+Of the 129 warnings kc reports, 96 are on every line the tests expect them and nowhere else; the table lists the other 33.
 
 | Warning kc reports | Expected | On their lines | Elsewhere |
 |:---|---:|---:|---:|
 | `DEPRECATION` | 203 | 202 | 3 |
 | `UNREACHABLE_CODE` | 158 | 157 | 0 |
 | `USELESS_IS_CHECK` | 127 | 125 | 0 |
-| `UNNECESSARY_NOT_NULL_ASSERTION` | 121 | 120 | 1 |
-| `UNNECESSARY_SAFE_CALL` | 105 | 104 | 1 |
-| `SENSELESS_COMPARISON` | 93 | 91 | 1 |
+| `UNNECESSARY_NOT_NULL_ASSERTION` | 121 | 120 | 0 |
+| `UNNECESSARY_SAFE_CALL` | 105 | 104 | 0 |
+| `SENSELESS_COMPARISON` | 93 | 91 | 0 |
 | `CAST_NEVER_SUCCEEDS` | 92 | 91 | 0 |
-| `USELESS_CAST` | 92 | 90 | 1 |
-| `UNCHECKED_CAST` | 88 | 87 | 1 |
+| `USELESS_CAST` | 92 | 90 | 0 |
+| `UNCHECKED_CAST` | 88 | 87 | 0 |
 | `OPT_IN_USAGE` | 83 | 80 | 0 |
 | `FINAL_UPPER_BOUND` | 69 | 68 | 0 |
 | `EXTENSION_SHADOWED_BY_MEMBER` | 67 | 65 | 0 |
@@ -295,8 +295,6 @@ Of the 129 warnings kc reports, 94 are on every line the tests expect them and n
 | `INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING` | 15 | 8 | 0 |
 | `ARRAY_EQUALITY_OPERATOR_CAN_BE_REPLACED_WITH_CONTENT_EQUALS` | 13 | 12 | 0 |
 | `WRONG_INVOCATION_KIND` | 12 | 10 | 0 |
-| `REDUNDANT_SPREAD_OPERATOR_IN_NAMED_FORM_IN_FUNCTION` | 11 | 11 | 3 |
-| `SENSELESS_NULL_IN_WHEN` | 10 | 10 | 1 |
 | `FORBIDDEN_IDENTITY_EQUALS_WARNING` | 8 | 7 | 0 |
 | `REDUNDANT_EXPLICIT_BACKING_FIELD` | 7 | 6 | 0 |
 | `REDUNDANT_SPREAD_OPERATOR_IN_NAMED_FORM_IN_ANNOTATION` | 7 | 6 | 0 |

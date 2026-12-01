@@ -111,6 +111,30 @@ fun f(s: String, n: String?) {
     s?.length
     n?.length
 }`, []string{"3:UNNECESSARY_SAFE_CALL"}},
+		{"safe assignment: no senseless comparison", `
+class K { var x = 0 }
+fun f(k: K, n: K?) {
+    k?.x = 1
+    n?.x = 2
+    k?.x++
+}`, []string{"4:UNNECESSARY_SAFE_CALL", "6:UNNECESSARY_SAFE_CALL"}},
+		{"no warning of a class used as a value, an error", `
+class A
+fun f() {
+    A!!
+    val x = A ?: 1
+}`, []string{"4:error", "5:error"}},
+		{"no cast warning of a bare type without arguments, an error", `
+fun <E> foo(y: Any) {
+    class Outer<F>
+    y as Outer<*>
+    y as Outer
+}`, []string{"4:UNCHECKED_CAST", "5:error"}},
+		{"no safe call warning on super, an error", `
+open class A { fun f() {} }
+class B : A() {
+    fun g() { super?.f() }
+}`, []string{"4:error"}},
 		{"senseless comparison", `
 fun f(s: String, n: String?): Boolean {
     if (s == null) return false

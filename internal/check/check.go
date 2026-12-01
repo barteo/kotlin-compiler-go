@@ -353,6 +353,14 @@ type Checker struct {
 	// maybeNull are the x!! and x ?: y whose x some check of them found
 	// may be null: checked again, x may be smart cast by the first check.
 	maybeNull map[syntax.Expr]bool
+	// bareErrs are the bare types, x is C or x as C, reported as
+	// NO_TYPE_ARGUMENTS_ON_RHS, which K2 makes error types: no cast
+	// warning judges them.
+	bareErrs map[*syntax.TypeRef]bool
+	// classValues are the names of classes without a companion object
+	// used as values, which K2 types as Unit (see NO_COMPANION_OBJECT)
+	// but no warning judges by that type: System!!.
+	classValues map[syntax.Expr]bool
 	// qualifierSafe are the safe calls on a class without a companion
 	// object or a package: see noteQualifierSafe.
 	qualifierSafe map[*syntax.Member]bool
@@ -419,6 +427,10 @@ type Checker struct {
 	// deadBlocks are the blocks in code reported as unreachable, and the
 	// bodies of callable references' lambdas, which aren't written.
 	deadBlocks map[*syntax.Block]bool
+	// safeConds are the null checks safeIf makes of the receiver of a
+	// safe assignment or increment, a?.b = v, which kotlinc doesn't
+	// write: no comparison of them is senseless.
+	safeConds map[*syntax.Binary]bool
 	// deadLogic are the && and || operations in code reported as
 	// unreachable, whose right operands deadLogicOperand doesn't judge.
 	deadLogic map[*syntax.Binary]bool

@@ -27,8 +27,8 @@ func (c *Checker) redundantSpreads(x *syntax.Call) {
 			continue
 		}
 		// kotlinc doesn't check a call whose argument it rejects: *a of
-		// a nullable or mistyped array.
-		if t := s.X.Type(); t.K == types.Invalid || types.MayBeNull(t) {
+		// a nullable or mistyped array, or of a value that isn't one.
+		if t := s.X.Type(); t.K != types.Class || t.C == nil || !t.C.Array || types.MayBeNull(t) {
 			continue
 		}
 		if p := paramNamed(x.Sym.Params, x.Names[i]); p != nil && p.Vararg {

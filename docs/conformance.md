@@ -384,14 +384,18 @@ Kotlin 2.4.21's tests on `kc`:
 | crash | 0 | |
 
 `kc` agrees with `kotlinc` on 99.9% of the diagnostics tests, and reports
-22,265 of the 22,316 expected errors (99.8%) on their lines, 21,437 of
+22,265 of the 22,316 expected errors (99.8%) on their lines, 21,438 of
 them (96.1%) under the names `kotlinc` gives them (the rest is the
 backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
 and 3,749 of
-the 3,822 expected warnings (98.1%), with 24 warnings on lines that expect
-none. It reports 288 errors on lines that expect none, in 177 tests, all
-of which `kotlinc` rejects for another error
+the 3,822 expected warnings (98.1%), with 15 warnings on lines that expect
+none: 3 `DEPRECATION`s of JDK members that the harness's JDK 21 has
+deprecated or added, where the tests expect an older JDK; 9
+`UNUSED_VARIABLE`s in the two tests that use `CHECK_TYPE`, whose markup
+leaves them out, though `kotlinc -Wextra` reports them; and 3 in code
+with errors. It reports 288 errors on lines that expect none, in 177
+tests, all of which `kotlinc` rejects for another error
 ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)). Of the
 tests that *accept invalid* code, none is a test of Java's nullability
 annotations (`foreignAnnotationsTests/`), and none *rejects valid* code.

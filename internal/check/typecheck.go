@@ -358,8 +358,9 @@ func (c *Checker) checkTarget(ref *syntax.TypeRef, subject types.Type, known []t
 		return types.InvalidType
 	}
 	if is && t.A != nil && !allStar(t) && !c.argsKnown(t, subject, ref) && !slices.ContainsFunc(known, func(k types.Type) bool { return c.argsKnown(t, k, ref) }) {
+		// Reported, but, as in K2, still a smart cast to t.
 		c.errorf(ref.P, "CANNOT_CHECK_FOR_ERASED", "cannot check for instance of erased type: %s", t)
-		return types.InvalidType
+		return t
 	}
 	if is && innerOfErasedLocal(t.C) && !(subject.K == types.Class && subject.C.IsSubclassOf(t.C)) {
 		// An inner class of a local class that captures a function's
@@ -425,6 +426,15 @@ func (c *Checker) bareType(cls *types.ClassSym, ref *syntax.TypeRef, subject typ
 	}
 	t, known, _ := c.bareArgs(cls, ref, subject)
 	own, hidden := localOwnParams(cls)
+	n := len(c.errs)
+	defer func() {
+		if ref != nil && len(c.errs) > n {
+			if c.bareErrs == nil {
+				c.bareErrs = map[*syntax.TypeRef]bool{}
+			}
+			c.bareErrs[ref] = true
+		}
+	}()
 	switch {
 	case known && hidden != nil && len(own) > 0 && ref == c.bareRef && ref != nil:
 		// A local class that captures its function's type parameters,
