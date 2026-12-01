@@ -1,6 +1,7 @@
 package vm
 
 import (
+	"io"
 	"os"
 	"sort"
 	"strings"
@@ -18,6 +19,10 @@ func TestNativeCoverage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	machine, err := New(Config{Stdout: io.Discard, Stderr: io.Discard})
+	if err != nil {
+		t.Fatal(err)
+	}
 	var missing []string
 	total := 0
 	for name, data := range classes {
@@ -31,16 +36,7 @@ func TestNativeCoverage(t *testing.T) {
 			}
 			total++
 			key := name + "." + m.Name + m.Desc
-			if natives[key] != nil {
-				continue
-			}
-			found := false
-			for _, p := range patterns {
-				if p(&Method{Class: &Class{Name: name}, Name: m.Name, Desc: m.Desc, Access: m.Access}) != nil {
-					found = true
-					break
-				}
-			}
+			found := machine.HasNative(name, m.Name, m.Desc)
 			if !found {
 				missing = append(missing, key)
 			}

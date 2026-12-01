@@ -27,6 +27,18 @@ func reg(class string, pairs ...any) {
 	}
 }
 
+// HasNative reports whether the VM implements a native method of the
+// runtime library, given its class's internal name, its name and its
+// descriptor: false if the class doesn't declare the method.
+func (vm *VM) HasNative(class, name, desc string) bool {
+	c, err := vm.Load(class)
+	if err != nil {
+		return false
+	}
+	m := c.DeclaredMethod(name, desc)
+	return m != nil && vm.findNative(m) != nil
+}
+
 // findNative returns the Native of a method, or nil.
 func (vm *VM) findNative(m *Method) Native {
 	n := natives[m.Class.Name+"."+m.Name+m.Desc]

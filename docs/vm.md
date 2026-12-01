@@ -15,6 +15,12 @@
   - `-cpuprofile file` writes a CPU profile of the compile and the run.
   - `-vm-trace-missing` lists the classes and natives the program used that the runtime library lacks.
 
+## Finding what's missing
+
+- `go run ./tools/krtscan jars...` reads every class in the jars and lists the JDK classes, members and natives they refer to that the runtime library lacks, ranked by how many classes refer to each. `kc run -vm-trace-missing` finds only what one run reached before its first failure.
+- `bench/interp-jars.sh` fetches the jars `TestInterpJars` uses from Maven Central, pinned and checked, and prints the directory to set `KC_TEST_JARS` to. `bench/interp-jars.sh scan` writes `bench/results/krt-gaps.md` from them.
+- `KC_NATIVES=1 go test -run TestNativeCoverage ./internal/vm` lists the declared natives the VM doesn't implement.
+
 ## Adding an API
 
 1. Add the class to `internal/krt/classes.txt` and run `go generate ./internal/krt`.
