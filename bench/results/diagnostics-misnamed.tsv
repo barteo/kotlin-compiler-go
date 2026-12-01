@@ -1,5 +1,4 @@
 path	file:line	name	kc
-foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedJavaWildcardsInNonNullContext.kt	kotlin.kt:5	NULL_FOR_NONNULL_TYPE	missed
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/TypeParameterBounds.kt	main.kt:11	NULL_FOR_NONNULL_TYPE	INAPPLICABLE_CANDIDATE,UPPER_BOUND_VIOLATED
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/TypeParameterBounds.kt	main.kt:15	NULL_FOR_NONNULL_TYPE	INAPPLICABLE_CANDIDATE,UPPER_BOUND_VIOLATED
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/TypeParameterBounds.kt	main.kt:3	NULL_FOR_NONNULL_TYPE	INAPPLICABLE_CANDIDATE,UPPER_BOUND_VIOLATED
@@ -475,7 +474,6 @@ tests/j+k/differentFilename.kt	main.kt:2	UNRESOLVED_REFERENCE	missed
 tests/j+k/differentFilename.kt	main.kt:3	MISSING_DEPENDENCY_CLASS	missed
 tests/j+k/differentFilename.kt	main.kt:3	UNRESOLVED_REFERENCE	missed
 tests/j+k/differentFilename.kt	main.kt:5	UNRESOLVED_REFERENCE	missed
-tests/j+k/jSpecifyWithVarargs.kt	main.kt:3	NULL_FOR_NONNULL_TYPE	missed
 tests/j+k/packageVisibility.kt	b.kt:5	EXPOSED_PROPERTY_TYPE	INVISIBLE_REFERENCE
 tests/j+k/packageVisibility.kt	b.kt:9	EXPOSED_PROPERTY_TYPE	INVISIBLE_REFERENCE
 tests/j+k/packageVisibility.kt	c.kt:5	EXPOSED_PROPERTY_TYPE	INVISIBLE_REFERENCE

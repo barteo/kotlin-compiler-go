@@ -16,6 +16,7 @@ public class NM<T> {
     @NullMarked @NullUnmarked public String conflict() { return null; }
     public static <E> E id(E e) { return e; }
     public static NM raw() { return null; }
+    @NullUnmarked public static NM<? super String> lower() { return null; }
     @Override public boolean equals(Object o) { return false; }
 
     public static class Nested {

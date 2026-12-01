@@ -137,13 +137,19 @@ func (c *compiler) javacTree(src, out string, cp []string) (bool, error) {
 	return true, nil
 }
 
-// foreignFor returns the class path of the annotations the test at path
-// compiles against: those of its directory of foreignSuite, or none.
-func (c *compiler) foreignFor(path string) []string {
+// foreignFor returns the class path of the annotations test t compiles
+// against: those of its directory of foreignSuite, java8-annotations' for
+// another test with ENABLE_FOREIGN_ANNOTATIONS, as jSpecify's and the
+// JetBrains annotations that are type annotations, which its markup
+// reads (j+k/jSpecifyWithVarargs.kt's @NotNull String...), or none.
+func (c *compiler) foreignFor(t *test) []string {
 	for _, r := range foreignRoots {
-		if strings.HasPrefix(path, r.prefix) {
+		if strings.HasPrefix(t.path, r.prefix) {
 			return c.foreign[r.prefix]
 		}
+	}
+	if t.has("ENABLE_FOREIGN_ANNOTATIONS") {
+		return c.foreign[foreignSuite+"java8Tests/"]
 	}
 	return nil
 }

@@ -52,3 +52,10 @@ fun forcedStars() {
     val a: String = Stars.id(NB.star()) // ERROR inferred type is NB<out Any!>! but String was expected
     takeStar(NB.make()) // ERROR cannot infer type for type parameter 'T'
 }
+
+// Unmarked code's NM<? super String> is NM<in String!>, whose captured
+// type's upper bound is T's, not null, as in K2: put takes no null.
+fun lowerBounded() {
+    NM.lower().put("")
+    NM.lower().put(null) // ERROR inferred type is Nothing? but String was expected
+}

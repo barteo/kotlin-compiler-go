@@ -72,7 +72,7 @@ Tests kotlinc compiles that kc's checker rejects, by kc's first error, with name
 
 For each expected error of the tests kc checked (not unsupported), whether kc reported an error on its line. Sorted by the errors kc missed.
 
-kc reports 22265 of 22316 expected errors (99.8%) on their lines. Of the 599 diagnostics expected, kc reports every one of 578 on its line; the table lists the other 21.
+kc reports 22267 of 22316 expected errors (99.8%) on their lines. Of the 599 diagnostics expected, kc reports every one of 579 on its line; the table lists the other 20.
 
 | Diagnostic | Expected | Reported | Missed |
 |:---|---:|---:|---:|
@@ -83,7 +83,6 @@ kc reports 22265 of 22316 expected errors (99.8%) on their lines. Of the 599 dia
 | `INITIALIZER_TYPE_MISMATCH` | 428 | 426 | 2 |
 | `INVISIBLE_REFERENCE` | 525 | 523 | 2 |
 | `MISSING_DEPENDENCY_CLASS` | 75 | 73 | 2 |
-| `NULL_FOR_NONNULL_TYPE` | 255 | 253 | 2 |
 | `OTHER_ERROR_WITH_REASON` | 2 | 0 | 2 |
 | `ARGUMENT_PASSED_TWICE` | 16 | 15 | 1 |
 | `ASSIGNMENT_TYPE_MISMATCH` | 114 | 113 | 1 |
@@ -104,16 +103,16 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 | Cause | Missed | Share | Most missed |
 |:---|---:|---:|:---|
-| accepted | 11 | 21.6% | `UNRESOLVED_REFERENCE` 5, `MISSING_DEPENDENCY_CLASS` 2, `OTHER_ERROR_WITH_REASON` 2, `ARGUMENT_TYPE_MISMATCH` 1, `DATA_CLASS_INVISIBLE_COPY_USAGE_ERROR` 1 |
-| environment | 5 | 9.8% | `UNRESOLVED_IMPORT` 3, `UNRESOLVED_REFERENCE` 2 |
-| syntax-error | 4 | 7.8% | `UNRESOLVED_REFERENCE` 2, `RETURN_NOT_ALLOWED` 1, `RETURN_TYPE_MISMATCH` 1 |
+| accepted | 11 | 22.4% | `UNRESOLVED_REFERENCE` 5, `MISSING_DEPENDENCY_CLASS` 2, `OTHER_ERROR_WITH_REASON` 2, `ARGUMENT_TYPE_MISMATCH` 1, `DATA_CLASS_INVISIBLE_COPY_USAGE_ERROR` 1 |
+| environment | 5 | 10.2% | `UNRESOLVED_IMPORT` 3, `UNRESOLVED_REFERENCE` 2 |
+| syntax-error | 4 | 8.2% | `UNRESOLVED_REFERENCE` 2, `RETURN_NOT_ALLOWED` 1, `RETURN_TYPE_MISMATCH` 1 |
 | module-not-compiled | 0 | 0.0% |  |
-| nearby | 15 | 29.4% | `UNRESOLVED_REFERENCE` 4, `INVISIBLE_REFERENCE` 2, `ARGUMENT_PASSED_TWICE` 1, `ARGUMENT_TYPE_MISMATCH` 1, `ASSIGNMENT_TYPE_MISMATCH` 1 |
-| missing-check | 16 | 31.4% | `ARGUMENT_TYPE_MISMATCH` 5, `UNRESOLVED_REFERENCE` 3, `NULL_FOR_NONNULL_TYPE` 2, `RETURN_TYPE_MISMATCH` 2, `CANNOT_INFER_PARAMETER_TYPE` 1 |
+| nearby | 15 | 30.6% | `UNRESOLVED_REFERENCE` 4, `INVISIBLE_REFERENCE` 2, `ARGUMENT_PASSED_TWICE` 1, `ARGUMENT_TYPE_MISMATCH` 1, `ASSIGNMENT_TYPE_MISMATCH` 1 |
+| missing-check | 14 | 28.6% | `ARGUMENT_TYPE_MISMATCH` 5, `UNRESOLVED_REFERENCE` 3, `RETURN_TYPE_MISMATCH` 2, `CANNOT_INFER_PARAMETER_TYPE` 1, `INITIALIZER_TYPE_MISMATCH` 1 |
 
 ### Errors by name
 
-kc reports 21439 of the 22316 expected errors (96.1%) on their lines under kotlinc's names, and 826 (3.7% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 21441 of the 22316 expected errors (96.1%) on their lines under kotlinc's names, and 826 (3.7% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
 Of those, 406 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 354 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 66 are *mixed*.
 
@@ -136,7 +135,7 @@ The diagnostics kc reports most often under other names:
 | `RETURN_TYPE_MISMATCH` | 419 | 416 | 398 | 18 |
 | `INVISIBLE_REFERENCE` | 525 | 523 | 508 | 15 |
 | `NO_VALUE_FOR_PARAMETER` | 175 | 174 | 159 | 15 |
-| `NULL_FOR_NONNULL_TYPE` | 255 | 253 | 238 | 15 |
+| `NULL_FOR_NONNULL_TYPE` | 255 | 255 | 240 | 15 |
 | `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` | 87 | 87 | 74 | 13 |
 | `INITIALIZER_TYPE_MISMATCH` | 428 | 426 | 415 | 11 |
 | `SMARTCAST_IMPOSSIBLE` | 183 | 183 | 172 | 11 |

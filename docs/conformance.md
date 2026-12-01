@@ -298,7 +298,12 @@ tests use (`diagnostics/helpers/jsr305_test_annotations`, with
 `kotlin-annotations-jvm.jar`) for every test, and for the tests of
 `tests/`, `java8Tests/` and `java11Tests/` those of
 `third-party/annotations`, `third-party/java8-annotations` and
-`third-party/java9-annotations`. `kc` has `kotlinc`'s default report
+`third-party/java9-annotations`. Another test with
+`ENABLE_FOREIGN_ANNOTATIONS` compiles against
+`third-party/java8-annotations`, whose jSpecify annotations it uses and
+whose JetBrains `@NotNull` and `@Nullable` are type annotations, as its
+markup reads them: `@NotNull String...` makes the elements not null
+(`j+k/jSpecifyWithVarargs.kt`). `kc` has `kotlinc`'s default report
 levels of the annotations and no options to change them, so a test that
 sets one other than the default is skipped: `JSPECIFY_STATE` other than
 `strict`, `JSR305_GLOBAL_REPORT` other than `warn`,
@@ -384,7 +389,7 @@ Kotlin 2.4.21's tests on `kc`:
 | crash | 0 | |
 
 `kc` agrees with `kotlinc` on 99.9% of the diagnostics tests, and reports
-22,265 of the 22,316 expected errors (99.8%) on their lines, 21,439 of
+22,267 of the 22,316 expected errors (99.8%) on their lines, 21,441 of
 them (96.1%) under the names `kotlinc` gives them (the rest is the
 backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
