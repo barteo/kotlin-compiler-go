@@ -54,18 +54,18 @@ var macs = map[string]struct {
 	name string
 	make func() hash.Hash
 }{
-	"HMACMD5":         {"HmacMD5", md5.New},
-	"HMACSHA1":        {"HmacSHA1", sha1.New},
-	"HMACSHA224":      {"HmacSHA224", sha256.New224},
-	"HMACSHA256":      {"HmacSHA256", sha256.New},
-	"HMACSHA384":      {"HmacSHA384", sha512.New384},
-	"HMACSHA512":      {"HmacSHA512", sha512.New},
-	"HMACSHA512/224":  {"HmacSHA512/224", sha512.New512_224},
-	"HMACSHA512/256":  {"HmacSHA512/256", sha512.New512_256},
-	"HMACSHA3-224":    {"HmacSHA3-224", func() hash.Hash { return sha3.New224() }},
-	"HMACSHA3-256":    {"HmacSHA3-256", func() hash.Hash { return sha3.New256() }},
-	"HMACSHA3-384":    {"HmacSHA3-384", func() hash.Hash { return sha3.New384() }},
-	"HMACSHA3-512":    {"HmacSHA3-512", func() hash.Hash { return sha3.New512() }},
+	"HMACMD5":        {"HmacMD5", md5.New},
+	"HMACSHA1":       {"HmacSHA1", sha1.New},
+	"HMACSHA224":     {"HmacSHA224", sha256.New224},
+	"HMACSHA256":     {"HmacSHA256", sha256.New},
+	"HMACSHA384":     {"HmacSHA384", sha512.New384},
+	"HMACSHA512":     {"HmacSHA512", sha512.New},
+	"HMACSHA512/224": {"HmacSHA512/224", sha512.New512_224},
+	"HMACSHA512/256": {"HmacSHA512/256", sha512.New512_256},
+	"HMACSHA3-224":   {"HmacSHA3-224", func() hash.Hash { return sha3.New224() }},
+	"HMACSHA3-256":   {"HmacSHA3-256", func() hash.Hash { return sha3.New256() }},
+	"HMACSHA3-384":   {"HmacSHA3-384", func() hash.Hash { return sha3.New384() }},
+	"HMACSHA3-512":   {"HmacSHA3-512", func() hash.Hash { return sha3.New512() }},
 }
 
 // mac is the payload of a Mac: h is nil until init.

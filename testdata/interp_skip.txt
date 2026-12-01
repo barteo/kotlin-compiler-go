@@ -1,30 +1,29 @@
 # The testdata/run programs kc run can't run yet: see TestInterp.
-arrayEdges # compile: ../../testdata/run/arrayEdges.kt:56:15: unresolved reference: java
-arrayEdges/stdlib # compile: ../../testdata/run/arrayEdges.kt:56:15: unresolved reference: java
-java # compile: ../../testdata/run/java.kt:51:13: unresolved reference: Date
-java/stdlib # compile: ../../testdata/run/java.kt:51:13: unresolved reference: Date
-javaConstants # compile: ../../testdata/run/javaConstants.kt:1:1: unresolved import: java.util.Calendar
-javaConstants/stdlib # compile: ../../testdata/run/javaConstants.kt:1:1: unresolved import: java.util.Calendar
+arrayEdges # exit code 1: java.lang.UnsatisfiedLinkError: kc run has no native java/util/TimeZone.getAvailableIDs()[Ljava/lang/String;
+arrayEdges/stdlib # exit code 1: java.lang.UnsatisfiedLinkError: kc run has no native java/util/TimeZone.getAvailableIDs()[Ljava/lang/String;
+java # exit code 1: java.lang.UnsatisfiedLinkError: kc run has no native java/util/Date.<init>(J)V
+java/stdlib # exit code 1: java.lang.UnsatisfiedLinkError: kc run has no native java/util/Date.<init>(J)V
+javaConstants # compile: ../../testdata/run/javaConstants.kt:3:1: unresolved import: java.util.jar.JarFile
+javaConstants/stdlib # compile: ../../testdata/run/javaConstants.kt:3:1: unresolved import: java.util.jar.JarFile
 javaLambdas # compile: ../../testdata/run/javaLambdas.kt:52:19: unresolved reference: stream
 javaLambdas/stdlib # compile: ../../testdata/run/javaLambdas.kt:52:19: unresolved reference: stream
 javaSettersWithResult # compile: ../../testdata/run/javaSettersWithResult.kt:1:1: unresolved import: java.nio.file.attribute.FileTime
 javaSettersWithResult/stdlib # compile: ../../testdata/run/javaSettersWithResult.kt:1:1: unresolved import: java.nio.file.attribute.FileTime
-receiverGetterClassName # compile: ../../testdata/run/receiverGetterClassName.kt:4:1: unresolved import: java.text.SimpleDateFormat
-receiverGetterClassName/stdlib # compile: ../../testdata/run/receiverGetterClassName.kt:4:1: unresolved import: java.text.SimpleDateFormat
-stdlibAnnotationConstants/stdlib # compile: ../../testdata/run/stdlibAnnotationConstants.kt:4:1: unresolved import: java.util.Calendar.MONDAY
+receiverGetterClassName # exit code 1: java.lang.UnsatisfiedLinkError: kc run has no native java/text/SimpleDateFormat.<init>(Ljava/lang/String;Ljava/util/Locale;)V
+receiverGetterClassName/stdlib # exit code 1: java.lang.UnsatisfiedLinkError: kc run has no native java/text/SimpleDateFormat.<init>(Ljava/lang/String;Ljava/util/Locale;)V
+stdlibAnnotationConstants/stdlib # compile: ../../testdata/run/stdlibAnnotationConstants.kt:6:1: unresolved import: java.time.DayOfWeek
 stdlibClassesOperators/stdlib # compile: ../../testdata/run/stdlibClassesOperators.kt:1:1: unresolved import: java.util.stream.Stream
 stdlibClikt/stdlib # compile: ../../testdata/run/stdlibClikt/main.kt:5:1: unresolved import: java.nio.file.StandardOpenOption.*
 stdlibCollectionSupertypes/stdlib # compile: ../../testdata/run/stdlibCollectionSupertypes.kt:78:15: unresolved reference: stream
 stdlibCollections/stdlib # compile: ../../testdata/run/stdlibCollections.kt:78:16: unresolved reference: stream
 stdlibInferenceJoins/stdlib # compile: ../../testdata/run/stdlibInferenceJoins.kt:10:22: unresolved or unsupported type: java.util.EventListener
-stdlibJavaAnnotationVarargValue/stdlib # compile: ../../testdata/run/stdlibJavaAnnotationVarargValue.kt:1:1: unresolved import: java.beans.ConstructorProperties
-stdlibJavaComparableJoin/stdlib # compile: ../../testdata/run/stdlibJavaComparableJoin.kt:1:1: unresolved import: java.util.Date
+stdlibJavaAnnotationVarargValue/stdlib # compile: ../../testdata/run/stdlibJavaAnnotationVarargValue.kt:3:1: unresolved reference: SuppressWarnings
+stdlibJavaComparableJoin/stdlib # exit code 1: java.lang.UnsatisfiedLinkError: kc run has no native java/util/Date.<init>(J)V
 stdlibJavaMembers/stdlib # compile: ../../testdata/run/stdlibJavaMembers.kt:15:62: unresolved reference: SimpleEntry
 stdlibJvmRecord/stdlib # compile: ../../testdata/run/stdlibJvmRecord.kt:59:18: unresolved reference: recordComponents
 stdlibMemberImports/stdlib # compile: ../../testdata/run/stdlibMemberImports.kt:3:1: unresolved import: javax.lang.model.element.NestingKind.MEMBER
 stdlibNullChecksOfNonNull/stdlib # compile: ../../testdata/run/stdlibNullChecksOfNonNull.kt:1:1: unresolved import: java.util.Properties
-stdlibOkioIdioms/stdlib # compile: ../../testdata/run/stdlibOkioIdioms.kt:9:1: unresolved import: java.util.GregorianCalendar
-stdlibReferenceKindOverloads/stdlib # compile: ../../testdata/run/stdlibReferenceKindOverloads.kt:1:1: unresolved import: java.util.UUID
+stdlibOkioIdioms/stdlib # exit code 1: java.lang.UnsatisfiedLinkError: kc run has no native java/util/GregorianCalendar.<init>()V
 stdlibResolutionLevels/stdlib # compile: ../../testdata/run/stdlibResolutionLevels/time/delay.kt:4:1: unresolved import: java.time.Duration
 stdlibSerialization/stdlib # compile: ../../testdata/run/stdlibSerialization.kt:82:14: unresolved or unsupported type: ClassValue
 stdlibStringFromArrays/stdlib # compile: ../../testdata/run/stdlibStringFromArrays.kt:13:20: unresolved reference: java

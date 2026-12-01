@@ -15,6 +15,8 @@ public abstract class Charset implements java.lang.Comparable<java.nio.charset.C
     public final native boolean isRegistered();
     public native java.lang.String displayName(java.util.Locale p0);
     public abstract boolean contains(java.nio.charset.Charset p0);
+    public abstract java.nio.charset.CharsetDecoder newDecoder();
+    public abstract java.nio.charset.CharsetEncoder newEncoder();
     public native boolean canEncode();
     public final native int compareTo(java.nio.charset.Charset p0);
     public final native int hashCode();

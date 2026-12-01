@@ -32,6 +32,11 @@ public abstract class ClassLoader {
     public final native java.lang.ClassLoader getParent();
     public static native java.lang.ClassLoader getPlatformClassLoader();
     public static native java.lang.ClassLoader getSystemClassLoader();
+    protected native java.lang.Package definePackage(java.lang.String p0, java.lang.String p1, java.lang.String p2, java.lang.String p3, java.lang.String p4, java.lang.String p5, java.lang.String p6, java.net.URL p7);
+    public final native java.lang.Package getDefinedPackage(java.lang.String p0);
+    public final native java.lang.Package[] getDefinedPackages();
+    protected native java.lang.Package getPackage(java.lang.String p0);
+    protected native java.lang.Package[] getPackages();
     protected native java.lang.String findLibrary(java.lang.String p0);
     public native void setDefaultAssertionStatus(boolean p0);
     public native void setPackageAssertionStatus(java.lang.String p0, boolean p1);

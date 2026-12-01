@@ -6,6 +6,7 @@ public class OutputStreamWriter extends java.io.Writer {
     public OutputStreamWriter(java.io.OutputStream p0, java.lang.String p1) {}
     public OutputStreamWriter(java.io.OutputStream p0) {}
     public OutputStreamWriter(java.io.OutputStream p0, java.nio.charset.Charset p1) {}
+    public OutputStreamWriter(java.io.OutputStream p0, java.nio.charset.CharsetEncoder p1) {}
     public native java.lang.String getEncoding();
     public native void write(int p0);
     public native void write(char[] p0, int p1, int p2);

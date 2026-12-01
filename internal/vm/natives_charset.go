@@ -340,6 +340,8 @@ func init() {
 	const csD = "Ljava/nio/charset/Charset;"
 	name := func(a []Value) string { s, _ := a[0].R.native.(string); return s }
 	defGoClass(charsetImpl, cs, nil,
+		"newDecoder()Ljava/nio/charset/CharsetDecoder;", nat(func(t *Thread, a []Value) (Value, *Object) { return t.newCoder(a[0].R, true) }),
+		"newEncoder()Ljava/nio/charset/CharsetEncoder;", nat(func(t *Thread, a []Value) (Value, *Object) { return t.newCoder(a[0].R, false) }),
 		"contains("+csD+")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
 			o, exc := t.charsetOf(a[1].R)
 			if exc != nil {

@@ -20,6 +20,7 @@ public final class Class<T> implements java.io.Serializable, java.lang.reflect.G
     public native java.lang.reflect.TypeVariable<java.lang.Class<T>>[] getTypeParameters();
     public native java.lang.Class<? super T> getSuperclass();
     public native java.lang.reflect.Type getGenericSuperclass();
+    public native java.lang.Package getPackage();
     public native java.lang.String getPackageName();
     public native java.lang.Class<?>[] getInterfaces();
     public native java.lang.reflect.Type[] getGenericInterfaces();

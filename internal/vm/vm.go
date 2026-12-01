@@ -45,6 +45,10 @@ type VM struct {
 
 	runtime *Object // the java.lang.Runtime
 
+	libMu    sync.Mutex
+	packages map[string]*Object // the java.lang.Packages, by name
+	loggers  map[string]*Object // the named java.util.logging.Loggers
+
 	boxOnce sync.Once
 
 	modOnce      sync.Once

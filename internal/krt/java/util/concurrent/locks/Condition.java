@@ -7,6 +7,7 @@ public interface Condition {
     void awaitUninterruptibly();
     long awaitNanos(long p0);
     boolean await(long p0, java.util.concurrent.TimeUnit p1);
+    boolean awaitUntil(java.util.Date p0);
     void signal();
     void signalAll();
 }

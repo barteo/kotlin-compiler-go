@@ -521,13 +521,6 @@ func init() {
 			}
 			return Int(int32(uint32(n))), nil
 		}),
-		"decode(Ljava/lang/String;)Ljava/lang/Integer;", nat(func(t *Thread, a []Value) (Value, *Object) {
-			n, err := strconv.ParseInt(jstr(a[0]), 0, 32)
-			if err != nil {
-				return void, t.numberFormat(a[0].R, 10)
-			}
-			return Ref(t.vm.box(Int(int32(n)), 'I')), nil
-		}),
 	)
 	reg("java/lang/Short", "toUnsignedInt(S)I", nat(func(t *Thread, a []Value) (Value, *Object) { return Int(int32(uint16(a[0].I()))), nil }))
 	reg("java/lang/Byte", "toUnsignedInt(B)I", nat(func(t *Thread, a []Value) (Value, *Object) { return Int(int32(uint8(a[0].I()))), nil }))
