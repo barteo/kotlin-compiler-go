@@ -363,8 +363,10 @@ object KcStandalone {
         private fun run(): KcModel {
             val t = KcTimer()
             if (KcMissing.trace) {
-                val jvmStart = ProcessHandle.current().info().startInstant().orElse(null)
-                if (jvmStart != null) KcStats.time("from the JVM's start to kc's check", java.time.Duration.between(jvmStart, java.time.Instant.now()).toNanos())
+                // The JVM's own start time, in ms: the process's start instant
+                // is in whole seconds of the boot time on Linux, up to 1 s off.
+                val jvmStart = java.lang.management.ManagementFactory.getRuntimeMXBean().startTime
+                KcStats.time("from the JVM's start to kc's check", (System.currentTimeMillis() - jvmStart) * 1_000_000)
             }
             handle = KcOps.open(
                 KcOps.Config(
