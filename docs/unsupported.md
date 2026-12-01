@@ -148,8 +148,10 @@ own tests.
     parameter of a type parameter, or a value `kc` smart casts. A Java
     method that overrides another keeps such nullability only where the
     methods it overrides have the same, as `kotlinc` merges theirs; the
-    nullability a Java method inherits from those it overrides isn't
-    read. `kc` has no `-Xjsr305` or `-Xnullability-annotations` options
+    warn-level nullability a Java method inherits from those it
+    overrides isn't read, though the nullability their annotations give
+    its result is, as in `kotlinc`, over its class's own warn-level
+    default. `kc` has no `-Xjsr305` or `-Xnullability-annotations` options
     to change the report levels.
   - Type checks and casts, such as `USELESS_IS_CHECK`,
     `IMPOSSIBLE_IS_CHECK_WARNING`, `USELESS_CAST` and

@@ -72,13 +72,12 @@ Tests kotlinc compiles that kc's checker rejects, by kc's first error, with name
 
 For each expected error of the tests kc checked (not unsupported), whether kc reported an error on its line. Sorted by the errors kc missed.
 
-kc reports 22260 of 22316 expected errors (99.7%) on their lines. Of the 599 diagnostics expected, kc reports every one of 578 on its line; the table lists the other 21.
+kc reports 22265 of 22316 expected errors (99.8%) on their lines. Of the 599 diagnostics expected, kc reports every one of 578 on its line; the table lists the other 21.
 
 | Diagnostic | Expected | Reported | Missed |
 |:---|---:|---:|---:|
 | `UNRESOLVED_REFERENCE` | 2553 | 2537 | 16 |
 | `ARGUMENT_TYPE_MISMATCH` | 1547 | 1540 | 7 |
-| `UNSAFE_CALL` | 594 | 588 | 6 |
 | `RETURN_TYPE_MISMATCH` | 419 | 416 | 3 |
 | `UNRESOLVED_IMPORT` | 57 | 54 | 3 |
 | `INITIALIZER_TYPE_MISMATCH` | 428 | 426 | 2 |
@@ -96,6 +95,7 @@ kc reports 22260 of 22316 expected errors (99.7%) on their lines. Of the 599 dia
 | `OVERLOAD_RESOLUTION_AMBIGUITY` | 159 | 158 | 1 |
 | `REPEATED_ANNOTATION` | 69 | 68 | 1 |
 | `RETURN_NOT_ALLOWED` | 63 | 62 | 1 |
+| `UNSAFE_CALL` | 594 | 593 | 1 |
 | `UNSUPPORTED` | 235 | 234 | 1 |
 
 ### Missed errors by cause
@@ -104,16 +104,16 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 | Cause | Missed | Share | Most missed |
 |:---|---:|---:|:---|
-| accepted | 11 | 19.6% | `UNRESOLVED_REFERENCE` 5, `MISSING_DEPENDENCY_CLASS` 2, `OTHER_ERROR_WITH_REASON` 2, `ARGUMENT_TYPE_MISMATCH` 1, `DATA_CLASS_INVISIBLE_COPY_USAGE_ERROR` 1 |
-| environment | 5 | 8.9% | `UNRESOLVED_IMPORT` 3, `UNRESOLVED_REFERENCE` 2 |
-| syntax-error | 4 | 7.1% | `UNRESOLVED_REFERENCE` 2, `RETURN_NOT_ALLOWED` 1, `RETURN_TYPE_MISMATCH` 1 |
+| accepted | 11 | 21.6% | `UNRESOLVED_REFERENCE` 5, `MISSING_DEPENDENCY_CLASS` 2, `OTHER_ERROR_WITH_REASON` 2, `ARGUMENT_TYPE_MISMATCH` 1, `DATA_CLASS_INVISIBLE_COPY_USAGE_ERROR` 1 |
+| environment | 5 | 9.8% | `UNRESOLVED_IMPORT` 3, `UNRESOLVED_REFERENCE` 2 |
+| syntax-error | 4 | 7.8% | `UNRESOLVED_REFERENCE` 2, `RETURN_NOT_ALLOWED` 1, `RETURN_TYPE_MISMATCH` 1 |
 | module-not-compiled | 0 | 0.0% |  |
-| nearby | 15 | 26.8% | `UNRESOLVED_REFERENCE` 4, `INVISIBLE_REFERENCE` 2, `ARGUMENT_PASSED_TWICE` 1, `ARGUMENT_TYPE_MISMATCH` 1, `ASSIGNMENT_TYPE_MISMATCH` 1 |
-| missing-check | 21 | 37.5% | `ARGUMENT_TYPE_MISMATCH` 5, `UNSAFE_CALL` 5, `UNRESOLVED_REFERENCE` 3, `NULL_FOR_NONNULL_TYPE` 2, `RETURN_TYPE_MISMATCH` 2 |
+| nearby | 15 | 29.4% | `UNRESOLVED_REFERENCE` 4, `INVISIBLE_REFERENCE` 2, `ARGUMENT_PASSED_TWICE` 1, `ARGUMENT_TYPE_MISMATCH` 1, `ASSIGNMENT_TYPE_MISMATCH` 1 |
+| missing-check | 16 | 31.4% | `ARGUMENT_TYPE_MISMATCH` 5, `UNRESOLVED_REFERENCE` 3, `NULL_FOR_NONNULL_TYPE` 2, `RETURN_TYPE_MISMATCH` 2, `CANNOT_INFER_PARAMETER_TYPE` 1 |
 
 ### Errors by name
 
-kc reports 21432 of the 22316 expected errors (96.0%) on their lines under kotlinc's names, and 828 (3.7% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 21437 of the 22316 expected errors (96.1%) on their lines under kotlinc's names, and 828 (3.7% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
 Of those, 407 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 355 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 66 are *mixed*.
 
@@ -149,7 +149,7 @@ The diagnostics kc reports most often under other names:
 | `UNSUPPORTED` | 235 | 234 | 226 | 8 |
 | `WRONG_MODIFIER_TARGET` | 375 | 375 | 367 | 8 |
 | `CANNOT_INFER_IT_PARAMETER_TYPE` | 7 | 7 | 0 | 7 |
-| `UNSAFE_CALL` | 594 | 588 | 581 | 7 |
+| `UNSAFE_CALL` | 594 | 593 | 586 | 7 |
 | `WRONG_NUMBER_OF_TYPE_ARGUMENTS` | 163 | 163 | 156 | 7 |
 | `FUNCTION_CALL_EXPECTED` | 29 | 29 | 23 | 6 |
 | `OVERLOAD_RESOLUTION_AMBIGUITY` | 159 | 158 | 152 | 6 |
