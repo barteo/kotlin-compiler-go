@@ -22,6 +22,7 @@ func (c *Checker) localWarnings() {
 	c.dangerousNames()
 	c.inPlaceWarnings()
 	c.redundantBackingFields()
+	c.redundantReturns()
 	if c.u.extraWarnings {
 		c.unusedVarWarnings()
 		c.unusedLambdaParams()

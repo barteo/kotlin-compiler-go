@@ -9,7 +9,6 @@ foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/fromPlatformTypes/invok
 foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/fromPlatformTypes/kt6829.kt	k.kt:3	RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS	missing-check
 tests/FunctionCalleeExpressions.kt	FunctionCalleeExpressions.kt:85	UNNECESSARY_SAFE_CALL	syntax-error
 tests/MultipleBounds.kt	MultipleBounds.kt:49	FINAL_UPPER_BOUND	missing-check
-tests/ReturnInFunctionWithoutBody.kt	ReturnInFunctionWithoutBody.kt:2	REDUNDANT_RETURN	missing-check
 tests/ReturnInFunctionWithoutBody.kt	ReturnInFunctionWithoutBody.kt:4	REDUNDANT_RETURN	syntax-error
 tests/TraitOverrideObjectMethods.kt	TraitOverrideObjectMethods.kt:7	REDUNDANT_VISIBILITY_MODIFIER	missing-check
 tests/annotations/parameters/double.kt	double.kt:11	REDUNDANT_CALL_OF_CONVERSION_METHOD	missing-check

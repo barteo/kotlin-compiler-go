@@ -262,9 +262,9 @@ At each step, the feature that unblocks the most tests given the ones before it.
 
 ## Warnings
 
-Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 3758 of the 3822 warnings the tests expect (98.3%) on their lines, and 15 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
+Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 3759 of the 3822 warnings the tests expect (98.4%) on their lines, and 15 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
 
-Of the 131 warnings kc reports, 97 are on every line the tests expect them and nowhere else; the table lists the other 34.
+Of the 132 warnings kc reports, 97 are on every line the tests expect them and nowhere else; the table lists the other 35.
 
 | Warning kc reports | Expected | On their lines | Elsewhere |
 |:---|---:|---:|---:|
@@ -302,12 +302,12 @@ Of the 131 warnings kc reports, 97 are on every line the tests expect them and n
 | `MISSING_DEPENDENCY_SUPERCLASS_WARNING` | 3 | 2 | 0 |
 | `TYPE_ARGUMENTS_REDUNDANT_IN_SUPER_QUALIFIER` | 3 | 2 | 0 |
 | `USELESS_JVM_EXPOSE_BOXED` | 3 | 2 | 0 |
+| `REDUNDANT_RETURN` | 2 | 1 | 0 |
 
 The warnings the tests expect that kc doesn't report, as a backlog.
 
 | Warning | Count |
 |:---|---:|
-| `REDUNDANT_RETURN` | 2 |
 | `CANNOT_CHANGE_ACCESS_PRIVILEGE_WARNING` | 1 |
 | `CANNOT_INFER_VISIBILITY_WARNING` | 1 |
 | `EXPANSIVE_INHERITANCE_IN_JAVA` | 1 |
