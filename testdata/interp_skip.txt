@@ -1,14 +1,10 @@
 # The testdata/run programs kc run can't run yet: see TestInterp.
 arrayEdges # compile: ../../testdata/run/arrayEdges.kt:56:15: unresolved reference: java
 arrayEdges/stdlib # compile: ../../testdata/run/arrayEdges.kt:56:15: unresolved reference: java
-frames # compile: ../../testdata/run/frames.kt:4:1: unresolved import: java.math.BigInteger
-frames/stdlib # compile: ../../testdata/run/frames.kt:4:1: unresolved import: java.math.BigInteger
-java # compile: ../../testdata/run/java.kt:1:1: unresolved import: java.math.BigInteger
-java/stdlib # compile: ../../testdata/run/java.kt:1:1: unresolved import: java.math.BigInteger
+java # compile: ../../testdata/run/java.kt:47:13: unresolved reference: java
+java/stdlib # compile: ../../testdata/run/java.kt:47:13: unresolved reference: java
 javaConstants # compile: ../../testdata/run/javaConstants.kt:1:1: unresolved import: java.util.Calendar
 javaConstants/stdlib # compile: ../../testdata/run/javaConstants.kt:1:1: unresolved import: java.util.Calendar
-javaGenerics # compile: ../../testdata/run/javaGenerics.kt:2:1: unresolved import: java.math.BigInteger
-javaGenerics/stdlib # compile: ../../testdata/run/javaGenerics.kt:2:1: unresolved import: java.math.BigInteger
 javaLambdas # compile: ../../testdata/run/javaLambdas.kt:52:19: unresolved reference: stream
 javaLambdas/stdlib # compile: ../../testdata/run/javaLambdas.kt:52:19: unresolved reference: stream
 javaSettersWithResult # compile: ../../testdata/run/javaSettersWithResult.kt:1:1: unresolved import: java.nio.file.attribute.FileTime
@@ -36,7 +32,6 @@ stdlibKtorIo/stdlib # compile: ../../testdata/run/stdlibKtorIo.kt:36:21: unresol
 stdlibMemberImports/stdlib # compile: ../../testdata/run/stdlibMemberImports.kt:1:1: unresolved import: java.nio.charset.StandardCharsets.UTF_8
 stdlibNullChecksOfNonNull/stdlib # compile: ../../testdata/run/stdlibNullChecksOfNonNull.kt:1:1: unresolved import: java.util.Properties
 stdlibOkioIdioms/stdlib # compile: ../../testdata/run/stdlibOkioIdioms.kt:6:1: unresolved import: java.io.File
-stdlibOperators/stdlib # compile: ../../testdata/run/stdlibOperators.kt:5:1: unresolved import: java.math.BigInteger
 stdlibReferenceKindOverloads/stdlib # compile: ../../testdata/run/stdlibReferenceKindOverloads.kt:1:1: unresolved import: java.util.UUID
 stdlibResolutionLevels/stdlib # compile: ../../testdata/run/stdlibResolutionLevels/time/delay.kt:4:1: unresolved import: java.time.Duration
 stdlibSerialization/stdlib # compile: ../../testdata/run/stdlibSerialization.kt:82:14: unresolved or unsupported type: ClassValue

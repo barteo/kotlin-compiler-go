@@ -12,6 +12,11 @@ java/io/PrintStream
 java/io/Serializable
 java/io/UncheckedIOException
 
+java/math/BigInteger
+java/math/BigDecimal
+java/math/RoundingMode
+java/math/MathContext
+
 java/lang/AbstractMethodError
 java/lang/Appendable
 java/lang/ArithmeticException
