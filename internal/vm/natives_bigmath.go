@@ -236,7 +236,9 @@ func init() {
 	arith := func(f func(z, x, y *big.Int) *big.Int) Native {
 		return bin(func(t *Thread, x, y *big.Int) (Value, *Object) { return t.bigInt(f(new(big.Int), x, y)), nil })
 	}
-	divZero := func(t *Thread) *Object { return t.throwNew("java/lang/ArithmeticException", "BigInteger divide by zero") }
+	divZero := func(t *Thread) *Object {
+		return t.throwNew("java/lang/ArithmeticException", "BigInteger divide by zero")
+	}
 	set := func(a []Value, x *big.Int) (Value, *Object) {
 		a[0].R.native = x
 		return void, nil
@@ -1064,8 +1066,12 @@ func regBigDecimal() {
 	mul := func(t *Thread, d, e bigDec, _ []Value) (bigDec, *Object) {
 		return bigDec{new(big.Int).Mul(d.u, e.u), clampScale(int64(d.scale) + int64(e.scale))}, nil
 	}
-	neg := func(t *Thread, d, _ bigDec, _ []Value) (bigDec, *Object) { return bigDec{new(big.Int).Neg(d.u), d.scale}, nil }
-	abs := func(t *Thread, d, _ bigDec, _ []Value) (bigDec, *Object) { return bigDec{new(big.Int).Abs(d.u), d.scale}, nil }
+	neg := func(t *Thread, d, _ bigDec, _ []Value) (bigDec, *Object) {
+		return bigDec{new(big.Int).Neg(d.u), d.scale}, nil
+	}
+	abs := func(t *Thread, d, _ bigDec, _ []Value) (bigDec, *Object) {
+		return bigDec{new(big.Int).Abs(d.u), d.scale}, nil
+	}
 	ident := func(t *Thread, d, _ bigDec, _ []Value) (bigDec, *Object) { return d, nil }
 	pow := func(t *Thread, d, _ bigDec, a []Value) (bigDec, *Object) {
 		n := a[1].I()
