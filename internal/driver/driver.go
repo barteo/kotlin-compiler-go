@@ -21,6 +21,7 @@ import (
 	"github.com/barteo/kotlin-compiler-go/internal/codegen"
 	"github.com/barteo/kotlin-compiler-go/internal/javasrc"
 	"github.com/barteo/kotlin-compiler-go/internal/kmeta"
+	"github.com/barteo/kotlin-compiler-go/internal/krt"
 	"github.com/barteo/kotlin-compiler-go/internal/lower"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -112,6 +113,17 @@ type Options struct {
 	// compiles of the same configuration, and gives this compile those
 	// of an earlier one: see Libraries.
 	Libraries *Libraries
+	// Runtime compiles against kc's own runtime library, internal/krt,
+	// in place of a JDK, for kc run: JDKHome and NoJDK are ignored.
+	Runtime bool
+	// Sink, if set, is given the class files and other outputs, by path
+	// relative to the output directory with slashes (p/C.class,
+	// META-INF/main.kotlin_module), in place of writing them to OutDir.
+	// It may be called from several goroutines at once.
+	Sink func(path string, data []byte)
+	// keepClassPath, if set, is given the class path, which the compile
+	// then leaves open: see CompileMem.
+	keepClassPath func(cp *classpath.Path)
 	// Lost, if set, is told what recovery from syntax errors left out of
 	// each file that has them, and so wasn't checked (syntax.Lost): all
 	// of each file, if a file can't be recovered.
@@ -144,6 +156,8 @@ func parallel(n, jobs int, fn func(i int)) {
 // thousands of files took a fifth of a large project's code generation.
 type classWriter struct {
 	major uint16 // the class files' major version: see cf.SetMajor
+	dir   string // the output directory
+	sink  func(path string, data []byte)
 	jobs  chan classFile
 	wg    sync.WaitGroup
 	mkdir func(dir string) error
@@ -158,9 +172,13 @@ type classFile struct {
 	data []byte
 }
 
-// newClassWriter starts the writers. mkdir creates a file's directory.
-func newClassWriter(mkdir func(dir string) error, major uint16) *classWriter {
-	w := &classWriter{jobs: make(chan classFile, 256), mkdir: mkdir, major: major}
+// newClassWriter starts the writers of files in dir, or, if sink is
+// set, gives sink the files. mkdir creates a file's directory.
+func newClassWriter(dir string, sink func(string, []byte), mkdir func(dir string) error, major uint16) *classWriter {
+	w := &classWriter{jobs: make(chan classFile, 256), mkdir: mkdir, major: major, dir: dir, sink: sink}
+	if sink != nil {
+		return w
+	}
 	for range max(2, min(4, runtime.NumCPU())) {
 		w.wg.Go(func() {
 			for f := range w.jobs {
@@ -182,15 +200,24 @@ func newClassWriter(mkdir func(dir string) error, major uint16) *classWriter {
 	return w
 }
 
-// write queues data to be written to path. It blocks only if the
-// writers are far behind.
+// write queues data to be written to path, relative to the output
+// directory with slashes. It blocks only if the writers are far behind.
 func (w *classWriter) write(path string, data []byte) {
-	w.jobs <- classFile{path, cf.SetMajor(data, w.major)}
+	data = cf.SetMajor(data, w.major)
+	if w.sink != nil {
+		w.sink(path, data)
+		w.count.Add(1)
+		return
+	}
+	w.jobs <- classFile{filepath.Join(w.dir, filepath.FromSlash(path)), data}
 }
 
 // wait waits for the queued files to be written and returns the errors
 // writing them. No more files may be queued after it.
 func (w *classWriter) wait() error {
+	if w.sink != nil {
+		return nil
+	}
 	close(w.jobs)
 	w.wg.Wait()
 	return errors.Join(w.errs...)
@@ -210,6 +237,13 @@ func OpenLibrary(opts Options) (*classpath.Path, *check.Library, error) {
 
 // openClassPath opens the class path opts names.
 func openClassPath(opts Options) (*classpath.Path, error) {
+	if opts.Runtime {
+		base, err := krt.Classes()
+		if err != nil {
+			return nil, err
+		}
+		return classpath.OpenBase(base, opts.ClassPath, opts.FriendPaths...)
+	}
 	jdk := opts.JDKHome
 	if jdk == "" && !opts.NoJDK {
 		// Without a JDK, programs can use everything but Java classes.
@@ -326,7 +360,11 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	defer func() {
 		if r := openCP(); r.err == nil {
 			<-prefetched
-			r.done()
+			if opts.keepClassPath != nil && !r.shared {
+				opts.keepClassPath(r.cp)
+			} else {
+				r.done()
+			}
 		}
 	}()
 
@@ -465,8 +503,10 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		}
 	}
 
-	if err := os.MkdirAll(opts.OutDir, 0o755); err != nil {
-		return err
+	if opts.Sink == nil {
+		if err := os.MkdirAll(opts.OutDir, 0o755); err != nil {
+			return err
+		}
 	}
 	// The interfaces of the function types the program uses.
 	var arities uint32
@@ -475,13 +515,17 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	}
 	// With the Kotlin standard library, function types are its interfaces.
 	if arities != 0 && !cp.HasKotlin() {
-		if err := os.MkdirAll(filepath.Join(opts.OutDir, filepath.FromSlash(types.FunctionPackage)), 0o755); err != nil {
-			return err
+		if opts.Sink == nil {
+			if err := os.MkdirAll(filepath.Join(opts.OutDir, filepath.FromSlash(types.FunctionPackage)), 0o755); err != nil {
+				return err
+			}
 		}
 		for n := range types.MaxArity + 1 {
 			if arities&(1<<n) != 0 {
 				c := codegen.FunctionInterface(n)
-				if err := os.WriteFile(filepath.Join(opts.OutDir, filepath.FromSlash(c.Name)+".class"), cf.SetMajor(c.Bytes, major), 0o644); err != nil {
+				if opts.Sink != nil {
+					opts.Sink(c.Name+".class", cf.SetMajor(c.Bytes, major))
+				} else if err := os.WriteFile(filepath.Join(opts.OutDir, filepath.FromSlash(c.Name)+".class"), cf.SetMajor(c.Bytes, major), 0o644); err != nil {
 					return err
 				}
 			}
@@ -501,7 +545,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		}
 		return err
 	}
-	w := newClassWriter(mkdir, major)
+	w := newClassWriter(opts.OutDir, opts.Sink, mkdir, major)
 	genOpts := codegen.Options{Stdlib: cp.HasKotlin(), Module: opts.ModuleName,
 		Spilling: cp.Has("kotlin/coroutines/jvm/internal/SpillingKt") && !opts.Debug, Compose: opts.Compose,
 		JVMDefaultCompat: opts.JVMDefaultCompat, JVMTarget: major, Cache: &codegen.Cache{}, Program: codegen.ProgramClasses(files), ClassFile: cp.Load}
@@ -520,7 +564,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 				parts[i] = c.Part
 			}
 			hasFacade[i] = hasFacade[i] || c.Name == files[i].Class()
-			w.write(filepath.Join(opts.OutDir, filepath.FromSlash(c.Name)+".class"), c.Bytes)
+			w.write(c.Name+".class", c.Bytes)
 		}
 	})
 	if err := errors.Join(genErrs...); err != nil {
@@ -540,7 +584,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 			w.wait()
 			return err
 		}
-		w.write(filepath.Join(opts.OutDir, filepath.FromSlash(c.Name)+".class"), c.Bytes)
+		w.write(c.Name+".class", c.Bytes)
 	}
 	if err := errors.Join(w.wait(), writeModule(opts, files, hasFacade)); err != nil {
 		return err
@@ -578,12 +622,16 @@ func writeModule(opts Options, files []*syntax.File, hasFacade []bool) error {
 	if module == "" {
 		module = "main"
 	}
+	// As kotlinc names it: a Gradle module name, root:project, has a ':'.
+	file := strings.ReplaceAll(module, ":", "_") + ".kotlin_module"
+	if opts.Sink != nil {
+		opts.Sink("META-INF/"+file, kmeta.WriteModule(facades))
+		return nil
+	}
 	dir := filepath.Join(opts.OutDir, "META-INF")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	// As kotlinc names it: a Gradle module name, root:project, has a ':'.
-	file := strings.ReplaceAll(module, ":", "_") + ".kotlin_module"
 	return os.WriteFile(filepath.Join(dir, file), kmeta.WriteModule(facades), 0o644)
 }
 

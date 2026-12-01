@@ -64,6 +64,9 @@ type Insn struct {
 	// Bootstrap is invokedynamic's bootstrap method; Name and Desc are
 	// the call site's.
 	Bootstrap *Bootstrap
+	// Handle is the method handle an ldc loads, which DecodeAll
+	// decodes; a method type's descriptor is in Str.
+	Handle *Handle
 
 	// Branches: the target offset. Switches: the default's, with Keys
 	// and Targets for the cases (tableswitch's keys are consecutive).
@@ -195,11 +198,17 @@ type UnsupportedError struct {
 func (e *UnsupportedError) Error() string { return "its body uses " + e.What }
 
 // Decode decodes a method's instructions, resolving their constants.
-func (m *Method) Decode() ([]Insn, error) {
+func (m *Method) Decode() ([]Insn, error) { return m.decode(false) }
+
+// DecodeAll is Decode, which also decodes ldc of method handles and
+// method types, for an interpreter.
+func (m *Method) DecodeAll() ([]Insn, error) { return m.decode(true) }
+
+func (m *Method) decode(all bool) ([]Insn, error) {
 	code, p := m.Code, m.pool
 	var out []Insn
 	for off := 0; off < len(code); {
-		in, err := decodeInsn(code, off, p)
+		in, err := decodeInsn(code, off, p, all)
 		if err != nil {
 			return nil, err
 		}
@@ -209,7 +218,7 @@ func (m *Method) Decode() ([]Insn, error) {
 	return out, nil
 }
 
-func decodeInsn(code []byte, off int, p *pool) (Insn, error) {
+func decodeInsn(code []byte, off int, p *pool, all bool) (Insn, error) {
 	in := Insn{Off: off, Op: code[off]}
 	info := opTable[in.Op]
 	if info.len == 0 && in.Op != TABLESWITCH && in.Op != LOOKUPSWITCH && in.Op != WIDE {
@@ -248,7 +257,9 @@ func decodeInsn(code []byte, off int, p *pool) (Insn, error) {
 		if in.Const == ConstClass {
 			in.Class, in.Str = in.Str, ""
 		}
-		if in.Const == ConstOther {
+		if in.Const == ConstOther && all && err == nil {
+			in.Handle, in.Str, err = p.other(idx)
+		} else if in.Const == ConstOther {
 			return in, &UnsupportedError{op, "a method handle or dynamic constant"}
 		}
 	case ILOAD <= op && op <= ALOAD, ISTORE <= op && op <= ASTORE:

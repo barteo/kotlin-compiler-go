@@ -458,9 +458,38 @@ func (p *pool) invokeDynamic(i uint16) (name, desc string, bsm *Bootstrap, err e
 		if c.Kind, c.Int, c.Float, c.Str, err = p.constant(a); err != nil {
 			return
 		}
+		if c.Kind == ConstOther {
+			if c.Handle, c.Str, err = p.other(a); err != nil {
+				return
+			}
+		}
 		bsm.Args = append(bsm.Args, c)
 	}
 	return
+}
+
+// Handle is a method handle constant: a reference of kind Kind
+// (RefInvokeStatic and such) to a field or method.
+type Handle struct {
+	Kind              byte
+	Owner, Name, Desc string
+	Iface             bool
+}
+
+// other reads a method handle or method type constant: the handle, or
+// the type's descriptor. A dynamic constant gives neither.
+func (p *pool) other(i uint16) (h *Handle, desc string, err error) {
+	off := p.offs[i]
+	switch p.tags[i] {
+	case tagMethodHandle:
+		h = &Handle{Kind: p.b[off]}
+		h.Owner, h.Name, h.Desc, h.Iface, err = p.ref(p.u2At(off + 1))
+		return h, "", err
+	case tagMethodType:
+		desc, err = p.utf8(p.u2At(off))
+		return nil, desc, err
+	}
+	return nil, "", nil
 }
 
 // Bootstrap is the bootstrap method of an invokedynamic instruction: a
@@ -479,7 +508,9 @@ type Const struct {
 	Kind  ConstKind
 	Int   int64
 	Float float64
-	Str   string
+	Str   string // also a method type's descriptor (ConstOther)
+	// Handle is a method handle's reference (ConstOther).
+	Handle *Handle
 }
 
 // ConstKind is what an ldc instruction loads.
@@ -520,4 +551,36 @@ func (p *pool) constant(i uint16) (kind ConstKind, n int64, f float64, s string,
 		return ConstOther, 0, 0, "", nil
 	}
 	return 0, 0, 0, "", fmt.Errorf("constant %d is not loadable", i)
+}
+
+// ReadSourceFile returns a class file's SourceFile attribute, or "".
+func ReadSourceFile(data []byte) (string, error) {
+	r := &reader{b: data}
+	p, err := readPool(r)
+	if err != nil {
+		return "", err
+	}
+	r.skip(6)
+	r.skip(2 * int(r.u2()))
+	for range 2 { // fields, methods
+		for range r.u2() {
+			r.skip(6)
+			for range r.u2() {
+				r.skip(2)
+				r.skip(int(r.u4()))
+			}
+		}
+	}
+	for range r.u2() {
+		name, err := p.rawUTF8(r.u2())
+		if err != nil {
+			return "", err
+		}
+		size := int(r.u4())
+		if string(name) == "SourceFile" && size == 2 {
+			return p.utf8(r.u2())
+		}
+		r.skip(size)
+	}
+	return "", nil
 }

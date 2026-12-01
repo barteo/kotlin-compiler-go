@@ -104,6 +104,7 @@ type Info struct {
 // InnerClass is an entry of the InnerClasses attribute.
 type InnerClass struct {
 	Outer  string // "" for a local or anonymous class
+	Name   string // the simple name: "" for an anonymous class
 	Access uint16
 }
 
@@ -638,12 +639,15 @@ func Parse(data []byte) (*Info, error) {
 		case string(name) == "InnerClasses":
 			for range r.u2() {
 				inner, outer := r.u2(), r.u2()
-				r.u2() // the simple name
+				simple := r.u2()
 				access := r.u2()
 				if inner == 0 || must(p.class(inner)) != info.Name {
 					continue
 				}
 				ic := &InnerClass{Access: access}
+				if simple != 0 {
+					ic.Name, _ = p.utf8(simple)
+				}
 				if outer != 0 {
 					ic.Outer = must(p.class(outer))
 				}

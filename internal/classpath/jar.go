@@ -92,3 +92,30 @@ func (p *Path) addDir(root string, friend bool) error {
 		return nil
 	})
 }
+
+// mem is a source of class files held in memory, such as those of kc's
+// runtime library.
+type mem struct{}
+
+func (mem) read(e *entry) ([]byte, error) { return e.file.([]byte), nil }
+func (mem) close() error                  { return nil }
+
+// OpenBase is Open with the class files of base, by internal name, in
+// place of a JDK: kc's runtime library, after the entries.
+func OpenBase(base map[string][]byte, entries []string, friends ...string) (*Path, error) {
+	p, err := Open("", entries, friends...)
+	if err != nil {
+		return nil, err
+	}
+	for name, data := range base {
+		if _, dup := p.classes[name]; dup {
+			if p.dups == nil {
+				p.dups = map[string]bool{}
+			}
+			p.dups[name] = true
+			continue
+		}
+		p.add(name, entry{src: mem{}, file: data})
+	}
+	return p, nil
+}
