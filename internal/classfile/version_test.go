@@ -1,6 +1,9 @@
 package classfile
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestTargetMajor(t *testing.T) {
 	for target, want := range map[string]uint16{"": 52, "1.8": 52, "9": 53, "11": 55, "17": 61, "25": 69} {
@@ -44,5 +47,13 @@ func TestLaterThanAPI(t *testing.T) {
 		if got := LaterThanAPI(v); got != want {
 			t.Errorf("LaterThanAPI(%q) = %v, want %v", v, got, want)
 		}
+	}
+}
+
+// TestKotlinVersion checks that the kotlinc release kc follows is of the
+// API version it compiles against.
+func TestKotlinVersion(t *testing.T) {
+	if !strings.HasPrefix(KotlinVersion, APIVersion+".") {
+		t.Errorf("KotlinVersion %s is not of APIVersion %s", KotlinVersion, APIVersion)
 	}
 }

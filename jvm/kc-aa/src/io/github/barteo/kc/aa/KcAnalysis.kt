@@ -55,6 +55,11 @@ class KcAnalysis internal constructor(
     private val libraryModule: KaModule,
     /** The facts of the sources' code, for a linter ([KcStandalone]); none for KSP. */
     internal val lint: KcLint? = null,
+    /**
+     * The module's multiplatform fragments, for a linter's session of them;
+     * null for one platform compilation, as stock detekt-cli's single module.
+     */
+    private val fragments: KcFragments? = null,
 ) {
     fun getToken(): KaLifetimeToken = round.token
     fun getUseSiteModule(): KaModule = module
@@ -108,7 +113,24 @@ class KcAnalysis internal constructor(
     fun findClass(classId: ClassId): KaClassSymbol? = round.classes[classId] ?: round.libraryClass(classId)
     fun findClassLike(classId: ClassId): KaClassLikeSymbol? =
         round.classes[classId] ?: round.typeAliases[classId] ?: round.libraryClass(classId) ?: round.typeAlias(classId)
-    fun findTypeAlias(classId: ClassId): KaTypeAliasSymbol? = round.typeAlias(classId)
+    /**
+     * The type alias [classId], as FIR finds it. For a linter, an actual
+     * typealias of the sources has an expect class of its name: in one
+     * platform compilation, where both are declarations of one module, FIR
+     * finds the expect class, not the typealias; with fragments, code of a
+     * fragment that doesn't see the typealias's ([KcUseSite]) finds the
+     * expect class too.
+     */
+    fun findTypeAlias(classId: ClassId): KaTypeAliasSymbol? {
+        val alias = round.typeAlias(classId) ?: return null
+        if (lint == null) return alias
+        val psi = alias.psi as? KtTypeAlias ?: return alias
+        if (!psi.hasModifier(org.jetbrains.kotlin.lexer.KtTokens.ACTUAL_KEYWORD)) return alias
+        val fs = fragments ?: return null
+        val useSite = KcUseSite.path() ?: return alias
+        val declared = psi.containingKtFile.virtualFile?.path ?: return alias
+        return alias.takeIf { fs.sees(useSite, declared) }
+    }
     fun findPackage(fqName: FqName): KaPackageSymbol? = if (round.packageExists(fqName)) round.packageSymbol(fqName) else null
     fun findTopLevelCallables(packageFqName: FqName, name: Name): Sequence<KaCallableSymbol> =
         round.topLevelCallables(packageFqName, name).asSequence()
@@ -728,13 +750,34 @@ internal class KcSessionProvider(project: Project) : KaSessionProvider(project) 
     private fun current(): KaSession = session ?: lazySession?.value ?: error("kc: no KSP run is using this environment")
     override fun getAnalysisSession(useSiteElement: PsiElement): KaSession = current()
     override fun getAnalysisSession(useSiteModule: KaModule): KaSession = current()
-    override fun beforeEnteringAnalysis(session: KaSession, useSiteElement: PsiElement) {}
+    override fun beforeEnteringAnalysis(session: KaSession, useSiteElement: PsiElement) = KcUseSite.enter(useSiteElement)
     override fun beforeEnteringAnalysis(session: KaSession, useSiteModule: KaModule) {}
-    override fun afterLeavingAnalysis(session: KaSession, useSiteElement: PsiElement) {}
+    override fun afterLeavingAnalysis(session: KaSession, useSiteElement: PsiElement) = KcUseSite.leave()
     override fun afterLeavingAnalysis(session: KaSession, useSiteModule: KaModule) {}
     override fun handleAnalysisException(throwable: Throwable, session: KaSession, useSiteElement: PsiElement): Nothing =
         throw throwable
     override fun handleAnalysisException(throwable: Throwable, session: KaSession, useSiteModule: KaModule): Nothing =
         throw throwable
     override fun clearCaches() {}
+}
+
+/**
+ * The use-site elements of the `analyze` calls running on each thread,
+ * innermost last: their file's fragment decides what code there sees
+ * ([KcFragments]).
+ */
+internal object KcUseSite {
+    private val elements = ThreadLocal.withInitial { ArrayList<PsiElement>() }
+
+    fun enter(e: PsiElement) {
+        elements.get().add(e)
+    }
+
+    fun leave() {
+        val l = elements.get()
+        if (l.isNotEmpty()) l.removeAt(l.size - 1)
+    }
+
+    /** The path of the innermost use site's file, or null outside `analyze`. */
+    fun path(): String? = elements.get().lastOrNull()?.containingFile?.virtualFile?.path
 }

@@ -17,6 +17,106 @@ import (
 // of each property delegate in it. A class whose superclass constructor
 // call jumps, class C : B(todo()), has its initializers reported.
 
+// deadCode reports the code of the file's checked code that can't run, as
+// kotlinc's extra UnreachableCodeChecker does: with -Wextra, as
+// UNREACHABLE_CODE, and with Options.DeadCode, to a DeadCodeRecorder.
+func (c *Checker) deadCode() {
+	// Before the walk, so that unreachableWarnings skips the blocks
+	// reported here.
+	done := map[*syntax.ClassDecl]bool{}
+	for _, d := range c.classes {
+		c.classDeadCode(d, done)
+	}
+	for _, d := range exprBodies(c.file.Decls) {
+		c.deadExprBody(d)
+	}
+	walkCode(c.file.Decls, func(n any) bool {
+		switch n := n.(type) {
+		case *syntax.Binary:
+			c.deadLogicOperand(n)
+		case *syntax.Lambda:
+			if n.Ref != nil && n.Body != nil {
+				c.markBlockDead(n.Body) // not written: unreachableWarnings skips it
+			}
+		case *syntax.LocalFun:
+			c.deadExprBody(n.Decl)
+		case *syntax.ObjectExpr:
+			c.classDeadCode(n.Decl, done)
+			if n.Decl != nil {
+				for _, d := range exprBodies(n.Decl.Members) {
+					c.deadExprBody(d)
+				}
+			}
+		case *syntax.LocalClass:
+			c.classDeadCode(n.Decl, done)
+			if n.Decl != nil {
+				for _, d := range exprBodies(n.Decl.Members) {
+					c.deadExprBody(d)
+				}
+			}
+		case *syntax.Block:
+			c.unreachableWarnings(n)
+		case *syntax.Call:
+			c.deadSelector(n)
+		case *syntax.Member:
+			c.deadSelector(n)
+		case *syntax.While:
+			if n.Do {
+				c.deadDoWhileCond(n)
+			} else {
+				c.deadWhileBody(n)
+			}
+		}
+		return true
+	})
+}
+
+// exprBodies returns the functions and accessors with expression bodies
+// among decls and the members of the classes among them, nested ones
+// too, but not those in local classes or object expressions.
+func exprBodies(decls []syntax.Decl) []*syntax.FunDecl {
+	var out []*syntax.FunDecl
+	fun := func(d *syntax.FunDecl) {
+		if d != nil && !d.Generated && d.ExprBody != nil {
+			out = append(out, d)
+		}
+	}
+	var visit func(decls []syntax.Decl)
+	visit = func(decls []syntax.Decl) {
+		for _, d := range decls {
+			switch d := d.(type) {
+			case *syntax.FunDecl:
+				fun(d)
+			case *syntax.PropDecl:
+				if !d.Generated {
+					fun(d.Getter)
+					fun(d.Setter)
+				}
+			case *syntax.ClassDecl:
+				if !d.Generated && !d.Synthetic {
+					visit(d.Members)
+				}
+			}
+		}
+	}
+	visit(decls)
+	return out
+}
+
+// deadExprBody reports the part of function d's expression body that
+// can't run, if the body always jumps, as of a statement: kotlinc leaves
+// the body's implicit return out of its graph's unreachable code, and
+// reports what it returns, as x?.let { throw it } ?: fail().
+func (c *Checker) deadExprBody(d *syntax.FunDecl) {
+	if d == nil || d.Generated || d.ExprBody == nil {
+		return
+	}
+	expected := d.Ret != nil && (d.Sym == nil || d.Sym.Ret.K != types.Nothing)
+	if c.cfgJumps(d.ExprBody, expected) {
+		c.partlyDead(&syntax.ExprStmt{X: d.ExprBody})
+	}
+}
+
 // noteJump records that statement jump of block b always jumps, or, if it
 // is -1, that none does: b's check may be repeated.
 func (c *Checker) noteJump(b *syntax.Block, jump int) {
@@ -76,7 +176,7 @@ func (c *Checker) deadDoWhileCond(s *syntax.While) {
 		return !cont
 	})
 	if !cont {
-		c.unreachable(syntax.StartPos(s.Cond))
+		c.unreachable(s.Cond, syntax.StartPos(s.Cond))
 		c.markDead(s.Cond)
 	}
 }
@@ -104,7 +204,7 @@ func (c *Checker) partlyDead(s syntax.Stmt) {
 			// the function's return type, if it isn't Unit.
 			report = c.cfgJumps(x.X, true)
 		default:
-			report = c.operandJumps(s.X)
+			report = c.operandJumps(s.X) || c.elvisJumps(s.X)
 		}
 	case *syntax.While:
 		report = !s.Do && c.cfgJumps(s.Cond, false) // not one that never ends
@@ -116,9 +216,12 @@ func (c *Checker) partlyDead(s syntax.Stmt) {
 		if es, ok := s.(*syntax.ExprStmt); ok {
 			if l, ok := es.X.(*syntax.Lambda); ok && l.Ref != nil && l.Ref.X != nil {
 				p = syntax.StartPos(l.Ref.X) // x::f, which starts at x
+			} else if !c.operandJumps(es.X) && c.elvisJumps(es.X) {
+				p = c.elvisDeadPos(unchecked(es.X).(*syntax.Binary))
 			}
 		}
-		c.unreachable(p)
+		c.markSelectors(s)
+		c.unreachable(s, p)
 	}
 }
 
@@ -205,9 +308,19 @@ func (c *Checker) cfgJumps(e syntax.Expr, expected bool) bool {
 		return true
 	case *syntax.Checked:
 		return c.cfgJumps(e.X, expected)
+	case *syntax.Binary:
+		if e.Op == syntax.ELVIS && e.X != nil && e.Y != nil {
+			// Not by its type: x?.also { throw it }?.hashCode() ?: fail()
+			// never completes, (if (b) null else fail()) ?: fail() does.
+			return c.cfgJumps(e.X, false) || c.elvisJumps(e)
+		}
+		if t := e.Type(); t.K == types.Nothing && !t.N {
+			return true
+		}
+		return c.operandJumps(e)
 	case *syntax.Lambda:
 		return e.Ref != nil && c.operandJumps(e) // x::f, not a lambda
-	case *syntax.Jump, *syntax.Call, *syntax.Member, *syntax.Index, *syntax.Binary, *syntax.Unary, *syntax.Is,
+	case *syntax.Jump, *syntax.Call, *syntax.Member, *syntax.Index, *syntax.Unary, *syntax.Is,
 		*syntax.StringLit, *syntax.Ident, *syntax.This, *syntax.ObjectExpr:
 		// A variable of type Nothing too: reading it jumps.
 	default:
@@ -226,9 +339,11 @@ func declaredNotNothing(s *syntax.VarStmt) bool {
 }
 
 // blockCFGJumps reports whether block b, an if's or a when's branch or a
-// try's block or catch, always jumps (see cfgJumps).
+// try's block or catch, always jumps (see cfgJumps). A loop does only if
+// kc found it never ends (jumpingStmt): while (true) { if (b) break } in
+// a try's block doesn't.
 func (c *Checker) blockCFGJumps(b *syntax.Block) bool {
-	return b != nil && slices.ContainsFunc(b.Stmts, c.stmtCFGJumps)
+	return b != nil && c.jumpingStmt(b) >= 0
 }
 
 func (c *Checker) anyCFGJumps(es []syntax.Expr) bool {
@@ -302,6 +417,198 @@ func (c *Checker) operandJumps(e syntax.Expr) bool {
 	return false
 }
 
+// elvisJumps reports whether e is an elvis x ?: y that never completes in
+// kotlinc's control flow graph, though it evaluates x: x only gives null
+// there (elvisLeftNull), and y always jumps (see cfgJumps).
+func (c *Checker) elvisJumps(e syntax.Expr) bool {
+	x, ok := unchecked(e).(*syntax.Binary)
+	return ok && x.Op == syntax.ELVIS && x.X != nil && x.Y != nil && c.elvisLeftNull(x.X) && c.cfgJumps(x.Y, false)
+}
+
+// elvisDeadPos returns where kotlinc reports elvis x, which never
+// completes (elvisJumps), as unreachable code: where the part of it that
+// can't run starts, past what runs of its left operand, its operator or
+// the first selector of a safe call that can't run, as ?.hashCode() of
+// x?.also { throw it }?.hashCode() ?: fail().
+func (c *Checker) elvisDeadPos(x *syntax.Binary) syntax.Pos {
+	p := x.P
+	for e := unchecked(x.X); ; {
+		var m *syntax.Member
+		switch y := e.(type) {
+		case *syntax.Call:
+			m, _ = y.Fun.(*syntax.Member)
+		case *syntax.Member:
+			m = y
+		}
+		if m == nil || !m.Safe || !c.safeSelectorJumps(m.X) {
+			return p
+		}
+		p = safePos(m)
+		e = unchecked(m.X)
+	}
+}
+
+// safePos returns where safe call m's ?. is, which kotlinc reports its
+// selector at: before its name, where it is written.
+func safePos(m *syntax.Member) syntax.Pos {
+	if m.P.Col > 2 {
+		return syntax.Pos{Line: m.P.Line, Col: m.P.Col - 2}
+	}
+	return m.P
+}
+
+// deadSelector reports safe call e, if its selector can't run, as kotlinc
+// does: its receiver is a safe call whose selector never completes, which
+// only that selector's value gets to, as x?.also { throw it }?.hashCode(),
+// at the first selector that can't run. The safe calls on e are reported
+// with it, and e isn't if code reported already has it.
+func (c *Checker) deadSelector(e syntax.Expr) {
+	if c.deadSels[e] {
+		return
+	}
+	var m *syntax.Member
+	switch x := e.(type) {
+	case *syntax.Call:
+		if !x.Invoke {
+			m, _ = x.Fun.(*syntax.Member)
+		}
+	case *syntax.Member:
+		m = x
+	}
+	if m == nil || !m.Safe || !c.safeSelectorJumps(m.X) {
+		return
+	}
+	p := safePos(m)
+	for x := unchecked(m.X); ; {
+		var in *syntax.Member
+		switch y := x.(type) {
+		case *syntax.Call:
+			in, _ = y.Fun.(*syntax.Member)
+		case *syntax.Member:
+			in = y
+		}
+		if in == nil || !in.Safe || !c.safeSelectorJumps(in.X) {
+			break
+		}
+		p = safePos(in)
+		x = unchecked(in.X)
+	}
+	c.markSelectors(e)
+	c.unreachable(e, p)
+}
+
+// markSelectors marks the calls and member accesses in n as in code
+// reported as unreachable, which deadSelector doesn't judge.
+func (c *Checker) markSelectors(n any) {
+	syntax.Inspect(n, func(n any) bool {
+		switch n := n.(type) {
+		case *syntax.Call:
+			c.markSelector(n)
+		case *syntax.Member:
+			c.markSelector(n)
+		}
+		return true
+	})
+}
+
+func (c *Checker) markSelector(e syntax.Expr) {
+	if c.deadSels == nil {
+		c.deadSels = map[syntax.Expr]bool{}
+	}
+	c.deadSels[e] = true
+}
+
+// elvisLeftNull reports whether the left operand l of an elvis only ever
+// gives null in kotlinc's control flow graph, which has the edge from l
+// to the elvis's value dead: l is a safe call whose selector never
+// completes (safeSelectorJumps), from which only the receiver's null gets
+// to the right operand, or l's type is Nothing?, as null's, but not as
+// an if's, a when's or a try's, which kotlinc only infers with the
+// elvis's.
+func (c *Checker) elvisLeftNull(l syntax.Expr) bool {
+	l = unchecked(l)
+	if c.safeSelectorJumps(l) {
+		return true
+	}
+	switch l.(type) {
+	case *syntax.If, *syntax.When, *syntax.Try:
+		return false
+	}
+	t := l.Type()
+	return t.K == types.Null || t.K == types.Nothing && t.N
+}
+
+// safeSelectorJumps reports whether e is a safe call whose selector never
+// completes in kotlinc's control flow graph: a call of type Nothing, or
+// one that calls a lambda it takes at least once that always jumps, as
+// x?.also { throw it }, or a safe call on such a safe call, which only
+// that selector gets to: x?.also { throw it }?.hashCode().
+func (c *Checker) safeSelectorJumps(e syntax.Expr) bool {
+	var m *syntax.Member
+	var call *syntax.Call
+	switch x := unchecked(e).(type) {
+	case *syntax.Call:
+		mm, ok := x.Fun.(*syntax.Member)
+		if !ok || x.Invoke {
+			return false
+		}
+		m, call = mm, x
+	case *syntax.Member:
+		m = x
+	default:
+		return false
+	}
+	if !m.Safe {
+		return false
+	}
+	if c.safeSelectorJumps(m.X) {
+		return true
+	}
+	return call != nil && c.inPlaceJumps(call)
+}
+
+// inPlaceJumps reports whether call x passes a lambda that always jumps,
+// out of it, to a parameter its callee's contract says it calls at least
+// once, callsInPlace(f, EXACTLY_ONCE) or AT_LEAST_ONCE: kotlinc's graph
+// has the call's end after the lambda's.
+func (c *Checker) inPlaceJumps(x *syntax.Call) bool {
+	f := x.Sym
+	if f == nil || f.Once == nil && f.AtLeastOnce == nil {
+		return false
+	}
+	for k, a := range x.Args {
+		l, ok := unchecked(a).(*syntax.Lambda)
+		if !ok || l.Ref != nil || l.Anon || l.Body == nil {
+			continue
+		}
+		i := k
+		if x.ArgMap != nil {
+			if k >= len(x.ArgMap) {
+				continue
+			}
+			i = x.ArgMap[k]
+		}
+		once := i >= 0 && (i < len(f.Once) && f.Once[i] || i < len(f.AtLeastOnce) && f.AtLeastOnce[i])
+		if once && c.blockCFGJumps(l.Body) && !returnsTo(l) {
+			return true
+		}
+	}
+	return false
+}
+
+// returnsTo reports whether lambda l's body returns from l, return@label,
+// which completes it.
+func returnsTo(l *syntax.Lambda) bool {
+	found := false
+	syntax.Inspect(l.Body, func(n any) bool {
+		if j, ok := n.(*syntax.Jump); ok && j.Kind == syntax.RETURN && j.Lambda == l {
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
 // superCallJumps returns the call of class d's superclass's constructor
 // in its header, B(x), if an argument of it always jumps, or nil.
 func (c *Checker) superCallJumps(d *syntax.ClassDecl) *syntax.Call {
@@ -318,14 +625,14 @@ func (c *Checker) deadStmt(s syntax.Stmt) {
 	if es, ok := s.(*syntax.ExprStmt); ok {
 		switch x := es.X.(type) {
 		case *syntax.If:
-			c.unreachable(syntax.StartPos(x.Cond))
+			c.unreachable(x.Cond, syntax.StartPos(x.Cond))
 			c.markDead(x.Cond)
 			c.deadBlock(x.Then)
 			c.deadBlock(x.Else)
 			return
 		case *syntax.When:
 			if x.Subject != nil {
-				c.unreachable(syntax.StartPos(x.Subject))
+				c.unreachable(x.Subject, syntax.StartPos(x.Subject))
 				c.markDead(x.Subject)
 			}
 			c.deadBranches(x)
@@ -335,9 +642,9 @@ func (c *Checker) deadStmt(s syntax.Stmt) {
 	c.markDead(s)
 	switch s := s.(type) {
 	case *syntax.LocalClass:
-		c.unreachable(s.Decl.P)
+		c.unreachable(s.Decl, s.Decl.P)
 	default:
-		c.unreachable(syntax.StmtPos(s))
+		c.unreachable(s, syntax.StmtPos(s))
 	}
 	c.deadDelegates(s)
 }
@@ -357,7 +664,7 @@ func (c *Checker) deadDelegates(s syntax.Stmt) {
 			switch m := m.(type) {
 			case *syntax.PropDecl:
 				if m.DelegateOf != nil && m.Init != nil {
-					c.unreachable(syntax.StartPos(m.Init))
+					c.unreachable(m.Init, syntax.StartPos(m.Init))
 				}
 			case *syntax.ClassDecl:
 				members(m)
@@ -370,7 +677,7 @@ func (c *Checker) deadDelegates(s syntax.Stmt) {
 		switch n := n.(type) {
 		case *syntax.VarStmt:
 			if n.Delegate != nil {
-				c.unreachable(syntax.StartPos(n.Delegate))
+				c.unreachable(n.Delegate, syntax.StartPos(n.Delegate))
 			}
 		case *syntax.LocalClass:
 			members(n.Decl)
@@ -400,10 +707,10 @@ func (c *Checker) deadBranches(x *syntax.When) {
 	for _, br := range x.Branches {
 		for _, cond := range br.Conds {
 			if cond.X != nil {
-				c.unreachable(syntax.StartPos(cond.X))
+				c.unreachable(cond.X, syntax.StartPos(cond.X))
 				c.markDead(cond.X)
 			} else {
-				c.unreachable(cond.P)
+				c.unreachable(nil, cond.P)
 			}
 		}
 		if br.Guard != nil {
@@ -428,6 +735,10 @@ func (c *Checker) deadBlock(b *syntax.Block) {
 func (c *Checker) markDead(n any) {
 	syntax.Inspect(n, func(n any) bool {
 		switch n := n.(type) {
+		case *syntax.Call:
+			c.markSelector(n)
+		case *syntax.Member:
+			c.markSelector(n)
 		case *syntax.Block:
 			c.markBlockDead(n)
 		case *syntax.Binary:
@@ -451,7 +762,7 @@ func (c *Checker) markDead(n any) {
 // false, whose body never runs: as kotlinc, only the literal.
 func (c *Checker) deadWhileBody(s *syntax.While) {
 	if l, ok := unchecked(s.Cond).(*syntax.BoolLit); ok && !l.Val && !c.deadBlocks[s.Body] {
-		c.unreachable(s.P)
+		c.unreachable(s, s.P)
 		c.markDead(s.Body)
 	}
 }
@@ -472,7 +783,7 @@ func (c *Checker) deadLogicOperand(x *syntax.Binary) {
 			leaves(b.Y)
 			return
 		}
-		c.unreachable(syntax.StartPos(e))
+		c.unreachable(e, syntax.StartPos(e))
 	}
 	leaves(x.Y)
 	c.markDead(x.Y)
@@ -485,8 +796,14 @@ func (c *Checker) markBlockDead(b *syntax.Block) {
 	c.deadBlocks[b] = true
 }
 
-func (c *Checker) unreachable(p syntax.Pos) {
-	if p.Line > 0 {
+// unreachable reports the code that can't run at p: node n, a statement,
+// an expression or a declaration, or nil where kotlinc reports what isn't
+// written, as a lambda's implicit return, at its closing brace.
+func (c *Checker) unreachable(n any, p syntax.Pos) {
+	if r, ok := c.u.rec.(DeadCodeRecorder); ok && n != nil {
+		r.DeadCode(n)
+	}
+	if p.Line > 0 && c.u.extraWarnings {
 		c.warnf(p, "UNREACHABLE_CODE", "unreachable code")
 	}
 }
@@ -505,7 +822,7 @@ func (c *Checker) classDeadCode(d *syntax.ClassDecl, done map[*syntax.ClassDecl]
 	if call := c.superCallJumps(d); call != nil && !d.Anonymous {
 		// class C : B(todo()): the call, then the initializers. An object
 		// expression's is reported with the code it is in.
-		c.unreachable(syntax.StartPos(call))
+		c.unreachable(call, syntax.StartPos(call))
 		dead = true
 	}
 	for _, m := range d.Members {
@@ -536,7 +853,7 @@ func (c *Checker) classDeadCode(d *syntax.ClassDecl, done map[*syntax.ClassDecl]
 	for _, m := range d.Members {
 		if s, ok := m.(*syntax.SecondaryCtor); ok && s.Serial == nil {
 			// Its body runs after the class's initializers.
-			c.unreachable(s.P)
+			c.unreachable(s, s.P)
 			c.deadBlock(s.Body)
 		}
 	}
@@ -548,20 +865,20 @@ func (c *Checker) classDeadCode(d *syntax.ClassDecl, done map[*syntax.ClassDecl]
 // object expression, at the closing braces of its properties' lambdas,
 // and a delegate call's start.
 func (c *Checker) deadInit(e syntax.Expr) {
-	c.unreachable(syntax.StartPos(e))
+	c.unreachable(e, syntax.StartPos(e))
 	if o, ok := e.(*syntax.ObjectExpr); ok && o.Decl != nil {
 		for _, m := range o.Decl.Members {
 			if pd, ok := m.(*syntax.PropDecl); ok && pd.Init != nil {
 				if l := trailingLambda(pd.Init); l != nil {
 					if _, call := pd.Init.(*syntax.Call); call {
-						c.unreachable(syntax.StartPos(pd.Init))
+						c.unreachable(pd.Init, syntax.StartPos(pd.Init))
 					}
-					c.unreachable(l.Body.End)
+					c.unreachable(nil, l.Body.End)
 				}
 			}
 		}
 	} else if l := trailingLambda(e); l != nil {
-		c.unreachable(l.Body.End)
+		c.unreachable(nil, l.Body.End)
 	}
 	c.markDead(e)
 }

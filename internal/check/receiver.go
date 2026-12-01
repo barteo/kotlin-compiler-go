@@ -161,6 +161,12 @@ func (c *Checker) thisExpr(x *syntax.This) types.Type {
 			c.errorf(x.P, "UNRESOLVED_LABEL", "unresolved label: %s", x.Label)
 			return types.InvalidType
 		}
+		if c.staticCls == nil {
+			// Outside any class: a top-level declaration's, or an
+			// extension property's initializer or delegate.
+			c.errorf(x.P, "NO_THIS", "'this' is not defined in this context")
+			return types.InvalidType
+		}
 		c.errorf(x.P, "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "'this' is not defined in this context")
 		return types.InvalidType
 	}
@@ -172,6 +178,11 @@ func (c *Checker) thisExpr(x *syntax.This) types.Type {
 				c.errorf(x.P, "INACCESSIBLE_OUTER_CLASS_RECEIVER", "outer class '%s' of non-inner class cannot be used as receiver", n)
 				return o.This()
 			}
+		}
+		if k := c.headerCls(); k != nil && !k.Object && x.Label == simpleName(k) {
+			// this@A in an object expression in A's header, as K2.
+			c.errorf(x.P, "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "'this' is not defined in this context")
+			return types.InvalidType
 		}
 		c.errorf(x.P, "UNRESOLVED_LABEL", "unresolved label: %s", x.Label)
 		return types.InvalidType
@@ -834,7 +845,14 @@ func (c *Checker) mayTake(f *types.FunSym, x *syntax.Call) bool {
 // check without errors, and Invalid for the others. The call checks them
 // again.
 func (c *Checker) argTypes(x *syntax.Call) []types.Type {
-	ts := make([]types.Type, len(x.Args))
+	ts, _ := c.argErrors(x)
+	return ts
+}
+
+// argErrors is argTypes, and reports whether an argument it checked has
+// errors of its own: T::class of a T that isn't reified.
+func (c *Checker) argErrors(x *syntax.Call) (ts []types.Type, bad bool) {
+	ts = make([]types.Type, len(x.Args))
 	// The smart casts the arguments make are the call's, once it is
 	// checked: take(e as Int) on an implicit receiver isn't a useless
 	// cast, as it would be if checked with e already an Int.
@@ -860,11 +878,12 @@ func (c *Checker) argTypes(x *syntax.Call) []types.Type {
 		t := c.expr(a, noWant)
 		if len(c.errs) > n {
 			c.errs = c.errs[:n]
+			bad = true
 			continue
 		}
 		ts[i] = t
 	}
-	return ts
+	return ts, bad
 }
 
 // takeTypes reports whether one of fs may take a call's arguments of
@@ -1396,4 +1415,35 @@ func (c *Checker) topExtFuncVar(name string) bool {
 		}
 	}
 	return true
+}
+
+// headerFieldRead reports x, this.p in a class's header (the arguments of
+// its supertype's or its constructors' calls, its constructors' default
+// values), as kotlinc's UNINITIALIZED_VARIABLE if p is a property its body
+// declares with a backing field or a delegate: not a constructor's
+// property, an inherited one, one with only a getter, or a lateinit var.
+// this itself is reported as INSTANCE_ACCESS_BEFORE_SUPER_CALL.
+func (c *Checker) headerFieldRead(x *syntax.Member) {
+	th, ok := x.X.(*syntax.This)
+	k := c.staticCls
+	if !ok || c.cls != nil || k == nil || k.Object {
+		return
+	}
+	if name := k.DisplayName(); th.Label != "" && th.Label != name[strings.LastIndexByte(name, '.')+1:] {
+		return
+	}
+	cd, ok := k.Decl.(*syntax.ClassDecl)
+	if !ok {
+		return
+	}
+	for _, m := range cd.Members {
+		pd, ok := m.(*syntax.PropDecl)
+		if !ok || pd.Name != x.Name || pd.Recv != nil || pd.DelegateOf != nil || pd.Lateinit || pd.Abstract {
+			continue
+		}
+		if pd.Field != nil || pd.Init != nil || pd.BackingField != nil || pd.Getter == nil && pd.Setter == nil {
+			c.errorf(syntax.StartPos(x), "UNINITIALIZED_VARIABLE", "variable '%s' must be initialized", x.Name)
+		}
+		return
+	}
 }

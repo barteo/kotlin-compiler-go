@@ -237,7 +237,7 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 			continue
 		}
 		saved, savedLookup := c.state, c.lookupCls
-		c.state = state{scope: &scope{}, staticCls: annotationStatics(owner, site)}
+		c.state = state{scope: &scope{}, staticCls: annotationStatics(owner, site), annotCls: c.annotNested}
 		if site.header && site.kind != siteCtor {
 			for _, p := range c.headerParams {
 				c.scope.declare(p)
@@ -467,14 +467,16 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 			}
 			var namedSingle syntax.Expr // v = x, for a vararg v
 			var array syntax.Pos        // that of arrayOf(a, b) or [a, b], whose elements these are
-			if arg.array && !v.Vararg && val.Array {
+			if arg.array && (!v.Vararg || arg.name != "") && val.Array {
+				// [a, b] for an array parameter, or a vararg one by name:
+				// v = [a, b].
 				array = arg.pos
 			}
 			if val.Array && !arg.array && (!v.Vararg || arg.name != "") && len(elems) == 1 {
 				// arrayOf(a, b) or [a, b] for an array parameter, or a
 				// vararg one by name: ReplaceWith(imports = ["a.b"])
 				if inner, ok := syntax.ArrayElems(elems[0]); ok {
-					array = elems[0].Pos()
+					array = syntax.StartPos(elems[0])
 					if got := arrayFactoryType(elems[0]); got.K != types.Invalid && got.C != t.C && t.K != types.Invalid {
 						// intArrayOf() for a vararg of Strings
 						c.errorf(elems[0].Pos(), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is %s but %s was expected", got, t)
@@ -493,9 +495,25 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 					ok = false
 				}
 			}
+			// The array each element spread from arrayOf(a, b) or [a, b]
+			// is in, *arrayOf(a, b), which isn't constant either if an
+			// element isn't, as in kotlinc.
+			var spreadFrom map[syntax.Expr]syntax.Expr
 			if val.Array {
+				for _, e := range elems {
+					if sp, ok := e.(*syntax.Spread); ok {
+						inner, _ := syntax.ArrayElems(sp.X)
+						for _, x := range inner {
+							if spreadFrom == nil {
+								spreadFrom = map[syntax.Expr]syntax.Expr{}
+							}
+							spreadFrom[x] = sp.X
+						}
+					}
+				}
 				elems = syntax.FlattenSpreads(elems) // *arrayOf(a, b)
 			}
+			var nonConstSpreads []syntax.Expr
 			nonConst := false
 			for _, x := range elems {
 				n := len(c.errs)
@@ -531,6 +549,7 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 				}
 				ok = ok && eok
 				val.Elems = append(val.Elems, e)
+				bad := false
 				for _, err := range c.errs[n:] {
 					if err.Msg == nonConstArgMsg || nonConstArgNames[err.Name] {
 						// Of KClasses, only a class literal's, T::class,
@@ -538,13 +557,24 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 						// reports as not being class literals.
 						lit, isLit := c.nonConst(x).(*syntax.ClassLit)
 						kclass := elem.K == types.Class && elem.C.Name == "kotlin/reflect/KClass"
-						nonConst = nonConst || isLit && !lit.Bound || !isLit && !kclass
+						bad = bad || isLit && !lit.Bound || !isLit && !kclass
 					}
+				}
+				if from, ok := spreadFrom[x]; !bad {
+				} else if ok {
+					if !slices.Contains(nonConstSpreads, from) {
+						nonConstSpreads = append(nonConstSpreads, from)
+					}
+				} else {
+					nonConst = true
 				}
 			}
 			if nonConst && array.Line > 0 {
 				// As kotlinc, the array isn't constant either.
 				c.errorf(array, "NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "only 'const val' can be used in constant expressions")
+			}
+			for _, from := range nonConstSpreads {
+				c.errorf(syntax.StartPos(from), "NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "only 'const val' can be used in constant expressions")
 			}
 			if ok && arg.array && targs != nil && !v.Vararg && val.Array {
 				ok = c.literalAnnotations(cls, targs, v.Type, elems, arg.pos)
@@ -728,7 +758,7 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 		if t.C.Retention != types.NoRetention {
 			call, ok := x.(*syntax.Call)
 			if !ok {
-				c.errorf(x.Pos(), "ANNOTATION_ARGUMENT_MUST_BE_CONST", "an annotation argument must be an annotation: %s", t)
+				c.errorf(x.Pos(), "ANNOTATION_ARGUMENT_MUST_BE_CONST", nonConstArgMsg)
 				return syntax.AnnotationElem{}, false
 			}
 			args := make([]annotArg, len(call.Args))
@@ -769,11 +799,12 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 	// An error inside x, after its start, hides its constness, but not
 	// one of a class literal's class, nor a read of a property that
 	// resolves but can't be read there: "$prop" of the class whose member
-	// the annotation is on, which kotlinc reports isn't const too.
+	// the annotation is on, or of the outer class of a nested class's,
+	// which kotlinc reports isn't const too.
 	inner, unresolved := false, false
 	if _, lit := x.(*syntax.ClassLit); !lit {
 		for _, e := range c.errs[before:] {
-			if e.Pos != syntax.StartPos(x) && e.Name != "INSTANCE_ACCESS_BEFORE_SUPER_CALL" {
+			if e.Pos != syntax.StartPos(x) && e.Name != "INSTANCE_ACCESS_BEFORE_SUPER_CALL" && e.Name != "INACCESSIBLE_OUTER_CLASS_RECEIVER" {
 				inner = true
 				unresolved = unresolved || e.Name == "UNRESOLVED_REFERENCE"
 			}
@@ -951,7 +982,9 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 		c.noFileTarget(d.CtorMods.Annotations)
 		c.publishedApi(&d.Modifiers)
 		c.publishedApi(&d.CtorMods)
+		c.annotNested = cls
 		c.annotations(d.Annotations, cls, classSite(d))
+		c.annotNested = nil
 		if d.Annotation {
 			c.repeatableContainer(d)
 		}
@@ -960,9 +993,11 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 			c.typeParamAnnotations(d.TypeParams, cls)
 			superSite := typeSite
 			superSite.outerThis = cls.Inner
+			c.annotNested = cls
 			for _, s := range d.Supers {
 				c.typeAnnotationsAt(cls.Outer, superSite, s.Type) // outside it, as its annotations
 			}
+			c.annotNested = nil
 		}
 		for _, cp := range d.CtorParams {
 			c.signatureTypeAnnotations(cls, cp.Type)

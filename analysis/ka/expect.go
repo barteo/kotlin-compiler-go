@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/barteo/kotlin-compiler-go/analysis/internal/facts"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 )
 
@@ -105,6 +106,9 @@ type expects struct {
 	// declarations left out. The checker gives them to the actual
 	// declarations' parameters, which don't declare them.
 	defaults map[syntax.Expr]bool
+	// hidden is set if an actual declaration was left out because its
+	// file isn't visible (keepExpects).
+	hidden bool
 }
 
 // keepExpects makes expect declarations among files declarations of the
@@ -126,7 +130,12 @@ type expects struct {
 // typealias, as the actual declarations' bodies use what it names: a
 // java.lang.Runnable's run, for actual typealias Runnable =
 // java.lang.Runnable, which the expect class doesn't declare.
-func keepExpects(files []*syntax.File, second, bodies bool) *expects {
+//
+// With visible, the view of a multiplatform fragment (Fragment): an actual
+// declaration in a file visible doesn't mark is left out, and its expect
+// one put in its place, as in the second view, while the others stand for
+// their expect ones, as in the first.
+func keepExpects(files []*syntax.File, second, bodies bool, visible []bool) *expects {
 	ex := &expects{other: map[syntax.Decl]bool{}, defaults: map[syntax.Expr]bool{}}
 	some := false
 	for _, f := range files {
@@ -136,7 +145,8 @@ func keepExpects(files []*syntax.File, second, bodies bool) *expects {
 		return ex
 	}
 	actuals := map[expectKey]syntax.Decl{}
-	for _, f := range files {
+	actualIn := map[expectKey]int{}
+	for i, f := range files {
 		if f == nil {
 			continue
 		}
@@ -144,6 +154,7 @@ func keepExpects(files []*syntax.File, second, bodies bool) *expects {
 			k, _, actual := declKey(f.Package, d)
 			if _, dup := actuals[k]; actual && !dup {
 				actuals[k] = d
+				actualIn[k] = i
 			}
 		}
 	}
@@ -159,6 +170,11 @@ func keepExpects(files []*syntax.File, second, bodies bool) *expects {
 				ex.paired = true
 				_, alias := a.(*syntax.TypeAliasDecl)
 				alias = alias && !bodies
+				second := second
+				if visible != nil && !visible[actualIn[k]] {
+					second = true
+					ex.hidden = true
+				}
 				switch {
 				case alias && second:
 					ex.other[a] = true
@@ -267,4 +283,124 @@ func expectAccessors(d *syntax.PropDecl) {
 	if d.Mutable && d.Setter == nil {
 		d.Setter = &syntax.FunDecl{P: d.P, Name: "set", Property: d.Name, Params: []*syntax.Param{{P: d.P, Name: "value"}}}
 	}
+}
+
+// plainView makes files, lowered to the first view with bodies
+// (keepExpects), the view of a multiplatform module's sources as one
+// module, as FIR has them when stock detekt-cli analyzes all of a
+// module's fragments in one source module. There an expect declaration
+// and its actual one are both declarations of the module, and for a
+// classifier FIR finds the expect one:
+//
+//   - An actual typealias's expect class is what its name resolves to,
+//     everywhere: the view has the expect class in its place.
+//   - In an actual class's body, the implicit receiver is the expect
+//     class, so a member that the expect class doesn't declare doesn't
+//     resolve: the view keeps the actual class, whose members' bodies are
+//     checked, but hides its members that aren't actual ones, by a name
+//     no reference has (facts.Hidden). Its nested classes and companion
+//     object's members still resolve.
+//   - A call of an expect function declared at the top level, with an
+//     actual one, is ambiguous between the two: those actual functions,
+//     which the view has, are check.Options.Ambiguous.
+//
+// It reports whether the view differs from the first, and the ambiguous
+// functions.
+func plainView(files []*syntax.File) (bool, map[syntax.Decl]bool) {
+	type at struct {
+		d    syntax.Decl
+		file int
+	}
+	actuals := map[expectKey]at{}
+	for i, f := range files {
+		if f == nil {
+			continue
+		}
+		for _, d := range f.Decls {
+			if k, _, actual := declKey(f.Package, d); actual {
+				if _, dup := actuals[k]; !dup {
+					actuals[k] = at{d, i}
+				}
+			}
+		}
+	}
+	changed := false
+	drop := map[syntax.Decl]bool{}
+	ambiguous := map[syntax.Decl]bool{}
+	for _, f := range files {
+		if f == nil {
+			continue
+		}
+		var rest []syntax.Decl
+		for _, d := range f.Expects {
+			k, p, _ := declKey(f.Package, d)
+			a, ok := actuals[k]
+			if !ok {
+				rest = append(rest, d)
+				continue
+			}
+			switch ad := a.d.(type) {
+			case *syntax.TypeAliasDecl:
+				drop[ad] = true
+				insertDecl(f, d, p)
+				if cd, ok := d.(*syntax.ClassDecl); ok {
+					expectMembers(cd)
+				}
+				changed = true
+				continue
+			case *syntax.ClassDecl:
+				if _, ok := d.(*syntax.ClassDecl); ok && hideMembers(ad) {
+					changed = true
+				}
+			case *syntax.FunDecl:
+				ambiguous[ad] = true
+				changed = true
+			}
+			rest = append(rest, d)
+		}
+		f.Expects = rest
+	}
+	if len(drop) > 0 {
+		for _, f := range files {
+			if f != nil {
+				f.Decls = slices.DeleteFunc(f.Decls, func(d syntax.Decl) bool { return drop[d] })
+			}
+		}
+	}
+	return changed, ambiguous
+}
+
+// hideMembers gives the members of actual class d that aren't actual
+// ones a name no reference has (plainView), and reports whether it hid
+// any.
+func hideMembers(d *syntax.ClassDecl) bool {
+	hid := false
+	for _, m := range d.Members {
+		switch m := m.(type) {
+		case *syntax.FunDecl:
+			if !m.Actual {
+				m.Name += facts.Hidden
+				hid = true
+			}
+		case *syntax.PropDecl:
+			if !m.Actual {
+				m.Name += facts.Hidden
+				hid = true
+			}
+		}
+	}
+	return hid
+}
+
+// insertDecl inserts d, written at p, among f's declarations in the place
+// it is written.
+func insertDecl(f *syntax.File, d syntax.Decl, p syntax.Pos) {
+	i := slices.IndexFunc(f.Decls, func(o syntax.Decl) bool {
+		_, q, _ := declKey("", o)
+		return q.Line > p.Line || q.Line == p.Line && q.Col > p.Col
+	})
+	if i < 0 {
+		i = len(f.Decls)
+	}
+	f.Decls = slices.Insert(f.Decls, i, d)
 }

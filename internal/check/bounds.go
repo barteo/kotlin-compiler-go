@@ -489,7 +489,7 @@ func (c *Checker) headerVariance(d *syntax.ClassDecl) {
 	}
 	for _, st := range d.Supers {
 		if st.T.K == types.Class {
-			c.checkVariance(st.T, st.Type, types.Out, true)
+			c.checkSuperVariance(st.T, st.Type)
 		}
 	}
 }

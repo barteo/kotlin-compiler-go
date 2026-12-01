@@ -326,7 +326,13 @@ func (c *Checker) funRef(x *syntax.Lambda, t types.Type, n int) {
 // suspend lambda converted to the interface, whose method may be a state
 // machine.
 func (c *Checker) samRef(l *syntax.Lambda) {
-	if l.Ref == nil || l.KFun != nil || !l.SAM.Owner.Fun || !c.u.ext.kotlin || l.Inline || l.Composable {
+	// The interface it is converted to, which may inherit the method: a
+	// fun interface Text : suspend () -> String has Function1's invoke.
+	iface := l.SAM.Owner
+	if t := l.T.NonNull(); t.K == types.Class && t.C.IsSubclassOf(iface) {
+		iface = t.C
+	}
+	if l.Ref == nil || l.KFun != nil || !iface.Fun || !c.u.ext.kotlin || l.Inline || l.Composable {
 		return
 	}
 	if call := kfunCall(l); call != nil && hasJVMOwner(call) {
@@ -719,7 +725,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 			// lambda's is: (fun() = "1") isn't a () -> Unit.
 			if e := tailExpr(x.Body); e != nil {
 				if t := c.safeUnit(e, e.Type()); t.K != types.Invalid && !c.subtype(t, types.UnitType) {
-					c.errorf(e.Pos(), "RETURN_TYPE_MISMATCH", "type mismatch: inferred type is %s but Unit was expected", t)
+					c.errorf(e.Pos(), unitMismatch(e), "type mismatch: inferred type is %s but Unit was expected", t)
 				}
 			}
 		}
@@ -799,7 +805,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 		unit = true
 		for i, t := range lr.types {
 			if v := lr.vals[i]; v != nil && t.K != types.Invalid && !c.subtype(t, types.UnitType) {
-				c.errorf(v.Pos(), "RETURN_TYPE_MISMATCH", "type mismatch: inferred type is %s but Unit was expected", t)
+				c.errorf(v.Pos(), unitMismatch(v), "type mismatch: inferred type is %s but Unit was expected", t)
 			}
 		}
 	}
@@ -1296,7 +1302,7 @@ func (c *Checker) labeledReturn(x *syntax.Jump) bool {
 				t = c.value(x.X, types.UnitType)
 			}
 			if t.K != types.Invalid && !c.subtype(t, types.UnitType) {
-				c.errorf(x.X.Pos(), "RETURN_TYPE_MISMATCH", "type mismatch: inferred type is %s but Unit was expected", t)
+				c.errorf(x.X.Pos(), unitMismatch(x.X), "type mismatch: inferred type is %s but Unit was expected", t)
 			}
 		}
 	case x.X == nil:
@@ -1591,6 +1597,10 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 			c.errorf(x.Fun.Pos(), "UNSAFE_IMPLICIT_INVOKE_CALL", "reference has a nullable type '%s', use explicit '?.invoke()' to make a function-like call instead", ft)
 		} else if f := c.contextlessFun(ft.NonNull(), "invoke", x); f != nil {
 			c.noContextArg(x.Fun.Pos(), f)
+		} else if c.headerInvoke(ft) {
+			// An invoke extension that the class whose header the code
+			// is in declares, whose instance doesn't exist yet, as K2.
+			c.errorf(x.Fun.Pos(), "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "cannot access '<this>' before the instance has been initialized")
 		} else if id, ok := x.Fun.(*syntax.Ident); ok && c.wrongInvokeReceiver(id.P, ft) {
 			// Only invoke functions of other receivers.
 		} else if ok {
@@ -3798,6 +3808,8 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 		}
 		if pt.HasVars() {
 			s.sub(lt, pt)
+		} else if c.projectedLambdas[l] {
+			c.assignable(lt, pt, l.P, "MEMBER_PROJECTED_OUT")
 		} else {
 			c.assignable(lt, pt, l.P, "ARGUMENT_TYPE_MISMATCH")
 		}
@@ -4681,4 +4693,33 @@ func funTypeNames(fun syntax.Expr) []string {
 		return nil
 	}
 	return tr.Names
+}
+
+// headerInvoke reports whether the class whose header the code is in
+// declares an operator invoke extension of a receiver of type t, which
+// its instance, that doesn't exist yet, would dispatch: s() in
+// constructor() : super({ s() }) with operator fun String.invoke().
+func (c *Checker) headerInvoke(t types.Type) bool {
+	cls := c.headerCls()
+	if cls == nil || cls.Object || cls.Interface || t.K == types.Invalid {
+		return false
+	}
+	cls.Ensure()
+	for _, f := range cls.ExtMethods["invoke"] {
+		if f.Operator && c.subtype(t, f.Recv) {
+			return true
+		}
+	}
+	return false
+}
+
+// unitMismatch names the error of a lambda's result e that isn't the
+// Unit expected of it: as K2 names null where a non-null value is
+// expected, NULL_FOR_NONNULL_TYPE for return@l null, else
+// RETURN_TYPE_MISMATCH.
+func unitMismatch(e syntax.Expr) string {
+	if isNullLit(e) {
+		return "NULL_FOR_NONNULL_TYPE"
+	}
+	return "RETURN_TYPE_MISMATCH"
 }

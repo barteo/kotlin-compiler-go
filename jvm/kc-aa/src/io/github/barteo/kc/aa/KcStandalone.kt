@@ -60,7 +60,7 @@ object KcStandalone {
                 KcMissing.log("took over the check started early")
                 return e
             }
-            KcMissing.log("the check started early checks another module: checking again")
+            KcMissing.log("the check started early checks another module (${e.key.differences(key).joinToString()}): checking again")
             e.closeWhenDone()
         }
         return Check(config, key)
@@ -270,7 +270,12 @@ object KcStandalone {
                 t.mark("round")
                 t.print("standalone files=${files.size}")
                 KcMissing.log("analyzed ${files.size} files in ${(System.nanoTime() - start) / 1_000_000} ms")
-                return KcAnalysis.session(KcAnalysis(round, KcModule(project, config), KcLibraryModule(project, config), lint))
+                return KcAnalysis.session(
+                    KcAnalysis(
+                        round, KcModule(project, config), KcLibraryModule(project, config), lint,
+                        config.fragments.takeIf { it.isNotEmpty() }?.let(::KcFragments),
+                    ),
+                )
             } finally {
                 // Every task is submitted by now: the pool ends with them.
                 pool.shutdown()
@@ -309,7 +314,21 @@ object KcStandalone {
             val optIns: List<String>,
             val jvmTarget: String?,
             val explicitApi: String?,
+            val fragments: List<Triple<String, List<String>, List<String>>>,
         ) {
+            /** The names of the fields that differ from [other]'s. */
+            fun differences(other: Key): List<String> = listOfNotNull(
+                "paths".takeIf { paths != other.paths },
+                "jdkHome".takeIf { jdkHome != other.jdkHome },
+                "moduleName".takeIf { moduleName != other.moduleName },
+                "classPath".takeIf { classPath != other.classPath },
+                "friendPaths".takeIf { friendPaths != other.friendPaths },
+                "optIns".takeIf { optIns != other.optIns },
+                "jvmTarget($jvmTarget, ${other.jvmTarget})".takeIf { jvmTarget != other.jvmTarget },
+                "explicitApi($explicitApi, ${other.explicitApi})".takeIf { explicitApi != other.explicitApi },
+                "fragments".takeIf { fragments != other.fragments },
+            )
+
             companion object {
                 // The Kotlin sources and, as KSP's session passes them, the
                 // Java sources of every root, which kc's check reads too:
@@ -326,6 +345,8 @@ object KcStandalone {
                     // The language version settings' explicit API mode, as
                     // kotlinc's -Xexplicit-api sets it: disable, warning or strict.
                     explicitApi = config.languageVersionSettings.getFlag(AnalysisFlags.explicitApiMode).state,
+                    // Their roots as the sources' paths are: canonical.
+                    fragments = config.fragments.map { f -> Triple(f.name, f.roots.map { it.canonicalPath }, f.refines) },
                 )
 
                 private fun sources(roots: List<File>, extension: String): List<String> = roots.asSequence()
@@ -380,6 +401,7 @@ object KcStandalone {
                     optIns = key.optIns,
                     jvmTarget = key.jvmTarget,
                     explicitApi = key.explicitApi,
+                    fragments = key.fragments,
                 ),
             )
             t.mark("open")

@@ -33,7 +33,6 @@ tests/jvm/dataClassNonPublicConstructor/dataClassInternalConstructorUsageWillBec
 tests/kt41984.kt	main.kt:15	OVERLOAD_RESOLUTION_AMBIGUITY	missing-check
 tests/kt41984.kt	main.kt:9	NOTHING_TO_OVERRIDE	missing-check
 tests/multimodule/FluctuatingTypeInference.kt	foo.kt:9	INITIALIZER_TYPE_MISMATCH	nearby
-tests/nestedTypeAliases/innerRHSInGeneric.kt	innerRHSInGeneric.kt:66	TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS	nearby
 tests/problems/invalidCode.kt	c.kt:3	UNRESOLVED_IMPORT	environment
 tests/problems/invalidCode.kt	c.kt:5	UNRESOLVED_IMPORT	environment
 tests/problems/multipleJavaClassesInOneFile.kt	main.kt:5	UNRESOLVED_REFERENCE	accepted

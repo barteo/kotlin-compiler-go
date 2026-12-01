@@ -1,6 +1,7 @@
 package check
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -281,6 +282,15 @@ func innerAlias(a *types.AliasSym) bool {
 func (c *Checker) innerType(ref *syntax.TypeRef) types.Type {
 	if a := c.lookupAlias(ref.Name); a != nil && a.Outer != nil && ref.Outer != nil && innerAlias(a) {
 		return c.outerAliasType(a, ref)
+	} else if a != nil && c.refLHS {
+		// A<String>.TA::f, of a typealias TA nested in A: as kotlinc,
+		// the arguments of A are misplaced, and all of them count as
+		// TA's.
+		c.errorf(ref.P, "TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED", "type arguments are only allowed on an outer class of an inner class: %s", ref.Name)
+		if n := countSegmentArgs(ref); n != len(a.TypeParams) {
+			c.errorf(ref.P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s", aliasArgsMsg(a))
+		}
+		return types.InvalidType
 	}
 	cls := c.lookupClass(ref.Name)
 	if cls == nil {
@@ -353,6 +363,18 @@ func (c *Checker) innerType(ref *syntax.TypeRef) types.Type {
 					c.lhsArgsWarning(cls, ref, t)
 				}
 				return t
+			} else if countSegmentArgs(ref) > 0 {
+				// As many as don't fit cls's type parameters and its outer
+				// classes', Outer<A>.Middle<B, C>.Inner<D> of an
+				// Inner<D, Middle(B), Middle(C)>: kotlinc counts them all.
+				if nested != nil {
+					top := cls
+					for ; top.Inner && top.Outer != nil; top = top.Outer {
+					}
+					c.errorf(nested.P, "TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED", "type arguments are only allowed on an outer class of an inner class: %s", top.DisplayName())
+				}
+				c.errorf(ref.P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for class %s", countArgs(len(cls.TypeParams)), cls.DisplayName())
+				return types.InvalidType
 			}
 		}
 	}
@@ -405,6 +427,7 @@ func (c *Checker) innerType(ref *syntax.TypeRef) types.Type {
 			}
 			if strings.Contains(ref.Name, ".") { // G.I for G<T>.I
 				c.errorf(ref.P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for class %s", countArgs(cls.OuterParams), cls.Outer.DisplayName())
+			} else if c.aliasCaptures(capturedParams(cls.TypeParams[own+extra:], c.typeParamInScope)) {
 			} else {
 				c.errorf(ref.P, "OUTER_CLASS_ARGUMENTS_REQUIRED", "type arguments of the outer class of %s are needed here: write %s<...>.%s", cls.DisplayName(), cls.Outer.DisplayName(), ref.Name)
 			}
@@ -693,4 +716,32 @@ func (c *Checker) enumEntryType(ref *syntax.TypeRef) bool {
 		c.errorf(ref.P, "ENUM_ENTRY_AS_TYPE", "use of enum entry names as types is prohibited, use enum type instead")
 	}
 	return true
+}
+
+// capturedParams renders the type parameters ps that aren't in scope, of
+// an inner class's outer classes, as kotlinc lists them: "'T' defined in
+// 'C'".
+func capturedParams(ps []*types.TypeParamSym, inScope func(*types.TypeParamSym) bool) string {
+	var out []string
+	for _, p := range ps {
+		if inScope(p) {
+			continue
+		}
+		s := fmt.Sprintf("'%s'", p.Name)
+		if k, ok := p.Owner.(*types.ClassSym); ok {
+			s += fmt.Sprintf(" defined in '%s'", k.DisplayName())
+		}
+		out = append(out, s)
+	}
+	return strings.Join(out, ", ")
+}
+
+// countSegmentArgs returns the number of type arguments that the classes
+// of ref, A<B>.C<D>, have in all.
+func countSegmentArgs(ref *syntax.TypeRef) int {
+	n := 0
+	for seg := ref; seg != nil; seg = seg.Outer {
+		n += len(seg.Args)
+	}
+	return n
 }

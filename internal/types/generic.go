@@ -313,6 +313,19 @@ func Approx(t Type) Type {
 // ParamType returns the type T for a type parameter T.
 func ParamType(p *TypeParamSym) Type { return Type{K: TypeParam, A: p.args()} }
 
+// ParamErrorType returns the error type of type parameter p used where
+// its class must be known, as T::class of a T that isn't reified: as K2's
+// error type, it names p.
+func ParamErrorType(p *TypeParamSym) Type { return Type{K: Invalid, A: p.args()} }
+
+// ErrorParam returns the type parameter a ParamErrorType names, or nil.
+func (t Type) ErrorParam() *TypeParamSym {
+	if t.K != Invalid || t.A == nil {
+		return nil
+	}
+	return t.A.param
+}
+
 // VarType returns the type of an inference variable.
 func VarType(p *TypeParamSym) Type { return Type{K: TypeVar, A: p.args()} }
 

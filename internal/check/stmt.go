@@ -658,6 +658,7 @@ func (c *Checker) varStmt(s *syntax.VarStmt) {
 		saved := c.tparams
 		c.tparams = append(c.declareTypeParams(s.TypeParams, nil, false), saved...)
 		c.resolveBounds(s.TypeParams)
+		c.localTypeParamAnnotations(s.TypeParams)
 		c.tparams = saved
 	}
 	if s.Init != nil {

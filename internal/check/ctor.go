@@ -63,7 +63,10 @@ func (c *Checker) resolveSecondaries(d *syntax.ClassDecl) {
 		c.errorf(secs[0].P, "CONSTRUCTOR_IN_INTERFACE", "an interface may not have a constructor")
 		return
 	case d.Object:
-		c.errorf(secs[0].P, "CONSTRUCTOR_IN_OBJECT", "constructors are not allowed for objects")
+		// Each one, as K2, which still checks it (see objectSecondaries).
+		for _, sc := range secs {
+			c.errorf(sc.P, "CONSTRUCTOR_IN_OBJECT", "constructors are not allowed for objects")
+		}
 		return
 	}
 	// The constructors by erased parameters, to report conflicts.
@@ -180,6 +183,10 @@ func superCands(cls *types.ClassSym) []callee {
 // checkSecondaries checks a class's secondary constructors: the
 // constructor each one calls, default values and the body.
 func (c *Checker) checkSecondaries(d *syntax.ClassDecl) {
+	if d.Object {
+		c.objectSecondaries(d)
+		return
+	}
 	cls := d.Sym
 	secs := d.Secondaries()
 	resolved := map[*syntax.SecondaryCtor]bool{} // this(...) calls resolved without errors
@@ -337,4 +344,49 @@ func hasNoArgCtor(cands []callee) bool {
 		}
 	}
 	return false
+}
+
+// objectSecondaries checks the secondary constructors of an object, which
+// aren't its constructors (CONSTRUCTOR_IN_OBJECT), as K2 still does: their
+// default values, a this(...) call, which nothing resolves (with
+// arguments, none of the object's constructors applies either), and
+// their bodies.
+func (c *Checker) objectSecondaries(d *syntax.ClassDecl) {
+	cls := d.Sym
+	for _, sc := range d.Secondaries() {
+		if sc.Serial != nil {
+			continue
+		}
+		f := &types.FunSym{Name: "<init>", Owner: cls, Ret: cls.This(), Resolved: true, Decl: sc}
+		c.state = state{scope: &scope{}}
+		for _, p := range sc.Params {
+			p.Sym = c.paramSym(p, c.resolveType(p.Type), p)
+			f.Params = append(f.Params, p.Sym)
+		}
+		c.checkDefaults(sc.Params, cls, f)
+		params := func() *scope {
+			s := &scope{}
+			for _, p := range f.Params {
+				s.declare(p)
+			}
+			return s
+		}
+		if x := sc.Delegation; x != nil {
+			c.state = state{scope: params(), staticCls: cls}
+			if sc.ToThis {
+				c.errorf(x.Fun.Pos(), "UNRESOLVED_REFERENCE", "unresolved reference: this")
+				if len(x.Args) > 0 {
+					c.errorf(x.Fun.Pos(), "NONE_APPLICABLE", "none of the constructors of %s is applicable: an object has none", cls.DisplayName())
+				}
+			}
+			c.args(x, nil)
+			sc.Delegation = nil
+		}
+		if sc.Body != nil {
+			c.state = state{scope: params(), cls: cls, this: newThis(cls), fn: f, retType: types.UnitType, retAllowed: true, init: true}
+			c.inAnon(cls)
+			c.block(sc.Body, noWant, false)
+		}
+	}
+	c.state = state{}
 }

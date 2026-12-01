@@ -946,6 +946,48 @@ fun <T : Any> g(x: T) = x
 	}
 }
 
+// TestUnreachableFacts checks that the facts mark the code that can't run
+// where kotlinc's extra UnreachableCodeChecker reports it, as the
+// Analysis API's directDiagnostics do: an elvis that never completes,
+// though its left operand runs, and the condition of an if after a
+// statement that jumps, not the if.
+func TestUnreachableFacts(t *testing.T) {
+	src := `package p
+
+fun fail(): Nothing = throw IllegalStateException()
+
+fun f(x: Throwable?): Int =
+    if (x == null) 0 else x?.let { throw it } ?: fail()
+
+fun g(x: Throwable?, y: Int): Int {
+    x?.let { throw it } ?: fail()
+    if (y > 0) {
+        println(y)
+    }
+    return y
+}
+
+fun h(x: Throwable?): Int = x?.let { throw it } ?: 1
+`
+	r, s := analyzed(t, withJDK(t), src)
+	for i, want := range []bool{true, true, false} {
+		text := []string{"x?.let { throw it } ?: fail()", "x?.let { throw it } ?: fail()", "x?.let { throw it } ?: 1"}[i]
+		k := []int{0, 1, 0}[i]
+		if f := fact(t, r, at(t, s, "BINARY_EXPRESSION", text, k)); f.Unreachable != want {
+			t.Errorf("%s (%d): unreachable %v, want %v", text, k, f.Unreachable, want)
+		}
+	}
+	if f := fact(t, r, at(t, s, "BINARY_EXPRESSION", "y > 0", 0)); !f.Unreachable {
+		t.Errorf("the dead if's condition: %+v", f)
+	}
+	if f := fact(t, r, at(t, s, "CALL_EXPRESSION", "println(y)", 0)); !f.Unreachable {
+		t.Errorf("the dead if's statement: %+v", f)
+	}
+	if f := fact(t, r, at(t, s, "IF", s.Source()[strings.Index(s.Source(), "if (y"):strings.Index(s.Source(), "    return y")-1], 0)); f.Unreachable {
+		t.Errorf("the dead if itself: %+v", f)
+	}
+}
+
 func TestValueFacts(t *testing.T) {
 	src := `package p
 

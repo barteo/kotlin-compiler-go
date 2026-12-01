@@ -78,6 +78,8 @@ type Universe struct {
 	explicitAPI, explicitReturnTypes APIMode
 	// notMultiplatform is Options.NotMultiplatform.
 	notMultiplatform bool
+	// ambiguous are Options.Ambiguous.
+	ambiguous map[any]bool
 	// noReflection is set if kotlin-reflect isn't on the class path,
 	// whose ReflectionFactoryImpl the standard library's reflection uses
 	// if it is.
@@ -416,6 +418,9 @@ type Checker struct {
 	// deadLogic are the && and || operations in code reported as
 	// unreachable, whose right operands deadLogicOperand doesn't judge.
 	deadLogic map[*syntax.Binary]bool
+	// deadSels are the calls and member accesses in code reported as
+	// unreachable, which deadSelector doesn't judge.
+	deadSels map[syntax.Expr]bool
 	// refLHS is set while the type on a callable reference's left side
 	// is resolved, where an inner class's type arguments may go on to
 	// its outer classes': Y<Int, Int>::foo for X<A>.Y<B>.
@@ -456,6 +461,10 @@ type Checker struct {
 	// declared parameter types don't constrain the call's variables, each
 	// with the start of its call, where a mismatch of its type is reported.
 	noInferLambdas map[*syntax.Lambda]syntax.Pos
+	// projectedLambdas are the lambdas passed for a parameter whose type
+	// a receiver's projection made Nothing, whose mismatch is K2's
+	// MEMBER_PROJECTED_OUT: t.testFun { } of a TestDummyClass<out R>.
+	projectedLambdas map[*syntax.Lambda]bool
 	// initExpr is the initializer of a declaration with a type that is
 	// being checked (see lambdaMismatch).
 	initExpr syntax.Expr
@@ -525,6 +534,9 @@ type Checker struct {
 	// headerParams are the parameters of the constructor whose
 	// parameters' annotations are checked: their arguments see them.
 	headerParams []*types.VarSym
+	// annotNested is the class whose annotations, or whose supertypes',
+	// are checked, which checkAnnotations makes the state's annotCls.
+	annotNested *types.ClassSym
 	// localClasses are the file's local classes' capture frames.
 	localClasses map[*types.ClassSym]localClassFrame
 	// tailBlock is a branch whose last statement, a call, is checked with
@@ -758,6 +770,15 @@ type state struct {
 	// but this isn't: in the arguments of its constructors' this(...) and
 	// super(...) calls.
 	staticCls *types.ClassSym
+	// annotCls is the class whose own annotations or supertypes'
+	// annotations are checked, as staticCls is its outer class: a nested
+	// class's, whose arguments don't see its outer class's instance
+	// (see headerInaccessibleOuters).
+	annotCls *types.ClassSym
+	// nestedAlias is the typealias nested in a class whose right side is
+	// being resolved, which its class's type parameters aren't in scope
+	// of (see aliasCaptures).
+	nestedAlias *types.AliasSym
 	// ctorArgs is set while the arguments of an annotation's
 	// constructor call are checked: on the JVM, the object is already on
 	// the stack, uninitialized. It isn't set for those of this(...) and
@@ -1054,6 +1075,18 @@ type Options struct {
 	// ExtraWarnings also reports the warnings of kotlinc's extra checkers,
 	// which kotlinc reports only with -Wextra, as UNREACHABLE_CODE.
 	ExtraWarnings bool
+	// DeadCode judges the code that can't run as kotlinc's extra
+	// UnreachableCodeChecker does, for the Recorder, if it is a
+	// DeadCodeRecorder, without reporting warnings.
+	DeadCode bool
+	// Ambiguous are function declarations whose calls are ambiguous, as
+	// FIR has the calls of an expect function and its actual one when
+	// both are declarations of one module (analysis/ka's plain view): a
+	// call of one has no callee, OVERLOAD_RESOLUTION_AMBIGUITY, and an
+	// error type. And, as FIR's error type fits every candidate, a call
+	// with an argument of an error type among more than one candidate
+	// that take its arguments is ambiguous too: println(x) of such an x.
+	Ambiguous map[syntax.Decl]bool
 	// ExperimentalWarnings also reports the warnings of kotlinc's
 	// experimental checkers, which kotlinc reports only with
 	// -Xuse-fir-experimental-checkers, as REDUNDANT_INTERPOLATION_PREFIX.
@@ -1176,12 +1209,18 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		}
 		c.checkModifiers()
 		c.checkExplicitAPI()
+		c.kclassSignatures()
 		c.classPathChecks()
 		c.jvmDefaultModeAnnotations()
 		c.typeOfSuspend()
 		c.synchronizedLocks()
 		if !opts.Signatures && opts.Warnings {
 			c.localWarnings()
+		}
+		if !opts.Signatures && opts.DeadCode && !(opts.Warnings && c.u.extraWarnings) {
+			if _, ok := c.u.rec.(DeadCodeRecorder); ok {
+				c.deadCode()
+			}
 		}
 		// Without warnings, only errors are there to suppress.
 		if opts.Warnings || len(c.errs) > 0 {
@@ -1287,6 +1326,12 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 	u.lookups, _ = rec.(LookupRecorder)
 	if o, ok := rec.(lookupOptOut); ok && !o.RecordsLookups() {
 		u.lookups = nil
+	}
+	if len(opts.Ambiguous) > 0 {
+		u.ambiguous = make(map[any]bool, len(opts.Ambiguous))
+		for d := range opts.Ambiguous {
+			u.ambiguous[d] = true
+		}
 	}
 	u.noReflection = u.ext.class("kotlin/reflect/jvm/internal/ReflectionFactoryImpl") == nil
 	checkers := make([]*Checker, len(files))
@@ -1964,8 +2009,10 @@ func (c *Checker) checkBoundsOf(t types.Type, ref *syntax.TypeRef, n int) {
 				continue
 			}
 			if b = s.Apply(b); !c.subtype(a.T, b) {
-				if alias := c.lookupAlias(ref.Name); alias != nil && ref.Name != "" {
-					// N<String> for typealias N<T> = Num<T>, as K2 names it.
+				if alias := c.lookupAlias(ref.Name); alias != nil && ref.Name != "" && c.aliasClass(alias) == t.C {
+					// N<String> for typealias N<T> = Num<T>, as K2 names it,
+					// but not a class deeper in the expansion: TK of
+					// OneList<Any> for typealias OneList<X> = List<TK<X, X>>.
 					c.errorf(p, "UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION", "type argument is not within its bounds in the expansion of typealias %s: type parameter '%s' must be subtype of '%s', but actual: '%s'", alias.Name, ps[i].Name, b, a.T)
 				} else {
 					c.errorf(p, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: type parameter '%s' must be subtype of '%s', but actual: '%s'", ps[i].Name, b, a.T)
@@ -3090,8 +3137,22 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		if d.Setter != nil {
 			d.Setter.Sym.TypeParams = g.Sym.TypeParams
 		}
+	} else if len(d.TypeParams) > 0 {
+		// val <T> x = ...: as in K2, its type and initializer see T,
+		// which no read could infer (see unusedPropTypeParams).
+		tps := c.declareTypeParams(d.TypeParams, sym, false)
+		var outer []*types.TypeParamSym
+		if owner != nil {
+			outer = owner.TypeParams
+		}
+		c.tparams = append(slices.Clip(tps), outer...)
+		defer func() { c.tparams = nil }()
+		c.resolveBounds(d.TypeParams)
 	}
 	c.propContexts(d, sym)
+	if d.Recv == nil {
+		c.unusedPropTypeParams(d, types.InvalidType, sym.Contexts)
+	}
 	c.externalAccessors(d, owner)
 	switch {
 	case d.Type != nil:
@@ -3528,20 +3589,47 @@ func (c *Checker) checkVariance(t types.Type, ref *syntax.TypeRef, pos types.Var
 }
 
 func (c *Checker) checkVariance1(whole, t types.Type, ref *syntax.TypeRef, pos types.Variance, at syntax.Pos, report bool) bool {
+	return c.checkVariance2(whole, t, ref, pos, at, report, false, -1)
+}
+
+// checkSuperVariance is checkVariance for supertype t, written as ref,
+// where only a typealias at its top expands as one (see checkVariance2).
+func (c *Checker) checkSuperVariance(t types.Type, ref *syntax.TypeRef) {
+	at := syntax.Pos{}
+	if ref != nil {
+		at = ref.P
+	}
+	c.checkVariance2(t, t, ref, types.Out, at, true, false, 1)
+}
+
+// checkVariance2 is checkVariance1 for t, an argument of a typealias's
+// expansion if expanded, whose conflicts K2 reports as
+// TYPE_VARIANCE_CONFLICT_IN_EXPANDED_TYPE: S of A1<S> for typealias
+// A1<S> = I1<S>. Typealiases expand at every level of t if aliases is
+// negative, at its top only if 1, else not at all.
+func (c *Checker) checkVariance2(whole, t types.Type, ref *syntax.TypeRef, pos types.Variance, at syntax.Pos, report, expanded bool, aliases int) bool {
 	if ref != nil && ref.UnsafeVariance {
 		return true
 	}
+	alias := false
 	if r := c.aliasRef(ref); r != nil {
 		// A typealias's right side, whose @UnsafeVariance parts aren't
 		// checked either.
-		ref = r
+		ref, alias = r, aliases != 0
+	}
+	if aliases > 0 {
+		aliases = 0
 	}
 	ok := true
 	switch t.K {
 	case types.TypeParam:
 		if v := t.Param().Var; v != types.Inv && v != pos {
 			if report {
-				c.errorf(at, "TYPE_VARIANCE_CONFLICT_ERROR", "type parameter %s is declared as '%s' but occurs in '%s' position in type %s", t.Param().Name, positionNames[v], positionNames[pos], whole)
+				name := "TYPE_VARIANCE_CONFLICT_ERROR"
+				if expanded {
+					name = "TYPE_VARIANCE_CONFLICT_IN_EXPANDED_TYPE"
+				}
+				c.errorf(at, name, "type parameter %s is declared as '%s' but occurs in '%s' position in type %s", t.Param().Name, positionNames[v], positionNames[pos], whole)
 			}
 			ok = false
 		}
@@ -3570,7 +3658,7 @@ func (c *Checker) checkVariance1(whole, t types.Type, ref *syntax.TypeRef, pos t
 					p = types.Out
 				}
 			}
-			ok = c.checkVariance1(whole, a.T, refs[i], p, at, report) && ok
+			ok = c.checkVariance2(whole, a.T, refs[i], p, at, report, alias, aliases) && ok
 		}
 	}
 	return ok
@@ -4223,13 +4311,22 @@ func (c *Checker) checkDefaults(params []*syntax.Param, cls *types.ClassSym, f *
 			c.annotDefault = ctor && cls != nil && cls.Annotation
 			c.assignable(c.value(p.Default, p.Sym.Type), p.Sym.Type, p.Default.Pos(), "INITIALIZER_TYPE_MISMATCH")
 			c.annotDefault = false
-			if ctor && cls != nil && cls.Annotation && len(c.errs) == before && c.nonConst(p.Default) != nil {
+			// As K2, past a mismatch of the type too, but for a bare
+			// callable reference's: Int = [{}] and Int = s(), not Array<String> = ::skip.
+			mismatch := len(c.errs) > before && !isRef(p.Default) && !slices.ContainsFunc(c.errs[before:], func(e *syntax.Error) bool { return e.Name != "INITIALIZER_TYPE_MISMATCH" })
+			if ctor && cls != nil && cls.Annotation && (len(c.errs) == before || mismatch) && c.nonConst(p.Default) != nil {
 				c.errorf(p.Default.Pos(), "ANNOTATION_PARAMETER_DEFAULT_VALUE_MUST_BE_CONSTANT", "default value of annotation parameter must be a compile-time constant")
 			}
 			c.uninitParams = outerUninit
 		}
 		s.declare(p.Sym)
 	}
+}
+
+// isRef reports whether x is a callable reference, ::f.
+func isRef(x syntax.Expr) bool {
+	l, ok := x.(*syntax.Lambda)
+	return ok && l.Ref != nil
 }
 
 // inheritDefaults gives overrides the default values of the methods they
@@ -4765,6 +4862,14 @@ func (c *Checker) checkPropInit(d *syntax.PropDecl, cls *types.ClassSym) {
 		c.tparams = cls.TypeParams
 	}
 	c.inAnon(cls)
+	if d.DelegateOf == nil && d.Recv == nil {
+		// val <T> x = T::class: the initializer sees T (see resolveProp).
+		for _, tp := range d.TypeParams {
+			if tp.Sym != nil {
+				c.tparams = append(slices.Clip(c.tparams), tp.Sym)
+			}
+		}
+	}
 	if p := d.DelegateOf; p != nil {
 		// The delegate sees the property's own type parameters.
 		for _, tp := range p.TypeParams {

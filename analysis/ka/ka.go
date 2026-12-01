@@ -47,6 +47,8 @@ type Session struct {
 	// facts is set if updates check the bodies too, and build package
 	// analysis's facts of the sources (Model.Facts): see OpenFacts.
 	facts bool
+	// fragments are the module's multiplatform fragments (OpenFacts).
+	fragments []Fragment
 
 	mu  sync.Mutex
 	lib *shared // the library of the last Update, unless it has Java sources
@@ -85,6 +87,12 @@ func (s *Session) library() (*shared, error) {
 	return l, nil
 }
 
+// PlainView is whether a facts session without fragments gives the
+// sources of a multiplatform module the facts of its plain view
+// (plainView), as FIR has them in one module, which is how stock
+// detekt-cli analyzes them.
+var PlainView = true
+
 // Open returns a session for the module cfg describes.
 func Open(cfg Config) *Session { return &Session{cfg: cfg} }
 
@@ -94,6 +102,13 @@ func Open(cfg Config) *Session { return &Session{cfg: cfg} }
 // same check. Its updates check every file, and don't reuse an earlier
 // check: they are for a linter's one look at a module, not KSP's rounds.
 func OpenFacts(cfg Config) *Session { return &Session{cfg: cfg, facts: true} }
+
+// OpenFragments is OpenFacts for a multiplatform module of fragments: the
+// files of a fragment that doesn't see every actual declaration have the
+// facts of a check of their own (Fragment).
+func OpenFragments(cfg Config, fragments []Fragment) *Session {
+	return &Session{cfg: cfg, facts: true, fragments: fragments}
+}
 
 // Source is a source file: its path and, if Text is nil, the file at Path
 // is read.
@@ -662,6 +677,15 @@ func (s *Session) Update(ctx context.Context, sources []Source) (*Model, error) 
 		m.Diagnostics, m.Files = javaDiags, nil
 		tm.Mark("lower")
 	}
+	switch {
+	case !s.facts || !ex.paired:
+	case len(s.fragments) > 0:
+		s.fragmentFacts(ctx, m, snaps, lib, java, jobs, base, files)
+		tm.Mark("fragments")
+	case PlainView:
+		plainFacts(ctx, m, snaps, lib, java, jobs, base, files)
+		tm.Mark("plain view")
+	}
 	if cache != nil && !s.facts {
 		c := &checked{check: m.Check, key: reuseKey, paths: paths, texts: slices.Concat(texts, javaTexts), files: m.Files, diags: m.Diagnostics,
 			clean: len(broken) == 0,
@@ -704,13 +728,19 @@ func namesIn(snaps []*psi.Snapshot, files []*syntax.File, only map[*syntax.File]
 // adding their errors to m if it isn't nil, and reports which have errors.
 // With bodies, the views are for a check of the bodies too.
 func lowerAll(snaps []*psi.Snapshot, m *Model, jobs int, second, bodies bool) ([]*syntax.File, []*lower.Provenance, map[int]bool, *expects) {
+	return lowerView(snaps, m, jobs, second, bodies, nil)
+}
+
+// lowerView is lowerAll, for the view of a fragment if visible isn't nil
+// (keepExpects).
+func lowerView(snaps []*psi.Snapshot, m *Model, jobs int, second, bodies bool, visible []bool) ([]*syntax.File, []*lower.Provenance, map[int]bool, *expects) {
 	files := make([]*syntax.File, len(snaps))
 	provs := make([]*lower.Provenance, len(snaps))
 	errLists := make([][]*syntax.Error, len(snaps))
 	parallel(len(snaps), jobs, func(i int) {
 		files[i], provs[i], errLists[i] = lower.File(snaps[i])
 	})
-	ex := keepExpects(files, second, bodies)
+	ex := keepExpects(files, second, bodies, visible)
 	broken := map[int]bool{}
 	for i, snap := range snaps {
 		errs := errLists[i]
@@ -847,7 +877,7 @@ func checkFiles(ctx context.Context, files []*syntax.File, lib *check.Library, j
 			err = checkPanic{v, panicStack()}
 		}
 	}()
-	errs, err = check.CheckOptions(ctx, files, lib, jobs, rec, check.Options{Signatures: !withFacts, Only: only, Infer: infer, JVMTarget: base.JVMTarget, NoJVMTarget: base.NoJVMTarget, ExplicitAPI: base.ExplicitAPI})
+	errs, err = check.CheckOptions(ctx, files, lib, jobs, rec, check.Options{Signatures: !withFacts, DeadCode: withFacts, Only: only, Infer: infer, JVMTarget: base.JVMTarget, NoJVMTarget: base.NoJVMTarget, ExplicitAPI: base.ExplicitAPI, Ambiguous: base.Ambiguous})
 	return rec, errs, err
 }
 
@@ -989,6 +1019,13 @@ func (r *recorder) Stmt(st syntax.Stmt, valueUsed bool) {
 func (r *recorder) Unreachable(st syntax.Stmt) {
 	if r.facts != nil {
 		r.facts.Unreachable(st)
+	}
+}
+
+// DeadCode implements check.DeadCodeRecorder, for the facts.
+func (r *recorder) DeadCode(n any) {
+	if r.facts != nil {
+		r.facts.DeadCode(n)
 	}
 }
 

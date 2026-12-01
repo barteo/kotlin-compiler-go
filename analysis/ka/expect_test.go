@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/barteo/kotlin-compiler-go/psi"
 )
 
 // TestExpect checks that an expect declaration without an actual one is a
@@ -350,5 +352,212 @@ fun jvm(r: Runnable, t: Text): Int {
 	defer m.Close()
 	if len(m.Diagnostics) != 0 {
 		t.Errorf("diagnostics: %+v", m.Diagnostics)
+	}
+}
+
+// TestFragmentFacts checks that, in a session of fragments, a call in
+// common code of a member of an expect class whose actual one is a
+// typealias of a Java class calls the expect class's member, as K2's
+// check of the common fragment does, and that one in the jvm fragment
+// calls the Java method; and that without fragments, as in FIR's single
+// module of both (plainView), both call the expect class's member.
+func TestFragmentFacts(t *testing.T) {
+	srcs := []string{`package a
+
+expect class Ref<V>(value: V) {
+    fun get(): V
+    fun compareAndSet(expect: V, update: V): Boolean
+}
+fun common(r: Ref<Int>) = r.compareAndSet(1, 2)
+`, `package a
+
+actual typealias Ref<V> = java.util.concurrent.atomic.AtomicReference<V>
+fun jvm(r: Ref<Int>) = r.compareAndSet(1, 2)
+`}
+	paths := []string{"/m/common/a/C.kt", "/m/jvm/a/J.kt"}
+	sources := make([]Source, len(srcs))
+	for i := range srcs {
+		sources[i] = Source{Path: paths[i], Text: &srcs[i]}
+	}
+	fragments := []Fragment{{Name: "common", Roots: []string{"/m/common"}}, {Name: "jvm", Roots: []string{"/m/jvm/"}, Refines: []string{"common"}}}
+	for _, tc := range []struct {
+		name      string
+		s         *Session
+		jvmExpect bool
+	}{
+		{"plain", OpenFacts(withJDK(t)), true},
+		{"fragments", OpenFragments(withJDK(t), fragments), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			defer tc.s.Close()
+			m, err := tc.s.Update(context.Background(), sources)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer m.Close()
+			if len(m.Diagnostics) != 0 {
+				t.Errorf("diagnostics: %+v", m.Diagnostics)
+			}
+			got := map[string]string{}
+			for _, f := range m.Facts.Data().Facts {
+				if f.Call == nil || !strings.HasSuffix(f.Call.Name, ".compareAndSet") {
+					continue
+				}
+				file := "common"
+				if f.Element.Snapshot == m.Files[1].Snapshot.ID() {
+					file = "jvm"
+				}
+				got[file] = fmt.Sprintf("%s java=%v decl=%v", f.Call.Name, f.Call.FromJava, f.Call.Declaration != nil)
+			}
+			want := map[string]string{
+				"common": "a.Ref.compareAndSet java=false decl=true",
+				"jvm":    "java.util.concurrent.atomic.AtomicReference.compareAndSet java=true decl=false",
+			}
+			if tc.jvmExpect {
+				want["jvm"] = want["common"]
+			}
+			if fmt.Sprint(got) != fmt.Sprint(want) {
+				t.Errorf("calls:\n got %v\nwant %v", got, want)
+			}
+		})
+	}
+}
+
+// TestPlainViewFacts checks that, without fragments, the members of an
+// actual class that aren't actual ones don't resolve in its body, as in
+// FIR's single module of a multiplatform module's fragments, where the
+// implicit receiver there is the expect class; that its actual members
+// and its companion object's still do; and that the facts name the hidden
+// members' declarations by their names.
+func TestPlainViewFacts(t *testing.T) {
+	srcs := []string{`package a
+
+expect object Executor {
+    fun enqueue(task: Int)
+}
+`, `package a
+
+actual object Executor {
+    private const val KEEP = 1
+    private var status = 0
+    actual fun enqueue(task: Int) {
+        status = task + KEEP
+        scale(FACTOR)
+    }
+    private fun scale(x: Int) = x
+    object Nested { const val FACTOR = 2 }
+}
+private const val FACTOR = 3
+`}
+	sources := make([]Source, len(srcs))
+	for i := range srcs {
+		sources[i] = Source{Path: fmt.Sprintf("/m/f%d.kt", i), Text: &srcs[i]}
+	}
+	s := OpenFacts(withJDK(t))
+	defer s.Close()
+	m, err := s.Update(context.Background(), sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if len(m.Diagnostics) != 0 {
+		t.Errorf("diagnostics: %+v", m.Diagnostics)
+	}
+	snap := m.Files[1].Snapshot
+	var unresolved, resolved, names []string
+	for _, f := range m.Facts.Data().Facts {
+		if f.Element.Snapshot != snap.ID() {
+			continue
+		}
+		n := snap.Node(f.Element.Node)
+		if n.NumericKind() != psi.KindREFERENCE_EXPRESSION {
+			if f.Role == "declaration" && f.Symbol != 0 {
+				if sym, ok := m.Facts.Symbol(f.Symbol); ok {
+					names = append(names, sym.Name)
+				}
+			}
+			continue
+		}
+		switch {
+		case f.Unresolved:
+			unresolved = append(unresolved, n.Text())
+		case f.Symbol != 0 || f.Call != nil:
+			resolved = append(resolved, n.Text())
+		}
+	}
+	slices.Sort(unresolved)
+	if g, w := fmt.Sprint(unresolved), "[KEEP scale status]"; g != w {
+		t.Errorf("unresolved %s, want %s", g, w)
+	}
+	if !slices.Contains(resolved, "task") || !slices.Contains(resolved, "FACTOR") {
+		t.Errorf("resolved %v, want task and FACTOR among them", resolved)
+	}
+	for _, n := range names {
+		if strings.Contains(n, "$kc") {
+			t.Errorf("declaration named %q", n)
+		}
+	}
+	if !slices.Contains(names, "KEEP") || !slices.Contains(names, "scale") {
+		t.Errorf("declarations %v, want KEEP and scale among them", names)
+	}
+}
+
+// TestPlainViewAmbiguity checks that, without fragments, a call of a
+// top-level expect function with an actual one is ambiguous, as in FIR's
+// single module of both, and has an error type; and that a call with an
+// argument of that type calls nothing where more than one candidate
+// takes it, as println's, but calls the one that does.
+func TestPlainViewAmbiguity(t *testing.T) {
+	srcs := []string{`package a
+
+expect fun identity(value: Int): Int
+fun one(x: Int) = x
+fun use() {
+    val v = identity(3)
+    println(v)
+    one(v)
+}
+`, `package a
+
+actual fun identity(value: Int): Int = value
+`}
+	sources := make([]Source, len(srcs))
+	for i := range srcs {
+		sources[i] = Source{Path: fmt.Sprintf("/m/f%d.kt", i), Text: &srcs[i]}
+	}
+	s := OpenFacts(withJDK(t))
+	defer s.Close()
+	m, err := s.Update(context.Background(), sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if len(m.Diagnostics) != 0 {
+		t.Errorf("diagnostics: %+v", m.Diagnostics)
+	}
+	snap := m.Files[0].Snapshot
+	calls := map[string]string{}
+	for _, f := range m.Facts.Data().Facts {
+		if f.Element.Snapshot != snap.ID() {
+			continue
+		}
+		n := snap.Node(f.Element.Node)
+		if n.NumericKind() != psi.KindCALL_EXPRESSION {
+			continue
+		}
+		name, _, _ := strings.Cut(n.Text(), "(")
+		name, _, _ = strings.Cut(name, "{")
+		name = strings.TrimSpace(name)
+		switch {
+		case f.Call != nil:
+			calls[name] = "resolved"
+		case f.Unresolved:
+			calls[name] = "unresolved"
+		default:
+			calls[name] = "none"
+		}
+	}
+	if g, w := fmt.Sprint(calls), "map[identity:unresolved one:resolved println:none]"; g != w {
+		t.Errorf("calls %s, want %s", g, w)
 	}
 }

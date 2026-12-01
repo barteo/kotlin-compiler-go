@@ -402,6 +402,9 @@ type Result struct {
 	diags   []Diagnostic
 	// completion is what Options.Complete asked for.
 	completion *Completion
+	// built are the checker's symbols of facts.Build's Result, by ID-1,
+	// which facts.Graft matches; nil for the others.
+	built []any
 }
 
 // Fact returns the fact of the node id names.

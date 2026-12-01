@@ -1,6 +1,7 @@
 package check
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -68,8 +69,11 @@ func (c *Checker) resolveAlias(a *types.AliasSym) {
 	}
 	a.Resolving = true
 	c.u.aliasStack = append(c.u.aliasStack, a)
-	savedParams, savedCls, savedChecks := c.tparams, c.lookupCls, c.noBoundChecks
-	c.tparams, c.lookupCls, c.noBoundChecks = a.TypeParams, a.Outer, true
+	savedParams, savedCls, savedChecks, savedNested := c.tparams, c.lookupCls, c.noBoundChecks, c.nestedAlias
+	c.tparams, c.lookupCls, c.noBoundChecks, c.nestedAlias = a.TypeParams, a.Outer, true, nil
+	if a.Outer != nil && !d.Inner {
+		c.nestedAlias = a
+	}
 	if d.Inner && a.Outer != nil {
 		// An inner typealias, an error, sees its class's type parameters,
 		// as in K2: typealias TSDA = C<T>.D in a C<T> (see
@@ -77,7 +81,7 @@ func (c *Checker) resolveAlias(a *types.AliasSym) {
 		c.tparams = slices.Concat(a.TypeParams, a.Outer.TypeParams)
 	}
 	t := c.resolveType(d.Type)
-	c.tparams, c.lookupCls, c.noBoundChecks = savedParams, savedCls, savedChecks
+	c.tparams, c.lookupCls, c.noBoundChecks, c.nestedAlias = savedParams, savedCls, savedChecks, savedNested
 	c.u.aliasStack = c.u.aliasStack[:len(c.u.aliasStack)-1]
 	a.Resolving = false
 	if !a.Resolved { // not already invalid as part of a cycle
@@ -124,6 +128,11 @@ func (c *Checker) lookupAlias(name string) *types.AliasSym {
 // for, with the reference's type arguments.
 func (c *Checker) expandAlias(a *types.AliasSym, ref *syntax.TypeRef) types.Type {
 	c.resolveAlias(a)
+	if a.Captures != "" {
+		// typealias B = Generic<A>, of a typealias A = Inner that
+		// captures: so does B's expansion.
+		c.aliasCaptures(a.Captures)
+	}
 	if ref.Args == nil && ref == c.bareRef && bareAlias(a) {
 		return c.bareType(a.Type.C, ref, c.bareSubject)
 	}
@@ -132,11 +141,7 @@ func (c *Checker) expandAlias(a *types.AliasSym, ref *syntax.TypeRef) types.Type
 		if ref.Args != nil {
 			p = ref.Args[0].P
 		}
-		if len(a.TypeParams) == 0 {
-			c.errorf(p, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "no type arguments expected for typealias %s", a.Name)
-		} else {
-			c.errorf(p, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for typealias %s%s", countArgs(len(a.TypeParams)), a.Name, types.TypeParamsString(a.TypeParams))
-		}
+		c.errorf(p, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s", aliasArgsMsg(a))
 		return types.InvalidType
 	}
 	args := make([]types.Arg, len(ref.Args))
@@ -329,8 +334,9 @@ func (c *Checker) aliasConstruct(x *syntax.Call, a *types.AliasSym, cls *types.C
 			c.aliasInners[x] = t
 		}
 		if t.K == types.Class && t.C == cls && t.A != nil && slices.ContainsFunc(t.A.List, func(a types.Arg) bool { return a.V != types.Inv }) {
-			// CIn() of typealias CIn = C<in Int>.
-			c.errorf(p, "PROJECTION_ON_NON_CLASS_TYPE_ARGUMENT", "type alias with projections in its expansion can't be used as a constructor or a supertype: %s", t)
+			// CIn() of typealias CIn = C<in Int>; CT<*>() of typealias
+			// CT<T> = C<T> is a projected type argument of the call.
+			c.errorf(p, aliasProjectionError(x.TypeArgs, "PROJECTION_ON_NON_CLASS_TYPE_ARGUMENT"), "type alias with projections in its expansion can't be used as a constructor or a supertype: %s", t)
 			c.args(x, nil)
 			return types.InvalidType
 		}
@@ -557,10 +563,18 @@ func (c *Checker) expansionBounds(a *types.AliasSym, args []types.Arg, known []b
 	unknown := func(t types.Type) bool {
 		return skip != nil && skip(t) || t.Has(func(u types.Type) bool { return u.K == types.TypeVar || u.IsParam() && u.Param().Owner == a })
 	}
-	var walk func(t types.Type)
-	walk = func(t types.Type) {
+	// As K2 names them, the violations in the class the typealias
+	// expands to are in its expansion, not those in the type arguments
+	// of that class: TK of OneList<Any> for typealias OneList<X> =
+	// List<TK<X, X>> is UPPER_BOUND_VIOLATED.
+	var walk func(t types.Type, top bool)
+	walk = func(t types.Type, top bool) {
 		if t.K != types.Class || t.A == nil {
 			return
+		}
+		in := a
+		if !top {
+			in = nil
 		}
 		at := func(i int) syntax.Pos {
 			if x := t.A.Get(i); x.V != types.Star && x.T.IsParam() && x.T.Param().Owner == a && x.T.Param().Index < len(ref.Args) {
@@ -574,14 +588,14 @@ func (c *Checker) expansionBounds(a *types.AliasSym, args []types.Arg, known []b
 			// the alias's arguments is only a warning, as in K2.
 			warn = func(i int) bool { return at(i) == ref.P }
 		}
-		c.argBounds(s.ApplyExact(t), at, unknown, erase, a, warn)
+		c.argBounds(s.ApplyExact(t), at, unknown, erase, in, warn)
 		for _, x := range t.A.List {
 			if x.V != types.Star {
-				walk(x.T)
+				walk(x.T, false)
 			}
 		}
 	}
-	walk(a.Type)
+	walk(a.Type, true)
 }
 
 // argBounds checks the type arguments of class type t, but those skip
@@ -709,4 +723,43 @@ func (c *Checker) inferredAliasBounds(x *syntax.Call) {
 			return
 		}
 	}
+}
+
+// aliasCaptures reports the nested typealias whose right side is being
+// resolved, if any, as capturing the outer classes' type parameters
+// params, as kotlinc's TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS:
+// typealias TA = Inner, of an inner class of a generic class, is
+// C<T>.Inner, with no T in scope. It reports whether there is one.
+func (c *Checker) aliasCaptures(params string) bool {
+	a := c.nestedAlias
+	if a == nil || c.lookupCls != a.Outer {
+		return false
+	}
+	if a.Captures == "" {
+		a.Captures = params
+		c.errorf(a.Decl.(*syntax.TypeAliasDecl).Type.P, "TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "type alias expansion captures outer type parameters: %s", params)
+	}
+	return true
+}
+
+// aliasArgsMsg is the message of the error of a reference to typealias a
+// with another number of type arguments than it has.
+func aliasArgsMsg(a *types.AliasSym) string {
+	if len(a.TypeParams) == 0 {
+		return "no type arguments expected for typealias " + a.Name
+	}
+	return fmt.Sprintf("%s expected for typealias %s%s", countArgs(len(a.TypeParams)), a.Name, types.TypeParamsString(a.TypeParams))
+}
+
+// aliasProjectionError names the error of a constructor call or a
+// supertype through a typealias whose expansion has projected type
+// arguments, as K2 does: other, the projection's own, where the written
+// type arguments project (CT<*>() for typealias CT<T> = C<T>), else
+// CONSTRUCTOR_OR_SUPERTYPE_ON_TYPEALIAS_WITH_TYPE_PROJECTION_ERROR (CIn()
+// for typealias CIn = C<in Int>).
+func aliasProjectionError(written []*syntax.TypeArg, other string) string {
+	if slices.ContainsFunc(written, func(a *syntax.TypeArg) bool { return a.Variance != types.Inv }) {
+		return other
+	}
+	return "CONSTRUCTOR_OR_SUPERTYPE_ON_TYPEALIAS_WITH_TYPE_PROJECTION_ERROR"
 }

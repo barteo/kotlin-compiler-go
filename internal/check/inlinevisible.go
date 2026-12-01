@@ -241,6 +241,17 @@ func (c *Checker) lessVisibleInline(d *syntax.FunDecl, cls *types.ClassSym) {
 					access(lp.Type.P, lp.Sym.Type)
 				}
 			}
+			if n.Ref != nil {
+				// The class an unbound reference names, PC of PC::f.
+				if t, ok := c.refRecvType(n.Ref); ok {
+					p := n.Ref.X
+					if n.Ref.Type != nil {
+						access(n.Ref.Type.P, t)
+					} else if p != nil {
+						access(syntax.StartPos(p), t)
+					}
+				}
+			}
 		}
 		return true
 	}
@@ -295,6 +306,8 @@ func (c *Checker) classLessVisible(k *types.ClassSym, publicAPI bool, own map[*t
 			}
 		case why == "" && publicAPI && cd.Visibility == syntax.Internal && cd.Find("", "PublishedApi") == nil:
 			why = "internal"
+		case why == "" && publicAPI && cd.Visibility == syntax.Protected:
+			why = "protected"
 		}
 	}
 	return why

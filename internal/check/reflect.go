@@ -17,12 +17,21 @@ import (
 func (c *Checker) classLit(x *syntax.ClassLit, java bool) types.Type {
 	x.Java = java
 	var t types.Type
-	if x.Ref != nil {
+	if x.Ref != nil && !c.valueLHS(x.Ref) {
 		t = c.classLitType(x.Ref, false)
-	} else if name, ok := c.typeName(x.X); ok {
+	} else if name, ok := c.typeName(x.X); x.Ref == nil && ok {
 		t = c.classLitType(&syntax.TypeRef{P: x.X.Pos(), Name: name}, false)
 	} else {
-		vt := c.value(x.X, noWant)
+		var vt types.Type
+		if x.Ref != nil {
+			// a<T>::class or b?::class of a property a or b: the value,
+			// as K2 reads it, whose ? makes its type nullable.
+			if vt = c.valueLHSType(x.Ref); x.Ref.Nullable && vt.K != types.Invalid {
+				vt = vt.Nullable()
+			}
+		} else {
+			vt = c.value(x.X, noWant)
+		}
 		if vt.K == types.Invalid {
 			return vt
 		}
@@ -32,8 +41,8 @@ func (c *Checker) classLit(x *syntax.ClassLit, java bool) types.Type {
 		}
 		t, x.Bound = vt.NonNull(), true
 	}
-	if t.K == types.Invalid {
-		return t
+	if t.K == types.Invalid && (t.ErrorParam() == nil || java || !c.u.ext.kotlin) {
+		return types.InvalidType
 	}
 	x.Class = t
 	var cls *types.ClassSym
@@ -70,7 +79,7 @@ func (c *Checker) typeName(x syntax.Expr) (string, bool) {
 			x = e.X
 			continue
 		case *syntax.Ident:
-			if c.isVar(e.Name) {
+			if c.isVar(e.Name) || len(parts) == 0 && c.implicitExtProp(e.Name) {
 				return "", false
 			}
 			parts = append(parts, e.Name)
@@ -114,7 +123,7 @@ func (c *Checker) classLitType(ref *syntax.TypeRef, callable bool) types.Type {
 			return types.InvalidType
 		}
 		c.errorf(ref.P, "TYPE_PARAMETER_AS_REIFIED", "cannot use '%s' as reified type parameter", ref.Name)
-		return types.InvalidType
+		return types.ParamErrorType(tp) // KClass<T> is then K2's KClass<ERROR>
 	}
 	if o := ref.Outer; o != nil && o.Outer == nil && c.packageQualifierArgs(ref) {
 		// org.example<Int>.foo.A::class: kotlinc warns of the type
@@ -338,6 +347,22 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		}
 	}
 	switch {
+	case r.Type != nil && c.valueLHS(r.Type):
+		// a<T>::foo or b?::foo of a property a or b, or of a b that is
+		// nothing: as K2 reads it, a reference bound to the value, whose
+		// ? is reserved syntax.
+		t := c.valueLHSType(r.Type)
+		if r.Type.Nullable {
+			c.errorf(r.Type.P, "SAFE_CALLABLE_REFERENCE_CALL", "this syntax is reserved for future use: safe callable references")
+		}
+		if t = c.fixedStub(t); t.K == types.Invalid {
+			return nil, types.InvalidType, false
+		}
+		c.bindRef(r, t)
+		id := &syntax.Ident{Name: r.Type.Name}
+		id.P = r.Type.P
+		r.BoundExpr = id
+		recv = func() syntax.Expr { return ident(r.Bound.Name) }
 	case r.Type != nil:
 		recvType = c.classLitType(r.Type, true)
 		if recvType.K == types.Class && isJavaClass(recvType.C) {
@@ -390,7 +415,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		c.bindRef(r, t)
 		recv = func() syntax.Expr { return ident(r.Bound.Name) }
 	}
-	if recvType.K == types.Invalid && (r.Type != nil || (r.X != nil && recv == nil && nested == nil)) {
+	if recvType.K == types.Invalid && recv == nil && (r.Type != nil || r.X != nil && nested == nil) {
 		return nil, types.InvalidType, false
 	}
 	if r.X == nil && r.Type == nil {
@@ -450,6 +475,19 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			}
 			return call(member(x, r.Name), ps, 0)
 		}}
+	}
+	if r.X != nil && recv == nil && nested == nil && recvType.K == types.Class && !c.hasCallable(recvType.C, r.Name) {
+		// Only extensions that class C declares, of another receiver, as
+		// Foo::x for Foo's Int.x and String.x: K2 finds them, but a
+		// reference can't take both receivers.
+		if k := c.otherMemberExts(recvType, r.Name); k > 0 && len(c.extCallees(r.Name, recvType)) == 0 && !c.hasExtProp(r.Name, recvType) {
+			if k == 1 {
+				c.errorf(p, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s is an extension declared in a class, of another receiver", refString(r))
+			} else {
+				c.errorf(p, "NONE_APPLICABLE", "none of the %d candidates for %s is applicable: they are extensions declared in a class, of other receivers", k, refString(r))
+			}
+			return nil, types.InvalidType, false
+		}
 	}
 	// A Java class's static field, or an enum's entries, is a property
 	// without a receiver: JavaClass::staticField is a KProperty0, as
@@ -1652,4 +1690,204 @@ func (c *Checker) starAliasBounds(t types.Type, p syntax.Pos) {
 			}
 		}
 	}
+}
+
+// kclassSignatures reports, as K2's FirKClassWithIncorrectTypeArgumentChecker,
+// a top-level function or property whose inferred type is KClass<T>, or
+// has KClass<T> as a type argument (List<KClass<T>>), of a T::class of a
+// type parameter T that isn't reified and may be null: once for each such
+// KClass, on the declaration (KCLASS_WITH_NULLABLE_TYPE_PARAMETER_IN_SIGNATURE).
+// T::class is an error then too, but its type, KClass<T>, has no other.
+func (c *Checker) kclassSignatures() {
+	for _, d := range c.file.Decls {
+		var t types.Type
+		var p syntax.Pos
+		switch d := d.(type) {
+		case *syntax.FunDecl:
+			if d.Ret != nil || d.ExprBody == nil || d.Sym == nil || d.Generated {
+				continue
+			}
+			t, p = d.Sym.Ret, namePos(d.NameP, d.P)
+		case *syntax.PropDecl:
+			if d.Type != nil || d.Sym == nil || d.Generated {
+				continue
+			}
+			t, p = d.Sym.Type, namePos(d.NameP, d.P)
+		default:
+			continue
+		}
+		for _, tp := range kclassErrorParams(t) {
+			c.errorf(p, "KCLASS_WITH_NULLABLE_TYPE_PARAMETER_IN_SIGNATURE",
+				"declaration has an inconsistent return type. Add upper bound 'Any' for type parameter '%s' or specify return type explicitly", tp.Name)
+		}
+	}
+}
+
+// kclassErrorParams returns the nullable type parameters of the
+// KClass<T> of a T::class that t is, or has as type arguments, in order.
+func kclassErrorParams(t types.Type) []*types.TypeParamSym {
+	var ps []*types.TypeParamSym
+	kclass := func(t types.Type) {
+		if t.K != types.Class || t.C.Name != "kotlin/reflect/KClass" || t.A.Len() != 1 {
+			return
+		}
+		if a := t.A.Get(0); a.V != types.Star {
+			if tp := a.T.ErrorParam(); tp != nil && tp.NullableBound() {
+				ps = append(ps, tp)
+			}
+		}
+	}
+	kclass(t)
+	if t.K == types.Class {
+		for i := range t.A.Len() {
+			if a := t.A.Get(i); a.V != types.Star {
+				kclass(a.T)
+			}
+		}
+	}
+	return ps
+}
+
+// namePos returns name, the position of a declaration's name, at which
+// kotlinc reports some of its errors, or at, the declaration's own, if
+// the name has none.
+func namePos(name, at syntax.Pos) syntax.Pos {
+	if name.Line == 0 {
+		return at
+	}
+	return name
+}
+
+// otherMemberExts returns the number of the extension functions and
+// properties named name that class type t, or a supertype, declares,
+// none of them of a receiver t is: Int.x and String.x of Foo for Foo::x
+// in Foo, where they are in scope. It returns 0 if one of them extends t,
+// which memberExtRef reports, or the code isn't in the class.
+func (c *Checker) otherMemberExts(t types.Type, name string) int {
+	n := 0
+	seen := map[*types.ClassSym]bool{}
+	var walk func(k *types.ClassSym) bool
+	walk = func(k *types.ClassSym) bool {
+		if k == nil || seen[k] {
+			return true
+		}
+		seen[k] = true
+		k.Ensure()
+		if !slices.ContainsFunc(c.enclosingClasses(), func(e *types.ClassSym) bool { return e == k || e.IsSubclassOf(k) }) {
+			// Outside the class, its extensions aren't in scope at all:
+			// A::extInt is unresolved, as in K2.
+			return false
+		}
+		for _, fs := range [][]*types.FunSym{k.ExtMethods[name], k.ExtProps[name]} {
+			for _, f := range fs {
+				if f.Recv.K == types.Invalid || c.subtype(t, f.Recv) {
+					return false
+				}
+				n++
+			}
+		}
+		for _, st := range k.Supers {
+			if st.K == types.Class && !walk(st.C) {
+				return false
+			}
+		}
+		return true
+	}
+	if !walk(t.C) {
+		return 0
+	}
+	return n
+}
+
+// hasExtProp reports whether an extension property named name takes a
+// receiver of type t, without reporting errors.
+func (c *Checker) hasExtProp(name string, t types.Type) bool {
+	n := len(c.errs)
+	_, found := c.extProp(&syntax.Member{Name: name}, t)
+	c.errs = c.errs[:n]
+	return found
+}
+
+// valueLHS reports whether ref, on the left of :: with type arguments or
+// a ?, is a value, as K2 reads it: a name of a property in scope, or a
+// chain of members from one, a of a<T>::foo or a.b<Int>.c::foo, or, with
+// a ?, a simple name of nothing at all, unresolved?::foo.
+func (c *Checker) valueLHS(ref *syntax.TypeRef) bool {
+	if ref.Known != nil {
+		return false
+	}
+	first := ref
+	for first.Outer != nil {
+		first = first.Outer
+	}
+	head, _, dotted := strings.Cut(first.Name, ".")
+	if kotlinTypes[head] || c.lookupTypeParam(head) != nil {
+		return false
+	}
+	if c.isVar(head) || c.implicitExtProp(head) {
+		return true
+	}
+	return !dotted && ref.Outer == nil && ref.Nullable && len(ref.Args) == 0 && c.lookupClass(ref.Name) == nil && c.lookupAlias(ref.Name) == nil
+}
+
+// valueLHSType returns the type of the value that ref, of valueLHS,
+// names, and reports its type arguments, as kotlinc does
+// (EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS).
+func (c *Checker) valueLHSType(ref *syntax.TypeRef) types.Type {
+	var chain []*syntax.TypeRef // outermost first
+	for r := ref; r != nil; r = r.Outer {
+		chain = append([]*syntax.TypeRef{r}, chain...)
+	}
+	var x syntax.Expr
+	var argsAt []syntax.Pos
+	done := ""
+	for _, r := range chain {
+		names := strings.TrimPrefix(r.Name, done)
+		done = r.Name + "."
+		for _, name := range strings.Split(strings.TrimPrefix(names, "."), ".") {
+			if x == nil {
+				id := &syntax.Ident{Name: name}
+				id.P = ref.P
+				x = id
+			} else {
+				m := &syntax.Member{X: x, Name: name}
+				m.P = ref.P
+				x = m
+			}
+		}
+		if len(r.Args) > 0 {
+			argsAt = append(argsAt, r.ArgsP)
+		}
+	}
+	n := len(c.errs)
+	t := c.value(x, noWant)
+	unresolved := slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool { return e.Name == "UNRESOLVED_REFERENCE" })
+	for _, r := range chain {
+		for _, a := range r.Args {
+			if a.Type != nil {
+				c.resolveType(a.Type)
+			}
+		}
+	}
+	if !unresolved {
+		for _, p := range argsAt {
+			c.errorf(p, "EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS", "explicit type arguments are not allowed on a property access")
+		}
+	}
+	return t
+}
+
+// implicitExtProp reports whether an extension property named name takes
+// an implicit receiver: a of val <T> List<T>.a in fun <T> List<T>.f().
+func (c *Checker) implicitExtProp(name string) bool {
+	has := func(v *types.VarSym) bool { return v != nil && c.hasExtProp(name, c.scope.narrowed(v)) }
+	if has(c.this) {
+		return true
+	}
+	for i := range c.recvs {
+		if has(c.recvs[i].sym) {
+			return true
+		}
+	}
+	return false
 }

@@ -358,6 +358,17 @@ func (g *gen) indyLambda(x *syntax.Lambda) {
 	wrap()
 }
 
+// samIface returns the interface that the class of lambda x, converted to a
+// fun interface or Java interface, implements: the interface it is
+// converted to, as kotlinc's, also where that inherits its method, as a
+// fun interface Step<P> : suspend (P) -> Unit inherits invoke.
+func samIface(x *syntax.Lambda) string {
+	if t := x.T.NonNull(); t.K == types.Class && t.C.IsSubclassOf(x.SAM.Owner) {
+		return t.C.Name
+	}
+	return x.SAM.Owner.Name
+}
+
 // samMethodDesc returns the JVM descriptor of an interface's method: one of
 // the class path has it, one of the program's fun interfaces computes it.
 func samMethodDesc(f *types.FunSym) string {
@@ -522,7 +533,7 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 			in = append(in, out)
 		}
 	case x.SAM != nil:
-		iface, method, samDesc = x.SAM.Owner.Name, x.SAM.JVM(), samMethodDesc(x.SAM)
+		iface, method, samDesc = samIface(x), x.SAM.JVM(), samMethodDesc(x.SAM)
 		for _, p := range x.SAM.Contexts {
 			in = append(in, types.Erase(p.Type))
 		}
@@ -806,7 +817,7 @@ func (g *gen) funAdapter(c *cf.Class, x *syntax.Lambda, field func(*types.VarSym
 	g.code.Checkcast("kotlin/Function")
 	g.code.Op(cf.ARETURN)
 	g.check()
-	g.adapterEquality(c, x.SAM.Owner.Name)
+	g.adapterEquality(c, samIface(x))
 }
 
 // lambdaField returns the name of the field of a lambda's class that

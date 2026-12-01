@@ -486,13 +486,14 @@ func (c *Checker) thisExtProp(x *syntax.Ident) (types.Type, bool) {
 	return c.expr(m, noWant), true
 }
 
-// unusedPropTypeParams reports the type parameters of an extension
-// property that neither its receiver type nor its context parameters
-// mention, directly or through the bounds of those they mention, as
-// kotlinc's TYPE_PARAMETER_OF_PROPERTY_NOT_USED_IN_RECEIVER and
-// INCORRECT_TYPE_PARAMETER_OF_PROPERTY: a read couldn't infer them.
+// unusedPropTypeParams reports the type parameters of a property that
+// neither its receiver type nor its context parameters mention, directly
+// or through the bounds of those they mention, as kotlinc's
+// TYPE_PARAMETER_OF_PROPERTY_NOT_USED_IN_RECEIVER and
+// INCORRECT_TYPE_PARAMETER_OF_PROPERTY: a read couldn't infer them. A
+// property without a receiver has only its context parameters.
 func (c *Checker) unusedPropTypeParams(d *syntax.PropDecl, recv types.Type, ctxs []*types.VarSym) {
-	if len(d.TypeParams) == 0 || recv.K == types.Invalid {
+	if len(d.TypeParams) == 0 || d.Recv != nil && recv.K == types.Invalid {
 		return
 	}
 	used := map[*types.TypeParamSym]bool{}

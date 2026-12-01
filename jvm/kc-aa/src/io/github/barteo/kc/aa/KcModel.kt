@@ -34,6 +34,8 @@ internal object KcOps {
         val jvmTarget: String? = null,
         /** The module's -Xexplicit-api mode: disable, warning or strict; null is disable. */
         val explicitApi: String? = null,
+        /** The module's multiplatform fragments: each one's name, roots and the names of those it refines. */
+        val fragments: List<Triple<String, List<String>, List<String>>> = emptyList(),
     )
 
     /**
@@ -62,6 +64,13 @@ internal object KcOps {
         cfg.optIns.forEach { w.writeString(it) }
         w.writeString(cfg.jvmTarget ?: "")
         w.writeString(cfg.explicitApi ?: "")
+        w.writeUint(cfg.fragments.size.toLong())
+        for ((name, roots, refines) in cfg.fragments) {
+            w.writeString(name).writeUint(roots.size.toLong())
+            roots.forEach { w.writeString(it) }
+            w.writeUint(refines.size.toLong())
+            refines.forEach { w.writeString(it) }
+        }
         return held(Wire.Reader(KcNative.call(OPEN, w.message())).readInt())
     }
 
