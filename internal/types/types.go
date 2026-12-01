@@ -237,6 +237,18 @@ const (
 	BackingField
 )
 
+// WarnNull is the nullability that Java annotations kotlinc reports
+// only warnings by, as JSR-305's nicknames and defaults under its
+// default -Xjsr305=warn or androidx's RecentlyNullable, give a platform
+// type, which they leave as it is: kotlinc's enhanced type for warnings.
+type WarnNull int8
+
+const (
+	WarnNone     WarnNull = iota // no such annotation, or conflicting ones
+	WarnNotNull                  // not null, for warnings
+	WarnNullable                 // nullable, for warnings
+)
+
 // VarSym is a local, parameter, top-level property or class property.
 type VarSym struct {
 	Name string
@@ -261,6 +273,10 @@ type VarSym struct {
 	// the opt-in and deprecation checks know of it.
 	Annotations []string
 	Deprecated  *Deprecation
+	// WarnNull is, for a Java method's parameter or a Java field, the
+	// nullability that annotations kotlinc only warns by give its
+	// platform type (see WarnNull).
+	WarnNull WarnNull
 	// Part is set on a Global of a multi-file class's part that isn't
 	// private: the part, whose field and accessors the facade's call.
 	Part string
@@ -584,7 +600,11 @@ type FunSym struct {
 	BoxedRet bool
 	// ExtSetter is set on the getter of a var extension property of the
 	// program: its setter, which takes the receiver and the value.
-	ExtSetter   *FunSym
+	ExtSetter *FunSym
+	// WarnRet is, for a Java method, the nullability that annotations
+	// kotlinc only warns by give its platform result type (see
+	// WarnNull).
+	WarnRet     WarnNull
 	Unsupported bool // kc can't call it: see Why
 	Hidden      bool // @Deprecated(level = HIDDEN): compiled, but not a candidate for calls
 	// KotlinNames is set on a Java method that overrides functions of

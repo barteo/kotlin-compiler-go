@@ -64,6 +64,9 @@ type compiler struct {
 	// annotationsJVM is kotlin-annotations-jvm.jar, which a test with
 	// WITH_KOTLIN_JVM_ANNOTATIONS compiles against, if set.
 	annotationsJVM string
+	// foreign is the class path of the third-party annotations of each
+	// directory of foreignSuite, by its path (buildForeign).
+	foreign map[string][]string
 	// checkerSets is set to enable kotlinc's extra and experimental
 	// checkers as the diagnostics tests' infrastructure does: see
 	// checkerFlags.
@@ -81,6 +84,9 @@ type libraries struct {
 	annotationsJVM bool
 	reflect        bool
 	optIns         []string // the opt-ins the test infrastructure gives it
+	// foreign is the class path of the third-party annotations a
+	// foreignAnnotationsTests test compiles against (foreignFor).
+	foreign []string
 }
 
 // compile writes the test's files and extra into dir and compiles them.
@@ -132,6 +138,7 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 		if libs.reflect {
 			cp = append(cp, c.reflect)
 		}
+		cp = append(cp, libs.foreign...)
 		deps, friends := moduleDeps(t.modules[:mi], res.outDirs, m)
 		cp = append(cp, deps...)
 		args := []string{"-d", out, "-module-name", m.name}

@@ -43,6 +43,14 @@ type Info struct {
 	// SerialWith is the serializer class of a class annotated
 	// @kotlinx.serialization.Serializable(with = S::class), or "".
 	SerialWith string
+	// NonnullWhen is the when element of an annotation class's own
+	// JSR-305 @javax.annotation.Nonnull, as Member.When has it, and
+	// QualifierDefault the ElementType names of its
+	// @javax.annotation.meta.TypeQualifierDefault, or nil without one:
+	// what a nickname or a default of the qualifier means (see the
+	// checker's jsr305.go).
+	NonnullWhen      string
+	QualifierDefault []string
 	// KotlinTargets are the values of @kotlin.annotation.Target
 	// (AnnotationTarget names), and JavaTargets those of
 	// @java.lang.annotation.Target (ElementType names).
@@ -678,6 +686,11 @@ func Parse(data []byte) (*Info, error) {
 				}
 				info.Invisible = append(info.Invisible, typ)
 				switch typ {
+				case jsr305Default:
+					// As JSR-305's own stubs may be, kept in the class
+					// file only.
+					qualifierDefault(r, p, info)
+					continue
 				case "Landroidx/compose/runtime/internal/StabilityInferred;":
 					info.StabilityInferred = intArg(r, p, "parameters")
 					continue
@@ -790,6 +803,14 @@ func kotlinMeta(r *reader, p *pool, info *Info) (*KotlinMeta, error) {
 					info.SerialWith = d[1 : len(d)-1]
 				}
 			}
+			continue
+		case JSR305Nonnull:
+			info.Visible = append(info.Visible, typ)
+			info.NonnullWhen = memberAnnotation(r, p, typ)
+			continue
+		case jsr305Default:
+			info.Visible = append(info.Visible, typ)
+			qualifierDefault(r, p, info)
 			continue
 		case "Lkotlin/annotation/Target;", "Ljava/lang/annotation/Target;":
 			var vs []string
@@ -1093,6 +1114,23 @@ func Nullability(as []string, when string) []string {
 		}
 	}
 	return out
+}
+
+// jsr305Default is the descriptor of JSR-305's @TypeQualifierDefault.
+const jsr305Default = "Ljavax/annotation/meta/TypeQualifierDefault;"
+
+// qualifierDefault reads the element-value pairs of a class's
+// @TypeQualifierDefault into info.QualifierDefault.
+func qualifierDefault(r *reader, p *pool, info *Info) {
+	info.QualifierDefault = []string{}
+	for range r.u2() {
+		r.skip(2) // value
+		arrayValue(r, func() error {
+			v, err := enumValue(r, p)
+			info.QualifierDefault = append(info.QualifierDefault, v)
+			return err
+		})
+	}
 }
 
 // memberAnnotation reads the element-value pairs of a field's, method's

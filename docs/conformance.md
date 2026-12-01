@@ -196,7 +196,8 @@ wrote classes that don't do what `kotlinc`'s do.
 ## Diagnostics tests
 
 The JVM tests are those of `tests/`, `testsWithStdLib/`,
-`testsWithJvmBackend/` and `testsWithAnyBackend/`, without the variant
+`testsWithJvmBackend/`, `testsWithAnyBackend/` and
+`foreignAnnotationsTests/`, without the variant
 files (`.ll.kt`, `.latestLV.kt`, ...). A test is **invalid** if it marks
 an error or its `RUN_PIPELINE_TILL` stops it before the backend
 (`FRONTEND`, `FIR2IR`); one that runs to the backend can still mark the
@@ -288,6 +289,26 @@ sources of a module that later modules depend on are then compiled with
 `javac` against its Kotlin classes, as the test infrastructure does, and
 those of the last module are only read.
 
+The tests of Java's nullability annotations, `foreignAnnotationsTests/`,
+compile against the annotations' sources in the checkout, as the
+infrastructure's `AbstractForeignAnnotationsTest` does: the harness
+builds them with `javac` at startup into its work directory, JSR-305's
+(`third-party/jsr305`) and the nicknames and defaults of JSR-305 that the
+tests use (`diagnostics/helpers/jsr305_test_annotations`, with
+`kotlin-annotations-jvm.jar`) for every test, and for the tests of
+`tests/`, `java8Tests/` and `java11Tests/` those of
+`third-party/annotations`, `third-party/java8-annotations` and
+`third-party/java9-annotations`. `kc` has `kotlinc`'s default report
+levels of the annotations and no options to change them, so a test that
+sets one other than the default is skipped: `JSPECIFY_STATE` other than
+`strict`, `JSR305_GLOBAL_REPORT` other than `warn`,
+`JSR305_MIGRATION_REPORT`, `JSR305_SPECIAL_REPORT`,
+`NULLABILITY_ANNOTATIONS` and `ANNOTATIONS_PATH`. So is a test that uses
+`@UnderMigration`, a JSR-305 annotation's own report level, which the
+infrastructure's markup follows but `kotlinc`'s command line doesn't,
+and one that imports Vert.x's or Jakarta's annotations, which the
+infrastructure takes from Maven, not from the checkout.
+
 Some *accepts invalid* tests are out of `kc`'s reach, and stay so.
 `kotlinc` compiles them under the harness too (see the self-check
 below), except for the FIR2IR tests:
@@ -354,34 +375,41 @@ Kotlin 2.4.21's tests on `kc`:
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 10,827) | 8,613 | |
-| rejects invalid | 4,453 | 51.7% |
-| accepts valid | 4,150 | 48.2% |
-| accepts invalid | 10 | 0.1% |
-| rejects valid | 0 | |
+| run (of 11,157) | 8,735 | |
+| rejects invalid | 4,491 | 51.4% |
+| accepts valid | 4,210 | 48.2% |
+| accepts invalid | 31 | 0.4% |
+| rejects valid | 3 | |
 | parse/unsupported | 0 | |
 | crash | 0 | |
 
-`kc` agrees with `kotlinc` on 99.9% of the diagnostics tests, and reports
-21,974 of the 22,025 expected errors (99.8%) on their lines, 21,160 of
-them (96.1%) under the names `kotlinc` gives them (the rest is the
+`kc` agrees with `kotlinc` on 99.6% of the diagnostics tests, and reports
+22,140 of the 22,316 expected errors (99.2%) on their lines, 21,326 of
+them (95.6%) under the names `kotlinc` gives them (the rest is the
 backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 3,609 of
-the 3,667 expected warnings (98.4%), with 24 warnings on lines that expect
-none. It reports 289 errors on lines that expect none, in 178 tests, all
-of which `kotlinc` rejects for another error
-([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)). Tests with Java sources are 1,221 of the run, and 4 of the 10
-that *accept invalid* code. The reports break the failures down; the
-largest groups are:
+and 3,747 of
+the 3,822 expected warnings (98.0%), with 24 warnings on lines that expect
+none. It reports 301 errors on lines that expect none, in 182 tests, all
+but 3 of which `kotlinc` rejects for another error
+([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)). Of the
+tests that *accept invalid* code, 21 and all 3 that *reject valid* code
+are tests of Java's nullability annotations (`foreignAnnotationsTests/`),
+almost all of jSpecify's in strict mode. The reports break the failures
+down; the largest groups are:
 
 - **Silent miscompilation**: none. No box test that `kc` compiles
   gives a wrong result, throws, or fails to verify or link.
-- **Accepts invalid**, by the tests that expect each error: unresolved
-  names (`UNRESOLVED_REFERENCE` 3) and tests that mark no error (3); no
-  other error is expected by more than two. All but one are out of
-  reach (see above).
-- **Rejects valid**: none, and no box test is rejected.
+- **Accepts invalid**, by the tests that expect each error: of Java's
+  nullability annotations, `NULL_FOR_NONNULL_TYPE` (12),
+  `ARGUMENT_TYPE_MISMATCH` (6) and `UPPER_BOUND_VIOLATED` (5), where
+  jSpecify's `@NullMarked` code in strict mode is checked only in part;
+  of the other tests, unresolved names (`UNRESOLVED_REFERENCE` 3) and
+  tests that mark no error (3), no other error being expected by more
+  than two, and all but one out of reach (see above).
+- **Rejects valid**: 3 tests of jSpecify's annotations in strict mode
+  (`@NullMarked` with a star projection, conflicting `@NullUnmarked`
+  overrides, and an `equals` override); no box test is rejected.
 - **Crashes**: none, and no harness errors.
 
 The committed `.tsv` files serve as a ratchet: a change must make

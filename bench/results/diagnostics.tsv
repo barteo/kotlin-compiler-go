@@ -1,4 +1,334 @@
 path	category	key	detail
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/NullUnmarkedAndNullMarkedConflictA.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/NullUnmarkedAndNullMarkedConflictB.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/NullUnmarkedVsModuleNullMarked.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/basic.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/composeWithClassDefaultAnnotation.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/composeWithPackageDefaultAnnotation.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/dependentModulesNoNullMarked.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/dependentModulesNullMarked.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/dontPropagateModuleAnnotationToAnotherModuleWithSamePackage.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/dotNamedModule.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/inheritanceAcrossModules.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/nestedClasses.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/overrideAtDeclarationLevel.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/severalModulesDifferentPackages.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/NullUnmarkedAndNullMarkedConflictA.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/NullUnmarkedAndNullMarkedConflictB.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/NullUnmarkedVsModuleNullMarked.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/basic.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/composeWithClassDefaultAnnotation.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/composeWithPackageDefaultAnnotation.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/dependentModulesNoNullMarked.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/dependentModulesNullMarked.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/dontPropagateModuleAnnotationToAnotherModuleWithSamePackage.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/dotNamedModule.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/inheritanceAcrossModules.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/nestedClasses.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/overrideAtDeclarationLevel.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/severalModulesDifferentPackages.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/basic.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/composeWithClassDefaultAnnotation.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/composeWithPackageDefaultAnnotation.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/dependentModulesNoNullMarked.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/dependentModulesNullMarked.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/dontPropagateModuleAnnotationToAnotherModuleWithSamePackage.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/dotNamedModule.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/inheritanceAcrossModules.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/nestedClasses.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/overrideAtDeclarationLevel.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/severalModulesDifferentPackages.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/basic.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/composeWithClassDefaultAnnotation.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/composeWithPackageDefaultAnnotation.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/dependentModulesNoNullMarked.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/dependentModulesNullMarked.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/dontPropagateModuleAnnotationToAnotherModuleWithSamePackage.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/dotNamedModule.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/inheritanceAcrossModules.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/nestedClasses.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/overrideAtDeclarationLevel.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/severalModulesDifferentPackages.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java8Tests/checkerFramework.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/eclipse.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/jspecify/WhenStrict.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/jspecify/WhenWarn.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/default.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/AnnotatedBoundsOfWildcard.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/BoundByAnotherNotNullParameter.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/Captured.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/CovariantReturn.kt	accepts invalid	NULL_FOR_NONNULL_TYPE	p/K.kt:5: NULL_FOR_NONNULL_TYPE
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/Defaults.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/DerivedAsNullableOrNotNull.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/FakeOverride.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/GradleDsl_ForkPoint.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/GradleDsl_ForkPoint_Simplified.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/IgnoreAnnotations.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/IncorrectAnnotationPlacement.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NonPlatformTypeParameter.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullMarkedTypeParameterOfUnspecified.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullMarkedVsPackageNullUnmarked.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullMarkedVsTypeNullUnmarked.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullMarkedWithStarType.kt	rejects valid	cannot infer type for type parameter '_'. Specify it explicitly.	a.kt:2: cannot infer type for type parameter 'V'. Specify it explicitly.
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarked.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedAndNullMarkedConflictA.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedAndNullMarkedConflictB.kt	rejects valid	return type of '_' is not a subtype of the return type of the overridden member '_' defined in '_'	kotlin.kt:7: return type of 'unannotatedProduce' is not a subtype of the return type of the overridden member 'unannotatedProduce' defined in 'ConflictinglyAnnotatedType'
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedJavaRawTypeInNonNullContext.kt	accepts invalid	NULL_FOR_NONNULL_TYPE	kotlin.kt:3: NULL_FOR_NONNULL_TYPE
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedJavaRawTypeInNullableContext.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedJavaWildcardsInNonNullContext.kt	accepts invalid	NULL_FOR_NONNULL_TYPE	kotlin.kt:3: NULL_FOR_NONNULL_TYPE
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedJavaWildcardsInNullableContext.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedTypeArgumentInNonNullContext.kt	accepts invalid	NULL_FOR_NONNULL_TYPE	kotlin.kt:3: NULL_FOR_NONNULL_TYPE
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedTypeArgumentInNullableContext.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedTypeParameterInNonNullContext.kt	accepts invalid	NULL_FOR_NONNULL_TYPE	kotlin.kt:3: NULL_FOR_NONNULL_TYPE
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedTypeParameterInNullableContext.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedTypeVariableInNonNullContext.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedTypeVariableInNullableContext.kt	accepts invalid	ARGUMENT_TYPE_MISMATCH	kotlin.kt:5: ARGUMENT_TYPE_MISMATCH
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedVsPackageNullMarked.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedVsTypeNullMarked.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullableProjectionOfWildcardWithNonNullBoundsInOutPosition.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullnessUnspecifiedTypeParameter.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/SelfType.kt	accepts invalid	NULL_FOR_NONNULL_TYPE	main.kt:3: NULL_FOR_NONNULL_TYPE
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/Simple.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/TypeArgumentsFromParameterBounds.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/TypeParameterBounds.kt	accepts invalid	UPPER_BOUND_VIOLATED; NULL_FOR_NONNULL_TYPE	main.kt:1: UPPER_BOUND_VIOLATED
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/TypeParameterUseSite.kt	rejects invalid	elsewhere	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/UnannotatedWildcard.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/WildcardWithNullableUpperBoundInOutPosition.kt	accepts invalid	ARGUMENT_TYPE_MISMATCH	kotlin.kt:6: ARGUMENT_TYPE_MISMATCH
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/WildcardWithSameTypeButDifferentNullabilitiesAsBounds.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/WildcardsWithDefault.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/annotatedWhenSubject.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/interconnectedGenerics.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/kt47396.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/kt47422.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/kt47437.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/kt48261.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/kt86319.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/notNullTypeAgainstNullableWildcard.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/nullUnmarkedOverrides.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/nullableArray.kt	accepts invalid	RETURN_TYPE_MISMATCH	test.kt:3: RETURN_TYPE_MISMATCH
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/overrideWithConflictingArgumentType.kt	accepts invalid	NULL_FOR_NONNULL_TYPE	main.kt:4: NULL_FOR_NONNULL_TYPE
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/overrideWithConflictingTopLevelType.kt	rejects valid	'_' overrides nothing	main.kt:2: 'equals' overrides nothing
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/unstableEnhancedNullability.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/AnnotatedBoundsOfWildcard.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/Captured.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/Defaults.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/DerivedAsNullableOrNotNull.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/DnnOverridesFlexible.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/DnnOverridesFlexibleDisabled.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/IgnoreAnnotations.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/NonPlatformTypeParameter.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/NullMarkedTypeParameterOfUnspecified.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/NullMarkedVsPackageNullUnmarked.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/NullMarkedVsTypeNullUnmarked.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/NullMarkedWithStarType.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/NullUnmarked.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/NullUnmarkedAndNullMarkedConflictA.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/NullUnmarkedAndNullMarkedConflictB.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/NullUnmarkedJavaRawTypeInNonNullContext.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/NullUnmarkedJavaRawTypeInNullableContext.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/NullUnmarkedJavaWildcardsInNonNullContext.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/NullUnmarkedJavaWildcardsInNullableContext.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/NullUnmarkedTypeArgumentInNonNullContext.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/NullUnmarkedTypeArgumentInNullableContext.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/NullUnmarkedTypeParameterInNonNullContext.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/NullUnmarkedTypeParameterInNullableContext.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/NullUnmarkedTypeVariableInNonNullContext.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/NullUnmarkedTypeVariableInNullableContext.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/NullUnmarkedVsPackageNullMarked.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/NullUnmarkedVsTypeNullMarked.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/NullableProjectionOfWildcardWithNonNullBoundsInOutPosition.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/NullnessUnspecifiedTypeParameter.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/OverrideOfAnnotated.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/SelfType.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/Simple.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/TypeArgumentsFromParameterBounds.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/TypeParameterBounds.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/UnannotatedWildcard.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/WildcardWithNullableUpperBoundInOutPosition.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/WildcardWithSameTypeButDifferentNullabilitiesAsBounds.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/WildcardsWithDefault.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/annotatedWhenSubject.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/forkPointCausedByWarnAnnotation.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/forkPointCausedByWarnAnnotationDisableConsiderForkPointsWhenCheckingContradictions.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/kt47899.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/kt65318.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/kt68110.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/kt86319.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/notNullTypeAgainstNullableWildcard.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/nullUnmarkedOverrides.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/nullableArray.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/wrongNullabilityForOverridesCommon.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/wrongNullabilityForOverridesPlatform.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecifyOld/default.kt	accepts invalid	UPPER_BOUND_VIOLATED; NULL_FOR_NONNULL_TYPE	main.kt:1: UPPER_BOUND_VIOLATED
+foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/AnnotatedBoundsOfWildcard.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/Captured.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/Defaults.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/IgnoreAnnotations.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/NonPlatformTypeParameter.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/NullnessUnspecifiedTypeParameter.kt	accepts invalid	UPPER_BOUND_VIOLATED; NULL_FOR_NONNULL_TYPE	main.kt:1: UPPER_BOUND_VIOLATED
+foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/SelfType.kt	accepts invalid	NULL_FOR_NONNULL_TYPE	main.kt:3: NULL_FOR_NONNULL_TYPE
+foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/Simple.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/TypeArgumentsFromParameterBounds.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/TypeParameterBounds.kt	accepts invalid	UPPER_BOUND_VIOLATED; NULL_FOR_NONNULL_TYPE	main.kt:1: UPPER_BOUND_VIOLATED
+foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/UnannotatedWildcard.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/WildcardsWithDefault.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/kt47396.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/kt47422.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/kt47437.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/kt48261.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/java8Tests/jspecifyOld/warnMode/AnnotatedBoundsOfWildcard.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecifyOld/warnMode/Captured.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecifyOld/warnMode/Defaults.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecifyOld/warnMode/IgnoreAnnotations.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecifyOld/warnMode/NonPlatformTypeParameter.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecifyOld/warnMode/NullnessUnspecifiedTypeParameter.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecifyOld/warnMode/OverrideOfAnnotated.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecifyOld/warnMode/SelfType.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecifyOld/warnMode/Simple.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecifyOld/warnMode/TypeArgumentsFromParameterBounds.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecifyOld/warnMode/TypeParameterBounds.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecifyOld/warnMode/UnannotatedWildcard.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecifyOld/warnMode/WildcardsWithDefault.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jspecifyOld/warnMode/kt47899.kt	skip	JSPECIFY_STATE: warn	
+foreignAnnotationsTests/java8Tests/jsr305/defaultAnnotationAppliedToType.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/java8Tests/jsr305/defaultAnnotationAppliedToTypeForCompiledJava.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/java8Tests/jsr305/overrideWithTypeUseInClasspath.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/java8Tests/jsr305/overrideWithTypeUseInClasspathWithArray.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jsr305/primitiveVsBoxedOverload.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/java8Tests/jsr305/springNotNullApiGenericOverride.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/java8Tests/jsr305/springNullableWithTypeUse.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/java8Tests/jsr305/typeArguments.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/java8Tests/jsr305/typeUseVsMethodConflict.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/java8Tests/misc/annotatedPrimitiveArray.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/misc/annotatedPrimitiveArray_before.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/misc/annotatedTypeArguments.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/misc/classTypeParameterBound.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/misc/enhancedRecursiveStarProjection.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/misc/errorsBasedOnEnhancedBasedType.kt	accepts invalid	ARGUMENT_TYPE_MISMATCH	main.kt:4: ARGUMENT_TYPE_MISMATCH
+foreignAnnotationsTests/java8Tests/misc/kt48261.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/misc/methodWithTypeParameter.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/misc/mutabilityAndNullabilityForWarning.kt	skip	NULLABILITY_ANNOTATIONS	
+foreignAnnotationsTests/java8Tests/misc/mutableForWarning.kt	skip	NULLABILITY_ANNOTATIONS	
+foreignAnnotationsTests/java8Tests/misc/notNullVarargsOverrides.kt	accepts invalid	NOTHING_TO_OVERRIDE; ARGUMENT_TYPE_MISMATCH	main.kt:3: NOTHING_TO_OVERRIDE
+foreignAnnotationsTests/java8Tests/misc/nullableVarargsOverrides.kt	accepts invalid	NOTHING_TO_OVERRIDE	main.kt:9: NOTHING_TO_OVERRIDE
+foreignAnnotationsTests/java8Tests/misc/returnType.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/misc/returnTypeDifferentConstructor.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/misc/returnTypeOverrideInKotlin.kt	accepts invalid	RETURN_TYPE_MISMATCH_ON_OVERRIDE	a.kt:19: RETURN_TYPE_MISMATCH_ON_OVERRIDE
+foreignAnnotationsTests/java8Tests/misc/simple.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/misc/useTypeParameterAnnotationToEnhanceItsUsages.kt	accepts invalid	ARGUMENT_TYPE_MISMATCH	main.kt:2: ARGUMENT_TYPE_MISMATCH
+foreignAnnotationsTests/java8Tests/misc/valueParameter.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/overrideOfMethodWithParametricNullness.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/typeUseOnObject.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/warningModeForHeadType.kt	skip	LANGUAGE	
+foreignAnnotationsTests/tests/androidRecently.kt	accepts valid		
+foreignAnnotationsTests/tests/androidSdk.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/android_support.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/androidx.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/annotatedConflictsWithPurelyImplemented.kt	accepts valid		
+foreignAnnotationsTests/tests/aosp.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/checkerFramework.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/eclipse.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/errorArgumentOfWarningAfter.kt	skip	LANGUAGE	
+foreignAnnotationsTests/tests/errorArgumentOfWarningBefore.kt	skip	LANGUAGE	
+foreignAnnotationsTests/tests/externalAnnotations/constructorParameterNotNull.kt	skip	other sources (.xml)	
+foreignAnnotationsTests/tests/externalAnnotations/constructorParameterNotNull2.kt	skip	other sources (.xml)	
+foreignAnnotationsTests/tests/externalAnnotations/fieldNotNull.kt	skip	other sources (.xml)	
+foreignAnnotationsTests/tests/externalAnnotations/fieldNotNullAnnotationWithPackage.kt	skip	other sources (.xml)	
+foreignAnnotationsTests/tests/externalAnnotations/methodNotNull.kt	skip	other sources (.xml)	
+foreignAnnotationsTests/tests/externalAnnotations/methodNotNullFromAnotherModule.kt	skip	other sources (.xml)	
+foreignAnnotationsTests/tests/externalAnnotations/methodParameterNotNull.kt	skip	other sources (.xml)	
+foreignAnnotationsTests/tests/externalAnnotations/methodParameterNotNull2.kt	skip	other sources (.xml)	
+foreignAnnotationsTests/tests/findBugsSimple.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/irrelevantQualifierNicknames.kt	accepts valid		
+foreignAnnotationsTests/tests/jakarta/default.kt	skip	jakarta.annotation not in the checkout	
+foreignAnnotationsTests/tests/jakarta/errors.kt	skip	NULLABILITY_ANNOTATIONS	
+foreignAnnotationsTests/tests/jakarta/ignore.kt	skip	NULLABILITY_ANNOTATIONS	
+foreignAnnotationsTests/tests/jakarta/warnings.kt	skip	NULLABILITY_ANNOTATIONS	
+foreignAnnotationsTests/tests/jetbrainsUnmodifiable/mismatchedAnnotationsInHierarchyError.kt	skip	NULLABILITY_ANNOTATIONS	
+foreignAnnotationsTests/tests/jetbrainsUnmodifiable/mismatchedAnnotationsInHierarchyWarning.kt	skip	NULLABILITY_ANNOTATIONS	
+foreignAnnotationsTests/tests/jetbrainsUnmodifiable/mutabilityForWarningNullabilityForError.kt	skip	NULLABILITY_ANNOTATIONS	
+foreignAnnotationsTests/tests/jetbrainsUnmodifiable/unmodifiableError.kt	skip	NULLABILITY_ANNOTATIONS	
+foreignAnnotationsTests/tests/jetbrainsUnmodifiable/unmodifiableViewError.kt	skip	NULLABILITY_ANNOTATIONS	
+foreignAnnotationsTests/tests/jetbrainsUnmodifiable/unmodifiableViewWarning.kt	skip	NULLABILITY_ANNOTATIONS	
+foreignAnnotationsTests/tests/jetbrainsUnmodifiable/unmodifiableWarning.kt	skip	NULLABILITY_ANNOTATIONS	
+foreignAnnotationsTests/tests/jsr305/dontIgnoreAnnotationsWithoutTarget.kt	skip	LANGUAGE	
+foreignAnnotationsTests/tests/jsr305/ignore/parametersAreNonnullByDefault.kt	skip	JSR305_GLOBAL_REPORT: ignore	
+foreignAnnotationsTests/tests/jsr305/nonNullNever.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/tests/jsr305/nullabilityNicknames.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/elvis.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/expressionBodiedFunction.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/fromPlatformTypes/arithmetic.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/fromPlatformTypes/array.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/fromPlatformTypes/assignToVar.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/fromPlatformTypes/conditions.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/fromPlatformTypes/dataFlowInfo.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/fromPlatformTypes/defaultParameters.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/fromPlatformTypes/delegatedProperties.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/fromPlatformTypes/delegation.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/fromPlatformTypes/derefenceExtension.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/fromPlatformTypes/derefenceMember.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/fromPlatformTypes/expectedType.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/fromPlatformTypes/for.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/fromPlatformTypes/functionArguments.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/fromPlatformTypes/invoke.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/fromPlatformTypes/kt6829.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/fromPlatformTypes/multiDeclaration.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/fromPlatformTypes/passToJava.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/fromPlatformTypes/primitiveArray.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/fromPlatformTypes/throw.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/fromPlatformTypes/uselessElvisRightIsNull.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/kt65193.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/localInference.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/nullabilityGenerics.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/nullabilityNicknames.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/override.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/safeCalls.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/simple.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/strange.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/typeQualifierDefault/equalsOnNonNull.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/typeQualifierDefault/fieldsAreNullable.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/typeQualifierDefault/nullabilityFromOverridden.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/typeQualifierDefault/overridingDefaultQualifier.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/typeQualifierDefault/parametersAreNonnullByDefault.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/typeQualifierDefault/parametersAreNonnullByDefaultPackage.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/typeQualifierDefault/springNullable.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/typeQualifierDefault/springNullablePackage.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/simple.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/tests/jsr305/strange.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/tests/jsr305/typeQualifierDefault/fieldsAreNullable.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/tests/jsr305/typeQualifierDefault/forceFlexibility.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/tests/jsr305/typeQualifierDefault/forceFlexibleOverOverrides.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/tests/jsr305/typeQualifierDefault/nullabilityFromOverridden.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/tests/jsr305/typeQualifierDefault/overridingDefaultQualifier.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/tests/jsr305/typeQualifierDefault/parametersAreNonnullByDefault.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/tests/jsr305/typeQualifierDefault/parametersAreNonnullByDefaultPackage.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/tests/jsr305/typeQualifierDefault/springNullable.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/tests/jsr305/typeQualifierDefault/springNullablePackage.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/customMigration.kt	skip	JSR305_GLOBAL_REPORT: ignore	
+foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/globalIgnore.kt	skip	JSR305_GLOBAL_REPORT: ignore	
+foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/globalWarningMigrationIgnore.kt	skip	JSR305_MIGRATION_REPORT	
+foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/migrationError.kt	skip	JSR305_MIGRATION_REPORT	
+foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/migrationIgnore.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/migrationWarning.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/overrideConflicts.kt	skip	JSR305_MIGRATION_REPORT	
+foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/specialCollision.kt	skip	JSR305_GLOBAL_REPORT: ignore	
+foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/stateRefinement.kt	skip	JSR305_GLOBAL_REPORT: ignore	
+foreignAnnotationsTests/tests/kt47833.kt	accepts valid		
+foreignAnnotationsTests/tests/kt47920.kt	accepts invalid	UPPER_BOUND_VIOLATED	main.kt:2: UPPER_BOUND_VIOLATED
+foreignAnnotationsTests/tests/kt48316_multiModuleAnnotationDefault.kt	accepts valid		
+foreignAnnotationsTests/tests/kt50734.kt	accepts valid		
+foreignAnnotationsTests/tests/lombokSimple.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/multiple.kt	skip	NULLABILITY_ANNOTATIONS	
+foreignAnnotationsTests/tests/rxjava.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/rxjava3Default.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/rxjava3Errors.kt	skip	NULLABILITY_ANNOTATIONS	
+foreignAnnotationsTests/tests/rxjava3Ignore.kt	skip	NULLABILITY_ANNOTATIONS	
+foreignAnnotationsTests/tests/rxjava3Warnings.kt	skip	NULLABILITY_ANNOTATIONS	
+foreignAnnotationsTests/tests/typeQualifierDefault/defaultAndNicknameMigrationPolicy.kt	skip	@UnderMigration	
+foreignAnnotationsTests/tests/vertx/default.kt	skip	io.vertx.codegen.annotations not in the checkout	
+foreignAnnotationsTests/tests/vertx/errors.kt	skip	NULLABILITY_ANNOTATIONS	
+foreignAnnotationsTests/tests/vertx/ignore.kt	skip	NULLABILITY_ANNOTATIONS	
+foreignAnnotationsTests/tests/vertx/warnings.kt	skip	NULLABILITY_ANNOTATIONS	
 tests/Abstract.kt	rejects invalid	on an expected line	
 tests/AbstractAccessor.kt	rejects invalid	on an expected line	
 tests/AbstractInAbstractClass.kt	rejects invalid	on an expected line	

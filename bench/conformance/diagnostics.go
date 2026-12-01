@@ -24,7 +24,7 @@ const (
 
 // The suites of compiler/testData/diagnostics that are for the JVM, or
 // any platform.
-var diagSuites = []string{"tests/", "testsWithStdLib/", "testsWithJvmBackend/", "testsWithAnyBackend/"}
+var diagSuites = []string{"tests/", "testsWithStdLib/", "testsWithJvmBackend/", "testsWithAnyBackend/", foreignSuite}
 
 // The files that declare the diagnostics, with their severities,
 // relative to the checkout.
@@ -71,6 +71,9 @@ func diagSkip(t *test) string {
 	}
 	if strings.HasPrefix(t.path, "tests/multiplatform/") {
 		return "multiplatform"
+	}
+	if r := foreignSkip(t); r != "" {
+		return r
 	}
 	// Directories whose test classes give kotlinc options.
 	for _, d := range []struct{ prefix, reason string }{
@@ -714,6 +717,7 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 		annotationsJVM: t.has("WITH_KOTLIN_JVM_ANNOTATIONS"),
 		reflect:        t.has("WITH_REFLECT"),
 		optIns:         t.values("OPT_IN"),
+		foreign:        c.comp.foreignFor(t.path),
 	}
 	cr, err := c.comp.compile(t, dir, helpers, libs)
 	if err != nil {

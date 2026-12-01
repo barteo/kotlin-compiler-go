@@ -39,6 +39,8 @@ func (c *Checker) localWarnings() {
 	// refCalls are the calls that callable references are lambdas of, as
 	// s.toString() of s::toString, which aren't written.
 	refCalls := map[*syntax.Call]bool{}
+	c.noteWarnProps(c.file.Decls)
+	c.javaNullDeclWarnings(c.file.Decls)
 	walkCode(c.file.Decls, func(n any) bool {
 		c.unusedNode(u, n)
 		c.divisionWarning(n)
@@ -62,7 +64,9 @@ func (c *Checker) localWarnings() {
 				}
 			}
 			// As for ?:, a receiver of type Nothing too.
-			if t := n.X.Type(); (definitelyNonNull(t) || t.K == types.Nothing && !t.N) && !c.maybeNull[n] && !lambdaLike(n.X) {
+			// And one not null by Java annotations kotlinc only warns
+			// by.
+			if t := n.X.Type(); (definitelyNonNull(t) || t.K == types.Nothing && !t.N) && !c.maybeNull[n] && !lambdaLike(n.X) || c.warnOfExpr(n.X) == types.WarnNotNull {
 				c.warnf(n.P, "UNNECESSARY_NOT_NULL_ASSERTION", "unnecessary non-null assertion (!!) on a non-null receiver of type '%s'", t)
 			}
 		case *syntax.Member:
@@ -73,7 +77,7 @@ func (c *Checker) localWarnings() {
 			}
 			if n.Safe && n.X != nil {
 				// As for ?:, a receiver of type Nothing too.
-				if t := n.X.Type(); definitelyNonNull(t) || t.K == types.Nothing && !t.N {
+				if t := n.X.Type(); definitelyNonNull(t) || t.K == types.Nothing && !t.N || c.warnOfExpr(n.X) == types.WarnNotNull {
 					c.warnf(n.P, "UNNECESSARY_SAFE_CALL", "unnecessary safe call on a non-null receiver of type '%s'", t)
 				} else if c.qualifierSafe[n] {
 					c.warnf(n.P, "UNNECESSARY_SAFE_CALL", "unnecessary safe call on a non-null receiver")
@@ -157,6 +161,7 @@ func (c *Checker) localWarnings() {
 				c.prefixWarnings(n)
 			}
 		}
+		c.javaNullWarnings(n, callees)
 		return true
 	})
 }

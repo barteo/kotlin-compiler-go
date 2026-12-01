@@ -59,6 +59,9 @@ type tableShared struct {
 	decoded sync.Map
 	// arities caches arity's results, by class path and class name.
 	arities sync.Map
+	// jsr305 caches what annotation classes are to JSR-305 (see
+	// jsr305.go).
+	jsr305 jsr305Cache
 
 	// kotlin is set when the Kotlin standard library is on the class path:
 	// Kotlin declarations are then read from metadata (see kotlin.go).
@@ -492,6 +495,10 @@ func (t *classTable) load(cls *types.ClassSym) {
 	if source {
 		cls.JavaHidden = &types.JavaHidden{}
 	}
+	var scopes []jsr305Scope // the defaults of JSR-305's qualifier around the members
+	if t.javaTypes {
+		scopes = t.jsr305Scopes(info)
+	}
 	for _, m := range info.Methods {
 		if m.Default != nil && info.Access&classfile.AccAnnotation != 0 {
 			if cls.AnnotationDefaults == nil {
@@ -576,6 +583,12 @@ func (t *classTable) load(cls *types.ClassSym) {
 						f.Params[off+i].Type = pt
 					}
 				}
+			}
+		}
+		if t.javaTypes && (len(scopes) > 0 || len(m.Annotations) > 0 || len(m.ParamAnnotations) > 0) {
+			t.warnSignature(f, m, off, varargs, scopes)
+			if f.WarnRet != types.WarnNone || slices.ContainsFunc(f.Params, func(p *types.VarSym) bool { return p.WarnNull != types.WarnNone }) {
+				t.agreeWithOverridden(f, m, info)
 			}
 		}
 		if ok {
@@ -667,7 +680,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 					prev.Ambiguous = true
 					continue
 				}
-				cls.JavaFields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, javaFieldType(ft)), Kind: types.Prop, Owner: cls, Resolved: true, Final: true,
+				cls.JavaFields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, javaFieldType(ft)), WarnNull: t.fieldWarnNull(fd, scopes), Kind: types.Prop, Owner: cls, Resolved: true, Final: true,
 					JvmField: true, Mutable: fd.Access&classfile.AccFinal == 0, Protected: fd.Access&classfile.AccProtected != 0, PackagePrivate: pkgPrivate,
 					Deprecated: classFileDeprecation(fd.Deprecated)}
 			}
@@ -706,7 +719,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 			continue
 		}
 		if ok && ft.K != types.Unit {
-			cls.Fields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, ft), Kind: types.Static, Owner: cls, Resolved: true,
+			cls.Fields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, ft), WarnNull: t.fieldWarnNull(fd, scopes), Kind: types.Static, Owner: cls, Resolved: true,
 				Constant: fieldConstant(fd), Mutable: fd.Access&classfile.AccFinal == 0, PackagePrivate: pkgPrivate,
 				Protected: fd.Access&classfile.AccProtected != 0, MaybeConst: fd.MaybeConstant, ConstReads: fd.KotlinReads, Deprecated: classFileDeprecation(fd.Deprecated)}
 		}
@@ -739,6 +752,38 @@ func (t *classTable) fieldNullability(fd classfile.Member, ft types.Type) types.
 	return ft
 }
 
+// warnSignature sets the nullability, for warnings, of the result and
+// parameters of Java method f, of class file member m, whose parameters'
+// annotations are those of f.Params from off: see warnNull.
+func (t *classTable) warnSignature(f *types.FunSym, m classfile.Member, off int, varargs bool, scopes []jsr305Scope) {
+	own := t.jsr305Defaults(m.Annotations)
+	if own != nil {
+		scopes = append([]jsr305Scope{own}, scopes...)
+	}
+	if f.Ret.P && m.Name != "<init>" {
+		f.WarnRet = t.warnNull(classfile.Nullability(m.Annotations, m.When), scopes, "METHOD")
+	}
+	for j, p := range f.Params {
+		if !p.Type.P || varargs && j == len(f.Params)-1 {
+			continue
+		}
+		var as []string
+		if i := j - off; i >= 0 && i < len(m.ParamAnnotations) {
+			as = classfile.Nullability(m.ParamAnnotations[i], paramWhen(m, i))
+		}
+		p.WarnNull = t.warnNull(as, scopes, "PARAMETER")
+	}
+}
+
+// fieldWarnNull returns the nullability, for warnings, of Java field fd:
+// see warnNull.
+func (t *classTable) fieldWarnNull(fd classfile.Member, scopes []jsr305Scope) types.WarnNull {
+	if !t.javaTypes || fd.Access&classfile.AccEnum != 0 || len(scopes) == 0 && len(fd.Annotations) == 0 {
+		return types.WarnNone
+	}
+	return t.warnNull(classfile.Nullability(fd.Annotations, fd.When), scopes, "FIELD")
+}
+
 // paramWhen returns the when element of the JSR-305 @Nonnull of method
 // m's parameter i, by its index in m.ParamAnnotations
 // (classfile.Member.ParamWhen).
@@ -754,9 +799,10 @@ func paramWhen(m classfile.Member, i int) string {
 // nullable. JSR-305's @javax.annotation.Nonnull is as its when element
 // makes it (classfile.Nullability). The other JSR-305 annotations that
 // say what a type is, its nicknames (TypeQualifierNickname) and defaults
-// (TypeQualifierDefault), such as Spring's @NonNullApi, and androidx's
-// RecentlyNonNull and RecentlyNullable, only warn by default, and leave
-// platform types as they are.
+// (TypeQualifierDefault), such as Spring's @NonNullApi, androidx's
+// RecentlyNonNull and RecentlyNullable, and Vert.x's @Nullable, only warn
+// by default: they leave platform types as they are, and give them the
+// nullability kotlinc's warnings judge them by (see jsr305.go).
 var javaNullability = func() map[string]bool {
 	m := map[string]bool{}
 	for _, n := range []string{"org/jetbrains/annotations/NotNull", "javax/annotation/Nonnull", "androidx/annotation/NonNull",
@@ -764,7 +810,7 @@ var javaNullability = func() map[string]bool {
 		"org/eclipse/jdt/annotation/NonNull", "org/checkerframework/checker/nullness/qual/NonNull",
 		"org/checkerframework/checker/nullness/compatqual/NonNullDecl", "edu/umd/cs/findbugs/annotations/NonNull",
 		"lombok/NonNull", "io/reactivex/annotations/NonNull", "io/reactivex/rxjava3/annotations/NonNull",
-		"org/jspecify/annotations/NonNull"} {
+		"org/jspecify/annotations/NonNull", "jakarta/annotation/Nonnull"} {
 		m["L"+n+";"] = true
 	}
 	for _, n := range []string{"org/jetbrains/annotations/Nullable", "javax/annotation/Nullable",
@@ -774,7 +820,7 @@ var javaNullability = func() map[string]bool {
 		"org/checkerframework/checker/nullness/compatqual/NullableDecl", "edu/umd/cs/findbugs/annotations/Nullable",
 		"edu/umd/cs/findbugs/annotations/CheckForNull", "edu/umd/cs/findbugs/annotations/PossiblyNull",
 		"io/reactivex/annotations/Nullable", "io/reactivex/rxjava3/annotations/Nullable",
-		"org/jspecify/annotations/Nullable"} {
+		"org/jspecify/annotations/Nullable", "jakarta/annotation/Nullable"} {
 		m["L"+n+";"] = false
 	}
 	return m
