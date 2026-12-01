@@ -47,8 +47,6 @@ internal class KcRound(
     private val project: com.intellij.openapi.project.Project? = null,
     /** The errors kc found in the module's sources. */
     val diagnostics: List<KcDiagnostic> = emptyList(),
-    /** The files' trees ([tree]), in [files]' order, if the caller has walked them already. */
-    trees: List<Tree>? = null,
 ) {
     val token = KcToken()
 
@@ -362,46 +360,18 @@ internal class KcRound(
     /** The sources' packages and the packages they are in. */
     private val sourcePackages = HashSet<FqName>()
 
-    /** Each file's tree, in the files' order: the round's and [KcLint]'s join of the PSI with kc's node IDs. */
-    val trees: List<Tree>
-
-    /** The classes and type aliases a source file's [Builder] declares, by ID, in its order. */
-    private class Own {
-        val classes = ArrayList<Pair<ClassId, KaNamedClassSymbol>>()
-        val aliases = ArrayList<Pair<ClassId, KaTypeAliasSymbol>>()
-    }
-
-    /** A file's psi nodes in [preorder] and the [KcKinds.hash] of their kinds. */
-    class Tree(val nodes: Array<ASTNode>, val kinds: Long) {
-        /** Whether kc's tree of [f] has these nodes' kinds: the PSI joins with kc's node IDs. */
-        fun matches(f: KcFile) = f.nodes == nodes.size - 1 && f.kinds == kinds
-    }
-
     init {
         // Walking a file's tree has IntelliJ parse it, the first time:
         // most of a session's first round. Files parse independently.
         // kc's tree and IntelliJ's must have the same shape for the preorder
         // index to join them: the same kinds in the same order.
-        val t = KcTimer()
-        this.trees = trees ?: files.parallelStream().map { (_, kt) -> tree(kt) }.toList()
-        for ((i, f) in files.withIndex()) {
-            val tree = this.trees[i]
-            if (checkKinds && f.first.nodes >= 0 && !tree.matches(f.first)) throw KcPsiMismatch(f.first.path, f.first.nodes, tree.nodes.size - 1)
-        }
-        t.mark("trees")
-        // The files' symbols are built in parallel, each file's on one
-        // thread. What one file registers under a key another can share,
-        // a class ID (an expect class and its actual one), is kept apart
-        // and registered in the files' order, as one thread would.
-        val own = List(files.size) { Own() }
-        val build = { i: Int -> Builder(files[i].first.path, this.trees[i].nodes, KaSymbolOrigin.SOURCE, own = own[i]).file(files[i].first, files[i].second) }
-        fileSymbols = if (serialRound) files.indices.map(build) else files.indices.toList().parallelStream().map(build).toList()
-        for (o in own) {
-            o.classes.forEach { (id, c) -> classes.putIfAbsent(id, c) }
-            o.aliases.forEach { (id, a) -> typeAliases.putIfAbsent(id, a) }
-        }
-        t.mark("symbols")
-        t.print("round files=${files.size}")
+        val trees = files.parallelStream().map { (f, kt) ->
+            preorder(kt.node).also { nodes ->
+                if (checkKinds && f.nodes >= 0 && (nodes.size - 1 != f.nodes || KcKinds.hash(nodes) != f.kinds))
+                    throw KcPsiMismatch(f.path, f.nodes, nodes.size - 1)
+            }
+        }.toList()
+        fileSymbols = files.mapIndexed { i, (f, kt) -> Builder(f.path, trees[i], KaSymbolOrigin.SOURCE).file(f, kt) }
         for (name in files.map { it.first.packageName } + javaFiles.map { it.packageName }) {
             var fq = FqName(name)
             while (sourcePackages.add(fq) && !fq.isRoot) fq = fq.parent()
@@ -686,8 +656,6 @@ internal class KcRound(
         val origin: KaSymbolOrigin,
         /** Whether this is a load's, under [loadLock], whose symbols are published when it ends. */
         val staged: Boolean = false,
-        /** Where a source file's classes and type aliases go until the round registers them by ID. */
-        val own: Own? = null,
     ) {
         /**
          * Where the types of the declarations being built are read; each
@@ -766,7 +734,7 @@ internal class KcRound(
         }
 
         /**
-         * The type of a class literal whose type as the model gives it is [type], written at
+         * The type of a class literal the model gives type [t], written at
          * [psi] if in a Kotlin source. FIR gives a generic class written
          * without arguments, as `HashMap::class`, star arguments. A
          * platform type is a Java declaration's literal (`HashMap.class` in
@@ -774,7 +742,8 @@ internal class KcRound(
          * lower bound, raw for a generic class. One read from a Kotlin
          * class file has no arguments.
          */
-        fun classLiteralType(type: KaType, psi: KtElement?): KaType {
+        fun classLiteralType(t: KcType, psi: KtElement?): KaType {
+            val type = types.read(t)
             val c = (type as? KcFlexibleType)?.lowerBound ?: type
             if (c !is KcClassType || c.typeArguments.isNotEmpty() || c.isAlias) return c
             val params = (c.symbol as? KaClassSymbol)?.typeParameters.orEmpty()
@@ -812,9 +781,7 @@ internal class KcRound(
                 is KcValue.Const -> KcConstantAnnotationValue(KcConstant.of(v, psi), token)
                 is KcValue.Enum -> KcEnumEntryValue(
                     CallableId(ClassId.fromString(v.classId), Name.identifier(v.entry)), psi, token)
-                // The class's type parameters are read when the type is
-                // asked for, once the round has every source class.
-                is KcValue.ClassLit -> KcClassLiteralValue(types.read(v.type).let { t -> lazy(LazyThreadSafetyMode.PUBLICATION) { classLiteralType(t, psi) } },
+                is KcValue.ClassLit -> KcClassLiteralValue(classLiteralType(v.type, psi),
                     v.type.classId.takeIf { v.type.kind == KcType.CLASS && it.isNotEmpty() }?.let(ClassId::fromString),
                     psi, token)
                 is KcValue.Nested -> KcNestedAnnotationValue(application(v.annotation, psi as? KtCallElement), psi, token)
@@ -965,7 +932,6 @@ internal class KcRound(
                 c.classId?.let {
                     if (origin != KaSymbolOrigin.SOURCE) (if (staged) pendingClasses else libraryClasses)[it] = c
                     // An expect class and its actual one share their ID, which names the first of them, as in FIR.
-                    else if (own != null) own.classes += it to c
                     else classes.putIfAbsent(it, c)
                 }
                 c.typeParams = typeParams(d, c, key)
@@ -1022,13 +988,7 @@ internal class KcRound(
             KcDecl.TYPE_ALIAS -> scoped { ctx ->
                 val psi = psiOf<KtTypeAlias>(d)
                 val t = register(KcTypeAliasSymbol(info(d, psi, parent, key)), key, psi)
-                t.classId?.let {
-                    when {
-                        staged -> if (!typeAliases.containsKey(it)) pendingAliases.putIfAbsent(it, t)
-                        own != null -> own.aliases += it to t
-                        else -> typeAliases.putIfAbsent(it, t)
-                    }
-                }
+                t.classId?.let { if (staged) { if (!typeAliases.containsKey(it)) pendingAliases.putIfAbsent(it, t) } else typeAliases.putIfAbsent(it, t) }
                 t.typeParams = typeParams(d, t, key)
                 ctx.typeParams = t.typeParams
                 t
@@ -1197,9 +1157,6 @@ internal class KcRound(
         @Suppress("UNCHECKED_CAST")
         private val noNodes = arrayOfNulls<ASTNode>(1) as Array<ASTNode>
 
-        /** -Dkc.round=serial builds the files' symbols on one thread, to time it. */
-        private val serialRound = System.getProperty("kc.round") == "serial"
-
         /** Whether the PSI join checks each file's kinds; -Dkc.checkKinds=false turns it off, to time it. */
         private val checkKinds = System.getProperty("kc.checkKinds") != "false"
 
@@ -1208,13 +1165,6 @@ internal class KcRound(
         /** A fake override's key: its class's key, /~, its index in the member scope, and a member's suffix. */
         private val fakeKey = Regex("^(.*)/~(\\d+)(.*)$")
         private val declaredKey = Regex("^(.*)/~d(\\d+)(.*)$")
-
-        /** [kt]'s tree: the one [KcPsiBuilder] recorded while building it, or a walk of it. */
-        fun tree(kt: KtFile): Tree {
-            val node = kt.node
-            (kt as? KcKtFile)?.takeTree()?.let { return it }
-            return preorder(node).let { Tree(it, KcKinds.hash(it)) }
-        }
 
         /**
          * The nodes of a tree in preorder, from 1; index 0 is null. This is

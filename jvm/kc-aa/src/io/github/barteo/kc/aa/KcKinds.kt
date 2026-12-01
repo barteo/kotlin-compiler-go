@@ -64,16 +64,11 @@ internal object KcKinds {
      * for counts as 0, which no kc node has.
      */
     fun hash(nodes: Array<ASTNode>): Long {
-        var h = HASH_START
-        for (i in 1 until nodes.size) h = hash(h, if (i == 1) file else number(nodes[i].elementType))
+        var h = -3750763034362895579L // 14695981039346656037
+        for (i in 1 until nodes.size) {
+            val k = if (i == 1) file else byType[nodes[i].elementType] ?: 0
+            h = (h xor k.toLong()) * 1099511628211L
+        }
         return h
     }
-
-    const val HASH_START = -3750763034362895579L // 14695981039346656037
-
-    /** [h] followed by kind [k]: a step of [hash]. */
-    fun hash(h: Long, k: Int): Long = (h xor k.toLong()) * 1099511628211L
-
-    /** kc's kind of element type [t], 0 for one kc has none for. */
-    fun number(t: IElementType): Int = byType[t] ?: 0
 }

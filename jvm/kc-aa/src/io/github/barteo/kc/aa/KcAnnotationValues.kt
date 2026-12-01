@@ -37,12 +37,11 @@ internal class KcEnumEntryValue(
 }
 
 internal class KcClassLiteralValue(
-    private val lazyType: Lazy<KaType>,
+    override val type: KaType,
     override val classId: ClassId?,
     override val sourcePsi: KtElement?,
     override val token: KaLifetimeToken,
 ) : KaAnnotationValue.ClassLiteralValue {
-    override val type: KaType get() = lazyType.value
     override fun toString() = "$classId::class"
 }
 
