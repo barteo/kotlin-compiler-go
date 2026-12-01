@@ -1,0 +1,163 @@
+field s1 Ljava/lang/String; "ABC"
+field s2 Ljava/lang/String; "STRASSE ʼN FFI ΑΙ"
+field s3 Ljava/lang/String; "οδος σα σ i̇stanbul abc"
+field s4 Ljava/lang/String; "abc"
+field s5 Ljava/lang/String; "abc  "
+field s6 Ljava/lang/String; "  abc"
+field s7 Ljava/lang/String; "a\n  b"
+field s8 Ljava/lang/String; "a\nb"
+field s9 Ljava/lang/String; "a\nb"
+field sa C 98
+field sb C 99
+field sc I 3
+field sd I -2
+field se I 1
+field sf Z 1
+field sg Z 0
+field sh Z 1
+field si Ljava/lang/String; "a1"
+field sj Ljava/lang/String; "a1.5"
+field sk Ljava/lang/String; "xctrue21"
+field sl Ljava/lang/String; "abc"
+field i1 I 2
+field i2 I -2147483648
+field i3 I 0
+field i4 I -4
+field i5 I 2
+field i6 J 3
+field i7 J 1
+field i8 I -2
+field i9 I 2
+field ia B 2
+field ib I 1
+field ic I 1
+field id I 1
+field ie Z 1
+field ig B 44
+field ih S 4464
+field ii C 65
+field ij B 1
+field ik B 3
+field il S 2
+field im B -2
+field io I 7
+field ip I -5
+field iq I 2
+field ir I 2147483644
+field iss Ljava/lang/String; "-1"
+field it Ljava/lang/String; "1.5"
+field iu Ljava/lang/String; "1.0E10"
+field iv Ljava/lang/String; "1.0"
+field iw Ljava/lang/String; "-0.0"
+field ix I 3
+field iy J -3
+field iz I 2147483647
+field f1 D D4004000000000000
+field f2 F F3f000000
+field f3 D D3ff8000000000000
+field f4 D D3fe0000000000000
+field f5 F Fbf000000
+field f6 D D3ff8000000000000
+field f7 D D3fb99999a0000000
+field f8 F F3f800000
+field f9 F F4b800000
+field c1 C 98
+field c2 C 98
+field c3 I 2
+field c4 C 98
+field c5 I 97
+field c6 C 65
+field c7 I -1
+field c8 Ljava/lang/String; "a"
+field c9 I 97
+field b1 Z 0
+field b2 Z 1
+field b3 Z 0
+field b4 Z 0
+field b5 I 1
+field b6 Ljava/lang/String; "true"
+field b7 Z 1
+field u1 I 1
+field u2 I -1
+field u3 B -56
+field u4 J 5
+field u5 I 3
+field u6 I -1
+field u7 I -2
+field u8 I 3
+field u9 I 5
+field ua B 3
+field ub I -1
+field uc I -1
+field ud B 44
+field ue I 1
+field uf J 4294967295
+field ug B -1
+field uh I 200
+field ui I 200
+field uj B -1
+field uk Ljava/lang/String; "18446744073709551615"
+field ul I -1
+field um B 2
+field un I -1
+field uo I 48
+field up I 252
+field uq I 204
+field ur I -1
+field us I 134217728
+field ut I -2147483648
+field uu I -1
+field uv Z 1
+field uw Z 1
+field ux Z 1
+field uy I 2
+field uz B 2
+field v1 I 300
+field v2 D D43f0000000000000
+field v3 F F5f800000
+field v4 F F4f800000
+field v5 I -1
+field v6 J 0
+field v7 J -3446744073709551616
+field v8 I 0
+field v9 J 5
+field va J 6148914691236517205
+field vb J 1
+field vc Ljava/lang/String; "200"
+field vd Ljava/lang/String; "65535"
+field ve Ljava/lang/String; "4294967295"
+field vf Ljava/lang/String; "18446744073709551615"
+field vg I 2
+field vh S 5
+field vi J 3
+field vj I 300
+field vk J 65535
+field vl I 1
+field e1 Ljava/lang/String; "AA"
+field e2 Ljava/lang/String; "BB!"
+field k1 Ljava/lang/String; "foo"
+field k2 Ljava/lang/String; "foo"
+field k3 Ljava/lang/String; "p"
+field k4 Ljava/lang/String; "length"
+field n1 D D7ff8000000000000
+field n2 F F7fc00000
+field n3 D D7ff8000000000000
+field n4 D D7ff8000000000000
+field n5 F F7fc00000
+field n6 Ljava/lang/String; "NaN"
+annotation annotated Lv/A; s s"ABC"
+annotation annotated Lv/A; i I1
+annotation annotated Lv/A; u I3
+annotation annotated Lv/A; d DD7ff8000000000000
+annotation annotated Lv/A; f FF7fc00000
+annotation annotated Lv/A; c C121
+annotation annotated Lv/A; b B-56
+annotation annotated Lv/A; l J-2
+annotation annotated2 Lv/A; s s"AA"
+annotation annotated2 Lv/A; i I3
+annotation annotated2 Lv/A; u I-1
+annotation annotated2 Lv/A; d DD7ff8000000000000
+annotation annotated2 Lv/A; f FF7fc00000
+annotation annotated2 Lv/A; c C66
+annotation annotated2 Lv/A; b B-1
+annotation annotated2 Lv/A; l J5

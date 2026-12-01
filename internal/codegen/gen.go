@@ -290,6 +290,11 @@ type Options struct {
 	// a class file names (see nestedEntry).
 	Program   map[string]*syntax.ClassDecl
 	ClassFile func(name string) (*cf.Info, error)
+	// NormalizeNaNValuesInConstContext is the Kotlin 2.5 language feature:
+	// a NaN that a constant expression computes is the canonical one, in
+	// const fields and annotation arguments, as Float.NaN and Double.NaN
+	// are, rather than the bits the operation gives.
+	NormalizeNaNValuesInConstContext bool
 }
 
 // ProgramClasses returns the named classes the files declare, nested
@@ -385,6 +390,7 @@ func GenerateFile(f *syntax.File, opts Options) (out []Output, err error) {
 	for i, o := range out {
 		if c := g.shared.classes[o.Name]; c != nil && o.Bytes == nil {
 			c.Nested = g.nestedEntry
+			c.CanonicalNaN = g.shared.opts.NormalizeNaNValuesInConstContext
 			out[i].Bytes = c.Bytes()
 		}
 	}
@@ -879,7 +885,7 @@ func (g *gen) facade() *cf.Class {
 				acc |= cf.AccFinal
 			}
 			if v := uint16(0); sym.Const {
-				if v = constPool(c, sym); v != 0 {
+				if v = constPool(c, sym, g.shared.opts.NormalizeNaNValuesInConstContext); v != 0 {
 					c.AddConstField(acc, p.Name, d, v)
 					g.fieldAnnotations(c.LastField(), p.Annotations, sym.Type, placement{site: "field", dflt: onField})
 					continue
@@ -2315,7 +2321,7 @@ func (g *gen) constFields(c *cf.Class, cd *syntax.ClassDecl) {
 		if pd.Visibility == syntax.Protected {
 			acc = cf.AccProtected | cf.AccStatic | cf.AccFinal
 		}
-		if v := constPool(c, pd.Sym); v != 0 {
+		if v := constPool(c, pd.Sym, g.shared.opts.NormalizeNaNValuesInConstContext); v != 0 {
 			if pd.Visibility == syntax.Private {
 				acc = cf.AccPrivate | cf.AccStatic | cf.AccFinal
 			}

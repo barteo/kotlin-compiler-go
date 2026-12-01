@@ -108,6 +108,9 @@ type Options struct {
 	// MultiPlatform is kotlinc's -Xmulti-platform: the sources may have
 	// expect and actual declarations, which are otherwise errors.
 	MultiPlatform bool
+	// IntrinsicConstEvaluation and NormalizeNaNValuesInConstContext turn
+	// on those Kotlin 2.5 language features: see check.Options.
+	IntrinsicConstEvaluation, NormalizeNaNValuesInConstContext bool
 	// Libraries, if set, keeps the class path and library for later
 	// compiles of the same configuration, and gives this compile those
 	// of an earlier one: see Libraries.
@@ -434,7 +437,8 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	}
 	checked, _ := check.CheckOptions(context.Background(), files, r.lib, opts.Jobs, nil, check.Options{Warnings: !opts.NoWarn,
 		JVMTarget: major, ExtraWarnings: opts.ExtraWarnings, ExperimentalWarnings: opts.ExperimentalWarnings,
-		ExplicitAPI: opts.ExplicitAPI, ExplicitReturnTypes: opts.ExplicitReturnTypes, NotMultiplatform: !opts.MultiPlatform})
+		ExplicitAPI: opts.ExplicitAPI, ExplicitReturnTypes: opts.ExplicitReturnTypes, NotMultiplatform: !opts.MultiPlatform,
+		IntrinsicConstEvaluation: opts.IntrinsicConstEvaluation, NormalizeNaNValuesInConstContext: opts.NormalizeNaNValuesInConstContext})
 	for _, e := range checked {
 		if e.IsWarning() {
 			*warnings = append(*warnings, e)
@@ -504,7 +508,8 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	w := newClassWriter(mkdir, major)
 	genOpts := codegen.Options{Stdlib: cp.HasKotlin(), Module: opts.ModuleName,
 		Spilling: cp.Has("kotlin/coroutines/jvm/internal/SpillingKt") && !opts.Debug, Compose: opts.Compose,
-		JVMDefaultCompat: opts.JVMDefaultCompat, JVMTarget: major, Cache: &codegen.Cache{}, Program: codegen.ProgramClasses(files), ClassFile: cp.Load}
+		JVMDefaultCompat: opts.JVMDefaultCompat, JVMTarget: major, Cache: &codegen.Cache{}, Program: codegen.ProgramClasses(files), ClassFile: cp.Load,
+		NormalizeNaNValuesInConstContext: opts.NormalizeNaNValuesInConstContext}
 	if opts.Compose {
 		genOpts.ShouldExecute = hasMethod(cp, "androidx/compose/runtime/Composer", "shouldExecute", "(ZI)Z")
 	}
@@ -975,7 +980,8 @@ func checkRecovered(files []*syntax.File, errLists, softLists [][]*syntax.Error,
 		syntaxLines[files[i].Path] = syntax.NewErrorLines(files[i], ps)
 	}
 	checked, _ := check.CheckOptions(context.Background(), files, lib, opts.Jobs, nil, check.Options{JVMTarget: major,
-		Warnings: true, Recovered: true, ExtraWarnings: opts.ExtraWarnings, ExperimentalWarnings: opts.ExperimentalWarnings})
+		Warnings: true, Recovered: true, ExtraWarnings: opts.ExtraWarnings, ExperimentalWarnings: opts.ExperimentalWarnings,
+		IntrinsicConstEvaluation: opts.IntrinsicConstEvaluation})
 	checkerLines := map[string]map[int]bool{}
 	for _, e := range checked {
 		if e.IsWarning() {

@@ -78,6 +78,8 @@ type Universe struct {
 	explicitAPI, explicitReturnTypes APIMode
 	// notMultiplatform is Options.NotMultiplatform.
 	notMultiplatform bool
+	// intrinsicConst is Options.IntrinsicConstEvaluation.
+	intrinsicConst bool
 	// ambiguous are Options.Ambiguous.
 	ambiguous map[any]bool
 	// noReflection is set if kotlin-reflect isn't on the class path,
@@ -191,6 +193,10 @@ type Checker struct {
 	// for the errors of a type parameter on the left of its dot.
 	dotRecv *syntax.Member
 	u       *Universe
+	// constTrims are the calls of trimMargin in constant expressions,
+	// which the evaluator reports with IntrinsicConstEvaluation (see
+	// constTrimMargins).
+	constTrims map[*syntax.Call]bool
 	// superCallNoPrimary are the classes without a primary constructor
 	// whose supertype is initialized (reported, and the call dropped):
 	// kotlinc's class still has a primary constructor without
@@ -1119,6 +1125,18 @@ type Options struct {
 	// as kotlinc's without -Xmulti-platform: the expect and actual
 	// modifiers are errors (NOT_A_MULTIPLATFORM_COMPILATION).
 	NotMultiplatform bool
+	// IntrinsicConstEvaluation is kotlinc's language feature of that
+	// name, on by default from Kotlin 2.5: constant expressions may call
+	// more functions of the standard library, those kotlinc's table of
+	// intrinsics has (constIntrinsics), as "a".uppercase(), 1.inc(),
+	// unsigned arithmetic, E.A.name and ::f.name. Without it, they may
+	// call those Kotlin 2.4's evaluator does.
+	IntrinsicConstEvaluation bool
+	// NormalizeNaNValuesInConstContext is kotlinc's language feature of
+	// that name, on by default from Kotlin 2.5: the code generator writes
+	// a NaN that a constant expression computes as the canonical NaN.
+	// The checker doesn't read it; see codegen.Options.
+	NormalizeNaNValuesInConstContext bool
 	// Probe, if it isn't nil, keeps what is in scope where the check
 	// reaches its identifier, for completion: see Probe.
 	Probe *Probe
@@ -1338,7 +1356,8 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 		aliasFile: map[*types.AliasSym]*Checker{}, noJVMDefault: lib.NoJVMDefault, jvmDefaultCompat: lib.JVMDefaultCompat, parcelize: lib.Parcelize, serialization: lib.Serialization,
 		compose: lib.Compose, serialInterfaces: map[*syntax.ClassDecl]bool{}, optIns: lib.OptIns, metro: lib.MetroPlan, partial: opts.Signatures,
 		extraWarnings: opts.ExtraWarnings, experimentalWarnings: opts.ExperimentalWarnings,
-		explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, jvmTarget: max(int(opts.JVMTarget), 52), noJVMTarget: opts.NoJVMTarget}
+		explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, jvmTarget: max(int(opts.JVMTarget), 52), noJVMTarget: opts.NoJVMTarget,
+		intrinsicConst: opts.IntrinsicConstEvaluation}
 	u.lookups, _ = rec.(LookupRecorder)
 	if o, ok := rec.(lookupOptOut); ok && !o.RecordsLookups() {
 		u.lookups = nil

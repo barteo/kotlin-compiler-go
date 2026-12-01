@@ -2,7 +2,11 @@ package check
 
 import (
 	"cmp"
+	"slices"
 	"strings"
+	"sync"
+	"unicode"
+	"unicode/utf16"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -16,10 +20,22 @@ import (
 // here: it only rejects what can't be constant, and accepts what it isn't
 // sure of.
 
+// constRules are the rules of constant expressions that language
+// features change. With intrinsic, kotlinc's IntrinsicConstEvaluation
+// (Options.IntrinsicConstEvaluation), constant expressions may call the
+// functions and read the properties of the standard library that
+// kotlinc's table of intrinsics has (constIntrinsics), and read the
+// names of enum entries and of callable references. Without it, they
+// may call those Kotlin 2.4's evaluator does (kotlin24Call).
+type constRules struct{ intrinsic bool }
+
+// rules returns the rules of the module's constant expressions.
+func (c *Checker) rules() constRules { return constRules{intrinsic: c.u.intrinsicConst} }
+
 // nonConst returns the part of x, checked, that isn't a compile-time
 // constant: x, or an element of an array, or nil if x may be constant.
 func (c *Checker) nonConst(x syntax.Expr) syntax.Expr {
-	return nonConst(x, 0)
+	return c.rules().nonConst(x, 0)
 }
 
 // constInit reports the initializer of const property d if it isn't a
@@ -48,7 +64,11 @@ func (c *Checker) constInit(d *syntax.PropDecl) {
 		}
 		return
 	}
-	bad := nonConst(d.Init, 0)
+	k := c.rules()
+	if k.intrinsic {
+		c.constTrimMargins(d.Init)
+	}
+	bad := k.nonConst(d.Init, 0)
 	if bad == nil {
 		var path []*types.VarSym
 		if c.constCycle(d.Sym, d.Init, map[*types.VarSym]bool{d.Sym: true}, 0, &path) {
@@ -68,27 +88,33 @@ func (c *Checker) constInit(d *syntax.PropDecl) {
 	}
 	switch {
 	case bad == nil:
-	case nonConstRef(bad):
+	case k.blankTrimMargin(bad):
+		// "".trimMargin(" "), which throws: as kotlinc's evaluator, with
+		// a warning too.
+		c.warnf(syntax.StartPos(bad), "TRIM_MARGIN_BLANK_PREFIX", "'trimMargin' call with a blank margin prefix throws an exception")
+		c.errorf(syntax.StartPos(d.Init), "CONST_VAL_WITH_NON_CONST_INITIALIZER", "const 'val' initializer should be a constant value")
+	case k.nonConstRef(bad):
 		c.errorf(bad.Pos(), "NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "only 'const val' can be used in constant expressions")
 	default:
-		c.errorf(d.Init.Pos(), "CONST_VAL_WITH_NON_CONST_INITIALIZER", "const 'val' initializer should be a constant value")
+		// At the initializer's start, as kotlinc: """...""".trimIndent()'s first line.
+		c.errorf(syntax.StartPos(d.Init), "CONST_VAL_WITH_NON_CONST_INITIALIZER", "const 'val' initializer should be a constant value")
 	}
 }
 
 // nonConstRef reports whether x, not a constant as nonConst found it,
 // reads a variable or property that isn't a const val, also in a string
 // template: "a$i". kotlinc reports those as NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION.
-func nonConstRef(x syntax.Expr) bool {
+func (k constRules) nonConstRef(x syntax.Expr) bool {
 	switch x := x.(type) {
 	case *syntax.Ident:
 		if x.Sym == nil && x.Member != nil {
-			return nonConstRef(x.Member) // a property of this
+			return k.nonConstRef(x.Member) // a property of this
 		}
-		return x.Sym != nil && couldBeConst(x.Sym)
+		return x.Sym != nil && k.couldBeConst(x.Sym)
 	case *syntax.Member:
-		return x.Prop != nil && couldBeConst(x.Prop)
+		return x.Prop != nil && k.couldBeConst(x.Prop)
 	case *syntax.Checked:
-		return nonConstRef(x.X)
+		return k.nonConstRef(x.X)
 	case *syntax.StringLit:
 		for _, p := range x.Parts {
 			if p.X == nil {
@@ -97,10 +123,10 @@ func nonConstRef(x syntax.Expr) bool {
 			if !constType(p.X.Type()) {
 				// But a val that can't be read there, as "$prop" before
 				// the instance exists, which has no type.
-				return p.X.Type().K == types.Invalid && nonConstRef(p.X)
+				return p.X.Type().K == types.Invalid && k.nonConstRef(p.X)
 			}
-			if r := nonConst(p.X, 1); r != nil {
-				return nonConstRef(r)
+			if r := k.nonConst(p.X, 1); r != nil {
+				return k.nonConstRef(r)
 			}
 		}
 	}
@@ -110,12 +136,12 @@ func nonConstRef(x syntax.Expr) bool {
 // couldBeConst reports whether v, not a const val, would be one with the
 // modifier: a val of a class or file, with no getter, initialized with a
 // constant. kotlinc tells the code to use a const val only then.
-func couldBeConst(v *types.VarSym) bool {
+func (k constRules) couldBeConst(v *types.VarSym) bool {
 	if constVar(v) || v.Mutable || v.Kind != types.Global && v.Kind != types.Prop || !constType(v.Type) {
 		return false
 	}
 	d, ok := v.Decl.(*syntax.PropDecl)
-	return ok && d.Init != nil && d.Getter == nil && d.DelegateOf == nil && !d.Mutable && nonConst(d.Init, 1) == nil
+	return ok && d.Init != nil && d.Getter == nil && d.DelegateOf == nil && !d.Mutable && k.nonConst(d.Init, 1) == nil
 }
 
 // constCycle reports whether the const vals that x reads, and those
@@ -232,10 +258,11 @@ func (c *Checker) kotlinConstField(r string) *types.VarSym {
 	return nil
 }
 
-func nonConst(x syntax.Expr, depth int) syntax.Expr {
+func (k constRules) nonConst(x syntax.Expr, depth int) syntax.Expr {
 	if x == nil || depth > 64 {
 		return nil
 	}
+	nonConst := k.nonConst
 	switch x := x.(type) {
 	case *syntax.IntLit, *syntax.DoubleLit, *syntax.FloatLit, *syntax.CharLit, *syntax.BoolLit, *syntax.NullLit:
 		return nil
@@ -272,15 +299,29 @@ func nonConst(x syntax.Expr, depth int) syntax.Expr {
 				return x
 			}
 		case x.Static != nil || x.Object != nil:
+		case x.Builtin == types.RefName:
+			// ::f.name, whose X is the name, or the reference if its
+			// receiver is evaluated: kotlinc 2.4 doesn't evaluate it.
+			if !k.intrinsic {
+				return x
+			}
+			if l, ok := x.X.(*syntax.Lambda); ok && (l.Ref == nil || !objectRef(l.Ref.BoundExpr)) {
+				return x // (i++)::toString.name
+			}
 		case x.Builtin != 0:
 			// "abc".length, 'a'.code
 			if x.Safe || !constType(x.X.Type()) || nonConst(x.X, depth+1) != nil {
 				return x
 			}
 		case x.Getter != nil:
+			if k.intrinsic && !x.Safe && x.Getter.Name == "name" && len(x.Getter.Params) == 0 && enumEntryName(x.X) != "" {
+				return nil // E.A.name, Enum's name()
+			}
 			return x // a Java getter
 		}
 		return nil
+	case *syntax.Index:
+		return k.nonConstIndex(x, depth)
 	case *syntax.Unary:
 		switch x.Op {
 		case syntax.INC, syntax.DEC:
@@ -312,18 +353,34 @@ func nonConst(x syntax.Expr, depth int) syntax.Expr {
 			}
 			return nil // "1" + 2u
 		}
-		if isUnsigned(xt) || isUnsigned(yt) || xt.K == types.Null || yt.K == types.Null || xt.K == types.Nothing || yt.K == types.Nothing {
-			return x // 1u + 2u, which kotlinc doesn't evaluate
+		if xt.K == types.Null || yt.K == types.Null || xt.K == types.Nothing || yt.K == types.Nothing {
+			return x
 		}
 		if x.Call != nil && x.Call.Sym != nil && x.Call.Sym.Decl != nil {
 			return x // an operator function of the program's
+		}
+		if isUnsigned(xt) || isUnsigned(yt) {
+			if !k.intrinsic {
+				return x // 1u + 2u, which kotlinc 2.4 doesn't evaluate
+			}
+			switch x.Op {
+			case syntax.EQ, syntax.NE:
+			default:
+				if key, ok := binaryKey(x); !ok || !constIntrinsics[key] {
+					return x
+				}
+				if (x.Op == syntax.SLASH || x.Op == syntax.PERCENT) && unsignedZero(x.Y, 0) {
+					return x // 1u / 0u, which throws
+				}
+			}
+			return nil
 		}
 		if (x.Op == syntax.SLASH || x.Op == syntax.PERCENT) && integralConst(xt) && integralConst(yt) && zeroDivisor(x.Y) {
 			return x // 1 / 0, which kotlinc can't evaluate
 		}
 		return nil
 	case *syntax.Call:
-		return nonConstCall(x, depth)
+		return k.nonConstCall(x, depth)
 	case *syntax.ClassLit:
 		if x.Bound || x.Class.IsParam() {
 			return x // v::class, T::class
@@ -339,19 +396,20 @@ func nonConst(x syntax.Expr, depth int) syntax.Expr {
 	case *syntax.Checked:
 		return nonConst(x.X, depth+1)
 	case *syntax.If, *syntax.When, *syntax.Lambda, *syntax.ObjectExpr, *syntax.This, *syntax.Try,
-		*syntax.PropRef, *syntax.Index, *syntax.Is, *syntax.As, *syntax.NotNull:
+		*syntax.PropRef, *syntax.Is, *syntax.As, *syntax.NotNull:
 		return x
 	}
 	return nil
 }
 
 // nonConstCall is nonConst of a call: an array of constants, an
-// annotation, or a call of the standard library on a constant primitive
-// or string, such as 1.toLong() or "a".trimIndent(), may be constant.
-func nonConstCall(x *syntax.Call, depth int) syntax.Expr {
+// annotation, or a call of the standard library that kotlinc evaluates
+// (constCall) on constants, such as 1.toLong(), or with
+// IntrinsicConstEvaluation "a".uppercase().
+func (k constRules) nonConstCall(x *syntax.Call, depth int) syntax.Expr {
 	args := func() syntax.Expr {
 		for _, a := range x.Args {
-			if r := nonConst(a, depth+1); r != nil {
+			if r := k.nonConst(a, depth+1); r != nil {
 				return r
 			}
 		}
@@ -368,42 +426,399 @@ func nonConstCall(x *syntax.Call, depth int) syntax.Expr {
 		}
 		return args() // an annotation, A(1)
 	}
-	m, ok := x.Fun.(*syntax.Member)
-	if !ok || m.Static != nil || m.Safe {
-		if x.Builtin != 0 {
-			return args()
-		}
-		return x // f(), a function's result
+	m, member := x.Fun.(*syntax.Member)
+	if member && (m.Static != nil || m.Safe || !constType(m.X.Type())) {
+		return x // B::class.toString()
 	}
-	if !constType(m.X.Type()) || x.Sym != nil && x.Sym.Decl != nil {
-		return x // B::class.toString(), or a function of the program
+	if !k.constCall(x) {
+		return x // f(), a function's result, or one kotlinc doesn't evaluate: 1.inc() before 2.5
 	}
-	if isUnsigned(m.X.Type()) {
-		return x // 1u.toInt(), which kotlinc doesn't evaluate
-	}
-	if m.Written {
-		switch m.Name {
-		case "inc", "dec":
-			return x // 1.inc(), which kotlinc doesn't evaluate
-		case "div", "rem":
-			if len(x.Args) == 1 && integralConst(m.X.Type()) && integralConst(x.Args[0].Type()) && zeroDivisor(x.Args[0]) {
-				return x // 0.div(0)
+	if member {
+		if r := k.nonConst(m.X, depth+1); r != nil {
+			if k.intrinsic {
+				return r // as kotlinc 2.5 reports it: ui and ui
 			}
+			return x
 		}
-	}
-	if r := nonConst(m.X, depth+1); r != nil {
-		return x
 	}
 	if r := args(); r != nil {
 		return r
 	}
-	if x.Sym != nil && x.Sym.Name == "trimMargin" && len(x.Args) == 1 {
-		// kotlinc can't evaluate it with a blank prefix.
-		if s, ok := constString(x.Args[0], depth+1); ok && strings.TrimSpace(s) == "" {
-			return x
+	for _, a := range x.Args {
+		if t := a.Type(); !constType(t) || t.N || t.K == types.Null || t.K == types.Nothing {
+			return x // "a".plus(null)
+		}
+	}
+	name := ""
+	if x.Sym != nil {
+		name = x.Sym.Name
+	} else if member {
+		name = m.Name
+	}
+	switch name {
+	case "div", "rem", "floorDiv", "mod":
+		if member && len(x.Args) == 1 {
+			if at := x.Args[0].Type(); integralConst(m.X.Type()) && integralConst(at) && zeroDivisor(x.Args[0]) || isUnsigned(at) && unsignedZero(x.Args[0], 0) {
+				return x // 0.div(0)
+			}
+		}
+	case "trimMargin":
+		if k.blankTrimMargin(x) {
+			return x // which throws
+		}
+	case "get":
+		if member && len(x.Args) == 1 && outOfBounds(m.X, x.Args[0]) {
+			return x // "abc".get(3), which throws
+		}
+	case "Char":
+		if len(x.Args) == 1 {
+			if v, ok := arithValue(uncheck(x.Args[0])); ok && (v < 0 || v > 0xffff) {
+				return x // Char(-1), which throws
+			}
 		}
 	}
 	return nil
+}
+
+// nonConstIndex is nonConst of an index: a String's char at a constant
+// index, which kotlinc evaluates as String.get.
+func (k constRules) nonConstIndex(x *syntax.Index, depth int) syntax.Expr {
+	if x.Call != nil && x.Call.Sym != nil && x.Call.Sym.Decl != nil {
+		return x // an operator function of the program
+	}
+	if t := x.X.Type(); t.K != types.String || t.N || len(x.Args) != 1 || x.Args[0].Type().K != types.Int {
+		return x
+	}
+	if r := k.nonConst(x.X, depth+1); r != nil {
+		if k.intrinsic {
+			return r
+		}
+		return x
+	}
+	if r := k.nonConst(x.Args[0], depth+1); r != nil {
+		return r
+	}
+	if outOfBounds(x.X, x.Args[0]) {
+		return x // "abc"[3], which throws
+	}
+	return nil
+}
+
+// outOfBounds reports whether index i of string s, both constants, is
+// known to be out of its bounds.
+func outOfBounds(s, i syntax.Expr) bool {
+	str, ok1 := constString(uncheck(s), 0)
+	v, ok2 := arithValue(uncheck(i))
+	if !ok2 {
+		if lit, ok := uncheck(i).(*syntax.IntLit); ok {
+			v, ok2 = lit.Val, true
+		}
+	}
+	return ok1 && ok2 && (v < 0 || v >= int64(len(utf16.Encode([]rune(str)))))
+}
+
+// blankTrimMargin reports whether x is a call of the standard library's
+// trimMargin with a blank constant prefix, which throws. Kotlin 2.4
+// doesn't evaluate trimMargin at all.
+func (k constRules) blankTrimMargin(x syntax.Expr) bool {
+	call, ok := x.(*syntax.Call)
+	if !ok || !k.intrinsic || call.Sym == nil || call.Sym.Name != "trimMargin" || call.Sym.Decl != nil || len(call.Args) != 1 {
+		return false
+	}
+	s, ok := constString(uncheck(call.Args[0]), 0)
+	return ok && strings.TrimFunc(s, kotlinWhitespace) == ""
+}
+
+// constTrimMargins marks the calls of trimMargin in x, a constant
+// expression, which kotlinc evaluates with IntrinsicConstEvaluation: a
+// blank prefix is reported as the evaluation fails (blankTrimMargin),
+// not by trimMarginWarning.
+func (c *Checker) constTrimMargins(x syntax.Expr) {
+	syntax.Inspect(x, func(n any) bool {
+		switch n := n.(type) {
+		case *syntax.Lambda, *syntax.ObjectExpr:
+			return false
+		case *syntax.Call:
+			if n.Sym != nil && n.Sym.Name == "trimMargin" {
+				if c.constTrims == nil {
+					c.constTrims = map[*syntax.Call]bool{}
+				}
+				c.constTrims[n] = true
+			}
+		}
+		return true
+	})
+}
+
+// kotlinWhitespace reports whether r is whitespace to Kotlin on the JVM,
+// as isWhitespace: to Character.isWhitespace or isSpaceChar.
+func kotlinWhitespace(r rune) bool {
+	return unicode.In(r, unicode.Zs, unicode.Zl, unicode.Zp) || '\t' <= r && r <= '\r' || 0x1c <= r && r <= 0x1f
+}
+
+// unsignedZero reports whether x, an unsigned divisor, is the literal 0u
+// or a const val of it.
+func unsignedZero(x syntax.Expr, depth int) bool {
+	if depth > 64 {
+		return false
+	}
+	var sym *types.VarSym
+	switch x := uncheck(x).(type) {
+	case *syntax.IntLit:
+		return x.Unsigned && x.Val == 0
+	case *syntax.Ident:
+		sym = x.Sym
+	case *syntax.Member:
+		sym = cmp.Or(x.Prop, x.Field)
+	}
+	if sym == nil || !sym.Const {
+		return false
+	}
+	if v, ok := sym.Constant.(int64); ok {
+		return v == 0
+	}
+	pd, ok := sym.Decl.(*syntax.PropDecl)
+	return ok && pd.Init != nil && unsignedZero(pd.Init, depth+1)
+}
+
+// constCall reports whether x is a call of the standard library that
+// kotlinc's evaluator computes: with IntrinsicConstEvaluation, one of
+// its table of intrinsics; without, as Kotlin 2.4, an operator, bitwise,
+// comparison or conversion function, floorDiv, mod, or toString of the
+// kotlin package on a receiver that isn't unsigned, or String.get.
+func (k constRules) constCall(x *syntax.Call) bool {
+	if x.Sym != nil && x.Sym.Decl != nil {
+		return false // a function of the program
+	}
+	id, a, b, ok := constCallee(x)
+	if !ok {
+		return false
+	}
+	key := intrinsicKey(id, a, b)
+	if k.intrinsic {
+		return constIntrinsics[key]
+	}
+	pkg, name := id[:strings.LastIndexByte(id, '/')], id[strings.LastIndexByte(id, '/')+1:]
+	if dot := strings.IndexByte(name, '.'); dot >= 0 {
+		name = name[dot+1:]
+	}
+	if pkg != "kotlin" || strings.HasPrefix(a, "U") || !kotlin24Calls[name] && !(name == "get" && a == "STRING") {
+		return false
+	}
+	// And one its tables can compute, whatever the package: Byte.inv()
+	// is kotlin.experimental.inv's.
+	return evaluableOps()[name+key[strings.IndexByte(key, '('):]]
+}
+
+// kotlin24Calls are the names of the functions of the kotlin package
+// that Kotlin 2.4's evaluator computes in constant expressions, without
+// IntrinsicConstEvaluation (FirExpressionEvaluator's
+// isCompileTimeBuiltinCall).
+var kotlin24Calls = map[string]bool{
+	"times": true, "plus": true, "minus": true, "div": true, "rem": true,
+	"unaryPlus": true, "unaryMinus": true, "not": true, "inv": true,
+	"and": true, "or": true, "xor": true, "shl": true, "shr": true, "ushr": true,
+	"compareTo": true, "floorDiv": true, "mod": true, "code": true, "toString": true,
+	"toDouble": true, "toFloat": true, "toLong": true, "toInt": true, "toShort": true, "toByte": true, "toChar": true,
+}
+
+// evaluableOps returns the operations kotlinc's evaluator can compute,
+// the keys of constIntrinsics without their packages and classes:
+// "plus(INT, LONG)".
+var evaluableOps = sync.OnceValue(func() map[string]bool {
+	m := make(map[string]bool, len(constIntrinsics))
+	for key := range constIntrinsics {
+		open := strings.IndexByte(key, '(')
+		id := key[:open]
+		id = id[strings.LastIndexAny(id, "/.")+1:]
+		m[id+key[open:]] = true
+	}
+	return m
+})
+
+// intrinsicKey returns the key of constIntrinsics of the function or
+// property id, with the compile-time types a of its receiver and b of
+// its first parameter, either of which may be "".
+func intrinsicKey(id, a, b string) string {
+	switch {
+	case a != "" && b != "":
+		return id + "(" + a + ", " + b + ")"
+	case a != "":
+		return id + "(" + a + ")"
+	}
+	return id + "(" + b + ")"
+}
+
+// constCallee returns the callable id of the function x calls, as
+// kotlinc's evaluator names it, "kotlin/Int.plus" or "kotlin/text/trim",
+// and the compile-time types of its receiver and its first parameter
+// (compileTimeType), if it is one of the standard library that kotlinc
+// may evaluate: a member of a constant type, or a function of a kotlin
+// package on one, or Char(code).
+func constCallee(x *syntax.Call) (id, a, b string, ok bool) {
+	if len(x.Args) > 1 {
+		return "", "", "", false
+	}
+	if len(x.Args) == 1 {
+		pt := x.Args[0].Type()
+		if x.Sym != nil && len(x.Sym.Params) > 0 && !x.Sym.Params[0].Type.IsParam() { // not Boolean.compareTo(T)
+			pt = x.Sym.Params[0].Type // Any, of String.plus and equals
+		} else if x.Builtin == types.StrPlus {
+			pt = types.AnyType.Nullable()
+		}
+		if b = compileTimeType(pt); b == "" {
+			return "", "", "", false
+		}
+	}
+	m, member := x.Fun.(*syntax.Member)
+	if !member {
+		// Char(65), the only function without a receiver kotlinc
+		// evaluates.
+		if f := x.Sym; f != nil && f.Name == "Char" && f.Owner == nil && x.Builtin == types.ToChar && b == "INT" {
+			return "kotlin/Char", "", b, true
+		}
+		return "", "", "", false
+	}
+	rt := m.X.Type()
+	cls := constClass(rt)
+	if cls == "" {
+		return "", "", "", false
+	}
+	a = compileTimeType(rt)
+	name := m.Name
+	switch f := x.Sym; {
+	case f == nil:
+		switch x.Builtin {
+		case types.StrUppercase, types.StrLowercase:
+			return "kotlin/text/" + name, a, b, true
+		case types.CharMethod, types.StrSubstring, types.StrIsEmpty, types.StrToCharArray, types.ThenToString, types.NotBuiltin:
+			return "", "", "", false
+		}
+		return "kotlin/" + cls + "." + name, a, b, true
+	case f.Ext:
+		pkg := f.Pkg
+		if pkg == "" {
+			if i := strings.LastIndexByte(f.Facade, '/'); i >= 0 {
+				pkg = f.Facade[:i]
+			}
+		} else {
+			pkg = strings.ReplaceAll(pkg, ".", "/")
+		}
+		if pkg != "kotlin" && !strings.HasPrefix(pkg, "kotlin/") {
+			return "", "", "", false
+		}
+		r := compileTimeType(f.Recv)
+		if r == "" && f.Facade == "kotlin/CompareToKt" {
+			// Comparable<T>.compareTo, which kc resolves a Boolean's
+			// compareTo to, which kotlinc resolves to its member.
+			return "kotlin/" + cls + "." + f.Name, a, b, true
+		}
+		if r != "" {
+			a = r
+		}
+		return pkg + "/" + f.Name, a, b, true
+	case f.Owner != nil:
+		switch o := f.Owner.Name; {
+		case o == "kotlin/"+cls, o == "java/lang/String", o == "java/lang/Object", o == "java/lang/Comparable":
+			return "kotlin/" + cls + "." + f.Name, a, b, true
+		}
+	}
+	return "", "", "", false
+}
+
+// binaryKey returns the key of constIntrinsics of the function that
+// operator x calls: kotlin/UInt.plus(UINT, UINT) for 1u + 2u.
+func binaryKey(x *syntax.Binary) (string, bool) {
+	if x.Call == nil || x.Call.Sym == nil || len(x.Call.Sym.Params) != 1 {
+		return "", false
+	}
+	f := x.Call.Sym
+	cls, a, b := constClass(x.X.Type()), compileTimeType(x.X.Type()), compileTimeType(f.Params[0].Type)
+	if cls == "" || b == "" {
+		return "", false
+	}
+	return intrinsicKey("kotlin/"+cls+"."+f.Name, a, b), true
+}
+
+// constClass returns the name of the class of constant type t in the
+// kotlin package, "Int" or "UInt", or "" if t isn't one or may be null.
+func constClass(t types.Type) string {
+	if t.N {
+		return ""
+	}
+	switch t.K {
+	case types.Bool:
+		return "Boolean"
+	case types.Int:
+		return "Int"
+	case types.Long:
+		return "Long"
+	case types.Double:
+		return "Double"
+	case types.Char:
+		return "Char"
+	case types.Float:
+		return "Float"
+	case types.Byte:
+		return "Byte"
+	case types.Short:
+		return "Short"
+	case types.String:
+		return "String"
+	}
+	if isUnsigned(t) {
+		return strings.TrimPrefix(t.C.Name, "kotlin/")
+	}
+	return ""
+}
+
+// compileTimeType returns kotlinc's CompileTimeType of t, as its table
+// of intrinsics keys them: "INT", "UINT", "STRING", or "ANY" for Any,
+// or "" for other types.
+func compileTimeType(t types.Type) string {
+	if t.K == types.Any {
+		return "ANY"
+	}
+	t.N = false
+	if c := constClass(t); c != "" {
+		return strings.ToUpper(c)
+	}
+	return ""
+}
+
+// objectRef reports whether x names an object, which a reference's name
+// reads, O::f.name, as kotlinc evaluates it: the object's initializer
+// runs.
+func objectRef(x syntax.Expr) bool {
+	switch x := uncheck(x).(type) {
+	case *syntax.Ident:
+		return x.Object != nil && x.Sym == nil
+	case *syntax.Member:
+		return x.Object != nil
+	}
+	return false
+}
+
+// enumEntryName returns the name of the enum entry x reads, E.A or A
+// imported, maybe under another name, or "" if x isn't one.
+func enumEntryName(x syntax.Expr) string {
+	var v *types.VarSym
+	switch x := uncheck(x).(type) {
+	case *syntax.Ident:
+		if x.Sym == nil && x.Member != nil {
+			return enumEntryName(x.Member)
+		}
+		v = x.Sym
+	case *syntax.Member:
+		v = cmp.Or(x.Field, x.Prop)
+	}
+	if v == nil || v.Kind != types.Static || v.Owner == nil || v.Owner.Entries == nil && !isEnumEntry(v.Owner, v.Name) {
+		return ""
+	}
+	if !slices.Contains(v.Owner.Entries, v.Name) {
+		return ""
+	}
+	return v.Name
 }
 
 // constString returns the value of a String literal without templates,

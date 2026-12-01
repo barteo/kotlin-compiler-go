@@ -466,6 +466,10 @@ type Class struct {
 	// Line is the line of the class's declaration, which methods the
 	// compiler generates for it, without lines of their own, get.
 	Line int
+	// CanonicalNaN writes the Float and Double NaNs of annotation
+	// arguments as Float.NaN's and Double.NaN's bits, as kotlinc does
+	// with the language feature NormalizeNaNValuesInConstContext.
+	CanonicalNaN bool
 	// Signature is the class's generic signature, its Signature
 	// attribute, if it has one.
 	Signature string

@@ -539,7 +539,7 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 					if xt := x.Type(); xt.K == types.Class && xt.C.Array && c.subtype(xt, t) && mismatch && !others {
 						// v = a, of an array a: it isn't constant.
 						c.errs = c.errs[:n]
-						name, msg := nonConstArgError(x)
+						name, msg := c.rules().nonConstArgError(x)
 						c.errorf(x.Pos(), name, "%s", msg)
 					} else {
 						c.errorf(x.Pos(), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: a single value is passed, but %s was expected", t)
@@ -816,7 +816,9 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 	// reported here, with an error too, as kotlinc does.
 	syntax.Inspect(x, func(n any) bool {
 		c.divisionWarning(n)
-		if call, ok := n.(*syntax.Call); ok {
+		if call, ok := n.(*syntax.Call); ok && !c.u.intrinsicConst {
+			// With IntrinsicConstEvaluation, as kotlinc evaluates the
+			// argument (blankTrimMargin).
 			c.trimMarginWarning(call)
 		}
 		return true
@@ -833,8 +835,11 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 	}
 	if !inner {
 		if bad := c.nonConst(x); bad != nil {
-			name, msg := nonConstArgError(bad)
-			c.errorf(bad.Pos(), name, "%s", msg)
+			if c.rules().blankTrimMargin(bad) {
+				c.warnf(syntax.StartPos(bad), "TRIM_MARGIN_BLANK_PREFIX", "'trimMargin' call with a blank margin prefix throws an exception")
+			}
+			name, msg := c.rules().nonConstArgError(bad)
+			c.errorf(syntax.StartPos(bad), name, "%s", msg) // at its first line, as kotlinc
 		} else if lit, ok := x.(*syntax.ClassLit); ok && vt.K == types.Invalid {
 			// A::class of a typealias of an unresolved class, whose
 			// error is the alias's: kotlinc has no class to write.
@@ -859,14 +864,14 @@ const nonConstArgMsg = "annotation argument must be a compile-time constant"
 // kotlinc names it by what bad is: a class literal of a type parameter or
 // of an expression, another KClass or enum value, or a val that isn't
 // const.
-func nonConstArgError(bad syntax.Expr) (string, string) {
+func (k constRules) nonConstArgError(bad syntax.Expr) (string, string) {
 	if lit, ok := bad.(*syntax.ClassLit); ok {
 		if !lit.Bound || lit.X != nil && lit.X.Type().IsParam() {
 			return "ANNOTATION_ARGUMENT_KCLASS_LITERAL_OF_TYPE_PARAMETER_ERROR", "type parameter in class literal is deprecated in an annotation argument"
 		}
 		return "ANNOTATION_ARGUMENT_MUST_BE_KCLASS_LITERAL", "an annotation argument must be a class literal (T::class)"
 	}
-	if nonConstRef(bad) {
+	if k.nonConstRef(bad) {
 		return "NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "only 'const val' can be used in constant expressions"
 	}
 	switch t := bad.Type(); {
