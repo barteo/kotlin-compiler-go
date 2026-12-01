@@ -1,0 +1,38 @@
+File: vmharness
+Build ID: 6dd8936d6327d0c217ba202e03d42daa43a89710
+Type: cpu
+Time: 2026-12-01 18:10:01 UTC
+Duration: 627.10ms, Total samples = 720ms (114.81%)
+Showing nodes accounting for 690ms, 95.83% of 720ms total
+Showing top 30 nodes out of 120
+      flat  flat%   sum%        cum   cum%
+     310ms 43.06% 43.06%      600ms 83.33%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).run
+      40ms  5.56% 48.61%       50ms  6.94%  runtime.scanObject
+      30ms  4.17% 52.78%       30ms  4.17%  github.com/barteo/kotlin-compiler-go/internal/vm.isWideReturn (inline)
+      20ms  2.78% 55.56%       20ms  2.78%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Class).implements
+      20ms  2.78% 58.33%       20ms  2.78%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).alloc (inline)
+      20ms  2.78% 61.11%      600ms 83.33%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).invoke
+      20ms  2.78% 63.89%       20ms  2.78%  runtime.memclrNoHeapPointers
+      10ms  1.39% 65.28%       10ms  1.39%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Object).ArrayLength (inline)
+      10ms  1.39% 66.67%      600ms 83.33%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).Invoke
+      10ms  1.39% 68.06%       10ms  1.39%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).mapPut
+      10ms  1.39% 69.44%       10ms  1.39%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).pop (inline)
+      10ms  1.39% 70.83%       20ms  2.78%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).push (inline)
+      10ms  1.39% 72.22%       10ms  1.39%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).resolveMethod
+      10ms  1.39% 73.61%       30ms  4.17%  github.com/barteo/kotlin-compiler-go/internal/vm.init.15.func45
+      10ms  1.39% 75.00%       10ms  1.39%  internal/runtime/gc/scan.scanSpanPackedAVX512
+      10ms  1.39% 76.39%       10ms  1.39%  internal/runtime/maps.NewMap
+      10ms  1.39% 77.78%       10ms  1.39%  internal/runtime/maps.ctrlGroup.matchH2 (inline)
+      10ms  1.39% 79.17%       10ms  1.39%  internal/runtime/maps.memHashAES
+      10ms  1.39% 80.56%       10ms  1.39%  runtime.(*moduledata).textAddr
+      10ms  1.39% 81.94%       10ms  1.39%  runtime.arenaIndex (inline)
+      10ms  1.39% 83.33%       10ms  1.39%  runtime.efaceeq
+      10ms  1.39% 84.72%       10ms  1.39%  runtime.extractHeapBitsSmall
+      10ms  1.39% 86.11%       10ms  1.39%  runtime.madvise
+      10ms  1.39% 87.50%       40ms  5.56%  runtime.mallocgc
+      10ms  1.39% 88.89%       10ms  1.39%  runtime.memequal
+      10ms  1.39% 90.28%       10ms  1.39%  runtime.memmove
+      10ms  1.39% 91.67%       10ms  1.39%  runtime.nanotime
+      10ms  1.39% 93.06%       10ms  1.39%  runtime.procyieldAsm
+      10ms  1.39% 94.44%       10ms  1.39%  runtime.publicationBarrier
+      10ms  1.39% 95.83%       40ms  5.56%  runtime.scanSpan

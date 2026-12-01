@@ -1,0 +1,38 @@
+File: vmharness
+Build ID: 6dd8936d6327d0c217ba202e03d42daa43a89710
+Type: cpu
+Time: 2026-12-01 18:09:42 UTC
+Duration: 1.41s, Total samples = 1.51s (107.28%)
+Showing nodes accounting for 1.31s, 86.75% of 1.51s total
+Showing top 30 nodes out of 160
+      flat  flat%   sum%        cum   cum%
+     0.76s 50.33% 50.33%      1.35s 89.40%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).run
+     0.10s  6.62% 56.95%      1.35s 89.40%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).invoke
+     0.04s  2.65% 59.60%      0.04s  2.65%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).resolveField
+     0.04s  2.65% 62.25%      0.04s  2.65%  runtime.memclrNoHeapPointers
+     0.04s  2.65% 64.90%      0.06s  3.97%  runtime.tryDeferToSpanScan
+     0.03s  1.99% 66.89%      0.03s  1.99%  runtime.typedslicecopy
+     0.02s  1.32% 68.21%      0.03s  1.99%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).resolveMethod
+     0.02s  1.32% 69.54%      0.04s  2.65%  runtime.bulkBarrierPreWrite
+     0.02s  1.32% 70.86%      0.04s  2.65%  runtime.findRunnable
+     0.02s  1.32% 72.19%      0.02s  1.32%  runtime.memmove
+     0.02s  1.32% 73.51%      0.02s  1.32%  runtime.scanObject
+     0.02s  1.32% 74.83%      0.02s  1.32%  sync/atomic.StorePointer
+     0.01s  0.66% 75.50%      0.01s  0.66%  github.com/barteo/kotlin-compiler-go/internal/classfile.(*reader).u2 (inline)
+     0.01s  0.66% 76.16%      0.01s  0.66%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Class).SubclassOf
+     0.01s  0.66% 76.82%      0.01s  0.66%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).pop (inline)
+     0.01s  0.66% 77.48%      0.08s  5.30%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).release (inline)
+     0.01s  0.66% 78.15%      0.01s  0.66%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).resolveClass
+     0.01s  0.66% 78.81%      0.01s  0.66%  github.com/barteo/kotlin-compiler-go/internal/vm.chars (inline)
+     0.01s  0.66% 79.47%      0.01s  0.66%  github.com/barteo/kotlin-compiler-go/internal/vm.equalChars (inline)
+     0.01s  0.66% 80.13%      0.01s  0.66%  github.com/barteo/kotlin-compiler-go/internal/vm.init.22.func30
+     0.01s  0.66% 80.79%      0.01s  0.66%  github.com/barteo/kotlin-compiler-go/internal/vm.init.22.func93
+     0.01s  0.66% 81.46%      0.01s  0.66%  github.com/barteo/kotlin-compiler-go/internal/vm.init.6.func62
+     0.01s  0.66% 82.12%      0.01s  0.66%  internal/abi.(*Type).IsDirectIface (inline)
+     0.01s  0.66% 82.78%      0.01s  0.66%  internal/abi.(*Type).Pointers (inline)
+     0.01s  0.66% 83.44%      0.01s  0.66%  internal/runtime/maps.(*Map).growToSmall
+     0.01s  0.66% 84.11%      0.01s  0.66%  internal/runtime/maps.NewEmptyMap
+     0.01s  0.66% 84.77%      0.01s  0.66%  internal/runtime/maps.memHashAES
+     0.01s  0.66% 85.43%      0.01s  0.66%  internal/sync.(*Mutex).Unlock (inline)
+     0.01s  0.66% 86.09%      0.04s  2.65%  internal/sync.(*entry[go.shape.interface {},go.shape.interface {}]).lookup (inline)
+     0.01s  0.66% 86.75%      0.01s  0.66%  memeqbody

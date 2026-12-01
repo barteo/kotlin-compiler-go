@@ -1,0 +1,4 @@
+program	source_lines	krt_ms	compile_ms	classes	class_ms	decoded	decode_ms	bytecodes	calls	native_calls	mbc_per_s	kc_cold_ms	kc_warm_ms	kc_run_wall_ms	kc_run_cpu_ms	kc_run_maxrss_mb	alloc_mb	gc_cycles	gc_cpu_pct	peak_heap_mb	xint_cold_ms	xint_warm_ms	jit_cold_ms	jit_warm_ms	java_wall_ms	java_cpu_ms	java_maxrss_mb
+interp	773	104.6	47.0	167	11.5	293	4.7	229582864	34791684	12549050	66	3156.4	3038.1	3587.4	4133.6	86.1	3324.8	154	9.7	48.3	2187.5	2071.0	460.2	142.1	544.4	1295.4	183.4
+jsoup	51	119.7	33.0	253	12.4	682	9.4	98952182	11411497	3934080	78	1269.8	1167.4	1438.5	1638.4	88.6	469.5	17	6.1	65.6	1532.5	1396.4	287.4	29.9	315.8	922.8	74.4
+json	60	112.0	30.7	230	22.2	342	4.0	62548006	8177513	3233781	81	639.4	561.8	823.6	1002.5	106.6	372.5	11	8.1	90.5	936.8	823.3	182.0	31.2	258.1	626.1	82.9

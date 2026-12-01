@@ -1,0 +1,54 @@
+interp bench=interp n=6 ops=468944 ns=3224180044 result=checksum_63994
+interp bench=interp n=6 ops=468944 ns=3038131142 result=checksum_63994
+interp bench=interp n=6 ops=468944 ns=3209663006 result=checksum_63994
+interp bench=interp n=6 ops=468944 ns=3424208547 result=checksum_63994
+interp bench=interp n=6 ops=468944 ns=3201661602 result=checksum_63994
+interp file=Ast.kt krt_ms=129.8 compile_ms=51.5 vmnew_ms=0.15 run_ms=16098.9 total_ms=16284.1 alloc_mb=3324.9 alloc_objs=69594536 gc_cycles=154 gc_cpu_pct=10.2 peak_heap_mb=48.3 peak_go_mem_mb=76.7 maxrss_mb=85.8 cpu_ms=18705.4
+interp bench=interp n=6 ops=468944 ns=3156401919 result=checksum_63994
+interp bench=interp n=6 ops=468944 ns=3362145615 result=checksum_63994
+interp bench=interp n=6 ops=468944 ns=3263692908 result=checksum_63994
+interp bench=interp n=6 ops=468944 ns=3218009746 result=checksum_63994
+interp bench=interp n=6 ops=468944 ns=3412839207 result=checksum_63994
+interp file=Ast.kt krt_ms=104.6 compile_ms=54.0 vmnew_ms=0.19 run_ms=16414.1 total_ms=16576.2 alloc_mb=3325.0 alloc_objs=69595430 gc_cycles=155 gc_cpu_pct=10.0 peak_heap_mb=49.2 peak_go_mem_mb=76.7 maxrss_mb=85.9 cpu_ms=18864.0
+interp bench=interp n=6 ops=468944 ns=3310200712 result=checksum_63994
+interp bench=interp n=6 ops=468944 ns=3348505968 result=checksum_63994
+interp bench=interp n=6 ops=468944 ns=3614193957 result=checksum_63994
+interp bench=interp n=6 ops=468944 ns=3196738876 result=checksum_63994
+interp bench=interp n=6 ops=468944 ns=3321952964 result=checksum_63994
+interp file=Ast.kt krt_ms=124.1 compile_ms=47.0 vmnew_ms=0.20 run_ms=16792.7 total_ms=16967.6 alloc_mb=3324.8 alloc_objs=69593578 gc_cycles=154 gc_cpu_pct=9.7 peak_heap_mb=48.6 peak_go_mem_mb=76.9 maxrss_mb=86.2 cpu_ms=19199.8
+jsoup bench=jsoup n=2000 ops=2000 ns=1269779995 result=1150835
+jsoup bench=jsoup n=2000 ops=2000 ns=1167385706 result=1150835
+jsoup bench=jsoup n=2000 ops=2000 ns=1253005946 result=1150835
+jsoup bench=jsoup n=2000 ops=2000 ns=1217160915 result=1150835
+jsoup bench=jsoup n=2000 ops=2000 ns=1224429793 result=1150835
+jsoup file=jsoup.kt krt_ms=140.2 compile_ms=35.0 vmnew_ms=0.17 run_ms=6138.7 total_ms=6316.8 alloc_mb=469.6 alloc_objs=12661386 gc_cycles=18 gc_cpu_pct=6.6 peak_heap_mb=66.2 peak_go_mem_mb=93.2 maxrss_mb=98.0 cpu_ms=6919.3
+jsoup bench=jsoup n=2000 ops=2000 ns=1396545464 result=1150835
+jsoup bench=jsoup n=2000 ops=2000 ns=1206687537 result=1150835
+jsoup bench=jsoup n=2000 ops=2000 ns=1174841777 result=1150835
+jsoup bench=jsoup n=2000 ops=2000 ns=1198504662 result=1150835
+jsoup bench=jsoup n=2000 ops=2000 ns=1173366808 result=1150835
+jsoup file=jsoup.kt krt_ms=126.6 compile_ms=33.0 vmnew_ms=0.23 run_ms=6160.6 total_ms=6323.8 alloc_mb=469.5 alloc_objs=12660396 gc_cycles=18 gc_cpu_pct=6.8 peak_heap_mb=65.6 peak_go_mem_mb=85.1 maxrss_mb=95.4 cpu_ms=6955.2
+jsoup bench=jsoup n=2000 ops=2000 ns=1484392972 result=1150835
+jsoup bench=jsoup n=2000 ops=2000 ns=1188466334 result=1150835
+jsoup bench=jsoup n=2000 ops=2000 ns=1221501956 result=1150835
+jsoup bench=jsoup n=2000 ops=2000 ns=1253163376 result=1150835
+jsoup bench=jsoup n=2000 ops=2000 ns=1319107290 result=1150835
+jsoup file=jsoup.kt krt_ms=119.7 compile_ms=34.8 vmnew_ms=0.15 run_ms=6474.6 total_ms=6632.6 alloc_mb=469.6 alloc_objs=12659623 gc_cycles=17 gc_cpu_pct=6.1 peak_heap_mb=65.6 peak_go_mem_mb=93.0 maxrss_mb=100.9 cpu_ms=7093.9
+json bench=json n=5000 ops=5000 ns=662255733 result=25735377
+json bench=json n=5000 ops=5000 ns=654395363 result=25735377
+json bench=json n=5000 ops=5000 ns=659981188 result=25735377
+json bench=json n=5000 ops=5000 ns=656593509 result=25735377
+json bench=json n=5000 ops=5000 ns=590640679 result=25735377
+json file=json.kt krt_ms=112.0 compile_ms=37.6 vmnew_ms=0.21 run_ms=3241.8 total_ms=3394.6 alloc_mb=372.5 alloc_objs=6645879 gc_cycles=11 gc_cpu_pct=8.5 peak_heap_mb=90.5 peak_go_mem_mb=113.5 maxrss_mb=123.7 cpu_ms=3797.4
+json bench=json n=5000 ops=5000 ns=654498044 result=25735377
+json bench=json n=5000 ops=5000 ns=669942837 result=25735377
+json bench=json n=5000 ops=5000 ns=591794644 result=25735377
+json bench=json n=5000 ops=5000 ns=672697063 result=25735377
+json bench=json n=5000 ops=5000 ns=561785730 result=25735377
+json file=json.kt krt_ms=118.7 compile_ms=30.9 vmnew_ms=0.14 run_ms=3162.2 total_ms=3314.8 alloc_mb=372.7 alloc_objs=6645444 gc_cycles=11 gc_cpu_pct=8.1 peak_heap_mb=91.2 peak_go_mem_mb=113.2 maxrss_mb=120.2 cpu_ms=3742.0
+json bench=json n=5000 ops=5000 ns=639358276 result=25735377
+json bench=json n=5000 ops=5000 ns=631229311 result=25735377
+json bench=json n=5000 ops=5000 ns=587579946 result=25735377
+json bench=json n=5000 ops=5000 ns=683433716 result=25735377
+json bench=json n=5000 ops=5000 ns=608379587 result=25735377
+json file=json.kt krt_ms=130.5 compile_ms=30.7 vmnew_ms=0.17 run_ms=3160.9 total_ms=3325.0 alloc_mb=372.5 alloc_objs=6643815 gc_cycles=11 gc_cpu_pct=8.7 peak_heap_mb=91.8 peak_go_mem_mb=113.2 maxrss_mb=119.7 cpu_ms=3763.3

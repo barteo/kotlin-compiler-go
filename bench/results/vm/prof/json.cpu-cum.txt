@@ -1,0 +1,48 @@
+File: vmharness
+Build ID: 6dd8936d6327d0c217ba202e03d42daa43a89710
+Type: cpu
+Time: 2026-12-01 18:10:01 UTC
+Duration: 627.10ms, Total samples = 720ms (114.81%)
+Showing nodes accounting for 490ms, 68.06% of 720ms total
+Showing top 40 nodes out of 120
+      flat  flat%   sum%        cum   cum%
+      10ms  1.39%  1.39%      600ms 83.33%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).Invoke
+      20ms  2.78%  4.17%      600ms 83.33%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).invoke
+     310ms 43.06% 47.22%      600ms 83.33%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).run
+         0     0% 47.22%      540ms 75.00%  main.main
+         0     0% 47.22%      540ms 75.00%  runtime.main
+         0     0% 47.22%      530ms 73.61%  github.com/barteo/kotlin-compiler-go/internal/vm.(*VM).RunMain
+         0     0% 47.22%      200ms 27.78%  github.com/barteo/kotlin-compiler-go/internal/vm.init.22.func94.func1
+         0     0% 47.22%      190ms 26.39%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).InvokeVirtual
+         0     0% 47.22%      190ms 26.39%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).toStringObj
+         0     0% 47.22%      190ms 26.39%  github.com/barteo/kotlin-compiler-go/internal/vm.init.22.func95
+         0     0% 47.22%      120ms 16.67%  runtime.systemstack
+         0     0% 47.22%      100ms 13.89%  runtime.gcBgMarkWorker
+         0     0% 47.22%      100ms 13.89%  runtime.gcBgMarkWorker.func2
+         0     0% 47.22%      100ms 13.89%  runtime.gcDrain
+         0     0% 47.22%       70ms  9.72%  runtime.gcDrainMarkWorkerIdle (inline)
+      40ms  5.56% 52.78%       50ms  6.94%  runtime.scanObject
+      10ms  1.39% 54.17%       40ms  5.56%  runtime.mallocgc
+      10ms  1.39% 55.56%       40ms  5.56%  runtime.scanSpan
+      10ms  1.39% 56.94%       30ms  4.17%  github.com/barteo/kotlin-compiler-go/internal/vm.init.15.func45
+      30ms  4.17% 61.11%       30ms  4.17%  github.com/barteo/kotlin-compiler-go/internal/vm.isWideReturn (inline)
+         0     0% 61.11%       30ms  4.17%  runtime.gcDrainMarkWorkerDedicated (inline)
+         0     0% 61.11%       20ms  2.78%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Class).SubclassOf
+         0     0% 61.11%       20ms  2.78%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Class).findVirtual
+      20ms  2.78% 63.89%       20ms  2.78%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Class).implements
+         0     0% 63.89%       20ms  2.78%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Method).prepare
+         0     0% 63.89%       20ms  2.78%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Method).prepare.func1
+      20ms  2.78% 66.67%       20ms  2.78%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).alloc (inline)
+         0     0% 66.67%       20ms  2.78%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).entryObj
+         0     0% 66.67%       20ms  2.78%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).initClass
+      10ms  1.39% 68.06%       20ms  2.78%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).push (inline)
+         0     0% 68.06%       20ms  2.78%  github.com/barteo/kotlin-compiler-go/internal/vm.(*VM).alloc (inline)
+         0     0% 68.06%       20ms  2.78%  github.com/barteo/kotlin-compiler-go/internal/vm.(*VM).newGo (inline)
+         0     0% 68.06%       20ms  2.78%  internal/sync.(*HashTrieMap[go.shape.interface {},go.shape.interface {}]).Load
+         0     0% 68.06%       20ms  2.78%  runtime.(*mcache).nextFree
+         0     0% 68.06%       20ms  2.78%  runtime.(*mcache).refill
+         0     0% 68.06%       20ms  2.78%  runtime.(*mcentral).cacheSpan
+         0     0% 68.06%       20ms  2.78%  runtime.(*mcentral).grow
+         0     0% 68.06%       20ms  2.78%  runtime.(*mspan).initHeapBits
+         0     0% 68.06%       20ms  2.78%  runtime.makeslice
+         0     0% 68.06%       20ms  2.78%  runtime.mallocgcSmallScanNoHeaderSC5

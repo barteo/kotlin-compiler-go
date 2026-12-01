@@ -55,6 +55,18 @@ processes for kc and the best of 10 in-process repetitions for the JIT.
   megamorphic calls (string concatenation, a `sync.Map` lookup and an
   allocation on every miss, about 40% of `virtual`); and boxing through
   native calls.
+- **Larger programs run at 66–81 M bytecodes/s** (section 5). These are
+  a 770-line, five-file Kotlin interpreter of a scripting language, and
+  the jsoup and kotlinx-serialization-json libraries from their jars.
+  - Their rate is lower than the microbenchmarks' because real code makes
+    one call every 7–9 bytecodes.
+  - On both libraries kc beats `java -Xint`: 0.84× its time on jsoup and
+    0.68× on JSON. It takes 1.5× as long on the interpreter.
+  - It is 18–39× slower than the JIT.
+  - End to end, `kc run` takes 0.8–3.6 s, against 0.26–0.54 s for `java`
+    on precompiled classes: 3–7× longer.
+  - Compiling 770 lines takes 47 ms. Loading 170–250 classes takes
+    12–22 ms, and decoding 300–700 methods takes 4–9 ms.
 
 ## 1. Startup and phases
 
@@ -249,17 +261,132 @@ the allocation profiles, of `nbody`, `lambdas`, `sieve`, `virtual` and
    64 B object and its field array takes about 20%, and the write barrier
    about 2%.
 
-## 5. End to end
+## 5. Larger programs
+
+These programs are larger than the microbenchmarks: whole applications,
+and real third-party bytecode from jars. `bench/vm/run-large.sh` runs
+them; raw numbers are in `bench/results/vm/large.tsv` and
+`raw-large-*.txt`.
+
+| program | what | size |
+|---|---|---|
+| `interp` | `bench/vm/programs/interp`: a tree-walking interpreter of a small dynamic language. It has a lexer, a recursive-descent parser, a sealed-class AST, an evaluator with closures, and lists, maps and string natives. It returns from functions by throwing an exception. It runs a script of recursion, quicksort, a sieve, closures, word counts, a matrix product, map-based "objects" and string joins (scale 6). | 773 lines in 5 files |
+| `jsoup` | `bench/vm/programs/libs/jsoup.kt`: jsoup 1.15.3, pure Java. It parses a generated 2,000-row HTML table (342 KB, with entities and unclosed tags), runs 5 CSS selectors, and extracts text and absolute URLs. | 51 lines, plus a jar of 266 classes |
+| `json` | `bench/vm/programs/libs/json.kt`: kotlinx-serialization-json 1.6.2, Kotlin. It parses a generated document of 5,000 records (662 KB) into a `JsonElement` tree, walks it, builds a summary with the builder DSL, and prints both trees back to text. | 60 lines, plus jars of 393 classes |
+
+All three give the same checksum on kc and on the JVM. "Cold" is the
+first repetition of the work in a process, which includes loading
+classes and decoding code. "Warm" is the best of the next 4 repetitions
+for kc, the second repetition for `-Xint`, and the best of the next 9 for
+the JIT.
+
+### Time
+
+| | interp | jsoup | json |
+|---|---:|---:|---:|
+| krt class build | 105 ms | 120 ms | 112 ms |
+| compile (`driver.CompileMem`) | 47 ms | 33 ms | 31 ms |
+| classes loaded (time) | 167 (11.5 ms) | 253 (12.4 ms) | 230 (22.2 ms) |
+| methods decoded (time) | 293 (4.7 ms) | 682 (9.4 ms) | 342 (4.0 ms) |
+| bytecodes executed, cold rep | 230 M | 99 M | 63 M |
+| calls (of which native) | 34.8 M (12.5 M) | 11.4 M (3.9 M) | 8.2 M (3.2 M) |
+| bytecodes per call | 6.6 | 8.7 | 7.6 |
+| **kc M bytecodes/s** | **66** | **78** | **81** |
+| kc cold | 3156 ms | 1270 ms | 639 ms |
+| kc warm | 3038 ms | 1167 ms | 562 ms |
+| `java -Xint` cold / warm | 2188 / 2071 ms | 1533 / 1396 ms | 937 / 823 ms |
+| JIT cold / warm | 460 / 142 ms | 287 / 29.9 ms | 182 / 31.2 ms |
+| **kc ÷ `-Xint`, warm** | **1.47** | **0.84** | **0.68** |
+| **kc ÷ JIT, warm** | **21** | **39** | **18** |
+| `kc run` end to end, one rep: wall / CPU | 3587 / 4134 ms | 1439 / 1638 ms | 824 / 1003 ms |
+| `java` end to end, one rep, precompiled: wall / CPU | 544 / 1295 ms | 316 / 923 ms | 258 / 626 ms |
+
+- **Real code is call-dense.** These programs make a call every 7–9
+  bytecodes, against 14–45 in the loop benchmarks. That puts them at
+  66–81 M bytecodes/s, below `fib` (197) or `virtual` (130). Many calls
+  are getters, small helpers, `Intrinsics` checks and natives:
+  `String.charAt`, `StringBuilder.append` and `HashMap.get`.
+- **kc beats HotSpot's interpreter on both libraries.** jsoup's
+  tokenizer runs through `String`, `StringBuilder`, `ArrayList` and
+  `HashMap`, and kotlinx-serialization's lexer and printer through
+  `String` and `StringBuilder`. Those are Go natives in kc and
+  interpreted Java on `-Xint`. On `interp`, whose own Kotlin code does
+  most of the work, kc takes 1.5× as long as `-Xint`.
+- **Warm-up is cheap for kc and expensive for the JVM.** kc's first
+  repetition costs only 70–120 ms more than later ones: class loading,
+  decoding, first-time resolution and class initialization. The JIT's
+  first repetition is 3–10× slower than its steady state. Even so, the
+  JIT's cold repetition is 3.5–7× faster than kc's.
+- **Fixed costs before `main`, about 150–170 ms:** the krt build, and a
+  compile that grows with the program but is small (47 ms for 770
+  lines). In a 1-second run this is 10–15% of the time.
+
+### Memory
+
+| | interp | jsoup | json |
+|---|---:|---:|---:|
+| `kc run` peak RSS | 86 MB | 89 MB | 107 MB |
+| `java` peak RSS (default heap) | 183 MB | 74 MB | 83 MB |
+| Go heap allocated per repetition | 665 MB | 94 MB | 75 MB |
+| GC cycles per repetition | 31 | 3–4 | 2 |
+| GC share of CPU | 9.7% | 6.1% | 8.1% |
+| peak live Go heap | 48 MB | 66 MB | 91 MB |
+
+`interp` allocates heavily, about 665 MB per run. The sources are
+`Env` hash maps per call and per block, `ArrayList`s for arguments,
+boxed `Double`s, exceptions for `return`, and quadratic string
+concatenation in the script. Even so, GC costs under 10% of the CPU.
+
+### Profiles
+
+The profiles are in `bench/results/vm/prof/{interp,jsoup,json}.*`.
+
+- **`jsoup`** looks like the microbenchmarks:
+  - `Thread.run` 50% flat and `invoke` 7%;
+  - frame clearing and argument copying (`release`, `typedslicecopy`,
+    `bulkBarrierPreWrite`) about 8%;
+  - virtual-call misses (`findVirtual`, `sync.Map`, `concatstrings`)
+    about 5%;
+  - `resolveField` and `resolveMethod` 4%;
+  - class initialization and code decoding (`prepare`) 2%.
+- **`interp`**:
+  - **17% is `java.util.Objects.equals`**, which kc's Kotlin `==` on
+    `Any?` reaches. Its native calls `Thread.equals`, which for anything
+    but a String calls `InvokeVirtual(a, "equals", …)`. That path
+    concatenates the method key, looks it up in `findVirtual`'s
+    `sync.Map`, and allocates in `Thread.Invoke`'s `paramTypes`, on every
+    call. Of the 0.56 s spent there, about 0.34 s is this overhead rather
+    than `Double.equals` itself. `hashCode` and `toString` from natives
+    take the same path.
+  - `instanceof` and `checkcast` (`SubclassOf`, `implements`,
+    `IsInterface`) take about 5%, from `when` over the sealed `Expr` and
+    `Stmt` hierarchies.
+  - The `return` exceptions (`fillInStackTrace`) take 2%.
+- **`json`**: 26% is under `toStringObj`. That is `StringBuilder.append`
+  and `String.valueOf` natives calling `toString()` through
+  `InvokeVirtual`, mostly for the real work of `JsonObject.toString`,
+  and partly for the same lookup overhead (`findVirtual` 3%).
+
+### Gaps found
+
+- jsoup's `Document.outerHtml()`, `Element.html()` and any other HTML
+  serialization fail with `NoSuchMethodError` for
+  `java.nio.charset.Charset.newEncoder()`. krt has no `CharsetEncoder`.
+  The benchmark skips serialization because of this.
+
+## 6. End to end
 
 | what | time |
 |---|---|
 | `go test ./internal/driver -run TestInterp`: 655 programs compiled against krt and run in the VM, with and without the stdlib (others are skipped) | 10.8 s wall, 39.9 s CPU on 4 cores (about 16 ms of wall time per program) |
 | `bench/conformance -vm` over the box tests | not run: it needs a JetBrains/kotlin checkout for `compiler/testData/codegen/box` |
 
-## 6. Most promising optimizations, ranked
+## 7. Most promising optimizations, ranked
 
 Ranked by expected gain for typical `kc run` use, against the effort
-involved.
+involved. The larger programs (section 5) change the order of items 2
+and 3: real code makes a call every 7–9 bytecodes, so the cost of a call
+matters more than the cost of a simple bytecode.
 
 1. **Prebuild krt's class files.** Generate them at `go generate` time
    and embed them, for example as a zip or a gob, or build each class
@@ -268,18 +395,7 @@ involved.
    ms, which meets the 50 ms target. Every `kc run` and `kc -runtime`
    compile saves about 90 ms of wall time and CPU. *Effort:* small to
    medium.
-2. **A megamorphic-safe inline cache.**
-   - Precompute each `Method`'s `name+desc` key once.
-   - Give each class a vtable (for virtual calls) or an itable (for
-     interface calls) indexed by a method slot resolved once per call
-     site, or failing that, use a 2–4 entry polymorphic cache that
-     doesn't allocate on a miss.
-
-   *Expected:* `virtual` 1.5–1.7×, `iface` about 1.3×. Kotlin code with
-   polymorphic `toString`, `equals`, `hashCode`, `compareTo` or visitors
-   also gains, and 100+ MB of garbage per 5 M calls goes away. *Effort:*
-   small for the key and the cache, medium for vtables.
-3. **Inline trivial accessors and make calls cheaper.**
+2. **Inline trivial accessors and make calls cheaper.**
    - At decode time, recognize getters and setters (`aload_0; getfield;
      xreturn` and `aload_0; xload_1; putfield; return`) and run them in
      place, at the call site, without a frame.
@@ -291,13 +407,37 @@ involved.
      callee's locals, as on HotSpot.
 
    *Expected:* `nbody` about 2×. `fib` and other call-heavy code
-   1.3–1.5×. *Effort:* medium.
+   1.3–1.5×. The larger programs, which make a call every 7–9
+   bytecodes, likely 1.2–1.4×. *Effort:* medium.
+3. **A megamorphic-safe inline cache, and fast virtual calls from
+   natives.**
+   - Precompute each `Method`'s `name+desc` key once.
+   - Give each class a vtable (for virtual calls) or an itable (for
+     interface calls) indexed by a method slot resolved once per call
+     site, or failing that, use a 2–4 entry polymorphic cache that
+     doesn't allocate on a miss.
+
+   - Give `Thread.equals`, `hashCode` and `toStringObj`, which natives
+     use to call `equals`, `hashCode` and `toString` (`Objects.equals`,
+     `HashMap`, `StringBuilder.append(Object)`), a per-class cache of the
+     selected `*Method`. Call it without `InvokeVirtual`'s key
+     concatenation, `sync.Map` lookup and `paramTypes` allocation.
+
+   *Expected:* `virtual` 1.5–1.7×, `iface` about 1.3×, `interp` about
+   1.15×: 0.34 s of overhead under `Objects.equals` alone. Kotlin code
+   with polymorphic `toString`, `equals`, `hashCode`, `compareTo` or
+   visitors also gains, and 100+ MB of garbage per 5 M calls goes away.
+   *Effort:* small for the key, the caches and the native fast path;
+   medium for vtables.
 4. **Quicken resolved instructions.** After its first execution,
    rewrite `GETFIELD`, `PUTFIELD`, `INVOKE*`, `NEW` and `LDC` into
    "quick" forms that carry the field slot and width, or the target
    `*Method`, in the `instr`. This skips the `s.res` atomic load, the
    pointer chase and the descriptor check. *Expected:* 5–15% on field-
-   and call-heavy code. *Effort:* small to medium.
+   and call-heavy code. *Effort:* small to medium. Also cache
+   `instanceof` and `checkcast` results per (class, target) pair, for
+   example in the `resolved` entry: they are about 5% of `interp`, from
+   `when` over sealed hierarchies.
 5. **A cheaper dispatch loop.**
    - Store `fr.pc` only before calls and on paths that can throw, rather
      than on every instruction (about 6% of `loop`).
@@ -340,6 +480,6 @@ involved.
    *Expected:* 1.2–1.5× across the board. *Effort:* large; it touches
    every opcode and native.
 
-Items 1, 2, 4, 6 and the array class cache in 7 are each a day or less
+Items 1, 3, 4, 6 and the array class cache in 7 are each a day or less
 of work. Together they would likely bring hello world to about 40 ms and
 most benchmarks within 2–3× of `java -Xint`.
