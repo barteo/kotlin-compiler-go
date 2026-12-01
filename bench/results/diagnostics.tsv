@@ -57,7 +57,7 @@ foreignAnnotationsTests/java8Tests/jspecify/default.kt	rejects invalid	on an exp
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/AnnotatedBoundsOfWildcard.kt	skip	LANGUAGE	
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/BoundByAnotherNotNullParameter.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/Captured.kt	skip	LANGUAGE	
-foreignAnnotationsTests/java8Tests/jspecify/strictMode/CovariantReturn.kt	accepts invalid	NULL_FOR_NONNULL_TYPE	p/K.kt:5: NULL_FOR_NONNULL_TYPE
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/CovariantReturn.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/Defaults.kt	skip	LANGUAGE	
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/DerivedAsNullableOrNotNull.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/FakeOverride.kt	accepts valid		
@@ -72,28 +72,28 @@ foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullMarkedVsTypeNullUnmar
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullMarkedWithStarType.kt	rejects valid	cannot infer type for type parameter '_'. Specify it explicitly.	a.kt:2: cannot infer type for type parameter 'V'. Specify it explicitly.
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarked.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedAndNullMarkedConflictA.kt	accepts valid		
-foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedAndNullMarkedConflictB.kt	rejects valid	return type of '_' is not a subtype of the return type of the overridden member '_' defined in '_'	kotlin.kt:7: return type of 'unannotatedProduce' is not a subtype of the return type of the overridden member 'unannotatedProduce' defined in 'ConflictinglyAnnotatedType'
-foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedJavaRawTypeInNonNullContext.kt	accepts invalid	NULL_FOR_NONNULL_TYPE	kotlin.kt:3: NULL_FOR_NONNULL_TYPE
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedAndNullMarkedConflictB.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedJavaRawTypeInNonNullContext.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedJavaRawTypeInNullableContext.kt	rejects invalid	on an expected line	
-foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedJavaWildcardsInNonNullContext.kt	accepts invalid	NULL_FOR_NONNULL_TYPE	kotlin.kt:3: NULL_FOR_NONNULL_TYPE
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedJavaWildcardsInNonNullContext.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedJavaWildcardsInNullableContext.kt	rejects invalid	on an expected line	
-foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedTypeArgumentInNonNullContext.kt	accepts invalid	NULL_FOR_NONNULL_TYPE	kotlin.kt:3: NULL_FOR_NONNULL_TYPE
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedTypeArgumentInNonNullContext.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedTypeArgumentInNullableContext.kt	rejects invalid	on an expected line	
-foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedTypeParameterInNonNullContext.kt	accepts invalid	NULL_FOR_NONNULL_TYPE	kotlin.kt:3: NULL_FOR_NONNULL_TYPE
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedTypeParameterInNonNullContext.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedTypeParameterInNullableContext.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedTypeVariableInNonNullContext.kt	accepts valid		
-foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedTypeVariableInNullableContext.kt	accepts invalid	ARGUMENT_TYPE_MISMATCH	kotlin.kt:5: ARGUMENT_TYPE_MISMATCH
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedTypeVariableInNullableContext.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedVsPackageNullMarked.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedVsTypeNullMarked.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullableProjectionOfWildcardWithNonNullBoundsInOutPosition.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullnessUnspecifiedTypeParameter.kt	rejects invalid	on an expected line	
-foreignAnnotationsTests/java8Tests/jspecify/strictMode/SelfType.kt	accepts invalid	NULL_FOR_NONNULL_TYPE	main.kt:3: NULL_FOR_NONNULL_TYPE
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/SelfType.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/Simple.kt	skip	LANGUAGE	
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/TypeArgumentsFromParameterBounds.kt	skip	LANGUAGE	
-foreignAnnotationsTests/java8Tests/jspecify/strictMode/TypeParameterBounds.kt	accepts invalid	UPPER_BOUND_VIOLATED; NULL_FOR_NONNULL_TYPE	main.kt:1: UPPER_BOUND_VIOLATED
-foreignAnnotationsTests/java8Tests/jspecify/strictMode/TypeParameterUseSite.kt	rejects invalid	elsewhere	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/TypeParameterBounds.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/TypeParameterUseSite.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/UnannotatedWildcard.kt	skip	LANGUAGE	
-foreignAnnotationsTests/java8Tests/jspecify/strictMode/WildcardWithNullableUpperBoundInOutPosition.kt	accepts invalid	ARGUMENT_TYPE_MISMATCH	kotlin.kt:6: ARGUMENT_TYPE_MISMATCH
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/WildcardWithNullableUpperBoundInOutPosition.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/WildcardWithSameTypeButDifferentNullabilitiesAsBounds.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/WildcardsWithDefault.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/annotatedWhenSubject.kt	rejects invalid	on an expected line	
@@ -105,9 +105,9 @@ foreignAnnotationsTests/java8Tests/jspecify/strictMode/kt48261.kt	skip	JSR305_GL
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/kt86319.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/notNullTypeAgainstNullableWildcard.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/nullUnmarkedOverrides.kt	skip	JSPECIFY_STATE: warn	
-foreignAnnotationsTests/java8Tests/jspecify/strictMode/nullableArray.kt	accepts invalid	RETURN_TYPE_MISMATCH	test.kt:3: RETURN_TYPE_MISMATCH
-foreignAnnotationsTests/java8Tests/jspecify/strictMode/overrideWithConflictingArgumentType.kt	accepts invalid	NULL_FOR_NONNULL_TYPE	main.kt:4: NULL_FOR_NONNULL_TYPE
-foreignAnnotationsTests/java8Tests/jspecify/strictMode/overrideWithConflictingTopLevelType.kt	rejects valid	'_' overrides nothing	main.kt:2: 'equals' overrides nothing
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/nullableArray.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/overrideWithConflictingArgumentType.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/overrideWithConflictingTopLevelType.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/unstableEnhancedNullability.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/warnMode/AnnotatedBoundsOfWildcard.kt	skip	JSPECIFY_STATE: warn	
 foreignAnnotationsTests/java8Tests/jspecify/warnMode/Captured.kt	skip	LANGUAGE	
@@ -159,17 +159,17 @@ foreignAnnotationsTests/java8Tests/jspecify/warnMode/nullUnmarkedOverrides.kt	re
 foreignAnnotationsTests/java8Tests/jspecify/warnMode/nullableArray.kt	skip	JSPECIFY_STATE: warn	
 foreignAnnotationsTests/java8Tests/jspecify/warnMode/wrongNullabilityForOverridesCommon.kt	skip	LANGUAGE	
 foreignAnnotationsTests/java8Tests/jspecify/warnMode/wrongNullabilityForOverridesPlatform.kt	skip	LANGUAGE	
-foreignAnnotationsTests/java8Tests/jspecifyOld/default.kt	accepts invalid	UPPER_BOUND_VIOLATED; NULL_FOR_NONNULL_TYPE	main.kt:1: UPPER_BOUND_VIOLATED
+foreignAnnotationsTests/java8Tests/jspecifyOld/default.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/AnnotatedBoundsOfWildcard.kt	skip	LANGUAGE	
 foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/Captured.kt	skip	LANGUAGE	
 foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/Defaults.kt	skip	LANGUAGE	
 foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/IgnoreAnnotations.kt	skip	LANGUAGE	
 foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/NonPlatformTypeParameter.kt	skip	LANGUAGE	
-foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/NullnessUnspecifiedTypeParameter.kt	accepts invalid	UPPER_BOUND_VIOLATED; NULL_FOR_NONNULL_TYPE	main.kt:1: UPPER_BOUND_VIOLATED
-foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/SelfType.kt	accepts invalid	NULL_FOR_NONNULL_TYPE	main.kt:3: NULL_FOR_NONNULL_TYPE
+foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/NullnessUnspecifiedTypeParameter.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/SelfType.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/Simple.kt	skip	LANGUAGE	
 foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/TypeArgumentsFromParameterBounds.kt	skip	LANGUAGE	
-foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/TypeParameterBounds.kt	accepts invalid	UPPER_BOUND_VIOLATED; NULL_FOR_NONNULL_TYPE	main.kt:1: UPPER_BOUND_VIOLATED
+foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/TypeParameterBounds.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/UnannotatedWildcard.kt	skip	LANGUAGE	
 foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/WildcardsWithDefault.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/kt47396.kt	skip	LANGUAGE	
@@ -204,18 +204,18 @@ foreignAnnotationsTests/java8Tests/misc/annotatedPrimitiveArray_before.kt	skip	L
 foreignAnnotationsTests/java8Tests/misc/annotatedTypeArguments.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/misc/classTypeParameterBound.kt	skip	LANGUAGE	
 foreignAnnotationsTests/java8Tests/misc/enhancedRecursiveStarProjection.kt	accepts valid		
-foreignAnnotationsTests/java8Tests/misc/errorsBasedOnEnhancedBasedType.kt	accepts invalid	ARGUMENT_TYPE_MISMATCH	main.kt:4: ARGUMENT_TYPE_MISMATCH
+foreignAnnotationsTests/java8Tests/misc/errorsBasedOnEnhancedBasedType.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/misc/kt48261.kt	skip	LANGUAGE	
 foreignAnnotationsTests/java8Tests/misc/methodWithTypeParameter.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/misc/mutabilityAndNullabilityForWarning.kt	skip	NULLABILITY_ANNOTATIONS	
 foreignAnnotationsTests/java8Tests/misc/mutableForWarning.kt	skip	NULLABILITY_ANNOTATIONS	
-foreignAnnotationsTests/java8Tests/misc/notNullVarargsOverrides.kt	accepts invalid	NOTHING_TO_OVERRIDE; ARGUMENT_TYPE_MISMATCH	main.kt:3: NOTHING_TO_OVERRIDE
-foreignAnnotationsTests/java8Tests/misc/nullableVarargsOverrides.kt	accepts invalid	NOTHING_TO_OVERRIDE	main.kt:9: NOTHING_TO_OVERRIDE
+foreignAnnotationsTests/java8Tests/misc/notNullVarargsOverrides.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/misc/nullableVarargsOverrides.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/misc/returnType.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/misc/returnTypeDifferentConstructor.kt	accepts valid		
-foreignAnnotationsTests/java8Tests/misc/returnTypeOverrideInKotlin.kt	accepts invalid	RETURN_TYPE_MISMATCH_ON_OVERRIDE	a.kt:19: RETURN_TYPE_MISMATCH_ON_OVERRIDE
+foreignAnnotationsTests/java8Tests/misc/returnTypeOverrideInKotlin.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/misc/simple.kt	accepts valid		
-foreignAnnotationsTests/java8Tests/misc/useTypeParameterAnnotationToEnhanceItsUsages.kt	accepts invalid	ARGUMENT_TYPE_MISMATCH	main.kt:2: ARGUMENT_TYPE_MISMATCH
+foreignAnnotationsTests/java8Tests/misc/useTypeParameterAnnotationToEnhanceItsUsages.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/misc/valueParameter.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/overrideOfMethodWithParametricNullness.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/typeUseOnObject.kt	accepts valid		
@@ -314,7 +314,7 @@ foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/overrideConfli
 foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/specialCollision.kt	skip	JSR305_GLOBAL_REPORT: ignore	
 foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/stateRefinement.kt	skip	JSR305_GLOBAL_REPORT: ignore	
 foreignAnnotationsTests/tests/kt47833.kt	accepts valid		
-foreignAnnotationsTests/tests/kt47920.kt	accepts invalid	UPPER_BOUND_VIOLATED	main.kt:2: UPPER_BOUND_VIOLATED
+foreignAnnotationsTests/tests/kt47920.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/tests/kt48316_multiModuleAnnotationDefault.kt	accepts valid		
 foreignAnnotationsTests/tests/kt50734.kt	accepts valid		
 foreignAnnotationsTests/tests/lombokSimple.kt	rejects invalid	on an expected line	

@@ -562,7 +562,9 @@ func (s *system) sub(a, b types.Type) {
 				tv.flexNull = true
 			}
 			a = a.NonNull() // a <: V? gives a!! <: V
-		case b.D && types.MayBeNull(a):
+		case b.D && types.MayBeNull(a) && !(a.K == types.TypeVar && !a.N && s.byVar[a.Param()] != nil):
+			// Not another variable, which the constraint bounds (below):
+			// X <: T & Any of kk(KB("")) for fun <T> kk(KB<T & Any>).
 			s.ok = false
 			return
 		case pa.P:

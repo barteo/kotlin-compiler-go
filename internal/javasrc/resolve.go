@@ -559,13 +559,22 @@ func (r *resolver) boundInterface(t *Type) bool {
 }
 
 // boundAnnotations returns the descriptors of the nullability annotations
-// on the bounds of type parameters tps, by type parameter, as a class
+// on the bounds of type parameters tps, and on them, by type parameter, as a class
 // file's type annotations give them (classfile.Info.BoundAnnotations),
 // or nil if there are none.
 func (r *resolver) boundAnnotations(tps []*TypeParam) [][]string {
 	var out [][]string
 	for i, tp := range tps {
-		for _, b := range tp.Bounds {
+		// The type parameter's own annotations, <@NotNull T>, are as its
+		// bound's (javac's TargetTypeParam), but jSpecify's, which are
+		// misplaced there and K2 ignores (see classfile's).
+		var own []*Annotation
+		for _, a := range tp.Annotations {
+			if !r.jspecify(a, "Nullable") && !r.jspecify(a, "NonNull") && !r.jspecify(a, "NullnessUnspecified") {
+				own = append(own, a)
+			}
+		}
+		for _, b := range append([]*Type{{Annotations: own}}, tp.Bounds...) {
 			if ds := r.nullability(b.Annotations); len(ds) > 0 {
 				for len(out) <= i {
 					out = append(out, nil)
@@ -714,6 +723,13 @@ func (s *Set) Info(name string) (*classfile.Info, error) {
 	}
 	info.BoundAnnotations = r.boundAnnotations(c.TypeParams)
 	r.classAnnotations(info, c.Annotations)
+	info.NullMarked = r.ownNullMarked(c.Annotations)
+	if c.Kind == KindClass && len(c.Extends) > 0 {
+		info.TypeNulls = r.typeNulls(info.TypeNulls, classfile.TargetSupertype, 65535, c.Extends[0], nil)
+	}
+	for i, t := range supers {
+		info.TypeNulls = r.typeNulls(info.TypeNulls, classfile.TargetSupertype, i, t, nil)
+	}
 
 	for _, a := range c.Annotations {
 		switch a.Name {
@@ -795,8 +811,8 @@ func (s *Set) Info(name string) (*classfile.Info, error) {
 		if iface {
 			access |= classfile.AccPublic | classfile.AccStatic | classfile.AccFinal
 		}
-		fieldMarked := r.nullMarked(nil)
-		m := classfile.Member{Access: access, Name: f.Name, Desc: r.desc(f.Type), Annotations: r.withOthers(r.markNonNull(fieldMarked, f.Type, r.nullability(f.Annotations)), f.Annotations), When: r.nonnullWhen(f.Annotations), Deprecated: r.deprecation(f.Annotations, f.DocDeprecated)}
+		m := classfile.Member{Access: access, Name: f.Name, Desc: r.desc(f.Type), Annotations: r.withOthers(r.nullability(f.Annotations), f.Annotations), When: r.nonnullWhen(f.Annotations), Deprecated: r.deprecation(f.Annotations, f.DocDeprecated),
+			TypeNulls: r.typeNulls(nil, classfile.TargetField, 0, f.Type, nil)}
 		if r.generic(f.Type) {
 			m.Sig = r.sig(f.Type)
 		}
@@ -857,10 +873,8 @@ func (s *Set) Info(name string) (*classfile.Info, error) {
 		desc, sig := mr.methodDesc(m.TypeParams, outer, params, ret, m.Throws)
 		declared[m.Name+desc] = true
 		mm := classfile.Member{Access: access, Name: m.Name, Desc: desc, Sig: sig, Annotations: mr.methodAnnotations(m.Annotations), When: mr.nonnullWhen(m.Annotations), Deprecated: mr.deprecation(m.Annotations, m.DocDeprecated)}
-		marked := mr.nullMarked(m.Annotations)
-		if marked && m.Ret != nil && len(mr.nullability(m.Annotations)) == 0 {
-			mm.Annotations = append(mm.Annotations, mr.markNonNull(true, m.Ret, nil)...)
-		}
+		mm.NullMarked = mr.ownNullMarked(m.Annotations)
+		mm.TypeNulls = mr.typeNulls(nil, classfile.TargetReturn, 0, m.Ret, nil)
 		mm.Hidden = mm.Deprecated != nil && mm.Deprecated.Level == "HIDDEN"
 		mm.BoundAnnotations = mr.boundAnnotations(m.TypeParams)
 		if c.Kind == KindAnnotation && m.HasDefault {
@@ -869,7 +883,8 @@ func (s *Set) Info(name string) (*classfile.Info, error) {
 			mm.Default = &classfile.ElementValue{}
 		}
 		for i, p := range m.Params {
-			if as := mr.withOthers(mr.markNonNull(marked, p.Type, mr.nullability(p.Annotations)), p.Annotations); as != nil {
+			mm.TypeNulls = mr.typeNulls(mm.TypeNulls, classfile.TargetParam, i, p.Type, nil)
+			if as := mr.withOthers(mr.nullability(p.Annotations), p.Annotations); as != nil {
 				if mm.ParamAnnotations == nil {
 					mm.ParamAnnotations = make([][]string, len(m.Params))
 				}

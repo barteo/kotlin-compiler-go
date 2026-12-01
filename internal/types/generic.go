@@ -211,6 +211,11 @@ type TypeParamSym struct {
 	// platform type and nor are its uses in its class's or method's
 	// members, as in K2.
 	JavaNotNull bool
+	// JavaMarked is set with JavaNotNull where jSpecify's null-marked
+	// code, not an annotation, makes the bound non-null: T in a
+	// @NullMarked class. Its uses there aren't platform types either,
+	// but in its @NullUnmarked members they are.
+	JavaMarked bool
 	// JavaNullableBound is set on a Java type parameter whose only bound
 	// is Object annotated nullable, T extends @Nullable Object: the call's
 	// explicit type argument for it is no flexible type in the types of
@@ -505,7 +510,19 @@ func (s Subst) applyA(t Type, pos Variance, mode substMode) (Type, bool) {
 			return t, false
 		}
 		if a.Raw {
-			if !t.P && !t.N && !jdkParam(t.Param()) {
+			if p := t.Param(); javaOwned(p) && (p.JavaMarked || p.JavaNullableBound) {
+				// jSpecify's null-marked bound, or one annotated
+				// @Nullable: the erasure is the bound as they make it, Any
+				// or Any?, and a platform type only where the use is one,
+				// as K2 reads a raw type's members: consume(T) of a raw
+				// type takes no null where T is null-marked.
+				b := a.T.NonNull()
+				if p.JavaNullableBound {
+					b = b.Nullable()
+				}
+				return withFlags(b, t), false
+			}
+			if p := t.Param(); !t.P && !t.N && !jdkParam(p) && !(javaOwned(p) && !p.JavaNotNull && !t.D) {
 				// An enhanced @NotNull T: its erasure, non-null. Not a T of
 				// the JDK, which has no such annotations: there T is K2's
 				// predefined enhancement, and a raw type's erasure Any!.
@@ -517,6 +534,13 @@ func (s Subst) applyA(t Type, pos Variance, mode substMode) (Type, bool) {
 		switch {
 		case a.V == Inv:
 			r = a.T
+			if t.K == TypeParam && !t.P && !t.N && t.Param().JavaNotNull && r.P && r.K != TypeVar && !(r.K == Class && r.C.ReadOnly != nil) {
+				// A Java type parameter whose bound is annotated not-null,
+				// or in jSpecify's null-marked code: K2 makes a platform
+				// type its argument non-null, as AK of a Java class AK
+				// extends SelfType<AK>.
+				r = r.NonNull()
+			}
 		case pos == Out && a.V == Out:
 			r = a.T
 			if t.P && t.K == TypeVar && r.N && !r.P && r.K != Null && r.K != Nothing {
@@ -562,10 +586,12 @@ func (s Subst) applyA(t Type, pos Variance, mode substMode) (Type, bool) {
 				r.A = MakeArgs(args)
 				r = r.Platform()
 			}
-			if (t.P || !t.N && javaParam(t.Param())) && r.N && !r.P {
+			if (t.P || !t.N && javaParam(t.Param())) && r.N && !r.P && !t.Param().JavaNullableBound {
 				// A Java T!, or an enhanced T of a Java class, whose bound
 				// is Any!: the value read has a platform type, as kotlinc's
 				// capture of the projection. Supplier<*>'s get() is Any!.
+				// Not one whose bound is annotated @Nullable Object: that
+				// bound is Any?, and so is what is read.
 				r = r.Platform()
 			}
 		}
@@ -775,6 +801,19 @@ func (s Subst) applyArgA(a Arg, pos, v Variance, mode substMode) (Arg, bool) {
 func javaParam(p *TypeParamSym) bool {
 	c, ok := p.Owner.(*ClassSym)
 	return ok && len(p.Bounds) == 0 && c.External && c.KotlinName == "" && c.Java == nil && !c.FromKotlin
+}
+
+// javaOwned reports whether p is a type parameter of a Java class or of
+// one of its methods.
+func javaOwned(p *TypeParamSym) bool {
+	var c *ClassSym
+	switch o := p.Owner.(type) {
+	case *ClassSym:
+		c = o
+	case *FunSym:
+		c = o.Owner
+	}
+	return c != nil && (c.External || c.Source) && c.KotlinName == "" && c.Java == nil && !c.FromKotlin
 }
 
 // jdkParam reports whether p is a type parameter of a JDK class or of

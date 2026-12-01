@@ -122,7 +122,11 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 		if err := os.MkdirAll(out, 0o755); err != nil {
 			return nil, err
 		}
-		var cp []string
+		// The third-party annotations come first: java8-annotations has
+		// its own org.jetbrains.annotations, whose @NotNull and @Nullable
+		// are type annotations (TYPE_USE), as the tests read them, which
+		// annotations-13.0's copies would hide.
+		cp := slices.Clone(libs.foreign)
 		if c.annotations != "" {
 			cp = append(cp, c.annotations)
 		}
@@ -138,7 +142,6 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 		if libs.reflect {
 			cp = append(cp, c.reflect)
 		}
-		cp = append(cp, libs.foreign...)
 		deps, friends := moduleDeps(t.modules[:mi], res.outDirs, m)
 		cp = append(cp, deps...)
 		args := []string{"-d", out, "-module-name", m.name}

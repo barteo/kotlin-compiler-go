@@ -98,7 +98,14 @@ type Info struct {
 	// BoundAnnotations are the descriptors of the type annotations on the
 	// class's type parameters' bounds, at the top of a bound's type, by
 	// type parameter, or nil if there are none: T extends @NotNull Object.
+	// Those on a type parameter itself, <@NotNull T>, are among them.
 	BoundAnnotations [][]string
+	// TypeNulls are the nullability type annotations of its supertypes.
+	TypeNulls []TypeNull
+	// NullMarked is what jSpecify's annotations of the class make its
+	// code (see NullMarkedOf): its own, not its outer classes' or its
+	// package's.
+	NullMarked int8
 }
 
 // InnerClass is an entry of the InnerClasses attribute.
@@ -174,8 +181,14 @@ type Member struct {
 	since sinceKotlin
 	// BoundAnnotations are, for a generic method, as Info's for a class,
 	// the descriptors of the type annotations on its type parameters'
-	// bounds.
+	// bounds, and on its type parameters themselves.
 	BoundAnnotations [][]string
+	// TypeNulls are the nullability type annotations of the types in its
+	// signature, other than its type parameters' bounds.
+	TypeNulls []TypeNull
+	// NullMarked is what jSpecify's annotations of a method make its code
+	// (see NullMarkedOf); 0 for a field, which takes its class's.
+	NullMarked int8
 }
 
 // Deprecation is the deprecation of a class or member: the message and
@@ -550,7 +563,9 @@ func Parse(data []byte) (*Info, error) {
 					m.Deprecated = javaDeprecation(m.Deprecated)
 				case string(name) == "RuntimeVisibleTypeAnnotations", string(name) == "RuntimeInvisibleTypeAnnotations":
 					end := min(r.pos+size, len(r.b))
-					m.BoundAnnotations = boundAnnotations(m.BoundAnnotations, readTypeAnnotations(r, p), TargetTypeParamBound)
+					as := readTypeAnnotations(r, p)
+					m.BoundAnnotations = boundAnnotations(m.BoundAnnotations, as, TargetTypeParamBound, TargetTypeParam)
+					m.TypeNulls = typeNulls(m.TypeNulls, as)
 					r.pos, size = end, 0
 				case string(name) == "RuntimeInvisibleParameterAnnotations", string(name) == "RuntimeVisibleParameterAnnotations":
 					end := r.pos + size
@@ -633,7 +648,9 @@ func Parse(data []byte) (*Info, error) {
 			size = 0
 		case string(name) == "RuntimeVisibleTypeAnnotations", string(name) == "RuntimeInvisibleTypeAnnotations":
 			end := min(r.pos+size, len(r.b))
-			info.BoundAnnotations = boundAnnotations(info.BoundAnnotations, readTypeAnnotations(r, p), TargetClassTypeParamBound)
+			as := readTypeAnnotations(r, p)
+			info.BoundAnnotations = boundAnnotations(info.BoundAnnotations, as, TargetClassTypeParamBound, TargetClassTypeParam)
+			info.TypeNulls = typeNulls(info.TypeNulls, as)
 			r.pos, size = end, 0
 		case string(name) == "InnerClasses":
 			for range r.u2() {
@@ -737,6 +754,10 @@ func Parse(data []byte) (*Info, error) {
 	var mv []int
 	if info.Kotlin != nil {
 		mv = info.Kotlin.MV
+	}
+	info.NullMarked = NullMarkedOf(info.Visible, info.Invisible)
+	for i := range info.Methods {
+		info.Methods[i].NullMarked = NullMarkedOf(info.Methods[i].Annotations)
 	}
 	for _, ms := range [][]Member{info.Fields, info.Methods} {
 		for i := range ms {

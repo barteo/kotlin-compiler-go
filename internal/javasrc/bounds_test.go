@@ -75,3 +75,92 @@ func TestBoundAnnotations(t *testing.T) {
 	}
 	check("javac", cls)
 }
+
+// typeNullsSrc has nullability type annotations inside the types of
+// fields, methods' results and parameters, and supertypes: on type
+// arguments, wildcards and their bounds, array dimensions, qualified
+// types, an inner class's arguments, and a vararg's element and array.
+const typeNullsSrc = `package p;
+import java.lang.annotation.*;
+import java.util.*;
+@Target(ElementType.TYPE_USE) @interface NotNull {}
+@Target(ElementType.TYPE_USE) @interface Nullable {}
+public abstract class T<E> extends AbstractList<@Nullable E> implements Comparable<T<@NotNull String>> {
+	public class In<U> { public List<@Nullable U> u; }
+	public static class St<U> {}
+	public List<@NotNull String> args;
+	public Map<@Nullable String, List<@NotNull E>> nested;
+	public List<? extends @Nullable Number> ext;
+	public List<@NotNull ?> wild;
+	public List<? super @NotNull E> sup;
+	public String @Nullable [] @NotNull [] dims;
+	public String @Nullable [] elems;
+	public java.lang.@Nullable String qual;
+	public List<java.lang.@Nullable String @NotNull []> argArray;
+	public T<E>.In<@Nullable String> inner;
+	public St<@Nullable String> st;
+	public abstract List<@Nullable E> ret();
+	public abstract int @Nullable [] prim();
+	public abstract void params(List<@NotNull E> a, int b, Map<String, @Nullable E> c);
+	public abstract void varargs(List<@Nullable String> a, String @Nullable ... b);
+}
+`
+
+// Not compared: an annotation before an array type, @NotNull String [] f,
+// which javac writes on its element, as a type annotation where its class
+// is one, but Info keeps as the declaration's, which the checker reads on
+// the element where its class is a type annotation (check.typeUseOf).
+
+// TestTypeNulls checks that Info gives the nullability type annotations
+// inside members' and supertypes' types as javac's class files do.
+func TestTypeNulls(t *testing.T) {
+	f, err := Parse("p/T.java", typeNullsSrc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := NewSet([]*File{f}).Info("p/T")
+	if err != nil {
+		t.Fatal(err)
+	}
+	javac, err := exec.LookPath("javac")
+	if err != nil {
+		t.Skip("javac not found on PATH")
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "T.java")
+	if err := os.WriteFile(path, []byte(typeNullsSrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(javac, "-d", dir, path).CombinedOutput(); err != nil {
+		t.Fatalf("javac: %v\n%s", err, out)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "p", "T.class"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cls, err := classfile.Parse(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nulls := func(info *classfile.Info) map[string]string {
+		m := map[string]string{"class": fmt.Sprint(info.TypeNulls)}
+		for _, f := range info.Fields {
+			m[f.Name] = fmt.Sprint(f.TypeNulls)
+		}
+		for _, f := range info.Methods {
+			if f.Name != "<init>" {
+				m[f.Name] = fmt.Sprint(f.TypeNulls)
+			}
+		}
+		return m
+	}
+	got, want := nulls(src), nulls(cls)
+	for k, w := range want {
+		if got[k] != w {
+			t.Errorf("%s: got %s, want %s", k, got[k], w)
+		}
+	}
+	if want["args"] == "[]" || want["class"] == "[]" {
+		t.Errorf("javac's class file has no type annotations: %v", want)
+	}
+}

@@ -1,0 +1,79 @@
+package classfile
+
+import "strings"
+
+// TypeNull is a nullability annotation on a type in a field's, method's
+// or class's signature, as a type annotation (JVMS 4.7.20) has it: on a
+// type argument, an array's element type or a wildcard's bound, as
+// List<@Nullable String> or @NonNull T [], or at the top of a member's
+// type, as jSpecify's @Nullable, which is a type annotation only, is
+// there. The checker reads them (check.Library.JavaTypes).
+type TypeNull struct {
+	// Target is the kind of type it annotates: TargetField, TargetReturn,
+	// TargetParam or TargetSupertype.
+	Target byte
+	// Index is a TargetParam's parameter, among those the source
+	// declares, or a TargetSupertype's interface (65535 for the
+	// superclass).
+	Index int
+	// Path is where in that type the annotated type is.
+	Path []PathStep
+	// Desc is the annotation's descriptor.
+	Desc string
+}
+
+// typeNullNames are the simple names of the annotations TypeNulls keeps.
+var typeNullNames = map[string]bool{"NotNull": true, "Nullable": true, "NonNull": true, "Nonnull": true,
+	"CheckForNull": true, "PossiblyNull": true, "NullableDecl": true, "NonNullDecl": true,
+	"NullnessUnspecified": true}
+
+// IsTypeNullName reports whether an annotation's simple name may be that
+// of a nullability annotation that a TypeNull records.
+func IsTypeNullName(simple string) bool { return typeNullNames[simple] }
+
+// typeNulls returns those of the type annotations as that a TypeNull
+// records: the nullability annotations on a field's, method's result's,
+// parameter's or supertype's type.
+func typeNulls(out []TypeNull, as []TypeAnnotation) []TypeNull {
+	for _, a := range as {
+		switch a.Target {
+		case TargetField, TargetReturn, TargetParam, TargetSupertype:
+		default:
+			continue
+		}
+		d := a.Annotation.Type
+		if len(d) < 3 || !typeNullNames[d[strings.LastIndexByte(d, '/')+1:len(d)-1]] {
+			continue
+		}
+		out = append(out, TypeNull{Target: a.Target, Index: a.Index, Path: a.Path, Desc: d})
+	}
+	return out
+}
+
+// jSpecify's annotations of null-marked code, in the package of its 1.0
+// release and in that of its earlier versions.
+var (
+	nullMarkedDescs   = map[string]bool{"Lorg/jspecify/annotations/NullMarked;": true, "Lorg/jspecify/nullness/NullMarked;": true}
+	nullUnmarkedDescs = map[string]bool{"Lorg/jspecify/annotations/NullUnmarked;": true, "Lorg/jspecify/nullness/NullUnmarked;": true}
+)
+
+// NullMarkedOf returns what jSpecify's annotations among as, a class's,
+// package's or method's descriptors, make its code: 1 for @NullMarked, -1
+// for @NullUnmarked or both, 0 for neither, which leaves it to the
+// enclosing class or package.
+func NullMarkedOf(as ...[]string) int8 {
+	marked, unmarked := false, false
+	for _, l := range as {
+		for _, a := range l {
+			marked = marked || nullMarkedDescs[a]
+			unmarked = unmarked || nullUnmarkedDescs[a]
+		}
+	}
+	switch {
+	case unmarked:
+		return -1
+	case marked:
+		return 1
+	}
+	return 0
+}

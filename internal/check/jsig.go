@@ -1,6 +1,9 @@
 package check
 
-import "github.com/barteo/kotlin-compiler-go/internal/types"
+import (
+	"github.com/barteo/kotlin-compiler-go/internal/classfile"
+	"github.com/barteo/kotlin-compiler-go/internal/types"
+)
 
 // Generic signatures of Java classes, methods and fields (the Signature
 // attribute, JVMS 4.7.9.1), mapped to types as Kotlin sees them: reference
@@ -83,8 +86,9 @@ func sourceOwner(owner any) bool {
 // typeParams parses <T:bound;U::bound;> and returns the parameters. The
 // parameters are in scope in their own bounds. annots are the descriptors
 // of the type annotations on their bounds, by parameter
-// (classfile.Info.BoundAnnotations).
-func (p *sigParser) typeParams(owner any, annots [][]string) []*types.TypeParamSym {
+// (classfile.Info.BoundAnnotations). In jSpecify's null-marked code,
+// marked, a bound without one isn't null, Object too.
+func (p *sigParser) typeParams(owner any, annots [][]string, marked bool) []*types.TypeParamSym {
 	if p.peek() != '<' {
 		return nil
 	}
@@ -104,6 +108,7 @@ func (p *sigParser) typeParams(owner any, annots [][]string) []*types.TypeParamS
 	}
 	p.i = start
 	p.scope = append(ps[:len(ps):len(ps)], p.scope...)
+	marked = marked && p.t.javaTypes
 	for i, tp := range ps {
 		p.ident(":")
 		n := 0 // bounds, Object too
@@ -114,10 +119,38 @@ func (p *sigParser) typeParams(owner any, annots [][]string) []*types.TypeParamS
 			}
 			n++
 			b := p.refType()
+			if marked {
+				b = (&typeUse{marked: true}).apply(b, nil, false)
+			}
 			if b.K == types.Any || b.K == types.Invalid {
 				continue // Object, which is no bound in Kotlin
 			}
 			tp.Bounds = append(tp.Bounds, b)
+		}
+		var as []string
+		if i < len(annots) {
+			as = annots[i]
+		}
+		if marked {
+			// Null-marked: T and T extends @NonNull Object are T : Any,
+			// and T extends @Nullable Object is T : Any?, whose uses are
+			// still as its argument is, not platform types (see
+			// nullMarkedType).
+			notNull, nullable := boundNullability(as)
+			switch {
+			case nullable && len(tp.Bounds) == 0:
+				tp.JavaNullableBound = true
+			case nullable:
+				for j, b := range tp.Bounds {
+					tp.Bounds[j] = b.Nullable()
+				}
+			case notNull || nullKindOf(as) != nullUnspecified:
+				tp.JavaNotNull, tp.JavaMarked = true, !notNull
+				if len(tp.Bounds) == 0 {
+					tp.Bounds = []types.Type{types.AnyType}
+				}
+			}
+			continue
 		}
 		if n == 1 && i < len(annots) && p.t.javaTypes && len(tp.Bounds) == 0 {
 			_, nullable := boundNullability(annots[i])
@@ -164,7 +197,7 @@ func boundNullability(as []string) (notNull, nullable bool) {
 // javaParamType returns the type of a use of Java type parameter tp in a
 // signature: a platform type, unless its bound is annotated not-null.
 func javaParamType(tp *types.TypeParamSym) types.Type {
-	if tp.JavaNotNull {
+	if tp.JavaNotNull && !tp.JavaMarked {
 		return types.ParamType(tp)
 	}
 	return types.ParamType(tp).Platform()
@@ -345,13 +378,27 @@ var covariantMapped = map[string]bool{"java/lang/Iterable": true, "java/util/Ite
 // classSignature reads a class's type parameters and generic supertypes.
 // An inner class's outer type parameters, outer, are in scope and are its
 // last ones.
-func (t *classTable) classSignature(cls *types.ClassSym, sig string, outer []*types.TypeParamSym, bounds [][]string) {
+// In jSpecify's null-marked code, marked, a bound without a nullability
+// annotation isn't null, and the supertypes' arguments are as
+// nullability type annotations, nulls, and null-marked code make them.
+func (t *classTable) classSignature(cls *types.ClassSym, sig string, outer []*types.TypeParamSym, bounds [][]string, nulls []classfile.TypeNull, marked bool) {
 	p := &sigParser{t: t, s: sig, ok: true, scope: outer}
-	ps := p.typeParams(cls, bounds)
+	ps := p.typeParams(cls, bounds, marked)
 	var supers []types.Type
-	for p.ok && p.i < len(p.s) {
+	for n := 0; p.ok && p.i < len(p.s); n++ {
 		st := p.refType()
 		if st.K == types.Class {
+			if t.javaTypes {
+				// The superclass, then the interfaces, as their indexes.
+				index := n - 1
+				if n == 0 {
+					index = 65535
+				}
+				u := t.typeUseOf(nulls, classfile.TargetSupertype, index, nil, 0, false, marked)
+				if u.active() {
+					st = u.apply(st, nil, false)
+				}
+			}
 			supers = append(supers, st.NonNull())
 		}
 	}
@@ -374,7 +421,9 @@ func (t *classTable) classSignature(cls *types.ClassSym, sig string, outer []*ty
 // methodSignature fills in a method's type parameters, parameter types
 // and return type from its signature, and reports whether kc supports
 // them. nparams is the number of parameters in the descriptor.
-func (t *classTable) methodSignature(f *types.FunSym, cls *types.ClassSym, sig string, nparams int, bounds [][]string) bool {
+// In jSpecify's null-marked code, marked, a bound without a nullability
+// annotation isn't null.
+func (t *classTable) methodSignature(f *types.FunSym, cls *types.ClassSym, sig string, nparams int, bounds [][]string, marked bool) bool {
 	p := &sigParser{t: t, s: sig, ok: true, scope: cls.TypeParams}
 	if f.Static {
 		p.scope = nil
@@ -382,7 +431,7 @@ func (t *classTable) methodSignature(f *types.FunSym, cls *types.ClassSym, sig s
 	if cls.Source || t.cp != nil && t.cp.IsSource(cls.Name) {
 		p.foreign = cls
 	}
-	f.TypeParams = p.typeParams(f, bounds)
+	f.TypeParams = p.typeParams(f, bounds, marked)
 	p.expect('(')
 	var params []*types.VarSym
 	for p.ok && p.peek() != ')' {

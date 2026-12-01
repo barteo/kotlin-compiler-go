@@ -1,6 +1,9 @@
 package classfile
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // Details are the parts of a class file that Parse skips and the Analysis
 // API reports (analysis/ka): the arguments of the annotations of the class,
@@ -259,10 +262,16 @@ func readTypeAnnotations(r *reader, p *pool) []TypeAnnotation {
 
 // boundAnnotations adds to bs, by type parameter, the descriptors of the
 // annotations among as with the target, a type parameter bound's, on the
-// top of the bound's type rather than inside it.
-func boundAnnotations(bs [][]string, as []TypeAnnotation, target byte) [][]string {
+// top of the bound's type rather than inside it, or with target param, on
+// the type parameter itself.
+func boundAnnotations(bs [][]string, as []TypeAnnotation, target, param byte) [][]string {
 	for _, a := range as {
-		if a.Target != target || len(a.Path) > 0 {
+		if a.Target != target && a.Target != param || len(a.Path) > 0 {
+			continue
+		}
+		if a.Target == param && strings.HasPrefix(a.Annotation.Type, "Lorg/jspecify/") {
+			// jSpecify's annotations on a type parameter itself, <@Nullable
+			// T>, are misplaced: K2 ignores them, unlike JetBrains'.
 			continue
 		}
 		for len(bs) <= a.Index {
