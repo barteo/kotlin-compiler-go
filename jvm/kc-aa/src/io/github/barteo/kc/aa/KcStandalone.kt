@@ -60,7 +60,7 @@ object KcStandalone {
                 KcMissing.log("took over the check started early")
                 return e
             }
-            KcMissing.log("the check started early checks another module: checking again")
+            KcMissing.log("the check started early checks another module (${e.key.differences(key).joinToString()}): checking again")
             e.closeWhenDone()
         }
         return Check(config, key)
@@ -316,6 +316,19 @@ object KcStandalone {
             val explicitApi: String?,
             val fragments: List<Triple<String, List<String>, List<String>>>,
         ) {
+            /** The names of the fields that differ from [other]'s. */
+            fun differences(other: Key): List<String> = listOfNotNull(
+                "paths".takeIf { paths != other.paths },
+                "jdkHome".takeIf { jdkHome != other.jdkHome },
+                "moduleName".takeIf { moduleName != other.moduleName },
+                "classPath".takeIf { classPath != other.classPath },
+                "friendPaths".takeIf { friendPaths != other.friendPaths },
+                "optIns".takeIf { optIns != other.optIns },
+                "jvmTarget($jvmTarget, ${other.jvmTarget})".takeIf { jvmTarget != other.jvmTarget },
+                "explicitApi($explicitApi, ${other.explicitApi})".takeIf { explicitApi != other.explicitApi },
+                "fragments".takeIf { fragments != other.fragments },
+            )
+
             companion object {
                 // The Kotlin sources and, as KSP's session passes them, the
                 // Java sources of every root, which kc's check reads too:
