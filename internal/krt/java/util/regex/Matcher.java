@@ -29,6 +29,7 @@ public final class Matcher implements java.util.regex.MatchResult {
     public native java.lang.StringBuilder appendTail(java.lang.StringBuilder p0);
     public native java.lang.String replaceAll(java.lang.String p0);
     public native java.lang.String replaceAll(java.util.function.Function<java.util.regex.MatchResult, java.lang.String> p0);
+    public native java.util.stream.Stream<java.util.regex.MatchResult> results();
     public native java.lang.String replaceFirst(java.lang.String p0);
     public native java.lang.String replaceFirst(java.util.function.Function<java.util.regex.MatchResult, java.lang.String> p0);
     public native java.util.regex.Matcher region(int p0, int p1);

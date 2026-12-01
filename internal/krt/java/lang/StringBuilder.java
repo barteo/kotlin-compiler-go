@@ -60,4 +60,6 @@ public final class StringBuilder implements java.lang.Appendable, java.io.Serial
     public native java.lang.String substring(int p0);
     public native java.lang.CharSequence subSequence(int p0, int p1);
     public native java.lang.String substring(int p0, int p1);
+    public native java.util.stream.IntStream chars();
+    public native java.util.stream.IntStream codePoints();
 }

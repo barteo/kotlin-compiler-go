@@ -19,4 +19,16 @@ public final class ThreadLocalRandom extends java.util.Random {
     public native double nextDouble();
     public native double nextDouble(double p0);
     public native double nextDouble(double p0, double p1);
+    public native java.util.stream.IntStream ints(long p0);
+    public native java.util.stream.IntStream ints();
+    public native java.util.stream.IntStream ints(long p0, int p1, int p2);
+    public native java.util.stream.IntStream ints(int p0, int p1);
+    public native java.util.stream.LongStream longs(long p0);
+    public native java.util.stream.LongStream longs();
+    public native java.util.stream.LongStream longs(long p0, long p1, long p2);
+    public native java.util.stream.LongStream longs(long p0, long p1);
+    public native java.util.stream.DoubleStream doubles(long p0);
+    public native java.util.stream.DoubleStream doubles();
+    public native java.util.stream.DoubleStream doubles(long p0, double p1, double p2);
+    public native java.util.stream.DoubleStream doubles(double p0, double p1);
 }

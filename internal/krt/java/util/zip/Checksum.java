@@ -6,6 +6,7 @@ public interface Checksum {
     void update(int p0);
     default void update(byte[] p0) {}
     void update(byte[] p0, int p1, int p2);
+    default void update(java.nio.ByteBuffer p0) {}
     long getValue();
     void reset();
 }

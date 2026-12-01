@@ -21,6 +21,7 @@ public abstract class ClassLoader {
     protected native java.net.URL findResource(java.lang.String p0, java.lang.String p1);
     public native java.net.URL getResource(java.lang.String p0);
     public native java.util.Enumeration<java.net.URL> getResources(java.lang.String p0);
+    public native java.util.stream.Stream<java.net.URL> resources(java.lang.String p0);
     protected native java.net.URL findResource(java.lang.String p0);
     protected native java.util.Enumeration<java.net.URL> findResources(java.lang.String p0);
     protected static native boolean registerAsParallelCapable();

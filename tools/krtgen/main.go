@@ -114,6 +114,8 @@ func readList(path string) (names []string, extra map[string]bool, err error) {
 		case fs[0] == "=" && len(fs) == 3:
 			extra["="+fs[1]] = true
 			extra["="+fs[1]+"."+fs[2]] = true
+		case fs[0] == "=" && len(fs) == 2:
+			extra["="+fs[1]] = true
 		case len(fs) == 1:
 			names = append(names, fs[0])
 		default:

@@ -11,6 +11,7 @@ public class Mac implements java.lang.Cloneable {
     public final native void update(byte p0);
     public final native void update(byte[] p0);
     public final native void update(byte[] p0, int p1, int p2);
+    public final native void update(java.nio.ByteBuffer p0);
     public final native byte[] doFinal();
     public final native void doFinal(byte[] p0, int p1);
     public final native byte[] doFinal(byte[] p0);

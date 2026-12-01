@@ -8,5 +8,7 @@ public interface CharSequence {
     default boolean isEmpty() {}
     java.lang.CharSequence subSequence(int p0, int p1);
     java.lang.String toString();
+    default java.util.stream.IntStream chars() {}
+    default java.util.stream.IntStream codePoints() {}
     static int compare(java.lang.CharSequence p0, java.lang.CharSequence p1) {}
 }

@@ -15,6 +15,7 @@ public final class Optional<T> {
     public native <U> java.util.Optional<U> map(java.util.function.Function<? super T, ? extends U> p0);
     public native <U> java.util.Optional<U> flatMap(java.util.function.Function<? super T, ? extends java.util.Optional<? extends U>> p0);
     public native java.util.Optional<T> or(java.util.function.Supplier<? extends java.util.Optional<? extends T>> p0);
+    public native java.util.stream.Stream<T> stream();
     public native T orElse(T p0);
     public native T orElseGet(java.util.function.Supplier<? extends T> p0);
     public native T orElseThrow();

@@ -14,4 +14,5 @@ public class BufferedReader extends java.io.Reader {
     public native void mark(int p0);
     public native void reset();
     public native void close();
+    public native java.util.stream.Stream<java.lang.String> lines();
 }

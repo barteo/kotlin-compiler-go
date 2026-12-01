@@ -459,7 +459,8 @@ func (c *Class) bridgeTarget(key string, stop *Class) *Method {
 			if strings.HasPrefix(m.Desc, params) {
 				return m
 			}
-			if paramKinds(m.Desc[:strings.IndexByte(m.Desc, ')')+1]) == want && retKind(m.Desc) == retKind(desc) {
+			if paramKinds(m.Desc[:strings.IndexByte(m.Desc, ')')+1]) == want && retKind(m.Desc) == retKind(desc) &&
+				bridgeable(paramTypes(desc), paramTypes(m.Desc)) {
 				loose = m
 				n++
 			}
@@ -469,6 +470,22 @@ func (c *Class) bridgeTarget(key string, stop *Class) *Method {
 		}
 	}
 	return nil
+}
+
+// bridgeable reports whether a bridge with parameters from could call a
+// method with parameters to: an array parameter erases only to itself or
+// to Object, as byte[] is not CRC32.update(ByteBuffer)'s.
+func bridgeable(from, to []string) bool {
+	for i := range from {
+		f, t := from[i], to[i]
+		if f == t || f == "Ljava/lang/Object;" {
+			continue
+		}
+		if f[0] == '[' || t[0] == '[' {
+			return false
+		}
+	}
+	return true
 }
 
 // paramKinds maps a parameter list to its kinds: primitives as

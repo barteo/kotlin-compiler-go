@@ -1,6 +1,7 @@
 # The JDK classes kc's runtime library declares, by internal name.
 # tools/krtgen writes their API to java/; internal/vm implements them.
 # "+ class member" keeps a member krtgen would leave out.
+# "= class member" declares only the members named; "= class" none.
 
 java/io/Closeable
 java/io/Flushable
@@ -398,3 +399,20 @@ java/sql/Blob
 sun/misc/Unsafe
 = sun/misc/Unsafe theUnsafe
 = sun/misc/Unsafe allocateInstance
+java/util/MissingResourceException
+# Declared so classes that name them link; streams are batch 2.
+java/util/stream/Stream
+= java/util/stream/Stream
+java/util/stream/BaseStream
+= java/util/stream/BaseStream
+java/util/stream/IntStream
+= java/util/stream/IntStream
+java/util/stream/LongStream
+= java/util/stream/LongStream
+java/util/stream/DoubleStream
+= java/util/stream/DoubleStream
+# Declared so classes that name them link; java.nio is batch 3.
+java/nio/Buffer
+= java/nio/Buffer
+java/nio/ByteBuffer
+= java/nio/ByteBuffer

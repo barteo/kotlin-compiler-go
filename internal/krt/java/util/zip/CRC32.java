@@ -6,6 +6,7 @@ public class CRC32 implements java.util.zip.Checksum {
     public CRC32() {}
     public native void update(int p0);
     public native void update(byte[] p0, int p1, int p2);
+    public native void update(java.nio.ByteBuffer p0);
     public native void reset();
     public native long getValue();
 }

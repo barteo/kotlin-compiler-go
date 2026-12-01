@@ -60,4 +60,6 @@ public final class StringBuffer implements java.lang.Appendable, java.io.Seriali
     public native java.lang.StringBuffer repeat(int p0, int p1);
     public native java.lang.StringBuffer repeat(java.lang.CharSequence p0, int p1);
     public native java.lang.String toString();
+    public native java.util.stream.IntStream chars();
+    public native java.util.stream.IntStream codePoints();
 }

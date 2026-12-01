@@ -26,4 +26,5 @@ public final class Pattern implements java.io.Serializable {
     public native java.util.Map<java.lang.String, java.lang.Integer> namedGroups();
     public native java.util.function.Predicate<java.lang.String> asPredicate();
     public native java.util.function.Predicate<java.lang.String> asMatchPredicate();
+    public native java.util.stream.Stream<java.lang.String> splitAsStream(java.lang.CharSequence p0);
 }

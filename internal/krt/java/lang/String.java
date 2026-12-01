@@ -77,11 +77,14 @@ public final class String implements java.io.Serializable, java.lang.Comparable<
     public native java.lang.String stripLeading();
     public native java.lang.String stripTrailing();
     public native boolean isBlank();
+    public native java.util.stream.Stream<java.lang.String> lines();
     public native java.lang.String indent(int p0);
     public native java.lang.String stripIndent();
     public native java.lang.String translateEscapes();
     public native <R> R transform(java.util.function.Function<? super java.lang.String, ? extends R> p0);
     public native java.lang.String toString();
+    public native java.util.stream.IntStream chars();
+    public native java.util.stream.IntStream codePoints();
     public native char[] toCharArray();
     public static native java.lang.String format(java.lang.String p0, java.lang.Object... p1);
     public static native java.lang.String format(java.util.Locale p0, java.lang.String p1, java.lang.Object... p2);

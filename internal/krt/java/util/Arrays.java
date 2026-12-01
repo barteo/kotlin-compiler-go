@@ -141,6 +141,14 @@ public final class Arrays {
     public static native java.lang.String deepToString(java.lang.Object[] p0);
     public static native <T> void setAll(T[] p0, java.util.function.IntFunction<? extends T> p1);
     public static native <T> void parallelSetAll(T[] p0, java.util.function.IntFunction<? extends T> p1);
+    public static native <T> java.util.stream.Stream<T> stream(T[] p0);
+    public static native <T> java.util.stream.Stream<T> stream(T[] p0, int p1, int p2);
+    public static native java.util.stream.IntStream stream(int[] p0);
+    public static native java.util.stream.IntStream stream(int[] p0, int p1, int p2);
+    public static native java.util.stream.LongStream stream(long[] p0);
+    public static native java.util.stream.LongStream stream(long[] p0, int p1, int p2);
+    public static native java.util.stream.DoubleStream stream(double[] p0);
+    public static native java.util.stream.DoubleStream stream(double[] p0, int p1, int p2);
     public static native int compare(boolean[] p0, boolean[] p1);
     public static native int compare(boolean[] p0, int p1, int p2, boolean[] p3, int p4, int p5);
     public static native int compare(byte[] p0, byte[] p1);

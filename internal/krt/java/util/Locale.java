@@ -36,6 +36,7 @@ public final class Locale implements java.lang.Cloneable, java.io.Serializable {
     public static native java.util.Locale getDefault();
     public static native void setDefault(java.util.Locale p0);
     public static native java.util.Locale[] getAvailableLocales();
+    public static native java.util.stream.Stream<java.util.Locale> availableLocales();
     public static native java.lang.String[] getISOCountries();
     public static native java.lang.String[] getISOLanguages();
     public native java.lang.String getLanguage();

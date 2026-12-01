@@ -15,6 +15,7 @@ public class Base64 {
         public native byte[] decode(byte[] p0);
         public native byte[] decode(java.lang.String p0);
         public native int decode(byte[] p0, byte[] p1);
+        public native java.nio.ByteBuffer decode(java.nio.ByteBuffer p0);
         public native java.io.InputStream wrap(java.io.InputStream p0);
     }
 
@@ -22,6 +23,7 @@ public class Base64 {
         public native byte[] encode(byte[] p0);
         public native int encode(byte[] p0, byte[] p1);
         public native java.lang.String encodeToString(byte[] p0);
+        public native java.nio.ByteBuffer encode(java.nio.ByteBuffer p0);
         public native java.io.OutputStream wrap(java.io.OutputStream p0);
         public native java.util.Base64.Encoder withoutPadding();
     }

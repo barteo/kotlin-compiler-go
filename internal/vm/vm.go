@@ -48,6 +48,8 @@ type VM struct {
 	libMu    sync.Mutex
 	packages map[string]*Object // the java.lang.Packages, by name
 	loggers  map[string]*Object // the named java.util.logging.Loggers
+	locale   *Object            // the default java.util.Locale
+	zone     *Object            // the default java.util.TimeZone
 
 	boxOnce sync.Once
 

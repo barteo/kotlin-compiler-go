@@ -7,6 +7,7 @@ public class BitSet implements java.lang.Cloneable, java.io.Serializable {
     public BitSet(int p0) {}
     public static native java.util.BitSet valueOf(long[] p0);
     public static native java.util.BitSet valueOf(byte[] p0);
+    public static native java.util.BitSet valueOf(java.nio.ByteBuffer p0);
     public native byte[] toByteArray();
     public native long[] toLongArray();
     public native void flip(int p0);
@@ -37,4 +38,5 @@ public class BitSet implements java.lang.Cloneable, java.io.Serializable {
     public native boolean equals(java.lang.Object p0);
     public native java.lang.Object clone();
     public native java.lang.String toString();
+    public native java.util.stream.IntStream stream();
 }

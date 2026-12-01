@@ -9,6 +9,7 @@ public abstract class MessageDigest {
     public native void update(byte p0);
     public native void update(byte[] p0, int p1, int p2);
     public native void update(byte[] p0);
+    public final native void update(java.nio.ByteBuffer p0);
     public native byte[] digest();
     public native int digest(byte[] p0, int p1, int p2);
     public native byte[] digest(byte[] p0);
