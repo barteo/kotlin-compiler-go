@@ -47,6 +47,30 @@ fun narrowedNull(e: E, something: Any?): Int {
     }
 }
 
+// A property that isn't stable is null or not as the when's own
+// branches before make it, not as a smart cast before the when does.
+class Unstable(var e: E?) {
+    fun outside(): Int {
+        if (e == null) return 0
+        return when (e) {
+            E.A -> 1
+            E.B -> 2
+            null -> 3
+        }
+    }
+
+    fun inside(): Int = when (e) {
+        null -> 0
+        E.A -> 1
+        else -> if (e == null) 2 else 3
+    }
+
+    fun branches(): Int = when (e) {
+        is E -> 0
+        null -> 1
+    }
+}
+
 fun nullTwice(arg: Any?): Int {
     when (arg) {
         null -> return -1

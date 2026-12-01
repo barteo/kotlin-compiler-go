@@ -1442,6 +1442,7 @@ func (c *Checker) checkInheritance(d *syntax.ClassDecl) {
 			continue
 		}
 		c.paramNameWarnings(fd, over)
+		c.javaOverrideWarning(fd, over)
 		if !deprecated(deprecation(fd.Annotations)) && len(over) > 0 && (!slices.ContainsFunc(over, func(o *types.FunSym) bool { return !deprecated(funDepr(o)) }) ||
 			c.deprecatedOverrideOfHidden(f) != "") {
 			c.overrideDeprecation(fd.P)

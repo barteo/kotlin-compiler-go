@@ -240,6 +240,10 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 				c.errorf(x.P, "FUNCTION_CALL_EXPECTED", "function invocation '%s()' expected; use ::%s for a reference", x.Name, x.Name)
 			} else if cls != nil {
 				c.errorf(x.P, "NO_COMPANION_OBJECT", "class '%s' cannot be used as a value", x.Name)
+				if c.classValues == nil {
+					c.classValues = map[syntax.Expr]bool{}
+				}
+				c.classValues[x] = true
 				return types.UnitType // as K2 types it: id(A) infers its T
 			} else if rt, ok := c.nullableImplicit(x.Name, nil); ok {
 				return c.unsafeImplicitProp(x, rt)
@@ -5886,6 +5890,21 @@ func (c *Checker) openLast(pending []pendingBranch) {
 	})
 }
 
+// whenNullType returns the type of subj, a when's subject of type st
+// that is a property that isn't stable, as the null conditions of the
+// branch after those whose failed conditions imply later see it: as K2,
+// which tests the subject's value, only those make it non-null or null,
+// not the smart casts made before the when, which don't apply to the
+// property.
+func whenNullType(later []narrow, subj narrow, st types.Type) types.Type {
+	for i := len(later) - 1; i >= 0; i-- {
+		if n := later[i]; n.sym == subj.sym && n.recv == subj.recv && !n.onlyNot {
+			return n.t
+		}
+	}
+	return st
+}
+
 func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) types.Type {
 	sink := c.takeBranchSink()
 	defer c.sinkLambdas(sink != nil && c.branchArg)()
@@ -5901,6 +5920,10 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 	// the subject's variable, a variable or a stable property.
 	var subj narrow
 	hasSubj := false
+	// unstableSubj is set for a subject that is a property that isn't
+	// stable (see shadowKeyOf), which the smart casts made outside the
+	// when don't make non-null or null: see whenNullType.
+	unstableSubj := false
 	subjType := func() types.Type { return c.scope.narrowedMember(subj.recv, subj.sym, subj.t) }
 	// afterNull is what the code after the when learns if its null
 	// branch jumps: the subject isn't null, as t after
@@ -5934,7 +5957,7 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 				// A property that isn't stable, whose smart casts only
 				// report its reads (see shadowKeyOf): ctx.doJob(2) in
 				// when (ctx) { is CtxImpl -> } of an open val ctx.
-				subj, hasSubj = sk, true
+				subj, hasSubj, unstableSubj = sk, true, true
 			}
 			if !hasSubj {
 				// Not a stable value, but the subject's own value, which the
@@ -6127,7 +6150,11 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 					if hasSubj && st.K != types.Null && !definitelyNonNull(st) {
 						// The branches before left it null alone, or
 						// ruled null out.
-						if nt := subjType(); nt.K == types.Null || definitelyNonNull(nt) {
+						nt := subjType()
+						if unstableSubj {
+							nt = whenNullType(later, subj, st)
+						}
+						if nt.K == types.Null || definitelyNonNull(nt) {
 							if c.nullConds == nil {
 								c.nullConds = map[*syntax.WhenCond]bool{}
 							}

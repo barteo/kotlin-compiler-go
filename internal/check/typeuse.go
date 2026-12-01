@@ -138,7 +138,7 @@ func (u *typeUse) apply(t types.Type, path []classfile.PathStep, top bool) types
 		}
 		return t
 	case nullNullable:
-		return t.Nullable()
+		return nullableJava(t)
 	case nullUnspecified:
 		if javaCollection(t) || t.N && !t.P {
 			return t

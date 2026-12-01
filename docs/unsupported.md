@@ -24,13 +24,12 @@ own tests.
     `UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_BASED_ON_JAVA_ANNOTATIONS`,
     `TYPE_MISMATCH_WHEN_FLEXIBILITY_CHANGES`,
     `EXPANSIVE_INHERITANCE_IN_JAVA`, `FINITE_BOUNDS_VIOLATION_IN_JAVA`,
-    `WRONG_TYPE_FOR_JAVA_OVERRIDE`,
     `SYNTHETIC_PROPERTY_WITHOUT_JAVA_ORIGIN`,
     `SYNCHRONIZED_BLOCK_ON_JAVA_VALUE_BASED_CLASS` and
     `IDENTITY_SENSITIVE_OPERATIONS_WITH_VALUE_TYPE`.
   - Those of classes missing from the class path:
-    `MISSING_DEPENDENCY_SUPERCLASS_WARNING`,
-    `MISSING_DEPENDENCY_CLASS_IN_EXPRESSION_TYPE`,
+    `MISSING_DEPENDENCY_SUPERCLASS_WARNING` other than of a
+    constructor call, `MISSING_DEPENDENCY_CLASS_IN_EXPRESSION_TYPE`,
     `MISSING_DEPENDENCY_CLASS_IN_LAMBDA_PARAMETER`,
     `MISSING_DEPENDENCY_CLASS_IN_LAMBDA_RECEIVER` and
     `MISSING_DEPENDENCY_CLASS_IN_TYPEALIAS`.
@@ -95,7 +94,7 @@ own tests.
     `DESTRUCTURING_SHORT_FORM_UNDERSCORE`,
     `UNNAMED_PROPERTY_WITH_IMPLICIT_IGNORABLE_TYPE`,
     `RESOLVED_TO_UNDERSCORE_NAMED_CATCH_PARAMETER`,
-    `REDUNDANT_LABEL_WARNING`, `REDUNDANT_RETURN`,
+    `REDUNDANT_LABEL_WARNING`,
     `ESCAPING_CAPTURED_VARIABLE`, `WRAPPED_LHS_IN_ASSIGNMENT_WARNING`,
     `INEFFICIENT_EQUALS_OVERRIDING_IN_VALUE_CLASS`,
     `K_SUSPEND_FUNCTION_TYPE_OF_DANGEROUSLY_LARGE_ARITY`, and those of
@@ -148,9 +147,15 @@ own tests.
     parameter of a type parameter, or a value `kc` smart casts. A Java
     method that overrides another keeps such nullability only where the
     methods it overrides have the same, as `kotlinc` merges theirs; the
-    nullability a Java method inherits from those it overrides isn't
-    read. `kc` has no `-Xjsr305` or `-Xnullability-annotations` options
-    to change the report levels.
+    warn-level nullability a Java method inherits from those it
+    overrides isn't read, though the nullability their annotations give
+    its result is, as in `kotlinc`, over its class's own warn-level
+    default. `WRONG_TYPE_FOR_JAVA_OVERRIDE` is reported of a Kotlin
+    override of such a method, by the top of its result's and
+    parameters' types: written as nullable or a type parameter that may
+    be where the method's is not null, or, for a parameter it makes
+    nullable, as one that can't be. `kc` has no `-Xjsr305` or
+    `-Xnullability-annotations` options to change the report levels.
   - Type checks and casts, such as `USELESS_IS_CHECK`,
     `IMPOSSIBLE_IS_CHECK_WARNING`, `USELESS_CAST` and
     `CAST_NEVER_SUCCEEDS`, are judged as `kotlinc` judges them, by the
@@ -742,10 +747,12 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   null-marked code a type no annotation is on isn't a platform type, a
   bound, `Object` included, is non-null, a type parameter's use is as its
   argument is, and `@NullnessUnspecified` makes a type flexible again.
-  Not read: an annotation on a wildcard itself, `List<@NotNull ?>`. A
-  call whose type argument for a Java type parameter only a star
-  projection's bound would give is an error (`CANNOT_INFER_PARAMETER_TYPE`)
-  unless that bound is a single class, which K2 infers. A nullable one on
+  Not read: an annotation on a wildcard itself, `List<@NotNull ?>`. As
+  in K2, outside null-marked code a `?` for a class's type parameter
+  whose bounds have nullability annotations that are jSpecify's, or
+  that make it nullable, is an `out` projection of its first bound as a
+  platform type (`Box<?>` is `Box<out Any!>` for `Box<V extends
+  @Nullable Object>`), which bounds a call's variable for it. A nullable one on
   a type parameter's only bound, `T extends @Nullable Object`, makes an
   explicit type argument for it a type that isn't flexible inside the
   type of a parameter, as in K2: `nb<String>(JavaBox(null))` for a Java `<T extends

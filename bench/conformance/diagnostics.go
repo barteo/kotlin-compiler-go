@@ -717,7 +717,7 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 		annotationsJVM: t.has("WITH_KOTLIN_JVM_ANNOTATIONS"),
 		reflect:        t.has("WITH_REFLECT"),
 		optIns:         t.values("OPT_IN"),
-		foreign:        c.comp.foreignFor(t.path),
+		foreign:        c.comp.foreignFor(t),
 	}
 	cr, err := c.comp.compile(t, dir, helpers, libs)
 	if err != nil {

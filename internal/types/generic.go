@@ -551,6 +551,12 @@ func (s Subst) applyA(t Type, pos Variance, mode substMode) (Type, bool) {
 			}
 		case pos == In && a.V == In:
 			r = a.T
+			if t.K == TypeParam && !t.P && !t.N && t.Param().JavaNotNull && r.P && r.K != TypeVar && !(r.K == Class && r.C.ReadOnly != nil) {
+				// So is the capture of in X!, whose upper bound is the
+				// parameter's, not null: consume(T) of a
+				// TargetType<in String!> takes no null.
+				r = r.NonNull()
+			}
 		case pos == In:
 			return withFlags(NothingType, t), true // T? takes null
 		case a.V == Star && pos == Out && recursiveStar(t.Param()):

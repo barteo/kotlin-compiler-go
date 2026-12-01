@@ -19,6 +19,9 @@ fun use() {
     @Suppress("REDUNDANT_SPREAD_OPERATOR_IN_NAMED_FORM_IN_FUNCTION")
     val x = f(xs = *arr)
 }
+fun notArrays() {
+    f(xs = *"a") // error
+}
 @A(names = *["a"]) fun a1() {} // REDUNDANT_SPREAD_OPERATOR_IN_NAMED_FORM_IN_ANNOTATION
 @A(*["a"]) fun a2() {}
 @A(names = ["a"]) fun a3() {}

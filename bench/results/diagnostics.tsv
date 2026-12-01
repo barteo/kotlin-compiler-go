@@ -69,7 +69,7 @@ foreignAnnotationsTests/java8Tests/jspecify/strictMode/NonPlatformTypeParameter.
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullMarkedTypeParameterOfUnspecified.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullMarkedVsPackageNullUnmarked.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullMarkedVsTypeNullUnmarked.kt	rejects invalid	on an expected line	
-foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullMarkedWithStarType.kt	rejects valid	cannot infer type for type parameter '_'. Specify it explicitly.	a.kt:2: cannot infer type for type parameter 'V'. Specify it explicitly.
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullMarkedWithStarType.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarked.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedAndNullMarkedConflictA.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullUnmarkedAndNullMarkedConflictB.kt	accepts valid		

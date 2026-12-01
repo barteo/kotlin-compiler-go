@@ -298,7 +298,12 @@ tests use (`diagnostics/helpers/jsr305_test_annotations`, with
 `kotlin-annotations-jvm.jar`) for every test, and for the tests of
 `tests/`, `java8Tests/` and `java11Tests/` those of
 `third-party/annotations`, `third-party/java8-annotations` and
-`third-party/java9-annotations`. `kc` has `kotlinc`'s default report
+`third-party/java9-annotations`. Another test with
+`ENABLE_FOREIGN_ANNOTATIONS` compiles against
+`third-party/java8-annotations`, whose jSpecify annotations it uses and
+whose JetBrains `@NotNull` and `@Nullable` are type annotations, as its
+markup reads them: `@NotNull String...` makes the elements not null
+(`j+k/jSpecifyWithVarargs.kt`). `kc` has `kotlinc`'s default report
 levels of the annotations and no options to change them, so a test that
 sets one other than the default is skipped: `JSPECIFY_STATE` other than
 `strict`, `JSR305_GLOBAL_REPORT` other than `warn`,
@@ -377,26 +382,29 @@ Kotlin 2.4.21's tests on `kc`:
 |:---|---:|---:|
 | run (of 11,157) | 8,735 | |
 | rejects invalid | 4,512 | 51.7% |
-| accepts valid | 4,212 | 48.2% |
+| accepts valid | 4,213 | 48.2% |
 | accepts invalid | 10 | 0.1% |
-| rejects valid | 1 | |
+| rejects valid | 0 | |
 | parse/unsupported | 0 | |
 | crash | 0 | |
 
 `kc` agrees with `kotlinc` on 99.9% of the diagnostics tests, and reports
-22,260 of the 22,316 expected errors (99.7%) on their lines, 21,432 of
-them (96.0%) under the names `kotlinc` gives them (the rest is the
+22,267 of the 22,316 expected errors (99.8%) on their lines, 21,441 of
+them (96.1%) under the names `kotlinc` gives them (the rest is the
 backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 3,749 of
-the 3,822 expected warnings (98.1%), with 24 warnings on lines that expect
-none. It reports 289 errors on lines that expect none, in 178 tests, all
-but 1 of which `kotlinc` rejects for another error
+and 3,759 of
+the 3,822 expected warnings (98.4%), with 15 warnings on lines that expect
+none: 3 `DEPRECATION`s of JDK members that the harness's JDK 21 has
+deprecated or added, where the tests expect an older JDK; 9
+`UNUSED_VARIABLE`s in the two tests that use `CHECK_TYPE`, whose markup
+leaves them out, though `kotlinc -Wextra` reports them; and 3 in code
+with errors. It reports 288 errors on lines that expect none, in 177
+tests, all of which `kotlinc` rejects for another error
 ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)). Of the
 tests that *accept invalid* code, none is a test of Java's nullability
-annotations (`foreignAnnotationsTests/`), and the one that *rejects
-valid* code is. The reports break the failures down; the largest groups
-are:
+annotations (`foreignAnnotationsTests/`), and none *rejects valid* code.
+The reports break the failures down; the largest groups are:
 
 - **Silent miscompilation**: none. No box test that `kc` compiles
   gives a wrong result, throws, or fails to verify or link.
@@ -405,10 +413,7 @@ are:
   typealiases' bound violations (`OTHER_ERROR_WITH_REASON` 2), no other
   error being expected by more than one, and all but one out of reach
   (see above).
-- **Rejects valid**: 1 test of jSpecify's annotations in strict mode, a
-  `@NullMarked` method called through a star projection, whose type
-  argument `kc` infers from a type parameter's bound only where that is a
-  single class; no box test is rejected.
+- **Rejects valid**: none, and no box test is rejected.
 - **Crashes**: none, and no harness errors.
 
 The committed `.tsv` files serve as a ratchet: a change must make

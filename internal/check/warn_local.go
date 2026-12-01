@@ -22,6 +22,7 @@ func (c *Checker) localWarnings() {
 	c.dangerousNames()
 	c.inPlaceWarnings()
 	c.redundantBackingFields()
+	c.redundantReturns()
 	if c.u.extraWarnings {
 		c.unusedVarWarnings()
 		c.unusedLambdaParams()
@@ -66,7 +67,7 @@ func (c *Checker) localWarnings() {
 			// As for ?:, a receiver of type Nothing too.
 			// And one not null by Java annotations kotlinc only warns
 			// by.
-			if t := n.X.Type(); (definitelyNonNull(t) || t.K == types.Nothing && !t.N) && !c.maybeNull[n] && !lambdaLike(n.X) || c.warnOfExpr(n.X) == types.WarnNotNull {
+			if t := n.X.Type(); (definitelyNonNull(t) || t.K == types.Nothing && !t.N) && !c.maybeNull[n] && !lambdaLike(n.X) && !c.classValues[n.X] || c.warnOfExpr(n.X) == types.WarnNotNull {
 				c.warnf(n.P, "UNNECESSARY_NOT_NULL_ASSERTION", "unnecessary non-null assertion (!!) on a non-null receiver of type '%s'", t)
 			}
 		case *syntax.Member:
@@ -75,7 +76,7 @@ func (c *Checker) localWarnings() {
 			if !callees[n] {
 				c.reflectionWarning(n, nil)
 			}
-			if n.Safe && n.X != nil {
+			if _, super := n.X.(*syntax.Super); n.Safe && n.X != nil && !super { // super?.m is an error (see superSafeCall)
 				// As for ?:, a receiver of type Nothing too.
 				if t := n.X.Type(); definitelyNonNull(t) || t.K == types.Nothing && !t.N || c.warnOfExpr(n.X) == types.WarnNotNull {
 					c.warnf(n.P, "UNNECESSARY_SAFE_CALL", "unnecessary safe call on a non-null receiver of type '%s'", t)
@@ -281,7 +282,7 @@ func (c *Checker) equalityWarning(x *syntax.Binary) {
 func (c *Checker) binaryWarnings(x *syntax.Binary) {
 	switch x.Op {
 	case syntax.EQ, syntax.NE, syntax.EQ_EQ_EQ, syntax.NOT_EQ_EQ:
-		if x.X == nil || x.Y == nil {
+		if x.X == nil || x.Y == nil || c.safeConds[x] {
 			return
 		}
 		c.equalityWarning(x)
@@ -320,7 +321,7 @@ func (c *Checker) binaryWarnings(x *syntax.Binary) {
 		}
 		// A left operand of type Nothing never gives a value: kotlinc
 		// warns of the elvis too.
-		if t := x.X.Type(); (definitelyNonNull(t) || t.K == types.Nothing && !t.N) && !c.maybeNull[x] {
+		if t := x.X.Type(); (definitelyNonNull(t) || t.K == types.Nothing && !t.N) && !c.maybeNull[x] && !c.classValues[x.X] {
 			c.warnf(x.P, "USELESS_ELVIS", "elvis operator (?:) always returns the left operand of non-nullable type '%s'", t)
 			return
 		}
@@ -335,7 +336,7 @@ func (c *Checker) binaryWarnings(x *syntax.Binary) {
 // safe cast of a nullable value to its type's non-null form only checks
 // that it's not null.
 func (c *Checker) castWarnings(x *syntax.As) {
-	if x.X == nil {
+	if x.X == nil || c.bareErrs[x.Ref] {
 		return
 	}
 	switch e := x.X.(type) {

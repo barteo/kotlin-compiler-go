@@ -650,7 +650,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 			// modCount is in its subclasses.
 			if ft, ok := t.fieldType(fd.Desc); ok && ft.K != types.Unit {
 				if fd.Sig != "" {
-					if st, sok := t.fieldSignature(fd.Sig, cls.TypeParams); sok {
+					if st, sok := t.fieldSignature(fd.Sig, cls.TypeParams, classMarked); sok {
 						ft = st
 					}
 				}
@@ -676,7 +676,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 				}
 				if ft, ok := t.fieldType(fd.Desc); ok && ft.K != types.Unit {
 					if fd.Sig != "" {
-						if st, sok := t.fieldSignature(fd.Sig, tps); sok {
+						if st, sok := t.fieldSignature(fd.Sig, tps, classMarked); sok {
 							ft = st
 						}
 					}
@@ -693,7 +693,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 		}
 		ft, ok := t.fieldType(fd.Desc)
 		if fd.Sig != "" {
-			ft, ok = t.fieldSignature(fd.Sig, nil)
+			ft, ok = t.fieldSignature(fd.Sig, nil, classMarked)
 		}
 		if prev := cls.Fields[fd.Name]; prev != nil && prev.Kind == types.Static && prev.Owner == cls {
 			prev.Ambiguous = true
@@ -754,6 +754,7 @@ func (t *classTable) enhanceMethod(f *types.FunSym, m classfile.Member, off int,
 	f.Ret = enhanceSignature(as, f.Ret)
 	if u := t.typeUseOf(m.TypeNulls, classfile.TargetReturn, 0, decl, array, false, marked && m.Name != "<init>"); u.active() {
 		u.topKind = nullKindOf(as)
+		f.MarkedRet = u.marked && u.topKind == nullNone
 		f.Ret = u.apply(f.Ret, nil, true)
 	}
 	for j, p := range f.Params {
@@ -894,15 +895,25 @@ func enhance(as []string, t types.Type) types.Type {
 	case notNull:
 		return t.NonNull()
 	}
-	return t.Nullable()
+	return nullableJava(t)
+}
+
+// nullableJava returns t, a type of a Java declaration, made nullable by
+// an annotation: a Java collection stays both the mutable collection and
+// the read-only one, as K2's (Mutable)List<T>?.
+func nullableJava(t types.Type) types.Type {
+	n := t.Nullable()
+	n.F = javaCollection(t)
+	return n
 }
 
 // enhanceSignature is enhance for a method's parameter and result types,
-// of which a Java collection stays a platform type, nullable too: an
-// annotated List parameter takes a read-only list, and a result is a
-// read-only list where one is expected, as a mock's answer.
+// of which a Java collection stays a platform type where an annotation
+// says it isn't null: an annotated List parameter takes a read-only list,
+// and a result is a read-only list where one is expected, as a mock's
+// answer. One annotated nullable is (Mutable)List? (see nullableJava).
 func enhanceSignature(as []string, t types.Type) types.Type {
-	if javaCollection(t) {
+	if javaCollection(t) && nullKindOf(as) != nullNullable {
 		return t
 	}
 	return enhance(as, t)
@@ -2827,7 +2838,9 @@ func (c *Checker) javaMethods(cls *types.ClassSym, name string) []*types.FunSym 
 // platform type that, in a Java method it overrides, an annotation makes
 // non-null, with a copy whose parameter is non-null: as in Kotlin, an
 // override inherits the nullability of its parameters, C's foo(F x) of
-// A's foo(@NotNull T x). So for a result of a platform type that a
+// A's foo(@NotNull T x), and of its result, nullable for B's bar() of
+// A's @Nullable bar(), in a class whose JSR-305 default only warns too.
+// So for a result of a platform type that a
 // Kotlin member it overrides gives as not null (see kotlinNonNullRet),
 // as K2 enhances it, with the read-only collection type of the members
 // it overrides (see readOnlyRet): List<String>, not MutableList<String>,
@@ -2847,7 +2860,8 @@ func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*
 			}
 			fo = &cp
 		}
-		if !isJavaClass(f.Owner) || !slices.ContainsFunc(f.Params, func(p *types.VarSym) bool { return p.Type.P }) {
+		inheritRet := fo == nil && f.Ret.P && f.Ret.K != types.Invalid
+		if !isJavaClass(f.Owner) || !inheritRet && !slices.ContainsFunc(f.Params, func(p *types.VarSym) bool { return p.Type.P }) {
 			if fo != nil {
 				if out == nil {
 					out = slices.Clone(ms)
@@ -2856,6 +2870,12 @@ func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*
 			}
 			continue
 		}
+		// The result's nullability, from the Java methods it overrides, as
+		// K2 selects it for a covariant position: not-null if one of them
+		// says so, else nullable if one does. Only an annotation's, not
+		// null-marked code's default nor the JDK's predefined nullability,
+		// which is only its own methods'.
+		var retNotNull, retNullable bool
 		f.Owner.Supertypes(func(s *types.ClassSym) bool {
 			if s == f.Owner || !isJavaClass(s) {
 				return true
@@ -2863,6 +2883,10 @@ func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*
 			for _, g := range s.Methods[f.Name] {
 				if g.Static || g.Private || len(g.Params) != len(f.Params) || jvmDesc(g) != jvmDesc(f) && !c.substOverrides(f, g) {
 					continue
+				}
+				if r := g.Ret; inheritRet && !r.P && r.K != types.Invalid && !g.MarkedRet && !jdkPackage(s.Name) {
+					retNotNull = retNotNull || !types.MayBeNull(r)
+					retNullable = retNullable || r.N
 				}
 				for j, p := range f.Params {
 					if q := g.Params[j].Type; p.Type.P && !q.P && !types.MayBeNull(q) && q.K != types.Invalid {
@@ -2881,6 +2905,19 @@ func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*
 			}
 			return true
 		})
+		// A Java collection result that isn't null stays a platform type,
+		// as an annotated one does (see enhanceSignature).
+		if retNotNull && !javaCollection(f.Ret) || !retNotNull && retNullable {
+			if fo == nil {
+				cp := *f
+				fo = &cp
+			}
+			if retNotNull {
+				fo.Ret = f.Ret.NonNull()
+			} else {
+				fo.Ret = nullableJava(f.Ret)
+			}
+		}
 		if fo == nil {
 			continue
 		}
