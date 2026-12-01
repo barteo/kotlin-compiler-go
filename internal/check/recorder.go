@@ -67,6 +67,15 @@ type AliasRecorder interface {
 	Alias(x any, a *types.AliasSym)
 }
 
+// A DeadCodeRecorder is a Recorder that is also told the code that can't
+// run, as kotlinc's extra UnreachableCodeChecker reports it
+// (UNREACHABLE_CODE with -Wextra), when checking with Options.DeadCode:
+// each statement, expression or declaration it reports, outside the ones
+// reported already.
+type DeadCodeRecorder interface {
+	DeadCode(n any)
+}
+
 // An AnnotationAliasRecorder is a Recorder that is also told the
 // typealias an annotation names its class by: @Alias.
 type AnnotationAliasRecorder interface {

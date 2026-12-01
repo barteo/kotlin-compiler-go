@@ -18,6 +18,7 @@ type Recorder interface {
 	check.Recorder
 	check.OverrideRecorder
 	check.AliasRecorder
+	check.DeadCodeRecorder
 }
 
 var (

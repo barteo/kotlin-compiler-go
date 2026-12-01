@@ -497,7 +497,7 @@ func (l *Library) incremental(ctx context.Context, snaps []*psi.Snapshot, opts O
 	mode, _ := check.ParseAPIMode(l.cfg.ExplicitAPIMode)
 	copts := check.Options{
 		ExplicitAPI: mode, Warnings: opts.Warnings, ExtraWarnings: opts.Warnings && opts.ExtraWarnings, Raw: true, JVMTarget: l.major, Only: only,
-		LazyOperators: true,
+		LazyOperators: true, DeadCode: true,
 	}
 	errs, err := check.CheckOptions(ctx, files, lib, jobs, lookupRecorder{rec}, copts)
 	if err != nil {

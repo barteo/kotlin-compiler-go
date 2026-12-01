@@ -22,17 +22,11 @@ func (c *Checker) localWarnings() {
 	c.dangerousNames()
 	c.inPlaceWarnings()
 	c.redundantBackingFields()
-	var deadClasses map[*syntax.ClassDecl]bool
 	if c.u.extraWarnings {
 		c.unusedVarWarnings()
 		c.unusedLambdaParams()
 		c.redundantVisibilities()
-		// Before the walk, so that unreachableWarnings skips the blocks
-		// reported here.
-		deadClasses = map[*syntax.ClassDecl]bool{}
-		for _, d := range c.classes {
-			c.classDeadCode(d, deadClasses)
-		}
+		c.deadCode()
 	}
 	if c.u.experimentalWarnings {
 		// Those of a file with syntax errors, read from its tree: the
@@ -91,9 +85,6 @@ func (c *Checker) localWarnings() {
 				c.emptyRangeWarning(n)
 			}
 			c.binaryWarnings(n)
-			if c.u.extraWarnings {
-				c.deadLogicOperand(n)
-			}
 			c.enumComparisonWarning(n)
 			if n.Op == syntax.EQ_EQ_EQ || n.Op == syntax.NOT_EQ_EQ {
 				c.identityWarnings(n)
@@ -103,9 +94,6 @@ func (c *Checker) localWarnings() {
 				uselessVarargs(c, n)
 			}
 			if n.Ref != nil {
-				if n.Body != nil {
-					c.markBlockDead(n.Body) // not written: unreachableWarnings skips it
-				}
 				syntax.Inspect(n.Body, func(m any) bool {
 					if x, ok := m.(*syntax.Call); ok {
 						refCalls[x] = true
@@ -144,14 +132,6 @@ func (c *Checker) localWarnings() {
 				callees[m] = true
 				c.reflectionWarning(m, n)
 			}
-		case *syntax.ObjectExpr:
-			if deadClasses != nil {
-				c.classDeadCode(n.Decl, deadClasses)
-			}
-		case *syntax.LocalClass:
-			if deadClasses != nil {
-				c.classDeadCode(n.Decl, deadClasses)
-			}
 		case *syntax.As:
 			if n.Ref != nil && n.Ref.Known != nil {
 				break // lowering's, recovering from a syntax error: no cast written
@@ -172,16 +152,6 @@ func (c *Checker) localWarnings() {
 			c.inferredInvisibleBranches(n)
 		case *syntax.Block:
 			c.sameLineAnnotations(n)
-			if c.u.extraWarnings {
-				c.unreachableWarnings(n)
-			}
-		case *syntax.While:
-			switch {
-			case c.u.extraWarnings && n.Do:
-				c.deadDoWhileCond(n)
-			case c.u.extraWarnings:
-				c.deadWhileBody(n)
-			}
 		case *syntax.StringLit:
 			if c.u.experimentalWarnings {
 				c.prefixWarnings(n)

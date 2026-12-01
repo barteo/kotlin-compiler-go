@@ -56,7 +56,7 @@ func analyze(ctx context.Context, cfg Config, snaps []*psi.Snapshot) (*Result, e
 	rec := newRecorder()
 	// The errors only: the analysis reports no warnings.
 	mode, _ := check.ParseAPIMode(cfg.ExplicitAPIMode)
-	errs, err := check.CheckOptions(ctx, files, lib, jobs, rec, check.Options{ExplicitAPI: mode})
+	errs, err := check.CheckOptions(ctx, files, lib, jobs, rec, check.Options{ExplicitAPI: mode, DeadCode: true})
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +134,7 @@ func duplicateClasses(files []*syntax.File) *Diagnostic {
 type whenReport struct{ exhaustive, used bool }
 
 func newRecorder() *recorder {
-	return &recorder{when: map[*syntax.When]whenReport{}, stmt: map[syntax.Stmt]bool{}, unreachable: map[syntax.Stmt]bool{}, annots: map[*syntax.File]map[syntax.Pos]*types.ClassSym{}, elvis: map[*syntax.Binary]bool{}, typeRefs: map[*syntax.TypeRef]types.Type{}, annotClass: map[*syntax.Annotation]*types.ClassSym{}, stmtTypes: map[syntax.Expr]types.Type{}, aliases: map[any]*types.AliasSym{}}
+	return &recorder{when: map[*syntax.When]whenReport{}, stmt: map[syntax.Stmt]bool{}, unreachable: map[syntax.Stmt]bool{}, dead: map[any]bool{}, annots: map[*syntax.File]map[syntax.Pos]*types.ClassSym{}, elvis: map[*syntax.Binary]bool{}, typeRefs: map[*syntax.TypeRef]types.Type{}, annotClass: map[*syntax.Annotation]*types.ClassSym{}, stmtTypes: map[syntax.Expr]types.Type{}, aliases: map[any]*types.AliasSym{}}
 }
 
 // recorder keeps what the checker reports, the last report of each node.
@@ -148,6 +148,9 @@ type recorder struct {
 	when        map[*syntax.When]whenReport
 	stmt        map[syntax.Stmt]bool
 	unreachable map[syntax.Stmt]bool
+	// dead is the code the checker judged can't run, as kotlinc's extra
+	// UnreachableCodeChecker reports it (check.Options.DeadCode).
+	dead map[any]bool
 	// annots are the classes of each file's annotations, by position.
 	annots map[*syntax.File]map[syntax.Pos]*types.ClassSym
 	elvis  map[*syntax.Binary]bool
@@ -199,6 +202,13 @@ func (r *recorder) Stmt(s syntax.Stmt, valueUsed bool) {
 func (r *recorder) Unreachable(s syntax.Stmt) {
 	r.mu.Lock()
 	r.unreachable[s] = true
+	r.mu.Unlock()
+}
+
+// DeadCode implements check.DeadCodeRecorder.
+func (r *recorder) DeadCode(n any) {
+	r.mu.Lock()
+	r.dead[n] = true
 	r.mu.Unlock()
 }
 
@@ -2347,11 +2357,12 @@ func (b *builder) wrappers() {
 	}
 }
 
-// unreachable marks the statements the checker found unreachable.
+// unreachable marks the code the checker found can't run where kotlinc's
+// extra UnreachableCodeChecker reports it (UNREACHABLE_CODE): the
+// statements, expressions and declarations it reports.
 func (b *builder) unreachable() {
-	for s := range b.rec.unreachable {
-		var n any = s
-		if es, ok := s.(*syntax.ExprStmt); ok {
+	for n := range b.rec.dead {
+		if es, ok := n.(*syntax.ExprStmt); ok {
 			n = es.X
 		}
 		if el, ok := b.where[n]; ok {

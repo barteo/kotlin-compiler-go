@@ -368,3 +368,54 @@ fun uwf(x: Boolean) {
     while ((false)) {} // UNREACHABLE_CODE
     bar(8)
 }
+// An elvis whose left operand only gives null in kotlinc's graph, and
+// whose right operand always jumps, never completes: kotlinc reports it,
+// past what runs of it, and the code after it.
+fun ue_int(): Int = 1
+fun ue_a(x: Throwable?): Int = x?.let { throw it } ?: todo() // UNREACHABLE_CODE
+fun ue_b(x: Throwable?): Int = x?.let { throw it } ?: ue_int()
+fun ue_c(): Int = null ?: todo() // USELESS_ELVIS_LEFT_IS_NULL UNREACHABLE_CODE
+fun ue_d(): Int { val n: Nothing? = null; return n ?: todo() } // UNREACHABLE_CODE
+fun ue_e(c: Boolean): Int = (if (c) null else throw Exception()) ?: todo()
+fun ue_f(x: String?): Int { x?.run { return 1 } ?: todo() } // UNREACHABLE_CODE
+fun ue_g(x: Throwable?): Int = x?.let { throw it } ?: return 0 // UNREACHABLE_CODE
+fun ue_h(x: Throwable?): Int {
+    x?.let { throw it } ?: todo() // UNREACHABLE_CODE
+    return 3 // UNREACHABLE_CODE
+}
+fun ue_i(x: Throwable?): Int = ue_use(x?.let { throw it } ?: todo()) // UNREACHABLE_CODE
+fun ue_use(i: Int) = i
+fun ue_j(x: String?): Int = x?.let { it.length } ?: todo()
+fun ue_k(x: Throwable?): Int = x?.apply { throw this }?.hashCode() ?: todo() // UNREACHABLE_CODE
+fun ue_l(x: Throwable?): Int = x?.also { throw it }?.hashCode() ?: ue_int() // UNREACHABLE_CODE
+fun ue_m(x: Throwable?, y: Int?): Int = x?.let { throw it } ?: y ?: todo()
+fun ue_n(x: Throwable?): Int { val r = x?.let { throw it }; return r ?: todo() } // UNREACHABLE_CODE
+fun ue_o(x: Throwable?): Int = x?.let { y -> if (y.message == null) throw y else throw y } ?: todo() // UNREACHABLE_CODE
+fun ue_p(x: Throwable?, z: Int): Int = if (z > 0) ue_int() else x?.let { throw it } ?: todo() // UNREACHABLE_CODE
+fun ue_q(x: String?): Int = x?.let { if (it.isEmpty()) return@let 2 else throw Exception() } ?: todo()
+fun ue_r(x: Throwable?) {
+    x?.also { throw it }?.hashCode() // UNREACHABLE_CODE
+    bar()
+}
+
+fun ue_loop(b: Boolean): Int {
+    try {
+        while (true) {
+            if (b) break
+        }
+    } finally {
+        println()
+    }
+    return 1
+}
+
+fun ue_loopForever(): Int {
+    try {
+        while (true) {
+            println()
+        }
+    } finally {
+        println()
+    }
+    return 1 // UNREACHABLE_CODE
+}
