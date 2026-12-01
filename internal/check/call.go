@@ -1045,6 +1045,13 @@ func (c *Checker) resolve(x *syntax.Call, cands []callee, want types.Type, sink 
 	if len(refs) > 0 {
 		c.unresolvedRefArgs(x, refs, fit, want, n)
 	}
+	if f := x.Sym; f != nil && c.u.ambiguous != nil {
+		if c.u.ambiguous[f.Decl] || c.errorArgAmbiguous(x, cands) {
+			c.errorf(calleePos(x), "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s", f.Name)
+			x.Sym = nil
+			return types.InvalidType
+		}
+	}
 	switch f := x.Sym; {
 	case f == nil:
 	case f.Name != "<init>":
@@ -4584,4 +4591,26 @@ func (c *Checker) uninferredDNNArgs(x *syntax.Call, best *candidate, ts []types.
 			c.errorf(p, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is %s, but %s was expected", t, best.params[i])
 		}
 	}
+}
+
+// errorArgAmbiguous reports whether call x, with candidates cands, has an
+// argument of an error type and more than one candidate that takes its
+// arguments, which FIR finds ambiguous: an error type fits them all
+// (Options.Ambiguous).
+func (c *Checker) errorArgAmbiguous(x *syntax.Call, cands []callee) bool {
+	if !hasErrorArg(x) {
+		return false
+	}
+	n := 0
+	for _, cl := range cands {
+		if _, ok := mapArgs(cl.f, x); ok && !cl.f.Hidden {
+			n++
+		}
+	}
+	return n > 1
+}
+
+// hasErrorArg reports whether call x has an argument of an error type.
+func hasErrorArg(x *syntax.Call) bool {
+	return slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { return a != nil && unchecked(a).Type().K == types.Invalid })
 }

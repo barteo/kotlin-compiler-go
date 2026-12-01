@@ -2810,7 +2810,9 @@ func (b *builder) setErrors(errs []*syntax.Error) {
 			continue
 		}
 		b.errFiles[id] = true
-		if e.Name == "UNRESOLVED_REFERENCE" {
+		// A name an ambiguous call calls resolves to nothing, as FIR has
+		// it (check.Options.Ambiguous).
+		if e.Name == "UNRESOLVED_REFERENCE" || e.Name == "OVERLOAD_RESOLUTION_AMBIGUITY" {
 			if b.unresolvedAt[id] == nil {
 				b.unresolvedAt[id] = map[syntax.Pos]bool{}
 			}

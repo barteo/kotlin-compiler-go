@@ -87,6 +87,12 @@ func (s *Session) library() (*shared, error) {
 	return l, nil
 }
 
+// PlainView is whether a facts session without fragments gives the
+// sources of a multiplatform module the facts of its plain view
+// (plainView), as FIR has them in one module, which is how stock
+// detekt-cli analyzes them.
+var PlainView = true
+
 // Open returns a session for the module cfg describes.
 func Open(cfg Config) *Session { return &Session{cfg: cfg} }
 
@@ -671,9 +677,14 @@ func (s *Session) Update(ctx context.Context, sources []Source) (*Model, error) 
 		m.Diagnostics, m.Files = javaDiags, nil
 		tm.Mark("lower")
 	}
-	if s.facts && ex.paired && len(s.fragments) > 0 {
+	switch {
+	case !s.facts || !ex.paired:
+	case len(s.fragments) > 0:
 		s.fragmentFacts(ctx, m, snaps, lib, java, jobs, base, files)
 		tm.Mark("fragments")
+	case PlainView:
+		plainFacts(ctx, m, snaps, lib, java, jobs, base, files)
+		tm.Mark("plain view")
 	}
 	if cache != nil && !s.facts {
 		c := &checked{check: m.Check, key: reuseKey, paths: paths, texts: slices.Concat(texts, javaTexts), files: m.Files, diags: m.Diagnostics,
@@ -862,7 +873,7 @@ func checkFiles(ctx context.Context, files []*syntax.File, lib *check.Library, j
 			err = checkPanic{v, panicStack()}
 		}
 	}()
-	errs, err = check.CheckOptions(ctx, files, lib, jobs, rec, check.Options{Signatures: !withFacts, DeadCode: withFacts, Only: only, Infer: infer, JVMTarget: base.JVMTarget, NoJVMTarget: base.NoJVMTarget, ExplicitAPI: base.ExplicitAPI})
+	errs, err = check.CheckOptions(ctx, files, lib, jobs, rec, check.Options{Signatures: !withFacts, DeadCode: withFacts, Only: only, Infer: infer, JVMTarget: base.JVMTarget, NoJVMTarget: base.NoJVMTarget, ExplicitAPI: base.ExplicitAPI, Ambiguous: base.Ambiguous})
 	return rec, errs, err
 }
 
