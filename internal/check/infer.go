@@ -2267,12 +2267,32 @@ func selfBounded(c *types.ClassSym, i int) bool {
 	})
 }
 
-// platformBound returns the bound of variable tv, for a type parameter
-// of a Java declaration, if it has one, a platform type without
-// variables other than Object: as in Kotlin, the variable without
-// constraints is inferred to it, as E of ThrowableComputable<T, E
-// extends Throwable>.
+// platformBound returns the bound of variable tv (see javaBound) if a
+// constraint ties it to another variable and it has no proper one: K2
+// infers it as the bound, which the other variable then takes, as E of
+// a SAM constructor's Comp<T, E extends Throwable> passed for run's E in
+// run(Comp { 1 }). Without constraints, or with only declared bounds,
+// it can't be inferred, as J.make() of <V extends CharSequence> isn't.
 func (s *system) platformBound(tv *tvar) (types.Type, bool) {
+	b, ok := s.javaBound(tv)
+	if !ok {
+		return types.InvalidType, false
+	}
+	other := func(t types.Type) bool {
+		return t.Has(func(u types.Type) bool { return u.K == types.TypeVar && u.Param() != tv.v })
+	}
+	if slices.ContainsFunc(tv.lower, other) || slices.ContainsFunc(tv.upper, func(u types.Type) bool {
+		return !slices.Contains(tv.declUp, u) && !slices.Contains(tv.boundUp, u) && other(u)
+	}) {
+		return b, true
+	}
+	return types.InvalidType, false
+}
+
+// javaBound returns the bound of variable tv, for a type parameter of a
+// Java declaration, if it has one, a platform class type without
+// variables other than Object.
+func (s *system) javaBound(tv *tvar) (types.Type, bool) {
 	if len(tv.v.Bounds) != 1 {
 		return types.InvalidType, false
 	}
