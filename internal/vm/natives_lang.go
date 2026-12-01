@@ -358,7 +358,12 @@ func throwableCtor(m *Method) Native {
 			}
 		case ps[0] == "Ljava/lang/Throwable;":
 			th.cause, th.causeSet = a[1].R, true
-			if a[1].R != nil {
+			if class == "java/lang/reflect/InvocationTargetException" {
+				// Its message is its own, not its target's.
+				if len(ps) >= 2 {
+					th.message = a[2].R
+				}
+			} else if a[1].R != nil {
 				s, exc := t.toStringObj(a[1].R)
 				if exc != nil {
 					return void, exc
@@ -405,16 +410,35 @@ func (t *Thread) stackTraceArray(o *Object) (Value, *Object) {
 	if th.stackTrace != nil {
 		return Ref(cloneObject(th.stackTrace)), nil
 	}
+	return t.traceArray(th.trace), nil
+}
+
+// currentTrace is the thread's stack, innermost frame first.
+func (t *Thread) currentTrace() []traceElem {
+	var trace []traceElem
+	for i := len(t.frames) - 1; i >= 0; i-- {
+		fr := t.frames[i]
+		line := -2
+		if fr.m.native == nil {
+			line = fr.m.line(fr.pc)
+		}
+		trace = append(trace, traceElem{fr.m, fr.pc, line})
+	}
+	return trace
+}
+
+// traceArray returns a trace as a new StackTraceElement[].
+func (t *Thread) traceArray(trace []traceElem) Value {
 	sec := t.vm.mustLoad("java/lang/StackTraceElement")
-	elems := make([]*Object, len(th.trace))
-	for i, e := range th.trace {
+	elems := make([]*Object, len(trace))
+	for i, e := range trace {
 		var file *Object
 		if e.m.Class.sourceFile != "" {
 			file = t.vm.NewString(e.m.Class.sourceFile)
 		}
 		elems[i] = &Object{class: sec, native: &stackElem{class: e.className(), method: e.m.Name, file: file, line: int32(e.line)}}
 	}
-	return Ref(t.vm.NewObjectArray("java/lang/StackTraceElement", elems)), nil
+	return Ref(t.vm.NewObjectArray("java/lang/StackTraceElement", elems))
 }
 
 // cloneObject returns a shallow copy of an object or array.

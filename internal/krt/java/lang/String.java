@@ -12,7 +12,9 @@ public final class String implements java.io.Serializable, java.lang.Comparable<
     public String(byte[] p0, int p1, int p2, int p3) {}
     public String(byte[] p0, int p1) {}
     public String(byte[] p0, int p1, int p2, java.lang.String p3) {}
+    public String(byte[] p0, int p1, int p2, java.nio.charset.Charset p3) {}
     public String(byte[] p0, java.lang.String p1) {}
+    public String(byte[] p0, java.nio.charset.Charset p1) {}
     public String(byte[] p0, int p1, int p2) {}
     public String(byte[] p0) {}
     public String(java.lang.StringBuffer p0) {}
@@ -27,6 +29,7 @@ public final class String implements java.io.Serializable, java.lang.Comparable<
     public native void getChars(int p0, int p1, char[] p2, int p3);
     public native void getBytes(int p0, int p1, byte[] p2, int p3);
     public native byte[] getBytes(java.lang.String p0);
+    public native byte[] getBytes(java.nio.charset.Charset p0);
     public native byte[] getBytes();
     public native boolean equals(java.lang.Object p0);
     public native boolean contentEquals(java.lang.StringBuffer p0);

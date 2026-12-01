@@ -327,73 +327,22 @@ func appendCodePoint(b []uint16, cp int32) []uint16 {
 	return append(b, uint16(cp))
 }
 
-// bytesOf encodes chars in a charset: UTF-8 unless it names Latin-1 or
-// ASCII.
+// bytesOf encodes chars in a charset, UTF-8 if it names none.
 func bytesOf(cs []uint16, charset string) []int8 {
-	var bs []byte
-	switch strings.ToUpper(strings.ReplaceAll(charset, "_", "-")) {
-	case "ISO-8859-1", "LATIN1", "ISO8859-1":
-		for _, c := range cs {
-			if c > 0xFF {
-				c = '?'
-			}
-			bs = append(bs, byte(c))
-		}
-	case "US-ASCII", "ASCII":
-		for _, c := range cs {
-			if c > 0x7F {
-				c = '?'
-			}
-			bs = append(bs, byte(c))
-		}
-	case "UTF-16", "UTF-16BE":
-		if strings.ToUpper(charset) == "UTF-16" {
-			bs = append(bs, 0xFE, 0xFF)
-		}
-		for _, c := range cs {
-			bs = append(bs, byte(c>>8), byte(c))
-		}
-	default:
-		bs = []byte(string(utf16.Decode(cs)))
-		// Lone surrogates encode as '?', as Java's encoder replaces them.
-		if strings.ContainsRune(string(bs), unicode.ReplacementChar) {
-			bs = bs[:0]
-			for i := 0; i < len(cs); i++ {
-				c := cs[i]
-				switch {
-				case c >= 0xD800 && c <= 0xDBFF && i+1 < len(cs) && cs[i+1] >= 0xDC00 && cs[i+1] <= 0xDFFF:
-					bs = append(bs, string(utf16.DecodeRune(rune(c), rune(cs[i+1])))...)
-					i++
-				case c >= 0xD800 && c <= 0xDFFF:
-					bs = append(bs, '?')
-				default:
-					bs = append(bs, string(rune(c))...)
-				}
-			}
-		}
+	n := canonicalCharset(charset)
+	if n == "" {
+		n = "UTF-8"
 	}
-	out := make([]int8, len(bs))
-	for i, b := range bs {
-		out[i] = int8(b)
-	}
-	return out
+	return int8sOf(encodeChars(cs, n, true))
 }
 
-// decodeBytes decodes bytes in a charset.
+// decodeBytes decodes bytes in a charset, UTF-8 if it names none.
 func decodeBytes(b []int8, charset string) []uint16 {
-	bs := make([]byte, len(b))
-	for i, x := range b {
-		bs[i] = byte(x)
+	n := canonicalCharset(charset)
+	if n == "" {
+		n = "UTF-8"
 	}
-	switch strings.ToUpper(strings.ReplaceAll(charset, "_", "-")) {
-	case "ISO-8859-1", "LATIN1", "ISO8859-1", "US-ASCII", "ASCII":
-		cs := make([]uint16, len(bs))
-		for i, x := range bs {
-			cs[i] = uint16(x)
-		}
-		return cs
-	}
-	return utf16.Encode([]rune(strings.ToValidUTF8(string(bs), "�")))
+	return decodeIn(bytesOf8(b), n)
 }
 
 func (t *Thread) newByteArray(b []int8) Value {
@@ -473,13 +422,6 @@ func init() {
 			setStr(a, decodeBytes(b[off:off+n], "UTF-8"))
 			return void, nil
 		}),
-		"<init>([BLjava/lang/String;)V", nat(func(t *Thread, a []Value) (Value, *Object) {
-			if a[1].R == nil {
-				return void, t.npe("")
-			}
-			setStr(a, decodeBytes(a[1].R.native.([]int8), jstr(a[2])))
-			return void, nil
-		}),
 		"<init>(Ljava/lang/StringBuilder;)V", nat(func(t *Thread, a []Value) (Value, *Object) {
 			cs, exc := t.charSeq(a[1].R)
 			setStr(a, append([]uint16{}, cs...))
@@ -553,9 +495,6 @@ func init() {
 			return void, nil
 		}),
 		"getBytes()[B", nat(func(t *Thread, a []Value) (Value, *Object) { return t.newByteArray(bytesOf(this(a), "UTF-8")), nil }),
-		"getBytes(Ljava/lang/String;)[B", nat(func(t *Thread, a []Value) (Value, *Object) {
-			return t.newByteArray(bytesOf(this(a), jstr(a[1]))), nil
-		}),
 		"equals(Ljava/lang/Object;)Z", nat(func(t *Thread, a []Value) (Value, *Object) {
 			o := a[1].R
 			return Bool(o != nil && o.class == t.vm.stringClass && equalChars(this(a), chars(o))), nil
@@ -667,18 +606,6 @@ func init() {
 			}
 			i := indexOf(cs[:to], chars(a[1].R), from)
 			return Int(int32(i)), nil
-		}),
-		"<init>([BIILjava/lang/String;)V", nat(func(t *Thread, a []Value) (Value, *Object) {
-			if a[1].R == nil || a[4].R == nil {
-				return void, t.npe("")
-			}
-			b := a[1].R.native.([]int8)
-			off, n := int(a[2].I()), int(a[3].I())
-			if off < 0 || n < 0 || off > len(b)-n {
-				return void, t.sioobe("offset " + itoa(off) + ", count " + itoa(n) + ", length " + itoa(len(b)))
-			}
-			setStr(a, decodeBytes(b[off:off+n], GoString(a[4].R)))
-			return void, nil
 		}),
 		"<init>([BI)V", nat(func(t *Thread, a []Value) (Value, *Object) {
 			if a[1].R == nil {

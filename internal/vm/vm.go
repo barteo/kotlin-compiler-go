@@ -36,6 +36,10 @@ type VM struct {
 	outMu          sync.Mutex // guards stdout and stderr
 	errMu          sync.Mutex
 	stdin          *bufio.Reader
+
+	ioMu         sync.Mutex
+	charsets     map[string]*Object // by canonical name
+	deleteOnExit []string
 	args           []string
 	props          map[string]string
 
@@ -147,6 +151,7 @@ func (vm *VM) RunMain(class string, args []string) (code int) {
 	vm.args = args
 	t := vm.newThread()
 	defer vm.flush()
+	defer vm.deleteFiles()
 	defer vm.stopDaemons()
 	defer func() {
 		if r := recover(); r != nil {

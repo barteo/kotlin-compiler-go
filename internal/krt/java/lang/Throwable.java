@@ -15,6 +15,7 @@ public class Throwable implements java.io.Serializable {
     public native java.lang.String toString();
     public native void printStackTrace();
     public native void printStackTrace(java.io.PrintStream p0);
+    public native void printStackTrace(java.io.PrintWriter p0);
     public native java.lang.Throwable fillInStackTrace();
     public native java.lang.StackTraceElement[] getStackTrace();
     public native void setStackTrace(java.lang.StackTraceElement[] p0);

@@ -1,18 +1,14 @@
 # The testdata/run programs kc run can't run yet: see TestInterp.
 arrayEdges # compile: ../../testdata/run/arrayEdges.kt:56:15: unresolved reference: java
 arrayEdges/stdlib # compile: ../../testdata/run/arrayEdges.kt:56:15: unresolved reference: java
-java # compile: ../../testdata/run/java.kt:47:13: unresolved reference: java
-java/stdlib # compile: ../../testdata/run/java.kt:47:13: unresolved reference: java
+java # compile: ../../testdata/run/java.kt:51:13: unresolved reference: Date
+java/stdlib # compile: ../../testdata/run/java.kt:51:13: unresolved reference: Date
 javaConstants # compile: ../../testdata/run/javaConstants.kt:1:1: unresolved import: java.util.Calendar
 javaConstants/stdlib # compile: ../../testdata/run/javaConstants.kt:1:1: unresolved import: java.util.Calendar
 javaLambdas # compile: ../../testdata/run/javaLambdas.kt:52:19: unresolved reference: stream
 javaLambdas/stdlib # compile: ../../testdata/run/javaLambdas.kt:52:19: unresolved reference: stream
 javaSettersWithResult # compile: ../../testdata/run/javaSettersWithResult.kt:1:1: unresolved import: java.nio.file.attribute.FileTime
 javaSettersWithResult/stdlib # compile: ../../testdata/run/javaSettersWithResult.kt:1:1: unresolved import: java.nio.file.attribute.FileTime
-nullChecks # compile: ../../testdata/run/nullChecks.kt:67:27: unresolved reference: java
-nullChecks/stdlib # compile: ../../testdata/run/nullChecks.kt:67:27: unresolved reference: java
-platformSmartCasts # compile: ../../testdata/run/platformSmartCasts.kt:5:1: unresolved import: java.io.File
-platformSmartCasts/stdlib # compile: ../../testdata/run/platformSmartCasts.kt:5:1: unresolved import: java.io.File
 receiverGetterClassName # compile: ../../testdata/run/receiverGetterClassName.kt:4:1: unresolved import: java.text.SimpleDateFormat
 receiverGetterClassName/stdlib # compile: ../../testdata/run/receiverGetterClassName.kt:4:1: unresolved import: java.text.SimpleDateFormat
 stdlibAnnotationConstants/stdlib # compile: ../../testdata/run/stdlibAnnotationConstants.kt:4:1: unresolved import: java.util.Calendar.MONDAY
@@ -20,21 +16,16 @@ stdlibClassesOperators/stdlib # compile: ../../testdata/run/stdlibClassesOperato
 stdlibClikt/stdlib # compile: ../../testdata/run/stdlibClikt/main.kt:5:1: unresolved import: java.nio.file.StandardOpenOption.*
 stdlibCollectionSupertypes/stdlib # compile: ../../testdata/run/stdlibCollectionSupertypes.kt:78:15: unresolved reference: stream
 stdlibCollections/stdlib # compile: ../../testdata/run/stdlibCollections.kt:78:16: unresolved reference: stream
-stdlibEnumEntryUse/stdlib # compile: ../../testdata/run/stdlibEnumEntryUse.kt:2:1: unresolved import: java.io.StringReader
 stdlibInferenceJoins/stdlib # compile: ../../testdata/run/stdlibInferenceJoins.kt:10:22: unresolved or unsupported type: java.util.EventListener
-stdlibInline/stdlib # compile: ../../testdata/run/stdlibInline.kt:4:1: unresolved import: java.io.File
-stdlibInlineLambdas/stdlib # compile: ../../testdata/run/stdlibInlineLambdas.kt:4:1: unresolved import: java.io.StringReader
 stdlibJavaAnnotationVarargValue/stdlib # compile: ../../testdata/run/stdlibJavaAnnotationVarargValue.kt:1:1: unresolved import: java.beans.ConstructorProperties
 stdlibJavaComparableJoin/stdlib # compile: ../../testdata/run/stdlibJavaComparableJoin.kt:1:1: unresolved import: java.util.Date
 stdlibJavaMembers/stdlib # compile: ../../testdata/run/stdlibJavaMembers.kt:15:62: unresolved reference: SimpleEntry
 stdlibJvmRecord/stdlib # compile: ../../testdata/run/stdlibJvmRecord.kt:59:18: unresolved reference: recordComponents
-stdlibKtorIo/stdlib # compile: ../../testdata/run/stdlibKtorIo.kt:36:21: unresolved reference: java
-stdlibMemberImports/stdlib # compile: ../../testdata/run/stdlibMemberImports.kt:1:1: unresolved import: java.nio.charset.StandardCharsets.UTF_8
+stdlibMemberImports/stdlib # compile: ../../testdata/run/stdlibMemberImports.kt:3:1: unresolved import: javax.lang.model.element.NestingKind.MEMBER
 stdlibNullChecksOfNonNull/stdlib # compile: ../../testdata/run/stdlibNullChecksOfNonNull.kt:1:1: unresolved import: java.util.Properties
-stdlibOkioIdioms/stdlib # compile: ../../testdata/run/stdlibOkioIdioms.kt:6:1: unresolved import: java.io.File
+stdlibOkioIdioms/stdlib # compile: ../../testdata/run/stdlibOkioIdioms.kt:8:1: unresolved import: java.security.MessageDigest
 stdlibReferenceKindOverloads/stdlib # compile: ../../testdata/run/stdlibReferenceKindOverloads.kt:1:1: unresolved import: java.util.UUID
 stdlibResolutionLevels/stdlib # compile: ../../testdata/run/stdlibResolutionLevels/time/delay.kt:4:1: unresolved import: java.time.Duration
 stdlibSerialization/stdlib # compile: ../../testdata/run/stdlibSerialization.kt:82:14: unresolved or unsupported type: ClassValue
 stdlibStringFromArrays/stdlib # compile: ../../testdata/run/stdlibStringFromArrays.kt:13:20: unresolved reference: java
-stdlibSuspendInline/stdlib # compile: ../../testdata/run/stdlibSuspendInline.kt:2:1: unresolved import: java.io.StringReader
 stdlibWire/stdlib # compile: ../../testdata/run/stdlibWire.kt:4:1: unresolved import: java.time.Duration

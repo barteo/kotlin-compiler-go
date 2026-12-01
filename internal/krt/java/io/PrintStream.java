@@ -6,8 +6,13 @@ public class PrintStream extends java.io.FilterOutputStream implements java.lang
     public PrintStream(java.io.OutputStream p0) {}
     public PrintStream(java.io.OutputStream p0, boolean p1) {}
     public PrintStream(java.io.OutputStream p0, boolean p1, java.lang.String p2) {}
+    public PrintStream(java.io.OutputStream p0, boolean p1, java.nio.charset.Charset p2) {}
     public PrintStream(java.lang.String p0) {}
     public PrintStream(java.lang.String p0, java.lang.String p1) {}
+    public PrintStream(java.lang.String p0, java.nio.charset.Charset p1) {}
+    public PrintStream(java.io.File p0) {}
+    public PrintStream(java.io.File p0, java.lang.String p1) {}
+    public PrintStream(java.io.File p0, java.nio.charset.Charset p1) {}
     public native void flush();
     public native void close();
     public native boolean checkError();
@@ -43,4 +48,5 @@ public class PrintStream extends java.io.FilterOutputStream implements java.lang
     public native java.io.PrintStream append(java.lang.CharSequence p0);
     public native java.io.PrintStream append(java.lang.CharSequence p0, int p1, int p2);
     public native java.io.PrintStream append(char p0);
+    public native java.nio.charset.Charset charset();
 }

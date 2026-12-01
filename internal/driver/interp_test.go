@@ -228,7 +228,9 @@ func interpProgram(f, lib string, withLib bool) (reason string, missing []string
 		return crash, missing
 	}
 	if code != 0 {
-		return fmt.Sprintf("exit code %d\n%s", code, tail(stderr.String(), 3000)), missing
+		// The first line names the exception, for the skip list.
+		first := strings.TrimPrefix(firstLine(strings.TrimSpace(stderr.String())), `Exception in thread "main" `)
+		return fmt.Sprintf("exit code %d: %s\n%s", code, first, tail(stderr.String(), 3000)), missing
 	}
 	if got := stdout.String(); got != string(want) {
 		return "output mismatch\n" + diff(string(want), got), missing

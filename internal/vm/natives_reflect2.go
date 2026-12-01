@@ -1620,3 +1620,11 @@ func (o *Object) nativeEnum() (*enumState, bool) {
 	e, ok := o.native.(*enumState)
 	return e, ok
 }
+
+func init() {
+	cause := Native(func(t *Thread, a []Value) (Value, *Object) { return Ref(throwableOf(a[0].R).cause), nil })
+	reg("java/lang/reflect/InvocationTargetException",
+		"getCause()Ljava/lang/Throwable;", cause,
+		"getTargetException()Ljava/lang/Throwable;", cause,
+	)
+}

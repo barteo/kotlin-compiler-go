@@ -16,6 +16,7 @@ public class ByteArrayOutputStream extends java.io.OutputStream {
     public native int size();
     public native java.lang.String toString();
     public native java.lang.String toString(java.lang.String p0);
+    public native java.lang.String toString(java.nio.charset.Charset p0);
     public native java.lang.String toString(int p0);
     public native void close();
 }

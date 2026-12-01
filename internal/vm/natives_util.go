@@ -516,7 +516,12 @@ func init() {
 			return t.str("Thread[#" + strconv.FormatInt(s.id, 10) + "," + s.name + "," + strconv.Itoa(int(s.priority)) + "," + group + "]"), nil
 		}),
 		"getStackTrace()[Ljava/lang/StackTraceElement;", nat(func(t *Thread, a []Value) (Value, *Object) {
-			return Ref(t.vm.NewObjectArray("java/lang/StackTraceElement", nil)), nil
+			// Only the current thread's stack is known: another thread's
+			// frames change under it.
+			if s, _ := a[0].R.native.(*threadState); s == nil || s.t != t {
+				return Ref(t.vm.NewObjectArray("java/lang/StackTraceElement", nil)), nil
+			}
+			return t.traceArray(t.currentTrace()), nil
 		}),
 		"dumpStack()V", nat(func(t *Thread, a []Value) (Value, *Object) {
 			exc := t.newThrowable("java/lang/Exception", t.vm.Intern("Stack trace"), nil)
