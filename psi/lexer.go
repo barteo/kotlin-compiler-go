@@ -6,7 +6,7 @@ import (
 )
 
 // The lexer is a hand-written port of Kotlin's Kotlin.flex (Kotlin
-// 2.4.21; see THIRD_PARTY_NOTICES.md). It follows JFlex semantics: the
+// 2.5.0; see THIRD_PARTY_NOTICES.md). It follows JFlex semantics: the
 // longest match wins, and among equal lengths the rule listed first in the
 // grammar wins. Offsets are UTF-8 byte offsets.
 
@@ -349,7 +349,7 @@ var singleOps = [256]Kind{
 	'[': KindLBRACKET, ']': KindRBRACKET, '{': KindLBRACE, '}': KindRBRACE, '(': KindLPAR, ')': KindRPAR,
 	'.': KindDOT, '*': KindMUL, '+': KindPLUS, '-': KindMINUS, '!': KindEXCL, '/': KindDIV, '%': KindPERC,
 	'<': KindLT, '>': KindGT, '?': KindQUEST, ':': KindCOLON, ';': KindSEMICOLON, '=': KindEQ,
-	',': KindCOMMA, '#': KindHASH, '@': KindAT, '&': KindAND,
+	',': KindCOMMA, '#': KindHASH, '@': KindAT, '&': KindAND, '|': KindOR,
 }
 
 var multiOps = []struct {

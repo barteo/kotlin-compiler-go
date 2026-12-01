@@ -285,7 +285,7 @@ fun main(args: Array<String>) {
         kotlinOutputDir = File(out, "kotlin")
         javaOutputDir = File(out, "java")
         resourceOutputDir = File(out, "resources")
-        languageVersion = System.getProperty("ksp.languageVersion", "2.4")
+        languageVersion = System.getProperty("ksp.languageVersion", "2.5")
         apiVersion = languageVersion
         jvmTarget = "17"
         jvmDefaultMode = "enable"

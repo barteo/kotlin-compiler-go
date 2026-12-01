@@ -312,7 +312,7 @@ own tests.
   and metadata. Markers and deprecations with level `WARNING` (Java's
   `@Deprecated` and a Java source's javadoc `@deprecated` among them)
   give the warnings `OPT_IN_USAGE` and `DEPRECATION`. `@DeprecatedSinceKotlin`'s
-  versions are judged against API version 2.4, `kotlinc` 2.4's default,
+  versions are judged against API version 2.5, `kotlinc` 2.5's default,
   and `@SinceKotlin`'s are read as if reached; `kc` has no
   `-api-version`. A class path's typealias opts in to nothing, as the
   `@OptIn` it may have had in its source isn't in its class files: the

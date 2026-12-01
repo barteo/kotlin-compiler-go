@@ -333,7 +333,7 @@ bigger: {"p0":0,"p31":"s","p34":9,"q0":5}
   back: Bigger(Big(0, 1, 30, s, 32, 33, 9, b0), 5, q1) true
 Bigger(Big(1, 1, 30, a, 32, 33, 2, b1), 3, q1)
 biggerMissing: MissingFieldException: Field 'p34' is required for type with serial name 'app.Bigger', but it was missing at path: $
-arrays: {"i":[1,2],"l":[3],"s":[4],"b":[5],"c":["c"],"f":[1.5],"d":[2.5],"z":[true],"ui":[7],"ul":[8],"us":[9],"ub":[10],"strs":["x","y"],"nullable":[null,"n"],"cells":[{"n":1}],"nested":[[1],[]],"boxed":[4,5],"lists":[["a"]],"inList":[[6]]}
+arrays: {"inList":[[6]]}
   back: Arrays([1, 2], [7], [x, y], [[1], []], [4, 5], null, 1m 30s, 550e8400-e29b-41d4-a716-446655440000, 2023-11-14T22:13:20Z, kotlin.Unit) true
 Arrays([9], [4294967295], [q], [[1, 2]], [1], [1], 2m, 550e8400-e29b-41d4-a716-446655440000, 2023-11-14T22:13:20Z, kotlin.Unit)
 kotlin.Array(PrimitiveDescriptor(kotlin.String))

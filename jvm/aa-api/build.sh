@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
-# build.sh builds the Kotlin Analysis API's public API jar, version 2.4.21,
+# build.sh builds the Kotlin Analysis API's public API jar, version 2.5.0-RC2,
 # from the Kotlin sources, because the published analysis-api artifacts live
 # on JetBrains' Maven repository, which not every build host can reach.
 #
 #	jvm/aa-api/build.sh [workdir]
 #
-# It writes $workdir/kc-aa-api-2.4.21.jar (default workdir: jvm/aa-api/build)
+# It writes $workdir/kc-aa-api-2.5.0-RC2.jar (default workdir: jvm/aa-api/build)
 # holding the analysis-api, analysis-internal-utils and
 # analysis-api-platform-interface modules, plus the few plain value classes of
 # analysis-api-impl-base that clients such as KSP construct directly
 # ($implbase below), and the references of analysis-api-standalone-base
 # ($refs below: KtSimpleNameReference and the mainReference helpers,
 # which clients such as detekt resolve names through), compiled against the unshaded
-# org.jetbrains.kotlin:kotlin-compiler:2.4.21 from Maven Central, which also
+# org.jetbrains.kotlin:kotlin-compiler:2.5.0-RC2 from Maven Central, which also
 # bundles IntelliJ core, Guava, ASM and kotlinx-collections-immutable.
 set -euo pipefail
 
-KOTLIN_TAG=v2.4.21
-KOTLIN_COMMIT=9180ce6a7a7d3627f88b424717583f28ddca052d
-VERSION=2.4.21
+KOTLIN_TAG=v2.5.0-RC2
+KOTLIN_COMMIT=86c4634c58415d8a044b08b24c71963343edf1ba
+VERSION=2.5.0-RC2
 MAVEN=${MAVEN_REPO:-https://repo1.maven.org/maven2}
 
 here=$(cd "$(dirname "$0")" && pwd)

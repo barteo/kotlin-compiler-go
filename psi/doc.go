@@ -1,7 +1,7 @@
 // Package psi parses Kotlin source into a lossless syntax tree with the
 // shape of the Kotlin compiler's PSI.
 //
-// The parser is a port of the Kotlin 2.4.21 parser (KotlinParsing,
+// The parser is a port of the Kotlin 2.5.0 parser (KotlinParsing,
 // KotlinExpressionParsing) and of the parts of IntelliJ's PsiBuilderImpl it
 // relies on, so element kinds, nesting, the placement of whitespace and
 // comments, and syntax error messages match what Kotlin's own PSI gives.

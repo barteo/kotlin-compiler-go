@@ -232,7 +232,7 @@ func (c *Checker) returnNarrows(call *syntax.Call) []narrow {
 		whenTrue, _ := c.narrowing(call.Args[0])
 		out = append(out, whenTrue...)
 	case types.RequireNotNull, types.CheckNotNull:
-		out = append(out, c.equalNonNull(call.Args[0])...)
+		out = append(out, c.equalNonNull(call.Args[0], true)...)
 	}
 	return out
 }

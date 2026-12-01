@@ -17,7 +17,7 @@ rejects. The Kotlin repository's own tests can:
   it is compared with `kotlinc`.
 
 The script makes a sparse checkout of JetBrains/kotlin at the tag of the
-installed Kotlin (`v2.4.21`) in `$TMPDIR`, with the test data and the
+installed Kotlin (`v2.5.0-RC2`) in `$TMPDIR`, with the test data and the
 files that declare the diagnostics, and runs `bench/conformance`. It
 writes [bench/results/box.md](../bench/results/box.md) and
 [bench/results/diagnostics.md](../bench/results/diagnostics.md), each
@@ -160,7 +160,7 @@ Java sources, or modules with `dependsOn`, and the one test that
 compiles only against a JDK before 21 (`extensionFunctions/kt475`:
 there `array.last = "5"` assigns the synthetic `val` of JDK 21's
 `ArrayList.getLast()`, which `kotlinc` rejects too). A `LANGUAGE` that
-only sets features as Kotlin 2.4 has them by default, or as `kc`
+only sets features as Kotlin 2.5 has them by default, or as `kc`
 follows them (`+AllowAccessToProtectedFieldFromSuperCompanion`,
 `+AllowReifiedTypeInCatchClause`,
 `+AllowReturnInExpressionBodyWithExplicitType`,
@@ -174,8 +174,8 @@ follows them (`+AllowAccessToProtectedFieldFromSuperCompanion`,
 `+ProperIeee754Comparisons`,
 `+RefinedVarargConversionRulesForCallableReferences`,
 `+ResolveTopLevelLambdasAsSyntheticCallArgument`, `+WhenGuards`,
-and the features new in Kotlin 2.4, which `kotlin24Features` in
-`bench/conformance/testfile.go` lists) doesn't count.
+and the features new in Kotlin 2.4 and 2.5, which `kotlin24Features` and
+`kotlin25Features` in `bench/conformance/testfile.go` list) doesn't count.
 
 | Category | What happened |
 |:---|:---|
@@ -259,7 +259,7 @@ Four things differ from the test infrastructure:
   `testsWithExplicitReturnTypes/`, as for the `EXPLICIT_API_MODE`
   directive), and skipped where it doesn't (the return value checker in
   `crv/`, header mode, strict equality), as are tests
-  with `LANGUAGE` features (but those on by default in Kotlin 2.4),
+  with `LANGUAGE` features (but those on by default in Kotlin 2.5),
   multiplatform modules or `IGNORE_FIR_DIAGNOSTICS`. So are `IDE_MODE`
   tests that mark the error form of a diagnostic (such as
   `IMPLICIT_PROPERTY_TYPE_MAKES_BEHAVIOR_ORDER_DEPENDANT_ERROR`), which
@@ -369,7 +369,8 @@ for, or the order of two clashing methods.
 
 ## Results
 
-Kotlin 2.4.21's tests on `kc`:
+Kotlin 2.4.21's tests on `kc` (not yet re-run on 2.5.0-RC2; the baselines in
+`bench/results/*.tsv` are 2.4.21's too):
 
 | Box tests | Tests | Share of run |
 |:---|---:|---:|
