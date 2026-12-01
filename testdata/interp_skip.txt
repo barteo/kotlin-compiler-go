@@ -24,30 +24,22 @@ stdlibClassesOperators/stdlib # compile: ../../testdata/run/stdlibClassesOperato
 stdlibClikt/stdlib # compile: ../../testdata/run/stdlibClikt/main.kt:5:1: unresolved import: java.nio.file.StandardOpenOption.*
 stdlibCollectionSupertypes/stdlib # compile: ../../testdata/run/stdlibCollectionSupertypes.kt:78:15: unresolved reference: stream
 stdlibCollections/stdlib # compile: ../../testdata/run/stdlibCollections.kt:78:16: unresolved reference: stream
-stdlibContextMembers/stdlib # compile: ../../testdata/run/stdlibContextMembers.kt:173:45: unresolved reference: contextOf
-stdlibContextObjects/stdlib # compile: ../../testdata/run/stdlibContextObjects.kt:12:52: unresolved reference: contextOf
-stdlibContextParameters/stdlib # compile: ../../testdata/run/stdlibContextParameters.kt:268:5: unresolved reference: context
-stdlibContextReferences/stdlib # compile: ../../testdata/run/stdlibContextReferences.kt:53:29: unresolved reference: contextOf
 stdlibEnumEntryUse/stdlib # compile: ../../testdata/run/stdlibEnumEntryUse.kt:2:1: unresolved import: java.io.StringReader
 stdlibInferenceJoins/stdlib # compile: ../../testdata/run/stdlibInferenceJoins.kt:10:22: unresolved or unsupported type: java.util.EventListener
 stdlibInline/stdlib # compile: ../../testdata/run/stdlibInline.kt:4:1: unresolved import: java.io.File
-stdlibInlineFinally/stdlib # compile: ../../testdata/run/stdlibInlineFinally.kt:21:20: a non-local return from 'use' isn't supported: kc doesn't copy its finally block
 stdlibInlineLambdas/stdlib # compile: ../../testdata/run/stdlibInlineLambdas.kt:4:1: unresolved import: java.io.StringReader
 stdlibJavaAnnotationVarargValue/stdlib # compile: ../../testdata/run/stdlibJavaAnnotationVarargValue.kt:1:1: unresolved import: java.beans.ConstructorProperties
 stdlibJavaComparableJoin/stdlib # compile: ../../testdata/run/stdlibJavaComparableJoin.kt:1:1: unresolved import: java.util.Date
 stdlibJavaMembers/stdlib # compile: ../../testdata/run/stdlibJavaMembers.kt:15:62: unresolved reference: SimpleEntry
 stdlibJvmRecord/stdlib # compile: ../../testdata/run/stdlibJvmRecord.kt:59:18: unresolved reference: recordComponents
 stdlibKtorIo/stdlib # compile: ../../testdata/run/stdlibKtorIo.kt:36:21: unresolved reference: java
-stdlibMemberFlags/stdlib # exit code 1
 stdlibMemberImports/stdlib # compile: ../../testdata/run/stdlibMemberImports.kt:1:1: unresolved import: java.nio.charset.StandardCharsets.UTF_8
 stdlibNullChecksOfNonNull/stdlib # compile: ../../testdata/run/stdlibNullChecksOfNonNull.kt:1:1: unresolved import: java.util.Properties
 stdlibOkioIdioms/stdlib # compile: ../../testdata/run/stdlibOkioIdioms.kt:6:1: unresolved import: java.io.File
 stdlibOperators/stdlib # compile: ../../testdata/run/stdlibOperators.kt:5:1: unresolved import: java.math.BigInteger
 stdlibReferenceKindOverloads/stdlib # compile: ../../testdata/run/stdlibReferenceKindOverloads.kt:1:1: unresolved import: java.util.UUID
 stdlibResolutionLevels/stdlib # compile: ../../testdata/run/stdlibResolutionLevels/time/delay.kt:4:1: unresolved import: java.time.Duration
-stdlibResolutionSmartCasts/stdlib # compile: ../../testdata/run/stdlibResolutionSmartCasts.kt:5:1: unresolved import: kotlin.concurrent.atomics.ExperimentalAtomicApi
 stdlibSerialization/stdlib # compile: ../../testdata/run/stdlibSerialization.kt:82:14: unresolved or unsupported type: ClassValue
 stdlibStringFromArrays/stdlib # compile: ../../testdata/run/stdlibStringFromArrays.kt:13:20: unresolved reference: java
-stdlibSuspend/stdlib # exit code 1
 stdlibSuspendInline/stdlib # compile: ../../testdata/run/stdlibSuspendInline.kt:2:1: unresolved import: java.io.StringReader
 stdlibWire/stdlib # compile: ../../testdata/run/stdlibWire.kt:4:1: unresolved import: java.time.Duration

@@ -199,6 +199,7 @@ java/lang/reflect/GenericArrayType
 java/util/Enumeration
 java/util/IdentityHashMap
 java/util/ServiceLoader
+java/util/ServiceConfigurationError
 java/util/WeakHashMap
 java/util/EnumMap
 java/io/ByteArrayInputStream

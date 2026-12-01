@@ -109,7 +109,7 @@ func (vm *VM) resource(name string) ([]byte, bool) {
 	if vm.cp == nil {
 		return nil, false
 	}
-	data, err := vm.cp.Resource(name)
+	data, err := vm.cp.File(name)
 	return data, err == nil && data != nil
 }
 

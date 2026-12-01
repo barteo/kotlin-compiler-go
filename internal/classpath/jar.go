@@ -54,6 +54,9 @@ func (p *Path) addJar(path string, friend bool) error {
 			continue
 		}
 		name, ok := strings.CutSuffix(f.Name, ".class")
+		if !ok && !strings.HasSuffix(f.Name, "/") {
+			p.addFile(f.Name, entry{src: j, file: f})
+		}
 		// Multi-release variants under META-INF/versions are ignored.
 		if !ok || strings.HasPrefix(name, "META-INF/") || strings.HasSuffix(name, "module-info") {
 			continue
@@ -86,6 +89,7 @@ func (p *Path) addDir(root string, friend bool) error {
 			return nil
 		}
 		if !strings.HasSuffix(path, ".class") {
+			p.addFile(filepath.ToSlash(rel), entry{src: src, file: path})
 			return nil
 		}
 		p.add(filepath.ToSlash(strings.TrimSuffix(rel, ".class")), entry{src: src, file: path, friend: friend})

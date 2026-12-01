@@ -2,8 +2,11 @@ package vm
 
 import (
 	"strconv"
+	"strings"
 	"sync"
 	"time"
+
+	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
 )
 
 // blockResult is how a blocking wait ended.
@@ -832,25 +835,56 @@ func init() {
 		"setContextClassLoader(Ljava/lang/ClassLoader;)V", nat(func(t *Thread, a []Value) (Value, *Object) { return void, nil }),
 	)
 
-	// ServiceLoader: kc run's class path has no services.
+	// ServiceLoader: the providers of META-INF/services on the class path.
 	sl := "java/util/ServiceLoader"
 	newSL := nat(func(t *Thread, a []Value) (Value, *Object) {
-		return Ref(t.vm.newGoOf(sl, nil)), nil
+		if a[0].R == nil {
+			return void, t.npe("")
+		}
+		return Ref(t.vm.newGoOf(sl, &serviceLoader{service: classOf(a[0].R)})), nil
 	})
+	slOf := func(a []Value) *serviceLoader {
+		s, _ := a[0].R.native.(*serviceLoader)
+		if s == nil {
+			s = &serviceLoader{}
+		}
+		return s
+	}
 	reg(sl,
 		"load(Ljava/lang/Class;)L"+sl+";", newSL,
 		"load(Ljava/lang/Class;Ljava/lang/ClassLoader;)L"+sl+";", newSL,
 		"loadInstalled(Ljava/lang/Class;)L"+sl+";", newSL,
 		"iterator()Ljava/util/Iterator;", nat(func(t *Thread, a []Value) (Value, *Object) {
-			return t.vcall(t.newFixedList(nil, true), "iterator", "()Ljava/util/Iterator;")
+			ps, exc := t.providers(slOf(a))
+			if exc != nil {
+				return void, exc
+			}
+			return t.vcall(t.newFixedList(ps, true), "iterator", "()Ljava/util/Iterator;")
 		}),
 		"findFirst()Ljava/util/Optional;", nat(func(t *Thread, a []Value) (Value, *Object) {
+			ps, exc := t.providers(slOf(a))
+			if exc != nil {
+				return void, exc
+			}
 			o := t.vm.alloc(t.vm.mustLoad("java/util/Optional"))
 			o.native = &optional{}
+			if len(ps) > 0 {
+				o.native = &optional{v: ps[0]}
+			}
 			return Ref(o), nil
 		}),
-		"reload()V", nat(func(t *Thread, a []Value) (Value, *Object) { return void, nil }),
-		"toString()Ljava/lang/String;", nat(func(t *Thread, a []Value) (Value, *Object) { return t.str("java.util.ServiceLoader[]"), nil }),
+		"reload()V", nat(func(t *Thread, a []Value) (Value, *Object) {
+			s := slOf(a)
+			s.loaded, s.ps = false, nil
+			return void, nil
+		}),
+		"toString()Ljava/lang/String;", nat(func(t *Thread, a []Value) (Value, *Object) {
+			name := ""
+			if s := slOf(a); s.service != nil {
+				name = s.service.JavaName()
+			}
+			return t.str("java.util.ServiceLoader[" + name + "]"), nil
+		}),
 	)
 
 	// Uncaught exception handlers.
@@ -920,4 +954,65 @@ func (vm *VM) dispatchUncaught(t *Thread, s *threadState, exc *Object) {
 		}
 	}
 	vm.uncaughtIn(t, s.name, exc)
+}
+
+// serviceLoader is the payload of a ServiceLoader.
+type serviceLoader struct {
+	service *Class
+	loaded  bool
+	ps      []*Object
+}
+
+// providers returns the instances of a service's providers, which it
+// makes the first time.
+func (t *Thread) providers(s *serviceLoader) ([]*Object, *Object) {
+	if s.loaded || s.service == nil {
+		return s.ps, nil
+	}
+	var files [][]byte
+	name := "META-INF/services/" + s.service.JavaName()
+	if data, ok := t.vm.mem[name]; ok {
+		files = append(files, data)
+	}
+	if t.vm.cp != nil {
+		all, _ := t.vm.cp.FileAll(name)
+		files = append(files, all...)
+	}
+	seen := map[string]bool{}
+	fail := func(msg string, cause *Object) *Object {
+		return t.newThrowable("java/util/ServiceConfigurationError", t.vm.NewString(s.service.JavaName()+": "+msg), cause)
+	}
+	for _, f := range files {
+		for _, line := range strings.Split(string(f), "\n") {
+			if i := strings.IndexByte(line, '#'); i >= 0 {
+				line = line[:i]
+			}
+			line = strings.TrimSpace(line)
+			if line == "" || seen[line] {
+				continue
+			}
+			seen[line] = true
+			c, err := t.vm.Load(strings.ReplaceAll(line, ".", "/"))
+			if err != nil {
+				return nil, fail("Provider "+line+" not found", nil)
+			}
+			if !c.SubclassOf(s.service) {
+				return nil, fail("Provider "+line+" not a subtype", nil)
+			}
+			init := c.methods["<init>()V"]
+			if init == nil || c.Access&cf.AccAbstract != 0 {
+				return nil, fail("Provider "+line+" could not be instantiated", nil)
+			}
+			if exc := t.initClass(c); exc != nil {
+				return nil, exc
+			}
+			o := t.vm.alloc(c)
+			if _, exc := t.Invoke(init, Ref(o)); exc != nil {
+				return nil, fail("Provider "+line+" could not be instantiated", exc)
+			}
+			s.ps = append(s.ps, o)
+		}
+	}
+	s.loaded = true
+	return s.ps, nil
 }

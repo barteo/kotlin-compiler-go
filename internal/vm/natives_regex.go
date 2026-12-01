@@ -14,8 +14,8 @@ import (
 type jregex struct {
 	src   string
 	flags int32
-	re    *regexp.Regexp
-	full  *regexp.Regexp // anchored at both ends, for matches()
+	re    reEngine
+	full  reEngine // anchored at both ends, for matches()
 	names []string
 }
 
@@ -39,8 +39,13 @@ func (t *Thread) regex(src string, flags int32) (*jregex, *Object) {
 	goSrc, err := translateRegex(src, flags)
 	if err != "" {
 		if strings.HasPrefix(err, "unsupported") {
-			t.vm.missing("regex " + err)
-			return nil, t.throwNew("java/util/regex/PatternSyntaxException", "kc run: "+err+" near index 0\n"+src)
+			bt, e := compileBacktrack(src, flags)
+			if e != "" {
+				return nil, t.throwNew("java/util/regex/PatternSyntaxException", e+"\n"+src)
+			}
+			r := &jregex{src: src, flags: flags, re: bt, full: bt.anchoredFull(), names: bt.names}
+			regexCache.Store(key, r)
+			return r, nil
 		}
 		return nil, t.throwNew("java/util/regex/PatternSyntaxException", err+"\n"+src)
 	}

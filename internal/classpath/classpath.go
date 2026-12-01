@@ -61,6 +61,9 @@ type Path struct {
 	// kept, in class path order.
 	resources map[string][]entry
 	resNames  []string // keys of resources, in class path order
+	// files are the other files of the entries, which only a program the
+	// path runs reads (as ClassLoader.getResource), by path.
+	files map[string][]entry
 	sources   []source
 	// sourceCount counts the classes of source files: see AddSource.
 	sourceCount int
@@ -403,6 +406,52 @@ func isResource(name string) bool {
 	return strings.HasSuffix(name, ".kotlin_builtins") ||
 		strings.HasPrefix(name, "META-INF/") && strings.HasSuffix(name, ".kotlin_module") &&
 			!strings.Contains(name[len("META-INF/"):], "/")
+}
+
+func (p *Path) addFile(name string, e entry) {
+	if p.files == nil {
+		p.files = map[string][]entry{}
+	}
+	p.files[name] = append(p.files[name], e)
+}
+
+// File reads a file of the class path that is neither a class nor
+// Kotlin metadata, such as META-INF/services/x, from the first entry that
+// has it.
+func (p *Path) File(name string) ([]byte, error) {
+	if isResource(name) {
+		return p.Resource(name)
+	}
+	for q := p; q != nil; q = q.base {
+		if es := q.files[name]; len(es) > 0 {
+			return readResource(name, es[0])
+		}
+	}
+	return nil, fmt.Errorf("%s not found", name)
+}
+
+// FileAll reads every copy of a file File reads, in class path order.
+func (p *Path) FileAll(name string) ([][]byte, error) {
+	if isResource(name) {
+		return p.ResourceAll(name)
+	}
+	var all [][]byte
+	for q := p; q != nil; q = q.base {
+		for _, e := range q.files[name] {
+			data, err := readResource(name, e)
+			if err != nil {
+				return nil, err
+			}
+			all = append(all, data)
+		}
+		if q.layer {
+			continue
+		}
+		if len(all) > 0 {
+			break
+		}
+	}
+	return all, nil
 }
 
 func (p *Path) addResource(name string, e entry) {
