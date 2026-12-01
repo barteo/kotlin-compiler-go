@@ -52,6 +52,11 @@
 # Class.member"), so a member kc doesn't answer yet fails with its name; in
 # KcMissing's lenient mode, a linter's (jvm/detekt), they return an empty
 # value instead.
+#
+# The session class, KcGenSession, is generated from the compiled classes
+# (gen/GenSession.kt) and compiled with javac: it calls KcAnalysis for each
+# of the session's members directly, as the proxy that -Dkc.session=proxy
+# keeps dispatches them through reflection.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -113,6 +118,11 @@ mkdir -p "$classes"
 javac --release 17 -d "$classes" $(find "$here/../libkc/src" -name '*.java')
 kotlinc -cp "$deps:$classes" -d "$classes" -module-name kc-aa -jvm-target 17 -jvm-default=enable $optins \
 	-nowarn "$out/Stubs.kt" $(find "$here/src" -name '*.kt')
+# The session class, which calls KcAnalysis directly (gen/GenSession.kt).
+rm -rf "$out/gensession"
+kotlinc -cp "$runtime" -d "$out/gensession" "$here/gen/GenSession.kt" 2>&1 | grep -v '^warning' || true
+java -cp "$out/gensession:$classes:$deps" GenSessionKt "$out/KcGenSession.java"
+javac --release 17 -nowarn -Xlint:none -proc:none -cp "$classes:$deps" -d "$classes" "$out/KcGenSession.java"
 cp -R "$here/src/META-INF" "$classes/"
 cp "$root/psi/kinds.txt" "$classes/io/github/barteo/kc/aa/kinds.txt"
 # The manifest names kc-aa's version: KC_VERSION, as the release names it

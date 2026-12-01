@@ -36,6 +36,7 @@ import org.jetbrains.kotlin.types.Variance
 import org.jetbrains.org.objectweb.asm.Type
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Constructor
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
 import java.util.concurrent.ConcurrentHashMap
@@ -644,15 +645,26 @@ class KcAnalysis internal constructor(
 
         /** The implementation behind a session made by [session]. */
         internal fun of(session: KaSession): KcAnalysis =
-            (Proxy.getInvocationHandler(session) as Handler).analysis
+            (session as? KcSessionBase)?.analysis ?: (Proxy.getInvocationHandler(session) as Handler).analysis
 
         /**
-         * A session answered by [analysis]: a proxy of [KaSession], and of
+         * The constructor of KcGenSession, the session class gen/GenSession.kt
+         * generates, which calls this class's members directly; null under
+         * `-Dkc.session=proxy`, or in a build without it.
+         */
+        private val generated: Constructor<*>? by lazy {
+            if (System.getProperty("kc.session") == "proxy") return@lazy null
+            runCatching { Class.forName("io.github.barteo.kc.aa.KcGenSession").getDeclaredConstructor(KcAnalysis::class.java) }.getOrNull()
+        }
+
+        /**
+         * A session answered by [analysis]: of [KaSession], and of
          * [KaInternals], whose components the Analysis API's context-parameter
-         * functions call ([KcInternals]).
+         * functions call ([KcInternals]). It is a KcGenSession, or else a
+         * proxy that dispatches each call as KcGenSession's members do.
          */
         internal fun session(analysis: KcAnalysis): KaSession =
-            Proxy.newProxyInstance(
+            generated?.newInstance(analysis) as KaSession? ?: Proxy.newProxyInstance(
                 KaSession::class.java.classLoader,
                 arrayOf(KaSession::class.java, KaInternals::class.java),
                 Handler(analysis),
@@ -708,6 +720,17 @@ class KcAnalysis internal constructor(
             }.minByOrNull { c -> c.parameterTypes.sumOf { p -> generateSequence<Class<*>>(p) { it.superclass }.count() } }
         }
     }
+}
+
+/**
+ * The base of KcGenSession, the session class gen/GenSession.kt generates:
+ * what its members call, and its components ([KcInternals.component]).
+ */
+internal abstract class KcSessionBase(@JvmField val analysis: KcAnalysis) {
+    @JvmField
+    val components = ConcurrentHashMap<Class<*>, Any>()
+
+    override fun toString() = "KcSession"
 }
 
 /** Hands out the current round's session for every `analyze` call. */
