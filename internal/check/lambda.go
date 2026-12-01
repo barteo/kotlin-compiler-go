@@ -326,7 +326,13 @@ func (c *Checker) funRef(x *syntax.Lambda, t types.Type, n int) {
 // suspend lambda converted to the interface, whose method may be a state
 // machine.
 func (c *Checker) samRef(l *syntax.Lambda) {
-	if l.Ref == nil || l.KFun != nil || !l.SAM.Owner.Fun || !c.u.ext.kotlin || l.Inline || l.Composable {
+	// The interface it is converted to, which may inherit the method: a
+	// fun interface Text : suspend () -> String has Function1's invoke.
+	iface := l.SAM.Owner
+	if t := l.T.NonNull(); t.K == types.Class && t.C.IsSubclassOf(iface) {
+		iface = t.C
+	}
+	if l.Ref == nil || l.KFun != nil || !iface.Fun || !c.u.ext.kotlin || l.Inline || l.Composable {
 		return
 	}
 	if call := kfunCall(l); call != nil && hasJVMOwner(call) {
