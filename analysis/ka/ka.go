@@ -117,16 +117,17 @@ type Source struct {
 	Text *string
 }
 
-// text returns the source's text.
+// text returns the source's text, its line separators "\n" as the JVM's
+// PSI of it has them (psi.SourceText).
 func (src Source) text() (string, error) {
 	if src.Text != nil {
-		return *src.Text, nil
+		return psi.SourceText([]byte(*src.Text)), nil
 	}
 	b, err := os.ReadFile(src.Path)
 	if err != nil {
 		return "", fmt.Errorf("ka: %w", err)
 	}
-	return string(b), nil
+	return psi.SourceText(b), nil
 }
 
 // Kind is the kind of a declaration.

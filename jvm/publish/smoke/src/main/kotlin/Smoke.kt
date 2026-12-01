@@ -65,7 +65,9 @@ fun smoke(args: Array<String>): IntArray {
         Disposer.dispose(disposable)
     }
     for (file in files) {
-        check(file.text == File(file.virtualFile.path).readText()) { "${file.virtualFile.path}: its text read after the session differs from its source" }
+        // IntelliJ loads a file with its line separators converted to "\n".
+        val source = File(file.virtualFile.path).readText().replace("\r\n", "\n").replace('\r', '\n')
+        check(file.text == source) { "${file.virtualFile.path}: its text read after the session differs from its source" }
     }
     println("kc-aa ${KcStandalone::class.java.`package`.implementationVersion}: $declarations declarations, $resolved calls resolved")
     return intArrayOf(declarations, resolved)

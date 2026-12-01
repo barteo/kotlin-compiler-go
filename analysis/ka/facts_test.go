@@ -218,6 +218,32 @@ func TestFactsStatus(t *testing.T) {
 	}
 }
 
+// TestFactsCRLF reads a file with Windows line separators, as a checkout
+// on Windows has them: its parse is of the text with "\n" separators, as
+// kotlinc's and the JVM's PSI are, so it has no syntax errors and has facts.
+func TestFactsCRLF(t *testing.T) {
+	dir := t.TempDir()
+	src := "package p\n\n// g\nfun g(): Int = 2\n\nval s = \"\"\"a\nb\"\"\"\n"
+	p := filepath.Join(dir, "f.kt")
+	if err := os.WriteFile(p, []byte(strings.ReplaceAll(src, "\n", "\r\n")), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	s := OpenFacts(withStdlib(t))
+	defer s.Close()
+	m, err := s.Update(context.Background(), []Source{{Path: p}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	f := m.Files[0]
+	if f.Snapshot.Source() != src {
+		t.Errorf("parsed %q, want %q", f.Snapshot.Source(), src)
+	}
+	if f.Facts != FactsComplete {
+		t.Errorf("facts %v, want complete", f.Facts)
+	}
+}
+
 // TestFactsWithErrorCorpus builds the facts of each file of the error
 // corpus in an OpenFacts session, which must not panic, and checks that
 // files with only the checker's errors have facts.

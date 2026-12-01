@@ -345,7 +345,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 			ioErrs[i] = err
 			return
 		}
-		srcs[i] = string(src)
+		srcs[i] = psi.SourceText(src)
 		files[i], errLists[i], softLists[i] = parse(frontend, paths[i], srcs[i])
 	})
 	if err := errors.Join(ioErrs...); err != nil {

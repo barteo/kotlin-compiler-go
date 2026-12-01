@@ -60,6 +60,8 @@ if [ "$(git -C "$src" rev-parse HEAD 2>/dev/null)" != $KOTLIN_COMMIT ] || [ ! -d
 	rm -rf "$src"
 	git init -q "$src"
 	git -C "$src" remote add origin https://github.com/JetBrains/kotlin.git
+	# Some of the modules' test data paths are longer than Windows allows by default.
+	git -C "$src" config core.longpaths true
 	git -C "$src" sparse-checkout set $modules $implbase_dir/annotations $implbase_dir/types $refs
 	git -C "$src" fetch -q --depth 1 --filter=blob:none origin $KOTLIN_COMMIT
 	git -C "$src" checkout -q FETCH_HEAD
@@ -84,7 +86,11 @@ cp "$src/$refs"/*.kt "$patched/$refs/"
 find "$patched" -name '*.kt' -print0 | xargs -0 perl -0777 -pi -e '
 	s/(\):\s*([\w.]+)(?:<[^=\n]*>)?\??\s*=[^\n]*?(?:\n\s*)?[\w.()]+?)\.(?:service|serviceOrNull)\(\)/$1.getService(${2}::class.java)/g;
 	s/\.(?:service|serviceOrNull)<([\w.]+)>\(\)/.getService(${1}::class.java)/g;'
-find "$patched" -name '*.kt' > "$work/sources.txt"
+# native_paths prints the paths on its input as the JVM reads them: on
+# Windows (Git Bash) as Windows paths, since the shell converts the paths in
+# a command's arguments but not those in an @argfile.
+native_paths() { if command -v cygpath >/dev/null 2>&1; then cygpath -m -f -; else cat; fi; }
+find "$patched" -name '*.kt' | native_paths > "$work/sources.txt"
 
 lib=$work/m2
 runtime=$lib/kotlin-compiler-$VERSION.jar:$lib/kotlin-stdlib-$VERSION.jar:$lib/kotlin-reflect-$VERSION.jar:$lib/kotlinx-coroutines-core-jvm-1.8.0.jar:$lib/annotations-23.0.0.jar
