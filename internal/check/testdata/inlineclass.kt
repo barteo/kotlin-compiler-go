@@ -2,7 +2,7 @@
 // TestWarningsInlineClass reads them: each line ends with a comment
 // naming the warnings it reports, if any. They follow the tests
 // inlineClassDeprecated.kt and inlineClassDeclaration.kt of kotlinc
-// 2.4.21's diagnostics tests.
+// 2.5.0's diagnostics tests.
 @file:Suppress("UNUSED_VARIABLE")
 
 inline class IC(val i: Int) // INLINE_CLASS_DEPRECATED

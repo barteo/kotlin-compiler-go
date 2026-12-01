@@ -1,4 +1,4 @@
-// The ANNOTATION_TARGETS_ONLY_IN_JAVA warnings kotlinc 2.4.21 reports
+// The ANNOTATION_TARGETS_ONLY_IN_JAVA warnings kotlinc 2.5.0 reports
 // below, as TestWarningsJavaTarget reads them: each line ends with a
 // comment naming the warnings it reports, if any.
 @file:Suppress("DEPRECATED_JAVA_ANNOTATION")

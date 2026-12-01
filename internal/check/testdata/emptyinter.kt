@@ -1,4 +1,4 @@
-// The warnings kotlinc 2.4.21 reports of type arguments inferred as an
+// The warnings kotlinc 2.5.0 reports of type arguments inferred as an
 // intersection that is or may be empty: each line ends with a comment
 // naming the warnings it reports, if any.
 import kotlin.reflect.KProperty

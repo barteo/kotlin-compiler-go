@@ -8,6 +8,10 @@ something built for it (Kotlin Gradle plugin, psidump jars, the KSP fork, the
 detekt fork, the Analysis API commit, compiler-plugin jars). It was made
 for the move to Kotlin 2.5.0, so that bump misses nothing.
 
+**Status:** the baseline has since moved to 2.5.0 (pins at 2.5.0-RC2). This
+list describes the tree before that move. What's left over is in
+[kotlin-2.5-gaps.md](kotlin-2.5-gaps.md).
+
 Searched: the whole tree except `.git/`. Line numbers are at commit `d7ab92a`.
 
 **Kind** is one of:

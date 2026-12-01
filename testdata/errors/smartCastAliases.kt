@@ -1,4 +1,4 @@
-// Smart casts through locals that hold the same value, as kotlinc 2.4.21
+// Smart casts through locals that hold the same value, as kotlinc 2.5.0
 // makes them: of the same property of an alias, and through a Boolean
 // local that holds a condition's val.
 
