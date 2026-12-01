@@ -145,6 +145,11 @@ field n3 D D7ff8000000000000
 field n4 D D7ff8000000000000
 field n5 F F7fc00000
 field n6 Ljava/lang/String; "NaN"
+field k5 Ljava/lang/String; "ext"
+field k6 Ljava/lang/String; "ext"
+field k7 Ljava/lang/String; "ext"
+field k8 Ljava/lang/String; "length"
+field k9 Ljava/lang/String; "toString"
 annotation annotated Lv/A; s s"ABC"
 annotation annotated Lv/A; i I1
 annotation annotated Lv/A; u I3

@@ -27,10 +27,13 @@ import (
 // kotlinc's table of intrinsics has (constIntrinsics), and read the
 // names of enum entries and of callable references. Without it, they
 // may call those Kotlin 2.4's evaluator does (kotlin24Call).
-type constRules struct{ intrinsic bool }
+type constRules struct {
+	intrinsic bool
+	refs      map[*syntax.Member]*syntax.Lambda // Checker.refNames
+}
 
 // rules returns the rules of the module's constant expressions.
-func (c *Checker) rules() constRules { return constRules{intrinsic: c.u.intrinsicConst} }
+func (c *Checker) rules() constRules { return constRules{c.u.intrinsicConst, c.refNames} }
 
 // nonConst returns the part of x, checked, that isn't a compile-time
 // constant: x, or an element of an array, or nil if x may be constant.
@@ -95,6 +98,9 @@ func (c *Checker) constInit(d *syntax.PropDecl) {
 		c.errorf(syntax.StartPos(d.Init), "CONST_VAL_WITH_NON_CONST_INITIALIZER", "const 'val' initializer should be a constant value")
 	case k.nonConstRef(bad):
 		c.errorf(bad.Pos(), "NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "only 'const val' can be used in constant expressions")
+	case k.inRefReceiver(d.Init, bad):
+		// K(1)::p.name: at the receiver's part that isn't a constant.
+		c.errorf(syntax.StartPos(bad), "CONST_VAL_WITH_NON_CONST_INITIALIZER", "const 'val' initializer should be a constant value")
 	default:
 		// At the initializer's start, as kotlinc: """...""".trimIndent()'s first line.
 		c.errorf(syntax.StartPos(d.Init), "CONST_VAL_WITH_NON_CONST_INITIALIZER", "const 'val' initializer should be a constant value")
@@ -305,8 +311,21 @@ func (k constRules) nonConst(x syntax.Expr, depth int) syntax.Expr {
 			if !k.intrinsic {
 				return x
 			}
-			if l, ok := x.X.(*syntax.Lambda); ok && (l.Ref == nil || !objectRef(l.Ref.BoundExpr)) {
-				return x // (i++)::toString.name
+			// x::m.name: kotlinc 2.5 evaluates the receiver of a member,
+			// an object or a constant, and doesn't of an extension.
+			l, ok := x.X.(*syntax.Lambda)
+			if !ok {
+				l, ok = k.refs[x]
+			}
+			if ok {
+				if l.Ref == nil {
+					return x
+				}
+				if r := l.Ref.BoundExpr; r != nil && !objectRef(r) && !refExtension(l) {
+					if bad := k.nonConst(r, depth+1); bad != nil {
+						return bad // (i++)::toString.name
+					}
+				}
 			}
 		case x.Builtin != 0:
 			// "abc".length, 'a'.code
@@ -795,6 +814,46 @@ func objectRef(x syntax.Expr) bool {
 		return x.Object != nil && x.Sym == nil
 	case *syntax.Member:
 		return x.Object != nil
+	}
+	return false
+}
+
+// inRefReceiver reports whether x, not a constant as nonConst found it, is
+// a part of the receiver of a bound reference x::m.name in root.
+func (k constRules) inRefReceiver(root, x syntax.Expr) bool {
+	found := false
+	syntax.Inspect(root, func(n any) bool {
+		m, ok := n.(*syntax.Member)
+		if found || !ok || m.Builtin != types.RefName {
+			return !found
+		}
+		l, ok := m.X.(*syntax.Lambda)
+		if !ok {
+			l = k.refs[m]
+		}
+		if l != nil && l.Ref != nil && l.Ref.BoundExpr != nil {
+			syntax.Inspect(l.Ref.BoundExpr, func(n any) bool {
+				found = found || n == any(x)
+				return !found
+			})
+		}
+		return !found
+	})
+	return found
+}
+
+// refExtension reports whether reference l names an extension function
+// or property.
+func refExtension(l *syntax.Lambda) bool {
+	if l.KProp != nil {
+		return l.KProp.Getter != nil && l.KProp.Getter.Ext
+	}
+	if n := len(l.Body.Stmts); n > 0 {
+		if s, ok := l.Body.Stmts[n-1].(*syntax.ExprStmt); ok {
+			if c, ok := uncheck(s.X).(*syntax.Call); ok && c.Sym != nil {
+				return c.Sym.Ext
+			}
+		}
 	}
 	return false
 }

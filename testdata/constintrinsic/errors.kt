@@ -26,3 +26,12 @@ fun f1() {}
 
 @A("abc".uppercase() + "x".trimMargin("")) // ERROR annotation argument must be a compile-time constant
 fun f2() {}
+
+// x::m.name: of a member m, x must be a constant, as of an extension it needn't.
+class K(val p: Int) { fun m() {} }
+val kv = K(1)
+var sv = "x"
+const val o = K(1)::p.name // ERROR const 'val' initializer should be a constant value
+const val p = kv::m.name // ERROR const 'val' initializer should be a constant value
+const val q = sv::length.name // ERROR const 'val' initializer should be a constant value
+const val r = sv.length::toString.name // ERROR const 'val' initializer should be a constant value

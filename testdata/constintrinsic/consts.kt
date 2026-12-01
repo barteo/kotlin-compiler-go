@@ -162,3 +162,10 @@ const val n6 = (0.0 / 0.0).toString()
 @Target(AnnotationTarget.FUNCTION) annotation class A(val s: String, val i: Int, val u: UInt, val d: Double, val f: Float, val c: Char, val b: UByte, val l: ULong)
 @A("abc".uppercase(), 7.mod(3), 1u + 2u, 0.0 / 0.0, 0f / 0f, "xyz"[1], 200.toUByte(), ULong.MAX_VALUE - 1uL) fun annotated() {}
 @A(E.AA.name, "abc".length, UInt.MAX_VALUE, -(0.0/0.0), -(0f/0f), Char(66), (-1).toUByte(), 5uL) fun annotated2() {}
+fun Int.ext() = this
+var vv = 7
+const val k5 = 42::ext.name
+const val k6 = (vv++)::ext.name
+const val k7 = vv::ext.name
+const val k8 = "abc"::length.name
+const val k9 = 42u::toString.name

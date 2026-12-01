@@ -197,6 +197,10 @@ type Checker struct {
 	// which the evaluator reports with IntrinsicConstEvaluation (see
 	// constTrimMargins).
 	constTrims map[*syntax.Call]bool
+	// refNames are the bound references x::m whose name, x::m.name, the
+	// checker made a string, with IntrinsicConstEvaluation: of a member m,
+	// x must be a constant.
+	refNames map[*syntax.Member]*syntax.Lambda
 	// superCallNoPrimary are the classes without a primary constructor
 	// whose supertype is initialized (reported, and the call dropped):
 	// kotlinc's class still has a primary constructor without
