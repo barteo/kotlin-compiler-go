@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
 )
@@ -60,6 +61,13 @@ type handler struct {
 // prepare decodes a method's code, or finds its native.
 func (m *Method) prepare() error {
 	m.once.Do(func() {
+		if statsOn {
+			start := time.Now()
+			defer func() {
+				m.Class.vm.stats.decoded.Add(1)
+				m.Class.vm.stats.decodeNS.Add(int64(time.Since(start)))
+			}()
+		}
 		if m.Access&cf.AccNative != 0 {
 			m.native = m.Class.vm.findNative(m)
 			if m.native == nil {

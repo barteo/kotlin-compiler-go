@@ -83,6 +83,8 @@ type VM struct {
 	annotations map[*Class]string      // annotation -> its instances' class
 	proxies     map[string]string      // interfaces -> proxy class
 	nproxies    int
+
+	stats vmStats // with the vmstats build tag
 }
 
 // Config configures a VM.

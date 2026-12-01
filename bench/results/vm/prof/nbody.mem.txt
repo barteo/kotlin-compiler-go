@@ -1,0 +1,23 @@
+File: vmharness
+Build ID: 683feb3bc81950adbb27dfd0df7d89e1446601f2
+Type: alloc_space
+Time: 2026-12-01 17:40:39 UTC
+Showing nodes accounting for 112.83MB, 81.01% of 139.28MB total
+Dropped 62 nodes (cum <= 0.70MB)
+Showing top 15 nodes out of 137
+      flat  flat%   sum%        cum   cum%
+   44.50MB 31.95% 31.95%    44.50MB 31.95%  github.com/barteo/kotlin-compiler-go/internal/vm.adapt.func1
+   11.97MB  8.60% 40.55%    11.97MB  8.60%  github.com/barteo/kotlin-compiler-go/internal/javasrc.scan
+   11.75MB  8.44% 48.99%    34.75MB 24.95%  github.com/barteo/kotlin-compiler-go/internal/javasrc.(*Set).Info
+       9MB  6.46% 55.45%        9MB  6.46%  github.com/barteo/kotlin-compiler-go/internal/vm.(*VM).box
+    8.50MB  6.10% 61.55%     8.50MB  6.10%  internal/bytealg.MakeNoZero
+       5MB  3.59% 65.14%        5MB  3.59%  strings.genSplit
+    4.92MB  3.53% 68.67%     4.92MB  3.53%  github.com/barteo/kotlin-compiler-go/internal/classfile.Parse.func4
+       4MB  2.87% 71.55%        8MB  5.74%  github.com/barteo/kotlin-compiler-go/internal/javasrc.(*Set).qualified.func1
+    2.18MB  1.56% 73.11%     2.68MB  1.92%  github.com/barteo/kotlin-compiler-go/internal/classpath.Open
+       2MB  1.44% 74.55%        2MB  1.44%  github.com/barteo/kotlin-compiler-go/internal/javasrc.(*parser).typ
+       2MB  1.44% 75.98%       22MB 15.80%  github.com/barteo/kotlin-compiler-go/internal/javasrc.(*resolver).classType
+       2MB  1.44% 77.42%    19.66MB 14.12%  github.com/barteo/kotlin-compiler-go/internal/krt.classFile
+       2MB  1.44% 78.85%       19MB 13.64%  github.com/barteo/kotlin-compiler-go/internal/javasrc.(*resolver).lookup
+    1.50MB  1.08% 79.93%     1.50MB  1.08%  github.com/barteo/kotlin-compiler-go/internal/types.newFunctionClass
+    1.50MB  1.08% 81.01%        4MB  2.87%  github.com/barteo/kotlin-compiler-go/internal/javasrc.(*parser).typeDecl

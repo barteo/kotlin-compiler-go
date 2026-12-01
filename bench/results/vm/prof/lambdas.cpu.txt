@@ -1,0 +1,34 @@
+File: vmharness
+Build ID: 683feb3bc81950adbb27dfd0df7d89e1446601f2
+Type: cpu
+Time: 2026-12-01 17:40:40 UTC
+Duration: 3.08s, Total samples = 3.70s (120.18%)
+Showing nodes accounting for 2.87s, 77.57% of 3.70s total
+Dropped 55 nodes (cum <= 0.02s)
+Showing top 25 nodes out of 98
+      flat  flat%   sum%        cum   cum%
+     1.23s 33.24% 33.24%      3.08s 83.24%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).run
+     0.20s  5.41% 38.65%      0.23s  6.22%  runtime.tryDeferToSpanScan
+     0.17s  4.59% 43.24%      3.08s 83.24%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).invoke
+     0.14s  3.78% 47.03%      0.14s  3.78%  runtime.memmove
+     0.11s  2.97% 50.00%      0.56s 15.14%  github.com/barteo/kotlin-compiler-go/internal/vm.(*VM).box
+     0.09s  2.43% 52.43%      0.24s  6.49%  runtime.mallocgcSmallScanNoHeaderSC6
+     0.08s  2.16% 54.59%      0.09s  2.43%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).push (inline)
+     0.07s  1.89% 56.49%      0.09s  2.43%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).pop (inline)
+     0.07s  1.89% 58.38%      0.07s  1.89%  runtime.memclrNoHeapPointers
+     0.06s  1.62% 60.00%      0.06s  1.62%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Class).IsArray (inline)
+     0.06s  1.62% 61.62%      0.06s  1.62%  internal/runtime/gc/scan.scanSpanPackedAVX512
+     0.06s  1.62% 63.24%      0.27s  7.30%  runtime.scanObject
+     0.06s  1.62% 64.86%      0.06s  1.62%  runtime.typePointers.next
+     0.05s  1.35% 66.22%      0.05s  1.35%  github.com/barteo/kotlin-compiler-go/internal/vm.paramTypes (inline)
+     0.05s  1.35% 67.57%      0.08s  2.16%  internal/runtime/maps.(*Map).getWithKeySmall
+     0.04s  1.08% 68.65%      0.04s  1.08%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Class).implements
+     0.04s  1.08% 69.73%      3.08s 83.24%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).Invoke
+     0.04s  1.08% 70.81%      0.04s  1.08%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).resolveMethod
+     0.04s  1.08% 71.89%      0.04s  1.08%  internal/runtime/maps.memHashAES
+     0.04s  1.08% 72.97%      0.12s  3.24%  runtime.mallocgcSmallScanNoHeaderSC4
+     0.04s  1.08% 74.05%      0.04s  1.08%  runtime.procyieldAsm
+     0.04s  1.08% 75.14%      0.16s  4.32%  runtime.scanSpan
+     0.03s  0.81% 75.95%      0.03s  0.81%  github.com/barteo/kotlin-compiler-go/internal/vm.returnType (inline)
+     0.03s  0.81% 76.76%      0.03s  0.81%  github.com/barteo/kotlin-compiler-go/internal/vm.unbox
+     0.03s  0.81% 77.57%      0.16s  4.32%  runtime.(*mcache).refill

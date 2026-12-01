@@ -1,0 +1,33 @@
+File: vmharness
+Build ID: 683feb3bc81950adbb27dfd0df7d89e1446601f2
+Type: cpu
+Time: 2026-12-01 17:40:45 UTC
+Duration: 876.40ms, Total samples = 920ms (104.97%)
+Showing nodes accounting for 670ms, 72.83% of 920ms total
+Showing top 25 nodes out of 85
+      flat  flat%   sum%        cum   cum%
+         0     0%     0%      860ms 93.48%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).Invoke
+      30ms  3.26%  3.26%      860ms 93.48%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).invoke
+     380ms 41.30% 44.57%      860ms 93.48%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).run
+         0     0% 44.57%      860ms 93.48%  github.com/barteo/kotlin-compiler-go/internal/vm.(*VM).RunMain
+         0     0% 44.57%      860ms 93.48%  main.main
+         0     0% 44.57%      860ms 93.48%  runtime.main
+      10ms  1.09% 45.65%      150ms 16.30%  runtime.concatstring2
+      30ms  3.26% 48.91%      140ms 15.22%  runtime.concatstrings
+      10ms  1.09% 50.00%      110ms 11.96%  runtime.rawstringtmp
+         0     0% 50.00%      100ms 10.87%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Class).findVirtual
+      30ms  3.26% 53.26%      100ms 10.87%  internal/sync.(*HashTrieMap[go.shape.interface {},go.shape.interface {}]).Load
+      30ms  3.26% 56.52%      100ms 10.87%  runtime.rawstring (inline)
+         0     0% 56.52%      100ms 10.87%  sync.(*Map).Load (inline)
+         0     0% 56.52%       70ms  7.61%  runtime.mallocgc
+      60ms  6.52% 63.04%       70ms  7.61%  runtime.mallocgcTinySC2
+         0     0% 63.04%       60ms  6.52%  runtime.systemstack
+         0     0% 63.04%       60ms  6.52%  sync/atomic.(*Pointer[go.shape.struct { github.com/barteo/kotlin-compiler-go/internal/vm.class *github.com/barteo/kotlin-compiler-go/internal/vm.Class; github.com/barteo/kotlin-compiler-go/internal/vm.method *github.com/barteo/kotlin-compiler-go/internal/vm.Method }]).Store (inline)
+      60ms  6.52% 69.57%       60ms  6.52%  sync/atomic.StorePointer
+      20ms  2.17% 71.74%       50ms  5.43%  runtime.mallocgcSmallScanNoHeaderSC2
+      10ms  1.09% 72.83%       30ms  3.26%  internal/runtime/maps.StrHash (inline)
+         0     0% 72.83%       30ms  3.26%  runtime.(*sweepLocked).sweep
+         0     0% 72.83%       30ms  3.26%  runtime.bgsweep
+         0     0% 72.83%       30ms  3.26%  runtime.nilinterhash
+         0     0% 72.83%       30ms  3.26%  runtime.strhash (inline)
+         0     0% 72.83%       30ms  3.26%  runtime.sweepone

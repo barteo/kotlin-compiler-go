@@ -1,0 +1,7 @@
+date: 2026-12-01T17:38Z
+commit: 23efcf9
+go: go version go1.27.2 linux/amd64
+cpu: Intel(R) Xeon(R) Processor @ 2.10GHz, 4 CPUs
+mem: 15 GB
+kernel: 6.18.44-fc-v1045
+java: openjdk version "21.0.13.1" 2026-11-17

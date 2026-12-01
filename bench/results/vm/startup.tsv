@@ -1,0 +1,11 @@
+what	wall_ms	cpu_ms	maxrss_mb
+kc run hello.kt (stdlib on cp)	123.35	205.3	39.85
+kc run -no-stdlib hello.kt	123.45	181.35	35.1
+kc run stdlib_hello.kt (uses stdlib)	139.55	221.8	45.1
+kc run -j 1 hello.kt	132.4	217.55	39.9
+kc -d (compile hello.kt for the JVM)	45.15	105.35	42.75
+java HelloKt (precompiled)	37.3	44.95	38.5
+java -Xshare:auto -XX:TieredStopAtLevel=1 HelloKt	33.25	33.45	37.1
+java Stdlib_helloKt (precompiled)	76.05	103.6	47.65
+kotlinc hello.kt (compile only)	3505.3	6871.7	502.0
+java HelloKt (kotlinc's classes)	38.25	43.4	38.5

@@ -24,6 +24,8 @@ type Thread struct {
 	interrupted atomic.Bool
 	wake        chan struct{}
 	park        chan struct{}
+	// ops, calls and ncalls count instructions and calls, with vmstats.
+	ops, calls, ncalls uint64
 }
 
 type chunk struct {
@@ -41,7 +43,11 @@ type frame struct {
 const maxDepth = 9000
 
 func (vm *VM) newThread() *Thread {
-	return &Thread{vm: vm, stack: make([]Value, 1<<14), park: make(chan struct{}, 1), wake: make(chan struct{}, 1)}
+	t := &Thread{vm: vm, stack: make([]Value, 1<<14), park: make(chan struct{}, 1), wake: make(chan struct{}, 1)}
+	if statsOn {
+		vm.statsThread(t)
+	}
+	return t
 }
 
 // alloc returns n slots of the value stack for a frame.
@@ -107,7 +113,13 @@ func (t *Thread) invoke(m *Method, args []Value) (Value, *Object) {
 			return Value{}, t.methodError(m, err)
 		}
 	}
+	if statsOn {
+		t.calls++
+	}
 	if m.native != nil {
+		if statsOn {
+			t.ncalls++
+		}
 		fr := t.push(m)
 		v, exc := m.native(t, args)
 		t.pop(fr)

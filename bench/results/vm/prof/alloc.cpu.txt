@@ -1,0 +1,33 @@
+File: vmharness
+Build ID: 683feb3bc81950adbb27dfd0df7d89e1446601f2
+Type: cpu
+Time: 2026-12-01 17:40:46 UTC
+Duration: 755.25ms, Total samples = 880ms (116.52%)
+Showing nodes accounting for 780ms, 88.64% of 880ms total
+Showing top 25 nodes out of 92
+      flat  flat%   sum%        cum   cum%
+     410ms 46.59% 46.59%      760ms 86.36%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).run
+      30ms  3.41% 50.00%      760ms 86.36%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).invoke
+      30ms  3.41% 53.41%      100ms 11.36%  runtime.mallocgcSmallScanNoHeaderSC6
+      20ms  2.27% 55.68%       20ms  2.27%  gcWriteBarrier
+      20ms  2.27% 57.95%       20ms  2.27%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).alloc (inline)
+      20ms  2.27% 60.23%       20ms  2.27%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).resolveClass
+      20ms  2.27% 62.50%       20ms  2.27%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).resolveField
+      20ms  2.27% 64.77%       20ms  2.27%  runtime.futex
+      20ms  2.27% 67.05%       60ms  6.82%  runtime.mallocgcSmallScanNoHeaderSC4
+      20ms  2.27% 69.32%       20ms  2.27%  runtime.memclrNoHeapPointers
+      20ms  2.27% 71.59%       20ms  2.27%  runtime.tgkill
+      20ms  2.27% 73.86%       20ms  2.27%  runtime.tryDeferToSpanScan
+      10ms  1.14% 75.00%       10ms  1.14%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).pop (inline)
+      10ms  1.14% 76.14%       10ms  1.14%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).push (inline)
+      10ms  1.14% 77.27%       20ms  2.27%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).release (inline)
+      10ms  1.14% 78.41%       10ms  1.14%  internal/abi.(*Type).Pointers (inline)
+      10ms  1.14% 79.55%       10ms  1.14%  internal/runtime/gc/scan.scanSpanPackedAVX512
+      10ms  1.14% 80.68%       10ms  1.14%  runtime.(*fixalloc).alloc
+      10ms  1.14% 81.82%       10ms  1.14%  runtime.(*gcBitsArena).tryAlloc (inline)
+      10ms  1.14% 82.95%       80ms  9.09%  runtime.(*mcache).nextFree
+      10ms  1.14% 84.09%       70ms  7.95%  runtime.(*mcentral).cacheSpan
+      10ms  1.14% 85.23%       10ms  1.14%  runtime.(*mspan).base (inline)
+      10ms  1.14% 86.36%       10ms  1.14%  runtime.(*mspan).init
+      10ms  1.14% 87.50%       10ms  1.14%  runtime.(*pallocBits).summarize
+      10ms  1.14% 88.64%       10ms  1.14%  runtime.dropg

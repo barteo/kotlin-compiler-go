@@ -1,0 +1,33 @@
+File: vmharness
+Build ID: 683feb3bc81950adbb27dfd0df7d89e1446601f2
+Type: cpu
+Time: 2026-12-01 17:40:46 UTC
+Duration: 755.25ms, Total samples = 880ms (116.52%)
+Showing nodes accounting for 540ms, 61.36% of 880ms total
+Showing top 25 nodes out of 92
+      flat  flat%   sum%        cum   cum%
+         0     0%     0%      760ms 86.36%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).Invoke
+      30ms  3.41%  3.41%      760ms 86.36%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).invoke
+     410ms 46.59% 50.00%      760ms 86.36%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).run
+         0     0% 50.00%      760ms 86.36%  github.com/barteo/kotlin-compiler-go/internal/vm.(*VM).RunMain
+         0     0% 50.00%      760ms 86.36%  main.main
+         0     0% 50.00%      760ms 86.36%  runtime.main
+         0     0% 50.00%      190ms 21.59%  github.com/barteo/kotlin-compiler-go/internal/vm.(*VM).alloc (inline)
+         0     0% 50.00%      130ms 14.77%  runtime.systemstack
+      30ms  3.41% 53.41%      100ms 11.36%  runtime.mallocgcSmallScanNoHeaderSC6
+      10ms  1.14% 54.55%       90ms 10.23%  runtime.makeslice
+      10ms  1.14% 55.68%       80ms  9.09%  runtime.(*mcache).nextFree
+         0     0% 55.68%       80ms  9.09%  runtime.gcBgMarkWorker
+      10ms  1.14% 56.82%       80ms  9.09%  runtime.mallocgc
+         0     0% 56.82%       70ms  7.95%  runtime.(*mcache).refill
+      10ms  1.14% 57.95%       70ms  7.95%  runtime.(*mcentral).cacheSpan
+         0     0% 57.95%       70ms  7.95%  runtime.gcBgMarkWorker.func2
+      10ms  1.14% 59.09%       70ms  7.95%  runtime.gcDrain
+         0     0% 59.09%       60ms  6.82%  runtime.(*mcentral).grow
+      20ms  2.27% 61.36%       60ms  6.82%  runtime.mallocgcSmallScanNoHeaderSC4
+         0     0% 61.36%       40ms  4.55%  runtime.(*mheap).alloc
+         0     0% 61.36%       40ms  4.55%  runtime.(*mheap).alloc.func1
+         0     0% 61.36%       40ms  4.55%  runtime.(*mheap).allocSpan
+         0     0% 61.36%       40ms  4.55%  runtime.gcDrainMarkWorkerIdle (inline)
+         0     0% 61.36%       40ms  4.55%  runtime.mallocgcSmallScanSlowPath
+         0     0% 61.36%       30ms  3.41%  runtime.gcDrainMarkWorkerDedicated (inline)

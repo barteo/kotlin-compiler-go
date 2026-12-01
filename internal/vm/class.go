@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
 )
@@ -106,6 +107,14 @@ func (vm *VM) Load(name string) (*Class, error) {
 		return c, nil
 	}
 	vm.mu.Unlock()
+	if statsOn {
+		if vm.stats.loadDepth.Add(1) == 1 {
+			start := time.Now()
+			defer func() { vm.stats.classNS.Add(int64(time.Since(start))) }()
+		}
+		defer vm.stats.loadDepth.Add(-1)
+		vm.stats.classes.Add(1)
+	}
 	c, err := vm.define(name)
 	if err != nil {
 		return nil, err

@@ -42,6 +42,9 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 	pc := 0
 	for {
 		in := &code[pc]
+		if statsOn {
+			t.ops++
+		}
 		fr.pc = pc
 		pc++
 		switch in.op {

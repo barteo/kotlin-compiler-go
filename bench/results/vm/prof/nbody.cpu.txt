@@ -1,0 +1,34 @@
+File: vmharness
+Build ID: 683feb3bc81950adbb27dfd0df7d89e1446601f2
+Type: cpu
+Time: 2026-12-01 17:40:36 UTC
+Duration: 3.12s, Total samples = 3.17s (101.51%)
+Showing nodes accounting for 3.05s, 96.21% of 3.17s total
+Dropped 32 nodes (cum <= 0.02s)
+Showing top 25 nodes out of 36
+      flat  flat%   sum%        cum   cum%
+     1.98s 62.46% 62.46%      3.11s 98.11%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).run
+     0.22s  6.94% 69.40%      3.11s 98.11%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).invoke
+     0.12s  3.79% 73.19%      0.12s  3.79%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).alloc (inline)
+     0.10s  3.15% 76.34%      0.10s  3.15%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).resolveMethod
+     0.08s  2.52% 78.86%      0.08s  2.52%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).push (inline)
+     0.08s  2.52% 81.39%      0.27s  8.52%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).release (inline)
+     0.07s  2.21% 83.60%      0.07s  2.21%  runtime.bulkBarrierPreWrite
+     0.07s  2.21% 85.80%      0.19s  5.99%  runtime.memclrHasPointers
+     0.07s  2.21% 88.01%      0.13s  4.10%  runtime.typedslicecopy
+     0.06s  1.89% 89.91%      0.08s  2.52%  github.com/barteo/kotlin-compiler-go/internal/vm.Value.D (partial-inline)
+     0.06s  1.89% 91.80%      0.06s  1.89%  runtime.memmove
+     0.05s  1.58% 93.38%      0.05s  1.58%  runtime.memclrNoHeapPointers
+     0.02s  0.63% 94.01%      0.06s  1.89%  github.com/barteo/kotlin-compiler-go/internal/vm.adapt.func1
+     0.02s  0.63% 94.64%      0.02s  0.63%  math.Float64frombits (inline)
+     0.02s  0.63% 95.27%      0.02s  0.63%  runtime.asyncPreempt
+     0.02s  0.63% 95.90%      0.02s  0.63%  runtime.mallocgcSmallScanNoHeaderSC4
+     0.01s  0.32% 96.21%      0.02s  0.63%  github.com/barteo/kotlin-compiler-go/internal/vm.init.3.func161.func1
+         0     0% 96.21%      3.11s 98.11%  github.com/barteo/kotlin-compiler-go/internal/vm.(*Thread).Invoke
+         0     0% 96.21%      3.11s 98.11%  github.com/barteo/kotlin-compiler-go/internal/vm.(*VM).RunMain
+         0     0% 96.21%      0.03s  0.95%  github.com/barteo/kotlin-compiler-go/internal/vm.(*VM).box
+         0     0% 96.21%      0.03s  0.95%  github.com/barteo/kotlin-compiler-go/internal/vm.init.3.func6
+         0     0% 96.21%      3.11s 98.11%  main.main
+         0     0% 96.21%      0.03s  0.95%  runtime.findRunnable
+         0     0% 96.21%      0.02s  0.63%  runtime.gcBgMarkWorker
+         0     0% 96.21%      0.02s  0.63%  runtime.gcBgMarkWorker.func2
