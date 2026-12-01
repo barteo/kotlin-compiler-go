@@ -58,8 +58,20 @@ type handler struct {
 }
 
 // prepare decodes a method's code, or finds its native.
+//
+// Threads call it until ready is set, which publishes what it set to
+// them: a thread that sees ready reads code, native and the rest
+// without a lock.
 func (m *Method) prepare() error {
 	m.once.Do(func() {
+		defer func() {
+			if m.err == nil {
+				m.ready.Store(true)
+			}
+		}()
+		if m.native != nil {
+			return // a method of a class generated in Go
+		}
 		if m.Access&cf.AccNative != 0 {
 			m.native = m.Class.vm.findNative(m)
 			if m.native == nil {

@@ -102,7 +102,7 @@ func (t *Thread) invoke(m *Method, args []Value) (Value, *Object) {
 	if traceOn {
 		t.traceCall(m, args)
 	}
-	if m.code == nil && m.native == nil {
+	if !m.ready.Load() {
 		if err := m.prepare(); err != nil {
 			return Value{}, t.methodError(m, err)
 		}

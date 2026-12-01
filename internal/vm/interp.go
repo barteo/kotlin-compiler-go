@@ -542,7 +542,15 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 				exc = t.npe("Cannot read field \"" + in.sym.name + "\" because value is null")
 				break
 			}
-			stack[sp-1] = o.fields[r.field.slot]
+			if r.field.Access&cf.AccVolatile != 0 {
+				// As PUTFIELD, under a field updater's lock.
+				l := atomicLock(o)
+				l.Lock()
+				stack[sp-1] = o.fields[r.field.slot]
+				l.Unlock()
+			} else {
+				stack[sp-1] = o.fields[r.field.slot]
+			}
 			if wide(r.field.Desc[0]) {
 				sp++
 			}

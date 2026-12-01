@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
 )
@@ -70,6 +71,7 @@ type Method struct {
 	ret    byte // the return type's descriptor's first character
 
 	once      sync.Once
+	ready     atomic.Bool // prepare succeeded: the fields below are set
 	err       error
 	maxLocals int
 	maxStack  int
