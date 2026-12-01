@@ -105,6 +105,9 @@ type expects struct {
 	// declarations left out. The checker gives them to the actual
 	// declarations' parameters, which don't declare them.
 	defaults map[syntax.Expr]bool
+	// hidden is set if an actual declaration was left out because its
+	// file isn't visible (keepExpects).
+	hidden bool
 }
 
 // keepExpects makes expect declarations among files declarations of the
@@ -126,7 +129,12 @@ type expects struct {
 // typealias, as the actual declarations' bodies use what it names: a
 // java.lang.Runnable's run, for actual typealias Runnable =
 // java.lang.Runnable, which the expect class doesn't declare.
-func keepExpects(files []*syntax.File, second, bodies bool) *expects {
+//
+// With visible, the view of a multiplatform fragment (Fragment): an actual
+// declaration in a file visible doesn't mark is left out, and its expect
+// one put in its place, as in the second view, while the others stand for
+// their expect ones, as in the first.
+func keepExpects(files []*syntax.File, second, bodies bool, visible []bool) *expects {
 	ex := &expects{other: map[syntax.Decl]bool{}, defaults: map[syntax.Expr]bool{}}
 	some := false
 	for _, f := range files {
@@ -136,7 +144,8 @@ func keepExpects(files []*syntax.File, second, bodies bool) *expects {
 		return ex
 	}
 	actuals := map[expectKey]syntax.Decl{}
-	for _, f := range files {
+	actualIn := map[expectKey]int{}
+	for i, f := range files {
 		if f == nil {
 			continue
 		}
@@ -144,6 +153,7 @@ func keepExpects(files []*syntax.File, second, bodies bool) *expects {
 			k, _, actual := declKey(f.Package, d)
 			if _, dup := actuals[k]; actual && !dup {
 				actuals[k] = d
+				actualIn[k] = i
 			}
 		}
 	}
@@ -159,6 +169,11 @@ func keepExpects(files []*syntax.File, second, bodies bool) *expects {
 				ex.paired = true
 				_, alias := a.(*syntax.TypeAliasDecl)
 				alias = alias && !bodies
+				second := second
+				if visible != nil && !visible[actualIn[k]] {
+					second = true
+					ex.hidden = true
+				}
 				switch {
 				case alias && second:
 					ex.other[a] = true

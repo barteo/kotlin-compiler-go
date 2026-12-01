@@ -31,4 +31,11 @@ var (
 	// declarations, which the others' facts name. errs are the errors
 	// the check found, which mark what it couldn't resolve.
 	Build func(snaps []*psi.Snapshot, files []*syntax.File, provs []*lower.Provenance, rec Recorder, cp *classpath.Path, skip []bool, errs []*syntax.Error) any
+	// Graft returns the *analysis.Result dst, which Build returned, with
+	// the facts of the snapshots in from taken from src, which Build
+	// returned for the same snapshots from another check of them. The
+	// symbols those facts name are numbered into dst's: the same symbol
+	// of the library, or a declaration of the sources of the same kind
+	// and name, as one of dst's is that one, and the others are added.
+	Graft func(dst, src any, from map[psi.SnapshotID]bool) any
 )

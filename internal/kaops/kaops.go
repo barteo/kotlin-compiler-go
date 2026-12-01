@@ -262,11 +262,31 @@ func open(req []byte) ([]byte, error) {
 	if r.Err() == nil && r.Len() > 0 {
 		cfg.ExplicitAPIMode = r.String()
 	}
+	// The module's multiplatform fragments, after the explicit API mode:
+	// each one's name, roots and the names of those it refines
+	// (ka.Fragment). A caller that names none checks one platform
+	// compilation.
+	var fragments []ka.Fragment
+	if r.Err() == nil && r.Len() > 0 {
+		for n := r.Uint(); n > 0 && r.Err() == nil; n-- {
+			f := ka.Fragment{Name: r.String()}
+			for k := r.Uint(); k > 0 && r.Err() == nil; k-- {
+				f.Roots = append(f.Roots, r.String())
+			}
+			for k := r.Uint(); k > 0 && r.Err() == nil; k-- {
+				f.Refines = append(f.Refines, r.String())
+			}
+			fragments = append(fragments, f)
+		}
+	}
 	if err := r.Err(); err != nil {
 		return nil, err
 	}
 	s := ka.Open(cfg)
-	if withFacts {
+	switch {
+	case withFacts && len(fragments) > 0:
+		s = ka.OpenFragments(cfg, fragments)
+	case withFacts:
 		s = ka.OpenFacts(cfg)
 	}
 	var w wire.Writer
