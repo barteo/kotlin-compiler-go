@@ -981,9 +981,23 @@ func (c *Checker) destructure(s *syntax.Destructure) {
 		if m, ok := vs.Init.(*syntax.Member); ok && i > 0 && nameBased {
 			c.nameBasedRead = m
 		}
+		var component string
+		call, _ := vs.Init.(*syntax.Call)
+		if call != nil {
+			if m, ok := call.Fun.(*syntax.Member); ok {
+				component = m.Name
+			}
+		}
 		c.varStmt(vs)
 		c.nameBasedRead = nil
-		if call, ok := vs.Init.(*syntax.Call); ok && i > 0 && call.Sym != nil && !call.Sym.Operator {
+		if call == nil || i == 0 || call.Sym == nil {
+			continue
+		}
+		if call.Sym.Name != component {
+			// t.componentN() invokes the value of a property componentN,
+			// which isn't an operator.
+			c.errorf(vs.P, "NOT_FUNCTION_AS_OPERATOR", "property '%s' cannot be used as operator", component)
+		} else if !call.Sym.Operator {
 			c.errorf(s.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s'", call.Sym.Name)
 		}
 	}

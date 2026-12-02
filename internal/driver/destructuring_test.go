@@ -265,3 +265,32 @@ func TestNameBasedDestructuringErrors(t *testing.T) {
 		})
 	}
 }
+
+// TestComponentProperty checks that a destructuring declaration whose
+// componentN is a property, of a type with an invoke operator, is an
+// error at each entry, as kotlinc reports it, in square brackets and, at
+// the declaration, in parentheses.
+func TestComponentProperty(t *testing.T) {
+	const src = `class I
+operator fun I.invoke(): E = E()
+class E
+val E.component1: I get() = I()
+val E.component2: I get() = I()
+fun f(e: E) {
+    val [x, y] = e
+    val (x2, y2) = e
+}
+`
+	want := []string{
+		"7:10 NOT_FUNCTION_AS_OPERATOR", "7:13 NOT_FUNCTION_AS_OPERATOR",
+		"8:5 NOT_FUNCTION_AS_OPERATOR", "8:5 NOT_FUNCTION_AS_OPERATOR",
+	}
+	for _, fe := range []string{"syntax", "psi"} {
+		t.Run(fe, func(t *testing.T) {
+			got := diagnosticsOf(t, src, Options{Frontend: fe, Jobs: 1})
+			if !slices.Equal(got, want) {
+				t.Errorf("got errors\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+			}
+		})
+	}
+}
