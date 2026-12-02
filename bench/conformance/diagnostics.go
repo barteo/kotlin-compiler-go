@@ -658,7 +658,7 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 	// reports as errors (_), and a test that adds them stops in the
 	// frontend: only its marks count.
 	dt.rejects = len(dt.errors) > 0
-	if !t.has("CHECK_TYPE") && !t.has("CHECK_TYPE_WITH_EXACT") && stopsBeforeCodegen[dt.pipeline] {
+	if !usesCheckType(t) && stopsBeforeCodegen[dt.pipeline] {
 		dt.rejects = true
 	}
 	helpers, err := helperFiles(filepath.Join(c.suite, "helpers"), t)

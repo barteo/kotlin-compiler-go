@@ -367,8 +367,13 @@ The other one is `kc`'s own: `regressions/kt334` expects
 A failure must be `kc`'s, not the harness's, so `-kotlinc` runs tests
 through the same steps with `kotlinc`. Every box test must pass, and
 every diagnostics test must come out *rejects invalid* or *accepts
-valid*. A sample of 309 box tests all pass, and a sample of 300
-diagnostics tests all agree; earlier samples found the rules above.
+valid*. Against Kotlin 2.5.0-RC2, a sample of 300 box tests all pass,
+and a sample of 300 diagnostics tests all agree, as do the 312 tests
+that run since the harness reads the default features; earlier samples
+found the rules above. `kotlinc` reports the names `_`, `__`, ...
+outside back-ticks as errors in a test that adds the `CHECK_TYPE`
+helpers, which the self-check ignores; in a test without them, the
+error is the test's.
 Repeated runs put every test in the same category, though some details
 change from run to run, such as which missing member a class is reported
 for, or the order of two clashing methods.
