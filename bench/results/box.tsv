@@ -5473,7 +5473,7 @@ objects/simpleObject.kt	pass
 objects/substitutionFunctionFromSuper.kt	pass		
 objects/thisInConstructor.kt	pass		
 objects/thisRefToObjectInNestedClassConstructorCall.kt	pass		
-objects/throwingInitializersCompanionObjects.kt	VerifyError	java.lang.VerifyError: Method expects a return value	Method expects a return value at foo.ThrowingInitializersCompanionObjectsKt.box
+objects/throwingInitializersCompanionObjects.kt	pass		
 objects/throwingInitializersObjects.kt	pass		
 objects/useAnonymousObjectAsIterator.kt	pass		
 objects/useAnonymousObjectFunction.kt	pass		
@@ -6693,8 +6693,8 @@ reflection/typeOf/nonReifiedTypeParameters/insideInlineLambda_class.kt	skip	LAMB
 reflection/typeOf/nonReifiedTypeParameters/insideInlineLambda_indy.kt	pass		
 reflection/typeOf/nonReifiedTypeParameters/insideNonInlineLambda_class.kt	skip	LAMBDAS: CLASS	
 reflection/typeOf/nonReifiedTypeParameters/insideNonInlineLambda_indy.kt	pass		
-reflection/typeOf/nonReifiedTypeParameters/recursiveBoundWithInline.kt	crash	timed out	
-reflection/typeOf/nonReifiedTypeParameters/recursiveBoundWithoutInline.kt	parse/unsupported	checker: non-reified type parameters with recursive bounds are not supported yet: _	recursiveBoundWithoutInline.kt:11: non-reified type parameters with recursive bounds are not supported yet: T
+reflection/typeOf/nonReifiedTypeParameters/recursiveBoundWithInline.kt	pass		
+reflection/typeOf/nonReifiedTypeParameters/recursiveBoundWithoutInline.kt	pass		
 reflection/typeOf/nonReifiedTypeParameters/simpleClassParameter.kt	pass		
 reflection/typeOf/nonReifiedTypeParameters/simpleFunctionParameter.kt	pass		
 reflection/typeOf/nonReifiedTypeParameters/simplePropertyParameter.kt	pass		
@@ -7630,10 +7630,10 @@ wasmStringSwitch/whenOnVariable.kt	pass
 wasmStringSwitch/whenPropertyAccess.kt	pass		
 wasmStringSwitch/whenWhenExpressionRHS.kt	pass		
 when/NoWhenBranchMatchedException.kt	skip	LANGUAGE	
-when/NoWhenBranchMatchedExceptionAfter.kt	exception	java.lang.NullPointerException	 at BoxKt.box
+when/NoWhenBranchMatchedExceptionAfter.kt	pass		
 when/NoWhenBranchMatchedExceptionAfterAnonymous.kt	skip	DONT_TARGET_EXACT_BACKEND: JVM_IR	
-when/NoWhenBranchMatchedExceptionAfterNullable.kt	exception	java.lang.NullPointerException	 at BoxKt.box
-when/NoWhenBranchMatchedExceptionAfterQualified.kt	exception	java.lang.NullPointerException	 at pkg1.BoxKt.box
+when/NoWhenBranchMatchedExceptionAfterNullable.kt	pass		
+when/NoWhenBranchMatchedExceptionAfterQualified.kt	pass		
 when/NoWhenBranchMatchedExceptionAfterQualifiedJs.kt	skip	TARGET_BACKEND: JS_IR	
 when/callProperty.kt	pass		
 when/edgeCases.kt	pass		

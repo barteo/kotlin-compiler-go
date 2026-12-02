@@ -105,6 +105,19 @@ couldn't move here.
   of the inferred type's, as K2 2.5 takes the argument with the bound.
   The class literal warning stays. Covered by `aliasbounds.kt` and
   `inferredbounds.kt`.
+- An exhaustive `when` without `else` that no branch matches, as one
+  compiled against an older sealed class or enum can, calls the standard
+  library's `throwNoWhenBranchMatchedException` with its subject, boxed,
+  whose `NoWhenBranchMatchedException` names it
+  (NoWhenBranchMatchedExceptionWithMessage, KT-86518): every form with a
+  subject, statement or expression, guards and `val` subjects included.
+  Covered by `TestNoWhenBranchMessage`.
+- `typeOf` of a type parameter with a recursive bound, `T : Comparable<T>`
+  (JvmSupportRecursiveTypeOf): no
+  `TYPEOF_NON_REIFIED_TYPE_PARAMETER_WITH_RECURSIVE_BOUND`. As kotlinc's
+  `generateTypeOf`, the type parameters met more than once in the type and
+  their bounds are built first into locals, then given their bounds.
+  Covered by `testdata/run/stdlibTypeOfRecursiveBounds.kt`.
 - Among several candidates, one whose variable's upper constraints have
   an empty intersection is inapplicable only if another one is
   applicable; otherwise it is inferred with
@@ -127,6 +140,15 @@ couldn't move here.
   feature are skipped now.
 - 51 checker test files whose diagnostics are the same under 2.4.21 and
   RC2 now name 2.5.0 in their headers.
+- Coroutines: suspend functions in tail form pass their tail calls a
+  continuation wrapped by `TailCallAsyncStackTraceEntryKt.wrapContinuation`
+  (WrapContinuationForTailCallFunctions, KT-74051), with the class,
+  method, file, line and the locals in scope. Suspend lambdas without a
+  suspension point in a try check the result once, before their dispatch.
+  `internal/driver/wrapcontinuation_test.go` compares both with kotlinc's;
+  `testdata/wrapcontinuation/differences.golden` lists what still differs
+  (lines of inlined code, which kotlinc maps with an SMAP, an extension
+  receiver's `$this$` name, and classes kc names or copies otherwise).
 
 ## kc still follows 2.4.21 here
 
@@ -169,9 +191,6 @@ failures:
   lines that expect none.
 - Unnamed local variables (UnnamedLocalVariables): kc reports repeated
   `val _ = e` as REDECLARATION, so 1 diagnostics test is rejected.
-- A `when` without a matching branch throws a `NullPointerException`
-  instead of `NoWhenBranchMatchedException` (3 box tests), and a throwing
-  companion object initializer fails to verify (1).
 
 - KSP fork (`KSP_COMMIT`) and kc-aa built against the 2.5.0-RC2 Analysis
   API: renamed and removed members (`compilerVisibility`, the enum entry

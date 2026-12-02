@@ -2693,6 +2693,11 @@ func (g *gen) whenBody(subj *types.VarSym, b *syntax.Block, t types.Type, value 
 	g.block(b, t, value)
 }
 
+// noWhenBranchThrower is the class of the standard library's
+// throwNoWhenBranchMatchedException, which the checker names as a When's
+// NoMatch when Kotlin 2.5 calls it (see internal/check's).
+const noWhenBranchThrower = "kotlin/internal/ThrowNoWhenBranchMatchedExceptionKt"
+
 func (g *gen) when(x *syntax.When, t types.Type, value bool) {
 	var subj *types.VarSym
 	if x.Subject != nil {
@@ -2774,7 +2779,14 @@ func (g *gen) when(x *syntax.When, t types.Type, value bool) {
 	if !matched && x.NoMatch == "" {
 		g.grouped(x.Groups, g.siteKey(x.P, "when", len(x.Branches)), func() {})
 	}
-	if x.NoMatch != "" {
+	if x.NoMatch == noWhenBranchThrower && subj != nil {
+		// Kotlin 2.5: the standard library throws the exception, with
+		// the subject, boxed, in its message.
+		g.code.Local(loadOp(subj.Type), g.slot(subj))
+		g.coerce(subj.Type, types.AnyType)
+		g.code.Invoke(cf.INVOKESTATIC, noWhenBranchThrower, "throwNoWhenBranchMatchedException", "(Ljava/lang/Object;)Ljava/lang/Void;")
+		g.nothingValue(true)
+	} else if x.NoMatch != "" {
 		// An exhaustive when without else: no branch matching is a bug.
 		g.code.New(x.NoMatch)
 		g.code.Op(cf.DUP)

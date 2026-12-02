@@ -15,6 +15,10 @@ type tryCtx struct {
 	copyFinally func()
 	loops       int  // len(g.loops) at the start of the try
 	source      bool // a try of the program's code, not of an inlined body
+	// protects is set while the try's handlers protect the code being
+	// generated: in its block, and in its catch blocks if it has a
+	// finally block; for an inlined body, the instruction being copied.
+	protects bool
 	// gaps are the code in the try that its handlers don't protect: the
 	// copies of finally blocks that jumps out of the try run.
 	gaps [][2]int
@@ -58,7 +62,7 @@ func (g *gen) try(x *syntax.Try, t types.Type, value bool) {
 	if value {
 		end = join(t)
 	}
-	ctx := &tryCtx{finally: x.Finally, loops: len(g.loops), source: true}
+	ctx := &tryCtx{finally: x.Finally, loops: len(g.loops), source: true, protects: true}
 	g.tries = append(g.tries, ctx)
 	start := g.code.Pos()
 	// kotlinc's inliner requires a try in an inline function to start with a NOP.
@@ -67,6 +71,7 @@ func (g *gen) try(x *syntax.Try, t types.Type, value bool) {
 	ranges := ctx.ranges(start, g.code.Pos())
 	all := ranges
 	g.normalExit(t, value, end)
+	ctx.protects = x.Finally != nil
 	for _, cb := range x.Catches {
 		h := cf.NewLabel()
 		// catch (e: E) for a reified E catches E's type argument; in an

@@ -431,7 +431,7 @@ func (g *gen) privateAccessors() {
 				code.Local(cf.ALOAD, code.AllocLocal(self))
 			}
 			g.fieldInsn(code, c.Name, get, p)
-			code.Op(returnOp(ft))
+			code.Op(returnOpOf(d))
 			if err := code.Err(); err != nil {
 				panic(err)
 			}
@@ -907,7 +907,7 @@ func (g *gen) facade() *cf.Class {
 			g.code.Line(p.P.Line)
 			g.code.FieldInsn(cf.GETSTATIC, c.Name, p.Name, d)
 			g.lateinit(sym)
-			g.code.Op(returnOp(ft))
+			g.code.Op(returnOpOf(d)) // a Nothing field's, a Void, too
 			g.check()
 		}
 		if p.Setter != nil {
@@ -3709,7 +3709,7 @@ func (g *gen) cpAccessors() {
 		if g.shared.cp[p]&1 != 0 {
 			code := c.NewMethod(acc, cpGetter(p), "()"+d)
 			code.FieldInsn(cf.GETSTATIC, owner, p.Name, d)
-			code.Op(returnOp(ft))
+			code.Op(returnOpOf(d)) // a Nothing field's, a Void, too
 			if err := code.Err(); err != nil {
 				panic(err)
 			}

@@ -1,0 +1,52 @@
+# Differences between the wrapContinuation calls and suspend lambda
+# result checks of kc and kotlinc 2.5, which TestWrapContinuation and
+# TestWrapContinuationLive allow: - lines are kotlinc's, + lines kc's
+# (see dumpTails in internal/driver/wrapcontinuation_test.go).
+
+# Lines of inlined code: kotlinc numbers an inlined function's lines past
+# the end of the file and maps them back with an SMAP; kc writes no SMAP,
+# and a copy keeps the caller's lines or the function's own.
++ Sources.token wrap c=Sources m=token f=stdlibCoroutinesBuilders.kt l=94 [this]
+- Sources.token wrap c=Sources m=token f=stdlibCoroutinesBuilders.kt l=203 [this]
++ StdlibCoroutinesSyncKt.waitFor wrap c=StdlibCoroutinesSyncKt m=waitFor f=stdlibCoroutinesSync.kt l=18 [value cancelled]
+- StdlibCoroutinesSyncKt.waitFor wrap c=StdlibCoroutinesSyncKt m=waitFor f=stdlibCoroutinesSync.kt l=70 [value cancelled]
++ StdlibCoroutinesTurbineKt.race wrap c=StdlibCoroutinesTurbineKt m=race f=stdlibCoroutinesTurbine.kt l=31 [value timeout]
+- StdlibCoroutinesTurbineKt.race wrap c=StdlibCoroutinesTurbineKt m=race f=stdlibCoroutinesTurbine.kt l=114 [value timeout]
++ StdlibSuspendSharedVarsKt.tail wrap c=StdlibSuspendSharedVarsKt m=tail f=stdlibSuspendSharedVars.kt l=49 []
+- StdlibSuspendSharedVarsKt.tail wrap c=StdlibSuspendSharedVarsKt m=tail f=stdlibSuspendSharedVars.kt l=69 []
++ tails/TailsKt.callsInline wrap c=tails.TailsKt m=callsInline f=tails.kt l=75 [a]
+- tails/TailsKt.callsInline wrap c=tails.TailsKt m=callsInline f=tails.kt l=153 [a]
+
+# An extension function's receiver: kotlinc's LocalVariableTable names it
+# $this$name, kc's doesn't name it.
++ tails/TailsKt.extension wrap c=tails.TailsKt m=extension f=tails.kt l=52 [x a]
+- tails/TailsKt.extension wrap c=tails.TailsKt m=extension f=tails.kt l=52 [x $this$extension a]
+
+# Classes named or shaped otherwise (see testdata/coroutine-shapes.golden):
+# lambdas in the lambdas of inline functions' calls, and crossinline
+# suspend lambdas and references that kotlinc inlines into its copies of
+# inline functions' classes (Flow.map(::compute), transform, combine),
+# where kc keeps lambda classes.
++ StdlibCoroutinesChannelsKt$main$1$workers$1.invokeSuspend hoisted=true
+- StdlibCoroutinesChannelsKt$main$1$workers$1$1.invokeSuspend hoisted=true
++ StdlibCoroutinesSyncKt$main$1$jobs$1.invokeSuspend hoisted=true
+- StdlibCoroutinesSyncKt$main$1$jobs$1$1.invokeSuspend hoisted=true
++ StdlibCoroutinesSyncKt$main$1$workers$1.invokeSuspend hoisted=false
+- StdlibCoroutinesSyncKt$main$1$workers$1$1.invokeSuspend hoisted=false
++ StdlibCoroutinesFlowKt$main$1$transformed$1.invokeSuspend hoisted=true
+- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$transform$1.invokeSuspend hoisted=true
++ StdlibCoroutinesCombineManyKt$combine6$1.invokeSuspend hoisted=true
++ StdlibCoroutinesSuspendRefsKt$main$1$3.invoke wrap c=StdlibCoroutinesSuspendRefsKt$main$1$3 m=invoke f=stdlibCoroutinesSuspendRefs.kt l=63 [this p0]
++ StdlibCoroutinesSuspendRefsKt$main$1$6.invoke wrap c=StdlibCoroutinesSuspendRefsKt$main$1$6 m=invoke f=stdlibCoroutinesSuspendRefs.kt l=66 [this p0]
+- StdlibCoroutinesSuspendRefsKt$main$1$7.invoke wrap c=StdlibCoroutinesSuspendRefsKt$main$1$7 m=invoke f=stdlibCoroutinesSuspendRefs.kt l=66 [this p0]
+
+# Copies of a library's coroutine classes: kc copies the class as the
+# library's kotlinc compiled it (kotlinx.coroutines' combine, before
+# Kotlin 2.5, checks at each resume point); kotlinc 2.5 generates the
+# copy's state machine anew.
++ StdlibCoroutinesCombineManyKt$combine6$$inlined$combine$1$3.invokeSuspend hoisted=false
+- StdlibCoroutinesCombineManyKt$combine6$$inlined$combine$1$3.invokeSuspend hoisted=true
++ StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$combine$1$3.invokeSuspend hoisted=false
+- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$combine$1$3.invokeSuspend hoisted=true
++ StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$combine$2$3.invokeSuspend hoisted=false
+- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$combine$2$3.invokeSuspend hoisted=true
