@@ -1397,6 +1397,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 			classCache: map[string]classifier{}, starCache: map[string][]classifier{}, funCache: map[funKey][]*types.FunSym{},
 			levelCache: map[levelKey][][]*types.FunSym{}}
 	}
+	unaliasAnnotations(files)
 	inheritDefaults(files)
 	dropContracts(checkers)
 	if u.parcelize {
@@ -4139,6 +4140,7 @@ func (c *Checker) checkBodies() {
 	c.inlineFileChecks()
 	c.inlinedLambdaAnnotations()
 	c.indyLambdaAnnotations()
+	c.serializableLambdaAnnotations()
 	c.typeAnnotations()
 	c.metroIntrinsics()
 }
@@ -4284,6 +4286,7 @@ func (c *Checker) checkClass(d *syntax.ClassDecl) {
 		}
 		c.classRules(d)
 		c.copyVisibilityWillChange(d)
+		c.copyVisibilityAnnotations(d)
 		c.openMembers(d)
 		if d.Interface {
 			c.methodsOfAny(d)

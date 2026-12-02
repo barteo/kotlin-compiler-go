@@ -652,6 +652,9 @@ type optWalker struct {
 	// refReads are the positions of the property reads that callable
 	// references' bodies make, which a deprecated getter doesn't warn of.
 	refReads map[syntax.Pos]bool
+	// localAnns are the annotations of the local classes walked, which
+	// syntax.LocalClass keeps (see localClassDepr).
+	localAnns map[*syntax.ClassDecl][]syntax.Annotation
 }
 
 func (w *optWalker) push(as []syntax.Annotation) { w.scope = append(w.scope, as) }
@@ -1579,6 +1582,7 @@ func (w *optWalker) visit(n any) bool {
 		}
 		return false
 	case *syntax.LocalClass:
+		w.noteLocalClass(n)
 		w.class(n.Decl, n.Annotations)
 		return false
 	case *syntax.ObjectExpr:
@@ -1712,7 +1716,7 @@ func (w *optWalker) call(n *syntax.Call) {
 	if n.Ctor != nil {
 		w.kotlinActual(n.Pos(), n.Ctor)
 		w.require(p, w.o.classMarkers(n.Ctor))
-		level := classDepr(n.Ctor)
+		level := classDepr(n.Ctor).or(w.localClassDepr(n.Ctor))
 		var alias *types.AliasSym
 		var aliasLevel depr
 		name, qual := "", syntax.Expr(nil)
@@ -1803,7 +1807,7 @@ func (w *optWalker) call(n *syntax.Call) {
 	if w.c.deprecatedListSort(n.Sym) && !superCall(n) && !w.suppressed("DEPRECATION_ERROR") {
 		w.errorf(p, "DEPRECATION_ERROR", "'sort' is deprecated with level ERROR: use sortWith(comparator) instead")
 	}
-	if w.c.hiddenJDKMember(n.Sym) && !superCall(n) {
+	if w.c.hiddenJDKMember(n.Sym) && !superCall(n) || sinceKotlinHidden(n.Sym) {
 		w.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference: %s", n.Sym.Name)
 		return
 	}
