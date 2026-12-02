@@ -15,7 +15,8 @@
 //   -Pkc.version=V   the version (default DIR/version.txt)
 //
 // The signing key comes from the environment, as in the release workflow: SIGNING_KEY (an
-// armored PGP secret key) and SIGNING_PASSWORD. Without it nothing is signed, which is fine for
+// armored PGP secret key) and SIGNING_PASSWORD. Without it, or with an empty one, which is what
+// GitHub Actions gives for a secret that isn't there, nothing is signed, which is fine for
 // mavenLocal and not for Maven Central.
 //
 // kc-aa-api's module metadata declares the capabilities of JetBrains' analysis-api-for-ide and
@@ -204,7 +205,7 @@ publishing {
 }
 
 signing {
-    val key = providers.environmentVariable("SIGNING_KEY").orNull
+    val key = providers.environmentVariable("SIGNING_KEY").orNull?.takeIf { it.isNotBlank() }
     if (key != null) {
         useInMemoryPgpKeys(key, providers.environmentVariable("SIGNING_PASSWORD").orNull ?: "")
         sign(publishing.publications)
