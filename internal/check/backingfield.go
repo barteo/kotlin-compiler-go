@@ -43,7 +43,9 @@ func (c *Checker) backingFieldDecl(d *syntax.PropDecl, owner *types.ClassSym) {
 		c.errorf(modPos(d.Written, "const", bf.P), "CONST_VAL_WITH_EBF", "a const property cannot have an explicit backing field")
 	case len(d.Contexts) > 0:
 		c.contextsWithField(d)
-	case d.Open || d.Override && !d.Final && owner != nil && !owner.Final:
+	case (d.Open || d.Override && !d.Final) && (owner == nil || !owner.Final || owner.Super != nil && owner.Super.Name == "java/lang/Enum"):
+		// Not in a final class or an object, where the property is final;
+		// an enum class may have entries with bodies.
 		c.errorf(bf.P, "NON_FINAL_PROPERTY_WITH_EXPLICIT_BACKING_FIELD", "a property with an explicit backing field must be final")
 	}
 	if (d.Getter != nil || d.Setter != nil || d.AccessorP.Line != 0) && !(d.Mutable && d.Getter == nil) && d.Field == nil {

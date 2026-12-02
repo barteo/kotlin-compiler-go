@@ -8,8 +8,8 @@ class A {
     var v: Any // ERROR a 'var' property cannot have an explicit backing field
         field: Int = 1
 
-    open val o: Any
-        field: Int = 1 // ERROR must be final
+    open val o: Any // final in a final class
+        field: Int = 1
 
     val g: Any
         field: Int = 1
@@ -61,7 +61,7 @@ val late: Any
         fun lazily(): Any = late
     }
 
-// As kotlinc 2.4: a field of a type the property's isn't a supertype of,
+// As kotlinc: a field of a type the property's isn't a supertype of,
 // in a property reported for its accessors too, and a field in a class
 // that isn't initialized.
 class Reported {
@@ -78,4 +78,20 @@ class Reported {
 
     val initializedProperty = listOf(1, 2) // ERROR cannot have an initializer
         field: MutableList<Int>
+}
+
+open class Open {
+    open val o: Any
+        field: Int = 1 // ERROR must be final
+}
+
+enum class EnumOpen {
+    X;
+    open val o: Any
+        field: Int = 1 // ERROR must be final
+}
+
+object Obj {
+    open val o: Any
+        field: Int = 1
 }

@@ -1,6 +1,6 @@
 // The DEPRECATION warnings below, as TestWarningsDeprecation reads them:
 // each line ends with a comment naming the warnings it reports, if any.
-// They follow kotlinc 2.4.21's FirDeprecationChecker and the tests
+// They follow kotlinc 2.5.0's FirDeprecationChecker and the tests
 // propertyUsage.kt, deprecatedAll.kt, propertyUseSiteTargetedAnnotations.kt,
 // typealiasCompanionObject.kt, annotationUsage.kt and
 // staticImportDeprecatedReceiver.kt of its diagnostics tests.
@@ -56,15 +56,15 @@ fun writes(h: Holder) {
 
 @Deprecated("x")
 fun inDeprecated(h: Holder) {
-    h.name = ""
+    h.name = "" // DEPRECATION
 }
 
 fun chars(c: Char) {
-    c.toInt() // DEPRECATION
-    c.toLong() // DEPRECATION
-    c.toDouble() // DEPRECATION
-    c.code
-    'a'.toByte() // DEPRECATION
+    c.toInt() // DEPRECATION RETURN_VALUE_NOT_USED
+    c.toLong() // DEPRECATION RETURN_VALUE_NOT_USED
+    c.toDouble() // DEPRECATION RETURN_VALUE_NOT_USED
+    c.code // RETURN_VALUE_NOT_USED
+    'a'.toByte() // DEPRECATION RETURN_VALUE_NOT_USED
 }
 
 @Deprecated("text")
@@ -91,8 +91,8 @@ enum class E {
 }
 
 fun entries() {
-    E.A
-    E.B // DEPRECATION
+    E.A // RETURN_VALUE_NOT_USED
+    E.B // DEPRECATION RETURN_VALUE_NOT_USED
 }
 
 // Classes deprecated in qualifiers, and typealiases of String.

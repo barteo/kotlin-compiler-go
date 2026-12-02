@@ -1,4 +1,4 @@
-// The warnings kotlinc 2.4.21 reports of the types below, inferred to
+// The warnings kotlinc 2.5.0 reports of the types below, inferred to
 // name a private class of a.kt, as TestWarningsInferredInvisible reads
 // them: each line ends with a comment naming the warnings it reports, if
 // any. kc doesn't judge an if or when an expected type gives a type,
@@ -27,9 +27,9 @@ fun test(c: Boolean) {
     if (c) O1 else O2 // INFERRED_INVISIBLE_WHEN_TYPE_WARNING UNUSED_EXPRESSION
     if (c) O1 else O2.let {} // UNUSED_EXPRESSION
     val w1 = when { c -> O1; else -> O2 } // INFERRED_INVISIBLE_WHEN_TYPE_WARNING
-    when { c -> lst(O1, O1); else -> listOf(O2) } // INFERRED_INVISIBLE_WHEN_TYPE_WARNING
+    when { c -> lst(O1, O1); else -> listOf(O2) } // INFERRED_INVISIBLE_WHEN_TYPE_WARNING RETURN_VALUE_NOT_USED
     println(sel(O1, O2)) // INFERRED_INVISIBLE_RETURN_TYPE_WARNING
-    sel(O1, O2).toString() // INFERRED_INVISIBLE_RETURN_TYPE_WARNING
+    sel(O1, O2).toString() // INFERRED_INVISIBLE_RETURN_TYPE_WARNING RETURN_VALUE_NOT_USED
     val m = makeA()
     val ok = sel(O1, O1)
 }

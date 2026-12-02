@@ -1,5 +1,5 @@
 // The ILLEGAL_TYPE_ARGUMENT_FOR_VARARG_PARAMETER_WARNING warnings
-// kotlinc 2.4.21 reports of the calls below, as
+// kotlinc 2.5.0 reports of the calls below, as
 // TestWarningsVarargNothing reads them: each line ends with a comment
 // naming the warnings it reports, if any.
 fun <T> f(vararg xs: T): Int = xs.size
@@ -33,8 +33,8 @@ fun test(s: String?) {
         .f<Nothing>() // ILLEGAL_TYPE_ARGUMENT_FOR_VARARG_PARAMETER_WARNING
     id(O.f<Nothing>()) // ILLEGAL_TYPE_ARGUMENT_FOR_VARARG_PARAMETER_WARNING
     O.f(*arrayOf<String>())
-    listOf<Nothing>()
-    mutableListOf<Nothing?>()
+    listOf<Nothing>() // RETURN_VALUE_NOT_USED
+    mutableListOf<Nothing?>() // RETURN_VALUE_NOT_USED
 }
 
 fun inferred(n: Nothing) {

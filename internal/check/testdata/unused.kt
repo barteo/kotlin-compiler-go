@@ -1,4 +1,4 @@
-// The warnings kotlinc 2.4.21 reports of the unused expressions below, as
+// The warnings kotlinc 2.5.0 reports of the unused expressions below, as
 // TestWarningsUnused reads them: each line ends with a comment naming the
 // warnings it reports, if any.
 object O
@@ -13,12 +13,12 @@ const val K = 1
 val top = 2
 fun f1(x: Int, s: String?, a: Array<Int>) {
     O // UNUSED_EXPRESSION
-    E.A
+    E.A // RETURN_VALUE_NOT_USED
     C // UNUSED_EXPRESSION
     Unit // UNUSED_EXPRESSION
     null // UNUSED_EXPRESSION
     -1 // UNUSED_EXPRESSION
-    !true
+    !true // RETURN_VALUE_NOT_USED
     'c' // UNUSED_EXPRESSION
     1L // UNUSED_EXPRESSION
     1.0 // UNUSED_EXPRESSION
@@ -30,20 +30,20 @@ fun f1(x: Int, s: String?, a: Array<Int>) {
     x as Any
     {} // UNUSED_LAMBDA_EXPRESSION
     { y: Int -> y } // UNUSED_LAMBDA_EXPRESSION
-    x.toString()
-    x + 1
+    x.toString() // RETURN_VALUE_NOT_USED
+    x + 1 // RETURN_VALUE_NOT_USED
     x == 1
-    a[0]
+    a[0] // RETURN_VALUE_NOT_USED
     "a$x" // UNUSED_EXPRESSION
-    "a${x + 1}"
-    "a${top}"
+    "a${x + 1}" // RETURN_VALUE_NOT_USED
+    "a${top}" // RETURN_VALUE_NOT_USED
     """raw""" // UNUSED_EXPRESSION
     String::class // UNUSED_EXPRESSION
     x::class // UNUSED_EXPRESSION
     ::f1 // UNUSED_EXPRESSION
     if (x > 0) 1 else 2 // UNUSED_EXPRESSION
     when (x) { 1 -> 2; else -> 3 } // UNUSED_EXPRESSION
-    0..1
+    0..1 // RETURN_VALUE_NOT_USED
     @Suppress("UNUSED_EXPRESSION") x
     val v = 1
     v // UNUSED_EXPRESSION
@@ -97,17 +97,17 @@ fun n5() {
     { } // UNUSED_LAMBDA_EXPRESSION
 }
 fun n6() {
-    -1.0
+    -1.0 // RETURN_VALUE_NOT_USED
     +1 // UNUSED_EXPRESSION
-    -1L
+    -1L // RETURN_VALUE_NOT_USED
     -(1) // UNUSED_EXPRESSION
 }
 fun n7() {
     -0 // UNUSED_EXPRESSION
-    -0L
-    -0.0
+    -0L // RETURN_VALUE_NOT_USED
+    -0.0 // RETURN_VALUE_NOT_USED
     +0 // UNUSED_EXPRESSION
-    -(1 - 1)
+    -(1 - 1) // RETURN_VALUE_NOT_USED
 }
 // Lambdas whose body is checked against an expected Unit result, whose
 // last statement is unused too, and anonymous functions.
@@ -131,14 +131,14 @@ fun u1(c: Boolean, sb: StringBuilder, a: String) {
     uRun { if (c) "" else "a" } // UNUSED_EXPRESSION
     uRun { fun() = 1 } // UNUSED_EXPRESSION
     uRun { null } // UNUSED_EXPRESSION
-    uRun { "x" + 1 }
+    uRun { "x" + 1 } // RETURN_VALUE_NOT_USED_COERCION
     uRun { String::class } // UNUSED_EXPRESSION
     uTake { 2 } // UNUSED_EXPRESSION
     sb.also { it } // UNUSED_EXPRESSION
     sb.let { it }
     uConsume { when (a) { "" -> "" } } // UNUSED_EXPRESSION
     uConsume { when (a) { "" -> ""; else -> "b" } }
-    listOf(1).map { it }
+    listOf(1).map { it } // RETURN_VALUE_NOT_USED
 }
 fun u2(c: Boolean) {
     fun() = 1 // UNUSED_EXPRESSION
@@ -148,7 +148,7 @@ fun u2(c: Boolean) {
         else -> fun() = 3 // UNUSED_EXPRESSION
     }
     val h = if (c) fun() = 1 else fun() = 2
-    h()
+    h() // RETURN_VALUE_NOT_USED
     uConsume { fun() = 1 }
     try { fun() = 1 } finally { fun() = 2 } // UNUSED_EXPRESSION
     String::class // UNUSED_EXPRESSION
@@ -159,6 +159,6 @@ class UnInv<T>(val x: T?)
 fun <R> unFoo(f: () -> R?): UnInv<R> = UnInv(f())
 fun unG(): UnInv<Unit> = unFoo { if (false) Unit else null }
 inline fun <reified K> unSel() {
-    K::class
+    K::class // RETURN_VALUE_NOT_USED
     String::class // UNUSED_EXPRESSION
 }

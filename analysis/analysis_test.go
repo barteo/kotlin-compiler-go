@@ -948,9 +948,9 @@ fun <T : Any> g(x: T) = x
 
 // TestUnreachableFacts checks that the facts mark the code that can't run
 // where kotlinc's extra UnreachableCodeChecker reports it, as the
-// Analysis API's directDiagnostics do: an elvis that never completes,
-// though its left operand runs, and the condition of an if after a
-// statement that jumps, not the if.
+// Analysis API's directDiagnostics do: the condition of an if after a
+// statement that jumps, not the if, and not an elvis that never
+// completes, of which only the code after it is.
 func TestUnreachableFacts(t *testing.T) {
 	src := `package p
 
@@ -970,7 +970,7 @@ fun g(x: Throwable?, y: Int): Int {
 fun h(x: Throwable?): Int = x?.let { throw it } ?: 1
 `
 	r, s := analyzed(t, withJDK(t), src)
-	for i, want := range []bool{true, true, false} {
+	for i, want := range []bool{false, false, false} {
 		text := []string{"x?.let { throw it } ?: fail()", "x?.let { throw it } ?: fail()", "x?.let { throw it } ?: 1"}[i]
 		k := []int{0, 1, 0}[i]
 		if f := fact(t, r, at(t, s, "BINARY_EXPRESSION", text, k)); f.Unreachable != want {
@@ -1355,9 +1355,9 @@ fun test(foo: Foo, foos: List<Foo>, j: Int) {
 	}
 }
 
-// TestKotlin24Syntax covers trees that changed with the Kotlin 2.4 parser:
-// context parameters, a getter's parameter list and multi-dollar strings.
-func TestKotlin24Syntax(t *testing.T) {
+// TestNewSyntax covers trees of recent Kotlin syntax: context
+// parameters, a getter's parameter list and multi-dollar strings.
+func TestNewSyntax(t *testing.T) {
 	src := "class Logger { fun log(s: String) = s }\n" +
 		"context(logger: Logger) fun info(s: String) = logger.log(s)\n" +
 		"class Box(val n: Int) { val twice: Int get() = n * 2 }\n" +
@@ -1380,7 +1380,7 @@ func TestKotlin24Syntax(t *testing.T) {
 	}
 }
 
-// TestUnsupportedSyntax checks that Kotlin 2.4 syntax kc can't compile is
+// TestUnsupportedSyntax checks that Kotlin 2.5 syntax kc can't compile is
 // reported as a diagnostic, with no facts.
 func TestUnsupportedSyntax(t *testing.T) {
 	for _, src := range []string{

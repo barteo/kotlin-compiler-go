@@ -328,13 +328,6 @@ below), except for the FIR2IR tests:
   is `kotlinc`'s view of a source root directory. Given the `.java`
   files themselves, as Gradle and `kc` take them, `kotlinc` resolves
   them too.
-- **An error of the test pipeline only**:
-  `testsWithStdLib/typealias/upperBoundViolated` and
-  `upperBoundViolated2` expect, besides the deprecation warning of a
-  typealias constructor call whose expansion breaks a bound, an
-  `OTHER_ERROR_WITH_REASON` ("Unknown error: Inapplicable"). Neither
-  `kotlinc` 2.4.21's command line nor its analysis API (the tests'
-  `.ll.diag.txt`) reports it: both give only the warning, as `kc` does.
 - **The FIR2IR tests that mark no error**:
   `nullableTypes/nullAssertOnTypeWithNullableUpperBound` and
   `safeCallOnTypeWithNullableUpperBound` are valid to the frontend, and
@@ -377,10 +370,10 @@ Kotlin 2.5.0-RC2's tests on `kc`, which the baselines in
 | Box tests | Tests | Share of run |
 |:---|---:|---:|
 | run (of 7,740) | 6,740 | |
-| pass | 6,703 | 99.5% |
-| check error | 15 | 0.2% |
-| parse/unsupported | 10 | 0.1% |
-| wrong result | 7 | 0.1% |
+| pass | 6,726 | 99.8% |
+| check error | 4 | 0.1% |
+| wrong result | 4 | 0.1% |
+| parse/unsupported | 1 | |
 | exception | 3 | |
 | VerifyError | 1 | |
 | crash (timeout) | 1 | |
@@ -389,34 +382,29 @@ Kotlin 2.5.0-RC2's tests on `kc`, which the baselines in
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
 | run (of 11,558) | 9,268 | |
-| rejects invalid | 4,813 | 51.9% |
+| rejects invalid | 4,814 | 51.9% |
 | accepts valid | 4,378 | 47.2% |
 | rejects valid | 52 | 0.6% |
-| parse/unsupported | 38 | 0.4% |
-| accepts invalid | 23 | 0.2% |
+| accepts invalid | 22 | 0.2% |
+| parse/unsupported | 2 | |
 | crash | 0 | |
 
 `kc` agrees with `kotlinc` on 99.2% of the diagnostics tests it runs,
-and reports 24,032 of the 24,310 expected errors (98.8%) on their lines,
-22,215 of them (91.4%) under the names `kotlinc` gives them (the rest is
+and reports 24,040 of the 24,310 expected errors (98.9%) on their lines,
+22,227 of them (91.4%) under the names `kotlinc` gives them (the rest is
 the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 4,175 of the 4,386 expected warnings (95.2%), with 65 warnings on
-lines that expect none. It reports 2,141 errors on lines that expect
+and 4,199 of the 4,386 expected warnings (95.7%), with 39 warnings on
+lines that expect none. It reports 2,133 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
 227 of them in tests `kotlinc` compiles.
 
 Nearly all of the failures are Kotlin 2.5 features that `kc` doesn't
-implement yet, whose tests the 2.4.21 harness skipped (see
-[kotlin-2.5-gaps.md](kotlin-2.5-gaps.md)):
+implement yet (see [kotlin-2.5-gaps.md](kotlin-2.5-gaps.md)):
 
-- **Wrong results** (silent miscompilation): 7 box tests. Four adapt a
+- **Wrong results** (silent miscompilation): 4 box tests, which adapt a
   callable reference to a generic vararg parameter
-  (`callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariable*`),
-  two evaluate `name` of an enum entry or callable reference as a
-  constant (`evaluate/intrinsicConst/enumNameWithInit.kt`, `kt58717.kt`),
-  and one normalizes NaN bit patterns in constants
-  (`evaluate/nanBitPattern.kt`).
+  (`callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariable*`).
 - **Exceptions, VerifyError and timeout**: a `when` without a matching
   branch throws a `NullPointerException` instead of
   `NoWhenBranchMatchedException` (3 `when/NoWhenBranchMatchedExceptionAfter*`
@@ -426,11 +414,13 @@ implement yet, whose tests the 2.4.21 harness skipped (see
   inline function times out.
 - **Rejects valid**: collection literals (27 tests) and context-sensitive
   resolution by the expected type (15), both on by default in 2.5.
-- **Parse/unsupported**: name-based and positional destructuring (34
-  diagnostics tests, 8 box tests) and unnamed local variables.
-- **Check errors** in box tests: intrinsic constant evaluation of
-  unsigned operations and `name` (10) and version overloads.
-- **Accepts invalid**: 23 tests, the most in `tests/jvm` (6).
+- **Parse/unsupported**: `typeOf` of a non-reified type parameter with a
+  recursive bound (1 box test, 1 diagnostics test) and a collection
+  literal argument (1 diagnostics test).
+- **Check errors** in box tests: version overloads (2), a callable
+  reference whose left side is a type parameter, and a vararg of
+  unsigned types.
+- **Accepts invalid**: 22 tests, the most in `tests/jvm` (6).
 
 The committed `.tsv` files serve as a ratchet: a change must make
 `-baseline` report no regressions, and the tests it fixes measure it.

@@ -1,4 +1,4 @@
-// Where the annotations of a constructor's property go, as kotlinc 2.4
+// Where the annotations of a constructor's property go, as kotlinc
 // places them: without a use-site target, to the parameter, and to the
 // property, or else to the field, as their targets allow, so one for
 // parameters and fields goes to both; with @all:, to each of the

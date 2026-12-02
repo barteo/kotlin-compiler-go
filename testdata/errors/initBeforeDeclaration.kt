@@ -1,8 +1,7 @@
 // An init block can't assign a property of its class declared after it,
 // as kotlinc's INITIALIZATION_BEFORE_DECLARATION, in an object
-// expression too with Kotlin 2.4's
-// ForbidInitializationBeforeDeclarationInAnonymous. A lambda or a local
-// function or class in the block may run later.
+// expression too (ForbidInitializationBeforeDeclarationInAnonymous). A
+// lambda or a local function or class in the block may run later.
 interface I { var i: Int? }
 open class Base { var b = 0 }
 

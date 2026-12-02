@@ -4311,7 +4311,7 @@ inlineClasses/inlineExtLambdaInInlineClassFun2Generic.kt	pass
 inlineClasses/inlineExtLambdaInInlineClassFunGeneric.kt	pass		
 inlineClasses/inlineFunctionInsideInlineClass.kt	pass		
 inlineClasses/inlineFunctionInsideInlineClassGeneric.kt	pass		
-inlineClasses/inlineValueClassSyntax.kt	check error	modifier '_' is incompatible with '_'	lib.kt:2: modifier 'inline' is incompatible with 'value'
+inlineClasses/inlineValueClassSyntax.kt	pass		
 inlineClasses/interfaceDelegation/interfaceImplementationByDelegation.kt	pass		
 inlineClasses/interfaceDelegation/interfaceImplementationByDelegationGeneric.kt	pass		
 inlineClasses/interfaceDelegation/kt38337.kt	pass		

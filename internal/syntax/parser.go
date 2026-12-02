@@ -443,7 +443,7 @@ func (p *parser) modifiers() Modifiers {
 
 // contextParams parses a declaration's context parameters, context(a: A,
 // _: B). The context receivers that came before them, context(A), are an
-// error in Kotlin 2.4.
+// error.
 func (p *parser) contextParams() []*Param {
 	p.next()
 	p.expect(LPAREN)

@@ -1,6 +1,6 @@
-// On a callable reference's left side, kotlinc 2.5 wants type arguments
-// for a local class's own type parameters only; 2.4 wanted them for those
-// it captures of the classes around it too.
+// On a callable reference's left side, kotlinc wants type arguments for
+// a local class's own type parameters only, not for those it captures of
+// the classes around it.
 
 class C<U, V> {
     fun <T> foo() {

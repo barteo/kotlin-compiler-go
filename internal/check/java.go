@@ -1227,7 +1227,7 @@ func (c *Checker) resolveImports() {
 			classifiers[alias] = append(classifiers[alias], imp.P)
 		}
 		if ta != nil && cls == nil && len(fs) == 0 && v == nil && len(gs) == 0 {
-			// As kotlinc 2.4 (ForbidTypeAliasWithMissingDependencyType),
+			// As kotlinc (ForbidTypeAliasWithMissingDependencyType),
 			// a library's typealias whose class isn't on the class path
 			// imports nothing, though its uses are still the alias.
 			if ac := c.aliasClass(ta); ac != nil && ac.Missing {

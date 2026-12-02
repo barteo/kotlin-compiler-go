@@ -24,7 +24,7 @@ fun use4(g: Going) = g
 fun use5(l: L) = l // ERROR the expansion of typealias
 
 @Deprecated("whole", level = DeprecationLevel.ERROR)
-fun inside() = old()
+fun inside() = old() // ERROR is deprecated
 
 @Suppress("DEPRECATION_ERROR")
 fun suppressed() = old()

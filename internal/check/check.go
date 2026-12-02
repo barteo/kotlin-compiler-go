@@ -3568,7 +3568,7 @@ func (c *Checker) funVariance(d *syntax.FunDecl, report bool) {
 	for _, p := range d.Params {
 		ok = c.checkVariance(p.Sym.Type, p.Type, types.In, report) && ok
 	}
-	// The context parameters, in in position as kotlinc 2.4 has them
+	// The context parameters, in in position as kotlinc has them
 	// (KT-77417).
 	for _, p := range d.Contexts {
 		ok = c.checkVariance(p.Sym.Type, p.Type, types.In, report) && ok
@@ -4345,7 +4345,7 @@ func (c *Checker) checkDefaults(params []*syntax.Param, cls *types.ClassSym, f *
 			c.defaultParam, c.uninitParams = i, append(slices.Clip(params[i:]), outerUninit...)
 			before := len(c.errs)
 			c.annotDefault = ctor && cls != nil && cls.Annotation
-			c.assignable(c.value(p.Default, p.Sym.Type), p.Sym.Type, p.Default.Pos(), "INITIALIZER_TYPE_MISMATCH")
+			c.assignable(c.value(p.Default, p.Sym.Type), p.Sym.Type, mismatchPos(p.Default), "INITIALIZER_TYPE_MISMATCH")
 			c.annotDefault = false
 			// As K2, past a mismatch of the type too, but for a bare
 			// callable reference's: Int = [{}] and Int = s(), not Array<String> = ::skip.
@@ -4518,7 +4518,8 @@ func (c *Checker) multipleDefaults(fd *syntax.FunDecl) {
 		n := 0
 		for _, o := range over {
 			// Only a direct supertype's; one inherited through another
-			// supertype is a deprecation warning in Kotlin 2.4.
+			// supertype is a deprecation warning
+			// (MULTIPLE_DEFAULTS_INHERITED_FROM_SUPERTYPES_DEPRECATION_WARNING).
 			if i < len(o.Params) && declaresDefault(o, i) && directSupertype(fd.Sym.Owner, o.Owner) {
 				n++
 			}
@@ -4925,7 +4926,7 @@ func (c *Checker) checkPropInit(d *syntax.PropDecl, cls *types.ClassSym) {
 		v := c.value(d.Init, sym.Type)
 		c.initExpr = prev
 		n := len(c.errs)
-		c.assignableExpr(v, sym.Type, d.Init, syntax.StartPos(d.Init), "INITIALIZER_TYPE_MISMATCH")
+		c.assignableExpr(v, sym.Type, d.Init, mismatchPos(d.Init), "INITIALIZER_TYPE_MISMATCH")
 		c.noInferInit(d.Init, n)
 		return
 	}

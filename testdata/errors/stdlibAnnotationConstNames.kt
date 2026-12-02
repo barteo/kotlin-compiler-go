@@ -1,4 +1,4 @@
-// Annotation arguments that aren't constants, named as kotlinc 2.4.21
+// Annotation arguments that aren't constants, named as kotlinc 2.5.0
 // names them by what they are.
 package anns
 

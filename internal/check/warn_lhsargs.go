@@ -10,18 +10,13 @@ import (
 
 // Misplaced type arguments on a callable reference's left side.
 //
-// kotlinc 2.4 reads the type arguments of a callable reference's left
-// side, Outer.Middle.Inner<C, B, A>::foo, as all those of the class and
-// its outer classes, the innermost class's first, whichever names they
-// are written on. If they are as many as the class's type parameters,
-// it takes them so and warns, WRONG_NUMBER_OF_TYPE_ARGUMENTS_WARNING, of
-// the leftmost name, among the class and its outer classes through
-// inner classes, whose own arguments don't fit its own type parameters
-// (FirTypeResolverImpl.matchQualifierPartsAndClassesForLhs), or of a
-// local class with the ..._IN_LOCAL_CLASS_IN_LHS_WARNING variant.
-// Language version 2.5 makes it an error, WRONG_NUMBER_OF_TYPE_ARGUMENTS
-// of that same name (ProperSupportOfInnerClassesInCallableReferenceLHS),
-// which kc reports of the types innerType and flatInnerType resolve.
+// kotlinc reports the leftmost name of a callable reference's left side,
+// Outer.Middle.Inner<C, B, A>::foo, among the class and its outer classes
+// through inner classes, whose own arguments don't fit its own type
+// parameters (FirTypeResolverImpl.matchQualifierPartsAndClassesForLhs):
+// WRONG_NUMBER_OF_TYPE_ARGUMENTS
+// (ProperSupportOfInnerClassesInCallableReferenceLHS), which kc reports
+// of the types innerType and flatInnerType resolve.
 
 // lhsPart is a name of a callable reference's left side: its position,
 // how many type arguments it has and where they are.

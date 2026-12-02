@@ -1,8 +1,8 @@
 // The errors kotlinc 2.5.0 reports of type arguments a call infers out
 // of a bound over its other type parameters: each line ends with a
-// comment naming the diagnostics it reports, if any. kotlinc 2.4 warned
-// of each call below; 2.5 takes the type argument with the bound, and
-// only those of 43 and 44 are still out of it.
+// comment naming the diagnostics it reports, if any. kotlinc takes the
+// type argument with the bound, and only those of 43 and 44 are out of
+// it.
 abstract class Shape
 interface SmithyBuilder<T> { fun build(): T }
 interface ToSmithyBuilder<T> { fun toBuilder(): SmithyBuilder<T> }

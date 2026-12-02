@@ -39,7 +39,8 @@ func (c *Checker) tailCalls(d *syntax.FunDecl) {
 // function goes on after it, in lambdas, local functions and object
 // expressions too, or where it is on another instance of d's class than
 // this, and TAIL_RECURSION_IN_TRY_IS_NOT_SUPPORTED where it is in a try,
-// catch or finally block. Calls in code that can't run aren't reported.
+// catch or finally block. Calls in code that can't run aren't reported,
+// but those after a loop that never ends are judged as any.
 // It reports whether any call is a tail call to kotlinc.
 func (c *Checker) tailWarnings(d *syntax.FunDecl) bool {
 	sym := d.Sym
@@ -72,7 +73,9 @@ func (c *Checker) tailWarnings(d *syntax.FunDecl) bool {
 		case *syntax.Try:
 			mark(n, inTry)
 		case *syntax.Block:
-			if i, ok := c.blockJumps[n]; ok && i+1 < len(n.Stmts) {
+			// The code after a loop that never ends can run to kotlinc
+			// here: only what follows another jump is dead.
+			if i, ok := c.blockJumps[n]; ok && i+1 < len(n.Stmts) && !isLoop(n.Stmts[i]) {
 				for _, st := range n.Stmts[i+1:] {
 					mark(st, dead)
 				}
@@ -126,8 +129,8 @@ func otherReceiver(call *syntax.Call, f *types.FunSym) bool {
 // tailPositions calls mark with each call of tailrec function d to itself
 // in tail position, as tailCalls describes. With loose, it also takes
 // those kotlinc does that codegen doesn't make jumps of: calls on another
-// receiver, the left side of ?: where d's result isn't nullable, returns labeled with d's name and those
-// in a suspend function's inline lambdas.
+// receiver, returns labeled with d's name and those in a suspend
+// function's inline lambdas. The left side of ?: is never one.
 func (c *Checker) tailPositions(d *syntax.FunDecl, loose bool, mark func(*syntax.Call)) {
 	sym := d.Sym
 	var tail func(e syntax.Expr)
@@ -157,9 +160,6 @@ func (c *Checker) tailPositions(d *syntax.FunDecl, loose bool, mark func(*syntax
 		case *syntax.Binary:
 			if e.Op == syntax.ELVIS || e.Op == syntax.AND || e.Op == syntax.OR {
 				tail(e.Y)
-			}
-			if loose && e.Op == syntax.ELVIS && !types.MayBeNull(sym.Ret) {
-				tail(e.X)
 			}
 		case *syntax.Jump:
 			if e.Kind == syntax.RETURN && (e.Label == "" || loose && e.Label == d.Name) && e.X != nil {
@@ -258,4 +258,10 @@ func namedObject(x syntax.Expr) *types.ClassSym {
 		return x.Object
 	}
 	return nil
+}
+
+// isLoop reports whether s is a while or do-while loop.
+func isLoop(s syntax.Stmt) bool {
+	_, ok := s.(*syntax.While)
+	return ok
 }

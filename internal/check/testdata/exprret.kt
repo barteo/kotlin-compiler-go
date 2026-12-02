@@ -1,5 +1,5 @@
 // A return through an inline lambda of a function with an expression body
-// and no return type: an error in kotlinc 2.5.0, a warning in 2.4.
+// and no return type: an error in kotlinc 2.5.0.
 fun f1(b: Boolean) = run {
     if (b) return 1 // error
     2

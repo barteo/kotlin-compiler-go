@@ -1460,7 +1460,7 @@ func (c *Checker) equality(p syntax.Pos, op syntax.Kind, xt, yt types.Type) type
 			return f
 		}
 	}
-	if (op == syntax.EQ_EQ_EQ || op == syntax.NOT_EQ_EQ) && (types.IsValue(xt) || types.IsValue(yt)) {
+	if (op == syntax.EQ_EQ_EQ || op == syntax.NOT_EQ_EQ) && (identityForbidden(xt) || identityForbidden(yt)) {
 		c.errorf(p, "FORBIDDEN_IDENTITY_EQUALS", "identity equality for arguments of types '%s' and '%s' is prohibited", xt, yt)
 		return types.InvalidType
 	}
@@ -1500,6 +1500,12 @@ func (c *Checker) equality(p syntax.Pos, op syntax.Kind, xt, yt types.Type) type
 		return xt
 	}
 	return xt.Nullable()
+}
+
+// identityForbidden reports whether t is of a value class that kotlinc
+// forbids === on: not a generic one, which it allows.
+func identityForbidden(t types.Type) bool {
+	return types.IsValue(t) && len(t.C.TypeParams) == 0
 }
 
 // equalityError reports that values of types xt and yt can't be compared
@@ -4776,7 +4782,7 @@ func (c *Checker) packageClassTaking(name string, cls *types.ClassSym, x *syntax
 // packageClassifierPastBounds returns the class or typealias named name of
 // the code's package when name is an explicitly imported typealias whose
 // expansion, with call x's type arguments, gives its class a type argument
-// out of its bounds. As in Kotlin 2.4
+// out of its bounds. As in kotlinc
 // (ProperlyCheckUpperBoundsViolationsWhenCreatingFreshVariables), that
 // constructor isn't a candidate, and the call goes to the next level of
 // scope: Alias<Any>() is b.Alias's with import a.Alias, typealias Alias<T>

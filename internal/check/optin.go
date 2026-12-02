@@ -677,19 +677,6 @@ func (w *optWalker) suppressed(name string) bool {
 	return false
 }
 
-// deprecated reports whether the code is in a deprecated declaration,
-// where uses of deprecated declarations aren't reported.
-func (w *optWalker) deprecated() bool {
-	for _, as := range w.scope {
-		for i := range as {
-			if as[i].Is("Deprecated") && (as[i].Target == "" || as[i].Target == "file") {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // require reports a use at p of a declaration with markers ms that the
 // scope doesn't opt in to.
 func (w *optWalker) require(p syntax.Pos, ms []*optMarker) {
@@ -714,7 +701,7 @@ func (w *optWalker) deprecatedUse(p syntax.Pos, name string, d depr) {
 	if w.hiddenOff {
 		d = notHidden(d)
 	}
-	if d.level == "" || w.deprecated() {
+	if d.level == "" {
 		return
 	}
 	if d.isError() {
@@ -736,7 +723,7 @@ func (w *optWalker) deprecatedPropUse(p syntax.Pos, name string, d depr) {
 	if w.hiddenOff {
 		d = notHidden(d)
 	}
-	if d.level == "HIDDEN" && !w.deprecated() {
+	if d.level == "HIDDEN" {
 		w.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
 		return
 	}
@@ -774,10 +761,10 @@ func (w *optWalker) typeRef(ref *syntax.TypeRef) {
 				w.deprecatedUse(r.P, k.Name, deprecationLevel(k.Deprecated))
 			}
 			if cls := w.expansionDeprecated(k.Type, true, 0); cls != nil {
-				if !w.deprecated() && !w.suppressed("TYPEALIAS_EXPANSION_DEPRECATION_ERROR") {
+				if !w.suppressed("TYPEALIAS_EXPANSION_DEPRECATION_ERROR") {
 					w.errorf(r.P, "TYPEALIAS_EXPANSION_DEPRECATION_ERROR", "the expansion of typealias '%s' uses '%s', which is deprecated", k.Name, cls.DisplayName())
 				}
-			} else if cls := w.expansionDeprecated(k.Type, false, 0); cls != nil && !w.deprecated() {
+			} else if cls := w.expansionDeprecated(k.Type, false, 0); cls != nil {
 				w.warnf(r.P, "TYPEALIAS_EXPANSION_DEPRECATION", "the expansion of typealias '%s' uses '%s', which is deprecated", k.Name, cls.DisplayName())
 			}
 		}
@@ -798,7 +785,7 @@ func (w *optWalker) kotlinActual(p syntax.Pos, cls *types.ClassSym) {
 // it is deprecated, or if the typealias's expansion is.
 func (w *optWalker) classLitDeprecation(n *syntax.ClassLit) {
 	id, ok := n.X.(*syntax.Ident)
-	if !ok || w.deprecated() {
+	if !ok {
 		return
 	}
 	cls := n.Class.C
@@ -823,7 +810,7 @@ func (w *optWalker) classLitDeprecation(n *syntax.ClassLit) {
 // classes cls is nested in, which the names before it name, as far as
 // they are written: Outer.Nested.
 func (w *optWalker) qualifierDeprecation(q syntax.Expr, cls *types.ClassSym) {
-	for ; cls != nil && !w.deprecated(); cls = cls.Outer {
+	for ; cls != nil; cls = cls.Outer {
 		var name string
 		var p syntax.Pos
 		var next syntax.Expr
@@ -1757,13 +1744,11 @@ func (w *optWalker) call(n *syntax.Call) {
 		if alias != nil && level.level != "" && !level.isError() {
 			// A class or constructor deprecated with level WARNING that
 			// a typealias names: kotlinc warns of the expansion.
-			if !w.deprecated() {
-				w.warnf(p, "TYPEALIAS_EXPANSION_DEPRECATION", "the expansion of typealias '%s' uses '%s', which is deprecated", alias.Name, n.Ctor.DisplayName())
-			}
+			w.warnf(p, "TYPEALIAS_EXPANSION_DEPRECATION", "the expansion of typealias '%s' uses '%s', which is deprecated", alias.Name, n.Ctor.DisplayName())
 			level = depr{}
 		} else if alias != nil && level.level == "" && w.expansionDeprecated(alias.Type, true, 0) == nil {
 			// One of its type arguments, as ArrayList<Deprecated>.
-			if dep := w.expansionDeprecated(alias.Type, false, 0); dep != nil && !w.deprecated() {
+			if dep := w.expansionDeprecated(alias.Type, false, 0); dep != nil {
 				w.warnf(p, "TYPEALIAS_EXPANSION_DEPRECATION", "the expansion of typealias '%s' uses '%s', which is deprecated", alias.Name, dep.DisplayName())
 			}
 		}
@@ -1810,7 +1795,7 @@ func (w *optWalker) call(n *syntax.Call) {
 		w.deprecatedUse(p, "constructor", w.ctorDeprecation(n.Sym))
 		return
 	}
-	if w.c.deprecatedListSort(n.Sym) && !superCall(n) && !w.deprecated() && !w.suppressed("DEPRECATION_ERROR") {
+	if w.c.deprecatedListSort(n.Sym) && !superCall(n) && !w.suppressed("DEPRECATION_ERROR") {
 		w.errorf(p, "DEPRECATION_ERROR", "'sort' is deprecated with level ERROR: use sortWith(comparator) instead")
 	}
 	if w.c.hiddenJDKMember(n.Sym) && !superCall(n) {

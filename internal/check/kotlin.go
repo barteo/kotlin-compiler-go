@@ -1012,7 +1012,7 @@ var javaPackages = []string{"java/", "javax/", "jdk/", "sun/", "android/", "dalv
 
 // valueOf marks cls a value class if metadata kc says it is one: its
 // values are then held unboxed. Its underlying property's type is in the
-// metadata of its property, which kotlinc 2.4 writes instead of the type
+// metadata of its property, which kotlinc writes instead of the type
 // itself, and may be a value class too: Compose's Color is a ULong.
 func (t *classTable) valueOf(cls *types.ClassSym, kc *kmeta.Class) {
 	if !kc.IsValue() || cls.Value {

@@ -1,6 +1,6 @@
 // A call of an explicitly imported typealias's constructor whose type
 // arguments are out of the bounds of its class's goes to the package's
-// classifier of that name, as in Kotlin 2.4
+// classifier of that name, as in kotlinc
 // (ProperlyCheckUpperBoundsViolationsWhenCreatingFreshVariables); a type
 // still names the import.
 package b

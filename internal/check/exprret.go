@@ -14,10 +14,9 @@ type exprRet struct {
 
 // exprBodyReturn checks return x of a function whose expression body's
 // type is its return type, if it is in an inline lambda of the body. It
-// is an error as of Kotlin 2.5, as one in the body itself
-// (RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE; 2.4 warned,
-// RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_WARNING), but kotlinc still
-// takes it to return a value of the type the body infers, which it
+// is an error, as one in the body itself
+// (RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE), but kotlinc
+// still takes it to return a value of the type the body infers, which it
 // doesn't take part in: test2() = run { ... return { "1" }; { "2" } }
 // returns a () -> String.
 func (c *Checker) exprBodyReturn(x *syntax.Jump) bool {

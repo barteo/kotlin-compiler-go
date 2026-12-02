@@ -324,7 +324,7 @@ transforming bytecode afterwards:
   (`Code.NewFrameLabel`) that restores the locals; it is a gap in the
   surrounding `try` ranges.
 
-A point saves what `kotlinc` 2.4 saves. Dead references go through
+A point saves what `kotlinc` saves. Dead references go through
 `SpillingKt.nullOutSpilledVariable`, and a liveness analysis at the end
 turns the calls for live ones into `nop`s. Continuation classes carry
 `@DebugMetadata`. A suspend lambda is its own continuation, a

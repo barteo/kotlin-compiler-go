@@ -51,5 +51,5 @@ fun h5(x: @Suppress("REDUNDANT_NULLABLE") String??) = x
 fun h6(x: List<@Suppress("TYPE_MISMATCH") String>) = x // ERROR_SUPPRESSION
 fun h7() {
     val x: @Suppress("UNRESOLVED_REFERENCE") Int = 1 // ERROR_SUPPRESSION
-    x.toString()
+    x.toString() // RETURN_VALUE_NOT_USED
 }

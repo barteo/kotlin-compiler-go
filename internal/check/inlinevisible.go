@@ -11,7 +11,7 @@ import (
 // lessVisibleInline checks inline function d, a member of cls or not,
 // that is neither private nor in a private or local class, for the types
 // less visible than it that its copies would use, as kotlinc's
-// ForbidExposingLessVisibleTypesInInline, on by default in Kotlin 2.4:
+// ForbidExposingLessVisibleTypesInInline, on by default:
 //
 //   - a type of its own signature, or one its body names in a check, a
 //     cast, a class literal or a local's declared type, and an object it

@@ -1,7 +1,6 @@
 // The left side of a callable reference can be the type of an inner class
 // of a generic class, in parentheses too. Where its classes' type arguments
-// don't fit, kotlinc 2.5 reports the leftmost class whose own don't; 2.4
-// took them, the innermost class's first, with a warning.
+// don't fit, kotlinc reports the leftmost class whose own don't.
 class W<T> {
     inner class A<K> {
         fun foo() {}

@@ -83,7 +83,8 @@ func (c *Checker) identityWarnings(x *syntax.Binary) {
 // T), which K1 allowed, and for type parameters bounded by different
 // primitives. It returns "" if neither has no identity, "skip" where
 // kotlinc reports FORBIDDEN_IDENTITY_EQUALS instead (two primitives of
-// different types, or one and an unrelated type, or a value class), and
+// different types, or one and an unrelated type, or a value class that
+// isn't generic; one that is only warns), and
 // "unknown" where kc can't judge.
 func (c *Checker) identityDiag(l, r types.Type) string {
 	lp, lok := identityPrimitive(l)
@@ -109,8 +110,11 @@ func (c *Checker) identityDiag(l, r types.Type) string {
 		}
 		return "IMPLICIT_BOXING_IN_IDENTITY_EQUALS"
 	}
-	if types.IsValue(l.NonNull()) || types.IsValue(r.NonNull()) {
+	if identityForbidden(l.NonNull()) || identityForbidden(r.NonNull()) {
 		return "skip"
+	}
+	if types.IsValue(l.NonNull()) || types.IsValue(r.NonNull()) {
+		return "FORBIDDEN_IDENTITY_EQUALS_WARNING" // a generic value class
 	}
 	ln, rn := nullablePrimitive(l), nullablePrimitive(r)
 	switch {

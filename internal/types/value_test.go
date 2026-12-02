@@ -2,7 +2,7 @@ package types
 
 import "testing"
 
-// TestMangle checks hashes against the names kotlinc 2.4 gives functions
+// TestMangle checks hashes against the names kotlinc gives functions
 // that take and return value classes.
 func TestMangle(t *testing.T) {
 	code := &ClassSym{Name: "Code", Value: true}
@@ -44,7 +44,7 @@ func TestMangle(t *testing.T) {
 	}
 }
 
-// TestModuleSuffix checks the suffixes against those kotlinc 2.4 gives the
+// TestModuleSuffix checks the suffixes against those kotlinc gives the
 // internal members of modules of these names.
 func TestModuleSuffix(t *testing.T) {
 	for module, want := range map[string]string{

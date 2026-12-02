@@ -2,13 +2,13 @@
 
 The box tests of JetBrains/kotlin v2.5.0-RC2 (`compiler/testData/codegen/box`), each compiled by kc and run: its `box()` must return `"OK"`. `bench/kotlin-tests.sh box` writes this file, and [docs/conformance.md](../../docs/conformance.md) explains it.
 
-Of 7740 test files, 1000 are skipped and 6740 run. 6725 pass (99.8%).
+Of 7740 test files, 1000 are skipped and 6740 run. 6726 pass (99.8%).
 
 | Result | Tests | Share |
 |:---|---:|---:|
-| pass | 6725 | 99.8% |
+| pass | 6726 | 99.8% |
 | parse/unsupported | 1 | 0.0% |
-| check error | 5 | 0.1% |
+| check error | 4 | 0.1% |
 | crash | 1 | 0.0% |
 | codegen error | 0 | 0.0% |
 | VerifyError | 1 | 0.0% |
@@ -46,7 +46,7 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | Directory | Run | Pass | Unsupported | Check error | Crash | Bad bytecode | Wrong |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | ranges | 805 | 805 | 0 | 0 | 0 | 0 | 0 |
-| inlineClasses | 787 | 786 | 0 | 1 | 0 | 0 | 0 |
+| inlineClasses | 787 | 787 | 0 | 0 | 0 | 0 | 0 |
 | coroutines | 511 | 511 | 0 | 0 | 0 | 0 | 0 |
 | callableReference | 309 | 304 | 0 | 1 | 0 | 0 | 4 |
 | inference | 208 | 208 | 0 | 0 | 0 | 0 | 0 |
@@ -227,7 +227,6 @@ Tests kotlinc compiles that kc's checker rejects, by its first error, with names
 |:---|---:|:---|
 | `functions with '_' parameters must be final` | 2 | `versionOverloads/interfaceOverride.kt`, `versionOverloads/introducedAtFinalOverride.kt` |
 | `left-hand side of callable reference cannot be a type parameter` | 1 | `innerClass/inCallableReferenceLHSclassReference.kt` |
-| `modifier '_' is incompatible with '_'` | 1 | `inlineClasses/inlineValueClassSyntax.kt` |
 | `type mismatch: inferred type is _ but _ was expected` | 1 | `callableReference/varargOfUnsignedTypes.kt` |
 
 ## Crashes

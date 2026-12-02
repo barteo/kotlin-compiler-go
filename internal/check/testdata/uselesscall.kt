@@ -20,9 +20,9 @@ fun test(q: Sequence<Int>, a: Array<String>, m: Map<String, Int>, cs: CharSequen
     val x3 = cs.isNullOrEmpty() // USELESS_CALL_ON_NOT_NULL
     val x4 = a.isNullOrEmpty()
     val x5 = m.isNullOrEmpty()
-    with(s) { orEmpty() }
+    with(s) { orEmpty() } // RETURN_VALUE_NOT_USED
     val y0 = (s as String?).orEmpty()
-    if (s2 != null) s2.orEmpty() // USELESS_CALL_ON_NOT_NULL
+    if (s2 != null) s2.orEmpty() // USELESS_CALL_ON_NOT_NULL RETURN_VALUE_NOT_USED
     @Suppress("USELESS_CALL_ON_NOT_NULL")
     val y1 = s.orEmpty()
     return listOf(x0, x1, x2, x3, x4, x5, y0, y1).size

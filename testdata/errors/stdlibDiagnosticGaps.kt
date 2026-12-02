@@ -1,4 +1,4 @@
-// Single checks that kotlinc 2.4's diagnostics tests expect, each a case
+// Single checks that kotlinc 2.5's diagnostics tests expect, each a case
 // of a check kc has otherwise.
 
 fun catchNothing() {

@@ -1034,7 +1034,7 @@ internal class KcRound(
          * A property, splitting its annotations by use-site target between
          * the property and its accessors. For a constructor `val`, the model
          * already has only the property's: the untargeted ones that may be
-         * on a property are on both it and the parameter, as in Kotlin 2.4.
+         * on a property are on both it and the parameter, as in Kotlin.
          */
         fun property(d: KcDecl, parent: KaSymbol, key: String, ctx: KcTypeContext): KaPropertySymbol {
             val psi = psi(d.node)

@@ -22,10 +22,10 @@ abstract class B<T> : List<T> {
 
 fun calls(x: MutableList<String>, y: ArrayList<String>, z: A<String>, ll: java.util.LinkedList<String>, jad: java.util.ArrayDeque<String>) {
     x.getFirst() // error
-    x.first()
+    x.first() // RETURN_VALUE_NOT_USED
     y.getFirst() // DEPRECATION
     y.first // DEPRECATION
-    y.first()
+    y.first() // RETURN_VALUE_NOT_USED
     z.getFirst() // DEPRECATION
     z.first // DEPRECATION
     ll.getLast() // DEPRECATION

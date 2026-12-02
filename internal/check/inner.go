@@ -284,8 +284,7 @@ func (c *Checker) innerType(ref *syntax.TypeRef) types.Type {
 		return c.outerAliasType(a, ref)
 	} else if a != nil && c.refLHS {
 		// A<String>.TA::f, of a typealias TA nested in A: as kotlinc,
-		// the arguments of A are misplaced, and, as of Kotlin 2.5, left
-		// out; 2.4 counted them as TA's.
+		// the arguments of A are misplaced, and left out.
 		c.errorf(ref.P, "TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED", "type arguments are only allowed on an outer class of an inner class: %s", ref.Name)
 		if len(ref.Args) != len(a.TypeParams) {
 			p := ref.P
@@ -345,8 +344,8 @@ func (c *Checker) innerType(ref *syntax.TypeRef) types.Type {
 	c.refLHSOuter = false
 	defer func() { c.refLHSOuter = lhsOuter }()
 	// Inner<B>::f in Outer's code, or Inner<B> of Inner<B>.Deeper<C>::f:
-	// kotlinc 2.4 wanted the outer classes' type arguments too; 2.5 takes
-	// them as in scope (ProperSupportOfInnerClassesInCallableReferenceLHS).
+	// kotlinc takes the outer classes' type arguments as in scope
+	// (ProperSupportOfInnerClassesInCallableReferenceLHS).
 	if c.refLHS && ref.Outer != nil {
 		nested := c.nestedOuterArgs(cls, ref)
 		if nested != nil {

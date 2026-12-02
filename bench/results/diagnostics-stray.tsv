@@ -1902,14 +1902,6 @@ tests/inline/nonLocalBreakContinue/withOverrideByInline.kt	rejects invalid	withO
 tests/inline/publishedApiSpecialCases.kt	rejects invalid	use.kt:4	NON_PUBLIC_CALL_FROM_PUBLIC_INLINE	public-API inline function cannot access non-public-API property 'x'
 tests/inline/publishedApiSpecialCases.kt	rejects invalid	use.kt:5	NON_PUBLIC_CALL_FROM_PUBLIC_INLINE	public-API inline function cannot access non-public-API property 'x'
 tests/inline/superCallDepecation.kt	rejects invalid	main.kt:103	SUPER_CALL_FROM_PUBLIC_INLINE	accessing super members from public-API inline function is prohibited
-tests/inlineClasses/inlineValueClassSyntaxTwoModules.kt	rejects invalid	inlineValueClassSyntaxTwoModules.kt:1	INCOMPATIBLE_MODIFIERS	modifier 'inline' is incompatible with 'value'
-tests/inlineClasses/inlineValueClassSyntaxTwoModules.kt	rejects invalid	inlineValueClassSyntaxTwoModules.kt:1	INCOMPATIBLE_MODIFIERS	modifier 'value' is incompatible with 'inline'
-tests/inlineClasses/inlineValueClassSyntaxTwoModules.kt	rejects invalid	inlineValueClassSyntaxTwoModules.kt:2	INCOMPATIBLE_MODIFIERS	modifier 'value' is incompatible with 'inline'
-tests/inlineClasses/inlineValueClassSyntaxTwoModules.kt	rejects invalid	inlineValueClassSyntaxTwoModules.kt:2	INCOMPATIBLE_MODIFIERS	modifier 'inline' is incompatible with 'value'
-tests/inlineClasses/inlineValueClassSyntaxWithJvmInlineTwoModules.kt	rejects invalid	inlineValueClassSyntaxWithJvmInlineTwoModules.kt:4	JVM_INLINE_WITHOUT_VALUE_CLASS	'@JvmInline' annotation is applicable only to value classes
-tests/inlineClasses/inlineValueClassSyntaxWithJvmInlineTwoModules.kt	rejects invalid	inlineValueClassSyntaxWithJvmInlineTwoModules.kt:5	INCOMPATIBLE_MODIFIERS	modifier 'value' is incompatible with 'inline'
-tests/inlineClasses/inlineValueClassSyntaxWithJvmInlineTwoModules.kt	rejects invalid	inlineValueClassSyntaxWithJvmInlineTwoModules.kt:5	INCOMPATIBLE_MODIFIERS	modifier 'inline' is incompatible with 'value'
-tests/inlineClasses/inlineValueClassSyntaxWithJvmInlineTwoModules.kt	rejects invalid	inlineValueClassSyntaxWithJvmInlineTwoModules.kt:5	REPEATED_ANNOTATION	this annotation is not repeatable
 tests/inner/innerConstructorsFromQualifiersWithIrrelevantCandidate.kt	rejects invalid	Outer.kt:22	INNER_CLASS_CONSTRUCTOR_NO_RECEIVER	constructor of inner class Outer.Inner can be called only with receiver of containing class
 tests/innerClasses/inCallableReferenceLHS/fromSuperclass.kt	rejects invalid	fromSuperclass.kt:14	WRONG_NUMBER_OF_TYPE_ARGUMENTS	no type arguments expected for class A.Inner
 tests/innerClasses/inCallableReferenceLHS/fromSuperclass.kt	rejects invalid	fromSuperclass.kt:15	WRONG_NUMBER_OF_TYPE_ARGUMENTS	no type arguments expected for class A.Inner
@@ -1924,8 +1916,8 @@ tests/innerClasses/inCallableReferenceLHS/simple.kt	rejects invalid	simple.kt:20
 tests/innerClasses/inCallableReferenceLHS/simple.kt	rejects invalid	simple.kt:21	WRONG_NUMBER_OF_TYPE_ARGUMENTS	no type arguments expected for class Outer.Inner
 tests/innerClasses/inCallableReferenceLHS/simple.kt	rejects invalid	simple.kt:22	WRONG_NUMBER_OF_TYPE_ARGUMENTS	no type arguments expected for class Outer.Inner
 tests/innerClasses/inCallableReferenceLHS/withInvokeCall.kt	rejects invalid	withInvokeCall.kt:10	SYNTAX	expected expression, found ')'
-tests/integerLiterals/IltAsExtensionReceiver.kt	rejects invalid	IltAsExtensionReceiver.kt:18	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is String but Int was expected
 tests/integerLiterals/IltAsExtensionReceiver.kt	rejects invalid	IltAsExtensionReceiver.kt:18	UNRESOLVED_REFERENCE_WRONG_RECEIVER	unresolved reference: foo, which needs a receiver of type Long
+tests/integerLiterals/IltAsExtensionReceiver.kt	rejects invalid	IltAsExtensionReceiver.kt:18	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is String but Int was expected
 tests/intersectedVisibilitiesAccessorDifferences_Useful1.kt	rejects invalid	intersectedVisibilitiesAccessorDifferences_Useful1.kt:21	VAR_IMPLEMENTED_BY_INHERITED_VAL_ERROR	var 'x' of C is implemented by an inherited val of I
 tests/invalidAnnotation.kt	rejects invalid	invalidAnnotation.kt:8	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'X' is not abstract and does not implement abstract member 'close'
 tests/invisibleClassInsteadOfFun.kt	rejects invalid	Main.kt:4	INVISIBLE_REFERENCE	cannot access 'QueryPagingSource': it is internal in module

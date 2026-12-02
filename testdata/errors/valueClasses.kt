@@ -53,7 +53,7 @@ fun identity(a: Ok, b: Ok) = a === b // ERROR identity equality for arguments of
 @JvmInline
 value class Generic<T>(val x: T)
 
-fun same(a: Generic<Int>, b: Generic<Int>) = a === b // ERROR identity equality for arguments of types 'Generic<Int>' and 'Generic<Int>' is prohibited
+fun same(a: Generic<Int>, b: Generic<Int>) = a === b // a warning for a generic value class
 
 @JvmInline // ERROR '@JvmInline' annotation is applicable only to value classes
 inline class Deprecated(val x: Int)
@@ -63,7 +63,7 @@ inline class DeprecatedTwo(val x: Int, val y: Int) // ERROR value class must hav
 fun values(vararg vs: Extends) {} // ERROR prohibited vararg parameter type 'Extends'
 fun nullableValues(vararg vs: Extends?) {} // ERROR prohibited vararg parameter type 'Extends?'
 
-// As kotlinc 2.4, which allows none of these without the language feature
+// As kotlinc, which allows none of these without the language feature
 // CustomEqualsInValueClasses, and reports a deprecated inline class too.
 class Outer {
     @JvmInline

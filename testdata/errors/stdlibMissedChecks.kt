@@ -1,4 +1,4 @@
-// Checks that kotlinc 2.4's diagnostics tests expect and kc missed, each
+// Checks that kotlinc 2.5's diagnostics tests expect and kc missed, each
 // a case of a check kc has otherwise.
 
 import java.util.concurrent.locks.ReentrantLock
