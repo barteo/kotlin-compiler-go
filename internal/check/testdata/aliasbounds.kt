@@ -1,10 +1,10 @@
-// The warnings kotlinc 2.4.21 reports of type arguments out of their
-// bounds in a typealias's expansion that only become errors later: each
-// line ends with a comment naming the warnings it reports, if any.
+// The diagnostics kotlinc 2.5.0 reports of type arguments out of their
+// bounds in a typealias's expansion, errors that 2.4 only warned of: each
+// line ends with a comment naming those it reports, if any.
 class NumColl<T : Collection<Number>>
 typealias NL<T2> = NumColl<List<T2>>
 typealias MMMM<A3> = NL<A3>
-val nested = NL<Any>() // UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_DEPRECATION_WARNING
+val nested = NL<Any>() // error
 val within = MMMM<Int>()
 
 // A class literal of a generic typealias written without arguments.
@@ -28,6 +28,6 @@ class Hr<A, B, C, D>(val a: A, val b: B)
 typealias Test<A, B> = Hr<A, B, Foo<A>, Bar<B>>
 typealias Bas<T> = Hr<T, T, Foo<T>, Bar<T>>
 val inferred = Test(1, "")
-val inferred2 = Test(1, 2) // UPPER_BOUND_VIOLATED_DEPRECATION_WARNING
-val inferred3 = Bas(1, 1) // UPPER_BOUND_VIOLATED_DEPRECATION_WARNING
-val inArgument = listOf(Test(1, 2)) // UPPER_BOUND_VIOLATED_DEPRECATION_WARNING
+val inferred2 = Test(1, 2) // error
+val inferred3 = Bas(1, 1) // error
+val inArgument = listOf(Test(1, 2)) // error

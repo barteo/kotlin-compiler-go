@@ -39,12 +39,24 @@ couldn't move here.
   scope, and a package with type arguments is an `UNRESOLVED_REFERENCE`.
   Covered by `lhsargs.kt`, `lhspackage.kt` and `testdata/errors`'
   `innerCallableRefLHS.kt`, `localClassRefLHS.kt` and `localClassCapturedArgs.kt`.
+- Bound violations (ForbidUpperBoundsViolationOnTypeOperatorAndParameterBounds,
+  DontIgnoreUpperBoundViolatedOnImplicitArguments): in a typealias's
+  expansion and in the type arguments a call infers they are
+  `UPPER_BOUND_VIOLATED[_IN_TYPEALIAS_EXPANSION]` errors, not deprecation
+  warnings. A type argument inferred out of a bound over the call's other
+  type parameters is an error only if the bound's class isn't a subtype
+  of the inferred type's, as K2 2.5 takes the argument with the bound.
+  The class literal warning stays. Covered by `aliasbounds.kt` and
+  `inferredbounds.kt`.
+- A return through an inline lambda of a function with an expression
+  body and no return type is an error (`exprret.kt`), and explicit
+  return types mode wants every function's return type.
 - 51 checker test files whose diagnostics are the same under 2.4.21 and
   RC2 now name 2.5.0 in their headers.
 
 ## kc still follows 2.4.21 here
 
-The 17 checker test files below report different diagnostics under
+The 15 checker test files below report different diagnostics under
 kotlinc 2.5.0-RC2 (with `-Wextra`) than under 2.4.21. Their expectations
 and headers still describe 2.4.21. kc's tests pass against them, so kc
 behaves as 2.4.21 in these cases.
@@ -52,8 +64,6 @@ behaves as 2.4.21 in these cases.
 | Change in 2.5 | Diagnostics | Test files |
 |---|---|---|
 | Return value checker on by default (ReturnValueCheckerIsStable). kc has no such checker. | new `RETURN_VALUE_NOT_USED`, `RETURN_VALUE_NOT_USED_COERCION` warnings | atomic, casts, conversions, inferredvis/b, lateinit, reflect, unreachable, unused, varargnothing |
-| Bound violations in type aliases, type operators and inferred arguments become errors (ForbidUpperBoundsViolationOnTypeOperatorAndParameterBounds, DontIgnoreUpperBoundViolatedOnImplicitArguments) | `UPPER_BOUND_VIOLATED[_IN_TYPEALIAS_EXPANSION]_DEPRECATION_WARNING` → `UPPER_BOUND_VIOLATED[_IN_TYPEALIAS_EXPANSION]` error | aliasbounds, inferredbounds |
-| Bound violations in a class literal's alias LHS: the warning is gone | `UPPER_BOUND_VIOLATED_IN_LHS_OF_CLASS_LITERAL_WARNING` | aliasbounds |
 | Constant evaluation (IntrinsicConstEvaluation, NormalizeNaNValuesInConstContext) | fewer `DIVISION_BY_ZERO` (floating-point and unary-minus zeros), one new | divide |
 | Control flow of elvis with an always-jumping left side | fewer `UNREACHABLE_CODE` | unreachable |
 | Tail calls | `NO_TAIL_CALLS_FOUND` and `NON_TAIL_RECURSIVE_CALL` move | tailrec |
@@ -62,12 +72,19 @@ behaves as 2.4.21 in these cases.
 | Error positions and constants | `INITIALIZER_TYPE_MISMATCH` one line later; an `ANNOTATION_ARGUMENT_MUST_BE_CONST` gone | testdata/errors: mismatchPositions, stdlibAnnotationConstNames |
 
 Files without a prefix are under `internal/check/testdata/`. kotlinc prints
-no warnings when there are errors, so in the files that gain errors (aliasbounds,
-deprecation, inferredbounds) the unchanged warnings
-vanish from its output too; those aren't changes.
+no warnings when there are errors, so in the files that gain errors
+(deprecation) the unchanged warnings vanish from its output too; those
+aren't changes.
 
 To re-check a file, run kotlinc with `-Wextra -Xrender-internal-diagnostic-names`
 under both releases and compare `line:severity:NAME`.
+
+K2 2.5 also infers type arguments against bounds over the type
+parameter alone differently: `val l: L<Any> = enumFun()` of
+`fun <E : Enum<E>> enumFun(): L<E>` compiles, where kc (and 2.4) report
+a type mismatch, and the errors it does report there are
+`UPPER_BOUND_VIOLATED` rather than `TYPE_MISMATCH`
+(`testdata/errors/selfBoundsInference.kt`).
 
 Other new 2.5 language features may change behaviour that no test covers
 yet, for example NameBasedDestructuring, UnnamedLocalVariables and
