@@ -41,7 +41,11 @@ func (vm *VM) HasNative(class, name, desc string) bool {
 
 // findNative returns the Native of a method, or nil.
 func (vm *VM) findNative(m *Method) Native {
-	n := natives[m.Class.Name+"."+m.Name+m.Desc]
+	key := m.Class.Name + "." + m.Name + m.Desc
+	n := vm.hostNatives[key]
+	if n == nil {
+		n = natives[key]
+	}
 	if n == nil {
 		for _, p := range patterns {
 			if n = p(m); n != nil {

@@ -52,6 +52,9 @@ type VM struct {
 
 	runtime *Object // the java.lang.Runtime
 
+	hostNatives map[string]Native // Config.Natives
+	hostLibs    []string          // Config.Libraries
+
 	libMu    sync.Mutex
 	packages map[string]*Object // the java.lang.Packages, by name
 	loggers  map[string]*Object // the named java.util.logging.Loggers
@@ -112,6 +115,14 @@ type Config struct {
 	Stdin          io.Reader
 	// Properties are system properties, as java's -D sets them.
 	Properties map[string]string
+	// Natives implement native methods of the program's classes, by
+	// class.name+descriptor, as the runtime library's are: the host's
+	// answer to what a JVM would load a native library for.
+	Natives map[string]Native
+	// Libraries are the names of the native libraries that Natives stand
+	// in for, as System.loadLibrary takes them ("kc" for libkc.so):
+	// System.load and loadLibrary succeed for these and fail for others.
+	Libraries []string
 }
 
 // New returns a VM.
@@ -132,7 +143,7 @@ func New(cfg Config) (*VM, error) {
 	vm := &VM{cp: cfg.ClassPath, mem: cfg.Classes, base: base, classes: map[string]*Class{}, prims: map[byte]*Class{},
 		interned: map[string]*Object{}, clinits: clinits,
 		stdout: bufio.NewWriterSize(cfg.Stdout, 1<<16), stderr: bufio.NewWriter(cfg.Stderr), stdin: bufio.NewReader(cfg.Stdin),
-		props: map[string]string{}, misses: map[string]int{}, stop: make(chan struct{})}
+		props: map[string]string{}, hostNatives: cfg.Natives, hostLibs: cfg.Libraries, misses: map[string]int{}, stop: make(chan struct{})}
 	for k, v := range defaultProps {
 		vm.props[k] = v
 	}

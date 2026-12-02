@@ -159,7 +159,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "kc run: no main function: no class has a public static void main(String[])")
 		return 1
 	}
-	m, err := vm.New(vm.Config{Classes: prog.Classes, ClassPath: prog.ClassPath, Stdout: stdout, Stderr: stderr, Properties: props})
+	m, err := vm.New(vm.Config{Classes: prog.Classes, ClassPath: prog.ClassPath, Stdout: stdout, Stderr: stderr, Properties: props, Natives: libkcNatives, Libraries: []string{libkcName}})
 	if err != nil {
 		fmt.Fprintln(stderr, "kc run:", err)
 		return 1
@@ -232,7 +232,7 @@ func runJar(jar string, args []string, o jarOptions, phase func(string), stdout,
 		return 1
 	}
 	defer cp.Close()
-	m, err := vm.New(vm.Config{ClassPath: cp, Stdout: stdout, Stderr: stderr, Properties: o.props})
+	m, err := vm.New(vm.Config{ClassPath: cp, Stdout: stdout, Stderr: stderr, Properties: o.props, Natives: libkcNatives, Libraries: []string{libkcName}})
 	if err != nil {
 		fmt.Fprintln(stderr, "kc run:", err)
 		return 1
