@@ -8,9 +8,6 @@ tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:6	EXTEN
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:9	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:12	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:13	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
-tests/annotations/withUseSiteTarget/prohibitUseSiteGetTargetAnnotationsOn.kt	rejects invalid	prohibitUseSiteGetTargetAnnotationsOn.kt:16	REPEATED_ANNOTATION	this annotation is not repeatable
-tests/annotations/withUseSiteTarget/prohibitUseSiteGetTargetAnnotationsOn.kt	rejects invalid	prohibitUseSiteGetTargetAnnotationsOn.kt:17	REPEATED_ANNOTATION	this annotation is not repeatable
-tests/annotations/withUseSiteTarget/prohibitUseSiteGetTargetAnnotationsOn.kt	rejects invalid	prohibitUseSiteGetTargetAnnotationsOn.kt:27	REPEATED_ANNOTATION	this annotation is not repeatable
 tests/backingField/TopLevelPropertyInitialization.kt	rejects invalid	TopLevelPropertyInitialization.kt:86	MUST_BE_INITIALIZED	property must be initialized or be abstract
 tests/backingField/TopLevelPropertyInitialization.kt	rejects invalid	TopLevelPropertyInitialization.kt:87	VAL_REASSIGNMENT	val cannot be reassigned
 tests/callableReference/adapted/adaptationByExpectTypeOutsideCall.kt	rejects invalid	adaptationByExpectTypeOutsideCall.kt:27	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is CharSequence but String was expected
@@ -203,7 +200,7 @@ tests/problems/kt44574.kt	rejects valid	kt44574.kt:16	ARGUMENT_TYPE_MISMATCH	typ
 tests/problems/kt44574.kt	rejects valid	kt44574.kt:16	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/properties/inferenceFromGetters/objectExpression.kt	rejects invalid	objectExpression.kt:33	UNRESOLVED_REFERENCE	unresolved reference: bar
 tests/properties/inferenceFromGetters/objectExpression.kt	rejects invalid	objectExpression.kt:34	UNRESOLVED_REFERENCE	unresolved reference: bar
-tests/properties/javaFieldAndKotlinProperty/javaProtectedFieldAndKotlinInvisiblePropertyReference.kt	rejects invalid	Derived.kt:13	JAVA_FIELD_SHADOWED_BY_KOTLIN_PROPERTY	the Java field 'a' is shadowed by the Kotlin property of 'derived/Intermediate', which is invisible here
+tests/properties/javaFieldAndKotlinProperty/javaProtectedFieldAndKotlinInvisiblePropertyReference.kt	rejects invalid	Derived.kt:13	JAVA_FIELD_SHADOWED_BY_KOTLIN_PROPERTY	This variable access is resolved to Java field, but it is clashed with Kotlin property 'val a: String' with backing field which leads to the incorrect bytecode generation and failure at runtime. So such calls are prohibited until corresponding bug will be fixed. See https://youtrack.jetbrains.com/issue/KT-56386 for more details.
 tests/properties/javaFieldAndKotlinProperty/javaProtectedFieldAndKotlinInvisiblePropertyReference.kt	rejects invalid	Derived.kt:13	UNRESOLVED_REFERENCE	unresolved reference: set
 tests/propertyOfFinalClassSmartcastEdgeCases.kt	rejects invalid	Kotlin.kt:39	SMARTCAST_IMPOSSIBLE	smart cast to 'LocalClass' is impossible, because 'value' is a property that can change
 tests/propertyOfFinalClassSmartcastEdgeCases.kt	rejects invalid	Kotlin.kt:48	SMARTCAST_IMPOSSIBLE	smart cast to 'LocalClass' is impossible, because 'value' is a property that can change
@@ -309,7 +306,6 @@ tests/when/deprecatedSyntaxInConditionsNoSubject.kt	rejects invalid	deprecatedSy
 tests/when/exhaustive/exhaustiveWithComplementaryLowersFromNegativeCheck.kt	rejects invalid	exhaustiveWithComplementaryLowersFromNegativeCheck.kt:22	NO_ELSE_IN_WHEN	'when' expression must be exhaustive, add necessary 'else' branch
 tests/when/guard/typeCheckerBehaves.kt	rejects invalid	typeCheckerBehaves.kt:34	CONDITION_TYPE_MISMATCH	type mismatch: inferred type is T but Boolean was expected
 tests/when/guard/typeCheckerBehaves.kt	rejects invalid	typeCheckerBehaves.kt:36	CONDITION_TYPE_MISMATCH	type mismatch: inferred type is T but Boolean was expected
-testsWithStdLib/annotations/annotationAllRepeatable.kt	rejects invalid	annotationAllRepeatable.kt:32	REPEATED_ANNOTATION	this annotation is not repeatable
 testsWithStdLib/annotations/annotationApplicability/jvmName.kt	rejects invalid	jvmName.kt:107	ABSTRACT_CLASS_MEMBER_NOT_IMPLEMENTED	class 'D' is not abstract and does not implement abstract member 'privateAbstractFun'
 testsWithStdLib/annotations/annotationTargetResolvedAmbiguously.kt	rejects invalid	annotationTargetResolvedAmbiguously.kt:43	WRONG_ANNOTATION_TARGET	this annotation is not applicable to target 'type usage'
 testsWithStdLib/annotations/throws.kt	rejects invalid	main4.kt:15	OVERLOAD_RESOLUTION_AMBIGUITY	overload resolution ambiguity: Throws is a classifier of more than one import

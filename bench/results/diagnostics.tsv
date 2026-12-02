@@ -535,7 +535,7 @@ tests/annotations/DeprecatedWithArguments.kt	skip	JDK_KIND
 tests/annotations/DeprecationOnAny.kt	skip	LANGUAGE	
 tests/annotations/InheritingAnnotationClass.kt	rejects invalid	on an expected line	
 tests/annotations/JavaAnnotationConstructors.kt	accepts valid		
-tests/annotations/JvmSerializableLambdaAnnotation.kt	accepts invalid	WRONG_ANNOTATION_TARGET; JVM_SERIALIZABLE_LAMBDA_ON_INLINED_FUNCTION_LITERALS_ERROR	JvmSerializableLambdaAnnotation.kt:15: WRONG_ANNOTATION_TARGET
+tests/annotations/JvmSerializableLambdaAnnotation.kt	rejects invalid	on an expected line	
 tests/annotations/LoadAnnotationsOnAnnotationProperties_after.kt	skip	LANGUAGE	
 tests/annotations/LoadAnnotationsOnAnnotationProperties_before.kt	accepts valid		
 tests/annotations/MultiDeclaration.kt	skip	LANGUAGE	
@@ -583,8 +583,8 @@ tests/annotations/annotationRenderingInTypes.kt	rejects invalid	on an expected l
 tests/annotations/annotationsOnDataClassCopy.kt	accepts valid		
 tests/annotations/annotationsOnLambdaAsCallArgument.kt	rejects invalid	on an expected line	
 tests/annotations/annotationsOnNullableTypes.kt	rejects invalid	on an expected line	
-tests/annotations/arrayLiteralFalseNegativeInsideLambda.kt	accepts invalid	UNSUPPORTED_ARRAY_LITERAL_OUTSIDE_OF_ANNOTATION_ERROR; UNSUPPORTED_FEATURE	arrayLiteralFalseNegativeInsideLambda.kt:8: UNSUPPORTED_ARRAY_LITERAL_OUTSIDE_OF_ANNOTATION_ERROR
-tests/annotations/arrayLiteralInAnnotationCompanion.kt	accepts invalid	UNSUPPORTED_ARRAY_LITERAL_OUTSIDE_OF_ANNOTATION_ERROR; UNSUPPORTED_FEATURE	arrayLiteralInAnnotationCompanion.kt:7: UNSUPPORTED_ARRAY_LITERAL_OUTSIDE_OF_ANNOTATION_ERROR
+tests/annotations/arrayLiteralFalseNegativeInsideLambda.kt	rejects invalid	on an expected line	
+tests/annotations/arrayLiteralInAnnotationCompanion.kt	rejects invalid	on an expected line	
 tests/annotations/atAnnotationResolve.kt	rejects invalid	on an expected line	
 tests/annotations/backingFieldWithAnnotatedType.kt	accepts valid		
 tests/annotations/blockLevelOnTheSameLineWarning.kt	skip	LANGUAGE	
@@ -592,9 +592,9 @@ tests/annotations/classAnnotationsInLocalClass.kt	rejects invalid	on an expected
 tests/annotations/companionAnnotations.kt	rejects invalid	on an expected line	
 tests/annotations/companionObjectUnderRequiresOptIn.kt	skip	LANGUAGE_FEATURE_TOGGLED	
 tests/annotations/companionObjectUnderRequiresOptInWithOptIn.kt	accepts valid		
-tests/annotations/compilerRequiredAliased.kt	accepts invalid	DEPRECATION_ERROR	q/target.kt:14: DEPRECATION_ERROR
+tests/annotations/compilerRequiredAliased.kt	rejects invalid	on an expected line	
 tests/annotations/compilerRequiredArguments/ambiguousInCollectionLiteral.kt	rejects invalid	on an expected line	
-tests/annotations/compilerRequiredArguments/argumentOfSinceKotlinIsNotLiteral.kt	accepts invalid	COMPILER_REQUIRED_ANNOTATION_ARGUMENT_MUST_BE_LITERAL_ERROR; UNRESOLVED_REFERENCE	argumentOfSinceKotlinIsNotLiteral.kt:6: COMPILER_REQUIRED_ANNOTATION_ARGUMENT_MUST_BE_LITERAL_ERROR
+tests/annotations/compilerRequiredArguments/argumentOfSinceKotlinIsNotLiteral.kt	rejects invalid	on an expected line	
 tests/annotations/compilerRequiredArguments/compilerRequiredArgumentShadowedByProperty.kt	rejects invalid	on an expected line	
 tests/annotations/compilerRequiredArguments/contextSensitiveResolution.kt	skip	LANGUAGE	
 tests/annotations/compilerRequiredArguments/emptySpreadInVarargTarget.kt	rejects invalid	on an expected line	
@@ -818,7 +818,7 @@ tests/annotations/replaceWithIncorrectImports.kt	rejects invalid	on an expected 
 tests/annotations/requireKotlin.kt	skip	ALLOW_KOTLIN_PACKAGE	
 tests/annotations/runtimeAnnotationOnIndyLambda.kt	rejects invalid	on an expected line	
 tests/annotations/runtimeAnnotationOnIndyLambdaDisabled.kt	skip	LANGUAGE	
-tests/annotations/sameNameAsCompilerRequiredButWithTypeArguments.kt	accepts invalid	INAPPLICABLE_CANDIDATE; UNRESOLVED_REFERENCE	sameNameAsCompilerRequiredButWithTypeArguments.kt:13: INAPPLICABLE_CANDIDATE
+tests/annotations/sameNameAsCompilerRequiredButWithTypeArguments.kt	rejects invalid	on an expected line	
 tests/annotations/suppressInAnnotation.kt	skip	LANGUAGE	
 tests/annotations/typeAnnotations.kt	rejects invalid	on an expected line	
 tests/annotations/typeArgumentsInAnnotation.kt	accepts valid		
@@ -853,7 +853,7 @@ tests/annotations/withUseSiteTarget/kt23992_after.kt	rejects invalid	on an expec
 tests/annotations/withUseSiteTarget/kt26638.kt	rejects invalid	on an expected line	
 tests/annotations/withUseSiteTarget/prohibitUseSiteGetTargetAnnotationsOff.kt	skip	LANGUAGE	
 tests/annotations/withUseSiteTarget/prohibitUseSiteGetTargetAnnotationsOn.kt	rejects invalid	on an expected line	
-tests/annotations/withUseSiteTarget/propertyTargetOnEnumEntry_error.kt	accepts invalid	INAPPLICABLE_TARGET_ON_PROPERTY	propertyTargetOnEnumEntry_error.kt:7: INAPPLICABLE_TARGET_ON_PROPERTY
+tests/annotations/withUseSiteTarget/propertyTargetOnEnumEntry_error.kt	rejects invalid	on an expected line	
 tests/annotations/withUseSiteTarget/propertyTargetOnEnumEntry_warning.kt	skip	LANGUAGE	
 tests/annotations/withUseSiteTarget/receiverUseSiteTargetOnExtensionFunction.kt	rejects invalid	on an expected line	
 tests/annotations/withUseSiteTarget/repeatable.kt	rejects invalid	on an expected line	
@@ -1348,7 +1348,7 @@ tests/callableReference/unsupported/localVariable.kt	rejects invalid	on an expec
 tests/callableReference/unsupported/localVariableWithSubstitution.kt	rejects invalid	on an expected line	
 tests/callableReference/unsupported/parameterWithSubstitution.kt	rejects invalid	on an expected line	
 tests/callableReference/unsupported/referenceToKotlinPropertyViaIntermediateJavaClass.kt	accepts valid		
-tests/callableReference/unsupported/syntheticProperties.kt	accepts invalid	UNSUPPORTED_FEATURE	test.kt:1: UNSUPPORTED_FEATURE
+tests/callableReference/unsupported/syntheticProperties.kt	rejects invalid	on an expected line	
 tests/callableReference/unsupported/syntheticPropertiesOnJavaAnnotation.kt	accepts valid		
 tests/callableReference/unused.kt	accepts valid		
 tests/callableReference/whitespacesInExpression.kt	accepts valid		
@@ -1527,7 +1527,7 @@ tests/checkers/delegationToItself2.kt	skip	LANGUAGE
 tests/checkers/delegationToItself3.kt	skip	LANGUAGE	
 tests/checkers/delegationToItself4.kt	accepts valid		
 tests/checkers/delegationToItself5.kt	accepts valid		
-tests/checkers/delegationToItselfEnabled.kt	accepts invalid	ABSTRACT_MEMBER_INCORRECTLY_DELEGATED_ERROR	delegationToItselfEnabled.kt:11: ABSTRACT_MEMBER_INCORRECTLY_DELEGATED_ERROR
+tests/checkers/delegationToItselfEnabled.kt	rejects invalid	on an expected line	
 tests/checkers/delegationWithReturn.kt	rejects invalid	on an expected line	
 tests/checkers/dnnTypeWithAdditionalNullableBound.kt	rejects invalid	on an expected line	
 tests/checkers/importAnnotationWithRequiresOptIn.kt	accepts valid		
@@ -2751,13 +2751,13 @@ tests/cyclicHierarchy/withCompanion/withoutTypeReference.kt	accepts valid
 tests/cyclicHierarchy/withTypeAlias.kt	rejects invalid	on an expected line	
 tests/cyclicHierarchy/withTypeAlias0.kt	accepts valid		
 tests/cyclicHierarchy/withTypeAlias2.kt	rejects invalid	on an expected line	
-tests/dataClassNonPublicConstructor/deprecationPhase1_incompatibleAnnotations.kt	accepts invalid	DATA_CLASS_CONSISTENT_COPY_AND_EXPOSED_COPY_ARE_INCOMPATIBLE_ANNOTATIONS	deprecationPhase1_incompatibleAnnotations.kt:4: DATA_CLASS_CONSISTENT_COPY_AND_EXPOSED_COPY_ARE_INCOMPATIBLE_ANNOTATIONS
+tests/dataClassNonPublicConstructor/deprecationPhase1_incompatibleAnnotations.kt	rejects invalid	on an expected line	
 tests/dataClassNonPublicConstructor/deprecationPhase1_inlineFun.kt	rejects invalid	on an expected line	
 tests/dataClassNonPublicConstructor/deprecationPhase1_inlineFun_privateToThis.kt	accepts valid		
 tests/dataClassNonPublicConstructor/deprecationPhase1_optIn.kt	rejects invalid	on an expected line	
 tests/dataClassNonPublicConstructor/deprecationPhase1_optOut.kt	accepts valid		
 tests/dataClassNonPublicConstructor/deprecationPhase1_warning.kt	rejects invalid	on an expected line	
-tests/dataClassNonPublicConstructor/deprecationPhase1_wrongAnnotationTarget.kt	accepts invalid	DATA_CLASS_CONSISTENT_COPY_WRONG_ANNOTATION_TARGET	deprecationPhase1_wrongAnnotationTarget.kt:4: DATA_CLASS_CONSISTENT_COPY_WRONG_ANNOTATION_TARGET
+tests/dataClassNonPublicConstructor/deprecationPhase1_wrongAnnotationTarget.kt	rejects invalid	on an expected line	
 tests/dataClassNonPublicConstructor/deprecationPhase2_customCopy.kt	skip	LANGUAGE	
 tests/dataClassNonPublicConstructor/deprecationPhase2_inlineFun.kt	skip	LANGUAGE	
 tests/dataClassNonPublicConstructor/deprecationPhase2_internalConstructor.kt	skip	LANGUAGE	
@@ -3116,11 +3116,11 @@ tests/delegation/Delegation_ClashingFunctions.kt	rejects invalid	on an expected 
 tests/delegation/Delegation_DifferentGenerics.kt	skip	LANGUAGE	
 tests/delegation/Delegation_DifferentGenerics_After.kt	rejects invalid	on an expected line	
 tests/delegation/Delegation_DifferentGenerics_Intersection.kt	skip	LANGUAGE	
-tests/delegation/Delegation_DifferentGenerics_Intersection_After.kt	accepts invalid	IMPLEMENTATION_BY_DELEGATION_WITH_DIFFERENT_GENERIC_SIGNATURE_ERROR	test.kt:2: IMPLEMENTATION_BY_DELEGATION_WITH_DIFFERENT_GENERIC_SIGNATURE_ERROR
+tests/delegation/Delegation_DifferentGenerics_Intersection_After.kt	rejects invalid	on an expected line	
 tests/delegation/Delegation_DifferentGenerics_MultipleDelegation.kt	skip	LANGUAGE	
 tests/delegation/Delegation_DifferentGenerics_MultipleDelegation_After.kt	rejects invalid	on an expected line	
 tests/delegation/Delegation_DifferentGenerics_RawType.kt	skip	LANGUAGE	
-tests/delegation/Delegation_DifferentGenerics_RawType_After.kt	accepts invalid	IMPLEMENTATION_BY_DELEGATION_WITH_DIFFERENT_GENERIC_SIGNATURE_ERROR	test.kt:2: IMPLEMENTATION_BY_DELEGATION_WITH_DIFFERENT_GENERIC_SIGNATURE_ERROR
+tests/delegation/Delegation_DifferentGenerics_RawType_After.kt	rejects invalid	on an expected line	
 tests/delegation/Delegation_DifferentGenerics_Substitution.kt	skip	LANGUAGE	
 tests/delegation/Delegation_GenericWithRawType.kt	accepts valid		
 tests/delegation/Delegation_Hierarchy.kt	accepts valid		
@@ -5622,16 +5622,16 @@ tests/inlineClasses/jvmExposeBoxed/kt85086.kt	rejects invalid	on an expected lin
 tests/inlineClasses/jvmExposeBoxed/method.kt	accepts valid		
 tests/inlineClasses/jvmExposeBoxed/missingOptIn.kt	rejects invalid	on an expected line	
 tests/inlineClasses/jvmExposeBoxed/private.kt	rejects invalid	on an expected line	
-tests/inlineClasses/jvmExposeBoxed/sealedConstructor.kt	accepts invalid	JVM_EXPOSE_BOXED_CANNOT_EXPOSE_SEALED_CONSTRUCTOR	sealedConstructor.kt:9: JVM_EXPOSE_BOXED_CANNOT_EXPOSE_SEALED_CONSTRUCTOR
+tests/inlineClasses/jvmExposeBoxed/sealedConstructor.kt	rejects invalid	on an expected line	
 tests/inlineClasses/jvmExposeBoxed/simple.kt	skip	LANGUAGE	
 tests/inlineClasses/kt51366.kt	rejects invalid	on an expected line	
 tests/inlineClasses/lateinitInlineClassesOff.kt	rejects invalid	on an expected line	
-tests/inlineClasses/missingDependencyInSupertype.kt	accepts invalid	MISSING_DEPENDENCY_SUPERCLASS	missingDependencyInSupertype.kt:2: MISSING_DEPENDENCY_SUPERCLASS
+tests/inlineClasses/missingDependencyInSupertype.kt	rejects invalid	on an expected line	
 tests/inlineClasses/presenceOfInitializerBlockInsideInlineClass.kt	accepts valid		
 tests/inlineClasses/presenceOfPublicPrimaryConstructorForInlineClass.kt	accepts valid		
 tests/inlineClasses/propertiesWithBackingFieldsInsideInlineClass.kt	rejects invalid	on an expected line	
 tests/inlineClasses/recursiveInlineClasses.kt	rejects invalid	on an expected line	
-tests/inlineClasses/recursiveTypeParameters.kt	accepts invalid	VALUE_CLASS_CANNOT_BE_RECURSIVE_VIA_TYPE_PARAMETERS_ERROR	recursiveTypeParameters.kt:7: VALUE_CLASS_CANNOT_BE_RECURSIVE_VIA_TYPE_PARAMETERS_ERROR
+tests/inlineClasses/recursiveTypeParameters.kt	rejects invalid	on an expected line	
 tests/inlineClasses/reifiedGenericUnderlyingType.kt	rejects invalid	on an expected line	
 tests/inlineClasses/reservedMembersAndConstructsInsideInlineClass.kt	skip	LANGUAGE	
 tests/inlineClasses/reservedMethodsInInterfaces.kt	rejects invalid	on an expected line	
@@ -7886,11 +7886,11 @@ tests/properties/inferenceFromGetters/topLevel.kt	accepts valid
 tests/properties/inferenceFromGetters/vars.kt	rejects invalid	on an expected line	
 tests/properties/javaAccessorConversion.kt	rejects invalid	on an expected line	
 tests/properties/javaAccessorsComplex.kt	rejects invalid	on an expected line	
-tests/properties/javaFieldAndKotlinProperty/javaFieldAndCompanionProperty.kt	accepts invalid	JAVA_FIELD_SHADOWED_BY_KOTLIN_PROPERTY	Sub.kt:7: JAVA_FIELD_SHADOWED_BY_KOTLIN_PROPERTY
+tests/properties/javaFieldAndKotlinProperty/javaFieldAndCompanionProperty.kt	rejects invalid	on an expected line	
 tests/properties/javaFieldAndKotlinProperty/javaFieldAndKotlinInvisibleProperty.kt	rejects invalid	on an expected line	
 tests/properties/javaFieldAndKotlinProperty/javaFieldAndKotlinInvisiblePropertyViaTypeParameter.kt	rejects invalid	on an expected line	
 tests/properties/javaFieldAndKotlinProperty/javaFieldAndKotlinPropertyReference.kt	rejects invalid	on an expected line	
-tests/properties/javaFieldAndKotlinProperty/javaFieldAndKotlinPropertySuperAccess.kt	accepts invalid	JAVA_FIELD_SHADOWED_BY_KOTLIN_PROPERTY	test.kt:8: JAVA_FIELD_SHADOWED_BY_KOTLIN_PROPERTY
+tests/properties/javaFieldAndKotlinProperty/javaFieldAndKotlinPropertySuperAccess.kt	rejects invalid	on an expected line	
 tests/properties/javaFieldAndKotlinProperty/javaFieldAndKotlinPropertyWithComplexReceiver.kt	rejects invalid	on an expected line	
 tests/properties/javaFieldAndKotlinProperty/javaFieldAndKotlinPropertyWithSmartcast.kt	rejects invalid	on an expected line	
 tests/properties/javaFieldAndKotlinProperty/javaFieldKotlinPropertyJavaField.kt	rejects invalid	on an expected line	
@@ -9310,9 +9310,9 @@ tests/spreadOperator.kt	accepts valid
 tests/statusResolveForTypealiasAsSuperClass.kt	accepts valid		
 tests/stdlib/j+k/ArrayInGenericArguments.kt	accepts valid		
 tests/stdlib/j+k/flexibleWildcard.kt	accepts valid		
-tests/strictEquals/disabled/aliasedEqualityBound.kt	accepts invalid	TYPEALIAS_EXPANDS_TO_COMPILER_REQUIRED_ANNOTATION_ERROR; UNSUPPORTED_FEATURE	throughTypeAlias.kt:2: TYPEALIAS_EXPANDS_TO_COMPILER_REQUIRED_ANNOTATION_ERROR
+tests/strictEquals/disabled/aliasedEqualityBound.kt	rejects invalid	on an expected line	
 tests/strictEquals/disabled/apiVersionLess25.kt	skip	API_VERSION	
-tests/strictEquals/disabled/disabledFeature.kt	accepts invalid	UNSUPPORTED_FEATURE	disabledFeature.kt:5: UNSUPPORTED_FEATURE
+tests/strictEquals/disabled/disabledFeature.kt	rejects invalid	on an expected line	
 tests/strictEquals/enabled/actualTypeAliasToEqualityBound.kt	skip	LANGUAGE	
 tests/strictEquals/enabled/aliasedEqualityBound.kt	skip	LANGUAGE +StrictEquals (directory)	
 tests/strictEquals/enabled/attributeThroughMultipleFiles.kt	skip	LANGUAGE +StrictEquals (directory)	
@@ -9527,7 +9527,7 @@ tests/syntheticExtensions/javaProperties/SetterHasHigherAccess.kt	rejects invali
 tests/syntheticExtensions/javaProperties/SetterOnly.kt	rejects invalid	on an expected line	
 tests/syntheticExtensions/javaProperties/SmartCast.kt	accepts valid		
 tests/syntheticExtensions/javaProperties/SmartCastImplicitReceiver.kt	accepts valid		
-tests/syntheticExtensions/javaProperties/SyntheticJavaPropertyReference.kt	accepts invalid	UNSUPPORTED_FEATURE	KotlinFile.kt:5: UNSUPPORTED_FEATURE
+tests/syntheticExtensions/javaProperties/SyntheticJavaPropertyReference.kt	rejects invalid	on an expected line	
 tests/syntheticExtensions/javaProperties/TypeAnnotation.kt	rejects invalid	on an expected line	
 tests/syntheticExtensions/javaProperties/TypeParameterReceiver.kt	accepts valid		
 tests/syntheticExtensions/javaProperties/nonAsciiSecondChar.kt	accepts valid		
@@ -10298,7 +10298,7 @@ testsWithStdLib/annotations/annotationApplicability/annotationsOnUseSiteTargets.
 testsWithStdLib/annotations/annotationApplicability/illegalPlatformName.kt	rejects invalid	on an expected line	
 testsWithStdLib/annotations/annotationApplicability/jvmName.kt	rejects invalid	on an expected line	
 testsWithStdLib/annotations/annotationApplicability/jvmNameOnFile.kt	rejects invalid	on an expected line	
-testsWithStdLib/annotations/annotationApplicability/jvmNameOnMangledNames.kt	accepts invalid	INAPPLICABLE_JVM_NAME	jvmNameOnMangledNames.kt:6: INAPPLICABLE_JVM_NAME
+testsWithStdLib/annotations/annotationApplicability/jvmNameOnMangledNames.kt	rejects invalid	on an expected line	
 testsWithStdLib/annotations/annotationApplicability/multifileClassPart.kt	accepts valid		
 testsWithStdLib/annotations/annotationApplicability/multifileClassPartWithJavaAnnotation.kt	accepts valid		
 testsWithStdLib/annotations/annotationApplicability/onPropertyAnnotation.kt	rejects invalid	on an expected line	
