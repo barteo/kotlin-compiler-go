@@ -38,6 +38,9 @@ func classIs(name string) func(types.Type) bool {
 // throws: kotlinc's TRIM_MARGIN_BLANK_PREFIX. A constant with such a value
 // isn't reported.
 func (c *Checker) trimMarginWarning(x *syntax.Call) {
+	if c.constTrims[x] {
+		return // reported as kotlinc evaluates it (blankTrimMargin)
+	}
 	f := x.Sym
 	if f == nil || f.Name != "trimMargin" || f.Owner != nil || !strings.HasPrefix(f.Facade, "kotlin/text/") || x.Invoke || len(x.Args) != 1 {
 		return

@@ -3359,8 +3359,16 @@ func (c *Checker) member1(x *syntax.Member) types.Type {
 			return types.InvalidType
 		}
 		x.Builtin = types.RefName
-		if l.Ref.BoundExpr != nil && !effectless(l.Ref.BoundExpr) {
-			return types.StringType // (i++)::toString.name evaluates i++
+		if l.Ref.BoundExpr != nil && (!effectless(l.Ref.BoundExpr) || objectRef(l.Ref.BoundExpr)) {
+			// (i++)::toString.name evaluates i++, and O::f.name reads O,
+			// which initializes it, as kotlinc's.
+			return types.StringType
+		}
+		if l.Ref.BoundExpr != nil {
+			if c.refNames == nil {
+				c.refNames = map[*syntax.Member]*syntax.Lambda{}
+			}
+			c.refNames[x] = l
 		}
 		lit := &syntax.StringLit{Parts: []syntax.TmplPart{{Lit: l.RefName()}}}
 		lit.P = l.P

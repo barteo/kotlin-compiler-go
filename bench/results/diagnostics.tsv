@@ -652,8 +652,8 @@ tests/annotations/danglingAnnotation.kt	rejects invalid	on an expected line
 tests/annotations/danglingAnnotationInLocalClass.kt	rejects invalid	on an expected line	
 tests/annotations/danglingFileModifierWithNestedDeclarations.kt	rejects invalid	on an expected line	
 tests/annotations/danglingModifierInsideEnumEntry.kt	rejects invalid	on an expected line	
-tests/annotations/declarationsInsideArguments/anonymousObjectInClassAnnotation.kt	rejects invalid	elsewhere	
-tests/annotations/declarationsInsideArguments/localClassInLambdaInClassAnnotation.kt	rejects invalid	elsewhere	
+tests/annotations/declarationsInsideArguments/anonymousObjectInClassAnnotation.kt	rejects invalid	on an expected line	
+tests/annotations/declarationsInsideArguments/localClassInLambdaInClassAnnotation.kt	rejects invalid	on an expected line	
 tests/annotations/declarationsInsideArguments/namedFunctionInClassAnnotation.kt	rejects invalid	on an expected line	
 tests/annotations/declarationsInsideArguments/namedFunctionInClassHeaderAnnotation.kt	rejects invalid	on an expected line	
 tests/annotations/declarationsInsideArguments/namedFunctionInClassMemberAnnotation.kt	rejects invalid	on an expected line	
@@ -1932,7 +1932,7 @@ tests/constantEvaluator/constant/divideByZero.kt	accepts valid
 tests/constantEvaluator/constant/duplicateLabelWithNonTrivialCondition.kt	rejects invalid	on an expected line	
 tests/constantEvaluator/constant/enumName.kt	skip	LANGUAGE_FEATURE_TOGGLED	
 tests/constantEvaluator/constant/exceptionWhenEvaluate.kt	accepts valid		
-tests/constantEvaluator/constant/falsePositiveDivisionByZero.kt	rejects valid	const '_' initializer should be a constant value	falsePositiveDivisionByZero.kt:4: const 'val' initializer should be a constant value
+tests/constantEvaluator/constant/falsePositiveDivisionByZero.kt	accepts valid		
 tests/constantEvaluator/constant/finalProperty.kt	accepts valid		
 tests/constantEvaluator/constant/float.kt	accepts valid		
 tests/constantEvaluator/constant/floatsAndDoubles.kt	rejects invalid	on an expected line	
