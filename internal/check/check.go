@@ -379,6 +379,12 @@ type Checker struct {
 	// checked code (see warnf).
 	warns  []*syntax.Error
 	warned map[warnKey]bool
+	// annotArgs is set while an annotation's argument is checked (see
+	// arrayLiteralOutsideAnnotation).
+	annotArgs int
+	// accessorBodies is set, while a property's annotations are checked,
+	// for its getter and setter if declared with bodies (see repeatRank).
+	accessorBodies [2]bool
 	// maybeNull are the x!! and x ?: y whose x some check of them found
 	// may be null: checked again, x may be smart cast by the first check.
 	maybeNull map[syntax.Expr]bool
@@ -1437,6 +1443,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 	// Before the parallel phase reads them.
 	for _, c := range checkers {
 		c.resolveAnnotationTargets()
+		c.unresolvedAnnotationTargets()
 	}
 	for _, c := range checkers {
 		c.findCycles()

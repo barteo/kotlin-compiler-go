@@ -103,7 +103,7 @@ var javaAnnotationReplacements = map[string]string{
 
 // checkAnnotations is annotations, or localAnnotations if local is set.
 func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym, site annotSite, local bool) {
-	seen := map[repeatKey]bool{}
+	seen := map[repeatKey]*syntax.Annotation{}
 	var applied []appliedAnnotation
 	defer func() { c.repeatedWithContainer(applied) }()
 	// A class with Java's @Target but not Kotlin's targets everything in
@@ -795,7 +795,9 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 		}
 	}
 	before := len(c.errs)
+	c.annotArgs++
 	vt := c.value(x, t)
+	c.annotArgs--
 	// An error inside x, after its start, hides its constness, but not
 	// one of a class literal's class, nor a read of a property that
 	// resolves but can't be read there: "$prop" of the class whose member
@@ -941,7 +943,9 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 				site.name += " without backing field or delegate"
 			}
 		}
+		c.accessorBodies = [2]bool{accessorBody(d.Getter), accessorBody(d.Setter)}
 		c.annotations(d.Annotations, owner, site)
+		c.accessorBodies = [2]bool{}
 		if owner != nil {
 			c.accessorTargets(d.Name, &d.Modifiers, d.Getter != nil, d.Setter != nil, d.Field != nil)
 		}
