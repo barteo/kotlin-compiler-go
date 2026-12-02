@@ -28,13 +28,12 @@ features from kotlinc's `LanguageVersionSettings.kt`:
   errors in tests rejected anyway: smart casts of `a !is Nothing?` and of
   augmented assignments to operators' receivers, and `a!! holdsIn` and
   `(c and c2) holdsIn` conditions, which kc judges the other way round.
-- Default checks kc doesn't report, each in a few tests:
-  `IMPLEMENTATION_BY_DELEGATION_WITH_DIFFERENT_GENERIC_SIGNATURE_ERROR`
-  (2.3), `JAVA_FIELD_SHADOWED_BY_KOTLIN_PROPERTY` (while
-  ProperFieldAccessGenerationForFieldAccessShadowedByKotlinProperty is
-  off, as by default) and
-  `UNSUPPORTED_ARRAY_LITERAL_OUTSIDE_OF_ANNOTATION_ERROR` (while
-  CollectionLiterals is off).
+- Default checks kc doesn't report, each in a few tests: the errors that
+  follow from EagerLambdaAnalysis being off (overload resolution and
+  inference of lambdas in `callResolution/eagerLambdaAnalysis/*FeatureDisabled`),
+  MISSING_DEPENDENCY_CLASS for Java classes in files named otherwise,
+  which kotlinc only reports when it finds Java sources by directory, and
+  a library's class that kotlinc resolves before the JDK's.
 
 Other new 2.5 language features may change behaviour that no test covers
 yet. `bench/conformance/features.go` reads them all, with every other
