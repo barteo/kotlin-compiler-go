@@ -44,11 +44,15 @@ type VM struct {
 	stdin          *bufio.Reader
 
 	ioMu         sync.Mutex
-	nioFS        *Object            // the default java.nio.file FileSystem
-	charsets     map[string]*Object // by canonical name
+	nioFS        *Object                   // the default java.nio.file FileSystem
+	jrtImages    map[string]*classpath.JRT // jrt:/ images, by java.home; guarded by ioMu
+	charsets     map[string]*Object        // by canonical name
 	deleteOnExit []string
 	args         []string
 	props        map[string]string
+	propsMu      sync.RWMutex
+	hooks        []*Object // the shutdown hooks, guarded by propsMu
+	hooksRun     bool      // whether they've started, guarded by propsMu
 
 	runtime *Object // the java.lang.Runtime
 
@@ -150,6 +154,9 @@ func New(cfg Config) (*VM, error) {
 	for k, v := range defaultProps {
 		vm.props[k] = v
 	}
+	for k, v := range hostProps() {
+		vm.props[k] = v
+	}
 	for k, v := range cfg.Properties {
 		vm.props[k] = v
 	}
@@ -213,9 +220,13 @@ func (vm *VM) RunMain(class string, args []string) (code int) {
 	if exc != nil {
 		vm.uncaught(t, exc)
 		vm.waitThreads()
+		vm.runHooks(t)
 		return 1
 	}
 	vm.waitThreads()
+	if !vm.halted.Load() {
+		vm.runHooks(t)
+	}
 	if vm.halted.Load() {
 		return int(vm.exitCode.Load())
 	}

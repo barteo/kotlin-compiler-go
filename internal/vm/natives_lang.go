@@ -67,26 +67,33 @@ func init() {
 			return Int(a[0].R.IdentityHash()), nil
 		}),
 		"exit(I)V", Native(func(t *Thread, a []Value) (Value, *Object) {
+			t.vm.runHooks(t)
 			t.vm.Exit(int(a[0].I()))
 			return void, nil
 		}),
 		"gc()V", Native(func(t *Thread, a []Value) (Value, *Object) { return void, nil }),
 		"lineSeparator()Ljava/lang/String;", Native(func(t *Thread, a []Value) (Value, *Object) { return Ref(t.vm.Intern("\n")), nil }),
 		"getProperty(Ljava/lang/String;)Ljava/lang/String;", Native(func(t *Thread, a []Value) (Value, *Object) {
-			if v, ok := t.vm.props[jstr(a[0])]; ok {
+			if a[0].R == nil {
+				return void, t.npe("key can't be null")
+			}
+			if v, ok := t.vm.prop(jstr(a[0])); ok {
 				return t.str(v), nil
 			}
 			return void, nil
 		}),
 		"getProperty(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", Native(func(t *Thread, a []Value) (Value, *Object) {
-			if v, ok := t.vm.props[jstr(a[0])]; ok {
+			if v, ok := t.vm.prop(jstr(a[0])); ok {
 				return t.str(v), nil
 			}
 			return a[1], nil
 		}),
 		"setProperty(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", Native(func(t *Thread, a []Value) (Value, *Object) {
-			old, ok := t.vm.props[jstr(a[0])]
-			t.vm.props[jstr(a[0])] = jstr(a[1])
+			if a[0].R == nil || a[1].R == nil {
+				return void, t.npe("")
+			}
+			v := jstr(a[1])
+			old, ok := t.vm.setProp(jstr(a[0]), &v)
 			if ok {
 				return t.str(old), nil
 			}
@@ -123,6 +130,7 @@ func init() {
 		"freeMemory()J", Native(func(t *Thread, a []Value) (Value, *Object) { return Long(128 << 20), nil }),
 		"gc()V", Native(func(t *Thread, a []Value) (Value, *Object) { return void, nil }),
 		"exit(I)V", Native(func(t *Thread, a []Value) (Value, *Object) {
+			t.vm.runHooks(t)
 			t.vm.Exit(int(a[1].I()))
 			return void, nil
 		}),
@@ -370,6 +378,8 @@ func throwableCtor(m *Method) Native {
 				}
 				th.message = s
 			}
+		case ps[0] == "Ljava/lang/Exception;" && class == "java/security/PrivilegedActionException":
+			th.cause, th.causeSet = a[1].R, true // super(null, exception)
 		case ps[0] == "I" && class == "java/lang/ArrayIndexOutOfBoundsException":
 			th.message = t.vm.NewString(fmt.Sprintf("Array index out of range: %d", a[1].I()))
 		case ps[0] == "I" && class == "java/lang/StringIndexOutOfBoundsException":

@@ -1321,7 +1321,9 @@ func init() {
 
 	// Collections.
 	reg("java/util/Collections",
-		"emptyList()Ljava/util/List;", nat(func(t *Thread, a []Value) (Value, *Object) { return Ref(t.newFixedList(nil, true)), nil }),
+		"emptyList()Ljava/util/List;", nat(func(t *Thread, a []Value) (Value, *Object) {
+			return t.vm.mustLoad("java/util/Collections").GetStatic("EMPTY_LIST"), nil
+		}),
 		"singletonList("+obj+")Ljava/util/List;", nat(func(t *Thread, a []Value) (Value, *Object) {
 			return Ref(t.newFixedList([]*Object{a[0].R}, true)), nil
 		}),

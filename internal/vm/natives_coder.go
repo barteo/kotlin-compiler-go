@@ -73,6 +73,10 @@ func canEncode(cs string, chars []uint16) bool {
 		switch {
 		case cs == "US-ASCII" && c >= 0x80, cs == "ISO-8859-1" && c >= 0x100:
 			return false
+		case sbcsTables[cs] != nil && c >= 0x80 && (c < 0xD800 || c > 0xDFFF):
+			if _, ok := sbcsEncode(cs, rune(c)); !ok {
+				return false
+			}
 		case c >= 0xD800 && c <= 0xDBFF:
 			if i+1 >= len(chars) || chars[i+1] < 0xDC00 || chars[i+1] > 0xDFFF {
 				return false

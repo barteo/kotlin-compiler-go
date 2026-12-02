@@ -304,6 +304,9 @@ func init() {
 		class := "java/util/concurrent/atomic/" + k.name
 		impl := class + "$Impl"
 		defGoClass(impl, class, nil, ops(k.kind, upd, 2, obj)...)
+		// The JDK's final methods (getAndIncrement, updateAndGet, ...)
+		// bind to the abstract class's.
+		reg(class, ops(k.kind, upd, 2, obj)...)
 		newUpd := func(t *Thread, mirror, name *Object) (Value, *Object) {
 			if mirror == nil || name == nil {
 				return void, t.npe("")

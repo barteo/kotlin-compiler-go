@@ -97,8 +97,12 @@ func (m *Method) prepare() error {
 		}
 		m.err = m.decode(raw)
 	})
+	if m.err != nil {
+		// Every call reports the error: none may run the method.
+		return m.err
+	}
 	m.ready.Store(true)
-	return m.err
+	return nil
 }
 
 type errNoNative struct{ m *Method }

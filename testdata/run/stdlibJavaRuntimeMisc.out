@@ -1,0 +1,71 @@
+true
+false
+TRUE
+TRUE
+null
+true
+true
+true
+getenv is unmodifiable
+action
+exception action
+wrapped java.io.IOException: boom
+unwrapped rt
+5
+5
+13
+13
+ab
+ab
+AB!
+AB!
+10
+7
+true
+true
+true
+true
+true
+true
+[] [] {}
+add: java.lang.UnsupportedOperationException: null
+windows-1251 true windows-1251
+cf f0 e8 e2 e5 f2 2c 20 ec e8 f0 20 97 20 88 b9
+Привет, мир — €№
+[63]
+[65533, 65]
+true false
+Cp1251
+€Ÿé [-116, -23]
+true false
+all size 1 -> 2 from Bean
+size 2
+all name null -> x from Bean
+all flag false -> true from Bean
+all direct null -> null from Bean
+true true 1
+false
+java.beans.PropertyChangeEvent[propertyName=p; oldValue=1; newValue=2; propagationId=id; source=Bean]
+java.util.EventObject[source=src]
+null source: java.lang.IllegalArgumentException: null source
+/a/. | /a/jvm/x: jvm/x
+/a/./b | /a/c: ../c
+/a | /a/./jvm: jvm
+/a/.. | /b: b
+a/. | a/b: b
+. | jvm: jvm
+ | a: a
+a | a/../b: ../b
+/a/b/.. | /a/c: c
+a/./b | a/b/c: c
+.. | a: java.lang.IllegalArgumentException: Unable to compute relative  path from .. to a
+a/.. | b: b
+/a/b | /a/b/.: 
+x/../.. | y: java.lang.IllegalArgumentException: Unable to compute relative  path from x/../.. to y
+null
+remove(-1): java.lang.IllegalArgumentException: Negative timeout value
+true
+false
+twice: java.lang.IllegalArgumentException: Hook previously registered
+main done
+hook ran

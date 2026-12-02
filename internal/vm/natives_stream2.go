@@ -819,10 +819,11 @@ func init() {
 				}
 			}
 		}
+		box := map[byte]string{'I': "Integer", 'J': "Long"}[k] // AtomicInteger, not AtomicInt
 		for _, cls := range []struct{ name, keyD string }{
-			{at + "Atomic" + ki.X, ""},
-			{at + "Atomic" + ki.X + "Array", "I"},
-			{at + "Atomic" + ki.X + "FieldUpdater", objD},
+			{at + "Atomic" + box, ""},
+			{at + "Atomic" + box + "Array", "I"},
+			{at + "Atomic" + box + "FieldUpdater", objD},
 		} {
 			cls := cls
 			nk := 0

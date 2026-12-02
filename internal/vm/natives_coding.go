@@ -45,6 +45,12 @@ func (t *Thread) codingExc(malformed bool, n int) *Object {
 // bytes it takes, or bad > 0 for that many malformed bytes, or need if
 // bs ends inside a char.
 func decodeStep(cs string, bs []byte) (out []uint16, n, bad int, need bool) {
+	if tab := sbcsTables[cs]; tab != nil {
+		if c := sbcsDecode(tab, bs[0]); c != 0xFFFD {
+			return []uint16{c}, 1, 0, false
+		}
+		return nil, 0, 1, false
+	}
 	switch cs {
 	case "ISO-8859-1":
 		return []uint16{uint16(bs[0])}, 1, 0, false
@@ -122,6 +128,12 @@ func encodeStep(charset string, cs []uint16) (out []byte, n, bad int, unmappable
 		}
 	case c >= 0xDC00 && c <= 0xDFFF:
 		return nil, 0, 1, false, false
+	}
+	if sbcsTables[charset] != nil {
+		if b, ok := sbcsEncode(charset, r); ok {
+			return []byte{b}, n, 0, false, false
+		}
+		return nil, 0, n, true, false
 	}
 	switch charset {
 	case "US-ASCII":

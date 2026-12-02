@@ -20,7 +20,7 @@ func init() {
 		if name == nil {
 			return 0, false
 		}
-		v, ok := t.vm.props[GoString(name)]
+		v, ok := t.vm.prop(GoString(name))
 		if !ok {
 			return 0, false
 		}

@@ -3,6 +3,7 @@ package vm
 import (
 	"sort"
 	"strings"
+	"sync"
 )
 
 // This file has java.beans' Introspector, FeatureDescriptor and
@@ -437,4 +438,242 @@ func classDisplay(c *Object) string {
 		return strings.ReplaceAll(k.Name, "/", ".")
 	}
 	return "?"
+}
+
+// java.util.EventObject keeps its source in its protected field, as
+// subclasses may read it; java.beans.PropertyChangeEvent and
+// PropertyChangeSupport keep their state in Go payloads.
+
+type propEvent struct {
+	name                  *Object
+	old, new, propagation *Object
+}
+
+type propSupport struct {
+	mu     sync.Mutex
+	source *Object
+	all    []*Object
+	named  map[string][]*Object
+	names  []string // named's keys in the order they were first added
+}
+
+func init() {
+	nat := func(f func(t *Thread, a []Value) (Value, *Object)) Native { return f }
+	const (
+		obj = "Ljava/lang/Object;"
+		str = "Ljava/lang/String;"
+		ev  = "java/beans/PropertyChangeEvent"
+		lis = "Ljava/beans/PropertyChangeListener;"
+		sup = "java/beans/PropertyChangeSupport"
+	)
+	source := func(o *Object) Value {
+		if f := o.class.field("source", ""); f != nil {
+			return o.fields[f.slot]
+		}
+		return Value{}
+	}
+	reg("java/util/EventObject",
+		"<init>("+obj+")V", nat(func(t *Thread, a []Value) (Value, *Object) {
+			if a[1].R == nil {
+				return void, t.throwNew("java/lang/IllegalArgumentException", "null source")
+			}
+			setField(a[0].R, "source", a[1])
+			return void, nil
+		}),
+		"getSource()"+obj, nat(func(t *Thread, a []Value) (Value, *Object) { return source(a[0].R), nil }),
+		"toString()"+str, nat(func(t *Thread, a []Value) (Value, *Object) {
+			s, exc := t.toString(source(a[0].R).R)
+			if exc != nil {
+				return void, exc
+			}
+			return t.str(a[0].R.class.JavaName() + "[source=" + s + "]"), nil
+		}),
+	)
+	evOf := func(o *Object) *propEvent {
+		e, _ := o.native.(*propEvent)
+		if e == nil {
+			e = &propEvent{}
+			o.native = e
+		}
+		return e
+	}
+	reg(ev,
+		"<init>("+obj+str+obj+obj+")V", nat(func(t *Thread, a []Value) (Value, *Object) {
+			if a[1].R == nil {
+				return void, t.throwNew("java/lang/IllegalArgumentException", "null source")
+			}
+			setField(a[0].R, "source", a[1])
+			*evOf(a[0].R) = propEvent{name: a[2].R, old: a[3].R, new: a[4].R}
+			return void, nil
+		}),
+		"getPropertyName()"+str, nat(func(t *Thread, a []Value) (Value, *Object) { return Ref(evOf(a[0].R).name), nil }),
+		"getOldValue()"+obj, nat(func(t *Thread, a []Value) (Value, *Object) { return Ref(evOf(a[0].R).old), nil }),
+		"getNewValue()"+obj, nat(func(t *Thread, a []Value) (Value, *Object) { return Ref(evOf(a[0].R).new), nil }),
+		"getPropagationId()"+obj, nat(func(t *Thread, a []Value) (Value, *Object) { return Ref(evOf(a[0].R).propagation), nil }),
+		"setPropagationId("+obj+")V", nat(func(t *Thread, a []Value) (Value, *Object) {
+			evOf(a[0].R).propagation = a[1].R
+			return void, nil
+		}),
+		"toString()"+str, nat(func(t *Thread, a []Value) (Value, *Object) {
+			e := evOf(a[0].R)
+			var b strings.Builder
+			b.WriteString(a[0].R.class.JavaName())
+			for _, p := range []struct {
+				k string
+				v *Object
+			}{{"[propertyName=", e.name}, {"; oldValue=", e.old}, {"; newValue=", e.new}, {"; propagationId=", e.propagation}, {"; source=", source(a[0].R).R}} {
+				s, exc := t.toString(p.v)
+				if exc != nil {
+					return void, exc
+				}
+				b.WriteString(p.k + s)
+			}
+			return t.str(b.String() + "]"), nil
+		}),
+	)
+	supOf := func(o *Object) *propSupport {
+		s, _ := o.native.(*propSupport)
+		if s == nil {
+			s = &propSupport{named: map[string][]*Object{}}
+			o.native = s
+		}
+		return s
+	}
+	without := func(ls []*Object, l *Object) []*Object {
+		for i, x := range ls {
+			if x == l {
+				return append(ls[:i:i], ls[i+1:]...)
+			}
+		}
+		return ls
+	}
+	// fire sends an event to the listeners for all properties, then to
+	// those for its property, as the JDK does.
+	fire := func(t *Thread, s *propSupport, e *Object, name *Object) *Object {
+		s.mu.Lock()
+		ls := append([]*Object(nil), s.all...)
+		if name != nil {
+			ls = append(ls, s.named[GoString(name)]...)
+		}
+		s.mu.Unlock()
+		for _, l := range ls {
+			if _, exc := t.InvokeVirtual(l, "propertyChange", "(Ljava/beans/PropertyChangeEvent;)V", Ref(e)); exc != nil {
+				return exc
+			}
+		}
+		return nil
+	}
+	fireValues := func(t *Thread, this, name, old, nu *Object) (Value, *Object) {
+		if old != nil && nu != nil {
+			if eq, exc := t.equals(old, nu); exc != nil || eq {
+				return void, exc
+			}
+		}
+		s := supOf(this)
+		e, exc := t.construct(ev, "("+obj+str+obj+obj+")V", Ref(s.source), Ref(name), Ref(old), Ref(nu))
+		if exc != nil {
+			return void, exc
+		}
+		return void, fire(t, s, e, name)
+	}
+	listeners := func(t *Thread, ls []*Object) Value {
+		return Ref(t.vm.NewObjectArray("java/beans/PropertyChangeListener", append([]*Object(nil), ls...)))
+	}
+	reg(sup,
+		"<init>("+obj+")V", nat(func(t *Thread, a []Value) (Value, *Object) {
+			if a[1].R == nil {
+				return void, t.npe("")
+			}
+			supOf(a[0].R).source = a[1].R
+			return void, nil
+		}),
+		"addPropertyChangeListener("+lis+")V", nat(func(t *Thread, a []Value) (Value, *Object) {
+			if a[1].R != nil {
+				s := supOf(a[0].R)
+				s.mu.Lock()
+				s.all = append(s.all, a[1].R)
+				s.mu.Unlock()
+			}
+			return void, nil
+		}),
+		"removePropertyChangeListener("+lis+")V", nat(func(t *Thread, a []Value) (Value, *Object) {
+			s := supOf(a[0].R)
+			s.mu.Lock()
+			s.all = without(s.all, a[1].R)
+			s.mu.Unlock()
+			return void, nil
+		}),
+		"addPropertyChangeListener("+str+lis+")V", nat(func(t *Thread, a []Value) (Value, *Object) {
+			if a[1].R != nil && a[2].R != nil {
+				s := supOf(a[0].R)
+				n := GoString(a[1].R)
+				s.mu.Lock()
+				if _, ok := s.named[n]; !ok {
+					s.names = append(s.names, n)
+				}
+				s.named[n] = append(s.named[n], a[2].R)
+				s.mu.Unlock()
+			}
+			return void, nil
+		}),
+		"removePropertyChangeListener("+str+lis+")V", nat(func(t *Thread, a []Value) (Value, *Object) {
+			if a[1].R != nil {
+				s := supOf(a[0].R)
+				n := GoString(a[1].R)
+				s.mu.Lock()
+				if ls, ok := s.named[n]; ok {
+					s.named[n] = without(ls, a[2].R)
+				}
+				s.mu.Unlock()
+			}
+			return void, nil
+		}),
+		"getPropertyChangeListeners()[Ljava/beans/PropertyChangeListener;", nat(func(t *Thread, a []Value) (Value, *Object) {
+			// The JDK wraps named listeners in PropertyChangeListenerProxy;
+			// only the listeners for all properties are returned here.
+			s := supOf(a[0].R)
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			return listeners(t, s.all), nil
+		}),
+		"getPropertyChangeListeners("+str+")[Ljava/beans/PropertyChangeListener;", nat(func(t *Thread, a []Value) (Value, *Object) {
+			s := supOf(a[0].R)
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if a[1].R == nil {
+				return listeners(t, nil), nil
+			}
+			return listeners(t, s.named[GoString(a[1].R)]), nil
+		}),
+		"hasListeners("+str+")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
+			s := supOf(a[0].R)
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			return Bool(len(s.all) > 0 || a[1].R != nil && len(s.named[GoString(a[1].R)]) > 0), nil
+		}),
+		"firePropertyChange("+str+obj+obj+")V", nat(func(t *Thread, a []Value) (Value, *Object) {
+			return fireValues(t, a[0].R, a[1].R, a[2].R, a[3].R)
+		}),
+		"firePropertyChange("+str+"II)V", nat(func(t *Thread, a []Value) (Value, *Object) {
+			if a[2].I() == a[3].I() {
+				return void, nil
+			}
+			return fireValues(t, a[0].R, a[1].R, t.vm.box(a[2], 'I'), t.vm.box(a[3], 'I'))
+		}),
+		"firePropertyChange("+str+"ZZ)V", nat(func(t *Thread, a []Value) (Value, *Object) {
+			if a[2].I() == a[3].I() {
+				return void, nil
+			}
+			return fireValues(t, a[0].R, a[1].R, t.vm.box(a[2], 'Z'), t.vm.box(a[3], 'Z'))
+		}),
+		"firePropertyChange(Ljava/beans/PropertyChangeEvent;)V", nat(func(t *Thread, a []Value) (Value, *Object) {
+			e := evOf(a[1].R)
+			if e.old != nil && e.new != nil {
+				if eq, exc := t.equals(e.old, e.new); exc != nil || eq {
+					return void, exc
+				}
+			}
+			return void, fire(t, supOf(a[0].R), a[1].R, e.name)
+		}),
+	)
 }

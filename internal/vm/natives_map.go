@@ -1724,9 +1724,29 @@ func init() {
 			return immSet(t, xs, false)
 		}),
 	)
+	clinits["java/util/Collections"] = func(t *Thread, c *Class) *Object {
+		m, exc := immMap(t, nil, nil, false)
+		if exc != nil {
+			return exc
+		}
+		set, exc := immSet(t, nil, false)
+		if exc != nil {
+			return exc
+		}
+		setStatic(c, "EMPTY_MAP", m)
+		setStatic(c, "EMPTY_SET", set)
+		setStatic(c, "EMPTY_LIST", Ref(t.newFixedList(nil, true)))
+		return nil
+	}
 	reg("java/util/Collections",
-		"emptyMap()"+mp, nat(func(t *Thread, a []Value) (Value, *Object) { return immMap(t, nil, nil, false) }),
-		"emptySet()Ljava/util/Set;", nat(func(t *Thread, a []Value) (Value, *Object) { return immSet(t, nil, false) }),
+		// One instance each, as the JDK's: code compares with them by
+		// identity (IntelliJ's "list == Collections.emptyList()").
+		"emptyMap()"+mp, nat(func(t *Thread, a []Value) (Value, *Object) {
+			return t.vm.mustLoad("java/util/Collections").GetStatic("EMPTY_MAP"), nil
+		}),
+		"emptySet()Ljava/util/Set;", nat(func(t *Thread, a []Value) (Value, *Object) {
+			return t.vm.mustLoad("java/util/Collections").GetStatic("EMPTY_SET"), nil
+		}),
 		"singleton("+obj+")Ljava/util/Set;", nat(func(t *Thread, a []Value) (Value, *Object) {
 			o := t.vm.newGo("java/util/ImmutableCollections$SetN", nil)
 			m := newHashMap(1, 0.75, true)

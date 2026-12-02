@@ -546,3 +546,56 @@ func cloneHash(h hash.Hash, make func() hash.Hash) (hash.Hash, bool) {
 	}
 	return c, true
 }
+
+// AccessController: kc run has no security manager, so a privileged
+// action just runs. An exception action's checked exception comes back
+// wrapped in a PrivilegedActionException, as on a JVM.
+func init() {
+	const ac = "java/security/AccessController"
+	run := nat(func(t *Thread, a []Value) (Value, *Object) {
+		if a[0].R == nil {
+			return void, t.npe("")
+		}
+		return t.vcall(a[0].R, "run", "()Ljava/lang/Object;")
+	})
+	runExc := nat(func(t *Thread, a []Value) (Value, *Object) {
+		if a[0].R == nil {
+			return void, t.npe("")
+		}
+		v, exc := t.vcall(a[0].R, "run", "()Ljava/lang/Object;")
+		if exc != nil && !exc.class.SubclassOf(t.vm.mustLoad("java/lang/RuntimeException")) && !exc.class.SubclassOf(t.vm.mustLoad("java/lang/Error")) {
+			w, e := t.construct("java/security/PrivilegedActionException", "(Ljava/lang/Exception;)V", Ref(exc))
+			if e != nil {
+				return void, e
+			}
+			return void, w
+		}
+		return v, exc
+	})
+	reg(ac,
+		"doPrivileged(Ljava/security/PrivilegedAction;)Ljava/lang/Object;", run,
+		"doPrivilegedWithCombiner(Ljava/security/PrivilegedAction;)Ljava/lang/Object;", run,
+		"doPrivileged(Ljava/security/PrivilegedExceptionAction;)Ljava/lang/Object;", runExc,
+		"doPrivilegedWithCombiner(Ljava/security/PrivilegedExceptionAction;)Ljava/lang/Object;", runExc,
+	)
+}
+
+func init() {
+	const pae = "java/security/PrivilegedActionException"
+	reg(pae,
+		"getException()Ljava/lang/Exception;", Native(func(t *Thread, a []Value) (Value, *Object) {
+			return Ref(throwableOf(a[0].R).cause), nil
+		}),
+		"toString()Ljava/lang/String;", Native(func(t *Thread, a []Value) (Value, *Object) {
+			s := a[0].R.class.JavaName()
+			if c := throwableOf(a[0].R).cause; c != nil {
+				cs, exc := t.toString(c)
+				if exc != nil {
+					return void, exc
+				}
+				s += ": " + cs
+			}
+			return t.str(s), nil
+		}),
+	)
+}

@@ -996,7 +996,7 @@ func (t *Thread) tempFile(prefix, suffix, dir *Object) (Value, *Object) {
 		s = GoString(suffix)
 	}
 	d := os.TempDir()
-	if v, ok := t.vm.props["java.io.tmpdir"]; ok && v != "" {
+	if v, ok := t.vm.prop("java.io.tmpdir"); ok && v != "" {
 		d = v
 	}
 	if dir != nil {

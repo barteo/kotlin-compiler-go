@@ -146,6 +146,16 @@ func (e *charEncoder) flush() []byte {
 // byte order mark.
 func encodeChars(cs []uint16, charset string, bom bool) []byte {
 	var bs []byte
+	if _, ok := sbcsTables[charset]; ok {
+		for _, r := range decodeUTF16(cs) {
+			b, ok := sbcsEncode(charset, r)
+			if !ok {
+				b = '?'
+			}
+			bs = append(bs, b)
+		}
+		return bs
+	}
 	switch charset {
 	case "ISO-8859-1", "US-ASCII":
 		top := uint16(0xFF)
@@ -265,6 +275,13 @@ func (d *charDecoder) decode(b []byte, eof bool) []uint16 {
 
 // decodeIn decodes bytes in a charset, malformed input as U+FFFD.
 func decodeIn(bs []byte, charset string) []uint16 {
+	if tab := sbcsTables[charset]; tab != nil {
+		cs := make([]uint16, len(bs))
+		for i, x := range bs {
+			cs[i] = sbcsDecode(tab, x)
+		}
+		return cs
+	}
 	switch charset {
 	case "ISO-8859-1", "US-ASCII":
 		cs := make([]uint16, len(bs))
@@ -352,6 +369,9 @@ func init() {
 				return Bool(o == "US-ASCII"), nil
 			case "ISO-8859-1":
 				return Bool(o == "US-ASCII" || o == "ISO-8859-1"), nil
+			}
+			if sbcsTables[name(a)] != nil {
+				return Bool(o == "US-ASCII" || o == name(a)), nil
 			}
 			return Bool(true), nil
 		}),

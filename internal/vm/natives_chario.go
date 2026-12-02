@@ -276,6 +276,10 @@ func encodingOf(cs string) string {
 		return "UTF_32BE"
 	case "UTF-32LE":
 		return "UTF_32LE"
+	case "windows-1251":
+		return "Cp1251"
+	case "windows-1252":
+		return "Cp1252"
 	}
 	return cs
 }

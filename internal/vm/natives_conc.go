@@ -798,8 +798,23 @@ func init() {
 	reg("java/lang/ref/ReferenceQueue",
 		"<init>()V", nat(func(t *Thread, a []Value) (Value, *Object) { return void, nil }),
 		"poll()Ljava/lang/ref/Reference;", nat(func(t *Thread, a []Value) (Value, *Object) { return void, nil }),
+		// Nothing is ever enqueued: remove waits out its timeout, or
+		// until it's interrupted.
 		"remove(J)Ljava/lang/ref/Reference;", nat(func(t *Thread, a []Value) (Value, *Object) {
-			if r := t.block(nil, max(a[1].J(), 1)*1e6, true); r == interrupted {
+			if a[1].J() < 0 {
+				return void, t.throwNew("java/lang/IllegalArgumentException", "Negative timeout value")
+			}
+			ns := a[1].J() * 1e6
+			if ns == 0 {
+				ns = -1
+			}
+			if r := t.block(nil, ns, true); r == interrupted {
+				return void, t.interruptedExc()
+			}
+			return void, nil
+		}),
+		"remove()Ljava/lang/ref/Reference;", nat(func(t *Thread, a []Value) (Value, *Object) {
+			if r := t.block(nil, -1, true); r == interrupted {
 				return void, t.interruptedExc()
 			}
 			return void, nil

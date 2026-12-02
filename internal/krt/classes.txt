@@ -443,6 +443,15 @@ java/beans/PropertyDescriptor
 java/beans/IntrospectionException
 java/beans/Transient
 java/beans/ConstructorProperties
+java/beans/PropertyChangeEvent
+java/beans/PropertyChangeListener
+java/beans/PropertyChangeSupport
+= java/beans/PropertyChangeSupport <init>
+= java/beans/PropertyChangeSupport addPropertyChangeListener
+= java/beans/PropertyChangeSupport removePropertyChangeListener
+= java/beans/PropertyChangeSupport getPropertyChangeListeners
+= java/beans/PropertyChangeSupport firePropertyChange
+= java/beans/PropertyChangeSupport hasListeners
 
 java/lang/SecurityManager
 java/lang/ThreadDeath
@@ -469,6 +478,7 @@ java/util/StringTokenizer
 java/util/AbstractMap$SimpleEntry
 java/util/AbstractMap$SimpleImmutableEntry
 java/util/EventListener
+java/util/EventObject
 java/util/IllformedLocaleException
 java/util/Base64
 java/util/Base64$Encoder

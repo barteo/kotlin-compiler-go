@@ -37,7 +37,15 @@ const (
 	fsExcClass = "java/nio/file/FileSystemException"
 )
 
-type upath struct{ s string }
+// upath is a Path's payload: its string, and its jrt:/ file system if
+// it's one of those (natives_nfile_jrt.go).
+type upath struct {
+	s   string
+	jrt *jrtFS
+}
+
+// unixPathMethods are the methods of the default file system's paths.
+var unixPathMethods []any
 
 // fsExc is a FileSystemException's state.
 type fsExc struct{ file, other, reason *Object }
@@ -91,7 +99,7 @@ type dirStream struct {
 	closed bool
 }
 
-func (t *Thread) newPath(s string) *Object { return t.vm.newGo(pathImpl, &upath{s}) }
+func (t *Thread) newPath(s string) *Object { return t.vm.newGo(pathImpl, &upath{s: s}) }
 
 // pathOf returns a Path's string, or a Path of the program's own's
 // toString.
@@ -228,12 +236,29 @@ func pathEndsWith(s, o string) bool {
 	return true
 }
 
-func relativizeNames(s, o string) string {
+// relativizeNames is UnixPath.relativize: both paths are normalized
+// first when either has a "." or ".." name, and it fails (false) when
+// what's left of the base past the common names still has a "..".
+func relativizeNames(s, o string) (string, bool) {
 	if s == o {
-		return ""
+		return "", true
 	}
 	if s == "" {
-		return o
+		return o, true
+	}
+	dots := func(p string) bool {
+		for _, n := range pathNames(p) {
+			if n == "." || n == ".." {
+				return true
+			}
+		}
+		return false
+	}
+	if dots(s) || dots(o) {
+		s, o = normalizeNames(s), normalizeNames(o)
+		if s == "" {
+			return o, true
+		}
 	}
 	sn, on := pathNames(s), pathNames(o)
 	if s == "/" {
@@ -247,11 +272,14 @@ func relativizeNames(s, o string) string {
 		i++
 	}
 	var out []string
-	for j := i; j < len(sn); j++ {
+	for _, n := range sn[i:] {
+		if n == ".." {
+			return "", false
+		}
 		out = append(out, "..")
 	}
 	out = append(out, on[i:]...)
-	return strings.Join(out, "/")
+	return strings.Join(out, "/"), true
 }
 
 // stat returns a file's attributes, following links unless nofollow.
@@ -1292,7 +1320,7 @@ func init() {
 		return Int(int32(strings.Compare(pp(a), o))), nil
 	})
 	normalize := nat(func(t *Thread, a []Value) (Value, *Object) { return pathRes(t, normalizeNames(pp(a))) })
-	defGoClass(pathImpl, "", []string{"java/nio/file/Path"}, append(defaults,
+	unixPathMethods = append(defaults,
 		"getFileSystem()Ljava/nio/file/FileSystem;", nat(func(t *Thread, a []Value) (Value, *Object) { return Ref(t.defaultFS()), nil }),
 		"isAbsolute()Z", nat(func(t *Thread, a []Value) (Value, *Object) { return Bool(strings.HasPrefix(pp(a), "/")), nil }),
 		"getRoot()"+pathD, nat(func(t *Thread, a []Value) (Value, *Object) { return pathOrNull(t, "/", strings.HasPrefix(pp(a), "/")) }),
@@ -1355,7 +1383,11 @@ func init() {
 			if strings.HasPrefix(pp(a), "/") != strings.HasPrefix(o, "/") {
 				return void, t.throwNew("java/lang/IllegalArgumentException", "'other' is different type of Path")
 			}
-			return pathRes(t, relativizeNames(pp(a), o))
+			r, ok := relativizeNames(pp(a), o)
+			if !ok {
+				return void, t.throwNew("java/lang/IllegalArgumentException", "Unable to compute relative  path from "+pp(a)+" to "+o)
+			}
+			return pathRes(t, r)
 		}),
 		"toUri()Ljava/net/URI;", nat(func(t *Thread, a []Value) (Value, *Object) {
 			u, exc := t.construct("java/net/URI", "(Ljava/lang/String;)V", t.str(fileURI(absPath(pp(a)), "file://")))
@@ -1394,7 +1426,8 @@ func init() {
 			return Int(h), nil
 		}),
 		"toString()Ljava/lang/String;", nat(func(t *Thread, a []Value) (Value, *Object) { return t.str(pp(a)), nil }),
-	)...)
+	)
+	defGoClass(pathImpl, "", []string{"java/nio/file/Path"}, unixPathMethods...)
 
 	// The default FileSystem.
 	defGoClass(fsImpl, "java/nio/file/FileSystem", nil,
@@ -1980,7 +2013,7 @@ func init() {
 	}
 	createTemp := func(t *Thread, dir Value, hasDir bool, prefix, suffix Value, attrs *Object, isDir bool) (Value, *Object) {
 		d := os.TempDir()
-		if v, ok := t.vm.props["java.io.tmpdir"]; ok && v != "" {
+		if v, ok := t.vm.prop("java.io.tmpdir"); ok && v != "" {
 			d = v
 		}
 		var base string
