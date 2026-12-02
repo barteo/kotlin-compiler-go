@@ -2766,7 +2766,8 @@ var warningComment = regexp.MustCompile(`// WARNING ([A-Z_]+)$`)
 // jsr305/'s, the stubs of JSR-305's annotations, and then against them
 // compiled by javac, with the "// WARNING NAME" comments of its Kotlin
 // sources giving the warnings of the nullability annotations expected on
-// their lines, and no errors.
+// their lines, and no errors. It also judges WHEN_SUBJECT_CAN_BE_NULL_IN_JAVA,
+// which Java's platform types give a when.
 func TestJavaNullabilityWarnings(t *testing.T) {
 	lib := stdlib()
 	if lib == "" {
@@ -2815,7 +2816,7 @@ func TestJavaNullabilityWarnings(t *testing.T) {
 			}
 			got := map[string]bool{}
 			for _, w := range ws {
-				if strings.HasSuffix(w.Name, "_BASED_ON_JAVA_ANNOTATIONS") || strings.HasPrefix(w.Name, "UNNECESSARY_") || w.Name == "WRONG_TYPE_FOR_JAVA_OVERRIDE" {
+				if strings.HasSuffix(w.Name, "_BASED_ON_JAVA_ANNOTATIONS") || strings.HasPrefix(w.Name, "UNNECESSARY_") || w.Name == "WRONG_TYPE_FOR_JAVA_OVERRIDE" || w.Name == "WHEN_SUBJECT_CAN_BE_NULL_IN_JAVA" {
 					got[fmt.Sprintf("%s:%d:%s", filepath.Base(w.File), w.Pos.Line, w.Name)] = true
 				}
 			}

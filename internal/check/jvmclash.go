@@ -105,6 +105,11 @@ func (c *Checker) classMembers(d *syntax.ClassDecl) []jvmMember {
 		// parameters have default values.
 		for _, f := range cls.Methods["copy"] {
 			if f.Decl == nil && len(f.Params) > 0 {
+				// The copy itself, which a declared copy(vararg x: Int)
+				// clashes with for data class D(val x: IntArray).
+				if desc := jvmDesc(f); desc != "" {
+					out = append(out, jvmMember{sig: types.InstanceJVM(f) + desc, pos: d.P, fun: f})
+				}
 				out = append(out, defaultsMember(f, cls, false, d.P))
 			}
 		}

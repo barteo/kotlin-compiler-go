@@ -1023,6 +1023,11 @@ type ClassSym struct {
 	Interfaces []*ClassSym
 	Supers     []Type // generic supertypes from the class's signature, if it has one
 	Ctors      []*FunSym
+	// HiddenPrimary is set on a class-path Kotlin data class whose
+	// primary constructor code here can't call, private, protected or
+	// internal to another module: the constructor, which only tells
+	// which copy() is the data class's.
+	HiddenPrimary *FunSym
 	// InternalCtors are a class-path Kotlin class's internal
 	// constructors, which only code under @Suppress("INVISIBLE_MEMBER")
 	// may call: Result<String>("OK").

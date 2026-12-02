@@ -2289,6 +2289,13 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 		// An abstract class's constructors are for its subclasses.
 		for _, k := range kc.Ctors {
 			internal := !visibleOutside(k.Flags.Visibility(), friend) && k.Flags.Visibility() == kmeta.Internal
+			if v := k.Flags.Visibility(); cls.Data && k.Flags&kmeta.CtorSecondary == 0 && !public(v, friend) {
+				hidden := &types.FunSym{Name: "<init>", Owner: cls, Ret: types.ClassType(cls), Resolved: true}
+				if ps, ok := t.kparams(k.Params, scope, true); ok {
+					hidden.Params = ps
+					cls.HiddenPrimary = hidden
+				}
+			}
 			if !visibleOutside(k.Flags.Visibility(), friend) && !internal {
 				continue
 			}
