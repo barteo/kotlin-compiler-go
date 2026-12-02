@@ -44,7 +44,7 @@ func TargetMajor(target string) (uint16, bool) {
 		return majorVersion, true
 	}
 	n, err := strconv.Atoi(target)
-	if err != nil || n < 9 || n > 25 || strconv.Itoa(n) != target {
+	if err != nil || n < 9 || n > 28 || strconv.Itoa(n) != target {
 		return 0, false
 	}
 	return uint16(44 + n), true

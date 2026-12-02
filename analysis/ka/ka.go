@@ -400,7 +400,7 @@ func (s *Session) Update(ctx context.Context, sources []Source) (*Model, error) 
 	jobs := max(s.cfg.Jobs, 1)
 	major, valid := cf.TargetMajor(s.cfg.JVMTarget)
 	if !valid {
-		return nil, fmt.Errorf("ka: unsupported JVM target %q: 1.8, or 9 to 25", s.cfg.JVMTarget)
+		return nil, fmt.Errorf("ka: unsupported JVM target %q: 1.8, or 9 to 28", s.cfg.JVMTarget)
 	}
 	api, valid := check.ParseAPIMode(s.cfg.ExplicitAPIMode)
 	if !valid {
