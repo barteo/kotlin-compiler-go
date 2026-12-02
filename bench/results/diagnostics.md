@@ -7,10 +7,10 @@ Of 11558 test files, 2290 are skipped and 9268 run.
 | Result | Tests | Share |
 |:---|---:|---:|
 | rejects invalid | 4814 | 51.9% |
-| accepts valid | 4379 | 47.2% |
+| accepts valid | 4380 | 47.3% |
 | accepts invalid | 22 | 0.2% |
 | rejects valid | 51 | 0.6% |
-| parse/unsupported | 2 | 0.0% |
+| parse/unsupported | 1 | 0.0% |
 | crash | 0 | 0.0% |
 
 *Rejects invalid* and *accepts valid* agree with kotlinc. *Accepts invalid* is code kotlinc rejects that kc compiles; *rejects valid*, code kotlinc compiles that kc's checker rejects. Both are bugs. A *parse/unsupported* test uses a feature kc doesn't support, which says nothing about its checks.
@@ -307,7 +307,6 @@ By the features the parser (with error recovery) and the checker found. A test c
 
 | Feature | Tests | Only blocker | Examples |
 |:---|---:|---:|:---|
-| `checker: non-reified type parameters with recursive bounds are not supported yet: _` | 1 | 1 | `tests/jvm/typeOf/nonReifiedTypeParameterWithRecursiveBoundEnabled.kt` |
 | `parse error: expected expression, found '_'` | 1 | 1 | `tests/collectionLiterals/cfg/nonCLArgumentInfluencesOverloadForCL.kt` |
 
 ### Greedy order
@@ -316,8 +315,7 @@ At each step, the feature that unblocks the most tests given the ones before it.
 
 | Step | Feature | Tests unblocked | Total |
 |---:|:---|---:|---:|
-| 1 | `checker: non-reified type parameters with recursive bounds are not supported yet: _` | 1 | 1 |
-| 2 | `parse error: expected expression, found '_'` | 1 | 2 |
+| 1 | `parse error: expected expression, found '_'` | 1 | 1 |
 
 ## Warnings
 

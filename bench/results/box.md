@@ -2,18 +2,18 @@
 
 The box tests of JetBrains/kotlin v2.5.0-RC2 (`compiler/testData/codegen/box`), each compiled by kc and run: its `box()` must return `"OK"`. `bench/kotlin-tests.sh box` writes this file, and [docs/conformance.md](../../docs/conformance.md) explains it.
 
-Of 7740 test files, 1000 are skipped and 6740 run. 6734 pass (99.9%).
+Of 7740 test files, 1000 are skipped and 6740 run. 6740 pass (100.0%).
 
 | Result | Tests | Share |
 |:---|---:|---:|
-| pass | 6734 | 99.9% |
-| parse/unsupported | 1 | 0.0% |
+| pass | 6740 | 100.0% |
+| parse/unsupported | 0 | 0.0% |
 | check error | 0 | 0.0% |
-| crash | 1 | 0.0% |
+| crash | 0 | 0.0% |
 | codegen error | 0 | 0.0% |
-| VerifyError | 1 | 0.0% |
+| VerifyError | 0 | 0.0% |
 | linkage error | 0 | 0.0% |
-| exception | 3 | 0.0% |
+| exception | 0 | 0.0% |
 | wrong result | 0 | 0.0% |
 | timeout | 0 | 0.0% |
 
@@ -56,10 +56,10 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | inline | 139 | 139 | 0 | 0 | 0 | 0 | 0 |
 | properties | 124 | 124 | 0 | 0 | 0 | 0 | 0 |
 | classes | 120 | 120 | 0 | 0 | 0 | 0 | 0 |
-| objects | 117 | 116 | 0 | 0 | 0 | 1 | 0 |
+| objects | 117 | 117 | 0 | 0 | 0 | 0 | 0 |
 | closures | 108 | 108 | 0 | 0 | 0 | 0 | 0 |
 | functions | 106 | 106 | 0 | 0 | 0 | 0 | 0 |
-| when | 106 | 103 | 0 | 0 | 0 | 0 | 3 |
+| when | 106 | 106 | 0 | 0 | 0 | 0 | 0 |
 | enum | 105 | 105 | 0 | 0 | 0 | 0 | 0 |
 | primitiveTypes | 99 | 99 | 0 | 0 | 0 | 0 | 0 |
 | defaultArguments | 82 | 82 | 0 | 0 | 0 | 0 | 0 |
@@ -75,7 +75,7 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | extensionFunctions | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
 | inlineEvaluationOrder | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
 | innerNested | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
-| reflection | 52 | 50 | 1 | 0 | 1 | 0 | 0 |
+| reflection | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
 | funInterface | 49 | 49 | 0 | 0 | 0 | 0 | 0 |
 | reified | 47 | 47 | 0 | 0 | 0 | 0 | 0 |
 | unsignedTypes | 44 | 44 | 0 | 0 | 0 | 0 | 0 |
@@ -202,44 +202,4 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | stringTrim | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | suppressions | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | trailingComma | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
-
-## Unsupported features
-
-Tests that use a feature kc doesn't support, or syntax its parser doesn't, by the features the parser (with error recovery) and the checker found. A test counts for each; *Only blocker* counts the tests it is the only one found in.
-
-| Feature | Tests | Only blocker | Examples |
-|:---|---:|---:|:---|
-| `checker: non-reified type parameters with recursive bounds are not supported yet: _` | 1 | 1 | `reflection/typeOf/nonReifiedTypeParameters/recursiveBoundWithoutInline.kt` |
-
-### Greedy order
-
-At each step, the feature that unblocks the most tests given the ones before it. A test is unblocked when every feature found in it is; it can still fail later.
-
-| Step | Feature | Tests unblocked | Total |
-|---:|:---|---:|---:|
-| 1 | `checker: non-reified type parameters with recursive bounds are not supported yet: _` | 1 | 1 |
-
-## Crashes
-
-kc panicked, ran out of stack or timed out, or code generation recovered from a panic. The panics name kc's innermost function.
-
-| Panic | Tests | Examples |
-|:---|---:|:---|
-| `timed out` | 1 | `reflection/typeOf/nonReifiedTypeParameters/recursiveBoundWithInline.kt` |
-
-## VerifyError
-
-The JVM rejected a class kc wrote.
-
-| Error | Tests | Examples |
-|:---|---:|:---|
-| `java.lang.VerifyError: Method expects a return value` | 1 | `objects/throwingInitializersCompanionObjects.kt` |
-
-## Exceptions
-
-box() threw.
-
-| Exception | Tests | Examples |
-|:---|---:|:---|
-| `java.lang.NullPointerException` | 3 | `when/NoWhenBranchMatchedExceptionAfter.kt`, `when/NoWhenBranchMatchedExceptionAfterNullable.kt` |
 
