@@ -43,6 +43,9 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 	for {
 		in := &code[pc]
 		fr.pc = pc
+		if opStats {
+			countOp(code, pc)
+		}
 		pc++
 		switch in.op {
 		case opNop:
@@ -938,6 +941,96 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 			if !o.monitor().exit(t) {
 				exc = t.throwNew("java/lang/IllegalMonitorStateException", "")
 			}
+		case opIfIconstEQ:
+			if locals[in.a].I() == in.b {
+				pc = int(in.c)
+			} else {
+				pc += 2
+			}
+		case opIfIconstNE:
+			if locals[in.a].I() != in.b {
+				pc = int(in.c)
+			} else {
+				pc += 2
+			}
+		case opIfIconstLT:
+			if locals[in.a].I() < in.b {
+				pc = int(in.c)
+			} else {
+				pc += 2
+			}
+		case opIfIconstGE:
+			if locals[in.a].I() >= in.b {
+				pc = int(in.c)
+			} else {
+				pc += 2
+			}
+		case opIfIconstGT:
+			if locals[in.a].I() > in.b {
+				pc = int(in.c)
+			} else {
+				pc += 2
+			}
+		case opIfIconstLE:
+			if locals[in.a].I() <= in.b {
+				pc = int(in.c)
+			} else {
+				pc += 2
+			}
+		case opIfIloadEQ:
+			if locals[in.a].I() == locals[in.b].I() {
+				pc = int(in.c)
+			} else {
+				pc += 2
+			}
+		case opIfIloadNE:
+			if locals[in.a].I() != locals[in.b].I() {
+				pc = int(in.c)
+			} else {
+				pc += 2
+			}
+		case opIfIloadLT:
+			if locals[in.a].I() < locals[in.b].I() {
+				pc = int(in.c)
+			} else {
+				pc += 2
+			}
+		case opIfIloadGE:
+			if locals[in.a].I() >= locals[in.b].I() {
+				pc = int(in.c)
+			} else {
+				pc += 2
+			}
+		case opIfIloadGT:
+			if locals[in.a].I() > locals[in.b].I() {
+				pc = int(in.c)
+			} else {
+				pc += 2
+			}
+		case opIfIloadLE:
+			if locals[in.a].I() <= locals[in.b].I() {
+				pc = int(in.c)
+			} else {
+				pc += 2
+			}
+		case opIloadAdd:
+			stack[sp] = Int(locals[in.a].I() + in.b)
+			sp++
+			pc += 2
+		case opI2lLadd:
+			stack[sp-3] = Long(stack[sp-3].J() + int64(stack[sp-1].I()))
+			sp--
+			pc++
+		case opLoad2:
+			stack[sp] = locals[in.a]
+			stack[sp+1] = locals[in.b]
+			sp += 1 + int(in.x)
+			pc++
+		case opLoad2Wide:
+			stack[sp] = locals[in.a]
+			stack[sp+2] = locals[in.b]
+			sp += 2 + int(in.x)
+			pc++
 		default:
 			exc = t.throwNew("java/lang/InternalError", "kc run: unsupported opcode "+itoa(int32(in.op)))
 		}

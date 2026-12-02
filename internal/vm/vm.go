@@ -164,6 +164,7 @@ func (vm *VM) RunMain(class string, args []string) (code int) {
 	vm.args = args
 	t := vm.newThread()
 	defer vm.flush()
+	defer printOpStats()
 	defer vm.deleteFiles()
 	defer vm.stopDaemons()
 	defer func() {

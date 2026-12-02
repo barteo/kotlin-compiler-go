@@ -11,8 +11,10 @@ import (
 // instr is a decoded instruction, as the interpreter runs it.
 type instr struct {
 	op  byte
+	x   byte    // a superinstruction's second load's width
 	a   int32   // a local, a branch target (an instruction index), an int constant, newarray's type, dimensions
-	b   int32   // iinc's increment
+	b   int32   // iinc's increment, a superinstruction's second local or constant
+	c   int32   // a superinstruction's branch target
 	sym *symbol // what a field, method, class or constant instruction refers to
 }
 
@@ -54,9 +56,9 @@ type resolved struct {
 
 // The kinds of call sites.
 const (
-	callStatic   = iota // invokestatic: the class may need initializing
-	callDirect          // a constructor, private, final or super method
-	callVirtual         // selected by the receiver's class, as is an abstract method
+	callStatic  = iota // invokestatic: the class may need initializing
+	callDirect         // a constructor, private, final or super method
+	callVirtual        // selected by the receiver's class, as is an abstract method
 )
 
 type icEntry struct {
@@ -199,6 +201,7 @@ func (m *Method) decode(raw *cf.Method) error {
 		}
 	}
 	m.findAccessor()
+	m.fuse()
 	for _, h := range raw.Handlers {
 		m.handlers = append(m.handlers, handler{start: int(target(h.Start)), end: int(target(h.End)), handler: int(target(h.Handler)), catch: h.Catch})
 	}
