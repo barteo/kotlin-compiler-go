@@ -6,12 +6,12 @@ import (
 )
 
 func TestTargetMajor(t *testing.T) {
-	for target, want := range map[string]uint16{"": 52, "1.8": 52, "9": 53, "11": 55, "17": 61, "25": 69} {
+	for target, want := range map[string]uint16{"": 52, "1.8": 52, "9": 53, "11": 55, "17": 61, "25": 69, "26": 70, "27": 71, "28": 72} {
 		if got, ok := TargetMajor(target); !ok || got != want {
 			t.Errorf("TargetMajor(%q) = %d, %v, want %d", target, got, ok, want)
 		}
 	}
-	for _, target := range []string{"8", "1.7", "26", "011", "17.0", "x"} {
+	for _, target := range []string{"8", "1.7", "29", "011", "17.0", "x"} {
 		if _, ok := TargetMajor(target); ok {
 			t.Errorf("TargetMajor(%q) accepted", target)
 		}
