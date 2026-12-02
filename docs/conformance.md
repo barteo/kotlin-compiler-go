@@ -258,7 +258,8 @@ Four things differ from the test infrastructure:
   `testsWithExplicitApi/`, explicit return types in
   `testsWithExplicitReturnTypes/`, as for the `EXPLICIT_API_MODE`
   directive; the return value checker's `check` mode in `crv/` and `full`
-  in `crvFull/`, as for the `RETURN_VALUE_CHECKER_MODE` directive), and
+  in `crvFull/`, as for the `RETURN_VALUE_CHECKER_MODE` directive, and
+  the checker disabled elsewhere, as the test infrastructure has it), and
   skipped where it doesn't (header mode, strict equality), as are tests
   with `LANGUAGE` features (but those on by default in Kotlin 2.5),
   multiplatform modules or `IGNORE_FIR_DIAGNOSTICS`. So are `IDE_MODE`
