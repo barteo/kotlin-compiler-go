@@ -169,6 +169,90 @@ jobs:
           fi
           echo "No tests skipped for a missing tool."
 
+  # kc run's promise: Kotlin programs run with no JDK installed. The other
+  # jobs install one (and the runner image ships several), so this one
+  # deletes them, checks that none is left, and runs the VM's tests, the
+  # testdata/run programs and the library programs in kc's VM, plus the
+  # benchmark programs once. The Kotlin libraries come from the kotlinc
+  # zip's lib/, without the kotlinc launcher, which needs java.
+  no-jdk:
+    name: kc run without a JDK
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      JAVA_HOME: ''
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.mod
+
+      - name: Remove the runner's JDKs
+        run: |
+          sudo rm -rf /usr/lib/jvm
+          for c in java javac javap jar jshell keytool; do sudo rm -f "/usr/bin/$c"; done
+          # The image's JAVA_HOME_<version>_X64 variables, emptied.
+          env | sed -n 's/^\(JAVA_HOME_[A-Za-z0-9_]*\)=.*/\1=/p' >> "$GITHUB_ENV"
+
+      - name: Check that there is no JDK
+        run: |
+          if command -v java javac; then
+            echo "::error::java is still on PATH"
+            exit 1
+          fi
+          images=$(sudo find / -xdev -path '*/lib/modules' -type f 2>/dev/null || true)
+          if [ -n "$images" ]; then
+            echo "::error::JDK images are still on disk:"
+            echo "$images"
+            exit 1
+          fi
+          env | grep '^JAVA_HOME' || true
+
+      - name: Install the Kotlin libraries ${{ env.KOTLIN_VERSION }}
+        run: |
+          zip=kotlin-compiler-$KOTLIN_VERSION.zip
+          curl -sSfLo "$RUNNER_TEMP/$zip" \
+            "https://github.com/JetBrains/kotlin/releases/download/v$KOTLIN_VERSION/$zip"
+          echo "$KOTLIN_SHA256  $RUNNER_TEMP/$zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/$zip" -d "$RUNNER_TEMP"
+          echo "KOTLIN_HOME=$RUNNER_TEMP/kotlinc" >> "$GITHUB_ENV"
+
+      - name: Fetch interp jars
+        run: |
+          dir=$(KC_JARS_DIR="$RUNNER_TEMP/interp-jars" bench/interp-jars.sh)
+          echo "KC_TEST_JARS=$dir" >> "$GITHUB_ENV"
+
+      - name: go test
+        run: |
+          go test -v ./internal/vm ./internal/krt 2>&1 | tee "$RUNNER_TEMP/test.log"
+          go test -v ./internal/driver -run '^(TestInterp|TestInterpJars)$' 2>&1 | tee -a "$RUNNER_TEMP/test.log"
+
+      # A missing jar skips a test; a missing standard library drops the
+      # stdlib variants of TestInterp's programs without a skip, so its
+      # summary must count them too.
+      - name: Check that nothing skipped
+        if: ${{ !cancelled() }}
+        run: |
+          if grep -E -- '--- SKIP' "$RUNNER_TEMP/test.log"; then
+            echo "::error::Tests skipped"
+            exit 1
+          fi
+          summary=$(grep -E 'with stdlib: [0-9]+ of [0-9]+ pass' "$RUNNER_TEMP/test.log" || true)
+          echo "$summary"
+          n=$(echo "$summary" | sed -n 's/.*with stdlib: \([0-9]*\) of \([0-9]*\) pass.*/\2/p')
+          if [ "${n:-0}" -eq 0 ]; then
+            echo "::error::TestInterp ran no programs with the standard library"
+            exit 1
+          fi
+
+      - name: kc run
+        run: |
+          go build -o "$RUNNER_TEMP/kc" ./cmd/kc
+          "$RUNNER_TEMP/kc" run -no-stdlib testdata/run/hello.kt | diff testdata/run/hello.out -
+          "$RUNNER_TEMP/kc" run testdata/run/stdlibJavaConcSkipList.kt | diff testdata/run/stdlibJavaConcSkipList.out -
+          go run ./bench/vmperf -check
+
 
   # kotlinc's own box and diagnostics tests (docs/conformance.md), from a
   # sparse checkout of JetBrains/kotlin at KOTLIN_VERSION's tag: a test
