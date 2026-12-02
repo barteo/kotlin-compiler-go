@@ -2836,7 +2836,7 @@ evaluate/cornerCaseInFloat.kt	skip	TARGET_BACKEND: JS_IR
 evaluate/doubleOperations.kt	pass		
 evaluate/enumWithDifferentFileOrder.kt	pass		
 evaluate/floatOperations.kt	pass		
-evaluate/importAlias.kt	check error	const '_' initializer should be a constant value	main.kt:12: const 'val' initializer should be a constant value
+evaluate/importAlias.kt	pass		
 evaluate/inJavaLangPackage.kt	skip	DONT_TARGET_EXACT_BACKEND: JVM_IR	
 evaluate/inJavaPackage.kt	pass		
 evaluate/intOperations.kt	pass		
@@ -2844,21 +2844,21 @@ evaluate/intrinsicConst/bitwiseOperations.kt	pass
 evaluate/intrinsicConst/charConstructor.kt	pass		
 evaluate/intrinsicConst/companions.kt	skip	LANGUAGE	
 evaluate/intrinsicConst/constTrim.kt	pass		
-evaluate/intrinsicConst/enumName.kt	check error	const '_' initializer should be a constant value	enumName.kt:8: const 'val' initializer should be a constant value
-evaluate/intrinsicConst/enumNameWithInit.kt	wrong result	Fail	Fail
+evaluate/intrinsicConst/enumName.kt	pass		
+evaluate/intrinsicConst/enumNameWithInit.kt	pass		
 evaluate/intrinsicConst/equals_after.kt	pass		
-evaluate/intrinsicConst/incDec.kt	check error	const '_' initializer should be a constant value	incDec.kt:5: const 'val' initializer should be a constant value
-evaluate/intrinsicConst/kCallableName.kt	check error	const '_' initializer should be a constant value	kCallableName.kt:19: const 'val' initializer should be a constant value
+evaluate/intrinsicConst/incDec.kt	pass		
+evaluate/intrinsicConst/kCallableName.kt	pass		
 evaluate/intrinsicConst/kCallableNameWithSideEffect.kt	pass		
-evaluate/intrinsicConst/kt53272.kt	check error	const '_' initializer should be a constant value	1.kt:2: const 'val' initializer should be a constant value
-evaluate/intrinsicConst/kt58717.kt	wrong result	Fail	Fail
+evaluate/intrinsicConst/kt53272.kt	pass		
+evaluate/intrinsicConst/kt58717.kt	pass		
 evaluate/intrinsicConst/lowerAndUpperCase.kt	pass		
 evaluate/intrinsicConst/nullableEnumName.kt	pass		
 evaluate/kt55912.kt	pass		
 evaluate/kt56215.kt	pass		
 evaluate/kt9443.kt	pass		
 evaluate/longOperations.kt	pass		
-evaluate/nanBitPattern.kt	wrong result	Fail floatPositiveDivisionNaN -n != n	Fail floatPositiveDivisionNaN -4194304 != 2143289344
+evaluate/nanBitPattern.kt	pass		
 evaluate/objectConstValInAnnotationArgument.kt	pass		
 evaluate/serialization/actualAnnotationOnFakeOverride.kt	skip	LANGUAGE	
 evaluate/serialization/annotationInArguments.kt	pass		
@@ -2871,7 +2871,7 @@ evaluate/serialization/annotationSerialization.kt	pass
 evaluate/serialization/annotationWithArray.kt	pass		
 evaluate/serialization/annotationWithDefaultValueOnFakeOverride.kt	pass		
 evaluate/serialization/annotationWithDefaults.kt	pass		
-evaluate/serialization/intrinsicConst.kt	check error	annotation argument must be a compile-time constant	lib.kt:29: annotation argument must be a compile-time constant
+evaluate/serialization/intrinsicConst.kt	pass		
 evaluate/serialization/nestedTypeAnnotation.kt	pass		
 evaluate/serialization/typeAnnotation.kt	pass		
 evaluate/shortOperations.kt	pass		
@@ -2881,12 +2881,12 @@ evaluate/stringConcatenationWithObject.kt	pass
 evaluate/stringOperations.kt	pass		
 evaluate/thisPlusString.kt	pass		
 evaluate/thisPlusStringWithObject.kt	pass		
-evaluate/ubyteOperations.kt	check error	const '_' initializer should be a constant value	ubyteOperations.kt:5: const 'val' initializer should be a constant value
-evaluate/uintOperations.kt	check error	const '_' initializer should be a constant value	uintOperations.kt:15: const 'val' initializer should be a constant value
-evaluate/ulongOperations.kt	check error	const '_' initializer should be a constant value	ulongOperations.kt:15: const 'val' initializer should be a constant value
+evaluate/ubyteOperations.kt	pass		
+evaluate/uintOperations.kt	pass		
+evaluate/ulongOperations.kt	pass		
 evaluate/unsignedConst.kt	pass		
 evaluate/useCorrectToString.kt	pass		
-evaluate/ushortOperations.kt	check error	const '_' initializer should be a constant value	ushortOperations.kt:5: const 'val' initializer should be a constant value
+evaluate/ushortOperations.kt	pass		
 exceptions/catch1.kt	pass		
 exceptions/catch2.kt	pass		
 exceptions/catch7.kt	pass		

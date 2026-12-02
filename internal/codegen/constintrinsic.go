@@ -15,8 +15,8 @@ import (
 // This file has what evaluator.of computes only in the contexts where
 // Kotlin requires a constant (see evaluator): calls of the standard
 // library's functions that kotlinc's FirExpressionEvaluator evaluates
-// there (the checker's constIntrinsics with IntrinsicConstEvaluation;
-// Kotlin 2.4's own builtins without), String.get, Enum.name and
+// there (the checker's constIntrinsics, Kotlin 2.5's
+// IntrinsicConstEvaluation), String.get, Enum.name and
 // KCallable.name, and unsigned integers. The checker has found the
 // expression constant: what's here computes it as the JVM, on which
 // kotlinc evaluates it, does.
@@ -843,8 +843,8 @@ func javaCased(r rune) bool {
 }
 
 // canonicalNaN returns constant v, but a NaN as Float.NaN's or
-// Double.NaN's bits, as kotlinc writes those of constant expressions with
-// the language feature NormalizeNaNValuesInConstContext.
+// Double.NaN's bits, as kotlinc writes those of constant expressions
+// (Kotlin 2.5's NormalizeNaNValuesInConstContext).
 func canonicalNaN(v any) any {
 	switch f := v.(type) {
 	case float64:

@@ -813,14 +813,10 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 	c.assignable(vt, t, x.Pos(), "ARGUMENT_TYPE_MISMATCH")
 	// The post-pass over the code doesn't enter annotations: their
 	// arguments' warnings, which don't depend on smart casts, are
-	// reported here, with an error too, as kotlinc does.
+	// reported here, with an error too, as kotlinc does. trimMargin's
+	// isn't: kotlinc evaluates the argument (blankTrimMargin).
 	syntax.Inspect(x, func(n any) bool {
 		c.divisionWarning(n)
-		if call, ok := n.(*syntax.Call); ok && !c.u.intrinsicConst {
-			// With IntrinsicConstEvaluation, as kotlinc evaluates the
-			// argument (blankTrimMargin).
-			c.trimMarginWarning(call)
-		}
 		return true
 	})
 	// Whatever else is wrong with it, as kotlinc: a val of another

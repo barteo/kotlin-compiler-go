@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"slices"
 	"strings"
-	"sync"
 	"unicode"
 	"unicode/utf16"
 
@@ -20,20 +19,17 @@ import (
 // here: it only rejects what can't be constant, and accepts what it isn't
 // sure of.
 
-// constRules are the rules of constant expressions that language
-// features change. With intrinsic, kotlinc's IntrinsicConstEvaluation
-// (Options.IntrinsicConstEvaluation), constant expressions may call the
-// functions and read the properties of the standard library that
-// kotlinc's table of intrinsics has (constIntrinsics), and read the
-// names of enum entries and of callable references. Without it, they
-// may call those Kotlin 2.4's evaluator does (kotlin24Call).
+// constRules are the rules of constant expressions, Kotlin 2.5's, with
+// IntrinsicConstEvaluation: they may call the functions and read the
+// properties of the standard library that kotlinc's table of intrinsics
+// has (constIntrinsics), and read the names of enum entries and of
+// callable references.
 type constRules struct {
-	intrinsic bool
-	refs      map[*syntax.Member]*syntax.Lambda // Checker.refNames
+	refs map[*syntax.Member]*syntax.Lambda // Checker.refNames
 }
 
 // rules returns the rules of the module's constant expressions.
-func (c *Checker) rules() constRules { return constRules{c.u.intrinsicConst, c.refNames} }
+func (c *Checker) rules() constRules { return constRules{c.refNames} }
 
 // nonConst returns the part of x, checked, that isn't a compile-time
 // constant: x, or an element of an array, or nil if x may be constant.
@@ -68,9 +64,7 @@ func (c *Checker) constInit(d *syntax.PropDecl) {
 		return
 	}
 	k := c.rules()
-	if k.intrinsic {
-		c.constTrimMargins(d.Init)
-	}
+	c.constTrimMargins(d.Init)
 	bad := k.nonConst(d.Init, 0)
 	if bad == nil {
 		var path []*types.VarSym
@@ -307,10 +301,7 @@ func (k constRules) nonConst(x syntax.Expr, depth int) syntax.Expr {
 		case x.Static != nil || x.Object != nil:
 		case x.Builtin == types.RefName:
 			// ::f.name, whose X is the name, or the reference if its
-			// receiver is evaluated: kotlinc 2.4 doesn't evaluate it.
-			if !k.intrinsic {
-				return x
-			}
+			// receiver is evaluated.
 			// x::m.name: kotlinc 2.5 evaluates the receiver of a member,
 			// an object or a constant, and doesn't of an extension.
 			l, ok := x.X.(*syntax.Lambda)
@@ -333,7 +324,7 @@ func (k constRules) nonConst(x syntax.Expr, depth int) syntax.Expr {
 				return x
 			}
 		case x.Getter != nil:
-			if k.intrinsic && !x.Safe && x.Getter.Name == "name" && len(x.Getter.Params) == 0 && enumEntryName(x.X) != "" {
+			if !x.Safe && x.Getter.Name == "name" && len(x.Getter.Params) == 0 && enumEntryName(x.X) != "" {
 				return nil // E.A.name, Enum's name()
 			}
 			return x // a Java getter
@@ -379,9 +370,6 @@ func (k constRules) nonConst(x syntax.Expr, depth int) syntax.Expr {
 			return x // an operator function of the program's
 		}
 		if isUnsigned(xt) || isUnsigned(yt) {
-			if !k.intrinsic {
-				return x // 1u + 2u, which kotlinc 2.4 doesn't evaluate
-			}
 			switch x.Op {
 			case syntax.EQ, syntax.NE:
 			default:
@@ -423,8 +411,7 @@ func (k constRules) nonConst(x syntax.Expr, depth int) syntax.Expr {
 
 // nonConstCall is nonConst of a call: an array of constants, an
 // annotation, or a call of the standard library that kotlinc evaluates
-// (constCall) on constants, such as 1.toLong(), or with
-// IntrinsicConstEvaluation "a".uppercase().
+// (constCall) on constants, such as 1.toLong() or "a".uppercase().
 func (k constRules) nonConstCall(x *syntax.Call, depth int) syntax.Expr {
 	args := func() syntax.Expr {
 		for _, a := range x.Args {
@@ -450,14 +437,11 @@ func (k constRules) nonConstCall(x *syntax.Call, depth int) syntax.Expr {
 		return x // B::class.toString()
 	}
 	if !k.constCall(x) {
-		return x // f(), a function's result, or one kotlinc doesn't evaluate: 1.inc() before 2.5
+		return x // f(), a function's result, or one kotlinc doesn't evaluate
 	}
 	if member {
 		if r := k.nonConst(m.X, depth+1); r != nil {
-			if k.intrinsic {
-				return r // as kotlinc 2.5 reports it: ui and ui
-			}
-			return x
+			return r // as kotlinc reports it: ui and ui
 		}
 	}
 	if r := args(); r != nil {
@@ -509,10 +493,7 @@ func (k constRules) nonConstIndex(x *syntax.Index, depth int) syntax.Expr {
 		return x
 	}
 	if r := k.nonConst(x.X, depth+1); r != nil {
-		if k.intrinsic {
-			return r
-		}
-		return x
+		return r
 	}
 	if r := k.nonConst(x.Args[0], depth+1); r != nil {
 		return r
@@ -537,11 +518,10 @@ func outOfBounds(s, i syntax.Expr) bool {
 }
 
 // blankTrimMargin reports whether x is a call of the standard library's
-// trimMargin with a blank constant prefix, which throws. Kotlin 2.4
-// doesn't evaluate trimMargin at all.
+// trimMargin with a blank constant prefix, which throws.
 func (k constRules) blankTrimMargin(x syntax.Expr) bool {
 	call, ok := x.(*syntax.Call)
-	if !ok || !k.intrinsic || call.Sym == nil || call.Sym.Name != "trimMargin" || call.Sym.Decl != nil || len(call.Args) != 1 {
+	if !ok || call.Sym == nil || call.Sym.Name != "trimMargin" || call.Sym.Decl != nil || len(call.Args) != 1 {
 		return false
 	}
 	s, ok := constString(uncheck(call.Args[0]), 0)
@@ -549,7 +529,7 @@ func (k constRules) blankTrimMargin(x syntax.Expr) bool {
 }
 
 // constTrimMargins marks the calls of trimMargin in x, a constant
-// expression, which kotlinc evaluates with IntrinsicConstEvaluation: a
+// expression, which kotlinc evaluates: a
 // blank prefix is reported as the evaluation fails (blankTrimMargin),
 // not by trimMarginWarning.
 func (c *Checker) constTrimMargins(x syntax.Expr) {
@@ -601,59 +581,14 @@ func unsignedZero(x syntax.Expr, depth int) bool {
 }
 
 // constCall reports whether x is a call of the standard library that
-// kotlinc's evaluator computes: with IntrinsicConstEvaluation, one of
-// its table of intrinsics; without, as Kotlin 2.4, an operator, bitwise,
-// comparison or conversion function, floorDiv, mod, or toString of the
-// kotlin package on a receiver that isn't unsigned, or String.get.
+// kotlinc's evaluator computes: one of its table of intrinsics.
 func (k constRules) constCall(x *syntax.Call) bool {
 	if x.Sym != nil && x.Sym.Decl != nil {
 		return false // a function of the program
 	}
 	id, a, b, ok := constCallee(x)
-	if !ok {
-		return false
-	}
-	key := intrinsicKey(id, a, b)
-	if k.intrinsic {
-		return constIntrinsics[key]
-	}
-	pkg, name := id[:strings.LastIndexByte(id, '/')], id[strings.LastIndexByte(id, '/')+1:]
-	if dot := strings.IndexByte(name, '.'); dot >= 0 {
-		name = name[dot+1:]
-	}
-	if pkg != "kotlin" || strings.HasPrefix(a, "U") || !kotlin24Calls[name] && !(name == "get" && a == "STRING") {
-		return false
-	}
-	// And one its tables can compute, whatever the package: Byte.inv()
-	// is kotlin.experimental.inv's.
-	return evaluableOps()[name+key[strings.IndexByte(key, '('):]]
+	return ok && constIntrinsics[intrinsicKey(id, a, b)]
 }
-
-// kotlin24Calls are the names of the functions of the kotlin package
-// that Kotlin 2.4's evaluator computes in constant expressions, without
-// IntrinsicConstEvaluation (FirExpressionEvaluator's
-// isCompileTimeBuiltinCall).
-var kotlin24Calls = map[string]bool{
-	"times": true, "plus": true, "minus": true, "div": true, "rem": true,
-	"unaryPlus": true, "unaryMinus": true, "not": true, "inv": true,
-	"and": true, "or": true, "xor": true, "shl": true, "shr": true, "ushr": true,
-	"compareTo": true, "floorDiv": true, "mod": true, "code": true, "toString": true,
-	"toDouble": true, "toFloat": true, "toLong": true, "toInt": true, "toShort": true, "toByte": true, "toChar": true,
-}
-
-// evaluableOps returns the operations kotlinc's evaluator can compute,
-// the keys of constIntrinsics without their packages and classes:
-// "plus(INT, LONG)".
-var evaluableOps = sync.OnceValue(func() map[string]bool {
-	m := make(map[string]bool, len(constIntrinsics))
-	for key := range constIntrinsics {
-		open := strings.IndexByte(key, '(')
-		id := key[:open]
-		id = id[strings.LastIndexAny(id, "/.")+1:]
-		m[id+key[open:]] = true
-	}
-	return m
-})
 
 // intrinsicKey returns the key of constIntrinsics of the function or
 // property id, with the compile-time types a of its receiver and b of

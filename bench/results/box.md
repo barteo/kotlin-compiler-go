@@ -2,19 +2,19 @@
 
 The box tests of JetBrains/kotlin v2.5.0-RC2 (`compiler/testData/codegen/box`), each compiled by kc and run: its `box()` must return `"OK"`. `bench/kotlin-tests.sh box` writes this file, and [docs/conformance.md](../../docs/conformance.md) explains it.
 
-Of 7740 test files, 1000 are skipped and 6740 run. 6703 pass (99.5%).
+Of 7740 test files, 1000 are skipped and 6740 run. 6716 pass (99.6%).
 
 | Result | Tests | Share |
 |:---|---:|---:|
-| pass | 6703 | 99.5% |
+| pass | 6716 | 99.6% |
 | parse/unsupported | 10 | 0.1% |
-| check error | 15 | 0.2% |
+| check error | 5 | 0.1% |
 | crash | 1 | 0.0% |
 | codegen error | 0 | 0.0% |
 | VerifyError | 1 | 0.0% |
 | linkage error | 0 | 0.0% |
 | exception | 3 | 0.0% |
-| wrong result | 7 | 0.1% |
+| wrong result | 4 | 0.1% |
 | timeout | 0 | 0.0% |
 
 ## Skipped
@@ -69,7 +69,7 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | contextParameters | 70 | 70 | 0 | 0 | 0 | 0 | 0 |
 | casts | 68 | 68 | 0 | 0 | 0 | 0 | 0 |
 | diagnostics | 61 | 61 | 0 | 0 | 0 | 0 | 0 |
-| evaluate | 56 | 43 | 0 | 10 | 0 | 0 | 3 |
+| evaluate | 56 | 56 | 0 | 0 | 0 | 0 | 0 |
 | dataClasses | 53 | 53 | 0 | 0 | 0 | 0 | 0 |
 | annotations | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
 | extensionFunctions | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
@@ -231,9 +231,7 @@ Tests kotlinc compiles that kc's checker rejects, by its first error, with names
 
 | First error | Tests | Examples |
 |:---|---:|:---|
-| `const '_' initializer should be a constant value` | 9 | `evaluate/importAlias.kt`, `evaluate/intrinsicConst/enumName.kt` |
 | `functions with '_' parameters must be final` | 2 | `versionOverloads/interfaceOverride.kt`, `versionOverloads/introducedAtFinalOverride.kt` |
-| `annotation argument must be a compile-time constant` | 1 | `evaluate/serialization/intrinsicConst.kt` |
 | `left-hand side of callable reference cannot be a type parameter` | 1 | `innerClass/inCallableReferenceLHSclassReference.kt` |
 | `modifier '_' is incompatible with '_'` | 1 | `inlineClasses/inlineValueClassSyntax.kt` |
 | `type mismatch: inferred type is _ but _ was expected` | 1 | `callableReference/varargOfUnsignedTypes.kt` |
@@ -268,10 +266,8 @@ box() returned something other than `"OK"`, with numbers replaced by n.
 
 | Result | Tests | Examples |
 |:---|---:|:---|
-| `Fail` | 2 | `evaluate/intrinsicConst/enumNameWithInit.kt`, `evaluate/intrinsicConst/kt58717.kt` |
 | `FAIL G<Any?>: _` | 1 | `callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariableBoundaries.kt` |
 | `FAIL Objects.hash` | 1 | `callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariableJava.kt` |
 | `FAIL flatMap: _` | 1 | `callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariableCallSites.kt` |
 | `FAIL listOf: _` | 1 | `callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariableReferencedFunctions.kt` |
-| `Fail floatPositiveDivisionNaN -n != n` | 1 | `evaluate/nanBitPattern.kt` |
 

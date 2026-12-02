@@ -78,8 +78,6 @@ type Universe struct {
 	explicitAPI, explicitReturnTypes APIMode
 	// notMultiplatform is Options.NotMultiplatform.
 	notMultiplatform bool
-	// intrinsicConst is Options.IntrinsicConstEvaluation.
-	intrinsicConst bool
 	// ambiguous are Options.Ambiguous.
 	ambiguous map[any]bool
 	// noReflection is set if kotlin-reflect isn't on the class path,
@@ -194,12 +192,11 @@ type Checker struct {
 	dotRecv *syntax.Member
 	u       *Universe
 	// constTrims are the calls of trimMargin in constant expressions,
-	// which the evaluator reports with IntrinsicConstEvaluation (see
+	// which the evaluator reports (see
 	// constTrimMargins).
 	constTrims map[*syntax.Call]bool
 	// refNames are the bound references x::m whose name, x::m.name, the
-	// checker made a string, with IntrinsicConstEvaluation: of a member m,
-	// x must be a constant.
+	// checker made a string: of a member m, x must be a constant.
 	refNames map[*syntax.Member]*syntax.Lambda
 	// superCallNoPrimary are the classes without a primary constructor
 	// whose supertype is initialized (reported, and the call dropped):
@@ -1124,18 +1121,6 @@ type Options struct {
 	// as kotlinc's without -Xmulti-platform: the expect and actual
 	// modifiers are errors (NOT_A_MULTIPLATFORM_COMPILATION).
 	NotMultiplatform bool
-	// IntrinsicConstEvaluation is kotlinc's language feature of that
-	// name, on by default from Kotlin 2.5: constant expressions may call
-	// more functions of the standard library, those kotlinc's table of
-	// intrinsics has (constIntrinsics), as "a".uppercase(), 1.inc(),
-	// unsigned arithmetic, E.A.name and ::f.name. Without it, they may
-	// call those Kotlin 2.4's evaluator does.
-	IntrinsicConstEvaluation bool
-	// NormalizeNaNValuesInConstContext is kotlinc's language feature of
-	// that name, on by default from Kotlin 2.5: the code generator writes
-	// a NaN that a constant expression computes as the canonical NaN.
-	// The checker doesn't read it; see codegen.Options.
-	NormalizeNaNValuesInConstContext bool
 	// Probe, if it isn't nil, keeps what is in scope where the check
 	// reaches its identifier, for completion: see Probe.
 	Probe *Probe
@@ -1358,8 +1343,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 		aliasFile: map[*types.AliasSym]*Checker{}, noJVMDefault: lib.NoJVMDefault, jvmDefaultCompat: lib.JVMDefaultCompat, parcelize: lib.Parcelize, serialization: lib.Serialization,
 		compose: lib.Compose, serialInterfaces: map[*syntax.ClassDecl]bool{}, optIns: lib.OptIns, metro: lib.MetroPlan, partial: opts.Signatures,
 		extraWarnings: opts.ExtraWarnings, experimentalWarnings: opts.ExperimentalWarnings,
-		explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, jvmTarget: max(int(opts.JVMTarget), 52), noJVMTarget: opts.NoJVMTarget,
-		intrinsicConst: opts.IntrinsicConstEvaluation}
+		explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, jvmTarget: max(int(opts.JVMTarget), 52), noJVMTarget: opts.NoJVMTarget}
 	u.lookups, _ = rec.(LookupRecorder)
 	if o, ok := rec.(lookupOptOut); ok && !o.RecordsLookups() {
 		u.lookups = nil

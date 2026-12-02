@@ -17,152 +17,75 @@ import (
 
 // The tests here compile testdata/constintrinsic/consts.kt, const vals and
 // annotation arguments that call the standard library's functions Kotlin
-// 2.5 evaluates at compile time with IntrinsicConstEvaluation, and
-// compare their values, as the class file stores them, with kotlinc's:
-// kotlinc 2.5's with IntrinsicConstEvaluation and
-// NormalizeNaNValuesInConstContext, kotlinc25.txt, and kotlinc 2.4's
-// without, kotlinc24.txt, which also lists the lines of its errors.
+// 2.5 evaluates at compile time (IntrinsicConstEvaluation), and compare
+// their values, as the class file stores them, a NaN's bits too
+// (NormalizeNaNValuesInConstContext), with kotlinc's, kotlinc.txt.
 
 const constsDir = "../../testdata/constintrinsic"
 
-// constsGates are the Options with the Kotlin 2.5 language features on.
-func constsGates(o Options) Options {
-	o.IntrinsicConstEvaluation, o.NormalizeNaNValuesInConstContext = true, true
-	return o
-}
-
-// TestIntrinsicConst compiles consts.kt with the language features on:
-// every value must be kotlinc 2.5's, a NaN's bits too.
+// TestIntrinsicConst compiles consts.kt: every value must be kotlinc's.
 func TestIntrinsicConst(t *testing.T) {
 	lib := stdlib()
 	if lib == "" {
 		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
 	}
 	out := t.TempDir()
-	opts := constsGates(Options{OutDir: out, Jobs: runtime.NumCPU(), ClassPath: []string{lib}})
+	opts := Options{OutDir: out, Jobs: runtime.NumCPU(), ClassPath: []string{lib}}
 	if err := Compile([]string{filepath.Join(constsDir, "consts.kt")}, opts); err != nil {
 		t.Fatal(err)
 	}
-	compareConsts(t, readGolden(t, "kotlinc25.txt"), dumpConsts(t, out))
+	compareConsts(t, readGolden(t, "kotlinc.txt"), dumpConsts(t, out))
 }
 
-// TestIntrinsicConstGatesOff compiles consts.kt as Kotlin 2.4 does: the
-// calls 2.4 doesn't evaluate are errors on kotlinc 2.4's lines, and the
-// declarations it accepts have its values.
-func TestIntrinsicConstGatesOff(t *testing.T) {
-	lib := stdlib()
-	if lib == "" {
-		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
-	}
-	src := filepath.Join(constsDir, "consts.kt")
-	want := readGolden(t, "kotlinc24.txt")
-	err := Compile([]string{src}, Options{OutDir: t.TempDir(), Jobs: runtime.NumCPU(), ClassPath: []string{lib}})
-	if err == nil {
-		t.Fatal("compiled, want kotlinc 2.4's errors")
-	}
-	var lines []int
-	for _, l := range strings.Split(err.Error(), "\n") {
-		// path:line:col: message
-		if parts := strings.SplitN(l, ":", 4); len(parts) == 4 {
-			if n, err := strconv.Atoi(parts[1]); err == nil && !slices.Contains(lines, n) {
-				lines = append(lines, n)
-			}
-		}
-	}
-	slices.Sort(lines)
-	if got := fmt.Sprint(lines); got != want.errors {
-		t.Errorf("error lines\ngot  %s\nwant %s", got, want.errors)
-	}
-	// Without the declarations that are errors: kotlinc 2.4's values.
-	accepted := filepath.Join(t.TempDir(), "consts.kt")
-	if err := os.WriteFile(accepted, []byte(withoutLines(t, src, lines)), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	out := t.TempDir()
-	if err := Compile([]string{accepted}, Options{OutDir: out, Jobs: runtime.NumCPU(), ClassPath: []string{lib}}); err != nil {
-		t.Fatal(err)
-	}
-	compareConsts(t, want, dumpConsts(t, out))
-}
-
-// TestIntrinsicConstErrors compiles errors.kt with the language features
-// on: its errors are kotlinc 2.5's.
+// TestIntrinsicConstErrors compiles errors.kt: its errors are kotlinc's.
 func TestIntrinsicConstErrors(t *testing.T) {
 	lib := stdlib()
 	if lib == "" {
 		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
 	}
 	src := filepath.Join(constsDir, "errors.kt")
-	opts := constsGates(Options{OutDir: t.TempDir(), Jobs: runtime.NumCPU(), ClassPath: []string{lib}})
+	opts := Options{OutDir: t.TempDir(), Jobs: runtime.NumCPU(), ClassPath: []string{lib}}
 	checkErrors(t, []string{src}, Compile([]string{src}, opts))
 }
 
-// TestIntrinsicConstLive compiles consts.kt with kc and with the kotlinc
-// 2.5 that KC_KOTLINC_25 names, with the language features on, and with
-// the kotlinc 2.4 on PATH without them, and compares their values.
+// TestIntrinsicConstLive compiles consts.kt with kc and with a kotlinc
+// 2.5, the one KC_KOTLINC_25 names or else the one on PATH, and compares
+// their values.
 func TestIntrinsicConstLive(t *testing.T) {
 	lib := stdlib()
 	if lib == "" {
 		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
 	}
-	src := filepath.Join(constsDir, "consts.kt")
-	kotlinc := func(t *testing.T, bin, src string, args ...string) string {
-		out := t.TempDir()
-		cmd := exec.Command(bin, append(append([]string{"-nowarn", "-d", out}, args...), src)...)
-		cmd.Env = append(os.Environ(), "JAVA_TOOL_OPTIONS=", "_JAVA_OPTIONS=")
-		if b, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("%s: %v\n%s", bin, err, b)
+	bin := os.Getenv("KC_KOTLINC_25")
+	if bin == "" {
+		var err error
+		if bin, err = exec.LookPath("kotlinc"); err != nil {
+			t.Skip("KC_KOTLINC_25 isn't set and kotlinc isn't on PATH")
 		}
-		return out
 	}
-	t.Run("2.5", func(t *testing.T) {
-		bin := os.Getenv("KC_KOTLINC_25")
-		if bin == "" {
-			t.Skip("KC_KOTLINC_25 isn't set to a kotlinc 2.5")
-		}
-		t.Parallel()
-		ref := kotlinc(t, bin, src, "-XXLanguage:+IntrinsicConstEvaluation", "-XXLanguage:+NormalizeNaNValuesInConstContext")
-		out := t.TempDir()
-		opts := constsGates(Options{OutDir: out, Jobs: runtime.NumCPU(), ClassPath: []string{lib}})
-		if err := Compile([]string{src}, opts); err != nil {
-			t.Fatal(err)
-		}
-		compareConsts(t, constsGolden{values: dumpConsts(t, ref)}, dumpConsts(t, out))
-	})
-	t.Run("2.4", func(t *testing.T) {
-		bin, err := exec.LookPath("kotlinc")
-		if err != nil {
-			t.Skip("kotlinc not found on PATH")
-		}
-		cmd := exec.Command(bin, "-version")
-		cmd.Env = append(os.Environ(), "JAVA_TOOL_OPTIONS=", "_JAVA_OPTIONS=")
-		if v, _ := cmd.CombinedOutput(); !strings.Contains(string(v), "kotlinc-jvm 2.4.") {
-			t.Skipf("kotlinc on PATH isn't 2.4: %s", v)
-		}
-		t.Parallel()
-		want := readGolden(t, "kotlinc24.txt")
-		var lines []int
-		for _, f := range strings.Fields(strings.Trim(want.errors, "[]")) {
-			n, _ := strconv.Atoi(f)
-			lines = append(lines, n)
-		}
-		accepted := filepath.Join(t.TempDir(), "consts.kt")
-		if err := os.WriteFile(accepted, []byte(withoutLines(t, src, lines)), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		ref := kotlinc(t, bin, accepted)
-		out := t.TempDir()
-		if err := Compile([]string{accepted}, Options{OutDir: out, Jobs: runtime.NumCPU(), ClassPath: []string{lib}}); err != nil {
-			t.Fatal(err)
-		}
-		compareConsts(t, constsGolden{values: dumpConsts(t, ref)}, dumpConsts(t, out))
-	})
+	env := append(os.Environ(), "JAVA_TOOL_OPTIONS=", "_JAVA_OPTIONS=")
+	cmd := exec.Command(bin, "-version")
+	cmd.Env = env
+	if v, _ := cmd.CombinedOutput(); !strings.Contains(string(v), "kotlinc-jvm 2.5.") {
+		t.Skipf("%s isn't kotlinc 2.5: %s", bin, v)
+	}
+	src := filepath.Join(constsDir, "consts.kt")
+	ref := t.TempDir()
+	cmd = exec.Command(bin, "-nowarn", "-d", ref, src)
+	cmd.Env = env
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%s: %v\n%s", bin, err, b)
+	}
+	out := t.TempDir()
+	if err := Compile([]string{src}, Options{OutDir: out, Jobs: runtime.NumCPU(), ClassPath: []string{lib}}); err != nil {
+		t.Fatal(err)
+	}
+	compareConsts(t, constsGolden{values: dumpConsts(t, ref)}, dumpConsts(t, out))
 }
 
-// constsGolden is a golden file: the lines of kotlinc's errors, as
-// fmt.Sprint prints a []int, and its values, as dumpConsts prints them.
+// constsGolden is a golden file: kotlinc's values, as dumpConsts prints
+// them.
 type constsGolden struct {
-	errors string
 	values []string
 }
 
@@ -174,10 +97,6 @@ func readGolden(t *testing.T, name string) constsGolden {
 	}
 	var g constsGolden
 	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
-		if e, ok := strings.CutPrefix(l, "errors "); ok {
-			g.errors = e
-			continue
-		}
 		g.values = append(g.values, l)
 	}
 	return g
@@ -193,34 +112,6 @@ func compareConsts(t *testing.T, want constsGolden, got []string) {
 			t.Errorf("got  %s\nwant %s", got[i], want.values[i])
 		}
 	}
-}
-
-// withoutLines returns Kotlin source file src without its declarations
-// that have any of lines: a declaration starts on a line that doesn't
-// start with a space or the end of a string.
-func withoutLines(t *testing.T, src string, lines []int) string {
-	t.Helper()
-	b, err := os.ReadFile(src)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out, decl []string
-	bad := false
-	flush := func() {
-		if !bad {
-			out = append(out, decl...)
-		}
-		decl, bad = nil, false
-	}
-	for i, l := range strings.Split(string(b), "\n") {
-		if l != "" && l[0] != ' ' && l[0] != '|' && l[0] != '#' && !strings.HasPrefix(l, `"""`) {
-			flush()
-		}
-		decl = append(decl, l)
-		bad = bad || slices.Contains(lines, i+1)
-	}
-	flush()
-	return strings.Join(out, "\n")
 }
 
 // dumpConsts returns the ConstantValues of the fields of the classes in

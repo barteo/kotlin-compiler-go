@@ -51,13 +51,13 @@ func (c *Class) elementValue(b []byte, v ElementValue) []byte {
 		return u2(b, c.Long(v.Const.(int64)))
 	case 'F':
 		f := v.Const.(float32)
-		if c.CanonicalNaN && f != f {
+		if f != f { // the canonical NaN, as kotlinc 2.5 writes it
 			f = math.Float32frombits(0x7fc00000)
 		}
 		return u2(b, c.Float(f))
 	case 'D':
 		d := v.Const.(float64)
-		if c.CanonicalNaN && d != d {
+		if d != d {
 			d = math.Float64frombits(0x7ff8000000000000)
 		}
 		return u2(b, c.Double(d))

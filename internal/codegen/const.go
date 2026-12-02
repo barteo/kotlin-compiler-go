@@ -46,17 +46,14 @@ func constValue(p *types.VarSym) (any, bool) {
 }
 
 // constPool returns the constant pool entry of the value of const
-// property p, or 0 if kc can't compute it.
-// A NaN is the canonical one if nan, as with the language feature
-// NormalizeNaNValuesInConstContext.
-func constPool(c *cf.Class, p *types.VarSym, nan bool) uint16 {
+// property p, or 0 if kc can't compute it. A NaN is the canonical one,
+// as with Kotlin 2.5's NormalizeNaNValuesInConstContext.
+func constPool(c *cf.Class, p *types.VarSym) uint16 {
 	v, ok := constValue(p)
 	if !ok {
 		return 0
 	}
-	if nan {
-		v = canonicalNaN(v)
-	}
+	v = canonicalNaN(v)
 	switch v := v.(type) {
 	case string:
 		if cf.ModifiedUTF8Len(v) > cf.MaxStringConstant {
@@ -80,8 +77,8 @@ func constPool(c *cf.Class, p *types.VarSym, nan bool) uint16 {
 // kotlinc inlines it, or else its static field.
 func (g *gen) constProp(p *types.VarSym) {
 	v, ok := constValue(p)
-	if ok && g.shared.opts.NormalizeNaNValuesInConstContext {
-		v = canonicalNaN(v)
+	if ok {
+		v = canonicalNaN(v) // NormalizeNaNValuesInConstContext
 	}
 	if !ok && p.Constant != nil {
 		v, ok = p.Constant, true // a compiled Kotlin one

@@ -4,8 +4,6 @@ tests/BreakContinue.kt	rejects invalid	BreakContinue.kt:88	MULTIPLE_LABELS_ARE_F
 tests/InvokeAndRecursiveResolve.kt	rejects invalid	InvokeAndRecursiveResolve.kt:16	TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM	type checking has run into a recursive problem; specify the type of 'test'
 tests/PackageQualified.kt	rejects invalid	a.kt:3	UNRESOLVED_IMPORT	unresolved import: java.*
 tests/ResolveToJava.kt	rejects invalid	a.kt:2	UNRESOLVED_IMPORT	unresolved import: java.*
-tests/annotations/declarationsInsideArguments/anonymousObjectInClassAnnotation.kt	rejects invalid	anonymousObjectInClassAnnotation.kt:11	ANNOTATION_ARGUMENT_MUST_BE_CONST	annotation argument must be a compile-time constant
-tests/annotations/declarationsInsideArguments/localClassInLambdaInClassAnnotation.kt	rejects invalid	localClassInLambdaInClassAnnotation.kt:14	ANNOTATION_ARGUMENT_MUST_BE_CONST	annotation argument must be a compile-time constant
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:6	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:9	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:12	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
@@ -1235,7 +1233,6 @@ tests/collectionLiterals/withPcla/withVariableWithDUB.kt	rejects invalid	withVar
 tests/collectionLiterals/withPcla/withVariableWithDUB.kt	rejects invalid	withVariableWithDUB.kt:21	ASSIGNMENT_TYPE_MISMATCH	type mismatch: inferred type is Array<Int> but Z was expected
 tests/collectionLiterals/withPcla/withVariableWithDUB.kt	rejects invalid	withVariableWithDUB.kt:21	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Int but Int was expected
 tests/collectionLiterals/withPcla/withVariableWithDUB.kt	rejects invalid	withVariableWithDUB.kt:34	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/constantEvaluator/constant/falsePositiveDivisionByZero.kt	rejects valid	falsePositiveDivisionByZero.kt:4	CONST_VAL_WITH_NON_CONST_INITIALIZER	const 'val' initializer should be a constant value
 tests/constantEvaluator/constant/unresolvedReference.kt	rejects invalid	unresolvedReference.kt:8	ANNOTATION_ARGUMENT_MUST_BE_CONST	annotation argument must be a compile-time constant
 tests/contextParameters/callableReferenceCompatibility.kt	rejects invalid	test.kt:23	OVERLOAD_RESOLUTION_AMBIGUITY	overload resolution ambiguity for ::bar: specify the expected function type
 tests/contextParameters/callableReferenceCompatibility.kt	rejects invalid	test.kt:25	OVERLOAD_RESOLUTION_AMBIGUITY	overload resolution ambiguity for ::baz: specify the expected function type
