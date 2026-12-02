@@ -284,11 +284,15 @@ func (c *Checker) innerType(ref *syntax.TypeRef) types.Type {
 		return c.outerAliasType(a, ref)
 	} else if a != nil && c.refLHS {
 		// A<String>.TA::f, of a typealias TA nested in A: as kotlinc,
-		// the arguments of A are misplaced, and all of them count as
-		// TA's.
+		// the arguments of A are misplaced, and, as of Kotlin 2.5, left
+		// out; 2.4 counted them as TA's.
 		c.errorf(ref.P, "TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED", "type arguments are only allowed on an outer class of an inner class: %s", ref.Name)
-		if n := countSegmentArgs(ref); n != len(a.TypeParams) {
-			c.errorf(ref.P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s", aliasArgsMsg(a))
+		if len(ref.Args) != len(a.TypeParams) {
+			p := ref.P
+			if len(ref.Parts) > 0 {
+				p = ref.Parts[len(ref.Parts)-1]
+			}
+			c.errorf(p, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s", aliasArgsMsg(a))
 		}
 		return types.InvalidType
 	}
