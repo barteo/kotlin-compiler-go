@@ -22,6 +22,11 @@ couldn't move here.
   safe-call receivers (ProhibitNotNullSmartCastsBasedOnFlexibleComponentsInEqualities).
   Covered by `testdata/run/platformSmartCasts.kt` and
   `testdata/errors/platformSmartCastReceivers.kt`.
+- Name-based and positional destructuring (NameBasedDestructuring): the
+  full form `(val a, var b = p) = e` and the square-bracket forms
+  `val [a, b] = e` and `[val a, var b] = e`, in statements, for loops and
+  lambda parameters. The short form's renaming, `val (a = p) = e`, stays
+  experimental in 2.5 and unsupported in kc.
 - `@BuilderInference` is deprecated at level ERROR in the 2.5 standard
   library.
 - `testdata/**/*.out` regenerated with kotlinc 2.5.0-RC2.
@@ -118,9 +123,8 @@ failures:
 - Collection literals and context-sensitive resolution by the expected
   type: 42 diagnostics tests rejected, and most of the 2,125 errors on
   lines that expect none.
-- Name-based and positional destructuring (NameBasedDestructuring) and
-  unnamed local variables: parse errors in 35 diagnostics and 8 box
-  tests.
+- Unnamed local variables (UnnamedLocalVariables): kc reports repeated
+  `val _ = e` as REDECLARATION, so 1 diagnostics test is rejected.
 - Callable references adapted to a generic vararg parameter: 4 box tests
   with wrong results.
 - A `when` without a matching branch throws a `NullPointerException`
@@ -144,7 +148,7 @@ failures:
   the fork's fixtures.
 
 Other new 2.5 language features may change behaviour that no test covers
-yet, for example NameBasedDestructuring, UnnamedLocalVariables and
+yet, for example UnnamedLocalVariables and
 ExplicitInlineValueClassesSyntax. `bench/conformance/testfile.go`'s
 `kotlin25Features` lists them all.
 

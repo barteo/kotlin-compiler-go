@@ -785,7 +785,6 @@ func (l *lowerer) dangling(n psi.NodeRef) syntax.Modifiers {
 // private function of its initializer, which kotlinc checks too: val
 // (a, b) = 1 to 2 without the standard library has an unresolved to.
 func (l *lowerer) nonLocalDestructuring(n psi.NodeRef) *syntax.FunDecl {
-	l.newDestructuring(n)
 	lp := l.pos(child(n, psi.KindLPAR))
 	if e := child(n, psi.KindERROR_ELEMENT); e.Valid() {
 		lp = l.pos(e) // which holds the entries

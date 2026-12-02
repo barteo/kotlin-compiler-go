@@ -2595,10 +2595,13 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 	switch t := p.tok(); t.Kind {
 	case VAL, VAR:
 		p.next()
-		if p.at(LPAREN) {
-			// val (a, b) = e
+		if p.at(LPAREN) || p.at(LBRACK) {
+			// val (a, b) = e, or val [a, b] = e
 			d := &Destructure{P: t.Pos, Mutable: t.Kind == VAR}
-			d.Names, d.Types, d.Annotations = p.destructuringEntries()
+			d.Names, d.Types, d.Annotations, d.Form = p.destructuringEntries(false)
+			if d.Form != nil && d.Form.Full {
+				p.unexpected("name") // val (val a) = e
+			}
 			p.expect(ASSIGN)
 			p.skipNL()
 			d.Init = p.parseExpr()
@@ -2635,6 +2638,17 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 		p.skipNL()
 		vs.Init = p.parseExpr()
 		return vs
+	case LPAREN, LBRACK:
+		if k := p.peekAfterNL(p.i + 1); k != VAL && k != VAR {
+			break
+		}
+		// (val a, var b = p) = e, or [val a, var b] = e
+		d := &Destructure{P: t.Pos}
+		d.Names, d.Types, d.Annotations, d.Form = p.destructuringEntries(false)
+		p.expect(ASSIGN)
+		p.skipNL()
+		d.Init = p.parseExpr()
+		return d
 	case FOR:
 		p.next()
 		p.expect(LPAREN)
@@ -2643,8 +2657,8 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 			f.Annotations = append(f.Annotations, p.annotation()) // for (@A i in r)
 			p.skipNL()
 		}
-		if p.at(LPAREN) {
-			f.Names, f.Types, f.Entries = p.destructuringEntries() // for ((k, v) in m)
+		if p.at(LPAREN) || p.at(LBRACK) {
+			f.Names, f.Types, f.Entries, f.Form = p.destructuringEntries(true) // for ((k, v) in m)
 		} else {
 			f.Var = p.ident().Text
 			if p.at(COLON) {
@@ -3450,9 +3464,9 @@ func (p *parser) parseLambda() *Lambda {
 		for {
 			p.skipNL()
 			var lp *LambdaParam
-			if p.at(LPAREN) {
+			if p.at(LPAREN) || p.at(LBRACK) {
 				lp = &LambdaParam{P: p.tok().Pos}
-				lp.Names, lp.Types = p.destructuringNames()
+				lp.Names, lp.Types, lp.Form = p.destructuringNames()
 			} else {
 				name := p.ident()
 				lp = &LambdaParam{P: name.Pos, Name: name.Text, Quoted: name.Quoted}
@@ -3545,7 +3559,7 @@ func (p *parser) lambdaParamsAt(i int) bool {
 	case IDENT:
 		k := p.toks[i+1].Kind
 		return k == ARROW || k == COMMA || k == COLON || k == NL && p.peekAfterNL(i+1) == ARROW
-	case LPAREN:
+	case LPAREN, LBRACK:
 		saved := p.i
 		p.i = i
 		defer func() { p.i = saved }()
@@ -3558,9 +3572,9 @@ func (p *parser) destructuredParam() bool {
 	depth := 0
 	for i := p.i; i < len(p.toks); i++ {
 		switch p.toks[i].Kind {
-		case LPAREN:
+		case LPAREN, LBRACK:
 			depth++
-		case RPAREN:
+		case RPAREN, RBRACK:
 			if depth--; depth == 0 {
 				k := p.peekAfterNL(i + 1)
 				return k == ARROW || k == COMMA || k == COLON
@@ -3572,24 +3586,44 @@ func (p *parser) destructuredParam() bool {
 	return false
 }
 
-// destructuringNames parses the names of a destructuring declaration,
-// (a, _, c: C), and their types, nil where omitted.
-func (p *parser) destructuringNames() ([]string, []*TypeRef) {
-	names, types, _ := p.destructuringEntries()
-	return names, types
+// destructuringNames parses the names of a lambda's destructured
+// parameter, (a, _, c: C), their types, nil where omitted, and the form
+// of Kotlin 2.5 it is written in (see destructuringEntries).
+func (p *parser) destructuringNames() ([]string, []*TypeRef, *DestructForm) {
+	names, types, _, form := p.destructuringEntries(true)
+	return names, types, form
 }
 
 // destructuringEntries parses the names of a destructuring declaration,
 // (@A a: T, b), with their types and annotations: nil where there are
-// none.
-func (p *parser) destructuringEntries() ([]string, []*TypeRef, [][]Annotation) {
-	p.expect(LPAREN)
+// none. It parses the forms of Kotlin 2.5 too, and returns how the
+// declaration is written, nil for (a, b) (see DestructForm): in square
+// brackets, [a, b], or in the full form, whose entries are declared with
+// val or var, (val a, var b = p) or [val a, var b]. valOnly is set for a
+// loop's variable and a lambda's parameter, whose entries can't be var.
+func (p *parser) destructuringEntries(valOnly bool) ([]string, []*TypeRef, [][]Annotation, *DestructForm) {
+	form := &DestructForm{}
+	closing := RPAREN
+	if p.at(LBRACK) {
+		form.Bracket, closing = p.next().Pos, RBRACK
+	} else {
+		p.expect(LPAREN)
+	}
+	form.Full = p.at(VAL) || p.at(VAR)
 	var names []string
 	var types []*TypeRef
 	var annots [][]Annotation
-	for !p.at(RPAREN) {
+	for !p.at(closing) {
+		var entry DestructEntry
+		if form.Full {
+			if !p.at(VAL) && (valOnly || !p.at(VAR)) {
+				p.unexpected("'val'")
+			}
+			kw := p.next()
+			entry.Kw, entry.Var = kw.Pos, kw.Kind == VAR
+		}
 		var as []Annotation
-		for p.at(AT) {
+		for !form.Full && p.at(AT) {
 			as = append(as, p.annotation())
 		}
 		if as != nil {
@@ -3598,18 +3632,29 @@ func (p *parser) destructuringEntries() ([]string, []*TypeRef, [][]Annotation) {
 			}
 			annots = append(annots, as)
 		}
-		names = append(names, p.ident().Text)
+		name := p.ident()
+		entry.P = name.Pos
+		names = append(names, name.Text)
 		var t *TypeRef
 		if p.at(COLON) {
 			p.next()
 			t = p.parseType()
 		}
 		types = append(types, t)
+		if p.at(ASSIGN) && form.Full && closing == RPAREN {
+			// (val a = p): the property it reads. The short form,
+			// (a = p), is experimental in kotlinc; psi's lowering
+			// reports it.
+			p.next()
+			prop := p.ident()
+			entry.Prop, entry.PropP = prop.Text, prop.Pos
+		}
+		form.Entries = append(form.Entries, entry)
 		if !p.comma() {
 			break
 		}
 	}
-	p.expect(RPAREN)
+	p.expect(closing)
 	if len(names) == 0 {
 		p.unexpected("name")
 	}
@@ -3618,7 +3663,10 @@ func (p *parser) destructuringEntries() ([]string, []*TypeRef, [][]Annotation) {
 			annots = append(annots, nil)
 		}
 	}
-	return names, types, annots
+	if !form.Full && form.Bracket.Line == 0 {
+		form = nil
+	}
+	return names, types, annots, form
 }
 
 // parseTry parses try { } catch (e: E) { } finally { }, with any number of

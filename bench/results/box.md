@@ -2,12 +2,12 @@
 
 The box tests of JetBrains/kotlin v2.5.0-RC2 (`compiler/testData/codegen/box`), each compiled by kc and run: its `box()` must return `"OK"`. `bench/kotlin-tests.sh box` writes this file, and [docs/conformance.md](../../docs/conformance.md) explains it.
 
-Of 7740 test files, 1000 are skipped and 6740 run. 6716 pass (99.6%).
+Of 7740 test files, 1000 are skipped and 6740 run. 6725 pass (99.8%).
 
 | Result | Tests | Share |
 |:---|---:|---:|
-| pass | 6716 | 99.6% |
-| parse/unsupported | 10 | 0.1% |
+| pass | 6725 | 99.8% |
+| parse/unsupported | 1 | 0.0% |
 | check error | 5 | 0.1% |
 | crash | 1 | 0.0% |
 | codegen error | 0 | 0.0% |
@@ -53,7 +53,7 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | controlStructures | 159 | 159 | 0 | 0 | 0 | 0 | 0 |
 | delegatedProperty | 155 | 155 | 0 | 0 | 0 | 0 | 0 |
 | bridges | 140 | 140 | 0 | 0 | 0 | 0 | 0 |
-| inline | 139 | 138 | 1 | 0 | 0 | 0 | 0 |
+| inline | 139 | 139 | 0 | 0 | 0 | 0 | 0 |
 | properties | 124 | 124 | 0 | 0 | 0 | 0 | 0 |
 | classes | 120 | 120 | 0 | 0 | 0 | 0 | 0 |
 | objects | 117 | 116 | 0 | 0 | 0 | 1 | 0 |
@@ -159,8 +159,8 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | interfaceCallsNCasts | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
 | javaInterop | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
 | jdk | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
-| multiDecl | 5 | 2 | 3 | 0 | 0 | 0 | 0 |
-| nameBasedDestructuring | 5 | 0 | 5 | 0 | 0 | 0 | 0 |
+| multiDecl | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
+| nameBasedDestructuring | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
 | storeStackBeforeInline | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
 | companion | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
 | deadCodeElimination | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
@@ -209,10 +209,7 @@ Tests that use a feature kc doesn't support, or syntax its parser doesn't, by th
 
 | Feature | Tests | Only blocker | Examples |
 |:---|---:|---:|:---|
-| `parse error: expected expression, found '_'` | 6 | 4 | `multiDecl/nameBasedDestructuringFullForm.kt`, `multiDecl/positionalDestructuringFullForm.kt` |
-| `parse error: expected identifier, found '_'` | 5 | 2 | `inline/positionBasedDestructuring.kt`, `multiDecl/nameBasedDestructuringFullForm.kt` |
 | `checker: non-reified type parameters with recursive bounds are not supported yet: _` | 1 | 1 | `reflection/typeOf/nonReifiedTypeParameters/recursiveBoundWithoutInline.kt` |
-| `parse error: expected newline or '_', found '_'` | 1 | 0 | `multiDecl/positionalDestructuringShortForm.kt` |
 
 ### Greedy order
 
@@ -220,10 +217,7 @@ At each step, the feature that unblocks the most tests given the ones before it.
 
 | Step | Feature | Tests unblocked | Total |
 |---:|:---|---:|---:|
-| 1 | `parse error: expected expression, found '_'` | 4 | 4 |
-| 2 | `parse error: expected identifier, found '_'` | 4 | 8 |
-| 3 | `checker: non-reified type parameters with recursive bounds are not supported yet: _` | 1 | 9 |
-| 4 | `parse error: expected newline or '_', found '_'` | 1 | 10 |
+| 1 | `checker: non-reified type parameters with recursive bounds are not supported yet: _` | 1 | 1 |
 
 ## Check errors
 

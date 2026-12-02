@@ -198,6 +198,9 @@ type Checker struct {
 	// refNames are the bound references x::m whose name, x::m.name, the
 	// checker made a string: of a member m, x must be a constant.
 	refNames map[*syntax.Member]*syntax.Lambda
+	// nameBasedRead is the property read of the entry of a name-based
+	// destructuring declaration being checked (see destructure).
+	nameBasedRead *syntax.Member
 	// superCallNoPrimary are the classes without a primary constructor
 	// whose supertype is initialized (reported, and the call dropped):
 	// kotlinc's class still has a primary constructor without

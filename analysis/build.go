@@ -904,19 +904,30 @@ func (b *builder) varStmt(x *syntax.VarStmt, el ElementID) {
 
 // destructured gives each entry of DESTRUCTURING_DECLARATION d the
 // declaration fact of the local that s, which the checker expanded,
-// declares for it. s's first statement holds the destructured value; the
-// others declare the entries in order, but for _.
+// declares for it, and the property a name-based entry renames, (val a =
+// p), the reference fact of its read. s's first statement holds the
+// destructured value; the others declare the entries in order, but for
+// _ unless it renames a property.
 func (b *builder) destructured(s *syntax.Destructure, d psi.NodeRef, snap psi.SnapshotID) {
 	if s == nil || !d.Valid() || len(s.Stmts) == 0 {
 		return
 	}
 	vars := s.Stmts[1:]
 	for e := d.FirstChild(); e.Valid() && len(vars) > 0; e = e.NextSibling() {
-		if e.NumericKind() != psi.KindDESTRUCTURING_DECLARATION_ENTRY || e.Name() == "_" {
+		if e.NumericKind() != psi.KindDESTRUCTURING_DECLARATION_ENTRY {
+			continue
+		}
+		ref := e.ChildKind(psi.KindREFERENCE_EXPRESSION)
+		if e.Name() == "_" && !(ref.Valid() && s.Form.NameBased()) {
 			continue
 		}
 		if vars[0].Name == e.Name() {
 			b.varStmt(vars[0], ElementID{Snapshot: snap, Node: e.ID()})
+			if m, ok := vars[0].Init.(*syntax.Member); ok && ref.Valid() && s.Form.NameBased() {
+				f := Fact{Type: b.cv.typ(m.Type())}
+				b.member(m, &f)
+				b.set(ElementID{Snapshot: snap, Node: ref.ID()}, f)
+			}
 		}
 		vars = vars[1:]
 	}

@@ -1385,8 +1385,6 @@ func TestKotlin24Syntax(t *testing.T) {
 func TestUnsupportedSyntax(t *testing.T) {
 	for _, src := range []string{
 		"class A { companion { val x = 1 } }\n",
-		"fun f(p: Pair<Int, Int>) { val [a, b] = p }\n",
-		"fun f(p: Pair<Int, Int>) { (val a, val b) = p }\n",
 	} {
 		s := psi.Parse("a.kt", src)
 		r, err := AnalyzeArena(context.Background(), Config{NoJDK: true}, []*psi.Snapshot{s})

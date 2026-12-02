@@ -3283,67 +3283,67 @@ tests/destructuring/deprecationOfParensShortFormWithNameMismatch.kt	skip	LANGUAG
 tests/destructuring/destructuringInInitializer.kt	skip	LANGUAGE	
 tests/destructuring/destructuringInInitializerOld.kt	skip	LANGUAGE	
 tests/destructuring/destructuringInWhenSubject.kt	rejects invalid	on an expected line	
-tests/destructuring/destructuringVariableNamedValue.kt	parse/unsupported	parse error: expected identifier, found '_'; parse error: expected expression, found '_'	destructuringVariableNamedValue.kt:9: expected identifier, found '['
+tests/destructuring/destructuringVariableNamedValue.kt	accepts valid		
 tests/destructuring/localVariableTargetOnDestructuring.kt	skip	LANGUAGE	
-tests/destructuring/localVariableTargetOnDestructuringAfter.kt	parse/unsupported	parse error: expected identifier, found '_'	localVariableTargetOnDestructuringAfter.kt:11: expected identifier, found '['
+tests/destructuring/localVariableTargetOnDestructuringAfter.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringAnnotationErrorShortFrom.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringContextErrorFullFrom.kt	parse/unsupported	name-based destructuring	
+tests/destructuring/nameBasedDestructuringContextErrorFullFrom.kt	rejects invalid	on an expected line	
 tests/destructuring/nameBasedDestructuringContextErrorShortFrom.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringContextFullFrom.kt	parse/unsupported	parse error: expected expression, found '_'; parse error: expected identifier, found '_'	nameBasedDestructuringContextFullFrom.kt:18: expected expression, found 'val'
+tests/destructuring/nameBasedDestructuringContextFullFrom.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringContextShortFrom.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringDeclarationFromDelegatedFullForm.kt	parse/unsupported	parse error: expected expression, found '_'	nameBasedDestructuringDeclarationFromDelegatedFullForm.kt:62: expected expression, found 'val'
+tests/destructuring/nameBasedDestructuringDeclarationFromDelegatedFullForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringDeclarationFromDelegatedShortForm.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringDeclarationFromFunFullForm.kt	parse/unsupported	parse error: expected expression, found '_'	nameBasedDestructuringDeclarationFromFunFullForm.kt:66: expected expression, found 'val'
+tests/destructuring/nameBasedDestructuringDeclarationFromFunFullForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringDeclarationFromFunShortForm.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringDeclarationFromGenericFullForm.kt	parse/unsupported	parse error: expected expression, found '_'	nameBasedDestructuringDeclarationFromGenericFullForm.kt:40: expected expression, found 'val'
+tests/destructuring/nameBasedDestructuringDeclarationFromGenericFullForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringDeclarationFromGenericShortForm.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringDeclarationFromNestedReceiverFullForm.kt	parse/unsupported	parse error: expected expression, found '_'	nameBasedDestructuringDeclarationFromNestedReceiverFullForm.kt:35: expected expression, found 'val'
+tests/destructuring/nameBasedDestructuringDeclarationFromNestedReceiverFullForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringDeclarationFromNestedReceiverShortForm.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringDeclarationFromReceiversFullForm.kt	parse/unsupported	parse error: expected expression, found '_'	nameBasedDestructuringDeclarationFromReceiversFullForm.kt:62: expected expression, found 'val'
+tests/destructuring/nameBasedDestructuringDeclarationFromReceiversFullForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringDeclarationFromReceiversShortForm.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringDeclarationFromTopLevelFullForm.kt	parse/unsupported	parse error: expected expression, found '_'	nameBasedDestructuringDeclarationFromTopLevelFullForm.kt:70: expected expression, found 'val'
+tests/destructuring/nameBasedDestructuringDeclarationFromTopLevelFullForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringDeclarationFromTopLevelShortForm.kt	skip	LANGUAGE	
 tests/destructuring/nameBasedDestructuringExplicitTypeErrorFullForm.kt	skip	LANGUAGE	
 tests/destructuring/nameBasedDestructuringExplicitTypeErrorShortForm.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringExplicitTypeFullForm.kt	parse/unsupported	parse error: expected expression, found '_'	nameBasedDestructuringExplicitTypeFullForm.kt:124: expected expression, found 'val'
+tests/destructuring/nameBasedDestructuringExplicitTypeFullForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringExplicitTypeShortForm.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringFullForm.kt	parse/unsupported	parse error: expected expression, found '_'; parse error: expected identifier, found '_'	nameBasedDestructuringFullForm.kt:7: expected expression, found 'val'
-tests/destructuring/nameBasedDestructuringFullFormErrors.kt	parse/unsupported	name-based destructuring	
-tests/destructuring/nameBasedDestructuringIllegalSyntaxFullForm.kt	parse/unsupported	name-based destructuring	
+tests/destructuring/nameBasedDestructuringFullForm.kt	accepts valid		
+tests/destructuring/nameBasedDestructuringFullFormErrors.kt	rejects invalid	on an expected line	
+tests/destructuring/nameBasedDestructuringIllegalSyntaxFullForm.kt	rejects invalid	on an expected line	
 tests/destructuring/nameBasedDestructuringIllegalSyntaxShortForm.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringJavaInteropErrorFullForm.kt	parse/unsupported	name-based destructuring	
+tests/destructuring/nameBasedDestructuringJavaInteropErrorFullForm.kt	rejects invalid	on an expected line	
 tests/destructuring/nameBasedDestructuringJavaInteropErrorShortForm.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringJavaInteropFullForm.kt	parse/unsupported	parse error: expected expression, found '_'; parse error: expected identifier, found '_'	JavaInteropPositive.kt:10: expected expression, found 'val'
+tests/destructuring/nameBasedDestructuringJavaInteropFullForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringJavaInteropShortForm.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringLambdaFromDelegateFullForm.kt	parse/unsupported	parse error: expected identifier, found '_'	nameBasedDestructuringLambdaFromDelegateFullForm.kt:57: expected identifier, found 'val'
+tests/destructuring/nameBasedDestructuringLambdaFromDelegateFullForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringLambdaFromDelegateShortForm.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringLambdaFromFunFullForm.kt	parse/unsupported	parse error: expected identifier, found '_'	nameBasedDestructuringLambdaFromFunFullForm.kt:26: expected identifier, found 'val'
+tests/destructuring/nameBasedDestructuringLambdaFromFunFullForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringLambdaFromFunShortForm.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringLambdaFromNestedReceiverFullForm.kt	parse/unsupported	parse error: expected identifier, found '_'	nameBasedDestructuringLambdaFromNestedReceiverFullForm.kt:31: expected identifier, found 'val'
+tests/destructuring/nameBasedDestructuringLambdaFromNestedReceiverFullForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringLambdaFromNestedReceiverShortForm.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringLambdaFromReceiversFullForm.kt	parse/unsupported	parse error: expected identifier, found '_'	nameBasedDestructuringLambdaFromReceiversFullForm.kt:59: expected identifier, found 'val'
+tests/destructuring/nameBasedDestructuringLambdaFromReceiversFullForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringLambdaFromReceiversShortForm.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringLambdaFromTopLevelFullForm.kt	parse/unsupported	parse error: expected identifier, found '_'	nameBasedDestructuringLambdaFromTopLevelFullForm.kt:68: expected identifier, found 'val'
+tests/destructuring/nameBasedDestructuringLambdaFromTopLevelFullForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringLambdaFromTopLevelShortForm.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringLambdaParamsMultipleFullForm.kt	parse/unsupported	parse error: expected identifier, found '_'	nameBasedDestructuringLambdaParamsMultipleFullForm.kt:43: expected identifier, found 'val'
+tests/destructuring/nameBasedDestructuringLambdaParamsMultipleFullForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringLambdaParamsMultipleShortForm.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringLambdaSamAndSuspendFullForm.kt	parse/unsupported	parse error: expected identifier, found '_'	nameBasedDestructuringLambdaSamAndSuspendFullForm.kt:25: expected identifier, found 'val'
+tests/destructuring/nameBasedDestructuringLambdaSamAndSuspendFullForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringLambdaSamAndSuspendShortForm.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringLoopFromDelegateFullForm.kt	parse/unsupported	parse error: expected identifier, found '_'	nameBasedDestructuringLoopFromDelegateFullForm.kt:62: expected identifier, found 'val'
+tests/destructuring/nameBasedDestructuringLoopFromDelegateFullForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringLoopFromDelegateShortForm.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringLoopFromFunFullForm.kt	parse/unsupported	parse error: expected identifier, found '_'	nameBasedDestructuringLoopFromFunFullForm.kt:54: expected identifier, found 'val'
+tests/destructuring/nameBasedDestructuringLoopFromFunFullForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringLoopFromFunShortForm.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringLoopFromGenericFullForm.kt	parse/unsupported	parse error: expected identifier, found '_'	nameBasedDestructuringLoopFromGenericFullForm.kt:42: expected identifier, found 'val'
+tests/destructuring/nameBasedDestructuringLoopFromGenericFullForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringLoopFromGenericShortForm.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringLoopFromNestedReceiverFullForm.kt	parse/unsupported	parse error: expected identifier, found '_'	nameBasedDestructuringLoopFromNestedReceiverFullForm.kt:34: expected identifier, found 'val'
+tests/destructuring/nameBasedDestructuringLoopFromNestedReceiverFullForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringLoopFromNestedReceiverShortForm.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringLoopFromReceiversFullForm.kt	parse/unsupported	parse error: expected identifier, found '_'	nameBasedDestructuringLoopFromReceiversFullForm.kt:61: expected identifier, found 'val'
+tests/destructuring/nameBasedDestructuringLoopFromReceiversFullForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringLoopFromReceiversShortForm.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringLoopFromTopLevelFullForm.kt	parse/unsupported	parse error: expected identifier, found '_'	nameBasedDestructuringLoopFromTopLevelFullForm.kt:65: expected identifier, found 'val'
+tests/destructuring/nameBasedDestructuringLoopFromTopLevelFullForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringLoopFromTopLevelShortForm.kt	skip	LANGUAGE	
 tests/destructuring/nameBasedDestructuringShortFormAfter.kt	skip	LANGUAGE	
 tests/destructuring/nameBasedDestructuringShortFormErrorsAfter.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringVisibilityFullForm.kt	parse/unsupported	name-based destructuring	
+tests/destructuring/nameBasedDestructuringVisibilityFullForm.kt	rejects invalid	on an expected line	
 tests/destructuring/nameBasedDestructuringVisibilityShortForm.kt	skip	LANGUAGE	
 tests/destructuring/nbdUnresolvedReferenceFunctionCallExpected.kt	skip	LANGUAGE	
 tests/destructuring/newDestructuringSyntax.kt	skip	LANGUAGE	
@@ -3352,10 +3352,10 @@ tests/destructuring/optInErrorInDestructuring.kt	skip	LANGUAGE
 tests/destructuring/optInErrorInDestructuringOld.kt	skip	LANGUAGE	
 tests/destructuring/optInOnDestructuring.kt	skip	LANGUAGE	
 tests/destructuring/parensShortFormWithInitializerWithoutLf.kt	skip	LANGUAGE	
-tests/destructuring/positionalDestructuringFullForm.kt	parse/unsupported	parse error: expected expression, found '_'; parse error: expected identifier, found '_'	positionalDestructuringFullForm.kt:6: expected expression, found 'val'
-tests/destructuring/positionalDestructuringFullFormErrors.kt	parse/unsupported	positional destructuring	
-tests/destructuring/positionalDestructuringShortForm.kt	parse/unsupported	parse error: expected identifier, found '_'; parse error: expected newline or '_', found '_'	positionalDestructuringShortForm.kt:6: expected identifier, found '['
-tests/destructuring/positionalDestructuringShortFormErrors.kt	parse/unsupported	positional destructuring	
+tests/destructuring/positionalDestructuringFullForm.kt	accepts valid		
+tests/destructuring/positionalDestructuringFullFormErrors.kt	rejects invalid	on an expected line	
+tests/destructuring/positionalDestructuringShortForm.kt	accepts valid		
+tests/destructuring/positionalDestructuringShortFormErrors.kt	rejects invalid	on an expected line	
 tests/destructuring/suppressOnNameBasedDestructuring.kt	skip	LANGUAGE	
 tests/destructuring/topLevelWithLambda.kt	rejects invalid	on an expected line	
 tests/destructuring/unresoledReferenceInNbd.kt	skip	LANGUAGE	
@@ -5569,7 +5569,7 @@ tests/inline/protectedMembers.kt	rejects invalid	on an expected line
 tests/inline/protectedMembersFromSuper.kt	rejects invalid	on an expected line	
 tests/inline/protectedStaticAndInline.kt	rejects invalid	on an expected line	
 tests/inline/publishedApi.kt	rejects invalid	on an expected line	
-tests/inline/publishedApiSpecialCases.kt	parse/unsupported	name-based destructuring	
+tests/inline/publishedApiSpecialCases.kt	rejects invalid	elsewhere	
 tests/inline/publishedApiSubstitutionOverride.kt	accepts valid		
 tests/inline/publishedFunInterface.kt	accepts valid		
 tests/inline/recursion.kt	rejects invalid	on an expected line	
@@ -9913,7 +9913,7 @@ tests/unnamedLocalVariables/unnamedLocalVariablesOld.kt	skip	LANGUAGE
 tests/unnamedLocalVariables/unnamedLocalVariables_Disabled.kt	skip	LANGUAGE	
 tests/unnamedLocalVariables/unnamedLocalVariables_DisabledOld.kt	skip	LANGUAGE	
 tests/unnamedLocalVariables/unnamedTypeArgumentVsNamedUnderscore.kt	rejects invalid	on an expected line	
-tests/unnamedLocalVariables/withUnitType.kt	parse/unsupported	parse error: expected identifier, found '_'	test.kt:34: expected identifier, found '['
+tests/unnamedLocalVariables/withUnitType.kt	rejects valid	conflicting declarations: _	test.kt:25: conflicting declarations: _
 tests/unnamedParameterOnOverride.kt	rejects invalid	on an expected line	
 tests/unqualifiedEnum/correctJava.kt	skip	LANGUAGE	
 tests/unqualifiedEnum/enumWithTheSameNameAsEntry.kt	skip	LANGUAGE	
