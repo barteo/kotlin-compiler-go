@@ -1,7 +1,9 @@
 name: Release
 
 # Builds kc for Linux, macOS and Windows, on amd64 and arm64, and
-# smoke-tests each binary on its own platform. A pushed release tag also
+# smoke-tests each binary on its own platform. Each platform gets two
+# archives: kc, and kc_..._standalone, built with -tags kc_embed_stdlib,
+# whose kc run needs no Kotlin installed. A pushed release tag also
 # publishes the archives (.tar.gz, and .zip for Windows) and their
 # SHA256SUMS as a GitHub release.
 #
@@ -88,6 +90,14 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      # The standalone archive's kc carries the Kotlin standard library
+      # (internal/stdlib), which go generate fetches and checks.
+      - name: Fetch the Kotlin standard library
+        run: go generate ./internal/stdlib
+
+      # Each platform has two archives: kc, and kc with the standard
+      # library embedded (_standalone), which kc run uses when it finds
+      # no other.
       - name: Build and package
         env:
           GOOS: ${{ matrix.goos }}
@@ -95,25 +105,40 @@ jobs:
           CGO_ENABLED: '0'
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          name=kc_${VERSION}_${GOOS}_${GOARCH}
           exe=kc
           if [ "$GOOS" = windows ]; then exe=kc.exe; fi
-          mkdir -p "dist/$name"
-          go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "dist/$name/$exe" ./cmd/kc
-          cp README.md LICENSE THIRD_PARTY_NOTICES.md tools/gradle/use-kc.init.gradle.kts "dist/$name/"
-          if [ "$GOOS" = windows ]; then
-            archive=$name.zip
-            (cd dist && zip -qr "$archive" "$name")
-          else
-            archive=$name.tar.gz
-            tar -C dist -czf "dist/$archive" "$name"
-          fi
-          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+          for variant in "" _standalone; do
+            name=kc_${VERSION}_${GOOS}_${GOARCH}$variant
+            tags=
+            if [ -n "$variant" ]; then tags=kc_embed_stdlib; fi
+            mkdir -p "dist/$name"
+            go build -trimpath -tags "$tags" -ldflags "-s -w -X main.version=$VERSION" -o "dist/$name/$exe" ./cmd/kc
+            cp README.md LICENSE THIRD_PARTY_NOTICES.md tools/gradle/use-kc.init.gradle.kts "dist/$name/"
+            if [ "$GOOS" = windows ]; then
+              archive=$name.zip
+              (cd dist && zip -qr "$archive" "$name")
+            else
+              archive=$name.tar.gz
+              tar -C dist -czf "dist/$archive" "$name"
+            fi
+            ls -l "dist/$name/$exe"
+            if [ -n "$variant" ]; then
+              echo "STANDALONE_ARCHIVE=$archive" >> "$GITHUB_ENV"
+            else
+              echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+            fi
+          done
 
       - uses: actions/upload-artifact@v7
         with:
           name: kc_${{ matrix.goos }}_${{ matrix.goarch }}
           path: dist/${{ env.ARCHIVE }}
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kc_${{ matrix.goos }}_${{ matrix.goarch }}_standalone
+          path: dist/${{ env.STANDALONE_ARCHIVE }}
           if-no-files-found: error
 
   # Each binary compiles and runs the README's first example on a runner of
@@ -173,6 +198,34 @@ jobs:
         run: |
           "$KC" -d "$RUNNER_TEMP/out" testdata/run/fizzBuzz.kt
           java -cp "$RUNNER_TEMP/out" FizzBuzzKt | tr -d '\r' | diff - <(tr -d '\r' < testdata/run/fizzBuzz.out)
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: kc_${{ matrix.goos }}_${{ matrix.goarch }}_standalone
+          path: dist
+
+      # The standalone kc runs a Kotlin program in its own VM with the
+      # standard library it carries: no KOTLIN_HOME, and no kotlinc or
+      # java on PATH, which the runner images have.
+      - name: Standalone kc run fizzBuzz
+        run: |
+          name=kc_${VERSION}_${{ matrix.goos }}_${{ matrix.goarch }}_standalone
+          if [ "${{ matrix.goos }}" = windows ]; then
+            pwsh -NoProfile -Command "Expand-Archive -Path dist/$name.zip -DestinationPath dist"
+            kc=dist/$name/kc.exe
+          else
+            tar -C dist -xzf "dist/$name.tar.gz"
+            kc=dist/$name/kc
+          fi
+          path=
+          IFS=: read -ra dirs <<< "$PATH"
+          for d in "${dirs[@]}"; do
+            if [ -e "$d/java" ] || [ -e "$d/java.exe" ] || [ -e "$d/kotlinc" ] || [ -e "$d/kotlinc.bat" ]; then continue; fi
+            path=${path:+$path:}$d
+          done
+          env -u KOTLIN_HOME -u JAVA_HOME PATH="$path" "$kc" run -time testdata/run/fizzBuzz.kt 2> "$RUNNER_TEMP/err" | tr -d '\r' | diff - <(tr -d '\r' < testdata/run/fizzBuzz.out)
+          cat "$RUNNER_TEMP/err"
+          grep -q '^stdlib   embedded ' "$RUNNER_TEMP/err"
 
   libkc:
     name: libkc (${{ matrix.platform }})
