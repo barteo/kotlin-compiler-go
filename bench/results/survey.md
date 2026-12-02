@@ -1,6 +1,6 @@
 # Survey of 9 Kotlin libraries
 
-Written by `bench/survey -repos` (see `bench/survey.sh`). For each repository that `bench/survey/repos.txt` lists, at its pinned release tag, a detector that reads kc's tokens lists the features each file uses that kc doesn't support. A file is *blocked* by each of them. The ranking counts the library code that the JVM compilation includes (the `main` sets, 1128 files); the tests (1373 files) are counted apart. The detector only sees syntax and the names of the 147 inline-only functions of the standard library's default imports, so an unblocked file isn't guaranteed to compile. Each repository's own report, with every file's blockers, is in `bench/results/survey/`.
+Written by `bench/survey -repos` (see `bench/survey.sh`). For each repository that `bench/survey/repos.txt` lists, at its pinned release tag, a detector that reads kc's tokens lists the features each file uses that kc doesn't support. A file is *blocked* by each of them. The ranking counts the library code that the JVM compilation includes (the `main` sets, 1128 files); the tests (1373 files) are counted apart. The detector only sees syntax and the names of the 150 inline-only functions of the standard library's default imports, so an unblocked file isn't guaranteed to compile. Each repository's own report, with every file's blockers, is in `bench/results/survey/`.
 
 ## Repositories
 

@@ -586,23 +586,8 @@ func (g *gen) funMeta(s *metaScope, fd *syntax.FunDecl, owner *types.ClassSym) *
 	}
 	// Its contract's returnsResultOf(f) and returnsParameter(p).
 	f.ResultOf, f.Returned = sym.ResultOf, sym.Returned
-	for _, e := range sym.Implies {
-		im := kmeta.Implies{Returns: kmeta.ReturnsAny, Param: e.Param, Holds: e.Holds, Negated: e.Negated, Null: e.Null}
-		switch e.Returns {
-		case 1:
-			im.Returns = kmeta.ReturnsTrue
-		case 0:
-			im.Returns = kmeta.ReturnsFalse
-		case 2:
-			im.Returns = kmeta.ReturnsNotNull
-		case 3:
-			im.Returns = kmeta.ReturnsNull
-		}
-		if e.Is != nil {
-			im.Is = s.typ(*e.Is)
-		}
-		f.Implies = append(f.Implies, im)
-	}
+	c := s.contract(sym)
+	f.Implies, f.CondReturns, f.HoldsIn = c.Implies, c.CondReturns, c.HoldsIn
 	return f
 }
 
@@ -652,6 +637,12 @@ func (g *gen) propMeta(s *metaScope, p *types.VarSym, pd *syntax.PropDecl, cp *s
 	flags := kmeta.MakeFlags(ann, vis, mod, kmeta.KindDeclaration) | kmeta.PropGetter | kmeta.PropReturnValue(kmeta.ReturnValueStatus(p.ReturnValue))
 	accessor := kmeta.MakeFlags(false, vis, mod, 0)
 	kp := &kmeta.Property{Name: p.Name, TypeParams: tps, Type: s.typ(p.Type), GetterFlags: accessor, SetterFlags: accessor}
+	if pd != nil && pd.Getter != nil {
+		kp.GetterContract = s.accessorContract(pd.Getter.Sym)
+	}
+	if pd != nil && pd.Setter != nil {
+		kp.SetterContract = s.accessorContract(pd.Setter.Sym)
+	}
 	if p.Mutable {
 		flags |= kmeta.PropVar | kmeta.PropSetter
 	}
@@ -1480,4 +1471,60 @@ func localsMeta(s *metaScope, decls []syntax.Decl) []*kmeta.Property {
 		out = append(out, byN[n])
 	}
 	return out
+}
+
+// contract converts the conditional effects of f's contract: returns(v)
+// implies cond, cond implies returns(v) and cond holdsIn lambda.
+func (s *metaScope) contract(f *types.FunSym) kmeta.Contract {
+	var c kmeta.Contract
+	for _, e := range f.Implies {
+		c.Implies = append(c.Implies, s.effect(e))
+	}
+	for _, e := range f.CondReturns {
+		c.CondReturns = append(c.CondReturns, s.effect(e))
+	}
+	for _, h := range f.HoldsIn {
+		kh := kmeta.HoldsIn{Lambda: h.Lambda}
+		for _, e := range h.Conds {
+			kh.Conds = append(kh.Conds, s.effect(e))
+		}
+		c.HoldsIn = append(c.HoldsIn, kh)
+	}
+	return c
+}
+
+// accessorContract converts the contract of accessor f, or returns nil.
+func (s *metaScope) accessorContract(f *types.FunSym) *kmeta.Contract {
+	if f == nil {
+		return nil
+	}
+	c := s.contract(f)
+	for i, once := range f.Once {
+		if once {
+			c.InPlace = append(c.InPlace, kmeta.InPlace{Param: i, Kind: kmeta.ExactlyOnce})
+		}
+	}
+	if len(c.Implies) == 0 && len(c.CondReturns) == 0 && len(c.HoldsIn) == 0 && len(c.InPlace) == 0 {
+		return nil
+	}
+	return &c
+}
+
+// effect converts one effect of a contract.
+func (s *metaScope) effect(e types.Effect) kmeta.Implies {
+	im := kmeta.Implies{Returns: kmeta.ReturnsAny, Param: e.Param, Holds: e.Holds, Negated: e.Negated, Null: e.Null, Not: e.Not}
+	switch e.Returns {
+	case 1:
+		im.Returns = kmeta.ReturnsTrue
+	case 0:
+		im.Returns = kmeta.ReturnsFalse
+	case 2:
+		im.Returns = kmeta.ReturnsNotNull
+	case 3:
+		im.Returns = kmeta.ReturnsNull
+	}
+	if e.Is != nil {
+		im.Is = s.typ(*e.Is)
+	}
+	return im
 }

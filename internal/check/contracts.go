@@ -1,7 +1,9 @@
 package check
 
 import (
+	"fmt"
 	"maps"
+	"slices"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -23,26 +25,31 @@ func dropContracts(checkers []*Checker) {
 			for _, d := range ds {
 				switch d := d.(type) {
 				case *syntax.FunDecl:
-					o := contractOwner{name: d.Name, recv: d.Recv != nil, params: d.Params, contexts: d.Contexts}
+					o := contractOwner{fn: d, name: d.Name, recv: d.Recv != nil, params: d.Params, contexts: d.Contexts, tparams: typeParamNames(d.TypeParams)}
 					if cls != nil {
-						o.class = cls.Name
+						o.class, o.outer = cls.Name, classTypeParamNames(cls)
+					}
+					o.notAllowed = contractNotAllowed(&d.Modifiers, cls)
+					if d.Modifiers.Operator && forbiddenOperators[d.Name] {
+						o.notAllowed = "contracts are not allowed for operator " + d.Name
 					}
 					d.Once, d.InPlace, d.AtLeastOnce, d.Implies, d.Calls, d.ContractConds = c.dropContract(d.Body, imported, o)
 					c.misplacedContracts(d.Body, d.ExprBody, imported)
 				case *syntax.PropDecl:
-					o := contractOwner{name: d.Name, recv: d.Recv != nil, contexts: d.Contexts}
+					o := contractOwner{name: d.Name, recv: d.Recv != nil, contexts: d.Contexts, outer: typeParamNames(d.TypeParams)}
 					if cls != nil {
-						o.class = cls.Name
+						o.class, o.outer = cls.Name, append(o.outer, classTypeParamNames(cls)...)
 					}
-					if d.Getter != nil {
-						c.dropContract(d.Getter.Body, imported, o)
-						c.misplacedContracts(d.Getter.Body, d.Getter.ExprBody, imported)
-					}
-					if d.Setter != nil {
-						so := o
-						so.params = d.Setter.Params
-						c.dropContract(d.Setter.Body, imported, so)
-						c.misplacedContracts(d.Setter.Body, d.Setter.ExprBody, imported)
+					o.notAllowed = contractNotAllowed(&d.Modifiers, cls)
+					c.contractsIn(d.Init, imported, false)
+					for _, acc := range []*syntax.FunDecl{d.Getter, d.Setter} {
+						if acc == nil {
+							continue
+						}
+						ao := o
+						ao.fn, ao.params, ao.accessor = acc, acc.Params, d
+						acc.Once, acc.InPlace, acc.AtLeastOnce, acc.Implies, acc.Calls, acc.ContractConds = c.dropContract(acc.Body, imported, ao)
+						c.misplacedContracts(acc.Body, acc.ExprBody, imported)
 					}
 				case *syntax.ClassDecl:
 					decls(d.Members, d)
@@ -89,8 +96,24 @@ func (c *Checker) contractsIn(n any, imported, local bool) {
 			}
 		}
 	}
+	var anon map[*syntax.Call]bool
 	syntax.Inspect(n, func(x any) bool {
 		switch x := x.(type) {
+		case *syntax.Lambda:
+			// fun(x: T) { contract { … } }: of an anonymous function.
+			if x.Anon && x.Body != nil && len(x.Body.Stmts) > 0 {
+				var first any = x.Body.Stmts[0]
+				if s, ok := first.(*syntax.ExprStmt); ok {
+					first = s.X
+				}
+				if call, ok := first.(*syntax.Call); ok && c.contractCall(call, imported) {
+					c.errorf(call.Fun.Pos(), "CONTRACT_NOT_ALLOWED", "contracts are not allowed for anonymous functions")
+					if anon == nil {
+						anon = map[*syntax.Call]bool{}
+					}
+					anon[call] = true
+				}
+			}
 		case *syntax.LocalFun:
 			c.contractsIn(x.Decl.Body, imported, true)
 			c.contractsIn(x.Decl.ExprBody, imported, true)
@@ -101,7 +124,7 @@ func (c *Checker) contractsIn(n any, imported, local bool) {
 		case *syntax.ObjectExpr:
 			members(x.Decl)
 		case *syntax.Call:
-			if c.contractCall(x, imported) {
+			if !anon[x] && c.contractCall(x, imported) {
 				if local {
 					c.errorf(x.Fun.Pos(), "CONTRACT_NOT_ALLOWED", "contracts are not allowed for local functions")
 				} else {
@@ -175,12 +198,30 @@ func (c *Checker) contractBuilderCalls(b *syntax.Block, l *syntax.Lambda) {
 				c.addContractCall(b, f.P)
 			}
 		case *syntax.Member:
-			if x.Infix && f.Name == "implies" {
+			if x.Infix && (f.Name == "implies" || f.Name == "holdsIn") {
 				c.addContractCall(b, f.P)
+			}
+			if x.Infix && (f.Name == "holdsIn" || f.Name == "implies" && !isEffectCall(f.X)) {
+				// cond holdsIn block and cond implies returns() are
+				// @ExperimentalExtendedContracts.
+				if c.extContractCalls == nil {
+					c.extContractCalls = map[*syntax.Block][]syntax.Pos{}
+				}
+				c.extContractCalls[b] = append(c.extContractCalls[b], f.P)
 			}
 		}
 		return true
 	})
+}
+
+// isEffectCall reports whether x is a call of returns or returnsNotNull.
+func isEffectCall(x syntax.Expr) bool {
+	call, ok := x.(*syntax.Call)
+	if !ok {
+		return false
+	}
+	id, ok := call.Fun.(*syntax.Ident)
+	return ok && (id.Name == "returns" || id.Name == "returnsNotNull")
 }
 
 func (c *Checker) addContractCall(b *syntax.Block, p syntax.Pos) {
@@ -212,10 +253,24 @@ func (c *Checker) dropContract(b *syntax.Block, imported bool, o contractOwner) 
 	}
 	l, ok := call.Args[0].(*syntax.Lambda)
 	if !ok || l.Anon {
-		c.errorf(call.P, "CONTRACT_NOT_ALLOWED", "contract is not allowed here: its argument must be a lambda")
+		if ok {
+			// contract(fun ContractBuilder.() { … }): of an anonymous
+			// function, which kotlinc reads no effects of.
+			c.errorf(call.Fun.Pos(), "CONTRACT_NOT_ALLOWED", "contracts are not allowed for anonymous functions")
+			c.errorf(call.P, "ERROR_IN_CONTRACT_DESCRIPTION", "error in contract description: the contract's argument must be a lambda")
+		} else {
+			c.errorf(call.Fun.Pos(), "CONTRACT_NOT_ALLOWED", "contract should be the first statement")
+		}
 		return nil, nil, nil, nil, nil, nil
 	}
-	c.contractDescription(call, l, o)
+	var dropped map[syntax.Expr]bool
+	if o.notAllowed != "" {
+		// As kotlinc, which checks the description no further, but
+		// reads the effects all the same.
+		c.errorf(call.Fun.Pos(), "CONTRACT_NOT_ALLOWED", "%s", o.notAllowed)
+	} else {
+		dropped = c.contractDescription(call, l, o)
+	}
 	if c.file != nil && c.file.Annotated != nil {
 		syntax.Inspect(l.Body, func(n any) bool {
 			for _, a := range c.file.Annotated[n] {
@@ -250,6 +305,9 @@ func (c *Checker) dropContract(b *syntax.Block, imported bool, o contractOwner) 
 		if !ok {
 			return true
 		}
+		if dropped[c] {
+			return false
+		}
 		if m, ok := c.Fun.(*syntax.Member); ok && m.Name == "implies" && len(c.Args) == 1 {
 			switch {
 			case o.simpleEffect(m.X) && o.condition(c.Args[0]):
@@ -263,6 +321,14 @@ func (c *Checker) dropContract(b *syntax.Block, imported bool, o contractOwner) 
 		}
 		if ims, ok := contractImplies(c); ok {
 			implies = append(implies, ims...)
+			return false
+		}
+		if im, ok := condReturns(c); ok && o.fn != nil {
+			o.fn.CondReturns = append(o.fn.CondReturns, im)
+			return false
+		}
+		if h, ok := holdsIn(c); ok && o.fn != nil {
+			o.fn.HoldsIn = append(o.fn.HoldsIn, h)
 			return false
 		}
 		if len(c.Args) != 1 && len(c.Args) != 2 {
@@ -355,33 +421,11 @@ func contractImplies(c *syntax.Call) ([]syntax.Implies, bool) {
 	if !ok || m.Name != "implies" || len(c.Args) != 1 {
 		return nil, false
 	}
-	ret, ok := m.X.(*syntax.Call)
-	if !ok || len(ret.Args) > 1 {
+	r, ok := returnsValue(m.X)
+	if !ok {
 		return nil, false
 	}
-	id, ok := ret.Fun.(*syntax.Ident)
-	if !ok || id.Name != "returns" && id.Name != "returnsNotNull" {
-		return nil, false
-	}
-	im.Returns = -1
-	if id.Name == "returnsNotNull" {
-		if len(ret.Args) != 0 {
-			return nil, false
-		}
-		im.Returns = 2
-	} else if len(ret.Args) == 1 {
-		switch v := ret.Args[0].(type) {
-		case *syntax.BoolLit:
-			im.Returns = 0
-			if v.Val {
-				im.Returns = 1
-			}
-		case *syntax.NullLit:
-			im.Returns = 3
-		default:
-			return nil, false
-		}
-	}
+	im.Returns = r
 	var out []syntax.Implies
 	var conj func(x syntax.Expr) bool
 	conj = func(x syntax.Expr) bool {
@@ -398,6 +442,87 @@ func contractImplies(c *syntax.Call) ([]syntax.Implies, bool) {
 		return nil, false
 	}
 	return out, true
+}
+
+// returnsValue reads a returns effect: -1 for returns(), 0 for
+// returns(false), 1 for returns(true), 2 for returnsNotNull() and 3 for
+// returns(null).
+func returnsValue(x syntax.Expr) (int, bool) {
+	ret, ok := x.(*syntax.Call)
+	if !ok || len(ret.Args) > 1 {
+		return 0, false
+	}
+	id, ok := ret.Fun.(*syntax.Ident)
+	if !ok || id.Name != "returns" && id.Name != "returnsNotNull" {
+		return 0, false
+	}
+	if id.Name == "returnsNotNull" {
+		return 2, len(ret.Args) == 0
+	}
+	if len(ret.Args) == 0 {
+		return -1, true
+	}
+	switch v := ret.Args[0].(type) {
+	case *syntax.BoolLit:
+		if v.Val {
+			return 1, true
+		}
+		return 0, true
+	case *syntax.NullLit:
+		return 3, true
+	}
+	return 0, false
+}
+
+// condReturns reads cond implies returns(value), whose condition is a
+// single null or is check of a parameter, as kotlinc reads it
+// (ConditionImpliesReturnsContracts).
+func condReturns(c *syntax.Call) (syntax.Implies, bool) {
+	m, ok := c.Fun.(*syntax.Member)
+	if !ok || m.Name != "implies" || len(c.Args) != 1 {
+		return syntax.Implies{}, false
+	}
+	r, ok := returnsValue(c.Args[0])
+	if !ok {
+		return syntax.Implies{}, false
+	}
+	im, ok := impliedCondition(syntax.Implies{Returns: r}, m.X)
+	if !ok || im.Holds {
+		return im, false
+	}
+	return im, true
+}
+
+// holdsIn reads cond holdsIn lambda, of a conjunction of the conditions
+// impliedCondition reads (HoldsInContracts).
+func holdsIn(c *syntax.Call) (syntax.HoldsIn, bool) {
+	m, ok := c.Fun.(*syntax.Member)
+	if !ok || m.Name != "holdsIn" || len(c.Args) != 1 {
+		return syntax.HoldsIn{}, false
+	}
+	l, ok := c.Args[0].(*syntax.Ident)
+	if !ok {
+		return syntax.HoldsIn{}, false
+	}
+	h := syntax.HoldsIn{Lambda: l.Name}
+	var conj func(x syntax.Expr) bool
+	conj = func(x syntax.Expr) bool {
+		if b, ok := x.(*syntax.Binary); ok && b.Op == syntax.AND {
+			return conj(b.X) && conj(b.Y)
+		}
+		if b, ok := x.(*syntax.BoolLit); ok && b.Val {
+			return true
+		}
+		im, ok := impliedCondition(syntax.Implies{Returns: -1}, x)
+		if ok {
+			h.Conds = append(h.Conds, im)
+		}
+		return ok
+	}
+	if !conj(m.X) {
+		return syntax.HoldsIn{}, false
+	}
+	return h, true
 }
 
 // impliedCondition reads one condition of a contract's implies, im with
@@ -417,26 +542,30 @@ func impliedCondition(im syntax.Implies, cond syntax.Expr) (syntax.Implies, bool
 		}
 		p = x.X
 	case *syntax.Is:
-		if x.Not {
-			return im, false
-		}
-		p, im.Is = x.X, x.Ref
+		p, im.Is, im.Not = x.X, x.Ref, x.Not
 	case *syntax.Ident:
 		p, im.Holds = x, true
+	case *syntax.This:
+		p, im.Holds = x, true // this@f holdsIn block
 	case *syntax.Unary:
-		if b, ok := x.X.(*syntax.Binary); ok && x.Op == syntax.NOT {
-			// !(p == null) is p != null.
-			if _, null := b.Y.(*syntax.NullLit); !null || b.Op != syntax.EQ && b.Op != syntax.EQ_EQ_EQ {
-				return im, false
-			}
-			p = b.X
-			break
-		}
-		id, ok := x.X.(*syntax.Ident)
-		if x.Op != syntax.NOT || !ok {
+		if x.Op != syntax.NOT {
 			return im, false
 		}
-		p, im.Holds, im.Negated = id, true, true // implies (!p)
+		// !(p == null) is p != null, !p is p being false, and !(p is T)
+		// is p !is T.
+		in, ok := impliedCondition(im, x.X)
+		if !ok {
+			return im, false
+		}
+		switch {
+		case in.Holds:
+			in.Negated = !in.Negated
+		case in.Is != nil:
+			in.Not = !in.Not
+		default:
+			in.Null = !in.Null
+		}
+		return in, true
 	default:
 		return im, false
 	}
@@ -455,47 +584,111 @@ func impliedCondition(im syntax.Implies, cond syntax.Expr) (syntax.Implies, bool
 // contractEffects sets the effects of function d's contract on its
 // symbol, once its parameters are declared.
 func (c *Checker) contractEffects(d *syntax.FunDecl, sym *types.FunSym) {
-	for _, im := range d.Implies {
-		e := types.Effect{Returns: im.Returns, Param: -2, Holds: im.Holds, Negated: im.Negated, Null: im.Null}
-		if im.Param == "this" {
-			if d.Recv != nil {
-				e.Param = -1
+	c.contractEffectsOf(d, sym, d.Recv != nil, false)
+}
+
+// accessorEffects sets the effects of the contracts of property d's
+// accessors on their symbols (AllowContractsOnPropertyAccessors), once
+// the property's receiver is resolved: this@p is the receiver, the
+// extension receiver or the class's instance.
+func (c *Checker) accessorEffects(d *syntax.PropDecl) {
+	for _, acc := range []*syntax.FunDecl{d.Getter, d.Setter} {
+		if acc != nil && acc.Sym != nil && (len(acc.Implies) > 0 || len(acc.CondReturns) > 0 || len(acc.HoldsIn) > 0 || len(acc.ContractConds) > 0) {
+			if acc.Sym.Recv.K == types.Invalid && acc.Sym.Owner != nil {
+				defer func(f *types.FunSym) { f.Recv = types.Type{} }(acc.Sym)
+				acc.Sym.Recv = acc.Sym.Owner.This() // for this@C is T
 			}
-		} else {
-			for i, p := range d.Params {
-				if p.Name == im.Param {
-					e.Param = i
-				}
-			}
-			// As in metadata, a context parameter's index follows the
-			// value parameters'.
-			for i, p := range d.Contexts {
-				if e.Param == -2 && p.Name == im.Param && p.Name != "_" {
-					e.Param = len(d.Params) + i
-				}
-			}
+			c.contractEffectsOf(acc, acc.Sym, true, true)
 		}
-		if e.Param == -2 {
-			continue
+	}
+}
+
+// contractEffect resolves effect im of the contract of function d, or an
+// accessor, whose this is a receiver if recv: its parameter, by its index
+// in sym, and the type of its is check.
+func (c *Checker) contractEffect(im syntax.Implies, d *syntax.FunDecl, sym *types.FunSym, recv, accessor bool) (types.Effect, bool) {
+	e := types.Effect{Returns: im.Returns, Param: -2, Holds: im.Holds, Negated: im.Negated, Null: im.Null, Not: im.Not}
+	if im.Param == "this" {
+		if recv {
+			e.Param = -1
 		}
-		if im.Is != nil {
-			// As in x is T, T's type arguments may be left out where
-			// x's type gives them: this@bind is Either.Right.
-			c.bareRef, c.bareSubject = im.Is, sym.Recv
-			if e.Param >= len(sym.Params) {
-				c.bareSubject = sym.Contexts[e.Param-len(sym.Params)].Type
-			} else if e.Param >= 0 {
-				c.bareSubject = sym.Params[e.Param].Type
+	} else {
+		e.Param = contractParam(d, im.Param)
+	}
+	if e.Param == -2 {
+		return e, false
+	}
+	if im.Is != nil {
+		// As in x is T, T's type arguments may be left out where
+		// x's type gives them: this@bind is Either.Right.
+		c.bareRef, c.bareSubject = im.Is, sym.Recv
+		if e.Param >= len(sym.Params) {
+			if i := e.Param - len(sym.Params); i < len(sym.Contexts) {
+				c.bareSubject = sym.Contexts[i].Type
 			}
-			t := c.resolveType(im.Is)
-			c.bareRef = nil
-			if t.K == types.Invalid {
-				continue
-			}
-			e.Is = &t
+		} else if e.Param >= 0 {
+			c.bareSubject = sym.Params[e.Param].Type
+		}
+		t := c.resolveType(im.Is)
+		c.bareRef = nil
+		if t.K == types.Invalid {
+			return e, false
+		}
+		if t.IsParam() && (accessor || !slices.Contains(sym.TypeParams, t.Param())) {
+			// Not the owner's: ERROR_IN_CONTRACT_DESCRIPTION (see
+			// contractDescription).
+			return e, false
+		}
+		e.Is = &t
+		if !im.Not {
 			c.impossibleIs(im.Is.P, c.bareSubject, c.bareSubject, t, false)
 		}
-		sym.Implies = append(sym.Implies, e)
+	}
+	return e, true
+}
+
+// contractParam returns the index of d's parameter name, as in metadata,
+// where a context parameter's follows the value parameters', or -2.
+func contractParam(d *syntax.FunDecl, name string) int {
+	for i, p := range d.Params {
+		if p.Name == name {
+			return i
+		}
+	}
+	for i, p := range d.Contexts {
+		if p.Name == name && p.Name != "_" {
+			return len(d.Params) + i
+		}
+	}
+	return -2
+}
+
+func (c *Checker) contractEffectsOf(d *syntax.FunDecl, sym *types.FunSym, recv, accessor bool) {
+	for _, im := range d.Implies {
+		if e, ok := c.contractEffect(im, d, sym, recv, accessor); ok {
+			sym.Implies = append(sym.Implies, e)
+		}
+	}
+	for _, im := range d.CondReturns {
+		if e, ok := c.contractEffect(im, d, sym, recv, accessor); ok {
+			sym.CondReturns = append(sym.CondReturns, e)
+		}
+	}
+	for _, h := range d.HoldsIn {
+		l := contractParam(d, h.Lambda)
+		if l < 0 || l >= len(d.Params) {
+			continue
+		}
+		eh := types.HoldsIn{Lambda: l}
+		ok := true
+		for _, im := range h.Conds {
+			e, good := c.contractEffect(im, d, sym, recv, accessor)
+			ok = ok && good
+			eh.Conds = append(eh.Conds, e)
+		}
+		if ok && len(eh.Conds) > 0 {
+			sym.HoldsIn = append(sym.HoldsIn, eh)
+		}
 	}
 	if len(d.ContractConds) > 0 {
 		env := map[string]types.Type{}
@@ -619,11 +812,55 @@ func builderNullCheck(x syntax.Expr) bool {
 // contractOwner is the function, or property accessor, a contract
 // describes.
 type contractOwner struct {
-	name     string // the function's, or the property's
-	class    string // the name of the class it is a member of, or ""
-	recv     bool   // it is an extension
+	fn       *syntax.FunDecl // the function, or the accessor
+	name     string          // the function's, or the property's
+	class    string          // the name of the class it is a member of, or ""
+	recv     bool            // it is an extension
 	params   []*syntax.Param
 	contexts []*syntax.Param
+	// accessor is the property of an accessor's contract.
+	accessor *syntax.PropDecl
+	// tparams are the names of the owner's type parameters, and outer
+	// those of the type parameters in scope that aren't its own: its
+	// class's, or an accessor's property's.
+	tparams, outer []string
+	// notAllowed, if set, is why the owner may not have a contract, as
+	// kotlinc's FirContractChecker reports it (CONTRACT_NOT_ALLOWED).
+	notAllowed string
+}
+
+// forbiddenOperators are the operators that may not have contracts,
+// where AllowContractsOnSomeOperators allows the others.
+var forbiddenOperators = map[string]bool{
+	"equals": true, "compareTo": true, "getValue": true, "setValue": true, "provideDelegate": true,
+	"get": true, "set": true, "plus": true, "minus": true, "times": true, "div": true, "rem": true,
+	"plusAssign": true, "minusAssign": true, "timesAssign": true, "divAssign": true, "remAssign": true, "of": true,
+}
+
+// contractNotAllowed returns why a member, with modifiers mods, of class
+// cls (nil at top level) may not have a contract, or "": it is open,
+// abstract or an override, or an interface's.
+func contractNotAllowed(mods *syntax.Modifiers, cls *syntax.ClassDecl) string {
+	open := mods.Open || mods.Abstract || mods.Override
+	if cls != nil && cls.Interface && mods.Visibility != syntax.Private {
+		open = true
+	}
+	if open {
+		return "contracts are not allowed for open or override functions"
+	}
+	return ""
+}
+
+func typeParamNames(tps []*syntax.TypeParam) []string {
+	var out []string
+	for _, tp := range tps {
+		out = append(out, tp.Name)
+	}
+	return out
+}
+
+func classTypeParamNames(d *syntax.ClassDecl) []string {
+	return typeParamNames(d.TypeParams)
 }
 
 // contractDescription reports the statements of the lambda of contract
@@ -632,10 +869,10 @@ type contractOwner struct {
 // returnsNotNull() and callsInPlace(p, kind), the first two of which may
 // imply a condition made of parameters, this@owner, true, false, is
 // checks, comparisons with null, !, && and ||.
-func (c *Checker) contractDescription(call *syntax.Call, l *syntax.Lambda, o contractOwner) {
+func (c *Checker) contractDescription(call *syntax.Call, l *syntax.Lambda, o contractOwner) (dropped map[syntax.Expr]bool) {
 	if len(l.Body.Stmts) == 0 {
 		c.errorf(call.P, "ERROR_IN_CONTRACT_DESCRIPTION", "error in contract description: the contract is empty")
-		return
+		return nil
 	}
 	for _, s := range l.Body.Stmts {
 		var x syntax.Expr
@@ -648,31 +885,40 @@ func (c *Checker) contractDescription(call *syntax.Call, l *syntax.Lambda, o con
 		if x != nil && syntax.IsInvalid(x) {
 			continue // what syntax errors left out, which psi reports
 		}
-		if p, ok := o.contextCallsInPlace(x); ok {
+		if p, ok := o.contextCallsInPlace(x); ok && o.accessor == nil {
+			// Of an accessor, kotlinc reports nothing (KT-79025).
 			// As kotlinc, at the contract call.
 			c.errorf(call.P, "ERROR_IN_CONTRACT_DESCRIPTION", "error in contract description: callsInPlace contract cannot be applied to context parameter '%s' because context arguments can never be lambdas", p)
 			continue
 		}
-		if x == nil || !o.effect(x) {
-			p := l.P
-			switch s := s.(type) {
-			case *syntax.VarStmt:
-				p = s.P
-			case *syntax.Assign:
-				p = s.P
-			case *syntax.While:
-				p = s.P
-			case *syntax.For:
-				p = s.P
-			case *syntax.Destructure:
-				p = s.P
+		if x != nil && o.effect(x) {
+			if c.badEffect(x, call, o) {
+				if dropped == nil {
+					dropped = map[syntax.Expr]bool{}
+				}
+				dropped[x] = true
 			}
-			if x != nil {
-				p = x.Pos()
-			}
-			c.errorf(p, "ERROR_IN_CONTRACT_DESCRIPTION", "error in contract description: not an effect that a contract can declare")
+			continue
 		}
+		p := l.P
+		switch s := s.(type) {
+		case *syntax.VarStmt:
+			p = s.P
+		case *syntax.Assign:
+			p = s.P
+		case *syntax.While:
+			p = s.P
+		case *syntax.For:
+			p = s.P
+		case *syntax.Destructure:
+			p = s.P
+		}
+		if x != nil {
+			p = x.Pos()
+		}
+		c.errorf(p, "ERROR_IN_CONTRACT_DESCRIPTION", "error in contract description: not an effect that a contract can declare")
 	}
+	return dropped
 }
 
 // contextCallsInPlace returns the name of the context parameter x is a
@@ -824,4 +1070,420 @@ func (c *Checker) resolveTypeQuiet(ref *syntax.TypeRef) types.Type {
 		return types.InvalidType
 	}
 	return t
+}
+
+// contractNamesTypeParams reports whether a contract's effect of f
+// checks a value against a type that names f's type parameters, which
+// a call's type arguments give (see callTypeArgs).
+func contractNamesTypeParams(f *types.FunSym) bool {
+	if len(f.TypeParams) == 0 {
+		return false
+	}
+	names := func(es []types.Effect) bool {
+		return slices.ContainsFunc(es, func(e types.Effect) bool { return e.Is != nil && e.Is.HasParams() })
+	}
+	if names(f.Implies) || names(f.CondReturns) {
+		return true
+	}
+	return slices.ContainsFunc(f.HoldsIn, func(h types.HoldsIn) bool { return names(h.Conds) })
+}
+
+// callTypeArgs returns t, a type of f's contract, with f's type
+// parameters replaced by call x's type arguments: value is R for its R.
+func callTypeArgs(x *syntax.Call, f *types.FunSym, t types.Type) types.Type {
+	targs := x.Reified
+	if targs == nil {
+		targs = x.ContractTypes
+	}
+	if !t.HasParams() || len(targs) != len(f.TypeParams) {
+		return t
+	}
+	sub := types.Subst{}
+	for i, tp := range f.TypeParams {
+		sub[tp] = types.Arg{T: targs[i]}
+	}
+	return sub.Apply(t)
+}
+
+// iteratorNarrows returns the smart casts the contract of the iterator()
+// a for loop calls says hold once it returns: returns() implies
+// (this@iterator is Range) (AllowContractsOnSomeOperators).
+func (c *Checker) iteratorNarrows(s *syntax.For) []narrow {
+	switch {
+	case s.Iter != nil && len(s.Iter.Implies) > 0:
+		m := &syntax.Member{X: s.Range, Name: "iterator"}
+		m.P = s.Range.Pos()
+		call := &syntax.Call{Fun: m, Sym: s.Iter, Operator: true}
+		call.P = m.P
+		return c.contractNarrows(call, -1)
+	case s.IterVar != nil:
+		if call, ok := s.IterVar.Init.(*syntax.Call); ok {
+			return c.contractNarrows(call, -1)
+		}
+	}
+	return nil
+}
+
+// hasContract reports whether f's contract has effects that a call's
+// data flow reads.
+func hasContract(f *types.FunSym) bool {
+	return f != nil && (len(f.Implies) > 0 || len(f.CondReturns) > 0 || len(f.HoldsIn) > 0)
+}
+
+// getterOf returns the getter that reading property m calls, if known.
+func getterOf(m *syntax.Member) *types.FunSym {
+	switch {
+	case m.Getter != nil:
+		return m.Getter
+	case m.Prop != nil:
+		return m.Prop.Getter
+	}
+	return nil
+}
+
+// setterOf returns the setter that assigning property m calls, if known.
+func setterOf(m *syntax.Member) *types.FunSym {
+	switch {
+	case m.Setter != nil:
+		return m.Setter
+	case m.Getter != nil && m.Getter.ExtSetter != nil:
+		return m.Getter.ExtSetter
+	case m.Prop != nil:
+		return m.Prop.Setter
+	}
+	return nil
+}
+
+// getterCall returns the call of its getter that reading property m is,
+// if the getter has a contract (AllowContractsOnPropertyAccessors): this
+// of the contract is m's receiver.
+func getterCall(m *syntax.Member) *syntax.Call {
+	if m.Call != nil {
+		// One with context parameters: the call of its getter.
+		if hasContract(m.Call.Sym) && !m.Safe {
+			return m.Call
+		}
+		return nil
+	}
+	g := getterOf(m)
+	if !hasContract(g) || m.Safe {
+		return nil
+	}
+	call := &syntax.Call{Fun: m, Sym: g}
+	call.P = m.P
+	return call
+}
+
+// setterCall returns the call of its setter that assignment s of a
+// property is, if the setter has a contract: its parameter is the
+// assigned value.
+func setterCall(s *syntax.Assign) *syntax.Call {
+	m, ok := s.Target.(*syntax.Member)
+	if !ok || s.Op != syntax.ASSIGN || m.Safe {
+		return nil
+	}
+	f := setterOf(m)
+	if !hasContract(f) {
+		return nil
+	}
+	call := &syntax.Call{Fun: m, Sym: f, Args: []syntax.Expr{s.Value}}
+	call.P = m.P
+	return call
+}
+
+// holdsInNarrows returns the smart casts that the holdsIn effects of f's
+// contract give in the lambda passed for its parameter param at call x,
+// whose arguments go to the parameters of amap: cond holdsIn block
+// (HoldsInContracts).
+func (c *Checker) holdsInNarrows(x *syntax.Call, f *types.FunSym, amap []int, param int) []narrow {
+	if f == nil || param < 0 {
+		return nil
+	}
+	var out []narrow
+	for _, h := range f.HoldsIn {
+		if h.Lambda != param {
+			continue
+		}
+		call := *x
+		call.Sym, call.ArgMap = f, amap
+		out = append(out, c.effectNarrows(&call, f, h.Conds, -1)...)
+	}
+	return out
+}
+
+// holdsInScope returns s, with the smart casts of holdsInNarrows.
+func (c *Checker) holdsInScope(s *scope, x *syntax.Call, f *types.FunSym, amap []int, param int) *scope {
+	ns := c.holdsInNarrows(x, f, amap, param)
+	if ns == nil {
+		return s
+	}
+	return &scope{parent: s, narrows: ns, depth: s.depth}
+}
+
+// condReturnsType returns t, the type of call x, as its contract's
+// cond implies returnsNotNull() makes it where the arguments' types
+// tell that cond holds: not nullable (ConditionImpliesReturnsContracts).
+// Of a boxed primitive, Int? as Int, code generation unboxes the result.
+func (c *Checker) condReturnsType(x *syntax.Call, t types.Type) types.Type {
+	f := x.Sym
+	if f == nil || len(f.CondReturns) == 0 || !types.MayBeNull(t) || t.HasVars() {
+		return t
+	}
+	nn := t.NonNull()
+	if nn.K == types.TypeParam || nn.K == types.Class && nn.C.Value {
+		return t
+	}
+	if c.condReturnsNotNull(x) {
+		return nn
+	}
+	return t
+}
+
+// condReturnsNotNull reports whether call x's contract's cond implies
+// returnsNotNull() holds for its arguments, as they are once it returns:
+// with what its returns() implies (this != null) tells.
+func (c *Checker) condReturnsNotNull(x *syntax.Call) bool {
+	f := x.Sym
+	if f == nil || len(f.CondReturns) == 0 {
+		return false
+	}
+	c.push()
+	defer c.pop()
+	c.scope.narrows = append(c.scope.narrows, c.contractNarrows(x, -1)...)
+	for _, e := range f.CondReturns {
+		if e.Returns == 2 && c.condHolds(x, f, e) {
+			return true
+		}
+	}
+	return false
+}
+
+// condHolds reports whether the types of call x's arguments tell that
+// condition e of f's contract holds.
+func (c *Checker) condHolds(x *syntax.Call, f *types.FunSym, e types.Effect) bool {
+	arg := effectArg(x, f, e)
+	if arg == nil || e.Holds {
+		return false
+	}
+	at := arg.Type()
+	if k, ok := c.narrowKeyOf(arg); ok {
+		if isVar(k.sym) && len(c.nestedAssigns[k.sym]) > 0 {
+			return false // a var a closure assigns: K2 tells nothing of it
+		}
+		at = k.t
+	}
+	if at.K == types.Invalid || at.HasVars() {
+		return false
+	}
+	switch {
+	case e.Null && !e.Not:
+		return at.K == types.Null || at.K == types.Nothing && at.N
+	case e.Is == nil:
+		return !types.MayBeNull(at)
+	}
+	is := callTypeArgs(x, f, *e.Is)
+	if is.HasParams() {
+		return false
+	}
+	if !e.Not {
+		return c.subtype(at, is)
+	}
+	// x !is T: of a type no T is, or known not to be one.
+	if types.MayBeNull(at) && types.MayBeNull(is) {
+		return false
+	}
+	nn, ist := at.NonNull(), is.NonNull()
+	if nn.K == types.Null || nn.K == types.Nothing {
+		return !types.MayBeNull(is) || nn.K == types.Nothing && !at.N
+	}
+	if k, ok := c.narrowKeyOf(arg); ok && ist.K == types.Class && c.knownNotIs(k, ist.C) {
+		return true
+	}
+	if nn.K == types.Any || ist.K == types.Any || c.subtype(nn, ist) || c.subtype(ist, nn) {
+		return false
+	}
+	// Unrelated types no value has both of: one of them final, or both
+	// classes, not interfaces.
+	final := func(t types.Type) bool { return t.K != types.Class || t.C.Final && !t.C.Interface }
+	class := func(t types.Type) bool { return t.K != types.Class || !t.C.Interface }
+	return final(nn) || final(ist) || class(nn) && class(ist)
+}
+
+// knownNotIs reports whether the value of narrowing key k is known not to
+// be a cls, as after x !is Number for an Int.
+func (c *Checker) knownNotIs(k narrow, cls *types.ClassSym) bool {
+	for s := c.scope; s != nil; s = s.parent {
+		for _, n := range s.narrows {
+			if n.sym != k.sym || n.recv != k.recv || n.not == nil {
+				continue
+			}
+			if slices.ContainsFunc(n.not.classes, func(e *types.ClassSym) bool { return cls.IsSubclassOf(e) }) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// effectArg returns the argument of call x of f that effect e is about,
+// or nil.
+func effectArg(x *syntax.Call, f *types.FunSym, e types.Effect) syntax.Expr {
+	if e.Param < 0 {
+		m, ok := x.Fun.(*syntax.Member)
+		if !ok || m.Safe {
+			return nil
+		}
+		if ch, ok := m.X.(*syntax.Checked); ok {
+			return ch.X
+		}
+		return m.X
+	}
+	if i := e.Param - len(f.Params); i >= 0 {
+		if i < len(x.Ctx) {
+			return x.Ctx[i]
+		}
+		return nil
+	}
+	for k, a := range x.Args {
+		i := k
+		if k < len(x.ArgMap) {
+			i = x.ArgMap[k]
+		}
+		if i == e.Param {
+			return a
+		}
+	}
+	return nil
+}
+
+// isNameRef reports whether x reads a variable or property by its name:
+// x, this or a.x, not a literal or a call.
+func isNameRef(x syntax.Expr) bool {
+	switch x := unchecked(x).(type) {
+	case *syntax.Ident, *syntax.This:
+		return true
+	case *syntax.Member:
+		return isNameRef(x.X) || x.Prop != nil || x.Getter != nil
+	}
+	return false
+}
+
+// condReturnsAssigned narrows target, assigned the value of call, of a
+// boxed primitive type that cond implies returnsNotNull() makes not
+// nullable, to the primitive: x = x.inc(), or x++, of an Int? x (see
+// condReturnsType). The var holds the boxed value.
+func (c *Checker) condReturnsAssigned(target syntax.Expr, call *syntax.Call) {
+	k, ok := c.narrowKeyOf(target)
+	if !ok || !types.MayBeNull(k.t) || !k.t.NonNull().IsPrimitive() || !c.condReturnsNotNull(call) {
+		return
+	}
+	k.t = k.t.NonNull()
+	c.scope.narrows = append(c.scope.narrows, k)
+}
+
+// readCall returns the call of its getter that property read x is, if
+// the getter has a contract: a.p, p of an implicit receiver, or a
+// property with context parameters.
+func readCall(x syntax.Expr) *syntax.Call {
+	switch x := x.(type) {
+	case *syntax.Member:
+		return getterCall(x)
+	case *syntax.Ident:
+		if x.Call != nil {
+			if hasContract(x.Call.Sym) {
+				return x.Call
+			}
+			return nil
+		}
+		if x.Member != nil {
+			return getterCall(x.Member)
+		}
+		if x.Sym != nil && x.Sym.Kind == types.Global {
+			// A top-level property.
+			g := x.Sym.Getter
+			if g == nil {
+				g = x.Sym.Contracts[0]
+			}
+			if hasContract(g) {
+				call := &syntax.Call{Fun: x, Sym: g}
+				call.P = x.P
+				return call
+			}
+		}
+	}
+	return nil
+}
+
+// condContractNarrows returns the smart casts that the contract of call
+// x, a condition, gives where it is true and where it is false: those
+// of returns(true) and returns(false), and of returnsNotNull() and
+// returns(), which hold wherever it returned.
+func (c *Checker) condContractNarrows(x *syntax.Call) (whenTrue, whenFalse []narrow) {
+	both := append(c.contractNarrows(x, 2), c.contractNarrows(x, -1)...)
+	return append(c.contractNarrows(x, 1), both...), append(c.contractNarrows(x, 0), both...)
+}
+
+// badEffect reports effect x of a contract, which effect accepts, if
+// kotlinc's FirContractChecker rejects it all the same
+// (ERROR_IN_CONTRACT_DESCRIPTION): a cond implies returnsNotNull() whose
+// cond isn't a single null or is check of a parameter, which kotlinc
+// reports at the contract call; a condition p is T where T is a type
+// parameter not the function's own, as its class's or, for an accessor,
+// its property's, whose check is erased (NotSelfTypeParameter); and a
+// condition that is a value of a type other than Boolean, as this@p of
+// a Boolean? receiver.
+func (c *Checker) badEffect(x syntax.Expr, call *syntax.Call, o contractOwner) bool {
+	cl := x.(*syntax.Call)
+	m, ok := cl.Fun.(*syntax.Member)
+	if !ok {
+		return false
+	}
+	cond := m.X
+	switch {
+	case m.Name == "holdsIn":
+	case m.Name == "implies" && o.simpleEffect(cl.Args[0]):
+		if _, ok := condReturns(cl); !ok {
+			c.errorf(syntax.StartPos(call), "ERROR_IN_CONTRACT_DESCRIPTION", "error in contract description: only 'null' and 'is' checks, not arbitrary expressions, may be used in this contract")
+			return true
+		}
+	default:
+		cond = cl.Args[0]
+	}
+	bad := ""
+	syntax.Inspect(cond, func(n any) bool {
+		switch n := n.(type) {
+		case *syntax.Is:
+			if t := n.Ref; bad == "" && t != nil && len(t.Args) == 0 && t.Params == nil && slices.Contains(o.outer, t.Name) && !slices.Contains(o.tparams, t.Name) {
+				bad = fmt.Sprintf("type parameter '%s' does not belong to contract owner", t.Name)
+			}
+			return false
+		case *syntax.Binary:
+			if n.Op != syntax.AND && n.Op != syntax.OR {
+				return false
+			}
+		case *syntax.This:
+			if bad == "" && o.nullableBoolRecv() {
+				bad = fmt.Sprintf("'this@%s' is not a boolean expression", n.Label)
+			}
+		}
+		return true
+	})
+	if bad != "" {
+		c.errorf(syntax.StartPos(x), "ERROR_IN_CONTRACT_DESCRIPTION", "error in contract description: %s", bad)
+		return true
+	}
+	return false
+}
+
+// nullableBoolRecv says whether the owner's extension receiver, as this@p
+// in a condition, is Boolean?.
+func (o contractOwner) nullableBoolRecv() bool {
+	var r *syntax.TypeRef
+	switch {
+	case o.accessor != nil:
+		r = o.accessor.Recv
+	case o.fn != nil:
+		r = o.fn.Recv
+	}
+	return r != nil && r.Nullable && (r.Name == "Boolean" || r.Name == "kotlin.Boolean")
 }

@@ -1,8 +1,8 @@
 # kotlin-compiler-go: a Kotlin compiler in Go
 
 `kc` is a Kotlin compiler for the JVM, written in Go. On real libraries
-it compiles 10x faster or more than `kotlinc` running in a warm JVM, and uses
-about a tenth of the memory. The libraries it builds pass their own test
+it compiles 10x faster or more than `kotlinc` in a warm Gradle daemon, and
+uses a seventh to a tenth of the memory. The libraries it builds pass their own test
 suites ([Survey of real code](docs/survey.md)). It passes all 6,575
 of `kotlinc`'s box tests that it runs, and rejects what `kotlinc` rejects
 in 99% of its diagnostics tests ([Conformance](docs/conformance.md)).
@@ -12,23 +12,25 @@ checks less than `kotlinc` does ([What it doesn't do](#what-it-doesnt-do)).
 
 ## Results
 
-`kc` against `kotlinc` 2.4.21 on a Linux x86_64 cloud machine (4 CPUs,
-15 GB), JDK 21. `kotlinc` runs in a warm JVM, as it does in the Gradle daemon:
-the median of repeated compilations in one JVM, after the JIT has warmed
-up. `kc` uses all cores, as it does by default.
+`kc` against `kotlinc` 2.5.0-RC2 on a Linux x86_64 cloud machine (4 CPUs,
+15 GB), JDK 21: the compile tasks of a Gradle 8.14.3 build, rebuilt in one
+warm daemon. `kotlinc` runs warm in the Kotlin daemon, and `kc` on the
+`kc -serve` processes the daemon keeps
+([the init script](#use-it-in-a-gradle-build)), on one core (`kc -j 1`).
 
-| Project | Files | Lines | `kotlinc` | `kc` | Speedup |
+| Project | Files | Lines | `kotlinc` | `kc -j 1` | Speedup |
 |:---|---:|---:|---:|---:|---:|
-| kotlinpoet 2.4.0 | 39 | 8.7k | 3.44 s | 211 ms | **16x** |
-| Ktor 3.6.0 (`ktor-io`, `ktor-utils`, `ktor-http`) | 236 | 24k | 6.96 s | 698 ms | **10x** |
-| kotlinx-coroutines-core 1.11.0 | 169 | 34k | 6.88 s | 643 ms | **11x** |
+| kotlinpoet 2.4.0 | 39 | 8.7k | 3.78 s | 328 ms | **11.5x** |
+| Ktor 3.6.0 (`ktor-io`, `ktor-utils`, `ktor-http`) | 236 | 24k | 7.08 s | 683 ms | **10.4x** |
+| kotlinx-coroutines-core 1.11.0 | 169 | 34k | 7.30 s | 756 ms | **9.6x** |
 
-- **On one core** (`kc -j 1`) `kc` is still 8.2–11x faster than warm
-  `kotlinc`: 300 ms, 849 ms and 796 ms.
+- **On all cores** (`kc -j 4`, the default) `kc` is 13–20x faster than
+  warm `kotlinc`: 188 ms, 454 ms and 567 ms.
 - **Cold**, with a new JVM per build as on the command line or in CI,
-  `kotlinc` takes 17.8 s, 45.7 s and 28.5 s, 44–84x slower than `kc`.
-- **Memory:** `kc` peaks at 94–140 MB, and cold `kotlinc`, with an 8 GB
-  heap limit, at 0.94–1.04 GB.
+  `kotlinc` takes 17.0 s, 46.7 s and 27.3 s, 39–49x slower than
+  `kc -j 1` run as a process (370 ms, 950 ms and 694 ms).
+- **Memory:** `kc` peaks at 102–162 MB, and cold `kotlinc`, with an 8 GB
+  heap limit, at 0.98–1.08 GB.
 
 How each number is measured, and the full tables with CPU time, are in
 [Benchmark](docs/benchmark.md).
@@ -62,14 +64,14 @@ on one thread, `kc` is faster at each phase that both of them run:
 
 | Work | `kotlinc` | `kc -j 1` | Ratio |
 |:---|---:|---:|---:|
-| Parsing | 4.0 s | 0.65 s | ~6x |
-| Resolution and type checking | 26.8 s | 3.06 s | ~9x |
-| Checkers (warnings and errors) | 17.9 s | none | |
-| Reading the class path | 1.4 s | 0.03 s | |
-| Backend, with inlining and writing | 34.7 s | 3.39 s | ~10x |
-| **Total** | **84.8 s** | **7.13 s** | **12x** |
+| Parsing | 7.0 s | 0.47 s | ~15x |
+| Resolution and type checking | 21.7 s | 4.06 s | ~5x |
+| Checkers (warnings and errors) | 19.5 s | none | |
+| Reading the class path | 1.2 s | 0.03 s | |
+| Backend, with inlining and writing | 42.7 s | 2.12 s | ~20x |
+| **Total** | **92.2 s** | **7.12 s** | **13x** |
 
-Even without its checkers, `kotlinc` would take 67 s, 9x as long as
+Even without its checkers, `kotlinc` would take 73 s, 10x as long as
 `kc`. This profile is of 500 generated files (202k lines) in a warm JVM
 ([Where kotlinc's time goes](docs/benchmark.md#where-kotlincs-time-goes)).
 
@@ -79,8 +81,8 @@ Even without its checkers, `kotlinc` would take 67 s, 9x as long as
   seconds starting the JVM and warming up the JIT.
 - **Parallelism.** `kc` parses, checks bodies and generates class files
   on all cores; `kotlinc`'s frontend uses one.
-- **Fewer passes.** `kotlinc`'s time is spread over 93 IR lowerings and
-  330 checkers, none above about 2%. `kc` generates code in one pass
+- **Fewer passes.** `kotlinc`'s time is spread over 96 IR lowerings and
+  356 checkers, none above about 1%. `kc` generates code in one pass
   over the checked AST.
 - **Lazy inputs.** `kc` indexes the class path in about 30 ms while
   parsing, and decodes a class only when it's first used.
@@ -206,7 +208,7 @@ There is no Gradle plugin. [tools/gradle/use-kc.init.gradle.kts](tools/gradle/us
 KC=$PWD/bin/kc ./gradlew assembleDebug --init-script /path/to/kotlin-compiler-go/tools/gradle/use-kc.init.gradle.kts
 ```
 
-The tasks compile on `kc -serve` processes that the Gradle daemon keeps for its later tasks and builds, as it keeps `kotlinc` warm in the Kotlin daemon. A server keeps the JDK's index and what it read of each module's libraries for that module's next compile, and reads the build's own outputs on the class path, the jars and directories under the root project's directory, anew each time. A task goes to the server that compiled it last if that one is free, and a new server starts when all are busy, so there are as many as the build ran tasks at once, each of about 200 MB for Ktor's modules. A server that fails, or that runs a `kc` binary since replaced, is replaced, and a task whose server didn't answer runs `kc` as a process of its own. On Ktor's three modules the compile tasks take 565 ms this way at `-j 1` and 407 ms at `-j 4`, against 5.6 s with warm `kotlinc` ([bench/results/time-ktor.md](bench/results/time-ktor.md), from `bench/ktor-time.sh`). `KC_SERVE=0` runs a process per task.
+The tasks compile on `kc -serve` processes that the Gradle daemon keeps for its later tasks and builds, as it keeps `kotlinc` warm in the Kotlin daemon. A server keeps the JDK's index and what it read of each module's libraries for that module's next compile, and reads the build's own outputs on the class path, the jars and directories under the root project's directory, anew each time. A task goes to the server that compiled it last if that one is free, and a new server starts when all are busy, so there are as many as the build ran tasks at once, each of about 200 MB for Ktor's modules. A server that fails, or that runs a `kc` binary since replaced, is replaced, and a task whose server didn't answer runs `kc` as a process of its own. On Ktor's three modules the compile tasks take 683 ms this way at `-j 1` and 454 ms at `-j 4`, against 7.1 s with warm `kotlinc` ([bench/results/time-ktor.md](bench/results/time-ktor.md), from `bench/ktor-time.sh`). `KC_SERVE=0` runs a process per task.
 
 If `kc` fails on a module, `kotlinc` compiles that module and the build log says so. A module that uses a compiler plugin `kc` doesn't apply, such as one that generates code the program needs, is also left to `kotlinc`, with a warning that names the plugin. `kc` compiles whole modules, so the tasks are not incremental. A new `kc` binary recompiles every module, and a build without the init script recompiles with `kotlinc`.
 

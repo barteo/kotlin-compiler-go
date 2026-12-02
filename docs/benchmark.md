@@ -1,7 +1,8 @@
 # Benchmark
 
-`kc` against `kotlinc` 2.4.21, on a generated project and three real
-libraries. Earlier runs are in this file's git history.
+`kc` against `kotlinc` 2.5.0-RC2, on a generated project and three real
+libraries. Earlier runs, including those against `kotlinc` 2.4.21, are in
+this file's git history.
 
 ## Running
 
@@ -60,12 +61,18 @@ pass the builds' options (module name, opt-ins, `-jvm-default`).
 `kotlinc` compiles the source sets as multiplatform fragments, as Gradle
 does. Incremental compilation and tests are left out.
 
+kotlinx.coroutines 1.11.0, its latest release, marks one parameter
+`@BuilderInference` (`common/src/channels/Deprecated.kt`), which Kotlin
+2.5 deprecates with an error. `bench/coroutines-time.sh` compiles a copy
+of its sources without that annotation, for both compilers and Gradle;
+builder inference needs none since K2.
+
 ## Results
 
 A Linux x86_64 cloud machine (4 CPUs, 15 GB), JDK 21, hyperfine 2.0.0,
-with the commands above, on 30 November 2026, with `kc` at `8e776a8`.
+with the commands above, on 2 December 2026, with `kc` at `a7d638b`.
 
-Wall time in Gradle 8.14.3, with the Kotlin Gradle plugin 2.4.21: the
+Wall time in Gradle 8.14.3, with the Kotlin Gradle plugin 2.5.0-RC2: the
 compile tasks, rebuilt in one warm daemon, with `kc` on the `kc -serve`
 processes the daemon keeps (`KC_JOBS` sets `-j`) and with warm `kotlinc`
 in the Kotlin daemon. Cold `kotlinc` is a new JVM per build (per module
@@ -73,19 +80,19 @@ for Ktor), from the command line:
 
 | Input | Files | Lines | `kc -j 1` | `kc -j 4` | `kotlinc` cold | `kotlinc` warm | Warm `kotlinc` / `kc -j 1` |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Generated | 500 | 202k | 5.00 s | 3.23 s | 80.0 s | 51.1 s | 10.2x |
-| kotlinpoet | 39 | 8.7k | 239 ms | 146 ms | 13.9 s | 2.99 s | 12.5x |
-| kotlinx-coroutines-core | 169 | 34k | 576 ms | 394 ms | 22.8 s | 5.53 s | 9.6x |
-| Ktor, 3 modules | 236 | 24k | 565 ms | 407 ms | 36.6 s | 5.60 s | 9.9x |
+| Generated | 500 | 202k | 7.20 s | 4.51 s | 104 s | 68.2 s | 9.5x |
+| kotlinpoet | 39 | 8.7k | 328 ms | 188 ms | 17.0 s | 3.78 s | 11.5x |
+| kotlinx-coroutines-core | 169 | 34k | 756 ms | 567 ms | 27.3 s | 7.30 s | 9.6x |
+| Ktor, 3 modules | 236 | 24k | 683 ms | 454 ms | 46.7 s | 7.08 s | 10.4x |
 
 Peak memory (resident set size), `kc` as a process:
 
 | Input | Files | Lines | `kc -j 1` | `kc -j 4` | `kotlinc` cold | Cold `kotlinc` / `kc -j 1` |
 |---|---:|---:|---:|---:|---:|---:|
-| Generated | 500 | 202k | 906 MB | 980 MB | 3.60 GB | 4.0x |
-| kotlinpoet | 39 | 8.7k | 99 MB | 110 MB | 949 MB | 9.6x |
-| kotlinx-coroutines-core | 169 | 34k | 143 MB | 157 MB | 1.10 GB | 7.7x |
-| Ktor, 3 modules | 236 | 24k | 100 MB | 104 MB | 934 MB | 9.3x |
+| Generated | 500 | 202k | 932 MB | 1.04 GB | 3.42 GB | 3.7x |
+| kotlinpoet | 39 | 8.7k | 104 MB | 109 MB | 982 MB | 9.4x |
+| kotlinx-coroutines-core | 169 | 34k | 150 MB | 162 MB | 1.08 GB | 7.2x |
+| Ktor, 3 modules | 236 | 24k | 102 MB | 109 MB | 979 MB | 9.6x |
 
 - The Gradle times are the compile tasks' own, from the start of each
   task to its end, as the daemon measures them: medians of 10 rounds (3
@@ -96,8 +103,8 @@ Peak memory (resident set size), `kc` as a process:
   generated project) with hyperfine.
 - A task's time includes Gradle's own work for the task. On a single
   large module that can outweigh what the server saves: a `kc -j 1`
-  process, timed alone with hyperfine, took 550 ms on coroutines, and
-  its task on `kc -serve` 576 ms.
+  process, timed alone with hyperfine, took 694 ms on coroutines, and
+  its task on `kc -serve` 756 ms.
 - On `kc -serve`, `kc` saves what a process does before it compiles:
   indexing the JDK and reading the jars' classes it uses. On one module
   that is 100–400 ms. Ktor saves the most, as each of its three modules
@@ -111,8 +118,10 @@ Peak memory (resident set size), `kc` as a process:
   with the same. Warm `kotlinc`'s memory and the servers' aren't
   measured; a server compiling Ktor's three modules holds about 200 MB.
 - Times vary by 10–20% between sessions, for both compilers, and more
-  on a busy cloud machine. To measure a change to `kc`, time both builds
-  in one session.
+  on a busy cloud machine. This run was 12–44% slower than the last one
+  against `kotlinc` 2.4.21, for `kc` and `kotlinc` alike, so the ratios
+  hardly moved (9.5–11.5x against 9.6–12.5x). To measure a change to
+  `kc`, time both builds in one session.
 - `kc -j 1` checks and generates code on one goroutine. A few goroutines
   of its own write the class files, and the class path is indexed and
   the standard library's default imports read alongside parsing.
@@ -129,23 +138,27 @@ on one thread.
 
 | Work | `kotlinc` | `kc -j 1` | Ratio |
 |:---|---:|---:|---:|
-| Parsing | 9.2 s | 0.72 s | ~13x |
-| Resolution and type checking | 28.0 s | 3.53 s | ~8x |
-| Checkers (warnings and errors) | 22.8 s | none | |
-| Reading the class path | 1.7 s | 0.02 s | |
-| Backend, with inlining and writing | 50.8 s | 2.32 s | ~22x |
-| **Total** | **112.4 s** | **6.87 s** | **16x** |
+| Parsing | 7.0 s | 0.47 s | ~15x |
+| Resolution and type checking | 21.7 s | 4.06 s | ~5x |
+| Checkers (warnings and errors) | 19.5 s | none | |
+| Reading the class path | 1.2 s | 0.03 s | |
+| Backend, with inlining and writing | 42.7 s | 2.12 s | ~20x |
+| **Total** | **92.2 s** | **7.12 s** | **13x** |
 
 - There is no hotspot: no single lowering or checker takes more than
-  about 2%. The time is spread over 93 IR lowerings and 347 checkers,
+  about 1%. The time is spread over 96 IR lowerings and 356 checkers,
   each walking the tree. `kc`'s is spread out too: each call it checks
   is resolved once, and each lambda checked once.
 - `kotlinc`'s frontend runs on one core; only its backend can use more.
   With `-Xbackend-threads=0` (a backend thread per core) and without the
-  profiler it took 54.8 s, against 112.2 s for the profiled runs. `kc`
-  also checks in parallel.
+  profiler a run took 64.2 s, against 90.6 s for the profiled runs, but
+  `kotlinc` 2.5.0-RC2 crashed with it after 6 of 10 runs, and on the
+  first in a second try (an `ArrayIndexOutOfBoundsException` in
+  `JvmIrCodegenFactory.invokeCodegen`); 2.4.21 didn't. `kc` also checks
+  in parallel.
 - `kc` writes the 10,001 class files on goroutines of their own, which
-  spent 3.3 s doing so, alongside code generation.
+  spent 2.7 s doing so, alongside code generation. Its total is the sum
+  of its other phases.
 
 ## What the numbers don't show
 

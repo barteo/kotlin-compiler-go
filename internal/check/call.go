@@ -586,7 +586,18 @@ func (c *Checker) args(x *syntax.Call, cl *callee) []types.Type {
 		if plain {
 			c.argWant = x.Args[i]
 		}
+		var holds []narrow
+		if _, ok := x.Args[i].(*syntax.Lambda); ok && cl != nil {
+			holds = c.holdsInNarrows(x, cl.f, cl.amap, cl.paramIndex(i))
+		}
+		if holds != nil {
+			c.push()
+			c.scope.narrows = append(c.scope.narrows, holds...)
+		}
 		ts[i] = c.argValue(&x.Args[i], want, f)
+		if holds != nil {
+			c.pop()
+		}
 		c.argWant = saved
 	}
 	return ts
@@ -877,6 +888,11 @@ func (c *Checker) typeArgs(x *syntax.Call) []types.Type {
 			continue
 		}
 		ts[i] = c.resolveType(a.Type)
+	}
+	if x.ContractTypes == nil {
+		// What the contract's types name until inference sets them: a
+		// lambda's holdsIn conditions are read before (see callTypeArgs).
+		x.ContractTypes = ts
 	}
 	return ts
 }
@@ -1680,7 +1696,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			}
 			c.projectedLambdas[l] = true
 		}
-		sys.lambdas = append(sys.lambdas, pendingLambda{l, params[i], c.argScope(x.Args, i), c.ownParamArg(&best.callee, x, i), false, best.varResult(i)})
+		sys.lambdas = append(sys.lambdas, pendingLambda{l, params[i], c.holdsInScope(c.argScope(x.Args, i), x, f, best.amap, best.paramIndex(i)), c.ownParamArg(&best.callee, x, i), false, best.varResult(i)})
 	}
 	sys.fixups = append(sys.fixups, func(s *system) { c.uninferredDNNArgs(x, best, ts, s) })
 	if best.ext.K != types.Invalid {
@@ -1724,6 +1740,14 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	}
 	if hasReified(f) {
 		sys.fixups = append(sys.fixups, func(s *system) { c.reifiedArgs(x, f, best.sub, s) })
+	} else if contractNamesTypeParams(f) {
+		sys.fixups = append(sys.fixups, func(s *system) {
+			ts := make([]types.Type, len(f.TypeParams))
+			for i, tp := range f.TypeParams {
+				ts[i] = s.final(best.sub.Apply(types.ParamType(tp)))
+			}
+			x.ContractTypes = ts
+		})
 	} else if f.Name == "<init>" && slices.ContainsFunc(best.tparams, func(tp *types.TypeParamSym) bool { return tp.Reified }) {
 		// A class's reified type parameter is an error, but its
 		// constructor's calls are still checked as an inline function's.

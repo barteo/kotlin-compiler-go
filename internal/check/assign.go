@@ -932,6 +932,12 @@ func (a *assignment) expr(x syntax.Expr, s *daState) {
 			a.assign(id.Sym, id.P, s)
 		}
 	case *syntax.Binary:
+		if x.Call != nil && slices.ContainsFunc(x.Call.Args, isLambdaArg) {
+			// a..{ } of an operator rangeTo whose contract may say it
+			// calls the lambda in place (AllowContractsOnSomeOperators).
+			a.expr(x.Call, s)
+			break
+		}
 		a.expr(x.X, s)
 		switch x.Op {
 		case syntax.AND, syntax.OR, syntax.ELVIS:

@@ -1,6 +1,6 @@
 # kotlinpoet on kc's library
 
-Written by `bench/kotlinpoet.sh`. square/kotlinpoet 2.4.0; openjdk version "21.0.12.1" 2026-08-18.
+Written by `bench/kotlinpoet.sh`. square/kotlinpoet 2.4.0; openjdk version "21.0.13.1" 2026-11-17.
 
 ## kotlinpoet's Gradle build
 

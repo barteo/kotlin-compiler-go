@@ -662,6 +662,13 @@ type FunDecl struct {
 	// ContractConds are the conditions its contract's effects imply, as
 	// written, for the warnings about them.
 	ContractConds []Expr
+	// CondReturns are the contract's (p != null) implies returnsNotNull()
+	// effects (ConditionImpliesReturnsContracts): Returns is what the
+	// function returns, the rest the condition, as of Implies.
+	CondReturns []Implies
+	// HoldsIn are the contract's cond holdsIn block effects
+	// (HoldsInContracts).
+	HoldsIn []HoldsIn
 	// Plugin is set on a function that kc declares as a compiler plugin
 	// of kotlinc's would: serialization's serializer().
 	Plugin bool
@@ -1436,6 +1443,15 @@ type Implies struct {
 	Holds   bool // implies (p): p, a Boolean, is true
 	Negated bool // with Holds, implies (!p): p is false
 	Null    bool // implies (p == null)
+	Not     bool // with Is: implies (p !is T)
+}
+
+// HoldsIn is a contract's cond holdsIn Lambda effect: the conditions,
+// all of which hold in the lambda the function takes as its parameter
+// Lambda, are those of Implies, without Returns.
+type HoldsIn struct {
+	Lambda string
+	Conds  []Implies
 }
 
 // CallsEffect is a contract's callsInPlace(Param, InvocationKind.Kind)
@@ -1697,6 +1713,11 @@ type Call struct {
 	// Reified are the type arguments of a call of the program's inline
 	// function with reified type parameters, set by the checker.
 	Reified []types.Type
+	// ContractTypes are the type arguments of a call of a function
+	// without reified type parameters whose contract checks an argument
+	// against a type that names them, set by the checker: T of
+	// returns(true) implies (value is T).
+	ContractTypes []types.Type
 	// Vararg is the type of the array a vararg parameter's arguments are
 	// passed in, with the call's type arguments: Array<out Int> for
 	// listOf(1, 2), whose parameter is vararg elements: T.

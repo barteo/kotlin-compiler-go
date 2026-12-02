@@ -49,7 +49,8 @@ library with its dependencies, as below, shows that.
 `bench/survey.sh` surveys the library code that each project's JVM
 compilation includes: for a multiplatform project, `commonMain`,
 `jvmMain` and the source sets between them, such as okio's `nonJsMain`.
-Tests are counted apart.
+Tests are counted apart. The counts are from a run with the standard
+library of `kotlinc` 2.5.0-RC2.
 
 | Library | Tag | Files | Lines | Unblocked | Test files | Unblocked |
 |:---|:---|---:|---:|---:|---:|---:|
@@ -91,6 +92,8 @@ runs kotlinpoet's Gradle build twice: as is, and with `kc` compiling
 the `:kotlinpoet` JVM library (`bench/kotlinpoet/kc.init.gradle.kts`
 replaces `compileKotlinJvm`'s action). It writes
 [bench/results/tests-kotlinpoet.md](../bench/results/tests-kotlinpoet.md).
+kotlinpoet's build keeps its own Kotlin Gradle plugin, 2.4.20, so there
+`kotlinc` 2.4.20 reads `kc`'s Kotlin 2.5 classes and metadata.
 
 **As a library.** In the second build `kotlinc` compiles kotlinpoet's
 tests, with `allWarningsAsErrors`, and the `interop:kotlin-metadata`,
@@ -129,8 +132,9 @@ classes load under `-Xverify:all`.
 
 - **API.** `bench/apidump` finds it the same as ktor's `api/*.api` files
   and `kotlinc`'s builds. The one difference comes from ktor's
-  `-language-version 2.3`: `kotlinc` 2.4 writes covariant overrides'
-  bridges in interfaces too, as `kc` does (`ParametersBuilder.build()`).
+  `-language-version 2.3`: `kotlinc` 2.4.21, with which this was
+  checked, writes covariant overrides' bridges in interfaces too, as
+  `kc` does (`ParametersBuilder.build()`).
   `kc` has no language versions.
 - **Metadata.** `bench/metadump` finds it the same as `kotlinc`'s, but
   for the differences in [Unsupported Kotlin](unsupported.md#differences-from-kotlinc).

@@ -150,6 +150,10 @@ type Function struct {
 	// Implies are the conditional effects of the function's contract
 	// that say a parameter isn't null, or is of a type.
 	Implies []Implies
+	// CondReturns are its cond implies returnsNotNull() effects, and
+	// HoldsIn its cond holdsIn lambda ones (see Contract).
+	CondReturns []Implies
+	HoldsIn     []HoldsIn
 	// ResultOf are the parameters (-1: the extension receiver) of the
 	// function's returnsResultOf(lambda) effects, whose result is the
 	// function's; Returned those of its returnsParameter(p) effects,
@@ -187,6 +191,26 @@ type Implies struct {
 	Holds          bool
 	Negated        bool // with Holds: the parameter is false, implies (!p)
 	Null           bool // the parameter is null, implies (p == null)
+	Not            bool // with Is: the parameter isn't an Is, implies (p !is T)
+}
+
+// HoldsIn is a contract's cond holdsIn lambda effect: in the lambda that
+// is the parameter at Lambda, all of Conds hold, of Returns ReturnsAny.
+type HoldsIn struct {
+	Lambda int
+	Conds  []Implies
+}
+
+// Contract is what kc reads of a Contract message. CondReturns are its
+// cond implies returns(value) effects (Effect.condition_kind
+// RETURNS_CONDITION), whose condition, the effect's conclusion, implies
+// that the function returns Returns.
+type Contract struct {
+	InPlace            []InPlace
+	Implies            []Implies
+	CondReturns        []Implies
+	HoldsIn            []HoldsIn
+	ResultOf, Returned []int
 }
 
 // The values of Implies.Returns.
@@ -248,6 +272,10 @@ type Property struct {
 	// Synthetic is the method that holds the property's annotations,
 	// getX$annotations, if it has any.
 	Synthetic *JVMSig
+	// GetterContract and SetterContract are the contracts of its
+	// accessors (AllowContractsOnPropertyAccessors), or nil. Their
+	// parameter 0 is the setter's value.
+	GetterContract, SetterContract *Contract
 }
 
 // Property flags, after MemberKind.
@@ -855,6 +883,17 @@ func paramTypes(ps []*Param) []*Type {
 // RETURNS_RESULT_OF (3) and RETURNS_PARAMETER (4), are parameter
 // references.
 func (s scope) contract(msg []byte) (out []InPlace, implies []Implies, resultOf, returned []int) {
+	c := s.contractOf(msg)
+	return c.InPlace, c.Implies, c.ResultOf, c.Returned
+}
+
+// contractOf reads a Contract message, as contract does, and its
+// conditional effects of Effect.condition_kind (5) RETURNS_CONDITION (1),
+// cond implies returns(value), and HOLDSIN_CONDITION (2), cond holdsIn
+// lambda, whose condition is the effect's conclusion and whose lambda,
+// for holdsIn, its argument.
+func (s scope) contractOf(msg []byte) Contract {
+	var c Contract
 	d := decoder{msg}
 	for d.more() {
 		f, w := d.key()
@@ -863,7 +902,7 @@ func (s scope) contract(msg []byte) (out []InPlace, implies []Implies, resultOf,
 			continue
 		}
 		e := decoder{d.bytes()}
-		typ, kind, param, returns, args := 0, Unknown, -2, ReturnsAny, 0
+		typ, kind, param, returns, args, condKind := 0, Unknown, -2, ReturnsAny, 0, 0
 		var conclusion expression
 		hasConclusion := false
 		for e.more() {
@@ -884,6 +923,8 @@ func (s scope) contract(msg []byte) (out []InPlace, implies []Implies, resultOf,
 				args++
 			case 3:
 				conclusion, hasConclusion = s.expression(e.bytes()), true
+			case 5:
+				condKind = e.int()
 			default:
 				e.skip(w)
 			}
@@ -892,30 +933,47 @@ func (s scope) contract(msg []byte) (out []InPlace, implies []Implies, resultOf,
 			// RETURNS_NOT_NULL: returnsNotNull() implies its conclusion.
 			typ, returns = 0, ReturnsNotNull
 		}
-		switch {
-		case typ == 1 && param >= -1:
-			out = append(out, InPlace{Param: param, Kind: kind})
-		case typ == 3 && param >= -1 && !hasConclusion:
-			resultOf = append(resultOf, param)
-		case typ == 4 && param >= -1 && !hasConclusion:
-			returned = append(returned, param)
-		case typ == 0 && args <= 1 && returns != -2 && hasConclusion:
-			// A conjunction holds part by part; all of them must be
-			// conditions kc reads, and none an or.
-			parts := append([]expression{conclusion}, conclusion.ands...)
+		// conds are the parts of the conclusion, a conjunction, if kc
+		// reads them all.
+		conds := func(returns int) []Implies {
 			var ims []Implies
-			for _, x := range parts {
+			for _, x := range append([]expression{conclusion}, conclusion.ands...) {
 				im, ok := impliedBy(returns, x)
 				if !ok {
-					ims = nil
-					break
+					return nil
 				}
 				ims = append(ims, im)
 			}
-			implies = append(implies, ims...)
+			return ims
+		}
+		switch {
+		case condKind == 1:
+			// cond implies returns(value): a single condition.
+			if typ == 0 && args <= 1 && returns != -2 && hasConclusion && len(conclusion.ands) == 0 {
+				if ims := conds(returns); len(ims) == 1 && !ims[0].Holds {
+					c.CondReturns = append(c.CondReturns, ims[0])
+				}
+			}
+		case condKind == 2:
+			if args == 1 && param >= 0 && hasConclusion {
+				if ims := conds(ReturnsAny); ims != nil {
+					c.HoldsIn = append(c.HoldsIn, HoldsIn{Lambda: param, Conds: ims})
+				}
+			}
+		case condKind != 0:
+		case typ == 1 && param >= -1:
+			c.InPlace = append(c.InPlace, InPlace{Param: param, Kind: kind})
+		case typ == 3 && param >= -1 && !hasConclusion:
+			c.ResultOf = append(c.ResultOf, param)
+		case typ == 4 && param >= -1 && !hasConclusion:
+			c.Returned = append(c.Returned, param)
+		case typ == 0 && args <= 1 && returns != -2 && hasConclusion:
+			// A conjunction holds part by part; all of them must be
+			// conditions kc reads, and none an or.
+			c.Implies = append(c.Implies, conds(returns)...)
 		}
 	}
-	return out, implies, resultOf, returned
+	return c
 }
 
 // impliedBy returns the effect of a contract's conclusion x, one part of
@@ -926,12 +984,16 @@ func impliedBy(returns int, x expression) (Implies, bool) {
 		return Implies{}, false
 	case x.param >= -1 && (x.flags == 3 && x.is == nil || x.flags == 0 && x.is != nil):
 		return Implies{Returns: returns, Param: x.param, Is: x.is}, true
+	case x.param >= -1 && x.flags == 1 && x.is != nil:
+		// p !is T.
+		return Implies{Returns: returns, Param: x.param, Is: x.is, Not: true}, true
 	case x.param >= -1 && x.flags == 2 && x.is == nil:
 		// A null check: p == null.
 		return Implies{Returns: returns, Param: x.param, Null: true}, true
-	case x.param >= 0 && x.flags == 0 && x.is == nil && x.constant < 0:
+	case x.param >= -1 && x.flags == 0 && x.is == nil && x.constant < 0:
+		// p, or this: the Boolean receiver of this@f holdsIn block.
 		return Implies{Returns: returns, Param: x.param, Holds: true}, true
-	case x.param >= 0 && x.flags == 1 && x.is == nil && x.constant < 0:
+	case x.param >= -1 && x.flags == 1 && x.is == nil && x.constant < 0:
 		return Implies{Returns: returns, Param: x.param, Holds: true, Negated: true}, true
 	}
 	return Implies{}, false
@@ -1019,7 +1081,9 @@ func (s scope) function(msg []byte) *Function {
 		case 6:
 			fn.Params = append(fn.Params, s.param(d.bytes()))
 		case 32:
-			fn.InPlace, fn.Implies, fn.ResultOf, fn.Returned = s.contract(d.bytes())
+			c := s.contractOf(d.bytes())
+			fn.InPlace, fn.Implies, fn.ResultOf, fn.Returned = c.InPlace, c.Implies, c.ResultOf, c.Returned
+			fn.CondReturns, fn.HoldsIn = c.CondReturns, c.HoldsIn
 		case 100:
 			sig = d.bytes()
 		default:
@@ -1096,6 +1160,12 @@ func (s scope) property(msg []byte) *Property {
 			p.GetterFlags, hasGetter = Flags(d.int()), true
 		case 8:
 			p.SetterFlags, hasSetter = Flags(d.int()), true
+		case 40:
+			c := s.contractOf(d.bytes())
+			p.GetterContract = &c
+		case 41:
+			c := s.contractOf(d.bytes())
+			p.SetterContract = &c
 		case 100:
 			sig = d.bytes()
 		default:

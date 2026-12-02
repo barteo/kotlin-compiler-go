@@ -329,6 +329,13 @@ type Checker struct {
 	// functions, returns, implies, callsInPlace and the like, which are
 	// @ExperimentalContracts too.
 	contractCalls map[*syntax.Block][]syntax.Pos
+	// extContractCalls are those of them that need
+	// kotlin.contracts.ExperimentalExtendedContracts too.
+	extContractCalls map[*syntax.Block][]syntax.Pos
+	// getterRefined are the property reads, of a variable's property,
+	// whose type the getter's cond implies returnsNotNull() narrows, with
+	// the getter's type: see varStmt.
+	getterRefined map[syntax.Expr]types.Type
 	classes       []*syntax.ClassDecl // the file's classes, nested ones too
 	// suspendReified are the calls of the program's inline functions
 	// with a suspend function type in a reified type argument, which
@@ -3219,6 +3226,7 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		sym.Infer = c.lazily(&sym.Resolved, func() { c.inferProp(d) })
 	}
 	c.backingFieldType(d, owner)
+	c.accessorEffects(d)
 }
 
 // privateMethod reports whether a function or accessor declared with

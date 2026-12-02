@@ -2,7 +2,8 @@
 // for bench/kotlinpoet.sh: the action of :kotlinpoet:compileKotlinJvm
 // runs kc, the path in the KC environment variable, on the task's
 // sources, against its libraries, into its output directory, with its
-// module name. Everything that depends on the library (its jar, its tests,
+// module name and -Xmulti-platform (for its expect and actual declarations,
+// as with kotlinc). Everything that depends on the library (its jar, its tests,
 // the interop modules) then uses kc's classes, compiled against by
 // kotlinc, and the tests' friend paths see its internal declarations.
 //
@@ -24,7 +25,7 @@ gradle.projectsEvaluated {
       out.deleteRecursively()
       out.mkdirs()
       val cp = libraries.files.filter { it.exists() }.joinToString(File.pathSeparator)
-      val cmd = listOf(kc, "-module-name", moduleName.get().toString(), "-cp", cp, "-d", out.path) +
+      val cmd = listOf(kc, "-Xmulti-platform", "-module-name", moduleName.get().toString(), "-cp", cp, "-d", out.path) +
         sources.files.filter { it.name.endsWith(".kt") }.map { it.path }
       val proc = ProcessBuilder(cmd).redirectErrorStream(true).start()
       val output = proc.inputStream.bufferedReader().readText()

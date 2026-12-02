@@ -27,7 +27,7 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 : "${TMPDIR:=/tmp}"
 tag=${TAG:-1.11.0}
-src="$TMPDIR/kc-survey/kotlinx-coroutines-$tag/kotlinx-coroutines-core"
+clone="$TMPDIR/kc-survey/kotlinx-coroutines-$tag/kotlinx-coroutines-core"
 deps="$TMPDIR/kc-coroutines-deps"
 work="$TMPDIR/kc-coroutines-time"
 results="$root/bench/results"
@@ -44,7 +44,7 @@ export JAVA_OPTS="-Xmx${HEAP:-8g}"
 export JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home}
 export PATH="$JAVA_HOME/bin:$PATH"
 
-[ -d "$src" ] || { echo "no kotlinx.coroutines clone at $src: run bench/survey.sh first"; exit 1; }
+[ -d "$clone" ] || { echo "no kotlinx.coroutines clone at $clone: run bench/survey.sh first"; exit 1; }
 command -v "$gradle" >/dev/null 2>&1 || { echo "no Gradle: install it, or set GRADLE to its command"; exit 1; }
 [ "$gradle_rounds" -ge 3 ] || { echo "GRADLE_ROUNDS must be 3 or more: the first two are left out"; exit 1; }
 mkdir -p "$deps"
@@ -62,6 +62,17 @@ mkdir -p "$work/warm" "$results"
 javac -d "$work/warm" "$root/bench/warm/WarmKotlinc.java"
 
 sets="common concurrent jvm"
+# Both compilers build a copy of the source sets. kotlinx.coroutines 1.11.0
+# marks one parameter @BuilderInference (common/src/channels/Deprecated.kt),
+# which Kotlin 2.5 deprecates with an error; builder inference needs no
+# annotation since K2, so the copy leaves it out. Nothing else is changed.
+src="$work/src"
+for s in $sets; do
+	mkdir -p "$src/$s"
+	cp -R "$clone/$s/src" "$src/$s/"
+done
+f="$src/common/src/channels/Deprecated.kt"
+sed 's/@BuilderInference //' "$f" >"$f.new" && mv "$f.new" "$f"
 dirs=$(for s in $sets; do echo "$src/$s/src"; done)
 all=$(find $dirs -name '*.kt' | sort)
 files=$(echo "$all" | wc -l | tr -d ' ')
@@ -151,6 +162,7 @@ classes_kotlinc=$(find "$work/out-kotlinc" -name '*.class' | wc -l | tr -d ' ')
 	echo "# kc vs kotlinc on kotlinx-coroutines-core"
 	echo
 	echo "Kotlin/kotlinx.coroutines $tag's kotlinx-coroutines-core for the JVM: $files files, $lines lines (common, concurrent and jvm)."
+	echo "Both compilers build a copy without the one \`@BuilderInference\` annotation (\`channels/Deprecated.kt\`) that Kotlin 2.5 rejects."
 	echo
 	echo "- Machine: $(uname -sm), $cpus CPUs"
 	echo "- $(go version)"

@@ -394,55 +394,8 @@ func (w *writer) function(f *Function) []byte {
 	for _, p := range f.ContextParams {
 		e.msg(13, w.param(p))
 	}
-	if len(f.InPlace) > 0 || len(f.Implies) > 0 || len(f.ResultOf) > 0 || len(f.Returned) > 0 {
-		var c enc
-		for _, im := range f.Implies {
-			var conclusion, eff enc
-			if im.Null {
-				conclusion.int(1, 2) // null check: p == null
-			} else if im.Is == nil && !im.Holds {
-				conclusion.int(1, 3) // negated null check: p != null
-			} else if im.Holds && im.Negated {
-				conclusion.int(1, 1) // negated: !p
-			}
-			conclusion.int(2, im.Param+1)
-			if im.Is != nil {
-				conclusion.msg(4, w.typ(im.Is))
-			}
-			switch im.Returns {
-			case ReturnsNotNull:
-				eff.int(1, 2) // RETURNS_NOT_NULL
-			default:
-				eff.int(1, 0) // RETURNS_CONSTANT
-			}
-			if im.Returns != ReturnsAny && im.Returns != ReturnsNotNull {
-				var x enc
-				x.int(3, im.Returns)
-				eff.msg(2, x.b)
-			}
-			eff.msg(3, conclusion.b)
-			c.msg(1, eff.b)
-		}
-		for _, ip := range f.InPlace {
-			var x, eff enc
-			x.int(2, ip.Param+1)
-			eff.int(1, 1) // CALLS
-			eff.msg(2, x.b)
-			if ip.Kind != Unknown {
-				eff.int(4, ip.Kind)
-			}
-			c.msg(1, eff.b)
-		}
-		for i, ps := range [][]int{f.ResultOf, f.Returned} {
-			for _, p := range ps {
-				var x, eff enc
-				x.int(2, p+1)
-				eff.int(1, 3+i) // RETURNS_RESULT_OF, RETURNS_PARAMETER
-				eff.msg(2, x.b)
-				c.msg(1, eff.b)
-			}
-		}
-		e.msg(32, c.b)
+	if c := (Contract{InPlace: f.InPlace, Implies: f.Implies, CondReturns: f.CondReturns, HoldsIn: f.HoldsIn, ResultOf: f.ResultOf, Returned: f.Returned}); !c.empty() {
+		e.msg(32, w.contract(&c))
 	}
 	for _, pd := range f.PluginData {
 		var x enc
@@ -497,6 +450,12 @@ func (w *writer) property(p *Property) []byte {
 	}
 	for _, c := range p.ContextParams {
 		e.msg(17, w.param(c))
+	}
+	if c := p.GetterContract; c != nil && !c.empty() {
+		e.msg(40, w.contract(c))
+	}
+	if c := p.SetterContract; c != nil && !c.empty() {
+		e.msg(41, w.contract(c))
 	}
 	var sig enc
 	if p.Field != nil {
@@ -693,4 +652,96 @@ func (w *writer) typ(t *Type) []byte {
 		e.msg(100, w.annotation(an))
 	}
 	return e.b
+}
+
+func (c *Contract) empty() bool {
+	return len(c.InPlace) == 0 && len(c.Implies) == 0 && len(c.CondReturns) == 0 && len(c.HoldsIn) == 0 && len(c.ResultOf) == 0 && len(c.Returned) == 0
+}
+
+// contract encodes a Contract message, as kotlinc's FirContractSerializer
+// does: see scope.contractOf.
+func (w *writer) contract(ct *Contract) []byte {
+	var c enc
+	cond := func(im Implies) []byte {
+		var x enc
+		switch {
+		case im.Null:
+			x.int(1, 2) // null check: p == null
+		case im.Is == nil && !im.Holds:
+			x.int(1, 3) // negated null check: p != null
+		case im.Holds && im.Negated, im.Is != nil && im.Not:
+			x.int(1, 1) // negated: !p, or p !is T
+		}
+		x.int(2, im.Param+1)
+		if im.Is != nil {
+			x.msg(4, w.typ(im.Is))
+		}
+		return x.b
+	}
+	// conj encodes a conjunction: the first part, with the others as its
+	// and_arguments.
+	conj := func(ims []Implies) []byte {
+		x := enc{b: cond(ims[0])}
+		for _, im := range ims[1:] {
+			x.msg(6, cond(im))
+		}
+		return x.b
+	}
+	returns := func(eff *enc, r int) {
+		switch r {
+		case ReturnsNotNull:
+			eff.int(1, 2) // RETURNS_NOT_NULL
+		default:
+			eff.int(1, 0) // RETURNS_CONSTANT
+		}
+		if r != ReturnsAny && r != ReturnsNotNull {
+			var x enc
+			x.int(3, r)
+			eff.msg(2, x.b)
+		}
+	}
+	for _, im := range ct.Implies {
+		var eff enc
+		returns(&eff, im.Returns)
+		eff.msg(3, cond(im))
+		c.msg(1, eff.b)
+	}
+	for _, im := range ct.CondReturns {
+		var eff enc
+		returns(&eff, im.Returns)
+		eff.msg(3, cond(im))
+		eff.int(5, 1) // RETURNS_CONDITION
+		c.msg(1, eff.b)
+	}
+	for _, h := range ct.HoldsIn {
+		if len(h.Conds) == 0 {
+			continue
+		}
+		var x, eff enc
+		x.int(2, h.Lambda+1)
+		eff.msg(2, x.b)
+		eff.msg(3, conj(h.Conds))
+		eff.int(5, 2) // HOLDSIN_CONDITION
+		c.msg(1, eff.b)
+	}
+	for _, ip := range ct.InPlace {
+		var x, eff enc
+		x.int(2, ip.Param+1)
+		eff.int(1, 1) // CALLS
+		eff.msg(2, x.b)
+		if ip.Kind != Unknown {
+			eff.int(4, ip.Kind)
+		}
+		c.msg(1, eff.b)
+	}
+	for i, ps := range [][]int{ct.ResultOf, ct.Returned} {
+		for _, p := range ps {
+			var x, eff enc
+			x.int(2, p+1)
+			eff.int(1, 3+i) // RETURNS_RESULT_OF, RETURNS_PARAMETER
+			eff.msg(2, x.b)
+			c.msg(1, eff.b)
+		}
+	}
+	return c.b
 }

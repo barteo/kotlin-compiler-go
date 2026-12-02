@@ -1156,31 +1156,7 @@ func (t *classTable) kfun(f *kmeta.Function, owner *types.ClassSym, scope tscope
 			sym.AtMostOnce[ip.Param] = true
 		}
 	}
-	for _, im := range f.Implies {
-		// A context parameter's index follows the value parameters'.
-		if im.Param < len(f.Params)+len(f.ContextParams) && (im.Param >= 0 || f.Recv != nil) {
-			r := -1
-			switch im.Returns {
-			case kmeta.ReturnsTrue:
-				r = 1
-			case kmeta.ReturnsFalse:
-				r = 0
-			case kmeta.ReturnsNotNull:
-				r = 2
-			case kmeta.ReturnsNull:
-				r = 3
-			}
-			e := types.Effect{Returns: r, Param: im.Param, Holds: im.Holds, Negated: im.Negated, Null: im.Null}
-			if im.Is != nil {
-				is, isOK := t.ktype(im.Is, scope)
-				if !isOK {
-					continue
-				}
-				e.Is = &is
-			}
-			sym.Implies = append(sym.Implies, e)
-		}
-	}
+	t.libContract(sym, kmeta.Contract{Implies: f.Implies, CondReturns: f.CondReturns, HoldsIn: f.HoldsIn}, len(f.Params), len(f.Params)+len(f.ContextParams), f.Recv != nil, scope)
 	jvm := f.JVM
 	if methods != nil && !hasMethod(methods, jvm.Name+jvm.Desc, f.IsInline()) && jvm.Name == f.Name && ok && rok {
 		// A metadata's signature leaves out the name and descriptor that
@@ -1531,6 +1507,7 @@ func (t *classTable) kprop(p *kmeta.Property, owner *types.ClassSym, scope tscop
 			kp.HiddenSetter = "internal"
 		}
 	}
+	t.accessorContracts(p, kp.Getter, kp.Setter, owner != nil, scope) // this@p: the dispatch receiver
 	return kp
 }
 
@@ -1621,6 +1598,7 @@ func (t *classTable) memberExtProp(p *kmeta.Property, owner *types.ClassSym, sco
 		matchJVM(set)
 		sym.ExtSetter = set
 	}
+	t.accessorContracts(p, sym, sym.ExtSetter, true, scope)
 	return sym
 }
 
@@ -2957,6 +2935,7 @@ func (t *classTable) pkgExtPropsIn(r *pkgRef, name string) []*types.FunSym {
 				matchJVM(set)
 				sym.ExtSetter = set
 			}
+			t.accessorContracts(pr, sym, sym.ExtSetter, true, scope)
 			inlineIn(part.class, sym, sym.ExtSetter)
 			annotateProp(pr, part.annots, sym, sym.ExtSetter)
 			gs = append(gs, sym)
@@ -3063,6 +3042,11 @@ func (t *classTable) pkgVarIn(r *pkgRef, name string) *types.VarSym {
 			}
 			if (pkg == "kotlin.coroutines" || pkg == "kotlin/coroutines") && name == "coroutineContext" {
 				v.Suspend = true // an intrinsic: its getter only throws
+			}
+			if pr.GetterContract != nil || pr.SetterContract != nil {
+				get, set := &types.FunSym{Name: name}, &types.FunSym{Name: name}
+				t.accessorContracts(pr, get, set, false, tscope{})
+				v.Contracts = [2]*types.FunSym{get, set}
 			}
 			switch {
 			case pr.Getter != nil:
@@ -3330,4 +3314,74 @@ func (t *classTable) missingTypeAnno(kt *kmeta.Type) string {
 		}
 	}
 	return ""
+}
+
+// libContract reads the conditional effects of contract c, of a library
+// function or accessor sym with n value parameters and np parameters in
+// all (a context parameter's index follows the value parameters'), and
+// an extension receiver if recv.
+func (t *classTable) libContract(sym *types.FunSym, c kmeta.Contract, n, np int, recv bool, scope tscope) {
+	effect := func(im kmeta.Implies) (types.Effect, bool) {
+		if im.Param >= np || im.Param < 0 && !recv {
+			return types.Effect{}, false
+		}
+		r := -1
+		switch im.Returns {
+		case kmeta.ReturnsTrue:
+			r = 1
+		case kmeta.ReturnsFalse:
+			r = 0
+		case kmeta.ReturnsNotNull:
+			r = 2
+		case kmeta.ReturnsNull:
+			r = 3
+		}
+		e := types.Effect{Returns: r, Param: im.Param, Holds: im.Holds, Negated: im.Negated, Null: im.Null, Not: im.Not}
+		if im.Is != nil {
+			is, ok := t.ktype(im.Is, scope)
+			if !ok {
+				return e, false
+			}
+			e.Is = &is
+		}
+		return e, true
+	}
+	for _, im := range c.Implies {
+		if e, ok := effect(im); ok {
+			sym.Implies = append(sym.Implies, e)
+		}
+	}
+	for _, im := range c.CondReturns {
+		if e, ok := effect(im); ok {
+			sym.CondReturns = append(sym.CondReturns, e)
+		}
+	}
+	for _, h := range c.HoldsIn {
+		if h.Lambda < 0 || h.Lambda >= n {
+			continue
+		}
+		th := types.HoldsIn{Lambda: h.Lambda}
+		for _, im := range h.Conds {
+			e, ok := effect(im)
+			if !ok {
+				th.Conds = nil
+				break
+			}
+			th.Conds = append(th.Conds, e)
+		}
+		if len(th.Conds) > 0 {
+			sym.HoldsIn = append(sym.HoldsIn, th)
+		}
+	}
+}
+
+// accessorContracts reads the contracts of property p's accessors, get
+// and set (either may be nil), of an extension property if recv.
+func (t *classTable) accessorContracts(p *kmeta.Property, get, set *types.FunSym, recv bool, scope tscope) {
+	if c := p.GetterContract; c != nil && get != nil {
+		t.libContract(get, *c, 0, len(p.ContextParams), recv, scope)
+	}
+	if c := p.SetterContract; c != nil && set != nil {
+		t.libContract(set, *c, 1, 1+len(p.ContextParams), recv, scope)
+	}
 }

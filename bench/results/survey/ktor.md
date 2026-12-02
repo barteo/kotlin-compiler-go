@@ -1,6 +1,6 @@
 # Survey: ktor 3.6.0
 
-Written by `bench/survey` (see `bench/survey.sh`). For each file, a detector that reads kc's tokens lists the features it uses that kc doesn't support. A file is *blocked* by each of them. The detector only sees syntax and the names of the 147 inline-only functions of the standard library's default imports, so an unblocked file isn't guaranteed to compile.
+Written by `bench/survey` (see `bench/survey.sh`). For each file, a detector that reads kc's tokens lists the features it uses that kc doesn't support. A file is *blocked* by each of them. The detector only sees syntax and the names of the 150 inline-only functions of the standard library's default imports, so an unblocked file isn't guaranteed to compile.
 
 ## main: 236 files, 23774 lines
 
