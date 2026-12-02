@@ -62,12 +62,6 @@ type tvar struct {
 	// T in Array<T> for an Array<out Enum<*>>: the capture is within T's
 	// bounds, even where its approximation isn't.
 	proj bool
-	// captArgs are the arguments whose types are themselves captured
-	// types, not approximated (see Checker.captExprs), that set proj, and
-	// plainProj is set if another argument did: the capture of a capture
-	// is not within the bounds the first one is, as K2 has it.
-	captArgs  []syntax.Expr
-	plainProj bool
 	// call is the call whose type parameter the variable stands for, and
 	// viaFix is set once it is constrained by a type another variable is
 	// fixed to: of an argument's call, such a variable out of its bound
@@ -250,9 +244,6 @@ type system struct {
 	// pcla is set on a builder's run's trial system (see stubRun.fixAll),
 	// which tells a variable out of its bound by UPPER_BOUND_VIOLATED.
 	pcla bool
-	// captArg is the argument, a captured type (see Checker.captExprs),
-	// whose constraint is added while it is set.
-	captArg syntax.Expr
 	// argCall is the call, an argument, whose expected type is added
 	// while expecting is set and it is (see tvar.argCall).
 	argCall syntax.Expr
@@ -724,11 +715,6 @@ func (s *system) subArgs(sup, b types.Type) {
 						}
 					}
 					tv.proj = true
-					if s.nest == 0 && s.captArg != nil {
-						tv.captArgs = append(tv.captArgs, s.captArg)
-					} else {
-						tv.plainProj = true
-					}
 					s.addLower(tv, ta.T)
 				case types.In:
 					tv.proj = true
@@ -1530,23 +1516,14 @@ func (s *system) fix(tv *tvar) {
 		s.errs = append(s.errs, inferError{tv.pos, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: inferred type " +
 			val.String() + " of type parameter '" + tv.v.Name + "' is not a subtype of its bound's captured type"})
 	}
-	// A projection of arguments' captured types only, not approximated,
-	// is a capture of a capture, not within the bounds: valueOf(d::class
-	// .myJava, s) for <T : Enum<T>> valueOf(Class<T>, String) is an
-	// argument out of its parameter type in K2, while the same argument
-	// stored first, Class<out F>, isn't.
-	proj := tv.proj && (tv.plainProj || len(tv.captArgs) == 0)
+	// A projection's captured type is within the bounds, as of Kotlin 2.5
+	// (KT-79864) also where an argument's type is a capture K2 keeps:
+	// valueOf(d::class.myJava, s) for <T : Enum<T>> valueOf(Class<T>, String).
+	proj := tv.proj
 	for i, b := range tv.v.Bounds {
 		// A plugin's code isn't checked, as kotlinc's plugins write IR:
 		// serialization's passes a class's T to encodeNullableSerializableElement<T : Any>.
 		if b = s.apply(b); !captured && !proj && !inBounds[i] && !c.state.plugin && !b.HasVars() && !c.subtype(val, b) {
-			if tv.proj {
-				tv.boundErr = true
-				for _, a := range tv.captArgs {
-					s.errs = append(s.errs, inferError{a.Pos(), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is " + a.Type().String() + ", which is not a subtype of the parameter type the call infers"})
-				}
-				break
-			}
 			if len(tv.args) > 0 && !slices.ContainsFunc(tv.args, func(a syntax.Expr) bool { return a.Type().HasVars() }) {
 				// K2 infers no type from an argument outside the bound:
 				// the argument doesn't fit its parameter. Not one of a
@@ -2327,27 +2304,4 @@ func (s *system) selfDependent(t types.Type, tv *tvar) bool {
 	}
 	self := t.Has(func(u types.Type) bool { return u.K == types.TypeVar && u.Param() == tv.v })
 	return self && t.Has(func(u types.Type) bool { return u.K == types.TypeVar && u.Param() != tv.v && s.byVar[u.Param()] != nil })
-}
-
-// noteCaptured records expression x, of declared type ret with fresh
-// variables vars of system s, if its type is a captured type K2 keeps (see
-// Checker.captExprs): one of the variables, equal to the capture of an out
-// projection, is a type argument of ret, not ret itself.
-func (c *Checker) noteCaptured(x syntax.Expr, ret types.Type, vars types.Subst, s *system) {
-	capt := false
-	if ret.K == types.Class && ret.A != nil {
-		for _, a := range ret.A.List {
-			if tv := s.varOf(vars.Apply(a.T).Flex()); a.V == types.Inv && tv != nil && tv.capt.V == types.Out {
-				capt = true
-			}
-		}
-	}
-	if !capt {
-		delete(c.captExprs, x)
-		return
-	}
-	if c.captExprs == nil {
-		c.captExprs = map[syntax.Expr]bool{}
-	}
-	c.captExprs[x] = true
 }

@@ -52,6 +52,9 @@ couldn't move here.
   an empty intersection is inapplicable only if another one is
   applicable; otherwise it is inferred with
   `INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING` (`emptyinter.kt`).
+- A captured type K2 keeps as an argument's type is within the bounds
+  of the parameter it is passed to (KT-79864):
+  `Enum.valueOf(d::class.myJava, s)` compiles (`stdlibCapturedBounds`).
 - A return through an inline lambda of a function with an expression
   body and no return type is an error (`exprret.kt`), and explicit
   return types mode wants every function's return type.

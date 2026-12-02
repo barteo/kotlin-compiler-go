@@ -3454,9 +3454,6 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 		if inProjected(t) {
 			cd.sys.inArgs++
 		}
-		if c.captExprs[x.Args[i]] {
-			cd.sys.captArg = x.Args[i]
-		}
 		if c.plainArgs(x) {
 			cd.sys.argParams++
 			c.argSub(cd, i, t, p)
@@ -3464,7 +3461,7 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 		} else {
 			c.argSub(cd, i, t, p)
 		}
-		cd.sys.inArgs, cd.sys.captArg = 0, nil
+		cd.sys.inArgs = 0
 	}
 	c.constrainContexts(cd, x)
 }

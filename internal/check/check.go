@@ -400,11 +400,6 @@ type Checker struct {
 	// an intersection that is or may be empty: see
 	// noteEmptyIntersection.
 	emptyInters map[*syntax.Call]emptyInter
-	// captExprs are the expressions whose types are captured types K2
-	// keeps, not their approximations: d::class.myJava, of Class<T> for
-	// a KClass<T & Any>, is a Class<Captured(out F)> for an F d; kc's
-	// Class<out F> approximates it (see tvar.captArgs).
-	captExprs map[syntax.Expr]bool
 	// inferredBounds are the calls with a type argument they infer out
 	// of its bounds: see noteInferredBounds.
 	inferredBounds map[*syntax.Call]inferredBound
