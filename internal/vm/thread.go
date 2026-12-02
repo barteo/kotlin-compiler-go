@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"sync/atomic"
+	"unsafe"
 
 	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
 )
@@ -122,17 +123,55 @@ func (t *Thread) invoke(m *Method, args []Value) (Value, *Object) {
 		return Value{}, t.halt()
 	}
 	fr := t.push(m)
-	f := t.alloc(m.maxLocals + m.maxStack + 1)
+	n := m.maxLocals + m.maxStack + 1
+	if base := t.argsAt(args); base >= 0 && base+n <= len(t.stack) {
+		// The arguments are the caller's operand stack, on this chunk:
+		// the callee's locals start there, as on a JVM, and its frame
+		// takes the caller's free slots above them.
+		sp := t.sp
+		t.sp = base + n
+		f := t.stack[base:t.sp:t.sp]
+		var v Value
+		var exc *Object
+		if m.Access&cf.AccSynchronized == 0 {
+			v, exc = t.run(m, f, fr)
+		} else {
+			v, exc = t.runSync(m, f, fr, args)
+		}
+		clear(f)
+		t.sp = sp
+		t.pop(fr)
+		return v, exc
+	}
+	f := t.alloc(n)
 	copy(f, args)
+	v, exc := t.runSync(m, f, fr, args)
+	t.release(f)
+	t.pop(fr)
+	return v, exc
+}
+
+// argsAt returns where args starts in the current chunk of the value
+// stack, or -1 if it's elsewhere, as a native's arguments are.
+func (t *Thread) argsAt(args []Value) int {
+	if len(args) == 0 || len(t.stack) == 0 {
+		return -1
+	}
+	off := uintptr(unsafe.Pointer(&args[0])) - uintptr(unsafe.Pointer(&t.stack[0]))
+	if off >= uintptr(t.sp)*unsafe.Sizeof(Value{}) {
+		return -1
+	}
+	return int(off / unsafe.Sizeof(Value{}))
+}
+
+// runSync runs m in frame f, holding its monitor if it's synchronized.
+func (t *Thread) runSync(m *Method, f []Value, fr *frame, args []Value) (Value, *Object) {
 	if m.Access&cf.AccSynchronized != 0 {
 		lock := t.syncObject(m, args)
 		lock.monitor().enter(t)
 		defer lock.monitor().exit(t)
 	}
-	v, exc := t.run(m, f, fr)
-	t.release(f)
-	t.pop(fr)
-	return v, exc
+	return t.run(m, f, fr)
 }
 
 func (t *Thread) syncObject(m *Method, args []Value) *Object {
@@ -430,6 +469,14 @@ func (t *Thread) resolveMethod(s *symbol, op byte) (*resolved, *Object) {
 		}
 	}
 	r := &resolved{method: m}
+	switch {
+	case op == cf.INVOKESTATIC:
+		r.call = callStatic
+	case op != cf.INVOKESPECIAL && m.Access&cf.AccPrivate == 0 && m.Access&cf.AccFinal == 0 || m.Access&cf.AccAbstract != 0:
+		r.call = callVirtual
+	default:
+		r.call = callDirect
+	}
 	s.res.Store(r)
 	return r, nil
 }

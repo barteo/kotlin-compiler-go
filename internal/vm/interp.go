@@ -716,36 +716,32 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 			}
 			m := r.method
 			n := m.slots
-			if in.op == cf.INVOKESTATIC {
-				c := m.Class
-				if c.state.Load() != stateInitialized {
+			switch r.call {
+			case callStatic:
+				if c := m.Class; c.state.Load() != stateInitialized {
 					if e := t.initClass(c); e != nil {
 						exc = e
-						break
 					}
 				}
-			} else {
+			case callVirtual:
 				recv := stack[sp-n].R
 				if recv == nil {
 					exc = t.npe("Cannot invoke \"" + javaMethodName(in.sym) + "\" because value is null")
-					break
+				} else if ic := r.ic.Load(); ic != nil && ic.class == recv.class {
+					m = ic.method
+				} else if target := recv.class.findVirtual(m.Name + m.Desc); target != nil {
+					r.ic.Store(&icEntry{recv.class, target})
+					m = target
+				} else {
+					exc = t.throwNew("java/lang/AbstractMethodError", recv.class.JavaName()+"."+m.Name+m.Desc)
 				}
-				if in.op != cf.INVOKESPECIAL && m.Access&cf.AccPrivate == 0 && m.Access&cf.AccFinal == 0 || m.Access&cf.AccAbstract != 0 {
-					if ic := r.ic.Load(); ic != nil && ic.class == recv.class {
-						m = ic.method
-					} else {
-						target := recv.class.findVirtual(m.Name + m.Desc)
-						if target == nil {
-							exc = t.throwNew("java/lang/AbstractMethodError", recv.class.JavaName()+"."+m.Name+m.Desc)
-							break
-						}
-						r.ic.Store(&icEntry{recv.class, target})
-						m = target
-					}
-				} else if in.op == cf.INVOKESPECIAL && m.Access&cf.AccAbstract != 0 {
-					exc = t.throwNew("java/lang/AbstractMethodError", m.Class.JavaName()+"."+m.Name+m.Desc)
-					break
+			default:
+				if stack[sp-n].R == nil {
+					exc = t.npe("Cannot invoke \"" + javaMethodName(in.sym) + "\" because value is null")
 				}
+			}
+			if exc != nil {
+				break
 			}
 			if m.ready.Load() && m.field != nil {
 				// An accessor: read or write its field here. Its symbol

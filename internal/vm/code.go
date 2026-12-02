@@ -43,11 +43,21 @@ type resolved struct {
 	ic atomic.Pointer[icEntry]
 	// site is an invokedynamic call site's linkage.
 	site *callSite
+	// call is how an invoke selects method: callStatic, callDirect or
+	// callVirtual.
+	call byte
 	// slot, wide and volatile are field's, for the field instructions.
 	slot     int
 	wide     bool
 	volatile bool
 }
+
+// The kinds of call sites.
+const (
+	callStatic   = iota // invokestatic: the class may need initializing
+	callDirect          // a constructor, private, final or super method
+	callVirtual         // selected by the receiver's class, as is an abstract method
+)
 
 type icEntry struct {
 	class  *Class
