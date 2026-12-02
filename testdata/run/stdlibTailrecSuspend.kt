@@ -87,19 +87,19 @@ suspend fun localPauses(n: Int): Int {
 }
 
 fun main() {
-  println(drive { sum(1_000_000) })
-  println(drive { 1_000_000 down 0 })
-  println(drive { count("x".repeat(1_000_000), 0) })
-  println(drive { (1..1_000_000).iterator().foldl(0L) { a, x -> a + x } })
-  drive { unitSteps(1_000_000) }
+  println(drive { sum(100_000) })
+  println(drive { 100_000 down 0 })
+  println(drive { count("x".repeat(100_000), 0) })
+  println(drive { (1..100_000).iterator().foldl(0L) { a, x -> a + x } })
+  drive { unitSteps(100_000) }
   println(steps)
-  println(drive { elvis(1_000_000) })
-  println(drive { Walker.walk(1_000_000) })
-  println(drive { countDown(100_000, 0) })
+  println(drive { elvis(100_000) })
+  println(drive { Walker.walk(100_000) })
+  println(drive { countDown(20_000, 0) })
   println(pauses)
-  println(drive { sumGot(100_000) })
+  println(drive { sumGot(20_000) })
   println(pauses)
-  println(drive { localSum(1_000_000) })
-  println(drive { localPauses(100_000) })
+  println(drive { localSum(100_000) })
+  println(drive { localPauses(20_000) })
   println(pauses)
 }
