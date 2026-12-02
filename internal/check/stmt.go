@@ -991,28 +991,17 @@ func (c *Checker) destructure(s *syntax.Destructure) {
 
 // destructForm reports what is wrong with the form of Kotlin 2.5 that a
 // destructuring declaration of names is written in, f, as kotlinc does:
-// unless Options.NameBasedDestructuring is set, as kotlinc 2.4 does, the
-// [ of a form in square brackets or the val or var of each entry of the
-// name-based form, whose entries are checked as they would be with it.
+// an entry of the name-based form that is _ and renames no property.
 func (c *Checker) destructForm(names []string, f *syntax.DestructForm) {
-	switch {
-	case f == nil:
-	case f.NameBased():
-		for i, e := range f.Entries {
-			if i < len(names) && names[i] == "_" && e.Prop == "" {
-				c.errorf(e.P, "NAME_BASED_DESTRUCTURING_UNDERSCORE_WITHOUT_RENAMING", "underscore in name-based destructuring without renaming is forbidden")
-			} else if !c.u.nameBasedDestructuring {
-				c.errorf(e.Kw, "UNSUPPORTED_FEATURE", nameBasedDestructuringMsg)
-			}
+	if !f.NameBased() {
+		return
+	}
+	for i, e := range f.Entries {
+		if i < len(names) && names[i] == "_" && e.Prop == "" {
+			c.errorf(e.P, "NAME_BASED_DESTRUCTURING_UNDERSCORE_WITHOUT_RENAMING", "underscore in name-based destructuring without renaming is forbidden")
 		}
-	case !c.u.nameBasedDestructuring:
-		c.errorf(f.Bracket, "UNSUPPORTED_FEATURE", nameBasedDestructuringMsg)
 	}
 }
-
-// nameBasedDestructuringMsg is kotlinc 2.4's error for the forms of
-// destructuring declarations of Kotlin 2.5.
-const nameBasedDestructuringMsg = `the feature "name based destructuring" is only available since language version 2.5`
 
 // assignsDeferred reports whether a val declared without a value can be
 // assigned here, the first time: a local anywhere, a property of the

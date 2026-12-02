@@ -108,9 +108,6 @@ type Options struct {
 	// MultiPlatform is kotlinc's -Xmulti-platform: the sources may have
 	// expect and actual declarations, which are otherwise errors.
 	MultiPlatform bool
-	// NameBasedDestructuring turns on the destructuring declarations of
-	// Kotlin 2.5: see check.Options.NameBasedDestructuring.
-	NameBasedDestructuring bool
 	// Libraries, if set, keeps the class path and library for later
 	// compiles of the same configuration, and gives this compile those
 	// of an earlier one: see Libraries.
@@ -437,8 +434,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	}
 	checked, _ := check.CheckOptions(context.Background(), files, r.lib, opts.Jobs, nil, check.Options{Warnings: !opts.NoWarn,
 		JVMTarget: major, ExtraWarnings: opts.ExtraWarnings, ExperimentalWarnings: opts.ExperimentalWarnings,
-		ExplicitAPI: opts.ExplicitAPI, ExplicitReturnTypes: opts.ExplicitReturnTypes, NotMultiplatform: !opts.MultiPlatform,
-		NameBasedDestructuring: opts.NameBasedDestructuring})
+		ExplicitAPI: opts.ExplicitAPI, ExplicitReturnTypes: opts.ExplicitReturnTypes, NotMultiplatform: !opts.MultiPlatform})
 	for _, e := range checked {
 		if e.IsWarning() {
 			*warnings = append(*warnings, e)
@@ -979,8 +975,7 @@ func checkRecovered(files []*syntax.File, errLists, softLists [][]*syntax.Error,
 		syntaxLines[files[i].Path] = syntax.NewErrorLines(files[i], ps)
 	}
 	checked, _ := check.CheckOptions(context.Background(), files, lib, opts.Jobs, nil, check.Options{JVMTarget: major,
-		Warnings: true, Recovered: true, ExtraWarnings: opts.ExtraWarnings, ExperimentalWarnings: opts.ExperimentalWarnings,
-		NameBasedDestructuring: opts.NameBasedDestructuring})
+		Warnings: true, Recovered: true, ExtraWarnings: opts.ExtraWarnings, ExperimentalWarnings: opts.ExperimentalWarnings})
 	checkerLines := map[string]map[int]bool{}
 	for _, e := range checked {
 		if e.IsWarning() {

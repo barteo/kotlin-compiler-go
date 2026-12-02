@@ -18,8 +18,7 @@ import (
 // NameBasedDestructuring): in square brackets, val [a, b] = e and [val a,
 // var b] = e, which call componentN(), and the full form, (val a, var b =
 // p) = e, which reads properties by name, in statements, for loops and
-// lambdas' parameters. testdata/run can't have them, as kotlinc 2.4.21
-// doesn't compile them: nameBasedDestructuringOut is what kotlinc
+// lambdas' parameters. nameBasedDestructuringOut is what kotlinc
 // 2.5.0-RC2 compiled nameBasedDestructuringSrc to print.
 
 const nameBasedDestructuringSrc = `data class Person(val name: String, var age: Int)
@@ -129,8 +128,7 @@ k->1
 `
 
 // TestNameBasedDestructuring compiles and runs nameBasedDestructuringSrc
-// with Options.NameBasedDestructuring, with both frontends, and checks
-// that without it kc reports the forms as kotlinc 2.4.21 does.
+// with both frontends.
 func TestNameBasedDestructuring(t *testing.T) {
 	java, err := exec.LookPath("java")
 	if err != nil {
@@ -152,7 +150,7 @@ func TestNameBasedDestructuring(t *testing.T) {
 	for _, fe := range []string{"syntax", "psi"} {
 		t.Run(fe, func(t *testing.T) {
 			out := t.TempDir()
-			opts := Options{Frontend: fe, OutDir: out, Jobs: 1, ClassPath: []string{lib}, NameBasedDestructuring: true}
+			opts := Options{Frontend: fe, OutDir: out, Jobs: 1, ClassPath: []string{lib}}
 			if err := Compile([]string{src}, opts); err != nil {
 				t.Fatalf("compile: %v", err)
 			}
@@ -199,15 +197,11 @@ func diagnosticsOf(t *testing.T, src string, opts Options) []string {
 }
 
 // nameBasedDestructuringErrorsSrc has errors in the forms of
-// nameBasedDestructuringSrc. kotlinc 2.4.21 reports the forms, and
-// checks them as kotlinc 2.5.0-RC2 does, but for the reads of
-// properties that don't resolve, which RC2 reports in other words. As
-// kotlinc, kc reports the val or var of each entry of the name-based form
-// and the [ of a form in square brackets, but no entry (val _), which is
-// an error either way. Unlike kotlinc, it reports the mismatched type of
-// an entry that doesn't rename a property, (val first: Int), at its name,
-// not at its type (17:17), and not the reads of (val first5) without an
-// initializer as unresolved (29:22).
+// nameBasedDestructuringSrc. Unlike kotlinc, kc reports the mismatched
+// type of an entry that doesn't rename a property, (val first: Int), at
+// its name, not at its type (17:17), and not the reads of (val first5)
+// without an initializer as unresolved (29:22). The short form's renaming,
+// val (a = first), stays an experimental feature kc doesn't support.
 const nameBasedDestructuringErrorsSrc = `data class D(val first: String, val second: Int) {
     fun fn() = 1
 }
@@ -241,52 +235,33 @@ fun f(d: D, n: N, nd: D?, ds: List<D>) {
 `
 
 // nameBasedDestructuringErrors24 are the errors of
-// nameBasedDestructuringErrorsSrc as kotlinc 2.4.21 reports them, and
-// nameBasedDestructuringErrors25 as kotlinc 2.5.0-RC2 does.
-var (
-	nameBasedDestructuringErrors24 = []string{
-		"10:6 UNSUPPORTED_FEATURE", "10:10 UNRESOLVED_REFERENCE", "10:13 UNSUPPORTED_FEATURE", "11:6 UNSUPPORTED_FEATURE",
-		"11:14 UNRESOLVED_REFERENCE", "12:6 UNSUPPORTED_FEATURE", "12:10 UNRESOLVED_REFERENCE", "13:6 UNSUPPORTED_FEATURE",
-		"13:10 INVISIBLE_REFERENCE", "14:6 UNSUPPORTED_FEATURE", "14:19 UNSAFE_CALL", "15:10 NAME_BASED_DESTRUCTURING_UNDERSCORE_WITHOUT_RENAMING",
-		"16:6 UNSUPPORTED_FEATURE", "16:19 INITIALIZER_TYPE_MISMATCH", "17:6 UNSUPPORTED_FEATURE", "17:10 INITIALIZER_TYPE_MISMATCH",
-		"18:5 UNSUPPORTED_FEATURE", "19:9 UNSUPPORTED_FEATURE", "21:5 VAL_REASSIGNMENT", "22:5 VAL_REASSIGNMENT",
-		"23:10 UNSUPPORTED_FEATURE", "24:11 UNSUPPORTED_FEATURE", "24:15 UNRESOLVED_REFERENCE", "24:23 UNSUPPORTED_FEATURE",
-		"24:27 UNRESOLVED_REFERENCE", "25:18 UNSUPPORTED_FEATURE", "26:19 UNSUPPORTED_FEATURE", "26:35 UNSUPPORTED_FEATURE",
-		"26:39 UNRESOLVED_REFERENCE", "27:12 UNSUPPORTED_FEATURE", "28:5 WRONG_MODIFIER_TARGET", "28:13 UNSUPPORTED_FEATURE",
-		"28:17 UNRESOLVED_REFERENCE", "29:17 INITIALIZER_REQUIRED_FOR_DESTRUCTURING_DECLARATION", "29:18 UNSUPPORTED_FEATURE",
-	}
-	nameBasedDestructuringErrors25 = []string{
-		"10:10 UNRESOLVED_REFERENCE", "11:14 UNRESOLVED_REFERENCE", "12:10 UNRESOLVED_REFERENCE", "13:10 INVISIBLE_REFERENCE",
-		"14:19 UNSAFE_CALL", "15:10 NAME_BASED_DESTRUCTURING_UNDERSCORE_WITHOUT_RENAMING", "16:19 INITIALIZER_TYPE_MISMATCH", "17:10 INITIALIZER_TYPE_MISMATCH",
-		"21:5 VAL_REASSIGNMENT", "22:5 VAL_REASSIGNMENT", "24:15 UNRESOLVED_REFERENCE", "24:27 UNRESOLVED_REFERENCE",
-		"26:39 UNRESOLVED_REFERENCE", "27:12 UNSUPPORTED_FEATURE", "28:5 WRONG_MODIFIER_TARGET", "28:17 UNRESOLVED_REFERENCE",
-		"29:17 INITIALIZER_REQUIRED_FOR_DESTRUCTURING_DECLARATION",
-	}
-)
+// nameBasedDestructuringErrors are the errors of
+// nameBasedDestructuringErrorsSrc as kotlinc 2.5.0-RC2 reports them, but
+// for the two above.
+var nameBasedDestructuringErrors = []string{
+	"10:10 UNRESOLVED_REFERENCE", "11:14 UNRESOLVED_REFERENCE", "12:10 UNRESOLVED_REFERENCE", "13:10 INVISIBLE_REFERENCE",
+	"14:19 UNSAFE_CALL", "15:10 NAME_BASED_DESTRUCTURING_UNDERSCORE_WITHOUT_RENAMING", "16:19 INITIALIZER_TYPE_MISMATCH", "17:10 INITIALIZER_TYPE_MISMATCH",
+	"21:5 VAL_REASSIGNMENT", "22:5 VAL_REASSIGNMENT", "24:15 UNRESOLVED_REFERENCE", "24:27 UNRESOLVED_REFERENCE",
+	"26:39 UNRESOLVED_REFERENCE", "27:12 UNSUPPORTED_FEATURE", "28:5 WRONG_MODIFIER_TARGET", "28:17 UNRESOLVED_REFERENCE",
+	"29:17 INITIALIZER_REQUIRED_FOR_DESTRUCTURING_DECLARATION",
+}
 
 // TestNameBasedDestructuringErrors checks the errors of
-// nameBasedDestructuringErrorsSrc with both frontends, with and without
-// Options.NameBasedDestructuring.
+// nameBasedDestructuringErrorsSrc with both frontends.
 func TestNameBasedDestructuringErrors(t *testing.T) {
 	lib := stdlib()
 	if lib == "" {
 		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
 	}
+	want := slices.Clone(nameBasedDestructuringErrors)
+	slices.Sort(want)
 	for _, fe := range []string{"syntax", "psi"} {
-		for _, on := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/%v", fe, on), func(t *testing.T) {
-				want := nameBasedDestructuringErrors24
-				if on {
-					want = nameBasedDestructuringErrors25
-				}
-				opts := Options{Frontend: fe, Jobs: 1, ClassPath: []string{lib}, NameBasedDestructuring: on}
-				got := diagnosticsOf(t, nameBasedDestructuringErrorsSrc, opts)
-				want = slices.Clone(want)
-				slices.Sort(want)
-				if !slices.Equal(got, want) {
-					t.Errorf("got errors\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
-				}
-			})
-		}
+		t.Run(fe, func(t *testing.T) {
+			opts := Options{Frontend: fe, Jobs: 1, ClassPath: []string{lib}}
+			got := diagnosticsOf(t, nameBasedDestructuringErrorsSrc, opts)
+			if !slices.Equal(got, want) {
+				t.Errorf("got errors\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+			}
+		})
 	}
 }

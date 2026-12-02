@@ -1222,8 +1222,7 @@ type Destructure struct {
 // square brackets, val [a, b] = e and [val a, var b] = e, which call
 // componentN() as val (a, b) = e does, or in the full form, whose
 // entries are declared with val or var, (val a, var b = p) = e, which
-// reads the properties the entries name. The forms are parsed whether
-// the feature is on or not; the checker reports them if it is off.
+// reads the properties the entries name.
 type DestructForm struct {
 	// Bracket is the position of the [ of a form in square brackets; its
 	// Line is 0 in parentheses.

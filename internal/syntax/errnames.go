@@ -77,7 +77,7 @@ func init() {
 		{`^assignments are not expressions`, "ASSIGNMENT_IN_EXPRESSION_CONTEXT"},
 		{`^expected an expression, found a (loop|declaration)`, "EXPRESSION_EXPECTED"},
 		{`^unsupported \[`, "UNSUPPORTED"},
-		{`^the feature ".*" is (experimental|only available since)`, "UNSUPPORTED_FEATURE"},
+		{`^the feature ".*" is experimental`, "UNSUPPORTED_FEATURE"},
 		{`^initializer required for destructuring declaration`, "INITIALIZER_REQUIRED_FOR_DESTRUCTURING_DECLARATION"},
 	} {
 		syntaxErrorNames = append(syntaxErrorNames, struct {

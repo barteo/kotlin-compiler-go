@@ -78,8 +78,6 @@ type Universe struct {
 	explicitAPI, explicitReturnTypes APIMode
 	// notMultiplatform is Options.NotMultiplatform.
 	notMultiplatform bool
-	// nameBasedDestructuring is Options.NameBasedDestructuring.
-	nameBasedDestructuring bool
 	// ambiguous are Options.Ambiguous.
 	ambiguous map[any]bool
 	// noReflection is set if kotlin-reflect isn't on the class path,
@@ -1119,12 +1117,6 @@ type Options struct {
 	// as kotlinc's without -Xmulti-platform: the expect and actual
 	// modifiers are errors (NOT_A_MULTIPLATFORM_COMPILATION).
 	NotMultiplatform bool
-	// NameBasedDestructuring turns on kotlinc's LanguageFeature of that
-	// name, of Kotlin 2.5: the destructuring declarations in square
-	// brackets and in the full form, whose entries are declared with val
-	// or var (syntax.DestructForm). Without it, they are errors, as in
-	// kotlinc 2.4 (UNSUPPORTED_FEATURE), and checked as they would be.
-	NameBasedDestructuring bool
 	// Probe, if it isn't nil, keeps what is in scope where the check
 	// reaches its identifier, for completion: see Probe.
 	Probe *Probe
@@ -1348,7 +1340,6 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 		compose: lib.Compose, serialInterfaces: map[*syntax.ClassDecl]bool{}, optIns: lib.OptIns, metro: lib.MetroPlan, partial: opts.Signatures,
 		extraWarnings: opts.ExtraWarnings, experimentalWarnings: opts.ExperimentalWarnings,
 		explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, jvmTarget: max(int(opts.JVMTarget), 52), noJVMTarget: opts.NoJVMTarget}
-	u.nameBasedDestructuring = opts.NameBasedDestructuring
 	u.lookups, _ = rec.(LookupRecorder)
 	if o, ok := rec.(lookupOptOut); ok && !o.RecordsLookups() {
 		u.lookups = nil
