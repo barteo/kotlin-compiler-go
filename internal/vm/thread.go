@@ -256,8 +256,9 @@ func (t *Thread) initClass(c *Class) *Object {
 		c.initMu.Unlock()
 		return nil
 	case c.state.Load() == stateError:
+		orig, thread := c.initErr, c.initErrThread
 		c.initMu.Unlock()
-		return t.throwNew("java/lang/NoClassDefFoundError", "Could not initialize class "+c.JavaName())
+		return t.initError(c, orig, thread)
 	}
 	c.state.Store(stateInitializing)
 	c.initThread = t
@@ -267,6 +268,7 @@ func (t *Thread) initClass(c *Class) *Object {
 		c.initMu.Lock()
 		c.state.Store(stateError)
 		c.initErr = exc
+		c.initErrThread = t.name()
 		c.initCond.Broadcast()
 		c.initMu.Unlock()
 		return exc
@@ -296,6 +298,46 @@ func (t *Thread) initClass(c *Class) *Object {
 	c.initCond.Broadcast()
 	c.initMu.Unlock()
 	return nil
+}
+
+// initError returns the NoClassDefFoundError of a use of class c, whose
+// initialization failed with exc in the thread named thread. As the
+// JDK's, its cause is an ExceptionInInitializerError naming what the
+// static initializer threw, with that exception's stack trace.
+func (t *Thread) initError(c *Class, exc *Object, thread string) *Object {
+	ncdfe := t.throwNew("java/lang/NoClassDefFoundError", "Could not initialize class "+c.JavaName())
+	if exc == nil || ncdfe.class.Name != "java/lang/NoClassDefFoundError" {
+		return ncdfe
+	}
+	th := throwableOf(exc)
+	if exc.class.Name == "java/lang/ExceptionInInitializerError" && th.cause != nil {
+		exc, th = th.cause, throwableOf(th.cause)
+	}
+	msg := "Exception " + exc.class.JavaName()
+	if th.message != nil {
+		msg += ": " + GoString(th.message)
+	}
+	msg += " [in thread \"" + thread + "\"]"
+	eiie := t.throwMessage("java/lang/ExceptionInInitializerError", msg)
+	if eiie.class.Name != "java/lang/ExceptionInInitializerError" {
+		return eiie
+	}
+	e := throwableOf(eiie)
+	e.trace = append([]traceElem(nil), th.trace...)
+	e.stackTrace = th.stackTrace
+	n := throwableOf(ncdfe)
+	n.cause, n.causeSet = eiie, true
+	return ncdfe
+}
+
+// name returns the thread's name.
+func (t *Thread) name() string {
+	if t.obj != nil {
+		if ts, ok := t.obj.native.(*threadState); ok {
+			return ts.name
+		}
+	}
+	return "main"
 }
 
 // findHandler returns where the handler of exception exc thrown at

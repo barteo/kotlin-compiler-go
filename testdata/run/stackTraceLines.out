@@ -1,0 +1,32 @@
+java.lang.NullPointerException at readField:44
+java.lang.NullPointerException at readField:44
+java.lang.NullPointerException at writeField:50
+java.lang.NullPointerException at writeField:50
+java.lang.NullPointerException at callMethod:55
+java.lang.NullPointerException at callMethod:55
+java.lang.NullPointerException at load:60
+java.lang.NullPointerException at load:60
+java.lang.NullPointerException at storeNull:65
+java.lang.NullPointerException at storeNull:65
+java.lang.ArithmeticException at divide:70
+java.lang.ArithmeticException at divide:70
+java.lang.ArithmeticException at divideLong:75
+java.lang.ArithmeticException at divideLong:75
+java.lang.ArrayIndexOutOfBoundsException at index:80
+java.lang.ArrayIndexOutOfBoundsException at index:80
+java.lang.ArrayIndexOutOfBoundsException at index:80
+java.lang.ArrayIndexOutOfBoundsException at index:80
+java.lang.ArrayStoreException at store:85
+java.lang.ArrayStoreException at store:85
+java.lang.NullPointerException at length:90
+java.lang.NullPointerException at length:90
+java.lang.ClassCastException at cast:95
+java.lang.ClassCastException at cast:95
+java.lang.NegativeArraySizeException at negative:100
+java.lang.NegativeArraySizeException at negative:100
+java.lang.IllegalStateException at level2:105
+java.lang.IllegalStateException at level2:105
+java.lang.ExceptionInInitializerError at initFails:115
+  cause java.lang.ArithmeticException at <clinit>:9
+java.lang.NoClassDefFoundError at initFails:115
+  cause java.lang.ExceptionInInitializerError at <clinit>:9

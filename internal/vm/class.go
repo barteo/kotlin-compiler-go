@@ -34,11 +34,12 @@ type Class struct {
 	mirrorOnce sync.Once
 	mirror     *Object
 
-	initMu     sync.Mutex
-	initCond   *sync.Cond
-	state      atomic.Int32 // initState; read without initMu on the fast paths
-	initThread *Thread
-	initErr    *Object
+	initMu        sync.Mutex
+	initCond      *sync.Cond
+	state         atomic.Int32 // initState; read without initMu on the fast paths
+	initThread    *Thread
+	initErr       *Object
+	initErrThread string // the name of the thread whose initialization failed
 }
 
 const (
