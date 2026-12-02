@@ -75,7 +75,7 @@ deps=$deps:$kspwork/symbol-processing-api.jar:$m2/symbol-processing-common-deps-
 deps=$deps:$m2/kotlinx-serialization-core-jvm-1.6.3.jar:$m2/kotlinx-serialization-json-jvm-1.6.3.jar
 kotlinc() { java -Xmx3g -cp "$runtime" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect "$@"; }
 
-optins="-opt-in=org.jetbrains.kotlin.psi.KtExperimentalApi -opt-in=org.jetbrains.kotlin.config.CompilerConfiguration.Internals -opt-in=org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi -opt-in=org.jetbrains.kotlin.CoreEnvironmentDeprecation"
+optins="-opt-in=org.jetbrains.kotlin.psi.KtExperimentalApi -opt-in=org.jetbrains.kotlin.psi.KtImplementationDetail -opt-in=org.jetbrains.kotlin.config.CompilerConfiguration.Internals -opt-in=org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi -opt-in=org.jetbrains.kotlin.CoreEnvironmentDeprecation"
 for m in KaImplementationDetail KaExperimentalApi KaNonPublicApi KaIdeApi KaPlatformInterface KaContextParameterApi KaSpiExtensionPoint; do
 	optins="$optins -opt-in=org.jetbrains.kotlin.analysis.api.$m"
 done
@@ -234,7 +234,7 @@ if [ "$mode" = ksp ]; then
 	LD_PRELOAD=$java_home/lib/libjsig.so java -Xss8m ${KSP_JAVA_OPTS:-} -Dksp.backend=kc -Dkc.lib="$libkc" -Didea.home.path="$out" \
 		-Dksptest.stdlib="$lib/kotlin-stdlib-2.5.0-RC2.jar" -Dksptest.annotations="$lib/annotations-23.0.0.jar" \
 		-cp "$kt/classes:$out/kc-aa.jar:$deps" KspSuiteKt "$ksp" "$kt/work" "$kt/results.txt" \
-		"$lib/kotlin-compiler-2.5.0-RC2.jar:$lib/kotlin-stdlib-2.5.0-RC2.jar:$lib/kotlinx-coroutines-core-jvm-1.8.0.jar:$lib/annotations-23.0.0.jar" \
+		"$lib/kotlin-compiler-2.5.0-RC2.jar:$lib/kotlin-stdlib-2.5.0-RC2.jar:$lib/kotlin-reflect-2.5.0-RC2.jar:$lib/kotlinx-coroutines-core-jvm-1.8.0.jar:$lib/annotations-23.0.0.jar" \
 		${KSP_TESTS:-} 2> "$kt/suite.log"
 	[ -n "${KSP_TESTS:-}" ] && exit 0
 	awk '$1 == "PASS" { print $2 }' "$kt/results.txt" | sort > "$kt/pass.txt"
