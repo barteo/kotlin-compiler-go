@@ -67,9 +67,35 @@ couldn't move here.
   type arguments of an inner class's classes are a `WRONG_NUMBER_OF_TYPE_ARGUMENTS`
   error, a local class wants arguments only for its own type parameters,
   an inner class in its outer class's code takes the outer class's as in
-  scope, and a package with type arguments is an `UNRESOLVED_REFERENCE`.
-  Covered by `lhsargs.kt`, `lhspackage.kt` and `testdata/errors`'
-  `innerCallableRefLHS.kt`, `localClassRefLHS.kt` and `localClassCapturedArgs.kt`.
+  scope (`Inner::f` too, of an inner class without type parameters of its
+  own; in a nested class it's an `OUTER_CLASS_ARGUMENTS_REQUIRED` error),
+  a nested class shadows a type parameter of its name there, as names
+  left of `::` are expressions, and a package with type arguments is an
+  `UNRESOLVED_REFERENCE`. Covered by `lhsargs.kt`, `lhspackage.kt`,
+  `stdlibInnerRefOuterScope.kt` and `testdata/errors`'
+  `innerCallableRefLHS.kt`, `localClassRefLHS.kt`, `localClassCapturedArgs.kt`,
+  `stdlibCallableRefInnerOuterArgs.kt` and `stdlibCallableRefNestedShadows.kt`.
+  Other misplaced arguments in chains (`misplacedArgumentsInChainWithNested`),
+  nullable left sides and projections still give other errors' names.
+- Callable references adapted to a generic vararg parameter (KT-90169,
+  no language feature): a whole array of a reference's type variable,
+  unsigned arrays included, is passed to the vararg, which references of
+  overloaded and library functions, `::arrayOf` among them, find too.
+  Covered by `stdlibVarargReferenceArrays.kt`.
+- Version overloads (`@IntroducedAt`) are stable: the opt-in follows the
+  stdlib (2.5's `IntroducedAt` is `@WasExperimental`), not a language
+  feature. A function with such parameters must be in a final class,
+  whatever its own modality, and a final override may take its defaults
+  from the function it overrides. kc writes kotlinc's overload of each
+  older version, deprecated at level `ERROR` and left out of the metadata,
+  with its own `$default` (a constructor's with its own default
+  constructor, a data class's `copy` too), instead of the `@JvmOverloads`
+  overloads they cover, and checks them for JVM signature clashes.
+  Covered by `stdlibVersionOverloadWrappers.kt` and `testdata/errors`'
+  `stdlibVersionOverloadRules.kt` and `stdlibVersionOverloadClash.kt`.
+  Not yet: the overloads of an inner, enum or local class's constructors,
+  `INAPPLICABLE_OPERATOR_MODIFIER` for an operator with them, and the clash
+  of a `@JvmOverloads` constructor's overloads with them.
 - Bound violations (ForbidUpperBoundsViolationOnTypeOperatorAndParameterBounds,
   DontIgnoreUpperBoundViolatedOnImplicitArguments): in a typealias's
   expansion and in the type arguments a call infers they are
@@ -165,9 +191,6 @@ failures:
   lines that expect none.
 - Unnamed local variables (UnnamedLocalVariables): kc reports repeated
   `val _ = e` as REDECLARATION, so 1 diagnostics test is rejected.
-- Callable references adapted to a generic vararg parameter: 4 box tests
-  with wrong results.
-- Version overloads (`@IntroducedAt`).
 
 - KSP fork (`KSP_COMMIT`) and kc-aa built against the 2.5.0-RC2 Analysis
   API: renamed and removed members (`compilerVisibility`, the enum entry

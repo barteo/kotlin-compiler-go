@@ -407,10 +407,11 @@ func (c *Checker) innerType(ref *syntax.TypeRef) types.Type {
 		if outer.K == types.Invalid {
 			return outer
 		}
-	} else if k := c.enclosingSubclass(cls.Outer); k != nil && k != cls.Outer {
+	} else if k := c.enclosingSubclass(cls.Outer); k != nil && k != cls.Outer && !(c.classLitLHS && strings.Contains(ref.Name, ".")) {
 		// In a subclass's code, with the arguments of its supertype:
 		// ClauseData in an UnbiasedSelectImplementation<R> :
 		// SelectImplementation<R> is a SelectImplementation<R>.ClauseData.
+		// Left of ::, A.Inner needs A's arguments there too.
 		outer = k.This()
 	} else {
 		// In the outer class's code, where its type parameters are.

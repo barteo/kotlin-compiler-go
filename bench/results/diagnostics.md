@@ -6,16 +6,16 @@ Of 11558 test files, 2290 are skipped and 9268 run.
 
 | Result | Tests | Share |
 |:---|---:|---:|
-| rejects invalid | 4813 | 51.9% |
-| accepts valid | 4378 | 47.2% |
-| accepts invalid | 23 | 0.2% |
-| rejects valid | 52 | 0.6% |
-| parse/unsupported | 2 | 0.0% |
+| rejects invalid | 4814 | 51.9% |
+| accepts valid | 4380 | 47.3% |
+| accepts invalid | 22 | 0.2% |
+| rejects valid | 51 | 0.6% |
+| parse/unsupported | 1 | 0.0% |
 | crash | 0 | 0.0% |
 
 *Rejects invalid* and *accepts valid* agree with kotlinc. *Accepts invalid* is code kotlinc rejects that kc compiles; *rejects valid*, code kotlinc compiles that kc's checker rejects. Both are bugs. A *parse/unsupported* test uses a feature kc doesn't support, which says nothing about its checks.
 
-Of the 4813 tests both reject, kc reports an error on the line of an expected one in 4775.
+Of the 4814 tests both reject, kc reports an error on the line of an expected one in 4777.
 
 A test is invalid if it stops before the backend or marks an error: one that runs to it (`BACKEND`) can mark the JVM backend's errors, such as `CONFLICTING_JVM_DECLARATIONS`. Of the tests run, 232 stop at `FRONTEND` but mark no error: most add the `CHECK_TYPE` helpers, whose names (`_`) kotlinc reports outside the test infrastructure, and count as valid; the others leave their errors out with the `DIAGNOSTICS` directive. 0 run to the backend and mark one. 5 marked names have no declared severity (debug information, for one), and count as neither.
 
@@ -62,7 +62,6 @@ Tests kotlinc rejects that kc compiles, by the errors their markup expects. A te
 | `MISSING_DEPENDENCY_SUPERCLASS` | 2 | 2 | `tests/inlineClasses/missingDependencyInSupertype.kt`, `tests/multimodule/SuperclassErrorFormatting.kt` |
 | `CANNOT_INFER_PARAMETER_TYPE` | 1 | 0 | `tests/collectionLiterals/multipleOverloads/extensionVsDispatch.kt` |
 | `COMPILER_REQUIRED_ANNOTATION_ARGUMENT_MUST_BE_LITERAL_ERROR` | 1 | 0 | `tests/annotations/compilerRequiredArguments/argumentOfSinceKotlinIsNotLiteral.kt` |
-| `CONFLICTING_JVM_DECLARATIONS` | 1 | 1 | `tests/jvm/duplicateJvmSignature/specialNames/versionOverloadsConstructor.kt` |
 | `DEPRECATION_ERROR` | 1 | 1 | `tests/annotations/compilerRequiredAliased.kt` |
 | `INAPPLICABLE_CANDIDATE` | 1 | 0 | `tests/annotations/sameNameAsCompilerRequiredButWithTypeArguments.kt` |
 | `INAPPLICABLE_OPERATOR_MODIFIER` | 1 | 1 | `testsWithStdLib/versionOverloads/operatorSet.kt` |
@@ -80,7 +79,7 @@ Tests kotlinc compiles that kc's checker rejects, by kc's first error, with name
 |:---|---:|:---|
 | `'_' modifier is inapplicable on this function: illegal function name` | 13 | `tests/collectionLiterals/cfg/withAugmentedAssignment.kt`, `tests/collectionLiterals/cfg/withLambda.kt` |
 | `unresolved reference: _` | 12 | `tests/collectionLiterals/cfg/contractFromInsideCollectionLiteral.kt`, `tests/collectionLiterals/withPcla/withVariableSemiFixation.kt` |
-| `type mismatch: inferred type is _ but _ was expected` | 10 | `tests/collectionLiterals/cfg/withOuterCall.kt`, `tests/collectionLiterals/cfg/withSyntheticCall.kt` |
+| `type mismatch: inferred type is _ but _ was expected` | 9 | `tests/collectionLiterals/cfg/withOuterCall.kt`, `tests/collectionLiterals/cfg/withSyntheticCall.kt` |
 | `cannot infer type for type parameter '_'. Specify it explicitly.` | 6 | `tests/collectionLiterals/stdlibTypes/capturedCollection.kt`, `tests/collectionLiterals/stdlibTypes/kt85842.kt` |
 | `'_' expression must be exhaustive, add necessary '_' branch` | 3 | `tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/basicExampleWithEnumAndWhens.kt`, `tests/contextSensitiveResolutionUsingExpectedType/typePosition/either.kt` |
 | `conflicting declarations: _` | 2 | `tests/crvDisabled/underscore.kt`, `tests/unnamedLocalVariables/withUnitType.kt` |
@@ -94,7 +93,7 @@ Tests kotlinc compiles that kc's checker rejects, by kc's first error, with name
 
 For each expected error of the tests kc checked (not unsupported), whether kc reported an error on its line. Sorted by the errors kc missed.
 
-kc reports 24032 of 24310 expected errors (98.9%) on their lines. Of the 616 diagnostics expected, kc reports every one of 566 on its line; the table lists the other 50.
+kc reports 24038 of 24310 expected errors (98.9%) on their lines. Of the 616 diagnostics expected, kc reports every one of 567 on its line; the table lists the other 49.
 
 | Diagnostic | Expected | Reported | Missed |
 |:---|---:|---:|---:|
@@ -103,15 +102,14 @@ kc reports 24032 of 24310 expected errors (98.9%) on their lines. Of the 616 dia
 | `ARGUMENT_TYPE_MISMATCH` | 1791 | 1775 | 16 |
 | `CONTEXT_SENSITIVE_RESOLUTION_AMBIGUITY` | 29 | 13 | 16 |
 | `CANNOT_INFER_PARAMETER_TYPE` | 966 | 951 | 15 |
-| `CONFLICTING_JVM_DECLARATIONS` | 998 | 986 | 12 |
 | `INCONSISTENT_PARAMETER_TYPES_IN_OF_OVERLOADS` | 26 | 14 | 12 |
+| `CONFLICTING_JVM_DECLARATIONS` | 998 | 988 | 10 |
 | `DEPRECATION_ERROR` | 69 | 62 | 7 |
 | `UNRESOLVED_COLLECTION_LITERAL` | 220 | 213 | 7 |
 | `VALUE_CLASS_CANNOT_BE_RECURSIVE_VIA_TYPE_PARAMETERS_ERROR` | 6 | 0 | 6 |
 | `ANNOTATION_ARGUMENT_MUST_BE_CONST` | 220 | 215 | 5 |
 | `MISSING_DEPENDENCY_SUPERCLASS` | 13 | 8 | 5 |
 | `WRONG_ANNOTATION_TARGET` | 407 | 402 | 5 |
-| `FORBIDDEN_VARARG_PARAMETER_TYPE` | 13 | 9 | 4 |
 | `MISSING_DEPENDENCY_IN_INFERRED_TYPE_ANNOTATION_ERROR` | 7 | 3 | 4 |
 | `RETURN_TYPE_MISMATCH` | 428 | 424 | 4 |
 | `ACCIDENTAL_OVERRIDE` | 56 | 53 | 3 |
@@ -155,24 +153,24 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 | Cause | Missed | Share | Most missed |
 |:---|---:|---:|:---|
-| accepted | 33 | 11.9% | `UNRESOLVED_REFERENCE` 8, `VALUE_CLASS_CANNOT_BE_RECURSIVE_VIA_TYPE_PARAMETERS_ERROR` 6, `DEPRECATION_ERROR` 3, `ARGUMENT_TYPE_MISMATCH` 2, `CONFLICTING_JVM_DECLARATIONS` 2 |
+| accepted | 31 | 11.4% | `UNRESOLVED_REFERENCE` 8, `VALUE_CLASS_CANNOT_BE_RECURSIVE_VIA_TYPE_PARAMETERS_ERROR` 6, `DEPRECATION_ERROR` 3, `ARGUMENT_TYPE_MISMATCH` 2, `JVM_EXPOSE_BOXED_CANNOT_EXPOSE_SEALED_CONSTRUCTOR` 2 |
 | environment | 6 | 2.2% | `UNRESOLVED_IMPORT` 3, `UNRESOLVED_REFERENCE` 3 |
-| syntax-error | 4 | 1.4% | `UNRESOLVED_REFERENCE` 2, `RETURN_NOT_ALLOWED` 1, `RETURN_TYPE_MISMATCH` 1 |
+| syntax-error | 4 | 1.5% | `UNRESOLVED_REFERENCE` 2, `RETURN_NOT_ALLOWED` 1, `RETURN_TYPE_MISMATCH` 1 |
 | module-not-compiled | 0 | 0.0% |  |
-| nearby | 77 | 27.7% | `UNRESOLVED_REFERENCE` 16, `CONFLICTING_JVM_DECLARATIONS` 10, `CONTEXT_SENSITIVE_RESOLUTION_AMBIGUITY` 7, `INCONSISTENT_PARAMETER_TYPES_IN_OF_OVERLOADS` 6, `ARGUMENT_TYPE_MISMATCH` 5 |
-| missing-check | 158 | 56.8% | `UNRESOLVED_REFERENCE` 43, `OVERLOAD_RESOLUTION_AMBIGUITY` 25, `CANNOT_INFER_PARAMETER_TYPE` 11, `ARGUMENT_TYPE_MISMATCH` 9, `CONTEXT_SENSITIVE_RESOLUTION_AMBIGUITY` 9 |
+| nearby | 75 | 27.6% | `UNRESOLVED_REFERENCE` 16, `CONFLICTING_JVM_DECLARATIONS` 10, `CONTEXT_SENSITIVE_RESOLUTION_AMBIGUITY` 7, `INCONSISTENT_PARAMETER_TYPES_IN_OF_OVERLOADS` 6, `ARGUMENT_TYPE_MISMATCH` 5 |
+| missing-check | 156 | 57.4% | `UNRESOLVED_REFERENCE` 43, `OVERLOAD_RESOLUTION_AMBIGUITY` 25, `CANNOT_INFER_PARAMETER_TYPE` 11, `ARGUMENT_TYPE_MISMATCH` 9, `CONTEXT_SENSITIVE_RESOLUTION_AMBIGUITY` 9 |
 
 ### Errors by name
 
-kc reports 22215 of the 24310 expected errors (91.4%) on their lines under kotlinc's names, and 1817 (7.6% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 22237 of the 24310 expected errors (91.5%) on their lines under kotlinc's names, and 1801 (7.5% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
-Of those, 478 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 1168 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 171 are *mixed*.
+Of those, 478 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 1154 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 169 are *mixed*.
 
 | Kind | Errors | Most often |
 |:---|---:|:---|
 | secondary | 478 | `UNRESOLVED_REFERENCE` 84, `ARGUMENT_TYPE_MISMATCH` 51, `CANNOT_INFER_PARAMETER_TYPE` 35, `AMBIGUOUS_ANNOTATION_ARGUMENT` 22, `CONTEXT_SENSITIVE_RESOLUTION_AMBIGUITY` 13 |
-| other name | 1168 | `ARGUMENT_TYPE_MISMATCH` 170, `UNRESOLVED_COLLECTION_LITERAL` 163, `UNRESOLVED_REFERENCE` 64, `PLACEHOLDER_PROJECTION_IN_TYPEREF` 49, `OVERLOAD_RESOLUTION_AMBIGUITY` 47 |
-| mixed | 171 | `UNRESOLVED_COLLECTION_LITERAL` 48, `CANNOT_INFER_PARAMETER_TYPE` 14, `LEADING_WHITESPACE_REQUIRED` 13, `UNRESOLVED_REFERENCE` 12, `NULL_FOR_NONNULL_TYPE` 10 |
+| other name | 1154 | `ARGUMENT_TYPE_MISMATCH` 170, `UNRESOLVED_COLLECTION_LITERAL` 163, `UNRESOLVED_REFERENCE` 64, `PLACEHOLDER_PROJECTION_IN_TYPEREF` 49, `OVERLOAD_RESOLUTION_AMBIGUITY` 47 |
+| mixed | 169 | `UNRESOLVED_COLLECTION_LITERAL` 48, `CANNOT_INFER_PARAMETER_TYPE` 14, `LEADING_WHITESPACE_REQUIRED` 13, `UNRESOLVED_REFERENCE` 12, `NULL_FOR_NONNULL_TYPE` 10 |
 
 The diagnostics kc reports most often under other names:
 
@@ -263,9 +261,7 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `INITIALIZER_TYPE_MISMATCH` | `UNRESOLVED_REFERENCE` | 8 |
 | `MEMBER_PROJECTED_OUT` | `ARGUMENT_TYPE_MISMATCH` | 8 |
 | `NULL_FOR_NONNULL_TYPE` | `ARGUMENT_TYPE_MISMATCH` | 8 |
-| *554 more* | | |
-
-Names kc gives its errors that kotlinc doesn't declare as errors (a plugin's, or a mistake): `INVALID_VERSIONING_ON_NONFINAL_FUNCTION` (6).
+| *547 more* | | |
 
 ## Errors kotlinc doesn't report
 
@@ -273,7 +269,7 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 
 | Error | Count |
 |:---|---:|
-| `UNRESOLVED_REFERENCE` | 560 |
+| `UNRESOLVED_REFERENCE` | 559 |
 | `CANNOT_INFER_PARAMETER_TYPE` | 389 |
 | `ARGUMENT_TYPE_MISMATCH` | 312 |
 | `INITIALIZER_TYPE_MISMATCH` | 172 |
@@ -281,29 +277,29 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | `REDECLARATION` | 107 |
 | `NONE_APPLICABLE` | 52 |
 | `ASSIGNMENT_TYPE_MISMATCH` | 36 |
-| `RETURN_TYPE_MISMATCH` | 36 |
+| `RETURN_TYPE_MISMATCH` | 35 |
 | `NO_ELSE_IN_WHEN` | 21 |
 | `INVISIBLE_REFERENCE` | 19 |
-| `TYPE_PARAMETER_AS_REIFIED` | 15 |
 | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 15 |
 | `SMARTCAST_IMPOSSIBLE` | 14 |
+| `TYPE_PARAMETER_AS_REIFIED` | 14 |
 | `ASSIGN_OPERATOR_AMBIGUITY` | 13 |
 | `UNSUPPORTED` | 13 |
 | `CONFLICTING_JVM_DECLARATIONS` | 12 |
-| `WRONG_NUMBER_OF_TYPE_ARGUMENTS` | 12 |
 | `OVERLOAD_RESOLUTION_AMBIGUITY` | 10 |
 | `DELEGATE_SPECIAL_FUNCTION_MISSING` | 9 |
 | `UNSAFE_CALL` | 9 |
 | `CONDITION_TYPE_MISMATCH` | 6 |
 | `DEPRECATION_ERROR` | 6 |
-| `INCOMPATIBLE_MODIFIERS` | 6 |
 | `NO_COMPANION_OBJECT` | 5 |
 | `NULL_FOR_NONNULL_TYPE` | 5 |
 | `TYPE_PARAMETER_AS_REIFIED_ARRAY_ERROR` | 5 |
 | `VAL_REASSIGNMENT` | 5 |
 | `ABSTRACT_MEMBER_NOT_IMPLEMENTED` | 4 |
 | `BREAK_OR_CONTINUE_JUMPS_ACROSS_FUNCTION_BOUNDARY` | 4 |
-| *61 more* | |
+| `CAPTURED_VAL_INITIALIZATION` | 4 |
+| `EXTENDING_AN_ANNOTATION_CLASS_ERROR` | 4 |
+| *56 more* | |
 
 ## Unsupported features
 
@@ -311,7 +307,6 @@ By the features the parser (with error recovery) and the checker found. A test c
 
 | Feature | Tests | Only blocker | Examples |
 |:---|---:|---:|:---|
-| `checker: non-reified type parameters with recursive bounds are not supported yet: _` | 1 | 1 | `tests/jvm/typeOf/nonReifiedTypeParameterWithRecursiveBoundEnabled.kt` |
 | `parse error: expected expression, found '_'` | 1 | 1 | `tests/collectionLiterals/cfg/nonCLArgumentInfluencesOverloadForCL.kt` |
 
 ### Greedy order
@@ -320,14 +315,13 @@ At each step, the feature that unblocks the most tests given the ones before it.
 
 | Step | Feature | Tests unblocked | Total |
 |---:|:---|---:|---:|
-| 1 | `checker: non-reified type parameters with recursive bounds are not supported yet: _` | 1 | 1 |
-| 2 | `parse error: expected expression, found '_'` | 1 | 2 |
+| 1 | `parse error: expected expression, found '_'` | 1 | 1 |
 
 ## Warnings
 
-Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 4175 of the 4386 warnings the tests expect (95.2%) on their lines, and 65 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
+Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 4191 of the 4386 warnings the tests expect (95.6%) on their lines, and 61 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
 
-Of the 126 warnings kc reports, 79 are on every line the tests expect them and nowhere else; the table lists the other 47.
+Of the 126 warnings kc reports, 81 are on every line the tests expect them and nowhere else; the table lists the other 45.
 
 | Warning kc reports | Expected | On their lines | Elsewhere |
 |:---|---:|---:|---:|
@@ -349,15 +343,14 @@ Of the 126 warnings kc reports, 79 are on every line the tests expect them and n
 | `USELESS_ELVIS` | 69 | 52 | 0 |
 | `PLATFORM_CLASS_MAPPED_TO_KOTLIN` | 64 | 62 | 0 |
 | `IMPOSSIBLE_IS_CHECK_WARNING` | 61 | 58 | 0 |
-| `TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` | 60 | 49 | 0 |
+| `TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` | 60 | 56 | 0 |
 | `NO_TAIL_CALLS_FOUND` | 52 | 48 | 2 |
-| `RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` | 49 | 36 | 0 |
+| `RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` | 49 | 43 | 0 |
 | `NO_REFLECTION_IN_CLASS_PATH` | 36 | 36 | 1 |
 | `REDUNDANT_ELSE_IN_WHEN` | 35 | 29 | 0 |
 | `UNUSED_VARIABLE` | 35 | 35 | 10 |
 | `ASSIGNED_VALUE_IS_NEVER_READ` | 32 | 30 | 0 |
 | `NON_TAIL_RECURSIVE_CALL` | 27 | 23 | 0 |
-| `INLINE_CLASS_DEPRECATED` | 26 | 26 | 4 |
 | `REDUNDANT_CALL_OF_CONVERSION_METHOD` | 23 | 22 | 2 |
 | `REDUNDANT_VISIBILITY_MODIFIER` | 23 | 20 | 0 |
 | `INFERRED_INVISIBLE_RETURN_TYPE_WARNING` | 20 | 20 | 2 |
@@ -369,7 +362,6 @@ Of the 126 warnings kc reports, 79 are on every line the tests expect them and n
 | `TAIL_RECURSION_IN_TRY_IS_NOT_SUPPORTED` | 12 | 12 | 1 |
 | `WRONG_INVOCATION_KIND` | 12 | 10 | 0 |
 | `INFERRED_TYPE_VARIABLE_INTO_POSSIBLE_EMPTY_INTERSECTION` | 10 | 10 | 2 |
-| `WRONG_TYPE_FOR_JAVA_OVERRIDE` | 9 | 7 | 0 |
 | `FORBIDDEN_IDENTITY_EQUALS_WARNING` | 8 | 7 | 0 |
 | `REDUNDANT_EXPLICIT_BACKING_FIELD` | 7 | 6 | 0 |
 | `REDUNDANT_SPREAD_OPERATOR_IN_NAMED_FORM_IN_ANNOTATION` | 7 | 6 | 0 |

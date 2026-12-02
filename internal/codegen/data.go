@@ -155,6 +155,7 @@ func (g *gen) dataMembers(cd *syntax.ClassDecl) {
 		g.code.Invoke(cf.INVOKEVIRTUAL, cls.Name, f.JVM(), d)
 		g.code.Op(cf.ARETURN)
 		g.check()
+		g.copyVersionOverloads(cd, f, props)
 	}
 	if !declared("toString", 0) {
 		// Point(x=1, y=2)

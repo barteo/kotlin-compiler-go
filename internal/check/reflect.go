@@ -101,6 +101,34 @@ func (c *Checker) typeName(x syntax.Expr) (string, bool) {
 	return name, c.lookupClass(name) != nil || c.lookupAlias(name) != nil
 }
 
+// nestedShadowsTypeParam reports whether, on the left of ::, name is a
+// class nested in the class whose type parameter tp is: K2 resolves the
+// left side as an expression, where the class's nested classes come
+// before its type parameters, so in class C<A> { inner class A<K> } the
+// A of A<K>::B is the inner class, while a type A<K> is the type
+// parameter. So does a local class.
+func (c *Checker) nestedShadowsTypeParam(name string, tp *types.TypeParamSym) bool {
+	if strings.Contains(name, ".") {
+		return false
+	}
+	cls := c.lookupClass(name)
+	if cls == nil {
+		return false
+	}
+	owner, ok := tp.Owner.(*types.ClassSym)
+	if !ok || owner == nil {
+		// A local class of a function body, which is in scope after the
+		// function's type parameters: class A in fun <A> f().
+		return cls.Local && !cls.Anonymous
+	}
+	for k := cls.Outer; k != nil; k = k.Outer {
+		if k == owner {
+			return true
+		}
+	}
+	return false
+}
+
 // classLitType resolves the class on the left of :: in a class literal or,
 // if ref, a callable reference. A generic class without type arguments is
 // star-projected: List::class is a KClass<List<*>>. In class literals,
@@ -110,7 +138,7 @@ func (c *Checker) classLitType(ref *syntax.TypeRef, callable bool) types.Type {
 	// ambiguous here: HashMap::class is kotlin.collections.HashMap's.
 	defer func(old bool) { c.starFallback = old }(c.starFallback)
 	c.starFallback = true
-	if tp := c.lookupTypeParam(ref.Name); tp != nil {
+	if tp := c.lookupTypeParam(ref.Name); tp != nil && !c.nestedShadowsTypeParam(ref.Name, tp) {
 		if ref.Nullable && !callable {
 			c.errorf(ref.P, "NULLABLE_TYPE_IN_CLASS_LITERAL_LHS", "type in a class literal must not be nullable")
 			return types.InvalidType
@@ -144,6 +172,11 @@ func (c *Checker) classLitType(ref *syntax.TypeRef, callable bool) types.Type {
 			return starInner(cls) // Outer.Inner::class, for Outer<T>
 		} else if own, _ := localOwnParams(cls); cls != nil && len(cls.TypeParams) > 0 {
 			n := len(own)
+			if cls.Inner && n == cls.OuterParams {
+				// Inner::f in Outer<T>'s code, of an Inner without type
+				// parameters of its own: the outer classes' are in scope.
+				n = 0
+			}
 			if a := c.lookupAlias(ref.Name); a != nil {
 				// A typealias takes its own type parameters, none for
 				// typealias Direct = Pair<String, Int>.
@@ -687,12 +720,15 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		// vararg of Any; one in another place is an element.
 		last := forms[n-1]
 		pos, after, known := c.refVararg(r)
+		if !known {
+			pos, after, known = c.refVarargOf(r, recvType, static, recv != nil, unbound)
+		}
 		var spreads []refForm
 		for i := len(w.params) - 1; i >= 0; i-- {
 			// As in K2, the array is the vararg's whole value: the
 			// parameters after it are the function's after the vararg,
 			// not more of its elements, ::f for (Array<String>, String).
-			if w.params[i].NonNull().IsArray() && (!known || i == pos && len(w.params)-1-i <= after) {
+			if pt := w.params[i].NonNull(); (pt.IsArray() || pt.K == types.Class && types.IsUnsignedArray(pt.C)) && (!known || i == pos && len(w.params)-1-i <= after) {
 				spreads = append(spreads, refForm{params: last.params, suspend: last.suspend, body: func() syntax.Expr {
 					spread = i
 					defer func() { spread = -1 }()
@@ -1023,6 +1059,41 @@ func (c *Checker) refTarget(p syntax.Pos, r *syntax.CallableRef, recvType types.
 		return nil, false
 	}
 	return fs[0], true
+}
+
+// refVarargOf is refVararg for any reference: the place of the vararg's
+// parameter among the reference's parameters, and the number of those
+// after it, if every function reference r may name that has a vararg has
+// it there. As in kotlinc 2.5 (KT-90169), an array in the vararg's place
+// is then its whole value before it is an element, whatever the function:
+// arr.let(::listOf) is a List<String>, K()::countM, ::Box and G<Any?>()::c
+// take arr's elements.
+func (c *Checker) refVarargOf(r *syntax.CallableRef, recvType types.Type, static *types.ClassSym, bound, unbound bool) (int, int, bool) {
+	pos, after := -1, 0
+	fs := c.refFuns(r, recvType, static, bound)
+	if f := arrayFuns[r.Name]; len(fs) == 0 && f != nil && !unbound && !bound {
+		fs = []*types.FunSym{f} // ::arrayOf, built in
+	}
+	for _, f := range fs {
+		ensureFun(f)
+		i := slices.IndexFunc(f.Params, func(q *types.VarSym) bool { return q.Vararg })
+		if i < 0 {
+			continue
+		}
+		off := 0
+		switch {
+		case unbound && !(f.Static && !objectStatic(f)):
+			off = 1 // the receiver, C::m's or Outer::Inner's
+		case !unbound && !bound && f.Ext:
+			return 0, 0, false
+		}
+		p, a := off+i, len(f.Params)-1-i
+		if pos >= 0 && (p != pos || a != after) {
+			return 0, 0, false
+		}
+		pos, after = p, a
+	}
+	return pos, after, pos >= 0
 }
 
 // refFuns returns the functions reference r may name: a receiver's,

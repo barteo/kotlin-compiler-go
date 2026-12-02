@@ -2,19 +2,19 @@
 
 The box tests of JetBrains/kotlin v2.5.0-RC2 (`compiler/testData/codegen/box`), each compiled by kc and run: its `box()` must return `"OK"`. `bench/kotlin-tests.sh box` writes this file, and [docs/conformance.md](../../docs/conformance.md) explains it.
 
-Of 7740 test files, 1000 are skipped and 6740 run. 6725 pass (99.8%).
+Of 7740 test files, 1000 are skipped and 6740 run. 6740 pass (100.0%).
 
 | Result | Tests | Share |
 |:---|---:|---:|
-| pass | 6725 | 99.8% |
-| parse/unsupported | 1 | 0.0% |
-| check error | 5 | 0.1% |
-| crash | 1 | 0.0% |
+| pass | 6740 | 100.0% |
+| parse/unsupported | 0 | 0.0% |
+| check error | 0 | 0.0% |
+| crash | 0 | 0.0% |
 | codegen error | 0 | 0.0% |
-| VerifyError | 1 | 0.0% |
+| VerifyError | 0 | 0.0% |
 | linkage error | 0 | 0.0% |
-| exception | 3 | 0.0% |
-| wrong result | 4 | 0.1% |
+| exception | 0 | 0.0% |
+| wrong result | 0 | 0.0% |
 | timeout | 0 | 0.0% |
 
 ## Skipped
@@ -46,9 +46,9 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | Directory | Run | Pass | Unsupported | Check error | Crash | Bad bytecode | Wrong |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | ranges | 805 | 805 | 0 | 0 | 0 | 0 | 0 |
-| inlineClasses | 787 | 786 | 0 | 1 | 0 | 0 | 0 |
+| inlineClasses | 787 | 787 | 0 | 0 | 0 | 0 | 0 |
 | coroutines | 511 | 511 | 0 | 0 | 0 | 0 | 0 |
-| callableReference | 309 | 304 | 0 | 1 | 0 | 0 | 4 |
+| callableReference | 309 | 309 | 0 | 0 | 0 | 0 | 0 |
 | inference | 208 | 208 | 0 | 0 | 0 | 0 | 0 |
 | controlStructures | 159 | 159 | 0 | 0 | 0 | 0 | 0 |
 | delegatedProperty | 155 | 155 | 0 | 0 | 0 | 0 | 0 |
@@ -56,10 +56,10 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | inline | 139 | 139 | 0 | 0 | 0 | 0 | 0 |
 | properties | 124 | 124 | 0 | 0 | 0 | 0 | 0 |
 | classes | 120 | 120 | 0 | 0 | 0 | 0 | 0 |
-| objects | 117 | 116 | 0 | 0 | 0 | 1 | 0 |
+| objects | 117 | 117 | 0 | 0 | 0 | 0 | 0 |
 | closures | 108 | 108 | 0 | 0 | 0 | 0 | 0 |
 | functions | 106 | 106 | 0 | 0 | 0 | 0 | 0 |
-| when | 106 | 103 | 0 | 0 | 0 | 0 | 3 |
+| when | 106 | 106 | 0 | 0 | 0 | 0 | 0 |
 | enum | 105 | 105 | 0 | 0 | 0 | 0 | 0 |
 | primitiveTypes | 99 | 99 | 0 | 0 | 0 | 0 | 0 |
 | defaultArguments | 82 | 82 | 0 | 0 | 0 | 0 | 0 |
@@ -75,11 +75,11 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | extensionFunctions | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
 | inlineEvaluationOrder | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
 | innerNested | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
-| reflection | 52 | 50 | 1 | 0 | 1 | 0 | 0 |
+| reflection | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
 | funInterface | 49 | 49 | 0 | 0 | 0 | 0 | 0 |
 | reified | 47 | 47 | 0 | 0 | 0 | 0 | 0 |
 | unsignedTypes | 44 | 44 | 0 | 0 | 0 | 0 | 0 |
-| versionOverloads | 43 | 41 | 0 | 2 | 0 | 0 | 0 |
+| versionOverloads | 43 | 43 | 0 | 0 | 0 | 0 | 0 |
 | boxingOptimization | 41 | 41 | 0 | 0 | 0 | 0 | 0 |
 | ir | 41 | 41 | 0 | 0 | 0 | 0 | 0 |
 | delegation | 40 | 40 | 0 | 0 | 0 | 0 | 0 |
@@ -123,7 +123,7 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | escapeAnalysis | 16 | 16 | 0 | 0 | 0 | 0 | 0 |
 | argumentOrder | 15 | 15 | 0 | 0 | 0 | 0 | 0 |
 | fakeOverride | 15 | 15 | 0 | 0 | 0 | 0 | 0 |
-| innerClass | 15 | 14 | 0 | 1 | 0 | 0 | 0 |
+| innerClass | 15 | 15 | 0 | 0 | 0 | 0 | 0 |
 | jsAstOptimizations | 15 | 15 | 0 | 0 | 0 | 0 | 0 |
 | unit | 15 | 15 | 0 | 0 | 0 | 0 | 0 |
 | labels | 13 | 13 | 0 | 0 | 0 | 0 | 0 |
@@ -202,66 +202,4 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | stringTrim | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | suppressions | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | trailingComma | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
-
-## Unsupported features
-
-Tests that use a feature kc doesn't support, or syntax its parser doesn't, by the features the parser (with error recovery) and the checker found. A test counts for each; *Only blocker* counts the tests it is the only one found in.
-
-| Feature | Tests | Only blocker | Examples |
-|:---|---:|---:|:---|
-| `checker: non-reified type parameters with recursive bounds are not supported yet: _` | 1 | 1 | `reflection/typeOf/nonReifiedTypeParameters/recursiveBoundWithoutInline.kt` |
-
-### Greedy order
-
-At each step, the feature that unblocks the most tests given the ones before it. A test is unblocked when every feature found in it is; it can still fail later.
-
-| Step | Feature | Tests unblocked | Total |
-|---:|:---|---:|---:|
-| 1 | `checker: non-reified type parameters with recursive bounds are not supported yet: _` | 1 | 1 |
-
-## Check errors
-
-Tests kotlinc compiles that kc's checker rejects, by its first error, with names replaced by _.
-
-| First error | Tests | Examples |
-|:---|---:|:---|
-| `functions with '_' parameters must be final` | 2 | `versionOverloads/interfaceOverride.kt`, `versionOverloads/introducedAtFinalOverride.kt` |
-| `left-hand side of callable reference cannot be a type parameter` | 1 | `innerClass/inCallableReferenceLHSclassReference.kt` |
-| `modifier '_' is incompatible with '_'` | 1 | `inlineClasses/inlineValueClassSyntax.kt` |
-| `type mismatch: inferred type is _ but _ was expected` | 1 | `callableReference/varargOfUnsignedTypes.kt` |
-
-## Crashes
-
-kc panicked, ran out of stack or timed out, or code generation recovered from a panic. The panics name kc's innermost function.
-
-| Panic | Tests | Examples |
-|:---|---:|:---|
-| `timed out` | 1 | `reflection/typeOf/nonReifiedTypeParameters/recursiveBoundWithInline.kt` |
-
-## VerifyError
-
-The JVM rejected a class kc wrote.
-
-| Error | Tests | Examples |
-|:---|---:|:---|
-| `java.lang.VerifyError: Method expects a return value` | 1 | `objects/throwingInitializersCompanionObjects.kt` |
-
-## Exceptions
-
-box() threw.
-
-| Exception | Tests | Examples |
-|:---|---:|:---|
-| `java.lang.NullPointerException` | 3 | `when/NoWhenBranchMatchedExceptionAfter.kt`, `when/NoWhenBranchMatchedExceptionAfterNullable.kt` |
-
-## Wrong results
-
-box() returned something other than `"OK"`, with numbers replaced by n.
-
-| Result | Tests | Examples |
-|:---|---:|:---|
-| `FAIL G<Any?>: _` | 1 | `callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariableBoundaries.kt` |
-| `FAIL Objects.hash` | 1 | `callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariableJava.kt` |
-| `FAIL flatMap: _` | 1 | `callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariableCallSites.kt` |
-| `FAIL listOf: _` | 1 | `callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariableReferencedFunctions.kt` |
 
