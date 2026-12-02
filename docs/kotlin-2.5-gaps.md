@@ -85,9 +85,7 @@ couldn't move here.
   whose `NoWhenBranchMatchedException` names it
   (NoWhenBranchMatchedExceptionWithMessage, KT-86518): every form with a
   subject, statement or expression, guards and `val` subjects included.
-  Against a standard library without that function, as 2.4's, kc throws
-  `NoWhenBranchMatchedException()` as kotlinc 2.5 does there. Covered by
-  `TestNoWhenBranchMessage`.
+  Covered by `TestNoWhenBranchMessage`.
 - `typeOf` of a type parameter with a recursive bound, `T : Comparable<T>`
   (JvmSupportRecursiveTypeOf): no
   `TYPEOF_NON_REIFIED_TYPE_PARAMETER_WITH_RECURSIVE_BOUND`. As kotlinc's

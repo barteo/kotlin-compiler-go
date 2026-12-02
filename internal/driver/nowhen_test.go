@@ -1,9 +1,7 @@
 package driver
 
 import (
-	"archive/zip"
 	"bytes"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,9 +15,7 @@ import (
 // (KT-86518): an exhaustive when without else that no branch matches, as
 // one compiled against an older sealed hierarchy does, calls the standard
 // library's throwNoWhenBranchMatchedException with the subject, boxed,
-// which names it in the exception's message. Against a standard library
-// without that function, as 2.4's, kotlinc 2.5 throws
-// NoWhenBranchMatchedException() as 2.4 did, and so does kc.
+// which names it in the exception's message.
 func TestNoWhenBranchMessage(t *testing.T) {
 	java, err := exec.LookPath("java")
 	if err != nil {
@@ -29,12 +25,6 @@ func TestNoWhenBranchMessage(t *testing.T) {
 	if lib == "" {
 		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
 	}
-	if !jarHas(t, lib, noWhenThrower+".class") {
-		t.Skip("the standard library has no throwNoWhenBranchMatchedException: not Kotlin 2.5")
-	}
-	old := filepath.Join(t.TempDir(), "kotlin-stdlib-old.jar")
-	copyJarWithout(t, lib, old, noWhenThrower+".class")
-
 	const v1 = `sealed interface S
 class K : S
 enum class E { A }
@@ -67,51 +57,37 @@ fun main() {
     attempt("bound") { bound(K2()) }
 }
 `
-	for _, tc := range []struct {
-		name, stdlib, want string
-		thrower            bool
-	}{
-		{"2.5", lib, `sealedExpr: No branch matched for subject: K2
+	const want = `sealedExpr: No branch matched for subject: K2
 sealedStmt: No branch matched for subject: K2
 nullable: No branch matched for subject: K2
 enumExpr: No branch matched for subject: B
 bound: No branch matched for subject: K2
-`, true},
-		{"older stdlib", old, `sealedExpr: null
-sealedStmt: null
-nullable: null
-enumExpr: null
-bound: null
-`, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
-			// The app is compiled against v1 of S and E and runs with v2,
-			// which has a K2 and a B its whens don't cover.
-			out1, out2 := filepath.Join(dir, "v1"), filepath.Join(dir, "app")
-			out3, out4 := filepath.Join(dir, "v2"), filepath.Join(dir, "main")
-			compileSource(t, dir, "v1", map[string]string{"s.kt": v1}, out1, tc.stdlib)
-			compileSource(t, dir, "app", map[string]string{"app.kt": app}, out2, tc.stdlib, out1)
-			compileSource(t, dir, "v2", map[string]string{"s.kt": v2}, out3, tc.stdlib)
-			compileSource(t, dir, "main", map[string]string{"main.kt": main}, out4, tc.stdlib, out3, out2)
-			data, err := os.ReadFile(filepath.Join(out2, "AppKt.class"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := bytes.Contains(data, []byte("throwNoWhenBranchMatchedException")); got != tc.thrower {
-				t.Errorf("AppKt calls throwNoWhenBranchMatchedException: %v, want %v", got, tc.thrower)
-			}
-			cp := strings.Join([]string{out4, out3, out2, tc.stdlib}, string(os.PathListSeparator))
-			cmd := exec.Command(java, "-Xverify:all", "-cp", cp, "MainKt")
-			var stdout, stderr bytes.Buffer
-			cmd.Stdout, cmd.Stderr = &stdout, &stderr
-			if err := cmd.Run(); err != nil {
-				t.Fatalf("java: %v\n%s", err, stderr.String())
-			}
-			if got := stdout.String(); got != tc.want {
-				t.Errorf("output mismatch\n%s", diff(tc.want, got))
-			}
-		})
+`
+	dir := t.TempDir()
+	// The app is compiled against v1 of S and E and runs with v2, which
+	// has a K2 and a B its whens don't cover.
+	out1, out2 := filepath.Join(dir, "v1"), filepath.Join(dir, "app")
+	out3, out4 := filepath.Join(dir, "v2"), filepath.Join(dir, "main")
+	compileSource(t, dir, "v1", map[string]string{"s.kt": v1}, out1, lib)
+	compileSource(t, dir, "app", map[string]string{"app.kt": app}, out2, lib, out1)
+	compileSource(t, dir, "v2", map[string]string{"s.kt": v2}, out3, lib)
+	compileSource(t, dir, "main", map[string]string{"main.kt": main}, out4, lib, out3, out2)
+	data, err := os.ReadFile(filepath.Join(out2, "AppKt.class"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(data, []byte("throwNoWhenBranchMatchedException")) {
+		t.Error("AppKt doesn't call throwNoWhenBranchMatchedException")
+	}
+	cp := strings.Join([]string{out4, out3, out2, lib}, string(os.PathListSeparator))
+	cmd := exec.Command(java, "-Xverify:all", "-cp", cp, "MainKt")
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("java: %v\n%s", err, stderr.String())
+	}
+	if got := stdout.String(); got != want {
+		t.Errorf("output mismatch\n%s", diff(want, got))
 	}
 }
 
@@ -149,8 +125,6 @@ fun <T : Comparable<U>, U : Comparable<T>> mutual() = typeOf<Pair<T, U>>()
 	}
 }
 
-const noWhenThrower = "kotlin/internal/ThrowNoWhenBranchMatchedExceptionKt"
-
 // compileSource writes files into dir/sub and compiles them to out
 // against cp.
 func compileSource(t *testing.T, dir, sub string, files map[string]string, out string, cp ...string) {
@@ -171,60 +145,5 @@ func compileSource(t *testing.T, dir, sub string, files map[string]string, out s
 	}
 	if err := Compile(srcs, Options{OutDir: out, ClassPath: cp, Jobs: runtime.NumCPU()}); err != nil {
 		t.Errorf("compile %s: %v", sub, err)
-	}
-}
-
-// jarHas reports whether the jar at path has an entry name.
-func jarHas(t *testing.T, path, name string) bool {
-	t.Helper()
-	r, err := zip.OpenReader(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer r.Close()
-	for _, f := range r.File {
-		if f.Name == name {
-			return true
-		}
-	}
-	return false
-}
-
-// copyJarWithout copies the jar at from to to, without its entry name.
-func copyJarWithout(t *testing.T, from, to, name string) {
-	t.Helper()
-	r, err := zip.OpenReader(from)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer r.Close()
-	f, err := os.Create(to)
-	if err != nil {
-		t.Fatal(err)
-	}
-	w := zip.NewWriter(f)
-	for _, e := range r.File {
-		if e.Name == name {
-			continue
-		}
-		rc, err := e.Open()
-		if err != nil {
-			t.Fatal(err)
-		}
-		hdr := e.FileHeader
-		dst, err := w.CreateHeader(&hdr)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := io.Copy(dst, rc); err != nil {
-			t.Fatal(err)
-		}
-		rc.Close()
-	}
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.Close(); err != nil {
-		t.Fatal(err)
 	}
 }

@@ -6336,10 +6336,8 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 			x.NoMatch = "kotlin/NoWhenBranchMatchedException"
 			// Kotlin 2.5 (NoWhenBranchMatchedExceptionWithMessage)
 			// passes the subject to the standard library's function,
-			// which names it in the message; against an older standard
-			// library, which hasn't the function, kotlinc throws the
-			// exception without a message, as 2.4 did.
-			if x.Subject != nil && c.u.ext.class(noWhenBranchThrower) != nil {
+			// which names it in the message.
+			if x.Subject != nil {
 				x.NoMatch = noWhenBranchThrower
 			}
 		}
