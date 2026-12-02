@@ -140,8 +140,9 @@ func prepareBox(t *test) {
 	for _, f := range t.files() {
 		// The value-class tests are templates for each backend.
 		f.text = strings.ReplaceAll(f.text, "OPTIONAL_JVM_INLINE_ANNOTATION", "@JvmInline")
-		// And so are the tests that ask which backend runs them.
-		f.text = strings.ReplaceAll(f.text, "BACKEND_UNDER_TEST", `"JVM_IR"`)
+		// And so are the tests that ask which backend runs them: the
+		// TargetBackend's name, JVM since Kotlin 2.5 dropped JVM_IR.
+		f.text = strings.ReplaceAll(f.text, "BACKEND_UNDER_TEST", `"JVM"`)
 		// The tests in diagnostics/ mark the warnings kotlinc reports.
 		f.text, _ = stripMarkup(f.text)
 	}

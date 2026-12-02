@@ -1,6 +1,6 @@
 // The warnings below, as TestWarningsNullSmartCasts reads them: each line
 // ends with a comment naming the warnings it reports, if any. They follow
-// kotlinc 2.4.21's diagnostics tests comparisonOfBuiltInTypesUnderOr.kt,
+// kotlinc 2.5.0's diagnostics tests comparisonOfBuiltInTypesUnderOr.kt,
 // ExhaustiveSelftype.kt, infos/SmartCasts.kt, DeepIf.kt,
 // deadCodeInUnaryExpr.kt, complexComparison.kt, castchecks/basicOn.kt,
 // kt701.kt, alwaysNull.kt, FlexibleTargetType.kt,

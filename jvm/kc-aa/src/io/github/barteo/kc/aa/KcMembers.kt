@@ -580,7 +580,6 @@ internal class KcFakeFunctionSymbol(
     override val name get() = original.name
     override val callableId get() = owner.classId?.let { CallableId(it, name) }
     override val visibility get() = original.visibility
-    override val compilerVisibility get() = compilerVisibilityOf(original.visibility)
     override val location get() = KaSymbolLocation.CLASS
     /** A delegated member implements the interface's: it is open. */
     override val modality get() = if (origin == KaSymbolOrigin.DELEGATED) KaSymbolModality.OPEN else original.modality
@@ -626,11 +625,11 @@ internal class KcFakePropertySymbol(
     override val name get() = original.name
     override val callableId get() = owner.classId?.let { CallableId(it, name) }
     override val visibility get() = original.visibility
-    override val compilerVisibility get() = compilerVisibilityOf(original.visibility)
     override val location get() = KaSymbolLocation.CLASS
     override val modality get() = if (origin == KaSymbolOrigin.DELEGATED) KaSymbolModality.OPEN else original.modality
     override val isVal get() = original.isVal
     override val isFromPrimaryConstructor get() = original.isFromPrimaryConstructor
+    override val primaryConstructorParameter get() = (original as? KaKotlinPropertySymbol)?.primaryConstructorParameter
     override val isConst get() = original.isConst
     override val isLateInit get() = original.isLateInit
     override val isOverride get() = true
@@ -669,12 +668,11 @@ internal class KcFakeGetterSymbol(
     override val annotations: KaAnnotationList get() = original.annotations
     override val callableId: CallableId? get() = null
     override val visibility get() = original.visibility
-    override val compilerVisibility get() = compilerVisibilityOf(original.visibility)
     override val modality get() = property.modality
     override val returnType get() = property.returnType
-    override val isDefault get() = original.isDefault
+    override val isDefault get() = !original.isNotDefault
     override val isNotDefault get() = original.isNotDefault
-    override val hasBody get() = original.hasBody
+    override val hasBody get() = original.isNotDefault
     override val isInline get() = original.isInline
     override val isExternal get() = original.isExternal
     override val isOverride get() = true
@@ -693,12 +691,11 @@ internal class KcFakeSetterSymbol(
     override val annotations: KaAnnotationList get() = original.annotations
     override val callableId: CallableId? get() = null
     override val visibility get() = original.visibility
-    override val compilerVisibility get() = compilerVisibilityOf(original.visibility)
     override val modality get() = property.modality
     override val returnType get() = original.returnType
-    override val isDefault get() = original.isDefault
+    override val isDefault get() = !original.isNotDefault
     override val isNotDefault get() = original.isNotDefault
-    override val hasBody get() = original.hasBody
+    override val hasBody get() = original.isNotDefault
     override val hasStableParameterNames get() = original.hasStableParameterNames
     override val isInline get() = original.isInline
     override val isExternal get() = original.isExternal
@@ -722,8 +719,6 @@ internal class KcFakeValueParameterSymbol(
     override val origin get() = owner.origin
     override val annotations: KaAnnotationList get() = original.annotations
     override val name get() = original.name
-    override val visibility get() = KaSymbolVisibility.LOCAL
-    override val compilerVisibility get() = compilerVisibilityOf(original.visibility)
     override val isVararg get() = original.isVararg
     override val isCrossinline get() = original.isCrossinline
     override val isNoinline get() = original.isNoinline
@@ -765,7 +760,6 @@ internal open class KcSyntheticPropertySymbol(
     override val annotations: KaAnnotationList get() = javaGetterSymbol.annotations
     override val callableId get() = owner.classId?.let { CallableId(it, name) }
     override val visibility get() = javaGetterSymbol.visibility
-    override val compilerVisibility get() = compilerVisibilityOf(visibility)
     override val modality get() = javaGetterSymbol.modality
     override val isVal get() = javaSetterSymbol == null
     override val isOverride get() = true
@@ -807,7 +801,6 @@ internal class KcSyntheticGetterSymbol(
     override val annotations: KaAnnotationList get() = java.annotations
     override val callableId: CallableId? get() = property.owner.classId?.let { CallableId(it, java.name) }
     override val visibility get() = java.visibility
-    override val compilerVisibility get() = compilerVisibilityOf(java.visibility)
     override val modality get() = java.modality
     override val returnType get() = property.returnType
     override val isDefault get() = false
@@ -832,7 +825,6 @@ internal class KcSyntheticSetterSymbol(
     override val annotations: KaAnnotationList get() = java.annotations
     override val callableId: CallableId? get() = property.owner.classId?.let { CallableId(it, java.name) }
     override val visibility get() = java.visibility
-    override val compilerVisibility get() = compilerVisibilityOf(java.visibility)
     override val modality get() = java.modality
     override val returnType get() = java.returnType
     override val isDefault get() = false
@@ -864,7 +856,6 @@ internal class KcRenamedFunctionSymbol(
     override val annotations: KaAnnotationList get() = java.annotations
     override val callableId get() = owner.classId?.let { CallableId(it, name) }
     override val visibility get() = java.visibility
-    override val compilerVisibility get() = compilerVisibilityOf(java.visibility)
     override val location get() = KaSymbolLocation.CLASS
     override val modality get() = java.modality
     override val returnType get() = java.returnType

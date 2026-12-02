@@ -1,8 +1,7 @@
 // Type arguments out of their bounds that K2 doesn't report, besides the
 // ones it does. A KClass<T & Any>'s T for the KClass<out F> of f::class is
-// the capture of out F: stored, its Class<out F> is a valid argument of
-// Enum.valueOf, while passed directly, the capture of a capture isn't
-// (KT-79864). A Java Foo<L>'s supertype is Bar<L!>, so a Foo<out Number?>
+// the capture of out F: stored or passed directly, its Class is a valid
+// argument of Enum.valueOf (as of 2.5, KT-79864). A Java Foo<L>'s supertype is Bar<L!>, so a Foo<out Number?>
 // is a Bar<Number!>, within T : Any. An interface still inherits from the
 // class it can't have as a superclass. A context argument fits the
 // bound of its type parameter.
@@ -13,7 +12,7 @@ val <T> KClass<T & Any>.myJava: Class<T> get() = null!!
 fun <F : Enum<*>> field(defValue: F) {
     val tmp = defValue::class.myJava
     java.lang.Enum.valueOf(tmp, "str")
-    java.lang.Enum.valueOf(defValue::class.myJava, "str") // ERROR argument type mismatch
+    java.lang.Enum.valueOf(defValue::class.myJava, "str")
 }
 
 fun <T : Any> Bar<T>.foo(): T = null!!

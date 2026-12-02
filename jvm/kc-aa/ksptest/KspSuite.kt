@@ -261,7 +261,7 @@ class Suite(val work: File, compilerCp: List<File>, val features: ApiFeatures) {
             commonSourceRoots = emptyList()
             jdkHome = File(System.getProperty("java.home"))
             jvmTarget = jvmTarget(test) ?: "1.8"
-            languageVersion = System.getProperty("ksp.languageVersion", "2.4")
+            languageVersion = System.getProperty("ksp.languageVersion", "2.5")
             apiVersion = languageVersion
             libraries = main.deps.map { File(root(test, it), "out") } + listOfNotNull(stdlib)
             friends = main.friends.map { File(root(test, it), "out") }

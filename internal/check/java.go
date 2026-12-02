@@ -2204,7 +2204,6 @@ func (c *Checker) extProp(x *syntax.Member, rt types.Type) (types.Type, bool) {
 		c.reifiedProp(x, best, vars, sys)
 	}
 	c.notePlatformArgs(x, best.TypeParams, vars, sys)
-	c.noteCaptured(x, best.Ret, vars, sys)
 	return sys.final(vars.Apply(best.Ret)), true
 }
 

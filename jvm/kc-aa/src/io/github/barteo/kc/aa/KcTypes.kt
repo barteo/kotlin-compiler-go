@@ -174,7 +174,7 @@ internal class KcClassType(
     private val localSymbol: KaClassLikeSymbol? get() = local ?: localPsi?.let { round.byPsi[it] as? KaClassLikeSymbol }
     override val symbol: KaClassLikeSymbol
         get() = localSymbol ?: if (isAlias) round.typeAlias(classId) ?: round.classSymbol(classId) else round.classSymbol(classId)
-    override val nullability get() = KaTypeNullability.create(marked)
+    override val nullability get() = if (marked) KaTypeNullability.NULLABLE else KaTypeNullability.NON_NULLABLE
     override val abbreviation: KaUsualClassType? get() = abbrev
     override val annotations: KaAnnotationList get() = KcAnnotationList(annots, round.token)
     override val qualifiers: List<KaResolvedClassTypeQualifier> get() = qualifiers(round, classId, typeArguments)
@@ -208,7 +208,7 @@ internal class KcFunctionType(
 ) : StubKaFunctionType(), KcBaseClassType {
     override val token get() = round.token
     override val symbol: KaClassLikeSymbol get() = round.classSymbol(classId)
-    override val nullability get() = KaTypeNullability.create(marked)
+    override val nullability get() = if (marked) KaTypeNullability.NULLABLE else KaTypeNullability.NON_NULLABLE
     override val abbreviation: KaUsualClassType? get() = abbrev
     override val annotations: KaAnnotationList get() = KcAnnotationList(annots, round.token)
     override val qualifiers: List<KaResolvedClassTypeQualifier> get() = qualifiers(round, classId, typeArguments)
@@ -239,7 +239,7 @@ internal class KcTypeParameterType(
     private val annots: List<KaAnnotation> = emptyList(),
 ) : StubKaTypeParameterType(), KcTypeBase {
     override val token get() = round.token
-    override val nullability get() = KaTypeNullability.create(marked)
+    override val nullability get() = if (marked) KaTypeNullability.NULLABLE else KaTypeNullability.NON_NULLABLE
     override val abbreviation get() = null
     override val annotations: KaAnnotationList get() = KcAnnotationList(annots, round.token)
     override fun withNullability(nullable: Boolean) =
@@ -287,7 +287,7 @@ internal class KcErrorType(
     override val marked: Boolean = false,
 ) : StubKaClassErrorType(), KcTypeBase {
     override val token get() = round.token
-    override val nullability get() = KaTypeNullability.create(marked)
+    override val nullability get() = if (marked) KaTypeNullability.NULLABLE else KaTypeNullability.NON_NULLABLE
     override val abbreviation get() = null
     override val annotations: KaAnnotationList get() = KcAnnotationList(emptyList(), round.token)
     override val errorMessage: String get() = "unresolved: $presentableText"
@@ -312,7 +312,7 @@ internal class KcMissingType(
     override val marked: Boolean = false,
 ) : StubKaErrorType(), KcTypeBase {
     override val token get() = round.token
-    override val nullability get() = KaTypeNullability.create(marked)
+    override val nullability get() = if (marked) KaTypeNullability.NULLABLE else KaTypeNullability.NON_NULLABLE
     override val abbreviation get() = null
     override val annotations: KaAnnotationList get() = KcAnnotationList(emptyList(), round.token)
     override val errorMessage: String get() = "no type"
@@ -409,7 +409,7 @@ internal class KcBuiltinTypes(private val round: KcRound) : KaBuiltinTypes() {
 internal class KcClassTypeBuilder(override val token: KaLifetimeToken) : KaClassTypeBuilder {
     override var isMarkedNullable = false
     override var nullability: KaTypeNullability
-        get() = KaTypeNullability.create(isMarkedNullable)
+        get() = if (isMarkedNullable) KaTypeNullability.NULLABLE else KaTypeNullability.NON_NULLABLE
         set(value) {
             isMarkedNullable = value == KaTypeNullability.NULLABLE
         }
@@ -444,7 +444,7 @@ internal class KcClassTypeBuilder(override val token: KaLifetimeToken) : KaClass
 internal class KcTypeParameterTypeBuilder(override val token: KaLifetimeToken) : KaTypeParameterTypeBuilder {
     override var isMarkedNullable = false
     override var nullability: KaTypeNullability
-        get() = KaTypeNullability.create(isMarkedNullable)
+        get() = if (isMarkedNullable) KaTypeNullability.NULLABLE else KaTypeNullability.NON_NULLABLE
         set(value) {
             isMarkedNullable = value == KaTypeNullability.NULLABLE
         }

@@ -2391,7 +2391,7 @@ func notHidden(d depr) depr {
 	return d
 }
 
-// apiVersion is the API version kotlinc 2.4 compiles against by default.
+// apiVersion is the API version kotlinc 2.5 compiles against by default.
 const apiVersion = classfile.APIVersion
 
 // newerThanAPI reports whether version v is later than apiVersion.

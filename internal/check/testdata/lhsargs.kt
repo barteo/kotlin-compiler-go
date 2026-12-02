@@ -1,7 +1,7 @@
-// The warnings kotlinc 2.4.21 reports of the misplaced type arguments of
+// The errors kotlinc 2.5.0 reports of the misplaced type arguments of
 // the callable references' left sides below, as TestWarningsLHSArgs
-// reads them: each line ends with a comment naming the warnings it
-// reports, if any.
+// reads them: each line ends with a comment naming the diagnostics it
+// reports, if any. kotlinc 2.4 warned of them instead.
 class Outer<A> {
     inner class Middle<B> {
         inner class Inner<C>
@@ -14,11 +14,11 @@ class Outer<A> {
 fun Outer<Int>.Middle<String>.Inner<Char>.foo() {}
 
 val r1 = Outer<Int>.Middle<String>.Inner<Char>::foo
-val r2 = Outer<Int>.Middle.Inner<Char, String>::foo // WRONG_NUMBER_OF_TYPE_ARGUMENTS_WARNING
-val r3 = Outer.Middle.Inner<Char, String, Int>::foo // WRONG_NUMBER_OF_TYPE_ARGUMENTS_WARNING
-val r4 = Outer<Char, String, Int>.Middle.Inner::foo // WRONG_NUMBER_OF_TYPE_ARGUMENTS_WARNING
-val r5 = Outer.Middle<Int>.Inner<Char, String>::foo // WRONG_NUMBER_OF_TYPE_ARGUMENTS_WARNING
-val r6 = Outer.Nested.In<Int, String>::hashCode // WRONG_NUMBER_OF_TYPE_ARGUMENTS_WARNING
+val r2 = Outer<Int>.Middle.Inner<Char, String>::foo // error
+val r3 = Outer.Middle.Inner<Char, String, Int>::foo // error
+val r4 = Outer<Char, String, Int>.Middle.Inner::foo // error
+val r5 = Outer.Middle<Int>.Inner<Char, String>::foo // error
+val r6 = Outer.Nested.In<Int, String>::hashCode // error
 val r7 = Outer.Nested<Int>.In<String>::hashCode
 
 class WithParenthesizes<T> {
@@ -27,12 +27,12 @@ class WithParenthesizes<T> {
     }
 }
 
-val p1 = (WithParenthesizes<String, Int>.A)::foo // WRONG_NUMBER_OF_TYPE_ARGUMENTS_WARNING
-val p2 = (WithParenthesizes<String, Int>).A::foo // WRONG_NUMBER_OF_TYPE_ARGUMENTS_WARNING
-val p3 = (WithParenthesizes.A<String, Int>)::foo // WRONG_NUMBER_OF_TYPE_ARGUMENTS_WARNING
-val p4 = (WithParenthesizes).A<String, Int>::foo // WRONG_NUMBER_OF_TYPE_ARGUMENTS_WARNING
+val p1 = (WithParenthesizes<String, Int>.A)::foo // error
+val p2 = (WithParenthesizes<String, Int>).A::foo // error
+val p3 = (WithParenthesizes.A<String, Int>)::foo // error
+val p4 = (WithParenthesizes).A<String, Int>::foo // error
 val p5 = (WithParenthesizes<String>).A<Int>::foo
-val p6 = WithParenthesizes.A<String, Int>::foo // WRONG_NUMBER_OF_TYPE_ARGUMENTS_WARNING
+val p6 = WithParenthesizes.A<String, Int>::foo // error
 val p7 = WithParenthesizes<String>.A<Int>::foo
 
 open class X<A> {
@@ -40,15 +40,15 @@ open class X<A> {
         fun foo() {}
     }
 
-    private val ref = Y<Int, Int>::foo // WRONG_NUMBER_OF_TYPE_ARGUMENTS_WARNING
+    private val ref = Y<Int, Int>::foo // error
 
     class Z {
-        val ref = Y<Int, Int>::foo // WRONG_NUMBER_OF_TYPE_ARGUMENTS_WARNING
+        val ref = Y<Int, Int>::foo // error
     }
 }
 
 class T : X<String>() {
-    val ref = Y<Int, Int>::foo // WRONG_NUMBER_OF_TYPE_ARGUMENTS_WARNING
+    val ref = Y<Int, Int>::foo // error
 }
 
 fun <C> local(): Any {
@@ -57,13 +57,13 @@ fun <C> local(): Any {
             fun foo() {}
         }
 
-        val ref = Y<Int, Int>::foo // WRONG_NUMBER_OF_TYPE_ARGUMENTS_IN_LOCAL_CLASS_IN_LHS_WARNING
+        val ref = Y<Int, Int>::foo // error
     }
     return X<String>()
 }
 
 // Type arguments of a class an inner class's nested class is in are an
-// error, but taken for the nested class's with the warning.
+// error, and left out.
 class Top<T> {
     class Mid<B, A> {
         inner class Low<C>
@@ -72,12 +72,12 @@ class Top<T> {
 
 fun Top.Mid<String, Int>.Low<Char>.bar() {}
 
-val n1 = Top<Int>.Mid<String>.Low<Char>::bar // error WRONG_NUMBER_OF_TYPE_ARGUMENTS_WARNING
-val n2 = Top<Char, String, Int>.Mid.Low::bar // error WRONG_NUMBER_OF_TYPE_ARGUMENTS_WARNING
+val n1 = Top<Int>.Mid<String>.Low<Char>::hashCode // error
+val n2 = Top<Char, String, Int>.Mid.Low::hashCode // error
 val n3 = Top<Any>.Mid<String, Int>.Low<Char>::bar // error
 
-// A local class takes the type parameters of the functions around it as
-// in scope, and wants arguments only for its own.
+// A local class takes the type parameters it captures as in scope, and
+// wants arguments only for its own.
 fun <T> captures() {
     class LOuter<A> {
         inner class LInner<B> {
@@ -85,15 +85,15 @@ fun <T> captures() {
         }
     }
     val c1 = LOuter<Int>.LInner<String>::foo
-    val c2 = LOuter<String, Int>.LInner::foo // WRONG_NUMBER_OF_TYPE_ARGUMENTS_IN_LOCAL_CLASS_IN_LHS_WARNING
-    val c3 = LOuter.LInner<String, Int>::foo // WRONG_NUMBER_OF_TYPE_ARGUMENTS_IN_LOCAL_CLASS_IN_LHS_WARNING
+    val c2 = LOuter<String, Int>.LInner::foo // error
+    val c3 = LOuter.LInner<String, Int>::foo // error
 }
 
 class InClass<U> {
     fun <T> foo() {
         class L
 
-        val x = L::toString // error
-        val y = L<Int>::toString // WRONG_NUMBER_OF_TYPE_ARGUMENTS_IN_LOCAL_CLASS_IN_LHS_WARNING
+        val x = L::toString
+        val y = L<Int>::toString // error
     }
 }

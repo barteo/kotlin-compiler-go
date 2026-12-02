@@ -365,12 +365,24 @@ internal class KcRound(
         // most of a session's first round. Files parse independently.
         // kc's tree and IntelliJ's must have the same shape for the preorder
         // index to join them: the same kinds in the same order.
-        val trees = files.parallelStream().map { (f, kt) ->
-            preorder(kt.node).also { nodes ->
-                if (checkKinds && f.nodes >= 0 && (nodes.size - 1 != f.nodes || KcKinds.hash(nodes) != f.kinds))
-                    throw KcPsiMismatch(f.path, f.nodes, nodes.size - 1)
-            }
-        }.toList()
+        // The walk runs on a pool of its own, not the JDK's common one:
+        // IntelliJ's thread context leaves a value of its classes in each
+        // thread it parses on, which would keep a dropped class loader.
+        val parse = java.util.concurrent.ForkJoinPool(Runtime.getRuntime().availableProcessors().coerceIn(1, 4))
+        val trees = try {
+            parse.submit<List<Array<ASTNode>>> {
+                files.parallelStream().map { (f, kt) ->
+                    preorder(kt.node).also { nodes ->
+                        if (checkKinds && f.nodes >= 0 && (nodes.size - 1 != f.nodes || KcKinds.hash(nodes) != f.kinds))
+                            throw KcPsiMismatch(f.path, f.nodes, nodes.size - 1)
+                    }
+                }.toList()
+            }.get()
+        } catch (e: java.util.concurrent.ExecutionException) {
+            throw e.cause ?: e
+        } finally {
+            parse.shutdown()
+        }
         fileSymbols = files.mapIndexed { i, (f, kt) -> Builder(f.path, trees[i], KaSymbolOrigin.SOURCE).file(f, kt) }
         for (name in files.map { it.first.packageName } + javaFiles.map { it.packageName }) {
             var fq = FqName(name)

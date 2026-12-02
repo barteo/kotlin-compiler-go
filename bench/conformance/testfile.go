@@ -218,7 +218,7 @@ func commonSkip(t *test) string {
 		return "TARGET_PLATFORM: " + strings.Join(vs, ", ")
 	}
 	for _, f := range t.values("LANGUAGE") {
-		if !defaultFeatures[f] && !kotlin24Features[f] {
+		if !defaultFeatures[f] && !kotlin24Features[f] && !kotlin25Features[f] {
 			return "LANGUAGE"
 		}
 	}
@@ -312,6 +312,55 @@ var kotlin24Features = map[string]bool{
 	"+PropertyParamAnnotationDefaultTargetMode":                     true,
 	"+ResolveEqualsRhsInDependentContextWithCompletion":             true,
 	"+TurnTypeCheckWarningsIntoErrors":                              true,
+}
+
+// kotlin25Features are the LANGUAGE directive's values that turn on the
+// features new in Kotlin 2.5 (sinceVersion KOTLIN_2_5 in kotlinc's
+// LanguageVersionSettings.kt at tag v2.5.0-RC2), which are on by default
+// and so change nothing either.
+var kotlin25Features = map[string]bool{
+	"+AllowAnnotationsOnArgumentsOfAnnotations":                               true,
+	"+AllowEagerSupertypeAccessibilityChecks":                                 true,
+	"+AllowReturnsResultOfContract":                                           true,
+	"+CallCompletionRefinementsFor25":                                         true,
+	"+ConsiderLambdaArrayConstructorsInlinableInBodiesOfInlineFunctions":      true,
+	"+DnnTypeForUnboundedReifiedTypeParameters":                               true,
+	"+DontIgnoreUpperBoundViolatedOnImplicitArguments":                        true,
+	"+EliminateSecondKindIncorporation":                                       true,
+	"+EnhancementsOfSecondIncorporationKind25":                                true,
+	"+ExplicitInlineValueClassesSyntax":                                       true,
+	"+FixApplicabilityOfEmptyIntersection":                                    true,
+	"+FixesForIntersectionTypesIn25":                                          true,
+	"+ForbidAliasedRepeatedAnnotationsOnExpressionsInMultiplatform":           true,
+	"+ForbidAnnotationsTypeArgumentsAndParenthesesForPackageQualifier":        true,
+	"+ForbidArrayOfNothingInLhsOfClassLiteral":                                true,
+	"+ForbidExternalEnumEntriesAndPrimaryConstructorProperties":               true,
+	"+ForbidNonLiteralStringArgumentsForCompilerRequiredAnnotationParameters": true,
+	"+ForbidOperatorEqualsInEnumEntriesAndAnonymousObjects":                   true,
+	"+ForbidReturnInExpressionBodyWithoutExplicitTypeEdgeCases":               true,
+	"+ForbidUpperBoundsViolationOnTypeOperatorAndParameterBounds":             true,
+	"+ForbidValueClassRecursionViaTypeParameters":                             true,
+	"+IntrinsicConstEvaluation":                                               true,
+	"+IrCrossModuleInlinerBeforeKlibSerialization":                            true,
+	"+JsAllowExportTypealiases":                                               true,
+	"+JsAllowExportingAnnotationClasses":                                      true,
+	"+JsAllowExportingStarProjection":                                         true,
+	"+JvmSupportRecursiveTypeOf":                                              true,
+	"+KlibAnnotationsInMetadata":                                              true,
+	"+NameBasedDestructuring":                                                 true,
+	"+NoWhenBranchMatchedExceptionWithMessage":                                true,
+	"+NormalizeNaNValuesInConstContext":                                       true,
+	"+ProhibitIllegalNotNullSmartCastsInEqualities":                           true,
+	"+ProhibitNotNullSmartCastsBasedOnFlexibleComponentsInEqualities":         true,
+	"+ProhibitScriptTopLevelInnerClasses":                                     true,
+	"+ProperSupportOfInnerClassesInCallableReferenceLHS":                      true,
+	"+ReportDeprecatedCompanionInDelegation":                                  true,
+	"+ReportDeprecationsOfClassifiersInImplicitInvokes":                       true,
+	"+ReportDeprecationsOfOuterImportedClasses":                               true,
+	"+ReportTypeVarianceConflictsInDnnAndFlexible":                            true,
+	"+ReturnValueCheckerIsStable":                                             true,
+	"+UnnamedLocalVariables":                                                  true,
+	"+WrapContinuationForTailCallFunctions":                                   true,
 }
 
 func slicesContainsFold(vs []string, s string) bool {

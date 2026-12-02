@@ -3454,9 +3454,6 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 		if inProjected(t) {
 			cd.sys.inArgs++
 		}
-		if c.captExprs[x.Args[i]] {
-			cd.sys.captArg = x.Args[i]
-		}
 		if c.plainArgs(x) {
 			cd.sys.argParams++
 			c.argSub(cd, i, t, p)
@@ -3464,7 +3461,7 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 		} else {
 			c.argSub(cd, i, t, p)
 		}
-		cd.sys.inArgs, cd.sys.captArg = 0, nil
+		cd.sys.inArgs = 0
 	}
 	c.constrainContexts(cd, x)
 }
@@ -3706,8 +3703,11 @@ func (c *Checker) applicable(cs []*candidate, x *syntax.Call, ts []types.Type, p
 		// As in K2, among several candidates, one whose variable's upper
 		// constraints have an empty intersection is inapplicable: S of
 		// greater(x: Bar<in S>, t: T) for S : T would be Long & Bar<Long>.
-		// A single one only gets a warning.
-		out = slices.DeleteFunc(out, c.emptyUppers)
+		// As of Kotlin 2.5, only if another one is applicable: otherwise
+		// it gets a warning, as a single one (kt52393).
+		if kept := slices.DeleteFunc(slices.Clone(out), c.emptyUppers); len(kept) > 0 {
+			out = kept
+		}
 	}
 	return out
 }

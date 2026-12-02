@@ -409,11 +409,6 @@ type Checker struct {
 	// an intersection that is or may be empty: see
 	// noteEmptyIntersection.
 	emptyInters map[*syntax.Call]emptyInter
-	// captExprs are the expressions whose types are captured types K2
-	// keeps, not their approximations: d::class.myJava, of Class<T> for
-	// a KClass<T & Any>, is a Class<Captured(out F)> for an F d; kc's
-	// Class<out F> approximates it (see tvar.captArgs).
-	captExprs map[syntax.Expr]bool
 	// inferredBounds are the calls with a type argument they infer out
 	// of its bounds: see noteInferredBounds.
 	inferredBounds map[*syntax.Call]inferredBound
@@ -1244,6 +1239,9 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		c.jvmDefaultModeAnnotations()
 		c.typeOfSuspend()
 		c.synchronizedLocks()
+		if !opts.Signatures {
+			c.inferredBoundErrors()
+		}
 		c.returnValueChecks(!opts.Signatures && opts.Warnings)
 		if !opts.Signatures && opts.Warnings {
 			c.localWarnings()
@@ -1922,28 +1920,18 @@ func (c *Checker) applyTypeArgs(cls *types.ClassSym, ref *syntax.TypeRef) types.
 	var extra []*syntax.TypeArg // written for hidden, by position
 	if (c.refLHS || c.refLHSOuter) && len(hidden) > 0 {
 		// A local class on a callable reference's left side, Local::f:
-		// kotlinc 2.4 wants type arguments for its own type parameters
-		// and those it captures of the classes around it, not of the
-		// functions, and takes the rest as in scope.
-		n := len(ps)
-		for _, a := range hidden {
-			if p := a.T.Param(); p != nil {
-				if _, ok := p.Owner.(*types.ClassSym); ok {
-					n++
-				}
+		// kotlinc 2.5 wants type arguments for its own type parameters
+		// only, and takes those it captures as in scope
+		// (ProperSupportOfInnerClassesInCallableReferenceLHS).
+		if len(ref.Args) != len(ps) {
+			p := ref.P
+			if len(ref.Args) > 0 && ref.ArgsP.Line > 0 {
+				p = ref.ArgsP
 			}
-		}
-		if len(ref.Args) != n {
-			c.errorf(ref.P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for class %s", countArgs(n), cls.DisplayName())
+			c.errorf(p, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for '%s'.", countArgs(len(ps)), classSymText(cls))
 			if len(ref.Args) < len(ps) {
 				return types.InvalidType
 			}
-		} else if n > len(ps) && c.refLHS && ref.ArgsP.Line > 0 {
-			// Its own arguments don't fit its own type parameters:
-			// kotlinc warns, as of misplaced ones (see lhsArgsWarning).
-			c.warnf(ref.ArgsP, "WRONG_NUMBER_OF_TYPE_ARGUMENTS_IN_LOCAL_CLASS_IN_LHS_WARNING",
-				"%s expected for '%s'. Try to use a lambda expression instead. This will become an error in language version 2.5. See https://youtrack.jetbrains.com/issue/KTLC-388.",
-				countArgs(len(ps)), classSymText(cls))
 		}
 		// The arguments after its own are those of the parameters it
 		// captures, in order, the rest stars, whether or not their number

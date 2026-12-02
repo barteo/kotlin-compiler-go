@@ -1,4 +1,4 @@
-// The warnings kotlinc 2.4.21 reports of the identity comparisons below,
+// The warnings kotlinc 2.5.0 reports of the identity comparisons below,
 // as TestWarningsIdentity reads them: each line ends with a comment naming
 // the warnings it reports, if any.
 @file:Suppress("FINAL_UPPER_BOUND", "PLATFORM_CLASS_MAPPED_TO_KOTLIN", "SENSELESS_COMPARISON")

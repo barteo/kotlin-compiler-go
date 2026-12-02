@@ -15,11 +15,10 @@
 //   KC_SKIP    comma-separated task paths to leave to kotlinc, such as :app:compileDebugKotlin
 //   KC_ANY_KOTLIN  1: kc compiles a module whatever the project's Kotlin version. Otherwise a
 //              module whose Kotlin Gradle plugin is of another minor version than the kotlinc kc
-//              follows (kc -kotlin-version), such as 2.5.0 for kc's 2.4.21, is left to kotlinc,
+//              follows (kc -kotlin-version), such as 2.6.0 for kc's 2.5.0, is left to kotlinc,
 //              with a warning, or fails the build under KC_STRICT=1, as kc would compile it by
-//              that kotlinc's rules. Another patch version, such as 2.4.10, only warns once: its
-//              class files may differ in small ways, as 2.4.10 writes no parameterless
-//              constructor for a class whose constructor takes a value class.
+//              that kotlinc's rules. Another patch or pre-release version, such as 2.5.0-RC2 or
+//              2.5.20, only warns once: its class files may differ in small ways.
 //   KC_VARIANTS  comma-separated Android build types or variants, such as debug or freeDebug, to
 //              compile with kc, their unit and instrumented tests included. Every other variant
 //              keeps kotlinc, and its compile task is left as it is, so it never reuses classes kc

@@ -1,7 +1,7 @@
 // Publishes kc's Analysis API as Maven artifacts (docs/analysis-api.md, "Published artifacts"):
 //
 //   io.github.barteo.kc:kc-aa:<version>                        kc's Analysis API (jvm/kc-aa)
-//   io.github.barteo.kc:kc-aa-api:<version>                    the Analysis API 2.4.21 it implements (jvm/aa-api)
+//   io.github.barteo.kc:kc-aa-api:<version>                    the Analysis API 2.5.0-RC2 it implements (jvm/aa-api)
 //   io.github.barteo.kc:libkc:<version>:natives-<os>-<arch>    libkc for one platform (jvm/libkc)
 //
 // It compiles nothing: jvm/kc-aa/package.sh builds the files, and this build gives them
@@ -15,7 +15,8 @@
 //   -Pkc.version=V   the version (default DIR/version.txt)
 //
 // The signing key comes from the environment, as in the release workflow: SIGNING_KEY (an
-// armored PGP secret key) and SIGNING_PASSWORD. Without it nothing is signed, which is fine for
+// armored PGP secret key) and SIGNING_PASSWORD. Without it, or with an empty one, which is what
+// GitHub Actions gives for a secret that isn't there, nothing is signed, which is fine for
 // mavenLocal and not for Maven Central.
 //
 // kc-aa-api's module metadata declares the capabilities of JetBrains' analysis-api-for-ide and
@@ -32,7 +33,7 @@ val files = file(providers.gradleProperty("kc.files").getOrElse("../kc-aa/build/
 val kcVersion = providers.gradleProperty("kc.version").orNull
     ?: files.resolve("version.txt").takeIf { it.isFile }?.readText()?.trim()
     ?: error("no version: run jvm/kc-aa/package.sh, or pass -Pkc.version")
-val kotlinVersion = "2.4.21"
+val kotlinVersion = "2.5.0-RC2"
 
 group = "io.github.barteo.kc"
 version = kcVersion
@@ -204,7 +205,7 @@ publishing {
 }
 
 signing {
-    val key = providers.environmentVariable("SIGNING_KEY").orNull
+    val key = providers.environmentVariable("SIGNING_KEY").orNull?.takeIf { it.isNotBlank() }
     if (key != null) {
         useInMemoryPgpKeys(key, providers.environmentVariable("SIGNING_PASSWORD").orNull ?: "")
         sign(publishing.publications)
