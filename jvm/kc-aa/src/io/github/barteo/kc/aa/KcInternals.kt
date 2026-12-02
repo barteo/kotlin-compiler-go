@@ -2,6 +2,8 @@ package io.github.barteo.kc.aa
 
 import org.jetbrains.kotlin.analysis.api.KaSession
 import org.jetbrains.kotlin.analysis.api.internals.KaInternals
+import org.jetbrains.kotlin.analysis.api.types.KaClassType
+import org.jetbrains.kotlin.analysis.api.types.KaType
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
@@ -53,6 +55,8 @@ internal object KcInternals {
                 "hashCode" -> if (a.isEmpty()) return System.identityHashCode(proxy)
                 "toString" -> if (a.isEmpty()) return "Kc${type.simpleName}"
             }
+            // KaType.classId, which 2.5 added to the internals alone: a class type's class.
+            if (method.name == "classId" && a.size == 1 && a[0] is KaType) return (a[0] as? KaClassType)?.classId
             val route = routes[method] ?: (route(method) ?: none).let { routes.putIfAbsent(method, it) ?: it }
             if (KcStats.enabled) KcStats.count(type.simpleName + "." + method.name, null)
             val busy = active.get()
@@ -73,11 +77,20 @@ internal object KcInternals {
             missing("${type.simpleName}.${method.name}(${method.parameterTypes.joinToString { it.simpleName }})", method.returnType)
     }
 
+    /** Component members 2.5 renamed, by the name of the session member that still answers them. */
+    private val renamed = mapOf(
+        "resolveSuccessfulSymbol" to "resolveSymbol",
+        "resolveSuccessfulSymbols" to "resolveSymbols",
+        "resolveSuccessfulCall" to "resolveCall",
+    )
+
     /** The session member that answers component member [m], if any. */
     private fun route(m: Method): Route? {
         val n = m.name
-        val names = listOf(n, "get" + n.replaceFirstChar(Char::uppercaseChar), n.removeSuffix("Impl"))
+        val names = listOfNotNull(n, "get" + n.replaceFirstChar(Char::uppercaseChar), n.removeSuffix("Impl"), renamed[n])
+        // An exact overload first: resolveSymbol(KtCallElement) before resolveSymbol(KtResolvable).
         val candidates = KaSession::class.java.methods.filter { it.name in names && it.parameterCount == m.parameterCount }
+            .sortedByDescending { t -> t.parameterTypes.contentEquals(m.parameterTypes) }
         for (name in names) {
             for (t in candidates.filter { it.name == name }) {
                 val args = m.parameterTypes.indices.map { i -> convert(m.parameterTypes[i], t.parameterTypes[i]) }
