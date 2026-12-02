@@ -2,7 +2,8 @@
 // outer builder is E? of select2 in the inner one, whose E takes the inner
 // builder's Int and the outer's String. Both builders' variables are
 // solved in one system, as K2 does: E is Comparable<*> & Serializable,
-// and R1 its nullable.
+// and R1 its nullable, also where a call before the inner builder relates
+// R1 to its own variables through a Java method's T!.
 class Inv<K>(val v: K)
 
 class Builder<R> {
@@ -35,4 +36,13 @@ fun main() {
         })
     }
     println(b)
+    val c = build {
+        emit(if (true) "3" else null)
+        println(select2(java.util.Objects.requireNonNull(get()), getInv()))
+        println(build2 {
+            emit(3)
+            println(select2(get(), this@build.getInv()))
+        })
+    }
+    println(c)
 }

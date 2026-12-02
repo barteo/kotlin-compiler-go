@@ -1987,13 +1987,14 @@ func (s *system) fixVarsIn(t types.Type) {
 			}
 			seen[tv] = true
 			for _, b := range tv.lower {
-				// Not V of V & Any <: T where also T? <: V, as of V = T?:
-				// as in K2, the one readier is fixed first, T with the
-				// lower bounds both have.
-				if w := s.unfixedVar(b); w != nil && b.D && slices.ContainsFunc(w.lower, func(l types.Type) bool {
+				// Not V of V & Any <: T, of V <: T?, where also T? <: V, as
+				// of V = T?, or in nested builders' shared system: as in
+				// K2, the one readier is fixed first, T with the lower
+				// bounds both have.
+				if w := s.unfixedVar(b); w != nil && s.apply(b).D && (s.pcla || slices.ContainsFunc(w.lower, func(l types.Type) bool {
 					l = s.apply(l)
 					return l.K == types.TypeVar && l.N && l.Param() == tv.v
-				}) {
+				})) {
 					continue
 				}
 				visit(b, true)

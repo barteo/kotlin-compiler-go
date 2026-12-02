@@ -55,6 +55,12 @@ couldn't move here.
 - A captured type K2 keeps as an argument's type is within the bounds
   of the parameter it is passed to (KT-79864):
   `Enum.valueOf(d::class.myJava, s)` compiles (`stdlibCapturedBounds`).
+- Nested builders: a relation V = T? between their variables stays
+  nullable in the shared system, and there kc fixes variables by
+  readiness rather than a `V & Any` lower bound first, so 2.5 accepts
+  `tests/inference/pcla/stubTypes/commonSuperTypeInvariant.kt` (2.4
+  reported errors there) and so does kc
+  (`testdata/run/stdlibBuilderNestedNullable.kt`).
 - A return through an inline lambda of a function with an expression
   body and no return type is an error (`exprret.kt`), and explicit
   return types mode wants every function's return type.
@@ -92,14 +98,6 @@ parameter alone differently: `val l: L<Any> = enumFun()` of
 a type mismatch, and the errors it does report there are
 `UPPER_BOUND_VIOLATED` rather than `TYPE_MISMATCH`
 (`testdata/errors/selfBoundsInference.kt`).
-
-Nested builders (PCLA) whose earlier statements kc solved before an
-inner builder widened the outer variable still fail:
-`tests/inference/pcla/stubTypes/commonSuperTypeInvariant.kt`, which 2.5
-accepts (2.4 reported errors there). kc records the outer variable's
-first solution (`String?`) as a bound of the earlier calls' variables, so
-the shared system contradicts the inner builder's `Int`. A nested case
-without such a statement works (`testdata/run/stdlibBuilderNestedNullable.kt`).
 
 Other new 2.5 language features may change behaviour that no test covers
 yet, for example NameBasedDestructuring, UnnamedLocalVariables and
