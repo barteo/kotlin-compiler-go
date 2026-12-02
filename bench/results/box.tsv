@@ -1,7 +1,7 @@
 path	category	key	detail
 annotations/annotationWithDefaultArgInDifferentModule.kt	pass		
 annotations/annotations0.kt	pass		
-annotations/checkReturnValue.kt	skip	LANGUAGE	
+annotations/checkReturnValue.kt	pass		
 annotations/deserializedLocalClassArgument.kt	pass		
 annotations/genericAnnotations.kt	pass		
 annotations/instances/AnnotationInstantiationWithArray.kt	pass		
@@ -79,7 +79,8 @@ arithmetic/basic_kt37412.kt	pass
 arithmetic/basic_selfComparison.kt	pass		
 arithmetic/basic_shifts.kt	pass		
 arithmetic/basic_uintTests.kt	pass		
-arithmetic/division.kt	pass		
+arithmetic/division.kt	skip	LANGUAGE	
+arithmetic/divisionByZero.kt	skip	LANGUAGE	
 arithmetic/github1856.kt	pass		
 arrays/arrayConstructorWithNonInlineLambda.kt	pass		
 arrays/arrayConstructorsSimple.kt	pass		
@@ -87,6 +88,7 @@ arrays/arrayGetAssignMultiIndex.kt	pass
 arrays/arrayGetMultiIndex.kt	pass		
 arrays/arrayInstanceOf.kt	pass		
 arrays/arrayPlusAssign.kt	pass		
+arrays/arrayRangeCheckAccessors.kt	pass		
 arrays/arraysAreCloneable.kt	pass		
 arrays/arraysOfInlineClass/accessArrayOfInlineClass.kt	pass		
 arrays/arraysOfInlineClass/accessArrayOfUnsigned.kt	pass		
@@ -255,7 +257,7 @@ binaryOp/call.kt	skip	IGNORE_BACKEND: JVM_IR
 binaryOp/callAny.kt	pass		
 binaryOp/callNullable.kt	skip	IGNORE_BACKEND: JVM_IR	
 binaryOp/compareBoxedChars.kt	pass		
-binaryOp/divisionByZero.kt	pass		
+binaryOp/divisionByZero.kt	skip	LANGUAGE	
 binaryOp/eqNullableDoubles.kt	pass		
 binaryOp/eqNullableDoublesToInt.kt	pass		
 binaryOp/eqNullableDoublesToIntWithTP.kt	pass		
@@ -509,6 +511,7 @@ builtins/stringTemplateWithValueOf.kt	skip	TARGET_BACKEND: JS_IR, JS_IR_ES6
 callableReference/adaptedReferences/adaptedArrayOf.kt	pass		
 callableReference/adaptedReferences/adaptedSecondArgArray.kt	pass		
 callableReference/adaptedReferences/adaptedSecondArgTypeVariable.kt	pass		
+callableReference/adaptedReferences/adaptedUlongArrayOf.kt	pass		
 callableReference/adaptedReferences/adaptedVarargFunImportedFromObject.kt	pass		
 callableReference/adaptedReferences/bothWithCoercionToUnit.kt	pass		
 callableReference/adaptedReferences/boundReferences.kt	pass		
@@ -533,6 +536,12 @@ callableReference/adaptedReferences/extensionParameterToValueParameter.kt	pass
 callableReference/adaptedReferences/extensionPropertyToFun.kt	pass		
 callableReference/adaptedReferences/extensionPropertyWithAnonymousContextFun.kt	pass		
 callableReference/adaptedReferences/extensionPropertyWithAnonymousExtensionFun.kt	pass		
+callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariable.kt	pass		
+callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariableArrays.kt	pass		
+callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariableBoundaries.kt	wrong result	FAIL G<Any?>: _	FAIL G<Any?>: 1
+callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariableCallSites.kt	wrong result	FAIL flatMap: _	FAIL flatMap: 1
+callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariableJava.kt	wrong result	FAIL Objects.hash	FAIL Objects.hash
+callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariableReferencedFunctions.kt	wrong result	FAIL listOf: _	FAIL listOf: 1
 callableReference/adaptedReferences/inlineBound.kt	pass		
 callableReference/adaptedReferences/inlineDefault.kt	pass		
 callableReference/adaptedReferences/inlineVararg.kt	pass		
@@ -582,6 +591,7 @@ callableReference/adaptedReferences/suspendConversion/withParameters.kt	pass
 callableReference/adaptedReferences/suspendUnitConversion.kt	pass		
 callableReference/adaptedReferences/unboundReferences.kt	pass		
 callableReference/adaptedReferences/unitCoercionOverloads.kt	pass		
+callableReference/adaptedReferences/unsignedArrayFactory.kt	pass		
 callableReference/adaptedReferences/varargFromBaseClass.kt	pass		
 callableReference/adaptedReferences/varargOverloads.kt	pass		
 callableReference/adaptedReferences/varargViewedAsArray.kt	pass		
@@ -616,6 +626,16 @@ callableReference/bound/kt12738.kt	pass
 callableReference/bound/kt15446.kt	pass		
 callableReference/bound/kt44636_localExtension.kt	pass		
 callableReference/bound/multiCase.kt	pass		
+callableReference/bound/multiFieldValueClassAdaptedBoundReferences.kt	skip	LANGUAGE	
+callableReference/bound/multiFieldValueClassAndReferenceBoundReceivers.kt	skip	LANGUAGE	
+callableReference/bound/multiFieldValueClassBoundMemberReferences.kt	skip	LANGUAGE	
+callableReference/bound/multiFieldValueClassBoundValuesOrder.kt	skip	LANGUAGE	
+callableReference/bound/multiFieldValueClassGenericUpperBoundReceiver.kt	skip	LANGUAGE	
+callableReference/bound/multiFieldValueClassKFunctionReceiver.kt	skip	LANGUAGE	
+callableReference/bound/multiFieldValueClassPrimitiveFieldLayouts.kt	skip	LANGUAGE	
+callableReference/bound/multiFieldValueClassReceiverEvaluatedOnce.kt	skip	LANGUAGE	
+callableReference/bound/multiFieldValueClassReflectionBoundValue.kt	skip	LANGUAGE	
+callableReference/bound/nestedMultiFieldValueClassBoundReceivers.kt	skip	LANGUAGE	
 callableReference/bound/nullReceiver.kt	pass		
 callableReference/bound/objectReceiver.kt	pass		
 callableReference/bound/primitiveReceiver.kt	pass		
@@ -651,6 +671,7 @@ callableReference/equality/overloadedFunctionEquality.kt	pass
 callableReference/equality/simpleEquality.kt	pass		
 callableReference/equality/suspendConversion.kt	pass		
 callableReference/equality/suspendFunctionEquality.kt	pass		
+callableReference/equality/unboundVsNullBoundReceiver.kt	pass		
 callableReference/equality/varargAsArrayMemberOrExtension.kt	pass		
 callableReference/equality/varargAsArrayWithDefaults.kt	pass		
 callableReference/equality/varargWithDefaults.kt	pass		
@@ -814,6 +835,7 @@ callableReference/serializability/referenceToCompanionFunction.kt	pass
 callableReference/starProjectionCallableReference.kt	pass		
 callableReference/staticFunctionReferenceMultiUse.kt	pass		
 callableReference/twoRefsOneScope.kt	pass		
+callableReference/varargOfUnsignedTypes.kt	check error	type mismatch: inferred type is _ but _ was expected	varargOfUnsignedTypes.kt:19: type mismatch: inferred type is UIntArray but UInt was expected
 casts/as.kt	pass		
 casts/asForConstants.kt	pass		
 casts/asSafe.kt	pass		
@@ -840,6 +862,7 @@ casts/functions/reifiedSafeAsFunKBig.kt	pass
 casts/functions/reifiedSafeAsFunKSmall.kt	pass		
 casts/functions/safeAsFunKBig.kt	pass		
 casts/functions/safeAsFunKSmall.kt	pass		
+casts/genericLambdaBridgeCast.kt	skip	FREE_COMPILER_ARGS	
 casts/genericReturnCast.kt	pass		
 casts/intersectionTypeMultipleBounds.kt	pass		
 casts/intersectionTypeMultipleBoundsImplicitReceiver.kt	pass		
@@ -864,7 +887,6 @@ casts/kt81257.kt	pass
 casts/kt81617.kt	pass		
 casts/kt82732.kt	pass		
 casts/kt83324.kt	pass		
-casts/kt89267.kt	skip	FREE_COMPILER_ARGS	
 casts/lambdaToUnitCast.kt	pass		
 casts/literalExpressionAsGenericArgument/binaryExpressionCast.kt	pass		
 casts/literalExpressionAsGenericArgument/labeledExpressionCast.kt	pass		
@@ -1083,6 +1105,7 @@ closures/captureOuterProperty/inPropertyFromSuperSuperClass.kt	pass
 closures/captureOuterProperty/kt4176.kt	pass		
 closures/captureOuterProperty/kt4656.kt	pass		
 closures/capturedLocalGenericFun.kt	pass		
+closures/capturedVarsOptimization/callableReferenceWithSwap.kt	pass		
 closures/capturedVarsOptimization/capturedInCrossinline.kt	pass		
 closures/capturedVarsOptimization/capturedInInlineOnlyAssign.kt	pass		
 closures/capturedVarsOptimization/capturedInInlineOnlyCAO.kt	pass		
@@ -1154,6 +1177,7 @@ collectionLiterals/multipleOfOverloads.kt	skip	LANGUAGE
 collectionLiterals/nonGenericCollection.kt	skip	LANGUAGE	
 collectionLiterals/primitiveArrays.kt	skip	LANGUAGE	
 collectionLiterals/resolvesToOperator.kt	skip	LANGUAGE	
+collectionLiterals/sequenceOperatorOf.kt	skip	LANGUAGE	
 collectionLiterals/stdlibCollections.kt	skip	LANGUAGE	
 collectionLiterals/stdlibSequence.kt	skip	LANGUAGE	
 collectionLiterals/unsignedArrays.kt	skip	LANGUAGE	
@@ -1170,23 +1194,28 @@ companion/inlineFunctionCompanionPropertyAccess.kt	pass
 companion/protectedConstValFromSuperCompanion.kt	pass		
 companionBlocksAndExtensions/abstractClasses.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/basicBlockAndExtension.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/callableReferencesGenericCompanionBlockMembers.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/callableReferences_block.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/callableReferences_extensions.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/companionBlock.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/companionBlockAccessCrossModuleInline.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/companionBlockImplicitInvoke.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/companionExtensionImplicitInvoke.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/companionExtensions.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/companionExtensionsWithContext.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/companionExtensionsWithSeveralContextParameters.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/constProperties.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/crossModuleExtensions.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/ebf.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/generics.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/inheritance.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/initializersBlocksAndEnum.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/initializersBlocksAndEnumTriggeredByBlock.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/initializersBlocksAndObject.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/initializersCompanionObjectInitMigration.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/initializersEnumImplementingInterface.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/initializersEnumImplementingInterfaceWithDefaultMember.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/initializersEnumTriggeredByCompanionBlockMember.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/initializersExtensions.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/initializersInParentInAnotherModule.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/initializersInParentNotInChild.kt	skip	LANGUAGE	
@@ -1195,19 +1224,43 @@ companionBlocksAndExtensions/initializersInheritanceMixedWithObject.kt	skip	LANG
 companionBlocksAndExtensions/initializersInheritanceMultiLevel.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/initializersInheritanceMultipleSupertypes.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/initializersInheritanceMultipleSupertypesMixedOrder.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/initializersIsInitializedWithStaticInit.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/initializersPropertyAccessFromNestedClass.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/initializersSequenceInParentVersusChild.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/initializersSuperclassSeparateModule.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/initializersTransitiveSuperInterface.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/initializersTriggeredByObject.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/inline_block.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/inline_extensions.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/innerClasses.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/interfaceCompanionBlockAndObject.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/interfaceCompanionBlockBackingField.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/interfaceInlineWithDefaultArgument.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/interfacePrivatePropertiesAccessFromInline.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/interfacePrivatePropertiesFromNestedClass.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/interfaceProperties.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/interfaces.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/kt89921.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/lateinit.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/lateinitIsInitializedFromAnonymousInitializer.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/lateinitIsInitializedFromClassPropertyInitializer.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/lateinitIsInitializedFromNestedClass.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/lateinitIsInitializedFromOwnCompanion.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/lateinitIsInitializedFromTopLevelInitializer.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/membersWithNameOfEnumSpecial.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/multiModule.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/multipleBlocks.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/nestedClasses.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/nestedObjectDoesNotTriggerOuterInitializer.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/propertyDelegation_block.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/propertyDelegation_extensions.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/resolutionPriority.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/staticInitializerSyntheticNameCollision.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/suspend.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/throwingInitializers.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/throwingInitializersCompanionExtensions.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/throwingInitializersMixedCompanions.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/topLevelInitTriggersCompanionBlock.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/typeAlias.kt	skip	LANGUAGE	
 companionBlocksAndExtensions/visibility.kt	skip	LANGUAGE	
 compatibility/privateCompanionObject.kt	pass		
@@ -1296,7 +1349,7 @@ constants/comparisonFalse.kt	pass
 constants/comparisonTrue.kt	pass		
 constants/constValFromAnotherModuleInConsVal.kt	pass		
 constants/constantsInWhen.kt	pass		
-constants/divisionByZero.kt	pass		
+constants/divisionByZero.kt	skip	LANGUAGE	
 constants/doNotTriggerInit.kt	pass		
 constants/float.kt	pass		
 constants/foldingBinaryOpsUnsigned.kt	pass		
@@ -1310,6 +1363,34 @@ contextParameters/ImplicitReceiverWithTheSameContextAndExtension.kt	pass
 contextParameters/arrayAccessCompositveOperators.kt	pass		
 contextParameters/arrayAccessOperators.kt	pass		
 contextParameters/assignmentOfContextVar.kt	pass		
+contextParameters/callableReferences/contextual/adaptations.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/boundContextArguments.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/companion.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/delegation/boundExtensionReceiver.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/delegation/boundReceiver.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/delegation/localProperty.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/delegation/multipleBoundValues.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/delegation/platformTypeContextArg.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/delegation/singleContextArgUnboundReceiver.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/delegation/smartCastContextArg.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/delegation/thisAsContextArg.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/delegation/unboundReceiver.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/delegation/unboundReceiverVar.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/delegation/varProperty.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/equality.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/fakeOverride.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/funInterfaceEquality.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/generic.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/jvmStaticObjectFunction.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/jvmStaticObjectProperty.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/localFunction.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/nullableContextArg.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/propertyEquality.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/shapes.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/simple.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/suspend.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/throughInline.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/valueClassContextArg.kt	skip	LANGUAGE	
 contextParameters/choosingTheNearestContext.kt	pass		
 contextParameters/classCastException.kt	pass		
 contextParameters/classMemberAndTopLevelExtensionWithContext.kt	pass		
@@ -1324,7 +1405,6 @@ contextParameters/contextPropertyInInterface.kt	pass
 contextParameters/contextResolveDependingOnCallSite.kt	pass		
 contextParameters/contextualAnonymousFunAsAnExpression.kt	pass		
 contextParameters/contextualAnonymousFunction.kt	pass		
-contextParameters/contextualCallableReference.kt	skip	LANGUAGE	
 contextParameters/contextualCallableReferenceEquality.kt	skip	LANGUAGE	
 contextParameters/contextualCallableReferenceReturnType.kt	skip	LANGUAGE	
 contextParameters/contextualFunctionConversion.kt	pass		
@@ -1335,6 +1415,7 @@ contextParameters/contextualLocalFunWithTypeParam.kt	pass
 contextParameters/contextualLocalFunction.kt	pass		
 contextParameters/contextualLocalWithLocalExtensionAndValue.kt	pass		
 contextParameters/dispatchExtensionAndContextReceiverResolve.kt	pass		
+contextParameters/evaluationOrder.kt	skip	LANGUAGE	
 contextParameters/explicitPassing.kt	skip	LANGUAGE	
 contextParameters/functionalType.kt	pass		
 contextParameters/genericPropertyWithContextParameters.kt	pass		
@@ -1580,6 +1661,7 @@ controlStructures/kt8148.kt	pass
 controlStructures/kt8148_break.kt	pass		
 controlStructures/kt8148_continue.kt	pass		
 controlStructures/kt870.kt	pass		
+controlStructures/kt88544.kt	pass		
 controlStructures/kt9022Return.kt	pass		
 controlStructures/kt9022Throw.kt	pass		
 controlStructures/kt910.kt	pass		
@@ -1723,8 +1805,10 @@ coroutines/correctOrder1.kt	pass
 coroutines/createCoroutineSafe.kt	pass		
 coroutines/createCoroutinesOnManualInstances.kt	pass		
 coroutines/crossInlineWithCapturedOuterReceiver.kt	pass		
+coroutines/deepRecursiveFunction.kt	pass		
 coroutines/defaultParameterLambdaInSuspend.kt	pass		
 coroutines/defaultParametersInSuspend.kt	pass		
+coroutines/defaultSuspendLambdaWithCallSiteInAnotherFile.kt	pass		
 coroutines/degenerate1.kt	pass		
 coroutines/degenerate2.kt	pass		
 coroutines/delegatedSuspendMember.kt	pass		
@@ -1790,6 +1874,7 @@ coroutines/handleException.kt	pass
 coroutines/handleResultCallEmptyBody.kt	pass		
 coroutines/handleResultNonUnitExpression.kt	pass		
 coroutines/handleResultSuspended.kt	pass		
+coroutines/illegalStateOnInvalidLabel.kt	pass		
 coroutines/implicitUnitReturn.kt	skip	TARGET_BACKEND: JS_IR, JS_IR_ES6	
 coroutines/indirectInlineUsedAsNonInline.kt	pass		
 coroutines/infiniteLoopInNextMeaningful.kt	pass		
@@ -1961,6 +2046,7 @@ coroutines/intrinsicSemantics/resultExceptionOrNullInLambda.kt	pass
 coroutines/intrinsicSemantics/startCoroutine.kt	pass		
 coroutines/intrinsicSemantics/startCoroutineUninterceptedOrReturn.kt	pass		
 coroutines/intrinsicSemantics/startCoroutineUninterceptedOrReturnInterception.kt	pass		
+coroutines/intrinsicSemantics/startCoroutineWithCallerContinuation.kt	pass		
 coroutines/intrinsicSemantics/suspendCoroutineUninterceptedOrReturn.kt	pass		
 coroutines/iterateOverArray.kt	pass		
 coroutines/kt12958.kt	pass		
@@ -1994,6 +2080,8 @@ coroutines/kt55494.kt	pass
 coroutines/kt56407.kt	pass		
 coroutines/kt82803.kt	pass		
 coroutines/kt83728.kt	pass		
+coroutines/kt86095.kt	pass		
+coroutines/kt89901.kt	pass		
 coroutines/lastExpressionIsLoop.kt	pass		
 coroutines/lastStatementInc.kt	pass		
 coroutines/lastStementAssignment.kt	pass		
@@ -2024,6 +2112,7 @@ coroutines/multiModule/inlineMultiModuleWithController.kt	pass
 coroutines/multiModule/inlineMultiModuleWithInnerInlining.kt	pass		
 coroutines/multiModule/inlineTailCall.kt	pass		
 coroutines/multiModule/simple.kt	pass		
+coroutines/multiModule/suspendLambdaMergingAcrossModules.kt	pass		
 coroutines/multipleInvokeCalls.kt	pass		
 coroutines/multipleInvokeCallsInsideInlineLambda1.kt	pass		
 coroutines/multipleInvokeCallsInsideInlineLambda2.kt	pass		
@@ -2088,7 +2177,7 @@ coroutines/suspendFunctionAsCoroutine/superCallOverload.kt	pass
 coroutines/suspendFunctionAsCoroutine/withVariables.kt	pass		
 coroutines/suspendFunctionAsSupertype.kt	pass		
 coroutines/suspendFunctionAsSupertypeCall.kt	pass		
-coroutines/suspendFunctionAsSupertypeWithInlinedFunInKlib.kt	skip	LANGUAGE	
+coroutines/suspendFunctionAsSupertypeWithInlinedFunInKlib.kt	pass		
 coroutines/suspendFunctionMethodReference.kt	pass		
 coroutines/suspendFunctionTypeCall/localVal.kt	pass		
 coroutines/suspendFunctionTypeCall/manyParameters.kt	pass		
@@ -2103,6 +2192,8 @@ coroutines/suspendInTheMiddleOfObjectConstructionWithJumpOut.kt	pass
 coroutines/suspendInlineReference.kt	pass		
 coroutines/suspendLambdaInInterface.kt	pass		
 coroutines/suspendLambdaWithArgumentRearrangement.kt	pass		
+coroutines/suspendLambdaWithFieldShadowingCoroutineImplField.kt	pass		
+coroutines/suspendLambdaWithValueClassSpilledField.kt	pass		
 coroutines/suspendTwoProblematicExpressionsInOneCoroutine.kt	pass		
 coroutines/suspendWhileBreakContinueInsideElvis.kt	pass		
 coroutines/suspendWhileContinueInsideElvisWithFinally.kt	pass		
@@ -2121,12 +2212,13 @@ coroutines/tailCallOptimizations/unit/override3.kt	pass
 coroutines/tailCallOptimizations/unit/overrideCrossinline.kt	pass		
 coroutines/tailCallOptimizations/unit/overrideOverriden.kt	pass		
 coroutines/tailCallOptimizations/unit/simple.kt	pass		
-coroutines/tailCallOptimizations/wrapContinuation/multilineSuspendingCallWithDefaultParameterValue.kt	skip	LANGUAGE	
+coroutines/tailCallOptimizations/wrapContinuation/multilineSuspendingCallWithDefaultParameterValue.kt	pass		
 coroutines/tailCallToNothing.kt	pass		
 coroutines/tailOperations/suspendWithIf.kt	pass		
 coroutines/tailOperations/suspendWithTryCatch.kt	pass		
 coroutines/tailOperations/suspendWithWhen.kt	pass		
 coroutines/tailOperations/tailInlining.kt	pass		
+coroutines/throwOnFailureExecution.kt	pass		
 coroutines/tryCatchFinallyWithHandleResult.kt	pass		
 coroutines/tryCatchWithHandleResult.kt	pass		
 coroutines/tryFinallyInsideInlineLambda.kt	pass		
@@ -2335,11 +2427,13 @@ delegatedProperty/delegateToAnother/openProperty.kt	pass
 delegatedProperty/delegateToAnother/simple.kt	pass		
 delegatedProperty/delegateToAnother/withSideEffects.kt	pass		
 delegatedProperty/delegateToAnother/withSideEffectsFromFileClass.kt	pass		
+delegatedProperty/delegateToCastReceiver.kt	pass		
 delegatedProperty/delegateToConst/delegateToConst.kt	pass		
 delegatedProperty/delegateToConst/delegateToConstProperty.kt	pass		
 delegatedProperty/delegateToConst/delegateToNull.kt	pass		
 delegatedProperty/delegateToConstVal.kt	pass		
 delegatedProperty/delegateToConstructorParameter.kt	pass		
+delegatedProperty/delegateToFailingCastReceiver.kt	pass		
 delegatedProperty/delegateToFinalProperty/chain.kt	pass		
 delegatedProperty/delegateToFinalProperty/delegateToFinalInstanceProperty.kt	pass		
 delegatedProperty/delegateToFinalProperty/delegateToFinalObjectProperty.kt	pass		
@@ -2355,6 +2449,7 @@ delegatedProperty/delegateToSingleton/noInitializationOfOuterClass.kt	pass
 delegatedProperty/delegateToSingleton/withSideEffects.kt	pass		
 delegatedProperty/delegateToSingleton/withSideEffectsFromFileClass.kt	pass		
 delegatedProperty/delegateToSingleton/withSideEffectsToEnum.kt	pass		
+delegatedProperty/delegateToSmartCastReceiver.kt	pass		
 delegatedProperty/delegateToThis/delegateToOuterThis.kt	pass		
 delegatedProperty/delegateToThis/delegateToThis.kt	pass		
 delegatedProperty/delegateToThis/delegateToThisByExtension.kt	pass		
@@ -2386,6 +2481,7 @@ delegatedProperty/kt6722.kt	pass
 delegatedProperty/kt9712.kt	pass		
 delegatedProperty/lazy.kt	pass		
 delegatedProperty/lazyDelegateInObject.kt	pass		
+delegatedProperty/lazyInAnonymousObject.kt	pass		
 delegatedProperty/local.kt	pass		
 delegatedProperty/local/capturedLocalVal.kt	pass		
 delegatedProperty/local/capturedLocalValNoInline.kt	pass		
@@ -2465,11 +2561,30 @@ delegatedProperty/valInInnerClass.kt	pass
 delegatedProperty/varInInnerClass.kt	pass		
 delegation/delegatedAnonymousObject_noParametersOnDelegate.kt	pass		
 delegation/delegatedAnonymousObject_someParametersOnDelegate.kt	pass		
+delegation/delegationByArg.kt	pass		
+delegation/delegationByCompanionToNothing.kt	pass		
+delegation/delegationByExprWithArgs.kt	pass		
+delegation/delegationByFunExpr.kt	pass		
+delegation/delegationByIfExpr.kt	pass		
+delegation/delegationByInh.kt	pass		
+delegation/delegationByNewInstance.kt	pass		
+delegation/delegationChain.kt	pass		
+delegation/delegationComplex.kt	pass		
 delegation/delegationDifferentModule.kt	pass		
 delegation/delegationDifferentModule2.kt	pass		
+delegation/delegationEvaluationOrder1.kt	pass		
+delegation/delegationEvaluationOrder2.kt	pass		
+delegation/delegationExtFun1.kt	pass		
+delegation/delegationExtFun2.kt	pass		
+delegation/delegationExtProp.kt	pass		
+delegation/delegationExtensionPropertyDelegated.kt	pass		
+delegation/delegationJsNameProperty.kt	skip	TARGET_BACKEND: JS_IR, JS_IR_ES6	
+delegation/delegationOnObject.kt	pass		
+delegation/delegationToExternaInterface.kt	skip	TARGET_BACKEND: JS_IR, JS_IR_ES6	
 delegation/delegationToInnerClassOfGenericClass.kt	pass		
 delegation/delegationToIntersectionType.kt	pass		
 delegation/delegationToIntersectionType3.kt	pass		
+delegation/delegationToSAMInterface.kt	pass		
 delegation/delegationToVar.kt	pass		
 delegation/delegationWithPrivateConstructor.kt	pass		
 delegation/genericFunctionInGenericInterface.kt	pass		
@@ -2550,6 +2665,7 @@ diagnostics/functions/tailRecursion/simpleReturnWithElse.kt	pass
 diagnostics/functions/tailRecursion/sum.kt	pass		
 diagnostics/functions/tailRecursion/tailCallInBlockInParentheses.kt	pass		
 diagnostics/functions/tailRecursion/tailCallInParentheses.kt	pass		
+diagnostics/functions/tailRecursion/tailCallInRun.kt	pass		
 diagnostics/functions/tailRecursion/tailRecursionInFinally.kt	pass		
 diagnostics/functions/tailRecursion/tailrecWithExplicitCompanionObjectDispatcher.kt	pass		
 diagnostics/functions/tailRecursion/tailrecWithExplicitObjectDispatcher.kt	pass		
@@ -2583,6 +2699,7 @@ elvis/genericElvisWithNullLHS.kt	pass
 elvis/genericNull.kt	pass		
 elvis/kt24209.kt	pass		
 elvis/kt6694ExactAnnotationForElvis.kt	pass		
+elvis/kt87816.kt	pass		
 elvis/nullNullOk.kt	pass		
 elvis/ofNonNullableResultType.kt	pass		
 elvis/primitive.kt	pass		
@@ -2607,16 +2724,14 @@ enum/defaultCtor/secondaryConstructorWithVararg.kt	pass
 enum/emptyConstructor.kt	pass		
 enum/emptyEnumValuesValueOf.kt	pass		
 enum/enumCompanionInit.kt	pass		
-enum/enumCompanionInitJs.kt	skip	DONT_TARGET_EXACT_BACKEND: JVM_IR	
 enum/enumConstructorParameterClashWithDefaults.kt	pass		
 enum/enumEntries.kt	pass		
-enum/enumEntriesCompatibilityCheck.kt	skip	LANGUAGE	
 enum/enumEntriesCompatibilityCheckPrioritized.kt	pass		
 enum/enumEntriesInCompanion.kt	pass		
 enum/enumEntriesMultimoduleNoMappings.kt	pass		
-enum/enumEntriesNameClashes.kt	skip	LANGUAGE	
 enum/enumEntryHashCode.kt	pass		
 enum/enumEntryMembers.kt	pass		
+enum/enumEntryNamedLikeModifier.kt	pass		
 enum/enumEntryReferenceFromInnerClassConstructor1.kt	pass		
 enum/enumEntryReferenceFromInnerClassConstructor2.kt	pass		
 enum/enumEntryReferenceFromInnerClassConstructor3.kt	pass		
@@ -2626,6 +2741,7 @@ enum/enumNestedObjectInit.kt	pass
 enum/enumNestedObjectInitCrossModule.kt	pass		
 enum/enumShort.kt	pass		
 enum/enumValueOf.kt	pass		
+enum/enumWithFieldlessCompanion.kt	pass		
 enum/enumWithLambdaParameter.kt	pass		
 enum/enum_equals.kt	pass		
 enum/getEnumEntityByOrdinal.kt	pass		
@@ -2635,7 +2751,6 @@ enum/initEntriesInCompanionObject.kt	pass
 enum/initEntriesInCompanionObject2.kt	pass		
 enum/initEntriesInValueOf.kt	pass		
 enum/initEnumAfterObjectAccess.kt	pass		
-enum/initEnumAfterObjectAccessJs.kt	skip	DONT_TARGET_EXACT_BACKEND: JVM_IR	
 enum/inner.kt	pass		
 enum/innerClassInEnumEntryClass.kt	pass		
 enum/innerClassMethodInEnumEntryClass.kt	pass		
@@ -2686,6 +2801,7 @@ enum/superCallInEnumLiteral.kt	pass
 enum/switchLowering.kt	pass		
 enum/test0.kt	pass		
 enum/test1.kt	pass		
+enum/throwingEntryInitializer.kt	pass		
 enum/toString.kt	pass		
 enum/vCallNoEntryClass.kt	pass		
 enum/vCallWithEntryClass.kt	pass		
@@ -2720,26 +2836,29 @@ evaluate/cornerCaseInFloat.kt	skip	TARGET_BACKEND: JS_IR
 evaluate/doubleOperations.kt	pass		
 evaluate/enumWithDifferentFileOrder.kt	pass		
 evaluate/floatOperations.kt	pass		
+evaluate/importAlias.kt	check error	const '_' initializer should be a constant value	main.kt:12: const 'val' initializer should be a constant value
 evaluate/inJavaLangPackage.kt	skip	DONT_TARGET_EXACT_BACKEND: JVM_IR	
 evaluate/inJavaPackage.kt	pass		
 evaluate/intOperations.kt	pass		
-evaluate/intrinsicConst/bitwiseOperations.kt	skip	LANGUAGE	
-evaluate/intrinsicConst/charConstructor.kt	skip	LANGUAGE	
-evaluate/intrinsicConst/constTrim.kt	skip	LANGUAGE	
-evaluate/intrinsicConst/enumName.kt	skip	LANGUAGE	
-evaluate/intrinsicConst/enumNameWithInit.kt	skip	LANGUAGE	
-evaluate/intrinsicConst/equals_after.kt	skip	LANGUAGE	
-evaluate/intrinsicConst/incDec.kt	skip	LANGUAGE	
-evaluate/intrinsicConst/kCallableName.kt	skip	LANGUAGE	
-evaluate/intrinsicConst/kCallableNameWithSideEffect.kt	skip	LANGUAGE	
-evaluate/intrinsicConst/kt53272.kt	skip	LANGUAGE	
-evaluate/intrinsicConst/kt58717.kt	skip	LANGUAGE	
-evaluate/intrinsicConst/lowerAndUpperCase.kt	skip	LANGUAGE	
+evaluate/intrinsicConst/bitwiseOperations.kt	pass		
+evaluate/intrinsicConst/charConstructor.kt	pass		
+evaluate/intrinsicConst/companions.kt	skip	LANGUAGE	
+evaluate/intrinsicConst/constTrim.kt	pass		
+evaluate/intrinsicConst/enumName.kt	check error	const '_' initializer should be a constant value	enumName.kt:8: const 'val' initializer should be a constant value
+evaluate/intrinsicConst/enumNameWithInit.kt	wrong result	Fail	Fail
+evaluate/intrinsicConst/equals_after.kt	pass		
+evaluate/intrinsicConst/incDec.kt	check error	const '_' initializer should be a constant value	incDec.kt:5: const 'val' initializer should be a constant value
+evaluate/intrinsicConst/kCallableName.kt	check error	const '_' initializer should be a constant value	kCallableName.kt:19: const 'val' initializer should be a constant value
+evaluate/intrinsicConst/kCallableNameWithSideEffect.kt	pass		
+evaluate/intrinsicConst/kt53272.kt	check error	const '_' initializer should be a constant value	1.kt:2: const 'val' initializer should be a constant value
+evaluate/intrinsicConst/kt58717.kt	wrong result	Fail	Fail
+evaluate/intrinsicConst/lowerAndUpperCase.kt	pass		
 evaluate/intrinsicConst/nullableEnumName.kt	pass		
 evaluate/kt55912.kt	pass		
 evaluate/kt56215.kt	pass		
 evaluate/kt9443.kt	pass		
 evaluate/longOperations.kt	pass		
+evaluate/nanBitPattern.kt	wrong result	Fail floatPositiveDivisionNaN -n != n	Fail floatPositiveDivisionNaN -4194304 != 2143289344
 evaluate/objectConstValInAnnotationArgument.kt	pass		
 evaluate/serialization/actualAnnotationOnFakeOverride.kt	skip	LANGUAGE	
 evaluate/serialization/annotationInArguments.kt	pass		
@@ -2752,6 +2871,7 @@ evaluate/serialization/annotationSerialization.kt	pass
 evaluate/serialization/annotationWithArray.kt	pass		
 evaluate/serialization/annotationWithDefaultValueOnFakeOverride.kt	pass		
 evaluate/serialization/annotationWithDefaults.kt	pass		
+evaluate/serialization/intrinsicConst.kt	check error	annotation argument must be a compile-time constant	lib.kt:29: annotation argument must be a compile-time constant
 evaluate/serialization/nestedTypeAnnotation.kt	pass		
 evaluate/serialization/typeAnnotation.kt	pass		
 evaluate/shortOperations.kt	pass		
@@ -2761,18 +2881,19 @@ evaluate/stringConcatenationWithObject.kt	pass
 evaluate/stringOperations.kt	pass		
 evaluate/thisPlusString.kt	pass		
 evaluate/thisPlusStringWithObject.kt	pass		
-evaluate/ubyteOperations.kt	skip	LANGUAGE	
-evaluate/uintOperations.kt	skip	LANGUAGE	
-evaluate/ulongOperations.kt	skip	LANGUAGE	
+evaluate/ubyteOperations.kt	check error	const '_' initializer should be a constant value	ubyteOperations.kt:5: const 'val' initializer should be a constant value
+evaluate/uintOperations.kt	check error	const '_' initializer should be a constant value	uintOperations.kt:15: const 'val' initializer should be a constant value
+evaluate/ulongOperations.kt	check error	const '_' initializer should be a constant value	ulongOperations.kt:15: const 'val' initializer should be a constant value
 evaluate/unsignedConst.kt	pass		
 evaluate/useCorrectToString.kt	pass		
-evaluate/ushortOperations.kt	skip	LANGUAGE	
+evaluate/ushortOperations.kt	check error	const '_' initializer should be a constant value	ushortOperations.kt:5: const 'val' initializer should be a constant value
 exceptions/catch1.kt	pass		
 exceptions/catch2.kt	pass		
 exceptions/catch7.kt	pass		
 exceptions/extend0.kt	pass		
 exceptions/kt69534.kt	pass		
 exceptions/rethrow.kt	pass		
+exceptions/stacktraceWasm.kt	skip	TARGET_BACKEND: WASM	
 exceptions/throw0.kt	pass		
 exceptions/throw_from_catch.kt	pass		
 exclExcl/genericNull.kt	pass		
@@ -2970,13 +3091,20 @@ fp/toBitsZeroAndNanDouble.kt	pass
 fp/toBitsZeroAndNanFloat.kt	pass		
 fullValueClasses/basicSyntax.kt	skip	LANGUAGE	
 fullValueClasses/construction.kt	skip	LANGUAGE	
+fullValueClasses/crossModuleRepresentationBridges.kt	skip	LANGUAGE	
+fullValueClasses/crossModuleRepresentationControlFlow.kt	skip	LANGUAGE	
 fullValueClasses/defaultConstructor.kt	skip	TARGET_BACKEND: JS_IR, JS_IR_ES6	
+fullValueClasses/fakeOverrides.kt	skip	LANGUAGE	
 fullValueClasses/inapplicableTypes.kt	skip	LANGUAGE	
 fullValueClasses/initializationOrderWithAbstractProperty.kt	skip	LANGUAGE	
+fullValueClasses/inline.kt	skip	LANGUAGE	
 fullValueClasses/inner.kt	skip	LANGUAGE	
 fullValueClasses/interopWithInlineClasses.kt	skip	LANGUAGE	
 fullValueClasses/kt70461.kt	skip	LANGUAGE	
 fullValueClasses/lateinit.kt	skip	LANGUAGE	
+fullValueClasses/multiModuleAbstractValueBaseDispatch.kt	skip	LANGUAGE	
+fullValueClasses/multiModuleGenericRoundTrip.kt	skip	LANGUAGE	
+fullValueClasses/multiModuleRegularFromAbstractValue.kt	skip	LANGUAGE	
 fullValueClasses/nestedEquals.kt	skip	LANGUAGE	
 fullValueClasses/nonFinal.kt	skip	LANGUAGE	
 fullValueClasses/nonFinalDelegationSideEffects.kt	skip	LANGUAGE	
@@ -2987,6 +3115,8 @@ fullValueClasses/nonFinalSingleFieldSideEffects.kt	skip	LANGUAGE
 fullValueClasses/nonFinalThisInInitSideEffects.kt	skip	LANGUAGE	
 fullValueClasses/recursive.kt	skip	LANGUAGE	
 fullValueClasses/reservedNames.kt	skip	LANGUAGE	
+fullValueClasses/smartCastOnPropertyFromOtherModule.kt	skip	LANGUAGE	
+fullValueClasses/valueObject.kt	skip	LANGUAGE	
 fullValueClasses/vararg.kt	skip	LANGUAGE	
 funInterface/basicFunInterface.kt	pass		
 funInterface/basicFunInterfaceConversion.kt	pass		
@@ -3017,10 +3147,12 @@ funInterface/kt46512_indyFunInterfaceOverCallableReference.kt	pass
 funInterface/kt46908_functionSupertype.kt	pass		
 funInterface/kt49384.kt	pass		
 funInterface/kt49384_getSame.kt	pass		
+funInterface/kt64587.kt	pass		
 funInterface/kt77685-sam.kt	pass		
 funInterface/kt77685.kt	pass		
 funInterface/kt79092-sam.kt	pass		
 funInterface/kt79092.kt	pass		
+funInterface/multiFieldValueClassCallableRefToFunInterface.kt	skip	LANGUAGE	
 funInterface/multimodule.kt	pass		
 funInterface/noConversionForSubtype.kt	pass		
 funInterface/noConversionForSubtypeGeneric.kt	pass		
@@ -3465,6 +3597,7 @@ inference/plusAssignInsideLambda.kt	pass
 inference/recursiveConstraintInsideTypeArgumentWithStarProjection.kt	pass		
 inference/referenceToCatchParameterFromLambdaExpression.kt	pass		
 inference/safeCastWithElvis.kt	pass		
+inference/selfBoundedVariableFromFunctionTypeBeforeElvisThrow.kt	pass		
 inference/substituteIntersectionTypeInsideCapType.kt	pass		
 inference/sumOfOverloads.kt	pass		
 inference/suspendExtensionRecevierFromConstraint.kt	pass		
@@ -3472,6 +3605,7 @@ inference/tryCatchAtAssignment.kt	pass
 inference/tryCatchAtAssignmentWithSmartCast.kt	pass		
 inference/tryWithAssignmentAndNothingTypedCatch.kt	pass		
 inference/unsafeVarianceCodegen.kt	pass		
+inference/varargInConstructor.kt	skip	LANGUAGE	
 inference/whenAtAssignment.kt	pass		
 inference/whenAtAssignmentWithSmartCast.kt	pass		
 inference/whenAtAssignmentWithSmartCastInsideCapturedLambda.kt	pass		
@@ -3515,7 +3649,7 @@ inline/callableReference.kt	pass
 inline/callableReferenceClassMethod.kt	skip	TARGET_BACKEND: JS_IR, JS_IR_ES6	
 inline/callableReferenceOfLocalFun.kt	pass		
 inline/callableReferenceOfLocalInline.kt	skip	IGNORE_BACKEND: JVM_IR	
-inline/callableReferenceOfLocalKT77102.kt	skip	LANGUAGE	
+inline/callableReferenceOfLocalKT77102.kt	pass		
 inline/changingCapturedLocal.kt	pass		
 inline/classDeclarationInsideInline.kt	pass		
 inline/classObject.kt	pass		
@@ -3531,6 +3665,7 @@ inline/defaultArgsLateinitLowering.kt	pass
 inline/defaultArgsLowering.kt	skip	LANGUAGE	
 inline/defaultArgsLoweringWithIntraModuleInliner.kt	pass		
 inline/defaultArgsMultipleModules.kt	pass		
+inline/defaultArgumentWithPrimitiveTypeParameterUpperBound.kt	pass		
 inline/dontInlineFunctionCall.kt	pass		
 inline/expressionBodyWithLambdaCall.kt	pass		
 inline/extension.kt	pass		
@@ -3601,6 +3736,7 @@ inline/iteratorOnInlineFunctionResult.kt	pass
 inline/jsCode.kt	skip	TARGET_BACKEND: JS_IR, JS_IR_ES6	
 inline/jsCodeInLambda.kt	skip	TARGET_BACKEND: JS_IR, JS_IR_ES6	
 inline/jsCodeVarDeclared.kt	skip	TARGET_BACKEND: JS_IR, JS_IR_ES6	
+inline/kt20245.kt	pass		
 inline/kt26117.kt	pass		
 inline/kt26466.kt	pass		
 inline/kt26787.kt	pass		
@@ -3609,7 +3745,8 @@ inline/kt66017_inlineFromTheSameModule.kt	pass
 inline/kt67024.kt	pass		
 inline/kt67866.kt	pass		
 inline/kt69041.kt	pass		
-inline/kt82065.kt	skip	LANGUAGE	
+inline/kt82065.kt	pass		
+inline/kt85104.kt	pass		
 inline/lambdaAsAny.kt	pass		
 inline/lambdaInDefaultValue.kt	pass		
 inline/lambdaInLambda.kt	pass		
@@ -3635,7 +3772,7 @@ inline/nestedLabelsInlinedClashingAtFunctionsWithClosure.kt	pass
 inline/noInlineLambda.kt	pass		
 inline/operators.kt	pass		
 inline/params.kt	pass		
-inline/positionBasedDestructuring.kt	skip	LANGUAGE	
+inline/positionBasedDestructuring.kt	parse/unsupported	parse error: expected identifier, found '_'	positionBasedDestructuring.kt:8: expected identifier, found '['
 inline/privateProperty.kt	pass		
 inline/propertyAccessorInline.kt	pass		
 inline/redundantCoercionsCleaner.kt	pass		
@@ -3910,7 +4047,7 @@ inlineClasses/conformToComparableAndCallInterfaceMethod.kt	pass
 inlineClasses/conformToComparableAndCallInterfaceMethodGeneric.kt	pass		
 inlineClasses/constructorCallableReference.kt	pass		
 inlineClasses/constructorCallableReferenceGeneric.kt	pass		
-inlineClasses/contextParameterPropertyDeserialization.kt	pass		
+inlineClasses/contextParameterPropertyDeserialization.kt	skip	LANGUAGE	
 inlineClasses/contextsAndAccessors/accessPrivateInlineClassCompanionMethod.kt	pass		
 inlineClasses/contextsAndAccessors/accessPrivateInlineClassCompanionMethod2.kt	pass		
 inlineClasses/contextsAndAccessors/accessPrivateInlineClassCompanionMethod2Generic.kt	pass		
@@ -4174,6 +4311,7 @@ inlineClasses/inlineExtLambdaInInlineClassFun2Generic.kt	pass
 inlineClasses/inlineExtLambdaInInlineClassFunGeneric.kt	pass		
 inlineClasses/inlineFunctionInsideInlineClass.kt	pass		
 inlineClasses/inlineFunctionInsideInlineClassGeneric.kt	pass		
+inlineClasses/inlineValueClassSyntax.kt	check error	modifier '_' is incompatible with '_'	lib.kt:2: modifier 'inline' is incompatible with 'value'
 inlineClasses/interfaceDelegation/interfaceImplementationByDelegation.kt	pass		
 inlineClasses/interfaceDelegation/interfaceImplementationByDelegationGeneric.kt	pass		
 inlineClasses/interfaceDelegation/kt38337.kt	pass		
@@ -4461,6 +4599,8 @@ inlineClasses/useInlineFunctionInsideInlineClass.kt	pass
 inlineClasses/useInlineFunctionInsideInlineClassGeneric.kt	pass		
 inlineClasses/useThisInsideInlineClass.kt	pass		
 inlineClasses/useThisInsideInlineClassGeneric.kt	pass		
+inlineClasses/valueClassEqualsDoesNotAllocate.kt	skip	TARGET_BACKEND: NATIVE	
+inlineClasses/valueClassEqualsDoesNotCallEquals.kt	skip	TARGET_BACKEND: JS_IR, JS_IR_ES6	
 inlineClasses/valueClassInValueClass.kt	skip	LANGUAGE	
 inlineClasses/valueClassInstanceOfNumberAndComparable.kt	pass		
 inlineClasses/valueClassInstanceOfNumberAndComparableInFunction.kt	pass		
@@ -4543,9 +4683,9 @@ inlineStdlib/callableRefToFunInCurrentModule.kt	pass
 innerClass/doubleInner.kt	pass		
 innerClass/generic.kt	pass		
 innerClass/getOuterVal.kt	pass		
-innerClass/inCallableReferenceLHS.kt	skip	LANGUAGE	
-innerClass/inCallableReferenceLHSclassReference.kt	skip	LANGUAGE	
-innerClass/inCallableReferenceLHSwithGenericFun.kt	skip	LANGUAGE	
+innerClass/inCallableReferenceLHS.kt	pass		
+innerClass/inCallableReferenceLHSclassReference.kt	check error	left-hand side of callable reference cannot be a type parameter	inCallableReferenceLHSclassReference.kt:7: left-hand side of callable reference cannot be a type parameter
+innerClass/inCallableReferenceLHSwithGenericFun.kt	pass		
 innerClass/inheritanceMultipleModules1.kt	pass		
 innerClass/inheritanceMultipleModules2.kt	pass		
 innerClass/inheritanceMultipleModules3.kt	pass		
@@ -4687,6 +4827,12 @@ ir/serializationRegressions/transitiveClash.kt	pass
 ir/serializationRegressions/useImportedMember.kt	pass		
 ir/serializationRegressions/varAsFunctionCall.kt	pass		
 ir/simple.kt	pass		
+javaDirect/inheritedInnerClassFromExplicitlyImportedNestedSupertype.kt	skip	Java sources	
+javaDirect/inheritedNestedClassFromKotlinSupertype.kt	skip	Java sources	
+javaDirect/javaConstantQualifiedByJavaClassVsKotlinTopLevelConst.kt	skip	Java sources	
+javaDirect/javaConstantQualifiedByKotlinFacade.kt	skip	Java sources	
+javaDirect/packagePrivateInheritedNestedClassNotVisibleAcrossPackages.kt	skip	Java sources	
+javaDirect/typeAliasNotVisibleFromJava.kt	skip	Java sources	
 javaInterop/notNullAssertions/mapPut.kt	pass		
 javaInterop/objectMethods/cloneCallsConstructor.kt	pass		
 javaInterop/objectMethods/cloneCallsSuper.kt	pass		
@@ -4712,6 +4858,20 @@ js/nestedClassInheritsFromExternalClass.kt	skip	TARGET_BACKEND: JS_IR, JS_IR_ES6
 js/trailingLambdaOnDynamic.kt	skip	TARGET_BACKEND: JS_IR	
 jsAstOptimizations/inlineEmptyFunction.kt	pass		
 jsAstOptimizations/tempVarDeclOnAssignment.kt	skip	TARGET_BACKEND: JS_IR, JS_IR_ES6	
+jsAstOptimizations/whileConditionFolding/conditionInVariable.kt	pass		
+jsAstOptimizations/whileConditionFolding/consequentConditions.kt	pass		
+jsAstOptimizations/whileConditionFolding/doWhileEvaluationOrder.kt	pass		
+jsAstOptimizations/whileConditionFolding/doWhileWithContinue.kt	pass		
+jsAstOptimizations/whileConditionFolding/doWhileWithNestedContinue.kt	pass		
+jsAstOptimizations/whileConditionFolding/inLabeledBlock.kt	pass		
+jsAstOptimizations/whileConditionFolding/inNestedLoop.kt	pass		
+jsAstOptimizations/whileConditionFolding/labeledBreak.kt	pass		
+jsAstOptimizations/whileConditionFolding/labeledContinueInNestedLoop.kt	pass		
+jsAstOptimizations/whileConditionFolding/nestedConditions.kt	pass		
+jsAstOptimizations/whileConditionFolding/simpleDoWhile.kt	pass		
+jsAstOptimizations/whileConditionFolding/simpleWhile.kt	pass		
+jsAstOptimizations/whileConditionFolding/singleBreakInLoopBody.kt	pass		
+jsAstOptimizations/whileConditionFolding/whileEvaluationOrder.kt	pass		
 jsCode/lambdaNoInline.kt	skip	TARGET_BACKEND: JS_IR, JS_IR_ES6	
 jsCode/regex.kt	skip	TARGET_BACKEND: JS_IR, JS_IR_ES6	
 jsName/peculiarIdentifiers.kt	skip	TARGET_BACKEND: JS_IR, JS_IR_ES6	
@@ -4767,6 +4927,7 @@ lateinit/inBaseClass.kt	pass
 lateinit/initialized.kt	pass		
 lateinit/innerIsInitialized.kt	pass		
 lateinit/isInitialized.kt	pass		
+lateinit/lateinitIsInitializedTopLevelFromClass.kt	pass		
 lateinit/localCapturedInitialized.kt	pass		
 lateinit/localCapturedNotInitialized.kt	pass		
 lateinit/localInitialized.kt	pass		
@@ -4811,7 +4972,7 @@ localClasses/closureOfInnerLocalClass.kt	pass
 localClasses/closureOfLambdaInLocalClass.kt	pass		
 localClasses/closureWithSelfInstantiation.kt	pass		
 localClasses/defaultParameterInConstructor.kt	pass		
-localClasses/inCallableReferenceLHS.kt	skip	LANGUAGE	
+localClasses/inCallableReferenceLHS.kt	pass		
 localClasses/inExtensionFunction.kt	pass		
 localClasses/inExtensionProperty.kt	pass		
 localClasses/inLocalExtensionFunction.kt	pass		
@@ -4931,11 +5092,11 @@ multiDecl/forRange/long/MultiDeclForComponentExtensionsValCaptured.kt	skip	LANGU
 multiDecl/forRange/long/MultiDeclForComponentMemberExtensions.kt	skip	LANGUAGE	
 multiDecl/forRange/long/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	skip	LANGUAGE	
 multiDecl/kt9828_hashMap.kt	pass		
-multiDecl/nameBasedDestructuringFullForm.kt	skip	LANGUAGE	
+multiDecl/nameBasedDestructuringFullForm.kt	parse/unsupported	parse error: expected expression, found '_'; parse error: expected identifier, found '_'	nameBasedDestructuringFullForm.kt:6: expected expression, found 'val'
 multiDecl/nameBasedDestructuringShortForm.kt	skip	LANGUAGE	
 multiDecl/nameBasedDestructuringUnderscoreWithRenaming.kt	skip	LANGUAGE	
-multiDecl/positionalDestructuringFullForm.kt	skip	LANGUAGE	
-multiDecl/positionalDestructuringShortForm.kt	skip	LANGUAGE	
+multiDecl/positionalDestructuringFullForm.kt	parse/unsupported	parse error: expected expression, found '_'; parse error: expected identifier, found '_'	positionalDestructuringFullForm.kt:5: expected expression, found 'val'
+multiDecl/positionalDestructuringShortForm.kt	parse/unsupported	parse error: expected identifier, found '_'; parse error: expected newline or '_', found '_'	positionalDestructuringShortForm.kt:5: expected identifier, found '['
 multiDecl/returnInElvis.kt	skip	LANGUAGE	
 multiplatform/k2/actualInnerClassesFirMemberMapping.kt	skip	LANGUAGE	
 multiplatform/k2/aliasSuperTypeInLazy.kt	skip	LANGUAGE	
@@ -5006,8 +5167,10 @@ multiplatform/k2/basic/removeExpectDeclarationsFromMetadata.kt	skip	LANGUAGE
 multiplatform/k2/basic/substitutionOverrideInCommonModule.kt	skip	LANGUAGE	
 multiplatform/k2/basic/transitiveSuperclassActualization.kt	skip	LANGUAGE	
 multiplatform/k2/basic/widerVisibilityInActualClassifier.kt	skip	LANGUAGE	
+multiplatform/k2/commonExhaustiveWhen.kt	skip	LANGUAGE	
 multiplatform/k2/commonFakeOverridePropertyRef.kt	skip	LANGUAGE	
 multiplatform/k2/commonInternal.kt	skip	LANGUAGE	
+multiplatform/k2/complexInheritanceWithDelegation.kt	skip	LANGUAGE	
 multiplatform/k2/complexMatchings/expectCtorlessFinalToActualObject.kt	skip	LANGUAGE	
 multiplatform/k2/complexMatchings/expectCtorlessFinalToActualPromiseOfUnit.kt	skip	TARGET_BACKEND: JS_IR, JS_IR_ES6	
 multiplatform/k2/complexMatchings/expectCtorlessFinalToActualUnit.kt	skip	LANGUAGE	
@@ -5062,6 +5225,7 @@ multiplatform/k2/hmpp/abstractExpectedActual2-2.kt	skip	LANGUAGE
 multiplatform/k2/hmpp/aliasToExpectGeneric.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/arrayDeque.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/arrayDequeExtension.kt	skip	LANGUAGE	
+multiplatform/k2/hmpp/classpathSubstitution2-2.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/defaultImplsMultiInheritance.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/defaultImplsMultiInheritanceConflict.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/defaultImplsMultiInheritanceConflictDefaults.kt	skip	LANGUAGE	
@@ -5093,11 +5257,15 @@ multiplatform/k2/hmpp/expectRefinement3-3.kt	skip	LANGUAGE
 multiplatform/k2/hmpp/expectRefinement4-4.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/expectRefinementLibVsApp.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/expectRefinementPlatformExtraMembers.kt	skip	LANGUAGE	
+multiplatform/k2/hmpp/externalClassExtendsJsAnyInWeb.kt	skip	DONT_TARGET_EXACT_BACKEND: JVM_IR	
 multiplatform/k2/hmpp/fakeOverrideExpectSuperType.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/fakeOverrideExpectSuperTypeFromLib.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/friendDependency.kt	skip	LANGUAGE	
+multiplatform/k2/hmpp/friends3-3.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/genericTypealiasSameNameTwoLibs.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/iheritanceFromExpected2-2.kt	skip	LANGUAGE	
+multiplatform/k2/hmpp/incorrectIntersectionOverride.kt	skip	LANGUAGE	
+multiplatform/k2/hmpp/incorrectIntersectionOverride2.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/inheritanceFromExpected2-3.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/inheritanceFromExpected3-3.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/inheritanceFromExpected3-4.kt	skip	LANGUAGE	
@@ -5106,6 +5274,7 @@ multiplatform/k2/hmpp/inheritanceFromExpectedInApp2-2.kt	skip	LANGUAGE
 multiplatform/k2/hmpp/inheritanceFromExpectedInApp2-3.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/inheritanceFromExpectedInApp3-3.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/inheritanceFromLibraryExpectClass.kt	skip	LANGUAGE	
+multiplatform/k2/hmpp/innerClassWithGenericsInDependencies.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/kt83572.kt	skip	DONT_TARGET_EXACT_BACKEND: JVM_IR	
 multiplatform/k2/hmpp/moveToDiagnostic/deprecationActual3-3.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/moveToDiagnostic/deprecationActual4-4.kt	skip	LANGUAGE	
@@ -5115,6 +5284,7 @@ multiplatform/k2/hmpp/mutlipleExpectsForOneActual.kt	skip	LANGUAGE
 multiplatform/k2/hmpp/openExpectedActual2-2.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/overloadAlias3-3.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/overloadAliasTwoLibs.kt	skip	LANGUAGE	
+multiplatform/k2/hmpp/overridingInternalFromFriend.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/propertyAlias3-3.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/propertyAliasTwoLibs.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/sameLibraryInTwoEdgesOfDiamond.kt	skip	LANGUAGE	
@@ -5143,15 +5313,17 @@ multiplatform/k2/migratedOldTests/mpp2.kt	skip	LANGUAGE
 multiplatform/k2/migratedOldTests/mpp_default_args.kt	skip	LANGUAGE	
 multiplatform/k2/migratedOldTests/mpp_optional_expectation.kt	skip	LANGUAGE	
 multiplatform/k2/migratedOldTests/remap_expect_property_ref.kt	skip	LANGUAGE	
+multiplatform/k2/multipleExpectsSameActual_On.kt	skip	LANGUAGE	
+multiplatform/k2/numericExpectClassAnnotations.kt	skip	TARGET_BACKEND: NATIVE	
 multiplatform/k2/privateConstructorWithDefaults.kt	skip	LANGUAGE	
 multiplatform/k2/regularAndDeprecatedOverloads.kt	skip	LANGUAGE	
 multiplatform/k2/starImportOfExpectEnumWithActualTypeAlias.kt	skip	LANGUAGE	
 nameBasedDestructuring/fakeOverridenFunctionReturnsDataClass.kt	skip	LANGUAGE	
-nameBasedDestructuring/fullForm.kt	skip	LANGUAGE	
-nameBasedDestructuring/fullFormExtraPropType.kt	skip	LANGUAGE	
-nameBasedDestructuring/fullFormFromSmartCast.kt	skip	LANGUAGE	
-nameBasedDestructuring/fullFormGenericBounds.kt	skip	LANGUAGE	
-nameBasedDestructuring/fullFormLoopsAndLambdas.kt	skip	LANGUAGE	
+nameBasedDestructuring/fullForm.kt	parse/unsupported	parse error: expected expression, found '_'	fullForm.kt:11: expected expression, found 'val'
+nameBasedDestructuring/fullFormExtraPropType.kt	parse/unsupported	parse error: expected expression, found '_'	fullFormExtraPropType.kt:24: expected expression, found 'val'
+nameBasedDestructuring/fullFormFromSmartCast.kt	parse/unsupported	parse error: expected expression, found '_'	fullFormFromSmartCast.kt:11: expected expression, found 'val'
+nameBasedDestructuring/fullFormGenericBounds.kt	parse/unsupported	parse error: expected expression, found '_'	fullFormGenericBounds.kt:21: expected expression, found 'val'
+nameBasedDestructuring/fullFormLoopsAndLambdas.kt	parse/unsupported	parse error: expected identifier, found '_'	fullFormLoopsAndLambdas.kt:10: expected identifier, found 'val'
 nameBasedDestructuring/shortForm.kt	skip	LANGUAGE	
 nameBasedDestructuring/shortFormExtraPropType.kt	skip	LANGUAGE	
 nameBasedDestructuring/shortFormFromSmartCast.kt	skip	LANGUAGE	
@@ -5190,8 +5362,9 @@ objects/anonymousObjectPropertyInitialization.kt	pass
 objects/anonymousObjectReturnsFromTopLevelFun.kt	pass		
 objects/classCallsProtectedInheritedByCompanion.kt	pass		
 objects/classCompanion.kt	pass		
-objects/companionObjectAccess/companionInitOrderWithSuperclassCrossModule.kt	pass		
-objects/companionObjectAccess/companionObjectInitOrderWithSuperclass.kt	pass		
+objects/companionObjectAccess/companionInitOrderWithSuperclassCrossModule.kt	skip	LANGUAGE	
+objects/companionObjectAccess/companionObjectInitOrderWithSuperclass.kt	skip	LANGUAGE	
+objects/companionObjectAccess/companionObjectInitOrderWithSuperinterface.kt	skip	LANGUAGE	
 objects/companionObjectAccess/kt27117.kt	pass		
 objects/companionObjectAccess/kt27117_lv12.kt	pass		
 objects/companionObjectAccess/kt27117_lv13.kt	pass		
@@ -5210,6 +5383,8 @@ objects/companionObjectAccess/multipleCompanionsWithAccessors/lambdaInPropertyIn
 objects/companionObjectAccess/multipleCompanionsWithAccessors/twoInheritedProtectedCompanions.kt	pass		
 objects/companionObjectAccess/multipleCompanionsWithAccessors/withCompanionObjectBase.kt	pass		
 objects/companionObjectAccess/multipleCompanionsWithAccessors/withMultipleNestedCompanionObjectBases.kt	pass		
+objects/companionObjectAccess/nativeCompanionInitOrderCrossModuleLegacy.kt	skip	TARGET_BACKEND: NATIVE	
+objects/companionObjectAccess/nativeCompanionInitOrderLegacy.kt	skip	TARGET_BACKEND: NATIVE	
 objects/companionObjectAccess/primitiveCompanion/byteCompanionObject.kt	pass		
 objects/companionObjectAccess/primitiveCompanion/charCompanionObject.kt	pass		
 objects/companionObjectAccess/primitiveCompanion/doubleCompanionObject.kt	pass		
@@ -5233,6 +5408,7 @@ objects/compoundAssignmentToExtensionPropertyImportedFromObject.kt	pass
 objects/compoundAssignmentToObjectFromCall.kt	pass		
 objects/compoundAssignmentToPropertyImportedFromObject.kt	pass		
 objects/compoundAssignmentToPropertyWithQualifier.kt	pass		
+objects/dceRemoveUnusedEagerlyInitializedObject.kt	pass		
 objects/flist.kt	pass		
 objects/initializationOrder.kt	pass		
 objects/initializationOrderConsts.kt	pass		
@@ -5297,6 +5473,8 @@ objects/simpleObject.kt	pass
 objects/substitutionFunctionFromSuper.kt	pass		
 objects/thisInConstructor.kt	pass		
 objects/thisRefToObjectInNestedClassConstructorCall.kt	pass		
+objects/throwingInitializersCompanionObjects.kt	VerifyError	java.lang.VerifyError: Method expects a return value	Method expects a return value at foo.ThrowingInitializersCompanionObjectsKt.box
+objects/throwingInitializersObjects.kt	pass		
 objects/useAnonymousObjectAsIterator.kt	pass		
 objects/useAnonymousObjectFunction.kt	pass		
 objects/useImportedMember.kt	pass		
@@ -5305,7 +5483,6 @@ operatorConventions/BoundedGenericValueInRangeCheck.kt	pass
 operatorConventions/annotatedAssignment.kt	pass		
 operatorConventions/assignToDotQualifiedWithSideEffect.kt	pass		
 operatorConventions/assignmentOperations.kt	pass		
-operatorConventions/augmentedAssignmentInInitializer.kt	skip	LANGUAGE	
 operatorConventions/augmentedAssignmentWithArrayLHS.kt	pass		
 operatorConventions/compareTo/boolean.kt	pass		
 operatorConventions/compareTo/comparable.kt	pass		
@@ -5343,8 +5520,8 @@ package/checkCast.kt	pass
 package/incrementProperty.kt	pass		
 package/initializationOrder.kt	pass		
 package/invokespecial.kt	pass		
-package/jsExportNameClash.kt	skip	TARGET_BACKEND: JS_IR, JS_IR_ES6	
-package/jsExportNameClashIntermodule.kt	skip	TARGET_BACKEND: JS_IR, JS_IR_ES6	
+package/jsExportNameClash.kt	skip	DONT_TARGET_EXACT_BACKEND: JVM_IR	
+package/jsExportNameClashIntermodule.kt	skip	DONT_TARGET_EXACT_BACKEND: JVM_IR	
 package/kt57353.kt	pass		
 package/nullablePrimitiveNoFieldInitializer.kt	pass		
 package/packageLocalClassNotImportedWithDefaultImport.kt	skip	ALLOW_KOTLIN_PACKAGE	
@@ -5379,6 +5556,7 @@ primitiveTypes/crossTypeEquals.kt	skip	TARGET_BACKEND: JS_IR
 primitiveTypes/ea35963.kt	pass		
 primitiveTypes/equalityWithObject/boxedEqPrimitiveEvaluationOrder.kt	pass		
 primitiveTypes/equalityWithObject/boxedLongEqualsLong.kt	pass		
+primitiveTypes/equalityWithObject/boxedNanEquals.kt	pass		
 primitiveTypes/equalityWithObject/generated/boxedEqPrimitiveBoolean.kt	pass		
 primitiveTypes/equalityWithObject/generated/boxedEqPrimitiveByte.kt	pass		
 primitiveTypes/equalityWithObject/generated/boxedEqPrimitiveChar.kt	pass		
@@ -6515,8 +6693,8 @@ reflection/typeOf/nonReifiedTypeParameters/insideInlineLambda_class.kt	skip	LAMB
 reflection/typeOf/nonReifiedTypeParameters/insideInlineLambda_indy.kt	pass		
 reflection/typeOf/nonReifiedTypeParameters/insideNonInlineLambda_class.kt	skip	LAMBDAS: CLASS	
 reflection/typeOf/nonReifiedTypeParameters/insideNonInlineLambda_indy.kt	pass		
-reflection/typeOf/nonReifiedTypeParameters/recursiveBoundWithInline.kt	skip	LANGUAGE	
-reflection/typeOf/nonReifiedTypeParameters/recursiveBoundWithoutInline.kt	skip	LANGUAGE	
+reflection/typeOf/nonReifiedTypeParameters/recursiveBoundWithInline.kt	crash	timed out	
+reflection/typeOf/nonReifiedTypeParameters/recursiveBoundWithoutInline.kt	parse/unsupported	checker: non-reified type parameters with recursive bounds are not supported yet: _	recursiveBoundWithoutInline.kt:11: non-reified type parameters with recursive bounds are not supported yet: T
 reflection/typeOf/nonReifiedTypeParameters/simpleClassParameter.kt	pass		
 reflection/typeOf/nonReifiedTypeParameters/simpleFunctionParameter.kt	pass		
 reflection/typeOf/nonReifiedTypeParameters/simplePropertyParameter.kt	pass		
@@ -6645,7 +6823,7 @@ reified/newArrayInt.kt	pass
 reified/noValueParameters.kt	pass		
 reified/nullableNothingArrayAsStringArray.kt	skip	IGNORE_BACKEND: JVM_IR	
 reified/overrideResolution.kt	skip	LANGUAGE	
-reified/overrideResolutionWithInlinedFunInKlib.kt	skip	LANGUAGE	
+reified/overrideResolutionWithInlinedFunInKlib.kt	pass		
 reified/parameterSwap.kt	pass		
 reified/recursiveNewArray.kt	pass		
 reified/reifiedChain.kt	pass		
@@ -6842,6 +7020,21 @@ storeStackBeforeInline/primitiveMerge.kt	pass
 storeStackBeforeInline/simple.kt	pass		
 storeStackBeforeInline/unreachableMarker.kt	pass		
 storeStackBeforeInline/withLambda.kt	pass		
+strictEquals/abstractBound.kt	skip	LANGUAGE	
+strictEquals/crossModuleInheritance.kt	skip	LANGUAGE	
+strictEquals/dataClass.kt	skip	LANGUAGE	
+strictEquals/dataObject.kt	skip	LANGUAGE	
+strictEquals/delegated.kt	skip	LANGUAGE	
+strictEquals/directEqualsCall.kt	skip	LANGUAGE	
+strictEquals/fullValueClass.kt	skip	LANGUAGE	
+strictEquals/generic.kt	skip	LANGUAGE	
+strictEquals/implicitInvoke.kt	skip	LANGUAGE	
+strictEquals/inheritedExplicit.kt	skip	LANGUAGE	
+strictEquals/inheritedImplicit.kt	skip	LANGUAGE	
+strictEquals/nullableLhs.kt	skip	LANGUAGE	
+strictEquals/referenceEqualityGuard.kt	skip	LANGUAGE	
+strictEquals/simple.kt	skip	LANGUAGE	
+strictEquals/typealiasInBound.kt	skip	LANGUAGE	
 stringTrim/stringTrim.kt	pass		
 strings/MultiDollarInterpolation.kt	pass		
 strings/charSequenceGet.kt	pass		
@@ -6930,11 +7123,16 @@ suspendConversion/basicSuspendConversionForCallableReference.kt	pass
 suspendConversion/chainedFunSuspendConversionForSimpleExpression.kt	pass		
 suspendConversion/conversionOfInterfaceInheritingFunctionN.kt	pass		
 suspendConversion/kt50949_suspendConversionForExtensionFunction.kt	pass		
+suspendConversion/legacyKlibSuspendConversionOfLambda.kt	skip	DONT_TARGET_EXACT_BACKEND: JVM_IR	
 suspendConversion/overloadResolutionBySuspendModifier.kt	pass		
 suspendConversion/severalConversionsInOneCall.kt	pass		
 suspendConversion/suspendAndFunConversionInDisabledMode.kt	pass		
 suspendConversion/suspendConversionCompatibility.kt	skip	IGNORE_BACKEND: JVM_IR	
+suspendConversion/suspendConversionNonNullForNullableExpectedType.kt	pass		
+suspendConversion/suspendConversionNullableArgumentStaysNull.kt	pass		
 suspendConversion/suspendConversionNullableCCE.kt	pass		
+suspendConversion/suspendConversionNullableNpe.kt	pass		
+suspendConversion/suspendConversionNullableNpe2.kt	pass		
 suspendConversion/suspendConversionOfAliasedType.kt	pass		
 suspendConversion/suspendConversionOnVarargElements.kt	pass		
 suspendConversion/suspendConversionWithFunInterfaces.kt	pass		
@@ -6943,6 +7141,7 @@ syntheticAccessors/accessorForAbstractProtected.kt	pass
 syntheticAccessors/accessorForGenericConstructor.kt	pass		
 syntheticAccessors/accessorForGenericMethod.kt	pass		
 syntheticAccessors/accessorForGenericMethodWithDefaults.kt	pass		
+syntheticAccessors/accessorForPrivatePropertyReference.kt	pass		
 syntheticAccessors/accessorForProtected.kt	pass		
 syntheticAccessors/accessorForProtectedInvokeVirtual.kt	pass		
 syntheticAccessors/accessorForProtectedPropertyReference.kt	pass		
@@ -6985,6 +7184,11 @@ topLevelInitializtion/failInInitializer1.kt	pass
 topLevelInitializtion/failInInitializer2.kt	pass		
 topLevelInitializtion/failInInitializer3.kt	skip	TARGET_BACKEND: NATIVE	
 topLevelInitializtion/failInInitializer4.kt	skip	TARGET_BACKEND: NATIVE	
+topLevelInitializtion/suspendFunctionReferenceDoesNotTriggerFileInit.kt	pass		
+topLevelInitializtion/suspendLambdaInCompanionObjectDoesNotTriggerFileInit.kt	pass		
+topLevelInitializtion/suspendLambdaInObjectDoesNotTriggerFileInit.kt	pass		
+topLevelInitializtion/suspendLambdaWithSuspendCallDoesNotTriggerFileInit.kt	pass		
+topLevelInitializtion/suspendLambdaWithSuspendCallReadsPrivateTopLevelProperty.kt	pass		
 topLevelPrivate/privateInInlineNested.kt	pass		
 topLevelPrivate/syntheticAccessor.kt	pass		
 trailingComma/noDisambiguation.kt	pass		
@@ -7042,6 +7246,7 @@ try/finally6.kt	pass
 try/finally7.kt	pass		
 try/finally8.kt	pass		
 try/finally9.kt	pass		
+try/kt47891.kt	pass		
 try/returnsDifferentTypes.kt	pass		
 try/try1.kt	pass		
 try/try2.kt	pass		
@@ -7224,9 +7429,60 @@ vararg/useSuspendFunResultAsVararg.kt	pass
 vararg/varargInFunParam.kt	pass		
 vararg/varargInTailrec.kt	pass		
 vararg/varargsAndFunctionLiterals.kt	pass		
+versionOverloads/basicWrappers.kt	pass		
+versionOverloads/callableRefDefault.kt	pass		
+versionOverloads/companions.kt	skip	LANGUAGE	
+versionOverloads/comparableVersionDefaults.kt	pass		
+versionOverloads/contextParameters.kt	pass		
+versionOverloads/contracts.kt	pass		
+versionOverloads/crossinlineNoinlineDefaults.kt	pass		
+versionOverloads/dataClassMiddleInsertion.kt	pass		
+versionOverloads/dataClassMultipleInsertions.kt	pass		
+versionOverloads/defaultExpressions.kt	pass		
+versionOverloads/enumConstructor.kt	pass		
+versionOverloads/enumMultipleVersions.kt	pass		
+versionOverloads/equivalentVersionStrings.kt	pass		
+versionOverloads/expectActualMember.kt	skip	LANGUAGE	
+versionOverloads/fullValueClassPrimaryConstructor.kt	skip	LANGUAGE	
+versionOverloads/genericBoundsAndDefaults.kt	pass		
+versionOverloads/genericCallableReferences.kt	pass		
+versionOverloads/genericInnerSecondaryConstructor.kt	pass		
+versionOverloads/genericReturnCombinations.kt	pass		
+versionOverloads/generics.kt	skip	LANGUAGE	
+versionOverloads/handWrittenDeprecated.kt	pass		
+versionOverloads/inlineTrailingLambda.kt	pass		
+versionOverloads/innerSecondaryConstructor.kt	pass		
+versionOverloads/interfaceOverride.kt	check error	functions with '_' parameters must be final	interfaceOverride.kt:8: functions with '@IntroducedAt' parameters must be final
+versionOverloads/introducedAtFinalOverride.kt	check error	functions with '_' parameters must be final	introducedAtFinalOverride.kt:8: functions with '@IntroducedAt' parameters must be final
+versionOverloads/introducedAtFinalOverrideFromExpect.kt	skip	LANGUAGE	
+versionOverloads/memberNameCollision.kt	pass		
+versionOverloads/memberOperators.kt	pass		
+versionOverloads/memberSuspendAndReferences.kt	pass		
+versionOverloads/memberTrailingLambdas.kt	pass		
+versionOverloads/multiFileDefaults.kt	pass		
+versionOverloads/multiplatformExpectDefaults.kt	skip	LANGUAGE	
+versionOverloads/multipleContextParameters.kt	pass		
+versionOverloads/nameCollision.kt	pass		
+versionOverloads/namedArgumentGap.kt	pass		
+versionOverloads/objectMembers.kt	pass		
+versionOverloads/operatorGet.kt	pass		
+versionOverloads/operatorInvoke.kt	pass		
+versionOverloads/primaryConstructorDefaults.kt	pass		
+versionOverloads/privateDeclarations.kt	pass		
+versionOverloads/secondaryConstructor.kt	pass		
+versionOverloads/super.kt	pass		
+versionOverloads/suspend.kt	pass		
+versionOverloads/tailrec.kt	pass		
+versionOverloads/trailingLambda.kt	pass		
+versionOverloads/valueClassParameters.kt	pass		
+versionOverloads/valueClassSecondaryConstructor.kt	pass		
+versionOverloads/varAndProtected.kt	pass		
+versionOverloads/varargBeforeVersioned.kt	pass		
 volatile/atomicArrayIntrinsics.kt	skip	TARGET_BACKEND: NATIVE	
 volatile/intrinsicWithInlineFunction.kt	skip	TARGET_BACKEND: NATIVE	
 volatile/intrinsics.kt	skip	TARGET_BACKEND: NATIVE	
+volatile/intrinsicsOnCompanionBlocks.kt	skip	TARGET_BACKEND: NATIVE	
+volatile/intrinsicsOnCompanionExtensions.kt	skip	TARGET_BACKEND: NATIVE	
 volatile/intrinsicsOnGlobal.kt	skip	TARGET_BACKEND: NATIVE	
 volatile/messagePassing.kt	skip	TARGET_BACKEND: NATIVE	
 volatile/volatileBool.kt	skip	API_VERSION	
@@ -7239,8 +7495,6 @@ volatile/volatileLong.kt	skip	API_VERSION
 volatile/volatileShort.kt	skip	API_VERSION	
 volatile/volatileString.kt	skip	API_VERSION	
 wasm-annotations/branchHint.kt	skip	TARGET_BACKEND: WASM	
-wasm-ir-checks/wasmIrCheckForBranchHints.kt	skip	TARGET_BACKEND: WASM	
-wasm-ir-checks/wasmIrCheckForWhens.kt	skip	TARGET_BACKEND: WASM	
 wasm-new-exception-handling/breakAndOuterFinally.kt	skip	TARGET_BACKEND: WASM	
 wasm-new-exception-handling/catch1.kt	skip	TARGET_BACKEND: WASM	
 wasm-new-exception-handling/catch2.kt	skip	TARGET_BACKEND: WASM	
@@ -7375,6 +7629,12 @@ wasmStringSwitch/whenMemberFunctionCall.kt	pass
 wasmStringSwitch/whenOnVariable.kt	pass		
 wasmStringSwitch/whenPropertyAccess.kt	pass		
 wasmStringSwitch/whenWhenExpressionRHS.kt	pass		
+when/NoWhenBranchMatchedException.kt	skip	LANGUAGE	
+when/NoWhenBranchMatchedExceptionAfter.kt	exception	java.lang.NullPointerException	 at BoxKt.box
+when/NoWhenBranchMatchedExceptionAfterAnonymous.kt	skip	DONT_TARGET_EXACT_BACKEND: JVM_IR	
+when/NoWhenBranchMatchedExceptionAfterNullable.kt	exception	java.lang.NullPointerException	 at BoxKt.box
+when/NoWhenBranchMatchedExceptionAfterQualified.kt	exception	java.lang.NullPointerException	 at pkg1.BoxKt.box
+when/NoWhenBranchMatchedExceptionAfterQualifiedJs.kt	skip	TARGET_BACKEND: JS_IR	
 when/callProperty.kt	pass		
 when/edgeCases.kt	pass		
 when/emptyWhen.kt	pass		

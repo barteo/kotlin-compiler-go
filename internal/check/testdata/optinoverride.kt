@@ -1,4 +1,4 @@
-// The OPT_IN_OVERRIDE warnings kotlinc 2.4.21 reports of the overrides
+// The OPT_IN_OVERRIDE warnings kotlinc 2.5.0 reports of the overrides
 // below, as TestWarningsOptInOverride reads them: each line ends with a
 // comment naming the warnings it reports, if any.
 @RequiresOptIn(level = RequiresOptIn.Level.WARNING)

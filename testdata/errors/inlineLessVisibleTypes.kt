@@ -27,8 +27,9 @@ private class P {
     inline fun p2(): S? = mk()
 }
 
-// The default value of a noinline parameter isn't inlined.
+// The default value of a noinline parameter isn't inlined, but is
+// checked as of Kotlin 2.5.
 internal inline fun r5(
-    noinline a: (Any) -> Unit = { it is S },
+    noinline a: (Any) -> Unit = { it is S }, // ERROR 'private-in-file' type 'S' is accessed from 'internal' inline declaration
     b: (Any) -> Unit = { it is S }, // ERROR 'private-in-file' type 'S' is accessed from 'internal' inline declaration
 ) {}

@@ -1,4 +1,4 @@
-// The warnings kotlinc 2.4.21 reports of the extensions below, as
+// The warnings kotlinc 2.5.0 reports of the extensions below, as
 // TestWarningsShadow reads them: each line ends with a comment naming the
 // warnings it reports, if any.
 interface T1 { fun test1() {} }

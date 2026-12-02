@@ -1,4 +1,4 @@
-// The warnings kotlinc 2.4.21 reports of the checks after guarded when
+// The warnings kotlinc 2.5.0 reports of the checks after guarded when
 // branches below, as TestWarningsWhenGuards reads them: each line ends
 // with a comment naming the warnings it reports, if any. A branch that
 // isn't taken tells later ones that its condition failed or its guard

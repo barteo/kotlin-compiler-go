@@ -1,7 +1,7 @@
 // Command conformance runs the Kotlin compiler's own tests against kc,
 // and ranks the ways kc fails them.
 //
-//	go run ./bench/conformance -mode box -kotlin dir -tag v2.4.21 -kc bin/kc \
+//	go run ./bench/conformance -mode box -kotlin dir -tag v2.5.0-RC2 -kc bin/kc \
 //	    -stdlib kotlin-stdlib.jar -test kotlin-test.jar -reflect kotlin-reflect.jar \
 //	    -o bench/results/box.md -tsv bench/results/box.tsv
 //

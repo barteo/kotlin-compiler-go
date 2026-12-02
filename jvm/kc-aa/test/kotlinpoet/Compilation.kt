@@ -3,7 +3,7 @@
 // on the sources with the kc backend (-Dksp.backend) and nothing else.
 // kctfork itself can't run here: it brings kotlin-compiler-embeddable,
 // whose org.jetbrains.kotlin classes clash with the unshaded
-// kotlin-compiler 2.4.21 the fork runs on.
+// kotlin-compiler 2.5.0-RC2 the fork runs on.
 //
 // The generated code isn't compiled, so compile()'s exit code is KSP's.
 // The class path the sources see is -Dkotlinpoet.classpath.
@@ -71,8 +71,8 @@ class KotlinCompilation {
             kotlinOutputDir = File(out, "sources/kotlin")
             javaOutputDir = File(out, "sources/java")
             resourceOutputDir = File(out, "sources/resources")
-            languageVersion = "2.4"
-            apiVersion = "2.4"
+            languageVersion = "2.5"
+            apiVersion = "2.5"
             jvmTarget = "17"
             jvmDefaultMode = "enable"
             incremental = ksp.incremental

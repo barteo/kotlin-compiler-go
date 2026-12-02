@@ -18,9 +18,10 @@ import (
 // the leftmost name, among the class and its outer classes through
 // inner classes, whose own arguments don't fit its own type parameters
 // (FirTypeResolverImpl.matchQualifierPartsAndClassesForLhs), or of a
-// local class with the ..._IN_LOCAL_CLASS_IN_LHS_WARNING variant. Until
-// language version 2.5 makes it an error, kc accepts these types as
-// innerType and flatInnerType resolve them and warns as kotlinc does.
+// local class with the ..._IN_LOCAL_CLASS_IN_LHS_WARNING variant.
+// Language version 2.5 makes it an error, WRONG_NUMBER_OF_TYPE_ARGUMENTS
+// of that same name (ProperSupportOfInnerClassesInCallableReferenceLHS),
+// which kc reports of the types innerType and flatInnerType resolve.
 
 // lhsPart is a name of a callable reference's left side: its position,
 // how many type arguments it has and where they are.
@@ -73,9 +74,9 @@ func ownTypeParams(k *types.ClassSym) int {
 	return len(own)
 }
 
-// lhsArgsWarning warns of the misplaced type arguments of ref, the type
+// lhsArgsWarning reports the misplaced type arguments of ref, the type
 // of class cls on a callable reference's left side that kc resolved as
-// t, as kotlinc does.
+// t, as kotlinc 2.5 does.
 func (c *Checker) lhsArgsWarning(cls *types.ClassSym, ref *syntax.TypeRef, t types.Type) {
 	parts := lhsParts(ref)
 	if parts == nil {
@@ -91,13 +92,21 @@ func (c *Checker) lhsArgsWarning(cls *types.ClassSym, ref *syntax.TypeRef, t typ
 		total += p.args
 	}
 	if total != declared {
-		return // kotlinc's error, not its warning
+		return // kotlinc's other error
 	}
+	c.lhsSegmentError(cls, parts)
+}
+
+// lhsSegmentError reports the leftmost of the names of a callable
+// reference's left side, parts, of class cls and its outer classes
+// through inner classes, whose type arguments don't fit its own type
+// parameters, and reports whether there was one.
+func (c *Checker) lhsSegmentError(cls *types.ClassSym, parts []lhsPart) bool {
 	bad, badK := -1, (*types.ClassSym)(nil)
-	k = cls
+	k := cls
 	for i := len(parts) - 1; i >= 0; i-- {
 		if parts[i].name != simpleName(k) {
-			return
+			return false
 		}
 		if parts[i].args != ownTypeParams(k) {
 			bad, badK = i, k
@@ -108,22 +117,14 @@ func (c *Checker) lhsArgsWarning(cls *types.ClassSym, ref *syntax.TypeRef, t typ
 		k = k.Outer
 	}
 	if bad < 0 {
-		return
+		return false
 	}
 	p := parts[bad].p
 	if parts[bad].args > 0 && parts[bad].argsP.Line > 0 {
 		p = parts[bad].argsP
 	}
-	expected := countArgs(ownTypeParams(badK))
-	if localChain(cls) {
-		c.warnf(p, "WRONG_NUMBER_OF_TYPE_ARGUMENTS_IN_LOCAL_CLASS_IN_LHS_WARNING",
-			"%s expected for '%s'. Try to use a lambda expression instead. This will become an error in language version 2.5. See https://youtrack.jetbrains.com/issue/KTLC-388.",
-			expected, classSymText(badK))
-		return
-	}
-	c.warnf(p, "WRONG_NUMBER_OF_TYPE_ARGUMENTS_WARNING",
-		"%s expected for '%s'. Use the full type '%s' instead. This will become an error in language version 2.5. See https://youtrack.jetbrains.com/issue/KTLC-388.",
-		expected, classSymText(badK), innerTypeText(t))
+	c.errorf(p, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for '%s'.", countArgs(ownTypeParams(badK)), classSymText(badK))
+	return true
 }
 
 // localChain reports whether class k is local or an inner class of a

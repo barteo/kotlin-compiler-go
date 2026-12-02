@@ -41,7 +41,8 @@ func TestExplicitAPI(t *testing.T) {
 			"5:NO_EXPLICIT_VISIBILITY_IN_API_MODE_WARNING",
 			"6:NO_EXPLICIT_RETURN_TYPE_IN_API_MODE_WARNING",
 			"7:NO_EXPLICIT_RETURN_TYPE_IN_API_MODE_WARNING", "7:NO_EXPLICIT_VISIBILITY_IN_API_MODE_WARNING"}},
-		{"return types", Options{Warnings: true, ExplicitReturnTypes: APIStrict}, []string{"4:error", "6:error", "7:error"}},
+		// As of Kotlin 2.5, e of the internal class E too.
+		{"return types", Options{Warnings: true, ExplicitReturnTypes: APIStrict}, []string{"13:error", "4:error", "6:error", "7:error"}},
 	} {
 		got := checkWarningsWith(t, explicitAPISrc, tc.opts)
 		if !slices.Equal(got, tc.want) {

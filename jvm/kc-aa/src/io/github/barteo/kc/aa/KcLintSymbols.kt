@@ -196,7 +196,6 @@ internal class KcLintClassSymbol(private val session: KcLint, private val c: KtC
         }
     override val modality: KaSymbolModality get() = lintClassModality(c)
     override val visibility: KaSymbolVisibility get() = lintVisibility(c)
-    override val compilerVisibility: Visibility get() = lintCompilerVisibility(visibility)
     override val location: KaSymbolLocation get() = lintLocation(c)
     override val superTypes: List<KaType>
         get() = c.superTypeListEntries.mapNotNull { lintTypeOfRef(session, it.typeReference) }.ifEmpty {
@@ -257,7 +256,6 @@ internal class KcLintFunctionSymbol(private val session: KcLint, private val f: 
     override val hasStableParameterNames: Boolean get() = true
     override val modality: KaSymbolModality get() = lintMemberModality(f)
     override val visibility: KaSymbolVisibility get() = lintMemberVisibility(session, f)
-    override val compilerVisibility: Visibility get() = lintCompilerVisibility(visibility)
     override val location: KaSymbolLocation get() = lintLocation(f)
     override val contextParameters: List<KaContextParameterSymbol> get() = emptyList()
     override val contextReceivers: List<KaContextReceiver> get() = emptyList()
@@ -289,8 +287,6 @@ internal class KcLintAnonymousFunctionSymbol(private val session: KcLint, privat
         get() = f.receiverTypeReference?.let { r -> KcLintReceiverParameterSymbol(this, lintTypeOfRef(session, r) ?: KcErrorType(session.round, r.text), r) }
             ?: (lambdaType as? KcFunctionType)?.receiverType?.takeIf { f is KtFunctionLiteral }?.let { KcLintReceiverParameterSymbol(this, it, f) }
     override val isExtension: Boolean get() = receiverParameter != null
-    override val visibility: KaSymbolVisibility get() = KaSymbolVisibility.LOCAL
-    override val compilerVisibility: Visibility get() = Visibilities.Local
     override val contextParameters: List<KaContextParameterSymbol> get() = emptyList()
     override val contextReceivers: List<KaContextReceiver> get() = emptyList()
     override val annotations: KaAnnotationList get() = session.noAnnotations
@@ -341,10 +337,10 @@ internal class KcLintPropertySymbol(private val session: KcLint, private val p: 
     override val isActual: Boolean get() = p.has(KtTokens.ACTUAL_KEYWORD)
     override val isStatic: Boolean get() = false
     override val isFromPrimaryConstructor: Boolean get() = false
+    override val primaryConstructorParameter: KaValueParameterSymbol? get() = null
     override val initializer: org.jetbrains.kotlin.analysis.api.KaInitializerValue? get() = null
     override val modality: KaSymbolModality get() = lintMemberModality(p)
     override val visibility: KaSymbolVisibility get() = lintMemberVisibility(session, p)
-    override val compilerVisibility: Visibility get() = lintCompilerVisibility(visibility)
     override val location: KaSymbolLocation get() = lintLocation(p)
     override val contextParameters: List<KaContextParameterSymbol> get() = emptyList()
     override val contextReceivers: List<KaContextReceiver> get() = emptyList()
@@ -368,7 +364,6 @@ internal class KcLintGetterSymbol(private val session: KcLint, private val prope
     override val isOverride: Boolean get() = property.isOverride
     override val modality: KaSymbolModality get() = property.modality
     override val visibility: KaSymbolVisibility get() = property.visibility
-    override val compilerVisibility: Visibility get() = Visibilities.Public
     override val receiverParameter: KaReceiverParameterSymbol? get() = property.receiverParameter
     override val annotations: KaAnnotationList get() = KcLintAnnotations.of(session, a)
     override fun createPointer(): KaSymbolPointer<KaPropertyGetterSymbol> = KcLintPointer(this)
@@ -391,7 +386,6 @@ internal class KcLintSetterSymbol(private val session: KcLint, private val prope
     override val modality: KaSymbolModality get() = property.modality
     override val visibility: KaSymbolVisibility
         get() = a?.let { if (it.hasModifier(KtTokens.PRIVATE_KEYWORD)) KaSymbolVisibility.PRIVATE else null } ?: property.visibility
-    override val compilerVisibility: Visibility get() = lintCompilerVisibility(visibility)
     override val parameter: KaValueParameterSymbol
         get() = a?.parameter?.let { session.declarationSymbol(it) as? KaValueParameterSymbol }
             ?: KcLintLibraryValueParameterSymbol(session, Name.identifier("value"), property.returnType, false, false, false)
@@ -421,10 +415,8 @@ internal class KcLintValueParameterSymbol(private val session: KcLint, private v
     override val isCrossinline: Boolean get() = p.has(KtTokens.CROSSINLINE_KEYWORD)
     override val isNoinline: Boolean get() = p.has(KtTokens.NOINLINE_KEYWORD)
     override val isImplicitLambdaParameter: Boolean get() = false
-    override val visibility: KaSymbolVisibility get() = KaSymbolVisibility.LOCAL
-    override val compilerVisibility: Visibility get() = Visibilities.Local
-    override val generatedPrimaryConstructorProperty: KaKotlinPropertySymbol?
-        get() = if (p.hasValOrVar()) KcMissing.miss("KaValueParameterSymbol.generatedPrimaryConstructorProperty", null) else null
+    override val primaryConstructorProperty: KaKotlinPropertySymbol?
+        get() = if (p.hasValOrVar()) KcMissing.miss("KaValueParameterSymbol.primaryConstructorProperty", null) else null
     override val annotations: KaAnnotationList get() = KcLintAnnotations.of(session, p)
     override fun createPointer(): KaSymbolPointer<KaValueParameterSymbol> = KcLintPointer(this)
     override fun toString() = "param ${p.name}"
@@ -443,8 +435,6 @@ internal class KcLintImplicitParameterSymbol(private val session: KcLint, @Suppr
     override val isCrossinline get() = false
     override val isNoinline get() = false
     override val isImplicitLambdaParameter get() = true
-    override val visibility get() = KaSymbolVisibility.LOCAL
-    override val compilerVisibility: Visibility get() = Visibilities.Local
     override val annotations: KaAnnotationList get() = session.noAnnotations
     override fun createPointer(): KaSymbolPointer<KaValueParameterSymbol> = KcLintPointer(this)
     override fun equals(other: Any?) = other is KcLintImplicitParameterSymbol && other.sym.id == sym.id
@@ -476,7 +466,6 @@ internal class KcLintConstructorSymbol(private val session: KcLint, private val 
     override val isActual get() = c.hasModifier(KtTokens.ACTUAL_KEYWORD)
     override val isExternal get() = false
     override val visibility: KaSymbolVisibility get() = lintVisibility(c)
-    override val compilerVisibility: Visibility get() = lintCompilerVisibility(visibility)
     override val annotations: KaAnnotationList get() = KcLintAnnotations.of(session, c)
     override fun createPointer(): KaSymbolPointer<KaConstructorSymbol> = KcLintPointer(this)
 }
@@ -505,7 +494,6 @@ internal class KcLintTypeAliasSymbol(private val session: KcLint, private val a:
     override val isExpect get() = false
     override val isActual get() = a.hasModifier(KtTokens.ACTUAL_KEYWORD)
     override val visibility: KaSymbolVisibility get() = lintVisibility(a)
-    override val compilerVisibility: Visibility get() = lintCompilerVisibility(visibility)
     override val location: KaSymbolLocation get() = lintLocation(a)
     override val annotations: KaAnnotationList get() = KcLintAnnotations.of(session, a)
     override fun createPointer(): KaSymbolPointer<KaTypeAliasSymbol> = KcLintPointer(this)
@@ -515,8 +503,6 @@ internal class KcLintReceiverParameterSymbol(override val owningCallableSymbol: 
     StubKaReceiverParameterSymbol() {
     override val token get() = owningCallableSymbol.token
     override val origin get() = owningCallableSymbol.origin
-    override val visibility get() = KaSymbolVisibility.PUBLIC
-    override val compilerVisibility: Visibility get() = Visibilities.Public
     override val annotations: KaAnnotationList get() = KcAnnotationList(emptyList(), token)
     override fun createPointer(): KaSymbolPointer<KaReceiverParameterSymbol> = KcLintPointer(this)
 }
@@ -545,8 +531,6 @@ internal class KcLintLibraryValueParameterSymbol(
     override val hasDefaultValue get() = KcMissing.miss("library KaValueParameterSymbol.hasDefaultValue", false)
     override val hasDeclaredDefaultValue get() = hasDefaultValue
     override val isImplicitLambdaParameter get() = false
-    override val visibility get() = KaSymbolVisibility.LOCAL
-    override val compilerVisibility: Visibility get() = Visibilities.Local
     override val annotations: KaAnnotationList get() = session.noAnnotations
     override fun createPointer(): KaSymbolPointer<KaValueParameterSymbol> = KcLintPointer(this)
     override fun toString() = "param $name"
@@ -621,7 +605,6 @@ internal class KcLintLibraryFunctionSymbol(private val session: KcLint, private 
     override val hasStableParameterNames: Boolean get() = call?.stableNames ?: true
     override val modality get() = KaSymbolModality.FINAL
     override val visibility get() = KaSymbolVisibility.PUBLIC
-    override val compilerVisibility: Visibility get() = Visibilities.Public
     override val location get() = if (call?.ownerClassId.isNullOrEmpty()) KaSymbolLocation.TOP_LEVEL else KaSymbolLocation.CLASS
     override val contextParameters: List<KaContextParameterSymbol> get() = emptyList()
     override val contextReceivers: List<KaContextReceiver> get() = emptyList()
@@ -650,7 +633,6 @@ internal class KcLintLibraryConstructorSymbol(private val session: KcLint, priva
     override val isActual get() = false
     override val isExternal get() = false
     override val visibility get() = KaSymbolVisibility.PUBLIC
-    override val compilerVisibility: Visibility get() = Visibilities.Public
     override val annotations: KaAnnotationList get() = KcLintAnnotations.ofNames(session, call.annotations)
     override fun createPointer(): KaSymbolPointer<KaConstructorSymbol> = KcLintPointer(this)
 }
@@ -697,10 +679,10 @@ internal class KcLintLibraryPropertySymbol(
     override val isActual get() = false
     override val isStatic get() = false
     override val isFromPrimaryConstructor get() = false
+    override val primaryConstructorParameter: KaValueParameterSymbol? get() = null
     override val initializer: org.jetbrains.kotlin.analysis.api.KaInitializerValue? get() = null
     override val modality get() = KaSymbolModality.FINAL
     override val visibility get() = KaSymbolVisibility.PUBLIC
-    override val compilerVisibility: Visibility get() = Visibilities.Public
     override val location get() = if (callableId?.classId == null) KaSymbolLocation.TOP_LEVEL else KaSymbolLocation.CLASS
     override val contextParameters: List<KaContextParameterSymbol> get() = emptyList()
     override val contextReceivers: List<KaContextReceiver> get() = emptyList()
@@ -751,7 +733,6 @@ internal class KcLintSyntheticJavaPropertySymbol(
     override val typeParameters: List<KaTypeParameterSymbol> get() = emptyList()
     override val modality get() = KaSymbolModality.OPEN
     override val visibility get() = KaSymbolVisibility.PUBLIC
-    override val compilerVisibility: Visibility get() = Visibilities.Public
     override val annotations: KaAnnotationList get() = KcLintAnnotations.ofNames(session, getterCall.annotations)
     override fun createPointer(): KaSymbolPointer<KaSyntheticJavaPropertySymbol> = KcLintPointer(this)
     override fun toString() = "val $callableId"
@@ -770,7 +751,6 @@ internal class KcLintLibraryGetterSymbol(
     override val receiverParameter: KaReceiverParameterSymbol? get() = property.receiverParameter
     override val modality get() = property.modality
     override val visibility get() = property.visibility
-    override val compilerVisibility: Visibility get() = Visibilities.Public
     override val annotations: KaAnnotationList get() = session.noAnnotations
     override fun createPointer(): KaSymbolPointer<KaPropertyGetterSymbol> = KcLintPointer(this)
 }
@@ -793,7 +773,6 @@ internal class KcLintLibrarySetterSymbol(
     }
     override val modality get() = property.modality
     override val visibility get() = property.visibility
-    override val compilerVisibility: Visibility get() = Visibilities.Public
     override val annotations: KaAnnotationList get() = session.noAnnotations
     override fun createPointer(): KaSymbolPointer<KaPropertySetterSymbol> = KcLintPointer(this)
 }

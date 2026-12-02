@@ -3494,7 +3494,11 @@ func (r *stubRun) build(saved map[*types.TypeParamSym]*stubRun) (*system, [][2]t
 		}
 		for _, l := range tv.lower {
 			if w := trial.unfixedVar(l); w != nil && w != tv && !l.N {
-				trial.addUpper(w, t)
+				if trial.apply(l).D {
+					trial.addUpper(w, t.Nullable()) // V & Any <: tv, of V <: tv?
+				} else {
+					trial.addUpper(w, t)
+				}
 			}
 		}
 		for _, u := range tv.upper {

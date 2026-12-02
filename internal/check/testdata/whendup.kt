@@ -1,4 +1,4 @@
-// The warnings kotlinc 2.4.21 reports of the whens below, as
+// The warnings kotlinc 2.5.0 reports of the whens below, as
 // TestWarningsDuplicateConditions reads them: each line ends with a
 // comment naming the warnings it reports, if any.
 enum class Color { RED, GREEN }

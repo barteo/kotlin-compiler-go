@@ -1,4 +1,4 @@
-// The warnings kotlinc 2.4.21 reports with -Wextra of the modality
+// The warnings kotlinc 2.5.0 reports with -Wextra of the modality
 // modifiers below, as TestWarningsModality reads them: each line ends with
 // a comment naming the warnings it reports, if any.
 interface I {

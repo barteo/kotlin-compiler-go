@@ -1,6 +1,6 @@
 // The warnings below, as TestWarningsNullCast reads them: each line ends
 // with a comment naming the warnings it reports, if any. They follow
-// kotlinc 2.4.21's diagnostics tests elvisNotProcessed.kt,
+// kotlinc 2.5.0's diagnostics tests elvisNotProcessed.kt,
 // lambdasInExclExclAndElvis.kt, constants.kt, deadCallInReceiver.kt,
 // SenselessNullInWhen.kt, whenOnNothing.kt, earlyJumps.kt and
 // explicitFieldWithFunctionType.kt.

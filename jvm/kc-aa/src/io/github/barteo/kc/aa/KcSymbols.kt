@@ -247,7 +247,6 @@ internal class KcClassSymbol(val info: KcInfo) : StubKaNamedClassSymbol() {
     override val name get() = info.name
     override val classId: ClassId? = info.decl.classId.takeIf { it.isNotEmpty() }?.let(ClassId::fromString)
     override val visibility get() = info.visibility
-    override val compilerVisibility get() = info.compilerVisibility
     override val location get() = info.location
     override val modality get() = info.modality
     override val superTypes: List<KaType> by lazy(LazyThreadSafetyMode.PUBLICATION) {
@@ -298,7 +297,6 @@ internal class KcFunctionSymbol(val info: KcInfo) : StubKaNamedFunctionSymbol() 
     override val name get() = info.name
     override val callableId get() = info.callableId(name)
     override val visibility get() = info.visibility
-    override val compilerVisibility get() = info.compilerVisibility
     override val location get() = info.location
     override val modality get() = info.modality
     private val declaredType: KaType by lazy(LazyThreadSafetyMode.PUBLICATION) { info.type(info.decl.type) { info.unit } }
@@ -335,7 +333,6 @@ internal class KcConstructorSymbol(val info: KcInfo) : StubKaConstructorSymbol()
     override val origin get() = info.origin
     override val annotations get() = info.annotations
     override val visibility get() = info.visibility
-    override val compilerVisibility get() = info.compilerVisibility
     override val returnType: KaType
         get() = (info.parent as? KcClassSymbol)?.selfType ?: errorType(info.round, null)
     override val containingClassId get() = (info.parent as? KcClassSymbol)?.classId
@@ -384,8 +381,6 @@ internal class KcValueParameterSymbol(val info: KcInfo, val default: KaAnnotatio
     override val origin get() = info.origin
     override val annotations get() = info.annotations
     override val name get() = info.name
-    override val visibility get() = KaSymbolVisibility.LOCAL
-    override val compilerVisibility get() = Visibilities.Local
     private val declaredType: KaType by lazy(LazyThreadSafetyMode.PUBLICATION) { info.type(info.decl.type) }
     override val returnType: KaType get() = enhanced() ?: declaredType
     override val isVararg get() = info.decl.has(KcDecl.VARARG)
@@ -395,7 +390,7 @@ internal class KcValueParameterSymbol(val info: KcInfo, val default: KaAnnotatio
     override val hasDefaultValue get() = hasDeclaredDefaultValue
     override val isImplicitLambdaParameter get() = false
     /** The property a primary constructor's `val`/`var` parameter declares: the class's property with the same PSI. */
-    override val generatedPrimaryConstructorProperty: KaKotlinPropertySymbol? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+    override val primaryConstructorProperty: KaKotlinPropertySymbol? by lazy(LazyThreadSafetyMode.PUBLICATION) {
         val p = info.psi as? KtParameter
         if (p == null || !p.hasValOrVar()) return@lazy null
         val c = (info.parent as? KcConstructorSymbol)?.info?.parent as? KcClassSymbol ?: return@lazy null
@@ -440,11 +435,16 @@ internal class KcPropertySymbol(val info: KcInfo) : StubKaKotlinPropertySymbol()
     override val name get() = info.name
     override val callableId get() = info.callableId(name)
     override val visibility get() = info.visibility
-    override val compilerVisibility get() = info.compilerVisibility
     override val location get() = info.location
     override val modality get() = info.modality
     override val isVal get() = !info.decl.has(KcDecl.MUTABLE)
     override val isFromPrimaryConstructor get() = info.psi is KtParameter
+    /** The primary constructor's parameter that declares the property: the one with the same PSI. */
+    override val primaryConstructorParameter: KaValueParameterSymbol? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val p = info.psi as? KtParameter ?: return@lazy null
+        (info.parent as? KcClassSymbol)?.members.orEmpty().filterIsInstance<KcConstructorSymbol>()
+            .firstNotNullOfOrNull { c -> c.valueParameters.firstOrNull { it.psi === p } }
+    }
     override val isConst get() = info.decl.has(KcDecl.CONST)
     override val isLateInit get() = info.decl.has(KcDecl.LATEINIT)
     /** Written, or for a library property, which metadata doesn't mark, whether it overrides one, as in FIR. */
@@ -501,7 +501,6 @@ internal class KcJavaAnnotationPropertySymbol(val info: KcInfo) : StubKaSyntheti
     override val name get() = info.name
     override val callableId get() = info.callableId(name)
     override val visibility get() = info.visibility
-    override val compilerVisibility get() = info.compilerVisibility
     override val modality get() = info.modality
     override val isVal get() = true
     override val isOverride get() = false
@@ -533,7 +532,6 @@ internal class KcGetterSymbol(val info: KcInfo, val property: KaPropertySymbol) 
     override val annotations get() = info.annotations
     override val callableId: CallableId? get() = null
     override val visibility get() = property.visibility
-    override val compilerVisibility get() = compilerVisibilityOf(property.visibility)
     override val modality get() = property.modality
     override val returnType get() = property.returnType
     override val isDefault get() = info.psi == null
@@ -553,7 +551,6 @@ internal class KcSetterSymbol(val info: KcInfo, val property: KcPropertySymbol) 
     override val annotations get() = info.annotations
     override val callableId: CallableId? get() = null
     override val visibility get() = property.visibility
-    override val compilerVisibility get() = property.compilerVisibility
     override val modality get() = property.modality
     override val returnType get() = info.unit
     override val isDefault get() = info.psi == null
@@ -584,17 +581,17 @@ internal class KcEnumEntrySymbol(val info: KcInfo) : StubKaEnumEntrySymbol() {
 
     /** The entry's initializer, or null if it has none. */
     var initializerSymbol: KcEnumEntryInitializerSymbol? = null
-    override val enumEntryInitializer: KaEnumEntryInitializerSymbol? get() = initializerSymbol
+    override val initializer: org.jetbrains.kotlin.analysis.api.symbols.KaAnonymousObjectSymbol? get() = initializerSymbol
 }
 
 /**
  * The initializer of enum entry [entry]: the anonymous object that
  * initializes it, a subclass of the enum, whose members are the
- * declarations of the entry's body and its constructor. FIR's is the same
- * symbol, both a KaAnonymousObjectSymbol and a KaEnumEntryInitializerSymbol.
+ * declarations of the entry's body and its constructor. As FIR's, it is a
+ * KaAnonymousObjectSymbol.
  */
 internal class KcEnumEntryInitializerSymbol(val entry: KcEnumEntrySymbol) :
-    StubKaAnonymousObjectSymbol(), KaEnumEntryInitializerSymbol {
+    StubKaAnonymousObjectSymbol() {
     override val token get() = entry.token
     override val psi: PsiElement? get() = entry.psi
     override val origin get() = entry.origin
@@ -617,7 +614,6 @@ internal class KcTypeAliasSymbol(val info: KcInfo) : StubKaTypeAliasSymbol() {
     override val name get() = info.name
     override val classId: ClassId? = info.decl.classId.takeIf { it.isNotEmpty() }?.let(ClassId::fromString)
     override val visibility get() = info.visibility
-    override val compilerVisibility get() = info.compilerVisibility
     override val location get() = info.location
     override val expandedType: KaType by lazy(LazyThreadSafetyMode.PUBLICATION) { info.type(info.decl.type) }
     override val isExpect get() = info.decl.has(KcDecl.EXPECT)
@@ -637,7 +633,6 @@ internal class KcJavaFieldSymbol(val info: KcInfo) : StubKaJavaFieldSymbol() {
     override val name get() = info.name
     override val callableId get() = info.callableId(name)
     override val visibility get() = info.visibility
-    override val compilerVisibility get() = info.compilerVisibility
     override val returnType: KaType by lazy(LazyThreadSafetyMode.PUBLICATION) { info.type(info.decl.type) }
     override val isVal get() = !info.decl.has(KcDecl.MUTABLE)
     override val isStatic get() = info.decl.has(KcDecl.STATIC)

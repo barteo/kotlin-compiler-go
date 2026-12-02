@@ -1,4 +1,4 @@
-// More errors kc reports as kotlinc 2.4.21 does, each line as kotlinc
+// More errors kc reports as kotlinc 2.5.0 does, each line as kotlinc
 // reports it.
 package names2
 

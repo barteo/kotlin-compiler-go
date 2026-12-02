@@ -603,8 +603,9 @@ func (c *Checker) expansionBounds(a *types.AliasSym, args []types.Arg, known []b
 // reports an error at(i) for argument i out of them; erase, if set, is
 // applied to the bounds, and alias, if set, is the typealias whose
 // expansion t is part of. If warn reports so for argument i, it is
-// kotlinc's UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_DEPRECATION_WARNING
-// of the constructor call ctorAliasCall instead.
+// kotlinc's UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION of the
+// constructor call ctorAliasCall instead (a deprecation warning before
+// Kotlin 2.5, ForbidUpperBoundsViolationOnTypeOperatorAndParameterBounds).
 func (c *Checker) argBounds(t types.Type, at func(int) syntax.Pos, skip func(types.Type) bool, erase types.Subst, alias *types.AliasSym, warn func(int) bool) {
 	ps := t.C.TypeParams
 	if t.K != types.Class || t.A == nil || len(ps) != len(t.A.List) {
@@ -621,7 +622,7 @@ func (c *Checker) argBounds(t types.Type, at func(int) syntax.Pos, skip func(typ
 			}
 			if !c.subtype(a.T, b) {
 				if warn != nil && warn(i) {
-					c.warnf(at(i), "UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_DEPRECATION_WARNING", "type argument is not within its bounds: type parameter '%s' must be subtype of '%s', but actual: '%s'. This will become an error in future releases", ps[i].Name, b, a.T)
+					c.errorf(at(i), "UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION", "type argument is not within its bounds in the expansion of a typealias: type parameter '%s' must be subtype of '%s', but actual: '%s'", ps[i].Name, b, a.T)
 					if c.aliasDeprecated == nil {
 						c.aliasDeprecated = map[*syntax.Call]bool{}
 					}
@@ -679,11 +680,12 @@ func (c *Checker) nothingAlias(ref *syntax.TypeRef) bool {
 	return a.Type.K == types.Nothing && !a.Type.N
 }
 
-// inferredAliasBounds warns of constructor call x through a typealias
+// inferredAliasBounds reports constructor call x through a typealias
 // whose type arguments it infers, Test(1, 2) of typealias Test<A, B> =
 // Hr<A, B, Foo<A>, Bar<B>>, if a class in its type's type arguments,
 // Bar<Int> for class Bar<B : CharSequence>, has an argument out of its
-// bounds: K2's UPPER_BOUND_VIOLATED_DEPRECATION_WARNING. The type's own
+// bounds: K2's UPPER_BOUND_VIOLATED, a deprecation warning before Kotlin
+// 2.5 (DontIgnoreUpperBoundViolatedOnImplicitArguments). The type's own
 // arguments are the call's, which inference keeps within its class's
 // bounds.
 func (c *Checker) inferredAliasBounds(x *syntax.Call) {
@@ -706,7 +708,7 @@ func (c *Checker) inferredAliasBounds(x *syntax.Call) {
 			}
 			for _, b := range t.C.TypeParams[i].Bounds {
 				if b = s.Apply(b); b.K != types.Invalid && !b.HasVars() && !c.subtype(a.T, b) {
-					c.boundDeprecationWarning(calleePos(x), t.C.TypeParams[i].Name, b, a.T)
+					c.errorf(calleePos(x), "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: type parameter '%s' must be subtype of '%s', but actual: '%s'", t.C.TypeParams[i].Name, b, a.T)
 					return true
 				}
 			}

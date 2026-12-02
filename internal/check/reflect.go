@@ -126,14 +126,15 @@ func (c *Checker) classLitType(ref *syntax.TypeRef, callable bool) types.Type {
 		return types.ParamErrorType(tp) // KClass<T> is then K2's KClass<ERROR>
 	}
 	if o := ref.Outer; o != nil && o.Outer == nil && c.packageQualifierArgs(ref) {
-		// org.example<Int>.foo.A::class: kotlinc warns of the type
-		// arguments of a package that another package follows, and goes
-		// on without them.
-		c.warnf(o.ArgsP, "TYPE_ARGUMENTS_NOT_ALLOWED_IN_PACKAGE_QUALIFIER_WARNING",
-			"type arguments are not allowed in a package qualifier. This will become an error in language version 2.5.")
-		r := *ref
-		r.Outer = nil
-		return c.classLitType(&r, callable)
+		// org.example<Int>.foo.A::class: kotlinc 2.5 doesn't resolve a
+		// package with type arguments
+		// (ForbidAnnotationsTypeArgumentsAndParenthesesForPackageQualifier).
+		p := o.P
+		if len(o.Parts) > 0 {
+			p = o.Parts[len(o.Parts)-1]
+		}
+		c.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference '%s'", o.Name[strings.LastIndex(o.Name, ".")+1:])
+		return types.InvalidType
 	}
 	written := ref.Args != nil || ref.Outer != nil
 	args := ref.Args   // as written, before stars are added
@@ -196,9 +197,8 @@ func (c *Checker) classLitType(ref *syntax.TypeRef, callable bool) types.Type {
 
 // packageQualifierArgs reports whether the type arguments of ref's outer
 // segment, of a class literal's or a callable reference's left side, are
-// on a package that another package follows: org.example<Int> of
-// org.example<Int>.foo.A, where neither org.example nor org.example.foo
-// is a class and the class is org.example.foo.A.
+// on a package: org.example<Int> of org.example<Int>.foo.A, where
+// org.example isn't a class and the class is org.example.foo.A.
 func (c *Checker) packageQualifierArgs(ref *syntax.TypeRef) bool {
 	o := ref.Outer
 	if o.ArgsP.Line == 0 || !strings.HasPrefix(ref.Name, o.Name+".") || c.lookupClass(o.Name) != nil || c.lookupAlias(o.Name) != nil {
@@ -206,11 +206,6 @@ func (c *Checker) packageQualifierArgs(ref *syntax.TypeRef) bool {
 	}
 	if !strings.Contains(o.Name, ".") && c.lookupTypeParam(o.Name) != nil {
 		return false
-	}
-	rest := ref.Name[len(o.Name)+1:]
-	next, _, more := strings.Cut(rest, ".")
-	if !more || c.lookupClass(o.Name+"."+next) != nil {
-		return false // a class follows it: kotlinc's error
 	}
 	return c.lookupClass(ref.Name) != nil
 }

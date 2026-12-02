@@ -888,6 +888,7 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
 
 internal class KcScopeContext(override val scopes: List<KaScopeWithKind>, override val token: KaLifetimeToken) : KaScopeContext {
     override val implicitValues: List<KaScopeImplicitValue> get() = emptyList()
+    override val possibleSmartCasts: List<org.jetbrains.kotlin.analysis.api.components.KaSmartCastPossibility> get() = emptyList()
 }
 
 internal class KcScopeWithKind(override val scope: KaScope, override val kind: KaScopeKind) : KaScopeWithKind {
@@ -914,4 +915,5 @@ internal class KcLintDiagnostic(
 ) : org.jetbrains.kotlin.analysis.api.diagnostics.KaDiagnosticWithPsi<PsiElement> {
     override val textRanges: Collection<com.intellij.openapi.util.TextRange> get() = listOf(psi.textRange)
     override val diagnosticClass get() = KcLintDiagnostic::class
+    override val isSuppressed: Boolean get() = false
 }

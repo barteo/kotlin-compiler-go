@@ -13,17 +13,18 @@ type exprRet struct {
 }
 
 // exprBodyReturn checks return x of a function whose expression body's
-// type is its return type, if it is in an inline lambda of the body: as
-// in Kotlin 2.4, where it is a warning, it returns a value of the type
-// the body infers, which it doesn't take part in: test2() = run { ...
-// return { "1" }; { "2" } } returns a () -> String. kotlinc warns of it
-// (RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_WARNING). One in the body
-// itself is an error.
+// type is its return type, if it is in an inline lambda of the body. It
+// is an error as of Kotlin 2.5, as one in the body itself
+// (RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE; 2.4 warned,
+// RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_WARNING), but kotlinc still
+// takes it to return a value of the type the body infers, which it
+// doesn't take part in: test2() = run { ... return { "1" }; { "2" } }
+// returns a () -> String.
 func (c *Checker) exprBodyReturn(x *syntax.Jump) bool {
 	if c.exprRets == nil || len(c.lambdas) <= c.base {
 		return false
 	}
-	c.warnf(x.P, "RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_WARNING", "return in function with expression body and without explicit return type; use block body '{...}' or add an explicit return type")
+	c.errorf(x.P, "RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE", "'return' needs an explicit return type on '%s'", c.fn.Name)
 	t := types.UnitType
 	if x.X != nil {
 		t = c.value(x.X, noWant)

@@ -1,4 +1,4 @@
-// The warnings kotlinc 2.4.21 reports of the @JvmOverloads and @param: annotations below, as
+// The warnings kotlinc 2.5.0 reports of the @JvmOverloads and @param: annotations below, as
 // TestWarningsUselessOverloads reads them: each line ends with a comment naming
 // the warnings it reports, if any.
 @Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.PROPERTY)

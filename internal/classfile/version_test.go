@@ -42,8 +42,8 @@ func TestSetMajor(t *testing.T) {
 }
 
 func TestLaterThanAPI(t *testing.T) {
-	for v, want := range map[string]bool{"2.4": false, "2.3": false, "1.9.20": false, "2.4.0": false, "02.4": false,
-		"2.4.1": true, "2.5": true, "2.10": true, "3.0": true} {
+	for v, want := range map[string]bool{"2.5": false, "2.4": false, "1.9.20": false, "2.5.0": false, "02.5": false,
+		"2.5.1": true, "2.6": true, "2.10": true, "3.0": true} {
 		if got := LaterThanAPI(v); got != want {
 			t.Errorf("LaterThanAPI(%q) = %v, want %v", v, got, want)
 		}
