@@ -1,8 +1,8 @@
 // On the left of :: a name is resolved as an expression, where a class's
 // nested classes come before its type parameters: in class C<A> with an
-// inner class A, A<K>::Deep is the inner class's, as with kotlinc 2.4 and
-// 2.5, while the type A<K> is the type parameter with type arguments. So
-// is a local class of a function with a type parameter of its name.
+// inner class A, A<K>::Deep is the inner class's, while the type A<K> is
+// the type parameter with type arguments. So is a local class of a
+// function with a type parameter of its name.
 class C<A> {
     inner class A<K> {
         inner class Deep

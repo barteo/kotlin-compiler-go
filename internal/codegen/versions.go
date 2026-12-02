@@ -15,10 +15,9 @@ import (
 // is deprecated (ERROR), not in the metadata, and calls the function's
 // name$default (or the constructor's) with the dropped parameters
 // omitted. As it keeps the default values of the parameters it takes, it
-// has a name$default of its own. kotlinc 2.4 and 2.5 write the same
-// overloads; 2.5 also allows a final override whose parameters inherit
-// their default values, whose overloads call the overridden function's
-// name$default.
+// has a name$default of its own. A final override whose parameters
+// inherit their default values has them too, calling the overridden
+// function's name$default.
 
 // versionWrapper is an overload for an older version.
 type versionWrapper struct {

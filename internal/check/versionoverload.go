@@ -17,14 +17,8 @@ import (
 // them (CONFLICT_VERSION_AND_JVM_OVERLOADS_ANNOTATION), whose overloads
 // may clash with theirs. versionOverloads checks those of the file's
 // functions and constructors.
-//
-// Version overloading is stable in 2.5 (KT-80852, KT-86090): kotlinc 2.4
-// also wanted the function final (INVALID_VERSIONING_ON_NONFINAL_FUNCTION,
-// before the others), so not an override that isn't final, and default
-// values without object expressions (VERSION_OVERLOADS_TOO_COMPLEX_EXPRESSION),
-// and didn't count inherited default values; 2.5 dropped both errors,
-// with no LanguageFeature. The opt-in, ExperimentalVersionOverloading,
-// follows the standard library: 2.5's @IntroducedAt is @WasExperimental.
+// The opt-in, ExperimentalVersionOverloading, follows the standard
+// library, whose @IntroducedAt is @WasExperimental: it needs none.
 
 // versionSite is where a function with parameters is declared.
 type versionSite struct {

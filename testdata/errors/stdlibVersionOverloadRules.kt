@@ -1,10 +1,8 @@
-// Version overloading is stable in Kotlin 2.5 (KT-80852, KT-86090):
-// @IntroducedAt needs no opt-in, and a function with such parameters must
-// be in a final class, whatever its own modality, which kotlinc 2.4 also
-// required of the function (INVALID_VERSIONING_ON_NONFINAL_FUNCTION). A
-// final override's parameters may take their default values from the
-// function it overrides, and default values may have object expressions
-// (2.4's VERSION_OVERLOADS_TOO_COMPLEX_EXPRESSION).
+// Version overloading (KT-80852, KT-86090): @IntroducedAt needs no
+// opt-in, and a function with such parameters must be in a final class,
+// whatever its own modality. A final override's parameters may take their
+// default values from the function it overrides, and default values may
+// have object expressions.
 open class Open {
     open fun open(a: Int = 0, @IntroducedAt("1") b: Int = 1) {} // ERROR must be in final classes
     fun final(a: Int = 0, @IntroducedAt("1") b: Int = 1) {} // ERROR must be in final classes

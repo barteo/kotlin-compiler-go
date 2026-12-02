@@ -1,9 +1,8 @@
 // A callable reference to a function with a vararg, passed where an array
 // is in the vararg's place, takes the array as the vararg's whole value,
-// as kotlinc 2.5 does (KT-90169): also when the function is overloaded,
-// a member, a constructor, a library function or a built-in one, and when
-// the array's type is a type variable's. kotlinc 2.4 passed the array as
-// one element where the type was a type variable's.
+// as kotlinc does (KT-90169): also when the function is overloaded, a
+// member, a constructor, a library function or a built-in one, and when
+// the array's type is a type variable's.
 fun <T> applyIt(t: T, f: (T) -> Int): Int = f(t)
 fun <T, R> applyR(t: T, f: (T) -> R): R = f(t)
 fun <T, R> applyRev(f: (T) -> R, t: T): R = f(t)

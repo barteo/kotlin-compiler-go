@@ -105,8 +105,8 @@ func (c *Checker) typeName(x syntax.Expr) (string, bool) {
 // class nested in the class whose type parameter tp is: K2 resolves the
 // left side as an expression, where the class's nested classes come
 // before its type parameters, so in class C<A> { inner class A<K> } the
-// A of A<K>::B is the inner class, as in kotlinc 2.4 and 2.5, while a type
-// A<K> is the type parameter. So does a local class.
+// A of A<K>::B is the inner class, while a type A<K> is the type
+// parameter. So does a local class.
 func (c *Checker) nestedShadowsTypeParam(name string, tp *types.TypeParamSym) bool {
 	if strings.Contains(name, ".") {
 		return false
