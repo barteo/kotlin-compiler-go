@@ -204,9 +204,15 @@ func (c *Checker) partlyDead(s syntax.Stmt) {
 			// the function's return type, if it isn't Unit.
 			report = c.cfgJumps(x.X, true)
 		default:
-			// An elvis that never completes (elvisJumps) isn't reported
-			// itself, only the code after it.
 			report = c.operandJumps(s.X)
+			if !report && c.elvisJumps(s.X) {
+				// An elvis that never completes: kotlinc's command line
+				// reports only the code after it, the Analysis API's
+				// directDiagnostics the elvis too.
+				if r, ok := c.u.rec.(DeadCodeRecorder); ok {
+					r.DeadCode(s)
+				}
+			}
 		}
 	case *syntax.While:
 		report = !s.Do && c.cfgJumps(s.Cond, false) // not one that never ends

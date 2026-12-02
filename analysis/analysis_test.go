@@ -948,9 +948,10 @@ fun <T : Any> g(x: T) = x
 
 // TestUnreachableFacts checks that the facts mark the code that can't run
 // where kotlinc's extra UnreachableCodeChecker reports it, as the
-// Analysis API's directDiagnostics do: the condition of an if after a
-// statement that jumps, not the if, and not an elvis that never
-// completes, of which only the code after it is.
+// Analysis API's directDiagnostics do: an elvis that never completes,
+// though its left operand runs (which kotlinc's command line doesn't
+// report), and the condition of an if after a statement that jumps, not
+// the if.
 func TestUnreachableFacts(t *testing.T) {
 	src := `package p
 
@@ -970,7 +971,7 @@ fun g(x: Throwable?, y: Int): Int {
 fun h(x: Throwable?): Int = x?.let { throw it } ?: 1
 `
 	r, s := analyzed(t, withJDK(t), src)
-	for i, want := range []bool{false, false, false} {
+	for i, want := range []bool{true, true, false} {
 		text := []string{"x?.let { throw it } ?: fail()", "x?.let { throw it } ?: fail()", "x?.let { throw it } ?: 1"}[i]
 		k := []int{0, 1, 0}[i]
 		if f := fact(t, r, at(t, s, "BINARY_EXPRESSION", text, k)); f.Unreachable != want {
