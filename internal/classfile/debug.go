@@ -78,15 +78,69 @@ func (c *Code) stored(slot int) {
 
 // Scope returns a mark for EndScope: the locals named after it belong to
 // the scope that EndScope closes.
-func (c *Code) Scope() int { return len(c.vars) }
+func (c *Code) Scope() int {
+	c.scopes = append(c.scopes, len(c.vars))
+	return len(c.vars)
+}
 
 // EndScope ends the ranges of the locals named since mark.
 func (c *Code) EndScope(mark int) {
+	for i := len(c.scopes) - 1; i >= 0; i-- {
+		if c.scopes[i] == mark {
+			c.scopes = c.scopes[:i]
+			break
+		}
+	}
 	for i := mark; i < len(c.vars); i++ {
 		if c.vars[i].end < 0 {
 			c.vars[i].end = len(c.buf)
 		}
 	}
+}
+
+// NamedLocal is a local in scope: its slot and name.
+type NamedLocal struct {
+	Slot int
+	Name string
+}
+
+// InScope returns the named locals whose ranges are open here, as
+// kotlinc's LocalVariableTable lists them: by scope, innermost first, as
+// kotlinc writes a scope's entries when it closes, and in each scope in
+// the order they were named. this, if it isn't named, comes first of
+// the outermost scope's.
+func (c *Code) InScope() []NamedLocal {
+	type entry struct {
+		NamedLocal
+		depth, index int
+	}
+	var es []entry
+	if c.hasThis && !slices.ContainsFunc(c.vars, func(v localVar) bool { return v.slot == 0 }) {
+		es = append(es, entry{NamedLocal{0, "this"}, 0, -1})
+	}
+	for i, v := range c.vars {
+		if v.start < 0 || v.end >= 0 {
+			continue
+		}
+		depth := 0
+		for _, m := range c.scopes {
+			if m <= i {
+				depth++
+			}
+		}
+		es = append(es, entry{NamedLocal{v.slot, v.name}, depth, i})
+	}
+	slices.SortStableFunc(es, func(a, b entry) int {
+		if a.depth != b.depth {
+			return b.depth - a.depth
+		}
+		return a.index - b.index
+	})
+	out := make([]NamedLocal, len(es))
+	for i, e := range es {
+		out[i] = e.NamedLocal
+	}
+	return out
 }
 
 // debugAttrs returns the encoded LineNumberTable and LocalVariableTable

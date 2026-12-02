@@ -251,6 +251,17 @@ func isBranch(op byte) bool {
 // Ret returns the descriptor of the method's result.
 func (b *Body) Ret() string { return cf.RetDesc(b.Desc) }
 
+// Covered reports whether a handler of the body protects the
+// instruction at offset off.
+func (b *Body) Covered(off int) bool {
+	for _, h := range b.Handlers {
+		if h.Start <= off && off < h.End {
+			return true
+		}
+	}
+	return false
+}
+
 // HasHandlers reports whether the body, or a private method it inlines,
 // has exception handlers. Their frames start with an empty stack.
 func (b *Body) HasHandlers() bool {

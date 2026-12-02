@@ -158,6 +158,11 @@ type inliner struct {
 	renamed map[string]string
 	// typed are the parameters whose locals have their arguments' types.
 	typed map[int]bool
+
+	// cont is the local that holds the caller's continuation, the body's
+	// last parameter, and contParam the parameter's slot in the body; -1
+	// if the call isn't of a suspend function.
+	cont, contParam int
 }
 
 // nullable reports whether a marked operation's type is nullable: the
@@ -283,7 +288,7 @@ func (g *gen) inline(b *inline.Body, x *syntax.Call) {
 	in := &inliner{g: g, c: c, b: b, x: x, locals: map[localKey]int{}, refs: map[int]cf.VType{}, reified: g.reified,
 		labels: map[int]*cf.Label{}, pos: map[int]int{},
 		lambdas: map[int]*syntax.Lambda{}, invokes: map[int]*syntax.Lambda{}, skip: map[int]bool{}, typed: map[int]bool{},
-		callerLocals: c.MaxLocals()}
+		callerLocals: c.MaxLocals(), cont: -1, contParam: -1}
 	in.inlineLambdas()
 	for i := len(b.Params) - 1; i >= 0; i-- {
 		p := b.Params[i]
@@ -312,6 +317,7 @@ func (g *gen) inline(b *inline.Body, x *syntax.Call) {
 		if x != nil && x.Sym.Suspend && i == len(b.Params)-1 && p.Desc == types.ContinuationDesc {
 			// The caller's continuation, which its resume points restore.
 			g.continuationAlias(in.local(p.Slot, k))
+			in.cont, in.contParam = in.local(p.Slot, k), p.Slot
 		}
 	}
 	// The caller's values go to locals meanwhile (see spillStack): a
@@ -486,8 +492,21 @@ func (in *inliner) copy() {
 			in.place(ins.Off)
 		}
 		in.pos[ins.Off] = c.Pos()
+		in.gaps.protects = b.Covered(ins.Off)
 		if k, ok := b.Suspends[i]; ok && c.Reachable() {
+			if k == inline.BeforeSuspend && in.cont >= 0 && in.g.wrapsContinuation() {
+				// As kotlinc's: the call takes the wrapped continuation
+				// in place of its load, or else the wrapped one replaces
+				// the caller's.
+				in.g.wrapContinuation(in.cont, nil)
+				if !in.loadsContinuation(i - 2) {
+					c.Local(cf.ASTORE, in.cont)
+				}
+			}
 			in.point = in.g.inlineSuspend(k, in.point)
+		}
+		if in.loadsContinuation(i) && in.g.wrapsContinuation() {
+			continue // wrapped at the marker
 		}
 		if !b.Drop[i] && !in.skip[i] {
 			in.insn(i)
@@ -501,6 +520,20 @@ func (in *inliner) copy() {
 		}
 		c.Catch(in.snap, in.gaps.ranges(in.pos[h.Start], in.pos[h.End]), in.label(h.Handler), class)
 	}
+}
+
+// loadsContinuation reports whether instruction i of the body loads the
+// caller's continuation for the call that a suspension point's marker
+// after it starts.
+func (in *inliner) loadsContinuation(i int) bool {
+	b := in.b
+	if i < 0 || i+2 >= len(b.Insns) || in.cont < 0 || b.Drop[i] || in.skip[i] {
+		return false
+	}
+	ins := &b.Insns[i]
+	k, ok := b.Suspends[i+2]
+	return ins.Op == cf.ALOAD && ins.Local == in.contParam && !b.Stores(in.contParam) && ok && k == inline.BeforeSuspend &&
+		b.Frames[b.Insns[i+1].Off] == nil && b.Frames[b.Insns[i+2].Off] == nil
 }
 
 // serializerCall returns the index of the call of serializer<T>(), or

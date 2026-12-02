@@ -101,6 +101,17 @@ couldn't move here.
   feature are skipped now.
 - 51 checker test files whose diagnostics are the same under 2.4.21 and
   RC2 now name 2.5.0 in their headers.
+- Coroutines: suspend functions in tail form pass their tail calls a
+  continuation wrapped by `TailCallAsyncStackTraceEntryKt.wrapContinuation`
+  (WrapContinuationForTailCallFunctions, KT-74051), with the class,
+  method, file, line and the locals in scope, when the standard library
+  has that class (2.3.20 and later; kotlinc gates it on `-api-version`
+  2.5, which kc has no flag for). Suspend lambdas without a suspension
+  point in a try check the result once, before their dispatch.
+  `internal/driver/wrapcontinuation_test.go` compares both with kotlinc's;
+  `testdata/wrapcontinuation/differences.golden` lists what still differs
+  (lines of inlined code, which kotlinc maps with an SMAP, an extension
+  receiver's `$this$` name, and classes kc names or copies otherwise).
 
 ## kc still follows 2.4.21 here
 

@@ -268,6 +268,11 @@ type Options struct {
 	// dead references, and not in debug mode (kotlinc's -Xdebug), where
 	// they are stored as they are.
 	Spilling bool
+	// WrapContinuationForTailCallFunctions is set when the standard
+	// library has TailCallAsyncStackTraceEntryKt.wrapContinuation (since
+	// 2.3.20): suspend functions in tail form pass their callees the
+	// continuation it returns, as kotlinc 2.5 does (see wrapContinuation).
+	WrapContinuationForTailCallFunctions bool
 	// Compose is set to compile as kotlinc does with the Compose compiler
 	// plugin: see compose.go. ShouldExecute is set if the Compose runtime's
 	// Composer has shouldExecute, which skippable composables ask whether
