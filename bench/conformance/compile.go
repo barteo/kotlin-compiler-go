@@ -558,7 +558,8 @@ func explicitAPIFlags(t *test, m *module) []string {
 // returnValueMode returns the -Xreturn-value-checker mode module m is
 // compiled with, as kotlinc's option for both compilers: the
 // RETURN_VALUE_CHECKER_MODE directive's, or that the test classes of
-// crv/ and crvFull/ set, or "" for the default, disable.
+// crv/ and crvFull/ set, or else disable, as the test infrastructure has
+// it, rather than the compilers' default, check.
 func returnValueMode(t *test, m *module) string {
 	switch moduleDirective(t, m, "RETURN_VALUE_CHECKER_MODE") {
 	case "CHECKER":
@@ -574,7 +575,7 @@ func returnValueMode(t *test, m *module) string {
 	case strings.HasPrefix(t.path, "tests/crvFull/"):
 		return "full"
 	}
-	return ""
+	return "disable"
 }
 
 // jvmDefaultMode returns the -jvm-default mode the JVM_DEFAULT_MODE
