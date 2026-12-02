@@ -6,8 +6,10 @@
 #	jvm/aa-api/build.sh [workdir]
 #
 # It writes $workdir/kc-aa-api-2.5.0-RC2.jar (default workdir: jvm/aa-api/build)
-# holding the analysis-api, analysis-internal-utils and
-# analysis-api-platform-interface modules, plus the few plain value classes of
+# holding the analysis-api, analysis-internal-utils,
+# analysis-api-platform-interface and light-classes-base modules (Kotlin 2.5's
+# kotlin-compiler no longer bundles light-classes-base, which the references
+# below use), plus the few plain value classes of
 # analysis-api-impl-base that clients such as KSP construct directly
 # ($implbase below), and the references of analysis-api-standalone-fir
 # ($refs below: KtSimpleNameReference and the mainReference helpers,
@@ -50,13 +52,14 @@ fetch org/checkerframework/checker-qual/3.12.0/checker-qual-3.12.0.jar
 fetch io/opentelemetry/opentelemetry-api/1.41.0/opentelemetry-api-1.41.0.jar
 fetch io/opentelemetry/opentelemetry-context/1.41.0/opentelemetry-context-1.41.0.jar
 
-# A sparse, blobless, shallow checkout of the three modules' sources.
+# A sparse, blobless, shallow checkout of the modules' sources.
 src=$work/kotlin
-modules="analysis/analysis-api analysis/analysis-internal-utils analysis/analysis-api-platform-interface"
+modules="analysis/analysis-api analysis/analysis-internal-utils analysis/analysis-api-platform-interface analysis/light-classes-base"
 implbase_dir=analysis/analysis-api-impl-base/src/org/jetbrains/kotlin/analysis/api/impl/base
 implbase="annotations/KaAnnotationImpl.kt annotations/KaBaseNamedAnnotationValue.kt types/KaBaseTypeProjection.kt"
 refs=analysis/analysis-api-standalone/analysis-api-standalone-fir/src/org/jetbrains/kotlin/idea/references
-if [ "$(git -C "$src" rev-parse HEAD 2>/dev/null)" != $KOTLIN_COMMIT ] || [ ! -d "$src/$implbase_dir" ] || [ ! -d "$src/$refs" ]; then
+if [ "$(git -C "$src" rev-parse HEAD 2>/dev/null)" != $KOTLIN_COMMIT ] || [ ! -d "$src/$implbase_dir" ] || [ ! -d "$src/$refs" ] \
+	|| ! (for m in $modules; do [ -d "$src/$m" ] || exit 1; done); then
 	rm -rf "$src"
 	git init -q "$src"
 	git -C "$src" remote add origin https://github.com/JetBrains/kotlin.git
@@ -67,10 +70,12 @@ if [ "$(git -C "$src" rev-parse HEAD 2>/dev/null)" != $KOTLIN_COMMIT ] || [ ! -d
 	git -C "$src" checkout -q FETCH_HEAD
 fi
 
-# The sources, with one mechanical change: kotlin-compiler's copy of IntelliJ
-# core has the bodies of the inline service()/serviceOrNull() helpers
-# stripped, so calls to them can't be inlined; they become getService calls
-# on the declared return type, which is what the helpers do.
+# The sources, with mechanical changes for kotlin-compiler's copy of IntelliJ
+# core. It has the bodies of the inline service()/serviceOrNull() and
+# thisLogger() helpers stripped, so calls to them can't be inlined; they
+# become what the helpers do (getService calls on the declared return type,
+# Logger.getInstance). It lacks the NlsSafe and IntellijInternalApi
+# annotations, which are dropped.
 patched=$work/src
 rm -rf "$patched"
 for m in $modules; do
@@ -85,12 +90,19 @@ mkdir -p "$patched/$refs"
 cp "$src/$refs"/*.kt "$patched/$refs/"
 find "$patched" -name '*.kt' -print0 | xargs -0 perl -0777 -pi -e '
 	s/(\):\s*([\w.]+)(?:<[^=\n]*>)?\??\s*=[^\n]*?(?:\n\s*)?[\w.()]+?)\.(?:service|serviceOrNull)\(\)/$1.getService(${2}::class.java)/g;
-	s/\.(?:service|serviceOrNull)<([\w.]+)>\(\)/.getService(${1}::class.java)/g;'
+	s/\.(?:service|serviceOrNull)<([\w.]+)>\(\)/.getService(${1}::class.java)/g;
+	s/(?<![\w.])service<([\w.]+)>\(\)/com.intellij.openapi.application.ApplicationManager.getApplication().getService(${1}::class.java)/g;
+	s/^import com\.intellij\.openapi\.util\.NlsSafe\n//mg;
+	s/\@NlsSafe\s+//g;
+	s/^import com\.intellij\.openapi\.util\.IntellijInternalApi\n//mg;
+	s/^\s*\@(?:OptIn\(IntellijInternalApi::class\)|IntellijInternalApi)\n//mg;
+	s/(?<![\w.])thisLogger\(\)/com.intellij.openapi.diagnostic.Logger.getInstance(this::class.java)/g;'
 # native_paths prints the paths on its input as the JVM reads them: on
 # Windows (Git Bash) as Windows paths, since the shell converts the paths in
 # a command's arguments but not those in an @argfile.
 native_paths() { if command -v cygpath >/dev/null 2>&1; then cygpath -m -f -; else cat; fi; }
-find "$patched" -name '*.kt' | native_paths > "$work/sources.txt"
+find "$patched" -name '*.kt' -o -name '*.java' | native_paths > "$work/sources.txt"
+find "$patched" -name '*.java' | native_paths > "$work/java-sources.txt"
 
 lib=$work/m2
 runtime=$lib/kotlin-compiler-$VERSION.jar:$lib/kotlin-stdlib-$VERSION.jar:$lib/kotlin-reflect-$VERSION.jar:$lib/kotlinx-coroutines-core-jvm-1.8.0.jar:$lib/annotations-23.0.0.jar
@@ -106,6 +118,8 @@ java -Xmx4g -cp "$runtime" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
 	-module-name analysis-api -jvm-target 17 \
 	-Xcontext-parameters -XXLanguage:+NameBasedDestructuring $optins \
 	-nowarn @"$work/sources.txt"
+# light-classes-base's few Java classes, against the Kotlin ones.
+javac -nowarn -encoding UTF-8 --release 17 -cp "$out:$classpath" -d "$out" @"$work/java-sources.txt"
 # Service declarations and other resources of the platform interface.
 for m in $modules; do
 	[ -d "$src/$m/resources" ] && cp -R "$src/$m/resources/." "$out/"
