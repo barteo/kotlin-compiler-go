@@ -1,0 +1,47 @@
+6
+5 5 5
+true
+false
+6
+16
+1
+2
+1099511627776
+true
+-1
+true
+false
+b
+null
+true true
+-3 -3
+2.5 2.5
+start
+start
+changed
+true
+again
+boolean[] 16 1
+byte[] 16 1
+short[] 16 2
+char[] 16 2
+int[] 16 4
+long[] 16 8
+float[] 16 4
+double[] 16 8
+Object[] 16 4
+0 10 20 30 
+true
+30
+0, 10, 21, 35
+0
+0, 7, 99
+true
+x
+null, x, y
+9
+100
+e
+0 null
+java.io.IOException: unchecked
+8

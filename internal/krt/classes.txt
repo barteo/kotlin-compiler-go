@@ -535,12 +535,92 @@ java/time/temporal/UnsupportedTemporalTypeException
 java/time/temporal/ValueRange
 java/time/zone/ZoneRulesException
 
-# gson and others allocate objects without a constructor through
-# Unsafe; the rest of Unsafe stays out so libraries take their
-# portable paths.
+# Unsafe over fields and arrays, whose offsets are field slots and
+# 16 + index * scale (natives_unsafe.go). Off-heap memory stays out, so
+# libraries that probe for it take their portable paths.
 sun/misc/Unsafe
 = sun/misc/Unsafe theUnsafe
 = sun/misc/Unsafe allocateInstance
+= sun/misc/Unsafe objectFieldOffset
+= sun/misc/Unsafe staticFieldOffset
+= sun/misc/Unsafe staticFieldBase
+= sun/misc/Unsafe arrayBaseOffset
+= sun/misc/Unsafe arrayIndexScale
+= sun/misc/Unsafe addressSize
+= sun/misc/Unsafe pageSize
+= sun/misc/Unsafe throwException
+= sun/misc/Unsafe shouldBeInitialized
+= sun/misc/Unsafe ensureClassInitialized
+= sun/misc/Unsafe fullFence
+= sun/misc/Unsafe loadFence
+= sun/misc/Unsafe storeFence
+= sun/misc/Unsafe compareAndSwapInt
+= sun/misc/Unsafe compareAndSwapLong
+= sun/misc/Unsafe compareAndSwapObject
+= sun/misc/Unsafe getAndAddInt
+= sun/misc/Unsafe getAndAddLong
+= sun/misc/Unsafe getAndSetInt
+= sun/misc/Unsafe getAndSetLong
+= sun/misc/Unsafe getAndSetObject
+= sun/misc/Unsafe putOrderedInt
+= sun/misc/Unsafe putOrderedLong
+= sun/misc/Unsafe putOrderedObject
+= sun/misc/Unsafe INVALID_FIELD_OFFSET
+= sun/misc/Unsafe ADDRESS_SIZE
+= sun/misc/Unsafe ARRAY_BOOLEAN_BASE_OFFSET
+= sun/misc/Unsafe ARRAY_BOOLEAN_INDEX_SCALE
+= sun/misc/Unsafe ARRAY_BYTE_BASE_OFFSET
+= sun/misc/Unsafe ARRAY_BYTE_INDEX_SCALE
+= sun/misc/Unsafe ARRAY_SHORT_BASE_OFFSET
+= sun/misc/Unsafe ARRAY_SHORT_INDEX_SCALE
+= sun/misc/Unsafe ARRAY_CHAR_BASE_OFFSET
+= sun/misc/Unsafe ARRAY_CHAR_INDEX_SCALE
+= sun/misc/Unsafe ARRAY_INT_BASE_OFFSET
+= sun/misc/Unsafe ARRAY_INT_INDEX_SCALE
+= sun/misc/Unsafe ARRAY_LONG_BASE_OFFSET
+= sun/misc/Unsafe ARRAY_LONG_INDEX_SCALE
+= sun/misc/Unsafe ARRAY_FLOAT_BASE_OFFSET
+= sun/misc/Unsafe ARRAY_FLOAT_INDEX_SCALE
+= sun/misc/Unsafe ARRAY_DOUBLE_BASE_OFFSET
+= sun/misc/Unsafe ARRAY_DOUBLE_INDEX_SCALE
+= sun/misc/Unsafe ARRAY_OBJECT_BASE_OFFSET
+= sun/misc/Unsafe ARRAY_OBJECT_INDEX_SCALE
+= sun/misc/Unsafe getInt
+= sun/misc/Unsafe putInt
+= sun/misc/Unsafe getIntVolatile
+= sun/misc/Unsafe putIntVolatile
+= sun/misc/Unsafe getLong
+= sun/misc/Unsafe putLong
+= sun/misc/Unsafe getLongVolatile
+= sun/misc/Unsafe putLongVolatile
+= sun/misc/Unsafe getObject
+= sun/misc/Unsafe putObject
+= sun/misc/Unsafe getObjectVolatile
+= sun/misc/Unsafe putObjectVolatile
+= sun/misc/Unsafe getBoolean
+= sun/misc/Unsafe putBoolean
+= sun/misc/Unsafe getBooleanVolatile
+= sun/misc/Unsafe putBooleanVolatile
+= sun/misc/Unsafe getByte
+= sun/misc/Unsafe putByte
+= sun/misc/Unsafe getByteVolatile
+= sun/misc/Unsafe putByteVolatile
+= sun/misc/Unsafe getShort
+= sun/misc/Unsafe putShort
+= sun/misc/Unsafe getShortVolatile
+= sun/misc/Unsafe putShortVolatile
+= sun/misc/Unsafe getChar
+= sun/misc/Unsafe putChar
+= sun/misc/Unsafe getCharVolatile
+= sun/misc/Unsafe putCharVolatile
+= sun/misc/Unsafe getFloat
+= sun/misc/Unsafe putFloat
+= sun/misc/Unsafe getFloatVolatile
+= sun/misc/Unsafe putFloatVolatile
+= sun/misc/Unsafe getDouble
+= sun/misc/Unsafe putDouble
+= sun/misc/Unsafe getDoubleVolatile
+= sun/misc/Unsafe putDoubleVolatile
 java/util/MissingResourceException
 # java.util.stream (batch 2).
 java/util/stream/BaseStream
