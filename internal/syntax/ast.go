@@ -1668,6 +1668,11 @@ type Call struct {
 	// TrailingNL is set on a call whose trailing lambda is on a line
 	// after the call's: f()\n{ }.
 	TrailingNL bool
+	// ModifierForm is set on a call in the form of kotlin.suspend's
+	// modifier form, which kotlinc's FirSuspendCallChecker looks for: a
+	// trailing lambda alone, without parentheses, x.f { }, or an infix
+	// call whose right operand is a lambda not in parentheses, x f { }.
+	ModifierForm bool
 	// Dropped is set by the checker on such a call that takes no lambda
 	// there: the lambda, which isn't an argument, and is reported
 	// wherever the call is checked.
@@ -1712,6 +1717,9 @@ type Call struct {
 	// FromRef is set by the checker on the call a callable reference's
 	// lambda makes.
 	FromRef bool
+	// RefNameP is set with FromRef: where the reference's name is
+	// written, ::f, at which kotlinc reports some errors of its call.
+	RefNameP Pos
 	// Value is set by the checker on a call that a compiler plugin
 	// replaces with an expression, which is generated instead: the
 	// serialization plugin's serializer<T>() of a known T.
@@ -1897,9 +1905,10 @@ type Lambda struct {
 // CallableRef is a callable reference: ::f, C::m, x::m, ::C, or the same
 // with a generic class name, Box<*>::get.
 type CallableRef struct {
-	X    Expr     // the left side as parsed, a class name or a value; nil for ::f
-	Type *TypeRef // the left side when it has type arguments
-	Name string
+	X     Expr     // the left side as parsed, a class name or a value; nil for ::f
+	Type  *TypeRef // the left side when it has type arguments
+	Name  string
+	NameP Pos // where Name is written
 
 	// Set by the checker.
 	Bound     *types.VarSym // a local holding a bound receiver, x in x::m

@@ -112,6 +112,7 @@ func (c *Checker) suspendUse(p syntax.Pos, f *types.FunSym, prop bool) {
 // suspendCall, and as restrictedCall.
 func (c *Checker) suspendFunCall(x *syntax.Call, f *types.FunSym) {
 	c.suspendCall(x.P, f)
+	c.suspendForm(x, f)
 	if f != nil && f.Suspend && !c.restrictedCall(x, f) {
 		c.errorf(x.P, "ILLEGAL_RESTRICTED_SUSPENDING_FUNCTION_CALL", "restricted suspending functions can invoke member or extension suspending functions only on their restricted coroutine scope")
 	}
@@ -343,4 +344,45 @@ func restrictedClass(t types.Type) *types.ClassSym {
 // posBefore reports whether p is before q.
 func posBefore(p, q syntax.Pos) bool {
 	return p.Line < q.Line || p.Line == q.Line && p.Col < q.Col
+}
+
+// suspendForm reports the calls of kotlin.suspend other than its modifier
+// form, suspend { }, which the parser reads as a suspend lambda (kotlinc's
+// ParseLambdaWithSuspendModifier), and the calls of another function
+// named suspend in that form, x.suspend { } or x suspend { }, which may
+// read as the modifier in a later version, as kotlinc's
+// FirSuspendCallChecker. A callable reference's call is not in the form.
+func (c *Checker) suspendForm(x *syntax.Call, f *types.FunSym) {
+	if f == nil || x.Invoke {
+		return
+	}
+	var name string
+	var pos syntax.Pos
+	recv := false
+	switch fn := x.Fun.(type) {
+	case *syntax.Ident:
+		name, pos = fn.Name, fn.P
+	case *syntax.Member:
+		name, pos, recv = fn.Name, fn.P, true
+	default:
+		return
+	}
+	if x.FromRef && x.RefNameP.Line > 0 {
+		pos = x.RefNameP
+	}
+	form := x.ModifierForm && len(x.TypeArgs) == 0
+	if f.Facade == "kotlin/SuspendKt" && f.Name == "suspend" {
+		if name != "suspend" || recv || !form {
+			c.errorf(pos, "NON_MODIFIER_FORM_FOR_BUILT_IN_SUSPEND", "'suspend' function can only be called in the form of a modifier of a lambda: suspend { ... }")
+		}
+		return
+	}
+	if name != "suspend" || !form {
+		return
+	}
+	if l, ok := x.Args[len(x.Args)-1].(*syntax.Lambda); ok && l.Anon {
+		c.errorf(pos, "MODIFIER_FORM_FOR_NON_BUILT_IN_SUSPEND_FUN_ERROR", "calls in the form of 'suspend fun' are deprecated because 'suspend' in the context will have the meaning of a modifier; surround the argument of the call with parentheses: 'suspend(fun() { ... })'")
+		return
+	}
+	c.errorf(pos, "MODIFIER_FORM_FOR_NON_BUILT_IN_SUSPEND", "calls in the form of 'suspend {}' are deprecated because 'suspend' in this context will have the meaning of a modifier; surround the lambda with parentheses: 'suspend({ ... })'")
 }

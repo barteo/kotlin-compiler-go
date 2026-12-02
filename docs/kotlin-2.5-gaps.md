@@ -9,14 +9,13 @@ the steps that need a release.
 2.5.0-RC2's conformance tests (`docs/conformance.md`, "Results") show
 these. The baselines record their tests as failures:
 
-- Unnamed local variables (UnnamedLocalVariables): kc reports repeated
-  `val _ = e` as REDECLARATION, so 2 diagnostics tests are rejected
-  (`tests/unnamedLocalVariables/withUnitType.kt`,
-  `tests/crvDisabled/underscore.kt`).
-- Parts of version overloads (`@IntroducedAt`): the overloads of an
-  inner, enum or local class's constructors,
-  `INAPPLICABLE_OPERATOR_MODIFIER` for an operator with them, and the
-  clash of a `@JvmOverloads` constructor's overloads with them.
+- Version overloads (`@IntroducedAt`) are done; one diagnostics test,
+  `testsWithStdLib/versionOverloads/valueClassSecondaryConstructor.kt`,
+  stays "accepts invalid" because it stops at FRONTEND but marks no error
+  (KT-87505). kotlinc 2.5.0-RC2 accepts it as kc does, and the harness
+  puts kotlinc's result in the same category: a value class's secondary
+  constructor gets no version overload, only `constructor-impl` and its
+  `$default`.
 
 Features on by default since earlier versions that kc misses too, which
 the conformance tests check since the harness reads the default
@@ -28,9 +27,6 @@ features from kotlinc's `LanguageVersionSettings.kt`:
   27 diagnostics tests rejected, and `CONTRACT_NOT_ALLOWED` and
   `ERROR_IN_CONTRACT_DESCRIPTION` missed.
 - Default checks kc doesn't report, each in a few tests:
-  `NON_MODIFIER_FORM_FOR_BUILT_IN_SUSPEND` and
-  `MODIFIER_FORM_FOR_NON_BUILT_IN_SUSPEND` (ParseLambdaWithSuspendModifier,
-  2.3),
   `IMPLEMENTATION_BY_DELEGATION_WITH_DIFFERENT_GENERIC_SIGNATURE_ERROR`
   (2.3), `JAVA_FIELD_SHADOWED_BY_KOTLIN_PROPERTY` (while
   ProperFieldAccessGenerationForFieldAccessShadowedByKotlinProperty is

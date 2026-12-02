@@ -1275,3 +1275,56 @@ func TestCharValue(t *testing.T) {
 		}
 	}
 }
+
+// TestSuspendModifierForms checks that suspend { }, with annotations and
+// a label or without, is a lambda with the suspend modifier, and which
+// calls are in the form of the modifier, which the checker looks for.
+func TestSuspendModifierForms(t *testing.T) {
+	stmt := func(t *testing.T, src string) Expr {
+		t.Helper()
+		f, errs := ParseAll("t.kt", "fun f() {\n"+src+"\n}")
+		if len(errs) > 0 {
+			t.Fatalf("%s: %v", src, errs[0])
+		}
+		s, ok := f.Decls[0].(*FunDecl).Body.Stmts[0].(*ExprStmt)
+		if !ok {
+			t.Fatalf("%s: not an expression statement", src)
+		}
+		return s.X
+	}
+	for _, tc := range []struct{ src, label string }{
+		{"suspend { }", ""},
+		{"suspend @A { }", ""},
+		{"suspend l@{ }", "l"},
+		{"suspend @A l@ { x: Int -> x }", "l"},
+	} {
+		l, ok := stmt(t, tc.src).(*Lambda)
+		if !ok || !l.SuspendMod || l.Label != tc.label {
+			t.Errorf("%s: got %#v, want a suspend lambda labeled %q", tc.src, stmt(t, tc.src), tc.label)
+		}
+	}
+	for _, tc := range []struct {
+		src  string
+		form bool
+	}{
+		{"`suspend` { }", true},
+		{"a.suspend { }", true},
+		{"a suspend { }", true},
+		{"a suspend @A { }", true},
+		{"a suspend fun() { }", true},
+		{"a suspend ({ })", false},
+		{"a to ::b", false},
+		{"suspend() { }", false},
+		{"suspend({ })", false},
+		{"a.suspend<Int> { }", false},
+	} {
+		c, ok := stmt(t, tc.src).(*Call)
+		if !ok {
+			t.Errorf("%s: got %T, want a call", tc.src, stmt(t, tc.src))
+			continue
+		}
+		if c.ModifierForm != tc.form {
+			t.Errorf("%s: ModifierForm = %v, want %v", tc.src, c.ModifierForm, tc.form)
+		}
+	}
+}

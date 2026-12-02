@@ -433,11 +433,9 @@ func (l *lowerer) binary(n psi.NodeRef) syntax.Expr {
 		default:
 			m := &syntax.Member{X: l.expr(ops[0]), Name: ident(op)}
 			m.P = opPos
-			if op.Text() == "suspend" && ops[1].NumericKind() == psi.KindFUN {
-				l.errorLater(opPos, "modifier form for a non-built-in 'suspend' function is not allowed")
-			}
 			c := &syntax.Call{Fun: m, Args: []syntax.Expr{l.expr(ops[1])}, Infix: true}
-			c.P = opPos
+			_, lambda := c.Args[0].(*syntax.Lambda)
+			c.P, c.ModifierForm = opPos, lambda && lambdaLike(ops[1])
 			syntax.LabelLambdas(c)
 			return c
 		}
@@ -591,11 +589,13 @@ func (l *lowerer) call(n psi.NodeRef) syntax.Expr {
 	if callee.NumericKind() == psi.KindREFERENCE_EXPRESSION && first(callee).Text() == "suspend" &&
 		!has(n, psi.KindTYPE_ARGUMENT_LIST) && !has(n, psi.KindVALUE_ARGUMENT_LIST) {
 		// suspend { ... }: a lambda with the suspend modifier.
+		// It may have annotations and a label: suspend @A l@ { }.
 		la := child(n, psi.KindLAMBDA_ARGUMENT)
-		if first(la).NumericKind() == psi.KindLAMBDA_EXPRESSION && !next(la).Valid() && !l.newlineBetween(callee, la) {
-			lam := l.lambda(first(la))
-			lam.P, lam.SuspendMod = l.pos(callee), true
-			return lam
+		if lambdaLike(first(la)) && !next(la).Valid() && !l.newlineBetween(callee, la) {
+			if lam, ok := l.expr(first(la)).(*syntax.Lambda); ok {
+				lam.P, lam.SuspendMod = l.pos(callee), true
+				return lam
+			}
 		}
 	}
 	if callee.NumericKind() == psi.KindREFERENCE_EXPRESSION && l.typeArgsOnly(n) {
@@ -610,6 +610,21 @@ func (l *lowerer) call(n psi.NodeRef) syntax.Expr {
 		return x
 	}
 	return l.callOn(l.expr(callee), l.typeArgsOf(n), n)
+}
+
+// lambdaLike reports whether n is a lambda or an anonymous function,
+// which may have annotations and a label.
+func lambdaLike(n psi.NodeRef) bool {
+	for {
+		switch n.NumericKind() {
+		case psi.KindLAMBDA_EXPRESSION, psi.KindFUN:
+			return true
+		case psi.KindANNOTATED_EXPRESSION, psi.KindLABELED_EXPRESSION:
+			n = exprChild(n)
+		default:
+			return false
+		}
+	}
 }
 
 // typeArgsOnly reports whether CALL_EXPRESSION n, in a tree recovered
@@ -720,6 +735,7 @@ func (l *lowerer) callOn(fn syntax.Expr, targs []*syntax.TypeArg, n psi.NodeRef)
 	if trailing {
 		c.PassLast()
 	}
+	c.ModifierForm = trailing && !args.Valid() && !has(n, psi.KindTYPE_ARGUMENT_LIST)
 	syntax.LabelLambdas(c)
 	return record(l, c, n)
 }
@@ -908,7 +924,7 @@ func (l *lowerer) callableRef(n psi.NodeRef) syntax.Expr {
 		l.failAt(l.end(cc), "expected a name")
 	}
 	l.underscoreRef(first(name))
-	return syntax.CallableRefLambda(l.pos(cc), &syntax.CallableRef{X: x, Type: ref, Name: ident(first(name))})
+	return syntax.CallableRefLambda(l.pos(cc), &syntax.CallableRef{X: x, Type: ref, Name: ident(first(name)), NameP: l.pos(name)})
 }
 
 // stringLit lowers a STRING_TEMPLATE. Its expressions are parsed apart
