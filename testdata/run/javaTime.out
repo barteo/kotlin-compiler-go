@@ -1,0 +1,171 @@
+date: 2024-02-29
+plusYears: 2025-02-28
+plusMonths: 2024-03-29
+minusDays: 2023-12-31
+dow: THURSDAY
+doy: 60
+epochDay: 19782
+leap: true
+lengthOfMonth: 29
+withDayOfMonth: 2024-02-01
+bad date: threw java.time.DateTimeException: Invalid date 'February 29' as '2023' is not a leap year
+bad month: threw java.time.DateTimeException: Invalid value for MonthOfYear (valid values 1 - 12): 13
+feb30: threw java.time.DateTimeException: Invalid date 'FEBRUARY 30'
+parse date: 2021-07-04
+parse bad: threw java.time.format.DateTimeParseException: Text '2021-7-04' could not be parsed at index 5
+parse trailing: threw java.time.format.DateTimeParseException: Text '2021-07-04x' could not be parsed, unparsed text found at index 10
+parse invalid: threw java.time.format.DateTimeParseException: Text '2021-02-30' could not be parsed: Invalid date 'FEBRUARY 30'
+until: P4Y1M14D
+until days: 1506
+between months: 48
+adjust lastDay: 2024-12-31
+adjust nextMonday: 2024-03-04
+get field: 9
+range: 1 - 29
+unsupported: threw java.time.temporal.UnsupportedTemporalTypeException: Unsupported field: HourOfDay
+big year: +12345-01-01
+neg year: -0005-01-01
+time: 13:05:07.120
+time min: 09:00
+time nano: 09:00:00.000000001
+plusHours: 04:05:07.120
+truncated: 13:05
+bad hour: threw java.time.DateTimeException: Invalid value for HourOfDay (valid values 0 - 23): 24
+toSecondOfDay: 47107
+parse time: 23:59:59.999
+datetime: 2024-02-29T13:05:07.120
+plusSeconds: 2024-03-01T16:51:47.120
+compare: -1
+isBefore: true
+parse dt: 2007-12-03T10:15:30
+until hours: 34
+zone: Europe/Warsaw
+zdt: 2024-02-29T13:05:07.120+01:00[Europe/Warsaw]
+gap: 2024-03-31T03:30+02:00[Europe/Warsaw]
+overlap: 2024-10-27T02:30+02:00[Europe/Warsaw]
+overlap later: 2024-10-27T02:30+01:00[Europe/Warsaw]
+zdt plusDays across DST: 2024-03-31T12:00+02:00[Europe/Warsaw]
+zdt plusHours across DST: 2024-03-31T13:00+02:00[Europe/Warsaw]
+sameInstant: 2024-02-29T07:05:07.120-05:00[America/New_York]
+parse zdt: 2024-06-01T10:00+02:00[Europe/Paris]
+bad zone: threw java.time.zone.ZoneRulesException: Unknown time-zone ID: Mars/Base
+bad zone fmt: threw java.time.DateTimeException: Invalid ID for region-based ZoneId, invalid format: !x
+offset: +05:30
+offset id: -08:00
+offset bad: threw java.time.DateTimeException: Zone offset hours not in valid range: value 19 is not in the range -18 to 18
+UTC: Z
+zone of offset: UTC+01:00
+zone normalized: +01:00
+odt: 2024-02-29T13:05:07.120-03:00
+odt instant: 2024-02-29T16:05:07.120Z
+otime: 13:05:07.120+02:00
+instant: 2023-11-14T22:13:20.000000005Z
+instant millis: 1969-12-31T23:59:59.999Z
+instant epoch: 1970-01-01T00:00:00Z
+instant plus: 2024-12-18T22:13:20.000000005Z
+instant atZone: 2023-11-15T07:13:20.000000005+09:00[Asia/Tokyo]
+instant parse: 2020-01-01T00:00:00.500Z
+instant toEpochMilli: 1700000000000
+instant truncated: 1970-01-01T00:01:40.123Z
+instant unsupported: threw java.time.temporal.UnsupportedTemporalTypeException: Unsupported unit: Months
+instant max: +1000000000-12-31T23:59:59.999999999Z
+duration: PT1H2M5.005S
+duration neg: PT-1.5S
+duration zero: PT0S
+duration days: PT48H3M
+duration parse: PT1H30M
+duration parse2: PT-48H-3.5S
+duration parse bad: threw java.time.format.DateTimeParseException: Text cannot be parsed to a Duration
+duration between: PT-1H-30M
+duration toMinutes: 62
+duration parts: 2
+duration multiplied: PT4.5S
+duration divided: PT3.333333333S
+duration dividedBy dur: 3
+duration compare: 0
+period: P1Y14M-3D
+period normalized: P2Y2M-3D
+period zero: P0D
+period parse: P2Y21D
+period between: P1Y1M1D
+period plus date: 2024-03-29
+year: true
+yearmonth: 28
+yearmonth atEnd: 2023-02-28
+yearmonth parse: 2024-11
+monthday: --02-29
+monthday valid: false
+month: JANUARY
+month length: 29
+month name: Mar
+dow plus: MONDAY
+dow name: Wednesday
+fmt iso: 2024-02-29T13:05:07.12
+fmt pattern: 29/02/2024 13:05:07.120
+fmt text: Thursday, February 29, 2024 1:05 PM
+fmt short: Thu Feb 24
+fmt zone: 2024-02-29 13:05 Europe/Warsaw +01:00
+fmt offset X: 13:05 Z
+fmt Z: 13:05 +0530
+fmt O: 13:05 GMT+5:30
+fmt literal: Day 60 of 2024, it's '
+fmt optional: 2024-02-29
+fmt missing: threw java.time.temporal.UnsupportedTemporalTypeException: Unsupported field: HourOfDay
+fmt iso instant: 2023-11-14T22:13:20.000000005Z
+fmt withZone: 2023-11-14 22:13
+fmt rfc: Thu, 29 Feb 2024 13:05:07 +0100
+fmt basic: 20240229
+fmt toString: Value(YearOfEra,4,19,EXCEEDS_PAD)'-'Value(MonthOfYear,2)'-'Value(DayOfMonth,2)
+fmt iso toString: Value(Year,4,10,EXCEEDS_PAD)'-'Value(MonthOfYear,2)'-'Value(DayOfMonth,2)
+fmt bad letter: threw java.lang.IllegalArgumentException: Unknown pattern letter: b
+fmt too many: threw java.lang.IllegalArgumentException: Too many pattern letters: H
+fmt reserved: threw java.lang.IllegalArgumentException: Pattern includes reserved character: '#'
+dt format: 20240229130507
+parse pattern: 2021-07-04
+parse smart: 2021-04-30
+parse adjacent: 2021-07-04T12:30
+parse text: 2021-07-04
+parse ampm: 15:15
+parse yy: 2099-02-01
+parse fails: threw java.time.format.DateTimeParseException: Text '2021/07/04' could not be parsed at index 2
+parse odt: 2021-07-04T10:15:30+05:30
+parse to accessor: {},ISO resolved to 2021-07-04
+parse missing time: threw java.time.format.DateTimeParseException: Text '2021-07-04' could not be parsed: Unable to obtain LocalDateTime from TemporalAccessor: {},ISO resolved to 2021-07-04 of type java.time.format.Parsed
+parse error index: 5 2021-0x-04
+equals: true
+hash: 4145217
+hash dt: -82311606
+hash dur: 362
+set: [2000-01-01, 2024-02-29, 2030-01-01]
+fixed clock: 2023-11-14T22:13:20.000000005
+clock offset: 2023-11-14T23:13:20.000000005Z
+from: 2024-02-29
+from bad: threw java.time.DateTimeException: Unable to obtain LocalDate from TemporalAccessor: 12:00 of type java.time.LocalTime
+query: 2024-02-29
+chrono units: PT1H
+field range: 1 - 365/366
+isSupported: false
+date toString min: -999999999-01-01
+date max: +999999999-12-31
+datesUntil: 3
+Date.from: 1700000000000
+Date.toInstant: 1969-12-31T23:59:58.500Z
+Date.from overflow: threw java.lang.IllegalArgumentException: java.lang.ArithmeticException: long overflow
+sql Date toInstant: threw java.lang.UnsupportedOperationException
+Timestamp.from: 5
+Timestamp toInstant: 2023-11-14T22:13:20.000000005Z
+TimeZone of ZoneId: Europe/Paris
+TimeZone of offset: GMT+03:00
+TimeZone of UTC: UTC
+TimeZone toZoneId: America/Los_Angeles
+TimeZone custom toZoneId: GMT+05:30
+Calendar from: 2024 13 2 Europe/Warsaw
+Calendar toZonedDateTime: 2024-02-29T13:05:07.120+01:00[Europe/Warsaw]
+Calendar toInstant: 2024-02-29T12:05:07.120Z
+FileTime.from: 2023-11-14T22:13:20.000000005Z
+FileTime toInstant: 1970-01-01T00:20:34.567Z
+TimeUnit convert: -2
+TimeUnit toChronoUnit: Hours
+TimeUnit of: MICROSECONDS
+TimeUnit of weeks: threw java.lang.IllegalArgumentException: No TimeUnit equivalent for Weeks
+sleep: slept

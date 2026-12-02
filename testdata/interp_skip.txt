@@ -1,4 +1,1 @@
 # The testdata/run programs kc run can't run yet: see TestInterp.
-stdlibAnnotationConstants/stdlib # compile: ../../testdata/run/stdlibAnnotationConstants.kt:6:1: unresolved import: java.time.DayOfWeek
-stdlibResolutionLevels/stdlib # compile: ../../testdata/run/stdlibResolutionLevels/time/delay.kt:4:1: unresolved import: java.time.Duration
-stdlibWire/stdlib # compile: ../../testdata/run/stdlibWire.kt:4:1: unresolved import: java.time.Duration

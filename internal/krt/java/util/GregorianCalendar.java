@@ -36,4 +36,6 @@ public class GregorianCalendar extends java.util.Calendar {
     public native int getWeeksInWeekYear();
     protected native void computeFields();
     protected native void computeTime();
+    public native java.time.ZonedDateTime toZonedDateTime();
+    public static native java.util.GregorianCalendar from(java.time.ZonedDateTime p0);
 }

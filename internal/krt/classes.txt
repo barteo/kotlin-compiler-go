@@ -428,16 +428,46 @@ java/security/AccessController
 java/sql/SQLException
 java/sql/Blob
 java/sql/Types
-# tomlj's TomlType names these as class constants; java.time itself
-# is batch 5.
+# java.time, on Go's time package.
+java/time/Clock
+java/time/DateTimeException
+java/time/DayOfWeek
+java/time/Duration
+java/time/Instant
 java/time/LocalDate
-= java/time/LocalDate
 java/time/LocalDateTime
-= java/time/LocalDateTime
 java/time/LocalTime
-= java/time/LocalTime
+java/time/Month
+java/time/MonthDay
 java/time/OffsetDateTime
-= java/time/OffsetDateTime
+java/time/OffsetTime
+java/time/Period
+java/time/Year
+java/time/YearMonth
+java/time/ZoneId
+java/time/ZoneOffset
+java/time/ZonedDateTime
+java/time/chrono/ChronoLocalDate
+java/time/chrono/ChronoLocalDateTime
+java/time/chrono/ChronoZonedDateTime
+java/time/format/DateTimeFormatter
+java/time/format/DateTimeParseException
+java/time/format/FormatStyle
+java/time/format/TextStyle
+java/time/temporal/ChronoField
+java/time/temporal/ChronoUnit
+java/time/temporal/Temporal
+java/time/temporal/TemporalAccessor
+java/time/temporal/TemporalAdjuster
+java/time/temporal/TemporalAdjusters
+java/time/temporal/TemporalAmount
+java/time/temporal/TemporalField
+java/time/temporal/TemporalQueries
+java/time/temporal/TemporalQuery
+java/time/temporal/TemporalUnit
+java/time/temporal/UnsupportedTemporalTypeException
+java/time/temporal/ValueRange
+java/time/zone/ZoneRulesException
 
 # gson and others allocate objects without a constructor through
 # Unsafe; the rest of Unsafe stays out so libraries take their

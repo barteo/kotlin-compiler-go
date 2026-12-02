@@ -36,4 +36,6 @@ public class Date implements java.io.Serializable, java.lang.Cloneable, java.lan
     public native java.lang.String toLocaleString();
     public native java.lang.String toGMTString();
     public native int getTimezoneOffset();
+    public static native java.util.Date from(java.time.Instant p0);
+    public native java.time.Instant toInstant();
 }

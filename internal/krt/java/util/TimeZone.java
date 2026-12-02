@@ -21,6 +21,8 @@ public abstract class TimeZone implements java.io.Serializable, java.lang.Clonea
     public native boolean observesDaylightTime();
     public abstract boolean inDaylightTime(java.util.Date p0);
     public static native java.util.TimeZone getTimeZone(java.lang.String p0);
+    public static native java.util.TimeZone getTimeZone(java.time.ZoneId p0);
+    public native java.time.ZoneId toZoneId();
     public static native java.lang.String[] getAvailableIDs(int p0);
     public static native java.lang.String[] getAvailableIDs();
     public static native java.util.TimeZone getDefault();

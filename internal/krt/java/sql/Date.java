@@ -16,4 +16,5 @@ public class Date extends java.util.Date {
     public native void setSeconds(int p0);
     public static native java.sql.Date valueOf(java.time.LocalDate p0);
     public native java.time.LocalDate toLocalDate();
+    public native java.time.Instant toInstant();
 }

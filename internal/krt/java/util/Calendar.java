@@ -113,4 +113,5 @@ public abstract class Calendar implements java.io.Serializable, java.lang.Clonea
     public native int getActualMaximum(int p0);
     public native java.lang.Object clone();
     public native java.lang.String toString();
+    public final native java.time.Instant toInstant();
 }

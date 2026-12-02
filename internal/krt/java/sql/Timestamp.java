@@ -20,4 +20,6 @@ public class Timestamp extends java.util.Date {
     public native int hashCode();
     public static native java.sql.Timestamp valueOf(java.time.LocalDateTime p0);
     public native java.time.LocalDateTime toLocalDateTime();
+    public static native java.sql.Timestamp from(java.time.Instant p0);
+    public native java.time.Instant toInstant();
 }

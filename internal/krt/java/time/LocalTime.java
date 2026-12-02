@@ -2,5 +2,64 @@
 
 package java.time;
 
-public final class LocalTime implements java.lang.Comparable<java.time.LocalTime>, java.io.Serializable {
+public final class LocalTime implements java.time.temporal.Temporal, java.time.temporal.TemporalAdjuster, java.lang.Comparable<java.time.LocalTime>, java.io.Serializable {
+    public static final java.time.LocalTime MIN;
+    public static final java.time.LocalTime MAX;
+    public static final java.time.LocalTime MIDNIGHT;
+    public static final java.time.LocalTime NOON;
+    public static native java.time.LocalTime now();
+    public static native java.time.LocalTime now(java.time.ZoneId p0);
+    public static native java.time.LocalTime now(java.time.Clock p0);
+    public static native java.time.LocalTime of(int p0, int p1);
+    public static native java.time.LocalTime of(int p0, int p1, int p2);
+    public static native java.time.LocalTime of(int p0, int p1, int p2, int p3);
+    public static native java.time.LocalTime ofInstant(java.time.Instant p0, java.time.ZoneId p1);
+    public static native java.time.LocalTime ofSecondOfDay(long p0);
+    public static native java.time.LocalTime ofNanoOfDay(long p0);
+    public static native java.time.LocalTime from(java.time.temporal.TemporalAccessor p0);
+    public static native java.time.LocalTime parse(java.lang.CharSequence p0);
+    public static native java.time.LocalTime parse(java.lang.CharSequence p0, java.time.format.DateTimeFormatter p1);
+    public native boolean isSupported(java.time.temporal.TemporalField p0);
+    public native boolean isSupported(java.time.temporal.TemporalUnit p0);
+    public native java.time.temporal.ValueRange range(java.time.temporal.TemporalField p0);
+    public native int get(java.time.temporal.TemporalField p0);
+    public native long getLong(java.time.temporal.TemporalField p0);
+    public native int getHour();
+    public native int getMinute();
+    public native int getSecond();
+    public native int getNano();
+    public native java.time.LocalTime with(java.time.temporal.TemporalAdjuster p0);
+    public native java.time.LocalTime with(java.time.temporal.TemporalField p0, long p1);
+    public native java.time.LocalTime withHour(int p0);
+    public native java.time.LocalTime withMinute(int p0);
+    public native java.time.LocalTime withSecond(int p0);
+    public native java.time.LocalTime withNano(int p0);
+    public native java.time.LocalTime truncatedTo(java.time.temporal.TemporalUnit p0);
+    public native java.time.LocalTime plus(java.time.temporal.TemporalAmount p0);
+    public native java.time.LocalTime plus(long p0, java.time.temporal.TemporalUnit p1);
+    public native java.time.LocalTime plusHours(long p0);
+    public native java.time.LocalTime plusMinutes(long p0);
+    public native java.time.LocalTime plusSeconds(long p0);
+    public native java.time.LocalTime plusNanos(long p0);
+    public native java.time.LocalTime minus(java.time.temporal.TemporalAmount p0);
+    public native java.time.LocalTime minus(long p0, java.time.temporal.TemporalUnit p1);
+    public native java.time.LocalTime minusHours(long p0);
+    public native java.time.LocalTime minusMinutes(long p0);
+    public native java.time.LocalTime minusSeconds(long p0);
+    public native java.time.LocalTime minusNanos(long p0);
+    public native <R> R query(java.time.temporal.TemporalQuery<R> p0);
+    public native java.time.temporal.Temporal adjustInto(java.time.temporal.Temporal p0);
+    public native long until(java.time.temporal.Temporal p0, java.time.temporal.TemporalUnit p1);
+    public native java.lang.String format(java.time.format.DateTimeFormatter p0);
+    public native java.time.LocalDateTime atDate(java.time.LocalDate p0);
+    public native java.time.OffsetTime atOffset(java.time.ZoneOffset p0);
+    public native int toSecondOfDay();
+    public native long toNanoOfDay();
+    public native long toEpochSecond(java.time.LocalDate p0, java.time.ZoneOffset p1);
+    public native int compareTo(java.time.LocalTime p0);
+    public native boolean isAfter(java.time.LocalTime p0);
+    public native boolean isBefore(java.time.LocalTime p0);
+    public native boolean equals(java.lang.Object p0);
+    public native int hashCode();
+    public native java.lang.String toString();
 }

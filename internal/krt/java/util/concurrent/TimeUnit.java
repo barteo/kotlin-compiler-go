@@ -5,6 +5,7 @@ package java.util.concurrent;
 public enum TimeUnit {
     NANOSECONDS, MICROSECONDS, MILLISECONDS, SECONDS, MINUTES, HOURS, DAYS;
     public native long convert(long p0, java.util.concurrent.TimeUnit p1);
+    public native long convert(java.time.Duration p0);
     public native long toNanos(long p0);
     public native long toMicros(long p0);
     public native long toMillis(long p0);
@@ -15,4 +16,6 @@ public enum TimeUnit {
     public native void timedWait(java.lang.Object p0, long p1);
     public native void timedJoin(java.lang.Thread p0, long p1);
     public native void sleep(long p0);
+    public native java.time.temporal.ChronoUnit toChronoUnit();
+    public static native java.util.concurrent.TimeUnit of(java.time.temporal.ChronoUnit p0);
 }

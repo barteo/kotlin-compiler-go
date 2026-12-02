@@ -5,8 +5,10 @@ package java.nio.file.attribute;
 public final class FileTime implements java.lang.Comparable<java.nio.file.attribute.FileTime> {
     public static native java.nio.file.attribute.FileTime from(long p0, java.util.concurrent.TimeUnit p1);
     public static native java.nio.file.attribute.FileTime fromMillis(long p0);
+    public static native java.nio.file.attribute.FileTime from(java.time.Instant p0);
     public native long to(java.util.concurrent.TimeUnit p0);
     public native long toMillis();
+    public native java.time.Instant toInstant();
     public native boolean equals(java.lang.Object p0);
     public native int hashCode();
     public native int compareTo(java.nio.file.attribute.FileTime p0);

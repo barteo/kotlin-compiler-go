@@ -10,6 +10,7 @@ public class Thread implements java.lang.Runnable {
     public static native void yield();
     public static native void sleep(long p0);
     public static native void sleep(long p0, int p1);
+    public static native void sleep(java.time.Duration p0);
     public static native void onSpinWait();
     protected native java.lang.Object clone();
     public Thread() {}
@@ -37,6 +38,7 @@ public class Thread implements java.lang.Runnable {
     public final native void join(long p0);
     public final native void join(long p0, int p1);
     public final native void join();
+    public final native boolean join(java.time.Duration p0);
     public static native void dumpStack();
     public final native void setDaemon(boolean p0);
     public final native boolean isDaemon();
