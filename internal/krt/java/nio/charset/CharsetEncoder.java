@@ -18,8 +18,13 @@ public abstract class CharsetEncoder {
     protected native void implOnUnmappableCharacter(java.nio.charset.CodingErrorAction p0);
     public final native float averageBytesPerChar();
     public final native float maxBytesPerChar();
+    public final native java.nio.charset.CoderResult encode(java.nio.CharBuffer p0, java.nio.ByteBuffer p1, boolean p2);
+    public final native java.nio.charset.CoderResult flush(java.nio.ByteBuffer p0);
+    protected native java.nio.charset.CoderResult implFlush(java.nio.ByteBuffer p0);
     public final native java.nio.charset.CharsetEncoder reset();
     protected native void implReset();
+    protected abstract java.nio.charset.CoderResult encodeLoop(java.nio.CharBuffer p0, java.nio.ByteBuffer p1);
+    public final native java.nio.ByteBuffer encode(java.nio.CharBuffer p0);
     public native boolean canEncode(char p0);
     public native boolean canEncode(java.lang.CharSequence p0);
 }

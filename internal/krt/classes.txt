@@ -465,8 +465,20 @@ java/util/function/ObjLongConsumer
 java/util/function/ToDoubleBiFunction
 java/util/function/ToIntBiFunction
 java/util/function/ToLongBiFunction
-# Declared so classes that name them link; java.nio is batch 3.
 java/nio/Buffer
-= java/nio/Buffer
 java/nio/ByteBuffer
-= java/nio/ByteBuffer
+java/nio/CharBuffer
+java/nio/ShortBuffer
+java/nio/IntBuffer
+java/nio/LongBuffer
+java/nio/FloatBuffer
+java/nio/DoubleBuffer
+java/nio/ByteOrder
+java/nio/BufferUnderflowException
+java/nio/BufferOverflowException
+java/nio/ReadOnlyBufferException
+java/nio/InvalidMarkException
+java/nio/charset/CoderResult
+java/nio/charset/MalformedInputException
+java/nio/charset/UnmappableCharacterException
+java/nio/charset/CoderMalfunctionError

@@ -3,4 +3,24 @@
 package java.nio;
 
 public abstract class Buffer {
+    public final native int capacity();
+    public final native int position();
+    public native java.nio.Buffer position(int p0);
+    public final native int limit();
+    public native java.nio.Buffer limit(int p0);
+    public native java.nio.Buffer mark();
+    public native java.nio.Buffer reset();
+    public native java.nio.Buffer clear();
+    public native java.nio.Buffer flip();
+    public native java.nio.Buffer rewind();
+    public final native int remaining();
+    public final native boolean hasRemaining();
+    public abstract boolean isReadOnly();
+    public abstract boolean hasArray();
+    public abstract java.lang.Object array();
+    public abstract int arrayOffset();
+    public abstract boolean isDirect();
+    public abstract java.nio.Buffer slice();
+    public abstract java.nio.Buffer slice(int p0, int p1);
+    public abstract java.nio.Buffer duplicate();
 }

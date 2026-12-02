@@ -7,6 +7,7 @@ public abstract class Reader implements java.lang.Readable, java.io.Closeable {
     public static native java.io.Reader nullReader();
     protected Reader() {}
     protected Reader(java.lang.Object p0) {}
+    public native int read(java.nio.CharBuffer p0);
     public native int read();
     public native int read(char[] p0);
     public abstract int read(char[] p0, int p1, int p2);

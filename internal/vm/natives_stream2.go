@@ -569,30 +569,6 @@ func registerSources() {
 	}
 
 	// Strings.
-	charsNat := func(points bool) Native {
-		return nat(func(t *Thread, a []Value) (Value, *Object) {
-			o := a[0].R
-			return t.source('I', func(t *Thread) (pull, *Object) {
-				cs, exc := t.charSeq(o)
-				if exc != nil {
-					return nil, exc
-				}
-				i := 0
-				return func(t *Thread) (Value, bool, *Object) {
-					if i >= len(cs) {
-						return Value{}, false, nil
-					}
-					c := rune(cs[i])
-					i++
-					if points && utf16IsHigh(c) && i < len(cs) && cs[i] >= 0xDC00 && cs[i] <= 0xDFFF {
-						c = (c-0xD800)<<10 + rune(cs[i]) - 0xDC00 + 0x10000
-						i++
-					}
-					return Int(int32(c)), true, nil
-				}, nil
-			}, nil), nil
-		})
-	}
 	for _, c := range []string{"java/lang/CharSequence", "java/lang/String", "java/lang/StringBuilder", "java/lang/StringBuffer"} {
 		reg(c,
 			"chars()Ljava/util/stream/IntStream;", charsNat(false),
@@ -973,4 +949,30 @@ func init() {
 			return t.vcall(a[0].R, flat, "(Ljava/util/function/Function;)"+S, Ref(fn))
 		}))
 	}
+}
+
+// charsNat is CharSequence.chars, or codePoints if points.
+func charsNat(points bool) Native {
+	return Native(func(t *Thread, a []Value) (Value, *Object) {
+		o := a[0].R
+		return t.source('I', func(t *Thread) (pull, *Object) {
+			cs, exc := t.charSeq(o)
+			if exc != nil {
+				return nil, exc
+			}
+			i := 0
+			return func(t *Thread) (Value, bool, *Object) {
+				if i >= len(cs) {
+					return Value{}, false, nil
+				}
+				c := rune(cs[i])
+				i++
+				if points && utf16IsHigh(c) && i < len(cs) && cs[i] >= 0xDC00 && cs[i] <= 0xDFFF {
+					c = (c-0xD800)<<10 + rune(cs[i]) - 0xDC00 + 0x10000
+					i++
+				}
+				return Int(int32(c)), true, nil
+			}, nil
+		}, nil), nil
+	})
 }

@@ -16,8 +16,13 @@ public abstract class CharsetDecoder {
     protected native void implOnUnmappableCharacter(java.nio.charset.CodingErrorAction p0);
     public final native float averageCharsPerByte();
     public final native float maxCharsPerByte();
+    public final native java.nio.charset.CoderResult decode(java.nio.ByteBuffer p0, java.nio.CharBuffer p1, boolean p2);
+    public final native java.nio.charset.CoderResult flush(java.nio.CharBuffer p0);
+    protected native java.nio.charset.CoderResult implFlush(java.nio.CharBuffer p0);
     public final native java.nio.charset.CharsetDecoder reset();
     protected native void implReset();
+    protected abstract java.nio.charset.CoderResult decodeLoop(java.nio.ByteBuffer p0, java.nio.CharBuffer p1);
+    public final native java.nio.CharBuffer decode(java.nio.ByteBuffer p0);
     public native boolean isAutoDetecting();
     public native boolean isCharsetDetected();
     public native java.nio.charset.Charset detectedCharset();

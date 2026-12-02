@@ -11,6 +11,7 @@ public class CharArrayReader extends java.io.Reader {
     public CharArrayReader(char[] p0, int p1, int p2) {}
     public native int read();
     public native int read(char[] p0, int p1, int p2);
+    public native int read(java.nio.CharBuffer p0);
     public native long skip(long p0);
     public native boolean ready();
     public native boolean markSupported();

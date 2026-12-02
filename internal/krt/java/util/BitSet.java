@@ -6,6 +6,7 @@ public class BitSet implements java.lang.Cloneable, java.io.Serializable {
     public BitSet() {}
     public BitSet(int p0) {}
     public static native java.util.BitSet valueOf(long[] p0);
+    public static native java.util.BitSet valueOf(java.nio.LongBuffer p0);
     public static native java.util.BitSet valueOf(byte[] p0);
     public static native java.util.BitSet valueOf(java.nio.ByteBuffer p0);
     public native byte[] toByteArray();

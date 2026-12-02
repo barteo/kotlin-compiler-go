@@ -7,8 +7,7 @@ import (
 
 // This file has java.nio.charset's CharsetDecoder, CharsetEncoder and
 // CodingErrorAction, and java.net's URLEncoder and URLDecoder. The
-// coders hold their settings only: decoding and encoding work on
-// java.nio buffers, which krt does not have yet.
+// decoding and encoding over buffers is in natives_coding.go.
 
 const (
 	decoderImpl = "sun/nio/cs/StandardDecoder"
@@ -20,6 +19,8 @@ type coder struct {
 	cs                    *Object // the Charset
 	malformed, unmappable *Object // CodingErrorActions
 	replacement           Value   // a String or a byte[]
+	eff                   string  // the charset decoding found: UTF-16BE for UTF-16 ...
+	marked                bool    // whether UTF-16's byte order mark is written
 }
 
 // coderRates returns a charset's average and maximum units per input
@@ -177,9 +178,6 @@ func init() {
 	reg(cea, "toString()Ljava/lang/String;", nat(func(t *Thread, a []Value) (Value, *Object) {
 		return t.str(a[0].R.native.(string)), nil
 	}))
-
-	defGoClass(decoderImpl, "java/nio/charset/CharsetDecoder", nil)
-	defGoClass(encoderImpl, "java/nio/charset/CharsetEncoder", nil)
 
 	co := func(a []Value) *coder { return a[0].R.native.(*coder) }
 	csName := func(t *Thread, a []Value) string { n, _ := t.charsetOf(co(a).cs); return n }

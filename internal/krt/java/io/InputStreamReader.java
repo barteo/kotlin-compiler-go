@@ -8,6 +8,7 @@ public class InputStreamReader extends java.io.Reader {
     public InputStreamReader(java.io.InputStream p0, java.nio.charset.Charset p1) {}
     public InputStreamReader(java.io.InputStream p0, java.nio.charset.CharsetDecoder p1) {}
     public native java.lang.String getEncoding();
+    public native int read(java.nio.CharBuffer p0);
     public native int read();
     public native int read(char[] p0, int p1, int p2);
     public native boolean ready();
