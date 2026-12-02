@@ -75,5 +75,5 @@ ExplicitInlineValueClassesSyntax. `bench/conformance/testfile.go`'s
 - **Release tags**: `release.yml`'s tag pattern accepts no release built
   against an RC.
 - **2.5.0 final**: when it is published, change `2.5.0-RC2` and its
-  SHA-256s to `2.5.0` (see `docs/kotlin-2.4.21-references.md` for every
-  place), and re-check the goldens.
+  SHA-256s to `2.5.0` (`git grep 2.5.0-RC2` finds every place), and
+  re-check the goldens.
