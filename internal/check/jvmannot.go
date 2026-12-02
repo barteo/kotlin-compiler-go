@@ -485,6 +485,7 @@ func (c *Checker) exposeBoxed(ds []syntax.Decl, owner *types.ClassSym, outer boo
 			private := outer || d.Visibility == syntax.Private
 			report(d.Annotations, private, "")
 			report(d.CtorMods.Annotations, private || d.CtorMods.Visibility == syntax.Private, "")
+			c.exposeBoxedSealedCtors(d)
 			for _, sc := range d.Secondaries() {
 				report(sc.Annotations, private || sc.Visibility == syntax.Private, "")
 			}
