@@ -58,7 +58,7 @@ func (t *Thread) format(fmtObj, argsObj *Object) (*Object, *Object) {
 				spec.index = -1
 			} else {
 				if strings.IndexByte(spec.flags, f[i]) >= 0 {
-					return nil, t.throwNew("java/util/DuplicateFormatFlagsException", "Flags = '"+string(f[i])+"'")
+					return nil, t.throwNew("java/util/DuplicateFormatFlagsException", string(f[i]))
 				}
 				spec.flags += string(f[i])
 			}
@@ -84,17 +84,17 @@ func (t *Thread) format(fmtObj, argsObj *Object) (*Object, *Object) {
 			i = j
 		}
 		if i >= len(f) {
-			return nil, t.throwNew("java/util/UnknownFormatConversionException", "Conversion = '%'")
+			return nil, t.throwNew("java/util/UnknownFormatConversionException", "%")
 		}
 		spec.conv = f[i]
 		i++
 		if spec.conv == 't' || spec.conv == 'T' {
 			if i >= len(f) {
-				return nil, t.throwNew("java/util/UnknownFormatConversionException", "Conversion = 't'")
+				return nil, t.throwNew("java/util/UnknownFormatConversionException", "t")
 			}
 			i++
 			t.vm.missing("format %t")
-			return nil, t.throwNew("java/util/UnknownFormatConversionException", "kc run: date/time conversions are not supported")
+			return nil, t.throwMessage("java/util/UnknownFormatConversionException", "kc run: date/time conversions are not supported")
 		}
 		if spec.conv >= 'A' && spec.conv <= 'Z' {
 			spec.upper = true
@@ -127,35 +127,46 @@ func (t *Thread) format(fmtObj, argsObj *Object) (*Object, *Object) {
 			continue
 		}
 		if strings.IndexByte("bhscdoxefga", spec.conv) < 0 {
-			return nil, t.throwNew("java/util/UnknownFormatConversionException", "Conversion = '"+string(f[i-1])+"'")
+			return nil, t.throwNew("java/util/UnknownFormatConversionException", string(f[i-1]))
 		}
 		if strings.Contains(spec.flags, "-") && spec.width < 0 {
 			return nil, t.throwNew("java/util/MissingFormatWidthException", text)
+		}
+		if spec.conv == 's' || spec.conv == 'b' || spec.conv == 'h' {
+			for _, fl := range "+ 0,(" {
+				if strings.ContainsRune(spec.flags, fl) {
+					return nil, t.throwNew("java/util/FormatFlagsConversionMismatchException", "Conversion = "+string(f[i-1])+", Flags = "+string(fl))
+				}
+			}
 		}
 		// The argument.
 		var arg *Object
 		switch {
 		case spec.index == -1:
 			if last < 0 || last >= len(args) {
-				return nil, t.throwNew("java/util/MissingFormatArgumentException", "Format specifier '"+text+"'")
+				return nil, t.throwNew("java/util/MissingFormatArgumentException", text)
 			}
 			arg = args[last]
 		case spec.index > 0:
 			if spec.index > len(args) {
-				return nil, t.throwNew("java/util/MissingFormatArgumentException", "Format specifier '"+text+"'")
+				return nil, t.throwNew("java/util/MissingFormatArgumentException", text)
 			}
 			last = spec.index - 1
 			arg = args[last]
 		default:
 			if ordinary >= len(args) {
-				return nil, t.throwNew("java/util/MissingFormatArgumentException", "Format specifier '"+text+"'")
+				return nil, t.throwNew("java/util/MissingFormatArgumentException", text)
 			}
 			last = ordinary
 			arg = args[ordinary]
 			ordinary++
 		}
 		badConv := func() *Object {
-			return t.throwNew("java/util/IllegalFormatConversionException", string(spec.conv)+" != "+arg.class.JavaName())
+			o, exc := t.construct("java/util/IllegalFormatConversionException", "(CLjava/lang/Class;)V", Int(int32(spec.conv)), Ref(arg.class.Mirror()))
+			if exc != nil {
+				return exc
+			}
+			return o
 		}
 		switch spec.conv {
 		case 'b':
@@ -180,6 +191,27 @@ func (t *Thread) format(fmtObj, argsObj *Object) (*Object, *Object) {
 			}
 			pad(s)
 		case 's':
+			if arg != nil && arg.class.implements(t.vm.mustLoad("java/util/Formattable")) {
+				fl := 0
+				if strings.Contains(spec.flags, "-") {
+					fl |= 1
+				}
+				if spec.upper {
+					fl |= 2
+				}
+				if strings.Contains(spec.flags, "#") {
+					fl |= 4
+				}
+				s, exc := t.formatTo(arg, fl, spec.width, spec.precision)
+				if exc != nil {
+					return nil, exc
+				}
+				b.WriteString(s)
+				continue
+			}
+			if strings.Contains(spec.flags, "#") {
+				return nil, t.throwNew("java/util/FormatFlagsConversionMismatchException", "Conversion = s, Flags = #")
+			}
 			s, exc := t.toString(arg)
 			if exc != nil {
 				return nil, exc

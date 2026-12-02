@@ -67,6 +67,16 @@ func (t *Thread) throwNew(class, msg string) *Object {
 	return t.newThrowable(class, m, nil)
 }
 
+// throwMessage makes an exception of a class with a message, without
+// running a constructor, which might make a message of its own.
+func (t *Thread) throwMessage(class, msg string) *Object {
+	o := t.newThrowable(class, nil, nil)
+	if o.class.Name == class {
+		throwableOf(o).message = t.vm.NewString(msg)
+	}
+	return o
+}
+
 // newThrowable constructs an exception of a class with a message and a
 // cause, either of which may be nil.
 func (t *Thread) newThrowable(class string, msg, cause *Object) *Object {

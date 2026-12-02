@@ -641,3 +641,17 @@ java/text/MessageFormat
 java/util/Formatter
 java/util/FormattableFlags
 java/util/Formattable
+java/util/IllegalFormatException
+java/util/UnknownFormatConversionException
+java/util/DuplicateFormatFlagsException
+java/util/IllegalFormatPrecisionException
+java/util/IllegalFormatWidthException
+java/util/IllegalFormatFlagsException
+java/util/UnknownFormatFlagsException
+java/util/MissingFormatArgumentException
+java/util/MissingFormatWidthException
+java/util/IllegalFormatConversionException
+java/util/FormatFlagsConversionMismatchException
+java/util/IllegalFormatCodePointException
+java/util/FormatterClosedException
+java/text/ChoiceFormat
