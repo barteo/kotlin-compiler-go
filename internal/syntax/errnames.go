@@ -75,6 +75,8 @@ func init() {
 		{`^for-loop range must have an 'iterator\(\)' method`, "ITERATOR_MISSING"},
 		{`^assignments are not expressions`, "ASSIGNMENT_IN_EXPRESSION_CONTEXT"},
 		{`^expected an expression, found a (loop|declaration)`, "EXPRESSION_EXPECTED"},
+		{`^at least one leading whitespace is required`, "LEADING_WHITESPACE_REQUIRED"},
+		{`^at least one trailing whitespace is required`, "TRAILING_WHITESPACE_REQUIRED"},
 		{`^unsupported \[`, "UNSUPPORTED"},
 		{`^the feature ".*" is experimental`, "UNSUPPORTED_FEATURE"},
 		{`^initializer required for destructuring declaration`, "INITIALIZER_REQUIRED_FOR_DESTRUCTURING_DECLARATION"},

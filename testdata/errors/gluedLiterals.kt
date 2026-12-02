@@ -3,9 +3,9 @@
 infix fun Any?.foo(a: Any) {}
 
 fun test(a: Any) {
-    a foo"x" // ERROR literal prefixes and suffixes
-    1in 0..2 // ERROR literal prefixes and suffixes
-    val b = "s"as Any // ERROR literal prefixes and suffixes
+    a foo"x" // ERROR trailing whitespace is required
+    1in 0..2 // ERROR leading whitespace is required
+    val b = "s"as Any // ERROR leading whitespace is required
     a foo "x"
     println(1 in 0..2)
     println("$a${1}" + 'c')

@@ -87,13 +87,12 @@ type WhenSubject struct{ When *syntax.When }
 type bailout struct{}
 
 type lowerer struct {
-	deadLabels   map[any][]string // see syntax.ResolveReturnLabels
-	typeArgDepth int              // how deep in type arguments the type being lowered is
-	s            *psi.Snapshot
-	src          string
-	path         string
-	lines        []int // the offsets at which lines start
-	prov         map[any]psi.NodeID
+	deadLabels map[any][]string // see syntax.ResolveReturnLabels
+	s          *psi.Snapshot
+	src        string
+	path       string
+	lines      []int // the offsets at which lines start
+	prov       map[any]psi.NodeID
 	// annots are the annotation entries, by position.
 	annots map[syntax.Pos]psi.NodeID
 	// negated are the prefix expressions folded into negative literals.

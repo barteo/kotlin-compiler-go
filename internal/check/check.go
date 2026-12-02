@@ -1719,6 +1719,11 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 			c.errorf(ref.Args[0].P, "TYPE_ARGUMENTS_NOT_ALLOWED", "type arguments are not allowed for type parameters")
 			return types.InvalidType
 		}
+		if ref.Placeholder {
+			// _ of a type parameter named _, which K2 makes write in
+			// backticks.
+			c.errorf(ref.P, "UNDERSCORE_USAGE_WITHOUT_BACKTICKS", "names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)")
+		}
 		t = types.ParamType(tp)
 	} else {
 		name := ref.Name
@@ -1761,6 +1766,11 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 					// Kotlin/JS's dynamic type, which kotlinc parses on
 					// the JVM too, to report it.
 					c.errorf(ref.P, "UNSUPPORTED", "unsupported [dynamic type]")
+				} else if ref.Placeholder {
+					// _ in a type, which kotlinc's raw FIR makes a
+					// placeholder projection, allowed only as a call's
+					// type argument.
+					c.errorf(ref.P, "PLACEHOLDER_PROJECTION_IN_TYPEREF", "type arguments are inferred only in calls, not in type references")
 				} else if !c.enumEntryType(ref) {
 					c.errorf(ref.P, "UNRESOLVED_REFERENCE", "unresolved or unsupported type: %s", ref.Name)
 				}
@@ -1776,6 +1786,11 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 				// stays, as in FIR.
 			} else {
 				c.checkClassVisible(cls, ref.P)
+			}
+			if ref.Placeholder && ref.Args != nil {
+				// _<A> of a class named _, which K2 makes write in
+				// backticks, though not _ alone: List<_>.
+				c.errorf(ref.P, "UNDERSCORE_USAGE_WITHOUT_BACKTICKS", "names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)")
 			}
 			c.u.typeUses.Store(ref, cls)
 			if c.hiddenOnly(ref.Name, cls) {
@@ -1993,11 +2008,6 @@ func (c *Checker) applyTypeArgs(cls *types.ClassSym, ref *syntax.TypeRef) types.
 		args[i].T = c.resolveType(a.Type)
 		if args[i].T.K == types.Invalid && !c.u.partial {
 			return types.InvalidType
-		}
-		if a.Underscore && args[i].T.K == types.TypeParam {
-			// Foo<_> of a type parameter named _, which K2 makes write
-			// in backticks (UNDERSCORE_USAGE_WITHOUT_BACKTICKS).
-			c.errorf(a.Type.P, "UNDERSCORE_USAGE_WITHOUT_BACKTICKS", "names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)")
 		}
 		c.projection(a, ps[i], cls)
 	}

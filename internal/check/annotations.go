@@ -202,7 +202,7 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 			arg := &a.Args[j]
 			elems, array, err := syntax.ParseAnnotationArg(c.file.Path, arg)
 			if err != nil {
-				c.errorf(err.Pos, "SYNTAX", "%s", err.Msg)
+				c.errorf(err.Pos, cmp.Or(err.Name, "SYNTAX"), "%s", err.Msg)
 				ok = false
 				continue
 			}

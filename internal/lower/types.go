@@ -267,7 +267,7 @@ func (l *lowerer) userType(n psi.NodeRef) *syntax.TypeRef {
 			case psi.KindUSER_TYPE:
 				flatten(c)
 			case psi.KindREFERENCE_EXPRESSION:
-				if t := first(c); t.Text() != "_" || l.typeArgDepth == 0 {
+				if t := first(c); t.Text() != "_" || !placeholderType(n) {
 					l.underscoreRef(t)
 				}
 				s.name, s.pos = ident(first(c)), l.pos(first(c))
@@ -286,7 +286,7 @@ func (l *lowerer) userType(n psi.NodeRef) *syntax.TypeRef {
 		segs = append(segs, s)
 	}
 	flatten(n)
-	ref := &syntax.TypeRef{P: l.pos(n), Name: segs[0].name, Parts: []syntax.Pos{segs[0].pos}}
+	ref := &syntax.TypeRef{P: l.pos(n), Name: segs[0].name, Parts: []syntax.Pos{segs[0].pos}, Placeholder: placeholderType(n)}
 	i := 0
 	for segs[i].args == (psi.NodeRef{}) && i+1 < len(segs) {
 		i++
@@ -314,10 +314,16 @@ func (l *lowerer) userType(n psi.NodeRef) *syntax.TypeRef {
 	return record(l, ref, n)
 }
 
+// placeholderType reports whether the USER_TYPE n is _ without
+// back-ticks or a qualifier, as _ or _<T> (see TypeRef.Placeholder).
+func placeholderType(n psi.NodeRef) bool {
+	ks := kids(n)
+	return len(ks) >= 1 && ks[0].NumericKind() == psi.KindREFERENCE_EXPRESSION && first(ks[0]).Text() == "_" &&
+		(len(ks) == 1 || len(ks) == 2 && ks[1].NumericKind() == psi.KindTYPE_ARGUMENT_LIST)
+}
+
 // typeArgs lowers a TYPE_ARGUMENT_LIST: <A, out B, in C, *>.
 func (l *lowerer) typeArgs(n psi.NodeRef) []*syntax.TypeArg {
-	l.typeArgDepth++
-	defer func() { l.typeArgDepth-- }()
 	args := []*syntax.TypeArg{}
 	for _, c := range kids(n) {
 		if c.NumericKind() != psi.KindTYPE_PROJECTION {
