@@ -1,0 +1,38 @@
+a, b, c
+1-2-3
+one|two|three
+a|b|c
+a|b||c
+The qui...
+Kotlin kotlin aBc
+[007][ab   ][**x**]
+[true, true, true, true, false]
+xyz 2
+desserts ababab x,x,x
+2 b c
+dflt null hi
+3 'q' file
+the dog ran
+true true a b
+[1, 2, 3, 4]
+[3, 2, 1] 1 false
+[5, 6] [7, 8]
+[1, 3] true [b, c]
+{x,<null>} 0
+Point[x=1,y=2,label=p]
+{"x":1,"label":"p"}
+Point[label=p,x=1,y=2]
+true true false
+23407 true
+notBlank threw java.lang.IllegalArgumentException: name must be set
+isTrue threw java.lang.IllegalArgumentException: value 1 too small
+inclusiveBetween threw java.lang.IllegalArgumentException: The value 7 is not in the specified inclusive range of 1 to 5
+notEmpty threw java.lang.IllegalArgumentException: The validated collection is empty
+validIndex threw java.lang.IndexOutOfBoundsException: The validated array index is invalid: 3
+ok: x
+(k,1) k 1 true k->1
+(1,two,3.0) two -1
+12 true true
+[BB, CCC]
+[2, 4, 6]
+xy
