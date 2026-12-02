@@ -63,8 +63,8 @@ type Path struct {
 	resNames  []string // keys of resources, in class path order
 	// files are the other files of the entries, which only a program the
 	// path runs reads (as ClassLoader.getResource), by path.
-	files map[string][]entry
-	sources   []source
+	files   map[string][]entry
+	sources []source
 	// sourceCount counts the classes of source files: see AddSource.
 	sourceCount int
 	// base is the class path an overlay reads its other classes from:
