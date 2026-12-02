@@ -61,4 +61,5 @@ public final class Long extends java.lang.Number implements java.lang.Comparable
     public static native long max(long p0, long p1);
     public static native long min(long p0, long p1);
     public native java.util.Optional<java.lang.Long> describeConstable();
+    public native java.lang.Long resolveConstantDesc(java.lang.invoke.MethodHandles.Lookup p0);
 }

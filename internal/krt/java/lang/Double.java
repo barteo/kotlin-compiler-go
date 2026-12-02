@@ -46,4 +46,5 @@ public final class Double extends java.lang.Number implements java.lang.Comparab
     public static native double max(double p0, double p1);
     public static native double min(double p0, double p1);
     public native java.util.Optional<java.lang.Double> describeConstable();
+    public native java.lang.Double resolveConstantDesc(java.lang.invoke.MethodHandles.Lookup p0);
 }

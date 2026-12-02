@@ -132,7 +132,7 @@ The Kotlin libraries come from the kotlinc distribution's `lib/` through `KOTLIN
 
 Left out on purpose. Each needs a large subsystem, and no corpus program reaches it:
 
-- `java.lang.invoke`: `MethodHandles`, `MethodHandle`, `VarHandle`, `MethodType`. kc compiles lambdas and string concatenation without `invokedynamic`, and the corpus libraries only reach these on optional paths.
+- `VarHandle`, and the `MethodHandles` combinators past `insertArguments`, `constant` and `identity` (`dropArguments`, `filterReturnValue`, `asSpreader`, …).
 - Networking beyond `URI`/`URL` parsing: `HttpURLConnection`, `CookieManager`, `Proxy`, sockets. `InetAddress` resolves only literal addresses, with no DNS.
 - `javax.xml` (parsers, transformers, `datatype`), which jackson and jsoup only use for optional DOM support.
 - `java.text.Normalizer`, which needs Unicode normalization tables that kc doesn't depend on.
@@ -143,6 +143,7 @@ Partial:
 - **Locales.** The text formats know en_US's names and patterns. `DecimalFormatSymbols` knows the separators of a few languages; other locales get en_US's. `NumberFormat.getCompactNumberInstance` isn't supported.
 - **`String.format` and `Formatter`.** They ignore the locale, and the date/time conversions (`%t`) throw `UnknownFormatConversionException`.
 - **Parallel streams** run sequentially, which the spec allows.
+- **Method handles.** `MethodType`, `MethodHandles.Lookup`'s `find*` and `unreflect*` methods, and `MethodHandle`'s `invokeExact`, `invoke`, `invokeWithArguments`, `bindTo` and `asType` work as on a JVM, with the JDK's access checks and messages. A lookup's private access extends to its class's nest, which the VM takes to be the classes of one outermost class. Each `invokeExact` or `invoke` call site in bytecode gets a method of its own descriptor, as signature polymorphism requires. kc's compiler doesn't emit such sites yet (it compiles a Kotlin `invokeExact(...)` call as a varargs call, which throws), so Kotlin code compiled by kc uses `invokeWithArguments`; jars compiled by javac or kotlinc run as they are.
 - **Class loaders.** The VM has one class namespace: a class of a name is the same class whichever loader asks for it, where a JVM can have one per loader. Subclasses of `ClassLoader` delegate and define as on a JVM, `URLClassLoader` finds classes and resources in its jars and directories, and `Class.getClassLoader` returns the loader that defined a class. But two loaders can't hold two different classes of one name: defining one the VM already has throws `LinkageError`, unless its bytes are the same. A loader's null parent finds the VM's classes, and a class in a `URLClassLoader`'s URLs can be found from anywhere. `getProtectionDomain` gives a domain with no `CodeSource`.
 - **Iteration order.** Directory listings come back sorted by name; the JDK leaves their order unspecified.
 

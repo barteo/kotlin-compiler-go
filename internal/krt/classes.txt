@@ -206,6 +206,64 @@ java/lang/reflect/Member
 java/lang/reflect/Method
 java/lang/reflect/Parameter
 java/lang/reflect/Proxy
+java/lang/invoke/MethodHandle
+= java/lang/invoke/MethodHandle type
+= java/lang/invoke/MethodHandle invokeExact
+= java/lang/invoke/MethodHandle invoke
+= java/lang/invoke/MethodHandle invokeWithArguments
+= java/lang/invoke/MethodHandle bindTo
+= java/lang/invoke/MethodHandle asType
+= java/lang/invoke/MethodHandle toString
+java/lang/invoke/MethodHandles
+= java/lang/invoke/MethodHandles lookup
+= java/lang/invoke/MethodHandles publicLookup
+= java/lang/invoke/MethodHandles privateLookupIn
+= java/lang/invoke/MethodHandles constant
+= java/lang/invoke/MethodHandles identity
+= java/lang/invoke/MethodHandles insertArguments
+java/lang/invoke/MethodHandles$Lookup
+= java/lang/invoke/MethodHandles$Lookup findStatic
+= java/lang/invoke/MethodHandles$Lookup findVirtual
+= java/lang/invoke/MethodHandles$Lookup findSpecial
+= java/lang/invoke/MethodHandles$Lookup findConstructor
+= java/lang/invoke/MethodHandles$Lookup findGetter
+= java/lang/invoke/MethodHandles$Lookup findSetter
+= java/lang/invoke/MethodHandles$Lookup findStaticGetter
+= java/lang/invoke/MethodHandles$Lookup findStaticSetter
+= java/lang/invoke/MethodHandles$Lookup unreflect
+= java/lang/invoke/MethodHandles$Lookup unreflectConstructor
+= java/lang/invoke/MethodHandles$Lookup unreflectGetter
+= java/lang/invoke/MethodHandles$Lookup unreflectSetter
+= java/lang/invoke/MethodHandles$Lookup unreflectSpecial
+= java/lang/invoke/MethodHandles$Lookup lookupClass
+= java/lang/invoke/MethodHandles$Lookup in
+= java/lang/invoke/MethodHandles$Lookup toString
+= java/lang/invoke/MethodHandles$Lookup findClass
+= java/lang/invoke/MethodHandles$Lookup lookupModes
+java/lang/invoke/MethodType
+= java/lang/invoke/MethodType methodType
+= java/lang/invoke/MethodType genericMethodType
+= java/lang/invoke/MethodType parameterType
+= java/lang/invoke/MethodType parameterCount
+= java/lang/invoke/MethodType parameterList
+= java/lang/invoke/MethodType parameterArray
+= java/lang/invoke/MethodType returnType
+= java/lang/invoke/MethodType wrap
+= java/lang/invoke/MethodType unwrap
+= java/lang/invoke/MethodType hasPrimitives
+= java/lang/invoke/MethodType hasWrappers
+= java/lang/invoke/MethodType toMethodDescriptorString
+= java/lang/invoke/MethodType changeReturnType
+= java/lang/invoke/MethodType changeParameterType
+= java/lang/invoke/MethodType insertParameterTypes
+= java/lang/invoke/MethodType appendParameterTypes
+= java/lang/invoke/MethodType dropParameterTypes
+= java/lang/invoke/MethodType erase
+= java/lang/invoke/MethodType generic
+= java/lang/invoke/MethodType equals
+= java/lang/invoke/MethodType hashCode
+= java/lang/invoke/MethodType toString
+java/lang/invoke/WrongMethodTypeException
 java/lang/reflect/Type
 java/lang/reflect/UndeclaredThrowableException
 java/lang/reflect/ParameterizedType

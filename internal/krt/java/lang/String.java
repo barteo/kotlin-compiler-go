@@ -103,4 +103,5 @@ public final class String implements java.io.Serializable, java.lang.Comparable<
     public native java.lang.String intern();
     public native java.lang.String repeat(int p0);
     public native java.util.Optional<java.lang.String> describeConstable();
+    public native java.lang.String resolveConstantDesc(java.lang.invoke.MethodHandles.Lookup p0);
 }

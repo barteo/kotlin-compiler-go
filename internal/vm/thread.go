@@ -467,6 +467,16 @@ func (t *Thread) resolveMethod(s *symbol, op byte) (*resolved, *Object) {
 	if c.IsArray() {
 		c = t.vm.mustLoad("java/lang/Object")
 	}
+	if s.owner == "java/lang/invoke/MethodHandle" && (s.name == "invokeExact" || s.name == "invoke") && op == cf.INVOKEVIRTUAL {
+		// Signature polymorphic: the site's descriptor is the call's.
+		pm, exc := t.polymorphicMethod(c, s.name, s.desc)
+		if exc != nil {
+			return nil, exc
+		}
+		r := &resolved{method: pm, call: callDirect}
+		s.res.Store(r)
+		return r, nil
+	}
 	m = c.method(key)
 	if m == nil {
 		t.vm.missing("method " + s.owner + "." + key)

@@ -62,4 +62,5 @@ public final class Integer extends java.lang.Number implements java.lang.Compara
     public static native int max(int p0, int p1);
     public static native int min(int p0, int p1);
     public native java.util.Optional<java.lang.Integer> describeConstable();
+    public native java.lang.Integer resolveConstantDesc(java.lang.invoke.MethodHandles.Lookup p0);
 }
