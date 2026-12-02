@@ -1,4 +1,5 @@
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentSkipListMap
 
 class Counts : ConcurrentHashMap<String, Int>()
 
@@ -8,6 +9,13 @@ fun main() {
     val k: ConcurrentHashMap.KeySetView<String, Int> = m.keys
     println(k)
     println(m.keys.getMap() === m)
+
+    val s = ConcurrentSkipListMap<String, Int>()
+    s.put("b", 2)
+    s.put("a", 1)
+    val ns: java.util.NavigableSet<String> = s.keys
+    println(ns.first())
+    println(s.keys.descendingSet())
 
     val hm = java.util.HashMap<String, Int>()
     hm.put("x", 1)

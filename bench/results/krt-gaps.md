@@ -9,7 +9,7 @@
 | commons-io-2.15.1.jar | 338 | 7 | 5 | 34 |
 | commons-lang3-3.14.0.jar | 403 | 9 | 0 | 9 |
 | failureaccess-1.0.3.jar | 2 | 0 | 0 | 0 |
-| gson-2.10.jar | 217 | 0 | 0 | 4 |
+| gson-2.10.jar | 217 | 0 | 0 | 3 |
 | guava-33.4.6-jre.jar | 1968 | 21 | 17 | 36 |
 | jackson-annotations-2.16.1.jar | 73 | 0 | 0 | 0 |
 | jackson-core-2.16.1.jar | 207 | 0 | 0 | 6 |
@@ -115,7 +115,7 @@
 | 1 | `sun/misc/Unsafe.objectFieldOffset(Ljava/lang/reflect/Field;)J` | guava-33.4.6-jre |
 | 1 | `sun/misc/Unsafe.putObject(Ljava/lang/Object;JLjava/lang/Object;)V` | guava-33.4.6-jre |
 
-## Methods the library declares that the VM has no native of (88)
+## Methods the library declares that the VM has no native of (87)
 
 | Referring classes | Gap | Jars |
 |---:|:---|:---|
@@ -198,7 +198,6 @@
 | 1 | `java/util/concurrent/ArrayBlockingQueue.offer(Ljava/lang/Object;)Z` | jackson-core-2.16.1 |
 | 1 | `java/util/concurrent/ArrayBlockingQueue.poll()Ljava/lang/Object;` | jackson-core-2.16.1 |
 | 1 | `java/util/concurrent/ConcurrentLinkedDeque.<init>()V` | jackson-core-2.16.1 |
-| 1 | `java/util/concurrent/ConcurrentSkipListMap.<init>()V` | gson-2.10 |
 | 1 | `java/util/concurrent/TimeUnit.timedJoin(Ljava/lang/Thread;J)V` | guava-33.4.6-jre |
 | 1 | `java/util/concurrent/TimeUnit.timedWait(Ljava/lang/Object;J)V` | guava-33.4.6-jre |
 | 1 | `java/util/concurrent/atomic/AtomicIntegerFieldUpdater.decrementAndGet(Ljava/lang/Object;)I` | guava-33.4.6-jre |

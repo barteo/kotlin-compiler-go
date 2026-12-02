@@ -14,6 +14,32 @@ type treeMap struct {
 	isSet bool // a TreeSet's: its views may add keys
 	// keyType is an EnumMap's enum class, whose constants alone are keys.
 	keyType *Class
+	// conc is a ConcurrentSkipListMap's own object, whose monitor locks
+	// the map and its views. Its views are the ConcurrentSkipListMap
+	// classes, its iterators are weakly consistent (they never throw
+	// ConcurrentModificationException) and its entries are immutable
+	// snapshots.
+	conc *Object
+}
+
+// csmPrefix is the prefix of the ConcurrentSkipListMap view classes.
+const csmPrefix = "java/util/concurrent/ConcurrentSkipListMap$"
+
+// viewClass is the class of a view of tm: the TreeMap one or, for a
+// ConcurrentSkipListMap, its own.
+func (tm *treeMap) viewClass(name string) string {
+	if tm.conc != nil {
+		if name == "NavigableSubMap" {
+			name = "SubMap"
+		}
+		return csmPrefix + name
+	}
+	return "java/util/TreeMap$" + name
+}
+
+// immutableEntry is an AbstractMap.SimpleImmutableEntry of n's mapping.
+func (t *Thread) immutableEntry(n *hnode) (*Object, *Object) {
+	return t.construct("java/util/AbstractMap$SimpleImmutableEntry", "(Ljava/lang/Object;Ljava/lang/Object;)V", Ref(n.key), Ref(n.val))
 }
 
 // treeView is the payload of a TreeMap, a TreeSet and their views: the
@@ -264,11 +290,15 @@ func init() {
 		if exc != nil {
 			return void, exc
 		}
-		return Ref(t.vm.newGo("java/util/TreeMap$Iter", &treeIter{t: v.t, nodes: ns, mod: v.t.mod, kind: kind})), nil
+		return Ref(t.vm.newGo(v.t.viewClass("Iter"), &treeIter{t: v.t, nodes: ns, mod: v.t.mod, kind: kind})), nil
 	}
-	snapshot := func(t *Thread, n *hnode) Value {
+	snapshot := func(t *Thread, v *treeView, n *hnode) Value {
 		if n == nil {
 			return void
+		}
+		if v.t.conc != nil {
+			e, _ := t.immutableEntry(n)
+			return Ref(e)
 		}
 		return Ref(t.entryObj(&hnode{key: n.key, val: n.val}))
 	}
@@ -279,10 +309,10 @@ func init() {
 		return Ref(n.key)
 	}
 	mapView := func(t *Thread, v *treeView) Value {
-		return Ref(t.vm.newGo("java/util/TreeMap$NavigableSubMap", v))
+		return Ref(t.vm.newGo(v.t.viewClass("NavigableSubMap"), v))
 	}
 	setView := func(t *Thread, v *treeView) Value {
-		return Ref(t.vm.newGo("java/util/TreeMap$KeySet", v))
+		return Ref(t.vm.newGo(v.t.viewClass("KeySet"), v))
 	}
 	size := nat(func(t *Thread, a []Value) (Value, *Object) {
 		a0, b, exc := t.span(tv(a))
@@ -321,7 +351,7 @@ func init() {
 			if entry {
 				out = append(out, n.name+"Entry("+obj+")"+ent, nat(func(t *Thread, a []Value) (Value, *Object) {
 					x, exc := t.nav(tv(a), a[1].R, n.above, n.incl)
-					return snapshot(t, x), exc
+					return snapshot(t, tv(a), x), exc
 				}), n.name+"Key("+obj+")"+obj, nat(func(t *Thread, a []Value) (Value, *Object) {
 					x, exc := t.nav(tv(a), a[1].R, n.above, n.incl)
 					return keyOf(x), exc
@@ -415,19 +445,19 @@ func init() {
 		}),
 		"firstEntry()" + ent, nat(func(t *Thread, a []Value) (Value, *Object) {
 			n, exc := t.end(tv(a), false)
-			return snapshot(t, n), exc
+			return snapshot(t, tv(a), n), exc
 		}),
 		"lastEntry()" + ent, nat(func(t *Thread, a []Value) (Value, *Object) {
 			n, exc := t.end(tv(a), true)
-			return snapshot(t, n), exc
+			return snapshot(t, tv(a), n), exc
 		}),
 		"pollFirstEntry()" + ent, nat(func(t *Thread, a []Value) (Value, *Object) {
 			n, exc := poll(t, tv(a), false)
-			return snapshot(t, n), exc
+			return snapshot(t, tv(a), n), exc
 		}),
 		"pollLastEntry()" + ent, nat(func(t *Thread, a []Value) (Value, *Object) {
 			n, exc := poll(t, tv(a), true)
-			return snapshot(t, n), exc
+			return snapshot(t, tv(a), n), exc
 		}),
 		"keySet()Ljava/util/Set;", nat(func(t *Thread, a []Value) (Value, *Object) { return setView(t, tv(a)), nil }),
 		"navigableKeySet()Ljava/util/NavigableSet;", nat(func(t *Thread, a []Value) (Value, *Object) { return setView(t, tv(a)), nil }),
@@ -437,10 +467,10 @@ func init() {
 			return setView(t, &w), nil
 		}),
 		"values()" + coll, nat(func(t *Thread, a []Value) (Value, *Object) {
-			return Ref(t.vm.newGo("java/util/TreeMap$Values", tv(a))), nil
+			return Ref(t.vm.newGo(tv(a).t.viewClass("Values"), tv(a))), nil
 		}),
 		"entrySet()Ljava/util/Set;", nat(func(t *Thread, a []Value) (Value, *Object) {
-			return Ref(t.vm.newGo("java/util/TreeMap$EntrySet", tv(a))), nil
+			return Ref(t.vm.newGo(tv(a).t.viewClass("EntrySet"), tv(a))), nil
 		}),
 		"descendingMap()Ljava/util/NavigableMap;", nat(func(t *Thread, a []Value) (Value, *Object) {
 			w := *tv(a)
@@ -476,7 +506,7 @@ func init() {
 				if _, exc := t.vcall(a[1].R, "accept", "("+obj+obj+")V", Ref(n.key), Ref(n.val)); exc != nil {
 					return void, exc
 				}
-				if v.t.mod != mod {
+				if v.t.mod != mod && v.t.conc == nil {
 					return void, t.cme()
 				}
 			}
@@ -800,11 +830,11 @@ func init() {
 
 	// Iterators.
 	ti := func(a []Value) *treeIter { return a[0].R.native.(*treeIter) }
-	defGoClass("java/util/TreeMap$Iter", "", []string{"java/util/Iterator"},
+	iterNatives := []any{
 		"hasNext()Z", nat(func(t *Thread, a []Value) (Value, *Object) { return Bool(ti(a).i < len(ti(a).nodes)), nil }),
-		"next()"+obj, nat(func(t *Thread, a []Value) (Value, *Object) {
+		"next()" + obj, nat(func(t *Thread, a []Value) (Value, *Object) {
 			it := ti(a)
-			if it.t.mod != it.mod {
+			if it.t.mod != it.mod && it.t.conc == nil {
 				return void, t.cme()
 			}
 			if it.i >= len(it.nodes) {
@@ -819,12 +849,24 @@ func init() {
 			case 'v':
 				return Ref(n.val), nil
 			}
+			if it.t.conc != nil {
+				e, exc := t.immutableEntry(n)
+				return Ref(e), exc
+			}
 			return Ref(t.entryObj(n)), nil
 		}),
 		"remove()V", nat(func(t *Thread, a []Value) (Value, *Object) {
 			it := ti(a)
 			if it.current == nil {
 				return void, t.throwNew("java/lang/IllegalStateException", "")
+			}
+			if it.t.conc != nil {
+				m := it.t.conc.monitor()
+				m.enter(t)
+				it.t.removeNode(it.current)
+				m.exit(t)
+				it.current = nil
+				return void, nil
 			}
 			if it.t.mod != it.mod {
 				return void, t.cme()
@@ -834,7 +876,8 @@ func init() {
 			it.mod = it.t.mod
 			return void, nil
 		}),
-	)
+	}
+	defGoClass("java/util/TreeMap$Iter", "", []string{"java/util/Iterator"}, iterNatives...)
 
 	// The set natives, for TreeSet and the key sets of TreeMaps.
 	present := func(t *Thread) *Object { return t.vm.Intern("") }
@@ -973,11 +1016,12 @@ func init() {
 		"clone()"+obj, nat(cloneTree),
 	)
 	defGoClass("java/util/TreeMap$KeySet", "java/util/AbstractSet", []string{"java/util/NavigableSet"}, setNatives...)
-	defGoClass("java/util/TreeMap$Values", "java/util/AbstractCollection", nil,
+	valuesNatives := []any{
 		"size()I", size,
 		"clear()V", clearN,
 		"iterator()Ljava/util/Iterator;", nat(func(t *Thread, a []Value) (Value, *Object) { return newIter(t, tv(a), 'v') }),
-	)
+	}
+	defGoClass("java/util/TreeMap$Values", "java/util/AbstractCollection", nil, valuesNatives...)
 	entryOf := func(t *Thread, v *treeView, o *Object) (*hnode, *Object) {
 		if o == nil || !o.class.SubclassOf(t.vm.mustLoad("java/util/Map$Entry")) {
 			return nil, nil
@@ -995,20 +1039,25 @@ func init() {
 		}
 		return n, nil
 	}
-	defGoClass("java/util/TreeMap$EntrySet", "java/util/AbstractSet", nil,
+	entryNatives := []any{
 		"size()I", size,
 		"clear()V", clearN,
 		"iterator()Ljava/util/Iterator;", nat(func(t *Thread, a []Value) (Value, *Object) { return newIter(t, tv(a), 'e') }),
-		"contains("+obj+")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
+		"contains(" + obj + ")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
 			n, exc := entryOf(t, tv(a), a[1].R)
 			return Bool(n != nil), exc
 		}),
-		"remove("+obj+")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
+		"remove(" + obj + ")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
 			n, exc := entryOf(t, tv(a), a[1].R)
 			if n != nil {
 				tv(a).t.removeNode(n)
 			}
 			return Bool(n != nil), exc
 		}),
-	)
+	}
+	defGoClass("java/util/TreeMap$EntrySet", "java/util/AbstractSet", nil, entryNatives...)
+	regSkipListMap(skipListNatives{
+		mapN: mapNatives, setN: setNatives, valuesN: valuesNatives, entryN: entryNatives, iterN: iterNatives,
+		cmp: sortedComparator,
+	})
 }

@@ -1,0 +1,31 @@
+{a=2, b=1, c=4, d=0, e=3}
+a e 5
+c b=1 null null
+a=2 e=3
+setValue: java.lang.UnsupportedOperationException
+put null key: java.lang.NullPointerException
+put null value: java.lang.NullPointerException
+get null: java.lang.NullPointerException
+containsValue null: java.lang.NullPointerException
+ceilingKey null: java.lang.NullPointerException
+headMap null: java.lang.NullPointerException
+true true null -1
+{e=3, d=0, c=4, b=1, a=2} e java.util.concurrent.ConcurrentSkipListMap$SubMap
+{b=1, c=4} {a=2, b=1} {d=0, e=3} {b=1, c=4, d=0, e=3}
+sub put out of range: java.lang.IllegalArgumentException
+{a=2, b=1, bz=7, c=4, d=0, e=3} 3
+[a, b, c, d, e] java.util.concurrent.ConcurrentSkipListMap$KeySet a [e, d, c, b, a] [e, d, c, b, a] [a, b]
+keySet add: java.lang.UnsupportedOperationException
+{a=2, b=1, c=4, d=0} [2, 1, 4, 0] [a=2, b=1, c=4, d=0]
+a b c d {a=2, b=1, bb=10, c=4}
+{a=2, b=1, c=4}
+2 null 5 false true false
+102 7 null 103
+{a=103, b=1, c=4}
+a=103 c=4 {b=1}
+{y=2, x=1, w=3} true
+{y=2, x=1, w=3, v=4} {p=2, q=1}
+map ctor with null: java.lang.NullPointerException
+{y=2, x=1, w=3} {z=0, y=2, x=1, w=3} true true
+6 {y=20, x=10, w=30}
+50 2000 40
