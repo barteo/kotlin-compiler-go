@@ -4,6 +4,7 @@ import (
 	"maps"
 	"math"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -87,6 +88,10 @@ type stateMachine struct {
 	saved              []*suspendPoint // the points whose locals are saved, in order
 	nextLines          []int           // the line after each of them, for DebugMetadata
 	call               func(g *gen)    // invokeSuspend's call of the function, its arguments on the stack
+
+	// hoisted are the resume points, as resumes, that don't check the
+	// result themselves: the dispatch does (see suspendCheck).
+	hoisted []bool
 }
 
 // suspendPoint is a call of a suspend function being generated.
@@ -115,6 +120,11 @@ type suspendPoint struct {
 	// inline is set on the call of an inline function: its suspension
 	// points are in its body.
 	inline bool
+	// noWrap is set on a point of a function in tail form whose call
+	// takes the continuation as it is (see wrapContinuation): one that
+	// wrapped it already, or a call of FunctionN's invoke, whose array
+	// holds it, as kotlinc's does.
+	noWrap bool
 }
 
 // inlineSuspend generates a marker of a suspension point in the copy of
@@ -174,6 +184,12 @@ func (g *gen) calledSuspend(x *syntax.Call) {
 	}
 	if p := sm.points[len(sm.points)-1]; p.call == x && p.inline {
 		p.inline = false
+		if g.wrapsContinuation() {
+			// The continuation is on the stack: the call takes the
+			// wrapped one instead.
+			g.code.Op(cf.POP)
+			g.wrapContinuation(sm.completion, p)
+		}
 		if sm.forInline {
 			g.mark(inline.BeforeSuspend)
 		}
@@ -440,9 +456,30 @@ func (g *gen) endSuspend() {
 	ise := cf.NewLabel()
 	c.Place(sm.dispatch)
 	if len(sm.resumes) > 0 {
+		// The resume points that don't check the result: if all, the
+		// dispatch checks it first, as kotlinc's does. Otherwise a point
+		// is in a try, and kotlinc checks at each point, which the others
+		// do here on the way from the dispatch.
+		all := !slices.Contains(sm.hoisted, false)
+		if all && len(sm.hoisted) > 0 {
+			g.throwOnFailure(sm.result)
+		}
+		targets := slices.Clone(sm.resumes)
+		var stubs []int
+		for i, h := range sm.hoisted {
+			if h && !all {
+				targets[i] = c.NewFrameLabel(nil, sm.entry)
+				stubs = append(stubs, i)
+			}
+		}
 		c.Local(cf.ALOAD, sm.cont)
 		c.FieldInsn(cf.GETFIELD, sm.cls, "label", "I")
-		c.TableSwitch(1, ise, sm.resumes)
+		c.TableSwitch(1, ise, targets)
+		for _, i := range stubs {
+			c.Place(targets[i])
+			g.throwOnFailure(sm.result)
+			c.Jump(cf.GOTO, sm.resumes[i])
+		}
 	} else {
 		c.Jump(cf.GOTO, ise)
 	}
@@ -625,7 +662,8 @@ func (g *gen) suspendMain(fd *syntax.FunDecl) {
 		code.Local(cf.ALOAD, 0)
 		code.FieldInsn(cf.GETFIELD, name, "args", argsDesc)
 	}
-	code.Local(cf.ALOAD, k)
+	// A tail call, as kotlinc's, which has no line.
+	wrapContinuation(code, name, "invoke", filepath.Base(g.file.Path), 0, k)
 	code.Invoke(cf.INVOKESTATIC, facade.Name, "main", mainDesc)
 	done := cf.NewLabel()
 	code.Op(cf.DUP)
@@ -839,11 +877,92 @@ func (g *gen) continuationArg(x *syntax.Call) {
 // and the label set first.
 func (g *gen) passContinuation(p *suspendPoint) {
 	p.armed = true
-	g.currentContinuation()
+	if g.wrapsContinuation() && !p.noWrap {
+		g.wrapContinuation(g.sm.completion, p)
+	} else {
+		g.currentContinuation()
+	}
 	if g.sm.forInline {
 		g.mark(inline.BeforeSuspend)
 	}
 	g.saveLocals(p)
+}
+
+// wrapsContinuation reports whether the function being generated, in
+// tail form, passes its callees its continuation wrapped, as kotlinc 2.5
+// does (WrapContinuationForTailCallFunctions, KT-74051).
+func (g *gen) wrapsContinuation() bool {
+	sm := g.sm
+	return sm != nil && sm.cls == "" && !sm.forInline
+}
+
+// wrapContinuation pushes the continuation in local k as
+// TailCallAsyncStackTraceEntryKt.wrapContinuation returns it, for the
+// call of suspension point p, or of one in an inlined body if nil, of a
+// function in tail form: given the function's class, name, file and the
+// call's line, and the names and
+// values of the variables in scope, it returns the continuation, unless
+// a debugger replaced it with one that wraps it, which a tail call's
+// async stack trace then shows, as a state machine's continuation.
+func (g *gen) wrapContinuation(k int, p *suspendPoint) {
+	sm := g.sm
+	c := g.code
+	line := c.LastLine()
+	if p != nil && p.call != nil && p.call.P.Line > 0 && g.noLines == 0 {
+		line = p.call.P.Line // kotlinc's call's, before its arguments'
+	}
+	wrapContinuation(c, g.cls.Name, sm.name, filepath.Base(g.file.Path), line, k)
+}
+
+// wrapContinuation pushes the continuation in local k of method name of
+// class cls, from source file file, wrapped for a tail call on line
+// line: see gen.wrapContinuation.
+func wrapContinuation(c *cf.Code, cls, name, file string, line, k int) {
+	c.Sconst(strings.ReplaceAll(cls, "/", "."))
+	c.Sconst(name)
+	c.Sconst(file)
+	c.Iconst(int32(max(line, 0)))
+	var vars []cf.NamedLocal
+	for _, v := range c.InScope() {
+		if v.Name != "$completion" {
+			vars = append(vars, v)
+		}
+	}
+	c.Iconst(int32(2 * len(vars)))
+	c.ANewArray("java/lang/Object")
+	for i, v := range vars {
+		c.Op(cf.DUP)
+		c.Iconst(int32(2 * i))
+		c.Sconst(v.Name)
+		c.Op(cf.AASTORE)
+		c.Op(cf.DUP)
+		c.Iconst(int32(2*i + 1))
+		d := c.LocalDesc(v.Slot)
+		c.Local(loadOpOf(d), v.Slot)
+		if box := primitiveBoxes[d]; box != "" {
+			c.Invoke(cf.INVOKESTATIC, box, "valueOf", "("+d+")L"+box+";")
+		}
+		c.Op(cf.AASTORE)
+	}
+	c.Local(cf.ALOAD, k)
+	c.Invoke(cf.INVOKESTATIC, "kotlin/coroutines/jvm/internal/TailCallAsyncStackTraceEntryKt", "wrapContinuation",
+		"(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I[Ljava/lang/Object;"+types.ContinuationDesc+")"+types.ContinuationDesc)
+}
+
+// primitiveBoxes are the classes that box the primitive types, by
+// descriptor.
+var primitiveBoxes = map[string]string{"Z": "java/lang/Boolean", "B": "java/lang/Byte", "C": "java/lang/Character",
+	"S": "java/lang/Short", "I": "java/lang/Integer", "J": "java/lang/Long", "F": "java/lang/Float", "D": "java/lang/Double"}
+
+// inTry reports whether handlers protect the code being generated: a
+// try's of the program, or an inlined body's.
+func (g *gen) inTry() bool {
+	for _, t := range g.tries {
+		if t.protects {
+			return true
+		}
+	}
+	return false
 }
 
 // continuationAlias records that a local holds the continuation.
@@ -1035,7 +1154,14 @@ func (g *gen) suspendCheck(p *suspendPoint) {
 		t.gaps = append(t.gaps, gap)
 	}
 	p.resumed = c.Pos()
-	g.throwOnFailure(sm.result)
+	// As kotlinc 2.5's, a suspend lambda none of whose points is in a
+	// try checks the result before its dispatch, not at each resume
+	// point (see endSuspend).
+	hoisted := sm.lambda && !g.inTry()
+	sm.hoisted = append(sm.hoisted, hoisted)
+	if !hoisted {
+		g.throwOnFailure(sm.result)
+	}
 	c.Local(cf.ALOAD, sm.result)
 	if raw {
 		// Resumed with the value boxed; the call returns it unboxed.
@@ -1163,6 +1289,13 @@ func (g *gen) suspendIntrinsic(x *syntax.Call) {
 		panic("suspendCoroutineUninterceptedOrReturn outside a state machine")
 	}
 	p := g.suspendStart(x, x.Sym)
+	if g.wrapsContinuation() {
+		// As kotlinc's: the wrapped continuation replaces the function's,
+		// which the lambda gets, and the call's probe.
+		g.wrapContinuation(g.sm.completion, p)
+		g.code.Local(cf.ASTORE, g.sm.completion)
+		p.noWrap = true
+	}
 	g.passContinuation(p)
 	g.inlineLambda(x.Args[0].(*syntax.Lambda))
 	if g.code.Reachable() {

@@ -237,6 +237,7 @@ type Code struct {
 	err        error
 	lines      []lineEntry
 	vars       []localVar
+	scopes     []int    // the marks of the scopes open here (see Scope)
 	descs      []string // the type descriptor of each slot allocated by AllocLocal
 	hasThis    bool     // an instance method, whose local 0 is named this
 	name       string   // the method's name
