@@ -1,6 +1,6 @@
 # Survey: kotlinx-datetime v0.8.0
 
-Written by `bench/survey` (see `bench/survey.sh`). For each file, a detector that reads kc's tokens lists the features it uses that kc doesn't support. A file is *blocked* by each of them. The detector only sees syntax and the names of the 147 inline-only functions of the standard library's default imports, so an unblocked file isn't guaranteed to compile.
+Written by `bench/survey` (see `bench/survey.sh`). For each file, a detector that reads kc's tokens lists the features it uses that kc doesn't support. A file is *blocked* by each of them. The detector only sees syntax and the names of the 150 inline-only functions of the standard library's default imports, so an unblocked file isn't guaranteed to compile.
 
 ## main: 69 files, 13870 lines
 
@@ -46,6 +46,8 @@ At each step, the feature that unblocks the most files given the ones before it,
 | `appendLine` | 1 | 12 |
 | `isInfinite` | 1 | 1 |
 | `onFailure` | 1 | 1 |
+| `onFalse` | 1 | 2 |
+| `onTrue` | 1 | 7 |
 | `sumOf` | 1 | 1 |
 
 ### Files
