@@ -392,22 +392,22 @@ Kotlin 2.5.0-RC2's tests on `kc`, which the baselines in
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
 | run (of 11,558) | 9,255 | |
-| rejects invalid | 4,777 | 51.6% |
-| accepts valid | 4,424 | 47.8% |
-| rejects valid | 15 | 0.2% |
+| rejects invalid | 4,779 | 51.6% |
+| accepts valid | 4,439 | 48.0% |
+| rejects valid | 0 | 0.0% |
 | parse/unsupported | 1 | |
-| accepts invalid | 38 | 0.4% |
+| accepts invalid | 36 | 0.4% |
 | crash | 0 | |
 
-`kc` agrees with `kotlinc` on 99.4% of the diagnostics tests it runs,
-and reports 23,624 of the 23,886 expected errors (98.9%) on their lines,
-22,407 of them (93.8%) under the names `kotlinc` gives them (the rest is
+`kc` agrees with `kotlinc` on 99.6% of the diagnostics tests it runs,
+and reports 23,629 of the 23,886 expected errors (98.9%) on their lines,
+22,413 of them (93.8%) under the names `kotlinc` gives them (the rest is
 the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 4,346 of the 4,462 expected warnings (97.4%), with 25 warnings on
-lines that expect none. It reports 366 errors on lines that expect
+and 4,351 of the 4,462 expected warnings (97.5%), with 25 warnings on
+lines that expect none. It reports 350 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
-15 of them in tests `kotlinc` compiles.
+none of them in tests `kotlinc` compiles.
 
 Every box test passes. The tests of the features still experimental in
 Kotlin 2.5 aren't run: those that turn one on with `LANGUAGE`, and
@@ -423,9 +423,8 @@ off experimental ones. `kotlinc` puts all 312 in the category their
 markup says. Most of the failures are among them (see
 [kotlin-2.5-gaps.md](kotlin-2.5-gaps.md)):
 
-- **Rejects valid**: exhaustiveness and type parameters
-  (`tests/when/`, 3).
-- **Accepts invalid**: 38 tests, by the errors they expect led by
+- **Rejects valid**: none.
+- **Accepts invalid**: 36 tests, by the errors they expect led by
   `ARGUMENT_TYPE_MISMATCH`, `UNRESOLVED_REFERENCE` and
   `UNSUPPORTED_FEATURE` (6 each).
 - **Parse/unsupported**: a companion block in a test that turns

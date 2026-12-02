@@ -10,6 +10,7 @@ func TestResolutionCases(t *testing.T) {
 		"testdata/inference_select.kt",
 		"testdata/aliascompanion.kt",
 		"testdata/packageargs.kt",
+		"testdata/packageargs_error.kt",
 		"testdata/aliasedlevel.kt",
 	} {
 		t.Run(f, func(t *testing.T) {
