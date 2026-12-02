@@ -476,6 +476,12 @@ func (m *modChecker) nested(cd *syntax.ClassDecl, s modScope, local, inner, comp
 	if companion && !s.clsInner {
 		return false
 	}
+	if companion && (s.clsLocal || s.inAnon) {
+		// A companion of an inner class of a local class or an object
+		// expression (Kotlin 2.3's ForbidCompanionInLocalInnerClass).
+		m.errorf(cd.P, "NESTED_CLASS_NOT_ALLOWED_IN_LOCAL_ERROR", "'Companion object' is prohibited here")
+		return true
+	}
 	bad := false
 	if s.clsEntry {
 		bad = !inner && !companion
