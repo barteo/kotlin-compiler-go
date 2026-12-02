@@ -20,10 +20,11 @@ name: Release
 # kc-aa-api, and the natives jars, published to a staging repository and
 # signed; a Gradle build on each platform that depends on them by their
 # coordinates (jvm/publish/smoke); and, for a pushed tag, the upload to
-# Maven Central, in the "release" environment, whose secrets are the
-# Central Portal token (MAVEN_CENTRAL_USERNAME, MAVEN_CENTRAL_PASSWORD) and
-# the signing key (SIGNING_KEY, SIGNING_PASSWORD). The deployment waits on
-# central.sonatype.com for a person to release it.
+# Maven Central. A tag's signing and its upload run in the "release"
+# environment, whose secrets are the signing key (SIGNING_KEY,
+# SIGNING_PASSWORD) and the Central Portal token (MAVEN_CENTRAL_USERNAME,
+# MAVEN_CENTRAL_PASSWORD). The deployment waits on central.sonatype.com for
+# a person to release it.
 
 on:
   push:
@@ -243,6 +244,10 @@ jobs:
     needs: [build, libkc]
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # A tag's artifacts are signed with the "release" environment's key. A
+    # run by hand has no environment, so that a branch needs no leave to use
+    # it.
+    environment: ${{ github.event_name == 'push' && github.ref_type == 'tag' && 'release' || '' }}
     env:
       VERSION: ${{ needs.build.outputs.version }}
     steps:
@@ -269,13 +274,18 @@ jobs:
           path: natives
           merge-multiple: true
 
-      # A tag's artifacts are signed here, and so is a run by hand, to check
-      # the signing, when the secrets are there.
+      # A tag's artifacts are signed here, and a tag without the key fails
+      # here rather than at the upload. A run by hand signs only if the
+      # repository itself has the secrets.
       - name: Build, sign and stage
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: |
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_TYPE" = tag ] && [ -z "$SIGNING_KEY" ]; then
+            echo "::error::no SIGNING_KEY: the release environment's secrets are the signing key and its password"
+            exit 1
+          fi
           [ "$(ls natives/libkc-natives-*.jar | wc -l)" = 6 ] || { ls natives; echo "::error::not six natives jars"; exit 1; }
           KC_VERSION=$VERSION KC_NATIVES=natives jvm/kc-aa/package.sh
           gradle -q -p jvm/publish publishAllPublicationsToStagingRepository

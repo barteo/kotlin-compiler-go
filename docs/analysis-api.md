@@ -109,7 +109,7 @@ Hilt's Android processors (`@AndroidEntryPoint`, `@HiltAndroidApp`, `@HiltViewMo
 
 kc's Analysis API is published to Maven, so that a Gradle build, such as detekt's, depends on it
 with ordinary coordinates (`jvm/README.md`, "Maven artifacts"). Group `io.github.barteo.kc`, version
-the kc release's (`<kotlin>-<n>`, such as `2.4.21-1`):
+the kc release's (`<kotlin>-<n>`, such as `2.4.21-2`):
 
 - `kc-aa`: `jvm/kc-aa/build.sh`'s `kc-aa.jar`. Its dependencies are `kc-aa-api` and
   `org.jetbrains.kotlin:kotlin-compiler:2.4.21` (compile), plus `kotlin-stdlib` and `kotlin-reflect`
