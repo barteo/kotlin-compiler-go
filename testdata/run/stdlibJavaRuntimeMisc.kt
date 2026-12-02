@@ -1,8 +1,8 @@
 // Runtime API that IntelliJ's core and detekt reach under kc run: system
 // properties, doPrivileged, the atomic field updaters' final methods,
 // the shared empty collections, windows-125x charsets, property change
-// events, Path.relativize with "." and "..", ReferenceQueue timeouts and
-// shutdown hooks.
+// events, URL.toURI, Path.relativize with "." and "..", ReferenceQueue
+// timeouts and shutdown hooks.
 import java.beans.PropertyChangeEvent
 import java.beans.PropertyChangeListener
 import java.beans.PropertyChangeSupport
@@ -157,6 +157,8 @@ fun main() {
     charsets()
     events()
     relativize()
+    attempt("toURI") { java.net.URL("https://github.com/JetBrains/kotlin/blob/v1.3.50/a.kt").toURI() }
+    attempt("toURI space") { java.net.URL("http://h/a b").toURI() }
     println(ReferenceQueue<Any>().remove(1))
     attempt("remove(-1)") { ReferenceQueue<Any>().remove(-1) }
     val rt = Runtime.getRuntime()

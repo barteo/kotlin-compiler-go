@@ -259,6 +259,10 @@ func init() {
 		}),
 		"toString()"+str, nat(func(t *Thread, a []Value) (Value, *Object) { return t.str(u(a).String()), nil }),
 		"toExternalForm()"+str, nat(func(t *Thread, a []Value) (Value, *Object) { return t.str(u(a).String()), nil }),
+		"toURI()Ljava/net/URI;", nat(func(t *Thread, a []Value) (Value, *Object) {
+			o, exc := t.construct("java/net/URI", "("+str+")V", t.str(u(a).String()))
+			return Ref(o), exc
+		}),
 		"hashCode()I", nat(func(t *Thread, a []Value) (Value, *Object) { return Int(javaStringHash(u(a).String())), nil }),
 		"equals("+obj+")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
 			o, ok := a[1].R.nativeURL()
