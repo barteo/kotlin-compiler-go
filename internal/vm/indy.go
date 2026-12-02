@@ -103,7 +103,7 @@ func (t *Thread) linkLambda(s *symbol, slots int) (*callSite, *Object) {
 	c := &Class{vm: t.vm, Name: fmt.Sprintf("%s$$Lambda/0x%x", strings.SplitN(impl.Owner, "$", 2)[0], 0x1000+n*8),
 		Access: cf.AccFinal | cf.AccSynthetic | cf.AccSuper, Super: object, Interfaces: ifaces, methods: map[string]*Method{}}
 	c.initCond = sync.NewCond(&c.initMu)
-	c.state = stateInitialized
+	c.state.Store(stateInitialized)
 	name := s.name
 	for _, desc := range append([]string{samType}, bridges...) {
 		m := &Method{Class: c, Name: name, Desc: desc, Access: cf.AccPublic}
@@ -141,7 +141,7 @@ func (t *Thread) linkLambda(s *symbol, slots int) (*callSite, *Object) {
 			var exc *Object
 			switch impl.Kind {
 			case 8: // newInvokeSpecial
-				if owner.state != stateInitialized {
+				if owner.state.Load() != stateInitialized {
 					if exc := t.initClass(owner); exc != nil {
 						return Value{}, exc
 					}

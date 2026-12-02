@@ -88,7 +88,7 @@ func (vm *VM) defineGo(name string) (*Class, error) {
 	}
 	c := &Class{vm: vm, Name: name, Access: d.access, Super: sc, methods: map[string]*Method{}, nslots: sc.nslots}
 	c.initCond = sync.NewCond(&c.initMu)
-	c.state = stateInitialized
+	c.state.Store(stateInitialized)
 	for _, i := range d.ifaces {
 		ic, err := vm.Load(i)
 		if err != nil {

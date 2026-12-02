@@ -84,7 +84,7 @@ func (t *Thread) newThrowable(class string, msg, cause *Object) *Object {
 	if err != nil {
 		panic(fmt.Sprintf("kc run: the runtime has no %s", class))
 	}
-	if c.state != stateInitialized {
+	if c.state.Load() != stateInitialized {
 		if exc := t.initClass(c); exc != nil {
 			return exc
 		}

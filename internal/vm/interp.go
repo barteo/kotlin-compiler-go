@@ -511,7 +511,7 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 			}
 			fd := r.field
 			c := fd.Class
-			if c.state != stateInitialized {
+			if c.state.Load() != stateInitialized {
 				if e := t.initClass(c); e != nil {
 					exc = e
 					break
@@ -589,7 +589,7 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 			n := m.slots
 			if in.op == cf.INVOKESTATIC {
 				c := m.Class
-				if c.state != stateInitialized {
+				if c.state.Load() != stateInitialized {
 					if e := t.initClass(c); e != nil {
 						exc = e
 						break
@@ -648,7 +648,7 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 				exc = e
 				break
 			}
-			if c.state != stateInitialized {
+			if c.state.Load() != stateInitialized {
 				if e := t.initClass(c); e != nil {
 					exc = e
 					break

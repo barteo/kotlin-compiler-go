@@ -126,7 +126,7 @@ func (t *Thread) characteristic(name string) (*Object, *Object) {
 // staticRef returns a reference in a static field, initializing its class.
 func (t *Thread) staticRef(class, name string) (*Object, *Object) {
 	c := t.vm.mustLoad(class)
-	if c.state != stateInitialized {
+	if c.state.Load() != stateInitialized {
 		if exc := t.initClass(c); exc != nil {
 			return nil, exc
 		}

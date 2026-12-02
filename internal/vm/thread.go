@@ -162,7 +162,7 @@ func (t *Thread) pop(fr *frame) {
 
 // Invoke calls a method, as natives call Java code.
 func (t *Thread) Invoke(m *Method, args ...Value) (Value, *Object) {
-	if m.Static() && m.Class.state != stateInitialized {
+	if m.Static() && m.Class.state.Load() != stateInitialized {
 		if exc := t.initClass(m.Class); exc != nil {
 			return Value{}, exc
 		}
@@ -248,30 +248,30 @@ func (t *Thread) linkError(err error) *Object {
 // before its first use.
 func (t *Thread) initClass(c *Class) *Object {
 	c.initMu.Lock()
-	for c.state == stateInitializing && c.initThread != t {
+	for c.state.Load() == stateInitializing && c.initThread != t {
 		c.initCond.Wait()
 	}
 	switch {
-	case c.state == stateInitialized, c.state == stateInitializing:
+	case c.state.Load() == stateInitialized, c.state.Load() == stateInitializing:
 		c.initMu.Unlock()
 		return nil
-	case c.state == stateError:
+	case c.state.Load() == stateError:
 		c.initMu.Unlock()
 		return t.throwNew("java/lang/NoClassDefFoundError", "Could not initialize class "+c.JavaName())
 	}
-	c.state = stateInitializing
+	c.state.Store(stateInitializing)
 	c.initThread = t
 	c.initMu.Unlock()
 
 	fail := func(exc *Object) *Object {
 		c.initMu.Lock()
-		c.state = stateError
+		c.state.Store(stateError)
 		c.initErr = exc
 		c.initCond.Broadcast()
 		c.initMu.Unlock()
 		return exc
 	}
-	if c.Super != nil && !c.IsInterface() && c.Super.state != stateInitialized {
+	if c.Super != nil && !c.IsInterface() && c.Super.state.Load() != stateInitialized {
 		if exc := t.initClass(c.Super); exc != nil {
 			return fail(exc)
 		}
@@ -292,7 +292,7 @@ func (t *Thread) initClass(c *Class) *Object {
 		}
 	}
 	c.initMu.Lock()
-	c.state = stateInitialized
+	c.state.Store(stateInitialized)
 	c.initCond.Broadcast()
 	c.initMu.Unlock()
 	return nil

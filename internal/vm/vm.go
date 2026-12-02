@@ -142,7 +142,7 @@ func New(cfg Config) (*VM, error) {
 	if vm.stringClass, err = vm.Load("java/lang/String"); err != nil {
 		return nil, err
 	}
-	vm.stringClass.state = stateInitialized
+	vm.stringClass.state.Store(stateInitialized)
 	vm.initString()
 	return vm, nil
 }

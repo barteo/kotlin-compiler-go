@@ -87,7 +87,7 @@ var enumCache sync.Map // *Class -> []*Object
 // enumConst returns a runtime library enum's constant by ordinal.
 func (t *Thread) enumConst(class string, ord int) (*Object, *Object) {
 	c := t.vm.mustLoad(class)
-	if c.state != stateInitialized {
+	if c.state.Load() != stateInitialized {
 		if exc := t.initClass(c); exc != nil {
 			return nil, exc
 		}

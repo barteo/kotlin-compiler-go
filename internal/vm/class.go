@@ -36,7 +36,7 @@ type Class struct {
 
 	initMu     sync.Mutex
 	initCond   *sync.Cond
-	state      int // initState
+	state      atomic.Int32 // initState; read without initMu on the fast paths
 	initThread *Thread
 	initErr    *Object
 }
@@ -227,7 +227,7 @@ func (vm *VM) arrayClass(name string) (*Class, error) {
 	}
 	c := &Class{vm: vm, Name: name, Access: cf.AccPublic | cf.AccFinal | cf.AccAbstract, Super: object, methods: map[string]*Method{}}
 	c.initCond = sync.NewCond(&c.initMu)
-	c.state = stateInitialized
+	c.state.Store(stateInitialized)
 	for _, i := range []string{"java/lang/Cloneable", "java/io/Serializable"} {
 		if ic, err := vm.Load(i); err == nil {
 			c.Interfaces = append(c.Interfaces, ic)
@@ -259,7 +259,7 @@ func (vm *VM) primitive(desc byte) *Class {
 	}
 	c := &Class{vm: vm, Name: primNames[desc], Access: cf.AccPublic | cf.AccFinal | cf.AccAbstract, prim: desc, methods: map[string]*Method{}}
 	c.initCond = sync.NewCond(&c.initMu)
-	c.state = stateInitialized
+	c.state.Store(stateInitialized)
 	vm.prims[desc] = c
 	return c
 }

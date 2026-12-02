@@ -38,7 +38,7 @@ func (t *Thread) spawn(name string, daemon bool, f func(t *Thread) *Object) *Obj
 // allocInit returns a new object of a class, initializing the class.
 func (t *Thread) allocInit(class string) (*Object, *Object) {
 	c := t.vm.mustLoad(class)
-	if c.state != stateInitialized {
+	if c.state.Load() != stateInitialized {
 		if exc := t.initClass(c); exc != nil {
 			return nil, exc
 		}
