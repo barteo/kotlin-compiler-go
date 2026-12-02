@@ -152,6 +152,7 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 			c.annotationTarget(a, cls, site)
 			c.repeated(a, cls, site, seen)
 			c.jvmAnnotation(a, cls, site)
+			c.compilerRequiredLiteralArgs(a, cls)
 			c.javaPositionalArgs(a, cls)
 		}
 		if ps := cls.TypeParams; cls.Annotation && len(a.TypeArgs) != len(ps) && c.lookupAlias(a.Name) == nil {
@@ -162,15 +163,8 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 			} else {
 				c.errorf(a.P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for annotation class %s%s", countArgs(len(ps)), cls.DisplayName(), types.TypeParamsString(ps))
 			}
-		} else if c.u.rec != nil {
-			// The type arguments, @A<String>, are only reported: a
-			// generic annotation's arguments use them only in
-			// collection literals (see literalAnnotations).
-			for _, ta := range a.TypeArgs {
-				if ta.Type != nil {
-					c.resolveType(ta.Type)
-				}
-			}
+		} else {
+			c.annotationTypeArgs(a, owner, site, local)
 		}
 		source := cls.Retention == types.RetentionSource
 		if source && !local {
@@ -1172,7 +1166,7 @@ func (c *Checker) onAccessor(as []syntax.Annotation) {
 		}
 		switch a.Target {
 		case "get", "set", "property", "setparam":
-			c.errorf(a.P, "INAPPLICABLE_TARGET_ON_PROPERTY", "'@%s:' annotations could be applied only to property declarations", a.Target)
+			c.errorf(a.P, "INAPPLICABLE_TARGET_ON_PROPERTY", "'@%s:' annotations can only be applied to property declarations.", a.Target)
 		case "param":
 			c.errorf(a.P, "INAPPLICABLE_PARAM_TARGET", "'@param:' annotations could be applied only to primary constructor parameters")
 		case "file":
@@ -1190,7 +1184,7 @@ func (c *Checker) localUseSite(a *syntax.Annotation, site annotSite) {
 	switch a.Target {
 	case "", "delegate":
 	case "get", "set", "property", "setparam":
-		c.errorf(a.P, "INAPPLICABLE_TARGET_ON_PROPERTY", "'@%s:' annotations could be applied only to property declarations", a.Target)
+		c.errorf(a.P, "INAPPLICABLE_TARGET_ON_PROPERTY", "'@%s:' annotations can only be applied to property declarations.", a.Target)
 		if a.Target == "get" || a.Target == "property" {
 			// A local variable has neither, as kotlinc reports too;
 			// a val has no setter to be wrong about.

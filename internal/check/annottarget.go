@@ -175,12 +175,12 @@ func (c *Checker) annotationTarget(a *syntax.Annotation, cls *types.ClassSym, si
 		}
 	default:
 		switch site.kind {
-		case siteClass, siteCtor, siteFun:
+		case siteClass, siteCtor, siteFun, siteEnumEntry:
 			switch a.Target {
 			case "get", "set", "property", "setparam":
 				// As kotlinc, besides the target the annotation's class
 				// may not have there.
-				c.errorf(a.P, "INAPPLICABLE_TARGET_ON_PROPERTY", "'@%s:' annotations could be applied only to property declarations", a.Target)
+				c.errorf(a.P, "INAPPLICABLE_TARGET_ON_PROPERTY", "'@%s:' annotations can only be applied to property declarations.", a.Target)
 			}
 		}
 		want, ok := useSiteTargets[a.Target]

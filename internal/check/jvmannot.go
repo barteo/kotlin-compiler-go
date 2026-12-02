@@ -140,6 +140,7 @@ func overridable(m syntax.Modifiers, owner *types.ClassSym) bool {
 // jvmMemberAnnotations checks the JVM annotations of declaration d, in
 // class owner (nil at top level), that depend on what owner is.
 func (c *Checker) jvmMemberAnnotations(d syntax.Decl, owner *types.ClassSym) {
+	c.jvmNameInValueClass(d, owner)
 	switch d := d.(type) {
 	case *syntax.SecondaryCtor:
 		if owner != nil && !owner.Annotation {
