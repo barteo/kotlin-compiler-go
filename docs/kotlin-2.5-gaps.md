@@ -93,6 +93,14 @@ a type mismatch, and the errors it does report there are
 `UPPER_BOUND_VIOLATED` rather than `TYPE_MISMATCH`
 (`testdata/errors/selfBoundsInference.kt`).
 
+Nested builders (PCLA) whose earlier statements kc solved before an
+inner builder widened the outer variable still fail:
+`tests/inference/pcla/stubTypes/commonSuperTypeInvariant.kt`, which 2.5
+accepts (2.4 reported errors there). kc records the outer variable's
+first solution (`String?`) as a bound of the earlier calls' variables, so
+the shared system contradicts the inner builder's `Int`. A nested case
+without such a statement works (`testdata/run/stdlibBuilderNestedNullable.kt`).
+
 Other new 2.5 language features may change behaviour that no test covers
 yet, for example NameBasedDestructuring, UnnamedLocalVariables and
 ExplicitInlineValueClassesSyntax. `bench/conformance/testfile.go`'s
