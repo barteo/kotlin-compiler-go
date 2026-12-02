@@ -457,7 +457,10 @@ func (t *Thread) workerExit(p *pool, abrupt bool) {
 		if need == 0 && (len(p.queue) > 0 || len(p.pending) > 0) {
 			need = 1
 		}
-		replace = abrupt || p.nworkers < need
+		// As the JDK's addWorker, a shut-down pool with no work left
+		// starts no thread.
+		idle := p.state == poolShutdown && len(p.queue) == 0 && len(p.pending) == 0
+		replace = !idle && (abrupt || p.nworkers < need)
 		if replace {
 			p.nworkers++
 		}

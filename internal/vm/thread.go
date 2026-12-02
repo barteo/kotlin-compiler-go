@@ -501,11 +501,28 @@ func (t *Thread) resolveMethod(s *symbol, op byte) (*resolved, *Object) {
 		r.call = callStatic
 	case op != cf.INVOKESPECIAL && m.Access&cf.AccPrivate == 0 && m.Access&cf.AccFinal == 0 || m.Access&cf.AccAbstract != 0:
 		r.call = callVirtual
+		r.key = m.Name + m.Desc
 	default:
 		r.call = callDirect
 	}
 	s.res.Store(r)
 	return r, nil
+}
+
+// cacheTarget records in a virtual call site's caches that class c
+// selects method m: in its inline cache while that has room, then in a
+// megamorphic cache.
+func (t *Thread) cacheTarget(r *resolved, ic *icache, c *Class, m *Method) {
+	mc := r.mega.Load()
+	if mc == nil {
+		if nc := ic.with(c, m); nc != nil {
+			r.ic.Store(nc)
+			return
+		}
+		r.mega.CompareAndSwap(nil, new(megaCache))
+		mc = r.mega.Load()
+	}
+	mc.store(c, m)
 }
 
 // ldc loads a string, class, method type or method handle constant.

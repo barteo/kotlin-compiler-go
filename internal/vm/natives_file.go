@@ -967,7 +967,7 @@ func init() {
 
 func canonicalPath(p string) string {
 	a := filepath.Clean(absPath(p))
-	if r, err := filepath.EvalSymlinks(a); err == nil {
+	if r, ok := realPath(a); ok {
 		return r
 	}
 	// Resolve the longest existing prefix.
@@ -980,6 +980,12 @@ func canonicalPath(p string) string {
 		dir = filepath.Dir(dir)
 	}
 	return a
+}
+
+// evalSymlinks is filepath.EvalSymlinks, reporting success.
+func evalSymlinks(a string) (string, bool) {
+	r, err := filepath.EvalSymlinks(a)
+	return r, err == nil
 }
 
 // tempFile is File.createTempFile.

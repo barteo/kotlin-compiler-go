@@ -802,10 +802,14 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 				recv := stack[sp-n].R
 				if recv == nil {
 					exc = t.npe("Cannot invoke \"" + javaMethodName(in.sym) + "\" because value is null")
-				} else if ic := r.ic.Load(); ic != nil && ic.class == recv.class {
-					m = ic.method
-				} else if target := recv.class.findVirtual(m.Name + m.Desc); target != nil {
-					r.ic.Store(&icEntry{recv.class, target})
+				} else if ic := r.ic.Load(); ic != nil && ic.classes[0] == recv.class {
+					m = ic.methods[0]
+				} else if hit := ic.lookupOrNil(recv.class); hit != nil {
+					m = hit
+				} else if hit = r.mega.Load().lookupOrNil(recv.class); hit != nil {
+					m = hit
+				} else if target := recv.class.findVirtual(r.key); target != nil {
+					t.cacheTarget(r, ic, recv.class, target)
 					m = target
 				} else {
 					exc = t.throwNew("java/lang/AbstractMethodError", recv.class.JavaName()+"."+m.Name+m.Desc)

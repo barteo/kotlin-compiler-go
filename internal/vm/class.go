@@ -22,7 +22,9 @@ type Class struct {
 	fields     []*Field           // declared
 	nslots     int                // instance field slots, the superclass's too
 	statics    []Value
-	vcache     sync.Map // name+desc -> *Method: see findVirtual
+	vcache     sync.Map                            // name+desc -> *Method: see findVirtual
+	ifaces     atomic.Pointer[map[*Class]struct{}] // every interface, built by implements
+	num        atomic.Uint32                       // see number
 	sourceFile string
 
 	// Array classes: the element class and its descriptor's first
@@ -593,15 +595,47 @@ func (c *Class) SubclassOf(d *Class) bool {
 	return false
 }
 
+// classNumbers numbers classes for megamorphic call sites' caches.
+var classNumbers atomic.Uint32
+
+// number returns a small number for c, given the first time it's asked
+// for, so classes that a call site sees one after another get different
+// cache entries.
+func (c *Class) number() uint32 {
+	if n := c.num.Load(); n != 0 {
+		return n
+	}
+	n := classNumbers.Add(1)
+	if !c.num.CompareAndSwap(0, n) {
+		return c.num.Load()
+	}
+	return n
+}
+
+// implements reports whether c implements interface d. It builds the set
+// of c's interfaces the first time: a class's interfaces are fixed
+// before anything can reach it.
 func (c *Class) implements(d *Class) bool {
-	for k := c; k != nil; k = k.Super {
-		for _, i := range k.Interfaces {
-			if i == d || i.implements(d) {
-				return true
+	set := c.ifaces.Load()
+	if set == nil {
+		m := map[*Class]struct{}{}
+		var add func(k *Class)
+		add = func(k *Class) {
+			for _, i := range k.Interfaces {
+				if _, ok := m[i]; !ok {
+					m[i] = struct{}{}
+					add(i)
+				}
 			}
 		}
+		for k := c; k != nil; k = k.Super {
+			add(k)
+		}
+		c.ifaces.Store(&m)
+		set = &m
 	}
-	return false
+	_, ok := (*set)[d]
+	return ok
 }
 
 // sourceFile reads a class file's SourceFile attribute.

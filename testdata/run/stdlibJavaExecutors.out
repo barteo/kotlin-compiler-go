@@ -1,0 +1,23 @@
+sum 2870
+done 20
+largest 4
+terminated true
+isTerminated true poolSize 0
+completed 20
+total 64000
+total reversed 64000
+parallel [128000, 128000, 128000, 128000]
+parallel terminated true
+S0 1 0 0 0 0
+S1 1 0 0 0 0
+S2 1 1 0 0 0
+S3 1 1 0 0 0
+S4 1 1 1 1 0
+S5 1 1 1 1 0
+S6 1 1 1 0 0
+S7 1 0 0 0 1
+S8 1 0 0 0 1
+S9 1 0 0 0 1
+S10 1 1 1 1 0
+S11 1 0 0 0 0
+Runnable false Tagged true

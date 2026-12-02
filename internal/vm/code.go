@@ -40,9 +40,13 @@ type resolved struct {
 	field  *Field
 	method *Method
 	value  Value // ldc of a string or class
-	// inline cache of a virtual or interface call: the receiver class
-	// last seen, and the method it selected.
-	ic atomic.Pointer[icEntry]
+	// inline cache of a virtual or interface call: the receiver classes
+	// seen, and the methods they selected.
+	ic atomic.Pointer[icache]
+	// mega replaces ic at a site that has seen more classes than ic holds.
+	mega atomic.Pointer[megaCache]
+	// key is a virtual call's method's name and descriptor.
+	key string
 	// site is an invokedynamic call site's linkage.
 	site *callSite
 	// call is how an invoke selects method: callStatic, callDirect or
@@ -61,9 +65,73 @@ const (
 	callVirtual        // selected by the receiver's class, as is an abstract method
 )
 
+// icSize is how many receiver classes a call site's inline cache holds.
+const icSize = 4
+
+// icache is a call site's inline cache. It's replaced, never changed,
+// since threads share it.
+type icache struct {
+	n       int
+	classes [icSize]*Class
+	methods [icSize]*Method
+}
+
+// lookupOrNil returns the method the cache holds for class c, or nil,
+// as it does for a nil cache.
+func (ic *icache) lookupOrNil(c *Class) *Method {
+	if ic == nil {
+		return nil
+	}
+	for i := range ic.n {
+		if ic.classes[i] == c {
+			return ic.methods[i]
+		}
+	}
+	return nil
+}
+
+// megaSize is how many entries a megamorphic call site's cache has.
+const megaSize = 256
+
+// megaCache is the inline cache of a call site that sees many receiver
+// classes, as a visitor's accept does: entries by the class's number,
+// each replaced, never changed.
+type megaCache [megaSize]atomic.Pointer[icEntry]
+
 type icEntry struct {
 	class  *Class
 	method *Method
+}
+
+// lookupOrNil returns the method the cache holds for c, or nil, as it
+// does for a nil cache.
+func (mc *megaCache) lookupOrNil(c *Class) *Method {
+	if mc == nil {
+		return nil
+	}
+	if e := mc[c.number()%megaSize].Load(); e != nil && e.class == c {
+		return e.method
+	}
+	return nil
+}
+
+func (mc *megaCache) store(c *Class, m *Method) {
+	mc[c.number()%megaSize].Store(&icEntry{c, m})
+}
+
+// with returns a cache that also holds c's method m, or nil once the
+// cache is full: a site that sees more classes looks each one up.
+func (ic *icache) with(c *Class, m *Method) *icache {
+	nc := &icache{}
+	if ic != nil {
+		if ic.n == icSize {
+			return nil
+		}
+		*nc = *ic
+	}
+	nc.classes[nc.n], nc.methods[nc.n] = c, m
+	nc.n++
+	return nc
 }
 
 // handler is an exception table entry, by instruction index.
