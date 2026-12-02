@@ -1147,3 +1147,10 @@ func TestWarningsWhenGuards(t *testing.T) {
 func TestWarningsLHSPackage(t *testing.T) {
 	checkReference(t, "testdata/lhspackage.kt", Options{Warnings: true})
 }
+
+// TestCovariantMappedProps checks the types of mapped collection
+// properties narrowed by covariant Java getters, by
+// testdata/covariantmapped.kt.
+func TestCovariantMappedProps(t *testing.T) {
+	checkReference(t, "testdata/covariantmapped.kt", Options{Warnings: true})
+}

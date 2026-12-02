@@ -68,7 +68,3 @@ Partial:
 - **Iteration order.** Directory listings come back sorted by name; the JDK leaves their order unspecified.
 
 `bench/results/krt-gaps.md` lists every class, member and native the corpus jars refer to and the library lacks.
-
-## Compiler gaps found while testing the library
-
-- kc types a Kotlin property mapped from a Java getter by its Kotlin declaration, not by a covariant Java override. `ConcurrentHashMap<K, V>().keys` is a `MutableSet<K>` to kc but a `ConcurrentHashMap.KeySetView<K, V>` to kotlinc, which follows `keySet()`'s override. `keySet()` called directly has the right type.

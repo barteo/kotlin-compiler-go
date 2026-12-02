@@ -4239,6 +4239,55 @@ func (c *Checker) inferSyntheticGetter(cls *types.ClassSym, name string) {
 	}
 }
 
+// covariantMappedType returns the type of a built-in collection's
+// property, as Map.keys, on a Java class that overrides its getter with a
+// narrower return type, as ConcurrentHashMap's keySet() returns a
+// KeySetView: kotlinc types cmap.keys by the override, still calling the
+// built-in getter and casting its result. base is the property's type
+// with the built-in's type parameters substituted.
+func (c *Checker) covariantMappedType(cls *types.ClassSym, rt types.Type, kp *types.KProp, base types.Type) (types.Type, bool) {
+	owner := kp.Getter.Owner
+	if owner == nil || owner.KotlinName == "" || base.K != types.Class {
+		return types.Type{}, false
+	}
+	jvm := kp.Getter.JVM()
+	var out types.Type
+	found := false
+	cls.Supertypes(func(s *types.ClassSym) bool {
+		if s == owner || s.KotlinName != "" {
+			return true // a built-in type: its supertypes are built-ins too
+		}
+		if !s.External {
+			return true // the program's class: its Java superclass decides
+		}
+		for _, f := range s.Methods[jvm] {
+			if f.Static || len(f.Params) != 0 || f.Owner != s {
+				continue
+			}
+			ft := c.memberSubst(rt, s).Apply(f.Ret)
+			fc := c.classOf(ft)
+			if fc == nil || fc.KotlinName != "" || fc.Name == base.C.Name || !inheritsName(fc, base.C.Name) {
+				continue
+			}
+			out, found = ft, true
+			return false
+		}
+		return true
+	})
+	return out, found
+}
+
+// inheritsName reports whether cls or one of its supertypes has the JVM
+// name name: a Java class's java.util.Set is Kotlin's Set or MutableSet.
+func inheritsName(cls *types.ClassSym, name string) bool {
+	found := false
+	cls.Supertypes(func(s *types.ClassSym) bool {
+		found = s.Name == name
+		return !found
+	})
+	return found
+}
+
 // javaProperty checks x.name on a Java object, which Kotlin maps to
 // getName() (or isName() for names starting with "is") and setName(v).
 func (c *Checker) javaProperty(x *syntax.Member, rt types.Type) (types.Type, bool) {
@@ -4262,7 +4311,11 @@ func (c *Checker) javaProperty1(x *syntax.Member, rt types.Type, all bool) (type
 	})
 	if kp = c.kpropAlt(kp); kp != nil {
 		x.Getter, x.Setter = kp.Getter, kp.Setter
-		return c.memberSubst(rt, kp.Getter.Owner).Apply(kp.Getter.Ret), true
+		t := c.memberSubst(rt, kp.Getter.Owner).Apply(kp.Getter.Ret)
+		if nt, ok := c.covariantMappedType(cls, rt, kp, t); ok {
+			return nt, true
+		}
+		return t, true
 	}
 	// Nor is a name that can't start a Java identifier, as `1` of get1().
 	if r, _ := utf8.DecodeRuneInString(x.Name); !unicode.IsLetter(r) && r != '_' && r != '$' {
