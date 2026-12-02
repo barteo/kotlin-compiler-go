@@ -30,6 +30,17 @@ const (
 	// load a; load b, of any kinds: x is b's width
 	opLoad2
 	opLoad2Wide // a is wide
+	// i2l; lcmp; if<cond> c
+	opI2lLcmpEQ
+	opI2lLcmpNE
+	opI2lLcmpLT
+	opI2lLcmpGE
+	opI2lLcmpGT
+	opI2lLcmpLE
+	// iinc a b; goto c
+	opIincGoto
+	// store a; goto c: x is the store's width
+	opStoreGoto
 )
 
 // intConst returns the int that in pushes, if it's a constant.
@@ -84,6 +95,12 @@ func (m *Method) fuse() {
 				}
 				out.op, out.b = opIloadAdd, k
 			}
+		case in.op == cf.I2L && next2 != nil && next.op == cf.LCMP && next2.op >= cf.IFEQ && next2.op <= cf.IFLE:
+			out.op, out.c = opI2lLcmpEQ+(next2.op-cf.IFEQ), next2.a
+		case in.op == cf.IINC && next.op == cf.GOTO:
+			out.op, out.c = opIincGoto, next.a
+		case in.op >= cf.ISTORE && in.op <= cf.ASTORE && next.op == cf.GOTO:
+			out.op, out.c, out.x = opStoreGoto, next.a, 1+byte(btoi(in.op == cf.LSTORE || in.op == cf.DSTORE))
 		case in.op == cf.I2L && next.op == cf.LADD:
 			out.op = opI2lLadd
 		}

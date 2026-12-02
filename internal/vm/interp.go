@@ -1021,6 +1021,61 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 			stack[sp-3] = Long(stack[sp-3].J() + int64(stack[sp-1].I()))
 			sp--
 			pc++
+		case opI2lLcmpEQ:
+			sp -= 3
+			if stack[sp].J() == int64(stack[sp+2].I()) {
+				pc = int(in.c)
+			} else {
+				pc += 2
+			}
+		case opI2lLcmpNE:
+			sp -= 3
+			if stack[sp].J() != int64(stack[sp+2].I()) {
+				pc = int(in.c)
+			} else {
+				pc += 2
+			}
+		case opI2lLcmpLT:
+			sp -= 3
+			if stack[sp].J() < int64(stack[sp+2].I()) {
+				pc = int(in.c)
+			} else {
+				pc += 2
+			}
+		case opI2lLcmpGE:
+			sp -= 3
+			if stack[sp].J() >= int64(stack[sp+2].I()) {
+				pc = int(in.c)
+			} else {
+				pc += 2
+			}
+		case opI2lLcmpGT:
+			sp -= 3
+			if stack[sp].J() > int64(stack[sp+2].I()) {
+				pc = int(in.c)
+			} else {
+				pc += 2
+			}
+		case opI2lLcmpLE:
+			sp -= 3
+			if stack[sp].J() <= int64(stack[sp+2].I()) {
+				pc = int(in.c)
+			} else {
+				pc += 2
+			}
+		case opIincGoto:
+			locals[in.a] = Int(locals[in.a].I() + in.b)
+			pc = int(in.c)
+			if t.vm.halted.Load() {
+				return Value{}, t.halt()
+			}
+		case opStoreGoto:
+			sp -= int(in.x)
+			locals[in.a] = stack[sp]
+			pc = int(in.c)
+			if t.vm.halted.Load() {
+				return Value{}, t.halt()
+			}
 		case opLoad2:
 			stack[sp] = locals[in.a]
 			stack[sp+1] = locals[in.b]
