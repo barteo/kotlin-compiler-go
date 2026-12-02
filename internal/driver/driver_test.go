@@ -2441,7 +2441,7 @@ func TestCompose(t *testing.T) {
 		"without -compose":        {"fun f() { lib.Text(\"t\") }", false, ""},
 		"lambda without -compose": {"fun f() = lib.drive(listOf()) {}", false, ""},
 		"not composable":          {"fun f() { lib.Text(\"t\") }", true, ""},
-		"plain lambda":            {"@Composable fun A() { val f = { lib.Text(\"t\") } }", true, ""},
+		"plain lambda":            {"@androidx.compose.runtime.Composable fun A() { val f = { lib.Text(\"t\") } }", true, ""},
 		"try":                     {"@androidx.compose.runtime.Composable fun A() { try { lib.Text(\"t\") } finally {} }", true, "try catch is not supported"},
 	} {
 		t.Run(name, func(t *testing.T) {

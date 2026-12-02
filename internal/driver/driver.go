@@ -60,7 +60,7 @@ type Options struct {
 	// members end with, as with kotlinc's -module-name; "main" if empty.
 	ModuleName string
 	// JVMTarget is the JVM version the class files are for, as kotlinc's
-	// -jvm-target names it: "1.8" (also if empty), or "9" to "25". It
+	// -jvm-target names it: "1.8" (also if empty), or "9" to "26". It
 	// sets their version, and inline functions of class files built for a
 	// higher one are errors, as with kotlinc.
 	JVMTarget string
@@ -260,7 +260,7 @@ func CompileWarnings(paths []string, opts Options) (warnings []*syntax.Error, er
 func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	major, ok := cf.TargetMajor(opts.JVMTarget)
 	if !ok {
-		return fmt.Errorf("unsupported JVM target %q: 1.8, or 9 to 25", opts.JVMTarget)
+		return fmt.Errorf("unsupported JVM target %q: 1.8, or 9 to 26", opts.JVMTarget)
 	}
 	var javaPaths []string
 	paths = slices.DeleteFunc(slices.Clone(paths), func(p string) bool {

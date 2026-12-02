@@ -158,8 +158,9 @@ ExplicitInlineValueClassesSyntax. `bench/conformance/testfile.go`'s
   only its `kc/build.sh`, which kc's CI runs, moved to 2.5.0-RC2.
 - **Kotlin Gradle plugin getters** in `tools/gradle/use-kc.init.gradle.kts`
   are still marked as checked with 2.4.21.
-- **Release tags**: `release.yml`'s tag pattern accepts no release built
-  against an RC.
+- **Release tags**: `release.yml` takes tags such as `2.5.0-RC2-1` and
+  makes them prereleases (`.github/release-version.sh`). Its Maven jobs
+  run only when `jvm/kotlin-version.txt` is `KOTLIN_VERSION`.
 - **2.5.0 final**: when it is published, change `2.5.0-RC2` and its
   SHA-256s to `2.5.0` (`git grep 2.5.0-RC2` finds every place), and
   re-check the goldens.

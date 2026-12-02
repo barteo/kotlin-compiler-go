@@ -3,7 +3,7 @@
 # which publishes them (docs/analysis-api.md, "Published artifacts"):
 #
 #	io.github.barteo.kc:kc-aa        build/kc-aa.jar (build.sh) and its sources
-#	io.github.barteo.kc:kc-aa-api    the Analysis API 2.5.0-RC2 jar jvm/aa-api builds, and its sources
+#	io.github.barteo.kc:kc-aa-api    the Analysis API jar jvm/aa-api builds (jvm/kotlin-version.txt), and its sources
 #	io.github.barteo.kc:libkc        a natives jar per platform (jvm/libkc/natives.sh)
 #
 #	jvm/kc-aa/package.sh [OUT_DIR]
@@ -13,14 +13,16 @@
 # and natives/libkc-natives-<platform>.jar for the host. Natives jars of
 # other platforms, as the release workflow builds them on their own
 # runners, go in OUT_DIR/natives too: KC_NATIVES=DIR copies those in DIR.
-# KC_VERSION is the version (default <kotlin>-SNAPSHOT); it goes into
+# KC_VERSION is the version (default <kotlin>-SNAPSHOT, where <kotlin> is
+# the JVM side's, jvm/kotlin-version.txt); it goes into
 # kc-aa.jar's manifest, and OUT_DIR/version.txt has it for jvm/publish.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 dst=${1:-$here/build/publish}
-export KC_VERSION=${KC_VERSION:-$(sed -n 's/^  KOTLIN_VERSION: *//p' "$root/.github/workflows/pr-checks.yml")-SNAPSHOT}
+kotlin=$(cat "$root/jvm/kotlin-version.txt")
+export KC_VERSION=${KC_VERSION:-$kotlin-SNAPSHOT}
 export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git -C "$root" log -1 --format=%ct)}
 
 "$here/build.sh" >/dev/null
@@ -102,7 +104,7 @@ mkdir -p "$meta/META-INF"
 cp "$root/LICENSE" "$meta/META-INF/LICENSE"
 cp "$dst/NOTICE-kc-aa-api" "$meta/META-INF/NOTICE"
 apiclasses=$(mktemp -d)
-(cd "$apiclasses" && jar xf "$aa/kc-aa-api-2.5.0-RC2.jar" && rm -f META-INF/MANIFEST.MF)
+(cd "$apiclasses" && jar xf "$aa/kc-aa-api-$kotlin.jar" && rm -f META-INF/MANIFEST.MF)
 # A manifest of its own, as a jar has: Kotlin scripting's
 # classpathFromClassloader, which detekt's tests take the class path of the
 # code they analyze from, finds a jar by its META-INF/MANIFEST.MF, and

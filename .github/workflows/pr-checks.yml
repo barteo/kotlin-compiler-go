@@ -63,6 +63,9 @@ jobs:
       - name: psi/kinds_gen.go is up to date
         run: go run ./cmd/psi-kinds -check
 
+      - name: Release tags (release.yml)
+        run: .github/release-version_test.sh
+
   fuzz-psi:
     name: Fuzz psi
     runs-on: ubuntu-latest

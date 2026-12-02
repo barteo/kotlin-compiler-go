@@ -170,7 +170,7 @@ Arguments can be files or directories. Flags:
 | `-parcelize`, `-serialization`, `-compose`, `-metro` | apply the parcelize, kotlinx.serialization, Compose and Metro plugins |
 | `-P` | a Metro option, as `kotlinc`'s `-P plugin:dev.zacsweers.metro.compiler:key=value`; may be repeated |
 | `-jvm-default` | how interface bodies compile, as in `kotlinc` (default `no-compatibility`) |
-| `-jvm-target` | the JVM version the class files are for, as in `kotlinc`: `1.8` (the default), or `9` to `25`; a library's inline functions built for a higher one are errors |
+| `-jvm-target` | the JVM version the class files are for, as in `kotlinc`: `1.8` (the default), or `9` to `26`; a library's inline functions built for a higher one are errors |
 | `-Xexplicit-api` | explicit API mode, as in `kotlinc`: `strict` (errors) or `warning` where a public API declaration doesn't say its visibility or its inferred type; `-XXexplicit-return-types` requires only the types |
 | `-Xreturn-value-checker` | the return value checker, as in `kotlinc`: `check` warns of unused values of calls of must-use declarations (`@MustUseReturnValues`, and most of the standard library), `full` also takes every declaration of the module as must-use, and `disable` checks nothing; `default`, the default, is `check`; the statuses are written into the metadata as `kotlinc` writes them |
 | `-Xmulti-platform` | compile a multiplatform module's sources (`expect` and `actual` declarations, errors without it), as in `kotlinc` |
@@ -345,8 +345,9 @@ Tests that need the standard library find `kotlin-stdlib.jar` in `$KOTLIN_HOME/l
 
 A release is named `<kotlin>-<n>`: the Kotlin release whose `kotlinc` `kc`
 is checked against (`KOTLIN_VERSION` in
-[.github/workflows/pr-checks.yml](.github/workflows/pr-checks.yml)), and
-`kc`'s n-th release for it, starting at 1 for each Kotlin release. To
+[.github/workflows/pr-checks.yml](.github/workflows/pr-checks.yml)), such as
+`2.5.0` or `2.5.0-RC2`, and `kc`'s n-th release for it, starting at 1 for
+each Kotlin release: `2.5.0-1`, `2.5.0-RC2-1`. To
 release, push an annotated tag of that name on a commit of `main` whose
 checks passed:
 
@@ -357,9 +358,13 @@ git tag -a <kotlin>-<n> -m "kc <kotlin>-<n>" && git push origin <kotlin>-<n>
 [.github/workflows/release.yml](.github/workflows/release.yml) builds the six
 archives (Linux, macOS and Windows, on amd64 and arm64), runs each binary on
 its own platform, and publishes them with `SHA256SUMS` and notes generated from the merged pull requests. It fails on a
-tag whose Kotlin release isn't `KOTLIN_VERSION`. A suffix after `<n>`, such
-as `-rc.1`, makes a prerelease. Running the workflow by hand
-builds and tests the archives without publishing them.
+tag whose Kotlin release isn't `KOTLIN_VERSION`. A Beta or RC Kotlin
+release (`2.5.0-Beta1-3`, `2.5.0-RC2-1`) makes a prerelease, and so does a
+suffix after `<n>`, such as `-rc.1`
+([.github/release-version.sh](.github/release-version.sh)). It also builds
+and uploads the Maven artifacts (`jvm/README.md`), but only when the JVM
+side's Kotlin (`jvm/kotlin-version.txt`) is `KOTLIN_VERSION`. Running the
+workflow by hand builds and tests the archives without publishing them.
 
 ## License
 

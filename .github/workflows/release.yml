@@ -7,9 +7,11 @@ name: Release
 #
 # A release is named <kotlin>-<n>: the Kotlin release kc is checked against
 # (KOTLIN_VERSION in pr-checks.yml, which the tag must match), and kc's
-# n-th release for it, such as 2.5.0-1. A suffix after that, such as
-# 2.5.0-2-rc.1, makes a prerelease. Run by hand (workflow_dispatch), it
-# builds and tests only, and leaves the archives as the run's artifacts.
+# n-th release for it, such as 2.5.0-1. A Beta or RC Kotlin, as in
+# 2.5.0-RC2-1, makes a prerelease, and so does a suffix after <n>, such as
+# 2.5.0-2-rc.1 (.github/release-version.sh). Run by hand
+# (workflow_dispatch), it builds and tests only, and leaves the archives as
+# the run's artifacts.
 #
 # kc is pure Go (only cmd/libkc needs cgo), so one runner cross-compiles
 # every platform.
@@ -24,11 +26,17 @@ name: Release
 # environment, whose secrets are the signing key (SIGNING_KEY,
 # SIGNING_PASSWORD) and the Central Portal token (MAVEN_CENTRAL_USERNAME,
 # MAVEN_CENTRAL_PASSWORD). The deployment waits on central.sonatype.com for
-# a person to release it.
+# a person to release it. The Maven artifacts are built against the JVM
+# side's Kotlin (jvm/kotlin-version.txt), so those jobs run only when it is
+# KOTLIN_VERSION; otherwise a tag releases only kc's archives.
 
 on:
   push:
-    tags: ['[0-9]+.[0-9]+.[0-9]+-[0-9]+*']
+    # A coarse filter: release-version.sh checks the tag.
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+-[0-9]+*'
+      - '[0-9]+.[0-9]+.[0-9]+-Beta[0-9]+-[0-9]+*'
+      - '[0-9]+.[0-9]+.[0-9]+-RC[0-9]+-[0-9]+*'
   workflow_dispatch:
 
 permissions:
@@ -47,8 +55,35 @@ env:
   LC_ALL: C.UTF-8
 
 jobs:
+  # The version, whether the release is a prerelease, and whether the Maven
+  # artifacts are built (.github/release-version.sh).
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      maven: ${{ steps.version.outputs.maven }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            /.github/
+            /jvm/kotlin-version.txt
+          sparse-checkout-cone-mode: false
+      - name: Version
+        id: version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            .github/release-version.sh tag "$GITHUB_REF_NAME" | tee -a "$GITHUB_OUTPUT"
+          else
+            .github/release-version.sh branch "$GITHUB_SHA" | tee -a "$GITHUB_OUTPUT"
+          fi
+
   build:
     name: Build (${{ matrix.goos }}/${{ matrix.goarch }})
+    needs: version
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -61,8 +96,6 @@ jobs:
           - { goos: darwin, goarch: arm64 }
           - { goos: windows, goarch: amd64 }
           - { goos: windows, goarch: arm64 }
-    outputs:
-      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -70,31 +103,12 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.mod
 
-      - name: Version
-        id: version
-        run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            version=$GITHUB_REF_NAME
-            if ! [[ $version =~ ^([0-9]+\.[0-9]+\.[0-9]+)-[1-9][0-9]*(-[0-9A-Za-z.]+)?$ ]]; then
-              echo "::error::tag $version isn't <kotlin>-<n>[-<prerelease>], such as 2.5.0-1"
-              exit 1
-            fi
-            kotlin=$(sed -n 's/^  KOTLIN_VERSION: *//p' .github/workflows/pr-checks.yml)
-            if [ "${BASH_REMATCH[1]}" != "$kotlin" ]; then
-              echo "::error::tag $version is for Kotlin ${BASH_REMATCH[1]}, but kc is checked against $kotlin (pr-checks.yml)"
-              exit 1
-            fi
-          else
-            version=dev-${GITHUB_SHA::12}
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
       - name: Build and package
         env:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: '0'
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           name=kc_${VERSION}_${GOOS}_${GOARCH}
           exe=kc
@@ -121,7 +135,7 @@ jobs:
   # its own platform.
   smoke-test:
     name: Smoke test (${{ matrix.goos }}/${{ matrix.goarch }})
-    needs: build
+    needs: [version, build]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     strategy:
@@ -135,7 +149,7 @@ jobs:
           - { goos: windows, goarch: amd64, runner: windows-latest }
           - { goos: windows, goarch: arm64, runner: windows-11-arm }
     env:
-      VERSION: ${{ needs.build.outputs.version }}
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -177,6 +191,8 @@ jobs:
 
   libkc:
     name: libkc (${{ matrix.platform }})
+    needs: version
+    if: needs.version.outputs.maven == 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     strategy:
@@ -241,7 +257,7 @@ jobs:
 
   maven:
     name: Maven artifacts
-    needs: [build, libkc]
+    needs: [version, build, libkc]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # A tag's artifacts are signed with the "release" environment's key. A
@@ -249,7 +265,7 @@ jobs:
     # it.
     environment: ${{ github.event_name == 'push' && github.ref_type == 'tag' && 'release' || '' }}
     env:
-      VERSION: ${{ needs.build.outputs.version }}
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -267,7 +283,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: jvm/ksp/build
-          key: kc-ksp-${{ hashFiles('jvm/aa-api/build.sh', 'jvm/ksp/build.sh') }}
+          key: kc-ksp-${{ hashFiles('jvm/kotlin-version.txt', 'jvm/aa-api/build.sh', 'jvm/ksp/build.sh') }}
       - uses: actions/download-artifact@v8
         with:
           pattern: libkc-natives-*
@@ -299,7 +315,7 @@ jobs:
 
   maven-smoke-test:
     name: Maven smoke test (${{ matrix.runner }})
-    needs: [build, maven]
+    needs: [version, maven]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     strategy:
@@ -307,7 +323,7 @@ jobs:
       matrix:
         runner: [ubuntu-latest, ubuntu-24.04-arm, macos-15-intel, macos-latest, windows-latest, windows-11-arm]
     env:
-      VERSION: ${{ needs.build.outputs.version }}
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -357,7 +373,7 @@ jobs:
 
   publish:
     name: Publish the release
-    needs: [build, smoke-test]
+    needs: [version, build, smoke-test]
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -381,9 +397,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: |
           flags=()
-          if ! [[ $TAG =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9]+$ ]]; then
+          if [ "$PRERELEASE" = true ]; then
             flags+=(--prerelease)
           fi
           gh release create "$TAG" dist/kc_*.tar.gz dist/kc_*.zip dist/SHA256SUMS \

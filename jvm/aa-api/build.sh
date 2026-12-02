@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# build.sh builds the Kotlin Analysis API's public API jar, version 2.5.0-RC2,
+# build.sh builds the Kotlin Analysis API's public API jar, of the Kotlin
+# release in jvm/kotlin-version.txt (the JVM side's Kotlin),
 # from the Kotlin sources, because the published analysis-api artifacts live
 # on JetBrains' Maven repository, which not every build host can reach.
 #
 #	jvm/aa-api/build.sh [workdir]
 #
-# It writes $workdir/kc-aa-api-2.5.0-RC2.jar (default workdir: jvm/aa-api/build)
+# It writes $workdir/kc-aa-api-<version>.jar (default workdir: jvm/aa-api/build)
 # holding the analysis-api, analysis-internal-utils,
 # analysis-api-platform-interface and light-classes-base modules (Kotlin 2.5's
 # kotlin-compiler no longer bundles light-classes-base, which the references
@@ -14,16 +15,17 @@
 # ($implbase below), and the references of analysis-api-standalone-fir
 # ($refs below: KtSimpleNameReference and the mainReference helpers,
 # which clients such as detekt resolve names through), compiled against the unshaded
-# org.jetbrains.kotlin:kotlin-compiler:2.5.0-RC2 from Maven Central, which also
+# org.jetbrains.kotlin:kotlin-compiler of that version from Maven Central, which also
 # bundles IntelliJ core, Guava, ASM and kotlinx-collections-immutable.
 set -euo pipefail
 
-KOTLIN_TAG=v2.5.0-RC2
+here=$(cd "$(dirname "$0")" && pwd)
+VERSION=$(cat "$here/../kotlin-version.txt")
+KOTLIN_TAG=v$VERSION
+# The commit KOTLIN_TAG names: a new version needs its commit here too.
 KOTLIN_COMMIT=86c4634c58415d8a044b08b24c71963343edf1ba
-VERSION=2.5.0-RC2
 MAVEN=${MAVEN_REPO:-https://repo1.maven.org/maven2}
 
-here=$(cd "$(dirname "$0")" && pwd)
 work=${1:-$here/build}
 mkdir -p "$work/m2"
 work=$(cd "$work" && pwd)
