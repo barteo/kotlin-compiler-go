@@ -12,23 +12,23 @@ checks less than `kotlinc` does ([What it doesn't do](#what-it-doesnt-do)).
 
 ## Results
 
-`kc` against `kotlinc` 2.4.21 on a Linux x86_64 cloud machine (4 CPUs,
+`kc` against `kotlinc` 2.5.0-RC2 on a Linux x86_64 cloud machine (4 CPUs,
 15 GB), JDK 21. `kotlinc` runs in a warm JVM, as it does in the Gradle daemon:
 the median of repeated compilations in one JVM, after the JIT has warmed
 up. `kc` uses all cores, as it does by default.
 
 | Project | Files | Lines | `kotlinc` | `kc` | Speedup |
 |:---|---:|---:|---:|---:|---:|
-| kotlinpoet 2.4.0 | 39 | 8.7k | 3.44 s | 211 ms | **16x** |
-| Ktor 3.6.0 (`ktor-io`, `ktor-utils`, `ktor-http`) | 236 | 24k | 6.96 s | 698 ms | **10x** |
-| kotlinx-coroutines-core 1.11.0 | 169 | 34k | 6.88 s | 643 ms | **11x** |
+| kotlinpoet 2.4.0 | 39 | 8.7k | 3.33 s | 249 ms | **13x** |
+| Ktor 3.6.0 (`ktor-io`, `ktor-utils`, `ktor-http`) | 236 | 24k | 6.13 s | 818 ms | **7.5x** |
+| kotlinx-coroutines-core 1.11.0 | 169 | 34k | 6.45 s | 656 ms | **9.8x** |
 
-- **On one core** (`kc -j 1`) `kc` is still 8.2–11x faster than warm
-  `kotlinc`: 300 ms, 849 ms and 796 ms.
+- **On one core** (`kc -j 1`) `kc` is still 6.5–9.3x faster than warm
+  `kotlinc`: 370 ms, 950 ms and 694 ms.
 - **Cold**, with a new JVM per build as on the command line or in CI,
-  `kotlinc` takes 17.8 s, 45.7 s and 28.5 s, 44–84x slower than `kc`.
-- **Memory:** `kc` peaks at 94–140 MB, and cold `kotlinc`, with an 8 GB
-  heap limit, at 0.94–1.04 GB.
+  `kotlinc` takes 17.0 s, 46.7 s and 27.3 s, 42–68x slower than `kc`.
+- **Memory:** `kc` peaks at 102–162 MB, and cold `kotlinc`, with an 8 GB
+  heap limit, at 0.98–1.08 GB.
 
 How each number is measured, and the full tables with CPU time, are in
 [Benchmark](docs/benchmark.md).
