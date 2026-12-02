@@ -213,10 +213,14 @@ func interpProgram(f, lib string, withLib bool, jars ...string) (reason string, 
 		}()
 		done <- m.RunMain(class, nil)
 	}()
+	timeout := 20 * time.Second
+	if raceEnabled {
+		timeout *= 5
+	}
 	var code int
 	select {
 	case code = <-done:
-	case <-time.After(20 * time.Second):
+	case <-time.After(timeout):
 		m.Halt(124)
 		select {
 		case <-done:
