@@ -712,6 +712,7 @@ func (g *gen) collMethodStart(access uint16, name, d string) ([]int, []string) {
 // parameters, converting the arguments and the result.
 func (g *gen) collBridge(m collMethod, access uint16) {
 	slots, ps := g.collMethodStart(access, m.name, m.desc)
+	g.cls.Throws(declaredThrows(g.owner, m.target)...)
 	target := m.target[strings.IndexByte(m.target, '('):]
 	if access&cf.AccSynthetic == 0 && target == m.desc {
 		// keySet() for getKeys(): the Kotlin member's signature.
@@ -730,6 +731,23 @@ func (g *gen) collBridge(m collMethod, access uint16) {
 	g.convertDesc(tret, ret)
 	g.code.Op(returnOpOf(ret))
 	g.check()
+}
+
+// declaredThrows returns the checked exceptions of the function that cls
+// declares with JVM name and descriptor nd, which a special bridge such
+// as contains(Object) declares too, as kotlinc copies @Throws onto it
+// from its target: the overridden member, Kotlin's built-in, has none. A
+// target that cls inherits gives none, as kotlinc copies nothing then.
+func declaredThrows(cls *types.ClassSym, nd string) []string {
+	name := nd[:strings.IndexByte(nd, '(')]
+	for _, fs := range cls.Methods {
+		for _, f := range fs {
+			if f.Owner == cls && f.JVM() == name && f.JVM()+funDesc(f) == nd {
+				return f.Throws
+			}
+		}
+	}
+	return nil
 }
 
 // collSpecialized writes a member with the class's parameter types that
@@ -755,6 +773,7 @@ func (g *gen) collSpecialized(cls *types.ClassSym, m collMethod) {
 // result; otherwise it calls the member with that type.
 func (g *gen) collSafeBridge(m collMethod) {
 	slots, ps := g.collMethodStart(cf.AccPublic|cf.AccFinal|cf.AccBridge, m.name, m.desc)
+	g.cls.Throws(declaredThrows(g.owner, m.target)...)
 	target := m.target[strings.IndexByte(m.target, '('):]
 	tps := cf.DescParams(target)
 	ret := cf.RetDesc(m.desc)

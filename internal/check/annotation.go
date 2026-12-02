@@ -20,7 +20,7 @@ func (c *Checker) throws(m *syntax.Modifiers) []string {
 	if a == nil {
 		return nil
 	}
-	var out []string
+	out := []string{} // @Throws() is one all the same: see FunSym.Throws
 	for _, arg := range a.Args {
 		var name strings.Builder
 		for _, t := range arg.Toks {
@@ -34,6 +34,25 @@ func (c *Checker) throws(m *syntax.Modifiers) []string {
 		}
 	}
 	return out
+}
+
+// throwingMethods returns the Exceptions of the methods of a Kotlin
+// class of the class path that declare checked exceptions, by name and
+// descriptor. As kotlinc 2.5 does (KT-89698), a function of the class is
+// taken as annotated @Throws with them: @Throws is SOURCE-retained, so
+// the attribute is all a class file keeps of it. A Java class's methods
+// are taken as they are, without (javac's throws clauses aren't @Throws).
+func throwingMethods(info *classfile.Info) map[string][]string {
+	var m map[string][]string
+	for _, f := range info.Methods {
+		if len(f.Throws) > 0 {
+			if m == nil {
+				m = map[string][]string{}
+			}
+			m[f.Name+f.Desc] = f.Throws
+		}
+	}
+	return m
 }
 
 // declaredAnnotation returns the retention and targets of an annotation

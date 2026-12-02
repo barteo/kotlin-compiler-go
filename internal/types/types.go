@@ -711,7 +711,11 @@ type FunSym struct {
 	// VarSym.
 	PrivateToThis bool
 	// Throws are the classes of the checked exceptions that a function of
-	// the program declares with @Throws, by internal name.
+	// the program declares with @Throws, by internal name: empty, not
+	// nil, for @Throws(). Of a Kotlin class of the class path, they are
+	// its method's Exceptions, as kotlinc 2.5 takes them. A bridge
+	// declares those of the overridden function, or else the override's
+	// (see the code generator's bridgeThrows).
 	Throws []string
 	// Module is set on an internal member of a class, or an override of
 	// one: the end of its JVM name, $ and the module's name, as kotlinc

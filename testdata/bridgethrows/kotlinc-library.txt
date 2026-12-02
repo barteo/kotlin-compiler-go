@@ -1,0 +1,24 @@
+A f(Ljava/lang/Object;)Ljava/lang/Object; throws java/io/IOException
+B f(Ljava/lang/Object;)Ljava/lang/Object; throws java/io/IOException
+C g(Ljava/lang/Object;)Ljava/lang/Object; throws java/io/IOException
+Coll contains(Ljava/lang/Object;)Z throws java/io/IOException
+Coll get(I)Ljava/lang/Object;
+Coll indexOf(Ljava/lang/Object;)I
+Coll lastIndexOf(Ljava/lang/Object;)I
+Coll lastIndexOf(Ljava/lang/String;)I
+D f(Ljava/lang/Object;)Ljava/lang/Object; throws java/io/IOException
+Del f(Ljava/lang/Object;)Ljava/lang/Object; throws java/io/IOException
+E f(Ljava/lang/Object;)Ljava/lang/Object; throws java/lang/IllegalStateException,java/io/IOException
+E2 f(Ljava/lang/Object;)Ljava/lang/Object; throws java/io/IOException
+Emp f(Ljava/lang/Object;)Ljava/lang/Object; throws java/lang/Error
+F h(Ljava/lang/Object;)Ljava/lang/Object; throws java/io/IOException
+FO f(Ljava/lang/Object;)Ljava/lang/Object; throws java/io/IOException
+FO3 g(Ljava/lang/Object;)Ljava/lang/Object; throws java/io/IOException
+G call()Ljava/lang/Object;
+G2 call()Ljava/lang/Object; throws java/lang/Error
+GS g(Ljava/lang/Object;)Ljava/lang/Object; throws java/io/IOException
+GS2 g(Ljava/lang/Object;)Ljava/lang/Object; throws java/io/IOException
+GenImpl f(Ljava/lang/Object;)Ljava/lang/Object; throws java/io/IOException
+H s(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object; throws java/io/IOException
+Sub g(Ljava/lang/Object;)Ljava/lang/Object;
+VC v(Ljava/lang/Object;)Ljava/lang/Object; throws java/io/IOException
