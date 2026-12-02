@@ -474,45 +474,10 @@ func (c *Checker) reifiedTypes(pos syntax.Pos, f *types.FunSym, sub types.Subst,
 		// kotlin.reflect has no KType of a suspend function type.
 		c.errorf(pos, "TYPEOF_SUSPEND_TYPE", "suspend function types can't be used in 'typeOf'")
 	}
-	if f.Builtin == types.TypeOf {
-		if p := recursiveBound(ts[0], nil); p != nil {
-			c.errorf(pos, "TYPEOF_NON_REIFIED_TYPE_PARAMETER_WITH_RECURSIVE_BOUND", "non-reified type parameters with recursive bounds are not supported yet: %s", p.Name)
-		}
-	}
+	// Kotlin 2.5 (JvmSupportRecursiveTypeOf) builds the KTypeParameters
+	// of type parameters with recursive bounds, T : Comparable<T>, as
+	// well: no TYPEOF_NON_REIFIED_TYPE_PARAMETER_WITH_RECURSIVE_BOUND.
 	return ts
-}
-
-// recursiveBound returns a type parameter of t, or of the bounds of
-// those, whose bounds lead back to a type parameter they are in, as
-// T : Comparable<T>: the one whose bound closes the cycle, as kotlinc
-// names it. typeOf<T>() builds the KTypeParameter of a type parameter
-// with its bounds, which kotlinc doesn't for recursive ones. A reified
-// one in t, not in a bound, is replaced by its type argument. outer are
-// the type parameters whose bounds t is in.
-func recursiveBound(t types.Type, outer []*types.TypeParamSym) *types.TypeParamSym {
-	if t.IsParam() {
-		p := t.Param()
-		if slices.Contains(outer, p) {
-			return outer[len(outer)-1]
-		}
-		if p.Reified && outer == nil {
-			return nil
-		}
-		for _, b := range p.Bounds {
-			if r := recursiveBound(b, append(outer, p)); r != nil {
-				return r
-			}
-		}
-		return nil
-	}
-	if t.A != nil {
-		for _, a := range t.A.List {
-			if r := recursiveBound(a.T, outer); r != nil {
-				return r
-			}
-		}
-	}
-	return nil
 }
 
 // publicInline checks the body of an inline function that is public API,

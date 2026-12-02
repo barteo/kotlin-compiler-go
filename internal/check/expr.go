@@ -5887,6 +5887,12 @@ func whenNullType(later []narrow, subj narrow, st types.Type) types.Type {
 	return st
 }
 
+// noWhenBranchThrower is the facade of the standard library's
+// throwNoWhenBranchMatchedException(subject), new in Kotlin 2.5. As a
+// When's NoMatch, it has the code generator call that function with the
+// subject.
+const noWhenBranchThrower = "kotlin/internal/ThrowNoWhenBranchMatchedExceptionKt"
+
 func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) types.Type {
 	sink := c.takeBranchSink()
 	defer c.sinkLambdas(sink != nil && c.branchArg)()
@@ -6328,6 +6334,14 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 		x.NoMatch = "java/lang/IllegalStateException"
 		if c.u.ext.kotlin {
 			x.NoMatch = "kotlin/NoWhenBranchMatchedException"
+			// Kotlin 2.5 (NoWhenBranchMatchedExceptionWithMessage)
+			// passes the subject to the standard library's function,
+			// which names it in the message; against an older standard
+			// library, which hasn't the function, kotlinc throws the
+			// exception without a message, as 2.4 did.
+			if x.Subject != nil && c.u.ext.class(noWhenBranchThrower) != nil {
+				x.NoMatch = noWhenBranchThrower
+			}
 		}
 	}
 	if !valueUsed {

@@ -79,6 +79,21 @@ couldn't move here.
   of the inferred type's, as K2 2.5 takes the argument with the bound.
   The class literal warning stays. Covered by `aliasbounds.kt` and
   `inferredbounds.kt`.
+- An exhaustive `when` without `else` that no branch matches, as one
+  compiled against an older sealed class or enum can, calls the standard
+  library's `throwNoWhenBranchMatchedException` with its subject, boxed,
+  whose `NoWhenBranchMatchedException` names it
+  (NoWhenBranchMatchedExceptionWithMessage, KT-86518): every form with a
+  subject, statement or expression, guards and `val` subjects included.
+  Against a standard library without that function, as 2.4's, kc throws
+  `NoWhenBranchMatchedException()` as kotlinc 2.5 does there. Covered by
+  `TestNoWhenBranchMessage`.
+- `typeOf` of a type parameter with a recursive bound, `T : Comparable<T>`
+  (JvmSupportRecursiveTypeOf): no
+  `TYPEOF_NON_REIFIED_TYPE_PARAMETER_WITH_RECURSIVE_BOUND`. As kotlinc's
+  `generateTypeOf`, the type parameters met more than once in the type and
+  their bounds are built first into locals, then given their bounds.
+  Covered by `testdata/run/stdlibTypeOfRecursiveBounds.kt`.
 - Among several candidates, one whose variable's upper constraints have
   an empty intersection is inapplicable only if another one is
   applicable; otherwise it is inferred with
@@ -145,9 +160,6 @@ failures:
   `val _ = e` as REDECLARATION, so 1 diagnostics test is rejected.
 - Callable references adapted to a generic vararg parameter: 4 box tests
   with wrong results.
-- A `when` without a matching branch throws a `NullPointerException`
-  instead of `NoWhenBranchMatchedException` (3 box tests), and a throwing
-  companion object initializer fails to verify (1).
 - Version overloads (`@IntroducedAt`).
 
 - KSP fork (`KSP_COMMIT`) and kc-aa built against the 2.5.0-RC2 Analysis
