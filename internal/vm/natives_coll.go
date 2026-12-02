@@ -1456,8 +1456,8 @@ func init() {
 			}
 			return Bool(changed), nil
 		}),
-		"max("+coll+")Ljava/lang/Comparable;", nat(func(t *Thread, a []Value) (Value, *Object) { return t.extreme(a[0].R, nil, 1) }),
-		"min("+coll+")Ljava/lang/Comparable;", nat(func(t *Thread, a []Value) (Value, *Object) { return t.extreme(a[0].R, nil, -1) }),
+		"max("+coll+")"+obj, nat(func(t *Thread, a []Value) (Value, *Object) { return t.extreme(a[0].R, nil, 1) }),
+		"min("+coll+")"+obj, nat(func(t *Thread, a []Value) (Value, *Object) { return t.extreme(a[0].R, nil, -1) }),
 		"max("+coll+"Ljava/util/Comparator;)"+obj, nat(func(t *Thread, a []Value) (Value, *Object) { return t.extreme(a[0].R, a[1].R, 1) }),
 		"min("+coll+"Ljava/util/Comparator;)"+obj, nat(func(t *Thread, a []Value) (Value, *Object) { return t.extreme(a[0].R, a[1].R, -1) }),
 		"binarySearch(Ljava/util/List;"+obj+")I", nat(func(t *Thread, a []Value) (Value, *Object) {

@@ -705,10 +705,14 @@ func (r *sigReader) typeParams() string {
 			if r.peek() == ':' {
 				continue // no class bound
 			}
-			t, ok := r.fieldType()
-			if ok && t != "java.lang.Object" {
+			if t, ok := r.fieldType(); ok {
 				bounds = append(bounds, t)
 			}
+		}
+		// Object is kept only before an interface bound, where it is the
+		// erasure: Collections.max's <T extends Object & Comparable<? super T>>.
+		if len(bounds) > 0 && bounds[0] == "java.lang.Object" && len(bounds) == 1 {
+			bounds = bounds[1:]
 		}
 		if len(bounds) > 0 {
 			name += " extends " + strings.Join(bounds, " & ")

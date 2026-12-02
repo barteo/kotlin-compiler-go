@@ -626,6 +626,7 @@ java/io/InterruptedIOException
 java/io/InvalidClassException
 java/io/StreamCorruptedException
 java/util/Scanner
+java/util/InputMismatchException
 java/util/concurrent/CopyOnWriteArraySet
 java/util/concurrent/BlockingDeque
 java/util/concurrent/LinkedBlockingDeque

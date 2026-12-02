@@ -16,9 +16,9 @@ public class Collections {
     public static native void swap(java.util.List<?> p0, int p1, int p2);
     public static native <T> void fill(java.util.List<? super T> p0, T p1);
     public static native <T> void copy(java.util.List<? super T> p0, java.util.List<? extends T> p1);
-    public static native <T extends java.lang.Comparable<? super T>> T min(java.util.Collection<? extends T> p0);
+    public static native <T extends java.lang.Object & java.lang.Comparable<? super T>> T min(java.util.Collection<? extends T> p0);
     public static native <T> T min(java.util.Collection<? extends T> p0, java.util.Comparator<? super T> p1);
-    public static native <T extends java.lang.Comparable<? super T>> T max(java.util.Collection<? extends T> p0);
+    public static native <T extends java.lang.Object & java.lang.Comparable<? super T>> T max(java.util.Collection<? extends T> p0);
     public static native <T> T max(java.util.Collection<? extends T> p0, java.util.Comparator<? super T> p1);
     public static native void rotate(java.util.List<?> p0, int p1);
     public static native <T> boolean replaceAll(java.util.List<T> p0, T p1, T p2);
