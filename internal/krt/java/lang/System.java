@@ -9,6 +9,7 @@ public final class System {
     public static native void setIn(java.io.InputStream p0);
     public static native void setOut(java.io.PrintStream p0);
     public static native void setErr(java.io.PrintStream p0);
+    public static native java.nio.channels.Channel inheritedChannel();
     public static native void setSecurityManager(java.lang.SecurityManager p0);
     public static native java.lang.SecurityManager getSecurityManager();
     public static native long currentTimeMillis();

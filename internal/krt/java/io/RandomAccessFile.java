@@ -6,6 +6,7 @@ public class RandomAccessFile implements java.io.DataOutput, java.io.DataInput, 
     public RandomAccessFile(java.lang.String p0, java.lang.String p1) {}
     public RandomAccessFile(java.io.File p0, java.lang.String p1) {}
     public final native java.io.FileDescriptor getFD();
+    public final native java.nio.channels.FileChannel getChannel();
     public native int read();
     public native int read(byte[] p0, int p1, int p2);
     public native int read(byte[] p0);

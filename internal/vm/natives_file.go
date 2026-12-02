@@ -26,6 +26,7 @@ type fileStream struct {
 	std    int // stdIn, stdOut or stdErr, or noStd
 	fd     *Object
 	closed bool
+	ch     *Object // getChannel's FileChannel
 }
 
 // fdesc is the payload of a FileDescriptor.

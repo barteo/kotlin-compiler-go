@@ -13,4 +13,5 @@ public class FileOutputStream extends java.io.OutputStream {
     public native void write(byte[] p0, int p1, int p2);
     public native void close();
     public final native java.io.FileDescriptor getFD();
+    public native java.nio.channels.FileChannel getChannel();
 }

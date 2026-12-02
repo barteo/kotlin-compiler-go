@@ -16,4 +16,5 @@ public class FileInputStream extends java.io.InputStream {
     public native int available();
     public native void close();
     public final native java.io.FileDescriptor getFD();
+    public native java.nio.channels.FileChannel getChannel();
 }

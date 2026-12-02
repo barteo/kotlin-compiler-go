@@ -38,6 +38,7 @@ type VM struct {
 	stdin          *bufio.Reader
 
 	ioMu         sync.Mutex
+	nioFS        *Object            // the default java.nio.file FileSystem
 	charsets     map[string]*Object // by canonical name
 	deleteOnExit []string
 	args         []string

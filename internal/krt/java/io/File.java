@@ -60,4 +60,5 @@ public class File implements java.io.Serializable, java.lang.Comparable<java.io.
     public native boolean equals(java.lang.Object p0);
     public native int hashCode();
     public native java.lang.String toString();
+    public native java.nio.file.Path toPath();
 }

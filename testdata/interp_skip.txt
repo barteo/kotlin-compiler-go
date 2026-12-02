@@ -1,10 +1,7 @@
 # The testdata/run programs kc run can't run yet: see TestInterp.
 javaConstants # compile: ../../testdata/run/javaConstants.kt:3:1: unresolved import: java.util.jar.JarFile
 javaConstants/stdlib # compile: ../../testdata/run/javaConstants.kt:3:1: unresolved import: java.util.jar.JarFile
-javaSettersWithResult # compile: ../../testdata/run/javaSettersWithResult.kt:1:1: unresolved import: java.nio.file.attribute.FileTime
-javaSettersWithResult/stdlib # compile: ../../testdata/run/javaSettersWithResult.kt:1:1: unresolved import: java.nio.file.attribute.FileTime
 stdlibAnnotationConstants/stdlib # compile: ../../testdata/run/stdlibAnnotationConstants.kt:6:1: unresolved import: java.time.DayOfWeek
-stdlibClikt/stdlib # compile: ../../testdata/run/stdlibClikt/main.kt:5:1: unresolved import: java.nio.file.StandardOpenOption.*
 stdlibJavaAnnotationVarargValue/stdlib # exit code 1: java.lang.NullPointerException: Cannot invoke "java.beans.ConstructorProperties.value()" because value is null
 stdlibJavaMembers/stdlib # exit code 1: java.lang.NullPointerException: Cannot invoke "java.lang.Deprecated.since()" because value is null
 stdlibJvmRecord/stdlib # compile: ../../testdata/run/stdlibJvmRecord.kt:59:18: unresolved reference: recordComponents
