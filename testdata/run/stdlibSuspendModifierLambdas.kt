@@ -10,6 +10,9 @@ annotation class Ann
 
 class A {
     infix fun <R> suspend(block: suspend () -> R): suspend () -> String = { "A:" + block() }
+
+    // The modifier, not this.suspend.
+    fun inScope(): String = runSuspend(suspend { "modifier" })
 }
 
 fun <T> runSuspend(f: suspend () -> T): T {
@@ -33,8 +36,5 @@ fun main() {
     println(runSuspend(A().suspend() { "call" }))
     println(runSuspend(A() suspend ({ "infix" })))
     println(runSuspend(A().suspend<String> { "typed" }))
-    with(A()) {
-        // The modifier, not A's suspend.
-        println(runSuspend(suspend { "modifier" }))
-    }
+    println(A().inScope())
 }
