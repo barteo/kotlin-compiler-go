@@ -1,4 +1,4 @@
-// The UNUSED_ANONYMOUS_PARAMETER warnings kotlinc 2.4.21 reports with
+// The UNUSED_ANONYMOUS_PARAMETER warnings kotlinc 2.5.0 reports with
 // -Wextra of the lambdas below, as TestWarningsUnusedParam reads them:
 // each line ends with a comment naming the warnings it reports, if any.
 fun foo(a: (Int) -> Any) {}

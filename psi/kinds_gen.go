@@ -3,7 +3,7 @@
 package psi
 
 // KindsHash is the SHA-256 of psi/kinds.txt.
-const KindsHash = "a9896a0d1af249df30b27ce7975461930ec5b95bd8f92491044609bab1338316"
+const KindsHash = "8f2dd916c4d28afed426b150c625aa55c5069fee9e559c9daad2a92c013a31ea"
 
 // Kind identifies a node's element type. Numbers are stable across releases.
 type Kind uint16
@@ -289,6 +289,9 @@ const (
 	KindCOMPANION_BLOCK
 	KindSTRING_INTERPOLATION_PREFIX
 	KindALL_KEYWORD
+	KindOR
+	KindUNION_TYPE
+	KindERROR_KEYWORD
 )
 
 var kindNames = [...]string{"",
@@ -570,6 +573,9 @@ var kindNames = [...]string{"",
 	"COMPANION_BLOCK",
 	"STRING_INTERPOLATION_PREFIX",
 	"ALL_KEYWORD",
+	"OR",
+	"UNION_TYPE",
+	"ERROR_KEYWORD",
 }
 
 // KindCount is one more than the largest Kind.

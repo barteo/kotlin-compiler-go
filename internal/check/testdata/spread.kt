@@ -1,4 +1,4 @@
-// The warnings kotlinc 2.4.21 reports of the spread arguments below, as
+// The warnings kotlinc 2.5.0 reports of the spread arguments below, as
 // TestWarningsRedundantSpread reads them: each line ends with a comment
 // naming the warnings it reports, if any.
 fun f(vararg xs: String, n: Int = 0) = xs.size + n

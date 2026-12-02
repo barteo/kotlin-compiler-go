@@ -120,7 +120,8 @@ internal class KcVariableSignature<S : KaVariableSymbol>(
 
 /** Substitution, subtyping and supertypes over kc's types. */
 internal class KcTypeRelations(private val round: KcRound) {
-    val empty: KaSubstitutor by lazy(LazyThreadSafetyMode.PUBLICATION) { KaSubstitutor.Empty(round.token) }
+    val empty: KaSubstitutor by lazy(LazyThreadSafetyMode.PUBLICATION) { KcEmptySubstitutor(round.token) }
+
 
     fun substitutor(map: Map<KaTypeParameterSymbol, KaType>): KaSubstitutor =
         if (map.isEmpty()) empty else KcSubstitutor(round, map)
@@ -309,4 +310,9 @@ internal class KcTypeRelations(private val round: KcRound) {
         val ANY = ClassId.fromString("kotlin/Any")
         val NOTHING = ClassId.fromString("kotlin/Nothing")
     }
+}
+
+/** The substitutor that substitutes nothing. */
+internal class KcEmptySubstitutor(override val token: org.jetbrains.kotlin.analysis.api.lifetime.KaLifetimeToken) : KaSubstitutor.Empty {
+    override fun substituteOrNull(type: KaType): KaType? = null
 }

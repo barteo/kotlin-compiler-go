@@ -251,6 +251,7 @@ internal class KcDiagnosticWithPsi(
     private val lifetime: org.jetbrains.kotlin.analysis.api.lifetime.KaLifetimeToken,
 ) : org.jetbrains.kotlin.analysis.api.diagnostics.KaDiagnosticWithPsi<com.intellij.psi.PsiElement> {
     private val element: com.intellij.psi.PsiElement = file.findElementAt(offset(file.text)) ?: file
+    override val isSuppressed: Boolean get() = false
 
     /** The offset of [d]'s line and column (1-based, the column in UTF-8 bytes) in [text]. */
     private fun offset(text: String): Int {

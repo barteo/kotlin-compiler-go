@@ -125,5 +125,6 @@ fun qualifiers(): String {
     return QHolder.S2() + QS() // DEPRECATION
 }
 
+// The 2.5 standard library deprecates BuilderInference at level ERROR.
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
-fun <T> holder(@BuilderInference b: MutableList<T>.() -> Unit): MutableList<T> = mutableListOf<T>().apply(b) // DEPRECATION
+fun <T> holder(@BuilderInference b: MutableList<T>.() -> Unit): MutableList<T> = mutableListOf<T>().apply(b) // error

@@ -267,7 +267,7 @@ internal class KcLint(
         val s = declarationSymbol(decl)
         if (decl !is KtParameter || !decl.hasValOrVar() || s !is KaValueParameterSymbol) return s
         if (at != null && seesConstructorParameters(at, decl)) return s
-        return s.generatedPrimaryConstructorProperty ?: s
+        return s.primaryConstructorProperty ?: s
     }
 
     /**

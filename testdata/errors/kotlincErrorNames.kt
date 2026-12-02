@@ -1,4 +1,4 @@
-// Errors kc names as kotlinc 2.4.21 does, each line as kotlinc reports
+// Errors kc names as kotlinc 2.5.0 does, each line as kotlinc reports
 // it: errors kotlinc gives a name of its own, or reports besides another.
 package names
 

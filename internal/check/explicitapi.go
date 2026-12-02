@@ -39,7 +39,8 @@ func ParseAPIMode(s string) (APIMode, bool) {
 // A visibility isn't required of an override, a primary constructor, an
 // accessor, an enum entry or a property of a data or an annotation class;
 // a type is required of an override too, but only of a function with an
-// expression body or a property. Local declarations and the members of
+// expression body or a property. Explicit return types mode requires one
+// of every function with an expression body, as of Kotlin 2.5. Local declarations and the members of
 // local classes and object expressions aren't checked.
 func (c *Checker) checkExplicitAPI() {
 	if c.u.explicitAPI == APIDisabled && c.u.explicitReturnTypes == APIDisabled {
@@ -96,6 +97,12 @@ func (c *Checker) apiDecl(d syntax.Decl, owner *types.ClassSym) {
 			v = syntax.Internal
 		}
 		if !apiVis(memberEffVis(v, owner, false), &d.Modifiers, owner, false) {
+			// Kotlin 2.5's explicit return types mode wants the return
+			// type of any function with an expression body, not only of
+			// the public API's.
+			if d.Ret == nil && d.ExprBody != nil {
+				c.noReturnTypeAs(d.P, c.u.explicitReturnTypes)
+			}
 			return
 		}
 		if !d.Override {
@@ -158,7 +165,13 @@ func (c *Checker) noVisibility(p syntax.Pos, m *syntax.Modifiers) {
 // noReturnType reports a declaration at p whose type is inferred, in
 // explicit API mode or explicit return types mode.
 func (c *Checker) noReturnType(p syntax.Pos) {
-	switch max(c.u.explicitAPI, c.u.explicitReturnTypes) {
+	c.noReturnTypeAs(p, max(c.u.explicitAPI, c.u.explicitReturnTypes))
+}
+
+// noReturnTypeAs reports a declaration at p whose type is inferred, as
+// mode has it.
+func (c *Checker) noReturnTypeAs(p syntax.Pos, mode APIMode) {
+	switch mode {
 	case APIStrict:
 		c.errorf(p, "NO_EXPLICIT_RETURN_TYPE_IN_API_MODE", "return type must be specified in explicit API mode")
 	case APIWarning:

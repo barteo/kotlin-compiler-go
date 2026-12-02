@@ -1,4 +1,4 @@
-// Calls that name their arguments wrongly, reported as kotlinc 2.4.21
+// Calls that name their arguments wrongly, reported as kotlinc 2.5.0
 // does: with the parameters they leave without a value.
 package named
 

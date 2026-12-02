@@ -1,8 +1,8 @@
 // A type argument inferred out of a bound over its type parameter, as
 // K2 judges it: a bound over the parameter alone, B<X> or Enum<E>, is
 // an error, and one over it and the call's other type parameters,
-// C<X, S>, only a warning (UPPER_BOUND_VIOLATED_DEPRECATION_WARNING),
-// as in KT-85405. A written _ is an explicit type argument to K2.
+// C<X, S>, too as of Kotlin 2.5, where K2 takes the argument with it
+// (see inferredbounds.kt), as for a written _. (kotlinc 2.5 accepts l.)
 // Without another constraint, a bound over the parameter and the call's
 // other type parameters is no self type K2 approximates with a star, as
 // it does B<X> or C<X, String>: X of makeC("") can't be inferred.
@@ -28,11 +28,11 @@ fun selfOnly() {
 fun dependent(x: String) {
     val c: C<*, *> = makeC("")
     val a: Any = makeC("")
-    x.rt()
+    x.rt() // ERROR type parameter 'Q' must be subtype of
 }
 
 fun underscores() {
-    val c: C<*, *> = makeC<_, _>("") // ERROR type parameter 'X' must be subtype of 'C<C<*, *>, String>'
+    val c: C<*, *> = makeC<_, _>("")
 }
 
 fun uninferred() {

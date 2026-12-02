@@ -9,7 +9,7 @@
 // LIBS_FILE lists the module's libraries, one per line. The symbol
 // processors are found on the class path with ServiceLoader. System
 // properties: ksp.backend (the KSP fork's backend, kc or aa),
-// ksp.languageVersion (default 2.4; stock KSP 2.3.x's needs 2.3), and
+// ksp.languageVersion (default 2.5; stock KSP 2.3.x's needs 2.3), and
 // jfr.from=N, which records execution samples from run N on into
 // bench.jfr (see Classify.java).
 //
@@ -141,7 +141,7 @@ fun main(args: Array<String>) {
             kotlinOutputDir = File(out, "kotlin")
             javaOutputDir = File(out, "java")
             resourceOutputDir = File(out, "resources")
-            languageVersion = System.getProperty("ksp.languageVersion", "2.4")
+            languageVersion = System.getProperty("ksp.languageVersion", "2.5")
             apiVersion = languageVersion
             jvmTarget = "17"
             jvmDefaultMode = "enable"

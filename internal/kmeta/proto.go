@@ -166,10 +166,10 @@ type PluginData struct {
 }
 
 // ComposeMetadata is what Compose's compiler plugin keeps of an open
-// composable function with default values: the language version, 2.4,
+// composable function with default values: the language version, 2.5,
 // whose callers call its owner's ComposeDefaultImpls class's
 // name$default method, rather than the function with masks.
-var ComposeMetadata = PluginData{Plugin: "androidx.compose.compiler.plugins.kotlin", Data: []byte{2, 4}}
+var ComposeMetadata = PluginData{Plugin: "androidx.compose.compiler.plugins.kotlin", Data: []byte{2, 5}}
 
 // Implies is a contract's returns(value) implies (p != null), (p is T)
 // or (p) effect: if the function returns Returns, the parameter at Param

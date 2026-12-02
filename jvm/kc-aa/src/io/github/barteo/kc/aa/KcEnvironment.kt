@@ -158,6 +158,16 @@ internal class KcEnvironment(
     }
 
     private companion object {
+        /** The Java PSI registry keys the core environment lacks, with the IDE's defaults. */
+        val javaRegistryKeys = mapOf(
+            "javac.fresh.variables.for.captured.wildcards.only" to "true",
+            "javac.unchecked.subtyping.during.incorporation" to "true",
+            "unsound.capture.conversion.java.spec.change" to "false",
+            "JDK8042508.bug.fixed" to "false",
+            "java.empty.enum.constructor.ref" to "true",
+            "java.correct.class.type.by.place.resolve.scope" to "true",
+        )
+
         /** A KSP run's rounds that check different sources: the first, and the ones with generated files. */
         const val KEEP_ROUNDS = 3
 
@@ -181,14 +191,15 @@ internal class KcEnvironment(
             // lacks. KSP checks the Java sources after a processor's error,
             // which resolves their calls: one that takes a reference to a
             // method with checked exceptions asks this extension point for
-            // handlers, and one whose result has wildcard arguments reads this
-            // registry key, which the IDE's Java plugin declares as true. The
-            // registry reads a key's system property before its own values.
+            // handlers, and inference reads registry keys the IDE's Java
+            // plugin declares, with these defaults (intellij.java.psi.impl.xml).
+            // The registry reads a key's system property before its own values.
             if (!app.extensionArea.hasExtensionPoint(CustomExceptionHandler.KEY)) {
                 CoreApplicationEnvironment.registerApplicationExtensionPoint(CustomExceptionHandler.KEY, CustomExceptionHandler::class.java)
             }
-            val freshVariables = "javac.fresh.variables.for.captured.wildcards.only"
-            if (System.getProperty(freshVariables) == null) System.setProperty(freshVariables, "true")
+            for ((key, value) in javaRegistryKeys) {
+                if (System.getProperty(key) == null) System.setProperty(key, value)
+            }
         }
     }
 }

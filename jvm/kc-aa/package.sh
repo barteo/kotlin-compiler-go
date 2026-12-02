@@ -3,7 +3,7 @@
 # which publishes them (docs/analysis-api.md, "Published artifacts"):
 #
 #	io.github.barteo.kc:kc-aa        build/kc-aa.jar (build.sh) and its sources
-#	io.github.barteo.kc:kc-aa-api    the Analysis API 2.4.21 jar jvm/aa-api builds, and its sources
+#	io.github.barteo.kc:kc-aa-api    the Analysis API 2.5.0-RC2 jar jvm/aa-api builds, and its sources
 #	io.github.barteo.kc:libkc        a natives jar per platform (jvm/libkc/natives.sh)
 #
 #	jvm/kc-aa/package.sh [OUT_DIR]
@@ -87,7 +87,7 @@ cat > "$dst/NOTICE-kc-aa-api" <<-EOF
 kc-aa-api is the Kotlin Analysis API's public API (the analysis-api,
 analysis-internal-utils and analysis-api-platform-interface modules, a few
 classes of analysis-api-impl-base and the references of
-analysis-api-standalone-base) compiled by kotlin-compiler-go's
+analysis-api-standalone-fir) compiled by kotlin-compiler-go's
 jvm/aa-api/build.sh from the sources of JetBrains/kotlin at $kotlin_tag
 ($kotlin_commit), against org.jetbrains.kotlin:kotlin-compiler. The one
 change to the sources is mechanical: calls of the inline service() and
@@ -102,7 +102,7 @@ mkdir -p "$meta/META-INF"
 cp "$root/LICENSE" "$meta/META-INF/LICENSE"
 cp "$dst/NOTICE-kc-aa-api" "$meta/META-INF/NOTICE"
 apiclasses=$(mktemp -d)
-(cd "$apiclasses" && jar xf "$aa/kc-aa-api-2.4.21.jar" && rm -f META-INF/MANIFEST.MF)
+(cd "$apiclasses" && jar xf "$aa/kc-aa-api-2.5.0-RC2.jar" && rm -f META-INF/MANIFEST.MF)
 # A manifest of its own, as a jar has: Kotlin scripting's
 # classpathFromClassloader, which detekt's tests take the class path of the
 # code they analyze from, finds a jar by its META-INF/MANIFEST.MF, and

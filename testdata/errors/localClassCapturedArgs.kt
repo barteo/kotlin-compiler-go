@@ -1,14 +1,14 @@
-// A local class's type arguments on a callable reference's left side are
-// those of the type parameters it captures after its own, the rest stars,
-// as in K2. An inner class of a local class that captures a function's
+// A local class on a callable reference's left side takes the type
+// parameters it captures as in scope, and wants arguments only for its
+// own; K2 takes any more for those it captures. An inner class of a local class that captures a function's
 // type parameter can't be checked for, as it is erased.
 
 class C<U> {
     fun <T> foo() {
         class L
 
-        val x = L::toString // ERROR one type argument expected
-        val z = L<Int, Long>::toString // ERROR one type argument expected
+        val x = L::toString
+        val z = L<Int, Long>::toString // ERROR no type arguments expected for 'class L<Outer(T), Outer(U)> : Any'
 
         x(L())
         z(L()) // ERROR type mismatch

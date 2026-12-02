@@ -1,6 +1,6 @@
 package psi
 
-// Port of KotlinExpressionParsing from Kotlin 2.4.21 (see
+// Port of KotlinExpressionParsing from Kotlin 2.5.0 (see
 // THIRD_PARTY_NOTICES.md). Methods keep the Java order, control flow and
 // messages. Java asserts are omitted: the reference parser runs with
 // assertions disabled.
@@ -264,11 +264,11 @@ func (e *exprParsing) parseBinaryExpression(maxPrecedence binaryOperationPrecede
 		var resultType Kind
 		switch operation {
 		case KindAS_KEYWORD, KindAS_SAFE:
-			e.kp.parseTypeRefWithoutIntersections()
+			e.kp.parseTypeRefWithoutIntersectionsOrUnions()
 			minPrecedence = precAs
 			resultType = KindBINARY_WITH_TYPE
 		case KindIS_KEYWORD, KindNOT_IS:
-			e.kp.parseTypeRefWithoutIntersections()
+			e.kp.parseTypeRefWithoutIntersectionsOrUnions()
 			// The handling of `is`, it doesn't parse RHS recursively and greedily.
 			// To prevent parsing of more prioritized operations next to `is` (for instance, INFIX, RANGE, and others),
 			// use the `minPrecedence` in addition to `maxPrecedence`.

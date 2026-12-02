@@ -1,7 +1,7 @@
 # Kotlin Analysis API on kc
 
 This is the work toward an implementation of the Kotlin Analysis API (AA),
-version 2.4.21, backed by `kc`. Its first client is KSP2, which runs on the
+version 2.5.0-RC2, backed by `kc`. Its first client is KSP2, which runs on the
 AA's standalone mode today.
 
 ## Why
@@ -24,7 +24,7 @@ KSP fork (jvm/ksp)                JVM: jvm/kc-aa (Kotlin)                Go: lib
   KotlinSymbolProcessing  ──►  KaKcSession : KaSession            JNI   cmd/libkc  (C ABI, panic-safe)
   ResolverAAImpl, KS*Impl      components, KaKc*Symbol, KaKc*Type ◄──►    └─ analysis/ka  (Session, Model)
   (FIR internals → KcExtras)   handle cache, lifetime token              └─ internal/check, classpath, kmeta…
-                               real KtFile PSI (kotlin-compiler 2.4.21)
+                               real KtFile PSI (kotlin-compiler 2.5.0-RC2)
                                ↔ psi node IDs (preorder index)
 ```
 
@@ -58,7 +58,7 @@ that need types in a file without any. KSP's sessions read the model, which has
 the declarations of sources with errors too.
 
 **PSI.** KSP needs real `KtFile` and `KtElement` objects. The JVM side parses
-the files KSP touches with kotlin-compiler 2.4.21's PSI and maps them to
+the files KSP touches with kotlin-compiler 2.5.0-RC2's PSI and maps them to
 `kc`'s `psi` nodes by preorder index. The two trees have the same shape
 ([psi.md](psi.md)), and a per-file check of the kind sequence guards the
 mapping.
@@ -109,14 +109,14 @@ Hilt's Android processors (`@AndroidEntryPoint`, `@HiltAndroidApp`, `@HiltViewMo
 
 kc's Analysis API is published to Maven, so that a Gradle build, such as detekt's, depends on it
 with ordinary coordinates (`jvm/README.md`, "Maven artifacts"). Group `io.github.barteo.kc`, version
-the kc release's (`<kotlin>-<n>`, such as `2.4.21-2`):
+the kc release's (`<kotlin>-<n>`, such as `2.5.0-1`):
 
 - `kc-aa`: `jvm/kc-aa/build.sh`'s `kc-aa.jar`. Its dependencies are `kc-aa-api` and
-  `org.jetbrains.kotlin:kotlin-compiler:2.4.21` (compile), plus `kotlin-stdlib` and `kotlin-reflect`
-  2.4.21, `kotlinx-coroutines-core-jvm` 1.8.0, `org.jetbrains:annotations` 23.0.0 and `caffeine`
+  `org.jetbrains.kotlin:kotlin-compiler:2.5.0-RC2` (compile), plus `kotlin-stdlib` and `kotlin-reflect`
+  2.5.0-RC2, `kotlinx-coroutines-core-jvm` 1.8.0, `org.jetbrains:annotations` 23.0.0 and `caffeine`
   2.9.3 (runtime). KSP's jars aren't among them: only the KSP backend uses them, and it runs on a
   class path of its own (`kc-ksp`).
-- `kc-aa-api`: the Analysis API 2.4.21 that `jvm/aa-api` builds from the Kotlin sources, unshaded,
+- `kc-aa-api`: the Analysis API 2.5.0-RC2 that `jvm/aa-api` builds from the Kotlin sources, unshaded,
   against the unshaded `kotlin-compiler`, with a NOTICE that says so. It is published, rather than
   sending clients to JetBrains' `analysis-api-*-for-ide` artifacts, for three reasons. Those live
   on JetBrains' own repository, not Maven Central. kc-aa's stubs extend the classes of this jar.
@@ -193,9 +193,9 @@ kc-aa in a forked worker that sets `LD_PRELOAD` (Gradle's process isolation, a `
   AA implementation (FIR, low-level API, standalone), whose artifacts are not
   reachable from this build host.
   - The stock `aa` backend therefore has not been compiled or run against
-    2.4.21.
+    2.5.0-RC2.
   - Upstream's Gradle build still pins `aaKotlinBaseVersion=2.4.20-dev-2407`.
-    Building the patched tree with Gradle needs the 2.4.21 AA artifacts.
+    Building the patched tree with Gradle needs the 2.5.0-RC2 AA artifacts.
 - **No serialization plugin.** The fork is compiled without the
   kotlinx-serialization compiler plugin. Nothing needs it: the
   incremental caches (`PersistentMap`) use hand-written `KSerializer`s

@@ -1068,9 +1068,9 @@ func (c *Checker) serialFill(in *serialInfo) {
 		case encodeAlways:
 			b.WriteString(enc)
 		case encodeNever:
-			fmt.Fprintf(&b, "if (%s != `%s`) {\n%s}\n", v, def, enc)
+			fmt.Fprintf(&b, "if (%s) {\n%s}\n", serialNotDefault(ts[j], v, "`"+def+"`"), enc)
 		default:
-			fmt.Fprintf(&b, "if (output.shouldEncodeElementDefault(serialDesc, %d) || %s != `%s`) {\n%s}\n", j, v, def, enc)
+			fmt.Fprintf(&b, "if (output.shouldEncodeElementDefault(serialDesc, %d) || %s) {\n%s}\n", j, serialNotDefault(ts[j], v, "`"+def+"`"), enc)
 		}
 	}
 	body := c.serialParse(cd, "fun f() {\n"+b.String()+"}\n")
@@ -1091,6 +1091,28 @@ func (c *Checker) serialFill(in *serialInfo) {
 		}
 	}
 	c.serializerBodies(in, all, ts, sers, custom)
+}
+
+// serialNotDefault is the condition under which write$Self encodes the
+// value v of a property of type t whose default is def: v != def, but,
+// as Kotlin 2.5's plugin compares them, by content for an array:
+// contentDeepEquals for an Array, contentEquals for a primitive or
+// unsigned array.
+func serialNotDefault(t types.Type, v, def string) string {
+	nn := t.NonNull()
+	if nn.K == types.Class && nn.C != nil {
+		switch {
+		case nn.C == types.ArrayClass:
+			return fmt.Sprintf("!(%s contentDeepEquals %s)", v, def)
+		case nn.C.Array:
+			return fmt.Sprintf("!(%s contentEquals %s)", v, def)
+		}
+		switch nn.C.Name {
+		case "kotlin/UIntArray", "kotlin/ULongArray", "kotlin/UShortArray", "kotlin/UByteArray":
+			return fmt.Sprintf("!(%s contentEquals %s)", v, def)
+		}
+	}
+	return v + " != " + def
 }
 
 // serialDescriptorSrc returns the statements that make the descriptor

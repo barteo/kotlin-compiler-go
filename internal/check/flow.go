@@ -1580,7 +1580,7 @@ func (c *Checker) boolEquality(x *syntax.Binary) (whenTrue, whenFalse []narrow, 
 		if !l.Val {
 			whenTrue = whenFalse
 		}
-		whenTrue, whenFalse = append(whenTrue[:len(whenTrue):len(whenTrue)], c.equalNonNull(cond)...), nil
+		whenTrue, whenFalse = append(whenTrue[:len(whenTrue):len(whenTrue)], c.equalNonNull(cond, true)...), nil
 		if !eq {
 			whenTrue, whenFalse = whenFalse, whenTrue
 		}
@@ -1953,7 +1953,7 @@ func (c *Checker) elvisNarrowing(x *syntax.Binary) (whenTrue, whenFalse []narrow
 		return nil, nil
 	}
 	t, f := c.narrowing(x.X)
-	n := c.equalNonNull(x.X)
+	n := c.equalNonNull(x.X, true)
 	if b.Val {
 		return nil, append(f[:len(f):len(f)], n...)
 	}

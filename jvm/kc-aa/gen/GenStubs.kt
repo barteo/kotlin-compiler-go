@@ -34,6 +34,20 @@ fun type(t: KType): String = t.toString()
     .replace(Regex("""\(Kotlin reflection is not available\)"""), "")
     .replace("!", "")
 
+/**
+ * Members the Analysis API made abstract in 2.5 that 2.4 implemented, by
+ * stub class and name: the value 2.4 returned, which a stub returns as an
+ * implementation, not as something missing.
+ */
+val formerDefaults = mapOf(
+    "KaBackingFieldSymbol.origin" to "org.jetbrains.kotlin.analysis.api.symbols.KaSymbolOrigin.PROPERTY_BACKING_FIELD",
+    "KaSyntheticJavaPropertySymbol.origin" to "org.jetbrains.kotlin.analysis.api.symbols.KaSymbolOrigin.JAVA_SYNTHETIC_PROPERTY",
+    "KaPropertyGetterSymbol.isExpect" to "false",
+    "KaPropertyGetterSymbol.isExtension" to "false",
+    "KaPropertySetterSymbol.isExpect" to "false",
+    "KaPropertySetterSymbol.isExtension" to "false",
+)
+
 /** The expression a stub member returns for type [t]: its empty value, in lenient mode. */
 fun missing(what: String, t: KType, default: String? = null): String {
     val s = type(t)
@@ -73,7 +87,7 @@ fun stub(sb: StringBuilder, k: KClass<*>) {
                 sb.append("        set(_) { KcMissing.fail($what) }\n")
             }
             is KProperty<*> ->
-                sb.append("    override val $recv${q(m.name)}: ${type(m.returnType)} get() = ${missing(what, m.returnType)}\n")
+                sb.append("    override val $recv${q(m.name)}: ${type(m.returnType)} get() = ${formerDefaults["$simple.${m.name}"] ?: missing(what, m.returnType)}\n")
             is KFunction<*> -> {
                 val ftp = m.typeParameters
                 val ftpDecl = if (ftp.isEmpty()) "" else ftp.joinToString(", ", "<", "> ") { tp ->

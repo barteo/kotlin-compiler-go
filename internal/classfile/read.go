@@ -294,14 +294,14 @@ var errTruncated = errors.New("truncated class file")
 
 // KotlinVersion is the kotlinc release whose language, checks and class
 // files kc follows.
-const KotlinVersion = "2.4.21"
+const KotlinVersion = "2.5.0"
 
-// APIVersion is the API version kotlinc 2.4 compiles against by default,
+// APIVersion is the API version kotlinc 2.5 compiles against by default,
 // against which @DeprecatedSinceKotlin's versions are judged.
-const APIVersion = "2.4"
+const APIVersion = "2.5"
 
 // LaterThanAPI reports whether version v, major.minor or
-// major.minor.patch, is later than APIVersion, as 2.4.1 is: its parts
+// major.minor.patch, is later than APIVersion, as 2.5.1 is: its parts
 // compare as numbers.
 func LaterThanAPI(v string) bool { return laterThan(v, APIVersion) }
 
