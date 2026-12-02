@@ -8,6 +8,19 @@
 - The arguments after the jar are the program's, flags among them.
 - The jar can come from kotlinc, compiled against the real JDK, or from `kc -runtime -d app.jar`, which writes a jar as kotlinc's `-d` does, with a `Main-Class`. JDK APIs the jar uses that the runtime library lacks fail as below.
 
+## The Kotlin standard library
+
+kc run adds `kotlin-stdlib.jar` to the class path, unless `-no-stdlib` is given or `-cp` already names it. It looks in this order:
+1. `KOTLIN_HOME/lib`;
+2. beside `kotlinc` on `PATH`;
+3. the copy embedded in kc itself, if kc was built with `-tags kc_embed_stdlib` (the release's `_standalone` archives are).
+
+`kc run -time` names the one it used on its first line, as `stdlib   embedded 2.4.21` for the embedded copy. When it finds none and the compile fails, it says so after the errors.
+
+- **How the embedding works.** `go generate ./internal/stdlib` fetches kotlin-stdlib of the Kotlin release kc follows from Maven Central (`tools/fetchstdlib`) and checks its pinned sha256. The jar isn't committed. `internal/stdlib` embeds it under the tag, and the class path reads it from memory as the entry `embedded:kotlin-stdlib.jar`.
+- **Cost.** It adds 1.85 MB to the binary (22.9 MB to 24.7 MB, stripped, linux/amd64). It doesn't change startup: hello takes about 45 ms either way.
+- **Only the standard library is embedded.** kotlin-reflect, kotlinx.coroutines and other libraries go on `-cp`.
+
 ## Pieces
 
 - `internal/vm`: the interpreter. Natives, the Go implementations of the runtime library's methods, live in `natives_*.go` and are registered with `reg(class, "name+desc", ...)`.
@@ -110,7 +123,8 @@ Wall times on this machine vary by about ±15% between runs. For comparing inter
 CI's "kc run without a JDK" job deletes the runner's JDKs and checks that none is left. Then it runs:
 - the VM's and the runtime library's tests;
 - `TestInterp`, `TestInterpJars` and cmd/kc's jar tests (`kc -runtime -d app.jar`, then `kc run app.jar`), failing if anything skips;
-- `kc run` itself, and `go run ./bench/vmperf -check`.
+- `kc run` itself, and `go run ./bench/vmperf -check`;
+- a kc built with `-tags kc_embed_stdlib`, its tests, and that kc running a program with no environment at all (`env -i`), and alone in a `FROM scratch` container.
 
 The Kotlin libraries come from the kotlinc distribution's `lib/` through `KOTLIN_HOME`; kc never runs the kotlinc launcher.
 

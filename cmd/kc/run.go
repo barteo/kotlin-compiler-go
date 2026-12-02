@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/classpath"
 	"github.com/barteo/kotlin-compiler-go/internal/driver"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
@@ -93,7 +94,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if driver.IsJar(flags.Arg(0)) {
 		return runJar(flags.Arg(0), append(flags.Args()[1:], progArgs...), jarOptions{
-			classPath: classPath, mainClass: *mainClass, noStdlib: *noStdlib, props: props, missing: *missing,
+			classPath: classPath, mainClass: *mainClass, noStdlib: *noStdlib, props: props, missing: *missing, timing: *timing,
 		}, phase, stdout, stderr)
 	}
 	var paths []string
@@ -123,10 +124,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if classPath != "" {
 		opts.ClassPath = filepath.SplitList(classPath)
 	}
+	var noLib error // why the standard library wasn't found
 	if !*noStdlib && !hasStdlib(opts.ClassPath) {
-		if lib, err := classpath.FindStdlib(); err == nil {
+		if lib, err := classpath.FindStdlibOrEmbedded(); err == nil {
 			opts.ClassPath = append(opts.ClassPath, lib)
+		} else {
+			noLib = err
 		}
+	}
+	if *timing {
+		printStdlib(stderr, opts.ClassPath)
 	}
 	prog, warnings, err := driver.CompileMem(paths, opts)
 	phase("compile")
@@ -137,6 +144,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if err != nil {
 		fmt.Fprintln(stderr, err)
+		if noLib != nil {
+			// Most programs need it, and its errors don't say so.
+			fmt.Fprintf(stderr, "kc run: compiled without the Kotlin standard library: %v\n", noLib)
+		}
 		return 1
 	}
 	defer prog.ClassPath.Close()
@@ -175,6 +186,7 @@ func printMissing(m *vm.VM, stderr io.Writer) {
 type jarOptions struct {
 	classPath, mainClass string
 	noStdlib, missing    bool
+	timing               bool
 	props                map[string]string
 }
 
@@ -207,9 +219,12 @@ func runJar(jar string, args []string, o jarOptions, phase func(string), stdout,
 		entries = append(entries, filepath.SplitList(o.classPath)...)
 	}
 	if !o.noStdlib && !hasStdlib(entries) && !jarHas(jar, "kotlin/Unit.class") {
-		if lib, err := classpath.FindStdlib(); err == nil {
+		if lib, err := classpath.FindStdlibOrEmbedded(); err == nil {
 			entries = append(entries, lib)
 		}
+	}
+	if o.timing {
+		printStdlib(stderr, entries)
 	}
 	cp, err := classpath.Open("", entries)
 	if err != nil {
@@ -248,12 +263,30 @@ func jarHas(jar, name string) bool {
 
 // hasStdlib reports whether a class path has the Kotlin standard library.
 func hasStdlib(cp []string) bool {
+	return stdlibOf(cp) != ""
+}
+
+// stdlibOf returns a class path's Kotlin standard library entry, or "".
+func stdlibOf(cp []string) string {
 	for _, e := range cp {
-		if strings.HasPrefix(filepath.Base(e), "kotlin-stdlib") {
-			return true
+		if e == classpath.EmbeddedStdlib || strings.HasPrefix(filepath.Base(e), "kotlin-stdlib") {
+			return e
 		}
 	}
-	return false
+	return ""
+}
+
+// printStdlib prints, for -time, which standard library the program
+// runs with: its jar, the one embedded in kc, or none.
+func printStdlib(w io.Writer, cp []string) {
+	lib := stdlibOf(cp)
+	switch lib {
+	case "":
+		lib = "none"
+	case classpath.EmbeddedStdlib:
+		lib = "embedded " + classfile.KotlinVersion
+	}
+	fmt.Fprintf(w, "%-8s %s\n", "stdlib", lib)
 }
 
 // mainOf returns the class to run: the first file's facade if it has a

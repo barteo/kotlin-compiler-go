@@ -22,3 +22,13 @@ under `compiler/psi/parser/src`, `compiler/psi/psi-api/src` and
 
 The translations were changed to fit Go and this package's data
 structures; see the comments in each file.
+
+## Kotlin standard library (standalone builds)
+
+The standalone archives (`kc_<version>_<os>_<arch>_standalone`), and any
+kc built with `-tags kc_embed_stdlib`, carry an unmodified copy of
+`kotlin-stdlib-2.4.21.jar` from Maven Central
+(`org.jetbrains.kotlin:kotlin-stdlib:2.4.21`), Copyright JetBrains s.r.o.
+and contributors, licensed under the Apache License, Version 2.0 (see
+[LICENSE](LICENSE)). kc run runs Kotlin programs against it when no
+other standard library is found.

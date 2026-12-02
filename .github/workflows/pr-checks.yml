@@ -235,8 +235,11 @@ jobs:
         run: |
           go test -v ./internal/vm ./internal/krt 2>&1 | tee "$RUNNER_TEMP/test.log"
           go test -v ./internal/driver -run '^(TestInterp|TestInterpJars)$' 2>&1 | tee -a "$RUNNER_TEMP/test.log"
-          # kc run of jars; TestRunKotlincJar needs kotlinc and java.
-          go test -v ./cmd/kc -run '^(TestRunJar|TestRunJarJsoup)$' 2>&1 | tee -a "$RUNNER_TEMP/test.log"
+          # kc run of jars, and with the standard library embedded in kc
+          # (-tags kc_embed_stdlib, after go generate fetches it);
+          # TestRunKotlincJar needs kotlinc and java.
+          go generate ./internal/stdlib
+          go test -v -tags kc_embed_stdlib ./internal/stdlib ./cmd/kc -run '^(TestEmbedded|TestRunJar|TestRunJarJsoup|TestRunEmbeddedStdlib)$' 2>&1 | tee -a "$RUNNER_TEMP/test.log"
 
       # A missing jar skips a test; a missing standard library drops the
       # stdlib variants of TestInterp's programs without a skip, so its
@@ -262,6 +265,17 @@ jobs:
           "$RUNNER_TEMP/kc" run -no-stdlib testdata/run/hello.kt | diff testdata/run/hello.out -
           "$RUNNER_TEMP/kc" run testdata/run/stdlibJavaConcSkipList.kt | diff testdata/run/stdlibJavaConcSkipList.out -
           go run ./bench/vmperf -check
+
+      # The standalone kc, with the standard library embedded, runs Kotlin
+      # with nothing else: with no environment at all, and alone in an
+      # empty container.
+      - name: Standalone kc run
+        run: |
+          mkdir -p "$RUNNER_TEMP/standalone"
+          CGO_ENABLED=0 go build -tags kc_embed_stdlib -o "$RUNNER_TEMP/standalone/kc" ./cmd/kc
+          (cd testdata/run && env -i "$RUNNER_TEMP/standalone/kc" run stdlibCollections.kt | diff stdlibCollections.out -)
+          printf 'FROM scratch\nCOPY kc /kc\n' | docker build -q -t kc-standalone -f - "$RUNNER_TEMP/standalone"
+          docker run --rm -v "$PWD/testdata/run:/w:ro" -w /w kc-standalone /kc run stdlibCollections.kt | diff testdata/run/stdlibCollections.out -
 
 
   # kotlinc's own box and diagnostics tests (docs/conformance.md), from a

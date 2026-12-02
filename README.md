@@ -188,8 +188,11 @@ Arguments can be files or directories. Flags:
 JVM or JDK installed: `kc run file.kt [-- args]` compiles it in memory
 first, and `kc run app.jar [args]` runs a jar's `Main-Class` with its
 manifest's `Class-Path`, as `java -jar` does. It adds the Kotlin standard
-library from `KOTLIN_HOME`, or from `kotlinc` on `PATH`. See
-[docs/vm.md](docs/vm.md).
+library from `KOTLIN_HOME`, or from `kotlinc` on `PATH`. The release's
+`_standalone` archives carry the standard library in `kc` itself, so
+they run Kotlin programs with nothing else installed. To build one:
+`go generate ./internal/stdlib && go build -tags kc_embed_stdlib ./cmd/kc`.
+See [docs/vm.md](docs/vm.md).
 
 ```sh
 bin/kc run testdata/run/fizzBuzz.kt

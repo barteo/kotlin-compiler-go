@@ -195,3 +195,35 @@ func fileExists(p string) bool {
 	_, err := os.Stat(p)
 	return err == nil
 }
+
+// TestRunEmbeddedStdlib runs programs with the standard library that a
+// kc built with -tags kc_embed_stdlib carries, with no KOTLIN_HOME and
+// no kotlinc on PATH.
+func TestRunEmbeddedStdlib(t *testing.T) {
+	if _, ok := classpath.Embedded("kotlin-stdlib.jar"); !ok {
+		t.Skip("built without kc_embed_stdlib")
+	}
+	t.Setenv("KOTLIN_HOME", "")
+	t.Setenv("PATH", t.TempDir())
+	dir := t.TempDir()
+	src := filepath.Join(dir, "main.kt")
+	os.WriteFile(src, []byte(`fun main(args: Array<String>) {
+    val xs = listOf(3, 1, 2).sorted()
+    println(xs.joinToString("-") + " " + mapOf("a" to 1) + " " + args.toList())
+}
+`), 0o644)
+	const want = "1-2-3 {a=1} [x]\n"
+	code, out, errs := runCmd("-time", src, "--", "x")
+	if code != 0 || out != want {
+		t.Errorf("kc run main.kt: exit %d, stdout %q, stderr %q", code, out, errs)
+	}
+	if !strings.Contains(errs, "stdlib   embedded ") {
+		t.Errorf("kc run -time doesn't say it used the embedded standard library:\n%s", errs)
+	}
+	jar := filepath.Join(dir, "main.jar")
+	buildJar(t, jar, []string{classpath.EmbeddedStdlib}, src)
+	code, out, errs = runCmd("-time", jar, "x")
+	if code != 0 || out != want || !strings.Contains(errs, "stdlib   embedded ") {
+		t.Errorf("kc run main.jar: exit %d, stdout %q, stderr %q", code, out, errs)
+	}
+}

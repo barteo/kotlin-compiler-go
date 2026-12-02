@@ -34,6 +34,8 @@ import (
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/driver"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
+	// The Kotlin standard library, for kc run, with -tags kc_embed_stdlib.
+	_ "github.com/barteo/kotlin-compiler-go/internal/stdlib"
 )
 
 // version is the release this kc was built as. The release workflow
