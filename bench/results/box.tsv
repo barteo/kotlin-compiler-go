@@ -3772,7 +3772,7 @@ inline/nestedLabelsInlinedClashingAtFunctionsWithClosure.kt	pass
 inline/noInlineLambda.kt	pass		
 inline/operators.kt	pass		
 inline/params.kt	pass		
-inline/positionBasedDestructuring.kt	parse/unsupported	parse error: expected identifier, found '_'	positionBasedDestructuring.kt:8: expected identifier, found '['
+inline/positionBasedDestructuring.kt	pass		
 inline/privateProperty.kt	pass		
 inline/propertyAccessorInline.kt	pass		
 inline/redundantCoercionsCleaner.kt	pass		
@@ -5092,11 +5092,11 @@ multiDecl/forRange/long/MultiDeclForComponentExtensionsValCaptured.kt	skip	LANGU
 multiDecl/forRange/long/MultiDeclForComponentMemberExtensions.kt	skip	LANGUAGE	
 multiDecl/forRange/long/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	skip	LANGUAGE	
 multiDecl/kt9828_hashMap.kt	pass		
-multiDecl/nameBasedDestructuringFullForm.kt	parse/unsupported	parse error: expected expression, found '_'; parse error: expected identifier, found '_'	nameBasedDestructuringFullForm.kt:6: expected expression, found 'val'
+multiDecl/nameBasedDestructuringFullForm.kt	pass		
 multiDecl/nameBasedDestructuringShortForm.kt	skip	LANGUAGE	
 multiDecl/nameBasedDestructuringUnderscoreWithRenaming.kt	skip	LANGUAGE	
-multiDecl/positionalDestructuringFullForm.kt	parse/unsupported	parse error: expected expression, found '_'; parse error: expected identifier, found '_'	positionalDestructuringFullForm.kt:5: expected expression, found 'val'
-multiDecl/positionalDestructuringShortForm.kt	parse/unsupported	parse error: expected identifier, found '_'; parse error: expected newline or '_', found '_'	positionalDestructuringShortForm.kt:5: expected identifier, found '['
+multiDecl/positionalDestructuringFullForm.kt	pass		
+multiDecl/positionalDestructuringShortForm.kt	pass		
 multiDecl/returnInElvis.kt	skip	LANGUAGE	
 multiplatform/k2/actualInnerClassesFirMemberMapping.kt	skip	LANGUAGE	
 multiplatform/k2/aliasSuperTypeInLazy.kt	skip	LANGUAGE	
@@ -5319,11 +5319,11 @@ multiplatform/k2/privateConstructorWithDefaults.kt	skip	LANGUAGE
 multiplatform/k2/regularAndDeprecatedOverloads.kt	skip	LANGUAGE	
 multiplatform/k2/starImportOfExpectEnumWithActualTypeAlias.kt	skip	LANGUAGE	
 nameBasedDestructuring/fakeOverridenFunctionReturnsDataClass.kt	skip	LANGUAGE	
-nameBasedDestructuring/fullForm.kt	parse/unsupported	parse error: expected expression, found '_'	fullForm.kt:11: expected expression, found 'val'
-nameBasedDestructuring/fullFormExtraPropType.kt	parse/unsupported	parse error: expected expression, found '_'	fullFormExtraPropType.kt:24: expected expression, found 'val'
-nameBasedDestructuring/fullFormFromSmartCast.kt	parse/unsupported	parse error: expected expression, found '_'	fullFormFromSmartCast.kt:11: expected expression, found 'val'
-nameBasedDestructuring/fullFormGenericBounds.kt	parse/unsupported	parse error: expected expression, found '_'	fullFormGenericBounds.kt:21: expected expression, found 'val'
-nameBasedDestructuring/fullFormLoopsAndLambdas.kt	parse/unsupported	parse error: expected identifier, found '_'	fullFormLoopsAndLambdas.kt:10: expected identifier, found 'val'
+nameBasedDestructuring/fullForm.kt	pass		
+nameBasedDestructuring/fullFormExtraPropType.kt	pass		
+nameBasedDestructuring/fullFormFromSmartCast.kt	pass		
+nameBasedDestructuring/fullFormGenericBounds.kt	pass		
+nameBasedDestructuring/fullFormLoopsAndLambdas.kt	pass		
 nameBasedDestructuring/shortForm.kt	skip	LANGUAGE	
 nameBasedDestructuring/shortFormExtraPropType.kt	skip	LANGUAGE	
 nameBasedDestructuring/shortFormFromSmartCast.kt	skip	LANGUAGE	

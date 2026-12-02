@@ -979,7 +979,7 @@ func (l *lowerer) lambda(n psi.NodeRef) *syntax.Lambda {
 			var lp *syntax.LambdaParam
 			if d := child(p, psi.KindDESTRUCTURING_DECLARATION); d.Valid() {
 				lp = &syntax.LambdaParam{P: l.pos(d)}
-				lp.Names, lp.Types = l.destructuringNames(d)
+				lp.Names, lp.Types, lp.Form = l.destructuringNames(d)
 			} else {
 				name := child(p, psi.KindIDENTIFIER)
 				lp = &syntax.LambdaParam{P: l.pos(name), Name: ident(name)}
@@ -1031,24 +1031,46 @@ func (l *lowerer) newlineIn(from, to int) bool {
 	return strings.Contains(l.src[from:to], "\n")
 }
 
-// destructuringNames lowers the entries of a DESTRUCTURING_DECLARATION.
-func (l *lowerer) destructuringNames(d psi.NodeRef) ([]string, []*syntax.TypeRef) {
-	names, types, _ := l.destructuringEntries(d)
-	return names, types
+// destructuringNames lowers the entries of a DESTRUCTURING_DECLARATION,
+// with the form of Kotlin 2.5 it is written in (see destructuringEntries).
+func (l *lowerer) destructuringNames(d psi.NodeRef) ([]string, []*syntax.TypeRef, *syntax.DestructForm) {
+	names, types, _, form := l.destructuringEntries(d)
+	return names, types, form
 }
 
 // destructuringEntries lowers the entries of a DESTRUCTURING_DECLARATION
 // with their annotations, (@A a, b): nil where there are none (see
-// syntax.Destructure.Annotations).
-func (l *lowerer) destructuringEntries(d psi.NodeRef) ([]string, []*syntax.TypeRef, [][]syntax.Annotation) {
-	l.newDestructuring(d)
+// syntax.Destructure.Annotations), and the form of Kotlin 2.5 it is
+// written in, nil for (a, b) (see syntax.DestructForm).
+func (l *lowerer) destructuringEntries(d psi.NodeRef) ([]string, []*syntax.TypeRef, [][]syntax.Annotation, *syntax.DestructForm) {
 	var names []string
 	var types []*syntax.TypeRef
 	var annots [][]syntax.Annotation
+	form := &syntax.DestructForm{}
+	if lb := child(d, psi.KindLBRACKET); lb.Valid() {
+		form.Bracket = l.pos(lb)
+	}
 	for _, e := range kids(d) {
 		if e.NumericKind() != psi.KindDESTRUCTURING_DECLARATION_ENTRY {
 			continue
 		}
+		name := child(e, psi.KindIDENTIFIER)
+		entry := syntax.DestructEntry{P: l.pos(name)}
+		if kw := first(e); kw.NumericKind() == psi.KindVAL_KEYWORD || kw.NumericKind() == psi.KindVAR_KEYWORD {
+			form.Full = true
+			entry.Kw, entry.Var = l.pos(kw), kw.NumericKind() == psi.KindVAR_KEYWORD
+		}
+		if eq := child(e, psi.KindEQ); eq.Valid() {
+			if entry.Kw.Line == 0 {
+				// val (a = p) = e: kotlinc's short form of name-based
+				// destructuring, which is experimental; as kotlinc,
+				// the entry is positional.
+				l.errorLater(l.pos(eq), "the feature \"enable name based destructuring short form\" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '-Xname-based-destructuring=complete', but note that no stability guarantees are provided")
+			} else if r := child(e, psi.KindREFERENCE_EXPRESSION); r.Valid() {
+				entry.Prop, entry.PropP = ident(first(r)), l.pos(r)
+			}
+		}
+		form.Entries = append(form.Entries, entry)
 		if m := child(e, psi.KindMODIFIER_LIST); m.Valid() {
 			// Only annotations: kotlinc's (private a) is a local
 			// variable with a modifier that isn't applicable.
@@ -1065,14 +1087,20 @@ func (l *lowerer) destructuringEntries(d psi.NodeRef) ([]string, []*syntax.TypeR
 			}
 			annots = append(annots, l.annotationsOf(m))
 		}
-		names = append(names, ident(child(e, psi.KindIDENTIFIER)))
+		names = append(names, ident(name))
 		var t *syntax.TypeRef
 		if tr := child(e, psi.KindTYPE_REFERENCE); tr.Valid() {
 			t = l.typeRef(tr)
 		}
 		types = append(types, t)
 	}
+	if !form.Full && form.Bracket.Line == 0 {
+		form = nil
+	}
 	if len(names) == 0 {
+		if lb := child(d, psi.KindLBRACKET); lb.Valid() {
+			l.failAt(l.end(lb), "unexpected ']'")
+		}
 		l.failAt(l.end(child(d, psi.KindLPAR)), "unexpected ')'")
 	}
 	if annots != nil {
@@ -1080,7 +1108,7 @@ func (l *lowerer) destructuringEntries(d psi.NodeRef) ([]string, []*syntax.TypeR
 			annots = append(annots, nil)
 		}
 	}
-	return names, types, annots
+	return names, types, annots, form
 }
 
 // anonFun lowers an anonymous FUN, with label, or one of its own.
@@ -1415,22 +1443,4 @@ func (l *lowerer) try(n psi.NodeRef) syntax.Expr {
 		l.failAt(t.P, "'try' must have at least one 'catch' or 'finally' block")
 	}
 	return t
-}
-
-// newDestructuring reports the destructuring forms of Kotlin 2.4 that kc
-// doesn't support: positional destructuring in square brackets, [a, b],
-// and name-based destructuring, whose entries are declared with val or
-// var or rename a property: (val a, val b = second).
-func (l *lowerer) newDestructuring(d psi.NodeRef) {
-	if lb := child(d, psi.KindLBRACKET); lb.Valid() {
-		l.unsupported(l.pos(lb), "positional destructuring", "positional destructuring with square brackets is not supported")
-	}
-	for _, e := range kids(d) {
-		if e.NumericKind() != psi.KindDESTRUCTURING_DECLARATION_ENTRY {
-			continue
-		}
-		if has(e, psi.KindVAL_KEYWORD) || has(e, psi.KindVAR_KEYWORD) || has(e, psi.KindEQ) {
-			l.unsupported(l.pos(e), "name-based destructuring", "name-based destructuring is not supported")
-		}
-	}
 }

@@ -1900,6 +1900,8 @@ tests/inline/nonLocalBreakContinue/withOverrideByInline.kt	rejects invalid	withO
 tests/inline/nonLocalBreakContinue/withOverrideByInline.kt	rejects invalid	withOverrideByInline.kt:20	BREAK_OR_CONTINUE_JUMPS_ACROSS_FUNCTION_BOUNDARY	'break' crosses a function boundary
 tests/inline/nonLocalBreakContinue/withOverrideByInline.kt	rejects invalid	withOverrideByInline.kt:23	BREAK_OR_CONTINUE_JUMPS_ACROSS_FUNCTION_BOUNDARY	'continue' crosses a function boundary
 tests/inline/nonLocalBreakContinue/withOverrideByInline.kt	rejects invalid	withOverrideByInline.kt:24	BREAK_OR_CONTINUE_JUMPS_ACROSS_FUNCTION_BOUNDARY	'break' crosses a function boundary
+tests/inline/publishedApiSpecialCases.kt	rejects invalid	use.kt:4	NON_PUBLIC_CALL_FROM_PUBLIC_INLINE	public-API inline function cannot access non-public-API property 'x'
+tests/inline/publishedApiSpecialCases.kt	rejects invalid	use.kt:5	NON_PUBLIC_CALL_FROM_PUBLIC_INLINE	public-API inline function cannot access non-public-API property 'x'
 tests/inline/superCallDepecation.kt	rejects invalid	main.kt:103	SUPER_CALL_FROM_PUBLIC_INLINE	accessing super members from public-API inline function is prohibited
 tests/inlineClasses/inlineValueClassSyntaxTwoModules.kt	rejects invalid	inlineValueClassSyntaxTwoModules.kt:1	INCOMPATIBLE_MODIFIERS	modifier 'inline' is incompatible with 'value'
 tests/inlineClasses/inlineValueClassSyntaxTwoModules.kt	rejects invalid	inlineValueClassSyntaxTwoModules.kt:1	INCOMPATIBLE_MODIFIERS	modifier 'value' is incompatible with 'inline'
@@ -2072,6 +2074,21 @@ tests/typealias/innerTypeAliasConstructor.kt	rejects invalid	innerTypeAliasConst
 tests/typealias/privateInFileInDifferentModule.kt	rejects invalid	file2.kt:5	UNRESOLVED_REFERENCE	unresolved reference: TA
 tests/unnamedLocalVariables/unnamedLocalVariableVsNamedUnderscore.kt	rejects invalid	unnamedLocalVariableVsNamedUnderscore.kt:8	REDECLARATION	conflicting declarations: _
 tests/unnamedLocalVariables/unnamedLocalVariableVsNamedUnderscore.kt	rejects invalid	unnamedLocalVariableVsNamedUnderscore.kt:9	REDECLARATION	conflicting declarations: _
+tests/unnamedLocalVariables/withUnitType.kt	rejects valid	test.kt:27	REDECLARATION	conflicting declarations: _
+tests/unnamedLocalVariables/withUnitType.kt	rejects valid	test.kt:32	REDECLARATION	conflicting declarations: _
+tests/unnamedLocalVariables/withUnitType.kt	rejects valid	test.kt:50	REDECLARATION	conflicting declarations: _
+tests/unnamedLocalVariables/withUnitType.kt	rejects valid	test.kt:51	REDECLARATION	conflicting declarations: _
+tests/unnamedLocalVariables/withUnitType.kt	rejects valid	test.kt:52	REDECLARATION	conflicting declarations: _
+tests/unnamedLocalVariables/withUnitType.kt	rejects valid	test.kt:53	REDECLARATION	conflicting declarations: _
+tests/unnamedLocalVariables/withUnitType.kt	rejects valid	test.kt:54	REDECLARATION	conflicting declarations: _
+tests/unnamedLocalVariables/withUnitType.kt	rejects valid	test.kt:55	REDECLARATION	conflicting declarations: _
+tests/unnamedLocalVariables/withUnitType.kt	rejects valid	test.kt:56	REDECLARATION	conflicting declarations: _
+tests/unnamedLocalVariables/withUnitType.kt	rejects valid	test.kt:57	REDECLARATION	conflicting declarations: _
+tests/unnamedLocalVariables/withUnitType.kt	rejects valid	test.kt:58	REDECLARATION	conflicting declarations: _
+tests/unnamedLocalVariables/withUnitType.kt	rejects valid	test.kt:59	REDECLARATION	conflicting declarations: _
+tests/unnamedLocalVariables/withUnitType.kt	rejects valid	test.kt:60	REDECLARATION	conflicting declarations: _
+tests/unnamedLocalVariables/withUnitType.kt	rejects valid	test.kt:61	REDECLARATION	conflicting declarations: _
+tests/unnamedLocalVariables/withUnitType.kt	rejects valid	test.kt:62	REDECLARATION	conflicting declarations: _
 tests/valueParameterWithoutExplicitType.kt	rejects invalid	valueParameterWithoutExplicitType.kt:4	SYNTAX	expected ':', found ')'
 tests/visibility/checkCastToInaccessibleInterface.kt	rejects invalid	test2/source.kt:12	MULTIPLE_VARARG_PARAMETERS	multiple vararg-parameters are prohibited
 tests/visibility/checkCastToInaccessibleInterface.kt	rejects invalid	test2/source.kt:12	MULTIPLE_VARARG_PARAMETERS	multiple vararg-parameters are prohibited
