@@ -68,6 +68,9 @@ func dumpReturnValues(name string, m *classfile.KotlinMeta) string {
 	}
 	for _, f := range funcs {
 		fmt.Fprintf(&b, "%s: fun %s %d\n", name, f.Name, f.ReturnValue())
+		if len(f.ResultOf) > 0 || len(f.Returned) > 0 {
+			fmt.Fprintf(&b, "%s: fun %s resultOf %v returned %v\n", name, f.Name, f.ResultOf, f.Returned)
+		}
 	}
 	for _, p := range props {
 		fmt.Fprintf(&b, "%s: val %s %d\n", name, p.Name, p.ReturnValue())

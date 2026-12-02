@@ -41,6 +41,6 @@ fun g(f: () -> Int, s: suspend () -> Int, e: E, d: D, o: Any, c: C, j: java.util
     mutableMapOf(1 to 2).put(1, 3)
 }
 
-// The warnings kotlinc 2.4.21 reports of this file with -Xreturn-value-checker=check,
+// The warnings kotlinc 2.5.0-RC2 reports of this file with -Xreturn-value-checker=check,
 // as TestReturnValueChecker reads them: each line ends with a comment naming them;
 // those prefixed full: only with -Xreturn-value-checker=full.

@@ -20,13 +20,13 @@ fun g(a: Int, l: List<Int>, b: Boolean, s: String?) {
     (f()) // RETURN_VALUE_NOT_USED
     f() as Int // RETURN_VALUE_NOT_USED USELESS_CAST
     f() as? Int // RETURN_VALUE_NOT_USED USELESS_CAST
-    a.let { f() }
+    a.let { f() } // RETURN_VALUE_NOT_USED
     a.also { f() } // RETURN_VALUE_NOT_USED_COERCION
     if (b) f() // RETURN_VALUE_NOT_USED
     when { b -> f() } // RETURN_VALUE_NOT_USED
     (if (b) f() else 2) // RETURN_VALUE_NOT_USED UNUSED_EXPRESSION
     val r = run { f(); f() } // RETURN_VALUE_NOT_USED
-    l.forEach { f(); f() } // RETURN_VALUE_NOT_USED_COERCION
+    l.forEach { f(); f() } // RETURN_VALUE_NOT_USED RETURN_VALUE_NOT_USED_COERCION
     l.forEach { if (b) f() else 2 } // RETURN_VALUE_NOT_USED_COERCION UNUSED_EXPRESSION
     b || return
     f().also { }
@@ -35,6 +35,6 @@ fun h(): Int { return f() }
 fun k(): Unit = f2()
 fun f2() {}
 
-// The warnings kotlinc 2.4.21 reports of this file with -Xreturn-value-checker=check,
+// The warnings kotlinc 2.5.0-RC2 reports of this file with -Xreturn-value-checker=check,
 // as TestReturnValueChecker reads them: each line ends with a comment naming them;
 // those prefixed full: only with -Xreturn-value-checker=full.

@@ -155,7 +155,8 @@ func (c *Checker) unusedNode(u *unusedWarnings, n any) {
 				continue
 			}
 			if c.u.returnValues != ReturnValueDisable && !u.refs[n] {
-				c.unusedReturnValue(u, es.X, u.coerced[n])
+				// Only the last statement is the value coerced to Unit.
+				c.unusedReturnValue(u, es.X, u.coerced[n] && i == len(n.Stmts)-1)
 			}
 			switch x := es.X.(type) {
 			case *syntax.If, *syntax.When, *syntax.Try:

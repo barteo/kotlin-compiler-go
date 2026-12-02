@@ -98,15 +98,15 @@ own tests.
     `ESCAPING_CAPTURED_VARIABLE`, `WRAPPED_LHS_IN_ASSIGNMENT_WARNING`,
     `INEFFICIENT_EQUALS_OVERRIDING_IN_VALUE_CLASS`,
     `K_SUSPEND_FUNCTION_TYPE_OF_DANGEROUSLY_LARGE_ARITY`.
-  - Of the return value checker (`-Xreturn-value-checker=check` or
-    `full`), `kc` reports `RETURN_VALUE_NOT_USED`,
-    `RETURN_VALUE_NOT_USED_COERCION` and
-    `OVERRIDING_IGNORABLE_WITH_MUST_USE`, and, with it disabled (the
-    default), `IGNORABILITY_ANNOTATIONS_WITH_CHECKER_DISABLED`, but
-    doesn't read `returnsResultOf` contracts, which make a call's value
-    must-use if its lambda's is (no library of Kotlin 2.4 has one), and
-    doesn't judge the values of `return` expressions, which only those
-    contracts do.
+  - Of the return value checker (`-Xreturn-value-checker=check`, the
+    default as of Kotlin 2.5, or `full`), `kc` reports
+    `RETURN_VALUE_NOT_USED`, `RETURN_VALUE_NOT_USED_COERCION` and
+    `OVERRIDING_IGNORABLE_WITH_MUST_USE`, and reads the `returnsResultOf`
+    contracts of libraries (the standard library's `let`, `run`, `with`,
+    `use` ...), but not those the program declares, which it doesn't
+    write into their metadata either, nor `returnsParameter` contracts.
+    (`IGNORABILITY_ANNOTATIONS_WITH_CHECKER_DISABLED` is never reported
+    as of Kotlin 2.5, as in `kotlinc`.)
 
   Of a program with a syntax error, `kc` checks what `kotlinc`'s FIR
   keeps of the broken code, but leaves out the statements and

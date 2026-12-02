@@ -16,6 +16,6 @@ fun x(): Int {
     return l()
 }
 
-// The warnings kotlinc 2.4.21 reports of this file with -Xreturn-value-checker=check,
+// The warnings kotlinc 2.5.0-RC2 reports of this file with -Xreturn-value-checker=check,
 // as TestReturnValueChecker reads them: each line ends with a comment naming them;
 // those prefixed full: only with -Xreturn-value-checker=full.

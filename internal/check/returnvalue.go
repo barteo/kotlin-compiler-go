@@ -21,10 +21,9 @@ import (
 type ReturnValueMode uint8
 
 const (
-	// ReturnValueDisable, kotlinc 2.4's default, checks nothing, and the
-	// ignorability annotations are errors.
+	// ReturnValueDisable checks nothing.
 	ReturnValueDisable ReturnValueMode = iota
-	// ReturnValueCheck reports the unused values of the calls of the
+	// ReturnValueCheck, kotlinc's default since Kotlin 2.5, reports the unused values of the calls of the
 	// declarations marked must-use: in libraries, or in scopes of the
 	// program annotated @MustUseReturnValues.
 	ReturnValueCheck
@@ -34,12 +33,12 @@ const (
 )
 
 // ParseReturnValueMode returns the mode kotlinc's option value s names:
-// disable, check or full.
+// disable, check, full or default (check, as Kotlin 2.5's).
 func ParseReturnValueMode(s string) (ReturnValueMode, bool) {
 	switch s {
 	case "disable":
 		return ReturnValueDisable, true
-	case "check":
+	case "check", "default":
 		return ReturnValueCheck, true
 	case "full":
 		return ReturnValueFull, true
@@ -63,7 +62,6 @@ func (m ReturnValueMode) String() string {
 var (
 	mustUseAnnotations = map[string]bool{
 		"kotlin/MustUseReturnValues":                         true,
-		"kotlin/MustUseReturnValue":                          true, // the name before 2.3
 		"com/google/errorprone/annotations/CheckReturnValue": true,
 		"org/jetbrains/annotations/CheckReturnValue":         true,
 		"org/springframework/lang/CheckReturnValue":          true,

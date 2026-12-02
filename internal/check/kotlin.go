@@ -1119,6 +1119,11 @@ func (t *classTable) kfun(f *kmeta.Function, owner *types.ClassSym, scope tscope
 	}
 	sym.Infix = f.IsInfix()
 	sym.Suspend = f.IsSuspend()
+	for _, i := range f.ResultOf {
+		if i >= 0 && i < len(f.Params) {
+			sym.ResultOf = append(sym.ResultOf, i)
+		}
+	}
 	for _, ip := range f.InPlace {
 		if ip.Param < 0 || ip.Param >= len(f.Params) {
 			continue

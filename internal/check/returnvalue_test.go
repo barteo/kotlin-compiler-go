@@ -16,7 +16,7 @@ import (
 )
 
 // TestReturnValueChecker checks the warnings of -Xreturn-value-checker
-// =check and =full against those kotlinc 2.4.21 reports of the files of
+// =check and =full against those kotlinc 2.5.0-RC2 reports of the files of
 // testdata/returnvalue: each line ends with a comment naming its
 // warnings, prefixed full: if only full mode reports them.
 func TestReturnValueChecker(t *testing.T) {
@@ -57,9 +57,9 @@ func TestReturnValueChecker(t *testing.T) {
 	}
 }
 
-// TestReturnValueCheckerDisabled checks that the disabled checker, the
-// default, reports no unused return value, and that the annotations only
-// the checker reads are errors.
+// TestReturnValueCheckerDisabled checks that the disabled checker
+// reports no unused return value, and, as of Kotlin 2.5, where the
+// checker is stable, that the annotations only it reads aren't errors.
 func TestReturnValueCheckerDisabled(t *testing.T) {
 	b, err := os.ReadFile("testdata/returnvalue/b.kt")
 	if err != nil {
@@ -76,14 +76,14 @@ package p
 fun g() = 1
 fun h() { g() }
 `)
-	if want := []string{"1:error", "3:error", "3:error"}; strings.Join(got, " ") != strings.Join(want, " ") {
-		t.Errorf("got %v, want %v", got, want)
+	if len(got) != 0 {
+		t.Errorf("got %v, want none", got)
 	}
 }
 
 // TestReturnValueStatuses checks the statuses kc computes for source
 // declarations, which it writes into their metadata, against those
-// kotlinc 2.4.21 writes of the same source in each mode.
+// kotlinc 2.5.0-RC2 writes of the same source in each mode.
 func TestReturnValueStatuses(t *testing.T) {
 	lib, err := classpath.FindStdlib()
 	if err != nil {

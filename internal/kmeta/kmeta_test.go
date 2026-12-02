@@ -585,7 +585,7 @@ func TestContractEffects(t *testing.T) {
 	eff.int(1, 0)
 	eff.msg(3, enc1.b)
 	contract.msg(1, eff.b)
-	if _, implies := (scope{}).contract(contract.b); len(implies) != 0 {
+	if _, implies, _, _ := (scope{}).contract(contract.b); len(implies) != 0 {
 		t.Errorf("a disjunction decoded as %+v, want no effect", implies)
 	}
 	// And an and_argument (6): both hold.
@@ -599,7 +599,7 @@ func TestContractEffects(t *testing.T) {
 	eff2.int(1, 0)
 	eff2.msg(3, a1.b)
 	contract2.msg(1, eff2.b)
-	_, implies := (scope{}).contract(contract2.b)
+	_, implies, _, _ := (scope{}).contract(contract2.b)
 	want := []Implies{{Returns: ReturnsAny, Param: 0}, {Returns: ReturnsAny, Param: 1}}
 	if !reflect.DeepEqual(implies, want) {
 		t.Errorf("a conjunction decoded as %+v, want %+v", implies, want)

@@ -758,6 +758,10 @@ type FunSym struct {
 	// number of times, callsInPlace(f) of any kind: they don't run after
 	// it returns.
 	InPlace []bool
+	// ResultOf are the parameters whose lambdas' results the function
+	// returns, as its contract's returnsResultOf(f) says: the return
+	// value checker judges those results instead of the call.
+	ResultOf []int
 	// AtLeastOnce marks the parameters whose lambdas it calls at least
 	// once, callsInPlace(f, AT_LEAST_ONCE): what the lambda's body surely
 	// assigns is assigned after the call.

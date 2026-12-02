@@ -28,7 +28,7 @@ fun h(c: C, a: Int, b: Int, l: List<Int>, e: E) {
     try { f() } finally { f() } // RETURN_VALUE_NOT_USED
     l.forEach { f() } // RETURN_VALUE_NOT_USED_COERCION
     l.map { it } // RETURN_VALUE_NOT_USED
-    run { f() }
+    run { f() } // RETURN_VALUE_NOT_USED
     C(1) // RETURN_VALUE_NOT_USED
     D(1) // RETURN_VALUE_NOT_USED
     D(1).copy() // RETURN_VALUE_NOT_USED
@@ -42,11 +42,11 @@ fun h(c: C, a: Int, b: Int, l: List<Int>, e: E) {
     a > 0 || return
     listOf(1).let(::println)
     val r: () -> Unit = ::f // RETURN_VALUE_NOT_USED_COERCION
-    a.let(::f2)
+    a.let(::f2) // RETURN_VALUE_NOT_USED
     l.forEach(::f2) // RETURN_VALUE_NOT_USED_COERCION
 }
 fun f2(x: Int) = x
 
-// The warnings kotlinc 2.4.21 reports of this file with -Xreturn-value-checker=check,
+// The warnings kotlinc 2.5.0-RC2 reports of this file with -Xreturn-value-checker=check,
 // as TestReturnValueChecker reads them: each line ends with a comment naming them;
 // those prefixed full: only with -Xreturn-value-checker=full.

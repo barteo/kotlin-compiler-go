@@ -8,23 +8,26 @@ import (
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
 
-// This file ports kotlinc 2.4's return value checker
-// (-Xreturn-value-checker=check|full): FirUnusedReturnValueChecker's
+// This file ports kotlinc 2.5's return value checker
+// (-Xreturn-value-checker=check|full, check by default):
+// FirUnusedReturnValueChecker's
 // RETURN_VALUE_NOT_USED, of a statement whose value isn't used and that
 // calls a must-use declaration, and RETURN_VALUE_NOT_USED_COERCION, of
 // one whose value a lambda's or a callable reference's coercion to Unit
 // drops; FirReturnValueOverrideChecker's
-// OVERRIDING_IGNORABLE_WITH_MUST_USE; and, with the checker disabled,
-// FirReturnValueAnnotationsChecker's
-// IGNORABILITY_ANNOTATIONS_WITH_CHECKER_DISABLED.
+// OVERRIDING_IGNORABLE_WITH_MUST_USE. (FirReturnValueAnnotationsChecker's
+// IGNORABILITY_ANNOTATIONS_WITH_CHECKER_DISABLED is never reported as of
+// Kotlin 2.5, which made the checker stable.)
 //
 // The statements judged are those UNUSED_EXPRESSION judges
 // (warn_unused.go). As kotlinc, the walk goes into the branches of an if,
 // when or try, both sides of ?:, the operand of !!, as, as? and is, and
 // judges what is left: a call, a property's read, an operator, or another
 // expression with an effect, which has no callee and is reported without a
-// name. kotlinc's returnsResultOf contracts, which no library of 2.4 has,
-// aren't read.
+// name. A call of a function whose contract says returnsResultOf(f), as
+// the standard library's let, run, with and use, isn't judged itself if
+// its lambdas' results are: the first of them, returned by return@f or
+// last, that must be used is reported at the call, in its name.
 
 // rvCallee is what an expression whose value isn't used calls: the
 // status of its callee, if it has one, and the name and the position the
@@ -89,11 +92,218 @@ func (c *Checker) unusedReturnValue(u *unusedWarnings, x syntax.Expr, coerced bo
 	if rvIgnorableType(x.Type()) || pureExpr(x) {
 		return
 	}
+	if call := rvCallExpr(x); call != nil {
+		if rets, ok := c.rvResultOf(call); ok {
+			if coerced {
+				// kotlinc infers the call's type, its lambdas' result type,
+				// to be Unit, and so the lambdas to be coerced to it.
+				c.rvCoercedResults(u, call)
+				return
+			}
+			if cl, ok := c.rvCalleeOf(x); ok {
+				done := false
+				for _, r := range rets {
+					c.rvReturned(r, cl.pos, &done)
+				}
+			}
+			return
+		}
+	}
 	cl, ok := c.rvCalleeOf(x)
 	if !ok || cl.known && !cl.entry && cl.status != types.ReturnMustUse {
 		return
 	}
 	c.reportUnusedReturnValue(cl, coerced)
+}
+
+// rvCoercedResults judges the last statements of the lambdas whose
+// results call x, which is coerced to Unit, returns as its contract's
+// returnsResultOf says: coerced to Unit too.
+func (c *Checker) rvCoercedResults(u *unusedWarnings, x *syntax.Call) {
+	params := c.resultOfParams(x)
+	for i, a := range x.Args {
+		j := i
+		if x.ArgMap != nil && i < len(x.ArgMap) {
+			j = x.ArgMap[i]
+		}
+		l, ok := unchecked(a).(*syntax.Lambda)
+		if !ok || l.Ref != nil || l.Anon || l.Body == nil || len(l.Body.Stmts) == 0 || !slices.Contains(params, j) {
+			continue
+		}
+		if es, ok := l.Body.Stmts[len(l.Body.Stmts)-1].(*syntax.ExprStmt); ok && es.X != nil {
+			c.unusedReturnValue(u, es.X, true)
+		}
+	}
+}
+
+// rvCallExpr returns the call that x is, if any.
+func rvCallExpr(x syntax.Expr) *syntax.Call {
+	switch x := x.(type) {
+	case *syntax.Call:
+		return x
+	case *syntax.Member:
+		return x.Call
+	case *syntax.Ident:
+		return x.Call
+	}
+	return nil
+}
+
+// rvResultOf returns, of call x of a function whose contract says
+// returnsResultOf(f), the results of the lambdas it passes for f: the
+// values of their return@f, and their last statements. It returns false
+// if the function has no such contract, or passes for f something but a
+// lambda or a reference to a function whose value needn't be used, as
+// kotlinc's hasContractAndCanBeIgnored.
+func (c *Checker) rvResultOf(x *syntax.Call) ([]syntax.Expr, bool) {
+	params := c.resultOfParams(x)
+	if len(params) == 0 {
+		return nil, false
+	}
+	var rets []syntax.Expr
+	passed := false
+	for i, a := range x.Args {
+		j := i
+		if x.ArgMap != nil && i < len(x.ArgMap) {
+			j = x.ArgMap[i]
+		}
+		if !slices.Contains(params, j) {
+			continue
+		}
+		passed = true
+		l, ok := unchecked(a).(*syntax.Lambda)
+		if !ok || l.Body == nil {
+			return nil, false
+		}
+		if l.Ref != nil {
+			cl, ret, found := c.rvRefTarget(l)
+			if !found || !rvIgnorableType(ret) && (cl.entry || cl.status == types.ReturnMustUse) {
+				return nil, false
+			}
+			continue
+		}
+		walkNode(l.Body, func(n any) bool {
+			if j, ok := n.(*syntax.Jump); ok && j.Kind == syntax.RETURN && j.Lambda == l && j.X != nil {
+				rets = append(rets, j.X)
+			}
+			return true
+		})
+		if n := len(l.Body.Stmts); !l.Anon && n > 0 {
+			if es, ok := l.Body.Stmts[n-1].(*syntax.ExprStmt); ok && es.X != nil {
+				rets = append(rets, es.X)
+			}
+		}
+	}
+	return rets, passed
+}
+
+// resultOfParams returns the parameters of x's callee whose lambdas'
+// results it returns: see types.FunSym.ResultOf. That of a call kc makes
+// as a built-in is the standard library's function of its name and
+// number of parameters.
+func (c *Checker) resultOfParams(x *syntax.Call) []int {
+	if f := x.Sym; f != nil {
+		return f.ResultOf
+	}
+	if x.Builtin == types.NotBuiltin {
+		return nil
+	}
+	var name string
+	switch f := x.Fun.(type) {
+	case *syntax.Ident:
+		name = f.Name
+	case *syntax.Member:
+		name = f.Name
+	}
+	for _, pkg := range []string{"kotlin", "kotlin.io"} {
+		for _, f := range c.u.ext.pkgFuns(pkg, name) {
+			if len(f.ResultOf) > 0 && len(f.Params) == len(x.Args) {
+				return f.ResultOf
+			}
+		}
+	}
+	return nil
+}
+
+// rvReturned judges r, a result of a lambda that a call at pos returns as
+// its contract's returnsResultOf says, as kotlinc's
+// FirUnusedReturnValueChecker does a value used in such a return: it
+// reports the first that must be used at pos, in its callee's name, and
+// sets done.
+func (c *Checker) rvReturned(r syntax.Expr, pos syntax.Pos, done *bool) {
+	if *done {
+		return
+	}
+	last := func(b *syntax.Block) {
+		if b == nil || len(b.Stmts) == 0 {
+			return
+		}
+		if es, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt); ok && es.X != nil {
+			c.rvReturned(es.X, pos, done)
+		}
+	}
+	switch x := unchecked(r).(type) {
+	case *syntax.If:
+		last(x.Then)
+		last(x.Else)
+		return
+	case *syntax.When:
+		for _, br := range x.Branches {
+			last(br.Body)
+		}
+		return
+	case *syntax.Try:
+		last(x.Body)
+		for _, ct := range x.Catches {
+			last(ct.Body)
+		}
+		return
+	case *syntax.Binary:
+		if x.Op == syntax.ELVIS {
+			c.rvReturned(x.X, pos, done)
+			c.rvReturned(x.Y, pos, done)
+			return
+		}
+	case *syntax.NotNull:
+		c.rvReturned(x.X, pos, done)
+		return
+	case *syntax.As:
+		c.rvReturned(x.X, pos, done)
+		return
+	case *syntax.Is:
+		c.rvReturned(x.X, pos, done)
+		return
+	case *syntax.Jump, *syntax.Lambda, *syntax.This, *syntax.Super:
+		return
+	}
+	x := unchecked(r)
+	if rvIgnorableType(x.Type()) {
+		return
+	}
+	if call := rvCallExpr(x); call != nil {
+		if rets, ok := c.rvResultOf(call); ok {
+			for _, r := range rets {
+				c.rvReturned(r, pos, done)
+			}
+			return
+		}
+	}
+	var cl rvCallee
+	if pureExpr(x) {
+		// A literal, which has no callee; a local value's read, whose
+		// callee needn't be used.
+		if _, ok := x.(*syntax.Ident); ok {
+			return
+		}
+	} else {
+		var ok bool
+		if cl, ok = c.rvCalleeOf(x); !ok || cl.known && !cl.entry && cl.status != types.ReturnMustUse {
+			return
+		}
+	}
+	cl.pos = pos
+	*done = true
+	c.reportUnusedReturnValue(cl, false)
 }
 
 // reportUnusedReturnValue reports the unused value of a call of cl.
@@ -321,9 +531,20 @@ func (c *Checker) coercedReference(l *syntax.Lambda) {
 	if r := t.A.List[len(t.A.List)-1].T; r.K != types.Unit || r.N {
 		return
 	}
-	var cl rvCallee
-	var ret types.Type
-	found := false
+	cl, ret, found := c.rvRefTarget(l)
+	if !found || ret.K == types.Invalid || rvIgnorableType(ret) {
+		return
+	}
+	if !cl.entry && cl.status != types.ReturnMustUse {
+		return
+	}
+	cl.pos = l.P
+	cl.pos.Col += 2 // the name, after ::
+	c.reportUnusedReturnValue(cl, true)
+}
+
+// rvRefTarget returns what callable reference l calls, and its result type.
+func (c *Checker) rvRefTarget(l *syntax.Lambda) (cl rvCallee, ret types.Type, found bool) {
 	walkNode(l.Body, func(n any) bool {
 		if found {
 			return false
@@ -340,15 +561,7 @@ func (c *Checker) coercedReference(l *syntax.Lambda) {
 		}
 		return true
 	})
-	if !found || ret.K == types.Invalid || rvIgnorableType(ret) {
-		return
-	}
-	if !cl.entry && cl.status != types.ReturnMustUse {
-		return
-	}
-	cl.pos = l.P
-	cl.pos.Col += 2 // the name, after ::
-	c.reportUnusedReturnValue(cl, true)
+	return cl, ret, found
 }
 
 // isKFunction reports whether cls is kotlin.reflect.KFunctionN.
@@ -360,27 +573,13 @@ func isKFunction(cls *types.ClassSym) bool {
 	return len(n) > len("kotlin/reflect/KFunction") && n[:len("kotlin/reflect/KFunction")] == "kotlin/reflect/KFunction"
 }
 
-// returnValueChecks reports, with the checker disabled, the annotations
-// that only it reads (IGNORABILITY_ANNOTATIONS_WITH_CHECKER_DISABLED, an
-// error); with it enabled and warn set, the overrides of ignorable
-// functions that are must-use (OVERRIDING_IGNORABLE_WITH_MUST_USE).
+// returnValueChecks warns, with the checker enabled and warn set, of
+// the overrides of ignorable functions that are must-use
+// (OVERRIDING_IGNORABLE_WITH_MUST_USE). Kotlin 2.5 made the checker
+// stable, so the ignorability annotations are no longer errors with it
+// disabled (IGNORABILITY_ANNOTATIONS_WITH_CHECKER_DISABLED).
 func (c *Checker) returnValueChecks(warn bool) {
-	if c.u.returnValues == ReturnValueDisable {
-		c.eachRVAnnotationList(func(as []syntax.Annotation) {
-			for i := range as {
-				a := &as[i]
-				if a.Implicit {
-					continue
-				}
-				switch c.rvAnnotationClass(a) {
-				case "kotlin/MustUseReturnValues", "kotlin/MustUseReturnValue", "kotlin/IgnorableReturnValue":
-					c.errorf(a.P, "IGNORABILITY_ANNOTATIONS_WITH_CHECKER_DISABLED", "ignorability-related annotations are experimental and cannot be used with -Xreturn-value-checker in disabled state")
-				}
-			}
-		})
-		return
-	}
-	if !warn {
+	if c.u.returnValues == ReturnValueDisable || !warn {
 		return
 	}
 	for _, d := range c.classes {
@@ -435,63 +634,4 @@ func (c *Checker) ignorableOverrides(d *syntax.ClassDecl) {
 			}
 		}
 	}
-}
-
-// eachRVAnnotationList calls f with the annotations of the file and of
-// each declaration in it.
-func (c *Checker) eachRVAnnotationList(f func([]syntax.Annotation)) {
-	f(c.file.Annotations)
-	var decl func(d syntax.Decl)
-	var class func(d *syntax.ClassDecl)
-	fun := func(d *syntax.FunDecl) {
-		if d != nil {
-			f(d.Annotations)
-		}
-	}
-	class = func(d *syntax.ClassDecl) {
-		if d == nil {
-			return
-		}
-		f(d.Annotations)
-		f(d.CtorMods.Annotations)
-		for _, cp := range d.CtorParams {
-			f(cp.Modifiers.Annotations)
-		}
-		for _, e := range d.Entries {
-			class(e.Body)
-		}
-		for _, m := range d.Members {
-			decl(m)
-		}
-	}
-	decl = func(d syntax.Decl) {
-		switch d := d.(type) {
-		case *syntax.FunDecl:
-			fun(d)
-		case *syntax.PropDecl:
-			f(d.Annotations)
-			fun(d.Getter)
-			fun(d.Setter)
-		case *syntax.SecondaryCtor:
-			f(d.Annotations)
-		case *syntax.ClassDecl:
-			class(d)
-		}
-	}
-	for _, d := range c.file.Decls {
-		decl(d)
-	}
-	walkCode(c.file.Decls, func(n any) bool {
-		switch n := n.(type) {
-		case *syntax.LocalFun:
-			fun(n.Decl)
-		case *syntax.LocalClass:
-			f(n.Annotations)
-			class(n.Decl)
-		case *syntax.ObjectExpr:
-			f(c.file.Annotated[n])
-			class(n.Decl)
-		}
-		return true
-	})
 }

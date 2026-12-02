@@ -150,7 +150,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	jvmTarget := flags.String("jvm-target", "1.8", "the JVM version the class files are for, as kotlinc's -jvm-target: 1.8, or 9 to 25. Inline functions of class files built for a higher one can't be inlined")
 	explicitAPI := flags.String("Xexplicit-api", "disable", "kotlinc's explicit API mode: strict (errors) or warning (warnings) where a declaration of the public API doesn't say its visibility or its inferred type, or disable")
 	explicitReturnTypes := flags.String("XXexplicit-return-types", "disable", "as kotlinc's -XXexplicit-return-types: strict (errors) or warning (warnings) where a declaration of the public API doesn't say its inferred type, or disable")
-	returnValues := flags.String("Xreturn-value-checker", "disable", "kotlinc's return value checker: check (warn of the unused values of calls of must-use declarations), full (also make the program's declarations must-use) or disable")
+	returnValues := flags.String("Xreturn-value-checker", "default", "kotlinc's return value checker: check (warn of the unused values of calls of must-use declarations; the default, as of Kotlin 2.5), full (also make the program's declarations must-use) or disable")
 	multiPlatform := flags.Bool("Xmulti-platform", false, "compile multiplatform sources' expect and actual declarations, as kotlinc's -Xmulti-platform, without which they are errors")
 	jvmDefault := flags.String("jvm-default", "no-compatibility", "how interfaces' bodies compile, as with kotlinc: no-compatibility (JVM default methods), enable (also in DefaultImpls classes) or disable (DefaultImpls classes)")
 	flags.Usage = func() {
@@ -202,7 +202,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	}
 	returnValueMode, ok := check.ParseReturnValueMode(*returnValues)
 	if !ok {
-		fmt.Fprintf(stderr, "kc: unsupported -Xreturn-value-checker=%s: check, full or disable\n", *returnValues)
+		fmt.Fprintf(stderr, "kc: unsupported -Xreturn-value-checker=%s: check, full, disable or default\n", *returnValues)
 		return 2, nil
 	}
 	if _, ok := classfile.TargetMajor(*jvmTarget); !ok {
