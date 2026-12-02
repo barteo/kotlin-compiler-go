@@ -14,6 +14,16 @@ type Reflect struct {
 	// anonymous class's EnclosingMethod: its class, and its method's name
 	// and descriptor, or "" if it isn't in a method.
 	EnclosingClass, EnclosingName, EnclosingDesc string
+	// Record is a record's components, from its Record attribute, or
+	// nil.
+	Record []RecordComponent
+}
+
+// RecordComponent is a record component: its name, descriptor, generic
+// signature or "", and annotations.
+type RecordComponent struct {
+	Name, Desc, Sig string
+	Annots          []Annotation
 }
 
 // ReflectMember is what Reflect has of a field or method.
@@ -106,6 +116,26 @@ func ParseReflect(data []byte) (*Reflect, error) {
 		switch attr {
 		case "RuntimeVisibleAnnotations":
 			rf.Annots = annots(size)
+		case "Record":
+			rf.Record = []RecordComponent{}
+			for range r.u2() {
+				var rc RecordComponent
+				rc.Name, _ = p.utf8(r.u2())
+				rc.Desc, _ = p.utf8(r.u2())
+				for range r.u2() {
+					attr, _ := p.utf8(r.u2())
+					size := int(r.u4())
+					end := r.pos + size
+					switch attr {
+					case "Signature":
+						rc.Sig, _ = p.utf8(r.u2())
+					case "RuntimeVisibleAnnotations":
+						rc.Annots = annots(size)
+					}
+					r.pos = min(end, len(r.b))
+				}
+				rf.Record = append(rf.Record, rc)
+			}
 		case "EnclosingMethod":
 			rf.EnclosingClass, _ = p.class(r.u2())
 			if nt := r.u2(); nt != 0 && int(nt) < len(p.tags) && p.tags[nt] == tagNameAndType {

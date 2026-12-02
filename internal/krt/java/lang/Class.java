@@ -47,6 +47,7 @@ public final class Class<T> implements java.io.Serializable, java.lang.reflect.G
     public native java.lang.reflect.Constructor<T> getConstructor(java.lang.Class<?>... p0);
     public native java.lang.Class<?>[] getDeclaredClasses();
     public native java.lang.reflect.Field[] getDeclaredFields();
+    public native java.lang.reflect.RecordComponent[] getRecordComponents();
     public native java.lang.reflect.Method[] getDeclaredMethods();
     public native java.lang.reflect.Constructor<?>[] getDeclaredConstructors();
     public native java.lang.reflect.Field getDeclaredField(java.lang.String p0);

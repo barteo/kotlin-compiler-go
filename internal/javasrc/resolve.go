@@ -3,6 +3,7 @@ package javasrc
 import (
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -864,9 +865,13 @@ func (s *Set) Info(name string) (*classfile.Info, error) {
 		mm.Hidden = mm.Deprecated != nil && mm.Deprecated.Level == "HIDDEN"
 		mm.BoundAnnotations = mr.boundAnnotations(m.TypeParams)
 		if c.Kind == KindAnnotation && m.HasDefault {
-			// The value isn't evaluated, as in Details: an element value
-			// of no kind says that there is one.
+			// A literal value is evaluated, for the runtime library's
+			// class files; any other, as in Details, is an element value
+			// of no kind, which says that there is one.
 			mm.Default = &classfile.ElementValue{}
+			if v, ok := defaultValue(mm.Desc[strings.IndexByte(mm.Desc, ')')+1:], m.DefaultValue); ok {
+				mm.Default = &v
+			}
 		}
 		for i, p := range m.Params {
 			if as := mr.withOthers(mr.markNonNull(marked, p.Type, mr.nullability(p.Annotations)), p.Annotations); as != nil {
@@ -1038,3 +1043,86 @@ func (r *resolver) methodDesc(tps []*TypeParam, outer *Type, params []*Type, ret
 type missingError struct{ name string }
 
 func (e *missingError) Error() string { return "class " + e.name + " not found" }
+
+// defaultValue evaluates an annotation method's default value, of a
+// descriptor, if it is a literal, an enum constant or an array of them.
+func defaultValue(desc string, toks []token) (classfile.ElementValue, bool) {
+	if len(toks) > 0 && toks[0].text == "{" && toks[len(toks)-1].text == "}" && desc[0] == '[' {
+		arr := classfile.ElementValue{Tag: '['}
+		inner := toks[1 : len(toks)-1]
+		for len(inner) > 0 {
+			i := 0
+			for i < len(inner) && inner[i].text != "," {
+				i++
+			}
+			v, ok := defaultValue(desc[1:], inner[:i])
+			if !ok {
+				return arr, false
+			}
+			arr.Elems = append(arr.Elems, v)
+			inner = inner[min(i+1, len(inner)):]
+		}
+		return arr, true
+	}
+	if desc[0] == '[' {
+		v, ok := defaultValue(desc[1:], toks)
+		return classfile.ElementValue{Tag: '[', Elems: []classfile.ElementValue{v}}, ok
+	}
+	neg := false
+	if len(toks) == 2 && toks[0].text == "-" {
+		neg, toks = true, toks[1:]
+	}
+	if len(toks) == 0 {
+		return classfile.ElementValue{}, false
+	}
+	last := toks[len(toks)-1]
+	switch {
+	case desc == "Ljava/lang/String;" && len(toks) == 1 && last.kind == tString:
+		return classfile.ElementValue{Tag: 's', Const: last.text}, true
+	case desc == "Z" && len(toks) == 1 && (last.text == "true" || last.text == "false"):
+		return classfile.ElementValue{Tag: 'Z', Const: map[bool]int64{true: 1}[last.text == "true"]}, true
+	case desc == "C" && len(toks) == 1 && last.kind == tChar:
+		// The scanner gives a character literal's code, in decimal.
+		n, err := strconv.ParseInt(last.text, 10, 32)
+		if err != nil {
+			return classfile.ElementValue{}, false
+		}
+		return classfile.ElementValue{Tag: 'C', Const: n}, true
+	case strings.Contains("BSIJ", desc) && len(desc) == 1 && len(toks) == 1 && last.kind == tNumber:
+		t := strings.ReplaceAll(strings.TrimRight(last.text, "lL"), "_", "")
+		n, err := strconv.ParseInt(t, 0, 64)
+		if err != nil {
+			return classfile.ElementValue{}, false
+		}
+		if neg {
+			n = -n
+		}
+		return classfile.ElementValue{Tag: desc[0], Const: n}, true
+	case (desc == "F" || desc == "D") && len(toks) == 1 && last.kind == tNumber:
+		f, err := strconv.ParseFloat(strings.ReplaceAll(strings.TrimRight(last.text, "fFdD"), "_", ""), 64)
+		if err != nil {
+			return classfile.ElementValue{}, false
+		}
+		if neg {
+			f = -f
+		}
+		if desc == "F" {
+			return classfile.ElementValue{Tag: 'F', Const: float32(f)}, true
+		}
+		return classfile.ElementValue{Tag: 'D', Const: f}, true
+	case desc[0] == 'L' && desc != "Ljava/lang/String;" && desc != "Ljava/lang/Class;" && !neg && isQualified(toks):
+		// An enum constant, simple or qualified.
+		return classfile.ElementValue{Tag: 'e', Enum: [2]string{desc, last.text}}, true
+	}
+	return classfile.ElementValue{}, false
+}
+
+// isQualified reports whether toks are a name, simple or qualified.
+func isQualified(toks []token) bool {
+	for i, t := range toks {
+		if i%2 == 0 && (t.kind != tIdent || t.text == "class") || i%2 == 1 && t.text != "." {
+			return false
+		}
+	}
+	return len(toks)%2 == 1
+}

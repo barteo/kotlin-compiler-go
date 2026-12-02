@@ -2,6 +2,8 @@
 
 package java.beans;
 
+@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME)
+@java.lang.annotation.Target({java.lang.annotation.ElementType.METHOD})
 public @interface Transient {
-    boolean value();
+    boolean value() default true;
 }

@@ -1,9 +1,4 @@
 # The testdata/run programs kc run can't run yet: see TestInterp.
 stdlibAnnotationConstants/stdlib # compile: ../../testdata/run/stdlibAnnotationConstants.kt:6:1: unresolved import: java.time.DayOfWeek
-stdlibJavaAnnotationVarargValue/stdlib # exit code 1: java.lang.NullPointerException: Cannot invoke "java.beans.ConstructorProperties.value()" because value is null
-stdlibJavaMembers/stdlib # exit code 1: java.lang.NullPointerException: Cannot invoke "java.lang.Deprecated.since()" because value is null
-stdlibJvmRecord/stdlib # compile: ../../testdata/run/stdlibJvmRecord.kt:59:18: unresolved reference: recordComponents
-stdlibMemberImports/stdlib # compile: ../../testdata/run/stdlibMemberImports.kt:3:1: unresolved import: javax.lang.model.element.NestingKind.MEMBER
 stdlibResolutionLevels/stdlib # compile: ../../testdata/run/stdlibResolutionLevels/time/delay.kt:4:1: unresolved import: java.time.Duration
-stdlibSerialization/stdlib # compile: ../../testdata/run/stdlibSerialization.kt:82:14: unresolved or unsupported type: ClassValue
 stdlibWire/stdlib # compile: ../../testdata/run/stdlibWire.kt:4:1: unresolved import: java.time.Duration

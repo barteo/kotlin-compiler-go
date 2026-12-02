@@ -134,8 +134,9 @@ type Method struct {
 	Throws     []*Type
 	Body       bool // it has a body, which isn't kept
 	// HasDefault reports whether an annotation method declares a default
-	// value, which isn't kept.
-	HasDefault bool
+	// value; DefaultValue is its tokens.
+	HasDefault   bool
+	DefaultValue []token
 }
 
 // Param is a method's parameter or a record's component.
@@ -740,7 +741,7 @@ func (p *parser) methodRest(m *Method) {
 	if p.isWord("default") {
 		p.next()
 		m.HasDefault = true
-		p.initializer()
+		m.DefaultValue = p.initializer()
 		p.expect(";")
 		return
 	}

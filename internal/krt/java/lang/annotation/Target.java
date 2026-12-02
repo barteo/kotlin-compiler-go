@@ -2,6 +2,8 @@
 
 package java.lang.annotation;
 
+@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME)
+@java.lang.annotation.Target({java.lang.annotation.ElementType.ANNOTATION_TYPE})
 public @interface Target {
     java.lang.annotation.ElementType[] value();
 }

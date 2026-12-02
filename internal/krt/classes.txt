@@ -131,6 +131,8 @@ java/util/function/UnaryOperator
 java/lang/ThreadLocal
 java/lang/Thread$State
 java/lang/reflect/Array
+java/lang/ClassValue
+java/lang/Record
 java/lang/reflect/Modifier
 java/lang/reflect/InvocationTargetException
 
@@ -189,6 +191,7 @@ java/lang/reflect/AnnotatedElement
 java/lang/reflect/Constructor
 java/lang/reflect/Executable
 java/lang/reflect/Field
+java/lang/reflect/RecordComponent
 java/lang/reflect/GenericDeclaration
 java/lang/reflect/InvocationHandler
 java/lang/reflect/Member
@@ -308,6 +311,10 @@ javax/crypto/SecretKey
 javax/crypto/Mac
 javax/crypto/ShortBufferException
 javax/crypto/spec/SecretKeySpec
+javax/lang/model/element/NestingKind
+javax/tools/FileObject
+javax/tools/JavaFileObject
+javax/tools/JavaFileObject$Kind
 java/util/zip/Checksum
 java/util/zip/CRC32
 java/util/zip/Adler32

@@ -2,6 +2,7 @@
 
 package java.lang;
 
+@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.SOURCE)
 public @interface SuppressWarnings {
     java.lang.String[] value();
 }

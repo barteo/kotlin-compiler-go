@@ -168,6 +168,17 @@ func classFile(set *javasrc.Set, info *cf.Info) []byte {
 		}
 		return cf.InnerClassEntry{Inner: name, Outer: in.Inner.Outer, Simple: name[strings.LastIndexByte(name, '$')+1:], Access: in.Inner.Access}, true
 	}
+	if info.Retention != "" {
+		c.Annotate(cf.Annotation{Type: "Ljava/lang/annotation/Retention;", Values: []cf.ElementPair{{Name: "value",
+			Value: cf.ElementValue{Tag: 'e', Enum: [2]string{"Ljava/lang/annotation/RetentionPolicy;", info.Retention}}}}}, true)
+	}
+	if len(info.JavaTargets) > 0 {
+		ts := make([]cf.ElementValue, len(info.JavaTargets))
+		for i, t := range info.JavaTargets {
+			ts[i] = cf.ElementValue{Tag: 'e', Enum: [2]string{"Ljava/lang/annotation/ElementType;", t}}
+		}
+		c.Annotate(cf.Annotation{Type: "Ljava/lang/annotation/Target;", Values: []cf.ElementPair{{Name: "value", Value: cf.ElementValue{Tag: '[', Elems: ts}}}}, true)
+	}
 	if e, ok := c.Nested(info.Name); ok {
 		c.InnerClasses = append(c.InnerClasses, e)
 	}
@@ -209,6 +220,9 @@ func classFile(set *javasrc.Set, info *cf.Info) []byte {
 		c.AddAbstractMethod(access, m.Name, m.Desc)
 		if m.Sig != "" {
 			c.LastMethod().SetSignature(m.Sig)
+		}
+		if m.Default != nil && m.Default.Tag != 0 {
+			c.LastMethod().SetDefault(*m.Default)
 		}
 	}
 	return c.Bytes()

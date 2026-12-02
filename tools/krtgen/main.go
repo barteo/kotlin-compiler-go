@@ -155,6 +155,19 @@ func (g *gen) class(b *strings.Builder, name, simple, indent string) {
 	case isEnum:
 		kind = "enum"
 	}
+	if kind == "@interface" {
+		// Retention and Target, which kc compiles annotations by.
+		if info.Retention != "" {
+			b.WriteString(indent + "@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy." + info.Retention + ")\n")
+		}
+		if len(info.JavaTargets) > 0 {
+			ts := make([]string, len(info.JavaTargets))
+			for i, t := range info.JavaTargets {
+				ts[i] = "java.lang.annotation.ElementType." + t
+			}
+			b.WriteString(indent + "@java.lang.annotation.Target({" + strings.Join(ts, ", ") + "})\n")
+		}
+	}
 	b.WriteString(indent)
 	b.WriteString(mods(acc, isIface || kind == "@interface", isEnum, true, info.Inner != nil))
 	b.WriteString(kind + " " + simple)
@@ -386,8 +399,49 @@ func (g *gen) method(class, simple string, m classfile.Member, iface, annotation
 	default:
 		b.WriteString(" {}")
 	}
-	_ = annotation
+	if annotation && m.Default != nil {
+		if v, ok := g.elementLiteral(*m.Default); ok {
+			s := b.String()
+			return s[:len(s)-1] + " default " + v + ";", true
+		}
+	}
 	return b.String(), true
+}
+
+// elementLiteral returns an annotation element value in Java, if it is a
+// constant, an enum constant of a known class or an array of them.
+func (g *gen) elementLiteral(v classfile.ElementValue) (string, bool) {
+	switch v.Tag {
+	case 's':
+		return constant(v.Const, "Ljava/lang/String;"), true
+	case 'Z':
+		return strconv.FormatBool(v.Const.(int64) != 0), true
+	case 'C':
+		return fmt.Sprintf("'\\u%04x'", uint16(v.Const.(int64))), true
+	case 'B', 'S', 'I':
+		return strconv.FormatInt(v.Const.(int64), 10), true
+	case 'J':
+		return constant(v.Const, "J"), true
+	case 'F', 'D':
+		return constant(v.Const, string(v.Tag)), true
+	case 'e':
+		cls := strings.TrimSuffix(strings.TrimPrefix(v.Enum[0], "L"), ";")
+		if !g.known[cls] {
+			return "", false
+		}
+		return javaName(cls) + "." + v.Enum[1], true
+	case '[':
+		var es []string
+		for _, e := range v.Elems {
+			s, ok := g.elementLiteral(e)
+			if !ok {
+				return "", false
+			}
+			es = append(es, s)
+		}
+		return "{" + strings.Join(es, ", ") + "}", true
+	}
+	return "", false
 }
 
 // mods returns the Java modifiers of access flags, followed by a space.
