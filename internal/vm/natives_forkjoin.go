@@ -29,6 +29,9 @@ type zipEntry struct {
 	mtime, atime, ctime    *Object // FileTimes
 	size, csize, crc, time int64
 	method                 int32
+	flag                   int32   // the general purpose flags read from an archive
+	attrs                  *Object // a JarEntry's Attributes, once known
+	jar                    *Object // the JarFile a JarEntry is from, for its Attributes
 }
 
 func init() {

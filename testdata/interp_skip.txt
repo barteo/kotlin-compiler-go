@@ -1,6 +1,4 @@
 # The testdata/run programs kc run can't run yet: see TestInterp.
-javaConstants # compile: ../../testdata/run/javaConstants.kt:3:1: unresolved import: java.util.jar.JarFile
-javaConstants/stdlib # compile: ../../testdata/run/javaConstants.kt:3:1: unresolved import: java.util.jar.JarFile
 stdlibAnnotationConstants/stdlib # compile: ../../testdata/run/stdlibAnnotationConstants.kt:6:1: unresolved import: java.time.DayOfWeek
 stdlibJavaAnnotationVarargValue/stdlib # exit code 1: java.lang.NullPointerException: Cannot invoke "java.beans.ConstructorProperties.value()" because value is null
 stdlibJavaMembers/stdlib # exit code 1: java.lang.NullPointerException: Cannot invoke "java.lang.Deprecated.since()" because value is null

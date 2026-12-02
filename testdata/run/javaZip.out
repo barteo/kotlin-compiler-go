@@ -1,0 +1,71 @@
+deflater in=13443 adler=1374658933 smaller=true
+inflater same=true read=true written=13443 remaining=0 adler=1374658933
+nowrap: abcabcabcabc finished=true
+empty: 0 finished=true
+needsDictionary: 0 true true
+wrong dictionary threw java.lang.IllegalArgumentException
+dictionary same=true
+bad header threw java.util.zip.DataFormatException: incorrect header check
+ended threw java.lang.NullPointerException: Inflater has been closed
+deflater streams same=true
+gzip magic=31,139 method=8
+gzip read=5 line  rest=13438 eof=-1
+gzip members: 13456 second member
+not gzip threw java.util.zip.ZipException: Not in GZIP format
+corrupt trailer threw java.util.zip.ZipException: Corrupt GZIP trailer
+truncated threw java.io.EOFException: Unexpected end of ZLIB input stream
+closed threw java.io.IOException: Stream closed
+deflater input / inflater output same=true
+checked crc=true crc32c=true 32370842
+crc32c check value=e3069283
+duplicate threw java.util.zip.ZipException: duplicate entry: empty.txt
+stored without size threw java.util.zip.ZipException: STORED entry missing size, compressed size, or crc-32
+write after close threw java.io.IOException: Stream closed
+no entry threw java.util.zip.ZipException: no current ZIP entry
+stream entry dir/ dir=true read=0 same=true size=0 crc=0
+stream entry dir/text.txt dir=false read=13443 same=true size=13443 crc=c9ef6c5
+stream entry stored.bin dir=false read=12 same=true size=12 crc=fa67778
+stream entry empty.txt dir=false read=0 same=true size=0 crc=0
+stream after end: null
+names: [dir/, dir/text.txt, stored.bin, empty.txt]
+zipfile size=4 comment=archive comment name=<tmp>/a.zip
+  dir/ dir=true size=0 crc=0 comment=null
+  dir/text.txt dir=false size=13443 method=8 crc=c9ef6c5 comment=entry comment
+  stored.bin dir=false size=12 method=0 crc=fa67778 comment=null
+  empty.txt dir=false size=0 method=8 crc=0 comment=null
+  stream: [dir/, dir/text.txt, stored.bin, empty.txt]
+time=1700000000000 2023-11-14T22:13:20Z
+content same=true
+stored: stored bytes
+dir lookup: dir/ missing: null
+closed zipfile threw java.lang.IllegalStateException: zip file closed
+missing zipfile threw java.nio.file.NoSuchFileException: <tmp>/none.zip
+not a zip threw java.util.zip.ZipException: zip END header not found
+jar entries: [META-INF/MANIFEST.MF, a/B.class, a/c.txt] multiRelease=true
+jar main: 1.0 META-INF/MANIFEST.MF
+jar entry attrs: v null true
+jar read: 4
+jarstream manifest: true
+  a/B.class attrs=v 4
+  a/c.txt attrs=null 1
+plain jar manifest: null false
+Manifest-Version: 1.0|
+Created-By: kc test|
+Main-Class: demo.MainKt|
+Long-Value: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+ xxxxxxxxxxxxxxxxxxx|
+|
+Name: demo/|
+Sealed: true|
+|
+read back equal=true main=demo.MainKt long=150
+entry: true
+name equality: true X-Y hash=true
+bad name threw java.lang.IllegalArgumentException: a b
+put non-name threw java.lang.ClassCastException: class java.lang.String cannot be cast to class java.util.jar.Attributes$Name (java.lang.String and java.util.jar.Attributes$Name are in module java.base of loader 'bootstrap')
+bad manifest threw java.io.IOException: invalid header field (line 1)
+misplaced continuation threw java.io.IOException: misplaced continuation line (line 1)
+bad section threw java.io.IOException: invalid manifest format (line 3)
+without version: |
+main keys: {Created-By=kc test, Main-Class=demo.MainKt, Manifest-Version=1.0}
