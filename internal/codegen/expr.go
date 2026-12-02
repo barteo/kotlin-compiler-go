@@ -1292,6 +1292,12 @@ func (g *gen) member(x *syntax.Member) {
 		g.classLit(cl) // X::class.java
 		return
 	}
+	if name := enumName(x); name != "" {
+		// E.A.name, which kotlinc computes without reading E.A, and so
+		// without initializing E.
+		g.code.Sconst(name)
+		return
+	}
 	if x.Object != nil {
 		g.objectRef(x.Object)
 		return

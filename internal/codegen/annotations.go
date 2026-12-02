@@ -148,22 +148,23 @@ func elementOf(t types.Type, e syntax.AnnotationElem) cf.ElementValue {
 	}
 	if t.K == types.Class && types.IsValue(t) {
 		// An unsigned integer, as its signed bits: UInt is an int.
-		v, ok := unsignedConst(x, 0)
+		v, ok := evaluator{full: true}.of(x, 0)
 		if !ok {
 			panic(fmt.Sprintf("%d:%d: kc can't compute this annotation argument", x.Pos().Line, x.Pos().Col))
 		}
+		bits, _ := v.(int64)
 		switch t.C.Name {
 		case "kotlin/UByte":
-			return cf.ElementValue{Tag: 'B', Const: int64(int8(v))}
+			return cf.ElementValue{Tag: 'B', Const: int64(int8(bits))}
 		case "kotlin/UShort":
-			return cf.ElementValue{Tag: 'S', Const: int64(int16(v))}
+			return cf.ElementValue{Tag: 'S', Const: int64(int16(bits))}
 		case "kotlin/UInt":
-			return cf.ElementValue{Tag: 'I', Const: int64(int32(v))}
+			return cf.ElementValue{Tag: 'I', Const: int64(int32(bits))}
 		case "kotlin/ULong":
-			return cf.ElementValue{Tag: 'J', Const: v}
+			return cf.ElementValue{Tag: 'J', Const: bits}
 		}
 	}
-	v, ok := constOf(x, 0)
+	v, ok := evaluator{full: true}.of(x, 0)
 	if !ok {
 		panic(fmt.Sprintf("%d:%d: kc can't compute this annotation argument", x.Pos().Line, x.Pos().Col))
 	}

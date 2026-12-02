@@ -24,11 +24,13 @@ func constValue(p *types.VarSym) (any, bool) {
 	if !ok || !p.Const || p.Type.N {
 		return nil, false
 	}
-	v, ok := constOf(pd.Init, 0)
+	v, ok := evaluator{full: true}.of(pd.Init, 0)
 	if !ok {
 		return nil, false
 	}
 	switch t := p.Type; {
+	case unsignedWidth(t) != 0:
+		_, ok = v.(int64) // its bits
 	case t.K == types.String:
 		_, ok = v.(string)
 	case t.K == types.Double:
@@ -44,12 +46,14 @@ func constValue(p *types.VarSym) (any, bool) {
 }
 
 // constPool returns the constant pool entry of the value of const
-// property p, or 0 if kc can't compute it.
+// property p, or 0 if kc can't compute it. A NaN is the canonical one,
+// as with Kotlin 2.5's NormalizeNaNValuesInConstContext.
 func constPool(c *cf.Class, p *types.VarSym) uint16 {
 	v, ok := constValue(p)
 	if !ok {
 		return 0
 	}
+	v = canonicalNaN(v)
 	switch v := v.(type) {
 	case string:
 		if cf.ModifiedUTF8Len(v) > cf.MaxStringConstant {
@@ -61,7 +65,7 @@ func constPool(c *cf.Class, p *types.VarSym) uint16 {
 	case float32:
 		return c.Float(v)
 	case int64:
-		if p.Type.K == types.Long {
+		if desc(p.Type) == "J" { // a Long or a ULong
 			return c.Long(v)
 		}
 		return c.Int(int32(v))
@@ -73,6 +77,9 @@ func constPool(c *cf.Class, p *types.VarSym) uint16 {
 // kotlinc inlines it, or else its static field.
 func (g *gen) constProp(p *types.VarSym) {
 	v, ok := constValue(p)
+	if ok {
+		v = canonicalNaN(v) // NormalizeNaNValuesInConstContext
+	}
 	if !ok && p.Constant != nil {
 		v, ok = p.Constant, true // a compiled Kotlin one
 	}
@@ -156,18 +163,45 @@ func defaultInit(p *types.VarSym, init syntax.Expr) bool {
 	return false
 }
 
-// constOf computes the value of a constant expression: literals, string
+// constOf computes the value of a constant expression, as evaluator.of
+// does, outside the contexts where Kotlin requires a constant.
+func constOf(e syntax.Expr, depth int) (any, bool) { return evaluator{}.of(e, depth) }
+
+// constTrim computes a call of trimIndent() or trimMargin() on a
+// constant String, as evaluator.constTrim does.
+func constTrim(e *syntax.Call, depth int) (string, bool) { return evaluator{}.constTrim(e, depth) }
+
+// stringOf returns constant v of type t as a string template shows it:
+// an unsigned integer's only in full mode.
+func (ev evaluator) stringOf(v any, t types.Type) (string, bool) {
+	if ev.full {
+		return stringOf(v, t)
+	}
+	return constString(v, t)
+}
+
+// evaluator computes constant expressions. full is set in the contexts
+// where Kotlin requires a constant, a const val's initializer and an
+// annotation's arguments, which the checker has found constant: there it
+// also computes the standard library's functions that kotlinc evaluates
+// at compile time (see evaluator.intrinsic), and unsigned arithmetic.
+type evaluator struct{ full bool }
+
+// of computes the value of a constant expression: literals, string
 // concatenation, arithmetic on Int and Long, and other const properties.
 // Int, Long, Char, Byte, Short and Boolean values are int64s, Doubles
 // float64s, Floats float32s and Strings strings. depth guards against a
 // const that refers to itself.
-func constOf(e syntax.Expr, depth int) (any, bool) {
+func (ev evaluator) of(e syntax.Expr, depth int) (any, bool) {
 	if depth > 32 || e == nil {
 		return nil, false
 	}
 	switch e := e.(type) {
 	case *syntax.IntLit:
 		if e.Unsigned {
+			if w := unsignedWidth(e.Type()); w != 0 && ev.full {
+				return unsignedBits(uint64(e.Val), w), true
+			}
 			return nil, false
 		}
 		if e.Type().K == types.Int {
@@ -196,11 +230,11 @@ func constOf(e syntax.Expr, depth int) (any, bool) {
 				s += "null" // "1 ${null}"
 				continue
 			}
-			v, ok := constOf(part.X, depth+1)
+			v, ok := ev.of(part.X, depth+1)
 			if !ok {
 				return nil, false
 			}
-			str, ok := constString(v, part.X.Type())
+			str, ok := ev.stringOf(v, part.X.Type())
 			if !ok {
 				return nil, false
 			}
@@ -209,13 +243,13 @@ func constOf(e syntax.Expr, depth int) (any, bool) {
 		return s, true
 	case *syntax.Ident:
 		if e.Sym == nil && e.Member != nil {
-			return constOf(e.Member, depth+1) // an imported member, or this.X
+			return ev.of(e.Member, depth+1) // an imported member, or this.X
 		}
-		return constRef(e.Sym, depth)
+		return ev.constRef(e.Sym, depth)
 	case *syntax.Member:
 		if e.Prop == nil && e.Name == "length" && !e.Safe && e.X.Type().K == types.String && !e.X.Type().N {
 			// A constant String's length, in UTF-16 units: "abc".length.
-			if v, ok := constOf(e.X, depth+1); ok {
+			if v, ok := ev.of(e.X, depth+1); ok {
 				if s, ok := v.(string); ok {
 					return int64(len(utf16.Encode([]rune(s)))), true
 				}
@@ -223,20 +257,31 @@ func constOf(e syntax.Expr, depth int) (any, bool) {
 			return nil, false
 		}
 		if e.Builtin == types.CharCode && !e.Safe {
-			return constOf(e.X, depth+1) // a constant Char's code
+			return ev.of(e.X, depth+1) // a constant Char's code
+		}
+		if ev.full {
+			if name := enumName(e); name != "" {
+				return name, true // E.A.name
+			}
+			if e.Builtin == types.RefName {
+				if l, ok := e.X.(*syntax.Lambda); ok && l.Ref != nil {
+					return l.RefName(), true // O::f.name, which doesn't read O
+				}
+				return ev.of(e.X, depth+1) // ::f.name, the literal
+			}
 		}
 		if e.Static != nil && e.Field != nil {
 			if v, ok := builtinConsts[e.Static.Name+"."+e.Name]; ok {
 				return v, true // Char.MAX_VALUE
 			}
-			return constRef(e.Field, depth) // Activity.RESULT_OK
+			return ev.constRef(e.Field, depth) // Activity.RESULT_OK
 		}
-		return constRef(e.Prop, depth)
+		return ev.constRef(e.Prop, depth)
 	case *syntax.Unary:
 		if v, ok := literalUnaryLong(e); ok {
 			return v, true
 		}
-		v, ok := constOf(e.X, depth+1)
+		v, ok := ev.of(e.X, depth+1)
 		if !ok || e.Call != nil {
 			return nil, false
 		}
@@ -258,21 +303,43 @@ func constOf(e syntax.Expr, depth int) (any, bool) {
 			}
 		}
 	case *syntax.Binary:
-		return constBinary(e, depth)
+		if ev.full && (e.Call != nil || e.X.Type().K == types.String && e.Op != syntax.PLUS) {
+			// An unsigned integer's operator, or Strings' comparison.
+			return ev.constOperator(e, depth)
+		}
+		return ev.constBinary(e, depth)
+	case *syntax.Index:
+		if ev.full {
+			return ev.constIndex(e, depth)
+		}
+	case *syntax.Checked:
+		if ev.full && e.SAM == nil {
+			return ev.of(e.X, depth+1)
+		}
 	case *syntax.Call:
 		if v, ok := literalCallLong(e); ok {
 			return v, true
 		}
+		var v any
+		ok, done := false, true
 		switch e.Builtin {
 		case types.Bitwise:
-			return constBitwise(e, depth)
+			v, ok = ev.constBitwise(e, depth)
 		case types.ToInt, types.ToLong, types.ToShort, types.ToByte, types.ToChar:
-			return constConvert(e, depth)
+			v, ok = ev.constConvert(e, depth)
 		case types.ToFloat, types.ToDouble:
-			return constFloat(e, depth)
+			v, ok = ev.constFloat(e, depth)
+		default:
+			done = false
 		}
-		if s, ok := constTrim(e, depth); ok {
+		if ok || done && !ev.full {
+			return v, ok // in full mode, Char(code) and an unsigned integer's are constCall's
+		}
+		if s, ok := ev.constTrim(e, depth); ok {
 			return s, true
+		}
+		if ev.full {
+			return ev.constCall(e, depth)
 		}
 	}
 	return nil, false
@@ -281,13 +348,13 @@ func constOf(e syntax.Expr, depth int) (any, bool) {
 // constTrim computes a call of the standard library's trimIndent() or
 // trimMargin() on a constant String, which kotlinc evaluates at compile
 // time: """...""".trimIndent() is a constant, as with a const val.
-func constTrim(e *syntax.Call, depth int) (string, bool) {
+func (ev evaluator) constTrim(e *syntax.Call, depth int) (string, bool) {
 	f := e.Sym
 	m, ok := e.Fun.(*syntax.Member)
 	if f == nil || !ok || m.Safe || f.Facade != "kotlin/text/StringsKt" || !f.Ext || f.Recv.K != types.String || f.Recv.N {
 		return "", false
 	}
-	v, ok := constOf(m.X, depth+1)
+	v, ok := ev.of(m.X, depth+1)
 	s, isString := v.(string)
 	if !ok || !isString {
 		return "", false
@@ -298,7 +365,7 @@ func constTrim(e *syntax.Call, depth int) (string, bool) {
 	case f.Name == "trimMargin" && len(e.Args) <= 1:
 		prefix := "|"
 		if len(e.Args) == 1 {
-			v, ok := constOf(e.Args[0], depth+1)
+			v, ok := ev.of(e.Args[0], depth+1)
 			if prefix, isString = v.(string); !ok || !isString {
 				return "", false
 			}
@@ -392,7 +459,7 @@ func kotlinSpace(r rune) bool {
 
 // constConvert computes an integral constant's conversion to another
 // integral type: 2654435769.toInt().
-func constConvert(e *syntax.Call, depth int) (any, bool) {
+func (ev evaluator) constConvert(e *syntax.Call, depth int) (any, bool) {
 	m, ok := e.Fun.(*syntax.Member)
 	if !ok || m.Safe || len(e.Args) != 0 {
 		return nil, false
@@ -402,7 +469,7 @@ func constConvert(e *syntax.Call, depth int) (any, bool) {
 	default:
 		return nil, false
 	}
-	x, ok := constOf(m.X, depth+1)
+	x, ok := ev.of(m.X, depth+1)
 	if !ok {
 		return nil, false
 	}
@@ -454,12 +521,12 @@ func floatToInt(v float64, toInt bool) int64 {
 
 // constFloat computes x.toFloat() or x.toDouble() of a constant number,
 // as an annotation argument +1.0.toFloat().
-func constFloat(e *syntax.Call, depth int) (any, bool) {
+func (ev evaluator) constFloat(e *syntax.Call, depth int) (any, bool) {
 	m, ok := e.Fun.(*syntax.Member)
 	if !ok || m.Safe || len(e.Args) != 0 {
 		return nil, false
 	}
-	x, ok := constOf(m.X, depth+1)
+	x, ok := ev.of(m.X, depth+1)
 	if !ok {
 		return nil, false
 	}
@@ -486,12 +553,12 @@ func constFloat(e *syntax.Call, depth int) (any, bool) {
 // constBitwise computes Int's, Long's or Boolean's bitwise function of
 // constants, Booleans being 0 or 1. A
 // shift's count is masked to the receiver's width, as the JVM does.
-func constBitwise(e *syntax.Call, depth int) (any, bool) {
+func (ev evaluator) constBitwise(e *syntax.Call, depth int) (any, bool) {
 	m := e.Fun.(*syntax.Member)
 	if m.Safe {
 		return nil, false
 	}
-	x, ok := constOf(m.X, depth+1)
+	x, ok := ev.of(m.X, depth+1)
 	if !ok {
 		return nil, false
 	}
@@ -502,7 +569,7 @@ func constBitwise(e *syntax.Call, depth int) (any, bool) {
 	case "not":
 		return a ^ 1, true // Boolean's
 	}
-	y, ok := constOf(e.Args[0], depth+1)
+	y, ok := ev.of(e.Args[0], depth+1)
 	if !ok {
 		return nil, false
 	}
@@ -565,7 +632,7 @@ var builtinConsts = map[string]any{
 
 // constRef returns the value of const property p, or of a constant
 // field from the class path.
-func constRef(p *types.VarSym, depth int) (any, bool) {
+func (ev evaluator) constRef(p *types.VarSym, depth int) (any, bool) {
 	if p != nil && p.Constant != nil {
 		return p.Constant, true // a Java constant, or a compiled Kotlin one
 	}
@@ -576,23 +643,23 @@ func constRef(p *types.VarSym, depth int) (any, bool) {
 	if !ok {
 		return nil, false
 	}
-	return constOf(pd.Init, depth+1)
+	return ev.of(pd.Init, depth+1)
 }
 
-func constBinary(e *syntax.Binary, depth int) (any, bool) {
+func (ev evaluator) constBinary(e *syntax.Binary, depth int) (any, bool) {
 	if e.Call != nil {
 		return nil, false
 	}
-	x, ok := constOf(e.X, depth+1)
+	x, ok := ev.of(e.X, depth+1)
 	if !ok {
 		return nil, false
 	}
-	y, ok := constOf(e.Y, depth+1)
+	y, ok := ev.of(e.Y, depth+1)
 	if !ok {
 		return nil, false
 	}
 	if e.Op == syntax.PLUS && e.X.Type().K == types.String {
-		s, ok := constString(y, e.Y.Type())
+		s, ok := ev.stringOf(y, e.Y.Type())
 		if !ok {
 			return nil, false
 		}

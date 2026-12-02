@@ -92,10 +92,12 @@ val accessor: Int
 @Names(["a", TEXT])
 class Constants
 
-@Names(arrayOf("a", "b" + TEXT, """
-    x
-""".trimIndent()))
+@Names(arrayOf("a", "b" + TEXT))
 class MoreConstants
+
+// Kotlin 2.5 evaluates trimIndent() in constants (IntrinsicConstEvaluation).
+@Names(arrayOf("a", "x".trimIndent()))
+class TrimmedNames
 
 @Num(notConst) // ERROR only 'const val' can be used in constant expressions
 class NotConst

@@ -191,6 +191,13 @@ type Checker struct {
 	// for the errors of a type parameter on the left of its dot.
 	dotRecv *syntax.Member
 	u       *Universe
+	// constTrims are the calls of trimMargin in constant expressions,
+	// which the evaluator reports (see
+	// constTrimMargins).
+	constTrims map[*syntax.Call]bool
+	// refNames are the bound references x::m whose name, x::m.name, the
+	// checker made a string: of a member m, x must be a constant.
+	refNames map[*syntax.Member]*syntax.Lambda
 	// nameBasedRead is the property read of the entry of a name-based
 	// destructuring declaration being checked (see destructure).
 	nameBasedRead *syntax.Member

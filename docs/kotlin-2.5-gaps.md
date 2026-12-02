@@ -30,6 +30,14 @@ couldn't move here.
 - `@BuilderInference` is deprecated at level ERROR in the 2.5 standard
   library.
 - `testdata/**/*.out` regenerated with kotlinc 2.5.0-RC2.
+- Constant evaluation (IntrinsicConstEvaluation,
+  NormalizeNaNValuesInConstContext): const vals and annotation arguments
+  may call the standard library functions kotlinc's table of intrinsics
+  has (`"a".uppercase()`, `1.inc()`, unsigned arithmetic, `trimIndent()`),
+  and read `E.A.name` and `x::m.name`; kc computes them as the JVM does
+  (Java's `Locale.ROOT` case mapping), and writes a NaN they compute as
+  the canonical one. Covered by `testdata/constintrinsic`, compared with
+  RC2's class files.
 - `external` on enum entries and constructor properties is a
   `WRONG_MODIFIER_TARGET` error (ForbidExternalEnumEntriesAndPrimaryConstructorProperties).
   Covered by `testdata/errors/externalEnumEntriesAndProperties.kt`.
@@ -86,7 +94,7 @@ behaves as 2.4.21 in these cases.
 | Change in 2.5 | Diagnostics | Test files |
 |---|---|---|
 | Return value checker on by default (ReturnValueCheckerIsStable). kc has no such checker. | new `RETURN_VALUE_NOT_USED`, `RETURN_VALUE_NOT_USED_COERCION` warnings | atomic, casts, conversions, inferredvis/b, lateinit, reflect, unreachable, unused, varargnothing |
-| Constant evaluation (IntrinsicConstEvaluation, NormalizeNaNValuesInConstContext) | fewer `DIVISION_BY_ZERO` (floating-point and unary-minus zeros), one new | divide |
+| `DIVISION_BY_ZERO` with intrinsic constant evaluation (kc evaluates the constants as 2.5 does, but warns as 2.4 did) | fewer `DIVISION_BY_ZERO` (floating-point and unary-minus zeros), one new | divide |
 | Control flow of elvis with an always-jumping left side | fewer `UNREACHABLE_CODE` | unreachable |
 | Tail calls | `NO_TAIL_CALLS_FOUND` and `NON_TAIL_RECURSIVE_CALL` move | tailrec |
 | `@JvmExposeBoxed` | `USELESS_JVM_EXPOSE_BOXED` → `JVM_EXPOSE_BOXED_CAN_BE_REPLACED_WITH_JVM_NAME` | exposeboxed |
@@ -117,9 +125,6 @@ failures:
   lines that expect none.
 - Unnamed local variables (UnnamedLocalVariables): kc reports repeated
   `val _ = e` as REDECLARATION, so 1 diagnostics test is rejected.
-- Intrinsic constant evaluation (`name` of enum entries and callable
-  references, unsigned operations, NaN normalization): 10 box tests
-  rejected and 3 with wrong results.
 - Callable references adapted to a generic vararg parameter: 4 box tests
   with wrong results.
 - A `when` without a matching branch throws a `NullPointerException`
