@@ -410,7 +410,7 @@ func TestIndexes(t *testing.T) {
 	if !p.Duplicated("java/lang/Runnable") || p.Duplicated("java/lang/Mine") || p.Duplicated("java/lang/String") {
 		t.Error("Duplicated is wrong")
 	}
-	if e, _ := p.lookup("java/lang/Runnable"); e.src == nil || e.file == nil {
+	if e, _ := p.lookup("java/lang/Runnable"); e.src == nil || e.path == "" {
 		t.Error("java/lang/Runnable is not the entry's")
 	}
 	byPkg := map[string][]string{}

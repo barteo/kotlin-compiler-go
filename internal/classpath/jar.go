@@ -12,7 +12,7 @@ import (
 type jar struct{ r *zip.ReadCloser }
 
 func (j *jar) read(e *entry) ([]byte, error) {
-	f := e.file.(*zip.File)
+	f := e.zf
 	rc, err := f.Open()
 	if err != nil {
 		return nil, err
@@ -50,7 +50,7 @@ func (p *Path) addJar(path string, friend bool) error {
 	p.sources = append(p.sources, j)
 	for _, f := range r.File {
 		if isResource(f.Name) {
-			p.addResource(f.Name, entry{src: j, file: f})
+			p.addResource(f.Name, entry{src: j, zf: f})
 			continue
 		}
 		name, ok := strings.CutSuffix(f.Name, ".class")
@@ -58,14 +58,14 @@ func (p *Path) addJar(path string, friend bool) error {
 		if !ok || strings.HasPrefix(name, "META-INF/") || strings.HasSuffix(name, "module-info") {
 			continue
 		}
-		p.add(name, entry{src: j, file: f, friend: friend})
+		p.add(name, entry{src: j, zf: f, friend: friend})
 	}
 	return nil
 }
 
 type dir struct{}
 
-func (dir) read(e *entry) ([]byte, error) { return os.ReadFile(e.file.(string)) }
+func (dir) read(e *entry) ([]byte, error) { return os.ReadFile(e.path) }
 func (dir) close() error                  { return nil }
 
 func (p *Path) addDir(root string, friend bool) error {
@@ -82,13 +82,13 @@ func (p *Path) addDir(root string, friend bool) error {
 			return err
 		}
 		if rel := filepath.ToSlash(rel); isResource(rel) {
-			p.addResource(rel, entry{src: src, file: path})
+			p.addResource(rel, entry{src: src, path: path})
 			return nil
 		}
 		if !strings.HasSuffix(path, ".class") {
 			return nil
 		}
-		p.add(filepath.ToSlash(strings.TrimSuffix(rel, ".class")), entry{src: src, file: path, friend: friend})
+		p.add(filepath.ToSlash(strings.TrimSuffix(rel, ".class")), entry{src: src, path: path, friend: friend})
 		return nil
 	})
 }
