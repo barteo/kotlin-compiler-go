@@ -266,7 +266,11 @@ func (t *Thread) methodError(m *Method, err error) *Object {
 	switch {
 	case errors.As(err, &nn):
 		t.vm.missing(nn.Error())
-		return t.throwNew("java/lang/UnsatisfiedLinkError", nn.Error())
+		exc := t.throwNew("java/lang/UnsatisfiedLinkError", nn.Error())
+		if c := nn.m.Class; isJDK(c.Name) && t.vm.isBase(c) {
+			return missingAPI(exc, c.JavaName()+"."+nn.m.Name+"("+javaParams(nn.m.Desc)+")")
+		}
+		return exc
 	case errors.As(err, &ab):
 		return t.throwNew("java/lang/AbstractMethodError", ab.Error())
 	}
@@ -278,7 +282,12 @@ func (t *Thread) linkError(err error) *Object {
 	var nc *errNoClass
 	if errors.As(err, &nc) {
 		t.vm.missing("class " + nc.name)
-		return t.throwNew("java/lang/NoClassDefFoundError", nc.name)
+		exc := t.throwNew("java/lang/NoClassDefFoundError", nc.name)
+		if isJDK(nc.name) {
+			n := strings.TrimSuffix(strings.TrimPrefix(strings.TrimLeft(nc.name, "["), "L"), ";")
+			return missingAPI(exc, strings.ReplaceAll(n, "/", "."))
+		}
+		return exc
 	}
 	return t.throwNew("java/lang/ClassFormatError", err.Error())
 }
@@ -432,7 +441,11 @@ func (t *Thread) resolveField(s *symbol, static bool) (*resolved, *Object) {
 			t.vm.missing("field " + s.owner + "." + s.name + ":" + s.desc)
 		}
 		if f == nil {
-			return nil, t.throwNew("java/lang/NoSuchFieldError", s.name)
+			exc := t.throwNew("java/lang/NoSuchFieldError", s.name)
+			if isJDK(c.Name) && t.vm.isBase(c) {
+				missingAPI(exc, c.JavaName()+"."+s.name)
+			}
+			return nil, exc
 		}
 		return nil, t.throwNew("java/lang/IncompatibleClassChangeError", "Expected static field "+c.JavaName()+"."+s.name)
 	}
@@ -457,7 +470,11 @@ func (t *Thread) resolveMethod(s *symbol, op byte) (*resolved, *Object) {
 	m = c.method(key)
 	if m == nil {
 		t.vm.missing("method " + s.owner + "." + key)
-		return nil, t.throwNew("java/lang/NoSuchMethodError", "'"+javaSignature(s)+"'")
+		exc := t.throwNew("java/lang/NoSuchMethodError", "'"+javaSignature(s)+"'")
+		if isJDK(c.Name) && t.vm.isBase(c) {
+			missingAPI(exc, c.JavaName()+"."+s.name+"("+javaParams(s.desc)+")")
+		}
+		return nil, exc
 	}
 	if op == cf.INVOKESPECIAL && s.name != "<init>" && m.Access&cf.AccPrivate == 0 {
 		// A super call: the method its class's superclass selects,

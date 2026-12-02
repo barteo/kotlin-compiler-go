@@ -17,6 +17,14 @@
 
 ## Finding what's missing
 
+When a program dies of a `NoClassDefFoundError`, `NoSuchMethodError`, `NoSuchFieldError` or `UnsatisfiedLinkError` for a JDK class or member that the runtime library lacks, kc run ends the stack trace with a line naming it:
+
+```
+kc run: java.awt.Point is not in kc's runtime library yet (see docs/vm.md)
+```
+
+The line follows the exception's causes, so it also appears when the error surfaced inside an `ExceptionInInitializerError`. A program that catches the error, or a class of its own jars that's missing, gets no line. "Adding an API" below says how to fill a gap; the tools here find the rest of a program's gaps at once.
+
 - `go run ./tools/krtscan jars...` reads every class in the jars and lists the JDK classes, members and natives they refer to that the runtime library lacks, ranked by how many classes refer to each. `kc run -vm-trace-missing` finds only what one run reached before its first failure.
 - `bench/interp-jars.sh` fetches the jars `TestInterpJars` uses from Maven Central, pinned and checked, and prints the directory to set `KC_TEST_JARS` to. `bench/interp-jars.sh scan` writes `bench/results/krt-gaps.md` from them.
 - `KC_NATIVES=1 go test -run TestNativeCoverage ./internal/vm` lists the declared natives the VM doesn't implement.

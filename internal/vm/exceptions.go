@@ -14,6 +14,9 @@ type throwable struct {
 	stackTrace *Object // a StackTraceElement[] setStackTrace gave
 	suppressed []*Object
 	extra      any // a subclass's state, such as PatternSyntaxException's
+	// missing names the JDK class or member that the runtime library
+	// lacks, on a linkage error the VM threw for it.
+	missing string
 }
 
 type traceElem struct {
@@ -151,7 +154,37 @@ func (vm *VM) uncaughtIn(t *Thread, name string, exc *Object) {
 	var b strings.Builder
 	b.WriteString("Exception in thread \"" + name + "\" ")
 	t.printStackTrace(exc, &b)
+	seen := map[string]bool{}
+	for e, n := exc, 0; e != nil && n < 100; e, n = t.causeOf(e), n+1 {
+		if th, ok := e.native.(*throwable); ok && th.missing != "" && !seen[th.missing] {
+			seen[th.missing] = true
+			b.WriteString("kc run: " + th.missing + " is not in kc's runtime library yet (see docs/vm.md)\n")
+		}
+	}
 	vm.writeErr(b.String())
+}
+
+// isJDK reports whether a class, by internal name, is the JDK's: one the
+// runtime library stands in for.
+func isJDK(name string) bool {
+	name = strings.TrimLeft(name, "[")
+	name = strings.TrimPrefix(name, "L")
+	for _, p := range []string{"java/", "javax/", "jdk/", "sun/", "com/sun/", "org/w3c/", "org/xml/"} {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// missingAPI marks exc, a linkage error, as thrown for api, a JDK class
+// or member the runtime library lacks, for the uncaught exception's
+// report.
+func missingAPI(exc *Object, api string) *Object {
+	if exc != nil {
+		throwableOf(exc).missing = api
+	}
+	return exc
 }
 
 type stringWriter interface{ WriteString(string) (int, error) }
