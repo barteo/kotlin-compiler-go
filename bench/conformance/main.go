@@ -157,6 +157,11 @@ func main() {
 	default:
 		log.Fatalf("unknown -mode %s", *mode)
 	}
+	on, err := readLanguageFeatures(*kotlin)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defaultOn = on
 	tests, err := findTests(suite, *mode, *filter)
 	if err != nil {
 		log.Fatal(err)
@@ -287,6 +292,10 @@ func main() {
 // findTests reads the suite's test files under filter.
 func findTests(suite, mode, filter string) ([]*test, error) {
 	var tests []*test
+	root := "codegen/box/"
+	if mode == "diagnostics" {
+		root = "diagnostics/"
+	}
 	err := filepath.WalkDir(suite, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -303,6 +312,7 @@ func findTests(suite, mode, filter string) ([]*test, error) {
 		if err != nil {
 			return err
 		}
+		t.root = root
 		tests = append(tests, t)
 		return nil
 	})

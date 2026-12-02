@@ -37,7 +37,9 @@ var diagDefs = []string{
 }
 
 // variantRE matches the files that are variants of another test's, for
-// the Analysis API, the latest language version and so on.
+// the Analysis API, the latest language version and so on: those of
+// CUSTOM_TEST_DATA_EXTENSION_PATTERN in compiler/test-infrastructure-utils'
+// CustomTestDataUtils.kt.
 var variantRE = regexp.MustCompile(`\.(ll|latestLV|disabled|reversed|partialBody)\.kt$`)
 
 // isDiagTest reports whether the file at rel, relative to
@@ -69,20 +71,8 @@ func diagSkip(t *test) string {
 		// warning as an error.
 		return "IDE_MODE error"
 	}
-	if strings.HasPrefix(t.path, "tests/multiplatform/") {
-		return "multiplatform"
-	}
 	if r := foreignSkip(t); r != "" {
 		return r
-	}
-	// Directories whose test classes give kotlinc options.
-	for _, d := range []struct{ prefix, reason string }{
-		{"tests/headerMode/", "header mode"},
-		{"tests/strictEquals/", "strict equality"},
-	} {
-		if strings.HasPrefix(t.path, d.prefix) {
-			return d.reason
-		}
 	}
 	return ""
 }
@@ -662,12 +652,13 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 			}
 		}
 	}
-	// A test runs to the backend when its errors are the JVM backend's,
-	// so it is invalid if it stops earlier or marks an error. The
-	// CHECK_TYPE helpers declare names kotlinc reports as errors (_), and
-	// a test that adds them stops in the frontend: only its marks count.
+	// A test runs to the backend (CODEGEN) when its errors are the JVM
+	// backend's, so it is invalid if it stops earlier (stopsBeforeCodegen)
+	// or marks an error. The CHECK_TYPE helpers declare names kotlinc
+	// reports as errors (_), and a test that adds them stops in the
+	// frontend: only its marks count.
 	dt.rejects = len(dt.errors) > 0
-	if !t.has("CHECK_TYPE") && !t.has("CHECK_TYPE_WITH_EXACT") && (dt.pipeline == "FRONTEND" || dt.pipeline == "FIR2IR") {
+	if !t.has("CHECK_TYPE") && !t.has("CHECK_TYPE_WITH_EXACT") && stopsBeforeCodegen[dt.pipeline] {
 		dt.rejects = true
 	}
 	helpers, err := helperFiles(filepath.Join(c.suite, "helpers"), t)
@@ -787,6 +778,13 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 	return r, dt
 }
 
+// stopsBeforeCodegen are the RUN_PIPELINE_TILL phases before the
+// backend's code generation, CODEGEN (BACKEND before Kotlin 2.5), at
+// which a test stops with errors: TestPhase in compiler/test-infrastructure.
+// LOWERINGS, the lowerings before a klib's serialization, is what the
+// tests whose error a lowering reports name.
+var stopsBeforeCodegen = map[string]bool{"FRONTEND": true, "FIR2IR": true, "LOWERINGS": true}
+
 // backendMessages are the beginnings of kc's messages for the JVM
 // backend's errors, which kc reports in its checker.
 var backendMessages = map[string]string{
@@ -868,7 +866,7 @@ func reportDiagnostics(c *diagConfig, rs []*result, dts []*diagTest, tag string)
 		compilerName = "kotlinc (the harness's self-check)"
 	}
 	fmt.Fprintf(&sb, "# Kotlin's diagnostics tests on %s\n\n", compilerName)
-	fmt.Fprintf(&sb, "The diagnostics tests of JetBrains/kotlin %s for the JVM (`compiler/testData/diagnostics/`: %s), each compiled by %s. A test's markup marks the diagnostics kotlinc reports, and its `RUN_PIPELINE_TILL` says whether kotlinc stops with errors in the frontend (`FRONTEND`, `FIR2IR`) or goes on to the backend (`BACKEND`). `bench/kotlin-tests.sh diagnostics` writes this file, and [docs/conformance.md](../../docs/conformance.md) explains it.\n\n",
+	fmt.Fprintf(&sb, "The diagnostics tests of JetBrains/kotlin %s for the JVM (`compiler/testData/diagnostics/`: %s), each compiled by %s. A test's markup marks the diagnostics kotlinc reports, and its `RUN_PIPELINE_TILL` says whether kotlinc stops with errors before code generation (`FRONTEND`, `FIR2IR`, `LOWERINGS`) or goes on to the backend (`CODEGEN`). `bench/kotlin-tests.sh diagnostics` writes this file, and [docs/conformance.md](../../docs/conformance.md) explains it.\n\n",
 		tag, strings.Join(diagSuites, ", "), compilerName)
 	fmt.Fprintf(&sb, "Of %d test files, %d are skipped and %d run.\n\n", len(rs), cats[catSkip], run)
 	fmt.Fprintf(&sb, "| Result | Tests | Share |\n|:---|---:|---:|\n")
@@ -894,7 +892,7 @@ func reportDiagnostics(c *diagConfig, rs []*result, dts []*diagTest, tag string)
 		switch {
 		case dt.pipeline == "FRONTEND" && len(dt.errors) == 0:
 			frontendNoError++
-		case dt.pipeline == "BACKEND" && len(dt.errors) > 0:
+		case dt.pipeline == "CODEGEN" && len(dt.errors) > 0:
 			backendError++
 		}
 		for _, m := range dt.marks {
@@ -903,7 +901,7 @@ func reportDiagnostics(c *diagConfig, rs []*result, dts []*diagTest, tag string)
 			}
 		}
 	}
-	fmt.Fprintf(&sb, "A test is invalid if it stops before the backend or marks an error: one that runs to it (`BACKEND`) can mark the JVM backend's errors, such as `CONFLICTING_JVM_DECLARATIONS`. Of the tests run, %d stop at `FRONTEND` but mark no error: most add the `CHECK_TYPE` helpers, whose names (`_`) kotlinc reports outside the test infrastructure, and count as valid; the others leave their errors out with the `DIAGNOSTICS` directive. %d run to the backend and mark one. %d marked names have no declared severity (debug information, for one), and count as neither.\n\n",
+	fmt.Fprintf(&sb, "A test is invalid if it stops before the backend or marks an error: one that runs to it (`CODEGEN`) can mark the JVM backend's errors, such as `CONFLICTING_JVM_DECLARATIONS`. Of the tests run, %d stop at `FRONTEND` but mark no error: most add the `CHECK_TYPE` helpers, whose names (`_`) kotlinc reports outside the test infrastructure, and count as valid; the others leave their errors out with the `DIAGNOSTICS` directive. %d run to the backend and mark one. %d marked names have no declared severity (debug information, for one), and count as neither.\n\n",
 		frontendNoError, backendError, len(unknown))
 
 	if len(unknown) > 0 {

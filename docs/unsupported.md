@@ -308,6 +308,18 @@ own tests.
     `CAN_BE_VAL_LATEINIT` not of a `var` assigned in a loop that runs
     once, `do { … } while (false)`.
 
+- Language features still experimental in Kotlin 2.5, which `kotlinc`
+  2.5 also rejects without their `-XXLanguage` flags, and which `kc`
+  has no flag for: collection literals, context-sensitive resolution by
+  the expected type, companion blocks and companion extensions, strict
+  equality (`@EqualityBound`), rich errors, multiplatform projects and
+  the renaming short form of name-based destructuring,
+  `val (a = p) = e` (see [Kotlin 2.5 gaps](kotlin-2.5-gaps.md)).
+- The contracts of Kotlin 2.3: `holdsIn`, `returns() implies`, `is`
+  checks of generic and erased types, and contracts on property
+  accessors and operators don't smart cast, so `kc` rejects code that
+  relies on them, and their misuses aren't all reported
+  (`CONTRACT_NOT_ALLOWED`, `ERROR_IN_CONTRACT_DESCRIPTION`).
 - Local `external` functions inside an interface's members when the
   interface's methods are JVM default methods (the default
   `-jvm-default`), which are reported as unsupported: kotlinc writes

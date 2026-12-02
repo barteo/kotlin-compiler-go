@@ -39,6 +39,17 @@ func TestLanguageSkip(t *testing.T) {
 		{"// LANGUAGE: -ProhibitExtendingAnnotationClasses\n", "LANGUAGE"},
 		{"// LANGUAGE: +ContextParameters +ForbidExposingLessVisibleTypesInInline\n", ""},
 		{"// LANGUAGE: +ForbidExposingLessVisibleTypesInInline +CollectionLiterals\n", "LANGUAGE"},
+		// Kotlin 2.4's and 2.5's features are on by default.
+		{"// LANGUAGE: +JvmEnhancedBridges +SkipHiddenObjectsInResolution\n", ""},
+		{"// LANGUAGE: +UnnamedLocalVariables +AllowReturnsResultOfContract\n", ""},
+		{"// LANGUAGE: -UnnamedLocalVariables\n", "LANGUAGE"},
+		// Experimental in 2.5, as CompanionBlocksAndExtensions' halves.
+		{"// LANGUAGE: +CompanionBlocks\n", "LANGUAGE"},
+		{"// LANGUAGE: +CompanionExtensions\n", "LANGUAGE"},
+		{"// LANGUAGE: -CompanionBlocks\n", ""},
+		// No such feature.
+		{"// LANGUAGE: +CompanionBlocksAndExtensions\n", "LANGUAGE"},
+		{"// LANGUAGE: ContextParameters\n", "LANGUAGE"},
 	}
 	dir := t.TempDir()
 	for i, tt := range tests {
@@ -65,9 +76,9 @@ func TestCodeBeforeFirstFile(t *testing.T) {
 		first string // the first file's text
 		line  int    // and its line
 	}{
-		{"// RUN_PIPELINE_TILL: BACKEND\nimport java.util.*;\n// FILE: A.java\nclass A {}\n// FILE: b.kt\nfun b() {}\n",
-			[]string{"A.java", "b.kt"}, "// RUN_PIPELINE_TILL: BACKEND\nimport java.util.*;\n\nclass A {}\n", 1},
-		{"// RUN_PIPELINE_TILL: BACKEND\n\n// FILE: A.java\nclass A {}\n",
+		{"// RUN_PIPELINE_TILL: CODEGEN\nimport java.util.*;\n// FILE: A.java\nclass A {}\n// FILE: b.kt\nfun b() {}\n",
+			[]string{"A.java", "b.kt"}, "// RUN_PIPELINE_TILL: CODEGEN\nimport java.util.*;\n\nclass A {}\n", 1},
+		{"// RUN_PIPELINE_TILL: CODEGEN\n\n// FILE: A.java\nclass A {}\n",
 			[]string{"A.java"}, "class A {}\n", 4},
 		{"// MODULE: lib\nclass L\n// MODULE: main(lib)\n// FILE: m.kt\nfun m() {}\n",
 			[]string{"t.kt", "m.kt"}, "class L\n", 2},

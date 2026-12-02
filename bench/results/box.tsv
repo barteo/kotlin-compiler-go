@@ -1055,7 +1055,7 @@ classes/privateOuterProperty.kt	pass
 classes/privateToThis.kt	pass		
 classes/propertyDelegation.kt	pass		
 classes/propertyInInitializer.kt	pass		
-classes/quotedClassName.kt	skip	LANGUAGE	
+classes/quotedClassName.kt	pass		
 classes/rightHandOverride.kt	pass		
 classes/selfcreate.kt	pass		
 classes/simpleBox.kt	pass		
@@ -4827,12 +4827,12 @@ ir/serializationRegressions/transitiveClash.kt	pass
 ir/serializationRegressions/useImportedMember.kt	pass		
 ir/serializationRegressions/varAsFunctionCall.kt	pass		
 ir/simple.kt	pass		
-javaDirect/inheritedInnerClassFromExplicitlyImportedNestedSupertype.kt	skip	Java sources	
-javaDirect/inheritedNestedClassFromKotlinSupertype.kt	skip	Java sources	
-javaDirect/javaConstantQualifiedByJavaClassVsKotlinTopLevelConst.kt	skip	Java sources	
-javaDirect/javaConstantQualifiedByKotlinFacade.kt	skip	Java sources	
-javaDirect/packagePrivateInheritedNestedClassNotVisibleAcrossPackages.kt	skip	Java sources	
-javaDirect/typeAliasNotVisibleFromJava.kt	skip	Java sources	
+javaDirect/inheritedInnerClassFromExplicitlyImportedNestedSupertype.kt	skip	-Xjava-direct	
+javaDirect/inheritedNestedClassFromKotlinSupertype.kt	skip	-Xjava-direct	
+javaDirect/javaConstantQualifiedByJavaClassVsKotlinTopLevelConst.kt	skip	-Xjava-direct	
+javaDirect/javaConstantQualifiedByKotlinFacade.kt	skip	-Xjava-direct	
+javaDirect/packagePrivateInheritedNestedClassNotVisibleAcrossPackages.kt	skip	-Xjava-direct	
+javaDirect/typeAliasNotVisibleFromJava.kt	skip	-Xjava-direct	
 javaInterop/notNullAssertions/mapPut.kt	pass		
 javaInterop/objectMethods/cloneCallsConstructor.kt	pass		
 javaInterop/objectMethods/cloneCallsSuper.kt	pass		
@@ -4996,7 +4996,7 @@ localClasses/localClassUsedBeforeDeclaration.kt	pass
 localClasses/localDataClass.kt	pass		
 localClasses/localExtendsInnerAndReferencesOuterMember.kt	pass		
 localClasses/localGenericWithTypeParameters.kt	pass		
-localClasses/nameWithWhitespace.kt	skip	LANGUAGE	
+localClasses/nameWithWhitespace.kt	pass		
 localClasses/noclosure.kt	pass		
 localClasses/object.kt	pass		
 localClasses/ownClosureOfInnerLocalClass.kt	pass		
@@ -5022,7 +5022,7 @@ mangling/internal.kt	pass
 mangling/internalOverride.kt	pass		
 mangling/internalOverrideSuperCall.kt	pass		
 mangling/multipleConstructors.kt	pass		
-mangling/parentheses.kt	skip	LANGUAGE	
+mangling/parentheses.kt	pass		
 mangling/publicOverride.kt	pass		
 mangling/publicOverrideSuperCall.kt	pass		
 mixedNamedPosition/defaults.kt	pass		

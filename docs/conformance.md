@@ -160,22 +160,20 @@ Java sources, or modules with `dependsOn`, and the one test that
 compiles only against a JDK before 21 (`extensionFunctions/kt475`:
 there `array.last = "5"` assigns the synthetic `val` of JDK 21's
 `ArrayList.getLast()`, which `kotlinc` rejects too). A `LANGUAGE` that
-only sets features as Kotlin 2.5 has them by default, or as `kc`
-follows them (`+AllowAccessToProtectedFieldFromSuperCompanion`,
-`+AllowReifiedTypeInCatchClause`,
-`+AllowReturnInExpressionBodyWithExplicitType`,
-`+AvoidWrongOptimizationOfTypeOperatorsOnValueClasses`,
-`+BreakContinueInInlineLambdas`, `+ContextParameters`,
-`+DataFlowBasedExhaustiveness`, `+ExplicitBackingFields`,
-`-ForbidParenthesizedLhsInAssignments`,
-`+JvmNullOutSpilledCoroutineLocals`, `+MultiDollarInterpolation`,
-`+NestedTypeAliases`, `+NullableNothingInReifiedPosition`,
-`+PCLAEnhancementsIn21`, `+PrioritizedEnumEntries`,
-`+ProperIeee754Comparisons`,
-`+RefinedVarargConversionRulesForCallableReferences`,
-`+ResolveTopLevelLambdasAsSyntheticCallArgument`, `+WhenGuards`,
-and the features new in Kotlin 2.4 and 2.5, which `kotlin24Features` and
-`kotlin25Features` in `bench/conformance/testfile.go` list) doesn't count.
+only sets features as Kotlin 2.5 has them by default doesn't count:
+the harness reads which features are on by default from the
+checkout's `LanguageVersionSettings.kt` (`enum class LanguageFeature`:
+those whose `sinceVersion` is `LATEST_STABLE` or earlier), so
+`+ContextParameters` or `-ForbidParenthesizedLhsInAssignments` changes
+nothing, while a feature still experimental in 2.5 (no `sinceVersion`,
+such as `+CompanionBlocks`), one turned off that is on, or a name that
+isn't a feature skips the test. The test infrastructure also gives
+some directories' tests a feature without a `LANGUAGE` line (its
+`forTestsMatching` blocks, see *Diagnostics tests*); no box test
+directory gets one. `javaDirect/` is skipped (`-Xjava-direct`): those
+are the regression tests of the Java facade over a syntax tree
+(`compiler/java-direct`), whose own test classes run every test with
+`-Xjava-direct`; no directive asks for it.
 
 | Category | What happened |
 |:---|:---|
@@ -199,8 +197,10 @@ The JVM tests are those of `tests/`, `testsWithStdLib/`,
 `testsWithJvmBackend/`, `testsWithAnyBackend/` and
 `foreignAnnotationsTests/`, without the variant
 files (`.ll.kt`, `.latestLV.kt`, ...). A test is **invalid** if it marks
-an error or its `RUN_PIPELINE_TILL` stops it before the backend
-(`FRONTEND`, `FIR2IR`); one that runs to the backend can still mark the
+an error or its `RUN_PIPELINE_TILL` stops it before code generation
+(`FRONTEND`, `FIR2IR`, or `LOWERINGS`, the lowerings before a klib's
+serialization, which two tests for any backend name); one that runs to
+the backend (`CODEGEN`, `BACKEND` before Kotlin 2.5) can still mark the
 JVM backend's errors, such as `CONFLICTING_JVM_DECLARATIONS`. Severities
 come from the declarations of the diagnostics (`FirErrors`,
 `FirJvmErrors`, `FirSyntaxErrors`, `JvmBackendErrors`,
@@ -260,9 +260,20 @@ Four things differ from the test infrastructure:
   directive; the return value checker's `check` mode in `crv/` and `full`
   in `crvFull/`, as for the `RETURN_VALUE_CHECKER_MODE` directive, and
   the checker disabled elsewhere, as the test infrastructure has it), and
-  skipped where it doesn't (header mode, strict equality), as are tests
-  with `LANGUAGE` features (but those on by default in Kotlin 2.5),
-  multiplatform modules or `IGNORE_FIR_DIAGNOSTICS`. So are `IDE_MODE`
+  skipped where it doesn't (`-Xjava-direct` for `tests/jvm/javaDirect/`,
+  see *Box tests*), as are tests with `LANGUAGE` features (but those on
+  by default in Kotlin 2.5) or `IGNORE_FIR_DIAGNOSTICS`. The language
+  features include those the infrastructure gives a directory's tests
+  without a `LANGUAGE` line, `pathLanguage` in
+  `bench/conformance/features.go` (from `BaseDiagnosticConfiguration.kt`'s
+  `forTestsMatching` blocks): `collectionLiterals/` (`+CollectionLiterals`),
+  `contextSensitiveResolutionUsingExpectedType/`
+  (`+ContextSensitiveResolutionUsingExpectedType`), `richErrors/`
+  (`+RichErrors`), `strictEquals/enabled/` (`+StrictEquals`) and
+  `multiplatform/` (`+MultiPlatformProjects`) are experimental in 2.5,
+  so their tests are skipped (*LANGUAGE +Feature (directory)*), while
+  `crv/`, `crvFull/`, `nestedTypeAliases/` and
+  `testsWithStdLib/properties/backingField/` get features on by default. So are `IDE_MODE`
   tests that mark the error form of a diagnostic (such as
   `IMPLICIT_PROPERTY_TYPE_MAKES_BEHAVIOR_ORDER_DEPENDANT_ERROR`), which
   `kotlinc` reports only in the IDE.
@@ -369,39 +380,54 @@ Kotlin 2.5.0-RC2's tests on `kc`, which the baselines in
 
 | Box tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 7,740) | 6,740 | |
-| pass | 6,740 | 100% |
+| run (of 7,740) | 6,743 | |
+| pass | 6,743 | 100% |
 | any other result | 0 | |
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 11,558) | 9,268 | |
-| rejects invalid | 4,815 | 52.0% |
-| accepts valid | 4,380 | 47.3% |
-| rejects valid | 51 | 0.6% |
+| run (of 11,558) | 9,255 | |
+| rejects invalid | 4,771 | 51.6% |
+| accepts valid | 4,395 | 47.5% |
+| rejects valid | 44 | 0.5% |
 | parse/unsupported | 1 | |
-| accepts invalid | 21 | 0.2% |
+| accepts invalid | 44 | 0.5% |
 | crash | 0 | |
 
-`kc` agrees with `kotlinc` on 99.2% of the diagnostics tests it runs,
-and reports 24,042 of the 24,310 expected errors (98.9%) on their lines,
-22,241 of them (91.5%) under the names `kotlinc` gives them (the rest is
+`kc` agrees with `kotlinc` on 99.0% of the diagnostics tests it runs,
+and reports 23,570 of the 23,886 expected errors (98.7%) on their lines,
+22,345 of them (93.5%) under the names `kotlinc` gives them (the rest is
 the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 4,199 of the 4,386 expected warnings (95.7%), with 39 warnings on
-lines that expect none. It reports 2,113 errors on lines that expect
+and 4,249 of the 4,462 expected warnings (95.2%), with 25 warnings on
+lines that expect none. It reports 535 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
-225 of them in tests `kotlinc` compiles.
+85 of them in tests `kotlinc` compiles.
 
-Every box test passes. Nearly all of the diagnostics failures are
-Kotlin 2.5 features that `kc` doesn't implement yet (see
+Every box test passes. The tests of the features still experimental in
+Kotlin 2.5 aren't run: those that turn one on with `LANGUAGE`, and
+those of the directories the test infrastructure turns one on for
+(collection literals, 211 tests, context-sensitive resolution, 139,
+strict equality, 59, rich errors and multiplatform projects), as well
+as `tests/jvm/javaDirect/` (16 tests, `-Xjava-direct`). Of the tests
+that are run, 312 count since the harness reads the features on by
+default from `LanguageVersionSettings.kt`: they turn on features of
+Kotlin 2.4 and earlier that the hand-kept lists it had before left out
+(such as `+AllowContractsOnPropertyAccessors`, on since 2.3), or turn
+off experimental ones. `kotlinc` puts all 312 in the category their
+markup says. Most of the failures are among them (see
 [kotlin-2.5-gaps.md](kotlin-2.5-gaps.md)):
 
-- **Rejects valid**: collection literals (27 tests) and context-sensitive
-  resolution by the expected type (15), both on by default in 2.5.
-- **Parse/unsupported**: unnamed local variables in a collection literals
-  test (1 diagnostics test).
-- **Accepts invalid**: 21 tests, the most in `tests/jvm` (5).
+- **Rejects valid**: the contracts of Kotlin 2.3 (`holdsIn`,
+  `returns() implies`, `is` checks of erased types, contracts on
+  property accessors: 27 tests in `testsWithStdLib/contracts/` and
+  `tests/contracts/`), exhaustiveness and type parameters
+  (`tests/when/`, 3), and repeated `_` locals (2).
+- **Accepts invalid**: 44 tests, by the errors they expect led by
+  `ARGUMENT_TYPE_MISMATCH`, `UNRESOLVED_REFERENCE` and
+  `UNSUPPORTED_FEATURE` (6 each).
+- **Parse/unsupported**: a companion block in a test that turns
+  `CompanionBlocks` off (`tests/companionBlocks/implicitInvokeLfDisabled.kt`).
 
 The committed `.tsv` files serve as a ratchet: a change must make
 `-baseline` report no regressions, and the tests it fixes measure it.
