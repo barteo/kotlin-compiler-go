@@ -20,6 +20,7 @@ func (c *Checker) localWarnings() {
 	u := newUnusedWarnings(c.file.Decls)
 	c.shadowWarnings()
 	c.dangerousNames()
+	c.unnamedLocalWarnings()
 	c.inPlaceWarnings()
 	c.redundantBackingFields()
 	c.redundantReturns()

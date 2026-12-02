@@ -702,6 +702,17 @@ func (c *Checker) ctorClashes(d *syntax.ClassDecl) {
 		reported bool
 	}
 	seen := map[string]*ctor{}
+	// The JVM descriptor's parameters start with an inner class's outer
+	// instance, or an enum entry's name and ordinal.
+	lead := ""
+	switch cls := d.Sym; {
+	case cls == nil:
+	case cls.Inner && cls.Outer != nil:
+		lead, _ = types.Desc(cls.Outer.This())
+	case cls.Entries != nil:
+		lead = "Ljava/lang/String;I"
+	}
+	full := func(desc string) string { return "(" + lead + desc[1:] }
 	add := func(f *types.FunSym, pos syntax.Pos) {
 		if f == nil {
 			return
@@ -716,9 +727,9 @@ func (c *Checker) ctorClashes(d *syntax.ClassDecl) {
 					// At each of them, as the backend reports it.
 					if !g.reported {
 						g.reported = true
-						c.errorf(g.pos, "CONFLICTING_JVM_DECLARATIONS", "platform declaration clash: the following constructors have the same JVM signature (<init>%sV)", desc)
+						c.errorf(g.pos, "CONFLICTING_JVM_DECLARATIONS", "platform declaration clash: the following constructors have the same JVM signature (<init>%sV)", full(desc))
 					}
-					c.errorf(pos, "CONFLICTING_JVM_DECLARATIONS", "platform declaration clash: the following constructors have the same JVM signature (<init>%sV)", desc)
+					c.errorf(pos, "CONFLICTING_JVM_DECLARATIONS", "platform declaration clash: the following constructors have the same JVM signature (<init>%sV)", full(desc))
 					return
 				}
 			}
@@ -732,49 +743,79 @@ func (c *Checker) ctorClashes(d *syntax.ClassDecl) {
 	for _, sc := range d.Secondaries() {
 		add(sc.Sym, sc.P)
 	}
-	// The overloads of the older versions of @IntroducedAt, which clash
-	// with a constructor of their parameters' types, as the code
-	// generator writes them (not yet an inner, enum or local class's).
-	if cls := d.Sym; cls == nil || cls.Value || cls.Inner || cls.Entries != nil || cls.Local || cls.Anonymous {
+	// The overloads the code generator writes, which clash with a
+	// constructor of their parameters' types, or with each other: those of
+	// the older versions of @IntroducedAt, and of @JvmOverloads, which
+	// kotlinc reports a clash of when they coincide (not a local class's,
+	// which can't have the former, nor a value class's).
+	if cls := d.Sym; cls == nil || cls.Value || cls.Local || cls.Anonymous {
 		return
+	}
+	msg := "platform declaration clash: the following constructors have the same JVM signature (<init>%sV)"
+	overload := func(f *types.FunSym, omitted func(i int) bool, pos syntax.Pos) {
+		var kept []*types.VarSym
+		for i, p := range f.Params {
+			if !omitted(i) {
+				kept = append(kept, p)
+			}
+		}
+		desc, ok := types.ParamsDesc(kept)
+		if !ok {
+			return
+		}
+		g := seen[desc]
+		if g == nil {
+			seen[desc] = &ctor{f: f, pos: pos}
+			return
+		}
+		if !g.reported {
+			g.reported = true
+			c.errorf(g.pos, "CONFLICTING_JVM_DECLARATIONS", msg, full(desc))
+		}
+		if g.pos != pos {
+			c.errorf(pos, "CONFLICTING_JVM_DECLARATIONS", msg, full(desc))
+		}
 	}
 	wrappers := func(f *types.FunSym, ps []*syntax.Param, cps []*syntax.CtorParam, pos syntax.Pos) {
 		if f == nil || len(ps) != len(f.Params) {
 			return
 		}
 		for _, l := range versionLevels(ps, cps) {
-			var kept []*types.VarSym
-			for i, p := range f.Params {
-				if !l.Omitted[i] {
-					kept = append(kept, p)
-				}
-			}
-			desc, ok := types.ParamsDesc(kept)
-			if !ok {
-				continue
-			}
-			g := seen[desc]
-			if g == nil {
-				seen[desc] = &ctor{f: f, pos: pos}
-				continue
-			}
-			msg := "platform declaration clash: the following constructors have the same JVM signature (<init>%sV)"
-			if !g.reported {
-				g.reported = true
-				c.errorf(g.pos, "CONFLICTING_JVM_DECLARATIONS", msg, desc)
-			}
-			c.errorf(pos, "CONFLICTING_JVM_DECLARATIONS", msg, desc)
+			overload(f, func(i int) bool { return l.Omitted[i] }, pos)
 		}
 	}
-	if d.HasPrimary {
-		ps := make([]*syntax.Param, len(d.CtorParams))
-		for i, cp := range d.CtorParams {
-			ps[i] = &cp.Param
+	// Without each parameter with a default value and the ones after it
+	// that have one, as funMembers.
+	jvmOverloads := func(m *syntax.Modifiers, f *types.FunSym, ps []*syntax.Param, pos syntax.Pos) {
+		if f == nil || len(ps) != len(f.Params) || m.Find("", "JvmOverloads") == nil {
+			return
 		}
-		wrappers(d.Ctor, ps, d.CtorParams, d.P)
+		var defaults []int
+		for i, p := range ps {
+			if p.Default != nil {
+				defaults = append(defaults, i)
+			}
+		}
+		for n := len(defaults) - 1; n >= 0; n-- {
+			overload(f, func(i int) bool { return containsInt(defaults[n:], i) }, pos)
+		}
+	}
+	var primary []*syntax.Param
+	if d.HasPrimary {
+		primary = make([]*syntax.Param, len(d.CtorParams))
+		for i, cp := range d.CtorParams {
+			primary[i] = &cp.Param
+		}
+		wrappers(d.Ctor, primary, d.CtorParams, d.P)
 	}
 	for _, sc := range d.Secondaries() {
 		wrappers(sc.Sym, sc.Params, nil, sc.P)
+	}
+	if d.HasPrimary {
+		jvmOverloads(&d.CtorMods, d.Ctor, primary, d.P)
+	}
+	for _, sc := range d.Secondaries() {
+		jvmOverloads(&sc.Modifiers, sc.Sym, sc.Params, sc.P)
 	}
 }
 

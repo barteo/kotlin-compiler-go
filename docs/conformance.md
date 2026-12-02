@@ -392,22 +392,22 @@ Kotlin 2.5.0-RC2's tests on `kc`, which the baselines in
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
 | run (of 11,558) | 9,255 | |
-| rejects invalid | 4,771 | 51.6% |
-| accepts valid | 4,395 | 47.5% |
-| rejects valid | 44 | 0.5% |
+| rejects invalid | 4,776 | 51.6% |
+| accepts valid | 4,397 | 47.5% |
+| rejects valid | 42 | 0.5% |
 | parse/unsupported | 1 | |
-| accepts invalid | 44 | 0.5% |
+| accepts invalid | 39 | 0.4% |
 | crash | 0 | |
 
-`kc` agrees with `kotlinc` on 99.0% of the diagnostics tests it runs,
-and reports 23,572 of the 23,886 expected errors (98.7%) on their lines,
-22,347 of them (93.6%) under the names `kotlinc` gives them (the rest is
+`kc` agrees with `kotlinc` on 99.1% of the diagnostics tests it runs,
+and reports 23,589 of the 23,886 expected errors (98.8%) on their lines,
+22,364 of them (93.6%) under the names `kotlinc` gives them (the rest is
 the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 4,336 of the 4,462 expected warnings (97.2%), with 25 warnings on
-lines that expect none. It reports 532 errors on lines that expect
+and 4,344 of the 4,462 expected warnings (97.4%), with 25 warnings on
+lines that expect none. It reports 513 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
-85 of them in tests `kotlinc` compiles.
+68 of them in tests `kotlinc` compiles.
 
 Every box test passes. The tests of the features still experimental in
 Kotlin 2.5 aren't run: those that turn one on with `LANGUAGE`, and
@@ -427,8 +427,8 @@ markup says. Most of the failures are among them (see
   `returns() implies`, `is` checks of erased types, contracts on
   property accessors: 27 tests in `testsWithStdLib/contracts/` and
   `tests/contracts/`), exhaustiveness and type parameters
-  (`tests/when/`, 3), and repeated `_` locals (2).
-- **Accepts invalid**: 44 tests, by the errors they expect led by
+  (`tests/when/`, 3).
+- **Accepts invalid**: 39 tests, by the errors they expect led by
   `ARGUMENT_TYPE_MISMATCH`, `UNRESOLVED_REFERENCE` and
   `UNSUPPORTED_FEATURE` (6 each).
 - **Parse/unsupported**: a companion block in a test that turns

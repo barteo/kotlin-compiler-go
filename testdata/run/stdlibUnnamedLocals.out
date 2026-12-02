@@ -1,0 +1,22 @@
+next 1
+next 2
+next 3
+unit
+next 4
+x = 4
+next 5
+next 6
+next 7
+lambda
+next 8
+b
+next 9
+next 10
+unit
+unit subject
+unit
+named unit subject: kotlin.Unit
+next 11
+next 12
+suspend
+calls = 12

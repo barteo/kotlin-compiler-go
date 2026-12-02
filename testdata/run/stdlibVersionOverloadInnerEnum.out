@@ -1,0 +1,15 @@
+Inner(Outer, String) private=false deprecated=ERROR
+Inner(Outer, int) private=false deprecated=ERROR
+Inner(Outer, String, int) private=false deprecated=null
+Inner(Outer, int, String) private=false deprecated=ERROR
+Inner(Outer, int, String, long) private=false deprecated=null
+E(String, int, String) private=true deprecated=ERROR
+E(String, int, int) private=true deprecated=ERROR
+E(String, int, String, int) private=true deprecated=null
+E(String, int, int, String) private=true deprecated=null
+Inner(9, 1, B, 3)
+Inner(9, 7, s, 3)
+X 1 eb, Y 2 y, Z 5 z
+Inner(9, 2, x, 3)
+Inner(9, 3, B, 3)
+Inner(9, 7, t, 3)

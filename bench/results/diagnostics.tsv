@@ -2681,7 +2681,7 @@ tests/crvDifferent/unitActualization.kt	skip	LANGUAGE
 tests/crvDifferent/unitOverrides.kt	accepts valid		
 tests/crvDisabled/contractDisabledErrorMessage.kt	skip	LANGUAGE_FEATURE_TOGGLED	
 tests/crvDisabled/disabledChecker.kt	skip	LANGUAGE_FEATURE_TOGGLED	
-tests/crvDisabled/underscore.kt	rejects valid	conflicting declarations: _	underscore.kt:8: conflicting declarations: _
+tests/crvDisabled/underscore.kt	accepts valid		
 tests/crvFull/anonObjects.kt	accepts valid		
 tests/crvFull/basic.kt	accepts valid		
 tests/crvFull/contracts/anonymousFunction.kt	accepts valid		
@@ -9913,7 +9913,7 @@ tests/unnamedLocalVariables/unnamedLocalVariablesOld.kt	skip	LANGUAGE
 tests/unnamedLocalVariables/unnamedLocalVariables_Disabled.kt	skip	LANGUAGE	
 tests/unnamedLocalVariables/unnamedLocalVariables_DisabledOld.kt	skip	LANGUAGE	
 tests/unnamedLocalVariables/unnamedTypeArgumentVsNamedUnderscore.kt	rejects invalid	on an expected line	
-tests/unnamedLocalVariables/withUnitType.kt	rejects valid	conflicting declarations: _	test.kt:25: conflicting declarations: _
+tests/unnamedLocalVariables/withUnitType.kt	accepts valid		
 tests/unnamedParameterOnOverride.kt	rejects invalid	on an expected line	
 tests/unqualifiedEnum/correctJava.kt	skip	LANGUAGE	
 tests/unqualifiedEnum/enumWithTheSameNameAsEntry.kt	skip	LANGUAGE	
@@ -10809,15 +10809,15 @@ testsWithStdLib/coroutines/kt41430.kt	accepts valid
 testsWithStdLib/coroutines/kt55072.kt	rejects invalid	on an expected line	
 testsWithStdLib/coroutines/mixingSuspendability.kt	rejects invalid	on an expected line	
 testsWithStdLib/coroutines/modifierFormForNonBuiltInSuspend.kt	skip	LANGUAGE	
-testsWithStdLib/coroutines/modifierFormForNonBuiltInSuspendAfter.kt	accepts invalid	MODIFIER_FORM_FOR_NON_BUILT_IN_SUSPEND	modifierFormForNonBuiltInSuspendAfter.kt:39: MODIFIER_FORM_FOR_NON_BUILT_IN_SUSPEND
+testsWithStdLib/coroutines/modifierFormForNonBuiltInSuspendAfter.kt	rejects invalid	on an expected line	
 testsWithStdLib/coroutines/modifierFormForNonBuiltInSuspendWithAnyParameter.kt	skip	LANGUAGE	
-testsWithStdLib/coroutines/modifierFormForNonBuiltInSuspendWithAnyParameterAfter.kt	accepts invalid	MODIFIER_FORM_FOR_NON_BUILT_IN_SUSPEND	modifierFormForNonBuiltInSuspendWithAnyParameterAfter.kt:41: MODIFIER_FORM_FOR_NON_BUILT_IN_SUSPEND
+testsWithStdLib/coroutines/modifierFormForNonBuiltInSuspendWithAnyParameterAfter.kt	rejects invalid	on an expected line	
 testsWithStdLib/coroutines/noDefaultCoroutineImports.kt	rejects invalid	on an expected line	
 testsWithStdLib/coroutines/nonLocalSuspension.kt	rejects invalid	on an expected line	
 testsWithStdLib/coroutines/nonModifierFormForBuiltIn.kt	skip	LANGUAGE	
-testsWithStdLib/coroutines/nonModifierFormForBuiltInAfter.kt	accepts invalid	NON_MODIFIER_FORM_FOR_BUILT_IN_SUSPEND	nonModifierFormForBuiltInAfter.kt:17: NON_MODIFIER_FORM_FOR_BUILT_IN_SUSPEND
+testsWithStdLib/coroutines/nonModifierFormForBuiltInAfter.kt	rejects invalid	on an expected line	
 testsWithStdLib/coroutines/nonModifierFormForBuiltInRenameOnImport.kt	skip	LANGUAGE	
-testsWithStdLib/coroutines/nonModifierFormForBuiltInRenameOnImportAfter.kt	accepts invalid	NON_MODIFIER_FORM_FOR_BUILT_IN_SUSPEND	nonModifierFormForBuiltInRenameOnImportAfter.kt:11: NON_MODIFIER_FORM_FOR_BUILT_IN_SUSPEND
+testsWithStdLib/coroutines/nonModifierFormForBuiltInRenameOnImportAfter.kt	rejects invalid	on an expected line	
 testsWithStdLib/coroutines/nonModifierFormForBuiltInWithFun.kt	skip	LANGUAGE	
 testsWithStdLib/coroutines/nonModifierFormForBuiltInWithFunAfter.kt	rejects invalid	on an expected line	
 testsWithStdLib/coroutines/operators.kt	rejects invalid	on an expected line	
@@ -11543,7 +11543,7 @@ testsWithStdLib/versionOverloads/nonAscendingVersion.kt	rejects invalid	on an ex
 testsWithStdLib/versionOverloads/nonOptionalAfterOptional.kt	rejects invalid	on an expected line	
 testsWithStdLib/versionOverloads/nonOptionalParameter.kt	rejects invalid	on an expected line	
 testsWithStdLib/versionOverloads/openMember.kt	rejects invalid	on an expected line	
-testsWithStdLib/versionOverloads/operatorSet.kt	accepts invalid	INAPPLICABLE_OPERATOR_MODIFIER	operatorSet.kt:6: INAPPLICABLE_OPERATOR_MODIFIER
+testsWithStdLib/versionOverloads/operatorSet.kt	rejects invalid	on an expected line	
 testsWithStdLib/versionOverloads/optionalBeforeNonOptional.kt	rejects invalid	on an expected line	
 testsWithStdLib/versionOverloads/overridableFunction.kt	rejects invalid	on an expected line	
 testsWithStdLib/versionOverloads/overrideMember.kt	rejects invalid	on an expected line	

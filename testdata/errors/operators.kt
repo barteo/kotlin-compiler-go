@@ -9,6 +9,9 @@ class V(val x: Int) {
     operator fun frobnicate() = 1 // ERROR 'operator' modifier is inapplicable on this function: illegal function name
     operator fun unaryMinus(o: V) = this // ERROR 'operator' modifier is inapplicable on this function: must have no value parameters
     operator fun get() = 0 // ERROR must have at least a single value parameter
+    operator fun set(i: Int, v: Int = 0) {} // ERROR last parameter must not have a default value or be a vararg
+    operator fun set(i: Int, vararg v: String) {} // ERROR last parameter must not have a default value or be a vararg
+    operator fun set(i: Int = 0, v: Long) {}
 }
 
 operator fun topLevel(a: Int) = a // ERROR 'operator' modifier is inapplicable on this function: illegal function name
