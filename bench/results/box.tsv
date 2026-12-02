@@ -538,10 +538,10 @@ callableReference/adaptedReferences/extensionPropertyWithAnonymousContextFun.kt	
 callableReference/adaptedReferences/extensionPropertyWithAnonymousExtensionFun.kt	pass		
 callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariable.kt	pass		
 callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariableArrays.kt	pass		
-callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariableBoundaries.kt	wrong result	FAIL G<Any?>: _	FAIL G<Any?>: 1
-callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariableCallSites.kt	wrong result	FAIL flatMap: _	FAIL flatMap: 1
-callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariableJava.kt	wrong result	FAIL Objects.hash	FAIL Objects.hash
-callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariableReferencedFunctions.kt	wrong result	FAIL listOf: _	FAIL listOf: 1
+callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariableBoundaries.kt	pass		
+callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariableCallSites.kt	pass		
+callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariableJava.kt	pass		
+callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariableReferencedFunctions.kt	pass		
 callableReference/adaptedReferences/inlineBound.kt	pass		
 callableReference/adaptedReferences/inlineDefault.kt	pass		
 callableReference/adaptedReferences/inlineVararg.kt	pass		
@@ -835,7 +835,7 @@ callableReference/serializability/referenceToCompanionFunction.kt	pass
 callableReference/starProjectionCallableReference.kt	pass		
 callableReference/staticFunctionReferenceMultiUse.kt	pass		
 callableReference/twoRefsOneScope.kt	pass		
-callableReference/varargOfUnsignedTypes.kt	check error	type mismatch: inferred type is _ but _ was expected	varargOfUnsignedTypes.kt:19: type mismatch: inferred type is UIntArray but UInt was expected
+callableReference/varargOfUnsignedTypes.kt	pass		
 casts/as.kt	pass		
 casts/asForConstants.kt	pass		
 casts/asSafe.kt	pass		
@@ -4311,7 +4311,7 @@ inlineClasses/inlineExtLambdaInInlineClassFun2Generic.kt	pass
 inlineClasses/inlineExtLambdaInInlineClassFunGeneric.kt	pass		
 inlineClasses/inlineFunctionInsideInlineClass.kt	pass		
 inlineClasses/inlineFunctionInsideInlineClassGeneric.kt	pass		
-inlineClasses/inlineValueClassSyntax.kt	check error	modifier '_' is incompatible with '_'	lib.kt:2: modifier 'inline' is incompatible with 'value'
+inlineClasses/inlineValueClassSyntax.kt	pass		
 inlineClasses/interfaceDelegation/interfaceImplementationByDelegation.kt	pass		
 inlineClasses/interfaceDelegation/interfaceImplementationByDelegationGeneric.kt	pass		
 inlineClasses/interfaceDelegation/kt38337.kt	pass		
@@ -4684,7 +4684,7 @@ innerClass/doubleInner.kt	pass
 innerClass/generic.kt	pass		
 innerClass/getOuterVal.kt	pass		
 innerClass/inCallableReferenceLHS.kt	pass		
-innerClass/inCallableReferenceLHSclassReference.kt	check error	left-hand side of callable reference cannot be a type parameter	inCallableReferenceLHSclassReference.kt:7: left-hand side of callable reference cannot be a type parameter
+innerClass/inCallableReferenceLHSclassReference.kt	pass		
 innerClass/inCallableReferenceLHSwithGenericFun.kt	pass		
 innerClass/inheritanceMultipleModules1.kt	pass		
 innerClass/inheritanceMultipleModules2.kt	pass		
@@ -7452,8 +7452,8 @@ versionOverloads/generics.kt	skip	LANGUAGE
 versionOverloads/handWrittenDeprecated.kt	pass		
 versionOverloads/inlineTrailingLambda.kt	pass		
 versionOverloads/innerSecondaryConstructor.kt	pass		
-versionOverloads/interfaceOverride.kt	check error	functions with '_' parameters must be final	interfaceOverride.kt:8: functions with '@IntroducedAt' parameters must be final
-versionOverloads/introducedAtFinalOverride.kt	check error	functions with '_' parameters must be final	introducedAtFinalOverride.kt:8: functions with '@IntroducedAt' parameters must be final
+versionOverloads/interfaceOverride.kt	pass		
+versionOverloads/introducedAtFinalOverride.kt	pass		
 versionOverloads/introducedAtFinalOverrideFromExpect.kt	skip	LANGUAGE	
 versionOverloads/memberNameCollision.kt	pass		
 versionOverloads/memberOperators.kt	pass		
