@@ -579,10 +579,7 @@ func (c *Checker) delegatedBridges(cls *types.ClassSym, f *types.FunSym) {
 		ensureFun(o) // its descriptor needs its return type
 		if od := o.JVM() + memberDesc(o); od != own && !contains(f.Bridges, od) {
 			f.Bridges = append(f.Bridges, od)
-			if f.BridgeOf == nil {
-				f.BridgeOf = map[string]*types.FunSym{}
-			}
-			f.BridgeOf[od] = o
+			bridgeOf(f, od, o)
 		}
 	}
 }
@@ -640,11 +637,12 @@ func memberProps(s *types.ClassSym) []memberProp {
 			}
 			p := pd.Sym
 			ensureVar(p)
-			get := &types.FunSym{Name: types.GetterName(p.Name), Owner: s, Ret: p.Type, Resolved: true, Abstract: p.Abstract}
+			get := &types.FunSym{Name: types.GetterName(p.Name), Owner: s, Ret: p.Type, Resolved: true, Abstract: p.Abstract,
+				Throws: p.GetterThrows}
 			var set *types.FunSym
 			if p.Mutable {
 				set = &types.FunSym{Name: types.SetterName(p.Name), Owner: s, Ret: types.UnitType, Resolved: true, Abstract: p.Abstract,
-					Params: []*types.VarSym{{Name: "value", Type: p.Type, Kind: types.Param, Resolved: true}}}
+					Throws: p.SetterThrows, Params: []*types.VarSym{{Name: "value", Type: p.Type, Kind: types.Param, Resolved: true}}}
 			}
 			props = append(props, memberProp{p.Name, p.Type, get, set})
 		}
@@ -679,6 +677,7 @@ func (c *Checker) delegateProp(d *syntax.ClassDecl, s *types.ClassSym, st *synta
 	// A collection type's size() is a bridge that codegen adds.
 	if od := p.getter.JVM() + types.FunDesc(p.getter); od != types.InstanceJVM(get)+types.FunDesc(get) && !mapped {
 		get.Bridges = append(get.Bridges, od)
+		bridgeOf(get, od, p.getter)
 	}
 	v := &types.VarSym{Name: p.name, Type: t, Kind: types.Prop, Mutable: p.setter != nil, Owner: cls, Decl: dl,
 		Resolved: true, Getter: get}
@@ -692,6 +691,7 @@ func (c *Checker) delegateProp(d *syntax.ClassDecl, s *types.ClassSym, st *synta
 		d.Delegated = append(d.Delegated, sdl)
 		if od := p.setter.JVM() + types.FunDesc(p.setter); od != types.InstanceJVM(set)+types.FunDesc(set) {
 			set.Bridges = append(set.Bridges, od)
+			bridgeOf(set, od, p.setter)
 		}
 	}
 }
@@ -755,10 +755,12 @@ func (c *Checker) delegateExtProp(d *syntax.ClassDecl, st *syntax.SuperType, imp
 	for _, o := range c.overriddenExtProps(cls, p.name, get) {
 		if od := o.JVM() + memberDesc(o); od != get.JVM()+memberDesc(get) && !contains(get.Bridges, od) {
 			get.Bridges = append(get.Bridges, od)
+			bridgeOf(get, od, o)
 		}
 		if set, ost := get.ExtSetter, o.ExtSetter; set != nil && ost != nil {
 			if od := ost.JVM() + memberDesc(ost); od != set.JVM()+memberDesc(set) && !contains(set.Bridges, od) {
 				set.Bridges = append(set.Bridges, od)
+				bridgeOf(set, od, ost)
 			}
 		}
 	}

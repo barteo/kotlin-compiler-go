@@ -446,6 +446,13 @@ type VarSym struct {
 	// SetterBridges are those of the setters of overridden properties
 	// whose erasure or name differs from this property's setter's.
 	SetterBridges []string
+	// GetterThrows and SetterThrows are the checked exceptions that the
+	// accessors declare with @get:Throws and @set:Throws (or @Throws on
+	// the accessor), as FunSym.Throws. BridgeThrows are those of the
+	// overridden accessors that declare any, by bridge (Bridges and
+	// SetterBridges), which a bridge declares rather than the accessor's.
+	GetterThrows, SetterThrows []string
+	BridgeThrows               map[string][]string
 	// Suspend is set on kotlin.coroutines.coroutineContext, which only
 	// suspend code can read: the context of its continuation.
 	Suspend bool

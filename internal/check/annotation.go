@@ -16,7 +16,13 @@ import (
 // modifiers m names, by internal name, for the method's Exceptions
 // attribute. A class it can't find is left out.
 func (c *Checker) throws(m *syntax.Modifiers) []string {
-	a := m.Find("", "Throws")
+	return c.throwsAt(m, "")
+}
+
+// throwsAt is throws for the annotations with use-site target target:
+// get or set for a property's accessors.
+func (c *Checker) throwsAt(m *syntax.Modifiers, target string) []string {
+	a := m.Find(target, "Throws")
 	if a == nil {
 		return nil
 	}
@@ -36,6 +42,22 @@ func (c *Checker) throws(m *syntax.Modifiers) []string {
 	return out
 }
 
+// accessorThrows records the checked exceptions that the accessors of
+// property d declare, @get:Throws and @set:Throws or @Throws on an
+// accessor, which the property keeps with those targets.
+func (c *Checker) accessorThrows(d *syntax.PropDecl) {
+	get, set := c.throwsAt(&d.Modifiers, "get"), c.throwsAt(&d.Modifiers, "set")
+	if d.Sym != nil {
+		d.Sym.GetterThrows, d.Sym.SetterThrows = get, set
+	}
+	if d.Getter != nil && d.Getter.Sym != nil {
+		d.Getter.Sym.Throws = get
+	}
+	if d.Setter != nil && d.Setter.Sym != nil {
+		d.Setter.Sym.Throws = set
+	}
+}
+
 // throwingMethods returns the Exceptions of the methods of a Kotlin
 // class of the class path that declare checked exceptions, by name and
 // descriptor. As kotlinc 2.5 does (KT-89698), a function of the class is
@@ -53,6 +75,16 @@ func throwingMethods(info *classfile.Info) map[string][]string {
 		}
 	}
 	return m
+}
+
+// accessorsThrow gives the accessors of a Kotlin class's property, the
+// getter and a setter or nil, their methods' Exceptions, throws as
+// throwingMethods returns them.
+func accessorsThrow(throws map[string][]string, get, set *types.FunSym) {
+	get.Throws = throws[get.JVM()+get.Desc]
+	if set != nil {
+		set.Throws = throws[set.JVM()+set.Desc]
+	}
 }
 
 // declaredAnnotation returns the retention and targets of an annotation

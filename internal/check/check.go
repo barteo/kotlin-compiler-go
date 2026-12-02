@@ -3163,6 +3163,7 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		st.Visibility = d.SetterVis
 		sym.Setter = st.Sym
 	}
+	c.accessorThrows(d)
 	if g := d.Getter; g != nil && len(d.TypeParams) > 0 {
 		// Those of a property with context parameters, which they use.
 		g.Sym.TypeParams = c.declareTypeParams(d.TypeParams, g.Sym, false)

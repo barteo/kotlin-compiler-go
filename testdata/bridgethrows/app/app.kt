@@ -61,3 +61,44 @@ class Coll : AbstractList<String>() {
 abstract class Gen<T> : I<T>
 
 class GenImpl : Gen<String>() { override fun f(t: String): String = t }
+
+// Accessors' bridges, as functions': the overridden accessor's, or else
+// the override's own.
+class PI : P<String> { override val x: String get() = "" }
+
+class PI2 : P<String> { override val x: String @Throws(Error::class) get() = "" }
+
+class PI3(override val x: String) : P<String>
+
+class QI : Q<String> { override var y: String = "" }
+
+class RI : R<String> { override var z: String = "" }
+
+class EI : E0<String> { override val e: String @Throws(Error::class) get() = "" }
+
+class PlI : Pl<String> { @get:Throws(Error::class) override val w: String = "" }
+
+class PlI2 : Pl<String> { override val w: String @Throws(Error::class) get() = "" }
+
+class ABI : AB<String>() { override val a = "" }
+
+class OCI : OC() { override val o: String get() = "x" }
+
+class XI : X<String> { override val String.ext: String get() = this }
+
+class DP(p: P<String>) : P<String> by p
+
+class DQ(q: Q<String>) : Q<String> by q
+
+class DX(x: X<String>) : X<String> by x
+
+// An accessor's own.
+interface Own {
+    val v: String @Throws(Error::class) get
+    @get:Throws(Error::class) val v2: String
+}
+
+class OwnI : Own { override val v = ""; override val v2 = "" }
+
+@get:Throws(Error::class) @set:Throws(Error::class)
+var apptop: String = ""

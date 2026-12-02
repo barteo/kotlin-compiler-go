@@ -1201,6 +1201,19 @@ func (c *Checker) overridden(cls *types.ClassSym, f *types.FunSym) []*types.FunS
 	return out
 }
 
+// bridgeThrows records the checked exceptions throws of the overridden
+// accessor of bridge b of property p, if it declares any with @Throws:
+// see VarSym.BridgeThrows.
+func bridgeThrows(p *types.VarSym, b string, throws []string) {
+	if throws == nil {
+		return
+	}
+	if p.BridgeThrows == nil {
+		p.BridgeThrows = map[string][]string{}
+	}
+	p.BridgeThrows[b] = throws
+}
+
 // superProp is a property of a supertype that a property may override: a
 // property of the program, of a Kotlin class, or of a Kotlin built-in type
 // that is a Java class, Throwable's message.
@@ -1222,6 +1235,10 @@ type superProp struct {
 	inherits, inheritsSetter bool
 	depr                     depr // its deprecation, or its getter's or setter's
 	rv                       types.ReturnValue
+	// throws are the checked exceptions its getter and setter declare
+	// with @Throws (nil without one), which bridges to an override's
+	// accessors declare.
+	throws [2][]string
 }
 
 // implementingProp returns the property of cls, declared or inherited,
@@ -1350,7 +1367,7 @@ func (c *Checker) superProps(cls *types.ClassSym, name string) []superProp {
 					}
 					inherits := inheritsVisibility(p.Decl)
 					out = append(out, superProp{s, p.Type, p.Final, p.Mutable, p.Abstract, types.GetterJVM(p) + "()" + d, setter, protectedProp(p), p.Contexts, vis, setterVis,
-						inherits, inherits && setterVis == vis, propDeclDepr(p), p.ReturnValue})
+						inherits, inherits && setterVis == vis, propDeclDepr(p), p.ReturnValue, [2][]string{p.GetterThrows, p.SetterThrows}})
 				}
 			}
 			return true
@@ -1358,8 +1375,10 @@ func (c *Checker) superProps(cls *types.ClassSym, name string) []superProp {
 		if kp := s.KProps[name]; kp != nil {
 			for kp := range kpropAlts(kp) {
 				var setter string
+				var setterThrows []string
 				if kp.Setter != nil {
 					setter = kp.Setter.JVM() + types.FunDesc(kp.Setter)
+					setterThrows = kp.Setter.Throws
 				}
 				vis, setterVis := syntax.Public, syntax.Public
 				if kp.Getter.Protected {
@@ -1368,13 +1387,13 @@ func (c *Checker) superProps(cls *types.ClassSym, name string) []superProp {
 				if kp.Setter != nil && kp.Setter.Protected {
 					setterVis = syntax.Protected
 				}
-				out = append(out, superProp{s, kp.Getter.Ret, kp.Getter.Final, kp.Setter != nil, kp.Getter.Abstract, kp.Getter.JVM() + types.FunDesc(kp.Getter), setter, kp.Getter.Protected, kp.Getter.Contexts, vis, setterVis, false, false, kpropDepr(kp), kp.Getter.ReturnValue})
+				out = append(out, superProp{s, kp.Getter.Ret, kp.Getter.Final, kp.Setter != nil, kp.Getter.Abstract, kp.Getter.JVM() + types.FunDesc(kp.Getter), setter, kp.Getter.Protected, kp.Getter.Contexts, vis, setterVis, false, false, kpropDepr(kp), kp.Getter.ReturnValue, [2][]string{kp.Getter.Throws, setterThrows}})
 			}
 			return true
 		}
 		if s.Name == charSequence && name == "length" {
 			// CharSequence's length, java.lang.CharSequence.length().
-			out = append(out, superProp{s, types.IntType, false, false, true, "length()I", "", false, nil, syntax.Public, syntax.Public, false, false, depr{}, types.ReturnMustUse})
+			out = append(out, superProp{s, types.IntType, false, false, true, "length()I", "", false, nil, syntax.Public, syntax.Public, false, false, depr{}, types.ReturnMustUse, [2][]string{}})
 			return true
 		}
 		if s.KotlinName != "" || !builtinJava[s.Name] {
@@ -1390,7 +1409,7 @@ func (c *Checker) superProps(cls *types.ClassSym, name string) []superProp {
 				if g.Protected {
 					vis = syntax.Protected
 				}
-				out = append(out, superProp{s, g.Ret, g.Final, false, g.Abstract, g.JVM() + types.FunDesc(g), "", g.Protected, nil, vis, vis, false, false, deprecationLevel(g.Deprecated), g.ReturnValue})
+				out = append(out, superProp{s, g.Ret, g.Final, false, g.Abstract, g.JVM() + types.FunDesc(g), "", g.Protected, nil, vis, vis, false, false, deprecationLevel(g.Deprecated), g.ReturnValue, [2][]string{}})
 			}
 		}
 		return true
@@ -1627,9 +1646,11 @@ func (c *Checker) checkInheritance(d *syntax.ClassDecl) {
 			}
 			if o.getter != own && !contains(p.Bridges, o.getter) {
 				p.Bridges = append(p.Bridges, o.getter)
+				bridgeThrows(p, o.getter, o.throws[0])
 			}
 			if o.setter != "" && o.setter != ownSetter && ownSetter != "" && !contains(p.SetterBridges, o.setter) {
 				p.SetterBridges = append(p.SetterBridges, o.setter)
+				bridgeThrows(p, o.setter, o.throws[1])
 			}
 			if o.protected && !explicitVisibility(p) {
 				p.InheritsProtected = true

@@ -13,17 +13,18 @@ import (
 )
 
 // The tests here compile testdata/bridgethrows: app/app.kt overrides the
-// functions of lib/lib.kt, and the bridges of the overrides declare the
-// checked exceptions of a @Throws (their Exceptions attribute) as
-// kotlinc's do. They compile lib.kt with app.kt ("source"), and before it
-// to a class directory that app.kt's class path has ("library"), whose
-// functions keep only their Exceptions of @Throws. kotlinc 2.4 saw no
-// @Throws on the functions of compiled classes, and so wrote none from
-// them on the bridges in the library mode; kotlinc 2.5 takes their
-// Exceptions as one (KT-89698), as kc does. The modes then differ only
-// in Emp's bridge: @Throws() leaves no Exceptions, and so the override's
-// count. kotlinc-source.txt and kotlinc-library.txt are kotlinc
-// 2.5.0-RC2's bridges.
+// functions and properties of lib/lib.kt, and the bridges of the
+// overrides declare the checked exceptions of a @Throws (their Exceptions
+// attribute) as kotlinc's do, as do accessors of their own @Throws,
+// @get:Throws or @set:Throws. They compile lib.kt with app.kt ("source"),
+// and before it to a class directory that app.kt's class path has
+// ("library"), whose functions keep only their Exceptions of @Throws.
+// kotlinc 2.4 saw no @Throws on the functions of compiled classes, and so
+// wrote none from them on the bridges in the library mode; kotlinc 2.5
+// takes their Exceptions as one (KT-89698), as kc does. The modes then
+// differ only in the bridges of Emp and EI: @Throws() leaves no
+// Exceptions, and so the override's count. kotlinc-source.txt and
+// kotlinc-library.txt are kotlinc 2.5.0-RC2's.
 
 const bridgeThrowsDir = "../../testdata/bridgethrows"
 
@@ -132,9 +133,10 @@ func bridgeThrows(t *testing.T, compile compiler, mode string) []string {
 	return dumpBridges(t, out)
 }
 
-// dumpBridges returns the bridge methods of the classes of dir's root
-// package, app.kt's, a line each, sorted: the class, the method's name
-// and descriptor and its Exceptions.
+// dumpBridges returns the methods of the classes of dir's root package,
+// app.kt's, that are bridges or declare exceptions, a line each, sorted:
+// the class, "bridge" or "method", the method's name and descriptor and
+// its Exceptions.
 func dumpBridges(t *testing.T, dir string) []string {
 	t.Helper()
 	var out []string
@@ -152,23 +154,27 @@ func dumpBridges(t *testing.T, dir string) []string {
 			t.Fatal(err)
 		}
 		for _, m := range info.Methods {
+			kind := "method"
 			if m.Access&cf.AccBridge != 0 {
-				l := info.Name + " " + m.Name + m.Desc
-				if len(m.Throws) > 0 {
-					l += " throws " + strings.Join(m.Throws, ",")
-				}
-				out = append(out, l)
+				kind = "bridge"
+			} else if len(m.Throws) == 0 {
+				continue
 			}
+			l := info.Name + " " + kind + " " + m.Name + m.Desc
+			if len(m.Throws) > 0 {
+				l += " throws " + strings.Join(m.Throws, ",")
+			}
+			out = append(out, l)
 		}
 	}
 	slices.Sort(out)
 	return out
 }
 
-// compareBridges compares kc's bridges, got, with kotlinc's, want: the
-// Exceptions of those both write. kc doesn't write every bridge kotlinc
-// does (Coll's lastIndexOf(String), the type-specialized one of an
-// inherited member), but writes no other.
+// compareBridges compares kc's methods, got, with kotlinc's, want: the
+// Exceptions of the bridges both write, and of every other method. kc
+// doesn't write every bridge kotlinc does (Coll's lastIndexOf(String), the
+// type-specialized one of an inherited member), but writes no other.
 func compareBridges(t *testing.T, want, got []string) {
 	t.Helper()
 	split := func(ls []string) map[string]string {
@@ -185,7 +191,7 @@ func compareBridges(t *testing.T, want, got []string) {
 		method, _, _ := strings.Cut(l, " throws ")
 		wt, ok := w[method]
 		if !ok {
-			t.Errorf("%s: a bridge kotlinc doesn't write", method)
+			t.Errorf("%s: kotlinc writes no such bridge, or no Exceptions", method)
 			continue
 		}
 		compared++
@@ -193,8 +199,13 @@ func compareBridges(t *testing.T, want, got []string) {
 			t.Errorf("%s: throws %q, want kotlinc's %q", method, g[method], wt)
 		}
 	}
+	for method, wt := range w {
+		if _, ok := g[method]; !ok && strings.Contains(method, " method ") {
+			t.Errorf("%s: no Exceptions, want kotlinc's %q", method, wt)
+		}
+	}
 	if compared < len(want)-1 {
-		t.Errorf("compared %d of kotlinc's %d bridges", compared, len(want))
+		t.Errorf("compared %d of kotlinc's %d methods", compared, len(want))
 	}
 }
 

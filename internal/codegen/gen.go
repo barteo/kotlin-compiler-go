@@ -903,6 +903,7 @@ func (g *gen) facade() *cf.Class {
 		} else {
 			g.code = c.NewMethod(cf.AccPublic|cf.AccStatic|cf.AccFinal|accessorSynthetic(p.Annotations, "get"), types.GetterJVM(sym), "()"+d)
 			g.signAccessor(c.LastMethod(), ft, p.Type, "()"+d, p.Annotations, nil)
+			c.Throws(sym.GetterThrows...)
 			g.defaultAccessorAnnotations(c.LastMethod(), p.Annotations, "get", sym.Type)
 			g.code.Line(p.P.Line)
 			g.code.FieldInsn(cf.GETSTATIC, c.Name, p.Name, d)
@@ -915,6 +916,7 @@ func (g *gen) facade() *cf.Class {
 		} else if p.Mutable && !sym.SetterPrivate {
 			g.code = c.NewMethod(cf.AccPublic|cf.AccStatic|cf.AccFinal|accessorSynthetic(p.Annotations, "set"), types.SetterJVM(sym), "("+d+")V")
 			g.signAccessor(c.LastMethod(), ft, p.Type, "("+d+")V", p.Annotations, nil)
+			c.Throws(sym.SetterThrows...)
 			g.defaultAccessorAnnotations(c.LastMethod(), p.Annotations, "set", sym.Type)
 			g.code.Line(p.P.Line)
 			slot := g.code.AllocLocal(d)
@@ -1491,11 +1493,13 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 			gd := "()" + desc(types.GetterType(p))
 			c.AddAbstractMethod(acc&(cf.AccPublic|cf.AccProtected)|cf.AccAbstract, types.GetterJVM(p), gd)
 			g.signAccessor(c.LastMethod(), types.GetterType(p), propRef(p), gd, as, cls)
+			c.Throws(p.GetterThrows...)
 			g.defaultAccessorAnnotations(c.LastMethod(), as, "get", p.Type)
 			bodies = append(bodies, p.Getter.Decl.(*syntax.FunDecl))
 			if p.Mutable && p.Setter != nil {
 				c.AddAbstractMethod(acc&(cf.AccPublic|cf.AccProtected)|cf.AccAbstract, types.SetterJVM(p), "("+d+")V")
 				g.signAccessor(c.LastMethod(), ft, propRef(p), "("+d+")V", as, cls)
+				c.Throws(p.SetterThrows...)
 				g.defaultAccessorAnnotations(c.LastMethod(), as, "set", p.Type)
 				bodies = append(bodies, p.Setter.Decl.(*syntax.FunDecl))
 			}
@@ -1510,10 +1514,12 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 			}
 			c.AddAbstractMethod(acc&(cf.AccPublic|cf.AccProtected)|cf.AccAbstract, types.GetterJVM(p), "("+ctx+")"+desc(types.GetterType(p)))
 			g.signAccessor(c.LastMethod(), types.GetterType(p), propRef(p), "("+ctx+")"+desc(types.GetterType(p)), as, cls, p.Contexts...)
+			c.Throws(p.GetterThrows...)
 			g.defaultAccessorAnnotations(c.LastMethod(), as, "get", p.Type)
 			if p.Mutable {
 				c.AddAbstractMethod(acc&(cf.AccPublic|cf.AccProtected)|cf.AccAbstract, types.SetterJVM(p), "("+ctx+d+")V")
 				g.signAccessor(c.LastMethod(), ft, propRef(p), "("+ctx+d+")V", as, cls, p.Contexts...)
+				c.Throws(p.SetterThrows...)
 				g.defaultAccessorAnnotations(c.LastMethod(), as, "set", p.Type)
 			}
 		case p.Private:
@@ -1528,6 +1534,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 			} else {
 				g.code = c.NewMethod(acc|accessorSynthetic(as, "get"), types.GetterJVM(p), "()"+desc(types.GetterType(p)))
 				g.signAccessor(c.LastMethod(), types.GetterType(p), propRef(p), "()"+desc(types.GetterType(p)), as, cls)
+				c.Throws(p.GetterThrows...)
 				g.defaultAccessorAnnotations(c.LastMethod(), as, "get", p.Type)
 				g.code.Line(declPos(p.Decl).Line)
 				if acc&cf.AccStatic == 0 {
@@ -1558,6 +1565,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 				}
 				g.code = c.NewMethod(setAcc|accessorSynthetic(as, "set"), types.SetterJVM(p), "("+d+")V")
 				g.signAccessor(c.LastMethod(), ft, propRef(p), "("+d+")V", as, cls)
+				c.Throws(p.SetterThrows...)
 				g.defaultAccessorAnnotations(c.LastMethod(), as, "set", p.Type)
 				g.code.Line(declPos(p.Decl).Line)
 				if setAcc&cf.AccStatic == 0 {
@@ -1583,11 +1591,13 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 		for _, b := range p.Bridges {
 			if !g.cache().collectionBridge(cls, b) && !cls.HasDefaultImpls() {
 				g.bridge(b, types.GetterJVM(p), nil, types.GetterType(p), false, nil, nil)
+				c.Throws(propBridgeThrows(p, b, p.GetterThrows)...)
 			}
 		}
 		for _, b := range p.SetterBridges {
 			if !cls.HasDefaultImpls() {
 				g.bridge(b, types.SetterJVM(p), []*types.VarSym{{Name: "value", Type: types.FieldType(p), Kind: types.Param}}, types.UnitType, false, nil, nil)
+				c.Throws(propBridgeThrows(p, b, p.SetterThrows)...)
 			}
 		}
 	}
@@ -1611,6 +1621,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 					if pd.Visibility != syntax.Private {
 						c.AddAbstractMethod(cf.AccPublic|cf.AccAbstract|accessorSynthetic(pd.Annotations, kind), f.JVM(), funDesc(f))
 						g.signFun(c.LastMethod(), f, a, funDesc(f), types.InvalidType)
+						c.Throws(f.Throws...)
 						g.accessorAnnotations(c.LastMethod(), pd, kind)
 					}
 					bodies = append(bodies, a)
@@ -1623,6 +1634,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 					c.AddAbstractMethod(acc|cf.AccAbstract|accessorSynthetic(pd.Annotations, kind), f.JVM(), funDesc(f))
 					ref = c.LastMethod()
 					g.signFun(ref, f, a, funDesc(f), types.InvalidType)
+					c.Throws(f.Throws...)
 				case f.Static:
 					ref = g.function(a, cf.AccPublic|cf.AccStatic|cf.AccFinal|accessorSynthetic(pd.Annotations, kind))
 				case f.Final:
@@ -3162,6 +3174,16 @@ func bridgeThrows(over, impl *types.FunSym) []string {
 		return impl.Throws
 	}
 	return nil
+}
+
+// propBridgeThrows returns the checked exceptions that bridge b to an
+// accessor of property p declares, as bridgeThrows: those of the
+// overridden accessor, if it has @Throws, or else own, the accessor's.
+func propBridgeThrows(p *types.VarSym, b string, own []string) []string {
+	if t, ok := p.BridgeThrows[b]; ok {
+		return t
+	}
+	return own
 }
 
 // boxedIn reports whether overridden function over takes parameter i of
