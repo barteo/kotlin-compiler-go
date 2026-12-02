@@ -191,7 +191,7 @@ func init() {
 			if exc != nil {
 				return void, exc
 			}
-			if home.R == nil {
+			if home.R == nil || classpath.IsRuntimeHome(GoString(home.R)) {
 				// The running JDK's image: kc run has none.
 				return other(t, a)
 			}

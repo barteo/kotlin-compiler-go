@@ -31,7 +31,7 @@ jvm/detekt/build.sh test
 ## detekt under kc run
 
 ```bash
-jvm/detekt/kcrun.sh test        # the fixture, compared with kc/test/want.txt
+jvm/detekt/kcrun.sh test        # the fixture, with and without a JDK, compared with kc/test/want.txt
 jvm/detekt/kcrun.sh bench [N]   # kc run against java, N runs each
 jvm/detekt/kcrun.sh -- ARGS     # detekt-cli with ARGS
 ```
@@ -41,7 +41,13 @@ jvm/detekt/kcrun.sh -- ARGS     # detekt-cli with ARGS
 - The fork and kc-aa run unchanged. kc-aa's calls into libkc
   (`KcBridge.call`) are answered inside kc run's process, by a native that
   `cmd/kc` registers.
-- The JDK's files are only data for the analysis (`--jdk-home`).
+- With `--jdk-home`, the JDK's files are only data for the analysis.
+- **With no JDK at all**, detekt passes the compiler the running VM's
+  `java.home` as its JDK, as it does on a JVM. Under kc run that is
+  `/kc-runtime` (`classpath.RuntimeHome`), which names kc's runtime
+  library. kc's analysis then takes the JDK's classes from that library,
+  as `kc -runtime` compiles against it. The findings are the JVM's, on the
+  fixture and on detekt-rules-style.
 - CI runs `kcrun.sh test` after `build.sh test`, in the same job.
 
 `kcrun.sh bench 3`, on 4 CPUs in December 2026: the median wall time and
@@ -62,12 +68,6 @@ peak RSS of each, with JDK 21. Every row's findings are the same.
   ([vm.md](vm.md#performance)).
 - The `java` rows use no class-data sharing archive, unlike the fork's
   `kc/run.sh`.
-
-**Without a JDK.** detekt with no `--jdk-home` passes the running JVM's
-`java.home` to the compiler as its JDK. kc run leaves `java.home` unset,
-since it has no JDK, so that run stops in detekt with a
-`NullPointerException`. With `java.home` set to a directory that holds no
-JDK, kc's analysis rejects it as a JDK home.
 
 ## Depending on kc-aa from Gradle
 

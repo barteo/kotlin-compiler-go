@@ -65,7 +65,7 @@ func acquire(cfg Config) (*shared, error) {
 	// Opening reads the jars' indexes: not under the lock. Two sessions
 	// opening the same library at once share the first one listed.
 	cp, lib, err := driver.OpenLibrary(driver.Options{
-		JDKHome: cfg.JDKHome, NoJDK: cfg.NoJDK, ClassPath: cfg.ClassPath, FriendPaths: cfg.FriendPaths, KeepHidden: true, JavaTypes: true,
+		JDKHome: cfg.JDKHome, NoJDK: cfg.NoJDK, Runtime: cfg.Runtime, ClassPath: cfg.ClassPath, FriendPaths: cfg.FriendPaths, KeepHidden: true, JavaTypes: true,
 		ModuleName: cfg.ModuleName, Jobs: max(cfg.Jobs, 1), OptIns: cfg.OptIns,
 	})
 	if err != nil {
@@ -164,11 +164,13 @@ func trimLocked(keep int) error {
 // without the directory's own time changing, or a file can't be read.
 func libraryKey(cfg Config) string {
 	jdk := cfg.JDKHome
-	if jdk == "" && !cfg.NoJDK {
+	if cfg.Runtime {
+		jdk = "" // kc's runtime library, which is in the binary
+	} else if jdk == "" && !cfg.NoJDK {
 		jdk, _ = classpath.FindJDK()
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "module=%q nojdk=%t friends=%q optins=%q\n", cfg.ModuleName, cfg.NoJDK, cfg.FriendPaths, cfg.OptIns)
+	fmt.Fprintf(&b, "module=%q nojdk=%t runtime=%t friends=%q optins=%q\n", cfg.ModuleName, cfg.NoJDK, cfg.Runtime, cfg.FriendPaths, cfg.OptIns)
 	stamp := func(path string) bool {
 		fi, err := os.Stat(path)
 		if err != nil || fi.IsDir() {

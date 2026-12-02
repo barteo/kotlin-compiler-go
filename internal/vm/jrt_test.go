@@ -124,3 +124,43 @@ func TestJrtFileSystem(t *testing.T) {
 		t.Errorf("stderr %q doesn't contain %q", stderr.String(), want)
 	}
 }
+
+// TestRuntimeHome checks java.home under kc run, which has no JDK: it's
+// classpath.RuntimeHome, and a jrt:/ file system for it is the running
+// VM's, which kc run doesn't have.
+func TestRuntimeHome(t *testing.T) {
+	const str = "Ljava/lang/String;"
+	c := cf.NewClass(cf.AccPublic|cf.AccSuper, "Main", "java/lang/Object")
+	code := c.NewMethod(cf.AccPublic|cf.AccStatic, "main", "([Ljava/lang/String;)V")
+	code.AllocLocal("[Ljava/lang/String;")
+	code.FieldInsn(cf.GETSTATIC, "java/lang/System", "out", "Ljava/io/PrintStream;")
+	code.Sconst("java.home")
+	code.Invoke(cf.INVOKESTATIC, "java/lang/System", "getProperty", "("+str+")"+str)
+	code.Invoke(cf.INVOKEVIRTUAL, "java/io/PrintStream", "println", "("+str+")V")
+	code.Sconst("jrt:/")
+	code.Invoke(cf.INVOKESTATIC, "java/net/URI", "create", "("+str+")Ljava/net/URI;")
+	code.Sconst("java.home")
+	code.Sconst("java.home")
+	code.Invoke(cf.INVOKESTATIC, "java/lang/System", "getProperty", "("+str+")"+str)
+	code.Invoke(cf.INVOKESTATIC, "java/util/Collections", "singletonMap", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/Map;")
+	code.Invoke(cf.INVOKESTATIC, "java/nio/file/FileSystems", "newFileSystem", "(Ljava/net/URI;Ljava/util/Map;)Ljava/nio/file/FileSystem;")
+	code.Op(cf.POP)
+	code.Op(cf.RETURN)
+	if err := code.Err(); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr strings.Builder
+	m, err := New(Config{Classes: map[string][]byte{"Main": c.Bytes()}, Stdout: &stdout, Stderr: &stderr})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code := m.RunMain("Main", nil); code != 1 {
+		t.Errorf("exit code %d, want 1", code)
+	}
+	if want := classpath.RuntimeHome + "\n"; stdout.String() != want {
+		t.Errorf("stdout %q, want %q", stdout.String(), want)
+	}
+	if want := "java.nio.file.ProviderNotFoundException"; !strings.Contains(stderr.String(), want) {
+		t.Errorf("stderr %q doesn't contain %q", stderr.String(), want)
+	}
+}

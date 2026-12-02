@@ -102,6 +102,7 @@ import (
 	"time"
 
 	"github.com/barteo/kotlin-compiler-go/analysis/ka"
+	"github.com/barteo/kotlin-compiler-go/internal/classpath"
 	"github.com/barteo/kotlin-compiler-go/internal/kcabi"
 	"github.com/barteo/kotlin-compiler-go/internal/kcabi/wire"
 )
@@ -238,6 +239,11 @@ func open(req []byte) ([]byte, error) {
 	var cfg ka.Config
 	cfg.JDKHome = r.String()
 	cfg.NoJDK = r.Bool()
+	if classpath.IsRuntimeHome(cfg.JDKHome) {
+		// kc run's java.home: the program runs on kc's runtime library,
+		// so the analysis takes the JDK's classes from it.
+		cfg.JDKHome, cfg.Runtime = "", true
+	}
 	cfg.ModuleName = r.String()
 	cfg.Jobs = int(r.Uint())
 	for n := r.Uint(); n > 0 && r.Err() == nil; n-- {

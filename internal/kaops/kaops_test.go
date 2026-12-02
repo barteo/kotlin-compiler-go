@@ -464,3 +464,72 @@ func TestIdleMemory(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestOpenRuntimeHome checks that kc run's java.home, which a program
+// under kc run hands over as its JDK, analyzes against kc's runtime
+// library: java.lang's classes resolve, as they don't with no JDK.
+func TestOpenRuntimeHome(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.kt")
+	src := "package p\nfun f(c: Class<*>): String { System.exit(0); return c.name + RuntimeException().message }\n"
+	if err := os.WriteFile(path, []byte(src), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	diags := func(home string, noJDK bool) uint64 {
+		var w wire.Writer
+		w.String(home)
+		w.Bool(noJDK)
+		w.String("m")
+		w.Uint(1)
+		w.Uint(0)     // no class path
+		w.Uint(0)     // no friend paths
+		w.Bool(false) // no facts
+		w.Uint(0)     // no opt-ins
+		resp, err := kcabi.Call(OpKaOpen, w.Message())
+		if err != nil {
+			t.Fatal(err)
+		}
+		session := wire.NewReader(resp).Int()
+		w = wire.Writer{}
+		w.Int(session)
+		w.Uint(1)
+		w.String(path)
+		w.Uint(0)
+		resp, err = kcabi.Call(OpKaUpdate, w.Message())
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := wire.NewReader(resp)
+		model := r.Int()
+		r.Uint() // check
+		r.Bool()
+		r.Uint()                                          // files
+		_, _ = r.String(), r.String()                     // path, package
+		r.Uint()                                          // file annotations
+		readDecls(r)                                      // declarations
+		for n := r.Uint(); n > 0 && r.Err() == nil; n-- { // lookups
+			_, _, _ = r.String(), r.Uint(), r.String()
+		}
+		r.Uint() // nodes
+		r.Uint() // kinds
+		n := r.Uint()
+		if err := r.Err(); err != nil {
+			t.Fatal(err)
+		}
+		for _, h := range []int64{model, session} {
+			w = wire.Writer{}
+			w.Int(h)
+			if _, err := kcabi.Call(OpKaClose, w.Message()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return n
+	}
+	for _, home := range []string{classpath.RuntimeHome, classpath.RuntimeHome + "/", `\kc-runtime`} {
+		if n := diags(home, false); n != 0 {
+			t.Errorf("JDK home %q: %d diagnostics, want none", home, n)
+		}
+	}
+	if n := diags("", true); n == 0 {
+		t.Error("no JDK: no diagnostics, want java.lang's classes unresolved")
+	}
+}

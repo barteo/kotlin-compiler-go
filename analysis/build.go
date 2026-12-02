@@ -46,7 +46,7 @@ func analyze(ctx context.Context, cfg Config, snaps []*psi.Snapshot) (*Result, e
 	}
 
 	cp, lib, err := driver.OpenLibrary(driver.Options{
-		JDKHome: cfg.JDKHome, NoJDK: cfg.NoJDK, ClassPath: cfg.ClassPath,
+		JDKHome: cfg.JDKHome, NoJDK: cfg.NoJDK, Runtime: cfg.Runtime, ClassPath: cfg.ClassPath,
 		ModuleName: cfg.ModuleName, Jobs: jobs, OptIns: cfg.OptIns,
 	})
 	if err != nil {

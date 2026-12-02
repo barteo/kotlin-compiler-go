@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+
+	"github.com/barteo/kotlin-compiler-go/internal/classpath"
 )
 
 // hostProps returns the system properties that describe the host: the
@@ -17,6 +19,7 @@ func hostProps() map[string]string {
 		"os.version":           "unknown",
 		"sun.arch.data.model":  "64",
 		"java.io.tmpdir":       os.TempDir(),
+		"java.home":            classpath.RuntimeHome, // no JDK: see classpath.RuntimeHome
 		"java.vm.vendor":       "kc",
 		"java.vm.version":      "21",
 		"java.runtime.name":    "kc",

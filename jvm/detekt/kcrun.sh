@@ -3,12 +3,14 @@
 # own JVM interpreter, with no java running. kc-aa's calls into libkc are
 # answered inside kc run's process.
 #
-#	jvm/detekt/kcrun.sh test        the fork's fixture, compared with kc/test/want.txt
+#	jvm/detekt/kcrun.sh test        the fork's fixture, with and without a JDK, compared with kc/test/want.txt
 #	jvm/detekt/kcrun.sh bench [N]   kc run against java (JIT and -Xint), N runs each (default 3)
 #	jvm/detekt/kcrun.sh -- ARGS     detekt-cli with ARGS
 #
 # The JDK's files are only data for the analysis (--jdk-home): JAVA_HOME,
-# or the JDK of java on PATH. bench needs java itself, for its JVM rows.
+# or the JDK of java on PATH. Without --jdk-home, detekt passes kc run's
+# java.home, and kc's analysis uses kc's runtime library as the JDK. bench
+# needs java itself, for its JVM rows.
 # It runs over the fixture and over the fork's detekt-rules-style
 # sources, with and without --parallel, and prints each one's median wall
 # time and peak resident memory.
@@ -36,18 +38,23 @@ kcrun() {
 	"$out/kc" run -cp "$cp" -main dev.detekt.cli.Main "$out/detekt.jar" "$@"
 }
 
-case ${1:-test} in
---)
+# fixture runs detekt over the fork's fixture, with the further arguments,
+# and compares its findings with kc/test/want.txt. With no --jdk-home, it
+# runs with no JAVA_HOME and no java on PATH.
+fixture() {
+	local name=$1 dir=$out/kcrun/test/$1
 	shift
-	kcrun "$@"
-	;;
-test)
-	dir=$out/kcrun/test
 	mkdir -p "$dir"
 	rm -f "$dir/findings.xml"
-	kcrun -i "$src/kc/test/src" --analysis-mode full --all-rules -cp "$stdlib" \
-		--jdk-home "$java_home" -r checkstyle:"$dir/findings.xml" > "$dir/run.txt" 2>&1 || true
-	[ -s "$dir/findings.xml" ] || { cat "$dir/run.txt" >&2; echo "kcrun.sh: detekt wrote no report" >&2; exit 1; }
+	if [ $# -eq 0 ]; then
+		env -u JAVA_HOME PATH=/nonexistent "$out/kc" run -cp "$cp" -main dev.detekt.cli.Main "$out/detekt.jar" \
+			-i "$src/kc/test/src" --analysis-mode full --all-rules -cp "$stdlib" \
+			-r checkstyle:"$dir/findings.xml" > "$dir/run.txt" 2>&1 || true
+	else
+		kcrun -i "$src/kc/test/src" --analysis-mode full --all-rules -cp "$stdlib" "$@" \
+			-r checkstyle:"$dir/findings.xml" > "$dir/run.txt" 2>&1 || true
+	fi
+	[ -s "$dir/findings.xml" ] || { cat "$dir/run.txt" >&2; echo "kcrun.sh: detekt wrote no report ($name)" >&2; exit 1; }
 	# detekt reports paths relative to the working directory; want.txt
 	# names them relative to the fixture.
 	python3 -I - "$dir/findings.xml" "$src/kc/test/src" > "$dir/findings.txt" <<-'EOF'
@@ -62,11 +69,24 @@ test)
 	EOF
 	sort "$src/kc/test/want.txt" > "$dir/want.txt"
 	if diff -u "$dir/want.txt" "$dir/findings.txt"; then
-		echo "kcrun: fixture ok ($(wc -l < "$dir/findings.txt") findings)"
+		echo "kcrun: fixture $name ok ($(wc -l < "$dir/findings.txt") findings)"
 	else
-		echo "kcrun.sh: detekt's findings under kc run differ" >&2
+		echo "kcrun.sh: detekt's findings under kc run differ ($name)" >&2
 		exit 1
 	fi
+}
+
+case ${1:-test} in
+--)
+	shift
+	kcrun "$@"
+	;;
+test)
+	# Twice: with the JDK's files as data, and with no JDK at all, when
+	# detekt hands the compiler kc run's java.home and kc's analysis takes
+	# the JDK's classes from kc's runtime library.
+	fixture with-jdk --jdk-home "$java_home"
+	fixture no-jdk
 	;;
 bench)
 	runs=${2:-3}

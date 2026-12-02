@@ -45,6 +45,10 @@ type Config struct {
 	FriendPaths []string
 	// NoJDK analyzes without JDK classes.
 	NoJDK bool
+	// Runtime analyzes against kc's own runtime library, the JDK classes
+	// kc run's programs run on, in place of a JDK: JDKHome and NoJDK are
+	// ignored.
+	Runtime bool
 	// Jobs is how many goroutines lower and check the sources; less than
 	// 1 means 1.
 	Jobs int
@@ -69,7 +73,7 @@ type Config struct {
 // driverOptions returns the driver's options for the class path of cfg.
 func driverOptions(cfg Config) driver.Options {
 	return driver.Options{
-		JDKHome: cfg.JDKHome, NoJDK: cfg.NoJDK, ClassPath: cfg.ClassPath, FriendPaths: cfg.FriendPaths,
+		JDKHome: cfg.JDKHome, NoJDK: cfg.NoJDK, Runtime: cfg.Runtime, ClassPath: cfg.ClassPath, FriendPaths: cfg.FriendPaths,
 		ModuleName: cfg.ModuleName, Jobs: max(cfg.Jobs, 1),
 		Serialization: cfg.Serialization, Parcelize: cfg.Parcelize, Compose: cfg.Compose, OptIns: cfg.OptIns,
 	}

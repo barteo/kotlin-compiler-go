@@ -811,6 +811,21 @@ func (p *Path) Loaded() (int, time.Duration) {
 	return int(p.loaded.Load()), time.Duration(p.loadNanos.Load())
 }
 
+// RuntimeHome is java.home under kc run, which has no JDK: it names kc's
+// runtime library, the JDK classes kc run's programs run on. A program
+// that hands its own java.home to kc's analysis as the JDK, as detekt
+// does without --jdk-home, gets an analysis against that same library
+// (analysis.Config.Runtime). No such directory exists.
+const RuntimeHome = "/kc-runtime"
+
+// IsRuntimeHome reports whether a JDK home is RuntimeHome, however
+// java.io.File wrote it: with the platform's separators, and with a
+// trailing one.
+func IsRuntimeHome(home string) bool {
+	h := strings.TrimRight(strings.ReplaceAll(home, "\\", "/"), "/")
+	return h == RuntimeHome
+}
+
 // FindJDK returns the home directory of a JDK with a module image: JAVA_HOME
 // if set, otherwise the JDK of the java command on PATH.
 func FindJDK() (string, error) {
