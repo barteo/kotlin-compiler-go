@@ -1,0 +1,30 @@
+ababab
+4
+q
+hello
+hello
+hello
+hello
+1 2 c true 1.5 7
+42
+null
+described thing
+got null
+15
+Counter(16)
+16.0
+99
+Counter(3)
+100
+ss
+null
+described Meters(m=5)
+zz
+zzz
+101
+w
+result as Any: WrongMethodTypeException
+argument as Any: WrongMethodTypeException
+boxed argument: WrongMethodTypeException
+missing argument: WrongMethodTypeException
+void as Int: WrongMethodTypeException

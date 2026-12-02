@@ -521,6 +521,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 		// A varargs method's last parameter is parsed as its element type.
 		desc, sig := m.Desc, m.Sig
 		varargs := m.Access&classfile.AccVarargs != 0
+		f.Polymorphic = varargs && polymorphicSignature(cls.Name, m.Name, m.Access, m.Desc)
 		vok := true
 		if varargs {
 			desc, vok = varargElem(desc)
@@ -4852,3 +4853,22 @@ func hiddenMethod(cls *types.ClassSym, name string, static bool) bool {
 // inapplicableErr are the names of the errors of a call none of whose
 // candidates applies.
 var inapplicableErr = map[string]bool{"NONE_APPLICABLE": true, "INAPPLICABLE_CANDIDATE": true, "ARGUMENT_TYPE_MISMATCH": true}
+
+// polymorphicSignature reports whether method name of class owner, with
+// access flags access and descriptor desc, is signature polymorphic, as
+// JVMS 2.9.3 defines it: a native varargs method of MethodHandle or
+// VarHandle whose one parameter is an Object[]. Of MethodHandle's, only
+// invoke and invokeExact are public, which krt, kc's runtime library,
+// declares native among its other methods.
+func polymorphicSignature(owner, name string, access uint16, desc string) bool {
+	switch owner {
+	case "java/lang/invoke/MethodHandle":
+		if name != "invoke" && name != "invokeExact" {
+			return false
+		}
+	case "java/lang/invoke/VarHandle":
+	default:
+		return false
+	}
+	return access&classfile.AccNative != 0 && strings.HasPrefix(desc, "([Ljava/lang/Object;)")
+}

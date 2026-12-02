@@ -189,6 +189,10 @@ func (g *gen) while(s *syntax.While) {
 
 // exprStmt generates an expression and discards its value.
 func (g *gen) exprStmt(x syntax.Expr) {
+	if c := polymorphic(x); c != nil {
+		g.polymorphicExpr(c, types.UnitType) // returns nothing: see polymorphicCall
+		return
+	}
 	switch x := x.(type) {
 	case *syntax.If:
 		g.ifStmt(x)

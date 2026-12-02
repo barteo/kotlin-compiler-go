@@ -1631,6 +1631,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	}
 	f := best.f
 	x.Sym, x.ArgMap = f, best.amap
+	c.polymorphicArgs(x, f)
 	c.setDispatch(x, &best.callee)
 	c.receiverShadowed(x, &best.callee)
 	c.dslCall(x, &best.callee)
@@ -3064,6 +3065,7 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 	}
 	f := best.f
 	x.Sym, x.ArgMap = f, best.amap
+	c.polymorphicArgs(x, f)
 	c.setDispatch(x, best)
 	c.receiverShadowed(x, best)
 	c.dslCall(x, best)
@@ -4619,4 +4621,19 @@ func (c *Checker) errorArgAmbiguous(x *syntax.Call, cands []callee) bool {
 // hasErrorArg reports whether call x has an argument of an error type.
 func hasErrorArg(x *syntax.Call) bool {
 	return slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { return a != nil && unchecked(a).Type().K == types.Invalid })
+}
+
+// polymorphicArgs reports the spread arguments of a call of a
+// signature-polymorphic method, as MethodHandle.invokeExact, which passes
+// each argument as its own type and so can't take an array of them
+// (SPREAD_ON_SIGNATURE_POLYMORPHIC_CALL_ERROR).
+func (c *Checker) polymorphicArgs(x *syntax.Call, f *types.FunSym) {
+	if !f.Polymorphic {
+		return
+	}
+	for _, a := range x.Args {
+		if _, ok := a.(*syntax.Spread); ok {
+			c.errorf(a.Pos(), "SPREAD_ON_SIGNATURE_POLYMORPHIC_CALL_ERROR", "spread operator is prohibited for arguments to signature-polymorphic calls")
+		}
+	}
 }

@@ -36,6 +36,9 @@ type loopLabels struct {
 }
 
 type gen struct {
+	// polyRet is, while a signature-polymorphic call is generated in a
+	// context that gives its result type, that type (see polymorphicExpr).
+	polyRet *types.Type
 	file    *syntax.File
 	cls     *cf.Class
 	code    *cf.Code

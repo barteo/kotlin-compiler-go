@@ -226,6 +226,10 @@ func (g *gen) exprAs(x syntax.Expr, t types.Type) {
 			return
 		}
 	}
+	if c := polymorphic(x); c != nil && t.K == types.Unit && !t.N {
+		g.polymorphicExpr(c, t) // returns nothing: see polymorphicCall
+		return
+	}
 	if c, ok := x.(*syntax.Call); ok && boxedResult(c, t) {
 		// The boxed value of a generic call, used as a boxed value, isn't
 		// unboxed: it may be null after an unchecked cast, as kotlinc.
@@ -653,7 +657,15 @@ func (g *gen) as(x *syntax.As) {
 	case x.Target.IsParam() && types.Unboxed(to):
 		to = types.Boxed(to) // a value class's, boxed too
 	}
-	g.expr(x.X)
+	if c := polymorphic(x.X); c != nil {
+		ret := to
+		if d, _ := types.Desc(to); d == "Lkotlin/Unit;" && !to.N {
+			ret = types.UnitType // as Unit: the call returns void
+		}
+		from = g.polymorphicExpr(c, ret) // the call returns ret: see polymorphicCall
+	} else {
+		g.expr(x.X)
+	}
 	if from.K == types.Unit {
 		g.coerce(from, types.AnyType) // kotlin.Unit
 		from = types.AnyType
@@ -2299,6 +2311,9 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 		g.invokeStatic(owner.Name, f, g.callArgs(x, f), owner.Interface)
 		g.coerce(types.JVMRet(f), x.T)
 
+	case x.Sym.Polymorphic && isMember(x.Fun):
+		g.polymorphicCall(x)
+
 	case x.Sym.Owner != nil && x.Sym.Owner.External:
 		f := x.Sym
 		m, ok := x.Fun.(*syntax.Member)
@@ -2891,4 +2906,71 @@ func (g *gen) tailCall(x *syntax.Call, t *tailrec) {
 func isThis(x syntax.Expr) bool {
 	t, ok := x.(*syntax.This)
 	return ok && t.Obj == nil
+}
+
+func isMember(x syntax.Expr) bool {
+	_, ok := x.(*syntax.Member)
+	return ok
+}
+
+// polymorphic returns x if it is a call of a signature-polymorphic method
+// that returns an Object, as MethodHandle.invokeExact, whose result type
+// on the JVM the call's context gives (see polymorphicCall); else nil.
+func polymorphic(x syntax.Expr) *syntax.Call {
+	c, ok := x.(*syntax.Call)
+	if !ok || c.Sym == nil || !c.Sym.Polymorphic || !isMember(c.Fun) || !strings.HasSuffix(c.Sym.Desc, ")Ljava/lang/Object;") {
+		return nil
+	}
+	return c
+}
+
+// polymorphicExpr generates call x of a signature-polymorphic method
+// returning ret on the JVM: the type of a cast of the call, or Unit, void,
+// for a call whose value is unused. It returns the type of the value left
+// on the stack, nullable after a safe call.
+func (g *gen) polymorphicExpr(x *syntax.Call, ret types.Type) types.Type {
+	g.polyRet = &ret
+	g.expr(x)
+	if x.Fun.(*syntax.Member).Safe && ret.K != types.Unit {
+		return ret.Nullable()
+	}
+	return ret
+}
+
+// polymorphicCall generates call x of a signature-polymorphic method, as
+// MethodHandle.invokeExact or VarHandle.get. As with kotlinc (and javac),
+// the call passes its arguments as their own types, a value class's
+// boxed, and its descriptor is theirs and the result's: the type of a cast
+// of the call, as in mh.invokeExact(s, 1) as String, which is
+// (Ljava/lang/String;I)Ljava/lang/String;, void for a call whose value is
+// unused, and else the method's own, Object.
+func (g *gen) polymorphicCall(x *syntax.Call) {
+	f, m := x.Sym, x.Fun.(*syntax.Member)
+	ret, want := types.JVMRet(f), x.T
+	if r := g.polyRet; r != nil {
+		g.polyRet = nil
+		ret, want = *r, *r
+		if m.Safe && ret.K != types.Unit {
+			want = want.Nullable()
+		}
+	}
+	g.safeCall(m, ret, want, func() {
+		g.boxReceiver(m.T)
+		rt := g.boundReceiver(m.T, f)
+		site := &types.FunSym{Name: f.Name, JVMName: f.JVMName, Owner: f.Owner, Ret: ret}
+		h := g.holdArgs(x.Args)
+		for _, a := range x.Args {
+			t := a.Type()
+			if types.Unboxed(t) {
+				t = types.Boxed(t)
+			}
+			h.before(g, a)
+			g.argAs(a, t)
+			site.Params = append(site.Params, &types.VarSym{Type: t})
+		}
+		h.release(g)
+		g.line(x.Pos())
+		site.Desc = methodDesc(site.Params, ret)
+		g.invokeJava(site, rt)
+	})
 }

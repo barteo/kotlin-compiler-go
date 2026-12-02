@@ -606,6 +606,11 @@ type FunSym struct {
 	// WarnNull).
 	WarnRet     WarnNull
 	Unsupported bool // kc can't call it: see Why
+	// Polymorphic is set on a signature-polymorphic method of the class
+	// path (JVMS 2.9.3), as MethodHandle.invokeExact: each call passes
+	// its arguments as their own types, not in an Object[], and its
+	// descriptor is the call's (see codegen's polymorphicCall).
+	Polymorphic bool
 	Hidden      bool // @Deprecated(level = HIDDEN): compiled, but not a candidate for calls
 	// KotlinNames is set on a Java method that overrides functions of
 	// Kotlin: calls name its parameters as theirs (see

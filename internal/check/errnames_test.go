@@ -197,6 +197,14 @@ fun f() {
     bar(2, s = *args)
 }
 `, []string{"5:SPREAD_OF_NULLABLE", "5:ARGUMENT_TYPE_MISMATCH", "6:SPREAD_OF_NULLABLE", "6:ARGUMENT_TYPE_MISMATCH"}},
+		{"spread to a signature-polymorphic call", `
+import java.lang.invoke.MethodHandle
+fun f(mh: MethodHandle, a: Array<Any?>) {
+    mh.invokeExact(1, *a)
+    mh.invoke(*a)
+    mh.invokeWithArguments(*a)
+}
+`, []string{"4:SPREAD_ON_SIGNATURE_POLYMORPHIC_CALL_ERROR", "5:SPREAD_ON_SIGNATURE_POLYMORPHIC_CALL_ERROR"}},
 		{"supertype initialized in interface", `
 interface A
 open class C
