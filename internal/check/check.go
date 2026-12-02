@@ -385,6 +385,9 @@ type Checker struct {
 	// accessorBodies is set, while a property's annotations are checked,
 	// for its getter and setter if declared with bodies (see repeatRank).
 	accessorBodies [2]bool
+	// delegateRefs are the callable references that are properties'
+	// delegates (see syntheticPropRef).
+	delegateRefs map[*syntax.Lambda]bool
 	// maybeNull are the x!! and x ?: y whose x some check of them found
 	// may be null: checked again, x may be smart cast by the first check.
 	maybeNull map[syntax.Expr]bool
@@ -4964,6 +4967,9 @@ func (c *Checker) checkPropInit(d *syntax.PropDecl, cls *types.ClassSym) {
 	var t types.Type
 	provided := noWant
 	inferred := false
+	if d.DelegateOf != nil {
+		c.markDelegateRef(d.Init)
+	}
 	if want := c.delegateWant(d); want.K == types.Invalid && (delegateTyped(d.DelegateOf) || untypedDelegate(d.DelegateOf)) {
 		inferred = true
 		p := d.DelegateOf

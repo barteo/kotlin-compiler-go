@@ -919,6 +919,7 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 		c.publishedApi(&d.Modifiers)
 		fun(d, funSite(owner))
 		c.anyOverrideAnnotations(d, owner)
+		c.equalityBounds(d, owner)
 		c.typeParamAnnotations(d.TypeParams, owner)
 	case *syntax.PropDecl:
 		c.noReceiver(d.Annotations)
