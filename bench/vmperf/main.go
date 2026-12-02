@@ -36,7 +36,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/barteo/kotlin-compiler-go/internal/classpath"
@@ -390,12 +389,7 @@ func measure(cmd *exec.Cmd) ([]byte, sample, error) {
 	if err != nil {
 		return stdout.Bytes(), s, fmt.Errorf("%v\n%s", err, stderr.String())
 	}
-	if ru, ok := cmd.ProcessState.SysUsage().(*syscall.Rusage); ok {
-		s.rss = int64(ru.Maxrss)
-		if runtime.GOOS != "darwin" {
-			s.rss *= 1024 // KiB on Linux
-		}
-	}
+	s.rss = peakRSS(cmd.ProcessState)
 	s.work = parseWork(stderr.Bytes())
 	return stdout.Bytes(), s, nil
 }

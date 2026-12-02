@@ -3,7 +3,6 @@ package vm
 import (
 	"io"
 	"os"
-	"syscall"
 )
 
 // java.nio.channels: FileChannel over an *os.File, FileLock, and the
@@ -539,9 +538,7 @@ func init() {
 			return void, t.streamClosed()
 		}
 		if s.ch == nil {
-			fl, _, _ := syscall.Syscall(syscall.SYS_FCNTL, s.f.Fd(), syscall.F_GETFL, 0)
-			write := fl&syscall.O_ACCMODE != syscall.O_RDONLY
-			s.ch = t.newFileChannel(&fchan{f: s.f, read: true, write: write, stream: s, closed: s.closed})
+			s.ch = t.newFileChannel(&fchan{f: s.f, read: true, write: s.writable, stream: s, closed: s.closed})
 		}
 		return Ref(s.ch), nil
 	}))

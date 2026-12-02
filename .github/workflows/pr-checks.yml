@@ -60,6 +60,19 @@ jobs:
       - name: go build
         run: go build ./...
 
+      # The release builds kc for macOS and Windows too (release.yml),
+      # where the syscall package differs; libkc needs cgo, so it's left
+      # out.
+      - name: go build for the other release platforms
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          for p in darwin/amd64 darwin/arm64 windows/amd64 windows/arm64 linux/arm64; do
+            echo "$p"
+            GOOS=${p%/*} GOARCH=${p#*/} go build ./...
+            GOOS=${p%/*} GOARCH=${p#*/} go vet ./internal/... ./cmd/kc
+          done
+
       - name: psi/kinds_gen.go is up to date
         run: go run ./cmd/psi-kinds -check
 

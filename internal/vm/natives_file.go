@@ -22,11 +22,12 @@ type jfile struct{ path string }
 // fileStream is the payload of a FileInputStream, FileOutputStream or
 // RandomAccessFile.
 type fileStream struct {
-	f      *os.File
-	std    int // stdIn, stdOut or stdErr, or noStd
-	fd     *Object
-	closed bool
-	ch     *Object // getChannel's FileChannel
+	f        *os.File
+	std      int // stdIn, stdOut or stdErr, or noStd
+	fd       *Object
+	closed   bool
+	ch       *Object // getChannel's FileChannel
+	writable bool    // a RandomAccessFile opened for writing
 }
 
 // fdesc is the payload of a FileDescriptor.
@@ -260,7 +261,7 @@ func init() {
 	}
 	access := func(mode uint32) Native {
 		return nat(func(t *Thread, a []Value) (Value, *Object) {
-			return Bool(syscall.Access(absPath(path(a)), mode) == nil), nil
+			return Bool(canAccess(absPath(path(a)), mode)), nil
 		})
 	}
 	setPerm := func(bits fs.FileMode) func(t *Thread, a []Value, on, ownerOnly bool) (Value, *Object) {
@@ -981,20 +982,6 @@ func canonicalPath(p string) string {
 	return a
 }
 
-func diskSpace(p string, kind int) int64 {
-	var st syscall.Statfs_t
-	if syscall.Statfs(p, &st) != nil {
-		return 0
-	}
-	switch kind {
-	case 0:
-		return int64(st.Blocks) * int64(st.Bsize)
-	case 1:
-		return int64(st.Bfree) * int64(st.Bsize)
-	}
-	return int64(st.Bavail) * int64(st.Bsize)
-}
-
 // tempFile is File.createTempFile.
 func (t *Thread) tempFile(prefix, suffix, dir *Object) (Value, *Object) {
 	if prefix == nil {
@@ -1047,7 +1034,7 @@ func regRandomAccessFile() {
 		if exc != nil {
 			return void, exc
 		}
-		a[0].R.native = &fileStream{f: f}
+		a[0].R.native = &fileStream{f: f, writable: flag != os.O_RDONLY}
 		return void, nil
 	}
 	file := func(t *Thread, a []Value) (*os.File, *Object) {

@@ -271,12 +271,7 @@ func statAttrs(p string, nofollow bool) (*fileAttrs, error) {
 	}
 	a := &fileAttrs{mod: fi.ModTime().UnixNano(), size: fi.Size(), mode: fi.Mode()}
 	a.acc, a.ctime = a.mod, a.mod
-	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
-		a.acc = st.Atim.Sec*1e9 + st.Atim.Nsec
-		a.ctime = st.Ctim.Sec*1e9 + st.Ctim.Nsec
-		a.dev, a.ino = uint64(st.Dev), uint64(st.Ino)
-		a.uid, a.gid = st.Uid, st.Gid
-	}
+	sysAttrs(fi, a)
 	return a, nil
 }
 
@@ -1868,7 +1863,7 @@ func init() {
 	}
 	access := func(mode uint32) Native {
 		return path1(func(t *Thread, p string, a []Value) (Value, *Object) {
-			return Bool(syscall.Access(osPath(p), mode) == nil), nil
+			return Bool(canAccess(osPath(p), mode)), nil
 		})
 	}
 	charsetArg := func(t *Thread, v Value) (string, *Object) {
