@@ -1269,7 +1269,7 @@ func (l *lowerer) when(n psi.NodeRef) syntax.Expr {
 			}
 			id := child(pd, psi.KindIDENTIFIER)
 			if id.Valid() {
-				w.SubjVar = ident(id)
+				w.SubjVar, w.SubjVarP, w.SubjUnnamed = ident(id), l.pos(id), id.Text() == "_"
 			} else if e := child(pd, psi.KindERROR_ELEMENT); unnamedSubject(pd) {
 				l.errorLater(l.pos(e), "expecting property name or receiver type")
 			}

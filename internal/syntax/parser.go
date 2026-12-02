@@ -2613,13 +2613,15 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 			p.errorLater(lt.Pos, LocalTypeParamsMsg)
 		}
 		name := p.ident()
-		vs := &VarStmt{P: t.Pos, Name: name.Text, Mutable: t.Kind == VAR, TypeParams: tps}
+		vs := &VarStmt{P: t.Pos, NameP: name.Pos, Name: name.Text, Mutable: t.Kind == VAR, TypeParams: tps}
+		vs.Unnamed = name.Kind == IDENT && name.Text == "_" && !name.Quoted
 		if p.at(COLON) {
 			p.next()
 			p.skipNL()
 			vs.Type = p.parseType()
 		}
 		if t := p.tok(); t.Kind == IDENT && t.Text == "by" {
+			vs.ByP = t.Pos
 			p.next()
 			p.skipNL()
 			vs.Delegate = p.parseExpr()
@@ -2660,7 +2662,8 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 		if p.at(LPAREN) || p.at(LBRACK) {
 			f.Names, f.Types, f.Entries, f.Form = p.destructuringEntries(true) // for ((k, v) in m)
 		} else {
-			f.Var = p.ident().Text
+			name := p.ident()
+			f.Var, f.VarP, f.Unnamed = name.Text, name.Pos, name.Text == "_" && !name.Quoted
 			if p.at(COLON) {
 				p.next()
 				f.Type = p.parseType()
@@ -3768,7 +3771,8 @@ func (p *parser) parseWhen() Expr {
 		if p.at(VAL) {
 			// when (val x = e): x is the subject, in scope in the branches.
 			p.next()
-			n.SubjVar = p.ident().Text
+			name := p.ident()
+			n.SubjVar, n.SubjVarP, n.SubjUnnamed = name.Text, name.Pos, name.Text == "_" && !name.Quoted
 			if p.at(COLON) {
 				p.next()
 				n.SubjType = p.parseType()

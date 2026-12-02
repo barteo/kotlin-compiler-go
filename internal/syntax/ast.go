@@ -1112,9 +1112,16 @@ type LocalFun struct {
 }
 
 type VarStmt struct {
-	P       Pos
+	P Pos
+	// NameP is the position of the name.
+	NameP   Pos
 	Name    string
 	Mutable bool
+	// Unnamed is set on val _ = e, _ not in backticks, which declares
+	// nothing: it only evaluates e, and may be repeated in a scope.
+	Unnamed bool
+	// ByP is the position of a delegated property's by.
+	ByP Pos
 	// Lateinit is set on a local lateinit var, written at LateinitP.
 	Lateinit  bool
 	LateinitP Pos
@@ -1170,9 +1177,16 @@ type For struct {
 	P     Pos
 	Label string // loop@ for
 	Var   string
-	Names []string   // for ((a, b) in xs): the names of a destructuring declaration
-	Types []*TypeRef // and their types, nil where omitted
-	Type  *TypeRef   // for (x: T in xs): the variable's type, nil if omitted
+	// VarP is the position of Var, and Unnamed is set when it is _, not
+	// in backticks.
+	VarP    Pos
+	Unnamed bool
+	Names   []string   // for ((a, b) in xs): the names of a destructuring declaration
+	Types   []*TypeRef // and their types, nil where omitted
+	Type    *TypeRef   // for (x: T in xs): the variable's type, nil if omitted
+	// Typed is set by the checker on a loop whose variable has a declared
+	// type, as it clears Type.
+	Typed bool
 	// Annotations are the variable's, for (@A x in xs), and Entries
 	// those of the names of a destructuring declaration, nil where there
 	// are none. The checker checks them; class files don't keep them.
@@ -2022,11 +2036,15 @@ type WhenBranch struct {
 
 type When struct {
 	exprBase
-	Subject  Expr     // may be nil
-	SubjVar  string   // x in when (val x = e)
-	SubjType *TypeRef // its declared type, if any
-	Branches []*WhenBranch
-	SubjSym  *types.VarSym // the local holding the subject: x, or a temp
+	Subject Expr   // may be nil
+	SubjVar string // x in when (val x = e)
+	// SubjVarP is the position of SubjVar, and SubjUnnamed is set when it
+	// is _, not in backticks: when (val _ = e).
+	SubjVarP    Pos
+	SubjUnnamed bool
+	SubjType    *TypeRef // its declared type, if any
+	Branches    []*WhenBranch
+	SubjSym     *types.VarSym // the local holding the subject: x, or a temp
 	// NoMatch is the exception class that a when used as a value throws if
 	// no branch matches, when it is exhaustive without an else branch.
 	NoMatch string
