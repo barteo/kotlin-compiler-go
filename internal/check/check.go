@@ -203,6 +203,9 @@ type Checker struct {
 	// for the errors of a type parameter on the left of its dot.
 	dotRecv *syntax.Member
 	u       *Universe
+	// nameBasedRead is the property read of the entry of a name-based
+	// destructuring declaration being checked (see destructure).
+	nameBasedRead *syntax.Member
 	// superCallNoPrimary are the classes without a primary constructor
 	// whose supertype is initialized (reported, and the call dropped):
 	// kotlinc's class still has a primary constructor without

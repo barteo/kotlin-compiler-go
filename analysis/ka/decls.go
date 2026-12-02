@@ -196,7 +196,8 @@ func (b *fileBuilder) destructuring(s *syntax.Destructure) *Decl {
 		if i < len(s.Annotations) {
 			e.Annotations = b.annotations(s.Annotations[i])
 		}
-		if s.Mutable {
+		if s.Mutable && (s.Form == nil || !s.Form.Full) ||
+			s.Form != nil && s.Form.Full && i < len(s.Form.Entries) && s.Form.Entries[i].Var {
 			e.Flags |= FlagMutable
 		}
 		for _, vs := range s.Stmts {

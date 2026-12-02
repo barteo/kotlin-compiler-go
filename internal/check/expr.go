@@ -3551,8 +3551,9 @@ func (c *Checker) memberOn(x *syntax.Member, xt types.Type) types.Type {
 			if t, ok := c.invisibleMemberProp(x, rt); ok {
 				return t
 			}
-			if c.assignTarget != x && c.hasFun(rt, x.Name, &syntax.Call{P: x.P, Fun: x}) {
-				// K2 resolves x.f as the call x.f() of a function f.
+			if c.assignTarget != x && c.nameBasedRead != x && c.hasFun(rt, x.Name, &syntax.Call{P: x.P, Fun: x}) {
+				// K2 resolves x.f as the call x.f() of a function f, but
+				// for the read of a name-based destructuring's entry.
 				c.errorf(x.P, "FUNCTION_CALL_EXPECTED", "function invocation '%s()' expected", x.Name)
 				return types.InvalidType
 			}
