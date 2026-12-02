@@ -50,6 +50,29 @@ About 640 JDK classes and interfaces, listed in `internal/krt/classes.txt`. Ever
    - Or a `testdata/interp_jars` program.
 4. Run `KC_NATIVES=1 go test -run TestNativeCoverage ./internal/vm` to see the declared natives that are still missing.
 
+## Performance
+
+`go run ./bench/vmperf` runs the programs of `bench/vm` on kc run, `java -Xint` and the JIT, and writes `bench/results/vm-perf.md`.
+- **The programs:** calls, double arithmetic, array loops, strings, collections, allocation, coroutines and a jackson round trip.
+- **What it compares:** each program times its own work, so the numbers leave out compiling and JVM startup. kc's peak RSS includes its in-memory compile.
+- **`-check`:** runs each program once under kc only and compares outputs.
+- **`-update`:** rewrites the `.out` files from the JVM.
+
+The baseline (4 CPUs, December 2026):
+- **Overall:** kc run's geometric mean is 1.39× `java -Xint`.
+- **Library-heavy programs:** collections, strings, jackson and coroutines run faster than `-Xint`, because their hot paths are Go natives.
+- **Interpreter-bound programs:** calls, `double` fields, array loops and allocation run 2.6–3.3× slower than `-Xint`. They're what interpreter work should target. Peak RSS is 1.5–2.9× the JVM's.
+- **Startup:** `hello.kt` takes 21 ms without the standard library and 37 ms with it.
+
+## Running with no JDK
+
+CI's "kc run without a JDK" job deletes the runner's JDKs and checks that none is left. Then it runs:
+- the VM's and the runtime library's tests;
+- `TestInterp` and `TestInterpJars`, failing if anything skips;
+- `kc run` itself, and `go run ./bench/vmperf -check`.
+
+The Kotlin libraries come from the kotlinc distribution's `lib/` through `KOTLIN_HOME`; kc never runs the kotlinc launcher.
+
 ## Known gaps
 
 Left out on purpose. Each needs a large subsystem, and no corpus program reaches it:
