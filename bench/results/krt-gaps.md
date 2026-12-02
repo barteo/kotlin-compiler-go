@@ -6,24 +6,22 @@
 |:---|---:|---:|---:|---:|
 | antlr4-runtime-4.7.2.jar | 220 | 2 | 2 | 2 |
 | commons-codec-1.16.1.jar | 109 | 1 | 0 | 0 |
-| commons-io-2.15.1.jar | 338 | 22 | 10 | 34 |
-| commons-lang3-3.14.0.jar | 403 | 16 | 1 | 9 |
+| commons-io-2.15.1.jar | 338 | 15 | 5 | 34 |
+| commons-lang3-3.14.0.jar | 403 | 13 | 1 | 9 |
 | failureaccess-1.0.3.jar | 2 | 0 | 0 | 0 |
 | gson-2.10.jar | 217 | 0 | 0 | 6 |
-| guava-33.4.6-jre.jar | 1968 | 29 | 20 | 36 |
+| guava-33.4.6-jre.jar | 1968 | 28 | 20 | 36 |
 | jackson-annotations-2.16.1.jar | 73 | 0 | 0 | 0 |
 | jackson-core-2.16.1.jar | 207 | 0 | 0 | 6 |
 | jackson-databind-2.16.1.jar | 778 | 20 | 1 | 12 |
 | jsoup-1.15.3.jar | 266 | 23 | 1 | 2 |
 | snakeyaml-2.0.jar | 231 | 1 | 0 | 0 |
-| tomlj-1.0.0.jar | 96 | 2 | 11 | 0 |
+| tomlj-1.0.0.jar | 96 | 0 | 0 | 0 |
 
-## JDK classes the library doesn't have (94)
+## JDK classes the library doesn't have (84)
 
 | Referring classes | Gap | Jars |
 |---:|:---|:---|
-| 19 | `java/time/Duration` | commons-io-2.15.1, commons-lang3-3.14.0, guava-33.4.6-jre |
-| 7 | `java/time/Instant` | commons-io-2.15.1, commons-lang3-3.14.0 |
 | 5 | `java/lang/invoke/MethodHandles` | commons-lang3-3.14.0, guava-33.4.6-jre |
 | 5 | `java/lang/ref/PhantomReference` | commons-io-2.15.1, guava-33.4.6-jre |
 | 4 | `java/io/FilterReader` | commons-io-2.15.1 |
@@ -47,9 +45,6 @@
 | 2 | `java/nio/file/spi/FileSystemProvider` | commons-io-2.15.1, jackson-databind-2.16.1 |
 | 2 | `java/text/DateFormatSymbols` | commons-lang3-3.14.0 |
 | 2 | `java/text/MessageFormat` | commons-io-2.15.1, commons-lang3-3.14.0 |
-| 2 | `java/time/DateTimeException` | tomlj-1.0.0 |
-| 2 | `java/time/ZoneOffset` | tomlj-1.0.0 |
-| 2 | `java/time/chrono/ChronoZonedDateTime` | commons-io-2.15.1 |
 | 2 | `java/util/concurrent/BlockingDeque` | guava-33.4.6-jre |
 | 2 | `java/util/concurrent/atomic/LongAdder` | guava-33.4.6-jre |
 | 2 | `java/util/concurrent/locks/StampedLock` | commons-lang3-3.14.0 |
@@ -93,11 +88,6 @@
 | 1 | `java/text/Normalizer` | commons-lang3-3.14.0 |
 | 1 | `java/text/Normalizer$Form` | commons-lang3-3.14.0 |
 | 1 | `java/text/NumberFormat` | snakeyaml-2.0 |
-| 1 | `java/time/OffsetTime` | commons-io-2.15.1 |
-| 1 | `java/time/ZoneId` | commons-io-2.15.1 |
-| 1 | `java/time/chrono/ChronoLocalDate` | commons-io-2.15.1 |
-| 1 | `java/time/chrono/ChronoLocalDateTime` | commons-io-2.15.1 |
-| 1 | `java/time/temporal/ChronoUnit` | commons-lang3-3.14.0 |
 | 1 | `java/util/FormattableFlags` | commons-lang3-3.14.0 |
 | 1 | `java/util/Formatter` | commons-lang3-3.14.0 |
 | 1 | `java/util/Locale$Builder` | jackson-databind-2.16.1 |
@@ -117,15 +107,13 @@
 | 1 | `javax/xml/xpath/XPathFactory` | jsoup-1.15.3 |
 | 1 | `javax/xml/xpath/XPathFactoryConfigurationException` | jsoup-1.15.3 |
 
-## Fields and methods the library's classes don't declare (44)
+## Fields and methods the library's classes don't declare (28)
 
 | Referring classes | Gap | Jars |
 |---:|:---|:---|
-| 3 | `java/nio/file/attribute/FileTime.from(Ljava/time/Instant;)Ljava/nio/file/attribute/FileTime;` | commons-io-2.15.1 |
 | 3 | `sun/misc/Unsafe.getLong(Ljava/lang/Object;J)J` | guava-33.4.6-jre |
 | 3 | `sun/misc/Unsafe.getUnsafe()Lsun/misc/Unsafe;` | guava-33.4.6-jre |
 | 2 | `java/nio/channels/FileChannel.map(Ljava/nio/channels/FileChannel$MapMode;JJ)Ljava/nio/MappedByteBuffer;` | commons-io-2.15.1, guava-33.4.6-jre |
-| 2 | `java/nio/file/attribute/FileTime.toInstant()Ljava/time/Instant;` | commons-io-2.15.1 |
 | 2 | `java/util/Collections.max(Ljava/util/Collection;)Ljava/lang/Object;` | antlr4-runtime-4.7.2, guava-33.4.6-jre |
 | 2 | `sun/misc/Unsafe.arrayBaseOffset(Ljava/lang/Class;)I` | guava-33.4.6-jre |
 | 2 | `sun/misc/Unsafe.arrayIndexScale(Ljava/lang/Class;)I` | guava-33.4.6-jre |
@@ -145,21 +133,7 @@
 | 1 | `java/nio/file/FileSystem.provider()Ljava/nio/file/spi/FileSystemProvider;` | commons-io-2.15.1 |
 | 1 | `java/nio/file/Files.getFileStore(Ljava/nio/file/Path;)Ljava/nio/file/FileStore;` | commons-io-2.15.1 |
 | 1 | `java/text/DateFormat.numberFormat` | jackson-databind-2.16.1 |
-| 1 | `java/time/LocalDate.parse(Ljava/lang/CharSequence;)Ljava/time/LocalDate;` | tomlj-1.0.0 |
-| 1 | `java/time/LocalDate.withDayOfMonth(I)Ljava/time/LocalDate;` | tomlj-1.0.0 |
-| 1 | `java/time/LocalDate.withMonth(I)Ljava/time/LocalDate;` | tomlj-1.0.0 |
-| 1 | `java/time/LocalDate.withYear(I)Ljava/time/LocalDate;` | tomlj-1.0.0 |
-| 1 | `java/time/LocalDateTime.of(Ljava/time/LocalDate;Ljava/time/LocalTime;)Ljava/time/LocalDateTime;` | tomlj-1.0.0 |
-| 1 | `java/time/LocalTime.MAX` | commons-io-2.15.1 |
-| 1 | `java/time/LocalTime.MIN` | tomlj-1.0.0 |
-| 1 | `java/time/LocalTime.withHour(I)Ljava/time/LocalTime;` | tomlj-1.0.0 |
-| 1 | `java/time/LocalTime.withMinute(I)Ljava/time/LocalTime;` | tomlj-1.0.0 |
-| 1 | `java/time/LocalTime.withNano(I)Ljava/time/LocalTime;` | tomlj-1.0.0 |
-| 1 | `java/time/LocalTime.withSecond(I)Ljava/time/LocalTime;` | tomlj-1.0.0 |
-| 1 | `java/time/OffsetDateTime.of(Ljava/time/LocalDate;Ljava/time/LocalTime;Ljava/time/ZoneOffset;)Ljava/time/OffsetDateTime;` | tomlj-1.0.0 |
-| 1 | `java/time/OffsetDateTime.toInstant()Ljava/time/Instant;` | commons-io-2.15.1 |
 | 1 | `java/util/Collections.min(Ljava/util/Collection;)Ljava/lang/Object;` | antlr4-runtime-4.7.2 |
-| 1 | `java/util/Date.toInstant()Ljava/time/Instant;` | commons-io-2.15.1 |
 | 1 | `java/util/concurrent/ConcurrentHashMap.newKeySet()Ljava/util/concurrent/ConcurrentHashMap$KeySetView;` | guava-33.4.6-jre |
 | 1 | `sun/misc/Unsafe.compareAndSwapObject(Ljava/lang/Object;JLjava/lang/Object;Ljava/lang/Object;)Z` | guava-33.4.6-jre |
 | 1 | `sun/misc/Unsafe.getAndSetObject(Ljava/lang/Object;JLjava/lang/Object;)Ljava/lang/Object;` | guava-33.4.6-jre |
