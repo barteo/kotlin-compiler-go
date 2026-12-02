@@ -1,0 +1,48 @@
+H
+ELLO, FILTER
+true
+-1
+a*b*c*x y
+close one
+close two
+abcd
+-1
+read 3 123
+close x
+close y
+read 2 45
+close z
+close p
+close q
+4
+pqrs
+Range [5, 5 + 10) out of bounds for length 10
+Foo; bad
+just msg
+C
+intr
+sc
+7
+null
+java.lang.ThreadGroup[name=main,maxpri=10]
+main system null
+true
+true
+true
+false
+7
+7
+java.lang.ThreadGroup[name=sub,maxpri=7]
+workers
+5
+1
+1
+w1
+1
+workers
+2
+null
+0
+group caught boom in w2
+true
+stop unsupported

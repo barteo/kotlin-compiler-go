@@ -4,39 +4,31 @@
 
 | Jar | Classes | Missing classes | Missing members | Missing natives |
 |:---|---:|---:|---:|---:|
-| antlr4-runtime-4.7.2.jar | 220 | 2 | 2 | 2 |
-| commons-codec-1.16.1.jar | 109 | 1 | 0 | 0 |
-| commons-io-2.15.1.jar | 338 | 15 | 5 | 34 |
-| commons-lang3-3.14.0.jar | 403 | 13 | 1 | 9 |
+| antlr4-runtime-4.7.2.jar | 220 | 1 | 0 | 2 |
+| commons-codec-1.16.1.jar | 109 | 0 | 0 | 0 |
+| commons-io-2.15.1.jar | 338 | 7 | 5 | 34 |
+| commons-lang3-3.14.0.jar | 403 | 9 | 0 | 9 |
 | failureaccess-1.0.3.jar | 2 | 0 | 0 | 0 |
-| gson-2.10.jar | 217 | 0 | 0 | 6 |
-| guava-33.4.6-jre.jar | 1968 | 28 | 20 | 36 |
+| gson-2.10.jar | 217 | 0 | 0 | 4 |
+| guava-33.4.6-jre.jar | 1968 | 21 | 17 | 36 |
 | jackson-annotations-2.16.1.jar | 73 | 0 | 0 | 0 |
 | jackson-core-2.16.1.jar | 207 | 0 | 0 | 6 |
-| jackson-databind-2.16.1.jar | 778 | 20 | 1 | 12 |
+| jackson-databind-2.16.1.jar | 778 | 19 | 0 | 11 |
 | jsoup-1.15.3.jar | 266 | 23 | 1 | 2 |
-| snakeyaml-2.0.jar | 231 | 1 | 0 | 0 |
+| snakeyaml-2.0.jar | 231 | 0 | 0 | 0 |
 | tomlj-1.0.0.jar | 96 | 0 | 0 | 0 |
 
-## JDK classes the library doesn't have (84)
+## JDK classes the library doesn't have (65)
 
 | Referring classes | Gap | Jars |
 |---:|:---|:---|
 | 5 | `java/lang/invoke/MethodHandles` | commons-lang3-3.14.0, guava-33.4.6-jre |
-| 5 | `java/lang/ref/PhantomReference` | commons-io-2.15.1, guava-33.4.6-jre |
-| 4 | `java/io/FilterReader` | commons-io-2.15.1 |
-| 4 | `java/io/FilterWriter` | commons-io-2.15.1 |
 | 4 | `java/lang/invoke/MethodHandles$Lookup` | commons-lang3-3.14.0, guava-33.4.6-jre |
 | 4 | `java/net/HttpURLConnection` | commons-io-2.15.1, jsoup-1.15.3 |
-| 4 | `java/util/Scanner` | commons-codec-1.16.1 |
-| 3 | `java/io/InvalidClassException` | antlr4-runtime-4.7.2, commons-io-2.15.1 |
-| 3 | `java/lang/ThreadGroup` | commons-lang3-3.14.0, guava-33.4.6-jre |
 | 3 | `java/net/CookieManager` | jsoup-1.15.3 |
 | 3 | `java/net/URLClassLoader` | commons-lang3-3.14.0, guava-33.4.6-jre |
-| 3 | `java/util/concurrent/CopyOnWriteArraySet` | guava-33.4.6-jre |
 | 3 | `javax/xml/datatype/XMLGregorianCalendar` | jackson-databind-2.16.1 |
 | 3 | `javax/xml/namespace/QName` | jackson-databind-2.16.1 |
-| 2 | `java/io/InterruptedIOException` | commons-io-2.15.1 |
 | 2 | `java/lang/invoke/MethodHandle` | guava-33.4.6-jre |
 | 2 | `java/lang/invoke/MethodType` | guava-33.4.6-jre |
 | 2 | `java/lang/invoke/VarHandle` | guava-33.4.6-jre |
@@ -44,9 +36,6 @@
 | 2 | `java/nio/channels/FileChannel$MapMode` | commons-io-2.15.1, guava-33.4.6-jre |
 | 2 | `java/nio/file/spi/FileSystemProvider` | commons-io-2.15.1, jackson-databind-2.16.1 |
 | 2 | `java/text/DateFormatSymbols` | commons-lang3-3.14.0 |
-| 2 | `java/text/MessageFormat` | commons-io-2.15.1, commons-lang3-3.14.0 |
-| 2 | `java/util/concurrent/BlockingDeque` | guava-33.4.6-jre |
-| 2 | `java/util/concurrent/atomic/LongAdder` | guava-33.4.6-jre |
 | 2 | `java/util/concurrent/locks/StampedLock` | commons-lang3-3.14.0 |
 | 2 | `javax/xml/XMLConstants` | jackson-databind-2.16.1 |
 | 2 | `javax/xml/datatype/DatatypeFactory` | jackson-databind-2.16.1 |
@@ -61,8 +50,6 @@
 | 2 | `javax/xml/transform/dom/DOMSource` | jackson-databind-2.16.1, jsoup-1.15.3 |
 | 2 | `javax/xml/transform/stream/StreamResult` | jackson-databind-2.16.1, jsoup-1.15.3 |
 | 1 | `java/beans/PropertyChangeSupport` | commons-lang3-3.14.0 |
-| 1 | `java/io/SequenceInputStream` | commons-io-2.15.1 |
-| 1 | `java/io/StreamCorruptedException` | commons-io-2.15.1 |
 | 1 | `java/lang/Character$UnicodeBlock` | antlr4-runtime-4.7.2 |
 | 1 | `java/lang/Process` | commons-io-2.15.1 |
 | 1 | `java/lang/invoke/MethodHandleProxies` | commons-lang3-3.14.0 |
@@ -84,15 +71,9 @@
 | 1 | `java/nio/file/attribute/AclFileAttributeView` | commons-io-2.15.1 |
 | 1 | `java/nio/file/attribute/UserPrincipalLookupService` | guava-33.4.6-jre |
 | 1 | `java/security/AccessControlException` | guava-33.4.6-jre |
-| 1 | `java/text/DecimalFormat` | jackson-databind-2.16.1 |
 | 1 | `java/text/Normalizer` | commons-lang3-3.14.0 |
 | 1 | `java/text/Normalizer$Form` | commons-lang3-3.14.0 |
-| 1 | `java/text/NumberFormat` | snakeyaml-2.0 |
-| 1 | `java/util/FormattableFlags` | commons-lang3-3.14.0 |
-| 1 | `java/util/Formatter` | commons-lang3-3.14.0 |
 | 1 | `java/util/Locale$Builder` | jackson-databind-2.16.1 |
-| 1 | `java/util/concurrent/ConcurrentHashMap$KeySetView` | guava-33.4.6-jre |
-| 1 | `java/util/concurrent/LinkedBlockingDeque` | guava-33.4.6-jre |
 | 1 | `java/util/concurrent/PriorityBlockingQueue` | guava-33.4.6-jre |
 | 1 | `java/util/concurrent/SynchronousQueue` | guava-33.4.6-jre |
 | 1 | `java/util/concurrent/locks/AbstractOwnableSynchronizer` | guava-33.4.6-jre |
@@ -107,20 +88,17 @@
 | 1 | `javax/xml/xpath/XPathFactory` | jsoup-1.15.3 |
 | 1 | `javax/xml/xpath/XPathFactoryConfigurationException` | jsoup-1.15.3 |
 
-## Fields and methods the library's classes don't declare (28)
+## Fields and methods the library's classes don't declare (22)
 
 | Referring classes | Gap | Jars |
 |---:|:---|:---|
 | 3 | `sun/misc/Unsafe.getLong(Ljava/lang/Object;J)J` | guava-33.4.6-jre |
 | 3 | `sun/misc/Unsafe.getUnsafe()Lsun/misc/Unsafe;` | guava-33.4.6-jre |
 | 2 | `java/nio/channels/FileChannel.map(Ljava/nio/channels/FileChannel$MapMode;JJ)Ljava/nio/MappedByteBuffer;` | commons-io-2.15.1, guava-33.4.6-jre |
-| 2 | `java/util/Collections.max(Ljava/util/Collection;)Ljava/lang/Object;` | antlr4-runtime-4.7.2, guava-33.4.6-jre |
 | 2 | `sun/misc/Unsafe.arrayBaseOffset(Ljava/lang/Class;)I` | guava-33.4.6-jre |
 | 2 | `sun/misc/Unsafe.arrayIndexScale(Ljava/lang/Class;)I` | guava-33.4.6-jre |
 | 2 | `sun/misc/Unsafe.putLong(Ljava/lang/Object;JJ)V` | guava-33.4.6-jre |
 | 1 | `java/lang/Runtime.exec([Ljava/lang/String;)Ljava/lang/Process;` | commons-io-2.15.1 |
-| 1 | `java/lang/Thread.<init>(Ljava/lang/ThreadGroup;Ljava/lang/Runnable;Ljava/lang/String;)V` | guava-33.4.6-jre |
-| 1 | `java/lang/Thread.getThreadGroup()Ljava/lang/ThreadGroup;` | commons-lang3-3.14.0 |
 | 1 | `java/lang/reflect/Constructor.getAnnotatedParameterTypes()[Ljava/lang/reflect/AnnotatedType;` | guava-33.4.6-jre |
 | 1 | `java/lang/reflect/Constructor.getAnnotatedReturnType()Ljava/lang/reflect/AnnotatedType;` | guava-33.4.6-jre |
 | 1 | `java/lang/reflect/Method.getAnnotatedParameterTypes()[Ljava/lang/reflect/AnnotatedType;` | guava-33.4.6-jre |
@@ -132,15 +110,12 @@
 | 1 | `java/nio/file/FileSystem.getUserPrincipalLookupService()Ljava/nio/file/attribute/UserPrincipalLookupService;` | guava-33.4.6-jre |
 | 1 | `java/nio/file/FileSystem.provider()Ljava/nio/file/spi/FileSystemProvider;` | commons-io-2.15.1 |
 | 1 | `java/nio/file/Files.getFileStore(Ljava/nio/file/Path;)Ljava/nio/file/FileStore;` | commons-io-2.15.1 |
-| 1 | `java/text/DateFormat.numberFormat` | jackson-databind-2.16.1 |
-| 1 | `java/util/Collections.min(Ljava/util/Collection;)Ljava/lang/Object;` | antlr4-runtime-4.7.2 |
-| 1 | `java/util/concurrent/ConcurrentHashMap.newKeySet()Ljava/util/concurrent/ConcurrentHashMap$KeySetView;` | guava-33.4.6-jre |
 | 1 | `sun/misc/Unsafe.compareAndSwapObject(Ljava/lang/Object;JLjava/lang/Object;Ljava/lang/Object;)Z` | guava-33.4.6-jre |
 | 1 | `sun/misc/Unsafe.getAndSetObject(Ljava/lang/Object;JLjava/lang/Object;)Ljava/lang/Object;` | guava-33.4.6-jre |
 | 1 | `sun/misc/Unsafe.objectFieldOffset(Ljava/lang/reflect/Field;)J` | guava-33.4.6-jre |
 | 1 | `sun/misc/Unsafe.putObject(Ljava/lang/Object;JLjava/lang/Object;)V` | guava-33.4.6-jre |
 
-## Methods the library declares that the VM has no native of (90)
+## Methods the library declares that the VM has no native of (88)
 
 | Referring classes | Gap | Jars |
 |---:|:---|:---|
@@ -168,7 +143,6 @@
 | 2 | `java/net/InetAddress.getByName(Ljava/lang/String;)Ljava/net/InetAddress;` | gson-2.10, jackson-databind-2.16.1 |
 | 2 | `java/net/InetAddress.toString()Ljava/lang/String;` | jackson-databind-2.16.1 |
 | 2 | `java/net/URLConnection.getContentType()Ljava/lang/String;` | commons-io-2.15.1 |
-| 2 | `java/util/Currency.getInstance(Ljava/lang/String;)Ljava/util/Currency;` | gson-2.10, jackson-databind-2.16.1 |
 | 2 | `java/util/concurrent/ArrayBlockingQueue.<init>(I)V` | guava-33.4.6-jre, jackson-core-2.16.1 |
 | 1 | `java/io/File.<init>(Ljava/net/URI;)V` | guava-33.4.6-jre |
 | 1 | `java/io/ObjectInputStream.close()V` | commons-lang3-3.14.0 |
@@ -219,7 +193,6 @@
 | 1 | `java/util/AbstractQueue.remove()Ljava/lang/Object;` | guava-33.4.6-jre |
 | 1 | `java/util/Arrays.compareUnsigned([B[B)I` | guava-33.4.6-jre |
 | 1 | `java/util/Collections.enumeration(Ljava/util/Collection;)Ljava/util/Enumeration;` | commons-io-2.15.1 |
-| 1 | `java/util/Currency.getCurrencyCode()Ljava/lang/String;` | gson-2.10 |
 | 1 | `java/util/concurrent/ArrayBlockingQueue.<init>(IZ)V` | jackson-databind-2.16.1 |
 | 1 | `java/util/concurrent/ArrayBlockingQueue.<init>(IZLjava/util/Collection;)V` | jackson-databind-2.16.1 |
 | 1 | `java/util/concurrent/ArrayBlockingQueue.offer(Ljava/lang/Object;)Z` | jackson-core-2.16.1 |

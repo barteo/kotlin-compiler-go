@@ -1,0 +1,103 @@
+1,234,567.891
+-0
+0.5 1.5 2.5
+1,234 -9,223,372,036,854,775,808
+NaN ∞ -∞
+12,345.679 123,456,789,012,345,678,901,234,567,890
+2 4
+26%
+-$1,234.50
+￥1,234
+1.234.567,891
+1.234,50 €
+50 %
+#,##0.00 -> #,##0.00 | 1,234.57 | -0.01 | 0.00 | 123,456,789.00
+0.###E0 -> 0.###E0 | 1.235E3 | -1.235E-2 | 0E0 | 1.235E8
+00.###E0 -> 00.###E0 | 12.346E2 | -12.345E-3 | 00E0 | 12.346E7
+##0.#####E0 -> ##0.#####E0 | 1.2345678E3 | -12.345E-3 | 0E0 | 123.45679E6
+000000 -> #000000 | 001235 | -000000 | 000000 | 123456789
+#.##% -> #0.##% | 123456.78% | -1.23% | 0% | 12345678900%
+¤#,##0.00;(¤#,##0.00) -> ¤#,##0.00;(¤#,##0.00) | $1,234.57 | ($0.01) | $0.00 | $123,456,789.00
+'#'# -> '#'# | #1235 | -#0 | #0 | #123456789
+0.0## -> #0.0## | 1234.568 | -0.012 | 0.0 | 123456789.0
+###.### -> #0.### | 1234.568 | -0.012 | 0 | 123456789
+#,##,### -> #,### | 1,235 | -0 | 0 | 123,456,789
+.00 -> #.00 | 1234.57 | -.01 | .00 | 123456789.00
+0.00 'per' unit -> #0.00 per unit | 1234.57 per unit | -0.01 per unit | 0.00 per unit | 123456789.00 per unit
+#‰ -> #‰ | 1234568‰ | -12‰ | 0‰ | 123456789000‰
+pattern '#.#.#': java.lang.IllegalArgumentException: Multiple decimal separators in pattern "#.#.#"
+pattern '0#': java.lang.IllegalArgumentException: Malformed pattern "0#"
+pattern '#,': java.lang.IllegalArgumentException: Malformed pattern "#,"
+pattern '0.0E': java.lang.IllegalArgumentException: Malformed exponential pattern "0.0E"
+pattern '''abc''': ''abc''#
+2 2 2147483647 1 3 true
+0.13 0.14 HALF_UP
+unnecessary: java.lang.ArithmeticException: Rounding needed with the rounding mode being set to RoundingMode.UNNECESSARY
+-1.00 1.01
++12.00 -12.00- +#,##0.00;-#,##0.00'-'
++150.00 +#,##0.00;-#,##0.00'-'
+parse '1,234.5' -> 1234.5 Double idx=7 err=-1
+parse '-0' -> -0.0 Double idx=2 err=-1
+parse '12abc' -> 12 Long idx=2 err=-1
+parse 'abc' -> null null idx=0 err=0
+parse '1E3' -> 1000 Long idx=3 err=-1
+parse '-1,234,567,890,123,456,789' -> -1234567890123456789 Long idx=26 err=-1
+parse '0.1' -> 0.1 Double idx=3 err=-1
+parse '1.0' -> 1 Long idx=3 err=-1
+parse '∞' -> Infinity Double idx=1 err=-1
+parse bad: java.text.ParseException: Unparseable number: "x1"
+1234.50 BigDecimal
+0.25
+12
+x=1,234.50 2 7
+6 8
+, . € EUR ∞ NaN E
+1.234_50 #.##0_00
+true
+true
+2 4
+EUR € 2 EUR $ true
+0.0#no files|1.0#one file|1.0<{0,number,integer} files
+-1.0 -> no files
+0.0 -> no files
+1.0 -> one file
+1.5 -> {0,number,integer} files
+2.0 -> {0,number,integer} files
+100.0 -> {0,number,integer} files
+0.0#zero|1.0#one|2.0#many many 1.0 [0.0, 1.0, 2.0] [zero, one, many]
+1.0000000000000002 0.9999999999999999
+choice bad: java.lang.IllegalArgumentException: Each interval must contain a number before a format
+Hello Ann, you have 1,234 messages; 1234 null
+There are no files on disk.
+There is one file on disk.
+There are 1,273 files on disk.
+There {0,choice,0.0#are no files|1.0#is one file|1.0<are {0,number,integer} files} on {1}.
+{quoted} it's 1.5 25% $3.00 5 {5}
+{1} and {0,number} ''{2}'' 3 3
+[3.5, x, z]
+mf parse bad: java.text.ParseException: MessageFormat parse error!
+mf bad arg: java.lang.IllegalArgumentException: can't parse argument number: x
+mf bad type: java.lang.IllegalArgumentException: unknown format type: foo
+mf unmatched: java.lang.IllegalArgumentException: Unmatched braces in the pattern.
+1971-01-01 00:00
+{0,date} {0,date,short} {0,time,long} {0,date,yyyy}
+b and 2.00 'c' {1} and {0,number,#0.00} ''{2}''
+true
+1-a|  3.1| en_US
+pre:-003.500 ff HI
+closed: java.util.FormatterClosedException: null
+closed out: java.util.FormatterClosedException: null
+null
+[M5|p=-1] [M6      |p=-1] [        M7|p=-1] [#M8|p=-1] [M9|p=2]
+q: java.util.UnknownFormatConversionException: Conversion = 'q'
+dup: java.util.DuplicateFormatFlagsException: Flags = '-'
+missing: java.util.MissingFormatArgumentException: Format specifier '%s'
+width: java.util.MissingFormatWidthException: %-d
+conv: java.util.IllegalFormatConversionException: d != java.lang.String
+prec: java.util.IllegalFormatPrecisionException: 2
+hashflag: java.util.FormatFlagsConversionMismatchException: Conversion = s, Flags = #
+mismatch: java.util.FormatFlagsConversionMismatchException: Conversion = s, Flags = +
+%s
+q
+d class java.lang.String
+2

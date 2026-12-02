@@ -1,0 +1,64 @@
+true
+true
+[0, 1, 2]
+0
+false
+false
+Deque full
+Deque full
+0 2
+2
+0
+1
+null
+6,5,4,
+false
+2
+[4, 5]
+[6]
+late
+2147483647
+npe
+true
+true
+false
+[b, a]
+true
+[b, a, c, d]
+true
+true
+3
+[b, a, d, bb, aa, dd]
+true
+false
+true
+[3, 1, 2]
+[b, a, d]
+java.util.concurrent.ConcurrentHashMap$KeySetView
+{x=1, y=2}
+7
+[x, y]
+uoe
+true
+7
+true
+false
+[x=1, y=2, z=0]
+[x, y, z]
+true
+2
+true
+false
+1
+{q=true}
+true
+[10, 20, X, Y, x1, x=1, y2, y=2]
+y
+3
+y 2
+42
+42
+42
+42.0
+4042
+0

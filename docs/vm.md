@@ -21,33 +21,54 @@
 - `bench/interp-jars.sh` fetches the jars `TestInterpJars` uses from Maven Central, pinned and checked, and prints the directory to set `KC_TEST_JARS` to. `bench/interp-jars.sh scan` writes `bench/results/krt-gaps.md` from them.
 - `KC_NATIVES=1 go test -run TestNativeCoverage ./internal/vm` lists the declared natives the VM doesn't implement.
 
+## What the runtime library covers
+
+About 640 JDK classes and interfaces, listed in `internal/krt/classes.txt`. Every corpus program in `testdata/interp_jars` runs: gson, jackson, snakeyaml, commons-codec, commons-lang3, commons-io, guava, jsoup, tomlj with antlr4, and kotlinx.serialization. Every `testdata/run` program runs too; `testdata/interp_skip.txt` is empty.
+
+| Area | What's there |
+|---|---|
+| `java.lang`, `java.lang.reflect`, `java.lang.ref` | The core classes, boxing, strings and builders, `Math`/`StrictMath`, threads with monitors, `ThreadGroup`, `ThreadLocal`, `ClassValue`, reflection including records and annotations, soft/weak/phantom references with queues |
+| `java.util` | The collections, `Arrays`/`Collections`, `Optional`, `Scanner`, `Formatter`, `Properties`, `UUID`, `Base64`, `Random`, `BitSet`, `Locale` and `Currency` (a few locales; see below), `Date`/`Calendar`/`TimeZone`, `regex` |
+| `java.util.function`, `java.util.stream` | All the functional interfaces; sequential streams of the four kinds, `Collectors`, `Spliterator(s)`, `StreamSupport` |
+| `java.util.concurrent` | Executors, futures, `CompletableFuture`, locks, atomics, `LongAdder`, the concurrent maps, queues, deques and sets, `CountDownLatch` and `Semaphore` |
+| `java.io`, `java.nio`, `java.nio.file` | Streams, readers and writers with their filters, files, heap buffers, charsets with their coders, `Path`/`Files`, attributes, `FileChannel` |
+| `java.text` | `NumberFormat`, `DecimalFormat`, `ChoiceFormat`, `MessageFormat`, `SimpleDateFormat`, following the JDK's algorithms |
+| `java.time` | The value classes, zones with embedded tzdata, `DateTimeFormatter`, and the bridges to the legacy date classes |
+| Others | `java.math`, `java.net.URI`/`URL`, `java.security.MessageDigest`/`SecureRandom`, `javax.crypto.Mac`, `java.util.zip` and `java.util.jar`, `java.util.logging` basics |
+
 ## Adding an API
 
-1. Add the class to `internal/krt/classes.txt` and run `go generate ./internal/krt`.
-2. Implement its methods in a `internal/vm/natives_<area>.go` file with `reg`.
-3. Cover it with a `testdata/run` program (with its `.out` from the JVM and its `psi/testdata/corpus.sum` line) or a `testdata/interp_jars` program.
+1. Add the class to `internal/krt/classes.txt` and run `go generate ./internal/krt`. krtgen keeps only the members whose types the library declares. A new class can therefore unlock members of existing classes, such as `File.toPath` once `Path` exists. Check `git diff internal/krt/java`: it should only add, and each member it adds needs a native.
+2. Implement its methods in a `internal/vm/natives_<area>.go` file with `reg(class, "name(desc)ret", native, ...)`.
+   - A constructor registered as a native replaces the declaration's empty body, superclass call included.
+   - Keep the object's state in `Object.native`. A payload that implements `clone() any` is deep-copied by `Object.clone`.
+   - Classes the JDK keeps private, such as stream pipelines or `HeapByteBuffer`, are Go classes (`defGoClass`), so `getClass().getName()` matches the JDK.
+   - Throw exceptions with `t.throwNew(class, msg)`, which runs the class's `(String)` constructor. `t.throwMessage` sets the message without running one.
+   - Go runs `init` functions in file-name order. A file that copies natives (`copyNatives`, `syncAll`) must sort after the files that register them.
+3. Cover it with a test:
+   - A `testdata/run` program, with its `.out` from the JVM (kotlinc, then `java`, with `JAVA_TOOL_OPTIONS` unset and `LC_ALL=C.UTF-8`) and its `psi/testdata/corpus.sum` line. Programs run with and without the Kotlin standard library; name a program `stdlib*` if it needs the library.
+   - Or a `testdata/interp_jars` program.
+4. Run `KC_NATIVES=1 go test -run TestNativeCoverage ./internal/vm` to see the declared natives that are still missing.
 
-## Tests
+## Known gaps
 
-- `TestInterp` (`internal/driver`) runs the `testdata/run` programs in the VM. `testdata/interp_skip.txt` lists the programs it can't run yet, each with the missing API.
-- `TestInterpJars` runs `testdata/interp_jars` programs against the jars their `// JARS:` line names, found in `KC_TEST_JARS` or beside the standard library.
-- `bench/conformance -vm` runs Kotlin's box tests in the VM (`bench/results/box-vm.md`).
+Left out on purpose. Each needs a large subsystem, and no corpus program reaches it:
 
-## Performance
+- `java.lang.invoke`: `MethodHandles`, `MethodHandle`, `VarHandle`, `MethodType`. kc compiles lambdas and string concatenation without `invokedynamic`, and the corpus libraries only reach these on optional paths.
+- Networking beyond `URI`/`URL` parsing: `HttpURLConnection`, `CookieManager`, `Proxy`, sockets. `InetAddress` resolves only literal addresses, with no DNS.
+- `javax.xml` (parsers, transformers, `datatype`), which jackson and jsoup only use for optional DOM support.
+- `java.text.Normalizer`, which needs Unicode normalization tables that kc doesn't depend on.
+- `Process`/`ProcessBuilder`, `URLClassLoader`, `FileChannel.map`, file locks, zip filesystems, `WatchService`, ACL attributes, `java.lang.Character.UnicodeBlock`.
 
-Measured on 4 CPUs, as the median of 10 runs, with the standard library of Kotlin 2.4.21.
+Partial:
 
-| | Wall time |
-|---|---:|
-| `kc run hello.kt`, without the standard library | 24 ms |
-| `kc run hello.kt`, with the standard library | 46 ms |
+- **Locales.** The text formats know en_US's names and patterns. `DecimalFormatSymbols` knows the separators of a few languages; other locales get en_US's. `NumberFormat.getCompactNumberInstance` isn't supported.
+- **`String.format` and `Formatter`.** They ignore the locale, and the date/time conversions (`%t`) throw `UnknownFormatConversionException`.
+- **Parallel streams** run sequentially, which the spec allows.
+- **Iteration order.** Directory listings come back sorted by name; the JDK leaves their order unspecified.
 
-kc used to build the runtime library's class files from its Java declarations each time it started, which took about 160 ms. It now reads them prebuilt from `classes.bin`. With the standard library, most of what remains is loading its classes for the compile, about 35 ms. Starting the VM and running hello take under 1 ms.
+`bench/results/krt-gaps.md` lists every class, member and native the corpus jars refer to and the library lacks.
 
-Throughput, against HotSpot 21 interpreting (`-Xint`):
+## Compiler gaps found while testing the library
 
-| Benchmark | kc run | `java -Xint` |
-|---|---:|---:|
-| fib(30) | 237 ms | 81 ms |
-| 1M-element IntArray loop ×20 | 1422 ms | 578 ms |
-| 200k HashMap put and get | 440 ms | 452 ms |
+- kc types a Kotlin property mapped from a Java getter by its Kotlin declaration, not by a covariant Java override. `ConcurrentHashMap<K, V>().keys` is a `MutableSet<K>` to kc but a `ConcurrentHashMap.KeySetView<K, V>` to kotlinc, which follows `keySet()`'s override. `keySet()` called directly has the right type.

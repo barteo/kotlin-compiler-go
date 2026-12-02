@@ -1,0 +1,72 @@
+true
+12
+false
+abc
+true
+3.5
+true
+[]
+7000
+-42
+5
+mismatch null
+x
+[]
+last line here
+false
+false
+nse null
+nse No line found
+Scanner closed
+<a>
+<b>
+<>
+<c>
+,
+false
+true
+99999999999
+false
+true
+255
+1000.0
+3.0
+NaN
+-Infinity
+123456789012345678901234567890
+1.25
+true
+For input string: "99999999999"
+im null
+key=value
+key value 2
+null
+other
+=thing
+line
+null
+hello
+skip failed
+true
+false
+world
+15
+[x, y, z]
+[1, 22, 333]
+2
+5
+false
+511
+one
+one
+line1|line2|line3
+a
+[]
+b
+false
+false
+4501500
+héllo
+wörld
+☃
+𝄞x
