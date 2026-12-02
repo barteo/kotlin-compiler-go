@@ -12,7 +12,10 @@ import (
 // its sources split into modules and files by the // MODULE: and // FILE:
 // markers.
 type test struct {
-	path       string // relative to the suite's directory
+	path string // relative to the suite's directory
+	// root is the suite's directory relative to compiler/testData, with
+	// a trailing slash: diagnostics/ or codegen/box/.
+	root       string
 	directives map[string][]string
 	// global are the directives before the first module's // MODULE:
 	// line, which apply to all modules.
@@ -218,9 +221,12 @@ func commonSkip(t *test) string {
 		return "TARGET_PLATFORM: " + strings.Join(vs, ", ")
 	}
 	for _, f := range t.values("LANGUAGE") {
-		if !defaultFeatures[f] && !kotlin24Features[f] && !kotlin25Features[f] {
+		if !changesNothing(f) {
 			return "LANGUAGE"
 		}
+	}
+	if r := pathSkip(t); r != "" {
+		return r
 	}
 	for _, d := range []string{"API_VERSION", "LANGUAGE_VERSION", "FREE_COMPILER_ARGS", "ASSERTIONS_MODE", "ALLOW_KOTLIN_PACKAGE"} {
 		if t.has(d) {
@@ -248,120 +254,6 @@ func isJava(f *srcFile) bool { return strings.HasSuffix(f.name, ".java") }
 
 // hasJava reports whether t has Java sources.
 func hasJava(t *test) bool { return slices.ContainsFunc(t.files(), isJava) }
-
-// defaultFeatures are the LANGUAGE directive's values that change nothing:
-// features as they are by default in the Kotlin kc compiles, as in
-// kotlinc's, or as kc follows them, -ForbidParenthesizedLhsInAssignments
-// among them.
-var defaultFeatures = map[string]bool{
-	"+AllowAccessToProtectedFieldFromSuperCompanion":       true,
-	"+AllowReturnInExpressionBodyWithExplicitType":         true,
-	"+AvoidWrongOptimizationOfTypeOperatorsOnValueClasses": true,
-	"+BreakContinueInInlineLambdas":                        true,
-	"+DataFlowBasedExhaustiveness":                         true,
-	"-ForbidParenthesizedLhsInAssignments":                 true,
-	"+JvmNullOutSpilledCoroutineLocals":                    true,
-	"+MultiDollarInterpolation":                            true,
-	"+NestedTypeAliases":                                   true,
-	"+NullableNothingInReifiedPosition":                    true,
-	"+PCLAEnhancementsIn21":                                true,
-	"+PrioritizedEnumEntries":                              true,
-	"+ProperIeee754Comparisons":                            true,
-	"+RefinedVarargConversionRulesForCallableReferences":   true,
-	"+ResolveTopLevelLambdasAsSyntheticCallArgument":       true,
-	"+WhenGuards": true,
-}
-
-// kotlin24Features are the LANGUAGE directive's values that turn on the
-// features new in Kotlin 2.4 (sinceVersion KOTLIN_2_4 in kotlinc's
-// LanguageVersionSettings.kt), which are on by default and so change
-// nothing either.
-var kotlin24Features = map[string]bool{
-	"+AllowReifiedTypeInCatchClause":                                true,
-	"+AnnotationAllUseSiteTarget":                                   true,
-	"+AnnotationsInMetadata":                                        true,
-	"+ApproximateLocalTypesInPublicDeclarations":                    true,
-	"+CacheLocalVariableScopes":                                     true,
-	"+ChangedIntersectionWithRecursiveCapturedType":                 true,
-	"+CheckOptInOnPureEnumEntries":                                  true,
-	"+CheckPackageInfoNullnessAnnotations":                          true,
-	"+ContextParameters":                                            true,
-	"+DisableMaxTypeDepthFromInitialConstraints":                    true,
-	"+DiscriminateNothingAsNullabilityConstraintInInference":        true,
-	"+DontCreateSyntheticPropertiesWithoutBaseJavaGetter":           true,
-	"+ExplicitBackingFields":                                        true,
-	"+ForbidClassLiteralWithPotentiallyNullableReifiedLhs":          true,
-	"+ForbidExposingLessVisibleTypesInInline":                       true,
-	"+ForbidGetSetValueWithTooManyParameters":                       true,
-	"+ForbidImplicitTypeAnnotationWithMissingDependency":            true,
-	"+ForbidInitializationBeforeDeclarationInAnonymous":             true,
-	"+ForbidOverriddenDefaultParametersInInline":                    true,
-	"+ForbidPrivateToThisUnboundCallableReferences":                 true,
-	"+ForbidRootIdePackageInCli":                                    true,
-	"+ForbidTypeAliasWithMissingDependencyType":                     true,
-	"+ImprovedExhaustivenessCheckForSubjectVariable24":              true,
-	"+ImprovedResolutionInSecondaryConstructors":                    true,
-	"+IrIntraModuleInlinerBeforeKlibSerialization":                  true,
-	"+JsAllowExportingSuspendFunctions":                             true,
-	"+LexicographicVariableReadinessCalculation":                    true,
-	"+LocalVariableTargetedAnnotationOnDestructuring":               true,
-	"+OverloadResolutionSpecificityForEnhancedJvmPrimitiveWrappers": true,
-	"+ProhibitExtendingAnnotationClasses":                           true,
-	"+ProperExhaustivenessCheckForJavaOpenSealedClass":              true,
-	"+ProperlyCheckUpperBoundsViolationsWhenCreatingFreshVariables": true,
-	"+PropertyParamAnnotationDefaultTargetMode":                     true,
-	"+ResolveEqualsRhsInDependentContextWithCompletion":             true,
-	"+TurnTypeCheckWarningsIntoErrors":                              true,
-}
-
-// kotlin25Features are the LANGUAGE directive's values that turn on the
-// features new in Kotlin 2.5 (sinceVersion KOTLIN_2_5 in kotlinc's
-// LanguageVersionSettings.kt at tag v2.5.0-RC2), which are on by default
-// and so change nothing either.
-var kotlin25Features = map[string]bool{
-	"+AllowAnnotationsOnArgumentsOfAnnotations":                               true,
-	"+AllowEagerSupertypeAccessibilityChecks":                                 true,
-	"+AllowReturnsResultOfContract":                                           true,
-	"+CallCompletionRefinementsFor25":                                         true,
-	"+ConsiderLambdaArrayConstructorsInlinableInBodiesOfInlineFunctions":      true,
-	"+DnnTypeForUnboundedReifiedTypeParameters":                               true,
-	"+DontIgnoreUpperBoundViolatedOnImplicitArguments":                        true,
-	"+EliminateSecondKindIncorporation":                                       true,
-	"+EnhancementsOfSecondIncorporationKind25":                                true,
-	"+ExplicitInlineValueClassesSyntax":                                       true,
-	"+FixApplicabilityOfEmptyIntersection":                                    true,
-	"+FixesForIntersectionTypesIn25":                                          true,
-	"+ForbidAliasedRepeatedAnnotationsOnExpressionsInMultiplatform":           true,
-	"+ForbidAnnotationsTypeArgumentsAndParenthesesForPackageQualifier":        true,
-	"+ForbidArrayOfNothingInLhsOfClassLiteral":                                true,
-	"+ForbidExternalEnumEntriesAndPrimaryConstructorProperties":               true,
-	"+ForbidNonLiteralStringArgumentsForCompilerRequiredAnnotationParameters": true,
-	"+ForbidOperatorEqualsInEnumEntriesAndAnonymousObjects":                   true,
-	"+ForbidReturnInExpressionBodyWithoutExplicitTypeEdgeCases":               true,
-	"+ForbidUpperBoundsViolationOnTypeOperatorAndParameterBounds":             true,
-	"+ForbidValueClassRecursionViaTypeParameters":                             true,
-	"+IntrinsicConstEvaluation":                                               true,
-	"+IrCrossModuleInlinerBeforeKlibSerialization":                            true,
-	"+JsAllowExportTypealiases":                                               true,
-	"+JsAllowExportingAnnotationClasses":                                      true,
-	"+JsAllowExportingStarProjection":                                         true,
-	"+JvmSupportRecursiveTypeOf":                                              true,
-	"+KlibAnnotationsInMetadata":                                              true,
-	"+NameBasedDestructuring":                                                 true,
-	"+NoWhenBranchMatchedExceptionWithMessage":                                true,
-	"+NormalizeNaNValuesInConstContext":                                       true,
-	"+ProhibitIllegalNotNullSmartCastsInEqualities":                           true,
-	"+ProhibitNotNullSmartCastsBasedOnFlexibleComponentsInEqualities":         true,
-	"+ProhibitScriptTopLevelInnerClasses":                                     true,
-	"+ProperSupportOfInnerClassesInCallableReferenceLHS":                      true,
-	"+ReportDeprecatedCompanionInDelegation":                                  true,
-	"+ReportDeprecationsOfClassifiersInImplicitInvokes":                       true,
-	"+ReportDeprecationsOfOuterImportedClasses":                               true,
-	"+ReportTypeVarianceConflictsInDnnAndFlexible":                            true,
-	"+ReturnValueCheckerIsStable":                                             true,
-	"+UnnamedLocalVariables":                                                  true,
-	"+WrapContinuationForTailCallFunctions":                                   true,
-}
 
 func slicesContainsFold(vs []string, s string) bool {
 	for _, v := range vs {

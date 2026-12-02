@@ -2,11 +2,11 @@
 
 The box tests of JetBrains/kotlin v2.5.0-RC2 (`compiler/testData/codegen/box`), each compiled by kc and run: its `box()` must return `"OK"`. `bench/kotlin-tests.sh box` writes this file, and [docs/conformance.md](../../docs/conformance.md) explains it.
 
-Of 7740 test files, 1000 are skipped and 6740 run. 6740 pass (100.0%).
+Of 7740 test files, 997 are skipped and 6743 run. 6743 pass (100.0%).
 
 | Result | Tests | Share |
 |:---|---:|---:|
-| pass | 6740 | 100.0% |
+| pass | 6743 | 100.0% |
 | parse/unsupported | 0 | 0.0% |
 | check error | 0 | 0.0% |
 | crash | 0 | 0.0% |
@@ -23,7 +23,7 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 
 | Reason | Tests | Examples |
 |:---|---:|:---|
-| `LANGUAGE` | 642 | `annotations/instances/multiplatformInstantiation.kt`, `arithmetic/division.kt` |
+| `LANGUAGE` | 639 | `annotations/instances/multiplatformInstantiation.kt`, `arithmetic/division.kt` |
 | `TARGET_BACKEND: WASM` | 121 | `casts/kt73931.kt`, `casts/wasmCastMessages.kt` |
 | `IGNORE_BACKEND: JVM_IR` | 52 | `binaryOp/call.kt`, `binaryOp/callNullable.kt` |
 | `TARGET_BACKEND: JS_IR, JS_IR_ES6` | 37 | `builtins/stringTemplateWithValueOf.kt`, `casts/functions/isFunKSmallJS.kt` |
@@ -31,8 +31,9 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | `TARGET_BACKEND: NATIVE` | 33 | `annotations/nativeThrows.kt`, `argumentOrder/varargAndDefaultParameters_ForNative.kt` |
 | `DONT_TARGET_EXACT_BACKEND: JVM_IR` | 28 | `associatedObjects/associatedObjectNested.kt`, `associatedObjects/findAssociatedObject.kt` |
 | `FREE_COMPILER_ARGS` | 20 | `basics/kt7972.kt`, `basics/unchecked_cast11.kt` |
-| `Java sources` | 12 | `constants/numberLiteralCoercionToInferredType.kt`, `fakeOverride/kt40180.kt` |
 | `API_VERSION` | 10 | `delegatedProperty/beforeDeclarationContainerOptimization.kt`, `volatile/volatileBool.kt` |
+| `-Xjava-direct` | 6 | `javaDirect/inheritedInnerClassFromExplicitlyImportedNestedSupertype.kt`, `javaDirect/inheritedNestedClassFromKotlinSupertype.kt` |
+| `Java sources` | 6 | `constants/numberLiteralCoercionToInferredType.kt`, `fakeOverride/kt40180.kt` |
 | `LAMBDAS: CLASS` | 4 | `functions/functionNtoString.kt`, `functions/functionNtoStringGeneric.kt` |
 | `ALLOW_KOTLIN_PACKAGE` | 2 | `annotations/intrinsicConstEvaluationInSources.kt`, `package/packageLocalClassNotImportedWithDefaultImport.kt` |
 | `ASSERTIONS_MODE` | 2 | `assert/alwaysDisable.kt`, `assert/alwaysEnable.kt` |
@@ -55,7 +56,7 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | bridges | 140 | 140 | 0 | 0 | 0 | 0 | 0 |
 | inline | 139 | 139 | 0 | 0 | 0 | 0 | 0 |
 | properties | 124 | 124 | 0 | 0 | 0 | 0 | 0 |
-| classes | 120 | 120 | 0 | 0 | 0 | 0 | 0 |
+| classes | 121 | 121 | 0 | 0 | 0 | 0 | 0 |
 | objects | 117 | 117 | 0 | 0 | 0 | 0 | 0 |
 | closures | 108 | 108 | 0 | 0 | 0 | 0 | 0 |
 | functions | 106 | 106 | 0 | 0 | 0 | 0 | 0 |
@@ -82,8 +83,8 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | versionOverloads | 43 | 43 | 0 | 0 | 0 | 0 | 0 |
 | boxingOptimization | 41 | 41 | 0 | 0 | 0 | 0 | 0 |
 | ir | 41 | 41 | 0 | 0 | 0 | 0 | 0 |
+| localClasses | 41 | 41 | 0 | 0 | 0 | 0 | 0 |
 | delegation | 40 | 40 | 0 | 0 | 0 | 0 | 0 |
-| localClasses | 40 | 40 | 0 | 0 | 0 | 0 | 0 |
 | strings | 40 | 40 | 0 | 0 | 0 | 0 | 0 |
 | ieee754 | 39 | 39 | 0 | 0 | 0 | 0 | 0 |
 | super | 39 | 39 | 0 | 0 | 0 | 0 | 0 |
@@ -147,13 +148,13 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | builtinStubMethods | 7 | 7 | 0 | 0 | 0 | 0 | 0 |
 | collections | 7 | 7 | 0 | 0 | 0 | 0 | 0 |
 | ktype | 7 | 7 | 0 | 0 | 0 | 0 | 0 |
+| mangling | 7 | 7 | 0 | 0 | 0 | 0 | 0 |
 | sameFileInSourceAndDependencies | 7 | 7 | 0 | 0 | 0 | 0 | 0 |
 | serialization | 7 | 7 | 0 | 0 | 0 | 0 | 0 |
 | topLevelInitializtion | 7 | 7 | 0 | 0 | 0 | 0 | 0 |
 | typeMapping | 7 | 7 | 0 | 0 | 0 | 0 | 0 |
 | destructuringDeclInLambdaParam | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
 | devirtualization | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
-| mangling | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
 | nullCheckOptimization | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
 | typeInfo | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
 | interfaceCallsNCasts | 5 | 5 | 0 | 0 | 0 | 0 | 0 |

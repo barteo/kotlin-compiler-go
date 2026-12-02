@@ -44,7 +44,8 @@ git -C "$repo" sparse-checkout set --no-cone \
 	/compiler/fir/checkers/checkers.jvm/gen/ \
 	/compiler/fir/raw-fir/raw-fir.common/gen/org/jetbrains/kotlin/fir/builder/FirSyntaxErrors.kt \
 	/compiler/ir/backend.jvm/src/org/jetbrains/kotlin/backend/jvm/JvmBackendErrors.kt \
-	/compiler/ir/backend.common/src/org/jetbrains/kotlin/backend/common/CommonBackendErrors.kt
+	/compiler/ir/backend.common/src/org/jetbrains/kotlin/backend/common/CommonBackendErrors.kt \
+	/core/language.version-settings/src/org/jetbrains/kotlin/config/LanguageVersionSettings.kt
 
 cd "$root"
 go build -o bin/kc ./cmd/kc
