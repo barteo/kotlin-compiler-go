@@ -9,22 +9,24 @@ import (
 // messages, before its members are resolved.
 func (c *Checker) valueClass(d *syntax.ClassDecl) {
 	switch {
-	case d.Interface:
-		c.errorf(d.P, "WRONG_MODIFIER_TARGET", "modifier 'value' is not applicable to 'interface'")
-		return
-	case d.Object:
-		c.errorf(d.P, "WRONG_MODIFIER_TARGET", "modifier 'value' is not applicable to 'object'")
+	case d.Interface || d.Object:
+		// The modifier checks report value on them as WRONG_MODIFIER_TARGET
+		// or, with data, INCOMPATIBLE_MODIFIERS.
 		return
 	case d.Local:
 		c.errorf(valueModPos(d), "VALUE_CLASS_NOT_TOP_LEVEL", "value class cannot be local or inner")
 		c.errorf(valueModPos(d), "WRONG_MODIFIER_TARGET", "modifier '%s' is not applicable to 'local class'", valueModName(d))
-	case !d.JvmInline:
-		c.errorf(d.P, "VALUE_CLASS_WITHOUT_JVM_INLINE_ANNOTATION", "value classes without '@JvmInline' annotation are not yet supported")
+	case !d.JvmInline && !inlineValue(d) && writtenMod(d, "value") && d.HasPrimary && len(d.CtorParams) == 1:
+		// kotlinc's FirJvmInlineApplicabilityChecker: a value class needs
+		// @JvmInline unless it is an inline value class (2.5's
+		// ExplicitInlineValueClassesSyntax); one without exactly one
+		// parameter has other errors.
+		c.errorf(valueModPos(d), "VALUE_CLASS_WITHOUT_JVM_INLINE_ANNOTATION", "value classes without '@JvmInline' annotation are not yet supported")
 	}
 	if d.Inner {
 		c.errorf(valueModPos(d), "VALUE_CLASS_NOT_TOP_LEVEL", "value class cannot be local or inner")
 	}
-	if d.Inline {
+	if d.Inline && !inlineValue(d) {
 		at := d.P
 		for _, m := range d.Written {
 			if m.Name == "inline" {
@@ -65,7 +67,9 @@ func (c *Checker) valueParam(d *syntax.ClassDecl) {
 	cls := d.Sym
 	if len(d.CtorParams) != 1 {
 		name := "INLINE_CLASS_CONSTRUCTOR_WRONG_PARAMETERS_SIZE"
-		if !d.HasPrimary {
+		if !d.WrittenPrimary {
+			// Or only the implicit one, as kotlinc's
+			// FirInlineClassDeclarationChecker.
 			name = "ABSENCE_OF_PRIMARY_CONSTRUCTOR_FOR_VALUE_CLASS"
 		}
 		c.errorf(d.P, name, "value class must have exactly one primary constructor parameter")
@@ -121,6 +125,23 @@ func valueModPos(d *syntax.ClassDecl) syntax.Pos {
 		}
 	}
 	return d.P
+}
+
+// writtenMod reports whether modifier name is written on d.
+func writtenMod(d *syntax.ClassDecl, name string) bool {
+	for _, m := range d.Written {
+		if m.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// inlineValue reports whether d is written inline value class, Kotlin
+// 2.5's form (ExplicitInlineValueClassesSyntax) of a @JvmInline value
+// class, which needs no @JvmInline and isn't deprecated.
+func inlineValue(d *syntax.ClassDecl) bool {
+	return d.Inline && writtenMod(d, "value")
 }
 
 // valueModName returns the modifier that makes d a value class.

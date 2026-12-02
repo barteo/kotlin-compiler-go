@@ -41,6 +41,24 @@ couldn't move here.
 - `external` on enum entries and constructor properties is a
   `WRONG_MODIFIER_TARGET` error (ForbidExternalEnumEntriesAndPrimaryConstructorProperties).
   Covered by `testdata/errors/externalEnumEntriesAndProperties.kt`.
+- Inline value classes (ExplicitInlineValueClassesSyntax, KT-90233):
+  `inline value class V(val x: Int)` and `value inline class` need no
+  `@JvmInline`, aren't deprecated, and are compiled as `@JvmInline value
+  class`, whose annotation the class file keeps and the metadata, as
+  kotlinc's, doesn't list. A plain `value class` still needs
+  `@JvmInline`. Covered by `testdata/lib/inlineValueClasses` (RC2's box
+  test `inlineValueClassSyntax.kt`, with kotlinc reading kc's library),
+  `testdata/errors/inlineValueClasses.kt` and `TestInlineValueClass`.
+- Chromium's nullability annotations (KT-88415):
+  `org.chromium.build.annotations`' `@Nullable`, `@NonNull`,
+  `@NullMarked` and `@NullUnmarked` are read as jSpecify's, at report
+  level WARN (STRICT only from Kotlin 2.7): they give warnings, not
+  enhanced types. kc reads them on the top of a method's result and
+  parameters' types and a field's, and the defaults of null-marked
+  classes, outer classes and methods, but not inside types (an array's
+  elements, type arguments) nor on a use of a type parameter, which
+  null-marked code makes as its argument is. Covered by
+  `testdata/javawarnings/chromium`.
 - Callable references used as receivers are no longer suspend-converted
   (`testdata/errors/stdlibSuspendConversionReceiver.kt`), and the box
   harness uses the `JVM` backend name.
@@ -130,8 +148,7 @@ failures:
 - A `when` without a matching branch throws a `NullPointerException`
   instead of `NoWhenBranchMatchedException` (3 box tests), and a throwing
   companion object initializer fails to verify (1).
-- Version overloads (`@IntroducedAt`) and the `inline value class`
-  syntax (ExplicitInlineValueClassesSyntax).
+- Version overloads (`@IntroducedAt`).
 
 - KSP fork (`KSP_COMMIT`) and kc-aa built against the 2.5.0-RC2 Analysis
   API: renamed and removed members (`compilerVisibility`, the enum entry
@@ -148,8 +165,7 @@ failures:
   the fork's fixtures.
 
 Other new 2.5 language features may change behaviour that no test covers
-yet, for example UnnamedLocalVariables and
-ExplicitInlineValueClassesSyntax. `bench/conformance/testfile.go`'s
+yet, for example UnnamedLocalVariables. `bench/conformance/testfile.go`'s
 `kotlin25Features` lists them all.
 
 ## Not moved here

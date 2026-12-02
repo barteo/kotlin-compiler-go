@@ -429,8 +429,7 @@ implement yet, whose tests the 2.4.21 harness skipped (see
 - **Parse/unsupported**: name-based and positional destructuring (34
   diagnostics tests, 8 box tests) and unnamed local variables.
 - **Check errors** in box tests: intrinsic constant evaluation of
-  unsigned operations and `name` (10), version overloads, and the
-  `inline value class` syntax.
+  unsigned operations and `name` (10) and version overloads.
 - **Accepts invalid**: 23 tests, the most in `tests/jvm` (6).
 
 The committed `.tsv` files serve as a ratchet: a change must make

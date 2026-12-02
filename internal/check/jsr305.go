@@ -15,7 +15,11 @@ import (
 // @Nullable or a project's @MyNonnull) and its defaults
 // (@TypeQualifierDefault, as @ParametersAreNonnullByDefault or Spring's
 // @NonNullApi on a package), androidx's RecentlyNonNull and
-// RecentlyNullable, and Vert.x's @Nullable. They leave a Java declaration's platform type as it
+// RecentlyNullable, Vert.x's @Nullable, and Chromium's annotations, which
+// kotlinc 2.5 reads as jSpecify's (KT-88415) but only warns by before
+// Kotlin 2.7: @Nullable and @NonNull, type annotations that are on the top
+// of a declaration's type, and the defaults of @NullMarked and
+// @NullUnmarked. They leave a Java declaration's platform type as it
 // is, and give it the nullability that kotlinc's warnings judge it by
 // (types.WarnNull): RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS
 // where it is nullable, TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS where it
@@ -31,6 +35,10 @@ const (
 	androidxRecentlyNonNull  = "Landroidx/annotation/RecentlyNonNull;"
 	androidxRecentlyNullable = "Landroidx/annotation/RecentlyNullable;"
 	vertxNullable            = "Lio/vertx/codegen/annotations/Nullable;"
+	chromiumNonNull          = "Lorg/chromium/build/annotations/NonNull;"
+	chromiumNullable         = "Lorg/chromium/build/annotations/Nullable;"
+	chromiumNullMarked       = "Lorg/chromium/build/annotations/NullMarked;"
+	chromiumNullUnmarked     = "Lorg/chromium/build/annotations/NullUnmarked;"
 	jsr305Nickname           = "Ljavax/annotation/meta/TypeQualifierNickname;"
 	jsr305CheckForNull       = "Ljavax/annotation/CheckForNull;"
 	jsr305Nullable           = "Ljavax/annotation/Nullable;"
@@ -47,6 +55,19 @@ type jsr305Info struct {
 	// stands for: WarnNone for @Nonnull(when = UNKNOWN), or if it has
 	// none.
 	null types.WarnNull
+	// jspecify is set on a default of jSpecify's kind, Chromium's
+	// @NullMarked or @NullUnmarked, which leaves the uses of type
+	// parameters as their arguments are.
+	jspecify bool
+}
+
+// chromiumDefaults are Chromium's @NullMarked and @NullUnmarked as
+// defaults for warnings: the types of a method's result and parameters,
+// and of a field, aren't null in null-marked code, and are platform types
+// in null-unmarked code, which an enclosing @NullMarked doesn't reach.
+var chromiumDefaults = map[string]jsr305Info{
+	chromiumNullMarked:   {defaults: []string{"METHOD", "PARAMETER", "FIELD"}, null: types.WarnNotNull, jspecify: true},
+	chromiumNullUnmarked: {defaults: []string{"METHOD", "PARAMETER", "FIELD"}, jspecify: true},
 }
 
 // jsr305Cache holds what Path.Load's classes are to JSR-305: by
@@ -176,6 +197,14 @@ type jsr305Scope []jsr305Info
 func (t *classTable) jsr305Defaults(as []string) jsr305Scope {
 	var out jsr305Scope
 	for _, a := range as {
+		if ji, ok := chromiumDefaults[a]; ok {
+			if a == chromiumNullMarked && slices.Contains(as, chromiumNullUnmarked) {
+				// Both are as @NullUnmarked.
+				continue
+			}
+			out = append(out, ji)
+			continue
+		}
 		if ji := t.jsr305Annotation(a, 0); ji.defaults != nil {
 			out = append(out, ji)
 		}
@@ -216,16 +245,18 @@ func (t *classTable) jsr305Scopes(info *classfile.Info) []jsr305Scope {
 // A nullability annotation that isn't only for warnings decides its type
 // itself (enhance), and an explicit JSR-305 qualifier comes before the
 // defaults, which come from the nearest of scopes that has one for pos.
-func (t *classTable) warnNull(own []string, scopes []jsr305Scope, pos string) types.WarnNull {
+// Those of jSpecify's kind don't make the type of a use of a type
+// parameter, tparam, non-null: it is as its argument is.
+func (t *classTable) warnNull(own []string, scopes []jsr305Scope, pos string, tparam bool) types.WarnNull {
 	nn, n, explicit := false, false, false
 	for _, a := range own {
 		if _, ok := javaNullability[a]; ok {
 			return types.WarnNone
 		}
 		switch a {
-		case androidxRecentlyNonNull:
+		case androidxRecentlyNonNull, chromiumNonNull:
 			nn, explicit = true, true
-		case androidxRecentlyNullable, vertxNullable:
+		case androidxRecentlyNullable, vertxNullable, chromiumNullable:
 			n, explicit = true, true
 		default:
 			if ji := t.jsr305Annotation(a, 0); ji.nickname {
@@ -242,6 +273,9 @@ func (t *classTable) warnNull(own []string, scopes []jsr305Scope, pos string) ty
 		for _, ji := range scope {
 			if slices.Contains(ji.defaults, pos) || slices.Contains(ji.defaults, "TYPE_USE") {
 				found = true
+				if ji.jspecify && tparam {
+					continue
+				}
 				nn, n = nn || ji.null == types.WarnNotNull, n || ji.null == types.WarnNullable
 			}
 		}
@@ -295,7 +329,7 @@ func (t *classTable) agreeWithOverridden(f *types.FunSym, m classfile.Member, in
 			if d := t.jsr305Defaults(m2.Annotations); d != nil {
 				own = append([]jsr305Scope{d}, scopes...)
 			}
-			if f.WarnRet != types.WarnNone && t.warnNull(classfile.Nullability(m2.Annotations, m2.When), own, "METHOD") != f.WarnRet {
+			if f.WarnRet != types.WarnNone && t.warnNull(retWarnAnnotations(m2, f.Ret), own, "METHOD", f.Ret.IsParam()) != f.WarnRet {
 				f.WarnRet = types.WarnNone
 			}
 			off := n - len(m2.ParamAnnotations)
@@ -303,16 +337,50 @@ func (t *classTable) agreeWithOverridden(f *types.FunSym, m classfile.Member, in
 				if p.WarnNull == types.WarnNone {
 					continue
 				}
-				var as []string
-				if i := j - off; i >= 0 && i < len(m2.ParamAnnotations) {
-					as = classfile.Nullability(m2.ParamAnnotations[i], paramWhen(m2, i))
-				}
-				if t.warnNull(as, own, "PARAMETER") != p.WarnNull {
+				if t.warnNull(paramWarnAnnotations(m2, j, off, p.Type), own, "PARAMETER", p.Type.IsParam()) != p.WarnNull {
 					p.WarnNull = types.WarnNone
 				}
 			}
 		}
 	}
+}
+
+// warnAnnotations returns the annotations that give a Java declaration's
+// type t its nullability for warnings: decl, its declaration annotations,
+// and those of the type annotations top on the top of its type that are
+// Chromium's. A Java source's Chromium annotation among decl, which is a
+// type annotation only, is on an array's elements rather than the array.
+func warnAnnotations(decl, top []string, t types.Type) []string {
+	array := arrayDepth(t) > 0
+	var out []string
+	for _, a := range decl {
+		if !array || a != chromiumNonNull && a != chromiumNullable {
+			out = append(out, a)
+		}
+	}
+	for _, a := range top {
+		if a == chromiumNonNull || a == chromiumNullable {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// retWarnAnnotations returns the annotations of the result, of type t, of
+// Java method m that give it its nullability for warnings.
+func retWarnAnnotations(m classfile.Member, t types.Type) []string {
+	return warnAnnotations(classfile.Nullability(m.Annotations, m.When), topTypeNulls(m.TypeNulls, classfile.TargetReturn, 0), t)
+}
+
+// paramWarnAnnotations returns the annotations of parameter j, of type t,
+// of Java method m, whose m.ParamAnnotations are those of its parameters
+// from off, that give it its nullability for warnings.
+func paramWarnAnnotations(m classfile.Member, j, off int, t types.Type) []string {
+	var decl []string
+	if i := j - off; i >= 0 && i < len(m.ParamAnnotations) {
+		decl = classfile.Nullability(m.ParamAnnotations[i], paramWhen(m, i))
+	}
+	return warnAnnotations(decl, topTypeNulls(m.TypeNulls, classfile.TargetParam, j), t)
 }
 
 // descParams returns the number of parameters of method descriptor desc.

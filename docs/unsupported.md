@@ -138,7 +138,10 @@ own tests.
     `@ParametersAreNonnullByDefault` or Spring's `@NonNullApi` and
     `@NonNullFields`) on methods, classes, outer classes and packages
     (`package-info`), androidx's `RecentlyNonNull` and
-    `RecentlyNullable`, and Vert.x's `@Nullable`. The receiver warning
+    `RecentlyNullable`, Vert.x's `@Nullable`, and Chromium's
+    `@Nullable`, `@NonNull`, `@NullMarked` and `@NullUnmarked` (not
+    inside types, nor null-marked uses of type parameters). The
+    receiver warning
     is reported of an explicit receiver of a member, of an extension on
     a type that isn't nullable, of an operator or a `for` loop; the
     mismatch of an argument, an assigned value, a condition, a thrown
