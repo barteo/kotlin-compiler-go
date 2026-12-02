@@ -4,6 +4,7 @@
 //	go run ./bench/vmperf [-runs 5] [-o bench/results/vm-perf.md]
 //	go run ./bench/vmperf -check     # each program once under kc run, outputs compared
 //	go run ./bench/vmperf -update    # rewrite bench/vm/*.out from the JVM
+//	go run ./bench/vmperf -kc        # time kc run alone; write no report
 //
 // Each program times its own work with System.nanoTime and prints
 // "bench-ns <n>" to stderr, so kc and the JVM are compared on the work
@@ -72,14 +73,15 @@ func main() {
 	update := flag.Bool("update", false, "rewrite the programs' .out files from the JVM's output")
 	out := flag.String("o", "bench/results/vm-perf.md", "the report to write")
 	only := flag.String("only", "", "run only the programs whose names start with this")
+	kcOnly := flag.Bool("kc", false, "time kc run alone, without the JVM; write no report")
 	flag.Parse()
-	if err := run(*runs, *check, *update, *out, *only); err != nil {
+	if err := run(*runs, *check, *update, *kcOnly, *out, *only); err != nil {
 		fmt.Fprintln(os.Stderr, "vmperf:", err)
 		os.Exit(1)
 	}
 }
 
-func run(runs int, check, update bool, out, only string) error {
+func run(runs int, check, update, kcOnly bool, out, only string) error {
 	if _, err := os.Stat(progDir); err != nil {
 		return fmt.Errorf("run from the repository's root: %v", err)
 	}
@@ -104,6 +106,10 @@ func run(runs int, check, update bool, out, only string) error {
 	var jvm *jvmTools
 	if check {
 		runs = 1
+	} else if kcOnly {
+		if update {
+			return fmt.Errorf("-update and -kc don't go together")
+		}
 	} else if jvm = findJVM(lib); update && jvm == nil {
 		return fmt.Errorf("-update needs java and kotlinc")
 	}
@@ -203,7 +209,7 @@ func run(runs int, check, update bool, out, only string) error {
 	if failed {
 		return fmt.Errorf("some programs failed")
 	}
-	if check {
+	if check || kcOnly {
 		return nil
 	}
 
