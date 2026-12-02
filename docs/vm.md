@@ -109,7 +109,7 @@ Wall times on this machine vary by about ±15% between runs. For comparing inter
 
 CI's "kc run without a JDK" job deletes the runner's JDKs and checks that none is left. Then it runs:
 - the VM's and the runtime library's tests;
-- `TestInterp` and `TestInterpJars`, failing if anything skips;
+- `TestInterp`, `TestInterpJars` and cmd/kc's jar tests (`kc -runtime -d app.jar`, then `kc run app.jar`), failing if anything skips;
 - `kc run` itself, and `go run ./bench/vmperf -check`.
 
 The Kotlin libraries come from the kotlinc distribution's `lib/` through `KOTLIN_HOME`; kc never runs the kotlinc launcher.

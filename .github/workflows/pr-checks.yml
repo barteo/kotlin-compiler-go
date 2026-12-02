@@ -138,10 +138,10 @@ jobs:
           java -version
           kotlinc -version
 
-      # The library jars TestInterpJars runs programs against; it skips
-      # without them.
+      # The library jars TestInterpJars and cmd/kc's TestRunJarJsoup run
+      # programs against; they skip without them.
       - name: Fetch interp jars
-        if: matrix.shard.name == 'driver others'
+        if: matrix.shard.name == 'driver others' || matrix.shard.name == 'other packages'
         run: |
           dir=$(KC_JARS_DIR="$RUNNER_TEMP/interp-jars" bench/interp-jars.sh)
           echo "KC_TEST_JARS=$dir" >> "$GITHUB_ENV"
@@ -235,6 +235,8 @@ jobs:
         run: |
           go test -v ./internal/vm ./internal/krt 2>&1 | tee "$RUNNER_TEMP/test.log"
           go test -v ./internal/driver -run '^(TestInterp|TestInterpJars)$' 2>&1 | tee -a "$RUNNER_TEMP/test.log"
+          # kc run of jars; TestRunKotlincJar needs kotlinc and java.
+          go test -v ./cmd/kc -run '^(TestRunJar|TestRunJarJsoup)$' 2>&1 | tee -a "$RUNNER_TEMP/test.log"
 
       # A missing jar skips a test; a missing standard library drops the
       # stdlib variants of TestInterp's programs without a skip, so its
