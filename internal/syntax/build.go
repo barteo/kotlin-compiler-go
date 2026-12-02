@@ -243,10 +243,16 @@ func Suppressions(a *Annotation) (invisible, shadowed, dsl bool) {
 
 // InlineClass makes m, the modifiers of a deprecated inline class whose
 // keyword is at kw, those of a value class, which kotlinc annotates
-// @JvmInline.
+// @JvmInline. An inline value class, Kotlin 2.5's
+// (ExplicitInlineValueClassesSyntax), gets the annotation too, unless it
+// is written, but JvmInline still says whether it is.
 func InlineClass(m *Modifiers, kw Pos) {
-	m.Annotations = append(m.Annotations, Annotation{P: kw, Name: "kotlin.jvm.JvmInline", Implicit: true})
-	m.Value, m.JvmInline = true, true
+	if !m.JvmInline {
+		m.Annotations = append(m.Annotations, Annotation{P: kw, Name: "kotlin.jvm.JvmInline", Implicit: true})
+	}
+	if !m.Value {
+		m.Value, m.JvmInline = true, true
+	}
 }
 
 // EnumAnnotation makes m, the modifiers of a class written both enum and

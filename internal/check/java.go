@@ -567,7 +567,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 				}
 			}
 		}
-		if t.javaTypes && (len(scopes) > 0 || len(m.Annotations) > 0 || len(m.ParamAnnotations) > 0) {
+		if t.javaTypes && (len(scopes) > 0 || len(m.Annotations) > 0 || len(m.ParamAnnotations) > 0 || len(m.TypeNulls) > 0) {
 			t.warnSignature(f, m, off, varargs, scopes)
 			if f.WarnRet != types.WarnNone || slices.ContainsFunc(f.Params, func(p *types.VarSym) bool { return p.WarnNull != types.WarnNone }) {
 				t.agreeWithOverridden(f, m, info)
@@ -663,7 +663,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 					prev.Ambiguous = true
 					continue
 				}
-				cls.JavaFields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, javaFieldType(ft), classMarked), WarnNull: t.fieldWarnNull(fd, scopes), Kind: types.Prop, Owner: cls, Resolved: true, Final: true,
+				cls.JavaFields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, javaFieldType(ft), classMarked), WarnNull: t.fieldWarnNull(fd, ft, scopes), Kind: types.Prop, Owner: cls, Resolved: true, Final: true,
 					JvmField: true, Mutable: fd.Access&classfile.AccFinal == 0, Protected: fd.Access&classfile.AccProtected != 0, PackagePrivate: pkgPrivate,
 					Deprecated: classFileDeprecation(fd.Deprecated)}
 			}
@@ -702,7 +702,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 			continue
 		}
 		if ok && ft.K != types.Unit {
-			cls.Fields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, ft, classMarked), WarnNull: t.fieldWarnNull(fd, scopes), Kind: types.Static, Owner: cls, Resolved: true,
+			cls.Fields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, ft, classMarked), WarnNull: t.fieldWarnNull(fd, ft, scopes), Kind: types.Static, Owner: cls, Resolved: true,
 				Constant: fieldConstant(fd), Mutable: fd.Access&classfile.AccFinal == 0, PackagePrivate: pkgPrivate,
 				Protected: fd.Access&classfile.AccProtected != 0, MaybeConst: fd.MaybeConstant, ConstReads: fd.KotlinReads, Deprecated: classFileDeprecation(fd.Deprecated)}
 		}
@@ -807,27 +807,24 @@ func (t *classTable) warnSignature(f *types.FunSym, m classfile.Member, off int,
 		scopes = append([]jsr305Scope{own}, scopes...)
 	}
 	if f.Ret.P && m.Name != "<init>" {
-		f.WarnRet = t.warnNull(classfile.Nullability(m.Annotations, m.When), scopes, "METHOD")
+		f.WarnRet = t.warnNull(retWarnAnnotations(m, f.Ret), scopes, "METHOD", f.Ret.IsParam())
 	}
 	for j, p := range f.Params {
 		if !p.Type.P || varargs && j == len(f.Params)-1 {
 			continue
 		}
-		var as []string
-		if i := j - off; i >= 0 && i < len(m.ParamAnnotations) {
-			as = classfile.Nullability(m.ParamAnnotations[i], paramWhen(m, i))
-		}
-		p.WarnNull = t.warnNull(as, scopes, "PARAMETER")
+		p.WarnNull = t.warnNull(paramWarnAnnotations(m, j, off, p.Type), scopes, "PARAMETER", p.Type.IsParam())
 	}
 }
 
 // fieldWarnNull returns the nullability, for warnings, of Java field fd:
 // see warnNull.
-func (t *classTable) fieldWarnNull(fd classfile.Member, scopes []jsr305Scope) types.WarnNull {
-	if !t.javaTypes || fd.Access&classfile.AccEnum != 0 || len(scopes) == 0 && len(fd.Annotations) == 0 {
+func (t *classTable) fieldWarnNull(fd classfile.Member, ft types.Type, scopes []jsr305Scope) types.WarnNull {
+	if !t.javaTypes || fd.Access&classfile.AccEnum != 0 || len(scopes) == 0 && len(fd.Annotations) == 0 && len(fd.TypeNulls) == 0 {
 		return types.WarnNone
 	}
-	return t.warnNull(classfile.Nullability(fd.Annotations, fd.When), scopes, "FIELD")
+	as := warnAnnotations(classfile.Nullability(fd.Annotations, fd.When), topTypeNulls(fd.TypeNulls, classfile.TargetField, 0), ft)
+	return t.warnNull(as, scopes, "FIELD", ft.IsParam())
 }
 
 // paramWhen returns the when element of the JSR-305 @Nonnull of method

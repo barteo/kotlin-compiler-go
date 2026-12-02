@@ -138,7 +138,9 @@ func incompatibleMods(a, b string, isClass bool) bool {
 	}
 	for _, p := range [][2]string{
 		{"data", "open"}, {"data", "inner"}, {"data", "abstract"}, {"data", "sealed"},
-		{"data", "inline"}, {"data", "value"}, {"inline", "value"},
+		// inline and value together are Kotlin 2.5's inline value class
+		// (ExplicitInlineValueClassesSyntax).
+		{"data", "inline"}, {"data", "value"},
 		{"const", "abstract"}, {"const", "open"}, {"const", "override"},
 		{"private", "override"}, {"crossinline", "noinline"},
 		{"sealed", "inner"}, {"expect", "actual"},

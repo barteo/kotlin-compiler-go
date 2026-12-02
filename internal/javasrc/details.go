@@ -158,7 +158,8 @@ var nullabilityPackages = map[string]bool{"org.jetbrains.annotations": true, "an
 	"org.eclipse.jdt.annotation": true, "org.checkerframework.checker.nullness.qual": true,
 	"org.checkerframework.checker.nullness.compatqual": true, "edu.umd.cs.findbugs.annotations": true,
 	"lombok": true, "io.reactivex.annotations": true, "io.reactivex.rxjava3.annotations": true,
-	"javax.annotation": true, "org.jspecify.annotations": true, "org.jspecify.nullness": true}
+	"javax.annotation": true, "org.jspecify.annotations": true, "org.jspecify.nullness": true,
+	"org.chromium.build.annotations": true}
 
 // methodAnnotations returns the descriptors of a method's annotations as
 // its class file's member lists them: all of them, as annotationNames
