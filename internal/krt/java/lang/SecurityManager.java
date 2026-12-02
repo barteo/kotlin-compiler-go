@@ -8,6 +8,7 @@ public class SecurityManager {
     public native java.lang.Object getSecurityContext();
     public native void checkCreateClassLoader();
     public native void checkAccess(java.lang.Thread p0);
+    public native void checkAccess(java.lang.ThreadGroup p0);
     public native void checkExit(int p0);
     public native void checkExec(java.lang.String p0);
     public native void checkLink(java.lang.String p0);
@@ -30,4 +31,5 @@ public class SecurityManager {
     public native void checkPackageDefinition(java.lang.String p0);
     public native void checkSetFactory();
     public native void checkSecurityAccess(java.lang.String p0);
+    public native java.lang.ThreadGroup getThreadGroup();
 }

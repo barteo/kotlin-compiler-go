@@ -910,25 +910,8 @@ func init() {
 			if s, ok := a[0].R.native.(*threadState); ok && s.ueh != nil {
 				return Ref(s.ueh), nil
 			}
-			return Ref(t.vm.newGo("java/lang/ThreadGroup$Handler", nil)), nil
-		}),
-	)
-	// The thread group's handler: the default handler's, or the stack
-	// trace.
-	defGoClass("java/lang/ThreadGroup$Handler", "", []string{"java/lang/Thread$UncaughtExceptionHandler"},
-		"uncaughtException(Ljava/lang/Thread;Ljava/lang/Throwable;)V", nat(func(t *Thread, a []Value) (Value, *Object) {
-			t.vm.mu.Lock()
-			d := t.vm.defaultUEH
-			t.vm.mu.Unlock()
-			if d != nil {
-				return t.vcall(d, "uncaughtException", "(Ljava/lang/Thread;Ljava/lang/Throwable;)V", a[1], a[2])
-			}
-			name := "?"
-			if s, ok := a[1].R.native.(*threadState); ok {
-				name = s.name
-			}
-			t.vm.uncaughtIn(t, name, a[2].R)
-			return void, nil
+			s, _ := a[0].R.native.(*threadState)
+			return Ref(t.threadGroup(s)), nil
 		}),
 	)
 }
@@ -940,9 +923,13 @@ func (vm *VM) systemLoader() *Object {
 }
 
 // dispatchUncaught hands an exception a thread didn't catch to its
-// handler: its own, the default one, or the stack trace on stderr.
+// handler: its own, its group's, the default one, or the stack trace
+// on stderr.
 func (vm *VM) dispatchUncaught(t *Thread, s *threadState, exc *Object) {
 	h := s.ueh
+	if h == nil && s.group != nil {
+		h = s.group // its uncaughtException goes to its parent's
+	}
 	if h == nil {
 		vm.mu.Lock()
 		h = vm.defaultUEH

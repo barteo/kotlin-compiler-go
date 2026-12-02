@@ -640,8 +640,10 @@ func (t *Thread) startThread(o *Object) *Object {
 	if !s.daemon {
 		vm.threads.Add(1)
 	}
+	vm.live.Store(o, struct{}{})
 	go func() {
 		defer func() {
+			vm.live.Delete(o)
 			close(s.done)
 			if !s.daemon {
 				vm.threads.Done()

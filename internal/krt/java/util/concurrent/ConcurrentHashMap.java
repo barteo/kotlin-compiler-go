@@ -17,6 +17,7 @@ public class ConcurrentHashMap<K, V> extends java.util.AbstractMap<K, V> impleme
     public native void putAll(java.util.Map<? extends K, ? extends V> p0);
     public native V remove(java.lang.Object p0);
     public native void clear();
+    public native java.util.concurrent.ConcurrentHashMap.KeySetView<K, V> keySet();
     public native java.util.Collection<V> values();
     public native java.util.Set<java.util.Map.Entry<K, V>> entrySet();
     public native int hashCode();
@@ -37,6 +38,9 @@ public class ConcurrentHashMap<K, V> extends java.util.AbstractMap<K, V> impleme
     public native java.util.Enumeration<K> keys();
     public native java.util.Enumeration<V> elements();
     public native long mappingCount();
+    public static native <K> java.util.concurrent.ConcurrentHashMap.KeySetView<K, java.lang.Boolean> newKeySet();
+    public static native <K> java.util.concurrent.ConcurrentHashMap.KeySetView<K, java.lang.Boolean> newKeySet(int p0);
+    public native java.util.concurrent.ConcurrentHashMap.KeySetView<K, V> keySet(V p0);
     public native void forEach(long p0, java.util.function.BiConsumer<? super K, ? super V> p1);
     public native <U> void forEach(long p0, java.util.function.BiFunction<? super K, ? super V, ? extends U> p1, java.util.function.Consumer<? super U> p2);
     public native <U> U search(long p0, java.util.function.BiFunction<? super K, ? super V, ? extends U> p1);
@@ -68,4 +72,27 @@ public class ConcurrentHashMap<K, V> extends java.util.AbstractMap<K, V> impleme
     public native double reduceEntriesToDouble(long p0, java.util.function.ToDoubleFunction<java.util.Map.Entry<K, V>> p1, double p2, java.util.function.DoubleBinaryOperator p3);
     public native long reduceEntriesToLong(long p0, java.util.function.ToLongFunction<java.util.Map.Entry<K, V>> p1, long p2, java.util.function.LongBinaryOperator p3);
     public native int reduceEntriesToInt(long p0, java.util.function.ToIntFunction<java.util.Map.Entry<K, V>> p1, int p2, java.util.function.IntBinaryOperator p3);
+
+    public static final class KeySetView<K, V> implements java.util.Set<K>, java.io.Serializable {
+        public native V getMappedValue();
+        public native boolean contains(java.lang.Object p0);
+        public native boolean remove(java.lang.Object p0);
+        public native java.util.Iterator<K> iterator();
+        public native boolean add(K p0);
+        public native boolean addAll(java.util.Collection<? extends K> p0);
+        public native int hashCode();
+        public native boolean equals(java.lang.Object p0);
+        public native java.util.Spliterator<K> spliterator();
+        public native void forEach(java.util.function.Consumer<? super K> p0);
+        public native java.util.concurrent.ConcurrentHashMap<K, V> getMap();
+        public final native void clear();
+        public final native int size();
+        public final native boolean isEmpty();
+        public final native java.lang.Object[] toArray();
+        public final native <T> T[] toArray(T[] p0);
+        public final native java.lang.String toString();
+        public final native boolean containsAll(java.util.Collection<?> p0);
+        public native boolean removeAll(java.util.Collection<?> p0);
+        public final native boolean retainAll(java.util.Collection<?> p0);
+    }
 }

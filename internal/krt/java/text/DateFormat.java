@@ -4,6 +4,7 @@ package java.text;
 
 public abstract class DateFormat extends java.text.Format {
     protected java.util.Calendar calendar;
+    protected java.text.NumberFormat numberFormat;
     public static final int ERA_FIELD = 0;
     public static final int YEAR_FIELD = 1;
     public static final int MONTH_FIELD = 2;
@@ -46,6 +47,8 @@ public abstract class DateFormat extends java.text.Format {
     public static native java.util.Locale[] getAvailableLocales();
     public native void setCalendar(java.util.Calendar p0);
     public native java.util.Calendar getCalendar();
+    public native void setNumberFormat(java.text.NumberFormat p0);
+    public native java.text.NumberFormat getNumberFormat();
     public native void setTimeZone(java.util.TimeZone p0);
     public native java.util.TimeZone getTimeZone();
     public native void setLenient(boolean p0);

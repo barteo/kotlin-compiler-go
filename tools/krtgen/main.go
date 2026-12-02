@@ -180,6 +180,8 @@ func (g *gen) class(b *strings.Builder, name, simple, indent string) {
 		sup, ok := s.fieldType()
 		if ok && info.Super != "java/lang/Object" && !isEnum {
 			supers = append(supers, sup)
+		} else if a := g.knownAncestor(info.Super); !ok && a != "" && !isEnum {
+			supers = append(supers, javaName(a))
 		}
 		for n := 0; !s.done(); n++ {
 			if t, ok := s.fieldType(); ok {
@@ -189,8 +191,8 @@ func (g *gen) class(b *strings.Builder, name, simple, indent string) {
 			}
 		}
 	} else {
-		if info.Super != "" && info.Super != "java/lang/Object" && !isEnum && g.known[info.Super] {
-			supers = append(supers, javaName(info.Super))
+		if a := g.knownAncestor(info.Super); a != "" && !isEnum {
+			supers = append(supers, javaName(a))
 		}
 		for _, i := range info.Interfaces {
 			if g.known[i] {
@@ -560,6 +562,23 @@ func descParams(desc string) []string {
 		i = j + 1
 	}
 	return ps
+}
+
+// knownAncestor returns class name or the nearest of its superclasses
+// that the list has, as Number is LongAdder's past Striped64, or "" for
+// Object or none.
+func (g *gen) knownAncestor(name string) string {
+	for name != "" && name != "java/lang/Object" {
+		if g.known[name] {
+			return name
+		}
+		info, err := g.cp.Load(name)
+		if err != nil {
+			return ""
+		}
+		name = info.Super
+	}
+	return ""
 }
 
 // knownSupers returns the superinterfaces of interface name, which the

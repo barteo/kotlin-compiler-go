@@ -15,8 +15,13 @@ public class Thread implements java.lang.Runnable {
     protected native java.lang.Object clone();
     public Thread() {}
     public Thread(java.lang.Runnable p0) {}
+    public Thread(java.lang.ThreadGroup p0, java.lang.Runnable p1) {}
     public Thread(java.lang.String p0) {}
+    public Thread(java.lang.ThreadGroup p0, java.lang.String p1) {}
     public Thread(java.lang.Runnable p0, java.lang.String p1) {}
+    public Thread(java.lang.ThreadGroup p0, java.lang.Runnable p1, java.lang.String p2) {}
+    public Thread(java.lang.ThreadGroup p0, java.lang.Runnable p1, java.lang.String p2, long p3) {}
+    public Thread(java.lang.ThreadGroup p0, java.lang.Runnable p1, java.lang.String p2, long p3, boolean p4) {}
     public static native java.lang.Thread startVirtualThread(java.lang.Runnable p0);
     public final native boolean isVirtual();
     public native void start();
@@ -32,6 +37,7 @@ public class Thread implements java.lang.Runnable {
     public final native int getPriority();
     public final native void setName(java.lang.String p0);
     public final native java.lang.String getName();
+    public final native java.lang.ThreadGroup getThreadGroup();
     public static native int activeCount();
     public static native int enumerate(java.lang.Thread[] p0);
     public native int countStackFrames();

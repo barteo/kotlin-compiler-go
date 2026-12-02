@@ -24,7 +24,13 @@ type VM struct {
 
 	mu      sync.Mutex
 	classes map[string]*Class
-	prims   map[byte]*Class
+
+	groupsOnce sync.Once
+	sysGroup   *Object // the ThreadGroups "system" and "main"
+	mainGroup  *Object
+	live       sync.Map // started threads' objects that haven't ended
+	mainObj    *Object  // the main thread's object
+	prims      map[byte]*Class
 
 	stringClass *Class
 	internMu    sync.Mutex
@@ -209,6 +215,7 @@ func (vm *VM) startMain(t *Thread) *Object {
 	}
 	t.obj = vm.alloc(tc)
 	t.obj.native = &threadState{t: t, name: "main", priority: 5, id: 1, main: true, started: true}
+	vm.mainObj = t.obj
 	return nil
 }
 
