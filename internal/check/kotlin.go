@@ -2260,6 +2260,7 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 			if g := t.memberExtProp(p, cls, scope, methods); g != nil {
 				inlineIn(cls.Name, g, g.ExtSetter)
 				annotateProp(p, annots, g, g.ExtSetter)
+				accessorsThrow(throws, g, g.ExtSetter)
 				g.Static = statics[g.JVM()+g.Desc]
 				if g.ExtSetter != nil {
 					g.ExtSetter.Static = statics[g.ExtSetter.JVM()+g.ExtSetter.Desc]
@@ -2277,6 +2278,7 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 		if kp := t.kprop(p, cls, scope, methods, metaGetter, metaSetter); kp != nil {
 			inlineIn(cls.Name, kp.Getter, kp.Setter)
 			annotateProp(p, annots, kp.Getter, kp.Setter)
+			accessorsThrow(throws, kp.Getter, kp.Setter)
 			if cls.Value {
 				kp.Getter.Impl, kp.Getter.Facade = true, cls.Name
 			}

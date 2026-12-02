@@ -160,6 +160,7 @@ func (c *Checker) declareExtSetter(d *syntax.PropDecl, cls *types.ClassSym, modu
 // must have a getter and can't have an initializer: there is no field.
 func (c *Checker) resolveExtProp(d *syntax.PropDecl) {
 	sym := d.Sym
+	c.accessorThrows(d)
 	c.funModifiers(d.Modifiers, d.P, "property")
 	switch {
 	case d.Init != nil:
@@ -360,14 +361,24 @@ func (c *Checker) checkExtPropOverrides(d *syntax.ClassDecl) {
 			}
 			if od := o.JVM() + memberDesc(o); od != own && !contains(f.Bridges, od) {
 				f.Bridges = append(f.Bridges, od)
+				bridgeOf(f, od, o)
 			}
 			if st, ost := pd.Setter, o.ExtSetter; st != nil && st.Sym != nil && ost != nil {
 				if od := ost.JVM() + memberDesc(ost); od != types.InstanceJVM(st.Sym)+memberDesc(st.Sym) && !contains(st.Sym.Bridges, od) {
 					st.Sym.Bridges = append(st.Sym.Bridges, od)
+					bridgeOf(st.Sym, od, ost)
 				}
 			}
 		}
 	}
+}
+
+// bridgeOf records o as the function that bridge b of f overrides.
+func bridgeOf(f *types.FunSym, b string, o *types.FunSym) {
+	if f.BridgeOf == nil {
+		f.BridgeOf = map[string]*types.FunSym{}
+	}
+	f.BridgeOf[b] = o
 }
 
 // mayHaveMemberExts reports whether class cls may declare or inherit

@@ -62,3 +62,41 @@ interface VI<T> {
     @Throws(IOException::class)
     fun v(t: T): Any
 }
+
+// Accessors: @Throws on a getter or setter, or @get:/@set:Throws on the
+// property.
+interface P<T> {
+    val x: T @Throws(IOException::class) get
+}
+
+interface Q<T> {
+    var y: T
+        @Throws(IOException::class) get
+        @Throws(IOException::class) set
+}
+
+interface R<T> {
+    @get:Throws(IOException::class) @set:Throws(IllegalStateException::class)
+    var z: T
+}
+
+interface E0<T> {
+    val e: T @Throws get
+}
+
+interface Pl<T> {
+    val w: T
+}
+
+abstract class AB<T> {
+    @get:Throws(IOException::class)
+    abstract val a: T
+}
+
+open class OC {
+    open val o: String @Throws(IOException::class) get() = ""
+}
+
+interface X<T> {
+    val T.ext: T @Throws(IOException::class) get
+}
