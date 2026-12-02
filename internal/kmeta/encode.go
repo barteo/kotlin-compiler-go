@@ -251,7 +251,7 @@ func WriteLocalSynthetic() Header { return Header{K: KindSynthetic, MV: Version,
 // XILambda are the extra flags kotlinc writes on a lambda's class.
 const XILambda = XI | 256 | 1024
 
-// XIInlineLambda are the extra flags kotlinc 2.4 writes on the class of a
+// XIInlineLambda are the extra flags kotlinc writes on the class of a
 // lambda, or of a SAM conversion, in the body of an inline function other
 // modules copy: those of a lambda, with 512 in place of 1024, and
 // XIPublicABI.

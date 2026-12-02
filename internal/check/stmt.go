@@ -691,7 +691,7 @@ func (c *Checker) varStmt(s *syntax.VarStmt) {
 		v := c.value(s.Init, t)
 		c.initExpr = prev
 		n := len(c.errs)
-		c.assignableExpr(v, t, s.Init, syntax.StartPos(s.Init), "INITIALIZER_TYPE_MISMATCH")
+		c.assignableExpr(v, t, s.Init, mismatchPos(s.Init), "INITIALIZER_TYPE_MISMATCH")
 		c.noInferInit(s.Init, n)
 	default:
 		c.elvisFull, _ = s.Init.(*syntax.Binary) // see elvisHint
@@ -1637,7 +1637,7 @@ func (c *Checker) assign(s *syntax.Assign) {
 			want = javaArray(tt)
 		}
 		vt := c.checkedValue(s.Value, "ASSIGNMENT_TYPE_MISMATCH", func() types.Type { return c.value(s.Value, want) })
-		c.assignableExpr(vt, want, s.Value, syntax.StartPos(s.Value), "ASSIGNMENT_TYPE_MISMATCH")
+		c.assignableExpr(vt, want, s.Value, mismatchPos(s.Value), "ASSIGNMENT_TYPE_MISMATCH")
 		if id, ok := s.Value.(*syntax.Ident); len(c.errs) == n && !(ok && strings.HasPrefix(id.Name, "$p")) {
 			// Not a property reference's set, which is mutable still,
 			// as kotlinc's: Klass<*>::mutableProperty.
@@ -2047,4 +2047,27 @@ func exactValue(x syntax.Expr) bool {
 		return ok && d.Ret != nil && d.Ret.Exact
 	}
 	return false
+}
+
+// mismatchPos returns where kotlinc reports that x, an initializer, a
+// default value or an assigned value, doesn't fit its expected type: at
+// the selector of a qualified expression or a callable reference with a
+// receiver, not written in parentheses, which a multi-line call chain's
+// last line has; otherwise where x starts.
+func mismatchPos(x syntax.Expr) syntax.Pos {
+	switch y := x.(type) {
+	case *syntax.Call:
+		if m, ok := y.Fun.(*syntax.Member); ok && !y.Paren && !y.Invoke && m.X != nil {
+			return m.P
+		}
+	case *syntax.Member:
+		if !y.Grouped && y.X != nil {
+			return y.P
+		}
+	case *syntax.Lambda:
+		if y.Ref != nil && y.Ref.X != nil {
+			return y.P
+		}
+	}
+	return syntax.StartPos(x)
 }

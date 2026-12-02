@@ -85,12 +85,6 @@ tests/destructuring/annotationInFullForm.kt	annotationInFullForm.kt:10	WRAPPED_L
 tests/enum/equalityOfFlexibleTypeParameters.kt	B.kt:3	FORBIDDEN_IDENTITY_EQUALS_WARNING	missing-check
 tests/evaluate/divisionByZero.kt	divisionByZero.kt:24	DIVISION_BY_ZERO	missing-check
 tests/evaluate/divisionByZero.kt	divisionByZero.kt:25	DIVISION_BY_ZERO	missing-check
-tests/evaluate/divisionByZero.kt	divisionByZero.kt:30	DIVISION_BY_ZERO	missing-check
-tests/evaluate/divisionByZero.kt	divisionByZero.kt:31	DIVISION_BY_ZERO	missing-check
-tests/evaluate/divisionByZero.kt	divisionByZero.kt:32	DIVISION_BY_ZERO	missing-check
-tests/evaluate/divisionByZero.kt	divisionByZero.kt:35	DIVISION_BY_ZERO	missing-check
-tests/evaluate/divisionByZero.kt	divisionByZero.kt:36	DIVISION_BY_ZERO	missing-check
-tests/evaluate/divisionByZero.kt	divisionByZero.kt:37	DIVISION_BY_ZERO	missing-check
 tests/exhaustiveness/positive/exhaustiveWhenAndFlexibleType.kt	main.kt:19	WHEN_SUBJECT_CAN_BE_NULL_IN_JAVA	missing-check
 tests/expectedSomeTypesCrash.kt	expectedSomeTypesCrash.kt:12	SMARTCAST_TO_TYPE_VARIABLE	missing-check
 tests/expectedSomeTypesCrash_Miminized.kt	expectedSomeTypesCrash_Miminized.kt:11	SMARTCAST_TO_TYPE_VARIABLE	missing-check
@@ -157,8 +151,6 @@ testsWithAnyBackend/tailrec/tailRecInTry.kt	tailRecInTry.kt:83	NON_TAIL_RECURSIV
 testsWithAnyBackend/tailrec/tailRecOnVirtualMemberError.kt	tailRecOnVirtualMemberError.kt:159	NO_TAIL_CALLS_FOUND	missing-check
 testsWithAnyBackend/tailrec/tailRecOnVirtualMemberError.kt	tailRecOnVirtualMemberError.kt:161	NO_TAIL_CALLS_FOUND	missing-check
 testsWithAnyBackend/tailrec/tailRecOnVirtualMemberError.kt	tailRecOnVirtualMemberError.kt:173	NO_TAIL_CALLS_FOUND	missing-check
-testsWithAnyBackend/tailrec/tailRecShortCircuit.kt	tailRecShortCircuit.kt:15	NO_TAIL_CALLS_FOUND	missing-check
-testsWithAnyBackend/tailrec/tailRecShortCircuit.kt	tailRecShortCircuit.kt:16	NON_TAIL_RECURSIVE_CALL	missing-check
 testsWithStdLib/annotations/annotationsTargetingLateinitAccessors.kt	annotationsTargetingLateinitAccessors.kt:13	ANNOTATION_TARGETS_NON_EXISTENT_ACCESSOR	missing-check
 testsWithStdLib/annotations/annotationsTargetingNonExistentAccessor.kt	annotationsTargetingNonExistentAccessor.kt:10	ANNOTATION_TARGETS_NON_EXISTENT_ACCESSOR	missing-check
 testsWithStdLib/annotations/annotationsTargetingNonExistentAccessor.kt	annotationsTargetingNonExistentAccessor.kt:11	ANNOTATION_TARGETS_NON_EXISTENT_ACCESSOR	missing-check

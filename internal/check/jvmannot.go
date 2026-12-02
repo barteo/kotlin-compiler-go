@@ -546,7 +546,8 @@ func varTypes(vs []*types.VarSym) []types.Type {
 // uselessExposeBoxed warns of annotation a, @JvmExposeBoxed, on f, a
 // function, an accessor or a constructor, that has no boxed form: it
 // isn't a value class's member, and none of its receiver, parameters and
-// result is a value class.
+// result is a value class. If a gives a name, it only renames f, which
+// @JvmName does.
 func (c *Checker) uselessExposeBoxed(a *syntax.Annotation, f exposedFun) {
 	value := func(t types.Type) bool {
 		t = t.Flex()
@@ -554,6 +555,10 @@ func (c *Checker) uselessExposeBoxed(a *syntax.Annotation, f exposedFun) {
 	}
 	if f.owner != nil && f.owner.Value || value(f.recv) || value(f.ret) ||
 		slices.ContainsFunc(f.params, value) || slices.ContainsFunc(f.contexts, func(p *types.VarSym) bool { return value(p.Type) }) {
+		return
+	}
+	if _, _, named := exposedName(a); named {
+		c.warnf(a.P, "JVM_EXPOSE_BOXED_CAN_BE_REPLACED_WITH_JVM_NAME", "'@JvmExposeBoxed' can be replaced with '@JvmName'")
 		return
 	}
 	c.warnf(a.P, "USELESS_JVM_EXPOSE_BOXED", "'@JvmExposeBoxed' is useless: the declaration has no value classes in its signature")

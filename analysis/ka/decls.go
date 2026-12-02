@@ -428,7 +428,7 @@ func (b *fileBuilder) typeParams(tps []*syntax.TypeParam) []*Decl {
 }
 
 // propAnnotations returns the annotations of a property, written on it or,
-// for a constructor's val or var, on its parameter (ctor), as Kotlin 2.4's
+// for a constructor's val or var, on its parameter (ctor), as Kotlin's
 // default rule (param-property) places those without a use-site target:
 // one that may be on a property is the property's (and, for a constructor
 // property, the parameter's as well, if it may be on one); one that may be

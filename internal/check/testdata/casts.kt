@@ -1,4 +1,4 @@
-// The warnings kotlinc 2.4.21 reports of the type checks and casts below,
+// The warnings kotlinc 2.5.0 reports of the type checks and casts below,
 // as TestWarningsCasts reads them: each line ends with a comment naming
 // the warnings it reports, if any.
 open class A
@@ -31,7 +31,7 @@ fun c6(f: F) {
     f as I // CAST_NEVER_SUCCEEDS
 }
 fun c7(f: F) {
-    f.hashCode()
+    f.hashCode() // RETURN_VALUE_NOT_USED
 }
 fun c8(a: A?) {
     a as B? // UNSAFE_CAST_RELYING_ON_NULL
@@ -112,7 +112,7 @@ fun c34(x: Int) {
     "s" as Int // CAST_NEVER_SUCCEEDS
 }
 fun c35(x: Int) {
-    (1 + 2) as Long // NUMERIC_CAST_NEVER_SUCCEEDS_BUT_CAN_BE_REPLACED_WITH_TO_CALL
+    (1 + 2) as Long // NUMERIC_CAST_NEVER_SUCCEEDS_BUT_CAN_BE_REPLACED_WITH_TO_CALL RETURN_VALUE_NOT_USED
 }
 fun c36(e: E) {
     e as A // CAST_NEVER_SUCCEEDS
@@ -390,15 +390,15 @@ fun w37(x: Int, l: Long) {
     1 as Int // INTEGER_LITERAL_CAST_INSTEAD_OF_TO_CALL
     1 as? Int // INTEGER_LITERAL_CAST_INSTEAD_OF_TO_CALL
     -1 as Int // INTEGER_LITERAL_CAST_INSTEAD_OF_TO_CALL
-    (1 + 2 * 3) as Int // INTEGER_LITERAL_CAST_INSTEAD_OF_TO_CALL
-    (1 shl 2) as Int // INTEGER_LITERAL_CAST_INSTEAD_OF_TO_CALL
-    1.plus(2) as Int // INTEGER_LITERAL_CAST_INSTEAD_OF_TO_CALL
+    (1 + 2 * 3) as Int // INTEGER_LITERAL_CAST_INSTEAD_OF_TO_CALL RETURN_VALUE_NOT_USED
+    (1 shl 2) as Int // INTEGER_LITERAL_CAST_INSTEAD_OF_TO_CALL RETURN_VALUE_NOT_USED
+    1.plus(2) as Int // INTEGER_LITERAL_CAST_INSTEAD_OF_TO_CALL RETURN_VALUE_NOT_USED
     1u as UInt // INTEGER_LITERAL_CAST_INSTEAD_OF_TO_CALL
     1UL as ULong // USELESS_CAST
-    (1 + x) as Int // USELESS_CAST
-    (1 + 2L) as Long // USELESS_CAST
-    1.inc() as Int // USELESS_CAST
-    1.toInt() as Int // USELESS_CAST
+    (1 + x) as Int // USELESS_CAST RETURN_VALUE_NOT_USED
+    (1 + 2L) as Long // USELESS_CAST RETURN_VALUE_NOT_USED
+    1.inc() as Int // USELESS_CAST RETURN_VALUE_NOT_USED
+    1.toInt() as Int // USELESS_CAST RETURN_VALUE_NOT_USED
     1 as Number
     @Suppress("INTEGER_LITERAL_CAST_INSTEAD_OF_TO_CALL") val a = 1 as Int
 }

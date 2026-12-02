@@ -1902,8 +1902,8 @@ tests/inline/publishedApiSpecialCases.kt	rejects invalid	use.kt:5	NON_PUBLIC_CAL
 tests/inline/superCallDepecation.kt	rejects invalid	main.kt:103	SUPER_CALL_FROM_PUBLIC_INLINE	accessing super members from public-API inline function is prohibited
 tests/inner/innerConstructorsFromQualifiersWithIrrelevantCandidate.kt	rejects invalid	Outer.kt:22	INNER_CLASS_CONSTRUCTOR_NO_RECEIVER	constructor of inner class Outer.Inner can be called only with receiver of containing class
 tests/innerClasses/inCallableReferenceLHS/withInvokeCall.kt	rejects invalid	withInvokeCall.kt:10	SYNTAX	expected expression, found ')'
-tests/integerLiterals/IltAsExtensionReceiver.kt	rejects invalid	IltAsExtensionReceiver.kt:18	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is String but Int was expected
 tests/integerLiterals/IltAsExtensionReceiver.kt	rejects invalid	IltAsExtensionReceiver.kt:18	UNRESOLVED_REFERENCE_WRONG_RECEIVER	unresolved reference: foo, which needs a receiver of type Long
+tests/integerLiterals/IltAsExtensionReceiver.kt	rejects invalid	IltAsExtensionReceiver.kt:18	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is String but Int was expected
 tests/intersectedVisibilitiesAccessorDifferences_Useful1.kt	rejects invalid	intersectedVisibilitiesAccessorDifferences_Useful1.kt:21	VAR_IMPLEMENTED_BY_INHERITED_VAL_ERROR	var 'x' of C is implemented by an inherited val of I
 tests/invalidAnnotation.kt	rejects invalid	invalidAnnotation.kt:8	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'X' is not abstract and does not implement abstract member 'close'
 tests/invisibleClassInsteadOfFun.kt	rejects invalid	Main.kt:4	INVISIBLE_REFERENCE	cannot access 'QueryPagingSource': it is internal in module

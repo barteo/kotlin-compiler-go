@@ -1,4 +1,4 @@
-// Constraints with a Java method's T! as K2 2.4 simplifies them: a
+// Constraints with a Java method's T! as K2 simplifies them: a
 // nullable argument keeps its ?, a non-null one is a flexible lower
 // bound, which the variable is fixed first for, and T! <: X gives an
 // upper bound X!.

@@ -1,7 +1,7 @@
 // The errors kotlinc 2.5.0 reports of the misplaced type arguments of
 // the callable references' left sides below, as TestWarningsLHSArgs
 // reads them: each line ends with a comment naming the diagnostics it
-// reports, if any. kotlinc 2.4 warned of them instead.
+// reports, if any.
 class Outer<A> {
     inner class Middle<B> {
         inner class Inner<C>

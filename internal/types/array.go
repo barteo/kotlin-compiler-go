@@ -35,18 +35,19 @@ func newArrayClass() *ClassSym {
 }
 
 // arrayMembers declares an array class's members, whose elements have
-// type elem: size, get, set and clone.
+// type elem: size, get, set and clone. Their return values must be used,
+// as the standard library's declarations say.
 func arrayMembers(c *ClassSym, elem Type) {
 	index := func() *VarSym { return &VarSym{Name: "index", Type: IntType, Kind: Param} }
 	c.Methods = map[string][]*FunSym{
 		"get": {{Name: "get", Owner: c, Params: []*VarSym{index()}, Ret: elem, Builtin: ArrayGet,
-			Operator: true, Final: true, Resolved: true}},
+			Operator: true, ReturnValue: ReturnMustUse, Final: true, Resolved: true}},
 		"set": {{Name: "set", Owner: c, Params: []*VarSym{index(), {Name: "value", Type: elem, Kind: Param}}, Ret: UnitType,
-			Builtin: ArraySet, Operator: true, Final: true, Resolved: true}},
-		"clone": {{Name: "clone", Owner: c, Ret: c.This(), Builtin: ArrayClone, Final: true, Resolved: true}},
+			Builtin: ArraySet, Operator: true, ReturnValue: ReturnMustUse, Final: true, Resolved: true}},
+		"clone": {{Name: "clone", Owner: c, Ret: c.This(), Builtin: ArrayClone, ReturnValue: ReturnMustUse, Final: true, Resolved: true}},
 	}
 	c.KProps = map[string]*KProp{
-		"size": {Getter: &FunSym{Name: "size", Owner: c, Ret: IntType, Builtin: ArraySize, Final: true, Resolved: true}},
+		"size": {Getter: &FunSym{Name: "size", Owner: c, Ret: IntType, Builtin: ArraySize, ReturnValue: ReturnMustUse, Final: true, Resolved: true}},
 	}
 	c.Statics = map[string][]*FunSym{}
 	c.Fields = map[string]*VarSym{}

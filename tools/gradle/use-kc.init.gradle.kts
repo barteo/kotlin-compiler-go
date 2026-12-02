@@ -70,7 +70,7 @@
 // warning that names the plugin, or fails the build under KC_STRICT=1. kc compiles whole modules,
 // so the tasks are not incremental. Included builds (build-logic) keep kotlinc. The script reads the tasks through reflection, as their types
 // are not on an init script's class path, so it depends on the Kotlin Gradle plugin's getters
-// (checked with 2.4.21).
+// (checked with 2.5.0-RC2, on a Kotlin/JVM module).
 // The kc -serve processes of the daemon, for the compile tasks of its builds (see KC_SERVE). Each
 // line a server reads is a compile's arguments, as a JSON array, and each it writes the answer:
 // {"code": <exit code>, "out": "<what kc wrote>", "exit": <whether the server then exits>}.

@@ -1262,6 +1262,14 @@ func (s *system) fix(tv *tvar) {
 				selfStar = own
 			}
 		}
+	} else if len(lowers) == 0 && len(tv.lits) == 0 && len(uppers) > 0 && !tv.star && !tv.synth {
+		// Only upper constraints, all supertypes of a self type's star,
+		// none of its class: K2 2.5 infers U & Captured(*), which is the
+		// captured star, within the bound: E of <E : Enum<E>> for an
+		// L<out E> expected as L<Any>.
+		if bs, own, ok := s.selfTypeBounds(tv); ok && len(bs) == 0 && len(own) == 1 && s.starBelow(own[0], uppers) {
+			selfStar, uppers = own, nil
+		}
 	}
 	val := types.InvalidType
 	captured := false
@@ -1656,6 +1664,20 @@ func (s *system) selfTypeBounds(tv *tvar) (bs, own []types.Type, ok bool) {
 		return nil, nil, false
 	}
 	return bs, own, true
+}
+
+// starBelow reports whether star, a self type's bound with a star for the
+// variable, is below each of uppers and of another class than each.
+func (s *system) starBelow(star types.Type, uppers []types.Type) bool {
+	if star.K != types.Class || star.C == nil {
+		return false
+	}
+	for _, u := range uppers {
+		if u.K == types.Class && u.C == star.C || !s.c.subtype(star, u) {
+			return false
+		}
+	}
+	return true
 }
 
 // isSelfType reports whether t is a self type, as K2's

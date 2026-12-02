@@ -1,5 +1,5 @@
 // JSR-305's @javax.annotation.Nullable, @CheckForNull and @Nonnull make
-// Java types nullable and non-null, as kotlinc 2.4 reads them: errors,
+// Java types nullable and non-null, as kotlinc reads them: errors,
 // not warnings. @Nonnull is as its when element says: MAYBE and NEVER are
 // nullable, UNKNOWN leaves a platform type. Nicknames only warn, and leave
 // platform types too.

@@ -479,7 +479,7 @@ func (c *Checker) checkSupers() {
 // annotationSupers reports a class that inherits from an annotation
 // class, as kotlinc's EXTENDING_AN_ANNOTATION_CLASS_ERROR: on each
 // supertype that is one (which supertype reports final too), or, if one
-// is further up, on the class, as kotlinc 2.4's command line does, through
+// is further up, on the class, as kotlinc's command line does, through
 // a Java class or interface too.
 func (c *Checker) annotationSupers(cd *syntax.ClassDecl) {
 	direct := false

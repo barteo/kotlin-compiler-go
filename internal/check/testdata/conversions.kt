@@ -1,7 +1,7 @@
 // The warnings of conversions to the type a value has already and of ==
 // of arrays below, as TestWarningsConversions reads them: each line ends
 // with a comment naming the warnings it reports, if any. They follow
-// kotlinc 2.4.21's RedundantCallOfConversionMethodChecker and
+// kotlinc 2.5.0's RedundantCallOfConversionMethodChecker and
 // ArrayEqualityCanBeReplacedWithContentEquals, and the tests of
 // extraCheckers/RedundantCallOfConversionMethod and
 // ArrayEqualityCanBeReplacedWithEquals.kt of its diagnostics tests.
@@ -42,10 +42,10 @@ fun <T> eq(a: T, b: T): Boolean =
 fun arrays(c: Any?, u: UIntArray, v: UIntArray, l: LongArray) {
     val a = arrayOf("a")
     val b = arrayOf(1)
-    a == b // ARRAY_EQUALITY_OPERATOR_CAN_BE_REPLACED_WITH_CONTENT_EQUALS
-    a != a // ARRAY_EQUALITY_OPERATOR_CAN_BE_REPLACED_WITH_CONTENT_EQUALS
-    u == v // ARRAY_EQUALITY_OPERATOR_CAN_BE_REPLACED_WITH_CONTENT_EQUALS
-    a == c
-    a === a
-    l == l // ARRAY_EQUALITY_OPERATOR_CAN_BE_REPLACED_WITH_CONTENT_EQUALS
+    a == b // ARRAY_EQUALITY_OPERATOR_CAN_BE_REPLACED_WITH_CONTENT_EQUALS RETURN_VALUE_NOT_USED
+    a != a // ARRAY_EQUALITY_OPERATOR_CAN_BE_REPLACED_WITH_CONTENT_EQUALS RETURN_VALUE_NOT_USED
+    u == v // ARRAY_EQUALITY_OPERATOR_CAN_BE_REPLACED_WITH_CONTENT_EQUALS RETURN_VALUE_NOT_USED
+    a == c // RETURN_VALUE_NOT_USED
+    a === a // RETURN_VALUE_NOT_USED
+    l == l // ARRAY_EQUALITY_OPERATOR_CAN_BE_REPLACED_WITH_CONTENT_EQUALS RETURN_VALUE_NOT_USED
 }

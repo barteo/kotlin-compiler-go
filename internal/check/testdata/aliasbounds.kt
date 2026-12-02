@@ -1,6 +1,5 @@
 // The diagnostics kotlinc 2.5.0 reports of type arguments out of their
-// bounds in a typealias's expansion, errors that 2.4 only warned of: each
-// line ends with a comment naming those it reports, if any.
+// bounds in a typealias's expansion: each line ends with a comment naming those it reports, if any.
 class NumColl<T : Collection<Number>>
 typealias NL<T2> = NumColl<List<T2>>
 typealias MMMM<A3> = NL<A3>

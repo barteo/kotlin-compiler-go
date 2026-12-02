@@ -428,7 +428,7 @@ func (c *Checker) inheritedMembers(cls *types.ClassSym) []jvmMember {
 
 // kjkVarClash reports whether m is an accessor of a var with a value or
 // default accessors, which a Java method overriding it isn't, to kotlinc
-// 2.4 (KT-66392): a Kotlin class inheriting both clashes, and one
+// (KT-66392): a Kotlin class inheriting both clashes, and one
 // overriding the property overrides the Java method by accident. An
 // abstract var's or a val's accessors are overridden in Java.
 func kjkVarClash(m *jvmMember) bool {

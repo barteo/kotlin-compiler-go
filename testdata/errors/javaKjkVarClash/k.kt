@@ -1,4 +1,4 @@
-// To kotlinc 2.4 (KT-66392), a Java method overriding an accessor of a
+// To kotlinc (KT-66392), a Java method overriding an accessor of a
 // Kotlin var with a value isn't that var's accessor: a Kotlin class
 // inheriting both clashes, and one overriding the var overrides the Java
 // method by accident. A val's or an abstract var's accessors are

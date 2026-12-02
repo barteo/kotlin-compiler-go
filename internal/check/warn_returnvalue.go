@@ -398,7 +398,14 @@ func (c *Checker) rvCalleeOf(x syntax.Expr) (rvCallee, bool) {
 				return rvCallee{}, false
 			}
 			return rvCallee{pos: x.P}, true
-		case syntax.EQ, syntax.NE, syntax.EQ_EQ_EQ, syntax.NOT_EQ_EQ, syntax.LT, syntax.GT, syntax.LE, syntax.GE:
+		case syntax.EQ, syntax.NE, syntax.EQ_EQ_EQ, syntax.NOT_EQ_EQ:
+			// kotlinc doesn't judge an equality whose right side has an
+			// integer literal type: x == 1, x != -1, u == 1u.
+			if intLiteralTyped(x.Y) {
+				return rvCallee{}, false
+			}
+			return rvCallee{pos: x.P}, true
+		case syntax.LT, syntax.GT, syntax.LE, syntax.GE:
 			return rvCallee{pos: x.P}, true
 		case syntax.NOT_IN:
 			return rvCallee{known: true, status: types.ReturnMustUse, name: "not", pos: x.P}, true
@@ -432,6 +439,10 @@ func (c *Checker) rvCalleeOf(x syntax.Expr) (rvCallee, bool) {
 			cl.status, cl.name = c.returnValueOf(x.Call.Sym), x.Call.Sym.Name
 		}
 		return cl, true
+	case *syntax.IntLit:
+		// The parser folds -1L into a literal, which kotlinc calls
+		// unaryMinus on: see pureExpr.
+		return rvCallee{known: true, status: types.ReturnMustUse, name: "unaryMinus", pos: x.P}, true
 	case *syntax.Member:
 		if x.Call != nil {
 			cl, ok := c.rvCall(x.Call)
@@ -443,6 +454,8 @@ func (c *Checker) rvCalleeOf(x syntax.Expr) (rvCallee, bool) {
 		}
 		cl := rvCallee{known: true, name: x.Name, pos: x.P}
 		switch {
+		case x.Builtin == types.IsInitialized:
+			cl.status = types.ReturnMustUse // the standard library's ::x.isInitialized
 		case x.Prop != nil:
 			cl.status, cl.entry = x.Prop.ReturnValue, rvEnumEntry(x.Prop)
 		case x.Field != nil:
@@ -492,6 +505,24 @@ func (c *Checker) rvCalleeOf(x syntax.Expr) (rvCallee, bool) {
 		return rvCallee{pos: syntax.StartPos(x.X)}, true
 	}
 	return rvCallee{}, false
+}
+
+// intLiteralTyped reports whether x has an integer literal type to
+// kotlinc: it is an integer literal without an L suffix, or a sign or
+// arithmetic of such literals.
+func intLiteralTyped(x syntax.Expr) bool {
+	switch x := unchecked(x).(type) {
+	case *syntax.IntLit:
+		return !x.Long || x.Unsigned
+	case *syntax.Unary:
+		return (x.Op == syntax.MINUS || x.Op == syntax.PLUS) && intLiteralTyped(x.X)
+	case *syntax.Binary:
+		switch x.Op {
+		case syntax.PLUS, syntax.MINUS, syntax.STAR, syntax.SLASH, syntax.PERCENT:
+			return intLiteralTyped(x.X) && intLiteralTyped(x.Y)
+		}
+	}
+	return false
 }
 
 // rvEnumEntry reports whether v is an entry of an enum class.

@@ -141,7 +141,7 @@ func (c *Checker) localFun(s *syntax.LocalFun) {
 	for i, p := range d.Params {
 		if p.Default != nil {
 			c.uninitParams = append(slices.Clip(d.Params[i:]), outerUninit...)
-			c.assignable(c.value(p.Default, p.Sym.Type), p.Sym.Type, p.Default.Pos(), "INITIALIZER_TYPE_MISMATCH")
+			c.assignable(c.value(p.Default, p.Sym.Type), p.Sym.Type, mismatchPos(p.Default), "INITIALIZER_TYPE_MISMATCH")
 			c.uninitParams = outerUninit
 		}
 		c.scope.shadow(p.Sym)

@@ -155,7 +155,7 @@ func valueModName(d *syntax.ClassDecl) string {
 }
 
 // valueReservedNames are the names of functions that value classes may
-// get in future releases, which kotlinc 2.4 (without the language
+// get in future releases, which kotlinc (without the language
 // feature CustomEqualsInValueClasses) forbids them to declare or inherit
 // with a body.
 var valueReservedNames = []string{"box", "unbox", "equals", "hashCode"}

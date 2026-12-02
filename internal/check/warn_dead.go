@@ -204,7 +204,15 @@ func (c *Checker) partlyDead(s syntax.Stmt) {
 			// the function's return type, if it isn't Unit.
 			report = c.cfgJumps(x.X, true)
 		default:
-			report = c.operandJumps(s.X) || c.elvisJumps(s.X)
+			report = c.operandJumps(s.X)
+			if !report && c.elvisJumps(s.X) {
+				// An elvis that never completes: kotlinc's command line
+				// reports only the code after it, the Analysis API's
+				// directDiagnostics the elvis too.
+				if r, ok := c.u.rec.(DeadCodeRecorder); ok {
+					r.DeadCode(s)
+				}
+			}
 		}
 	case *syntax.While:
 		report = !s.Do && c.cfgJumps(s.Cond, false) // not one that never ends
@@ -216,8 +224,6 @@ func (c *Checker) partlyDead(s syntax.Stmt) {
 		if es, ok := s.(*syntax.ExprStmt); ok {
 			if l, ok := es.X.(*syntax.Lambda); ok && l.Ref != nil && l.Ref.X != nil {
 				p = syntax.StartPos(l.Ref.X) // x::f, which starts at x
-			} else if !c.operandJumps(es.X) && c.elvisJumps(es.X) {
-				p = c.elvisDeadPos(unchecked(es.X).(*syntax.Binary))
 			}
 		}
 		c.markSelectors(s)
@@ -423,29 +429,6 @@ func (c *Checker) operandJumps(e syntax.Expr) bool {
 func (c *Checker) elvisJumps(e syntax.Expr) bool {
 	x, ok := unchecked(e).(*syntax.Binary)
 	return ok && x.Op == syntax.ELVIS && x.X != nil && x.Y != nil && c.elvisLeftNull(x.X) && c.cfgJumps(x.Y, false)
-}
-
-// elvisDeadPos returns where kotlinc reports elvis x, which never
-// completes (elvisJumps), as unreachable code: where the part of it that
-// can't run starts, past what runs of its left operand, its operator or
-// the first selector of a safe call that can't run, as ?.hashCode() of
-// x?.also { throw it }?.hashCode() ?: fail().
-func (c *Checker) elvisDeadPos(x *syntax.Binary) syntax.Pos {
-	p := x.P
-	for e := unchecked(x.X); ; {
-		var m *syntax.Member
-		switch y := e.(type) {
-		case *syntax.Call:
-			m, _ = y.Fun.(*syntax.Member)
-		case *syntax.Member:
-			m = y
-		}
-		if m == nil || !m.Safe || !c.safeSelectorJumps(m.X) {
-			return p
-		}
-		p = safePos(m)
-		e = unchecked(m.X)
-	}
 }
 
 // safePos returns where safe call m's ?. is, which kotlinc reports its

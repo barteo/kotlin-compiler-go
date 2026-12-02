@@ -17,10 +17,8 @@ import (
 // checked exceptions of a @Throws (their Exceptions attribute) as
 // kotlinc's do. They compile lib.kt with app.kt ("source"), and before it
 // to a class directory that app.kt's class path has ("library"), whose
-// functions keep only their Exceptions of @Throws. kotlinc 2.4 saw no
-// @Throws on the functions of compiled classes, and so wrote none from
-// them on the bridges in the library mode; kotlinc 2.5 takes their
-// Exceptions as one (KT-89698), as kc does. The modes then differ only
+// functions keep only their Exceptions of @Throws, which kotlinc takes as
+// one (KT-89698), as kc does. The modes then differ only
 // in Emp's bridge: @Throws() leaves no Exceptions, and so the override's
 // count. kotlinc-source.txt and kotlinc-library.txt are kotlinc
 // 2.5.0-RC2's bridges.

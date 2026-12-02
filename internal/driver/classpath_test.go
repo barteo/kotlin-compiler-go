@@ -1,7 +1,6 @@
 package driver
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,7 +55,7 @@ fun interface Sam { fun foo(x: @Anno String) }
 		{"fun f(b: l.Base) = b.plain()", ""},
 		{"fun f(b: l.Base) = b.take(null)", "cannot access class 'r.Some'"},
 		{"fun f(b: l.Base) = b.give()", "cannot access class 'r.Some'"},
-		{"fun f() = l.Impl()", ""}, // only a warning in Kotlin 2.4
+		{"fun f() = l.Impl()", "cannot access 'r.Missed' which is a supertype of 'l.Impl'"},
 		{"fun f(i: l.Impl) = i.own()", "cannot access 'r.Missed' which is a supertype of 'l.Impl'"},
 		// Any?.hashCode() of the standard library, which stands for
 		// Impl's own.
@@ -93,21 +92,14 @@ fun interface Sam { fun foo(x: @Anno String) }
 	if _, err := compile("app", "package a\n\nfun f() = l.same()\n", root, lib, lib2); err != nil {
 		t.Errorf("same function of two modules: %v", err)
 	}
-	// A constructor call of a class with a missing supertype is a
-	// warning, MISSING_DEPENDENCY_SUPERCLASS_WARNING, at the class's name.
-	path := filepath.Join(dir, "warn.kt")
+	// A constructor call of a class with a missing supertype is an
+	// error at the class's name, and nothing else is reported.
+	path := filepath.Join(dir, "ctor.kt")
 	if err := os.WriteFile(path, []byte("package a\n\nimport l.Impl\n\nfun f() = Impl()\nfun g() = l.Base()\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	ws, err := CompileWarnings([]string{path}, Options{OutDir: filepath.Join(dir, "warn"), Jobs: 1, ClassPath: []string{std, lib}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var got []string
-	for _, w := range ws {
-		got = append(got, fmt.Sprintf("%d:%d:%s", w.Pos.Line, w.Pos.Col, w.Name))
-	}
-	if want := "5:11:MISSING_DEPENDENCY_SUPERCLASS_WARNING"; strings.Join(got, " ") != want {
-		t.Errorf("warnings: got %v, want %s", got, want)
+	err = Compile([]string{path}, Options{OutDir: filepath.Join(dir, "ctor"), Jobs: 1, ClassPath: []string{std, lib}})
+	if err == nil || strings.Count(err.Error(), "\n") != 0 || !strings.Contains(err.Error(), "ctor.kt:5:11: cannot access 'r.Missed' which is a supertype of 'l.Impl'") {
+		t.Errorf("constructor call: got %v", err)
 	}
 }

@@ -1,4 +1,4 @@
-// Small warnings, each checked against kotlinc 2.4.
+// Small warnings, each checked against kotlinc 2.5.0.
 
 @Target(AnnotationTarget.EXPRESSION)
 @Retention(AnnotationRetention.SOURCE)
@@ -27,12 +27,12 @@ fun receivers() {
 
 fun annotated(x: Int): Int {
     var y = x
-    @Ann x * x // ANNOTATIONS_ON_BLOCK_LEVEL_EXPRESSION_ON_THE_SAME_LINE
-    @Ann() (x * x)
+    @Ann x * x // ANNOTATIONS_ON_BLOCK_LEVEL_EXPRESSION_ON_THE_SAME_LINE RETURN_VALUE_NOT_USED
+    @Ann() (x * x) // RETURN_VALUE_NOT_USED
     @Ann
-    x * x
+    x * x // RETURN_VALUE_NOT_USED
     y += x
-    @Ann x shl 1 // ANNOTATIONS_ON_BLOCK_LEVEL_EXPRESSION_ON_THE_SAME_LINE
+    @Ann x shl 1 // ANNOTATIONS_ON_BLOCK_LEVEL_EXPRESSION_ON_THE_SAME_LINE RETURN_VALUE_NOT_USED
     return y
 }
 

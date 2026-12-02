@@ -166,7 +166,7 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 		}
 	}
 	if x.Ref == nil && !x.Anon && proper && samInterface(want.Flex().NonNull()) {
-		// As in Kotlin 2.4 (ResolveTopLevelLambdasAsSyntheticCallArgument),
+		// As kotlinc (ResolveTopLevelLambdasAsSyntheticCallArgument),
 		// a lambda converts to the fun interface or Java interface it is
 		// expected to be anywhere, not only as an argument: val f: MyFun
 		// = { it.length }, or return { ... } from a fun f(): Runnable.

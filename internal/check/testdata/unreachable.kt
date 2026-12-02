@@ -1,4 +1,4 @@
-// The warnings kotlinc 2.4.21 reports with -Wextra of the unreachable
+// The warnings kotlinc 2.5.0 reports with -Wextra of the unreachable
 // code below, as TestWarningsUnreachable reads them: each line ends with
 // a comment naming the warnings it reports, if any.
 fun todo(): Nothing = throw Exception()
@@ -66,7 +66,7 @@ fun u2_a7(x: Int) {
     val s = "a${todo()}" // UNREACHABLE_CODE UNUSED_VARIABLE
 }
 fun u2_a8(x: Int) {
-    todo().hashCode() // UNREACHABLE_CODE
+    todo().hashCode() // UNREACHABLE_CODE RETURN_VALUE_NOT_USED
 }
 fun u2_a9(x: Int) {
     bar( // UNREACHABLE_CODE
@@ -155,7 +155,7 @@ fun u5_a8() { val y: Int = todo() } // UNREACHABLE_CODE UNUSED_VARIABLE
 fun u5_a9(x: String?) { val y: Int = x!! as Nothing } // CAST_NEVER_SUCCEEDS UNUSED_VARIABLE
 fun u5_a10() { val y: String = "a" + null!! } // UNREACHABLE_CODE UNUSED_VARIABLE
 fun u5_a11() { var y = 1; y = null!! } // ASSIGNED_VALUE_IS_NEVER_READ VARIABLE_NEVER_READ
-fun u5_a12() { listOf(1)[null!!] } // UNREACHABLE_CODE
+fun u5_a12() { listOf(1)[null!!] } // UNREACHABLE_CODE RETURN_VALUE_NOT_USED
 
 fun u6_a1() {
     val y: Int = null!! // UNUSED_VARIABLE
@@ -369,18 +369,19 @@ fun uwf(x: Boolean) {
     bar(8)
 }
 // An elvis whose left operand only gives null in kotlinc's graph, and
-// whose right operand always jumps, never completes: kotlinc reports it,
-// past what runs of it, and the code after it.
+// whose right operand always jumps, never completes: kotlinc reports the
+// code after it, and the safe calls of its left operand that can't run,
+// but not the elvis itself.
 fun ue_int(): Int = 1
-fun ue_a(x: Throwable?): Int = x?.let { throw it } ?: todo() // UNREACHABLE_CODE
+fun ue_a(x: Throwable?): Int = x?.let { throw it } ?: todo()
 fun ue_b(x: Throwable?): Int = x?.let { throw it } ?: ue_int()
-fun ue_c(): Int = null ?: todo() // USELESS_ELVIS_LEFT_IS_NULL UNREACHABLE_CODE
+fun ue_c(): Int = null ?: todo() // USELESS_ELVIS_LEFT_IS_NULL
 fun ue_d(): Int { val n: Nothing? = null; return n ?: todo() } // UNREACHABLE_CODE
 fun ue_e(c: Boolean): Int = (if (c) null else throw Exception()) ?: todo()
-fun ue_f(x: String?): Int { x?.run { return 1 } ?: todo() } // UNREACHABLE_CODE
-fun ue_g(x: Throwable?): Int = x?.let { throw it } ?: return 0 // UNREACHABLE_CODE
+fun ue_f(x: String?): Int { x?.run { return 1 } ?: todo() }
+fun ue_g(x: Throwable?): Int = x?.let { throw it } ?: return 0
 fun ue_h(x: Throwable?): Int {
-    x?.let { throw it } ?: todo() // UNREACHABLE_CODE
+    x?.let { throw it } ?: todo()
     return 3 // UNREACHABLE_CODE
 }
 fun ue_i(x: Throwable?): Int = ue_use(x?.let { throw it } ?: todo()) // UNREACHABLE_CODE
@@ -390,11 +391,11 @@ fun ue_k(x: Throwable?): Int = x?.apply { throw this }?.hashCode() ?: todo() // 
 fun ue_l(x: Throwable?): Int = x?.also { throw it }?.hashCode() ?: ue_int() // UNREACHABLE_CODE
 fun ue_m(x: Throwable?, y: Int?): Int = x?.let { throw it } ?: y ?: todo()
 fun ue_n(x: Throwable?): Int { val r = x?.let { throw it }; return r ?: todo() } // UNREACHABLE_CODE
-fun ue_o(x: Throwable?): Int = x?.let { y -> if (y.message == null) throw y else throw y } ?: todo() // UNREACHABLE_CODE
-fun ue_p(x: Throwable?, z: Int): Int = if (z > 0) ue_int() else x?.let { throw it } ?: todo() // UNREACHABLE_CODE
+fun ue_o(x: Throwable?): Int = x?.let { y -> if (y.message == null) throw y else throw y } ?: todo()
+fun ue_p(x: Throwable?, z: Int): Int = if (z > 0) ue_int() else x?.let { throw it } ?: todo()
 fun ue_q(x: String?): Int = x?.let { if (it.isEmpty()) return@let 2 else throw Exception() } ?: todo()
 fun ue_r(x: Throwable?) {
-    x?.also { throw it }?.hashCode() // UNREACHABLE_CODE
+    x?.also { throw it }?.hashCode() // UNREACHABLE_CODE RETURN_VALUE_NOT_USED
     bar()
 }
 

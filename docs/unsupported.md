@@ -14,7 +14,7 @@ own tests.
   messages, but only where the types make them certain, so that
   `-Werror` doesn't reject what `kotlinc` compiles. `@Suppress`
   silences a warning by its name, or all of them with `"warnings"`.
-  These warnings of `kotlinc` 2.4.21 aren't reported:
+  These warnings of `kotlinc` 2.5.0 aren't reported:
   - Those of Java's nullability and type annotations and Java
     declarations (but see below):
     `RECEIVER_MUTABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS`,
@@ -28,8 +28,8 @@ own tests.
     `SYNCHRONIZED_BLOCK_ON_JAVA_VALUE_BASED_CLASS` and
     `IDENTITY_SENSITIVE_OPERATIONS_WITH_VALUE_TYPE`.
   - Those of classes missing from the class path:
-    `MISSING_DEPENDENCY_SUPERCLASS_WARNING` other than of a
-    constructor call, `MISSING_DEPENDENCY_CLASS_IN_EXPRESSION_TYPE`,
+    `MISSING_DEPENDENCY_SUPERCLASS_WARNING`,
+    `MISSING_DEPENDENCY_CLASS_IN_EXPRESSION_TYPE`,
     `MISSING_DEPENDENCY_CLASS_IN_LAMBDA_PARAMETER`,
     `MISSING_DEPENDENCY_CLASS_IN_LAMBDA_RECEIVER` and
     `MISSING_DEPENDENCY_CLASS_IN_TYPEALIAS`.
@@ -253,9 +253,8 @@ own tests.
   - `UNNECESSARY_LATEINIT` not where an object expression or a local
     class reads the property, nor of a type parameter's type, nor for
     constructors whose `this(...)` calls loop.
-  - `WRONG_NUMBER_OF_TYPE_ARGUMENTS_WARNING` and
-    `WRONG_NUMBER_OF_TYPE_ARGUMENTS_IN_LOCAL_CLASS_IN_LHS_WARNING` not
-    through a typealias, nor of the inner classes of a local class that
+  - `WRONG_NUMBER_OF_TYPE_ARGUMENTS` of a callable reference's left side
+    not through a typealias, nor of the inner classes of a local class that
     captures a class's type parameters.
   - `ILLEGAL_TYPE_ARGUMENT_FOR_VARARG_PARAMETER_WARNING` not of a
     constructor call.
@@ -884,7 +883,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `forEach`. Inlined functions' variables aren't named (`x$iv`, `$i$f$`
   and `$i$a$` markers).
 - The metadata version is 1.9, which `kotlinc` 1.9 and later read, and
-  declarations' annotations aren't repeated in metadata, as `kotlinc` 2.4
+  declarations' annotations aren't repeated in metadata, as `kotlinc`
   does.
 - A value class's synthesized members' signatures are always the static
   `-impl` methods; for one in common (multiplatform) sources, `kotlinc`

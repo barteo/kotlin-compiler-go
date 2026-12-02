@@ -328,13 +328,6 @@ below), except for the FIR2IR tests:
   is `kotlinc`'s view of a source root directory. Given the `.java`
   files themselves, as Gradle and `kc` take them, `kotlinc` resolves
   them too.
-- **An error of the test pipeline only**:
-  `testsWithStdLib/typealias/upperBoundViolated` and
-  `upperBoundViolated2` expect, besides the deprecation warning of a
-  typealias constructor call whose expansion breaks a bound, an
-  `OTHER_ERROR_WITH_REASON` ("Unknown error: Inapplicable"). Neither
-  `kotlinc` 2.4.21's command line nor its analysis API (the tests'
-  `.ll.diag.txt`) reports it: both give only the warning, as `kc` does.
 - **The FIR2IR tests that mark no error**:
   `nullableTypes/nullAssertOnTypeWithNullableUpperBound` and
   `safeCallOnTypeWithNullableUpperBound` are valid to the frontend, and
@@ -377,46 +370,38 @@ Kotlin 2.5.0-RC2's tests on `kc`, which the baselines in
 | Box tests | Tests | Share of run |
 |:---|---:|---:|
 | run (of 7,740) | 6,740 | |
-| pass | 6,732 | 99.9% |
-| check error | 4 | 0.1% |
-| wrong result | 4 | 0.1% |
-| parse/unsupported, exception, VerifyError, crash | 0 | |
-| codegen error, linkage error | 0 | |
+| pass | 6,740 | 100% |
+| any other result | 0 | |
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
 | run (of 11,558) | 9,268 | |
-| rejects invalid | 4,813 | 51.9% |
-| accepts valid | 4,379 | 47.2% |
-| rejects valid | 52 | 0.6% |
+| rejects invalid | 4,815 | 52.0% |
+| accepts valid | 4,380 | 47.3% |
+| rejects valid | 51 | 0.6% |
 | parse/unsupported | 1 | |
-| accepts invalid | 23 | 0.2% |
+| accepts invalid | 21 | 0.2% |
 | crash | 0 | |
 
 `kc` agrees with `kotlinc` on 99.2% of the diagnostics tests it runs,
-and reports 24,032 of the 24,310 expected errors (98.8%) on their lines,
-22,215 of them (91.4%) under the names `kotlinc` gives them (the rest is
+and reports 24,042 of the 24,310 expected errors (98.9%) on their lines,
+22,241 of them (91.5%) under the names `kotlinc` gives them (the rest is
 the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 4,175 of the 4,386 expected warnings (95.2%), with 65 warnings on
-lines that expect none. It reports 2,141 errors on lines that expect
+and 4,199 of the 4,386 expected warnings (95.7%), with 39 warnings on
+lines that expect none. It reports 2,113 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
-227 of them in tests `kotlinc` compiles.
+225 of them in tests `kotlinc` compiles.
 
-Nearly all of the failures are Kotlin 2.5 features that `kc` doesn't
-implement yet, whose tests the 2.4.21 harness skipped (see
+Every box test passes. Nearly all of the diagnostics failures are
+Kotlin 2.5 features that `kc` doesn't implement yet (see
 [kotlin-2.5-gaps.md](kotlin-2.5-gaps.md)):
 
-- **Wrong results** (silent miscompilation): 4 box tests, which adapt a
-  callable reference to a generic vararg parameter
-  (`callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariable*`).
 - **Rejects valid**: collection literals (27 tests) and context-sensitive
   resolution by the expected type (15), both on by default in 2.5.
 - **Parse/unsupported**: unnamed local variables in a collection literals
   test (1 diagnostics test).
-- **Check errors** in box tests: unsigned varargs, an inner class's
-  callable reference and version overloads.
-- **Accepts invalid**: 23 tests, the most in `tests/jvm` (6).
+- **Accepts invalid**: 21 tests, the most in `tests/jvm` (5).
 
 The committed `.tsv` files serve as a ratchet: a change must make
 `-baseline` report no regressions, and the tests it fixes measure it.

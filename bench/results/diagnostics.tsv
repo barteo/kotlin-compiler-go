@@ -6583,7 +6583,7 @@ tests/multimodule/FalseNegativeInaccessibleTypeInDefaultArgWithError.kt	skip	LAN
 tests/multimodule/FalsePositiveInaccessibleGenericType.kt	skip	LANGUAGE	
 tests/multimodule/FalsePositiveInaccessibleGenericTypeWithError.kt	skip	LANGUAGE	
 tests/multimodule/FalsePositiveInaccessibleTypeInDefaultArg.kt	skip	LANGUAGE	
-tests/multimodule/FluctuatingTypeInference.kt	rejects invalid	elsewhere	
+tests/multimodule/FluctuatingTypeInference.kt	rejects invalid	on an expected line	
 tests/multimodule/InaccessibleGenericTypeVariousCases.kt	rejects invalid	on an expected line	
 tests/multimodule/InaccessibleInlineTypeInDefaultArg.kt	accepts valid		
 tests/multimodule/InaccessibleIntersectionType.kt	rejects invalid	on an expected line	
@@ -6591,7 +6591,7 @@ tests/multimodule/InaccessibleTypeEagerCheck.kt	skip	LANGUAGE
 tests/multimodule/InaccessibleTypeEagerCheckForbidden.kt	skip	LANGUAGE	
 tests/multimodule/InaccessibleTypeEagerCheckJava.kt	skip	LANGUAGE	
 tests/multimodule/LambdaReceiversOfInaccessibleTypes.kt	rejects invalid	on an expected line	
-tests/multimodule/SuperclassErrorFormatting.kt	accepts invalid	MISSING_DEPENDENCY_SUPERCLASS	use.kt:3: MISSING_DEPENDENCY_SUPERCLASS
+tests/multimodule/SuperclassErrorFormatting.kt	rejects invalid	on an expected line	
 tests/multimodule/SupertypesWithInaccessibleTypeArguments.kt	accepts valid		
 tests/multimodule/accessibleTypeAliasIfItsRhsIsInDependencies.kt	accepts valid		
 tests/multimodule/dependencyModule.kt	rejects invalid	on an expected line	

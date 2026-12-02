@@ -3155,9 +3155,9 @@ func (g *gen) bridge(nameDesc, targetName string, params []*types.VarSym, result
 // impl of over declares, as kotlinc's BridgeLowering copies @Throws onto
 // it: over's annotations, then impl's, of which the code generator takes
 // the first @Throws. So over's win, even @Throws(), and impl's count only
-// if over has none; they aren't merged. Both kotlinc 2.4 and 2.5 do this,
-// but kotlinc 2.4 sees no @Throws on the functions of compiled classes,
-// which kotlinc 2.5 takes from their Exceptions (KT-89698), as kc does.
+// if over has none; they aren't merged. kotlinc takes the @Throws of the
+// functions of compiled classes from their Exceptions (KT-89698), as kc
+// does.
 func bridgeThrows(over, impl *types.FunSym) []string {
 	if over != nil && over.Throws != nil {
 		return over.Throws

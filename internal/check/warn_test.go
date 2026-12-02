@@ -592,6 +592,7 @@ func TestWarningsUnreachable(t *testing.T) {
 // however many times kotlinc reports it on the line.
 func checkReference(t *testing.T, file string, opts Options) {
 	t.Helper()
+	opts = kotlincDefaults(opts)
 	b, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
@@ -611,10 +612,21 @@ func checkReference(t *testing.T, file string, opts Options) {
 	}
 }
 
+// kotlincDefaults returns opts with kotlinc's default return value
+// checker, -Xreturn-value-checker=check, which the reference files'
+// warnings include, unless opts asks for full mode.
+func kotlincDefaults(opts Options) Options {
+	if opts.ReturnValues == ReturnValueDisable {
+		opts.ReturnValues = ReturnValueCheck
+	}
+	return opts
+}
+
 // checkReferenceFiles is checkReference of file, the last of files, all
 // checked together, of which the warnings of the others aren't judged.
 func checkReferenceFiles(t *testing.T, opts Options, files ...string) {
 	t.Helper()
+	opts = kotlincDefaults(opts)
 	lib, err := classpath.FindStdlib()
 	if err != nil {
 		t.Skip(err)
@@ -717,8 +729,8 @@ func TestWarningsInferredBounds(t *testing.T) {
 // TestWarningsNestedBounds checks an argument's call's type argument out of
 // its bound by the type an outer call's variable is fixed to, as kotlinc
 // 2.5.0 reports it: the outer call's TYPE_MISMATCH, and the argument's
-// call's UPPER_BOUND_VIOLATED (cstWithTypeContainingNonFixedVariable), a
-// warning in 2.4. Out of it by
+// call's UPPER_BOUND_VIOLATED (cstWithTypeContainingNonFixedVariable).
+// Out of it by
 // the parameter's type the argument call is passed for, the argument
 // call's CANNOT_INFER_PARAMETER_TYPE and ARGUMENT_TYPE_MISMATCH.
 func TestWarningsNestedBounds(t *testing.T) {
@@ -740,7 +752,7 @@ fun f() {
 
 // TestWarningsUncheckedBounds checks type arguments whose bounds K2
 // checks only once the call is complete, as kotlinc 2.5.0 reports them,
-// errors that 2.4 warned of:
+// errors:
 // a provideDelegate's, of a delegate whose type is inferred with its
 // operators, whose result then has no getValue (KT-61077), and one
 // inferred for a call given too few type arguments (kt51148).

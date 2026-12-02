@@ -227,15 +227,11 @@ tests/jvm/contextParameters/valueAndContextParameter.kt	valueAndContextParameter
 tests/jvm/contextParameters/valueAndContextParametersWithJava.kt	KotlinInterface.kt:4	ACCIDENTAL_OVERRIDE	nearby
 tests/jvm/kt59590.kt	kt59590.kt:6	CONFLICTING_JVM_DECLARATIONS	nearby
 tests/kt41984.kt	main.kt:15	OVERLOAD_RESOLUTION_AMBIGUITY	missing-check
-tests/multimodule/FluctuatingTypeInference.kt	foo.kt:13	MISSING_DEPENDENCY_SUPERCLASS	nearby
-tests/multimodule/FluctuatingTypeInference.kt	foo.kt:7	MISSING_DEPENDENCY_SUPERCLASS	nearby
 tests/multimodule/FluctuatingTypeInference.kt	foo.kt:9	INITIALIZER_TYPE_MISMATCH	nearby
-tests/multimodule/SuperclassErrorFormatting.kt	use.kt:3	MISSING_DEPENDENCY_SUPERCLASS	accepted
 tests/multimodule/inaccessibleAnnotationInImplicitLambdaParameters.kt	c.kt:24	MISSING_DEPENDENCY_IN_INFERRED_TYPE_ANNOTATION_ERROR	missing-check
 tests/multimodule/inaccessibleAnnotationInImplicitLambdaParameters.kt	c.kt:28	MISSING_DEPENDENCY_IN_INFERRED_TYPE_ANNOTATION_ERROR	missing-check
 tests/multimodule/inaccessibleAnnotationInImplicitLambdaParameters.kt	c.kt:32	MISSING_DEPENDENCY_IN_INFERRED_TYPE_ANNOTATION_ERROR	missing-check
 tests/multimodule/inaccessibleAnnotationInImplicitLambdaParameters.kt	c.kt:36	MISSING_DEPENDENCY_IN_INFERRED_TYPE_ANNOTATION_ERROR	missing-check
-tests/multimodule/inaccessibleSupertypeVariousExperimentalEnabled.kt	bottom.kt:5	MISSING_DEPENDENCY_SUPERCLASS	missing-check
 tests/operatorsOverloading/PropertyInvoke.kt	PropertyInvoke.kt:69	NOT_FUNCTION_AS_OPERATOR	missing-check
 tests/operatorsOverloading/PropertyInvoke.kt	PropertyInvoke.kt:72	NOT_FUNCTION_AS_OPERATOR	missing-check
 tests/operatorsOverloading/PropertyInvoke.kt	PropertyInvoke.kt:92	NOT_FUNCTION_AS_OPERATOR	missing-check

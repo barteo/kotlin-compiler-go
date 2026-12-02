@@ -35,10 +35,10 @@ fun nullWhenNull(x: Int?): Int? {
 }
 fun useNullWhenNull(x: Int?) {
     if (nullWhenNull(x) == null) {
-        if (x == null) x.toString() // SENSELESS_COMPARISON
+        if (x == null) x.toString() // SENSELESS_COMPARISON RETURN_VALUE_NOT_USED
     }
     if (nullWhenNull(x) != null) {
-        if (x == null) x.toString()
+        if (x == null) x.toString() // RETURN_VALUE_NOT_USED
     }
 }
 fun Any?.notNullReceiver(): Boolean {

@@ -1,4 +1,4 @@
-// The UNNECESSARY_LATEINIT warnings kotlinc 2.4.21 reports of the
+// The UNNECESSARY_LATEINIT warnings kotlinc 2.5.0 reports of the
 // lateinit properties below, as TestWarningsLateinit reads them: each
 // line ends with a comment naming the warnings it reports, if any.
 class Test {
@@ -105,7 +105,7 @@ class A11 {
 }
 class A13 {
     lateinit var x: String // UNNECESSARY_LATEINIT
-    init { x = ""; ::x.isInitialized }
+    init { x = ""; ::x.isInitialized } // RETURN_VALUE_NOT_USED
 }
 class A14(val p: String) {
     lateinit var x: String // UNNECESSARY_LATEINIT

@@ -91,3 +91,10 @@ fun fd4(x: Any?, y: Any?) = x is Int && y is Ib && x === y // FORBIDDEN_IDENTITY
 fun fd5(x: Number?, y: Any?) = x is Int && y is String && x === y // FORBIDDEN_IDENTITY_EQUALS_WARNING
 fun fd6(x: Any?, y: Int?) = x is Long && x === y // FORBIDDEN_IDENTITY_EQUALS_WARNING
 fun fe1(x: Long?, y: Long?) = x === y // FORBIDDEN_IDENTITY_EQUALS_WARNING
+@JvmInline value class GW<T>(val x: List<T>)
+@JvmInline value class GP<T>(val x: Int)
+fun gv1(a: GW<Int>, b: GW<Int>) = a === b // FORBIDDEN_IDENTITY_EQUALS_WARNING
+fun gv2(a: GW<Int>, b: GW<Int>) = a !== b // FORBIDDEN_IDENTITY_EQUALS_WARNING
+fun gv3(a: GP<Int>, b: GP<Int>) = a === b // FORBIDDEN_IDENTITY_EQUALS_WARNING
+fun gv4(a: GW<Int>, b: Any) = a === b // FORBIDDEN_IDENTITY_EQUALS_WARNING
+fun gv5(a: GW<Int>?, b: GW<Int>?) = a === b // FORBIDDEN_IDENTITY_EQUALS_WARNING

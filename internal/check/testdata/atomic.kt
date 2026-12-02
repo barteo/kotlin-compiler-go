@@ -1,7 +1,7 @@
 // The warnings of compare-and-set calls on atomic references of values
 // without a consistent identity below, as TestWarningsAtomic reads them:
 // each line ends with a comment naming the warnings it reports, if any.
-// They follow kotlinc 2.4.21's FirJvmAtomicReferenceToPrimitiveCallChecker
+// They follow kotlinc 2.5.0's FirJvmAtomicReferenceToPrimitiveCallChecker
 // and FirCommonAtomicReferenceToPrimitiveCallChecker, and the tests
 // errorProneAtomic*.kt of its diagnostics tests.
 @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
@@ -40,16 +40,16 @@ fun javaArray(r: AtomicReferenceArray<Long>, s: AtomicReferenceArray<String>) {
 }
 
 fun kotlinRef(r: KRef<Boolean>, a: AtomicArray<Int>) {
-    r.compareAndSet(false, true) // ATOMIC_REF_WITHOUT_CONSISTENT_IDENTITY ATOMIC_REF_CALL_ARGUMENT_WITHOUT_CONSISTENT_IDENTITY
-    r.compareAndExchange(expectedValue = false, newValue = true) // ATOMIC_REF_WITHOUT_CONSISTENT_IDENTITY ATOMIC_REF_CALL_ARGUMENT_WITHOUT_CONSISTENT_IDENTITY
-    a.compareAndSetAt(0, 1, 2) // ATOMIC_REF_WITHOUT_CONSISTENT_IDENTITY ATOMIC_REF_CALL_ARGUMENT_WITHOUT_CONSISTENT_IDENTITY
-    r.load()
+    r.compareAndSet(false, true) // ATOMIC_REF_WITHOUT_CONSISTENT_IDENTITY ATOMIC_REF_CALL_ARGUMENT_WITHOUT_CONSISTENT_IDENTITY RETURN_VALUE_NOT_USED
+    r.compareAndExchange(expectedValue = false, newValue = true) // ATOMIC_REF_WITHOUT_CONSISTENT_IDENTITY ATOMIC_REF_CALL_ARGUMENT_WITHOUT_CONSISTENT_IDENTITY RETURN_VALUE_NOT_USED
+    a.compareAndSetAt(0, 1, 2) // ATOMIC_REF_WITHOUT_CONSISTENT_IDENTITY ATOMIC_REF_CALL_ARGUMENT_WITHOUT_CONSISTENT_IDENTITY RETURN_VALUE_NOT_USED
+    r.load() // RETURN_VALUE_NOT_USED
 }
 
 fun valueClass(b: JRef<Box>, any: KRef<Any>, x: Box) {
     b.compareAndSet(x, Box("y")) // ATOMIC_REF_WITHOUT_CONSISTENT_IDENTITY ATOMIC_REF_CALL_ARGUMENT_WITHOUT_CONSISTENT_IDENTITY
-    any.compareAndSet(x, Box("y")) // ATOMIC_REF_CALL_ARGUMENT_WITHOUT_CONSISTENT_IDENTITY
-    any.compareAndSet("a", "b")
+    any.compareAndSet(x, Box("y")) // ATOMIC_REF_CALL_ARGUMENT_WITHOUT_CONSISTENT_IDENTITY RETURN_VALUE_NOT_USED
+    any.compareAndSet("a", "b") // RETURN_VALUE_NOT_USED
 }
 
 fun <T> unaffected(s: JRef<String>, t: JRef<T>, v: T, i: AtomicInteger) {

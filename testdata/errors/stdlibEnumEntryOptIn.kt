@@ -1,6 +1,6 @@
 // An enum entry calls the enum's constructor, which needs opt-in when it
 // is marked, with or without arguments, as kotlinc's OPT_IN_USAGE_ERROR
-// with Kotlin 2.4's CheckOptInOnPureEnumEntries. The entry's annotations
+// with CheckOptInOnPureEnumEntries. The entry's annotations
 // opt in, for an entry with a body too.
 @RequiresOptIn
 annotation class O
