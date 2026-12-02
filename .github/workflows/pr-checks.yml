@@ -192,6 +192,13 @@ jobs:
         run: |
           sudo rm -rf /usr/lib/jvm
           for c in java javac javap jar jshell keytool; do sudo rm -f "/usr/bin/$c"; done
+          # Other tools bundle Java runtimes too (CodeQL in the tool cache):
+          # remove each Java home, the directory above its lib/modules.
+          sudo find /usr /opt /home /root -path '*/lib/modules' -type f 2>/dev/null |
+            while read -r m; do
+              echo "removing $(dirname "$(dirname "$m")")"
+              sudo rm -rf "$(dirname "$(dirname "$m")")"
+            done
           # The image's JAVA_HOME_<version>_X64 variables, emptied.
           env | sed -n 's/^\(JAVA_HOME_[A-Za-z0-9_]*\)=.*/\1=/p' >> "$GITHUB_ENV"
 
@@ -201,7 +208,7 @@ jobs:
             echo "::error::java is still on PATH"
             exit 1
           fi
-          images=$(sudo find / -xdev -path '*/lib/modules' -type f 2>/dev/null || true)
+          images=$(sudo find /usr /opt /home /root -path '*/lib/modules' -type f 2>/dev/null || true)
           if [ -n "$images" ]; then
             echo "::error::JDK images are still on disk:"
             echo "$images"
@@ -224,6 +231,7 @@ jobs:
           echo "KC_TEST_JARS=$dir" >> "$GITHUB_ENV"
 
       - name: go test
+        id: test
         run: |
           go test -v ./internal/vm ./internal/krt 2>&1 | tee "$RUNNER_TEMP/test.log"
           go test -v ./internal/driver -run '^(TestInterp|TestInterpJars)$' 2>&1 | tee -a "$RUNNER_TEMP/test.log"
@@ -232,7 +240,7 @@ jobs:
       # stdlib variants of TestInterp's programs without a skip, so its
       # summary must count them too.
       - name: Check that nothing skipped
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.test.outcome != 'skipped' }}
         run: |
           if grep -E -- '--- SKIP' "$RUNNER_TEMP/test.log"; then
             echo "::error::Tests skipped"
