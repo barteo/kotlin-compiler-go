@@ -2,6 +2,12 @@
 
 `kc run file.kt [-- args]` compiles a program in memory and runs it in kc's own JVM bytecode interpreter, inside the kc process, with no JVM and no JDK. Jars on `-cp` are interpreted too.
 
+`kc run app.jar [args]` runs a jar without compiling, as `java -jar` does:
+- It runs the class the manifest's `Main-Class` names, or `-main`'s. With neither, it fails with java's `no main manifest attribute, in app.jar`.
+- The class path is the jar, then the manifest's `Class-Path`, then `-cp`, then the Kotlin standard library. `Class-Path` holds URLs relative to the jar's directory, and entries that don't exist are skipped, as java skips them. The standard library is left out with `-no-stdlib`, or when the jar already holds it (a `kotlinc -include-runtime` fat jar) or the class path names a `kotlin-stdlib` jar.
+- The arguments after the jar are the program's, flags among them.
+- The jar can come from kotlinc, compiled against the real JDK, or from `kc -runtime -d app.jar`, which writes a jar as kotlinc's `-d` does, with a `Main-Class`. JDK APIs the jar uses that the runtime library lacks fail as below.
+
 ## Pieces
 
 - `internal/vm`: the interpreter. Natives, the Go implementations of the runtime library's methods, live in `natives_*.go` and are registered with `reg(class, "name+desc", ...)`.
@@ -10,7 +16,7 @@
   - `go run ./tools/krtgen` writes their API, without bodies, as Java declarations under `java/` and `javax/`. It needs a local JDK 21.
   - `go run ./tools/krtarchive` builds class files of those declarations into `classes.bin`, which kc embeds. It needs no JDK, and `TestArchive` fails if `classes.bin` is out of date.
   - `go generate ./internal/krt` runs both.
-- `cmd/kc/run.go`: the `kc run` command.
+- `cmd/kc/run.go`: the `kc run` command, for source files and for jars.
   - `-time` prints each phase's time: the compile's phases, then `vm` (starting the VM) and `run` (the program).
   - `-cpuprofile file` writes a CPU profile of the compile and the run.
   - `-vm-trace-missing` lists the classes and natives the program used that the runtime library lacks.

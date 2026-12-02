@@ -160,7 +160,7 @@ Arguments can be files or directories. Flags:
 
 | Flag | Meaning |
 |---|---|
-| `-d` | output directory (default `.`) |
+| `-d` | output directory (default `.`), or a jar to write if it ends in `.jar`, as in `kotlinc` |
 | `-cp`, `-classpath` | jars and directories to compile against |
 | `-jdk-home` | JDK whose classes to use, after the class path's (default: `$JAVA_HOME`, or the JDK of `java` on `PATH`) |
 | `-no-jdk` | don't use JDK classes |
@@ -183,6 +183,19 @@ Arguments can be files or directories. Flags:
 | `-Werror` | fail if there are warnings, as in `kotlinc` |
 | `-nowarn` | don't print warnings (and don't fail with `-Werror`), as in `kotlinc` |
 | `@file` | the arguments in `file`, separated by whitespace and grouped by quotes, as `kotlinc`'s and `java`'s argument files |
+
+`kc run` runs a program in kc's own JVM bytecode interpreter, with no
+JVM or JDK installed: `kc run file.kt [-- args]` compiles it in memory
+first, and `kc run app.jar [args]` runs a jar's `Main-Class` with its
+manifest's `Class-Path`, as `java -jar` does. It adds the Kotlin standard
+library from `KOTLIN_HOME`, or from `kotlinc` on `PATH`. See
+[docs/vm.md](docs/vm.md).
+
+```sh
+bin/kc run testdata/run/fizzBuzz.kt
+bin/kc -runtime -cp $L/kotlin-stdlib.jar -d app.jar testdata/run/fizzBuzz.kt
+bin/kc run app.jar
+```
 
 `kc -serve` compiles again and again for a tool that runs many small
 compiles: each line of stdin is one compile's arguments as a JSON array,
