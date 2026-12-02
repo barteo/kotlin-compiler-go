@@ -340,25 +340,22 @@ func (c *Checker) innerType(ref *syntax.TypeRef) types.Type {
 	lhsOuter := c.refLHSOuter
 	c.refLHSOuter = false
 	defer func() { c.refLHSOuter = lhsOuter }()
-	if (c.refLHS || lhsOuter) && ref.Outer == nil && len(ref.Args) < len(cls.TypeParams) {
-		// Inner<B>::f in Outer's code, or Inner<B> of Inner<B>.Deeper<C>::f:
-		// kotlinc wants the outer classes' type arguments too.
-		c.errorf(ref.P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for class %s", countArgs(len(cls.TypeParams)), cls.DisplayName())
-		return types.InvalidType
-	}
+	// Inner<B>::f in Outer's code, or Inner<B> of Inner<B>.Deeper<C>::f:
+	// kotlinc 2.4 wanted the outer classes' type arguments too; 2.5 takes
+	// them as in scope (ProperSupportOfInnerClassesInCallableReferenceLHS).
 	if c.refLHS && ref.Outer != nil {
 		nested := c.nestedOuterArgs(cls, ref)
-		if nested != nil || !c.segmentsFit(ref) {
+		if nested != nil {
+			// Outer<A>.Nested.Inner<B>: kotlinc 2.5 reports the arguments
+			// of the class Nested is in, and goes on without them.
+			top := cls
+			for ; top.Inner && top.Outer != nil; top = top.Outer {
+			}
+			c.errorf(nested.P, "TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED", "type arguments are only allowed on an outer class of an inner class: %s", top.DisplayName())
+			return c.innerType(dropArgsFrom(ref, nested))
+		}
+		if !c.segmentsFit(ref) {
 			if t, ok := c.flatInnerType(cls, ref); ok {
-				if nested != nil {
-					// Outer<A>.Nested.Inner<B, C>: kotlinc's error of the
-					// arguments of the class Nested is in, and its warning
-					// of the arguments it takes as Nested's.
-					top := cls
-					for ; top.Inner && top.Outer != nil; top = top.Outer {
-					}
-					c.errorf(nested.P, "TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED", "type arguments are only allowed on an outer class of an inner class: %s", top.DisplayName())
-				}
 				if t.K != types.Invalid {
 					c.lhsArgsWarning(cls, ref, t)
 				}
@@ -366,14 +363,11 @@ func (c *Checker) innerType(ref *syntax.TypeRef) types.Type {
 			} else if countSegmentArgs(ref) > 0 {
 				// As many as don't fit cls's type parameters and its outer
 				// classes', Outer<A>.Middle<B, C>.Inner<D> of an
-				// Inner<D, Middle(B), Middle(C)>: kotlinc counts them all.
-				if nested != nil {
-					top := cls
-					for ; top.Inner && top.Outer != nil; top = top.Outer {
-					}
-					c.errorf(nested.P, "TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED", "type arguments are only allowed on an outer class of an inner class: %s", top.DisplayName())
+				// Inner<D, Middle(B), Middle(C)>: kotlinc 2.5 reports the
+				// leftmost class whose own don't fit.
+				if parts := lhsParts(ref); parts == nil || !c.lhsSegmentError(cls, parts) {
+					c.errorf(ref.P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for class %s", countArgs(len(cls.TypeParams)), cls.DisplayName())
 				}
-				c.errorf(ref.P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for class %s", countArgs(len(cls.TypeParams)), cls.DisplayName())
 				return types.InvalidType
 			}
 		}
@@ -499,6 +493,23 @@ func (c *Checker) nestedOuterArgs(cls *types.ClassSym, ref *syntax.TypeRef) *syn
 		}
 	}
 	return out
+}
+
+// dropArgsFrom returns a copy of ref without the type arguments of
+// segment seg and those of the segments before it.
+func dropArgsFrom(ref, seg *syntax.TypeRef) *syntax.TypeRef {
+	r := *ref
+	if ref == seg {
+		r.Args, r.ArgsP = nil, syntax.Pos{}
+		seg = nil
+	}
+	if ref.Outer != nil {
+		if seg == nil {
+			seg = ref.Outer
+		}
+		r.Outer = dropArgsFrom(ref.Outer, seg)
+	}
+	return &r
 }
 
 // segmentsFit reports whether each class of the type of an inner class
