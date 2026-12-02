@@ -875,7 +875,7 @@ func TestWarningsRedundantNullable(t *testing.T) {
 }
 
 // TestWarningsExprBodyReturn checks the returns of functions with an
-// expression body against kotlinc's warnings of testdata/exprret.kt.
+// expression body against kotlinc's errors of testdata/exprret.kt.
 func TestWarningsExprBodyReturn(t *testing.T) {
 	checkReference(t, "testdata/exprret.kt", Options{Warnings: true})
 }

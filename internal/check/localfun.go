@@ -159,10 +159,7 @@ func (c *Checker) localFun(s *syntax.LocalFun) {
 		c.assignable(c.checkedValue(d.ExprBody, "RETURN_TYPE_MISMATCH", func() types.Type { return c.returnValue(d.ExprBody, sym.Ret) }), sym.Ret, syntax.StartPos(d.ExprBody), "RETURN_TYPE_MISMATCH")
 	default:
 		sym.InProgress = true
-		rets := []exprRet{}
-		c.exprRets = &rets
 		t := c.safeUnit(d.ExprBody, types.ApproxFlexNothing(c.expr(d.ExprBody, noWant)))
-		defer c.checkExprReturns(rets, t, d.Name)
 		if t.K == types.Range {
 			c.errorf(d.ExprBody.Pos(), "", "ranges are only supported in 'for' loops and 'in' checks")
 			t = types.InvalidType

@@ -267,9 +267,10 @@ func (c *Checker) lessVisibleInline(d *syntax.FunDecl, cls *types.ClassSym) {
 	if d.Ret != nil {
 		access(d.Ret.P, d.Sym.Ret)
 	}
-	// The default values of noinline parameters aren't inlined.
+	// The default values of parameters, noinline ones too as of Kotlin
+	// 2.5, though they aren't inlined.
 	for _, p := range d.Params {
-		if p.Default != nil && !p.Noinline {
+		if p.Default != nil {
 			syntax.Inspect(p.Default, visit)
 		}
 	}
