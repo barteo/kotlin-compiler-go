@@ -6,6 +6,7 @@
 package classpath
 
 import (
+	"archive/zip"
 	"errors"
 	"fmt"
 	"maps"
@@ -31,7 +32,10 @@ type entry struct {
 	src  source
 	off  int64 // jimage: offset of the resource
 	size int64 // jimage: size of the resource
-	file any   // jar: *zip.File; directory: path
+	// zf is a jar entry's file and path a directory's file: separate
+	// fields, so a jar entry's name never reaches a file system call.
+	zf   *zip.File
+	path string
 	// friend is set on the classes of a friend path, a jar or directory
 	// whose internal declarations the module sees, as a unit test sees its
 	// main code's.
