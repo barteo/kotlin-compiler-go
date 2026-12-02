@@ -12,6 +12,9 @@ T : [java.lang.Number (Kotlin reflection is not available)]
 java.util.List<U> (Kotlin reflection is not available)
 U : [java.util.List<T> (Kotlin reflection is not available)]
 T : [java.lang.Object? (Kotlin reflection is not available)]
+java.util.List<B> (Kotlin reflection is not available)
+B : [java.util.List<A> (Kotlin reflection is not available)]
+A : [java.lang.Comparable<B> (Kotlin reflection is not available)]
 java.util.List<T> (Kotlin reflection is not available)
 T : [java.lang.Comparable<T> (Kotlin reflection is not available), java.lang.CharSequence (Kotlin reflection is not available)]
 java.util.List<T> (Kotlin reflection is not available)

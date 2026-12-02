@@ -13,6 +13,7 @@ fun <T : Comparable<T>> twice() = typeOf<Map<T, T?>>()
 fun <T : Comparable<U>, U : Comparable<T>> mutual() = typeOf<Pair<T, U>>()
 fun <T : Number> repeated() = typeOf<Map<T, T>>()
 fun <T, U : List<T>> chain() = typeOf<List<U>>()
+fun <A, B : List<A>> chained() where A : Comparable<B> = typeOf<List<B>>()
 fun <T> both() where T : Comparable<T>, T : CharSequence = typeOf<List<T>>()
 
 class C<T : Comparable<T>> {
@@ -54,6 +55,10 @@ fun main() {
     println(ch)
     println(bounds(ch.arguments[0].type!!))
     println(bounds(param(ch.arguments[0].type!!).upperBounds[0].arguments[0].type!!))
+    val cd = chained<Nothing, List<Nothing>>()
+    println(cd)
+    println(bounds(cd.arguments[0].type!!))
+    println(bounds(param(cd.arguments[0].type!!).upperBounds[0].arguments[0].type!!))
     println(both<String>())
     println(bounds(both<String>().arguments[0].type!!))
     println(C<Int>().f())
