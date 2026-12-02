@@ -2,14 +2,20 @@ package classpath
 
 import (
 	"archive/zip"
+	"bytes"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
-type jar struct{ r *zip.ReadCloser }
+// jar is a jar's entries, from a file or from memory (closer is nil).
+type jar struct {
+	r      *zip.Reader
+	closer io.Closer
+}
 
 func (j *jar) read(e *entry) ([]byte, error) {
 	f := e.file.(*zip.File)
@@ -38,7 +44,12 @@ func (j *jar) read(e *entry) ([]byte, error) {
 	return data, nil
 }
 
-func (j *jar) close() error { return j.r.Close() }
+func (j *jar) close() error {
+	if j.closer == nil {
+		return nil
+	}
+	return j.closer.Close()
+}
 
 // addJar indexes a jar. Opening it reads only the central directory.
 func (p *Path) addJar(path string, friend bool) error {
@@ -46,9 +57,23 @@ func (p *Path) addJar(path string, friend bool) error {
 	if err != nil {
 		return err
 	}
-	j := &jar{r: r}
+	p.addZip(&jar{r: &r.Reader, closer: r}, friend)
+	return nil
+}
+
+// addJarBytes indexes a jar held in memory.
+func (p *Path) addJarBytes(data []byte, friend bool) error {
+	r, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return err
+	}
+	p.addZip(&jar{r: r}, friend)
+	return nil
+}
+
+func (p *Path) addZip(j *jar, friend bool) {
 	p.sources = append(p.sources, j)
-	for _, f := range r.File {
+	for _, f := range j.r.File {
 		if isResource(f.Name) {
 			p.addResource(f.Name, entry{src: j, file: f})
 			continue
@@ -63,7 +88,31 @@ func (p *Path) addJar(path string, friend bool) error {
 		}
 		p.add(name, entry{src: j, file: f, friend: friend})
 	}
-	return nil
+}
+
+// EmbeddedPrefix starts a class path entry that names a jar held in
+// memory, which RegisterEmbedded registered: embedded:kotlin-stdlib.jar.
+const EmbeddedPrefix = "embedded:"
+
+var (
+	embeddedMu sync.Mutex
+	embedded   = map[string][]byte{}
+)
+
+// RegisterEmbedded registers a jar held in memory, which the class path
+// entry EmbeddedPrefix+name then names.
+func RegisterEmbedded(name string, data []byte) {
+	embeddedMu.Lock()
+	defer embeddedMu.Unlock()
+	embedded[name] = data
+}
+
+// Embedded returns the jar registered as name.
+func Embedded(name string) ([]byte, bool) {
+	embeddedMu.Lock()
+	defer embeddedMu.Unlock()
+	data, ok := embedded[name]
+	return data, ok
 }
 
 type dir struct{}

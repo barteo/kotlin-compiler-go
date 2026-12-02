@@ -373,13 +373,23 @@ func (p *Path) Layer(entries []string, friends ...string) (*Path, error) {
 // addEntries indexes jars and directories, earlier ones winning.
 func (p *Path) addEntries(entries, friends []string) error {
 	for _, e := range entries {
-		fi, err := os.Stat(e)
-		if err != nil {
-			return fmt.Errorf("class path: %w", err)
-		}
 		friend := false
 		for _, f := range friends {
 			friend = friend || filepath.Clean(f) == filepath.Clean(e)
+		}
+		if name, ok := strings.CutPrefix(e, EmbeddedPrefix); ok {
+			data, ok := Embedded(name)
+			if !ok {
+				return fmt.Errorf("class path: %s: no such embedded jar", e)
+			}
+			if err := p.addJarBytes(data, friend); err != nil {
+				return fmt.Errorf("class path: %s: %w", e, err)
+			}
+			continue
+		}
+		fi, err := os.Stat(e)
+		if err != nil {
+			return fmt.Errorf("class path: %w", err)
 		}
 		if fi.IsDir() {
 			err = p.addDir(e, friend)
@@ -854,4 +864,21 @@ func FindStdlib() (string, error) {
 		}
 	}
 	return "", errors.New("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+}
+
+// EmbeddedStdlib is the class path entry of the Kotlin standard library
+// that a kc built with -tags kc_embed_stdlib carries (internal/stdlib).
+const EmbeddedStdlib = EmbeddedPrefix + "kotlin-stdlib.jar"
+
+// FindStdlibOrEmbedded is FindStdlib, falling back to the standard
+// library embedded in kc, EmbeddedStdlib, if kc has one.
+func FindStdlibOrEmbedded() (string, error) {
+	p, err := FindStdlib()
+	if err == nil {
+		return p, nil
+	}
+	if _, ok := Embedded("kotlin-stdlib.jar"); ok {
+		return EmbeddedStdlib, nil
+	}
+	return "", fmt.Errorf("%w, or build kc with -tags kc_embed_stdlib", err)
 }
