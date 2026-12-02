@@ -273,7 +273,8 @@ func newLibrary(cp *classpath.Path, opts Options) *check.Library {
 	return lib
 }
 
-// Compile compiles the given .kt files into class files in opts.OutDir.
+// Compile compiles the given .kt files into class files in opts.OutDir,
+// or into a jar if opts.OutDir ends in .jar.
 // The .java files among them are the module's Java sources, whose
 // declarations the Kotlin code sees, as kotlinc's; javac compiles them.
 // Diagnostics are returned as a joined error.
@@ -290,6 +291,9 @@ func CompileWarnings(paths []string, opts Options) (warnings []*syntax.Error, er
 }
 
 func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
+	if opts.Sink == nil && IsJar(opts.OutDir) {
+		return compileJar(paths, opts, warnings)
+	}
 	major, ok := cf.TargetMajor(opts.JVMTarget)
 	if !ok {
 		return fmt.Errorf("unsupported JVM target %q: 1.8, or 9 to 25", opts.JVMTarget)

@@ -115,7 +115,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	}
 	flags := flag.NewFlagSet("kc", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	outDir := flags.String("d", ".", "output directory for class files")
+	outDir := flags.String("d", ".", "output directory for class files, or a jar if it ends in .jar")
 	jobs := flags.Int("j", runtime.NumCPU(), "number of parallel workers")
 	timing := flags.Bool("time", false, "print per-phase timings to stderr")
 	cpuProfile := flags.String("cpuprofile", "", "write a CPU profile of the compile to this file, for go tool pprof")
