@@ -2717,6 +2717,7 @@ func (c *Checker) superMember(x *syntax.Member, s *syntax.Super) types.Type {
 		}
 		ensureVar(p)
 		x.Prop = p
+		c.superShadowedField(st, p, x.P)
 		return c.memberSubst(st, p.Owner).Apply(p.Type)
 	}
 	if t, ok := c.javaProperty(x, st); ok {
