@@ -762,6 +762,10 @@ type FunSym struct {
 	// returns, as its contract's returnsResultOf(f) says: the return
 	// value checker judges those results instead of the call.
 	ResultOf []int
+	// Returned are the parameters (-1: the receiver) the function returns,
+	// as its contract's returnsParameter(p) says: the return value checker
+	// judges them instead of the call.
+	Returned []int
 	// AtLeastOnce marks the parameters whose lambdas it calls at least
 	// once, callsInPlace(f, AT_LEAST_ONCE): what the lambda's body surely
 	// assigns is assigned after the call.

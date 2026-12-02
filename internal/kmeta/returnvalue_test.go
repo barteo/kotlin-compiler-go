@@ -14,8 +14,8 @@ import (
 // TestStdlibReturnValues decodes the return value statuses that kotlinc
 // writes into the standard library's metadata, which it compiles with
 // -Xreturn-value-checker=full: must-use but for those it marks
-// @IgnorableReturnValue; and the returnsResultOf contracts, as of 2.5,
-// of let and with, which are must-use but for their lambdas' results.
+// @IgnorableReturnValue; and the returnsResultOf contracts of let and
+// with, which are must-use but for their lambdas' results.
 func TestStdlibReturnValues(t *testing.T) {
 	lib, _ := classpath.FindStdlib()
 	if lib == "" {

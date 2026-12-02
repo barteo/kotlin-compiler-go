@@ -8,16 +8,14 @@ import (
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
 
-// This file ports kotlinc 2.5's return value checker
+// This file ports kotlinc's return value checker
 // (-Xreturn-value-checker=check|full, check by default):
 // FirUnusedReturnValueChecker's
 // RETURN_VALUE_NOT_USED, of a statement whose value isn't used and that
 // calls a must-use declaration, and RETURN_VALUE_NOT_USED_COERCION, of
 // one whose value a lambda's or a callable reference's coercion to Unit
 // drops; FirReturnValueOverrideChecker's
-// OVERRIDING_IGNORABLE_WITH_MUST_USE. (FirReturnValueAnnotationsChecker's
-// IGNORABILITY_ANNOTATIONS_WITH_CHECKER_DISABLED is never reported as of
-// Kotlin 2.5, which made the checker stable.)
+// OVERRIDING_IGNORABLE_WITH_MUST_USE.
 //
 // The statements judged are those UNUSED_EXPRESSION judges
 // (warn_unused.go). As kotlinc, the walk goes into the branches of an if,
@@ -27,7 +25,9 @@ import (
 // name. A call of a function whose contract says returnsResultOf(f), as
 // the standard library's let, run, with and use, isn't judged itself if
 // its lambdas' results are: the first of them, returned by return@f or
-// last, that must be used is reported at the call, in its name.
+// last, that must be used is reported at the call, in its name. One whose
+// contract says returnsParameter(p) isn't judged itself either, but what
+// it passes for p is.
 
 // rvCallee is what an expression whose value isn't used calls: the
 // status of its callee, if it has one, and the name and the position the
@@ -93,19 +93,25 @@ func (c *Checker) unusedReturnValue(u *unusedWarnings, x syntax.Expr, coerced bo
 		return
 	}
 	if call := rvCallExpr(x); call != nil {
-		if rets, ok := c.rvResultOf(call); ok {
-			if coerced {
-				// kotlinc infers the call's type, its lambdas' result type,
-				// to be Unit, and so the lambdas to be coerced to it.
-				c.rvCoercedResults(u, call)
-				return
-			}
+		rets, ok := c.rvResultOf(call)
+		switch {
+		case ok && coerced:
+			// kotlinc infers the call's type, its lambdas' result type,
+			// to be Unit, and so the lambdas to be coerced to it.
+			c.rvCoercedResults(u, call)
+		case ok:
 			if cl, ok := c.rvCalleeOf(x); ok {
 				done := false
 				for _, r := range rets {
 					c.rvReturned(r, cl.pos, &done)
 				}
 			}
+		}
+		returned, isReturned := c.rvReturnedArgs(x, call)
+		for _, a := range returned {
+			c.unusedReturnValue(u, a, coerced)
+		}
+		if ok || isReturned {
 			return
 		}
 	}
@@ -134,6 +140,36 @@ func (c *Checker) rvCoercedResults(u *unusedWarnings, x *syntax.Call) {
 			c.unusedReturnValue(u, es.X, true)
 		}
 	}
+}
+
+// rvReturnedArgs returns the arguments, and the explicit receiver, that
+// call x, which expression e makes, passes for the parameters its
+// callee returns, as its contract's returnsParameter(p) says, and whether
+// it has such parameters: then the call isn't judged itself, but those
+// arguments, as kotlinc's FirUnusedReturnValueChecker does.
+func (c *Checker) rvReturnedArgs(e syntax.Expr, x *syntax.Call) ([]syntax.Expr, bool) {
+	if x.Sym == nil || len(x.Sym.Returned) == 0 {
+		return nil, false
+	}
+	params := x.Sym.Returned
+	var out []syntax.Expr
+	for i, a := range x.Args {
+		j := i
+		if x.ArgMap != nil && i < len(x.ArgMap) {
+			j = x.ArgMap[i]
+		}
+		if slices.Contains(params, j) {
+			out = append(out, a)
+		}
+	}
+	if slices.Contains(params, -1) {
+		if m, ok := e.(*syntax.Member); ok && m.X != nil {
+			out = append(out, m.X)
+		} else if m, ok := x.Fun.(*syntax.Member); ok && m.X != nil {
+			out = append(out, m.X)
+		}
+	}
+	return out, true
 }
 
 // rvCallExpr returns the call that x is, if any.
@@ -281,10 +317,15 @@ func (c *Checker) rvReturned(r syntax.Expr, pos syntax.Pos, done *bool) {
 		return
 	}
 	if call := rvCallExpr(x); call != nil {
-		if rets, ok := c.rvResultOf(call); ok {
-			for _, r := range rets {
-				c.rvReturned(r, pos, done)
-			}
+		rets, ok := c.rvResultOf(call)
+		for _, r := range rets {
+			c.rvReturned(r, pos, done)
+		}
+		returned, isReturned := c.rvReturnedArgs(x, call)
+		for _, a := range returned {
+			c.rvReturned(a, pos, done)
+		}
+		if ok || isReturned {
 			return
 		}
 	}
@@ -557,6 +598,9 @@ func (c *Checker) rvRefTarget(l *syntax.Lambda) (cl rvCallee, ret types.Type, fo
 					ret = types.ClassType(call.Ctor)
 				}
 			}
+			if ret.K == types.Invalid {
+				ret = call.Type() // a built-in's
+			}
 			return false
 		}
 		return true
@@ -575,9 +619,7 @@ func isKFunction(cls *types.ClassSym) bool {
 
 // returnValueChecks warns, with the checker enabled and warn set, of
 // the overrides of ignorable functions that are must-use
-// (OVERRIDING_IGNORABLE_WITH_MUST_USE). Kotlin 2.5 made the checker
-// stable, so the ignorability annotations are no longer errors with it
-// disabled (IGNORABILITY_ANNOTATIONS_WITH_CHECKER_DISABLED).
+// (OVERRIDING_IGNORABLE_WITH_MUST_USE).
 func (c *Checker) returnValueChecks(warn bool) {
 	if c.u.returnValues == ReturnValueDisable || !warn {
 		return

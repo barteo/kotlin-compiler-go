@@ -1124,6 +1124,11 @@ func (t *classTable) kfun(f *kmeta.Function, owner *types.ClassSym, scope tscope
 			sym.ResultOf = append(sym.ResultOf, i)
 		}
 	}
+	for _, i := range f.Returned {
+		if i >= -1 && i < len(f.Params) {
+			sym.Returned = append(sym.Returned, i)
+		}
+	}
 	for _, ip := range f.InPlace {
 		if ip.Param < 0 || ip.Param >= len(f.Params) {
 			continue

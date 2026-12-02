@@ -87,6 +87,9 @@ type Universe struct {
 	// rvAnnotations are the annotations written before a local class or an
 	// object expression, which its declaration lacks.
 	rvAnnotations map[*syntax.ClassDecl][]syntax.Annotation
+	// rvContracts are the returnsResultOf and returnsParameter effects of
+	// the contracts of the functions with these bodies.
+	rvContracts map[*syntax.Block]*rvContract
 	// ambiguous are Options.Ambiguous.
 	ambiguous map[any]bool
 	// noReflection is set if kotlin-reflect isn't on the class path,
@@ -2734,6 +2737,10 @@ func (c *Checker) resolveFun(d *syntax.FunDecl, owner *types.ClassSym) {
 		for i, p := range d.Params {
 			sym.Once[i] = d.Once[p.Name]
 		}
+	}
+	if rc := c.u.rvContracts[d.Body]; rc != nil {
+		sym.ResultOf = rvContractParams(rc.resultOf, d.Params)
+		sym.Returned = rvContractParams(rc.returned, d.Params)
 	}
 	if d.InPlace != nil {
 		sym.InPlace = make([]bool, len(d.Params))

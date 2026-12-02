@@ -58,8 +58,8 @@ func TestReturnValueChecker(t *testing.T) {
 }
 
 // TestReturnValueCheckerDisabled checks that the disabled checker
-// reports no unused return value, and, as of Kotlin 2.5, where the
-// checker is stable, that the annotations only it reads aren't errors.
+// reports no unused return value, and that the annotations only it reads
+// aren't errors, the checker being stable.
 func TestReturnValueCheckerDisabled(t *testing.T) {
 	b, err := os.ReadFile("testdata/returnvalue/b.kt")
 	if err != nil {

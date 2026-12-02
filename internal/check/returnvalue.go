@@ -23,7 +23,7 @@ type ReturnValueMode uint8
 const (
 	// ReturnValueDisable checks nothing.
 	ReturnValueDisable ReturnValueMode = iota
-	// ReturnValueCheck, kotlinc's default since Kotlin 2.5, reports the unused values of the calls of the
+	// ReturnValueCheck, the default, reports the unused values of the calls of the
 	// declarations marked must-use: in libraries, or in scopes of the
 	// program annotated @MustUseReturnValues.
 	ReturnValueCheck
@@ -33,7 +33,7 @@ const (
 )
 
 // ParseReturnValueMode returns the mode kotlinc's option value s names:
-// disable, check, full or default (check, as Kotlin 2.5's).
+// disable, check, full or default, which is check.
 func ParseReturnValueMode(s string) (ReturnValueMode, bool) {
 	switch s {
 	case "disable":

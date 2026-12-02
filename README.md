@@ -172,7 +172,7 @@ Arguments can be files or directories. Flags:
 | `-jvm-default` | how interface bodies compile, as in `kotlinc` (default `no-compatibility`) |
 | `-jvm-target` | the JVM version the class files are for, as in `kotlinc`: `1.8` (the default), or `9` to `25`; a library's inline functions built for a higher one are errors |
 | `-Xexplicit-api` | explicit API mode, as in `kotlinc`: `strict` (errors) or `warning` where a public API declaration doesn't say its visibility or its inferred type; `-XXexplicit-return-types` requires only the types |
-| `-Xreturn-value-checker` | the return value checker, as in `kotlinc`: `check` warns of unused values of calls of must-use declarations (`@MustUseReturnValues`, and most of the standard library), `full` also takes every declaration of the module as must-use, and `disable` checks nothing; `default`, the default, is `check`, as in Kotlin 2.5; the statuses are written into the metadata as `kotlinc` writes them |
+| `-Xreturn-value-checker` | the return value checker, as in `kotlinc`: `check` warns of unused values of calls of must-use declarations (`@MustUseReturnValues`, and most of the standard library), `full` also takes every declaration of the module as must-use, and `disable` checks nothing; `default`, the default, is `check`; the statuses are written into the metadata as `kotlinc` writes them |
 | `-Xmulti-platform` | compile a multiplatform module's sources (`expect` and `actual` declarations, errors without it), as in `kotlinc` |
 | `-Xdebug` | keep dead variables in suspend functions for debuggers, as in `kotlinc` |
 | `-j` | parallel workers (default: all CPUs) |

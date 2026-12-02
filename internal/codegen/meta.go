@@ -584,6 +584,8 @@ func (g *gen) funMeta(s *metaScope, fd *syntax.FunDecl, owner *types.ClassSym) *
 			f.InPlace = append(f.InPlace, kmeta.InPlace{Param: i, Kind: kmeta.ExactlyOnce})
 		}
 	}
+	// Its contract's returnsResultOf(f) and returnsParameter(p).
+	f.ResultOf, f.Returned = sym.ResultOf, sym.Returned
 	for _, e := range sym.Implies {
 		im := kmeta.Implies{Returns: kmeta.ReturnsAny, Param: e.Param, Holds: e.Holds, Negated: e.Negated, Null: e.Null}
 		switch e.Returns {
