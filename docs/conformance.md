@@ -369,53 +369,67 @@ for, or the order of two clashing methods.
 
 ## Results
 
-Kotlin 2.4.21's tests on `kc` (not yet re-run on 2.5.0-RC2; the baselines in
-`bench/results/*.tsv` are 2.4.21's too):
+Kotlin 2.5.0-RC2's tests on `kc`, which the baselines in
+`bench/results/*.tsv` record:
 
 | Box tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 7,480) | 6,575 | |
-| pass | 6,575 | 100% |
-| check error, parse/unsupported, crash, codegen error, timeout | 0 | |
-| VerifyError, linkage error, exception, wrong result | 0 | |
+| run (of 7,740) | 6,740 | |
+| pass | 6,703 | 99.5% |
+| check error | 15 | 0.2% |
+| parse/unsupported | 10 | 0.1% |
+| wrong result | 7 | 0.1% |
+| exception | 3 | |
+| VerifyError | 1 | |
+| crash (timeout) | 1 | |
+| codegen error, linkage error | 0 | |
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 11,157) | 8,735 | |
-| rejects invalid | 4,512 | 51.7% |
-| accepts valid | 4,213 | 48.2% |
-| accepts invalid | 10 | 0.1% |
-| rejects valid | 0 | |
-| parse/unsupported | 0 | |
+| run (of 11,558) | 9,181 | |
+| rejects invalid | 4,804 | 52.3% |
+| accepts valid | 4,266 | 46.5% |
+| rejects valid | 50 | 0.5% |
+| parse/unsupported | 38 | 0.4% |
+| accepts invalid | 23 | 0.3% |
 | crash | 0 | |
 
-`kc` agrees with `kotlinc` on 99.9% of the diagnostics tests, and reports
-22,267 of the 22,316 expected errors (99.8%) on their lines, 21,441 of
-them (96.1%) under the names `kotlinc` gives them (the rest is the
-backlog in
+`kc` agrees with `kotlinc` on 98.8% of the diagnostics tests it runs,
+and reports 23,846 of the 24,127 expected errors (98.8%) on their lines,
+22,052 of them (91.4%) under the names `kotlinc` gives them (the rest is
+the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 3,759 of
-the 3,822 expected warnings (98.4%), with 15 warnings on lines that expect
-none: 3 `DEPRECATION`s of JDK members that the harness's JDK 21 has
-deprecated or added, where the tests expect an older JDK; 9
-`UNUSED_VARIABLE`s in the two tests that use `CHECK_TYPE`, whose markup
-leaves them out, though `kotlinc -Wextra` reports them; and 3 in code
-with errors. It reports 288 errors on lines that expect none, in 177
-tests, all of which `kotlinc` rejects for another error
-([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)). Of the
-tests that *accept invalid* code, none is a test of Java's nullability
-annotations (`foreignAnnotationsTests/`), and none *rejects valid* code.
-The reports break the failures down; the largest groups are:
+and 3,727 of the 3,929 expected warnings (94.9%), with 62 warnings on
+lines that expect none. It reports 2,125 errors on lines that expect
+none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
+211 of them in tests `kotlinc` compiles.
 
-- **Silent miscompilation**: none. No box test that `kc` compiles
-  gives a wrong result, throws, or fails to verify or link.
-- **Accepts invalid**, by the tests that expect each error: unresolved
-  names (`UNRESOLVED_REFERENCE` 3), tests that mark no error (3) and
-  typealiases' bound violations (`OTHER_ERROR_WITH_REASON` 2), no other
-  error being expected by more than one, and all but one out of reach
-  (see above).
-- **Rejects valid**: none, and no box test is rejected.
-- **Crashes**: none, and no harness errors.
+Nearly all of the failures are Kotlin 2.5 features that `kc` doesn't
+implement yet, whose tests the 2.4.21 harness skipped (see
+[kotlin-2.5-gaps.md](kotlin-2.5-gaps.md)):
+
+- **Wrong results** (silent miscompilation): 7 box tests. Four adapt a
+  callable reference to a generic vararg parameter
+  (`callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariable*`),
+  two evaluate `name` of an enum entry or callable reference as a
+  constant (`evaluate/intrinsicConst/enumNameWithInit.kt`, `kt58717.kt`),
+  and one normalizes NaN bit patterns in constants
+  (`evaluate/nanBitPattern.kt`).
+- **Exceptions, VerifyError and timeout**: a `when` without a matching
+  branch throws a `NullPointerException` instead of
+  `NoWhenBranchMatchedException` (3 `when/NoWhenBranchMatchedExceptionAfter*`
+  tests); a throwing companion object initializer
+  (`objects/throwingInitializersCompanionObjects.kt`) fails to verify; and
+  `typeOf` of a non-reified type parameter with a recursive bound in an
+  inline function times out.
+- **Rejects valid**: collection literals (27 tests) and context-sensitive
+  resolution by the expected type (15), both on by default in 2.5.
+- **Parse/unsupported**: name-based and positional destructuring (34
+  diagnostics tests, 8 box tests) and unnamed local variables.
+- **Check errors** in box tests: intrinsic constant evaluation of
+  unsigned operations and `name` (10), version overloads, and the
+  `inline value class` syntax.
+- **Accepts invalid**: 23 tests, the most in `tests/jvm` (6).
 
 The committed `.tsv` files serve as a ratchet: a change must make
 `-baseline` report no regressions, and the tests it fixes measure it.

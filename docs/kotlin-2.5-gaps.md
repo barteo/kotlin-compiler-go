@@ -64,6 +64,10 @@ couldn't move here.
 - A return through an inline lambda of a function with an expression
   body and no return type is an error (`exprret.kt`), and explicit
   return types mode wants every function's return type.
+- Conformance baselines (`bench/results/*.tsv`) regenerated with
+  2.5.0-RC2's tests. No test that ran under 2.4.21 got worse; 6 box and
+  22 diagnostics tests that pin an older `LANGUAGE` version or toggle a
+  feature are skipped now.
 - 51 checker test files whose diagnostics are the same under 2.4.21 and
   RC2 now name 2.5.0 in their headers.
 
@@ -99,6 +103,27 @@ a type mismatch, and the errors it does report there are
 `UPPER_BOUND_VIOLATED` rather than `TYPE_MISMATCH`
 (`testdata/errors/selfBoundsInference.kt`).
 
+2.5.0-RC2's conformance tests (`docs/conformance.md`, "Results") show
+the features kc doesn't implement yet, which the baselines record as
+failures:
+
+- Collection literals and context-sensitive resolution by the expected
+  type: 42 diagnostics tests rejected, and most of the 2,125 errors on
+  lines that expect none.
+- Name-based and positional destructuring (NameBasedDestructuring) and
+  unnamed local variables: parse errors in 35 diagnostics and 8 box
+  tests.
+- Intrinsic constant evaluation (`name` of enum entries and callable
+  references, unsigned operations, NaN normalization): 10 box tests
+  rejected and 3 with wrong results.
+- Callable references adapted to a generic vararg parameter: 4 box tests
+  with wrong results.
+- A `when` without a matching branch throws a `NullPointerException`
+  instead of `NoWhenBranchMatchedException` (3 box tests), and a throwing
+  companion object initializer fails to verify (1).
+- Version overloads (`@IntroducedAt`) and the `inline value class`
+  syntax (ExplicitInlineValueClassesSyntax).
+
 Other new 2.5 language features may change behaviour that no test covers
 yet, for example NameBasedDestructuring, UnnamedLocalVariables and
 ExplicitInlineValueClassesSyntax. `bench/conformance/testfile.go`'s
@@ -112,8 +137,6 @@ ExplicitInlineValueClassesSyntax. `bench/conformance/testfile.go`'s
   run here.
 - **Kotlin Gradle plugin getters** in `tools/gradle/use-kc.init.gradle.kts`
   are still marked as checked with 2.4.21.
-- **Conformance baselines** (`bench/results/*.tsv`) are 2.4.21's. Re-run
-  `bench/conformance` with `-tag v2.5.0-RC2`.
 - **Release tags**: `release.yml`'s tag pattern accepts no release built
   against an RC.
 - **2.5.0 final**: when it is published, change `2.5.0-RC2` and its
