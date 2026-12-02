@@ -246,7 +246,9 @@ jobs:
       - name: go test
         id: test
         run: |
-          go test -v ./internal/vm ./internal/krt 2>&1 | tee "$RUNNER_TEMP/test.log"
+          # TestJrtFileSystem reads a JDK's lib/modules as data, which this
+          # runner deliberately lacks; TestRuntimeHome covers kc run's own.
+          go test -v -skip '^TestJrtFileSystem$' ./internal/vm ./internal/krt 2>&1 | tee "$RUNNER_TEMP/test.log"
           go test -v ./internal/driver -run '^(TestInterp|TestInterpJars)$' 2>&1 | tee -a "$RUNNER_TEMP/test.log"
           # kc run of jars, and with the standard library embedded in kc
           # (-tags kc_embed_stdlib, after go generate fetches it);
