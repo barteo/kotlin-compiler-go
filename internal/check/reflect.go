@@ -170,7 +170,7 @@ func (c *Checker) classLitType(ref *syntax.TypeRef, callable bool) types.Type {
 	if !written && !kotlinTypes[ref.Name] {
 		if cls := c.lookupClass(ref.Name); cls != nil && ensured(cls).TypeParams != nil && cls.Inner && cls.OuterParams > 0 && !callable {
 			return starInner(cls) // Outer.Inner::class, for Outer<T>
-		} else if own, _ := localOwnParams(cls); cls != nil && len(cls.TypeParams) > 0 {
+		} else if own, _ := localOwnParams(cls); cls != nil && (len(cls.TypeParams) > 0 || c.lookupAlias(ref.Name) != nil && len(c.lookupAlias(ref.Name).TypeParams) > 0) {
 			n := len(own)
 			if cls.Inner && n == cls.OuterParams {
 				// Inner::f in Outer<T>'s code, of an Inner without type
@@ -209,6 +209,9 @@ func (c *Checker) classLitType(ref *syntax.TypeRef, callable bool) types.Type {
 		// A?::class, or a typealias of a nullable type.
 		c.errorf(ref.P, "NULLABLE_TYPE_IN_CLASS_LITERAL_LHS", "type in a class literal must not be nullable")
 		return types.InvalidType
+	}
+	if args != nil && c.uselessAliasArgs(ref, t) {
+		return t
 	}
 	if t.IsArray() {
 		// As kotlinc, an array's elements must be known at run time:

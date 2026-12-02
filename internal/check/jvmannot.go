@@ -55,6 +55,8 @@ func (c *Checker) jvmAnnotation(a *syntax.Annotation, cls *types.ClassSym, site 
 			}
 			if name != "" && !validJvmName(name) {
 				c.errorf(pos, "ILLEGAL_JVM_NAME", "illegal JVM name")
+			} else if name != "" {
+				c.exposeBoxedJavaName(name, pos)
 			}
 		}
 		if site == localFunSite {

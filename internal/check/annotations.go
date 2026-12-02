@@ -942,6 +942,9 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 			}
 		}
 		c.annotations(d.Annotations, owner, site)
+		if owner != nil {
+			c.accessorTargets(d.Name, &d.Modifiers, d.Getter != nil, d.Setter != nil, d.Field != nil)
+		}
 		c.volatile(d.Annotations, d.Mutable, d.Field != nil)
 		if d.Field != nil {
 			c.noAllTarget(d.Annotations, "delegated properties")
@@ -1011,6 +1014,9 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 				c.publishedApi(&cp.Modifiers)
 			}
 			c.annotations(cp.Modifiers.Annotations, cls, ctorParamSite(cls, cp))
+			if cp.IsProp {
+				c.accessorTargets(cp.Name, &cp.Modifiers, false, false, false)
+			}
 			if !cp.IsProp {
 				c.noAllTarget(cp.Modifiers.Annotations, ctorParamNoProp)
 				for _, a := range cp.Modifiers.Annotations {

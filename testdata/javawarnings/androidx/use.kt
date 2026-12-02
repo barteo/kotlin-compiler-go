@@ -10,3 +10,15 @@ fun use(a: A<String>, a1: A<String?>) {
     a1.baz("")!!.length
     a1.baz(null) // WARNING TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS
 }
+
+// A when over a value annotated nullable, that covers every value but
+// null, only warns.
+fun whenSubject(a: A<Boolean>) = when (a.baz(true)) { // WARNING UNEXHAUSTIVE_WHEN_BASED_ON_JAVA_ANNOTATIONS
+    true -> 1
+    false -> 2
+}
+
+fun whenNotNull(a: A<String>) = when (a.bar()) {
+    "" -> 1
+    else -> 2
+}

@@ -19,7 +19,6 @@ own tests.
     declarations (but see below):
     `RECEIVER_MUTABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS`,
     `NULLABILITY_MISMATCH_BASED_ON_EXPLICIT_TYPE_ARGUMENTS_FOR_JAVA`,
-    `UNEXHAUSTIVE_WHEN_BASED_ON_JAVA_ANNOTATIONS`,
     `UPPER_BOUND_VIOLATED_BASED_ON_JAVA_ANNOTATIONS`,
     `UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_BASED_ON_JAVA_ANNOTATIONS`,
     `TYPE_MISMATCH_WHEN_FLEXIBILITY_CHANGES`,
@@ -66,8 +65,13 @@ own tests.
     `IMPOSSIBLE_IS_CHECK_WARNING`,
     `IMPOSSIBLE_IS_CHECK_RELYING_ON_NULL_WARNING`,
     `MULTIPLE_DEFAULTS_INHERITED_FROM_SUPERTYPES_DEPRECATION_WARNING`,
-    `UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_DEPRECATION_WARNING`
-    and `UPPER_BOUND_VIOLATED_IN_LHS_OF_CLASS_LITERAL_WARNING`, and, in
+    `UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_DEPRECATION_WARNING`,
+    `UPPER_BOUND_VIOLATED_IN_LHS_OF_CLASS_LITERAL_WARNING`,
+    `CLASS_LITERAL_LHS_NOT_A_CLASS_WARNING` (of a typealias written with
+    type arguments), `DATA_CLASS_COPY_VISIBILITY_WILL_BE_CHANGED_WARNING`,
+    `DATA_CLASS_INVISIBLE_COPY_USAGE_WARNING` and
+    `NON_PUBLIC_DATA_COPY_CALL_FROM_PUBLIC_INLINE_WARNING` (not of a
+    library's data class in an inline function), and, in
     part, `INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING` and
     `UPPER_BOUND_VIOLATED_DEPRECATION_WARNING` (see below).
   - Those of types and type arguments:
@@ -77,8 +81,7 @@ own tests.
     `CONFLICTING_PROJECTION_IN_CALLABLE_REFERENCE_WARNING`,
     `LOCAL_VARIABLE_WITH_TYPE_PARAMETERS_WARNING`,
     `WRONG_NUMBER_OF_TYPE_ARGUMENTS_IN_GET_CLASS_WARNING`, and of class
-    literals: `CLASS_LITERAL_LHS_NOT_A_CLASS_WARNING`,
-    `EXPRESSION_OF_NULLABLE_TYPE_IN_CLASS_LITERAL_LHS_WARNING` and
+    literals: `EXPRESSION_OF_NULLABLE_TYPE_IN_CLASS_LITERAL_LHS_WARNING` and
     `UNSUPPORTED_ARRAY_OF_NOTHING_IN_CLASS_LITERAL_LHS`.
   - Those of initialization and inline functions:
     `MUST_BE_INITIALIZED_WARNING`,
@@ -160,8 +163,13 @@ own tests.
     override of such a method, by the top of its result's and
     parameters' types: written as nullable or a type parameter that may
     be where the method's is not null, or, for a parameter it makes
-    nullable, as one that can't be. `kc` has no `-Xjsr305` or
-    `-Xnullability-annotations` options to change the report levels.
+    nullable, as one that can't be. `UNEXHAUSTIVE_WHEN_BASED_ON_JAVA_ANNOTATIONS`
+    is reported of a `when` whose subject is such a value that the
+    annotations say may be null, whose branches cover every value but
+    null, and `WHEN_SUBJECT_CAN_BE_NULL_IN_JAVA` of one whose subject is
+    a platform value of an enum or `Boolean` that no annotation says
+    isn't null. `kc` has no `-Xjsr305` or `-Xnullability-annotations`
+    options to change the report levels.
   - Type checks and casts, such as `USELESS_IS_CHECK`,
     `IMPOSSIBLE_IS_CHECK_WARNING`, `USELESS_CAST` and
     `CAST_NEVER_SUCCEEDS`, are judged as `kotlinc` judges them, by the
@@ -817,6 +825,9 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   read their fields.
 - Function values (not lambdas) converted to Java SAM interfaces use
   `$sam$` wrapper classes, where `kotlinc` uses `invokedynamic`.
+- A lambda annotated `@JvmSerializableLambda` is compiled to
+  `invokedynamic` like any other, where `kotlinc` generates a
+  serializable class for it that keeps its annotations.
 - A reference to a library's inline function (`String::uppercase`), or
   a property reference used as a function value (`val f: (P) -> Int =
   P::x`), is a lambda, with a lambda's `toString()` and `equals()`, and

@@ -243,7 +243,7 @@ fun f4() {
     @EAnno fun local() {}
 }
 val v = @EAnno fun() {}
-`, []string{"11:OPT_IN_USAGE", "13:OPT_IN_USAGE", "6:OPT_IN_USAGE", "7:OPT_IN_USAGE"}},
+`, []string{"11:OPT_IN_USAGE", "13:OPT_IN_USAGE", "13:RUNTIME_ANNOTATION_ON_LAMBDA_IS_NOT_RETAINED", "6:OPT_IN_USAGE", "7:OPT_IN_USAGE"}},
 		{"platform class type argument", `
 fun <T> id(t: T) = t
 fun f1() = java.lang.Integer::class.java
@@ -1204,4 +1204,38 @@ func TestWarningsWhenGuards(t *testing.T) {
 // which testdata/lhspackage.kt records.
 func TestWarningsLHSPackage(t *testing.T) {
 	checkReference(t, "testdata/lhspackage.kt", Options{Warnings: true})
+}
+
+// TestWarningsAccessorTargets checks the warnings of annotations on
+// accessors that aren't generated against kotlinc's of
+// testdata/accessortarget.kt.
+func TestWarningsAccessorTargets(t *testing.T) {
+	checkReference(t, "testdata/accessortarget.kt", Options{Warnings: true})
+}
+
+// TestWarningsIndyLambdas checks the warnings of RUNTIME annotations on
+// lambdas compiled to invokedynamic against kotlinc's of
+// testdata/indylambda.kt.
+func TestWarningsIndyLambdas(t *testing.T) {
+	checkReference(t, "testdata/indylambda.kt", Options{Warnings: true})
+}
+
+// TestWarningsClassLiteralAliases checks the warnings of class literals of
+// typealiases with type arguments against kotlinc's of
+// testdata/classliteral_alias.kt.
+func TestWarningsClassLiteralAliases(t *testing.T) {
+	checkReference(t, "testdata/classliteral_alias.kt", Options{Warnings: true})
+}
+
+// TestWarningsDataCopy checks the warnings of the copy() of data classes
+// with non-public constructors against kotlinc's of testdata/datacopy.kt.
+func TestWarningsDataCopy(t *testing.T) {
+	checkReference(t, "testdata/datacopy.kt", Options{Warnings: true})
+}
+
+// TestWarningsExposeBoxedNames checks the warnings of @JvmExposeBoxed
+// names that aren't Java identifiers against kotlinc's of
+// testdata/exposeboxedname.kt.
+func TestWarningsExposeBoxedNames(t *testing.T) {
+	checkReference(t, "testdata/exposeboxedname.kt", Options{Warnings: true})
 }

@@ -3403,7 +3403,7 @@ func (c *Checker) dataMembers(d *syntax.ClassDecl) {
 				Private: privateMethod(&cp.Modifiers, cls), Protected: cp.Visibility == syntax.Protected, Module: c.internal(&cp.Modifiers, cls, "")}}
 		}
 	}
-	if !declaresCopy(cls, len(params)) && len(params) == len(d.CtorParams) {
+	if !declaresCopy(cls, params) && len(params) == len(d.CtorParams) {
 		copy := &types.FunSym{Name: "copy", Owner: cls, Params: params, Ret: cls.This(), Resolved: true, Final: true}
 		if d.Find("", "ConsistentCopyVisibility") != nil {
 			// With the constructor's visibility: copy$module for an
@@ -3418,13 +3418,24 @@ func (c *Checker) dataMembers(d *syntax.ClassDecl) {
 	}
 }
 
-// declaresCopy reports whether data class cls declares a copy with n
-// parameters, which takes the place of the one the compiler would
-// generate. A copy with other parameters, as GMTDate's copy(), is an
-// overload of it.
-func declaresCopy(cls *types.ClassSym, n int) bool {
+// declaresCopy reports whether data class cls declares a copy with the
+// parameters params, which takes the place of the one the compiler would
+// generate. A copy with other parameters, as GMTDate's copy(), or
+// copy(a: B, b: A) of data class D<A, B>(val a: A, val b: B), is an
+// overload of it. One with a vararg parameter is judged by the number of
+// parameters alone.
+func declaresCopy(cls *types.ClassSym, params []*types.VarSym) bool {
 	for _, f := range cls.Methods["copy"] {
-		if len(f.Params) == n {
+		if len(f.Params) != len(params) {
+			continue
+		}
+		same := true
+		for i, p := range f.Params {
+			if p.Vararg != params[i].Vararg || p.Type.String() != params[i].Type.String() {
+				same = false
+			}
+		}
+		if same {
 			return true
 		}
 	}
@@ -4112,6 +4123,7 @@ func (c *Checker) checkBodies() {
 	c.propRefs()
 	c.inlineFileChecks()
 	c.inlinedLambdaAnnotations()
+	c.indyLambdaAnnotations()
 	c.typeAnnotations()
 	c.metroIntrinsics()
 }
@@ -4256,6 +4268,7 @@ func (c *Checker) checkClass(d *syntax.ClassDecl) {
 			})
 		}
 		c.classRules(d)
+		c.copyVisibilityWillChange(d)
 		c.openMembers(d)
 		if d.Interface {
 			c.methodsOfAny(d)

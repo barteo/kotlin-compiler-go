@@ -45,6 +45,7 @@ func (c *Checker) localWarnings() {
 	walkCode(c.file.Decls, func(n any) bool {
 		c.unusedNode(u, n)
 		c.divisionWarning(n)
+		c.dataCopyUses(n, refCalls)
 		if lf, ok := n.(*syntax.LocalFun); ok {
 			c.extShadowed(lf.Decl)
 			if c.u.extraWarnings {
@@ -149,6 +150,7 @@ func (c *Checker) localWarnings() {
 		case *syntax.When:
 			c.whenIsWarnings(n)
 			c.whenNullWarnings(n)
+			c.javaWhenNull(n)
 			c.redundantElseWarning(n)
 			c.duplicateWhenConditions(n)
 			c.whenEnumWarnings(n)
