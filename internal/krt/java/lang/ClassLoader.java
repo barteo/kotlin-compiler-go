@@ -14,6 +14,8 @@ public abstract class ClassLoader {
     protected native java.lang.Class<?> findClass(java.lang.String p0, java.lang.String p1);
     protected final native java.lang.Class<?> defineClass(byte[] p0, int p1, int p2);
     protected final native java.lang.Class<?> defineClass(java.lang.String p0, byte[] p1, int p2, int p3);
+    protected final native java.lang.Class<?> defineClass(java.lang.String p0, byte[] p1, int p2, int p3, java.security.ProtectionDomain p4);
+    protected final native java.lang.Class<?> defineClass(java.lang.String p0, java.nio.ByteBuffer p1, java.security.ProtectionDomain p2);
     protected final native void resolveClass(java.lang.Class<?> p0);
     protected final native java.lang.Class<?> findSystemClass(java.lang.String p0);
     protected final native java.lang.Class<?> findLoadedClass(java.lang.String p0);

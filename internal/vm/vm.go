@@ -83,8 +83,11 @@ type VM struct {
 	stop     chan struct{}
 	stopOnce sync.Once
 
-	sysLoader  *Object // the system ClassLoader
-	defaultUEH *Object // Thread.setDefaultUncaughtExceptionHandler's
+	sysLoader  *Object  // the system ClassLoader
+	defined    sync.Map // name -> *definedClass: ClassLoader.defineClass's
+	urlMu      sync.Mutex
+	urlLoaders []*classLoader // the URLClassLoaders, in creation order
+	defaultUEH *Object        // Thread.setDefaultUncaughtExceptionHandler's
 	loaderOnce sync.Once
 
 	poolNumber atomic.Int64 // Executors.defaultThreadFactory's

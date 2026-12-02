@@ -136,13 +136,14 @@ Left out on purpose. Each needs a large subsystem, and no corpus program reaches
 - Networking beyond `URI`/`URL` parsing: `HttpURLConnection`, `CookieManager`, `Proxy`, sockets. `InetAddress` resolves only literal addresses, with no DNS.
 - `javax.xml` (parsers, transformers, `datatype`), which jackson and jsoup only use for optional DOM support.
 - `java.text.Normalizer`, which needs Unicode normalization tables that kc doesn't depend on.
-- `Process`/`ProcessBuilder`, `URLClassLoader`, `FileChannel.map`, file locks, zip filesystems, `WatchService`, ACL attributes, `java.lang.Character.UnicodeBlock`.
+- `Process`/`ProcessBuilder`, `FileChannel.map`, file locks, zip filesystems, `WatchService`, ACL attributes, `java.lang.Character.UnicodeBlock`.
 
 Partial:
 
 - **Locales.** The text formats know en_US's names and patterns. `DecimalFormatSymbols` knows the separators of a few languages; other locales get en_US's. `NumberFormat.getCompactNumberInstance` isn't supported.
 - **`String.format` and `Formatter`.** They ignore the locale, and the date/time conversions (`%t`) throw `UnknownFormatConversionException`.
 - **Parallel streams** run sequentially, which the spec allows.
+- **Class loaders.** The VM has one class namespace: a class of a name is the same class whichever loader asks for it, where a JVM can have one per loader. Subclasses of `ClassLoader` delegate and define as on a JVM, `URLClassLoader` finds classes and resources in its jars and directories, and `Class.getClassLoader` returns the loader that defined a class. But two loaders can't hold two different classes of one name: defining one the VM already has throws `LinkageError`, unless its bytes are the same. A loader's null parent finds the VM's classes, and a class in a `URLClassLoader`'s URLs can be found from anywhere. `getProtectionDomain` gives a domain with no `CodeSource`.
 - **Iteration order.** Directory listings come back sorted by name; the JDK leaves their order unspecified.
 
 `bench/results/krt-gaps.md` lists every class, member and native the corpus jars refer to and the library lacks.

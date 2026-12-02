@@ -1,0 +1,40 @@
+-- ClassLoader subclass
+parent is system: true
+name: null
+loaded Greeter1, found [Greeter1, Base1]
+hi from Greeter1
+loader: true, super's: true
+again: true
+forName: true
+findLoadedClass: true null
+missing: java.lang.ClassNotFoundException: Nope
+wrong name: java.lang.NoClassDefFoundError: Other (wrong name: Base1)
+duplicate: java.lang.LinkageError
+java package: java.lang.SecurityException: Prohibited package name: java.lang
+bad bytes: java.lang.ClassFormatError
+named: mine null
+named loads String: true
+-- URLClassLoader over a directory
+urls: [true]
+loader: true
+Greeter2 reads hello from a file
+resource: file greeting.txt
+stream: hello from a file
+resources: 1
+no resource: null null
+missing: java.lang.ClassNotFoundException: Greeter9
+-- URLClassLoader over a jar
+parent is system: true
+loader: true, super's: true
+Base3 says hi to Greeter3
+resource: jar /inner/data.txt
+stream: jar data
+class resource: true
+-- getClassLoader
+String: null
+IntArray: null
+this program: true
+its array: true
+context: true
+context set: true, inherited: true
+system resource: null

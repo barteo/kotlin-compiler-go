@@ -343,43 +343,26 @@ func init() {
 	)
 
 	// Resources.
-	loaderResource := nat(func(t *Thread, a []Value) (Value, *Object) {
-		if a[1].R == nil {
-			return void, t.npe("")
-		}
-		return Ref(t.resourceURL(GoString(a[1].R))), nil
-	})
-	loaderStream := nat(func(t *Thread, a []Value) (Value, *Object) {
-		if a[1].R == nil {
-			return void, t.npe("")
-		}
-		data, ok := t.vm.resource(GoString(a[1].R))
-		if !ok {
-			return void, nil
-		}
-		return Ref(t.newByteStream(data)), nil
-	})
-	shift := func(n Native) Native {
-		return func(t *Thread, a []Value) (Value, *Object) { return n(t, append([]Value{void}, a...)) }
-	}
-	reg("java/lang/ClassLoader",
-		"getResource("+str+")"+urlD, loaderResource,
-		"getResourceAsStream("+str+")"+is, loaderStream,
-		"getSystemResource("+str+")"+urlD, shift(loaderResource),
-		"getSystemResourceAsStream("+str+")"+is, shift(loaderStream),
-	)
 	reg("java/lang/Class",
 		"getResource("+str+")"+urlD, nat(func(t *Thread, a []Value) (Value, *Object) {
 			if a[1].R == nil {
 				return void, t.npe("")
 			}
-			return Ref(t.resourceURL(classResource(classOf(a[0].R), GoString(a[1].R)))), nil
+			c := classOf(a[0].R)
+			if l := c.loader.Load(); loaderOf(l) != nil {
+				return t.vcall(l, "getResource", "("+str+")"+urlD, t.str(classResource(c, GoString(a[1].R))))
+			}
+			return Ref(t.resourceURL(classResource(c, GoString(a[1].R)))), nil
 		}),
 		"getResourceAsStream("+str+")"+is, nat(func(t *Thread, a []Value) (Value, *Object) {
 			if a[1].R == nil {
 				return void, t.npe("")
 			}
-			data, ok := t.vm.resource(classResource(classOf(a[0].R), GoString(a[1].R)))
+			c := classOf(a[0].R)
+			if l := c.loader.Load(); loaderOf(l) != nil {
+				return t.vcall(l, "getResourceAsStream", "("+str+")"+is, t.str(classResource(c, GoString(a[1].R))))
+			}
+			data, ok := t.vm.resource(classResource(c, GoString(a[1].R)))
 			if !ok {
 				return void, nil
 			}

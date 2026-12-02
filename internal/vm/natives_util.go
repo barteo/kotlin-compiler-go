@@ -347,7 +347,7 @@ func init() {
 		}),
 		"forName(Ljava/lang/String;)Ljava/lang/Class;", nat(func(t *Thread, a []Value) (Value, *Object) { return t.forName(a[0].R, true) }),
 		"forName(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;", nat(func(t *Thread, a []Value) (Value, *Object) {
-			return t.forName(a[0].R, a[1].Z())
+			return t.forNameIn(a[0].R, a[1].Z(), a[2].R)
 		}),
 		"newInstance()Ljava/lang/Object;", nat(func(t *Thread, a []Value) (Value, *Object) {
 			c := cls(a)
@@ -398,6 +398,7 @@ func init() {
 			if cur := t.obj; cur != nil {
 				if cs, ok := cur.native.(*threadState); ok {
 					s.daemon = cs.daemon
+					s.ctxLoader, s.ctxSet = cs.ctxLoader, cs.ctxSet
 				}
 			}
 			a[0].R.native = s

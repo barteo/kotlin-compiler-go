@@ -55,6 +55,7 @@ public final class Class<T> implements java.io.Serializable, java.lang.reflect.G
     public native java.lang.reflect.Constructor<T> getDeclaredConstructor(java.lang.Class<?>... p0);
     public native java.io.InputStream getResourceAsStream(java.lang.String p0);
     public native java.net.URL getResource(java.lang.String p0);
+    public native java.security.ProtectionDomain getProtectionDomain();
     public native boolean desiredAssertionStatus();
     public native boolean isEnum();
     public native boolean isRecord();

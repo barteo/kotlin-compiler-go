@@ -34,6 +34,10 @@ type Class struct {
 	mirrorOnce sync.Once
 	mirror     *Object
 
+	// loader is the ClassLoader that defined the class, or nil for the
+	// VM's own: see natives_loader.go.
+	loader atomic.Pointer[Object]
+
 	initMu        sync.Mutex
 	initCond      *sync.Cond
 	state         atomic.Int32 // initState; read without initMu on the fast paths
@@ -139,7 +143,7 @@ func (vm *VM) define(name string) (*Class, error) {
 	if c, err := vm.defineGo(name); c != nil || err != nil {
 		return c, err
 	}
-	data, err := vm.classBytes(name)
+	data, loader, err := vm.classSource(name)
 	if err != nil {
 		return nil, &errNoClass{name}
 	}
@@ -153,6 +157,9 @@ func (vm *VM) define(name string) (*Class, error) {
 	}
 	c := &Class{vm: vm, Name: name, Access: info.Access, info: info, reader: reader, methods: map[string]*Method{}}
 	c.initCond = sync.NewCond(&c.initMu)
+	if loader != nil {
+		c.loader.Store(loader)
+	}
 	c.sourceFile = sourceFile(data)
 	if info.Super != "" {
 		if c.Super, err = vm.Load(info.Super); err != nil {
@@ -197,6 +204,32 @@ func (vm *VM) define(name string) (*Class, error) {
 }
 
 func (vm *VM) classBytes(name string) ([]byte, error) {
+	data, _, err := vm.classSource(name)
+	return data, err
+}
+
+// classSource returns a class's bytes and the ClassLoader that defines
+// it, nil for the VM's own: the classes ClassLoader.defineClass defined,
+// the program's, the runtime library's, the class path's, then those of
+// the URLClassLoaders.
+func (vm *VM) classSource(name string) ([]byte, *Object, error) {
+	if d, ok := vm.defined.Load(name); ok {
+		d := d.(*definedClass)
+		return d.data, d.loader, nil
+	}
+	data, err := vm.vmClassBytes(name)
+	if err == nil {
+		return data, nil, nil
+	}
+	if data, loader := vm.urlLoaderBytes(name); data != nil {
+		return data, loader, nil
+	}
+	return nil, nil, err
+}
+
+// vmClassBytes returns a class's bytes from the program, the runtime
+// library or the class path.
+func (vm *VM) vmClassBytes(name string) ([]byte, error) {
 	if data, ok := vm.mem[name]; ok {
 		return data, nil
 	}

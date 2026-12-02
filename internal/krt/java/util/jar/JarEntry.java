@@ -7,5 +7,6 @@ public class JarEntry extends java.util.zip.ZipEntry {
     public JarEntry(java.util.zip.ZipEntry p0) {}
     public JarEntry(java.util.jar.JarEntry p0) {}
     public native java.util.jar.Attributes getAttributes();
+    public native java.security.cert.Certificate[] getCertificates();
     public native java.lang.String getRealName();
 }

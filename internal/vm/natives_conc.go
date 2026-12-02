@@ -806,35 +806,6 @@ func init() {
 		}),
 	)
 
-	// ClassLoader: one system loader, which finds the VM's classes.
-	reg("java/lang/ClassLoader",
-		"getSystemClassLoader()Ljava/lang/ClassLoader;", nat(func(t *Thread, a []Value) (Value, *Object) {
-			return Ref(t.vm.systemLoader()), nil
-		}),
-		"getPlatformClassLoader()Ljava/lang/ClassLoader;", nat(func(t *Thread, a []Value) (Value, *Object) {
-			return Ref(t.vm.systemLoader()), nil
-		}),
-		"loadClass(Ljava/lang/String;)Ljava/lang/Class;", nat(func(t *Thread, a []Value) (Value, *Object) {
-			return t.forName(a[1].R, false)
-		}),
-		"getParent()Ljava/lang/ClassLoader;", nat(func(t *Thread, a []Value) (Value, *Object) { return void, nil }),
-		"getName()Ljava/lang/String;", nat(func(t *Thread, a []Value) (Value, *Object) { return t.str("app"), nil }),
-		"setDefaultAssertionStatus(Z)V", nat(func(t *Thread, a []Value) (Value, *Object) { return void, nil }),
-	)
-	defGoClass("java/lang/ClassLoader$App", "java/lang/ClassLoader", nil)
-	reg("java/lang/Class", "getClassLoader()Ljava/lang/ClassLoader;", nat(func(t *Thread, a []Value) (Value, *Object) {
-		if c := classOf(a[0].R); c.prim != 0 || t.vm.base[c.Name] != nil {
-			return void, nil // the bootstrap loader
-		}
-		return Ref(t.vm.systemLoader()), nil
-	}))
-	reg("java/lang/Thread",
-		"getContextClassLoader()Ljava/lang/ClassLoader;", nat(func(t *Thread, a []Value) (Value, *Object) {
-			return Ref(t.vm.systemLoader()), nil
-		}),
-		"setContextClassLoader(Ljava/lang/ClassLoader;)V", nat(func(t *Thread, a []Value) (Value, *Object) { return void, nil }),
-	)
-
 	// ServiceLoader: the providers of META-INF/services on the class path.
 	sl := "java/util/ServiceLoader"
 	newSL := nat(func(t *Thread, a []Value) (Value, *Object) {

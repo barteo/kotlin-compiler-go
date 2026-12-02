@@ -1206,6 +1206,10 @@ func init() {
 		"get(Ljava/lang/String;"+strArr+")"+pathD, nat(func(t *Thread, a []Value) (Value, *Object) { return getPath(t, a[0], a[1]) }),
 		"get(Ljava/net/URI;)"+pathD, nat(func(t *Thread, a []Value) (Value, *Object) { return fromURI(t, a[0]) }),
 	)
+	reg("java/io/File", "toURI()Ljava/net/URI;", nat(func(t *Thread, a []Value) (Value, *Object) {
+		u, exc := t.construct("java/net/URI", "(Ljava/lang/String;)V", t.str(fileURI(absPath(filePathOf(a[0].R)), "file:")))
+		return Ref(u), exc
+	}))
 	reg("java/io/File", "toPath()"+pathD, nat(func(t *Thread, a []Value) (Value, *Object) {
 		p, exc := t.parsePath(filePathOf(a[0].R))
 		if exc != nil {
@@ -1354,20 +1358,7 @@ func init() {
 			return pathRes(t, relativizeNames(pp(a), o))
 		}),
 		"toUri()Ljava/net/URI;", nat(func(t *Thread, a []Value) (Value, *Object) {
-			p := absPath(pp(a))
-			if st, err := os.Stat(p); err == nil && st.IsDir() && !strings.HasSuffix(p, "/") {
-				p += "/"
-			}
-			var b strings.Builder
-			b.WriteString("file://")
-			for _, c := range []byte(p) {
-				if c < 0x80 && (c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.IndexByte("-_.!~*'()/:@&=+$,;", c) >= 0) {
-					b.WriteByte(c)
-				} else {
-					fmt.Fprintf(&b, "%%%02X", c)
-				}
-			}
-			u, exc := t.construct("java/net/URI", "(Ljava/lang/String;)V", t.str(b.String()))
+			u, exc := t.construct("java/net/URI", "(Ljava/lang/String;)V", t.str(fileURI(absPath(pp(a)), "file://")))
 			return Ref(u), exc
 		}),
 		"toAbsolutePath()"+pathD, nat(func(t *Thread, a []Value) (Value, *Object) { return pathRes(t, absPath(pp(a))) }),
@@ -2721,4 +2712,22 @@ type attrView struct {
 	path     string
 	nofollow bool
 	kind     string
+}
+
+// fileURI is the URI of an absolute path, with a / at the end for a
+// directory, as Path.toUri (prefix file://) and File.toURI (file:) make it.
+func fileURI(p, prefix string) string {
+	if st, err := os.Stat(p); err == nil && st.IsDir() && !strings.HasSuffix(p, "/") {
+		p += "/"
+	}
+	var b strings.Builder
+	b.WriteString(prefix)
+	for _, c := range []byte(p) {
+		if c < 0x80 && (c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.IndexByte("-_.!~*'()/:@&=+$,;", c) >= 0) {
+			b.WriteByte(c)
+		} else {
+			fmt.Fprintf(&b, "%%%02X", c)
+		}
+	}
+	return b.String()
 }

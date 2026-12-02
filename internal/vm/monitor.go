@@ -15,6 +15,10 @@ type threadState struct {
 	done     chan struct{}
 	ueh      *Object // setUncaughtExceptionHandler's
 	group    *Object // its ThreadGroup, or nil for main
+	// ctxLoader is setContextClassLoader's loader, if ctxSet; a new
+	// thread starts with its creator's.
+	ctxLoader *Object
+	ctxSet    bool
 }
 
 // wait is Object.wait: it waits for a notify, or ms milliseconds if ms

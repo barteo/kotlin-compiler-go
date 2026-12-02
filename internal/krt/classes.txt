@@ -175,6 +175,14 @@ java/util/regex/Pattern
 java/util/regex/PatternSyntaxException
 
 java/lang/ClassLoader
+java/security/SecureClassLoader
+java/security/ProtectionDomain
+java/security/CodeSource
+java/security/PermissionCollection
+= java/security/PermissionCollection
+java/security/cert/Certificate
+= java/security/cert/Certificate
+java/net/URLClassLoader
 java/net/URL
 java/net/URLConnection
 java/net/MalformedURLException
