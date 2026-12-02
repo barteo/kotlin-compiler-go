@@ -115,5 +115,7 @@ func (vm *VM) defineGo(name string) (*Class, error) {
 // newGo returns a new object of a Go class with a payload.
 func (vm *VM) newGo(class string, payload any) *Object {
 	c := vm.goClass(class)
-	return &Object{class: c, fields: make([]Value, c.nslots), native: payload}
+	o := newObject(c, c.nslots)
+	o.native = payload
+	return o
 }

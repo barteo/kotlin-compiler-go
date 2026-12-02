@@ -316,8 +316,72 @@ func (vm *VM) mustLoad(name string) *Class {
 }
 
 // alloc returns a new object of a class.
-func (vm *VM) alloc(c *Class) *Object {
-	return &Object{class: c, fields: make([]Value, c.nslots)}
+func (vm *VM) alloc(c *Class) *Object { return newObject(c, c.nslots) }
+
+// newObject returns a new object of class c with n field slots. An
+// object with up to 8 slots is one allocation, with its fields.
+func newObject(c *Class, n int) *Object {
+	switch n {
+	case 0:
+		return &Object{class: c, fields: []Value{}}
+	case 1:
+		p := new(struct {
+			o Object
+			f [1]Value
+		})
+		p.o.class, p.o.fields = c, p.f[:]
+		return &p.o
+	case 2:
+		p := new(struct {
+			o Object
+			f [2]Value
+		})
+		p.o.class, p.o.fields = c, p.f[:]
+		return &p.o
+	case 3:
+		p := new(struct {
+			o Object
+			f [3]Value
+		})
+		p.o.class, p.o.fields = c, p.f[:]
+		return &p.o
+	case 4:
+		p := new(struct {
+			o Object
+			f [4]Value
+		})
+		p.o.class, p.o.fields = c, p.f[:]
+		return &p.o
+	case 5:
+		p := new(struct {
+			o Object
+			f [5]Value
+		})
+		p.o.class, p.o.fields = c, p.f[:]
+		return &p.o
+	case 6:
+		p := new(struct {
+			o Object
+			f [6]Value
+		})
+		p.o.class, p.o.fields = c, p.f[:]
+		return &p.o
+	case 7:
+		p := new(struct {
+			o Object
+			f [7]Value
+		})
+		p.o.class, p.o.fields = c, p.f[:]
+		return &p.o
+	case 8:
+		p := new(struct {
+			o Object
+			f [8]Value
+		})
+		p.o.class, p.o.fields = c, p.f[:]
+		return &p.o
+	}
+	return &Object{class: c, fields: make([]Value, n)}
 }
 
 // New allocates an object of a class without running a constructor.
@@ -391,7 +455,8 @@ func (vm *VM) Intern(s string) *Object {
 func (c *Class) Mirror() *Object {
 	c.mirrorOnce.Do(func() {
 		cc := c.vm.mustLoad("java/lang/Class")
-		c.mirror = &Object{class: cc, fields: make([]Value, cc.nslots), native: c}
+		c.mirror = newObject(cc, cc.nslots)
+		c.mirror.native = c
 	})
 	return c.mirror
 }

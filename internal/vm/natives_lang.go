@@ -445,7 +445,8 @@ func (t *Thread) traceArray(trace []traceElem) Value {
 func cloneObject(o *Object) *Object {
 	c := &Object{class: o.class}
 	if o.fields != nil {
-		c.fields = append([]Value(nil), o.fields...)
+		c = newObject(o.class, len(o.fields))
+		copy(c.fields, o.fields)
 	}
 	switch a := o.native.(type) {
 	case []*Object:
