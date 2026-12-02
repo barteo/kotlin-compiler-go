@@ -6,19 +6,19 @@
 |:---|---:|---:|---:|---:|
 | antlr4-runtime-4.7.2.jar | 220 | 2 | 2 | 2 |
 | commons-codec-1.16.1.jar | 109 | 1 | 0 | 0 |
-| commons-io-2.15.1.jar | 338 | 23 | 10 | 34 |
+| commons-io-2.15.1.jar | 338 | 22 | 10 | 34 |
 | commons-lang3-3.14.0.jar | 403 | 16 | 1 | 9 |
 | failureaccess-1.0.3.jar | 2 | 0 | 0 | 0 |
 | gson-2.10.jar | 217 | 0 | 0 | 6 |
-| guava-33.4.6-jre.jar | 1968 | 35 | 20 | 36 |
+| guava-33.4.6-jre.jar | 1968 | 29 | 20 | 36 |
 | jackson-annotations-2.16.1.jar | 73 | 0 | 0 | 0 |
 | jackson-core-2.16.1.jar | 207 | 0 | 0 | 6 |
 | jackson-databind-2.16.1.jar | 778 | 20 | 1 | 12 |
-| jsoup-1.15.3.jar | 266 | 26 | 1 | 2 |
+| jsoup-1.15.3.jar | 266 | 23 | 1 | 2 |
 | snakeyaml-2.0.jar | 231 | 1 | 0 | 0 |
 | tomlj-1.0.0.jar | 96 | 2 | 11 | 0 |
 
-## JDK classes the library doesn't have (104)
+## JDK classes the library doesn't have (94)
 
 | Referring classes | Gap | Jars |
 |---:|:---|:---|
@@ -39,7 +39,6 @@
 | 3 | `javax/xml/datatype/XMLGregorianCalendar` | jackson-databind-2.16.1 |
 | 3 | `javax/xml/namespace/QName` | jackson-databind-2.16.1 |
 | 2 | `java/io/InterruptedIOException` | commons-io-2.15.1 |
-| 2 | `java/lang/ClassValue` | guava-33.4.6-jre |
 | 2 | `java/lang/invoke/MethodHandle` | guava-33.4.6-jre |
 | 2 | `java/lang/invoke/MethodType` | guava-33.4.6-jre |
 | 2 | `java/lang/invoke/VarHandle` | guava-33.4.6-jre |
@@ -54,7 +53,6 @@
 | 2 | `java/util/concurrent/BlockingDeque` | guava-33.4.6-jre |
 | 2 | `java/util/concurrent/atomic/LongAdder` | guava-33.4.6-jre |
 | 2 | `java/util/concurrent/locks/StampedLock` | commons-lang3-3.14.0 |
-| 2 | `java/util/zip/GZIPInputStream` | jsoup-1.15.3 |
 | 2 | `javax/xml/XMLConstants` | jackson-databind-2.16.1 |
 | 2 | `javax/xml/datatype/DatatypeFactory` | jackson-databind-2.16.1 |
 | 2 | `javax/xml/datatype/Duration` | jackson-databind-2.16.1 |
@@ -108,14 +106,6 @@
 | 1 | `java/util/concurrent/PriorityBlockingQueue` | guava-33.4.6-jre |
 | 1 | `java/util/concurrent/SynchronousQueue` | guava-33.4.6-jre |
 | 1 | `java/util/concurrent/locks/AbstractOwnableSynchronizer` | guava-33.4.6-jre |
-| 1 | `java/util/jar/Attributes` | guava-33.4.6-jre |
-| 1 | `java/util/jar/Attributes$Name` | guava-33.4.6-jre |
-| 1 | `java/util/jar/JarEntry` | guava-33.4.6-jre |
-| 1 | `java/util/jar/JarFile` | guava-33.4.6-jre |
-| 1 | `java/util/jar/Manifest` | guava-33.4.6-jre |
-| 1 | `java/util/zip/CheckedInputStream` | commons-io-2.15.1 |
-| 1 | `java/util/zip/Inflater` | jsoup-1.15.3 |
-| 1 | `java/util/zip/InflaterInputStream` | jsoup-1.15.3 |
 | 1 | `javax/net/ssl/HttpsURLConnection` | jsoup-1.15.3 |
 | 1 | `javax/xml/datatype/DatatypeConfigurationException` | jackson-databind-2.16.1 |
 | 1 | `javax/xml/transform/TransformerConfigurationException` | jackson-databind-2.16.1 |
