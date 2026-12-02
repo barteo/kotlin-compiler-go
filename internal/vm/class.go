@@ -80,6 +80,11 @@ type Method struct {
 	handlers  []handler
 	lines     [][2]int // pc (instruction index) -> line
 	native    Native
+	// field is the field symbol of a method that only reads a field of
+	// this, or only writes its argument to one (accessor says which): an
+	// invoke of it reads or writes the field without running the method.
+	field    *symbol
+	accessor byte // 'g' for a getter, 's' for a setter
 }
 
 // Static reports whether the method is static.

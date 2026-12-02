@@ -43,6 +43,10 @@ type resolved struct {
 	ic atomic.Pointer[icEntry]
 	// site is an invokedynamic call site's linkage.
 	site *callSite
+	// slot, wide and volatile are field's, for the field instructions.
+	slot     int
+	wide     bool
+	volatile bool
 }
 
 type icEntry struct {
@@ -184,6 +188,7 @@ func (m *Method) decode(raw *cf.Method) error {
 			out.a = int32(in.Int)
 		}
 	}
+	m.findAccessor()
 	for _, h := range raw.Handlers {
 		m.handlers = append(m.handlers, handler{start: int(target(h.Start)), end: int(target(h.End)), handler: int(target(h.Handler)), catch: h.Catch})
 	}
@@ -193,6 +198,30 @@ func (m *Method) decode(raw *cf.Method) error {
 		}
 	}
 	return nil
+}
+
+// findAccessor sets m.field if m is an instance method that only returns
+// a field of this, as aload_0; getfield; return, or only stores its one
+// argument in a field of this, as aload_0; load_1; putfield; return.
+func (m *Method) findAccessor() {
+	if m.Access&(cf.AccStatic|cf.AccSynchronized) != 0 {
+		return
+	}
+	c := m.code
+	switch {
+	case len(c) == 3 && c[0].op == cf.ALOAD && c[0].a == 0 && c[1].op == cf.GETFIELD && c[2].op >= cf.IRETURN && c[2].op <= cf.ARETURN:
+		m.field, m.accessor = c[1].sym, 'g'
+	case len(c) == 4 && c[0].op == cf.ALOAD && c[0].a == 0 && c[1].op >= cf.ILOAD && c[1].op <= cf.ALOAD && c[1].a == 1 &&
+		c[2].op == cf.PUTFIELD && c[3].op == cf.RETURN && m.slots == 2+btoi(wide(c[2].sym.desc[0])):
+		m.field, m.accessor = c[2].sym, 's'
+	}
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // line returns the source line of instruction pc, or -1.

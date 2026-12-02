@@ -397,7 +397,7 @@ func (t *Thread) resolveField(s *symbol, static bool) (*resolved, *Object) {
 		}
 		return nil, t.throwNew("java/lang/IncompatibleClassChangeError", "Expected static field "+c.JavaName()+"."+s.name)
 	}
-	r := &resolved{field: f}
+	r := &resolved{field: f, slot: f.slot, wide: wide(f.Desc[0]), volatile: f.Access&cf.AccVolatile != 0}
 	s.res.Store(r)
 	return r, nil
 }

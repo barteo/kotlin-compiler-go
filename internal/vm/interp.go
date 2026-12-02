@@ -94,118 +94,226 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 		case cf.LSTORE, cf.DSTORE:
 			sp -= 2
 			locals[in.a] = stack[sp]
-		case cf.IALOAD, cf.LALOAD, cf.FALOAD, cf.DALOAD, cf.AALOAD, cf.BALOAD, cf.CALOAD, cf.SALOAD:
-			i := stack[sp-1].I()
-			a := stack[sp-2].R
-			sp -= 2
-			if a == nil {
-				exc = t.npe("Cannot load from array because it is null")
+		case cf.IALOAD:
+			a, i := stack[sp-2].R, stack[sp-1].I()
+			if a != nil {
+				if arr, ok := a.native.([]int32); ok && uint32(i) < uint32(len(arr)) {
+					stack[sp-2] = Int(arr[i])
+					sp--
+					break
+				}
+			}
+			v, e := t.arrayLoad(a, i)
+			if e != nil {
+				sp -= 2
+				exc = e
 				break
 			}
-			var v Value
-			ok := true
-			switch arr := a.native.(type) {
-			case []int32:
-				if ok = uint32(i) < uint32(len(arr)); ok {
-					v = Int(arr[i])
-				}
-			case []*Object:
-				if ok = uint32(i) < uint32(len(arr)); ok {
-					v = Ref(arr[i])
-				}
-			case []int64:
-				if ok = uint32(i) < uint32(len(arr)); ok {
-					v = Long(arr[i])
-				}
-			case []float64:
-				if ok = uint32(i) < uint32(len(arr)); ok {
-					v = Double(arr[i])
-				}
-			case []float32:
-				if ok = uint32(i) < uint32(len(arr)); ok {
-					v = Float(arr[i])
-				}
-			case []int8:
-				if ok = uint32(i) < uint32(len(arr)); ok {
-					v = Int(int32(arr[i]))
-				}
-			case []uint16:
-				if ok = uint32(i) < uint32(len(arr)); ok {
-					v = Int(int32(arr[i]))
-				}
-			case []int16:
-				if ok = uint32(i) < uint32(len(arr)); ok {
-					v = Int(int32(arr[i]))
+			stack[sp-2] = v
+			sp--
+		case cf.LALOAD:
+			a, i := stack[sp-2].R, stack[sp-1].I()
+			if a != nil {
+				if arr, ok := a.native.([]int64); ok && uint32(i) < uint32(len(arr)) {
+					stack[sp-2] = Long(arr[i])
+
+					break
 				}
 			}
-			if !ok {
-				exc = t.aioobe(i, a.ArrayLength())
+			v, e := t.arrayLoad(a, i)
+			if e != nil {
+				sp -= 2
+				exc = e
 				break
 			}
-			stack[sp] = v
-			sp++
-			if in.op == cf.LALOAD || in.op == cf.DALOAD {
-				sp++
+			stack[sp-2] = v
+
+		case cf.FALOAD:
+			a, i := stack[sp-2].R, stack[sp-1].I()
+			if a != nil {
+				if arr, ok := a.native.([]float32); ok && uint32(i) < uint32(len(arr)) {
+					stack[sp-2] = Float(arr[i])
+					sp--
+					break
+				}
 			}
-		case cf.IASTORE, cf.FASTORE, cf.AASTORE, cf.BASTORE, cf.CASTORE, cf.SASTORE, cf.LASTORE, cf.DASTORE:
-			n := 1
-			if in.op == cf.LASTORE || in.op == cf.DASTORE {
-				n = 2
-			}
-			v := stack[sp-n]
-			i := stack[sp-n-1].I()
-			a := stack[sp-n-2].R
-			sp -= n + 2
-			if a == nil {
-				exc = t.npe("Cannot store to array because it is null")
+			v, e := t.arrayLoad(a, i)
+			if e != nil {
+				sp -= 2
+				exc = e
 				break
 			}
-			ok := true
-			switch arr := a.native.(type) {
-			case []int32:
-				if ok = uint32(i) < uint32(len(arr)); ok {
+			stack[sp-2] = v
+			sp--
+		case cf.DALOAD:
+			a, i := stack[sp-2].R, stack[sp-1].I()
+			if a != nil {
+				if arr, ok := a.native.([]float64); ok && uint32(i) < uint32(len(arr)) {
+					stack[sp-2] = Double(arr[i])
+
+					break
+				}
+			}
+			v, e := t.arrayLoad(a, i)
+			if e != nil {
+				sp -= 2
+				exc = e
+				break
+			}
+			stack[sp-2] = v
+
+		case cf.AALOAD:
+			a, i := stack[sp-2].R, stack[sp-1].I()
+			if a != nil {
+				if arr, ok := a.native.([]*Object); ok && uint32(i) < uint32(len(arr)) {
+					stack[sp-2] = Ref(arr[i])
+					sp--
+					break
+				}
+			}
+			v, e := t.arrayLoad(a, i)
+			if e != nil {
+				sp -= 2
+				exc = e
+				break
+			}
+			stack[sp-2] = v
+			sp--
+		case cf.BALOAD:
+			a, i := stack[sp-2].R, stack[sp-1].I()
+			if a != nil {
+				if arr, ok := a.native.([]int8); ok && uint32(i) < uint32(len(arr)) {
+					stack[sp-2] = Int(int32(arr[i]))
+					sp--
+					break
+				}
+			}
+			v, e := t.arrayLoad(a, i)
+			if e != nil {
+				sp -= 2
+				exc = e
+				break
+			}
+			stack[sp-2] = v
+			sp--
+		case cf.CALOAD:
+			a, i := stack[sp-2].R, stack[sp-1].I()
+			if a != nil {
+				if arr, ok := a.native.([]uint16); ok && uint32(i) < uint32(len(arr)) {
+					stack[sp-2] = Int(int32(arr[i]))
+					sp--
+					break
+				}
+			}
+			v, e := t.arrayLoad(a, i)
+			if e != nil {
+				sp -= 2
+				exc = e
+				break
+			}
+			stack[sp-2] = v
+			sp--
+		case cf.SALOAD:
+			a, i := stack[sp-2].R, stack[sp-1].I()
+			if a != nil {
+				if arr, ok := a.native.([]int16); ok && uint32(i) < uint32(len(arr)) {
+					stack[sp-2] = Int(int32(arr[i]))
+					sp--
+					break
+				}
+			}
+			v, e := t.arrayLoad(a, i)
+			if e != nil {
+				sp -= 2
+				exc = e
+				break
+			}
+			stack[sp-2] = v
+			sp--
+		case cf.IASTORE:
+			v, i, a := stack[sp-1], stack[sp-2].I(), stack[sp-3].R
+			sp -= 3
+			if a != nil {
+				if arr, ok := a.native.([]int32); ok && uint32(i) < uint32(len(arr)) {
 					arr[i] = v.I()
+					break
 				}
-			case []*Object:
-				if ok = uint32(i) < uint32(len(arr)); ok {
-					if v.R != nil && a.class.Elem.Name != "java/lang/Object" && !v.R.class.SubclassOf(a.class.Elem) {
-						exc = t.throwNew("java/lang/ArrayStoreException", v.R.class.JavaName())
-						break
-					}
-					arr[i] = v.R
-				}
-			case []int64:
-				if ok = uint32(i) < uint32(len(arr)); ok {
+			}
+			exc = t.arrayStore(a, i, v)
+		case cf.LASTORE:
+			v, i, a := stack[sp-2], stack[sp-3].I(), stack[sp-4].R
+			sp -= 4
+			if a != nil {
+				if arr, ok := a.native.([]int64); ok && uint32(i) < uint32(len(arr)) {
 					arr[i] = v.J()
+					break
 				}
-			case []float64:
-				if ok = uint32(i) < uint32(len(arr)); ok {
-					arr[i] = v.D()
-				}
-			case []float32:
-				if ok = uint32(i) < uint32(len(arr)); ok {
+			}
+			exc = t.arrayStore(a, i, v)
+		case cf.FASTORE:
+			v, i, a := stack[sp-1], stack[sp-2].I(), stack[sp-3].R
+			sp -= 3
+			if a != nil {
+				if arr, ok := a.native.([]float32); ok && uint32(i) < uint32(len(arr)) {
 					arr[i] = v.F()
+					break
 				}
-			case []int8:
-				if ok = uint32(i) < uint32(len(arr)); ok {
+			}
+			exc = t.arrayStore(a, i, v)
+		case cf.DASTORE:
+			v, i, a := stack[sp-2], stack[sp-3].I(), stack[sp-4].R
+			sp -= 4
+			if a != nil {
+				if arr, ok := a.native.([]float64); ok && uint32(i) < uint32(len(arr)) {
+					arr[i] = v.D()
+					break
+				}
+			}
+			exc = t.arrayStore(a, i, v)
+		case cf.CASTORE:
+			v, i, a := stack[sp-1], stack[sp-2].I(), stack[sp-3].R
+			sp -= 3
+			if a != nil {
+				if arr, ok := a.native.([]uint16); ok && uint32(i) < uint32(len(arr)) {
+					arr[i] = uint16(v.I())
+					break
+				}
+			}
+			exc = t.arrayStore(a, i, v)
+		case cf.SASTORE:
+			v, i, a := stack[sp-1], stack[sp-2].I(), stack[sp-3].R
+			sp -= 3
+			if a != nil {
+				if arr, ok := a.native.([]int16); ok && uint32(i) < uint32(len(arr)) {
+					arr[i] = int16(v.I())
+					break
+				}
+			}
+			exc = t.arrayStore(a, i, v)
+		case cf.BASTORE:
+			v, i, a := stack[sp-1], stack[sp-2].I(), stack[sp-3].R
+			sp -= 3
+			if a != nil {
+				if arr, ok := a.native.([]int8); ok && uint32(i) < uint32(len(arr)) {
 					if a.class.elemKind == 'Z' {
 						arr[i] = int8(v.I() & 1)
 					} else {
 						arr[i] = int8(v.I())
 					}
-				}
-			case []uint16:
-				if ok = uint32(i) < uint32(len(arr)); ok {
-					arr[i] = uint16(v.I())
-				}
-			case []int16:
-				if ok = uint32(i) < uint32(len(arr)); ok {
-					arr[i] = int16(v.I())
+					break
 				}
 			}
-			if !ok {
-				exc = t.aioobe(i, a.ArrayLength())
+			exc = t.arrayStore(a, i, v)
+		case cf.AASTORE:
+			v, i, a := stack[sp-1], stack[sp-2].I(), stack[sp-3].R
+			sp -= 3
+			if a != nil {
+				if arr, ok := a.native.([]*Object); ok && uint32(i) < uint32(len(arr)) && (v.R == nil || a.class.Elem.Name == "java/lang/Object" || v.R.class.SubclassOf(a.class.Elem)) {
+					arr[i] = v.R
+					break
+				}
 			}
+			exc = t.arrayStore(a, i, v)
 		case cf.POP:
 			sp--
 		case cf.POP2:
@@ -434,25 +542,34 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 			if stack[sp].I() <= 0 {
 				pc = int(in.a)
 			}
-		case cf.IF_ICMPEQ, cf.IF_ICMPNE, cf.IF_ICMPLT, cf.IF_ICMPGE, cf.IF_ICMPGT, cf.IF_ICMPLE:
-			a, b := stack[sp-2].I(), stack[sp-1].I()
+		case cf.IF_ICMPEQ:
 			sp -= 2
-			var j bool
-			switch in.op {
-			case cf.IF_ICMPEQ:
-				j = a == b
-			case cf.IF_ICMPNE:
-				j = a != b
-			case cf.IF_ICMPLT:
-				j = a < b
-			case cf.IF_ICMPGE:
-				j = a >= b
-			case cf.IF_ICMPGT:
-				j = a > b
-			default:
-				j = a <= b
+			if stack[sp].I() == stack[sp+1].I() {
+				pc = int(in.a)
 			}
-			if j {
+		case cf.IF_ICMPNE:
+			sp -= 2
+			if stack[sp].I() != stack[sp+1].I() {
+				pc = int(in.a)
+			}
+		case cf.IF_ICMPLT:
+			sp -= 2
+			if stack[sp].I() < stack[sp+1].I() {
+				pc = int(in.a)
+			}
+		case cf.IF_ICMPGE:
+			sp -= 2
+			if stack[sp].I() >= stack[sp+1].I() {
+				pc = int(in.a)
+			}
+		case cf.IF_ICMPGT:
+			sp -= 2
+			if stack[sp].I() > stack[sp+1].I() {
+				pc = int(in.a)
+			}
+		case cf.IF_ICMPLE:
+			sp -= 2
+			if stack[sp].I() <= stack[sp+1].I() {
 				pc = int(in.a)
 			}
 		case cf.IF_ACMPEQ:
@@ -504,7 +621,10 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 		case cf.RETURN:
 			return Value{}, nil
 		case cf.GETSTATIC, cf.PUTSTATIC:
-			r, e := t.resolveField(in.sym, true)
+			r, e := in.sym.res.Load(), (*Object)(nil)
+			if r == nil {
+				r, e = t.resolveField(in.sym, true)
+			}
 			if e != nil {
 				exc = e
 				break
@@ -517,9 +637,9 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 					break
 				}
 			}
-			w := wide(fd.Desc[0])
+			w := r.wide
 			if in.op == cf.GETSTATIC {
-				stack[sp] = c.statics[fd.slot]
+				stack[sp] = c.statics[r.slot]
 				sp++
 				if w {
 					sp++
@@ -529,10 +649,13 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 				if w {
 					sp--
 				}
-				c.statics[fd.slot] = stack[sp]
+				c.statics[r.slot] = stack[sp]
 			}
 		case cf.GETFIELD:
-			r, e := t.resolveField(in.sym, false)
+			r, e := in.sym.res.Load(), (*Object)(nil)
+			if r == nil {
+				r, e = t.resolveField(in.sym, false)
+			}
 			if e != nil {
 				exc = e
 				break
@@ -542,26 +665,29 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 				exc = t.npe("Cannot read field \"" + in.sym.name + "\" because value is null")
 				break
 			}
-			if r.field.Access&cf.AccVolatile != 0 {
+			if r.volatile {
 				// As PUTFIELD: a field updater's writes hold this lock.
 				l := atomicLock(o)
 				l.Lock()
-				stack[sp-1] = o.fields[r.field.slot]
+				stack[sp-1] = o.fields[r.slot]
 				l.Unlock()
 			} else {
-				stack[sp-1] = o.fields[r.field.slot]
+				stack[sp-1] = o.fields[r.slot]
 			}
-			if wide(r.field.Desc[0]) {
+			if r.wide {
 				sp++
 			}
 		case cf.PUTFIELD:
-			r, e := t.resolveField(in.sym, false)
+			r, e := in.sym.res.Load(), (*Object)(nil)
+			if r == nil {
+				r, e = t.resolveField(in.sym, false)
+			}
 			if e != nil {
 				exc = e
 				break
 			}
 			n := 1
-			if wide(r.field.Desc[0]) {
+			if r.wide {
 				n = 2
 			}
 			o := stack[sp-n-1].R
@@ -569,18 +695,21 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 				exc = t.npe("Cannot assign field \"" + in.sym.name + "\" because value is null")
 				break
 			}
-			if r.field.Access&cf.AccVolatile != 0 {
+			if r.volatile {
 				// A field updater's compareAndSet holds this lock.
 				l := atomicLock(o)
 				l.Lock()
-				o.fields[r.field.slot] = stack[sp-n]
+				o.fields[r.slot] = stack[sp-n]
 				l.Unlock()
 			} else {
-				o.fields[r.field.slot] = stack[sp-n]
+				o.fields[r.slot] = stack[sp-n]
 			}
 			sp -= n + 1
 		case cf.INVOKEVIRTUAL, cf.INVOKEINTERFACE, cf.INVOKESPECIAL, cf.INVOKESTATIC:
-			r, e := t.resolveMethod(in.sym, in.op)
+			r, e := in.sym.res.Load(), (*Object)(nil)
+			if r == nil {
+				r, e = t.resolveMethod(in.sym, in.op)
+			}
 			if e != nil {
 				exc = e
 				break
@@ -618,6 +747,24 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 					break
 				}
 			}
+			if m.ready.Load() && m.field != nil {
+				// An accessor: read or write its field here. Its symbol
+				// resolves the first time the method runs.
+				if fa := m.field.res.Load(); fa != nil && !fa.volatile && !traceOn {
+					recv := stack[sp-n].R
+					if m.accessor == 'g' {
+						stack[sp-n] = recv.fields[fa.slot]
+						sp -= n - 1
+						if m.ret == 'J' || m.ret == 'D' {
+							sp++
+						}
+					} else {
+						recv.fields[fa.slot] = stack[sp-n+1]
+						sp -= n
+					}
+					break
+				}
+			}
 			v, e := t.invoke(m, stack[sp-n:sp])
 			sp -= n
 			if e != nil {
@@ -643,7 +790,13 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 			stack[sp] = v
 			sp++
 		case cf.NEW:
-			c, e := t.resolveClass(in.sym)
+			var c *Class
+			var e *Object
+			if r := in.sym.res.Load(); r != nil {
+				c = r.class
+			} else {
+				c, e = t.resolveClass(in.sym)
+			}
 			if e != nil {
 				exc = e
 				break
@@ -668,7 +821,13 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 			}
 			stack[sp-1] = Ref(t.vm.newPrimArray(newarrayKinds[in.a], int(n)))
 		case cf.ANEWARRAY:
-			c, e := t.resolveClass(in.sym)
+			var c *Class
+			var e *Object
+			if r := in.sym.res.Load(); r != nil {
+				c = r.class
+			} else {
+				c, e = t.resolveClass(in.sym)
+			}
 			if e != nil {
 				exc = e
 				break
@@ -685,7 +844,13 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 			}
 			stack[sp-1] = Ref(&Object{class: ac, native: make([]*Object, n)})
 		case opMultiANew:
-			c, e := t.resolveClass(in.sym)
+			var c *Class
+			var e *Object
+			if r := in.sym.res.Load(); r != nil {
+				c = r.class
+			} else {
+				c, e = t.resolveClass(in.sym)
+			}
 			if e != nil {
 				exc = e
 				break
@@ -727,7 +892,13 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 			if o == nil {
 				break
 			}
-			c, e := t.resolveClass(in.sym)
+			var c *Class
+			var e *Object
+			if r := in.sym.res.Load(); r != nil {
+				c = r.class
+			} else {
+				c, e = t.resolveClass(in.sym)
+			}
 			if e != nil {
 				exc = e
 				break
@@ -741,7 +912,13 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 				stack[sp-1] = Int(0)
 				break
 			}
-			c, e := t.resolveClass(in.sym)
+			var c *Class
+			var e *Object
+			if r := in.sym.res.Load(); r != nil {
+				c = r.class
+			} else {
+				c, e = t.resolveClass(in.sym)
+			}
 			if e != nil {
 				exc = e
 				break
@@ -779,6 +956,109 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 			exc = nil
 		}
 	}
+}
+
+// arrayLoad loads element i of array a, as the array load instructions
+// do when their fast paths don't apply: a is null, i is out of bounds, or
+// a's elements aren't the instruction's kind.
+func (t *Thread) arrayLoad(a *Object, i int32) (Value, *Object) {
+	if a == nil {
+		return Value{}, t.npe("Cannot load from array because it is null")
+	}
+	var v Value
+	ok := true
+	switch arr := a.native.(type) {
+	case []int32:
+		if ok = uint32(i) < uint32(len(arr)); ok {
+			v = Int(arr[i])
+		}
+	case []*Object:
+		if ok = uint32(i) < uint32(len(arr)); ok {
+			v = Ref(arr[i])
+		}
+	case []int64:
+		if ok = uint32(i) < uint32(len(arr)); ok {
+			v = Long(arr[i])
+		}
+	case []float64:
+		if ok = uint32(i) < uint32(len(arr)); ok {
+			v = Double(arr[i])
+		}
+	case []float32:
+		if ok = uint32(i) < uint32(len(arr)); ok {
+			v = Float(arr[i])
+		}
+	case []int8:
+		if ok = uint32(i) < uint32(len(arr)); ok {
+			v = Int(int32(arr[i]))
+		}
+	case []uint16:
+		if ok = uint32(i) < uint32(len(arr)); ok {
+			v = Int(int32(arr[i]))
+		}
+	case []int16:
+		if ok = uint32(i) < uint32(len(arr)); ok {
+			v = Int(int32(arr[i]))
+		}
+	}
+	if !ok {
+		return Value{}, t.aioobe(i, a.ArrayLength())
+	}
+	return v, nil
+}
+
+// arrayStore stores v as element i of array a, as the array store
+// instructions do when their fast paths don't apply.
+func (t *Thread) arrayStore(a *Object, i int32, v Value) *Object {
+	if a == nil {
+		return t.npe("Cannot store to array because it is null")
+	}
+	ok := true
+	switch arr := a.native.(type) {
+	case []int32:
+		if ok = uint32(i) < uint32(len(arr)); ok {
+			arr[i] = v.I()
+		}
+	case []*Object:
+		if ok = uint32(i) < uint32(len(arr)); ok {
+			if v.R != nil && a.class.Elem.Name != "java/lang/Object" && !v.R.class.SubclassOf(a.class.Elem) {
+				return t.throwNew("java/lang/ArrayStoreException", v.R.class.JavaName())
+			}
+			arr[i] = v.R
+		}
+	case []int64:
+		if ok = uint32(i) < uint32(len(arr)); ok {
+			arr[i] = v.J()
+		}
+	case []float64:
+		if ok = uint32(i) < uint32(len(arr)); ok {
+			arr[i] = v.D()
+		}
+	case []float32:
+		if ok = uint32(i) < uint32(len(arr)); ok {
+			arr[i] = v.F()
+		}
+	case []int8:
+		if ok = uint32(i) < uint32(len(arr)); ok {
+			if a.class.elemKind == 'Z' {
+				arr[i] = int8(v.I() & 1)
+			} else {
+				arr[i] = int8(v.I())
+			}
+		}
+	case []uint16:
+		if ok = uint32(i) < uint32(len(arr)); ok {
+			arr[i] = uint16(v.I())
+		}
+	case []int16:
+		if ok = uint32(i) < uint32(len(arr)); ok {
+			arr[i] = int16(v.I())
+		}
+	}
+	if !ok {
+		return t.aioobe(i, a.ArrayLength())
+	}
+	return nil
 }
 
 func isWideReturn(op byte) int {
