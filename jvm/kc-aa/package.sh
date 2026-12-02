@@ -87,7 +87,7 @@ cat > "$dst/NOTICE-kc-aa-api" <<-EOF
 kc-aa-api is the Kotlin Analysis API's public API (the analysis-api,
 analysis-internal-utils and analysis-api-platform-interface modules, a few
 classes of analysis-api-impl-base and the references of
-analysis-api-standalone-base) compiled by kotlin-compiler-go's
+analysis-api-standalone-fir) compiled by kotlin-compiler-go's
 jvm/aa-api/build.sh from the sources of JetBrains/kotlin at $kotlin_tag
 ($kotlin_commit), against org.jetbrains.kotlin:kotlin-compiler. The one
 change to the sources is mechanical: calls of the inline service() and

@@ -9,7 +9,7 @@
 # holding the analysis-api, analysis-internal-utils and
 # analysis-api-platform-interface modules, plus the few plain value classes of
 # analysis-api-impl-base that clients such as KSP construct directly
-# ($implbase below), and the references of analysis-api-standalone-base
+# ($implbase below), and the references of analysis-api-standalone-fir
 # ($refs below: KtSimpleNameReference and the mainReference helpers,
 # which clients such as detekt resolve names through), compiled against the unshaded
 # org.jetbrains.kotlin:kotlin-compiler:2.5.0-RC2 from Maven Central, which also
@@ -55,7 +55,7 @@ src=$work/kotlin
 modules="analysis/analysis-api analysis/analysis-internal-utils analysis/analysis-api-platform-interface"
 implbase_dir=analysis/analysis-api-impl-base/src/org/jetbrains/kotlin/analysis/api/impl/base
 implbase="annotations/KaAnnotationImpl.kt annotations/KaBaseNamedAnnotationValue.kt types/KaBaseTypeProjection.kt"
-refs=analysis/analysis-api-standalone/analysis-api-standalone-base/src/org/jetbrains/kotlin/idea/references
+refs=analysis/analysis-api-standalone/analysis-api-standalone-fir/src/org/jetbrains/kotlin/idea/references
 if [ "$(git -C "$src" rev-parse HEAD 2>/dev/null)" != $KOTLIN_COMMIT ] || [ ! -d "$src/$implbase_dir" ] || [ ! -d "$src/$refs" ]; then
 	rm -rf "$src"
 	git init -q "$src"
