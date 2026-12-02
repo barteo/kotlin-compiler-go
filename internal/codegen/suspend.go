@@ -662,12 +662,8 @@ func (g *gen) suspendMain(fd *syntax.FunDecl) {
 		code.Local(cf.ALOAD, 0)
 		code.FieldInsn(cf.GETFIELD, name, "args", argsDesc)
 	}
-	if g.shared.opts.WrapContinuationForTailCallFunctions {
-		// A tail call, as kotlinc's, which has no line.
-		wrapContinuation(code, name, "invoke", filepath.Base(g.file.Path), 0, k)
-	} else {
-		code.Local(cf.ALOAD, k)
-	}
+	// A tail call, as kotlinc's, which has no line.
+	wrapContinuation(code, name, "invoke", filepath.Base(g.file.Path), 0, k)
 	code.Invoke(cf.INVOKESTATIC, facade.Name, "main", mainDesc)
 	done := cf.NewLabel()
 	code.Op(cf.DUP)
@@ -897,7 +893,7 @@ func (g *gen) passContinuation(p *suspendPoint) {
 // does (WrapContinuationForTailCallFunctions, KT-74051).
 func (g *gen) wrapsContinuation() bool {
 	sm := g.sm
-	return sm != nil && sm.cls == "" && !sm.forInline && g.shared.opts.WrapContinuationForTailCallFunctions
+	return sm != nil && sm.cls == "" && !sm.forInline
 }
 
 // wrapContinuation pushes the continuation in local k as

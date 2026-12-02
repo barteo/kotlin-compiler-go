@@ -104,10 +104,8 @@ couldn't move here.
 - Coroutines: suspend functions in tail form pass their tail calls a
   continuation wrapped by `TailCallAsyncStackTraceEntryKt.wrapContinuation`
   (WrapContinuationForTailCallFunctions, KT-74051), with the class,
-  method, file, line and the locals in scope, when the standard library
-  has that class (2.3.20 and later; kotlinc gates it on `-api-version`
-  2.5, which kc has no flag for). Suspend lambdas without a suspension
-  point in a try check the result once, before their dispatch.
+  method, file, line and the locals in scope. Suspend lambdas without a
+  suspension point in a try check the result once, before their dispatch.
   `internal/driver/wrapcontinuation_test.go` compares both with kotlinc's;
   `testdata/wrapcontinuation/differences.golden` lists what still differs
   (lines of inlined code, which kotlinc maps with an SMAP, an extension

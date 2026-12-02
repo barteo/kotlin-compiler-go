@@ -1,7 +1,6 @@
 package driver
 
 import (
-	"archive/zip"
 	"fmt"
 	"maps"
 	"os"
@@ -55,30 +54,6 @@ func TestWrapContinuation(t *testing.T) {
 	for d := range allowed {
 		if strings.Contains(d, "tails/") && !seen[d] {
 			t.Errorf("golden difference no longer seen: %s", d)
-		}
-	}
-}
-
-// TestWrapContinuationOldStdlib compiles tails.kt against a standard
-// library without TailCallAsyncStackTraceEntryKt, older than 2.3.20: kc
-// then calls no wrapContinuation, which the program couldn't link.
-// kotlinc 2.5 would, unless given -api-version 2.4 or lower (the
-// feature's sinceApiVersion is 2.5).
-func TestWrapContinuationOldStdlib(t *testing.T) {
-	lib := stdlib()
-	if lib == "" {
-		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
-	}
-	old := filepath.Join(t.TempDir(), "kotlin-stdlib.jar")
-	if err := copyJarWithout(lib, old, "kotlin/coroutines/jvm/internal/TailCallAsyncStackTraceEntryKt.class"); err != nil {
-		t.Fatal(err)
-	}
-	out := t.TempDir()
-	kcCompiler(old)(t, out, nil, filepath.Join(wrapContinuationDir, "tails.kt"))
-	runTails(t, out, old)
-	for _, l := range dumpTails(t, out) {
-		if strings.Contains(l, " wrap ") {
-			t.Errorf("%s: wrapContinuation without it in the standard library", l)
 		}
 	}
 }
@@ -330,34 +305,4 @@ func compareTails(t *testing.T, want, got []string, allowed, seen map[string]boo
 			report("+ " + l)
 		}
 	}
-}
-
-// copyJarWithout copies jar src to dst without the entry name.
-func copyJarWithout(src, dst, name string) error {
-	r, err := zip.OpenReader(src)
-	if err != nil {
-		return err
-	}
-	defer r.Close()
-	f, err := os.Create(dst)
-	if err != nil {
-		return err
-	}
-	w := zip.NewWriter(f)
-	for _, e := range r.File {
-		// A directory entry may hold the two bytes of an empty deflate
-		// stream, which zip.Writer refuses: the classes don't need them.
-		if e.Name == name || strings.HasSuffix(e.Name, "/") {
-			continue
-		}
-		if err := w.Copy(e); err != nil {
-			f.Close()
-			return err
-		}
-	}
-	if err := w.Close(); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
 }
