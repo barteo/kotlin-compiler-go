@@ -952,6 +952,7 @@ func (g *gen) facade() *cf.Class {
 			g.defaults(fd, nil)
 			g.overloads(fd, nil, cf.AccPublic|cf.AccStatic|cf.AccFinal)
 		}
+		g.versionOverloads(fd, nil, cf.AccPublic|cf.AccStatic|cf.AccFinal)
 		if fd.Entry != "" {
 			g.suspendMain(fd)
 		} else if fd.Name == "main" && fd.Recv == nil && len(fd.Params) == 0 && fd.Sym.Ret.K == types.Unit && !fd.Sym.Suspend {
@@ -1438,6 +1439,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 			if hasDefaults(params) {
 				g.defaultConstructor(cd.Ctor, params)
 				g.ctorOverloads(&cd.CtorMods, cd.Ctor, params)
+				g.ctorVersionOverloads(&cd.CtorMods, cd.Ctor, params, func(i int) []syntax.Annotation { return cd.CtorParams[i].Modifiers.Annotations })
 				g.emptyConstructor(cd, params)
 			}
 		}
@@ -1450,6 +1452,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 			if hasDefaults(sc.Params) {
 				g.defaultConstructor(sc.Sym, sc.Params)
 				g.ctorOverloads(&sc.Modifiers, sc.Sym, sc.Params)
+				g.ctorVersionOverloads(&sc.Modifiers, sc.Sym, sc.Params, nil)
 			}
 		}
 	}
@@ -1696,6 +1699,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 			g.defaults(fd, owner)
 			g.overloads(fd, owner, access)
 		}
+		g.versionOverloads(fd, owner, access)
 		if f.ComposeDefaults {
 			g.composeDefaults(fd)
 			if !f.Abstract {

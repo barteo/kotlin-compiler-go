@@ -1707,7 +1707,7 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 		return t
 	}
 	var t types.Type
-	if tp := c.lookupTypeParam(ref.Name); tp != nil {
+	if tp := c.lookupTypeParam(ref.Name); tp != nil && !(c.classLitLHS && c.nestedShadowsTypeParam(ref.Name, tp)) {
 		if ref.Args != nil {
 			c.errorf(ref.Args[0].P, "TYPE_ARGUMENTS_NOT_ALLOWED", "type arguments are not allowed for type parameters")
 			return types.InvalidType
