@@ -499,6 +499,7 @@ func (c *Checker) stmt(s syntax.Stmt, valueUsed bool, want types.Type) types.Typ
 			elem = t.RangeElem()
 		}
 		if s.Type != nil {
+			s.Typed = true
 			// for (x: T in xs) is for (e in xs) { val x: T = e } unless T
 			// is the element's type.
 			if t := c.resolveType(s.Type); t != elem && t.K != types.Invalid {
@@ -670,6 +671,17 @@ func (c *Checker) varStmt(s *syntax.VarStmt) {
 		c.declName = "" // a destructuring declaration's value, whose classes are the function's
 	}
 	defer func() { c.declName = saved }()
+	if s.Unnamed {
+		// val _ = e, as kotlinc's FirUnnamedPropertyChecker.
+		if s.Mutable {
+			c.errorf(s.P, "UNNAMED_VAR_PROPERTY", "'var' properties require a name")
+		}
+		if s.Delegate != nil {
+			c.errorf(s.ByP, "UNNAMED_DELEGATED_PROPERTY", "delegated properties require a name")
+		} else if s.Init == nil {
+			c.errorf(s.P, "MUST_BE_INITIALIZED", "property must be initialized")
+		}
+	}
 	if s.Delegate != nil {
 		if s.Lateinit {
 			c.lateinitChecks(s.LateinitP, s.Mutable, false, true, types.InvalidType)
@@ -725,13 +737,17 @@ func (c *Checker) varStmt(s *syntax.VarStmt) {
 	if !s.Mutable && s.Init != nil && t.Flex() == types.BoolType {
 		c.condVal(s.Sym, s.Init)
 	}
-	c.scope.shadow(s.Sym)
-	if !c.scope.declare(s.Sym) {
-		c.errorf(s.P, "REDECLARATION", "conflicting declarations: %s", s.Name)
-		// And the local it conflicts with, as kotlinc.
-		for _, w := range c.scope.vars {
-			if prev, ok := w.Decl.(*syntax.VarStmt); ok && w.Name == s.Name && !c.hasErrorAt(prev.P, "conflicting declarations") {
-				c.errorf(prev.P, "REDECLARATION", "conflicting declarations: %s", s.Name)
+	// val _ = e declares nothing: no name is in scope, and another may
+	// follow.
+	if !s.Unnamed {
+		c.scope.shadow(s.Sym)
+		if !c.scope.declare(s.Sym) {
+			c.errorf(s.P, "REDECLARATION", "conflicting declarations: %s", s.Name)
+			// And the local it conflicts with, as kotlinc.
+			for _, w := range c.scope.vars {
+				if prev, ok := w.Decl.(*syntax.VarStmt); ok && w.Name == s.Name && !c.hasErrorAt(prev.P, "conflicting declarations") {
+					c.errorf(prev.P, "REDECLARATION", "conflicting declarations: %s", s.Name)
+				}
 			}
 		}
 	}

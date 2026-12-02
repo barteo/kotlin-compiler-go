@@ -387,7 +387,8 @@ func (l *lowerer) stmt1(n psi.NodeRef) syntax.Stmt {
 		if d := child(vp, psi.KindDESTRUCTURING_DECLARATION); d.Valid() {
 			f.Names, f.Types, f.Entries, f.Form = l.destructuringEntries(d)
 		} else {
-			f.Var = ident(child(vp, psi.KindIDENTIFIER))
+			id := child(vp, psi.KindIDENTIFIER)
+			f.Var, f.VarP, f.Unnamed = ident(id), l.pos(id), id.Text() == "_"
 			if t := child(vp, psi.KindTYPE_REFERENCE); t.Valid() {
 				f.Type = l.typeRef(t)
 			}
@@ -482,14 +483,16 @@ func (l *lowerer) localVar(n psi.NodeRef) *syntax.VarStmt {
 			}
 		}
 	}
-	vs := &syntax.VarStmt{P: l.pos(kw), Name: ident(name), Mutable: kw.NumericKind() == psi.KindVAR_KEYWORD, TypeParams: tps}
+	vs := &syntax.VarStmt{P: l.pos(kw), NameP: l.pos(name), Name: ident(name), Unnamed: name.Text() == "_", Mutable: kw.NumericKind() == psi.KindVAR_KEYWORD, TypeParams: tps}
 	record(l, vs, n)
 	if t.Valid() {
 		vs.Type = l.typeRef(t)
 	}
 	switch {
 	case has(n, psi.KindPROPERTY_DELEGATE):
-		vs.Delegate = l.expr(exprAfter(child(n, psi.KindPROPERTY_DELEGATE), psi.KindBY_KEYWORD))
+		d := child(n, psi.KindPROPERTY_DELEGATE)
+		vs.ByP = l.pos(child(d, psi.KindBY_KEYWORD))
+		vs.Delegate = l.expr(exprAfter(d, psi.KindBY_KEYWORD))
 	case has(n, psi.KindEQ):
 		vs.Init = l.expr(exprAfter(n, psi.KindEQ))
 	case vs.Type == nil:

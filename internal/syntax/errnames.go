@@ -40,7 +40,6 @@ func init() {
 		{`^setter return type must be Unit`, "WRONG_SETTER_RETURN_TYPE"},
 		{`^use the 'constructor' keyword after the modifiers of the primary constructor`, "MISSING_CONSTRUCTOR_KEYWORD"},
 		{`^this variable must either have an explicit type or be initialized`, "VARIABLE_WITH_NO_TYPE_NO_INITIALIZER"},
-		{`^modifier form for a non-built-in 'suspend' function is not allowed`, "MODIFIER_FORM_FOR_NON_BUILT_IN_SUSPEND_FUN_ERROR"},
 		{`^a class literal needs a class or a value before ::`, "UNSUPPORTED_CLASS_LITERALS_WITH_EMPTY_LHS"},
 		{`^the value is out of range`, "INT_LITERAL_OUT_OF_RANGE"},
 		{`^invalid (float|double) literal`, "FLOAT_LITERAL_OUT_OF_RANGE"},
