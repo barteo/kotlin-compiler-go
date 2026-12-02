@@ -518,81 +518,129 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 		case cf.IFEQ:
 			sp--
 			if stack[sp].I() == 0 {
+				if int(in.a) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.a)
 			}
 		case cf.IFNE:
 			sp--
 			if stack[sp].I() != 0 {
+				if int(in.a) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.a)
 			}
 		case cf.IFLT:
 			sp--
 			if stack[sp].I() < 0 {
+				if int(in.a) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.a)
 			}
 		case cf.IFGE:
 			sp--
 			if stack[sp].I() >= 0 {
+				if int(in.a) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.a)
 			}
 		case cf.IFGT:
 			sp--
 			if stack[sp].I() > 0 {
+				if int(in.a) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.a)
 			}
 		case cf.IFLE:
 			sp--
 			if stack[sp].I() <= 0 {
+				if int(in.a) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.a)
 			}
 		case cf.IF_ICMPEQ:
 			sp -= 2
 			if stack[sp].I() == stack[sp+1].I() {
+				if int(in.a) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.a)
 			}
 		case cf.IF_ICMPNE:
 			sp -= 2
 			if stack[sp].I() != stack[sp+1].I() {
+				if int(in.a) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.a)
 			}
 		case cf.IF_ICMPLT:
 			sp -= 2
 			if stack[sp].I() < stack[sp+1].I() {
+				if int(in.a) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.a)
 			}
 		case cf.IF_ICMPGE:
 			sp -= 2
 			if stack[sp].I() >= stack[sp+1].I() {
+				if int(in.a) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.a)
 			}
 		case cf.IF_ICMPGT:
 			sp -= 2
 			if stack[sp].I() > stack[sp+1].I() {
+				if int(in.a) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.a)
 			}
 		case cf.IF_ICMPLE:
 			sp -= 2
 			if stack[sp].I() <= stack[sp+1].I() {
+				if int(in.a) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.a)
 			}
 		case cf.IF_ACMPEQ:
 			sp -= 2
 			if stack[sp].R == stack[sp+1].R {
+				if int(in.a) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.a)
 			}
 		case cf.IF_ACMPNE:
 			sp -= 2
 			if stack[sp].R != stack[sp+1].R {
+				if int(in.a) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.a)
 			}
 		case cf.IFNULL:
 			sp--
 			if stack[sp].R == nil {
+				if int(in.a) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.a)
 			}
 		case cf.IFNONNULL:
 			sp--
 			if stack[sp].R != nil {
+				if int(in.a) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.a)
 			}
 		case cf.GOTO:
@@ -604,20 +652,28 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 			sp--
 			k := stack[sp].I()
 			s := in.sym
+			next := pc
 			pc = int(in.a)
 			if len(s.keys) > 0 && k >= s.keys[0] && int(k-s.keys[0]) < len(s.keys) {
 				pc = int(s.targets[k-s.keys[0]])
+			}
+			if pc < next && t.vm.halted.Load() {
+				return Value{}, t.halt()
 			}
 		case opLookupswch:
 			sp--
 			k := stack[sp].I()
 			s := in.sym
+			next := pc
 			pc = int(in.a)
 			for i, key := range s.keys {
 				if key == k {
 					pc = int(s.targets[i])
 					break
 				}
+			}
+			if pc < next && t.vm.halted.Load() {
+				return Value{}, t.halt()
 			}
 		case cf.IRETURN, cf.FRETURN, cf.ARETURN, cf.LRETURN, cf.DRETURN:
 			return stack[sp-1-isWideReturn(in.op)], nil
@@ -959,72 +1015,108 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 			}
 		case opIfIconstEQ:
 			if locals[in.a].I() == in.b {
+				if int(in.c) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.c)
 			} else {
 				pc += 2
 			}
 		case opIfIconstNE:
 			if locals[in.a].I() != in.b {
+				if int(in.c) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.c)
 			} else {
 				pc += 2
 			}
 		case opIfIconstLT:
 			if locals[in.a].I() < in.b {
+				if int(in.c) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.c)
 			} else {
 				pc += 2
 			}
 		case opIfIconstGE:
 			if locals[in.a].I() >= in.b {
+				if int(in.c) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.c)
 			} else {
 				pc += 2
 			}
 		case opIfIconstGT:
 			if locals[in.a].I() > in.b {
+				if int(in.c) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.c)
 			} else {
 				pc += 2
 			}
 		case opIfIconstLE:
 			if locals[in.a].I() <= in.b {
+				if int(in.c) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.c)
 			} else {
 				pc += 2
 			}
 		case opIfIloadEQ:
 			if locals[in.a].I() == locals[in.b].I() {
+				if int(in.c) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.c)
 			} else {
 				pc += 2
 			}
 		case opIfIloadNE:
 			if locals[in.a].I() != locals[in.b].I() {
+				if int(in.c) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.c)
 			} else {
 				pc += 2
 			}
 		case opIfIloadLT:
 			if locals[in.a].I() < locals[in.b].I() {
+				if int(in.c) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.c)
 			} else {
 				pc += 2
 			}
 		case opIfIloadGE:
 			if locals[in.a].I() >= locals[in.b].I() {
+				if int(in.c) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.c)
 			} else {
 				pc += 2
 			}
 		case opIfIloadGT:
 			if locals[in.a].I() > locals[in.b].I() {
+				if int(in.c) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.c)
 			} else {
 				pc += 2
 			}
 		case opIfIloadLE:
 			if locals[in.a].I() <= locals[in.b].I() {
+				if int(in.c) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.c)
 			} else {
 				pc += 2
@@ -1040,6 +1132,9 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 		case opI2lLcmpEQ:
 			sp -= 3
 			if stack[sp].J() == int64(stack[sp+2].I()) {
+				if int(in.c) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.c)
 			} else {
 				pc += 2
@@ -1047,6 +1142,9 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 		case opI2lLcmpNE:
 			sp -= 3
 			if stack[sp].J() != int64(stack[sp+2].I()) {
+				if int(in.c) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.c)
 			} else {
 				pc += 2
@@ -1054,6 +1152,9 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 		case opI2lLcmpLT:
 			sp -= 3
 			if stack[sp].J() < int64(stack[sp+2].I()) {
+				if int(in.c) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.c)
 			} else {
 				pc += 2
@@ -1061,6 +1162,9 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 		case opI2lLcmpGE:
 			sp -= 3
 			if stack[sp].J() >= int64(stack[sp+2].I()) {
+				if int(in.c) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.c)
 			} else {
 				pc += 2
@@ -1068,6 +1172,9 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 		case opI2lLcmpGT:
 			sp -= 3
 			if stack[sp].J() > int64(stack[sp+2].I()) {
+				if int(in.c) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.c)
 			} else {
 				pc += 2
@@ -1075,6 +1182,9 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 		case opI2lLcmpLE:
 			sp -= 3
 			if stack[sp].J() <= int64(stack[sp+2].I()) {
+				if int(in.c) < pc && t.vm.halted.Load() {
+					return Value{}, t.halt()
+				}
 				pc = int(in.c)
 			} else {
 				pc += 2
