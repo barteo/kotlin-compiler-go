@@ -979,6 +979,11 @@ func (c *Checker) sameParams(rt types.Type, f, g *types.FunSym) bool {
 		return false
 	}
 	fs, gs := c.memberSubst(rt, f.Owner), c.overrideSubst(rt, f, g)
+	// A Java method overrides another by its JVM signature, whatever the
+	// nullability annotations make their types: androidx's
+	// FileProvider.insert(@NonNull Uri, @NonNull ContentValues) overrides
+	// ContentProvider's insert(@NonNull Uri, @Nullable ContentValues).
+	java := f.Owner != nil && g.Owner != nil && isJavaClass(f.Owner) && isJavaClass(g.Owner)
 	// The context parameters too, in order.
 	for i, p := range f.Contexts {
 		if !c.sameType(fs.Apply(p.Type), gs.Apply(g.Contexts[i].Type)) {
@@ -1009,7 +1014,7 @@ func (c *Checker) sameParams(rt types.Type, f, g *types.FunSym) bool {
 			}
 			continue
 		}
-		if !c.sameType(ft, gt) && !c.sameType(ft, invArray(gt)) {
+		if !c.sameType(ft, gt) && !c.sameType(ft, invArray(gt)) && !(java && descOf(ft) == descOf(gt)) {
 			return false
 		}
 	}
