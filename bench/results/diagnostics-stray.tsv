@@ -1819,6 +1819,8 @@ tests/controlFlowAnalysis/uninitializedCompanionOfEnum.kt	rejects invalid	uninit
 tests/controlStructures/kt10717.kt	rejects invalid	kt10717.kt:24	IMPLICIT_NOTHING_RETURN_TYPE	return type 'Nothing' needs to be specified explicitly
 tests/controlStructures/kt786.kt	rejects invalid	kt786.kt:11	INCOMPATIBLE_TYPES	incompatible types Int and Nothing
 tests/controlStructures/kt786.kt	rejects invalid	kt786.kt:20	INCOMPATIBLE_TYPES	incompatible types Int and Nothing
+tests/crvDisabled/underscore.kt	rejects valid	underscore.kt:8	REDECLARATION	conflicting declarations: _
+tests/crvDisabled/underscore.kt	rejects valid	underscore.kt:9	REDECLARATION	conflicting declarations: _
 tests/cyclicHierarchy/javaJavaCycle.kt	rejects invalid	main.kt:2	-	there's a cycle in the inheritance hierarchy of 'A'
 tests/cyclicHierarchy/javaJavaCycle.kt	rejects invalid	main.kt:3	-	there's a cycle in the inheritance hierarchy of 'B.B2'
 tests/cyclicHierarchy/javaJavaCycle.kt	rejects invalid	main.kt:4	-	there's a cycle in the inheritance hierarchy of 'B.B2'
