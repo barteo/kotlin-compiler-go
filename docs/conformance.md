@@ -390,21 +390,21 @@ Kotlin 2.5.0-RC2's tests on `kc`, which the baselines in
 |:---|---:|---:|
 | run (of 11,558) | 9,268 | |
 | rejects invalid | 4,813 | 51.9% |
-| accepts valid | 4,377 | 47.2% |
-| rejects valid | 53 | 0.6% |
+| accepts valid | 4,378 | 47.2% |
+| rejects valid | 52 | 0.6% |
 | parse/unsupported | 38 | 0.4% |
 | accepts invalid | 23 | 0.2% |
 | crash | 0 | |
 
 `kc` agrees with `kotlinc` on 99.2% of the diagnostics tests it runs,
-and reports 24,028 of the 24,310 expected errors (98.8%) on their lines,
-22,209 of them (91.4%) under the names `kotlinc` gives them (the rest is
+and reports 24,032 of the 24,310 expected errors (98.8%) on their lines,
+22,215 of them (91.4%) under the names `kotlinc` gives them (the rest is
 the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
 and 4,175 of the 4,386 expected warnings (95.2%), with 65 warnings on
-lines that expect none. It reports 2,144 errors on lines that expect
+lines that expect none. It reports 2,141 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
-228 of them in tests `kotlinc` compiles.
+227 of them in tests `kotlinc` compiles.
 
 Nearly all of the failures are Kotlin 2.5 features that `kc` doesn't
 implement yet, whose tests the 2.4.21 harness skipped (see
