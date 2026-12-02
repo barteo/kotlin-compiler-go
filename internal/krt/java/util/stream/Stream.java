@@ -3,4 +3,58 @@
 package java.util.stream;
 
 public interface Stream<T> extends java.util.stream.BaseStream<T, java.util.stream.Stream<T>> {
+    java.util.stream.Stream<T> filter(java.util.function.Predicate<? super T> p0);
+    <R> java.util.stream.Stream<R> map(java.util.function.Function<? super T, ? extends R> p0);
+    java.util.stream.IntStream mapToInt(java.util.function.ToIntFunction<? super T> p0);
+    java.util.stream.LongStream mapToLong(java.util.function.ToLongFunction<? super T> p0);
+    java.util.stream.DoubleStream mapToDouble(java.util.function.ToDoubleFunction<? super T> p0);
+    <R> java.util.stream.Stream<R> flatMap(java.util.function.Function<? super T, ? extends java.util.stream.Stream<? extends R>> p0);
+    java.util.stream.IntStream flatMapToInt(java.util.function.Function<? super T, ? extends java.util.stream.IntStream> p0);
+    java.util.stream.LongStream flatMapToLong(java.util.function.Function<? super T, ? extends java.util.stream.LongStream> p0);
+    java.util.stream.DoubleStream flatMapToDouble(java.util.function.Function<? super T, ? extends java.util.stream.DoubleStream> p0);
+    default <R> java.util.stream.Stream<R> mapMulti(java.util.function.BiConsumer<? super T, ? super java.util.function.Consumer<R>> p0) {}
+    default java.util.stream.IntStream mapMultiToInt(java.util.function.BiConsumer<? super T, ? super java.util.function.IntConsumer> p0) {}
+    default java.util.stream.LongStream mapMultiToLong(java.util.function.BiConsumer<? super T, ? super java.util.function.LongConsumer> p0) {}
+    default java.util.stream.DoubleStream mapMultiToDouble(java.util.function.BiConsumer<? super T, ? super java.util.function.DoubleConsumer> p0) {}
+    java.util.stream.Stream<T> distinct();
+    java.util.stream.Stream<T> sorted();
+    java.util.stream.Stream<T> sorted(java.util.Comparator<? super T> p0);
+    java.util.stream.Stream<T> peek(java.util.function.Consumer<? super T> p0);
+    java.util.stream.Stream<T> limit(long p0);
+    java.util.stream.Stream<T> skip(long p0);
+    default java.util.stream.Stream<T> takeWhile(java.util.function.Predicate<? super T> p0) {}
+    default java.util.stream.Stream<T> dropWhile(java.util.function.Predicate<? super T> p0) {}
+    void forEach(java.util.function.Consumer<? super T> p0);
+    void forEachOrdered(java.util.function.Consumer<? super T> p0);
+    java.lang.Object[] toArray();
+    <A> A[] toArray(java.util.function.IntFunction<A[]> p0);
+    T reduce(T p0, java.util.function.BinaryOperator<T> p1);
+    java.util.Optional<T> reduce(java.util.function.BinaryOperator<T> p0);
+    <U> U reduce(U p0, java.util.function.BiFunction<U, ? super T, U> p1, java.util.function.BinaryOperator<U> p2);
+    <R> R collect(java.util.function.Supplier<R> p0, java.util.function.BiConsumer<R, ? super T> p1, java.util.function.BiConsumer<R, R> p2);
+    <R, A> R collect(java.util.stream.Collector<? super T, A, R> p0);
+    default java.util.List<T> toList() {}
+    java.util.Optional<T> min(java.util.Comparator<? super T> p0);
+    java.util.Optional<T> max(java.util.Comparator<? super T> p0);
+    long count();
+    boolean anyMatch(java.util.function.Predicate<? super T> p0);
+    boolean allMatch(java.util.function.Predicate<? super T> p0);
+    boolean noneMatch(java.util.function.Predicate<? super T> p0);
+    java.util.Optional<T> findFirst();
+    java.util.Optional<T> findAny();
+    static <T> java.util.stream.Stream.Builder<T> builder() {}
+    static <T> java.util.stream.Stream<T> empty() {}
+    static <T> java.util.stream.Stream<T> of(T p0) {}
+    static <T> java.util.stream.Stream<T> ofNullable(T p0) {}
+    static <T> java.util.stream.Stream<T> of(T... p0) {}
+    static <T> java.util.stream.Stream<T> iterate(T p0, java.util.function.UnaryOperator<T> p1) {}
+    static <T> java.util.stream.Stream<T> iterate(T p0, java.util.function.Predicate<? super T> p1, java.util.function.UnaryOperator<T> p2) {}
+    static <T> java.util.stream.Stream<T> generate(java.util.function.Supplier<? extends T> p0) {}
+    static <T> java.util.stream.Stream<T> concat(java.util.stream.Stream<? extends T> p0, java.util.stream.Stream<? extends T> p1) {}
+
+    public static interface Builder<T> extends java.util.function.Consumer<T> {
+        void accept(T p0);
+        default java.util.stream.Stream.Builder<T> add(T p0) {}
+        java.util.stream.Stream<T> build();
+    }
 }

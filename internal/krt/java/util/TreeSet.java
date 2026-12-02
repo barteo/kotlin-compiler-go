@@ -35,4 +35,5 @@ public class TreeSet<E> extends java.util.AbstractSet<E> implements java.util.Na
     public native void addFirst(E p0);
     public native void addLast(E p0);
     public native java.lang.Object clone();
+    public native java.util.Spliterator<E> spliterator();
 }

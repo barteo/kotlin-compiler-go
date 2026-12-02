@@ -44,5 +44,6 @@ public class LinkedList<E> extends java.util.AbstractSequentialList<E> implement
     public native java.lang.Object clone();
     public native java.lang.Object[] toArray();
     public native <T> T[] toArray(T[] p0);
+    public native java.util.Spliterator<E> spliterator();
     public native java.util.LinkedList<E> reversed();
 }

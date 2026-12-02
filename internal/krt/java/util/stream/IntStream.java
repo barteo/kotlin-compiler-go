@@ -3,4 +3,57 @@
 package java.util.stream;
 
 public interface IntStream extends java.util.stream.BaseStream<java.lang.Integer, java.util.stream.IntStream> {
+    java.util.stream.IntStream filter(java.util.function.IntPredicate p0);
+    java.util.stream.IntStream map(java.util.function.IntUnaryOperator p0);
+    <U> java.util.stream.Stream<U> mapToObj(java.util.function.IntFunction<? extends U> p0);
+    java.util.stream.LongStream mapToLong(java.util.function.IntToLongFunction p0);
+    java.util.stream.DoubleStream mapToDouble(java.util.function.IntToDoubleFunction p0);
+    java.util.stream.IntStream flatMap(java.util.function.IntFunction<? extends java.util.stream.IntStream> p0);
+    java.util.stream.IntStream distinct();
+    java.util.stream.IntStream sorted();
+    java.util.stream.IntStream peek(java.util.function.IntConsumer p0);
+    java.util.stream.IntStream limit(long p0);
+    java.util.stream.IntStream skip(long p0);
+    default java.util.stream.IntStream takeWhile(java.util.function.IntPredicate p0) {}
+    default java.util.stream.IntStream dropWhile(java.util.function.IntPredicate p0) {}
+    void forEach(java.util.function.IntConsumer p0);
+    void forEachOrdered(java.util.function.IntConsumer p0);
+    int[] toArray();
+    int reduce(int p0, java.util.function.IntBinaryOperator p1);
+    java.util.OptionalInt reduce(java.util.function.IntBinaryOperator p0);
+    <R> R collect(java.util.function.Supplier<R> p0, java.util.function.ObjIntConsumer<R> p1, java.util.function.BiConsumer<R, R> p2);
+    int sum();
+    java.util.OptionalInt min();
+    java.util.OptionalInt max();
+    long count();
+    java.util.OptionalDouble average();
+    java.util.IntSummaryStatistics summaryStatistics();
+    boolean anyMatch(java.util.function.IntPredicate p0);
+    boolean allMatch(java.util.function.IntPredicate p0);
+    boolean noneMatch(java.util.function.IntPredicate p0);
+    java.util.OptionalInt findFirst();
+    java.util.OptionalInt findAny();
+    java.util.stream.LongStream asLongStream();
+    java.util.stream.DoubleStream asDoubleStream();
+    java.util.stream.Stream<java.lang.Integer> boxed();
+    java.util.stream.IntStream sequential();
+    java.util.stream.IntStream parallel();
+    java.util.PrimitiveIterator.OfInt iterator();
+    java.util.Spliterator.OfInt spliterator();
+    static java.util.stream.IntStream.Builder builder() {}
+    static java.util.stream.IntStream empty() {}
+    static java.util.stream.IntStream of(int p0) {}
+    static java.util.stream.IntStream of(int... p0) {}
+    static java.util.stream.IntStream iterate(int p0, java.util.function.IntUnaryOperator p1) {}
+    static java.util.stream.IntStream iterate(int p0, java.util.function.IntPredicate p1, java.util.function.IntUnaryOperator p2) {}
+    static java.util.stream.IntStream generate(java.util.function.IntSupplier p0) {}
+    static java.util.stream.IntStream range(int p0, int p1) {}
+    static java.util.stream.IntStream rangeClosed(int p0, int p1) {}
+    static java.util.stream.IntStream concat(java.util.stream.IntStream p0, java.util.stream.IntStream p1) {}
+
+    public static interface Builder extends java.util.function.IntConsumer {
+        void accept(int p0);
+        default java.util.stream.IntStream.Builder add(int p0) {}
+        java.util.stream.IntStream build();
+    }
 }

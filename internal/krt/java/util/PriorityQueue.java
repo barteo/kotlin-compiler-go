@@ -22,6 +22,7 @@ public class PriorityQueue<E> extends java.util.AbstractQueue<E> implements java
     public native void clear();
     public native E poll();
     public native java.util.Comparator<? super E> comparator();
+    public final native java.util.Spliterator<E> spliterator();
     public native boolean removeIf(java.util.function.Predicate<? super E> p0);
     public native boolean removeAll(java.util.Collection<?> p0);
     public native boolean retainAll(java.util.Collection<?> p0);

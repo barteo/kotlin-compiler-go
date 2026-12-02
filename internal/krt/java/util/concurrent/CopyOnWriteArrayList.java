@@ -46,6 +46,7 @@ public class CopyOnWriteArrayList<E> implements java.util.List<E>, java.util.Ran
     public native java.util.Iterator<E> iterator();
     public native java.util.ListIterator<E> listIterator();
     public native java.util.ListIterator<E> listIterator(int p0);
+    public native java.util.Spliterator<E> spliterator();
     public native java.util.List<E> subList(int p0, int p1);
     public native java.util.List<E> reversed();
 }

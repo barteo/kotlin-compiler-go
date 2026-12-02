@@ -19,6 +19,10 @@ public class AtomicIntegerArray implements java.io.Serializable {
     public final native int incrementAndGet(int p0);
     public final native int decrementAndGet(int p0);
     public final native int addAndGet(int p0, int p1);
+    public final native int getAndUpdate(int p0, java.util.function.IntUnaryOperator p1);
+    public final native int updateAndGet(int p0, java.util.function.IntUnaryOperator p1);
+    public final native int getAndAccumulate(int p0, int p1, java.util.function.IntBinaryOperator p2);
+    public final native int accumulateAndGet(int p0, int p1, java.util.function.IntBinaryOperator p2);
     public native java.lang.String toString();
     public final native int getPlain(int p0);
     public final native void setPlain(int p0, int p1);

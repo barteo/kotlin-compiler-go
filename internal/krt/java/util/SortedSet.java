@@ -9,6 +9,7 @@ public interface SortedSet<E> extends java.util.Set<E>, java.util.Collection<E>,
     java.util.SortedSet<E> tailSet(E p0);
     E first();
     E last();
+    default java.util.Spliterator<E> spliterator() {}
     default void addFirst(E p0) {}
     default void addLast(E p0) {}
     default E getFirst() {}

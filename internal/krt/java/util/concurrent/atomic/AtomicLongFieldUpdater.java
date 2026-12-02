@@ -17,4 +17,8 @@ public abstract class AtomicLongFieldUpdater<T> {
     public native long incrementAndGet(T p0);
     public native long decrementAndGet(T p0);
     public native long addAndGet(T p0, long p1);
+    public final native long getAndUpdate(T p0, java.util.function.LongUnaryOperator p1);
+    public final native long updateAndGet(T p0, java.util.function.LongUnaryOperator p1);
+    public final native long getAndAccumulate(T p0, long p1, java.util.function.LongBinaryOperator p2);
+    public final native long accumulateAndGet(T p0, long p1, java.util.function.LongBinaryOperator p2);
 }

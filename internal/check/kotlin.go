@@ -452,6 +452,11 @@ func (t *classTable) kclass(id string) *types.ClassSym {
 		return o.kclass(id)
 	}
 	if _, ok := collectionJVM[id]; ok {
+		if !t.root().kotlin {
+			// Without the standard library, there are no built-in
+			// collection types.
+			return nil
+		}
 		t.mu.Lock()
 		defer t.mu.Unlock()
 		return t.collection(id)

@@ -33,6 +33,7 @@ public class ArrayDeque<E> extends java.util.AbstractCollection<E> implements ja
     public native boolean isEmpty();
     public native java.util.Iterator<E> iterator();
     public native java.util.Iterator<E> descendingIterator();
+    public native java.util.Spliterator<E> spliterator();
     public native void forEach(java.util.function.Consumer<? super E> p0);
     public native boolean removeIf(java.util.function.Predicate<? super E> p0);
     public native boolean removeAll(java.util.Collection<?> p0);

@@ -18,6 +18,7 @@ public interface Set<E> extends java.util.Collection<E> {
     void clear();
     boolean equals(java.lang.Object p0);
     int hashCode();
+    default java.util.Spliterator<E> spliterator() {}
     static <E> java.util.Set<E> of() {}
     static <E> java.util.Set<E> of(E p0) {}
     static <E> java.util.Set<E> of(E p0, E p1) {}

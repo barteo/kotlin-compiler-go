@@ -59,4 +59,5 @@ public class Vector<E> extends java.util.AbstractList<E> implements java.util.Li
     public native void forEach(java.util.function.Consumer<? super E> p0);
     public native void replaceAll(java.util.function.UnaryOperator<E> p0);
     public native void sort(java.util.Comparator<? super E> p0);
+    public native java.util.Spliterator<E> spliterator();
 }

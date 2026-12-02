@@ -20,6 +20,7 @@ public interface Collection<E> extends java.lang.Iterable<E> {
     void clear();
     boolean equals(java.lang.Object p0);
     int hashCode();
+    default java.util.Spliterator<E> spliterator() {}
     default java.util.stream.Stream<E> stream() {}
     default java.util.stream.Stream<E> parallelStream() {}
 }

@@ -3,4 +3,56 @@
 package java.util.stream;
 
 public interface LongStream extends java.util.stream.BaseStream<java.lang.Long, java.util.stream.LongStream> {
+    java.util.stream.LongStream filter(java.util.function.LongPredicate p0);
+    java.util.stream.LongStream map(java.util.function.LongUnaryOperator p0);
+    <U> java.util.stream.Stream<U> mapToObj(java.util.function.LongFunction<? extends U> p0);
+    java.util.stream.IntStream mapToInt(java.util.function.LongToIntFunction p0);
+    java.util.stream.DoubleStream mapToDouble(java.util.function.LongToDoubleFunction p0);
+    java.util.stream.LongStream flatMap(java.util.function.LongFunction<? extends java.util.stream.LongStream> p0);
+    java.util.stream.LongStream distinct();
+    java.util.stream.LongStream sorted();
+    java.util.stream.LongStream peek(java.util.function.LongConsumer p0);
+    java.util.stream.LongStream limit(long p0);
+    java.util.stream.LongStream skip(long p0);
+    default java.util.stream.LongStream takeWhile(java.util.function.LongPredicate p0) {}
+    default java.util.stream.LongStream dropWhile(java.util.function.LongPredicate p0) {}
+    void forEach(java.util.function.LongConsumer p0);
+    void forEachOrdered(java.util.function.LongConsumer p0);
+    long[] toArray();
+    long reduce(long p0, java.util.function.LongBinaryOperator p1);
+    java.util.OptionalLong reduce(java.util.function.LongBinaryOperator p0);
+    <R> R collect(java.util.function.Supplier<R> p0, java.util.function.ObjLongConsumer<R> p1, java.util.function.BiConsumer<R, R> p2);
+    long sum();
+    java.util.OptionalLong min();
+    java.util.OptionalLong max();
+    long count();
+    java.util.OptionalDouble average();
+    java.util.LongSummaryStatistics summaryStatistics();
+    boolean anyMatch(java.util.function.LongPredicate p0);
+    boolean allMatch(java.util.function.LongPredicate p0);
+    boolean noneMatch(java.util.function.LongPredicate p0);
+    java.util.OptionalLong findFirst();
+    java.util.OptionalLong findAny();
+    java.util.stream.DoubleStream asDoubleStream();
+    java.util.stream.Stream<java.lang.Long> boxed();
+    java.util.stream.LongStream sequential();
+    java.util.stream.LongStream parallel();
+    java.util.PrimitiveIterator.OfLong iterator();
+    java.util.Spliterator.OfLong spliterator();
+    static java.util.stream.LongStream.Builder builder() {}
+    static java.util.stream.LongStream empty() {}
+    static java.util.stream.LongStream of(long p0) {}
+    static java.util.stream.LongStream of(long... p0) {}
+    static java.util.stream.LongStream iterate(long p0, java.util.function.LongUnaryOperator p1) {}
+    static java.util.stream.LongStream iterate(long p0, java.util.function.LongPredicate p1, java.util.function.LongUnaryOperator p2) {}
+    static java.util.stream.LongStream generate(java.util.function.LongSupplier p0) {}
+    static java.util.stream.LongStream range(long p0, long p1) {}
+    static java.util.stream.LongStream rangeClosed(long p0, long p1) {}
+    static java.util.stream.LongStream concat(java.util.stream.LongStream p0, java.util.stream.LongStream p1) {}
+
+    public static interface Builder extends java.util.function.LongConsumer {
+        void accept(long p0);
+        default java.util.stream.LongStream.Builder add(long p0) {}
+        java.util.stream.LongStream build();
+    }
 }

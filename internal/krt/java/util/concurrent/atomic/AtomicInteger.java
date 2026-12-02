@@ -18,6 +18,10 @@ public class AtomicInteger extends java.lang.Number implements java.io.Serializa
     public final native int incrementAndGet();
     public final native int decrementAndGet();
     public final native int addAndGet(int p0);
+    public final native int getAndUpdate(java.util.function.IntUnaryOperator p0);
+    public final native int updateAndGet(java.util.function.IntUnaryOperator p0);
+    public final native int getAndAccumulate(int p0, java.util.function.IntBinaryOperator p1);
+    public final native int accumulateAndGet(int p0, java.util.function.IntBinaryOperator p1);
     public native java.lang.String toString();
     public native int intValue();
     public native long longValue();

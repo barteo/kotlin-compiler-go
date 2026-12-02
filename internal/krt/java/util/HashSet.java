@@ -15,6 +15,7 @@ public class HashSet<E> extends java.util.AbstractSet<E> implements java.util.Se
     public native boolean remove(java.lang.Object p0);
     public native void clear();
     public native java.lang.Object clone();
+    public native java.util.Spliterator<E> spliterator();
     public native java.lang.Object[] toArray();
     public native <T> T[] toArray(T[] p0);
     public static native <T> java.util.HashSet<T> newHashSet(int p0);

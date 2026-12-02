@@ -19,6 +19,10 @@ public class AtomicLongArray implements java.io.Serializable {
     public final native long incrementAndGet(int p0);
     public final native long decrementAndGet(int p0);
     public native long addAndGet(int p0, long p1);
+    public final native long getAndUpdate(int p0, java.util.function.LongUnaryOperator p1);
+    public final native long updateAndGet(int p0, java.util.function.LongUnaryOperator p1);
+    public final native long getAndAccumulate(int p0, long p1, java.util.function.LongBinaryOperator p2);
+    public final native long accumulateAndGet(int p0, long p1, java.util.function.LongBinaryOperator p2);
     public native java.lang.String toString();
     public final native long getPlain(int p0);
     public final native void setPlain(int p0, long p1);

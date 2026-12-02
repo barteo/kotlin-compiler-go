@@ -5,4 +5,5 @@ package java.lang;
 public interface Iterable<T> {
     java.util.Iterator<T> iterator();
     default void forEach(java.util.function.Consumer<? super T> p0) {}
+    default java.util.Spliterator<T> spliterator() {}
 }

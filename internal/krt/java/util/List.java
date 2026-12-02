@@ -30,6 +30,7 @@ public interface List<E> extends java.util.Collection<E> {
     java.util.ListIterator<E> listIterator();
     java.util.ListIterator<E> listIterator(int p0);
     java.util.List<E> subList(int p0, int p1);
+    default java.util.Spliterator<E> spliterator() {}
     default void addFirst(E p0) {}
     default void addLast(E p0) {}
     default E getFirst() {}

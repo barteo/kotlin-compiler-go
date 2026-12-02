@@ -24,6 +24,7 @@ public class LinkedBlockingQueue<E> extends java.util.AbstractQueue<E> implement
     public native int drainTo(java.util.Collection<? super E> p0);
     public native int drainTo(java.util.Collection<? super E> p0, int p1);
     public native java.util.Iterator<E> iterator();
+    public native java.util.Spliterator<E> spliterator();
     public native void forEach(java.util.function.Consumer<? super E> p0);
     public native boolean removeIf(java.util.function.Predicate<? super E> p0);
     public native boolean removeAll(java.util.Collection<?> p0);

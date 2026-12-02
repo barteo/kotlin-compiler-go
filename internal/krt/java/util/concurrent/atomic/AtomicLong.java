@@ -18,6 +18,10 @@ public class AtomicLong extends java.lang.Number implements java.io.Serializable
     public final native long incrementAndGet();
     public final native long decrementAndGet();
     public final native long addAndGet(long p0);
+    public final native long getAndUpdate(java.util.function.LongUnaryOperator p0);
+    public final native long updateAndGet(java.util.function.LongUnaryOperator p0);
+    public final native long getAndAccumulate(long p0, java.util.function.LongBinaryOperator p1);
+    public final native long accumulateAndGet(long p0, java.util.function.LongBinaryOperator p1);
     public native java.lang.String toString();
     public native int intValue();
     public native long longValue();

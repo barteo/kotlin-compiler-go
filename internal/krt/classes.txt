@@ -400,17 +400,71 @@ sun/misc/Unsafe
 = sun/misc/Unsafe theUnsafe
 = sun/misc/Unsafe allocateInstance
 java/util/MissingResourceException
-# Declared so classes that name them link; streams are batch 2.
-java/util/stream/Stream
-= java/util/stream/Stream
+# java.util.stream (batch 2).
 java/util/stream/BaseStream
-= java/util/stream/BaseStream
+java/util/stream/Stream
 java/util/stream/IntStream
-= java/util/stream/IntStream
 java/util/stream/LongStream
-= java/util/stream/LongStream
 java/util/stream/DoubleStream
-= java/util/stream/DoubleStream
+java/util/stream/Stream$Builder
+java/util/stream/IntStream$Builder
+java/util/stream/LongStream$Builder
+java/util/stream/DoubleStream$Builder
+java/util/stream/Collector
+java/util/stream/Collector$Characteristics
+java/util/stream/Collectors
+java/util/stream/StreamSupport
+java/util/Spliterator
+java/util/Spliterator$OfPrimitive
+java/util/Spliterator$OfInt
+java/util/Spliterator$OfLong
+java/util/Spliterator$OfDouble
+java/util/Spliterators
+java/util/Spliterators$AbstractSpliterator
+java/util/Spliterators$AbstractIntSpliterator
+java/util/Spliterators$AbstractLongSpliterator
+java/util/Spliterators$AbstractDoubleSpliterator
+java/util/PrimitiveIterator
+java/util/PrimitiveIterator$OfInt
+java/util/PrimitiveIterator$OfLong
+java/util/PrimitiveIterator$OfDouble
+java/util/IntSummaryStatistics
+java/util/LongSummaryStatistics
+java/util/DoubleSummaryStatistics
+java/util/OptionalInt
+java/util/OptionalLong
+java/util/OptionalDouble
+java/util/function/BiPredicate
+java/util/function/BooleanSupplier
+java/util/function/DoubleBinaryOperator
+java/util/function/DoubleConsumer
+java/util/function/DoubleFunction
+java/util/function/DoublePredicate
+java/util/function/DoubleSupplier
+java/util/function/DoubleToIntFunction
+java/util/function/DoubleToLongFunction
+java/util/function/DoubleUnaryOperator
+java/util/function/IntBinaryOperator
+java/util/function/IntConsumer
+java/util/function/IntPredicate
+java/util/function/IntSupplier
+java/util/function/IntToDoubleFunction
+java/util/function/IntToLongFunction
+java/util/function/IntUnaryOperator
+java/util/function/LongBinaryOperator
+java/util/function/LongConsumer
+java/util/function/LongFunction
+java/util/function/LongPredicate
+java/util/function/LongSupplier
+java/util/function/LongToDoubleFunction
+java/util/function/LongToIntFunction
+java/util/function/LongUnaryOperator
+java/util/function/ObjDoubleConsumer
+java/util/function/ObjIntConsumer
+java/util/function/ObjLongConsumer
+java/util/function/ToDoubleBiFunction
+java/util/function/ToIntBiFunction
+java/util/function/ToLongBiFunction
 # Declared so classes that name them link; java.nio is batch 3.
 java/nio/Buffer
 = java/nio/Buffer

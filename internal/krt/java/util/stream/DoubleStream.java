@@ -3,4 +3,53 @@
 package java.util.stream;
 
 public interface DoubleStream extends java.util.stream.BaseStream<java.lang.Double, java.util.stream.DoubleStream> {
+    java.util.stream.DoubleStream filter(java.util.function.DoublePredicate p0);
+    java.util.stream.DoubleStream map(java.util.function.DoubleUnaryOperator p0);
+    <U> java.util.stream.Stream<U> mapToObj(java.util.function.DoubleFunction<? extends U> p0);
+    java.util.stream.IntStream mapToInt(java.util.function.DoubleToIntFunction p0);
+    java.util.stream.LongStream mapToLong(java.util.function.DoubleToLongFunction p0);
+    java.util.stream.DoubleStream flatMap(java.util.function.DoubleFunction<? extends java.util.stream.DoubleStream> p0);
+    java.util.stream.DoubleStream distinct();
+    java.util.stream.DoubleStream sorted();
+    java.util.stream.DoubleStream peek(java.util.function.DoubleConsumer p0);
+    java.util.stream.DoubleStream limit(long p0);
+    java.util.stream.DoubleStream skip(long p0);
+    default java.util.stream.DoubleStream takeWhile(java.util.function.DoublePredicate p0) {}
+    default java.util.stream.DoubleStream dropWhile(java.util.function.DoublePredicate p0) {}
+    void forEach(java.util.function.DoubleConsumer p0);
+    void forEachOrdered(java.util.function.DoubleConsumer p0);
+    double[] toArray();
+    double reduce(double p0, java.util.function.DoubleBinaryOperator p1);
+    java.util.OptionalDouble reduce(java.util.function.DoubleBinaryOperator p0);
+    <R> R collect(java.util.function.Supplier<R> p0, java.util.function.ObjDoubleConsumer<R> p1, java.util.function.BiConsumer<R, R> p2);
+    double sum();
+    java.util.OptionalDouble min();
+    java.util.OptionalDouble max();
+    long count();
+    java.util.OptionalDouble average();
+    java.util.DoubleSummaryStatistics summaryStatistics();
+    boolean anyMatch(java.util.function.DoublePredicate p0);
+    boolean allMatch(java.util.function.DoublePredicate p0);
+    boolean noneMatch(java.util.function.DoublePredicate p0);
+    java.util.OptionalDouble findFirst();
+    java.util.OptionalDouble findAny();
+    java.util.stream.Stream<java.lang.Double> boxed();
+    java.util.stream.DoubleStream sequential();
+    java.util.stream.DoubleStream parallel();
+    java.util.PrimitiveIterator.OfDouble iterator();
+    java.util.Spliterator.OfDouble spliterator();
+    static java.util.stream.DoubleStream.Builder builder() {}
+    static java.util.stream.DoubleStream empty() {}
+    static java.util.stream.DoubleStream of(double p0) {}
+    static java.util.stream.DoubleStream of(double... p0) {}
+    static java.util.stream.DoubleStream iterate(double p0, java.util.function.DoubleUnaryOperator p1) {}
+    static java.util.stream.DoubleStream iterate(double p0, java.util.function.DoublePredicate p1, java.util.function.DoubleUnaryOperator p2) {}
+    static java.util.stream.DoubleStream generate(java.util.function.DoubleSupplier p0) {}
+    static java.util.stream.DoubleStream concat(java.util.stream.DoubleStream p0, java.util.stream.DoubleStream p1) {}
+
+    public static interface Builder extends java.util.function.DoubleConsumer {
+        void accept(double p0);
+        default java.util.stream.DoubleStream.Builder add(double p0) {}
+        java.util.stream.DoubleStream build();
+    }
 }

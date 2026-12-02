@@ -18,6 +18,7 @@ public class ConcurrentLinkedQueue<E> extends java.util.AbstractQueue<E> impleme
     public native java.lang.Object[] toArray();
     public native <T> T[] toArray(T[] p0);
     public native java.util.Iterator<E> iterator();
+    public native java.util.Spliterator<E> spliterator();
     public native boolean removeIf(java.util.function.Predicate<? super E> p0);
     public native boolean removeAll(java.util.Collection<?> p0);
     public native boolean retainAll(java.util.Collection<?> p0);

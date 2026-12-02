@@ -461,6 +461,25 @@ func init() {
 				return Bool(true), nil
 			}
 		}),
+		// getState knows whether a thread has started and whether it has
+		// ended; a live thread is RUNNABLE.
+		"getState()Ljava/lang/Thread$State;", nat(func(t *Thread, a []Value) (Value, *Object) {
+			s := ts(a[0].R)
+			state := "RUNNABLE"
+			if !s.main {
+				if !s.started {
+					state = "NEW"
+				} else {
+					select {
+					case <-s.done:
+						state = "TERMINATED"
+					default:
+					}
+				}
+			}
+			o, exc := t.staticRef("java/lang/Thread$State", state)
+			return Ref(o), exc
+		}),
 		"setPriority(I)V", nat(func(t *Thread, a []Value) (Value, *Object) {
 			p := a[1].I()
 			if p < 1 || p > 10 {

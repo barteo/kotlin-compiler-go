@@ -17,4 +17,8 @@ public abstract class AtomicIntegerFieldUpdater<T> {
     public native int incrementAndGet(T p0);
     public native int decrementAndGet(T p0);
     public native int addAndGet(T p0, int p1);
+    public final native int getAndUpdate(T p0, java.util.function.IntUnaryOperator p1);
+    public final native int updateAndGet(T p0, java.util.function.IntUnaryOperator p1);
+    public final native int getAndAccumulate(T p0, int p1, java.util.function.IntBinaryOperator p2);
+    public final native int accumulateAndGet(T p0, int p1, java.util.function.IntBinaryOperator p2);
 }

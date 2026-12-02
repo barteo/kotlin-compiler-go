@@ -1,15 +1,10 @@
 # The testdata/run programs kc run can't run yet: see TestInterp.
 javaConstants # compile: ../../testdata/run/javaConstants.kt:3:1: unresolved import: java.util.jar.JarFile
 javaConstants/stdlib # compile: ../../testdata/run/javaConstants.kt:3:1: unresolved import: java.util.jar.JarFile
-javaLambdas # compile: ../../testdata/run/javaLambdas.kt:52:28: unresolved reference: mapToInt
-javaLambdas/stdlib # compile: ../../testdata/run/javaLambdas.kt:52:28: unresolved reference: mapToInt
 javaSettersWithResult # compile: ../../testdata/run/javaSettersWithResult.kt:1:1: unresolved import: java.nio.file.attribute.FileTime
 javaSettersWithResult/stdlib # compile: ../../testdata/run/javaSettersWithResult.kt:1:1: unresolved import: java.nio.file.attribute.FileTime
 stdlibAnnotationConstants/stdlib # compile: ../../testdata/run/stdlibAnnotationConstants.kt:6:1: unresolved import: java.time.DayOfWeek
-stdlibClassesOperators/stdlib # compile: ../../testdata/run/stdlibClassesOperators.kt:77:19: cannot infer type for type parameter 'T'. Specify it explicitly.
 stdlibClikt/stdlib # compile: ../../testdata/run/stdlibClikt/main.kt:5:1: unresolved import: java.nio.file.StandardOpenOption.*
-stdlibCollectionSupertypes/stdlib # compile: ../../testdata/run/stdlibCollectionSupertypes.kt:78:24: unresolved reference: filter
-stdlibCollections/stdlib # compile: ../../testdata/run/stdlibCollections.kt:78:25: unresolved reference: count
 stdlibJavaAnnotationVarargValue/stdlib # exit code 1: java.lang.NullPointerException: Cannot invoke "java.beans.ConstructorProperties.value()" because value is null
 stdlibJavaMembers/stdlib # exit code 1: java.lang.NullPointerException: Cannot invoke "java.lang.Deprecated.since()" because value is null
 stdlibJvmRecord/stdlib # compile: ../../testdata/run/stdlibJvmRecord.kt:59:18: unresolved reference: recordComponents

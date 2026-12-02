@@ -41,6 +41,7 @@ public class ArrayList<E> extends java.util.AbstractList<E> implements java.util
     public native java.util.Iterator<E> iterator();
     public native java.util.List<E> subList(int p0, int p1);
     public native void forEach(java.util.function.Consumer<? super E> p0);
+    public native java.util.Spliterator<E> spliterator();
     public native boolean removeIf(java.util.function.Predicate<? super E> p0);
     public native void replaceAll(java.util.function.UnaryOperator<E> p0);
     public native void sort(java.util.Comparator<? super E> p0);

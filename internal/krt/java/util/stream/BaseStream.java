@@ -3,4 +3,12 @@
 package java.util.stream;
 
 public interface BaseStream<T, S extends java.util.stream.BaseStream<T, S>> extends java.lang.AutoCloseable {
+    java.util.Iterator<T> iterator();
+    java.util.Spliterator<T> spliterator();
+    boolean isParallel();
+    S sequential();
+    S parallel();
+    S unordered();
+    S onClose(java.lang.Runnable p0);
+    void close();
 }

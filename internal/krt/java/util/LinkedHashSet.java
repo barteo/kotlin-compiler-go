@@ -7,6 +7,7 @@ public class LinkedHashSet<E> extends java.util.HashSet<E> implements java.util.
     public LinkedHashSet(int p0) {}
     public LinkedHashSet() {}
     public LinkedHashSet(java.util.Collection<? extends E> p0) {}
+    public native java.util.Spliterator<E> spliterator();
     public static native <T> java.util.LinkedHashSet<T> newLinkedHashSet(int p0);
     public native void addFirst(E p0);
     public native void addLast(E p0);
