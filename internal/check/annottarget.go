@@ -261,7 +261,7 @@ type repeatKey struct {
 // repeated reports annotation a, of annotation class cls, on site if
 // another annotation among seen has the same class and target, and
 // records it.
-func (c *Checker) repeated(a *syntax.Annotation, cls *types.ClassSym, site annotSite, seen map[repeatKey]bool) {
+func (c *Checker) repeated(a *syntax.Annotation, cls *types.ClassSym, site annotSite, seen map[repeatKey]*syntax.Annotation) {
 	if site.kind == siteUnchecked || site.bound || !cls.TargetsKnown && !javaRepeatChecked(a, cls, site) || repeatable(cls) {
 		return
 	}
@@ -276,11 +276,10 @@ func (c *Checker) repeated(a *syntax.Annotation, cls *types.ClassSym, site annot
 				continue
 			}
 			k := repeatKey{cls, t}
-			if seen[k] && !reported {
-				c.errorf(a.P, "REPEATED_ANNOTATION", "this annotation is not repeatable")
-				reported = true
+			if prev := seen[k]; prev != nil && !reported {
+				reported = c.repeatedAt(a, prev, t) == a
 			}
-			seen[k] = true
+			seen[k] = c.laterRepeat(a, seen[k], t)
 		}
 		return
 	}
@@ -310,9 +309,12 @@ func (c *Checker) repeated(a *syntax.Annotation, cls *types.ClassSym, site annot
 			}
 		}
 	}
-	k := repeatKey{cls, target}
-	if seen[k] {
-		c.errorf(a.P, "REPEATED_ANNOTATION", "this annotation is not repeatable")
+	if a.OnAccessor {
+		return // inapplicable there (INAPPLICABLE_TARGET_ON_PROPERTY)
 	}
-	seen[k] = true
+	k := repeatKey{cls, target}
+	if prev := seen[k]; prev != nil {
+		c.repeatedAt(a, prev, target)
+	}
+	seen[k] = c.laterRepeat(a, seen[k], target)
 }
