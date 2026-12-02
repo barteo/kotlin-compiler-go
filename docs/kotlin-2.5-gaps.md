@@ -14,12 +14,10 @@ these. The baselines record their tests as failures:
   that expect none.
 - Unnamed local variables (UnnamedLocalVariables): kc reports repeated
   `val _ = e` as REDECLARATION, so 1 diagnostics test is rejected.
-- Callable references adapted to a generic vararg parameter: 4 box tests
-  with wrong results.
-- A `when` without a matching branch throws a `NullPointerException`
-  instead of `NoWhenBranchMatchedException` (3 box tests), and a throwing
-  companion object initializer fails to verify (1).
-- Version overloads (`@IntroducedAt`).
+- Parts of version overloads (`@IntroducedAt`): the overloads of an
+  inner, enum or local class's constructors,
+  `INAPPLICABLE_OPERATOR_MODIFIER` for an operator with them, and the
+  clash of a `@JvmOverloads` constructor's overloads with them.
 - The renaming short form of name-based destructuring,
   `val (a = p) = e`, which is still experimental in 2.5.
 

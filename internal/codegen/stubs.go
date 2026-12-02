@@ -144,6 +144,9 @@ func (g *gen) emptyConstructor(cd *syntax.ClassDecl, params []*syntax.Param) {
 			return
 		}
 	}
+	if g.cls.HasMethod("<init>", "()V") {
+		return // the overload of @IntroducedAt's initial version
+	}
 	for _, sc := range cd.Secondaries() {
 		if len(sc.Params) == 0 {
 			return
@@ -175,7 +178,11 @@ func (g *gen) overloads(fd *syntax.FunDecl, owner *types.ClassSym, access uint16
 	if owner != nil {
 		d = "(L" + owner.Name + ";" + d[1:]
 	}
+	versions := versionWrappersOf(fd, owner)
 	for _, o := range overloadsOf(fd) {
+		if slices.ContainsFunc(versions, func(w versionWrapper) bool { return sameMask(w.omitted, o.omitted) }) {
+			continue // as kotlinc, which writes the version's overload
+		}
 		acc := access &^ cf.AccVarargs
 		if hasVararg(taken(f.Params, o.omitted)) && !f.Suspend && !f.Composable {
 			acc |= cf.AccVarargs

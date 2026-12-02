@@ -58,12 +58,80 @@ func (g *gen) classLit(x *syntax.ClassLit) {
 // reified T is kotlinc's marker and a null that copies replace; another
 // type with T in it throws. A type parameter that isn't reified is a
 // KTypeParameter, as typeParam builds it.
-func (g *gen) typeOf(t types.Type) { g.ktype(t, false) }
+//
+// As kotlinc's generateTypeOf (codegen/inline/typeOf.kt), the type
+// parameters met more than once in t and the bounds of those, as each
+// one in a recursive bound (T : Comparable<T>) is, are built first,
+// without bounds, into locals, then given their bounds, which can read
+// those locals; the others are built where they are met.
+func (g *gen) typeOf(t types.Type) {
+	const ktp = "Lkotlin/reflect/KTypeParameter;"
+	rep := repeatedTypeParams(t)
+	var cached map[*types.TypeParamSym]int
+	if len(rep) > 0 {
+		cached = make(map[*types.TypeParamSym]int, len(rep))
+		for _, p := range rep {
+			g.newTypeParam(p)
+			cached[p] = g.code.AllocLocal(ktp)
+			g.code.Local(cf.ASTORE, cached[p])
+		}
+		for _, p := range rep {
+			g.code.Local(cf.ALOAD, cached[p])
+			g.upperBounds(p, cached)
+		}
+	}
+	g.ktype(t, false, cached)
+}
+
+// repeatedTypeParams returns the type parameters typeOf<t>() builds
+// more than once, as kotlinc's collectRepeatedNonReifiedTypeParameters,
+// in the order they are first met: those of t that aren't reified and
+// all of the bounds of those, each one's bounds visited when first met.
+func repeatedTypeParams(t types.Type) []*types.TypeParamSym {
+	uses := map[*types.TypeParamSym]int{}
+	var order []*types.TypeParamSym
+	var visit func(t types.Type, bound bool)
+	visit = func(t types.Type, bound bool) {
+		if t.IsIntersection() {
+			t = types.Approx(t)
+		}
+		if t.IsParam() {
+			p := t.Param()
+			if p.Reified && !bound {
+				return
+			}
+			uses[p]++
+			if uses[p] == 1 {
+				order = append(order, p)
+				for _, b := range p.Bounds {
+					visit(b, true)
+				}
+			}
+			return
+		}
+		if t.K == types.Class && t.A != nil {
+			for _, a := range t.A.List {
+				if a.V != types.Star {
+					visit(a.T, bound)
+				}
+			}
+		}
+	}
+	visit(t, false)
+	var rep []*types.TypeParamSym
+	for _, p := range order {
+		if uses[p] > 1 {
+			rep = append(rep, p)
+		}
+	}
+	return rep
+}
 
 // ktype pushes the KType of t, a type argument of typeOf or, if bound,
 // the bound of a type parameter, whose reified type parameters are
 // KTypeParameters too.
-func (g *gen) ktype(t types.Type, bound bool) {
+// cached are the locals of the type parameters typeOf built first.
+func (g *gen) ktype(t types.Type, bound bool, cached map[*types.TypeParamSym]int) {
 	const refl, proj = "kotlin/jvm/internal/Reflection", "kotlin/reflect/KTypeProjection"
 	if t.IsIntersection() {
 		t = types.Approx(t) // a KType is of no intersection
@@ -84,7 +152,11 @@ func (g *gen) ktype(t types.Type, bound bool) {
 	}
 	if t.IsParam() {
 		// T? is nullable, and T & Any, as with kotlinc, T.
-		g.typeParam(t.Param())
+		if slot, ok := cached[t.Param()]; ok {
+			g.code.Local(cf.ALOAD, slot)
+		} else {
+			g.typeParam(t.Param(), cached)
+		}
 		name := "typeOf"
 		if t.N {
 			name = "nullableTypeOf"
@@ -96,18 +168,18 @@ func (g *gen) ktype(t types.Type, bound bool) {
 		// A platform type, as kotlinc builds it: between its non-null
 		// type, a mutable collection's, and its nullable type, a
 		// read-only one's.
-		g.ktype(t.NonNull(), bound)
-		g.kclassType(t.Nullable(), bound, false)
+		g.ktype(t.NonNull(), bound, cached)
+		g.kclassType(t.Nullable(), bound, false, cached)
 		g.code.Invoke(cf.INVOKESTATIC, refl, "platformType", "(Lkotlin/reflect/KType;Lkotlin/reflect/KType;)Lkotlin/reflect/KType;")
 		return
 	}
-	g.kclassType(t, bound, true)
+	g.kclassType(t, bound, true, cached)
 }
 
 // kclassType pushes the KType of t, which is no type parameter and no
 // platform type: see ktype. A mutable collection's is marked if mutable
 // is set.
-func (g *gen) kclassType(t types.Type, bound, mutable bool) {
+func (g *gen) kclassType(t types.Type, bound, mutable bool, cached map[*types.TypeParamSym]int) {
 	const refl, proj = "kotlin/jvm/internal/Reflection", "kotlin/reflect/KTypeProjection"
 	nn := t.NonNull()
 	switch {
@@ -134,7 +206,7 @@ func (g *gen) kclassType(t types.Type, bound, mutable bool) {
 			g.code.Invoke(cf.INVOKEVIRTUAL, proj+"$Companion", "getSTAR", "()L"+proj+";")
 			continue
 		}
-		g.ktype(a.T, bound)
+		g.ktype(a.T, bound, cached)
 		name := map[types.Variance]string{types.Inv: "invariant", types.Out: "covariant", types.In: "contravariant"}[a.V]
 		g.code.Invoke(cf.INVOKEVIRTUAL, proj+"$Companion", name, "(Lkotlin/reflect/KType;)L"+proj+";")
 	}
@@ -174,8 +246,16 @@ func (g *gen) kclassType(t types.Type, bound, mutable bool) {
 // typeParam pushes the KTypeParameter of p, as kotlinc builds it for
 // typeOf: Reflection.typeParameter of p's container, name, variance and
 // whether it is reified, then setUpperBounds with its bounds, Any? if it
-// has none. Bounds can't refer back to p: the checker rejects that.
-func (g *gen) typeParam(p *types.TypeParamSym) {
+// has none. A bound that leads back to p reads it from cached, where
+// typeOf put each type parameter that does (see repeatedTypeParams).
+func (g *gen) typeParam(p *types.TypeParamSym, cached map[*types.TypeParamSym]int) {
+	g.newTypeParam(p)
+	g.code.Op(cf.DUP)
+	g.upperBounds(p, cached)
+}
+
+// newTypeParam pushes the KTypeParameter of p, without its bounds.
+func (g *gen) newTypeParam(p *types.TypeParamSym) {
 	const refl = "kotlin/jvm/internal/Reflection"
 	g.typeParamOwner(p)
 	g.code.Sconst(p.Name)
@@ -188,20 +268,25 @@ func (g *gen) typeParam(p *types.TypeParamSym) {
 	g.code.Iconst(reified)
 	g.code.Invoke(cf.INVOKESTATIC, refl, "typeParameter",
 		"(Ljava/lang/Object;Ljava/lang/String;Lkotlin/reflect/KVariance;Z)Lkotlin/reflect/KTypeParameter;")
-	g.code.Op(cf.DUP)
+}
+
+// upperBounds sets the bounds of p, whose KTypeParameter is on the
+// stack: Reflection.setUpperBounds with them, Any? if it has none.
+func (g *gen) upperBounds(p *types.TypeParamSym, cached map[*types.TypeParamSym]int) {
+	const refl = "kotlin/jvm/internal/Reflection"
 	switch bs := p.Bounds; len(bs) {
 	case 0:
 		g.code.LdcClass("java/lang/Object")
 		g.code.Invoke(cf.INVOKESTATIC, refl, "nullableTypeOf", "(Ljava/lang/Class;)Lkotlin/reflect/KType;")
 	case 1:
-		g.ktype(bs[0], true)
+		g.ktype(bs[0], true, cached)
 	default:
 		g.code.Iconst(int32(len(bs)))
 		g.code.ANewArray("kotlin/reflect/KType")
 		for i, b := range bs {
 			g.code.Op(cf.DUP)
 			g.code.Iconst(int32(i))
-			g.ktype(b, true)
+			g.ktype(b, true, cached)
 			g.code.Op(cf.AASTORE)
 		}
 		g.code.Invoke(cf.INVOKESTATIC, refl, "setUpperBounds", "(Lkotlin/reflect/KTypeParameter;[Lkotlin/reflect/KType;)V")

@@ -4444,7 +4444,7 @@ tests/inference/callableReferences/adaptation/kt90169.kt	rejects invalid	on an e
 tests/inference/callableReferences/adaptation/kt90169Arrays.kt	accepts valid		
 tests/inference/callableReferences/adaptation/kt90169Boundaries.kt	accepts valid		
 tests/inference/callableReferences/adaptation/kt90169CallSites.kt	accepts valid		
-tests/inference/callableReferences/adaptation/kt90169NewErrors.kt	rejects valid	type mismatch: inferred type is _ but _ was expected	kt90169NewErrors.kt:16: type mismatch: inferred type is List<Array<String>> but List<String> was expected
+tests/inference/callableReferences/adaptation/kt90169NewErrors.kt	accepts valid		
 tests/inference/callableReferences/adaptation/kt90169ReferencedFunctions.kt	accepts valid		
 tests/inference/callableReferences/adaptation/varargAdaptationWithTypeVariables.kt	rejects invalid	on an expected line	
 tests/inference/callableReferences/callableReferenceOnInstance.kt	accepts valid		
@@ -6294,7 +6294,7 @@ tests/jvm/duplicateJvmSignature/specialNames/innerClass.kt	rejects invalid	on an
 tests/jvm/duplicateJvmSignature/specialNames/innerClassField.kt	accepts valid		
 tests/jvm/duplicateJvmSignature/specialNames/instance.kt	rejects invalid	on an expected line	
 tests/jvm/duplicateJvmSignature/specialNames/propertyMetadataCache.kt	accepts valid		
-tests/jvm/duplicateJvmSignature/specialNames/versionOverloadsConstructor.kt	accepts invalid	CONFLICTING_JVM_DECLARATIONS	versionOverloadsConstructor.kt:6: CONFLICTING_JVM_DECLARATIONS
+tests/jvm/duplicateJvmSignature/specialNames/versionOverloadsConstructor.kt	rejects invalid	on an expected line	
 tests/jvm/duplicateJvmSignature/statics/jkjk.kt	rejects invalid	on an expected line	
 tests/jvm/duplicateJvmSignature/statics/kotlinClassExtendsJavaClass.kt	rejects invalid	on an expected line	
 tests/jvm/duplicateJvmSignature/statics/kotlinClassExtendsJavaClassExtendsJavaClass.kt	rejects invalid	on an expected line	
@@ -6381,7 +6381,7 @@ tests/jvm/sealed/sealedInheritorInDifferentModule.kt	rejects invalid	on an expec
 tests/jvm/signatureConflictHiddenByTypeParameter.kt	rejects invalid	on an expected line	
 tests/jvm/suspensionPointInMonitor.kt	rejects invalid	on an expected line	
 tests/jvm/typeOf/nonReifiedTypeParameterWithRecursiveBound.kt	skip	LANGUAGE	
-tests/jvm/typeOf/nonReifiedTypeParameterWithRecursiveBoundEnabled.kt	parse/unsupported	checker: non-reified type parameters with recursive bounds are not supported yet: _	
+tests/jvm/typeOf/nonReifiedTypeParameterWithRecursiveBoundEnabled.kt	accepts valid		
 tests/jvm/typeOf/suspendType.kt	rejects invalid	on an expected line	
 tests/jvm/valueClasses/cloneable.kt	skip	LANGUAGE	
 tests/jvmNameInvalidCharacters.kt	rejects invalid	on an expected line	

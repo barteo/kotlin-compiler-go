@@ -128,6 +128,9 @@ func (g *gen) argArray(x *syntax.Call, f *types.FunSym) {
 	if f.Suspend {
 		g.code.Op(cf.DUP)
 		g.code.Iconst(int32(len(x.Args)))
+		if sm := g.sm; sm != nil && len(sm.points) > 0 && sm.points[len(sm.points)-1].call == x {
+			sm.points[len(sm.points)-1].noWrap = true
+		}
 		g.continuationArg(x)
 		g.code.Op(cf.AASTORE)
 	}
@@ -895,7 +898,10 @@ func (g *gen) classMethod(c *cf.Class, l *syntax.Lambda, method, samDesc string,
 		// A reference to a suspend function, whose invoke passes the
 		// function its continuation, the last parameter, and returns
 		// what it returns, as a suspend function in tail form does.
-		lg.sm = &stateMachine{completion: slots[len(slots)-1], ret: types.AnyType.Nullable(), tails: map[*syntax.Call]bool{l.KFun: true}}
+		for i, k := range slots[:len(slots)-1] {
+			code.NameLocal(k, "p"+strconv.Itoa(i)) // as kotlinc's, for wrapContinuation
+		}
+		lg.sm = &stateMachine{name: code.Name(), completion: slots[len(slots)-1], ret: types.AnyType.Nullable(), tails: map[*syntax.Call]bool{l.KFun: true}}
 		lg.expr(l.KFun)
 		lg.check()
 		return

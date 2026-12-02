@@ -1,0 +1,8 @@
+C: ExceptionInInitializerError C.never
+C again: NoClassDefFoundError Could not initialize class C
+C.never: NoClassDefFoundError Could not initialize class C
+Child: ExceptionInInitializerError Parent.never
+Parent: NoClassDefFoundError Could not initialize class Parent
+O.never: ExceptionInInitializerError O.never
+P: ExceptionInInitializerError P.hidden
+topNever: ExceptionInInitializerError topNever

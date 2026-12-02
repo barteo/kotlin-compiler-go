@@ -1852,8 +1852,6 @@ tests/generics/wildcardInValueParameter.kt	rejects invalid	main.kt:2	UNRESOLVED_
 tests/generics/wildcardInValueParameter.kt	rejects invalid	main.kt:4	UNRESOLVED_REFERENCE	unresolved reference: bar
 tests/implicitWhenSubjectSmartCastWithComplexExpression.kt	rejects valid	implicitWhenSubjectSmartCastWithComplexExpression.kt:25	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is KtSourceElement? but KtSourceElement was expected
 tests/incompleteCode/incompleteAssignment.kt	rejects invalid	incompleteAssignment.kt:12	NO_RETURN_IN_FUNCTION_WITH_BLOCK_BODY	missing return statement in function 'sum'
-tests/inference/callableReferences/adaptation/kt90169NewErrors.kt	rejects valid	kt90169NewErrors.kt:16	RETURN_TYPE_MISMATCH	type mismatch: inferred type is List<Array<String>> but List<String> was expected
-tests/inference/callableReferences/adaptation/kt90169NewErrors.kt	rejects valid	kt90169NewErrors.kt:17	UNRESOLVED_REFERENCE	unresolved reference: length
 tests/inference/coercionToUnit/coercionToUnitWithNothingType.kt	rejects invalid	test.kt:35	UNSUPPORTED	unsupported [dynamic type]
 tests/inference/commonSuperTypeOfErrorTypes.kt	rejects invalid	commonSuperTypeOfErrorTypes.kt:11	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/inference/commonSuperTypeOfErrorTypes.kt	rejects invalid	commonSuperTypeOfErrorTypes.kt:16	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
@@ -1903,18 +1901,6 @@ tests/inline/publishedApiSpecialCases.kt	rejects invalid	use.kt:4	NON_PUBLIC_CAL
 tests/inline/publishedApiSpecialCases.kt	rejects invalid	use.kt:5	NON_PUBLIC_CALL_FROM_PUBLIC_INLINE	public-API inline function cannot access non-public-API property 'x'
 tests/inline/superCallDepecation.kt	rejects invalid	main.kt:103	SUPER_CALL_FROM_PUBLIC_INLINE	accessing super members from public-API inline function is prohibited
 tests/inner/innerConstructorsFromQualifiersWithIrrelevantCandidate.kt	rejects invalid	Outer.kt:22	INNER_CLASS_CONSTRUCTOR_NO_RECEIVER	constructor of inner class Outer.Inner can be called only with receiver of containing class
-tests/innerClasses/inCallableReferenceLHS/fromSuperclass.kt	rejects invalid	fromSuperclass.kt:14	WRONG_NUMBER_OF_TYPE_ARGUMENTS	no type arguments expected for class A.Inner
-tests/innerClasses/inCallableReferenceLHS/fromSuperclass.kt	rejects invalid	fromSuperclass.kt:15	WRONG_NUMBER_OF_TYPE_ARGUMENTS	no type arguments expected for class A.Inner
-tests/innerClasses/inCallableReferenceLHS/fromSuperclass.kt	rejects invalid	fromSuperclass.kt:16	WRONG_NUMBER_OF_TYPE_ARGUMENTS	no type arguments expected for class A.Inner
-tests/innerClasses/inCallableReferenceLHS/fromSuperclass.kt	rejects invalid	fromSuperclass.kt:17	WRONG_NUMBER_OF_TYPE_ARGUMENTS	no type arguments expected for class A.Inner
-tests/innerClasses/inCallableReferenceLHS/simple.kt	rejects invalid	simple.kt:11	WRONG_NUMBER_OF_TYPE_ARGUMENTS	no type arguments expected for class Outer.Inner
-tests/innerClasses/inCallableReferenceLHS/simple.kt	rejects invalid	simple.kt:12	WRONG_NUMBER_OF_TYPE_ARGUMENTS	no type arguments expected for class Outer.Inner
-tests/innerClasses/inCallableReferenceLHS/simple.kt	rejects invalid	simple.kt:17	WRONG_NUMBER_OF_TYPE_ARGUMENTS	no type arguments expected for class Outer.Inner
-tests/innerClasses/inCallableReferenceLHS/simple.kt	rejects invalid	simple.kt:18	WRONG_NUMBER_OF_TYPE_ARGUMENTS	no type arguments expected for class Outer.Inner
-tests/innerClasses/inCallableReferenceLHS/simple.kt	rejects invalid	simple.kt:19	WRONG_NUMBER_OF_TYPE_ARGUMENTS	no type arguments expected for class Outer.Inner
-tests/innerClasses/inCallableReferenceLHS/simple.kt	rejects invalid	simple.kt:20	WRONG_NUMBER_OF_TYPE_ARGUMENTS	no type arguments expected for class Outer.Inner
-tests/innerClasses/inCallableReferenceLHS/simple.kt	rejects invalid	simple.kt:21	WRONG_NUMBER_OF_TYPE_ARGUMENTS	no type arguments expected for class Outer.Inner
-tests/innerClasses/inCallableReferenceLHS/simple.kt	rejects invalid	simple.kt:22	WRONG_NUMBER_OF_TYPE_ARGUMENTS	no type arguments expected for class Outer.Inner
 tests/innerClasses/inCallableReferenceLHS/withInvokeCall.kt	rejects invalid	withInvokeCall.kt:10	SYNTAX	expected expression, found ')'
 tests/integerLiterals/IltAsExtensionReceiver.kt	rejects invalid	IltAsExtensionReceiver.kt:18	UNRESOLVED_REFERENCE_WRONG_RECEIVER	unresolved reference: foo, which needs a receiver of type Long
 tests/integerLiterals/IltAsExtensionReceiver.kt	rejects invalid	IltAsExtensionReceiver.kt:18	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is String but Int was expected
@@ -2052,11 +2038,6 @@ tests/syntheticExtensions/javaProperties/OverrideGetterOnly.kt	rejects invalid	K
 tests/syntheticSet.kt	rejects invalid	test.kt:12	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Any! but Nothing? was expected
 tests/typeParameters/anonymousFunction.kt	rejects invalid	anonymousFunction.kt:8	UNRESOLVED_REFERENCE	unresolved or unsupported type: T
 tests/typeParameters/memberTypeParameterVsNestedClass2.kt	rejects invalid	memberTypeParameterVsNestedClass2.kt:15	TYPE_PARAMETER_AS_REIFIED	cannot use 'T' as reified type parameter
-tests/typeParameters/memberTypeParameterVsNestedClass2.kt	rejects invalid	memberTypeParameterVsNestedClass2.kt:25	TYPE_PARAMETER_AS_REIFIED	cannot use 'T' as reified type parameter
-tests/typeParameters/memberTypeParameterVsNestedClassReference.kt	rejects invalid	memberTypeParameterVsNestedClassReference.kt:35	CALLABLE_REFERENCE_LHS_NOT_A_CLASS	left-hand side of callable reference cannot be a type parameter
-tests/typeParameters/memberTypeParameterVsNestedClassReference.kt	rejects invalid	memberTypeParameterVsNestedClassReference.kt:40	CALLABLE_REFERENCE_LHS_NOT_A_CLASS	left-hand side of callable reference cannot be a type parameter
-tests/typeParameters/memberTypeParameterVsNestedClassReference.kt	rejects invalid	memberTypeParameterVsNestedClassReference.kt:46	CALLABLE_REFERENCE_LHS_NOT_A_CLASS	left-hand side of callable reference cannot be a type parameter
-tests/typeParameters/memberTypeParameterVsNestedClassReference.kt	rejects invalid	memberTypeParameterVsNestedClassReference.kt:51	CALLABLE_REFERENCE_LHS_NOT_A_CLASS	left-hand side of callable reference cannot be a type parameter
 tests/typealias/constructorCallThroughPrivateAlias.kt	rejects invalid	main.kt:11	INVISIBLE_REFERENCE	cannot access 'A3': it is private in file
 tests/typealias/constructorCallThroughPrivateAlias.kt	rejects invalid	main.kt:11	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<B> but CheckTypeInv<String> was expected
 tests/typealias/innerTypeAliasConstructor.kt	rejects invalid	innerTypeAliasConstructor.kt:13	UNRESOLVED_REFERENCE	unresolved reference: P
@@ -2130,4 +2111,3 @@ testsWithStdLib/regression/ea65206.kt	rejects invalid	ea65206.kt:7	UNRESOLVED_RE
 testsWithStdLib/resolve/hidesMembers2.kt	rejects invalid	hidesMembers2.kt:20	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<B> but CheckTypeInv<A> was expected
 testsWithStdLib/resolve/hidesMembers2.kt	rejects invalid	hidesMembers2.kt:23	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<B> but CheckTypeInv<A> was expected
 testsWithStdLib/smartcasts/lambdaInCallArgs.kt	rejects invalid	lambdaInCallArgs.kt:36	SMARTCAST_IMPOSSIBLE	smart cast to 'String' is impossible, because 'x' is a local variable that is mutated in a capturing closure
-testsWithStdLib/versionOverloads/overrideMember.kt	rejects invalid	overrideMember.kt:8	INVALID_VERSIONING_ON_NONFINAL_FUNCTION	functions with '@IntroducedAt' parameters must be final

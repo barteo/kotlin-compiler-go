@@ -189,6 +189,23 @@ func (c *Checker) funMembers(out []jvmMember, d *syntax.FunDecl, cls *types.Clas
 	}
 	static := cls == nil || f.Static
 	out = append(out, jvmMember{sig: types.InstanceJVM(f) + desc, pos: d.P, fun: f, static: static, private: d.Visibility == syntax.Private})
+	versions := map[string]bool{}
+	if !f.Abstract && (cls == nil || !cls.Interface && !cls.Value) {
+		// The overloads of the older versions of @IntroducedAt.
+		for _, l := range versionLevels(d.Params, nil) {
+			g := *f
+			g.Params = nil
+			for i, p := range f.Params {
+				if i >= len(l.Omitted) || !l.Omitted[i] {
+					g.Params = append(g.Params, p)
+				}
+			}
+			if desc := jvmDesc(&g); desc != "" {
+				out = append(out, jvmMember{sig: types.InstanceJVM(f) + desc, pos: d.P, static: static, synth: true})
+				versions[desc] = true
+			}
+		}
+	}
 	var defaults []int
 	for i, p := range d.Params {
 		if p.Default != nil {
@@ -212,7 +229,9 @@ func (c *Checker) funMembers(out []jvmMember, d *syntax.FunDecl, cls *types.Clas
 				g.Params = append(g.Params, p)
 			}
 		}
-		if desc := jvmDesc(&g); desc != "" {
+		// Not one that a version's overload is, which kotlinc writes
+		// instead (CONFLICT_VERSION_AND_JVM_OVERLOADS_ANNOTATION).
+		if desc := jvmDesc(&g); desc != "" && !versions[desc] {
 			out = append(out, jvmMember{sig: types.InstanceJVM(f) + desc, pos: d.P, static: static, synth: true})
 		}
 	}
@@ -707,6 +726,50 @@ func (c *Checker) ctorClashes(d *syntax.ClassDecl) {
 	}
 	for _, sc := range d.Secondaries() {
 		add(sc.Sym, sc.P)
+	}
+	// The overloads of the older versions of @IntroducedAt, which clash
+	// with a constructor of their parameters' types, as the code
+	// generator writes them (not yet an inner, enum or local class's).
+	if cls := d.Sym; cls == nil || cls.Value || cls.Inner || cls.Entries != nil || cls.Local || cls.Anonymous {
+		return
+	}
+	wrappers := func(f *types.FunSym, ps []*syntax.Param, cps []*syntax.CtorParam, pos syntax.Pos) {
+		if f == nil || len(ps) != len(f.Params) {
+			return
+		}
+		for _, l := range versionLevels(ps, cps) {
+			var kept []*types.VarSym
+			for i, p := range f.Params {
+				if !l.Omitted[i] {
+					kept = append(kept, p)
+				}
+			}
+			desc, ok := types.ParamsDesc(kept)
+			if !ok {
+				continue
+			}
+			g := seen[desc]
+			if g == nil {
+				seen[desc] = &ctor{f: f, pos: pos}
+				continue
+			}
+			msg := "platform declaration clash: the following constructors have the same JVM signature (<init>%sV)"
+			if !g.reported {
+				g.reported = true
+				c.errorf(g.pos, "CONFLICTING_JVM_DECLARATIONS", msg, desc)
+			}
+			c.errorf(pos, "CONFLICTING_JVM_DECLARATIONS", msg, desc)
+		}
+	}
+	if d.HasPrimary {
+		ps := make([]*syntax.Param, len(d.CtorParams))
+		for i, cp := range d.CtorParams {
+			ps[i] = &cp.Param
+		}
+		wrappers(d.Ctor, ps, d.CtorParams, d.P)
+	}
+	for _, sc := range d.Secondaries() {
+		wrappers(sc.Sym, sc.Params, nil, sc.P)
 	}
 }
 

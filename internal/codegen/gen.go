@@ -431,7 +431,7 @@ func (g *gen) privateAccessors() {
 				code.Local(cf.ALOAD, code.AllocLocal(self))
 			}
 			g.fieldInsn(code, c.Name, get, p)
-			code.Op(returnOp(ft))
+			code.Op(returnOpOf(d))
 			if err := code.Err(); err != nil {
 				panic(err)
 			}
@@ -907,7 +907,7 @@ func (g *gen) facade() *cf.Class {
 			g.code.Line(p.P.Line)
 			g.code.FieldInsn(cf.GETSTATIC, c.Name, p.Name, d)
 			g.lateinit(sym)
-			g.code.Op(returnOp(ft))
+			g.code.Op(returnOpOf(d)) // a Nothing field's, a Void, too
 			g.check()
 		}
 		if p.Setter != nil {
@@ -952,6 +952,7 @@ func (g *gen) facade() *cf.Class {
 			g.defaults(fd, nil)
 			g.overloads(fd, nil, cf.AccPublic|cf.AccStatic|cf.AccFinal)
 		}
+		g.versionOverloads(fd, nil, cf.AccPublic|cf.AccStatic|cf.AccFinal)
 		if fd.Entry != "" {
 			g.suspendMain(fd)
 		} else if fd.Name == "main" && fd.Recv == nil && len(fd.Params) == 0 && fd.Sym.Ret.K == types.Unit && !fd.Sym.Suspend {
@@ -1438,6 +1439,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 			if hasDefaults(params) {
 				g.defaultConstructor(cd.Ctor, params)
 				g.ctorOverloads(&cd.CtorMods, cd.Ctor, params)
+				g.ctorVersionOverloads(&cd.CtorMods, cd.Ctor, params, func(i int) []syntax.Annotation { return cd.CtorParams[i].Modifiers.Annotations })
 				g.emptyConstructor(cd, params)
 			}
 		}
@@ -1450,6 +1452,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 			if hasDefaults(sc.Params) {
 				g.defaultConstructor(sc.Sym, sc.Params)
 				g.ctorOverloads(&sc.Modifiers, sc.Sym, sc.Params)
+				g.ctorVersionOverloads(&sc.Modifiers, sc.Sym, sc.Params, nil)
 			}
 		}
 	}
@@ -1696,6 +1699,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 			g.defaults(fd, owner)
 			g.overloads(fd, owner, access)
 		}
+		g.versionOverloads(fd, owner, access)
 		if f.ComposeDefaults {
 			g.composeDefaults(fd)
 			if !f.Abstract {
@@ -3705,7 +3709,7 @@ func (g *gen) cpAccessors() {
 		if g.shared.cp[p]&1 != 0 {
 			code := c.NewMethod(acc, cpGetter(p), "()"+d)
 			code.FieldInsn(cf.GETSTATIC, owner, p.Name, d)
-			code.Op(returnOp(ft))
+			code.Op(returnOpOf(d)) // a Nothing field's, a Void, too
 			if err := code.Err(); err != nil {
 				panic(err)
 			}

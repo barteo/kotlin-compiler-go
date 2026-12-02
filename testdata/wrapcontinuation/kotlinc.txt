@@ -1,0 +1,30 @@
+tails/C.member wrap c=tails.C m=member f=tails.kt l=86 [this b]
+tails/I.default$suspendImpl wrap c=tails.I m=default$suspendImpl f=tails.kt l=89 [$this a]
+tails/TailsKt$f$1.go wrap c=tails.TailsKt$f$1 m=go f=tails.kt l=95 [this a]
+tails/TailsKt$lambdas$2.invokeSuspend hoisted=true
+tails/TailsKt$lambdas$3.invokeSuspend hoisted=false
+tails/TailsKt$lambdas$4.invokeSuspend hoisted=false
+tails/TailsKt$lambdas$5.invokeSuspend hoisted=true
+tails/TailsKt$main$1.invokeSuspend hoisted=true
+tails/TailsKt$reference$g$1.invoke wrap c=tails.TailsKt$reference$g$1 m=invoke f=tails.kt l=77 [this p0]
+tails/TailsKt.branches wrap c=tails.TailsKt m=branches f=tails.kt l=31 [a]
+tails/TailsKt.branches wrap c=tails.TailsKt m=branches f=tails.kt l=31 [a]
+tails/TailsKt.callsInline wrap c=tails.TailsKt m=callsInline f=tails.kt l=153 [a]
+tails/TailsKt.defaults wrap c=tails.TailsKt m=defaults f=tails.kt l=27 [a]
+tails/TailsKt.extension wrap c=tails.TailsKt m=extension f=tails.kt l=52 [x $this$extension a]
+tails/TailsKt.inlined wrap c=tails.TailsKt m=inlined f=tails.kt l=74 [x]
+tails/TailsKt.intrinsic wrap c=tails.TailsKt m=intrinsic f=tails.kt l=69 [a]
+tails/TailsKt.invokes wrap c=tails.TailsKt m=invokes f=tails.kt l=56 [x f a]
+tails/TailsKt.lambdaLocal wrap c=tails.TailsKt m=lambdaLocal f=tails.kt l=60 [l]
+tails/TailsKt.locals wrap c=tails.TailsKt m=locals f=tails.kt l=19 [local a s]
+tails/TailsKt.namedDefault wrap c=tails.TailsKt m=namedDefault f=tails.kt l=28 []
+tails/TailsKt.primitives wrap c=tails.TailsKt m=primitives f=tails.kt l=22 [a d f b sh c z]
+tails/TailsKt.reference wrap c=tails.TailsKt m=reference f=tails.kt l=78 [g a]
+tails/TailsKt.run wrap c=tails.TailsKt m=run f=tails.kt l=108 [block]
+tails/TailsKt.scopes wrap c=tails.TailsKt m=scopes f=tails.kt l=37 [z x y a b]
+tails/TailsKt.scopes wrap c=tails.TailsKt m=scopes f=tails.kt l=39 [x y a b]
+tails/TailsKt.stdlibInline wrap c=tails.TailsKt m=stdlibInline f=tails.kt l=73 [a]
+tails/TailsKt.unit wrap c=tails.TailsKt m=unit f=tails.kt l=25 [a]
+tails/TailsKt.valueClass-A1fU4ts wrap c=tails.TailsKt m=valueClass-A1fU4ts f=tails.kt l=83 [v c]
+tails/TailsKt.whenBranches wrap c=tails.TailsKt m=whenBranches f=tails.kt l=65 [k a]
+tails/TailsKt.whenBranches wrap c=tails.TailsKt m=whenBranches f=tails.kt l=67 [a]

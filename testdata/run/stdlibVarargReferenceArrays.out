@@ -1,0 +1,17 @@
+expected type, listOf: 2
+expected type, member: 2
+let listOf: 2
+let arrayOf: 2
+let firstG: a
+G<Any?>: 2
+G<String>: 2
+member: 2
+object member: 2
+constructor: 2
+overloaded: 2
+flatMap: 2
+map: 2
+string: 1
+IntArray: 1
+unsigned: 3
+unsigned, expected type: 9

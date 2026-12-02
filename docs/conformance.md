@@ -370,57 +370,38 @@ Kotlin 2.5.0-RC2's tests on `kc`, which the baselines in
 | Box tests | Tests | Share of run |
 |:---|---:|---:|
 | run (of 7,740) | 6,740 | |
-| pass | 6,726 | 99.8% |
-| check error | 4 | 0.1% |
-| wrong result | 4 | 0.1% |
-| parse/unsupported | 1 | |
-| exception | 3 | |
-| VerifyError | 1 | |
-| crash (timeout) | 1 | |
-| codegen error, linkage error | 0 | |
+| pass | 6,740 | 100% |
+| any other result | 0 | |
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
 | run (of 11,558) | 9,268 | |
-| rejects invalid | 4,814 | 51.9% |
-| accepts valid | 4,378 | 47.2% |
-| rejects valid | 52 | 0.6% |
-| accepts invalid | 22 | 0.2% |
-| parse/unsupported | 2 | |
+| rejects invalid | 4,815 | 52.0% |
+| accepts valid | 4,380 | 47.3% |
+| rejects valid | 51 | 0.6% |
+| parse/unsupported | 1 | |
+| accepts invalid | 21 | 0.2% |
 | crash | 0 | |
 
 `kc` agrees with `kotlinc` on 99.2% of the diagnostics tests it runs,
-and reports 24,040 of the 24,310 expected errors (98.9%) on their lines,
-22,227 of them (91.4%) under the names `kotlinc` gives them (the rest is
+and reports 24,042 of the 24,310 expected errors (98.9%) on their lines,
+22,241 of them (91.5%) under the names `kotlinc` gives them (the rest is
 the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
 and 4,199 of the 4,386 expected warnings (95.7%), with 39 warnings on
-lines that expect none. It reports 2,133 errors on lines that expect
+lines that expect none. It reports 2,113 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
-227 of them in tests `kotlinc` compiles.
+225 of them in tests `kotlinc` compiles.
 
-Nearly all of the failures are Kotlin 2.5 features that `kc` doesn't
-implement yet (see [kotlin-2.5-gaps.md](kotlin-2.5-gaps.md)):
+Every box test passes. Nearly all of the diagnostics failures are
+Kotlin 2.5 features that `kc` doesn't implement yet (see
+[kotlin-2.5-gaps.md](kotlin-2.5-gaps.md)):
 
-- **Wrong results** (silent miscompilation): 4 box tests, which adapt a
-  callable reference to a generic vararg parameter
-  (`callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariable*`).
-- **Exceptions, VerifyError and timeout**: a `when` without a matching
-  branch throws a `NullPointerException` instead of
-  `NoWhenBranchMatchedException` (3 `when/NoWhenBranchMatchedExceptionAfter*`
-  tests); a throwing companion object initializer
-  (`objects/throwingInitializersCompanionObjects.kt`) fails to verify; and
-  `typeOf` of a non-reified type parameter with a recursive bound in an
-  inline function times out.
 - **Rejects valid**: collection literals (27 tests) and context-sensitive
   resolution by the expected type (15), both on by default in 2.5.
-- **Parse/unsupported**: `typeOf` of a non-reified type parameter with a
-  recursive bound (1 box test, 1 diagnostics test) and a collection
-  literal argument (1 diagnostics test).
-- **Check errors** in box tests: version overloads (2), a callable
-  reference whose left side is a type parameter, and a vararg of
-  unsigned types.
-- **Accepts invalid**: 22 tests, the most in `tests/jvm` (6).
+- **Parse/unsupported**: unnamed local variables in a collection literals
+  test (1 diagnostics test).
+- **Accepts invalid**: 21 tests, the most in `tests/jvm` (5).
 
 The committed `.tsv` files serve as a ratchet: a change must make
 `-baseline` report no regressions, and the tests it fixes measure it.
