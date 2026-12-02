@@ -514,8 +514,14 @@ func contextAccessor(x syntax.Expr, set bool) (*types.FunSym, *syntax.Member) {
 
 // accessor returns property p's getter, or its setter if set: an abstract
 // property's, which it doesn't declare, made for the call.
-func accessor(p *types.VarSym, set bool) *types.FunSym {
+func accessor(p *types.VarSym, set bool) (r *types.FunSym) {
 	ensureVar(p)
+	if c := p.Contracts[0]; c != nil && !set && p.Getter == nil {
+		defer func() { r.Implies, r.CondReturns, r.HoldsIn = c.Implies, c.CondReturns, c.HoldsIn }()
+	}
+	if c := p.Contracts[1]; c != nil && set && p.Setter == nil {
+		defer func() { r.Implies, r.CondReturns, r.HoldsIn = c.Implies, c.CondReturns, c.HoldsIn }()
+	}
 	switch {
 	case set && p.Setter != nil:
 		return p.Setter

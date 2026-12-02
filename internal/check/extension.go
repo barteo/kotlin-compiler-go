@@ -243,6 +243,7 @@ func (c *Checker) resolveExtProp(d *syntax.PropDecl) {
 		sym.Infer = c.lazily(&sym.Resolved, func() { c.inferProp(d) })
 		gs.Infer = func() { ensureVar(sym) }
 	}
+	c.accessorEffects(d)
 	if g.Inline {
 		c.inlineFun(g, nil)
 		if st := d.Setter; st != nil && st.Sym != nil {

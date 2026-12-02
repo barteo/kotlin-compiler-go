@@ -1442,6 +1442,11 @@ func (w *optWalker) fun(d *syntax.FunDecl, owner *types.ClassSym) {
 				w.require(q, []*optMarker{m})
 			}
 		}
+		if m := w.o.marker(w.o.extNamed("kotlin.contracts.ExperimentalExtendedContracts")); m != nil {
+			for _, q := range w.c.extContractCalls[d.Body] {
+				w.require(q, []*optMarker{m})
+			}
+		}
 	}
 	if d.Body != nil {
 		w.node(d.Body)

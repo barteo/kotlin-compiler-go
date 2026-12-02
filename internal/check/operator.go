@@ -664,7 +664,10 @@ func (c *Checker) incDecOp(u *syntax.Unary, t types.Type, keep func(func(syntax.
 				e.Msg = "functions inc(), dec() shouldn't return Unit to be used by operators ++, --"
 			}
 		}
-	} else if call != nil {
+	} else if call != nil && len(c.errs) == n {
+		c.condReturnsAssigned(u.X, call)
+	}
+	if call != nil && !(call.Type().K == types.Unit && !call.Type().N) {
 		// Nor one that returns another type: its result's mismatch.
 		for _, e := range c.errs[n:] {
 			if e.Name == "ASSIGNMENT_TYPE_MISMATCH" {

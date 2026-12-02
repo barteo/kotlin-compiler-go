@@ -24,9 +24,11 @@ features from kotlinc's `LanguageVersionSettings.kt`:
 
 - The contracts of Kotlin 2.3 (AllowContractsOnPropertyAccessors,
   HoldsInContracts, ConditionImpliesReturnsContracts,
-  AllowCheckForErasedTypesInContracts, AllowContractsOnSomeOperators):
-  27 diagnostics tests rejected, and `CONTRACT_NOT_ALLOWED` and
-  `ERROR_IN_CONTRACT_DESCRIPTION` missed.
+  AllowCheckForErasedTypesInContracts, AllowContractsOnSomeOperators) are
+  read, written to metadata and checked; what's left are a few extra
+  errors in tests rejected anyway: smart casts of `a !is Nothing?` and of
+  augmented assignments to operators' receivers, and `a!! holdsIn` and
+  `(c and c2) holdsIn` conditions, which kc judges the other way round.
 - Default checks kc doesn't report, each in a few tests:
   `NON_MODIFIER_FORM_FOR_BUILT_IN_SUSPEND` and
   `MODIFIER_FORM_FOR_NON_BUILT_IN_SUSPEND` (ParseLambdaWithSuspendModifier,

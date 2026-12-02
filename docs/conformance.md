@@ -392,22 +392,22 @@ Kotlin 2.5.0-RC2's tests on `kc`, which the baselines in
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
 | run (of 11,558) | 9,255 | |
-| rejects invalid | 4,771 | 51.6% |
-| accepts valid | 4,395 | 47.5% |
-| rejects valid | 44 | 0.5% |
+| rejects invalid | 4,772 | 51.6% |
+| accepts valid | 4,422 | 47.8% |
+| rejects valid | 17 | 0.2% |
 | parse/unsupported | 1 | |
-| accepts invalid | 44 | 0.5% |
+| accepts invalid | 43 | 0.5% |
 | crash | 0 | |
 
-`kc` agrees with `kotlinc` on 99.0% of the diagnostics tests it runs,
-and reports 23,570 of the 23,886 expected errors (98.7%) on their lines,
-22,345 of them (93.5%) under the names `kotlinc` gives them (the rest is
+`kc` agrees with `kotlinc` on 99.3% of the diagnostics tests it runs,
+and reports 23,605 of the 23,886 expected errors (98.8%) on their lines,
+22,388 of them (93.7%) under the names `kotlinc` gives them (the rest is
 the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 4,249 of the 4,462 expected warnings (95.2%), with 25 warnings on
-lines that expect none. It reports 535 errors on lines that expect
+and 4,251 of the 4,462 expected warnings (95.3%), with 25 warnings on
+lines that expect none. It reports 387 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
-85 of them in tests `kotlinc` compiles.
+32 of them in tests `kotlinc` compiles.
 
 Every box test passes. The tests of the features still experimental in
 Kotlin 2.5 aren't run: those that turn one on with `LANGUAGE`, and
@@ -423,12 +423,9 @@ off experimental ones. `kotlinc` puts all 312 in the category their
 markup says. Most of the failures are among them (see
 [kotlin-2.5-gaps.md](kotlin-2.5-gaps.md)):
 
-- **Rejects valid**: the contracts of Kotlin 2.3 (`holdsIn`,
-  `returns() implies`, `is` checks of erased types, contracts on
-  property accessors: 27 tests in `testsWithStdLib/contracts/` and
-  `tests/contracts/`), exhaustiveness and type parameters
+- **Rejects valid**: exhaustiveness and type parameters
   (`tests/when/`, 3), and repeated `_` locals (2).
-- **Accepts invalid**: 44 tests, by the errors they expect led by
+- **Accepts invalid**: 43 tests, by the errors they expect led by
   `ARGUMENT_TYPE_MISMATCH`, `UNRESOLVED_REFERENCE` and
   `UNSUPPORTED_FEATURE` (6 each).
 - **Parse/unsupported**: a companion block in a test that turns
