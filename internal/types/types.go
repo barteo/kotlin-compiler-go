@@ -361,6 +361,10 @@ type VarSym struct {
 	Final    bool    // can't be overridden: not open, abstract or override
 	Getter   *FunSym // a custom getter
 	Setter   *FunSym // a custom setter, or a delegated property's
+	// Contracts are, for a library's top-level property, which has no
+	// Getter or Setter, functions that hold only its getter's and its
+	// setter's contracts (AllowContractsOnPropertyAccessors), or nil.
+	Contracts [2]*FunSym
 	// Contexts are the context parameters of a property, which its
 	// accessors take first, as their Contexts.
 	Contexts []*VarSym
@@ -570,6 +574,15 @@ type Effect struct {
 	Holds          bool // the parameter, a Boolean, is true: its argument's smart casts
 	Negated        bool // with Holds, it is false: the smart casts of its argument being false
 	Null           bool // the parameter is null, rather than not null
+	Not            bool // with Is: the parameter is not of type Is
+}
+
+// HoldsIn is a contract's cond holdsIn block effect: the conditions, all
+// of which hold while the lambda the function takes as its parameter
+// Lambda runs, are of the parameters as an Effect's, without Returns.
+type HoldsIn struct {
+	Lambda int
+	Conds  []Effect
 }
 
 type FunSym struct {
@@ -782,6 +795,14 @@ type FunSym struct {
 	// parameter is if it returns: returns(false) implies (this != null)
 	// of String?.isNullOrEmpty().
 	Implies []Effect
+	// CondReturns are the effects of its contract that say what it
+	// returns if a condition of its parameters holds: (x != null) implies
+	// returnsNotNull() (ConditionImpliesReturnsContracts). Returns is what
+	// it returns, the rest the condition.
+	CondReturns []Effect
+	// HoldsIn are those that say a condition holds in a lambda it takes:
+	// condition holdsIn block (HoldsInContracts).
+	HoldsIn []HoldsIn
 
 	// LowPriority is set on a function annotated
 	// @LowPriorityInOverloadResolution: a call chooses another that fits

@@ -280,6 +280,13 @@ func (c *Checker) narrowAfter(s syntax.Stmt) {
 				}
 			}
 		})
+		if call, ok := unchecked(s.Value).(*syntax.Call); ok && s.Op == syntax.ASSIGN {
+			c.condReturnsAssigned(s.Target, call)
+		}
+		if call := setterCall(s); call != nil {
+			// The setter's contract: returns() implies (value != null).
+			c.scope.narrows = append(c.scope.narrows, c.contractNarrows(call, -1)...)
+		}
 	}
 	es, ok := s.(*syntax.ExprStmt)
 	if !ok {
@@ -396,6 +403,13 @@ func alwaysEvaluated(e syntax.Expr, cast func(*syntax.As), call func(*syntax.Cal
 		call(e)
 	case *syntax.Member:
 		alwaysEvaluated(e.X, cast, call)
+		if g := readCall(e); g != nil {
+			call(g) // a getter's contract
+		}
+	case *syntax.Ident:
+		if g := readCall(e); g != nil {
+			call(g)
+		}
 	case *syntax.Index:
 		alwaysEvaluated(e.X, cast, call)
 		if !hasSafeCall(e.X) {
@@ -407,9 +421,15 @@ func alwaysEvaluated(e syntax.Expr, cast func(*syntax.As), call func(*syntax.Cal
 		alwaysEvaluated(e.X, cast, call)
 		if e.Op != syntax.AND && e.Op != syntax.OR && e.Op != syntax.ELVIS {
 			alwaysEvaluated(e.Y, cast, call)
+			if e.Call != nil {
+				call(e.Call) // x in r, a..b of operator functions
+			}
 		}
 	case *syntax.Unary:
 		alwaysEvaluated(e.X, cast, call)
+		if e.Call != nil {
+			call(e.Call) // -x of an operator function
+		}
 	case *syntax.NotNull:
 		alwaysEvaluated(e.X, cast, call)
 	case *syntax.If:
@@ -495,6 +515,7 @@ func (c *Checker) stmt(s syntax.Stmt, valueUsed bool, want types.Type) types.Typ
 		// A builder's variable is fixed on demand (see fixedStub).
 		if t := c.fixedStub(c.rangeExpr(s.Range)); t.K != types.Range {
 			elem = c.forIterator(s, t)
+			c.scope.narrows = append(c.scope.narrows, c.iteratorNarrows(s)...)
 		} else {
 			elem = t.RangeElem()
 		}
@@ -716,6 +737,12 @@ func (c *Checker) varStmt(s *syntax.VarStmt) {
 			// declared type, and smart cast as y is.
 			t, narrowed = d, t
 		}
+		if d, ok := c.getterRefined[s.Init]; ok {
+			// As in K2 (KT-79526): val a = x.foo, of a getter whose cond
+			// implies returnsNotNull() holds for a variable x, is of the
+			// getter's type.
+			t = d
+		}
 	}
 	s.Sym = &types.VarSym{Name: s.Name, Type: t, Kind: types.Local, Mutable: s.Mutable, Decl: s, Deferred: s.Init == nil && !s.Lateinit}
 	if uninferred {
@@ -792,6 +819,19 @@ func (c *Checker) bindValue(v *types.VarSym, x syntax.Expr, typed bool) {
 	for _, k := range append(c.safeReceivers(x), c.safeCastNonNull(x)...) {
 		if c.aliasable(k) {
 			ns = append(ns, k)
+		}
+	}
+	// And of a call whose contract's returnsNotNull() implies them: after
+	// val r = s.f(), r != null means what it does.
+	call, _ := x.(*syntax.Call)
+	if call == nil {
+		call = readCall(x)
+	}
+	if call != nil {
+		for _, k := range c.contractNarrows(call, 2) {
+			if c.aliasable(k) {
+				ns = append(ns, k)
+			}
 		}
 	}
 	if m, ok := x.(*syntax.Member); ok && m.Safe {

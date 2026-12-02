@@ -82,8 +82,22 @@ func (c *Checker) expr(x syntax.Expr, want types.Type) types.Type {
 		c.propShadowed(x)
 		c.dslProp(x)
 		t = c.contextRead(x, t, want)
+		if g := readCall(x); g != nil {
+			t = c.condReturnsType(g, t)
+		}
 	case *syntax.Member:
 		t = c.contextRead(x, t, want)
+		if g := readCall(x); g != nil {
+			was := t
+			if t = c.condReturnsType(g, t); t != was && isNameRef(x.X) {
+				if c.getterRefined == nil {
+					c.getterRefined = map[syntax.Expr]types.Type{}
+				}
+				c.getterRefined[x] = was
+			}
+		}
+	case *syntax.Call:
+		t = c.condReturnsType(x, t)
 	}
 	x.SetType(t)
 	c.composeRead(x)
@@ -2177,6 +2191,17 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 			return append(append(t1[:len(t1):len(t1)], t2...), c.ranNarrows(x.Y)...), c.eitherNarrows(f1, t1, f2)
 		case syntax.ELVIS:
 			return c.elvisNarrowing(x)
+		case syntax.IN, syntax.NOT_IN:
+			// x in r of an operator contains whose contract says what
+			// its result does.
+			if x.Call == nil || x.Call.Sym == nil || len(x.Call.Sym.Implies) == 0 {
+				break
+			}
+			t, f := c.narrowing(x.Call)
+			if x.Op == syntax.NOT_IN {
+				return f, t
+			}
+			return t, f
 		case syntax.OR:
 			if isTrue(x.X) {
 				return nil, nil // as false && b
@@ -2198,6 +2223,11 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 			return c.eitherNarrows(t1, f1, t2), append(append(f1[:len(f1):len(f1)], f2...), c.ranNarrows(x.Y)...)
 		}
 	case *syntax.Unary:
+		if x.Call != nil {
+			// -x, +x or !x of an operator function: what its contract
+			// says (AllowContractsOnSomeOperators).
+			return c.narrowing(x.Call)
+		}
 		if x.Op == syntax.NOT {
 			t, f := c.narrowing(x.X)
 			return f, t
@@ -2209,9 +2239,9 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 			return f, t
 		}
 		// A contract's returns(true) implies (p != null), and false.
-		// A Boolean returned is not null either: returnsNotNull()'s.
-		nn := c.contractNarrows(x, 2)
-		return append(c.contractNarrows(x, 1), nn...), append(c.contractNarrows(x, 0), nn...)
+		// A Boolean returned is not null either: returnsNotNull()'s, and
+		// returns()'s holds where it returned anything.
+		return c.condContractNarrows(x)
 	case *syntax.NotNull:
 		if call, ok := x.X.(*syntax.Call); ok {
 			// if (f(v)!!): what f's Boolean? result says, as f(v)'s.
@@ -2229,6 +2259,9 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 					return c.stableConds(n[0]), c.stableConds(n[1])
 				}
 			}
+		}
+		if call := readCall(x); call != nil {
+			return c.condContractNarrows(call)
 		}
 	case *syntax.Is:
 		if x.Target.K == types.Invalid {
@@ -2296,6 +2329,12 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 			return not, n
 		}
 		return n, not
+	case *syntax.Member:
+		// A getter's contract: returns(true) implies (this@p != null)
+		// (AllowContractsOnPropertyAccessors).
+		if call := readCall(x); call != nil {
+			return c.condContractNarrows(call)
+		}
 	}
 	return nil, nil
 }
@@ -2450,12 +2489,18 @@ func (c *Checker) contractNarrows(x *syntax.Call, returns int) []narrow {
 	if f == nil || len(f.Implies) == 0 {
 		return nil
 	}
+	return c.effectNarrows(x, f, f.Implies, returns)
+}
+
+// effectNarrows returns the smart casts that effects es of f's contract,
+// those of them with returns, give at call x of f.
+func (c *Checker) effectNarrows(x *syntax.Call, f *types.FunSym, es []types.Effect, returns int) []narrow {
 	var out []narrow
 	// Each effect builds on those before it: myRequireAnd(x is B, x is
 	// C) makes x a B & C.
 	c.push()
 	defer c.pop()
-	for _, e := range f.Implies {
+	for _, e := range es {
 		if e.Returns != returns {
 			continue
 		}
@@ -2463,10 +2508,15 @@ func (c *Checker) contractNarrows(x *syntax.Call, returns int) []narrow {
 		var arg syntax.Expr
 		if e.Param < 0 {
 			m, ok := x.Fun.(*syntax.Member)
-			if !ok || m.Safe {
+			switch {
+			case ok && !m.Safe:
+				arg = m.X
+			default:
 				continue
 			}
-			arg = m.X
+			if ch, ok := arg.(*syntax.Checked); ok {
+				arg = ch.X // (x is String) { … }, of operator Boolean.invoke
+			}
 		} else if i := e.Param - len(f.Params); i >= 0 {
 			if i < len(x.Ctx) {
 				arg = x.Ctx[i]
@@ -2512,14 +2562,7 @@ func (c *Checker) contractNarrows(x *syntax.Call, returns int) []narrow {
 			continue
 		}
 		is := *e.Is
-		if is.HasParams() && len(x.Reified) == len(f.TypeParams) {
-			// The call's type arguments: value is R for its R.
-			sub := types.Subst{}
-			for i, tp := range f.TypeParams {
-				sub[tp] = types.Arg{T: x.Reified[i]}
-			}
-			is = sub.Apply(is)
-		}
+		is = callTypeArgs(x, f, is)
 		is = c.contractArgs(f, e.Param, k.t, is)
 		own := func(t types.Type) bool {
 			return t.Has(func(u types.Type) bool { return u.K == types.TypeParam && slices.Contains(f.TypeParams, u.Param()) })
@@ -2529,7 +2572,23 @@ func (c *Checker) contractNarrows(x *syntax.Call, returns int) []narrow {
 			// are the argument's, as for x is Error.
 			if t, known, _ := c.bareArgs(is.C, &syntax.TypeRef{Nullable: is.N}, k.t); known {
 				is = t
+			} else if len(x.TypeArgs) == 0 && x.Reified == nil && x.ContractTypes == nil {
+				// A getter's, whose type arguments the read doesn't
+				// record: this is List<T> tells it is a List<*>.
+				stars := types.Subst{}
+				for _, p := range f.TypeParams {
+					stars[p] = types.Arg{V: types.Star}
+				}
+				is = stars.Apply(is)
 			}
+		}
+		if e.Not {
+			// implies (x !is T): as after the check itself.
+			if !own(is) {
+				n, _ := c.narrowing(&syntax.Is{X: arg, Target: is, Not: true})
+				out = append(out, n...)
+			}
+			continue
 		}
 		if !own(is) && !c.subtype(k.t, is) {
 			k.t = c.isNarrowed(k.t, is)

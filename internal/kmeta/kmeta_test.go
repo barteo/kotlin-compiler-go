@@ -650,3 +650,84 @@ func mutf8(ss []string) [][]byte {
 	}
 	return out
 }
+
+// TestConditionalContracts checks that the contract effects of Kotlin
+// 2.3's contract features that kc writes decode as they were: cond
+// implies returnsNotNull() (Effect.condition_kind RETURNS_CONDITION),
+// cond holdsIn lambda (HOLDSIN_CONDITION), of a conjunction and of the
+// receiver, p !is T, and the contracts of a property's getter and
+// setter (Property fields 40 and 41).
+func TestConditionalContracts(t *testing.T) {
+	strN := &Type{Class: "kotlin/String", Nullable: true}
+	boolT := &Type{Class: "kotlin/Boolean"}
+	block := &Type{Class: "kotlin/Any"}
+	f := &Function{Name: "f", Recv: boolT, Params: []*Param{{Name: "a", Type: strN}, {Name: "b", Type: boolT}, {Name: "block", Type: block}},
+		Ret: strN}
+	f.CondReturns = []Implies{
+		{Returns: ReturnsNotNull, Param: 0},
+		{Returns: ReturnsNotNull, Param: 0, Is: &Type{Class: "kotlin/Number"}, Not: true},
+		{Returns: ReturnsNotNull, Param: 0, Null: true},
+	}
+	f.HoldsIn = []HoldsIn{
+		{Lambda: 2, Conds: []Implies{{Returns: ReturnsAny, Param: 0, Is: &Type{Class: "kotlin/String"}}, {Returns: ReturnsAny, Param: 1, Holds: true, Negated: true}}},
+		{Lambda: 2, Conds: []Implies{{Returns: ReturnsAny, Param: -1, Holds: true}}},
+	}
+	f.Implies = []Implies{{Returns: ReturnsTrue, Param: 0, Is: &Type{Class: "kotlin/String"}, Not: true}}
+	get := &Contract{Implies: []Implies{{Returns: ReturnsTrue, Param: -1}}}
+	set := &Contract{Implies: []Implies{{Returns: ReturnsAny, Param: 0}}}
+	p := &Property{Name: "p", Flags: 518 | 1<<8 | 1<<10, Recv: strN, Type: strN, GetterContract: get, SetterContract: set,
+		Getter: &JVMSig{Name: "getP", Desc: "(Ljava/lang/String;)Ljava/lang/String;"}, Setter: &JVMSig{Name: "setP", Desc: "(Ljava/lang/String;Ljava/lang/String;)V"}}
+	h := WritePackage(&PackageData{Funcs: []*Function{f}, Props: []*Property{p}})
+	pkg, err := ReadPackage(&classfile.KotlinMeta{K: h.K, MV: h.MV, XI: h.XI, D1: mutf8(h.D1), D2: h.D2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs, err := pkg.Functions("f")
+	if err != nil || len(fs) != 1 {
+		t.Fatalf("functions: %v, %d", err, len(fs))
+	}
+	// The types decode with what Is doesn't compare.
+	norm := func(ims []Implies) []Implies {
+		out := slices.Clone(ims)
+		for i := range out {
+			if out[i].Is != nil {
+				out[i].Is = &Type{Class: out[i].Is.Class}
+			}
+		}
+		return out
+	}
+	g := fs[0]
+	if got := norm(g.CondReturns); !reflect.DeepEqual(got, f.CondReturns) {
+		t.Errorf("cond implies returns decoded as %+v, want %+v", got, f.CondReturns)
+	}
+	if len(g.HoldsIn) != len(f.HoldsIn) {
+		t.Fatalf("holdsIn decoded as %+v, want %+v", g.HoldsIn, f.HoldsIn)
+	}
+	for i, h := range g.HoldsIn {
+		if h.Lambda != f.HoldsIn[i].Lambda || !reflect.DeepEqual(norm(h.Conds), f.HoldsIn[i].Conds) {
+			t.Errorf("holdsIn %d decoded as %+v, want %+v", i, h, f.HoldsIn[i])
+		}
+	}
+	if got := norm(g.Implies); !reflect.DeepEqual(got, f.Implies) {
+		t.Errorf("returns implies decoded as %+v, want %+v", got, f.Implies)
+	}
+	ps, err := pkg.Properties("p")
+	if err != nil || len(ps) != 1 {
+		t.Fatalf("properties: %v, %d", err, len(ps))
+	}
+	if q := ps[0]; q.GetterContract == nil || q.SetterContract == nil || !reflect.DeepEqual(*q.GetterContract, *get) || !reflect.DeepEqual(*q.SetterContract, *set) {
+		t.Errorf("accessor contracts decoded as %+v and %+v, want %+v and %+v", q.GetterContract, q.SetterContract, get, set)
+	}
+	// An effect of an unknown condition kind gives nothing, not the
+	// returns(value) implies cond it would read as without it.
+	var cond, eff, contract enc
+	cond.int(1, 3)
+	cond.int(2, 1)
+	eff.int(1, 0)
+	eff.msg(3, cond.b)
+	eff.int(5, 3)
+	contract.msg(1, eff.b)
+	if c := (scope{}).contractOf(contract.b); len(c.Implies)+len(c.CondReturns)+len(c.HoldsIn) != 0 {
+		t.Errorf("an effect of condition kind 3 decoded as %+v, want none", c)
+	}
+}
