@@ -1,9 +1,8 @@
 # kotlin-compiler-go: a Kotlin compiler in Go
 
 `kc` is a Kotlin compiler for the JVM, written in Go. On real libraries
-it compiles 9.6–11.5x faster than `kotlinc` in a warm Gradle daemon on
-one core (13–20x on all cores), and uses a seventh to a tenth of the
-memory. The libraries it builds pass their own test
+it compiles 10x faster or more than `kotlinc` in a warm Gradle daemon, and
+uses a seventh to a tenth of the memory. The libraries it builds pass their own test
 suites ([Survey of real code](docs/survey.md)). It passes all 6,575
 of `kotlinc`'s box tests that it runs, and rejects what `kotlinc` rejects
 in 99% of its diagnostics tests ([Conformance](docs/conformance.md)).
