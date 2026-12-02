@@ -203,6 +203,17 @@ func (m *modChecker) deprecatedMod(written []syntax.Mod, mod, name, msg string) 
 	}
 }
 
+// wrongMod reports WRONG_MODIFIER_TARGET of modifier mod in written, not
+// applicable to target.
+func (m *modChecker) wrongMod(written []syntax.Mod, mod, target string) {
+	for _, w := range written {
+		if w.Name == mod {
+			m.errorf(w.P, "WRONG_MODIFIER_TARGET", "modifier '%s' is not applicable to '%s'", mod, target)
+			return
+		}
+	}
+}
+
 type modErr struct {
 	p    syntax.Pos
 	name string
@@ -411,7 +422,8 @@ func (m *modChecker) class(cd *syntax.ClassDecl, s modScope) {
 			if !ea {
 				m.mods(p.Written, tPropertyParam|tMemberProperty, targets, false,
 					"inline", "external", "abstract", "const", "lateinit", "noinline", "crossinline")
-				m.deprecatedMod(p.Written, "external", "DEPRECATED_MODIFIER_FOR_TARGET", "modifier 'external' is deprecated for 'value parameter'")
+				// Kotlin 2.5 (ForbidExternalEnumEntriesAndPrimaryConstructorProperties).
+				m.wrongMod(p.Written, "external", "value parameter")
 			}
 		} else {
 			m.mods(p.Written, tValueParam, targets, false, "external")
@@ -429,17 +441,10 @@ func (m *modChecker) class(cd *syntax.ClassDecl, s modScope) {
 	for _, d := range cd.Members {
 		m.decl(d, in)
 	}
-	// kotlinc's @Suppress on an entry silences this warning on the
-	// entries before it too, so it is left to those after the last.
-	suppressed := -1
-	for i, e := range cd.Entries {
-		if slices.ContainsFunc(e.Annotations, func(a syntax.Annotation) bool { return a.Is("Suppress") }) {
-			suppressed = i
-		}
-	}
-	for i, e := range cd.Entries {
-		if e.External != (syntax.Pos{}) && i > suppressed {
-			m.c.warnf(e.External, "DEPRECATED_MODIFIER_FOR_TARGET", "modifier 'external' is deprecated for 'enum entry'")
+	for _, e := range cd.Entries {
+		if e.External != (syntax.Pos{}) {
+			// Kotlin 2.5 (ForbidExternalEnumEntriesAndPrimaryConstructorProperties).
+			m.errorf(e.External, "WRONG_MODIFIER_TARGET", "modifier 'external' is not applicable to 'enum entry'")
 		}
 		if e.Call != nil {
 			for _, a := range e.Call.Args {

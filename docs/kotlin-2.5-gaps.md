@@ -25,12 +25,18 @@ couldn't move here.
 - `@BuilderInference` is deprecated at level ERROR in the 2.5 standard
   library.
 - `testdata/**/*.out` regenerated with kotlinc 2.5.0-RC2.
-- 50 checker test files whose diagnostics are the same under 2.4.21 and
+- `external` on enum entries and constructor properties is a
+  `WRONG_MODIFIER_TARGET` error (ForbidExternalEnumEntriesAndPrimaryConstructorProperties).
+  Covered by `testdata/errors/externalEnumEntriesAndProperties.kt`.
+- Callable references used as receivers are no longer suspend-converted
+  (`testdata/errors/stdlibSuspendConversionReceiver.kt`), and the box
+  harness uses the `JVM` backend name.
+- 51 checker test files whose diagnostics are the same under 2.4.21 and
   RC2 now name 2.5.0 in their headers.
 
 ## kc still follows 2.4.21 here
 
-The 20 checker test files below report different diagnostics under
+The 19 checker test files below report different diagnostics under
 kotlinc 2.5.0-RC2 (with `-Wextra`) than under 2.4.21. Their expectations
 and headers still describe 2.4.21. kc's tests pass against them, so kc
 behaves as 2.4.21 in these cases.
@@ -40,7 +46,6 @@ behaves as 2.4.21 in these cases.
 | Return value checker on by default (ReturnValueCheckerIsStable). kc has no such checker. | new `RETURN_VALUE_NOT_USED`, `RETURN_VALUE_NOT_USED_COERCION` warnings | atomic, casts, conversions, inferredvis/b, lateinit, reflect, unreachable, unused, varargnothing |
 | Bound violations in type aliases, type operators and inferred arguments become errors (ForbidUpperBoundsViolationOnTypeOperatorAndParameterBounds, DontIgnoreUpperBoundViolatedOnImplicitArguments) | `UPPER_BOUND_VIOLATED[_IN_TYPEALIAS_EXPANSION]_DEPRECATION_WARNING` → `UPPER_BOUND_VIOLATED[_IN_TYPEALIAS_EXPANSION]` error | aliasbounds, inferredbounds |
 | Bound violations in a class literal's alias LHS: the warning is gone | `UPPER_BOUND_VIOLATED_IN_LHS_OF_CLASS_LITERAL_WARNING` | aliasbounds |
-| `external` on enum entries and constructor properties is an error (ForbidExternalEnumEntriesAndPrimaryConstructorProperties) | `DEPRECATED_MODIFIER_FOR_TARGET` → `WRONG_MODIFIER_TARGET` | modtarget |
 | Type arguments on a nested class's outer class and on package qualifiers (ForbidAnnotationsTypeArgumentsAndParenthesesForPackageQualifier, ProperSupportOfInnerClassesInCallableReferenceLHS) | more `WRONG_NUMBER_OF_TYPE_ARGUMENTS`, `UNRESOLVED_REFERENCE[_WRONG_RECEIVER]`; `TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED` gone | lhsargs, lhspackage |
 | Constant evaluation (IntrinsicConstEvaluation, NormalizeNaNValuesInConstContext) | fewer `DIVISION_BY_ZERO` (floating-point and unary-minus zeros), one new | divide |
 | Control flow of elvis with an always-jumping left side | fewer `UNREACHABLE_CODE` | unreachable |
@@ -51,7 +56,7 @@ behaves as 2.4.21 in these cases.
 
 Files without a prefix are under `internal/check/testdata/`. kotlinc prints
 no warnings when there are errors, so in the files that gain errors (aliasbounds,
-deprecation, inferredbounds, lhsargs, modtarget) the unchanged warnings
+deprecation, inferredbounds, lhsargs) the unchanged warnings
 vanish from its output too; those aren't changes.
 
 To re-check a file, run kotlinc with `-Wextra -Xrender-internal-diagnostic-names`
