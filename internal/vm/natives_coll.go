@@ -1539,14 +1539,34 @@ func init() {
 		"retainAll(" + coll + ")Z", ro, "clear()V", ro, "removeIf(Ljava/util/function/Predicate;)Z", ro,
 	}
 	defGoClass("java/util/Collections$UnmodifiableCollection", "", []string{"java/util/Collection", "java/io/Serializable"}, unmodColl...)
-	defGoClass("java/util/Collections$UnmodifiableSet", "", []string{"java/util/Set", "java/io/Serializable"}, append(slices.Clone(unmodColl),
+	unmodSet := append(slices.Clone(unmodColl),
 		"equals("+obj+")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
 			if a[1].R == a[0].R {
 				return Bool(true), nil
 			}
 			return t.vcall(wr(a), "equals", "("+obj+")Z", a[1])
 		}),
-		"hashCode()I", delegate("hashCode", "()I"))...)
+		"hashCode()I", delegate("hashCode", "()I"))
+	defGoClass("java/util/Collections$UnmodifiableSet", "", []string{"java/util/Set", "java/io/Serializable"}, unmodSet...)
+	// sortedView wraps a SortedSet view of the wrapped set.
+	const sset = "java/util/Collections$UnmodifiableSortedSet"
+	sortedView := func(name, desc string) Native {
+		return nat(func(t *Thread, a []Value) (Value, *Object) {
+			v, exc := t.vcall(wr(a), name, desc, a[1:]...)
+			if exc != nil {
+				return void, exc
+			}
+			return Ref(t.vm.newGo(sset, &wrapped{v.R})), nil
+		})
+	}
+	defGoClass(sset, "", []string{"java/util/SortedSet", "java/io/Serializable"}, append(slices.Clone(unmodSet),
+		"comparator()Ljava/util/Comparator;", delegate("comparator", "()Ljava/util/Comparator;"),
+		"first()"+obj, delegate("first", "()"+obj),
+		"last()"+obj, delegate("last", "()"+obj),
+		"subSet("+obj+obj+")Ljava/util/SortedSet;", sortedView("subSet", "("+obj+obj+")Ljava/util/SortedSet;"),
+		"headSet("+obj+")Ljava/util/SortedSet;", sortedView("headSet", "("+obj+")Ljava/util/SortedSet;"),
+		"tailSet("+obj+")Ljava/util/SortedSet;", sortedView("tailSet", "("+obj+")Ljava/util/SortedSet;"),
+		"removeFirst()"+obj, ro, "removeLast()"+obj, ro, "addFirst("+obj+")V", ro, "addLast("+obj+")V", ro)...)
 	defGoClass("java/util/Collections$UnmodifiableList", "", []string{"java/util/List", "java/util/RandomAccess", "java/io/Serializable"}, append(slices.Clone(unmodColl),
 		"get(I)"+obj, delegate("get", "(I)"+obj),
 		"indexOf("+obj+")I", delegate("indexOf", "("+obj+")I"),

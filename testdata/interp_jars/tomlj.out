@@ -1,0 +1,17 @@
+errors: 0
+TOML example 3 0.75 true
+Tom [kotlin, go, java]
+8001 4G
+10.0.0.1 true false
+fruit apple [red, green]
+fruit banana null
+[database, enabled, fruits, owner, ratio, title, version]
+[database.limits.cpu, database.limits.mem, database.ports, database.server.host, enabled, fruits, owner.langs, owner.name, ratio, title, version]
+{
+  "cpu" : 2,
+  "mem" : "4G"
+}
+line 4, column 1
+error: Unexpected 'c', expected ] or a newline (line 4, column 2)
+error: Unexpected end of input, expected ] or a newline (line 5, column 1)
+error: a previously defined at line 1, column 1 (line 2, column 1)

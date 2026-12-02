@@ -8,9 +8,11 @@ import (
 	"math/big"
 	"mime"
 	"os"
+	"os/user"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -58,6 +60,28 @@ type fileAttrs struct {
 	size            int64
 	mode            fs.FileMode
 	dev, ino        uint64
+	uid, gid        uint32
+}
+
+// principal is a UserPrincipal's or GroupPrincipal's payload.
+type principal struct {
+	name  string
+	id    uint32
+	group bool
+}
+
+const principalImpl = "sun/nio/fs/UnixUserPrincipals$User"
+
+func (t *Thread) newPrincipal(id uint32, group bool) *Object {
+	name := strconv.FormatUint(uint64(id), 10)
+	if group {
+		if g, err := user.LookupGroupId(name); err == nil {
+			name = g.Name
+		}
+	} else if u, err := user.LookupId(name); err == nil {
+		name = u.Username
+	}
+	return t.vm.newGo(principalImpl, &principal{name, id, group})
 }
 
 // dirStream is a DirectoryStream's payload.
@@ -251,6 +275,7 @@ func statAttrs(p string, nofollow bool) (*fileAttrs, error) {
 		a.acc = st.Atim.Sec*1e9 + st.Atim.Nsec
 		a.ctime = st.Ctim.Sec*1e9 + st.Ctim.Nsec
 		a.dev, a.ino = uint64(st.Dev), uint64(st.Ino)
+		a.uid, a.gid = st.Uid, st.Gid
 	}
 	return a, nil
 }
@@ -1029,6 +1054,10 @@ func (t *Thread) attrValue(a *fileAttrs, name string) (Value, bool, *Object) {
 	case "permissions":
 		o, exc := t.permSet(a.mode)
 		return Ref(o), true, exc
+	case "owner":
+		return Ref(t.newPrincipal(a.uid, false)), true, nil
+	case "group":
+		return Ref(t.newPrincipal(a.gid, true)), true, nil
 	}
 	return Value{}, false, nil
 }
@@ -1597,22 +1626,79 @@ func init() {
 	for _, n := range []string{"isRegularFile", "isDirectory", "isSymbolicLink", "isOther"} {
 		attrMs = append(attrMs, n+"()Z", attr(n))
 	}
-	attrMs = append(attrMs, "size()J", attr("size"))
-	defGoClass(attrsImpl, "", []string{"java/nio/file/attribute/BasicFileAttributes"}, attrMs...)
+	attrMs = append(attrMs, "size()J", attr("size"),
+		"owner()Ljava/nio/file/attribute/UserPrincipal;", attr("owner"),
+		"group()Ljava/nio/file/attribute/GroupPrincipal;", attr("group"),
+		"permissions()Ljava/util/Set;", attr("permissions"))
+	defGoClass(attrsImpl, "", []string{"java/nio/file/attribute/PosixFileAttributes"}, attrMs...)
 
-	type attrView struct {
-		path     string
-		nofollow bool
+	pr := func(a []Value) *principal { return a[0].R.native.(*principal) }
+	defGoClass(principalImpl, "", []string{"java/nio/file/attribute/GroupPrincipal"},
+		"getName()Ljava/lang/String;", nat(func(t *Thread, a []Value) (Value, *Object) { return t.str(pr(a).name), nil }),
+		"toString()Ljava/lang/String;", nat(func(t *Thread, a []Value) (Value, *Object) { return t.str(pr(a).name), nil }),
+		"hashCode()I", nat(func(t *Thread, a []Value) (Value, *Object) {
+			return Int(int32(pr(a).id) ^ int32(pr(a).id>>16)), nil
+		}),
+		"equals(Ljava/lang/Object;)Z", nat(func(t *Thread, a []Value) (Value, *Object) {
+			o, ok := a[1].R.nativeOrNil().(*principal)
+			return Bool(ok && o.id == pr(a).id && o.group == pr(a).group), nil
+		}),
+	)
+
+	readView := nat(func(t *Thread, a []Value) (Value, *Object) {
+		v := a[0].R.native.(*attrView)
+		at, err := statAttrs(v.path, v.nofollow)
+		if err != nil {
+			return void, t.nioErr(v.path, "", err)
+		}
+		return Ref(t.newAttrs(at)), nil
+	})
+	chown := func(t *Thread, v *attrView, p Value, group bool) *Object {
+		if p.R == nil {
+			return t.npe("")
+		}
+		pp, ok := p.R.native.(*principal)
+		if !ok {
+			return t.throwNew("java/nio/file/ProviderMismatchException", "")
+		}
+		uid, gid := -1, -1
+		if group {
+			gid = int(pp.id)
+		} else {
+			uid = int(pp.id)
+		}
+		var err error
+		if v.nofollow {
+			err = os.Lchown(osPath(v.path), uid, gid)
+		} else {
+			err = os.Chown(osPath(v.path), uid, gid)
+		}
+		if err != nil {
+			return t.nioErr(v.path, "", err)
+		}
+		return nil
 	}
-	defGoClass(viewImpl, "", []string{"java/nio/file/attribute/BasicFileAttributeView"},
-		"name()Ljava/lang/String;", nat(func(t *Thread, a []Value) (Value, *Object) { return t.str("basic"), nil }),
-		"readAttributes()Ljava/nio/file/attribute/BasicFileAttributes;", nat(func(t *Thread, a []Value) (Value, *Object) {
+	defGoClass(viewImpl, "", []string{"java/nio/file/attribute/PosixFileAttributeView"},
+		"name()Ljava/lang/String;", nat(func(t *Thread, a []Value) (Value, *Object) { return t.str(a[0].R.native.(*attrView).kind), nil }),
+		"readAttributes()Ljava/nio/file/attribute/BasicFileAttributes;", readView,
+		"readAttributes()Ljava/nio/file/attribute/PosixFileAttributes;", readView,
+		"setPermissions(Ljava/util/Set;)V", nat(func(t *Thread, a []Value) (Value, *Object) {
+			v := a[0].R.native.(*attrView)
+			return void, t.setAttr(v.path, "posix:permissions", a[1])
+		}),
+		"getOwner()Ljava/nio/file/attribute/UserPrincipal;", nat(func(t *Thread, a []Value) (Value, *Object) {
 			v := a[0].R.native.(*attrView)
 			at, err := statAttrs(v.path, v.nofollow)
 			if err != nil {
 				return void, t.nioErr(v.path, "", err)
 			}
-			return Ref(t.newAttrs(at)), nil
+			return Ref(t.newPrincipal(at.uid, false)), nil
+		}),
+		"setOwner(Ljava/nio/file/attribute/UserPrincipal;)V", nat(func(t *Thread, a []Value) (Value, *Object) {
+			return void, chown(t, a[0].R.native.(*attrView), a[1], false)
+		}),
+		"setGroup(Ljava/nio/file/attribute/GroupPrincipal;)V", nat(func(t *Thread, a []Value) (Value, *Object) {
+			return void, chown(t, a[0].R.native.(*attrView), a[1], true)
 		}),
 		"setTimes("+fileTimeD+fileTimeD+fileTimeD+")V", nat(func(t *Thread, a []Value) (Value, *Object) {
 			v := a[0].R.native.(*attrView)
@@ -2234,17 +2320,23 @@ func init() {
 			if exc != nil {
 				return void, exc
 			}
-			if c.Name != "java/nio/file/attribute/BasicFileAttributeView" && c.Name != "java/nio/file/attribute/FileAttributeView" {
+			kind := map[string]string{
+				"java/nio/file/attribute/BasicFileAttributeView": "basic",
+				"java/nio/file/attribute/FileAttributeView":      "basic",
+				"java/nio/file/attribute/PosixFileAttributeView": "posix",
+				"java/nio/file/attribute/FileOwnerAttributeView": "owner",
+			}[c.Name]
+			if kind == "" {
 				return Value{}, nil
 			}
-			return Ref(t.vm.newGo(viewImpl, &attrView{p, nf})), nil
+			return Ref(t.vm.newGo(viewImpl, &attrView{p, nf, kind})), nil
 		}),
 		"readAttributes("+pathD+"Ljava/lang/Class;"+linkA+")Ljava/nio/file/attribute/BasicFileAttributes;", path1(func(t *Thread, p string, a []Value) (Value, *Object) {
 			c, ok := a[1].R.nativeOrNil().(*Class)
 			if !ok {
 				return void, t.npe("")
 			}
-			if c.Name != "java/nio/file/attribute/BasicFileAttributes" {
+			if c.Name != "java/nio/file/attribute/BasicFileAttributes" && c.Name != "java/nio/file/attribute/PosixFileAttributes" {
 				return void, t.throwNew("java/lang/UnsupportedOperationException", "")
 			}
 			nf, exc := nofollowOf(t, a[2].R)
@@ -2369,6 +2461,20 @@ func init() {
 				return void, t.nioErr(p, "", err)
 			}
 			return a[0], nil
+		}),
+		"getOwner("+pathD+linkA+")Ljava/nio/file/attribute/UserPrincipal;", path1(func(t *Thread, p string, a []Value) (Value, *Object) {
+			nf, exc := nofollowOf(t, a[1].R)
+			if exc != nil {
+				return void, exc
+			}
+			at, err := statAttrs(p, nf)
+			if err != nil {
+				return void, t.nioErr(p, "", err)
+			}
+			return Ref(t.newPrincipal(at.uid, false)), nil
+		}),
+		"setOwner("+pathD+"Ljava/nio/file/attribute/UserPrincipal;)"+pathD, path1(func(t *Thread, p string, a []Value) (Value, *Object) {
+			return a[0], chown(t, &attrView{path: p}, a[1], false)
 		}),
 		"isSymbolicLink("+pathD+")Z", path1(func(t *Thread, p string, a []Value) (Value, *Object) {
 			st, err := os.Lstat(osPath(p))
@@ -2613,4 +2719,11 @@ func init() {
 		}),
 		"lines("+pathD+")"+streamD, path1(func(t *Thread, p string, a []Value) (Value, *Object) { return linesStream(t, p, "UTF-8") }),
 	)
+}
+
+// attrView is a file attribute view's payload: kind is its name().
+type attrView struct {
+	path     string
+	nofollow bool
+	kind     string
 }

@@ -1,0 +1,28 @@
+17
+[alpha, beta, gamma]
+[1, 2, 3]
+7 copy me
+true héllo
+[one, two, three]
+true hi
+gz file.tar c.txt
+/a/c/d.txt null /a/b/c/d
+false true true
+x/y /p/q/ a/b/c
+hello file
+[l1, l2]
+1516 1516 1 KB 5 MB
+[src/a.txt, src/sub/b.txt]
+[src, src/a.txt, src/sub, src/sub/b.txt, src/sub/c.bin]
+[c.bin]
+true true
+false hello file
+line l1
+line l2
+0
+false true
+hello file
+false
+false
+java.nio.file.NoSuchFileException
+cleaned false

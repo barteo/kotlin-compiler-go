@@ -35,6 +35,8 @@ public final class Files {
     public static native java.util.Map<java.lang.String, java.lang.Object> readAttributes(java.nio.file.Path p0, java.lang.String p1, java.nio.file.LinkOption... p2);
     public static native java.util.Set<java.nio.file.attribute.PosixFilePermission> getPosixFilePermissions(java.nio.file.Path p0, java.nio.file.LinkOption... p1);
     public static native java.nio.file.Path setPosixFilePermissions(java.nio.file.Path p0, java.util.Set<java.nio.file.attribute.PosixFilePermission> p1);
+    public static native java.nio.file.attribute.UserPrincipal getOwner(java.nio.file.Path p0, java.nio.file.LinkOption... p1);
+    public static native java.nio.file.Path setOwner(java.nio.file.Path p0, java.nio.file.attribute.UserPrincipal p1);
     public static native boolean isSymbolicLink(java.nio.file.Path p0);
     public static native boolean isDirectory(java.nio.file.Path p0, java.nio.file.LinkOption... p1);
     public static native boolean isRegularFile(java.nio.file.Path p0, java.nio.file.LinkOption... p1);

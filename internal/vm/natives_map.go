@@ -1759,6 +1759,18 @@ func init() {
 			}
 			return Ref(t.vm.newGo("java/util/Collections$UnmodifiableMap", &wrapped{a[0].R})), nil
 		}),
+		"unmodifiableSortedMap(Ljava/util/SortedMap;)Ljava/util/SortedMap;", nat(func(t *Thread, a []Value) (Value, *Object) {
+			if a[0].R == nil {
+				return void, t.npe("")
+			}
+			return Ref(t.vm.newGo("java/util/Collections$UnmodifiableSortedMap", &wrapped{a[0].R})), nil
+		}),
+		"unmodifiableSortedSet(Ljava/util/SortedSet;)Ljava/util/SortedSet;", nat(func(t *Thread, a []Value) (Value, *Object) {
+			if a[0].R == nil {
+				return void, t.npe("")
+			}
+			return Ref(t.vm.newGo("java/util/Collections$UnmodifiableSortedSet", &wrapped{a[0].R})), nil
+		}),
 		"newSetFromMap("+mp+")Ljava/util/Set;", nat(func(t *Thread, a []Value) (Value, *Object) {
 			o := t.vm.alloc(t.vm.mustLoad("java/util/LinkedHashSet"))
 			o.native = newHashMap(-1, 0.75, true)
@@ -1777,17 +1789,17 @@ func init() {
 			return Ref(t.vm.newGo(class, &wrapped{v.R})), nil
 		})
 	}
-	defGoClass("java/util/Collections$UnmodifiableMap", "", []string{mp[1 : len(mp)-1], "java/io/Serializable"},
+	unmodMap := []any{
 		"size()I", delegate("size", "()I"),
 		"isEmpty()Z", delegate("isEmpty", "()Z"),
-		"containsKey("+obj+")Z", delegate("containsKey", "("+obj+")Z"),
-		"containsValue("+obj+")Z", delegate("containsValue", "("+obj+")Z"),
-		"get("+obj+")"+obj, delegate("get", "("+obj+")"+obj),
-		"getOrDefault("+obj+obj+")"+obj, delegate("getOrDefault", "("+obj+obj+")"+obj),
+		"containsKey(" + obj + ")Z", delegate("containsKey", "("+obj+")Z"),
+		"containsValue(" + obj + ")Z", delegate("containsValue", "("+obj+")Z"),
+		"get(" + obj + ")" + obj, delegate("get", "("+obj+")"+obj),
+		"getOrDefault(" + obj + obj + ")" + obj, delegate("getOrDefault", "("+obj+obj+")"+obj),
 		"keySet()Ljava/util/Set;", unmodView("keySet", "()Ljava/util/Set;", "java/util/Collections$UnmodifiableSet"),
-		"values()"+coll, unmodView("values", "()"+coll, "java/util/Collections$UnmodifiableCollection"),
+		"values()" + coll, unmodView("values", "()"+coll, "java/util/Collections$UnmodifiableCollection"),
 		"entrySet()Ljava/util/Set;", unmodView("entrySet", "()Ljava/util/Set;", "java/util/Collections$UnmodifiableSet"),
-		"equals("+obj+")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
+		"equals(" + obj + ")Z", nat(func(t *Thread, a []Value) (Value, *Object) {
 			if a[1].R == a[0].R {
 				return Bool(true), nil
 			}
@@ -1795,11 +1807,31 @@ func init() {
 		}),
 		"hashCode()I", delegate("hashCode", "()I"),
 		"toString()Ljava/lang/String;", delegate("toString", "()Ljava/lang/String;"),
-		"put("+obj+obj+")"+obj, ro, "remove("+obj+")"+obj, ro, "putAll("+mp+")V", ro, "clear()V", ro,
-		"putIfAbsent("+obj+obj+")"+obj, ro, "computeIfAbsent("+obj+"Ljava/util/function/Function;)"+obj, ro,
-		"computeIfPresent("+obj+bif+")"+obj, ro, "compute("+obj+bif+")"+obj, ro, "merge("+obj+obj+bif+")"+obj, ro,
-		"replaceAll("+bif+")V", ro, "remove("+obj+obj+")Z", ro, "replace("+obj+obj+")"+obj, ro, "replace("+obj+obj+obj+")Z", ro,
-	)
+		"put(" + obj + obj + ")" + obj, ro, "remove(" + obj + ")" + obj, ro, "putAll(" + mp + ")V", ro, "clear()V", ro,
+		"putIfAbsent(" + obj + obj + ")" + obj, ro, "computeIfAbsent(" + obj + "Ljava/util/function/Function;)" + obj, ro,
+		"computeIfPresent(" + obj + bif + ")" + obj, ro, "compute(" + obj + bif + ")" + obj, ro, "merge(" + obj + obj + bif + ")" + obj, ro,
+		"replaceAll(" + bif + ")V", ro, "remove(" + obj + obj + ")Z", ro, "replace(" + obj + obj + ")" + obj, ro, "replace(" + obj + obj + obj + ")Z", ro,
+	}
+	defGoClass("java/util/Collections$UnmodifiableMap", "", []string{mp[1 : len(mp)-1], "java/io/Serializable"}, unmodMap...)
+	const smap = "java/util/Collections$UnmodifiableSortedMap"
+	sortedMapView := func(name, desc string) Native {
+		return nat(func(t *Thread, a []Value) (Value, *Object) {
+			v, exc := t.vcall(wr(a), name, desc, a[1:]...)
+			if exc != nil {
+				return void, exc
+			}
+			return Ref(t.vm.newGo(smap, &wrapped{v.R})), nil
+		})
+	}
+	const sm = "Ljava/util/SortedMap;"
+	defGoClass(smap, "", []string{"java/util/SortedMap", "java/io/Serializable"}, append(slices.Clone(unmodMap),
+		"comparator()Ljava/util/Comparator;", delegate("comparator", "()Ljava/util/Comparator;"),
+		"firstKey()"+obj, delegate("firstKey", "()"+obj),
+		"lastKey()"+obj, delegate("lastKey", "()"+obj),
+		"subMap("+obj+obj+")"+sm, sortedMapView("subMap", "("+obj+obj+")"+sm),
+		"headMap("+obj+")"+sm, sortedMapView("headMap", "("+obj+")"+sm),
+		"tailMap("+obj+")"+sm, sortedMapView("tailMap", "("+obj+")"+sm),
+		"putFirst("+obj+obj+")"+obj, ro, "putLast("+obj+obj+")"+obj, ro)...)
 
 	// Comparators. A Go comparator's function takes the calling thread:
 	// a comparator may be shared by threads.

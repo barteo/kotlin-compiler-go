@@ -10,6 +10,8 @@ public class ZipEntry implements java.util.zip.ZipConstants, java.lang.Cloneable
     public native java.lang.String getName();
     public native void setTime(long p0);
     public native long getTime();
+    public native void setTimeLocal(java.time.LocalDateTime p0);
+    public native java.time.LocalDateTime getTimeLocal();
     public native java.util.zip.ZipEntry setLastModifiedTime(java.nio.file.attribute.FileTime p0);
     public native java.nio.file.attribute.FileTime getLastModifiedTime();
     public native java.util.zip.ZipEntry setLastAccessTime(java.nio.file.attribute.FileTime p0);

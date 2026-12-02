@@ -4,64 +4,37 @@
 
 | Jar | Classes | Missing classes | Missing members | Missing natives |
 |:---|---:|---:|---:|---:|
-| antlr4-runtime-4.7.2.jar | 220 | 11 | 18 | 2 |
-| commons-codec-1.16.1.jar | 109 | 4 | 11 | 2 |
-| commons-io-2.15.1.jar | 338 | 62 | 33 | 36 |
-| commons-lang3-3.14.0.jar | 403 | 17 | 2 | 9 |
+| antlr4-runtime-4.7.2.jar | 220 | 2 | 2 | 2 |
+| commons-codec-1.16.1.jar | 109 | 1 | 0 | 0 |
+| commons-io-2.15.1.jar | 338 | 23 | 10 | 34 |
+| commons-lang3-3.14.0.jar | 403 | 16 | 1 | 9 |
 | failureaccess-1.0.3.jar | 2 | 0 | 0 | 0 |
 | gson-2.10.jar | 217 | 0 | 0 | 6 |
-| guava-33.4.6-jre.jar | 1968 | 60 | 58 | 39 |
+| guava-33.4.6-jre.jar | 1968 | 35 | 20 | 36 |
 | jackson-annotations-2.16.1.jar | 73 | 0 | 0 | 0 |
-| jackson-core-2.16.1.jar | 207 | 3 | 7 | 6 |
-| jackson-databind-2.16.1.jar | 778 | 22 | 14 | 12 |
-| jsoup-1.15.3.jar | 266 | 27 | 9 | 2 |
-| snakeyaml-2.0.jar | 231 | 2 | 4 | 0 |
-| tomlj-1.0.0.jar | 96 | 6 | 0 | 0 |
+| jackson-core-2.16.1.jar | 207 | 0 | 0 | 6 |
+| jackson-databind-2.16.1.jar | 778 | 20 | 1 | 12 |
+| jsoup-1.15.3.jar | 266 | 26 | 1 | 2 |
+| snakeyaml-2.0.jar | 231 | 1 | 0 | 0 |
+| tomlj-1.0.0.jar | 96 | 2 | 11 | 0 |
 
-## JDK classes the library doesn't have (150)
+## JDK classes the library doesn't have (104)
 
 | Referring classes | Gap | Jars |
 |---:|:---|:---|
-| 45 | `java/nio/file/Path` | antlr4-runtime-4.7.2, commons-codec-1.16.1, commons-io-2.15.1, guava-33.4.6-jre, jackson-databind-2.16.1 |
-| 37 | `java/nio/file/Files` | antlr4-runtime-4.7.2, commons-codec-1.16.1, commons-io-2.15.1, guava-33.4.6-jre |
 | 19 | `java/time/Duration` | commons-io-2.15.1, commons-lang3-3.14.0, guava-33.4.6-jre |
-| 18 | `java/nio/file/FileVisitResult` | commons-io-2.15.1 |
-| 17 | `java/nio/CharBuffer` | antlr4-runtime-4.7.2, commons-io-2.15.1, commons-lang3-3.14.0, guava-33.4.6-jre, jsoup-1.15.3, snakeyaml-2.0 |
-| 17 | `java/nio/file/LinkOption` | commons-io-2.15.1, guava-33.4.6-jre |
-| 14 | `java/nio/file/OpenOption` | antlr4-runtime-4.7.2, commons-io-2.15.1, guava-33.4.6-jre |
-| 11 | `java/nio/ByteOrder` | commons-io-2.15.1, guava-33.4.6-jre |
-| 10 | `java/nio/file/attribute/BasicFileAttributes` | commons-io-2.15.1, guava-33.4.6-jre |
-| 8 | `java/nio/channels/FileChannel` | commons-codec-1.16.1, commons-io-2.15.1, guava-33.4.6-jre |
-| 8 | `java/nio/file/attribute/FileTime` | commons-io-2.15.1, guava-33.4.6-jre |
-| 7 | `java/nio/file/attribute/FileAttribute` | commons-io-2.15.1, guava-33.4.6-jre |
 | 7 | `java/time/Instant` | commons-io-2.15.1, commons-lang3-3.14.0 |
-| 6 | `java/nio/file/Paths` | antlr4-runtime-4.7.2, commons-io-2.15.1, guava-33.4.6-jre, jackson-databind-2.16.1 |
-| 6 | `java/time/LocalTime` | commons-io-2.15.1, tomlj-1.0.0 |
 | 5 | `java/lang/invoke/MethodHandles` | commons-lang3-3.14.0, guava-33.4.6-jre |
 | 5 | `java/lang/ref/PhantomReference` | commons-io-2.15.1, guava-33.4.6-jre |
-| 5 | `java/nio/charset/CoderResult` | antlr4-runtime-4.7.2, commons-io-2.15.1, guava-33.4.6-jre |
-| 5 | `java/time/LocalDate` | tomlj-1.0.0 |
-| 5 | `java/time/OffsetDateTime` | commons-io-2.15.1, tomlj-1.0.0 |
 | 4 | `java/io/FilterReader` | commons-io-2.15.1 |
 | 4 | `java/io/FilterWriter` | commons-io-2.15.1 |
 | 4 | `java/lang/invoke/MethodHandles$Lookup` | commons-lang3-3.14.0, guava-33.4.6-jre |
 | 4 | `java/net/HttpURLConnection` | commons-io-2.15.1, jsoup-1.15.3 |
-| 4 | `java/nio/channels/Channels` | antlr4-runtime-4.7.2, commons-io-2.15.1, guava-33.4.6-jre, jackson-core-2.16.1 |
-| 4 | `java/nio/channels/SeekableByteChannel` | commons-io-2.15.1, guava-33.4.6-jre |
-| 4 | `java/nio/file/DirectoryStream` | commons-io-2.15.1, guava-33.4.6-jre |
-| 4 | `java/nio/file/StandardOpenOption` | commons-io-2.15.1 |
-| 4 | `java/time/LocalDateTime` | tomlj-1.0.0 |
 | 4 | `java/util/Scanner` | commons-codec-1.16.1 |
 | 3 | `java/io/InvalidClassException` | antlr4-runtime-4.7.2, commons-io-2.15.1 |
 | 3 | `java/lang/ThreadGroup` | commons-lang3-3.14.0, guava-33.4.6-jre |
 | 3 | `java/net/CookieManager` | jsoup-1.15.3 |
 | 3 | `java/net/URLClassLoader` | commons-lang3-3.14.0, guava-33.4.6-jre |
-| 3 | `java/nio/IntBuffer` | antlr4-runtime-4.7.2, jackson-core-2.16.1 |
-| 3 | `java/nio/channels/ReadableByteChannel` | antlr4-runtime-4.7.2, commons-io-2.15.1, guava-33.4.6-jre |
-| 3 | `java/nio/channels/WritableByteChannel` | commons-io-2.15.1, guava-33.4.6-jre, jackson-core-2.16.1 |
-| 3 | `java/nio/file/DirectoryStream$Filter` | commons-io-2.15.1 |
-| 3 | `java/nio/file/FileSystem` | commons-io-2.15.1, guava-33.4.6-jre |
-| 3 | `java/nio/file/NoSuchFileException` | commons-io-2.15.1, guava-33.4.6-jre |
 | 3 | `java/util/concurrent/CopyOnWriteArraySet` | guava-33.4.6-jre |
 | 3 | `javax/xml/datatype/XMLGregorianCalendar` | jackson-databind-2.16.1 |
 | 3 | `javax/xml/namespace/QName` | jackson-databind-2.16.1 |
@@ -72,13 +45,6 @@
 | 2 | `java/lang/invoke/VarHandle` | guava-33.4.6-jre |
 | 2 | `java/net/Proxy` | jsoup-1.15.3 |
 | 2 | `java/nio/channels/FileChannel$MapMode` | commons-io-2.15.1, guava-33.4.6-jre |
-| 2 | `java/nio/file/CopyOption` | commons-io-2.15.1 |
-| 2 | `java/nio/file/FileSystemException` | guava-33.4.6-jre |
-| 2 | `java/nio/file/FileSystems` | commons-io-2.15.1, guava-33.4.6-jre |
-| 2 | `java/nio/file/FileVisitOption` | commons-io-2.15.1 |
-| 2 | `java/nio/file/FileVisitor` | commons-io-2.15.1 |
-| 2 | `java/nio/file/PathMatcher` | commons-io-2.15.1 |
-| 2 | `java/nio/file/attribute/BasicFileAttributeView` | commons-io-2.15.1, guava-33.4.6-jre |
 | 2 | `java/nio/file/spi/FileSystemProvider` | commons-io-2.15.1, jackson-databind-2.16.1 |
 | 2 | `java/text/DateFormatSymbols` | commons-lang3-3.14.0 |
 | 2 | `java/text/MessageFormat` | commons-io-2.15.1, commons-lang3-3.14.0 |
@@ -114,27 +80,15 @@
 | 1 | `java/net/Proxy$Type` | jsoup-1.15.3 |
 | 1 | `java/net/SocketException` | guava-33.4.6-jre |
 | 1 | `java/net/SocketTimeoutException` | jsoup-1.15.3 |
-| 1 | `java/nio/file/AccessDeniedException` | commons-io-2.15.1 |
-| 1 | `java/nio/file/DirectoryIteratorException` | guava-33.4.6-jre |
-| 1 | `java/nio/file/FileAlreadyExistsException` | guava-33.4.6-jre |
 | 1 | `java/nio/file/FileStore` | commons-io-2.15.1 |
 | 1 | `java/nio/file/FileSystemNotFoundException` | jackson-databind-2.16.1 |
 | 1 | `java/nio/file/SecureDirectoryStream` | guava-33.4.6-jre |
-| 1 | `java/nio/file/SimpleFileVisitor` | commons-io-2.15.1 |
-| 1 | `java/nio/file/StandardCopyOption` | commons-io-2.15.1 |
 | 1 | `java/nio/file/attribute/AclEntry` | guava-33.4.6-jre |
 | 1 | `java/nio/file/attribute/AclEntry$Builder` | guava-33.4.6-jre |
 | 1 | `java/nio/file/attribute/AclEntryFlag` | guava-33.4.6-jre |
 | 1 | `java/nio/file/attribute/AclEntryPermission` | guava-33.4.6-jre |
 | 1 | `java/nio/file/attribute/AclEntryType` | guava-33.4.6-jre |
 | 1 | `java/nio/file/attribute/AclFileAttributeView` | commons-io-2.15.1 |
-| 1 | `java/nio/file/attribute/DosFileAttributeView` | commons-io-2.15.1 |
-| 1 | `java/nio/file/attribute/DosFileAttributes` | commons-io-2.15.1 |
-| 1 | `java/nio/file/attribute/PosixFileAttributeView` | commons-io-2.15.1 |
-| 1 | `java/nio/file/attribute/PosixFileAttributes` | commons-io-2.15.1 |
-| 1 | `java/nio/file/attribute/PosixFilePermission` | commons-io-2.15.1 |
-| 1 | `java/nio/file/attribute/PosixFilePermissions` | guava-33.4.6-jre |
-| 1 | `java/nio/file/attribute/UserPrincipal` | commons-io-2.15.1 |
 | 1 | `java/nio/file/attribute/UserPrincipalLookupService` | guava-33.4.6-jre |
 | 1 | `java/security/AccessControlException` | guava-33.4.6-jre |
 | 1 | `java/text/DecimalFormat` | jackson-databind-2.16.1 |
@@ -173,68 +127,19 @@
 | 1 | `javax/xml/xpath/XPathFactory` | jsoup-1.15.3 |
 | 1 | `javax/xml/xpath/XPathFactoryConfigurationException` | jsoup-1.15.3 |
 
-## Fields and methods the library's classes don't declare (86)
+## Fields and methods the library's classes don't declare (44)
 
 | Referring classes | Gap | Jars |
 |---:|:---|:---|
-| 26 | `java/nio/ByteBuffer.remaining()I` | antlr4-runtime-4.7.2, commons-codec-1.16.1, commons-io-2.15.1, guava-33.4.6-jre, jackson-core-2.16.1, jackson-databind-2.16.1, jsoup-1.15.3 |
-| 21 | `java/nio/ByteBuffer.allocate(I)Ljava/nio/ByteBuffer;` | antlr4-runtime-4.7.2, commons-codec-1.16.1, commons-io-2.15.1, guava-33.4.6-jre, jsoup-1.15.3, snakeyaml-2.0 |
-| 15 | `java/io/File.toPath()Ljava/nio/file/Path;` | commons-io-2.15.1 |
-| 15 | `java/nio/ByteBuffer.array()[B` | antlr4-runtime-4.7.2, commons-codec-1.16.1, commons-io-2.15.1, guava-33.4.6-jre, jackson-databind-2.16.1, jsoup-1.15.3 |
-| 13 | `java/nio/ByteBuffer.get()B` | antlr4-runtime-4.7.2, commons-io-2.15.1, guava-33.4.6-jre, jackson-databind-2.16.1 |
-| 13 | `java/nio/ByteBuffer.position()I` | antlr4-runtime-4.7.2, commons-io-2.15.1, guava-33.4.6-jre, jackson-core-2.16.1, jackson-databind-2.16.1 |
-| 11 | `java/nio/ByteBuffer.hasRemaining()Z` | antlr4-runtime-4.7.2, commons-io-2.15.1, guava-33.4.6-jre, jackson-databind-2.16.1 |
-| 10 | `java/nio/ByteBuffer.wrap([B)Ljava/nio/ByteBuffer;` | commons-codec-1.16.1, commons-io-2.15.1, guava-33.4.6-jre, jackson-core-2.16.1, jackson-databind-2.16.1, jsoup-1.15.3 |
-| 9 | `java/nio/ByteBuffer.flip()Ljava/nio/Buffer;` | antlr4-runtime-4.7.2, commons-codec-1.16.1, commons-io-2.15.1 |
-| 8 | `java/nio/ByteBuffer.get([BII)Ljava/nio/ByteBuffer;` | commons-io-2.15.1, guava-33.4.6-jre, jackson-databind-2.16.1 |
-| 8 | `java/nio/ByteBuffer.position(I)Ljava/nio/Buffer;` | antlr4-runtime-4.7.2, commons-codec-1.16.1, commons-io-2.15.1 |
-| 7 | `java/nio/ByteBuffer.order(Ljava/nio/ByteOrder;)Ljava/nio/ByteBuffer;` | guava-33.4.6-jre |
-| 6 | `java/nio/ByteBuffer.put(B)Ljava/nio/ByteBuffer;` | commons-codec-1.16.1, commons-io-2.15.1, guava-33.4.6-jre, jackson-databind-2.16.1, snakeyaml-2.0 |
-| 5 | `java/nio/ByteBuffer.arrayOffset()I` | antlr4-runtime-4.7.2, guava-33.4.6-jre, jackson-databind-2.16.1 |
-| 5 | `java/nio/ByteBuffer.compact()Ljava/nio/ByteBuffer;` | antlr4-runtime-4.7.2, commons-io-2.15.1, guava-33.4.6-jre |
-| 5 | `java/nio/ByteBuffer.limit()I` | guava-33.4.6-jre, jackson-core-2.16.1, jackson-databind-2.16.1 |
-| 5 | `java/nio/ByteBuffer.putLong(J)Ljava/nio/ByteBuffer;` | guava-33.4.6-jre |
-| 4 | `java/nio/Buffer.limit(I)Ljava/nio/Buffer;` | commons-io-2.15.1, guava-33.4.6-jre |
-| 4 | `java/nio/ByteBuffer.clear()Ljava/nio/Buffer;` | commons-codec-1.16.1, commons-io-2.15.1 |
-| 4 | `java/nio/ByteBuffer.getLong()J` | guava-33.4.6-jre |
-| 4 | `java/nio/ByteBuffer.hasArray()Z` | commons-codec-1.16.1, guava-33.4.6-jre, jackson-databind-2.16.1 |
-| 3 | `java/io/RandomAccessFile.getChannel()Ljava/nio/channels/FileChannel;` | commons-codec-1.16.1, commons-io-2.15.1, guava-33.4.6-jre |
-| 3 | `java/io/Reader.read(Ljava/nio/CharBuffer;)I` | antlr4-runtime-4.7.2, commons-io-2.15.1 |
-| 3 | `java/lang/Readable.read(Ljava/nio/CharBuffer;)I` | commons-lang3-3.14.0, guava-33.4.6-jre |
-| 3 | `java/nio/Buffer.clear()Ljava/nio/Buffer;` | guava-33.4.6-jre |
-| 3 | `java/nio/Buffer.flip()Ljava/nio/Buffer;` | guava-33.4.6-jre |
-| 3 | `java/nio/Buffer.position(I)Ljava/nio/Buffer;` | guava-33.4.6-jre |
-| 3 | `java/nio/ByteBuffer.get(I)B` | antlr4-runtime-4.7.2, guava-33.4.6-jre, jackson-core-2.16.1 |
-| 3 | `java/nio/ByteBuffer.limit(I)Ljava/nio/Buffer;` | commons-io-2.15.1 |
-| 3 | `java/nio/ByteBuffer.put([BII)Ljava/nio/ByteBuffer;` | commons-io-2.15.1, jackson-core-2.16.1, jackson-databind-2.16.1 |
-| 3 | `java/nio/ByteBuffer.putChar(C)Ljava/nio/ByteBuffer;` | guava-33.4.6-jre |
-| 3 | `java/nio/ByteBuffer.putInt(I)Ljava/nio/ByteBuffer;` | guava-33.4.6-jre |
-| 3 | `java/nio/ByteBuffer.putShort(S)Ljava/nio/ByteBuffer;` | guava-33.4.6-jre |
-| 3 | `java/nio/ByteBuffer.wrap([BII)Ljava/nio/ByteBuffer;` | commons-io-2.15.1, guava-33.4.6-jre |
-| 3 | `java/nio/charset/Charset.decode(Ljava/nio/ByteBuffer;)Ljava/nio/CharBuffer;` | commons-io-2.15.1, jsoup-1.15.3 |
-| 3 | `java/nio/charset/CharsetEncoder.encode(Ljava/nio/CharBuffer;Ljava/nio/ByteBuffer;Z)Ljava/nio/charset/CoderResult;` | commons-io-2.15.1, guava-33.4.6-jre |
+| 3 | `java/nio/file/attribute/FileTime.from(Ljava/time/Instant;)Ljava/nio/file/attribute/FileTime;` | commons-io-2.15.1 |
 | 3 | `sun/misc/Unsafe.getLong(Ljava/lang/Object;J)J` | guava-33.4.6-jre |
 | 3 | `sun/misc/Unsafe.getUnsafe()Lsun/misc/Unsafe;` | guava-33.4.6-jre |
-| 2 | `java/nio/Buffer.mark()Ljava/nio/Buffer;` | guava-33.4.6-jre, jsoup-1.15.3 |
-| 2 | `java/nio/Buffer.rewind()Ljava/nio/Buffer;` | jsoup-1.15.3 |
-| 2 | `java/nio/ByteBuffer.allocateDirect(I)Ljava/nio/ByteBuffer;` | commons-io-2.15.1 |
-| 2 | `java/nio/ByteBuffer.asReadOnlyBuffer()Ljava/nio/ByteBuffer;` | commons-io-2.15.1, jackson-databind-2.16.1 |
-| 2 | `java/nio/ByteBuffer.capacity()I` | antlr4-runtime-4.7.2, guava-33.4.6-jre |
-| 2 | `java/nio/ByteBuffer.get([B)Ljava/nio/ByteBuffer;` | commons-codec-1.16.1, jsoup-1.15.3 |
-| 2 | `java/nio/ByteBuffer.getDouble()D` | guava-33.4.6-jre |
-| 2 | `java/nio/ByteBuffer.getInt()I` | guava-33.4.6-jre |
-| 2 | `java/nio/ByteBuffer.isDirect()Z` | commons-io-2.15.1 |
-| 2 | `java/nio/ByteBuffer.order()Ljava/nio/ByteOrder;` | guava-33.4.6-jre |
-| 2 | `java/nio/ByteBuffer.put(Ljava/nio/ByteBuffer;)Ljava/nio/ByteBuffer;` | antlr4-runtime-4.7.2, guava-33.4.6-jre |
-| 2 | `java/nio/ByteBuffer.putDouble(D)Ljava/nio/ByteBuffer;` | guava-33.4.6-jre |
-| 2 | `java/nio/charset/CharsetDecoder.decode(Ljava/nio/ByteBuffer;Ljava/nio/CharBuffer;Z)Ljava/nio/charset/CoderResult;` | antlr4-runtime-4.7.2, commons-io-2.15.1 |
-| 2 | `java/nio/charset/CharsetEncoder.flush(Ljava/nio/ByteBuffer;)Ljava/nio/charset/CoderResult;` | commons-io-2.15.1, guava-33.4.6-jre |
+| 2 | `java/nio/channels/FileChannel.map(Ljava/nio/channels/FileChannel$MapMode;JJ)Ljava/nio/MappedByteBuffer;` | commons-io-2.15.1, guava-33.4.6-jre |
+| 2 | `java/nio/file/attribute/FileTime.toInstant()Ljava/time/Instant;` | commons-io-2.15.1 |
 | 2 | `java/util/Collections.max(Ljava/util/Collection;)Ljava/lang/Object;` | antlr4-runtime-4.7.2, guava-33.4.6-jre |
 | 2 | `sun/misc/Unsafe.arrayBaseOffset(Ljava/lang/Class;)I` | guava-33.4.6-jre |
 | 2 | `sun/misc/Unsafe.arrayIndexScale(Ljava/lang/Class;)I` | guava-33.4.6-jre |
 | 2 | `sun/misc/Unsafe.putLong(Ljava/lang/Object;JJ)V` | guava-33.4.6-jre |
-| 1 | `java/io/BufferedReader.read(Ljava/nio/CharBuffer;)I` | commons-io-2.15.1 |
-| 1 | `java/io/FileInputStream.getChannel()Ljava/nio/channels/FileChannel;` | guava-33.4.6-jre |
 | 1 | `java/lang/Runtime.exec([Ljava/lang/String;)Ljava/lang/Process;` | commons-io-2.15.1 |
 | 1 | `java/lang/Thread.<init>(Ljava/lang/ThreadGroup;Ljava/lang/Runnable;Ljava/lang/String;)V` | guava-33.4.6-jre |
 | 1 | `java/lang/Thread.getThreadGroup()Ljava/lang/ThreadGroup;` | commons-lang3-3.14.0 |
@@ -246,16 +151,23 @@
 | 1 | `java/net/Inet6Address.getScopedInterface()Ljava/net/NetworkInterface;` | guava-33.4.6-jre |
 | 1 | `java/net/URL.openConnection(Ljava/net/Proxy;)Ljava/net/URLConnection;` | jsoup-1.15.3 |
 | 1 | `java/net/URLConnection.getPermission()Ljava/security/Permission;` | commons-io-2.15.1 |
-| 1 | `java/nio/Buffer.capacity()I` | guava-33.4.6-jre |
-| 1 | `java/nio/Buffer.limit()I` | guava-33.4.6-jre |
-| 1 | `java/nio/Buffer.reset()Ljava/nio/Buffer;` | guava-33.4.6-jre |
-| 1 | `java/nio/ByteBuffer.asIntBuffer()Ljava/nio/IntBuffer;` | jackson-core-2.16.1 |
-| 1 | `java/nio/ByteBuffer.flip()Ljava/nio/ByteBuffer;` | snakeyaml-2.0 |
-| 1 | `java/nio/ByteBuffer.mark()Ljava/nio/Buffer;` | commons-io-2.15.1 |
-| 1 | `java/nio/ByteBuffer.rewind()Ljava/nio/Buffer;` | commons-io-2.15.1 |
-| 1 | `java/nio/charset/CharsetDecoder.decode(Ljava/nio/ByteBuffer;)Ljava/nio/CharBuffer;` | snakeyaml-2.0 |
-| 1 | `java/nio/charset/CharsetDecoder.flush(Ljava/nio/CharBuffer;)Ljava/nio/charset/CoderResult;` | antlr4-runtime-4.7.2 |
+| 1 | `java/nio/file/FileSystem.getUserPrincipalLookupService()Ljava/nio/file/attribute/UserPrincipalLookupService;` | guava-33.4.6-jre |
+| 1 | `java/nio/file/FileSystem.provider()Ljava/nio/file/spi/FileSystemProvider;` | commons-io-2.15.1 |
+| 1 | `java/nio/file/Files.getFileStore(Ljava/nio/file/Path;)Ljava/nio/file/FileStore;` | commons-io-2.15.1 |
 | 1 | `java/text/DateFormat.numberFormat` | jackson-databind-2.16.1 |
+| 1 | `java/time/LocalDate.parse(Ljava/lang/CharSequence;)Ljava/time/LocalDate;` | tomlj-1.0.0 |
+| 1 | `java/time/LocalDate.withDayOfMonth(I)Ljava/time/LocalDate;` | tomlj-1.0.0 |
+| 1 | `java/time/LocalDate.withMonth(I)Ljava/time/LocalDate;` | tomlj-1.0.0 |
+| 1 | `java/time/LocalDate.withYear(I)Ljava/time/LocalDate;` | tomlj-1.0.0 |
+| 1 | `java/time/LocalDateTime.of(Ljava/time/LocalDate;Ljava/time/LocalTime;)Ljava/time/LocalDateTime;` | tomlj-1.0.0 |
+| 1 | `java/time/LocalTime.MAX` | commons-io-2.15.1 |
+| 1 | `java/time/LocalTime.MIN` | tomlj-1.0.0 |
+| 1 | `java/time/LocalTime.withHour(I)Ljava/time/LocalTime;` | tomlj-1.0.0 |
+| 1 | `java/time/LocalTime.withMinute(I)Ljava/time/LocalTime;` | tomlj-1.0.0 |
+| 1 | `java/time/LocalTime.withNano(I)Ljava/time/LocalTime;` | tomlj-1.0.0 |
+| 1 | `java/time/LocalTime.withSecond(I)Ljava/time/LocalTime;` | tomlj-1.0.0 |
+| 1 | `java/time/OffsetDateTime.of(Ljava/time/LocalDate;Ljava/time/LocalTime;Ljava/time/ZoneOffset;)Ljava/time/OffsetDateTime;` | tomlj-1.0.0 |
+| 1 | `java/time/OffsetDateTime.toInstant()Ljava/time/Instant;` | commons-io-2.15.1 |
 | 1 | `java/util/Collections.min(Ljava/util/Collection;)Ljava/lang/Object;` | antlr4-runtime-4.7.2 |
 | 1 | `java/util/Date.toInstant()Ljava/time/Instant;` | commons-io-2.15.1 |
 | 1 | `java/util/concurrent/ConcurrentHashMap.newKeySet()Ljava/util/concurrent/ConcurrentHashMap$KeySetView;` | guava-33.4.6-jre |
@@ -264,7 +176,7 @@
 | 1 | `sun/misc/Unsafe.objectFieldOffset(Ljava/lang/reflect/Field;)J` | guava-33.4.6-jre |
 | 1 | `sun/misc/Unsafe.putObject(Ljava/lang/Object;JLjava/lang/Object;)V` | guava-33.4.6-jre |
 
-## Methods the library declares that the VM has no native of (94)
+## Methods the library declares that the VM has no native of (90)
 
 | Referring classes | Gap | Jars |
 |---:|:---|:---|
@@ -274,10 +186,8 @@
 | 21 | `java/io/ObjectOutputStream.writeObject(Ljava/lang/Object;)V` | commons-io-2.15.1, commons-lang3-3.14.0, guava-33.4.6-jre |
 | 9 | `java/io/ObjectInputStream.readInt()I` | guava-33.4.6-jre |
 | 7 | `java/io/ObjectOutputStream.writeInt(I)V` | guava-33.4.6-jre |
-| 7 | `java/util/Collections.unmodifiableSortedSet(Ljava/util/SortedSet;)Ljava/util/SortedSet;` | guava-33.4.6-jre |
 | 5 | `java/util/concurrent/ConcurrentMap.computeIfAbsent(Ljava/lang/Object;Ljava/util/function/Function;)Ljava/lang/Object;` | commons-lang3-3.14.0 |
 | 4 | `java/io/ObjectInputStream.<init>(Ljava/io/InputStream;)V` | commons-io-2.15.1, commons-lang3-3.14.0 |
-| 4 | `java/util/Collections.unmodifiableSortedMap(Ljava/util/SortedMap;)Ljava/util/SortedMap;` | commons-io-2.15.1, guava-33.4.6-jre |
 | 3 | `java/io/ObjectStreamClass.getName()Ljava/lang/String;` | commons-io-2.15.1, commons-lang3-3.14.0 |
 | 3 | `java/net/InetAddress.getHostAddress()Ljava/lang/String;` | gson-2.10, guava-33.4.6-jre, jackson-databind-2.16.1 |
 | 3 | `java/net/URL.toURI()Ljava/net/URI;` | commons-io-2.15.1, guava-33.4.6-jre, jsoup-1.15.3 |
@@ -294,10 +204,8 @@
 | 2 | `java/net/InetAddress.getByName(Ljava/lang/String;)Ljava/net/InetAddress;` | gson-2.10, jackson-databind-2.16.1 |
 | 2 | `java/net/InetAddress.toString()Ljava/lang/String;` | jackson-databind-2.16.1 |
 | 2 | `java/net/URLConnection.getContentType()Ljava/lang/String;` | commons-io-2.15.1 |
-| 2 | `java/security/MessageDigest.update(Ljava/nio/ByteBuffer;)V` | commons-codec-1.16.1, guava-33.4.6-jre |
 | 2 | `java/util/Currency.getInstance(Ljava/lang/String;)Ljava/util/Currency;` | gson-2.10, jackson-databind-2.16.1 |
 | 2 | `java/util/concurrent/ArrayBlockingQueue.<init>(I)V` | guava-33.4.6-jre, jackson-core-2.16.1 |
-| 2 | `javax/crypto/Mac.update(Ljava/nio/ByteBuffer;)V` | commons-codec-1.16.1, guava-33.4.6-jre |
 | 1 | `java/io/File.<init>(Ljava/net/URI;)V` | guava-33.4.6-jre |
 | 1 | `java/io/ObjectInputStream.close()V` | commons-lang3-3.14.0 |
 | 1 | `java/io/ObjectInputStream.readUTF()Ljava/lang/String;` | jackson-core-2.16.1 |
@@ -343,7 +251,7 @@
 | 1 | `java/net/URLConnection.setAllowUserInteraction(Z)V` | commons-io-2.15.1 |
 | 1 | `java/net/URLConnection.setIfModifiedSince(J)V` | commons-io-2.15.1 |
 | 1 | `java/net/URLConnection.setRequestProperty(Ljava/lang/String;Ljava/lang/String;)V` | commons-io-2.15.1 |
-| 1 | `java/nio/charset/Charset.encode(Ljava/lang/String;)Ljava/nio/ByteBuffer;` | commons-io-2.15.1 |
+| 1 | `java/nio/file/DirectoryIteratorException.getCause()Ljava/io/IOException;` | guava-33.4.6-jre |
 | 1 | `java/util/AbstractQueue.remove()Ljava/lang/Object;` | guava-33.4.6-jre |
 | 1 | `java/util/Arrays.compareUnsigned([B[B)I` | guava-33.4.6-jre |
 | 1 | `java/util/Collections.enumeration(Ljava/util/Collection;)Ljava/util/Enumeration;` | commons-io-2.15.1 |

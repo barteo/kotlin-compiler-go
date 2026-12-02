@@ -396,6 +396,16 @@ java/security/PrivilegedActionException
 java/security/AccessController
 java/sql/SQLException
 java/sql/Blob
+# tomlj's TomlType names these as class constants; java.time itself
+# is batch 5.
+java/time/LocalDate
+= java/time/LocalDate
+java/time/LocalDateTime
+= java/time/LocalDateTime
+java/time/LocalTime
+= java/time/LocalTime
+java/time/OffsetDateTime
+= java/time/OffsetDateTime
 
 # gson and others allocate objects without a constructor through
 # Unsafe; the rest of Unsafe stays out so libraries take their
@@ -524,6 +534,14 @@ java/nio/file/attribute/BasicFileAttributes
 java/nio/file/attribute/FileAttribute
 java/nio/file/attribute/PosixFilePermission
 java/nio/file/attribute/PosixFilePermissions
+java/nio/file/attribute/DosFileAttributeView
+java/nio/file/attribute/DosFileAttributes
+java/nio/file/attribute/PosixFileAttributeView
+java/nio/file/attribute/PosixFileAttributes
+java/nio/file/attribute/FileOwnerAttributeView
+java/nio/file/attribute/UserPrincipal
+java/nio/file/attribute/GroupPrincipal
+java/security/Principal
 java/nio/channels/Channel
 java/nio/channels/InterruptibleChannel
 java/nio/channels/ReadableByteChannel

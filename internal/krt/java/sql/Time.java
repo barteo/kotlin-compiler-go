@@ -15,4 +15,6 @@ public class Time extends java.util.Date {
     public native void setYear(int p0);
     public native void setMonth(int p0);
     public native void setDate(int p0);
+    public static native java.sql.Time valueOf(java.time.LocalTime p0);
+    public native java.time.LocalTime toLocalTime();
 }
