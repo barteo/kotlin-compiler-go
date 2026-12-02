@@ -214,7 +214,7 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 			return res, nil
 		}
 		if c.kotlinc != "" {
-			if res.other = kotlincError(output); res.other == "" {
+			if res.other = kotlincError(output, usesCheckType(t)); res.other == "" {
 				continue
 			}
 			return res, nil
@@ -369,12 +369,13 @@ func panicWhere(lines []string) string {
 
 // kotlincError returns the first error kotlinc reported, or "" if all
 // are the test infrastructure's: the CHECK_TYPE helpers, and the tests
-// that call them, use names (_) that kotlinc rejects outside it.
-func kotlincError(out string) string {
+// that call them (checkType), use names (_) that kotlinc rejects outside
+// it. A test without them that uses such a name expects the error.
+func kotlincError(out string, checkType bool) string {
 	ignored := false
 	for _, line := range strings.Split(out, "\n") {
 		if strings.Contains(line, "error:") {
-			if strings.Contains(line, "/src/helpers/") || strings.Contains(line, "error: names _, __, ___") {
+			if strings.Contains(line, "/src/helpers/") || checkType && strings.Contains(line, "error: names _, __, ___") {
 				ignored = true
 				continue
 			}
@@ -386,6 +387,9 @@ func kotlincError(out string) string {
 	}
 	return strings.TrimSpace(out)
 }
+
+// usesCheckType reports whether the test adds the CHECK_TYPE helpers.
+func usesCheckType(t *test) bool { return t.has("CHECK_TYPE") || t.has("CHECK_TYPE_WITH_EXACT") }
 
 // progress prints how many tests are done, every 500.
 func progress(done int64, total int) {
