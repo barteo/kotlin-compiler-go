@@ -1119,9 +1119,16 @@ type LocalFun struct {
 }
 
 type VarStmt struct {
-	P       Pos
+	P Pos
+	// NameP is the position of the name.
+	NameP   Pos
 	Name    string
 	Mutable bool
+	// Unnamed is set on val _ = e, _ not in backticks, which declares
+	// nothing: it only evaluates e, and may be repeated in a scope.
+	Unnamed bool
+	// ByP is the position of a delegated property's by.
+	ByP Pos
 	// Lateinit is set on a local lateinit var, written at LateinitP.
 	Lateinit  bool
 	LateinitP Pos
@@ -1177,9 +1184,16 @@ type For struct {
 	P     Pos
 	Label string // loop@ for
 	Var   string
-	Names []string   // for ((a, b) in xs): the names of a destructuring declaration
-	Types []*TypeRef // and their types, nil where omitted
-	Type  *TypeRef   // for (x: T in xs): the variable's type, nil if omitted
+	// VarP is the position of Var, and Unnamed is set when it is _, not
+	// in backticks.
+	VarP    Pos
+	Unnamed bool
+	Names   []string   // for ((a, b) in xs): the names of a destructuring declaration
+	Types   []*TypeRef // and their types, nil where omitted
+	Type    *TypeRef   // for (x: T in xs): the variable's type, nil if omitted
+	// Typed is set by the checker on a loop whose variable has a declared
+	// type, as it clears Type.
+	Typed bool
 	// Annotations are the variable's, for (@A x in xs), and Entries
 	// those of the names of a destructuring declaration, nil where there
 	// are none. The checker checks them; class files don't keep them.
@@ -1670,6 +1684,11 @@ type Call struct {
 	// TrailingNL is set on a call whose trailing lambda is on a line
 	// after the call's: f()\n{ }.
 	TrailingNL bool
+	// ModifierForm is set on a call in the form of kotlin.suspend's
+	// modifier form, which kotlinc's FirSuspendCallChecker looks for: a
+	// trailing lambda alone, without parentheses, x.f { }, or an infix
+	// call whose right operand is a lambda not in parentheses, x f { }.
+	ModifierForm bool
 	// Dropped is set by the checker on such a call that takes no lambda
 	// there: the lambda, which isn't an argument, and is reported
 	// wherever the call is checked.
@@ -1719,6 +1738,9 @@ type Call struct {
 	// FromRef is set by the checker on the call a callable reference's
 	// lambda makes.
 	FromRef bool
+	// RefNameP is set with FromRef: where the reference's name is
+	// written, ::f, at which kotlinc reports some errors of its call.
+	RefNameP Pos
 	// Value is set by the checker on a call that a compiler plugin
 	// replaces with an expression, which is generated instead: the
 	// serialization plugin's serializer<T>() of a known T.
@@ -1904,9 +1926,10 @@ type Lambda struct {
 // CallableRef is a callable reference: ::f, C::m, x::m, ::C, or the same
 // with a generic class name, Box<*>::get.
 type CallableRef struct {
-	X    Expr     // the left side as parsed, a class name or a value; nil for ::f
-	Type *TypeRef // the left side when it has type arguments
-	Name string
+	X     Expr     // the left side as parsed, a class name or a value; nil for ::f
+	Type  *TypeRef // the left side when it has type arguments
+	Name  string
+	NameP Pos // where Name is written
 
 	// Set by the checker.
 	Bound     *types.VarSym // a local holding a bound receiver, x in x::m
@@ -2043,11 +2066,15 @@ type WhenBranch struct {
 
 type When struct {
 	exprBase
-	Subject  Expr     // may be nil
-	SubjVar  string   // x in when (val x = e)
-	SubjType *TypeRef // its declared type, if any
-	Branches []*WhenBranch
-	SubjSym  *types.VarSym // the local holding the subject: x, or a temp
+	Subject Expr   // may be nil
+	SubjVar string // x in when (val x = e)
+	// SubjVarP is the position of SubjVar, and SubjUnnamed is set when it
+	// is _, not in backticks: when (val _ = e).
+	SubjVarP    Pos
+	SubjUnnamed bool
+	SubjType    *TypeRef // its declared type, if any
+	Branches    []*WhenBranch
+	SubjSym     *types.VarSym // the local holding the subject: x, or a temp
 	// NoMatch is the exception class that a when used as a value throws if
 	// no branch matches, when it is exhaustive without an else branch.
 	NoMatch string

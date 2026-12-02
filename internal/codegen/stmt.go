@@ -98,6 +98,13 @@ func (g *gen) stmt(s syntax.Stmt) {
 			g.code.Local(storeOp(d.Type), g.slot(d))
 			break
 		}
+		if s.Unnamed && s.Init != nil {
+			// val _ = e has no storage: e is evaluated, as kotlinc,
+			// converted to the declared type, and its value dropped.
+			g.exprAs(s.Init, s.Sym.Type)
+			g.pop(s.Sym.Type)
+			break
+		}
 		if s.Sym.UnitLocal() {
 			if s.Init != nil {
 				g.exprAs(s.Init, types.UnitType)

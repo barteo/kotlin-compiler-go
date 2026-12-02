@@ -2702,9 +2702,22 @@ func (g *gen) when(x *syntax.When, t types.Type, value bool) {
 	var subj *types.VarSym
 	if x.Subject != nil {
 		subj = x.SubjSym
-		g.setSlot(subj, g.code.AllocLocal(desc(subj.Type)))
-		g.named(subj)
-		g.exprAs(x.Subject, subj.Type)
+		if subj.UnitLocal() {
+			// A subject of type Unit, whose conditions test a value: as
+			// kotlinc, the kotlin.Unit object in a local, which reading
+			// a when (val x = …)'s x needn't load (see UnitLocal).
+			g.exprAs(x.Subject, subj.Type)
+			obj := *subj
+			obj.Type = types.ClassType(unitClass)
+			subj = &obj
+			g.setSlot(subj, g.code.AllocLocal(desc(subj.Type)))
+			g.named(subj)
+			g.code.FieldInsn(cf.GETSTATIC, "kotlin/Unit", "INSTANCE", "Lkotlin/Unit;")
+		} else {
+			g.setSlot(subj, g.code.AllocLocal(desc(subj.Type)))
+			g.named(subj)
+			g.exprAs(x.Subject, subj.Type)
+		}
 		g.code.Local(storeOp(subj.Type), g.slot(subj))
 	}
 	end := cf.NewLabel()

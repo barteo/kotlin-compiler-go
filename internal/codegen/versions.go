@@ -189,20 +189,32 @@ func (g *gen) versionOverloads(fd *syntax.FunDecl, owner *types.ClassSym, access
 // ctorVersionOverloads generates the version overloads of constructor
 // ctor, declared with modifiers m and parameters params, which more, if
 // not nil, gives a primary constructor's parameters' other annotations
-// of: each calls the constructor with the newer parameters omitted.
+// of: each calls the constructor with the newer parameters omitted. Those
+// of an inner class take the outer instance first, and those of an enum
+// class, which are private, the entry's name and ordinal, as kotlinc's.
 func (g *gen) ctorVersionOverloads(m *syntax.Modifiers, ctor *types.FunSym, params []*syntax.Param, more func(i int) []syntax.Annotation) {
 	ws := versionWrappers(params, more)
-	if cls := ctor.Owner; len(ws) == 0 || len(params) != len(ctor.Params) || cls == nil || cls.Value ||
-		cls.Inner || cls.Entries != nil || cls.Local || cls.Anonymous {
-		// Not yet those whose constructors take more than their
-		// parameters: an inner class's outer instance, an enum entry's
-		// name and ordinal, a local class's captures.
+	if cls := ctor.Owner; len(ws) == 0 || len(params) != len(ctor.Params) || cls == nil || cls.Value || cls.Local || cls.Anonymous {
+		// A local class's constructor can't have them
+		// (INVALID_VERSIONING_ON_LOCAL_FUNCTION), and a value class's
+		// secondary one has none, as with kotlinc.
 		return
 	}
-	d := defaultsDesc(methodDesc(ctor.Params, types.UnitType), len(ctor.Params), ctorMarker)
+	cls := ctor.Owner
+	enum := cls.Entries != nil
+	full := ctorJVMDesc(ctor)
+	lead := "" // what the constructors take before the parameters
+	switch {
+	case cls.Inner:
+		lead = desc(cls.Outer.This())
+	case enum:
+		lead = "Ljava/lang/String;I"
+		full = "(" + lead + full[1:]
+	}
+	d := defaultsDesc(full, len(ctor.Params), ctorMarker)
 	access := uint16(cf.AccPublic)
 	switch {
-	case m.Visibility == syntax.Private || ctor.Private:
+	case m.Visibility == syntax.Private || ctor.Private || enum:
 		access = cf.AccPrivate
 	case m.Visibility == syntax.Protected:
 		access = cf.AccProtected
@@ -210,6 +222,7 @@ func (g *gen) ctorVersionOverloads(m *syntax.Modifiers, ctor *types.FunSym, para
 	for _, w := range ws {
 		kept := taken(ctor.Params, w.omitted)
 		wd := methodDesc(kept, types.UnitType)
+		wd = "(" + lead + wd[1:]
 		if g.cls.HasMethod("<init>", wd) {
 			continue // a @JvmOverloads overload's, which kotlinc reports a clash of
 		}
@@ -219,31 +232,46 @@ func (g *gen) ctorVersionOverloads(m *syntax.Modifiers, ctor *types.FunSym, para
 		}
 		g.code = g.cls.NewMethod(acc, "<init>", wd)
 		mr := g.cls.LastMethod()
-		var ps []sigPart
-		for i, p := range ctor.Params {
+		var keptParams []*syntax.Param
+		for i, p := range params {
 			if !w.omitted.has(i) {
-				var ref *syntax.TypeRef
-				if !params[i].Vararg {
-					ref = params[i].Type
-				}
-				ps = append(ps, typedPart(p.Type, ref))
+				keptParams = append(keptParams, p)
 			}
 		}
-		if s := methodSig(nil, ps, sigPart{t: types.UnitType}, wd, 0, g.wildcards(m.Annotations, ctor.Owner)); s != "" {
-			mr.SetSignature(s)
-		}
+		wc := *ctor
+		wc.Params, wc.Desc = kept, ""
+		g.signCtor(mr, cls, &wc, keptParams, wd, m.Annotations)
 		deprecateWrapper(mr, w.version)
-		g.code.Local(cf.ALOAD, g.code.AllocLocal("L"+ctor.Owner.Name+";"))
+		g.code.AllocLocal("L" + ctor.Owner.Name + ";")
+		var leadSlots []int
+		for _, ld := range cf.DescParams("(" + lead + ")V") {
+			leadSlots = append(leadSlots, g.code.AllocLocal(ld))
+		}
+		var slots []int
+		for i, p := range ctor.Params {
+			slot := -1
+			if !w.omitted.has(i) {
+				slot = g.code.AllocLocal(desc(p.Type))
+				g.code.NameLocal(slot, p.Name)
+			}
+			slots = append(slots, slot)
+		}
+		for i, p := range ctor.Params {
+			if slots[i] >= 0 {
+				g.checkParam(slots[i], p.Type, p.Name)
+			}
+		}
+		g.code.Local(cf.ALOAD, 0)
+		for j, ld := range cf.DescParams("(" + lead + ")V") {
+			g.code.Local(loadOpOf(ld), leadSlots[j])
+		}
 		for i, p := range ctor.Params {
 			pd := desc(p.Type)
-			if w.omitted.has(i) {
+			if slots[i] < 0 {
 				g.zero(pd)
 				continue
 			}
-			slot := g.code.AllocLocal(pd)
-			g.code.NameLocal(slot, p.Name)
-			g.checkParam(slot, p.Type, p.Name)
-			g.code.Local(loadOpOf(pd), slot)
+			g.code.Local(loadOpOf(pd), slots[i])
 		}
 		g.pushMask(w.omitted, len(ctor.Params))
 		g.code.Invoke(cf.INVOKESPECIAL, ctor.Owner.Name, "<init>", d)
@@ -251,15 +279,7 @@ func (g *gen) ctorVersionOverloads(m *syntax.Modifiers, ctor *types.FunSym, para
 		g.check()
 
 		// The overload's own constructor for omitted arguments.
-		var keptParams []*syntax.Param
-		for i, p := range params {
-			if !w.omitted.has(i) {
-				keptParams = append(keptParams, p)
-			}
-		}
 		if hasDefaults(keptParams) {
-			wc := *ctor
-			wc.Params, wc.Desc = kept, ""
 			g.defaultConstructor(&wc, keptParams)
 		}
 	}

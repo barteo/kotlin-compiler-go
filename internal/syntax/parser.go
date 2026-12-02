@@ -2613,13 +2613,15 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 			p.errorLater(lt.Pos, LocalTypeParamsMsg)
 		}
 		name := p.ident()
-		vs := &VarStmt{P: t.Pos, Name: name.Text, Mutable: t.Kind == VAR, TypeParams: tps}
+		vs := &VarStmt{P: t.Pos, NameP: name.Pos, Name: name.Text, Mutable: t.Kind == VAR, TypeParams: tps}
+		vs.Unnamed = name.Kind == IDENT && name.Text == "_" && !name.Quoted
 		if p.at(COLON) {
 			p.next()
 			p.skipNL()
 			vs.Type = p.parseType()
 		}
 		if t := p.tok(); t.Kind == IDENT && t.Text == "by" {
+			vs.ByP = t.Pos
 			p.next()
 			p.skipNL()
 			vs.Delegate = p.parseExpr()
@@ -2660,7 +2662,8 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 		if p.at(LPAREN) || p.at(LBRACK) {
 			f.Names, f.Types, f.Entries, f.Form = p.destructuringEntries(true) // for ((k, v) in m)
 		} else {
-			f.Var = p.ident().Text
+			name := p.ident()
+			f.Var, f.VarP, f.Unnamed = name.Text, name.Pos, name.Text == "_" && !name.Quoted
 			if p.at(COLON) {
 				p.next()
 				f.Type = p.parseType()
@@ -2833,13 +2836,10 @@ func (p *parser) parseBinary(min int8) Expr {
 		case k == IDENT && rangeWords[op.Text] == 0:
 			m := &Member{X: x, Name: op.Text}
 			m.P = op.Pos
-			if op.Text == "suspend" && p.at(FUN) {
-				// x suspend fun() {} reads as kotlin.suspend's modifier form,
-				// which an infix suspend function must not take.
-				p.errorLater(op.Pos, "modifier form for a non-built-in 'suspend' function is not allowed")
-			}
+			lambda := p.at(LBRACE) || p.at(AT) || p.at(LABEL) || p.at(FUN)
 			c := &Call{Fun: m, Args: []Expr{p.parseBinary(lv + 1)}, Infix: true}
-			c.P = op.Pos
+			_, ok := c.Args[0].(*Lambda)
+			c.P, c.ModifierForm = op.Pos, lambda && ok
 			LabelLambdas(c)
 			x = c
 		default:
@@ -3041,7 +3041,7 @@ func (p *parser) parsePostfix() Expr {
 			}
 			p.annotate(l, as)
 			if !ok {
-				fn = &Call{Fun: x}
+				fn = &Call{Fun: x, ModifierForm: true}
 				fn.P = t.Pos
 				x = fn
 			}
@@ -3053,6 +3053,19 @@ func (p *parser) parsePostfix() Expr {
 			return x
 		}
 	}
+}
+
+// suspendLambdaAfter reports whether the tokens from j, after a
+// suspend, are its lambda on the same line, which may have annotations
+// and a label.
+func (p *parser) suspendLambdaAfter(j int) bool {
+	switch p.toks[j].Kind {
+	case LBRACE:
+		return true
+	case AT, LABEL:
+		return p.lambdaAfter(j)
+	}
+	return false
 }
 
 // lambdaAfter reports whether the tokens from j are a lambda with
@@ -3179,7 +3192,8 @@ func (p *parser) parseColonColon(x Expr, ref *TypeRef) Expr {
 		cl.P = t.Pos
 		return cl
 	}
-	return p.callableRef(t.Pos, &CallableRef{X: x, Type: ref, Name: p.underscoreRef(p.ident()).Text})
+	name := p.underscoreRef(p.ident())
+	return p.callableRef(t.Pos, &CallableRef{X: x, Type: ref, Name: name.Text, NameP: name.Pos})
 }
 
 // callableRef returns a callable reference, as a lambda for the checker to
@@ -3309,12 +3323,21 @@ func (p *parser) parsePrimary() Expr {
 			l.SuspendMod = slices.ContainsFunc(mods, func(m Mod) bool { return m.Name == "suspend" })
 			return l
 		}
-		if t.Text == "suspend" && p.toks[p.i+1].Kind == LBRACE {
+		if t.Text == "suspend" && !t.Quoted && p.suspendLambdaAfter(p.i+1) {
 			// suspend { x: Int -> x }, a lambda with the suspend modifier,
+			// which may have annotations and a label, suspend @A l@ { },
 			// as kotlinc's ParseLambdaWithSuspendModifier parses it, rather
 			// than a call of kotlin.suspend.
 			p.next()
-			l := p.parseLambda()
+			var as []Annotation
+			for p.at(AT) {
+				as = append(as, p.annotation())
+			}
+			l := p.trailingLambda()
+			for _, a := range as {
+				AnnotateLambda(l, a)
+			}
+			p.annotate(l, as)
 			l.P, l.SuspendMod = t.Pos, true
 			return l
 		}
@@ -3405,7 +3428,8 @@ func (p *parser) parsePrimary() Expr {
 		if p.at(CLASS) {
 			p.failAt(t.Pos, "a class literal needs a class or a value before ::")
 		}
-		return p.callableRef(t.Pos, &CallableRef{Name: p.underscoreRef(p.ident()).Text})
+		name := p.underscoreRef(p.ident())
+		return p.callableRef(t.Pos, &CallableRef{Name: name.Text, NameP: name.Pos})
 	case AT:
 		// An annotated expression, whose annotation can be on the line
 		// before it (see File.Annotated, and annotateLambda).
@@ -3768,7 +3792,8 @@ func (p *parser) parseWhen() Expr {
 		if p.at(VAL) {
 			// when (val x = e): x is the subject, in scope in the branches.
 			p.next()
-			n.SubjVar = p.ident().Text
+			name := p.ident()
+			n.SubjVar, n.SubjVarP, n.SubjUnnamed = name.Text, name.Pos, name.Text == "_" && !name.Quoted
 			if p.at(COLON) {
 				p.next()
 				n.SubjType = p.parseType()

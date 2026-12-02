@@ -392,22 +392,22 @@ Kotlin 2.5.0-RC2's tests on `kc`, which the baselines in
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
 | run (of 11,558) | 9,255 | |
-| rejects invalid | 4,772 | 51.6% |
-| accepts valid | 4,422 | 47.8% |
-| rejects valid | 17 | 0.2% |
+| rejects invalid | 4,777 | 51.6% |
+| accepts valid | 4,424 | 47.8% |
+| rejects valid | 15 | 0.2% |
 | parse/unsupported | 1 | |
-| accepts invalid | 43 | 0.5% |
+| accepts invalid | 38 | 0.4% |
 | crash | 0 | |
 
-`kc` agrees with `kotlinc` on 99.3% of the diagnostics tests it runs,
-and reports 23,605 of the 23,886 expected errors (98.8%) on their lines,
-22,388 of them (93.7%) under the names `kotlinc` gives them (the rest is
+`kc` agrees with `kotlinc` on 99.4% of the diagnostics tests it runs,
+and reports 23,622 of the 23,886 expected errors (98.9%) on their lines,
+22,405 of them (93.8%) under the names `kotlinc` gives them (the rest is
 the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 4,251 of the 4,462 expected warnings (95.3%), with 25 warnings on
-lines that expect none. It reports 387 errors on lines that expect
+and 4,259 of the 4,462 expected warnings (95.5%), with 25 warnings on
+lines that expect none. It reports 369 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
-32 of them in tests `kotlinc` compiles.
+15 of them in tests `kotlinc` compiles.
 
 Every box test passes. The tests of the features still experimental in
 Kotlin 2.5 aren't run: those that turn one on with `LANGUAGE`, and
@@ -424,8 +424,8 @@ markup says. Most of the failures are among them (see
 [kotlin-2.5-gaps.md](kotlin-2.5-gaps.md)):
 
 - **Rejects valid**: exhaustiveness and type parameters
-  (`tests/when/`, 3), and repeated `_` locals (2).
-- **Accepts invalid**: 43 tests, by the errors they expect led by
+  (`tests/when/`, 3).
+- **Accepts invalid**: 38 tests, by the errors they expect led by
   `ARGUMENT_TYPE_MISMATCH`, `UNRESOLVED_REFERENCE` and
   `UNSUPPORTED_FEATURE` (6 each).
 - **Parse/unsupported**: a companion block in a test that turns
