@@ -1,4 +1,4 @@
-// The warnings kotlinc 2.4.21 reports of type arguments inferred as an
+// The warnings kotlinc 2.5.0 reports of type arguments inferred as an
 // intersection that is or may be empty: each line ends with a comment
 // naming the warnings it reports, if any.
 import kotlin.reflect.KProperty
@@ -61,4 +61,21 @@ fun bare4() = run {
 }
 fun bare5() = run {
     bareI<BareI>()
+}
+
+// Among several candidates, as of 2.5 one whose variable's upper
+// constraints have an empty intersection is inapplicable only if another
+// one is applicable; otherwise it is inferred with a warning.
+abstract class OvFoo<T>
+abstract class OvBar<T> : OvFoo<T>(), Comparable<OvBar<T>>
+fun <T : Comparable<T>, S : T> greater(x: OvBar<in S>, t: T): Int = 0
+fun <T : Comparable<T>, S : T> greater(x: OvBar<in S>, other: OvFoo<T>): String = ""
+interface Expr<K>
+interface Typed<K> : Expr<K>
+class Column<T> : Typed<T>
+infix fun <T : Comparable<T>, S : T?> Typed<in S>.less(t: T) {}
+infix fun <T : Comparable<T>, S : T?> Expr<in S>.less(other: Expr<in S>) {}
+fun overloads(b: OvBar<Long>, x: Column<Long?>, y: Double): String {
+    x less y // INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING
+    return greater(b, b)
 }

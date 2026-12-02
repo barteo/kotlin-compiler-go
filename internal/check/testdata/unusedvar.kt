@@ -1,4 +1,4 @@
-// The warnings kotlinc 2.4.21 reports with -Wextra of the local variables
+// The warnings kotlinc 2.5.0 reports with -Wextra of the local variables
 // below, as TestWarningsUnusedVar reads them: each line ends with a
 // comment naming the warnings it reports, if any.
 import kotlin.reflect.KProperty

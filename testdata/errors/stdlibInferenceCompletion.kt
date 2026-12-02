@@ -119,12 +119,12 @@ fun returnInCatch(f: () -> String?) = run {
     val foo = try {
         f
     } catch (e: Exception) {
-        return { "1" }
+        return { "1" } // ERROR needs an explicit return type
     }
     { "2" }
 }
 
-fun returnInLambda(b: Boolean) = run { if (b) return 1; 2 }
+fun returnInLambda(b: Boolean) = run { if (b) return 1; 2 } // ERROR needs an explicit return type
 fun returnUnitInLambda(b: Boolean) = run { if (b) return; 2 } // ERROR return type mismatch
 fun returnInBody(x: Int?) = x ?: return 0 // ERROR needs an explicit return type
 

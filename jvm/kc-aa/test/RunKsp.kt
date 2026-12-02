@@ -5,7 +5,7 @@
 //	RunKsp SRC_DIR[:SRC_DIR...] OUT_DIR [LIB[:LIB...]] (-Dksp.backend=kc|aa)
 //
 // LIBs are the module's libraries; system properties ksp.arg.NAME=VALUE
-// are processor options, and ksp.languageVersion (default 2.4) is the
+// are processor options, and ksp.languageVersion (default 2.5) is the
 // language and API version: stock KSP 2.3.x's needs 2.3. ksp.incremental=true
 // asks for incremental processing, with the caches in OUT_DIR/caches;
 // ksp.modified and ksp.removed list the sources changed since the last run
@@ -68,7 +68,7 @@ fun run(args: Array<String>): Int {
         kotlinOutputDir = File(out, "kotlin")
         javaOutputDir = File(out, "java")
         resourceOutputDir = File(out, "resources")
-        languageVersion = System.getProperty("ksp.languageVersion", "2.4")
+        languageVersion = System.getProperty("ksp.languageVersion", "2.5")
         apiVersion = languageVersion
         jvmTarget = "17"
         jvmDefaultMode = "enable"

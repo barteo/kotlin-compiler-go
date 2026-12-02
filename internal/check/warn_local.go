@@ -114,10 +114,10 @@ func (c *Checker) localWarnings() {
 			}
 		case *syntax.Call:
 			c.platformArgWarning(n)
-			if !c.inferredBoundsWarning(n, delegateAt(n, calleePos(n))) {
-				// One warning of a call's type arguments, as K2's.
+			if _, ok := c.inferredBounds[n]; !ok {
+				// One diagnostic of a call's type arguments, as K2's (see
+				// inferredBoundErrors).
 				c.emptyIntersectionWarningAt(n, delegateAt(n, calleePos(n)))
-				c.inferredAliasBounds(n)
 			}
 			c.atomicWarnings(n)
 			c.redundantSpreads(n)

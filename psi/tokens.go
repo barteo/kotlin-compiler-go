@@ -78,6 +78,7 @@ var (
 		"operator": KindOPERATOR_KEYWORD, "infix": KindINFIX_KEYWORD, "suspend": KindSUSPEND_KEYWORD,
 		"expect": KindEXPECT_KEYWORD,
 		"actual": KindACTUAL_KEYWORD, "value": KindVALUE_KEYWORD, "context": KindCONTEXT_KEYWORD,
+		"error": KindERROR_KEYWORD,
 	}
 
 	// keywordValue is KtKeywordToken.getValue for every keyword kind.
@@ -120,7 +121,7 @@ var (
 	}()
 
 	// modifierKeywords is KtTokens.MODIFIER_KEYWORDS. Kotlin 2.4 dropped
-	// header, impl and contract from it.
+	// header, impl and contract from it; Kotlin 2.5 added error.
 	modifierKeywords = newSet(KindABSTRACT_KEYWORD, KindENUM_KEYWORD, KindOPEN_KEYWORD,
 		KindINNER_KEYWORD, KindOVERRIDE_KEYWORD, KindPRIVATE_KEYWORD, KindPUBLIC_KEYWORD, KindINTERNAL_KEYWORD,
 		KindPROTECTED_KEYWORD, KindOUT_KEYWORD, KindIN_KEYWORD, KindFINAL_KEYWORD, KindVARARG_KEYWORD,
@@ -128,7 +129,7 @@ var (
 		KindINLINE_KEYWORD, KindNOINLINE_KEYWORD, KindTAILREC_KEYWORD, KindEXTERNAL_KEYWORD,
 		KindANNOTATION_KEYWORD, KindCROSSINLINE_KEYWORD, KindCONST_KEYWORD, KindOPERATOR_KEYWORD,
 		KindINFIX_KEYWORD, KindSUSPEND_KEYWORD, KindEXPECT_KEYWORD,
-		KindACTUAL_KEYWORD, KindFUN_KEYWORD, KindVALUE_KEYWORD)
+		KindACTUAL_KEYWORD, KindFUN_KEYWORD, KindVALUE_KEYWORD, KindERROR_KEYWORD)
 
 	valVar = newSet(KindVAL_KEYWORD, KindVAR_KEYWORD)
 

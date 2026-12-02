@@ -1,4 +1,4 @@
-// What kotlinc 2.4.21 reports of arguments passed for a parameter whose
+// What kotlinc 2.5.0 reports of arguments passed for a parameter whose
 // type has an invariant argument that a star or an in projection of the
 // receiver replaces, Kotlin's captured type, which takes no other type;
 // and of null passed for a Java T, which makes T Nothing? if nothing else

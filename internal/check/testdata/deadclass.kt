@@ -1,4 +1,4 @@
-// The warnings kotlinc 2.4.21 reports with -Wextra of the code of the
+// The warnings kotlinc 2.5.0 reports with -Wextra of the code of the
 // classes below that can't run, after a property's initializer that
 // always jumps, as TestWarningsDeadClass reads them: each line ends with
 // a comment naming the warnings it reports, if any. They follow the

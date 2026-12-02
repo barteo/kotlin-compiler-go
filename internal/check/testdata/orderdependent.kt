@@ -1,4 +1,4 @@
-// The warnings kotlinc 2.4.21 reports of x.f() that may invoke a property
+// The warnings kotlinc 2.5.0 reports of x.f() that may invoke a property
 // f whose type is omitted, as TestWarningsOrderDependent reads them: the
 // property is being inferred, or its inference runs into a cycle, so the
 // result depends on the order of inference (KT-76240). Its own

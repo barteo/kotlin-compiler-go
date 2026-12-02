@@ -799,7 +799,11 @@ func (r *stubRun) buildShared(saved map[*types.TypeParamSym]*stubRun) (*system, 
 		t := types.VarType(tv.v)
 		for _, l := range slices.Clone(tv.lower) {
 			if w := trial.unfixedVar(l); w != nil && w != tv && !l.N {
-				trial.addUpper(w, t)
+				if trial.apply(l).D {
+					trial.addUpper(w, t.Nullable()) // V & Any <: tv, of V <: tv?
+				} else {
+					trial.addUpper(w, t)
+				}
 			}
 		}
 		for _, u := range slices.Clone(tv.upper) {

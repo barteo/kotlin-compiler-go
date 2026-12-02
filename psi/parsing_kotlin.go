@@ -1,6 +1,6 @@
 package psi
 
-// Port of KotlinParsing from Kotlin 2.4.21 (see THIRD_PARTY_NOTICES.md).
+// Port of KotlinParsing from Kotlin 2.5.0 (see THIRD_PARTY_NOTICES.md).
 // Methods keep the Java order, control flow and error messages so that
 // trees match stock Kotlin. Java null element types are kNone; Java
 // overloads get suffixed names (see parsing_shared.go).
@@ -41,7 +41,7 @@ var (
 	kpCommaColonGtSet               = newSet(KindCOMMA, KindCOLON, KindGT)
 	kpIdentifierRbracketLbracketSet = newSet(KindIDENTIFIER, KindRBRACKET, KindLBRACKET)
 	kpLbraceRbraceSet               = newSet(KindLBRACE, KindRBRACE)
-	kpCommaSemicolonRbraceSet       = newSet(KindCOMMA, KindSEMICOLON, KindRBRACE)
+	kpNoModifiersBeforeForEnumEntry = newSet(KindCOMMA, KindSEMICOLON, KindRBRACE, KindLPAR, KindLBRACE)
 	kpValueArgsRecoverySet          = newSet(KindLBRACE, KindSEMICOLON, KindRPAR, kEOLOrSemicolon, KindRBRACE)
 	kpPropertyNameFollowSet         = newSet(KindCOLON, KindEQ, KindLBRACE, KindRBRACE, KindSEMICOLON,
 		KindVAL_KEYWORD, KindVAR_KEYWORD, KindFUN_KEYWORD, KindCLASS_KEYWORD)
@@ -115,7 +115,7 @@ func (p *kotlinParsing) initPatterns() {
 			}
 			if topLevel && p.at(KindIDENTIFIER) {
 				la := p.lookahead(1)
-				return la != KindLT && la != KindDOT && la != KindSAFE_ACCESS && la != KindQUEST
+				return la != KindLT && la != KindDOT && la != KindSAFE_ACCESS && la != KindQUEST && la != KindOR
 			}
 			return false
 		},
@@ -166,7 +166,7 @@ func (p *kotlinParsing) parseTypeCodeFragment() {
 
 func (p *kotlinParsing) parseExpressionCodeFragment() {
 	marker := p.mark()
-	p.expr.parseExpression()
+	p.expr.parseBlockLevelExpression()
 
 	p.checkForUnexpectedSymbols()
 
@@ -1070,7 +1070,7 @@ const (
 func (p *kotlinParsing) parseEnumEntry() kpParseEnumEntryResult {
 	entry := p.mark()
 
-	p.parseModifierList(kpCommaSemicolonRbraceSet)
+	p.parseModifierList(kpNoModifiersBeforeForEnumEntry)
 
 	if !p.atSet(kpSoftKeywordsAtMemberStart) && p.at(KindIDENTIFIER) {
 		p.advance() // IDENTIFIER
@@ -1386,7 +1386,8 @@ func (p *kotlinParsing) parseProperty(mode declarationParsingMode) Kind {
 
 	beforeName.Drop()
 
-	if mode.accessorsAllowed() {
+	// Destructuring declarations have no accessors or backing fields, so the following tokens are left to the caller
+	if mode.accessorsAllowed() && !multiDeclaration {
 		// It's only needed for non-local properties, because in local ones:
 		// "val a = 1; b" must not be an infix call of b on "val ...;"
 
@@ -1748,7 +1749,7 @@ func (p *kotlinParsing) parseReceiverType(title string, nameFollow tokenSet) boo
 		return false
 	}
 
-	p.createTruncatedBuilder(lastDot).parseTypeRefWithoutIntersections()
+	p.createTruncatedBuilder(lastDot).parseTypeRefWithoutIntersectionsOrUnions()
 
 	if p.atSet(kpReceiverTypeTerminators) {
 		p.advance() // expectation
@@ -2064,18 +2065,18 @@ func (p *kotlinParsing) parseTypeRef() {
 	p.parseTypeRefRS(kpEmpty)
 }
 
-func (p *kotlinParsing) parseTypeRefWithoutIntersections() {
-	p.parseTypeRefFull(kpEmpty /* allowSimpleIntersectionTypes */, false)
+func (p *kotlinParsing) parseTypeRefWithoutIntersectionsOrUnions() {
+	p.parseTypeRefFull(kpEmpty /* allowSimpleIntersectionTypes */, false /* allowUnionTypes */, false)
 }
 
 // parseTypeRefRS is parseTypeRef(TokenSet extraRecoverySet).
 func (p *kotlinParsing) parseTypeRefRS(extraRecoverySet tokenSet) {
-	p.parseTypeRefFull(extraRecoverySet /* allowSimpleIntersectionTypes */, true)
+	p.parseTypeRefFull(extraRecoverySet /* allowSimpleIntersectionTypes */, true /* allowUnionTypes */, true)
 }
 
-// parseTypeRefFull is parseTypeRef(TokenSet, boolean).
-func (p *kotlinParsing) parseTypeRefFull(extraRecoverySet tokenSet, allowSimpleIntersectionTypes bool) {
-	typeRefMarker := p.parseTypeRefContents(extraRecoverySet, allowSimpleIntersectionTypes)
+// parseTypeRefFull is parseTypeRef(TokenSet, boolean, boolean).
+func (p *kotlinParsing) parseTypeRefFull(extraRecoverySet tokenSet, allowSimpleIntersectionTypes, allowUnionTypes bool) {
+	typeRefMarker := p.parseTypeRefContents(extraRecoverySet, allowSimpleIntersectionTypes, allowUnionTypes)
 	typeRefMarker.Done(KindTYPE_REFERENCE)
 }
 
@@ -2087,8 +2088,8 @@ func (p *kotlinParsing) parseParenthesizedType() bool {
 		functionOrParenthesizedType := p.mark()
 
 		// This may be a function parameter list or just a parenthesized type
-		p.advance()                                                                     // LPAR
-		p.parseTypeRefContents(kpEmpty /* allowSimpleIntersectionTypes */, true).Drop() // parenthesized types, no reference element around it is needed
+		p.advance()                                                                           // LPAR
+		p.parseTypeRefContents(kpEmpty /* allowSimpleIntersectionTypes */, true, true).Drop() // parenthesized types, no reference element around it is needed
 
 		if p.at(KindRPAR) && p.lookahead(1) != KindARROW {
 			// It's a parenthesized type
@@ -2104,7 +2105,7 @@ func (p *kotlinParsing) parseParenthesizedType() bool {
 
 // The extraRecoverySet is needed for the foo(bar<x, 1, y>(z)) case, to tell whether we should stop
 // on expression-indicating symbols or not
-func (p *kotlinParsing) parseTypeRefContents(extraRecoverySet tokenSet, allowSimpleIntersectionTypes bool) Marker {
+func (p *kotlinParsing) parseTypeRefContents(extraRecoverySet tokenSet, allowSimpleIntersectionTypes, allowUnionTypes bool) Marker {
 	typeRefMarker := p.mark()
 
 	p.parseTypeModifierList()
@@ -2168,13 +2169,31 @@ func (p *kotlinParsing) parseTypeRefContents(extraRecoverySet tokenSet, allowSim
 		leftTypeRef.Done(KindTYPE_REFERENCE)
 
 		p.advance() // &
-		p.parseTypeRefFull(extraRecoverySet /* allowSimpleIntersectionTypes */, true)
+		p.parseTypeRefFull(extraRecoverySet /* allowSimpleIntersectionTypes */, true /* allowUnionTypes */, false)
 
 		intersectionType.Done(KindINTERSECTION_TYPE)
 		wasIntersection = true
 	}
 
-	if typeBeforeDot && p.at(KindDOT) && !wasIntersection && !wasFunctionTypeParsed {
+	wasUnion := false
+	if allowUnionTypes && p.at(KindOR) {
+		firstTypeRef := typeElementMarker
+
+		typeElementMarker = typeElementMarker.Precede()
+		unionType := firstTypeRef.Precede()
+
+		firstTypeRef.Done(KindTYPE_REFERENCE)
+
+		for p.at(KindOR) {
+			p.advance() // |
+			p.parseTypeRefFull(extraRecoverySet /* allowSimpleUnionTypes */, true /* allowUnionTypes */, false)
+		}
+
+		unionType.Done(KindUNION_TYPE)
+		wasUnion = true
+	}
+
+	if typeBeforeDot && p.at(KindDOT) && !wasIntersection && !wasUnion && !wasFunctionTypeParsed {
 		// This is a receiver for a function type
 		//  A.(B) -> C
 		//   ^

@@ -21,8 +21,8 @@ type inferredBound struct {
 // S>, as it checks it against a proper one, one over the variable alone,
 // B : Builder<B>, or one over the others alone, T : IBar<S>: it checks
 // the inferred arguments against them once the call is complete, which
-// only warns until a later language version: removeTraitIfPresent() of
-// KT-85405 compiles. kc warns where it is certain: not of platform types,
+// only warned before Kotlin 2.5: removeTraitIfPresent() of KT-85405
+// compiles. kc warns where it is certain: not of platform types,
 // of captured stars it approximates, or of a plugin's code.
 func (c *Checker) noteInferredBounds(x *syntax.Call, tps, all []*types.TypeParamSym, sub types.Subst, s *system) {
 	if c.state.plugin {
@@ -75,7 +75,8 @@ func (c *Checker) outOfSelfBound(tp *types.TypeParamSym, all []*types.TypeParamS
 // infers for its arguments _ against their bounds over the call's other
 // type parameters, once its system s is solved. One written _ is an
 // explicit type argument to K2: out of such a bound, the call is an
-// error, as makeC<_, _>(""). One kc adds for an argument the call is
+// error, but as of Kotlin 2.5 K2 takes it with the bound, as an inferred
+// one (see inferredBoundsError): makeC<_, _>("") into a C<*, *> compiles. One kc adds for an argument the call is
 // given too few of is inferred, and only warned of (see
 // noteInferredBounds).
 func (c *Checker) underscoreBounds(x *syntax.Call, cd *candidate, s *system) {
@@ -89,7 +90,7 @@ func (c *Checker) underscoreBounds(x *syntax.Call, cd *candidate, s *system) {
 		case x.TypeArgs[j].Padded:
 			padded = append(padded, tp)
 		default:
-			if b, t, ok := c.outOfSelfBound(tp, cd.tparams, cd.sub, s); ok {
+			if b, t, ok := c.outOfSelfBound(tp, cd.tparams, cd.sub, s); ok && !c.subtype(allStars(b), allStars(t)) {
 				c.errorf(x.TypeArgs[j].P, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: type parameter '%s' must be subtype of '%s', but actual: '%s'", tp.Name, b, t)
 			}
 		}
@@ -103,20 +104,52 @@ func certainType(t types.Type) bool {
 	return t.K != types.Invalid && !t.HasVars() && !t.Has(func(u types.Type) bool { return u.K == types.Invalid || u.P })
 }
 
-// inferredBoundsWarning reports the type argument out of its bound that
+// inferredBoundErrors reports the calls of the file whose inferred type
+// arguments are out of their bounds (see inferredBoundsError and
+// inferredAliasBounds).
+func (c *Checker) inferredBoundErrors() {
+	if len(c.inferredBounds) == 0 && len(c.inferAliasArgs) == 0 {
+		return
+	}
+	walkCode(c.file.Decls, func(n any) bool {
+		if x, ok := n.(*syntax.Call); ok && !c.inferredBoundsError(x, delegateAt(x, calleePos(x))) {
+			c.inferredAliasBounds(x)
+		}
+		return true
+	})
+}
+
+// inferredBoundsError reports the type argument out of its bound that
 // call x infers (see noteInferredBounds) at p, and whether there is one.
-func (c *Checker) inferredBoundsWarning(x *syntax.Call, p syntax.Pos) bool {
+//
+// Kotlin 2.5 (DontIgnoreUpperBoundViolatedOnImplicitArguments) makes it
+// an error, but K2 then takes the type argument with the bound, inferred
+// & Captured(*): it is out of it only if the bound's class isn't a
+// subtype of the inferred type's, as String of E : C<E, S>, or Sh<T> of
+// Q : C<Q, T>, Sh<T>; not Any, nor SmithyBuilder<S> of B :
+// AbstractShapeBuilder<B, S>, an AbstractShapeBuilder<B, S> :
+// SmithyBuilder<S>.
+func (c *Checker) inferredBoundsError(x *syntax.Call, p syntax.Pos) bool {
 	e, ok := c.inferredBounds[x]
-	if ok {
-		c.boundDeprecationWarning(p, e.tp.Name, e.bound, e.inferred)
+	if ok && !c.subtype(allStars(e.bound), allStars(e.inferred)) {
+		c.errorf(p, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: type parameter '%s' must be subtype of '%s', but actual: '%s'", e.tp.Name, e.bound, e.inferred)
 	}
 	return ok
 }
 
-// boundDeprecationWarning reports UPPER_BOUND_VIOLATED_DEPRECATION_WARNING
-// at p of a type argument t of type parameter tp out of its bound b.
-func (c *Checker) boundDeprecationWarning(p syntax.Pos, tp string, b, t types.Type) {
-	c.warnf(p, "UPPER_BOUND_VIOLATED_DEPRECATION_WARNING", "type argument is not within its bounds: type parameter '%s' must be subtype of '%s', but actual: '%s'. This will become an error in future releases", tp, b, t)
+// allStars returns class type t with stars for all its type arguments,
+// or t if it isn't a class type.
+func allStars(t types.Type) types.Type {
+	if t.K != types.Class || t.C == nil || len(t.C.TypeParams) == 0 {
+		return t
+	}
+	args := make([]types.Arg, len(t.C.TypeParams))
+	for i := range args {
+		args[i] = types.Arg{V: types.Star}
+	}
+	u := types.GenericType(t.C, args)
+	u.N = t.N
+	return u
 }
 
 // selfDependentBound reports whether bound b of type parameter tp, one of

@@ -3,7 +3,7 @@
 ## Kotlin and IntelliJ Platform
 
 Parts of package `psi` are Go translations of source code from the Kotlin
-compiler 2.4.21 (https://github.com/JetBrains/kotlin) and the IntelliJ
+compiler 2.5.0 (https://github.com/JetBrains/kotlin) and the IntelliJ
 Platform (https://github.com/JetBrains/intellij-community), both
 Copyright JetBrains s.r.o. and contributors, licensed under the Apache
 License, Version 2.0 (see [LICENSE](LICENSE)). The Kotlin sources are

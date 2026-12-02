@@ -2,7 +2,7 @@
 // a where clause below, as TestWarningsMisplacedConstraints reads them:
 // each line ends with a comment naming the warnings it reports, if any.
 // They follow the tests misplacedConstraints.kt and kt46483.kt of kotlinc
-// 2.4.21's diagnostics tests.
+// 2.5.0's diagnostics tests.
 @file:Suppress("UNUSED_PARAMETER")
 
 @Target(AnnotationTarget.TYPE_PARAMETER)

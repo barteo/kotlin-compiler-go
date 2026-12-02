@@ -1,4 +1,4 @@
-// The warnings kotlinc 2.4.21 reports of the vararg parameters of unsigned types below, as
+// The warnings kotlinc 2.5.0 reports of the vararg parameters of unsigned types below, as
 // TestWarningsUnsignedVararg reads them: each line ends with a comment naming
 // the warnings it reports, if any.
 fun ubyte(vararg a: UByte) {} // OPT_IN_USAGE
