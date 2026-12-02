@@ -170,6 +170,7 @@ func (t *Thread) linkLambda(s *symbol, slots int) (*callSite, *Object) {
 			return t.convert(res, returnType(impl.Desc), ret)
 		}
 		m.native = adapt(m, code)
+		m.ready.Store(true)
 		m.once.Do(func() {})
 		c.methods[name+desc] = m
 	}

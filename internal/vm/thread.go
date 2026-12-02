@@ -102,7 +102,9 @@ func (t *Thread) invoke(m *Method, args []Value) (Value, *Object) {
 	if traceOn {
 		t.traceCall(m, args)
 	}
-	if m.code == nil && m.native == nil {
+	if !m.ready.Load() {
+		// Another thread may be decoding m: read code and native only
+		// after prepare's once, never before.
 		if err := m.prepare(); err != nil {
 			return Value{}, t.methodError(m, err)
 		}

@@ -60,6 +60,9 @@ type handler struct {
 // prepare decodes a method's code, or finds its native.
 func (m *Method) prepare() error {
 	m.once.Do(func() {
+		if m.native != nil {
+			return
+		}
 		if m.Access&cf.AccNative != 0 {
 			m.native = m.Class.vm.findNative(m)
 			if m.native == nil {
@@ -78,6 +81,7 @@ func (m *Method) prepare() error {
 		}
 		m.err = m.decode(raw)
 	})
+	m.ready.Store(true)
 	return m.err
 }
 

@@ -105,6 +105,7 @@ func (vm *VM) defineGo(name string) (*Class, error) {
 		m.slots, m.ret = argSlots(m.Desc)
 		m.slots++
 		m.native = adapt(m, n)
+		m.ready.Store(true)
 		m.once.Do(func() {})
 		c.methods[key] = m
 	}
