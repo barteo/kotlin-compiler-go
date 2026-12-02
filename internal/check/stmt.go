@@ -1170,6 +1170,9 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 			sym = p
 		}
 		c.checkTopVar(sym, x.P)
+		if sym.Kind == types.Prop && sym.Owner != nil && c.cls != nil && isJavaClass(sym.Owner) && c.memberProp(c.cls, x.Name) == sym {
+			c.shadowedField(c.cls, sym, x.P) // a = v of this's a
+		}
 		x.Sym = sym
 		x.T = sym.Type
 		if t, ok := c.castThisAssign(x, sym); ok {
