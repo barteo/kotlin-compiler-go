@@ -401,7 +401,7 @@ Kotlin 2.5.0-RC2's tests on `kc`, which the baselines in
 
 `kc` agrees with `kotlinc` on 99.4% of the diagnostics tests it runs,
 and reports 23,624 of the 23,886 expected errors (98.9%) on their lines,
-22,407 of them (93.8%) under the names `kotlinc` gives them (the rest is
+22,572 of them (94.5%) under the names `kotlinc` gives them (the rest is
 the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
 and 4,346 of the 4,462 expected warnings (97.4%), with 25 warnings on
