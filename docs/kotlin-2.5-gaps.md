@@ -48,6 +48,10 @@ couldn't move here.
   of the inferred type's, as K2 2.5 takes the argument with the bound.
   The class literal warning stays. Covered by `aliasbounds.kt` and
   `inferredbounds.kt`.
+- Among several candidates, one whose variable's upper constraints have
+  an empty intersection is inapplicable only if another one is
+  applicable; otherwise it is inferred with
+  `INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING` (`emptyinter.kt`).
 - A return through an inline lambda of a function with an expression
   body and no return type is an error (`exprret.kt`), and explicit
   return types mode wants every function's return type.
