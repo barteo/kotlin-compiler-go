@@ -92,6 +92,8 @@ runs kotlinpoet's Gradle build twice: as is, and with `kc` compiling
 the `:kotlinpoet` JVM library (`bench/kotlinpoet/kc.init.gradle.kts`
 replaces `compileKotlinJvm`'s action). It writes
 [bench/results/tests-kotlinpoet.md](../bench/results/tests-kotlinpoet.md).
+kotlinpoet's build keeps its own Kotlin Gradle plugin, 2.4.20, so there
+`kotlinc` 2.4.20 reads `kc`'s Kotlin 2.5 classes and metadata.
 
 **As a library.** In the second build `kotlinc` compiles kotlinpoet's
 tests, with `allWarningsAsErrors`, and the `interop:kotlin-metadata`,
