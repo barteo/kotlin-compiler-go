@@ -116,6 +116,11 @@ jobs:
       - name: detekt on kc over the fork's fixture
         run: jvm/detekt/build.sh test
 
+      # The same detekt under kc run, kc's own interpreter: no java runs,
+      # and the JDK's files are only data for the analysis.
+      - name: detekt under kc run over the fork's fixture
+        run: jvm/detekt/kcrun.sh test
+
       # The Maven artifacts, published to mavenLocal: a Gradle build that
       # depends on them by their coordinates runs KcStandalone over its
       # fixture, in a JVM of its own and in the Gradle daemon, without

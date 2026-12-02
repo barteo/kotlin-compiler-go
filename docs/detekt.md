@@ -28,6 +28,47 @@ jvm/detekt/build.sh test
   [`kc/README.md`](https://github.com/barteo/detekt/blob/kc-analysis-api/kc/README.md)
   describes the build and how to run it.
 
+## detekt under kc run
+
+```bash
+jvm/detekt/kcrun.sh test        # the fixture, compared with kc/test/want.txt
+jvm/detekt/kcrun.sh bench [N]   # kc run against java, N runs each
+jvm/detekt/kcrun.sh -- ARGS     # detekt-cli with ARGS
+```
+
+`kcrun.sh` runs the detekt that `build.sh` built under
+[`kc run`](vm.md), kc's own JVM interpreter, with no java running.
+- The fork and kc-aa run unchanged. kc-aa's calls into libkc
+  (`KcBridge.call`) are answered inside kc run's process, by a native that
+  `cmd/kc` registers.
+- The JDK's files are only data for the analysis (`--jdk-home`).
+- CI runs `kcrun.sh test` after `build.sh test`, in the same job.
+
+`kcrun.sh bench 3`, on 4 CPUs in December 2026: the median wall time and
+peak RSS of each, with JDK 21. Every row's findings are the same.
+
+| Input | `--parallel` | kc run | `java -Xint` | `java` |
+|---|---|---|---|---|
+| fixture (3 files, 55 findings) | no | 1.87 s, 359 MB | 2.97 s, 218 MB | 1.87 s, 283 MB |
+| | yes | 1.58 s, 375 MB | 2.60 s, 217 MB | 1.79 s, 270 MB |
+| detekt-rules-style (83 files, 400 findings) | no | 56.8 s, 787 MB | 43.3 s, 321 MB | 7.0 s, 435 MB |
+| | yes | 24.5 s, 833 MB | 17.0 s, 331 MB | 6.4 s, 441 MB |
+
+- **On the fixture**, kc run is as fast as the JIT. Most of the work is
+  kc's analysis, which runs as Go in both cases, and kc run starts no JVM.
+- **On detekt-rules-style**, detekt's rules (PSI visitors) dominate, and
+  kc run is 1.3–1.4× `java -Xint`.
+- **Memory:** kc run's peak RSS is 1.3–2.5× the JVM's
+  ([vm.md](vm.md#performance)).
+- The `java` rows use no class-data sharing archive, unlike the fork's
+  `kc/run.sh`.
+
+**Without a JDK.** detekt with no `--jdk-home` passes the running JVM's
+`java.home` to the compiler as its JDK. kc run leaves `java.home` unset,
+since it has no JDK, so that run stops in detekt with a
+`NullPointerException`. With `java.home` set to a directory that holds no
+JDK, kc's analysis rejects it as a JDK home.
+
 ## Depending on kc-aa from Gradle
 
 detekt's own Gradle build can depend on kc-aa by its Maven coordinates:

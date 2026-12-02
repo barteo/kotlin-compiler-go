@@ -99,6 +99,11 @@ After the interpreter work of M7 (4 CPUs, December 2026; the baseline before it 
 
 - **Startup:** `hello.kt` takes about 20 ms without the standard library and about 40 ms with it.
 
+**A real program:** detekt-cli with every rule, which starts IntelliJ's core and runs detekt's PSI visitors, takes 1.3–1.4× `java -Xint` on 83 files, and as long as the JIT on a 3-file fixture ([detekt.md](detekt.md#detekt-under-kc-run)). Three things made it run at that speed:
+- **Inline caches past one class.** A virtual call site caches up to 4 receiver classes, then moves to a 256-entry table indexed by a per-class number. A visitor's `accept` sees one class per rule.
+- **Interfaces as a set.** `instanceof` and `checkcast` against an interface look in a set of the class's interfaces, built on first use.
+- **Canonical paths.** On Linux, `File.getCanonicalPath` takes three system calls, whatever the path's depth.
+
 Wall times on this machine vary by about ±15% between runs. For comparing interpreter changes, count instructions instead: `valgrind --tool=cachegrind` on `kc run` with `GOMAXPROCS=1 GOGC=off` is repeatable to within 0.1%.
 
 ### What makes the interpreter fast
