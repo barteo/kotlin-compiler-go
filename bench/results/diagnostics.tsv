@@ -6381,7 +6381,7 @@ tests/jvm/sealed/sealedInheritorInDifferentModule.kt	rejects invalid	on an expec
 tests/jvm/signatureConflictHiddenByTypeParameter.kt	rejects invalid	on an expected line	
 tests/jvm/suspensionPointInMonitor.kt	rejects invalid	on an expected line	
 tests/jvm/typeOf/nonReifiedTypeParameterWithRecursiveBound.kt	skip	LANGUAGE	
-tests/jvm/typeOf/nonReifiedTypeParameterWithRecursiveBoundEnabled.kt	parse/unsupported	checker: non-reified type parameters with recursive bounds are not supported yet: _	
+tests/jvm/typeOf/nonReifiedTypeParameterWithRecursiveBoundEnabled.kt	accepts valid		
 tests/jvm/typeOf/suspendType.kt	rejects invalid	on an expected line	
 tests/jvm/valueClasses/cloneable.kt	skip	LANGUAGE	
 tests/jvmNameInvalidCharacters.kt	rejects invalid	on an expected line	

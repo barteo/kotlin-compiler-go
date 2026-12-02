@@ -377,22 +377,19 @@ Kotlin 2.5.0-RC2's tests on `kc`, which the baselines in
 | Box tests | Tests | Share of run |
 |:---|---:|---:|
 | run (of 7,740) | 6,740 | |
-| pass | 6,703 | 99.5% |
-| check error | 15 | 0.2% |
-| parse/unsupported | 10 | 0.1% |
-| wrong result | 7 | 0.1% |
-| exception | 3 | |
-| VerifyError | 1 | |
-| crash (timeout) | 1 | |
+| pass | 6,732 | 99.9% |
+| check error | 4 | 0.1% |
+| wrong result | 4 | 0.1% |
+| parse/unsupported, exception, VerifyError, crash | 0 | |
 | codegen error, linkage error | 0 | |
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
 | run (of 11,558) | 9,268 | |
 | rejects invalid | 4,813 | 51.9% |
-| accepts valid | 4,378 | 47.2% |
+| accepts valid | 4,379 | 47.2% |
 | rejects valid | 52 | 0.6% |
-| parse/unsupported | 38 | 0.4% |
+| parse/unsupported | 1 | |
 | accepts invalid | 23 | 0.2% |
 | crash | 0 | |
 
@@ -410,26 +407,15 @@ Nearly all of the failures are Kotlin 2.5 features that `kc` doesn't
 implement yet, whose tests the 2.4.21 harness skipped (see
 [kotlin-2.5-gaps.md](kotlin-2.5-gaps.md)):
 
-- **Wrong results** (silent miscompilation): 7 box tests. Four adapt a
+- **Wrong results** (silent miscompilation): 4 box tests, which adapt a
   callable reference to a generic vararg parameter
-  (`callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariable*`),
-  two evaluate `name` of an enum entry or callable reference as a
-  constant (`evaluate/intrinsicConst/enumNameWithInit.kt`, `kt58717.kt`),
-  and one normalizes NaN bit patterns in constants
-  (`evaluate/nanBitPattern.kt`).
-- **Exceptions, VerifyError and timeout**: a `when` without a matching
-  branch throws a `NullPointerException` instead of
-  `NoWhenBranchMatchedException` (3 `when/NoWhenBranchMatchedExceptionAfter*`
-  tests); a throwing companion object initializer
-  (`objects/throwingInitializersCompanionObjects.kt`) fails to verify; and
-  `typeOf` of a non-reified type parameter with a recursive bound in an
-  inline function times out.
+  (`callableReference/adaptedReferences/genericVarargArrayAgainstTypeVariable*`).
 - **Rejects valid**: collection literals (27 tests) and context-sensitive
   resolution by the expected type (15), both on by default in 2.5.
-- **Parse/unsupported**: name-based and positional destructuring (34
-  diagnostics tests, 8 box tests) and unnamed local variables.
-- **Check errors** in box tests: intrinsic constant evaluation of
-  unsigned operations and `name` (10) and version overloads.
+- **Parse/unsupported**: unnamed local variables in a collection literals
+  test (1 diagnostics test).
+- **Check errors** in box tests: unsigned varargs, an inner class's
+  callable reference and version overloads.
 - **Accepts invalid**: 23 tests, the most in `tests/jvm` (6).
 
 The committed `.tsv` files serve as a ratchet: a change must make
