@@ -642,7 +642,14 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 			}
 			w := r.wide
 			if in.op == cf.GETSTATIC {
-				stack[sp] = c.statics[r.slot]
+				if r.volatile {
+					l := slotLock(&c.statics[r.slot])
+					l.Lock()
+					stack[sp] = c.statics[r.slot]
+					l.Unlock()
+				} else {
+					stack[sp] = c.statics[r.slot]
+				}
 				sp++
 				if w {
 					sp++
@@ -652,7 +659,16 @@ func (t *Thread) run(m *Method, f []Value, fr *frame) (ret Value, exc *Object) {
 				if w {
 					sp--
 				}
-				c.statics[r.slot] = stack[sp]
+				if r.volatile {
+					// A Value is two words: a lock keeps another
+					// thread from reading half of a write.
+					l := slotLock(&c.statics[r.slot])
+					l.Lock()
+					c.statics[r.slot] = stack[sp]
+					l.Unlock()
+				} else {
+					c.statics[r.slot] = stack[sp]
+				}
 			}
 		case cf.GETFIELD:
 			r, e := in.sym.res.Load(), (*Object)(nil)

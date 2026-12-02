@@ -14,6 +14,11 @@ func atomicLock(o *Object) *sync.Mutex {
 	return &atomicLocks[(uintptr(unsafe.Pointer(o))>>4)%uintptr(len(atomicLocks))]
 }
 
+// slotLock is the lock of a volatile static field's slot.
+func slotLock(v *Value) *sync.Mutex {
+	return &atomicLocks[(uintptr(unsafe.Pointer(v))>>4)%uintptr(len(atomicLocks))]
+}
+
 // atomicVal is the payload of an AtomicInteger, AtomicLong,
 // AtomicBoolean or AtomicReference.
 type atomicVal struct{ v Value }
