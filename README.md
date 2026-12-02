@@ -1,7 +1,7 @@
 # kotlin-compiler-go: a Kotlin compiler in Go
 
 `kc` is a Kotlin compiler for the JVM, written in Go. On real libraries
-it compiles 7.5–13x faster than `kotlinc` running in a warm JVM, and uses
+it compiles 13–20x faster than `kotlinc` in a warm Gradle daemon, and uses
 a seventh to a tenth of the memory. The libraries it builds pass their own test
 suites ([Survey of real code](docs/survey.md)). It passes all 6,575
 of `kotlinc`'s box tests that it runs, and rejects what `kotlinc` rejects
@@ -13,20 +13,23 @@ checks less than `kotlinc` does ([What it doesn't do](#what-it-doesnt-do)).
 ## Results
 
 `kc` against `kotlinc` 2.5.0-RC2 on a Linux x86_64 cloud machine (4 CPUs,
-15 GB), JDK 21. `kotlinc` runs in a warm JVM, as it does in the Gradle daemon:
-the median of repeated compilations in one JVM, after the JIT has warmed
-up. `kc` uses all cores, as it does by default.
+15 GB), JDK 21: the compile tasks of a Gradle 8.14.3 build, rebuilt in one
+warm daemon. `kotlinc` runs warm in the Kotlin daemon, and `kc` on the
+`kc -serve` processes the daemon keeps
+([the init script](#use-it-in-a-gradle-build)), on all cores, as it does
+by default.
 
 | Project | Files | Lines | `kotlinc` | `kc` | Speedup |
 |:---|---:|---:|---:|---:|---:|
-| kotlinpoet 2.4.0 | 39 | 8.7k | 3.33 s | 249 ms | **13x** |
-| Ktor 3.6.0 (`ktor-io`, `ktor-utils`, `ktor-http`) | 236 | 24k | 6.13 s | 818 ms | **7.5x** |
-| kotlinx-coroutines-core 1.11.0 | 169 | 34k | 6.45 s | 656 ms | **9.8x** |
+| kotlinpoet 2.4.0 | 39 | 8.7k | 3.78 s | 188 ms | **20x** |
+| Ktor 3.6.0 (`ktor-io`, `ktor-utils`, `ktor-http`) | 236 | 24k | 7.08 s | 454 ms | **16x** |
+| kotlinx-coroutines-core 1.11.0 | 169 | 34k | 7.30 s | 567 ms | **13x** |
 
-- **On one core** (`kc -j 1`) `kc` is still 6.5–9.3x faster than warm
-  `kotlinc`: 370 ms, 950 ms and 694 ms.
+- **On one core** (`kc -j 1`) `kc` is still 9.6–11.5x faster than warm
+  `kotlinc`: 328 ms, 683 ms and 756 ms.
 - **Cold**, with a new JVM per build as on the command line or in CI,
-  `kotlinc` takes 17.0 s, 46.7 s and 27.3 s, 42–68x slower than `kc`.
+  `kotlinc` takes 17.0 s, 46.7 s and 27.3 s, 42–68x slower than `kc` run
+  as a process (249 ms, 818 ms and 656 ms).
 - **Memory:** `kc` peaks at 102–162 MB, and cold `kotlinc`, with an 8 GB
   heap limit, at 0.98–1.08 GB.
 
