@@ -2146,7 +2146,7 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 			}
 		}
 	}
-	annots := annotatedMethods(info)
+	annots, throws := annotatedMethods(info), throwingMethods(info)
 	if cls.Interface {
 		annots = t.defaultImplsAnnots(cls, kc, annots)
 	}
@@ -2180,6 +2180,7 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 		}
 		sym := t.kfun(f, cls, scope, methods)
 		annotate(sym, annots[f.JVM.Name+f.JVM.Desc])
+		sym.Throws = throws[f.JVM.Name+f.JVM.Desc]
 		if sym.Unsupported && sym.Inline == nil && hidden[f.JVM.Name+f.JVM.Desc] {
 			// @Deprecated(level = HIDDEN): a synthetic method, which
 			// calls can't choose but delegation implements.

@@ -3099,6 +3099,7 @@ func (g *gen) bridge(nameDesc, targetName string, params []*types.VarSym, result
 		access |= cf.AccFinal // as kotlinc's
 	}
 	g.code = g.cls.NewMethod(access, name, d)
+	g.cls.Throws(bridgeThrows(over, impl)...)
 	g.code.AllocLocal("L" + g.owner.Name + ";")
 	from, to := cf.DescParams(d), cf.DescParams(target)
 	var slots []int
@@ -3144,6 +3145,23 @@ func (g *gen) bridge(nameDesc, targetName string, params []*types.VarSym, result
 	}
 	g.code.Op(returnOpOf(ret))
 	g.check()
+}
+
+// bridgeThrows returns the checked exceptions that a bridge to override
+// impl of over declares, as kotlinc's BridgeLowering copies @Throws onto
+// it: over's annotations, then impl's, of which the code generator takes
+// the first @Throws. So over's win, even @Throws(), and impl's count only
+// if over has none; they aren't merged. Both kotlinc 2.4 and 2.5 do this,
+// but kotlinc 2.4 sees no @Throws on the functions of compiled classes,
+// which kotlinc 2.5 takes from their Exceptions (KT-89698), as kc does.
+func bridgeThrows(over, impl *types.FunSym) []string {
+	if over != nil && over.Throws != nil {
+		return over.Throws
+	}
+	if impl != nil {
+		return impl.Throws
+	}
+	return nil
 }
 
 // boxedIn reports whether overridden function over takes parameter i of

@@ -579,6 +579,10 @@ func (c *Checker) delegatedBridges(cls *types.ClassSym, f *types.FunSym) {
 		ensureFun(o) // its descriptor needs its return type
 		if od := o.JVM() + memberDesc(o); od != own && !contains(f.Bridges, od) {
 			f.Bridges = append(f.Bridges, od)
+			if f.BridgeOf == nil {
+				f.BridgeOf = map[string]*types.FunSym{}
+			}
+			f.BridgeOf[od] = o
 		}
 	}
 }

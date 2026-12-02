@@ -189,6 +189,9 @@ type Member struct {
 	// NullMarked is what jSpecify's annotations of a method make its code
 	// (see NullMarkedOf); 0 for a field, which takes its class's.
 	NullMarked int8
+	// Throws are a method's Exceptions, the checked exceptions it
+	// declares, by internal name.
+	Throws []string
 }
 
 // Deprecation is the deprecation of a class or member: the message and
@@ -559,6 +562,12 @@ func Parse(data []byte) (*Info, error) {
 					}
 					r.pos = min(end, len(r.b))
 					size = 0
+				case string(name) == "Exceptions" && size >= 2:
+					end := r.pos + size
+					for range r.u2() {
+						m.Throws = append(m.Throws, must(p.class(r.u2())))
+					}
+					r.pos, size = min(end, len(r.b)), 0
 				case string(name) == "Deprecated":
 					m.Deprecated = javaDeprecation(m.Deprecated)
 				case string(name) == "RuntimeVisibleTypeAnnotations", string(name) == "RuntimeInvisibleTypeAnnotations":
