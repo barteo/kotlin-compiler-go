@@ -540,6 +540,10 @@ type AnnotationArg struct {
 	// what kc's token parser can't read, a class in an expression; nil
 	// otherwise, and the checker parses Toks.
 	X Expr
+	// Imported is the path of the import that renames the argument when
+	// it is a single name: kotlin.DeprecationLevel.WARNING for ERROR,
+	// under import kotlin.DeprecationLevel.WARNING as ERROR.
+	Imported string
 }
 
 // Is reports whether a names the annotation name, by its simple name or

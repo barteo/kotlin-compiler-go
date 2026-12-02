@@ -262,10 +262,8 @@ func (o *optPass) marker(cls *types.ClassSym) *optMarker {
 			q := qualName(cls)
 			m = &optMarker{cls: cls, simple: q[strings.LastIndexByte(q, '.')+1:], qual: q, err: true}
 			if arg := a.Arg(1, "level"); arg != nil {
-				for _, t := range arg.Toks {
-					if t.Text == "WARNING" {
-						m.err = false
-					}
+				if entryName(arg) == "WARNING" {
+					m.err = false
 				}
 			}
 		}
@@ -570,6 +568,19 @@ func (o *optPass) optsIn(scope [][]syntax.Annotation, m *optMarker, inherit bool
 	return false
 }
 
+// entryName returns the name of the enum entry that an annotation's
+// argument names, by its last name: ERROR in DeprecationLevel.ERROR, or
+// WARNING in ERROR under import kotlin.DeprecationLevel.WARNING as ERROR.
+func entryName(arg *syntax.AnnotationArg) string {
+	if arg.Imported != "" {
+		return arg.Imported[strings.LastIndexByte(arg.Imported, '.')+1:]
+	}
+	if len(arg.Toks) == 0 {
+		return ""
+	}
+	return arg.Toks[len(arg.Toks)-1].Text
+}
+
 // deprecation returns the deprecation of the @Deprecated annotation among
 // as, with no use-site target or one of targets.
 func deprecation(as []syntax.Annotation, targets ...string) depr {
@@ -591,7 +602,7 @@ func deprecation(as []syntax.Annotation, targets ...string) depr {
 			d.msg, _ = literalString(arg.Toks[0])
 		}
 		if arg := a.Arg(2, "level"); arg != nil && len(arg.Toks) > 0 {
-			switch l := arg.Toks[len(arg.Toks)-1].Text; l {
+			switch l := entryName(arg); l {
 			case "ERROR", "HIDDEN":
 				d.level = l
 			}

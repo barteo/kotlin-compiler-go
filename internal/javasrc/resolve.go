@@ -222,17 +222,20 @@ func (r *resolver) lookup(name string) (string, *TypeParam) {
 		}
 	}
 	for k := r.c; k != nil; k = k.Outer {
+		// A class's own type parameter comes before its nested classes,
+		// as in kotlinc's Java resolution (KT-88935): in class x<T> with
+		// a nested class T, a bare T is the type parameter.
+		for _, tp := range k.TypeParams {
+			if tp.Name == name {
+				return "", tp
+			}
+		}
 		if k.Name == name {
 			return internalName(k), nil
 		}
 		for _, n := range k.Nested {
 			if n.Name == name {
 				return internalName(n), nil
-			}
-		}
-		for _, tp := range k.TypeParams {
-			if tp.Name == name {
-				return "", tp
 			}
 		}
 		if !r.noInherit {

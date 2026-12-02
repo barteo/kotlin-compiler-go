@@ -280,6 +280,15 @@ func innerAlias(a *types.AliasSym) bool {
 // Outer<A>.Inner<B>, or in the outer class's code, its own type
 // parameters.
 func (c *Checker) innerType(ref *syntax.TypeRef) types.Type {
+	if pkg := c.argsOnPackage(ref); pkg != nil {
+		// part1<Int>.part2.C: arguments of a package, which K2 2.5 warns
+		// of and leaves out (ForbidUselessTypeArgumentsIn26 is off).
+		r := dropArgsFrom(ref, pkg)
+		if !hasOuterArgs(r) {
+			r.Outer = nil
+		}
+		return c.resolveType(r)
+	}
 	if a := c.lookupAlias(ref.Name); a != nil && a.Outer != nil && ref.Outer != nil && innerAlias(a) {
 		return c.outerAliasType(a, ref)
 	} else if a != nil && c.refLHS {
@@ -759,4 +768,40 @@ func countSegmentArgs(ref *syntax.TypeRef) int {
 		n += len(seg.Args)
 	}
 	return n
+}
+
+// argsOnPackage warns of the type arguments on the package segments of
+// ref's outer types, part1.part2<Int>.part3.C, and returns the innermost
+// such segment, or nil.
+func (c *Checker) argsOnPackage(ref *syntax.TypeRef) *syntax.TypeRef {
+	var segs []*syntax.TypeRef
+	for o := ref.Outer; o != nil; o = o.Outer {
+		segs = append(segs, o)
+	}
+	var pkg *syntax.TypeRef
+	for i := len(segs) - 1; i >= 0; i-- {
+		o := segs[i]
+		if !c.u.isPackage(o.Name) || c.lookupClass(o.Name) != nil || c.lookupAlias(o.Name) != nil {
+			break
+		}
+		if len(o.Args) > 0 {
+			p := o.ArgsP
+			if p == (syntax.Pos{}) {
+				p = o.P
+			}
+			c.warnf(p, "TYPE_ARGUMENTS_NOT_ALLOWED_WARNING", "type arguments are not allowed for packages. This will become an error in language version 2.6. See: https://youtrack.jetbrains.com/issue/KTLC-390")
+			pkg = o
+		}
+	}
+	return pkg
+}
+
+// hasOuterArgs reports whether any of ref's outer types has type arguments.
+func hasOuterArgs(ref *syntax.TypeRef) bool {
+	for o := ref.Outer; o != nil; o = o.Outer {
+		if len(o.Args) > 0 {
+			return true
+		}
+	}
+	return false
 }

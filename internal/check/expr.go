@@ -236,6 +236,9 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 			if obj := c.builtinCompanion(x.Name); obj != nil {
 				return objectValue(x, obj) // Int in Int.MAX_VALUE
 			}
+			if obj := c.aliasCompanion(x); obj != nil {
+				return objectValue(x, obj) // S, of typealias S = String
+			}
 			cls := c.findClass(x.Name)
 			if cls != nil {
 				// An object named as a function is the object: a value.
@@ -3362,6 +3365,9 @@ func (c *Checker) member1(x *syntax.Member) types.Type {
 		return types.InvalidType
 	}
 	c.entriesQualifier(x.X)
+	if obj := c.aliasCompanion(x); obj != nil {
+		return objectValue(x, obj) // A.S, of typealias S = String nested in A
+	}
 	if cls := c.classRef(x); cls != nil && !c.hasStatic(c.classRef(x.X), x.Name) {
 		if obj := objectOf(cls); obj != nil {
 			c.checkClassVisible(obj, x.P)
@@ -3397,6 +3403,9 @@ func (c *Checker) member1(x *syntax.Member) types.Type {
 	}
 	if cls := c.classRef(x.X); cls != nil && (objectOf(cls) == nil || c.hasStatic(cls, x.Name)) {
 		return c.staticField(x, cls)
+	}
+	if obj := c.aliasCompanion(x.X); obj != nil && c.hasStatic(obj, x.Name) {
+		return c.staticField(x, obj) // S.CASE_INSENSITIVE_ORDER, through typealias S = String
 	}
 	c.rootObject(x.X)
 	if id, ok := x.X.(*syntax.Ident); ok && !c.isVar(id.Name) {
@@ -5503,6 +5512,7 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 	c.pop()
 	jumps := jumped(pending, []types.Type{thenT, elseT}, []*syntax.Block{x.Then, x.Else})
 	if !valueUsed {
+		c.selectBound(pending, x.Then, x.Else)
 		c.completeBranches(pending, c.unusedJoin(types.NothingType, x.Then, x.Else), noWant, false, jumps)
 		c.noteBranchJoin(x, c.statementJoin(x.Then, x.Else))
 		thenT, elseT = inferredJump(thenT, x.Then), inferredJump(elseT, x.Else)
@@ -5791,6 +5801,35 @@ func (c *Checker) completeBranches(pending []pendingBranch, result, want types.T
 	return result
 }
 
+// selectBound marks the variables that are the types of the calls of
+// pending, unused branches among bodies, the branches of an if with an
+// else or an exhaustive when whose value isn't used, as bounded by the
+// others: K2 infers the branches as the arguments of a synthetic call,
+// whose result's variable R a branch that doesn't jump gives a lower
+// bound, Unit or other, and which is then an upper bound of the call's
+// T, not only its declared bounds: T of <T : A> get(): T in
+// if (c) get() else Unit is A, where alone it can't be inferred. Not
+// a List<T>, which isn't a subtype of R's Unit.
+func (c *Checker) selectBound(pending []pendingBranch, bodies ...*syntax.Block) {
+	other := false
+	for _, b := range bodies {
+		if b != nil && b.T.K != types.Nothing && !slices.ContainsFunc(pending, func(p pendingBranch) bool { return p.body == b }) {
+			other = true
+		}
+	}
+	if !other {
+		return
+	}
+	for _, p := range pending {
+		if p.sys == nil || !p.unused || len(p.sys.lambdas) > 0 {
+			continue
+		}
+		if tv := p.sys.varOf(p.t.Flex()); tv != nil {
+			tv.selectUp = true
+		}
+	}
+}
+
 // jumped reports whether one of bodies, the branches of an if or when of
 // types ts, isn't pending and is Nothing: it jumps.
 func jumped(pending []pendingBranch, ts []types.Type, bodies []*syntax.Block) bool {
@@ -6059,7 +6098,13 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 					c.resolveType(cond.Type) // as K2, an unresolved type is reported too
 					continue
 				}
-				cond.Target = c.checkTarget(cond.Type, st, nil, true)
+				// As the branches before smart cast it: is T of a T?
+				// after null -> checks for null only, as in K2.
+				var known []types.Type
+				if nt := subjType(); hasSubj && nt.K != types.Invalid {
+					known = []types.Type{nt}
+				}
+				cond.Target = c.checkTarget(cond.Type, st, known, true)
 				c.whenIsCheck(x, cond, st)
 				if cond.Is && cond.Target.K == types.Class {
 					cov.classes = append(cov.classes, cond.Target.C)
@@ -6087,6 +6132,12 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 						// And what it implies, as an if does: x.data of
 						// val y = x.data, when (y) { is String -> }.
 						whenTrue = append(append(whenTrue, n), c.impliedBy(n)...)
+						if !types.MayBeNull(cond.Target) {
+							// Nor are the receivers of its safe calls null,
+							// also of a subject that isn't stable: e of
+							// when (e?.kind) { is K -> }.
+							whenTrue = append(whenTrue, c.safeReceivers(x.Subject)...)
+						}
 					} else {
 						later = append(append(later, n), c.impliedBy(n)...)
 					}
@@ -6408,11 +6459,12 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 		}
 	}
 	if !valueUsed {
-		c.completeBranches(pending, unused, noWant, false, anyJump)
 		bodies := make([]*syntax.Block, len(x.Branches))
 		for i, br := range x.Branches {
 			bodies[i] = br.Body
 		}
+		c.selectBound(pending, bodies...)
+		c.completeBranches(pending, unused, noWant, false, anyJump)
 		c.noteBranchJoin(x, c.statementJoin(bodies...))
 		if !allJump {
 			allJump = true

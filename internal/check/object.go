@@ -158,6 +158,28 @@ func (c *Checker) builtinCompanion(name string) *types.ClassSym {
 	return c.u.ext.class(jc)
 }
 
+// aliasCompanion returns the companion of the built-in type that x, a
+// typealias name or a path to one, stands for: S in typealias S = String
+// used as a value is String.Companion.
+func (c *Checker) aliasCompanion(x syntax.Expr) *types.ClassSym {
+	name, ok := dotted(x)
+	if !ok {
+		return nil
+	}
+	if id, ok := x.(*syntax.Ident); ok && c.isVar(id.Name) {
+		return nil
+	}
+	a := c.lookupAlias(name)
+	if a == nil {
+		return nil
+	}
+	c.resolveAlias(a)
+	if t := a.Type; t.K != types.Class && !t.N && !t.P {
+		return c.builtinCompanion(t.String())
+	}
+	return nil
+}
+
 // objectOf returns the object that a class name denotes as a value: the
 // object itself, or the class's companion object, or nil.
 func objectOf(cls *types.ClassSym) *types.ClassSym {
