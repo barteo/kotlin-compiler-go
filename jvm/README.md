@@ -16,7 +16,7 @@ Analysis API (AA) 2.4.21. Its first client is KSP2. See
 ## Maven artifacts
 
 kc's Analysis API is published as Maven artifacts, group `io.github.barteo.kc`,
-version the kc release's (`2.4.21-1`):
+version the kc release's (`2.4.21-2`):
 
 | Artifact | What |
 |---|---|
@@ -26,8 +26,8 @@ version the kc release's (`2.4.21-1`):
 
 ```kotlin
 dependencies {
-    implementation("io.github.barteo.kc:kc-aa:2.4.21-1")
-    runtimeOnly("io.github.barteo.kc:libkc:2.4.21-1:natives-linux-x86_64")
+    implementation("io.github.barteo.kc:kc-aa:2.4.21-2")
+    runtimeOnly("io.github.barteo.kc:libkc:2.4.21-2:natives-linux-x86_64")
 }
 ```
 
