@@ -3,11 +3,12 @@ package classfile
 import (
 	"math/rand"
 	"testing"
-	"unicode/utf16"
+
+	"github.com/barteo/kotlin-compiler-go/internal/wtf8"
 )
 
-// decodeModifiedUTF8Ref is decodeModifiedUTF8 as it was, through UTF-16
-// units, which the direct decoder must agree with.
+// decodeModifiedUTF8Ref decodes through UTF-16 units, which the direct
+// decoder must agree with. Lone surrogates stay, in WTF-8.
 func decodeModifiedUTF8Ref(b []byte) string {
 	u := make([]uint16, 0, len(b))
 	for i := 0; i < len(b); {
@@ -26,7 +27,7 @@ func decodeModifiedUTF8Ref(b []byte) string {
 			i = len(b)
 		}
 	}
-	return string(utf16.Decode(u))
+	return wtf8.FromUTF16(u)
 }
 
 func TestDecodeModifiedUTF8(t *testing.T) {

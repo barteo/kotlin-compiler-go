@@ -5,6 +5,8 @@ import (
 	"sync"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/barteo/kotlin-compiler-go/internal/wtf8"
 )
 
 // lexer turns source into tokens. Newlines are significant in Kotlin, so
@@ -647,7 +649,7 @@ func (lx *lexer) str(p Pos) {
 		lx.advance(1)
 	}
 	var parts []StrPart
-	var sb strings.Builder
+	var sb strBuf
 	flush := func() {
 		if sb.Len() > 0 {
 			parts = append(parts, StrPart{Lit: sb.String()})
@@ -691,7 +693,7 @@ func (lx *lexer) str(p Pos) {
 					lx.errorf(ep, "invalid unicode escape")
 				}
 				lx.advance(4)
-				sb.WriteRune(r)
+				sb.writeUnit(r)
 			default:
 				lx.errorf(ep, "illegal escape: \\"+string(e))
 			}
@@ -856,3 +858,15 @@ func expandAnnotationLists(toks []Token) []Token {
 	}
 	return out
 }
+
+// strBuf builds a string literal's text: a strings.Builder that can join
+// the two escapes of a surrogate pair, "\uD83D\uDE00", into one
+// character (see package wtf8).
+type strBuf struct{ b []byte }
+
+func (s *strBuf) WriteByte(c byte) error            { s.b = append(s.b, c); return nil }
+func (s *strBuf) WriteString(x string) (int, error) { s.b = append(s.b, x...); return len(x), nil }
+func (s *strBuf) writeUnit(r rune)                  { s.b = wtf8.AppendRune(s.b, r) }
+func (s *strBuf) Len() int                          { return len(s.b) }
+func (s *strBuf) Reset()                            { s.b = nil }
+func (s *strBuf) String() string                    { return string(s.b) }

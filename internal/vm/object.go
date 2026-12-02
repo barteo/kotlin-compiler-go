@@ -5,6 +5,8 @@ import (
 	"sync/atomic"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"github.com/barteo/kotlin-compiler-go/internal/wtf8"
 )
 
 // Object is a Java object or array.
@@ -123,6 +125,8 @@ func (vm *VM) NewStringUTF16(chars []uint16) *Object {
 	return &Object{class: vm.stringClass, native: chars}
 }
 
+// toUTF16 returns the chars of a Go string, which is WTF-8 (see package
+// wtf8): a lone surrogate from a class file or a string literal stays one.
 func toUTF16(s string) []uint16 {
 	ascii := true
 	for i := 0; i < len(s); i++ {
@@ -138,26 +142,7 @@ func toUTF16(s string) []uint16 {
 		}
 		return cs
 	}
-	// Go strings from class files may hold surrogates encoded one by one
-	// (CESU-8, as modified UTF-8 has them), which utf8 decodes as errors:
-	// decode those by hand.
-	cs := make([]uint16, 0, len(s))
-	for i := 0; i < len(s); {
-		r, n := utf8.DecodeRuneInString(s[i:])
-		if r == utf8.RuneError && n == 1 && i+2 < len(s) && s[i] == 0xED {
-			cs = append(cs, uint16(s[i]&0x0F)<<12|uint16(s[i+1]&0x3F)<<6|uint16(s[i+2]&0x3F))
-			i += 3
-			continue
-		}
-		if r >= 0x10000 {
-			a, b := utf16.EncodeRune(r)
-			cs = append(cs, uint16(a), uint16(b))
-		} else {
-			cs = append(cs, uint16(r))
-		}
-		i += n
-	}
-	return cs
+	return wtf8.UTF16(s)
 }
 
 // GoString returns the Go string of a java.lang.String, or "null".

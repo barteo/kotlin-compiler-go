@@ -7,6 +7,8 @@ import (
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 	"github.com/barteo/kotlin-compiler-go/psi"
+
+	"github.com/barteo/kotlin-compiler-go/internal/wtf8"
 )
 
 // binaryOps maps the operator leaves of binary expressions to kc's
@@ -921,17 +923,17 @@ func (l *lowerer) stringLit(n psi.NodeRef) syntax.Expr {
 		s.Prefix = len(p.Text())
 		s.Src = s.Src[s.Prefix:]
 	}
-	var sb strings.Builder
+	var lit []byte // the text so far, in WTF-8 (see package wtf8)
 	flush := func() {
-		if sb.Len() > 0 {
-			s.Parts = append(s.Parts, syntax.TmplPart{Lit: sb.String()})
-			sb.Reset()
+		if len(lit) > 0 {
+			s.Parts = append(s.Parts, syntax.TmplPart{Lit: string(lit)})
+			lit = lit[:0:0]
 		}
 	}
 	for _, e := range kids(n) {
 		switch e.NumericKind() {
 		case psi.KindLITERAL_STRING_TEMPLATE_ENTRY:
-			sb.WriteString(e.Text())
+			lit = append(lit, e.Text()...)
 		case psi.KindESCAPE_STRING_TEMPLATE_ENTRY:
 			seq := e.Text()
 			r, ok := syntax.EscapeValue(seq)
@@ -942,9 +944,9 @@ func (l *lowerer) stringLit(n psi.NodeRef) syntax.Expr {
 				l.fail(e, "illegal escape: %s", seq)
 			}
 			if strings.HasPrefix(seq, `\u`) {
-				sb.WriteRune(r)
+				lit = wtf8.AppendRune(lit, r)
 			} else {
-				sb.WriteByte(byte(r))
+				lit = append(lit, byte(r))
 			}
 		case psi.KindSHORT_STRING_TEMPLATE_ENTRY, psi.KindLONG_STRING_TEMPLATE_ENTRY:
 			flush()

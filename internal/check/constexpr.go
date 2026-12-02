@@ -6,6 +6,8 @@ import (
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
+
+	"github.com/barteo/kotlin-compiler-go/internal/wtf8"
 )
 
 // Annotation arguments and the default values of annotation parameters
@@ -414,20 +416,20 @@ func constString(x syntax.Expr, depth int) (string, bool) {
 	}
 	switch x := x.(type) {
 	case *syntax.StringLit:
-		var b strings.Builder
+		b := ""
 		for _, p := range x.Parts {
 			if p.X != nil {
 				return "", false
 			}
-			b.WriteString(p.Lit)
+			b = wtf8.Concat(b, p.Lit)
 		}
-		return b.String(), true
+		return b, true
 	case *syntax.Binary:
 		if x.Op == syntax.PLUS {
 			l, ok1 := constString(x.X, depth+1)
 			r, ok2 := constString(x.Y, depth+1)
 			if ok1 && ok2 {
-				return l + r, true
+				return wtf8.Concat(l, r), true
 			}
 		}
 	case *syntax.Ident:

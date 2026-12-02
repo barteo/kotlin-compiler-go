@@ -11,11 +11,12 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"unicode/utf16"
 
 	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
+
+	"github.com/barteo/kotlin-compiler-go/internal/wtf8"
 )
 
 // Output is one generated class.
@@ -3285,7 +3286,7 @@ func (m privateMethod) accessor() string {
 	}
 	n := m.super[strings.LastIndexAny(m.super, "/$")+1:]
 	var h int32
-	for _, r := range utf16.Encode([]rune(n)) {
+	for _, r := range wtf8.UTF16(n) {
 		h = 31*h + int32(r)
 	}
 	return "access$" + m.name + "$s" + strconv.Itoa(int(h))

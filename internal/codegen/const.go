@@ -7,12 +7,13 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
-	"unicode/utf16"
 	"unicode/utf8"
 
 	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
+
+	"github.com/barteo/kotlin-compiler-go/internal/wtf8"
 )
 
 // constValue returns the value of const property p, as kotlinc inlines
@@ -189,7 +190,7 @@ func constOf(e syntax.Expr, depth int) (any, bool) {
 		s := ""
 		for _, part := range e.Parts {
 			if part.X == nil {
-				s += part.Lit
+				s = wtf8.Concat(s, part.Lit)
 				continue
 			}
 			if _, ok := part.X.(*syntax.NullLit); ok {
@@ -204,7 +205,7 @@ func constOf(e syntax.Expr, depth int) (any, bool) {
 			if !ok {
 				return nil, false
 			}
-			s += str
+			s = wtf8.Concat(s, str)
 		}
 		return s, true
 	case *syntax.Ident:
@@ -217,7 +218,7 @@ func constOf(e syntax.Expr, depth int) (any, bool) {
 			// A constant String's length, in UTF-16 units: "abc".length.
 			if v, ok := constOf(e.X, depth+1); ok {
 				if s, ok := v.(string); ok {
-					return int64(len(utf16.Encode([]rune(s)))), true
+					return int64(wtf8.Len(s)), true
 				}
 			}
 			return nil, false
@@ -596,7 +597,7 @@ func constBinary(e *syntax.Binary, depth int) (any, bool) {
 		if !ok {
 			return nil, false
 		}
-		return x.(string) + s, true
+		return wtf8.Concat(x.(string), s), true
 	}
 	t := e.Type()
 	switch {
@@ -798,7 +799,7 @@ func constString(v any, t types.Type) (string, bool) {
 		return strconv.FormatInt(i, 10), ok
 	case types.Char:
 		i, ok := v.(int64)
-		return string(rune(i)), ok && (i < 0xD800 || i > 0xDFFF)
+		return string(wtf8.AppendRune(nil, rune(i))), ok
 	case types.Bool:
 		i, ok := v.(int64)
 		return strconv.FormatBool(i != 0), ok

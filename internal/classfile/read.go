@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"unicode/utf16"
-	"unicode/utf8"
+
+	"github.com/barteo/kotlin-compiler-go/internal/wtf8"
 )
 
 // Access flags read from class files, in addition to those used for writing.
@@ -1202,7 +1202,7 @@ func decodeModifiedUTF8(b []byte) string {
 	}
 	// Straight to UTF-8, without the UTF-16 units in between: Kotlin
 	// metadata is mostly such strings, and the copies were a tenth of
-	// reading it. Lone surrogates become U+FFFD, as utf16.Decode makes them.
+	// reading it. A lone surrogate stays one, in WTF-8 (see package wtf8).
 	out := make([]byte, 0, len(b)+len(b)/2)
 	for i := 0; i < len(b); {
 		u, n := modifiedUnit(b, i)
@@ -1210,17 +1210,7 @@ func decodeModifiedUTF8(b []byte) string {
 			break
 		}
 		i += n
-		r := rune(u)
-		if utf16.IsSurrogate(r) {
-			r = utf8.RuneError
-			if u < 0xDC00 { // a high surrogate: is a low one next?
-				if u2, n2 := modifiedUnit(b, i); n2 > 0 && u2 >= 0xDC00 && u2 < 0xE000 {
-					r = utf16.DecodeRune(rune(u), rune(u2))
-					i += n2
-				}
-			}
-		}
-		out = utf8.AppendRune(out, r)
+		out = wtf8.AppendRune(out, rune(u))
 	}
 	return string(out)
 }

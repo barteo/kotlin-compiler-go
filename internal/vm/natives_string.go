@@ -7,6 +7,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf16"
+
+	"github.com/barteo/kotlin-compiler-go/internal/wtf8"
 )
 
 // strBuf is a StringBuilder's or StringBuffer's payload.
@@ -779,7 +781,9 @@ func init() {
 			copy(arr.native.([]uint16), s)
 			return Ref(arr), nil
 		}),
-		"intern()Ljava/lang/String;", nat(func(t *Thread, a []Value) (Value, *Object) { return Ref(t.vm.Intern(GoString(a[0].R))), nil }),
+		"intern()Ljava/lang/String;", nat(func(t *Thread, a []Value) (Value, *Object) {
+			return Ref(t.vm.Intern(wtf8.FromUTF16(chars(a[0].R)))), nil
+		}),
 		"repeat(I)Ljava/lang/String;", nat(func(t *Thread, a []Value) (Value, *Object) {
 			n := int(a[1].I())
 			if n < 0 {

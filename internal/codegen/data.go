@@ -6,6 +6,8 @@ import (
 	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
+
+	"github.com/barteo/kotlin-compiler-go/internal/wtf8"
 )
 
 // dataMembers generates the members of a data class or data object that
@@ -352,15 +354,8 @@ func itoa(n int) string {
 // javaHash returns a string's hash code as Java computes it.
 func javaHash(s string) int32 {
 	var h int32
-	for _, r := range []rune(s) {
-		if r >= 0x10000 {
-			// A UTF-16 surrogate pair.
-			r -= 0x10000
-			h = 31*h + int32(0xD800+(r>>10))
-			h = 31*h + int32(0xDC00+(r&0x3FF))
-			continue
-		}
-		h = 31*h + int32(r)
+	for _, c := range wtf8.UTF16(s) {
+		h = 31*h + int32(c)
 	}
 	return h
 }
