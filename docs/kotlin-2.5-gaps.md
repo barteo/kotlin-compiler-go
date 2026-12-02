@@ -132,6 +132,11 @@ failures:
   registry keys the newer IntelliJ core reads, and PSI parsing on a pool
   of kc's own (IntelliJ's thread context otherwise keeps a dropped class
   loader). `jvm/kc-aa/build.sh stock` and `ksp` (171 of KSP's tests) pass.
+- detekt fork (`DETEKT_COMMIT`) built with kotlin-compiler 2.5.0-RC2 against
+  the 2.5.0-RC2 Analysis API. kc answers the internals 2.5 renamed
+  (`resolveSuccessfulSymbol(s)`, `resolveSuccessfulCall`) and added
+  (`KaType.classId`). `jvm/detekt/build.sh test` finds what stock does on
+  the fork's fixtures.
 
 Other new 2.5 language features may change behaviour that no test covers
 yet, for example NameBasedDestructuring, UnnamedLocalVariables and
@@ -140,10 +145,8 @@ ExplicitInlineValueClassesSyntax. `bench/conformance/testfile.go`'s
 
 ## Not moved here
 
-- **detekt fork** (`DETEKT_COMMIT` in `jvm/detekt/build.sh`) is still the
-  commit built for the 2.4.21 Analysis API: its `kc/build.sh` names the
-  2.4.21 kotlin-compiler and Analysis API jars, so `jvm/detekt/build.sh
-  test` fails until the fork moves to 2.5.0-RC2.
+- **detekt fork's Gradle build** depends on kc's Maven artifacts 2.4.21-2;
+  only its `kc/build.sh`, which kc's CI runs, moved to 2.5.0-RC2.
 - **Kotlin Gradle plugin getters** in `tools/gradle/use-kc.init.gradle.kts`
   are still marked as checked with 2.4.21.
 - **Release tags**: `release.yml`'s tag pattern accepts no release built
