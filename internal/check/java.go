@@ -368,6 +368,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 		cls.Sealed = len(cls.Subclasses) > 0
 	}
 	cls.RecordComponents = info.RecordComponents
+	cls.MustUseReturnValues = slices.ContainsFunc(info.Invisible, mustUseAnnotation) || slices.ContainsFunc(info.Visible, mustUseAnnotation)
 	for _, a := range slices.Concat(info.Invisible, info.Visible) {
 		if strings.HasPrefix(a, "L") && strings.HasSuffix(a, ";") {
 			if c := t.class(a[1 : len(a)-1]); c != nil {
@@ -583,6 +584,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 		f.Unsupported = !ok || !vok
 		f.Abstract = m.Access&classfile.AccAbstract != 0
 		f.Annotations, f.Deprecated = m.Annotations, classFileDeprecation(m.Deprecated)
+		f.ReturnValue = t.javaReturnValue(cls, f, m.Annotations)
 		// @kotlin.Deprecated(level = HIDDEN) hides a Java method from calls.
 		f.Hidden = m.Hidden
 		hideJDK(cls.Name, f)

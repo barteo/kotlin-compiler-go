@@ -150,6 +150,11 @@ type Function struct {
 	// Implies are the conditional effects of the function's contract
 	// that say a parameter isn't null, or is of a type.
 	Implies []Implies
+	// ResultOf are the parameters (-1: the extension receiver) of the
+	// function's returnsResultOf(lambda) effects, whose result is the
+	// function's; Returned those of its returnsParameter(p) effects,
+	// returned by it. The return value checker reads them.
+	ResultOf, Returned []int
 	// Annotations are the classes of annotations, without arguments,
 	// that the metadata keeps: @JvmStatic on the serialization plugin's
 	// write$Self, a static method of a class.
@@ -216,6 +221,11 @@ func (f *Function) IsInline() bool   { return f.Flags>>10&1 != 0 }
 func (f *Function) IsSuspend() bool  { return f.Flags>>13&1 != 0 }
 func (f *Function) IsExpect() bool   { return f.Flags>>14&1 != 0 }
 
+// ReturnValue is the function's return value status (Flags.RETURN_VALUE_STATUS_FUNCTION).
+func (f *Function) ReturnValue() ReturnValueStatus {
+	return ReturnValueStatus(f.Flags >> funReturnValueShift & 3)
+}
+
 // Property is a property: top-level, member or extension.
 type Property struct {
 	Flags       Flags
@@ -245,6 +255,43 @@ func (p *Property) IsVar() bool     { return p.Flags>>8&1 != 0 }
 func (p *Property) HasGetter() bool { return p.Flags>>9&1 != 0 }
 func (p *Property) HasSetter() bool { return p.Flags>>10&1 != 0 }
 func (p *Property) IsConst() bool   { return p.Flags>>11&1 != 0 }
+
+// ReturnValue is the property's return value status (Flags.RETURN_VALUE_STATUS_PROPERTY).
+func (p *Property) ReturnValue() ReturnValueStatus {
+	return ReturnValueStatus(p.Flags >> propReturnValueShift & 3)
+}
+
+// ReturnValue is the constructor's return value status (Flags.RETURN_VALUE_STATUS_CTOR).
+func (c *Constructor) ReturnValue() ReturnValueStatus {
+	return ReturnValueStatus(c.Flags >> ctorReturnValueShift & 3)
+}
+
+// ReturnValueStatus is metadata's ReturnValueStatus: whether a call's
+// value must be used, as kotlinc's return value checker judges it
+// (-Xreturn-value-checker).
+type ReturnValueStatus int
+
+const (
+	ReturnValueUnspecified ReturnValueStatus = iota
+	ReturnValueMustUse
+	ReturnValueIgnorable // EXPLICITLY_IGNORABLE: @IgnorableReturnValue
+)
+
+// The positions of the two bits of the return value status in the flags
+// of functions (after IS_FUNCTION_WITH_NON_STABLE_PARAMETER_NAMES, bit
+// 15), properties (after IS_EXPECT_PROPERTY, bit 16) and constructors
+// (after IS_CONSTRUCTOR_WITH_NON_STABLE_PARAMETER_NAMES, bit 5).
+const (
+	funReturnValueShift  = 16
+	propReturnValueShift = 17
+	ctorReturnValueShift = 6
+)
+
+// FunReturnValue, PropReturnValue and CtorReturnValue return the flags
+// of the return value status s of a function, property or constructor.
+func FunReturnValue(s ReturnValueStatus) Flags  { return Flags(s&3) << funReturnValueShift }
+func PropReturnValue(s ReturnValueStatus) Flags { return Flags(s&3) << propReturnValueShift }
+func CtorReturnValue(s ReturnValueStatus) Flags { return Flags(s&3) << ctorReturnValueShift }
 
 // Property flags beyond IsConst.
 const (
@@ -804,10 +851,10 @@ func paramTypes(ps []*Param) []*Type {
 // are of type RETURNS_CONSTANT (0), whose argument, if any, is the
 // constant TRUE (0) or FALSE (1), and whose conclusion is a negated
 // (flag 1) null check (flag 2) or an instance check of a parameter
-// reference.
-func (s scope) contract(msg []byte) ([]InPlace, []Implies) {
-	var out []InPlace
-	var implies []Implies
+// reference. The returnsResultOf and returnsParameter ones, of types
+// RETURNS_RESULT_OF (3) and RETURNS_PARAMETER (4), are parameter
+// references.
+func (s scope) contract(msg []byte) (out []InPlace, implies []Implies, resultOf, returned []int) {
 	d := decoder{msg}
 	for d.more() {
 		f, w := d.key()
@@ -848,6 +895,10 @@ func (s scope) contract(msg []byte) ([]InPlace, []Implies) {
 		switch {
 		case typ == 1 && param >= -1:
 			out = append(out, InPlace{Param: param, Kind: kind})
+		case typ == 3 && param >= -1 && !hasConclusion:
+			resultOf = append(resultOf, param)
+		case typ == 4 && param >= -1 && !hasConclusion:
+			returned = append(returned, param)
 		case typ == 0 && args <= 1 && returns != -2 && hasConclusion:
 			// A conjunction holds part by part; all of them must be
 			// conditions kc reads, and none an or.
@@ -864,7 +915,7 @@ func (s scope) contract(msg []byte) ([]InPlace, []Implies) {
 			implies = append(implies, ims...)
 		}
 	}
-	return out, implies
+	return out, implies, resultOf, returned
 }
 
 // impliedBy returns the effect of a contract's conclusion x, one part of
@@ -968,7 +1019,7 @@ func (s scope) function(msg []byte) *Function {
 		case 6:
 			fn.Params = append(fn.Params, s.param(d.bytes()))
 		case 32:
-			fn.InPlace, fn.Implies = s.contract(d.bytes())
+			fn.InPlace, fn.Implies, fn.ResultOf, fn.Returned = s.contract(d.bytes())
 		case 100:
 			sig = d.bytes()
 		default:

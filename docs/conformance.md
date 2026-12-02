@@ -257,8 +257,10 @@ Four things differ from the test infrastructure:
   options are compiled with them where `kc` has them (explicit API mode in
   `testsWithExplicitApi/`, explicit return types in
   `testsWithExplicitReturnTypes/`, as for the `EXPLICIT_API_MODE`
-  directive), and skipped where it doesn't (the return value checker in
-  `crv/`, header mode, strict equality), as are tests
+  directive; the return value checker's `check` mode in `crv/` and `full`
+  in `crvFull/`, as for the `RETURN_VALUE_CHECKER_MODE` directive, and
+  the checker disabled elsewhere, as the test infrastructure has it), and
+  skipped where it doesn't (header mode, strict equality), as are tests
   with `LANGUAGE` features (but those on by default in Kotlin 2.5),
   multiplatform modules or `IGNORE_FIR_DIAGNOSTICS`. So are `IDE_MODE`
   tests that mark the error form of a diagnostic (such as
@@ -386,23 +388,23 @@ Kotlin 2.5.0-RC2's tests on `kc`, which the baselines in
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 11,558) | 9,181 | |
-| rejects invalid | 4,804 | 52.3% |
-| accepts valid | 4,266 | 46.5% |
-| rejects valid | 50 | 0.5% |
+| run (of 11,558) | 9,268 | |
+| rejects invalid | 4,813 | 51.9% |
+| accepts valid | 4,378 | 47.2% |
+| rejects valid | 52 | 0.6% |
 | parse/unsupported | 38 | 0.4% |
-| accepts invalid | 23 | 0.3% |
+| accepts invalid | 23 | 0.2% |
 | crash | 0 | |
 
-`kc` agrees with `kotlinc` on 98.8% of the diagnostics tests it runs,
-and reports 23,846 of the 24,127 expected errors (98.8%) on their lines,
-22,052 of them (91.4%) under the names `kotlinc` gives them (the rest is
+`kc` agrees with `kotlinc` on 99.2% of the diagnostics tests it runs,
+and reports 24,032 of the 24,310 expected errors (98.8%) on their lines,
+22,215 of them (91.4%) under the names `kotlinc` gives them (the rest is
 the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 3,727 of the 3,929 expected warnings (94.9%), with 62 warnings on
-lines that expect none. It reports 2,125 errors on lines that expect
+and 4,175 of the 4,386 expected warnings (95.2%), with 65 warnings on
+lines that expect none. It reports 2,141 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
-211 of them in tests `kotlinc` compiles.
+227 of them in tests `kotlinc` compiles.
 
 Nearly all of the failures are Kotlin 2.5 features that `kc` doesn't
 implement yet, whose tests the 2.4.21 harness skipped (see

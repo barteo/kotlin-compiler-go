@@ -30,12 +30,19 @@ type unusedWarnings struct {
 	// doesn't judge, and skip the blocks in them.
 	defaults map[syntax.Expr]bool
 	skip     map[*syntax.Block]bool
+	// coerced are the blocks whose values a lambda's coercion to Unit
+	// drops, for the return value checker.
+	coerced map[*syntax.Block]bool
+	// refs are the bodies kc gives callable references, which the return
+	// value checker judges at the reference.
+	refs map[*syntax.Block]bool
 }
 
 // newUnusedWarnings returns the state of the walk of decls' code.
 func newUnusedWarnings(decls []syntax.Decl) *unusedWarnings {
 	u := &unusedWarnings{usedBlocks: map[*syntax.Block]bool{}, unused: map[syntax.Expr]bool{},
-		defaults: map[syntax.Expr]bool{}, skip: map[*syntax.Block]bool{}}
+		defaults: map[syntax.Expr]bool{}, skip: map[*syntax.Block]bool{}, coerced: map[*syntax.Block]bool{},
+		refs: map[*syntax.Block]bool{}}
 	params := func(ps []*syntax.Param) {
 		for _, p := range ps {
 			if p.Default != nil {
@@ -100,6 +107,14 @@ func (c *Checker) unusedNode(u *unusedWarnings, n any) {
 	}
 	switch n := n.(type) {
 	case *syntax.Lambda:
+		if n.Body != nil && c.u.returnValues != ReturnValueDisable {
+			if n.Ref != nil {
+				u.refs[n.Body] = true
+				c.coercedReference(n)
+			} else if n.UnitCoerced && !n.Anon {
+				u.coerced[n.Body] = true
+			}
+		}
 		if n.Body != nil && (!n.Anon || n.AnonExpr) && !n.UnitCoerced {
 			u.usedBlocks[n.Body] = true
 			if k := len(n.Body.Stmts); k > 0 && !n.Anon {
@@ -138,6 +153,10 @@ func (c *Checker) unusedNode(u *unusedWarnings, n any) {
 			es, ok := s.(*syntax.ExprStmt)
 			if !ok || es.X == nil || i == len(n.Stmts)-1 && u.usedBlocks[n] {
 				continue
+			}
+			if c.u.returnValues != ReturnValueDisable && !u.refs[n] {
+				// Only the last statement is the value coerced to Unit.
+				c.unusedReturnValue(u, es.X, u.coerced[n] && i == len(n.Stmts)-1)
 			}
 			switch x := es.X.(type) {
 			case *syntax.If, *syntax.When, *syntax.Try:

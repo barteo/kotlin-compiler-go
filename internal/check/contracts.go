@@ -244,6 +244,7 @@ func (c *Checker) dropContract(b *syntax.Block, imported bool, o contractOwner) 
 	}
 	c.contractAt[b] = call.Fun.Pos()
 	c.contractBuilderCalls(b, l)
+	this := c
 	syntax.Inspect(l.Body, func(n any) bool {
 		c, ok := n.(*syntax.Call)
 		if !ok {
@@ -273,6 +274,28 @@ func (c *Checker) dropContract(b *syntax.Block, imported bool, o contractOwner) 
 		if len(c.Args) == 2 {
 			kind, ok3 = c.Args[1].(*syntax.Member)
 		}
+		if ok1 && len(c.Args) == 1 && (fn.Name == "returnsResultOf" || fn.Name == "returnsParameter") && o.value(c.Args[0]) {
+			// What the return value checker reads: the parameter, by
+			// name, or "this", the receiver.
+			name := "this"
+			if ok2 {
+				name = p.Name
+			}
+			if this.u.rvContracts == nil {
+				this.u.rvContracts = map[*syntax.Block]*rvContract{}
+			}
+			rc := this.u.rvContracts[b]
+			if rc == nil {
+				rc = &rvContract{}
+				this.u.rvContracts[b] = rc
+			}
+			if fn.Name == "returnsResultOf" {
+				rc.resultOf = append(rc.resultOf, name)
+			} else {
+				rc.returned = append(rc.returned, name)
+			}
+			return true
+		}
 		if ok1 && ok2 && ok3 && fn.Name == "callsInPlace" {
 			calls = append(calls, syntax.CallsEffect{P: syntax.StartPos(c), Param: p.Name, Kind: kind.Name})
 			if inPlace == nil {
@@ -295,6 +318,30 @@ func (c *Checker) dropContract(b *syntax.Block, imported bool, o contractOwner) 
 		return true
 	})
 	return once, inPlace, atLeast, implies, calls, conds
+}
+
+// rvContract is what a function's contract says that the return value
+// checker reads: the parameters, by name, or "this", of its
+// returnsResultOf(f) and returnsParameter(p) effects.
+type rvContract struct {
+	resultOf, returned []string
+}
+
+// rvContractParams returns the indices in params of names, -1 for "this".
+func rvContractParams(names []string, params []*syntax.Param) []int {
+	var out []int
+	for _, n := range names {
+		if n == "this" {
+			out = append(out, -1)
+			continue
+		}
+		for i, p := range params {
+			if p.Name == n {
+				out = append(out, i)
+			}
+		}
+	}
+	return out
 }
 
 // contractImplies reads returns(value), for true, false or null,
@@ -661,7 +708,7 @@ func (o contractOwner) effect(x syntax.Expr) bool {
 		switch f.Name {
 		case "callsInPlace":
 			return (len(call.Args) == 1 || len(call.Args) == 2 && invocationKind(call.Args[1])) && o.value(call.Args[0])
-		case "returnsResultOf":
+		case "returnsResultOf", "returnsParameter":
 			return len(call.Args) == 1 && o.value(call.Args[0])
 		}
 		return o.simpleEffect(x)

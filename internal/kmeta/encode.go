@@ -394,7 +394,7 @@ func (w *writer) function(f *Function) []byte {
 	for _, p := range f.ContextParams {
 		e.msg(13, w.param(p))
 	}
-	if len(f.InPlace) > 0 || len(f.Implies) > 0 {
+	if len(f.InPlace) > 0 || len(f.Implies) > 0 || len(f.ResultOf) > 0 || len(f.Returned) > 0 {
 		var c enc
 		for _, im := range f.Implies {
 			var conclusion, eff enc
@@ -432,6 +432,15 @@ func (w *writer) function(f *Function) []byte {
 				eff.int(4, ip.Kind)
 			}
 			c.msg(1, eff.b)
+		}
+		for i, ps := range [][]int{f.ResultOf, f.Returned} {
+			for _, p := range ps {
+				var x, eff enc
+				x.int(2, p+1)
+				eff.int(1, 3+i) // RETURNS_RESULT_OF, RETURNS_PARAMETER
+				eff.msg(2, x.b)
+				c.msg(1, eff.b)
+			}
 		}
 		e.msg(32, c.b)
 	}

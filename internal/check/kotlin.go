@@ -1090,7 +1090,7 @@ func mentionsClass(kt *kmeta.Type, name string) bool {
 // public (nil: all are).
 func (t *classTable) kfun(f *kmeta.Function, owner *types.ClassSym, scope tscope, methods map[string]bool) *types.FunSym {
 	t = t.root()
-	sym := &types.FunSym{Name: f.Name, Owner: owner, Desc: f.JVM.Desc, Operator: f.IsOperator(), Resolved: true}
+	sym := &types.FunSym{Name: f.Name, Owner: owner, Desc: f.JVM.Desc, Operator: f.IsOperator(), Resolved: true, ReturnValue: types.ReturnValue(f.ReturnValue())}
 	if f.JVM.Name != f.Name {
 		sym.JVMName = f.JVM.Name
 	}
@@ -1119,6 +1119,16 @@ func (t *classTable) kfun(f *kmeta.Function, owner *types.ClassSym, scope tscope
 	}
 	sym.Infix = f.IsInfix()
 	sym.Suspend = f.IsSuspend()
+	for _, i := range f.ResultOf {
+		if i >= 0 && i < len(f.Params) {
+			sym.ResultOf = append(sym.ResultOf, i)
+		}
+	}
+	for _, i := range f.Returned {
+		if i >= -1 && i < len(f.Params) {
+			sym.Returned = append(sym.Returned, i)
+		}
+	}
 	for _, ip := range f.InPlace {
 		if ip.Param < 0 || ip.Param >= len(f.Params) {
 			continue
@@ -1503,12 +1513,12 @@ func (t *classTable) kprop(p *kmeta.Property, owner *types.ClassSym, scope tscop
 	}
 	abstract := p.Flags.Modality() == kmeta.Abstract
 	kp := &types.KProp{Getter: &types.FunSym{Name: g.Name, Owner: owner, Ret: pt, Desc: g.Desc, Resolved: true, Abstract: abstract,
-		Protected: p.GetterFlags.Visibility() == kmeta.Protected, Contexts: ctx}}
+		Protected: p.GetterFlags.Visibility() == kmeta.Protected, Contexts: ctx, ReturnValue: types.ReturnValue(p.ReturnValue())}}
 	kp.Getter.Declared = inlineAccessor(p.GetterFlags)
 	matchJVM(kp.Getter)
 	composeShape(kp.Getter, true)
 	if friend && !p.IsVar() && p.Flags.Modality() == kmeta.Final && p.GetterFlags&kmeta.AccessorNotDefault == 0 && p.Flags&kmeta.PropDelegated == 0 {
-		kp.Stable = &types.VarSym{Name: p.Name, Type: pt, Kind: types.Prop, Owner: owner, Resolved: true, Final: true}
+		kp.Stable = &types.VarSym{Name: p.Name, Type: pt, Kind: types.Prop, Owner: owner, Resolved: true, Final: true, ReturnValue: types.ReturnValue(p.ReturnValue())}
 	}
 	if s := setter(p); p.IsVar() && s != nil && visibleOutside(p.SetterFlags.Visibility(), friend) && (methods == nil || hasMethod(methods, s.Name+s.Desc, p.SetterFlags>>8&1 != 0)) {
 		kp.Setter = &types.FunSym{Name: s.Name, Owner: owner, Ret: types.UnitType, Desc: s.Desc, Resolved: true, Abstract: abstract,
@@ -1579,7 +1589,7 @@ func (t *classTable) memberExtProp(p *kmeta.Property, owner *types.ClassSym, sco
 		!hasMethod(methods, g.Name+g.Desc, p.GetterFlags>>8&1 != 0) && !inlineOnly || p.Contexts > len(p.ContextParams) {
 		return nil
 	}
-	sym := &types.FunSym{Name: g.Name, Owner: owner, Desc: g.Desc, Ext: true, Resolved: true,
+	sym := &types.FunSym{Name: g.Name, Owner: owner, Desc: g.Desc, Ext: true, Resolved: true, ReturnValue: types.ReturnValue(p.ReturnValue()),
 		Abstract: p.Flags.Modality() == kmeta.Abstract, Protected: p.GetterFlags.Visibility() == kmeta.Protected, Declared: inlineAccessor(p.GetterFlags)}
 	if inlineOnly {
 		sym.Inline = &types.InlineInfo{Name: g.Name, Desc: g.Desc, Private: true, Class: owner.Name, Load: t.loadInline(owner.Name)}
@@ -2241,7 +2251,7 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 					cls.JavaFields = map[string]*types.VarSym{}
 				}
 				cls.JavaFields[p.Name] = &types.VarSym{Name: p.Field.Name, Type: pt, Kind: types.Prop, Owner: cls, Resolved: true, Final: true,
-					JvmField: true, Mutable: p.IsVar()}
+					JvmField: true, Mutable: p.IsVar(), ReturnValue: types.ReturnValue(p.ReturnValue())}
 			}
 			continue
 		}
@@ -2316,7 +2326,7 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 				d, marker = strings.TrimSuffix(d, markerSuffix)+")V", true
 			}
 			f := &types.FunSym{Name: "<init>", Owner: cls, Desc: d, Ret: types.ClassType(cls), Resolved: true,
-				Protected: k.Flags.Visibility() == kmeta.Protected, Marker: marker}
+				Protected: k.Flags.Visibility() == kmeta.Protected, Marker: marker, ReturnValue: types.ReturnValue(k.ReturnValue())}
 			var ok bool
 			f.Params, ok = t.kparams(k.Params, scope, true)
 			f.Unsupported = !ok
@@ -2911,7 +2921,8 @@ func (t *classTable) pkgExtPropsIn(r *pkgRef, name string) []*types.FunSym {
 			if pr.Recv == nil || !public(pr.Flags.Visibility(), part.friend) || g == nil || !hasMethod(part.methods, g.Name+g.Desc, pr.GetterFlags>>8&1 != 0) && !inlineOnly || pr.Contexts > len(pr.ContextParams) {
 				continue
 			}
-			sym := &types.FunSym{Name: g.Name, Desc: g.Desc, Facade: part.facade, Pkg: part.pkg, Ext: true, Resolved: true, Declared: inlineAccessor(pr.GetterFlags)}
+			sym := &types.FunSym{Name: g.Name, Desc: g.Desc, Facade: part.facade, Pkg: part.pkg, Ext: true, Resolved: true, Declared: inlineAccessor(pr.GetterFlags),
+				ReturnValue: types.ReturnValue(pr.ReturnValue())}
 			if inlineOnly {
 				sym.Inline = &types.InlineInfo{Name: g.Name, Desc: g.Desc, Private: true, Class: part.class, Load: t.loadInline(part.class)}
 			}
@@ -3022,7 +3033,7 @@ func (t *classTable) pkgVarIn(r *pkgRef, name string) *types.VarSym {
 			}
 			prev := v
 			v = &types.VarSym{Name: pr.Name, Type: typ, Kind: types.Global, Mutable: pr.IsVar(), Facade: part.facade, Pkg: part.pkg,
-				Resolved: true, Const: pr.IsConst(), Contexts: ctx,
+				Resolved: true, Const: pr.IsConst(), Contexts: ctx, ReturnValue: types.ReturnValue(pr.ReturnValue()),
 				InlineGetter: pr.GetterFlags>>8&1 != 0, InlineSetter: pr.IsVar() && pr.SetterFlags>>8&1 != 0}
 			if prev != nil && !sameContexts(prev.Contexts, ctx) {
 				// One with other context parameters.

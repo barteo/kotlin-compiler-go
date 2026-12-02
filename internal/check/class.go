@@ -1221,6 +1221,7 @@ type superProp struct {
 	vis, setterVis           syntax.Visibility
 	inherits, inheritsSetter bool
 	depr                     depr // its deprecation, or its getter's or setter's
+	rv                       types.ReturnValue
 }
 
 // implementingProp returns the property of cls, declared or inherited,
@@ -1349,7 +1350,7 @@ func (c *Checker) superProps(cls *types.ClassSym, name string) []superProp {
 					}
 					inherits := inheritsVisibility(p.Decl)
 					out = append(out, superProp{s, p.Type, p.Final, p.Mutable, p.Abstract, types.GetterJVM(p) + "()" + d, setter, protectedProp(p), p.Contexts, vis, setterVis,
-						inherits, inherits && setterVis == vis, propDeclDepr(p)})
+						inherits, inherits && setterVis == vis, propDeclDepr(p), p.ReturnValue})
 				}
 			}
 			return true
@@ -1367,13 +1368,13 @@ func (c *Checker) superProps(cls *types.ClassSym, name string) []superProp {
 				if kp.Setter != nil && kp.Setter.Protected {
 					setterVis = syntax.Protected
 				}
-				out = append(out, superProp{s, kp.Getter.Ret, kp.Getter.Final, kp.Setter != nil, kp.Getter.Abstract, kp.Getter.JVM() + types.FunDesc(kp.Getter), setter, kp.Getter.Protected, kp.Getter.Contexts, vis, setterVis, false, false, kpropDepr(kp)})
+				out = append(out, superProp{s, kp.Getter.Ret, kp.Getter.Final, kp.Setter != nil, kp.Getter.Abstract, kp.Getter.JVM() + types.FunDesc(kp.Getter), setter, kp.Getter.Protected, kp.Getter.Contexts, vis, setterVis, false, false, kpropDepr(kp), kp.Getter.ReturnValue})
 			}
 			return true
 		}
 		if s.Name == charSequence && name == "length" {
 			// CharSequence's length, java.lang.CharSequence.length().
-			out = append(out, superProp{s, types.IntType, false, false, true, "length()I", "", false, nil, syntax.Public, syntax.Public, false, false, depr{}})
+			out = append(out, superProp{s, types.IntType, false, false, true, "length()I", "", false, nil, syntax.Public, syntax.Public, false, false, depr{}, types.ReturnMustUse})
 			return true
 		}
 		if s.KotlinName != "" || !builtinJava[s.Name] {
@@ -1389,7 +1390,7 @@ func (c *Checker) superProps(cls *types.ClassSym, name string) []superProp {
 				if g.Protected {
 					vis = syntax.Protected
 				}
-				out = append(out, superProp{s, g.Ret, g.Final, false, g.Abstract, g.JVM() + types.FunDesc(g), "", g.Protected, nil, vis, vis, false, false, deprecationLevel(g.Deprecated)})
+				out = append(out, superProp{s, g.Ret, g.Final, false, g.Abstract, g.JVM() + types.FunDesc(g), "", g.Protected, nil, vis, vis, false, false, deprecationLevel(g.Deprecated), g.ReturnValue})
 			}
 		}
 		return true

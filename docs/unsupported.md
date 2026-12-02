@@ -97,10 +97,13 @@ own tests.
     `REDUNDANT_LABEL_WARNING`,
     `ESCAPING_CAPTURED_VARIABLE`, `WRAPPED_LHS_IN_ASSIGNMENT_WARNING`,
     `INEFFICIENT_EQUALS_OVERRIDING_IN_VALUE_CLASS`,
-    `K_SUSPEND_FUNCTION_TYPE_OF_DANGEROUSLY_LARGE_ARITY`, and those of
-    the return value checker: `RETURN_VALUE_NOT_USED`,
+    `K_SUSPEND_FUNCTION_TYPE_OF_DANGEROUSLY_LARGE_ARITY`.
+  - Of the return value checker (`-Xreturn-value-checker=check`, the
+    default, or `full`), `kc` reports `RETURN_VALUE_NOT_USED`,
     `RETURN_VALUE_NOT_USED_COERCION` and
-    `OVERRIDING_IGNORABLE_WITH_MUST_USE`.
+    `OVERRIDING_IGNORABLE_WITH_MUST_USE`, and reads `returnsResultOf`
+    and `returnsParameter` contracts, with the conformance tests' gaps
+    listed in `bench/results/`.
 
   Of a program with a syntax error, `kc` checks what `kotlinc`'s FIR
   keeps of the broken code, but leaves out the statements and

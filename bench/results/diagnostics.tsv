@@ -2626,19 +2626,19 @@ tests/coroutines/suspendLambdaFromExpectedType.kt	accepts valid
 tests/covariantArrayAsReceiver.kt	rejects invalid	on an expected line	
 tests/crashOnPlusAssignInBuildList.kt	rejects invalid	on an expected line	
 tests/crashOnPlusAssignWithUnresolvedInBuildList.kt	rejects invalid	on an expected line	
-tests/crv/assignments.kt	skip	return value checker (crv/, crvFull/)	
+tests/crv/assignments.kt	accepts valid		
 tests/crv/basic.kt	skip	LANGUAGE	
-tests/crv/basicJInterop.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/booleanShortcut.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/callableReferences.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/casts.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/classesAndThis.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/coercions.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/collectionsAndJavaTypes.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/contracts.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/controlFlow.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/enums.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/exclusions.kt	skip	return value checker (crv/, crvFull/)	
+tests/crv/basicJInterop.kt	accepts valid		
+tests/crv/booleanShortcut.kt	accepts valid		
+tests/crv/callableReferences.kt	accepts valid		
+tests/crv/casts.kt	accepts valid		
+tests/crv/classesAndThis.kt	accepts valid		
+tests/crv/coercions.kt	accepts valid		
+tests/crv/collectionsAndJavaTypes.kt	accepts valid		
+tests/crv/contracts.kt	accepts valid		
+tests/crv/controlFlow.kt	accepts valid		
+tests/crv/enums.kt	accepts valid		
+tests/crv/exclusions.kt	accepts valid		
 tests/crv/expectActual/actualizeInheritance.kt	skip	LANGUAGE	
 tests/crv/expectActual/actualizeInheritanceUnspecified.kt	skip	LANGUAGE	
 tests/crv/expectActual/actualizeSpecified.kt	skip	LANGUAGE	
@@ -2647,84 +2647,84 @@ tests/crv/expectActual/actualizeTypealiasToUnspecified.kt	skip	LANGUAGE
 tests/crv/expectActual/actualizeUnspecified.kt	skip	LANGUAGE	
 tests/crv/expectActual/inheritanceInCommon.kt	skip	LANGUAGE	
 tests/crv/expectActual/noMemberInExpect.kt	skip	LANGUAGE	
-tests/crv/ignorabilityOnClassMembers.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/ignorabilityOnOverride.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/inheritanceChainIgnorability.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/javaAnnotationsOverride.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/kotlinJavaKotlin.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/lambdas.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/loops.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/mustUseReturnValueOnAnonimObject.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/nestedScopesInsideClass.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/nestedScopesInsideFile.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/nullability.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/operators.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/otherAnnotations/googleErrorProne.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/otherAnnotations/googleErrorProne_packageInfoJava.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/otherAnnotations/jetbrainsAnnotations.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/otherAnnotations/jooq.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/otherAnnotations/spotbugs.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/otherAnnotations/springframework.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/receiverInFunctionalCall.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/scopes.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/syntheticMembers.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/unresolveds.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/unusedObjectLiteral.kt	skip	return value checker (crv/, crvFull/)	
-tests/crv/usageInFunctionCall.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvDifferent/genericUseSiteSession.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvDifferent/halfEnabled.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvDifferent/overrideDisabledWithFull.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvDifferent/overrideFullWithChecker.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvDifferent/overrideFullWithDisabledToPropagate.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvDifferent/overridesWithAny.kt	skip	return value checker (crv/, crvFull/)	
+tests/crv/ignorabilityOnClassMembers.kt	rejects valid	unresolved reference: _	ignorabilityOnClassMembers.kt:65: unresolved reference: MyTypealias
+tests/crv/ignorabilityOnOverride.kt	accepts valid		
+tests/crv/inheritanceChainIgnorability.kt	accepts valid		
+tests/crv/javaAnnotationsOverride.kt	accepts valid		
+tests/crv/kotlinJavaKotlin.kt	accepts valid		
+tests/crv/lambdas.kt	accepts valid		
+tests/crv/loops.kt	accepts valid		
+tests/crv/mustUseReturnValueOnAnonimObject.kt	accepts valid		
+tests/crv/nestedScopesInsideClass.kt	accepts valid		
+tests/crv/nestedScopesInsideFile.kt	accepts valid		
+tests/crv/nullability.kt	accepts valid		
+tests/crv/operators.kt	accepts valid		
+tests/crv/otherAnnotations/googleErrorProne.kt	accepts valid		
+tests/crv/otherAnnotations/googleErrorProne_packageInfoJava.kt	accepts valid		
+tests/crv/otherAnnotations/jetbrainsAnnotations.kt	accepts valid		
+tests/crv/otherAnnotations/jooq.kt	accepts valid		
+tests/crv/otherAnnotations/spotbugs.kt	accepts valid		
+tests/crv/otherAnnotations/springframework.kt	accepts valid		
+tests/crv/receiverInFunctionalCall.kt	accepts valid		
+tests/crv/scopes.kt	accepts valid		
+tests/crv/syntheticMembers.kt	accepts valid		
+tests/crv/unresolveds.kt	rejects invalid	on an expected line	
+tests/crv/unusedObjectLiteral.kt	accepts valid		
+tests/crv/usageInFunctionCall.kt	accepts valid		
+tests/crvDifferent/genericUseSiteSession.kt	accepts valid		
+tests/crvDifferent/halfEnabled.kt	accepts valid		
+tests/crvDifferent/overrideDisabledWithFull.kt	accepts valid		
+tests/crvDifferent/overrideFullWithChecker.kt	accepts valid		
+tests/crvDifferent/overrideFullWithDisabledToPropagate.kt	accepts valid		
+tests/crvDifferent/overridesWithAny.kt	accepts valid		
 tests/crvDifferent/unitActualization.kt	skip	LANGUAGE	
-tests/crvDifferent/unitOverrides.kt	skip	return value checker (crv/, crvFull/)	
+tests/crvDifferent/unitOverrides.kt	accepts valid		
 tests/crvDisabled/contractDisabledErrorMessage.kt	skip	LANGUAGE_FEATURE_TOGGLED	
 tests/crvDisabled/disabledChecker.kt	skip	LANGUAGE_FEATURE_TOGGLED	
-tests/crvDisabled/underscore.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/anonObjects.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/basic.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/anonymousFunction.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/complexRecursive.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/crossinlineNoinline.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/foldExample.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/functionReferences.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/innerCallNotLastExpression.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/invalidInvocationKinds.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/labelledReturn.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/memberExtensionUsage.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/multipleParametersWithReferences.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/multipleParams.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/multipleReturns.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/namedArgumentsCalls.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/nested.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/nestedFunctionReferences.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/nonInlineFunction.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/nullableBranches.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/overloadedFunctionReferences.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/recursive.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/returnsParameter.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/returnsParameterAndResultOf.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/returnsParameterLib.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/returnsResultOf.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/returnsResultOfLib.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/storedLambdaReuse.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/suspendLambda.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/tryCatchExitPaths.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/tryFinally.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/withImplies.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/contracts/withoutCallsInPlace.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/delegates.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/jInterop.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/localOverrides.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/nestedClasses.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/nestedScopesInsideFile.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/noConflictOnMultipleMainDeclarations.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/nonCompilerAnnotations.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/overrides.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/propagatingInside.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/syntheticMembers.kt	skip	return value checker (crv/, crvFull/)	
-tests/crvFull/voidOverrides.kt	skip	return value checker (crv/, crvFull/)	
+tests/crvDisabled/underscore.kt	rejects valid	conflicting declarations: _	underscore.kt:8: conflicting declarations: _
+tests/crvFull/anonObjects.kt	accepts valid		
+tests/crvFull/basic.kt	accepts valid		
+tests/crvFull/contracts/anonymousFunction.kt	accepts valid		
+tests/crvFull/contracts/complexRecursive.kt	accepts valid		
+tests/crvFull/contracts/crossinlineNoinline.kt	accepts valid		
+tests/crvFull/contracts/foldExample.kt	accepts valid		
+tests/crvFull/contracts/functionReferences.kt	accepts valid		
+tests/crvFull/contracts/innerCallNotLastExpression.kt	accepts valid		
+tests/crvFull/contracts/invalidInvocationKinds.kt	accepts valid		
+tests/crvFull/contracts/labelledReturn.kt	accepts valid		
+tests/crvFull/contracts/memberExtensionUsage.kt	accepts valid		
+tests/crvFull/contracts/multipleParametersWithReferences.kt	accepts valid		
+tests/crvFull/contracts/multipleParams.kt	accepts valid		
+tests/crvFull/contracts/multipleReturns.kt	accepts valid		
+tests/crvFull/contracts/namedArgumentsCalls.kt	accepts valid		
+tests/crvFull/contracts/nested.kt	accepts valid		
+tests/crvFull/contracts/nestedFunctionReferences.kt	accepts valid		
+tests/crvFull/contracts/nonInlineFunction.kt	accepts valid		
+tests/crvFull/contracts/nullableBranches.kt	accepts valid		
+tests/crvFull/contracts/overloadedFunctionReferences.kt	accepts valid		
+tests/crvFull/contracts/recursive.kt	accepts valid		
+tests/crvFull/contracts/returnsParameter.kt	accepts valid		
+tests/crvFull/contracts/returnsParameterAndResultOf.kt	accepts valid		
+tests/crvFull/contracts/returnsParameterLib.kt	accepts valid		
+tests/crvFull/contracts/returnsResultOf.kt	accepts valid		
+tests/crvFull/contracts/returnsResultOfLib.kt	accepts valid		
+tests/crvFull/contracts/storedLambdaReuse.kt	accepts valid		
+tests/crvFull/contracts/suspendLambda.kt	accepts valid		
+tests/crvFull/contracts/tryCatchExitPaths.kt	accepts valid		
+tests/crvFull/contracts/tryFinally.kt	accepts valid		
+tests/crvFull/contracts/withImplies.kt	accepts valid		
+tests/crvFull/contracts/withoutCallsInPlace.kt	accepts valid		
+tests/crvFull/delegates.kt	accepts valid		
+tests/crvFull/jInterop.kt	accepts valid		
+tests/crvFull/localOverrides.kt	accepts valid		
+tests/crvFull/nestedClasses.kt	accepts valid		
+tests/crvFull/nestedScopesInsideFile.kt	accepts valid		
+tests/crvFull/noConflictOnMultipleMainDeclarations.kt	accepts valid		
+tests/crvFull/nonCompilerAnnotations.kt	accepts valid		
+tests/crvFull/overrides.kt	accepts valid		
+tests/crvFull/propagatingInside.kt	accepts valid		
+tests/crvFull/syntheticMembers.kt	accepts valid		
+tests/crvFull/voidOverrides.kt	accepts valid		
 tests/curlyBraceInClassName.kt	rejects invalid	on an expected line	
 tests/cyclicHierarchy/classIndirectlyInheritsNested.kt	rejects invalid	on an expected line	
 tests/cyclicHierarchy/classInheritsNested.kt	rejects invalid	on an expected line	

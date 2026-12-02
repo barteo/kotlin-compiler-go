@@ -254,8 +254,22 @@ const (
 )
 
 // VarSym is a local, parameter, top-level property or class property.
+// ReturnValue is a callable's return value status, as kotlinc has it
+// (ReturnValueStatus) and Kotlin metadata keeps it: whether its value
+// must be used, with -Xreturn-value-checker.
+type ReturnValue uint8
+
+const (
+	ReturnUnspecified ReturnValue = iota
+	ReturnMustUse                 // in a scope marked @MustUseReturnValues, or overriding a must-use one
+	ReturnIgnorable               // @IgnorableReturnValue
+)
+
 type VarSym struct {
 	Name string
+	// ReturnValue is a property's return value status, as kotlinc's
+	// return value checker judges a read of it.
+	ReturnValue ReturnValue
 	// Ambiguous is set on a Java class's field when the class declares
 	// another of the name, which only broken code does: a use of it is
 	// ambiguous, as in K2.
@@ -559,15 +573,19 @@ type Effect struct {
 }
 
 type FunSym struct {
-	Name       string
-	TypeParams []*TypeParamSym
-	Params     []*VarSym
-	Ret        Type
-	Owner      *ClassSym // methods
-	Facade     string    // top-level functions
-	Pkg        string    // a library top-level function's Kotlin package, if not Facade's (@JvmPackageName)
-	Builtin    Builtin
-	Decl       any
+	Name string
+	// ReturnValue is the status of the value a call returns, as kotlinc's
+	// return value checker judges an unused one: a property's getter has
+	// the property's.
+	ReturnValue ReturnValue
+	TypeParams  []*TypeParamSym
+	Params      []*VarSym
+	Ret         Type
+	Owner       *ClassSym // methods
+	Facade      string    // top-level functions
+	Pkg         string    // a library top-level function's Kotlin package, if not Facade's (@JvmPackageName)
+	Builtin     Builtin
+	Decl        any
 
 	// Java methods and Kotlin declarations read from class files.
 	Static   bool
@@ -740,6 +758,14 @@ type FunSym struct {
 	// number of times, callsInPlace(f) of any kind: they don't run after
 	// it returns.
 	InPlace []bool
+	// ResultOf are the parameters whose lambdas' results the function
+	// returns, as its contract's returnsResultOf(f) says: the return
+	// value checker judges those results instead of the call.
+	ResultOf []int
+	// Returned are the parameters (-1: the receiver) the function returns,
+	// as its contract's returnsParameter(p) says: the return value checker
+	// judges them instead of the call.
+	Returned []int
 	// AtLeastOnce marks the parameters whose lambdas it calls at least
 	// once, callsInPlace(f, AT_LEAST_ONCE): what the lambda's body surely
 	// assigns is assigned after the call.
@@ -1099,6 +1125,11 @@ type ClassSym struct {
 	// see codegen/stability.go.
 	Annotations       []*ClassSym
 	StabilityInferred int
+	// MustUseReturnValues is set on a Java class annotated with
+	// @MustUseReturnValues or an annotation kotlinc takes as such
+	// (@CheckReturnValue), and on a class of the program annotated with
+	// it: the return values of its members must be used.
+	MustUseReturnValues bool
 	// Deprecated is the deprecation of a class of the class path.
 	Deprecated *Deprecation
 	// OptInLevel is the level of the @RequiresOptIn of an annotation
