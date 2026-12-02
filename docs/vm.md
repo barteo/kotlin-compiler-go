@@ -58,11 +58,38 @@ About 640 JDK classes and interfaces, listed in `internal/krt/classes.txt`. Ever
 - **`-check`:** runs each program once under kc only and compares outputs.
 - **`-update`:** rewrites the `.out` files from the JVM.
 
-The baseline (4 CPUs, December 2026):
-- **Overall:** kc run's geometric mean is 1.39× `java -Xint`.
+After the interpreter work of M7 (4 CPUs, December 2026; the baseline before it is in parentheses):
+- **Overall:** kc run's geometric mean is 1.09× `java -Xint` (1.39×).
 - **Library-heavy programs:** collections, strings, jackson and coroutines run faster than `-Xint`, because their hot paths are Go natives.
-- **Interpreter-bound programs:** calls, `double` fields, array loops and allocation run 2.6–3.3× slower than `-Xint`. They're what interpreter work should target. Peak RSS is 1.5–2.9× the JVM's.
-- **Startup:** `hello.kt` takes 21 ms without the standard library and 37 ms with it.
+- **Interpreter-bound programs**, against `-Xint`:
+
+  | Program | Now | Baseline |
+  |---|---|---|
+  | nbody | 1.26× | 3.25× |
+  | objects | 2.09× | 2.73× |
+  | fib | 2.14× | 2.61× |
+  | sieve | 2.43× | 3.09× |
+
+- **Startup:** `hello.kt` takes about 20 ms without the standard library and about 40 ms with it.
+
+Wall times on this machine vary by about ±15% between runs. For comparing interpreter changes, count instructions instead: `valgrind --tool=cachegrind` on `kc run` with `GOMAXPROCS=1 GOGC=off` is repeatable to within 0.1%.
+
+### What makes the interpreter fast
+- **Decode once.** `Method.decode` turns bytecode into `instr`s once per method. Since every thread shares decoded code, nothing rewrites it at run time. Everything learned at first resolution goes into the symbol's `resolved` record instead: a field's slot, width and volatility, and a call site's kind (static, direct or virtual), plus an inline cache for virtual calls.
+- **One case per opcode.** Array loads and stores assert the Go slice type the opcode implies. Each `if_icmp` has its own case.
+- **Accessors.** A method that only returns a field of `this`, or only stores its argument in one, is marked at decode. Calls to it read or write the field in place, without a frame.
+- **Overlapping frames.** A callee's locals start at its arguments on the thread's stack, as on a JVM, so arguments aren't copied.
+- **Superinstructions** (`internal/vm/fuse.go`). Common sequences run as one instruction:
+  - loop conditions (`iload` with a constant or an `iload` and `if_icmp`, and `i2l; lcmp; if`);
+  - back edges (`iinc; goto`, `store; goto`);
+  - `iload` with a constant and `iadd`/`isub`, pairs of loads, and `i2l; ladd`.
+
+  Build with `-tags kc_opstats` to print the most executed instruction sequences.
+- **One allocation per object.** An object with up to 8 field slots is allocated together with its fields.
+
+**What's left.**
+- Dispatch is most of the remaining time. `run` is one large function, so Go spills `pc`, the instruction pointer and `sp` to the stack on every instruction, and won't inline calls into it.
+- **Memory:** peak RSS is still 1.3–2.9× the JVM's. Each `Object` carries 64 bytes before its fields (class, fields slice, payload interface, identity hash and monitor), and every `Value` takes 16 bytes. Moving the hash and monitor into a lazily allocated side record, and making `Value` smaller, are the follow-ups.
 
 ## Running with no JDK
 
