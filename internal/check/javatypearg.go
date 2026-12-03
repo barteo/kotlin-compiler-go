@@ -15,16 +15,22 @@ import (
 // for a T : Any is ARGUMENT_TYPE_MISMATCH, though bar<T?>(null) and
 // bar(null) aren't.
 func strictJavaTypeArg(raw, t types.Type, tparams []*types.TypeParamSym, sub types.Subst, explicit bool) types.Type {
-	if !explicit || raw.K != types.TypeParam || !raw.P {
+	if !explicit || !strictJavaTypeParam(raw, tparams) {
 		return t
 	}
 	p := raw.Param()
-	if !p.JavaNullableBound || !slices.Contains(tparams, p) {
-		return t
-	}
 	a, ok := sub[p]
 	if !ok || a.V != types.Inv || a.T.P || a.T.K == types.Invalid {
 		return t
 	}
 	return a.T
+}
+
+// strictJavaTypeParam reports whether raw is the platform use of one of
+// tparams, a Java method's, whose only bound is Object annotated
+// nullable: one strictJavaTypeArg keeps an explicit type argument for as
+// it is written. K2 names null passed for it ARGUMENT_TYPE_MISMATCH, not
+// NULL_FOR_NONNULL_TYPE.
+func strictJavaTypeParam(raw types.Type, tparams []*types.TypeParamSym) bool {
+	return raw.K == types.TypeParam && raw.P && raw.Param().JavaNullableBound && slices.Contains(tparams, raw.Param())
 }

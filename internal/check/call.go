@@ -4488,6 +4488,14 @@ func (c *Checker) argAssignable(from, want types.Type, x *syntax.Call, cl *calle
 		name = "INAPPLICABLE_CANDIDATE"
 	}
 	c.assignableExpr(from, want, a, syntax.StartPos(a), name)
+	if len(x.TypeArgs) > 0 && strictJavaTypeParam(cl.argType(i, x.Args), cl.tparams) {
+		// Null for a T it keeps strict is K2's mismatch of the argument.
+		for _, e := range c.errs[n:] {
+			if e.Name == "NULL_FOR_NONNULL_TYPE" {
+				e.Name = name
+			}
+		}
+	}
 	if len(c.errs) > n && cl.param(i).Vararg && i < len(cl.names) && cl.names[i] != "" && !isSpread(a) {
 		c.errorf(syntax.StartPos(a), "ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_FUNCTION_ERROR", "assigning single elements to varargs in named form is prohibited")
 	}
