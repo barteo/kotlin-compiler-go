@@ -1069,7 +1069,7 @@ func (c *Checker) sealedCovered(cls *types.ClassSym, cv *coverage, root *types.C
 		}
 		return true
 	}
-	if !cls.Sealed {
+	if !cls.Sealed || javaOpenSealed(cls) {
 		return false
 	}
 	if root == nil {

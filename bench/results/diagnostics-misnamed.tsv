@@ -597,11 +597,6 @@ tests/invalidAnnotation.kt	invalidAnnotation.kt:14	ANONYMOUS_FUNCTION_WITH_NAME	
 tests/invalidAnnotation.kt	invalidAnnotation.kt:14	WRONG_MODIFIER_TARGET	SYNTAX
 tests/j+k/deprecations/javaWithHiddenDeprecation.kt	main.kt:5	UNRESOLVED_REFERENCE	DEPRECATION_ERROR
 tests/j+k/deprecations/javaWithHiddenDeprecation.kt	main.kt:5	VARIABLE_EXPECTED	DEPRECATION_ERROR
-tests/j+k/differentFilename.kt	main.kt:2	MISSING_DEPENDENCY_CLASS	missed
-tests/j+k/differentFilename.kt	main.kt:2	UNRESOLVED_REFERENCE	missed
-tests/j+k/differentFilename.kt	main.kt:3	MISSING_DEPENDENCY_CLASS	missed
-tests/j+k/differentFilename.kt	main.kt:3	UNRESOLVED_REFERENCE	missed
-tests/j+k/differentFilename.kt	main.kt:5	UNRESOLVED_REFERENCE	missed
 tests/j+k/packageVisibility.kt	b.kt:5	EXPOSED_PROPERTY_TYPE	INVISIBLE_REFERENCE
 tests/j+k/packageVisibility.kt	b.kt:9	EXPOSED_PROPERTY_TYPE	INVISIBLE_REFERENCE
 tests/j+k/packageVisibility.kt	c.kt:5	EXPOSED_PROPERTY_TYPE	INVISIBLE_REFERENCE
@@ -625,7 +620,6 @@ tests/j+k/typeFromGenericFunWithAnnotationWithoutWrtHack.kt	Test.kt:8	ARGUMENT_T
 tests/java8Overrides/abstractFakeOverrideSuperCall.kt	abstractFakeOverrideSuperCall.kt:25	ABSTRACT_SUPER_CALL	missed
 tests/javac/imports/PackagePrivateAndPublicNested.kt	foo.kt:7	EXPOSED_FUNCTION_RETURN_TYPE	INVISIBLE_REFERENCE
 tests/javac/qualifiedExpression/PackageVsClass.kt	c.kt:9	UNRESOLVED_REFERENCE	missed
-tests/jvm/classpath/classFromJdkInLibrary.kt	source.kt:4	UNRESOLVED_REFERENCE	missed
 tests/jvm/duplicateJvmSignature/erasure/delegateToTwoTraits.kt	delegateToTwoTraits.kt:12	CONFLICTING_JVM_DECLARATIONS	ABSTRACT_MEMBER_NOT_IMPLEMENTED,MANY_IMPL_MEMBER_NOT_IMPLEMENTED
 tests/jvm/signatureConflictHiddenByTypeParameter.kt	signatureConflictHiddenByTypeParameter.kt:7	ACCIDENTAL_OVERRIDE	NOTHING_TO_OVERRIDE
 tests/kt41984.kt	main.kt:15	OVERLOAD_RESOLUTION_AMBIGUITY	missed
@@ -671,10 +665,6 @@ tests/multimodule/BoxedInaccessibleGenericTypeUsedByDependencies.kt	BoxedInacces
 tests/multimodule/FluctuatingTypeInference.kt	foo.kt:9	INITIALIZER_TYPE_MISMATCH	missed
 tests/multimodule/hiddenClass/deprecatedHiddenMultipleClasses.kt	oneExplicitImportOtherStars.kt:5	NONE_APPLICABLE	DEPRECATION_ERROR
 tests/multimodule/hiddenClass/deprecatedHiddenMultipleClasses.kt	severalStarImports.kt:5	NONE_APPLICABLE	DEPRECATION_ERROR
-tests/multimodule/inaccessibleAnnotationInImplicitLambdaParameters.kt	c.kt:24	MISSING_DEPENDENCY_IN_INFERRED_TYPE_ANNOTATION_ERROR	missed
-tests/multimodule/inaccessibleAnnotationInImplicitLambdaParameters.kt	c.kt:28	MISSING_DEPENDENCY_IN_INFERRED_TYPE_ANNOTATION_ERROR	missed
-tests/multimodule/inaccessibleAnnotationInImplicitLambdaParameters.kt	c.kt:32	MISSING_DEPENDENCY_IN_INFERRED_TYPE_ANNOTATION_ERROR	missed
-tests/multimodule/inaccessibleAnnotationInImplicitLambdaParameters.kt	c.kt:36	MISSING_DEPENDENCY_IN_INFERRED_TYPE_ANNOTATION_ERROR	missed
 tests/multimodule/inaccessibleSupertypeVariousExperimentalEnabled.kt	bottom.kt:11	MISSING_DEPENDENCY_SUPERCLASS	UNRESOLVED_REFERENCE
 tests/multimodule/inaccessibleSupertypeVariousExperimentalEnabled.kt	bottom.kt:8	MISSING_DEPENDENCY_SUPERCLASS	UNRESOLVED_REFERENCE
 tests/namedArguments/disallowForDelegationToJavaMethods.kt	1.kt:6	NAMED_ARGUMENTS_NOT_ALLOWED	NAMED_PARAMETER_NOT_FOUND,NO_VALUE_FOR_PARAMETER
@@ -765,7 +755,6 @@ tests/problems/kt53910.kt	kt53910.kt:16	ARGUMENT_TYPE_MISMATCH	UNRESOLVED_REFERE
 tests/problems/kt53910.kt	kt53910.kt:18	ARGUMENT_PASSED_TWICE	ARGUMENT_TYPE_MISMATCH,UNRESOLVED_REFERENCE
 tests/problems/kt53910.kt	kt53910.kt:19	UNRESOLVED_REFERENCE	NONE_APPLICABLE
 tests/problems/kt53910.kt	kt53910.kt:24	NONE_APPLICABLE	ARGUMENT_TYPE_MISMATCH,UNRESOLVED_REFERENCE
-tests/problems/multipleJavaClassesInOneFile.kt	main.kt:5	UNRESOLVED_REFERENCE	missed
 tests/problems/primaryConstructorParameterWithoutReturnType.kt	primaryConstructorParameterWithoutReturnType.kt:4	CLASSIFIER_REDECLARATION	SYNTAX
 tests/problems/primaryConstructorParameterWithoutReturnType.kt	primaryConstructorParameterWithoutReturnType.kt:8	CLASSIFIER_REDECLARATION	SYNTAX
 tests/properties/assignToStarProjectedType.kt	assignToStarProjectedType.kt:20	ASSIGNMENT_TYPE_MISMATCH	CANNOT_INFER_PARAMETER_TYPE
@@ -854,9 +843,6 @@ tests/scopes/invisibleInternalSetterAccessFromDeriviedClassOn_direct.kt	derived1
 tests/scopes/invisibleInternalSetterAccessFromDeriviedClassOn_inherited.kt	derived2.kt:16	INVISIBLE_SETTER	UNRESOLVED_REFERENCE
 tests/scopes/kt151.kt	kt151.kt:36	CANNOT_WEAKEN_ACCESS_PRIVILEGE	INCOMPATIBLE_MODIFIERS,NOTHING_TO_OVERRIDE
 tests/sealed/NeverConstructed.kt	NeverConstructed.kt:3	SEALED_CLASS_CONSTRUCTOR_CALL	CREATING_AN_INSTANCE_OF_ABSTRACT_CLASS
-tests/sealed/sealedJavaClassEnabled.kt	main.kt:2	NO_ELSE_IN_WHEN	missed
-tests/sealed/sealedJavaClassEnabled.kt	test.kt:44	SEALED_CLASS_CONSTRUCTOR_CALL	INTERFACE_AS_FUNCTION
-tests/sealed/sealedJavaClassEnabled.kt	test.kt:6	NO_ELSE_IN_WHEN	missed
 tests/secondaryConstructors/argumentsResolveInBodyAndDelegationCall.kt	argumentsResolveInBodyAndDelegationCall.kt:21	ARGUMENT_TYPE_MISMATCH	NONE_APPLICABLE,UNRESOLVED_REFERENCE
 tests/secondaryConstructors/constructorInObject.kt	constructorInObject.kt:9	CONSTRUCTOR_IN_OBJECT	CONFLICTING_OVERLOADS,PRIMARY_CONSTRUCTOR_DELEGATION_CALL_EXPECTED
 tests/secondaryConstructors/errorsOnEmptyDelegationCall.kt	errorsOnEmptyDelegationCall.kt:41	EXPLICIT_DELEGATION_CALL_REQUIRED	INVISIBLE_REFERENCE
@@ -905,8 +891,6 @@ tests/testsWithJava17/jvmRecord/explicitSuperConstructorCall.kt	explicitSuperCon
 tests/testsWithJava17/jvmRecord/explicitSuperConstructorCall.kt	explicitSuperConstructorCall.kt:8	TOO_MANY_ARGUMENTS	PRIMARY_CONSTRUCTOR_DELEGATION_CALL_EXPECTED,UNRESOLVED_REFERENCE
 tests/testsWithJava17/newListMethods.kt	newListMethods.kt:5	UNRESOLVED_REFERENCE	VIRTUAL_MEMBER_HIDDEN
 tests/testsWithJava17/newListMethods.kt	newListMethods.kt:6	UNRESOLVED_REFERENCE	VIRTUAL_MEMBER_HIDDEN
-tests/testsWithJava17/sealedClasses/sealedJavaInterfaceSam.kt	test.kt:4	INTERFACE_AS_FUNCTION	missed
-tests/testsWithJava17/sealedClasses/sealedJavaInterfaceSam.kt	test.kt:5	ARGUMENT_TYPE_MISMATCH	missed
 tests/testsWithJava21/hiddenInDeclaringMethods.kt	hiddenInDeclaringMethods.kt:20	ARGUMENT_TYPE_MISMATCH	NONE_APPLICABLE
 tests/testsWithJava21/hiddenInDeclaringMethods.kt	hiddenInDeclaringMethods.kt:21	ARGUMENT_TYPE_MISMATCH	NONE_APPLICABLE
 tests/thisAndSuper/Super.kt	Super.kt:24	UNRESOLVED_REFERENCE	SYNTAX
@@ -918,8 +902,6 @@ tests/typeArgumentNotWithinBoundsExplicitCast.kt	typeArgumentNotWithinBoundsExpl
 tests/typeParameters/illFormed.kt	illFormed.kt:5	UNRESOLVED_REFERENCE	SYNTAX
 tests/typeParameters/typeParameterAsExpression.kt	typeParameterAsExpression.kt:13	NONE_APPLICABLE	TYPE_PARAMETER_IS_NOT_AN_EXPRESSION
 tests/typeParameters/typeParameterAsExpression.kt	typeParameterAsExpression.kt:6	NONE_APPLICABLE	TYPE_PARAMETER_IS_NOT_AN_EXPRESSION
-tests/typealias/aliasToNotKnownAnnotation.kt	test.kt:4	MISSING_DEPENDENCY_CLASS	NOT_AN_ANNOTATION_CLASS
-tests/typealias/aliasToNotKnownJavaAnnotation.kt	test.kt:4	MISSING_DEPENDENCY_CLASS	NOT_AN_ANNOTATION_CLASS
 tests/typealias/boundsViolationRecursive.kt	boundsViolationRecursive.kt:4	WRONG_NUMBER_OF_TYPE_ARGUMENTS	BOUND_ON_TYPE_ALIAS_PARAMETER_NOT_ALLOWED
 tests/typealias/callableReferenceWithTypeAliasToObjectLHS.kt	callableReferenceWithTypeAliasToObjectLHS.kt:26	ARGUMENT_TYPE_MISMATCH	INAPPLICABLE_CANDIDATE
 tests/typealias/callableReferenceWithTypeAliasToObjectLHS.kt	callableReferenceWithTypeAliasToObjectLHS.kt:29	ARGUMENT_TYPE_MISMATCH	INAPPLICABLE_CANDIDATE

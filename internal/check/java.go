@@ -3883,6 +3883,10 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		x.Fun = m
 		return c.call(x, want, sink)
 	}
+	if len(cands) == 0 && c.javaSealedCtorCall(cls, p) {
+		c.args(x, nil)
+		return types.InvalidType
+	}
 	if len(cands) == 0 {
 		if cls.Name == "kotlin/annotations/jvm/KotlinActual" {
 			// Which the opt-in pass reports of a constructor call that
@@ -4011,8 +4015,9 @@ func (c *Checker) staticCall(x *syntax.Call, fn *syntax.Member, cls *types.Class
 // javaCall checks a method call on a Java object.
 func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, want types.Type, sink *system) types.Type {
 	cls := c.classOf(rt)
-	if cls == nil || !c.usable(cls, fn.P) {
-		if cls == nil {
+	if cls == nil || isMissingDep(cls) || !c.usable(cls, fn.P) {
+		// A class that isn't there has no members, to K2 too.
+		if cls == nil || isMissingDep(cls) {
 			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 		}
 		c.args(x, nil)

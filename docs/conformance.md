@@ -292,15 +292,27 @@ ones for tests with `WITH_EXTRA_CHECKERS` and those of
 `EMPTY_RANGE` is an experimental checker's); the harness passes `kc` the
 flags for the same tests.
 
-Tests with Java sources run: `kc` gets a module's `.java` files with its
-`.kt` files and reads their declarations, as `kotlinc` does. Like
+Tests with Java sources run: `kc` gets a module's `.java` files as a
+source root, its directory, with `-Xjava-source-roots`, and reads their
+declarations, as `kotlinc` does with the test infrastructure's
+`java-sources` directory. There a class is found only in the file its
+name puts it in, `<package's directories>/<Name>.java`: the other classes
+of a file are missing to the Kotlin code (`j+k/differentFilename`,
+`problems/multipleJavaClassesInOneFile`), where given the `.java` files
+themselves, as Gradle passes them, both compilers find them. Like
 `kotlinc`'s Java parser, `kc` reads past the syntax errors that IntelliJ's
 Java PSI recovers from, leaving out the member, as some tests' malformed
 Java (`public statis void function()`, a parameter of type `?`) needs;
 `javac` reports them in a build. The Java
 sources of a module that later modules depend on are then compiled with
 `javac` against its Kotlin classes, as the test infrastructure does, and
-those of the last module are only read.
+those of the last module are only read. A library's classes of the
+JDK's own packages, as its `java.util.Date`, which `javac` compiles with
+`--patch-module`, are left out of its class directory in a test without
+`FULL_JDK`: the test infrastructure's mock JDK, a jar, comes before the
+library on its class path, so `kotlinc` finds the JDK's class
+(`jvm/classpath/classFromJdkInLibrary`). Given a JDK of modules, as the
+harness gives `kc`, both compilers find the library's.
 
 The tests of Java's nullability annotations, `foreignAnnotationsTests/`,
 compile against the annotations' sources in the checkout, as the
@@ -333,12 +345,6 @@ below), except for the FIR2IR tests:
 
 - **A directive `kc` doesn't model**: `PROGRESSIVE_MODE`
   (`dataClassInternalConstructorUsageWillBecomeInaccessible`).
-- **Java source roots**: `j+k/differentFilename` and
-  `problems/multipleJavaClassesInOneFile`. They expect a Java file's
-  classes other than the one it is named after to be unresolved. That
-  is `kotlinc`'s view of a source root directory. Given the `.java`
-  files themselves, as Gradle and `kc` take them, `kotlinc` resolves
-  them too.
 - **The FIR2IR tests that mark no error**:
   `nullableTypes/nullAssertOnTypeWithNullableUpperBound` and
   `safeCallOnTypeWithNullableUpperBound` are valid to the frontend, and
@@ -352,11 +358,6 @@ below), except for the FIR2IR tests:
   their dependencies, as the test does, and the frontend accepts it.
   (Its sibling `_2`, where the missing type keeps a Java method from
   being implemented, `kc` rejects.)
-- **A JDK class declared again in a library**:
-  `jvm/classpath/classFromJdkInLibrary` declares `java.util.Date` in a
-  Java library, which `javac` compiles with `--patch-module`, and
-  expects its new method to be unresolved. Given the library's class
-  files on the class path, `kotlinc` resolves it too, as `kc` does.
 
 The other one is `kc`'s own: `regressions/kt334` expects
 `java.lang.Comparable` to be a type of its own, which `kc` takes as

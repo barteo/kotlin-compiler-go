@@ -311,11 +311,16 @@ func (c *Checker) missingDependencies() {
 			inferredAnno(p, call.Sym.MissingAnno)
 		}
 	}
+	carriers := annoCarriers{}
 	var decl func(d syntax.Decl)
 	var visit func(n any) bool
 	visit = func(n any) bool {
 		switch x := n.(type) {
+		case *syntax.VarStmt:
+			carriers.note(x)
 		case *syntax.Call:
+			defer c.defaultParamMissing(x, reported)
+			c.lambdaMissingAnno(x, carriers, inferredAnno)
 			if x.SAM && len(x.Args) == 1 && x.T.K == types.Class {
 				// Sam { }: the lambda's parameters are of the types of the
 				// interface's method's.

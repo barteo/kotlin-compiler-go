@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -36,6 +37,12 @@ type Options struct {
 	Jobs      int
 	Timing    io.Writer // if set, per-phase timings are written here
 	ClassPath []string  // jars and directories, searched after the JDK
+	// JavaSourceRoots are directories of Java sources, as kotlinc's
+	// -Xjava-source-roots: the Kotlin code sees a top-level class of
+	// one of their .java files only if the file is where the class's
+	// name puts it, <package's directories>/<Name>.java under the root
+	// (see javaRootClasses).
+	JavaSourceRoots []string
 	// FriendPaths are the entries of ClassPath whose internal declarations
 	// the module sees, as with kotlinc's -Xfriend-paths: a unit test's main
 	// code.
@@ -270,6 +277,24 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		}
 		return false
 	})
+	javaRoot := map[string]string{} // the root of each Java source of JavaSourceRoots
+	for _, root := range opts.JavaSourceRoots {
+		err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if !d.IsDir() && strings.HasSuffix(p, ".java") {
+				if _, dup := javaRoot[p]; !dup && !slices.Contains(javaPaths, p) {
+					javaPaths = append(javaPaths, p)
+					javaRoot[p] = root
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
 	start := time.Now()
 	phase := func(name string) {
 		if opts.Timing != nil {
@@ -305,7 +330,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		} else {
 			r.cp, r.err = openClassPath(opts)
 			if r.err == nil && len(javaPaths) > 0 {
-				r.err = addJava(r.cp, javaPaths, opts.Jobs, java)
+				r.err = addJava(r.cp, javaPaths, javaRoot, opts.Jobs, java)
 			}
 			if r.err == nil {
 				r.lib = newLibrary(r.cp, opts)
@@ -606,7 +631,7 @@ func hasMethod(cp *classpath.Path, class, name, desc string) bool {
 
 // addJava parses the module's Java sources and adds their classes to the
 // class path, ahead of its own.
-func addJava(cp *classpath.Path, paths []string, jobs int, outside *javaOutside) error {
+func addJava(cp *classpath.Path, paths []string, roots map[string]string, jobs int, outside *javaOutside) error {
 	files := make([]*javasrc.File, len(paths))
 	errs := make([]error, len(paths))
 	parallel(len(paths), jobs, func(i int) {
@@ -621,6 +646,9 @@ func addJava(cp *classpath.Path, paths []string, jobs int, outside *javaOutside)
 			// kotlinc goes on as well: javac reports Java's syntax
 			// errors.
 			errs[i] = nil
+			if root, ok := roots[paths[i]]; ok {
+				javaRootClasses(files[i], root)
+			}
 		}
 	})
 	if err := errors.Join(errs...); err != nil {
@@ -628,6 +656,29 @@ func addJava(cp *classpath.Path, paths []string, jobs int, outside *javaOutside)
 	}
 	addJavaSet(cp, files, outside)
 	return nil
+}
+
+// javaRootClasses leaves out of f, a Java source of the source root
+// root, the top-level classes that kotlinc doesn't find there: it looks
+// a class pkg.Name up as the file pkg/Name.java under the root, so
+// another class of that file, and every class of a file in another
+// directory than its package's, are missing to the Kotlin code, which
+// sees the Java types that name them as classes it can't access (as the
+// test infrastructure's java-sources directory has them). So are the
+// package's annotations of a package-info.java in another directory.
+func javaRootClasses(f *javasrc.File, root string) {
+	rel, err := filepath.Rel(root, f.Path)
+	if err != nil {
+		return
+	}
+	dir, file := filepath.Split(filepath.ToSlash(rel))
+	if strings.TrimSuffix(dir, "/") != strings.ReplaceAll(f.Package, ".", "/") {
+		f.Classes = nil
+		f.PackageAnnotations = nil
+		return
+	}
+	name := strings.TrimSuffix(file, ".java")
+	f.Classes = slices.DeleteFunc(f.Classes, func(c *javasrc.Class) bool { return c.Name != name })
 }
 
 // addJavaSet adds the classes of parsed Java sources files to the class
