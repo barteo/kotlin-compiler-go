@@ -317,6 +317,10 @@ type Checker struct {
 	// cyclicAt are, for a class of cyclic whose cycle goes through the
 	// class path, the supertypes that lead back to it.
 	cyclicAt map[*syntax.ClassDecl][]syntax.Pos
+	// delegatedClasses are the classes, not interfaces, that supertypes
+	// delegate to (DELEGATION_NOT_TO_INTERFACE), which aren't supertypes
+	// but in which findCycles finds cycles as kotlinc does.
+	delegatedClasses map[*syntax.SuperType]types.Type
 	// cyclicKeep are, for a class of cyclic, its supertypes that don't
 	// lead back to it, which it keeps, as in FIR: only the supertypes in
 	// the cycle are left out.

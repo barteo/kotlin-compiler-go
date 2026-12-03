@@ -1098,8 +1098,21 @@ func (c *Checker) sealedCovered(cls *types.ClassSym, cv *coverage, root *types.C
 // enumerable reports whether a when over a subject of type t must be
 // exhaustive even as a statement: t is Boolean, an enum or a sealed class.
 func enumerable(t types.Type) bool {
+	return enumerableDepth(t, 0)
+}
+
+// enumerableDepth is enumerable, true too of a type parameter with an
+// enumerable bound.
+func enumerableDepth(t types.Type, depth int) bool {
 	t = t.NonNull()
 	switch {
+	case t.IsParam() && depth < 20:
+		for _, b := range t.Param().Bounds {
+			if enumerableDepth(b, depth+1) {
+				return true
+			}
+		}
+		return false
 	case t.K == types.Bool:
 		return true
 	case t.K == types.Class:

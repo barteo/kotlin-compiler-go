@@ -2462,6 +2462,11 @@ func (c *Checker) classRef(x syntax.Expr) *types.ClassSym {
 			// default import: Package.Outer in a package Package isn't
 			// java.lang.Package's.
 			cls := first
+			if c.findClassifier(id.Name).alias != nil {
+				// As in K2, a typealias gives a qualifier only its class's
+				// companion: Alias.Nested is unresolved.
+				cls = nil
+			}
 			for i := len(parts) - 1; i >= 0 && cls != nil; i-- {
 				cls = c.nestedOf(cls, parts[i])
 			}

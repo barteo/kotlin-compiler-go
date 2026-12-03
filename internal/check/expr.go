@@ -58,7 +58,8 @@ func (c *Checker) rangeExpr(x syntax.Expr) types.Type {
 }
 
 func (c *Checker) wantBool(x syntax.Expr) {
-	if t := x.Type().Flex(); t != types.BoolType && t.K != types.Invalid && t.K != types.Nothing {
+	// A subtype of Boolean too: a T : Boolean, or a smart cast to one.
+	if t := x.Type().Flex(); t != types.BoolType && t.K != types.Invalid && t.K != types.Nothing && !c.subtype(t, types.BoolType) {
 		c.errorf(x.Pos(), "CONDITION_TYPE_MISMATCH", "type mismatch: inferred type is %s but Boolean was expected", t)
 	}
 }

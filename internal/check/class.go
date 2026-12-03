@@ -206,6 +206,10 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 		return t
 	case st.Delegate != nil:
 		c.errorf(st.Type.P, "DELEGATION_NOT_TO_INTERFACE", "delegation is supported only for interfaces")
+		if c.delegatedClasses == nil {
+			c.delegatedClasses = map[*syntax.SuperType]types.Type{}
+		}
+		c.delegatedClasses[st] = t
 		if !cd.Interface {
 			c.superNotInitialized(cd, st, sc)
 		}
@@ -342,11 +346,25 @@ func (c *Checker) findCycles() {
 		walk = func(*types.ClassSym) bool { return true }
 	}
 	for _, cd := range c.classes {
+		// A class delegated to isn't a supertype (DELEGATION_NOT_TO_INTERFACE),
+		// but kotlinc finds the cycle through it: class C(c: C) : C by c.
+		for _, st := range cd.Supers {
+			if t, ok := c.delegatedClasses[st]; ok && (t.C == cd.Sym || inherits(t.C, cd.Sym, walk, map[*types.ClassSym]bool{})) {
+				c.cyclicSuper(cd, st, t.C)
+				c.errorf(st.Type.P, "CYCLIC_INHERITANCE_HIERARCHY", "there's a cycle in the inheritance hierarchy for this type")
+			}
+		}
 		if !inherits(cd.Sym, cd.Sym, walk, map[*types.ClassSym]bool{}) {
 			continue
 		}
 		c.cyclic = append(c.cyclic, cd)
 		c.cyclicAlias(cd, walk)
+		for _, st := range cd.Supers {
+			if st.Delegate == nil && st.Type != nil && st.T.K == types.Class && st.T.C != nil &&
+				(st.T.C == cd.Sym || inherits(st.T.C, cd.Sym, walk, map[*types.ClassSym]bool{})) {
+				c.cyclicSuper(cd, st, st.T.C)
+			}
+		}
 		var keep []types.Type
 		for _, t := range cd.Sym.Supers {
 			if t.K != types.Class || t.C != cd.Sym && !inherits(t.C, cd.Sym, walk, map[*types.ClassSym]bool{}) {
@@ -371,6 +389,26 @@ func (c *Checker) findCycles() {
 				c.cyclicAt[cd] = append(c.cyclicAt[cd], st.Type.P)
 			}
 		}
+	}
+}
+
+// cyclicSuper drops the errors of supertype st of class cd that a cycle
+// through it explains, as kotlinc reports only the cycle: that the class
+// is final (FINAL_SUPERTYPE), and, for class sc delegated to, a typealias of
+// cd itself (typealias H = G for G : H by h) is recursive.
+func (c *Checker) cyclicSuper(cd *syntax.ClassDecl, st *syntax.SuperType, sc *types.ClassSym) {
+	c.errs = slices.DeleteFunc(c.errs, func(e *syntax.Error) bool {
+		return e.Name == "FINAL_SUPERTYPE" && e.Pos == st.Type.P
+	})
+	if st.Delegate == nil || sc != cd.Sym {
+		return
+	}
+	saved := c.lookupCls
+	c.lookupCls = cd.Sym.Outer // as the supertypes are resolved
+	defer func() { c.lookupCls = saved }()
+	if a := c.lookupAlias(st.Type.Name); a != nil && a.Decl != nil && c.u.aliasFile[a] != nil {
+		d := a.Decl.(*syntax.TypeAliasDecl)
+		c.u.aliasFile[a].errorf(d.Type.P, "RECURSIVE_TYPEALIAS_EXPANSION", "recursive type alias in expansion: %s", a.Name)
 	}
 }
 
@@ -2828,8 +2866,11 @@ func (c *Checker) superImpls(cls *types.ClassSym, ms []*types.FunSym) []*types.F
 		if m.Abstract {
 			cls.Supertypes(func(s *types.ClassSym) bool {
 				for _, f := range s.Methods[m.Name] {
-					// An interface's doesn't implement a class's.
-					if !f.Abstract && paramKey(f) == paramKey(m) && (m.Owner == nil || f.Owner == nil || m.Owner.Interface || !f.Owner.Interface) {
+					// An interface's doesn't implement a class's, nor does a
+					// class's that the abstract one's class extends: abstract
+					// override fun hashCode() makes Any's abstract below it
+					// (ForbidSuperDelegationToAbstractAnyMethod).
+					if !f.Abstract && paramKey(f) == paramKey(m) && (m.Owner == nil || f.Owner == nil || m.Owner.Interface || !f.Owner.Interface && f.Owner.IsSubclassOf(m.Owner)) {
 						m = f
 						return false
 					}
