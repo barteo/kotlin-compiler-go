@@ -170,9 +170,11 @@ func (c *Checker) classLitType(ref *syntax.TypeRef, callable bool) types.Type {
 	if !written && !kotlinTypes[ref.Name] {
 		if cls := c.lookupClass(ref.Name); cls != nil && ensured(cls).TypeParams != nil && cls.Inner && cls.OuterParams > 0 && !callable {
 			return starInner(cls) // Outer.Inner::class, for Outer<T>
-		} else if own, _ := localOwnParams(cls); cls != nil && (len(cls.TypeParams) > 0 || c.lookupAlias(ref.Name) != nil && len(c.lookupAlias(ref.Name).TypeParams) > 0) {
+		} else if own, _ := localOwnParams(cls); cls != nil && (len(cls.TypeParams) > 0 || c.genericAlias(ref.Name)) || cls == nil && !callable && c.genericAlias(ref.Name) {
+			// Of a typealias of a built-in class, Z::class for typealias
+			// Z<T> = String, but not Z::length, which kotlinc rejects.
 			n := len(own)
-			if cls.Inner && n == cls.OuterParams {
+			if cls != nil && cls.Inner && n == cls.OuterParams {
 				// Inner::f in Outer<T>'s code, of an Inner without type
 				// parameters of its own: the outer classes' are in scope.
 				n = 0
@@ -190,6 +192,11 @@ func (c *Checker) classLitType(ref *syntax.TypeRef, callable bool) types.Type {
 				ref = &syntax.TypeRef{P: ref.P, Name: ref.Name, Args: stars, Nullable: ref.Nullable}
 				starAlias = c.lookupAlias(ref.Name) != nil
 			}
+		}
+	}
+	if !callable && args != nil {
+		if t, ok := c.getClassArgsWarning(ref); ok {
+			return t
 		}
 	}
 	// A local class that captures type parameters is checked as written
@@ -229,6 +236,12 @@ func (c *Checker) classLitType(ref *syntax.TypeRef, callable bool) types.Type {
 		return types.InvalidType
 	}
 	return t
+}
+
+// genericAlias reports whether name is a typealias with type parameters.
+func (c *Checker) genericAlias(name string) bool {
+	a := c.lookupAlias(name)
+	return a != nil && len(a.TypeParams) > 0
 }
 
 // packageQualifierArgs reports whether the type arguments of ref's outer
@@ -393,6 +406,13 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		id := &syntax.Ident{Name: r.Type.Name}
 		id.P = r.Type.P
 		r.BoundExpr = id
+		recv = func() syntax.Expr { return ident(r.Bound.Name) }
+	case r.Type != nil && r.Bound == nil && c.nullableObjectLHS(r) != nil:
+		// String?::hashCode, bound to String's companion (see
+		// nullableObjectLHS).
+		obj := c.nullableObjectLHS(r)
+		c.bindRef(r, c.value(obj, noWant))
+		r.BoundExpr = obj
 		recv = func() syntax.Expr { return ident(r.Bound.Name) }
 	case r.Type != nil:
 		recvType = c.classLitType(r.Type, true)
@@ -1597,7 +1617,13 @@ func (c *Checker) kfunRef(x *syntax.Lambda, want, fn types.Type) types.Type {
 			// As kotlinc: a reference that leaves parameters to their
 			// defaults or varargs, ignores a result or converts to a
 			// suspend function isn't a KFunction.
-			c.errorf(x.P, "INITIALIZER_TYPE_MISMATCH", "adapted callable reference cannot be used against a reflection type")
+			if c.initResult(x) {
+				// val k: KFunction0<String> = ::foo, for a foo(x: String =
+				// ""), names foo's KFunction1, which isn't one.
+				c.errorf(x.P, "INITIALIZER_TYPE_MISMATCH", "adapted callable reference cannot be used against a reflection type")
+			} else {
+				c.errorf(x.P, "ADAPTED_CALLABLE_REFERENCE_AGAINST_REFLECTION_TYPE", "adapted callable reference cannot be resolved against reflective types")
+			}
 			return types.InvalidType
 		}
 	}
@@ -1610,6 +1636,32 @@ func (c *Checker) kfunRef(x *syntax.Lambda, want, fn types.Type) types.Type {
 	}
 	c.setKFun(x, call)
 	return types.GenericType(want.Flex().NonNull().C, t.A.List)
+}
+
+// initResult reports whether x is the initializer of the declaration
+// being checked, or what one of its if's or when's branches results in:
+// as K2, a reference there that would need adapting is checked as an
+// initializer of the declared type, not resolved against it as an
+// argument is.
+func (c *Checker) initResult(x syntax.Expr) bool {
+	var results func(e syntax.Expr) bool
+	block := func(b *syntax.Block) bool {
+		if b == nil || len(b.Stmts) == 0 {
+			return false
+		}
+		es, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt)
+		return ok && results(es.X)
+	}
+	results = func(e syntax.Expr) bool {
+		switch e := e.(type) {
+		case *syntax.If:
+			return block(e.Then) || block(e.Else)
+		case *syntax.When:
+			return slices.ContainsFunc(e.Branches, func(b *syntax.WhenBranch) bool { return block(b.Body) })
+		}
+		return e == x
+	}
+	return c.initExpr != nil && results(c.initExpr)
 }
 
 // setKFun makes reference x, to the function that call calls, a

@@ -853,7 +853,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 				name = "INAPPLICABLE_CANDIDATE"
 			}
 			if p := resultPos(x); name != "INAPPLICABLE_CANDIDATE" || !slices.ContainsFunc(c.errs, func(e *syntax.Error) bool { return e.Pos == p && e.Name == name }) {
-				c.assignable(bt, w.ret, p, name)
+				c.resultAssignable(x, bt, w.ret, p, name)
 			}
 			if len(c.errs) > n && resultMismatch(x) == "ARGUMENT_TYPE_MISMATCH" && c.anonExprBody(x) {
 				// The result of an anonymous function's expression
@@ -1933,16 +1933,38 @@ func (c *Checker) samTarget(p types.Type) (*types.FunSym, types.Type) {
 		ctx = append(ctx, lambdaParam(sub, q.Type))
 	}
 	ps = append(ctx, ps...)
+	ret := samRet(sub, m.Ret)
 	var ft types.Type
 	if m.Suspend {
-		ft = c.u.ext.funcs.SuspendType(ps, sub.Apply(m.Ret))
+		ft = c.u.ext.funcs.SuspendType(ps, ret)
 	} else {
-		ft = c.u.ext.funcs.Type(ps, sub.Apply(m.Ret))
+		ft = c.u.ext.funcs.Type(ps, ret)
 	}
 	if m.Ext {
 		ft = ft.WithReceiver()
 	}
 	return m, ft.WithContexts(len(ctx))
+}
+
+// samRet returns the result type of a SAM interface's method ret, for a
+// function type of the interface sub substitutes in. As K2's
+// buildSubstitutorWithUpperBounds, an in-projected argument stands for
+// its type: a Producer<in String>'s lambda returns a String!, not an
+// Any?.
+func samRet(sub types.Subst, ret types.Type) types.Type {
+	var inv types.Subst
+	for p, a := range sub {
+		if a.V == types.In {
+			if inv == nil {
+				inv = maps.Clone(sub)
+			}
+			inv[p] = types.Arg{V: types.Inv, T: a.T}
+		}
+	}
+	if inv != nil {
+		return inv.Apply(ret)
+	}
+	return sub.Apply(ret)
 }
 
 // cyclicParamType is the type samTarget gives a lambda's parameter for
@@ -4036,6 +4058,17 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 			if u = s.apply(u); contradicts || u.HasVars() || u.K == types.Invalid || c.subtype(bt, u) {
 				continue
 			}
+			if endsInAnonFun(l) && tv.argCall == nil && tv.wantArg {
+				// Where the type expected of the call is a declaration's,
+				// not an outer call's parameter, and gives the variable
+				// as a type argument, K2 reports it only where it is (see
+				// the fixup below): val s: Supplier<String> = Supplier {
+				// fun(): String { return "" } } is still a
+				// Supplier<String>, though val s: String = run { fun():
+				// String { return "" } } is a mismatch at run too.
+				contradicts = true
+				break
+			}
 			if endsInAnonFun(l) {
 				c.errorf(resultPos(l), "RETURN_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", bt, u)
 				break
@@ -4071,7 +4104,7 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 				// candidate: runLike { ::callable } for a String.
 				c.assignable(bt, captured(bt, ret, rr), resultPos(l), "INAPPLICABLE_CANDIDATE")
 			} else {
-				c.assignable(bt, captured(bt, ret, rr), resultPos(l), resultMismatch(l))
+				c.resultAssignable(l, bt, captured(bt, ret, rr), resultPos(l), resultMismatch(l))
 			}
 		}
 		if sam != nil {

@@ -1239,3 +1239,10 @@ func TestWarningsDataCopy(t *testing.T) {
 func TestWarningsExposeBoxedNames(t *testing.T) {
 	checkReference(t, "testdata/exposeboxedname.kt", Options{Warnings: true})
 }
+
+// TestWarningsStaticLHS checks the
+// INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_WARNING
+// warnings of testdata/staticlhs.kt.
+func TestWarningsStaticLHS(t *testing.T) {
+	checkReference(t, "testdata/staticlhs.kt", Options{Warnings: true})
+}

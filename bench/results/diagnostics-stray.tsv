@@ -194,23 +194,6 @@ tests/resolve/operatorAndInfixResolve.kt	rejects invalid	operatorAndInfixResolve
 tests/resolve/operatorAndInfixResolve.kt	rejects invalid	operatorAndInfixResolve.kt:80	DELEGATE_SPECIAL_FUNCTION_MISSING	unresolved reference: getValue
 tests/resolve/operatorAndInfixResolve.kt	rejects invalid	operatorAndInfixResolve.kt:80	NO_COMPANION_OBJECT	class 'X' cannot be used as a value
 tests/resolve/priority/samConstructorVsFunction.kt	rejects invalid	test1.kt:10	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is () -> String but Foo<String> was expected
-tests/samConversions/samConversionToGenericWrongNullabilityForbiddenAndNoFlexible.kt	rejects invalid	test.kt:9	RETURN_TYPE_MISMATCH	type mismatch: inferred type is String? but String was expected
-tests/samConversions/samConversionToGenericWrongNullabilityForbiddenAndNoFlexible.kt	rejects invalid	test.kt:13	RETURN_TYPE_MISMATCH	type mismatch: inferred type is String? but String was expected
-tests/samConversions/samConversionToGenericWrongNullabilityForbiddenAndNoFlexible.kt	rejects invalid	test.kt:17	RETURN_TYPE_MISMATCH	type mismatch: inferred type is String? but String was expected
-tests/samConversions/samConversionToGenericWrongNullabilityForbiddenAndNoFlexible.kt	rejects invalid	test.kt:26	RETURN_TYPE_MISMATCH	type mismatch: inferred type is String? but String was expected
-tests/samConversions/samConversionToGenericWrongNullabilityForbiddenAndNoFlexible.kt	rejects invalid	test.kt:33	RETURN_TYPE_MISMATCH	type mismatch: inferred type is String? but String was expected
-tests/samConversions/samConversionToGenericWrongNullabilityForbiddenAndNoFlexible.kt	rejects invalid	test.kt:34	RETURN_TYPE_MISMATCH	type mismatch: inferred type is String? but String was expected
-tests/samConversions/samConversionToGenericWrongNullabilityForbiddenAndNoFlexible.kt	rejects invalid	test.kt:36	RETURN_TYPE_MISMATCH	type mismatch: inferred type is String? but String was expected
-tests/samConversions/samConversionToGenericWrongNullabilityForbiddenAndNoFlexible.kt	rejects invalid	test.kt:71	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Supplier<Any> but Supplier<String> was expected
-tests/samConversions/samConversionToGenericWrongNullabilityForbiddenAndNoFlexible.kt	rejects invalid	test.kt:85	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Supplier<Any> but Supplier<String> was expected
-tests/samConversions/samConversionToGenericWrongNullabilityForbiddenAndNoFlexible.kt	rejects invalid	test.kt:93	RETURN_TYPE_MISMATCH	type mismatch: inferred type is String? but String was expected
-tests/samConversions/samConversionToGenericWrongNullabilityForbiddenAndNoFlexible.kt	rejects invalid	edge-cases.kt:24	RETURN_TYPE_MISMATCH	type mismatch: inferred type is String? but String was expected
-tests/samConversions/samConversionToGenericWrongNullabilityForbiddenAndNoFlexible.kt	rejects invalid	edge-cases.kt:31	RETURN_TYPE_MISMATCH	type mismatch: inferred type is T? but T was expected
-tests/samConversions/samConversionToGenericWrongNullabilityForbiddenAndNoFlexible.kt	rejects invalid	edge-cases.kt:37	RETURN_TYPE_MISMATCH	type mismatch: inferred type is T? but T was expected
-tests/samConversions/samConversionToGenericWrongNullabilityForbiddenAndNoFlexible.kt	rejects invalid	edge-cases.kt:47	RETURN_TYPE_MISMATCH	type mismatch: inferred type is String? but String was expected
-tests/samConversions/samConversionWithCallableReference.kt	rejects invalid	Test.kt:69	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/samConversions/samConversionWithCallableReference.kt	rejects invalid	Test.kt:70	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/samConversions/samConversionWithJavaFlexibleType.kt	rejects invalid	Test.kt:5	NULL_FOR_NONNULL_TYPE	type mismatch: inferred type is Nothing? but String was expected
 tests/samConversions/samWithLambdaNoFlexible.kt	rejects invalid	Test.kt:9	ARGUMENT_TYPE_MISMATCH	expected parameter of type String?
 tests/samConversions/samWithLambdaNoFlexible.kt	rejects invalid	Test.kt:25	ARGUMENT_TYPE_MISMATCH	expected parameter of type String?
 tests/scopes/kotlinAccessorsLikeFunctionsThrowJavaClass.kt	rejects invalid	A.kt:2	CONFLICTING_JVM_DECLARATIONS	platform declaration clash: the following declarations have the same JVM signature (getScope()Ljava/lang/String;)
@@ -257,7 +240,6 @@ tests/suppress/complexSuppress.kt	rejects invalid	complexSuppress.kt:6	UNRESOLVE
 tests/suppress/complexSuppress.kt	rejects invalid	complexSuppress.kt:13	UNRESOLVED_REFERENCE	unresolved reference: undefined
 tests/syntheticExtensions/javaProperties/OverrideGetterOnly.kt	rejects invalid	KotlinFile.kt:7	UNRESOLVED_REFERENCE	operator '+=' cannot be applied to Any!
 tests/syntheticSet.kt	rejects invalid	test.kt:12	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Any! but Nothing? was expected
-tests/typeArguments/inGetClassInTypeAliasToTypeAlias.kt	rejects invalid	inGetClassInTypeAliasToTypeAlias.kt:17	WRONG_NUMBER_OF_TYPE_ARGUMENTS	one type argument expected for typealias Yes2<T>
 tests/typeParameters/anonymousFunction.kt	rejects invalid	anonymousFunction.kt:8	UNRESOLVED_REFERENCE	unresolved or unsupported type: T
 tests/typeParameters/memberTypeParameterVsNestedClass2.kt	rejects invalid	memberTypeParameterVsNestedClass2.kt:15	TYPE_PARAMETER_AS_REIFIED	cannot use 'T' as reified type parameter
 tests/typealias/constructorCallThroughPrivateAlias.kt	rejects invalid	main.kt:11	INVISIBLE_REFERENCE	cannot access 'A3': it is private in file

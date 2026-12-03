@@ -3973,6 +3973,12 @@ func (c *Checker) samConstructor(x *syntax.Call, cls *types.ClassSym, want types
 	t := cls.This()
 	f := &types.FunSym{Name: cls.DisplayName(), Owner: cls, Ret: t, Resolved: true,
 		Params: []*types.VarSym{{Name: "function", Type: t, Kind: types.Param}}}
+	if l, ok := x.Args[0].(*syntax.Lambda); ok && x.TypeArgs == nil && !l.Anon && isJavaClass(cls) && c.samRetParam(cls) {
+		if c.javaSamLambdas == nil {
+			c.javaSamLambdas = map[*syntax.Lambda]bool{}
+		}
+		c.javaSamLambdas[l] = true
+	}
 	rt := c.resolve(x, []callee{{f: f, tparams: cls.TypeParams}}, want, sink)
 	if _, ok := x.Args[0].(*syntax.Lambda); !ok && rt.K != types.Invalid {
 		// It takes the method's function type, not the interface.
@@ -3983,6 +3989,31 @@ func (c *Checker) samConstructor(x *syntax.Call, cls *types.ClassSym, want types
 		}
 	}
 	return rt
+}
+
+// samRetParam reports whether the method of fun interface cls returns
+// one of cls's type parameters, T of Supplier's T get(), whose platform
+// type K2 infers a SAM constructor's call with.
+func (c *Checker) samRetParam(cls *types.ClassSym) bool {
+	m := c.sam(cls)
+	return m != nil && m.Ret.K == types.TypeParam && slices.Contains(cls.TypeParams, m.Ret.Param())
+}
+
+// resultAssignable checks, as assignable, that lambda x's result of type
+// bt is of the type ret expected of it, reporting a mismatch at p as name.
+// But where x is passed to the SAM constructor of a Java interface
+// without explicit type arguments and bt differs from ret only in
+// nullability, it is ARGUMENT_TYPE_MISMATCH, null's too: K2 infers the
+// call with the method's flexible types, and its
+// FirJavaSamConstructorNullabilityChecker reports the result, val s:
+// Supplier<String> = Supplier { nullableString() }, as an argument of
+// the interface's types.
+func (c *Checker) resultAssignable(x *syntax.Lambda, bt, ret types.Type, p syntax.Pos, name string) {
+	if name == "RETURN_TYPE_MISMATCH" && c.javaSamLambdas[x] && c.pclaSub == nil && !c.subtype(bt, ret) && c.subtype(bt.NonNull(), ret) {
+		c.errorf(p, "ARGUMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", bt, ret)
+		return
+	}
+	c.assignable(bt, ret, p, name)
 }
 
 // samCtorRef returns the constructor that ::KRunnable names, for fun
