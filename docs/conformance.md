@@ -17,7 +17,7 @@ rejects. The Kotlin repository's own tests can:
   it is compared with `kotlinc`.
 
 The script makes a sparse checkout of JetBrains/kotlin at the tag of the
-installed Kotlin (`v2.5.0-RC2`) in `$TMPDIR`, with the test data and the
+installed Kotlin (`v2.5.0`) in `$TMPDIR`, with the test data and the
 files that declare the diagnostics, and runs `bench/conformance`. It
 writes [bench/results/box.md](../bench/results/box.md) and
 [bench/results/diagnostics.md](../bench/results/diagnostics.md), each
@@ -368,8 +368,8 @@ The other one is `kc`'s own: `regressions/kt334` expects
 A failure must be `kc`'s, not the harness's, so `-kotlinc` runs tests
 through the same steps with `kotlinc`. Every box test must pass, and
 every diagnostics test must come out *rejects invalid* or *accepts
-valid*. Against Kotlin 2.5.0-RC2, a sample of 300 box tests all pass,
-and a sample of 300 diagnostics tests all agree, as do the 312 tests
+valid*. Against Kotlin 2.5.0-RC2, when the samples were last run, a
+sample of 300 box tests all pass, and a sample of 300 diagnostics tests all agree, as do the 312 tests
 that run since the harness reads the default features; earlier samples
 found the rules above. `kotlinc` reports the names `_`, `__`, ...
 outside back-ticks as errors in a test that adds the `CHECK_TYPE`
@@ -381,7 +381,7 @@ for, or the order of two clashing methods.
 
 ## Results
 
-Kotlin 2.5.0-RC2's tests on `kc`, which the baselines in
+Kotlin 2.5.0's tests on `kc`, which the baselines in
 `bench/results/*.tsv` record:
 
 | Box tests | Tests | Share of run |

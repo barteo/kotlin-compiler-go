@@ -12,10 +12,11 @@ checks less than `kotlinc` does ([What it doesn't do](#what-it-doesnt-do)).
 
 ## Results
 
-`kc` against `kotlinc` 2.5.0-RC2 on a Linux x86_64 cloud machine (4 CPUs,
-15 GB), JDK 21: the compile tasks of a Gradle 8.14.3 build, rebuilt in one
-warm daemon. `kotlinc` runs warm in the Kotlin daemon, and `kc` on the
-`kc -serve` processes the daemon keeps
+`kc` against `kotlinc` on a Linux x86_64 cloud machine (4 CPUs, 15 GB),
+JDK 21, measured with `kotlinc` 2.5.0-RC2 and not yet rerun with 2.5.0:
+the compile tasks of a Gradle 8.14.3 build, rebuilt in one warm daemon.
+`kotlinc` runs warm in the Kotlin daemon, and `kc` on the `kc -serve`
+processes the daemon keeps
 ([the init script](#use-it-in-a-gradle-build)), on one core (`kc -j 1`).
 
 | Project | Files | Lines | `kotlinc` | `kc -j 1` | Speedup |
@@ -212,7 +213,7 @@ The tasks compile on `kc -serve` processes that the Gradle daemon keeps for its 
 
 If `kc` fails on a module, `kotlinc` compiles that module and the build log says so. A module that uses a compiler plugin `kc` doesn't apply, such as one that generates code the program needs, is also left to `kotlinc`, with a warning that names the plugin. `kc` compiles whole modules, so the tasks are not incremental. A new `kc` binary recompiles every module, and a build without the init script recompiles with `kotlinc`.
 
-`kc` follows one `kotlinc` release, which `kc -kotlin-version` prints (2.5.0; until 2.5.0 is published, CI checks it against 2.5.0-RC2). A module whose Kotlin Gradle plugin is of another minor version, such as 2.6.0, is left to `kotlinc` with a warning, as `kc` would compile it by other rules. Another patch or pre-release version, such as 2.5.0-RC2 or 2.5.20, only warns once, as its class files may differ in small ways.
+`kc` follows one `kotlinc` release, which `kc -kotlin-version` prints (2.5.0, which CI checks it against). A module whose Kotlin Gradle plugin is of another minor version, such as 2.6.0, is left to `kotlinc` with a warning, as `kc` would compile it by other rules. Another patch or pre-release version, such as 2.5.0-RC2 or 2.5.20, only warns once, as its class files may differ in small ways.
 
 | Variable | Meaning |
 |---|---|
@@ -361,7 +362,11 @@ archives (Linux, macOS and Windows, on amd64 and arm64), runs each binary on
 its own platform, and publishes them with `SHA256SUMS` and notes generated from the merged pull requests. It fails on a
 tag whose Kotlin release isn't `KOTLIN_VERSION`. A suffix after `<n>`, such
 as `-rc.1`, makes a prerelease. Running the workflow by hand
-builds and tests the archives without publishing them.
+builds and tests the archives without publishing them; with the tag's name
+as its `tag` input (`gh workflow run release.yml --ref main -f tag=2.5.0-1`)
+it is a dry run of that release. [docs/releasing.md](docs/releasing.md) is
+the checklist: what to merge first, the dry run, the tag, and checking
+the GitHub release and the Maven artifacts.
 
 ## License
 

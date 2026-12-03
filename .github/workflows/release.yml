@@ -9,7 +9,19 @@ name: Release
 # (KOTLIN_VERSION in pr-checks.yml, which the tag must match), and kc's
 # n-th release for it, such as 2.5.0-1. A suffix after that, such as
 # 2.5.0-2-rc.1, makes a prerelease. Run by hand (workflow_dispatch), it
-# builds and tests only, and leaves the archives as the run's artifacts.
+# builds and tests only, and leaves the archives and the Maven staging
+# repository as the run's artifacts.
+#
+# A dry run of a release is a run by hand with the tag's name as the
+# "tag" input, on the commit to be tagged:
+#
+#   gh workflow run release.yml --ref main -f tag=2.5.0-1
+#
+# It checks the name and its Kotlin release as a pushed tag would, builds
+# everything as that version and says in the Version step whether the
+# release would be a prerelease, but signs nothing with the release key,
+# uploads nothing to Maven Central and creates no GitHub release
+# (docs/releasing.md).
 #
 # kc is pure Go (only cmd/libkc needs cgo), so one runner cross-compiles
 # every platform.
@@ -30,6 +42,11 @@ on:
   push:
     tags: ['[0-9]+.[0-9]+.[0-9]+-[0-9]+*']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Dry run: the release tag to check and build as, such as 2.5.0-1 (nothing is published)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -63,6 +80,7 @@ jobs:
           - { goos: windows, goarch: arm64 }
     outputs:
       version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -70,24 +88,38 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.mod
 
+      # A tag's name, or a dry run's "tag" input, must be
+      # <kotlin>-<n>[-<prerelease>] with <kotlin> equal to KOTLIN_VERSION
+      # in pr-checks.yml. Without a suffix it is a full release.
       - name: Version
         id: version
+        env:
+          DRY_RUN_TAG: ${{ inputs.tag }}
         run: |
+          version=
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             version=$GITHUB_REF_NAME
+          elif [ -n "$DRY_RUN_TAG" ]; then
+            version=$DRY_RUN_TAG
+          fi
+          prerelease=false
+          if [ -n "$version" ]; then
             if ! [[ $version =~ ^([0-9]+\.[0-9]+\.[0-9]+)-[1-9][0-9]*(-[0-9A-Za-z.]+)?$ ]]; then
               echo "::error::tag $version isn't <kotlin>-<n>[-<prerelease>], such as 2.5.0-1"
               exit 1
             fi
-            kotlin=$(sed -n 's/^  KOTLIN_VERSION: *//p' .github/workflows/pr-checks.yml)
+            if [ -n "${BASH_REMATCH[2]}" ]; then prerelease=true; fi
+            kotlin=$(sed -n "s/^  KOTLIN_VERSION: *['\"]\{0,1\}\([^'\" #]*\).*/\1/p" .github/workflows/pr-checks.yml)
             if [ "${BASH_REMATCH[1]}" != "$kotlin" ]; then
-              echo "::error::tag $version is for Kotlin ${BASH_REMATCH[1]}, but kc is checked against $kotlin (pr-checks.yml)"
+              echo "::error::tag $version is for Kotlin ${BASH_REMATCH[1]}, but kc is checked against ${kotlin:-nothing} (pr-checks.yml)"
               exit 1
             fi
+            echo "$version: kc for Kotlin $kotlin, prerelease: $prerelease"
           else
             version=dev-${GITHUB_SHA::12}
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
 
       - name: Build and package
         env:
@@ -381,9 +413,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
         run: |
           flags=()
-          if ! [[ $TAG =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9]+$ ]]; then
+          if [ "$PRERELEASE" = true ]; then
             flags+=(--prerelease)
           fi
           gh release create "$TAG" dist/kc_*.tar.gz dist/kc_*.zip dist/SHA256SUMS \

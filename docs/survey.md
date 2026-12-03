@@ -50,7 +50,7 @@ library with its dependencies, as below, shows that.
 compilation includes: for a multiplatform project, `commonMain`,
 `jvmMain` and the source sets between them, such as okio's `nonJsMain`.
 Tests are counted apart. The counts are from a run with the standard
-library of `kotlinc` 2.5.0-RC2.
+library of `kotlinc` 2.5.0-RC2; they haven't been rerun with 2.5.0.
 
 | Library | Tag | Files | Lines | Unblocked | Test files | Unblocked |
 |:---|:---|---:|---:|---:|---:|---:|

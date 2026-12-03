@@ -1,7 +1,8 @@
 # Benchmark
 
-`kc` against `kotlinc` 2.5.0-RC2, on a generated project and three real
-libraries. Earlier runs, including those against `kotlinc` 2.4.21, are in
+`kc` against `kotlinc`, on a generated project and three real libraries.
+The runs below were measured with `kotlinc` 2.5.0-RC2 and haven't been
+rerun since `kc` moved to 2.5.0. Earlier runs, including those against `kotlinc` 2.4.21, are in
 this file's git history.
 
 ## Running
