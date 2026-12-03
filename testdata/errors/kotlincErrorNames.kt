@@ -54,7 +54,7 @@ class Outer {
 
 open class S(val a: Any)
 
-object O : S(prop) { // ERROR cannot access 'prop' before the instance has been initialized
+object O : S(prop) { // ERROR cannot access '<this>' before the instance has been initialized
     val prop = 1
 }
 

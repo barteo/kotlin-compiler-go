@@ -379,6 +379,11 @@ func (c *Checker) castWarnings(x *syntax.As) {
 	if target.K == types.Invalid || target.K == types.TypeVar {
 		return
 	}
+	if r := x.Ref; r != nil && r.Known == nil && target.K == types.Class && builtinJava[target.C.Name] && c.namesPlatformClass(r.Name, target.C) {
+		// x as java.lang.CharSequence: kc's kotlin.CharSequence is that
+		// Java class, but to kotlinc it is another type.
+		return
+	}
 	exact := func(t types.Type) bool {
 		if t.K == types.Invalid || t.K == types.TypeVar {
 			return false

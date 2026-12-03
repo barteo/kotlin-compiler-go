@@ -64,6 +64,23 @@ func TestErrorNames(t *testing.T) {
 		name, src string
 		want      []string
 	}{
+		// As kotlinc (until KT-66754), only an object whose superclass is
+		// the class it is nested in can't name itself in that
+		// superclass's constructor call; any other can't use its this.
+		{"objects that use themselves in their superclass's constructor calls", `
+open class K(val o: Any)
+open class Outer(val p: Int) {
+    companion object : Outer(p)
+    object Nested : Outer(Nested.p)
+}
+class A { companion object : K(A) }
+class B { companion object Key : K(Key.o) }
+object O : K(O.o)
+class G { companion object : K(this) }
+class H { companion object : K(o) }
+object P : K(this.o)
+`, []string{"4:SELF_CALL_IN_NESTED_OBJECT_CONSTRUCTOR_ERROR", "5:SELF_CALL_IN_NESTED_OBJECT_CONSTRUCTOR_ERROR",
+			"10:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "11:INSTANCE_ACCESS_BEFORE_SUPER_CALL", "12:INSTANCE_ACCESS_BEFORE_SUPER_CALL"}},
 		{"lambdas and anonymous functions that don't fit their expected types", `
 fun produceSuspend(f: () -> suspend () -> Unit) {}
 fun produce(): suspend () -> Unit = fun () {}

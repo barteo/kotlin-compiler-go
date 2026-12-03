@@ -1741,7 +1741,7 @@ func (w *optWalker) call(n *syntax.Call) {
 		}
 		if name != "" {
 			for _, a := range w.o.aliases[name] {
-				if a.Class() == n.Ctor && (qual == nil || a.Outer != nil && qualifierNames(qual, a.Outer)) {
+				if a.Class() == n.Ctor && (qual == nil || a.Outer != nil && qualifierNames(qual, a.Outer)) && w.ctorAlias(n, a, qual == nil) {
 					alias = a
 					w.require(p, w.o.aliasMarkers(a, 0))
 					if d, ok := a.Decl.(*syntax.TypeAliasDecl); ok {
@@ -2204,11 +2204,49 @@ func (w *optWalker) ident(n *syntax.Ident) {
 	}
 }
 
+// ctorAlias reports whether constructor call n, of the class that
+// typealias a expands to, names a: the alias the checker resolved it
+// through, or, for a superclass's constructor call, which the checker
+// doesn't record, an alias of that name the file sees. A simple name
+// that the file explicitly imports from elsewhere, or that only another
+// package has, isn't the alias: import lib.Buf names the class lib.Buf,
+// whatever typealias Buf = lib.Buf another package has.
+func (w *optWalker) ctorAlias(n *syntax.Call, a *types.AliasSym, simple bool) bool {
+	if r := w.c.aliasCtors[n]; r != nil {
+		return r == a
+	}
+	return !simple || w.seesAlias(a)
+}
+
+// seesAlias reports whether the file sees top-level typealias a by its
+// simple name: its own package's, an explicitly imported or a
+// star-imported one, unless an explicit import of that name is of
+// something else.
+func (w *optWalker) seesAlias(a *types.AliasSym) bool {
+	if a.Outer != nil {
+		return true
+	}
+	if path, ok := w.c.explicitImport(a.Name); ok {
+		return path == a.Pkg+"."+a.Name
+	}
+	if a.Pkg == w.c.file.Package {
+		return true
+	}
+	for _, imp := range w.c.file.Imports {
+		if imp.Star && imp.Path == a.Pkg {
+			return true
+		}
+	}
+	return false
+}
+
 // aliasObject checks a typealias named name, used at p as the value of
 // object obj or of the companion object obj of the class it expands to.
 func (w *optWalker) aliasObject(name string, obj *types.ClassSym, p syntax.Pos) {
 	for _, a := range w.o.aliases[name] {
-		if c := a.Class(); c == nil || c != obj && c.Companion != obj {
+		if c := a.Class(); c == nil || c != obj && c.Companion != obj || !w.seesAlias(a) {
+			// Not one that import lib.Real hides: Real.make() of
+			// kotlinx-datetime's Instant.fromEpochSeconds.
 			continue
 		}
 		w.require(p, w.o.aliasMarkers(a, 0))

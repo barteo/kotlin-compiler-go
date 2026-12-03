@@ -2297,7 +2297,10 @@ func (c *Checker) declare() {
 				c.declareExtProp(d)
 				continue
 			}
-			private := d.Visibility == syntax.Private
+			// A private property's delegate field, name$delegate, is the
+			// file's as the property is: two files' private val x by
+			// lazy { } don't conflict.
+			private := d.Visibility == syntax.Private || d.DelegateOf != nil && d.DelegateOf.Visibility == syntax.Private
 			prev, dup := c.fileVars[d.Name]
 			if !dup && !private {
 				prev, dup = c.pkg.Vars[d.Name]
