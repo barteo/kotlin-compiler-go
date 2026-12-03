@@ -219,6 +219,10 @@ type Checker struct {
 	// its type is reported (see destructure).
 	componentEntry string
 	componentAt    syntax.Pos
+	// loopRanges are the ranges of the for loops that destructure their
+	// elements, by the destructuring declarations that do it, where
+	// kotlinc reports what is wrong with the components.
+	loopRanges map[*syntax.Destructure]syntax.Pos
 	// superCallNoPrimary are the classes without a primary constructor
 	// whose supertype is initialized (reported, and the call dropped):
 	// kotlinc's class still has a primary constructor without

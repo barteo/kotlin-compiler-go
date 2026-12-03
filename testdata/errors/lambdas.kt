@@ -52,7 +52,7 @@ fun each(f: (Int) -> Unit) = f(1)
 class V<out T>(val f: (T) -> Unit) // ERROR type parameter T is declared as 'out' but occurs in 'in' position
 
 fun destructured() {
-    val f = { (a, b): Int -> a } // ERROR unresolved reference: component1
+    val f = { (a, b): Int -> a } // ERROR destructuring of type 'Int' requires operator function 'component1()'
     val g = { (a, b) -> a } // ERROR cannot infer a type for this parameter
 }
 
