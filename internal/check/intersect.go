@@ -64,6 +64,12 @@ func (c *Checker) intersect(ts []types.Type) types.Type {
 	return r
 }
 
+// nothingInter reports whether t is the type of a value that a smart cast
+// finds can't be, T & Nothing (see nothingOf).
+func nothingInter(t types.Type) bool {
+	return t.IsIntersection() && !t.N && slices.Contains(t.Param().Bounds, types.NothingType)
+}
+
 // internIntersection returns the one intersection type of comps, two
 // or more non-null types none of which is a supertype of another.
 func (c *Checker) internIntersection(comps []types.Type) types.Type {

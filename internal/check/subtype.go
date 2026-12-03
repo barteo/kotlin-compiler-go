@@ -47,6 +47,8 @@ func (c *Checker) subtype1(t, u types.Type) bool {
 	switch {
 	case t == u, t.K == types.Invalid, u.K == types.Invalid, t.K == types.Nothing:
 		return true
+	case nothingInter(t):
+		return true // a smart cast that can't be (see nothingOf)
 	case t.K == types.Null && t.P:
 		return true // Nothing!, as its lower bound Nothing (see withFlags)
 	case t.K == types.Null:

@@ -691,6 +691,10 @@ func (c *Checker) isNarrowed(cur, t types.Type) types.Type {
 // is or a cast, not an identity, which kc's overload resolution by a
 // lambda's result would then see differently from K2's.
 func (c *Checker) narrowedTo(cur, t types.Type, subclass bool) types.Type {
+	if t.K == types.Nothing && !t.N && cur.K != types.Nothing && cur.K != types.Invalid {
+		// x is Nothing: K2's Nothing with x's members (see nothingOf).
+		return c.nothingOf(cur)
+	}
 	if c.subtype(cur.NonNull(), t) {
 		if types.MayBeNull(t) {
 			if t.IsParam() && !c.subtype(cur, t) && (c.subtype(t, cur) || cur.K == types.Null || cur.K == types.Nothing) {
@@ -722,6 +726,11 @@ func (c *Checker) narrowedTo(cur, t types.Type, subclass bool) types.Type {
 			i = i.Nullable()
 		}
 		return i
+	}
+	if !types.MayBeNull(cur) && cur.K != types.Invalid && types.MayBeNull(t) && !t.P {
+		// A value that isn't null is a T, not a T?, after it is T?: n
+		// of n is String? for n: Any.
+		return t.NonNull()
 	}
 	return t
 }

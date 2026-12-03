@@ -99,6 +99,13 @@ func (c *Checker) expr(x syntax.Expr, want types.Type) types.Type {
 	case *syntax.Call:
 		t = c.condReturnsType(x, t)
 	}
+	if obj := objectNamed(x); obj != nil && c.objectSyms[obj] != nil && t == types.ClassType(obj) {
+		// An object smart cast to a type parameter, Some after Some is T,
+		// as K2's stable object value.
+		if nt := c.scope.narrowed(c.objectSyms[obj]); nt.IsParam() {
+			t = nt
+		}
+	}
 	x.SetType(t)
 	c.composeRead(x)
 	if c.u.lookups != nil {
@@ -1083,7 +1090,7 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 		if c.u.rec != nil {
 			c.u.rec.Elvis(x, c.subtype(xt.NonNull(), yt))
 		}
-		if yt.K == types.Nothing {
+		if yt.K == types.Nothing || yt.K == types.Invalid && c.elselessJumps(x.Y) {
 			// x ?: return: the code after it sees x not null.
 			c.scope.narrows = append(c.scope.narrows, c.elvisNonNull(x.X)...)
 		}
@@ -2113,6 +2120,13 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 			} else if xnull {
 				null = c.callNull(x.Y)
 			}
+			if ok && !types.MayBeNull(k.t) && k.t.K != types.Invalid && k.t.K != types.Nothing {
+				// One known not to be null that is: as K2's
+				// Nothing? & T, a T that can't be (see nothingOf).
+				kn := k
+				kn.t = c.nothingOf(k.t)
+				null = append([]narrow{kn}, null...)
+			}
 			if ok && types.MayBeNull(k.t) {
 				kn := k
 				kn.t = types.NullType
@@ -2123,7 +2137,7 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 						base = v.Type
 					}
 				}
-				if t, ok := nonNullOf(k.t, base); ok {
+				if t, ok := c.nonNullOf(k.t, base); ok {
 					k.t = t
 				} else {
 					k.t = k.t.NonNull()
@@ -2307,7 +2321,7 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 		if v := c.narrowSym(x.X); v != nil {
 			base = v.Type
 		}
-		if t, ok := notIsNarrowed(k.t, base, x.Target); ok {
+		if t, ok := c.notIsNarrowed(k.t, base, x.Target); ok {
 			kn := k
 			kn.t = t
 			not = []narrow{kn}
@@ -2351,7 +2365,7 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 // base, where it isn't a target, as K2's data flow has it: x is Any is
 // x != null, so it is null; and a null is a T?, x is Any? among those,
 // so what isn't one isn't null. ok is false where that tells nothing.
-func notIsNarrowed(cur, base, target types.Type) (t types.Type, ok bool) {
+func (c *Checker) notIsNarrowed(cur, base, target types.Type) (t types.Type, ok bool) {
 	if !types.MayBeNull(cur) || cur.K == types.Invalid || target.P || target.K == types.Null || target.K == types.Invalid {
 		return cur, false
 	}
@@ -2362,7 +2376,7 @@ func notIsNarrowed(cur, base, target types.Type) (t types.Type, ok bool) {
 		}
 		return types.NullType, true
 	case target.N:
-		return nonNullOf(cur, base)
+		return c.nonNullOf(cur, base)
 	}
 	return cur, false
 }
@@ -2388,14 +2402,32 @@ func nullSide(x *syntax.Binary) syntax.Expr {
 // intersection with Nothing whose members are base's, kc, without such
 // intersections, takes base's non-null type, so that its members stay
 // resolved; ok is false if there is none.
-func nonNullOf(cur, base types.Type) (types.Type, bool) {
+func (c *Checker) nonNullOf(cur, base types.Type) (types.Type, bool) {
 	if cur.K != types.Null {
 		return cur.NonNull(), true
 	}
 	if base.K == types.Invalid || base.K == types.Null || base.K == types.Nothing || !types.MayBeNull(base) {
 		return cur, false
 	}
-	return base.NonNull(), true
+	return c.nothingOf(base), true
+}
+
+// nothingOf returns the type of a value of type t that a smart cast finds
+// can't be: one known to be null and not null, or of a type and not of
+// it. K2 types it as Nothing, but resolves t's members on it: kc's is the
+// intersection t & Nothing, a subtype of every type with t's members.
+func (c *Checker) nothingOf(t types.Type) types.Type {
+	b := t.NonNull()
+	switch {
+	case b.K == types.Invalid || b.K == types.Nothing || b.K == types.Null || b.K == types.Unit || b.K == types.Range:
+		return types.NothingType
+	case b.IsIntersection():
+		if slices.Contains(b.Param().Bounds, types.NothingType) {
+			return b
+		}
+		return c.internIntersection(append(slices.Clone(b.Param().Bounds), types.NothingType))
+	}
+	return c.internIntersection([]types.Type{b, types.NothingType})
 }
 
 // identNarrows returns the smart casts that a === b or a !== b implies
@@ -2420,11 +2452,32 @@ func (c *Checker) identNarrows(x *syntax.Binary) []narrow {
 	var out []narrow
 	for _, side := range [][2]syntax.Expr{{x.X, x.Y}, {x.Y, x.X}} {
 		ot := side[1].Type()
-		if ot.K != types.Class && ot.K != types.String && ot.K != types.TypeParam || types.MayBeNull(ot) {
+		if ot.K != types.Class && ot.K != types.String && ot.K != types.TypeParam {
 			continue
 		}
 		k, ok := c.narrowKeyOf(side[0])
-		if !ok || c.subtype(k.t, ot) {
+		if !ok {
+			continue
+		}
+		if ot.P {
+			// A platform type, which isn't marked nullable: the value is
+			// one too, String! for b: Any! of a == b with a: String!, or
+			// not null if it is known not to be.
+			if ot.IsParam() {
+				continue
+			}
+			if !types.MayBeNull(k.t) {
+				ot = ot.NonNull()
+			}
+		} else if types.MayBeNull(ot) {
+			// As K2, unless both sides are nullable: a value that isn't
+			// null equal to a T? is a T, y of x == y for an x: T?.
+			if types.MayBeNull(side[0].Type()) || types.MayBeNull(k.t) || ot.IsParam() {
+				continue
+			}
+			ot = ot.NonNull()
+		}
+		if c.subtype(k.t, ot) {
 			continue
 		}
 		if c.funcSubNarrow(k.t, ot) {
@@ -2480,7 +2533,9 @@ func (c *Checker) safeEquals(t types.Type) bool {
 			continue
 		}
 		for _, f := range k.Methods["equals"] {
-			if len(f.Params) == 1 && !f.Static {
+			// An override of Any's equals, not an overload, as
+			// equals(x: Int).
+			if len(f.Params) == 1 && !f.Static && f.Params[0].Type.K == types.Any {
 				return false
 			}
 		}
@@ -2497,7 +2552,31 @@ func (c *Checker) contractNarrows(x *syntax.Call, returns int) []narrow {
 	if f == nil || len(f.Implies) == 0 {
 		return nil
 	}
-	return c.effectNarrows(x, f, f.Implies, returns)
+	out := c.effectNarrows(x, f, f.Implies, returns)
+	// As in K2, what the arguments said of a local that a lambda
+	// argument assigns no longer holds when the call returns:
+	// myRequire(x is Int) { x = 41 } doesn't make x an Int.
+	var assigned map[string]bool
+	for _, a := range x.Args {
+		if l, ok := a.(*syntax.Lambda); ok && l.Body != nil {
+			if assigned == nil {
+				assigned = map[string]bool{}
+			}
+			for name := range assignedNames(l.Body) {
+				assigned[name] = true
+			}
+		}
+	}
+	if len(assigned) > 0 {
+		out = slices.DeleteFunc(slices.Clone(out), func(n narrow) bool {
+			base := n.sym
+			if n.recv != nil {
+				base = n.recv
+			}
+			return base != nil && isVar(base) && assigned[base.Name]
+		})
+	}
+	return out
 }
 
 // effectNarrows returns the smart casts that effects es of f's contract,
@@ -5538,8 +5617,9 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 	c.pop()
 	if x.Else == nil {
 		exits = append(exits, c.startExit(vars, whenFalse))
-	}
-	if x.Else == nil {
+		if valueUsed && !c.tailIfs[x] {
+			c.markElseless(x)
+		}
 		if valueUsed && !c.tailIfs[x] {
 			c.errorf(x.P, "INVALID_IF_AS_EXPRESSION", "'if' must have both main and 'else' branches if used as an expression")
 			return types.InvalidType
@@ -6184,7 +6264,7 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 				if hasSubj && cond.Is {
 					// What the subject is in the branches after one it
 					// isn't: null after is Any.
-					if t, ok := notIsNarrowed(subjType(), st, cond.Target); ok {
+					if t, ok := c.notIsNarrowed(subjType(), st, cond.Target); ok {
 						n := narrow{recv: subj.recv, sym: subj.sym, t: t}
 						later = append(later, n)
 						if t.K != types.Null && t.K != types.Nothing {
@@ -6303,6 +6383,9 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 					if t, f, ok := c.boolEquality(eq); ok {
 						whenTrue, later = append(whenTrue, t...), append(later, f...)
 					}
+					// As subject == y: of a final class without its own
+					// equals, y is of its type (see identNarrows).
+					whenTrue = append(whenTrue, c.identNarrows(eq)...)
 				}
 				if equalsNonNull(ct) {
 					nonNull++
@@ -6479,6 +6562,9 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 		}
 	}
 	if !exhaustive {
+		if valueUsed && !x.Soft {
+			c.markElseless(x)
+		}
 		exits = append(exits, c.startExit(vars, later)) // no branch matched
 	}
 	if x.Soft && (!exhaustive || softFail) {

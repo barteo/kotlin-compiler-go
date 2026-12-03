@@ -127,6 +127,7 @@ func (c *Checker) objectExpr(x *syntax.ObjectExpr) types.Type {
 	if sym == nil {
 		return types.InvalidType
 	}
+	c.objectInitAssigns(d)
 	return sym.This()
 }
 

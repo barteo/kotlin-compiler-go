@@ -2,6 +2,7 @@ package check
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -98,6 +99,13 @@ func (c *Checker) varStable(v *types.VarSym, t types.Type) bool {
 		if !t.N && c.classAssignsNull(key) {
 			return false
 		}
+	}
+	if d := c.classFrames[key.frame]; d != nil && d.Anonymous && depth+1 == c.scope.depth && t.K != types.Invalid && c.fn == nil {
+		// An object expression's initializers, which run where it is
+		// constructed, as K2 has them: what the code after it assigns
+		// doesn't come between, only what the object's code does (see
+		// frameAllows).
+		return true
 	}
 	site, ok := c.varSites[v]
 	if ok && t.K != types.Invalid {
@@ -370,6 +378,15 @@ func hasFrame(node any, frame *syntax.Lambda) bool {
 func (c *Checker) assignedNested(v *types.VarSym, t types.Type) {
 	_, depth := c.scope.find(v.Name)
 	depth = c.pastInPlace(depth, v.Name)
+	if c.objectInit(depth) {
+		// An object expression's initializer, which runs in place, as in
+		// K2: the code after the object sees what it assigns (see
+		// objectInitAssigns), and only the object's members may run
+		// while it runs.
+		key := varFrame{v, c.lambdas[depth]}
+		c.frameAssigns[key] = append(c.frameAssigns[key], t)
+		return
+	}
 	if depth < c.scope.depth {
 		c.nestedAssigns[v] = append(c.nestedAssigns[v], t)
 	} else {
@@ -378,6 +395,79 @@ func (c *Checker) assignedNested(v *types.VarSym, t types.Type) {
 	if depth < len(c.lambdas) && depth < c.scope.depth {
 		key := varFrame{v, c.lambdas[depth]}
 		c.frameAssigns[key] = append(c.frameAssigns[key], t)
+	}
+}
+
+// objectInit reports whether the frame at depth is the innermost one and
+// an object expression's, whose initializer code, not a member's, runs.
+func (c *Checker) objectInit(depth int) bool {
+	if depth != len(c.lambdas)-1 || depth >= c.scope.depth || c.fn != nil {
+		return false
+	}
+	d := c.classFrames[c.lambdas[depth]]
+	return d != nil && d.Anonymous
+}
+
+// objectInitAssigns narrows the locals around object expression d that
+// its initializers assign, which run in place, as in K2: to the value of
+// the last assignment, a statement of an init block, if the
+// initializers assign it nowhere else, else to its declared type.
+func (c *Checker) objectInitAssigns(d *syntax.ClassDecl) {
+	last := map[*types.VarSym]*syntax.Assign{}
+	top := map[*types.VarSym]int{}
+	for _, m := range d.Members {
+		b, ok := m.(*syntax.InitBlock)
+		if !ok || b.Body == nil {
+			continue
+		}
+		for _, st := range b.Body.Stmts {
+			if a, ok := st.(*syntax.Assign); ok && a.Op == syntax.ASSIGN {
+				if id, ok := a.Target.(*syntax.Ident); ok && id.Sym != nil {
+					last[id.Sym] = a
+					top[id.Sym]++
+				}
+			}
+		}
+	}
+	var order []*types.VarSym
+	all := map[*types.VarSym]int{}
+	count := func(n any) {
+		inspect(n, func(n any) bool {
+			switch n := n.(type) {
+			case *syntax.Lambda, *syntax.LocalFun, *syntax.LocalClass, *syntax.ObjectExpr:
+				return false
+			case *syntax.Assign:
+				if id, ok := n.Target.(*syntax.Ident); ok && id.Sym != nil {
+					if all[id.Sym] == 0 {
+						order = append(order, id.Sym)
+					}
+					all[id.Sym]++
+				}
+			}
+			return true
+		})
+	}
+	for _, m := range d.Members {
+		switch m := m.(type) {
+		case *syntax.InitBlock:
+			if m.Body != nil {
+				count(m.Body)
+			}
+		case *syntax.PropDecl:
+			if m.Init != nil {
+				count(m.Init)
+			}
+		}
+	}
+	for _, v := range order {
+		if found, _ := c.scope.find(v.Name); found != v || !v.Mutable || v.Kind != types.Local {
+			continue // declared in the object
+		}
+		if a := last[v]; a != nil && all[v] == top[v] && a.Value != nil {
+			c.assignedVar(v, a.Value.Type(), true)
+		} else {
+			c.assignedVar(v, v.Type, false)
+		}
 	}
 }
 
@@ -807,6 +897,17 @@ func (c *Checker) impliedBy(k narrow) []narrow {
 	for _, p := range c.sameAs[flowKey{k.recv, k.sym}] {
 		cur := c.scope.narrowedMember(p.recv, p.sym, p.t)
 		out = append(out, narrow{recv: p.recv, sym: p.sym, t: c.isNarrowed(cur, k.t)})
+		if p.recv == nil {
+			continue
+		}
+		// And the same property of the locals that hold the value of
+		// its receiver: c.x after val d = c; val x = d.x; x != null.
+		for _, q := range c.sameAs[flowKey{sym: p.recv}] {
+			if q.recv == nil && q.sym != p.recv && (k.recv != nil || q.sym != k.sym) {
+				cur := c.scope.narrowedMember(q.sym, p.sym, p.t)
+				out = append(out, narrow{recv: q.sym, sym: p.sym, t: c.isNarrowed(cur, k.t)})
+			}
+		}
 	}
 	if k.recv != nil {
 		// The same property of a local that holds the same value as k's
@@ -1063,6 +1164,9 @@ func cmpNarrow(a, b narrow) int {
 type branchExit struct {
 	state  flowState
 	jumped bool // the branch doesn't end normally: its smart casts don't count
+	// aliases has the locals the branch makes aliases (see branchAlias),
+	// with the values each holds the value of where it ends.
+	aliases map[*types.VarSym][]narrow
 }
 
 // watchExit makes the next block checked record its smart casts at its
@@ -1081,6 +1185,47 @@ func (e *branchExit) record(c *Checker, t types.Type) {
 		return
 	}
 	e.state = c.flowState()
+	for sc := c.scope; sc != nil && sc.depth == c.scope.depth; sc = sc.parent {
+		for _, v := range sc.aliased {
+			if ns := c.sameAs[flowKey{sym: v}]; len(ns) > 0 {
+				if e.aliases == nil {
+					e.aliases = map[*types.VarSym][]narrow{}
+				}
+				e.aliases[v] = slices.Clone(ns)
+			}
+		}
+	}
+}
+
+// branchAlias reports whether an assignment to local v, a var or a val
+// declared without a value, in a branch of the function that declares
+// it or a lambda in it, can make v an alias of the value assigned: the
+// scope records it, and undoes the alias at its end (see pop), unless
+// every branch that goes on makes v the same alias (see merge), as in
+// K2, where aliases are part of the flow: after if (b) x = a else x = a,
+// a smart cast of a is one of x.
+func (c *Checker) branchAlias(v *types.VarSym) bool {
+	if found, _ := c.scope.find(v.Name); found != v {
+		return false
+	}
+	if !slices.Contains(c.scope.aliased, v) {
+		c.scope.aliased = append(c.scope.aliased, v)
+	}
+	return true
+}
+
+// sameAliases reports whether two lists of the values a local holds the
+// value of are of the same values.
+func sameAliases(a, b []narrow) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for _, n := range a {
+		if !slices.ContainsFunc(b, func(m narrow) bool { return m.recv == n.recv && m.sym == n.sym }) {
+			return false
+		}
+	}
+	return true
 }
 
 // startExit returns an exit with the smart casts of the current scope
@@ -1109,6 +1254,36 @@ func (c *Checker) merge(vars []*types.VarSym, exits []*branchExit) {
 		return // every branch jumps: the code after is unreachable
 	}
 	c.scope.narrows = append(c.scope.narrows, c.joinFlows(states)...)
+	c.mergeAliases(exits)
+}
+
+// mergeAliases keeps the aliases that every exit that doesn't jump ends
+// with, which the ends of their branches undid (see branchAlias).
+func (c *Checker) mergeAliases(exits []*branchExit) {
+	var live []*branchExit
+	for _, e := range exits {
+		if e != nil && !e.jumped && e.state != nil {
+			live = append(live, e)
+		}
+	}
+	var vars []*types.VarSym
+	for v := range live[0].aliases {
+		vars = append(vars, v)
+	}
+	slices.SortFunc(vars, func(a, b *types.VarSym) int { return strings.Compare(a.Name, b.Name) })
+next:
+	for _, v := range vars {
+		ns := live[0].aliases[v]
+		for _, e := range live[1:] {
+			if !sameAliases(ns, e.aliases[v]) {
+				continue next
+			}
+		}
+		if len(c.sameAs[flowKey{sym: v}]) > 0 || !c.branchAlias(v) {
+			continue
+		}
+		c.alias(v, ns[0])
+	}
 }
 
 // loopFlow has the smart casts where a loop's breaks and continues jump.
@@ -2095,6 +2270,12 @@ func (c *Checker) unstableCompound(s *syntax.Assign, v *types.VarSym, tt types.T
 	}
 	c.errorf(s.Target.Pos(), "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is a local variable that is mutated in a capturing closure", w, v.Name)
 	c.unresolvedArg(s.Value)
+	// As in K2, the call resolves on w all the same, and v holds its
+	// result after: x.length after x += "" for an x smart cast to String.
+	if vt := s.Value.Type(); s.Op == syntax.PLUS_EQ && w == types.StringType || w.IsNumeric() && vt == w {
+		c.assignedVar(v, w, false)
+		c.assignChecked(s, w)
+	}
 	return true
 }
 
