@@ -194,7 +194,17 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 		ok := true
 		for j := range a.Args {
 			arg := &a.Args[j]
-			elems, array, err := syntax.ParseAnnotationArg(c.file.Path, arg)
+			elems, array, annotated, err := syntax.ParseAnnotatedArg(c.file.Path, arg)
+			// The annotations of expressions in it, @Target(@A
+			// AnnotationTarget.FIELD), which kotlinc resolves, also on a
+			// qualifier: (@A AnnotationTarget).FIELD.
+			for x, as := range annotated {
+				if c.argAnnotated == nil {
+					c.argAnnotated = map[any]bool{}
+				}
+				c.argAnnotated[x] = true
+				c.localAnnotations(as, exprSite)
+			}
 			if err != nil {
 				c.errorf(err.Pos, cmp.Or(err.Name, "SYNTAX"), "%s", err.Msg)
 				ok = false
@@ -576,6 +586,7 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 		}
 		values = append(values, val)
 	}
+	c.ambiguousRequiredArgs(cls, params, byParam)
 	return values, ok
 }
 
@@ -866,6 +877,9 @@ func (k constRules) nonConstArgError(bad syntax.Expr) (string, string) {
 	if k.nonConstRef(bad) {
 		return "NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "only 'const val' can be used in constant expressions"
 	}
+	if controlFlow(bad) {
+		return "ANNOTATION_ARGUMENT_WITH_CONTROL_FLOW_NOT_SUPPORTED", "control flow in annotation argument is not supported"
+	}
 	switch t := bad.Type(); {
 	case t.K != types.Class || t.N:
 	case t.C.Name == "kotlin/reflect/KClass":
@@ -882,6 +896,7 @@ var nonConstArgNames = map[string]bool{
 	"ANNOTATION_ARGUMENT_MUST_BE_KCLASS_LITERAL":                 true,
 	"NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION":                  true,
 	"ANNOTATION_ARGUMENT_MUST_BE_ENUM_CONST":                     true,
+	"ANNOTATION_ARGUMENT_WITH_CONTROL_FLOW_NOT_SUPPORTED":        true,
 }
 
 // declAnnotations checks the annotations of declaration d, in class owner
@@ -958,8 +973,8 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 		c.typeParamAnnotations(d.TypeParams, owner)
 		c.signatureTypeAnnotations(owner, d.Recv, d.Type)
 		params(d.Contexts)
-		fun(d.Getter, annotSite{siteUnchecked, types.TargetGetter, "getter", false, false, false})
-		fun(d.Setter, annotSite{siteUnchecked, types.TargetSetter, "setter", false, false, false})
+		fun(d.Getter, annotSite{siteUnchecked, types.TargetGetter, "getter", false, false, false, false})
+		fun(d.Setter, annotSite{siteUnchecked, types.TargetSetter, "setter", false, false, false, false})
 		c.repeatedSetparam(d)
 	case *syntax.TypeAliasDecl:
 		c.noAllTarget(d.Annotations, "elements other than properties")

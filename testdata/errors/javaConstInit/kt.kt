@@ -10,11 +10,11 @@ const val d = J.TIME // ERROR const 'val' initializer
 // A Java field that reads a const val back is a cycle, as kotlinc finds.
 class CycleFoo {
     companion object {
-        const val FOO = CycleBaz.BAZ + 1 // ERROR const 'val' initializer should be a constant value
+        const val FOO = CycleBaz.BAZ + 1 // ERROR const 'val' initializer must be a constant value
     }
 }
 class CycleBaz {
     companion object {
-        const val BAZ = J.BACK + 1 // ERROR const 'val' initializer should be a constant value
+        const val BAZ = J.BACK + 1 // ERROR const 'val' initializer must be a constant value
     }
 }

@@ -56,9 +56,8 @@ class K {
     @ClassOnly
     val field = 1
 }
-`, // kotlinc also reports the arguments of lines 7, 9 and 11, which kc's
-			// annotation classes don't check.
-			[]string{"16:WRONG_ANNOTATION_TARGET", "17:WRONG_ANNOTATION_TARGET"}},
+`, []string{"11:UNRESOLVED_REFERENCE", "16:WRONG_ANNOTATION_TARGET", "17:WRONG_ANNOTATION_TARGET",
+			"7:PARENTHESIZED_PACKAGE_QUALIFIER_ERROR", "9:UNRESOLVED_REFERENCE"}},
 		{"repeated annotations of accessors", `
 annotation class Ann
 @get:Ann

@@ -582,23 +582,17 @@ func (a *Annotation) Is(name string) bool {
 	return a.Name == name || a.Name == "kotlin."+name || a.Name == "kotlin.jvm."+name
 }
 
-// Arg returns the argument named name, or else the i-th positional
-// argument, or nil.
+// Arg returns the argument named name, or else the i-th argument if it
+// isn't named, or nil. Positional arguments may follow named ones in
+// their own places: @Deprecated(message = "", ReplaceWith(""), ERROR).
 func (a *Annotation) Arg(i int, name string) *AnnotationArg {
 	for j := range a.Args {
 		if a.Args[j].Name == name && name != "" {
 			return &a.Args[j]
 		}
 	}
-	n := 0
-	for j := range a.Args {
-		if a.Args[j].Name != "" {
-			break // positional arguments come first
-		}
-		if n == i {
-			return &a.Args[j]
-		}
-		n++
+	if i >= 0 && i < len(a.Args) && a.Args[i].Name == "" {
+		return &a.Args[i]
 	}
 	return nil
 }

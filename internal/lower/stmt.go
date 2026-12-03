@@ -169,10 +169,13 @@ func (l *lowerer) bodyOf(n psi.NodeRef) *syntax.Block {
 	}
 	if n.NumericKind() == psi.KindANNOTATED_EXPRESSION {
 		// -> @Suppress("x") { ... }: a block, whose annotations are
-		// dropped.
+		// dropped but those with use-site targets (see
+		// syntax.UseSiteAnnotations).
 		if x := exprChild(n); x.NumericKind() == psi.KindBLOCK {
-			l.annotationsOf(n)
-			return l.block(x)
+			as := l.annotationsOf(n)
+			b := l.block(x)
+			syntax.Annotate(&l.annotated, b, syntax.UseSiteAnnotations(as))
+			return b
 		}
 	}
 	return record(l, &syntax.Block{P: l.pos(n), Stmts: []syntax.Stmt{l.stmt(n)}}, n)

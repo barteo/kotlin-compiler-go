@@ -24,20 +24,20 @@ object O {
     }
 }
 
-const val div0 = 1 / 0 // ERROR const 'val' initializer should be a constant value
-const val rem0 = 1 % (1 - 1) // ERROR const 'val' initializer should be a constant value
-const val div0Call = 0.div(0) // ERROR const 'val' initializer should be a constant value
+const val div0 = 1 / 0 // ERROR const 'val' initializer must be a constant value
+const val rem0 = 1 % (1 - 1) // ERROR const 'val' initializer must be a constant value
+const val div0Call = 0.div(0) // ERROR const 'val' initializer must be a constant value
 const val incCall = ok1.inc() // Kotlin 2.5 evaluates inc()
 
-const val bad = { -10 }() // ERROR const 'val' initializer should be a constant value
-const val copy = bad // ERROR const 'val' initializer should be a constant value
+const val bad = { -10 }() // ERROR const 'val' initializer must be a constant value
+const val copy = bad // ERROR const 'val' initializer must be a constant value
 
 object A {
-    const val r1: Int = 1 + B.r2 // ERROR const 'val' initializer should be a constant value
+    const val r1: Int = 1 + B.r2 // ERROR const 'val' initializer must be a constant value
 }
 
 class B {
     companion object {
-        const val r2: Int = A.r1 + 2 // ERROR const 'val' initializer should be a constant value
+        const val r2: Int = A.r1 + 2 // ERROR const 'val' initializer must be a constant value
     }
 }

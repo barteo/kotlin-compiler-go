@@ -328,6 +328,9 @@ type Checker struct {
 	// contractAnnots are the annotations of nothing in contracts, which
 	// syntax errors leave, for allAnnotations to resolve.
 	contractAnnots []syntax.Annotation
+	// argAnnotated are the expressions annotated in annotations'
+	// arguments, which the parser recorded (syntax.ParseAnnotatedArg).
+	argAnnotated map[any]bool
 	// contractSuppress are the ranges of the @Suppress annotations on the
 	// contract { } calls that dropContract removes, and in them.
 	contractSuppress []suppressRange

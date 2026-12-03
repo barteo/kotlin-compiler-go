@@ -259,7 +259,7 @@ func classifyCompile(r *result, cr *compileResult) {
 		if keys := unsupportedKeys(cr.diags, false); len(keys) > 0 {
 			r.category, r.keys, r.key = catUnsupported, keys, keys[0]
 			for _, d := range cr.diags {
-				if d.feature != "" || strings.Contains(d.msg, "not supported") {
+				if d.feature != "" || d.name == "" && strings.Contains(d.msg, "not supported") {
 					r.detail = fmt.Sprintf("%s:%d: %s", d.file, d.line, d.msg)
 					break
 				}
