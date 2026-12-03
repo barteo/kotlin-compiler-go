@@ -4679,6 +4679,14 @@ func (c *Checker) errorArgAmbiguous(x *syntax.Call, cands []callee) bool {
 }
 
 // hasErrorArg reports whether call x has an argument of an error type.
+// Not a lambda, which is a function to FIR whatever errors its body has:
+// use { r -> return parse(r) } of an unresolved parse isn't ambiguous
+// between kotlin.io.use and another use in scope that takes a lambda.
 func hasErrorArg(x *syntax.Call) bool {
-	return slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { return a != nil && unchecked(a).Type().K == types.Invalid })
+	return slices.ContainsFunc(x.Args, func(a syntax.Expr) bool {
+		if l, ok := unchecked(a).(*syntax.Lambda); a == nil || ok && l.Ref == nil {
+			return false
+		}
+		return unchecked(a).Type().K == types.Invalid
+	})
 }
