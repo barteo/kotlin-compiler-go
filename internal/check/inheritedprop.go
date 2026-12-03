@@ -31,8 +31,12 @@ func (c *Checker) inheritedPropImpl(d *syntax.ClassDecl, cls, s *types.ClassSym,
 // varByInheritedVal reports that class d's abstract var p, of an
 // interface, is implemented by val v that it inherits from a superclass.
 func (c *Checker) varByInheritedVal(d *syntax.ClassDecl, p, v *types.VarSym) {
-	c.errorf(d.P, "VAR_IMPLEMENTED_BY_INHERITED_VAL_ERROR", "class '%s' overrides 'var' property '%s' of %s with inherited 'val' property '%s' of %s",
-		d.Sym.DisplayName(), p.Name, p.Owner.DisplayName(), v.Name, v.Owner.DisplayName())
+	what := "class '" + d.Sym.DisplayName() + "'"
+	if d.Sym.Anonymous {
+		what = "object"
+	}
+	c.errorf(d.P, "VAR_IMPLEMENTED_BY_INHERITED_VAL_ERROR", "%s overrides 'var' property '%s' of %s with inherited 'val' property '%s' of %s",
+		what, p.Name, p.Owner.DisplayName(), v.Name, v.Owner.DisplayName())
 }
 
 // inheritedVal returns the val of a superclass of cls that isn't
