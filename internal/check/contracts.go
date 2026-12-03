@@ -741,6 +741,11 @@ func (c *Checker) contractCondWarnings(x syntax.Expr, env map[string]types.Type,
 				c.warnf(x.X.Pos(), "SENSELESS_COMPARISON", "condition is always '%v'", x.Op == syntax.NE || x.Op == syntax.NOT_EQ_EQ)
 				return nil, nil
 			}
+			eq := x.Op == syntax.EQ || x.Op == syntax.EQ_EQ_EQ
+			if isNullLit(x.X) && isNullLit(x.Y) {
+				c.warnf(x.X.Pos(), "SENSELESS_COMPARISON", "condition is always '%v'", eq)
+				return nil, nil
+			}
 			id, ok := x.X.(*syntax.Ident)
 			if _, null := x.Y.(*syntax.NullLit); !ok || !null {
 				return nil, nil
@@ -749,7 +754,6 @@ func (c *Checker) contractCondWarnings(x syntax.Expr, env map[string]types.Type,
 			if !ok {
 				return nil, nil
 			}
-			eq := x.Op == syntax.EQ || x.Op == syntax.EQ_EQ_EQ
 			if definitelyNonNull(t) {
 				c.warnf(x.X.Pos(), "SENSELESS_COMPARISON", "condition is always '%v'", !eq)
 				return nil, nil
@@ -917,6 +921,7 @@ func (c *Checker) contractDescription(call *syntax.Call, l *syntax.Lambda, o con
 			p = x.Pos()
 		}
 		c.errorf(p, "ERROR_IN_CONTRACT_DESCRIPTION", "error in contract description: not an effect that a contract can declare")
+		c.nullNullWarnings(x)
 	}
 	return dropped
 }
@@ -1486,4 +1491,23 @@ func (o contractOwner) nullableBoolRecv() bool {
 		r = o.fn.Recv
 	}
 	return r != nil && r.Nullable && (r.Name == "Boolean" || r.Name == "kotlin.Boolean")
+}
+
+// nullNullWarnings reports the comparisons of two null literals in x, a
+// statement of a contract that isn't an effect, as kotlinc, which checks
+// the contract's lambda as an expression: SENSELESS_COMPARISON.
+func (c *Checker) nullNullWarnings(x syntax.Expr) {
+	if x == nil {
+		return
+	}
+	syntax.Inspect(x, func(n any) bool {
+		if b, ok := n.(*syntax.Binary); ok && isNullLit(b.X) && isNullLit(b.Y) {
+			switch b.Op {
+			case syntax.EQ, syntax.NE, syntax.EQ_EQ_EQ, syntax.NOT_EQ_EQ:
+				eq := b.Op == syntax.EQ || b.Op == syntax.EQ_EQ_EQ
+				c.warnf(b.X.Pos(), "SENSELESS_COMPARISON", "condition is always '%v'", eq)
+			}
+		}
+		return true
+	})
 }

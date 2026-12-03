@@ -81,7 +81,7 @@ func (c *Checker) localWarnings() {
 			if _, super := n.X.(*syntax.Super); n.Safe && n.X != nil && !super { // super?.m is an error (see superSafeCall)
 				// As for ?:, a receiver of type Nothing too.
 				if t := n.X.Type(); definitelyNonNull(t) || t.K == types.Nothing && !t.N || c.warnOfExpr(n.X) == types.WarnNotNull {
-					c.warnf(n.P, "UNNECESSARY_SAFE_CALL", "unnecessary safe call on a non-null receiver of type '%s'", t)
+					c.warnf(n.P, "UNNECESSARY_SAFE_CALL", "unnecessary safe call on a receiver of non-null type '%s'", t)
 				} else if c.qualifierSafe[n] {
 					c.warnf(n.P, "UNNECESSARY_SAFE_CALL", "unnecessary safe call on a non-null receiver")
 				}
@@ -304,9 +304,6 @@ func (c *Checker) binaryWarnings(x *syntax.Binary) {
 			default:
 				return
 			}
-		}
-		if _, ok := other.(*syntax.NullLit); ok {
-			return
 		}
 		eq := x.Op == syntax.EQ || x.Op == syntax.EQ_EQ_EQ
 		if t := other.Type(); definitelyNonNull(t) || t.K == types.Null || t.K == types.Nothing && !t.N {

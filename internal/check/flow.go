@@ -378,6 +378,15 @@ func hasFrame(node any, frame *syntax.Lambda) bool {
 func (c *Checker) assignedNested(v *types.VarSym, t types.Type) {
 	_, depth := c.scope.find(v.Name)
 	depth = c.pastInPlace(depth, v.Name)
+	if c.objectInit(depth) {
+		// An object expression's initializer, which runs in place, as in
+		// K2: the code after the object sees what it assigns (see
+		// objectInitAssigns), and only the object's members may run
+		// while it runs.
+		key := varFrame{v, c.lambdas[depth]}
+		c.frameAssigns[key] = append(c.frameAssigns[key], t)
+		return
+	}
 	if depth < c.scope.depth {
 		c.nestedAssigns[v] = append(c.nestedAssigns[v], t)
 	} else {
@@ -386,6 +395,79 @@ func (c *Checker) assignedNested(v *types.VarSym, t types.Type) {
 	if depth < len(c.lambdas) && depth < c.scope.depth {
 		key := varFrame{v, c.lambdas[depth]}
 		c.frameAssigns[key] = append(c.frameAssigns[key], t)
+	}
+}
+
+// objectInit reports whether the frame at depth is the innermost one and
+// an object expression's, whose initializer code, not a member's, runs.
+func (c *Checker) objectInit(depth int) bool {
+	if depth != len(c.lambdas)-1 || depth >= c.scope.depth || c.fn != nil {
+		return false
+	}
+	d := c.classFrames[c.lambdas[depth]]
+	return d != nil && d.Anonymous
+}
+
+// objectInitAssigns narrows the locals around object expression d that
+// its initializers assign, which run in place, as in K2: to the value of
+// the last assignment, a statement of an init block, if the
+// initializers assign it nowhere else, else to its declared type.
+func (c *Checker) objectInitAssigns(d *syntax.ClassDecl) {
+	last := map[*types.VarSym]*syntax.Assign{}
+	top := map[*types.VarSym]int{}
+	for _, m := range d.Members {
+		b, ok := m.(*syntax.InitBlock)
+		if !ok || b.Body == nil {
+			continue
+		}
+		for _, st := range b.Body.Stmts {
+			if a, ok := st.(*syntax.Assign); ok && a.Op == syntax.ASSIGN {
+				if id, ok := a.Target.(*syntax.Ident); ok && id.Sym != nil {
+					last[id.Sym] = a
+					top[id.Sym]++
+				}
+			}
+		}
+	}
+	var order []*types.VarSym
+	all := map[*types.VarSym]int{}
+	count := func(n any) {
+		inspect(n, func(n any) bool {
+			switch n := n.(type) {
+			case *syntax.Lambda, *syntax.LocalFun, *syntax.LocalClass, *syntax.ObjectExpr:
+				return false
+			case *syntax.Assign:
+				if id, ok := n.Target.(*syntax.Ident); ok && id.Sym != nil {
+					if all[id.Sym] == 0 {
+						order = append(order, id.Sym)
+					}
+					all[id.Sym]++
+				}
+			}
+			return true
+		})
+	}
+	for _, m := range d.Members {
+		switch m := m.(type) {
+		case *syntax.InitBlock:
+			if m.Body != nil {
+				count(m.Body)
+			}
+		case *syntax.PropDecl:
+			if m.Init != nil {
+				count(m.Init)
+			}
+		}
+	}
+	for _, v := range order {
+		if found, _ := c.scope.find(v.Name); found != v || !v.Mutable || v.Kind != types.Local {
+			continue // declared in the object
+		}
+		if a := last[v]; a != nil && all[v] == top[v] && a.Value != nil {
+			c.assignedVar(v, a.Value.Type(), true)
+		} else {
+			c.assignedVar(v, v.Type, false)
+		}
 	}
 }
 
