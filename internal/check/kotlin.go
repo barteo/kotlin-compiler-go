@@ -2805,6 +2805,7 @@ func (t *classTable) pkgFun(pkg, name string, e *kfunEntry) *types.FunSym {
 	f, part := e.f, e.part
 	sym := t.kfun(f, nil, nil, part.methods)
 	sym.Facade, sym.Pkg = part.facade, part.pkg
+	sym.Internal = f.Flags.Visibility() == kmeta.Internal && !part.friend
 	inlineIn(part.class, sym)
 	sym.LowPriority = part.low[e.key]
 	annotate(sym, part.annots[e.key])

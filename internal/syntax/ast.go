@@ -1705,9 +1705,14 @@ type Call struct {
 	Ctor     *types.ClassSym // constructor call
 	Builtin  types.Builtin
 	Invoke   bool // Fun is a value of function type, and Sym its invoke
-	SAM      bool // Runnable { ... }: the value is the lambda argument
-	Infix    bool // a f b, which is a.f(b)
-	Literal  bool // [a, b], a collection literal, which is arrayOf(a, b)
+	// ErrorCall is set, for analysis's facts, on a call that FIR resolves
+	// to an error with Sym its only candidate: an extension of an error
+	// type's value, a library's internal function under
+	// @Suppress("INVISIBLE_REFERENCE").
+	ErrorCall bool
+	SAM       bool // Runnable { ... }: the value is the lambda argument
+	Infix     bool // a f b, which is a.f(b)
+	Literal   bool // [a, b], a collection literal, which is arrayOf(a, b)
 	// TrailingNL is set on a call whose trailing lambda is on a line
 	// after the call's: f()\n{ }.
 	TrailingNL bool

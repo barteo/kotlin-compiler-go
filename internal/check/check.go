@@ -442,6 +442,9 @@ type Checker struct {
 	// analysis/ka's plain view errorTryType made Nothing: they jump in
 	// FIR's control flow graph, though their blocks don't all jump.
 	nothingTries map[*syntax.Try]bool
+	// unsuppressed is set while canSee judges as without the file's
+	// @Suppress("INVISIBLE_REFERENCE"): see suppressedCall.
+	unsuppressed bool
 	// platformArgs are the calls and property reads, *syntax.Call and
 	// *syntax.Member, with a type argument they infer that is a Java
 	// class that is a Kotlin one, java.lang.Integer of

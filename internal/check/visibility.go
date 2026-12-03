@@ -102,7 +102,7 @@ func propVisibility(p *types.VarSym) (syntax.Visibility, bool) {
 // the program of visibility v that is a member of owner, or top-level in
 // the file whose class is file if owner is nil.
 func (c *Checker) canSee(v syntax.Visibility, owner *types.ClassSym, file string) bool {
-	if c.file != nil && c.file.SuppressInvisible {
+	if c.file != nil && c.file.SuppressInvisible && !c.unsuppressed {
 		// Code under @Suppress("INVISIBLE_REFERENCE") sees everything,
 		// as the class path's internal declarations.
 		return true

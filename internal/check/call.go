@@ -1065,6 +1065,7 @@ func (c *Checker) resolve(x *syntax.Call, cands []callee, want types.Type, sink 
 	if len(refs) > 0 {
 		c.unresolvedRefArgs(x, refs, fit, want, n)
 	}
+	c.suppressedCall(x)
 	if f := x.Sym; f != nil && c.u.ambiguous != nil {
 		if c.u.ambiguous[f.Decl] || c.errorArgAmbiguous(x, cands) {
 			c.errorf(calleePos(x), "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s", f.Name)
@@ -4732,6 +4733,23 @@ func (c *Checker) errorArgAmbiguous(x *syntax.Call, cands []callee) bool {
 		}
 	}
 	return most != 1
+}
+
+// suppressedCall marks call x, for the Recorder, an error call
+// (syntax.Call.ErrorCall) if its function is one only the file's
+// @Suppress("INVISIBLE_REFERENCE") lets it see: FIR resolves it to an
+// error, whose diagnostic is suppressed, with the function its candidate,
+// as kotlin.coroutines.jvm.internal.probeCoroutineCreated(completion) of
+// a library's internal function.
+func (c *Checker) suppressedCall(x *syntax.Call) {
+	f := x.Sym
+	if f == nil || c.u.rec == nil || c.file == nil || !c.file.SuppressInvisible {
+		return
+	}
+	c.unsuppressed = true
+	visible := c.funVisible(f)
+	c.unsuppressed = false
+	x.ErrorCall = f.Internal || !visible
 }
 
 // hasErrorArg reports whether call x has an argument of an error type.

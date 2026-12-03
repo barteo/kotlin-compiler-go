@@ -431,8 +431,20 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
      * [e]'s call; for a call kc reported it couldn't resolve, an error with
      * no candidates, as FIR's for an unresolved reference.
      */
-    fun resolveToCall(e: KtElement): KaCallInfo? =
-        call(e)?.let(::KcLintSuccessCallInfo) ?: if (unresolved(e)) KcLintErrorCallInfo(e, round.token) else null
+    fun resolveToCall(e: KtElement): KaCallInfo? {
+        val c = call(e)
+        // A call FIR resolves to an error with it the only candidate.
+        if (c != null && errorCall(e)) return KcLintErrorCallInfo(e, round.token, listOf(c))
+        return c?.let(::KcLintSuccessCallInfo) ?: if (unresolved(e)) KcLintErrorCallInfo(e, round.token) else null
+    }
+
+    /** Whether [e]'s call is one FIR resolves to an error whose only candidate it is ([KcFCall.errorCall]). */
+    private fun errorCall(e: KtElement): Boolean = when (e) {
+        is KtQualifiedExpression -> e.selectorExpression?.let(::errorCall) == true
+        is KtCallExpression -> (s.fact(e)?.call ?: s.fact(e.calleeExpression)?.call)?.errorCall == true
+        is KtSimpleNameExpression -> (e.parent as? KtCallExpression)?.takeIf { it.calleeExpression == e }?.let(::errorCall) == true
+        else -> false
+    }
 
     /**
      * Whether kc reported it couldn't resolve [e]: an unresolved name, the

@@ -1928,7 +1928,7 @@ func (b *builder) call(x *syntax.Call) *Call {
 	if f == nil && x.Ctor == nil {
 		return nil
 	}
-	c := &Call{ReturnType: b.cv.typ(x.Type()), ValueInvocation: x.Invoke, ImplicitInvoke: implicitInvoke(x)}
+	c := &Call{ReturnType: b.cv.typ(x.Type()), ValueInvocation: x.Invoke, ImplicitInvoke: implicitInvoke(x), ErrorCall: x.ErrorCall}
 	switch x.Builtin {
 	case types.Require, types.Check, types.ErrorCall, types.Todo, types.RequireNotNull, types.CheckNotNull:
 		// The checker's own symbol, whose Facade is the exception thrown.

@@ -113,10 +113,15 @@ internal class KcLintSuccessCallInfo(override val call: KaCall) : StubKaSuccessC
 /**
  * The call info of a call kc reported it couldn't resolve
  * ([KcLintAnalysis.unresolved]): no candidates, as FIR's for an unresolved
- * reference, with the error on [e].
+ * reference, with the error on [e]; or of one FIR resolves to an error
+ * whose only candidate is [candidates]' (analysis.Call.ErrorCall).
  */
-internal class KcLintErrorCallInfo(e: org.jetbrains.kotlin.psi.KtElement, override val token: org.jetbrains.kotlin.analysis.api.lifetime.KaLifetimeToken) : StubKaErrorCallInfo() {
-    override val candidateCalls: List<KaCall> get() = emptyList()
+internal class KcLintErrorCallInfo(
+    e: org.jetbrains.kotlin.psi.KtElement,
+    override val token: org.jetbrains.kotlin.analysis.api.lifetime.KaLifetimeToken,
+    private val candidates: List<KaCall> = emptyList(),
+) : StubKaErrorCallInfo() {
+    override val candidateCalls: List<KaCall> get() = candidates
     override val diagnostic: org.jetbrains.kotlin.analysis.api.diagnostics.KaDiagnostic =
         KcLintDiagnostic(e, "UNRESOLVED_REFERENCE", "Unresolved reference: ${e.text}", token, org.jetbrains.kotlin.analysis.api.diagnostics.KaSeverity.ERROR)
 }

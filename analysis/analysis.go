@@ -240,6 +240,11 @@ type Call struct {
 	// a start of an enum class with an operator fun invoke. Its callee
 	// names the value, as FIR resolves it, not invoke.
 	ImplicitInvoke bool `json:"implicitInvoke,omitempty"`
+	// ErrorCall is set on a call FIR resolves to an error whose only
+	// candidate this is: unresolved.let { } (a receiver type mismatch),
+	// a library's internal function called under
+	// @Suppress("INVISIBLE_REFERENCE").
+	ErrorCall bool `json:"errorCall,omitempty"`
 	// Substituted is set on a call of a member that the receiver's class
 	// inherits from a supertype whose type arguments change the member's
 	// signature: FIR's call is of the substitution override in that class,
