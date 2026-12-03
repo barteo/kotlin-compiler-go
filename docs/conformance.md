@@ -292,8 +292,14 @@ ones for tests with `WITH_EXTRA_CHECKERS` and those of
 `EMPTY_RANGE` is an experimental checker's); the harness passes `kc` the
 flags for the same tests.
 
-Tests with Java sources run: `kc` gets a module's `.java` files with its
-`.kt` files and reads their declarations, as `kotlinc` does. Like
+Tests with Java sources run: `kc` gets a module's `.java` files as a
+source root, its directory, with `-Xjava-source-roots`, and reads their
+declarations, as `kotlinc` does with the test infrastructure's
+`java-sources` directory. There a class is found only in the file its
+name puts it in, `<package's directories>/<Name>.java`: the other classes
+of a file are missing to the Kotlin code (`j+k/differentFilename`,
+`problems/multipleJavaClassesInOneFile`), where given the `.java` files
+themselves, as Gradle passes them, both compilers find them. Like
 `kotlinc`'s Java parser, `kc` reads past the syntax errors that IntelliJ's
 Java PSI recovers from, leaving out the member, as some tests' malformed
 Java (`public statis void function()`, a parameter of type `?`) needs;
@@ -333,12 +339,6 @@ below), except for the FIR2IR tests:
 
 - **A directive `kc` doesn't model**: `PROGRESSIVE_MODE`
   (`dataClassInternalConstructorUsageWillBecomeInaccessible`).
-- **Java source roots**: `j+k/differentFilename` and
-  `problems/multipleJavaClassesInOneFile`. They expect a Java file's
-  classes other than the one it is named after to be unresolved. That
-  is `kotlinc`'s view of a source root directory. Given the `.java`
-  files themselves, as Gradle and `kc` take them, `kotlinc` resolves
-  them too.
 - **The FIR2IR tests that mark no error**:
   `nullableTypes/nullAssertOnTypeWithNullableUpperBound` and
   `safeCallOnTypeWithNullableUpperBound` are valid to the frontend, and

@@ -4011,8 +4011,9 @@ func (c *Checker) staticCall(x *syntax.Call, fn *syntax.Member, cls *types.Class
 // javaCall checks a method call on a Java object.
 func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, want types.Type, sink *system) types.Type {
 	cls := c.classOf(rt)
-	if cls == nil || !c.usable(cls, fn.P) {
-		if cls == nil {
+	if cls == nil || isMissingDep(cls) || !c.usable(cls, fn.P) {
+		// A class that isn't there has no members, to K2 too.
+		if cls == nil || isMissingDep(cls) {
 			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 		}
 		c.args(x, nil)

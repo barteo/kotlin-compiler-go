@@ -176,7 +176,17 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 		if target := moduleDirective(t, m, "JVM_TARGET"); target != "" {
 			args = append(args, "-jvm-target", target)
 		}
-		args = append(args, paths...)
+		// The Java sources are a source root, the module's directory, as
+		// the test infrastructure's java-sources directory: kotlinc finds
+		// a Java class there only in the file its name puts it in.
+		if len(javas) > 0 {
+			args = append(args, "-Xjava-source-roots="+src)
+		}
+		for _, p := range paths {
+			if !strings.HasSuffix(p, ".java") {
+				args = append(args, p)
+			}
+		}
 		// The Java sources of a module the next ones depend on are
 		// compiled with javac, after the Kotlin ones, as the test
 		// infrastructure does; those of the last module are only read.

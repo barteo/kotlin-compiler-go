@@ -121,6 +121,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	flags.StringVar(&classPath, "cp", "", "class path: jars and directories separated by "+string(os.PathListSeparator))
 	flags.StringVar(&classPath, "classpath", "", "same as -cp")
 	friendPaths := flags.String("friend-paths", "", "entries of the class path whose internal declarations are visible, as a unit test's main code (kotlinc's -Xfriend-paths), separated by "+string(os.PathListSeparator))
+	javaRoots := flags.String("Xjava-source-roots", "", "directories of Java sources, separated by commas, as kotlinc's -Xjava-source-roots: the Kotlin code sees a top-level class of one only in the file its name puts it in, <package's directories>/<Name>.java")
 	buildPaths := flags.String("build-cp", "", "entries of the class path that the build writes, as its earlier modules' jars and class directories, separated by "+string(os.PathListSeparator)+": kc -serve reads them anew for each compile over the others, which it keeps")
 	jdkHome := flags.String("jdk-home", "", "JDK whose classes to use (default: $JAVA_HOME, or the java command on PATH)")
 	noJDK := flags.Bool("no-jdk", false, "don't use JDK classes")
@@ -218,6 +219,9 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	}
 	if *friendPaths != "" {
 		opts.FriendPaths = filepath.SplitList(*friendPaths)
+	}
+	if *javaRoots != "" {
+		opts.JavaSourceRoots = strings.Split(*javaRoots, ",")
 	}
 	if *buildPaths != "" {
 		opts.BuildClassPath = filepath.SplitList(*buildPaths)
