@@ -198,7 +198,55 @@ func (c *Checker) tryExpr(x *syntax.Try, want types.Type, valueUsed bool) types.
 		}
 		return types.UnitType
 	}
+	if result.K == types.Invalid && c.u.ambiguous != nil {
+		if pending != nil {
+			// A pending block was seen as Nothing: completeBranches gave it
+			// its type.
+			for i, b := range bodies {
+				if slices.ContainsFunc(*pending, func(p pendingBranch) bool { return p.body == b }) {
+					ts[i] = b.T
+				}
+			}
+		}
+		result = c.errorTryType(x, ts)
+	}
 	return result
+}
+
+// errorTryType returns the type of try x used as a value, whose blocks'
+// types are ts, of which one is an error, in analysis/ka's plain view:
+// FIR resolves a try as a synthetic call whose type argument the error
+// branches don't constrain, so it is the join of the others' types, as
+// Nothing when they all jump, as in val v = try { ambiguous() } catch (e:
+// E) { return }, after which the code is unreachable. It stays an error
+// if none has another type, and x is noted in nothingTries if Nothing.
+func (c *Checker) errorTryType(x *syntax.Try, ts []types.Type) types.Type {
+	var t types.Type
+	found := false
+	for _, bt := range ts {
+		if bt.K == types.Invalid {
+			continue
+		}
+		if !found {
+			t, found = bt, true
+			continue
+		}
+		j, ok := c.join(t, bt)
+		if !ok {
+			return types.InvalidType
+		}
+		t = j
+	}
+	if !found {
+		return types.InvalidType
+	}
+	if t.K == types.Nothing && !t.N {
+		if c.nothingTries == nil {
+			c.nothingTries = map[*syntax.Try]bool{}
+		}
+		c.nothingTries[x] = true
+	}
+	return t
 }
 
 // finallyNarrows returns the smart casts that a finally block, which
