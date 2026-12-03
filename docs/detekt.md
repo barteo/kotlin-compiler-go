@@ -1,10 +1,11 @@
 # detekt on kc
 
-[detekt's fork](https://github.com/barteo/detekt/tree/kc-analysis-api/kc)
-(branch `kc-analysis-api` of `barteo/detekt`) runs detekt-cli on
+[detekt's fork](https://github.com/barteo/detekt/tree/kc-tooling/kc)
+(branch `kc-tooling` of `barteo/detekt`: detekt's main with its pluggable
+analysis engine, and kc as the engine) runs detekt-cli on
 [kc's Analysis API](analysis-api.md) instead of FIR. kc answers detekt's
 questions from its [analysis facts](psi.md). The fork's
-[`kc/detekt.md`](https://github.com/barteo/detekt/blob/kc-analysis-api/kc/detekt.md)
+[`kc/detekt.md`](https://github.com/barteo/detekt/blob/kc-tooling/kc/detekt.md)
 describes how, and the timings and findings compared with stock detekt.
 
 kc's side:
@@ -25,7 +26,7 @@ jvm/detekt/build.sh test
 - `DETEKT_SRC=<a clone of the fork>` builds the clone as it is instead.
 - A change to detekt goes in the fork, and then `DETEKT_COMMIT` is set to
   it. The fork's
-  [`kc/README.md`](https://github.com/barteo/detekt/blob/kc-analysis-api/kc/README.md)
+  [`kc/README.md`](https://github.com/barteo/detekt/blob/kc-tooling/kc/README.md)
   describes the build and how to run it.
 
 ## Depending on kc-aa from Gradle
