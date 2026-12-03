@@ -1,4 +1,4 @@
-// PsiDump prints the PSI tree that stock Kotlin 2.5.0-RC2 builds for each
+// PsiDump prints the PSI tree that stock Kotlin 2.5.0 builds for each
 // input file, as golden data for the psi package's tree-shape tests.
 //
 // It is a reference tool, run by hand; CI never needs a JVM. See

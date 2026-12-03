@@ -19,7 +19,7 @@ import (
 // var b] = e, which call componentN(), and the full form, (val a, var b =
 // p) = e, which reads properties by name, in statements, for loops and
 // lambdas' parameters. nameBasedDestructuringOut is what kotlinc
-// 2.5.0-RC2 compiled nameBasedDestructuringSrc to print.
+// 2.5.0 compiled nameBasedDestructuringSrc to print.
 
 const nameBasedDestructuringSrc = `data class Person(val name: String, var age: Int)
 
@@ -236,7 +236,7 @@ fun f(d: D, n: N, nd: D?, ds: List<D>) {
 
 // nameBasedDestructuringErrors24 are the errors of
 // nameBasedDestructuringErrors are the errors of
-// nameBasedDestructuringErrorsSrc as kotlinc 2.5.0-RC2 reports them, but
+// nameBasedDestructuringErrorsSrc as kotlinc 2.5.0 reports them, but
 // for the two above.
 var nameBasedDestructuringErrors = []string{
 	"10:10 UNRESOLVED_REFERENCE", "11:14 UNRESOLVED_REFERENCE", "12:10 UNRESOLVED_REFERENCE", "13:10 INVISIBLE_REFERENCE",

@@ -7,7 +7,7 @@ import (
 )
 
 // languageSettingsSample is a part of LanguageVersionSettings.kt at
-// v2.5.0-RC2, in its format: the features the tests name.
+// v2.5.0, in its format: the features the tests name.
 const languageSettingsSample = `
 enum class LanguageFeature(
     val sinceVersion: LanguageVersion?,

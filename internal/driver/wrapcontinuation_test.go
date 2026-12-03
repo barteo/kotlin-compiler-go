@@ -27,7 +27,7 @@ import (
 //     does unless a suspension point is in a try, instead of at each
 //     resume point.
 //
-// kotlinc.txt is kotlinc 2.5.0-RC2's. kc's state machines aren't laid
+// kotlinc.txt is kotlinc 2.5.0's. kc's state machines aren't laid
 // out as kotlinc's (its dispatch is at the end), so only these are
 // compared, not the bytes.
 
