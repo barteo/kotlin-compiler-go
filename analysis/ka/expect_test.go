@@ -844,3 +844,67 @@ actual class Collector actual constructor(tag: String) {
 		t.Errorf("casts %s, want %s", g, w)
 	}
 }
+
+func TestPlainViewLambdaArgNotError(t *testing.T) {
+	srcs := []string{`package a
+
+expect fun platform(): Int
+`, `package a
+
+import java.io.BufferedReader
+import java.io.StringReader
+import java.util.jar.JarFile
+
+actual fun platform(): Int = 1
+
+internal object Loader {
+    fun parse(path: String): List<String> {
+        JarFile(path, false).use { file ->
+            BufferedReader(StringReader(file.name)).use { r ->
+                return parseFile(r)
+            }
+        }
+    }
+
+    private inline fun <R> JarFile.use(block: (JarFile) -> R): R {
+        try {
+            return block(this)
+        } finally {
+            close()
+        }
+    }
+
+    private fun parseFile(r: BufferedReader): List<String> = r.readLines()
+}
+`}
+	sources := make([]Source, len(srcs))
+	for i := range srcs {
+		sources[i] = Source{Path: fmt.Sprintf("/m/f%d.kt", i), Text: &srcs[i]}
+	}
+	s := OpenFacts(withJDK(t))
+	defer s.Close()
+	m, err := s.Update(context.Background(), sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	snap := m.Files[1].Snapshot
+	var got []string
+	for _, f := range m.Facts.Data().Facts {
+		if f.Element.Snapshot != snap.ID() {
+			continue
+		}
+		n := snap.Node(f.Element.Node)
+		if n.NumericKind() != psi.KindCALL_EXPRESSION || !strings.HasPrefix(n.Text(), "use") {
+			continue
+		}
+		name := "none"
+		if f.Call != nil {
+			name = f.Call.Name
+		}
+		got = append(got, name)
+	}
+	if g, w := fmt.Sprint(got), "[a.Loader.use kotlin.io.use]"; g != w {
+		t.Errorf("use calls %s, want %s", g, w)
+	}
+}
