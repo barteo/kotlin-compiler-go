@@ -150,10 +150,5 @@ testsWithStdLib/java/checkEnhancedUpperBoundsWithEnabledImprovements.kt	main.kt:
 testsWithStdLib/java/checkEnhancedUpperBoundsWithEnabledImprovements.kt	main.kt:19	UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION	missing-check
 testsWithStdLib/java/checkEnhancedUpperBoundsWithEnabledImprovements.kt	main.kt:19	UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION	missing-check
 testsWithStdLib/kt9078.kt	kt9078.kt:7	UNRESOLVED_REFERENCE	missing-check
-testsWithStdLib/labelClashes.kt	labelClashes.kt:15	UNRESOLVED_REFERENCE	missing-check
-testsWithStdLib/labelClashes.kt	labelClashes.kt:24	UNRESOLVED_REFERENCE	missing-check
-testsWithStdLib/labelClashes.kt	labelClashes.kt:28	UNRESOLVED_REFERENCE	nearby
-testsWithStdLib/labelClashes.kt	labelClashes.kt:54	UNRESOLVED_REFERENCE	missing-check
-testsWithStdLib/labelClashes.kt	labelClashes.kt:9	UNRESOLVED_REFERENCE	missing-check
 testsWithStdLib/problems/dynamicVsNothingInIf.kt	dynamicVsNothingInIf.kt:11	UNSUPPORTED	missing-check
 testsWithStdLib/properties/backingField/explicitFieldWithFunctionTypeWithReceiver.kt	explicitFieldWithFunctionTypeWithReceiver.kt:20	NO_VALUE_FOR_PARAMETER	nearby
