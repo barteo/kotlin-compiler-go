@@ -824,6 +824,7 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 	// isn't: kotlinc evaluates the argument (blankTrimMargin).
 	syntax.Inspect(x, func(n any) bool {
 		c.divisionWarning(n)
+		constDivisionWarning(c, n)
 		return true
 	})
 	// Whatever else is wrong with it, as kotlinc: a val of another

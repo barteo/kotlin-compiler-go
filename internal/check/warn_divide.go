@@ -48,6 +48,38 @@ func (c *Checker) divisionWarning(n any) {
 	c.warnf(p, "DIVISION_BY_ZERO", "division by zero")
 }
 
+// constDivisionWarning reports n, in an annotation's argument, if it
+// divides an integer by a const val that is 0, as kotlinc does there: its
+// argument is evaluated, the const val read as its value, before
+// FirDivisionByZeroChecker sees it. A literal 0 is divisionWarning's.
+func constDivisionWarning(c *Checker, n any) {
+	var y, recv syntax.Expr
+	switch n := n.(type) {
+	case *syntax.Binary:
+		if n.Op != syntax.SLASH && n.Op != syntax.PERCENT || n.X == nil || n.Call != nil && !kotlinDivision(n.Call.Sym, n.X.Type()) {
+			return
+		}
+		y, recv = n.Y, n.X
+	case *syntax.Call:
+		fn, ok := n.Fun.(*syntax.Member)
+		if !ok || !divisionNames[fn.Name] || len(n.Args) != 1 || fn.X == nil || n.Builtin != types.OperatorFun && (!fn.Written || !kotlinDivision(n.Sym, fn.X.Type())) {
+			return
+		}
+		y, recv = n.Args[0], fn.X
+	default:
+		return
+	}
+	if y == nil || zeroLiteral(y) || !integralConst(recv.Type()) || !integralConst(y.Type()) {
+		return
+	}
+	switch uncheck(y).(type) {
+	case *syntax.Ident, *syntax.Member:
+		if zeroDivisor(y) {
+			c.warnf(syntax.StartPos(n.(syntax.Expr)), "DIVISION_BY_ZERO", "division by zero")
+		}
+	}
+}
+
 // divisionNames are the names of the division functions kotlinc judges.
 var divisionNames = map[string]bool{"div": true, "rem": true, "mod": true, "floorDiv": true}
 
