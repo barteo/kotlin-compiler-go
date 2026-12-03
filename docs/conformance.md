@@ -306,7 +306,13 @@ Java (`public statis void function()`, a parameter of type `?`) needs;
 `javac` reports them in a build. The Java
 sources of a module that later modules depend on are then compiled with
 `javac` against its Kotlin classes, as the test infrastructure does, and
-those of the last module are only read.
+those of the last module are only read. A library's classes of the
+JDK's own packages, as its `java.util.Date`, which `javac` compiles with
+`--patch-module`, are left out of its class directory in a test without
+`FULL_JDK`: the test infrastructure's mock JDK, a jar, comes before the
+library on its class path, so `kotlinc` finds the JDK's class
+(`jvm/classpath/classFromJdkInLibrary`). Given a JDK of modules, as the
+harness gives `kc`, both compilers find the library's.
 
 The tests of Java's nullability annotations, `foreignAnnotationsTests/`,
 compile against the annotations' sources in the checkout, as the
@@ -352,11 +358,6 @@ below), except for the FIR2IR tests:
   their dependencies, as the test does, and the frontend accepts it.
   (Its sibling `_2`, where the missing type keeps a Java method from
   being implemented, `kc` rejects.)
-- **A JDK class declared again in a library**:
-  `jvm/classpath/classFromJdkInLibrary` declares `java.util.Date` in a
-  Java library, which `javac` compiles with `--patch-module`, and
-  expects its new method to be unresolved. Given the library's class
-  files on the class path, `kotlinc` resolves it too, as `kc` does.
 
 The other one is `kc`'s own: `regressions/kt334` expects
 `java.lang.Comparable` to be a type of its own, which `kc` takes as

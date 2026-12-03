@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -197,6 +198,11 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 				if err := c.compileJava(out, cp, javas); err != nil {
 					return nil, err
 				}
+				if !t.has("FULL_JDK") {
+					if err := shadowMockJDK(out); err != nil {
+						return nil, err
+					}
+				}
 			}
 			continue
 		}
@@ -275,6 +281,36 @@ func (c *compiler) compileJava(out string, cp, javas []string) error {
 	}
 	if err != nil {
 		return fmt.Errorf("javac: %v\n%s", err, b)
+	}
+	return nil
+}
+
+// shadowMockJDK removes from a library's class directory out the classes
+// of the JDK's packages it declares again, as a library's
+// java.util.Date, which a test without FULL_JDK doesn't see: the test
+// infrastructure's mock JDK, a jar, comes before the library on its
+// class path, and kotlinc finds the JDK's class. (Given a JDK of modules,
+// as the harness gives kc, kotlinc finds the library's.) The packages
+// the mock JDK doesn't have (mockJDKMissing) stay.
+func shadowMockJDK(out string) error {
+	for _, top := range []string{"java", "javax"} {
+		root := filepath.Join(out, top)
+		err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				if os.IsNotExist(err) && p == root {
+					return filepath.SkipDir
+				}
+				return err
+			}
+			rel, _ := filepath.Rel(out, filepath.Dir(p))
+			if d.IsDir() || !strings.HasSuffix(p, ".class") || mockJDKMissing[strings.ReplaceAll(filepath.ToSlash(rel), "/", ".")] {
+				return nil
+			}
+			return os.Remove(p)
+		})
+		if err != nil {
+			return err
+		}
 	}
 	return nil
 }
