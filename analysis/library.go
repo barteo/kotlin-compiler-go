@@ -39,7 +39,7 @@ func OpenLibrary(cfg Config) (*Library, error) {
 	}
 	major, ok := cf.TargetMajor(cfg.JVMTarget)
 	if !ok {
-		return nil, fmt.Errorf("analysis: unsupported JVM target %q: 1.8, or 9 to 25", cfg.JVMTarget)
+		return nil, fmt.Errorf("analysis: unsupported JVM target %q: 1.8, or 9 to 28", cfg.JVMTarget)
 	}
 	cp, lib, err := driver.OpenLibrary(driverOptions(cfg))
 	if err != nil {

@@ -19,6 +19,11 @@ type parser struct {
 	toks          []Token
 	i             int
 	err           *Error
+	// annotationArg is set for an annotation's argument, parsed apart
+	// (ParseAnnotationArg), where an anonymous function can have a name
+	// that kotlinc reports apart. Elsewhere such code fails, for the
+	// file to be parsed with kotlinc's grammar (see driver's parse).
+	annotationArg bool
 	// recover is set by ParseAll: an error in a declaration is recorded in
 	// errs, and parsing goes on with the next declaration.
 	recover bool
@@ -577,9 +582,16 @@ func (p *parser) anonFun(label string) *Lambda {
 		p.anonFuns++
 		l.Label = "fun$" + strconv.Itoa(p.anonFuns)
 	}
+	if p.annotationArg && p.at(IDENT) && p.toks[p.i+1].Kind == LPAREN {
+		// fun f() as an expression: as kotlinc, an error, and a function
+		// whose value is Unit.
+		p.errorLater(p.next().Pos, "anonymous functions with names are prohibited")
+		l.AnonNamed = true
+	}
 	if !p.at(LPAREN) {
-		// A receiver type, up to the dot before the parameters.
-		depth, j := 0, p.i
+		// A receiver type, up to the dot before the parameters, or
+		// before a name, R.f().
+		depth, j, named := 0, p.i, false
 		for ; p.toks[j].Kind != EOF; j++ {
 			k := p.toks[j].Kind
 			if k == LT || k == LPAREN {
@@ -587,6 +599,9 @@ func (p *parser) anonFun(label string) *Lambda {
 			} else if k == GT || k == RPAREN {
 				depth--
 			} else if depth == 0 && (k == DOT || k == SAFE_DOT) && p.toks[j+1].Kind == LPAREN {
+				break
+			} else if p.annotationArg && depth == 0 && (k == DOT || k == SAFE_DOT) && p.toks[j+1].Kind == IDENT && p.toks[j+2].Kind == LPAREN {
+				named = true
 				break
 			}
 		}
@@ -601,6 +616,10 @@ func (p *parser) anonFun(label string) *Lambda {
 			p.next()
 		} else {
 			p.expect(DOT)
+		}
+		if named {
+			p.errorLater(p.next().Pos, "anonymous functions with names are prohibited")
+			l.AnonNamed = true
 		}
 	}
 	// The parameters, whose types the expected type can give.
@@ -1020,10 +1039,11 @@ func (p *parser) parseType() *TypeRef {
 		return p.parseParenType()
 	}
 	t := p.ident()
-	if t.Text != "_" || p.typeArgs == 0 {
+	placeholder := t.Kind == IDENT && t.Text == "_" && !t.Quoted && (!p.at(DOT) || p.toks[p.i+1].Kind == LPAREN)
+	if !placeholder {
 		p.underscoreRef(t)
 	}
-	ref := &TypeRef{P: t.Pos, Name: t.Text, Parts: []Pos{t.Pos}}
+	ref := &TypeRef{P: t.Pos, Name: t.Text, Parts: []Pos{t.Pos}, Placeholder: placeholder}
 	for {
 		if p.typeArgs > 0 && p.at(NL) && p.peekPastNL() == DOT {
 			p.skipNL()
@@ -2443,7 +2463,9 @@ func AnnotationArgToks(toks []Token) []Token {
 }
 
 // ParseAnnotationArg parses an annotation's argument: an expression, or
-// an array literal [a, b], whose elements it returns with array set.
+// an array literal [a, b], whose elements it returns with array set. Its
+// error is a syntax error, or an anonymous function's name
+// (ANONYMOUS_FUNCTION_WITH_NAME, in Error.Name).
 func ParseAnnotationArg(path string, arg *AnnotationArg) (elems []Expr, array bool, err *Error) {
 	if arg.X != nil {
 		return []Expr{arg.X}, false, nil
@@ -2453,7 +2475,7 @@ func ParseAnnotationArg(path string, arg *AnnotationArg) (elems []Expr, array bo
 		return nil, false, nil
 	}
 	end := Token{Kind: EOF, Pos: toks[len(toks)-1].Pos}
-	p := &parser{file: path, toks: append(slices.Clone(toks), end)}
+	p := &parser{file: path, toks: append(slices.Clone(toks), end), annotationArg: true}
 	defer func() {
 		if r := recover(); r != nil {
 			if _, ok := r.(bailout); !ok {
@@ -2483,6 +2505,14 @@ func ParseAnnotationArg(path string, arg *AnnotationArg) (elems []Expr, array bo
 	}
 	if !p.at(EOF) {
 		p.unexpected("the end of the argument")
+	}
+	for _, e := range p.later {
+		// fun f() = 1, which kotlinc's grammar accepts and its raw FIR
+		// builder reports, leaving the argument out. The checker
+		// reports the others with the argument.
+		if e.Name == "ANONYMOUS_FUNCTION_WITH_NAME" {
+			return nil, false, e
+		}
 	}
 	return elems, array, nil
 }

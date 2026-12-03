@@ -250,14 +250,20 @@ func (lx *lexer) checkGlued(i int) {
 	prev, t := &lx.toks[i-1], &lx.toks[i]
 	switch {
 	case literalToken(prev.Kind) && gluedToken(t.Kind):
-		lx.glued = append(lx.glued, &Error{File: lx.file, Pos: t.Pos, Msg: gluedLiteralMsg, Name: "UNSUPPORTED"})
+		lx.glued = append(lx.glued, &Error{File: lx.file, Pos: t.Pos, Msg: LeadingWhitespaceMsg, Name: "LEADING_WHITESPACE_REQUIRED"})
 	case gluedToken(prev.Kind) && literalToken(t.Kind):
-		lx.glued = append(lx.glued, &Error{File: lx.file, Pos: prev.Pos, Msg: gluedLiteralMsg, Name: "UNSUPPORTED"})
+		lx.glued = append(lx.glued, &Error{File: lx.file, Pos: prev.Pos, Msg: TrailingWhitespaceMsg, Name: "TRAILING_WHITESPACE_REQUIRED"})
 	}
 }
 
-// gluedLiteralMsg is kotlinc's error for a literal glued to its neighbor.
-const gluedLiteralMsg = "unsupported [literal prefixes and suffixes]"
+// LeadingWhitespaceMsg and TrailingWhitespaceMsg are kotlinc's errors
+// (LEADING_WHITESPACE_REQUIRED, TRAILING_WHITESPACE_REQUIRED) for a token
+// glued to the end of a literal, as the in of 1in a, and for one glued to
+// its start, as the foo of a foo"bar". kotlinc reports both on that token.
+const (
+	LeadingWhitespaceMsg  = "at least one leading whitespace is required"
+	TrailingWhitespaceMsg = "at least one trailing whitespace is required"
+)
 
 func literalToken(k Kind) bool {
 	switch k {

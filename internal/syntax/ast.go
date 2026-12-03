@@ -210,6 +210,12 @@ type TypeRef struct {
 	// callable reference's left side.
 	Parts []Pos
 	ArgsP Pos
+	// Placeholder is set on a type written as _ without back-ticks, which
+	// names no type but a type parameter or class named _: kotlinc
+	// reports it as PLACEHOLDER_PROJECTION_IN_TYPEREF where it resolves
+	// to none, and as UNDERSCORE_USAGE_WITHOUT_BACKTICKS where it names a
+	// type parameter. The parser doesn't report it.
+	Placeholder bool
 	// UnsafeVariance is set on a type annotated @UnsafeVariance, whose
 	// type parameters' variance isn't checked.
 	UnsafeVariance bool

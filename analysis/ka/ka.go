@@ -400,7 +400,7 @@ func (s *Session) Update(ctx context.Context, sources []Source) (*Model, error) 
 	jobs := max(s.cfg.Jobs, 1)
 	major, valid := cf.TargetMajor(s.cfg.JVMTarget)
 	if !valid {
-		return nil, fmt.Errorf("ka: unsupported JVM target %q: 1.8, or 9 to 25", s.cfg.JVMTarget)
+		return nil, fmt.Errorf("ka: unsupported JVM target %q: 1.8, or 9 to 28", s.cfg.JVMTarget)
 	}
 	api, valid := check.ParseAPIMode(s.cfg.ExplicitAPIMode)
 	if !valid {
@@ -1020,6 +1020,13 @@ func (r *recorder) Stmt(st syntax.Stmt, valueUsed bool) {
 func (r *recorder) Unreachable(st syntax.Stmt) {
 	if r.facts != nil {
 		r.facts.Unreachable(st)
+	}
+}
+
+// MemberImport implements check.ImportRecorder, for the facts.
+func (r *recorder) MemberImport(imp *syntax.Import, sym any) {
+	if r.facts != nil {
+		r.facts.MemberImport(imp, sym)
 	}
 }
 

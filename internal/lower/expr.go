@@ -340,10 +340,10 @@ func (l *lowerer) ident(n psi.NodeRef) *syntax.Ident {
 // or a keyword, as kc's lexer does for its parser (see TreeErrors).
 func (l *lowerer) checkGlued(n psi.NodeRef) {
 	if p := prevLeaf(n); gluedAffix(p) {
-		l.errorLater(l.pos(p), gluedLiteralMsg)
+		l.errorLater(l.pos(p), syntax.TrailingWhitespaceMsg)
 	}
 	if x := nextLeaf(n); gluedAffix(x) {
-		l.errorLater(l.pos(x), gluedLiteralMsg)
+		l.errorLater(l.pos(x), syntax.LeadingWhitespaceMsg)
 	}
 }
 

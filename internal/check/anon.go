@@ -366,6 +366,9 @@ func (c *Checker) localMembers(d *syntax.ClassDecl, what string) bool {
 			continue
 		}
 		switch {
+		case m.Companion && d.Inner:
+			// A companion of an inner class in it, which the modifier
+			// checks report (NESTED_CLASS_NOT_ALLOWED_IN_LOCAL_ERROR).
 		case m.Companion:
 			c.errorf(m.P, "WRONG_MODIFIER_CONTAINING_DECLARATION", "modifier 'companion' is not applicable inside '%s'", what)
 		case m.Object:

@@ -25,6 +25,8 @@ func TestErrorName(t *testing.T) {
 		{"modifier 'out' is not applicable to 'star projection'", "WRONG_MODIFIER_TARGET"},
 		{"modifier 'lateinit' is not applicable to 'local variable'", "WRONG_MODIFIER_TARGET"},
 		{"unsupported [local type aliases]", "UNSUPPORTED"},
+		{LeadingWhitespaceMsg, "LEADING_WHITESPACE_REQUIRED"},
+		{TrailingWhitespaceMsg, "TRAILING_WHITESPACE_REQUIRED"},
 		{"typealias should expand to a class, an interface or an object, not a type parameter", "TYPEALIAS_SHOULD_EXPAND_TO_CLASS"},
 		{"this syntax is reserved for future use: safe callable references", "SAFE_CALLABLE_REFERENCE_CALL"},
 		{"expected the body of an anonymous function", "SYNTAX"},
