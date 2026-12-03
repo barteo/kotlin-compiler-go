@@ -631,6 +631,21 @@ func (c *Checker) compoundOp(s *syntax.Assign, tt, want types.Type, mutable bool
 			c.unresolvedArg(s.Value)
 			return false
 		}
+		if c.opProperty(recv, rt, assignName, s.Value) {
+			// x.plusAssign is an extension property of a function type:
+			// kotlinc resolves x.plusAssign(v) to its invoke, which isn't
+			// an operator call.
+			c.errorf(s.P, "NOT_FUNCTION_AS_OPERATOR", "property '%s' cannot be used as operator", assignName)
+			return false
+		}
+		for _, name := range []string{assignName, opName} {
+			if c.hasOperatorNamed(rt.NonNull(), name) {
+				// Operators that don't take v: K2 resolves the call as
+				// theirs, plusAssign's first, and reports why they don't.
+				c.opCall(s.P, recv, name, []syntax.Expr{s.Value}, noWant)
+				return false
+			}
+		}
 		c.errorf(s.P, "UNRESOLVED_REFERENCE", "operator '%s' cannot be applied to %s", s.Op, rt)
 		return false
 	case !mutable:
@@ -751,6 +766,19 @@ func (c *Checker) reassign(p syntax.Pos, target syntax.Expr, tt types.Type, valu
 	return append(stmts, a), ref
 }
 
+// propOperator reports whether a receiver of type rt has a property name,
+// a member or an extension, of a type that can be invoked with args, that
+// an operator call of the name would resolve to.
+func (c *Checker) propOperator(rt types.Type, name string, args ...syntax.Expr) bool {
+	if rt.K == types.Invalid {
+		return false
+	}
+	n := len(c.errs)
+	pt, ok := c.propOn(rt, name)
+	c.errs = c.errs[:n]
+	return ok && c.invokableWith(pt, &syntax.Call{Args: args})
+}
+
 // opProperty reports whether the receiver recv, of type rt, has an
 // extension property name, of a function type that may take args, that
 // an operator's function of the name would be called for: a property
@@ -767,5 +795,17 @@ func (c *Checker) opProperty(recv syntax.Expr, rt types.Type, name string, args 
 	n := len(c.errs)
 	pt, ok := c.extProp(probe, rt)
 	c.errs = c.errs[:n]
-	return ok && pt.IsFunc() && c.invokableWith(pt, &syntax.Call{Args: args})
+	return ok && c.invokableWith(pt, &syntax.Call{Args: args})
+}
+
+// hasOperatorNamed reports whether type t has an operator function named
+// name, a member or an extension in scope.
+func (c *Checker) hasOperatorNamed(t types.Type, name string) bool {
+	if cls := c.classOf(t); cls != nil {
+		cls.Ensure()
+		if slices.ContainsFunc(c.accessible(cls, c.javaMethods(cls, name)), func(f *types.FunSym) bool { return f.Operator }) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(c.extCallees(name, t), func(cl callee) bool { return cl.f.Operator })
 }

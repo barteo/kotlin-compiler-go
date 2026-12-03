@@ -141,8 +141,9 @@ func (c *Checker) ambiguousCtor(name string) bool {
 // starQualifierAmbiguity reports a simple name that qualifies a member,
 // Some.foo, and that star imports give two classifiers of: kotlinc
 // takes the one that is a value, and reports two, or none if no default
-// import has the name either. It reports true if it reported.
-func (c *Checker) starQualifierAmbiguity(id *syntax.Ident) bool {
+// import has the name either, and the member x unresolved. It reports
+// true if it reported.
+func (c *Checker) starQualifierAmbiguity(id *syntax.Ident, x *syntax.Member) bool {
 	if c.isVar(id.Name) {
 		return false
 	}
@@ -163,9 +164,12 @@ func (c *Checker) starQualifierAmbiguity(id *syntax.Ident) bool {
 	switch {
 	case values > 1:
 		c.errorf(id.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s is a classifier of more than one star import", id.Name)
+		c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 		return true
 	case values == 0 && !c.defaultClassifier(id.Name):
-		c.errorf(id.P, "UNRESOLVED_REFERENCE", "none of the classifiers named %s that star imports give is a value", id.Name)
+		// K2's candidates are the classifiers, none of which is a value.
+		c.errorf(id.P, "NONE_APPLICABLE", "none of the following candidates is applicable: none of the classifiers named %s that star imports give is a value", id.Name)
+		c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 		return true
 	}
 	return false

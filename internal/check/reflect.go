@@ -1052,6 +1052,9 @@ func (c *Checker) refTarget(p syntax.Pos, r *syntax.CallableRef, recvType types.
 		}
 	}
 	switch {
+	case len(fs) == 0 && recvType.K != types.Invalid && c.wrongOuterAlias(r.NameP, r.Name, recvType):
+		// Outer::TA of a typealias TA = Inner.InnerInner.
+		return nil, false
 	case len(fs) == 0:
 		return nil, true
 	case len(fs) > 1:

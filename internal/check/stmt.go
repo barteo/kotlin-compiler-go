@@ -1402,6 +1402,15 @@ func (c *Checker) forIterator(s *syntax.For, t types.Type) types.Type {
 	if t.K == types.Invalid {
 		return t
 	}
+	if iter, _ := c.operatorMember(t.NonNull(), "iterator"); iter == nil {
+		if _, vt, ok := c.scope.lookup("iterator"); ok && vt.IsExtFunc() && vt.A.Len() == 2 && c.subtype(t, vt.A.Get(0).T) {
+			// A local iterator of a function type with a receiver, as
+			// T.() -> Iterator<*>, comes before the extensions: it is
+			// invoked, but isn't an operator.
+			c.errorf(s.Range.Pos(), "NOT_FUNCTION_AS_OPERATOR", "object 'iterator' cannot be used as operator")
+			return types.InvalidType
+		}
+	}
 	if types.MayBeNull(t) && !t.P {
 		if c.opExtension(t, "iterator") {
 			// An extension of a nullable receiver: T?.iterator().
@@ -1417,6 +1426,12 @@ func (c *Checker) forIterator(s *syntax.For, t types.Type) types.Type {
 		return types.CharType // an indexed loop over its chars
 	}
 	iter, it := c.operatorMember(t.NonNull(), "iterator")
+	if iter == nil && c.propOperator(t.NonNull(), "iterator") {
+		// A property iterator of a function type comes before the
+		// extensions: it is invoked, but isn't an operator.
+		c.errorf(s.Range.Pos(), "NOT_FUNCTION_AS_OPERATOR", "property 'iterator' cannot be used as operator")
+		return types.InvalidType
+	}
 	if iter == nil && c.isMap(t) {
 		// A map is iterated through its entries: Map.iterator() is an
 		// inline-only extension.
@@ -1624,6 +1639,13 @@ func (c *Checker) assign(s *syntax.Assign) {
 	if ix, ok := s.Target.(*syntax.Index); ok && s.Op == syntax.ASSIGN {
 		args := append(ix.Args[:len(ix.Args):len(ix.Args)], s.Value)
 		c.index(ix, "set", args, noWant)
+		return
+	}
+	if ix, ok := s.Target.(*syntax.Index); ok && ix.Paren && safeChain(ix.X) {
+		// (a?.b[i]) += v: the parenthesized element of a safe call's
+		// chain isn't a variable, so this is only a?.b?.get(i)
+		// .plusAssign(v), on a value that may be null.
+		c.parenSafeIndexCompound(s, ix)
 		return
 	}
 	if ix, ok := s.Target.(*syntax.Index); ok {
@@ -2140,4 +2162,31 @@ func mismatchPos(x syntax.Expr) syntax.Pos {
 		}
 	}
 	return syntax.StartPos(x)
+}
+
+// parenSafeIndexCompound checks x op= v of a parenthesized element of a
+// safe call's chain, (a?.b[i]) += v, which K2 resolves as the call
+// x.plusAssign(v) alone, as on any value that isn't a variable.
+func (c *Checker) parenSafeIndexCompound(s *syntax.Assign, ix *syntax.Index) {
+	name := opNames[s.Op]
+	tt := c.expr(ix, noWant)
+	if tt.K == types.Invalid {
+		c.unresolvedArg(s.Value)
+		return
+	}
+	probe := &syntax.Call{Args: []syntax.Expr{s.Value}}
+	switch {
+	case c.hasFun(tt, name, probe):
+		call, t := c.opCall(s.P, checked(ix, tt), name, []syntax.Expr{s.Value}, noWant)
+		c.wantUnit(s.P, name, t)
+		s.Stmts = []syntax.Stmt{&syntax.ExprStmt{X: call}}
+	case types.MayBeNull(tt) && c.hasFun(tt.NonNull(), name, probe):
+		c.errorf(s.P, "UNSAFE_OPERATOR_CALL", "unsafe operator call on receiver of nullable type '%s'. Consider using a safe call '?.' or non-null asserted call '!!.'", tt)
+		c.unresolvedArg(s.Value)
+	case c.wrongReceiver(s.P, name, false):
+		c.unresolvedArg(s.Value)
+	default:
+		c.errorf(s.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
+		c.unresolvedArg(s.Value)
+	}
 }

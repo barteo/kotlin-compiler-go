@@ -2,6 +2,7 @@ package check
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -130,6 +131,53 @@ func (c *Checker) wrongReceiver1(p syntax.Pos, name string, bare bool, cands fun
 	return true
 }
 
+// wrongMemberExt reports a call (if call is set) or the read of name,
+// without an explicit receiver, as K2 does if the implicit receivers'
+// classes declare extensions of the name, which come before the
+// top-level ones, and none of the receivers fits theirs: a member
+// extension property val D.x of C, read or called in a lambda with a
+// receiver C but no D. UNRESOLVED_REFERENCE_WRONG_RECEIVER for one,
+// NONE_APPLICABLE for several. It reports whether there are such
+// extensions.
+func (c *Checker) wrongMemberExt(p syntax.Pos, name string, call bool) bool {
+	var recvs []types.Type
+	for _, r := range c.recvs {
+		recvs = append(recvs, r.sym.Type)
+	}
+	if c.this != nil {
+		recvs = append(recvs, c.this.Type)
+	}
+	var fs []*types.FunSym
+	seen := map[*types.FunSym]bool{}
+	add := func(gs []*types.FunSym) {
+		for _, f := range gs {
+			if !seen[f] && !deprecatedHidden(f) {
+				seen[f] = true
+				fs = append(fs, f)
+			}
+		}
+	}
+	for _, t := range recvs {
+		cls := c.classOf(t.NonNull())
+		if cls == nil {
+			continue
+		}
+		if call {
+			add(memberExtMethods(cls, name))
+		}
+		add(memberExtProps(cls, name))
+	}
+	switch len(fs) {
+	case 0:
+		return false
+	case 1:
+		c.errorf(p, "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "unresolved reference: %s, which needs a receiver of type %s", name, fs[0].Recv)
+	default:
+		c.errorf(p, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes the receiver", len(fs), name)
+	}
+	return true
+}
+
 // wrongInvokeReceiver reports, at p, a variable of type t called by its
 // name, whose type has no invoke, if extension functions named invoke
 // take other receivers only, as K2 does: UNRESOLVED_REFERENCE_WRONG_RECEIVER
@@ -235,5 +283,59 @@ func (c *Checker) recvOutReported(x *syntax.Call, best *candidate, s *system) bo
 	} else {
 		c.errorf(calleePos(x), "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "unresolved reference: %s, which needs a receiver of type %s within its bounds", name, best.f.Recv)
 	}
+	return true
+}
+
+// recvContradicts reports whether generic extension f can't take a
+// receiver of type rt whatever its type arguments: the constraint of the
+// receiver alone, with the type parameters' bounds, is contradictory, as
+// K2 finds before it looks at the arguments (its
+// INAPPLICABLE_WRONG_RECEIVER). It also reports whether the receiver
+// leaves some type parameter without a proper constraint.
+func (c *Checker) recvContradicts(f *types.FunSym, rt types.Type, p syntax.Pos) (bad, unconstrained bool) {
+	if f.Recv.K == types.Invalid || len(f.TypeParams) == 0 || rt.K == types.Invalid || rt.HasVars() {
+		return false, false
+	}
+	s := newSystem(c)
+	sub := s.fresh(f.TypeParams, nil, p)
+	s.sub(rt, sub.Apply(f.Recv))
+	if s.ok {
+		s.complete()
+	}
+	if s.ok && !slices.ContainsFunc(s.errs, func(e inferError) bool { return !strings.HasPrefix(e.name, "CANNOT_INFER") }) {
+		// Variables the receiver doesn't constrain aren't its fault.
+		return false, false
+	}
+	for _, tv := range s.vars {
+		if len(tv.lower) == 0 && len(tv.upper) == 0 {
+			unconstrained = true
+		}
+	}
+	return true, unconstrained
+}
+
+// contradictoryRecv reports, for call x of generic extension f with an
+// explicit receiver of type rt, already in error, a receiver that f can't
+// take whatever its type arguments (see recvContradicts): K2's candidate
+// is inapplicable because of its receiver, UNRESOLVED_REFERENCE_WRONG_RECEIVER,
+// which replaces the errors of its arguments, and of its type parameters
+// but those the receiver leaves without a constraint.
+func (c *Checker) contradictoryRecv(x *syntax.Call, f *types.FunSym, rt types.Type) bool {
+	p := x.Fun.Pos()
+	at := map[syntax.Pos]bool{p: true, x.P: true}
+	for _, a := range x.Args {
+		at[syntax.StartPos(a)] = true
+	}
+	if !slices.ContainsFunc(c.errs, func(e *syntax.Error) bool { return at[e.Pos] }) {
+		return false
+	}
+	bad, unconstrained := c.recvContradicts(f, rt, p)
+	if !bad {
+		return false
+	}
+	c.errs = slices.DeleteFunc(c.errs, func(e *syntax.Error) bool {
+		return at[e.Pos] && (e.Name == "ARGUMENT_TYPE_MISMATCH" || e.Name == "CANNOT_INFER_PARAMETER_TYPE" && !unconstrained)
+	})
+	c.errorf(p, "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "unresolved reference: %s, which needs a receiver of type %s", f.Name, f.Recv)
 	return true
 }

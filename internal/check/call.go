@@ -1721,6 +1721,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			if c.recvOutReported(x, best, s) {
 				return
 			}
+			if c.contradictoryRecv(x, f, best.ext) {
+				return
+			}
 			if f.NoInferRecv && f.Recv.HasParams() {
 				// A @NoInfer receiver's mismatch is the call's (see
 				// noInferMismatch): 1.test2("").

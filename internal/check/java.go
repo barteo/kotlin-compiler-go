@@ -3700,6 +3700,14 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 			return c.call(x, want, sink)
 		}
 	}
+	if cls.Object && c.hasOperatorNamed(types.ClassType(cls), "invoke") {
+		// One whose invoke operators don't take the arguments: K2 still
+		// resolves the call as theirs, and reports why they don't.
+		m := &syntax.Member{X: objectIdent(cls, p), Name: "invoke"}
+		m.P = p
+		x.Fun = m
+		return c.call(x, want, sink)
+	}
 	if cls.Object {
 		c.errorf(p, "UNRESOLVED_REFERENCE", "expression '%s' of type '%s' cannot be invoked as a function", cls.DisplayName(), cls.DisplayName())
 		c.args(x, nil)
@@ -3751,6 +3759,11 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 				c.errorf(p, "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "cannot access '<this>' before the instance has been initialized")
 			} else if !qualified && c.outerInaccessible(cls.Outer) {
 				c.errorf(p, "INACCESSIBLE_OUTER_CLASS_RECEIVER", "outer class '%s' of non-inner class cannot be used as receiver", cls.Outer.DisplayName())
+			} else if rt := c.innermostRecv(); !qualified && c.aliasCtors[x] != nil && rt.K != types.Invalid {
+				// TA() of a typealias of an inner class, where no
+				// implicit receiver is of its outer class: K2 resolves
+				// the alias's constructor, inapplicable to the innermost.
+				c.errorf(p, "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "candidate 'constructor(): %s' is inapplicable because of a receiver type mismatch. Actual receiver type is '%s'.", cls.DisplayName(), rt)
 			} else {
 				c.errorf(p, "INNER_CLASS_CONSTRUCTOR_NO_RECEIVER", "constructor of inner class %s can be called only with receiver of containing class", cls.DisplayName())
 			}
@@ -4071,6 +4084,10 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 			}
 			return t
 		}
+		if c.wrongOuterAlias(fn.P, fn.Name, rt) {
+			c.args(x, nil)
+			return types.InvalidType
+		}
 		if hiddenMethod(cls, fn.Name, false) && !c.file.SuppressInvisible {
 			// One of a Java source class the code can't see.
 			c.errorf(fn.P, "INVISIBLE_REFERENCE", "cannot access '%s': it is invisible in '%s'", fn.Name, cls.DisplayName())
@@ -4083,6 +4100,15 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 				return c.wrongRecvRet
 			}
 			if c.propertyCalled(x, fn, rt, true) {
+				return types.InvalidType
+			}
+			if fn.Name == "unaryMinus" && unsignedLiteral(fn.X) && c.u.ext.kotlin {
+				// -1u: K2 types 1u as an integer literal type, which
+				// takes the standard library's extensions unaryMinus of
+				// BigInteger and BigDecimal as candidates, though their
+				// receivers don't fit. Not -x of an x: UInt, nor -1uL.
+				c.errorf(fn.P, "NONE_APPLICABLE", "none of the following candidates is applicable: the unaryMinus functions of BigInteger and BigDecimal don't take %s", rt)
+				c.args(x, nil)
 				return types.InvalidType
 			}
 			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
@@ -4877,3 +4903,18 @@ func hiddenMethod(cls *types.ClassSym, name string, static bool) bool {
 // inapplicableErr are the names of the errors of a call none of whose
 // candidates applies.
 var inapplicableErr = map[string]bool{"NONE_APPLICABLE": true, "INAPPLICABLE_CANDIDATE": true, "ARGUMENT_TYPE_MISMATCH": true}
+
+// unsignedLiteral reports whether x is an unsigned literal without the L
+// suffix, 1u, whose type K2 infers from where it is used.
+func unsignedLiteral(x syntax.Expr) bool {
+	for {
+		switch e := x.(type) {
+		case *syntax.Checked:
+			x = e.X
+		case *syntax.IntLit:
+			return e.Unsigned && !e.Long
+		default:
+			return false
+		}
+	}
+}
