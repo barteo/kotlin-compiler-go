@@ -3883,6 +3883,10 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		x.Fun = m
 		return c.call(x, want, sink)
 	}
+	if len(cands) == 0 && c.javaSealedCtorCall(cls, p) {
+		c.args(x, nil)
+		return types.InvalidType
+	}
 	if len(cands) == 0 {
 		if cls.Name == "kotlin/annotations/jvm/KotlinActual" {
 			// Which the opt-in pass reports of a constructor call that

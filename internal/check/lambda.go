@@ -1715,7 +1715,7 @@ func (c *Checker) sam(cls *types.ClassSym) *types.FunSym {
 		return nil
 	}
 	cls.Ensure()
-	if !cls.Interface || cls.Missing {
+	if !cls.Interface || cls.Missing || javaSealedInterface(cls) {
 		return nil
 	}
 	return cls.SAM(findSAM)
@@ -1728,7 +1728,7 @@ func JavaSAM(cls *types.ClassSym) bool {
 		return false
 	}
 	cls.Ensure()
-	return cls.Interface && !cls.Missing && cls.SAM(findSAM) != nil
+	return cls.Interface && !cls.Missing && !javaSealedInterface(cls) && cls.SAM(findSAM) != nil
 }
 
 // The methods of Object that interfaces may redeclare as abstract.
