@@ -106,7 +106,9 @@ func (w *optWalker) imports(imps []*syntax.Import) {
 // importDeprecation reports an explicit import of a member or a nested
 // class of a deprecated class: import my.C.Companion.a for a deprecated
 // C. As with kotlinc, importing the deprecated class itself is no use of
-// it.
+// it. An import doesn't hide a class deprecated with level HIDDEN, so
+// one nested in it at any depth is DEPRECATION_ERROR
+// (ReportDeprecationsOfOuterImportedClasses).
 func (w *optWalker) importDeprecation(imp *syntax.Import) {
 	if imp.Star {
 		return
@@ -126,7 +128,7 @@ func (w *optWalker) importDeprecation(imp *syntax.Import) {
 		}
 	}
 	for ; cls != nil; cls = w.outerOf(cls) {
-		if d := notHidden(classDepr(cls)); d.level != "" {
+		if d := classDepr(cls); d.level != "" {
 			w.deprecatedUse(imp.P, cls.DisplayName(), d)
 			return
 		}

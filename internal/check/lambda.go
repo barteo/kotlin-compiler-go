@@ -573,6 +573,11 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 			switch {
 			case p.Type != nil:
 				t = c.resolveType(p.Type)
+				if x.Anon && slices.ContainsFunc(p.Mods, func(m syntax.Mod) bool { return m.Name == "vararg" }) {
+					// Ignored (USELESS_VARARG_ON_PARAMETER), but its type is
+					// checked as a function's vararg's.
+					c.valueVararg(p.P, t)
+				}
 				if count && w.known && i < len(params) && !(star(i) && !x.Anon) && !c.subtype(params[i], t) {
 					if call, ok := c.noInferLambdas[x]; ok {
 						// As K2, a mismatch of a @NoInfer type is the

@@ -1043,6 +1043,16 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 				c.volatile(cp.Modifiers.Annotations, cp.Mutable, false)
 				c.synchronized(&cp.Modifiers, cls, "get", false, false)
 				c.synchronized(&cp.Modifiers, cls, "set", false, false)
+				if cls.Annotation {
+					// An annotation parameter's accessors are the annotation
+					// interface's methods, which can't declare exceptions
+					// (kotlinc's FirJvmThrowsChecker).
+					for _, target := range []string{"get", "set"} {
+						if a := cp.Modifiers.Find(target, "Throws"); a != nil {
+							c.errorf(a.P, "THROWS_IN_ANNOTATION_ERROR", "'@Throws' annotation cannot be used on annotation parameters")
+						}
+					}
+				}
 			}
 			if cp.IsProp && !cp.Mutable {
 				c.setOnImmutable(cp.Modifiers.Annotations)

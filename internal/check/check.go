@@ -2867,6 +2867,14 @@ func (c *Checker) resolveFun(d *syntax.FunDecl, owner *types.ClassSym) {
 	}
 }
 
+// valueVararg reports a vararg parameter at p of a value class's type t,
+// but an unsigned one's, which has no array class.
+func (c *Checker) valueVararg(p syntax.Pos, t types.Type) {
+	if t.K == types.Class && t.C.Value && !isUnsigned(t) {
+		c.errorf(p, "FORBIDDEN_VARARG_PARAMETER_TYPE", "prohibited vararg parameter type '%s'", t)
+	}
+}
+
 // paramSym creates the symbol of a function's or constructor's parameter
 // of declared type t. A vararg parameter's type is an array of t.
 func (c *Checker) paramSym(p *syntax.Param, t types.Type, decl any) *types.VarSym {
@@ -2876,9 +2884,7 @@ func (c *Checker) paramSym(p *syntax.Param, t types.Type, decl any) *types.VarSy
 		c.errorf(p.ExternalP, "WRONG_MODIFIER_TARGET", "modifier 'external' is not applicable to 'value parameter'")
 	}
 	if p.Vararg {
-		if t.K == types.Class && t.C.Value && !isUnsigned(t) {
-			c.errorf(p.P, "FORBIDDEN_VARARG_PARAMETER_TYPE", "prohibited vararg parameter type '%s'", t)
-		}
+		c.valueVararg(p.P, t)
 		if nothingLike(t) {
 			c.errorf(varargPos(p), "FORBIDDEN_VARARG_PARAMETER_TYPE", "forbidden vararg parameter type: %s", t)
 		}
@@ -3125,7 +3131,7 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		if sym.Abstract && d.Mutable && d.Field == nil {
 			c.errorf(d.P, "INAPPLICABLE_LATEINIT_MODIFIER", "'lateinit' modifier is not allowed on abstract properties")
 		} else {
-			c.lateinitChecks(d.P, d.Mutable, d.Init != nil, d.Getter != nil || d.Setter != nil || d.Field != nil, types.InvalidType)
+			c.lateinitChecks(d.P, d.Mutable, d.Init != nil, d.Getter != nil || d.Setter != nil || d.Field != nil, false, types.InvalidType)
 		}
 		sym.Lateinit = true
 	}
@@ -3249,7 +3255,7 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 	case d.Type != nil:
 		sym.Type, sym.Resolved = c.resolveType(d.Type), true
 		if d.Lateinit {
-			c.lateinitType(d.P, sym.Type)
+			c.lateinitType(d.P, sym.Type, false)
 		}
 		if d.Getter != nil {
 			d.Getter.Sym.Ret, d.Getter.Sym.Resolved = sym.Type, true
@@ -4689,9 +4695,9 @@ func (c *Checker) initReported(v *types.VarSym) {
 }
 
 // lateinitChecks reports the uses of lateinit that Kotlin forbids, on a
-// property or a local var. t is the type, or Invalid if it isn't known
-// yet: see lateinitType.
-func (c *Checker) lateinitChecks(p syntax.Pos, mutable, init, accessors bool, t types.Type) {
+// property or a local var (local). t is the type, or Invalid if it isn't
+// known yet: see lateinitType.
+func (c *Checker) lateinitChecks(p syntax.Pos, mutable, init, accessors, local bool, t types.Type) {
 	switch {
 	case !mutable:
 		c.errorf(p, "INAPPLICABLE_LATEINIT_MODIFIER", "'lateinit' modifier is allowed only on mutable properties")
@@ -4700,19 +4706,30 @@ func (c *Checker) lateinitChecks(p syntax.Pos, mutable, init, accessors bool, t 
 	case accessors:
 		c.errorf(p, "INAPPLICABLE_LATEINIT_MODIFIER", "'lateinit' modifier is not allowed on properties with a custom getter or setter, or delegated ones")
 	default:
-		c.lateinitType(p, t)
+		c.lateinitType(p, t, local)
 	}
 }
 
-// lateinitType checks the type of a lateinit property: neither nullable
-// nor primitive, nor a type parameter that can be nullable.
-func (c *Checker) lateinitType(p syntax.Pos, t types.Type) {
+// lateinitType checks the type of a lateinit property, or a local var if
+// local: neither nullable nor primitive, nor a type parameter that can be
+// nullable, nor a value class's, as kotlinc's
+// FirInapplicableLateinitChecker words them. A value class is told by its
+// modifier, as its underlying value may not be resolved yet.
+func (c *Checker) lateinitType(p syntax.Pos, t types.Type, local bool) {
+	what := "properties"
+	if local {
+		what = "local variables"
+	}
 	switch {
 	case t.K == types.Invalid:
 	case types.MayBeNull(t):
 		c.errorf(p, "INAPPLICABLE_LATEINIT_MODIFIER", "'lateinit' modifier is not allowed on properties of nullable types")
-	case t.IsPrimitive() || types.Unboxed(t):
-		c.errorf(p, "INAPPLICABLE_LATEINIT_MODIFIER", "'lateinit' modifier is not allowed on properties of primitive types")
+	case t.IsPrimitive():
+		c.errorf(p, "INAPPLICABLE_LATEINIT_MODIFIER", "'lateinit' modifier is not allowed on %s of primitive types", what)
+	case isUnsigned(t):
+		c.errorf(p, "INAPPLICABLE_LATEINIT_MODIFIER", "'lateinit' modifier is not allowed on %s of unsigned types", what)
+	case t.K == types.Class && t.C.Value:
+		c.errorf(p, "INAPPLICABLE_LATEINIT_MODIFIER", "'lateinit' modifier is not allowed on %s of inline class types", what)
 	}
 }
 

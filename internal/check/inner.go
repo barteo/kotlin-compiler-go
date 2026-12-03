@@ -22,6 +22,10 @@ import (
 // declareInner makes class sym, declared by d in class outer, an inner
 // class.
 func (c *Checker) declareInner(d *syntax.ClassDecl, sym, outer *types.ClassSym) {
+	if outer != nil && outer.Value {
+		// Its instances would hold a boxed value of the outer class.
+		c.errorf(d.PosOf("inner", d.P), "INNER_CLASS_INSIDE_VALUE_CLASS", "value class cannot have inner classes")
+	}
 	switch {
 	case outer == nil:
 		c.errorf(d.P, "WRONG_MODIFIER_TARGET", "modifier 'inner' is not applicable to 'top level class'")

@@ -10,7 +10,7 @@ class A {
 }
 
 fun h() {
-    lateinit var x: Int // ERROR 'lateinit' modifier is not allowed on properties of primitive types
+    lateinit var x: Int // ERROR 'lateinit' modifier is not allowed on local variables of primitive types
 }
 
 fun outside(a: A) = a::b.isInitialized // ERROR backing field of 'var b: String' is not accessible at this point

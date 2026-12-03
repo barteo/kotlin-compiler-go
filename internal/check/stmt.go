@@ -714,7 +714,7 @@ func (c *Checker) varStmt(s *syntax.VarStmt) {
 	}
 	if s.Delegate != nil {
 		if s.Lateinit {
-			c.lateinitChecks(s.LateinitP, s.Mutable, false, true, types.InvalidType)
+			c.lateinitChecks(s.LateinitP, s.Mutable, false, true, true, types.InvalidType)
 		}
 		c.localDelegate(s)
 		return
@@ -765,7 +765,7 @@ func (c *Checker) varStmt(s *syntax.VarStmt) {
 		c.uninferred[s.Sym] = true
 	}
 	if s.Lateinit {
-		c.lateinitChecks(s.LateinitP, s.Mutable, s.Init != nil, false, t)
+		c.lateinitChecks(s.LateinitP, s.Mutable, s.Init != nil, false, true, t)
 		s.Sym.Lateinit = true
 	}
 	if s.Mutable && site.b != nil && site.b.Stmts[site.i] == syntax.Stmt(s) {

@@ -77,7 +77,7 @@ func (c *Checker) valueParam(d *syntax.ClassDecl) {
 		return
 	}
 	cp := d.CtorParams[0]
-	if !cp.IsProp || cp.Mutable || cp.Open {
+	if !cp.IsProp || cp.Mutable || cp.Open || cp.Param.Vararg {
 		c.errorf(cp.P, "VALUE_CLASS_CONSTRUCTOR_NOT_FINAL_READ_ONLY_PARAMETER", "value class primary constructor must only have final read-only ('val') property parameters")
 	}
 	if cls.Super != nil && cls.Super.Name != "java/lang/Object" {
