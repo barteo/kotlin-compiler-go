@@ -2420,14 +2420,24 @@ func (c *Checker) identNarrows(x *syntax.Binary) []narrow {
 	var out []narrow
 	for _, side := range [][2]syntax.Expr{{x.X, x.Y}, {x.Y, x.X}} {
 		ot := side[1].Type()
-		if ot.K != types.Class && ot.K != types.String && ot.K != types.TypeParam || ot.P {
+		if ot.K != types.Class && ot.K != types.String && ot.K != types.TypeParam {
 			continue
 		}
 		k, ok := c.narrowKeyOf(side[0])
 		if !ok {
 			continue
 		}
-		if types.MayBeNull(ot) {
+		if ot.P {
+			// A platform type, which isn't marked nullable: the value is
+			// one too, String! for b: Any! of a == b with a: String!, or
+			// not null if it is known not to be.
+			if ot.IsParam() {
+				continue
+			}
+			if !types.MayBeNull(k.t) {
+				ot = ot.NonNull()
+			}
+		} else if types.MayBeNull(ot) {
 			// As K2, unless both sides are nullable: a value that isn't
 			// null equal to a T? is a T, y of x == y for an x: T?.
 			if types.MayBeNull(side[0].Type()) || types.MayBeNull(k.t) || ot.IsParam() {

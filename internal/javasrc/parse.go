@@ -807,9 +807,10 @@ func (p *parser) methodRest(m *Method) {
 	if p.accept(";") {
 		return
 	}
-	if p.is("}") {
-		// A missing ; before the class's closing brace, which Java PSI
-		// reports and keeps the method.
+	if _, mod := modifierFlags[p.tok().text]; p.is("}") || mod && p.tok().kind == tIdent {
+		// A missing ; before the class's closing brace or the next
+		// member's modifiers, which Java PSI reports and keeps the
+		// method.
 		if p.skipped == nil {
 			p.skipped = &parseError{p.tok(), "expected ;"}
 		}
