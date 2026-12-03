@@ -470,6 +470,7 @@ var compilerRequiredAnnotations = map[string]bool{
 	"kotlin/DeprecatedSinceKotlin": true,
 	"kotlin/SinceKotlin":           true,
 	"kotlin/WasExperimental":       true,
+	"kotlin/EqualityBound":         true,
 	"kotlin/IntroducedAt":          true,
 	"java/lang/annotation/Target":  true,
 	"java/lang/Deprecated":         true,

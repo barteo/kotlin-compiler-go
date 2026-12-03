@@ -97,6 +97,7 @@ func (c *Checker) valueParam(d *syntax.ClassDecl) {
 		c.errorf(cp.Type.P, "VALUE_CLASS_CANNOT_BE_RECURSIVE", "value class cannot be recursive")
 		cls.Value = false
 	case cp.PropSym != nil:
+		c.valueRecursionViaTypeParams(d, t)
 		cls.Underlying = cp.PropSym
 		if types.RecursiveValue(cls) { // through other value classes
 			// The other classes of the cycle, checked before cls, are

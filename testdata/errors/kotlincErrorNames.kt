@@ -58,7 +58,7 @@ object O : S(prop) { // ERROR cannot access 'prop' before the instance has been 
     val prop = 1
 }
 
-@get:Anno // ERROR '@get:' annotations could be applied only to property declarations
+@get:Anno // ERROR '@get:' annotations can only be applied to property declarations.
 fun annotated() {}
 
 abstract class Abstract {
