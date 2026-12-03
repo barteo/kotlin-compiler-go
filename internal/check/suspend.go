@@ -51,7 +51,7 @@ func (c *Checker) suspendScope1() (l *syntax.Lambda, ok, critical, monitor bool)
 // inCoroutine reports whether a suspend function or a suspend lambda
 // encloses the code, however far out.
 func (c *Checker) inCoroutine() bool {
-	if c.fn != nil && c.fn.Suspend || c.outerSuspend {
+	if c.fn != nil && c.fn.Suspend || c.outerSuspend || c.defaultsOf != nil && c.defaultsOf.Suspend {
 		return true
 	}
 	return slices.ContainsFunc(c.lambdas, func(l *syntax.Lambda) bool { return l.Suspend })
@@ -75,6 +75,10 @@ func (c *Checker) suspendUse(p syntax.Pos, f *types.FunSym, prop bool) {
 	}
 	l, ok, critical, monitor := c.suspendScope1()
 	switch {
+	case !ok && l == nil && c.defaultsOf != nil && c.defaultsOf.Suspend:
+		// In a default value of a suspend function, or a lambda inlined
+		// there, as K2's FirSuspendCallChecker.
+		c.errorf(p, "UNSUPPORTED", "unsupported [suspend function call in default parameter value is unsupported]")
 	case !ok && c.inCoroutine():
 		// As K2, a suspend function or lambda encloses the call, but a
 		// lambda that isn't inlined, or a local function or class, is

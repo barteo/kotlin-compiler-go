@@ -20,10 +20,37 @@ func (c *Checker) inheritedPropImpl(d *syntax.ClassDecl, cls, s *types.ClassSym,
 	}
 	switch {
 	case p.Mutable && !q.Mutable:
-		c.errorf(d.P, "VAR_IMPLEMENTED_BY_INHERITED_VAL_ERROR", "var '%s' of %s is implemented by an inherited val of %s", p.Name, s.Name, q.Owner.Name)
+		c.varByInheritedVal(d, p, q)
 	case p.Mutable && pt != qt && !(c.subtype(pt, qt) && c.subtype(qt, pt)):
 		c.errorf(d.P, "VAR_TYPE_MISMATCH_ON_INHERITANCE", "the types of the inherited var '%s' of %s and %s don't match: %s and %s", p.Name, s.Name, q.Owner.Name, pt, qt)
 	case !c.subtype(qt, pt):
 		c.errorf(d.P, "PROPERTY_TYPE_MISMATCH_ON_INHERITANCE", "the types of the inherited property '%s' of %s and %s don't match: %s isn't a subtype of %s", p.Name, s.Name, q.Owner.Name, qt, pt)
 	}
+}
+
+// varByInheritedVal reports that class d's abstract var p, of an
+// interface, is implemented by val v that it inherits from a superclass.
+func (c *Checker) varByInheritedVal(d *syntax.ClassDecl, p, v *types.VarSym) {
+	c.errorf(d.P, "VAR_IMPLEMENTED_BY_INHERITED_VAL_ERROR", "class '%s' overrides 'var' property '%s' of %s with inherited 'val' property '%s' of %s",
+		d.Sym.DisplayName(), p.Name, p.Owner.DisplayName(), v.Name, v.Owner.DisplayName())
+}
+
+// inheritedVal returns the val of a superclass of cls that isn't
+// abstract and has the name and context parameters of abstract var p.
+func inheritedVal(cls *types.ClassSym, p *types.VarSym) *types.VarSym {
+	if !p.Mutable || p.Owner == nil || !p.Owner.Interface || len(p.Contexts) > 0 {
+		return nil
+	}
+	for sc := cls.Super; sc != nil; sc = sc.Super {
+		if sc.External {
+			return nil
+		}
+		if v := sc.Prop(p.Name); v != nil && v.Owner == sc {
+			if v.Abstract || v.Mutable || v.Private || len(v.Contexts) > 0 {
+				return nil
+			}
+			return v
+		}
+	}
+	return nil
 }

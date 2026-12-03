@@ -3157,7 +3157,15 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		} else if d.Init == nil {
 			name = "ABSTRACT_PROPERTY_WITH_SETTER"
 		}
-		c.errorf(d.P, name, "an abstract property cannot have an initializer or accessors")
+		p := d.P
+		if d.Init != nil {
+			p = syntax.StartPos(d.Init) // at the initializer, as kotlinc
+		}
+		c.errorf(p, name, "an abstract property cannot have an initializer or accessors")
+		if d.SetterVis == syntax.Private && d.Mutable && d.SetterVisP.Line != 0 && d.Visibility != syntax.Private {
+			// Reported too, as by kotlinc: abstract var b: Int = 0; private set.
+			c.errorf(d.SetterVisP, "PRIVATE_SETTER_FOR_ABSTRACT_PROPERTY", "private setters are not allowed for abstract properties")
+		}
 	case owner != nil && owner.Interface && d.Init != nil:
 		c.errorf(d.Init.Pos(), "PROPERTY_INITIALIZER_IN_INTERFACE", "property initializers are not allowed in interfaces")
 	case d.Field != nil && owner != nil && owner.Interface:
