@@ -72,6 +72,8 @@ type callRec struct {
 	implicitReceiver *ElementID
 	argMap           []int
 	valueInvocation  bool
+	implicitInvoke   bool
+	errorCall        bool
 }
 
 // fileFacts are the stored facts of a file, its snapshot's.
@@ -210,7 +212,7 @@ func loadCalls(rs []*callRec, buf *[]Call) []Call {
 func (r *callRec) load(c *Call) {
 	*c = *r.sig
 	c.Receiver, c.ReturnType, c.ImplicitReceiver = r.receiver, r.returnType, r.implicitReceiver
-	c.ArgumentMapping, c.ValueInvocation = r.argMap, r.valueInvocation
+	c.ArgumentMapping, c.ValueInvocation, c.ImplicitInvoke, c.ErrorCall = r.argMap, r.valueInvocation, r.implicitInvoke, r.errorCall
 }
 
 // A store interns the types and calls of the facts it stores.
@@ -293,7 +295,8 @@ func (st *store) call(c *Call) *callRec {
 		return nil
 	}
 	r := callRec{sig: st.sig(c), receiver: st.types.canon(c.Receiver), returnType: st.types.canon(c.ReturnType),
-		implicitReceiver: c.ImplicitReceiver, argMap: c.ArgumentMapping, valueInvocation: c.ValueInvocation}
+		implicitReceiver: c.ImplicitReceiver, argMap: c.ArgumentMapping, valueInvocation: c.ValueInvocation,
+		implicitInvoke: c.ImplicitInvoke, errorCall: c.ErrorCall}
 	var h maphash.Hash
 	h.SetSeed(st.seed)
 	writePtr(&h, r.sig)
@@ -308,6 +311,7 @@ func (st *store) call(c *Call) *callRec {
 	k := h.Sum64()
 	for _, o := range st.calls[k] {
 		if o.sig == r.sig && o.receiver == r.receiver && o.returnType == r.returnType && o.valueInvocation == r.valueInvocation &&
+			o.implicitInvoke == r.implicitInvoke && o.errorCall == r.errorCall &&
 			sameID(o.implicitReceiver, r.implicitReceiver) && sameSlice(o.argMap, r.argMap) {
 			return o
 		}
@@ -323,7 +327,7 @@ func (st *store) call(c *Call) *callRec {
 // the fields that are a call's own zero.
 func (st *store) sig(c *Call) *Call {
 	s := *c
-	s.Receiver, s.ReturnType, s.ImplicitReceiver, s.ArgumentMapping, s.ValueInvocation = nil, nil, nil, nil, false
+	s.Receiver, s.ReturnType, s.ImplicitReceiver, s.ArgumentMapping, s.ValueInvocation, s.ImplicitInvoke, s.ErrorCall = nil, nil, nil, nil, false, false, false
 	s = st.canonCall(&s)
 	var h maphash.Hash
 	h.SetSeed(st.seed)
@@ -416,7 +420,7 @@ func sameCall(a, b *Call) bool {
 		a.DeclaredReceiver != b.DeclaredReceiver || a.Receiver != b.Receiver || !sameID(a.ImplicitReceiver, b.ImplicitReceiver) ||
 		a.ReturnType != b.ReturnType || a.DeclaredReturnType != b.DeclaredReturnType || a.TypeParameters != b.TypeParameters ||
 		a.Suspend != b.Suspend || a.Inline != b.Inline || a.Operator != b.Operator || a.FromJava != b.FromJava ||
-		a.StableNames != b.StableNames || a.ValueInvocation != b.ValueInvocation ||
+		a.StableNames != b.StableNames || a.ValueInvocation != b.ValueInvocation || a.ImplicitInvoke != b.ImplicitInvoke || a.ErrorCall != b.ErrorCall ||
 		a.OwnerClassID != b.OwnerClassID || a.Substituted != b.Substituted ||
 		!sameSlice(a.ParameterNames, b.ParameterNames) || !sameSlice(a.Varargs, b.Varargs) || !sameSlice(a.ArgumentMapping, b.ArgumentMapping) ||
 		!sameSlice(a.TypeParameterNames, b.TypeParameterNames) || !sameSlice(a.Annotations, b.Annotations) ||

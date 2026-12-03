@@ -1045,6 +1045,7 @@ func (c *Checker) resolve(x *syntax.Call, cands []callee, want types.Type, sink 
 	if len(refs) > 0 {
 		c.unresolvedRefArgs(x, refs, fit, want, n)
 	}
+	c.suppressedCall(x)
 	if f := x.Sym; f != nil && c.u.ambiguous != nil {
 		if c.u.ambiguous[f.Decl] || c.errorArgAmbiguous(x, cands) {
 			c.errorf(calleePos(x), "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s", f.Name)
@@ -2962,9 +2963,17 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 		}
 	} else {
 		ts := c.args(x, nil)
+		errArg := false
 		for _, t := range ts {
 			if t.K == types.Invalid {
-				return types.InvalidType
+				if c.u.ambiguous == nil {
+					return types.InvalidType
+				}
+				// In analysis/ka's plain view, an argument of an error type
+				// fits every candidate, as in FIR, which picks the most
+				// specific, if one is: Long.getLong(name, x) calls
+				// getLong(String, long).
+				errArg = true
 			}
 		}
 		// Integer literals are Int unless no candidate takes them as Int,
@@ -3026,6 +3035,9 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 		}
 		if i := preferred(len(maximal), x.Args, func(i int) *callee { return maximal[i] }); i >= 0 {
 			best = maximal[i]
+		}
+		if errArg && best == nil {
+			return types.InvalidType
 		}
 		if best == nil && len(match) == 0 {
 			if best = c.plainFailedBest(x, cs, ts); best != nil {
@@ -4629,21 +4641,70 @@ func (c *Checker) uninferredDNNArgs(x *syntax.Call, best *candidate, ts []types.
 // errorArgAmbiguous reports whether call x, with candidates cands, has an
 // argument of an error type and more than one candidate that takes its
 // arguments, which FIR finds ambiguous: an error type fits them all
-// (Options.Ambiguous).
+// (Options.Ambiguous). Unless one of them, none generic, is the most
+// specific, as getLong(String, long) of Long.getLong(name, x) is of
+// getLong(String, Long): FIR then picks it.
 func (c *Checker) errorArgAmbiguous(x *syntax.Call, cands []callee) bool {
 	if !hasErrorArg(x) {
 		return false
 	}
-	n := 0
-	for _, cl := range cands {
+	var fit []*callee
+	generic := false
+	for k := range cands {
+		cl := &cands[k]
 		if _, ok := mapArgs(cl.f, x); ok && !cl.f.Hidden {
-			n++
+			fit = append(fit, cl)
+			generic = generic || len(cl.tparams) > 0
 		}
 	}
-	return n > 1
+	if len(fit) < 2 {
+		return false
+	}
+	if generic {
+		return true
+	}
+	ts := make([]types.Type, len(x.Args))
+	for i, a := range x.Args {
+		if a != nil {
+			ts[i] = unchecked(a).Type()
+		}
+	}
+	most := 0
+	for _, f := range fit {
+		others := slices.DeleteFunc(slices.Clone(fit), func(g *callee) bool { return g == f })
+		if c.plainMostSpecific(f, others, x.Args, ts) {
+			most++
+		}
+	}
+	return most != 1
+}
+
+// suppressedCall marks call x, for the Recorder, an error call
+// (syntax.Call.ErrorCall) if its function is one only the file's
+// @Suppress("INVISIBLE_REFERENCE") lets it see: FIR resolves it to an
+// error, whose diagnostic is suppressed, with the function its candidate,
+// as kotlin.coroutines.jvm.internal.probeCoroutineCreated(completion) of
+// a library's internal function.
+func (c *Checker) suppressedCall(x *syntax.Call) {
+	f := x.Sym
+	if f == nil || c.u.rec == nil || c.file == nil || !c.file.SuppressInvisible {
+		return
+	}
+	c.unsuppressed = true
+	visible := c.funVisible(f)
+	c.unsuppressed = false
+	x.ErrorCall = f.Internal || !visible
 }
 
 // hasErrorArg reports whether call x has an argument of an error type.
+// Not a lambda, which is a function to FIR whatever errors its body has:
+// use { r -> return parse(r) } of an unresolved parse isn't ambiguous
+// between kotlin.io.use and another use in scope that takes a lambda.
 func hasErrorArg(x *syntax.Call) bool {
-	return slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { return a != nil && unchecked(a).Type().K == types.Invalid })
+	return slices.ContainsFunc(x.Args, func(a syntax.Expr) bool {
+		if l, ok := unchecked(a).(*syntax.Lambda); a == nil || ok && l.Ref == nil {
+			return false
+		}
+		return unchecked(a).Type().K == types.Invalid
+	})
 }

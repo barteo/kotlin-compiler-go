@@ -387,6 +387,13 @@ type Checker struct {
 	// blockJumps are the blocks with a statement that always jumps, and
 	// its index: what follows it is unreachable.
 	blockJumps map[*syntax.Block]int
+	// nothingTries are the tries used as values whose error type in
+	// analysis/ka's plain view errorTryType made Nothing: they jump in
+	// FIR's control flow graph, though their blocks don't all jump.
+	nothingTries map[*syntax.Try]bool
+	// unsuppressed is set while canSee judges as without the file's
+	// @Suppress("INVISIBLE_REFERENCE"): see suppressedCall.
+	unsuppressed bool
 	// platformArgs are the calls and property reads, *syntax.Call and
 	// *syntax.Member, with a type argument they infer that is a Java
 	// class that is a Kotlin one, java.lang.Integer of
@@ -1102,6 +1109,8 @@ type Options struct {
 	// error type. And, as FIR's error type fits every candidate, a call
 	// with an argument of an error type among more than one candidate
 	// that take its arguments is ambiguous too: println(x) of such an x.
+	// Set, even empty, it is the plain view, which the checker then types
+	// as FIR does where that view's errors leave types out.
 	Ambiguous map[syntax.Decl]bool
 	// ExperimentalWarnings also reports the warnings of kotlinc's
 	// experimental checkers, which kotlinc reports only with
@@ -1343,7 +1352,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 	if o, ok := rec.(lookupOptOut); ok && !o.RecordsLookups() {
 		u.lookups = nil
 	}
-	if len(opts.Ambiguous) > 0 {
+	if opts.Ambiguous != nil {
 		u.ambiguous = make(map[any]bool, len(opts.Ambiguous))
 		for d := range opts.Ambiguous {
 			u.ambiguous[d] = true

@@ -15,6 +15,7 @@ import org.jetbrains.kotlin.analysis.api.signatures.KaVariableSignature
 import org.jetbrains.kotlin.analysis.api.symbols.*
 import org.jetbrains.kotlin.analysis.api.symbols.markers.KaDeclarationContainerSymbol
 import org.jetbrains.kotlin.analysis.api.types.KaClassType
+import org.jetbrains.kotlin.analysis.api.types.KaErrorType
 import org.jetbrains.kotlin.analysis.api.types.KaType
 import org.jetbrains.kotlin.analysis.api.types.KaTypeArgumentWithVariance
 import org.jetbrains.kotlin.lexer.KtTokens
@@ -48,10 +49,11 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
             is KtBlockExpression -> if (s.fact(e)?.type == null && isValueBlock(e)) return blockType(e) else e
             is KtTryExpression -> { jumpingFinallyTryType(e)?.let { return it }; e }
             // A call's callee has no type, as in kotlinc, unless it is a
-            // value the call invokes: block in block().
+            // value the call invokes: block in block(), start in start(block)
+            // through start's operator invoke.
             is KtNameReferenceExpression -> {
                 val call = (e.parent as? KtCallExpression)?.takeIf { it.calleeExpression == e }
-                if (call != null && s.fact(call)?.call?.valueInvocation != true) return null
+                if (call != null && s.fact(call)?.call?.invokesValue != true) return null
                 // this's name has this's type.
                 (e.parent as? KtThisExpression)?.takeIf { it.instanceReference == e } ?: e
             }
@@ -143,7 +145,11 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
             is KtBinaryExpressionWithTypeRHS -> if (s.fact(e)?.impossibleCast == true) add("CAST_NEVER_SUCCEEDS", "This cast can never succeed.")
             else -> {}
         }
-        if (e is KtExpression && s.fact(e)?.unreachable == true) add("UNREACHABLE_CODE", "Unreachable code.")
+        // An annotated statement's is its expression's, as FIR reports it:
+        // actualCompletion.resume(value) of @Suppress("X") actualCompletion.resume(value).
+        val unreachable = e is KtExpression && e !is KtAnnotatedExpression && (s.fact(e)?.unreachable == true ||
+            (e.parent as? KtAnnotatedExpression)?.takeIf { it.baseExpression == e }?.let { s.fact(it)?.unreachable } == true)
+        if (unreachable) add("UNREACHABLE_CODE", "Unreachable code.")
         // A delegate whose getValue or setValue is deprecated: the facts give the property's delegate the deprecation.
         (e.parent as? KtPropertyDelegate)?.takeIf { it.expression == e }?.let { s.fact(it)?.deprecated }?.let { add("DEPRECATION", it) }
         return out
@@ -154,7 +160,8 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
         // A safe call's value is nullable, whatever its receiver.
         if (KtPsiUtil.safeDeparenthesize(e) is KtSafeQualifiedExpression) return false
         val t = expressionType(e) ?: return false
-        return t !is KcFlexibleType && t !is KcTypeParameterType && t !is KcErrorType && !a.isMarkedNullable(t)
+        // Not an error type, an unresolved class's or call's.
+        return t !is KcFlexibleType && t !is KcTypeParameterType && t !is KaErrorType && !a.isMarkedNullable(t)
     }
 
     /** The operators for loop [e] calls: its iterator(), hasNext() and next(). */
@@ -424,8 +431,20 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
      * [e]'s call; for a call kc reported it couldn't resolve, an error with
      * no candidates, as FIR's for an unresolved reference.
      */
-    fun resolveToCall(e: KtElement): KaCallInfo? =
-        call(e)?.let(::KcLintSuccessCallInfo) ?: if (unresolved(e)) KcLintErrorCallInfo(e, round.token) else null
+    fun resolveToCall(e: KtElement): KaCallInfo? {
+        val c = call(e)
+        // A call FIR resolves to an error with it the only candidate.
+        if (c != null && errorCall(e)) return KcLintErrorCallInfo(e, round.token, listOf(c))
+        return c?.let(::KcLintSuccessCallInfo) ?: if (unresolved(e)) KcLintErrorCallInfo(e, round.token) else null
+    }
+
+    /** Whether [e]'s call is one FIR resolves to an error whose only candidate it is ([KcFCall.errorCall]). */
+    private fun errorCall(e: KtElement): Boolean = when (e) {
+        is KtQualifiedExpression -> e.selectorExpression?.let(::errorCall) == true
+        is KtCallExpression -> (s.fact(e)?.call ?: s.fact(e.calleeExpression)?.call)?.errorCall == true
+        is KtSimpleNameExpression -> (e.parent as? KtCallExpression)?.takeIf { it.calleeExpression == e }?.let(::errorCall) == true
+        else -> false
+    }
 
     /**
      * Whether kc reported it couldn't resolve [e]: an unresolved name, the
@@ -523,7 +542,7 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
     /** The value call [e] invokes by its name, block in block(), if it is one. */
     private fun invokedValue(e: KtCallExpression): KtSimpleNameExpression? {
         val callee = e.calleeExpression as? KtSimpleNameExpression ?: return null
-        return callee.takeIf { (s.fact(e)?.call ?: s.fact(callee)?.call)?.valueInvocation == true }
+        return callee.takeIf { (s.fact(e)?.call ?: s.fact(callee)?.call)?.invokesValue == true }
     }
 
     private fun receiverValue(e: KtElement, implicit: KcFElem?, passed: KcFType?): KaReceiverValue? {
@@ -573,7 +592,7 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
             val p = c.argumentMapping.getOrNull(i) ?: return@forEachIndexed
             if (arg != null && p >= 0 && p < paramSigs.size) mapping[arg] = paramSigs[p]
         }
-        return KcLintSimpleFunctionCall(pas, mapping, c.valueInvocation)
+        return KcLintSimpleFunctionCall(pas, mapping, c.invokesValue)
     }
 
     /** The arguments of [e]'s call, in kc's order: the value arguments, then a trailing lambda. */

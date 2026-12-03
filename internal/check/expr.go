@@ -3210,6 +3210,53 @@ func (c *Checker) unsafeImplicitProp(x *syntax.Ident, rt types.Type) types.Type 
 // type: run { x.foo() } infers its R from it. kc takes the result type
 // that all the receiver's functions of the name share, if it doesn't
 // depend on their type parameters, and otherwise the error type.
+// errorRecvToString marks call x of name on a receiver of an error type,
+// for the Recorder, as the call FIR binds it to if it is toString():
+// kotlin's Any?.toString(), the built-in ToString, which detekt's
+// NullableToStringCall reports.
+func (c *Checker) errorRecvToString(x *syntax.Call, name string) {
+	if c.u.rec != nil && name == "toString" && len(x.Args) == 0 && len(x.TypeArgs) == 0 && x.Sym == nil {
+		x.Builtin = types.ToString
+	}
+}
+
+// errorRecvExtCall marks call x of fn on a receiver of an error type, for
+// the Recorder, an error call (syntax.Call.ErrorCall) of the one extension
+// of fn's name that takes its arguments, if one does: FIR's candidate, of a
+// receiver type mismatch, as kotlin.let of unresolved.let { }, which
+// detekt's UnnecessaryLet reads. It checks the arguments against the
+// candidate's parameters, its type parameters' arguments error types, so
+// that let's lambda has its it, as in FIR, and reports whether it did. The
+// call's type stays an error. Not toString, which errorRecvToString binds.
+func (c *Checker) errorRecvExtCall(x *syntax.Call, fn *syntax.Member) bool {
+	if c.u.rec == nil || x.Sym != nil || x.Builtin != types.NotBuiltin || fn.Name == "toString" && len(x.Args) == 0 {
+		return false
+	}
+	var cl *callee
+	for _, e := range c.extCalleesFor(fn.Name, types.NothingType, nil) {
+		amap, ok := mapArgs(e.f, x)
+		if !ok {
+			continue
+		}
+		if cl != nil {
+			return false
+		}
+		cl = &callee{f: e.f, amap: amap}
+	}
+	if cl == nil {
+		return false
+	}
+	s := types.Subst{}
+	for _, tp := range cl.f.TypeParams {
+		s[tp] = types.Arg{T: types.InvalidType}
+	}
+	for i := range x.Args {
+		c.argValue(&x.Args[i], s.Apply(cl.argType(i, x.Args)), cl.f)
+	}
+	x.Sym, x.ErrorCall = cl.f, true
+	return true
+}
+
 func (c *Checker) unsafeCallResult(x *syntax.Call, rt types.Type, name string) types.Type {
 	if rt.K == types.Invalid {
 		// Or of an error type's: K2 finds Any's members, so that
@@ -4329,7 +4376,12 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			if rt.K == types.Invalid && len(c.errs) == nerr {
 				c.errorRecvCall(x, fn)
 			}
-			c.args(x, nil)
+			if rt.K != types.Invalid || fn.Safe || !c.errorRecvExtCall(x, fn) {
+				c.args(x, nil)
+			}
+			if rt.K == types.Invalid && !fn.Safe {
+				c.errorRecvToString(x, fn.Name)
+			}
 			return c.unsafeCallResult(x, rt, fn.Name)
 		}
 		n := c.safeReceivers(x)

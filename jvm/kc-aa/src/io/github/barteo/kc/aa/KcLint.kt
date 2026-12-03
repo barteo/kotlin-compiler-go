@@ -127,6 +127,16 @@ internal class KcLint(
 
     fun sym(id: Int): KcFSym? = if (id == 0) null else syms[id]
 
+    /**
+     * The error type the facts give declaration [d], written without a
+     * type, if they give it one: of actual val DEBUG = ambiguous().let { },
+     * whose type in the plain view is an error, as to FIR, where the model's
+     * symbol has the type kc's own check inferred.
+     */
+    fun inferredErrorType(d: org.jetbrains.kotlin.psi.KtCallableDeclaration): KaType? =
+        if (d.typeReference != null || d is org.jetbrains.kotlin.psi.KtNamedFunction && d.hasBlockBody()) null
+        else sym(fact(d)?.symbol ?: 0)?.type?.takeIf { it.error }?.let { type(it) }
+
     // Types.
 
     val any: KaType by lazy(LazyThreadSafetyMode.PUBLICATION) { classType("kotlin/Any", false) }
@@ -146,6 +156,9 @@ internal class KcLint(
     fun type(t: KcFType?, nonNull: Boolean = false): KaType {
         KcStats.count("type(KcFType)", t)
         if (t == null) return KcErrorType(round, "unresolved")
+        // An unresolved call's value, which can be null, is FIR's error
+        // type that names no class.
+        if (t.error && t.name.isEmpty() && t.nullable && !t.markedNullable) return KcMissingType(round)
         if (t.error) return KcErrorType(round, t.name.ifEmpty { "unresolved" }, t.markedNullable)
         val cache = if (nonNull) nonNullTypes else types
         cache[t]?.let { return it }

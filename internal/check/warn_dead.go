@@ -208,6 +208,12 @@ func (c *Checker) partlyDead(s syntax.Stmt) {
 		}
 	case *syntax.While:
 		report = !s.Do && c.cfgJumps(s.Cond, false) // not one that never ends
+	case *syntax.VarStmt:
+		// Not val v = try { ambiguous() } catch (e: E) { return }, whose
+		// try is Nothing to FIR only by its type (nothingTries): what
+		// follows is unreachable, the declaration isn't.
+		t, ok := unchecked(s.Init).(*syntax.Try)
+		report = !(ok && c.nothingTries[t]) && c.stmtCFGJumps(s)
 	default:
 		report = c.stmtCFGJumps(s)
 	}
@@ -294,7 +300,7 @@ func (c *Checker) cfgJumps(e syntax.Expr, expected bool) bool {
 		}
 		return exhaustive
 	case *syntax.Try:
-		if c.blockCFGJumps(e.Finally) {
+		if c.blockCFGJumps(e.Finally) || c.nothingTries[e] {
 			return true
 		}
 		if !c.blockCFGJumps(e.Body) {

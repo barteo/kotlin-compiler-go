@@ -1036,11 +1036,18 @@ func (b *builder) expr(x syntax.Expr, el ElementID) {
 			f.Symbol = b.sym(x.Decl.Sym)
 		}
 	}
-	if f.Type == nil && f.Symbol != 0 && b.errFiles[el.Snapshot] && x.Type().K == types.Invalid {
+	if f.Type == nil && b.errFiles[el.Snapshot] && x.Type().K == types.Invalid {
 		switch x.(type) {
 		case *syntax.Ident, *syntax.Member:
-			// A variable of a type kc couldn't resolve.
-			f.Type = &errorType
+			if f.Symbol != 0 {
+				// A variable of a type kc couldn't resolve.
+				f.Type = &errorType
+			}
+		case *syntax.Call, *syntax.Binary, *syntax.Unary, *syntax.Index:
+			// The value of a call kc couldn't resolve, or found ambiguous,
+			// an operator's too, as now + timeNanos of an ambiguous now:
+			// FIR's error type, which names no class.
+			f.Type = &callErrorType
 		}
 	}
 	if m := safeAccess(x); m != nil && m.SelNonNull {
@@ -1444,6 +1451,12 @@ func (b *builder) callExpr(x *syntax.Call, el ElementID, f *Fact) {
 	if x.Fun == nil {
 		return
 	}
+	// start(block) through start's operator invoke: the callee is the
+	// value's reference, whose own facts the walk sets, as FIR resolves
+	// it; the call's fact names invoke.
+	if implicitInvoke(x) {
+		return
+	}
 	fe, ok := b.where[x.Fun]
 	if !ok {
 		// The checker rewrote f() to this.f() for an implicit receiver:
@@ -1478,6 +1491,29 @@ func (b *builder) callExpr(x *syntax.Call, el ElementID, f *Fact) {
 		}
 	}
 	b.set(fe, cf)
+}
+
+// implicitInvoke reports whether x calls a variable's value, whose type
+// isn't a function type, through that type's operator invoke: start(block)
+// for a start: CoroutineStart, which the checker made start.invoke(block).
+// A call of an object, Foo(args) for an object Foo with an invoke, is not
+// one: its callee names the object.
+func implicitInvoke(x *syntax.Call) bool {
+	m, ok := x.Fun.(*syntax.Member)
+	if !ok || !x.Operator || m.Name != "invoke" {
+		return false
+	}
+	c, ok := m.X.(*syntax.Checked)
+	if !ok {
+		return false
+	}
+	switch v := c.X.(type) {
+	case *syntax.Ident:
+		return v.Sym != nil && v.Object == nil && v.Member == nil
+	case *syntax.Member:
+		return v.Prop != nil && v.Object == nil
+	}
+	return false
 }
 
 // invokeCallee sets the facts of the property a call of a value of
@@ -1583,6 +1619,14 @@ func (b *builder) builtinBinary(op syntax.Kind, left, right, result types.Type) 
 func (b *builder) builtinMember(m *syntax.Member, x *syntax.Call) *Call {
 	if m.X == nil {
 		return nil
+	}
+	if x.Builtin == types.ToString && len(x.Args) == 0 && !m.Safe && m.X.Type().K == types.Invalid {
+		// toString() of an error type's value, which FIR binds to the
+		// extension Any?.toString().
+		str := b.cv.typ(types.StringType)
+		anyN := &Type{Name: "kotlin.Any", ClassID: "kotlin/Any", Nullable: true, MarkedNullable: true}
+		return &Call{Name: "kotlin.toString", Extension: true, Receiver: &errorType, DeclaredReceiver: anyN,
+			ReturnType: str, DeclaredReturnType: str, ArgumentMapping: []int{}, StableNames: true}
 	}
 	recv := b.cv.typ(m.X.Type().NonNull())
 	if recv == nil || recv.Name == "" {
@@ -1873,7 +1917,7 @@ func (b *builder) call(x *syntax.Call) *Call {
 	if f == nil && x.Ctor == nil {
 		return nil
 	}
-	c := &Call{ReturnType: b.cv.typ(x.Type()), ValueInvocation: x.Invoke}
+	c := &Call{ReturnType: b.cv.typ(x.Type()), ValueInvocation: x.Invoke, ImplicitInvoke: implicitInvoke(x), ErrorCall: x.ErrorCall}
 	switch x.Builtin {
 	case types.Require, types.Check, types.ErrorCall, types.Todo, types.RequireNotNull, types.CheckNotNull:
 		// The checker's own symbol, whose Facade is the exception thrown.
@@ -2836,6 +2880,11 @@ func classPackage(c *types.ClassSym) string {
 // errorType is the type of what kc couldn't resolve, in a file with
 // errors.
 var errorType = Type{Error: true}
+
+// callErrorType is the type of the value of a call kc couldn't resolve,
+// in a file with errors: FIR's error type that names no class, which can
+// be null (Nullable, not MarkedNullable) and is no other type's subtype.
+var callErrorType = Type{Error: true, Nullable: true}
 
 // setErrors tells the builder the errors the sources have: the files
 // with errors, and where in them the checker reported a name it couldn't

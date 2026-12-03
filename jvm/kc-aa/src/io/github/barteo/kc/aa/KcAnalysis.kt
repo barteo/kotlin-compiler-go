@@ -337,8 +337,12 @@ class KcAnalysis internal constructor(
     }
     fun isMarkedNullable(type: KaType): Boolean = base(type).marked
     fun isNullable(type: KaType): Boolean = round.relations.isNullable(type)
+    // FIR's error type that names no class, as an unresolved or ambiguous
+    // call's, has flexible nullability too: it can be null, but detekt's
+    // isNullable(shouldConsiderPlatformTypeAsNullable = false) is false.
     fun hasFlexibleNullability(type: KaType): Boolean =
-        type is KcFlexibleType && isMarkedNullable(type.upperBound) && !isMarkedNullable(type.lowerBound)
+        type is KcFlexibleType && isMarkedNullable(type.upperBound) && !isMarkedNullable(type.lowerBound) ||
+            type is KcMissingType && !type.marked
     /** Whether [type] is kotlin.Any, nullable or not: the Analysis API's isClassType(Any), which a flexible type isn't. */
     fun isAnyType(type: KaType): Boolean = round.expand(type).let { it is KcClassType && it.classId == ANY }
 
@@ -428,7 +432,7 @@ class KcAnalysis internal constructor(
 
     // KaExpressionTypeProvider
     fun getExpressionType(e: KtExpression): KaType? = linted.expressionType(e)
-    fun getReturnType(d: KtDeclaration): KaType = when (val sym = getSymbol(d)) {
+    fun getReturnType(d: KtDeclaration): KaType = (d as? org.jetbrains.kotlin.psi.KtCallableDeclaration)?.let { lint?.inferredErrorType(it) } ?: when (val sym = getSymbol(d)) {
         // A vararg parameter's symbol has the element type, and its
         // declaration the array's, as kotlinc types it in the function:
         // Array<out String> for vararg s: String, IntArray for an Int.
@@ -509,7 +513,7 @@ class KcAnalysis internal constructor(
     fun isNothingType(t: KaType) = linted.isClass(t, "kotlin.Nothing")
     fun isClassType(t: KaType, id: ClassId) = linted.classFq(t) == id.asFqNameString()
     fun isPrimitive(t: KaType) = linted.classFq(t) in KcLintAnalysis.primitives && !isMarkedNullable(t)
-    fun getHasFlexibleNullability(t: KaType) = t is KcFlexibleType
+    fun getHasFlexibleNullability(t: KaType) = t is KcFlexibleType || t is KcMissingType && !t.marked
     fun isSuspendFunctionType(t: KaType) = linted.classFq(t)?.startsWith("kotlin.coroutines.SuspendFunction") == true
     fun isFunctionType(t: KaType) = linted.classFq(t)?.matches(KcLintAnalysis.functionClass) == true
     fun isFunctionalInterface(t: KaType): Boolean = linted.isFunctionalInterface(t)

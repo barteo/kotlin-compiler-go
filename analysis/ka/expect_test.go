@@ -561,3 +561,460 @@ actual fun identity(value: Int): Int = value
 		t.Errorf("calls %s, want %s", g, w)
 	}
 }
+
+func TestPlainViewAmbiguousTry(t *testing.T) {
+	srcs := []string{`package a
+
+expect fun platform(tag: String): Int
+fun jumping(): Int {
+    val value = try {
+        platform("a")
+    } catch (e: IllegalStateException) {
+        return 0
+    }
+    println(value)
+    return value
+}
+fun yielding(): Int {
+    val value = try {
+        platform("b")
+    } catch (e: IllegalStateException) {
+        0
+    }
+    println(value)
+    return value
+}
+fun withFinally(): Int {
+    val value = try {
+        platform("c")
+    } catch (e: IllegalStateException) {
+        return 0
+    } finally {
+        println("f")
+    }
+    println(value)
+    return value
+}
+fun statement() {
+    try {
+        platform("d")
+    } catch (e: IllegalStateException) {
+        return
+    }
+    println("after")
+}
+`, `package a
+
+actual fun platform(tag: String): Int = tag.length
+`}
+	sources := make([]Source, len(srcs))
+	for i := range srcs {
+		sources[i] = Source{Path: fmt.Sprintf("/m/f%d.kt", i), Text: &srcs[i]}
+	}
+	s := OpenFacts(withJDK(t))
+	defer s.Close()
+	m, err := s.Update(context.Background(), sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	snap := m.Files[0].Snapshot
+	var got []string
+	for _, f := range m.Facts.Data().Facts {
+		if f.Element.Snapshot != snap.ID() {
+			continue
+		}
+		n := snap.Node(f.Element.Node)
+		if f.Unreachable && strings.HasPrefix(n.Text(), "val value") {
+			t.Errorf("unreachable: %s", n.Text())
+		}
+		if n.NumericKind() != psi.KindCALL_EXPRESSION || !strings.HasPrefix(n.Text(), "println") {
+			continue
+		}
+		state := "none"
+		if f.Call != nil {
+			state = "resolved"
+		}
+		if f.Unreachable {
+			state += ",unreachable"
+		}
+		got = append(got, n.Text()+":"+state)
+	}
+	want := "[println(value):none,unreachable println(value):resolved println(\"f\"):resolved println(value):none,unreachable println(\"after\"):resolved]"
+	if g := fmt.Sprint(got); g != want {
+		t.Errorf("println calls\n%s, want\n%s", g, want)
+	}
+}
+
+func TestPlainViewHiddenActualProperty(t *testing.T) {
+	srcs := []string{`package a
+
+abstract class CoroutineDispatcher { abstract fun dispatch(block: Runnable) }
+expect object Dispatchers { val Default: CoroutineDispatcher }
+expect val Dispatchers.IO: CoroutineDispatcher
+fun common() { Dispatchers.IO.dispatch {} }
+`, `package a
+
+actual object Dispatchers {
+    actual val Default: CoroutineDispatcher get() = Pool
+    val IO: CoroutineDispatcher get() = Pool
+}
+@Suppress("EXTENSION_SHADOWED_BY_MEMBER")
+@Deprecated(message = "x", level = DeprecationLevel.HIDDEN)
+actual val Dispatchers.IO: CoroutineDispatcher get() = Dispatchers.IO
+internal object Pool : CoroutineDispatcher() { override fun dispatch(block: Runnable) { block.run() } }
+fun jvm() { Dispatchers.IO.dispatch {} }
+`}
+	sources := make([]Source, len(srcs))
+	for i := range srcs {
+		sources[i] = Source{Path: fmt.Sprintf("/m/f%d.kt", i), Text: &srcs[i]}
+	}
+	s := OpenFacts(withJDK(t))
+	defer s.Close()
+	m, err := s.Update(context.Background(), sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if len(m.Diagnostics) != 0 {
+		t.Errorf("diagnostics: %+v", m.Diagnostics)
+	}
+	var syms []string
+	for _, file := range m.Files {
+		snap := file.Snapshot
+		for _, f := range m.Facts.Data().Facts {
+			if f.Element.Snapshot != snap.ID() {
+				continue
+			}
+			n := snap.Node(f.Element.Node)
+			if n.NumericKind() != psi.KindREFERENCE_EXPRESSION || n.Text() != "IO" {
+				continue
+			}
+			if f.Unresolved || f.Symbol == 0 || f.Type == nil || f.Type.Name != "a.CoroutineDispatcher" {
+				t.Errorf("IO in %s: unresolved %v, symbol %d, type %+v", file.Path, f.Unresolved, f.Symbol, f.Type)
+			}
+			syms = append(syms, fmt.Sprint(f.Symbol))
+		}
+	}
+	if len(syms) != 3 || syms[0] != syms[1] || syms[1] != syms[2] {
+		t.Errorf("IO symbols %v, want the expect property's three times", syms)
+	}
+}
+
+func TestPlainViewErrorArgMostSpecific(t *testing.T) {
+	srcs := []string{`package a
+
+expect object Keeper {
+    fun keepAlive(): Long
+}
+`, `package a
+
+actual object Keeper {
+    private const val DEFAULT_MS = 1000L
+    actual fun keepAlive(): Long = java.lang.Long.getLong("a", DEFAULT_MS)
+    fun show() = println(DEFAULT_MS)
+}
+`}
+	sources := make([]Source, len(srcs))
+	for i := range srcs {
+		sources[i] = Source{Path: fmt.Sprintf("/m/f%d.kt", i), Text: &srcs[i]}
+	}
+	s := OpenFacts(withJDK(t))
+	defer s.Close()
+	m, err := s.Update(context.Background(), sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	snap := m.Files[1].Snapshot
+	calls := map[string]string{}
+	for _, f := range m.Facts.Data().Facts {
+		if f.Element.Snapshot != snap.ID() {
+			continue
+		}
+		n := snap.Node(f.Element.Node)
+		if n.NumericKind() != psi.KindCALL_EXPRESSION {
+			continue
+		}
+		name, _, _ := strings.Cut(n.Text(), "(")
+		switch {
+		case f.Call != nil:
+			calls[name] = f.Call.Name
+		case f.Unresolved:
+			calls[name] = "unresolved"
+		default:
+			calls[name] = "none"
+		}
+	}
+	if g := calls["getLong"]; !strings.Contains(g, "getLong") {
+		t.Errorf("getLong: %s, want resolved", g)
+	}
+	if g := calls["println"]; g != "unresolved" && g != "none" {
+		t.Errorf("println: %s, want ambiguous", g)
+	}
+}
+
+func TestPlainViewErrorReceiverToString(t *testing.T) {
+	srcs := []string{`package a
+
+expect class Diagnostic(context: Any) : RuntimeException
+`, `package a
+
+actual class Diagnostic actual constructor(context: Any) : RuntimeException() {
+    private val context: Any? = context
+    override fun getLocalizedMessage(): String = context.toString()
+    fun safe(): String? = context?.toString()
+}
+`}
+	sources := make([]Source, len(srcs))
+	for i := range srcs {
+		sources[i] = Source{Path: fmt.Sprintf("/m/f%d.kt", i), Text: &srcs[i]}
+	}
+	s := OpenFacts(withJDK(t))
+	defer s.Close()
+	m, err := s.Update(context.Background(), sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	snap := m.Files[1].Snapshot
+	var got []string
+	for _, f := range m.Facts.Data().Facts {
+		if f.Element.Snapshot != snap.ID() {
+			continue
+		}
+		n := snap.Node(f.Element.Node)
+		if n.NumericKind() != psi.KindCALL_EXPRESSION || n.Text() != "toString()" {
+			continue
+		}
+		name := "none"
+		if f.Call != nil {
+			name = f.Call.Name
+		}
+		got = append(got, name)
+	}
+	if g, w := fmt.Sprint(got), "[kotlin.toString none]"; g != w {
+		t.Errorf("toString() calls %s, want %s", g, w)
+	}
+}
+
+func TestPlainViewErrorOperandCast(t *testing.T) {
+	srcs := []string{`package a
+
+expect class Collector(tag: String)
+`, `package a
+
+actual class Collector actual constructor(tag: String) {
+    private var completion: Any? = tag
+    val frame: Runnable? get() = completion as? Runnable
+    val forced: Runnable get() = completion as Runnable
+}
+`}
+	sources := make([]Source, len(srcs))
+	for i := range srcs {
+		sources[i] = Source{Path: fmt.Sprintf("/m/f%d.kt", i), Text: &srcs[i]}
+	}
+	s := OpenFacts(withJDK(t))
+	defer s.Close()
+	m, err := s.Update(context.Background(), sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	snap := m.Files[1].Snapshot
+	got := map[string]string{}
+	for _, f := range m.Facts.Data().Facts {
+		if f.Element.Snapshot != snap.ID() {
+			continue
+		}
+		n := snap.Node(f.Element.Node)
+		if n.NumericKind() != psi.KindBINARY_WITH_TYPE {
+			continue
+		}
+		ty := "none"
+		if f.Type != nil {
+			ty = f.Type.Name
+			if f.Type.Nullable {
+				ty += "?"
+			}
+		}
+		got[n.Text()] = ty
+	}
+	if g, w := fmt.Sprint(got), "map[completion as Runnable:java.lang.Runnable completion as? Runnable:java.lang.Runnable?]"; g != w {
+		t.Errorf("casts %s, want %s", g, w)
+	}
+}
+
+func TestPlainViewLambdaArgNotError(t *testing.T) {
+	srcs := []string{`package a
+
+expect fun platform(): Int
+`, `package a
+
+import java.io.BufferedReader
+import java.io.StringReader
+import java.util.jar.JarFile
+
+actual fun platform(): Int = 1
+
+internal object Loader {
+    fun parse(path: String): List<String> {
+        JarFile(path, false).use { file ->
+            BufferedReader(StringReader(file.name)).use { r ->
+                return parseFile(r)
+            }
+        }
+    }
+
+    private inline fun <R> JarFile.use(block: (JarFile) -> R): R {
+        try {
+            return block(this)
+        } finally {
+            close()
+        }
+    }
+
+    private fun parseFile(r: BufferedReader): List<String> = r.readLines()
+}
+`}
+	sources := make([]Source, len(srcs))
+	for i := range srcs {
+		sources[i] = Source{Path: fmt.Sprintf("/m/f%d.kt", i), Text: &srcs[i]}
+	}
+	s := OpenFacts(withJDK(t))
+	defer s.Close()
+	m, err := s.Update(context.Background(), sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	snap := m.Files[1].Snapshot
+	var got []string
+	for _, f := range m.Facts.Data().Facts {
+		if f.Element.Snapshot != snap.ID() {
+			continue
+		}
+		n := snap.Node(f.Element.Node)
+		if n.NumericKind() != psi.KindCALL_EXPRESSION || !strings.HasPrefix(n.Text(), "use") {
+			continue
+		}
+		name := "none"
+		if f.Call != nil {
+			name = f.Call.Name
+		}
+		got = append(got, name)
+	}
+	if g, w := fmt.Sprint(got), "[a.Loader.use kotlin.io.use]"; g != w {
+		t.Errorf("use calls %s, want %s", g, w)
+	}
+}
+
+func TestPlainViewAmbiguousCallType(t *testing.T) {
+	srcs := []string{`package a
+
+expect fun nanoTime(): Long
+fun later(t: Long) = t
+fun use(d: Long) = later(nanoTime() + d)
+`, `package a
+
+actual fun nanoTime(): Long = System.nanoTime()
+`}
+	sources := make([]Source, len(srcs))
+	for i := range srcs {
+		sources[i] = Source{Path: fmt.Sprintf("/m/f%d.kt", i), Text: &srcs[i]}
+	}
+	s := OpenFacts(withJDK(t))
+	defer s.Close()
+	m, err := s.Update(context.Background(), sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	snap := m.Files[0].Snapshot
+	got := map[string]string{}
+	for _, f := range m.Facts.Data().Facts {
+		if f.Element.Snapshot != snap.ID() {
+			continue
+		}
+		n := snap.Node(f.Element.Node)
+		if txt := n.Text(); txt == "nanoTime()" || txt == "nanoTime() + d" {
+			switch {
+			case f.Type == nil:
+				got[txt] = "none"
+			case f.Type.Error && f.Type.Nullable && !f.Type.MarkedNullable && f.Type.Name == "":
+				got[txt] = "error"
+			default:
+				got[txt] = fmt.Sprintf("%+v", *f.Type)
+			}
+		}
+	}
+	if g, w := fmt.Sprint(got), "map[nanoTime():error nanoTime() + d:error]"; g != w {
+		t.Errorf("types %s, want %s", g, w)
+	}
+}
+
+// An extension called on an ambiguous call's value: FIR resolves let to an
+// error call whose one candidate is kotlin.let, not to a successful call,
+// so detekt's UnnecessaryLet doesn't read it (kotlinx.coroutines' Debug.kt
+// actual val DEBUG = systemProp(...).let { ... }).
+func TestPlainViewErrorReceiverExtensionCall(t *testing.T) {
+	srcs := []string{`package a
+
+expect fun sysProp(name: String): String?
+fun sysProp(name: String, def: Boolean): Boolean = def
+expect val DEBUG: Boolean
+`, `package a
+
+actual fun sysProp(name: String): String? = System.getProperty(name)
+actual val DEBUG = sysProp("debug").let { it == "on" }
+val TRACE = "trace".let { it == "on" }
+val NEXT: Any get() = sysProp("next").let { (it as? String)?.length ?: it as Int }
+`}
+	sources := make([]Source, len(srcs))
+	for i := range srcs {
+		sources[i] = Source{Path: fmt.Sprintf("/m/f%d.kt", i), Text: &srcs[i]}
+	}
+	s := OpenFacts(withJDK(t))
+	defer s.Close()
+	m, err := s.Update(context.Background(), sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	snap := m.Files[1].Snapshot
+	var got []string
+	for _, f := range m.Facts.Data().Facts {
+		if f.Element.Snapshot != snap.ID() {
+			continue
+		}
+		n := snap.Node(f.Element.Node)
+		if n.NumericKind() != psi.KindCALL_EXPRESSION || n.Text() != `let { it == "on" }` {
+			continue
+		}
+		call := "none"
+		if f.Call != nil {
+			call = fmt.Sprintf("%s:%v", f.Call.Name, f.Call.ErrorCall)
+		}
+		got = append(got, call)
+	}
+	if g, w := fmt.Sprint(got), "[kotlin.let:true kotlin.let:false]"; g != w {
+		t.Errorf("let calls %s, want %s", g, w)
+	}
+	// Its lambda has its it, as FIR's of the candidate, which detekt's
+	// UnnecessaryLet counts: let { (it as? String)?.length ?: it as Int }
+	// uses it twice, so let is necessary.
+	var its []string
+	for _, f := range m.Facts.Data().Facts {
+		if f.Element.Snapshot != snap.ID() {
+			continue
+		}
+		n := snap.Node(f.Element.Node)
+		if n.NumericKind() != psi.KindREFERENCE_EXPRESSION || n.Text() != "it" || n.Range().Start < strings.Index(srcs[1], "val NEXT") {
+			continue
+		}
+		its = append(its, fmt.Sprintf("%v:%v", f.Unresolved, f.Symbol != 0))
+	}
+	if g, w := fmt.Sprint(its), "[false:true false:true]"; g != w {
+		t.Errorf("it in NEXT's let: unresolved:symbol %s, want %s", g, w)
+	}
+}
