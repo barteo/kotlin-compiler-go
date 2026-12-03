@@ -450,7 +450,9 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 	case *syntax.If:
 		return c.ifExpr(x, want, true)
 	case *syntax.When:
-		return c.whenExpr(x, want, true)
+		t := c.whenExpr(x, want, true)
+		c.lambdaBranchInters(x)
+		return t
 	case *syntax.Jump:
 		c.jump(x)
 		return types.NothingType
@@ -4117,6 +4119,12 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			if !c.ctorsFit(cls, gs, x) {
 				fs = gs
 			}
+		} else if len(gs) > 0 && !c.ctorsTake(cls, x) && c.anyMayTake(gs, x) {
+			// Or a function of the default imports, past a class of the
+			// program none of whose constructors takes the call, as K2
+			// goes on to the next level of scope: the standard
+			// library's with("") { } inside a class with.
+			fs = gs
 		}
 		if (cls != nil || alias != nil) && len(fs) == 0 && c.ambiguousCtor(name) {
 			// import a.A.B, import a.D.B: B() is unresolved, as K2's.
@@ -5514,7 +5522,9 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 	jumps := jumped(pending, []types.Type{thenT, elseT}, []*syntax.Block{x.Then, x.Else})
 	if !valueUsed {
 		c.selectBound(pending, x.Then, x.Else)
+		inters := c.statementInters(pending, x.Then, x.Else)
 		c.completeBranches(pending, c.unusedJoin(types.NothingType, x.Then, x.Else), noWant, false, jumps)
+		inters()
 		c.noteBranchJoin(x, c.statementJoin(x.Then, x.Else))
 		thenT, elseT = inferredJump(thenT, x.Then), inferredJump(elseT, x.Else)
 		if thenT.K == types.Nothing && elseT.K == types.Nothing {
@@ -6465,7 +6475,9 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 			bodies[i] = br.Body
 		}
 		c.selectBound(pending, bodies...)
+		inters := c.statementInters(pending, bodies...)
 		c.completeBranches(pending, unused, noWant, false, anyJump)
+		inters()
 		c.noteBranchJoin(x, c.statementJoin(bodies...))
 		if !allJump {
 			allJump = true

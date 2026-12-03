@@ -457,6 +457,7 @@ func (c *Checker) reifiedTypes(pos syntax.Pos, f *types.FunSym, sub types.Subst,
 		case tp.Reified && len(written) == len(f.TypeParams) && written[i].Type != nil && written[i].Type.And != nil:
 			c.errorf(written[i].P, "DEFINITELY_NON_NULLABLE_AS_REIFIED", "cannot use definitely-non-nullable type as a reified type argument")
 		case tp.Reified && t.IsParam() && !t.Param().Reified && c.reifiedDeprecated(pos, tp.Name, t):
+		case tp.Reified && c.reifiedIntersection(pos, tp.Name, t):
 		case tp.Reified && t.IsParam() && !t.Param().Reified:
 			c.errorf(pos, "TYPE_PARAMETER_AS_REIFIED", "cannot use '%s' as reified type parameter", t.Param().Name)
 		case tp.Reified && erasedArrayElem(t) != nil:

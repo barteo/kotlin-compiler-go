@@ -213,6 +213,12 @@ type Checker struct {
 	// nameBasedRead is the property read of the entry of a name-based
 	// destructuring declaration being checked (see destructure).
 	nameBasedRead *syntax.Member
+	// componentEntry is the operator function, componentN, whose call
+	// initializes the typed entry of a positional destructuring
+	// declaration being checked, and componentAt where a mismatch of
+	// its type is reported (see destructure).
+	componentEntry string
+	componentAt    syntax.Pos
 	// superCallNoPrimary are the classes without a primary constructor
 	// whose supertype is initialized (reported, and the call dropped):
 	// kotlinc's class still has a primary constructor without
