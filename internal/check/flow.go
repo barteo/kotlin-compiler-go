@@ -815,6 +815,17 @@ func (c *Checker) impliedBy(k narrow) []narrow {
 	for _, p := range c.sameAs[flowKey{k.recv, k.sym}] {
 		cur := c.scope.narrowedMember(p.recv, p.sym, p.t)
 		out = append(out, narrow{recv: p.recv, sym: p.sym, t: c.isNarrowed(cur, k.t)})
+		if p.recv == nil {
+			continue
+		}
+		// And the same property of the locals that hold the value of
+		// its receiver: c.x after val d = c; val x = d.x; x != null.
+		for _, q := range c.sameAs[flowKey{sym: p.recv}] {
+			if q.recv == nil && q.sym != p.recv && (k.recv != nil || q.sym != k.sym) {
+				cur := c.scope.narrowedMember(q.sym, p.sym, p.t)
+				out = append(out, narrow{recv: q.sym, sym: p.sym, t: c.isNarrowed(cur, k.t)})
+			}
+		}
 	}
 	if k.recv != nil {
 		// The same property of a local that holds the same value as k's

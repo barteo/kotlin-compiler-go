@@ -110,6 +110,9 @@ type assignment struct {
 	reported map[syntax.Pos]bool
 	loops    []*daLoop // the loops the code is in, innermost last
 	once     []*daOnce // the lambdas called once that the code is in
+	// inlineLoops are the lambdas of inline functions without contracts
+	// that the code is in (see inlineLoop).
+	inlineLoops []*daOnce
 	// inited are the tracked properties with an initializer or a
 	// delegate, which only reads are checked for.
 	inited map[*types.VarSym]bool
@@ -195,6 +198,10 @@ func (a *assignment) lambdaArg(x *syntax.Call, k int, l *syntax.Lambda, s *daSta
 		a.calledInPlace++
 		defer func() { a.calledInPlace-- }()
 	}
+	if l.Inline && !l.Crossinline && !l.InPlace && x.Sym != nil && isInlineFun(x.Sym) {
+		a.inlineLoop(l, s)
+		return
+	}
 	if x.Sym != nil && (isInlineFun(x.Sym) || x.Sym.Declared != nil) {
 		a.inlined++
 		if l.InPlace {
@@ -210,6 +217,37 @@ func (a *assignment) lambdaArg(x *syntax.Call, k int, l *syntax.Lambda, s *daSta
 	}
 	a.expr(l, s)
 	a.atLeastOnce(x, k, s)
+}
+
+// inlineLoop walks lambda l, passed to an inline function whose contract
+// doesn't say how it calls it, as K2 does: as the function's code that
+// may run any number of times, a loop, whose returns to l and end go
+// round again. A val it assigns is reassigned only if the code that
+// assigns it may run again: not in unknownRun { x = 1; return }.
+func (a *assignment) inlineLoop(l *syntax.Lambda, s *daState) {
+	if l.Ref != nil {
+		a.expr(l.Ref.BoundExpr, s)
+	}
+	walk := func(in *daState) *daState {
+		o := &daOnce{l: l}
+		a.inlineLoops = append(a.inlineLoops, o)
+		a.inlined++
+		a.block(l.Body, in)
+		a.inlined--
+		a.inlineLoops = a.inlineLoops[:len(a.inlineLoops)-1]
+		return join(append(o.returns, in)...)
+	}
+	a.quiet++
+	first := walk(s.clone())
+	a.quiet--
+	second := s.clone()
+	if !first.dead {
+		second.mergeMaybe(first)
+	}
+	end := walk(second)
+	// It may not run at all: what it assigns is maybe assigned after.
+	s.mergeMaybe(end)
+	a.lastLambda = nil
 }
 
 // daOnce records the states at the returns from a lambda that its
@@ -797,12 +835,19 @@ func isTrue(x syntax.Expr) bool {
 func (a *assignment) loop(node syntax.Stmt, body *syntax.Block, s *daState, forever bool) {
 	first := s.clone()
 	a.quiet++
-	a.loops = append(a.loops, &daLoop{node: node})
+	l1 := &daLoop{node: node}
+	a.loops = append(a.loops, l1)
 	a.block(body, first)
 	a.loops = a.loops[:len(a.loops)-1]
 	a.quiet--
 	second := s.clone()
-	second.mergeMaybe(first)
+	// Unless the body always breaks, when it doesn't run again.
+	if !first.dead {
+		second.mergeMaybe(first)
+	}
+	for _, c := range l1.conts {
+		second.mergeMaybe(c)
+	}
 	l := &daLoop{node: node}
 	a.loops = append(a.loops, l)
 	a.block(body, second)
@@ -854,7 +899,10 @@ func (a *assignment) doLoop(st *syntax.While, s *daState) {
 	first, _ := pass(s.clone())
 	a.quiet--
 	second := s.clone()
-	second.mergeMaybe(first)
+	if !first.dead {
+		// The body may run again, unless it always breaks.
+		second.mergeMaybe(first)
+	}
 	end, l := pass(second)
 	if isTrue(st.Cond) {
 		*s = *join(append(l.breaks, deadCopy(end))...)
@@ -1153,6 +1201,11 @@ func (a *assignment) expr(x syntax.Expr, s *daState) {
 			a.rets = append(a.rets, s.clone())
 		}
 		for _, l := range a.once {
+			if x.Kind == syntax.RETURN && x.Lambda == l.l {
+				l.returns = append(l.returns, s.clone())
+			}
+		}
+		for _, l := range a.inlineLoops {
 			if x.Kind == syntax.RETURN && x.Lambda == l.l {
 				l.returns = append(l.returns, s.clone())
 			}
