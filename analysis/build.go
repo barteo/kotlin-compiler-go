@@ -1444,6 +1444,12 @@ func (b *builder) callExpr(x *syntax.Call, el ElementID, f *Fact) {
 	if x.Fun == nil {
 		return
 	}
+	// start(block) through start's operator invoke: the callee is the
+	// value's reference, whose own facts the walk sets, as FIR resolves
+	// it; the call's fact names invoke.
+	if implicitInvoke(x) {
+		return
+	}
 	fe, ok := b.where[x.Fun]
 	if !ok {
 		// The checker rewrote f() to this.f() for an implicit receiver:
@@ -1478,6 +1484,29 @@ func (b *builder) callExpr(x *syntax.Call, el ElementID, f *Fact) {
 		}
 	}
 	b.set(fe, cf)
+}
+
+// implicitInvoke reports whether x calls a variable's value, whose type
+// isn't a function type, through that type's operator invoke: start(block)
+// for a start: CoroutineStart, which the checker made start.invoke(block).
+// A call of an object, Foo(args) for an object Foo with an invoke, is not
+// one: its callee names the object.
+func implicitInvoke(x *syntax.Call) bool {
+	m, ok := x.Fun.(*syntax.Member)
+	if !ok || !x.Operator || m.Name != "invoke" {
+		return false
+	}
+	c, ok := m.X.(*syntax.Checked)
+	if !ok {
+		return false
+	}
+	switch v := c.X.(type) {
+	case *syntax.Ident:
+		return v.Sym != nil && v.Object == nil && v.Member == nil
+	case *syntax.Member:
+		return v.Prop != nil && v.Object == nil
+	}
+	return false
 }
 
 // invokeCallee sets the facts of the property a call of a value of
@@ -1873,7 +1902,7 @@ func (b *builder) call(x *syntax.Call) *Call {
 	if f == nil && x.Ctor == nil {
 		return nil
 	}
-	c := &Call{ReturnType: b.cv.typ(x.Type()), ValueInvocation: x.Invoke}
+	c := &Call{ReturnType: b.cv.typ(x.Type()), ValueInvocation: x.Invoke, ImplicitInvoke: implicitInvoke(x)}
 	switch x.Builtin {
 	case types.Require, types.Check, types.ErrorCall, types.Todo, types.RequireNotNull, types.CheckNotNull:
 		// The checker's own symbol, whose Facade is the exception thrown.

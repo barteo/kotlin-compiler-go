@@ -48,10 +48,11 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
             is KtBlockExpression -> if (s.fact(e)?.type == null && isValueBlock(e)) return blockType(e) else e
             is KtTryExpression -> { jumpingFinallyTryType(e)?.let { return it }; e }
             // A call's callee has no type, as in kotlinc, unless it is a
-            // value the call invokes: block in block().
+            // value the call invokes: block in block(), start in start(block)
+            // through start's operator invoke.
             is KtNameReferenceExpression -> {
                 val call = (e.parent as? KtCallExpression)?.takeIf { it.calleeExpression == e }
-                if (call != null && s.fact(call)?.call?.valueInvocation != true) return null
+                if (call != null && s.fact(call)?.call?.invokesValue != true) return null
                 // this's name has this's type.
                 (e.parent as? KtThisExpression)?.takeIf { it.instanceReference == e } ?: e
             }
@@ -523,7 +524,7 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
     /** The value call [e] invokes by its name, block in block(), if it is one. */
     private fun invokedValue(e: KtCallExpression): KtSimpleNameExpression? {
         val callee = e.calleeExpression as? KtSimpleNameExpression ?: return null
-        return callee.takeIf { (s.fact(e)?.call ?: s.fact(callee)?.call)?.valueInvocation == true }
+        return callee.takeIf { (s.fact(e)?.call ?: s.fact(callee)?.call)?.invokesValue == true }
     }
 
     private fun receiverValue(e: KtElement, implicit: KcFElem?, passed: KcFType?): KaReceiverValue? {
@@ -573,7 +574,7 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
             val p = c.argumentMapping.getOrNull(i) ?: return@forEachIndexed
             if (arg != null && p >= 0 && p < paramSigs.size) mapping[arg] = paramSigs[p]
         }
-        return KcLintSimpleFunctionCall(pas, mapping, c.valueInvocation)
+        return KcLintSimpleFunctionCall(pas, mapping, c.invokesValue)
     }
 
     /** The arguments of [e]'s call, in kc's order: the value arguments, then a trailing lambda. */
