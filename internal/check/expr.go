@@ -367,6 +367,7 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 	case *syntax.Member:
 		return c.member(x)
 	case *syntax.Call:
+		c.arrayLiteralOutsideAnnotation(x)
 		if w := want.Flex().NonNull(); x.Literal && w.K == types.Class && w.C.Array && w.C.Elem.IsPrimitive() {
 			// [1, 2] where an IntArray is expected: intArrayOf(1, 2).
 			name := strings.TrimPrefix(w.C.KotlinName, "kotlin/")

@@ -466,7 +466,11 @@ func (c *Checker) checkLambda(x *syntax.Lambda, w lambdaWant) ([]types.Type, typ
 		c.annotatedExpr(x)
 	}
 	if x.Ref != nil {
-		return c.checkRef(x, w)
+		ps, rt, ok := c.checkRef(x, w)
+		if ok {
+			c.syntheticPropRef(x)
+		}
+		return ps, rt, ok
 	}
 	return c.checkLambda1(x, w)
 }

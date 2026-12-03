@@ -652,6 +652,9 @@ type optWalker struct {
 	// refReads are the positions of the property reads that callable
 	// references' bodies make, which a deprecated getter doesn't warn of.
 	refReads map[syntax.Pos]bool
+	// localAnns are the annotations of the local classes walked, which
+	// syntax.LocalClass keeps (see localClassDepr).
+	localAnns map[*syntax.ClassDecl][]syntax.Annotation
 }
 
 func (w *optWalker) push(as []syntax.Annotation) { w.scope = append(w.scope, as) }
@@ -1579,6 +1582,7 @@ func (w *optWalker) visit(n any) bool {
 		}
 		return false
 	case *syntax.LocalClass:
+		w.noteLocalClass(n)
 		w.class(n.Decl, n.Annotations)
 		return false
 	case *syntax.ObjectExpr:
@@ -1712,7 +1716,7 @@ func (w *optWalker) call(n *syntax.Call) {
 	if n.Ctor != nil {
 		w.kotlinActual(n.Pos(), n.Ctor)
 		w.require(p, w.o.classMarkers(n.Ctor))
-		level := classDepr(n.Ctor)
+		level := classDepr(n.Ctor).or(w.localClassDepr(n.Ctor))
 		var alias *types.AliasSym
 		var aliasLevel depr
 		name, qual := "", syntax.Expr(nil)
@@ -1803,7 +1807,7 @@ func (w *optWalker) call(n *syntax.Call) {
 	if w.c.deprecatedListSort(n.Sym) && !superCall(n) && !w.suppressed("DEPRECATION_ERROR") {
 		w.errorf(p, "DEPRECATION_ERROR", "'sort' is deprecated with level ERROR: use sortWith(comparator) instead")
 	}
-	if w.c.hiddenJDKMember(n.Sym) && !superCall(n) {
+	if w.c.hiddenJDKMember(n.Sym) && !superCall(n) || sinceKotlinHidden(n.Sym) {
 		w.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference: %s", n.Sym.Name)
 		return
 	}
@@ -1834,26 +1838,6 @@ func onImplicitRecv(fun syntax.Expr) bool {
 	return false
 }
 
-// javaPrivateKotlin reports call n, at p, of a constructor or method of
-// a Java class that extends a private Kotlin class of the program, or on
-// such a class's instance: the JVM doesn't let code outside the private
-// class's file use it.
-func (w *optWalker) javaPrivateKotlin(n *syntax.Call, p syntax.Pos) {
-	var cls *types.ClassSym
-	switch {
-	case n.Ctor != nil:
-		cls = n.Ctor
-	case n.Sym != nil && !n.Invoke:
-		cls = n.Sym.Owner
-	}
-	if !w.c.extendsPrivateKotlin(cls) {
-		if m, ok := n.Fun.(*syntax.Member); !ok || n.Sym == nil || n.Sym.Owner == nil || !w.c.extendsPrivateKotlin(m.X.Type().NonNull().C) {
-			return
-		}
-	}
-	w.errorf(p, "JAVA_CLASS_INHERITS_KT_PRIVATE_CLASS", "this Java class extends a private Kotlin class, which can't be used here")
-}
-
 // deprecatedListSort reports whether f is java.util.List's
 // sort(Comparator), an override of it, or the standard library's
 // MutableList<T>.sort(Comparator), which Kotlin deprecates with level
@@ -1880,20 +1864,6 @@ func superCall(n *syntax.Call) bool {
 	}
 	_, ok = m.X.(*syntax.Super)
 	return ok
-}
-
-// extendsPrivateKotlin reports whether cls is a class of the program's
-// Java sources that extends a private Kotlin class of the program.
-func (c *Checker) extendsPrivateKotlin(cls *types.ClassSym) bool {
-	if cls == nil || !c.u.ext.javaSource(cls) {
-		return false
-	}
-	for s := cls.Super; s != nil; s = s.Super {
-		if d, ok := s.Decl.(*syntax.ClassDecl); ok && !s.External && d.Visibility == syntax.Private {
-			return true
-		}
-	}
-	return false
 }
 
 // fun1 checks a call at p of function f, with result type t.

@@ -140,6 +140,7 @@ func overridable(m syntax.Modifiers, owner *types.ClassSym) bool {
 // jvmMemberAnnotations checks the JVM annotations of declaration d, in
 // class owner (nil at top level), that depend on what owner is.
 func (c *Checker) jvmMemberAnnotations(d syntax.Decl, owner *types.ClassSym) {
+	c.jvmNameInValueClass(d, owner)
 	switch d := d.(type) {
 	case *syntax.SecondaryCtor:
 		if owner != nil && !owner.Annotation {
@@ -485,6 +486,7 @@ func (c *Checker) exposeBoxed(ds []syntax.Decl, owner *types.ClassSym, outer boo
 			private := outer || d.Visibility == syntax.Private
 			report(d.Annotations, private, "")
 			report(d.CtorMods.Annotations, private || d.CtorMods.Visibility == syntax.Private, "")
+			c.exposeBoxedSealedCtors(d)
 			for _, sc := range d.Secondaries() {
 				report(sc.Annotations, private || sc.Visibility == syntax.Private, "")
 			}

@@ -464,7 +464,7 @@ func (c *Checker) missingDependencies() {
 				typeParamBounds(tp, superclass)
 			}
 			for _, cp := range x.CtorParams {
-				if x.Data && cp.IsProp && cp.Sym != nil {
+				if (x.Data || x.Value || x.Inline) && cp.IsProp && cp.Sym != nil {
 					superclass(cp.P, classOf(cp.Sym.Type))
 				}
 				if cp.Default != nil {

@@ -1413,6 +1413,9 @@ func wantsKProp(x *syntax.Lambda, t types.Type) bool {
 func (c *Checker) kpropRef(x *syntax.Lambda, want types.Type) types.Type {
 	n := len(c.errs)
 	ps, rt, ok := c.checkRef(x, lambdaWant{ret: noWant, prop: true, prop1: strings.HasSuffix(want.Flex().NonNull().C.Name, "Property1")})
+	if ok {
+		c.syntheticPropRef(x)
+	}
 	if (!ok || rt.K == types.Invalid) && len(c.errs) > n && want.Flex().NonNull().C.Name == "kotlin/reflect/KCallable" {
 		errs := c.errs[n:]
 		c.errs, x.KProp = c.errs[:n], nil

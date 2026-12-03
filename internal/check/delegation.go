@@ -824,4 +824,6 @@ func (c *Checker) checkDelegates(d *syntax.ClassDecl) {
 			c.assignable(t, want, st.Delegate.Pos(), "TYPE_MISMATCH")
 		}
 	}
+	c.delegationGenericSignatures(d)
+	c.delegationToItself(d)
 }
