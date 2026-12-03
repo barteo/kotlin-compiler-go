@@ -1624,6 +1624,14 @@ func (b *builder) builtinMember(m *syntax.Member, x *syntax.Call) *Call {
 	if m.X == nil {
 		return nil
 	}
+	if x.Builtin == types.ToString && len(x.Args) == 0 && !m.Safe && m.X.Type().K == types.Invalid {
+		// toString() of an error type's value, which FIR binds to the
+		// extension Any?.toString().
+		str := b.cv.typ(types.StringType)
+		return &Call{Name: "kotlin.toString", Extension: true, Receiver: &errorType,
+			DeclaredReceiver: &Type{Name: "kotlin.Any", ClassID: "kotlin/Any", Nullable: true, MarkedNullable: true},
+			ReturnType: str, DeclaredReturnType: str, ArgumentMapping: []int{}, StableNames: true}
+	}
 	recv := b.cv.typ(m.X.Type().NonNull())
 	if recv == nil || recv.Name == "" {
 		return nil
