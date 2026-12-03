@@ -63,9 +63,9 @@ class Two(val a: Int, val b: Int) {
 
 // A destructured name's declared type takes its component.
 fun typedComponents(twos: Array<Two>) {
-    val (x: String, y) = Two(1, 2) // ERROR inferred type is Int but String was expected
-    val f = { (a: String, b): Two -> a } // ERROR inferred type is Int but String was expected
-    for ((c, d: Long) in twos) {} // ERROR inferred type is Int but Long was expected
+    val (x: String, y) = Two(1, 2) // ERROR operator call 'component1()' returns 'Int', but 'String' is expected
+    val f = { (a: String, b): Two -> a } // ERROR operator call 'component1()' returns 'Int', but 'String' is expected
+    for ((c, d: Long) in twos) {} // ERROR operator call 'component2()' returns 'Int', but 'Long' is expected
     val (e: Number, _) = Two(1, 2)
 }
 
