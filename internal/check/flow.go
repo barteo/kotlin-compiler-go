@@ -100,6 +100,13 @@ func (c *Checker) varStable(v *types.VarSym, t types.Type) bool {
 			return false
 		}
 	}
+	if d := c.classFrames[key.frame]; d != nil && d.Anonymous && depth+1 == c.scope.depth && t.K != types.Invalid && c.fn == nil {
+		// An object expression's initializers, which run where it is
+		// constructed, as K2 has them: what the code after it assigns
+		// doesn't come between, only what the object's code does (see
+		// frameAllows).
+		return true
+	}
 	site, ok := c.varSites[v]
 	if ok && t.K != types.Invalid {
 		// As in K2, of a smart cast to t, an assignment that may run

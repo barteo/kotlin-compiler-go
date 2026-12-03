@@ -99,6 +99,13 @@ func (c *Checker) expr(x syntax.Expr, want types.Type) types.Type {
 	case *syntax.Call:
 		t = c.condReturnsType(x, t)
 	}
+	if obj := objectNamed(x); obj != nil && c.objectSyms[obj] != nil && t == types.ClassType(obj) {
+		// An object smart cast to a type parameter, Some after Some is T,
+		// as K2's stable object value.
+		if nt := c.scope.narrowed(c.objectSyms[obj]); nt.IsParam() {
+			t = nt
+		}
+	}
 	x.SetType(t)
 	c.composeRead(x)
 	if c.u.lookups != nil {

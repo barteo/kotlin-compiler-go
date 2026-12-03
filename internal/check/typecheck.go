@@ -723,6 +723,11 @@ func (c *Checker) narrowedTo(cur, t types.Type, subclass bool) types.Type {
 		}
 		return i
 	}
+	if !types.MayBeNull(cur) && cur.K != types.Invalid && types.MayBeNull(t) && !t.P {
+		// A value that isn't null is a T, not a T?, after it is T?: n
+		// of n is String? for n: Any.
+		return t.NonNull()
+	}
 	return t
 }
 
