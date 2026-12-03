@@ -15,6 +15,7 @@ import org.jetbrains.kotlin.analysis.api.signatures.KaVariableSignature
 import org.jetbrains.kotlin.analysis.api.symbols.*
 import org.jetbrains.kotlin.analysis.api.symbols.markers.KaDeclarationContainerSymbol
 import org.jetbrains.kotlin.analysis.api.types.KaClassType
+import org.jetbrains.kotlin.analysis.api.types.KaErrorType
 import org.jetbrains.kotlin.analysis.api.types.KaType
 import org.jetbrains.kotlin.analysis.api.types.KaTypeArgumentWithVariance
 import org.jetbrains.kotlin.lexer.KtTokens
@@ -155,7 +156,8 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
         // A safe call's value is nullable, whatever its receiver.
         if (KtPsiUtil.safeDeparenthesize(e) is KtSafeQualifiedExpression) return false
         val t = expressionType(e) ?: return false
-        return t !is KcFlexibleType && t !is KcTypeParameterType && t !is KcErrorType && !a.isMarkedNullable(t)
+        // Not an error type, an unresolved class's or call's.
+        return t !is KcFlexibleType && t !is KcTypeParameterType && t !is KaErrorType && !a.isMarkedNullable(t)
     }
 
     /** The operators for loop [e] calls: its iterator(), hasNext() and next(). */
