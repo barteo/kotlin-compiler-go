@@ -27,14 +27,8 @@ func (c *Checker) checkClashes() {
 				}
 				continue
 			}
-			gp, sp := d.P, d.P
-			if d.Getter != nil {
-				gp = d.Getter.P
-			}
-			if d.Setter != nil {
-				sp = d.Setter.P
-			}
-			top = c.propMembers(top, d.Sym, d.Visibility == syntax.Private, d.P, gp, sp)
+			pos, gp, sp := propPositions(d)
+			top = c.propMembers(top, d.Sym, d.Visibility == syntax.Private, pos, gp, sp)
 		}
 	}
 	c.sameContainer(top)
@@ -58,12 +52,12 @@ func (c *Checker) javaGetterClashes(d *syntax.ClassDecl) {
 	var override []bool
 	for _, cp := range d.CtorParams {
 		if cp.PropSym != nil {
-			props, pos, override = append(props, cp.PropSym), append(pos, cp.P), append(override, cp.Override)
+			props, pos, override = append(props, cp.PropSym), append(pos, cp.Start(cp.P)), append(override, cp.Override)
 		}
 	}
 	for _, m := range d.Members {
 		if pd, ok := m.(*syntax.PropDecl); ok && pd.Recv == nil && pd.Sym != nil {
-			props, pos, override = append(props, pd.Sym), append(pos, pd.P), append(override, pd.Override)
+			props, pos, override = append(props, pd.Sym), append(pos, pd.Start(pd.P)), append(override, pd.Override)
 		}
 	}
 	for i, p := range props {

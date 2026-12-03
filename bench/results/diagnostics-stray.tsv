@@ -140,17 +140,6 @@ tests/j+k/typeFromJavaGenericWithoutWrtHack.kt	rejects invalid	Test.kt:34	INITIA
 tests/j+k/typeFromJavaGenericWithoutWrtHack.kt	rejects invalid	Test.kt:35	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is String? but Any was expected
 tests/javac/qualifiedExpression/PackageVsClass.kt	rejects invalid	c.kt:10	UNRESOLVED_REFERENCE	unresolved reference: a_bc
 tests/javac/qualifiedExpression/PackageVsClass2.kt	rejects invalid	b.kt:3	MISSING_DEPENDENCY_CLASS	cannot access class 'test.a$b'. Check your module classpath for missing or conflicting dependencies
-tests/jvm/contextParameters/extensionAndContextParameters.kt	rejects invalid	extensionAndContextParameters.kt:8	CONFLICTING_JVM_DECLARATIONS	platform declaration clash: the following declarations have the same JVM signature (foo(LA;)V)
-tests/jvm/contextParameters/extensionAndContextParameters.kt	rejects invalid	extensionAndContextParameters.kt:13	CONFLICTING_JVM_DECLARATIONS	platform declaration clash: the following declarations have the same JVM signature (bar(LA;LB;)V)
-tests/jvm/contextParameters/extensionAndContextParameters.kt	rejects invalid	extensionAndContextParameters.kt:16	CONFLICTING_JVM_DECLARATIONS	platform declaration clash: the following declarations have the same JVM signature (bar(LA;LB;)V)
-tests/jvm/contextParameters/extensionAndContextParameters.kt	rejects invalid	extensionAndContextParameters.kt:19	CONFLICTING_JVM_DECLARATIONS	platform declaration clash: the following declarations have the same JVM signature (qux(LA;LB;)V)
-tests/jvm/contextParameters/intersectionContextValueJava.kt	rejects invalid	test.kt:5	ACCIDENTAL_OVERRIDE	accidental override: the following declarations have the same JVM signature (foo(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;)
-tests/jvm/contextParameters/intersectionExtensionValueContextJava.kt	rejects invalid	test.kt:9	ACCIDENTAL_OVERRIDE	accidental override: the following declarations have the same JVM signature (bar(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;)
-tests/jvm/contextParameters/valueAndContextParameter.kt	rejects invalid	valueAndContextParameter.kt:8	CONFLICTING_JVM_DECLARATIONS	platform declaration clash: the following declarations have the same JVM signature (foo(LA;)V)
-tests/jvm/contextParameters/valueAndContextParameter.kt	rejects invalid	valueAndContextParameter.kt:13	CONFLICTING_JVM_DECLARATIONS	platform declaration clash: the following declarations have the same JVM signature (bar(LA;LB;)V)
-tests/jvm/contextParameters/valueAndContextParameter.kt	rejects invalid	valueAndContextParameter.kt:16	CONFLICTING_JVM_DECLARATIONS	platform declaration clash: the following declarations have the same JVM signature (bar(LA;LB;)V)
-tests/jvm/contextParameters/valueAndContextParametersWithJava.kt	rejects invalid	KotlinInterface.kt:5	ACCIDENTAL_OVERRIDE	accidental override: the following declarations have the same JVM signature (foo(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;)
-tests/jvm/kt59590.kt	rejects invalid	kt59590.kt:7	CONFLICTING_JVM_DECLARATIONS	platform declaration clash: the following declarations have the same JVM signature (INSTANCE:LO;)
 tests/kt56723.kt	rejects invalid	kt56723.kt:81	DELEGATE_SPECIAL_FUNCTION_MISSING	unresolved reference: getValue
 tests/kt56723.kt	rejects invalid	kt56723.kt:81	DELEGATE_SPECIAL_FUNCTION_MISSING	unresolved reference: setValue
 tests/lambdaInCallInAnnotation.kt	rejects invalid	lambdaInCallInAnnotation.kt:7	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<() -> <error>> but String was expected
@@ -160,8 +149,6 @@ tests/nestedTypeAliases/companion.kt	rejects invalid	companion.kt:42	UNRESOLVED_
 tests/nestedTypeAliases/innerRHSInGeneric.kt	rejects invalid	innerRHSInGeneric.kt:62	UNRESOLVED_REFERENCE	unresolved reference: InnerGenericTA2
 tests/nestedTypeAliases/innerRHSInGeneric.kt	rejects invalid	innerRHSInGeneric.kt:63	UNRESOLVED_REFERENCE	unresolved reference: InnerGenericTA2
 tests/operatorsOverloading/implicitInvokeOnPropertyInItsInitializer.kt	rejects invalid	implicitInvokeOnPropertyInItsInitializer.kt:15	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Int but String was expected
-tests/overload/kt22004.kt	rejects invalid	kt22004.kt:11	CONFLICTING_JVM_DECLARATIONS	platform declaration clash: the following declarations have the same JVM signature (b()V)
-tests/overload/noConflictingOverloadsWithDeprecatedHidden/ConflictingOverloadsIdenticalValsInClass.kt	rejects invalid	ConflictingOverloadsIdenticalValsInClass.kt:7	CONFLICTING_JVM_DECLARATIONS	platform declaration clash: the following declarations have the same JVM signature (getA()I)
 tests/overloadResolution/discriminateSuspendFunctionTypeBefore.kt	rejects invalid	discriminateSuspendFunctionTypeBefore.kt:25	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'foo0' take (lambda)
 tests/overloadResolution/discriminateSuspendFunctionTypeBefore.kt	rejects invalid	discriminateSuspendFunctionTypeBefore.kt:28	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'foo0Receiver' take (lambda)
 tests/overloadResolution/discriminateSuspendFunctionTypeBefore.kt	rejects invalid	discriminateSuspendFunctionTypeBefore.kt:31	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'foo1' take (lambda)

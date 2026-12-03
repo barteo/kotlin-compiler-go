@@ -51,7 +51,7 @@ func (c *Checker) classMembers(d *syntax.ClassDecl) []jvmMember {
 	var out []jvmMember
 	for _, cp := range d.CtorParams {
 		if cp.PropSym != nil {
-			out = c.propMembers(out, cp.PropSym, cp.Visibility == syntax.Private, cp.P, cp.P, cp.P)
+			out = c.propMembers(out, cp.PropSym, cp.Visibility == syntax.Private, cp.Start(cp.P), cp.Start(cp.P), cp.Start(cp.P))
 		}
 	}
 	for _, m := range d.Members {
@@ -65,14 +65,8 @@ func (c *Checker) classMembers(d *syntax.ClassDecl) []jvmMember {
 				continue
 			}
 			if m.Recv == nil {
-				gp, sp := m.P, m.P
-				if m.Getter != nil {
-					gp = m.Getter.P
-				}
-				if m.Setter != nil {
-					sp = m.Setter.P
-				}
-				out = c.propMembers(out, m.Sym, m.Visibility == syntax.Private, m.P, gp, sp)
+				pos, gp, sp := propPositions(m)
+				out = c.propMembers(out, m.Sym, m.Visibility == syntax.Private, pos, gp, sp)
 			} else if m.Getter != nil && m.Getter.Sym != nil {
 				out = extPropMembers(out, m)
 			}
@@ -126,6 +120,50 @@ func (c *Checker) classMembers(d *syntax.ClassDecl) []jvmMember {
 	return out
 }
 
+// propPositions returns where kotlinc reports a clash of property d,
+// and of its getter and setter: at the start of the accessor if it is
+// written, else of the property.
+func propPositions(d *syntax.PropDecl) (pos, get, set syntax.Pos) {
+	pos = d.Start(d.P)
+	get, set = pos, pos
+	if d.Getter != nil {
+		get = accessorStart(d, d.Getter, d.Setter, false)
+	}
+	if d.Setter != nil {
+		set = accessorStart(d, d.Setter, d.Getter, true)
+	}
+	return pos, get, set
+}
+
+// accessorStart returns where accessor a of property d begins, at its
+// annotations and modifiers, which the property keeps: those written
+// before a, and after the property's other accessor if it comes first.
+func accessorStart(d *syntax.PropDecl, a, other *syntax.FunDecl, setter bool) syntax.Pos {
+	s := a.Start(a.P)
+	from := d.P
+	if other != nil && other.P.Before(a.P) {
+		from = other.P
+	}
+	at := func(q syntax.Pos) {
+		if from.Before(q) && q.Before(s) {
+			s = q
+		}
+	}
+	for _, an := range d.Annotations {
+		if an.Accessor || an.OnAccessor {
+			at(an.P)
+		}
+	}
+	for i, ws := range d.AccessorMods {
+		if i < len(d.AccessorSets) && d.AccessorSets[i] == setter {
+			for _, w := range ws {
+				at(w.P)
+			}
+		}
+	}
+	return s
+}
+
 // propMembers appends the accessors of property p, which private says is
 // declared private, and its field if it is public and named INSTANCE.
 func (c *Checker) propMembers(out []jvmMember, p *types.VarSym, private bool, pos, getPos, setPos syntax.Pos) []jvmMember {
@@ -163,12 +201,12 @@ func extPropMembers(out []jvmMember, d *syntax.PropDecl) []jvmMember {
 	private := d.Visibility == syntax.Private
 	get := d.Getter.Sym
 	if desc := jvmDesc(get); desc != "" {
-		out = append(out, jvmMember{sig: types.InstanceJVM(get) + desc, pos: d.Getter.P, fun: get, extProp: d.Name, private: private})
+		out = append(out, jvmMember{sig: types.InstanceJVM(get) + desc, pos: accessorStart(d, d.Getter, d.Setter, false), fun: get, extProp: d.Name, private: private})
 	}
 	if set := get.ExtSetter; set != nil {
-		pos := d.P
+		pos := d.Start(d.P)
 		if d.Setter != nil {
-			pos = d.Setter.P
+			pos = accessorStart(d, d.Setter, d.Getter, true)
 		}
 		if desc := jvmDesc(set); desc != "" {
 			out = append(out, jvmMember{sig: types.InstanceJVM(set) + desc, pos: pos, fun: set, extProp: d.Name, setter: true,
@@ -193,7 +231,8 @@ func (c *Checker) funMembers(out []jvmMember, d *syntax.FunDecl, cls *types.Clas
 		return out
 	}
 	static := cls == nil || f.Static
-	out = append(out, jvmMember{sig: types.InstanceJVM(f) + desc, pos: d.P, fun: f, static: static, private: d.Visibility == syntax.Private})
+	pos := d.Start(d.P)
+	out = append(out, jvmMember{sig: types.InstanceJVM(f) + desc, pos: pos, fun: f, static: static, private: d.Visibility == syntax.Private})
 	versions := map[string]bool{}
 	if !f.Abstract && (cls == nil || !cls.Interface && !cls.Value) {
 		// The overloads of the older versions of @IntroducedAt.
@@ -206,7 +245,7 @@ func (c *Checker) funMembers(out []jvmMember, d *syntax.FunDecl, cls *types.Clas
 				}
 			}
 			if desc := jvmDesc(&g); desc != "" {
-				out = append(out, jvmMember{sig: types.InstanceJVM(f) + desc, pos: d.P, static: static, synth: true})
+				out = append(out, jvmMember{sig: types.InstanceJVM(f) + desc, pos: pos, static: static, synth: true})
 				versions[desc] = true
 			}
 		}
@@ -220,7 +259,7 @@ func (c *Checker) funMembers(out []jvmMember, d *syntax.FunDecl, cls *types.Clas
 	if len(defaults) == 0 || cls != nil && (cls.Interface || cls.Value) || d.Override {
 		return out
 	}
-	out = append(out, defaultsMember(f, cls, static, d.P))
+	out = append(out, defaultsMember(f, cls, static, pos))
 	if d.Find("", "JvmOverloads") == nil {
 		return out
 	}
@@ -237,7 +276,7 @@ func (c *Checker) funMembers(out []jvmMember, d *syntax.FunDecl, cls *types.Clas
 		// Not one that a version's overload is, which kotlinc writes
 		// instead (CONFLICT_VERSION_AND_JVM_OVERLOADS_ANNOTATION).
 		if desc := jvmDesc(&g); desc != "" && !versions[desc] {
-			out = append(out, jvmMember{sig: types.InstanceJVM(f) + desc, pos: d.P, static: static, synth: true})
+			out = append(out, jvmMember{sig: types.InstanceJVM(f) + desc, pos: pos, static: static, synth: true})
 		}
 	}
 	return out
@@ -596,6 +635,8 @@ func (c *Checker) jvmStaticClashes(comp *types.ClassSym, inherited []jvmMember, 
 		sig := types.InstanceJVM(fd.Sym) + desc
 		for _, g := range inherited {
 			if g.sig == sig {
+				// At its fun keyword: the static method that kotlinc adds to the
+				// outer class starts there, without annotations and modifiers.
 				c.errorf(fd.P, "ACCIDENTAL_OVERRIDE", "accidental override: the following declarations have the same JVM signature (%s)", sig)
 				break
 			}
@@ -727,9 +768,9 @@ func (c *Checker) ctorClashes(d *syntax.ClassDecl) {
 					// At each of them, as the backend reports it.
 					if !g.reported {
 						g.reported = true
-						c.errorf(g.pos, "CONFLICTING_JVM_DECLARATIONS", "platform declaration clash: the following constructors have the same JVM signature (<init>%sV)", full(desc))
+						c.errorf(g.pos, "CONFLICTING_JVM_DECLARATIONS", "platform declaration clash: the following declarations have the same JVM signature (<init>%sV)", full(desc))
 					}
-					c.errorf(pos, "CONFLICTING_JVM_DECLARATIONS", "platform declaration clash: the following constructors have the same JVM signature (<init>%sV)", full(desc))
+					c.errorf(pos, "CONFLICTING_JVM_DECLARATIONS", "platform declaration clash: the following declarations have the same JVM signature (<init>%sV)", full(desc))
 					return
 				}
 			}
@@ -751,7 +792,7 @@ func (c *Checker) ctorClashes(d *syntax.ClassDecl) {
 	if cls := d.Sym; cls == nil || cls.Value || cls.Local || cls.Anonymous {
 		return
 	}
-	msg := "platform declaration clash: the following constructors have the same JVM signature (<init>%sV)"
+	msg := "platform declaration clash: the following declarations have the same JVM signature (<init>%sV)"
 	overload := func(f *types.FunSym, omitted func(i int) bool, pos syntax.Pos) {
 		var kept []*types.VarSym
 		for i, p := range f.Params {
@@ -816,6 +857,44 @@ func (c *Checker) ctorClashes(d *syntax.ClassDecl) {
 	}
 	for _, sc := range d.Secondaries() {
 		jvmOverloads(&sc.Modifiers, sc.Sym, sc.Params, sc.P)
+	}
+	c.markerCtorClashes(d, lead)
+}
+
+// markerCtorClashes reports the constructors of class d that take value
+// classes and whose public synthetic constructors, which take the
+// underlying values and an unused DefaultConstructorMarker last, have the
+// same JVM signature: kotlinc reports it once, at the class. lead is what
+// the descriptors take first, as in ctorClashes.
+func (c *Checker) markerCtorClashes(d *syntax.ClassDecl, lead string) {
+	fs := []*types.FunSym{}
+	if d.HasPrimary {
+		fs = append(fs, d.Ctor)
+	}
+	for _, sc := range d.Secondaries() {
+		fs = append(fs, sc.Sym)
+	}
+	seen := map[string]bool{}
+	for _, f := range fs {
+		// Of a private constructor of a final class, kotlinc writes the
+		// marker constructor only for another class's calls.
+		if f == nil || f.Private && d.Sym.Final || !slices.ContainsFunc(f.Params, func(p *types.VarSym) bool { return types.Mangles(p.Type) }) {
+			continue
+		}
+		desc, ok := types.ParamsDesc(f.Params)
+		if !ok {
+			continue
+		}
+		sig := "<init>(" + lead + desc[1:len(desc)-1] + "Lkotlin/jvm/internal/DefaultConstructorMarker;)V"
+		if seen[sig] {
+			pos := d.NameP
+			if pos.Line == 0 {
+				pos = d.P
+			}
+			c.errorf(pos, "CONFLICTING_JVM_DECLARATIONS", "platform declaration clash: the following declarations have the same JVM signature (%s)", sig)
+			return
+		}
+		seen[sig] = true
 	}
 }
 

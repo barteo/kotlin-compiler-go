@@ -4352,6 +4352,7 @@ func (c *Checker) checkClass(d *syntax.ClassDecl) {
 			switch m := m.(type) {
 			case *syntax.FunDecl:
 				c.checkDefaults(m.Params, d.Sym, m.Sym)
+				c.tailrecOnVirtual(m, d.Sym)
 				if !c.done[m] && (m.Body != nil || m.ExprBody != nil) {
 					c.checkFun(m, d.Sym)
 				}
@@ -4903,9 +4904,6 @@ func (c *Checker) checkFun(d *syntax.FunDecl, cls *types.ClassSym) {
 	}
 	if d.Tailrec {
 		defer c.tailCalls(d)
-		if cls != nil && !sym.Final && !(cls.Final && cls.Entries == nil) {
-			c.errorf(d.P, "TAILREC_ON_VIRTUAL_MEMBER_ERROR", "tailrec is not allowed on open members")
-		}
 	}
 	if d.Body != nil {
 		t := c.block(d.Body, noWant, false)
