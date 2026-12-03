@@ -1384,6 +1384,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			}
 			if targs != nil {
 				cd.params[j] = strictJavaTypeArg(cl.argType(j, x.Args), cd.params[j], cl.tparams, cd.sub, cd.explicit)
+				if x.SAM && cd.explicit && x.Ctor == nil {
+					cd.params[j] = flexSamTypeArgs(cl.f.Owner, cd.params[j])
+				}
 				cd.params[j] = c.nullableUnitResult(cl.argType(j, x.Args), cd.params[j], cd.sub)
 				if l, ok := x.Args[j].(*syntax.Lambda); ok && leftBare(l) {
 					cd.params[j] = bareUnitResult(cd.params[j])
@@ -1684,6 +1687,13 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			trial := sys.clone()
 			if trial.sub(ft, params[i]); trial.ok {
 				sys = trial
+			} else if pt := sys.apply(params[i]); pt.HasVars() && !pt.Flex().IsFunc() {
+				// Or converts to a fun interface whose method's types
+				// have the variables: T of take(::takeAny) for a Java
+				// take(Consumer<T>) is Any, as in K2.
+				if trial, ok := c.refFits(sys, ft, params[i]); ok {
+					sys = trial
+				}
 			}
 		} else if trial := c.onlyRefFit(sys, l, params[i]); trial != nil {
 			// And so does one of whose callables only one fits.

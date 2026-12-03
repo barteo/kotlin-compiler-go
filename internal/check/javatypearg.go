@@ -34,3 +34,33 @@ func strictJavaTypeArg(raw, t types.Type, tparams []*types.TypeParamSym, sub typ
 func strictJavaTypeParam(raw types.Type, tparams []*types.TypeParamSym) bool {
 	return raw.K == types.TypeParam && raw.P && raw.Param().JavaNullableBound && slices.Contains(tparams, raw.Param())
 }
+
+// flexSamTypeArgs returns param, the interface type that the SAM
+// constructor of a Java interface cls takes, as its explicit type
+// arguments give it, with those that K2 makes flexible platform types:
+// a non-null argument of a parameter whose bound is a platform type, as
+// a Java type parameter's Object is (see CreateFreshTypeVariable-
+// SubstitutorStage). So Supplier<String> { nullableString() } converts
+// the lambda to a () -> String!, which takes the String?, while the call
+// is still a Supplier<String>.
+func flexSamTypeArgs(cls *types.ClassSym, param types.Type) types.Type {
+	if param.K != types.Class || param.C != cls || param.A == nil || param.A.Len() != len(cls.TypeParams) ||
+		!(cls.External || cls.Source) || cls.KotlinName != "" || cls.Java != nil || cls.FromKotlin {
+		return param
+	}
+	var args []types.Arg
+	for i, p := range cls.TypeParams {
+		a := param.A.Get(i)
+		if p.JavaNotNull || p.JavaNullableBound || a.V != types.Inv || a.T.P || a.T.K == types.Invalid || types.MayBeNull(a.T) {
+			continue
+		}
+		if args == nil {
+			args = slices.Clone(param.A.List)
+		}
+		args[i].T = a.T.Platform()
+	}
+	if args == nil {
+		return param
+	}
+	return types.GenericType(cls, args)
+}

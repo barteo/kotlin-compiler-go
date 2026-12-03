@@ -20,4 +20,10 @@ fun literals() = listOf(
     FixedArrayAlias<*>::class, // CLASS_LITERAL_LHS_NOT_A_CLASS_WARNING
     AliasOfAlias<Int>::class, // CLASS_LITERAL_LHS_NOT_A_CLASS_WARNING
     Array<Int>::class,
+    StringAlias::class,
+    FixedArrayAlias::class,
+    SomeAlias<Int, String>::class, // WRONG_NUMBER_OF_TYPE_ARGUMENTS_IN_GET_CLASS_WARNING
+    StringAlias<Int, String>::class, // WRONG_NUMBER_OF_TYPE_ARGUMENTS_IN_GET_CLASS_WARNING
+    FixedArrayAlias<Int, String>::class, // WRONG_NUMBER_OF_TYPE_ARGUMENTS_IN_GET_CLASS_WARNING
+    AliasOfAlias<Int, String>::class, // WRONG_NUMBER_OF_TYPE_ARGUMENTS_IN_GET_CLASS_WARNING
 )

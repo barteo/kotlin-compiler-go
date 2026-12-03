@@ -159,6 +159,10 @@ type tvar struct {
 	// result that contradicts them is reported against (see
 	// postponedLambda).
 	wantUp []types.Type
+	// wantArg is set when one of wantUp is a type argument's, T of a
+	// Supplier<T> for a Supplier<String>: K2's equality constraint,
+	// which a lambda's result can't make T otherwise.
+	wantArg bool
 	// argCall is set when the type expected of the call is the type of a
 	// parameter it is passed for: the call, whose mismatch a lambda's
 	// result that contradicts wantUp is, as K2 reports it:
@@ -983,6 +987,7 @@ func (s *system) addUpper(tv *tvar, t types.Type) {
 	}
 	if s.expecting > 0 {
 		tv.wantUp = append(tv.wantUp, t)
+		tv.wantArg = tv.wantArg || s.nest > 0
 		if s.argCall != nil {
 			tv.argCall = s.argCall
 		}

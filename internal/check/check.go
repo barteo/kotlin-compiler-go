@@ -446,6 +446,11 @@ type Checker struct {
 	// callTypeArgs are the explicit type arguments of the calls that
 	// have them, as written, for the warnings of warn_javaflow.go.
 	callTypeArgs map[*syntax.Call][]types.Type
+	// javaSamLambdas are the lambdas passed to the SAM constructors of
+	// Java interfaces without explicit type arguments, Supplier { s },
+	// whose results K2's FirJavaSamConstructorNullabilityChecker checks
+	// against the interface's own types (see resultAssignable).
+	javaSamLambdas map[*syntax.Lambda]bool
 	// emptyInters are the calls with a type argument they infer that is
 	// an intersection that is or may be empty: see
 	// noteEmptyIntersection.
