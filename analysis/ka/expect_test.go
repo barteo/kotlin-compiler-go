@@ -797,3 +797,50 @@ actual class Diagnostic actual constructor(context: Any) : RuntimeException() {
 		t.Errorf("toString() calls %s, want %s", g, w)
 	}
 }
+
+func TestPlainViewErrorOperandCast(t *testing.T) {
+	srcs := []string{`package a
+
+expect class Collector(tag: String)
+`, `package a
+
+actual class Collector actual constructor(tag: String) {
+    private var completion: Any? = tag
+    val frame: Runnable? get() = completion as? Runnable
+    val forced: Runnable get() = completion as Runnable
+}
+`}
+	sources := make([]Source, len(srcs))
+	for i := range srcs {
+		sources[i] = Source{Path: fmt.Sprintf("/m/f%d.kt", i), Text: &srcs[i]}
+	}
+	s := OpenFacts(withJDK(t))
+	defer s.Close()
+	m, err := s.Update(context.Background(), sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	snap := m.Files[1].Snapshot
+	got := map[string]string{}
+	for _, f := range m.Facts.Data().Facts {
+		if f.Element.Snapshot != snap.ID() {
+			continue
+		}
+		n := snap.Node(f.Element.Node)
+		if n.NumericKind() != psi.KindBINARY_WITH_TYPE {
+			continue
+		}
+		ty := "none"
+		if f.Type != nil {
+			ty = f.Type.Name
+			if f.Type.Nullable {
+				ty += "?"
+			}
+		}
+		got[n.Text()] = ty
+	}
+	if g, w := fmt.Sprint(got), "map[completion as Runnable:java.lang.Runnable completion as? Runnable:java.lang.Runnable?]"; g != w {
+		t.Errorf("casts %s, want %s", g, w)
+	}
+}

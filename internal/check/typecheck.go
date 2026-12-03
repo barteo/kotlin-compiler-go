@@ -277,8 +277,16 @@ func (c *Checker) asExpr(x *syntax.As) types.Type {
 	t := c.checkTarget(x.Ref, st, nil, false)
 	x.Target = t
 	c.noteTypeFacts(x, x.X, st)
-	if t.K == types.Invalid || st.K == types.Invalid {
+	if t.K == types.Invalid {
 		return types.InvalidType
+	}
+	if st.K == types.Invalid {
+		// As FIR, which types a cast by its target whatever the operand:
+		// unresolved as? T is a T?.
+		if x.Safe {
+			return t.Nullable()
+		}
+		return t
 	}
 	if x.Safe {
 		return t.Nullable()
