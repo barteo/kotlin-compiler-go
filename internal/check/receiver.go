@@ -57,64 +57,60 @@ func (c *Checker) receiverFor(x *syntax.This) *implicitRecv {
 	return nil
 }
 
-// ambiguousLabel reports whether label names the receivers of more than
-// one declaration, as kotlinc's AMBIGUOUS_LABEL: an extension function's
-// and a class's, or two extension functions'. The label of a lambda with
-// a receiver shadows those around it instead.
-func (c *Checker) ambiguousLabel(label string) bool {
-	n := 0
+// labelReceivers returns the number of receivers that label names, as
+// kotlinc's implicit receivers by label: of declarations, an extension
+// function's or a class's, and of lambdas with a receiver.
+func (c *Checker) labelReceivers(label string) (decls, lambdas int) {
 	if c.cls != nil && simpleName(c.cls) == label {
-		n++
+		decls++
 		// Or an object around it of the same name, whose this the code
 		// can name too: object A { object B { object A { this@A } } }.
 		inner := c.cls.Inner
 		for k := c.cls.Outer; k != nil; k = k.Outer {
 			if simpleName(k) == label && (inner || k.Object) {
-				n++
+				decls++
 				break
 			}
 			inner = inner && k.Inner
 		}
 	}
-	innermost := true
-	for i := len(c.recvs) - 1; i >= 0; i-- {
-		r := &c.recvs[i]
-		if r.label != label {
-			continue
-		}
-		if _, lambda := r.owner.(*syntax.Lambda); lambda {
-			if innermost {
-				return false
-			}
-			continue
-		}
-		innermost = false
-		n++
-	}
-	return n > 1
-}
-
-// lambdaLabels returns the number of lambdas with a receiver around the
-// code that label names.
-func (c *Checker) lambdaLabels(label string) int {
-	n := 0
 	for i := range c.recvs {
 		if r := &c.recvs[i]; r.label == label {
 			if _, lambda := r.owner.(*syntax.Lambda); lambda {
-				n++
+				lambdas++
+			} else {
+				decls++
 			}
 		}
 	}
-	return n
+	return decls, lambdas
+}
+
+// ambiguousLabel reports whether label names the receivers of more than
+// one declaration, as kotlinc's AMBIGUOUS_LABEL: an extension function's
+// and a class's, or two extension functions'. Where all but one of them
+// are lambdas', the innermost is meant, with labelClash's warning
+// (ambiguityDiagnosticFor).
+func (c *Checker) ambiguousLabel(label string) bool {
+	decls, _ := c.labelReceivers(label)
+	return decls > 1
+}
+
+// labelClash reports whether label names the receivers of more than one
+// lambda, or of lambdas and one declaration, of which kotlinc warns
+// (LABEL_NAME_CLASH) and takes the innermost.
+func (c *Checker) labelClash(label string) bool {
+	decls, lambdas := c.labelReceivers(label)
+	return decls <= 1 && decls+lambdas > 1
 }
 
 // thisExpr checks this, or this@label.
 func (c *Checker) thisExpr(x *syntax.This) types.Type {
 	if x.Label != "" && !x.Class && x.Recv == nil && c.ambiguousLabel(x.Label) {
 		c.errorf(x.P, "AMBIGUOUS_LABEL", "ambiguous label: %s", x.Label)
-	} else if x.Label != "" && !x.Class && x.Recv == nil && c.lambdaLabels(x.Label) > 1 {
-		// this@block in lambdas of nested block { } calls: the
-		// innermost, of which kotlinc warns.
+	} else if x.Label != "" && !x.Class && x.Recv == nil && c.labelClash(x.Label) {
+		// this@block in lambdas of nested block { } calls, or in one
+		// in fun block(): the innermost, of which kotlinc warns.
 		p := x.P
 		p.Col += len("this")
 		c.warnf(p, "LABEL_NAME_CLASH", "there is more than one label with such a name in this scope")

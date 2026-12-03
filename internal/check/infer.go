@@ -41,6 +41,13 @@ type tvar struct {
 	// out of a proper bound by such an argument's type, K2's argument
 	// doesn't fit (see fix).
 	argsIn []syntax.Expr
+	// interLow are the intersections K2 would make a lower constraint of
+	// the variable, as the type argument of a supertype that each
+	// component of an intersection has: Int & Double of T for
+	// IntRange & List<Double> <: Iterable<T>. kc forks over the
+	// components instead (see forkSups); noteEmptyIntersection warns of
+	// them.
+	interLow [][]types.Type
 	// coercedUnits counts the lower bounds Unit that empty lambdas gave,
 	// which aren't input types (see onlyInputOK).
 	coercedUnits int
@@ -388,6 +395,7 @@ func (s *system) clone() *system {
 		c.lits = append([]*syntax.IntLit{}, tv.lits...)
 		c.args = slices.Clip(tv.args)
 		c.argsIn = slices.Clip(tv.argsIn)
+		c.interLow = slices.Clip(tv.interLow)
 		n.vars = append(n.vars, &c)
 		n.byVar[c.v] = &c
 	}
@@ -635,6 +643,7 @@ func (s *system) sub(a, b types.Type) {
 		case types.Class:
 			if a.IsIntersection() && b.HasVars() {
 				if sups := s.forkSups(a, b); sups != nil {
+					s.noteInterArgs(sups, b)
 					if r := s.stubFork(b); r != nil {
 						// Over a builder's variables alone: its run
 						// resolves it with all the lambda's constraints.
@@ -1565,7 +1574,7 @@ func (s *system) fix(tv *tvar) {
 			case tv.v.Origin != nil && tv.v.Origin.Reified:
 				// An intersection is no reified type argument.
 				s.errs = append(s.errs, inferError{tv.pos, "TYPE_INTERSECTION_AS_REIFIED_ERROR", "type argument for reified type parameter '" + tv.v.Name +
-					"' was inferred to the intersection of ['" + b.String() + "' & '" + val.String() + "']"})
+					"' was inferred to the intersection of ['" + ownedTypeString(b) + "' & '" + ownedTypeString(val) + "']. Reification of an intersection type results in the common supertype being used. This may lead to subtle issues and an explicit type argument is encouraged"})
 				inBounds[i] = true
 			default:
 				// K2 infers the intersection, of which kotlinc only warns

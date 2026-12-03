@@ -12,7 +12,7 @@ fun test(b: Boolean, i: Int, l: Long, s: String) {
     val nc: Comparable<*> = if (b) i else l
     val d = num(i, l).toDouble()
     val u: Comparable<*> = sel(Unit, 1) // ERROR type mismatch
-    val arr = arrayOf("a", 1) // ERROR cannot use 'Comparable<*> & Serializable' as reified type parameter
+    val arr = arrayOf("a", 1) // ERROR type argument for reified type parameter 'T' was inferred to the intersection of ['Comparable<*>' & 'Serializable']
     val ok = arrayOf<Any>("a", 1)
     sel(i, s).length // ERROR unresolved reference: length
 }

@@ -27,13 +27,28 @@ func (c *Checker) noteEmptyIntersection(x *syntax.Call, tps []*types.TypeParamSy
 	for _, tp := range tps {
 		t := s.final(sub.Apply(types.ParamType(tp)))
 		tv := s.varOf(sub[tp].T)
-		if t.K == types.Invalid || tv == nil || !ownUpper(tv) {
+		if tv != nil {
+			if e := c.interLowEmpty(tp, tv); e != nil {
+				if c.emptyInters == nil {
+					c.emptyInters = map[*syntax.Call]emptyInter{}
+				}
+				c.emptyInters[x] = *e
+				return
+			}
+		}
+		if t.K == types.Invalid || tv == nil {
+			continue
+		}
+		low := s.lowerIntersection(tv, t)
+		if !ownUpper(tv) && low.K == types.Invalid {
 			// Without a constraint of its own, a variable is a captured
 			// star in K2, not the intersection of its bounds.
 			continue
 		}
 		comps := []types.Type{t}
-		if t.IsIntersection() {
+		if low.K != types.Invalid {
+			comps = low.Param().Bounds
+		} else if t.IsIntersection() {
 			comps = t.Param().Bounds
 		}
 		if s.onlyUpper(tv) {
@@ -122,13 +137,13 @@ func (c *Checker) emptyIntersectionWarningAt(x *syntax.Call, p syntax.Pos) {
 	}
 	var names []string
 	for _, t := range e.comps {
-		names = append(names, t.String())
+		names = append(names, t.Flex().String())
 	}
 	if e.possible {
 		c.warnf(p, "INFERRED_TYPE_VARIABLE_INTO_POSSIBLE_EMPTY_INTERSECTION", "type argument for type parameter '%s' has possible incompatible upper bounds: %s (final class and interface)", e.tp.Name, strings.Join(names, ", "))
 		return
 	}
-	c.warnf(p, "INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING", "type argument for type parameter '%s' cannot be inferred because it has incompatible upper bounds: %s (multiple incompatible classes). This will become an error in a future release", e.tp.Name, strings.Join(names, ", "))
+	c.warnf(p, "INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING", "type argument for type parameter '%s' cannot be inferred because it has incompatible upper bounds: %s (multiple incompatible classes). This will become an error in a future release. See: https://youtrack.jetbrains.com/issue/KT-51221", e.tp.Name, strings.Join(names, ", "))
 }
 
 // varOf returns the variable of system s that t is, or nil.
@@ -194,4 +209,227 @@ func delegateAt(x *syntax.Call, p syntax.Pos) syntax.Pos {
 		return syntax.StartPos(d.Init)
 	}
 	return p
+}
+
+// noteInterArgs records, for a variable that is a type argument of b,
+// the intersection of the arguments that sups, the instances of b's class
+// of an intersection's components, have in its place, as K2's type
+// checker takes them when all of the class's parameters are out
+// (AbstractTypeChecker.isSubtypeOfForSingleClassifierType), before it
+// forks over the components: Int & Double of T for IntRange &
+// List<Double> <: Iterable<T>.
+func (s *system) noteInterArgs(sups []types.Type, b types.Type) {
+	if b.A == nil {
+		return
+	}
+	for _, tp := range b.C.TypeParams {
+		if tp.Var != types.Out {
+			return
+		}
+	}
+	for i, ba := range b.A.List {
+		if ba.V != types.Inv {
+			continue
+		}
+		tv := s.varOf(ba.T)
+		if tv == nil {
+			continue
+		}
+		var comps []types.Type
+		for _, sup := range sups {
+			if sup.A == nil || i >= sup.A.Len() || sup.A.Get(i).V != types.Inv {
+				comps = nil
+				break
+			}
+			if t := sup.A.Get(i).T; !slices.Contains(comps, t) {
+				comps = append(comps, t)
+			}
+		}
+		if len(comps) > 1 {
+			tv.interLow = append(tv.interLow, comps)
+		}
+	}
+}
+
+// interLowEmpty returns what is empty of the intersections that variable
+// tv was constrained from below by (see noteInterArgs), or nil.
+func (c *Checker) interLowEmpty(tp *types.TypeParamSym, tv *tvar) *emptyInter {
+	var e *emptyInter
+	for _, comps := range tv.interLow {
+		for i, a := range comps {
+			for _, b := range comps[i+1:] {
+				if a.HasVars() || b.HasVars() || a.K == types.Invalid || b.K == types.Invalid {
+					continue
+				}
+				switch {
+				case c.emptyIntersection(a, b):
+					return &emptyInter{tp: tp, comps: sortedTypes(comps)}
+				case e == nil && c.mayBeEmptyIntersection(a, b):
+					e = &emptyInter{tp: tp, comps: sortedTypes(comps), possible: true}
+				}
+			}
+		}
+	}
+	return e
+}
+
+// sortedTypes returns ts in the order of their names, as kotlinc lists the
+// components of an intersection it makes.
+func sortedTypes(ts []types.Type) []types.Type {
+	ts = slices.Clone(ts)
+	slices.SortFunc(ts, func(a, b types.Type) int { return strings.Compare(a.String(), b.String()) })
+	return ts
+}
+
+// statementInters returns what records, once pending, the generic calls
+// that are branches of an if or a when whose value isn't used, are
+// complete, the calls of them that K2 infers into an empty intersection:
+// its synthetic call's variable is fixed first, to the other branches'
+// type, of which a call's variable that nothing else constrains is then
+// a subtype, besides its declared bounds: T of fun <T : JsonNode> set()
+// in when (v) { null -> node.set() else -> Unit } is JsonNode & Unit.
+// kc infers such a call on its own instead (see unusedJoin), the Unit of
+// the other branches left out. bodies are the branches; an if without an
+// else has a nil one, and no synthetic call.
+func (c *Checker) statementInters(pending []pendingBranch, bodies ...*syntax.Block) func() {
+	type cand struct {
+		x     *syntax.Call
+		tv    *tvar
+		s     *system
+		bound []types.Type
+	}
+	var cands []cand
+	for _, p := range pending {
+		if p.sys == nil || !p.unused || len(p.sys.lambdas) > 0 || len(p.body.Stmts) == 0 {
+			continue
+		}
+		es, ok := p.body.Stmts[len(p.body.Stmts)-1].(*syntax.ExprStmt)
+		if !ok {
+			continue
+		}
+		x, ok := es.X.(*syntax.Call)
+		tv := p.sys.varOf(p.t.Flex())
+		if !ok || tv == nil || tv.star || tv.proj || tv.synth || len(tv.lower) > 0 || len(tv.lits) > 0 || ownUpper(tv) {
+			continue
+		}
+		var bound []types.Type
+		for _, b := range append(slices.Clip(tv.declUp), tv.v.Bounds...) {
+			if b = p.sys.apply(b); !slices.Contains(bound, b) && !b.HasVars() && b.K != types.Invalid && !(b.K == types.Any && b.N) {
+				bound = append(bound, b)
+			}
+		}
+		if len(bound) > 0 {
+			cands = append(cands, cand{x, tv, p.sys, bound})
+		}
+	}
+	if len(cands) == 0 {
+		return func() {}
+	}
+	other := types.NothingType
+	for _, b := range bodies {
+		if b == nil {
+			return func() {}
+		}
+		if slices.ContainsFunc(pending, func(p pendingBranch) bool { return p.body == b }) {
+			continue
+		}
+		switch t := b.T; {
+		case t.K == types.Invalid || t.HasVars():
+			return func() {}
+		case t.K == types.Nothing:
+		case other.K == types.Nothing:
+			other = t
+		default:
+			j, ok := c.join(other, t)
+			if !ok {
+				return func() {}
+			}
+			other = j
+		}
+	}
+	if other.K == types.Nothing || other.K == types.Null {
+		return func() {}
+	}
+	return func() {
+		for _, cd := range cands {
+			comps := append(slices.Clip(cd.bound), other)
+			var e *emptyInter
+			for _, b := range cd.bound {
+				switch {
+				case c.emptyIntersection(b, other):
+					e = &emptyInter{tp: cd.tv.v, comps: comps}
+				case e == nil && c.mayBeEmptyIntersection(b, other):
+					e = &emptyInter{tp: cd.tv.v, comps: comps, possible: true}
+				}
+				if e != nil && !e.possible {
+					break
+				}
+			}
+			if e == nil {
+				continue
+			}
+			if c.emptyInters == nil {
+				c.emptyInters = map[*syntax.Call]emptyInter{}
+			}
+			c.emptyInters[cd.x] = *e
+		}
+	}
+}
+
+// lowerIntersection returns the intersection that variable tv of solved
+// system s, of value t, is fixed to from below, as K2 fixes it to the
+// common supertype of its lower constraints: an intersection one is the
+// only one, as T of flexible(x) for an x smart cast to Inv<Unit> &
+// String, or t, an intersection of supertypes of several, as A & B of
+// select(c, d) for classes C : A, B and D : A, B. Otherwise it is the
+// invalid type.
+func (s *system) lowerIntersection(tv *tvar, t types.Type) types.Type {
+	var lows []types.Type
+	for _, l := range tv.lower {
+		if l = s.final(l); l.K != types.Nothing {
+			lows = append(lows, l)
+		}
+	}
+	switch {
+	case len(lows) == 0 || len(tv.lits) > 0:
+		return types.InvalidType
+	case len(lows) == 1 && lows[0].NonNull().IsIntersection():
+		return lows[0].NonNull()
+	case t.NonNull().IsIntersection():
+		return t.NonNull()
+	}
+	return types.InvalidType
+}
+
+// lambdaBranchInters moves the warnings of the branches of when x that
+// are calls with lambdas, which K2 completes together with the when, onto
+// the first of them, keeping the last one's: K2 reports the variables
+// those calls infer at the first one, a later report replacing an earlier
+// one.
+func (c *Checker) lambdaBranchInters(x *syntax.When) {
+	var first *syntax.Call
+	var last *emptyInter
+	for _, b := range x.Branches {
+		if b.Body == nil || len(b.Body.Stmts) == 0 {
+			continue
+		}
+		es, ok := b.Body.Stmts[len(b.Body.Stmts)-1].(*syntax.ExprStmt)
+		if !ok {
+			continue
+		}
+		call, ok := es.X.(*syntax.Call)
+		if !ok || !slices.ContainsFunc(call.Args, func(a syntax.Expr) bool { _, ok := a.(*syntax.Lambda); return ok }) {
+			continue
+		}
+		if first == nil {
+			first = call
+		}
+		if e, ok := c.emptyInters[call]; ok {
+			last = &e
+			delete(c.emptyInters, call)
+		}
+	}
+	if last != nil {
+		c.emptyInters[first] = *last
+	}
 }

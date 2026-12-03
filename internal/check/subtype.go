@@ -778,8 +778,11 @@ func (c *Checker) commonSuper(a, b types.Type, depth int) types.Type {
 func (c *Checker) minimalSupers(shared []types.Type) types.Type {
 	var min []types.Type
 	for _, s := range shared {
-		if s.C.External && s.C.KProps == nil && s.C.KotlinName == "" && len(s.C.TypeParams) == 0 {
-			continue // a Java class's supertypes keep the first
+		if s.C.External && s.C.KProps == nil && s.C.KotlinName == "" && len(s.C.TypeParams) == 0 && !s.C.Missing {
+			// A Java class's supertypes keep the first; a missing
+			// class (see missingClass), a Kotlin library's, is as K2
+			// sees it, of an unknown kind.
+			continue
 		}
 		below := false
 		for _, o := range shared {
@@ -925,7 +928,7 @@ func (c *Checker) stubConstraint(t, u types.Type) *stubRun {
 // make it warn that the intersection may be empty, and differing type
 // arguments, Inv<Int> & Inv<Number>, don't count.
 func (c *Checker) emptyIntersection(t, u types.Type) bool {
-	ts, us := c.boundClasses(t, nil, 0), c.boundClasses(u, nil, 0)
+	ts, us := c.interClasses(t), c.interClasses(u)
 	for _, a := range ts {
 		for _, b := range us {
 			if a.Interface || b.Interface {
@@ -947,7 +950,7 @@ func (c *Checker) emptyIntersection(t, u types.Type) bool {
 // FINAL_CLASS_AND_INTERFACE: a final class and an interface it doesn't
 // implement.
 func (c *Checker) mayBeEmptyIntersection(t, u types.Type) bool {
-	ts, us := c.boundClasses(t, nil, 0), c.boundClasses(u, nil, 0)
+	ts, us := c.interClasses(t), c.interClasses(u)
 	for _, a := range ts {
 		a.Ensure()
 		for _, b := range us {
@@ -965,6 +968,17 @@ func (c *Checker) mayBeEmptyIntersection(t, u types.Type) bool {
 		}
 	}
 	return false
+}
+
+// interClasses returns the classes t is, as emptyIntersection takes
+// them: boundClasses, and Unit's, a final class too.
+func (c *Checker) interClasses(t types.Type) []*types.ClassSym {
+	if t.K == types.Unit {
+		if u := c.u.ext.class("kotlin/Unit"); u != nil {
+			return []*types.ClassSym{u}
+		}
+	}
+	return c.boundClasses(t, nil, 0)
 }
 
 // boundClasses appends the classes t is: its own, or those of a type

@@ -641,6 +641,7 @@ func (c *Checker) exprStmt(x syntax.Expr) types.Type {
 		t = c.ifExpr(x, noWant, false)
 	case *syntax.When:
 		t = c.whenExpr(x, noWant, false)
+		c.lambdaBranchInters(x)
 	case *syntax.Try:
 		t = c.tryExpr(x, noWant, false)
 	case *syntax.Unary:
@@ -724,7 +725,11 @@ func (c *Checker) varStmt(s *syntax.VarStmt) {
 		v := c.value(s.Init, t)
 		c.initExpr = prev
 		n := len(c.errs)
-		c.assignableExpr(v, t, s.Init, mismatchPos(s.Init), "INITIALIZER_TYPE_MISMATCH")
+		if c.componentEntry != "" {
+			c.componentMismatch(v, t)
+		} else {
+			c.assignableExpr(v, t, s.Init, mismatchPos(s.Init), "INITIALIZER_TYPE_MISMATCH")
+		}
 		c.noInferInit(s.Init, n)
 	default:
 		c.elvisFull, _ = s.Init.(*syntax.Binary) // see elvisHint
@@ -1044,8 +1049,11 @@ func (c *Checker) destructure(s *syntax.Destructure) {
 				component = m.Name
 			}
 		}
+		if call != nil && vs.Type != nil {
+			c.componentEntry, c.componentAt = component, componentPos(s, vs)
+		}
 		c.varStmt(vs)
-		c.nameBasedRead = nil
+		c.nameBasedRead, c.componentEntry = nil, ""
 		if call == nil || i == 0 || call.Sym == nil {
 			continue
 		}
