@@ -3,6 +3,8 @@ package check
 import (
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -400,6 +402,16 @@ func (c *Checker) invisibleMemberProp(x *syntax.Member, rt types.Type) (types.Ty
 		x.Prop = f
 		return c.memberSubst(rt, f.Owner).Apply(f.Type), true
 	}
+	if g := hiddenGetter(cls, x.Name); g != nil {
+		// javaClass.somethingPrivate of a private getSomethingPrivate():
+		// K2's synthetic property, which the code can't see.
+		what := "private"
+		if g.PackagePrivate {
+			what = "package-private"
+		}
+		c.errorf(x.P, "INVISIBLE_REFERENCE", "cannot access '%s': it is %s in '%s'", x.Name, what, g.Owner.DisplayName())
+		return types.InvalidType, true
+	}
 	n := len(c.errs)
 	if t, ok := c.javaProperty1(x, rt, true); ok && x.Getter != nil {
 		if len(c.errs) == n {
@@ -413,6 +425,99 @@ func (c *Checker) invisibleMemberProp(x *syntax.Member, rt types.Type) (types.Ty
 		return types.InvalidType, true
 	}
 	return types.Type{}, false
+}
+
+// invisibleThisProp reports the name x, which nothing the code can see
+// declares, if the supertypes of this's class declare properties of the
+// name it can't see, as K2 does: INVISIBLE_REFERENCE for one, as a
+// superclass's private property, and NONE_APPLICABLE for several. Or if
+// a supertype's companion it can't see declares one: INVISIBLE_REFERENCE
+// of the companion.
+func (c *Checker) invisibleThisProp(x *syntax.Ident) bool {
+	if c.this == nil || c.file.SuppressInvisible {
+		return false
+	}
+	cls := c.classOf(c.this.Type)
+	if cls == nil {
+		return false
+	}
+	var ps []*types.VarSym
+	cls.Supertypes(func(s *types.ClassSym) bool {
+		if s != cls && !s.External {
+			if p := s.Prop(x.Name); p != nil && !slices.Contains(ps, p) && !c.propVisible(p) {
+				ps = append(ps, p)
+			}
+		}
+		return true
+	})
+	switch len(ps) {
+	case 0:
+		// A property of a supertype's companion the code can't see, as
+		// a private one: the companion is what K2 reports.
+		var comp *types.ClassSym
+		cls.Supertypes(func(s *types.ClassSym) bool {
+			if k := s.Companion; s != cls && k != nil && !k.External && k.Prop(x.Name) != nil && !c.classVisible(k) {
+				comp = k
+			}
+			return comp == nil
+		})
+		if comp == nil {
+			return false
+		}
+		n := len(c.errs)
+		if c.checkClassVisible(comp, x.P); len(c.errs) == n {
+			return false
+		}
+	case 1:
+		c.invisibleProp(x.P, ps[0])
+	default:
+		c.errorf(x.P, "NONE_APPLICABLE", "none of the following candidates is applicable: the %d properties '%s' of the supertypes are invisible", len(ps), x.Name)
+	}
+	return true
+}
+
+// invisibleStarStatic reports the name x, which nothing the code can see
+// declares, if a Java source class whose members a star import brings,
+// import J.*, has a static field of the name the code can't see, as K2
+// does: INVISIBLE_REFERENCE.
+func (c *Checker) invisibleStarStatic(x *syntax.Ident) bool {
+	if c.file.SuppressInvisible {
+		return false
+	}
+	for _, owner := range c.starOwners {
+		if owner.JavaHidden == nil {
+			continue
+		}
+		for _, f := range owner.JavaHidden.Fields {
+			if f.Kind == types.Static && f.Name == x.Name {
+				what := "private"
+				if f.PackagePrivate {
+					what = "package-private"
+				}
+				c.errorf(x.P, "INVISIBLE_REFERENCE", "cannot access '%s': it is %s in '%s'", x.Name, what, owner.DisplayName())
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// hiddenGetter returns the getter of a Java source class's property
+// name, a method of cls or a superclass that Kotlin can't use
+// (types.JavaHidden), or nil.
+func hiddenGetter(cls *types.ClassSym, name string) *types.FunSym {
+	if r, _ := utf8.DecodeRuneInString(name); !unicode.IsLower(r) {
+		return nil
+	}
+	getter := types.GetterName(name)
+	for s := cls; s != nil && s.JavaHidden != nil; s = s.Super {
+		for _, f := range s.JavaHidden.Methods {
+			if !f.Static && f.Name == getter && len(f.Params) == 0 && len(f.TypeParams) == 0 {
+				return f
+			}
+		}
+	}
+	return nil
 }
 
 // hiddenField returns the instance field name of a Java source class,

@@ -67,6 +67,12 @@ func (c *Checker) annotationClassOf(a *syntax.Annotation, owner *types.ClassSym,
 	if k := c.requiredTargetAmbiguity(a, cls); k != nil {
 		return k
 	}
+	if cls.External && cls.Private && cls.Internal && cls.Outer == nil && !c.file.SuppressInvisible && !a.Implicit {
+		// Another module's internal annotation class, as the standard
+		// library's @kotlin.internal.InlineOnly: K2 resolves it, and
+		// reports it as any other use of a class it can't see.
+		c.errorf(a.P, "INVISIBLE_REFERENCE", "cannot access '%s': it is internal in file", cls.DisplayName())
+	}
 	return cls
 }
 

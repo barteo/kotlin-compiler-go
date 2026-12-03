@@ -283,7 +283,9 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 				}
 			} else if (c.dotRecv == nil || c.dotRecv.X != syntax.Expr(x)) && c.packageName(x.Name) {
 				c.errorf(x.P, "EXPRESSION_EXPECTED_PACKAGE_FOUND", "expression expected, but a package name found")
-			} else if !c.unseenTop(x.P, x.Name, false) && !c.wrongReceiverProp(x.P, x.Name, true) {
+			} else if c.invisibleThisProp(x) || c.invisibleStarStatic(x) {
+				return types.InvalidType
+			} else if !c.unseenTop(x.P, x.Name, false) && !c.wrongMemberExt(x.P, x.Name, false) && !c.wrongReceiverProp(x.P, x.Name, true) {
 				c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 			}
 			return types.InvalidType
@@ -3365,7 +3367,7 @@ func (c *Checker) member1(x *syntax.Member) types.Type {
 		c.noteQualifierSafe(x)
 		return types.InvalidType
 	}
-	if id, ok := x.X.(*syntax.Ident); ok && c.starQualifierAmbiguity(id) {
+	if id, ok := x.X.(*syntax.Ident); ok && c.starQualifierAmbiguity(id, x) {
 		return types.InvalidType
 	}
 	c.entriesQualifier(x.X)
@@ -3658,6 +3660,14 @@ func (c *Checker) memberOn(x *syntax.Member, xt types.Type) types.Type {
 			}
 			if c.wrongReceiverProp(x.P, x.Name, false) {
 				return c.wrongRecvRet
+			}
+			if c.assignTarget != x && c.nameBasedRead != x && x.Written && len(c.wrongRecvFuns(x.Name)) > 0 {
+				// f.qux of extension functions qux of other receivers:
+				// K2 resolves it as the call f.qux(), whose receiver none
+				// takes.
+				c.errorf(x.P, "FUNCTION_CALL_EXPECTED", "function invocation '%s()' expected", x.Name)
+				c.wrongReceiver1(x.P, x.Name, false, c.wrongRecvFuns)
+				return types.InvalidType
 			}
 			c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 		}
@@ -4246,6 +4256,10 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 		} else if !c.unseenTop(fn.P, name, true) {
 			if c.namedRecvCall(x, fn) {
 				return c.call(x, want, sink)
+			}
+			if c.wrongMemberExt(fn.P, name, true) {
+				c.args(x, nil)
+				return types.InvalidType
 			}
 			if c.wrongReceiver(fn.P, name, true) {
 				c.args(x, nil)
@@ -5122,6 +5136,12 @@ func (c *Checker) index(x *syntax.Index, name string, args []syntax.Expr, want t
 	x.Call = call
 	n := len(c.errs)
 	t := c.expr(call, want)
+	if len(c.errs) == n && (call.Invoke || call.Sym != nil && call.Sym.Name == "invoke") {
+		// a[i] resolved to a property get of a function type, invoked:
+		// a property isn't an operator.
+		c.errorf(x.X.Pos(), "NOT_FUNCTION_AS_OPERATOR", "property '%s' cannot be used as operator", name)
+		return types.InvalidType
+	}
 	if c.incDecIndex == 0 {
 		c.noIndexMethod(n, x.P, name)
 	}
@@ -5263,6 +5283,18 @@ func (c *Checker) builtinMember(x *syntax.Call, fn *syntax.Member, rt types.Type
 			return c.resolve(x, cands, want, sink)
 		}
 		c.errorf(x.Args[0].Pos(), "NONE_APPLICABLE", "type mismatch: inferred type is %s but %s was expected", at, rt)
+		return types.InvalidType
+	}
+	if n, ok := types.OperatorFuns[fn.Name]; ok && n == 1 && rt.IsNumeric() && len(x.Args) != n && x.Names == nil && !c.builtinShadowed(fn.Name, rt, x) && len(c.extCalleesFor(fn.Name, rt, x)) == 0 {
+		// 1.plus(): a number's binary operator functions are overloads
+		// for each type of number, none of which takes the arguments.
+		// Without one, every overload misses its other: kotlinc reports
+		// that once, beside NONE_APPLICABLE.
+		c.errorf(fn.P, "NONE_APPLICABLE", "none of the following candidates is applicable: the %s functions of %s take one argument", fn.Name, rt)
+		if len(x.Args) == 0 {
+			c.errorf(fn.P, "NO_VALUE_FOR_PARAMETER", "no value passed for parameter 'other'")
+		}
+		c.args(x, nil)
 		return types.InvalidType
 	}
 	type sig struct {
@@ -5656,7 +5688,9 @@ func (c *Checker) ifBranch(b *syntax.Block, want types.Type, valueUsed, together
 		}
 	}
 	if want.K != types.Invalid && want.K != types.Any && !want.HasVars() || len(b.Stmts) == 0 {
-		return c.block(b, want, valueUsed)
+		t := c.block(b, want, valueUsed)
+		c.lambdaBranchMismatch(b, t, want, valueUsed)
+		return t
 	}
 	es, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt)
 	if !ok {
@@ -5711,6 +5745,26 @@ func (c *Checker) ifBranch(b *syntax.Block, want types.Type, valueUsed, together
 		return bt
 	}
 	return types.NothingType
+}
+
+// lambdaBranchMismatch reports branch b of type t, which ends in a lambda,
+// where the expected type want of the if or the when isn't a function
+// type the lambda's is a subtype of: K2's synthetic call checks the
+// lambda against its parameter, and reports its ARGUMENT_TYPE_MISMATCH
+// too, besides the mismatch of the whole.
+func (c *Checker) lambdaBranchMismatch(b *syntax.Block, t, want types.Type, valueUsed bool) {
+	if !valueUsed || len(b.Stmts) == 0 || want.K == types.Invalid || want.K == types.Any || want.HasVars() || want.HasParams() || want.Flex().IsFunc() || t.K == types.Invalid {
+		return
+	}
+	es, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt)
+	if !ok {
+		return
+	}
+	l, ok := es.X.(*syntax.Lambda)
+	if !ok || l.Anon || l.Ref != nil || !t.Flex().IsFunc() || c.subtype(t, want) {
+		return
+	}
+	c.errorf(l.P, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is '%s', but '%s' was expected", t, want)
 }
 
 // branchLambda checks pending branch p, a lambda (see pendingBranch),

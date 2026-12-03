@@ -813,3 +813,35 @@ func cutOuter(ref, seg *syntax.TypeRef) *syntax.TypeRef {
 	}
 	return &r
 }
+
+// wrongOuterAlias reports x.TA() of a typealias TA, in scope, of an inner
+// class whose outer class rt isn't one of, as for typealias TA =
+// Inner.InnerInner and an Outer x: K2 resolves the alias's constructor,
+// inapplicable to the receiver.
+func (c *Checker) wrongOuterAlias(p syntax.Pos, name string, rt types.Type) bool {
+	a := c.lookupAlias(name)
+	if a == nil {
+		return false
+	}
+	n := c.aliasClass(a)
+	if n == nil || n.External || !n.Inner || n.Outer == nil || rt.K == types.Invalid {
+		return false
+	}
+	if cls := c.classOf(rt.NonNull()); cls == nil || cls.IsSubclassOf(n.Outer) {
+		return false
+	}
+	c.errorf(p, "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "candidate 'constructor(): %s' is inapplicable because of a receiver type mismatch. Actual receiver type is '%s'.", n.DisplayName(), rt)
+	return true
+}
+
+// innermostRecv returns the type of the innermost implicit receiver, or
+// InvalidType if there is none.
+func (c *Checker) innermostRecv() types.Type {
+	if n := len(c.recvs); n > 0 {
+		return c.recvs[n-1].sym.Type
+	}
+	if c.this != nil {
+		return c.this.Type
+	}
+	return types.InvalidType
+}

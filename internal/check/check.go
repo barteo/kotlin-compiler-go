@@ -5337,6 +5337,9 @@ func (c *Checker) assignable(from, to types.Type, p syntax.Pos, name string) {
 func (c *Checker) assignableExpr(from, to types.Type, x syntax.Expr, p syntax.Pos, name string) {
 	n := len(c.errs)
 	c.assignable(from, to, p, name)
+	if len(c.errs) == n+1 {
+		c.emptyLambdaResult(c.errs[n], x, to)
+	}
 	if isNullLit(x) {
 		return
 	}
@@ -5345,6 +5348,37 @@ func (c *Checker) assignableExpr(from, to types.Type, x syntax.Expr, p syntax.Po
 			e.Name = name
 		}
 	}
+}
+
+// emptyLambdaResult renames mismatch e of value x, expected of type to, a
+// call whose result is its lambda's, as run { }, with a lambda without
+// statements: as K2, which gives the lambda the expected type first, its
+// Unit is a mismatch of the lambda's whole function type,
+// ARGUMENT_TYPE_MISMATCH (see resultMismatch).
+func (c *Checker) emptyLambdaResult(e *syntax.Error, x syntax.Expr, to types.Type) {
+	call, ok := x.(*syntax.Call)
+	if !ok || call.Sym == nil || len(call.Args) == 0 || !call.Sym.Ret.IsParam() || call.Sym.Ret.N {
+		return
+	}
+	l, ok := call.Args[len(call.Args)-1].(*syntax.Lambda)
+	if !ok || l.Anon || l.Body == nil || len(l.Body.Stmts) != 0 {
+		return
+	}
+	lt := l.Type()
+	if !lt.IsFunc() || lt.A.Get(lt.A.Len()-1).T.K != types.Unit {
+		return
+	}
+	if !slices.ContainsFunc(call.Sym.Params, func(p *types.VarSym) bool {
+		return p.Type.IsFunc() && p.Type.A.Get(p.Type.A.Len()-1).T == call.Sym.Ret
+	}) {
+		return
+	}
+	args := slices.Clone(lt.A.List)
+	args[len(args)-1] = types.Arg{T: to}
+	want := types.GenericType(lt.C, args)
+	want.E = lt.E
+	e.Name, e.Pos = "ARGUMENT_TYPE_MISMATCH", l.P
+	e.Msg = fmt.Sprintf("argument type mismatch: actual type is '%s', but '%s' was expected", lt, want)
 }
 
 // cancelled reports whether done, a context's Done channel, is closed.

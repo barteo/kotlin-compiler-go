@@ -2701,7 +2701,19 @@ func (c *Checker) superCall(x *syntax.Call, fn *syntax.Member, s *syntax.Super, 
 		return c.call(x, want, sink)
 	}
 	if len(ms) == 0 {
-		c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
+		if hidden := c.javaMethods(st.C, fn.Name); len(hidden) > 0 {
+			// Only functions the code can't see, as the supertype's
+			// private ones: K2 resolves to one, and reports it, as for
+			// any other receiver (see javaCall).
+			t := c.resolve(x, c.memberCallees(hidden, st), want, sink)
+			if f := x.Sym; f != nil && c.funVisible(f) {
+				c.invisibleFun(fn.P, f)
+			}
+			return t
+		}
+		if !c.unseenMember(fn.P, st.C, "fun", fn.Name) {
+			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
+		}
 		c.args(x, nil)
 		return types.InvalidType
 	}
