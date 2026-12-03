@@ -883,3 +883,35 @@ func trailingLambda(e syntax.Expr) *syntax.Lambda {
 	}
 	return nil
 }
+
+// markElseless records e, an if without an else or a when that isn't
+// exhaustive used as an expression, which kotlinc reports (see
+// elselessJumps).
+func (c *Checker) markElseless(e syntax.Expr) {
+	if c.elseless == nil {
+		c.elseless = map[syntax.Expr]bool{}
+	}
+	c.elseless[e] = true
+}
+
+// elselessJumps reports whether e is an if or when markElseless recorded
+// whose branches all jump. kotlinc types it Nothing, the join of its
+// branches, so the code after x ?: if (b) return sees x not null.
+func (c *Checker) elselessJumps(e syntax.Expr) bool {
+	e = unchecked(e)
+	if !c.elseless[e] {
+		return false
+	}
+	switch e := e.(type) {
+	case *syntax.If:
+		return c.blockCFGJumps(e.Then)
+	case *syntax.When:
+		for _, br := range e.Branches {
+			if !c.blockCFGJumps(br.Body) {
+				return false
+			}
+		}
+		return len(e.Branches) > 0
+	}
+	return false
+}

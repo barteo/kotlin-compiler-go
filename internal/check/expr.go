@@ -1090,7 +1090,7 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 		if c.u.rec != nil {
 			c.u.rec.Elvis(x, c.subtype(xt.NonNull(), yt))
 		}
-		if yt.K == types.Nothing {
+		if yt.K == types.Nothing || yt.K == types.Invalid && c.elselessJumps(x.Y) {
 			// x ?: return: the code after it sees x not null.
 			c.scope.narrows = append(c.scope.narrows, c.elvisNonNull(x.X)...)
 		}
@@ -5617,8 +5617,9 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 	c.pop()
 	if x.Else == nil {
 		exits = append(exits, c.startExit(vars, whenFalse))
-	}
-	if x.Else == nil {
+		if valueUsed && !c.tailIfs[x] {
+			c.markElseless(x)
+		}
 		if valueUsed && !c.tailIfs[x] {
 			c.errorf(x.P, "INVALID_IF_AS_EXPRESSION", "'if' must have both main and 'else' branches if used as an expression")
 			return types.InvalidType
@@ -6561,6 +6562,9 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 		}
 	}
 	if !exhaustive {
+		if valueUsed && !x.Soft {
+			c.markElseless(x)
+		}
 		exits = append(exits, c.startExit(vars, later)) // no branch matched
 	}
 	if x.Soft && (!exhaustive || softFail) {

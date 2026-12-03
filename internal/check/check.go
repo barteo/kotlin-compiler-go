@@ -424,6 +424,10 @@ type Checker struct {
 	// coveredWhens are the whens with a subject whose branches cover all
 	// its values, without an else.
 	coveredWhens map[*syntax.When]bool
+	// elseless are the ifs without an else and the whens that aren't
+	// exhaustive used as expressions, which kotlinc reports (see
+	// elselessJumps).
+	elseless map[syntax.Expr]bool
 	// redundantElses are the whens whose else branch is redundant: see
 	// noteRedundantElse.
 	redundantElses map[*syntax.When]bool
