@@ -561,3 +561,87 @@ actual fun identity(value: Int): Int = value
 		t.Errorf("calls %s, want %s", g, w)
 	}
 }
+
+func TestPlainViewAmbiguousTry(t *testing.T) {
+	srcs := []string{`package a
+
+expect fun platform(tag: String): Int
+fun jumping(): Int {
+    val value = try {
+        platform("a")
+    } catch (e: IllegalStateException) {
+        return 0
+    }
+    println(value)
+    return value
+}
+fun yielding(): Int {
+    val value = try {
+        platform("b")
+    } catch (e: IllegalStateException) {
+        0
+    }
+    println(value)
+    return value
+}
+fun withFinally(): Int {
+    val value = try {
+        platform("c")
+    } catch (e: IllegalStateException) {
+        return 0
+    } finally {
+        println("f")
+    }
+    println(value)
+    return value
+}
+fun statement() {
+    try {
+        platform("d")
+    } catch (e: IllegalStateException) {
+        return
+    }
+    println("after")
+}
+`, `package a
+
+actual fun platform(tag: String): Int = tag.length
+`}
+	sources := make([]Source, len(srcs))
+	for i := range srcs {
+		sources[i] = Source{Path: fmt.Sprintf("/m/f%d.kt", i), Text: &srcs[i]}
+	}
+	s := OpenFacts(withJDK(t))
+	defer s.Close()
+	m, err := s.Update(context.Background(), sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	snap := m.Files[0].Snapshot
+	var got []string
+	for _, f := range m.Facts.Data().Facts {
+		if f.Element.Snapshot != snap.ID() {
+			continue
+		}
+		n := snap.Node(f.Element.Node)
+		if f.Unreachable && strings.HasPrefix(n.Text(), "val value") {
+			t.Errorf("unreachable: %s", n.Text())
+		}
+		if n.NumericKind() != psi.KindCALL_EXPRESSION || !strings.HasPrefix(n.Text(), "println") {
+			continue
+		}
+		state := "none"
+		if f.Call != nil {
+			state = "resolved"
+		}
+		if f.Unreachable {
+			state += ",unreachable"
+		}
+		got = append(got, n.Text()+":"+state)
+	}
+	want := "[println(value):none,unreachable println(value):resolved println(\"f\"):resolved println(value):none,unreachable println(\"after\"):resolved]"
+	if g := fmt.Sprint(got); g != want {
+		t.Errorf("println calls\n%s, want\n%s", g, want)
+	}
+}
