@@ -2307,7 +2307,7 @@ func (c *Checker) superCtor(d *syntax.ClassDecl) {
 	}
 	c.resolve(x, cands, want, nil)
 	if d.Sym.Object {
-		c.selfCalls(d.Sym, x)
+		c.selfCalls(d.Sym, x, sc == d.Sym.Outer)
 	}
 	if sc.Local {
 		c.localConstructed(sc) // the class passes its superclass's captures
@@ -2393,10 +2393,16 @@ func declaresMember(cls *types.ClassSym, name string) bool {
 }
 
 // selfCalls reports the uses of object obj in its own superclass's
-// constructor call x, which runs before the object exists: prop, this.prop
-// and Companion.prop in companion object : Foo(...).
-func (c *Checker) selfCalls(obj *types.ClassSym, x *syntax.Call) {
-	self := func(e syntax.Expr) bool {
+// constructor call x, which runs before the object exists. As kotlinc
+// (until KT-66754), an object whose superclass is the class it is nested
+// in, nested, can't use itself at all: prop, this.prop and
+// Companion.prop in companion object : Foo(...). Any other can name
+// itself, but not use its this: object O : Foo(this.prop) is an error,
+// object O : Foo(O.prop) isn't.
+func (c *Checker) selfCalls(obj *types.ClassSym, x *syntax.Call, nested bool) {
+	// receiver reports whether e is the object; self, whether it is
+	// one of its uses that kotlinc reports.
+	receiver := func(e syntax.Expr) bool {
 		switch e := e.(type) {
 		case *syntax.Ident:
 			return e.Object == obj
@@ -2404,6 +2410,12 @@ func (c *Checker) selfCalls(obj *types.ClassSym, x *syntax.Call) {
 			return e.Object == obj
 		case *syntax.This:
 			return e.Obj == obj
+		}
+		return false
+	}
+	self := func(e syntax.Expr) bool {
+		if _, ok := e.(*syntax.This); ok || nested {
+			return receiver(e)
 		}
 		return false
 	}
@@ -2418,8 +2430,12 @@ func (c *Checker) selfCalls(obj *types.ClassSym, x *syntax.Call) {
 				return false // runs later, when the object exists
 			}
 			at := e
-			if id, ok := e.(*syntax.Ident); ok && id.Member != nil && self(id.Member.X) {
-				at = id // a member of the object in scope
+			if id, ok := e.(*syntax.Ident); ok && id.Member != nil && receiver(id.Member.X) {
+				at = id // a member of the object in scope, on its this
+				if !nested {
+					c.errorf(at.Pos(), "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "cannot access '<this>' before the instance has been initialized")
+					return false
+				}
 				if declaresMember(obj, id.Name) {
 					// One the object declares, not inherits, as kotlinc
 					// reports it.
@@ -2428,6 +2444,9 @@ func (c *Checker) selfCalls(obj *types.ClassSym, x *syntax.Call) {
 				}
 			} else if !self(e) {
 				return true
+			} else if !nested {
+				c.errorf(at.Pos(), "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "cannot access '<this>' before the instance has been initialized")
+				return false
 			}
 			c.errorf(at.Pos(), "SELF_CALL_IN_NESTED_OBJECT_CONSTRUCTOR_ERROR", "self call in nested object constructor is prohibited")
 			return false

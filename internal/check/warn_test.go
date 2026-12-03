@@ -1101,6 +1101,29 @@ func TestWarningsAliasExpansionDeprecated(t *testing.T) {
 	checkReference(t, "testdata/alias_deprecated.kt", Options{Warnings: true})
 }
 
+// TestWarningsRealWorld checks warnings that kc reported in libraries
+// that kotlinc compiles without them, reduced to testdata/realworld.kt:
+// @Suppress over a declaration's lines without a body, and casts to
+// Java classes that are Kotlin ones in kc, against kotlinc's.
+func TestWarningsRealWorld(t *testing.T) {
+	checkReference(t, "testdata/realworld.kt", Options{Warnings: true})
+}
+
+// TestWarningsAliasImport checks that a constructor call of a class that
+// the file imports isn't one of another package's deprecated typealias of
+// the same name, nor is a use of its companion object, against kotlinc's
+// warnings of testdata/aliasimport.
+func TestWarningsAliasImport(t *testing.T) {
+	checkReferenceFiles(t, Options{Warnings: true}, "testdata/aliasimport/lib.kt", "testdata/aliasimport/core.kt", "testdata/aliasimport/same.kt", "testdata/aliasimport/use.kt")
+}
+
+// TestStarImportedCtorAndFun checks that a call of a name that a star
+// import brings as a class and a function takes the one its arguments'
+// types fit, without kotlinc's errors or warnings of testdata/starctor.
+func TestStarImportedCtorAndFun(t *testing.T) {
+	checkReferenceFiles(t, Options{Warnings: true}, "testdata/starctor/lexer.kt", "testdata/starctor/use.kt")
+}
+
 // TestWarningsContextParameterNames checks the warnings of context
 // parameters named otherwise in an override, or in two supertypes,
 // against kotlinc's of testdata/ctxnames.kt.

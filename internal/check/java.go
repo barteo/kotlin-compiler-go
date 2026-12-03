@@ -3601,11 +3601,25 @@ func (c *Checker) ctorBeatsFuns(cls *types.ClassSym, fs []*types.FunSym, x *synt
 	if !cls.External {
 		ctors = c.visibleCtors(cls)
 	}
+	// A function marked @LowPriorityInOverloadResolution gives way to a
+	// constructor that takes the arguments' types, as kotlinx-datetime's
+	// fun LocalDate(year: Int, monthNumber: Int, dayOfMonth: Int) to
+	// LocalDate's constructor(year: Int, month: Int, day: Int).
+	var ts []types.Type
+	takes := func(k *types.FunSym) bool {
+		if ts == nil {
+			ts = c.argTypes(x)
+		}
+		return c.takeTypes([]*types.FunSym{k}, x, ts)
+	}
 	for _, k := range ctors {
 		if !c.mayTake(k, x) {
 			continue
 		}
-		if !slices.ContainsFunc(fit, func(g *types.FunSym) bool { return !c.paramsMoreSpecific(k, g) || c.paramsMoreSpecific(g, k) }) {
+		beats := func(g *types.FunSym) bool {
+			return c.paramsMoreSpecific(k, g) && !c.paramsMoreSpecific(g, k) || g.LowPriority && !k.LowPriority && takes(k)
+		}
+		if !slices.ContainsFunc(fit, func(g *types.FunSym) bool { return !beats(g) }) {
 			return true
 		}
 	}
@@ -3647,8 +3661,19 @@ func (c *Checker) starCtorTiesFuns(name string, cls *types.ClassSym, fs []*types
 	if len(fit) == 0 {
 		return false
 	}
+	// By the arguments' types too, which mayTake doesn't check: with
+	// fun Lexer(json: Json, source: String) and class Lexer(source:
+	// String, config: Config), Lexer(json, text) calls the function.
+	var ts []types.Type
+	takes := func(f *types.FunSym) bool {
+		if ts == nil {
+			ts = c.argTypes(x)
+		}
+		return c.takeTypes([]*types.FunSym{f}, x, ts)
+	}
 	for _, k := range c.visibleCtors(cls) {
-		if c.mayTake(k, x) && !slices.ContainsFunc(fit, func(g *types.FunSym) bool { return c.paramsMoreSpecific(g, k) && !c.paramsMoreSpecific(k, g) }) {
+		if c.mayTake(k, x) && !slices.ContainsFunc(fit, func(g *types.FunSym) bool { return c.paramsMoreSpecific(g, k) && !c.paramsMoreSpecific(k, g) }) &&
+			takes(k) && slices.ContainsFunc(fit, takes) {
 			return true
 		}
 	}
@@ -4185,6 +4210,13 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 		fit := false
 		for _, f := range ms {
 			fit = fit || c.mayTake(f, x)
+		}
+		if fit && hasLambda(x.Args) && !slices.ContainsFunc(cands, func(cl callee) bool { return c.lambdasFitMember(cl, x) }) {
+			// Nor do members whose parameter, the class's type parameter
+			// as the receiver gives it, takes no lambda: Fmt<Comps>'s
+			// format(value: T) gives way to Fmt<Comps>.format(block) in
+			// kotlinx-datetime's format.format { }.
+			fit = false
 		}
 		if !fit || c.refsMissAll(cands, x) && !c.refsMissAll(exts, x) {
 			return c.resolve(x, exts, want, sink)
@@ -4956,4 +4988,32 @@ func unsignedLiteral(x syntax.Expr) bool {
 			return false
 		}
 	}
+}
+
+// lambdasFitMember reports whether member callee cl may take call x's
+// lambdas, its parameters' types substituted as its receiver gives
+// them: format(value: T) of a Fmt<Comps> takes no { }.
+func (c *Checker) lambdasFitMember(cl callee, x *syntax.Call) bool {
+	if !c.mayTake(cl.f, x) {
+		return false
+	}
+	amap, ok := mapArgs(cl.f, x)
+	if !ok {
+		return false
+	}
+	cl.amap, cl.names = amap, x.Names
+	for i, a := range x.Args {
+		l, ok := a.(*syntax.Lambda)
+		if !ok {
+			continue
+		}
+		p := cl.argType(i, x.Args)
+		if p.K != types.TypeParam || len(cl.recv) == 0 {
+			continue
+		}
+		if q := cl.recv.Apply(p); q.K != types.TypeParam && q.K != types.TypeVar && !q.HasParams() && !c.lambdaFits(l, q) {
+			return false
+		}
+	}
+	return true
 }

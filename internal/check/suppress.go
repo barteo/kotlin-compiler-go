@@ -402,7 +402,21 @@ func suppressRanges(d syntax.Decl, rs []suppressRange) []suppressRange {
 		rs = funRanges(rs, d.Getter)
 		rs = funRanges(rs, d.Setter)
 	case *syntax.ClassDecl:
-		rs = annotationsRange(rs, d.Annotations, d.P, d.End)
+		// Without a body, to the end of the supertypes: the superclass's
+		// constructor call's arguments may go on to further lines.
+		end := d.End
+		for _, s := range d.Supers {
+			var last any = s.Type
+			if s.Call != nil {
+				last = s.Call
+			} else if s.Delegate != nil {
+				last = s.Delegate
+			}
+			if e := (syntax.Pos{Line: nodeEnd(last).Line, Col: 1 << 30}); before(end, e) {
+				end = e
+			}
+		}
+		rs = annotationsRange(rs, d.Annotations, d.P, end)
 		rs = typeParamRanges(rs, d.TypeParams)
 		if as := d.CtorMods.Annotations; len(as) > 0 {
 			// The primary constructor's: its parameters.
@@ -435,11 +449,33 @@ func suppressRanges(d syntax.Decl, rs []suppressRange) []suppressRange {
 		}
 	case *syntax.SecondaryCtor:
 		end := syntax.Pos{Line: d.P.Line, Col: 1 << 30}
+		// Without a body, to the end of the parameters or of the call of
+		// this(...) or super(...), which may go on to further lines.
+		var last any
+		if n := len(d.Params); n > 0 {
+			last = d.Params[n-1]
+		}
+		if d.Delegation != nil {
+			last = d.Delegation
+		}
+		if last != nil {
+			if e := (syntax.Pos{Line: nodeEnd(last).Line, Col: 1 << 30}); before(end, e) {
+				end = e
+			}
+		}
 		if d.Body != nil {
 			end = nodeEnd(d.Body)
 		}
 		rs = annotationsRange(rs, d.Annotations, d.P, end)
 		rs = paramRanges(rs, d.Params)
+	case *syntax.TypeAliasDecl:
+		end := syntax.Pos{Line: d.P.Line, Col: 1 << 30}
+		if d.Type != nil {
+			if e := (syntax.Pos{Line: refEnd(d.Type).Line, Col: 1 << 30}); before(end, e) {
+				end = e
+			}
+		}
+		rs = annotationsRange(rs, d.Annotations, d.P, end)
 	}
 	return rs
 }
