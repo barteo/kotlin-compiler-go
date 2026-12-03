@@ -481,7 +481,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 		cls.SourceOuter = t.class(info.Inner.Outer)
 	}
 	// jSpecify's null-marked code: the class's members' by default.
-	classMarked := t.javaTypes && t.nullMarkedClass(cls, info)
+	classMarked := t.javaTypes && t.nullMarkedClass(cls.Name, info)
 	if info.Sig != "" || len(outer) > 0 {
 		t.classSignature(cls, info.Sig, outer, info.BoundAnnotations, info.TypeNulls, classMarked)
 	}
@@ -502,6 +502,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 	if t.javaTypes {
 		scopes = t.jsr305Scopes(info)
 	}
+	supers := sync.OnceValue(func() map[string][]superMethod { return t.superMethods(info) })
 	for _, m := range info.Methods {
 		if m.Default != nil && info.Access&classfile.AccAnnotation != 0 {
 			if cls.AnnotationDefaults == nil {
@@ -550,6 +551,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 		off := len(f.Params) - len(m.ParamAnnotations)
 		if t.javaTypes {
 			t.enhanceMethod(f, m, off, varargs, marked)
+			t.mergeOverridden(f, m, supers)
 		} else if m.Access&classfile.AccAbstract != 0 {
 			// An abstract method's parameter of a type parameter's type
 			// that is annotated as not null is a T & Any: the lambda for
@@ -796,6 +798,103 @@ func (t *classTable) enhanceMethod(f *types.FunSym, m classfile.Member, off int,
 			f.BoxedParams = append(f.BoxedParams, j)
 		}
 	}
+}
+
+// superMethod is a method of a supertype's class file, of class name.
+type superMethod struct {
+	name string
+	info *classfile.Info
+	m    classfile.Member
+}
+
+// superMethods returns the methods of the supertypes of the class of
+// info, as far as the class path has them, that a method of it can
+// override, by name and descriptor.
+func (t *classTable) superMethods(info *classfile.Info) map[string][]superMethod {
+	out := map[string][]superMethod{}
+	seen := map[string]bool{}
+	queue := append([]string{info.Super}, info.Interfaces...)
+	for k := 0; k < len(queue) && k < 64; k++ {
+		name := queue[k]
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		s, err := t.cp.Load(name)
+		if err != nil {
+			continue
+		}
+		queue = append(append(queue, s.Super), s.Interfaces...)
+		for _, m := range s.Methods {
+			if m.Access&(classfile.AccStatic|classfile.AccPrivate|classfile.AccSynthetic|classfile.AccBridge) == 0 && m.Name != "<init>" {
+				out[m.Name+m.Desc] = append(out[m.Name+m.Desc], superMethod{name, s, m})
+			}
+		}
+	}
+	return out
+}
+
+// mergeOverridden merges the nullability of the result and parameters of
+// Java method f, of class file member m, with that of the methods it
+// overrides, those of supers with its name and descriptor, as K2 does: a
+// parameter that one of them annotates otherwise is a platform type, and
+// so is a nullable result where one of them returns a non-null one. Such
+// a type inherits no nullability from them (see enhancedOverrides).
+// androidx's FileProvider.insert(@NonNull Uri, @NonNull ContentValues),
+// overriding ContentProvider's insert(@NonNull Uri, @Nullable
+// ContentValues), takes a ContentValues!.
+func (t *classTable) mergeOverridden(f *types.FunSym, m classfile.Member, supers func() map[string][]superMethod) {
+	if f.Static || m.Name == "<init>" || m.Access&classfile.AccPrivate != 0 {
+		return
+	}
+	definite := func(t types.Type) bool { return !t.P && !t.IsPrimitive() && t.K != types.Invalid && t.K != types.Unit }
+	ret := definite(f.Ret) && f.Ret.N
+	params := false
+	for _, p := range f.Params {
+		params = params || definite(p.Type)
+	}
+	if !ret && !params {
+		return
+	}
+	for _, s := range supers()[m.Name+m.Desc] {
+		m2 := s.m
+		// Unannotated types of null-marked code aren't null, but for a
+		// type parameter's, which the descriptor can't tell apart, and
+		// Object's equals's parameter.
+		marked := m2.Sig == "" && m.Name+m.Desc != "equals(Ljava/lang/Object;)Z" &&
+			(m2.NullMarked > 0 || m2.NullMarked == 0 && t.nullMarkedClass(s.name, s.info))
+		kind := func(as []string) nullKind {
+			if k := nullKindOf(as); k != nullNone || !marked {
+				return k
+			}
+			return nullNotNull
+		}
+		if ret && kind(append(classfile.Nullability(m2.Annotations, m2.When), topTypeNulls(m2.TypeNulls, classfile.TargetReturn, 0)...)) == nullNotNull {
+			f.Ret, f.MergedRet = platform(f.Ret), true
+			ret = false
+		}
+		off := len(f.Params) - len(m2.ParamAnnotations)
+		for j, p := range f.Params {
+			if !definite(p.Type) {
+				continue
+			}
+			var as []string
+			if i := j - off; i >= 0 && i < len(m2.ParamAnnotations) {
+				as = classfile.Nullability(m2.ParamAnnotations[i], paramWhen(m2, i))
+			}
+			if k := kind(append(as, topTypeNulls(m2.TypeNulls, classfile.TargetParam, j)...)); k == nullNotNull && p.Type.N || k == nullNullable && !p.Type.N {
+				p.Type, p.Merged = platform(p.Type), true
+			}
+		}
+	}
+}
+
+// platform returns t, a Java method's enhanced type, as the platform type
+// it is without the annotation at its top.
+func platform(t types.Type) types.Type {
+	t = t.Platform()
+	t.F = false
+	return t
 }
 
 // warnSignature sets the nullability, for warnings, of the result and
@@ -2858,7 +2957,7 @@ func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*
 			continue
 		}
 		var fo *types.FunSym
-		if f.Ret.P && (isJavaClass(f.Owner) || f.Platform && f.Owner.Java != nil) && kotlinNonNullRet(f) {
+		if f.Ret.P && !f.MergedRet && (isJavaClass(f.Owner) || f.Platform && f.Owner.Java != nil) && kotlinNonNullRet(f) {
 			cp := *f
 			cp.Ret.P, cp.Ret.N = false, false
 			if cp.Ret.K == types.Class && cp.Ret.C.ReadOnly != nil && readOnlyRet(f, cp.Ret.C.ReadOnly) {
@@ -2866,7 +2965,7 @@ func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*
 			}
 			fo = &cp
 		}
-		inheritRet := fo == nil && f.Ret.P && f.Ret.K != types.Invalid
+		inheritRet := fo == nil && f.Ret.P && !f.MergedRet && f.Ret.K != types.Invalid
 		if !isJavaClass(f.Owner) || !inheritRet && !slices.ContainsFunc(f.Params, func(p *types.VarSym) bool { return p.Type.P }) {
 			if fo != nil {
 				if out == nil {
@@ -2895,7 +2994,7 @@ func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*
 					retNullable = retNullable || r.N
 				}
 				for j, p := range f.Params {
-					if q := g.Params[j].Type; p.Type.P && !q.P && !types.MayBeNull(q) && q.K != types.Invalid {
+					if q := g.Params[j].Type; p.Type.P && !p.Merged && !q.P && !types.MayBeNull(q) && q.K != types.Invalid {
 						if fo == nil {
 							cp := *f
 							cp.Params = slices.Clone(f.Params)
