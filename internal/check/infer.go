@@ -125,6 +125,18 @@ type tvar struct {
 	// call's own type parameters, R <: T of <T : A, R : T>: a variable
 	// with no other constraints can't be inferred, as K2 has it.
 	declUp []types.Type
+	// inflexUp are the upper bounds Foo! that a V! <: Foo gave in a
+	// non-trivial direct incorporation, which the variable's lower
+	// bounds are then constrained by as Foo, as K2's
+	// forceInflexibilityForUpperTypeAtDirectIncorporation: a
+	// MyComparable? passed for T of a Java <T extends Comparable<? super
+	// T>> assertThat(T) gives T <: MyComparable!, which then rejects the
+	// candidate.
+	inflexUp []types.Type
+	// selectUp is set when the variable is the type of a branch of an if
+	// or a when whose result's variable is its upper bound too, which it
+	// can be inferred with (see selectBound).
+	selectUp bool
 	// uninferred is set when the variable was fixed without a value, as
 	// its call's error: a bound that is it says nothing of another
 	// variable, which can't be inferred either, as K of id(materialize())
@@ -192,12 +204,20 @@ type inferError struct {
 }
 
 type system struct {
-	c      *Checker
-	vars   []*tvar
-	byVar  map[*types.TypeParamSym]*tvar
-	vals   types.Subst // fixed variables
-	fixups []func(*system)
-	errs   []inferError
+	c *Checker
+	// nontrivial is set while a lower bound that isn't a variable is
+	// constrained by an upper bound of the same variable, K2's
+	// non-trivial direct incorporation (see tvar.inflexUp).
+	nontrivial bool
+	// equality counts the invariant type arguments being constrained,
+	// K2's equality constraints, of which a V! = Foo gives no
+	// tvar.inflexUp.
+	equality int
+	vars     []*tvar
+	byVar    map[*types.TypeParamSym]*tvar
+	vals     types.Subst // fixed variables
+	fixups   []func(*system)
+	errs     []inferError
 	// lambdas are lambda arguments not checked yet. A generic call that is
 	// an argument of another call leaves those whose parameter types are
 	// still unknown to the outer call.
@@ -357,6 +377,7 @@ func (s *system) clone() *system {
 		c.tailLow = slices.Clip(tv.tailLow)
 		c.typeArgUp = slices.Clip(tv.typeArgUp)
 		c.flexLower = slices.Clip(tv.flexLower)
+		c.inflexUp = slices.Clip(tv.inflexUp)
 		c.argUp, c.argTopUp = slices.Clip(tv.argUp), slices.Clip(tv.argTopUp)
 		c.strictArg = slices.Clip(tv.strictArg)
 		c.inCapt = slices.Clone(tv.inCapt)
@@ -594,6 +615,9 @@ func (s *system) sub(a, b types.Type) {
 			// <T extends @NotNull Object> nl(List<T>) is a mismatch for a
 			// String? s (see tvar.strictArg).
 			b = b.Platform()
+			if s.nontrivial && s.equality == 0 && !slices.Contains(tv.inflexUp, b) && !slices.Contains(tv.upper, b) {
+				tv.inflexUp = append(tv.inflexUp, b)
+			}
 		}
 		s.addUpper(tv, b)
 	case a.K == types.Nothing:
@@ -739,8 +763,10 @@ func (s *system) subArgs(sup, b types.Type) {
 				continue
 			}
 			s.nest++
+			s.equality++
 			s.sub(ta.T, ba.T)
 			s.sub(ba.T, ta.T)
+			s.equality--
 			s.nest--
 		}
 	}
@@ -823,7 +849,7 @@ func (s *system) addLower(tv *tvar, t types.Type) {
 		tv.strictArg = append(tv.strictArg, t)
 	}
 	for _, u := range tv.upper {
-		s.sub(t, u)
+		s.incorporate(tv, t, u)
 	}
 	if t.K == types.Class && t.HasVars() && !s.c.onlyStubs(t) {
 		// As K2's declared upper bound constraint, a proper declared
@@ -836,6 +862,59 @@ func (s *system) addLower(tv *tvar, t types.Type) {
 			}
 		}
 	}
+}
+
+// stubJoin returns the common supertype of val, a proper lower bound of
+// a variable being fixed, and l, one with variables in it of a class
+// that isn't a supertype of val's, as K2's, which takes those variables
+// as stub types equal to any type: WithArgument<Int> and
+// WithoutArgument<T> of class WithArgument<T>(t: T) : Base<T> and
+// WithoutArgument<T> : Base<T> give Base<Int>, which T is then Int for.
+// Not if the two have different proper type arguments.
+func (s *system) stubJoin(val, l types.Type) (types.Type, bool) {
+	c := s.c
+	if val.P || l.A == nil {
+		return types.Type{}, false
+	}
+	stars := make([]types.Arg, l.A.Len())
+	for i := range stars {
+		stars[i] = types.Arg{V: types.Star}
+	}
+	j := c.lub(val.NonNull(), types.GenericType(l.C, stars))
+	if j.K != types.Class || j.C == nil || j.A == nil {
+		return types.Type{}, false
+	}
+	supV, ok1 := c.asSuper(val.NonNull(), j.C)
+	supL, ok2 := c.asSuper(l, j.C)
+	if !ok1 || !ok2 || supV.A == nil || supL.A == nil || supV.A.Len() != supL.A.Len() {
+		return types.Type{}, false
+	}
+	for i, a := range supL.A.List {
+		if va := supV.A.List[i]; a.T.HasVars() {
+			if a.V != va.V && a.V != types.Inv {
+				return types.Type{}, false
+			}
+		} else if a != va {
+			return types.Type{}, false
+		}
+	}
+	if val.N {
+		supV = supV.Nullable()
+	}
+	return supV, true
+}
+
+// incorporate constrains lower bound l of tv by its upper bound u, as
+// K2's direct incorporation, non-trivial if l isn't a variable: an
+// upper bound of tv.inflexUp, Foo!, is then Foo.
+func (s *system) incorporate(tv *tvar, l, u types.Type) {
+	if slices.Contains(tv.inflexUp, u) {
+		u = u.Flex()
+	}
+	saved, eq := s.nontrivial, s.equality
+	s.nontrivial, s.equality = s.varOf(l.Flex()) == nil, 0
+	s.sub(l, u)
+	s.nontrivial, s.equality = saved, eq
 }
 
 // argUpper reports whether an upper bound added now is one of tv.argUp.
@@ -853,10 +932,10 @@ func (s *system) addFlexLower(tv *tvar, t types.Type) {
 	tv.lower = append(tv.lower, t)
 	tv.flexLower = append(tv.flexLower, t)
 	for _, u := range tv.upper {
-		if s.flexRelaxes(tv, u) {
+		if s.flexRelaxes(tv, u) && !slices.Contains(tv.inflexUp, u) {
 			s.sub(t.NonNull(), u)
 		} else {
-			s.sub(t, u)
+			s.incorporate(tv, t, u)
 		}
 	}
 }
@@ -912,10 +991,10 @@ func (s *system) addUpper(tv *tvar, t types.Type) {
 		tv.strictArg = append(tv.strictArg, t)
 	}
 	for _, l := range tv.lower {
-		if slices.Contains(tv.flexLower, l) && s.flexRelaxes(tv, t) {
+		if slices.Contains(tv.flexLower, l) && s.flexRelaxes(tv, t) && !slices.Contains(tv.inflexUp, t) {
 			l = l.NonNull()
 		}
-		s.sub(l, t)
+		s.incorporate(tv, l, t)
 	}
 	// Below another variable, it is below that one's declared bound too,
 	// as in Kotlin: X of f<X>(g<Y : Any>()) for f's G<X> and g's G<Y> is
@@ -1273,7 +1352,7 @@ func (s *system) fix(tv *tvar) {
 	}
 	val := types.InvalidType
 	captured := false
-	declOnly := len(tv.lower) == 0 && len(tv.lits) == 0 && len(tv.upper) > 0 && !tv.star && !tv.synth &&
+	declOnly := len(tv.lower) == 0 && len(tv.lits) == 0 && len(tv.upper) > 0 && !tv.star && !tv.synth && !tv.selectUp &&
 		!slices.ContainsFunc(tv.upper, func(u types.Type) bool { return !slices.Contains(tv.declUp, u) })
 	if declOnly {
 		// A builder's variable is inferred from its lambda's stubs.
@@ -1305,6 +1384,8 @@ func (s *system) fix(tv *tvar) {
 					sup = sup.Nullable()
 				}
 				val = sup
+			} else if j, ok := s.stubJoin(val, l); ok {
+				val = j
 			}
 		}
 		if len(tv.lits) > 0 && !litsFit(tv.lits, val) {
@@ -1389,9 +1470,12 @@ func (s *system) fix(tv *tvar) {
 		// only warns that it is empty, with declared bounds too (a
 		// candidate with one is inapplicable among others: see
 		// emptyUppers).
+		// So does a type parameter of the code, as S <: K and S <: I2 of
+		// fun <T, S : T> Bar<T>.f(Foo<in S>) for a Foo<K> and a Bar<I2>,
+		// K & I2.
 		comps := []types.Type{val}
 		for _, u := range uppers {
-			if !c.subtype(val, u) && intersectable(u) && intersectable(val) {
+			if !c.subtype(val, u) && intersectableOrParam(u) && intersectableOrParam(val) {
 				comps = append(comps, u)
 			}
 		}
@@ -1431,6 +1515,23 @@ func (s *system) fix(tv *tvar) {
 		}
 	case tv.synth:
 		val = types.InvalidType
+	case tv.selectUp && len(tv.v.Bounds) > 0:
+		// Bounded by a synthetic call's result too (see selectBound), as
+		// K2 has it: its declared bound, whose value isn't used.
+		val = types.AnyType.Nullable()
+		var bs []types.Type
+		for _, b := range tv.v.Bounds {
+			if b = s.apply(b); !b.HasVars() {
+				bs = append(bs, b)
+			}
+		}
+		switch len(bs) {
+		case 0:
+		case 1:
+			val = bs[0]
+		default:
+			val = c.intersect(bs)
+		}
 	default:
 		if b, ok := s.platformBound(tv); ok {
 			val = b

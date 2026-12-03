@@ -1016,8 +1016,11 @@ func (c *Checker) covers(t types.Type, cv *coverage) bool {
 	case t.K == types.TypeParam:
 		// A value of a type parameter's type is a value of each of its
 		// bounds, as in K2: when (e) over a T : MyEnum covers its
-		// entries.
+		// entries. A T & Any of a T : Sealed? is a Sealed.
 		for _, b := range t.Param().Bounds {
+			if t.D {
+				b = b.NonNull()
+			}
 			if c.covers(b, cv) {
 				return true
 			}

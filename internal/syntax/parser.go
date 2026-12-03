@@ -14,9 +14,11 @@ import (
 
 type parser struct {
 	file string
-	toks []Token
-	i    int
-	err  *Error
+	// importAliases are the paths of the file's imports by their aliases.
+	importAliases map[string]string
+	toks          []Token
+	i             int
+	err           *Error
 	// annotationArg is set for an annotation's argument, parsed apart
 	// (ParseAnnotationArg), where an anonymous function can have a name
 	// that kotlinc reports apart. Elsewhere such code fails, for the
@@ -843,7 +845,14 @@ func (p *parser) parseFile() *File {
 	}
 	for t := p.tok(); t.Kind == IDENT && t.Text == "import"; t = p.tok() {
 		p.decl(func() {
-			f.Imports = append(f.Imports, p.parseImport())
+			imp := p.parseImport()
+			f.Imports = append(f.Imports, imp)
+			if imp.Alias != "" && !imp.Star {
+				if p.importAliases == nil {
+					p.importAliases = map[string]string{}
+				}
+				p.importAliases[imp.Alias] = imp.Path
+			}
 			p.endOfStatement()
 		})
 		p.skipSemis()
@@ -2406,6 +2415,9 @@ func (p *parser) annotationArgs(i, end int) []AnnotationArg {
 			i++
 		}
 		arg.Toks = AnnotationArgToks(p.toks[start:i])
+		if len(arg.Toks) == 1 && arg.Toks[0].Kind == IDENT {
+			arg.Imported = p.importAliases[arg.Toks[0].Text]
+		}
 		args = append(args, arg)
 		i++ // the comma
 	}
@@ -3579,7 +3591,7 @@ func (p *parser) stringLit(t Token) Expr {
 			p.err = errs[0]
 			panic(bailout{})
 		}
-		sub := &parser{file: p.file, toks: toks}
+		sub := &parser{file: p.file, toks: toks, importAliases: p.importAliases}
 		func() {
 			defer func() {
 				if r := recover(); r != nil {

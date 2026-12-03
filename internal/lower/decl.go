@@ -62,7 +62,16 @@ func (l *lowerer) file(root psi.NodeRef) *syntax.File {
 			}
 		case psi.KindIMPORT_LIST:
 			for _, d := range kids(c) {
-				l.decl(d, func() { f.Imports = append(f.Imports, l.importDirective(d)) })
+				l.decl(d, func() {
+					imp := l.importDirective(d)
+					f.Imports = append(f.Imports, imp)
+					if imp.Alias != "" && !imp.Star {
+						if l.importAliases == nil {
+							l.importAliases = map[string]string{}
+						}
+						l.importAliases[imp.Alias] = imp.Path
+					}
+				})
 			}
 		case psi.KindSEMICOLON:
 		default:

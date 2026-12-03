@@ -2,6 +2,7 @@ package check
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -455,6 +456,7 @@ func (c *Checker) reifiedTypes(pos syntax.Pos, f *types.FunSym, sub types.Subst,
 		switch {
 		case tp.Reified && len(written) == len(f.TypeParams) && written[i].Type != nil && written[i].Type.And != nil:
 			c.errorf(written[i].P, "DEFINITELY_NON_NULLABLE_AS_REIFIED", "cannot use definitely-non-nullable type as a reified type argument")
+		case tp.Reified && t.IsParam() && !t.Param().Reified && c.reifiedDeprecated(pos, tp.Name, t):
 		case tp.Reified && t.IsParam() && !t.Param().Reified:
 			c.errorf(pos, "TYPE_PARAMETER_AS_REIFIED", "cannot use '%s' as reified type parameter", t.Param().Name)
 		case tp.Reified && erasedArrayElem(t) != nil:
@@ -478,6 +480,28 @@ func (c *Checker) reifiedTypes(pos syntax.Pos, f *types.FunSym, sub types.Subst,
 	// of type parameters with recursive bounds, T : Comparable<T>, as
 	// well: no TYPEOF_NON_REIFIED_TYPE_PARAMETER_WITH_RECURSIVE_BOUND.
 	return ts
+}
+
+// reifiedDeprecated warns of t, a type parameter or an intersection
+// inferred for reified type parameter tp, if it is definitely non-null
+// or flexible, T & Any or (A & B)!, and reports whether it did: K2 checks
+// what is inside such a type as a deprecation warning until Kotlin 2.6
+// (ReportReificationProblemsInDnnAndFlexible).
+func (c *Checker) reifiedDeprecated(pos syntax.Pos, tp string, t types.Type) bool {
+	if !t.D && !t.P {
+		return false
+	}
+	const later = ". This will become an error in language version 2.6. See: https://youtrack.jetbrains.com/issue/KTLC-399"
+	if t.IsIntersection() {
+		var names []string
+		for _, b := range t.Param().Bounds {
+			names = append(names, "'"+b.String()+"'")
+		}
+		c.warnf(pos, "TYPE_INTERSECTION_AS_REIFIED_DEPRECATION_WARNING", "type argument for reified type parameter '%s' was inferred to the intersection of [%s]. Reification of an intersection type results in the common supertype being used. This may lead to subtle issues and an explicit type argument is encouraged"+later, tp, strings.Join(names, " & "))
+		return true
+	}
+	c.warnf(pos, "TYPE_PARAMETER_AS_REIFIED_DEPRECATION_WARNING", "cannot use '%s' as reified type parameter. Use a class instead"+later, t.Param().Name)
+	return true
 }
 
 // publicInline checks the body of an inline function that is public API,

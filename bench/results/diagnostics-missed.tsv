@@ -107,11 +107,6 @@ tests/operatorsOverloading/PropertyInvoke.kt	PropertyInvoke.kt:72	NOT_FUNCTION_A
 tests/operatorsOverloading/PropertyInvoke.kt	PropertyInvoke.kt:92	NOT_FUNCTION_AS_OPERATOR	missing-check
 tests/overload/kt22004.kt	kt22004.kt:10	CONFLICTING_JVM_DECLARATIONS	nearby
 tests/overload/noConflictingOverloadsWithDeprecatedHidden/ConflictingOverloadsIdenticalValsInClass.kt	ConflictingOverloadsIdenticalValsInClass.kt:6	CONFLICTING_JVM_DECLARATIONS	nearby
-tests/override/overrideWithFlexibleBaseBox.kt	main.kt:10	NOTHING_TO_OVERRIDE	accepted
-tests/override/overrideWithFlexibleBaseBox.kt	main.kt:9	ABSTRACT_MEMBER_NOT_IMPLEMENTED	accepted
-tests/override/overrideWithFlexibleBaseBox2.kt	main.kt:1	ABSTRACT_MEMBER_NOT_IMPLEMENTED	accepted
-tests/override/overrideWithFlexibleBaseBox2.kt	main.kt:2	NOTHING_TO_OVERRIDE	accepted
-tests/override/overrideWithFlexibleBaseBox2.kt	main.kt:4	NOTHING_TO_OVERRIDE	accepted
 tests/override/overrideWithFlexibleBaseReceiver.kt	main.kt:10	ABSTRACT_MEMBER_NOT_IMPLEMENTED	missing-check
 tests/override/overrideWithFlexibleBaseReceiver.kt	main.kt:19	ABSTRACT_MEMBER_NOT_IMPLEMENTED	missing-check
 tests/override/overrideWithFlexibleBaseReceiver2.kt	main.kt:10	ABSTRACT_MEMBER_NOT_IMPLEMENTED	missing-check

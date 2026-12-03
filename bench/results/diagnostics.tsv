@@ -600,7 +600,7 @@ tests/annotations/compilerRequiredArguments/contextSensitiveResolution.kt	skip	L
 tests/annotations/compilerRequiredArguments/emptySpreadInVarargTarget.kt	rejects invalid	on an expected line	
 tests/annotations/compilerRequiredArguments/enumClassImportAliased.kt	rejects invalid	on an expected line	
 tests/annotations/compilerRequiredArguments/enumClassTypeAliased.kt	accepts valid		
-tests/annotations/compilerRequiredArguments/enumEntryAliasedToAnotherEntry.kt	rejects valid	'_' is deprecated with level ERROR	enumEntryAliasedToAnotherEntry.kt:13: 'aliasedLevel' is deprecated with level ERROR
+tests/annotations/compilerRequiredArguments/enumEntryAliasedToAnotherEntry.kt	accepts valid		
 tests/annotations/compilerRequiredArguments/mixedVarargTargets.kt	rejects invalid	on an expected line	
 tests/annotations/compilerRequiredArguments/namedAndPositionalArguments.kt	rejects invalid	on an expected line	
 tests/annotations/compilerRequiredArguments/nonLiteralCompilerRequiredStringArguments.kt	skip	ALLOW_KOTLIN_PACKAGE	
@@ -2647,7 +2647,7 @@ tests/crv/expectActual/actualizeTypealiasToUnspecified.kt	skip	LANGUAGE
 tests/crv/expectActual/actualizeUnspecified.kt	skip	LANGUAGE	
 tests/crv/expectActual/inheritanceInCommon.kt	skip	LANGUAGE	
 tests/crv/expectActual/noMemberInExpect.kt	skip	LANGUAGE	
-tests/crv/ignorabilityOnClassMembers.kt	rejects valid	unresolved reference: _	ignorabilityOnClassMembers.kt:65: unresolved reference: MyTypealias
+tests/crv/ignorabilityOnClassMembers.kt	accepts valid		
 tests/crv/ignorabilityOnOverride.kt	accepts valid		
 tests/crv/inheritanceChainIgnorability.kt	accepts valid		
 tests/crv/javaAnnotationsOverride.kt	accepts valid		
@@ -4247,11 +4247,11 @@ tests/generics/suppressVarianceConflict.kt	accepts valid
 tests/generics/tpAsReified/CapturedAsReified.kt	rejects invalid	on an expected line	
 tests/generics/tpAsReified/ClassDereference.kt	rejects invalid	on an expected line	
 tests/generics/tpAsReified/Conventions.kt	rejects invalid	on an expected line	
-tests/generics/tpAsReified/DeprecationWarnings.kt	rejects valid	cannot use '_' as reified type parameter: use a class instead	test.kt:3: cannot use 'Comparable<*> & Serializable' as reified type parameter: use a class instead
+tests/generics/tpAsReified/DeprecationWarnings.kt	accepts valid		
 tests/generics/tpAsReified/GenericArrayAsReifiedArgument.kt	rejects invalid	on an expected line	
 tests/generics/tpAsReified/GenericAsReifiedArgument.kt	accepts valid		
 tests/generics/tpAsReified/InConstructor.kt	rejects invalid	on an expected line	
-tests/generics/tpAsReified/InDnnTypeNotReportProblemsInDnnAndFlexible.kt	rejects valid	cannot use '_' as reified type parameter	InDnnTypeNotReportProblemsInDnnAndFlexible.kt:12: cannot use 'T' as reified type parameter
+tests/generics/tpAsReified/InDnnTypeNotReportProblemsInDnnAndFlexible.kt	accepts valid		
 tests/generics/tpAsReified/InDnnTypeReportProblemsInDnnAndFlexible.kt	skip	LANGUAGE	
 tests/generics/tpAsReified/InFlexibleType.kt	skip	LANGUAGE	
 tests/generics/tpAsReified/InFunction.kt	rejects invalid	on an expected line	
@@ -4287,7 +4287,7 @@ tests/implicitTypeIntersectionOverrideFromOtherModule.kt	accepts valid
 tests/implicitTypeSubstituteOverrideFromOtherModule.kt	accepts valid		
 tests/implicitTypeSubstituteOverrideInNestedClassFromOtherModule.kt	accepts valid		
 tests/implicitTypeWithTypeBound.kt	accepts valid		
-tests/implicitWhenSubjectSmartCastWithComplexExpression.kt	rejects valid	type mismatch: inferred type is _ but _ was expected	implicitWhenSubjectSmartCastWithComplexExpression.kt:25: type mismatch: inferred type is KtSourceElement? but KtSourceElement was expected
+tests/implicitWhenSubjectSmartCastWithComplexExpression.kt	accepts valid		
 tests/implicitWhenSubjectStabilityProblem.kt	accepts valid		
 tests/imports/AllUnderImportsAmbiguity.kt	rejects invalid	on an expected line	
 tests/imports/AllUnderImportsLessPriority.kt	accepts valid		
@@ -4694,7 +4694,7 @@ tests/inference/emptyIntersectionTypes/kt45461_31.kt	accepts valid
 tests/inference/emptyIntersectionTypes/kt45461_32.kt	accepts valid		
 tests/inference/emptyIntersectionTypes/kt45461_33.kt	accepts valid		
 tests/inference/emptyIntersectionTypes/kt45461_34.kt	accepts valid		
-tests/inference/emptyIntersectionTypes/kt45461_35.kt	rejects valid	type mismatch: inferred type is _ but _ was expected	kt45461_35.kt:17: type mismatch: inferred type is Foo<K> but Foo<in Inv<in Inv<in Number>>> was expected
+tests/inference/emptyIntersectionTypes/kt45461_35.kt	accepts valid		
 tests/inference/emptyIntersectionTypes/kt45461_35_Enabled.kt	skip	LANGUAGE	
 tests/inference/emptyIntersectionTypes/kt45461_4.kt	accepts valid		
 tests/inference/emptyIntersectionTypes/kt45461_5.kt	accepts valid		
@@ -5850,7 +5850,7 @@ tests/j+k/importedInnerClassOfGenericOuterIsRaw.kt	accepts valid
 tests/j+k/inheritAbstractSamAdapter.kt	accepts valid		
 tests/j+k/inheritanceStaticMethodFromInterface.kt	rejects invalid	on an expected line	
 tests/j+k/inheritedInnerOuterArgs.kt	accepts valid		
-tests/j+k/inheritedInnerQualifiedRawType.kt	rejects valid	type mismatch: inferred type is _ but _ was expected	test.kt:4: type mismatch: inferred type is Any! but String was expected
+tests/j+k/inheritedInnerQualifiedRawType.kt	accepts valid		
 tests/j+k/innerLightClass.kt	accepts valid		
 tests/j+k/innerNestedClassFromJava.kt	rejects invalid	on an expected line	
 tests/j+k/integerNotNullable.kt	accepts valid		
@@ -6177,7 +6177,7 @@ tests/javac/typeParameters/ComplexCase.kt	accepts valid
 tests/javac/typeParameters/InheritedInnerAndTypeParameterWithSameNames.kt	accepts valid		
 tests/javac/typeParameters/InnerWithTypeParameter.kt	accepts valid		
 tests/javac/typeParameters/NestedWithInner.kt	accepts valid		
-tests/javac/typeParameters/OwnNestedClassAndTypeParameterWithSameNames.kt	rejects valid	unresolved reference: _	test.kt:5: unresolved reference: length
+tests/javac/typeParameters/OwnNestedClassAndTypeParameterWithSameNames.kt	accepts valid		
 tests/javac/typeParameters/SeveralInnersWithTypeParameters.kt	accepts valid		
 tests/javac/typeParameters/TypeParametersInInnerAndOuterWithSameNames.kt	accepts valid		
 tests/jvm/casesFromMT/dottedJdkNestedClassFqn.kt	accepts valid		
@@ -7505,14 +7505,14 @@ tests/override/nothingToOverrideMessage.kt	rejects invalid	on an expected line
 tests/override/nothingToOverrideMessageWithJava.kt	rejects invalid	on an expected line	
 tests/override/overrideMemberFromFinalClass.kt	rejects invalid	on an expected line	
 tests/override/overrideOfBadSuperType.kt	rejects invalid	on an expected line	
-tests/override/overrideWithFlexibleBaseBox.kt	accepts invalid	ABSTRACT_MEMBER_NOT_IMPLEMENTED; NOTHING_TO_OVERRIDE	main.kt:9: ABSTRACT_MEMBER_NOT_IMPLEMENTED
-tests/override/overrideWithFlexibleBaseBox2.kt	accepts invalid	ABSTRACT_MEMBER_NOT_IMPLEMENTED; NOTHING_TO_OVERRIDE	main.kt:1: ABSTRACT_MEMBER_NOT_IMPLEMENTED
+tests/override/overrideWithFlexibleBaseBox.kt	rejects invalid	on an expected line	
+tests/override/overrideWithFlexibleBaseBox2.kt	rejects invalid	on an expected line	
 tests/override/overrideWithFlexibleBaseReceiver.kt	rejects invalid	on an expected line	
 tests/override/overrideWithFlexibleBaseReceiver2.kt	rejects invalid	on an expected line	
 tests/override/overrideWithFlexibleBaseReceiver3.kt	accepts valid		
 tests/override/overrideWithFlexibleBaseReceiver4.kt	accepts valid		
 tests/override/overridesWithFlexibleBase.kt	accepts valid		
-tests/override/overridesWithFlexibleBase2.kt	rejects valid	class '_' is not abstract and does not implement abstract members: '_', '_'	main.kt:2: class 'FooImpl' is not abstract and does not implement abstract members: 'bar', 'foo'
+tests/override/overridesWithFlexibleBase2.kt	accepts valid		
 tests/override/overridesWithFlexibleBase3.kt	accepts valid		
 tests/override/overridesWithFlexibleBase4.kt	rejects invalid	on an expected line	
 tests/override/overridesWithFlexibleBase5.kt	accepts valid		
@@ -7818,7 +7818,7 @@ tests/problems/kt41492.kt	accepts valid
 tests/problems/kt42346.kt	accepts valid		
 tests/problems/kt43707.kt	accepts valid		
 tests/problems/kt43907.kt	accepts valid		
-tests/problems/kt44574.kt	rejects valid	type mismatch: inferred type is _ but _ was expected	kt44574.kt:14: type mismatch: inferred type is Base.WithoutArgument<<error>> but Base.WithArgument<Int> was expected
+tests/problems/kt44574.kt	accepts valid		
 tests/problems/kt4597.kt	rejects invalid	on an expected line	
 tests/problems/kt46675.kt	rejects invalid	on an expected line	
 tests/problems/kt47626.kt	accepts valid		
@@ -9697,7 +9697,7 @@ tests/typeArguments/inTypeAliasChainToObject.kt	skip	LANGUAGE
 tests/typeArguments/inTypeAliasInGetClass.kt	skip	LANGUAGE_FEATURE_TOGGLED	
 tests/typeArguments/inTypeAliasToArrayInGetClass.kt	skip	LANGUAGE_FEATURE_TOGGLED	
 tests/typeArguments/inTypeRefsInPackages.kt	skip	LANGUAGE_FEATURE_TOGGLED	
-tests/typeArguments/inTypeRefsInPackagesInternalError.kt	rejects valid	type arguments are only allowed on an outer class of an inner class: _	part1/part2/part3/test.kt:9: type arguments are only allowed on an outer class of an inner class: part1.part2.part3.C
+tests/typeArguments/inTypeRefsInPackagesInternalError.kt	accepts valid		
 tests/typeArguments/inUnit.kt	skip	LANGUAGE_FEATURE_TOGGLED	
 tests/typeExposureAsABound.kt	skip	LANGUAGE	
 tests/typeExposureAsAnInternalBound.kt	skip	LANGUAGE	
@@ -10106,8 +10106,8 @@ tests/when/ExhaustiveEnumMixed.kt	rejects invalid	on an expected line
 tests/when/ExhaustiveInitialization.kt	accepts valid		
 tests/when/ExhaustiveNoInitialization.kt	accepts valid		
 tests/when/ExhaustiveNullable.kt	accepts valid		
-tests/when/ExhaustiveNullableSelfType.kt	rejects valid	'_' expression must be exhaustive, add necessary '_' branch	ExhaustiveNullableSelfType.kt:54: 'when' expression must be exhaustive, add necessary 'else' branch
-tests/when/ExhaustiveOnTypeParameterWithSealedClassUpperBound.kt	rejects valid	'_' expression must be exhaustive, add necessary '_' branch	ExhaustiveOnTypeParameterWithSealedClassUpperBound.kt:18: 'when' expression must be exhaustive, add necessary 'else' branch
+tests/when/ExhaustiveNullableSelfType.kt	accepts valid		
+tests/when/ExhaustiveOnTypeParameterWithSealedClassUpperBound.kt	accepts valid		
 tests/when/ExhaustiveOnTypeParameterWithSealedInterfaceUpperBound.kt	skip	LANGUAGE	
 tests/when/ExhaustiveOnTypeParameterWithSealedUpperBound.kt	rejects invalid	on an expected line	
 tests/when/ExhaustivePlatformAnnotated.kt	rejects invalid	on an expected line	
@@ -10150,7 +10150,7 @@ tests/when/RedundantElse.kt	accepts valid
 tests/when/ReservedExhaustiveWhen.kt	rejects invalid	on an expected line	
 tests/when/TopLevelSealed.kt	rejects invalid	on an expected line	
 tests/when/TypeParameterError.kt	skip	LANGUAGE	
-tests/when/TypeParameterWarning.kt	rejects valid	cannot infer type for type parameter '_'. Specify it explicitly.	test.kt:11: cannot infer type for type parameter 'T'. Specify it explicitly.
+tests/when/TypeParameterWarning.kt	accepts valid		
 tests/when/When.kt	rejects invalid	on an expected line	
 tests/when/WhenTypeDisjunctions.kt	accepts valid		
 tests/when/deprecatedSyntaxInConditionsNoSubject.kt	rejects invalid	on an expected line	
@@ -11085,7 +11085,7 @@ testsWithStdLib/inference/kt4975.kt	accepts valid
 testsWithStdLib/inference/mapNotNullWithElvis.kt	accepts valid		
 testsWithStdLib/inference/nothingType/dontInferToNullableNothingInDelegates.kt	accepts valid		
 testsWithStdLib/inference/nothingType/dontSpreadWarningToNotReturningNothingSubResolvedAtoms.kt	accepts valid		
-testsWithStdLib/inference/nullabilityForFlexibleArgumentsIncorporation.kt	rejects valid	cannot infer type for type parameter '_'. Specify it explicitly.	test.kt:5: cannot infer type for type parameter 'T'. Specify it explicitly.
+testsWithStdLib/inference/nullabilityForFlexibleArgumentsIncorporation.kt	accepts valid		
 testsWithStdLib/inference/performance/kt41644.kt	accepts valid		
 testsWithStdLib/inference/performance/kt41741.kt	accepts valid		
 testsWithStdLib/inference/performance/kt42195.kt	accepts valid		

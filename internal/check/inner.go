@@ -280,6 +280,11 @@ func innerAlias(a *types.AliasSym) bool {
 // Outer<A>.Inner<B>, or in the outer class's code, its own type
 // parameters.
 func (c *Checker) innerType(ref *syntax.TypeRef) types.Type {
+	if pkg := c.argsOnPackage(ref); pkg != nil {
+		// part1<Int>.part2.C: arguments of a package, which K2 leaves
+		// out once it has reported them.
+		return c.resolveType(cutOuter(ref, pkg))
+	}
 	if a := c.lookupAlias(ref.Name); a != nil && a.Outer != nil && ref.Outer != nil && innerAlias(a) {
 		return c.outerAliasType(a, ref)
 	} else if a != nil && c.refLHS {
@@ -759,4 +764,52 @@ func countSegmentArgs(ref *syntax.TypeRef) int {
 		n += len(seg.Args)
 	}
 	return n
+}
+
+// argsOnPackage reports the type arguments on the package segments of
+// ref's outer types, and returns the innermost such segment, or nil. As
+// K2 2.5 has it, those of the package right before the first class are
+// an error, p.q<Int>.C, and those of an enclosing package only a warning,
+// p<Int>.q.C (ForbidUselessTypeArgumentsIn26 is off).
+func (c *Checker) argsOnPackage(ref *syntax.TypeRef) *syntax.TypeRef {
+	segs := []*syntax.TypeRef{ref}
+	for o := ref.Outer; o != nil; o = o.Outer {
+		segs = append(segs, o)
+	}
+	var pkg *syntax.TypeRef
+	for i := len(segs) - 1; i >= 1; i-- {
+		o := segs[i]
+		if !c.u.isPackage(o.Name) || c.lookupClass(o.Name) != nil || c.lookupAlias(o.Name) != nil {
+			break
+		}
+		if len(o.Args) == 0 {
+			continue
+		}
+		p := o.ArgsP
+		if p == (syntax.Pos{}) {
+			p = o.P
+		}
+		// The next name, of the segment within: a package, or a class.
+		next, _, _ := strings.Cut(strings.TrimPrefix(segs[i-1].Name, o.Name+"."), ".")
+		if c.u.isPackage(o.Name + "." + next) {
+			c.warnf(p, "TYPE_ARGUMENTS_NOT_ALLOWED_WARNING", "type arguments are not allowed for packages. This will become an error in language version 2.6. See: https://youtrack.jetbrains.com/issue/KTLC-390")
+		} else {
+			c.errorf(p, "TYPE_ARGUMENTS_NOT_ALLOWED", "type arguments are not allowed for packages")
+		}
+		pkg = o
+	}
+	return pkg
+}
+
+// cutOuter returns a copy of ref without the outer type seg and those
+// it is in: the packages of a qualified name, whose type arguments are
+// left out.
+func cutOuter(ref, seg *syntax.TypeRef) *syntax.TypeRef {
+	r := *ref
+	if ref.Outer == seg {
+		r.Outer = nil
+	} else if ref.Outer != nil {
+		r.Outer = cutOuter(ref.Outer, seg)
+	}
+	return &r
 }

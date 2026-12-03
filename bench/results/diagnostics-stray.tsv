@@ -65,7 +65,6 @@ tests/generics/innerClasses/simpleOutUseSite.kt	rejects invalid	simpleOutUseSite
 tests/generics/innerClasses/simpleOutUseSite.kt	rejects invalid	simpleOutUseSite.kt:33	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Outer.Inner<out String> but Outer.Inner<out Nothing> was expected
 tests/generics/wildcardInValueParameter.kt	rejects invalid	main.kt:2	UNRESOLVED_REFERENCE	unresolved reference: foo
 tests/generics/wildcardInValueParameter.kt	rejects invalid	main.kt:4	UNRESOLVED_REFERENCE	unresolved reference: bar
-tests/implicitWhenSubjectSmartCastWithComplexExpression.kt	rejects valid	implicitWhenSubjectSmartCastWithComplexExpression.kt:25	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is KtSourceElement? but KtSourceElement was expected
 tests/incompleteCode/incompleteAssignment.kt	rejects invalid	incompleteAssignment.kt:12	NO_RETURN_IN_FUNCTION_WITH_BLOCK_BODY	missing return statement in function 'sum'
 tests/inference/coercionToUnit/coercionToUnitWithNothingType.kt	rejects invalid	test.kt:35	UNSUPPORTED	unsupported [dynamic type]
 tests/inference/commonSuperTypeOfErrorTypes.kt	rejects invalid	commonSuperTypeOfErrorTypes.kt:11	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
@@ -128,7 +127,6 @@ tests/integerLiterals/IltAsExtensionReceiver.kt	rejects invalid	IltAsExtensionRe
 tests/intersectedVisibilitiesAccessorDifferences_Useful1.kt	rejects invalid	intersectedVisibilitiesAccessorDifferences_Useful1.kt:21	VAR_IMPLEMENTED_BY_INHERITED_VAL_ERROR	var 'x' of C is implemented by an inherited val of I
 tests/invalidAnnotation.kt	rejects invalid	invalidAnnotation.kt:8	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'X' is not abstract and does not implement abstract member 'close'
 tests/invisibleClassInsteadOfFun.kt	rejects invalid	Main.kt:4	INVISIBLE_REFERENCE	cannot access 'QueryPagingSource': it is internal in module
-tests/j+k/inheritedInnerQualifiedRawType.kt	rejects valid	test.kt:4	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Any! but String was expected
 tests/j+k/orderOfSupertypesAndFakeOverrides_1.kt	rejects invalid	main.kt:8	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is String? but String was expected
 tests/j+k/orderOfSupertypesAndFakeOverrides_2.kt	rejects invalid	main.kt:9	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is String? but String was expected
 tests/j+k/outerTypeParameterRecoveredThroughIntermediateClass.kt	rejects invalid	test.kt:5	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Any! but Int was expected
@@ -142,7 +140,6 @@ tests/j+k/typeFromJavaGenericWithoutWrtHack.kt	rejects invalid	Test.kt:34	INITIA
 tests/j+k/typeFromJavaGenericWithoutWrtHack.kt	rejects invalid	Test.kt:35	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is String? but Any was expected
 tests/javac/qualifiedExpression/PackageVsClass.kt	rejects invalid	c.kt:10	UNRESOLVED_REFERENCE	unresolved reference: a_bc
 tests/javac/qualifiedExpression/PackageVsClass2.kt	rejects invalid	b.kt:3	MISSING_DEPENDENCY_CLASS	cannot access class 'test.a$b'. Check your module classpath for missing or conflicting dependencies
-tests/javac/typeParameters/OwnNestedClassAndTypeParameterWithSameNames.kt	rejects valid	test.kt:5	UNRESOLVED_REFERENCE	unresolved reference: length
 tests/jvm/contextParameters/extensionAndContextParameters.kt	rejects invalid	extensionAndContextParameters.kt:8	CONFLICTING_JVM_DECLARATIONS	platform declaration clash: the following declarations have the same JVM signature (foo(LA;)V)
 tests/jvm/contextParameters/extensionAndContextParameters.kt	rejects invalid	extensionAndContextParameters.kt:13	CONFLICTING_JVM_DECLARATIONS	platform declaration clash: the following declarations have the same JVM signature (bar(LA;LB;)V)
 tests/jvm/contextParameters/extensionAndContextParameters.kt	rejects invalid	extensionAndContextParameters.kt:16	CONFLICTING_JVM_DECLARATIONS	platform declaration clash: the following declarations have the same JVM signature (bar(LA;LB;)V)
@@ -175,8 +172,6 @@ tests/overloadResolution/discriminateSuspendFunctionTypeBefore.kt	rejects invali
 tests/overloadResolution/discriminateSuspendFunctionTypeBefore.kt	rejects invalid	discriminateSuspendFunctionTypeBefore.kt:40	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'fooDifferentArity' take (lambda)
 tests/overloadResolution/discriminateSuspendFunctionTypeBefore.kt	rejects invalid	discriminateSuspendFunctionTypeBefore.kt:43	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'fooDifferentArityX' take (lambda)
 tests/override/clashesOnInheritance/kt13355.kt	rejects invalid	kt13355.kt:14	PROPERTY_TYPE_MISMATCH_ON_INHERITANCE	the types of the inherited property 'foo' of IFooStr and BaseAny don't match: Any isn't a subtype of String
-tests/override/overridesWithFlexibleBase2.kt	rejects valid	main.kt:2	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'FooImpl' is not abstract and does not implement abstract members: 'bar', 'foo'
-tests/override/overridesWithFlexibleBase2.kt	rejects valid	main.kt:8	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'FooImpl2' is not abstract and does not implement abstract members: 'bar', 'foo'
 tests/parenthesesWithIndexedAssignmentOrSetValCornerCases.kt	rejects invalid	parenthesesWithIndexedAssignmentOrSetValCornerCases.kt:58	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type Array<PlusAssignExt>?
 tests/parenthesesWithIndexedAssignmentOrSetValCornerCases.kt	rejects invalid	parenthesesWithIndexedAssignmentOrSetValCornerCases.kt:61	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type Array<PlusAndPlusAssignExt>?
 tests/parenthesesWithIndexedAssignmentOrSetVarCornerCases.kt	rejects invalid	parenthesesWithIndexedAssignmentOrSetVarCornerCases.kt:58	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type Array<PlusAssignExt>?
@@ -194,10 +189,6 @@ tests/problems/invalidCode.kt	rejects invalid	a.kt:3	SYNTAX	expected identifier,
 tests/problems/kt28430.kt	rejects invalid	kt28430.kt:13	UNRESOLVED_REFERENCE	unresolved reference: m1
 tests/problems/kt34064.kt	rejects invalid	kt34064.kt:14	MANY_IMPL_MEMBER_NOT_IMPLEMENTED	class 'AB' must override 'a' because it inherits multiple implementations for it
 tests/problems/kt34064.kt	rejects invalid	kt34064.kt:14	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'AB' is not abstract and does not implement abstract member 'a'
-tests/problems/kt44574.kt	rejects valid	kt44574.kt:14	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Base.WithoutArgument<<error>> but Base.WithArgument<Int> was expected
-tests/problems/kt44574.kt	rejects valid	kt44574.kt:14	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/problems/kt44574.kt	rejects valid	kt44574.kt:16	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Base.WithoutArgument<<error>> but Base.WithArgument<Int> was expected
-tests/problems/kt44574.kt	rejects valid	kt44574.kt:16	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/properties/inferenceFromGetters/objectExpression.kt	rejects invalid	objectExpression.kt:33	UNRESOLVED_REFERENCE	unresolved reference: bar
 tests/properties/inferenceFromGetters/objectExpression.kt	rejects invalid	objectExpression.kt:34	UNRESOLVED_REFERENCE	unresolved reference: bar
 tests/properties/javaFieldAndKotlinProperty/javaProtectedFieldAndKotlinInvisiblePropertyReference.kt	rejects invalid	Derived.kt:13	JAVA_FIELD_SHADOWED_BY_KOTLIN_PROPERTY	This variable access is resolved to Java field, but it is clashed with Kotlin property 'val a: String' with backing field which leads to the incorrect bytecode generation and failure at runtime. So such calls are prohibited until corresponding bug will be fixed. See https://youtrack.jetbrains.com/issue/KT-56386 for more details.
@@ -291,14 +282,10 @@ tests/typealias/constructorCallThroughPrivateAlias.kt	rejects invalid	main.kt:11
 tests/typealias/innerTypeAliasConstructor.kt	rejects invalid	innerTypeAliasConstructor.kt:13	UNRESOLVED_REFERENCE	unresolved reference: P
 tests/typealias/innerTypeAliasConstructor.kt	rejects invalid	innerTypeAliasConstructor.kt:19	UNRESOLVED_REFERENCE	unresolved reference: P1
 tests/typealias/innerTypeAliasConstructor.kt	rejects invalid	innerTypeAliasConstructor.kt:20	UNRESOLVED_REFERENCE	unresolved reference: P2
-tests/typealias/privateInFileInDifferentModule.kt	rejects invalid	file2.kt:5	UNRESOLVED_REFERENCE	unresolved reference: TA
 tests/valueParameterWithoutExplicitType.kt	rejects invalid	valueParameterWithoutExplicitType.kt:4	SYNTAX	expected ':', found ')'
 tests/visibility/checkCastToInaccessibleInterface.kt	rejects invalid	test2/source.kt:12	MULTIPLE_VARARG_PARAMETERS	multiple vararg-parameters are prohibited
 tests/visibility/checkCastToInaccessibleInterface.kt	rejects invalid	test2/source.kt:12	MULTIPLE_VARARG_PARAMETERS	multiple vararg-parameters are prohibited
 tests/when/ElseOnNullableEnum.kt	rejects invalid	1.kt:40	NO_ELSE_IN_WHEN	'when' expression must be exhaustive, add necessary 'else' branch
-tests/when/ExhaustiveNullableSelfType.kt	rejects valid	ExhaustiveNullableSelfType.kt:54	NO_ELSE_IN_WHEN	'when' expression must be exhaustive, add necessary 'else' branch
-tests/when/ExhaustiveNullableSelfType.kt	rejects valid	ExhaustiveNullableSelfType.kt:56	CANNOT_CHECK_FOR_ERASED	cannot check for instance of erased type: T
-tests/when/ExhaustiveOnTypeParameterWithSealedClassUpperBound.kt	rejects valid	ExhaustiveOnTypeParameterWithSealedClassUpperBound.kt:18	NO_ELSE_IN_WHEN	'when' expression must be exhaustive, add necessary 'else' branch
 tests/when/deprecatedSyntaxInConditionsNoSubject.kt	rejects invalid	deprecatedSyntaxInConditionsNoSubject.kt:52	CONDITION_TYPE_MISMATCH	type mismatch: inferred type is String & Boolean but Boolean was expected
 tests/when/deprecatedSyntaxInConditionsNoSubject.kt	rejects invalid	deprecatedSyntaxInConditionsNoSubject.kt:52	CONDITION_TYPE_MISMATCH	type mismatch: inferred type is String & Boolean but Boolean was expected
 tests/when/deprecatedSyntaxInConditionsNoSubject.kt	rejects invalid	deprecatedSyntaxInConditionsNoSubject.kt:53	CONDITION_TYPE_MISMATCH	type mismatch: inferred type is String & Boolean but Boolean was expected
@@ -341,9 +328,6 @@ testsWithStdLib/coroutines/inference/plusAssignWithLambda2.kt	rejects invalid	pl
 testsWithStdLib/coroutines/inlineCrossinline/inlineOrdinaryOfOrdinary.kt	rejects invalid	inlineOrdinaryOfOrdinary.kt:36	NON_LOCAL_SUSPENSION_POINT	suspension functions can only be called within coroutine body
 testsWithStdLib/coroutines/inlineCrossinline/inlineSuspendOfOrdinary.kt	rejects invalid	inlineSuspendOfOrdinary.kt:33	NON_LOCAL_SUSPENSION_POINT	suspension functions can only be called within coroutine body
 testsWithStdLib/coroutines/kt18292.kt	rejects invalid	kt18292.kt:13	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-testsWithStdLib/inference/nullabilityForFlexibleArgumentsIncorporation.kt	rejects valid	test.kt:5	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-testsWithStdLib/inference/nullabilityForFlexibleArgumentsIncorporation.kt	rejects valid	test.kt:5	ARGUMENT_TYPE_MISMATCH	argument type mismatch: actual type is MyComparableClass?, but Comparable<in MyComparableClass?>! was expected
-testsWithStdLib/inference/nullabilityForFlexibleArgumentsIncorporation.kt	rejects valid	test.kt:5	UNRESOLVED_REFERENCE	unresolved reference: inObject
 testsWithStdLib/j+k/KJKComplexHierarchyWithNested.kt	rejects invalid	K1.kt:4	UNRESOLVED_REFERENCE	unresolved reference: nestedI
 testsWithStdLib/j+k/KJKComplexHierarchyWithNested.kt	rejects invalid	K1.kt:8	UNRESOLVED_REFERENCE	unresolved reference: nested
 testsWithStdLib/labelClashes.kt	rejects invalid	labelClashes.kt:31	TOO_MANY_ARGUMENTS	no function '<init>' takes 2 arguments

@@ -1017,6 +1017,9 @@ func (c *Checker) sameParams(rt types.Type, f, g *types.FunSym) bool {
 		if !c.sameType(ft, gt) && !c.sameType(ft, invArray(gt)) && !(java && descOf(ft) == descOf(gt)) {
 			return false
 		}
+		if !java && nestedDNNFlex(ft, gt, false) {
+			return false
+		}
 	}
 	// A member extension's receiver is a parameter too.
 	if f.Ext && !c.sameType(fs.Apply(f.Recv), gs.Apply(g.Recv)) {
@@ -2192,9 +2195,53 @@ func (c *Checker) implementation(cls *types.ClassSym, this types.Type, g *types.
 				found = h
 			}
 		}
+		if found == nil && !g.Ext && isJavaClass(g.Owner) && len(g.Params) > 0 {
+			// A Java method overrides a Kotlin extension function by its
+			// JVM signature, the receiver its first parameter: an
+			// override of the extension implements it too, as E.foo()
+			// does Java's foo(T t) in a Foo<T> extends Base<T> whose
+			// T.foo() it overrides.
+			for _, h := range s.ExtMethods[name] {
+				if !h.Abstract && len(h.Params)+1 == len(g.Params) && (!s.Interface || s.IsSubclassOf(g.Owner)) && c.sameParams(this, asJavaMethod(h), g) {
+					found = h
+				}
+			}
+		}
 		return found == nil
 	})
 	return found
+}
+
+// nestedDNNFlex reports whether t and u, types of the same parameter of
+// a function and one it would override, have a projected type argument
+// where one is definitely non-null and the other flexible, E & Any and
+// E!: as K2 has it (AllowDnnTypeOverridingFlexibleType), those are the
+// same as the parameter's type itself, or an invariant argument, as
+// Box<T & Any> for a Java Box<T>, but not in KotlinBox<out E & Any> for
+// a Java KotlinBox<? extends T>.
+func nestedDNNFlex(t, u types.Type, projected bool) bool {
+	if projected && (t.D && u.P || t.P && u.D) {
+		return true
+	}
+	t, u = t.Flex().NonNull(), u.Flex().NonNull()
+	if t.K != types.Class || u.K != types.Class || t.C != u.C || t.A == nil || u.A == nil || t.A.Len() != u.A.Len() {
+		return false
+	}
+	for i, a := range t.A.List {
+		if b := u.A.List[i]; a.V != types.Star && b.V != types.Star && nestedDNNFlex(a.T, b.T, projected || a.V != types.Inv || b.V != types.Inv) {
+			return true
+		}
+	}
+	return false
+}
+
+// asJavaMethod returns extension function h as the JVM sees it, a
+// function whose first parameter is its receiver.
+func asJavaMethod(h *types.FunSym) *types.FunSym {
+	j := *h
+	j.Ext, j.Recv = false, types.Type{}
+	j.Params = append([]*types.VarSym{{Name: "<this>", Type: h.Recv, Kind: types.Param}}, h.Params...)
+	return &j
 }
 
 // superCtor checks a class's call of its superclass's constructor, B(x) in

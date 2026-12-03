@@ -546,6 +546,9 @@ func (l *lowerer) annotationArgs(n psi.NodeRef) []syntax.AnnotationArg {
 			from := l.tokenStart(start)
 			toks, _ := syntax.TokenizeArgAt(l.path, l.src[from:c.Range().End], l.posAt(from))
 			arg.Toks = syntax.AnnotationArgToks(toks)
+			if len(arg.Toks) == 1 && arg.Toks[0].Kind == syntax.IDENT {
+				arg.Imported = l.importAliases[arg.Toks[0].Text]
+			}
 			if l.recovering && declInExpr(c) {
 				func() {
 					defer func() {

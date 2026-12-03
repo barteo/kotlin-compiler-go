@@ -99,6 +99,15 @@ func intersectable(t types.Type) bool {
 	return isBuiltin(t) && t.K != types.Unit && t.K != types.Range
 }
 
+// intersectableOrParam reports whether t is intersectable or a type
+// parameter of the code, which an inferred intersection may have too.
+func intersectableOrParam(t types.Type) bool {
+	if t = t.Flex().NonNull(); t.K == types.TypeParam && !t.IsIntersection() {
+		return true
+	}
+	return intersectable(t)
+}
+
 // approxIntersections replaces the intersection types in t, a type that
 // a declaration visible outside infers, by the common supertype of their
 // components, as kotlinc approximates them: A & B of two interfaces is
