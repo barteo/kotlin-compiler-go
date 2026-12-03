@@ -82,6 +82,15 @@ type AnnotationAliasRecorder interface {
 	AnnotationAlias(f *syntax.File, a *syntax.Annotation, alias *types.AliasSym)
 }
 
+// An ImportRecorder is a Recorder that is also told the member an
+// explicit import of a member names: Calendar's static field YEAR for
+// import java.util.GregorianCalendar.YEAR, which GregorianCalendar
+// inherits. sym is a *types.VarSym, a *types.FunSym, or the *types.KProp
+// of a property compiled from Kotlin.
+type ImportRecorder interface {
+	MemberImport(imp *syntax.Import, sym any)
+}
+
 // recordAlias reports to an AliasRecorder that x names a.
 func (c *Checker) recordAlias(x any, a *types.AliasSym) {
 	if r, ok := c.u.rec.(AliasRecorder); ok {

@@ -19,6 +19,7 @@ type Recorder interface {
 	check.OverrideRecorder
 	check.AliasRecorder
 	check.DeadCodeRecorder
+	check.ImportRecorder
 }
 
 // Hidden ends the name of a declaration that analysis/ka's plain view

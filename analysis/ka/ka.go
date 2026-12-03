@@ -1023,6 +1023,13 @@ func (r *recorder) Unreachable(st syntax.Stmt) {
 	}
 }
 
+// MemberImport implements check.ImportRecorder, for the facts.
+func (r *recorder) MemberImport(imp *syntax.Import, sym any) {
+	if r.facts != nil {
+		r.facts.MemberImport(imp, sym)
+	}
+}
+
 // DeadCode implements check.DeadCodeRecorder, for the facts.
 func (r *recorder) DeadCode(n any) {
 	if r.facts != nil {
