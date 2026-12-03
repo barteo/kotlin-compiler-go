@@ -31,6 +31,7 @@ func (c *Checker) propRef(x *syntax.PropRef) types.Type {
 // localDelegate checks a local delegated property, val x by d.
 func (c *Checker) localDelegate(s *syntax.VarStmt) {
 	c.localDelegates = true
+	c.markDelegateRef(s.Delegate)
 	ref := &syntax.PropRef{Name: s.Name, Mutable: s.Mutable, Index: -1}
 	ref.P = s.P
 	want := c.kpropDelegateWant(s.Delegate)

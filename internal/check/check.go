@@ -379,6 +379,15 @@ type Checker struct {
 	// checked code (see warnf).
 	warns  []*syntax.Error
 	warned map[warnKey]bool
+	// annotArgs is set while an annotation's argument is checked (see
+	// arrayLiteralOutsideAnnotation).
+	annotArgs int
+	// accessorBodies is set, while a property's annotations are checked,
+	// for its getter and setter if declared with bodies (see repeatRank).
+	accessorBodies [2]bool
+	// delegateRefs are the callable references that are properties'
+	// delegates (see syntheticPropRef).
+	delegateRefs map[*syntax.Lambda]bool
 	// maybeNull are the x!! and x ?: y whose x some check of them found
 	// may be null: checked again, x may be smart cast by the first check.
 	maybeNull map[syntax.Expr]bool
@@ -1391,6 +1400,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 			classCache: map[string]classifier{}, starCache: map[string][]classifier{}, funCache: map[funKey][]*types.FunSym{},
 			levelCache: map[levelKey][][]*types.FunSym{}}
 	}
+	unaliasAnnotations(files)
 	inheritDefaults(files)
 	dropContracts(checkers)
 	if u.parcelize {
@@ -1437,6 +1447,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 	// Before the parallel phase reads them.
 	for _, c := range checkers {
 		c.resolveAnnotationTargets()
+		c.unresolvedAnnotationTargets()
 	}
 	for _, c := range checkers {
 		c.findCycles()
@@ -4132,6 +4143,7 @@ func (c *Checker) checkBodies() {
 	c.inlineFileChecks()
 	c.inlinedLambdaAnnotations()
 	c.indyLambdaAnnotations()
+	c.serializableLambdaAnnotations()
 	c.typeAnnotations()
 	c.metroIntrinsics()
 }
@@ -4277,6 +4289,7 @@ func (c *Checker) checkClass(d *syntax.ClassDecl) {
 		}
 		c.classRules(d)
 		c.copyVisibilityWillChange(d)
+		c.copyVisibilityAnnotations(d)
 		c.openMembers(d)
 		if d.Interface {
 			c.methodsOfAny(d)
@@ -4954,6 +4967,9 @@ func (c *Checker) checkPropInit(d *syntax.PropDecl, cls *types.ClassSym) {
 	var t types.Type
 	provided := noWant
 	inferred := false
+	if d.DelegateOf != nil {
+		c.markDelegateRef(d.Init)
+	}
 	if want := c.delegateWant(d); want.K == types.Invalid && (delegateTyped(d.DelegateOf) || untypedDelegate(d.DelegateOf)) {
 		inferred = true
 		p := d.DelegateOf

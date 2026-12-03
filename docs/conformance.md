@@ -392,20 +392,20 @@ Kotlin 2.5.0-RC2's tests on `kc`, which the baselines in
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
 | run (of 11,558) | 9,255 | |
-| rejects invalid | 4,779 | 51.6% |
+| rejects invalid | 4,801 | 51.9% |
 | accepts valid | 4,439 | 48.0% |
 | rejects valid | 0 | 0.0% |
 | parse/unsupported | 1 | |
-| accepts invalid | 36 | 0.4% |
+| accepts invalid | 14 | 0.2% |
 | crash | 0 | |
 
-`kc` agrees with `kotlinc` on 99.6% of the diagnostics tests it runs,
-and reports 23,629 of the 23,886 expected errors (98.9%) on their lines,
-22,413 of them (93.8%) under the names `kotlinc` gives them (the rest is
+`kc` agrees with `kotlinc` on 99.8% of the diagnostics tests it runs,
+and reports 23,728 of the 23,886 expected errors (99.3%) on their lines,
+22,527 of them (94.3%) under the names `kotlinc` gives them (the rest is
 the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
 and 4,351 of the 4,462 expected warnings (97.5%), with 25 warnings on
-lines that expect none. It reports 350 errors on lines that expect
+lines that expect none. It reports 346 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
 none of them in tests `kotlinc` compiles.
 
@@ -424,9 +424,8 @@ markup says. Most of the failures are among them (see
 [kotlin-2.5-gaps.md](kotlin-2.5-gaps.md)):
 
 - **Rejects valid**: none.
-- **Accepts invalid**: 36 tests, by the errors they expect led by
-  `ARGUMENT_TYPE_MISMATCH`, `UNRESOLVED_REFERENCE` and
-  `UNSUPPORTED_FEATURE` (6 each).
+- **Accepts invalid**: 14 tests, by the errors they expect led by
+  `ARGUMENT_TYPE_MISMATCH` (6) and `UNRESOLVED_REFERENCE` (4).
 - **Parse/unsupported**: a companion block in a test that turns
   `CompanionBlocks` off (`tests/companionBlocks/implicitInvokeLfDisabled.kt`).
 

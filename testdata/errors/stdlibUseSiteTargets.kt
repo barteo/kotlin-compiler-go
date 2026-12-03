@@ -25,7 +25,7 @@ class C(@param:Ann val a: String, @param:Ann b: Int, @field:Ann val c: Int) {
     val noField: Int
         get() = 5
     val getterTarget: Int
-        @get:Ann get() = 5 // ERROR '@get:' annotations could be applied only to property declarations
+        @get:Ann get() = 5 // ERROR '@get:' annotations can only be applied to property declarations.
     @get:Ann @set:Ann @setparam:Ann @property:Ann var ok: String by Delegate()
 
     @param:Ann // ERROR '@param:' annotations could be applied only to primary constructor parameters
@@ -35,7 +35,7 @@ class C(@param:Ann val a: String, @param:Ann b: Int, @field:Ann val c: Int) {
     fun f(@param:Ann x: Int) { // ERROR '@param:' annotations could be applied only to primary constructor parameters
         @field:Ann // ERROR not applicable to target 'local variable'
         val l1 = 1
-        @get:Ann // ERROR '@get:' annotations could be applied only to property declarations
+        @get:Ann // ERROR '@get:' annotations can only be applied to property declarations.
         val l2 = 2
         @receiver:Ann // ERROR not applicable to target 'local variable'
         val l3 = 3

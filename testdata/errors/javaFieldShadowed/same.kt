@@ -1,3 +1,3 @@
 package base
 
-fun read() = C().f // ERROR the Java field 'f' is shadowed by the Kotlin property of 'base/B'
+fun read() = C().f // ERROR clashed with Kotlin property 'val f: String'
