@@ -101,6 +101,10 @@ internal class KcFCall(
     val valueInvocation get() = flags and 64 != 0
     /** A member the receiver's class inherits under a substituted signature (analysis.Call.Substituted). */
     val substituted get() = flags and 128 != 0
+    /** A value's call through its type's operator invoke, start(block) (analysis.Call.ImplicitInvoke). */
+    val implicitInvoke get() = flags and 256 != 0
+    /** A call of a value, of a function type or through its operator invoke: FIR's implicit invoke. */
+    val invokesValue get() = valueInvocation || implicitInvoke
     val isConstructor get() = name.endsWith(".<init>")
 
     /** The callee's simple name: <init> for a constructor. */
