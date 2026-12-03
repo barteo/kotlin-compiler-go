@@ -753,3 +753,47 @@ actual object Keeper {
 		t.Errorf("println: %s, want ambiguous", g)
 	}
 }
+
+func TestPlainViewErrorReceiverToString(t *testing.T) {
+	srcs := []string{`package a
+
+expect class Diagnostic(context: Any) : RuntimeException
+`, `package a
+
+actual class Diagnostic actual constructor(context: Any) : RuntimeException() {
+    private val context: Any? = context
+    override fun getLocalizedMessage(): String = context.toString()
+    fun safe(): String? = context?.toString()
+}
+`}
+	sources := make([]Source, len(srcs))
+	for i := range srcs {
+		sources[i] = Source{Path: fmt.Sprintf("/m/f%d.kt", i), Text: &srcs[i]}
+	}
+	s := OpenFacts(withJDK(t))
+	defer s.Close()
+	m, err := s.Update(context.Background(), sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	snap := m.Files[1].Snapshot
+	var got []string
+	for _, f := range m.Facts.Data().Facts {
+		if f.Element.Snapshot != snap.ID() {
+			continue
+		}
+		n := snap.Node(f.Element.Node)
+		if n.NumericKind() != psi.KindCALL_EXPRESSION || n.Text() != "toString()" {
+			continue
+		}
+		name := "none"
+		if f.Call != nil {
+			name = f.Call.Name
+		}
+		got = append(got, name)
+	}
+	if g, w := fmt.Sprint(got), "[kotlin.toString none]"; g != w {
+		t.Errorf("toString() calls %s, want %s", g, w)
+	}
+}

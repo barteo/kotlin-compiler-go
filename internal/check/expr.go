@@ -3210,6 +3210,16 @@ func (c *Checker) unsafeImplicitProp(x *syntax.Ident, rt types.Type) types.Type 
 // type: run { x.foo() } infers its R from it. kc takes the result type
 // that all the receiver's functions of the name share, if it doesn't
 // depend on their type parameters, and otherwise the error type.
+// errorRecvToString marks call x of name on a receiver of an error type,
+// for the Recorder, as the call FIR binds it to if it is toString():
+// kotlin's Any?.toString(), the built-in ToString, which detekt's
+// NullableToStringCall reports.
+func (c *Checker) errorRecvToString(x *syntax.Call, name string) {
+	if c.u.rec != nil && name == "toString" && len(x.Args) == 0 && len(x.TypeArgs) == 0 && x.Sym == nil {
+		x.Builtin = types.ToString
+	}
+}
+
 func (c *Checker) unsafeCallResult(x *syntax.Call, rt types.Type, name string) types.Type {
 	if rt.K == types.Invalid {
 		// Or of an error type's: K2 finds Any's members, so that
@@ -4330,6 +4340,9 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 				c.errorRecvCall(x, fn)
 			}
 			c.args(x, nil)
+			if rt.K == types.Invalid && !fn.Safe {
+				c.errorRecvToString(x, fn.Name)
+			}
 			return c.unsafeCallResult(x, rt, fn.Name)
 		}
 		n := c.safeReceivers(x)
