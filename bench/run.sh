@@ -104,7 +104,7 @@ dependencyResolutionManagement { repositories { maven("$repo") } }
 rootProject.name = "gen$n"
 EOF
 	cat > "$g/build.gradle.kts" <<EOF
-plugins { kotlin("jvm") version "2.5.0-RC2" }
+plugins { kotlin("jvm") version "2.5.0" }
 kotlin {
     compilerOptions { suppressWarnings.set(true) }
     sourceSets.getByName("main").kotlin.setSrcDirs(listOf("$src"))

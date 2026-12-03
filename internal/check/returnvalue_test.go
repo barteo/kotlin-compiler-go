@@ -16,7 +16,7 @@ import (
 )
 
 // TestReturnValueChecker checks the warnings of -Xreturn-value-checker
-// =check and =full against those kotlinc 2.5.0-RC2 reports of the files of
+// =check and =full against those kotlinc 2.5.0 reports of the files of
 // testdata/returnvalue: each line ends with a comment naming its
 // warnings, prefixed full: if only full mode reports them.
 func TestReturnValueChecker(t *testing.T) {
@@ -83,7 +83,7 @@ fun h() { g() }
 
 // TestReturnValueStatuses checks the statuses kc computes for source
 // declarations, which it writes into their metadata, against those
-// kotlinc 2.5.0-RC2 writes of the same source in each mode.
+// kotlinc 2.5.0 writes of the same source in each mode.
 func TestReturnValueStatuses(t *testing.T) {
 	lib, err := classpath.FindStdlib()
 	if err != nil {

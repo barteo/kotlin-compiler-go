@@ -147,8 +147,8 @@ EOF
 cat > "$g/build.gradle.kts" <<EOF
 import org.jetbrains.kotlin.gradle.dsl.*
 plugins {
-    kotlin("multiplatform") version "2.5.0-RC2" apply false
-    kotlin("plugin.serialization") version "2.5.0-RC2" apply false
+    kotlin("multiplatform") version "2.5.0" apply false
+    kotlin("plugin.serialization") version "2.5.0" apply false
 }
 subprojects {
     apply(plugin = "org.jetbrains.kotlin.multiplatform")

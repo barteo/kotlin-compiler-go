@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// TestAnnotationUseErrors checks kotlinc 2.5.0-RC2's errors of collection
+// TestAnnotationUseErrors checks kotlinc 2.5.0's errors of collection
 // literals outside annotations, of annotation classes whose @Target
 // arguments don't resolve, and of repeated annotations of a property and
 // its accessors, against kotlinc's (each case's comment is its output).

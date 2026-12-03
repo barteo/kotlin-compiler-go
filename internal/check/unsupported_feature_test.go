@@ -6,7 +6,7 @@ import (
 )
 
 // TestUnsupportedFeatures checks the errors of the uses of language
-// features off by default in Kotlin 2.5 against kotlinc 2.5.0-RC2's.
+// features off by default in Kotlin 2.5 against kotlinc 2.5.0's.
 func TestUnsupportedFeatures(t *testing.T) {
 	for _, tc := range []struct {
 		name, src string

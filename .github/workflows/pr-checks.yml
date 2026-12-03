@@ -22,8 +22,8 @@ concurrency:
 
 env:
   # The kotlinc that testdata/**/*.out were generated with (see README).
-  KOTLIN_VERSION: 2.5.0-RC2
-  KOTLIN_SHA256: 081346eeb7002606d436de6e407252eb6d9a6b58ac497202eef9c16d51bf17b9
+  KOTLIN_VERSION: 2.5.0
+  KOTLIN_SHA256: eed3e0c994d7588d27f74e80c5623a97118006d78ed2c5bb756af97903815a27
   # Programs under test print non-ASCII text; in the POSIX locale the JVM
   # writes it as '?' and the comparison with the .out files fails.
   LANG: C.UTF-8

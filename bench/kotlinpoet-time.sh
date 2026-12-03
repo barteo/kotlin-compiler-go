@@ -91,7 +91,7 @@ rootProject.name = "kotlinpoet"
 EOF
 cat > "$g/build.gradle.kts" <<EOF
 import org.jetbrains.kotlin.gradle.dsl.*
-plugins { kotlin("multiplatform") version "2.5.0-RC2" }
+plugins { kotlin("multiplatform") version "2.5.0" }
 kotlin {
     jvm {
         compilerOptions {
@@ -110,7 +110,7 @@ kotlin {
     sourceSets.getByName("jvmMain").kotlin.setSrcDirs(listOf("$src/jvmMain"))
     sourceSets.getByName("commonTest").kotlin.setSrcDirs(listOf<String>())
     sourceSets.getByName("jvmTest").kotlin.setSrcDirs(listOf<String>())
-    sourceSets.getByName("jvmMain").dependencies { implementation("org.jetbrains.kotlin:kotlin-reflect:2.5.0-RC2") }
+    sourceSets.getByName("jvmMain").dependencies { implementation("org.jetbrains.kotlin:kotlin-reflect:2.5.0") }
 }
 EOF
 python3 "$root/bench/gradle.py" "$g" "$gradle_rounds" "$work/kc" :compileKotlinJvm > "$work/gradle.md"

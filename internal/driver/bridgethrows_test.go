@@ -21,7 +21,7 @@ import (
 // one (KT-89698), as kc does. The modes then differ only
 // in Emp's bridge: @Throws() leaves no Exceptions, and so the override's
 // count. kotlinc-source.txt and kotlinc-library.txt are kotlinc
-// 2.5.0-RC2's bridges.
+// 2.5.0's bridges.
 
 const bridgeThrowsDir = "../../testdata/bridgethrows"
 

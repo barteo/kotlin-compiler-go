@@ -1,5 +1,5 @@
 // Code generated from kotlinc's OperationsMapGenerated.kt (knownOps), at
-// tag v2.5.0-RC2, without the IR's own intrinsics (kotlin/internal/ir).
+// tag v2.5.0, without the IR's own intrinsics (kotlin/internal/ir).
 // DO NOT EDIT.
 
 package check

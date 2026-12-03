@@ -5,7 +5,7 @@ import "strings"
 // errorSuppressionNames are the errors whose names in a @Suppress kotlinc
 // warns of, as ERROR_SUPPRESSION, whether or not the code has the error:
 // its FIR_NON_SUPPRESSIBLE_ERROR_NAMES, as Kotlin 2.5.0 lists them (taken
-// from tag v2.5.0-RC2). The JVM checkers' errors aren't among them.
+// from tag v2.5.0). The JVM checkers' errors aren't among them.
 var errorSuppressionNames = map[string]bool{}
 
 func init() {

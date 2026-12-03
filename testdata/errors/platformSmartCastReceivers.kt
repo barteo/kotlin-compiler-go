@@ -1,7 +1,7 @@
 // Equality with a value of a platform type, such as a Java static field,
 // smart casts only the other side itself: since Kotlin 2.5
 // (ProhibitNotNullSmartCastsBasedOnFlexibleComponentsInEqualities), not
-// the receivers of its safe calls, as kotlinc 2.5.0-RC2 reports.
+// the receivers of its safe calls, as kotlinc 2.5.0 reports.
 import java.io.File
 
 class Req(val action: String?, val data: String?)

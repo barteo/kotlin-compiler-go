@@ -118,7 +118,7 @@ EOF
 gradle_optins=$(for o in $optins; do printf '"%s", ' "${o#-opt-in=}"; done)
 cat > "$g/build.gradle.kts" <<EOF
 import org.jetbrains.kotlin.gradle.dsl.*
-plugins { kotlin("multiplatform") version "2.5.0-RC2" }
+plugins { kotlin("multiplatform") version "2.5.0" }
 kotlin {
     explicitApi()
     jvm {

@@ -28,7 +28,7 @@ fun g(vararg xs: B) {}
 `
 
 // inlineValueErrors are the lines and names of the errors kotlinc
-// 2.5.0-RC2 reports in inlineValueErrorsSrc.
+// 2.5.0 reports in inlineValueErrorsSrc.
 var inlineValueErrors = []string{
 	"3 INLINE_CLASS_CONSTRUCTOR_WRONG_PARAMETERS_SIZE",
 	"4 ABSENCE_OF_PRIMARY_CONSTRUCTOR_FOR_VALUE_CLASS", "4 VALUE_CLASS_NOT_FINAL",
