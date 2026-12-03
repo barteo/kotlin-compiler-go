@@ -27,7 +27,8 @@ type memberImport struct {
 	name  string // the member's own name: the import may rename it
 	p     syntax.Pos
 	path  string
-	star  bool // by import C.*
+	star  bool           // by import C.*
+	imp   *syntax.Import // an explicit import's, which an ImportRecorder is told of
 }
 
 // checkMemberImports reports the member imports that name nothing. They
@@ -52,6 +53,7 @@ func (c *Checker) checkMemberImport(mi memberImport) {
 		p := c.inheritedPrivate(mi.owner, mi.name)
 		c.errorf(mi.p, "INVISIBLE_REFERENCE", "cannot access '%s': it is private in '%s'", mi.name, p.Owner.DisplayName())
 	case c.importedStatic(mi) || mi.owner.Object && c.objectHas(mi.owner, mi.name):
+		c.recordMemberImport(mi)
 	case c.objectHas(mi.owner, mi.name):
 		c.errorf(mi.p, "CANNOT_BE_IMPORTED", "cannot import '%s'. Functions and properties can only be imported from packages or objects", mi.name)
 	case protectedStaticField(mi.owner, mi.name):
@@ -61,6 +63,46 @@ func (c *Checker) checkMemberImport(mi memberImport) {
 		c.errorf(mi.p, "INVISIBLE_REFERENCE", "cannot access '%s': it is invisible in '%s'", mi.name, mi.owner.DisplayName())
 	default:
 		c.errorf(mi.p, "UNRESOLVED_IMPORT", "unresolved import: %s", mi.path)
+	}
+}
+
+// recordMemberImport tells an ImportRecorder the member an explicit
+// import of a member names, as FIR resolves the import's last name: a
+// Java class's static field or method, one it inherits too, as
+// GregorianCalendar.YEAR is Calendar's, or an object's property or
+// function, or a property compiled from Kotlin, by its *types.KProp. Of
+// overloads, it tells the first.
+func (c *Checker) recordMemberImport(mi memberImport) {
+	r, ok := c.u.rec.(ImportRecorder)
+	if !ok || mi.imp == nil || mi.star {
+		return
+	}
+	if f := c.staticFieldOf(mi.owner, mi.name); f != nil {
+		r.MemberImport(mi.imp, f)
+		return
+	}
+	if fs := javaStatics(mi.owner, mi.name); len(fs) > 0 {
+		r.MemberImport(mi.imp, fs[0])
+		return
+	}
+	if !mi.owner.Object {
+		return
+	}
+	if p := c.memberProp(mi.owner, mi.name); p != nil {
+		r.MemberImport(mi.imp, p)
+		return
+	}
+	var kp *types.KProp
+	mi.owner.Supertypes(func(s *types.ClassSym) bool {
+		kp = s.KProps[mi.name]
+		return kp == nil
+	})
+	if kp != nil && kp.Getter != nil {
+		r.MemberImport(mi.imp, kp)
+		return
+	}
+	if ms := c.javaMethods(mi.owner, mi.name); len(ms) > 0 {
+		r.MemberImport(mi.imp, ms[0])
 	}
 }
 

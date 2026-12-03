@@ -134,7 +134,7 @@ func duplicateClasses(files []*syntax.File) *Diagnostic {
 type whenReport struct{ exhaustive, used bool }
 
 func newRecorder() *recorder {
-	return &recorder{when: map[*syntax.When]whenReport{}, stmt: map[syntax.Stmt]bool{}, unreachable: map[syntax.Stmt]bool{}, dead: map[any]bool{}, annots: map[*syntax.File]map[syntax.Pos]*types.ClassSym{}, elvis: map[*syntax.Binary]bool{}, typeRefs: map[*syntax.TypeRef]types.Type{}, annotClass: map[*syntax.Annotation]*types.ClassSym{}, stmtTypes: map[syntax.Expr]types.Type{}, aliases: map[any]*types.AliasSym{}}
+	return &recorder{when: map[*syntax.When]whenReport{}, stmt: map[syntax.Stmt]bool{}, unreachable: map[syntax.Stmt]bool{}, dead: map[any]bool{}, annots: map[*syntax.File]map[syntax.Pos]*types.ClassSym{}, elvis: map[*syntax.Binary]bool{}, typeRefs: map[*syntax.TypeRef]types.Type{}, annotClass: map[*syntax.Annotation]*types.ClassSym{}, stmtTypes: map[syntax.Expr]types.Type{}, aliases: map[any]*types.AliasSym{}, memberImports: map[*syntax.Import]any{}}
 }
 
 // recorder keeps what the checker reports, the last report of each node.
@@ -164,12 +164,21 @@ type recorder struct {
 	// aliases are the typealiases type references and constructor calls
 	// name.
 	aliases map[any]*types.AliasSym
+	// memberImports are the members explicit imports of members name.
+	memberImports map[*syntax.Import]any
 }
 
 // Alias implements check.AliasRecorder.
 func (r *recorder) Alias(x any, a *types.AliasSym) {
 	r.mu.Lock()
 	r.aliases[x] = a
+	r.mu.Unlock()
+}
+
+// MemberImport implements check.ImportRecorder.
+func (r *recorder) MemberImport(imp *syntax.Import, sym any) {
+	r.mu.Lock()
+	r.memberImports[imp] = sym
 	r.mu.Unlock()
 }
 
@@ -406,6 +415,7 @@ func (b *builder) build() {
 			}
 		}
 	}
+	b.memberImports()
 	for _, f := range b.later {
 		f()
 	}
@@ -2699,6 +2709,39 @@ func (b *builder) suspendCall(l *syntax.Lambda, el ElementID) {
 	b.set(call, Fact{Role: "expression", Type: t, Call: c, Builtin: c.Name})
 	if callee := n.ChildKind(psi.KindREFERENCE_EXPRESSION); callee.Valid() {
 		b.set(ElementID{el.Snapshot, callee.ID()}, Fact{Role: "reference", Call: c, Builtin: c.Name, ImportableName: c.Name})
+	}
+}
+
+// memberImports sets the symbol of the name an explicit import of a
+// member ends with, as FIR resolves it: YEAR of import
+// java.util.GregorianCalendar.YEAR is Calendar's static field. A
+// property compiled from Kotlin is the property, not its getter.
+func (b *builder) memberImports() {
+	for imp, s := range b.rec.memberImports {
+		el, ok := b.where[imp]
+		if !ok {
+			continue
+		}
+		path := b.node(el).ChildKind(psi.KindDOT_QUALIFIED_EXPRESSION)
+		var name psi.NodeRef
+		for c := path.FirstChild(); c.Valid(); c = c.NextSibling() {
+			if c.NumericKind() == psi.KindREFERENCE_EXPRESSION {
+				name = c
+			}
+		}
+		if !name.Valid() {
+			continue
+		}
+		var sym uint32
+		if kp, ok := s.(*types.KProp); ok {
+			sym = b.getterSym(kp.Getter)
+			if v := b.libExtProp(kp.Getter, imp.Path[strings.LastIndexByte(imp.Path, '.')+1:], true); v != nil {
+				sym = b.sym(v)
+			}
+		} else {
+			sym = b.sym(s)
+		}
+		b.set(ElementID{el.Snapshot, name.ID()}, Fact{Role: "reference", Symbol: sym})
 	}
 }
 
