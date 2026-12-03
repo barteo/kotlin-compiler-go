@@ -149,6 +149,10 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 			c.interfaceSuper(cd, c.u.ext.class("java/lang/Object"))
 		}
 		return types.InvalidType // the default superclass
+	case t.N && !st.Type.Nullable:
+		// Nullable by a typealias, F of typealias F = Foo?.
+		c.errorf(st.Type.P, "NULLABLE_SUPERTYPE_THROUGH_TYPEALIAS_ERROR", "supertypes through typealias cannot be nullable")
+		return types.InvalidType
 	case t.N:
 		c.errorf(st.Type.P, "NULLABLE_SUPERTYPE", "a supertype cannot be nullable")
 		return types.InvalidType
