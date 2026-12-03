@@ -1,8 +1,8 @@
 # Kotlin 2.5 gaps
 
 kc follows kotlinc 2.5.0, which CI checks it against. This file lists
-the 2.5 features kc doesn't implement yet and what is still to move from
-2.5.0-RC2 to 2.5.0.
+the 2.5 features kc doesn't implement yet and what still depends on an
+earlier Kotlin.
 
 ## Not implemented yet
 
@@ -65,19 +65,15 @@ those of the directories the test infrastructure turns one on for
 The `-Xjava-direct` tests (`tests/jvm/javaDirect/`,
 `codegen/box/javaDirect/`) are skipped too: kc has no such option.
 
-## Still on 2.5.0-RC2
+## Still on 2.4
 
-kc itself, its CI (`KOTLIN_VERSION` in `pr-checks.yml`), the conformance
-baselines and the goldens are on 2.5.0, so release tags of the form
-`2.5.0-<n>[-<prerelease>]` pass `release.yml` again. The JVM side isn't
-moved yet:
+kc, its CI (`KOTLIN_VERSION` in `pr-checks.yml`), the conformance
+baselines, the goldens and the Analysis API builds under `jvm/` are on
+2.5.0, so release tags of the form `2.5.0-<n>[-<prerelease>]` pass
+`release.yml` again. `jvm/aa-api/build.sh`'s `VERSION` is the one place
+`jvm/` and detekt's fork read the Kotlin version of the Analysis API jar
+and its libraries from.
 
-- **Analysis API**: `jvm/aa-api/build.sh` builds the Analysis API jar
-  from the v2.5.0-RC2 sources, and `jvm/kc-aa/build.sh` compiles and
-  tests against kotlin-compiler, kotlin-stdlib and kotlin-reflect
-  2.5.0-RC2 (`docs/analysis-api.md`). Moving them means changing the tag,
-  the versions and their SHA-256s (`git grep 2.5.0-RC2 jvm`), then
-  re-running the KSP and detekt checks of `analysis-api.yml`.
 - **detekt fork's Gradle build** depends on kc's Maven artifacts
   2.4.21-2. Moving it needs kc artifacts built for 2.5, then a change in
   the fork; its `kc/build.sh`, which kc's CI runs, builds kc from source.

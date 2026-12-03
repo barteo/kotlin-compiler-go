@@ -14,7 +14,7 @@ runs `kc`'s checker on what `psi` parsed and reports what it resolved.
 `psi.Parse(path, text)` never fails: syntax errors are diagnostics on the
 snapshot, and the tree stays lossless (its leaves' texts concatenate to the
 source). The parser and lexer are ports of Kotlin 2.5.0's (checked against
-tag v2.5.0-RC2), so element kinds, nesting, whitespace and comment placement
+tag v2.5.0), so element kinds, nesting, whitespace and comment placement
 match the Kotlin compiler's PSI. The tests compare trees with dumps from stock Kotlin made by
 [`tools/psidump`](../tools/psidump/README.md) and committed under
 `psi/testdata`, so CI needs no JVM.

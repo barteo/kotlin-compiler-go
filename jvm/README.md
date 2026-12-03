@@ -1,12 +1,12 @@
 # JVM side of kc's Analysis API
 
 This directory holds the JVM half of kc's implementation of the Kotlin
-Analysis API (AA) 2.5.0-RC2. Its first client is KSP2. See
+Analysis API (AA) 2.5.0. Its first client is KSP2. See
 [docs/analysis-api.md](../docs/analysis-api.md) for the design and progress.
 
 | Directory | What |
 |---|---|
-| `aa-api/` | `build.sh` builds the AA 2.5.0-RC2 public API jar from the Kotlin sources at tag `v2.5.0-RC2`, compiled against `org.jetbrains.kotlin:kotlin-compiler:2.5.0-RC2` from Maven Central |
+| `aa-api/` | `build.sh` builds the AA 2.5.0 public API jar from the Kotlin sources at tag `v2.5.0`, compiled against `org.jetbrains.kotlin:kotlin-compiler:2.5.0` from Maven Central |
 | `libkc/` | the Java side of the JNI bridge to `cmd/libkc`, its stress test and its test in several class loaders; `build.sh` builds the library for the host, `natives.sh` packs it into a natives jar |
 | `ksp/` | `build.sh` checks out kc's fork of KSP2 (google/ksp's main, past release 2.3.13, and kc's commits, on branch [`kc-backend` of barteo/ksp](https://github.com/barteo/ksp/tree/kc-backend)) and compiles the `kotlin-analysis-api` module against the `aa-api` jar |
 | `detekt/` | detekt 2.0.0-alpha.6 on kc, which lives in detekt's fork ([`barteo/detekt`, branch `kc-analysis-api`](https://github.com/barteo/detekt/tree/kc-analysis-api/kc)): `build.sh` checks out the fork at the commit it pins and runs its `kc/build.sh` against this checkout of kc; `build.sh test` checks the findings on the fork's fixture, in CI ([docs/detekt.md](../docs/detekt.md)) |
@@ -21,7 +21,7 @@ version the kc release's (`2.5.0-1`):
 | Artifact | What |
 |---|---|
 | `kc-aa` | the Analysis API answered by kc: `KcStandalone`, `KcModuleConfig`, the KSP backend, and the JNI bridge's Java side |
-| `kc-aa-api` | the Analysis API 2.5.0-RC2 that `kc-aa` implements, built by `aa-api/` |
+| `kc-aa-api` | the Analysis API 2.5.0 that `kc-aa` implements, built by `aa-api/` |
 | `libkc:<version>:natives-<os>-<arch>` | libkc for one platform: `linux`, `macos` or `windows`, `x86_64` or `aarch64` |
 
 ```kotlin
