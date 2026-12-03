@@ -1617,8 +1617,8 @@ func (b *builder) builtinMember(m *syntax.Member, x *syntax.Call) *Call {
 		// toString() of an error type's value, which FIR binds to the
 		// extension Any?.toString().
 		str := b.cv.typ(types.StringType)
-		return &Call{Name: "kotlin.toString", Extension: true, Receiver: &errorType,
-			DeclaredReceiver: &Type{Name: "kotlin.Any", ClassID: "kotlin/Any", Nullable: true, MarkedNullable: true},
+		anyN := &Type{Name: "kotlin.Any", ClassID: "kotlin/Any", Nullable: true, MarkedNullable: true}
+		return &Call{Name: "kotlin.toString", Extension: true, Receiver: &errorType, DeclaredReceiver: anyN,
 			ReturnType: str, DeclaredReturnType: str, ArgumentMapping: []int{}, StableNames: true}
 	}
 	recv := b.cv.typ(m.X.Type().NonNull())
