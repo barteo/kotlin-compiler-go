@@ -5,6 +5,7 @@ import (
 
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
+	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
 
 // javaMissingClass reports a call x whose only candidates of its arity
@@ -39,6 +40,35 @@ func (c *Checker) javaMissingClass(x *syntax.Call, cands []callee) bool {
 	}
 	c.errorf(x.P, "MISSING_DEPENDENCY_CLASS", "cannot access class '%s'. Check your module classpath for missing or conflicting dependencies", strings.ReplaceAll(missing, "/", "."))
 	return true
+}
+
+// javaMissingReturn returns the type of a call x that javaMissingClass
+// reported, if its sole candidate's return type is the class that isn't
+// there: K2 gives the call that class's type, an error type of the
+// class's name, which has no members. Otherwise it returns the invalid
+// type.
+func (c *Checker) javaMissingReturn(x *syntax.Call, cands []callee) types.Type {
+	var ret string
+	for _, cl := range cands {
+		if cl.f.Hidden {
+			continue
+		}
+		if _, ok := mapArgs(cl.f, x); !ok {
+			continue
+		}
+		if ret != "" {
+			return types.InvalidType
+		}
+		ret = classfile.RetDesc(cl.f.Desc)
+	}
+	name, ok := strings.CutPrefix(ret, "L")
+	if !ok {
+		return types.InvalidType
+	}
+	if m := c.u.ext.javaMissingClass(strings.TrimSuffix(name, ";")); m != nil {
+		return types.ClassType(m).Platform()
+	}
+	return types.InvalidType
 }
 
 // missingInDesc returns a class a method descriptor names that isn't on

@@ -1231,6 +1231,12 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				return noCtx.Ret
 			}
 		case unsupported && c.javaMissingClass(x, cands):
+			if rt := c.javaMissingReturn(x, cands); rt.K != types.Invalid {
+				// As K2, whose call has the type of the class it can't
+				// find, on which members are unresolved.
+				c.args(x, nil)
+				return rt
+			}
 		case unsupported:
 			c.unsupported(x.P, "unsupported types in signature", "'%s' uses types kc doesn't support", name)
 		case !slices.ContainsFunc(cands, func(cl callee) bool { return !cl.f.Hidden }):
