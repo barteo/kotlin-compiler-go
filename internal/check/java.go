@@ -541,7 +541,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 		}
 		marked := t.javaTypes && (m.NullMarked > 0 || m.NullMarked == 0 && classMarked)
 		if sig != "" {
-			ok = t.methodSignature(f, cls, sig, len(f.Params), m.BoundAnnotations, marked)
+			ok = t.methodSignature(f, cls, sig, len(f.Params), m.BoundAnnotations, m.TypeNulls, marked)
 		}
 		for _, p := range f.Params {
 			p.Type = javaParam(p.Type)
@@ -813,7 +813,10 @@ func (t *classTable) warnSignature(f *types.FunSym, m classfile.Member, off int,
 		if !p.Type.P || varargs && j == len(f.Params)-1 {
 			continue
 		}
-		p.WarnNull = t.warnNull(paramWarnAnnotations(m, j, off, p.Type), scopes, "PARAMETER", p.Type.IsParam())
+		as := paramWarnAnnotations(m, j, off, p.Type)
+		p.WarnNull = t.warnNull(as, scopes, "PARAMETER", p.Type.IsParam())
+		p.WarnArg = p.WarnNull == types.WarnNone && classTypeParam(p.Type) && t.warnAsArg(as, scopes, "PARAMETER")
+		p.WarnElems = t.warnElems(p.Type, p.WarnNull, m.TypeNulls, j, scopes)
 	}
 }
 

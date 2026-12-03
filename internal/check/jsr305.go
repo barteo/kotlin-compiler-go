@@ -286,6 +286,79 @@ func (t *classTable) warnNull(own []string, scopes []jsr305Scope, pos string, tp
 	return types.WarnNone
 }
 
+// warnAsArg reports whether a use of a type parameter in a Java
+// declaration, at position pos with annotations own (see warnNull), is,
+// for warnings, as its type argument is: no annotation says its
+// nullability, and the nearest of scopes with a default for pos is
+// null-marked code of jSpecify's kind, Chromium's @NullMarked.
+func (t *classTable) warnAsArg(own []string, scopes []jsr305Scope, pos string) bool {
+	for _, a := range own {
+		if _, ok := javaNullability[a]; ok {
+			return false
+		}
+		switch a {
+		case androidxRecentlyNonNull, chromiumNonNull, androidxRecentlyNullable, vertxNullable, chromiumNullable:
+			return false
+		}
+		if t.jsr305Annotation(a, 0).nickname {
+			return false
+		}
+	}
+	for _, scope := range scopes {
+		found, marked, unmarked := false, false, false
+		for _, ji := range scope {
+			if slices.Contains(ji.defaults, pos) || slices.Contains(ji.defaults, "TYPE_USE") {
+				found = true
+				marked = marked || ji.jspecify && ji.null == types.WarnNotNull
+				unmarked = unmarked || !ji.jspecify || ji.null != types.WarnNotNull
+			}
+		}
+		if found {
+			return marked && !unmarked
+		}
+	}
+	return false
+}
+
+// warnElems returns the type, for warnings, of Java parameter j of type
+// t with nullability w for warnings, if code null-marked by annotations
+// kotlinc only warns by (warnAsArg) makes its type arguments or elements
+// not null, and no type annotation inside it, among nulls, says
+// otherwise: Array<String>? of a String @Nullable [] there. It returns
+// nil if that changes nothing inside t.
+func (t *classTable) warnElems(pt types.Type, w types.WarnNull, nulls []classfile.TypeNull, j int, scopes []jsr305Scope) *types.Type {
+	if pt.K != types.Class || pt.A == nil || pt.IsFunc() || !t.warnAsArg(nil, scopes, "PARAMETER") {
+		return nil
+	}
+	for _, n := range nulls {
+		if n.Target == classfile.TargetParam && n.Index == j && len(n.Path) > 0 {
+			return nil
+		}
+	}
+	e := (&typeUse{marked: true}).apply(pt, nil, true)
+	if e.A == pt.A {
+		return nil
+	}
+	switch w {
+	case types.WarnNullable:
+		e = e.Nullable()
+	case types.WarnNotNull:
+		e = e.NonNull()
+	default:
+		return nil
+	}
+	return &e
+}
+
+// classTypeParam reports whether t is a use of a class's type parameter.
+func classTypeParam(t types.Type) bool {
+	if t.K != types.TypeParam {
+		return false
+	}
+	_, ok := t.Param().Owner.(*types.ClassSym)
+	return ok
+}
+
 // agreeWithOverridden keeps the nullability, for warnings, of the result
 // and parameters of Java method f, of member m of class info, only where
 // the methods it overrides have the same: kotlinc merges an override's

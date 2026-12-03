@@ -295,6 +295,17 @@ type VarSym struct {
 	// nullability that annotations kotlinc only warns by give its
 	// platform type (see WarnNull).
 	WarnNull WarnNull
+	// WarnArg is set on a Java method's parameter whose type is a use
+	// of its class's type parameter in code that annotations kotlinc only
+	// warns by make null-marked, Chromium's @NullMarked: for warnings,
+	// its type is as the type argument is, not null for a
+	// Callback<String>.
+	WarnArg bool
+	// WarnElems is set on a Java method's parameter whose type has
+	// type arguments or elements that, for warnings, code null-marked by
+	// such annotations makes not null: the type for warnings,
+	// Array<String>? of a String @Nullable [] there.
+	WarnElems *Type
 	// Part is set on a Global of a multi-file class's part that isn't
 	// private: the part, whose field and accessors the facade's call.
 	Part string

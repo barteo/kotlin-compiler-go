@@ -72,7 +72,7 @@ foreignAnnotationsTests/java8Tests/jspecify/strictMode/GradleDsl_ForkPoint.kt	re
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/GradleDsl_ForkPoint_Simplified.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/IgnoreAnnotations.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/IncorrectAnnotationPlacement.kt	accepts valid		
-foreignAnnotationsTests/java8Tests/jspecify/strictMode/NonPlatformTypeParameter.kt	accepts invalid	ARGUMENT_TYPE_MISMATCH	main.kt:4: ARGUMENT_TYPE_MISMATCH
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NonPlatformTypeParameter.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullMarkedTypeParameterOfUnspecified.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullMarkedVsPackageNullUnmarked.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullMarkedVsTypeNullUnmarked.kt	rejects invalid	on an expected line	
@@ -171,7 +171,7 @@ foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/AnnotatedBoundsOfWildc
 foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/Captured.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/Defaults.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/IgnoreAnnotations.kt	rejects invalid	on an expected line	
-foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/NonPlatformTypeParameter.kt	accepts invalid	ARGUMENT_TYPE_MISMATCH	main.kt:4: ARGUMENT_TYPE_MISMATCH
+foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/NonPlatformTypeParameter.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/NullnessUnspecifiedTypeParameter.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/SelfType.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/Simple.kt	rejects invalid	on an expected line	
@@ -209,7 +209,7 @@ foreignAnnotationsTests/java8Tests/jsr305/typeUseVsMethodConflict.kt	skip	JSR305
 foreignAnnotationsTests/java8Tests/misc/annotatedPrimitiveArray.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/misc/annotatedPrimitiveArray_before.kt	skip	LANGUAGE	
 foreignAnnotationsTests/java8Tests/misc/annotatedTypeArguments.kt	accepts valid		
-foreignAnnotationsTests/java8Tests/misc/classTypeParameterBound.kt	accepts invalid	UPPER_BOUND_VIOLATED; CANNOT_INFER_PARAMETER_TYPE; ARGUMENT_TYPE_MISMATCH	main.kt:1: UPPER_BOUND_VIOLATED
+foreignAnnotationsTests/java8Tests/misc/classTypeParameterBound.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/misc/enhancedRecursiveStarProjection.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/misc/errorsBasedOnEnhancedBasedType.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/misc/kt48261.kt	skip	LANGUAGE	

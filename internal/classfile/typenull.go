@@ -10,12 +10,18 @@ import "strings"
 // there. The checker reads them (check.Library.JavaTypes).
 type TypeNull struct {
 	// Target is the kind of type it annotates: TargetField, TargetReturn,
-	// TargetParam or TargetSupertype.
+	// TargetParam, TargetSupertype, or TargetClassTypeParamBound or
+	// TargetTypeParamBound inside a type parameter's bound, as
+	// Collection<@NotNull Object> of K extends Collection<@NotNull Object>
+	// (one at the top of a bound is among BoundAnnotations).
 	Target byte
 	// Index is a TargetParam's parameter, among those the source
-	// declares, or a TargetSupertype's interface (65535 for the
-	// superclass).
+	// declares, a TargetSupertype's interface (65535 for the
+	// superclass), or a bound's type parameter.
 	Index int
+	// Bound is a bound's place among its type parameter's bounds, as
+	// TypeAnnotation's.
+	Bound int
 	// Path is where in that type the annotated type is.
 	Path []PathStep
 	// Desc is the annotation's descriptor.
@@ -33,11 +39,15 @@ func IsTypeNullName(simple string) bool { return typeNullNames[simple] }
 
 // typeNulls returns those of the type annotations as that a TypeNull
 // records: the nullability annotations on a field's, method's result's,
-// parameter's or supertype's type.
+// parameter's or supertype's type, or inside a type parameter's bound.
 func typeNulls(out []TypeNull, as []TypeAnnotation) []TypeNull {
 	for _, a := range as {
 		switch a.Target {
 		case TargetField, TargetReturn, TargetParam, TargetSupertype:
+		case TargetClassTypeParamBound, TargetTypeParamBound:
+			if len(a.Path) == 0 {
+				continue
+			}
 		default:
 			continue
 		}
@@ -45,7 +55,7 @@ func typeNulls(out []TypeNull, as []TypeAnnotation) []TypeNull {
 		if len(d) < 3 || !typeNullNames[d[strings.LastIndexByte(d, '/')+1:len(d)-1]] {
 			continue
 		}
-		out = append(out, TypeNull{Target: a.Target, Index: a.Index, Path: a.Path, Desc: d})
+		out = append(out, TypeNull{Target: a.Target, Index: a.Index, Bound: a.Bound, Path: a.Path, Desc: d})
 	}
 	return out
 }

@@ -443,6 +443,9 @@ type Checker struct {
 	// types whose initializers are nullable or not null by Java
 	// annotations kotlinc only warns by: see noteWarnVar.
 	warnVars map[*types.VarSym]types.WarnNull
+	// callTypeArgs are the explicit type arguments of the calls that
+	// have them, as written, for the warnings of warn_javaflow.go.
+	callTypeArgs map[*syntax.Call][]types.Type
 	// emptyInters are the calls with a type argument they infer that is
 	// an intersection that is or may be empty: see
 	// noteEmptyIntersection.
@@ -1016,7 +1019,7 @@ func (l *Library) JavaMethods(name string, owner *types.ClassSym) []*types.FunSy
 			Abstract: m.Access&classfile.AccAbstract != 0}
 		ok := t.signature(f, m.Desc, false)
 		if m.Sig != "" {
-			ok = t.methodSignature(f, owner, m.Sig, len(f.Params), m.BoundAnnotations, false)
+			ok = t.methodSignature(f, owner, m.Sig, len(f.Params), m.BoundAnnotations, m.TypeNulls, false)
 		}
 		if !ok {
 			continue
