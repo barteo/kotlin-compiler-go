@@ -145,7 +145,11 @@ internal class KcLintAnalysis(private val a: KcAnalysis, private val s: KcLint) 
             is KtBinaryExpressionWithTypeRHS -> if (s.fact(e)?.impossibleCast == true) add("CAST_NEVER_SUCCEEDS", "This cast can never succeed.")
             else -> {}
         }
-        if (e is KtExpression && s.fact(e)?.unreachable == true) add("UNREACHABLE_CODE", "Unreachable code.")
+        // An annotated statement's is its expression's, as FIR reports it:
+        // actualCompletion.resume(value) of @Suppress("X") actualCompletion.resume(value).
+        val unreachable = e is KtExpression && e !is KtAnnotatedExpression && (s.fact(e)?.unreachable == true ||
+            (e.parent as? KtAnnotatedExpression)?.takeIf { it.baseExpression == e }?.let { s.fact(it)?.unreachable } == true)
+        if (unreachable) add("UNREACHABLE_CODE", "Unreachable code.")
         // A delegate whose getValue or setValue is deprecated: the facts give the property's delegate the deprecation.
         (e.parent as? KtPropertyDelegate)?.takeIf { it.expression == e }?.let { s.fact(it)?.deprecated }?.let { add("DEPRECATION", it) }
         return out
