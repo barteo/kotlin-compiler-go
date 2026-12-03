@@ -393,16 +393,16 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
 | run (of 11,558) | 9,255 | |
-| rejects invalid | 4,808 | 52.0% |
+| rejects invalid | 4,810 | 52.0% |
 | accepts valid | 4,439 | 48.0% |
 | rejects valid | 0 | 0.0% |
 | parse/unsupported | 1 | |
-| accepts invalid | 7 | 0.1% |
+| accepts invalid | 5 | 0.1% |
 | crash | 0 | |
 
 `kc` agrees with `kotlinc` on 99.9% of the diagnostics tests it runs,
-and reports 23,832 of the 23,886 expected errors (99.8%) on their lines,
-22,960 of them (96.1%) under the names `kotlinc` gives them (the rest is
+and reports 23,837 of the 23,886 expected errors (99.8%) on their lines,
+22,991 of them (96.3%) under the names `kotlinc` gives them (the rest is
 the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
 and 4,397 of the 4,462 expected warnings (98.5%), with 23 warnings on
@@ -425,8 +425,9 @@ markup says. Most of the failures are among them (see
 [kotlin-2.5-gaps.md](kotlin-2.5-gaps.md)):
 
 - **Rejects valid**: none.
-- **Accepts invalid**: 14 tests, by the errors they expect led by
-  `ARGUMENT_TYPE_MISMATCH` (6) and `UNRESOLVED_REFERENCE` (4).
+- **Accepts invalid**: 5 tests: those out of `kc`'s reach above, `kt334`,
+  and `versionOverloads/valueClassSecondaryConstructor`, which `kotlinc`
+  accepts too (see [kotlin-2.5-gaps.md](kotlin-2.5-gaps.md)).
 - **Parse/unsupported**: a companion block in a test that turns
   `CompanionBlocks` off (`tests/companionBlocks/implicitInvokeLfDisabled.kt`).
 

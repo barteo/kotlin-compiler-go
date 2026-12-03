@@ -1018,7 +1018,7 @@ tests/callResolution/eagerLambdaAnalysis/invokeOnPropertyWithFunType.kt	skip	LAN
 tests/callResolution/eagerLambdaAnalysis/kt51401.kt	skip	LANGUAGE	
 tests/callResolution/eagerLambdaAnalysis/kt51404.kt	skip	LANGUAGE	
 tests/callResolution/eagerLambdaAnalysis/kt73197.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/kt73197FeatureDisabled.kt	accepts invalid	UNRESOLVED_REFERENCE; OVERLOAD_RESOLUTION_AMBIGUITY	kt73197FeatureDisabled.kt:20: UNRESOLVED_REFERENCE
+tests/callResolution/eagerLambdaAnalysis/kt73197FeatureDisabled.kt	rejects invalid	on an expected line	
 tests/callResolution/eagerLambdaAnalysis/kt7882.kt	skip	LANGUAGE	
 tests/callResolution/eagerLambdaAnalysis/kt81444.kt	skip	LANGUAGE	
 tests/callResolution/eagerLambdaAnalysis/lambdaInInfixFun.kt	skip	LANGUAGE	
@@ -1065,7 +1065,7 @@ tests/callResolution/eagerLambdaAnalysis/suspendAndSamWithAnonymFun.kt	skip	LANG
 tests/callResolution/eagerLambdaAnalysis/suspendFunctionTypeVsRunnable.kt	rejects invalid	on an expected line	
 tests/callResolution/eagerLambdaAnalysis/throwableJavaSam.kt	skip	LANGUAGE	
 tests/callResolution/eagerLambdaAnalysis/typeParameterReturnTypeVsList.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/typeVariableInvariantReturnTypeFeatureDisabled.kt	accepts invalid	INITIALIZER_TYPE_MISMATCH; ARGUMENT_TYPE_MISMATCH	typeVariableInvariantReturnTypeFeatureDisabled.kt:28: INITIALIZER_TYPE_MISMATCH
+tests/callResolution/eagerLambdaAnalysis/typeVariableInvariantReturnTypeFeatureDisabled.kt	rejects invalid	on an expected line	
 tests/callResolution/eagerLambdaAnalysis/typeVariableInvariantReturnTypeFeatureEnabled.kt	skip	LANGUAGE	
 tests/callResolution/eagerLambdaAnalysis/valueVsUnit.kt	skip	LANGUAGE	
 tests/callResolution/eagerLambdaAnalysis/varargAndSpreadCall.kt	skip	LANGUAGE	
