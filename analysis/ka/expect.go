@@ -303,6 +303,9 @@ func expectAccessors(d *syntax.PropDecl) {
 //   - A call of an expect function declared at the top level, with an
 //     actual one, is ambiguous between the two: those actual functions,
 //     which the view has, are check.Options.Ambiguous.
+//   - An expect property whose actual one is deprecated with level
+//     HIDDEN, as kotlinx.coroutines' Dispatchers.IO extension, is what
+//     its reads find: the view has both.
 //
 // It reports whether the view differs from the first, and the ambiguous
 // functions.
@@ -355,6 +358,13 @@ func plainView(files []*syntax.File) (bool, map[syntax.Decl]bool) {
 			case *syntax.FunDecl:
 				ambiguous[ad] = true
 				changed = true
+			case *syntax.PropDecl:
+				if pd, ok := d.(*syntax.PropDecl); ok && deprecatedHidden(ad.Annotations) {
+					insertDecl(f, pd, p)
+					expectAccessors(pd)
+					changed = true
+					continue
+				}
 			}
 			rest = append(rest, d)
 		}
@@ -368,6 +378,25 @@ func plainView(files []*syntax.File) (bool, map[syntax.Decl]bool) {
 		}
 	}
 	return changed, ambiguous
+}
+
+// deprecatedHidden reports whether annotations as have
+// @Deprecated(level = DeprecationLevel.HIDDEN).
+func deprecatedHidden(as []syntax.Annotation) bool {
+	for _, a := range as {
+		if a.Name != "Deprecated" && a.Name != "kotlin.Deprecated" {
+			continue
+		}
+		for i, arg := range a.Args {
+			if arg.Name != "level" && (arg.Name != "" || i != 2) {
+				continue
+			}
+			if n := len(arg.Toks); n > 0 && arg.Toks[n-1].Text == "HIDDEN" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // hideMembers gives the members of actual class d that aren't actual

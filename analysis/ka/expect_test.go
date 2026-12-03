@@ -645,3 +645,58 @@ actual fun platform(tag: String): Int = tag.length
 		t.Errorf("println calls\n%s, want\n%s", g, want)
 	}
 }
+
+func TestPlainViewHiddenActualProperty(t *testing.T) {
+	srcs := []string{`package a
+
+abstract class CoroutineDispatcher { abstract fun dispatch(block: Runnable) }
+expect object Dispatchers { val Default: CoroutineDispatcher }
+expect val Dispatchers.IO: CoroutineDispatcher
+fun common() { Dispatchers.IO.dispatch {} }
+`, `package a
+
+actual object Dispatchers {
+    actual val Default: CoroutineDispatcher get() = Pool
+    val IO: CoroutineDispatcher get() = Pool
+}
+@Suppress("EXTENSION_SHADOWED_BY_MEMBER")
+@Deprecated(message = "x", level = DeprecationLevel.HIDDEN)
+actual val Dispatchers.IO: CoroutineDispatcher get() = Dispatchers.IO
+internal object Pool : CoroutineDispatcher() { override fun dispatch(block: Runnable) { block.run() } }
+fun jvm() { Dispatchers.IO.dispatch {} }
+`}
+	sources := make([]Source, len(srcs))
+	for i := range srcs {
+		sources[i] = Source{Path: fmt.Sprintf("/m/f%d.kt", i), Text: &srcs[i]}
+	}
+	s := OpenFacts(withJDK(t))
+	defer s.Close()
+	m, err := s.Update(context.Background(), sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if len(m.Diagnostics) != 0 {
+		t.Errorf("diagnostics: %+v", m.Diagnostics)
+	}
+	var syms []string
+	for _, file := range m.Files {
+		snap := file.Snapshot
+		for _, f := range m.Facts.Data().Facts {
+			if f.Element.Snapshot != snap.ID() {
+				continue
+			}
+			n := snap.Node(f.Element.Node)
+			if n.NumericKind() != psi.KindREFERENCE_EXPRESSION || n.Text() != "IO" {
+				continue
+			}
+			if f.Unresolved || f.Symbol == 0 || f.Type == nil || f.Type.Name != "a.CoroutineDispatcher" {
+				t.Errorf("IO in %s: unresolved %v, symbol %d, type %+v", file.Path, f.Unresolved, f.Symbol, f.Type)
+			}
+			syms = append(syms, fmt.Sprint(f.Symbol))
+		}
+	}
+	if len(syms) != 3 || syms[0] != syms[1] || syms[1] != syms[2] {
+		t.Errorf("IO symbols %v, want the expect property's three times", syms)
+	}
+}
