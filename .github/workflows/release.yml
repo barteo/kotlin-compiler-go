@@ -211,9 +211,12 @@ jobs:
           echo "$dir" >> "$GITHUB_PATH"
           echo "CC=$dir/aarch64-w64-mingw32-clang" >> "$GITHUB_ENV"
 
+      # The published library is stripped; the same build with its symbol
+      # table and DWARF, for a debugger, stays with the run as an artifact.
       - name: Build
         run: |
           jvm/libkc/build.sh build/libkc
+          KC_LIBKC_DEBUG=1 jvm/libkc/build.sh build/libkc-debug
           SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) \
             jvm/libkc/natives.sh build/libkc/${{ matrix.lib }} dist/libkc-natives-${{ matrix.platform }}.jar ${{ matrix.platform }}
 
@@ -237,6 +240,11 @@ jobs:
         with:
           name: libkc-natives-${{ matrix.platform }}
           path: dist/libkc-natives-${{ matrix.platform }}.jar
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: libkc-debug-${{ matrix.platform }}
+          path: build/libkc-debug/${{ matrix.lib }}
           if-no-files-found: error
 
   maven:
