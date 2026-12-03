@@ -96,6 +96,8 @@ type lowerer struct {
 	prov         map[any]psi.NodeID
 	// annots are the annotation entries, by position.
 	annots map[syntax.Pos]psi.NodeID
+	// importAliases are the paths of the file's imports by their aliases.
+	importAliases map[string]string
 	// negated are the prefix expressions folded into negative literals.
 	negated map[psi.NodeID]*syntax.IntLit
 

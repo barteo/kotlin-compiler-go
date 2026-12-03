@@ -9,7 +9,7 @@ import (
 )
 
 // TestJavaInteropResolution compiles small modules of Kotlin and Java
-// sources, each from a case of Kotlin's diagnostics tests, and checks
+// sources, with each frontend, each from a case of Kotlin's diagnostics tests, and checks
 // the error kc reports of them, or that valid code compiles with the
 // warnings expected.
 func TestJavaInteropResolution(t *testing.T) {
@@ -108,6 +108,14 @@ func TestJavaInteropResolution(t *testing.T) {
 			"main.kt":       "class FooImpl1<E1> : Foo<E1> {\n    override fun test2(a: KotlinBox<in E1 & Any>) {}\n}\n",
 		},
 		err: "overrides nothing",
+	}, {
+		// annotations/compilerRequiredArguments/enumEntryAliasedToAnotherEntry
+		// (KT-87025): ERROR, an alias of the entry WARNING, is WARNING.
+		name: "enumEntryAliasedToAnotherEntry",
+		files: map[string]string{
+			"test.kt": "import kotlin.DeprecationLevel.WARNING as ERROR\n\n@Deprecated(\"\", level = ERROR)\nfun aliasedLevel() {}\n\nfun use() {\n    aliasedLevel()\n}\n",
+		},
+		warns: []string{"DEPRECATION"},
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -123,23 +131,27 @@ func TestJavaInteropResolution(t *testing.T) {
 				srcs = append(srcs, p)
 			}
 			slices.Sort(srcs)
-			ws, err := CompileWarnings(srcs, Options{OutDir: filepath.Join(dir, "out"), Jobs: 1, JavaTypes: true, ClassPath: []string{lib}})
-			switch {
-			case tc.err == "" && err != nil:
-				t.Fatalf("compile: %v", err)
-			case tc.err != "" && err == nil:
-				t.Fatalf("no error, want one with %q", tc.err)
-			case tc.err != "" && !strings.Contains(err.Error(), tc.err):
-				t.Fatalf("got %v, want an error with %q", err, tc.err)
-			}
-			var got []string
-			for _, w := range ws {
-				if slices.Contains(tc.warns, w.Name) {
-					got = append(got, w.Name)
-				}
-			}
-			if !slices.Equal(got, tc.warns) {
-				t.Errorf("warnings %v, want %v", got, tc.warns)
+			for _, fe := range []string{"syntax", "psi"} {
+				t.Run(fe, func(t *testing.T) {
+					ws, err := CompileWarnings(srcs, Options{Frontend: fe, OutDir: filepath.Join(dir, "out-"+fe), Jobs: 1, JavaTypes: true, ClassPath: []string{lib}})
+					switch {
+					case tc.err == "" && err != nil:
+						t.Fatalf("compile: %v", err)
+					case tc.err != "" && err == nil:
+						t.Fatalf("no error, want one with %q", tc.err)
+					case tc.err != "" && !strings.Contains(err.Error(), tc.err):
+						t.Fatalf("got %v, want an error with %q", err, tc.err)
+					}
+					var got []string
+					for _, w := range ws {
+						if slices.Contains(tc.warns, w.Name) {
+							got = append(got, w.Name)
+						}
+					}
+					if !slices.Equal(got, tc.warns) {
+						t.Errorf("warnings %v, want %v", got, tc.warns)
+					}
+				})
 			}
 		})
 	}
