@@ -147,7 +147,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	})
 	// (Keep -Werror and -nowarn above: the flags from here are another
 	// change's.)
-	jvmTarget := flags.String("jvm-target", "1.8", "the JVM version the class files are for, as kotlinc's -jvm-target: 1.8, or 9 to 25. Inline functions of class files built for a higher one can't be inlined")
+	jvmTarget := flags.String("jvm-target", "1.8", "the JVM version the class files are for, as kotlinc's -jvm-target: 1.8, or 9 to 28. Inline functions of class files built for a higher one can't be inlined")
 	explicitAPI := flags.String("Xexplicit-api", "disable", "kotlinc's explicit API mode: strict (errors) or warning (warnings) where a declaration of the public API doesn't say its visibility or its inferred type, or disable")
 	explicitReturnTypes := flags.String("XXexplicit-return-types", "disable", "as kotlinc's -XXexplicit-return-types: strict (errors) or warning (warnings) where a declaration of the public API doesn't say its inferred type, or disable")
 	returnValues := flags.String("Xreturn-value-checker", "default", "kotlinc's return value checker: check (warn of the unused values of calls of must-use declarations, the default), full (also make the program's declarations must-use) or disable")
@@ -206,7 +206,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 		return 2, nil
 	}
 	if _, ok := classfile.TargetMajor(*jvmTarget); !ok {
-		fmt.Fprintf(stderr, "kc: unsupported -jvm-target %s: 1.8, or 9 to 25\n", *jvmTarget)
+		fmt.Fprintf(stderr, "kc: unsupported -jvm-target %s: 1.8, or 9 to 28\n", *jvmTarget)
 		return 2, nil
 	}
 	opts := driver.Options{OutDir: *outDir, JVMTarget: *jvmTarget, Jobs: *jobs, JDKHome: *jdkHome, NoJDK: *noJDK, ModuleName: *moduleName,

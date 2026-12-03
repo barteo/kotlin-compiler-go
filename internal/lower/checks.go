@@ -48,10 +48,10 @@ func TreeErrors(s *psi.Snapshot) []*syntax.Error {
 			}
 		case psi.KindSTRING_TEMPLATE, psi.KindCHARACTER_CONSTANT, psi.KindFLOAT_CONSTANT, psi.KindINTEGER_CONSTANT:
 			if p := prevLeaf(n); gluedAffix(p) {
-				report(p, gluedLiteralMsg)
+				report(p, syntax.TrailingWhitespaceMsg)
 			}
 			if x := nextLeaf(n); gluedAffix(x) {
-				report(x, gluedLiteralMsg)
+				report(x, syntax.LeadingWhitespaceMsg)
 			}
 		case psi.KindWHEN:
 			if !has(n, psi.KindLPAR) {
@@ -74,10 +74,6 @@ func TreeErrors(s *psi.Snapshot) []*syntax.Error {
 	}
 	return errs
 }
-
-// gluedLiteralMsg is kotlinc's error for a literal written against an
-// identifier, a number or a keyword, as a foo"bar" or 1in a.
-const gluedLiteralMsg = "unsupported [literal prefixes and suffixes]"
 
 // gluedAffix reports whether the leaf l, next to a literal, may not touch
 // it: an identifier, a number or a keyword. Whitespace, comments and any

@@ -1507,8 +1507,9 @@ func TestPermittedSubclasses(t *testing.T) {
 		t.Skip("kotlinc not found on PATH")
 	}
 	srcs := sources(t, "../../testdata/permitted")
-	read := func(dir string) map[string][]string {
-		permitted := map[string][]string{}
+	// read returns each class's PermittedSubclasses and its major version.
+	read := func(dir string) (map[string][]string, map[string]int) {
+		permitted, majors := map[string][]string{}, map[string]int{}
 		err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 			if err != nil || !strings.HasSuffix(path, ".class") {
 				return err
@@ -1522,14 +1523,15 @@ func TestPermittedSubclasses(t *testing.T) {
 				return err
 			}
 			permitted[info.Name] = info.Permitted
+			majors[info.Name] = classfile.Major(data)
 			return nil
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return permitted
+		return permitted, majors
 	}
-	for _, target := range []string{"17", "1.8"} {
+	for _, target := range []string{"17", "28", "1.8"} {
 		t.Run(target, func(t *testing.T) {
 			kotlincOut, kcOut := t.TempDir(), t.TempDir()
 			args := append([]string{"-nowarn", "-jvm-target", target, "-d", kotlincOut}, srcs...)
@@ -1539,13 +1541,17 @@ func TestPermittedSubclasses(t *testing.T) {
 			if err := Compile(srcs, Options{Jobs: runtime.NumCPU(), ClassPath: []string{lib}, OutDir: kcOut, JVMTarget: target}); err != nil {
 				t.Fatalf("compile: %v", err)
 			}
-			want, got := read(kotlincOut), read(kcOut)
+			want, wantMajor := read(kotlincOut)
+			got, gotMajor := read(kcOut)
 			sealed := 0
 			for name, w := range want {
 				g, ok := got[name]
 				if !ok {
 					t.Errorf("%s: no class", name)
 					continue
+				}
+				if gotMajor[name] != wantMajor[name] {
+					t.Errorf("%s: major version %d, want %d", name, gotMajor[name], wantMajor[name])
 				}
 				if !slices.Equal(g, w) {
 					t.Errorf("%s: PermittedSubclasses %v, want %v", name, g, w)
@@ -1554,7 +1560,7 @@ func TestPermittedSubclasses(t *testing.T) {
 					sealed++
 				}
 			}
-			if wantSealed := map[string]int{"17": 6, "1.8": 0}[target]; sealed != wantSealed {
+			if wantSealed := map[string]int{"17": 6, "28": 6, "1.8": 0}[target]; sealed != wantSealed {
 				t.Errorf("%d classes with PermittedSubclasses, want %d", sealed, wantSealed)
 			}
 		})
