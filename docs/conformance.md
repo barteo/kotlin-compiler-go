@@ -381,7 +381,7 @@ for, or the order of two clashing methods.
 
 ## Results
 
-Kotlin 2.5.0-RC2's tests on `kc`, which the baselines in
+Kotlin 2.5.0's tests on `kc`, which the baselines in
 `bench/results/*.tsv` record:
 
 | Box tests | Tests | Share of run |
@@ -401,12 +401,12 @@ Kotlin 2.5.0-RC2's tests on `kc`, which the baselines in
 | crash | 0 | |
 
 `kc` agrees with `kotlinc` on 99.9% of the diagnostics tests it runs,
-and reports 23,808 of the 23,886 expected errors (99.7%) on their lines,
-22,918 of them (95.9%) under the names `kotlinc` gives them (the rest is
+and reports 23,832 of the 23,886 expected errors (99.8%) on their lines,
+22,960 of them (96.1%) under the names `kotlinc` gives them (the rest is
 the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 4,382 of the 4,462 expected warnings (98.2%), with 23 warnings on
-lines that expect none. It reports 327 errors on lines that expect
+and 4,397 of the 4,462 expected warnings (98.5%), with 23 warnings on
+lines that expect none. It reports 264 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
 none of them in tests `kotlinc` compiles.
 

@@ -323,11 +323,11 @@ own tests.
   equality (`@EqualityBound`), rich errors, multiplatform projects and
   the renaming short form of name-based destructuring,
   `val (a = p) = e` (see [Kotlin 2.5 gaps](kotlin-2.5-gaps.md)).
-- The contracts of Kotlin 2.3: `holdsIn`, `returns() implies`, `is`
-  checks of generic and erased types, and contracts on property
-  accessors and operators don't smart cast, so `kc` rejects code that
-  relies on them, and their misuses aren't all reported
-  (`CONTRACT_NOT_ALLOWED`, `ERROR_IN_CONTRACT_DESCRIPTION`).
+- A few smart casts of the contracts of Kotlin 2.3, which `kc`
+  otherwise reads, checks and writes: of `a !is Nothing?`, of an
+  augmented assignment to an operator's receiver, and of `a!! holdsIn`
+  and `(c and c2) holdsIn` conditions (see
+  [Kotlin 2.5 gaps](kotlin-2.5-gaps.md)).
 - Local `external` functions inside an interface's members when the
   interface's methods are JVM default methods (the default
   `-jvm-default`), which are reported as unsupported: kotlinc writes

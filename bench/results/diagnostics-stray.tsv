@@ -218,13 +218,7 @@ tests/valueParameterWithoutExplicitType.kt	rejects invalid	valueParameterWithout
 tests/visibility/checkCastToInaccessibleInterface.kt	rejects invalid	test2/source.kt:12	MULTIPLE_VARARG_PARAMETERS	multiple vararg-parameters are prohibited
 tests/visibility/checkCastToInaccessibleInterface.kt	rejects invalid	test2/source.kt:12	MULTIPLE_VARARG_PARAMETERS	multiple vararg-parameters are prohibited
 tests/when/ElseOnNullableEnum.kt	rejects invalid	1.kt:40	NO_ELSE_IN_WHEN	'when' expression must be exhaustive, add necessary 'else' branch
-tests/when/deprecatedSyntaxInConditionsNoSubject.kt	rejects invalid	deprecatedSyntaxInConditionsNoSubject.kt:52	CONDITION_TYPE_MISMATCH	type mismatch: inferred type is String & Boolean but Boolean was expected
-tests/when/deprecatedSyntaxInConditionsNoSubject.kt	rejects invalid	deprecatedSyntaxInConditionsNoSubject.kt:52	CONDITION_TYPE_MISMATCH	type mismatch: inferred type is String & Boolean but Boolean was expected
-tests/when/deprecatedSyntaxInConditionsNoSubject.kt	rejects invalid	deprecatedSyntaxInConditionsNoSubject.kt:53	CONDITION_TYPE_MISMATCH	type mismatch: inferred type is String & Boolean but Boolean was expected
-tests/when/deprecatedSyntaxInConditionsNoSubject.kt	rejects invalid	deprecatedSyntaxInConditionsNoSubject.kt:53	CONDITION_TYPE_MISMATCH	type mismatch: inferred type is String & Boolean but Boolean was expected
 tests/when/exhaustive/exhaustiveWithComplementaryLowersFromNegativeCheck.kt	rejects invalid	exhaustiveWithComplementaryLowersFromNegativeCheck.kt:22	NO_ELSE_IN_WHEN	'when' expression must be exhaustive, add necessary 'else' branch
-tests/when/guard/typeCheckerBehaves.kt	rejects invalid	typeCheckerBehaves.kt:34	CONDITION_TYPE_MISMATCH	type mismatch: inferred type is T but Boolean was expected
-tests/when/guard/typeCheckerBehaves.kt	rejects invalid	typeCheckerBehaves.kt:36	CONDITION_TYPE_MISMATCH	type mismatch: inferred type is T but Boolean was expected
 testsWithStdLib/annotations/annotationApplicability/jvmName.kt	rejects invalid	jvmName.kt:107	ABSTRACT_CLASS_MEMBER_NOT_IMPLEMENTED	class 'D' is not abstract and does not implement abstract member 'privateAbstractFun'
 testsWithStdLib/annotations/annotationTargetResolvedAmbiguously.kt	rejects invalid	annotationTargetResolvedAmbiguously.kt:43	WRONG_ANNOTATION_TARGET	this annotation is not applicable to target 'type usage'
 testsWithStdLib/annotations/throws.kt	rejects invalid	main4.kt:15	OVERLOAD_RESOLUTION_AMBIGUITY	overload resolution ambiguity: Throws is a classifier of more than one import
