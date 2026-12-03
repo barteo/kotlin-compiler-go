@@ -1036,11 +1036,18 @@ func (b *builder) expr(x syntax.Expr, el ElementID) {
 			f.Symbol = b.sym(x.Decl.Sym)
 		}
 	}
-	if f.Type == nil && f.Symbol != 0 && b.errFiles[el.Snapshot] && x.Type().K == types.Invalid {
+	if f.Type == nil && b.errFiles[el.Snapshot] && x.Type().K == types.Invalid {
 		switch x.(type) {
 		case *syntax.Ident, *syntax.Member:
-			// A variable of a type kc couldn't resolve.
-			f.Type = &errorType
+			if f.Symbol != 0 {
+				// A variable of a type kc couldn't resolve.
+				f.Type = &errorType
+			}
+		case *syntax.Call, *syntax.Binary, *syntax.Unary, *syntax.Index:
+			// The value of a call kc couldn't resolve, or found ambiguous,
+			// an operator's too, as now + timeNanos of an ambiguous now:
+			// FIR's error type, which names no class.
+			f.Type = &callErrorType
 		}
 	}
 	if m := safeAccess(x); m != nil && m.SelNonNull {
@@ -2873,6 +2880,11 @@ func classPackage(c *types.ClassSym) string {
 // errorType is the type of what kc couldn't resolve, in a file with
 // errors.
 var errorType = Type{Error: true}
+
+// callErrorType is the type of the value of a call kc couldn't resolve,
+// in a file with errors: FIR's error type that names no class, which can
+// be null (Nullable, not MarkedNullable) and is no other type's subtype.
+var callErrorType = Type{Error: true, Nullable: true}
 
 // setErrors tells the builder the errors the sources have: the files
 // with errors, and where in them the checker reported a name it couldn't

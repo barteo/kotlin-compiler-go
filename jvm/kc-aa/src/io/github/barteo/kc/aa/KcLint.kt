@@ -146,6 +146,9 @@ internal class KcLint(
     fun type(t: KcFType?, nonNull: Boolean = false): KaType {
         KcStats.count("type(KcFType)", t)
         if (t == null) return KcErrorType(round, "unresolved")
+        // An unresolved call's value, which can be null, is FIR's error
+        // type that names no class.
+        if (t.error && t.name.isEmpty() && t.nullable && !t.markedNullable) return KcMissingType(round)
         if (t.error) return KcErrorType(round, t.name.ifEmpty { "unresolved" }, t.markedNullable)
         val cache = if (nonNull) nonNullTypes else types
         cache[t]?.let { return it }

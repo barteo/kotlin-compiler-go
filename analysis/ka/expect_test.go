@@ -908,3 +908,47 @@ internal object Loader {
 		t.Errorf("use calls %s, want %s", g, w)
 	}
 }
+
+func TestPlainViewAmbiguousCallType(t *testing.T) {
+	srcs := []string{`package a
+
+expect fun nanoTime(): Long
+fun later(t: Long) = t
+fun use(d: Long) = later(nanoTime() + d)
+`, `package a
+
+actual fun nanoTime(): Long = System.nanoTime()
+`}
+	sources := make([]Source, len(srcs))
+	for i := range srcs {
+		sources[i] = Source{Path: fmt.Sprintf("/m/f%d.kt", i), Text: &srcs[i]}
+	}
+	s := OpenFacts(withJDK(t))
+	defer s.Close()
+	m, err := s.Update(context.Background(), sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	snap := m.Files[0].Snapshot
+	got := map[string]string{}
+	for _, f := range m.Facts.Data().Facts {
+		if f.Element.Snapshot != snap.ID() {
+			continue
+		}
+		n := snap.Node(f.Element.Node)
+		if txt := n.Text(); txt == "nanoTime()" || txt == "nanoTime() + d" {
+			switch {
+			case f.Type == nil:
+				got[txt] = "none"
+			case f.Type.Error && f.Type.Nullable && !f.Type.MarkedNullable && f.Type.Name == "":
+				got[txt] = "error"
+			default:
+				got[txt] = fmt.Sprintf("%+v", *f.Type)
+			}
+		}
+	}
+	if g, w := fmt.Sprint(got), "map[nanoTime():error nanoTime() + d:error]"; g != w {
+		t.Errorf("types %s, want %s", g, w)
+	}
+}
