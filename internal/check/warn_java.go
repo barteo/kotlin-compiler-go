@@ -315,6 +315,7 @@ func (c *Checker) callNullWarnings(x *syntax.Call) {
 	}
 	c.noteLambdaWarns(x, f)
 	c.contextWarnings(x, f)
+	c.concurrentMapWarnings(x, f)
 	if m, ok := x.Fun.(*syntax.Member); ok && !m.Safe && m.X != nil && m.Static == nil && takesNonNullReceiver(f) {
 		if this, ok := m.X.(*syntax.This); ok && this.Implicit {
 			// An implicit receiver, which kotlinc reports the call of.
@@ -337,6 +338,15 @@ func (c *Checker) callNullWarnings(x *syntax.Call) {
 			continue
 		}
 		p := f.Params[i]
+		if p.WarnArg {
+			if t, ok := c.warnArgType(x, p); ok {
+				c.typeMismatchWarningIn(a, types.WarnNotNull, true, t, a)
+			}
+			continue
+		}
+		if p.WarnElems != nil {
+			c.elemsWarning(a, p)
+		}
 		c.typeMismatchWarning(a, p.WarnNull, c.explicitArgType(x, f, p.Type))
 	}
 }

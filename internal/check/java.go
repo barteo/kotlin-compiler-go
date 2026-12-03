@@ -813,7 +813,10 @@ func (t *classTable) warnSignature(f *types.FunSym, m classfile.Member, off int,
 		if !p.Type.P || varargs && j == len(f.Params)-1 {
 			continue
 		}
-		p.WarnNull = t.warnNull(paramWarnAnnotations(m, j, off, p.Type), scopes, "PARAMETER", p.Type.IsParam())
+		as := paramWarnAnnotations(m, j, off, p.Type)
+		p.WarnNull = t.warnNull(as, scopes, "PARAMETER", p.Type.IsParam())
+		p.WarnArg = p.WarnNull == types.WarnNone && classTypeParam(p.Type) && t.warnAsArg(as, scopes, "PARAMETER")
+		p.WarnElems = t.warnElems(p.Type, p.WarnNull, m.TypeNulls, j, scopes)
 	}
 }
 
