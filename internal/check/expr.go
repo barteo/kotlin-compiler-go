@@ -2520,7 +2520,31 @@ func (c *Checker) contractNarrows(x *syntax.Call, returns int) []narrow {
 	if f == nil || len(f.Implies) == 0 {
 		return nil
 	}
-	return c.effectNarrows(x, f, f.Implies, returns)
+	out := c.effectNarrows(x, f, f.Implies, returns)
+	// As in K2, what the arguments said of a local that a lambda
+	// argument assigns no longer holds when the call returns:
+	// myRequire(x is Int) { x = 41 } doesn't make x an Int.
+	var assigned map[string]bool
+	for _, a := range x.Args {
+		if l, ok := a.(*syntax.Lambda); ok && l.Body != nil {
+			if assigned == nil {
+				assigned = map[string]bool{}
+			}
+			for name := range assignedNames(l.Body) {
+				assigned[name] = true
+			}
+		}
+	}
+	if len(assigned) > 0 {
+		out = slices.DeleteFunc(slices.Clone(out), func(n narrow) bool {
+			base := n.sym
+			if n.recv != nil {
+				base = n.recv
+			}
+			return base != nil && isVar(base) && assigned[base.Name]
+		})
+	}
+	return out
 }
 
 // effectNarrows returns the smart casts that effects es of f's contract,

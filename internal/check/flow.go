@@ -1099,15 +1099,14 @@ func (e *branchExit) record(c *Checker, t types.Type) {
 
 // branchAlias reports whether an assignment to local v, a var or a val
 // declared without a value, in a branch of the function that declares
-// it, can make v an alias of the value assigned: the scope records it,
-// and undoes the alias at its end (see pop), unless every branch that
-// goes on makes v the same alias (see merge), as in K2, where aliases
-// are part of the flow: after if (b) x = a else x = a, a smart cast of a
-// is one of x.
+// it or a lambda in it, can make v an alias of the value assigned: the
+// scope records it, and undoes the alias at its end (see pop), unless
+// every branch that goes on makes v the same alias (see merge), as in
+// K2, where aliases are part of the flow: after if (b) x = a else x = a,
+// a smart cast of a is one of x.
 func (c *Checker) branchAlias(v *types.VarSym) bool {
-	found, depth := c.scope.find(v.Name)
-	if found != v || depth != c.scope.depth {
-		return false // in a lambda
+	if found, _ := c.scope.find(v.Name); found != v {
+		return false
 	}
 	if !slices.Contains(c.scope.aliased, v) {
 		c.scope.aliased = append(c.scope.aliased, v)
@@ -2171,6 +2170,12 @@ func (c *Checker) unstableCompound(s *syntax.Assign, v *types.VarSym, tt types.T
 	}
 	c.errorf(s.Target.Pos(), "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is a local variable that is mutated in a capturing closure", w, v.Name)
 	c.unresolvedArg(s.Value)
+	// As in K2, the call resolves on w all the same, and v holds its
+	// result after: x.length after x += "" for an x smart cast to String.
+	if vt := s.Value.Type(); s.Op == syntax.PLUS_EQ && w == types.StringType || w.IsNumeric() && vt == w {
+		c.assignedVar(v, w, false)
+		c.assignChecked(s, w)
+	}
 	return true
 }
 
