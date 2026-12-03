@@ -3,9 +3,9 @@
 `kc` is a Kotlin compiler for the JVM, written in Go. On real libraries
 it compiles 10x faster or more than `kotlinc` in a warm Gradle daemon, and
 uses a seventh to a tenth of the memory. The libraries it builds pass their own test
-suites ([Survey of real code](docs/survey.md)). It passes all 6,575
+suites ([Survey of real code](docs/survey.md)). It passes all 6,743
 of `kotlinc`'s box tests that it runs, and rejects what `kotlinc` rejects
-in 99% of its diagnostics tests ([Conformance](docs/conformance.md)).
+in 99.9% of its diagnostics tests ([Conformance](docs/conformance.md)).
 
 It is a prototype: it compiles most of Kotlin but not all of it, and it
 checks less than `kotlinc` does ([What it doesn't do](#what-it-doesnt-do)).
@@ -45,10 +45,10 @@ How each number is measured, and the full tables with CPU time, are in
   warnings and errors after type checking. `kc` reports every syntax
   error, the errors that type checking finds, and only a few of those
   checkers' errors (opt-in and deprecation, for example), which is why it
-  agrees with `kotlinc` on only 99% of the diagnostics tests. Of the
+  agrees with `kotlinc` on only 99.9% of the diagnostics tests. Of the
   warnings, it reports more than 170 kinds, such as deprecations, opt-ins,
   useless and unchecked casts, unreachable code and unnecessary safe
-  calls: 97% of those the diagnostics tests expect.
+  calls: 98% of those the diagnostics tests expect.
 - **Anything but the JVM.** There is no Kotlin/Native, JS or Wasm, and no
   language versions.
 - **Incremental compilation, a Gradle plugin and IDE support.**

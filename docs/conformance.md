@@ -1,8 +1,8 @@
 # Conformance with kotlinc's own tests
 
 ```sh
-bench/kotlin-tests.sh box            # 7,480 box tests, about 20 s after the first clone
-bench/kotlin-tests.sh diagnostics    # 10,827 diagnostics tests, about 45 s
+bench/kotlin-tests.sh box            # 7,740 box tests, about 20 s after the first clone
+bench/kotlin-tests.sh diagnostics    # 11,558 diagnostics tests, about 45 s
 ```
 
 The [survey](survey.md) counts the features real code uses, but can't say
@@ -393,20 +393,20 @@ Kotlin 2.5.0-RC2's tests on `kc`, which the baselines in
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
 | run (of 11,558) | 9,255 | |
-| rejects invalid | 4,801 | 51.9% |
+| rejects invalid | 4,808 | 52.0% |
 | accepts valid | 4,439 | 48.0% |
 | rejects valid | 0 | 0.0% |
 | parse/unsupported | 1 | |
-| accepts invalid | 14 | 0.2% |
+| accepts invalid | 7 | 0.1% |
 | crash | 0 | |
 
-`kc` agrees with `kotlinc` on 99.8% of the diagnostics tests it runs,
-and reports 23,774 of the 23,886 expected errors (99.5%) on their lines,
-22,831 of them (95.6%) under the names `kotlinc` gives them (the rest is
+`kc` agrees with `kotlinc` on 99.9% of the diagnostics tests it runs,
+and reports 23,808 of the 23,886 expected errors (99.7%) on their lines,
+22,918 of them (95.9%) under the names `kotlinc` gives them (the rest is
 the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 4,351 of the 4,462 expected warnings (97.5%), with 25 warnings on
-lines that expect none. It reports 346 errors on lines that expect
+and 4,382 of the 4,462 expected warnings (98.2%), with 23 warnings on
+lines that expect none. It reports 327 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
 none of them in tests `kotlinc` compiles.
 
