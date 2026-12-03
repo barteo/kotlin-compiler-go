@@ -889,6 +889,10 @@ func (c *Checker) typeArgs(x *syntax.Call) []types.Type {
 		}
 		ts[i] = c.resolveType(a.Type)
 	}
+	if c.callTypeArgs == nil {
+		c.callTypeArgs = map[*syntax.Call][]types.Type{}
+	}
+	c.callTypeArgs[x] = ts
 	if x.ContractTypes == nil {
 		// What the contract's types name until inference sets them: a
 		// lambda's holdsIn conditions are read before (see callTypeArgs).

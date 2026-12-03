@@ -16,8 +16,9 @@ import (
 // As the other warnings, each is reported only where kc's types make it
 // certain: a receiver of a member or of an extension on a type that
 // isn't nullable, an argument of a parameter of such a type. A value of
-// a type parameter, which may stand for a nullable type, and an implicit
-// receiver are never judged.
+// a type parameter, which may stand for a nullable type, is never judged,
+// nor an implicit receiver but a lambda's that a call gives such a value
+// (see warn_javaflow.go).
 
 // warnOfExpr returns the nullability, for warnings, of the value of e:
 // that of the Java method it calls, of the Java field it reads, or of the
@@ -25,8 +26,16 @@ import (
 // value whose type isn't a platform type, as a smart cast makes it, has
 // none.
 func (c *Checker) warnOfExpr(e syntax.Expr) types.WarnNull {
+	if e == nil {
+		return types.WarnNone
+	}
+	// The expression of a Checked, the receiver of an operator call, may
+	// have no type of its own, which the Checked has as the operator sees
+	// it, not null: J.staticN of the invoke() call J.staticN() makes. Its
+	// symbol says it.
+	_, checked := e.(*syntax.Checked)
 	e = unchecked(e)
-	if e == nil || !e.Type().P {
+	if t := e.Type(); !t.P && !(checked && t.K == types.Invalid) {
 		return types.WarnNone
 	}
 	switch e := e.(type) {
@@ -52,6 +61,10 @@ func (c *Checker) warnOfExpr(e syntax.Expr) types.WarnNull {
 			return e.Getter.WarnRet
 		case e.Sym != nil:
 			return c.warnOfVar(e.Sym)
+		}
+	case *syntax.This:
+		if e.Recv != nil && e.Label == "" {
+			return c.warnOfVar(e.Recv)
 		}
 	}
 	return types.WarnNone
@@ -109,9 +122,15 @@ func (c *Checker) nullableForWarning(e syntax.Expr) bool {
 // can't take null, if it is nullable by Java annotations.
 func (c *Checker) receiverWarning(x syntax.Expr) {
 	if x != nil && c.nullableForWarning(x) {
-		c.warnf(syntax.StartPos(x), "RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS",
-			"receiver of type '%s' is nullable by Java annotations, which only warn", x.Type())
+		c.receiverWarningAt(x, syntax.StartPos(x))
 	}
+}
+
+// receiverWarningAt reports RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS
+// of receiver x, nullable by Java annotations, at p.
+func (c *Checker) receiverWarningAt(x syntax.Expr, p syntax.Pos) {
+	c.warnf(p, "RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS",
+		"Unsafe call on receiver of nullable type '%s'. Consider using a safe call '?.' or non-null asserted call '!!.'.", x.Type().Nullable())
 }
 
 // typeMismatchWarning warns of value x, passed or assigned to a Java
@@ -119,7 +138,13 @@ func (c *Checker) receiverWarning(x syntax.Expr) {
 // Kotlin type t, if it can be null where the annotations or t say it
 // can't.
 func (c *Checker) typeMismatchWarning(x syntax.Expr, w types.WarnNull, t types.Type) {
-	c.typeMismatchWarningIn(x, w, kotlinNonNull(t))
+	c.typeMismatchWarningIn(x, w, kotlinNonNull(t), t, x)
+}
+
+// typeMismatchWarningAt is typeMismatchWarning, reported at the start of
+// at: the call an implicit context argument x is passed by.
+func (c *Checker) typeMismatchWarningAt(x syntax.Expr, w types.WarnNull, t types.Type, at syntax.Expr) {
+	c.typeMismatchWarningIn(x, w, kotlinNonNull(t), t, at)
 }
 
 // declMismatchWarning is typeMismatchWarning for value x of a declaration
@@ -127,12 +152,13 @@ func (c *Checker) typeMismatchWarning(x syntax.Expr, w types.WarnNull, t types.T
 // fixed there: a T, which may stand for a nullable type, still doesn't
 // take a nullable value.
 func (c *Checker) declMismatchWarning(x syntax.Expr, w types.WarnNull, t types.Type) {
-	c.typeMismatchWarningIn(x, w, kotlinNonNull(t) || t.IsParam() && !t.N && !t.P)
+	c.typeMismatchWarningIn(x, w, kotlinNonNull(t) || t.IsParam() && !t.N && !t.P, t, x)
 }
 
 // typeMismatchWarningIn is typeMismatchWarning, where nonNull says
-// whether the Kotlin type is one null isn't of.
-func (c *Checker) typeMismatchWarningIn(x syntax.Expr, w types.WarnNull, nonNull bool) {
+// whether the Kotlin type t is one null isn't of, reported at the start
+// of at.
+func (c *Checker) typeMismatchWarningIn(x syntax.Expr, w types.WarnNull, nonNull bool, t types.Type, at syntax.Expr) {
 	if x == nil {
 		return
 	}
@@ -146,8 +172,14 @@ func (c *Checker) typeMismatchWarningIn(x syntax.Expr, w types.WarnNull, nonNull
 		bad = c.nullableForWarning(x)
 	}
 	if bad {
-		c.warnf(syntax.StartPos(x), "TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS",
-			"value of type '%s' may be null by Java annotations, which only warn, where null isn't expected", x.Type())
+		// The types as the annotations make them: kotlinc's enhanced
+		// types for warnings.
+		actual := x.Type()
+		if actual.P {
+			actual = actual.Nullable()
+		}
+		c.warnf(syntax.StartPos(at), "TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS",
+			"Java type mismatch: inferred type is '%s', but '%s' was expected.", actual, t.NonNull())
 	}
 }
 
@@ -281,8 +313,17 @@ func (c *Checker) callNullWarnings(x *syntax.Call) {
 		}
 		return
 	}
+	c.noteLambdaWarns(x, f)
+	c.contextWarnings(x, f)
 	if m, ok := x.Fun.(*syntax.Member); ok && !m.Safe && m.X != nil && m.Static == nil && takesNonNullReceiver(f) {
-		c.receiverWarning(m.X)
+		if this, ok := m.X.(*syntax.This); ok && this.Implicit {
+			// An implicit receiver, which kotlinc reports the call of.
+			if c.nullableForWarning(this) {
+				c.receiverWarningAt(this, syntax.StartPos(x))
+			}
+		} else {
+			c.receiverWarning(m.X)
+		}
 	}
 	for k, a := range x.Args {
 		i := k
@@ -296,7 +337,7 @@ func (c *Checker) callNullWarnings(x *syntax.Call) {
 			continue
 		}
 		p := f.Params[i]
-		c.typeMismatchWarning(a, p.WarnNull, p.Type)
+		c.typeMismatchWarning(a, p.WarnNull, c.explicitArgType(x, f, p.Type))
 	}
 }
 
@@ -382,6 +423,9 @@ func (c *Checker) javaNullDeclWarnings(decls []syntax.Decl) {
 		case *syntax.PropDecl:
 			if !d.Generated && d.Type != nil && d.Sym != nil && d.DelegateOf == nil {
 				c.declMismatchWarning(d.Init, types.WarnNone, d.Sym.Type)
+			}
+			if !d.Generated {
+				c.delegateWarnings(d)
 			}
 			c.javaNullFunWarnings(d.Getter)
 		case *syntax.FunDecl:
