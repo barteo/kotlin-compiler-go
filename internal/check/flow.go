@@ -2,6 +2,7 @@ package check
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -1063,6 +1064,9 @@ func cmpNarrow(a, b narrow) int {
 type branchExit struct {
 	state  flowState
 	jumped bool // the branch doesn't end normally: its smart casts don't count
+	// aliases has the locals the branch makes aliases (see branchAlias),
+	// with the values each holds the value of where it ends.
+	aliases map[*types.VarSym][]narrow
 }
 
 // watchExit makes the next block checked record its smart casts at its
@@ -1081,6 +1085,48 @@ func (e *branchExit) record(c *Checker, t types.Type) {
 		return
 	}
 	e.state = c.flowState()
+	for sc := c.scope; sc != nil && sc.depth == c.scope.depth; sc = sc.parent {
+		for _, v := range sc.aliased {
+			if ns := c.sameAs[flowKey{sym: v}]; len(ns) > 0 {
+				if e.aliases == nil {
+					e.aliases = map[*types.VarSym][]narrow{}
+				}
+				e.aliases[v] = slices.Clone(ns)
+			}
+		}
+	}
+}
+
+// branchAlias reports whether an assignment to local v, a var or a val
+// declared without a value, in a branch of the function that declares
+// it, can make v an alias of the value assigned: the scope records it,
+// and undoes the alias at its end (see pop), unless every branch that
+// goes on makes v the same alias (see merge), as in K2, where aliases
+// are part of the flow: after if (b) x = a else x = a, a smart cast of a
+// is one of x.
+func (c *Checker) branchAlias(v *types.VarSym) bool {
+	found, depth := c.scope.find(v.Name)
+	if found != v || depth != c.scope.depth {
+		return false // in a lambda
+	}
+	if !slices.Contains(c.scope.aliased, v) {
+		c.scope.aliased = append(c.scope.aliased, v)
+	}
+	return true
+}
+
+// sameAliases reports whether two lists of the values a local holds the
+// value of are of the same values.
+func sameAliases(a, b []narrow) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for _, n := range a {
+		if !slices.ContainsFunc(b, func(m narrow) bool { return m.recv == n.recv && m.sym == n.sym }) {
+			return false
+		}
+	}
+	return true
 }
 
 // startExit returns an exit with the smart casts of the current scope
@@ -1109,6 +1155,36 @@ func (c *Checker) merge(vars []*types.VarSym, exits []*branchExit) {
 		return // every branch jumps: the code after is unreachable
 	}
 	c.scope.narrows = append(c.scope.narrows, c.joinFlows(states)...)
+	c.mergeAliases(exits)
+}
+
+// mergeAliases keeps the aliases that every exit that doesn't jump ends
+// with, which the ends of their branches undid (see branchAlias).
+func (c *Checker) mergeAliases(exits []*branchExit) {
+	var live []*branchExit
+	for _, e := range exits {
+		if e != nil && !e.jumped && e.state != nil {
+			live = append(live, e)
+		}
+	}
+	var vars []*types.VarSym
+	for v := range live[0].aliases {
+		vars = append(vars, v)
+	}
+	slices.SortFunc(vars, func(a, b *types.VarSym) int { return strings.Compare(a.Name, b.Name) })
+next:
+	for _, v := range vars {
+		ns := live[0].aliases[v]
+		for _, e := range live[1:] {
+			if !sameAliases(ns, e.aliases[v]) {
+				continue next
+			}
+		}
+		if len(c.sameAs[flowKey{sym: v}]) > 0 || !c.branchAlias(v) {
+			continue
+		}
+		c.alias(v, ns[0])
+	}
 }
 
 // loopFlow has the smart casts where a loop's breaks and continues jump.

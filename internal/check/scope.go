@@ -44,6 +44,9 @@ type scope struct {
 	classes []*types.ClassSym // local classes
 	narrows []narrow
 	depth   int // the number of lambdas the scope is in
+	// aliased has the locals declared outside the scope that it makes
+	// aliases of other values (see branchAlias), which its end undoes.
+	aliased []*types.VarSym
 }
 
 // declareFun declares a local function. If the scope has one with the

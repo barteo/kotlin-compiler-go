@@ -10,7 +10,12 @@ import (
 )
 
 func (c *Checker) push() { c.scope = &scope{parent: c.scope, depth: c.scope.depth} }
-func (c *Checker) pop()  { c.scope = c.scope.parent }
+func (c *Checker) pop() {
+	for _, v := range c.scope.aliased {
+		c.unalias(v)
+	}
+	c.scope = c.scope.parent
+}
 
 // block checks a block. If valueUsed, the last statement is its value and
 // is checked against want.
@@ -1755,8 +1760,11 @@ func (c *Checker) assign(s *syntax.Assign) {
 			c.assignedNested(v, vt)
 			c.assignChecked(s, vt)
 			if slices.Contains(c.scope.vars, v) {
-				// Not in a branch, where another value of v may meet
-				// it, nor in a lambda.
+				c.bindValue(v, s.Value, false)
+			} else if c.branchAlias(v) {
+				// In a branch, as K2's flow: the alias holds to the
+				// branch's end, and after it if every branch that
+				// goes on makes it (see merge).
 				c.bindValue(v, s.Value, false)
 			}
 		} else {

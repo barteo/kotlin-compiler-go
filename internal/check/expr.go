@@ -2420,11 +2420,22 @@ func (c *Checker) identNarrows(x *syntax.Binary) []narrow {
 	var out []narrow
 	for _, side := range [][2]syntax.Expr{{x.X, x.Y}, {x.Y, x.X}} {
 		ot := side[1].Type()
-		if ot.K != types.Class && ot.K != types.String && ot.K != types.TypeParam || types.MayBeNull(ot) {
+		if ot.K != types.Class && ot.K != types.String && ot.K != types.TypeParam || ot.P {
 			continue
 		}
 		k, ok := c.narrowKeyOf(side[0])
-		if !ok || c.subtype(k.t, ot) {
+		if !ok {
+			continue
+		}
+		if types.MayBeNull(ot) {
+			// As K2, unless both sides are nullable: a value that isn't
+			// null equal to a T? is a T, y of x == y for an x: T?.
+			if types.MayBeNull(side[0].Type()) || types.MayBeNull(k.t) || ot.IsParam() {
+				continue
+			}
+			ot = ot.NonNull()
+		}
+		if c.subtype(k.t, ot) {
 			continue
 		}
 		if c.funcSubNarrow(k.t, ot) {
@@ -2480,7 +2491,9 @@ func (c *Checker) safeEquals(t types.Type) bool {
 			continue
 		}
 		for _, f := range k.Methods["equals"] {
-			if len(f.Params) == 1 && !f.Static {
+			// An override of Any's equals, not an overload, as
+			// equals(x: Int).
+			if len(f.Params) == 1 && !f.Static && f.Params[0].Type.K == types.Any {
 				return false
 			}
 		}
@@ -6303,6 +6316,9 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 					if t, f, ok := c.boolEquality(eq); ok {
 						whenTrue, later = append(whenTrue, t...), append(later, f...)
 					}
+					// As subject == y: of a final class without its own
+					// equals, y is of its type (see identNarrows).
+					whenTrue = append(whenTrue, c.identNarrows(eq)...)
 				}
 				if equalsNonNull(ct) {
 					nonNull++
