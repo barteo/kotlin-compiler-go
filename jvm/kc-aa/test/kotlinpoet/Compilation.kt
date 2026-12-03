@@ -3,7 +3,7 @@
 // on the sources with the kc backend (-Dksp.backend) and nothing else.
 // kctfork itself can't run here: it brings kotlin-compiler-embeddable,
 // whose org.jetbrains.kotlin classes clash with the unshaded
-// kotlin-compiler 2.5.0-RC2 the fork runs on.
+// kotlin-compiler 2.5.0 the fork runs on.
 //
 // The generated code isn't compiled, so compile()'s exit code is KSP's.
 // The class path the sources see is -Dkotlinpoet.classpath.

@@ -1,7 +1,7 @@
 // Publishes kc's Analysis API as Maven artifacts (docs/analysis-api.md, "Published artifacts"):
 //
 //   io.github.barteo.kc:kc-aa:<version>                        kc's Analysis API (jvm/kc-aa)
-//   io.github.barteo.kc:kc-aa-api:<version>                    the Analysis API 2.5.0-RC2 it implements (jvm/aa-api)
+//   io.github.barteo.kc:kc-aa-api:<version>                    the Analysis API 2.5.0 it implements (jvm/aa-api)
 //   io.github.barteo.kc:libkc:<version>:natives-<os>-<arch>    libkc for one platform (jvm/libkc)
 //
 // It compiles nothing: jvm/kc-aa/package.sh builds the files, and this build gives them
@@ -33,7 +33,7 @@ val files = file(providers.gradleProperty("kc.files").getOrElse("../kc-aa/build/
 val kcVersion = providers.gradleProperty("kc.version").orNull
     ?: files.resolve("version.txt").takeIf { it.isFile }?.readText()?.trim()
     ?: error("no version: run jvm/kc-aa/package.sh, or pass -Pkc.version")
-val kotlinVersion = "2.5.0-RC2"
+val kotlinVersion = "2.5.0"
 
 group = "io.github.barteo.kc"
 version = kcVersion
