@@ -35,6 +35,9 @@ type sigParser struct {
 	// null-marked code, whose default nullability K2 prefers to a forced
 	// flexibility: its stars stay stars too.
 	inBound, marked bool
+	// boundNulls are the nullability type annotations inside the bounds
+	// of the type parameters typeParams parses (classfile.TypeNull).
+	boundNulls []classfile.TypeNull
 }
 
 // declaredVariance overrides the variance of Java type parameters that
@@ -120,15 +123,15 @@ func (p *sigParser) typeParams(owner any, annots [][]string, marked bool) []*typ
 	for i, tp := range ps {
 		p.ident(":")
 		n := 0 // bounds, Object too
-		for p.ok && p.peek() == ':' {
+		for k := 0; p.ok && p.peek() == ':'; k++ {
 			p.i++
 			if !p.isTypeStart() {
 				continue
 			}
 			n++
 			b := p.refType()
-			if marked {
-				b = (&typeUse{marked: true}).apply(b, nil, false)
+			if u := p.boundUse(i, k, marked); u.active() {
+				b = u.apply(b, nil, false)
 			}
 			if b.K == types.Any || b.K == types.Invalid {
 				continue // Object, which is no bound in Kotlin
@@ -179,11 +182,31 @@ func (p *sigParser) typeParams(owner any, annots [][]string, marked bool) []*typ
 	return ps
 }
 
+// boundUse returns the typeUse of bound k of type parameter i, its
+// place among the bounds as a class file's type annotations count them:
+// the annotations inside it, as Collection<@NotNull Object> of K extends
+// Collection<@NotNull Object>, which K2 enhances it by, and jSpecify's
+// null-marked code as marked says. The top of the bound is typeParams'.
+func (p *sigParser) boundUse(i, k int, marked bool) typeUse {
+	u := typeUse{marked: marked}
+	if !p.t.javaTypes {
+		return u
+	}
+	for _, n := range p.boundNulls {
+		if (n.Target == classfile.TargetClassTypeParamBound || n.Target == classfile.TargetTypeParamBound) &&
+			n.Index == i && n.Bound == k && len(n.Path) > 0 {
+			u.add(n.Path, n.Desc, false)
+		}
+	}
+	return u
+}
+
 // notNullBound reports whether annotations as, of the only bound of Java
 // type parameter tp, make it non-null: a not-null one and no nullable
-// one, on a bound that is a class type, not a type parameter.
+// one, on a bound that is a class type, String's too, not a type
+// parameter.
 func notNullBound(as []string, tp *types.TypeParamSym) bool {
-	if len(tp.Bounds) > 0 && tp.Bounds[0].K != types.Class {
+	if len(tp.Bounds) > 0 && tp.Bounds[0].K == types.TypeParam {
 		return false
 	}
 	notNull, _ := boundNullability(as)
@@ -458,7 +481,7 @@ var covariantMapped = map[string]bool{"java/lang/Iterable": true, "java/util/Ite
 // annotation isn't null, and the supertypes' arguments are as
 // nullability type annotations, nulls, and null-marked code make them.
 func (t *classTable) classSignature(cls *types.ClassSym, sig string, outer []*types.TypeParamSym, bounds [][]string, nulls []classfile.TypeNull, marked bool) {
-	p := &sigParser{t: t, s: sig, ok: true, scope: outer, marked: marked}
+	p := &sigParser{t: t, s: sig, ok: true, scope: outer, marked: marked, boundNulls: nulls}
 	ps := p.typeParams(cls, bounds, marked)
 	var supers []types.Type
 	for n := 0; p.ok && p.i < len(p.s); n++ {
@@ -496,11 +519,12 @@ func (t *classTable) classSignature(cls *types.ClassSym, sig string, outer []*ty
 
 // methodSignature fills in a method's type parameters, parameter types
 // and return type from its signature, and reports whether kc supports
-// them. nparams is the number of parameters in the descriptor.
+// them. nparams is the number of parameters in the descriptor, and
+// bounds and nulls the type annotations of its type parameters' bounds.
 // In jSpecify's null-marked code, marked, a bound without a nullability
 // annotation isn't null.
-func (t *classTable) methodSignature(f *types.FunSym, cls *types.ClassSym, sig string, nparams int, bounds [][]string, marked bool) bool {
-	p := &sigParser{t: t, s: sig, ok: true, scope: cls.TypeParams, marked: marked}
+func (t *classTable) methodSignature(f *types.FunSym, cls *types.ClassSym, sig string, nparams int, bounds [][]string, nulls []classfile.TypeNull, marked bool) bool {
+	p := &sigParser{t: t, s: sig, ok: true, scope: cls.TypeParams, marked: marked, boundNulls: nulls}
 	if f.Static {
 		p.scope = nil
 	}

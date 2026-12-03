@@ -541,7 +541,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 		}
 		marked := t.javaTypes && (m.NullMarked > 0 || m.NullMarked == 0 && classMarked)
 		if sig != "" {
-			ok = t.methodSignature(f, cls, sig, len(f.Params), m.BoundAnnotations, marked)
+			ok = t.methodSignature(f, cls, sig, len(f.Params), m.BoundAnnotations, m.TypeNulls, marked)
 		}
 		for _, p := range f.Params {
 			p.Type = javaParam(p.Type)
