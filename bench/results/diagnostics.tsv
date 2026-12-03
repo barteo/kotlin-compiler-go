@@ -6200,7 +6200,7 @@ tests/jvm/contextParameters/intersectionExtensionValueContext.kt	rejects invalid
 tests/jvm/contextParameters/intersectionExtensionValueContextJava.kt	rejects invalid	on an expected line	
 tests/jvm/contextParameters/kt59590WithContextParameters.kt	skip	IGNORE_FIR_DIAGNOSTICS	
 tests/jvm/contextParameters/valueAndContextParameter.kt	rejects invalid	on an expected line	
-tests/jvm/contextParameters/valueAndContextParametersWithJava.kt	rejects invalid	elsewhere	
+tests/jvm/contextParameters/valueAndContextParametersWithJava.kt	rejects invalid	on an expected line	
 tests/jvm/dataClassNonPublicConstructor/dataClassInternalConstructorUsageWillBecomeInaccessible.kt	accepts valid		
 tests/jvm/dataClassNonPublicConstructor/dataClassNonPublicConstructorIrrelevantCopyFunctions.kt	skip	LANGUAGE	
 tests/jvm/duplicateJvmSignature/accidentalOverrides/accidentalOverrideFromGrandparent.kt	rejects invalid	on an expected line	

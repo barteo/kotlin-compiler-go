@@ -461,6 +461,29 @@ func (m *Modifiers) PosOf(name string, p Pos) Pos {
 	return p
 }
 
+// Start returns where a declaration whose keyword is at p begins: at its
+// first annotation, context parameter list or modifier keyword written
+// before p, where kotlinc's diagnostics at the declaration's signature
+// begin.
+func (m *Modifiers) Start(p Pos) Pos {
+	s := p
+	at := func(q Pos) {
+		if q.Line != 0 && q.Before(s) {
+			s = q
+		}
+	}
+	at(m.ContextP)
+	for _, a := range m.Annotations {
+		if !a.Implicit && !a.Accessor && !a.OnAccessor {
+			at(a.P)
+		}
+	}
+	for _, w := range m.Written {
+		at(w.P)
+	}
+	return s
+}
+
 // Has reports whether name is among the written modifiers.
 func (m *Modifiers) Has(name string) bool {
 	for _, w := range m.Written {

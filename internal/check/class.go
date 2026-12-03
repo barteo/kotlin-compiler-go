@@ -675,6 +675,15 @@ func declaredPlatformDependent(f *types.FunSym) bool {
 // div(Dp) both take a float, as div-u2uoSUM and div-0680j_4.
 func paramKey(f *types.FunSym) string {
 	if f.Ext && types.Mangles(f.Recv) || slices.ContainsFunc(f.Params, func(p *types.VarSym) bool { return types.Mangles(p.Type) }) {
+		if f.Name == "<init>" {
+			// A constructor's name isn't mangled, but its parameters'
+			// value class types still tell its overloads apart.
+			ts := make([]types.Type, len(f.Params))
+			for i, p := range f.Params {
+				ts[i] = p.Type
+			}
+			return "<init>-" + types.Mangle(ts, nil) + paramKey1(f)
+		}
 		return f.JVM() + paramKey1(f)
 	}
 	return paramKey1(f)
