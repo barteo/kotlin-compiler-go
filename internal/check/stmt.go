@@ -15,6 +15,9 @@ func (c *Checker) pop()  { c.scope = c.scope.parent }
 // block checks a block. If valueUsed, the last statement is its value and
 // is checked against want.
 func (c *Checker) block(b *syntax.Block, want types.Type, valueUsed bool) types.Type {
+	if c.file.Annotated != nil {
+		c.blockAnnotations(b)
+	}
 	exit := c.exitWatch
 	c.exitWatch = nil
 	if lf, ok := braceless(b).(*syntax.LocalFun); ok {

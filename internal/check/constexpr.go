@@ -59,7 +59,7 @@ func (c *Checker) constInit(d *syntax.PropDecl) {
 	if d.Init.Type().K == types.Invalid {
 		if u, ok := d.Init.(*syntax.Unary); ok && (u.Op == syntax.INC || u.Op == syntax.DEC) {
 			// 1++, which isn't a variable: as K2, not a constant either.
-			c.errorf(d.Init.Pos(), "CONST_VAL_WITH_NON_CONST_INITIALIZER", "const 'val' initializer should be a constant value")
+			c.errorf(d.Init.Pos(), "CONST_VAL_WITH_NON_CONST_INITIALIZER", "const 'val' initializer must be a constant value")
 		}
 		return
 	}
@@ -75,7 +75,7 @@ func (c *Checker) constInit(d *syntax.PropDecl) {
 			for _, v := range path {
 				if pd, ok := v.Decl.(*syntax.PropDecl); ok && pd != d && !v.ConstBad && pd.Init != nil && propIn(c.file.Decls, pd) {
 					v.ConstBad = true
-					c.errorf(pd.Init.Pos(), "CONST_VAL_WITH_NON_CONST_INITIALIZER", "const 'val' initializer should be a constant value")
+					c.errorf(pd.Init.Pos(), "CONST_VAL_WITH_NON_CONST_INITIALIZER", "const 'val' initializer must be a constant value")
 				}
 			}
 		}
@@ -89,16 +89,31 @@ func (c *Checker) constInit(d *syntax.PropDecl) {
 		// "".trimMargin(" "), which throws: as kotlinc's evaluator, with
 		// a warning too.
 		c.warnf(syntax.StartPos(bad), "TRIM_MARGIN_BLANK_PREFIX", "'trimMargin' call with a blank margin prefix throws an exception")
-		c.errorf(syntax.StartPos(d.Init), "CONST_VAL_WITH_NON_CONST_INITIALIZER", "const 'val' initializer should be a constant value")
+		c.errorf(syntax.StartPos(d.Init), "CONST_VAL_WITH_NON_CONST_INITIALIZER", "const 'val' initializer must be a constant value")
 	case k.nonConstRef(bad):
 		c.errorf(bad.Pos(), "NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "only 'const val' can be used in constant expressions")
+	case controlFlow(bad):
+		// kotlinc's evaluator doesn't evaluate an if or a when, wherever
+		// in the initializer: at it.
+		c.errorf(syntax.StartPos(bad), "CONST_VAL_WITH_CONTROL_FLOW_IN_INITIALIZER", "const 'val' initializer cannot contain controlflow")
 	case k.inRefReceiver(d.Init, bad):
 		// K(1)::p.name: at the receiver's part that isn't a constant.
-		c.errorf(syntax.StartPos(bad), "CONST_VAL_WITH_NON_CONST_INITIALIZER", "const 'val' initializer should be a constant value")
+		c.errorf(syntax.StartPos(bad), "CONST_VAL_WITH_NON_CONST_INITIALIZER", "const 'val' initializer must be a constant value")
 	default:
 		// At the initializer's start, as kotlinc: """...""".trimIndent()'s first line.
-		c.errorf(syntax.StartPos(d.Init), "CONST_VAL_WITH_NON_CONST_INITIALIZER", "const 'val' initializer should be a constant value")
+		c.errorf(syntax.StartPos(d.Init), "CONST_VAL_WITH_NON_CONST_INITIALIZER", "const 'val' initializer must be a constant value")
 	}
+}
+
+// controlFlow reports whether x, not a constant as nonConst found it, is
+// an if or a when, which kotlinc's evaluator reports as control flow it
+// doesn't support (ControlFlowNotSupportedError).
+func controlFlow(x syntax.Expr) bool {
+	switch x.(type) {
+	case *syntax.If, *syntax.When:
+		return true
+	}
+	return false
 }
 
 // nonConstRef reports whether x, not a constant as nonConst found it,
@@ -133,15 +148,44 @@ func (k constRules) nonConstRef(x syntax.Expr) bool {
 	return false
 }
 
-// couldBeConst reports whether v, not a const val, would be one with the
-// modifier: a val of a class or file, with no getter, initialized with a
-// constant. kotlinc tells the code to use a const val only then.
+// couldBeConst reports whether reading v, not a const val, is what
+// kotlinc's evaluator reports as NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION
+// (FirExpressionEvaluator's validate): a local variable, val or var, of
+// any type but an enum, or a val of a class or file initialized with a
+// literal. Other properties are only not constant.
 func (k constRules) couldBeConst(v *types.VarSym) bool {
-	if constVar(v) || v.Mutable || v.Kind != types.Global && v.Kind != types.Prop || !constType(v.Type) {
+	if constVar(v) || v.Type.K == types.Class && v.Type.C.Entries != nil {
+		return false // an enum's value is ANNOTATION_ARGUMENT_MUST_BE_ENUM_CONST
+	}
+	if v.Kind == types.Local {
+		return true
+	}
+	if v.Mutable || v.Kind != types.Global && v.Kind != types.Prop {
 		return false
 	}
 	d, ok := v.Decl.(*syntax.PropDecl)
-	return ok && d.Init != nil && d.Getter == nil && d.DelegateOf == nil && !d.Mutable && k.nonConst(d.Init, 1) == nil
+	return ok && d.DelegateOf == nil && !d.Mutable && literalExpr(d.Init)
+}
+
+// literalExpr reports whether x is a literal to kotlinc's raw FIR: a
+// number, character, Boolean or null, a string without templates, or an
+// integer literal with a sign, which it folds.
+func literalExpr(x syntax.Expr) bool {
+	switch x := x.(type) {
+	case *syntax.IntLit, *syntax.DoubleLit, *syntax.FloatLit, *syntax.CharLit, *syntax.BoolLit, *syntax.NullLit:
+		return true
+	case *syntax.StringLit:
+		for _, p := range x.Parts {
+			if p.X != nil {
+				return false
+			}
+		}
+		return true
+	case *syntax.Unary:
+		lit, ok := x.X.(*syntax.IntLit)
+		return ok && (x.Op == syntax.MINUS || x.Op == syntax.PLUS) && !lit.Long && !lit.Unsigned
+	}
+	return false
 }
 
 // constCycle reports whether the const vals that x reads, and those
@@ -268,8 +312,17 @@ func (k constRules) nonConst(x syntax.Expr, depth int) syntax.Expr {
 		return nil
 	case *syntax.StringLit:
 		for _, p := range x.Parts {
-			if p.X != nil && (!constType(p.X.Type()) || nonConst(p.X, depth+1) != nil) {
-				return x // "${A::class}", "$local"
+			if p.X == nil {
+				continue
+			}
+			if !constType(p.X.Type()) {
+				return x // "${A::class}"
+			}
+			if r := nonConst(p.X, depth+1); r != nil {
+				if k.nonConstRef(r) {
+					return r // "$local": as kotlinc reports it, at local
+				}
+				return x
 			}
 		}
 		return nil
@@ -320,8 +373,11 @@ func (k constRules) nonConst(x syntax.Expr, depth int) syntax.Expr {
 			}
 		case x.Builtin != 0:
 			// "abc".length, 'a'.code
-			if x.Safe || !constType(x.X.Type()) || nonConst(x.X, depth+1) != nil {
+			if x.Safe || !constType(x.X.Type()) {
 				return x
+			}
+			if r := nonConst(x.X, depth+1); r != nil {
+				return r // o.length: as kotlinc reports it, at o
 			}
 		case x.Getter != nil:
 			if !x.Safe && x.Getter.Name == "name" && len(x.Getter.Params) == 0 && enumEntryName(x.X) != "" {

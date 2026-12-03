@@ -65,10 +65,10 @@ fun locals(arg: Int): Int {
     }
 
     val local = 8
-    @Plain(local) val n = 9 // ERROR annotation argument must be a compile-time constant
+    @Plain(local) val n = 9 // ERROR only 'const val' can be used in constant expressions
     @Plain(CONST + 1) val o = 10
     @Names(TEXT, "$TEXT$CONST", "a" + TEXT) val q = 11
-    @Names(TEXT, "$local") val r = 12 // ERROR annotation argument must be a compile-time constant
+    @Names(TEXT, "$local") val r = 12 // ERROR only 'const val' can be used in constant expressions
     return a + b + c + d + e + f + h + i + j + k + l + m + n + o + q + r
 }
 

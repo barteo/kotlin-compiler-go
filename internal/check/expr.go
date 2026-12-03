@@ -3321,6 +3321,7 @@ func (c *Checker) member(x *syntax.Member) types.Type {
 	if t, ok := c.typedMember(x); ok {
 		return t
 	}
+	c.parenthesizedPackage(x)
 	n := len(c.errs)
 	t := c.member1(x)
 	c.headerFieldRead(x)

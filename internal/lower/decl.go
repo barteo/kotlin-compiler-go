@@ -141,7 +141,7 @@ func (l *lowerer) topLevel(f *syntax.File, n psi.NodeRef) {
 		syntax.NoContexts(&m, "type aliases", l)
 		add(l.typeAlias(n, m))
 	case psi.KindDESTRUCTURING_DECLARATION:
-		add(l.nonLocalDestructuring(n))
+		add(l.nonLocalDestructuring(n, m))
 	case psi.KindMODIFIER_LIST:
 		m := l.dangling(n)
 		f.Dangling = append(f.Dangling, m.Annotations...)
@@ -768,7 +768,7 @@ func (l *lowerer) member(cd *syntax.ClassDecl, n psi.NodeRef) {
 		}
 		l.unsupported(pos, "companion block", "companion blocks are not supported")
 	case psi.KindDESTRUCTURING_DECLARATION:
-		cd.Members = append(cd.Members, l.nonLocalDestructuring(n))
+		cd.Members = append(cd.Members, l.nonLocalDestructuring(n, m))
 	case psi.KindMODIFIER_LIST:
 		m := l.dangling(n)
 		cd.Dangling = append(cd.Dangling, m.Annotations...)
@@ -792,8 +792,10 @@ func (l *lowerer) dangling(n psi.NodeRef) syntax.Modifiers {
 // nonLocalDestructuring lowers a DESTRUCTURING_DECLARATION n at the top
 // level or in a class body, an error. When recovering, it is a hidden
 // private function of its initializer, which kotlinc checks too: val
-// (a, b) = 1 to 2 without the standard library has an unresolved to.
-func (l *lowerer) nonLocalDestructuring(n psi.NodeRef) *syntax.FunDecl {
+// (a, b) = 1 to 2 without the standard library has an unresolved to. With
+// annotations, m's, it is a hidden private property, whose annotations
+// are checked as a property's, as kotlinc checks them.
+func (l *lowerer) nonLocalDestructuring(n psi.NodeRef, m syntax.Modifiers) syntax.Decl {
 	lp := l.pos(child(n, psi.KindLPAR))
 	if e := child(n, psi.KindERROR_ELEMENT); e.Valid() {
 		lp = l.pos(e) // which holds the entries
@@ -803,7 +805,13 @@ func (l *lowerer) nonLocalDestructuring(n psi.NodeRef) *syntax.FunDecl {
 		l.failAt(lp, msg)
 	}
 	init := l.expr(exprAfter(n, psi.KindEQ)) // psi reports the error
-	fd := &syntax.FunDecl{P: lp, Name: fmt.Sprintf("destructuring$%d$%d", lp.Line, lp.Col), ExprBody: init, Generated: true}
+	name := fmt.Sprintf("destructuring$%d$%d", lp.Line, lp.Col)
+	if len(m.Annotations) > 0 {
+		pd := &syntax.PropDecl{Modifiers: syntax.Modifiers{Annotations: m.Annotations}, P: lp, Name: name, Init: init, Generated: true}
+		pd.Visibility = syntax.Private
+		return record(l, pd, n)
+	}
+	fd := &syntax.FunDecl{P: lp, Name: name, ExprBody: init, Generated: true}
 	fd.Visibility, fd.End = syntax.Private, l.lastTok(n)
 	return record(l, fd, n)
 }

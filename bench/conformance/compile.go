@@ -429,8 +429,8 @@ func parseAll(f *srcFile) (errs []*syntax.Error) {
 
 // unsupportedKeys returns the keys of the unsupported features among ds,
 // and of the parse errors that aren't about a feature, without
-// duplicates. A checker error that says something isn't supported but
-// names no feature counts as one, keyed by its message.
+// duplicates. A checker error without a name that says something isn't
+// supported but names no feature counts as one, keyed by its message.
 func unsupportedKeys(ds []diag, parse bool) []string {
 	var keys []string
 	seen := map[string]bool{}
@@ -440,7 +440,9 @@ func unsupportedKeys(ds []diag, parse bool) []string {
 		case k != "":
 		case parse:
 			k = "parse error: " + template(d.msg)
-		case strings.Contains(d.msg, "not supported"):
+		case strings.Contains(d.msg, "not supported") && d.name == "":
+			// A named error is one of kotlinc's, as its
+			// ANNOTATION_ARGUMENT_WITH_CONTROL_FLOW_NOT_SUPPORTED.
 			k = "checker: " + template(d.msg)
 		default:
 			continue

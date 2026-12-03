@@ -206,6 +206,20 @@ func FinishFile(f *File, path string) {
 	f.Part = part(f, path)
 }
 
+// UseSiteAnnotations returns those of as that have use-site targets: of
+// a control structure's block, @field:A { ... }, kotlinc reports them
+// (ANNOTATION_WITH_USE_SITE_TARGET_ON_EXPRESSION_ERROR), and kc keeps
+// only them.
+func UseSiteAnnotations(as []Annotation) []Annotation {
+	var us []Annotation
+	for _, a := range as {
+		if a.Target != "" {
+			us = append(us, a)
+		}
+	}
+	return us
+}
+
 // Annotate records annotations as of statement or expression n in *m,
 // before those it has.
 func Annotate(m *map[any][]Annotation, n any, as []Annotation) {

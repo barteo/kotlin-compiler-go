@@ -2467,12 +2467,20 @@ func AnnotationArgToks(toks []Token) []Token {
 // error is a syntax error, or an anonymous function's name
 // (ANONYMOUS_FUNCTION_WITH_NAME, in Error.Name).
 func ParseAnnotationArg(path string, arg *AnnotationArg) (elems []Expr, array bool, err *Error) {
+	elems, array, _, err = ParseAnnotatedArg(path, arg)
+	return elems, array, err
+}
+
+// ParseAnnotatedArg is ParseAnnotationArg that also returns the
+// annotations of the expressions in the argument, as File.Annotated:
+// @Target(@A AnnotationTarget.FIELD).
+func ParseAnnotatedArg(path string, arg *AnnotationArg) (elems []Expr, array bool, annotated map[any][]Annotation, err *Error) {
 	if arg.X != nil {
-		return []Expr{arg.X}, false, nil
+		return []Expr{arg.X}, false, nil, nil
 	}
 	toks := arg.Toks
 	if len(toks) == 0 {
-		return nil, false, nil
+		return nil, false, nil, nil
 	}
 	end := Token{Kind: EOF, Pos: toks[len(toks)-1].Pos}
 	p := &parser{file: path, toks: append(slices.Clone(toks), end), annotationArg: true}
@@ -2481,7 +2489,7 @@ func ParseAnnotationArg(path string, arg *AnnotationArg) (elems []Expr, array bo
 			if _, ok := r.(bailout); !ok {
 				panic(r)
 			}
-			elems, err = nil, p.err
+			elems, annotated, err = nil, nil, p.err
 		}
 	}()
 	if p.at(LBRACK) && p.wholeArg(p.matching(p.i)) {
@@ -2511,10 +2519,10 @@ func ParseAnnotationArg(path string, arg *AnnotationArg) (elems []Expr, array bo
 		// builder reports, leaving the argument out. The checker
 		// reports the others with the argument.
 		if e.Name == "ANONYMOUS_FUNCTION_WITH_NAME" {
-			return nil, false, e
+			return nil, false, nil, e
 		}
 	}
-	return elems, array, nil
+	return elems, array, p.annotated, nil
 }
 
 // wholeArg reports whether the bracket that closes at j ends an
@@ -2591,14 +2599,18 @@ func (p *parser) parseBody() *Block {
 	// A brace that starts with lambda parameters is a lambda, as in
 	// else { x -> x }: Kotlin prefers a block only without them. So is an
 	// annotated one, -> @Suppress("x") { ... }, whose annotations are
-	// dropped.
+	// dropped but those with use-site targets, which the checker reports
+	// (see UseSiteAnnotations).
 	start := p.i
+	var as []Annotation
 	for p.at(AT) {
-		p.annotation()
+		as = append(as, p.annotation())
 		p.skipNL()
 	}
 	if p.at(LBRACE) && !p.lambdaParamsAt(p.i+1) {
-		return p.parseBlock()
+		b := p.parseBlock()
+		p.annotate(b, UseSiteAnnotations(as))
+		return b
 	}
 	p.i = start
 	return &Block{P: pos, Stmts: []Stmt{p.parseStmt()}}

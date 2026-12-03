@@ -26,6 +26,6 @@ fun f5() {}
 
 fun f6() {
     val local = "d"
-    @Ann(local) // ERROR annotation argument must be a compile-time constant
+    @Ann(local) // ERROR only 'const val' can be used in constant expressions
     val x = 1
 }

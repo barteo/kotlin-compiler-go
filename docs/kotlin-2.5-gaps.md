@@ -69,8 +69,14 @@ The `-Xjava-direct` tests (`tests/jvm/javaDirect/`,
 - **detekt fork's Gradle build** depends on kc's Maven artifacts
   2.4.21-2. Only its `kc/build.sh`, which kc's CI runs, uses 2.5.0-RC2.
   Moving it needs kc artifacts built for 2.5, then a change in the fork.
-- **Release tags**: `release.yml`'s tag pattern accepts no release built
-  against an RC.
+- **Release tags**: `release.yml` accepts tags of the form
+  `<kotlin>-<n>[-<prerelease>]`, such as `2.5.0-1` or `2.5.0-2-rc.1`, and
+  publishes a tag with a prerelease suffix with `--prerelease`. But
+  `<kotlin>` must be `X.Y.Z` and equal `KOTLIN_VERSION` in
+  `pr-checks.yml`, which is `2.5.0-RC2`. So no tag passes while kc is
+  checked against the RC: `2.5.0-RC2-1` doesn't match the pattern, and
+  `2.5.0-1-rc.1` is for Kotlin 2.5.0. Tags work again once
+  `KOTLIN_VERSION` is `2.5.0`.
 - **2.5.0 final**: when it is published, change `2.5.0-RC2` and its
   SHA-256s to `2.5.0` (`git grep 2.5.0-RC2` finds every place), and
   re-check the goldens.

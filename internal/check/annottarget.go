@@ -37,7 +37,7 @@ const (
 
 // recvSite is the site of an extension's receiver, whose annotations
 // with the use-site target @receiver: go to the receiver parameter.
-var recvSite = annotSite{siteRecv, types.TargetValueParameter, "type usage", false, false, false}
+var recvSite = annotSite{siteRecv, types.TargetValueParameter, "type usage", false, false, false, false}
 
 // annotSite is an element annotations are written on: its kind, the
 // targets an annotation on it may have, and kotlinc's name for it.
@@ -58,6 +58,10 @@ type annotSite struct {
 	// annotations' arguments, as kotlinc's, don't see the instance
 	// members of the class (but those of an inner class's outer class).
 	header bool
+	// block is set on a control structure's block, @A { ... }, whose
+	// annotations' targets kotlinc doesn't check (KT-52175), but their
+	// use-site targets.
+	block bool
 }
 
 // inHeader returns site s of a constructor's header: the constructor or
@@ -68,24 +72,25 @@ func inHeader(s annotSite) annotSite {
 }
 
 var (
-	ctorSite      = annotSite{siteCtor, types.TargetConstructor, "constructor", false, false, true}
-	paramSite     = annotSite{siteParam, types.TargetValueParameter, "value parameter", false, false, false}
-	typealiasSite = annotSite{siteTypealias, types.TargetTypealias, "typealias", false, false, false}
-	fileSite      = annotSite{siteFile, types.TargetFile, "file", false, false, false}
-	enumEntrySite = annotSite{siteEnumEntry, types.TargetProperty | types.TargetField, "enum entry", false, false, false}
-	localVarSite  = annotSite{siteLocal, types.TargetLocalVariable, "local variable", false, false, false}
-	catchSite     = annotSite{siteLocal, types.TargetValueParameter | types.TargetLocalVariable, "value parameter", false, false, false}
-	localFunSite  = annotSite{siteFun, types.TargetFunction, "local function", false, false, false}
-	exprSite      = annotSite{siteExpr, types.TargetExpression, "expression", false, false, false}
+	ctorSite      = annotSite{siteCtor, types.TargetConstructor, "constructor", false, false, true, false}
+	paramSite     = annotSite{siteParam, types.TargetValueParameter, "value parameter", false, false, false, false}
+	typealiasSite = annotSite{siteTypealias, types.TargetTypealias, "typealias", false, false, false, false}
+	fileSite      = annotSite{siteFile, types.TargetFile, "file", false, false, false, false}
+	enumEntrySite = annotSite{siteEnumEntry, types.TargetProperty | types.TargetField, "enum entry", false, false, false, false}
+	localVarSite  = annotSite{siteLocal, types.TargetLocalVariable, "local variable", false, false, false, false}
+	catchSite     = annotSite{siteLocal, types.TargetValueParameter | types.TargetLocalVariable, "value parameter", false, false, false, false}
+	localFunSite  = annotSite{siteFun, types.TargetFunction, "local function", false, false, false, false}
+	exprSite      = annotSite{siteExpr, types.TargetExpression, "expression", false, false, false, false}
 	// A lambda and an anonymous function are functions too, and an object
 	// expression a class.
-	lambdaSite     = annotSite{siteExpr, types.TargetFunction | types.TargetExpression, "expression", false, false, false}
-	objectExprSite = annotSite{siteExpr, types.TargetClass | types.TargetExpression, "expression", false, false, false}
-	initSite       = annotSite{siteInit, 0, "initializer", false, false, false}
+	lambdaSite     = annotSite{siteExpr, types.TargetFunction | types.TargetExpression, "expression", false, false, false, false}
+	objectExprSite = annotSite{siteExpr, types.TargetClass | types.TargetExpression, "expression", false, false, false, false}
+	initSite       = annotSite{siteInit, 0, "initializer", false, false, false, false}
+	blockSite      = annotSite{kind: siteExpr, targets: types.TargetExpression, name: "expression", block: true}
 )
 
 func classSite(d *syntax.ClassDecl) annotSite {
-	s := annotSite{siteClass, types.TargetClass, "class", false, false, false}
+	s := annotSite{siteClass, types.TargetClass, "class", false, false, false, false}
 	switch {
 	case d.Annotation:
 		s.targets |= types.TargetAnnotationClass
@@ -104,9 +109,9 @@ func classSite(d *syntax.ClassDecl) annotSite {
 
 func funSite(owner *types.ClassSym) annotSite {
 	if owner == nil {
-		return annotSite{siteFun, types.TargetFunction, "top level function", false, false, false}
+		return annotSite{siteFun, types.TargetFunction, "top level function", false, false, false, false}
 	}
-	return annotSite{siteFun, types.TargetFunction, "member function", false, false, false}
+	return annotSite{siteFun, types.TargetFunction, "member function", false, false, false, false}
 }
 
 // propSite is the site of a property, whose annotations without a use-site
@@ -114,9 +119,9 @@ func funSite(owner *types.ClassSym) annotSite {
 // properties have fields.
 func propSite(owner *types.ClassSym) annotSite {
 	if owner == nil {
-		return annotSite{siteProp, types.TargetProperty | types.TargetField, "top level property", false, false, false}
+		return annotSite{siteProp, types.TargetProperty | types.TargetField, "top level property", false, false, false, false}
 	}
-	return annotSite{siteProp, types.TargetProperty | types.TargetField, "member property", false, false, false}
+	return annotSite{siteProp, types.TargetProperty | types.TargetField, "member property", false, false, false, false}
 }
 
 // ctorParamSite is the site of a parameter of class cls's primary
@@ -126,7 +131,7 @@ func ctorParamSite(cls *types.ClassSym, cp *syntax.CtorParam) annotSite {
 	if !cp.IsProp {
 		return inHeader(paramSite)
 	}
-	s := annotSite{siteCtorProp, types.TargetValueParameter | types.TargetProperty | types.TargetField, "value parameter", false, false, true}
+	s := annotSite{siteCtorProp, types.TargetValueParameter | types.TargetProperty | types.TargetField, "value parameter", false, false, true, false}
 	if cls != nil && cls.Annotation {
 		s.targets &^= types.TargetField
 	}
@@ -151,6 +156,8 @@ func (c *Checker) annotationTarget(a *syntax.Annotation, cls *types.ClassSym, si
 		return // kotlinc doesn't check a Java annotation on an expression
 	}
 	switch {
+	case site.kind == siteExpr && a.Target != "":
+		c.useSiteOnExpr(a, cls, site)
 	case a.Accessor && site.kind == siteProp:
 		// @A get(): the getter's.
 		t, name := types.TargetGetter, "getter"
@@ -167,11 +174,8 @@ func (c *Checker) annotationTarget(a *syntax.Annotation, cls *types.ClassSym, si
 	case a.Target == "all":
 		// A property's are checked by allTargets, and the other
 		// declarations' by noAllTarget.
-		switch site.kind {
-		case siteType:
+		if site.kind == siteType {
 			c.errorf(a.P, "WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET", "this annotation is not applicable to target '%s' and use-site target '@all'", site.name)
-		case siteExpr:
-			c.errorf(a.P, "WRONG_ANNOTATION_TARGET", "this annotation is not applicable to target '%s'", site.name)
 		}
 	default:
 		switch site.kind {
