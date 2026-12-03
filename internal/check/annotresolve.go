@@ -56,6 +56,11 @@ func (c *Checker) annotationClassOf(a *syntax.Annotation, owner *types.ClassSym,
 		return nil
 	}
 	if cls.Retention == types.NoRetention {
+		if isMissingDep(cls) {
+			// A typealias's class that the class path doesn't have, as
+			// to K2, which reports both.
+			c.errorf(a.P, "MISSING_DEPENDENCY_CLASS", "cannot access class '%s'. Check your module classpath for missing or conflicting dependencies", missingName(cls))
+		}
 		c.errorf(a.P, "NOT_AN_ANNOTATION_CLASS", "%s is not an annotation class", cls.DisplayName())
 		return nil
 	}

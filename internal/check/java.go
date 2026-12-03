@@ -541,7 +541,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 		}
 		marked := t.javaTypes && (m.NullMarked > 0 || m.NullMarked == 0 && classMarked)
 		if sig != "" {
-			ok = t.methodSignature(f, cls, sig, len(f.Params), m.BoundAnnotations, marked)
+			ok = t.methodSignature(f, cls, sig, len(f.Params), m.BoundAnnotations, m.TypeNulls, marked)
 		}
 		for _, p := range f.Params {
 			p.Type = javaParam(p.Type)
@@ -813,7 +813,10 @@ func (t *classTable) warnSignature(f *types.FunSym, m classfile.Member, off int,
 		if !p.Type.P || varargs && j == len(f.Params)-1 {
 			continue
 		}
-		p.WarnNull = t.warnNull(paramWarnAnnotations(m, j, off, p.Type), scopes, "PARAMETER", p.Type.IsParam())
+		as := paramWarnAnnotations(m, j, off, p.Type)
+		p.WarnNull = t.warnNull(as, scopes, "PARAMETER", p.Type.IsParam())
+		p.WarnArg = p.WarnNull == types.WarnNone && classTypeParam(p.Type) && t.warnAsArg(as, scopes, "PARAMETER")
+		p.WarnElems = t.warnElems(p.Type, p.WarnNull, m.TypeNulls, j, scopes)
 	}
 }
 
@@ -3896,6 +3899,10 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		x.Fun = m
 		return c.call(x, want, sink)
 	}
+	if len(cands) == 0 && c.javaSealedCtorCall(cls, p) {
+		c.args(x, nil)
+		return types.InvalidType
+	}
 	if len(cands) == 0 {
 		if cls.Name == "kotlin/annotations/jvm/KotlinActual" {
 			// Which the opt-in pass reports of a constructor call that
@@ -4024,8 +4031,9 @@ func (c *Checker) staticCall(x *syntax.Call, fn *syntax.Member, cls *types.Class
 // javaCall checks a method call on a Java object.
 func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, want types.Type, sink *system) types.Type {
 	cls := c.classOf(rt)
-	if cls == nil || !c.usable(cls, fn.P) {
-		if cls == nil {
+	if cls == nil || isMissingDep(cls) || !c.usable(cls, fn.P) {
+		// A class that isn't there has no members, to K2 too.
+		if cls == nil || isMissingDep(cls) {
 			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 		}
 		c.args(x, nil)

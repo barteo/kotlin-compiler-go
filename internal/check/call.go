@@ -889,6 +889,10 @@ func (c *Checker) typeArgs(x *syntax.Call) []types.Type {
 		}
 		ts[i] = c.resolveType(a.Type)
 	}
+	if c.callTypeArgs == nil {
+		c.callTypeArgs = map[*syntax.Call][]types.Type{}
+	}
+	c.callTypeArgs[x] = ts
 	if x.ContractTypes == nil {
 		// What the contract's types name until inference sets them: a
 		// lambda's holdsIn conditions are read before (see callTypeArgs).
@@ -1227,6 +1231,12 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				return noCtx.Ret
 			}
 		case unsupported && c.javaMissingClass(x, cands):
+			if rt := c.javaMissingReturn(x, cands); rt.K != types.Invalid {
+				// As K2, whose call has the type of the class it can't
+				// find, on which members are unresolved.
+				c.args(x, nil)
+				return rt
+			}
 		case unsupported:
 			c.unsupported(x.P, "unsupported types in signature", "'%s' uses types kc doesn't support", name)
 		case !slices.ContainsFunc(cands, func(cl callee) bool { return !cl.f.Hidden }):
@@ -1373,6 +1383,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				cd.params[j] = cd.sub.ApplyParam(cl.argType(j, x.Args))
 			}
 			if targs != nil {
+				cd.params[j] = strictJavaTypeArg(cl.argType(j, x.Args), cd.params[j], cl.tparams, cd.sub, cd.explicit)
 				cd.params[j] = c.nullableUnitResult(cl.argType(j, x.Args), cd.params[j], cd.sub)
 				if l, ok := x.Args[j].(*syntax.Lambda); ok && leftBare(l) {
 					cd.params[j] = bareUnitResult(cd.params[j])
@@ -4486,6 +4497,14 @@ func (c *Checker) argAssignable(from, want types.Type, x *syntax.Call, cl *calle
 		name = "INAPPLICABLE_CANDIDATE"
 	}
 	c.assignableExpr(from, want, a, syntax.StartPos(a), name)
+	if len(x.TypeArgs) > 0 && strictJavaTypeParam(cl.argType(i, x.Args), cl.tparams) {
+		// Null for a T it keeps strict is K2's mismatch of the argument.
+		for _, e := range c.errs[n:] {
+			if e.Name == "NULL_FOR_NONNULL_TYPE" {
+				e.Name = name
+			}
+		}
+	}
 	if len(c.errs) > n && cl.param(i).Vararg && i < len(cl.names) && cl.names[i] != "" && !isSpread(a) {
 		c.errorf(syntax.StartPos(a), "ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_FUNCTION_ERROR", "assigning single elements to varargs in named form is prohibited")
 	}

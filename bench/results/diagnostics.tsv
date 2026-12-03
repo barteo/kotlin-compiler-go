@@ -72,7 +72,7 @@ foreignAnnotationsTests/java8Tests/jspecify/strictMode/GradleDsl_ForkPoint.kt	re
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/GradleDsl_ForkPoint_Simplified.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/IgnoreAnnotations.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/IncorrectAnnotationPlacement.kt	accepts valid		
-foreignAnnotationsTests/java8Tests/jspecify/strictMode/NonPlatformTypeParameter.kt	accepts invalid	ARGUMENT_TYPE_MISMATCH	main.kt:4: ARGUMENT_TYPE_MISMATCH
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/NonPlatformTypeParameter.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullMarkedTypeParameterOfUnspecified.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullMarkedVsPackageNullUnmarked.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/NullMarkedVsTypeNullUnmarked.kt	rejects invalid	on an expected line	
@@ -171,7 +171,7 @@ foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/AnnotatedBoundsOfWildc
 foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/Captured.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/Defaults.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/IgnoreAnnotations.kt	rejects invalid	on an expected line	
-foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/NonPlatformTypeParameter.kt	accepts invalid	ARGUMENT_TYPE_MISMATCH	main.kt:4: ARGUMENT_TYPE_MISMATCH
+foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/NonPlatformTypeParameter.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/NullnessUnspecifiedTypeParameter.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/SelfType.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/Simple.kt	rejects invalid	on an expected line	
@@ -209,7 +209,7 @@ foreignAnnotationsTests/java8Tests/jsr305/typeUseVsMethodConflict.kt	skip	JSR305
 foreignAnnotationsTests/java8Tests/misc/annotatedPrimitiveArray.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/misc/annotatedPrimitiveArray_before.kt	skip	LANGUAGE	
 foreignAnnotationsTests/java8Tests/misc/annotatedTypeArguments.kt	accepts valid		
-foreignAnnotationsTests/java8Tests/misc/classTypeParameterBound.kt	accepts invalid	UPPER_BOUND_VIOLATED; CANNOT_INFER_PARAMETER_TYPE; ARGUMENT_TYPE_MISMATCH	main.kt:1: UPPER_BOUND_VIOLATED
+foreignAnnotationsTests/java8Tests/misc/classTypeParameterBound.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/misc/enhancedRecursiveStarProjection.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/misc/errorsBasedOnEnhancedBasedType.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/misc/kt48261.kt	skip	LANGUAGE	
@@ -5821,7 +5821,7 @@ tests/j+k/deprecations/forMixedOverride.kt	accepts valid
 tests/j+k/deprecations/forOverrides.kt	accepts valid		
 tests/j+k/deprecations/hiddenJavaClass.kt	accepts valid		
 tests/j+k/deprecations/javaWithHiddenDeprecation.kt	rejects invalid	on an expected line	
-tests/j+k/differentFilename.kt	accepts invalid	MISSING_DEPENDENCY_CLASS; UNRESOLVED_REFERENCE	main.kt:2: MISSING_DEPENDENCY_CLASS
+tests/j+k/differentFilename.kt	rejects invalid	on an expected line	
 tests/j+k/enumGetOrdinal.kt	accepts valid		
 tests/j+k/exceptionMessage.kt	accepts valid		
 tests/j+k/exceptionToStringOverride.kt	accepts valid		
@@ -6188,7 +6188,7 @@ tests/jvm/casesFromMT/javaTypeUseAnnotation.kt	accepts valid
 tests/jvm/casesFromMT/javaUtilStarImportList.kt	accepts valid		
 tests/jvm/casesFromMT/nonAbstractSealedJava.kt	skip	JDK_KIND	
 tests/jvm/casesFromMT/sealedJavaCrossFilePermits.kt	skip	JDK_KIND	
-tests/jvm/classpath/classFromJdkInLibrary.kt	accepts invalid	UNRESOLVED_REFERENCE	source.kt:4: UNRESOLVED_REFERENCE
+tests/jvm/classpath/classFromJdkInLibrary.kt	rejects invalid	on an expected line	
 tests/jvm/classpath/dependencyOnItself.kt	accepts valid		
 tests/jvm/classpath/prohibitNestedClassesByDollarName.kt	rejects invalid	on an expected line	
 tests/jvm/classpath/sameLibraryTwiceInClasspath.kt	accepts valid		
@@ -7841,7 +7841,7 @@ tests/problems/kt6415.kt	accepts valid
 tests/problems/kt645.kt	accepts valid		
 tests/problems/kt6651.kt	accepts valid		
 tests/problems/kt68590.kt	rejects invalid	on an expected line	
-tests/problems/multipleJavaClassesInOneFile.kt	accepts invalid	UNRESOLVED_REFERENCE	main.kt:5: UNRESOLVED_REFERENCE
+tests/problems/multipleJavaClassesInOneFile.kt	rejects invalid	on an expected line	
 tests/problems/objectDerivedFromInnerClass.kt	rejects invalid	on an expected line	
 tests/problems/primaryConstructorParameterWithoutReturnType.kt	rejects invalid	on an expected line	
 tests/problems/questionableSmartCast.kt	accepts valid		
@@ -9611,7 +9611,7 @@ tests/testsWithJava17/sealedClasses/javaSealedClassExhaustiveness.kt	rejects inv
 tests/testsWithJava17/sealedClasses/javaSealedInterfaceExhaustiveness.kt	rejects invalid	on an expected line	
 tests/testsWithJava17/sealedClasses/kotlinInheritsJavaClass.kt	rejects invalid	on an expected line	
 tests/testsWithJava17/sealedClasses/kotlinInheritsJavaInterface.kt	rejects invalid	on an expected line	
-tests/testsWithJava17/sealedClasses/sealedJavaInterfaceSam.kt	accepts invalid	INTERFACE_AS_FUNCTION; ARGUMENT_TYPE_MISMATCH	test.kt:4: INTERFACE_AS_FUNCTION
+tests/testsWithJava17/sealedClasses/sealedJavaInterfaceSam.kt	rejects invalid	on an expected line	
 tests/testsWithJava21/changeInFirstOverloadResolution.kt	accepts valid		
 tests/testsWithJava21/globalExtensionForHiddenInDeclaringMethod.kt	rejects invalid	on an expected line	
 tests/testsWithJava21/hiddenInDeclaringMethods.kt	rejects invalid	on an expected line	

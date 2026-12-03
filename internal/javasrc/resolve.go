@@ -589,6 +589,32 @@ func (r *resolver) boundAnnotations(tps []*TypeParam) [][]string {
 	return out
 }
 
+// boundTypeNulls appends to out the nullability annotations inside the
+// bounds of type parameters tps, as a class file's type annotations with
+// target have them: Collection<@NotNull Object> of K extends
+// Collection<@NotNull Object>. Those at the top of a bound are
+// boundAnnotations'.
+func (r *resolver) boundTypeNulls(out []classfile.TypeNull, target byte, tps []*TypeParam) []classfile.TypeNull {
+	for i, tp := range tps {
+		// The interface bounds follow the class bound's place, which is
+		// empty if the first bound is an interface, as in typeParamsSig.
+		first := 0
+		if len(tp.Bounds) > 0 && r.boundInterface(tp.Bounds[0]) {
+			first = 1
+		}
+		for j, b := range tp.Bounds {
+			k := first + j
+			for _, n := range r.typeNulls(nil, target, i, b, nil) {
+				if len(n.Path) > 0 {
+					n.Bound = k
+					out = append(out, n)
+				}
+			}
+		}
+	}
+	return out
+}
+
 func (r *resolver) typeParamsSig(tps []*TypeParam) string {
 	if len(tps) == 0 {
 		return ""
@@ -725,6 +751,7 @@ func (s *Set) Info(name string) (*classfile.Info, error) {
 		info.Sig = b.String()
 	}
 	info.BoundAnnotations = r.boundAnnotations(c.TypeParams)
+	info.TypeNulls = r.boundTypeNulls(info.TypeNulls, classfile.TargetClassTypeParamBound, c.TypeParams)
 	r.classAnnotations(info, c.Annotations)
 	info.NullMarked = r.ownNullMarked(c.Annotations)
 	if c.Kind == KindClass && len(c.Extends) > 0 {
@@ -880,6 +907,7 @@ func (s *Set) Info(name string) (*classfile.Info, error) {
 		mm.TypeNulls = mr.typeNulls(nil, classfile.TargetReturn, 0, m.Ret, nil)
 		mm.Hidden = mm.Deprecated != nil && mm.Deprecated.Level == "HIDDEN"
 		mm.BoundAnnotations = mr.boundAnnotations(m.TypeParams)
+		mm.TypeNulls = mr.boundTypeNulls(mm.TypeNulls, classfile.TargetTypeParamBound, m.TypeParams)
 		if c.Kind == KindAnnotation && m.HasDefault {
 			// The value isn't evaluated, as in Details: an element value
 			// of no kind says that there is one.

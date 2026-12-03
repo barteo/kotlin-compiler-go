@@ -30,10 +30,11 @@ features from kotlinc's `LanguageVersionSettings.kt`:
   `(c and c2) holdsIn` conditions, which kc judges the other way round.
 - Default checks kc doesn't report, each in a few tests: the errors that
   follow from EagerLambdaAnalysis being off (overload resolution and
-  inference of lambdas in `callResolution/eagerLambdaAnalysis/*FeatureDisabled`),
+  inference of lambdas in `callResolution/eagerLambdaAnalysis/*FeatureDisabled`).
   MISSING_DEPENDENCY_CLASS for Java classes in files named otherwise,
-  which kotlinc only reports when it finds Java sources by directory, and
-  a library's class that kotlinc resolves before the JDK's.
+  which kotlinc only reports when it finds Java sources by directory, kc
+  reports with `-Xjava-source-roots`, as the harness passes the tests'
+  Java sources.
 
 Other new 2.5 language features may change behaviour that no test covers
 yet. `bench/conformance/features.go` reads them all, with every other
