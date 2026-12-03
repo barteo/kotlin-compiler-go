@@ -188,8 +188,12 @@ func (c *Checker) jvmMemberAnnotations(d syntax.Decl, owner *types.ClassSym) {
 			c.uselessOverloads(a, &d.CtorMods, slices.ContainsFunc(d.CtorParams, func(p *syntax.CtorParam) bool { return p.Default != nil }))
 		}
 		for _, cp := range d.CtorParams {
-			if a := cp.Modifiers.Find("", "JvmStatic"); a != nil && cp.IsProp {
-				c.errorf(a.P, "JVM_STATIC_NOT_IN_OBJECT_OR_COMPANION", "only members in named objects and companion objects can be annotated with '@JvmStatic'")
+			// On the property or its accessors (@get:JvmStatic), as kotlinc
+			// reports it of an accessor of a class's member too.
+			for _, target := range []string{"", "get", "set"} {
+				if a := cp.Modifiers.Find(target, "JvmStatic"); a != nil && cp.IsProp {
+					c.errorf(a.P, "JVM_STATIC_NOT_IN_OBJECT_OR_COMPANION", "only members in named objects and companion objects can be annotated with '@JvmStatic'")
+				}
 			}
 			if a := cp.Modifiers.Find("", "JvmField"); a != nil && cp.IsProp && cp.PropSym != nil {
 				switch {

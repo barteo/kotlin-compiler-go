@@ -1,18 +1,18 @@
 # Kotlin 2.5 gaps
 
-kc follows kotlinc 2.5.0, checked against 2.5.0-RC2 until 2.5.0 is
-published. This file lists the 2.5 features kc doesn't implement yet and
-the steps that need a release.
+kc follows kotlinc 2.5.0, which CI checks it against. This file lists
+the 2.5 features kc doesn't implement yet and what still depends on an
+earlier Kotlin.
 
 ## Not implemented yet
 
-2.5.0-RC2's conformance tests (`docs/conformance.md`, "Results") show
+2.5.0's conformance tests (`docs/conformance.md`, "Results") show
 these. The baselines record their tests as failures:
 
 - Version overloads (`@IntroducedAt`) are done; one diagnostics test,
   `testsWithStdLib/versionOverloads/valueClassSecondaryConstructor.kt`,
   stays "accepts invalid" because it stops at FRONTEND but marks no error
-  (KT-87505). kotlinc 2.5.0-RC2 accepts it as kc does, and the harness
+  (KT-87505). kotlinc 2.5.0 accepts it as kc does, and the harness
   puts kotlinc's result in the same category: a value class's secondary
   constructor gets no version overload, only `constructor-impl` and its
   `$default`.
@@ -43,7 +43,7 @@ feature on by default, from the tag's `LanguageVersionSettings.kt`.
 ## Experimental in 2.5
 
 kc doesn't support the features still experimental in 2.5 (no
-`sinceVersion` in kotlinc's `LanguageFeature`), which kotlinc 2.5.0-RC2
+`sinceVersion` in kotlinc's `LanguageFeature`), which kotlinc 2.5.0
 rejects without their `-XXLanguage` flag. The conformance harness skips
 their tests, both those whose `LANGUAGE` directive turns one on and
 those of the directories the test infrastructure turns one on for
@@ -65,19 +65,15 @@ those of the directories the test infrastructure turns one on for
 The `-Xjava-direct` tests (`tests/jvm/javaDirect/`,
 `codegen/box/javaDirect/`) are skipped too: kc has no such option.
 
-## Needs a release
+## Still on 2.4
+
+kc, its CI (`KOTLIN_VERSION` in `pr-checks.yml`), the conformance
+baselines, the goldens and the Analysis API builds under `jvm/` are on
+2.5.0, so release tags of the form `2.5.0-<n>[-<prerelease>]` pass
+`release.yml` again. `jvm/aa-api/build.sh`'s `VERSION` is the one place
+`jvm/` and detekt's fork read the Kotlin version of the Analysis API jar
+and its libraries from.
 
 - **detekt fork's Gradle build** depends on kc's Maven artifacts
-  2.4.21-2. Only its `kc/build.sh`, which kc's CI runs, uses 2.5.0-RC2.
-  Moving it needs kc artifacts built for 2.5, then a change in the fork.
-- **Release tags**: `release.yml` accepts tags of the form
-  `<kotlin>-<n>[-<prerelease>]`, such as `2.5.0-1` or `2.5.0-2-rc.1`, and
-  publishes a tag with a prerelease suffix with `--prerelease`. But
-  `<kotlin>` must be `X.Y.Z` and equal `KOTLIN_VERSION` in
-  `pr-checks.yml`, which is `2.5.0-RC2`. So no tag passes while kc is
-  checked against the RC: `2.5.0-RC2-1` doesn't match the pattern, and
-  `2.5.0-1-rc.1` is for Kotlin 2.5.0. Tags work again once
-  `KOTLIN_VERSION` is `2.5.0`.
-- **2.5.0 final**: when it is published, change `2.5.0-RC2` and its
-  SHA-256s to `2.5.0` (`git grep 2.5.0-RC2` finds every place), and
-  re-check the goldens.
+  2.4.21-2. Moving it needs kc artifacts built for 2.5, then a change in
+  the fork; its `kc/build.sh`, which kc's CI runs, builds kc from source.

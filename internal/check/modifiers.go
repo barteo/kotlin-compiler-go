@@ -426,6 +426,13 @@ func (m *modChecker) class(cd *syntax.ClassDecl, s modScope) {
 					"inline", "external", "abstract", "const", "lateinit", "noinline", "crossinline")
 				// Kotlin 2.5 (ForbidExternalEnumEntriesAndPrimaryConstructorProperties).
 				m.wrongMod(p.Written, "external", "value parameter")
+				// Kotlin 2.5 (ProhibitInlineModifierOnPrimaryConstructorParameters):
+				// inline has no effect on a constructor's property, whose
+				// accessors read its field.
+				if p.Has("inline") {
+					m.errorf(p.Modifiers.Start(p.P), "INLINE_PROPERTY_WITH_BACKING_FIELD_DEPRECATION_ERROR", "inline property cannot have a backing field")
+					m.wrongMod(p.Written, "inline", "value parameter")
+				}
 			}
 		} else {
 			m.mods(p.Written, tValueParam, targets, false, "external")

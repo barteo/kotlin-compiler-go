@@ -212,7 +212,7 @@ The tasks compile on `kc -serve` processes that the Gradle daemon keeps for its 
 
 If `kc` fails on a module, `kotlinc` compiles that module and the build log says so. A module that uses a compiler plugin `kc` doesn't apply, such as one that generates code the program needs, is also left to `kotlinc`, with a warning that names the plugin. `kc` compiles whole modules, so the tasks are not incremental. A new `kc` binary recompiles every module, and a build without the init script recompiles with `kotlinc`.
 
-`kc` follows one `kotlinc` release, which `kc -kotlin-version` prints (2.5.0; until 2.5.0 is published, CI checks it against 2.5.0-RC2). A module whose Kotlin Gradle plugin is of another minor version, such as 2.6.0, is left to `kotlinc` with a warning, as `kc` would compile it by other rules. Another patch or pre-release version, such as 2.5.0-RC2 or 2.5.20, only warns once, as its class files may differ in small ways.
+`kc` follows one `kotlinc` release, which `kc -kotlin-version` prints (2.5.0, which CI checks it against). A module whose Kotlin Gradle plugin is of another minor version, such as 2.6.0, is left to `kotlinc` with a warning, as `kc` would compile it by other rules. Another patch or pre-release version, such as 2.5.0-RC2 or 2.5.20, only warns once, as its class files may differ in small ways.
 
 | Variable | Meaning |
 |---|---|

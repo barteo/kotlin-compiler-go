@@ -206,6 +206,10 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 		return t
 	case st.Delegate != nil:
 		c.errorf(st.Type.P, "DELEGATION_NOT_TO_INTERFACE", "delegation is supported only for interfaces")
+		if c.delegatedClasses == nil {
+			c.delegatedClasses = map[*syntax.SuperType]types.Type{}
+		}
+		c.delegatedClasses[st] = t
 		if !cd.Interface {
 			c.superNotInitialized(cd, st, sc)
 		}
@@ -342,11 +346,25 @@ func (c *Checker) findCycles() {
 		walk = func(*types.ClassSym) bool { return true }
 	}
 	for _, cd := range c.classes {
+		// A class delegated to isn't a supertype (DELEGATION_NOT_TO_INTERFACE),
+		// but kotlinc finds the cycle through it: class C(c: C) : C by c.
+		for _, st := range cd.Supers {
+			if t, ok := c.delegatedClasses[st]; ok && (t.C == cd.Sym || inherits(t.C, cd.Sym, walk, map[*types.ClassSym]bool{})) {
+				c.cyclicSuper(cd, st, t.C)
+				c.errorf(st.Type.P, "CYCLIC_INHERITANCE_HIERARCHY", "there's a cycle in the inheritance hierarchy for this type")
+			}
+		}
 		if !inherits(cd.Sym, cd.Sym, walk, map[*types.ClassSym]bool{}) {
 			continue
 		}
 		c.cyclic = append(c.cyclic, cd)
 		c.cyclicAlias(cd, walk)
+		for _, st := range cd.Supers {
+			if st.Delegate == nil && st.Type != nil && st.T.K == types.Class && st.T.C != nil &&
+				(st.T.C == cd.Sym || inherits(st.T.C, cd.Sym, walk, map[*types.ClassSym]bool{})) {
+				c.cyclicSuper(cd, st, st.T.C)
+			}
+		}
 		var keep []types.Type
 		for _, t := range cd.Sym.Supers {
 			if t.K != types.Class || t.C != cd.Sym && !inherits(t.C, cd.Sym, walk, map[*types.ClassSym]bool{}) {
@@ -371,6 +389,26 @@ func (c *Checker) findCycles() {
 				c.cyclicAt[cd] = append(c.cyclicAt[cd], st.Type.P)
 			}
 		}
+	}
+}
+
+// cyclicSuper drops the errors of supertype st of class cd that a cycle
+// through it explains, as kotlinc reports only the cycle: that the class
+// is final (FINAL_SUPERTYPE), and, for class sc delegated to, a typealias of
+// cd itself (typealias H = G for G : H by h) is recursive.
+func (c *Checker) cyclicSuper(cd *syntax.ClassDecl, st *syntax.SuperType, sc *types.ClassSym) {
+	c.errs = slices.DeleteFunc(c.errs, func(e *syntax.Error) bool {
+		return e.Name == "FINAL_SUPERTYPE" && e.Pos == st.Type.P
+	})
+	if st.Delegate == nil || sc != cd.Sym {
+		return
+	}
+	saved := c.lookupCls
+	c.lookupCls = cd.Sym.Outer // as the supertypes are resolved
+	defer func() { c.lookupCls = saved }()
+	if a := c.lookupAlias(st.Type.Name); a != nil && a.Decl != nil && c.u.aliasFile[a] != nil {
+		d := a.Decl.(*syntax.TypeAliasDecl)
+		c.u.aliasFile[a].errorf(d.Type.P, "RECURSIVE_TYPEALIAS_EXPANSION", "recursive type alias in expansion: %s", a.Name)
 	}
 }
 
@@ -1998,6 +2036,16 @@ invisible:
 			}
 		}
 		if !s.External {
+			// The program's extension properties, which the class path's
+			// are among the methods of.
+			for _, name := range slices.Sorted(maps.Keys(s.ExtProps)) {
+				for _, g := range s.ExtProps[name] {
+					ensureFun(g)
+					if g.Abstract && !c.extPropImpl(cls, this, s, name, g) && !c.javaImplements(cls, g) {
+						missing(g.Owner, name)
+					}
+				}
+			}
 			for _, p := range s.Props {
 				if p.Abstract {
 					if q := c.implementingProp(cls, s, p.Name, p.Contexts); (q == nil || q.Abstract) && !c.javaPropImplements(cls, this, s, p.Name, p.Type, p.Contexts, p.Mutable) {
@@ -2020,6 +2068,46 @@ invisible:
 		}
 		return true
 	})
+}
+
+// extPropImpl reports whether class cls, of type this, or a superclass
+// has an extension property name that isn't abstract and implements
+// abstract getter g of supertype s: one of g's receiver type. Where a Java
+// interface between them redeclares g's getter, its receiver is a
+// platform type, which a receiver of either nullability overrides, as
+// kotlinc's AllowDnnTypeOverridingFlexibleType; but not where g's is
+// definitely non-null (B & Any), which the Java method keeps.
+func (c *Checker) extPropImpl(cls *types.ClassSym, this types.Type, s *types.ClassSym, name string, g *types.FunSym) bool {
+	loose := false
+	if !g.Recv.D {
+		cls.Supertypes(func(t *types.ClassSym) bool {
+			loose = t != s && t.External && t.KotlinName == "" && t.IsSubclassOf(s) && len(t.Methods[g.JVM()]) > 0
+			return !loose
+		})
+	}
+	plain := func(t types.Type) types.Type {
+		t.N, t.D = false, false
+		return t
+	}
+	found := false
+	cls.Supertypes(func(o *types.ClassSym) bool {
+		if o == s || o.Interface && !o.IsSubclassOf(s) {
+			return true
+		}
+		o.Ensure()
+		for _, h := range o.ExtProps[name] {
+			ensureFun(h)
+			if h.Abstract || overriddenBody(h.Decl, s) || len(h.TypeParams) != len(g.TypeParams) {
+				continue
+			}
+			want, got := c.overrideSubst(this, h, g).Apply(g.Recv), c.memberSubst(this, o).Apply(h.Recv)
+			if c.sameType(want, got) || loose && c.sameType(plain(want), plain(got)) {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
 }
 
 // kotlinAccessorImplements reports whether abstract method g of Java
@@ -2778,8 +2866,11 @@ func (c *Checker) superImpls(cls *types.ClassSym, ms []*types.FunSym) []*types.F
 		if m.Abstract {
 			cls.Supertypes(func(s *types.ClassSym) bool {
 				for _, f := range s.Methods[m.Name] {
-					// An interface's doesn't implement a class's.
-					if !f.Abstract && paramKey(f) == paramKey(m) && (m.Owner == nil || f.Owner == nil || m.Owner.Interface || !f.Owner.Interface) {
+					// An interface's doesn't implement a class's, nor does a
+					// class's that the abstract one's class extends: abstract
+					// override fun hashCode() makes Any's abstract below it
+					// (ForbidSuperDelegationToAbstractAnyMethod).
+					if !f.Abstract && paramKey(f) == paramKey(m) && (m.Owner == nil || f.Owner == nil || m.Owner.Interface || !f.Owner.Interface && f.Owner.IsSubclassOf(m.Owner)) {
 						m = f
 						return false
 					}

@@ -318,6 +318,21 @@ fun g(s: String) {
 }
 @Suppress("warnings") fun h(@Suppress("DEPRECATION") p: Unit = old()) = 1 as Int
 `, []string{"7:UNNECESSARY_NOT_NULL_ASSERTION"}},
+		{"division by a const zero in an annotation", `
+annotation class Ann(val i: Int)
+const val z = 0
+@Ann(1 / z) val a = 1
+@Ann(2 * 1.rem(z)) val b = 1
+val c = 1 / z
+@Ann(1 / 0) val d = 1
+`, []string{"4:DIVISION_BY_ZERO", "4:error", "5:DIVISION_BY_ZERO", "5:error", "7:DIVISION_BY_ZERO", "7:error"}},
+		{"abstract tailrec", `
+abstract class H {
+    abstract tailrec fun f(x: Int)
+    open tailrec fun g(x: Int) { g(x) }
+}
+interface I { tailrec fun h(x: Int) }
+`, []string{"3:NO_TAIL_CALLS_FOUND", "3:error", "4:error", "6:NO_TAIL_CALLS_FOUND", "6:error"}},
 		{"error suppression", `
 @Suppress("TYPE_MISMATCH")
 fun f(): Int = ""

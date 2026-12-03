@@ -20,8 +20,10 @@
 set -euo pipefail
 
 DETEKT_REPO=https://github.com/barteo/detekt.git
-DETEKT_BRANCH=kc-analysis-api
-DETEKT_COMMIT=3403ef90a5f2b0a25c04444778fa62c897c08920
+# kc-kotlin-2.5.0 is kc-analysis-api as of 3403ef9, whose kc/build.sh
+# takes the Kotlin version from kc's jvm/aa-api/build.sh.
+DETEKT_BRANCH=kc-kotlin-2.5.0
+DETEKT_COMMIT=12e67a87d55d6eda2b786b4856fa0983cddb9456
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
