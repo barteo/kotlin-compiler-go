@@ -108,7 +108,6 @@ tests/inference/pcla/stubTypes/stubTypeReceiverRestriction.kt	rejects invalid	st
 tests/inference/pcla/stubTypes/stubTypeReceiverRestriction.kt	rejects invalid	stubTypeReceiverRestriction.kt:60	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R'. Specify it explicitly.
 tests/inference/pcla/stubTypes/stubTypeReceiverRestriction.kt	rejects invalid	stubTypeReceiverRestriction.kt:71	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R'. Specify it explicitly.
 tests/inference/upperBounds/typeParameterAsUpperBound.kt	rejects invalid	typeParameterAsUpperBound.kt:6	BOUNDS_NOT_ALLOWED_IF_BOUNDED_BY_TYPE_PARAMETER	type parameter cannot have any other bounds if it's bounded by another type parameter
-tests/infos/SmartCasts.kt	rejects invalid	SmartCasts.kt:166	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is String? but String was expected
 tests/inline/binaryExpressions/assignment.kt	rejects invalid	assignment.kt:7	USAGE_IS_NOT_INLINABLE	illegal usage of inline-parameter 'p' in 'modAssign': add 'noinline' modifier to the parameter declaration
 tests/inline/binaryExpressions/assignment.kt	rejects invalid	assignment.kt:19	USAGE_IS_NOT_INLINABLE	illegal usage of inline-parameter 'ext' in 'modAssign': add 'noinline' modifier to the parameter declaration
 tests/inline/binaryExpressions/contains.kt	rejects invalid	contains.kt:5	USAGE_IS_NOT_INLINABLE	illegal usage of inline-parameter 'p' in 'contains': add 'noinline' modifier to the parameter declaration
@@ -202,38 +201,6 @@ tests/scopes/kt1080.kt	rejects invalid	a.kt:7	UNRESOLVED_IMPORT	unresolved impor
 tests/scopes/protectedVisibility/kt7971.kt	rejects invalid	module2/main.kt:13	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<Int!> but CheckTypeInv<String> was expected
 tests/sealed/NeverEnum.kt	rejects invalid	NeverEnum.kt:6	FINAL_SUPERTYPE	this type is final, so it cannot be inherited from
 tests/secondaryConstructors/constructorInObject.kt	rejects invalid	constructorInObject.kt:8	CONFLICTING_OVERLOADS	conflicting overloads: constructor()
-tests/smartCasts/boundSmartcasts/boundSmartcastsInBranches.kt	rejects invalid	boundSmartcastsInBranches.kt:38	UNRESOLVED_REFERENCE	unresolved reference: s
-tests/smartCasts/boundSmartcasts/boundSmartcastsInBranches.kt	rejects invalid	boundSmartcastsInBranches.kt:61	UNRESOLVED_REFERENCE	unresolved reference: s
-tests/smartCasts/boundSmartcasts/boundSmartcastsInBranches.kt	rejects invalid	boundSmartcastsInBranches.kt:72	UNRESOLVED_REFERENCE	unresolved reference: s
-tests/smartCasts/boundSmartcasts/boundSmartcastsInBranches.kt	rejects invalid	boundSmartcastsInBranches.kt:176	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type String?
-tests/smartCasts/comparisonOfBuiltInTypesUnderOr.kt	rejects invalid	comparisonOfBuiltInTypesUnderOr.kt:10	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Any but Nothing was expected
-tests/smartCasts/comparisonOfBuiltInTypesUnderOr.kt	rejects invalid	comparisonOfBuiltInTypesUnderOr.kt:26	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Any but Nothing was expected
-tests/smartCasts/comparisonOfBuiltInTypesUnderOr.kt	rejects invalid	comparisonOfBuiltInTypesUnderOr.kt:27	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Any but Int was expected
-tests/smartCasts/comparisonOfBuiltInTypesUnderOr.kt	rejects invalid	comparisonOfBuiltInTypesUnderOr.kt:35	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Any but Nothing was expected
-tests/smartCasts/fakeSmartCastOnEquality.kt	rejects invalid	fakeSmartCastOnEquality.kt:38	UNRESOLVED_REFERENCE	unresolved reference: use
-tests/smartCasts/fakeSmartCastOnEquality.kt	rejects invalid	fakeSmartCastOnEquality.kt:42	UNRESOLVED_REFERENCE	unresolved reference: use
-tests/smartCasts/inference/syntheticPropertyOnUnstableSmartcast.kt	rejects invalid	p/test.kt:6	NOTHING_TO_OVERRIDE	'getName' overrides nothing
-tests/smartCasts/inference/syntheticPropertyOnUnstableSmartcast.kt	rejects invalid	p/test.kt:7	NOTHING_TO_OVERRIDE	'setName' overrides nothing
-tests/smartCasts/inference/syntheticPropertyOnUnstableSmartcast.kt	rejects invalid	p/test.kt:14	UNRESOLVED_REFERENCE	unresolved reference: name
-tests/smartCasts/inference/syntheticPropertyOnUnstableSmartcast.kt	rejects invalid	p/test.kt:15	UNRESOLVED_REFERENCE	unresolved reference: name
-tests/smartCasts/intersectionScope/properties.kt	rejects invalid	properties.kt:20	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<String?> but CheckTypeInv<String> was expected
-tests/smartCasts/kt87278/primitiveFlexibleAndFlexible.kt	rejects invalid	q/main.kt:11	NONE_APPLICABLE	none of the 4 candidates for 'foo' takes the receiver
-tests/smartCasts/kt87278/primitiveFlexibleAndFlexible.kt	rejects invalid	q/main.kt:26	NONE_APPLICABLE	none of the 4 candidates for 'foo' takes the receiver
-tests/smartCasts/kt87278/primitiveFlexibleAndFlexible.kt	rejects invalid	q/main.kt:28	NULL_FOR_NONNULL_TYPE	type mismatch: inferred type is Nothing? but Any was expected
-tests/smartCasts/kt87278/primitiveFlexibleAndFlexible.kt	rejects invalid	q/main.kt:40	NONE_APPLICABLE	none of the 4 candidates for 'foo' takes the receiver
-tests/smartCasts/kt87278/primitiveFlexibleAndFlexible.kt	rejects invalid	q/main.kt:55	NONE_APPLICABLE	none of the 4 candidates for 'foo' takes the receiver
-tests/smartCasts/kt87278/primitiveFlexibleAndFlexible.kt	rejects invalid	q/main.kt:57	NULL_FOR_NONNULL_TYPE	type mismatch: inferred type is Nothing? but Any was expected
-tests/smartCasts/lambdasWithContracts/lambdaWithCallInPlaceAndAssignmentOperator.kt	rejects invalid	lambdaWithCallInPlaceAndAssignmentOperator.kt:188	SMARTCAST_IMPOSSIBLE	smart cast to 'String' is impossible, because 'x' is a local variable that is mutated in a capturing closure
-tests/smartCasts/lambdasWithContracts/lambdaWithCallInPlaceAndBounds.kt	rejects invalid	lambdaWithCallInPlaceAndBounds.kt:228	UNRESOLVED_REFERENCE	unresolved reference: length
-tests/smartCasts/lambdasWithContracts/lambdaWithCallInPlaceAndBounds.kt	rejects invalid	lambdaWithCallInPlaceAndBounds.kt:241	UNRESOLVED_REFERENCE	unresolved reference: length
-tests/smartCasts/lambdasWithContracts/lambdaWithCallInPlaceAssignmnetsAndCycles.kt	rejects invalid	lambdaWithCallInPlaceAssignmnetsAndCycles.kt:123	SMARTCAST_IMPOSSIBLE	smart cast to 'String' is impossible, because 'x' is a local variable that is mutated in a capturing closure
-tests/smartCasts/savedSmartcastResult.kt	rejects invalid	savedSmartcastResult.kt:34	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type String?
-tests/smartCasts/smartCastOnObject.kt	rejects invalid	smartCastOnObject.kt:7	RETURN_TYPE_MISMATCH	type mismatch: inferred type is Some but T? was expected
-tests/smartCasts/smartCastOnObject.kt	rejects invalid	smartCastOnObject.kt:19	RETURN_TYPE_MISMATCH	type mismatch: inferred type is Some but T? was expected
-tests/smartCasts/smartcastToNothing.kt	rejects invalid	smartcastToNothing.kt:33	UNRESOLVED_REFERENCE	unresolved reference: length
-tests/smartCasts/variables/objectMembers.kt	rejects invalid	objectMembers.kt:14	SMARTCAST_IMPOSSIBLE	smart cast to 'String' is impossible, because 'y' is a local variable that is mutated in a capturing closure
-tests/smartCasts/variables/objectMembers.kt	rejects invalid	objectMembers.kt:108	SMARTCAST_IMPOSSIBLE	smart cast to 'String' is impossible, because 'x' is a local variable that is mutated in a capturing closure
-tests/smartCasts/variables/reassignedDependency.kt	rejects invalid	reassignedDependency.kt:71	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type String?
 tests/smartCasts/variables/reassignedInRhs.kt	rejects invalid	reassignedInRhs.kt:33	UNRESOLVED_REFERENCE	unresolved reference: x
 tests/subtyping/findClosestCorrespondingSupertype.kt	rejects invalid	findClosestCorrespondingSupertype.kt:10	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is B but X<Int> was expected
 tests/suppress/complexSuppress.kt	rejects invalid	complexSuppress.kt:6	UNRESOLVED_REFERENCE	unresolved reference: undefined
@@ -263,12 +230,6 @@ testsWithStdLib/annotations/annotationTargetResolvedAmbiguously.kt	rejects inval
 testsWithStdLib/annotations/throws.kt	rejects invalid	main4.kt:15	OVERLOAD_RESOLUTION_AMBIGUITY	overload resolution ambiguity: Throws is a classifier of more than one import
 testsWithStdLib/callableReferences/beyoundCalls.kt	rejects invalid	beyoundCalls.kt:9	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'bar' take (String)
 testsWithStdLib/callableReferences/fromBasicDiagnosticTests/moreSpecificAmbiguousExtensions.kt	rejects invalid	moreSpecificAmbiguousExtensions.kt:17	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'extFun' take (IB)
-testsWithStdLib/contracts/controlflow/flowInlining/breakContinuesInInlinedLambda.kt	rejects invalid	breakContinuesInInlinedLambda.kt:25	VAL_REASSIGNMENT	val cannot be reassigned
-testsWithStdLib/contracts/controlflow/flowInlining/breakContinuesInInlinedLambda.kt	rejects invalid	breakContinuesInInlinedLambda.kt:28	VAL_REASSIGNMENT	val cannot be reassigned
-testsWithStdLib/contracts/controlflow/flowInlining/labeledReturns.kt	rejects invalid	labeledReturns.kt:75	CAPTURED_VAL_INITIALIZATION	captured values cannot be initialized because of possible reassignments
-testsWithStdLib/contracts/controlflow/flowInlining/labeledReturns.kt	rejects invalid	labeledReturns.kt:79	CAPTURED_VAL_INITIALIZATION	captured values cannot be initialized because of possible reassignments
-testsWithStdLib/contracts/controlflow/flowInlining/throwIfNotCalled.kt	rejects invalid	throwIfNotCalled.kt:21	CAPTURED_VAL_INITIALIZATION	captured values cannot be initialized because of possible reassignments
-testsWithStdLib/contracts/controlflow/flowInlining/throwIfNotCalled.kt	rejects invalid	throwIfNotCalled.kt:38	CAPTURED_VAL_INITIALIZATION	captured values cannot be initialized because of possible reassignments
 testsWithStdLib/contracts/dsl/holdsIn/differentConditionsOnCallSite.kt	rejects invalid	differentConditionsOnCallSite.kt:35	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type String?
 testsWithStdLib/contracts/dsl/holdsIn/differentConditionsOnDeclarationSite.kt	rejects invalid	differentConditionsOnDeclarationSite.kt:33	ERROR_IN_CONTRACT_DESCRIPTION	error in contract description: not an effect that a contract can declare
 testsWithStdLib/contracts/dsl/impliesReturn/nestedCallOfImpliesReturnsContract.kt	rejects invalid	nestedCallOfImpliesReturnsContract.kt:22	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type String?
