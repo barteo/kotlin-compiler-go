@@ -2332,8 +2332,16 @@ func (c *Checker) byLambdaResult(x *syntax.Call, match []*candidate) *candidate 
 	l := x.Args[li].(*syntax.Lambda)
 	var params []types.Type
 	inl := true
+	// Each candidate's system with the lambda's input types fixed, as K2
+	// fixes them in the candidate's own system before checking the
+	// lambda: the chosen candidate keeps them, so that an expected type
+	// checked later doesn't change them (T of debounce { 3 } for an
+	// Inv<Int> receiver stays Int, and an Inv<Any> expected is a
+	// mismatch).
+	fixed := make([]*system, len(match))
 	for k, cd := range match {
 		sys := cd.sys.clone()
+		fixed[k] = sys
 		ps, _, ok := funcParts(sys.apply(cd.params[li]))
 		if !ok {
 			return nil
@@ -2387,20 +2395,35 @@ func (c *Checker) byLambdaResult(x *syntax.Call, match []*candidate) *candidate 
 		return cd
 	}
 	c.resultChecked = l
-	_, bt, _ := c.checkLambda(l, lambdaWant{params: params, known: true, recv: match[0].params[li].Flex().E, ctx: match[0].params[li].Flex().Contexts(), suspend: isSuspendFunc(match[0].params[li]), composable: isComposableFunc(match[0].params[li]), ret: noWant})
+	// As K2, the lambda is checked once, against the first candidate's
+	// function type: where that returns Unit, the lambda's last
+	// expression is coerced to it, and the candidates that don't return
+	// Unit don't fit (submit { "" } of submit(() -> Unit) declared
+	// before submit(() -> String) is the first).
+	ret := noWant
+	if _, r0, ok := funcParts(fixed[0].apply(match[0].params[li])); ok && r0.K == types.Unit && !r0.N {
+		ret = r0
+	}
+	_, bt, _ := c.checkLambda(l, lambdaWant{params: params, known: true, recv: match[0].params[li].Flex().E, ctx: match[0].params[li].Flex().Contexts(), suspend: isSuspendFunc(match[0].params[li]), composable: isComposableFunc(match[0].params[li]), ret: ret})
 	if bt.K == types.Invalid {
 		return nil
 	}
 	var fit []*candidate
 	byLit := map[*candidate]bool{}
-	for _, cd := range match {
+	for k, cd := range match {
 		_, r, _ := funcParts(cd.params[li])
-		try := &candidate{callee: cd.callee, sub: cd.sub, params: cd.params, sys: cd.sys.clone(), sams: cd.sams, susps: cd.susps}
+		try := &candidate{callee: cd.callee, sub: cd.sub, params: cd.params, sys: fixed[k].clone(), sams: cd.sams, susps: cd.susps}
 		if lit := resultLit(l); lit != nil && !r.HasVars() && fitsLit(lit, r) {
 			// An integer literal is of the type expected, if it fits:
 			// debounce { 0 } for a (T) -> Long.
 			fit = append(fit, try)
 			byLit[try] = true
+			continue
+		}
+		if r.K == types.Unit && !r.N {
+			// Its lambda's result is coerced to Unit: it fits, whatever
+			// the lambda returns, as in K2.
+			fit = append(fit, try)
 			continue
 		}
 		try.sys.sub(bt, r)
