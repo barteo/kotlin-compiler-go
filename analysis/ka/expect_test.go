@@ -700,3 +700,56 @@ fun jvm() { Dispatchers.IO.dispatch {} }
 		t.Errorf("IO symbols %v, want the expect property's three times", syms)
 	}
 }
+
+func TestPlainViewErrorArgMostSpecific(t *testing.T) {
+	srcs := []string{`package a
+
+expect object Keeper {
+    fun keepAlive(): Long
+}
+`, `package a
+
+actual object Keeper {
+    private const val DEFAULT_MS = 1000L
+    actual fun keepAlive(): Long = java.lang.Long.getLong("a", DEFAULT_MS)
+    fun show() = println(DEFAULT_MS)
+}
+`}
+	sources := make([]Source, len(srcs))
+	for i := range srcs {
+		sources[i] = Source{Path: fmt.Sprintf("/m/f%d.kt", i), Text: &srcs[i]}
+	}
+	s := OpenFacts(withJDK(t))
+	defer s.Close()
+	m, err := s.Update(context.Background(), sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	snap := m.Files[1].Snapshot
+	calls := map[string]string{}
+	for _, f := range m.Facts.Data().Facts {
+		if f.Element.Snapshot != snap.ID() {
+			continue
+		}
+		n := snap.Node(f.Element.Node)
+		if n.NumericKind() != psi.KindCALL_EXPRESSION {
+			continue
+		}
+		name, _, _ := strings.Cut(n.Text(), "(")
+		switch {
+		case f.Call != nil:
+			calls[name] = f.Call.Name
+		case f.Unresolved:
+			calls[name] = "unresolved"
+		default:
+			calls[name] = "none"
+		}
+	}
+	if g := calls["getLong"]; !strings.Contains(g, "getLong") {
+		t.Errorf("getLong: %s, want resolved", g)
+	}
+	if g := calls["println"]; g != "unresolved" && g != "none" {
+		t.Errorf("println: %s, want ambiguous", g)
+	}
+}

@@ -2962,9 +2962,17 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 		}
 	} else {
 		ts := c.args(x, nil)
+		errArg := false
 		for _, t := range ts {
 			if t.K == types.Invalid {
-				return types.InvalidType
+				if c.u.ambiguous == nil {
+					return types.InvalidType
+				}
+				// In analysis/ka's plain view, an argument of an error type
+				// fits every candidate, as in FIR, which picks the most
+				// specific, if one is: Long.getLong(name, x) calls
+				// getLong(String, long).
+				errArg = true
 			}
 		}
 		// Integer literals are Int unless no candidate takes them as Int,
@@ -3026,6 +3034,9 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 		}
 		if i := preferred(len(maximal), x.Args, func(i int) *callee { return maximal[i] }); i >= 0 {
 			best = maximal[i]
+		}
+		if errArg && best == nil {
+			return types.InvalidType
 		}
 		if best == nil && len(match) == 0 {
 			if best = c.plainFailedBest(x, cs, ts); best != nil {
@@ -4629,18 +4640,42 @@ func (c *Checker) uninferredDNNArgs(x *syntax.Call, best *candidate, ts []types.
 // errorArgAmbiguous reports whether call x, with candidates cands, has an
 // argument of an error type and more than one candidate that takes its
 // arguments, which FIR finds ambiguous: an error type fits them all
-// (Options.Ambiguous).
+// (Options.Ambiguous). Unless one of them, none generic, is the most
+// specific, as getLong(String, long) of Long.getLong(name, x) is of
+// getLong(String, Long): FIR then picks it.
 func (c *Checker) errorArgAmbiguous(x *syntax.Call, cands []callee) bool {
 	if !hasErrorArg(x) {
 		return false
 	}
-	n := 0
-	for _, cl := range cands {
+	var fit []*callee
+	generic := false
+	for k := range cands {
+		cl := &cands[k]
 		if _, ok := mapArgs(cl.f, x); ok && !cl.f.Hidden {
-			n++
+			fit = append(fit, cl)
+			generic = generic || len(cl.tparams) > 0
 		}
 	}
-	return n > 1
+	if len(fit) < 2 {
+		return false
+	}
+	if generic {
+		return true
+	}
+	ts := make([]types.Type, len(x.Args))
+	for i, a := range x.Args {
+		if a != nil {
+			ts[i] = unchecked(a).Type()
+		}
+	}
+	most := 0
+	for _, f := range fit {
+		others := slices.DeleteFunc(slices.Clone(fit), func(g *callee) bool { return g == f })
+		if c.plainMostSpecific(f, others, x.Args, ts) {
+			most++
+		}
+	}
+	return most != 1
 }
 
 // hasErrorArg reports whether call x has an argument of an error type.
