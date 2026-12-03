@@ -1250,7 +1250,7 @@ func (c *Checker) resolveImports() {
 					return ok && fd.Name == simple
 				}) && c.memberImports[alias].owner == nil {
 					// import a.S.A of an object's class A and its fun A(c: Int).
-					c.memberImports[alias] = memberImport{owner: owner, name: simple, p: imp.P, path: imp.Path}
+					c.memberImports[alias] = memberImport{owner: owner, name: simple, p: imp.P, path: imp.Path, imp: imp}
 				}
 			} else if a := owner.Aliases[simple]; a != nil {
 				c.aliasImports[alias] = a // import p.Outer.A of a nested typealias
@@ -1268,7 +1268,7 @@ func (c *Checker) resolveImports() {
 				} else if owner.Object {
 					c.operatorRenamed(imp, simple, ensured(owner).Methods[simple])
 				}
-				if mi := (memberImport{owner: owner, name: simple, p: imp.P, path: imp.Path}); c.memberImports[alias].owner != nil {
+				if mi := (memberImport{owner: owner, name: simple, p: imp.P, path: imp.Path, imp: imp}); c.memberImports[alias].owner != nil {
 					c.moreMemberImports[alias] = append(c.moreMemberImports[alias], mi)
 				} else {
 					c.memberImports[alias] = mi
