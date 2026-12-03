@@ -432,7 +432,7 @@ class KcAnalysis internal constructor(
 
     // KaExpressionTypeProvider
     fun getExpressionType(e: KtExpression): KaType? = linted.expressionType(e)
-    fun getReturnType(d: KtDeclaration): KaType = when (val sym = getSymbol(d)) {
+    fun getReturnType(d: KtDeclaration): KaType = (d as? org.jetbrains.kotlin.psi.KtCallableDeclaration)?.let { lint?.inferredErrorType(it) } ?: when (val sym = getSymbol(d)) {
         // A vararg parameter's symbol has the element type, and its
         // declaration the array's, as kotlinc types it in the function:
         // Array<out String> for vararg s: String, IntArray for an Int.

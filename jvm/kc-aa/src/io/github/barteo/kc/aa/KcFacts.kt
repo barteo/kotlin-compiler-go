@@ -105,6 +105,8 @@ internal class KcFCall(
     val implicitInvoke get() = flags and 256 != 0
     /** A call of a value, of a function type or through its operator invoke: FIR's implicit invoke. */
     val invokesValue get() = valueInvocation || implicitInvoke
+    /** A call FIR resolves to an error whose only candidate this is (analysis.Call.ErrorCall). */
+    val errorCall get() = flags and 512 != 0
     val isConstructor get() = name.endsWith(".<init>")
 
     /** The callee's simple name: <init> for a constructor. */

@@ -67,7 +67,7 @@ import (
 // 6 parameter; sflags 1 shadowed, 2 has abstract members, 4 has concrete
 // members, 8 has an abstract superclass; cflags 1 extension, 2 suspend,
 // 4 inline, 8 operator, 16 from Java, 32 stable names, 64 value
-// invocation, 128 substituted, 256 implicit invoke; pflags 1 vararg, 2 crossinline, 4 noinline; a fact's flags
+// invocation, 128 substituted, 256 implicit invoke, 512 error call; pflags 1 vararg, 2 crossinline, 4 noinline; a fact's flags
 // 1 classifier, 2 flow non-null, 4 definitely non-null, 8 impossible
 // cast, 16 used as expression, 32 unreachable, 64 suspend operation,
 // 128 implicit parameter, 256 unresolved (analysis.Fact.Unresolved: a
@@ -349,7 +349,7 @@ func (e *encoder) call(c *analysis.Call) {
 	w.String(c.Name)
 	w.String(c.OwnerClassID)
 	e.elem(w, c.Declaration)
-	w.Uint(bits(c.Extension, c.Suspend, c.Inline, c.Operator, c.FromJava, c.StableNames, c.ValueInvocation, c.Substituted, c.ImplicitInvoke))
+	w.Uint(bits(c.Extension, c.Suspend, c.Inline, c.Operator, c.FromJava, c.StableNames, c.ValueInvocation, c.Substituted, c.ImplicitInvoke, c.ErrorCall))
 	w.Uint(e.opt(c.DeclaredReceiver))
 	w.Uint(e.opt(c.Receiver))
 	e.elem(w, c.ImplicitReceiver)

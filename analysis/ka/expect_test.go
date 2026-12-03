@@ -952,3 +952,69 @@ actual fun nanoTime(): Long = System.nanoTime()
 		t.Errorf("types %s, want %s", g, w)
 	}
 }
+
+// An extension called on an ambiguous call's value: FIR resolves let to an
+// error call whose one candidate is kotlin.let, not to a successful call,
+// so detekt's UnnecessaryLet doesn't read it (kotlinx.coroutines' Debug.kt
+// actual val DEBUG = systemProp(...).let { ... }).
+func TestPlainViewErrorReceiverExtensionCall(t *testing.T) {
+	srcs := []string{`package a
+
+expect fun sysProp(name: String): String?
+fun sysProp(name: String, def: Boolean): Boolean = def
+expect val DEBUG: Boolean
+`, `package a
+
+actual fun sysProp(name: String): String? = System.getProperty(name)
+actual val DEBUG = sysProp("debug").let { it == "on" }
+val TRACE = "trace".let { it == "on" }
+val NEXT: Any get() = sysProp("next").let { (it as? String)?.length ?: it as Int }
+`}
+	sources := make([]Source, len(srcs))
+	for i := range srcs {
+		sources[i] = Source{Path: fmt.Sprintf("/m/f%d.kt", i), Text: &srcs[i]}
+	}
+	s := OpenFacts(withJDK(t))
+	defer s.Close()
+	m, err := s.Update(context.Background(), sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	snap := m.Files[1].Snapshot
+	var got []string
+	for _, f := range m.Facts.Data().Facts {
+		if f.Element.Snapshot != snap.ID() {
+			continue
+		}
+		n := snap.Node(f.Element.Node)
+		if n.NumericKind() != psi.KindCALL_EXPRESSION || n.Text() != `let { it == "on" }` {
+			continue
+		}
+		call := "none"
+		if f.Call != nil {
+			call = fmt.Sprintf("%s:%v", f.Call.Name, f.Call.ErrorCall)
+		}
+		got = append(got, call)
+	}
+	if g, w := fmt.Sprint(got), "[kotlin.let:true kotlin.let:false]"; g != w {
+		t.Errorf("let calls %s, want %s", g, w)
+	}
+	// Its lambda has its it, as FIR's of the candidate, which detekt's
+	// UnnecessaryLet counts: let { (it as? String)?.length ?: it as Int }
+	// uses it twice, so let is necessary.
+	var its []string
+	for _, f := range m.Facts.Data().Facts {
+		if f.Element.Snapshot != snap.ID() {
+			continue
+		}
+		n := snap.Node(f.Element.Node)
+		if n.NumericKind() != psi.KindREFERENCE_EXPRESSION || n.Text() != "it" || n.Range().Start < strings.Index(srcs[1], "val NEXT") {
+			continue
+		}
+		its = append(its, fmt.Sprintf("%v:%v", f.Unresolved, f.Symbol != 0))
+	}
+	if g, w := fmt.Sprint(its), "[false:true false:true]"; g != w {
+		t.Errorf("it in NEXT's let: unresolved:symbol %s, want %s", g, w)
+	}
+}

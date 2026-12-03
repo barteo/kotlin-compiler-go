@@ -678,6 +678,10 @@ type FunSym struct {
 	// PackagePrivate is set on a package-private Java method or
 	// constructor, which only code in its package sees.
 	PackagePrivate bool
+	// Internal is set on an internal top-level function of a library
+	// outside the module's friend paths, which only a file suppressing
+	// INVISIBLE_REFERENCE calls.
+	Internal bool
 	// Private is set on the program's private functions, accessors and
 	// constructors, which are private on the JVM. As kotlinc does, other
 	// classes call a function through a static accessor, access$name, and
