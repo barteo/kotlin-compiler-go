@@ -16,5 +16,5 @@ fun h() {
 fun outside(a: A) = a::b.isInitialized // ERROR backing field of 'var b: String' is not accessible at this point
 
 open class Open {
-    open tailrec fun f(n: Int): Int = if (n == 0) 0 else f(n - 1) // ERROR tailrec is not allowed on open members
+    open tailrec fun f(n: Int): Int = if (n == 0) 0 else f(n - 1) // ERROR tailrec is prohibited on open and abstract members
 }
