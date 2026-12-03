@@ -5437,7 +5437,7 @@ tests/inference/upperBounds/inferringVariableByMaterializeAndUpperBound.kt	rejec
 tests/inference/upperBounds/intersectUpperBounds.kt	accepts valid		
 tests/inference/upperBounds/kt2856.kt	accepts valid		
 tests/inference/upperBounds/nonNullUpperBound.kt	accepts valid		
-tests/inference/upperBounds/typeParameterAsUpperBound.kt	rejects invalid	elsewhere	
+tests/inference/upperBounds/typeParameterAsUpperBound.kt	rejects invalid	on an expected line	
 tests/inference/upperBounds/useBoundsIfUnknownParameters.kt	rejects invalid	on an expected line	
 tests/inference/upperBounds/useBoundsToInferTypeParamsSimple.kt	rejects invalid	on an expected line	
 tests/inference/useFunctionLiteralsToInferType.kt	accepts valid		
