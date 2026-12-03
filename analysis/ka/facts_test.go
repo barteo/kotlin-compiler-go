@@ -61,6 +61,27 @@ fun use(b: Box<String>): Int = b.map { it.length }.value ?: 1
 	}
 }
 
+// TestFactsLikeAnalyzeMemberImports checks that an OpenFacts session's
+// facts of the names imports of members end with are package analysis's:
+// the members, which its checker tells the session's recorder of.
+func TestFactsLikeAnalyzeMemberImports(t *testing.T) {
+	srcs := map[string]string{
+		"a.kt": `package p
+
+import kotlin.time.Duration.Companion.ZERO
+import kotlin.time.Duration.Companion.parse
+import p.O.prop
+
+object O {
+    val prop = 1
+}
+
+fun f() = ZERO.hashCode() + parse("1s").hashCode() + prop
+`,
+	}
+	factsLikeAnalyze(t, srcs, []string{"a.kt"}, false)
+}
+
 // factsLikeAnalyze writes srcs' files names to a directory and checks that
 // an OpenFacts session's facts of them are those Analyze makes, and that
 // both find errors if withErrors. It returns the sources and the config.
