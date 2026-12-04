@@ -63,7 +63,7 @@ type lookups struct {
 // noteLookup reports name looked up in scope, once per file.
 func (c *Checker) noteLookup(scope string, kind LookupKind, name string) {
 	r := c.u.lookups
-	if r == nil || name == "" || strings.HasPrefix(name, "<") {
+	if r == nil || c.noLookups || name == "" || strings.HasPrefix(name, "<") {
 		return
 	}
 	k := lookupKey{scope, name, kind}
@@ -81,7 +81,7 @@ func (c *Checker) noteLookup(scope string, kind LookupKind, name string) {
 }
 
 // recordsLookups reports whether lookups are being recorded.
-func (c *Checker) recordsLookups() bool { return c.u.lookups != nil }
+func (c *Checker) recordsLookups() bool { return c.u.lookups != nil && !c.noLookups }
 
 // classScope returns the qualified name of cls as a scope, or "" and false
 // for a class that other files can't see: a local or anonymous one.
@@ -317,6 +317,9 @@ func (c *Checker) noteIdent(name string, sym *types.VarSym) {
 // noteSelector reports name selected from x: a member of x's class, or,
 // if x names a class or a package, a member of that.
 func (c *Checker) noteSelector(x syntax.Expr, name string) {
+	if x == nil {
+		return // a member of an implicit receiver, which noteName saw
+	}
 	if cls := c.classRef(x); cls != nil {
 		c.noteClass(cls)
 		c.noteMemberOf(cls, name)

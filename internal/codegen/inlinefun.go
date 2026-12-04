@@ -182,6 +182,9 @@ func selfType(owner *types.ClassSym) types.Type {
 // receiver, if d is an extension, are on the stack. It leaves the
 // result, of d's result type.
 func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
+	if c := g.shared.opts.Inlined; c != nil && !c(g.file, d) {
+		panic(uncheckedInline{d})
+	}
 	g.lockInline()
 	defer g.unlockInline()
 	defer g.restoreNames(len(g.shared.renamed))

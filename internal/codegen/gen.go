@@ -2,6 +2,7 @@
 package codegen
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -290,7 +291,34 @@ type Options struct {
 	// a class file names (see nestedEntry).
 	Program   map[string]*syntax.ClassDecl
 	ClassFile func(name string) (*cf.Info, error)
+	// Inlined, if set, is told of each of the program's inline functions
+	// whose body file f's code copies, and says whether its body was
+	// checked, for a compile that checks some files only: copying one
+	// that wasn't fails with an UncheckedInlineError.
+	Inlined func(f *syntax.File, d *syntax.FunDecl) bool
 }
+
+// ErrUncheckedInline is the error of a compile that would copy the body
+// of an inline function that wasn't checked (Options.Inlined).
+var ErrUncheckedInline = errors.New("an inline function's body wasn't checked")
+
+// UncheckedInlineError is the error of a file's code generation that
+// would copy the body of inline function Decl, which wasn't checked. It
+// is an ErrUncheckedInline.
+type UncheckedInlineError struct {
+	Path string
+	Decl *syntax.FunDecl
+}
+
+func (e *UncheckedInlineError) Error() string {
+	return fmt.Sprintf("%s: %s: %v", e.Path, e.Decl.Name, ErrUncheckedInline)
+}
+
+func (e *UncheckedInlineError) Unwrap() error { return ErrUncheckedInline }
+
+// uncheckedInline is the panic that ends a file's code generation with
+// an UncheckedInlineError.
+type uncheckedInline struct{ decl *syntax.FunDecl }
 
 // ProgramClasses returns the named classes the files declare, nested
 // ones included, by JVM name.
@@ -333,6 +361,10 @@ func (g *gen) cache() *Cache { return g.shared.opts.Cache }
 func GenerateFile(f *syntax.File, opts Options) (out []Output, err error) {
 	defer func() {
 		if r := recover(); r != nil {
+			if u, ok := r.(uncheckedInline); ok {
+				err = &UncheckedInlineError{f.Path, u.decl}
+				return
+			}
 			err = fmt.Errorf("%s: code generation failed: %v", f.Path, r)
 			if os.Getenv("KC_PANIC") != "" {
 				err = fmt.Errorf("%w\n%s", err, debug.Stack())
