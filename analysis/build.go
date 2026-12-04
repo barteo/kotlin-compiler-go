@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -270,9 +271,23 @@ type builder struct {
 	symIDs map[any]uint32
 	syms   []any // *types.VarSym, *types.FunSym or *types.ClassSym, by ID-1
 
-	// facts are the facts found, by element, which build sorts into the
-	// Result's files.
-	facts map[ElementID]*Fact
+	// facts are the facts found of the file built, cur, by element,
+	// which build stores in the Result's files; slab allocates them.
+	// pending are facts of files built later, set building others.
+	facts   map[ElementID]*Fact
+	cur     psi.SnapshotID
+	slab    factSlab
+	pending map[psi.SnapshotID]map[ElementID]*Fact
+	// index are the files' indexes, by snapshot.
+	index map[psi.SnapshotID]int
+
+	// symKeys are when each symbol was interned, by ID-1, while keyed
+	// (see numberSymbols): in pass symPhase of file symFile.
+	symKeys  []symOrder
+	symSeq   uint32
+	symPhase uint8
+	symFile  int32
+	keyed    bool
 	// errFiles are the files with errors, and unresolvedAt where in them
 	// the checker reported a name it couldn't resolve (setErrors).
 	errFiles     map[psi.SnapshotID]bool
@@ -317,7 +332,7 @@ type builder struct {
 }
 
 func newBuilder(res *Result, snaps []*psi.Snapshot, files []*syntax.File, provs []*lower.Provenance, rec *recorder) *builder {
-	b := &builder{res: res, snaps: snaps, files: files, provs: provs, rec: rec, facts: map[ElementID]*Fact{},
+	b := &builder{res: res, snaps: snaps, files: files, provs: provs, rec: rec, facts: map[ElementID]*Fact{}, pending: map[psi.SnapshotID]map[ElementID]*Fact{},
 		where: map[any]ElementID{}, names: map[*types.FunSym]string{}, symIDs: map[any]uint32{}, receivers: map[*types.VarSym]ElementID{}, varDecls: map[*types.VarSym]ElementID{}, getterProps: map[*syntax.FunDecl]*types.VarSym{}, libProps: map[*types.FunSym]*types.VarSym{}, builtinProps: map[types.Builtin]*types.VarSym{}, classAt: map[ElementID]*types.ClassSym{}, negatedAt: map[*syntax.IntLit]ElementID{}, pkgAnnots: map[string][]string{}}
 	b.cv = converter{decl: b.decl, supers: map[*types.ClassSym][]string{}, types: newTypeTable()}
 	b.snapAt = make(map[psi.SnapshotID]*psi.Snapshot, len(snaps))
@@ -350,8 +365,17 @@ func rank(n any) int {
 	return 4
 }
 
+// build builds the facts one file at a time, and stores each file's
+// before it builds the next one's, so that only one file's facts are
+// whole Facts at once: the visits and the passes after them only set
+// the facts of the file they visit, and the Result names symbols by
+// numbers the files share, which build gives them at the end (see
+// numberSymbols).
 func (b *builder) build() {
-	entries := make([][]entry, len(b.snaps))
+	b.index = make(map[psi.SnapshotID]int, len(b.snaps))
+	for i, s := range b.snaps {
+		b.index[s.ID()] = i
+	}
 	var classes []*types.ClassSym // the classes of the files left out
 	for i, p := range b.provs {
 		sid := b.snaps[i].ID()
@@ -360,24 +384,24 @@ func (b *builder) build() {
 			// its classes, which the symbols have as the others' do, if
 			// they don't have them already.
 			withClasses := b.keptClasses == nil || !b.keptClasses[i]
+			var cs []entry
 			p.Each(func(n any, id psi.NodeID) {
 				b.where[n] = ElementID{sid, id}
 				if d, ok := n.(*syntax.ClassDecl); ok && d.Sym != nil && withClasses {
-					classes = append(classes, d.Sym)
+					cs = append(cs, entry{d.Sym, id, 0})
 				}
 			})
+			// In node order, so that they are numbered the same every
+			// build.
+			slices.SortFunc(cs, func(a, c entry) int { return cmp.Compare(a.id, c.id) })
+			for _, e := range cs {
+				classes = append(classes, e.n.(*types.ClassSym))
+			}
 			continue
 		}
-		p.Each(func(n any, id psi.NodeID) {
-			b.where[n] = ElementID{sid, id}
-			entries[i] = append(entries[i], entry{n, id, rank(n)})
-		})
-		slices.SortFunc(entries[i], func(a, c entry) int {
-			if r := cmp.Compare(a.id, c.id); r != 0 {
-				return r
-			}
-			return cmp.Compare(a.rank, c.rank)
-		})
+		// Where the AST nodes are, which the visits of every file look
+		// up: the entries of each file are found as it is built.
+		p.Each(func(n any, id psi.NodeID) { b.where[n] = ElementID{sid, id} })
 	}
 	// The properties of source getters, for a read of an extension
 	// property, which the checker sees as a call of its getter.
@@ -397,62 +421,220 @@ func (b *builder) build() {
 	for _, f := range b.files {
 		props(f.Decls)
 	}
-	for i, es := range entries {
-		sid := b.snaps[i].ID()
-		for _, e := range es {
-			b.visit(e.n, ElementID{sid, e.id})
+	reported := b.reportsByFile()
+
+	st := newStore(b.cv.types)
+	files := make([]fileFacts, len(b.snaps))
+	b.keyed = true
+	var entries []entry
+	for i, p := range b.provs {
+		if b.isBroken(i) {
+			continue
 		}
-	}
-	// The other type references the checker resolved, after the
-	// declarations' own, which win: type arguments, function types'
-	// parts, typealiases, casts and bounds.
-	for _, es := range entries {
-		for _, e := range es {
-			if r, ok := e.n.(*syntax.TypeRef); ok {
-				if t, ok := b.rec.typeRefs[r]; ok {
-					b.typeRef(r, t)
-				}
+		entries = entries[:0]
+		p.Each(func(n any, id psi.NodeID) {
+			entries = append(entries, entry{n, id, rank(n)})
+		})
+		slices.SortFunc(entries, func(a, c entry) int {
+			if r := cmp.Compare(a.id, c.id); r != 0 {
+				return r
 			}
-		}
+			return cmp.Compare(a.rank, c.rank)
+		})
+		files[i] = b.buildFile(i, entries, &reported[i], st)
+		clear(entries)
 	}
-	b.memberImports()
-	for _, f := range b.later {
-		f()
-	}
+	b.numberSymbols(files)
+
 	for _, c := range classes {
 		b.sym(c)
 	}
-	b.packages(entries)
-	b.negated()
-	b.usedAsExpression()
-	b.wrappers()
-	b.unreachable()
-	b.annotations()
 	if b.probe != nil {
 		b.res.completion = b.completion(b.probe)
 	}
 	b.symbols()
+	b.res.setFiles(b.snaps, files)
+}
 
-	b.unresolved()
+// fileReports are what the checker reported of a file's nodes.
+type fileReports struct {
+	imports []*syntax.Import
+	stmts   []syntax.Stmt
+	dead    []any
+}
 
-	// The facts by file, in node order, but the broken files', stored.
-	byFile := make([][]*Fact, len(b.snaps))
-	index := map[psi.SnapshotID]int{}
-	for i, s := range b.snaps {
-		index[s.ID()] = i
+// reportsByFile returns what the checker reported, by file, of the
+// files whose facts the Result has: member imports in node order.
+func (b *builder) reportsByFile() []fileReports {
+	out := make([]fileReports, len(b.snaps))
+	file := func(n any) *fileReports {
+		if el, ok := b.where[n]; ok {
+			if i, ok := b.index[el.Snapshot]; ok && !b.isBroken(i) {
+				return &out[i]
+			}
+		}
+		return nil
 	}
-	for el, f := range b.facts {
-		if i, ok := index[el.Snapshot]; ok && !b.isBroken(i) {
-			byFile[i] = append(byFile[i], f)
+	for imp := range b.rec.memberImports {
+		if r := file(imp); r != nil {
+			r.imports = append(r.imports, imp)
 		}
 	}
-	st := newStore(b.cv.types)
-	files := make([]fileFacts, len(b.snaps))
-	for i, fs := range byFile {
-		slices.SortFunc(fs, func(a, c *Fact) int { return cmp.Compare(a.Element.Node, c.Element.Node) })
-		files[i] = st.freezeFile(b.snaps[i].ID(), fs)
+	for i := range out {
+		slices.SortFunc(out[i].imports, func(a, c *syntax.Import) int { return cmp.Compare(b.where[a].Node, b.where[c].Node) })
 	}
-	b.res.setFiles(b.snaps, files)
+	for s := range b.rec.stmt {
+		var n any = s
+		if es, ok := s.(*syntax.ExprStmt); ok {
+			n = es.X
+		}
+		if r := file(n); r != nil {
+			r.stmts = append(r.stmts, s)
+		}
+	}
+	for n := range b.rec.dead {
+		m := n
+		if es, ok := n.(*syntax.ExprStmt); ok {
+			m = es.X
+		}
+		if r := file(m); r != nil {
+			r.dead = append(r.dead, n)
+		}
+	}
+	return out
+}
+
+// buildFile builds the facts of the ith file, whose AST nodes entries
+// are, in node order, and returns them stored in st.
+func (b *builder) buildFile(i int, entries []entry, rep *fileReports, st *store) fileFacts {
+	sid := b.snaps[i].ID()
+	b.cur, b.symFile = sid, int32(i)
+	if p := b.pending[sid]; p != nil {
+		maps.Copy(b.facts, p)
+		delete(b.pending, sid)
+	}
+	b.symPhase = 0
+	for _, e := range entries {
+		b.visit(e.n, ElementID{sid, e.id})
+	}
+	// The other type references the checker resolved, after the
+	// declarations' own, which win: type arguments, function types'
+	// parts, typealiases, casts and bounds.
+	for _, e := range entries {
+		if r, ok := e.n.(*syntax.TypeRef); ok {
+			if t, ok := b.rec.typeRefs[r]; ok {
+				b.typeRef(r, t)
+			}
+		}
+	}
+	b.symPhase = 1
+	b.memberImports(rep.imports)
+	b.symPhase = 2
+	for _, f := range b.later {
+		f()
+	}
+	clear(b.later)
+	b.later = b.later[:0]
+	b.packages(entries)
+	b.negated(i)
+	b.usedAsExpression(rep.stmts)
+	b.wrappers(i)
+	b.unreachable(rep.dead)
+	b.annotations(i)
+	b.unresolved(sid)
+
+	// The facts in node order, stored.
+	fs := make([]*Fact, 0, len(b.facts))
+	for _, f := range b.facts {
+		fs = append(fs, f)
+	}
+	slices.SortFunc(fs, func(a, c *Fact) int { return cmp.Compare(a.Element.Node, c.Element.Node) })
+	ff := st.freezeFile(sid, fs)
+	clear(b.facts)
+	b.slab.reset()
+	b.cur = 0
+	return ff
+}
+
+// A symOrder is when the builder interned a symbol, as it would have had
+// it visited every file before the passes after the visits: the pass,
+// the file, and the order of the call among the builder's.
+type symOrder struct {
+	phase uint8
+	file  int32
+	seq   uint32
+}
+
+func (k symOrder) compare(o symOrder) int {
+	return cmp.Or(cmp.Compare(k.phase, o.phase), cmp.Compare(k.file, o.file), cmp.Compare(k.seq, o.seq))
+}
+
+// numberSymbols numbers the symbols the files' facts name in the order
+// of their keys, the order the builder would have interned them in had
+// it visited every file before the passes after the visits, as it did
+// before it built a file at a time, and renumbers the facts of files
+// to match.
+func (b *builder) numberSymbols(files []fileFacts) {
+	b.keyed = false
+	keys := b.symKeys
+	b.symKeys = nil
+	order := make([]uint32, len(keys)) // the IDs, by their numbers
+	for i := range order {
+		order[i] = uint32(i + 1)
+	}
+	slices.SortFunc(order, func(x, y uint32) int { return keys[x-1].compare(keys[y-1]) })
+	ids := make([]uint32, len(keys)) // the numbers, by ID
+	same := true
+	for n, id := range order {
+		ids[id-1] = uint32(n + 1)
+		same = same && id == uint32(n+1)
+	}
+	if same {
+		return
+	}
+	syms := make([]any, len(b.syms))
+	for n, id := range order {
+		syms[n] = b.syms[id-1]
+		b.symIDs[syms[n]] = uint32(n + 1)
+	}
+	b.syms = syms
+	renumber := func(id uint32) uint32 {
+		if id != 0 {
+			return ids[id-1]
+		}
+		return 0
+	}
+	for i := range files {
+		files[i].renumber(renumber)
+	}
+}
+
+// A factSlab allocates the facts of the file the builder builds, which
+// it stores before it builds the next one's, in chunks it reuses.
+type factSlab struct {
+	chunks [][]Fact
+	n      int // the facts allocated
+}
+
+const slabChunk = 1024
+
+// new returns a zero fact.
+func (s *factSlab) new() *Fact {
+	c, k := s.n/slabChunk, s.n%slabChunk
+	if c == len(s.chunks) {
+		s.chunks = append(s.chunks, make([]Fact, slabChunk))
+	}
+	s.n++
+	return &s.chunks[c][k]
+}
+
+// reset frees the facts allocated, zeroing them so that what they
+// point to may be collected.
+func (s *factSlab) reset() {
+	for c := 0; c*slabChunk < s.n; c++ {
+		clear(s.chunks[c][:min(slabChunk, s.n-c*slabChunk)])
+	}
+	s.n = 0
 }
 
 // isBroken reports whether the Result leaves out the ith file's facts.
@@ -460,10 +642,37 @@ func (b *builder) isBroken(i int) bool { return b.broken != nil && b.broken[i] }
 
 // fact returns the fact of el, adding it.
 func (b *builder) fact(el ElementID) *Fact {
+	if el.Snapshot != b.cur {
+		return b.otherFact(el)
+	}
 	f := b.facts[el]
 	if f == nil {
-		f = &Fact{Element: el}
+		f = b.slab.new()
+		f.Element = el
 		b.facts[el] = f
+	}
+	return f
+}
+
+// otherFact returns the fact of el, of a file other than the one built.
+func (b *builder) otherFact(el ElementID) *Fact {
+	i, ok := b.index[el.Snapshot]
+	if !ok || b.isBroken(i) {
+		return &Fact{Element: el} // which the Result leaves out
+	}
+	if int32(i) < b.symFile || b.symPhase > 0 {
+		panic(fmt.Sprintf("analysis: a fact of %s set building %s", b.snaps[i].Path(), b.snaps[b.symFile].Path()))
+	}
+	// A later file's, which its visits merge into.
+	m := b.pending[el.Snapshot]
+	if m == nil {
+		m = map[ElementID]*Fact{}
+		b.pending[el.Snapshot] = m
+	}
+	f := m[el]
+	if f == nil {
+		f = &Fact{Element: el}
+		m[el] = f
 	}
 	return f
 }
@@ -504,12 +713,23 @@ func (b *builder) sym(s any) uint32 {
 	default:
 		return 0
 	}
+	var k symOrder
+	if b.keyed {
+		b.symSeq++
+		k = symOrder{b.symPhase, b.symFile, b.symSeq}
+	}
 	if id, ok := b.symIDs[s]; ok {
+		if b.keyed && k.compare(b.symKeys[id-1]) < 0 {
+			b.symKeys[id-1] = k
+		}
 		return id
 	}
 	b.syms = append(b.syms, s)
 	id := uint32(len(b.syms))
 	b.symIDs[s] = id
+	if b.keyed {
+		b.symKeys = append(b.symKeys, k)
+	}
 	return id
 }
 
@@ -1682,34 +1902,30 @@ var textExtensions = map[types.Builtin]struct{ name, recv string }{
 }
 
 // negated gives the prefix expressions folded into negative literals the
-// literals' facts, as calls of unaryMinus on the literals' values.
-func (b *builder) negated() {
-	for i, p := range b.provs {
-		if b.isBroken(i) {
-			continue
+// literals' facts, as calls of unaryMinus on the literals' values, in
+// the ith file.
+func (b *builder) negated(i int) {
+	sid := b.snaps[i].ID()
+	b.provs[i].Negated(func(id psi.NodeID, lit *syntax.IntLit) {
+		el, ok := b.where[lit]
+		if !ok {
+			return
 		}
-		sid := b.snaps[i].ID()
-		p.Negated(func(id psi.NodeID, lit *syntax.IntLit) {
-			el, ok := b.where[lit]
-			if !ok {
-				return
-			}
-			src, ok := b.facts[el]
-			if !ok || src.Type == nil {
-				return
-			}
-			cp := *src // what it points to is shared: it doesn't change once set
-			cp.Element = ElementID{sid, id}
-			b.negatedAt[lit] = cp.Element
-			// -128 as a Byte is still Int.unaryMinus of 128.
-			operand := lit.Type().NonNull()
-			if operand == types.ByteType || operand == types.ShortType {
-				operand = types.IntType
-			}
-			cp.Call = b.builtinUnary(syntax.MINUS, operand, lit.Type())
-			merge(b.fact(cp.Element), cp)
-		})
-	}
+		src, ok := b.facts[el]
+		if !ok || src.Type == nil {
+			return
+		}
+		cp := *src // what it points to is shared: it doesn't change once set
+		cp.Element = ElementID{sid, id}
+		b.negatedAt[lit] = cp.Element
+		// -128 as a Byte is still Int.unaryMinus of 128.
+		operand := lit.Type().NonNull()
+		if operand == types.ByteType || operand == types.ShortType {
+			operand = types.IntType
+		}
+		cp.Call = b.builtinUnary(syntax.MINUS, operand, lit.Type())
+		merge(b.fact(cp.Element), cp)
+	})
 }
 
 // castPossible reports whether a value of type l may be cast to r: as
@@ -2317,10 +2533,12 @@ func top(n psi.NodeRef) psi.NodeRef {
 
 // usedAsExpression sets which expressions' values are used: what the
 // checker reported of statements, and all expressions that aren't
-// statements.
-func (b *builder) usedAsExpression() {
+// statements; in a file, whose statements the checker reported are
+// stmts.
+func (b *builder) usedAsExpression(stmts []syntax.Stmt) {
 	reported := map[ElementID]bool{}
-	for s, used := range b.rec.stmt {
+	for _, s := range stmts {
+		used := b.rec.stmt[s]
 		var n any = s
 		if es, ok := s.(*syntax.ExprStmt); ok {
 			n = es.X
@@ -2351,38 +2569,34 @@ func (b *builder) usedAsExpression() {
 }
 
 // wrappers gives wrappers their inner expressions' facts, innermost
-// first.
-func (b *builder) wrappers() {
-	for i, s := range b.snaps {
-		if b.isBroken(i) {
+// first, in the ith file.
+func (b *builder) wrappers(i int) {
+	s := b.snaps[i]
+	for id := psi.NodeID(s.NodeCount()); id >= 1; id-- {
+		n := s.Node(id)
+		if !isWrapper(n.NumericKind()) {
 			continue
 		}
-		for id := psi.NodeID(s.NodeCount()); id >= 1; id-- {
-			n := s.Node(id)
-			if !isWrapper(n.NumericKind()) {
-				continue
-			}
-			in := inner(n)
-			if !in.Valid() {
-				continue
-			}
-			src, ok := b.facts[ElementID{s.ID(), in.ID()}]
-			if !ok {
-				continue
-			}
-			el := ElementID{s.ID(), id}
-			cp := *src // what it points to is shared: it doesn't change once set
-			cp.Element = el
-			merge(b.fact(el), cp)
+		in := inner(n)
+		if !in.Valid() {
+			continue
 		}
+		src, ok := b.facts[ElementID{s.ID(), in.ID()}]
+		if !ok {
+			continue
+		}
+		el := ElementID{s.ID(), id}
+		cp := *src // what it points to is shared: it doesn't change once set
+		cp.Element = el
+		merge(b.fact(el), cp)
 	}
 }
 
 // unreachable marks the code the checker found can't run where kotlinc's
 // extra UnreachableCodeChecker reports it (UNREACHABLE_CODE): the
-// statements, expressions and declarations it reports.
-func (b *builder) unreachable() {
-	for n := range b.rec.dead {
+// statements, expressions and declarations it reports; dead, in a file.
+func (b *builder) unreachable(dead []any) {
+	for _, n := range dead {
 		if es, ok := n.(*syntax.ExprStmt); ok {
 			n = es.X
 		}
@@ -2394,40 +2608,37 @@ func (b *builder) unreachable() {
 }
 
 // annotations types the callees of the annotations the checker resolved:
-// the USER_TYPE and TYPE_REFERENCE of each entry's CONSTRUCTOR_CALLEE.
-func (b *builder) annotations() {
-	for i, f := range b.files {
-		if b.isBroken(i) {
+// the USER_TYPE and TYPE_REFERENCE of each entry's CONSTRUCTOR_CALLEE,
+// in the ith file.
+func (b *builder) annotations(i int) {
+	f := b.files[i]
+	for at, cls := range b.rec.annots[f] {
+		id := b.provs[i].Annotation(at)
+		if id == 0 {
 			continue
 		}
-		for at, cls := range b.rec.annots[f] {
-			id := b.provs[i].Annotation(at)
-			if id == 0 {
-				continue
+		n := b.snaps[i].Node(id)
+		ct := b.cv.typ(types.ClassType(cls))
+		sid := b.snaps[i].ID()
+		if ct == nil {
+			continue
+		}
+		if n.NumericKind() == psi.KindCALL_EXPRESSION {
+			// A nested annotation, ReplaceWith("x") in @Deprecated: a
+			// constructor call of its class.
+			b.set(ElementID{sid, n.ID()}, Fact{Role: "expression", Type: ct})
+			if callee := n.ChildKind(psi.KindREFERENCE_EXPRESSION); callee.Valid() {
+				b.set(ElementID{sid, callee.ID()}, Fact{Role: "reference", Classifier: true, ImportableName: classFQ(cls)})
 			}
-			n := b.snaps[i].Node(id)
-			ct := b.cv.typ(types.ClassType(cls))
-			sid := b.snaps[i].ID()
-			if ct == nil {
-				continue
-			}
-			if n.NumericKind() == psi.KindCALL_EXPRESSION {
-				// A nested annotation, ReplaceWith("x") in @Deprecated: a
-				// constructor call of its class.
-				b.set(ElementID{sid, n.ID()}, Fact{Role: "expression", Type: ct})
-				if callee := n.ChildKind(psi.KindREFERENCE_EXPRESSION); callee.Valid() {
-					b.set(ElementID{sid, callee.ID()}, Fact{Role: "reference", Classifier: true, ImportableName: classFQ(cls)})
-				}
-				continue
-			}
-			ref := n.ChildKind(psi.KindCONSTRUCTOR_CALLEE).ChildKind(psi.KindTYPE_REFERENCE)
-			if !ref.Valid() {
-				continue
-			}
-			b.set(ElementID{sid, ref.ID()}, Fact{Role: "type", Type: ct})
-			if u := ref.ChildKind(psi.KindUSER_TYPE); u.Valid() {
-				b.set(ElementID{sid, u.ID()}, Fact{Role: "type", Type: ct, Deprecated: deprecated(classDeprecation(cls))})
-			}
+			continue
+		}
+		ref := n.ChildKind(psi.KindCONSTRUCTOR_CALLEE).ChildKind(psi.KindTYPE_REFERENCE)
+		if !ref.Valid() {
+			continue
+		}
+		b.set(ElementID{sid, ref.ID()}, Fact{Role: "type", Type: ct})
+		if u := ref.ChildKind(psi.KindUSER_TYPE); u.Valid() {
+			b.set(ElementID{sid, u.ID()}, Fact{Role: "type", Type: ct, Deprecated: deprecated(classDeprecation(cls))})
 		}
 	}
 }
@@ -2723,16 +2934,13 @@ func (b *builder) suspendCall(l *syntax.Lambda, el ElementID) {
 	}
 }
 
-// memberImports sets the symbol of the name an explicit import of a
-// member ends with, as FIR resolves it: YEAR of import
+// memberImports sets the symbol of the name each of a file's explicit
+// imports of a member, imps, ends with, as FIR resolves it: YEAR of import
 // java.util.GregorianCalendar.YEAR is Calendar's static field. A
 // property compiled from Kotlin is the property, not its getter.
-func (b *builder) memberImports() {
-	for imp, s := range b.rec.memberImports {
-		el, ok := b.where[imp]
-		if !ok {
-			continue
-		}
+func (b *builder) memberImports(imps []*syntax.Import) {
+	for _, imp := range imps {
+		el, s := b.where[imp], b.rec.memberImports[imp]
 		path := b.node(el).ChildKind(psi.KindDOT_QUALIFIED_EXPRESSION)
 		var name psi.NodeRef
 		for c := path.FirstChild(); c.Valid(); c = c.NextSibling() {
@@ -2757,30 +2965,29 @@ func (b *builder) memberImports() {
 }
 
 // packages sets Package on the names of packages that qualify a
-// reference to a top-level declaration: kotlin and kotlin.math in
-// kotlin.math.floor(x), p in p.Outer.Inner().
-func (b *builder) packages(entries [][]entry) {
-	for _, es := range entries {
-		for _, e := range es {
-			switch x := e.n.(type) {
-			case *syntax.Call:
-				m, ok := x.Fun.(*syntax.Member)
-				switch {
-				case !ok || x.Invoke:
-				case x.Ctor != nil:
-					b.qualifier(m.X, classPackage(x.Ctor))
-				case x.Sym != nil && x.Sym.Owner == nil && !x.Sym.Ext:
-					b.qualifier(m.X, kotlinPackage(x.Sym.Pkg, x.Sym.Facade))
-				}
-			case *syntax.Member:
-				switch {
-				case x.Static != nil && !x.EvalX:
-					b.qualifier(x.X, classPackage(x.Static))
-				case x.Object != nil:
-					b.qualifier(x.X, classPackage(x.Object))
-				case x.Prop != nil && x.Prop.Kind == types.Global:
-					b.qualifier(x.X, kotlinPackage(x.Prop.Pkg, x.Prop.Facade))
-				}
+// reference to a top-level declaration in a file, whose AST nodes
+// entries are: kotlin and kotlin.math in kotlin.math.floor(x), p in
+// p.Outer.Inner().
+func (b *builder) packages(entries []entry) {
+	for _, e := range entries {
+		switch x := e.n.(type) {
+		case *syntax.Call:
+			m, ok := x.Fun.(*syntax.Member)
+			switch {
+			case !ok || x.Invoke:
+			case x.Ctor != nil:
+				b.qualifier(m.X, classPackage(x.Ctor))
+			case x.Sym != nil && x.Sym.Owner == nil && !x.Sym.Ext:
+				b.qualifier(m.X, kotlinPackage(x.Sym.Pkg, x.Sym.Facade))
+			}
+		case *syntax.Member:
+			switch {
+			case x.Static != nil && !x.EvalX:
+				b.qualifier(x.X, classPackage(x.Static))
+			case x.Object != nil:
+				b.qualifier(x.X, classPackage(x.Object))
+			case x.Prop != nil && x.Prop.Kind == types.Global:
+				b.qualifier(x.X, kotlinPackage(x.Prop.Pkg, x.Prop.Facade))
 			}
 		}
 	}
@@ -2886,48 +3093,48 @@ func (b *builder) errorTypeOf(sym *Symbol, t types.Type) {
 // unresolved marks the names the checker reported it couldn't resolve,
 // the calls whose callees they are and the qualified expressions whose
 // selectors either is (Fact.Unresolved): the reference expressions that
-// start where an UNRESOLVED_REFERENCE error is and have no symbol.
-func (b *builder) unresolved() {
-	for id, at := range b.unresolvedAt {
-		snap := b.snapAt[id]
-		if snap == nil {
+// start where an UNRESOLVED_REFERENCE error is and have no symbol; in
+// the file of snapshot id.
+func (b *builder) unresolved(id psi.SnapshotID) {
+	at := b.unresolvedAt[id]
+	if at == nil {
+		return
+	}
+	snap := b.snapAt[id]
+	src := snap.Source()
+	line, lineStart := 1, 0
+	next := 0 // the offset up to which line and lineStart are known
+	pos := func(off int) syntax.Pos {
+		for ; next < off; next++ {
+			if src[next] == '\n' {
+				line, lineStart = line+1, next+1
+			}
+		}
+		return syntax.Pos{Line: line, Col: off - lineStart + 1}
+	}
+	for nid := psi.NodeID(1); int(nid) <= snap.NodeCount(); nid++ {
+		n := snap.Node(nid)
+		if n.NumericKind() != psi.KindREFERENCE_EXPRESSION || !at[pos(n.Range().Start)] {
 			continue
 		}
-		src := snap.Source()
-		line, lineStart := 1, 0
-		next := 0 // the offset up to which line and lineStart are known
-		pos := func(off int) syntax.Pos {
-			for ; next < off; next++ {
-				if src[next] == '\n' {
-					line, lineStart = line+1, next+1
-				}
-			}
-			return syntax.Pos{Line: line, Col: off - lineStart + 1}
+		el := ElementID{id, nid}
+		if f := b.facts[el]; f != nil && (f.Symbol != 0 || f.Call != nil) {
+			continue
 		}
-		for nid := psi.NodeID(1); int(nid) <= snap.NodeCount(); nid++ {
-			n := snap.Node(nid)
-			if n.NumericKind() != psi.KindREFERENCE_EXPRESSION || !at[pos(n.Range().Start)] {
-				continue
+		b.markUnresolved(el, "reference")
+		// The call whose callee it is, and the qualified expression
+		// whose selector the name or the call is.
+		sel := n
+		if p := n.Parent(); p.NumericKind() == psi.KindCALL_EXPRESSION && p.FirstChild().ID() == nid {
+			if f := b.facts[ElementID{id, p.ID()}]; f == nil || f.Call == nil {
+				b.markUnresolved(ElementID{id, p.ID()}, "expression")
+				sel = p
 			}
-			el := ElementID{id, nid}
-			if f := b.facts[el]; f != nil && (f.Symbol != 0 || f.Call != nil) {
-				continue
-			}
-			b.markUnresolved(el, "reference")
-			// The call whose callee it is, and the qualified expression
-			// whose selector the name or the call is.
-			sel := n
-			if p := n.Parent(); p.NumericKind() == psi.KindCALL_EXPRESSION && p.FirstChild().ID() == nid {
-				if f := b.facts[ElementID{id, p.ID()}]; f == nil || f.Call == nil {
+		}
+		if p := sel.Parent(); p.NumericKind() == psi.KindDOT_QUALIFIED_EXPRESSION || p.NumericKind() == psi.KindSAFE_ACCESS_EXPRESSION {
+			if lastChild(p).ID() == sel.ID() {
+				if f := b.facts[ElementID{id, p.ID()}]; f == nil || f.Call == nil && f.Symbol == 0 {
 					b.markUnresolved(ElementID{id, p.ID()}, "expression")
-					sel = p
-				}
-			}
-			if p := sel.Parent(); p.NumericKind() == psi.KindDOT_QUALIFIED_EXPRESSION || p.NumericKind() == psi.KindSAFE_ACCESS_EXPRESSION {
-				if lastChild(p).ID() == sel.ID() {
-					if f := b.facts[ElementID{id, p.ID()}]; f == nil || f.Call == nil && f.Symbol == 0 {
-						b.markUnresolved(ElementID{id, p.ID()}, "expression")
-					}
 				}
 			}
 		}
