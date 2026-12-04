@@ -216,6 +216,27 @@ func (m *modChecker) wrongMod(written []syntax.Mod, mod, target string) {
 	}
 }
 
+// companionExt reports the companion modifier of a companion extension,
+// companion fun C.f() (see companionExt), whose feature is off, and, as
+// kotlinc's modifier checker does, outside a class. It returns the
+// modifiers mods then skips.
+func (m *modChecker) companionExt(mods *syntax.Modifiers, recv bool, parent tgt) []string {
+	if !companionExt(mods, recv) {
+		return nil
+	}
+	for _, w := range mods.Written {
+		if w.Name != "companion" {
+			continue
+		}
+		m.errorf(w.P, "UNSUPPORTED_FEATURE", "%s", experimentalMsg("companion extensions", "-Xcompanion-blocks-and-extensions"))
+		if allowedParents["companion"]&parent == 0 {
+			m.errorf(w.P, "WRONG_MODIFIER_CONTAINING_DECLARATION", "modifier 'companion' is not applicable inside '%s'", parent.first())
+		}
+		break
+	}
+	return []string{"companion"}
+}
+
 type modErr struct {
 	p    syntax.Pos
 	name string
@@ -297,7 +318,7 @@ func (m *modChecker) decl(d syntax.Decl, s modScope) {
 			t = tMemberProperty | tProperty
 		}
 		if !hasExpectActual(&d.Modifiers) {
-			m.mods(d.Written, t, s.parent, false)
+			m.mods(d.Written, t, s.parent, false, m.companionExt(&d.Modifiers, d.Recv != nil, s.parent)...)
 			if d.Mutable {
 				for _, w := range d.Written {
 					if w.Name == "const" {
@@ -343,7 +364,7 @@ func (m *modChecker) decl(d syntax.Decl, s modScope) {
 
 func (m *modChecker) fun(d *syntax.FunDecl, t tgt, s modScope) {
 	if !hasExpectActual(&d.Modifiers) {
-		m.mods(d.Written, t, s.parent, false)
+		m.mods(d.Written, t, s.parent, false, m.companionExt(&d.Modifiers, d.Recv != nil, s.parent)...)
 	}
 	m.params(d.Params, s)
 	m.body(d.Body, d.ExprBody, s, tFunction)

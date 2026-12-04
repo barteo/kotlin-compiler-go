@@ -766,7 +766,35 @@ func (l *lowerer) member(cd *syntax.ClassDecl, n psi.NodeRef) {
 				pos = l.pos(c)
 			}
 		}
-		l.unsupported(pos, "companion block", "companion blocks are not supported")
+		// CompanionBlocks is experimental in Kotlin 2.5: as kotlinc
+		// without the feature, the block is reported, and its members
+		// are checked for kotlinc's errors of their form but declare
+		// nothing.
+		l.later = append(l.later, &syntax.Error{File: l.path, Pos: pos, Name: "UNSUPPORTED_FEATURE",
+			Msg: "The feature \"companion blocks\" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '-Xcompanion-blocks-and-extensions', but note that no stability guarantees are provided."})
+		blk := &syntax.ClassDecl{P: pos, Object: true}
+		if body := child(n, psi.KindCLASS_BODY); body.Valid() {
+			l.classBody(blk, body)
+		}
+		for _, d := range blk.Members {
+			var p syntax.Pos
+			switch d := d.(type) {
+			case *syntax.FunDecl:
+				if d.Recv == nil {
+					continue
+				}
+				p = d.P
+			case *syntax.PropDecl:
+				if d.Recv == nil {
+					continue
+				}
+				p = d.P
+			default:
+				continue
+			}
+			l.later = append(l.later, &syntax.Error{File: l.path, Pos: p, Name: "COMPANION_BLOCK_MEMBER_EXTENSION",
+				Msg: "extension members are not allowed in companion blocks"})
+		}
 	case psi.KindDESTRUCTURING_DECLARATION:
 		cd.Members = append(cd.Members, l.nonLocalDestructuring(n, m))
 	case psi.KindMODIFIER_LIST:

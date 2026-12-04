@@ -2309,7 +2309,7 @@ func (c *Checker) declare() {
 	for _, d := range c.file.Decls {
 		switch d := d.(type) {
 		case *syntax.FunDecl:
-			sym := &types.FunSym{Name: d.Name, JVMName: jvmName(&d.Modifiers, ""), Facade: c.declFacade(d.Visibility), Decl: d, Ext: d.Recv != nil, Hidden: d.Hidden(),
+			sym := &types.FunSym{Name: d.Name, JVMName: jvmName(&d.Modifiers, ""), Facade: c.declFacade(d.Visibility), Decl: d, Ext: d.Recv != nil, Hidden: d.Hidden() || companionExt(&d.Modifiers, d.Recv != nil),
 				Private: privateMethod(&d.Modifiers, nil), Module: c.partSuffix(d.Visibility)}
 			d.Sym = sym
 			c.pkg.Funs[d.Name] = append(c.pkg.Funs[d.Name], sym)
@@ -2739,7 +2739,7 @@ func (c *Checker) resolveSignatures() {
 func (c *Checker) resolveFun(d *syntax.FunDecl, owner *types.ClassSym) {
 	sym := d.Sym
 	if sym == nil {
-		sym = &types.FunSym{Name: d.Name, JVMName: jvmName(&d.Modifiers, ""), Owner: owner, Decl: d, Hidden: d.Hidden(),
+		sym = &types.FunSym{Name: d.Name, JVMName: jvmName(&d.Modifiers, ""), Owner: owner, Decl: d, Hidden: d.Hidden() || companionExt(&d.Modifiers, d.Recv != nil),
 			Module: c.internal(&d.Modifiers, owner, ""), Private: privateMethod(&d.Modifiers, owner)}
 		d.Sym = sym
 	}
