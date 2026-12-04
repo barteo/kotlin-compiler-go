@@ -586,6 +586,10 @@ type Effect struct {
 	Negated        bool // with Holds, it is false: the smart casts of its argument being false
 	Null           bool // the parameter is null, rather than not null
 	Not            bool // with Is: the parameter is not of type Is
+	// Or, if not empty, makes the effect a disjunction: one of its
+	// effects, each with this Returns and without Or, holds; the other
+	// fields are unset (Param is -2).
+	Or []Effect
 }
 
 // HoldsIn is a contract's cond holdsIn block effect: the conditions, all

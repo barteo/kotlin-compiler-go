@@ -662,7 +662,17 @@ func (c *Contract) empty() bool {
 // does: see scope.contractOf.
 func (w *writer) contract(ct *Contract) []byte {
 	var c enc
-	cond := func(im Implies) []byte {
+	var cond func(im Implies) []byte
+	cond = func(im Implies) []byte {
+		if len(im.Or) > 0 {
+			// A disjunction: the first condition, with the others as its
+			// or_arguments.
+			x := enc{b: cond(im.Or[0])}
+			for _, alt := range im.Or[1:] {
+				x.msg(7, cond(alt))
+			}
+			return x.b
+		}
 		var x enc
 		switch {
 		case im.Null:

@@ -58,6 +58,11 @@ fun myRequireAnd(b1: Boolean, b2: Boolean) {
     if (!(b1 && b2)) throw IllegalStateException()
 }
 
+fun myRequireOr(b1: Boolean, b2: Boolean) {
+    contract { returns() implies (b1 || b2) }
+    if (!(b1 || b2)) throw IllegalStateException()
+}
+
 fun trueWhenString(x: Any?): Boolean {
     contract { returns(true) implies (x is String) }
     return x is String
@@ -113,6 +118,13 @@ fun returned(s: Any?, t: Any?, n: Any?): String {
     return ""
 }
 
+class NamedOnly(override val name: String) : Named
+
+fun either(t: Any?): String {
+    myRequireOr(t is Box, t is NamedOnly)
+    return t.name
+}
+
 fun constants(s: Any?): String {
     if (falseWhenString(s) && true) return "-"
     return s.length.toString() + if (trueWhenString(s) || false) s.length else 0
@@ -127,4 +139,5 @@ fun main() {
     println(nonNullResults("abcd"))
     println(returned("xyz", Box("b", 7), 0))
     println(constants("hello"))
+    println(either(Box("box", 1)) + either(NamedOnly("only")))
 }

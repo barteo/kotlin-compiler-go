@@ -224,12 +224,6 @@ testsWithStdLib/annotations/annotationTargetResolvedAmbiguously.kt	rejects inval
 testsWithStdLib/annotations/throws.kt	rejects invalid	main4.kt:15	OVERLOAD_RESOLUTION_AMBIGUITY	overload resolution ambiguity: Throws is a classifier of more than one import
 testsWithStdLib/callableReferences/beyoundCalls.kt	rejects invalid	beyoundCalls.kt:9	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'bar' take (String)
 testsWithStdLib/callableReferences/fromBasicDiagnosticTests/moreSpecificAmbiguousExtensions.kt	rejects invalid	moreSpecificAmbiguousExtensions.kt:17	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'extFun' take (IB)
-testsWithStdLib/contracts/dsl/impliesReturn/nestedCallOfImpliesReturnsContract.kt	rejects invalid	nestedCallOfImpliesReturnsContract.kt:22	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type String?
-testsWithStdLib/contracts/fromSource/good/returnsImplies/booleanOperators.kt	rejects invalid	booleanOperators.kt:66	UNRESOLVED_REFERENCE	unresolved reference: foo
-testsWithStdLib/contracts/propertyAccessors/samInterface.kt	rejects invalid	samInterface.kt:24	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R'. Specify it explicitly.
-testsWithStdLib/contracts/propertyAccessors/samInterface.kt	rejects invalid	samInterface.kt:39	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R'. Specify it explicitly.
-testsWithStdLib/contracts/propertyAccessors/samInterface.kt	rejects invalid	samInterface.kt:42	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R'. Specify it explicitly.
-testsWithStdLib/contracts/propertyAccessors/samInterface.kt	rejects invalid	samInterface.kt:57	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R'. Specify it explicitly.
 testsWithStdLib/coroutines/inference/extensionWithNonValuableConstraints.kt	rejects invalid	extensionWithNonValuableConstraints.kt:39	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'S'. Specify it explicitly.
 testsWithStdLib/coroutines/inference/plusAssignInCoroutineContext.kt	rejects invalid	plusAssignInCoroutineContext.kt:22	TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM	type checking has run into a recursive problem; specify the return type of 'foo'
 testsWithStdLib/coroutines/inference/plusAssignWithLambda.kt	rejects invalid	plusAssignWithLambda.kt:10	TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM	type checking has run into a recursive problem; specify the return type of 'foo'

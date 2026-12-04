@@ -32,3 +32,28 @@ fun t2(s: String?) {
     if (r != null) s.length
     if (r == null) s.length // UNSAFE_CALL
 }
+
+fun impliesReturn(encoded: String?): String? {
+    contract { (encoded != null) implies (returnsNotNull()) }
+    return encoded
+}
+fun returnNotNullImplies(x: Any?): String? {
+    contract { returnsNotNull() implies (x is String) }
+    return x as? String
+}
+fun rnnNull(x: Any?): String? {
+    contract { returnsNotNull() implies (x != null) }
+    return x?.toString()
+}
+fun nestedCalls(x: String, y: Any, z: Any?) {
+    returnNotNullImplies(x).length // UNSAFE_CALL
+    impliesReturn(impliesReturn(x)).length
+    impliesReturn(returnNotNullImplies(x)).length
+    impliesReturn(returnNotNullImplies(y)).length // UNSAFE_CALL
+    impliesReturn(rnnNull(y)).length
+    impliesReturn(rnnNull(z)).length // UNSAFE_CALL
+    val v = returnNotNullImplies(x)
+    impliesReturn(v).length
+    var w = returnNotNullImplies(x)
+    impliesReturn(w).length // UNSAFE_CALL
+}

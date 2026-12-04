@@ -1471,6 +1471,10 @@ type Implies struct {
 	Negated bool // with Holds, implies (!p): p is false
 	Null    bool // implies (p == null)
 	Not     bool // with Is: implies (p !is T)
+	// Or, if not empty, makes the effect a disjunction, implies (a ||
+	// b): one of its conditions, each with this Returns and without Or,
+	// holds; the other fields are unset.
+	Or []Implies
 }
 
 // HoldsIn is a contract's cond holdsIn Lambda effect: the conditions,

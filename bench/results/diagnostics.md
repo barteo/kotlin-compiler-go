@@ -219,9 +219,9 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 
 | Error | Count |
 |:---|---:|
-| `UNRESOLVED_REFERENCE` | 47 |
-| `CANNOT_INFER_PARAMETER_TYPE` | 32 |
+| `UNRESOLVED_REFERENCE` | 46 |
 | `ARGUMENT_TYPE_MISMATCH` | 31 |
+| `CANNOT_INFER_PARAMETER_TYPE` | 28 |
 | `OVERLOAD_RESOLUTION_AMBIGUITY` | 14 |
 | `INITIALIZER_TYPE_MISMATCH` | 10 |
 | `UNRESOLVED_IMPORT` | 5 |
@@ -237,7 +237,6 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | `SYNTAX` | 3 |
 | `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` | 3 |
 | `UNDERSCORE_USAGE_WITHOUT_BACKTICKS` | 3 |
-| `UNSAFE_CALL` | 3 |
 | `VAL_REASSIGNMENT` | 3 |
 | `there'_'B.Bn'` | 3 |
 | `CANNOT_INFER_VALUE_PARAMETER_TYPE` | 2 |
@@ -249,6 +248,7 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | `MULTIPLE_VARARG_PARAMETERS` | 2 |
 | `NON_LOCAL_SUSPENSION_POINT` | 2 |
 | `NON_PUBLIC_CALL_FROM_PUBLIC_INLINE` | 2 |
+| `NOTHING_TO_OVERRIDE` | 2 |
 | *40 more* | |
 
 ## Unsupported features
