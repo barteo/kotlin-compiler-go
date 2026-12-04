@@ -235,6 +235,14 @@ fun f6() = Any()
 val v = java.lang.String::class
 fun f7(x: Any) = x is java.lang.Number
 `, []string{"10:PLATFORM_CLASS_MAPPED_TO_KOTLIN", "2:PLATFORM_CLASS_MAPPED_TO_KOTLIN", "3:PLATFORM_CLASS_MAPPED_TO_KOTLIN", "4:PLATFORM_CLASS_MAPPED_TO_KOTLIN", "6:PLATFORM_CLASS_MAPPED_TO_KOTLIN", "7:PLATFORM_CLASS_MAPPED_TO_KOTLIN"}},
+		{"platform class mapped to kotlin: kotlin.jvm.functions", `
+import kotlin.jvm.functions.Function0
+import kotlin.jvm.functions.Function2 as F2
+class Mine : Function0<Int> { override fun invoke() = 1 }
+class Mine2 : F2<Int, Int, Int> { override fun invoke(p1: Int, p2: Int) = 1 }
+fun f1(f: Function0<Int>, g: kotlin.jvm.functions.Function1<Int, Int>) {}
+fun f2(h: Function1<Int, Int>, i: kotlin.Function1<Int, Int>, j: (Int) -> Int) {}
+`, []string{"2:PLATFORM_CLASS_MAPPED_TO_KOTLIN", "3:PLATFORM_CLASS_MAPPED_TO_KOTLIN", "4:PLATFORM_CLASS_MAPPED_TO_KOTLIN", "5:PLATFORM_CLASS_MAPPED_TO_KOTLIN", "6:PLATFORM_CLASS_MAPPED_TO_KOTLIN", "6:PLATFORM_CLASS_MAPPED_TO_KOTLIN"}},
 		{"opt-in annotation class used as an annotation", `
 @RequiresOptIn(level = RequiresOptIn.Level.WARNING)
 annotation class Exp

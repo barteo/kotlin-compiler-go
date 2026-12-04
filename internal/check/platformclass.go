@@ -1,6 +1,7 @@
 package check
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
@@ -39,6 +40,21 @@ var platformMapped = map[string]string{
 	"java/lang/Double":                "kotlin.Double",
 }
 
+// platformKotlin returns the Kotlin class that stands for Java class
+// name, if kotlinc warns where code names the Java one: one of
+// platformMapped, or one of the classes kotlin.jvm.functions.FunctionN,
+// which are kotlin.FunctionN, kept out of platformMapped as kc's function
+// types are those classes.
+func platformKotlin(name string) (string, bool) {
+	if k, ok := platformMapped[name]; ok {
+		return k, true
+	}
+	if n, ok := functionArity(name, types.KotlinFunctionPackage); ok {
+		return "kotlin.Function" + strconv.Itoa(n), true
+	}
+	return "", false
+}
+
 // platformClassRef warns where type reference ref, resolved to t, names
 // a Java class that is a Kotlin one. kc's Kotlin types are the Java
 // classes, so it is the name as written that tells: the Java class's
@@ -49,7 +65,7 @@ func (c *Checker) platformClassRef(ref *syntax.TypeRef, t types.Type) {
 	if ref.Known != nil || c.classLitLHS || t.K != types.Class {
 		return
 	}
-	k, ok := platformMapped[t.C.Name]
+	k, ok := platformKotlin(t.C.Name)
 	if !ok {
 		return
 	}
@@ -178,7 +194,7 @@ func (c *Checker) platformClassImports() {
 		if i := strings.LastIndexByte(imp.Path, '.'); i < 0 || c.importOwner(imp.Path[:i]) != nil {
 			return
 		}
-		if k, ok := platformMapped[strings.ReplaceAll(imp.Path, ".", "/")]; ok {
+		if k, ok := platformKotlin(strings.ReplaceAll(imp.Path, ".", "/")); ok {
 			c.platformClass(imp.PathP, k)
 		}
 	}
