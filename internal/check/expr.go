@@ -1102,6 +1102,16 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 		}
 		c.mayNotRun(nn, nonNull)
 		t, ok := c.join(xt.NonNull(), yt)
+		// As K2's call ELVIS(x: K?, y: K), whose K an error type
+		// doesn't bound where the other side's is another (see
+		// joinBranch): n ?: XYZ is an Int for an Int? n.
+		switch {
+		case yt.K == types.Invalid && !isDynamic(yt) && xt.K != types.Invalid:
+			t, ok = xt.NonNull(), true
+		case xt.K == types.Invalid && !isDynamic(xt) && yt.K != types.Invalid && yt.K != types.Nothing:
+			// But XYZ ?: return stays an error.
+			t, ok = yt, true
+		}
 		if !ok {
 			c.errorf(x.P, "", "type mismatch: incompatible types %s and %s", xt.NonNull(), yt)
 			return types.InvalidType
@@ -6359,6 +6369,7 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 	hasElse := false
 	var cov coverage
 	result := types.NothingType
+	seed := true // result is no branch's yet
 	allJump := true
 	unused := types.NothingType     // the join of the branches, whose value isn't used: see unusedJoin
 	var later []narrow              // what the failed conditions of the branches so far imply
@@ -6683,6 +6694,13 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 				}
 				continue
 			}
+			if seed && bt.K == types.Invalid {
+				// Not Nothing, which joinBranch would leave the error type
+				// for: an error type is the first branch's.
+				result, seed = bt, false
+				continue
+			}
+			seed = false
 			t, ok := c.joinBranches(result, bt, want, x.P)
 			if !ok {
 				c.errorf(br.Body.P, "", "type mismatch: 'when' branches have incompatible types %s and %s", result, bt)

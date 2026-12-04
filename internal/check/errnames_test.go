@@ -64,6 +64,21 @@ func TestErrorNames(t *testing.T) {
 		name, src string
 		want      []string
 	}{
+		// K2's common supertype of an if's, a when's, a try's or an
+		// elvis's sides leaves out an error type where another is known.
+		{"joins with unresolved sides", `
+fun a(b: Boolean): String? = if (b) arrayOf(1) else XYZ
+fun c(s: String): String? = when (s) { "a" -> XYZ; "b" -> 1; else -> ABC }
+fun d(): String? = try { 1 } catch (e: Exception) { XYZ }
+fun e(n: Int?): String? = n ?: XYZ
+fun f(): String = XYZ ?: 1
+fun g(b: Boolean) = if (b) throw Exception() else XYZ
+fun h(s: String) = when (s) { "a" -> XYZ; else -> ABC }
+fun i(): Int? { val w = XYZ.value ?: return null; return w.get() }
+`, []string{"2:RETURN_TYPE_MISMATCH", "2:UNRESOLVED_REFERENCE", "3:RETURN_TYPE_MISMATCH", "3:UNRESOLVED_REFERENCE", "3:UNRESOLVED_REFERENCE",
+			"4:RETURN_TYPE_MISMATCH", "4:UNRESOLVED_REFERENCE", "5:RETURN_TYPE_MISMATCH", "5:UNRESOLVED_REFERENCE",
+			"6:UNRESOLVED_REFERENCE", "6:RETURN_TYPE_MISMATCH", "7:IMPLICIT_NOTHING_RETURN_TYPE", "7:UNRESOLVED_REFERENCE",
+			"8:UNRESOLVED_REFERENCE", "8:UNRESOLVED_REFERENCE", "9:UNRESOLVED_REFERENCE"}},
 		// A lambda a function returns whose results are Unit, where the
 		// expected result isn't, mismatches as a whole too: K2 gives it a
 		// function type that returns Unit.
