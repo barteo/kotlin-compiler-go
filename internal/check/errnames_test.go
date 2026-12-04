@@ -64,6 +64,65 @@ func TestErrorNames(t *testing.T) {
 		name, src string
 		want      []string
 	}{
+		// K2's common supertype of an if's, a when's, a try's or an
+		// elvis's sides leaves out an error type where another is known.
+		{"joins with unresolved sides", `
+fun a(b: Boolean): String? = if (b) arrayOf(1) else XYZ
+fun c(s: String): String? = when (s) { "a" -> XYZ; "b" -> 1; else -> ABC }
+fun d(): String? = try { 1 } catch (e: Exception) { XYZ }
+fun e(n: Int?): String? = n ?: XYZ
+fun f(): String = XYZ ?: 1
+fun g(b: Boolean) = if (b) throw Exception() else XYZ
+fun h(s: String) = when (s) { "a" -> XYZ; else -> ABC }
+fun i(): Int? { val w = XYZ.value ?: return null; return w.get() }
+`, []string{"2:RETURN_TYPE_MISMATCH", "2:UNRESOLVED_REFERENCE", "3:RETURN_TYPE_MISMATCH", "3:UNRESOLVED_REFERENCE", "3:UNRESOLVED_REFERENCE",
+			"4:RETURN_TYPE_MISMATCH", "4:UNRESOLVED_REFERENCE", "5:RETURN_TYPE_MISMATCH", "5:UNRESOLVED_REFERENCE",
+			"6:UNRESOLVED_REFERENCE", "6:RETURN_TYPE_MISMATCH", "7:IMPLICIT_NOTHING_RETURN_TYPE", "7:UNRESOLVED_REFERENCE",
+			"8:UNRESOLVED_REFERENCE", "8:UNRESOLVED_REFERENCE", "9:UNRESOLVED_REFERENCE"}},
+		// A lambda a function returns whose results are Unit, where the
+		// expected result isn't, mismatches as a whole too: K2 gives it a
+		// function type that returns Unit.
+		{"lambdas returned with Unit results", `
+fun a(): () -> Int { return { println() } }
+fun b(): (() -> Unit) -> Int = { l1 -> l1() }
+fun c(): () -> Int { return l@{ return@l println() } }
+fun d(): () -> Int { return { "" } }
+fun e(): () -> Int { return l@{ if (true) return@l 1; println() } }
+fun f() { val x: () -> Int = { println() } }
+fun g(): () -> Any { return { println() } }
+`, []string{"2:RETURN_TYPE_MISMATCH", "2:RETURN_TYPE_MISMATCH", "3:RETURN_TYPE_MISMATCH", "3:RETURN_TYPE_MISMATCH",
+			"4:RETURN_TYPE_MISMATCH", "4:RETURN_TYPE_MISMATCH", "5:RETURN_TYPE_MISMATCH", "6:RETURN_TYPE_MISMATCH", "7:RETURN_TYPE_MISMATCH"}},
+		// K2 expects of an anonymous function that ends a lambda whose
+		// result is a variable a non-suspend function type, () -> ???
+		// (KT-58055), unless the variable's bound is a function type.
+		{"anonymous suspend functions as lambdas' results", `
+fun <T> produce(arg: () -> T): T = arg()
+fun a() = produce {
+    suspend fun() {}
+}
+fun b() { val y: Any = produce { suspend fun(): Int = 1 } }
+fun c() { val x: suspend () -> Unit = produce { suspend fun() {} } }
+fun d() { produce<suspend () -> Unit> { suspend fun() {} } }
+fun e() { produce { fun() {} } }
+`, []string{"3:CANNOT_INFER_PARAMETER_TYPE", "4:ANONYMOUS_SUSPEND_FUNCTION", "4:RETURN_TYPE_MISMATCH",
+			"6:ANONYMOUS_SUSPEND_FUNCTION", "6:RETURN_TYPE_MISMATCH", "7:ANONYMOUS_SUSPEND_FUNCTION", "8:ANONYMOUS_SUSPEND_FUNCTION"}},
+		// Any's members are Kotlin's, whose parameters calls may name.
+		{"named arguments of Any's members", `
+fun f(a: Any, s: String) = a.equals(other = s) && a.toString(x = 1) == "" && s.hashCode(y = 2) == 0
+`, []string{"2:NAMED_PARAMETER_NOT_FOUND", "2:NAMED_PARAMETER_NOT_FOUND"}},
+		// Kotlin/JS's dynamic, Nothing..Any? to K2: a when over it must
+		// cover null, and a type argument inferred as it is unsupported.
+		{"dynamic subjects and inferred type arguments", `
+fun subject(): dynamic = null
+fun <T> parse(s: String): T = TODO()
+fun f(b: Boolean, s: String): dynamic {
+    val a = when (subject()) { is Any -> "" }
+    val n = when (subject()) { is Any? -> "" }
+    val m = when (subject()) { is Any -> ""; null -> "" }
+    return if (b) throw IllegalStateException() else parse(s)
+}
+fun g(s: String): String = parse(s)
+`, []string{"2:UNSUPPORTED", "4:UNSUPPORTED", "5:NO_ELSE_IN_WHEN", "8:UNSUPPORTED"}},
 		// As kotlinc (until KT-66754), only an object whose superclass is
 		// the class it is nested in can't name itself in that
 		// superclass's constructor call; any other can't use its this.

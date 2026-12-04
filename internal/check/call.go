@@ -54,6 +54,32 @@ func (cl *callee) varResult(i int) bool {
 	return ok && r.IsParam() && slices.Contains(cl.tparams, r.Param())
 }
 
+// exactSAMResult reports whether the parameter of argument i, of a
+// Kotlin function, is a Java SAM interface type whose method's result is
+// a type argument that is one of the function's own type parameters: P
+// of fun <P> tp(p: Producer<P>), for Java's Producer<T> with T produce().
+// Its lambda's or reference's result is P, as in K2, not a flexible P!.
+func (cl *callee) exactSAMResult(i int) bool {
+	p := cl.param(i)
+	if p == nil || cl.f.Owner != nil && isJavaClass(cl.f.Owner) {
+		return false
+	}
+	t := p.Type
+	if t.K != types.Class || t.P || t.A == nil || !JavaSAM(t.C) {
+		return false
+	}
+	m := t.C.SAM(findSAM)
+	if m == nil || !m.Ret.IsParam() {
+		return false
+	}
+	j := slices.Index(t.C.TypeParams, m.Ret.Param())
+	if j < 0 || j >= t.A.Len() {
+		return false
+	}
+	a := t.A.Get(j)
+	return a.V == types.Inv && a.T.IsParam() && !a.T.P && slices.Contains(cl.tparams, a.T.Param())
+}
+
 func (cl *callee) param(i int) *types.VarSym {
 	if cl.amap == nil {
 		return cl.f.Params[i]
@@ -1531,6 +1557,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		}
 		maximal = c.overriddenGiveWay(maximal)
 		if len(maximal) > 1 {
+			maximal = c.scopeMostSpecific(maximal, x.Args)
+		}
+		if len(maximal) > 1 {
 			if orig := c.origSAMMaximal(maximal, x.Args); len(orig) == 1 {
 				maximal = orig
 			}
@@ -1717,7 +1746,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			}
 			c.projectedLambdas[l] = true
 		}
-		sys.lambdas = append(sys.lambdas, pendingLambda{l, params[i], c.holdsInScope(c.argScope(x.Args, i), x, f, best.amap, best.paramIndex(i)), c.ownParamArg(&best.callee, x, i), false, best.varResult(i)})
+		sys.lambdas = append(sys.lambdas, pendingLambda{l, params[i], c.holdsInScope(c.argScope(x.Args, i), x, f, best.amap, best.paramIndex(i)), c.ownParamArg(&best.callee, x, i), false, best.varResult(i), best.exactSAMResult(i)})
 	}
 	sys.fixups = append(sys.fixups, func(s *system) { c.uninferredDNNArgs(x, best, ts, s) })
 	if best.ext.K != types.Invalid {
@@ -1800,6 +1829,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				c.noteEmptyIntersection(x, best.tparams, best.sub, s)
 			}
 			c.noteInferredBounds(x, best.tparams, best.tparams, best.sub, s)
+			c.dynamicTypeArgs(x, f, want, best.sub, s)
 		})
 	} else if hasUnderscore(x.TypeArgs) {
 		sys.fixups = append(sys.fixups, func(s *system) { c.underscoreBounds(x, best, s) })
@@ -4102,6 +4132,64 @@ func (c *Checker) overriddenGiveWay(cs []*candidate) []*candidate {
 		if !slices.ContainsFunc(cs, func(g *candidate) bool { return c.overrides(g.f, f.f) }) {
 			out = append(out, f)
 		}
+	}
+	return out
+}
+
+// scopeMostSpecific returns those of candidates cs, members of a class
+// and its superclasses that are as specific as each other with the
+// receiver's type arguments (see mostSpecific), that are at least as
+// specific as every other in the scope of the most derived class, as K2
+// compares them: there B<V>'s take(value: V), which overrides nothing,
+// is less specific than A<T, V>'s take(@NotNull V value), V & Any, for a
+// B<V> : A<Any, V> and a b: B<Int>, though both take an Int. Only
+// candidates without type parameters of their own are compared, all of
+// whose arguments are positional; otherwise cs is returned.
+func (c *Checker) scopeMostSpecific(cs []*candidate, args []syntax.Expr) []*candidate {
+	var cls *types.ClassSym
+	for _, cd := range cs {
+		f := cd.f
+		if f.Owner == nil || len(f.TypeParams) > 0 || f.Ext || len(f.Params) != len(args) || slices.ContainsFunc(f.Params, func(p *types.VarSym) bool { return p.Vararg }) {
+			return cs
+		}
+		if cls == nil || f.Owner.IsSubclassOf(cls) {
+			cls = f.Owner
+		}
+	}
+	for _, cd := range cs {
+		if !cls.IsSubclassOf(cd.f.Owner) {
+			return cs
+		}
+	}
+	this := cls.This()
+	params := func(cd *candidate) []types.Type {
+		sub := c.memberSubst(this, cd.f.Owner)
+		ts := make([]types.Type, len(cd.f.Params))
+		for i, p := range cd.f.Params {
+			ts[i] = sub.Apply(p.Type)
+		}
+		return ts
+	}
+	ps := make([][]types.Type, len(cs))
+	for i, cd := range cs {
+		ps[i] = params(cd)
+	}
+	asSpecific := func(a, b []types.Type) bool {
+		for i := range a {
+			if !c.subtype(a[i], b[i]) {
+				return false
+			}
+		}
+		return true
+	}
+	var out []*candidate
+	for i, cd := range cs {
+		if !slices.ContainsFunc(ps, func(q []types.Type) bool { return !asSpecific(ps[i], q) }) {
+			out = append(out, cd)
+		}
+	}
+	if len(out) == 0 {
+		return cs
 	}
 	return out
 }

@@ -632,6 +632,15 @@ func joinNull(t, a, b types.Type) types.Type {
 // mismatch is reported at p, the start of the if, when or try, where
 // kotlinc reports the whole expression's type not fitting it.
 func (c *Checker) joinBranch(result, bt, want types.Type, p syntax.Pos) (types.Type, bool) {
+	// K2's common supertype leaves out an error type, the type of a
+	// branch with an unresolved name, where the other isn't one: if (b)
+	// 1 else XYZ is an Int.
+	switch {
+	case result.K == types.Invalid && !isDynamic(result) && bt.K != types.Invalid:
+		return bt, true
+	case bt.K == types.Invalid && !isDynamic(bt) && result.K != types.Invalid:
+		return result, true
+	}
 	if want.K != types.Invalid && !want.HasVars() && isBuiltin(result) && isBuiltin(bt) && result.NonNull() != bt.NonNull() &&
 		!c.subtype(types.AnyType, want.NonNull()) && !(c.subtype(result, want) && c.subtype(bt, want)) {
 		name := c.branchMismatch(p)

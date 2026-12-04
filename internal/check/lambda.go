@@ -56,7 +56,10 @@ type lambdaResult struct {
 	varRet bool
 	types  []types.Type
 	vals   []syntax.Expr // the values of types, nil for a bare return's Unit
-	bare   bool          // a return@label without a value: the result is Unit
+	// checked are the types of the values returned that are checked
+	// against want, which types doesn't hold.
+	checked []types.Type
+	bare    bool // a return@label without a value: the result is Unit
 	// postponed are the values whose type arguments only the lambda's
 	// result can give: return@flatMap emptyList(), with the state where
 	// they are.
@@ -193,6 +196,20 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 		wantRet = w.ret
 	}
 	if x.Anon && !c.anonWant(x, &w) {
+		return types.InvalidType
+	}
+	if c.varTailAnons[x] {
+		// See markVarTailAnon.
+		if ps, r, ok := c.checkLambda(x, w); ok {
+			var b strings.Builder
+			for i, p := range ps {
+				if i > 0 {
+					b.WriteString(", ")
+				}
+				b.WriteString(p.String())
+			}
+			c.errorf(x.P, "RETURN_TYPE_MISMATCH", "return type mismatch: expected '(%s) -> ??? (Unknown lambda return type)', actual '%s'", b.String(), c.lambdaType(x, ps, r))
+		}
 		return types.InvalidType
 	}
 	n := len(c.errs)
@@ -860,6 +877,20 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 			if p := resultPos(x); name != "INAPPLICABLE_CANDIDATE" || !slices.ContainsFunc(c.errs, func(e *syntax.Error) bool { return e.Pos == p && e.Name == name }) {
 				c.resultAssignable(x, bt, w.ret, p, name)
 			}
+			if x.Ref == nil && (!x.Anon || x.AnonExpr) && w.ret.K != types.Unit && !c.subtype(types.UnitType, w.ret) {
+				rt, ok := bt, true
+				for _, t := range slices.Concat(lr.types, lr.checked) {
+					var j bool
+					rt, j = c.join(rt, t)
+					ok = ok && j
+				}
+				if ok && rt.K == types.Unit && !rt.N {
+					if c.unitResultLambdas == nil {
+						c.unitResultLambdas = map[*syntax.Lambda]bool{}
+					}
+					c.unitResultLambdas[x] = true
+				}
+			}
 			if len(c.errs) > n && resultMismatch(x) == "ARGUMENT_TYPE_MISMATCH" && c.anonExprBody(x) {
 				// The result of an anonymous function's expression
 				// body too, as K2 reports: fun() = {} for a () -> Int.
@@ -1342,6 +1373,7 @@ func (c *Checker) labeledReturn(x *syntax.Jump) bool {
 		switch {
 		case lr.check && lr.want.K != types.Invalid:
 			c.assignable(t, lr.want, syntax.StartPos(x.X), "RETURN_TYPE_MISMATCH")
+			lr.checked = append(lr.checked, t)
 		case len(c.errs) > n && simpleExpr(x.X):
 			// As kotlinc postpones its type variables, the value is
 			// checked against the lambda's other results.
@@ -2448,6 +2480,10 @@ type pendingLambda struct {
 	// varRet marks one whose result is the callee's type parameter (see
 	// lambdaWant.varRet).
 	varRet bool
+	// exactRet marks one passed for a Java SAM interface whose method's
+	// result is a type argument that is the callee's own type parameter
+	// (see callee.exactSAMResult).
+	exactRet bool
 }
 
 // afterOpenLambda reports whether call x, an argument whose inference
@@ -2547,6 +2583,27 @@ func endsInPlainLambda(l *syntax.Lambda) bool {
 	}
 	f, ok := es.X.(*syntax.Lambda)
 	return ok && !f.Anon
+}
+
+// markVarTailAnon notes the anonymous suspend function that lambda l, an
+// argument whose result is a variable of its call, ends with, if any:
+// K2 expects of it the non-suspend function type of a lambda whose
+// result isn't known yet, () -> ???, which it doesn't fit, so it is a
+// RETURN_TYPE_MISMATCH that gives the variable nothing (KT-58055): T of
+// produce { suspend fun() {} } for a produce(arg: () -> T) can't be
+// inferred.
+func (c *Checker) markVarTailAnon(l *syntax.Lambda) {
+	if !endsInLambda(l) {
+		return
+	}
+	f, ok := l.Body.Stmts[len(l.Body.Stmts)-1].(*syntax.ExprStmt).X.(*syntax.Lambda)
+	if !ok || !f.Anon || !slices.ContainsFunc(f.AnonMods, func(m syntax.Mod) bool { return m.Name == "suspend" }) {
+		return
+	}
+	if c.varTailAnons == nil {
+		c.varTailAnons = map[*syntax.Lambda]bool{}
+	}
+	c.varTailAnons[f] = true
 }
 
 // endsInAnonFun reports whether lambda l's result is an anonymous
@@ -2650,7 +2707,7 @@ func (c *Checker) runLambdas(s *system, readyOnly bool) {
 		if _, _, fn := funcParts(pl.p); fn && pl.l.Ref != nil {
 			c.adaptedRef = pl.l // see unitRefVar
 		}
-		c.postponedLambda(s, pl.l, p, pl.noSAM, pl.varRet)
+		c.postponedLambda(s, pl.l, p, pl.noSAM, pl.varRet, pl.exactRet)
 		c.scope, c.adaptedRef = saved, savedRef
 		if tv := s.unfixedVar(s.apply(pl.p)); tv != nil && shape.K != types.Invalid && s.unfixedVar(shape) == nil {
 			// The lambda's type is below the variable too, as K2's
@@ -3775,7 +3832,7 @@ func declaredIn(l *syntax.Lambda) map[string]bool {
 // first; its result then constrains the variables in the result type.
 // With noSAM it isn't converted to a fun interface p is. varRet is set
 // when its result is the callee's type parameter.
-func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noSAM, varRet bool) {
+func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noSAM, varRet, exactRet bool) {
 	pt := s.apply(p)
 	if wantsKProp(l, pt) {
 		// Its type doesn't depend on the parameter's.
@@ -3826,6 +3883,16 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 	if !pt.Flex().IsFunc() && !noSAM {
 		if m, f := c.samTarget(pt); m != nil {
 			sam, ft = m, f
+			if exactRet && m.Ret.IsParam() && f.IsFunc() {
+				// As K2's, the result is the type argument, not the
+				// Java method's flexible T!: tp<String>(::nullable) for
+				// a Kotlin fun <T> tp(p: Producer<T>) is a mismatch.
+				if a, ok := c.memberSubst(pt.NonNull(), m.Owner)[m.Ret.Param()]; ok && a.V == types.Inv {
+					list := slices.Clone(f.A.List)
+					list[len(list)-1].T = a.T
+					ft.A = types.GenericType(f.C, list).A
+				}
+			}
 		}
 	}
 	params, ret, ok := funcParts(ft)
@@ -3991,6 +4058,9 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 			// R? takes null too: mapNotNull { foo(it) } for a List<C>
 			// expects a C? of foo's T?.
 			w.ret = w.ret.Nullable()
+		}
+		if !w.ret.Flex().IsFunc() {
+			c.markVarTailAnon(l)
 		}
 	case endsInLambda(l) && r.Flex().IsFunc():
 		// The lambda it returns takes its parameter types from the

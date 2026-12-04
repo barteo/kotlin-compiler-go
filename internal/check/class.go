@@ -2378,6 +2378,13 @@ func (c *Checker) superCtor(d *syntax.ClassDecl) {
 		c.args(x, nil)
 		return
 	}
+	if sc.External && !c.javaPackage(sc) && !slices.ContainsFunc(cands, func(cl callee) bool { return !cl.f.PackagePrivate }) {
+		// A Java class's constructors that are all package-private, as a
+		// Java source's Nameless() {}, of another package.
+		c.errorf(syntax.StartPos(x), "INVISIBLE_REFERENCE", "cannot access 'constructor': it is package-private in '%s'", sc.DisplayName())
+		c.args(x, nil)
+		return
+	}
 	x.Ctor = sc
 	if !c.superOuter(d.Sym, x) || !c.superOuterArgs(d.Sym, x) {
 		return

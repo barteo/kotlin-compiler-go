@@ -538,6 +538,12 @@ type Checker struct {
 	// arguments for a parameter whose type is a type parameter (see
 	// markRecvParam).
 	recvParamLambdas map[*syntax.Lambda]bool
+	// varTailAnons are the anonymous suspend functions that end a lambda
+	// whose result is a call's variable (see markVarTailAnon).
+	varTailAnons map[*syntax.Lambda]bool
+	// unitResultLambdas are the lambdas whose results, Unit, mismatch the
+	// result type expected of them (see unitResultReturn).
+	unitResultLambdas map[*syntax.Lambda]bool
 	// noInferLambdas are the lambdas passed for @NoInfer parameters, whose
 	// declared parameter types don't constrain the call's variables, each
 	// with the start of its call, where a mismatch of its type is reported.
@@ -1809,6 +1815,7 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 					// Kotlin/JS's dynamic type, which kotlinc parses on
 					// the JVM too, to report it.
 					c.errorf(ref.P, "UNSUPPORTED", "unsupported [dynamic type]")
+					return dynamicType
 				} else if ref.Placeholder && (c.refLHS || c.refLHSOuter) {
 					// Box<_>::p.
 					c.errorf(ref.P, "PLACEHOLDER_PROJECTION_IN_QUALIFIER", "type arguments are inferred only in calls, not in qualifiers")

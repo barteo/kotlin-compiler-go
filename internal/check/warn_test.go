@@ -61,6 +61,11 @@ func TestWarnings(t *testing.T) {
 		name, src string
 		want      []string
 	}{
+		{"is Any? of a dynamic subject", `
+fun subject(): dynamic = null
+val n = when (subject()) { is Any? -> "" }
+val a = when (subject()) { is Any -> ""; else -> "" }
+`, []string{"2:error", "3:USELESS_IS_CHECK"}},
 		{"not-null assertion", `
 fun f(s: String, n: String?) {
     s!!.length
@@ -1303,4 +1308,112 @@ func TestWarningsExposeBoxedNames(t *testing.T) {
 // warnings of testdata/staticlhs.kt.
 func TestWarningsStaticLHS(t *testing.T) {
 	checkReference(t, "testdata/staticlhs.kt", Options{Warnings: true})
+}
+
+// TestUnreachableNothingOperands checks, by line and column, the
+// unreachable code kotlinc 2.5.0 reports with -Wextra (and
+// -Xreport-all-warnings) after reading a value of type Nothing in an
+// operation, of a parameter or of a variable whose initializer joins an
+// error with a jump, and that == of such a value is no error.
+func TestUnreachableNothingOperands(t *testing.T) {
+	for _, tc := range []struct {
+		src  string
+		want []string
+	}{{`fun use(a: Any?) {}
+
+fun h1(x: Nothing) {
+    x == 2
+}
+
+fun h2() {
+    TODO() == 2
+}
+
+fun h3(x: Nothing) {
+    if (x == 2) use(1) else use(2)
+}
+
+fun h4(x: Nothing) {
+    if (use(x) == Unit) use(1)
+}
+
+fun h5(x: Nothing) {
+    if (x) use(1)
+}
+
+fun h7(x: Nothing) {
+    when (x == 2) { true -> use(1); else -> use(2) }
+}
+
+fun h8(x: Nothing) {
+    while (x == 2) { use(1) }
+}
+
+fun h10(x: Nothing): Boolean = 2 != x
+`, []string{"4:7:UNREACHABLE_CODE", "8:12:UNREACHABLE_CODE", "12:11:UNREACHABLE_CODE", "12:17:UNREACHABLE_CODE",
+		"12:29:UNREACHABLE_CODE", "16:9:UNREACHABLE_CODE", "16:25:UNREACHABLE_CODE", "20:12:UNREACHABLE_CODE",
+		"24:13:UNREACHABLE_CODE", "24:21:UNREACHABLE_CODE", "24:29:UNREACHABLE_CODE", "24:45:UNREACHABLE_CODE",
+		"28:5:UNREACHABLE_CODE", "31:34:UNREACHABLE_CODE"}},
+		{`fun use(a: Any?) {}
+
+fun k1(b: Boolean): Int {
+    val value = if (b) XYZ else return 0
+    if (value != 2) {
+        use(value)
+    }
+    return value
+}
+
+fun k2(): Int {
+    val value = try {
+        XYZ
+    } catch (e: Exception) {
+        return 0
+    }
+    when (value == 2) {
+        true -> use(1)
+        else -> use(2)
+    }
+    return 1
+}
+`, []string{"13:9:error", "17:17:UNREACHABLE_CODE", "18:17:UNREACHABLE_CODE", "18:9:UNREACHABLE_CODE",
+			"19:17:UNREACHABLE_CODE", "21:5:UNREACHABLE_CODE", "4:24:error", "5:15:UNREACHABLE_CODE",
+			"6:9:UNREACHABLE_CODE", "8:5:UNREACHABLE_CODE"}},
+	} {
+		lib, err := classpath.FindStdlib()
+		if err != nil {
+			t.Skip(err)
+		}
+		jdk, err := classpath.FindJDK()
+		if err != nil {
+			t.Skip(err)
+		}
+		cp, err := classpath.Open(jdk, []string{lib})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, errs := syntax.Parse("t.kt", tc.src)
+		if len(errs) > 0 {
+			t.Fatal(errs[0])
+		}
+		ds, err := CheckOptions(context.Background(), []*syntax.File{f}, NewLibrary(cp), 1, nil, Options{Warnings: true, ExtraWarnings: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, d := range ds {
+			switch {
+			case !d.IsWarning():
+				got = append(got, fmt.Sprintf("%d:%d:error", d.Pos.Line, d.Pos.Col))
+			case d.Name == "UNREACHABLE_CODE":
+				got = append(got, fmt.Sprintf("%d:%d:%s", d.Pos.Line, d.Pos.Col, d.Name))
+			}
+		}
+		sort.Strings(got)
+		want := slices.Clone(tc.want)
+		sort.Strings(want)
+		if strings.Join(got, " ") != strings.Join(want, " ") {
+			t.Errorf("got  %v\nwant %v", got, want)
+		}
+	}
 }

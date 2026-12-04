@@ -1571,6 +1571,32 @@ func (c *Checker) notNullOf(x syntax.Expr) []narrow {
 // or of a written type that doesn't resolve.
 var errorNotNull = types.Type{K: types.Invalid, D: true}
 
+// dynamicType is the type of Kotlin/JS's dynamic, which kotlinc parses on
+// the JVM too, to report it: an error type as errorNotNull, which E tells
+// apart, that some checks read as K2's flexible Nothing..Any? (see
+// isDynamic).
+var dynamicType = types.Type{K: types.Invalid, D: true, E: true}
+
+// isDynamic reports whether t is the type of a written dynamic.
+func isDynamic(t types.Type) bool { return t.K == types.Invalid && t.D && t.E }
+
+// dynamicTypeArgs reports call x of f, whose result is of a type
+// parameter that system s, through sub, infers from expected type want
+// alone, where that is dynamic, as of parse(data) returned from a
+// function declared to return dynamic: kotlinc's
+// FirDynamicUnsupportedChecker reports a type argument it infers as
+// dynamic, which only Kotlin/JS has. kc's inference doesn't take an
+// error type as the expected type, so this tells it by the variable
+// having no lower bounds.
+func (c *Checker) dynamicTypeArgs(x *syntax.Call, f *types.FunSym, want types.Type, sub types.Subst, s *system) {
+	if !isDynamic(want) || !f.Ret.IsParam() || f.NoInferRet {
+		return
+	}
+	if tv := s.varOf(sub.Apply(f.Ret)); tv != nil && len(tv.lower) == 0 && len(tv.lits) == 0 {
+		c.errorf(calleePos(x), "UNSUPPORTED", "unsupported [Dynamic type is only supported in Kotlin JS.]")
+	}
+}
+
 // reportedError reports whether t is an error type whose members are
 // reported unresolved, as K2 reports them on a receiver that isn't the
 // error type of a name it couldn't resolve (ErrorNodeDiagnosticCollector-

@@ -997,6 +997,11 @@ func (c *Checker) covers(t types.Type, cv *coverage) bool {
 	if t.K == types.Nothing {
 		return true // no value: when (n) {} for an n: Nothing
 	}
+	if isDynamic(t) {
+		// K2's dynamic, Nothing..Any?, which is Any? to exhaustiveness:
+		// is Any doesn't cover null.
+		t = types.AnyType.Nullable()
+	}
 	if types.MayBeNull(t) && !t.P && !cv.null && !slices.ContainsFunc(cv.types, types.AcceptsNull) {
 		return false // is String? covers null
 	}

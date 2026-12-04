@@ -32,8 +32,6 @@ tests/contextParameters/overrides/intersectionOverrideWithContextTypeAndJava.kt	
 tests/controlFlowAnalysis/assignmentInLocalsInConstructor.kt	rejects invalid	assignmentInLocalsInConstructor.kt:47	VAL_REASSIGNMENT	val cannot be reassigned
 tests/controlFlowAnalysis/uninitializedCompanionOfEnum.kt	rejects invalid	uninitializedCompanionOfEnum.kt:48	UNRESOLVED_REFERENCE	unresolved reference: extensionFun
 tests/controlStructures/kt10717.kt	rejects invalid	kt10717.kt:24	IMPLICIT_NOTHING_RETURN_TYPE	return type 'Nothing' needs to be specified explicitly
-tests/controlStructures/kt786.kt	rejects invalid	kt786.kt:11	INCOMPATIBLE_TYPES	incompatible types Int and Nothing
-tests/controlStructures/kt786.kt	rejects invalid	kt786.kt:20	INCOMPATIBLE_TYPES	incompatible types Int and Nothing
 tests/cyclicHierarchy/javaJavaCycle.kt	rejects invalid	main.kt:2	-	there's a cycle in the inheritance hierarchy of 'A'
 tests/cyclicHierarchy/javaJavaCycle.kt	rejects invalid	main.kt:3	-	there's a cycle in the inheritance hierarchy of 'B.B2'
 tests/cyclicHierarchy/javaJavaCycle.kt	rejects invalid	main.kt:4	-	there's a cycle in the inheritance hierarchy of 'B.B2'
@@ -232,7 +230,6 @@ testsWithStdLib/coroutines/inference/plusAssignWithLambda2.kt	rejects invalid	pl
 testsWithStdLib/coroutines/inference/plusAssignWithLambda2.kt	rejects invalid	plusAssignWithLambda2.kt:19	CANNOT_INFER_VALUE_PARAMETER_TYPE	the parameters of an anonymous function need types
 testsWithStdLib/coroutines/inlineCrossinline/inlineOrdinaryOfOrdinary.kt	rejects invalid	inlineOrdinaryOfOrdinary.kt:36	NON_LOCAL_SUSPENSION_POINT	suspension functions can only be called within coroutine body
 testsWithStdLib/coroutines/inlineCrossinline/inlineSuspendOfOrdinary.kt	rejects invalid	inlineSuspendOfOrdinary.kt:33	NON_LOCAL_SUSPENSION_POINT	suspension functions can only be called within coroutine body
-testsWithStdLib/coroutines/kt18292.kt	rejects invalid	kt18292.kt:13	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 testsWithStdLib/j+k/KJKComplexHierarchyWithNested.kt	rejects invalid	K1.kt:4	UNRESOLVED_REFERENCE	unresolved reference: nestedI
 testsWithStdLib/j+k/KJKComplexHierarchyWithNested.kt	rejects invalid	K1.kt:8	UNRESOLVED_REFERENCE	unresolved reference: nested
 testsWithStdLib/pcla/upperBoundViolation.kt	rejects invalid	upperBoundViolation.kt:8	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'E'. Specify it explicitly.

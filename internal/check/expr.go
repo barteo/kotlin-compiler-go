@@ -39,10 +39,27 @@ func (c *Checker) safeUnit(x syntax.Expr, t types.Type) types.Type {
 // doesn't coerce to a Unit return type: fun f(): Unit = c?.close().
 func (c *Checker) returnValue(x syntax.Expr, want types.Type) types.Type {
 	t := c.value(x, want)
+	c.unitResultReturn(x, want)
 	if want.K == types.Unit && !want.N {
 		t = c.safeUnit(x, t)
 	}
 	return t
+}
+
+// unitResultReturn reports x, the value a function returns, if it is a
+// lambda whose results, Unit, mismatch the result type of want, as a
+// whole too, as K2 does: its type is then a function type that returns
+// Unit, which isn't want: { println() } returned for a () -> Int.
+func (c *Checker) unitResultReturn(x syntax.Expr, want types.Type) {
+	l, ok := x.(*syntax.Lambda)
+	if !ok || !c.unitResultLambdas[l] {
+		return
+	}
+	ps, _, ok := funcParts(want.Flex())
+	if !ok {
+		return
+	}
+	c.errorf(syntax.StartPos(x), "RETURN_TYPE_MISMATCH", "return type mismatch: expected '%s', actual '%s'", want, c.lambdaType(l, ps, types.UnitType))
 }
 
 // safeUnitCall reports whether x, of type t, is a safe call of a Unit
@@ -1085,6 +1102,16 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 		}
 		c.mayNotRun(nn, nonNull)
 		t, ok := c.join(xt.NonNull(), yt)
+		// As K2's call ELVIS(x: K?, y: K), whose K an error type
+		// doesn't bound where the other side's is another (see
+		// joinBranch): n ?: XYZ is an Int for an Int? n.
+		switch {
+		case yt.K == types.Invalid && !isDynamic(yt) && xt.K != types.Invalid:
+			t, ok = xt.NonNull(), true
+		case xt.K == types.Invalid && !isDynamic(xt) && yt.K != types.Invalid && yt.K != types.Nothing:
+			// But XYZ ?: return stays an error.
+			t, ok = yt, true
+		}
 		if !ok {
 			c.errorf(x.P, "", "type mismatch: incompatible types %s and %s", xt.NonNull(), yt)
 			return types.InvalidType
@@ -1527,6 +1554,13 @@ func (c *Checker) equality(p syntax.Pos, op syntax.Kind, xt, yt types.Type) type
 		// Values of related reference types, such as Any and String, are
 		// compared with equals().
 		x, y := xt.NonNull(), yt.NonNull()
+		if op == syntax.EQ || op == syntax.NE {
+			// A value of type Nothing is any value: kotlinc compares
+			// x == 2 of an x of type Nothing too, though reading x jumps.
+			if x.K == types.Nothing && !xt.N || y.K == types.Nothing && !yt.N {
+				return types.AnyType.Nullable()
+			}
+		}
 		if c.subtype(x, y) && !y.IsPrimitive() || c.subtype(y, x) && !x.IsPrimitive() || c.mayBeSame(x, y) {
 			return types.AnyType.Nullable()
 		}
@@ -6342,6 +6376,7 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 	hasElse := false
 	var cov coverage
 	result := types.NothingType
+	seed := true // result is no branch's yet
 	allJump := true
 	unused := types.NothingType     // the join of the branches, whose value isn't used: see unusedJoin
 	var later []narrow              // what the failed conditions of the branches so far imply
@@ -6666,6 +6701,13 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 				}
 				continue
 			}
+			if seed && bt.K == types.Invalid {
+				// Not Nothing, which joinBranch would leave the error type
+				// for: an error type is the first branch's.
+				result, seed = bt, false
+				continue
+			}
+			seed = false
 			t, ok := c.joinBranches(result, bt, want, x.P)
 			if !ok {
 				c.errorf(br.Body.P, "", "type mismatch: 'when' branches have incompatible types %s and %s", result, bt)

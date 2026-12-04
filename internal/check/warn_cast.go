@@ -54,6 +54,14 @@ func (c *Checker) isWarnings(n any, x syntax.Expr, p syntax.Pos, t types.Type, n
 			c.warnf(p, "USELESS_IS_CHECK", "check for instance is always '%v'", !not)
 		}
 	}
+	if ok && isDynamic(f.orig) && certainCastType(t) {
+		// K2's dynamic, Nothing..Any?, is judged by its upper bound, as
+		// a platform type is: x is Any? always holds.
+		if c.subtype(types.AnyType.Nullable(), t) {
+			useless()
+		}
+		return
+	}
 	if ok && f.orig.P && certainCastType(t) {
 		// A platform type is judged by its upper bound, T?, and only as
 		// useless: T! is T? always holds.
