@@ -194,9 +194,15 @@ type Implies struct {
 	Null           bool // the parameter is null, implies (p == null)
 	Not            bool // with Is: the parameter isn't an Is, implies (p !is T)
 	// Or, if not empty, makes the effect a disjunction, implies (a ||
-	// b): one of its effects, each with this Returns and without Or,
-	// holds; the other fields are unset (Param is -2).
+	// b): one of its alternatives, each with this Returns, a condition
+	// or a conjunction (And), holds; the other fields are unset (Param
+	// is -2).
 	Or []Implies
+	// And, if not empty, makes the effect a conjunction, an
+	// alternative of an Or, (a && b) || c: all of its effects, each
+	// with this Returns, hold; the other fields are unset (Param is
+	// -2). Its parts may be disjunctions in turn.
+	And []Implies
 }
 
 // HoldsIn is a contract's cond holdsIn lambda effect: in the lambda that
@@ -946,12 +952,22 @@ func (s scope) contractOf(msg []byte) Contract {
 			if conclusion.empty() && len(conclusion.ors) == 0 && len(conclusion.ands) > 0 {
 				parts = parts[1:] // (a || b) && c: only and_arguments
 			}
-			for _, x := range parts {
-				im, ok := impliedBy(returns, x)
+			for i, x := range parts {
+				// The conclusion's own and_arguments are parts; an
+				// and_argument's, a && (b && c), are parts too.
+				read := conjunctionBy
+				if i == 0 && len(parts) > len(conclusion.ands) {
+					read = impliedBy // the conclusion's own condition
+				}
+				im, ok := read(returns, x)
 				if !ok {
 					return nil
 				}
-				ims = append(ims, im)
+				if len(im.And) > 0 {
+					ims = append(ims, im.And...)
+				} else {
+					ims = append(ims, im)
+				}
 			}
 			return ims
 		}
@@ -986,11 +1002,19 @@ func (s scope) contractOf(msg []byte) Contract {
 }
 
 // impliedBy returns the effect of a contract's conclusion x, one part of
-// a conjunction, if function returns returns: p != null, p is T or p.
+// a conjunction, if function returns returns: p != null, p is T or p, or
+// a disjunction, whose alternatives may be conjunctions in turn. x's
+// own and_arguments aren't read: the caller reads them as parts.
 func impliedBy(returns int, x expression) (Implies, bool) {
 	if len(x.ors) > 0 {
 		// A disjunction of its own condition, if it has one, and its
-		// or_arguments, each of which must be a condition kc reads.
+		// or_arguments, each of which must be a condition kc reads or a
+		// conjunction of them: kotlinc writes (a && b) || c as the
+		// or_arguments {a, and_argument b} and c. One that has
+		// and_arguments too is nothing to kotlinc's deserializer.
+		if len(x.ands) > 0 {
+			return Implies{}, false
+		}
 		alts := x.ors
 		if !x.empty() {
 			base := x
@@ -999,10 +1023,7 @@ func impliedBy(returns int, x expression) (Implies, bool) {
 		}
 		im := Implies{Returns: returns, Param: -2}
 		for _, a := range alts {
-			if len(a.ands) > 0 {
-				return Implies{}, false
-			}
-			one, ok := impliedBy(returns, a)
+			one, ok := conjunctionBy(returns, a)
 			if !ok {
 				return Implies{}, false
 			}
@@ -1030,6 +1051,38 @@ func impliedBy(returns int, x expression) (Implies, bool) {
 		return Implies{Returns: returns, Param: x.param, Holds: true, Negated: true}, true
 	}
 	return Implies{}, false
+}
+
+// conjunctionBy returns the effect of x, an alternative of a
+// disjunction: if it has and_arguments, the conjunction of its own
+// condition, if it has one, and them, each a condition kc reads or a
+// disjunction (see impliedBy); else x's own effect.
+func conjunctionBy(returns int, x expression) (Implies, bool) {
+	if len(x.ands) == 0 {
+		return impliedBy(returns, x)
+	}
+	if len(x.ors) > 0 {
+		return Implies{}, false // mixed: see impliedBy
+	}
+	parts := x.ands
+	if !x.empty() {
+		base := x
+		base.ands = nil
+		parts = append([]expression{base}, parts...)
+	}
+	im := Implies{Returns: returns, Param: -2}
+	for _, p := range parts {
+		one, ok := conjunctionBy(returns, p)
+		if !ok {
+			return Implies{}, false
+		}
+		if len(one.And) > 0 {
+			im.And = append(im.And, one.And...)
+		} else {
+			im.And = append(im.And, one)
+		}
+	}
+	return im, true
 }
 
 // expression is the part of a contract's Expression message that kc
@@ -1132,11 +1185,15 @@ func (s scope) function(msg []byte) *Function {
 	}
 	fn.Contexts = max(recvs, len(fn.ContextParams))
 	bindNames(fn.TypeParams, append(paramTypes(append(fn.ContextParams[:len(fn.ContextParams):len(fn.ContextParams)], fn.Params...)), fn.Recv, fn.Ret)...)
-	for _, im := range fn.Implies {
+	var bindEffect func(im Implies)
+	bindEffect = func(im Implies) {
 		bindNames(fn.TypeParams, im.Is) // returns() implies (value is T)
-		for _, alt := range im.Or {
-			bindNames(fn.TypeParams, alt.Is)
+		for _, alt := range append(im.Or[:len(im.Or):len(im.Or)], im.And...) {
+			bindEffect(alt)
 		}
+	}
+	for _, im := range fn.Implies {
+		bindEffect(im)
 	}
 	// JvmProtoBufUtil.getJvmMethodSignature: absent parts are the defaults.
 	fn.JVM.Name = fn.Name

@@ -2665,20 +2665,47 @@ func (c *Checker) effectNarrows(x *syntax.Call, f *types.FunSym, es []types.Effe
 // narrows has their join, myRequireOr(x is B, x is C) making x their
 // common supertype.
 func (c *Checker) disjunctionNarrows(x *syntax.Call, f *types.FunSym, alts []types.Effect) []narrow {
-	whenTrue, whenFalse := c.effectNarrow(x, f, alts[0], true)
-	for _, alt := range alts[1:] {
-		c.push()
-		c.scope.narrows = whenFalse
-		t, fl := c.effectNarrow(x, f, alt, true)
-		c.pop()
-		whenTrue = c.eitherNarrows(whenTrue, whenFalse, t)
-		whenFalse = append(whenFalse[:len(whenFalse):len(whenFalse)], fl...)
-	}
+	whenTrue, _ := c.logicNarrows(x, f, types.Effect{Or: alts})
 	return whenTrue
 }
 
+// logicNarrows returns the smart casts that effect e of f's contract
+// gives at call x of f when it holds, and those that kc tells of it not
+// holding: of a condition, as effectNarrow's; of a disjunction, a || b,
+// the join of its alternatives', each taken where those before it don't
+// hold, as || evaluates them; of a conjunction, (a && b) || c, its
+// parts' together, each taken where those before it hold, and, not
+// holding, the join of its parts' not holding, as !(a && b) is !a || !b.
+func (c *Checker) logicNarrows(x *syntax.Call, f *types.FunSym, e types.Effect) (whenTrue, whenFalse []narrow) {
+	switch {
+	case len(e.Or) > 0:
+		whenTrue, whenFalse = c.logicNarrows(x, f, e.Or[0])
+		for _, alt := range e.Or[1:] {
+			c.push()
+			c.scope.narrows = whenFalse
+			t, fl := c.logicNarrows(x, f, alt)
+			c.pop()
+			whenTrue = c.eitherNarrows(whenTrue, whenFalse, t)
+			whenFalse = append(whenFalse[:len(whenFalse):len(whenFalse)], fl...)
+		}
+		return whenTrue, whenFalse
+	case len(e.And) > 0:
+		whenTrue, whenFalse = c.logicNarrows(x, f, e.And[0])
+		for _, part := range e.And[1:] {
+			c.push()
+			c.scope.narrows = whenTrue
+			t, fl := c.logicNarrows(x, f, part)
+			c.pop()
+			whenFalse = c.eitherNarrows(whenFalse, whenTrue, fl)
+			whenTrue = append(whenTrue[:len(whenTrue):len(whenTrue)], t...)
+		}
+		return whenTrue, whenFalse
+	}
+	return c.effectNarrow(x, f, e, true)
+}
+
 // effectNarrow returns the smart casts that effect e of f's contract, one
-// without Or, gives at call x of f, and, if disjunct, those of its
+// without Or or And, gives at call x of f, and, if disjunct, those of its
 // condition being false that kc tells, for an alternative of a
 // disjunction.
 func (c *Checker) effectNarrow(x *syntax.Call, f *types.FunSym, e types.Effect, disjunct bool) (whenTrue, whenFalse []narrow) {

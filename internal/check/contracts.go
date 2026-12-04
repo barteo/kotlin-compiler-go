@@ -615,10 +615,10 @@ func boolCall(x *syntax.Call) (op string, l, r syntax.Expr) {
 }
 
 // disjunctionOf reads x, a || b or a or b, written with or without
-// parentheses around its operands, as the conditions of a disjunction,
-// im with its Returns set: each operand is a condition impliedCondition
-// reads, or another disjunction, whose conditions it takes. A
-// conjunction among them isn't read.
+// parentheses around its operands, as the alternatives of a
+// disjunction, im with its Returns set: each operand is a condition
+// impliedCondition reads, another disjunction, whose alternatives it
+// takes, or a conjunction (see conjunctionOf), (a && b) || c.
 func disjunctionOf(im syntax.Implies, x syntax.Expr) ([]syntax.Implies, bool) {
 	var l, r syntax.Expr
 	switch x := x.(type) {
@@ -640,6 +640,39 @@ func disjunctionOf(im syntax.Implies, x syntax.Expr) ([]syntax.Implies, bool) {
 	for _, y := range []syntax.Expr{l, r} {
 		if alts, ok := disjunctionOf(im, y); ok {
 			out = append(out, alts...)
+			continue
+		}
+		if parts, ok := conjunctionOf(im, y); ok {
+			out = append(out, syntax.Implies{Returns: im.Returns, And: parts})
+			continue
+		}
+		one, ok := impliedCondition(im, y)
+		if !ok {
+			return nil, false
+		}
+		out = append(out, one)
+	}
+	return out, true
+}
+
+// conjunctionOf reads x, a && b or a and b, an alternative of a
+// disjunction, as the parts of a conjunction, im with its Returns set:
+// each operand is a condition impliedCondition reads, another
+// conjunction, whose parts it takes, or a disjunction (see
+// disjunctionOf), (a && (b || c)) || d.
+func conjunctionOf(im syntax.Implies, x syntax.Expr) ([]syntax.Implies, bool) {
+	l, r, ok := conjunction(x)
+	if !ok {
+		return nil, false
+	}
+	var out []syntax.Implies
+	for _, y := range []syntax.Expr{l, r} {
+		if parts, ok := conjunctionOf(im, y); ok {
+			out = append(out, parts...)
+			continue
+		}
+		if alts, ok := disjunctionOf(im, y); ok {
+			out = append(out, syntax.Implies{Returns: im.Returns, Or: alts})
 			continue
 		}
 		one, ok := impliedCondition(im, y)
@@ -692,7 +725,9 @@ func (c *Checker) accessorEffects(d *syntax.PropDecl) {
 // accessor, whose this is a receiver if recv: its parameter, by its index
 // in sym, and the type of its is check.
 func (c *Checker) contractEffect(im syntax.Implies, d *syntax.FunDecl, sym *types.FunSym, recv, accessor bool) (types.Effect, bool) {
-	if len(im.Or) > 0 {
+	if len(im.Or) > 0 || len(im.And) > 0 {
+		// A disjunction, or a conjunction among its alternatives: all
+		// its conditions must resolve.
 		e := types.Effect{Returns: im.Returns, Param: -2}
 		for _, alt := range im.Or {
 			a, ok := c.contractEffect(alt, d, sym, recv, accessor)
@@ -700,6 +735,13 @@ func (c *Checker) contractEffect(im syntax.Implies, d *syntax.FunDecl, sym *type
 				return e, false
 			}
 			e.Or = append(e.Or, a)
+		}
+		for _, part := range im.And {
+			a, ok := c.contractEffect(part, d, sym, recv, accessor)
+			if !ok {
+				return e, false
+			}
+			e.And = append(e.And, a)
 		}
 		return e, true
 	}
@@ -1191,7 +1233,7 @@ func contractNamesTypeParams(f *types.FunSym) bool {
 	}
 	var names func(es []types.Effect) bool
 	names = func(es []types.Effect) bool {
-		return slices.ContainsFunc(es, func(e types.Effect) bool { return e.Is != nil && e.Is.HasParams() || names(e.Or) })
+		return slices.ContainsFunc(es, func(e types.Effect) bool { return e.Is != nil && e.Is.HasParams() || names(e.Or) || names(e.And) })
 	}
 	if names(f.Implies) || names(f.CondReturns) {
 		return true

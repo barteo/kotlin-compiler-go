@@ -3323,8 +3323,9 @@ func (t *classTable) missingTypeAnno(kt *kmeta.Type) string {
 func (t *classTable) libContract(sym *types.FunSym, c kmeta.Contract, n, np int, recv bool, scope tscope) {
 	var effect func(im kmeta.Implies) (types.Effect, bool)
 	effect = func(im kmeta.Implies) (types.Effect, bool) {
-		if len(im.Or) > 0 {
-			// A disjunction: all its conditions must be ones kc reads.
+		if len(im.Or) > 0 || len(im.And) > 0 {
+			// A disjunction, or a conjunction among its alternatives:
+			// all its conditions must be ones kc reads.
 			e := types.Effect{Param: -2}
 			for _, alt := range im.Or {
 				a, ok := effect(alt)
@@ -3333,6 +3334,14 @@ func (t *classTable) libContract(sym *types.FunSym, c kmeta.Contract, n, np int,
 				}
 				e.Returns = a.Returns
 				e.Or = append(e.Or, a)
+			}
+			for _, part := range im.And {
+				a, ok := effect(part)
+				if !ok {
+					return e, false
+				}
+				e.Returns = a.Returns
+				e.And = append(e.And, a)
 			}
 			return e, true
 		}

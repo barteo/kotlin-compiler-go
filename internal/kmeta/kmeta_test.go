@@ -2,6 +2,7 @@ package kmeta
 
 import (
 	"archive/zip"
+	"bytes"
 	"fmt"
 	"io"
 	"reflect"
@@ -609,6 +610,81 @@ func TestContractEffects(t *testing.T) {
 	want := []Implies{{Returns: ReturnsAny, Param: 0}, {Returns: ReturnsAny, Param: 1}}
 	if !reflect.DeepEqual(implies, want) {
 		t.Errorf("a conjunction decoded as %+v, want %+v", implies, want)
+	}
+}
+
+// TestContractNestedLogic decodes the conjunctions in a contract's
+// disjunction as kotlinc writes them, never mixing and_ (6) and
+// or_arguments (7) in one Expression, and writes them back the same.
+func TestContractNestedLogic(t *testing.T) {
+	// p != null, of parameter i, with and_ or or_arguments.
+	notNull := func(i int, field int, args ...[]byte) []byte {
+		var x enc
+		x.int(1, 3)
+		x.int(2, i+1)
+		for _, a := range args {
+			x.msg(field, a)
+		}
+		return x.b
+	}
+	seq := func(field int, args ...[]byte) []byte {
+		var x enc
+		for _, a := range args {
+			x.msg(field, a)
+		}
+		return x.b
+	}
+	// {a, and: b, or: c}, which kotlinc never writes.
+	var mixed enc
+	mixed.int(1, 3)
+	mixed.int(2, 1)
+	mixed.msg(6, notNull(1, 0))
+	mixed.msg(7, notNull(2, 0))
+	cond := func(i int) Implies { return Implies{Returns: ReturnsAny, Param: i} }
+	and := func(ims ...Implies) Implies { return Implies{Returns: ReturnsAny, Param: -2, And: ims} }
+	or := func(ims ...Implies) Implies { return Implies{Returns: ReturnsAny, Param: -2, Or: ims} }
+	for _, c := range []struct {
+		name string
+		expr []byte
+		want []Implies
+	}{
+		// (a && b) || c: {or: [{a, and: b}, c]}.
+		{"(a && b) || c", seq(7, notNull(0, 6, notNull(1, 0)), notNull(2, 0)),
+			[]Implies{or(and(cond(0), cond(1)), cond(2))}},
+		// c || (a && b): {c, or: {a, and: b}}.
+		{"c || (a && b)", notNull(2, 7, notNull(0, 6, notNull(1, 0))),
+			[]Implies{or(cond(2), and(cond(0), cond(1)))}},
+		// (a && (b || c)) || d: {or: [{a, and: {b, or: c}}, d]}.
+		{"(a && (b || c)) || d", seq(7, notNull(0, 6, notNull(1, 7, notNull(2, 0))), notNull(3, 0)),
+			[]Implies{or(and(cond(0), or(cond(1), cond(2))), cond(3))}},
+		// ((a || b) && c) || d: {or: [{and: [{a, or: b}, c]}, d]}.
+		{"((a || b) && c) || d", seq(7, seq(6, notNull(0, 7, notNull(1, 0)), notNull(2, 0)), notNull(3, 0)),
+			[]Implies{or(and(or(cond(0), cond(1)), cond(2)), cond(3))}},
+		// a && (b && c): {a, and: {b, and: c}}, three parts.
+		{"a && (b && c)", notNull(0, 6, notNull(1, 6, notNull(2, 0))),
+			[]Implies{cond(0), cond(1), cond(2)}},
+		// An alternative with both: nothing, as to kotlinc's deserializer.
+		{"mixed", seq(7, mixed.b, notNull(3, 0)), nil},
+	} {
+		var eff, contract enc
+		eff.int(1, 0)
+		eff.msg(3, c.expr)
+		contract.msg(1, eff.b)
+		_, implies, _, _ := (scope{}).contract(contract.b)
+		if !reflect.DeepEqual(implies, c.want) {
+			t.Errorf("%s decoded as %+v, want %+v", c.name, implies, c.want)
+		}
+		if c.want == nil {
+			continue
+		}
+		var w writer
+		written := w.contract(&Contract{Implies: c.want})
+		if len(c.want) == 1 && !bytes.Equal(written, contract.b) {
+			t.Errorf("%s written as %x, want kotlinc's %x", c.name, written, contract.b)
+		}
+		if _, implies, _, _ := (scope{}).contract(written); !reflect.DeepEqual(implies, c.want) {
+			t.Errorf("%s round-tripped as %+v, want %+v", c.name, implies, c.want)
+		}
 	}
 }
 
