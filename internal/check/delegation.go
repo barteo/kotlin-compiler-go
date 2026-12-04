@@ -694,15 +694,13 @@ func (c *Checker) delegateProp(d *syntax.ClassDecl, s *types.ClassSym, st *synta
 	if od := p.getter.JVM() + types.FunDesc(p.getter); od != own && !mapped {
 		get.Bridges = append(get.Bridges, od)
 	}
-	var overridden []superProp // with other descriptors, which need bridges too
-	if impls != "" {
-		// The body of interface s's member, which overrides those of the
-		// interfaces it extends: interface B : A { override val x: String }.
-		for _, o := range c.superProps(cls, p.name) {
-			if o.owner.Interface && o.owner != s && s.IsSubclassOf(o.owner) {
-				overridden = append(overridden, o)
-			}
-		}
+	// As a delegated method, it has a bridge for each property it
+	// overrides with another descriptor, also those that the interface's
+	// overrides: interface B : A { override val x: String } has x of A's
+	// getX()Object too.
+	var overridden []superProp
+	if !mapped {
+		overridden = c.superProps(cls, p.name)
 	}
 	for _, o := range overridden {
 		if o.getter != own && !contains(get.Bridges, o.getter) {
