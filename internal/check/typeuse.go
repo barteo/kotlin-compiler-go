@@ -257,18 +257,16 @@ func (t *classTable) withoutTypeAnnotations(as []string, array int) []string {
 // from info, are in jSpecify's null-marked code by default: the nearest
 // of the class, the classes it is in and its package annotated
 // @NullMarked or @NullUnmarked is @NullMarked.
-func (t *classTable) nullMarkedClass(cls *types.ClassSym, info *classfile.Info) bool {
+func (t *classTable) nullMarkedClass(name string, info *classfile.Info) bool {
 	if info.NullMarked != 0 {
 		return info.NullMarked > 0
 	}
 	if info.Inner != nil && info.Inner.Outer != "" {
-		if o := t.class(info.Inner.Outer); o != nil {
-			if oi, err := t.cp.Load(info.Inner.Outer); err == nil {
-				return t.nullMarkedClass(o, oi)
-			}
+		if oi, err := t.cp.Load(info.Inner.Outer); err == nil {
+			return t.nullMarkedClass(info.Inner.Outer, oi)
 		}
 	}
-	return t.nullMarkedPackage(cls.Name)
+	return t.nullMarkedPackage(name)
 }
 
 // nullMarkedPackage reports whether the package of class name is annotated

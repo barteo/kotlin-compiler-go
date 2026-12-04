@@ -742,7 +742,7 @@ func (c *Checker) checkDelegatedMembers(d *syntax.ClassDecl) {
 // of JNullBase's @Nullable foo().
 func (c *Checker) inheritedRetNullability(g *types.FunSym) types.Type {
 	r := g.Ret
-	if !r.P || g.Static || g.Owner == nil || !isJavaClass(g.Owner) {
+	if !r.P || g.MergedRet || g.Static || g.Owner == nil || !isJavaClass(g.Owner) {
 		return r
 	}
 	g.Owner.Supertypes(func(s *types.ClassSym) bool {
