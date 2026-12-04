@@ -54,6 +54,32 @@ func (cl *callee) varResult(i int) bool {
 	return ok && r.IsParam() && slices.Contains(cl.tparams, r.Param())
 }
 
+// exactSAMResult reports whether the parameter of argument i, of a
+// Kotlin function, is a Java SAM interface type whose method's result is
+// a type argument that is one of the function's own type parameters: P
+// of fun <P> tp(p: Producer<P>), for Java's Producer<T> with T produce().
+// Its lambda's or reference's result is P, as in K2, not a flexible P!.
+func (cl *callee) exactSAMResult(i int) bool {
+	p := cl.param(i)
+	if p == nil || cl.f.Owner != nil && isJavaClass(cl.f.Owner) {
+		return false
+	}
+	t := p.Type
+	if t.K != types.Class || t.P || t.A == nil || !JavaSAM(t.C) {
+		return false
+	}
+	m := t.C.SAM(findSAM)
+	if m == nil || !m.Ret.IsParam() {
+		return false
+	}
+	j := slices.Index(t.C.TypeParams, m.Ret.Param())
+	if j < 0 || j >= t.A.Len() {
+		return false
+	}
+	a := t.A.Get(j)
+	return a.V == types.Inv && a.T.IsParam() && !a.T.P && slices.Contains(cl.tparams, a.T.Param())
+}
+
 func (cl *callee) param(i int) *types.VarSym {
 	if cl.amap == nil {
 		return cl.f.Params[i]
@@ -1720,7 +1746,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			}
 			c.projectedLambdas[l] = true
 		}
-		sys.lambdas = append(sys.lambdas, pendingLambda{l, params[i], c.holdsInScope(c.argScope(x.Args, i), x, f, best.amap, best.paramIndex(i)), c.ownParamArg(&best.callee, x, i), false, best.varResult(i)})
+		sys.lambdas = append(sys.lambdas, pendingLambda{l, params[i], c.holdsInScope(c.argScope(x.Args, i), x, f, best.amap, best.paramIndex(i)), c.ownParamArg(&best.callee, x, i), false, best.varResult(i), best.exactSAMResult(i)})
 	}
 	sys.fixups = append(sys.fixups, func(s *system) { c.uninferredDNNArgs(x, best, ts, s) })
 	if best.ext.K != types.Invalid {

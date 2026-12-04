@@ -2480,6 +2480,10 @@ type pendingLambda struct {
 	// varRet marks one whose result is the callee's type parameter (see
 	// lambdaWant.varRet).
 	varRet bool
+	// exactRet marks one passed for a Java SAM interface whose method's
+	// result is a type argument that is the callee's own type parameter
+	// (see callee.exactSAMResult).
+	exactRet bool
 }
 
 // afterOpenLambda reports whether call x, an argument whose inference
@@ -2703,7 +2707,7 @@ func (c *Checker) runLambdas(s *system, readyOnly bool) {
 		if _, _, fn := funcParts(pl.p); fn && pl.l.Ref != nil {
 			c.adaptedRef = pl.l // see unitRefVar
 		}
-		c.postponedLambda(s, pl.l, p, pl.noSAM, pl.varRet)
+		c.postponedLambda(s, pl.l, p, pl.noSAM, pl.varRet, pl.exactRet)
 		c.scope, c.adaptedRef = saved, savedRef
 		if tv := s.unfixedVar(s.apply(pl.p)); tv != nil && shape.K != types.Invalid && s.unfixedVar(shape) == nil {
 			// The lambda's type is below the variable too, as K2's
@@ -3828,7 +3832,7 @@ func declaredIn(l *syntax.Lambda) map[string]bool {
 // first; its result then constrains the variables in the result type.
 // With noSAM it isn't converted to a fun interface p is. varRet is set
 // when its result is the callee's type parameter.
-func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noSAM, varRet bool) {
+func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noSAM, varRet, exactRet bool) {
 	pt := s.apply(p)
 	if wantsKProp(l, pt) {
 		// Its type doesn't depend on the parameter's.
@@ -3879,6 +3883,16 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 	if !pt.Flex().IsFunc() && !noSAM {
 		if m, f := c.samTarget(pt); m != nil {
 			sam, ft = m, f
+			if exactRet && m.Ret.IsParam() && f.IsFunc() {
+				// As K2's, the result is the type argument, not the
+				// Java method's flexible T!: tp<String>(::nullable) for
+				// a Kotlin fun <T> tp(p: Producer<T>) is a mismatch.
+				if a, ok := c.memberSubst(pt.NonNull(), m.Owner)[m.Ret.Param()]; ok && a.V == types.Inv {
+					list := slices.Clone(f.A.List)
+					list[len(list)-1].T = a.T
+					ft.A = types.GenericType(f.C, list).A
+				}
+			}
 		}
 	}
 	params, ret, ok := funcParts(ft)
