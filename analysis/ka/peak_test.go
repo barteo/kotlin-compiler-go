@@ -3,12 +3,8 @@ package ka
 import (
 	"context"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"runtime"
 	"runtime/pprof"
-	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -57,27 +53,6 @@ func BenchmarkPeakHeap(b *testing.B) {
 	}
 	b.ReportMetric(float64(peak)/(1<<20), "peak-MB")
 	b.ReportMetric(float64(retained)/(1<<20), "retained-MB")
-}
-
-// genSources writes bench/gen's n files and returns them as sources.
-func genSources(b testing.TB, n int) []Source {
-	dir := b.TempDir()
-	gen, err := filepath.Abs("../../bench/gen")
-	if err != nil {
-		b.Fatal(err)
-	}
-	cmd := exec.Command("go", "run", gen, "-n", strconv.Itoa(n), "-o", dir)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		b.Fatalf("bench/gen: %v\n%s", err, out)
-	}
-	var sources []Source
-	filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
-		if err == nil && !d.IsDir() && strings.HasSuffix(path, ".kt") {
-			sources = append(sources, Source{Path: path})
-		}
-		return err
-	})
-	return sources
 }
 
 // PeakHeap runs fn and returns the largest live heap a goroutine that

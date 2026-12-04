@@ -283,7 +283,7 @@ type builder struct {
 
 	// symKeys are when each symbol was interned, by ID-1, while keyed
 	// (see numberSymbols): in pass symPhase of file symFile.
-	symKeys  []symKey
+	symKeys  []symOrder
 	symSeq   uint32
 	symPhase uint8
 	symFile  int32
@@ -556,16 +556,16 @@ func (b *builder) buildFile(i int, entries []entry, rep *fileReports, st *store)
 	return ff
 }
 
-// A symKey is when the builder interned a symbol, as it would have had
+// A symOrder is when the builder interned a symbol, as it would have had
 // it visited every file before the passes after the visits: the pass,
 // the file, and the order of the call among the builder's.
-type symKey struct {
+type symOrder struct {
 	phase uint8
 	file  int32
 	seq   uint32
 }
 
-func (k symKey) compare(o symKey) int {
+func (k symOrder) compare(o symOrder) int {
 	return cmp.Or(cmp.Compare(k.phase, o.phase), cmp.Compare(k.file, o.file), cmp.Compare(k.seq, o.seq))
 }
 
@@ -713,10 +713,10 @@ func (b *builder) sym(s any) uint32 {
 	default:
 		return 0
 	}
-	var k symKey
+	var k symOrder
 	if b.keyed {
 		b.symSeq++
-		k = symKey{b.symPhase, b.symFile, b.symSeq}
+		k = symOrder{b.symPhase, b.symFile, b.symSeq}
 	}
 	if id, ok := b.symIDs[s]; ok {
 		if b.keyed && k.compare(b.symKeys[id-1]) < 0 {
