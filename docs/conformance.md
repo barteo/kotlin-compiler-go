@@ -389,20 +389,20 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
 | run (of 11,558) | 9,255 | |
-| rejects invalid | 4,811 | 52.0% |
+| rejects invalid | 4,812 | 52.0% |
 | accepts valid | 4,439 | 48.0% |
 | rejects valid | 0 | 0.0% |
-| parse/unsupported | 1 | |
+| parse/unsupported | 0 | |
 | accepts invalid | 4 | 0.0% |
 | crash | 0 | |
 
 `kc` agrees with `kotlinc` on 99.9% of the diagnostics tests it runs,
-and reports 23,854 of the 23,886 expected errors (99.9%) on their lines,
-23,021 of them (96.4%) under the names `kotlinc` gives them (the rest is
+and reports 23,864 of the 23,894 expected errors (99.9%) on their lines,
+23,106 of them (96.7%) under the names `kotlinc` gives them (the rest is
 the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
 and 4,411 of the 4,462 expected warnings (98.9%), with 23 warnings on
-lines that expect none. It reports 236 errors on lines that expect
+lines that expect none. It reports 235 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
 none of them in tests `kotlinc` compiles.
 
@@ -423,8 +423,7 @@ markup says. Most of the failures are among them (see
 - **Rejects valid**: none.
 - **Accepts invalid**: 4 tests: those out of `kc`'s reach above, and `versionOverloads/valueClassSecondaryConstructor`, which `kotlinc`
   accepts too (see [kotlin-2.5-gaps.md](kotlin-2.5-gaps.md)).
-- **Parse/unsupported**: a companion block in a test that turns
-  `CompanionBlocks` off (`tests/companionBlocks/implicitInvokeLfDisabled.kt`).
+- **Parse/unsupported**: none.
 
 The committed `.tsv` files serve as a ratchet: a change must make
 `-baseline` report no regressions, and the tests it fixes measure it.

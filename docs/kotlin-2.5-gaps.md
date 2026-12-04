@@ -67,7 +67,16 @@ those of the directories the test infrastructure turns one on for
   rich errors (RichErrors, `tests/richErrors/`: 15) and multiplatform
   projects (`tests/multiplatform/`: 370).
 - Companion blocks and companion extensions (CompanionBlocks,
-  CompanionExtensions, which were CompanionBlocksAndExtensions).
+  CompanionExtensions, which were CompanionBlocksAndExtensions). kc
+  reports them as kotlinc 2.5 does without the flags:
+  `UNSUPPORTED_FEATURE` on the `companion` modifier, plus
+  `COMPANION_BLOCK_MEMBER_EXTENSION` and
+  `WRONG_MODIFIER_CONTAINING_DECLARATION` where kotlinc reports them. A
+  companion extension is left out of resolution.
+- Explicit context arguments (ExplicitContextArguments, since 2.6),
+  `needsA(a = A())` for a context parameter `a`, which kc reports as
+  kotlinc 2.5 does: `UNSUPPORTED_FEATURE` on the argument, and
+  `NO_CONTEXT_ARGUMENT` where no context value is in scope.
 - The renaming short form of name-based destructuring,
   `val (a = p) = e`.
 
