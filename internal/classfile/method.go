@@ -27,7 +27,51 @@ type Method struct {
 	Frames map[int]*Frame
 	// Lines is the LineNumberTable: pairs of a code offset and a line.
 	Lines [][2]int
-	pool  *pool
+	// Vars is the LocalVariableTable.
+	Vars []LocalVar
+	// Source is the class's SourceFile attribute, or "".
+	Source string
+	debug  *classDebug
+	pool   *pool
+}
+
+// LocalVar is an entry of a method's LocalVariableTable: the local in
+// Slot is named Name, of type Desc, in the code [Start, Start+Length).
+type LocalVar struct {
+	Start, Length, Slot int
+	Name, Desc          string
+}
+
+// classDebug is a class's SourceDebugExtension, parsed on first use.
+type classDebug struct {
+	text string
+	once sync.Once
+	smap *SMAP
+}
+
+// SMAP returns the source map of the method's class, from its
+// SourceDebugExtension attribute, or nil if it has none, or one that
+// isn't kotlinc's.
+func (m *Method) SMAP() *SMAP {
+	d := m.debug
+	if d == nil {
+		return nil
+	}
+	d.once.Do(func() {
+		if s, err := ParseSMAP(d.text); err == nil {
+			d.smap = s
+		}
+	})
+	return d.smap
+}
+
+// SourceDebug returns the text of the SourceDebugExtension attribute of
+// the method's class, or "".
+func (m *Method) SourceDebug() string {
+	if m.debug == nil {
+		return ""
+	}
+	return m.debug.text
 }
 
 // Handler is an entry of a method's exception table: exceptions of class
@@ -124,6 +168,8 @@ type MethodReader struct {
 	data          []byte
 	pool          *pool
 	class, facade string
+	source        string
+	debug         *classDebug
 	methods       map[methodKey]*methodEntry
 	order         []*methodEntry
 }
@@ -145,7 +191,7 @@ func (mr *MethodReader) ReadMethod(name, desc string) (*Method, error) {
 		return nil, fmt.Errorf("%s%s: %w", name, desc, ErrNotFound)
 	}
 	e.once.Do(func() {
-		m := &Method{Class: mr.class, Facade: mr.facade, Access: e.access, Name: name, Desc: desc, pool: mr.pool}
+		m := &Method{Class: mr.class, Facade: mr.facade, Access: e.access, Name: name, Desc: desc, Source: mr.source, debug: mr.debug, pool: mr.pool}
 		r := &reader{b: mr.data[:e.end], pos: e.start}
 		if err := m.readCode(r, mr.pool); err != nil {
 			e.err = fmt.Errorf("%s.%s%s: %w", mr.class, name, desc, err)
@@ -227,6 +273,13 @@ func NewMethodReader(data []byte) (*MethodReader, error) {
 			}
 			size = end - r.pos
 		}
+		if string(name) == "SourceFile" && size == 2 {
+			mr.source = must(p.utf8(r.u2()))
+			continue
+		}
+		if string(name) == "SourceDebugExtension" && r.pos+size <= len(r.b) {
+			mr.debug = &classDebug{text: string(r.b[r.pos : r.pos+size])}
+		}
 		if string(name) == "RuntimeVisibleAnnotations" {
 			end := r.pos + size
 			k, err := kotlinMeta(r, p, nil)
@@ -277,6 +330,21 @@ func (m *Method) readCode(r *reader, p *pool) error {
 			for range r.u2() {
 				pc := int(r.u2())
 				m.Lines = append(m.Lines, [2]int{pc, int(r.u2())})
+			}
+			continue
+		}
+		if string(name) == "LocalVariableTable" {
+			for range r.u2() {
+				v := LocalVar{Start: int(r.u2()), Length: int(r.u2())}
+				var err error
+				if v.Name, err = p.utf8(r.u2()); err != nil {
+					return err
+				}
+				if v.Desc, err = p.utf8(r.u2()); err != nil {
+					return err
+				}
+				v.Slot = int(r.u2())
+				m.Vars = append(m.Vars, v)
 			}
 			continue
 		}

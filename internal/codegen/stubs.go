@@ -901,12 +901,61 @@ func (g *gen) defaultBridges(cd *syntax.ClassDecl, c *cf.Class) {
 			}
 		}
 	}()
+	bodies := map[*types.ClassSym][]defaultBody{}
+	for _, i := range cls.Interfaces {
+		if i.JVMDefault {
+			bodies[i] = allBodies(i)
+		}
+	}
+	// overridden reports whether another of the class's interfaces than
+	// i has a body that overrides m, which the class inherits instead.
+	overridden := func(i *types.ClassSym, m defaultBody) bool {
+		for _, j := range cls.Interfaces {
+			if j == i {
+				continue
+			}
+			for _, o := range bodies[j] {
+				if o.name == m.name && o.desc == m.desc && o.owner != nil && m.owner != nil && o.owner != m.owner && o.owner.IsSubclassOf(m.owner) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	// superErased adds, for bridge m of descriptor md, a bridge for each
+	// member with a body that m overrides with another descriptor and
+	// that the superclass implements, or has a bridge of: the class's
+	// override replaces it there too, as kotlinc's does.
+	superErased := func(m defaultBody, md string) {
+		if cls.Super == nil || m.owner == nil {
+			return
+		}
+		seen := map[*types.ClassSym]bool{}
+		for k := cls.Super; k != nil; k = k.Super {
+			for _, i := range k.Interfaces {
+				if !i.JVMDefault || seen[i] {
+					continue
+				}
+				seen[i] = true
+				for _, t := range allBodies(i) {
+					if t.name != m.name || t.owner == nil || t.owner == m.owner || !m.owner.IsSubclassOf(t.owner) || len(cf.DescParams(t.desc)) != len(cf.DescParams(md)) {
+						continue
+					}
+					for _, d := range []string{t.desc, inheritedDesc(cls, t.owner, t.fun, true)} {
+						if d != md && d != m.desc && !c.HasMethod(t.name, d) {
+							erased(t.name, d, md)
+						}
+					}
+				}
+			}
+		}
+	}
 	for _, i := range cls.Interfaces {
 		if !i.JVMDefault || cls.Super != nil && cls.Super.IsSubclassOf(i) {
 			continue
 		}
-		for _, m := range allBodies(i) {
-			if c.HasMethod(m.name, m.desc) || superImplements(cls.Super, m) || cls.Super != nil && cls.Super.IsSubclassOf(m.owner) {
+		for _, m := range bodies[i] {
+			if c.HasMethod(m.name, m.desc) || superImplements(cls.Super, m) || cls.Super != nil && cls.Super.IsSubclassOf(m.owner) || overridden(i, m) {
 				continue
 			}
 			if overriddenAs(declared, cls, m) {
@@ -958,12 +1007,71 @@ func (g *gen) defaultBridges(cd *syntax.ClassDecl, c *cf.Class) {
 			if err := code.Err(); err != nil {
 				panic(err)
 			}
+			superErased(m, md)
 			if md == m.desc {
 				continue
 			}
 			erased(m.name, m.desc, md)
 		}
 	}
+}
+
+// superBridge returns, for a call super.f() of class cls's member f that
+// cls inherits from the default method of an interface, f as cls sees it
+// if cls or a superclass has the bridge of it with that descriptor (see
+// defaultBridges), else nil: the bridge with the interface's erased
+// descriptor calls the member virtually, so super.f() must call the
+// other, as kotlinc's does. A class of the program has it with
+// -jvm-default=enable, one of the class path if its class file does.
+func (g *gen) superBridge(cls *types.ClassSym, f *types.FunSym) *types.FunSym {
+	o := f.Owner
+	if cls.Interface || o == nil || !o.Interface || !o.JVMDefault || f.Abstract || f.Static {
+		return nil
+	}
+	md := inheritedDesc(cls, o, f, true)
+	if md == funDesc(f) {
+		return nil
+	}
+	sub := superSubst(cls, o)
+	sf := *f
+	sf.Params = make([]*types.VarSym, len(f.Params))
+	for i, p := range f.Params {
+		q := *p
+		q.Type = sub.Apply(p.Type)
+		sf.Params[i] = &q
+	}
+	sf.Ret = sub.Apply(f.Ret)
+	if funDesc(&sf) != md {
+		return nil
+	}
+	opts := g.shared.opts
+	for k := cls; k != nil; k = k.Super {
+		if opts.Program[k.Name] != nil {
+			if k.Super == nil || !k.Super.IsSubclassOf(o) {
+				if opts.JVMDefaultCompat && inheritedDesc(k, o, f, true) == md {
+					return &sf
+				}
+				return nil
+			}
+			continue
+		}
+		if opts.ClassFile == nil {
+			return nil
+		}
+		info, err := opts.ClassFile(k.Name)
+		if err != nil {
+			return nil
+		}
+		for _, m := range info.Methods {
+			if m.Name == f.JVM() && m.Desc == md {
+				return &sf
+			}
+		}
+		if k.Super == nil || !k.Super.IsSubclassOf(o) {
+			return nil
+		}
+	}
+	return nil
 }
 
 // superImplements reports whether class s or a superclass has a method

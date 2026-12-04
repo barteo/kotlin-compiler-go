@@ -70,7 +70,7 @@ func (g *gen) localFun(lf *syntax.LocalFun) {
 		return
 	}
 	lc := &lambdaCtx{slots: map[*types.VarSym]int{}, fun: true}
-	lg := &gen{file: g.file, cls: g.cls, owner: g.owner, shared: g.shared, prefix: name + "$lambda", lam: lc, noLines: g.noLines,
+	lg := &gen{file: g.file, cls: g.cls, owner: g.owner, shared: g.shared, prefix: name + "$lambda", lam: lc, noLines: g.noLines, lines: g.lines.inLambda(),
 		publicInline: g.publicInline, lambdaReified: g.reifiedSubst()} // copies of an inline function copy its lambdas
 	d := g.localDesc(lf)
 	lf.Desc, lf.This = d, g.thisClass()
@@ -137,7 +137,7 @@ func (g *gen) localDefaults(lf *syntax.LocalFun) {
 		access |= cf.AccPrivate // interface methods are public or private
 	}
 	lc := &lambdaCtx{slots: map[*types.VarSym]int{}, fun: true}
-	lg := &gen{file: g.file, cls: g.cls, owner: g.owner, shared: g.shared, prefix: lf.Method + "$default$lambda", lam: lc, noLines: g.noLines,
+	lg := &gen{file: g.file, cls: g.cls, owner: g.owner, shared: g.shared, prefix: lf.Method + "$default$lambda", lam: lc, noLines: g.noLines, lines: g.lines.inLambda(),
 		publicInline: g.publicInline, lambdaReified: g.reifiedSubst()} // copies of an inline function copy its lambdas
 	lg.code = g.cls.NewMethod(access, lf.Method+"$default", defaultsDesc(d, types.DefaultBits(f), objMarker))
 	lg.retType = f.Ret

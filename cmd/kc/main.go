@@ -153,7 +153,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	explicitReturnTypes := flags.String("XXexplicit-return-types", "disable", "as kotlinc's -XXexplicit-return-types: strict (errors) or warning (warnings) where a declaration of the public API doesn't say its inferred type, or disable")
 	returnValues := flags.String("Xreturn-value-checker", "default", "kotlinc's return value checker: check (warn of the unused values of calls of must-use declarations, the default), full (also make the program's declarations must-use) or disable")
 	multiPlatform := flags.Bool("Xmulti-platform", false, "compile multiplatform sources' expect and actual declarations, as kotlinc's -Xmulti-platform, without which they are errors")
-	jvmDefault := flags.String("jvm-default", "no-compatibility", "how interfaces' bodies compile, as with kotlinc: no-compatibility (JVM default methods), enable (also in DefaultImpls classes) or disable (DefaultImpls classes)")
+	jvmDefault := flags.String("jvm-default", "enable", "how interfaces' bodies compile, as with kotlinc: enable (JVM default methods, also in DefaultImpls classes; kotlinc's default), no-compatibility (JVM default methods alone) or disable (DefaultImpls classes)")
 	flags.Usage = func() {
 		fmt.Fprintln(stderr, "usage: kc -version | kc -kotlin-version | kc [-d outdir] [-cp path] [-module-name name] [-parcelize] [-serialization] [-compose] [-metro] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-j N] [-time] files-or-dirs...")
 		flags.PrintDefaults()

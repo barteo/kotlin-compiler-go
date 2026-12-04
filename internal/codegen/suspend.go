@@ -909,7 +909,7 @@ func (g *gen) wrapContinuation(k int, p *suspendPoint) {
 	c := g.code
 	line := c.LastLine()
 	if p != nil && p.call != nil && p.call.P.Line > 0 && g.noLines == 0 {
-		line = p.call.P.Line // kotlinc's call's, before its arguments'
+		line = g.lineOf(p.call.P) // kotlinc's call's, before its arguments'
 	}
 	wrapContinuation(c, g.cls.Name, sm.name, filepath.Base(g.file.Path), line, k)
 }
@@ -1005,9 +1005,10 @@ func (g *gen) saveLocals(p *suspendPoint) {
 		}
 		d := c.LocalDesc(slot)
 		name, inScope := c.Named(slot)
-		if name != "" && !inScope || name == "" && c.Retired(slot) {
+		if name != "" && !inScope || name == "" && c.Retired(slot) || strings.HasPrefix(name, "$i$") {
 			// Its value isn't used again: it is zero when the code
-			// resumes.
+			// resumes. So are the markers of inlined code, which
+			// kotlinc doesn't save.
 			p.zero = append(p.zero, savedLocal{slot: slot, desc: d})
 			continue
 		}

@@ -1140,7 +1140,7 @@ type ClassSym struct {
 	// JVMDefault is set on a Kotlin interface, the class path's or the
 	// program's, whose members' bodies are default methods, with their
 	// name$default methods static methods of the interface (kotlinc's
-	// -jvm-default=all). See HasDefaultImpls for the others.
+	// -jvm-default=no-compatibility, and enable). See HasDefaultImpls for the others.
 	JVMDefault bool
 	// JVMCompat is set on such an interface whose bodies are also static
 	// methods of its DefaultImpls class, for code compiled to call them

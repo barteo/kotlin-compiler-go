@@ -325,8 +325,8 @@ own tests.
   the renaming short form of name-based destructuring,
   `val (a = p) = e` (see [Kotlin 2.5 gaps](kotlin-2.5-gaps.md)).
 - Local `external` functions inside an interface's members when the
-  interface's methods are JVM default methods (the default
-  `-jvm-default`), which are reported as unsupported: kotlinc writes
+  interface's methods are JVM default methods (`-jvm-default=enable`,
+  the default, or `no-compatibility`), which are reported as unsupported: kotlinc writes
   them as native interface methods, which the JVM refuses to load.
 - Opt-in requirements (`@RequiresOptIn`, `@SubclassOptInRequired`) and
   `@Deprecated` are checked, the class path's read from its class files
@@ -850,8 +850,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   (`StringsKt`).
 - A `when` over an enum compares entries with `equals`, not through a
   `$WhenMappings` ordinal switch.
-- Interfaces default to `-jvm-default=no-compatibility`; `kotlinc`'s
-  default is `enable`.
 - A companion's property fields are package-private statics of the
   outer class, which the companion's accessors read directly, rather than
   private ones read through `access$getX$cp`. Where the outer class has a
@@ -904,17 +902,17 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 **Coroutines**
 
 - The dispatch is at the end of the method.
-- Copied inline functions' locals are unnamed, so `@DebugMetadata`
-  doesn't list them, and those dead at a suspension point are saved, not
-  nulled out as `kotlinc` does. The lines after
-  suspension points come from `kc`'s line tables.
+- Copied inline functions' temporaries dead at a suspension point are
+  saved, not nulled out as `kotlinc` does. The lines after suspension
+  points come from `kc`'s line tables.
 
 **Debug information and metadata**
 
-- Inlined code keeps the line of its call and there's no SMAP
-  (`SourceDebugExtension`), so a debugger can't step into `let` or
-  `forEach`. Inlined functions' variables aren't named (`x$iv`, `$i$f$`
-  and `$i$a$` markers).
+- A template class that a library inline function's copy copies
+  (`filterIsInstance`'s, `sortedBy`'s comparator) keeps the library's
+  SMAP and gets no `$i$a$` markers for the lambdas inlined into it.
+- A copy keeps some locals that `kotlinc`'s doesn't, such as the
+  arguments of omitted parameters, so state machines save them as well.
 - The metadata version is 1.9, which `kotlinc` 1.9 and later read, and
   declarations' annotations aren't repeated in metadata, as `kotlinc`
   does.

@@ -66,7 +66,7 @@ func acquire(cfg Config) (*shared, error) {
 	// opening the same library at once share the first one listed.
 	cp, lib, err := driver.OpenLibrary(driver.Options{
 		JDKHome: cfg.JDKHome, NoJDK: cfg.NoJDK, ClassPath: cfg.ClassPath, FriendPaths: cfg.FriendPaths, KeepHidden: true, JavaTypes: true,
-		ModuleName: cfg.ModuleName, Jobs: max(cfg.Jobs, 1), OptIns: cfg.OptIns,
+		ModuleName: cfg.ModuleName, JVMDefaultCompat: true, Jobs: max(cfg.Jobs, 1), OptIns: cfg.OptIns,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("ka: %w", err)

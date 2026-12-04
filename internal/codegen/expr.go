@@ -2062,6 +2062,11 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 	if m, ok := x.Fun.(*syntax.Member); ok {
 		if s, ok := m.X.(*syntax.Super); ok {
 			f := x.Sym
+			if sf := g.superBridge(s.Cls, f); sf != nil {
+				// The superclass's bridge of the interface member, which
+				// its erased one calls virtually.
+				f = sf
+			}
 			g.superThis(s)
 			g.contextArgs(x, f)
 			g.callArgs(x, f)

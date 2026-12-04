@@ -1,0 +1,8 @@
+# kc's differences from kotlinc in TestSMAP (see smap_test.go): "- " is
+# what kotlinc writes and kc doesn't, "+ " what kc writes and kotlinc
+# doesn't.
+#
+# kc numbers the methods of a function's lambdas that invokedynamic
+# creates in the order it generates them, and kotlinc counts others too.
+- n/K.m$lambda$3 local $i$a$-let-K$m$s$1$1
++ n/K.m$lambda$1 local $i$a$-let-K$m$s$1$1

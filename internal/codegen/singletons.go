@@ -96,7 +96,7 @@ func (g *gen) addSingleton(s *composeSingletons, x *syntax.Lambda) string {
 
 	// The object, created in the static initializer: the lambda's method
 	// is the class's, kotlinc's lambda_key$lambda$0.
-	sg := &gen{file: g.file, cls: s.cls, code: s.clinit, shared: g.shared, noLines: g.noLines,
+	sg := &gen{file: g.file, cls: s.cls, code: s.clinit, shared: g.shared, noLines: g.noLines, lines: g.lines.inLambda(),
 		prefix: "lambda_" + strings.ReplaceAll(key, "-", "_") + "$lambda", inlineSingletons: g.inlineSingletons}
 	sg.indyLambda(x)
 	s.clinit.FieldInsn(cf.PUTSTATIC, s.cls.Name, name, fd)

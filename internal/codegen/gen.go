@@ -118,10 +118,22 @@ type gen struct {
 	// serializers are the call's syntax.Call.Serializers.
 	serializers map[string]syntax.Expr
 	prefix      string // lambda methods are named prefix$0, prefix$1, ...
-	// noLines is positive in the copy of an inline function, whose code
-	// keeps the line of the call: line numbers aren't recorded.
+	// noLines is positive in code without lines of its own, as the
+	// methods the compiler generates: line numbers aren't recorded.
 	noLines int
-	shared  *fileState
+	// lines is set in the copy of the program's inline function, whose
+	// lines are mapped to lines past the end of the class's file, as its
+	// SMAP says: see line.
+	lines *lineMap
+	// libLine is set while a library's inline function is copied: the
+	// line of the call in the class's file its lines are mapped for, or
+	// -1 where the function is inline-only, whose lines and local
+	// variables kotlinc leaves out.
+	libLine int
+	// libFn is the name of the library's inline function being copied,
+	// whose inlined lambdas' markers name it.
+	libFn  string
+	shared *fileState
 	// sm is set in a suspend function's method, and resume, before it
 	// is generated, to the continuation's call of the function.
 	sm     *stateMachine
@@ -182,6 +194,9 @@ type fileState struct {
 	// convertedArg.
 	inlinedConvs map[*syntax.Call]*types.VarSym
 	count        map[string]int // lambdas named with each class and prefix
+	// marks numbers the inlined lambdas of each method, whose markers
+	// name them: see lambdaMarker.
+	marks map[*cf.Code]map[*syntax.Lambda]int
 	// serializers are the serializers of the type arguments of the
 	// reified type parameters of the program's inline functions whose
 	// copies are being generated: see copySerializers.
@@ -290,6 +305,13 @@ type Options struct {
 	// a class file names (see nestedEntry).
 	Program   map[string]*syntax.ClassDecl
 	ClassFile func(name string) (*cf.Info, error)
+	// Inlines are the files of the program's functions, by declaration
+	// (see InlineFiles): a copy of an inline function maps its lines to
+	// its file's in the class's SMAP.
+	Inlines map[*syntax.FunDecl]*syntax.File
+	// Lambdas are the names kotlinc would give the program's lambdas'
+	// classes (see LambdaNames), which name the markers of inlined ones.
+	Lambdas map[*syntax.Lambda]string
 }
 
 // ProgramClasses returns the named classes the files declare, nested
@@ -1263,6 +1285,14 @@ func (g *gen) functionBody(fd *syntax.FunDecl) {
 		if cd, ok := g.owner.Decl.(*syntax.ClassDecl); ok {
 			g.loadCaptures(cd, 0)
 		}
+	}
+	if fd.Inline && !sym.Suspend && g.noLines == 0 && fd.Find("", "InlineOnly") == nil {
+		// The marker of the code of an inline function, which copies of
+		// the method keep, as kotlinc's: see markLocal.
+		k := g.code.AllocLocal("I")
+		g.code.Iconst(0)
+		g.code.Local(cf.ISTORE, k)
+		g.code.NameLocal(k, "$i$f$"+g.code.Name())
 	}
 	saved := g.tail // of a function this one is local to
 	defer func() { g.tail = saved }()
@@ -2448,6 +2478,8 @@ func (g *gen) defaults(fd *syntax.FunDecl, owner *types.ClassSym) {
 		if f.Suspend {
 			g.suspendFun(fd, g.code.Name(), g.code.Desc(), k, &resumeCall{forInline: true})
 			defer g.endSuspend()
+		} else if fd.Inline && g.noLines == 0 && fd.Find("", "InlineOnly") == nil {
+			g.markLocal("$i$f$" + f.JVM()) // as the function's own method
 		}
 		if fd.Body != nil {
 			g.block(fd.Body, types.UnitType, false)

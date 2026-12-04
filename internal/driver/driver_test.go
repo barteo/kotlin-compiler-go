@@ -148,7 +148,8 @@ func runProgram(t *testing.T, java, f, lib string, withLib bool) {
 }
 
 // checkLines checks the line tables of the classes in dir: each method
-// that isn't synthetic has one, and its offsets are in the code.
+// that isn't synthetic has one, its offsets are in the code, and its
+// lines past the end of the file are in the class's SMAP.
 func checkLines(t *testing.T, dir string) {
 	t.Helper()
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
@@ -167,9 +168,15 @@ func checkLines(t *testing.T, dir string) {
 			if m.Code == nil {
 				continue
 			}
+			smap := m.SMAP()
 			for _, l := range m.Lines {
 				if l[0] >= len(m.Code) || l[1] <= 0 {
 					t.Errorf("%s.%s%s: line entry %v", m.Class, m.Name, m.Desc, l)
+				}
+				// A line of inlined code, past the end of the file, is
+				// one the SMAP maps, for the line of a call in the file.
+				if smap != nil && l[1] > smap.Lines() && !smapCovers(smap, l[1]) {
+					t.Errorf("%s.%s%s: line %d isn't in the SMAP", m.Class, m.Name, m.Desc, l[1])
 				}
 			}
 			// Classes copied from the standard library for inlined calls
@@ -187,6 +194,17 @@ func checkLines(t *testing.T, dir string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// smapCovers reports whether a range of inlined code of an SMAP maps a
+// line of the class, for a call within the class's file, if any.
+func smapCovers(s *classfile.SMAP, line int) bool {
+	for _, r := range s.Ranges[1:] {
+		if line >= r.Out && line < r.Out+r.Count {
+			return r.Call <= s.Lines()
+		}
+	}
+	return false
 }
 
 // checkLoopStacks checks that no backward branch in the classes in dir
@@ -285,12 +303,14 @@ func moduleDeps(path string, outs map[string]string, def []string) []string {
 	return dirs
 }
 
-// flagOptions sets the options for kotlinc's flags -jvm-default,
+// flagOptions sets the options for kotlinc's flags -jvm-default (enable
+// without it, kotlinc's default),
 // -Xdebug, -Xmulti-platform and -opt-in=<marker> among flags.
 func flagOptions(opts *Options, flags []string) {
 	opts.MultiPlatform = slices.Contains(flags, "-Xmulti-platform")
 	opts.NoJVMDefault = slices.Contains(flags, "-jvm-default=disable")
-	opts.JVMDefaultCompat = slices.Contains(flags, "-jvm-default=enable")
+	// kotlinc's default is enable, as kc's.
+	opts.JVMDefaultCompat = !opts.NoJVMDefault && !slices.Contains(flags, "-jvm-default=no-compatibility")
 	opts.Debug = slices.Contains(flags, "-Xdebug")
 	if i := slices.Index(flags, "-jvm-target"); i >= 0 && i+1 < len(flags) {
 		opts.JVMTarget = flags[i+1]
@@ -1255,8 +1275,9 @@ func TestKotlincLibrary(t *testing.T) {
 }
 
 // TestSignatures compiles testdata/signatures/ with kotlinc and kc, both
-// with -jvm-default=disable and then both with -jvm-default=enable, whose
+// with -jvm-default=disable, then both with -jvm-default=enable, whose
 // interfaces have DefaultImpls classes beside their default methods, and
+// then both with -jvm-default=no-compatibility, and
 // compares the generic signatures, the Signature attributes, of the
 // classes, fields and methods both builds have.
 func TestSignatures(t *testing.T) {
@@ -1269,7 +1290,7 @@ func TestSignatures(t *testing.T) {
 		t.Skip("kotlinc not found on PATH")
 	}
 	srcs := sources(t, "../../testdata/signatures")
-	for _, mode := range []string{"disable", "enable"} {
+	for _, mode := range []string{"disable", "enable", "no-compatibility"} {
 		t.Run(mode, func(t *testing.T) {
 			opts := Options{Jobs: runtime.NumCPU(), ClassPath: []string{lib},
 				NoJVMDefault: mode == "disable", JVMDefaultCompat: mode == "enable"}
@@ -1390,7 +1411,7 @@ func TestLambdaInvoke(t *testing.T) {
 }
 
 // TestMembers compiles testdata/members/ with kotlinc and kc, both with
-// -jvm-default=disable and then both with -jvm-default=enable, and
+// -jvm-default=disable, -jvm-default=enable and -jvm-default=no-compatibility, and
 // compares the members of the classes both write: each has the same
 // fields and methods, by name and descriptor, with the same access flags,
 // and each field the same ConstantValue. The methods of lambdas aren't
@@ -1440,7 +1461,7 @@ func TestMembers(t *testing.T) {
 		}
 		return out
 	}
-	for _, mode := range []string{"disable", "enable"} {
+	for _, mode := range []string{"disable", "enable", "no-compatibility"} {
 		t.Run(mode, func(t *testing.T) {
 			kotlincOut, kcOut := t.TempDir(), t.TempDir()
 			args := append([]string{"-nowarn", "-jvm-default=" + mode, "-d", kotlincOut}, srcs...)
