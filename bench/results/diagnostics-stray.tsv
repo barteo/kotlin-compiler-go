@@ -224,17 +224,8 @@ testsWithStdLib/annotations/annotationTargetResolvedAmbiguously.kt	rejects inval
 testsWithStdLib/annotations/throws.kt	rejects invalid	main4.kt:15	OVERLOAD_RESOLUTION_AMBIGUITY	overload resolution ambiguity: Throws is a classifier of more than one import
 testsWithStdLib/callableReferences/beyoundCalls.kt	rejects invalid	beyoundCalls.kt:9	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'bar' take (String)
 testsWithStdLib/callableReferences/fromBasicDiagnosticTests/moreSpecificAmbiguousExtensions.kt	rejects invalid	moreSpecificAmbiguousExtensions.kt:17	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'extFun' take (IB)
-testsWithStdLib/contracts/dsl/holdsIn/differentConditionsOnCallSite.kt	rejects invalid	differentConditionsOnCallSite.kt:35	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type String?
-testsWithStdLib/contracts/dsl/holdsIn/differentConditionsOnDeclarationSite.kt	rejects invalid	differentConditionsOnDeclarationSite.kt:33	ERROR_IN_CONTRACT_DESCRIPTION	error in contract description: not an effect that a contract can declare
 testsWithStdLib/contracts/dsl/impliesReturn/nestedCallOfImpliesReturnsContract.kt	rejects invalid	nestedCallOfImpliesReturnsContract.kt:22	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type String?
-testsWithStdLib/contracts/dsl/operatorsForAugmentedAssignsK2.kt	rejects invalid	operatorsForAugmentedAssignsK2.kt:19	UNRESOLVED_REFERENCE	unresolved reference: length
-testsWithStdLib/contracts/dsl/operatorsForAugmentedAssignsK2.kt	rejects invalid	operatorsForAugmentedAssignsK2.kt:32	UNRESOLVED_REFERENCE	unresolved reference: toChar
-testsWithStdLib/contracts/dsl/operatorsForAugmentedAssignsK2.kt	rejects invalid	operatorsForAugmentedAssignsK2.kt:87	UNSAFE_OPERATOR_CALL	operator '+' cannot be applied to Int? and Int
-testsWithStdLib/contracts/dsl/operatorsForAugmentedAssignsK2.kt	rejects invalid	operatorsForAugmentedAssignsK2.kt:90	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type A?
-testsWithStdLib/contracts/dsl/operatorsForbiddenInK2.kt	rejects invalid	operatorsForbiddenInK2.kt:27	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type A?
-testsWithStdLib/contracts/dsl/withContext/holdsInContractOnContextProperty.kt	rejects invalid	holdsInContractOnContextProperty.kt:26	ERROR_IN_CONTRACT_DESCRIPTION	error in contract description: not an effect that a contract can declare
 testsWithStdLib/contracts/fromSource/good/returnsImplies/booleanOperators.kt	rejects invalid	booleanOperators.kt:66	UNRESOLVED_REFERENCE	unresolved reference: foo
-testsWithStdLib/contracts/propertyAccessors/callsInPlaceMember.kt	rejects invalid	callsInPlaceMember.kt:103	UNSAFE_IMPLICIT_INVOKE_CALL	reference has a nullable type '(() -> Unit)?', use explicit '?.invoke()' to make a function-like call instead
 testsWithStdLib/contracts/propertyAccessors/samInterface.kt	rejects invalid	samInterface.kt:24	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R'. Specify it explicitly.
 testsWithStdLib/contracts/propertyAccessors/samInterface.kt	rejects invalid	samInterface.kt:39	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R'. Specify it explicitly.
 testsWithStdLib/contracts/propertyAccessors/samInterface.kt	rejects invalid	samInterface.kt:42	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R'. Specify it explicitly.

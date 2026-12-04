@@ -429,8 +429,8 @@ func contractImplies(c *syntax.Call) ([]syntax.Implies, bool) {
 	var out []syntax.Implies
 	var conj func(x syntax.Expr) bool
 	conj = func(x syntax.Expr) bool {
-		if b, ok := x.(*syntax.Binary); ok && b.Op == syntax.AND {
-			return conj(b.X) && conj(b.Y)
+		if l, r, ok := conjunction(x); ok {
+			return conj(l) && conj(r)
 		}
 		one, ok := impliedCondition(im, x)
 		if ok {
@@ -507,8 +507,8 @@ func holdsIn(c *syntax.Call) (syntax.HoldsIn, bool) {
 	h := syntax.HoldsIn{Lambda: l.Name}
 	var conj func(x syntax.Expr) bool
 	conj = func(x syntax.Expr) bool {
-		if b, ok := x.(*syntax.Binary); ok && b.Op == syntax.AND {
-			return conj(b.X) && conj(b.Y)
+		if l, r, ok := conjunction(x); ok {
+			return conj(l) && conj(r)
 		}
 		if b, ok := x.(*syntax.BoolLit); ok && b.Val {
 			return true
@@ -543,6 +543,15 @@ func impliedCondition(im syntax.Implies, cond syntax.Expr) (syntax.Implies, bool
 		p = x.X
 	case *syntax.Is:
 		p, im.Is, im.Not = x.X, x.Ref, x.Not
+	case *syntax.As:
+		p, im.Is = x.X, x.Ref // p as T: p is T, as kotlinc reads it
+	case *syntax.Call:
+		// p.not(), as !p.
+		op, l, _ := boolCall(x)
+		if op != "not" {
+			return im, false
+		}
+		return impliedCondition(im, &syntax.Unary{Op: syntax.NOT, X: l})
 	case *syntax.Ident:
 		p, im.Holds = x, true
 	case *syntax.This:
@@ -579,6 +588,41 @@ func impliedCondition(im syntax.Implies, cond syntax.Expr) (syntax.Implies, bool
 		return im, false
 	}
 	return im, true
+}
+
+// boolCall returns the operation of x if it is a call of Boolean's and,
+// or or not, which kotlinc's contracts read as &&, || and !: "and" or
+// "or" with its receiver l and argument r, written infix or not, or
+// "not" with its receiver l.
+func boolCall(x *syntax.Call) (op string, l, r syntax.Expr) {
+	m, ok := x.Fun.(*syntax.Member)
+	if !ok || m.Safe || len(x.TypeArgs) > 0 {
+		return "", nil, nil
+	}
+	switch {
+	case (m.Name == "and" || m.Name == "or") && len(x.Args) == 1:
+		if _, isLambda := x.Args[0].(*syntax.Lambda); !isLambda {
+			return m.Name, m.X, x.Args[0]
+		}
+	case m.Name == "not" && len(x.Args) == 0 && !x.Infix:
+		return "not", m.X, nil
+	}
+	return "", nil, nil
+}
+
+// conjunction returns the operands of x if it is a && b or a and b.
+func conjunction(x syntax.Expr) (l, r syntax.Expr, ok bool) {
+	switch x := x.(type) {
+	case *syntax.Binary:
+		if x.Op == syntax.AND {
+			return x.X, x.Y, true
+		}
+	case *syntax.Call:
+		if op, l, r := boolCall(x); op == "and" {
+			return l, r, true
+		}
+	}
+	return nil, nil, false
 }
 
 // contractEffects sets the effects of function d's contract on its
@@ -1029,6 +1073,15 @@ func (o contractOwner) condition(x syntax.Expr) bool {
 		return o.value(x)
 	case *syntax.Is:
 		return o.value(x.X)
+	case *syntax.As:
+		return o.value(x.X) // read as an is check, as by kotlinc
+	case *syntax.Call:
+		switch op, l, r := boolCall(x); op {
+		case "and", "or":
+			return o.condition(l) && o.condition(r)
+		case "not":
+			return o.condition(l)
+		}
 	case *syntax.Unary:
 		return x.Op == syntax.NOT && o.condition(x.X)
 	case *syntax.Binary:
@@ -1183,16 +1236,35 @@ func getterCall(m *syntax.Member) *syntax.Call {
 // property is, if the setter has a contract: its parameter is the
 // assigned value.
 func setterCall(s *syntax.Assign) *syntax.Call {
-	m, ok := s.Target.(*syntax.Member)
-	if !ok || s.Op != syntax.ASSIGN || m.Safe {
+	if s.Op != syntax.ASSIGN {
 		return nil
 	}
-	f := setterOf(m)
+	var f *types.FunSym
+	switch t := s.Target.(type) {
+	case *syntax.Member:
+		if t.Safe {
+			return nil
+		}
+		f = setterOf(t)
+	case *syntax.Ident:
+		// p = v, of a property of this or a top-level one.
+		switch {
+		case t.Member != nil:
+			if t.Member.Safe {
+				return nil
+			}
+			f = setterOf(t.Member)
+		case t.Sym != nil && (t.Sym.Kind == types.Global || t.Sym.Kind == types.Prop):
+			f = t.Sym.Setter
+		}
+	default:
+		return nil
+	}
 	if !hasContract(f) {
 		return nil
 	}
-	call := &syntax.Call{Fun: m, Sym: f, Args: []syntax.Expr{s.Value}}
-	call.P = m.P
+	call := &syntax.Call{Fun: s.Target, Sym: f, Args: []syntax.Expr{s.Value}}
+	call.P = s.Target.Pos()
 	return call
 }
 

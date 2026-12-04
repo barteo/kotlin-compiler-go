@@ -324,10 +324,10 @@ own tests.
   the renaming short form of name-based destructuring,
   `val (a = p) = e` (see [Kotlin 2.5 gaps](kotlin-2.5-gaps.md)).
 - A few smart casts of the contracts of Kotlin 2.3, which `kc`
-  otherwise reads, checks and writes: of `a !is Nothing?`, of an
-  augmented assignment to an operator's receiver, and of `a!! holdsIn`
-  and `(c and c2) holdsIn` conditions (see
-  [Kotlin 2.5 gaps](kotlin-2.5-gaps.md)).
+  otherwise reads, checks and writes: of a disjunction a contract
+  implies, `returns() implies (b1 || b2)`, and of a call whose argument
+  is another call's result that only that call's contract tells
+  isn't null (see [Kotlin 2.5 gaps](kotlin-2.5-gaps.md)).
 - Local `external` functions inside an interface's members when the
   interface's methods are JVM default methods (the default
   `-jvm-default`), which are reported as unsupported: kotlinc writes
