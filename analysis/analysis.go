@@ -403,8 +403,9 @@ type Result struct {
 	// completion is what Options.Complete asked for.
 	completion *Completion
 	// built are the checker's symbols of facts.Build's Result, by ID-1,
-	// which facts.Graft matches; nil for the others.
-	built []any
+	// which facts.Graft matches; nil for the others. They don't keep the
+	// symbols alive (symRef).
+	built []symRef
 }
 
 // Fact returns the fact of the node id names.
