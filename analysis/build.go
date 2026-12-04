@@ -360,12 +360,19 @@ func (b *builder) build() {
 			// its classes, which the symbols have as the others' do, if
 			// they don't have them already.
 			withClasses := b.keptClasses == nil || !b.keptClasses[i]
+			var cs []entry
 			p.Each(func(n any, id psi.NodeID) {
 				b.where[n] = ElementID{sid, id}
 				if d, ok := n.(*syntax.ClassDecl); ok && d.Sym != nil && withClasses {
-					classes = append(classes, d.Sym)
+					cs = append(cs, entry{d.Sym, id, 0})
 				}
 			})
+			// In node order, so that they are numbered the same every
+			// build.
+			slices.SortFunc(cs, func(a, c entry) int { return cmp.Compare(a.id, c.id) })
+			for _, e := range cs {
+				classes = append(classes, e.n.(*types.ClassSym))
+			}
 			continue
 		}
 		p.Each(func(n any, id psi.NodeID) {
@@ -2728,11 +2735,28 @@ func (b *builder) suspendCall(l *syntax.Lambda, el ElementID) {
 // java.util.GregorianCalendar.YEAR is Calendar's static field. A
 // property compiled from Kotlin is the property, not its getter.
 func (b *builder) memberImports() {
-	for imp, s := range b.rec.memberImports {
-		el, ok := b.where[imp]
-		if !ok {
-			continue
+	// In node order, so that the symbols they intern are numbered the
+	// same every build.
+	type memberImport struct {
+		imp  *syntax.Import
+		el   ElementID
+		file int
+	}
+	index := make(map[psi.SnapshotID]int, len(b.snaps))
+	for i, s := range b.snaps {
+		index[s.ID()] = i
+	}
+	var imps []memberImport
+	for imp := range b.rec.memberImports {
+		if el, ok := b.where[imp]; ok {
+			imps = append(imps, memberImport{imp, el, index[el.Snapshot]})
 		}
+	}
+	slices.SortFunc(imps, func(a, c memberImport) int {
+		return cmp.Or(cmp.Compare(a.file, c.file), cmp.Compare(a.el.Node, c.el.Node))
+	})
+	for _, mi := range imps {
+		imp, el, s := mi.imp, mi.el, b.rec.memberImports[mi.imp]
 		path := b.node(el).ChildKind(psi.KindDOT_QUALIFIED_EXPRESSION)
 		var name psi.NodeRef
 		for c := path.FirstChild(); c.Valid(); c = c.NextSibling() {
