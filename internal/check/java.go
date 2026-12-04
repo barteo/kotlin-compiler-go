@@ -4045,6 +4045,12 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 	}
 	if !c.usable(cls, p) {
 		c.args(x, nil)
+		if cls.PackagePrivate && !cls.Missing && len(cls.TypeParams) == 0 {
+			// As K2's, the call of a package-private class's constructor
+			// from another package is still of the class's type: the
+			// property it initializes exposes it.
+			return types.ClassType(cls)
+		}
 		return types.InvalidType
 	}
 	if len(x.Args) == 1 && c.sam(cls) != nil && (cls.Fun || cls.KotlinName == "") {

@@ -1059,9 +1059,75 @@ func (c *Checker) contractDescription(call *syntax.Call, l *syntax.Lambda, o con
 			p = x.Pos()
 		}
 		c.errorf(p, "ERROR_IN_CONTRACT_DESCRIPTION", "error in contract description: not an effect that a contract can declare")
+		if x != nil {
+			// Looked up once the declarations are (see
+			// contractInferenceErrors).
+			c.contractReads = append(c.contractReads, contractRead{x, o})
+		}
 		c.nullNullWarnings(x)
 	}
 	return dropped
+}
+
+// contractRead is a statement of owner o's contract that isn't an effect.
+type contractRead struct {
+	x syntax.Expr
+	o contractOwner
+}
+
+// contractInferenceErrors reports the reads of the contract statements
+// that aren't effects, once the declarations are resolved.
+func (c *Checker) contractInferenceErrors() {
+	for _, r := range c.contractReads {
+		c.implicitTypeReads(r.x, r.o)
+	}
+	c.contractReads = nil
+}
+
+// implicitTypeReads reports, as kotlinc does, the reads in x, a statement
+// of owner o's contract that isn't an effect, of properties declared in
+// source whose type is inferred from their initializers or getters: K2
+// resolves the contract before the bodies those types come from, and the
+// read's type is an error (INFERENCE_ERROR). The contract isn't checked,
+// so only reads of a property of this@owner or of an object named are
+// looked up: this@Result.p, or SampleObject.p, of a val p = run { 10 }.
+func (c *Checker) implicitTypeReads(x syntax.Expr, o contractOwner) {
+	if x == nil || c.pkg == nil {
+		return
+	}
+	recvClass := func(e syntax.Expr) *types.ClassSym {
+		switch e := e.(type) {
+		case *syntax.This:
+			switch {
+			case o.class != "" && (e.Label == o.class || e.Label == "" && !o.recv):
+				return c.lookupClass(o.class)
+			case o.recv && (e.Label == o.name || e.Label == "") && o.fn != nil && o.fn.Sym != nil:
+				return c.classOf(o.fn.Sym.Recv)
+			}
+		case *syntax.Ident:
+			if cls := c.lookupClass(e.Name); cls != nil && cls.Object {
+				return cls
+			}
+		}
+		return nil
+	}
+	syntax.Inspect(x, func(n any) bool {
+		m, ok := n.(*syntax.Member)
+		if !ok {
+			return true
+		}
+		cls := recvClass(m.X)
+		if cls == nil || cls.External {
+			return true
+		}
+		if p := c.memberProp(cls, m.Name); p != nil {
+			if d, ok := p.Decl.(*syntax.PropDecl); ok && d.Type == nil && (d.Init != nil || d.Getter != nil) {
+				c.errorf(syntax.StartPos(m), "INFERENCE_ERROR", "cannot infer the type of '%s' while resolving the contract", m.Name)
+				return false
+			}
+		}
+		return true
+	})
 }
 
 // contextCallsInPlace returns the name of the context parameter x is a

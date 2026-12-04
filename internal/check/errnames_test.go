@@ -126,6 +126,32 @@ fun test(foo: Foo<Float>, f: (Foo<Float>, Int) -> Unit) {
     f.invoke(foo, "")
 }
 `, []string{"7:MEMBER_PROJECTED_OUT", "8:MEMBER_PROJECTED_OUT", "9:ARGUMENT_TYPE_MISMATCH"}},
+		// Declaration checks kotlinc reports apart: an abstract
+		// property's initializer and accessor, each bound in a cycle, a
+		// contract's read of a property of an inferred type, and the
+		// iterator of a range that doesn't resolve.
+		{"declaration check names", `
+import kotlin.contracts.*
+abstract class A {
+    abstract val e3: Int = 0; get() = 1
+    abstract var c3: Int = 0; set(v) {}
+}
+class B<T, F, E, K> where T : F?, F : E, E : F, E : K, K : E
+@OptIn(ExperimentalContracts::class)
+object O { val kind = InvocationKind.EXACTLY_ONCE }
+@OptIn(ExperimentalContracts::class)
+inline fun f(block: () -> Unit) {
+    contract { callsInPlace(block, O.kind) }
+    block()
+}
+fun g() {
+    for (j in collection) {}
+    for (j in unknown(1)) {}
+}
+`, []string{"12:ERROR_IN_CONTRACT_DESCRIPTION", "12:INFERENCE_ERROR", "16:ITERATOR_MISSING", "16:UNRESOLVED_REFERENCE",
+			"17:ITERATOR_MISSING", "17:UNRESOLVED_REFERENCE",
+			"4:ABSTRACT_PROPERTY_WITH_GETTER", "4:ABSTRACT_PROPERTY_WITH_INITIALIZER", "5:ABSTRACT_PROPERTY_WITH_INITIALIZER", "5:ABSTRACT_PROPERTY_WITH_SETTER",
+			"7:CYCLIC_GENERIC_UPPER_BOUND", "7:CYCLIC_GENERIC_UPPER_BOUND", "7:CYCLIC_GENERIC_UPPER_BOUND", "7:CYCLIC_GENERIC_UPPER_BOUND"}},
 		// K2's common supertype of an if's, a when's, a try's or an
 		// elvis's sides leaves out an error type where another is known.
 		{"joins with unresolved sides", `

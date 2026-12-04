@@ -284,8 +284,11 @@ type Checker struct {
 	// only in an inference that ran into the cycle too.
 	inferFrom int64
 	file      *syntax.File
-	pkg       *Package                   // the file's package
-	imports   map[string]*types.ClassSym // explicitly imported classes by name
+	pkg       *Package // the file's package
+	// contractReads are the contract statements that aren't effects,
+	// whose reads are reported once declarations are resolved.
+	contractReads []contractRead
+	imports       map[string]*types.ClassSym // explicitly imported classes by name
 	// aliasImports are the program's explicitly imported typealiases.
 	aliasImports map[string]*types.AliasSym
 	// conflictingImports are the names that two explicit imports of
@@ -1496,6 +1499,9 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 	for _, c := range checkers {
 		c.resolveSignatures()
 	}
+	for _, c := range checkers {
+		c.contractInferenceErrors()
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
@@ -2211,25 +2217,63 @@ func (c *Checker) resolveBounds(decls []*syntax.TypeParam) {
 				refs[d] = append(refs[d], ref)
 			}
 		}
-		c.checkBoundKinds(d, refs[d])
 	}
 	// A parameter can't be bounded by itself, T : T or E : E & Any, or
-	// through others, T : U, U : T. Such a bound is dropped, so that T
-	// has a bound to erase to.
-	var cyclic []*syntax.TypeParam
-	for _, d := range decls {
+	// through others, T : U, U : T, through any of their bounds. kotlinc
+	// reports each bound in the cycle, and nothing else of it. Such a
+	// bound is dropped, so that T has a bound to erase to.
+	reaches := func(from, to *types.TypeParamSym) bool {
 		seen := map[*types.TypeParamSym]bool{}
-		for p := d.Sym; len(p.Bounds) == 1 && p.Bounds[0].IsParam() && !seen[p]; {
+		var walk func(p *types.TypeParamSym) bool
+		walk = func(p *types.TypeParamSym) bool {
+			if p == to {
+				return true
+			}
+			if seen[p] {
+				return false
+			}
 			seen[p] = true
-			if p = p.Bounds[0].Param(); p == d.Sym {
-				cyclic = append(cyclic, d)
-				break
+			for _, b := range p.Bounds {
+				if b.IsParam() && walk(b.Param()) {
+					return true
+				}
+			}
+			return false
+		}
+		return walk(from)
+	}
+	cyclic := map[*syntax.TypeParam][]bool{}
+	for _, d := range decls {
+		for i, b := range d.Sym.Bounds {
+			if b.IsParam() && reaches(b.Param(), d.Sym) {
+				if cyclic[d] == nil {
+					cyclic[d] = make([]bool, len(d.Sym.Bounds))
+				}
+				cyclic[d][i] = true
 			}
 		}
 	}
-	for _, d := range cyclic {
-		c.errorf(d.P, "CYCLIC_GENERIC_UPPER_BOUND", "type parameter %s has cyclic upper bounds", d.Name)
-		d.Sym.Bounds = nil
+	for _, d := range decls {
+		cyc := cyclic[d]
+		if cyc == nil {
+			c.checkBoundKinds(d, refs[d], nil)
+			continue
+		}
+		for i, ref := range refs[d] {
+			if cyc[i] {
+				c.errorf(ref.P, "CYCLIC_GENERIC_UPPER_BOUND", "type parameter %s has cyclic upper bounds", d.Name)
+			}
+		}
+		c.checkBoundKinds(d, refs[d], cyc)
+	}
+	for d, cyc := range cyclic {
+		var kept []types.Type
+		for i, b := range d.Sym.Bounds {
+			if !cyc[i] {
+				kept = append(kept, b)
+			}
+		}
+		d.Sym.Bounds = kept
 	}
 	c.boundDefNotNull = savedDNN
 	for _, x := range dnn {
@@ -2263,13 +2307,17 @@ func (c *Checker) resolveBounds(decls []*syntax.TypeParam) {
 // checkBoundKinds reports what kotlinc reports of a type parameter's
 // several bounds: only one of them can be a class, and a type parameter
 // can't be one of them.
-func (c *Checker) checkBoundKinds(d *syntax.TypeParam, refs []*syntax.TypeRef) {
+//
+// cyclic, if not nil, marks the bounds in a cycle, which are reported as
+// such instead.
+func (c *Checker) checkBoundKinds(d *syntax.TypeParam, refs []*syntax.TypeRef, cyclic []bool) {
 	if len(d.Sym.Bounds) < 2 {
 		return
 	}
 	classes := 0
 	for i, b := range d.Sym.Bounds {
 		switch {
+		case cyclic != nil && cyclic[i]:
 		case b.IsParam():
 			c.errorf(refs[i].P, "BOUNDS_NOT_ALLOWED_IF_BOUNDED_BY_TYPE_PARAMETER", "type parameter cannot have any other bounds if it's bounded by another type parameter")
 		case classUpperBound(b):
@@ -3164,17 +3212,25 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 	case d.Abstract && ext:
 		// Reported with the accessors, by externalAccessors.
 	case sym.Abstract && d.Field == nil && (d.Init != nil || d.Getter != nil || d.Setter != nil):
-		name := "ABSTRACT_PROPERTY_WITH_INITIALIZER"
-		if d.Init == nil && d.Getter != nil {
-			name = "ABSTRACT_PROPERTY_WITH_GETTER"
-		} else if d.Init == nil {
-			name = "ABSTRACT_PROPERTY_WITH_SETTER"
-		}
-		p := d.P
+		// Each of the initializer, at its start, and the accessors with
+		// bodies, as kotlinc reports them.
+		msg := "an abstract property cannot have an initializer or accessors"
 		if d.Init != nil {
-			p = syntax.StartPos(d.Init) // at the initializer, as kotlinc
+			c.errorf(syntax.StartPos(d.Init), "ABSTRACT_PROPERTY_WITH_INITIALIZER", "%s", msg)
 		}
-		c.errorf(p, name, "an abstract property cannot have an initializer or accessors")
+		withBody := func(a *syntax.FunDecl) bool { return a != nil && (a.Body != nil || a.ExprBody != nil) }
+		accessorPos := func(a *syntax.FunDecl) syntax.Pos {
+			if d.Init != nil && a.P.Line != 0 {
+				return a.P // on the accessor's line, past the initializer
+			}
+			return d.P
+		}
+		if withBody(d.Getter) || d.Init == nil && d.Getter != nil {
+			c.errorf(accessorPos(d.Getter), "ABSTRACT_PROPERTY_WITH_GETTER", "%s", msg)
+		}
+		if withBody(d.Setter) || d.Init == nil && d.Getter == nil && d.Setter != nil {
+			c.errorf(accessorPos(d.Setter), "ABSTRACT_PROPERTY_WITH_SETTER", "%s", msg)
+		}
 		if d.SetterVis == syntax.Private && d.Mutable && d.SetterVisP.Line != 0 && d.Visibility != syntax.Private {
 			// Reported too, as by kotlinc: abstract var b: Int = 0; private set.
 			c.errorf(d.SetterVisP, "PRIVATE_SETTER_FOR_ABSTRACT_PROPERTY", "private setters are not allowed for abstract properties")
