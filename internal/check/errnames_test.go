@@ -64,6 +64,29 @@ func TestErrorNames(t *testing.T) {
 		name, src string
 		want      []string
 	}{
+		// A local class's member whose type is inferred from its body,
+		// used in its own header's annotations, runs into its type's
+		// resolution in K2; a top-level one, or one typed by its
+		// initializer, doesn't.
+		{"recursive annotation arguments in local classes", `
+annotation class Anno(val number: Int)
+fun local() {
+    class L {
+        @Anno(f(1))
+        fun f(@Anno(f(2)) p: Int = 0) = 1
+        @Anno(p)
+        val p get() = 2
+        @Anno(q)
+        val q = 3
+        val @receiver:Anno(4.r) Int.r get() = 4
+    }
+}
+@Anno(g(1))
+fun g(x: Int) = x
+`, []string{"11:ANNOTATION_ARGUMENT_MUST_BE_CONST", "11:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM",
+			"14:ANNOTATION_ARGUMENT_MUST_BE_CONST", "5:ANNOTATION_ARGUMENT_MUST_BE_CONST", "5:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM",
+			"6:ANNOTATION_ARGUMENT_MUST_BE_CONST", "6:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM",
+			"7:ANNOTATION_ARGUMENT_MUST_BE_CONST", "7:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "9:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION"}},
 		// K2's common supertype of an if's, a when's, a try's or an
 		// elvis's sides leaves out an error type where another is known.
 		{"joins with unresolved sides", `
