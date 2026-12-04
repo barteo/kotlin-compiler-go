@@ -255,6 +255,7 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 			l.deadLabel(e, outer...)
 		} else {
 			l.deadLabel(e, append(outer, name)...)
+			syntax.SetLabelPos(e, l.pos(n))
 		}
 		return e
 	case psi.KindANNOTATED_EXPRESSION:

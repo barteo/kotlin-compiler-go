@@ -3521,6 +3521,7 @@ func (p *parser) parsePrimary() Expr {
 			l.Label = t.Text
 		} else {
 			p.deadLabel(x, t.Text)
+			SetLabelPos(x, t.Pos)
 		}
 		return x
 	}

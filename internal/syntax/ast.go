@@ -1366,7 +1366,31 @@ type exprBase struct {
 	// parentheses, which end its chain: (a?.b)[i] indexes a nullable
 	// value, where a?.b[i] is a?.b?.get(i). See Parenthesized.
 	Paren bool
+	// LabelP is where a label that nothing can jump to starts, l@ in
+	// l@ x = 1, which kotlinc reports on an assignment's target
+	// (WRAPPED_LHS_IN_ASSIGNMENT_WARNING); zero if there is none.
+	LabelP Pos
 }
+
+// SetLabelPos records that x is written after a label at p that has no
+// effect, l@ x (see exprBase.LabelP).
+func SetLabelPos(x Expr, p Pos) {
+	if l, ok := x.(interface{ setLabelPos(Pos) }); ok {
+		l.setLabelPos(p)
+	}
+}
+
+// LabelPos returns where the label that x is written after starts, or
+// the zero Pos.
+func LabelPos(x Expr) Pos {
+	if l, ok := x.(interface{ labelPos() Pos }); ok {
+		return l.labelPos()
+	}
+	return Pos{}
+}
+
+func (e *exprBase) setLabelPos(p Pos) { e.LabelP = p }
+func (e *exprBase) labelPos() Pos     { return e.LabelP }
 
 func (e *exprBase) Pos() Pos             { return e.P }
 func (e *exprBase) Type() types.Type     { return e.T }

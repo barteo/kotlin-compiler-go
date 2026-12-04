@@ -220,12 +220,18 @@ func (c *Checker) noteMaybeNull(n syntax.Expr, t types.Type) {
 // as kotlinc's FirParenthesizedLhsVariableAssignmentChecker and
 // FirParenthesizedLhsSetOperatorChecker do. annotated is where an
 // annotation of the statement, @A x = v, starts, if it has one. A label,
-// l@ x = v, which kc's parser doesn't keep, isn't reported.
+// l@ x = v, wraps it too, from the label on.
 func (c *Checker) wrappedLHS(x syntax.Expr, annotated syntax.Pos) {
 	x = unchecked(x)
 	at, wrapped := syntax.StartPos(x), annotated.Line > 0
 	if wrapped {
 		at = annotated
+	}
+	if lp := syntax.LabelPos(x); lp.Line > 0 {
+		if !wrapped {
+			at = lp
+		}
+		wrapped = true
 	}
 	wrapped = wrapped || c.hasAnnotations(x)
 	switch x := x.(type) {
