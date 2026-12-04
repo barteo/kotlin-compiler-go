@@ -8135,7 +8135,7 @@ tests/regressions/kt32507.kt	accepts valid
 tests/regressions/kt32792.kt	rejects invalid	on an expected line	
 tests/regressions/kt328.kt	rejects invalid	on an expected line	
 tests/regressions/kt32836.kt	accepts valid		
-tests/regressions/kt334.kt	accepts invalid	ARGUMENT_TYPE_MISMATCH	kt334.kt:7: ARGUMENT_TYPE_MISMATCH
+tests/regressions/kt334.kt	rejects invalid	on an expected line	
 tests/regressions/kt335.336.kt	accepts valid		
 tests/regressions/kt337.kt	accepts valid		
 tests/regressions/kt352.kt	rejects invalid	on an expected line	

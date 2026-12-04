@@ -381,6 +381,15 @@ own tests.
     it as K2 does, but leaves the builder's variables uninferred even
     where a call before it gave them a type, and words the errors of
     the members of a value whose type wasn't inferred differently.
+    A call on the lambda's receiver of an extension that doesn't take
+    it, `this.f()` for `fun Number.f()` in `buildList { }`, fails the
+    system as K2's does (KT-87881), leaving the builder's variables
+    inferred: kc reports the receiver, then the arguments of the
+    synthetic calls after it, the operands of an equality with an `if`
+    or a `when` and the branches of an `if`, a `when` or a `try` used as
+    a value or ending the lambda, with `SMARTCAST_TO_TYPE_VARIABLE` on a
+    variable compared with one. Only these three tests' cases and
+    `try` were checked against K2.
   - A variable that is a component of a smart cast's intersection,
     `OTv & A` after `x is A` or an assignment, is fixed for a member as
     K2 fixes it, but where nothing bounds it yet K2 reports that the
@@ -748,12 +757,13 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   where the call's expected type would have `T` not null:
   `val s: Set<String> = java.util.HashSet(setOf(null))` is an error.
 - A type written as a Java class that Kotlin maps to a built-in type,
-  as `java.lang.CharSequence` or `java.lang.Comparable`, is the
-  built-in type: `kotlinc` keeps the Java class, so that a
-  `java.lang.Comparable<*>` isn't a `kotlin.Comparable<*>`. Only a
-  smart cast by `is java.lang.CharSequence` keeps the Java class's
-  `length()` method callable. So is a type written as one of the
-  classes `kotlin.jvm.functions.FunctionN`, the function type, but where
+  by its qualified name or a name an explicit import gives it, as
+  `java.lang.Comparable<*>` or `java.util.List<Int>`, is the Java class,
+  as in K2: it has the Java class's members, and isn't the built-in
+  type nor a subtype or supertype of it, but `java.lang.Object`, which is
+  `Any`. Not `java.lang.String`, which is `String`, where `kotlinc`
+  keeps the Java class. A type written as one of the classes
+  `kotlin.jvm.functions.FunctionN` is the function type, but where
   a lambda, an anonymous function or a callable reference initializes a
   property or a variable of that type, which is an error, as with
   `kotlinc`: one passed for a parameter of that type is taken.

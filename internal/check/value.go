@@ -86,7 +86,7 @@ func (c *Checker) valueParam(d *syntax.ClassDecl) {
 	if cls.Super != nil && cls.Super.Name != "java/lang/Object" {
 		c.errorf(d.P, "VALUE_CLASS_CANNOT_EXTEND_CLASSES", "value class cannot extend classes")
 	}
-	if c.isSubclassOf(cls, "java/lang/Cloneable") {
+	if c.isSubclassOfJava(cls, "java/lang/Cloneable") {
 		c.errorf(valueModPos(d), "VALUE_CLASS_CANNOT_BE_CLONEABLE", "value class cannot be 'Cloneable'")
 	}
 	t := cp.Sym.Type

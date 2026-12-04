@@ -158,6 +158,9 @@ func (c *Checker) tryExpr(x *syntax.Try, want types.Type, valueUsed bool) types.
 			result = j
 		}
 	}
+	if len(c.pclaRuns) > 0 && (valueUsed || c.pclaLambdaTail(x)) {
+		c.pclaFailedBranches(x.P, bodies...)
+	}
 	if pending != nil {
 		result = c.completeBranches(*pending, result, want, true, jumped(*pending, ts, bodies))
 	}

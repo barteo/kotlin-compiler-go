@@ -226,6 +226,17 @@ func (c *Checker) castInfo(t types.Type, depth int) (castTypeInfo, bool) {
 		if cls.Name == "kotlin/Unit" {
 			return c.castInfo(types.UnitType, depth+1) // the object's class, of is Unit
 		}
+		if k := c.kotlinView(cls); k != cls {
+			// As the Kotlin class: java.lang.CharSequence as CharSequence.
+			if t.A != nil {
+				args := make([]types.Arg, len(k.TypeParams))
+				for i := range args {
+					args[i] = types.Arg{V: types.Star}
+				}
+				return c.castInfo(types.GenericType(k, args), depth+1)
+			}
+			return c.castInfo(types.ClassType(k), depth+1)
+		}
 		if cls.Missing || mappedClasses[cls.Name] || cls.Anonymous {
 			return castTypeInfo{}, false
 		}
@@ -261,11 +272,30 @@ func (c *Checker) castInfo(t types.Type, depth int) (castTypeInfo, bool) {
 	return castTypeInfo{}, false
 }
 
+// keptJavaSub reports whether class type t has a supertype written as
+// the Java class itself of a built-in type whose Kotlin class is u's or
+// a subclass of it: kotlinc's casts judge class JSub : java.lang.CharSequence
+// as a CharSequence.
+func (c *Checker) keptJavaSub(t, u types.Type) bool {
+	if t.K != types.Class || u.K != types.Class || t.C == nil || u.C == nil {
+		return false
+	}
+	found := false
+	t.C.Supertypes(func(s *types.ClassSym) bool {
+		if s.JavaItself {
+			k := c.kotlinView(s)
+			found = k != s && (k == u.C || c.isSubclassOfJava(k, u.C.Name))
+		}
+		return !found
+	})
+	return found
+}
+
 // erasedSub reports whether the intersection of types ts is a subtype of
 // the intersection of us.
 func (c *Checker) erasedSub(ts, us []types.Type) bool {
 	for _, u := range us {
-		if !slices.ContainsFunc(ts, func(t types.Type) bool { return c.subtype(t, u) }) {
+		if !slices.ContainsFunc(ts, func(t types.Type) bool { return c.subtype(t, u) || c.keptJavaSub(t, u) }) {
 			return false
 		}
 	}

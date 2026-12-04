@@ -1301,6 +1301,11 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 			// as equals' argument: ::top == Int::intExt.
 			yWant = noWant
 		}
+		if branching(x.Y) {
+			// As in Kotlin, an if or a when compared is resolved on its
+			// own, as equals' argument: s == if (c) 10 else "20".
+			yWant = noWant
+		}
 		if signedIntLit(x.Y) && !c.plugin {
 			// An integer literal compared is an Int, as on the left: x ==
 			// 3 for a Long x is an error, as 3 == x is. A plugin's code
@@ -1311,6 +1316,9 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 		yt := c.value(x.Y, yWant)
 		x.OpType = c.castEquality(x, xt, yt)
 		c.noteIdentTypes(x, xt, yt)
+		if len(c.pclaRuns) > 0 {
+			c.pclaFailedEquality(x)
+		}
 		return types.BoolType
 	}
 
@@ -1500,6 +1508,11 @@ func (c *Checker) wantType(x syntax.Expr, t, w types.Type) {
 func (c *Checker) equality(p syntax.Pos, op syntax.Kind, xt, yt types.Type) types.Type {
 	if xt.K == types.Invalid || yt.K == types.Invalid {
 		return types.InvalidType
+	}
+	if mx, my := c.kotlinViewType(xt), c.kotlinViewType(yt); mx != xt || my != yt {
+		// A Java class itself is compared as the Kotlin class, as kotlinc
+		// compares it: "a" == x for an x of java.lang.CharSequence.
+		return c.equality(p, op, mx, my)
 	}
 	if xt.K == types.Unit || yt.K == types.Unit {
 		// kotlin.Unit is an object: x == Unit for an x of type R or Any
@@ -1778,16 +1791,21 @@ func canHaveSubtypesK1(t types.Type) bool {
 
 // componentEquality reports whether op applies to a component of
 // intersection xt or yt and the other operand's type, or a component of
-// it.
+// it, each judged as the Kotlin class of a Java class itself, as kotlinc
+// judges it: "a" == x for an x smart cast to java.lang.CharSequence.
 func (c *Checker) componentEquality(p syntax.Pos, op syntax.Kind, xt, yt types.Type) bool {
-	if !xt.IsIntersection() && !yt.IsIntersection() {
+	if !xt.IsIntersection() && !yt.IsIntersection() && !c.hasKeptJava(xt) && !c.hasKeptJava(yt) {
 		return false
 	}
 	comps := func(t types.Type) []types.Type {
 		if t.IsIntersection() {
-			return t.Param().Bounds
+			var out []types.Type
+			for _, b := range t.Param().Bounds {
+				out = append(out, c.kotlinViewType(b))
+			}
+			return out
 		}
-		return []types.Type{t}
+		return []types.Type{c.kotlinViewType(t)}
 	}
 	n := len(c.errs)
 	defer func() { c.errs = c.errs[:n] }()
@@ -2403,7 +2421,6 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 		}
 		key := k
 		k.t = c.isNarrowed(k.t, x.Target)
-		k.javaClass = x.Ref != nil && strings.HasPrefix(x.Ref.Name, "java.") && x.Target.K == types.Class && builtinJava[x.Target.C.Name]
 		n := append(append([]narrow{k}, safe...), c.impliedBy(k)...)
 		if others != nil && !others.empty() {
 			n = c.excluding(n, key, others)
@@ -4509,6 +4526,7 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 				return types.InvalidType
 			}
 			if c.wrongReceiver(fn.P, name, true) {
+				c.pclaWrongReceiver(x, nil, fn.P, name)
 				c.args(x, nil)
 				return c.wrongRecvRet
 			}
@@ -5662,6 +5680,7 @@ func (c *Checker) builtinMember(x *syntax.Call, fn *syntax.Member, rt types.Type
 			return types.InvalidType
 		}
 		if c.wrongReceiver(fn.P, fn.Name, false) {
+			c.pclaWrongReceiver(x, fn.X, fn.P, fn.Name)
 			c.args(x, nil)
 			return c.wrongRecvRet
 		}
@@ -5785,6 +5804,9 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 	c.pop()
 	if x.Else == nil {
 		exits = append(exits, c.startExit(vars, whenFalse))
+		if len(c.pclaRuns) > 0 && (valueUsed || c.pclaLambdaTail(x)) {
+			c.pclaFailedBranches(x.P, x.Then)
+		}
 		if valueUsed && !c.tailIfs[x] {
 			c.markElseless(x)
 		}
@@ -5800,6 +5822,9 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 	exits = append(exits, c.watchExit(vars))
 	elseT := c.ifBranch(x.Else, lambdaBranchWant(x.Else, thenT, want, valueUsed), valueUsed, sink == nil, &pending)
 	c.pop()
+	if len(c.pclaRuns) > 0 && (valueUsed || c.pclaLambdaTail(x)) {
+		c.pclaFailedBranches(x.P, x.Then, x.Else)
+	}
 	jumps := jumped(pending, []types.Type{thenT, elseT}, []*syntax.Block{x.Then, x.Else})
 	if !valueUsed {
 		c.selectBound(pending, x.Then, x.Else)
@@ -6715,6 +6740,13 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 			}
 			result = t
 		}
+	}
+	if len(c.pclaRuns) > 0 && (valueUsed || c.pclaLambdaTail(x)) {
+		bodies := make([]*syntax.Block, len(x.Branches))
+		for i, br := range x.Branches {
+			bodies[i] = br.Body
+		}
+		c.pclaFailedBranches(x.P, bodies...)
 	}
 	if hasSubj && x.SubjVar == "" {
 		// Nor values the subject is known not to be: E.A after

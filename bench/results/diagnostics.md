@@ -6,16 +6,16 @@ Of 11558 test files, 2303 are skipped and 9255 run.
 
 | Result | Tests | Share |
 |:---|---:|---:|
-| rejects invalid | 4810 | 52.0% |
+| rejects invalid | 4811 | 52.0% |
 | accepts valid | 4439 | 48.0% |
-| accepts invalid | 5 | 0.1% |
+| accepts invalid | 4 | 0.0% |
 | rejects valid | 0 | 0.0% |
 | parse/unsupported | 1 | 0.0% |
 | crash | 0 | 0.0% |
 
 *Rejects invalid* and *accepts valid* agree with kotlinc. *Accepts invalid* is code kotlinc rejects that kc compiles; *rejects valid*, code kotlinc compiles that kc's checker rejects. Both are bugs. A *parse/unsupported* test uses a feature kc doesn't support, which says nothing about its checks.
 
-Of the 4810 tests both reject, kc reports an error on the line of an expected one in 4788.
+Of the 4811 tests both reject, kc reports an error on the line of an expected one in 4789.
 
 A test is invalid if it stops before the backend or marks an error: one that runs to it (`CODEGEN`) can mark the JVM backend's errors, such as `CONFLICTING_JVM_DECLARATIONS`. Of the tests run, 224 stop at `FRONTEND` but mark no error: most add the `CHECK_TYPE` helpers, whose names (`_`) kotlinc reports outside the test infrastructure, and count as valid; the others leave their errors out with the `DIAGNOSTICS` directive. 123 run to the backend and mark one. 3 marked names have no declared severity (debug information, for one), and count as neither.
 
@@ -61,7 +61,6 @@ Tests kotlinc rejects that kc compiles, by the errors their markup expects. A te
 | Expected error | Tests | Only error | Examples |
 |:---|---:|---:|:---|
 | `(no error marked)` | 4 | 4 | `tests/j+k/missingTypeOfParameterInFakeOverride_1.kt`, `tests/nullableTypes/nullAssertOnTypeWithNullableUpperBound.kt` |
-| `ARGUMENT_TYPE_MISMATCH` | 1 | 1 | `tests/regressions/kt334.kt` |
 
 ## Rejects valid
 
@@ -71,21 +70,21 @@ Tests kotlinc compiles that kc's checker rejects, by kc's first error, with name
 
 For each expected error of the tests kc checked (not unsupported), whether kc reported an error on its line. Sorted by the errors kc missed.
 
-kc reports 23846 of 23886 expected errors (99.8%) on their lines. Of the 627 diagnostics expected, kc reports every one of 612 on its line; the table lists the other 15.
+kc reports 23854 of 23886 expected errors (99.9%) on their lines. Of the 627 diagnostics expected, kc reports every one of 612 on its line; the table lists the other 15.
 
 | Diagnostic | Expected | Reported | Missed |
 |:---|---:|---:|---:|
 | `UNRESOLVED_REFERENCE` | 2726 | 2714 | 12 |
-| `ARGUMENT_TYPE_MISMATCH` | 1591 | 1582 | 9 |
 | `UNRESOLVED_IMPORT` | 58 | 55 | 3 |
+| `ARGUMENT_TYPE_MISMATCH` | 1591 | 1589 | 2 |
 | `BUILDER_INFERENCE_STUB_RECEIVER` | 17 | 15 | 2 |
 | `CANNOT_INFER_PARAMETER_TYPE` | 688 | 686 | 2 |
-| `INITIALIZER_TYPE_MISMATCH` | 439 | 437 | 2 |
 | `RETURN_TYPE_MISMATCH` | 434 | 432 | 2 |
 | `ARGUMENT_PASSED_TWICE` | 16 | 15 | 1 |
 | `ASSIGNMENT_TYPE_MISMATCH` | 114 | 113 | 1 |
 | `CANNOT_CHECK_FOR_ERASED` | 33 | 32 | 1 |
 | `COMPANION_BLOCK_MEMBER_EXTENSION` | 1 | 0 | 1 |
+| `INITIALIZER_TYPE_MISMATCH` | 439 | 438 | 1 |
 | `NON_PUBLIC_CALL_FROM_PUBLIC_INLINE` | 90 | 89 | 1 |
 | `NO_VALUE_FOR_PARAMETER` | 179 | 178 | 1 |
 | `RETURN_NOT_ALLOWED` | 64 | 63 | 1 |
@@ -97,23 +96,23 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 | Cause | Missed | Share | Most missed |
 |:---|---:|---:|:---|
-| accepted | 1 | 2.5% | `ARGUMENT_TYPE_MISMATCH` 1 |
-| environment | 5 | 12.5% | `UNRESOLVED_IMPORT` 3, `UNRESOLVED_REFERENCE` 2 |
-| syntax-error | 6 | 15.0% | `UNRESOLVED_REFERENCE` 3, `COMPANION_BLOCK_MEMBER_EXTENSION` 1, `RETURN_NOT_ALLOWED` 1, `RETURN_TYPE_MISMATCH` 1 |
+| accepted | 0 | 0.0% |  |
+| environment | 5 | 15.6% | `UNRESOLVED_IMPORT` 3, `UNRESOLVED_REFERENCE` 2 |
+| syntax-error | 6 | 18.8% | `UNRESOLVED_REFERENCE` 3, `COMPANION_BLOCK_MEMBER_EXTENSION` 1, `RETURN_NOT_ALLOWED` 1, `RETURN_TYPE_MISMATCH` 1 |
 | module-not-compiled | 0 | 0.0% |  |
-| nearby | 12 | 30.0% | `UNRESOLVED_REFERENCE` 4, `ARGUMENT_PASSED_TWICE` 1, `ARGUMENT_TYPE_MISMATCH` 1, `ASSIGNMENT_TYPE_MISMATCH` 1, `CANNOT_CHECK_FOR_ERASED` 1 |
-| missing-check | 16 | 40.0% | `ARGUMENT_TYPE_MISMATCH` 7, `UNRESOLVED_REFERENCE` 3, `BUILDER_INFERENCE_STUB_RECEIVER` 2, `CANNOT_INFER_PARAMETER_TYPE` 2, `INITIALIZER_TYPE_MISMATCH` 1 |
+| nearby | 12 | 37.5% | `UNRESOLVED_REFERENCE` 4, `ARGUMENT_PASSED_TWICE` 1, `ARGUMENT_TYPE_MISMATCH` 1, `ASSIGNMENT_TYPE_MISMATCH` 1, `CANNOT_CHECK_FOR_ERASED` 1 |
+| missing-check | 9 | 28.1% | `UNRESOLVED_REFERENCE` 3, `BUILDER_INFERENCE_STUB_RECEIVER` 2, `CANNOT_INFER_PARAMETER_TYPE` 2, `ARGUMENT_TYPE_MISMATCH` 1, `RETURN_TYPE_MISMATCH` 1 |
 
 ### Errors by name
 
-kc reports 23001 of the 23886 expected errors (96.3%) on their lines under kotlinc's names, and 845 (3.5% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 23021 of the 23886 expected errors (96.4%) on their lines under kotlinc's names, and 833 (3.5% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
-Of those, 425 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 353 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 67 are *mixed*.
+Of those, 421 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 345 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 67 are *mixed*.
 
 | Kind | Errors | Most often |
 |:---|---:|:---|
-| secondary | 425 | `UNRESOLVED_REFERENCE` 75, `ARGUMENT_TYPE_MISMATCH` 47, `CANNOT_INFER_PARAMETER_TYPE` 35, `RETURN_TYPE_MISMATCH` 12, `NO_VALUE_FOR_PARAMETER` 9 |
-| other name | 353 | `UNRESOLVED_REFERENCE` 34, `ARGUMENT_TYPE_MISMATCH` 26, `NONE_APPLICABLE` 19, `UNSUPPORTED_FEATURE` 15, `CANNOT_INFER_PARAMETER_TYPE` 13 |
+| secondary | 421 | `UNRESOLVED_REFERENCE` 75, `ARGUMENT_TYPE_MISMATCH` 43, `CANNOT_INFER_PARAMETER_TYPE` 35, `RETURN_TYPE_MISMATCH` 12, `NO_VALUE_FOR_PARAMETER` 9 |
+| other name | 345 | `UNRESOLVED_REFERENCE` 34, `NONE_APPLICABLE` 19, `ARGUMENT_TYPE_MISMATCH` 18, `UNSUPPORTED_FEATURE` 15, `CANNOT_INFER_PARAMETER_TYPE` 13 |
 | mixed | 67 | `NULL_FOR_NONNULL_TYPE` 10, `CANNOT_INFER_PARAMETER_TYPE` 7, `INAPPLICABLE_CANDIDATE` 4, `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` 4, `UNRESOLVED_REFERENCE` 4 |
 
 The diagnostics kc reports most often under other names:
@@ -121,7 +120,7 @@ The diagnostics kc reports most often under other names:
 | Diagnostic | Expected | Reported | Named | Other name |
 |:---|---:|---:|---:|---:|
 | `UNRESOLVED_REFERENCE` | 2726 | 2714 | 2601 | 113 |
-| `ARGUMENT_TYPE_MISMATCH` | 1591 | 1582 | 1507 | 75 |
+| `ARGUMENT_TYPE_MISMATCH` | 1591 | 1589 | 1526 | 63 |
 | `CANNOT_INFER_PARAMETER_TYPE` | 688 | 686 | 631 | 55 |
 | `NONE_APPLICABLE` | 165 | 165 | 139 | 26 |
 | `INAPPLICABLE_CANDIDATE` | 133 | 133 | 113 | 20 |
@@ -140,7 +139,7 @@ The diagnostics kc reports most often under other names:
 | `ASSIGNMENT_TYPE_MISMATCH` | 114 | 113 | 105 | 8 |
 | `CANNOT_INFER_IT_PARAMETER_TYPE` | 8 | 8 | 0 | 8 |
 | `CANNOT_INFER_VALUE_PARAMETER_TYPE` | 92 | 92 | 84 | 8 |
-| `INITIALIZER_TYPE_MISMATCH` | 439 | 437 | 429 | 8 |
+| `INITIALIZER_TYPE_MISMATCH` | 439 | 438 | 430 | 8 |
 | `WRONG_MODIFIER_CONTAINING_DECLARATION` | 66 | 66 | 58 | 8 |
 | `WRONG_MODIFIER_TARGET` | 399 | 399 | 391 | 8 |
 | `CANNOT_INFER_RECEIVER_PARAMETER_TYPE` | 8 | 8 | 1 | 7 |
@@ -166,11 +165,10 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | Expected | kc | Count |
 |:---|:---|---:|
 | `UNRESOLVED_REFERENCE` | `SYNTAX` | 38 |
-| `ARGUMENT_TYPE_MISMATCH` | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 11 |
-| `ARGUMENT_TYPE_MISMATCH` | `RETURN_TYPE_MISMATCH` | 9 |
 | `ARGUMENT_TYPE_MISMATCH` | `UNRESOLVED_REFERENCE` | 9 |
 | `CANNOT_INFER_PARAMETER_TYPE` | `UNRESOLVED_REFERENCE` | 9 |
 | `ARGUMENT_TYPE_MISMATCH` | `CANNOT_INFER_PARAMETER_TYPE` | 8 |
+| `ARGUMENT_TYPE_MISMATCH` | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 8 |
 | `MEMBER_PROJECTED_OUT` | `ARGUMENT_TYPE_MISMATCH` | 8 |
 | `NULL_FOR_NONNULL_TYPE` | `INAPPLICABLE_CANDIDATE,UPPER_BOUND_VIOLATED` | 8 |
 | `UNRESOLVED_REFERENCE` | `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` | 8 |
@@ -205,7 +203,8 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `UNSUPPORTED_FEATURE` | `NAMED_PARAMETER_NOT_FOUND` | 4 |
 | `VARIABLE_WITH_NO_TYPE_NO_INITIALIZER` | `SYNTAX` | 4 |
 | `ABSTRACT_PROPERTY_WITH_GETTER` | `ABSTRACT_PROPERTY_WITH_INITIALIZER` | 3 |
-| *429 more* | | |
+| `ABSTRACT_PROPERTY_WITH_SETTER` | `ABSTRACT_PROPERTY_WITH_INITIALIZER,UNRESOLVED_REFERENCE` | 3 |
+| *428 more* | | |
 
 ## Errors kotlinc doesn't report
 
@@ -213,11 +212,11 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 
 | Error | Count |
 |:---|---:|
-| `UNRESOLVED_REFERENCE` | 46 |
+| `UNRESOLVED_REFERENCE` | 45 |
 | `ARGUMENT_TYPE_MISMATCH` | 31 |
 | `CANNOT_INFER_PARAMETER_TYPE` | 27 |
-| `OVERLOAD_RESOLUTION_AMBIGUITY` | 14 |
 | `INITIALIZER_TYPE_MISMATCH` | 10 |
+| `OVERLOAD_RESOLUTION_AMBIGUITY` | 7 |
 | `UNRESOLVED_IMPORT` | 5 |
 | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 5 |
 | `ABSTRACT_MEMBER_NOT_IMPLEMENTED` | 4 |
@@ -233,7 +232,6 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | `UNDERSCORE_USAGE_WITHOUT_BACKTICKS` | 3 |
 | `VAL_REASSIGNMENT` | 3 |
 | `there'_'B.Bn'` | 3 |
-| `CANNOT_INFER_VALUE_PARAMETER_TYPE` | 2 |
 | `CONFLICTING_JVM_DECLARATIONS` | 2 |
 | `CONFLICTING_OVERLOADS` | 2 |
 | `INNER_CLASS_CONSTRUCTOR_NO_RECEIVER` | 2 |
@@ -243,6 +241,7 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | `NON_PUBLIC_CALL_FROM_PUBLIC_INLINE` | 2 |
 | `NOTHING_TO_OVERRIDE` | 2 |
 | `NO_VALUE_FOR_PARAMETER` | 2 |
+| `NULL_FOR_NONNULL_TYPE` | 2 |
 | *39 more* | |
 
 ## Unsupported features
@@ -263,9 +262,9 @@ At each step, the feature that unblocks the most tests given the ones before it.
 
 ## Warnings
 
-Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 4406 of the 4462 warnings the tests expect (98.7%) on their lines, and 23 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
+Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 4411 of the 4462 warnings the tests expect (98.9%) on their lines, and 23 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
 
-Of the 148 warnings kc reports, 109 are on every line the tests expect them and nowhere else; the table lists the other 39.
+Of the 149 warnings kc reports, 111 are on every line the tests expect them and nowhere else; the table lists the other 38.
 
 | Warning kc reports | Expected | On their lines | Elsewhere |
 |:---|---:|---:|---:|
@@ -283,7 +282,6 @@ Of the 148 warnings kc reports, 109 are on every line the tests expect them and 
 | `OPT_IN_USAGE` | 83 | 80 | 0 |
 | `FINAL_UPPER_BOUND` | 76 | 73 | 0 |
 | `EXTENSION_SHADOWED_BY_MEMBER` | 75 | 73 | 0 |
-| `PLATFORM_CLASS_MAPPED_TO_KOTLIN` | 62 | 60 | 0 |
 | `USELESS_ELVIS` | 50 | 49 | 0 |
 | `RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` | 49 | 48 | 0 |
 | `REDUNDANT_PROJECTION` | 49 | 49 | 2 |
@@ -313,6 +311,5 @@ The warnings the tests expect that kc doesn't report, as a backlog.
 
 | Warning | Count |
 |:---|---:|
-| `SMARTCAST_TO_TYPE_VARIABLE` | 3 |
 | `WRAPPED_LHS_IN_ASSIGNMENT_WARNING` | 1 |
 

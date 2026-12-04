@@ -1228,7 +1228,7 @@ func (c *Checker) overridden(cls *types.ClassSym, f *types.FunSym) []*types.FunS
 	var out []*types.FunSym
 	// Kotlin sees only Any's members of Object: an interface's clone()
 	// overrides nothing, unless it is Cloneable's.
-	anyOnly := !anyMember[f.Name] && !c.isSubclassOf(cls, "java/lang/Cloneable")
+	anyOnly := !anyMember[f.Name] && !c.isSubclassOfJava(cls, "java/lang/Cloneable")
 	cls.Supertypes(func(s *types.ClassSym) bool {
 		if s == cls || anyOnly && s.Name == "java/lang/Object" {
 			return true

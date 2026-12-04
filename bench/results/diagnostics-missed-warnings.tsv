@@ -15,9 +15,6 @@ tests/controlFlowAnalysis/unnecessaryLateinit/secondaryConstructorDelegateItself
 tests/crv/ignorabilityOnClassMembers.kt	ignorabilityOnClassMembers.kt:65	UNUSED_EXPRESSION	missing-check
 tests/destructuring/annotationInFullForm.kt	annotationInFullForm.kt:10	WRAPPED_LHS_IN_ASSIGNMENT_WARNING	syntax-error
 tests/enum/equalityOfFlexibleTypeParameters.kt	B.kt:3	FORBIDDEN_IDENTITY_EQUALS_WARNING	missing-check
-tests/expectedSomeTypesCrash.kt	expectedSomeTypesCrash.kt:12	SMARTCAST_TO_TYPE_VARIABLE	missing-check
-tests/expectedSomeTypesCrash_Miminized.kt	expectedSomeTypesCrash_Miminized.kt:11	SMARTCAST_TO_TYPE_VARIABLE	missing-check
-tests/expectedSomeTypesCrash_TypeVariableInDfa.kt	expectedSomeTypesCrash_TypeVariableInDfa.kt:13	SMARTCAST_TO_TYPE_VARIABLE	missing-check
 tests/extraCheckers/RedundantVisibilityModifierChecker.kt	RedundantVisibilityModifierChecker.kt:3	REDUNDANT_VISIBILITY_MODIFIER	missing-check
 tests/extraCheckers/unused/LocalFunction.kt	LocalFunction.kt:195	ASSIGNED_VALUE_IS_NEVER_READ	missing-check
 tests/inference/callableReferences/adaptation/varargAdaptationWithTypeVariables.kt	varargAdaptationWithTypeVariables.kt:65	INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING	missing-check
@@ -49,8 +46,6 @@ testsWithStdLib/equalityCompatibilityOldBehavior_On.kt	equalityCompatibilityOldB
 testsWithStdLib/experimental/annotation.kt	usage-none.kt:10	OPT_IN_USAGE	missing-check
 testsWithStdLib/experimental/annotation.kt	usage-none.kt:12	OPT_IN_USAGE	missing-check
 testsWithStdLib/experimental/topLevel.kt	usage-none.kt:10	OPT_IN_USAGE	missing-check
-testsWithStdLib/functionX.kt	functionX.kt:3	PLATFORM_CLASS_MAPPED_TO_KOTLIN	missing-check
-testsWithStdLib/functionX.kt	functionX.kt:5	PLATFORM_CLASS_MAPPED_TO_KOTLIN	missing-check
 testsWithStdLib/incorrectDeprecation.kt	incorrectDeprecation.kt:4	DEPRECATION	missing-check
 testsWithStdLib/inference/inapplicableWhen.kt	inapplicableWhen.kt:15	UNNECESSARY_NOT_NULL_ASSERTION	missing-check
 testsWithStdLib/problems/LambdaInConcurrentMap.kt	LambdaInConcurrentMap.kt:22	UNNECESSARY_SAFE_CALL	missing-check

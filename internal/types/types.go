@@ -1150,6 +1150,11 @@ type ClassSym struct {
 	// Java is set on Kotlin's built-in collection types, such as List and
 	// MutableList: the Java class they are on the JVM, java.util.List.
 	Java *ClassSym
+	// JavaItself is set on the Java class itself of a class Kotlin sees
+	// as a built-in type, java.util.List or java.lang.Comparable, which
+	// Kotlin code that names it so gets, as K2 has it, rather than the
+	// built-in type: its class id is the Java class's.
+	JavaItself bool
 	// ReadOnly is set on the mutable collection types: List for
 	// MutableList. A Java List is a platform MutableList that also takes
 	// read-only lists. Mutable is the other way: MutableList for List.

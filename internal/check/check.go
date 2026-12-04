@@ -1851,6 +1851,9 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 				// members of a value of the type are unresolved.
 				return errorNotNull
 			}
+			if kept := c.keptJavaClass(ref, cls); kept != nil {
+				cls = kept
+			}
 			return c.applyTypeArgs(cls, ref)
 		}
 		if ref.Args != nil {
@@ -5381,8 +5384,44 @@ func (c *Checker) assignable(from, to types.Type, p syntax.Pos, name string) {
 			// whatever expects it.
 			name = "NULL_FOR_NONNULL_TYPE"
 		}
-		c.errorf(p, name, "type mismatch: inferred type is %s but %s was expected", from, to)
+		f, t := c.distinctTypes(from, to)
+		c.errorf(p, name, "type mismatch: inferred type is %s but %s was expected", f, t)
 	}
+}
+
+// distinctTypes returns types a and b to print, or where their texts
+// would be the same, their texts with their classes' qualified names, as
+// kotlinc renders java.util.List<Int> and kotlin.collections.List<Int>.
+// The types themselves are kept otherwise: a builder's lambda renders
+// its errors' types again with what its variables are inferred as (see
+// pclaLate).
+func (c *Checker) distinctTypes(a, b types.Type) (any, any) {
+	as, bs := a.String(), b.String()
+	if as != bs {
+		return a, b
+	}
+	return c.qualifiedTypeText(a, as), c.qualifiedTypeText(b, bs)
+}
+
+// qualifiedTypeText returns text s of type t with its class's qualified
+// name for its simple one: the Kotlin one of a class Kotlin code sees as
+// a built-in type, other than the Java class itself (see keptJavaClass).
+func (c *Checker) qualifiedTypeText(t types.Type, s string) string {
+	if t.K != types.Class || t.C == nil || t.C.Anonymous || t.C.Local {
+		return s
+	}
+	name := t.C.KotlinName
+	if name == "" {
+		name = t.C.Name
+		if k, ok := kotlinOfJavaLang[name]; ok && !t.C.JavaItself {
+			name = k
+		}
+	}
+	short := t.C.DisplayName()
+	if !strings.HasPrefix(s, short) {
+		return s
+	}
+	return strings.NewReplacer("/", ".", "$", ".").Replace(name) + s[len(short):]
 }
 
 // assignableExpr checks, as assignable, that expression x of type from
