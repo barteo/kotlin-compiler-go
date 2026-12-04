@@ -2313,6 +2313,12 @@ func (c *Checker) lambdaFits(l *syntax.Lambda, p types.Type) bool {
 		return !known || fun || !prop
 	case l.Anon && t.IsSuspendFunc():
 		return false // see anonWant
+	case l.SuspendMod && t.IsFunc() && !t.IsSuspendFunc():
+		// suspend { } is a suspend lambda whatever its expected type, so
+		// it can't be passed for a function type that isn't suspend: of
+		// foo(f: () -> Unit) and foo(f: suspend () -> Unit), foo(suspend
+		// { }) calls the second, as in K2.
+		return false
 	case t.IsFunc():
 		n = t.A.Len() - 1 - t.Contexts() // nor are its contexts
 		if t.E {
@@ -2320,7 +2326,7 @@ func (c *Checker) lambdaFits(l *syntax.Lambda, p types.Type) bool {
 		}
 	default:
 		m, _ := c.samTarget(t)
-		if m == nil {
+		if m == nil || l.SuspendMod && !m.Suspend {
 			return false
 		}
 		n = len(m.Params)
