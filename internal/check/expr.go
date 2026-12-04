@@ -2175,9 +2175,10 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 				}
 			}
 			// f(x) == Unit: f returned, whichever way the comparison
-			// goes, so its contract's returns() implies holds.
+			// goes, so its contract's returns() implies holds; as did
+			// the operator get of a[i] == 0.
 			for _, side := range []syntax.Expr{x.X, x.Y} {
-				if call, ok := side.(*syntax.Call); ok {
+				if call := contractCallOf(side); call != nil {
 					if ran := c.contractNarrows(call, -1); len(ran) > 0 {
 						whenTrue = append(whenTrue[:len(whenTrue):len(whenTrue)], ran...)
 						whenFalse = append(whenFalse[:len(whenFalse):len(whenFalse)], ran...)
@@ -2214,6 +2215,21 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 			return append(append(t1[:len(t1):len(t1)], t2...), c.ranNarrows(x.Y)...), c.eitherNarrows(f1, t1, f2)
 		case syntax.ELVIS:
 			return c.elvisNarrowing(x)
+		case syntax.PLUS, syntax.MINUS, syntax.STAR, syntax.SLASH, syntax.PERCENT:
+			// a + b of an operator function: what its contract says,
+			// as kotlinc reads it even where it reports the contract
+			// (CONTRACT_NOT_ALLOWED, KT-77175).
+			if x.Call != nil {
+				return c.narrowing(x.Call)
+			}
+		case syntax.LT, syntax.GT, syntax.LE, syntax.GE:
+			// a < b of an operator compareTo, which returned whichever
+			// way the comparison goes: its returns() implies holds.
+			if x.Call != nil {
+				if ran := c.contractNarrows(x.Call, -1); len(ran) > 0 {
+					return ran, ran
+				}
+			}
 		case syntax.IN, syntax.NOT_IN:
 			// x in r of an operator contains whose contract says what
 			// its result does.
@@ -2365,12 +2381,19 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 // notIsNarrowed returns the type of a value of type cur, declared as
 // base, where it isn't a target, as K2's data flow has it: x is Any is
 // x != null, so it is null; and a null is a T?, x is Any? among those,
-// so what isn't one isn't null. ok is false where that tells nothing.
+// so what isn't one isn't null, as what isn't a Nothing?. ok is false
+// where that tells nothing.
 func (c *Checker) notIsNarrowed(cur, base, target types.Type) (t types.Type, ok bool) {
-	if !types.MayBeNull(cur) || cur.K == types.Invalid || target.P || target.K == types.Null || target.K == types.Invalid {
+	if !types.MayBeNull(cur) || cur.K == types.Invalid || target.P || target.K == types.Invalid {
 		return cur, false
 	}
 	switch {
+	case target.K == types.Null:
+		// x !is Nothing?, which only null is.
+		if cur.K == types.Null {
+			return cur, false
+		}
+		return c.nonNullOf(cur, base)
 	case target.K == types.Any && !target.N:
 		if cur.K == types.Null {
 			return cur, false
@@ -2544,6 +2567,29 @@ func (c *Checker) safeEquals(t types.Type) bool {
 	return true
 }
 
+// contractCallOf returns the call that evaluating x makes whose contract
+// may tell what holds once it returns: x itself, or the operator call of
+// a[i], a + b, a < b, a in b or -a, or nil.
+func contractCallOf(x syntax.Expr) *syntax.Call {
+	switch x := x.(type) {
+	case *syntax.Call:
+		return x
+	case *syntax.Index:
+		if !hasSafeCall(x.X) {
+			return x.Call
+		}
+	case *syntax.Binary:
+		switch x.Op {
+		case syntax.PLUS, syntax.MINUS, syntax.STAR, syntax.SLASH, syntax.PERCENT,
+			syntax.LT, syntax.GT, syntax.LE, syntax.GE, syntax.IN, syntax.NOT_IN:
+			return x.Call
+		}
+	case *syntax.Unary:
+		return x.Call
+	}
+	return nil
+}
+
 // contractNarrows returns the smart casts that the contract of a call's
 // function implies when it returns a value (1: true, 0: false, -1: at
 // all, 2: not null, 3: null): the arguments it says aren't null, or are
@@ -2624,7 +2670,9 @@ func (c *Checker) effectNarrows(x *syntax.Call, f *types.FunSym, es []types.Effe
 			continue
 		}
 		if e.Holds {
-			whenTrue, whenFalse := c.narrowing(arg) // check(x is T)
+			// check(x is T), or true + (x is String) of an operator
+			// plus, whose argument is checked already.
+			whenTrue, whenFalse := c.narrowing(unchecked(arg))
 			if e.Negated {
 				whenTrue = whenFalse // implies (!p)
 			}

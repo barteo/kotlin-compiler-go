@@ -295,6 +295,11 @@ func (c *Checker) narrowAfter(s syntax.Stmt) {
 			// The setter's contract: returns() implies (value != null).
 			c.scope.narrows = append(c.scope.narrows, c.contractNarrows(call, -1)...)
 		}
+		if idx, ok := s.Target.(*syntax.Index); ok && s.Op == syntax.ASSIGN && idx.Call != nil && !hasSafeCall(idx.X) {
+			// a[i] = v of an operator set: returns() implies
+			// (this@set != null).
+			c.scope.narrows = append(c.scope.narrows, c.contractNarrows(idx.Call, -1)...)
+		}
 	}
 	es, ok := s.(*syntax.ExprStmt)
 	if !ok {
@@ -423,6 +428,9 @@ func alwaysEvaluated(e syntax.Expr, cast func(*syntax.As), call func(*syntax.Cal
 		if !hasSafeCall(e.X) {
 			for _, a := range e.Args {
 				alwaysEvaluated(a, cast, call)
+			}
+			if e.Call != nil {
+				call(e.Call) // a[i] of an operator get
 			}
 		}
 	case *syntax.Binary:

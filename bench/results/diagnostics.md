@@ -219,12 +219,11 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 
 | Error | Count |
 |:---|---:|
-| `UNRESOLVED_REFERENCE` | 49 |
+| `UNRESOLVED_REFERENCE` | 47 |
 | `CANNOT_INFER_PARAMETER_TYPE` | 32 |
 | `ARGUMENT_TYPE_MISMATCH` | 31 |
 | `OVERLOAD_RESOLUTION_AMBIGUITY` | 14 |
 | `INITIALIZER_TYPE_MISMATCH` | 10 |
-| `UNSAFE_CALL` | 6 |
 | `UNRESOLVED_IMPORT` | 5 |
 | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 5 |
 | `ABSTRACT_MEMBER_NOT_IMPLEMENTED` | 4 |
@@ -238,18 +237,19 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | `SYNTAX` | 3 |
 | `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` | 3 |
 | `UNDERSCORE_USAGE_WITHOUT_BACKTICKS` | 3 |
-| `UNSAFE_OPERATOR_CALL` | 3 |
+| `UNSAFE_CALL` | 3 |
 | `VAL_REASSIGNMENT` | 3 |
 | `there'_'B.Bn'` | 3 |
 | `CANNOT_INFER_VALUE_PARAMETER_TYPE` | 2 |
 | `CONFLICTING_JVM_DECLARATIONS` | 2 |
 | `CONFLICTING_OVERLOADS` | 2 |
-| `ERROR_IN_CONTRACT_DESCRIPTION` | 2 |
 | `INCOMPATIBLE_TYPES` | 2 |
 | `INNER_CLASS_CONSTRUCTOR_NO_RECEIVER` | 2 |
 | `INVISIBLE_REFERENCE` | 2 |
 | `MULTIPLE_VARARG_PARAMETERS` | 2 |
-| *41 more* | |
+| `NON_LOCAL_SUSPENSION_POINT` | 2 |
+| `NON_PUBLIC_CALL_FROM_PUBLIC_INLINE` | 2 |
+| *40 more* | |
 
 ## Unsupported features
 

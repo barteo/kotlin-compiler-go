@@ -40,3 +40,26 @@ fun t(x: String?, y: String?, o: Any?, z: Any?) {
     if (z.erasedCheck) z.size
     if (x.present) else x.length // UNSAFE_CALL
 }
+
+var setTop: (() -> Unit)?
+    get() = null
+    set(value) {
+        contract { returns() implies (value != null) }
+        value!!.invoke()
+    }
+class SetHost {
+    var setM: (() -> Unit)?
+        get() = null
+        set(value) {
+            contract { returns() implies (value != null) }
+            value!!.invoke()
+        }
+    fun test(f: (() -> Unit)?) {
+        setM = f
+        f()
+    }
+}
+fun setTopTest(f: (() -> Unit)?) {
+    setTop = f
+    f()
+}

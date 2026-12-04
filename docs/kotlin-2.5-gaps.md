@@ -24,10 +24,15 @@ features from kotlinc's `LanguageVersionSettings.kt`:
 - The contracts of Kotlin 2.3 (AllowContractsOnPropertyAccessors,
   HoldsInContracts, ConditionImpliesReturnsContracts,
   AllowCheckForErasedTypesInContracts, AllowContractsOnSomeOperators) are
-  read, written to metadata and checked; what's left are a few extra
-  errors in tests rejected anyway: smart casts of `a !is Nothing?` and of
-  augmented assignments to operators' receivers, and `a!! holdsIn` and
-  `(c and c2) holdsIn` conditions, which kc judges the other way round.
+  read, written to metadata and checked, with the conditions kotlinc's
+  `ConeEffectExtractor` reads (`a and b`, `a or b`, `a.not()`, and
+  `a as T` as `a is T`), and the effects of the operators whose
+  contracts kotlinc reports (CONTRACT_NOT_ALLOWED, KT-77175) but applies
+  all the same at `a + b`, `a < b`, `a[i]` and `a[i] = v`. What's left
+  are a few extra errors in tests rejected anyway: a disjunction a
+  contract implies, `returns() implies (b1 || b2)`, smart-casts nothing,
+  where kotlinc smart-casts to the conditions' common supertype, and
+  `impliesReturn(returnNotNullImplies(x))` isn't taken as not null.
 - MISSING_DEPENDENCY_CLASS for Java classes in files named otherwise,
   which kotlinc only reports when it finds Java sources by directory, kc
   reports with `-Xjava-source-roots`, as the harness passes the tests'
