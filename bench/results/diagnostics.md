@@ -269,9 +269,9 @@ At each step, the feature that unblocks the most tests given the ones before it.
 
 ## Warnings
 
-Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 4397 of the 4462 warnings the tests expect (98.5%) on their lines, and 23 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
+Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 4405 of the 4462 warnings the tests expect (98.7%) on their lines, and 23 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
 
-Of the 141 warnings kc reports, 102 are on every line the tests expect them and nowhere else; the table lists the other 39.
+Of the 148 warnings kc reports, 109 are on every line the tests expect them and nowhere else; the table lists the other 39.
 
 | Warning kc reports | Expected | On their lines | Elsewhere |
 |:---|---:|---:|---:|
@@ -320,12 +320,5 @@ The warnings the tests expect that kc doesn't report, as a backlog.
 | Warning | Count |
 |:---|---:|
 | `SMARTCAST_TO_TYPE_VARIABLE` | 3 |
-| `REDUNDANT_ANNOTATION` | 2 |
-| `CANNOT_CHANGE_ACCESS_PRIVILEGE_WARNING` | 1 |
-| `CANNOT_INFER_VISIBILITY_WARNING` | 1 |
-| `EXPANSIVE_INHERITANCE_IN_JAVA` | 1 |
-| `FINITE_BOUNDS_VIOLATION_IN_JAVA` | 1 |
-| `K_SUSPEND_FUNCTION_TYPE_OF_DANGEROUSLY_LARGE_ARITY` | 1 |
-| `MUTABLE_PROPERTY_WITH_CAPTURED_TYPE` | 1 |
 | `WRAPPED_LHS_IN_ASSIGNMENT_WARNING` | 1 |
 

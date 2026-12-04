@@ -57,6 +57,21 @@ func (c *Checker) localWarnings() {
 			c.redundantTemplate(s)
 		}
 		switch n := n.(type) {
+		case *syntax.Assign:
+			// @A x = v, the annotation on its line, is x's.
+			var at syntax.Pos
+			if as := c.file.Annotated[n]; len(as) > 0 && as[0].P.Line == n.P.Line {
+				at = as[0].P
+			}
+			// Not (l) += v, a call l.plusAssign(v), which assigns
+			// nothing, as (c?.a[0]) += v of a nullable value.
+			if _, call := soleStmt(n.Stmts).(*syntax.ExprStmt); n.Op == syntax.ASSIGN || !call {
+				c.wrappedLHS(n.Target, at)
+			}
+		case *syntax.Unary:
+			if n.Op == syntax.INC || n.Op == syntax.DEC {
+				c.wrappedLHS(n.X, syntax.Pos{})
+			}
 		case *syntax.NotNull:
 			if l, ok := unchecked(n.X).(*syntax.Lambda); ok {
 				switch {
@@ -99,6 +114,9 @@ func (c *Checker) localWarnings() {
 		case *syntax.Lambda:
 			if n.Anon {
 				uselessVarargs(c, n)
+			}
+			if n.KProp != nil && n.KProp.Captured {
+				c.warnf(n.Ref.NameP, "MUTABLE_PROPERTY_WITH_CAPTURED_TYPE", "Captured type in mutable property reference. Usages of 'set' may lead to cast exceptions.")
 			}
 			if n.Ref != nil {
 				syntax.Inspect(n.Body, func(m any) bool {
@@ -194,6 +212,52 @@ func (c *Checker) noteMaybeNull(n syntax.Expr, t types.Type) {
 		c.maybeNull = map[syntax.Expr]bool{}
 	}
 	c.maybeNull[n] = true
+}
+
+// wrappedLHS warns of the target x of an assignment, x = v, x += v or
+// x++, written in parentheses or with annotations, (x) = v or @A x = v,
+// which Kotlin will forbid (WRAPPED_LHS_IN_ASSIGNMENT_WARNING, KT-70507),
+// as kotlinc's FirParenthesizedLhsVariableAssignmentChecker and
+// FirParenthesizedLhsSetOperatorChecker do. annotated is where an
+// annotation of the statement, @A x = v, starts, if it has one. A label,
+// l@ x = v, which kc's parser doesn't keep, isn't reported.
+func (c *Checker) wrappedLHS(x syntax.Expr, annotated syntax.Pos) {
+	x = unchecked(x)
+	at, wrapped := syntax.StartPos(x), annotated.Line > 0
+	if wrapped {
+		at = annotated
+	}
+	wrapped = wrapped || c.hasAnnotations(x)
+	switch x := x.(type) {
+	case *syntax.Ident:
+		wrapped = wrapped || x.Grouped
+	case *syntax.Member:
+		wrapped = wrapped || x.Grouped
+	case *syntax.Index:
+		wrapped = wrapped || x.Paren
+	}
+	if wrapped && !c.errorOnLine(syntax.StartPos(x).Line) {
+		c.warnf(at, "WRAPPED_LHS_IN_ASSIGNMENT_WARNING", "Wrapping the left-hand side of assignments in parentheses, labels or annotations is not allowed. This will become an error in a future release. See: https://youtrack.jetbrains.com/issue/KT-70507")
+	}
+}
+
+// soleStmt returns the statement of stmts if it has only one, or nil.
+func soleStmt(stmts []syntax.Stmt) syntax.Stmt {
+	if len(stmts) != 1 {
+		return nil
+	}
+	return stmts[0]
+}
+
+// errorOnLine reports whether the file has an error on line, which red
+// code's warnings kotlinc doesn't report.
+func (c *Checker) errorOnLine(line int) bool {
+	for _, e := range c.errs {
+		if e.Pos.Line == line && e.File == c.file.Path && !e.IsWarning() {
+			return true
+		}
+	}
+	return false
 }
 
 // unchecked returns e without the Checked nodes around it.
@@ -793,9 +857,9 @@ func (c *Checker) sameLineAnnotations(b *syntax.Block) {
 				}
 			}
 		case *syntax.Assign:
-			if st.Op == syntax.ASSIGN {
-				// Not y += 1, of which kotlinc reports the wrapped
-				// left-hand side alone.
+			if _, index := unchecked(st.Target).(*syntax.Index); st.Op == syntax.ASSIGN && !index {
+				// Not y += 1, nor a[i] = v, a call of set, of which
+				// kotlinc reports the wrapped left-hand side alone.
 				n, op = st, st.P
 			}
 		}
