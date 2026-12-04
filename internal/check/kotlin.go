@@ -105,6 +105,15 @@ var javaLangOf = map[string]string{
 	"kotlin/Annotation":   "java/lang/annotation/Annotation",
 }
 
+// kotlinOfJavaLang maps the classes of javaLangOf to their Kotlin names.
+var kotlinOfJavaLang = func() map[string]string {
+	m := map[string]string{}
+	for k, j := range javaLangOf {
+		m[j] = k
+	}
+	return m
+}()
+
 // builtinJava are the classes of javaLangOf.
 var builtinJava = func() map[string]bool {
 	m := map[string]bool{}
@@ -573,8 +582,9 @@ func (t *classTable) collection(id string) *types.ClassSym {
 	return c
 }
 
-// rawClass returns the Java class of a collection interface, which Kotlin
-// code otherwise sees as a built-in type.
+// rawClass returns the Java class itself of a collection interface or of
+// a java.lang class that Kotlin code otherwise sees as a built-in type
+// (see keptJavaClass).
 func (t *classTable) rawClass(name string) *types.ClassSym {
 	t = t.root()
 	if t.base != nil {
@@ -585,6 +595,10 @@ func (t *classTable) rawClass(name string) *types.ClassSym {
 	c := t.raw[name]
 	if c == nil {
 		c = types.NewExternal(name, t.load)
+		c.JavaItself = true
+		if t.raw == nil {
+			t.raw = map[string]*types.ClassSym{} // without the standard library
+		}
 		t.raw[name] = c
 	}
 	return c

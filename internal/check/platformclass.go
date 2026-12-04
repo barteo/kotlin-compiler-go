@@ -86,6 +86,30 @@ func (c *Checker) platformConstruct(x *syntax.Call, cls *types.ClassSym, p synta
 	}
 }
 
+// keptJavaClass returns the Java class itself that type reference ref
+// names, resolved to cls, where K2 keeps it rather than the Kotlin class
+// it is mapped to: a Java collection interface or one of the java.lang
+// classes of javaLangOf, written by its qualified name or a name an
+// explicit import gives it (see namesPlatformClass), as
+// java.lang.Comparable<*> or java.util.List<Int>. Such a type isn't the
+// Kotlin one, nor a supertype or subtype of it: K2 loads the Java class
+// with its Java members and its supertypes mapped, so java.util.List<Int>
+// is a MutableCollection<Int> but not a List<Int>, and String isn't a
+// java.lang.Comparable<String>. Not java.lang.Object, which K2 maps
+// all the same, nor java.lang.String, nor on a class literal's or a
+// callable reference's left side.
+func (c *Checker) keptJavaClass(ref *syntax.TypeRef, cls *types.ClassSym) *types.ClassSym {
+	if c.classLitLHS || c.refLHS || c.refLHSOuter || !builtinJava[cls.Name] && mutableOf[cls.Name] == "" {
+		return nil
+	}
+	if !c.namesPlatformClass(ref.Name, cls) {
+		return nil
+	}
+	k := c.u.ext.rawClass(cls.Name)
+	k.Ensure() // its type parameters, which a type reference reads
+	return k
+}
+
 // namesPlatformClass reports whether name, as written, names Java class
 // cls rather than the Kotlin class it is in kc: see platformClassRef.
 func (c *Checker) namesPlatformClass(name string, cls *types.ClassSym) bool {

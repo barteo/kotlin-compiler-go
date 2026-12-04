@@ -214,7 +214,7 @@ func classID(c *types.ClassSym) string {
 		}
 		return classID(c.Outer) + "." + c.Name[i+1:]
 	}
-	if k, ok := kotlinOfJava[c.Name]; ok {
+	if k, ok := kotlinOfJava[c.Name]; ok && !c.JavaItself {
 		return k
 	}
 	if c.External {

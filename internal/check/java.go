@@ -3490,6 +3490,19 @@ func (c *Checker) isSubclassOf(cls *types.ClassSym, name string) bool {
 	return d != nil && cls.IsSubclassOf(d)
 }
 
+// isSubclassOfJava is isSubclassOf, but also through the Java class
+// itself of a class Kotlin sees as a built-in type, which code that
+// names it so extends (see keptJavaClass): value class C :
+// java.lang.Cloneable is Cloneable to K2, which judges by class id.
+func (c *Checker) isSubclassOfJava(cls *types.ClassSym, name string) bool {
+	found := false
+	cls.Supertypes(func(s *types.ClassSym) bool {
+		found = s.Name == name
+		return !found
+	})
+	return found || c.isSubclassOf(cls, name)
+}
+
 // hasSize reports whether Kotlin sees size() of cls as the property size,
 // as it does for collections and maps.
 func (c *Checker) hasSize(cls *types.ClassSym) bool {
@@ -4153,7 +4166,7 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 		c.args(x, nil)
 		return types.InvalidType
 	}
-	if (fn.Name == "length" && c.isCharSequence(cls) || fn.Name == "size" && c.hasSize(cls)) && !c.javaClassNarrowed(fn.X) {
+	if fn.Name == "length" && c.isCharSequence(cls) || fn.Name == "size" && c.hasSize(cls) {
 		c.errorf(fn.P, "FUNCTION_EXPECTED", "expression '%s' of type Int cannot be invoked as a function", fn.Name)
 		c.args(x, nil)
 		return types.InvalidType
@@ -4999,13 +5012,6 @@ func javaAnnotationElement(cls *types.ClassSym, name string) *types.FunSym {
 		}
 	}
 	return nil
-}
-
-// javaClassNarrowed tells whether x is a stable value smart cast by an is
-// check against a Java class written for a built-in type.
-func (c *Checker) javaClassNarrowed(x syntax.Expr) bool {
-	k, ok := c.narrowKeyOf(x)
-	return ok && c.scope.javaClassNarrowed(k.recv, k.sym)
 }
 
 // rootPos returns the position of the name a qualified name a.b.c starts

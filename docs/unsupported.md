@@ -748,12 +748,13 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   where the call's expected type would have `T` not null:
   `val s: Set<String> = java.util.HashSet(setOf(null))` is an error.
 - A type written as a Java class that Kotlin maps to a built-in type,
-  as `java.lang.CharSequence` or `java.lang.Comparable`, is the
-  built-in type: `kotlinc` keeps the Java class, so that a
-  `java.lang.Comparable<*>` isn't a `kotlin.Comparable<*>`. Only a
-  smart cast by `is java.lang.CharSequence` keeps the Java class's
-  `length()` method callable. So is a type written as one of the
-  classes `kotlin.jvm.functions.FunctionN`, the function type, but where
+  by its qualified name or a name an explicit import gives it, as
+  `java.lang.Comparable<*>` or `java.util.List<Int>`, is the Java class,
+  as in K2: it has the Java class's members, and isn't the built-in
+  type nor a subtype or supertype of it, but `java.lang.Object`, which is
+  `Any`. Not `java.lang.String`, which is `String`, where `kotlinc`
+  keeps the Java class. A type written as one of the classes
+  `kotlin.jvm.functions.FunctionN` is the function type, but where
   a lambda, an anonymous function or a callable reference initializes a
   property or a variable of that type, which is an error, as with
   `kotlinc`: one passed for a parameter of that type is taken.
