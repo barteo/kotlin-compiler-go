@@ -195,6 +195,20 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 	if x.Anon && !c.anonWant(x, &w) {
 		return types.InvalidType
 	}
+	if c.varTailAnons[x] {
+		// See markVarTailAnon.
+		if ps, r, ok := c.checkLambda(x, w); ok {
+			var b strings.Builder
+			for i, p := range ps {
+				if i > 0 {
+					b.WriteString(", ")
+				}
+				b.WriteString(p.String())
+			}
+			c.errorf(x.P, "RETURN_TYPE_MISMATCH", "return type mismatch: expected '(%s) -> ??? (Unknown lambda return type)', actual '%s'", b.String(), c.lambdaType(x, ps, r))
+		}
+		return types.InvalidType
+	}
 	n := len(c.errs)
 	ps, r, ok := c.checkLambda(x, w)
 	if !ok {
@@ -2549,6 +2563,27 @@ func endsInPlainLambda(l *syntax.Lambda) bool {
 	return ok && !f.Anon
 }
 
+// markVarTailAnon notes the anonymous suspend function that lambda l, an
+// argument whose result is a variable of its call, ends with, if any:
+// K2 expects of it the non-suspend function type of a lambda whose
+// result isn't known yet, () -> ???, which it doesn't fit, so it is a
+// RETURN_TYPE_MISMATCH that gives the variable nothing (KT-58055): T of
+// produce { suspend fun() {} } for a produce(arg: () -> T) can't be
+// inferred.
+func (c *Checker) markVarTailAnon(l *syntax.Lambda) {
+	if !endsInLambda(l) {
+		return
+	}
+	f, ok := l.Body.Stmts[len(l.Body.Stmts)-1].(*syntax.ExprStmt).X.(*syntax.Lambda)
+	if !ok || !f.Anon || !slices.ContainsFunc(f.AnonMods, func(m syntax.Mod) bool { return m.Name == "suspend" }) {
+		return
+	}
+	if c.varTailAnons == nil {
+		c.varTailAnons = map[*syntax.Lambda]bool{}
+	}
+	c.varTailAnons[f] = true
+}
+
 // endsInAnonFun reports whether lambda l's result is an anonymous
 // function with a block body: run { fun(): String { return "" } }.
 func endsInAnonFun(l *syntax.Lambda) bool {
@@ -3991,6 +4026,9 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 			// R? takes null too: mapNotNull { foo(it) } for a List<C>
 			// expects a C? of foo's T?.
 			w.ret = w.ret.Nullable()
+		}
+		if !w.ret.Flex().IsFunc() {
+			c.markVarTailAnon(l)
 		}
 	case endsInLambda(l) && r.Flex().IsFunc():
 		// The lambda it returns takes its parameter types from the

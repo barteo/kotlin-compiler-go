@@ -64,6 +64,20 @@ func TestErrorNames(t *testing.T) {
 		name, src string
 		want      []string
 	}{
+		// K2 expects of an anonymous function that ends a lambda whose
+		// result is a variable a non-suspend function type, () -> ???
+		// (KT-58055), unless the variable's bound is a function type.
+		{"anonymous suspend functions as lambdas' results", `
+fun <T> produce(arg: () -> T): T = arg()
+fun a() = produce {
+    suspend fun() {}
+}
+fun b() { val y: Any = produce { suspend fun(): Int = 1 } }
+fun c() { val x: suspend () -> Unit = produce { suspend fun() {} } }
+fun d() { produce<suspend () -> Unit> { suspend fun() {} } }
+fun e() { produce { fun() {} } }
+`, []string{"3:CANNOT_INFER_PARAMETER_TYPE", "4:ANONYMOUS_SUSPEND_FUNCTION", "4:RETURN_TYPE_MISMATCH",
+			"6:ANONYMOUS_SUSPEND_FUNCTION", "6:RETURN_TYPE_MISMATCH", "7:ANONYMOUS_SUSPEND_FUNCTION", "8:ANONYMOUS_SUSPEND_FUNCTION"}},
 		// Any's members are Kotlin's, whose parameters calls may name.
 		{"named arguments of Any's members", `
 fun f(a: Any, s: String) = a.equals(other = s) && a.toString(x = 1) == "" && s.hashCode(y = 2) == 0
