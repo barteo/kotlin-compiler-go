@@ -49,6 +49,15 @@ jars' central directories, takes about 5 ms, and runs while the sources
 are parsed. A class file is parsed when the checker first needs the
 class, and then only its supertypes and member signatures.
 
+The class paths of a process share the jars and JDK images they list,
+and the classes read from them (`internal/classpath/store.go`): a
+language server opens a class path per module, and most modules list the
+same jars. A file is keyed by its path, size and modification time, so a
+rebuilt jar is a new file. A file no class path uses is kept for the next
+one that lists it, up to a number of files and for a while
+(`classpath.Retention`, `analysis.SetFileRetention`). Directories of
+classes, which builds change, aren't shared.
+
 **Java** declarations are seen as Kotlin sees them: primitives and boxes
 map to `Int` and `Int?`, reference types are platform types (`String!`),
 wildcards are projections, and `getX()`/`setX(v)` are properties. For a

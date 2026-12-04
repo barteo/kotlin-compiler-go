@@ -9,7 +9,23 @@ import (
 	"strings"
 )
 
-type jar struct{ r *zip.ReadCloser }
+// A jar is an opened jar, indexed: its classes, by internal name, and its
+// Kotlin metadata files, each in the jar's order. A jar is shared by the
+// class paths that list it (see acquireJar), as are the classes read
+// from it.
+type jar struct {
+	r         *zip.ReadCloser
+	classes   []jarClass
+	resources []*zip.File
+	c         caches
+}
+
+type jarClass struct {
+	name string
+	zf   *zip.File
+}
+
+func (j *jar) cache() *caches { return &j.c }
 
 func (j *jar) read(e *entry) ([]byte, error) {
 	f := e.zf
@@ -40,17 +56,17 @@ func (j *jar) read(e *entry) ([]byte, error) {
 
 func (j *jar) close() error { return j.r.Close() }
 
-// addJar indexes a jar. Opening it reads only the central directory.
-func (p *Path) addJar(path string, friend bool) error {
+// openJar opens and indexes a jar. Opening it reads only the central
+// directory.
+func openJar(path string) (*jar, error) {
 	r, err := zip.OpenReader(path)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	j := &jar{r: r}
-	p.sources = append(p.sources, j)
 	for _, f := range r.File {
 		if isResource(f.Name) {
-			p.addResource(f.Name, entry{src: j, zf: f})
+			j.resources = append(j.resources, f)
 			continue
 		}
 		name, ok := strings.CutSuffix(f.Name, ".class")
@@ -58,7 +74,25 @@ func (p *Path) addJar(path string, friend bool) error {
 		if !ok || strings.HasPrefix(name, "META-INF/") || strings.HasSuffix(name, "module-info") {
 			continue
 		}
-		p.add(name, entry{src: j, zf: f, friend: friend})
+		j.classes = append(j.classes, jarClass{name, f})
+	}
+	return j, nil
+}
+
+// addJar indexes the jar at path, of which fi is os.Stat's: the store's
+// copy, which the class paths that list it share.
+func (p *Path) addJar(path string, fi os.FileInfo, friend bool) error {
+	f, err := acquireJar(path, fi)
+	if err != nil {
+		return err
+	}
+	p.files = append(p.files, f)
+	j := f.jar
+	for _, zf := range j.resources {
+		p.addResource(zf.Name, entry{src: j, zf: zf})
+	}
+	for _, c := range j.classes {
+		p.add(c.name, entry{src: j, zf: c.zf, friend: friend})
 	}
 	return nil
 }

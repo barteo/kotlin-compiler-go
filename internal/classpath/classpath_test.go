@@ -66,6 +66,8 @@ func TestJDKImage(t *testing.T) {
 // TestConcurrentLoad is meant to run under -race: the checker loads
 // classes from many goroutines.
 func TestConcurrentLoad(t *testing.T) {
+	// The classes other tests read from the JDK count in theirs.
+	CloseUnused()
 	p, err := Open(jdk(t), nil)
 	if err != nil {
 		t.Fatal(err)
