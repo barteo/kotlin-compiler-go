@@ -325,8 +325,8 @@ own tests.
   the renaming short form of name-based destructuring,
   `val (a = p) = e` (see [Kotlin 2.5 gaps](kotlin-2.5-gaps.md)).
 - Local `external` functions inside an interface's members when the
-  interface's methods are JVM default methods (the default
-  `-jvm-default`), which are reported as unsupported: kotlinc writes
+  interface's methods are JVM default methods (`-jvm-default=enable`,
+  the default, or `no-compatibility`), which are reported as unsupported: kotlinc writes
   them as native interface methods, which the JVM refuses to load.
 - Opt-in requirements (`@RequiresOptIn`, `@SubclassOptInRequired`) and
   `@Deprecated` are checked, the class path's read from its class files
@@ -850,8 +850,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   (`StringsKt`).
 - A `when` over an enum compares entries with `equals`, not through a
   `$WhenMappings` ordinal switch.
-- Interfaces default to `-jvm-default=no-compatibility`; `kotlinc`'s
-  default is `enable`.
 - A companion's property fields are package-private statics of the
   outer class, which the companion's accessors read directly, rather than
   private ones read through `access$getX$cp`. Where the outer class has a

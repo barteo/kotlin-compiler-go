@@ -285,12 +285,14 @@ func moduleDeps(path string, outs map[string]string, def []string) []string {
 	return dirs
 }
 
-// flagOptions sets the options for kotlinc's flags -jvm-default,
+// flagOptions sets the options for kotlinc's flags -jvm-default (enable
+// without it, kotlinc's default),
 // -Xdebug, -Xmulti-platform and -opt-in=<marker> among flags.
 func flagOptions(opts *Options, flags []string) {
 	opts.MultiPlatform = slices.Contains(flags, "-Xmulti-platform")
 	opts.NoJVMDefault = slices.Contains(flags, "-jvm-default=disable")
-	opts.JVMDefaultCompat = slices.Contains(flags, "-jvm-default=enable")
+	// kotlinc's default is enable, as kc's.
+	opts.JVMDefaultCompat = !opts.NoJVMDefault && !slices.Contains(flags, "-jvm-default=no-compatibility")
 	opts.Debug = slices.Contains(flags, "-Xdebug")
 	if i := slices.Index(flags, "-jvm-target"); i >= 0 && i+1 < len(flags) {
 		opts.JVMTarget = flags[i+1]
@@ -1255,8 +1257,9 @@ func TestKotlincLibrary(t *testing.T) {
 }
 
 // TestSignatures compiles testdata/signatures/ with kotlinc and kc, both
-// with -jvm-default=disable and then both with -jvm-default=enable, whose
+// with -jvm-default=disable, then both with -jvm-default=enable, whose
 // interfaces have DefaultImpls classes beside their default methods, and
+// then both with -jvm-default=no-compatibility, and
 // compares the generic signatures, the Signature attributes, of the
 // classes, fields and methods both builds have.
 func TestSignatures(t *testing.T) {
@@ -1269,7 +1272,7 @@ func TestSignatures(t *testing.T) {
 		t.Skip("kotlinc not found on PATH")
 	}
 	srcs := sources(t, "../../testdata/signatures")
-	for _, mode := range []string{"disable", "enable"} {
+	for _, mode := range []string{"disable", "enable", "no-compatibility"} {
 		t.Run(mode, func(t *testing.T) {
 			opts := Options{Jobs: runtime.NumCPU(), ClassPath: []string{lib},
 				NoJVMDefault: mode == "disable", JVMDefaultCompat: mode == "enable"}
@@ -1390,7 +1393,7 @@ func TestLambdaInvoke(t *testing.T) {
 }
 
 // TestMembers compiles testdata/members/ with kotlinc and kc, both with
-// -jvm-default=disable and then both with -jvm-default=enable, and
+// -jvm-default=disable, -jvm-default=enable and -jvm-default=no-compatibility, and
 // compares the members of the classes both write: each has the same
 // fields and methods, by name and descriptor, with the same access flags,
 // and each field the same ConstantValue. The methods of lambdas aren't
@@ -1440,7 +1443,7 @@ func TestMembers(t *testing.T) {
 		}
 		return out
 	}
-	for _, mode := range []string{"disable", "enable"} {
+	for _, mode := range []string{"disable", "enable", "no-compatibility"} {
 		t.Run(mode, func(t *testing.T) {
 			kotlincOut, kcOut := t.TempDir(), t.TempDir()
 			args := append([]string{"-nowarn", "-jvm-default=" + mode, "-d", kotlincOut}, srcs...)

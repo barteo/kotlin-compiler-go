@@ -48,7 +48,7 @@ func analyze(ctx context.Context, cfg Config, snaps []*psi.Snapshot) (*Result, e
 
 	cp, lib, err := driver.OpenLibrary(driver.Options{
 		JDKHome: cfg.JDKHome, NoJDK: cfg.NoJDK, ClassPath: cfg.ClassPath,
-		ModuleName: cfg.ModuleName, Jobs: jobs, OptIns: cfg.OptIns,
+		ModuleName: cfg.ModuleName, JVMDefaultCompat: true, Jobs: jobs, OptIns: cfg.OptIns,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("analysis: %w", err)

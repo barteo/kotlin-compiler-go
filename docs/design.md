@@ -238,8 +238,10 @@ parts:
   private members are reached through `access$` methods, `@JvmName`,
   `@JvmStatic`, `@JvmOverloads`, `@JvmField`, `@JvmMultifileClass` and
   `external` work as with `kotlinc`, and consts are folded and inlined.
-  Interface bodies are default methods; `-jvm-default=enable` and
-  `disable` add or use `DefaultImpls` instead.
+  Interface bodies are default methods, and with `-jvm-default=enable`,
+  the default as in `kotlinc`, static methods of `DefaultImpls` classes
+  too; `no-compatibility` leaves those out, and `disable` puts the
+  bodies there alone.
 - **Metadata** (`codegen/meta.go`, `kmeta/encode.go`) is written for
   facades, classes and synthetic classes, so `kotlinc` and
   `kotlin-reflect` see `kc`'s classes as Kotlin.

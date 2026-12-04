@@ -1000,7 +1000,7 @@ func (g *gen) classMeta(cd *syntax.ClassDecl) *kmeta.Class {
 		c.Flags |= kmeta.ClassFun
 	}
 	if cls.Interface && !cls.Annotation {
-		// Its bodies are default methods (kotlinc's -jvm-default=all),
+		// Its bodies are default methods (kotlinc's -jvm-default=no-compatibility),
 		// and with -jvm-default=enable or @JvmDefaultWithCompatibility
 		// also in DefaultImpls.
 		c.JVMFlags = kmeta.JVMDefaultMode
