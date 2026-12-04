@@ -582,6 +582,52 @@ func (t *classTable) collection(id string) *types.ClassSym {
 	return c
 }
 
+// kotlinView returns the class Kotlin code sees for cls, the Java class
+// itself of one it sees as a built-in type (see rawClass), or else cls:
+// kotlinc's casts and comparisons judge the Java class as that.
+func (c *Checker) kotlinView(cls *types.ClassSym) *types.ClassSym {
+	if !cls.JavaItself {
+		return cls
+	}
+	if k := c.u.ext.class(cls.Name); k != nil {
+		k.Ensure()
+		return k
+	}
+	return cls
+}
+
+// kotlinViewType returns t with the class Kotlin code sees for its own,
+// if that is the Java class itself of a built-in type (see kotlinView).
+func (c *Checker) kotlinViewType(t types.Type) types.Type {
+	if t.K != types.Class || t.C == nil || !t.C.JavaItself {
+		return t
+	}
+	k := c.kotlinView(t.C)
+	if k == t.C {
+		return t
+	}
+	if t.A != nil && t.A.Len() != len(k.TypeParams) {
+		args := make([]types.Arg, len(k.TypeParams))
+		for i := range args {
+			args[i] = types.Arg{V: types.Star}
+		}
+		u := types.GenericType(k, args)
+		u.N = t.N
+		return u
+	}
+	t.C = k
+	return t
+}
+
+// hasKeptJava reports whether t, or a component of intersection t, is of
+// the Java class itself of a built-in type (see rawClass).
+func (c *Checker) hasKeptJava(t types.Type) bool {
+	if t.IsIntersection() {
+		return slices.ContainsFunc(t.Param().Bounds, c.hasKeptJava)
+	}
+	return t.K == types.Class && t.C != nil && t.C.JavaItself
+}
+
 // rawClass returns the Java class itself of a collection interface or of
 // a java.lang class that Kotlin code otherwise sees as a built-in type
 // (see keptJavaClass).

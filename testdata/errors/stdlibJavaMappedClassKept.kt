@@ -40,3 +40,10 @@ fun c2(x: JL) { sub<List<Int>>(x) } // ERROR type mismatch
 
 @JvmInline
 value class V(val x: Int) : java.lang.Cloneable // ERROR value class cannot be 'Cloneable'
+
+// Compared as the Kotlin classes, as kotlinc compares them.
+fun eq(x: java.lang.CharSequence, y: java.lang.Comparable<String>) {
+    if (x == "a") {}
+    if (y == 1) {}
+    if (x == 1) {} // ERROR operator '==' cannot be applied to CharSequence and Int
+}

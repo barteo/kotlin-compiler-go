@@ -1509,6 +1509,11 @@ func (c *Checker) equality(p syntax.Pos, op syntax.Kind, xt, yt types.Type) type
 	if xt.K == types.Invalid || yt.K == types.Invalid {
 		return types.InvalidType
 	}
+	if mx, my := c.kotlinViewType(xt), c.kotlinViewType(yt); mx != xt || my != yt {
+		// A Java class itself is compared as the Kotlin class, as kotlinc
+		// compares it: "a" == x for an x of java.lang.CharSequence.
+		return c.equality(p, op, mx, my)
+	}
 	if xt.K == types.Unit || yt.K == types.Unit {
 		// kotlin.Unit is an object: x == Unit for an x of type R or Any
 		// calls equals with Unit.INSTANCE.
@@ -1786,16 +1791,21 @@ func canHaveSubtypesK1(t types.Type) bool {
 
 // componentEquality reports whether op applies to a component of
 // intersection xt or yt and the other operand's type, or a component of
-// it.
+// it, each judged as the Kotlin class of a Java class itself, as kotlinc
+// judges it: "a" == x for an x smart cast to java.lang.CharSequence.
 func (c *Checker) componentEquality(p syntax.Pos, op syntax.Kind, xt, yt types.Type) bool {
-	if !xt.IsIntersection() && !yt.IsIntersection() {
+	if !xt.IsIntersection() && !yt.IsIntersection() && !c.hasKeptJava(xt) && !c.hasKeptJava(yt) {
 		return false
 	}
 	comps := func(t types.Type) []types.Type {
 		if t.IsIntersection() {
-			return t.Param().Bounds
+			var out []types.Type
+			for _, b := range t.Param().Bounds {
+				out = append(out, c.kotlinViewType(b))
+			}
+			return out
 		}
-		return []types.Type{t}
+		return []types.Type{c.kotlinViewType(t)}
 	}
 	n := len(c.errs)
 	defer func() { c.errs = c.errs[:n] }()

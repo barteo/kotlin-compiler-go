@@ -327,7 +327,9 @@ func hasInvalid(t types.Type, depth int) bool {
 // K1 let both have subtypes (see equalityCompat). It follows the path of
 // equality to that check.
 func (c *Checker) equalityWarning(x *syntax.Binary) {
-	xt, yt := x.X.Type(), x.Y.Type()
+	// A Java class itself is judged as the Kotlin class, as kotlinc
+	// judges it.
+	xt, yt := c.kotlinViewType(x.X.Type()), c.kotlinViewType(x.Y.Type())
 	for _, t := range []types.Type{xt, yt} {
 		switch {
 		case t.K == types.Invalid, t.K == types.Unit, t.K == types.Null, t.K == types.Nothing, t.IsParam(), t.HasVars(), types.IsValue(t):

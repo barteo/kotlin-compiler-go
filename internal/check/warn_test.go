@@ -243,6 +243,30 @@ class Mine2 : F2<Int, Int, Int> { override fun invoke(p1: Int, p2: Int) = 1 }
 fun f1(f: Function0<Int>, g: kotlin.jvm.functions.Function1<Int, Int>) {}
 fun f2(h: Function1<Int, Int>, i: kotlin.Function1<Int, Int>, j: (Int) -> Int) {}
 `, []string{"2:PLATFORM_CLASS_MAPPED_TO_KOTLIN", "3:PLATFORM_CLASS_MAPPED_TO_KOTLIN", "4:PLATFORM_CLASS_MAPPED_TO_KOTLIN", "5:PLATFORM_CLASS_MAPPED_TO_KOTLIN", "6:PLATFORM_CLASS_MAPPED_TO_KOTLIN", "6:PLATFORM_CLASS_MAPPED_TO_KOTLIN"}},
+		{"java class itself cast and compared as the kotlin class", `
+@file:Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
+fun f(s: String, cs: CharSequence, jcs: java.lang.CharSequence, l: List<Int>, jl: java.util.List<Int>) {
+    s as java.lang.CharSequence
+    cs as java.lang.CharSequence
+    jcs as String
+    jcs as CharSequence
+    l as java.util.List<Int>
+    jl as MutableList<Int>
+    if ("a" == jcs) {}
+    if (jl == l) {}
+    jcs as Int
+}
+`, []string{"12:CAST_NEVER_SUCCEEDS", "8:UNCHECKED_CAST", "9:UNCHECKED_CAST"}},
+		{"subclass of a java class itself cast as the kotlin class", `
+@file:Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
+abstract class JSub : java.lang.CharSequence
+abstract class Sub : CharSequence
+fun f(js: JSub, s: Sub) {
+    js as CharSequence
+    s as java.lang.CharSequence
+    js as Sub
+}
+`, []string{"8:CAST_NEVER_SUCCEEDS"}},
 		{"opt-in annotation class used as an annotation", `
 @RequiresOptIn(level = RequiresOptIn.Level.WARNING)
 annotation class Exp
