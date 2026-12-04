@@ -236,14 +236,14 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | `CANNOT_INFER_VALUE_PARAMETER_TYPE` | 2 |
 | `CONFLICTING_JVM_DECLARATIONS` | 2 |
 | `CONFLICTING_OVERLOADS` | 2 |
-| `INCOMPATIBLE_TYPES` | 2 |
 | `INNER_CLASS_CONSTRUCTOR_NO_RECEIVER` | 2 |
 | `INVISIBLE_REFERENCE` | 2 |
 | `MULTIPLE_VARARG_PARAMETERS` | 2 |
 | `NON_LOCAL_SUSPENSION_POINT` | 2 |
 | `NON_PUBLIC_CALL_FROM_PUBLIC_INLINE` | 2 |
 | `NOTHING_TO_OVERRIDE` | 2 |
-| *40 more* | |
+| `NO_VALUE_FOR_PARAMETER` | 2 |
+| *39 more* | |
 
 ## Unsupported features
 

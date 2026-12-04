@@ -150,11 +150,16 @@ func (c *Checker) unreachableWarnings(b *syntax.Block) {
 // jumps in kotlinc's graph, by kc's judgment (stmtJumps) or not: x::f of
 // an x that jumps, an object expression whose superclass's constructor
 // call jumps. A loop is one only if kc found it never ends. It returns -1
-// if there is none.
+// if there is none. Past the statement kc found jumps, it looks on only
+// if that one doesn't in kotlinc's graph: val v = try { f() } catch (e:
+// E) { return } is of type Nothing where f() is ambiguous, but only
+// reading v jumps there.
 func (c *Checker) jumpingStmt(b *syntax.Block) int {
 	n, j := len(b.Stmts), -1
-	if k, ok := c.blockJumps[b]; ok {
+	if k, ok := c.blockJumps[b]; ok && c.stmtCFGJumps(b.Stmts[k]) {
 		n, j = k+1, k
+	} else if ok {
+		j = k
 	}
 	return slices.IndexFunc(b.Stmts[:n], func(s syntax.Stmt) bool {
 		_, loop := s.(*syntax.While)
@@ -190,12 +195,14 @@ func (c *Checker) partlyDead(s syntax.Stmt) {
 		switch x := s.X.(type) {
 		case *syntax.If:
 			if c.cfgJumps(x.Cond, false) {
+				c.deadOperation(x.Cond)
 				c.deadBlock(x.Then)
 				c.deadBlock(x.Else)
 			}
 			return
 		case *syntax.When:
 			if c.cfgJumps(x.Subject, false) {
+				c.deadOperation(x.Subject)
 				c.deadBranches(x)
 			}
 			return
@@ -224,11 +231,41 @@ func (c *Checker) partlyDead(s syntax.Stmt) {
 		if es, ok := s.(*syntax.ExprStmt); ok {
 			if l, ok := es.X.(*syntax.Lambda); ok && l.Ref != nil && l.Ref.X != nil {
 				p = syntax.StartPos(l.Ref.X) // x::f, which starts at x
+			} else {
+				p = c.deadFrom(es.X)
 			}
 		}
 		c.markSelectors(s)
 		c.unreachable(s, p)
 	}
+}
+
+// deadOperation reports e, an if's condition or a when's subject that
+// always jumps, if it jumps through an operand, after which the rest of
+// it can't run, as kotlinc does: x == 2 of an x of type Nothing, at the
+// ==, but not x itself, nor the && of true && break.
+func (c *Checker) deadOperation(e syntax.Expr) {
+	if b, ok := unchecked(e).(*syntax.Binary); ok && (b.Op == syntax.AND || b.Op == syntax.OR || b.Op == syntax.ELVIS) {
+		return
+	}
+	if c.operandJumps(e) {
+		c.markSelectors(e)
+		c.unreachable(e, c.deadFrom(e))
+	}
+}
+
+// deadFrom returns where the part of expression e that can't run starts,
+// as kotlinc reports it: at the operator of a binary expression whose
+// left operand jumps as a whole, inside that operand if only its own
+// operand does, and otherwise at e's start.
+func (c *Checker) deadFrom(e syntax.Expr) syntax.Pos {
+	if b, ok := unchecked(e).(*syntax.Binary); ok && b.Op != syntax.AND && b.Op != syntax.OR && b.Op != syntax.ELVIS && b.X != nil && b.P.Line > 0 {
+		if c.cfgJumps(b.X, false) && c.operandJumps(b.X) {
+			return c.deadFrom(b.X)
+		}
+		return b.P
+	}
+	return syntax.StartPos(e)
 }
 
 // stmtCFGJumps reports whether statement s, which kc found always jumps,

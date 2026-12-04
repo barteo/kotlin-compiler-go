@@ -1554,6 +1554,13 @@ func (c *Checker) equality(p syntax.Pos, op syntax.Kind, xt, yt types.Type) type
 		// Values of related reference types, such as Any and String, are
 		// compared with equals().
 		x, y := xt.NonNull(), yt.NonNull()
+		if op == syntax.EQ || op == syntax.NE {
+			// A value of type Nothing is any value: kotlinc compares
+			// x == 2 of an x of type Nothing too, though reading x jumps.
+			if x.K == types.Nothing && !xt.N || y.K == types.Nothing && !yt.N {
+				return types.AnyType.Nullable()
+			}
+		}
 		if c.subtype(x, y) && !y.IsPrimitive() || c.subtype(y, x) && !x.IsPrimitive() || c.mayBeSame(x, y) {
 			return types.AnyType.Nullable()
 		}

@@ -32,8 +32,6 @@ tests/contextParameters/overrides/intersectionOverrideWithContextTypeAndJava.kt	
 tests/controlFlowAnalysis/assignmentInLocalsInConstructor.kt	rejects invalid	assignmentInLocalsInConstructor.kt:47	VAL_REASSIGNMENT	val cannot be reassigned
 tests/controlFlowAnalysis/uninitializedCompanionOfEnum.kt	rejects invalid	uninitializedCompanionOfEnum.kt:48	UNRESOLVED_REFERENCE	unresolved reference: extensionFun
 tests/controlStructures/kt10717.kt	rejects invalid	kt10717.kt:24	IMPLICIT_NOTHING_RETURN_TYPE	return type 'Nothing' needs to be specified explicitly
-tests/controlStructures/kt786.kt	rejects invalid	kt786.kt:11	INCOMPATIBLE_TYPES	incompatible types Int and Nothing
-tests/controlStructures/kt786.kt	rejects invalid	kt786.kt:20	INCOMPATIBLE_TYPES	incompatible types Int and Nothing
 tests/cyclicHierarchy/javaJavaCycle.kt	rejects invalid	main.kt:2	-	there's a cycle in the inheritance hierarchy of 'A'
 tests/cyclicHierarchy/javaJavaCycle.kt	rejects invalid	main.kt:3	-	there's a cycle in the inheritance hierarchy of 'B.B2'
 tests/cyclicHierarchy/javaJavaCycle.kt	rejects invalid	main.kt:4	-	there's a cycle in the inheritance hierarchy of 'B.B2'

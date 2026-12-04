@@ -406,7 +406,7 @@ and reports 23,846 of the 23,886 expected errors (99.8%) on their lines,
 the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
 and 4,406 of the 4,462 expected warnings (98.7%), with 23 warnings on
-lines that expect none. It reports 247 errors on lines that expect
+lines that expect none. It reports 245 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
 none of them in tests `kotlinc` compiles.
 
