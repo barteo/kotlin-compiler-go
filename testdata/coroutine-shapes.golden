@@ -113,15 +113,11 @@
 + StdlibCoroutinesSyncKt$main$1$jobs$1 field label I 0x0
 + StdlibCoroutinesSyncKt$main$1$workers$1 debug c=StdlibCoroutinesSyncKt$main$1$workers$1
 + StdlibCoroutinesSyncKt$main$1$workers$1 debug f=stdlibCoroutinesSync.kt
-+ StdlibCoroutinesSyncKt$main$1$workers$1 debug i=
 + StdlibCoroutinesSyncKt$main$1$workers$1 debug l=43,46
 + StdlibCoroutinesSyncKt$main$1$workers$1 debug m=invokeSuspend
-+ StdlibCoroutinesSyncKt$main$1$workers$1 debug n=
-+ StdlibCoroutinesSyncKt$main$1$workers$1 debug s=
 + StdlibCoroutinesSyncKt$main$1$workers$1 debug v=2
 + StdlibCoroutinesSyncKt$main$1$workers$1 extends kotlin/coroutines/jvm/internal/SuspendLambda
 + StdlibCoroutinesSyncKt$main$1$workers$1 field $sem Lkotlinx/coroutines/sync/Semaphore; 0x1010
-+ StdlibCoroutinesSyncKt$main$1$workers$1 field I$0 I 0x0
 + StdlibCoroutinesSyncKt$main$1$workers$1 field L$0 Ljava/lang/Object; 0x0
 + StdlibCoroutinesSyncKt$main$1$workers$1 field label I 0x0
 
@@ -450,7 +446,6 @@
 - StdlibSequencesKt$main$doubling$1 debug s=L$0,L$1,I$2
 + StdlibSequencesKt$primes$1 debug s=L$0,L$1,I$0
 + StdlibSequencesKt$primes$1 field I$0 I 0x0
-+ StdlibSequencesKt$primes$1 field I$1 I 0x0
 - StdlibSequencesKt$primes$1 debug s=L$0,L$1,L$2
 
 # Temporaries of kc's code that kotlinc's doesn't have, which are on the
@@ -468,78 +463,39 @@
 # functions (v$iv, element$iv) and saves them; kc's inliner leaves them
 # unnamed, and saves those that are live. The names of a few of the
 # classes in inlined lambdas differ for the same reason.
-+ Account$deposit$1 debug i=0,1,1
-+ Account$deposit$1 debug l=10,12
-+ Account$deposit$1 debug n=n,n,b
-+ Account$deposit$1 debug s=I$0,I$0,I$2
-+ Account$deposit$1 field I$2 I 0x0
++ Account$deposit$1 debug i=0,0,0,1,1,1,1
+- Account$deposit$1 debug i=0,0,1,1,1
+- Account$deposit$1 debug n=$this$withLock_u24default$iv,n,$this$withLock_u24default$iv,n,b
++ Account$deposit$1 debug n=owner$iv,$this$withLock_u24default$iv,n,owner$iv,$this$withLock_u24default$iv,n,b
+- Account$deposit$1 debug s=L$0,I$0,L$0,I$0,I$1
++ Account$deposit$1 debug s=L$2,L$3,I$0,L$2,L$3,I$0,I$1
 + Account$deposit$1 field L$1 Ljava/lang/Object; 0x0
 + Account$deposit$1 field L$2 Ljava/lang/Object; 0x0
 + Account$deposit$1 field L$3 Ljava/lang/Object; 0x0
++ Sources$update$1 debug l=214
 + StdlibCoroutinesBasicsKt$main$1$cancelled$1 field L$0 Ljava/lang/Object; 0x0
-+ StdlibCoroutinesChannelsKt$main$1 debug i=0,0,1,1,1,1,2,2,2,2,2,3,3,3,3,3,4,4,4,4,4,5,5,5,5,5,6,6,6,6,6,6,6,6,7,7,7,7,7,7,7,7,8,8,8,8,8,8,8,8,8,8,8,9,9,9,9,9,9,9,9,9,9
-+ StdlibCoroutinesChannelsKt$main$1 debug n=$this$runBlocking,ch,$this$runBlocking,ch,sq,total,$this$runBlocking,ch,sq,buffered,total,$this$runBlocking,ch,sq,buffered,total,$this$runBlocking,ch,sq,buffered,total,$this$runBlocking,ch,sq,buffered,total,$this$runBlocking,ch,sq,buffered,results,workers,it,total,$this$runBlocking,ch,sq,buffered,results,workers,got,total,$this$runBlocking,ch,sq,buffered,results,workers,got,rendezvous,consumer,total,it,$this$runBlocking,ch,sq,buffered,results,workers,got,rendezvous,consumer,total
-+ StdlibCoroutinesChannelsKt$main$1 debug s=L$0,L$1,L$0,L$1,L$2,I$0,L$0,L$1,L$2,L$3,I$0,L$0,L$1,L$2,L$3,I$0,L$0,L$1,L$2,L$3,I$0,L$0,L$1,L$2,L$3,I$0,L$0,L$1,L$2,L$3,L$4,L$5,L$10,I$0,L$0,L$1,L$2,L$3,L$4,L$5,L$6,I$0,L$0,L$1,L$2,L$3,L$4,L$5,L$6,L$7,L$8,I$0,I$3,L$0,L$1,L$2,L$3,L$4,L$5,L$6,L$7,L$8,I$0
++ StdlibCoroutinesChannelsKt$main$1 debug s=L$0,L$1,L$0,L$1,L$2,I$0,L$0,L$1,L$2,L$3,I$0,L$0,L$1,L$2,L$3,I$0,L$0,L$1,L$2,L$3,I$0,L$0,L$1,L$2,L$3,I$0,L$0,L$1,L$2,L$3,L$4,L$5,L$6,L$8,L$10,I$0,L$0,L$1,L$2,L$3,L$4,L$5,L$6,I$0,L$0,L$1,L$2,L$3,L$4,L$5,L$6,L$7,L$8,I$0,I$3,L$0,L$1,L$2,L$3,L$4,L$5,L$6,L$7,L$8,I$0
+- StdlibCoroutinesChannelsKt$main$1 debug s=L$0,L$1,L$0,L$1,L$2,I$0,L$0,L$1,L$2,L$3,I$0,L$0,L$1,L$2,L$3,I$0,L$0,L$1,L$2,L$3,I$0,L$0,L$1,L$2,L$3,I$0,L$0,L$1,L$2,L$3,L$4,L$5,L$6,L$8,L$9,I$0,L$0,L$1,L$2,L$3,L$4,L$5,L$6,I$0,L$0,L$1,L$2,L$3,L$4,L$5,L$6,L$7,L$8,I$0,I$3,L$0,L$1,L$2,L$3,L$4,L$5,L$6,L$7,L$8,I$0
 + StdlibCoroutinesChannelsKt$main$1 field L$10 Ljava/lang/Object; 0x0
 + StdlibCoroutinesChannelsKt$main$1$consumer$1 debug s=I$0,I$3
-+ StdlibCoroutinesChannelsKt$main$1$consumer$1 field I$4 I 0x0
-+ StdlibCoroutinesFlowKt$main$1 debug i=3,3,4,4,5,5,6,6,7,7,7,8,8,8,8,8
-+ StdlibCoroutinesFlowKt$main$1 debug l=18,19,20,23,25,26,27,32,38
-+ StdlibCoroutinesFlowKt$main$1 debug n=doubled,seen,doubled,seen,doubled,seen,doubled,seen,doubled,seen,state,doubled,seen,state,transformed,last
-+ StdlibCoroutinesFlowKt$main$1 debug s=L$0,L$1,L$0,L$1,L$0,L$1,L$0,L$1,L$0,L$1,L$2,L$0,L$1,L$2,L$3,L$4
-+ StdlibCoroutinesFlowKt$main$1 field I$0 I 0x0
-+ StdlibCoroutinesFlowKt$main$1 field I$1 I 0x0
-+ StdlibCoroutinesFlowKt$main$1 field I$2 I 0x0
-+ StdlibCoroutinesFlowKt$main$1 field I$3 I 0x0
-+ StdlibCoroutinesFlowKt$main$1 field I$4 I 0x0
-+ StdlibCoroutinesFlowKt$main$1 field I$5 I 0x0
-+ StdlibCoroutinesFlowKt$main$1 field L$6 Ljava/lang/Object; 0x0
-+ StdlibCoroutinesSyncKt$main$1 debug i=0,0,0,0,1,1,1,1,2,2,2,2,2,3,3,3,3,3,4,4,4,4,4,4,4,4,4,5,5,5,5,5,5,5,5,5,5,5,5
-+ StdlibCoroutinesSyncKt$main$1 debug n=$this$runBlocking,account,jobs,it,$this$runBlocking,account,jobs,cancelled,$this$runBlocking,account,jobs,cancelled,pending,$this$runBlocking,account,jobs,cancelled,pending,$this$runBlocking,account,jobs,cancelled,pending,sem,maxRunning,running,workers,$this$runBlocking,account,jobs,cancelled,pending,sem,maxRunning,running,workers,order,a,b
-+ StdlibCoroutinesSyncKt$main$1 debug s=L$0,L$1,L$2,L$7,L$0,L$1,L$2,L$3,L$0,L$1,L$2,L$3,L$4,L$0,L$1,L$2,L$3,L$4,L$0,L$1,L$2,L$3,L$4,L$5,L$6,L$7,L$8,L$0,L$1,L$2,L$3,L$4,L$5,L$6,L$7,L$8,L$9,L$10,L$11
-+ StdlibCoroutinesSyncKt$main$1 field I$0 I 0x0
-+ StdlibSuspendInlineKt$inlineSuspend$1 debug i=1,1,2,2,3,3,3
-+ StdlibSuspendInlineKt$inlineSuspend$1 debug l=42,44,45,45
-+ StdlibSuspendInlineKt$inlineSuspend$1 debug n=sb,a,sb,a,sb,a,i
-+ StdlibSuspendInlineKt$inlineSuspend$1 debug s=L$0,I$0,L$0,I$0,L$0,I$0,I$3
-+ StdlibSuspendInlineKt$lambdas$1 debug i=0,0,1,1,2,3,3,4,4,5,5,5,5,5
-+ StdlibSuspendInlineKt$lambdas$1 debug n=sum,it,sum,it,sum,sum,it,sum,x,k,sum,x,y,v
-+ StdlibSuspendInlineKt$lambdas$1 debug s=I$0,I$3,I$0,I$2,I$0,I$0,I$1,I$0,I$1,L$8,I$0,I$1,I$2,I$5
-+ StdlibSuspendInlineKt$lambdas$1 field I$4 I 0x0
-+ StdlibSuspendInlineKt$lambdas$1 field I$5 I 0x0
-+ StdlibSuspendInlineKt$lambdas$1 field L$9 Ljava/lang/Object; 0x0
-+ StdlibSuspendInlineKt$resources$1 debug s=L$3,L$0,L$4
-+ StdlibSuspendInlineKt$resources$1 field L$3 Ljava/lang/Object; 0x0
-+ StdlibSuspendInlineKt$resources$1 field L$4 Ljava/lang/Object; 0x0
-+ StdlibSuspendMembersKt$take$1 debug s=L$0,L$1,I$0,I$3
-+ StdlibSuspendMembersKt$take$1 field I$3 I 0x0
-+ StdlibSuspendMembersKt$take$1 field L$3 Ljava/lang/Object; 0x0
-- Account$deposit$1 debug i=0,0,1,1,1
-- Account$deposit$1 debug l=74,12
-- Account$deposit$1 debug n=$this$withLock_u24default$iv,n,$this$withLock_u24default$iv,n,b
-- Account$deposit$1 debug s=L$0,I$0,L$0,I$0,I$1
-- StdlibCoroutinesChannelsKt$main$1 debug i=0,0,1,1,1,1,2,2,2,2,2,3,3,3,3,3,4,4,4,4,4,5,5,5,5,5,6,6,6,6,6,6,6,6,6,6,7,7,7,7,7,7,7,7,8,8,8,8,8,8,8,8,8,8,8,9,9,9,9,9,9,9,9,9,9
-- StdlibCoroutinesChannelsKt$main$1 debug n=$this$runBlocking,ch,$this$runBlocking,ch,sq,total,$this$runBlocking,ch,sq,buffered,total,$this$runBlocking,ch,sq,buffered,total,$this$runBlocking,ch,sq,buffered,total,$this$runBlocking,ch,sq,buffered,total,$this$runBlocking,ch,sq,buffered,results,workers,$this$forEach$iv,element$iv,it,total,$this$runBlocking,ch,sq,buffered,results,workers,got,total,$this$runBlocking,ch,sq,buffered,results,workers,got,rendezvous,consumer,total,it,$this$runBlocking,ch,sq,buffered,results,workers,got,rendezvous,consumer,total
-- StdlibCoroutinesChannelsKt$main$1 debug s=L$0,L$1,L$0,L$1,L$2,I$0,L$0,L$1,L$2,L$3,I$0,L$0,L$1,L$2,L$3,I$0,L$0,L$1,L$2,L$3,I$0,L$0,L$1,L$2,L$3,I$0,L$0,L$1,L$2,L$3,L$4,L$5,L$6,L$8,L$9,I$0,L$0,L$1,L$2,L$3,L$4,L$5,L$6,I$0,L$0,L$1,L$2,L$3,L$4,L$5,L$6,L$7,L$8,I$0,I$3,L$0,L$1,L$2,L$3,L$4,L$5,L$6,L$7,L$8,I$0
 - StdlibCoroutinesChannelsKt$main$1$consumer$1 debug s=L$0,I$2
++ StdlibCoroutinesChannelsKt$main$1$consumer$1 field I$4 I 0x0
 - StdlibCoroutinesChannelsKt$main$1$consumer$1 field L$1 Ljava/lang/Object; 0x0
 - StdlibCoroutinesChannelsKt$main$1$consumer$1 field L$2 Ljava/lang/Object; 0x0
 - StdlibCoroutinesFlowKt$main$1 debug i=3,3,4,4,5,5,6,6,7,7,7,8,8,8,8,8,8
++ StdlibCoroutinesFlowKt$main$1 debug i=3,3,4,4,5,5,6,6,7,7,7,8,8,8,8,8,8,8
++ StdlibCoroutinesFlowKt$main$1 debug l=18,19,20,23,25,26,27,32,38
 - StdlibCoroutinesFlowKt$main$1 debug l=18,19,20,23,25,26,27,35,71
 - StdlibCoroutinesFlowKt$main$1 debug n=doubled,seen,doubled,seen,doubled,seen,doubled,seen,doubled,seen,state,doubled,seen,state,transformed,last,$this$collectIndexed$iv
++ StdlibCoroutinesFlowKt$main$1 debug n=doubled,seen,doubled,seen,doubled,seen,doubled,seen,doubled,seen,state,doubled,seen,state,transformed,last,action$iv,$this$collectIndexed$iv
 - StdlibCoroutinesFlowKt$main$1 debug s=L$0,L$1,L$0,L$1,L$0,L$1,L$0,L$1,L$0,L$1,L$2,L$0,L$1,L$2,L$3,L$4,L$5
-- StdlibCoroutinesSyncKt$main$1 debug i=0,0,0,0,0,0,1,1,1,1,2,2,2,2,2,3,3,3,3,3,4,4,4,4,4,4,4,4,4,5,5,5,5,5,5,5,5,5,5,5,5
-- StdlibCoroutinesSyncKt$main$1 debug n=$this$runBlocking,account,jobs,$this$forEach$iv,element$iv,it,$this$runBlocking,account,jobs,cancelled,$this$runBlocking,account,jobs,cancelled,pending,$this$runBlocking,account,jobs,cancelled,pending,$this$runBlocking,account,jobs,cancelled,pending,sem,maxRunning,running,workers,$this$runBlocking,account,jobs,cancelled,pending,sem,maxRunning,running,workers,order,a,b
++ StdlibCoroutinesFlowKt$main$1 debug s=L$0,L$1,L$0,L$1,L$0,L$1,L$0,L$1,L$0,L$1,L$2,L$0,L$1,L$2,L$3,L$4,L$5,L$6
++ StdlibCoroutinesFlowKt$main$1 field L$6 Ljava/lang/Object; 0x0
 - StdlibCoroutinesSyncKt$main$1 debug s=L$0,L$1,L$2,L$3,L$5,L$6,L$0,L$1,L$2,L$3,L$0,L$1,L$2,L$3,L$4,L$0,L$1,L$2,L$3,L$4,L$0,L$1,L$2,L$3,L$4,L$5,L$6,L$7,L$8,L$0,L$1,L$2,L$3,L$4,L$5,L$6,L$7,L$8,L$9,L$10,L$11
-- StdlibSuspendInlineKt$inlineSuspend$1 debug i=0,1,1,1,1,2,2,2,2,3,3,3,3,3
-- StdlibSuspendInlineKt$inlineSuspend$1 debug l=67,69,73,45
-- StdlibSuspendInlineKt$inlineSuspend$1 debug n=v$iv,sb,a,n$iv,i$iv,sb,a,n$iv,i$iv,sb,a,n$iv,i$iv,i
-- StdlibSuspendInlineKt$inlineSuspend$1 debug s=L$0,L$0,I$0,I$1,I$2,L$0,I$0,I$1,I$2,L$0,I$0,I$1,I$2,I$3
-- StdlibSuspendInlineKt$lambdas$1 debug i=0,0,1,1,1,1,2,3,3,4,4,4,5,5,5,5,5,5,5,5,5
-- StdlibSuspendInlineKt$lambdas$1 debug n=sum,it,sum,$this$forEach$iv,element$iv,it,sum,sum,it,sum,name$iv,x,sum,$this$map$iv,$this$mapTo$iv$iv,destination$iv$iv,item$iv$iv,k,x,y,v
-- StdlibSuspendInlineKt$lambdas$1 debug s=L$0,I$2,L$0,L$1,L$3,I$0,L$0,L$0,I$0,L$0,L$1,I$0,L$0,L$1,L$2,L$3,L$5,L$6,I$0,I$1,I$2
-- StdlibSuspendInlineKt$resources$1 debug s=L$1,L$0,L$2
-- StdlibSuspendMembersKt$take$1 debug s=L$0,L$1,I$0,I$2
++ StdlibCoroutinesSyncKt$main$1 debug s=L$0,L$1,L$2,L$3,L$5,L$7,L$0,L$1,L$2,L$3,L$0,L$1,L$2,L$3,L$4,L$0,L$1,L$2,L$3,L$4,L$0,L$1,L$2,L$3,L$4,L$5,L$6,L$7,L$8,L$0,L$1,L$2,L$3,L$4,L$5,L$6,L$7,L$8,L$9,L$10,L$11
++ StdlibCoroutinesSyncKt$main$1$workers$1 debug i=0,1
++ StdlibCoroutinesSyncKt$main$1$workers$1 debug n=$this$withPermit$iv,$this$withPermit$iv
++ StdlibCoroutinesSyncKt$main$1$workers$1 debug s=L$0,L$0
 + StdlibCoroutinesTurbineKt$race$2 debug c=StdlibCoroutinesTurbineKt$race$2
 + StdlibCoroutinesTurbineKt$race$2 debug f=stdlibCoroutinesTurbine.kt
 + StdlibCoroutinesTurbineKt$race$2 debug i=
@@ -551,16 +507,6 @@
 + StdlibCoroutinesTurbineKt$race$2 extends kotlin/coroutines/jvm/internal/SuspendLambda
 + StdlibCoroutinesTurbineKt$race$2 field I$0 I 0x1000
 + StdlibCoroutinesTurbineKt$race$2 field label I 0x0
-+ StdlibCoroutinesTurbineKt$race$3 debug c=StdlibCoroutinesTurbineKt$race$3
-+ StdlibCoroutinesTurbineKt$race$3 debug f=stdlibCoroutinesTurbine.kt
-+ StdlibCoroutinesTurbineKt$race$3 debug i=
-+ StdlibCoroutinesTurbineKt$race$3 debug l=
-+ StdlibCoroutinesTurbineKt$race$3 debug m=invokeSuspend
-+ StdlibCoroutinesTurbineKt$race$3 debug n=
-+ StdlibCoroutinesTurbineKt$race$3 debug s=
-+ StdlibCoroutinesTurbineKt$race$3 debug v=2
-+ StdlibCoroutinesTurbineKt$race$3 extends kotlin/coroutines/jvm/internal/SuspendLambda
-+ StdlibCoroutinesTurbineKt$race$3 field label I 0x0
 - StdlibCoroutinesTurbineKt$race$2$1 debug c=StdlibCoroutinesTurbineKt$race$2$1
 - StdlibCoroutinesTurbineKt$race$2$1 debug f=stdlibCoroutinesTurbine.kt
 - StdlibCoroutinesTurbineKt$race$2$1 debug i=
@@ -582,6 +528,50 @@
 - StdlibCoroutinesTurbineKt$race$2$2 debug v=2
 - StdlibCoroutinesTurbineKt$race$2$2 extends kotlin/coroutines/jvm/internal/SuspendLambda
 - StdlibCoroutinesTurbineKt$race$2$2 field label I 0x0
++ StdlibCoroutinesTurbineKt$race$3 debug c=StdlibCoroutinesTurbineKt$race$3
++ StdlibCoroutinesTurbineKt$race$3 debug f=stdlibCoroutinesTurbine.kt
++ StdlibCoroutinesTurbineKt$race$3 debug i=
++ StdlibCoroutinesTurbineKt$race$3 debug l=
++ StdlibCoroutinesTurbineKt$race$3 debug m=invokeSuspend
++ StdlibCoroutinesTurbineKt$race$3 debug n=
++ StdlibCoroutinesTurbineKt$race$3 debug s=
++ StdlibCoroutinesTurbineKt$race$3 debug v=2
++ StdlibCoroutinesTurbineKt$race$3 extends kotlin/coroutines/jvm/internal/SuspendLambda
++ StdlibCoroutinesTurbineKt$race$3 field label I 0x0
+- StdlibSequencesKt$primes$1 field L$2 Ljava/lang/Object; 0x0
++ StdlibSuspendInlineKt$inlineSuspend$1 debug i=0,1,1,1,1,1,2,2,2,2,2,2,3,3,3,3,3,3,3
+- StdlibSuspendInlineKt$inlineSuspend$1 debug i=0,1,1,1,1,2,2,2,2,3,3,3,3,3
++ StdlibSuspendInlineKt$inlineSuspend$1 debug l=42,80,84,45
+- StdlibSuspendInlineKt$inlineSuspend$1 debug l=67,69,73,45
+- StdlibSuspendInlineKt$inlineSuspend$1 debug n=v$iv,sb,a,n$iv,i$iv,sb,a,n$iv,i$iv,sb,a,n$iv,i$iv,i
++ StdlibSuspendInlineKt$inlineSuspend$1 debug n=v$iv,v$iv,sb,a,n$iv,i$iv,v$iv,sb,a,n$iv,n$iv,i$iv,v$iv,sb,a,n$iv,n$iv,i$iv,i
+- StdlibSuspendInlineKt$inlineSuspend$1 debug s=L$0,L$0,I$0,I$1,I$2,L$0,I$0,I$1,I$2,L$0,I$0,I$1,I$2,I$3
++ StdlibSuspendInlineKt$inlineSuspend$1 debug s=L$0,L$0,L$1,I$0,I$1,I$2,L$0,L$1,I$0,I$1,I$2,I$3,L$0,L$1,I$0,I$1,I$2,I$3,I$4
++ StdlibSuspendInlineKt$inlineSuspend$1 field I$4 I 0x0
++ StdlibSuspendInlineKt$inlineSuspend$1 field L$2 Ljava/lang/Object; 0x0
+- StdlibSuspendInlineKt$lambdas$1 debug i=0,0,1,1,1,1,2,3,3,4,4,4,5,5,5,5,5,5,5,5,5
++ StdlibSuspendInlineKt$lambdas$1 debug i=0,0,1,1,1,1,2,3,3,4,4,4,5,5,5,5,5,5,5,5,5,5
++ StdlibSuspendInlineKt$lambdas$1 debug n=sum,it,$this$forEach$iv,element$iv,sum,it,sum,sum,it,name$iv,sum,x,name$iv,$this$map$iv,$this$mapTo$iv$iv,destination$iv$iv,item$iv$iv,k,sum,x,y,v
+- StdlibSuspendInlineKt$lambdas$1 debug n=sum,it,sum,$this$forEach$iv,element$iv,it,sum,sum,it,sum,name$iv,x,sum,$this$map$iv,$this$mapTo$iv$iv,destination$iv$iv,item$iv$iv,k,x,y,v
++ StdlibSuspendInlineKt$lambdas$1 debug s=I$0,I$3,L$0,L$2,I$0,I$1,I$0,I$0,I$1,L$0,I$0,I$1,L$0,L$1,L$2,L$3,L$5,L$9,I$0,I$1,I$2,I$3
+- StdlibSuspendInlineKt$lambdas$1 debug s=L$0,I$2,L$0,L$1,L$3,I$0,L$0,L$0,I$0,L$0,L$1,I$0,L$0,L$1,L$2,L$3,L$5,L$6,I$0,I$1,I$2
++ StdlibSuspendInlineKt$lambdas$1 field I$4 I 0x0
++ StdlibSuspendInlineKt$lambdas$1 field L$10 Ljava/lang/Object; 0x0
++ StdlibSuspendInlineKt$lambdas$1 field L$9 Ljava/lang/Object; 0x0
+- StdlibSuspendInlineKt$resources$1 debug s=L$1,L$0,L$2
++ StdlibSuspendInlineKt$resources$1 debug s=L$3,L$0,L$4
++ StdlibSuspendInlineKt$resources$1 field L$3 Ljava/lang/Object; 0x0
++ StdlibSuspendInlineKt$resources$1 field L$4 Ljava/lang/Object; 0x0
+- StdlibSuspendMembersKt$take$1 debug s=L$0,L$1,I$0,I$2
++ StdlibSuspendMembersKt$take$1 debug s=L$0,L$1,I$0,I$3
++ StdlibSuspendMembersKt$take$1 field I$3 I 0x0
++ StdlibSuspendMembersKt$take$1 field L$3 Ljava/lang/Object; 0x0
+- StdlibSuspendSharedVarsKt$own$1 debug i=0
++ StdlibSuspendSharedVarsKt$own$1 debug i=0,0
+- StdlibSuspendSharedVarsKt$own$1 debug n=n
++ StdlibSuspendSharedVarsKt$own$1 debug n=n,f$iv
+- StdlibSuspendSharedVarsKt$own$1 debug s=L$0
++ StdlibSuspendSharedVarsKt$own$1 debug s=L$0,L$1
 
 # A function whose only suspend calls are of inline suspend functions
 # without suspension points in their bodies, as named() calls
@@ -626,13 +616,10 @@
 + StdlibCoroutinesCombineManyKt$main$1 field I$0 I 0x0
 + StdlibCoroutinesCombineManyKt$main$1 field I$1 I 0x0
 + StdlibCoroutinesCombineManyKt$main$1 field I$2 I 0x0
-+ StdlibCoroutinesCombineManyKt$main$1 field I$3 I 0x0
-+ StdlibCoroutinesCombineManyKt$main$1 field I$4 I 0x0
 + StdlibCoroutinesCombineManyKt$main$1 field L$2 Ljava/lang/Object; 0x0
 + StdlibCoroutinesCombineManyKt$main$1 field L$3 Ljava/lang/Object; 0x0
 + StdlibCoroutinesCombineManyKt$main$1 field L$4 Ljava/lang/Object; 0x0
 + StdlibCoroutinesCombineManyKt$main$1 field L$5 Ljava/lang/Object; 0x0
-+ StdlibCoroutinesCombineManyKt$main$1 field L$6 Ljava/lang/Object; 0x0
 + StdlibCoroutinesCombineManyKt$main$1$1 debug c=StdlibCoroutinesCombineManyKt$main$1$1
 + StdlibCoroutinesCombineManyKt$main$1$1 debug f=stdlibCoroutinesCombineMany.kt
 + StdlibCoroutinesCombineManyKt$main$1$1 debug i=
@@ -771,8 +758,6 @@
 # the function into its copy of map's object. kc's main$1 also saves the
 # locals of the inlined map and onEach calls across collect() and
 # toList().
-+ StdlibCoroutinesSuspendRefsKt$main$1 field I$1 I 0x0
-+ StdlibCoroutinesSuspendRefsKt$main$1 field I$2 I 0x0
 + StdlibCoroutinesSuspendRefsKt$main$1$4 debug c=StdlibCoroutinesSuspendRefsKt$main$1$4
 + StdlibCoroutinesSuspendRefsKt$main$1$4 debug f=stdlibCoroutinesSuspendRefs.kt
 + StdlibCoroutinesSuspendRefsKt$main$1$4 debug i=
@@ -798,11 +783,9 @@
 + Repository$optional$1 debug n=$this$flow,m,$this$flow,m,$this$flow,r,m,$this$flow,e
 + Repository$optional$1 debug s=L$0,L$1,L$0,L$1,L$0,L$1,L$2,L$0,L$1
 + Repository$optional$1 field L$2 Ljava/lang/Object; 0x0
-+ Sources$update$1 field I$0 I 0x0
 - Repository$optional$1 debug i=0,0,1,1,2,2,3,3
 - Repository$optional$1 debug n=$this$flow,m,$this$flow,m,$this$flow,r,$this$flow,e
 - Repository$optional$1 debug s=L$0,L$1,L$0,L$1,L$0,L$1,L$0,L$1
-+ Sources$update$1 debug l=129
 + StdlibCoroutinesBuildersKt$summaries$3 debug c=StdlibCoroutinesBuildersKt$summaries$3
 + StdlibCoroutinesBuildersKt$summaries$3 debug f=stdlibCoroutinesBuilders.kt
 + StdlibCoroutinesBuildersKt$summaries$3 debug i=

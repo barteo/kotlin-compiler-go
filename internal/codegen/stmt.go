@@ -48,20 +48,19 @@ func statementOnly(x syntax.Expr) bool {
 }
 
 // named gives a variable's local its name in the LocalVariableTable,
-// except in the copy of an inline function and for the checker's
-// temporaries.
+// except for the checker's temporaries: in the copy of an inline
+// function, with $iv for each copy it is in.
 func (g *gen) named(v *types.VarSym) {
 	if g.noLines == 0 && v.Name != "" && v.Name != "_" && !strings.HasPrefix(v.Name, "$") && !strings.HasPrefix(v.Name, "<") {
-		g.code.NameLocal(g.slot(v), v.Name)
+		g.code.NameLocal(g.slot(v), g.ivName(v.Name))
 	}
 }
 
-// line records that the code from here on comes from the line of p,
-// except in the copy of an inline function, which keeps the line of its
-// call.
+// line records that the code from here on comes from the line of p: in
+// the copy of an inline function, the line its SMAP maps to it.
 func (g *gen) line(p syntax.Pos) {
 	if g.noLines == 0 {
-		g.code.Line(p.Line)
+		g.code.Line(g.lineOf(p))
 	}
 }
 
@@ -92,7 +91,7 @@ func (g *gen) stmt(s syntax.Stmt) {
 			d := s.DelegateSym
 			g.setSlot(d, g.code.AllocLocal(desc(d.Type)))
 			if g.noLines == 0 {
-				g.code.NameLocal(g.slot(d), s.Sym.Name+"$delegate")
+				g.code.NameLocal(g.slot(d), g.ivName(s.Sym.Name+"$delegate"))
 			}
 			g.exprAs(s.Delegate, d.Type)
 			g.code.Local(storeOp(d.Type), g.slot(d))

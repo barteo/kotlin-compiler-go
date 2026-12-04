@@ -148,7 +148,8 @@ func runProgram(t *testing.T, java, f, lib string, withLib bool) {
 }
 
 // checkLines checks the line tables of the classes in dir: each method
-// that isn't synthetic has one, and its offsets are in the code.
+// that isn't synthetic has one, its offsets are in the code, and its
+// lines past the end of the file are in the class's SMAP.
 func checkLines(t *testing.T, dir string) {
 	t.Helper()
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
@@ -167,9 +168,15 @@ func checkLines(t *testing.T, dir string) {
 			if m.Code == nil {
 				continue
 			}
+			smap := m.SMAP()
 			for _, l := range m.Lines {
 				if l[0] >= len(m.Code) || l[1] <= 0 {
 					t.Errorf("%s.%s%s: line entry %v", m.Class, m.Name, m.Desc, l)
+				}
+				// A line of inlined code, past the end of the file, is
+				// one the SMAP maps, for the line of a call in the file.
+				if smap != nil && l[1] > smap.Lines() && !smapCovers(smap, l[1]) {
+					t.Errorf("%s.%s%s: line %d isn't in the SMAP", m.Class, m.Name, m.Desc, l[1])
 				}
 			}
 			// Classes copied from the standard library for inlined calls
@@ -187,6 +194,17 @@ func checkLines(t *testing.T, dir string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// smapCovers reports whether a range of inlined code of an SMAP maps a
+// line of the class, for a call within the class's file, if any.
+func smapCovers(s *classfile.SMAP, line int) bool {
+	for _, r := range s.Ranges[1:] {
+		if line >= r.Out && line < r.Out+r.Count {
+			return r.Call <= s.Lines()
+		}
+	}
+	return false
 }
 
 // checkLoopStacks checks that no backward branch in the classes in dir

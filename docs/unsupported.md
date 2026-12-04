@@ -902,17 +902,17 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 **Coroutines**
 
 - The dispatch is at the end of the method.
-- Copied inline functions' locals are unnamed, so `@DebugMetadata`
-  doesn't list them, and those dead at a suspension point are saved, not
-  nulled out as `kotlinc` does. The lines after
-  suspension points come from `kc`'s line tables.
+- Copied inline functions' temporaries dead at a suspension point are
+  saved, not nulled out as `kotlinc` does. The lines after suspension
+  points come from `kc`'s line tables.
 
 **Debug information and metadata**
 
-- Inlined code keeps the line of its call and there's no SMAP
-  (`SourceDebugExtension`), so a debugger can't step into `let` or
-  `forEach`. Inlined functions' variables aren't named (`x$iv`, `$i$f$`
-  and `$i$a$` markers).
+- A template class that a library inline function's copy copies
+  (`filterIsInstance`'s, `sortedBy`'s comparator) keeps the library's
+  SMAP and gets no `$i$a$` markers for the lambdas inlined into it.
+- A copy keeps some locals that `kotlinc`'s doesn't, such as the
+  arguments of omitted parameters, so state machines save them as well.
 - The metadata version is 1.9, which `kotlinc` 1.9 and later read, and
   declarations' annotations aren't repeated in metadata, as `kotlinc`
   does.

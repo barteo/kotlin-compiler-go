@@ -9,7 +9,10 @@ import (
 
 // File is a parsed source file.
 type File struct {
-	Path     string
+	Path string
+	// Lines is the number of the file's lines, as kotlinc counts them in
+	// an SMAP: one more than its newlines.
+	Lines    int
 	Package  string // dotted package name; "" for the default package
 	PackageP Pos    // the position of the package directive's name
 	JvmName  string // the facade's simple name from @file:JvmName, if any

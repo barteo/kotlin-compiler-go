@@ -105,6 +105,7 @@ func Parse(path, src string) (f *File, errs []*Error) {
 	f.AmbiguousLT = p.ltParen
 	ResolveReturnLabels(f, p.deadLabels)
 	FinishFile(f, path)
+	f.Lines = strings.Count(src, "\n") + 1
 	return f, nil
 }
 
@@ -127,6 +128,7 @@ func ParseAll(path, src string) (*File, []*Error) {
 	f.Annotated = p.annotated
 	ResolveReturnLabels(f, p.deadLabels)
 	FinishFile(f, path)
+	f.Lines = strings.Count(src, "\n") + 1
 	return f, p.errs
 }
 

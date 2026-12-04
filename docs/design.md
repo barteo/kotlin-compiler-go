@@ -296,6 +296,35 @@ An inlined lambda's body is generated at each invoke, with no capture
 boundary; `return@label` jumps to its end, and a plain `return`, `break`
 or `continue` leaves the enclosing function's code.
 
+**Debug information** of inlined code is `kotlinc`'s (`codegen/smap.go`,
+`classfile/smap.go`), so debuggers step into inline functions and stack
+traces name their lines:
+
+- **Lines.** A copy's lines are numbered past the end of the class's
+  source file. The class's SMAP (its `SourceDebugExtension` attribute,
+  and the `@kotlin.jvm.internal.SourceDebugExtension` annotation) maps
+  them back. Its Kotlin stratum gives the function's file and line, and
+  its KotlinDebug stratum the line of the call in the class's file.
+  `classfile.SMAP.Map` allocates ranges as `kotlinc`'s `SourceMapper`
+  does: it reuses the file's last or first range for the same call, and
+  extends the class's last range by up to 10 lines. A library body's
+  lines past its own file's end go through the body's SMAP (`ParseSMAP`).
+  As `kotlinc`'s `SourceMapCopier`, a copy maps each of the body's lines
+  once, when it reaches it. An inline-only function's lines aren't kept.
+  An inlined lambda whose code starts on the line before it first gets
+  a line of `kotlinc`'s `fake.kt`. `TestSMAP` compares the SMAPs with
+  `kotlinc`'s.
+- **Markers.** A copy has a local `$i$f$name` that is 0 for its length,
+  as does an inline function's own method. Each inlined lambda has
+  `$i$a$-fn-Class`, where `Class` is the name `kotlinc` would give the
+  lambda's class (`LambdaNames`: the enclosing function's class and
+  name, the local variable it initializes, and its number there).
+- **Locals.** A copy's locals and parameters are named `name$iv`, with
+  one `$iv` for each copy they are in. A receiver is `$this$fn$iv`, a
+  member's `this` is `this_$iv`, and a library body's locals are named
+  from its `LocalVariableTable`. State machines zero the markers instead
+  of saving them, as `kotlinc`'s do.
+
 **The operand stack is empty** where an inlined body or inlined lambda
 starts, as with `kotlinc` (`codegen/spill.go`): the values on it (a
 receiver, earlier arguments, `s` in `s += f(i)`) go to new locals and

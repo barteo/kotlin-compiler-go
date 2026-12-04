@@ -188,9 +188,9 @@ func tailDifferences(t *testing.T) map[string]bool {
 //	Class.invokeSuspend hoisted=true|false
 //
 // A suspend lambda's line is there if its state machine has a
-// suspension point; a variable kotlinc names for an inlined function or
-// lambda ($i$f$..., $i$a$..., ...$iv), which kc doesn't name, isn't
-// listed.
+// suspension point; a variable of inlined code ($i$f$..., $i$a$...,
+// ...$iv) isn't listed: kc's copies don't keep quite the same ones, in
+// the same order, as kotlinc's.
 func dumpTails(t *testing.T, dir string) []string {
 	t.Helper()
 	var out []string
