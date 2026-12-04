@@ -3,6 +3,7 @@ package kmeta
 import (
 	"encoding/binary"
 	"math"
+	"slices"
 )
 
 // The declarations in Kotlin metadata, decoded from the messages of
@@ -192,6 +193,10 @@ type Implies struct {
 	Negated        bool // with Holds: the parameter is false, implies (!p)
 	Null           bool // the parameter is null, implies (p == null)
 	Not            bool // with Is: the parameter isn't an Is, implies (p !is T)
+	// Or, if not empty, makes the effect a disjunction, implies (a ||
+	// b): one of its effects, each with this Returns and without Or,
+	// holds; the other fields are unset (Param is -2).
+	Or []Implies
 }
 
 // HoldsIn is a contract's cond holdsIn lambda effect: in the lambda that
@@ -937,7 +942,11 @@ func (s scope) contractOf(msg []byte) Contract {
 		// reads them all.
 		conds := func(returns int) []Implies {
 			var ims []Implies
-			for _, x := range append([]expression{conclusion}, conclusion.ands...) {
+			parts := append([]expression{conclusion}, conclusion.ands...)
+			if conclusion.empty() && len(conclusion.ors) == 0 && len(conclusion.ands) > 0 {
+				parts = parts[1:] // (a || b) && c: only and_arguments
+			}
+			for _, x := range parts {
 				im, ok := impliedBy(returns, x)
 				if !ok {
 					return nil
@@ -950,13 +959,13 @@ func (s scope) contractOf(msg []byte) Contract {
 		case condKind == 1:
 			// cond implies returns(value): a single condition.
 			if typ == 0 && args <= 1 && returns != -2 && hasConclusion && len(conclusion.ands) == 0 {
-				if ims := conds(returns); len(ims) == 1 && !ims[0].Holds {
+				if ims := conds(returns); len(ims) == 1 && !ims[0].Holds && len(ims[0].Or) == 0 {
 					c.CondReturns = append(c.CondReturns, ims[0])
 				}
 			}
 		case condKind == 2:
 			if args == 1 && param >= 0 && hasConclusion {
-				if ims := conds(ReturnsAny); ims != nil {
+				if ims := conds(ReturnsAny); ims != nil && !slices.ContainsFunc(ims, func(im Implies) bool { return len(im.Or) > 0 }) {
 					c.HoldsIn = append(c.HoldsIn, HoldsIn{Lambda: param, Conds: ims})
 				}
 			}
@@ -979,9 +988,33 @@ func (s scope) contractOf(msg []byte) Contract {
 // impliedBy returns the effect of a contract's conclusion x, one part of
 // a conjunction, if function returns returns: p != null, p is T or p.
 func impliedBy(returns int, x expression) (Implies, bool) {
+	if len(x.ors) > 0 {
+		// A disjunction of its own condition, if it has one, and its
+		// or_arguments, each of which must be a condition kc reads.
+		alts := x.ors
+		if !x.empty() {
+			base := x
+			base.ors = nil
+			alts = append([]expression{base}, alts...)
+		}
+		im := Implies{Returns: returns, Param: -2}
+		for _, a := range alts {
+			if len(a.ands) > 0 {
+				return Implies{}, false
+			}
+			one, ok := impliedBy(returns, a)
+			if !ok {
+				return Implies{}, false
+			}
+			if len(one.Or) > 0 {
+				im.Or = append(im.Or, one.Or...)
+			} else {
+				im.Or = append(im.Or, one)
+			}
+		}
+		return im, true
+	}
 	switch {
-	case x.or:
-		return Implies{}, false
 	case x.param >= -1 && (x.flags == 3 && x.is == nil || x.flags == 0 && x.is != nil):
 		return Implies{Returns: returns, Param: x.param, Is: x.is}, true
 	case x.param >= -1 && x.flags == 1 && x.is != nil:
@@ -1006,10 +1039,15 @@ type expression struct {
 	flags, param, constant int
 	is                     *Type
 	// ands are the and_arguments, which hold with it: kotlinc's
-	// (x is Int && y is String). or is set if it has or_arguments, of
-	// which kc reads none, since only one of them need hold.
-	ands []expression
-	or   bool
+	// (x is Int && y is String); ors the or_arguments, of which it or
+	// one holds: (x is Int || x is Long).
+	ands, ors []expression
+}
+
+// empty reports whether x has no condition of its own, only and_ or
+// or_arguments.
+func (x expression) empty() bool {
+	return x.flags == 0 && x.param == -2 && x.constant < 0 && x.is == nil
 }
 
 func (s scope) expression(msg []byte) expression {
@@ -1031,8 +1069,7 @@ func (s scope) expression(msg []byte) expression {
 		case 6:
 			x.ands = append(x.ands, s.expression(d.bytes()))
 		case 7:
-			x.or = true
-			d.skip(w)
+			x.ors = append(x.ors, s.expression(d.bytes()))
 		default:
 			d.skip(w)
 		}
@@ -1097,6 +1134,9 @@ func (s scope) function(msg []byte) *Function {
 	bindNames(fn.TypeParams, append(paramTypes(append(fn.ContextParams[:len(fn.ContextParams):len(fn.ContextParams)], fn.Params...)), fn.Recv, fn.Ret)...)
 	for _, im := range fn.Implies {
 		bindNames(fn.TypeParams, im.Is) // returns() implies (value is T)
+		for _, alt := range im.Or {
+			bindNames(fn.TypeParams, alt.Is)
+		}
 	}
 	// JvmProtoBufUtil.getJvmMethodSignature: absent parts are the defaults.
 	fn.JVM.Name = fn.Name

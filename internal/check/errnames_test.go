@@ -101,6 +101,34 @@ fun t() {
 `, []string{"3:RETURN_TYPE_MISMATCH", "5:RETURN_TYPE_MISMATCH", "7:RETURN_TYPE_MISMATCH", "8:RETURN_TYPE_MISMATCH", "9:INITIALIZER_TYPE_MISMATCH", "10:RETURN_TYPE_MISMATCH",
 			"12:RETURN_TYPE_MISMATCH", "13:RETURN_TYPE_MISMATCH", "14:ASSIGNMENT_TYPE_MISMATCH",
 			"15:ARGUMENT_TYPE_MISMATCH", "15:CANNOT_INFER_VALUE_PARAMETER_TYPE", "15:RETURN_TYPE_MISMATCH", "16:ARGUMENT_TYPE_MISMATCH"}},
+		// The visibility of an intersection override: of abstract
+		// interface members, the most visible of theirs, which protected
+		// and internal lack; of one implementation, its own, which can't
+		// be protected for an internal abstract member.
+		{"intersection overrides' visibilities", `
+interface J1 { internal val x: Int }
+interface J2 { protected val x: Int }
+abstract class C1 : J1, J2
+open class A2 { protected val v: Int = 1 }
+interface I22 { internal val v: Int }
+abstract class B22 : A2(), I22
+interface J3 { val x: Int }
+abstract class C3 : J1, J2, J3
+`, []string{"2:WRONG_MODIFIER_CONTAINING_DECLARATION", "3:WRONG_MODIFIER_CONTAINING_DECLARATION", "4:CANNOT_INFER_VISIBILITY",
+			"6:WRONG_MODIFIER_CONTAINING_DECLARATION", "7:CANNOT_CHANGE_ACCESS_PRIVILEGE"}},
+		// As K2, an unsafe call of a number's operator function has its
+		// result's type, which a lambda that ends with it returns: no
+		// CANNOT_INFER_PARAMETER_TYPE for with's R.
+		{"unsafe calls of numbers' operators", `
+fun t(x: Int?, s: String, b: Byte?) {
+    with(s) { x.inc() }
+    with(s) { x.plus(1) }
+    with(s) { x + 1 }
+    with(s) { -x }
+    val i: Int = x.dec()
+    val j: Int = -b
+}
+`, []string{"3:UNSAFE_CALL", "4:UNSAFE_CALL", "5:UNSAFE_OPERATOR_CALL", "6:UNSAFE_CALL", "7:UNSAFE_CALL", "8:UNSAFE_CALL"}},
 		{"lambda parameters past a function type's receiver", `
 fun takeLambda1(f: String.() -> String) {}
 fun takeLambda2(f: String.(String) -> String) {}

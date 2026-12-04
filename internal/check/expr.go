@@ -698,7 +698,12 @@ func (c *Checker) unary(x *syntax.Unary, want types.Type) types.Type {
 		}
 		if t.K != types.Invalid && !t.IsNumeric() {
 			c.errorf(x.P, "UNSAFE_CALL", "operator '%s' cannot be applied to %s", x.Op, t)
-			return types.InvalidType
+			// As K2, which resolves it on the number: -x is an Int for
+			// an Int? x.
+			if nn := t.NonNull(); nn.K == types.Byte || nn.K == types.Short {
+				return types.IntType
+			}
+			return t.NonNull()
 		}
 		if t.K == types.Byte || t.K == types.Short {
 			return types.IntType // Byte.unaryMinus() is an Int
@@ -1383,6 +1388,11 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 		}
 		if !ok {
 			c.errorf(x.P, "UNSAFE_OPERATOR_CALL", "operator '%s' cannot be applied to %s and %s", x.Op, xt, yt)
+			// As K2, which resolves it on the number: x + 1 is an Int
+			// for an Int? x.
+			if _, t, ok := arith(x.Op, xt.NonNull(), yt.NonNull()); ok {
+				return t
+			}
 			return types.InvalidType
 		}
 		x.OpType = op
@@ -2639,99 +2649,134 @@ func (c *Checker) effectNarrows(x *syntax.Call, f *types.FunSym, es []types.Effe
 			continue
 		}
 		c.scope.narrows = out
-		var arg syntax.Expr
-		if e.Param < 0 {
-			m, ok := x.Fun.(*syntax.Member)
-			switch {
-			case ok && !m.Safe:
-				arg = m.X
-			default:
-				continue
-			}
-			if ch, ok := arg.(*syntax.Checked); ok {
-				arg = ch.X // (x is String) { … }, of operator Boolean.invoke
-			}
-		} else if i := e.Param - len(f.Params); i >= 0 {
-			if i < len(x.Ctx) {
-				arg = x.Ctx[i]
-			}
-		} else {
-			for k, a := range x.Args {
-				i := k
-				if k < len(x.ArgMap) {
-					i = x.ArgMap[k]
-				}
-				if i == e.Param {
-					arg = a
-				}
-			}
-		}
-		if arg == nil {
+		if len(e.Or) > 0 {
+			out = append(out, c.disjunctionNarrows(x, f, e.Or)...)
 			continue
 		}
-		if e.Holds {
-			// check(x is T), or true + (x is String) of an operator
-			// plus, whose argument is checked already.
-			whenTrue, whenFalse := c.narrowing(unchecked(arg))
-			if e.Negated {
-				whenTrue = whenFalse // implies (!p)
-			}
-			out = append(out, whenTrue...)
-			continue
-		}
-		if e.Null {
-			// The argument is null: of type Nothing?, as after x == null.
-			if k, ok := c.chainKeyOf(arg); ok && types.MayBeNull(k.t) {
-				k.t = types.NullType
-				out = append(out, k)
-			}
-			continue
-		}
-		if e.Is == nil {
-			// The argument isn't null, nor are the receivers of its safe
-			// calls: !x?.y.isNullOrEmpty() means x isn't null either.
-			out = append(out, c.equalNonNull(arg, true)...)
-			continue
-		}
-		k, ok := c.narrowKeyOf(arg)
-		if !ok {
-			continue
-		}
-		is := *e.Is
-		is = callTypeArgs(x, f, is)
-		is = c.contractArgs(f, e.Param, k.t, is)
-		own := func(t types.Type) bool {
-			return t.Has(func(u types.Type) bool { return u.K == types.TypeParam && slices.Contains(f.TypeParams, u.Param()) })
-		}
-		if own(is) && is.K == types.Class && len(is.C.TypeParams) > 0 {
-			// this is Error, of a NetRequestStatus<T>: the arguments
-			// are the argument's, as for x is Error.
-			if t, known, _ := c.bareArgs(is.C, &syntax.TypeRef{Nullable: is.N}, k.t); known {
-				is = t
-			} else if len(x.TypeArgs) == 0 && x.Reified == nil && x.ContractTypes == nil {
-				// A getter's, whose type arguments the read doesn't
-				// record: this is List<T> tells it is a List<*>.
-				stars := types.Subst{}
-				for _, p := range f.TypeParams {
-					stars[p] = types.Arg{V: types.Star}
-				}
-				is = stars.Apply(is)
-			}
-		}
-		if e.Not {
-			// implies (x !is T): as after the check itself.
-			if !own(is) {
-				n, _ := c.narrowing(&syntax.Is{X: arg, Target: is, Not: true})
-				out = append(out, n...)
-			}
-			continue
-		}
-		if !own(is) && !c.subtype(k.t, is) {
-			k.t = c.isNarrowed(k.t, is)
-			out = append(out, k)
-		}
+		whenTrue, _ := c.effectNarrow(x, f, e, false)
+		out = append(out, whenTrue...)
 	}
 	return out
+}
+
+// disjunctionNarrows returns the smart casts that a disjunction of
+// effects alts of f's contract, returns() implies (a || b), gives at call
+// x of f, as a || b being true does: a value that each alternative
+// narrows has their join, myRequireOr(x is B, x is C) making x their
+// common supertype.
+func (c *Checker) disjunctionNarrows(x *syntax.Call, f *types.FunSym, alts []types.Effect) []narrow {
+	whenTrue, whenFalse := c.effectNarrow(x, f, alts[0], true)
+	for _, alt := range alts[1:] {
+		c.push()
+		c.scope.narrows = whenFalse
+		t, fl := c.effectNarrow(x, f, alt, true)
+		c.pop()
+		whenTrue = c.eitherNarrows(whenTrue, whenFalse, t)
+		whenFalse = append(whenFalse[:len(whenFalse):len(whenFalse)], fl...)
+	}
+	return whenTrue
+}
+
+// effectNarrow returns the smart casts that effect e of f's contract, one
+// without Or, gives at call x of f, and, if disjunct, those of its
+// condition being false that kc tells, for an alternative of a
+// disjunction.
+func (c *Checker) effectNarrow(x *syntax.Call, f *types.FunSym, e types.Effect, disjunct bool) (whenTrue, whenFalse []narrow) {
+	var arg syntax.Expr
+	if e.Param < 0 {
+		m, ok := x.Fun.(*syntax.Member)
+		switch {
+		case ok && !m.Safe:
+			arg = m.X
+		default:
+			return nil, nil
+		}
+		if ch, ok := arg.(*syntax.Checked); ok {
+			arg = ch.X // (x is String) { … }, of operator Boolean.invoke
+		}
+	} else if i := e.Param - len(f.Params); i >= 0 {
+		if i < len(x.Ctx) {
+			arg = x.Ctx[i]
+		}
+	} else {
+		for k, a := range x.Args {
+			i := k
+			if k < len(x.ArgMap) {
+				i = x.ArgMap[k]
+			}
+			if i == e.Param {
+				arg = a
+			}
+		}
+	}
+	if arg == nil {
+		return nil, nil
+	}
+	if e.Holds {
+		// check(x is T), or true + (x is String) of an operator
+		// plus, whose argument is checked already.
+		whenTrue, whenFalse := c.narrowing(unchecked(arg))
+		if e.Negated {
+			return whenFalse, whenTrue // implies (!p)
+		}
+		return whenTrue, whenFalse
+	}
+	if e.Null {
+		// The argument is null: of type Nothing?, as after x == null.
+		if k, ok := c.chainKeyOf(arg); ok && types.MayBeNull(k.t) {
+			k.t = types.NullType
+			return []narrow{k}, nil
+		}
+		return nil, nil
+	}
+	if e.Is == nil {
+		// The argument isn't null, nor are the receivers of its safe
+		// calls: !x?.y.isNullOrEmpty() means x isn't null either.
+		return c.equalNonNull(arg, true), nil
+	}
+	k, ok := c.narrowKeyOf(arg)
+	if !ok {
+		return nil, nil
+	}
+	is := *e.Is
+	is = callTypeArgs(x, f, is)
+	is = c.contractArgs(f, e.Param, k.t, is)
+	own := func(t types.Type) bool {
+		return t.Has(func(u types.Type) bool { return u.K == types.TypeParam && slices.Contains(f.TypeParams, u.Param()) })
+	}
+	if own(is) && is.K == types.Class && len(is.C.TypeParams) > 0 {
+		// this is Error, of a NetRequestStatus<T>: the arguments
+		// are the argument's, as for x is Error.
+		if t, known, _ := c.bareArgs(is.C, &syntax.TypeRef{Nullable: is.N}, k.t); known {
+			is = t
+		} else if len(x.TypeArgs) == 0 && x.Reified == nil && x.ContractTypes == nil {
+			// A getter's, whose type arguments the read doesn't
+			// record: this is List<T> tells it is a List<*>.
+			stars := types.Subst{}
+			for _, p := range f.TypeParams {
+				stars[p] = types.Arg{V: types.Star}
+			}
+			is = stars.Apply(is)
+		}
+	}
+	if e.Not {
+		// implies (x !is T): as after the check itself.
+		if !own(is) {
+			return c.narrowing(&syntax.Is{X: arg, Target: is, Not: true})
+		}
+		return nil, nil
+	}
+	if own(is) {
+		return nil, nil
+	}
+	if disjunct {
+		_, whenFalse = c.narrowing(&syntax.Is{X: arg, Target: is})
+	}
+	if !c.subtype(k.t, is) {
+		k.t = c.isNarrowed(k.t, is)
+		return []narrow{k}, whenFalse
+	}
+	return nil, whenFalse
 }
 
 // asserted returns the smart casts of the x!! that evaluating x runs
@@ -3400,6 +3445,19 @@ func (c *Checker) unsafeCallResult(x *syntax.Call, rt types.Type, name string) t
 		return types.InvalidType
 	}
 	rt = rt.NonNull()
+	if rt.IsNumeric() || rt == types.CharType {
+		// A number's operator function, which is an instruction: x.inc()
+		// is an Int for an Int? x, as K2 resolves it on the number.
+		var arg types.Type
+		if n, ok := types.OperatorFuns[name]; ok && n == len(x.Args) && x.Names == nil {
+			if n == 1 {
+				arg = x.Args[0].Type().NonNull()
+			}
+			if _, t, ok := types.OperatorFunType(name, rt, arg); ok {
+				return t
+			}
+		}
+	}
 	var ms []*types.FunSym
 	if cls := c.classOf(rt); cls != nil {
 		ms = c.javaMethods(cls, name)
