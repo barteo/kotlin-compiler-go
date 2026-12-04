@@ -587,9 +587,15 @@ type Effect struct {
 	Null           bool // the parameter is null, rather than not null
 	Not            bool // with Is: the parameter is not of type Is
 	// Or, if not empty, makes the effect a disjunction: one of its
-	// effects, each with this Returns and without Or, holds; the other
-	// fields are unset (Param is -2).
+	// alternatives, each with this Returns, a condition or a
+	// conjunction (And), holds; the other fields are unset (Param is
+	// -2).
 	Or []Effect
+	// And, if not empty, makes the effect a conjunction, an
+	// alternative of an Or, (a && b) || c: all of its effects, each
+	// with this Returns, hold; the other fields are unset (Param is
+	// -2). Its parts may be disjunctions in turn.
+	And []Effect
 }
 
 // HoldsIn is a contract's cond holdsIn block effect: the conditions, all

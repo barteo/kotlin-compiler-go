@@ -32,11 +32,14 @@ features from kotlinc's `LanguageVersionSettings.kt`:
   a contract implies, `returns() implies (b1 || b2)`, smart-casts to
   what its conditions have in common, their types' common supertype, as
   kotlinc's does, and is written to and read from metadata as
-  `or_argument`s; one whose alternatives are themselves conjunctions,
-  `(a && b) || c`, is dropped. A call whose `returnsNotNull()` implies
-  conditions that hold, or a local `val` it initializes, is not null for
-  a `cond implies returnsNotNull()`, as `impliesReturn(returnNotNullImplies(x))`
-  is to kotlinc.
+  `or_argument`s. Its alternatives may be conjunctions, whose parts
+  hold together, and these may hold disjunctions in turn, `(a && (b ||
+  c)) || d`: they are written as kotlinc's serializer writes them, which
+  never mixes `and_argument`s and `or_argument`s in one expression. A
+  call whose `returnsNotNull()` implies conditions that hold, or a local
+  `val` it initializes, is not null for a `cond implies
+  returnsNotNull()`, as `impliesReturn(returnNotNullImplies(x))` is to
+  kotlinc.
 - MISSING_DEPENDENCY_CLASS for Java classes in files named otherwise,
   which kotlinc only reports when it finds Java sources by directory, kc
   reports with `-Xjava-source-roots`, as the harness passes the tests'

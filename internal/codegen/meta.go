@@ -1529,5 +1529,8 @@ func (s *metaScope) effect(e types.Effect) kmeta.Implies {
 	for _, alt := range e.Or {
 		im.Or = append(im.Or, s.effect(alt))
 	}
+	for _, part := range e.And {
+		im.And = append(im.And, s.effect(part))
+	}
 	return im
 }

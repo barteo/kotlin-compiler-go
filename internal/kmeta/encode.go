@@ -662,16 +662,33 @@ func (c *Contract) empty() bool {
 // does: see scope.contractOf.
 func (w *writer) contract(ct *Contract) []byte {
 	var c enc
+	// cond encodes a condition, a disjunction or a conjunction. As
+	// kotlinc's serializer, which never mixes and_ and or_arguments in
+	// one Expression, a disjunction is its first alternative with the
+	// others as or_arguments, (a || b), but one whose first alternative
+	// is a conjunction has no condition of its own and all of them as
+	// or_arguments, ((a && b) || c); and a conjunction alike, with
+	// and_arguments.
 	var cond func(im Implies) []byte
+	// seq encodes a sequence of alternatives, as field 7, or of parts,
+	// as field 6.
+	seq := func(field int, ims []Implies, nested func(Implies) bool) []byte {
+		var x enc
+		rest := ims
+		if !nested(ims[0]) {
+			x.b, rest = cond(ims[0]), ims[1:]
+		}
+		for _, im := range rest {
+			x.msg(field, cond(im))
+		}
+		return x.b
+	}
 	cond = func(im Implies) []byte {
 		if len(im.Or) > 0 {
-			// A disjunction: the first condition, with the others as its
-			// or_arguments.
-			x := enc{b: cond(im.Or[0])}
-			for _, alt := range im.Or[1:] {
-				x.msg(7, cond(alt))
-			}
-			return x.b
+			return seq(7, im.Or, func(alt Implies) bool { return len(alt.And) > 0 })
+		}
+		if len(im.And) > 0 {
+			return seq(6, im.And, func(part Implies) bool { return len(part.Or) > 0 })
 		}
 		var x enc
 		switch {
@@ -685,15 +702,6 @@ func (w *writer) contract(ct *Contract) []byte {
 		x.int(2, im.Param+1)
 		if im.Is != nil {
 			x.msg(4, w.typ(im.Is))
-		}
-		return x.b
-	}
-	// conj encodes a conjunction: the first part, with the others as its
-	// and_arguments.
-	conj := func(ims []Implies) []byte {
-		x := enc{b: cond(ims[0])}
-		for _, im := range ims[1:] {
-			x.msg(6, cond(im))
 		}
 		return x.b
 	}
@@ -730,7 +738,7 @@ func (w *writer) contract(ct *Contract) []byte {
 		var x, eff enc
 		x.int(2, h.Lambda+1)
 		eff.msg(2, x.b)
-		eff.msg(3, conj(h.Conds))
+		eff.msg(3, cond(Implies{And: h.Conds}))
 		eff.int(5, 2) // HOLDSIN_CONDITION
 		c.msg(1, eff.b)
 	}
