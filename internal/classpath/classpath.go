@@ -50,12 +50,15 @@ type entry struct {
 type Path struct {
 	classes  map[string]entry // internal name -> where to read it
 	packages map[string]bool  // internal package names, e.g. java/util
-	// jdk are the classes of the JDK's module image that classes doesn't
-	// have, as the image's locations (see jimageLoc), and image the image,
-	// whose packages it knows: Open indexes them apart, concurrently with
-	// the jars and directories.
-	jdk   map[string]uint64
-	image *jimage
+	// jdk are the classes of the JDK's module image, as the image's
+	// locations (see jimageLoc), and image the image, whose packages it
+	// knows: Open indexes them apart, concurrently with the jars and
+	// directories. The map is the store's, which the class paths of the
+	// image share, and isn't changed: a class classes has hides the
+	// JDK's, and jdkHidden counts them.
+	jdk       map[string]uint64
+	image     *jimage
+	jdkHidden int
 	// dups are the names of classes more than one entry of the class
 	// path has, of which the first is read: see Duplicated.
 	dups map[string]bool
@@ -65,7 +68,10 @@ type Path struct {
 	// kept, in class path order.
 	resources map[string][]entry
 	resNames  []string // keys of resources, in class path order
-	sources   []source
+	// sources are the sources p closes, and files the store's files it
+	// releases, on Close: those of its own entries.
+	sources []source
+	files   []*sharedFile
 	// sourceCount counts the classes of source files: see AddSource.
 	sourceCount int
 	// base is the class path an overlay reads its other classes from:
@@ -86,11 +92,10 @@ type Path struct {
 	// base's: string -> []string.
 	merged sync.Map
 
-	// These caches belong to one compilation. The bytes and decoded objects
-	// are immutable, and a concurrent first lookup performs the read once.
-	bytes   sync.Map // string -> func() ([]byte, error)
-	infos   sync.Map // string -> func() (*classfile.Info, error)
-	methods sync.Map // string -> func() (*classfile.MethodReader, error)
+	// own caches the classes p reads from sources that aren't shared:
+	// those of a jar or the JDK's image are cached in the store's file,
+	// for every class path that lists it (see cacheOf).
+	own caches
 
 	// byPackage lists the top-level classes of each package, and the
 	// packages that have a class in them or in a package inside them;
@@ -139,6 +144,9 @@ func (c *Counter) Get() (int, time.Duration) {
 // a jar of a platform's own java classes stands in for the JDK's, which
 // has the classes that the jar lacks. The entries also in friends are
 // friend paths (kotlinc's -Xfriend-paths).
+//
+// The jars and the JDK's image are opened in the store the class paths of
+// the process share: see Retention.
 func Open(jdkHome string, entries []string, friends ...string) (*Path, error) {
 	start := time.Now()
 	// The JDK has about 28,000 classes in 1,000 packages.
@@ -151,22 +159,21 @@ func Open(jdkHome string, entries []string, friends ...string) (*Path, error) {
 	// The JDK is indexed on a goroutine of its own, into a map of its
 	// own, while the entries are: its classes are added after theirs.
 	type jdkResult struct {
-		j       *jimage
-		classes map[string]uint64
-		err     error
+		f   *sharedFile
+		err error
 	}
 	var jdkDone chan jdkResult
 	if jdkHome != "" {
 		jdkDone = make(chan jdkResult, 1)
 		go func() {
-			j, classes, err := openJImage(filepath.Join(jdkHome, "lib", "modules"))
-			jdkDone <- jdkResult{j, classes, err}
+			f, err := acquireJDK(filepath.Join(jdkHome, "lib", "modules"))
+			jdkDone <- jdkResult{f, err}
 		}()
 	}
 	closeJDK := func() {
 		if jdkDone != nil {
-			if r := <-jdkDone; r.j != nil {
-				r.j.close()
+			if r := <-jdkDone; r.f != nil {
+				files.release(r.f)
 			}
 		}
 	}
@@ -177,14 +184,12 @@ func Open(jdkHome string, entries []string, friends ...string) (*Path, error) {
 	}
 	if jdkDone != nil {
 		r := <-jdkDone
-		if r.j != nil {
-			p.sources = append(p.sources, r.j)
-		}
 		if r.err != nil {
 			p.Close()
 			return nil, r.err
 		}
-		p.image, p.jdk = r.j, r.classes
+		p.files = append(p.files, r.f)
+		p.image, p.jdk = r.f.image, r.f.jdk
 		// The entries' classes hide the JDK's, which are duplicates.
 		for name := range p.classes {
 			if _, dup := p.jdk[name]; dup {
@@ -192,7 +197,7 @@ func Open(jdkHome string, entries []string, friends ...string) (*Path, error) {
 					p.dups = map[string]bool{}
 				}
 				p.dups[name] = true
-				delete(p.jdk, name)
+				p.jdkHidden++
 			}
 		}
 	}
@@ -202,7 +207,7 @@ func Open(jdkHome string, entries []string, friends ...string) (*Path, error) {
 
 func (p *Path) add(name string, e entry) {
 	if p.layer {
-		if _, ok := p.base.jdk[name]; ok {
+		if p.base.inJDK(name) {
 			p.hidesJDK = true
 		}
 		if p.base.Has(name) {
@@ -242,12 +247,27 @@ func (p *Path) lookup(name string) (entry, bool) {
 	return p.image.entry(loc), true
 }
 
+// inJDK reports whether name is a class of p's own that p reads from the
+// JDK's image: one of the image's that classes doesn't hide.
+func (p *Path) inJDK(name string) bool {
+	if _, ok := p.jdk[name]; !ok {
+		return false
+	}
+	_, hidden := p.classes[name]
+	return !hidden
+}
+
 // eachName calls f with the name of each of p's own classes.
 func (p *Path) eachName(f func(name string)) {
 	for name := range p.classes {
 		f(name)
 	}
 	for name := range p.jdk {
+		if p.jdkHidden > 0 {
+			if _, hidden := p.classes[name]; hidden {
+				continue
+			}
+		}
 		f(name)
 	}
 }
@@ -269,14 +289,16 @@ func (p *Path) Duplicated(name string) bool {
 // class path, as kotlinc's sources do. It is called before the path is
 // shared.
 func (p *Path) AddSource(name string, info func() (*classfile.Info, error)) {
+	if p.inJDK(name) {
+		p.jdkHidden++
+	}
 	p.classes[name] = entry{info: info}
-	delete(p.jdk, name)
 	if p.names != nil {
 		p.names.add(Hash(name))
 	}
-	p.bytes.Delete(name)
-	p.infos.Delete(name)
-	p.methods.Delete(name)
+	p.own.bytes.Delete(name)
+	p.own.infos.Delete(name)
+	p.own.methods.Delete(name)
 	p.sourceCount++
 	if i := strings.LastIndexByte(name, '/'); i >= 0 {
 		p.packages[name[:i]] = true
@@ -385,7 +407,7 @@ func (p *Path) addEntries(entries, friends []string) error {
 		if fi.IsDir() {
 			err = p.addDir(e, friend)
 		} else {
-			err = p.addJar(e, friend)
+			err = p.addJar(e, fi, friend)
 		}
 		if err != nil {
 			return fmt.Errorf("class path: %s: %w", e, err)
@@ -522,11 +544,18 @@ func (p *Path) HasKotlin() bool {
 }
 
 // Close releases open files: those of p's own entries, not its base's.
+// The jars and the JDK's image other class paths list stay open, and an
+// unused one is kept as Retention says. Closing p again does nothing.
 func (p *Path) Close() error {
 	var errs []error
 	for _, s := range p.sources {
 		errs = append(errs, s.close())
 	}
+	p.sources = nil
+	for _, f := range p.files {
+		files.release(f)
+	}
+	p.files = nil
 	return errors.Join(errs...)
 }
 
@@ -535,7 +564,7 @@ func (p *Path) Len() int {
 	if p.base != nil {
 		return p.base.Len() + len(p.classes)
 	}
-	return len(p.classes) + len(p.jdk)
+	return len(p.classes) + len(p.jdk) - p.jdkHidden
 }
 
 // Has reports whether a class exists, by internal name (java/util/Random).
@@ -664,6 +693,15 @@ func (p *Path) ownPackage(pkg string) []string {
 	return p.pkgClasses[pkg]
 }
 
+// cacheOf returns the caches of the classes of e's source: the store's
+// file's, or p's own.
+func (p *Path) cacheOf(e entry) *caches {
+	if s, ok := e.src.(sharedSource); ok {
+		return s.cache()
+	}
+	return &p.own
+}
+
 // Bytes reads a class file by internal name. The returned bytes are shared
 // for the lifetime of Path and must not be modified.
 func (p *Path) Bytes(name string) ([]byte, error) {
@@ -677,7 +715,8 @@ func (p *Path) Bytes(name string) ([]byte, error) {
 	if e.info != nil {
 		return nil, fmt.Errorf("class %s is in a source file", name)
 	}
-	if load, ok := p.bytes.Load(name); ok {
+	c := p.cacheOf(e)
+	if load, ok := c.bytes.Load(name); ok {
 		return load.(func() ([]byte, error))()
 	}
 	load := sync.OnceValues(func() ([]byte, error) {
@@ -687,17 +726,19 @@ func (p *Path) Bytes(name string) ([]byte, error) {
 		}
 		return data, nil
 	})
-	actual, _ := p.bytes.LoadOrStore(name, load)
+	actual, _ := c.bytes.LoadOrStore(name, load)
 	return actual.(func() ([]byte, error))()
 }
 
 // MethodReader indexes a class's methods once and decodes their bodies on
 // demand. It shares the class bytes and constant pool across inline calls.
 func (p *Path) MethodReader(name string) (*classfile.MethodReader, error) {
-	if _, own := p.lookup(name); !own && p.base != nil {
+	e, own := p.lookup(name)
+	if !own && p.base != nil {
 		return p.base.MethodReader(name)
 	}
-	if load, ok := p.methods.Load(name); ok {
+	c := p.cacheOf(e)
+	if load, ok := c.methods.Load(name); ok {
 		return load.(func() (*classfile.MethodReader, error))()
 	}
 	load := sync.OnceValues(func() (*classfile.MethodReader, error) {
@@ -707,7 +748,7 @@ func (p *Path) MethodReader(name string) (*classfile.MethodReader, error) {
 		}
 		return classfile.NewMethodReader(data)
 	})
-	actual, _ := p.methods.LoadOrStore(name, load)
+	actual, _ := c.methods.LoadOrStore(name, load)
 	return actual.(func() (*classfile.MethodReader, error))()
 }
 
@@ -729,7 +770,8 @@ func (p *Path) Load(name string) (*classfile.Info, error) {
 	if !own && p.base != nil {
 		return p.base.Load(name)
 	}
-	if load, ok := p.infos.Load(name); ok {
+	c := p.cacheOf(e)
+	if load, ok := c.infos.Load(name); ok {
 		return load.(func() (*classfile.Info, error))()
 	}
 	load := sync.OnceValues(func() (*classfile.Info, error) {
@@ -746,12 +788,13 @@ func (p *Path) Load(name string) (*classfile.Info, error) {
 		p.loadNanos.Add(int64(time.Since(start)))
 		return info, nil
 	})
-	actual, _ := p.infos.LoadOrStore(name, load)
+	actual, _ := c.infos.LoadOrStore(name, load)
 	return actual.(func() (*classfile.Info, error))()
 }
 
 // Loaded returns how many classes Load has read and the total time spent,
-// summed over goroutines.
+// summed over goroutines. A class of a jar or the JDK's image that another
+// class path already read counts in that one's.
 func (p *Path) Loaded() (int, time.Duration) {
 	return int(p.loaded.Load()), time.Duration(p.loadNanos.Load())
 }

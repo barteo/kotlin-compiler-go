@@ -48,7 +48,8 @@ func OpenLibrary(cfg Config) (*Library, error) {
 	return &Library{cfg: cfg, cp: cp, lib: lib, major: major}, nil
 }
 
-// Close releases the class path.
+// Close releases the class path. The jars and JDK image it lists that no
+// other library does are kept for a while, as FileRetention says.
 func (l *Library) Close() error { return l.cp.Close() }
 
 // Config returns the configuration the library was opened with.

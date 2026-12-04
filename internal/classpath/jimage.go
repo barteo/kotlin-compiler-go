@@ -68,7 +68,12 @@ type jimage struct {
 	packages    map[string]string
 	moduleInfos map[string]entry
 	exports     func() map[string]bool // module/package -> exported to all
+	// c are the classes read from the image, which the class paths that
+	// share it share (see acquireJDK).
+	c caches
 }
+
+func (j *jimage) cache() *caches { return &j.c }
 
 // exported reports whether the module of a package of the image exports
 // it to all modules, as the module of an unnamed module's code needs: a
