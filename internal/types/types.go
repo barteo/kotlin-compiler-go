@@ -281,6 +281,10 @@ type VarSym struct {
 	// nullability that annotations kotlinc only warns by give its
 	// platform type (see WarnNull).
 	WarnNull WarnNull
+	// Merged is set on a Java method's parameter that is a platform type
+	// because its annotation and that of a method it overrides differ: it
+	// inherits no nullability from them.
+	Merged bool
 	// Part is set on a Global of a multi-file class's part that isn't
 	// private: the part, whose field and accessors the facade's call.
 	Part string
@@ -612,7 +616,11 @@ type FunSym struct {
 	// MarkedRet is set on a Java method whose result jSpecify's
 	// null-marked code, not an annotation, makes not a platform type:
 	// a method that overrides it doesn't inherit that nullability.
-	MarkedRet   bool
+	MarkedRet bool
+	// MergedRet is set on a Java method whose result is a platform type
+	// because it is annotated nullable where a method it overrides
+	// returns a non-null one: it inherits no nullability from them.
+	MergedRet   bool
 	Unsupported bool // kc can't call it: see Why
 	Hidden      bool // @Deprecated(level = HIDDEN): compiled, but not a candidate for calls
 	// KotlinNames is set on a Java method that overrides functions of

@@ -1770,6 +1770,9 @@ func inheritedNullability(f *types.FunSym) *types.FunSym {
 				continue
 			}
 			for j := range out.Params {
+				if out.Params[j].Merged {
+					continue
+				}
 				if t, ok := inherit(out.Params[j].Type, g.Params[j].Type); ok {
 					if out == f {
 						cp := *f
@@ -1781,7 +1784,7 @@ func inheritedNullability(f *types.FunSym) *types.FunSym {
 					out.Params[j] = &v
 				}
 			}
-			if t, ok := inherit(out.Ret, g.Ret); ok {
+			if t, ok := inherit(out.Ret, g.Ret); ok && !f.MergedRet {
 				if out == f {
 					cp := *f
 					cp.Params = slices.Clone(f.Params)
