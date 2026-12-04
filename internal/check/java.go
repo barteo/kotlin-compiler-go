@@ -1927,10 +1927,37 @@ func (c *Checker) extCalleesFor(name string, rt types.Type, x *syntax.Call) []ca
 			return out
 		}
 	}
+	// Those declared in the classes of lambdas' implicit receivers, the
+	// innermost first, with that receiver as their dispatch receiver:
+	// SelectBuilder's SelectClause1<Q>.invoke in select { d.onAwait { } },
+	// and the delegate's in with(delegate) { calculate() } in an override
+	// of the member extension calculate. Those of receivers outside the
+	// class come after its own.
+	recvExts := func(outer bool) []callee {
+		for i := len(c.recvs) - 1; i >= 0; i-- {
+			r := &c.recvs[i]
+			if r.outer != outer {
+				continue
+			}
+			rt := c.scope.narrowed(r.sym).NonNull()
+			if cls := c.classOf(rt); cls != nil && c.mayHaveMemberExts(cls) {
+				if out := fits(memberExtMethods(cls, name)); len(out) > 0 {
+					for j := range out {
+						out[j].dispatchRecv = r
+						out[j].recv = c.memberSubst(rt, out[j].f.Owner) // Builder<R>'s R
+					}
+					return out
+				}
+			}
+		}
+		return nil
+	}
+	if out := recvExts(false); len(out) > 0 {
+		return out
+	}
 	if c.cls != nil {
-		// Extensions declared in the enclosing class come first: their
-		// dispatch receiver is the innermost implicit receiver after the
-		// lambdas'.
+		// Then those declared in the enclosing class: their dispatch
+		// receiver is the innermost implicit receiver after the lambdas'.
 		if out := typedFits(memberExtMethods(c.cls, name)); len(out) > 0 {
 			c.captureThis()
 			for j := range out {
@@ -1945,21 +1972,8 @@ func (c *Checker) extCalleesFor(name string, rt types.Type, x *syntax.Call) []ca
 			}
 		}
 	}
-	// Those declared in the classes of lambdas' implicit receivers, the
-	// innermost first, with that receiver as their dispatch receiver:
-	// SelectBuilder's SelectClause1<Q>.invoke in select { d.onAwait { } }.
-	for i := len(c.recvs) - 1; i >= 0; i-- {
-		r := &c.recvs[i]
-		rt := c.scope.narrowed(r.sym).NonNull()
-		if cls := c.classOf(rt); cls != nil && c.mayHaveMemberExts(cls) {
-			if out := fits(memberExtMethods(cls, name)); len(out) > 0 {
-				for j := range out {
-					out[j].dispatchRecv = r
-					out[j].recv = c.memberSubst(rt, out[j].f.Owner) // Builder<R>'s R
-				}
-				return out
-			}
-		}
+	if out := recvExts(true); len(out) > 0 {
+		return out
 	}
 	for _, mi := range c.memberImportsOf(name) {
 		if mi.owner.Object {
