@@ -113,6 +113,19 @@ fun main() {
 			"12:VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE", "13:CANNOT_INFER_IT_PARAMETER_TYPE", "13:VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE",
 			"14:CANNOT_INFER_IT_PARAMETER_TYPE", "14:VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE", "17:VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE",
 			"9:CANNOT_INFER_PARAMETER_TYPE", "9:CANNOT_INFER_RECEIVER_PARAMETER_TYPE"}},
+		// The invoke of a reference on a star-projected receiver type
+		// takes the projection's capture, which nothing can be passed for.
+		{"projected reference invoke", `
+class Foo<T : Number>(var x: T) { fun set(y: T) {} }
+fun <T : Number> Foo<T>.setX(y: T): T = y
+fun <K> id(x: K) = x
+fun test(foo: Foo<Float>, f: (Foo<Float>, Int) -> Unit) {
+    val r = Foo<*>::setX
+    r.invoke(foo, 1)
+    id(Foo<*>::set).invoke(foo, 1)
+    f.invoke(foo, "")
+}
+`, []string{"7:MEMBER_PROJECTED_OUT", "8:MEMBER_PROJECTED_OUT", "9:ARGUMENT_TYPE_MISMATCH"}},
 		// K2's common supertype of an if's, a when's, a try's or an
 		// elvis's sides leaves out an error type where another is known.
 		{"joins with unresolved sides", `

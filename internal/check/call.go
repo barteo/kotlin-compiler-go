@@ -4715,7 +4715,7 @@ func projectedOut(x *syntax.Call, cl *callee, i int, want types.Type) string {
 	} else if cl.f != nil && cl.f.Name == "invoke" && x.Fun.Type().IsFunc() {
 		recv = x.Fun // f(1) of a Function1<*, *> f: f.invoke(1)
 	}
-	if recv != nil && want.K == types.Nothing && !want.N && i < len(x.Args) && projectedCall(recv, x.Args) {
+	if recv != nil && want.K == types.Nothing && !want.N && i < len(x.Args) && (projectedCall(recv, x.Args) || projectedFunc(cl, recv)) {
 		if _, null := x.Args[i].(*syntax.NullLit); !null {
 			if p := cl.param(i); p != nil && (p.Type.IsParam() || p.Vararg && !isSpread(x.Args[i]) && types.VarargElem(p.Type).IsParam()) {
 				// Or an element of a vararg of the type parameter's.
@@ -4724,6 +4724,27 @@ func projectedOut(x *syntax.Call, cl *callee, i int, want types.Type) string {
 		}
 	}
 	return "ARGUMENT_TYPE_MISMATCH"
+}
+
+// projectedFunc reports whether cl is the invoke of recv, a value of a
+// function type one of whose parameters has a projected type: Foo<*>
+// of Foo<*>::setX's KFunction2<Foo<*>, Nothing, Nothing>. K2's type of
+// the reference has the projection's captured type where kc has
+// Nothing, and passing anything for it is MEMBER_PROJECTED_OUT.
+func projectedFunc(cl *callee, recv syntax.Expr) bool {
+	if cl.f == nil || cl.f.Name != "invoke" {
+		return false
+	}
+	t := recv.Type().NonNull()
+	if t.K != types.Class || t.A == nil || t.C.Name != "kotlin/reflect/KFunction" && t.C.Name != "kotlin/reflect/KSuspendFunction" && !t.IsFunc() {
+		return false
+	}
+	for i := range t.A.Len() - 1 {
+		if a := t.A.Get(i); a.V == types.Inv && projectedType(a.T, false) {
+			return true
+		}
+	}
+	return false
 }
 
 // projectedCall reports whether a call's receiver, of type rt, or one of
