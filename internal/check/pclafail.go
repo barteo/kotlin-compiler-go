@@ -302,3 +302,135 @@ func (c *Checker) errorRecvCall(x *syntax.Call, fn *syntax.Member) {
 		}
 	})
 }
+
+// pclaWrongReceiver follows K2 where call x, at p, of an extension named
+// name that no candidate takes the receiver of, is on the receiver of a
+// builder's lambda whose variables are unfixed: recv, an unlabelled
+// this, or, for nil, the lambda's implicit receiver. K2 reports the
+// receiver as an argument whose type doesn't fit, and the call leaves
+// the shared system failed for the if and when expressions and the
+// equality operators after it, whose operands K2 adds to it as the
+// arguments of synthetic calls (see pclaFailedBranches and
+// pclaFailedEquality, KT-87881): not those of && and ||, which K2 checks
+// on their own, nor elvis's. Unlike pclaFailedCall's, the builder's
+// variables are still inferred.
+func (c *Checker) pclaWrongReceiver(x *syntax.Call, recv syntax.Expr, p syntax.Pos, name string) {
+	if c.pclaRun() == nil {
+		return
+	}
+	var rt types.Type
+	at := syntax.StartPos(x)
+	if recv == nil {
+		if len(c.recvs) == 0 {
+			return
+		}
+		rt = c.recvs[len(c.recvs)-1].sym.Type
+	} else {
+		th, ok := recv.(*syntax.This)
+		if !ok || th.Label != "" {
+			return
+		}
+		rt, at = recv.Type(), syntax.StartPos(recv)
+	}
+	if !c.hasStub(rt) {
+		return
+	}
+	fs := c.wrongRecvFuns(name)
+	if len(fs) != 1 {
+		return
+	}
+	for _, o := range c.pclaRuns {
+		if o.opsFailed.Line == 0 {
+			o.opsFailed = p
+		}
+	}
+	if !c.hasErrorAt(at, "type mismatch: inferred type is ") {
+		c.errorf(at, "ARGUMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", rt, fs[0].Recv)
+	}
+}
+
+// pclaOpsFailed reports whether code at p is after a call that failed
+// the shared system of the builder's lambda it is in for synthetic calls
+// (see pclaWrongReceiver).
+func (c *Checker) pclaOpsFailed(p syntax.Pos) bool {
+	r := c.pclaRun()
+	return r != nil && r.opsFailed.Line > 0 && posBefore(r.opsFailed, p)
+}
+
+// pclaFailedBranches reports the values of bodies, the branches of an if,
+// a when or a try at p used as a value, after a call that failed the builder's
+// system (see pclaWrongReceiver): K2 reports each, the argument of the
+// synthetic call of the if, when or try, as not of the type of its
+// variable K.
+func (c *Checker) pclaFailedBranches(p syntax.Pos, bodies ...*syntax.Block) {
+	if !c.pclaOpsFailed(p) {
+		return
+	}
+	for _, b := range bodies {
+		if b == nil || len(b.Stmts) == 0 {
+			continue
+		}
+		if s, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt); ok {
+			c.pclaFailedOperand(s.X, "K")
+		}
+	}
+}
+
+// pclaFailedEquality reports the operands of equality x after a call
+// that failed the builder's system (see pclaWrongReceiver), where one of
+// them is an if or a when, which K2 resolves with the comparison: each
+// as not an Any?, equals' parameter, and a variable compared, which K2
+// smart casts to the if's or when's variable, with
+// SMARTCAST_TO_TYPE_VARIABLE.
+func (c *Checker) pclaFailedEquality(x *syntax.Binary) {
+	if !c.pclaOpsFailed(x.P) || !branching(x.X) && !branching(x.Y) {
+		return
+	}
+	for _, e := range []syntax.Expr{x.X, x.Y} {
+		c.pclaFailedOperand(e, "Any?")
+		if id, ok := e.(*syntax.Ident); ok && id.Sym != nil && !branching(e) {
+			c.warnf(syntax.StartPos(e), "SMARTCAST_TO_TYPE_VARIABLE", "unfixed type variable applied via smart cast. If this is the only error, please report an issue to https://kotl.in/issue")
+		}
+	}
+}
+
+// branching reports whether x is an if or a when.
+func branching(x syntax.Expr) bool {
+	switch x.(type) {
+	case *syntax.If, *syntax.When:
+		return true
+	}
+	return false
+}
+
+// pclaFailedOperand reports x, the argument of a synthetic call after a
+// call that failed the builder's system, as not of type want, unless its
+// type is an error or Nothing, or it was reported so already.
+func (c *Checker) pclaFailedOperand(x syntax.Expr, want string) {
+	t := x.Type()
+	if t.K == types.Invalid || t.K == types.Nothing {
+		return
+	}
+	p := syntax.StartPos(x)
+	if c.hasErrorAt(p, "type mismatch: inferred type is ") {
+		return
+	}
+	c.errorf(p, "ARGUMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", t, want)
+}
+
+// pclaLambdaTail reports whether x ends the body of the builder's lambda
+// being checked, whose last expression K2 resolves as its result
+// whatever the lambda's return type, so an if, a when or a try there,
+// even an if without else, is a synthetic call too.
+func (c *Checker) pclaLambdaTail(x syntax.Expr) bool {
+	r := c.pclaRun()
+	if r == nil || len(r.checking) == 0 {
+		return false
+	}
+	b := r.checking[len(r.checking)-1].Body
+	if b == nil || len(b.Stmts) == 0 {
+		return false
+	}
+	s, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt)
+	return ok && s.X == x
+}

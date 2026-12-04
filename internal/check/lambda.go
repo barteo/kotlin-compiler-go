@@ -3307,7 +3307,11 @@ type stubRun struct {
 	solved *system
 	// failed is where a call failed the shared system, if one did (see
 	// pclaFailedCall).
-	failed    syntax.Pos
+	failed syntax.Pos
+	// opsFailed is where a call on the builder's receiver that no
+	// extension takes failed the shared system for the synthetic calls
+	// after it, if one did (see pclaWrongReceiver).
+	opsFailed syntax.Pos
 	postponed []*system
 	defers    []func(types.Subst)
 	// subs are what the variables of the lambdas in r's whose checks

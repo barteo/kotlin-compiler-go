@@ -4231,6 +4231,7 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 				return types.InvalidType
 			}
 			if c.wrongReceiver(fn.P, fn.Name, false) {
+				c.pclaWrongReceiver(x, fn.X, fn.P, fn.Name)
 				c.args(x, nil)
 				return c.wrongRecvRet
 			}

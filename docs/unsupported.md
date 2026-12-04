@@ -381,6 +381,15 @@ own tests.
     it as K2 does, but leaves the builder's variables uninferred even
     where a call before it gave them a type, and words the errors of
     the members of a value whose type wasn't inferred differently.
+    A call on the lambda's receiver of an extension that doesn't take
+    it, `this.f()` for `fun Number.f()` in `buildList { }`, fails the
+    system as K2's does (KT-87881), leaving the builder's variables
+    inferred: kc reports the receiver, then the arguments of the
+    synthetic calls after it, the operands of an equality with an `if`
+    or a `when` and the branches of an `if`, a `when` or a `try` used as
+    a value or ending the lambda, with `SMARTCAST_TO_TYPE_VARIABLE` on a
+    variable compared with one. Only these three tests' cases and
+    `try` were checked against K2.
   - A variable that is a component of a smart cast's intersection,
     `OTv & A` after `x is A` or an assignment, is fixed for a member as
     K2 fixes it, but where nothing bounds it yet K2 reports that the
