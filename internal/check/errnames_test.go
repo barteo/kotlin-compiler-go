@@ -64,6 +64,19 @@ func TestErrorNames(t *testing.T) {
 		name, src string
 		want      []string
 	}{
+		// A lambda a function returns whose results are Unit, where the
+		// expected result isn't, mismatches as a whole too: K2 gives it a
+		// function type that returns Unit.
+		{"lambdas returned with Unit results", `
+fun a(): () -> Int { return { println() } }
+fun b(): (() -> Unit) -> Int = { l1 -> l1() }
+fun c(): () -> Int { return l@{ return@l println() } }
+fun d(): () -> Int { return { "" } }
+fun e(): () -> Int { return l@{ if (true) return@l 1; println() } }
+fun f() { val x: () -> Int = { println() } }
+fun g(): () -> Any { return { println() } }
+`, []string{"2:RETURN_TYPE_MISMATCH", "2:RETURN_TYPE_MISMATCH", "3:RETURN_TYPE_MISMATCH", "3:RETURN_TYPE_MISMATCH",
+			"4:RETURN_TYPE_MISMATCH", "4:RETURN_TYPE_MISMATCH", "5:RETURN_TYPE_MISMATCH", "6:RETURN_TYPE_MISMATCH", "7:RETURN_TYPE_MISMATCH"}},
 		// K2 expects of an anonymous function that ends a lambda whose
 		// result is a variable a non-suspend function type, () -> ???
 		// (KT-58055), unless the variable's bound is a function type.

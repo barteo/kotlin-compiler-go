@@ -541,6 +541,9 @@ type Checker struct {
 	// varTailAnons are the anonymous suspend functions that end a lambda
 	// whose result is a call's variable (see markVarTailAnon).
 	varTailAnons map[*syntax.Lambda]bool
+	// unitResultLambdas are the lambdas whose results, Unit, mismatch the
+	// result type expected of them (see unitResultReturn).
+	unitResultLambdas map[*syntax.Lambda]bool
 	// noInferLambdas are the lambdas passed for @NoInfer parameters, whose
 	// declared parameter types don't constrain the call's variables, each
 	// with the start of its call, where a mismatch of its type is reported.

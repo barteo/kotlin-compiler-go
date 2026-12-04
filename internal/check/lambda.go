@@ -56,7 +56,10 @@ type lambdaResult struct {
 	varRet bool
 	types  []types.Type
 	vals   []syntax.Expr // the values of types, nil for a bare return's Unit
-	bare   bool          // a return@label without a value: the result is Unit
+	// checked are the types of the values returned that are checked
+	// against want, which types doesn't hold.
+	checked []types.Type
+	bare    bool // a return@label without a value: the result is Unit
 	// postponed are the values whose type arguments only the lambda's
 	// result can give: return@flatMap emptyList(), with the state where
 	// they are.
@@ -874,6 +877,20 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 			if p := resultPos(x); name != "INAPPLICABLE_CANDIDATE" || !slices.ContainsFunc(c.errs, func(e *syntax.Error) bool { return e.Pos == p && e.Name == name }) {
 				c.resultAssignable(x, bt, w.ret, p, name)
 			}
+			if x.Ref == nil && (!x.Anon || x.AnonExpr) && w.ret.K != types.Unit && !c.subtype(types.UnitType, w.ret) {
+				rt, ok := bt, true
+				for _, t := range slices.Concat(lr.types, lr.checked) {
+					var j bool
+					rt, j = c.join(rt, t)
+					ok = ok && j
+				}
+				if ok && rt.K == types.Unit && !rt.N {
+					if c.unitResultLambdas == nil {
+						c.unitResultLambdas = map[*syntax.Lambda]bool{}
+					}
+					c.unitResultLambdas[x] = true
+				}
+			}
 			if len(c.errs) > n && resultMismatch(x) == "ARGUMENT_TYPE_MISMATCH" && c.anonExprBody(x) {
 				// The result of an anonymous function's expression
 				// body too, as K2 reports: fun() = {} for a () -> Int.
@@ -1356,6 +1373,7 @@ func (c *Checker) labeledReturn(x *syntax.Jump) bool {
 		switch {
 		case lr.check && lr.want.K != types.Invalid:
 			c.assignable(t, lr.want, syntax.StartPos(x.X), "RETURN_TYPE_MISMATCH")
+			lr.checked = append(lr.checked, t)
 		case len(c.errs) > n && simpleExpr(x.X):
 			// As kotlinc postpones its type variables, the value is
 			// checked against the lambda's other results.

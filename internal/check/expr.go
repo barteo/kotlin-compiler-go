@@ -39,10 +39,27 @@ func (c *Checker) safeUnit(x syntax.Expr, t types.Type) types.Type {
 // doesn't coerce to a Unit return type: fun f(): Unit = c?.close().
 func (c *Checker) returnValue(x syntax.Expr, want types.Type) types.Type {
 	t := c.value(x, want)
+	c.unitResultReturn(x, want)
 	if want.K == types.Unit && !want.N {
 		t = c.safeUnit(x, t)
 	}
 	return t
+}
+
+// unitResultReturn reports x, the value a function returns, if it is a
+// lambda whose results, Unit, mismatch the result type of want, as a
+// whole too, as K2 does: its type is then a function type that returns
+// Unit, which isn't want: { println() } returned for a () -> Int.
+func (c *Checker) unitResultReturn(x syntax.Expr, want types.Type) {
+	l, ok := x.(*syntax.Lambda)
+	if !ok || !c.unitResultLambdas[l] {
+		return
+	}
+	ps, _, ok := funcParts(want.Flex())
+	if !ok {
+		return
+	}
+	c.errorf(syntax.StartPos(x), "RETURN_TYPE_MISMATCH", "return type mismatch: expected '%s', actual '%s'", want, c.lambdaType(l, ps, types.UnitType))
 }
 
 // safeUnitCall reports whether x, of type t, is a safe call of a Unit
