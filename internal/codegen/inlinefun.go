@@ -213,6 +213,9 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 			c.NameLocal(slot, n+strings.Repeat("$iv", lines.depth))
 		}
 	}
+	// The copy's named locals end with it, so that a later suspension
+	// point zeroes them rather than saving them.
+	nameScope := c.Scope()
 	self := -1
 	switch {
 	case f.Ext && f.Owner != nil:
@@ -394,6 +397,7 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 	g.srcInl = ctx.outer
 	c.Place(ctx.end)
 	endMark()
+	c.EndScope(nameScope)
 	g.line(x.Pos())
 	g.unspill(spilled, retDesc(f.Ret))
 }
