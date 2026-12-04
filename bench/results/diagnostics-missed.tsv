@@ -40,11 +40,8 @@ tests/regressions/kt334.kt	kt334.kt:7	ARGUMENT_TYPE_MISMATCH	accepted
 tests/renderingOfTypesWithSameName.kt	renderingOfTypesWithSameName.kt:20	ARGUMENT_TYPE_MISMATCH	missing-check
 tests/resolve/newLineLambda.kt	newLineLambda.kt:117	RETURN_TYPE_MISMATCH	missing-check
 tests/resolve/priority/samConstructorVsFunction.kt	test1.kt:11	ARGUMENT_TYPE_MISMATCH	nearby
-tests/samConstructors/methodsFromAnyLike.kt	test.kt:13	NAMED_PARAMETER_NOT_FOUND	missing-check
 tests/samConversions/samConversionWithCallableReference.kt	Test.kt:95	INAPPLICABLE_CANDIDATE	missing-check
 tests/suspendConversion/suspendAnonymousAsNonSuspend.kt	suspendAnonymousAsNonSuspend.kt:7	CANNOT_INFER_PARAMETER_TYPE	missing-check
 tests/syntheticExtensions/javaProperties/OverrideGetterOnly.kt	KotlinFile.kt:6	ASSIGNMENT_TYPE_MISMATCH	nearby
-tests/when/ExhaustiveDynamicType.kt	ExhaustiveDynamicType.kt:20	NO_ELSE_IN_WHEN	missing-check
 testsWithStdLib/kt9078.kt	kt9078.kt:7	UNRESOLVED_REFERENCE	missing-check
-testsWithStdLib/problems/dynamicVsNothingInIf.kt	dynamicVsNothingInIf.kt:11	UNSUPPORTED	missing-check
 testsWithStdLib/properties/backingField/explicitFieldWithFunctionTypeWithReceiver.kt	explicitFieldWithFunctionTypeWithReceiver.kt:20	NO_VALUE_FOR_PARAMETER	nearby

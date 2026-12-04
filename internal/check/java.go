@@ -3941,6 +3941,11 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		}
 		c.errorf(p, "INTERFACE_AS_FUNCTION", "cannot create an instance of %s", cls.DisplayName())
 		c.args(x, nil)
+		if cls.Interface && len(cls.TypeParams) == 0 {
+			// As in K2, the value is still of the interface's type: its
+			// members are checked, j.toString(s = "") of a J {}.
+			return types.ClassType(cls)
+		}
 		return types.InvalidType
 	}
 	x.Ctor = cls

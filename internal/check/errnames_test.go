@@ -64,6 +64,23 @@ func TestErrorNames(t *testing.T) {
 		name, src string
 		want      []string
 	}{
+		// Any's members are Kotlin's, whose parameters calls may name.
+		{"named arguments of Any's members", `
+fun f(a: Any, s: String) = a.equals(other = s) && a.toString(x = 1) == "" && s.hashCode(y = 2) == 0
+`, []string{"2:NAMED_PARAMETER_NOT_FOUND", "2:NAMED_PARAMETER_NOT_FOUND"}},
+		// Kotlin/JS's dynamic, Nothing..Any? to K2: a when over it must
+		// cover null, and a type argument inferred as it is unsupported.
+		{"dynamic subjects and inferred type arguments", `
+fun subject(): dynamic = null
+fun <T> parse(s: String): T = TODO()
+fun f(b: Boolean, s: String): dynamic {
+    val a = when (subject()) { is Any -> "" }
+    val n = when (subject()) { is Any? -> "" }
+    val m = when (subject()) { is Any -> ""; null -> "" }
+    return if (b) throw IllegalStateException() else parse(s)
+}
+fun g(s: String): String = parse(s)
+`, []string{"2:UNSUPPORTED", "4:UNSUPPORTED", "5:NO_ELSE_IN_WHEN", "8:UNSUPPORTED"}},
 		// As kotlinc (until KT-66754), only an object whose superclass is
 		// the class it is nested in can't name itself in that
 		// superclass's constructor call; any other can't use its this.

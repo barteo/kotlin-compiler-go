@@ -61,6 +61,11 @@ func TestWarnings(t *testing.T) {
 		name, src string
 		want      []string
 	}{
+		{"is Any? of a dynamic subject", `
+fun subject(): dynamic = null
+val n = when (subject()) { is Any? -> "" }
+val a = when (subject()) { is Any -> ""; else -> "" }
+`, []string{"2:error", "3:USELESS_IS_CHECK"}},
 		{"not-null assertion", `
 fun f(s: String, n: String?) {
     s!!.length

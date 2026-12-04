@@ -1809,6 +1809,7 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 					// Kotlin/JS's dynamic type, which kotlinc parses on
 					// the JVM too, to report it.
 					c.errorf(ref.P, "UNSUPPORTED", "unsupported [dynamic type]")
+					return dynamicType
 				} else if ref.Placeholder && (c.refLHS || c.refLHSOuter) {
 					// Box<_>::p.
 					c.errorf(ref.P, "PLACEHOLDER_PROJECTION_IN_QUALIFIER", "type arguments are inferred only in calls, not in qualifiers")

@@ -1800,6 +1800,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				c.noteEmptyIntersection(x, best.tparams, best.sub, s)
 			}
 			c.noteInferredBounds(x, best.tparams, best.tparams, best.sub, s)
+			c.dynamicTypeArgs(x, f, want, best.sub, s)
 		})
 	} else if hasUnderscore(x.TypeArgs) {
 		sys.fixups = append(sys.fixups, func(s *system) { c.underscoreBounds(x, best, s) })
