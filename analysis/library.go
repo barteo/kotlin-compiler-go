@@ -494,7 +494,7 @@ func (l *Library) run(ctx context.Context, snaps []*psi.Snapshot, opts Options, 
 	case dropped:
 		return res, nil, wholeNext("a file left out")
 	}
-	st := newState(res, snaps, b.syms, opts)
+	st := newState(res, snaps, refsOf(b.syms), opts)
 	if st == nil {
 		return res, nil, nil
 	}
@@ -568,9 +568,15 @@ func lowerSafely(s *psi.Snapshot, recovering bool) (f *syntax.File, prov *lower.
 		if recover() != nil {
 			f, prov, errs = nil, nil, nil
 		}
+		if traceLowered != nil && f != nil {
+			traceLowered(f)
+		}
 	}()
 	if recovering {
 		return lower.FileRecovering(s)
 	}
 	return lower.File(s)
 }
+
+// traceLowered, if it isn't nil, gets each file lowered, for tests.
+var traceLowered func(*syntax.File)

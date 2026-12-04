@@ -741,6 +741,13 @@ func lowerView(snaps []*psi.Snapshot, m *Model, jobs int, second, bodies bool, v
 	parallel(len(snaps), jobs, func(i int) {
 		files[i], provs[i], errLists[i] = lower.File(snaps[i])
 	})
+	if traceLowered != nil {
+		for _, f := range files {
+			if f != nil {
+				traceLowered(f)
+			}
+		}
+	}
 	ex := keepExpects(files, second, bodies, visible)
 	broken := map[int]bool{}
 	for i, snap := range snaps {
@@ -756,6 +763,9 @@ func lowerView(snaps []*psi.Snapshot, m *Model, jobs int, second, bodies bool, v
 	}
 	return files, provs, broken, ex
 }
+
+// traceLowered, if it isn't nil, gets each file lowered, for tests.
+var traceLowered func(*syntax.File)
 
 // otherFile is what a file's second view adds to its model: the
 // declarations it has in place of the first's, and its lookups.
