@@ -21,6 +21,9 @@ type argMapping struct {
 	errs  []argErr // the arguments that have no place, in order
 	// missing are the parameters that get no value and need one.
 	missing []*types.VarSym
+	// ctxNamed are the names of the context parameters that named
+	// arguments are passed for, which ExplicitContextArguments allows.
+	ctxNamed []string
 }
 
 // argErr is an argument of a call that has no place among its callee's
@@ -93,6 +96,13 @@ func mapFIR(f *types.FunSym, x *syntax.Call) argMapping {
 		default:
 			j := paramIndex(ps, name)
 			switch {
+			case j < 0 && paramIndex(f.Contexts, name) >= 0:
+				// An explicit context argument, which needs
+				// ExplicitContextArguments (Kotlin 2.6): as kotlinc,
+				// the argument is reported and passes nothing.
+				m.errs = append(m.errs, argErr{i, "UNSUPPORTED_FEATURE"})
+				m.ctxNamed = append(m.ctxNamed, name)
+				named = true
 			case j < 0:
 				m.errs = append(m.errs, argErr{i, "NAMED_PARAMETER_NOT_FOUND"})
 				named = true
@@ -163,12 +173,27 @@ func (c *Checker) mappedArgErrors(x *syntax.Call, name string, cands []callee) b
 			c.errorf(p, e.diag, "passing value as a vararg is only allowed inside a parenthesized argument list")
 		case "NAMED_PARAMETER_NOT_FOUND":
 			c.errorf(p, e.diag, "cannot find a parameter with this name: %s", n)
+		case "UNSUPPORTED_FEATURE":
+			c.errorf(p, e.diag, "The feature \"explicit context arguments\" is only available since language version 2.6")
 		case "ARGUMENT_PASSED_TWICE":
 			c.errorf(p, e.diag, "an argument is already passed for this parameter: %s", n)
 		}
 	}
 	for _, p := range m.missing {
 		c.errorf(x.P, "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", p.Name)
+	}
+	if len(m.ctxNamed) == len(m.errs) && len(m.missing) == 0 {
+		// Only explicit context arguments: the call is resolved without
+		// them, so its contexts are looked for in scope.
+		for _, cp := range f.Contexts {
+			if !slices.Contains(m.ctxNamed, cp.Name) {
+				continue
+			}
+			want := cp.Type
+			if _, _, ok, _ := c.contextValue(x.P, func(t types.Type) bool { return c.subtype(t, want) }); !ok {
+				c.errorf(x.Fun.Pos(), "NO_CONTEXT_ARGUMENT", "no context argument for '%s: %s' found", cp.Name, cp.Type)
+			}
+		}
 	}
 	for i := range x.Args {
 		want := noWant

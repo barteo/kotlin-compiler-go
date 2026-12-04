@@ -66,6 +66,24 @@ fun g() {
     listOf(Thread()).map { it.name }
 }
 `, []string{"10:UNSUPPORTED_FEATURE", "13:UNSUPPORTED_FEATURE", "14:UNSUPPORTED_FEATURE", "15:UNSUPPORTED_FEATURE", "21:UNSUPPORTED_FEATURE", "25:UNSUPPORTED_FEATURE", "4:UNSUPPORTED_FEATURE", "4:UNSUPPORTED_FEATURE"}},
+		{"explicit context arguments need ExplicitContextArguments", `
+class A
+class B
+context(a: A) fun needsA() {}
+context(a: A, b: B) fun needsBoth() {}
+fun explicit() {
+    needsA(a = A())
+    needsBoth(a = A(), b = B())
+    context(A()) { needsA(a = A()) }
+    needsA(c = A())
+}
+`, []string{"10:NAMED_PARAMETER_NOT_FOUND", "7:NO_CONTEXT_ARGUMENT", "7:UNSUPPORTED_FEATURE", "8:NO_CONTEXT_ARGUMENT", "8:NO_CONTEXT_ARGUMENT", "8:UNSUPPORTED_FEATURE", "8:UNSUPPORTED_FEATURE", "9:UNSUPPORTED_FEATURE"}},
+		{"companion extensions need CompanionExtensions", `
+class C
+companion fun C.foo() = 1
+companion val C.bar = 1
+fun use(c: C) = c.foo() + c.bar
+`, []string{"3:UNSUPPORTED_FEATURE", "3:WRONG_MODIFIER_CONTAINING_DECLARATION", "4:UNSUPPORTED_FEATURE", "4:WRONG_MODIFIER_CONTAINING_DECLARATION", "5:UNRESOLVED_REFERENCE", "5:UNRESOLVED_REFERENCE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNames(t, tc.src); strings.Join(got, " ") != strings.Join(tc.want, " ") {
