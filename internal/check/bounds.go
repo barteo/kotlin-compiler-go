@@ -2,6 +2,7 @@ package check
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -305,12 +306,42 @@ func (c *Checker) checkClassTypeParams(d *syntax.ClassDecl) {
 	c.tparams = saved
 	c.headerVariance(d)
 	c.checkBoundSets(d.TypeParams)
-	if p := finiteBoundsViolation(d.Sym); p != nil {
+	if p, java := finiteBoundsViolation(d.Sym); p != nil {
 		c.errorf(d.TypeParams[p.Index].P, "FINITE_BOUNDS_VIOLATION", "this type parameter violates the Finite Bound Restriction")
+	} else if len(java) > 0 {
+		// Of Java classes' type parameters alone, which kotlinc only
+		// warns of, at the class, as of expansive ones.
+		c.warnf(d.P, "FINITE_BOUNDS_VIOLATION_IN_JAVA", "Violation of Finite Bound Restriction for %s.", ownerNames(java))
 	}
-	for _, p := range expansiveParams(d.Sym) {
-		c.errorf(d.TypeParams[p.Index].P, "EXPANSIVE_INHERITANCE", "this type parameter violates the Non-Expansive Inheritance Restriction")
+	if own, java := expansiveParams(d.Sym); len(own) > 0 {
+		for _, p := range own {
+			c.errorf(d.TypeParams[p.Index].P, "EXPANSIVE_INHERITANCE", "this type parameter violates the Non-Expansive Inheritance Restriction")
+		}
+	} else if len(java) > 0 {
+		c.warnf(d.P, "EXPANSIVE_INHERITANCE_IN_JAVA", "Violation of Non-Expansive Inheritance Restriction for %s.", ownerNames(java))
 	}
+}
+
+// javaParamOwner returns the Java class whose type parameter p is, or nil.
+func javaParamOwner(p *types.TypeParamSym) *types.ClassSym {
+	if k, ok := p.Owner.(*types.ClassSym); ok && isJavaClass(k) {
+		return k
+	}
+	return nil
+}
+
+// ownerNames returns the names of the classes whose type parameters ps
+// are, each once: "P, C".
+func ownerNames(ps []*types.TypeParamSym) string {
+	var names []string
+	seen := map[*types.ClassSym]bool{}
+	for _, p := range ps {
+		if k := javaParamOwner(p); k != nil && !seen[k] {
+			seen[k] = true
+			names = append(names, k.Name)
+		}
+	}
+	return strings.Join(names, ", ")
 }
 
 // paramGraph is a graph of type parameters, of any classes, whose edges
@@ -364,16 +395,22 @@ func generics(t types.Type, f func(types.Type)) {
 // cycle of the graph of the Finite Bound Restriction, or nil: for each
 // projected type argument of a generic type among the bounds of a type
 // parameter T (and those of the type parameters that bound T), an edge
-// from T to the corresponding type parameter of the type's class.
-func finiteBoundsViolation(cls *types.ClassSym) *types.TypeParamSym {
+// from T to the corresponding type parameter of the type's class. java
+// are the Java classes' type parameters in a cycle, in the order reached.
+func finiteBoundsViolation(cls *types.ClassSym) (own *types.TypeParamSym, java []*types.TypeParamSym) {
 	g := paramGraph{}
 	done := map[*types.TypeParamSym]bool{}
+	var order []*types.TypeParamSym
 	var build func(p *types.TypeParamSym)
 	build = func(p *types.TypeParamSym) {
-		if done[p] {
+		if done[p] || len(done) > 200 {
 			return
 		}
 		done[p] = true
+		order = append(order, p)
+		if k := javaParamOwner(p); k != nil {
+			k.Ensure() // its bounds
+		}
 		// The bounds' closure: T : U takes U's bounds too.
 		var bounds []types.Type
 		seen := map[*types.TypeParamSym]bool{p: true}
@@ -391,6 +428,14 @@ func finiteBoundsViolation(cls *types.ClassSym) *types.TypeParamSym {
 			bounds = append(bounds, b)
 		}
 		for _, b := range bounds {
+			if b.K == types.Class && b.A == nil && b.C.Raw() {
+				// A Java bound's raw type, A of A<T extends A>, is A<*>.
+				for _, q := range b.C.TypeParams {
+					g.add(p, q, false)
+					build(q)
+				}
+				continue
+			}
 			generics(b, func(t types.Type) {
 				ps := t.C.TypeParams
 				for i, a := range t.A.List {
@@ -409,10 +454,15 @@ func finiteBoundsViolation(cls *types.ClassSym) *types.TypeParamSym {
 	}
 	for _, p := range cls.TypeParams {
 		if p.Owner == cls && g.reaches(p, p) {
-			return p
+			return p, nil
 		}
 	}
-	return nil
+	for _, p := range order {
+		if javaParamOwner(p) != nil && g.reaches(p, p) {
+			java = append(java, p)
+		}
+	}
+	return nil, java
 }
 
 // expansiveParams returns the type parameters of cls that violate the
@@ -421,16 +471,19 @@ func finiteBoundsViolation(cls *types.ClassSym) *types.TypeParamSym {
 // from a class's parameter X to the parameter of a generic type among
 // its supertypes whose argument mentions X, marked expansive if the
 // argument isn't X itself, those at an end of an expansive edge in a
-// cycle.
-func expansiveParams(cls *types.ClassSym) []*types.TypeParamSym {
+// cycle. java are the Java classes' such type parameters, in the order
+// their classes are reached.
+func expansiveParams(cls *types.ClassSym) (own, java []*types.TypeParamSym) {
 	g := paramGraph{}
 	done := map[*types.ClassSym]bool{}
+	var order []*types.ClassSym
 	var build func(k *types.ClassSym)
 	build = func(k *types.ClassSym) {
 		if done[k] || len(done) > 200 {
 			return
 		}
 		done[k] = true
+		order = append(order, k)
 		k.Ensure()
 		for _, st := range k.Supers {
 			generics(st, func(t types.Type) {
@@ -463,13 +516,21 @@ func expansiveParams(cls *types.ClassSym) []*types.TypeParamSym {
 			}
 		}
 	}
-	var out []*types.TypeParamSym
 	for _, p := range cls.TypeParams {
 		if p.Owner == cls && bad[p] {
-			out = append(out, p)
+			own = append(own, p)
 		}
 	}
-	return out
+	for _, k := range order {
+		if isJavaClass(k) {
+			for _, p := range k.TypeParams {
+				if p.Owner == k && bad[p] {
+					java = append(java, p)
+				}
+			}
+		}
+	}
+	return own, java
 }
 
 // headerVariance checks that the in and out type parameters of class d

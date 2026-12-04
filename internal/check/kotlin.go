@@ -3321,7 +3321,21 @@ func (t *classTable) missingTypeAnno(kt *kmeta.Type) string {
 // all (a context parameter's index follows the value parameters'), and
 // an extension receiver if recv.
 func (t *classTable) libContract(sym *types.FunSym, c kmeta.Contract, n, np int, recv bool, scope tscope) {
-	effect := func(im kmeta.Implies) (types.Effect, bool) {
+	var effect func(im kmeta.Implies) (types.Effect, bool)
+	effect = func(im kmeta.Implies) (types.Effect, bool) {
+		if len(im.Or) > 0 {
+			// A disjunction: all its conditions must be ones kc reads.
+			e := types.Effect{Param: -2}
+			for _, alt := range im.Or {
+				a, ok := effect(alt)
+				if !ok {
+					return e, false
+				}
+				e.Returns = a.Returns
+				e.Or = append(e.Or, a)
+			}
+			return e, true
+		}
 		if im.Param >= np || im.Param < 0 && !recv {
 			return types.Effect{}, false
 		}

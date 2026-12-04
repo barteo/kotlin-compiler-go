@@ -199,6 +199,9 @@ type loopCtx struct {
 
 // Checker checks one file. Only one goroutine uses a Checker at a time.
 type Checker struct {
+	// impliesDepth bounds impliedNotNull's recursion through nested
+	// calls' contracts.
+	impliesDepth int
 	// dotRecv is the member expression whose receiver is being checked,
 	// for the errors of a type parameter on the left of its dot.
 	dotRecv *syntax.Member

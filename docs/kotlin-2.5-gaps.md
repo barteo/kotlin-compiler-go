@@ -28,11 +28,15 @@ features from kotlinc's `LanguageVersionSettings.kt`:
   `ConeEffectExtractor` reads (`a and b`, `a or b`, `a.not()`, and
   `a as T` as `a is T`), and the effects of the operators whose
   contracts kotlinc reports (CONTRACT_NOT_ALLOWED, KT-77175) but applies
-  all the same at `a + b`, `a < b`, `a[i]` and `a[i] = v`. What's left
-  are a few extra errors in tests rejected anyway: a disjunction a
-  contract implies, `returns() implies (b1 || b2)`, smart-casts nothing,
-  where kotlinc smart-casts to the conditions' common supertype, and
-  `impliesReturn(returnNotNullImplies(x))` isn't taken as not null.
+  all the same at `a + b`, `a < b`, `a[i]` and `a[i] = v`. A disjunction
+  a contract implies, `returns() implies (b1 || b2)`, smart-casts to
+  what its conditions have in common, their types' common supertype, as
+  kotlinc's does, and is written to and read from metadata as
+  `or_argument`s; one whose alternatives are themselves conjunctions,
+  `(a && b) || c`, is dropped. A call whose `returnsNotNull()` implies
+  conditions that hold, or a local `val` it initializes, is not null for
+  a `cond implies returnsNotNull()`, as `impliesReturn(returnNotNullImplies(x))`
+  is to kotlinc.
 - MISSING_DEPENDENCY_CLASS for Java classes in files named otherwise,
   which kotlinc only reports when it finds Java sources by directory, kc
   reports with `-Xjava-source-roots`, as the harness passes the tests'

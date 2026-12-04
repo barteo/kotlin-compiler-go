@@ -947,6 +947,26 @@ func TestWarningsWeakerSetter(t *testing.T) {
 	checkReference(t, "testdata/weaken.kt", Options{Warnings: true})
 }
 
+// TestWarningsWrappedLHS checks WRAPPED_LHS_IN_ASSIGNMENT_WARNING against
+// kotlinc's warnings of testdata/wrappedlhs.kt.
+func TestWarningsWrappedLHS(t *testing.T) {
+	checkReference(t, "testdata/wrappedlhs.kt", Options{Warnings: true})
+}
+
+// TestWarningsCapturedPropertyReference checks
+// MUTABLE_PROPERTY_WITH_CAPTURED_TYPE against kotlinc's warnings of
+// testdata/capturedref.kt.
+func TestWarningsCapturedPropertyReference(t *testing.T) {
+	checkReferenceFiles(t, Options{Warnings: true}, "testdata/capturedref.kt")
+}
+
+// TestWarningsLargeAritySuspendReference checks
+// K_SUSPEND_FUNCTION_TYPE_OF_DANGEROUSLY_LARGE_ARITY against kotlinc's
+// warnings of testdata/largesuspend.kt.
+func TestWarningsLargeAritySuspendReference(t *testing.T) {
+	checkReferenceFiles(t, Options{Warnings: true}, "testdata/largesuspend.kt")
+}
+
 func TestWarningsSynchronizedOnInline(t *testing.T) {
 	checkReference(t, "testdata/synchronized.kt", Options{Warnings: true})
 }

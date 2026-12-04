@@ -385,11 +385,11 @@ func (c *Checker) lambdaType(x *syntax.Lambda, ps []types.Type, r types.Type) ty
 		return types.InvalidType
 	} else if x.Suspend && x.Ref != nil && n >= types.MaxArity {
 		// Its KSuspendFunctionN, whose invoke takes a continuation too,
-		// can't be called: kotlinc's
-		// K_SUSPEND_FUNCTION_TYPE_OF_DANGEROUSLY_LARGE_ARITY.
-		c.errorf(x.P, "", "references to suspend functions with %d or more parameters are prohibited", types.MaxArity)
-		return types.InvalidType
-	} else if !c.arityOK(x.P, n, "lambdas") {
+		// is a FunctionN its object doesn't implement, as kotlinc's,
+		// whose call throws AbstractMethodError.
+		c.warnf(x.P, "K_SUSPEND_FUNCTION_TYPE_OF_DANGEROUSLY_LARGE_ARITY", "The arity of 'kotlin.reflect.KSuspendFunction%d' is too large, which can lead to runtime crashes. The safest maximum value is %d. See KT-81936 for more details.", n, types.MaxArity-1)
+	}
+	if !c.arityOK(x.P, len(ps), "lambdas") {
 		return types.InvalidType
 	}
 	var t types.Type

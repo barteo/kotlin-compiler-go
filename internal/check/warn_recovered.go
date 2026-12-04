@@ -40,6 +40,7 @@ var recoveredWarnings = map[string]bool{
 	"REDUNDANT_MODIFIER_FOR_TARGET":       true,
 	"DEPRECATED_MODIFIER_FOR_TARGET":      true,
 	"REDUNDANT_ANNOTATION_TARGET":         true,
+	"REDUNDANT_ANNOTATION":                true, // @ConsistentCopyVisibility of a public constructor
 	"OVERLOADS_PRIVATE":                   true,
 	"OVERLOADS_WITHOUT_DEFAULT_ARGUMENTS": true,
 	"DSL_MARKER_PROPAGATES_TO_MANY":       true,

@@ -1471,6 +1471,10 @@ type Implies struct {
 	Negated bool // with Holds, implies (!p): p is false
 	Null    bool // implies (p == null)
 	Not     bool // with Is: implies (p !is T)
+	// Or, if not empty, makes the effect a disjunction, implies (a ||
+	// b): one of its conditions, each with this Returns and without Or,
+	// holds; the other fields are unset.
+	Or []Implies
 }
 
 // HoldsIn is a contract's cond holdsIn Lambda effect: the conditions,
@@ -1974,6 +1978,10 @@ type KProp struct {
 	// Set is set on a var's: the lambda { p0, v -> p0.p = v } for C::p,
 	// { v -> x.p = v } for x::p and ::p.
 	Set *Lambda
+	// Captured is set on a var's whose receiver projects a type parameter
+	// that its type mentions, Klass<*>::p of a var p: Generic<T>, whose
+	// set kotlinc warns may throw (MUTABLE_PROPERTY_WITH_CAPTURED_TYPE).
+	Captured bool
 }
 
 // ParamSyms returns the lambda's parameters, including its context

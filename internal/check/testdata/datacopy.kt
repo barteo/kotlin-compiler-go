@@ -59,3 +59,13 @@ fun local() {
         fun again() = copy()
     }
 }
+
+@ConsistentCopyVisibility // REDUNDANT_ANNOTATION
+data class PublicConsistent(val x: Int)
+
+@kotlin.ExposedCopyVisibility // REDUNDANT_ANNOTATION
+data class PublicExposed public constructor(val x: Int)
+
+@Suppress("REDUNDANT_ANNOTATION")
+@ConsistentCopyVisibility
+data class QuietConsistent(val x: Int)

@@ -1562,19 +1562,100 @@ func (c *Checker) kpropLambda(x *syntax.Lambda, f refForm, bound bool) ([]types.
 	}
 	if mutable {
 		// Its set: the value is the last parameter.
-		value := &syntax.Ident{Name: refParam(len(f.params))}
-		value.P = p
-		set := lambdaOf(append(slices.Clone(f.params), rt), &syntax.Assign{P: p, Op: syntax.ASSIGN, Target: f.body(), Value: value})
-		n := len(c.errs)
-		_, _, ok := c.checkLambda1(set, lambdaWant{params: append(slices.Clone(f.params), rt), known: true, ret: types.UnitType, check: true})
-		if ok && len(c.errs) == n {
-			set.Ret, k.Set = types.UnitType, set
-		} else {
+		params := append(slices.Clone(f.params), rt)
+		recvs := []types.Type{{}}
+		switch {
+		case !bound && len(f.params) > 0 && capturedMutable(f.params[0], k):
+			// Klass<out N>::p: kotlinc's KMutableProperty1<Klass<out
+			// N>, Generic<out N>>, whose set takes a Generic<out N> it
+			// may not hold, and sets it as Klass<*>'s, or for a var t:
+			// T, Klass<N>'s, of which the JVM sees no difference.
+			k.Captured, recvs = true, []types.Type{starredArgs(f.params[0]), c.boundArgs(f.params[0])}
+		case bound && x.Ref.Bound != nil && capturedMutable(x.Ref.Bound.Type, k):
+			k.Captured = true // k::p of k: Klass<*>
+		}
+		for _, recv := range recvs {
+			if recv.K != types.Invalid {
+				params[0] = recv
+			}
+			value := &syntax.Ident{Name: refParam(len(f.params))}
+			value.P = p
+			set := lambdaOf(params, &syntax.Assign{P: p, Op: syntax.ASSIGN, Target: f.body(), Value: value})
+			n := len(c.errs)
+			_, _, ok := c.checkLambda1(set, lambdaWant{params: params, known: true, ret: types.UnitType, check: true})
+			if ok && len(c.errs) == n {
+				set.Ret, k.Set = types.UnitType, set
+				break
+			}
 			c.errs = c.errs[:n] // a setter it can't call: a KProperty
 		}
+		k.Captured = k.Captured && k.Set != nil
 	}
 	x.KProp = k
 	return ps, rt, true
+}
+
+// capturedMutable reports whether recv, the receiver type of a
+// reference to the property of k, projects a type parameter of its class
+// that the property's type mentions: Klass<*> for a var p: Generic<T> of
+// Klass<T>, whose type through it is captured.
+func capturedMutable(recv types.Type, k *syntax.KProp) bool {
+	recv = recv.Flex().NonNull()
+	if recv.K != types.Class || recv.A == nil {
+		return false
+	}
+	var t types.Type
+	switch {
+	case k.Prop != nil && k.Prop.Owner == recv.C:
+		t = k.Prop.Type
+	case k.Getter != nil && k.Getter.Owner == recv.C && !k.Getter.Ext:
+		t = k.Getter.Ret
+	default:
+		return false
+	}
+	for i, a := range recv.A.List {
+		if a.V != types.Inv && i < len(recv.C.TypeParams) && mentionsParam(t, recv.C.TypeParams[i]) {
+			return true
+		}
+	}
+	return false
+}
+
+// starredArgs returns class type t with its projected arguments stars.
+func starredArgs(t types.Type) types.Type {
+	u := t.Flex().NonNull()
+	args := make([]types.Arg, u.A.Len())
+	for i, a := range u.A.List {
+		if a.V != types.Inv {
+			a = types.Arg{V: types.Star}
+		}
+		args[i] = a
+	}
+	return types.GenericType(u.C, args)
+}
+
+// boundArgs returns class type t with its projected arguments their
+// bounds: Klass<N> for Klass<out N> or Klass<in N>, Klass<Any?> for
+// Klass<*>.
+func (c *Checker) boundArgs(t types.Type) types.Type {
+	u := t.Flex().NonNull()
+	args := make([]types.Arg, u.A.Len())
+	for i, a := range u.A.List {
+		switch {
+		case a.V == types.Star:
+			b := types.AnyType.Nullable()
+			if i < len(u.C.TypeParams) {
+				if bs := u.C.TypeParams[i].Bounds; len(bs) == 1 && !bs[0].HasParams() {
+					b = bs[0]
+				}
+			}
+			a = types.Arg{T: b}
+		case a.V != types.Inv:
+			a = types.Arg{T: a.T}
+		}
+		args[i] = a
+	}
+	return types.GenericType(u.C, args)
 }
 
 // Function references as kotlin.reflect objects.

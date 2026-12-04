@@ -22,7 +22,6 @@ own tests.
     `UPPER_BOUND_VIOLATED_BASED_ON_JAVA_ANNOTATIONS`,
     `UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_BASED_ON_JAVA_ANNOTATIONS`,
     `TYPE_MISMATCH_WHEN_FLEXIBILITY_CHANGES`,
-    `EXPANSIVE_INHERITANCE_IN_JAVA`, `FINITE_BOUNDS_VIOLATION_IN_JAVA`,
     `SYNTHETIC_PROPERTY_WITHOUT_JAVA_ORIGIN`,
     `SYNCHRONIZED_BLOCK_ON_JAVA_VALUE_BASED_CLASS` and
     `IDENTITY_SENSITIVE_OPERATIONS_WITH_VALUE_TYPE`.
@@ -39,14 +38,13 @@ own tests.
   - Those of annotations: `WRONG_ANNOTATION_TARGET_WARNING`,
     `INAPPLICABLE_TARGET_ON_PROPERTY_WARNING`,
     `ANNOTATION_WILL_BE_APPLIED_ALSO_TO_PROPERTY_OR_FIELD`,
-    `REDUNDANT_ANNOTATION`, `REPEATED_ANNOTATION_WARNING`,
+    `REDUNDANT_ANNOTATION` but in part (see below),
+    `REPEATED_ANNOTATION_WARNING`,
     `INAPPLICABLE_JVM_FIELD_WARNING` and
     `OPT_IN_MARKER_ON_OVERRIDE_WARNING`.
   - Those of modifiers: `DEPRECATED_MODIFIER_PAIR`,
-    `DEPRECATED_MODIFIER_CONTAINING_DECLARATION`,
-    `INAPPLICABLE_OPERATOR_MODIFIER_WARNING`,
-    `CANNOT_CHANGE_ACCESS_PRIVILEGE_WARNING` and
-    `CANNOT_INFER_VISIBILITY_WARNING`.
+    `DEPRECATED_MODIFIER_CONTAINING_DECLARATION` and
+    `INAPPLICABLE_OPERATOR_MODIFIER_WARNING`.
   - Those of deprecated forms: `DEPRECATED_ACCESS_TO_ENTRIES_PROPERTY`,
     `DEPRECATED_ACCESS_TO_ENTRIES_AS_QUALIFIER`,
     `DEPRECATED_ACCESS_TO_ENTRY_PROPERTY_FROM_ENUM`,
@@ -75,7 +73,6 @@ own tests.
     part, `INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING` and
     `UPPER_BOUND_VIOLATED_DEPRECATION_WARNING` (see below).
   - Those of types and type arguments:
-    `MUTABLE_PROPERTY_WITH_CAPTURED_TYPE`,
     `TYPE_ARGUMENTS_NOT_ALLOWED_WARNING`,
     `EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS_WARNING`,
     `CONFLICTING_PROJECTION_IN_CALLABLE_REFERENCE_WARNING`,
@@ -97,10 +94,8 @@ own tests.
     `DESTRUCTURING_SHORT_FORM_UNDERSCORE`,
     `UNNAMED_PROPERTY_WITH_IMPLICIT_IGNORABLE_TYPE`,
     `RESOLVED_TO_UNDERSCORE_NAMED_CATCH_PARAMETER`,
-    `REDUNDANT_LABEL_WARNING`,
-    `ESCAPING_CAPTURED_VARIABLE`, `WRAPPED_LHS_IN_ASSIGNMENT_WARNING`,
-    `INEFFICIENT_EQUALS_OVERRIDING_IN_VALUE_CLASS`,
-    `K_SUSPEND_FUNCTION_TYPE_OF_DANGEROUSLY_LARGE_ARITY`.
+    `REDUNDANT_LABEL_WARNING`, `ESCAPING_CAPTURED_VARIABLE` and
+    `INEFFICIENT_EQUALS_OVERRIDING_IN_VALUE_CLASS`.
   - Of the return value checker (`-Xreturn-value-checker=check`, the
     default, or `full`), `kc` reports `RETURN_VALUE_NOT_USED`,
     `RETURN_VALUE_NOT_USED_COERCION` and
@@ -278,8 +273,14 @@ own tests.
     only of an `open interface`.
   - `OPERATOR_RENAMED_ON_IMPORT` of top-level functions and objects'
     members, the program's and the class path's Kotlin ones.
-  - `CANNOT_WEAKEN_ACCESS_PRIVILEGE_WARNING` only of an inherited var's
-    setter.
+  - `CANNOT_WEAKEN_ACCESS_PRIVILEGE_WARNING`,
+    `CANNOT_CHANGE_ACCESS_PRIVILEGE_WARNING` and
+    `CANNOT_INFER_VISIBILITY_WARNING` only of an inherited var's setter.
+  - `REDUNDANT_ANNOTATION` only of `@ConsistentCopyVisibility` and
+    `@ExposedCopyVisibility` on a data class whose primary constructor is
+    public.
+  - `WRAPPED_LHS_IN_ASSIGNMENT_WARNING` not of a labelled left-hand side,
+    `l@ x = 1`, whose label `kc`'s parser doesn't keep.
   - `INFERRED_INVISIBLE_RETURN_TYPE_WARNING`,
     `INFERRED_INVISIBLE_WHEN_TYPE_WARNING`,
     `INFERRED_INVISIBLE_REIFIED_TYPE_ARGUMENT_WARNING` and
@@ -323,11 +324,9 @@ own tests.
   equality (`@EqualityBound`), rich errors, multiplatform projects and
   the renaming short form of name-based destructuring,
   `val (a = p) = e` (see [Kotlin 2.5 gaps](kotlin-2.5-gaps.md)).
-- A few smart casts of the contracts of Kotlin 2.3, which `kc`
-  otherwise reads, checks and writes: of a disjunction a contract
-  implies, `returns() implies (b1 || b2)`, and of a call whose argument
-  is another call's result that only that call's contract tells
-  isn't null (see [Kotlin 2.5 gaps](kotlin-2.5-gaps.md)).
+- A contract's disjunction whose alternatives are conjunctions,
+  `returns() implies ((a && b) || c)`, which `kc` drops: it smart-casts
+  nothing (see [Kotlin 2.5 gaps](kotlin-2.5-gaps.md)).
 - Local `external` functions inside an interface's members when the
   interface's methods are JVM default methods (the default
   `-jvm-default`), which are reported as unsupported: kotlinc writes
