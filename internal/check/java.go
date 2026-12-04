@@ -3078,21 +3078,25 @@ func functionNParam(p *types.VarSym) bool {
 	return t.K == types.Class && t.C != nil && t.C.Name == "kotlin/jvm/functions/FunctionN"
 }
 
-// notHidden adds to ms the methods of cls's supertypes compiled by
-// Kotlin that a method of ms hides by its erasure without overriding
-// them: their parameter types differ once the supertypes' type arguments
-// are substituted. Only a class of one name from two modules has them,
-// C's foo(G1<Int>?) and B's foo(G1<out Any?>?), for a C that extends
-// another module's B. As in K2, a call is ambiguous.
+// notHidden adds to ms the methods of cls's supertypes that a method of
+// ms, compiled by Kotlin, hides by its erasure without overriding them:
+// their parameter types differ once the supertypes' type arguments are
+// substituted. A class of one name from two modules has them, C's
+// foo(G1<Int>?) and B's foo(G1<out Any?>?), for a C that extends another
+// module's B, and so does a Kotlin class's function that overrides
+// nothing (NOTHING_TO_OVERRIDE) of a Java superclass's method of its
+// erasure, B<V>'s takeInv(Inv<V>) of A<V>'s takeInv(Inv<@NotNull V>).
+// As in K2, a call is ambiguous, unless one is more specific in cls's
+// scope (see scopeMostSpecific).
 func (c *Checker) notHidden(cls *types.ClassSym, name string, ms []*types.FunSym) []*types.FunSym {
 	var out []*types.FunSym
 	for _, f := range ms {
-		if f.Static || f.Owner == nil || !f.Owner.FromKotlin {
+		if f.Static || f.Owner == nil || !f.Owner.FromKotlin && f.Owner.External {
 			continue
 		}
 		key := paramKey(f)
 		cls.Supertypes(func(s *types.ClassSym) bool {
-			if s == f.Owner || !s.FromKotlin || !f.Owner.IsSubclassOf(s) {
+			if s == f.Owner || !hiddenSuper(f.Owner, s) || !f.Owner.IsSubclassOf(s) {
 				return true
 			}
 			for _, g := range s.Methods[name] {
@@ -3112,15 +3116,42 @@ func (c *Checker) notHidden(cls *types.ClassSym, name string, ms []*types.FunSym
 	return append(slices.Clone(ms), out...)
 }
 
-// notOverridden reports whether f, a method of a subclass of g's class,
-// both compiled by Kotlin, doesn't override g, though it has g's
-// erasure: its parameter types differ from g's, seen through f's class.
-func (c *Checker) notOverridden(f, g *types.FunSym) bool {
-	if f.Owner == nil || g.Owner == nil || !f.Owner.FromKotlin || !g.Owner.FromKotlin {
+// hidesNotOverrides reports whether one of methods f and g is of a class
+// of the program that is a subclass of the other's Java class, and
+// doesn't override the other (see notOverridden).
+func (c *Checker) hidesNotOverrides(f, g *types.FunSym) bool {
+	if f.Owner == nil || g.Owner == nil || f.Owner == g.Owner {
 		return false
 	}
-	ensureFun(f)
-	ensureFun(g)
+	if g.Owner.IsSubclassOf(f.Owner) {
+		f, g = g, f
+	}
+	return !f.Owner.External && isJavaClass(g.Owner) && f.Owner.IsSubclassOf(g.Owner) && c.notOverridden(f, g)
+}
+
+// hiddenSuper reports whether the methods of class s, a supertype of
+// class sub, may have methods of sub's erasure that sub's don't override
+// (see notOverridden): both are the class path's Kotlin classes, or sub
+// is the program's and s a Java class.
+func hiddenSuper(sub, s *types.ClassSym) bool {
+	return sub.FromKotlin && s.FromKotlin || !sub.External && isJavaClass(s)
+}
+
+// notOverridden reports whether f, a method of a subclass of g's class,
+// compiled by Kotlin, doesn't override g, compiled by Kotlin, or a Java
+// method of a superclass of a class of the program, though it has g's erasure: its parameter types differ from
+// g's, seen through f's class.
+func (c *Checker) notOverridden(f, g *types.FunSym) bool {
+	if f.Owner == nil || g.Owner == nil || !hiddenSuper(f.Owner, g.Owner) {
+		return false
+	}
+	if f.Owner.FromKotlin {
+		ensureFun(f)
+		ensureFun(g)
+	}
+	// A function of the program declares its parameters' types: its
+	// return type, which inferring may lead back to this call, isn't
+	// needed.
 	return !c.sameParams(f.Owner.This(), f, g)
 }
 
@@ -3552,6 +3583,12 @@ outer:
 				// Overloads of one class, which neither overrides, as
 				// Base<String>'s foo(x: T) and foo(y: String): named
 				// arguments tell them apart.
+				continue
+			}
+			if c.hidesNotOverrides(prev.f, cl.f) {
+				// A subclass's function that overrides nothing of a Java
+				// superclass's method of its erasure (see notHidden): both
+				// are candidates, as in K2.
 				continue
 			}
 			same := true

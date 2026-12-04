@@ -1531,6 +1531,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		}
 		maximal = c.overriddenGiveWay(maximal)
 		if len(maximal) > 1 {
+			maximal = c.scopeMostSpecific(maximal, x.Args)
+		}
+		if len(maximal) > 1 {
 			if orig := c.origSAMMaximal(maximal, x.Args); len(orig) == 1 {
 				maximal = orig
 			}
@@ -4103,6 +4106,64 @@ func (c *Checker) overriddenGiveWay(cs []*candidate) []*candidate {
 		if !slices.ContainsFunc(cs, func(g *candidate) bool { return c.overrides(g.f, f.f) }) {
 			out = append(out, f)
 		}
+	}
+	return out
+}
+
+// scopeMostSpecific returns those of candidates cs, members of a class
+// and its superclasses that are as specific as each other with the
+// receiver's type arguments (see mostSpecific), that are at least as
+// specific as every other in the scope of the most derived class, as K2
+// compares them: there B<V>'s take(value: V), which overrides nothing,
+// is less specific than A<T, V>'s take(@NotNull V value), V & Any, for a
+// B<V> : A<Any, V> and a b: B<Int>, though both take an Int. Only
+// candidates without type parameters of their own are compared, all of
+// whose arguments are positional; otherwise cs is returned.
+func (c *Checker) scopeMostSpecific(cs []*candidate, args []syntax.Expr) []*candidate {
+	var cls *types.ClassSym
+	for _, cd := range cs {
+		f := cd.f
+		if f.Owner == nil || len(f.TypeParams) > 0 || f.Ext || len(f.Params) != len(args) || slices.ContainsFunc(f.Params, func(p *types.VarSym) bool { return p.Vararg }) {
+			return cs
+		}
+		if cls == nil || f.Owner.IsSubclassOf(cls) {
+			cls = f.Owner
+		}
+	}
+	for _, cd := range cs {
+		if !cls.IsSubclassOf(cd.f.Owner) {
+			return cs
+		}
+	}
+	this := cls.This()
+	params := func(cd *candidate) []types.Type {
+		sub := c.memberSubst(this, cd.f.Owner)
+		ts := make([]types.Type, len(cd.f.Params))
+		for i, p := range cd.f.Params {
+			ts[i] = sub.Apply(p.Type)
+		}
+		return ts
+	}
+	ps := make([][]types.Type, len(cs))
+	for i, cd := range cs {
+		ps[i] = params(cd)
+	}
+	asSpecific := func(a, b []types.Type) bool {
+		for i := range a {
+			if !c.subtype(a[i], b[i]) {
+				return false
+			}
+		}
+		return true
+	}
+	var out []*candidate
+	for i, cd := range cs {
+		if !slices.ContainsFunc(ps, func(q []types.Type) bool { return !asSpecific(ps[i], q) }) {
+			out = append(out, cd)
+		}
+	}
+	if len(out) == 0 {
+		return cs
 	}
 	return out
 }
