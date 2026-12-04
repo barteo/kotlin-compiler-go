@@ -401,6 +401,9 @@ func (c *Checker) recvCall(x *syntax.Call, id *syntax.Ident) bool {
 				continue
 			}
 		}
+		if c.extensionsGiveWayToClass(t, id.Name, x) {
+			continue
+		}
 		if !c.extensionsGiveWay(t, id.Name, x) {
 			c.poisonedRecv(r, t, x, id)
 			c.rewriteFun(x, m)
@@ -548,6 +551,39 @@ func (c *Checker) extensionsGiveWay(t types.Type, name string, x *syntax.Call) b
 		}
 	}
 	return len(fs) > 0 && !c.takeTypes(fs, x, c.argTypes(x))
+}
+
+// extensionsGiveWayToClass reports whether a receiver of type t, whose
+// only functions that may take a call are extensions, gives way to the
+// class's members: as K2 moves on from inapplicable candidates, apply(r)
+// in launch { } is the class's apply(result: R), not the standard
+// library's apply on the lambda's CoroutineScope, which takes a block.
+func (c *Checker) extensionsGiveWayToClass(t types.Type, name string, x *syntax.Call) bool {
+	if c.cls == nil || c.memberFun(t, name, x) || c.hasFunProp(t, name, x) || !c.memberFun(c.cls.This(), name, x) {
+		return false
+	}
+	var fs []*types.FunSym
+	for _, cl := range c.extCalleesFor(name, t.Flex(), x) {
+		if !c.mayTake(cl.f, x) {
+			continue
+		}
+		f := cl.f
+		if sub, ok := c.recvTypeArgs(f, t.Flex()); ok && len(sub) > 0 {
+			// Its type parameters as the receiver gives them: apply's
+			// block is a CoroutineScope.() -> Unit there.
+			cp := *f
+			cp.Params = make([]*types.VarSym, len(f.Params))
+			for i, p := range f.Params {
+				v := *p
+				v.Type = sub.Apply(p.Type)
+				cp.Params[i] = &v
+			}
+			f = &cp
+		}
+		fs = append(fs, f)
+	}
+	ts := c.argTypes(x)
+	return len(fs) > 0 && !c.takeTypes(fs, x, ts) && c.membersTake(c.cls.This(), name, x, ts)
 }
 
 // rewriteFun makes m call x's function.
