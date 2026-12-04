@@ -1532,6 +1532,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 				g.defaultAccessorAnnotations(c.LastMethod(), as, "set", p.Type)
 				bodies = append(bodies, p.Setter.Decl.(*syntax.FunDecl))
 			}
+			g.propBridges(p)
 			continue
 		}
 		switch {
@@ -1613,16 +1614,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 				g.check()
 			}
 		}
-		for _, b := range p.Bridges {
-			if !g.cache().collectionBridge(cls, b) && !cls.HasDefaultImpls() {
-				g.bridge(b, types.GetterJVM(p), nil, types.GetterType(p), false, nil, nil)
-			}
-		}
-		for _, b := range p.SetterBridges {
-			if !cls.HasDefaultImpls() {
-				g.bridge(b, types.SetterJVM(p), []*types.VarSym{{Name: "value", Type: types.FieldType(p), Kind: types.Param}}, types.UnitType, false, nil, nil)
-			}
-		}
+		g.propBridges(p)
 	}
 	if cd.Data {
 		g.dataMembers(cd)
@@ -1645,6 +1637,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 						c.AddAbstractMethod(cf.AccPublic|cf.AccAbstract|accessorSynthetic(pd.Annotations, kind), f.JVM(), funDesc(f))
 						g.signFun(c.LastMethod(), f, a, funDesc(f), types.InvalidType)
 						g.accessorAnnotations(c.LastMethod(), pd, kind)
+						g.funBridges(f, append([]*types.VarSym{{Name: "<this>", Type: f.Recv, Kind: types.Param}}, f.Params...), nil)
 					}
 					bodies = append(bodies, a)
 					continue
@@ -1691,6 +1684,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 				g.signFun(c.LastMethod(), f, fd, funDesc(f), types.InvalidType)
 				g.annotateFun(c.LastMethod(), fd, false)
 				c.Throws(f.Throws...)
+				g.funBridges(f, bridgeParams(f), fd)
 			}
 			bodies = append(bodies, fd)
 			continue
@@ -1736,13 +1730,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 				g.composeDefaultsStub(fd)
 			}
 		}
-		params := bridgeParams(f)
-		for _, b := range f.Bridges {
-			if !g.cache().collectionBridge(cls, b) && !cls.HasDefaultImpls() {
-				g.bridge(b, f.JVM(), params, types.JVMRet(f), slices.Contains(f.BoxingBridges, b), f.BridgeOf[b], f)
-				bridgeAnnotations(g.cls.LastMethod(), fd.Annotations)
-			}
-		}
+		g.funBridges(f, bridgeParams(f), fd)
 	}
 	if cls.HasDefaultImpls() || len(cd.Forwarders) > 0 {
 		g.implsClass(cd, bodies)
@@ -1761,6 +1749,36 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 		g.defaultBridges(cd, c)
 	}
 	return c
+}
+
+// propBridges generates the bridges of property p of the class, which
+// callers through the properties it overrides with other JVM descriptors
+// call. An interface compiled without JVM default methods has them too,
+// as default methods, as kotlinc's (JvmEnhancedBridges).
+func (g *gen) propBridges(p *types.VarSym) {
+	for _, b := range p.Bridges {
+		if !g.cache().collectionBridge(g.owner, b) {
+			g.bridge(b, types.GetterJVM(p), nil, types.GetterType(p), false, nil, nil)
+		}
+	}
+	for _, b := range p.SetterBridges {
+		g.bridge(b, types.SetterJVM(p), []*types.VarSym{{Name: "value", Type: types.FieldType(p), Kind: types.Param}}, types.UnitType, false, nil, nil)
+	}
+}
+
+// funBridges generates the bridges of function f of the class, which
+// takes params on the JVM, as propBridges does a property's: with the
+// annotations of fd, its declaration, if it is a function's and not an
+// accessor's.
+func (g *gen) funBridges(f *types.FunSym, params []*types.VarSym, fd *syntax.FunDecl) {
+	for _, b := range f.Bridges {
+		if !g.cache().collectionBridge(g.owner, b) {
+			g.bridge(b, f.JVM(), params, types.JVMRet(f), slices.Contains(f.BoxingBridges, b), f.BridgeOf[b], f)
+			if fd != nil {
+				bridgeAnnotations(g.cls.LastMethod(), fd.Annotations)
+			}
+		}
+	}
 }
 
 // delegated generates a member that class delegation implements: it

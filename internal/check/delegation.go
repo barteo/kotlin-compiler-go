@@ -121,7 +121,7 @@ func (c *Checker) defaultImpls() {
 					abstract[key] = true
 					continue
 				}
-				if abstract[key] || c.implemented(cls, this, g) || forwardedAbove(cls, s) {
+				if abstract[key] || c.funImplemented(cls, this, s, g) || forwardedAbove(cls, s) {
 					continue
 				}
 				name := s.Name + "$DefaultImpls"
@@ -215,6 +215,19 @@ func (c *Checker) propImplemented(cls, s *types.ClassSym, name string) bool {
 		return !found
 	})
 	return found
+}
+
+// funImplemented reports whether class cls, of type this, implements
+// member g of interface s, as implemented does, but for a superclass's
+// call of the body of a member of an interface that s extends, which g
+// overrides: interface B : A { override fun f(): String } has the body
+// that a class C : AImpl(), B calls, not A's that AImpl does.
+func (c *Checker) funImplemented(cls *types.ClassSym, this types.Type, s *types.ClassSym, g *types.FunSym) bool {
+	h := c.implementation(cls, this, g)
+	if h == nil {
+		return c.implemented(cls, this, g)
+	}
+	return !overriddenBody(h.Decl, s)
 }
 
 // overriddenBody reports whether decl is a call of the body of a member
@@ -677,8 +690,24 @@ func (c *Checker) delegateProp(d *syntax.ClassDecl, s *types.ClassSym, st *synta
 	get.Decl = dl
 	d.Delegated = append(d.Delegated, dl)
 	// A collection type's size() is a bridge that codegen adds.
-	if od := p.getter.JVM() + types.FunDesc(p.getter); od != types.InstanceJVM(get)+types.FunDesc(get) && !mapped {
+	own := types.InstanceJVM(get) + types.FunDesc(get)
+	if od := p.getter.JVM() + types.FunDesc(p.getter); od != own && !mapped {
 		get.Bridges = append(get.Bridges, od)
+	}
+	var overridden []superProp // with other descriptors, which need bridges too
+	if impls != "" {
+		// The body of interface s's member, which overrides those of the
+		// interfaces it extends: interface B : A { override val x: String }.
+		for _, o := range c.superProps(cls, p.name) {
+			if o.owner.Interface && o.owner != s && s.IsSubclassOf(o.owner) {
+				overridden = append(overridden, o)
+			}
+		}
+	}
+	for _, o := range overridden {
+		if o.getter != own && !contains(get.Bridges, o.getter) {
+			get.Bridges = append(get.Bridges, o.getter)
+		}
 	}
 	v := &types.VarSym{Name: p.name, Type: t, Kind: types.Prop, Mutable: p.setter != nil, Owner: cls, Decl: dl,
 		Resolved: true, Getter: get}
@@ -690,8 +719,14 @@ func (c *Checker) delegateProp(d *syntax.ClassDecl, s *types.ClassSym, st *synta
 		set.Decl = sdl
 		v.Setter = set // and no field
 		d.Delegated = append(d.Delegated, sdl)
-		if od := p.setter.JVM() + types.FunDesc(p.setter); od != types.InstanceJVM(set)+types.FunDesc(set) {
+		own := types.InstanceJVM(set) + types.FunDesc(set)
+		if od := p.setter.JVM() + types.FunDesc(p.setter); od != own {
 			set.Bridges = append(set.Bridges, od)
+		}
+		for _, o := range overridden {
+			if o.setter != "" && o.setter != own && !contains(set.Bridges, o.setter) {
+				set.Bridges = append(set.Bridges, o.setter)
+			}
 		}
 	}
 }
