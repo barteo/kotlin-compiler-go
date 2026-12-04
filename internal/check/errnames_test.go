@@ -87,6 +87,32 @@ fun g(x: Int) = x
 			"14:ANNOTATION_ARGUMENT_MUST_BE_CONST", "5:ANNOTATION_ARGUMENT_MUST_BE_CONST", "5:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM",
 			"6:ANNOTATION_ARGUMENT_MUST_BE_CONST", "6:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM",
 			"7:ANNOTATION_ARGUMENT_MUST_BE_CONST", "7:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "9:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION"}},
+		// A lambda whose extension receiver is a type parameter that
+		// isn't inferred can't have its receiver inferred; in a builder's
+		// lambda, neither can a lambda whose result is its untyped
+		// parameter's.
+		{"lambda cannot-infer names", `
+class Controller<K>
+fun <T1> generate1(lambda: T1.(Controller<T1>) -> Unit): T1 = TODO()
+fun consume(f: Controller<String>) {}
+fun <R> b(lambda: R.(List<R>) -> Unit) {}
+class Box<T> { fun put(t: T) {} }
+fun <T> buildBox(f: Box<T>.() -> Unit): Box<T> = Box()
+fun main() {
+    generate1 { consume(it) }
+    b { }
+    buildBox {
+        { p -> 42 }
+        { p -> p }
+        { p -> p.length }
+        put(1)
+    }
+    val top = { p -> p }
+}
+`, []string{"10:CANNOT_INFER_PARAMETER_TYPE", "10:CANNOT_INFER_RECEIVER_PARAMETER_TYPE",
+			"12:VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE", "13:CANNOT_INFER_IT_PARAMETER_TYPE", "13:VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE",
+			"14:CANNOT_INFER_IT_PARAMETER_TYPE", "14:VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE", "17:VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE",
+			"9:CANNOT_INFER_PARAMETER_TYPE", "9:CANNOT_INFER_RECEIVER_PARAMETER_TYPE"}},
 		// K2's common supertype of an if's, a when's, a try's or an
 		// elvis's sides leaves out an error type where another is known.
 		{"joins with unresolved sides", `
