@@ -1166,15 +1166,22 @@ func (c *Checker) memberExtFirst(fn *syntax.Member, x *syntax.Call) bool {
 		if slices.ContainsFunc(c.javaMethods(cls, fn.Name), func(f *types.FunSym) bool { return c.mayTake(f, x) }) {
 			return true
 		}
+		// A property of a written receiver whose value can't be invoked
+		// with the arguments gives way, as an inapplicable candidate in
+		// K2: b.style() for a style: B.() -> B in scope and
+		// Notification.Builder's getStyle(), whose Style has no invoke,
+		// is style(b).
 		if p := c.userProp(cls, fn.Name); !cls.External && p != nil {
-			// Unless it is of a function type with a receiver that only
+			// So does one of a function type with a receiver that only
 			// an implicit receiver could pass, which a property of a
-			// written receiver doesn't take (see invokeValue): x.f() is
-			// then the f in scope invoked with x, f(x).
-			return !fn.Written || !c.invokedWithImplicit(p, x)
+			// written receiver doesn't take (see invokeValue).
+			return !fn.Written || !c.invokedWithImplicit(p, x) && c.invokeFits(p, x)
 		}
 		if cls.External && c.hasProp(cls, fn.Name) {
-			return true
+			n := len(c.errs)
+			pt, _ := c.propOn(rt, fn.Name)
+			c.errs = c.errs[:n]
+			return c.invokeFitsType(pt, x)
 		}
 	}
 	if c.topExtFuncVar(fn.Name) && c.extPropInvoked(fn, rt, c.classOf(rt.NonNull()), x) {
