@@ -184,6 +184,37 @@ func (c *Checker) allAnnotations() {
 	}
 }
 
+// constInits checks the initializers of the file's const vals, for
+// ForCodegen of a file it doesn't check otherwise: code generation folds
+// the const vals the checked files read, which needs them checked. Their
+// diagnostics are the file's own check's, which this isn't: they are
+// dropped.
+func (c *Checker) constInits() {
+	n, w := len(c.errs), len(c.warns)
+	prop := func(m syntax.Decl, cls *types.ClassSym) {
+		d, ok := m.(*syntax.PropDecl)
+		if !ok || !d.Const || d.Init == nil || d.Sym == nil {
+			return
+		}
+		if !c.done[d] {
+			c.checkPropInit(d, cls)
+		}
+		c.constInit(d)
+	}
+	for _, d := range c.file.Decls {
+		prop(d, nil)
+	}
+	for _, d := range c.classes {
+		if d.Sym == nil {
+			continue
+		}
+		for _, m := range d.Members {
+			prop(m, d.Sym)
+		}
+	}
+	c.errs, c.warns = c.errs[:n], c.warns[:w]
+}
+
 // metroInsert adds the plan's members to the file's classes, and replaces
 // its calls of createGraph and createGraphFactory.
 func (c *Checker) metroInsert() {

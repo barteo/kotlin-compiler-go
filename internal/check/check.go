@@ -386,6 +386,7 @@ type Checker struct {
 	funCache     map[funKey][]*types.FunSym
 	levelCache   map[levelKey][][]*types.FunSym // see extLevels
 	looked       lookups                        // the lookups recorded (see lookups.go)
+	noLookups    bool                           // set if the file's lookups aren't recorded
 	errs         []*syntax.Error
 	// warns are the file's warnings, apart from errs, which speculative
 	// checks roll back and count. Warnings are found by passes over the
@@ -1118,6 +1119,18 @@ type Options struct {
 	// checked file needs them or not. An analysis that infers nothing it
 	// doesn't need (analysis) sets it.
 	LazyOperators bool
+	// ForCodegen is set, with Only, for a compile that generates code for
+	// the checked files only, as an incremental one: what the checker
+	// works out about the other files' declarations that code generation
+	// reads is worked out as for a check of all files, in the same order,
+	// so the checked files' classes are those of a whole compile. Their
+	// omitted types are inferred up front, as Infer and LazyOperators
+	// would have them, and their DefaultImpls, boxed returns and
+	// serializers are worked out; their bodies aren't checked.
+	ForCodegen bool
+	// Lookups, if it isn't nil, hears of the names each checked file looks
+	// up, as a Recorder that is a LookupRecorder does, without being one.
+	Lookups LookupRecorder
 	// Warnings is set to return the warnings, after the errors, among
 	// the diagnostics: Severity tells them apart. Without it, only the
 	// errors are returned.
@@ -1202,13 +1215,18 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 	}
 	// checked are the checkers of the files to check (opts.Only).
 	checked := onlyCheckers(checkers, opts)
+	// What code generation reads of the files not checked (ForCodegen).
+	declared := checked
+	if opts.ForCodegen {
+		declared = checkers
+	}
 	for _, c := range checked {
 		c.checkExposure()
 	}
-	for _, c := range checked {
+	for _, c := range declared {
 		c.serialBodies()
 	}
-	for _, c := range checked {
+	for _, c := range declared {
 		c.boxedReturns()
 	}
 	conflicts(checkers, opts.Only)
@@ -1243,16 +1261,22 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 			}()
 			for c := range work {
 				if ctx.Err() == nil && crash.Load() == nil {
-					if opts.Signatures {
+					switch {
+					case opts.Signatures:
 						c.checkSignatures()
-					} else {
+					case opts.Only != nil && !opts.Only[c.file]:
+						// ForCodegen: what code generation reads of the
+						// declarations, as their annotations.
+						c.allAnnotations()
+						c.constInits()
+					default:
 						c.checkBodies()
 					}
 				}
 			}
 		})
 	}
-	for _, c := range checked {
+	for _, c := range declared {
 		work <- c
 	}
 	close(work)
@@ -1410,6 +1434,9 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 	if o, ok := rec.(lookupOptOut); ok && !o.RecordsLookups() {
 		u.lookups = nil
 	}
+	if opts.Lookups != nil {
+		u.lookups = opts.Lookups
+	}
 	if len(opts.Ambiguous) > 0 {
 		u.ambiguous = make(map[any]bool, len(opts.Ambiguous))
 		for d := range opts.Ambiguous {
@@ -1424,6 +1451,9 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 			varSites: map[*types.VarSym]varSite{}, concurrent: map[varFrame]bool{}, nestedAssigns: map[*types.VarSym][]types.Type{}, frameAssigns: map[varFrame][]types.Type{}, assignsMemo: map[any][]string{},
 			classCache: map[string]classifier{}, starCache: map[string][]classifier{}, funCache: map[funKey][]*types.FunSym{},
 			levelCache: map[levelKey][][]*types.FunSym{}}
+		// ForCodegen of a file it doesn't check: what the file looks up is
+		// what its last check recorded.
+		checkers[i].noLookups = opts.ForCodegen && opts.Only != nil && !opts.Only[f]
 	}
 	unaliasAnnotations(files)
 	inheritDefaults(files)
@@ -1501,6 +1531,9 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 		c.markInheritedProtected()
 	}
 	checked := onlyCheckers(checkers, opts)
+	if opts.ForCodegen {
+		checked = checkers
+	}
 	for _, c := range checked {
 		c.defaultImpls()
 	}
@@ -1509,7 +1542,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 	for _, c := range checked {
 		c.inferAll()
 	}
-	if opts.Only != nil && (len(opts.Infer) > 0 || !opts.LazyOperators) {
+	if opts.Only != nil && !opts.ForCodegen && (len(opts.Infer) > 0 || !opts.LazyOperators) {
 		named := func(name string) bool { return opts.Infer[name] || !opts.LazyOperators && isOperatorName(name) }
 		for _, c := range checkers {
 			if !opts.Only[c.file] {

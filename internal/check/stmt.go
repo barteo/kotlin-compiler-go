@@ -1155,6 +1155,19 @@ func (c *Checker) castThisProp(p *types.VarSym) (types.Type, bool) {
 
 // lvalue resolves an assignment target and returns its declared type.
 func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
+	t, ok := c.lvalue1(x)
+	if c.recordsLookups() {
+		switch x.(type) {
+		case *syntax.Ident, *syntax.Member:
+			// Resolved without expr, which notes what it reads: a
+			// variable's change to a val changes what assigns it.
+			c.noteExpr(x, t)
+		}
+	}
+	return t, ok
+}
+
+func (c *Checker) lvalue1(x syntax.Expr) (types.Type, bool) {
 	switch x := x.(type) {
 	case *syntax.Ident:
 		sym, _, _, ok := c.lookupVar(x.Name)
