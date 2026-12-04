@@ -54,7 +54,10 @@ func (c *Checker) valueClass(d *syntax.ClassDecl) {
 	for _, m := range d.Members {
 		switch m := m.(type) {
 		case *syntax.PropDecl:
-			if m.Recv == nil && (m.Init != nil || m.Getter == nil && !m.Abstract) {
+			if m.DelegateOf != nil && m.Init != nil {
+				// x$delegate of val x by d: at d, as kotlinc reports it.
+				c.errorf(syntax.StartPos(m.Init), "DELEGATED_PROPERTY_INSIDE_VALUE_CLASS", "value class cannot have delegated properties")
+			} else if m.Recv == nil && (m.Init != nil || m.Getter == nil && !m.Abstract) {
 				c.errorf(m.P, "PROPERTY_WITH_BACKING_FIELD_INSIDE_VALUE_CLASS", "value class cannot have properties with backing fields")
 			}
 		}

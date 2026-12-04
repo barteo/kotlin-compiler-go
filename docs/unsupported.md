@@ -719,7 +719,11 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `@OverloadResolutionByLambdaReturnType`, as in K2, but between
   library functions' whether or not they are: `kc` reads the mark from
   class files only to choose the one candidate that isn't marked when
-  the lambda's result fits none. `@HidesMembers` is read only on the
+  the lambda's result fits none. As in K2 without EagerLambdaAnalysis
+  (off in 2.5), the lambda is checked once, against the first
+  candidate's function type, so a first one returning `Unit` coerces
+  its result, and the variables of its input types stay fixed in the
+  candidate chosen, before an expected type. `@HidesMembers` is read only on the
   program's functions; the standard library's `forEach` hides only
   members that just Java's collection interfaces declare.
 - `@OnlyInputTypes` (`contains`, `get`, `assertEquals`) is checked only

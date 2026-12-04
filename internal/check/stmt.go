@@ -517,6 +517,10 @@ func (c *Checker) stmt(s syntax.Stmt, valueUsed bool, want types.Type) types.Typ
 			id := &syntax.Ident{Name: s.Var}
 			id.P = s.P
 			d := &syntax.Destructure{P: s.P, Names: s.Names, Types: s.Types, Annotations: s.Entries, Form: s.Form, Init: id}
+			if c.loopRanges == nil {
+				c.loopRanges = map[*syntax.Destructure]syntax.Pos{}
+			}
+			c.loopRanges[d] = s.Range.Pos()
 			s.Body.Stmts = append([]syntax.Stmt{d}, s.Body.Stmts...)
 		}
 		elem := types.IntType
@@ -1058,10 +1062,14 @@ func (c *Checker) destructure(s *syntax.Destructure) {
 			}
 		}
 		if call != nil && vs.Type != nil {
-			c.componentEntry, c.componentAt = component, componentPos(s, vs)
+			c.componentEntry, c.componentAt = component, c.componentPos(s, vs)
 		}
+		n := len(c.errs)
 		c.varStmt(vs)
 		c.nameBasedRead, c.componentEntry = nil, ""
+		if call != nil && i > 0 {
+			c.componentMissing(s, vs, component, n)
+		}
 		if call == nil || i == 0 || call.Sym == nil {
 			continue
 		}

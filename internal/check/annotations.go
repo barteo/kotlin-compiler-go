@@ -1014,6 +1014,13 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 			superSite.outerThis = cls.Inner
 			c.annotNested = cls
 			for _, s := range d.Supers {
+				for _, a := range s.Type.Annotations {
+					// As K2's FirSupertypesChecker: one without a use-site
+					// target may be a type annotation.
+					if a.Target != "" {
+						c.errorf(a.P, "ANNOTATION_ON_SUPERCLASS_ERROR", "annotations on superclasses are meaningless")
+					}
+				}
 				c.typeAnnotationsAt(cls.Outer, superSite, s.Type) // outside it, as its annotations
 			}
 			c.annotNested = nil

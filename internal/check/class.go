@@ -149,6 +149,10 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 			c.interfaceSuper(cd, c.u.ext.class("java/lang/Object"))
 		}
 		return types.InvalidType // the default superclass
+	case t.N && !st.Type.Nullable:
+		// Nullable by a typealias, F of typealias F = Foo?.
+		c.errorf(st.Type.P, "NULLABLE_SUPERTYPE_THROUGH_TYPEALIAS_ERROR", "supertypes through typealias cannot be nullable")
+		return types.InvalidType
 	case t.N:
 		c.errorf(st.Type.P, "NULLABLE_SUPERTYPE", "a supertype cannot be nullable")
 		return types.InvalidType
@@ -2049,6 +2053,13 @@ invisible:
 			for _, p := range s.Props {
 				if p.Abstract {
 					if q := c.implementingProp(cls, s, p.Name, p.Contexts); (q == nil || q.Abstract) && !c.javaPropImplements(cls, this, s, p.Name, p.Type, p.Contexts, p.Mutable) {
+						if v := inheritedVal(cls, p); v != nil && !reported[p.Name] && !d.Enum {
+							// As K2's VAR_IMPLEMENTED_BY_INHERITED_VAL: a
+							// superclass's val would implement the var.
+							reported[p.Name] = true
+							c.varByInheritedVal(d, p, v)
+							continue
+						}
 						missing(p.Owner, p.Name)
 					} else {
 						c.inheritedPropImpl(d, cls, s, p, q)
