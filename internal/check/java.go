@@ -3926,6 +3926,7 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 	}
 	var cands []callee
 	var ctors, prot []*types.FunSym
+	pkgPrivate := false // a package-private constructor of another package was left out
 	if !cls.Abstract {
 		all := cls.Ctors
 		if c.file.SuppressInvisible {
@@ -3948,6 +3949,11 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		samePkg := c.javaPackage(cls)
 		sub := !samePkg && c.seesProtected(cls)
 		for _, f := range all {
+			if f.PackagePrivate && !samePkg {
+				// Package-private, as a Java source's Nameless() {}.
+				pkgPrivate = true
+				continue
+			}
 			if !f.Protected || samePkg {
 				ctors = append(ctors, f)
 				cands = append(cands, callee{f: f, tparams: append(own[:len(own):len(own)], f.TypeParams...), recv: c.outerSubst})
@@ -3967,6 +3973,11 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		return c.call(x, want, sink)
 	}
 	if len(cands) == 0 && c.javaSealedCtorCall(cls, p) {
+		c.args(x, nil)
+		return types.InvalidType
+	}
+	if len(cands) == 0 && pkgPrivate {
+		c.errorf(p, "INVISIBLE_REFERENCE", "cannot access 'constructor': it is package-private in '%s'", cls.DisplayName())
 		c.args(x, nil)
 		return types.InvalidType
 	}

@@ -721,6 +721,19 @@ func (p *parser) member(c *Class) {
 		return
 	}
 	t := p.typ()
+	if p.is("(") {
+		// A method without a name, void () {}, which IntelliJ's Java PSI
+		// keeps as a constructor too: the class then has no default
+		// constructor (kotlinc's recovery/namelessInJava).
+		if p.skipped == nil {
+			p.skipped = &parseError{p.tok(), "expected an identifier"}
+		}
+		m := &Method{Modifiers: mods, TypeParams: tps, Name: "<init>"}
+		p.params(m)
+		p.methodRest(m)
+		c.Methods = append(c.Methods, m)
+		return
+	}
 	name := p.ident()
 	if p.is("(") {
 		m := &Method{Modifiers: mods, TypeParams: tps, Ret: t, Name: name}
