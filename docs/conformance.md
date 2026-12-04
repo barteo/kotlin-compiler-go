@@ -359,10 +359,6 @@ below), except for the FIR2IR tests:
   (Its sibling `_2`, where the missing type keeps a Java method from
   being implemented, `kc` rejects.)
 
-The other one is `kc`'s own: `regressions/kt334` expects
-`java.lang.Comparable` to be a type of its own, which `kc` takes as
-`kotlin.Comparable` (see [unsupported](unsupported.md)).
-
 ## Checking the harness
 
 A failure must be `kc`'s, not the harness's, so `-kotlinc` runs tests
@@ -393,20 +389,20 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
 | run (of 11,558) | 9,255 | |
-| rejects invalid | 4,810 | 52.0% |
+| rejects invalid | 4,811 | 52.0% |
 | accepts valid | 4,439 | 48.0% |
 | rejects valid | 0 | 0.0% |
 | parse/unsupported | 1 | |
-| accepts invalid | 5 | 0.1% |
+| accepts invalid | 4 | 0.0% |
 | crash | 0 | |
 
 `kc` agrees with `kotlinc` on 99.9% of the diagnostics tests it runs,
-and reports 23,846 of the 23,886 expected errors (99.8%) on their lines,
-23,001 of them (96.3%) under the names `kotlinc` gives them (the rest is
+and reports 23,854 of the 23,886 expected errors (99.9%) on their lines,
+23,021 of them (96.4%) under the names `kotlinc` gives them (the rest is
 the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 4,406 of the 4,462 expected warnings (98.7%), with 23 warnings on
-lines that expect none. It reports 245 errors on lines that expect
+and 4,411 of the 4,462 expected warnings (98.9%), with 23 warnings on
+lines that expect none. It reports 236 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
 none of them in tests `kotlinc` compiles.
 
@@ -425,8 +421,7 @@ markup says. Most of the failures are among them (see
 [kotlin-2.5-gaps.md](kotlin-2.5-gaps.md)):
 
 - **Rejects valid**: none.
-- **Accepts invalid**: 5 tests: those out of `kc`'s reach above, `kt334`,
-  and `versionOverloads/valueClassSecondaryConstructor`, which `kotlinc`
+- **Accepts invalid**: 4 tests: those out of `kc`'s reach above, and `versionOverloads/valueClassSecondaryConstructor`, which `kotlinc`
   accepts too (see [kotlin-2.5-gaps.md](kotlin-2.5-gaps.md)).
 - **Parse/unsupported**: a companion block in a test that turns
   `CompanionBlocks` off (`tests/companionBlocks/implicitInvokeLfDisabled.kt`).

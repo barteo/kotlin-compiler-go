@@ -146,15 +146,6 @@ tests/nestedTypeAliases/companion.kt	rejects invalid	companion.kt:42	UNRESOLVED_
 tests/nestedTypeAliases/innerRHSInGeneric.kt	rejects invalid	innerRHSInGeneric.kt:62	UNRESOLVED_REFERENCE	unresolved reference: InnerGenericTA2
 tests/nestedTypeAliases/innerRHSInGeneric.kt	rejects invalid	innerRHSInGeneric.kt:63	UNRESOLVED_REFERENCE	unresolved reference: InnerGenericTA2
 tests/operatorsOverloading/implicitInvokeOnPropertyInItsInitializer.kt	rejects invalid	implicitInvokeOnPropertyInItsInitializer.kt:15	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Int but String was expected
-tests/overloadResolution/discriminateSuspendFunctionTypeBefore.kt	rejects invalid	discriminateSuspendFunctionTypeBefore.kt:25	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'foo0' take (lambda)
-tests/overloadResolution/discriminateSuspendFunctionTypeBefore.kt	rejects invalid	discriminateSuspendFunctionTypeBefore.kt:28	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'foo0Receiver' take (lambda)
-tests/overloadResolution/discriminateSuspendFunctionTypeBefore.kt	rejects invalid	discriminateSuspendFunctionTypeBefore.kt:31	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'foo1' take (lambda)
-tests/overloadResolution/discriminateSuspendFunctionTypeBefore.kt	rejects invalid	discriminateSuspendFunctionTypeBefore.kt:31	UNRESOLVED_REFERENCE	unresolved reference: it
-tests/overloadResolution/discriminateSuspendFunctionTypeBefore.kt	rejects invalid	discriminateSuspendFunctionTypeBefore.kt:34	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'foo1' take (lambda)
-tests/overloadResolution/discriminateSuspendFunctionTypeBefore.kt	rejects invalid	discriminateSuspendFunctionTypeBefore.kt:34	CANNOT_INFER_VALUE_PARAMETER_TYPE	cannot infer a type for this parameter. Please specify it explicitly.
-tests/overloadResolution/discriminateSuspendFunctionTypeBefore.kt	rejects invalid	discriminateSuspendFunctionTypeBefore.kt:37	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'foo1Receiver' take (lambda)
-tests/overloadResolution/discriminateSuspendFunctionTypeBefore.kt	rejects invalid	discriminateSuspendFunctionTypeBefore.kt:40	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'fooDifferentArity' take (lambda)
-tests/overloadResolution/discriminateSuspendFunctionTypeBefore.kt	rejects invalid	discriminateSuspendFunctionTypeBefore.kt:43	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'fooDifferentArityX' take (lambda)
 tests/override/clashesOnInheritance/kt13355.kt	rejects invalid	kt13355.kt:14	PROPERTY_TYPE_MISMATCH_ON_INHERITANCE	the types of the inherited property 'foo' of IFooStr and BaseAny don't match: Any isn't a subtype of String
 tests/platformTypes/nullabilityWarnings/arithmetic.kt	rejects invalid	k.kt:19	UNRESOLVED_REFERENCE	operator '++' cannot be applied to Int?
 tests/platformTypes/nullabilityWarnings/arithmetic.kt	rejects invalid	k.kt:23	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Int? but Int was expected
