@@ -1317,7 +1317,7 @@ func (s *system) fix(tv *tvar) {
 			val = c.lub(val, s.litType(tv, nil))
 		}
 		if len(lowers) > 1 && len(tv.lits) == 0 {
-			val = s.withinUppers(val, lowers, uppers)
+			val = s.withinUppers(val, lowers, s.withDeclared(tv, uppers))
 			val = s.flexExact(val, lowers, uppers)
 		}
 		if len(lowers) > 1 {
@@ -1843,6 +1843,18 @@ func (s *system) final(t types.Type) types.Type {
 	return t
 }
 
+// withDeclared returns uppers and tv's declared bounds without
+// variables that aren't among them.
+func (s *system) withDeclared(tv *tvar, uppers []types.Type) []types.Type {
+	out := uppers
+	for _, b := range tv.v.Bounds {
+		if b = s.apply(b); !b.HasVars() && b.K == types.Class && !slices.ContainsFunc(out, func(u types.Type) bool { return s.c.sameType(u, b) }) {
+			out = append(slices.Clip(out), b)
+		}
+	}
+	return out
+}
+
 // withinUppers returns the least upper bound val of lowers, or, if it is not
 // within uppers, an upper bound that all lowers are within, which stands
 // for kotlinc's more precise common supertype: MyClass<out A & D> of
@@ -1866,6 +1878,14 @@ func (s *system) withinUppers(val types.Type, lowers, uppers []types.Type) types
 	shaped := func(u types.Type) bool {
 		if val.A == nil || val.A.Len() == 0 {
 			return true
+		}
+		if u.K == types.Class && u.C != nil && val.K == types.Class {
+			// Another of the lowers' common supertypes than kc's:
+			// CharSequence of a String and a StringBuilder, which kc's
+			// is Comparable<String & StringBuilder>.
+			if _, ok := c.asSuper(val, u.C); !ok {
+				return true
+			}
 		}
 		if u.K != types.Class || u.C != val.C || u.A == nil || u.A.Len() != val.A.Len() {
 			return false
