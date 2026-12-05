@@ -1,5 +1,4 @@
 path	file:line	name	cause
-tests/crashOnPlusAssignWithUnresolvedInBuildList.kt	crashOnPlusAssignWithUnresolvedInBuildList.kt:7	UNRESOLVED_REFERENCE	missing-check
 tests/dynamicTypes/withInvisibleSynthesized.kt	k.kt:9	ARGUMENT_PASSED_TWICE	nearby
 tests/exhaustiveness/negative/exhaustiveWithNegativeMutableVar.kt	exhaustiveWithNegativeMutableVar.kt:73	UNRESOLVED_REFERENCE	environment
 tests/fakeExpression.kt	fakeExpression.kt:2	UNRESOLVED_IMPORT	environment
@@ -11,9 +10,8 @@ tests/incompleteCode/controlStructuresErrors.kt	controlStructuresErrors.kt:22	UN
 tests/inference/pcla/fixationOnDemand/scopeNavigation/compositeTypes/ContravariantTypeVariableCapture.kt	ContravariantTypeVariableCapture.kt:10	UNRESOLVED_REFERENCE	nearby
 tests/inference/pcla/fixationOnDemand/scopeNavigation/compositeTypes/CovariantTypeVariableCapture.kt	CovariantTypeVariableCapture.kt:10	UNRESOLVED_REFERENCE	nearby
 tests/inference/pcla/fixationOnDemand/scopeNavigation/compositeTypes/TypeVariableStarCapture.kt	TypeVariableStarCapture.kt:10	UNRESOLVED_REFERENCE	nearby
-tests/inference/pcla/forceLambdaCompletionFromReturnStatement/earlyReturn.kt	earlyReturn.kt:12	UNRESOLVED_REFERENCE	missing-check
 tests/inference/pcla/regresssions/exponentialErrorsInCSInitial.kt	exponentialErrorsInCSInitial.kt:25	RETURN_TYPE_MISMATCH	missing-check
 tests/problems/invalidCode.kt	c.kt:3	UNRESOLVED_IMPORT	environment
 tests/problems/invalidCode.kt	c.kt:5	UNRESOLVED_IMPORT	environment
 tests/renderingOfTypesWithSameName.kt	renderingOfTypesWithSameName.kt:20	ARGUMENT_TYPE_MISMATCH	missing-check
-testsWithStdLib/kt9078.kt	kt9078.kt:7	UNRESOLVED_REFERENCE	missing-check
+testsWithStdLib/kt9078.kt	kt9078.kt:7	UNRESOLVED_REFERENCE	environment
