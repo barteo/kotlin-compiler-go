@@ -47,6 +47,11 @@ var minimalStdlibPackages = map[string]bool{
 // without FULL_JDK compiles against, doesn't have: those Java 8 added.
 var mockJDKMissing = map[string]bool{"java.util.function": true, "java.util.stream": true, "java.time": true}
 
+// mockJDKMissingMembers are the names of the members of the JDK's
+// classes that the mock JDK doesn't have, as Kotlin reads them: those
+// Java 8 added to classes it has, Method.getParameters() (parameters).
+var mockJDKMissingMembers = map[string]bool{"parameters": true}
+
 // stdlibOnlyNames returns the names of the top-level functions and
 // properties of kotlin-stdlib.jar, read from its file facades' Kotlin
 // metadata (inline-only ones, such as println, are private in their class
@@ -129,9 +134,13 @@ func importedPrefix(line, elem string) string {
 // rangeTo (..), an index operator only the full one declares for its
 // type (MutableMap.set), or an import of a package only it has. Or the
 // test is compiled against the mock JDK, without FULL_JDK, and e is an
-// import of a package the mock JDK doesn't have.
+// import of a package the mock JDK doesn't have, or an unresolved name of
+// a member it doesn't have.
 func (dt *diagTest) environment(e mark) bool {
 	if e.name == "UNRESOLVED_IMPORT" && dt.mockJDK && mockJDKMissing[e.imported] {
+		return true
+	}
+	if e.name == "UNRESOLVED_REFERENCE" && dt.mockJDK && mockJDKMissingMembers[e.text] {
 		return true
 	}
 	if dt.stdlibOnly == nil {

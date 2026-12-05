@@ -455,7 +455,9 @@ by cause*), the first of these that applies:
   (`kotlin.math`). The harness reads these names from the standard
   library's file facades' metadata. With no `FULL_JDK`, `kotlinc` has
   the mock JDK, and the error is an `UNRESOLVED_IMPORT` of a package it
-  leaves out (`java.util.function`, `java.util.stream`, `java.time`).
+  leaves out (`java.util.function`, `java.util.stream`, `java.time`), or
+  an `UNRESOLVED_REFERENCE` of a member it leaves out (`parameters`,
+  Java 8's `Method.getParameters()`).
 - *syntax-error*: `kc`'s parser rejected the code, and the error is in
   code that recovery left out. `kc` checks such a file as `psi`, which
   has `kotlinc`'s grammar, parses it, keeping what FIR keeps of the
