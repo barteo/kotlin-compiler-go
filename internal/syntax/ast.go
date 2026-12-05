@@ -1920,6 +1920,10 @@ type Lambda struct {
 	SAM     *types.FunSym // the Java interface method it implements, if converted; T is then the interface
 	Suspend bool          // a suspend lambda: its expected type is a suspend function type
 	Class   string        // the class of a suspend lambda that isn't inlined
+	// SerialClass is set on a lambda annotated @JvmSerializableLambda:
+	// the name of its class, which extends kotlin.jvm.internal.Lambda,
+	// Serializable, as kotlinc's.
+	SerialClass string
 	// Inline is set on a lambda passed to an inline function that
 	// invokes it: its body is generated where the function's inlined body
 	// invokes it, and it has no object, method or captures.

@@ -89,6 +89,20 @@ func (g *gen) declaredInCopy(x *syntax.Lambda) bool {
 	return false
 }
 
+// copiedFromPublicInline reports whether lambda x is in the body of an
+// inline function, copied here, that other modules copy too.
+func (g *gen) copiedFromPublicInline(x *syntax.Lambda) bool {
+	if !g.declaredInCopy(x) {
+		return false
+	}
+	for _, s := range g.srcInl {
+		if g.shared.lambdasIn[s.d][x] && s.d.Inline && s.d.Sym != nil && !s.d.Sym.Private {
+			return true
+		}
+	}
+	return false
+}
+
 // lambdasIn returns the lambdas in the declaration of function d.
 func lambdasIn(d *syntax.FunDecl) map[*syntax.Lambda]bool {
 	m := map[*syntax.Lambda]bool{}

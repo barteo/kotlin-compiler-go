@@ -35,3 +35,17 @@ func (c *Checker) serializableLambdaAnnotations() {
 		}
 	}
 }
+
+// serializableLambda reports whether lambda x is annotated
+// @JvmSerializableLambda.
+func (c *Checker) serializableLambda(x *syntax.Lambda) bool {
+	for _, a := range c.file.Annotated[x] {
+		if a.Target != "" {
+			continue
+		}
+		if cls := c.lookupClass(a.Name); cls != nil && cls.Name == "kotlin/jvm/JvmSerializableLambda" {
+			return true
+		}
+	}
+	return false
+}

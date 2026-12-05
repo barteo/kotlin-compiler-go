@@ -164,6 +164,9 @@ type Function struct {
 	// that the metadata keeps: @JvmStatic on the serialization plugin's
 	// write$Self, a static method of a class.
 	Annotations []string
+	// AnnotationArgs are the annotations, with their arguments, that the
+	// metadata keeps after Annotations: a @JvmSerializableLambda's.
+	AnnotationArgs []*Annotation
 	// PluginData are what compiler plugins keep of the function: see
 	// ComposeMetadata.
 	PluginData []PluginData
