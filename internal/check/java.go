@@ -3458,14 +3458,20 @@ func (c *Checker) declaredProtected(x syntax.Expr, cls *types.ClassSym, ms []*ty
 }
 
 // irrelevantObjectImpl reports whether f, a method of a Java class s that
-// isn't a collection, taking an Object, is one that implements a
-// collection's member taking an element in cls, which is a collection
-// through a subclass of s: AImpl's remove(Object) in class X : A(), for a
+// isn't a collection (or map), taking an Object, is one that implements a
+// collection's member taking an element (or a map's taking a key or a
+// value) in cls, which is a collection through a subclass of s: AImpl's remove(Object) in class X : A(), for a
 // Java class A extends AImpl implements List<String>. K2 sees the
 // collection's remove(element: String), which a supertype has.
 func irrelevantObjectImpl(cls, s *types.ClassSym, f *types.FunSym) bool {
+	var iface string
 	switch f.Name {
 	case "remove", "contains", "indexOf", "lastIndexOf":
+		iface = "java/util/Collection"
+	case "containsKey", "containsValue":
+		// So for a Map's: SomeMap's containsValue(Object) of a Java
+		// interface MyMap, beside Map, is Map's containsValue(V).
+		iface = "java/util/Map"
 	default:
 		return false
 	}
@@ -3475,7 +3481,7 @@ func irrelevantObjectImpl(cls, s *types.ClassSym, f *types.FunSym) bool {
 	coll := func(k *types.ClassSym) bool {
 		found := false
 		k.Supertypes(func(t *types.ClassSym) bool {
-			found = t.Name == "java/util/Collection"
+			found = t.Name == iface
 			return !found
 		})
 		return found

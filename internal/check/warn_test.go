@@ -299,6 +299,18 @@ fun f() {
 annotation class Ann(val a: Double, val b: Double)
 @Ann(1.toDouble(), 1.5.toDouble()) class C
 `, []string{"3:REDUNDANT_CALL_OF_CONVERSION_METHOD"}},
+		{"a mutable collection's members are Kotlin's, not platform types", `
+fun f(l: MutableList<String>, m: MutableMap<String, Int>) {
+    val s = l.get(0)
+    println(s as String)
+    val t = l[0]
+    println(t as String)
+    println(buildList { add(""); val e = get(0); println(e as String) })
+    val i = l.iterator()
+    i.remove()
+    println(m.get("") as Int?)
+}
+`, []string{"10:USELESS_CAST", "4:USELESS_CAST", "6:USELESS_CAST", "7:USELESS_CAST"}},
 		{"platform class type argument", `
 fun <T> id(t: T) = t
 fun f1() = java.lang.Integer::class.java
