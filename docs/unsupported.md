@@ -195,7 +195,8 @@ own tests.
     `java.lang.Integer::class.java`.
   - `NO_TAIL_CALLS_FOUND` not where a recursive call in tail position
     may be a tail call to `kotlinc`, as one on another receiver.
-  - `UNUSED_EXPRESSION` never of property reads, calls or operators.
+  - `UNUSED_EXPRESSION` never of property reads, calls or operators;
+    of an object only by its name, qualified or not.
   - `EXTENSION_SHADOWED_BY_MEMBER` and
     `EXTENSION_FUNCTION_SHADOWED_BY_MEMBER_PROPERTY_WITH_INVOKE` by the
     members of the program's classes and of the class path's Kotlin
@@ -304,8 +305,9 @@ own tests.
     `continue`, a catch taken as entered after any statement of the
     `try`, and, for a variable a lambda, a local function or a local
     class reads, only before the first of them and outside loops, and
-    in a lambda that only assigns it, not inline, only where nothing
-    reads it after the lambda; `UNUSED_ANONYMOUS_PARAMETER` not
+    in a lambda that only assigns it only where nothing reads it after
+    the lambda, and in an inline one only through `if`, `when` and
+    `try`, not loops, nor where it is the variable's initializer; `UNUSED_ANONYMOUS_PARAMETER` not
     of a parameter whose name the lambda's body uses for another
     variable; `REDUNDANT_VISIBILITY_MODIFIER` not on an override
     `var` whose modifier may widen a setter it inherits, an override
