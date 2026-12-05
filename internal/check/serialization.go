@@ -85,6 +85,11 @@ import (
 // The annotations that formats read, @JsonNames or @ProtoNumber, are
 // copied into the descriptors (serialinfo.go).
 //
+// A class annotated @Serializable(with = S::class) and
+// @KeepGeneratedSerializer gets the members of a class annotated
+// @Serializable, but its serializer() returns S, and an internal
+// generatedSerializer() the plugin's serializer.
+//
 // Generic value classes, interfaces that aren't sealed, generic
 // serializers of properties and the types kc knows no serializer for are
 // unsupported.
@@ -111,6 +116,8 @@ type serialInfo struct {
 	// entryNames are an enum's entries' serial names, as arguments: a
 	// string, or null for those without @SerialName.
 	entryNames []string
+	// keep is set on a class annotated @KeepGeneratedSerializer.
+	keep bool
 	// defaults are copies of the Props' default values, nil for those
 	// without one, which write$Self compares the properties with.
 	defaults []syntax.Expr
@@ -166,6 +173,17 @@ func typeSerialArgs(n int) string {
 	return strings.Join(as, ", ")
 }
 
+// serializerFun returns the head of the function of the class's companion,
+// or of the object, that returns the plugin's serializer: serializer(), or,
+// for a class annotated @KeepGeneratedSerializer, whose serializer()
+// returns the one it names, an internal generatedSerializer(), as kotlinc's.
+func (in *serialInfo) serializerFun() string {
+	if in.keep {
+		return "internal fun generatedSerializer()"
+	}
+	return "fun serializer()"
+}
+
 // serializerHead returns the head of the companion's serializer() of the
 // class, which for a generic class takes its type parameters'
 // serializers, as the plugin's: fun <T> serializer(typeSerial0:
@@ -215,7 +233,7 @@ const (
 // serialDenied are the annotations of classes and properties that change
 // how the plugin serializes them, which kc doesn't support.
 var serialDenied = map[string]bool{
-	"KeepGeneratedSerializer": true, "MetaSerializable": true,
+	"MetaSerializable": true,
 }
 
 // serialization declares the plugin's members of the file's classes
@@ -239,8 +257,16 @@ func (c *Checker) serialization() {
 			seen[cd] = true
 			name := outer + cd.Name
 			visit(cd.Members, name+".")
-			if c.serialAnnotated(cd.Annotations) {
-				c.serialClass(cd, name)
+			keep := c.findSerial(cd.Annotations, "KeepGeneratedSerializer")
+			switch {
+			case keep != nil && (customSerializer(cd) == nil || c.serialAnnotated(cd.Annotations)):
+				c.errorf(keep.P, "KEEP_SERIALIZER_ANNOTATION_USELESS", "@KeepGeneratedSerializer annotation has no effect, it is only allowed on classes marked with @Serializable(CustomSerializer::class).")
+			case keep != nil && (cd.Abstract || cd.Sealed || cd.Interface || c.findSerial(cd.Annotations, "Polymorphic") != nil):
+				c.errorf(keep.P, "KEEP_SERIALIZER_ANNOTATION_ON_POLYMORPHIC", "@KeepGeneratedSerializer annotation is not applicable for abstract or sealed classes and interfaces.")
+			case keep != nil:
+				c.serialClass(cd, name, true)
+			case c.serialAnnotated(cd.Annotations):
+				c.serialClass(cd, name, false)
 			}
 		}
 	}
@@ -384,8 +410,11 @@ func serialHasField(pd *syntax.PropDecl) bool {
 }
 
 // serialClass declares the plugin's members of class cd annotated
-// @Serializable, whose qualified name is fq.
-func (c *Checker) serialClass(cd *syntax.ClassDecl, fq string) {
+// @Serializable, whose qualified name is fq. If keep is set, the class is
+// annotated @Serializable(with = S::class) and @KeepGeneratedSerializer:
+// its serializer() returns an S, and its generatedSerializer() the
+// serializer the plugin makes, as it would for the class without S.
+func (c *Checker) serialClass(cd *syntax.ClassDecl, fq string, keep bool) {
 	fail := func(format string, args ...any) { c.unsupported(cd.P, "serialization", format, args...) }
 	switch {
 	case cd.Annotation:
@@ -408,8 +437,12 @@ func (c *Checker) serialClass(cd *syntax.ClassDecl, fq string) {
 		fail("@%s is not supported", a.Name)
 		return
 	}
+	if keep && len(cd.TypeParams) > 0 {
+		fail("generic classes annotated @KeepGeneratedSerializer are not supported")
+		return
+	}
 	name := c.serialName(cd.Annotations, fq)
-	in := &serialInfo{cd: cd, fq: fq, name: name}
+	in := &serialInfo{cd: cd, fq: fq, name: name, keep: keep}
 	for _, tp := range cd.TypeParams {
 		in.tparams = append(in.tparams, tp.Name)
 	}
@@ -573,7 +606,7 @@ func (c *Checker) serialClass(cd *syntax.ClassDecl, fq string) {
 	}
 	switch in.kind {
 	case serialPlain:
-		c.serialCompanion(cd, fmt.Sprintf("fun serializer(): kotlinx.serialization.KSerializer<%[1]s> = %[1]s.`$serializer`\n", fq))
+		c.serialCompanion(cd, fmt.Sprintf("%s: kotlinx.serialization.KSerializer<%[2]s> = %[2]s.`$serializer`\n", in.serializerFun(), fq))
 	case serialAbstract:
 		c.serialLazy(in, nil, fmt.Sprintf("kotlinx.serialization.PolymorphicSerializer(%s::class)", fq))
 	case serialSealed:
@@ -688,7 +721,7 @@ func (c *Checker) serialValueClass(in *serialInfo) {
 	cd.Serial = &syntax.Serial{Name: in.name, Props: []*syntax.SerialProp{{Name: c.serialName(cp.Modifiers.Annotations, cp.Name), Param: cp,
 		Optional: cp.Default != nil && c.findSerial(cp.Modifiers.Annotations, "Required") == nil}}}
 	c.serials = append(c.serials, in)
-	c.serialCompanion(cd, fmt.Sprintf("fun serializer(): kotlinx.serialization.KSerializer<%[1]s> = %[1]s.`$serializer`\n", in.fq))
+	c.serialCompanion(cd, fmt.Sprintf("%s: kotlinx.serialization.KSerializer<%[2]s> = %[2]s.`$serializer`\n", in.serializerFun(), in.fq))
 }
 
 // valueSerializerBodies writes the members of a value class's $serializer
@@ -799,10 +832,16 @@ func (c *Checker) serialEnum(in *serialInfo, name string) {
 
 // serialLazy declares serializer() in object obj, or else in the class's
 // companion object: it returns the serializer that x makes, made when first
-// asked for and kept in $cachedSerializer$delegate, as the plugin's.
+// asked for and kept in $cachedSerializer$delegate, as the plugin's. A
+// class annotated @KeepGeneratedSerializer gets generatedSerializer()
+// instead, which keeps it in $cachedKeepSerializer$delegate.
 func (c *Checker) serialLazy(in *serialInfo, obj *syntax.ClassDecl, x string) {
-	src := fmt.Sprintf("private val `$cachedSerializer$delegate`: kotlin.Lazy<kotlinx.serialization.KSerializer<*>> = kotlin.lazy(kotlin.LazyThreadSafetyMode.PUBLICATION) { %s }\n"+
-		"fun serializer(): kotlinx.serialization.KSerializer<%[2]s> = `$cachedSerializer$delegate`.value as kotlinx.serialization.KSerializer<%[2]s>\n", x, in.fq)
+	cache := "$cachedSerializer$delegate"
+	if in.keep {
+		cache = "$cachedKeepSerializer$delegate"
+	}
+	src := fmt.Sprintf("private val `%[4]s`: kotlin.Lazy<kotlinx.serialization.KSerializer<*>> = kotlin.lazy(kotlin.LazyThreadSafetyMode.PUBLICATION) { %[1]s }\n"+
+		"%[3]s: kotlinx.serialization.KSerializer<%[2]s> = `%[4]s`.value as kotlinx.serialization.KSerializer<%[2]s>\n", x, in.fq, in.serializerFun(), cache)
 	if obj != nil {
 		members, err := parseMembers(c.file.Path, obj.P, src)
 		if err != nil {
@@ -2169,6 +2208,11 @@ var serialBoxes = map[types.Kind]string{
 // serializerObject returns the $serializer object that the plugin gave
 // class cls, or nil.
 func (c *Checker) serializerObject(cls *types.ClassSym) *types.ClassSym {
+	if cd, ok := cls.Decl.(*syntax.ClassDecl); cls.SerialWith != nil || ok && customSerializer(cd) != nil {
+		// The class's serializer is the one it names, not the $serializer
+		// that @KeepGeneratedSerializer keeps.
+		return nil
+	}
 	var s *types.ClassSym
 	if cls.External {
 		s = c.u.ext.class(cls.Name + "$$serializer")

@@ -496,8 +496,8 @@ that aren't sealed; local and inner classes and companion objects;
 classes that delegate an interface (`by`); superclasses from other
 modules; some ways of naming serializers of properties (a
 generic class in `@Serializable(with = ...)` on a property or in
-`@file:UseSerializers`); `@KeepGeneratedSerializer` and
-`@MetaSerializable`; `Array<*>`, and the JDK's types without
+`@file:UseSerializers`); generic classes annotated
+`@KeepGeneratedSerializer`; `@MetaSerializable`; `Array<*>`, and the JDK's types without
 `@UseSerializers` or `@Contextual` (`java.util.Date`...). Properties
 can be of the primitive types, `String`, `Unit`, enums, `@Serializable`
 classes (generic ones too), objects and value classes, `UInt`, `ULong`,

@@ -4,11 +4,17 @@ package app
 
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.InheritableSerialInfo
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.KeepGeneratedSerializer
 import kotlinx.serialization.SerialInfo
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonClassDiscriminator
 import kotlinx.serialization.json.JsonIgnoreUnknownKeys
@@ -191,6 +197,60 @@ fun annotations(d: SerialDescriptor) {
     }
 }
 
+// Classes annotated @KeepGeneratedSerializer with a serializer of their
+// own: serializer() returns it, and generatedSerializer() the plugin's.
+object SpotAsString : KSerializer<Spot> {
+    override val descriptor = PrimitiveSerialDescriptor("SpotAsString", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: Spot) = encoder.encodeString("${value.x},${value.y}")
+    override fun deserialize(decoder: Decoder): Spot = decoder.decodeString().split(",").let { Spot(it[0].toInt(), it[1].toInt()) }
+}
+
+@Serializable(with = SpotAsString::class)
+@KeepGeneratedSerializer
+data class Spot(val x: Int, val y: Int = 0)
+
+object ToneAsInt : KSerializer<Tone> {
+    override val descriptor = PrimitiveSerialDescriptor("ToneAsInt", PrimitiveKind.INT)
+    override fun serialize(encoder: Encoder, value: Tone) = encoder.encodeInt(value.ordinal)
+    override fun deserialize(decoder: Decoder) = Tone.entries[decoder.decodeInt()]
+}
+
+@Serializable(with = ToneAsInt::class)
+@KeepGeneratedSerializer
+enum class Tone { LOW, @SerialName("hi") HIGH }
+
+object OnlyAsString : KSerializer<Only> {
+    override val descriptor = PrimitiveSerialDescriptor("OnlyAsString", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: Only) = encoder.encodeString("only")
+    override fun deserialize(decoder: Decoder) = Only.also { decoder.decodeString() }
+}
+
+@Serializable(with = OnlyAsString::class)
+@KeepGeneratedSerializer
+data object Only
+
+object KeptOpenAsInt : KSerializer<KeptOpen> {
+    override val descriptor = PrimitiveSerialDescriptor("KeptOpenAsInt", PrimitiveKind.INT)
+    override fun serialize(encoder: Encoder, value: KeptOpen) = encoder.encodeInt(value.o)
+    override fun deserialize(decoder: Decoder) = KeptOpen(decoder.decodeInt())
+}
+
+// A subclass of a kept class has its properties, as of a superclass
+// annotated @Serializable.
+@Serializable(with = KeptOpenAsInt::class)
+@KeepGeneratedSerializer
+open class KeptOpen(val o: Int = 1) {
+    override fun toString() = "KeptOpen($o)"
+}
+
+@Serializable
+class KeptSub(val q: Int = 2) : KeptOpen(5) {
+    override fun toString() = "KeptSub($o, $q)"
+}
+
+@Serializable
+data class KeptHolder(val s: Spot, val t: Tone, val o: Only, val ss: List<Spot>, val k: KeptOpen)
+
 fun gaps() {
     check("initSet", InitSet.serializer(), InitSet(3).apply { d = "dd" })
     println(kotlinx.serialization.json.Json.Default.decodeFromString(InitSet.serializer(), """{"a":1,"b":9,"c":"z","d":"q"}"""))
@@ -222,4 +282,16 @@ fun gaps() {
     println(Json.Default.decodeFromString(Level.serializer(), "\"max\""))
     val a = Account.serializer().descriptor.getElementAnnotations(1)[0]
     println("${a == Account.serializer().descriptor.getElementAnnotations(1)[0]} ${a.annotationClass.simpleName}")
+    println(Json.encodeToString(Spot.serializer(), Spot(1, 2)))
+    checkJson("spot", Spot.generatedSerializer(), Spot(1, 2))
+    println(Json.decodeFromString(Spot.generatedSerializer(), """{"x":3}"""))
+    println(Spot.generatedSerializer().descriptor)
+    println("${Json.encodeToString(Tone.serializer(), Tone.HIGH)} ${Json.encodeToString(Tone.generatedSerializer(), Tone.HIGH)}")
+    println("${Tone.generatedSerializer() === Tone.generatedSerializer()} ${Tone.generatedSerializer().descriptor}")
+    println("${Json.encodeToString(Only.serializer(), Only)} ${Json.encodeToString(Only.generatedSerializer(), Only)}")
+    checkJson("keptHolder", KeptHolder.serializer(), KeptHolder(Spot(1), Tone.LOW, Only, listOf(Spot(2)), KeptOpen(3)))
+    println(Json.encodeToString(Spot(6)))
+    checkJson("keptOpen", KeptOpen.generatedSerializer(), KeptOpen(4))
+    checkJson("keptSub", KeptSub.serializer(), KeptSub())
+    println(Json.decodeFromString(KeptSub.serializer(), """{"o":7}"""))
 }

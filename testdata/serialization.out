@@ -445,6 +445,26 @@ signal: {"t":"app.Signal.Ping","n":2}
   defaults: {"t":"app.Signal.Ping","n":2}
 TOP
 true FieldNo
+"1,2"
+spot: {"x":1,"y":2}
+  back: Spot(x=1, y=2) true
+  defaults: {"x":1,"y":2}
+Spot(x=3, y=0)
+app.Spot(x: kotlin.Int, y: kotlin.Int)
+1 "hi"
+true app.Tone(LOW, hi)
+"only" {}
+keptHolder: {"s":"1,0","t":0,"o":"only","ss":["2,0"],"k":3}
+  back: KeptHolder(s=Spot(x=1, y=0), t=LOW, o=Only, ss=[Spot(x=2, y=0)], k=KeptOpen(3)) false
+  defaults: {"s":"1,0","t":0,"o":"only","ss":["2,0"],"k":3}
+"6,0"
+keptOpen: {"o":4}
+  back: KeptOpen(4) false
+  defaults: {"o":4}
+keptSub: {"o":5}
+  back: KeptSub(5, 2) false
+  defaults: {"o":5,"q":2}
+KeptSub(7, 2)
 true
 [init 5 10 body5 11, init 5 10 body5 11, init 5 10 body5 11, init 1 2 body1 3, init 1 2 body1 3, init 1 2 body1 3, init 3 6 b 7]
 use: {"p":{"i":1,"l":2,"s":3,"b":4,"c":"c","f":1.5,"d":2.5,"z":true,"str":"s"},"c":"vert","s":{"type":"app.Shape.Rect","w":2,"h":3},"e":{"type":"app.Event.Key","id":2,"code":"k"},"w":{"v":1},"inner":{"q":2},"r":{"type":"app.Page","n":3}}
@@ -454,6 +474,7 @@ sub: Sub(4, t, 5)
 measured: {"m":4,"l":"m"} -> Measured(m=Margin(percent=4), l=Label(s=m))
 matted: {"w":6} -> Matted(Margin(percent=1), 6)
 matted: Matted(Margin(percent=1), 7)
+useKept: {"o":9,"u":1} -> UseKept(9, 1) "2,0"
 useLeaf: {"n":1,"k":8} -> UseLeaf(8, NoPrimarySub(1, plain))
 gallery: {"items":[{"fg":"#7","name":"G"}]} -> Gallery(items=[Painted(fg=Rgb(packed=7), bg=Rgb(packed=255), accent=null, rating=3, bonus=null, name=g)])
 pets: [{"type":"app.Pet.Cat","lives":1},{"type":"app.Pet.Wild.Fox","tail":2}] -> [Cat(lives=1), Fox(tail=2)]
