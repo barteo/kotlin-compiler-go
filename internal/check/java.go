@@ -4149,6 +4149,10 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 	}
 	ms := c.lowPriorityGivesWay(c.callableOn(c.accessible(cls, c.javaMethods(cls, fn.Name), c.declaredClass(fn.X, cls)), fn.X), fn.Name, rt, x)
 	ms = c.declaredProtected(fn.X, cls, ms)
+	// A member deprecated with level HIDDEN is no candidate, so an
+	// extension of its name is called: Material3's
+	// ExposedDropdownMenuBoxScope.ExposedDropdownMenu(expanded, ...) { }.
+	ms = slices.DeleteFunc(slices.Clone(ms), func(f *types.FunSym) bool { return f.Hidden })
 	if slices.ContainsFunc(x.Names, func(n string) bool { return n != "" }) {
 		defer c.ambiguousNamedArgs(x, cls, rt)
 		if c.namedRecv == nil {
