@@ -41,6 +41,7 @@ func (c *Checker) localWarnings() {
 	// refCalls are the calls that callable references are lambdas of, as
 	// s.toString() of s::toString, which aren't written.
 	refCalls := map[*syntax.Call]bool{}
+	c.uselessPropArgWarnings()
 	c.noteWarnProps(c.file.Decls)
 	c.javaNullDeclWarnings(c.file.Decls)
 	walkCode(c.file.Decls, func(n any) bool {

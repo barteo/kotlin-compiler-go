@@ -473,13 +473,17 @@ func (l *lowerer) annotation(n psi.NodeRef) syntax.Annotation {
 	callee := child(n, psi.KindCONSTRUCTOR_CALLEE)
 	u := child(child(callee, psi.KindTYPE_REFERENCE), psi.KindUSER_TYPE)
 	a.Placeholder = placeholderType(u)
-	for _, s := range l.segments(u) {
+	segs := l.segments(u)
+	for i, s := range segs {
 		if a.Name != "" {
 			a.Name += "."
 		}
 		a.Name += ident(first(s))
 		if ta := child(s.Parent(), psi.KindTYPE_ARGUMENT_LIST); ta.Valid() {
 			a.TypeArgs = l.typeArgs(ta)
+			if i < len(segs)-1 {
+				a.SegmentArgs = append(a.SegmentArgs, syntax.SegmentArg{Name: a.Name, P: l.pos(ta), Args: a.TypeArgs})
+			}
 		}
 	}
 	if args := child(n, psi.KindVALUE_ARGUMENT_LIST); args.Valid() {

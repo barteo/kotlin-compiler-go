@@ -121,6 +121,5 @@ tests/smartCasts/kt87278/flexible.kt	q/main.kt:24	UNSAFE_CALL	missing-check
 tests/smartCasts/kt87278/flexibleAndNotNull.kt	q/main.kt:9	NULL_FOR_NONNULL_TYPE	accepted
 tests/smartCasts/kt87278/flexibleAndNullableTypeParameter.kt	q/main.kt:10	UNSAFE_CALL	accepted
 tests/typeArguments/inTypeRefsInPackages.disabled.kt	part1/part2/part3/tests.kt:18	UNRESOLVED_REFERENCE	missing-check
-tests/typeArguments/inUnit.disabled.kt	inUnit.disabled.kt:32	UNRESOLVED_REFERENCE	missing-check
 testsWithStdLib/kt9078.kt	kt9078.kt:7	UNRESOLVED_REFERENCE	environment
 testsWithStdLib/problems/callableReferenceHangsInFixationFinder.kt	callableReferenceHangsInFixationFinder.kt:10	IMPLICIT_NOTHING_RETURN_TYPE	missing-check

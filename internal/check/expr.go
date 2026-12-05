@@ -89,8 +89,10 @@ func (c *Checker) expr(x syntax.Expr, want types.Type) types.Type {
 	c.allowRange, c.sink = false, nil
 	nerrs := len(c.errs)
 	t := c.expr1(x, want, allowRange, sink)
-	if p, ok := c.file.PropTypeArgs[x]; ok {
-		c.propTypeArgs(x, p, nerrs)
+	if p, ok := c.file.PropTypeArgs[x]; ok && c.propTypeArgs(x, p, nerrs) {
+		// A qualifier of type Unit, as kotlinc has it (uselessPropTypeArgs).
+		t = types.UnitType
+		x.SetType(t)
 	}
 	if p := c.u.probe; p != nil && c.file == p.File {
 		c.probeAt(x, want)
@@ -7121,17 +7123,32 @@ func (c *Checker) headerCls() *types.ClassSym {
 	}
 }
 
-// propTypeArgs reports the type arguments at p of x, a name or member
-// access written with type arguments but without a call, x<Int>, as
-// kotlinc does, unless the name is unresolved: the errors of x are those
-// after the first nerrs.
-func (c *Checker) propTypeArgs(x syntax.Expr, p syntax.Pos, nerrs int) {
-	for _, e := range c.errs[nerrs:] {
-		if e.Name == "UNRESOLVED_REFERENCE" && e.Pos == x.Pos() {
-			return
+// propTypeArgs resolves the type arguments at p of x, a name or member
+// access written with type arguments but without a call, x<Int>, and
+// reports them as kotlinc does, unless the name is unresolved: the errors
+// of x are those after the first nerrs. It reports whether kotlinc only
+// warns of them, taking x as a qualifier of type Unit
+// (uselessPropTypeArgs).
+func (c *Checker) propTypeArgs(x syntax.Expr, p syntax.Pos, nerrs int) bool {
+	for _, a := range c.file.PropTypeArgLists[x] {
+		if a.Type != nil && !a.Underscore {
+			c.resolveType(a.Type)
 		}
 	}
+	for _, e := range c.errs[nerrs:] {
+		if e.Name == "UNRESOLVED_REFERENCE" && e.Pos == x.Pos() {
+			return false
+		}
+	}
+	if c.uselessPropTypeArgs(x) {
+		if c.uselessPropArgs == nil {
+			c.uselessPropArgs = map[syntax.Expr]syntax.Pos{}
+		}
+		c.uselessPropArgs[x] = p
+		return true
+	}
 	c.errorf(p, "EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS", "explicit type arguments are not allowed on a property access")
+	return false
 }
 
 // unsafeOperatorName names the unsafe calls among errs, of call x of

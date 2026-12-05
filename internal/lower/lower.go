@@ -113,6 +113,8 @@ type lowerer struct {
 	annotated map[any][]syntax.Annotation
 	// propTypeArgs are File.PropTypeArgs.
 	propTypeArgs map[syntax.Expr]syntax.Pos
+	// propTypeArgLists are File.PropTypeArgLists.
+	propTypeArgLists map[syntax.Expr][]*syntax.TypeArg
 	// qualTypeArgs are File.QualifierTypeArgs.
 	qualTypeArgs map[syntax.Expr]syntax.Pos
 	// missingOps are File.MissingOperands.
@@ -254,6 +256,7 @@ func lowerFile(s *psi.Snapshot, recovering, signatures bool) (*syntax.File, *Pro
 	f.SuppressDSL = l.suppressDSL
 	f.Annotated = l.annotated
 	f.PropTypeArgs = l.propTypeArgs
+	f.PropTypeArgLists = l.propTypeArgLists
 	f.QualifierTypeArgs = l.qualTypeArgs
 	f.MissingOperands = l.missingOps
 	syntax.ResolveReturnLabels(f, l.deadLabels)

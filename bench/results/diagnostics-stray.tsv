@@ -225,12 +225,6 @@ tests/subtyping/findClosestCorrespondingSupertype.kt	rejects invalid	findClosest
 tests/suppress/complexSuppress.kt	rejects invalid	complexSuppress.kt:6	UNRESOLVED_REFERENCE	unresolved reference: undefined
 tests/suppress/complexSuppress.kt	rejects invalid	complexSuppress.kt:13	UNRESOLVED_REFERENCE	unresolved reference: undefined
 tests/syntheticSet.kt	rejects invalid	test.kt:12	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Any! but Nothing? was expected
-tests/typeArguments/inNestedObject.disabled.kt	rejects invalid	inNestedObject.disabled.kt:26	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is OutObject.InObject but Boolean was expected
-tests/typeArguments/inNestedObject.disabled.kt	rejects invalid	inNestedObject.disabled.kt:28	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is OutObject.InObject but Boolean was expected
-tests/typeArguments/inNestedObject.disabled.kt	rejects invalid	inNestedObject.disabled.kt:31	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is OutClass.InObject but Boolean was expected
-tests/typeArguments/inNestedObject.disabled.kt	rejects invalid	inNestedObject.disabled.kt:33	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is OutClass.InObject but Boolean was expected
-tests/typeArguments/inNestedObject.disabled.kt	rejects invalid	inNestedObject.disabled.kt:35	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is OutClass.InObject but Boolean was expected
-tests/typeArguments/inNestedObject.disabled.kt	rejects invalid	inNestedObject.disabled.kt:38	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is KClass<OutObject.InObject> but Boolean was expected
 tests/typeParameters/anonymousFunction.kt	rejects invalid	anonymousFunction.kt:8	UNRESOLVED_REFERENCE	unresolved or unsupported type: T
 tests/typeParameters/memberTypeParameterVsNestedClass2.kt	rejects invalid	memberTypeParameterVsNestedClass2.kt:15	TYPE_PARAMETER_AS_REIFIED	cannot use 'T' as reified type parameter
 tests/typealias/constructorCallThroughPrivateAlias.kt	rejects invalid	main.kt:11	INVISIBLE_REFERENCE	cannot access 'A3': it is private in file

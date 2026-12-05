@@ -81,6 +81,9 @@ type File struct {
 	// are read as the name is, and the type arguments reported
 	// (EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS).
 	PropTypeArgs map[Expr]Pos
+	// PropTypeArgLists are the type arguments of PropTypeArgs, by the
+	// name, which kotlinc resolves too.
+	PropTypeArgLists map[Expr][]*TypeArg
 	// QualifierTypeArgs are, in a file with syntax errors, the names
 	// written with type arguments but without a call before a dot,
 	// C<Int>.Companion, by the position of their type arguments: as
@@ -512,6 +515,14 @@ const (
 
 // An Annotation is kept as written: its name, its use-site target and the
 // tokens of its arguments.
+// SegmentArg is the type arguments of a segment of an annotation's name
+// (Annotation.SegmentArgs).
+type SegmentArg struct {
+	Name string // the name up to the segment: p.q for p.q<Int>.A
+	P    Pos    // of the type arguments
+	Args []*TypeArg
+}
+
 type Annotation struct {
 	P      Pos
 	Target string // use-site target: file, get, set, field, param, ...; or empty
@@ -520,6 +531,12 @@ type Annotation struct {
 	// TypeArgs are the explicit type arguments of a generic annotation
 	// class: @A<String>(..).
 	TypeArgs []*TypeArg
+	// SegmentArgs are, in a file with syntax errors, the type arguments
+	// written on the segments of the name before the last, by the dotted
+	// name up to the segment: p<Int>.q.A, which kotlinc reports for a
+	// package. TypeArgs are those of the last segment, or else of the
+	// last of these that names a class.
+	SegmentArgs []SegmentArg
 	// Implicit is set on an annotation that isn't written but that
 	// kotlinc adds, as @JvmInline to an inline class: class files keep it,
 	// but the declaration's metadata doesn't count it.

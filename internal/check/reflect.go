@@ -144,6 +144,15 @@ func (c *Checker) classLitType(ref *syntax.TypeRef, callable bool) types.Type {
 			return types.InvalidType
 		}
 		if tp.Reified && !callable {
+			if len(ref.Args) > 0 {
+				// R<Int>::class: kotlinc's FirClassLiteralChecker leaves
+				// them out, until Kotlin 2.6 with a warning.
+				p := ref.ArgsP
+				if p == (syntax.Pos{}) {
+					p = ref.Args[0].P
+				}
+				c.warnf(p, "TYPE_ARGUMENTS_NOT_ALLOWED_WARNING", "type arguments are not allowed for type parameters"+ktlc390)
+			}
 			return types.ParamType(tp) // known in each copy of the function
 		}
 		if callable {
