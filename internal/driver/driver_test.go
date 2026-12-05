@@ -20,6 +20,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/barteo/kotlin-compiler-go/internal/check"
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/classpath"
 	"github.com/barteo/kotlin-compiler-go/internal/kmeta"
@@ -305,16 +306,28 @@ func moduleDeps(path string, outs map[string]string, def []string) []string {
 
 // flagOptions sets the options for kotlinc's flags -jvm-default (enable
 // without it, kotlinc's default),
-// -Xdebug, -Xmulti-platform and -opt-in=<marker> among flags.
+// -Xdebug, -Xmulti-platform, -Xjvm-expose-boxed, -jvm-target <version>,
+// -api-version <version> and -opt-in=<marker> among flags.
 func flagOptions(opts *Options, flags []string) {
 	opts.MultiPlatform = slices.Contains(flags, "-Xmulti-platform")
 	opts.NoJVMDefault = slices.Contains(flags, "-jvm-default=disable")
 	// kotlinc's default is enable, as kc's.
 	opts.JVMDefaultCompat = !opts.NoJVMDefault && !slices.Contains(flags, "-jvm-default=no-compatibility")
 	opts.Debug = slices.Contains(flags, "-Xdebug")
+	opts.JvmExposeBoxed = slices.Contains(flags, "-Xjvm-expose-boxed")
 	if i := slices.Index(flags, "-jvm-target"); i >= 0 && i+1 < len(flags) {
 		opts.JVMTarget = flags[i+1]
 	}
+	if i := slices.Index(flags, "-api-version"); i >= 0 && i+1 < len(flags) {
+		opts.APIVersion = flags[i+1]
+	}
+	var jsr305 []string
+	for _, f := range flags {
+		if v, ok := strings.CutPrefix(f, "-Xjsr305="); ok {
+			jsr305 = append(jsr305, v)
+		}
+	}
+	opts.JSR305, _, _ = check.ParseJSR305(jsr305)
 	for _, f := range flags {
 		if m, ok := strings.CutPrefix(f, "-opt-in="); ok {
 			opts.OptIns = append(opts.OptIns, m)
@@ -1412,11 +1425,104 @@ func TestLambdaInvoke(t *testing.T) {
 
 // TestMembers compiles testdata/members/ with kotlinc and kc, both with
 // -jvm-default=disable, -jvm-default=enable and -jvm-default=no-compatibility, and
-// compares the members of the classes both write: each has the same
-// fields and methods, by name and descriptor, with the same access flags,
-// and each field the same ConstantValue. The methods of lambdas aren't
-// compared.
+// compares the members of the classes both write: see compareMembers.
 func TestMembers(t *testing.T) {
+	srcs := sources(t, "../../testdata/members")
+	for _, mode := range []string{"disable", "enable", "no-compatibility"} {
+		t.Run(mode, func(t *testing.T) {
+			compareMembers(t, srcs, []string{"-jvm-default=" + mode},
+				Options{NoJVMDefault: mode == "disable", JVMDefaultCompat: mode == "enable"}, 200)
+		})
+	}
+}
+
+// TestMembersExposeBoxed compiles testdata/exposeboxedflag/ with kotlinc
+// and kc, both with -Xjvm-expose-boxed, and compares the members of the
+// classes both write: see compareMembers.
+func TestMembersExposeBoxed(t *testing.T) {
+	compareMembers(t, sources(t, "../../testdata/exposeboxedflag"), []string{"-Xjvm-expose-boxed"},
+		Options{JVMDefaultCompat: true, JvmExposeBoxed: true}, 40)
+}
+
+// TestExposeBoxedFlag compiles testdata/exposeboxedflag/ with
+// -Xjvm-expose-boxed and checks that kc writes the boxed forms kotlinc's
+// rules (shouldBeExposedByAnnotationOrFlag) give the declarations that
+// can have them, and none for those that can't, which aren't errors.
+func TestExposeBoxedFlag(t *testing.T) {
+	out := t.TempDir()
+	opts := Options{OutDir: out, Jobs: runtime.NumCPU(), JVMDefaultCompat: true, JvmExposeBoxed: true}
+	if lib := stdlib(); lib != "" {
+		opts.ClassPath = []string{lib}
+	} else {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	if err := Compile(sources(t, "../../testdata/exposeboxedflag"), opts); err != nil {
+		t.Fatalf("compile: %v", err)
+	}
+	members := map[string]bool{}
+	files, _ := filepath.Glob(filepath.Join(out, "*.class"))
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		info, err := classfile.Parse(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range info.Methods {
+			members[info.Name+"."+m.Name+m.Desc] = true
+		}
+	}
+	const code, id = "LFbCode;", "LFbId;"
+	for m, want := range map[string]bool{
+		"ExposeboxedflagKt.fbLength(" + code + ")I":                                                   true,
+		"ExposeboxedflagKt.fbExt(" + code + "I)" + code:                                               true,
+		"ExposeboxedflagKt.setFbVar(" + id + ")V":                                                     true,
+		"ExposeboxedflagKt.fbNamed(" + code + ")I":                                                    true,
+		"ExposeboxedflagKt.fbReified(" + code + ")Ljava/lang/String;":                                 true,
+		"ExposeboxedflagKt.fbCreate()" + code:                                                         false, // top-level, returns one alone
+		"ExposeboxedflagKt.getFbTop()" + code:                                                         false,
+		"ExposeboxedflagKt.fbPrivate(" + code + ")I":                                                  false,
+		"ExposeboxedflagKt.fbSynthetic(" + code + ")I":                                                false,
+		"ExposeboxedflagKt.fbSuspend(" + code + "Lkotlin/coroutines/Continuation;)Ljava/lang/Object;": false,
+		"FbHolder.<init>(" + code + id + ")V":                                                         true,
+		"FbHolder.rename(" + code + ")LFbHolder;":                                                     true,
+		"FbHolder.same()" + code:                                                                      true,
+		"FbHolder.getId()" + id:                                                                       true,
+		"FbHolder.setId(" + id + ")V":                                                                 true,
+		"FbHolder.renamedSame()" + code:                                                               false, // @JvmName unmangles it
+		"FbHolder.hidden(" + code + ")I":                                                              false,
+		"FbHolder$Nested.get()" + code:                                                                true,
+		"FbId.plus(" + id + ")" + id:                                                                  true,
+		"FbId.getTwice()I":                                                                            true,
+		"FbOpen.closed(" + code + ")I":                                                                true,
+		"FbOpen.overridable(" + code + ")I":                                                           false,
+		"FbAbstract.concrete(" + code + ")I":                                                          true,
+		"FbAbstract.abs(" + code + ")I":                                                               false,
+		"FbInterface.withBody(" + code + ")I":                                                         false,
+		"FbSealed.<init>(" + code + ")V":                                                              false,
+		"FbSealed$Sub.<init>(" + code + ")V":                                                          true,
+		"FbData.component1()" + code:                                                                  true,
+		"FbData.copy(" + code + "I)LFbData;":                                                          true,
+		"FbPrivateClass.get(" + code + ")I":                                                           false,
+		"FbObject.stat(" + code + ")I":                                                                true,
+		"FbCompanion.compStatic(" + code + ")" + code:                                                 true,
+		"FbEnum.get(" + code + ")I":                                                                   true,
+	} {
+		if members[m] != want {
+			t.Errorf("%s: written %v, want %v", m, members[m], want)
+		}
+	}
+}
+
+// compareMembers compiles srcs with kotlinc, with flags, and kc, with
+// opts, and compares the members of the classes both write: each has
+// the same fields and methods, by name and descriptor, with the same
+// access flags, and each field the same ConstantValue. The methods of
+// lambdas aren't compared. At least min members must be.
+func compareMembers(t *testing.T, srcs, flags []string, opts Options, min int) {
+	t.Helper()
 	lib := stdlib()
 	if lib == "" {
 		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
@@ -1425,7 +1531,6 @@ func TestMembers(t *testing.T) {
 	if err != nil {
 		t.Skip("kotlinc not found on PATH")
 	}
-	srcs := sources(t, "../../testdata/members")
 	methods := func(t *testing.T, dir string) map[string]map[string]uint16 {
 		out := map[string]map[string]uint16{}
 		err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
@@ -1449,7 +1554,8 @@ func TestMembers(t *testing.T) {
 				ms[key] = f.Access
 			}
 			for _, m := range info.Methods {
-				if !strings.Contains(m.Name, "$lambda$") {
+				// And an enum's $values, which kc inlines.
+				if !strings.Contains(m.Name, "$lambda$") && m.Name != "$values" {
 					ms[m.Name+m.Desc] = m.Access
 				}
 			}
@@ -1461,50 +1567,45 @@ func TestMembers(t *testing.T) {
 		}
 		return out
 	}
-	for _, mode := range []string{"disable", "enable", "no-compatibility"} {
-		t.Run(mode, func(t *testing.T) {
-			kotlincOut, kcOut := t.TempDir(), t.TempDir()
-			args := append([]string{"-nowarn", "-jvm-default=" + mode, "-d", kotlincOut}, srcs...)
-			if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
-				t.Fatalf("kotlinc: %v\n%s", err, out)
+	kotlincOut, kcOut := t.TempDir(), t.TempDir()
+	args := append(append([]string{"-nowarn"}, flags...), "-d", kotlincOut)
+	if out, err := exec.Command(kotlinc, append(args, srcs...)...).CombinedOutput(); err != nil {
+		t.Fatalf("kotlinc: %v\n%s", err, out)
+	}
+	opts.OutDir, opts.Jobs, opts.ClassPath = kcOut, runtime.NumCPU(), []string{lib}
+	if err := Compile(srcs, opts); err != nil {
+		t.Fatalf("compile: %v", err)
+	}
+	want, got := methods(t, kotlincOut), methods(t, kcOut)
+	compared := 0
+	for _, cls := range slices.Sorted(maps.Keys(want)) {
+		gm, ok := got[cls]
+		if !ok {
+			t.Errorf("%s: only kotlinc writes the class", cls)
+			continue
+		}
+		for _, m := range slices.Sorted(maps.Keys(want[cls])) {
+			compared++
+			switch access, ok := gm[m]; {
+			case !ok:
+				t.Errorf("%s.%s: only kotlinc writes the member", cls, m)
+			case access != want[cls][m]:
+				t.Errorf("%s.%s: access flags %#x, want kotlinc's %#x", cls, m, access, want[cls][m])
 			}
-			opts := Options{OutDir: kcOut, Jobs: runtime.NumCPU(), ClassPath: []string{lib},
-				NoJVMDefault: mode == "disable", JVMDefaultCompat: mode == "enable"}
-			if err := Compile(srcs, opts); err != nil {
-				t.Fatalf("compile: %v", err)
+		}
+		for _, m := range slices.Sorted(maps.Keys(gm)) {
+			if _, ok := want[cls][m]; !ok {
+				t.Errorf("%s.%s: kotlinc writes no such member", cls, m)
 			}
-			want, got := methods(t, kotlincOut), methods(t, kcOut)
-			compared := 0
-			for _, cls := range slices.Sorted(maps.Keys(want)) {
-				gm, ok := got[cls]
-				if !ok {
-					t.Errorf("%s: only kotlinc writes the class", cls)
-					continue
-				}
-				for _, m := range slices.Sorted(maps.Keys(want[cls])) {
-					compared++
-					switch access, ok := gm[m]; {
-					case !ok:
-						t.Errorf("%s.%s: only kotlinc writes the member", cls, m)
-					case access != want[cls][m]:
-						t.Errorf("%s.%s: access flags %#x, want kotlinc's %#x", cls, m, access, want[cls][m])
-					}
-				}
-				for _, m := range slices.Sorted(maps.Keys(gm)) {
-					if _, ok := want[cls][m]; !ok {
-						t.Errorf("%s.%s: kotlinc writes no such member", cls, m)
-					}
-				}
-			}
-			for _, cls := range slices.Sorted(maps.Keys(got)) {
-				if _, ok := want[cls]; !ok {
-					t.Errorf("%s: kotlinc writes no such class", cls)
-				}
-			}
-			if compared < 200 {
-				t.Errorf("compared only %d members", compared)
-			}
-		})
+		}
+	}
+	for _, cls := range slices.Sorted(maps.Keys(got)) {
+		if _, ok := want[cls]; !ok {
+			t.Errorf("%s: kotlinc writes no such class", cls)
+		}
+	}
+	if compared < min {
+		t.Errorf("compared only %d members", compared)
 	}
 }
 
@@ -1957,14 +2058,11 @@ func TestSerialization(t *testing.T) {
 	// Classes that kc doesn't serialize as the plugin does are left to
 	// kotlinc.
 	for name, src := range map[string]string{
-		"generic value": "@JvmInline\nvalue class A<T>(val x: T)",
 		"Date":          "class A(val x: java.util.Date)",
-		"Any":           "class A(val x: Any)",
 		"Date list":     "class A(val x: List<java.util.Date>)",
-		"star array":    "class A(val x: Array<*>)",
 		"kept generic":  "class A(val x: Int)\n@Serializable(with = S::class)\n@KeepGeneratedSerializer\nclass B<T>(val x: T)\nabstract class S<T> : KSerializer<B<T>>",
-		"interface":     "interface A",
-		"local":         "class A(val x: Int)\nfun f() {\n@Serializable class L(val y: Int)\n}",
+		"local capture": "class A(val x: Int)\nfun f(n: Int) {\n@Serializable class L(val y: Int = n)\n}",
+		"local generic": "class A(val x: Int)\nfun <T> f() {\n@Serializable class L(val y: Int)\n}",
 		"super module":  "class A(val x: Int) : lib.LibContextual()",
 	} {
 		t.Run("unsupported "+name, func(t *testing.T) {
@@ -1974,6 +2072,27 @@ func TestSerialization(t *testing.T) {
 			var se *syntax.Error
 			if !errors.As(err, &se) || se.Feature != "serialization" {
 				t.Errorf("got %v, want a serialization error", err)
+			}
+		})
+	}
+
+	// kotlinc's plugin's errors: a type it has no serializer for, Any or a
+	// star projection's Any?, @Serializable on an interface that isn't
+	// sealed, which is polymorphic without it, and a class in an object
+	// expression.
+	for name, c := range map[string]struct{ src, want string }{
+		"SERIALIZER_NOT_FOUND Any":        {"@Serializable\nclass A(val x: Any)", "4:16: serializer was not found for type 'Any'"},
+		"SERIALIZER_NOT_FOUND star":       {"@Serializable\nclass A(val x: Int, val y: Array<*>, val z: Map<String, List<*>?>)", "4:34: serializer was not found for type 'Any?'"},
+		"SERIALIZER_NOT_FOUND star2":      {"@Serializable\nclass A(val x: Int, val y: Array<*>, val z: Map<String, List<*>?>)", "4:62: serializer was not found for type 'Any?'"},
+		"SERIALIZABLE_ANNOTATION_IGNORED": {"@Serializable\ninterface A", "3:1: the @Serializable annotation without arguments can be used only on sealed interfaces"},
+		"ANONYMOUS_OBJECTS_NOT_SUPPORTED": {"val o = object { fun f() { @Serializable class C(val a: Int) } }", "3:28: anonymous objects and classes contained in them are not serializable"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "a.kt")
+			os.WriteFile(file, []byte("import kotlinx.serialization.*\n\n"+c.src+"\n"), 0o644)
+			err := Compile([]string{file}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: cp, Serialization: true})
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("got %v, want %q", err, c.want)
 			}
 		})
 	}
@@ -2467,7 +2586,7 @@ func TestCompose(t *testing.T) {
 		"non-local return": "@Composable fun A() { lib.Row { return } }",
 		"return from key":  "@Composable fun A() { androidx.compose.runtime.key(1) { return } }",
 		"spread key":       "@Composable fun A(ks: Array<Any>) { androidx.compose.runtime.key(*ks) {} }",
-		"plain reference":  "@Composable fun B() {}\nval f = ::B",
+		"KFunction ref":    "@Composable fun B() {}\nval f: kotlin.reflect.KFunction0<Unit> = ::B",
 		"delegated member": "interface I { val x: Int @Composable get }\nclass C(i: I) : I by i",
 	} {
 		t.Run("unsupported "+name, func(t *testing.T) {
@@ -2497,6 +2616,7 @@ func TestCompose(t *testing.T) {
 		"var":                     {"var x: Int @androidx.compose.runtime.Composable get() = 1\n set(v) {}", true, "not able to have backing fields"},
 		"override mismatch":       {"interface I { val x: Int @androidx.compose.runtime.Composable get }\nclass C : I { override val x: Int get() = 1 }", true, "conflicting overloads"},
 		"try":                     {"@androidx.compose.runtime.Composable fun A() { try { lib.Text(\"t\") } finally {} }", true, "try catch is not supported"},
+		"property reference":      {"val x: Int @androidx.compose.runtime.Composable get() = 1\nval r = ::x", true, "property references are not currently supported"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "a.kt")
@@ -2900,6 +3020,7 @@ func TestJavaNullabilityWarnings(t *testing.T) {
 			return nil
 		})
 		want := map[string]bool{}
+		errors := false // whether a // ERROR comment expects errors
 		for _, kt := range kts {
 			b, err := os.ReadFile(kt)
 			if err != nil {
@@ -2909,11 +3030,18 @@ func TestJavaNullabilityWarnings(t *testing.T) {
 				if m := warningComment.FindStringSubmatch(line); m != nil {
 					want[fmt.Sprintf("%s:%d:%s", filepath.Base(kt), i+1, m[1])] = true
 				}
+				errors = errors || errorComment.MatchString(line)
 			}
 		}
 		check := func(t *testing.T, srcs, cp []string) {
-			ws, err := CompileWarnings(srcs, Options{OutDir: t.TempDir(), Jobs: 1, JavaTypes: true, ClassPath: cp})
-			if err != nil {
+			opts := Options{OutDir: t.TempDir(), Jobs: 1, JavaTypes: true, ClassPath: cp}
+			// A first line "// kotlinc: <flags>" of the first Kotlin
+			// file, as -Xjsr305's.
+			flagOptions(&opts, kotlincFlags(kts[0]))
+			ws, err := CompileWarnings(srcs, opts)
+			if errors {
+				checkErrors(t, kts, err)
+			} else if err != nil {
 				t.Fatal(err)
 			}
 			got := map[string]bool{}

@@ -36,10 +36,14 @@ import (
 // takes its captures first, an open member's body runs in a replace group
 // that can't restart or skip, as kotlinc's plugin compiles them, and a
 // reference to a composable where a composable function type is expected
-// is a function reference that the caller remembers. A composable
-// property's getter, abstract or not, takes a Composer and change flags
-// too; tailrec composables recurse, as kotlinc's plugin's groups keep
-// their calls out of tail position. What kc doesn't compile yet is reported as
+// is a function reference that the caller remembers; with no function
+// type expected, it is a KComposableFunctionN, which is one. A
+// composable property's getter, abstract or not, takes a Composer and
+// change flags too, and a reference to the property is an error, as with
+// kotlinc; tailrec composables recurse, as kotlinc's plugin's groups keep
+// their calls out of tail position. @JvmStatic and value classes'
+// composables restart as others do, and @JvmOverloads gives a composable
+// no overloads, as with kotlinc. What kc doesn't compile yet is reported as
 // unsupported, with the feature "compose", for kotlinc to compile, such as
 // non-local jumps from the lambdas of inline composables, which would
 // leave groups open.
@@ -96,12 +100,6 @@ func (c *Checker) composeFun(d *syntax.FunDecl, owner *types.ClassSym) {
 	}
 	why := ""
 	switch {
-	case sym.Static:
-		why = "@JvmStatic composable functions"
-	case d.Find("", "JvmOverloads") != nil:
-		why = "@JvmOverloads composable functions"
-	case owner != nil && owner.Value:
-		why = "composable functions of value classes"
 	case owner != nil && owner.Interface && !owner.JVMDefault && (d.Body != nil || d.ExprBody != nil):
 		why = "composable functions with bodies in interfaces without default methods"
 	case c.composeAnno(d.Annotations, "", "ExplicitGroupsComposable"):
@@ -156,16 +154,34 @@ func (c *Checker) composeGetter(d *syntax.PropDecl, p *types.VarSym, owner *type
 	g.Changed = types.ChangedInts(slots)
 }
 
-// composeCall checks a call at p of a composable function or of the
-// getter of a property, named name.
-func (c *Checker) composeCall(p syntax.Pos, name string) {
+// composeCall checks a call at p of a composable function, or of the
+// getter of a property if prop is set, named name.
+func (c *Checker) composeCall(p syntax.Pos, name string, prop bool) {
 	if !c.u.compose {
 		c.unsupported(p, "compose", "'%s' is @Composable: compile with -compose", name)
 		return
 	}
 	switch c.composeScope() {
 	case composeRef:
-		c.unsupported(p, "compose", "references to composables are not supported yet")
+		if prop {
+			// At the reference, its receiver's start: C::p.
+			for i := len(c.lambdas) - 1; i >= c.base; i-- {
+				if r := c.lambdas[i].Ref; r != nil {
+					switch {
+					case r.X != nil:
+						p = syntax.StartPos(r.X)
+					case r.Type != nil:
+						p = r.Type.P
+					}
+					break
+				}
+			}
+			c.errorf(p, "COMPOSABLE_PROPERTY_REFERENCE", "@Composable property references are not currently supported.")
+			return
+		}
+		// A reference of a function type that isn't composable, as
+		// KFunction1<Int, Unit>, which kotlinc reports a mismatch of.
+		c.unsupported(p, "compose", "references to composables but as composable function types are not supported")
 	case composeNone:
 		c.errorf(p, "COMPOSABLE_INVOCATION", "@Composable invocations can only happen from the context of a @Composable function")
 	}
@@ -218,7 +234,7 @@ func (c *Checker) composeLambda(x *syntax.Lambda) {
 // composeFunCall checks a call at p of f, if it is a composable function.
 func (c *Checker) composeFunCall(p syntax.Pos, f *types.FunSym) {
 	if f != nil && f.Composable {
-		c.composeCall(p, f.Name)
+		c.composeCall(p, f.Name, false)
 	}
 }
 
@@ -228,11 +244,11 @@ func (c *Checker) composeRead(x syntax.Expr) {
 	switch x := x.(type) {
 	case *syntax.Ident:
 		if x.Sym != nil && x.Sym.Composable || x.Getter != nil && x.Getter.Composable {
-			c.composeCall(x.P, x.Name)
+			c.composeCall(x.P, x.Name, true)
 		}
 	case *syntax.Member:
 		if x.Prop != nil && x.Prop.Composable || x.Getter != nil && x.Getter.Composable {
-			c.composeCall(x.P, x.Name)
+			c.composeCall(x.P, x.Name, true)
 		}
 	}
 }
@@ -583,7 +599,7 @@ func (c *Checker) composeFunFlow(d *syntax.FunDecl) {
 		roots = append(roots, d.Body)
 	}
 	_, local := d.Sym.Decl.(*syntax.LocalFun)
-	value := d.Sym.Owner != nil && d.Sym.Owner.Value // see codegen's valueMember
+	value := d.Sym.ComposableGetter && d.Sym.Owner != nil && d.Sym.Owner.Value // see codegen's restartable
 	restartable := d.Sym.Ret.K == types.Unit && !d.Sym.Ret.N && !d.Inline && !local && !value && !d.Sym.Overridable() &&
 		!c.composeAnno(d.Annotations, "", "NonRestartableComposable") && !c.composeAnno(d.Annotations, "", "ReadOnlyComposable")
 	d.Group = c.composeFlow(true, restartable, append(roots, d.ExprBody)...)

@@ -2,7 +2,7 @@
 
 ```sh
 bench/kotlin-tests.sh box            # 7,740 box tests, about 20 s after the first clone
-bench/kotlin-tests.sh diagnostics    # 11,558 diagnostics tests, about 45 s
+bench/kotlin-tests.sh diagnostics    # 11,608 diagnostics tests, about 45 s
 ```
 
 The [survey](survey.md) counts the features real code uses, but can't say
@@ -184,7 +184,10 @@ errors, as they mean that something the Java code calls isn't there.
 than `codegen/box`, such as `codegen/boxJvm`, whose tests mix Kotlin
 and Java more; `bench/kotlin-tests.sh` checks out
 `codegen/boxJvm/inlineClasses/jvmExposeBoxed` for it. Tests with
-`JVM_EXPOSE_BOXED` (`-Xjvm-expose-boxed`) are skipped.
+`JVM_EXPOSE_BOXED` are compiled with `-Xjvm-expose-boxed`, and those
+with `API_VERSION`, by both compilers, with `-api-version`; those of an
+API version `kotlinc` 2.5 no longer supports (1.x to 2.1) or of one
+later than its language version are skipped, in both modes.
 
 | Category | What happened |
 |:---|:---|
@@ -288,6 +291,17 @@ Four things differ from the test infrastructure:
   tests that mark the error form of a diagnostic (such as
   `IMPLICIT_PROPERTY_TYPE_MAKES_BEHAVIOR_ORDER_DEPENDANT_ERROR`), which
   `kotlinc` reports only in the IDE.
+- **Toggled features.** A test with `LANGUAGE_FEATURE_TOGGLED` marks
+  what `kotlinc` reports with the feature on, and its `.disabled.kt`
+  variant what it reports with the feature off. The harness runs the one
+  of Kotlin 2.5's default: the main file when every toggled feature is
+  on by default, the `.disabled.kt` variant when every one is off (or
+  the main file, if it says `LANGUAGE_FEATURE_TOGGLED_IDENTICAL`, the
+  same markup for both). It skips the test when the features are mixed
+  or one isn't a feature.
+- **The JDK.** A test with `JDK_KIND: FULL_JDK_21` runs as one with
+  `FULL_JDK`, since the harness runs on JDK 21; other JDK versions and
+  `MODIFIED_MOCK_JDK` are skipped.
 - **Switched-off backend errors.** A test that switches off
   `CONFLICTING_JVM_DECLARATIONS`, `CONFLICTING_INHERITED_JVM_DECLARATIONS`
   or `ACCIDENTAL_OVERRIDE` with the `DIAGNOSTICS` directive still runs
@@ -339,16 +353,20 @@ tests use (`diagnostics/helpers/jsr305_test_annotations`, with
 `third-party/java8-annotations`, whose jSpecify annotations it uses and
 whose JetBrains `@NotNull` and `@Nullable` are type annotations, as its
 markup reads them: `@NotNull String...` makes the elements not null
-(`j+k/jSpecifyWithVarargs.kt`). `kc` has `kotlinc`'s default report
-levels of the annotations and no options to change them, so a test that
-sets one other than the default is skipped: `JSPECIFY_STATE` other than
-`strict`, `JSR305_GLOBAL_REPORT` other than `warn`,
-`JSR305_MIGRATION_REPORT`, `JSR305_SPECIAL_REPORT`,
+(`j+k/jSpecifyWithVarargs.kt`). Both compilers get
+the JSR-305 report levels of `JSR305_GLOBAL_REPORT`,
+`JSR305_MIGRATION_REPORT` and `JSR305_SPECIAL_REPORT` as `-Xjsr305`
+flags (`strict`, `under-migration:warn`, `@MyNonnull:ignore`). `kc` has
+`kotlinc`'s default report levels of the other annotations and no
+options to change them, so a test that sets one other than the default
+is skipped: `JSPECIFY_STATE` other than `strict`,
 `NULLABILITY_ANNOTATIONS` and `ANNOTATIONS_PATH`. So is a test that uses
-`@UnderMigration`, a JSR-305 annotation's own report level, which the
-infrastructure's markup follows but `kotlinc`'s command line doesn't,
-and one that imports Vert.x's or Jakarta's annotations, which the
-infrastructure takes from Maven, not from the checkout.
+`@UnderMigration`, a JSR-305 annotation's own report level, with a
+global level other than `warn` and no under-migration level: the
+infrastructure's markup then follows the annotation's own level, but
+`kotlinc`'s command line takes the global level for it. And so is one
+that imports Vert.x's or Jakarta's annotations, which the infrastructure
+takes from Maven, not from the checkout.
 
 Some *accepts invalid* tests are out of `kc`'s reach, and stay so.
 `kotlinc` compiles them under the harness too (see the self-check
@@ -399,23 +417,23 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 11,558) | 9,255 | |
-| rejects invalid | 4,812 | 52.0% |
-| accepts valid | 4,439 | 48.0% |
-| rejects valid | 0 | 0.0% |
+| run (of 11,608) | 9,403 | |
+| rejects invalid | 4,901 | 52.1% |
+| accepts valid | 4,477 | 47.6% |
+| rejects valid | 5 | 0.1% |
 | parse/unsupported | 0 | |
-| accepts invalid | 4 | 0.0% |
+| accepts invalid | 20 | 0.2% |
 | crash | 0 | |
 
-`kc` agrees with `kotlinc` on 99.9% of the diagnostics tests it runs,
-and reports 23,878 of the 23,894 expected errors (99.9%) on their lines,
-23,147 of them (96.9%) under the names `kotlinc` gives them (the rest is
+`kc` agrees with `kotlinc` on 99.7% of the diagnostics tests it runs,
+and reports 24,482 of the 24,606 expected errors (99.5%) on their lines,
+23,646 of them (96.1%) under the names `kotlinc` gives them (the rest is
 the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 4,420 of the 4,462 expected warnings (99.1%), with 22 warnings on
-lines that expect none. It reports 223 errors on lines that expect
+and 4,700 of the 4,799 expected warnings (97.9%), with 46 warnings on
+lines that expect none. It reports 264 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
-none of them in tests `kotlinc` compiles.
+9 of them in the 5 tests `kotlinc` compiles.
 
 Every box test passes. The tests of the features still experimental in
 Kotlin 2.5 aren't run: those that turn one on with `LANGUAGE`, and

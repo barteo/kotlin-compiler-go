@@ -181,7 +181,7 @@ type kotlinTable struct {
 	collections   map[string]*types.ClassSym
 	atomics       map[string]*types.ClassSym // kotlin.concurrent.atomics' types: see atomics.go
 	raw           map[string]*types.ClassSym // the Java collection interfaces themselves
-	kfuncs        map[int]*types.ClassSym    // kotlin.reflect.KFunctionN, by N, and KSuspendFunctionN, by -1-N
+	kfuncs        map[[2]int]*types.ClassSym // kotlin.reflect.KFunctionN and its kinds, by N and kind: see kfunction
 
 	moduleOnce sync.Once
 	parts      map[string][]kmeta.Part // by package name
@@ -483,45 +483,59 @@ func (t *classTable) kclass(id string) *types.ClassSym {
 	return t.class(strings.ReplaceAll(id, ".", "$"))
 }
 
+// The kinds of kotlin.reflect.KFunctionN: see kfunction.
+const (
+	kfunPlain      = iota // KFunctionN
+	kfunSuspend           // KSuspendFunctionN
+	kfunComposable        // KComposableFunctionN
+)
+
 // kfunction returns kotlin.reflect.KFunctionN, the type of a reference
 // to a function with n parameters, or KSuspendFunctionN, a suspend
-// function's. As in Kotlin, it has no class file of its own: it is a
-// KFunction<R> and a function type, and its values are
+// function's, or KComposableFunctionN, a composable function's, as
+// Compose's compiler plugin types them: a KFunctionN annotated
+// @Composable in metadata. As in Kotlin, it has no class file of its
+// own: it is a KFunction<R> and a function type, and its values are
 // kotlin.reflect.KFunction objects on the JVM.
-func (t *classTable) kfunction(n int, suspend bool) *types.ClassSym {
+func (t *classTable) kfunction(n, kind int) *types.ClassSym {
 	t = t.root()
 	if t.base != nil {
 		t = t.base
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	key := n
-	if suspend {
-		key = -1 - n
-	}
+	key := [2]int{n, kind}
 	c := t.kfuncs[key]
 	if c == nil {
 		if t.kfuncs == nil {
-			t.kfuncs = map[int]*types.ClassSym{}
+			t.kfuncs = map[[2]int]*types.ClassSym{}
 		}
 		c = types.NewExternal("kotlin/reflect/KFunction", t.loadKFunction)
-		c.KotlinName = "kotlin/reflect/KFunction" + strconv.Itoa(n)
-		if suspend {
-			c.KotlinName = "kotlin/reflect/KSuspendFunction" + strconv.Itoa(n)
-		}
+		c.KotlinName = kfunPrefixes[kind] + "Function" + strconv.Itoa(n)
 		t.kfuncs[key] = c
 	}
 	return c
 }
+
+// kfunPrefixes are the prefixes of the KotlinNames of the kinds of
+// KFunctionN.
+var kfunPrefixes = [...]string{kfunPlain: "kotlin/reflect/K", kfunSuspend: "kotlin/reflect/KSuspend", kfunComposable: "kotlin/reflect/KComposable"}
 
 // loadKFunction fills in a KFunctionN<in P1, ..., in Pn, out R> that
 // extends KFunction<R> and FunctionN<P1, ..., Pn, R>, or a
 // KSuspendFunctionN that extends SuspendFunctionN<P1, ..., Pn, R>.
 func (t *classTable) loadKFunction(cls *types.ClassSym) {
 	t = t.root()
-	n, suspend, _ := kfunctionArity(cls)
+	n, kind, _ := kfunctionArity(cls)
 	kf := t.class("kotlin/reflect/KFunction")
-	if kf == nil {
+	fn := t.funcs.Class(n)
+	switch kind {
+	case kfunSuspend:
+		fn = t.funcs.SuspendClass(n)
+	case kfunComposable:
+		fn = t.funcs.ComposableClass(n)
+	}
+	if kf == nil || fn == nil {
 		cls.Missing = true
 		return
 	}
@@ -536,10 +550,6 @@ func (t *classTable) loadKFunction(cls *types.ClassSym) {
 		cls.TypeParams = append(cls.TypeParams, p)
 		args = append(args, types.Arg{T: types.ParamType(p)})
 	}
-	fn := t.funcs.Class(n)
-	if suspend {
-		fn = t.funcs.SuspendClass(n)
-	}
 	cls.Supers = []types.Type{types.GenericType(kf, args[n:]), types.GenericType(fn, args)}
 	cls.Interfaces = []*types.ClassSym{kf, fn}
 	cls.Methods = map[string][]*types.FunSym{}
@@ -548,17 +558,18 @@ func (t *classTable) loadKFunction(cls *types.ClassSym) {
 	cls.KProps = map[string]*types.KProp{}
 }
 
-// kfunctionArity returns n if cls is kotlin.reflect.KFunctionN or
-// KSuspendFunctionN, and whether it is the latter.
-func kfunctionArity(cls *types.ClassSym) (n int, suspend, ok bool) {
+// kfunctionArity returns n if cls is kotlin.reflect.KFunctionN,
+// KSuspendFunctionN or KComposableFunctionN, and which kind it is.
+func kfunctionArity(cls *types.ClassSym) (n, kind int, ok bool) {
 	if !cls.KFunctionN() {
-		return 0, false, false
+		return 0, 0, false
 	}
-	if n, ok := functionArity(cls.KotlinName, "kotlin/reflect/KSuspend"); ok {
-		return n, true, true
+	for k := len(kfunPrefixes) - 1; k >= 0; k-- {
+		if n, ok := functionArity(cls.KotlinName, kfunPrefixes[k]); ok {
+			return n, k, true
+		}
 	}
-	n, ok = functionArity(cls.KotlinName, "kotlin/reflect/K")
-	return n, false, ok
+	return 0, 0, false
 }
 
 // collection returns a built-in collection type. t.mu is held.
@@ -794,12 +805,15 @@ func (t *classTable) ktype(kt *kmeta.Type, scope tscope) (types.Type, bool) {
 	cls := t.kclass(kt.Class)
 	if kt.Composable {
 		// kotlin.FunctionN annotated @Composable: its interface on the
-		// JVM is a larger one.
-		n, ok := functionArity(kt.Class, "kotlin/")
-		if !ok || len(kt.Args) != n+1 {
+		// JVM is a larger one. A KFunctionN annotated @Composable is a
+		// reference to a composable function's type.
+		if n, ok := functionArity(kt.Class, "kotlin/reflect/K"); ok && len(kt.Args) == n+1 {
+			cls = t.kfunction(n, kfunComposable)
+		} else if n, ok := functionArity(kt.Class, "kotlin/"); ok && len(kt.Args) == n+1 {
+			cls = t.funcs.ComposableClass(n)
+		} else {
 			return types.InvalidType, false
 		}
-		cls = t.funcs.ComposableClass(n)
 	}
 	if cls == nil {
 		cls = t.missingClass(kt.Class, len(kt.Args))
@@ -1767,7 +1781,7 @@ func (t *classTable) defaultImplsAnnots(cls *types.ClassSym, kc *kmeta.Class, an
 
 // annotate gives a Kotlin function of the class path its method's
 // annotations and @Deprecated, if m isn't nil.
-func annotate(f *types.FunSym, m *classfile.Member) {
+func (t *classTable) annotate(f *types.FunSym, m *classfile.Member) {
 	if m == nil {
 		return
 	}
@@ -1779,15 +1793,18 @@ func annotate(f *types.FunSym, m *classfile.Member) {
 	if len(f.Annotations) == 0 {
 		f.Annotations = nil
 	}
-	if m.Deprecated != nil && !m.Deprecated.Java {
-		f.Deprecated = classFileDeprecation(m.Deprecated)
+	if d, _ := t.memberDeprecation(m); d != nil && !d.Java {
+		f.Deprecated = classFileDeprecation(d)
+		// One whose @SinceKotlin version the API version doesn't reach
+		// is hidden from calls, as kotlinc's FutureApiDeprecationInfo.
+		f.Hidden = f.Hidden || d.Since != ""
 	}
 }
 
 // annotateProp gives the getter and setter of a property of the class
 // path, which may be nil, their methods' annotations and @Deprecated, and
 // the property's, which kotlinc keeps on its $annotations method.
-func annotateProp(p *kmeta.Property, annots map[string]*classfile.Member, get, set *types.FunSym) {
+func (t *classTable) annotateProp(p *kmeta.Property, annots map[string]*classfile.Member, get, set *types.FunSym) {
 	var prop *classfile.Member
 	if p.Synthetic != nil {
 		prop = annots[p.Synthetic.Name+p.Synthetic.Desc]
@@ -1797,12 +1814,12 @@ func annotateProp(p *kmeta.Property, annots map[string]*classfile.Member, get, s
 			continue
 		}
 		if sig := []*kmeta.JVMSig{p.Getter, p.Setter}[i]; sig != nil {
-			annotate(f, annots[sig.Name+sig.Desc])
+			t.annotate(f, annots[sig.Name+sig.Desc])
 		}
 		if prop != nil {
 			f.PropAnnotations = prop.Annotations
-			if prop.Deprecated != nil && !prop.Deprecated.Java {
-				f.Deprecated = classFileDeprecation(prop.Deprecated)
+			if d, _ := t.memberDeprecation(prop); d != nil && !d.Java {
+				f.Deprecated = classFileDeprecation(d)
 				// Hidden as the property is: KaSymbolProviderKt's
 				// KtDeclaration.symbol, moved to SymbolByPsiKt, of the
 				// same package and signature.
@@ -1813,16 +1830,37 @@ func annotateProp(p *kmeta.Property, annots map[string]*classfile.Member, get, s
 }
 
 // aliasRequires reports whether a typealias of the class path may have
-// an annotation that its uses must check: @Deprecated, or one that may be
-// an opt-in requirement marker. Such an alias of a class is kept as an
-// alias, which the checks see, rather than resolved as the class.
-func aliasRequires(a *kmeta.TypeAlias) bool {
+// an annotation that its uses must check: @Deprecated, one that may be
+// an opt-in requirement marker, or a @SinceKotlin version later than the
+// API version. Such an alias of a class is kept as an alias, which the
+// checks see, rather than resolved as the class.
+func (t *classTable) aliasRequires(a *kmeta.TypeAlias) bool {
 	for _, an := range a.Annotations {
 		if !neverMarker("L" + internalName(an.Class) + ";") {
 			return true
 		}
 	}
-	return false
+	v := aliasSince(a)
+	return v != "" && classfile.LaterThan(v, t.apiVersion())
+}
+
+// aliasSince returns the version of a typealias's @SinceKotlin, if it
+// has one and not @WasExperimental, or "".
+func aliasSince(a *kmeta.TypeAlias) string {
+	v := ""
+	for _, an := range a.Annotations {
+		switch an.Class {
+		case "kotlin/WasExperimental":
+			return ""
+		case "kotlin/SinceKotlin":
+			for _, arg := range an.Args {
+				if arg.Name == "version" {
+					v = arg.Value.Str
+				}
+			}
+		}
+	}
+	return v
 }
 
 // neverMarker reports whether the annotation with descriptor desc is one
@@ -1847,8 +1885,17 @@ func neverMarker(desc string) bool {
 }
 
 // aliasAnnotations gives a typealias of the class path the annotations
-// and @Deprecated its metadata keeps.
-func aliasAnnotations(s *types.AliasSym, a *kmeta.TypeAlias) {
+// and @Deprecated its metadata keeps, at the table's API version: one
+// whose @SinceKotlin version is later is hidden, unless it was
+// experimental, as kotlinc's FutureApiDeprecationInfo has it.
+func (t *classTable) aliasAnnotations(s *types.AliasSym, a *kmeta.TypeAlias) {
+	if v := aliasSince(a); v != "" && classfile.LaterThan(v, t.apiVersion()) {
+		for _, an := range a.Annotations {
+			s.Annotations = append(s.Annotations, "L"+internalName(an.Class)+";")
+		}
+		s.Deprecated = &types.Deprecation{Level: "HIDDEN", Since: v}
+		return
+	}
 	var d *types.Deprecation
 	since, notYet := "", false // the level @DeprecatedSinceKotlin gives
 	for _, an := range a.Annotations {
@@ -1867,7 +1914,7 @@ func aliasAnnotations(s *types.AliasSym, a *kmeta.TypeAlias) {
 		case "kotlin/DeprecatedSinceKotlin":
 			for _, arg := range an.Args {
 				switch {
-				case classfile.LaterThanAPI(arg.Value.Str):
+				case classfile.LaterThan(arg.Value.Str, t.apiVersion()):
 					// A version the API version hasn't reached.
 					notYet = notYet || arg.Name == "warningSince"
 				case arg.Name == "hiddenSince":
@@ -1891,10 +1938,11 @@ func aliasAnnotations(s *types.AliasSym, a *kmeta.TypeAlias) {
 // protected methods.
 // hiddenMethods returns the name+desc of a class's methods deprecated
 // with level HIDDEN.
-func hiddenMethods(info *classfile.Info) map[string]bool {
+func (t *classTable) hiddenMethods(info *classfile.Info) map[string]bool {
 	var m map[string]bool
-	for _, f := range info.Methods {
-		if f.Hidden {
+	for i := range info.Methods {
+		f := &info.Methods[i]
+		if _, hidden := t.memberDeprecation(f); hidden {
 			if m == nil {
 				m = map[string]bool{}
 			}
@@ -1909,10 +1957,11 @@ func hiddenMethods(info *classfile.Info) map[string]bool {
 // kotlinc writes a function annotated @JvmSynthetic or an inline one with
 // reified type parameters. A synthetic one annotated @Deprecated(level =
 // HIDDEN), which calls can't choose, is left out.
-func publicMethods(info *classfile.Info) map[string]bool {
+func (t *classTable) publicMethods(info *classfile.Info) map[string]bool {
 	m := make(map[string]bool, len(info.Methods))
-	for _, f := range info.Methods {
-		if f.Access&(classfile.AccPublic|classfile.AccProtected) == 0 || f.Hidden && f.Access&classfile.AccSynthetic != 0 {
+	for i := range info.Methods {
+		f := &info.Methods[i]
+		if _, hidden := t.memberDeprecation(f); f.Access&(classfile.AccPublic|classfile.AccProtected) == 0 || hidden && f.Access&classfile.AccSynthetic != 0 {
 			continue
 		}
 		m[f.Name+f.Desc] = f.Access&classfile.AccSynthetic == 0
@@ -2098,7 +2147,7 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 			e = a.Underlying
 		}
 		s := &types.AliasSym{Name: a.Name, Outer: cls, Resolved: true}
-		aliasAnnotations(s, a)
+		t.aliasAnnotations(s, a)
 		ascope := tscope{}
 		atps, aok := t.ktypeParams(a.TypeParams, s, ascope)
 		if at, tok := t.ktype(e, ascope); aok && tok {
@@ -2174,7 +2223,7 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 	if cls.TypeParams == nil && len(kc.TypeParams) > 0 {
 		return // members would refer to the type parameters
 	}
-	methods := publicMethods(info)
+	methods := t.publicMethods(info)
 	// The members of an object annotated @JvmStatic are static methods.
 	statics := map[string]bool{}
 	if cls.Object {
@@ -2217,7 +2266,7 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 			continue
 		}
 		sym := t.kfun(f, cls, scope, methods)
-		annotate(sym, annots[f.JVM.Name+f.JVM.Desc])
+		t.annotate(sym, annots[f.JVM.Name+f.JVM.Desc])
 		sym.Throws = throws[f.JVM.Name+f.JVM.Desc]
 		if sym.Unsupported && sym.Inline == nil && hidden[f.JVM.Name+f.JVM.Desc] {
 			// @Deprecated(level = HIDDEN): a synthetic method, which
@@ -2297,7 +2346,7 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 		if p.Recv != nil {
 			if g := t.memberExtProp(p, cls, scope, methods); g != nil {
 				inlineIn(cls.Name, g, g.ExtSetter)
-				annotateProp(p, annots, g, g.ExtSetter)
+				t.annotateProp(p, annots, g, g.ExtSetter)
 				g.Static = statics[g.JVM()+g.Desc]
 				if g.ExtSetter != nil {
 					g.ExtSetter.Static = statics[g.ExtSetter.JVM()+g.ExtSetter.Desc]
@@ -2314,7 +2363,7 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 		}
 		if kp := t.kprop(p, cls, scope, methods, metaGetter, metaSetter); kp != nil {
 			inlineIn(cls.Name, kp.Getter, kp.Setter)
-			annotateProp(p, annots, kp.Getter, kp.Setter)
+			t.annotateProp(p, annots, kp.Getter, kp.Setter)
 			if cls.Value {
 				kp.Getter.Impl, kp.Getter.Facade = true, cls.Name
 			}
@@ -2377,7 +2426,7 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 			f.Params, ok = t.kparams(k.Params, scope, true)
 			f.Unsupported = !ok
 			matchJVM(f)
-			annotate(f, annots[k.JVM.Name+k.JVM.Desc])
+			t.annotate(f, annots[k.JVM.Name+k.JVM.Desc])
 			f.Hidden = f.Deprecated != nil && f.Deprecated.Level == "HIDDEN"
 			if internal {
 				cls.InternalCtors = append(cls.InternalCtors, f)
@@ -2741,7 +2790,7 @@ func (t *classTable) read(p *kpkg) *kpkg {
 				if facade == "" {
 					facade = part.Class
 				}
-				read[i] = &kpart{meta: meta, facade: facade, pkg: info.Kotlin.PN, class: part.Class, methods: publicMethods(info), friend: t.friend(part.Class), low: lowPriority(info), hidden: hiddenMethods(info), annots: annotatedMethods(info)}
+				read[i] = &kpart{meta: meta, facade: facade, pkg: info.Kotlin.PN, class: part.Class, methods: t.publicMethods(info), friend: t.friend(part.Class), low: lowPriority(info), hidden: t.hiddenMethods(info), annots: annotatedMethods(info)}
 			})
 		}
 		wg.Wait()
@@ -2928,7 +2977,7 @@ func (t *classTable) pkgFun(pkg, name string, e *kfunEntry) *types.FunSym {
 	sym.Facade, sym.Pkg = part.facade, part.pkg
 	inlineIn(part.class, sym)
 	sym.LowPriority = part.low[e.key]
-	annotate(sym, part.annots[e.key])
+	t.annotate(sym, part.annots[e.key])
 	if sym.Why != "" && typesOK(sym) {
 		intrinsic(sym, part.facade, f.JVM)
 	}
@@ -3058,7 +3107,7 @@ func (t *classTable) pkgExtPropsIn(r *pkgRef, name string) []*types.FunSym {
 			}
 			t.accessorContracts(pr, sym, sym.ExtSetter, true, scope)
 			inlineIn(part.class, sym, sym.ExtSetter)
-			annotateProp(pr, part.annots, sym, sym.ExtSetter)
+			t.annotateProp(pr, part.annots, sym, sym.ExtSetter)
 			gs = append(gs, sym)
 		}
 	}
@@ -3156,8 +3205,8 @@ func (t *classTable) pkgVarIn(r *pkgRef, name string) *types.VarSym {
 			if pr.Synthetic != nil {
 				if m := part.annots[pr.Synthetic.Name+pr.Synthetic.Desc]; m != nil {
 					v.Annotations = m.Annotations
-					if m.Deprecated != nil && !m.Deprecated.Java {
-						v.Deprecated = classFileDeprecation(m.Deprecated)
+					if d, _ := t.memberDeprecation(m); d != nil && !d.Java {
+						v.Deprecated = classFileDeprecation(d)
 					}
 				}
 			}
@@ -3334,7 +3383,7 @@ func (t *classTable) pkgClassAlias(r *pkgRef, name string) *types.ClassSym {
 			continue
 		}
 		for _, a := range as {
-			if c := t.aliasClass(a); c != nil && public(a.Flags.Visibility(), part.friend) && !aliasRequires(a) {
+			if c := t.aliasClass(a); c != nil && public(a.Flags.Visibility(), part.friend) && !t.aliasRequires(a) {
 				found = c
 			}
 		}
@@ -3374,11 +3423,11 @@ func (t *classTable) pkgAliasIn(r *pkgRef, name string) *types.AliasSym {
 			if e == nil {
 				e = a.Underlying
 			}
-			if !public(a.Flags.Visibility(), part.friend) || t.aliasClass(a) != nil && !aliasRequires(a) || e == nil {
+			if !public(a.Flags.Visibility(), part.friend) || t.aliasClass(a) != nil && !t.aliasRequires(a) || e == nil {
 				continue
 			}
 			s := &types.AliasSym{Name: name, Pkg: pkg, Resolved: true}
-			aliasAnnotations(s, a)
+			t.aliasAnnotations(s, a)
 			scope := tscope{}
 			tps, ok := t.ktypeParams(a.TypeParams, s, scope)
 			typ, tok := t.ktype(e, scope)

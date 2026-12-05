@@ -246,7 +246,9 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 		// Without an expected function type, a reference to a function
 		// is a KFunctionN, a kotlin.reflect object, as with kotlinc:
 		// ::f as T, or val r = ::f. A suspend function's is a
-		// KSuspendFunctionN.
+		// KSuspendFunctionN, and a composable function's a
+		// KComposableFunctionN, which its object implements the
+		// composable function type of (see Lambda.ComposableRef).
 		call := kfunCall(x)
 		if call == nil {
 			call = builtinKFunCall(x)
@@ -256,7 +258,12 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 			if call.Sym != nil && call.Sym.Suspend {
 				name = "kotlin/reflect/KSuspendFunction"
 			}
-			if k := c.u.ext.class(name + strconv.Itoa(len(ps))); k != nil && !k.Missing {
+			k := c.u.ext.class(name + strconv.Itoa(len(ps)))
+			if x.Composable && call.Sym != nil && call.Sym.Composable && hasJVMOwner(call) {
+				k = c.u.ext.kfunction(len(ps), kfunComposable)
+				k.Ensure()
+			}
+			if k != nil && !k.Missing {
 				c.setKFun(x, call)
 				return types.GenericType(k, t.A.List)
 			}

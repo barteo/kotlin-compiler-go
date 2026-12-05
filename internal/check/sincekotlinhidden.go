@@ -11,7 +11,7 @@ import (
 // As kotlinc, which reads @SinceKotlin before it evaluates constants,
 // only a literal version counts: @SinceKotlin(CONST) hides nothing, and
 // is reported by compilerRequiredLiteralArgs.
-func sinceKotlinHidden(f *types.FunSym) bool {
+func (c *Checker) sinceKotlinHidden(f *types.FunSym) bool {
 	d, ok := f.Decl.(*syntax.FunDecl)
 	if !ok {
 		return false
@@ -21,5 +21,5 @@ func sinceKotlinHidden(f *types.FunSym) bool {
 		return false
 	}
 	v, ok := a.Str("version")
-	return ok && newerThanAPI(v)
+	return ok && c.newerThanAPI(v)
 }

@@ -144,6 +144,15 @@ func (c *Checker) classLitType(ref *syntax.TypeRef, callable bool) types.Type {
 			return types.InvalidType
 		}
 		if tp.Reified && !callable {
+			if len(ref.Args) > 0 {
+				// R<Int>::class: kotlinc's FirClassLiteralChecker leaves
+				// them out, until Kotlin 2.6 with a warning.
+				p := ref.ArgsP
+				if p == (syntax.Pos{}) {
+					p = ref.Args[0].P
+				}
+				c.warnf(p, "TYPE_ARGUMENTS_NOT_ALLOWED_WARNING", "type arguments are not allowed for type parameters"+ktlc390)
+			}
 			return types.ParamType(tp) // known in each copy of the function
 		}
 		if callable {
@@ -338,6 +347,10 @@ type refForm struct {
 	params  []types.Type
 	body    func() syntax.Expr
 	suspend bool // a reference to a suspend function, without an expected type
+	// composable is set on a reference to a composable function, which,
+	// without an expected function type, is of a composable type, as
+	// Compose's compiler plugin types it: val r = ::Item.
+	composable bool
 }
 
 // checkRef checks a callable reference, as checkLambda does a lambda.
@@ -714,7 +727,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 					return body()
 				}
 			}
-			form.suspend = f.Suspend
+			form.suspend, form.composable = f.Suspend, f.Composable
 			forms = append(forms, form)
 		} else if rt := recvType; unbound || recv != nil {
 			if recv != nil {
@@ -752,7 +765,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			// parameters after it are the function's after the vararg,
 			// not more of its elements, ::f for (Array<String>, String).
 			if pt := w.params[i].NonNull(); (pt.IsArray() || pt.K == types.Class && types.IsUnsignedArray(pt.C)) && (!known || i == pos && len(w.params)-1-i <= after) {
-				spreads = append(spreads, refForm{params: last.params, suspend: last.suspend, body: func() syntax.Expr {
+				spreads = append(spreads, refForm{params: last.params, suspend: last.suspend, composable: last.composable, body: func() syntax.Expr {
 					spread = i
 					defer func() { spread = -1 }()
 					return last.body()
@@ -769,8 +782,9 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 	// Try each form; report the errors of the last one if none fits. The
 	// expected type's receiver and context parameters are the lambda's
 	// first parameters.
+	expected := w.known // a function type
 	w.recv, w.ctx, w.known = false, 0, true
-	suspend := w.suspend
+	suspend, composable := w.suspend, w.composable
 	// The call a reference to a generic function makes may be inferred
 	// with the call the reference is passed to (see checkTail): R of
 	// foo<T, R> in check("", 1, ::foo) from check's other arguments.
@@ -781,6 +795,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 	}
 	for i, f := range forms {
 		w.suspend = suspend || f.suspend
+		w.composable = composable || f.composable && !expected && c.u.compose
 		n := len(c.errs)
 		x.Params = make([]*syntax.LambdaParam, len(f.params))
 		for k := range x.Params {
@@ -1674,12 +1689,15 @@ func (c *Checker) kfunWant(t types.Type) (types.Type, bool) {
 	if t.K != types.Class || t.A == nil {
 		return types.Type{}, false
 	}
-	n, suspend, ok := kfunctionArity(t.C)
+	n, kind, ok := kfunctionArity(t.C)
 	if !ok {
 		return types.Type{}, false
 	}
-	if suspend {
+	switch kind {
+	case kfunSuspend:
 		return c.asSuper(t, c.u.ext.funcs.SuspendClass(n))
+	case kfunComposable:
+		return c.asSuper(t, c.u.ext.funcs.ComposableClass(n))
 	}
 	return c.asSuper(t, c.u.ext.funcs.Class(n))
 }

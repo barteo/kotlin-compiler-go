@@ -136,7 +136,8 @@ func noIdentity(t types.Type) bool {
 // has no consistent identity, as kotlinc does
 // (SYNCHRONIZED_BLOCK_ON_VALUE_CLASS_OR_PRIMITIVE): synchronized(1) {}
 // locks a new box each time. A nullable primitive, Int?, is a box and
-// isn't reported, but a nullable value class, V?, is.
+// isn't reported, nor is a platform one, Int!, which only warns (see
+// synchronizedValueBased), but a nullable value class, V?, is.
 func (c *Checker) synchronizedLocks() {
 	walkCode(c.file.Decls, func(n any) bool {
 		x, ok := n.(*syntax.Call)
@@ -152,7 +153,7 @@ func (c *Checker) synchronizedLocks() {
 				continue
 			}
 			t := a.Type()
-			if t.N && types.IsPrimitiveKind(t.K) || !noIdentity(t) {
+			if (t.N || t.P) && types.IsPrimitiveKind(t.K) || !noIdentity(t) {
 				continue
 			}
 			c.errorf(syntax.StartPos(a), "SYNCHRONIZED_BLOCK_ON_VALUE_CLASS_OR_PRIMITIVE_ERROR", "synchronizing on '%s' is forbidden", t)

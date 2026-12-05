@@ -64,6 +64,14 @@ func (g *gen) writeMetadata() {
 			}
 			g.annotateMeta(c, h)
 		}
+		if cd.Local {
+			// The serialization plugin's companion and $serializer.
+			for _, m := range cd.Members {
+				if nd, ok := m.(*syntax.ClassDecl); ok && nd.Sym != nil && (nd.Synthetic || nd.Generated) {
+					visit(nd)
+				}
+			}
+		}
 	}
 }
 
@@ -205,12 +213,20 @@ func classID(c *types.ClassSym) string {
 		return c.KotlinName
 	case c.Func:
 		return "kotlin/Function" + strconv.Itoa(len(c.TypeParams)-1)
+	case c.Local && !c.Anonymous:
+		// Its JVM name, whose '$'s mark it local, also in a class.
+		return c.Name
 	case c.Outer != nil:
 		// The simple name, which may start with $: Point$$serializer's
 		// is $serializer.
 		i := strings.LastIndexByte(c.Name, '$')
 		if i > 0 && c.Name[i-1] == '$' {
 			i--
+		}
+		if c.Outer.Local && !c.Outer.Anonymous {
+			// In a local class, whose id is its JVM name, kotlinc writes
+			// a $ of the simple name as a dot: L..serializer.
+			return classID(c.Outer) + "." + strings.ReplaceAll(c.Name[i+1:], "$", ".")
 		}
 		return classID(c.Outer) + "." + c.Name[i+1:]
 	}
@@ -312,6 +328,12 @@ func (s *metaScope) typ(t types.Type) *kmeta.Type {
 		}
 	case t.K == types.Class:
 		kt.Class = classID(t.C)
+		if n, ok := strings.CutPrefix(kt.Class, "kotlin/reflect/KComposable"); ok {
+			// A reference to a composable function's type, which
+			// Compose's compiler plugin writes as the KFunctionN
+			// annotated @Composable.
+			kt.Class, kt.Composable = "kotlin/reflect/K"+n, true
+		}
 		kt.ExtFunc = t.E && t.C.Func
 		if t.C.Func {
 			kt.Contexts = int(t.X)
@@ -554,12 +576,27 @@ func (g *gen) funMeta(s *metaScope, fd *syntax.FunDecl, owner *types.ClassSym) *
 	if sym.Composable {
 		// As kotlinc keeps them, which tells its callers the function is
 		// composable.
+		// With them, its other annotations that kotlinc reads there, in
+		// their order: of @JvmStatic, its callers know the method is
+		// static.
 		f.Flags |= kmeta.FlagAnnotations
-		f.Annotations = append(f.Annotations, "androidx/compose/runtime/Composable")
+		composable := false
 		for _, a := range fd.Annotations {
-			if a.Target == "" && composeAnno(a, "ReadOnlyComposable") {
+			switch {
+			case a.Target != "":
+			case a.Is("JvmStatic"):
+				f.Annotations = append(f.Annotations, "kotlin/jvm/JvmStatic")
+			case a.Is("JvmOverloads"):
+				f.Annotations = append(f.Annotations, "kotlin/jvm/JvmOverloads")
+			case composeAnno(a, "Composable") && !composable:
+				f.Annotations = append(f.Annotations, "androidx/compose/runtime/Composable")
+				composable = true
+			case composeAnno(a, "ReadOnlyComposable"):
 				f.Annotations = append(f.Annotations, "androidx/compose/runtime/ReadOnlyComposable")
 			}
+		}
+		if !composable {
+			f.Annotations = append([]string{"androidx/compose/runtime/Composable"}, f.Annotations...)
 		}
 		if sym.ComposeDefaults && !sym.Abstract {
 			// Abstract ones' callers know it.
@@ -989,6 +1026,10 @@ func (g *gen) classMeta(cd *syntax.ClassDecl) *kmeta.Class {
 		c.Name = cls.Name
 	case inEnumEntry(cls):
 		c.Flags = kmeta.MakeClassFlags(annotated(cd.AllAnnotations(), all), kmeta.Local, mod, kind)
+	case cls.Outer != nil && cls.Outer.Local && (cd.Synthetic || cd.Generated):
+		// The serialization plugin's companion and $serializer of a local
+		// class, local too.
+		c.Flags = kmeta.MakeClassFlags(annotated(cd.Annotations, all), kmeta.Local, mod, kind)
 	}
 	if cd.Data {
 		c.Flags |= kmeta.ClassData
@@ -1053,6 +1094,11 @@ func (g *gen) classMeta(cd *syntax.ClassDecl) *kmeta.Class {
 	for _, m := range cd.Members {
 		switch m := m.(type) {
 		case *syntax.FunDecl:
+			if m.SelfStatic && m.Plugin && cls.Local {
+				// A local class's write$Self, which kotlinc's plugin
+				// declares only in its IR, as the synthetic constructor.
+				continue
+			}
 			c.Funcs = append(c.Funcs, g.funMeta(s, m, cls))
 		case *syntax.PropDecl:
 			if m.DelegateOf != nil || m.Sym == nil || m.Plugin {
@@ -1187,6 +1233,9 @@ func (g *gen) ctorsMeta(s *metaScope, cd *syntax.ClassDecl) []*kmeta.Constructor
 		out = append(out, k)
 	}
 	for _, sc := range cd.Secondaries() {
+		if sc.Serial != nil && cls.Local {
+			continue // as write$Self (classMeta)
+		}
 		f := sc.Sym
 		jvm := kmeta.JVMSig{Name: "<init>", Desc: ctorJVMDesc(f)}
 		if cls.Value {

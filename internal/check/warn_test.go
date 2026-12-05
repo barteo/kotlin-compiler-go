@@ -1188,8 +1188,9 @@ func TestWarningsDslMarkerPropagation(t *testing.T) {
 }
 
 // TestWarningsModifierTarget checks the warnings of open on an interface
-// and of external on an enum entry or a constructor's property against
-// kotlinc's of testdata/modtarget.kt.
+// against kotlinc's of testdata/modtarget.kt. kotlinc 2.5 reports external
+// on an enum entry or a constructor's property as WRONG_MODIFIER_TARGET,
+// its ForbidExternalEnumEntriesAndPrimaryConstructorProperties being on.
 func TestWarningsModifierTarget(t *testing.T) {
 	checkReference(t, "testdata/modtarget.kt", Options{Warnings: true})
 }
@@ -1668,4 +1669,11 @@ fun f(flag: Boolean) {
 			}
 		})
 	}
+}
+
+// TestWarningsValueBased checks the warnings of operations that rely on
+// the identity of a primitive, a value class or a Java value-based class
+// against kotlinc's of testdata/valuebased.kt.
+func TestWarningsValueBased(t *testing.T) {
+	checkReference(t, "testdata/valuebased.kt", Options{Warnings: true})
 }

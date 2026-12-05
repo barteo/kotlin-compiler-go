@@ -388,8 +388,13 @@ With `-compose`, `-serialization`, `-parcelize` and `-metro`, `kc` compiles as `
   with those capturing nothing in `ComposableSingletons`. As with
   `kotlinc`, open members, local composables and value classes' getters
   get no restart group, references to composables are remembered function
-  references, and composable properties' getters, abstract ones too,
-  take the Composer.
+  references, of a `KComposableFunctionN` where no function type is
+  expected, and composable properties' getters, abstract ones too,
+  take the Composer. An object's `@JvmStatic` composable is a static
+  method whose restart lambda doesn't capture the object, and a value
+  class's composable is a static method whose restart lambda captures
+  the underlying value. A composable annotated `@JvmOverloads` gets no
+  overloads, as with `kotlinc`.
 - **kotlinx.serialization** (`check/serialization.go`, `codegen/serial.go`):
   the `$serializer` object, `serializer()`, `write$Self` and the
   deserialization constructor. A generic class's `$serializer` is a class

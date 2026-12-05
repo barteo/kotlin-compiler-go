@@ -41,6 +41,7 @@ func (c *Checker) localWarnings() {
 	// refCalls are the calls that callable references are lambdas of, as
 	// s.toString() of s::toString, which aren't written.
 	refCalls := map[*syntax.Call]bool{}
+	c.uselessPropArgWarnings()
 	c.noteWarnProps(c.file.Decls)
 	c.javaNullDeclWarnings(c.file.Decls)
 	walkCode(c.file.Decls, func(n any) bool {
@@ -110,6 +111,7 @@ func (c *Checker) localWarnings() {
 			c.enumComparisonWarning(n)
 			if n.Op == syntax.EQ_EQ_EQ || n.Op == syntax.NOT_EQ_EQ {
 				c.identityWarnings(n)
+				c.valueBasedIdentity(n)
 			}
 		case *syntax.Lambda:
 			if n.Anon {
@@ -134,6 +136,7 @@ func (c *Checker) localWarnings() {
 			}
 		case *syntax.Call:
 			c.platformArgWarning(n)
+			c.valueTypeCall(n)
 			if _, ok := c.inferredBounds[n]; !ok {
 				// One diagnostic of a call's type arguments, as K2's (see
 				// inferredBoundErrors).

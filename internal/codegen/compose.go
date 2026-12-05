@@ -36,14 +36,16 @@ import (
 // class's getter have no restart group: the latter two's bodies run in a
 // replace group. A return, break or continue that leaves a try whose
 // finally block calls composables ends the groups first (leaveGrouped).
-// A reference to a composable where a composable function type is
-// expected is a function reference, remembered, whose invoke passes the
-// target the change flags of its slots.
+// A reference to a composable of a composable function type, or of a
+// KComposableFunctionN, is a function reference, remembered, whose invoke
+// passes the target the change flags of its slots (see refChanged).
 //
 // The scope's lambda recomposes the group by calling the function again,
 // with the force flag set. As kotlinc's, it is a private static method,
 // f$lambda$N, that takes the arguments, then the Composer and the int of
-// the Function2 that LambdaMetafactory makes of it.
+// the Function2 that LambdaMetafactory makes of it. An object's
+// @JvmStatic member's doesn't take the object, and a value class
+// member's takes the underlying value, as its static method does.
 //
 // A composable lambda's method takes the Composer and the change flags
 // after its parameters, as Objects, as its function type's interface's
@@ -127,8 +129,9 @@ type composeFn struct {
 	impl string
 	// ref is set in the invoke of a reference to a composable function
 	// (see syntax.Lambda.ComposableRef): its call passes on the change
-	// flags it gets.
-	ref bool
+	// flags it gets, of refParams, its parameters (see refChanged).
+	ref       bool
+	refParams []*types.VarSym
 }
 
 // composeParams allocates the locals of the parameters of composable
@@ -161,16 +164,17 @@ func suffix(i int) string {
 // restartable reports whether composable function fd runs in a restart
 // group: if it returns Unit, as kotlinc's, but for a
 // @NonRestartableComposable or @ReadOnlyComposable one, an inline one,
-// whose body is the caller's code, a local one, or one that can be
+// whose body is the caller's code, a local one, one that can be
 // overridden, whose body runs in a replace group (see check's
-// composeFunFlow).
+// composeFunFlow), or a value class's getter, as kotlinc's plugin
+// compiles them.
 func restartable(fd *syntax.FunDecl) bool {
-	return localOf(fd.Sym) == nil && !fd.Sym.Overridable() && !valueMember(fd.Sym) && restartableBody(fd)
+	return localOf(fd.Sym) == nil && !fd.Sym.Overridable() && !(valueMember(fd.Sym) && fd.Sym.ComposableGetter) && restartableBody(fd)
 }
 
 // valueMember reports whether f is a member of a value class: a static
-// method, which kc's restart lambdas can't call yet (a getter's that
-// returns Unit, which kc then runs without a restart group).
+// method that takes the underlying value first, which its restart lambda
+// captures.
 func valueMember(f *types.FunSym) bool {
 	return f.Owner != nil && f.Owner.Value
 }
@@ -344,7 +348,14 @@ func (g *gen) restartLambda(fd *syntax.FunDecl) {
 			slot += cf.KindOf(ps[i]).Size
 		}
 	} else {
-		if c.this {
+		switch {
+		case c.this && valueMember(f):
+			// A value class's member: a static method that takes the
+			// underlying value first.
+			d := desc(f.Owner.Underlying.Type)
+			g.code.Local(loadOpOf(d), 0)
+			captures += d
+		case c.this:
 			g.code.Local(cf.ALOAD, 0)
 			captures += "L" + g.cls.Name + ";"
 		}
@@ -361,8 +372,13 @@ func (g *gen) restartLambda(fd *syntax.FunDecl) {
 		g.code.Local(cf.ILOAD, slot)
 		captures += "I"
 	}
-	key := g.cls.Name + "." + g.prefix
-	name := g.prefix + "$" + strconv.Itoa(g.shared.count[key])
+	prefix := g.prefix
+	if valueMember(f) && c.impl == "" {
+		// As kotlinc names it, after the method: Show_impl$lambda$0.
+		prefix = strings.ReplaceAll(f.JVM(), "-", "_") + "$lambda"
+	}
+	key := g.cls.Name + "." + prefix
+	name := prefix + "$" + strconv.Itoa(g.shared.count[key])
 	g.shared.count[key]++
 	implDesc := "(" + captures + types.ComposerDesc + "I)Lkotlin/Unit;"
 	const samDesc = "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"
@@ -407,6 +423,8 @@ func (g *gen) restartMethod(fd *syntax.FunDecl, name, implDesc string) {
 	switch {
 	case g.compose.impl != "":
 		g.code.Invoke(cf.INVOKESTATIC, g.cls.Name, f.JVM()+"$default", g.compose.impl)
+	case g.compose.this && valueMember(f):
+		g.code.Invoke(cf.INVOKESTATIC, g.cls.Name, f.JVM(), "("+desc(f.Owner.Underlying.Type)+funDesc(f)[1:])
 	case g.compose.this:
 		g.callMethod(f, f.Owner, f.JVM(), funDesc(f))
 	default:
@@ -465,6 +483,9 @@ func (g *gen) lambdaKey(x *syntax.Lambda) int32 {
 // to be unstable, or else the replace group of one that returns a value.
 func (g *gen) composeLambdaStart(x *syntax.Lambda, slots []int) {
 	c := &composeFn{composer: g.code.AllocLocal(types.ComposerDesc), dontMemoize: x.DontMemoize, ref: x.ComposableRef()}
+	if c.ref {
+		c.refParams = x.ParamSyms()
+	}
 	g.code.Local(cf.ALOAD, slots[0])
 	g.code.Checkcast(composerClass)
 	g.code.Local(cf.ASTORE, c.composer)
@@ -618,18 +639,7 @@ func (g *gen) composeArgs(f *types.FunSym, mask argMask, args []callArg) {
 	boxed := f.Owner != nil && f.Owner.Func
 	switch c := g.compose; {
 	case c != nil && c.ref && args != nil:
-		// A reference's invoke: as kotlinc's, the bits of its change
-		// flags for as many parameters as the function has.
-		for k := range f.Changed {
-			n := min(len(args)-10*k, 10)
-			if n <= 0 || k >= len(c.changed) {
-				g.code.Iconst(0)
-				continue
-			}
-			g.code.Iconst(int32(int64(1)<<(1+3*n) - 2))
-			g.code.Local(cf.ILOAD, c.changed[k])
-			g.code.Op(cf.IAND)
-		}
+		g.refChanged(c, f, args)
 	case args != nil:
 		g.changedArgs(args, f.Changed, boxed)
 	default:
@@ -642,6 +652,65 @@ func (g *gen) composeArgs(f *types.FunSym, mask argMask, args []callArg) {
 	}
 	for i := range f.Defaults {
 		g.code.Iconst(mask.bits31(i))
+	}
+}
+
+// refChanged pushes the change flags of the call of composable function f
+// in the invoke of a reference to it, c, with args by f's tracked
+// parameters. As kotlinc's, each slot gets the bits of the invoke's slot
+// of the parameter passed: of x.Line(n) in H::Line's invoke(h, n), n's
+// slot gets those of the invoke's second, and the object's those of its
+// first. The receiver a bound reference holds gets those of the
+// reference itself, the invoke's last slot, which changes with it.
+func (g *gen) refChanged(c *composeFn, f *types.FunSym, args []callArg) {
+	// The invoke's slot that each of f's slots gets its bits from.
+	from := make([]int, len(args))
+	for j, a := range args {
+		from[j] = len(c.refParams) // the reference's object
+		if id, ok := a.x.(*syntax.Ident); ok {
+			if k := slices.Index(c.refParams, id.Sym); k >= 0 && id.Sym != nil {
+				from[j] = k
+			}
+		} else if a.x == nil && !a.this && !a.omitted && !a.vararg {
+			from[j] = -1 // nothing the invoke knows
+		}
+	}
+	for k := range f.Changed {
+		// The bits from each of the invoke's ints, by how far they move.
+		type shift struct{ src, by int }
+		masks := map[shift]int64{}
+		var order []shift
+		for j := 10 * k; j < min(len(from), 10*k+10); j++ {
+			s := from[j]
+			if s < 0 || s/10 >= len(c.changed) {
+				continue
+			}
+			sh := shift{s / 10, 3 * (j%10 - s%10)}
+			if _, ok := masks[sh]; !ok {
+				order = append(order, sh)
+			}
+			masks[sh] |= 7 << (1 + 3*(j%10))
+		}
+		if len(order) == 0 {
+			g.code.Iconst(0)
+			continue
+		}
+		for i, sh := range order {
+			g.code.Iconst(int32(masks[sh]))
+			g.code.Local(cf.ILOAD, c.changed[sh.src])
+			switch {
+			case sh.by > 0:
+				g.code.Iconst(int32(sh.by))
+				g.code.Op(cf.ISHL)
+			case sh.by < 0:
+				g.code.Iconst(int32(-sh.by))
+				g.code.Op(cf.ISHR)
+			}
+			g.code.Op(cf.IAND)
+			if i > 0 {
+				g.code.Op(cf.IOR)
+			}
+		}
 	}
 }
 

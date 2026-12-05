@@ -664,7 +664,8 @@ func (l *lowerer) typeArgsOnly(n psi.NodeRef) bool {
 // typedQualifier reports whether CALL_EXPRESSION n, in a tree recovered
 // from syntax errors, is a name with type arguments but no arguments
 // before a dot, C<Int>.Companion, which FIR takes as a qualifier with
-// type arguments (File.QualifierTypeArgs).
+// type arguments (File.QualifierTypeArgs). Before a safe call, C<Int>?.x,
+// it is a value, with its type arguments reported (File.PropTypeArgs).
 func (l *lowerer) typedQualifier(n psi.NodeRef) bool {
 	if !l.recovering || !has(n, psi.KindTYPE_ARGUMENT_LIST) ||
 		has(n, psi.KindVALUE_ARGUMENT_LIST) || has(n, psi.KindLAMBDA_ARGUMENT) {
@@ -672,7 +673,7 @@ func (l *lowerer) typedQualifier(n psi.NodeRef) bool {
 	}
 	p := n.Parent()
 	switch p.NumericKind() {
-	case psi.KindDOT_QUALIFIED_EXPRESSION, psi.KindSAFE_ACCESS_EXPRESSION:
+	case psi.KindDOT_QUALIFIED_EXPRESSION:
 		ops := operands(p)
 		return len(ops) == 2 && ops[0] == n
 	}
@@ -686,6 +687,10 @@ func (l *lowerer) propTypeArg(x syntax.Expr, n psi.NodeRef) syntax.Expr {
 		l.propTypeArgs = map[syntax.Expr]syntax.Pos{}
 	}
 	l.propTypeArgs[x] = l.pos(child(n, psi.KindTYPE_ARGUMENT_LIST))
+	if l.propTypeArgLists == nil {
+		l.propTypeArgLists = map[syntax.Expr][]*syntax.TypeArg{}
+	}
+	l.propTypeArgLists[x] = l.typeArgsOf(n)
 	return x
 }
 

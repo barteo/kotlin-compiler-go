@@ -292,6 +292,9 @@ type Options struct {
 	// does: classes get bridges to the default methods they inherit from
 	// Kotlin interfaces. See defaultBridges.
 	JVMDefaultCompat bool
+	// APIVersion is kotlinc's -api-version, or "" for the latest, which
+	// some of the code kotlinc generates depends on: see apiBelow.
+	APIVersion string
 	// Cache is shared by the files of a compilation, which compute what
 	// it holds once; if nil, each file has its own.
 	Cache *Cache
@@ -553,6 +556,25 @@ func (g *gen) innerClasses() {
 			walk(cd, nil)
 		}
 	}
+	// The classes the serialization plugin declares in local class cd,
+	// whose entry is e, and in those, as walk's.
+	walkPlugin := func(cd *syntax.ClassDecl, e cf.InnerClassEntry) {
+		outer := g.shared.classes[cd.Sym.Name]
+		for _, m := range cd.Members {
+			nd, ok := m.(*syntax.ClassDecl)
+			if !ok || nd.Sym == nil || !nd.Synthetic && !nd.Generated {
+				continue
+			}
+			inner := g.shared.classes[nd.Sym.Name]
+			if inner == nil || outer == nil {
+				continue
+			}
+			ne := cf.InnerClassEntry{Inner: nd.Sym.Name, Outer: cd.Sym.Name, Simple: nd.Name, Access: nestedAccess(nd, inner.Access)}
+			outer.InnerClasses = append(outer.InnerClasses, ne)
+			inner.InnerClasses = append(inner.InnerClasses, e, ne)
+			walk(nd, []cf.InnerClassEntry{e, ne})
+		}
+	}
 	// An object expression's or a local class is in its own entries and
 	// its enclosing class's, without an outer class, and has the method
 	// it is in.
@@ -569,6 +591,11 @@ func (g *gen) innerClasses() {
 		c.InnerClasses = append(c.InnerClasses, e)
 		if oc := g.shared.classes[cd.EnclosingCls]; oc != nil {
 			oc.InnerClasses = append(oc.InnerClasses, e)
+		}
+		if cd.Local {
+			// The classes nested in it: the serialization plugin's
+			// companion and $serializer.
+			walkPlugin(cd, e)
 		}
 		c.Enclosing = &cf.EnclosingMethod{Class: cd.EnclosingCls}
 		switch f := cd.EnclosingFun; {
@@ -1253,7 +1280,9 @@ func (g *gen) functionBody(fd *syntax.FunDecl) {
 	defer func() { g.compose = outer }()
 	g.compose = nil
 	if sym.Composable {
-		g.compose = g.composeParams(sym, sym.Owner != nil)
+		// An object's @JvmStatic member is a static method, whose this is
+		// the object's instance.
+		g.compose = g.composeParams(sym, sym.Owner != nil && !sym.Static)
 	}
 	if sym.Suspend {
 		// As kotlinc does, the parameters aren't checked: a continuation
@@ -2959,8 +2988,13 @@ func (g *gen) staticInit(cd *syntax.ClassDecl) {
 		owner, name := obj.ObjectField()
 		d := "L" + obj.Name + ";"
 		access := uint16(cf.AccPublic)
-		if privateCompanion(obj) {
+		switch {
+		case privateCompanion(obj):
 			access = cf.AccPrivate
+		case obj.CompanionOf != nil && obj.CompanionOf.Local:
+			// The serialization plugin's companion of a local class, in
+			// a field of the package, as kotlinc's.
+			access = 0
 		}
 		g.cls.AddField(access|cf.AccStatic|cf.AccFinal, name, d)
 		nullability(g.cls.LastField().Annotate, types.ClassType(obj))

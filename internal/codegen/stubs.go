@@ -23,7 +23,7 @@ type overload struct {
 // as kotlinc writes them: one for each parameter with a default value,
 // without it and the ones after it that have default values.
 func overloadsOf(fd *syntax.FunDecl) []overload {
-	if fd.Find("", "JvmOverloads") == nil {
+	if fd.Find("", "JvmOverloads") == nil || fd.Sym.Composable {
 		return nil
 	}
 	var defaults []int
@@ -291,7 +291,7 @@ func (g *gen) staticStubs(cd *syntax.ClassDecl) {
 			g.staticStub(fd, comp, funDesc(fd.Sym), varargs(fd.Sym), fd.Sym.Params)
 			for _, o := range overloadsOf(fd) {
 				params := taken(fd.Sym.Params, o.omitted)
-				g.staticStub(fd, comp, o.desc, hasVararg(params) && !fd.Sym.Suspend && !fd.Sym.Composable, params)
+				g.staticStub(fd, comp, o.desc, hasVararg(params) && !fd.Sym.Suspend, params)
 			}
 			g.exposedFunOf(fd, g.stubAccess(), comp)
 		}

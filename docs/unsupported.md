@@ -14,94 +14,102 @@ own tests.
   messages, but only where the types make them certain, so that
   `-Werror` doesn't reject what `kotlinc` compiles. `@Suppress`
   silences a warning by its name, or all of them with `"warnings"`.
-  These warnings of `kotlinc` 2.5.0 aren't reported:
-  - Those of Java's nullability and type annotations and Java
-    declarations (but see below):
+  These warnings that `kotlinc` 2.5.0 reports with its default
+  settings aren't reported:
+  - Those of Java's nullability and type annotations:
     `RECEIVER_MUTABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS`,
-    `NULLABILITY_MISMATCH_BASED_ON_EXPLICIT_TYPE_ARGUMENTS_FOR_JAVA`,
-    `UPPER_BOUND_VIOLATED_BASED_ON_JAVA_ANNOTATIONS`,
-    `UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_BASED_ON_JAVA_ANNOTATIONS`,
-    `TYPE_MISMATCH_WHEN_FLEXIBILITY_CHANGES`,
-    `SYNTHETIC_PROPERTY_WITHOUT_JAVA_ORIGIN`,
-    `SYNCHRONIZED_BLOCK_ON_JAVA_VALUE_BASED_CLASS` and
-    `IDENTITY_SENSITIVE_OPERATIONS_WITH_VALUE_TYPE`.
-  - Those of classes missing from the class path:
-    `MISSING_DEPENDENCY_SUPERCLASS_WARNING`,
-    `MISSING_DEPENDENCY_CLASS_IN_EXPRESSION_TYPE`,
-    `MISSING_DEPENDENCY_CLASS_IN_LAMBDA_PARAMETER`,
-    `MISSING_DEPENDENCY_CLASS_IN_LAMBDA_RECEIVER` and
-    `MISSING_DEPENDENCY_CLASS_IN_TYPEALIAS`.
-  - Those of multiplatform declarations:
-    `ACTUAL_ANNOTATIONS_NOT_MATCH_EXPECT`,
-    `ACTUAL_IGNORABILITY_NOT_MATCH_EXPECT` and
-    `EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA_WARNING`.
-  - Those of annotations: `WRONG_ANNOTATION_TARGET_WARNING`,
-    `INAPPLICABLE_TARGET_ON_PROPERTY_WARNING`,
-    `ANNOTATION_WILL_BE_APPLIED_ALSO_TO_PROPERTY_OR_FIELD`,
-    `REDUNDANT_ANNOTATION` but in part (see below),
-    `REPEATED_ANNOTATION_WARNING`,
-    `INAPPLICABLE_JVM_FIELD_WARNING` and
-    `OPT_IN_MARKER_ON_OVERRIDE_WARNING`.
-  - Those of modifiers: `DEPRECATED_MODIFIER_PAIR`,
-    `DEPRECATED_MODIFIER_CONTAINING_DECLARATION` and
-    `INAPPLICABLE_OPERATOR_MODIFIER_WARNING`.
-  - Those of deprecated forms: `DEPRECATED_ACCESS_TO_ENTRIES_PROPERTY`,
-    `DEPRECATED_ACCESS_TO_ENTRIES_AS_QUALIFIER`,
-    `DEPRECATED_ACCESS_TO_ENTRY_PROPERTY_FROM_ENUM`,
-    `DEPRECATED_ACCESS_TO_ENUM_ENTRY_COMPANION_PROPERTY`,
-    `DEPRECATED_ACCESS_TO_ENUM_ENTRY_PROPERTY_AS_REFERENCE`,
-    `DEPRECATED_SMARTCAST_ON_DELEGATED_PROPERTY`,
-    `DEPRECATION_ERROR_MIGRATION_PERIOD_WARNING`,
-    `VERSION_REQUIREMENT_DEPRECATION`, `ROOT_IDE_PACKAGE_DEPRECATED`,
-    `NON_PUBLIC_CALL_FROM_PUBLIC_INLINE_DEPRECATION`,
-    `EXPOSED_TYPE_PARAMETER_BOUND_DEPRECATION_WARNING`,
-    `TYPE_PARAMETER_AS_REIFIED_DEPRECATION_WARNING`,
-    `TYPE_INTERSECTION_AS_REIFIED_DEPRECATION_WARNING`, and
-    `UPPER_BOUND_VIOLATED_DEPRECATION_WARNING` but in part (see below).
-    Of the diagnostics that are a `_WARNING` until a language version
-    makes them an `_ERROR`, `kc` reports only
-    `IMPOSSIBLE_IS_CHECK_WARNING`,
+    `UPPER_BOUND_VIOLATED_BASED_ON_JAVA_ANNOTATIONS` and
+    `UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_BASED_ON_JAVA_ANNOTATIONS`
+    (but see below for the others).
+  - Those that become errors in Kotlin 2.6:
+    `INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_WARNING`,
+    `POSITIONED_VALUE_ARGUMENT_FOR_JAVA_ANNOTATION_WARNING`,
+    `JAVA_CLASS_PROPERTY_REFERENCE_WARNING`,
+    `SUBCLASS_CANT_CALL_COMPANION_PROTECTED_NON_STATIC_WARNING` and
+    `MISSING_DEPENDENCY_SUPERCLASS_WARNING` (of a SAM constructor or
+    conversion whose interface has a supertype missing from the class
+    path).
+  - Those of useless type arguments (KTLC-390), in part: `kc` reports
+    `TYPE_ARGUMENTS_NOT_ALLOWED_WARNING` (of a package, of a qualifier
+    before a static member or a SAM constructor, and of a reified type
+    parameter's class literal),
+    `EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS_WARNING` (of `Unit<T>`
+    and a typealias to an object) and
+    `WRONG_NUMBER_OF_TYPE_ARGUMENTS_IN_GET_CLASS_WARNING`, but its own
+    parser takes `Unit<Int>` without a call, and a type argument list
+    before a selector's dot, for syntax errors. It checks such a file
+    as a program with a syntax error (see below), so it rejects what
+    `kotlinc` compiles with these warnings, and in a body whose
+    statements it couldn't lower it reports none of the ones of the
+    name a qualifier resolves to.
+  - `VERSION_REQUIREMENT_DEPRECATION`, and `REDUNDANT_ANNOTATION` but
+    in part (see below).
+  - Of the diagnostics that are a `_WARNING` until a language version
+    makes them an `_ERROR`, `kc` reports `IMPOSSIBLE_IS_CHECK_WARNING`,
     `IMPOSSIBLE_IS_CHECK_RELYING_ON_NULL_WARNING`,
     `MULTIPLE_DEFAULTS_INHERITED_FROM_SUPERTYPES_DEPRECATION_WARNING`,
     `UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_DEPRECATION_WARNING`,
     `UPPER_BOUND_VIOLATED_IN_LHS_OF_CLASS_LITERAL_WARNING`,
     `CLASS_LITERAL_LHS_NOT_A_CLASS_WARNING` (of a typealias written with
     type arguments), `DATA_CLASS_COPY_VISIBILITY_WILL_BE_CHANGED_WARNING`,
-    `DATA_CLASS_INVISIBLE_COPY_USAGE_WARNING` and
+    `DATA_CLASS_INVISIBLE_COPY_USAGE_WARNING`,
     `NON_PUBLIC_DATA_COPY_CALL_FROM_PUBLIC_INLINE_WARNING` (not of a
-    library's data class in an inline function), and, in
-    part, `INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING` and
-    `UPPER_BOUND_VIOLATED_DEPRECATION_WARNING` (see below).
-  - Those of types and type arguments:
-    `TYPE_ARGUMENTS_NOT_ALLOWED_WARNING`,
-    `EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS_WARNING`,
-    `CONFLICTING_PROJECTION_IN_CALLABLE_REFERENCE_WARNING`,
-    `LOCAL_VARIABLE_WITH_TYPE_PARAMETERS_WARNING`,
-    `WRONG_NUMBER_OF_TYPE_ARGUMENTS_IN_GET_CLASS_WARNING`, and of class
-    literals: `EXPRESSION_OF_NULLABLE_TYPE_IN_CLASS_LITERAL_LHS_WARNING` and
-    `UNSUPPORTED_ARRAY_OF_NOTHING_IN_CLASS_LITERAL_LHS`.
-  - Those of initialization and inline functions:
-    `MUST_BE_INITIALIZED_WARNING`,
-    `MUST_BE_INITIALIZED_OR_BE_ABSTRACT_WARNING`,
-    `MUST_BE_INITIALIZED_OR_BE_FINAL_WARNING`,
-    `MUST_BE_INITIALIZED_OR_FINAL_OR_ABSTRACT_WARNING`,
-    `INITIALIZATION_BEFORE_DECLARATION_WARNING`,
-    `NOT_YET_SUPPORTED_IN_INLINE_WARNING` and
-    `INVISIBLE_REFERENCE_WARNING`.
-  - Others: `MISSING_BRANCH_FOR_NON_ABSTRACT_SEALED_CLASS`,
-    `DESTRUCTURING_SHORT_FORM_NAME_MISMATCH`,
-    `DESTRUCTURING_SHORT_FORM_OF_NON_DATA_CLASS`,
-    `DESTRUCTURING_SHORT_FORM_UNDERSCORE`,
-    `UNNAMED_PROPERTY_WITH_IMPLICIT_IGNORABLE_TYPE`,
-    `RESOLVED_TO_UNDERSCORE_NAMED_CATCH_PARAMETER`,
-    `REDUNDANT_LABEL_WARNING`, `ESCAPING_CAPTURED_VARIABLE` and
-    `INEFFICIENT_EQUALS_OVERRIDING_IN_VALUE_CLASS`.
+    library's data class in an inline function),
+    `TYPE_PARAMETER_AS_REIFIED_DEPRECATION_WARNING`,
+    `TYPE_INTERSECTION_AS_REIFIED_DEPRECATION_WARNING`,
+    `IDENTITY_SENSITIVE_OPERATIONS_WITH_VALUE_TYPE` and
+    `SYNCHRONIZED_BLOCK_ON_JAVA_VALUE_BASED_CLASS` (of a primitive, a
+    value class or a class annotated `@jdk.internal.ValueBased`), and,
+    in part, `INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING`
+    and `UPPER_BOUND_VIOLATED_DEPRECATION_WARNING` (see below).
   - Of the return value checker (`-Xreturn-value-checker=check`, the
     default, or `full`), `kc` reports `RETURN_VALUE_NOT_USED`,
     `RETURN_VALUE_NOT_USED_COERCION` and
     `OVERRIDING_IGNORABLE_WITH_MUST_USE`, and reads `returnsResultOf`
     and `returnsParameter` contracts, with the conformance tests' gaps
     listed in `bench/results/`.
+
+  `kotlinc` 2.5.0 declares other warnings that it doesn't report with
+  its default settings, which `kc` doesn't report either, since it has
+  no `-XXLanguage` to change them. A feature on by default since 2.5
+  or earlier reports an error in their place:
+  `WRONG_ANNOTATION_TARGET_WARNING`,
+  `INAPPLICABLE_TARGET_ON_PROPERTY_WARNING`,
+  `ANNOTATION_WILL_BE_APPLIED_ALSO_TO_PROPERTY_OR_FIELD`,
+  `INAPPLICABLE_JVM_FIELD_WARNING`, the
+  `DEPRECATED_ACCESS_TO_ENTR*` and `DEPRECATED_ACCESS_TO_ENUM_ENTRY_*`
+  warnings, the `MUST_BE_INITIALIZED_*_WARNING`s,
+  `INITIALIZATION_BEFORE_DECLARATION_WARNING`,
+  `NOT_YET_SUPPORTED_IN_INLINE_WARNING`, `INVISIBLE_REFERENCE_WARNING`,
+  `EXPOSED_TYPE_PARAMETER_BOUND_DEPRECATION_WARNING`,
+  `NON_PUBLIC_CALL_FROM_PUBLIC_INLINE_DEPRECATION`,
+  `DEPRECATED_SMARTCAST_ON_DELEGATED_PROPERTY`,
+  `DEPRECATION_ERROR_MIGRATION_PERIOD_WARNING`,
+  `ROOT_IDE_PACKAGE_DEPRECATED`, `DEPRECATED_MODIFIER_FOR_TARGET`,
+  `INAPPLICABLE_OPERATOR_MODIFIER_WARNING`,
+  `MISSING_DEPENDENCY_CLASS_IN_EXPRESSION_TYPE`,
+  `MISSING_DEPENDENCY_CLASS_IN_LAMBDA_PARAMETER`,
+  `MISSING_DEPENDENCY_CLASS_IN_LAMBDA_RECEIVER`,
+  `MISSING_DEPENDENCY_CLASS_IN_TYPEALIAS`,
+  `EXPRESSION_OF_NULLABLE_TYPE_IN_CLASS_LITERAL_LHS_WARNING`,
+  `UNSUPPORTED_ARRAY_OF_NOTHING_IN_CLASS_LITERAL_LHS`,
+  `CONFLICTING_PROJECTION_IN_CALLABLE_REFERENCE_WARNING`,
+  `SYNTHETIC_PROPERTY_WITHOUT_JAVA_ORIGIN` and
+  `TYPE_MISMATCH_WHEN_FLEXIBILITY_CHANGES`. Others need a feature
+  that is off by default, or multiplatform code:
+  `MISSING_BRANCH_FOR_NON_ABSTRACT_SEALED_CLASS`, the
+  `DESTRUCTURING_SHORT_FORM_*` warnings, `ESCAPING_CAPTURED_VARIABLE`,
+  `INEFFICIENT_EQUALS_OVERRIDING_IN_VALUE_CLASS`,
+  `ACTUAL_ANNOTATIONS_NOT_MATCH_EXPECT`,
+  `ACTUAL_IGNORABILITY_NOT_MATCH_EXPECT` and
+  `EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA_WARNING`. Some have no report
+  site in K2: `REDUNDANT_LABEL_WARNING`,
+  `RESOLVED_TO_UNDERSCORE_NAMED_CATCH_PARAMETER`,
+  `REPEATED_ANNOTATION_WARNING`, `OPT_IN_MARKER_ON_OVERRIDE_WARNING`,
+  `LOCAL_VARIABLE_WITH_TYPE_PARAMETERS_WARNING`,
+  `DEPRECATED_MODIFIER_PAIR` and
+  `DEPRECATED_MODIFIER_CONTAINING_DECLARATION` (no modifier pair or
+  containing declaration is deprecated).
 
   Of a program with a syntax error, `kc` checks what `kotlinc`'s FIR
   keeps of the broken code, but leaves out the statements and
@@ -163,8 +171,18 @@ own tests.
     annotations say may be null, whose branches cover every value but
     null, and `WHEN_SUBJECT_CAN_BE_NULL_IN_JAVA` of one whose subject is
     a platform value of an enum or `Boolean` that no annotation says
-    isn't null. `kc` has no `-Xjsr305` or `-Xnullability-annotations`
-    options to change the report levels.
+    isn't null. `-Xjsr305` sets the report levels of JSR-305's
+    nicknames and defaults as `kotlinc`'s does: `ignore` leaves them
+    out, and with it jSpecify's and Chromium's defaults, `strict` makes
+    types by them, as the annotations `kotlinc` always reads do, and
+    `under-migration:` and `@fq.Name:` set those of annotations marked
+    `@UnderMigration` and of one annotation, whose own
+    `@UnderMigration` status is its level otherwise. Strict defaults
+    don't reach type arguments, and a Java override's strict nullability
+    is merged with the methods' it overrides only by the top of its
+    types. `kc` has no `-Xnullability-annotations` or
+    `-Xjspecify-annotations` options to change the other annotations'
+    report levels.
   - Type checks and casts, such as `USELESS_IS_CHECK`,
     `IMPOSSIBLE_IS_CHECK_WARNING`, `USELESS_CAST` and
     `CAST_NEVER_SUCCEEDS`, are judged as `kotlinc` judges them, by the
@@ -269,9 +287,7 @@ own tests.
     list, as `@param:[A B]`.
   - `INCOMPATIBLE_ANNOTATION_TARGETS` only where Java's `@Target` names
     the entries of `ElementType`, not constants of its own.
-  - `DEPRECATED_MODIFIER_FOR_TARGET` only of `external` on an enum entry
-    or a constructor's property, and `REDUNDANT_MODIFIER_FOR_TARGET`
-    only of an `open interface`.
+  - `REDUNDANT_MODIFIER_FOR_TARGET` only of an `open interface`.
   - `OPERATOR_RENAMED_ON_IMPORT` of top-level functions and objects'
     members, the program's and the class path's Kotlin ones.
   - `CANNOT_WEAKEN_ACCESS_PRIVILEGE_WARNING`,
@@ -324,9 +340,6 @@ own tests.
   equality (`@EqualityBound`), rich errors, multiplatform projects and
   the renaming short form of name-based destructuring,
   `val (a = p) = e` (see [Kotlin 2.5 gaps](kotlin-2.5-gaps.md)).
-- `kotlinc`'s `-Xjvm-expose-boxed`, which exposes every declaration it
-  can as `@JvmExposeBoxed` does: `kc` has no such option, so each
-  declaration (or its class) needs the annotation.
 - Local `external` functions inside an interface's members when the
   interface's methods are JVM default methods (`-jvm-default=enable`,
   the default, or `no-compatibility`), which are reported as unsupported: kotlinc writes
@@ -336,9 +349,14 @@ own tests.
   and metadata. Markers and deprecations with level `WARNING` (Java's
   `@Deprecated` and a Java source's javadoc `@deprecated` among them)
   give the warnings `OPT_IN_USAGE` and `DEPRECATION`. `@DeprecatedSinceKotlin`'s
-  versions are judged against API version 2.5, `kotlinc` 2.5's default,
-  and `@SinceKotlin`'s are read as if reached; `kc` has no
-  `-api-version`. A class path's typealias opts in to nothing, as the
+  versions are judged against the API version, `-api-version` (2.2 to
+  2.5, as `kotlinc` 2.5 takes), and a class path's declarations of a
+  later `@SinceKotlin` version are hidden, as K2's
+  `FutureApiDeprecationInfo`: calls and properties are unresolved, types,
+  typealiases and the constructors of such classes are `API_NOT_AVAILABLE`,
+  and those of `@WasExperimental` are kept. The program's own
+  `@SinceKotlin` hides only its functions, not its classes, properties or
+  typealiases. A class path's typealias opts in to nothing, as the
   `@OptIn` it may have had in its source isn't in its class files: the
   markers of what it expands to are required of its uses.
 - A class of the program with the name of a class of the class path
@@ -495,25 +513,34 @@ Java classes directly for the rest. Also:
 
 ## kotlinx.serialization (`-serialization`)
 
-Not supported: generic value classes; interfaces annotated `@Serializable`
-that aren't sealed; local and inner classes and companion objects;
-classes that delegate an interface (`by`); superclasses from other
+Not supported: inner classes and companion objects; local classes that
+capture values (the enclosing code's locals or `this`), that are in
+generic functions, that are annotated `@KeepGeneratedSerializer` or that
+have `@Serializable` classes nested in them; classes that delegate an
+interface (`by`); superclasses from other
 modules with a property annotated `@Contextual`, `@Polymorphic` or
 `@Serializable(with = ...)`, or that the plugin gave no `write$Self`, or
 whose synthetic constructor takes a value class; some ways of naming serializers of properties (a
 generic class in `@Serializable(with = ...)` on a property or in
 `@file:UseSerializers`); generic classes annotated
-`@KeepGeneratedSerializer`; `@MetaSerializable`; `Array<*>`, and the JDK's types without
+`@KeepGeneratedSerializer`; `@MetaSerializable`; and the JDK's types without
 `@UseSerializers` or `@Contextual` (`java.util.Date`...). Properties
 can be of the primitive types, `String`, `Unit`, enums, `@Serializable`
-classes (generic ones too), objects and value classes, `UInt`, `ULong`,
+classes (generic and local ones too), objects and value classes (generic
+ones too), `UInt`, `ULong`,
 `UShort`, `UByte`, `Duration`, `Instant`, `Uuid`, interfaces
 (polymorphically), the class's type parameters, the primitive and
 unsigned arrays, and `Array`, `List`, `Set`, `Map`, `HashSet`,
 `HashMap`, `Pair` and `Triple` of these, each nullable too; of types
 `@Contextual` or `@Polymorphic` mark, on the property or its type, and of
 those a file's `@UseSerializers` and `@UseContextualSerialization`
-name.
+name, `Any` too, which is also the `Any?` of star projections
+(`Array<*>`, `List<*>`). As kotlinc's plugin, `kc` reports a property of
+type `Any` or a star projection that has no serializer
+(`SERIALIZER_NOT_FOUND`), `@Serializable` on an interface that isn't
+sealed, which is polymorphic without it
+(`SERIALIZABLE_ANNOTATION_IGNORED`), and on a class in an object
+expression (`ANONYMOUS_OBJECTS_NOT_SUPPORTED`).
 
 Without `-serialization`, only classes annotated `@Serializable(with =
 S::class)` get their `serializer()`.
@@ -536,8 +563,6 @@ plugin finds no properties and crashes.
 
 Not supported yet:
 
-- `@JvmStatic` and `@JvmOverloads` composable functions, and composable
-  functions of value classes;
 - composables with bodies in interfaces compiled without JVM default
   methods (`-jvm-default=disable`);
 - composable functions and properties of an interface a class delegates
@@ -545,9 +570,10 @@ Not supported yet:
 - non-local jumps from the lambdas of inline composables;
 - `key` other than with keys and a lambda, such as with a spread array
   of keys;
-- references to composables but as composable function types, such as
-  `val r = ::Item` (a reference passed as a `@Composable` lambda is
-  supported);
+- references to composables where a function type that isn't
+  composable, or a `KFunctionN`, is expected, which `kotlinc` reports as
+  type mismatches (with no expected type, `val r = ::Item`, a reference
+  is a `KComposableFunctionN`, as with `kotlinc`);
 - composable lambdas with more than 9 parameters (which `kotlinc`'s
   plugin fails to compile);
 - suspend composable function types, classes that implement composable
@@ -556,10 +582,11 @@ Not supported yet:
   value or that use `this`;
 - `@ExplicitGroupsComposable`.
 
-As with `kotlinc`'s plugin, suspend composables, composable `var`s and
-composable properties with backing fields are errors, and so are
-composable calls in a `try` block (those in `catch` and `finally` blocks
-compile).
+As with `kotlinc`'s plugin, suspend composables, composable `var`s,
+composable properties with backing fields and references to composable
+properties are errors, and so are composable calls in a `try` block
+(those in `catch` and `finally` blocks compile). A composable annotated
+`@JvmOverloads` gets no overloads, as with `kotlinc`.
 
 Without `-compose`, calls of libraries' composables aren't supported.
 
@@ -937,6 +964,9 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   an inline function's objects and continuations as its own classes
   (`wrapCause$default$1`, `lookAhead$1`) where `kotlinc` has `$$inlined$`
   copies.
+- A local class declared in a lambda that is inlined (`run { ... }`) is
+  named after the function or class around the lambda
+  (`K$Local`); `kotlinc` names it after the lambda too (`K$q$1$Local`).
 - A local class's types that use the enclosing function's type
   parameters name them; `kotlinc` writes their ids, which the class
   doesn't declare.
@@ -953,6 +983,11 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 
 **Compiler plugins**
 
+- The invoke of a bound reference to a composable member, `h::Line`,
+  passes the function the change flags of its parameters, and for its
+  receiver those of the reference itself. `kotlinc`'s counts the
+  receiver as the invoke's first slot, so the function gets the flags of
+  the slot after each parameter's.
 - The parcelize plugin reads a `FileDescriptor` with
   `Parcel.readFileDescriptor()`, which returns a `ParcelFileDescriptor`.
   `kotlinc` casts it to `FileDescriptor`, which fails, except for the

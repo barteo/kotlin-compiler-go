@@ -155,6 +155,12 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 			c.compilerRequiredLiteralArgs(a, cls)
 			c.javaPositionalArgs(a, cls)
 		}
+		if targs := c.annotationSegmentArgs(a); len(targs) != len(a.TypeArgs) {
+			// @p<Int>.A: the arguments are a package's, not A's.
+			cp := *a
+			cp.TypeArgs = targs
+			a = &cp
+		}
 		if ps := cls.TypeParams; cls.Annotation && len(a.TypeArgs) != len(ps) && c.lookupAlias(a.Name) == nil {
 			// Unlike a call, an annotation entry doesn't infer its
 			// type arguments; a typealias may give them.

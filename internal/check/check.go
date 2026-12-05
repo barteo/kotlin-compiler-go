@@ -78,6 +78,8 @@ type Universe struct {
 	explicitAPI, explicitReturnTypes APIMode
 	// notMultiplatform is Options.NotMultiplatform.
 	notMultiplatform bool
+	// jvmExposeBoxed is Options.JvmExposeBoxed.
+	jvmExposeBoxed bool
 	// returnValues is Options.ReturnValues. rvOwners are the program's
 	// classes, with their files' checkers, and rvDone the declarations
 	// whose return value statuses returnValueStatuses computed.
@@ -432,6 +434,14 @@ type Checker struct {
 	// types of a and b before smart casts and then after them, for the
 	// warnings about them (see identityWarnings, enumComparisonWarning).
 	identTypes map[*syntax.Binary][4]types.Type
+	// uselessPropArgs are the positions of the type arguments of names
+	// written with them but without a call that kotlinc only warns of
+	// until Kotlin 2.6 (see uselessPropTypeArgs), by the name.
+	uselessPropArgs map[syntax.Expr]syntax.Pos
+	// typedStatics are the positions of the type arguments of qualifiers
+	// of static members, E<Int>.X, which kotlinc only warns of until
+	// Kotlin 2.6 (see typedStatic).
+	typedStatics map[syntax.Pos]bool
 	// branchJoins are, for each if and when that no expected type gave a
 	// type, the join of its branches' types (see noteBranchJoin).
 	branchJoins map[syntax.Expr]types.Type
@@ -816,6 +826,15 @@ type Checker struct {
 	// serialFile is what the file's @UseSerializers and
 	// @UseContextualSerialization say, or nil.
 	serialFile *serialFileContext
+	// serialMissing is the type argument the serialization plugin found
+	// no serializer for, while it looked for a property's (noSerializer).
+	serialMissing *serialMissing
+	// localSerialAnnos are the annotations of the file's local classes
+	// annotated @Serializable, those written before them too.
+	localSerialAnnos map[*syntax.ClassDecl][]syntax.Annotation
+	// serialFileRead is set once serialFileAnnotations has read the
+	// file's annotations, and serialFileOK to what it reported.
+	serialFileRead, serialFileOK bool
 
 	// typeAnnots are the annotated types to check (typeannot.go).
 	typeAnnots []typeAnnot
@@ -1014,6 +1033,28 @@ func (l *Library) KeepHidden() { l.t.hidden = true }
 // the library loads a class.
 func (l *Library) JavaTypes() { l.t.javaTypes = true }
 
+// SetAPIVersion has the library read its classes at API version v, as
+// kotlinc's -api-version (see classfile.ParseAPIVersion), rather than
+// classfile.DefaultAPIVersion: a declaration whose @SinceKotlin version
+// is later is hidden, and @DeprecatedSinceKotlin's versions are judged
+// against it. Call it before the library loads a class.
+func (l *Library) SetAPIVersion(v string) {
+	if v == classfile.DefaultAPIVersion {
+		v = ""
+	}
+	l.t.api = v
+}
+
+// SetJSR305 has the library read the nullability of Java declarations
+// with kotlinc's -Xjsr305 settings s: the report levels of JSR-305's
+// nicknames and defaults. Call it before the library loads a class.
+func (l *Library) SetJSR305(s JSR305) {
+	if s.Default() {
+		s = JSR305{}
+	}
+	l.t.jsr = s
+}
+
 // Class returns the class of the class path with Kotlin class ID id
 // (a/b/Outer.Inner), as Kotlin sees it: kotlin/String is java/lang/String,
 // kotlin/collections/List java/util/List; nil if there is none. The
@@ -1204,6 +1245,10 @@ type Options struct {
 	// as kotlinc's without -Xmulti-platform: the expect and actual
 	// modifiers are errors (NOT_A_MULTIPLATFORM_COMPILATION).
 	NotMultiplatform bool
+	// JvmExposeBoxed is kotlinc's -Xjvm-expose-boxed: every declaration
+	// that @JvmExposeBoxed could expose is exposed, as if its class had
+	// the annotation, and those it can't are left as they are.
+	JvmExposeBoxed bool
 	// Probe, if it isn't nil, keeps what is in scope where the check
 	// reaches its identifier, for completion: see Probe.
 	Probe *Probe
@@ -1305,7 +1350,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		c.shadowedErrors()
 		c.dslErrors()
 		c.versionOverloads()
-		c.exposeBoxed(c.file.Decls, nil, false, false)
+		c.exposeBoxed(c.file.Decls, nil, false, c.u.jvmExposeBoxed)
 		for _, d := range c.aliases {
 			c.aliasArrayNothing(d)
 		}
@@ -1428,7 +1473,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 		aliasFile: map[*types.AliasSym]*Checker{}, noJVMDefault: lib.NoJVMDefault, jvmDefaultCompat: lib.JVMDefaultCompat, parcelize: lib.Parcelize, serialization: lib.Serialization,
 		compose: lib.Compose, serialInterfaces: map[*syntax.ClassDecl]bool{}, optIns: lib.OptIns, metro: lib.MetroPlan, partial: opts.Signatures,
 		extraWarnings: opts.ExtraWarnings, experimentalWarnings: opts.ExperimentalWarnings,
-		explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, returnValues: opts.ReturnValues, jvmTarget: max(int(opts.JVMTarget), 52), noJVMTarget: opts.NoJVMTarget}
+		explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, jvmExposeBoxed: opts.JvmExposeBoxed, returnValues: opts.ReturnValues, jvmTarget: max(int(opts.JVMTarget), 52), noJVMTarget: opts.NoJVMTarget}
 	u.lookups, _ = rec.(LookupRecorder)
 	if o, ok := rec.(lookupOptOut); ok && !o.RecordsLookups() {
 		u.lookups = nil

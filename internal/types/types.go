@@ -1254,6 +1254,10 @@ type ClassSym struct {
 	// (@CheckReturnValue), and on a class of the program annotated with
 	// it: the return values of its members must be used.
 	MustUseReturnValues bool
+	// ValueBased is set on a Java class annotated @jdk.internal.ValueBased,
+	// as the JDK's LocalDate and Optional are: its instances have no
+	// identity to rely on (see the checker's warn_valuebased.go).
+	ValueBased bool
 	// Deprecated is the deprecation of a class of the class path.
 	Deprecated *Deprecation
 	// OptInLevel is the level of the @RequiresOptIn of an annotation
@@ -1854,6 +1858,10 @@ func KotlinParamsDesc(d string, f *FunSym) string {
 type Deprecation struct {
 	Message string
 	Level   string // WARNING, ERROR or HIDDEN
+	// Since is set on the deprecation, of level HIDDEN, of a declaration
+	// whose @SinceKotlin version the API version doesn't reach: that
+	// version, which kotlinc's API_NOT_AVAILABLE names.
+	Since string
 }
 
 // InlineFlags are the crossinline and noinline flags of each value
