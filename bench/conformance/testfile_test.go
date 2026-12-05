@@ -106,3 +106,85 @@ func TestCodeBeforeFirstFile(t *testing.T) {
 		}
 	}
 }
+
+// A test with LANGUAGE_FEATURE_TOGGLED runs in the file whose features
+// are as they are by default: its main file where they are on, its
+// .disabled.kt variant where they are off, and the main file of either
+// with LANGUAGE_FEATURE_TOGGLED_IDENTICAL.
+func TestToggledSkip(t *testing.T) {
+	tests := []struct {
+		path, directive string
+		read            bool   // whether the diagnostics mode reads the file
+		skip            string // and why it skips it
+	}{
+		{"a.kt", "", true, ""},
+		// UnnamedLocalVariables is on in 2.5, ExplicitContextArguments off.
+		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: UnnamedLocalVariables\n", true, ""},
+		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: UnnamedLocalVariables\n", false, "LANGUAGE_FEATURE_TOGGLED"},
+		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: ExplicitContextArguments\n", true, "LANGUAGE_FEATURE_TOGGLED"},
+		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: ExplicitContextArguments\n", true, ""},
+		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: ExplicitContextArguments\n// LANGUAGE_FEATURE_TOGGLED_IDENTICAL\n", true, ""},
+		// Both off: the variant has them as kc does.
+		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: CompanionBlocks\n// LANGUAGE_FEATURE_TOGGLED: CompanionExtensions\n", true, ""},
+		// One on and one off: neither file.
+		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: UnnamedLocalVariables\n// LANGUAGE_FEATURE_TOGGLED: CompanionBlocks\n", true, "LANGUAGE_FEATURE_TOGGLED"},
+		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: UnnamedLocalVariables\n// LANGUAGE_FEATURE_TOGGLED: CompanionBlocks\n", false, "LANGUAGE_FEATURE_TOGGLED"},
+		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: UnnamedLocalVariables\n// LANGUAGE_FEATURE_TOGGLED: CompanionBlocks\n// LANGUAGE_FEATURE_TOGGLED_IDENTICAL\n", true, ""},
+		// No such feature.
+		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: NoSuchFeature\n", true, "LANGUAGE_FEATURE_TOGGLED"},
+		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: NoSuchFeature\n", false, "LANGUAGE_FEATURE_TOGGLED"},
+	}
+	dir := t.TempDir()
+	for i, tt := range tests {
+		path := filepath.Join(dir, "t.kt")
+		if err := os.WriteFile(path, []byte(tt.directive+"fun f() {}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		test, err := readTest(path, "tests/"+tt.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !isDiagTest(test.path) {
+			t.Errorf("%d: %s isn't a diagnostics test", i, test.path)
+		}
+		if got := toggledVariant(test); got != tt.read {
+			t.Errorf("%d: %s %q read %v, want %v", i, tt.path, tt.directive, got, tt.read)
+		}
+		if got := diagSkip(test); got != tt.skip {
+			t.Errorf("%d: %s %q skips for %q, want %q", i, tt.path, tt.directive, got, tt.skip)
+		}
+	}
+}
+
+// A JDK_KIND that names the harness's JDK is a full JDK; others are skipped.
+func TestJDKKind(t *testing.T) {
+	tests := []struct {
+		directive string
+		full      bool
+		skip      string
+	}{
+		{"", false, ""},
+		{"// FULL_JDK\n", true, ""},
+		{"// JDK_KIND: FULL_JDK_21\n", true, ""},
+		{"// JDK_KIND: FULL_JDK_17\n", false, "JDK_KIND"},
+		{"// JDK_KIND: FULL_JDK_11\n", false, "JDK_KIND"},
+		{"// JDK_KIND: MODIFIED_MOCK_JDK\n", false, "JDK_KIND"},
+	}
+	dir := t.TempDir()
+	for i, tt := range tests {
+		path := filepath.Join(dir, "t.kt")
+		if err := os.WriteFile(path, []byte(tt.directive+"fun f() {}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		test, err := readTest(path, "tests/a.kt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := test.fullJDK(); got != tt.full {
+			t.Errorf("%d: %q full JDK %v, want %v", i, tt.directive, got, tt.full)
+		}
+		if got := diagSkip(test); got != tt.skip {
+			t.Errorf("%d: %q skips for %q, want %q", i, tt.directive, got, tt.skip)
+		}
+	}
+}

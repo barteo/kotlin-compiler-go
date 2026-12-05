@@ -2,7 +2,7 @@
 
 ```sh
 bench/kotlin-tests.sh box            # 7,740 box tests, about 20 s after the first clone
-bench/kotlin-tests.sh diagnostics    # 11,558 diagnostics tests, about 45 s
+bench/kotlin-tests.sh diagnostics    # 11,608 diagnostics tests, about 45 s
 ```
 
 The [survey](survey.md) counts the features real code uses, but can't say
@@ -288,6 +288,17 @@ Four things differ from the test infrastructure:
   tests that mark the error form of a diagnostic (such as
   `IMPLICIT_PROPERTY_TYPE_MAKES_BEHAVIOR_ORDER_DEPENDANT_ERROR`), which
   `kotlinc` reports only in the IDE.
+- **Toggled features.** A test with `LANGUAGE_FEATURE_TOGGLED` marks
+  what `kotlinc` reports with the feature on, and its `.disabled.kt`
+  variant what it reports with the feature off. The harness runs the one
+  of Kotlin 2.5's default: the main file when every toggled feature is
+  on by default, the `.disabled.kt` variant when every one is off (or
+  the main file, if it says `LANGUAGE_FEATURE_TOGGLED_IDENTICAL`, the
+  same markup for both). It skips the test when the features are mixed
+  or one isn't a feature.
+- **The JDK.** A test with `JDK_KIND: FULL_JDK_21` runs as one with
+  `FULL_JDK`, since the harness runs on JDK 21; other JDK versions and
+  `MODIFIED_MOCK_JDK` are skipped.
 - **Switched-off backend errors.** A test that switches off
   `CONFLICTING_JVM_DECLARATIONS`, `CONFLICTING_INHERITED_JVM_DECLARATIONS`
   or `ACCIDENTAL_OVERRIDE` with the `DIAGNOSTICS` directive still runs
@@ -399,23 +410,23 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 11,558) | 9,255 | |
-| rejects invalid | 4,812 | 52.0% |
-| accepts valid | 4,439 | 48.0% |
-| rejects valid | 0 | 0.0% |
+| run (of 11,608) | 9,403 | |
+| rejects invalid | 4,901 | 52.1% |
+| accepts valid | 4,477 | 47.6% |
+| rejects valid | 5 | 0.1% |
 | parse/unsupported | 0 | |
-| accepts invalid | 4 | 0.0% |
+| accepts invalid | 20 | 0.2% |
 | crash | 0 | |
 
-`kc` agrees with `kotlinc` on 99.9% of the diagnostics tests it runs,
-and reports 23,878 of the 23,894 expected errors (99.9%) on their lines,
-23,147 of them (96.9%) under the names `kotlinc` gives them (the rest is
+`kc` agrees with `kotlinc` on 99.7% of the diagnostics tests it runs,
+and reports 24,481 of the 24,606 expected errors (99.5%) on their lines,
+23,638 of them (96.1%) under the names `kotlinc` gives them (the rest is
 the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 4,420 of the 4,462 expected warnings (99.1%), with 22 warnings on
-lines that expect none. It reports 223 errors on lines that expect
+and 4,570 of the 4,799 expected warnings (95.2%), with 46 warnings on
+lines that expect none. It reports 270 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
-none of them in tests `kotlinc` compiles.
+9 of them in the 5 tests `kotlinc` compiles.
 
 Every box test passes. The tests of the features still experimental in
 Kotlin 2.5 aren't run: those that turn one on with `LANGUAGE`, and

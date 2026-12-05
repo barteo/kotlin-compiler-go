@@ -39,11 +39,14 @@ var diagDefs = []string{
 // variantRE matches the files that are variants of another test's, for
 // the Analysis API, the latest language version and so on: those of
 // CUSTOM_TEST_DATA_EXTENSION_PATTERN in compiler/test-infrastructure-utils'
-// CustomTestDataUtils.kt.
-var variantRE = regexp.MustCompile(`\.(ll|latestLV|disabled|reversed|partialBody)\.kt$`)
+// CustomTestDataUtils.kt. A .disabled.kt variant, of a test with the
+// language features of its LANGUAGE_FEATURE_TOGGLED off, is one too, but
+// the harness runs it where those are kc's (toggledSkip).
+var variantRE = regexp.MustCompile(`\.(ll|latestLV|reversed|partialBody)\.kt$`)
 
 // isDiagTest reports whether the file at rel, relative to
-// compiler/testData/diagnostics, is a diagnostics test for the JVM.
+// compiler/testData/diagnostics, may be a diagnostics test for the JVM: a
+// .disabled.kt variant is one only where toggledVariant says so.
 func isDiagTest(rel string) bool {
 	if variantRE.MatchString(rel) {
 		return false
@@ -61,10 +64,14 @@ func diagSkip(t *test) string {
 	if r := commonSkip(t); r != "" {
 		return r
 	}
-	for _, d := range []string{"IGNORE_FIR_DIAGNOSTICS", "LANGUAGE_FEATURE_TOGGLED", "JDK_KIND"} {
-		if t.has(d) {
-			return d
-		}
+	if t.has("IGNORE_FIR_DIAGNOSTICS") {
+		return "IGNORE_FIR_DIAGNOSTICS"
+	}
+	if r := toggledSkip(t); r != "" {
+		return r
+	}
+	if t.has("JDK_KIND") && !t.fullJDK() {
+		return "JDK_KIND"
 	}
 	if t.has("IDE_MODE") && t.marks("IMPLICIT_PROPERTY_TYPE_MAKES_BEHAVIOR_ORDER_DEPENDANT_ERROR") {
 		// Checked as the IDE does, which reports the command line's
@@ -75,6 +82,89 @@ func diagSkip(t *test) string {
 		return r
 	}
 	return ""
+}
+
+// isDisabledVariant reports whether t is the .disabled.kt variant of a
+// test with LANGUAGE_FEATURE_TOGGLED.
+func (t *test) isDisabledVariant() bool { return strings.HasSuffix(t.path, ".disabled.kt") }
+
+// toggledVariant reports whether the diagnostics mode reads t, a test
+// file isDiagTest accepts: any but a .disabled.kt variant, and that
+// variant where it is the one toggledSkip runs.
+func toggledVariant(t *test) bool {
+	return !t.isDisabledVariant() || toggledDefault(t) == toggledOff
+}
+
+// The states the language features of a test's LANGUAGE_FEATURE_TOGGLED
+// have by default.
+const (
+	toggledNone  = iota // no LANGUAGE_FEATURE_TOGGLED
+	toggledOn           // all on, as for the test's main file
+	toggledOff          // all off, as for its .disabled.kt variant
+	toggledMixed        // some on and some off, or unknown
+)
+
+// toggledDefault tells which state t's toggled features have by default.
+func toggledDefault(t *test) int {
+	fs := t.values("LANGUAGE_FEATURE_TOGGLED")
+	if len(fs) == 0 {
+		return toggledNone
+	}
+	on, off := 0, 0
+	for _, f := range fs {
+		switch v, ok := defaultOn[f]; {
+		case !ok:
+			return toggledMixed
+		case v:
+			on++
+		default:
+			off++
+		}
+	}
+	switch {
+	case off == 0:
+		return toggledOn
+	case on == 0:
+		return toggledOff
+	}
+	return toggledMixed
+}
+
+// toggledSkip returns why the diagnostics mode doesn't run t for its
+// LANGUAGE_FEATURE_TOGGLED, or "". Kotlin's test infrastructure checks
+// such a test's main file with the features it names on, and its
+// .disabled.kt variant with them off; LANGUAGE_FEATURE_TOGGLED_IDENTICAL
+// says the main file's markup holds for both. The harness runs the file
+// whose features are as they are by default, which kc follows.
+func toggledSkip(t *test) string {
+	switch toggledDefault(t) {
+	case toggledNone:
+		return ""
+	case toggledOn:
+		if !t.isDisabledVariant() {
+			return ""
+		}
+	case toggledOff:
+		if t.isDisabledVariant() || t.has("LANGUAGE_FEATURE_TOGGLED_IDENTICAL") {
+			return ""
+		}
+	case toggledMixed:
+		if !t.isDisabledVariant() && t.has("LANGUAGE_FEATURE_TOGGLED_IDENTICAL") {
+			return ""
+		}
+	}
+	return "LANGUAGE_FEATURE_TOGGLED"
+}
+
+// harnessJDK is the major version of the JDK the harness runs on, as
+// beforeJDK21 and CI's setup-java have it.
+const harnessJDK = 21
+
+// fullJDK reports whether kotlinc's test infrastructure compiles t
+// against a real JDK, as the harness does: FULL_JDK, or a JDK_KIND that
+// names the harness's JDK.
+func (t *test) fullJDK() bool {
+	return t.has("FULL_JDK") || t.anyOf("JDK_KIND", fmt.Sprintf("FULL_JDK_%d", harnessJDK))
 }
 
 // marks reports whether the markup of one of the test's files names the
@@ -632,7 +722,7 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 	if !stdlib {
 		dt.stdlibOnly, dt.stdlibOnlyPackages = c.stdlibOnly, c.stdlibOnlyPackages
 	}
-	dt.mockJDK = !t.has("FULL_JDK")
+	dt.mockJDK = !t.fullJDK()
 	for _, f := range t.files() {
 		if !stdlib && strings.HasSuffix(f.name, ".kt") {
 			f.text = nonNullAnyCalls(f.text)
