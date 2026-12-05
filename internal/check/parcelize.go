@@ -1679,10 +1679,15 @@ func kotlinTypeOf(t types.Type, params bool) (string, bool) {
 }
 
 // fqName returns the qualified name of a class, as Kotlin writes it:
-// a.b.Outer.Nested.
+// a.b.Outer.Nested, and kotlin.CharSequence for the class Kotlin code
+// sees as that built-in type, whose Java name is the Java class itself
+// (see keptJavaClass).
 func fqName(cls *types.ClassSym) string {
 	if cls.KotlinName != "" {
 		return strings.ReplaceAll(cls.KotlinName, "/", ".")
+	}
+	if k, ok := kotlinOfJavaLang[cls.Name]; ok && !cls.JavaItself {
+		return strings.ReplaceAll(k, "/", ".")
 	}
 	if cls.Outer != nil {
 		return fqName(cls.Outer) + "." + cls.Name[strings.LastIndexByte(cls.Name, '$')+1:]

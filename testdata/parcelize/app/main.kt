@@ -87,6 +87,7 @@ fun main() {
     roundTrip("box", box)
     roundTrip("nums", Nums(1, arrayOf<Number>(2, 3L, 4.5), "s"))
     roundTrip("nums nulls", Nums<Int, String>(1, null, null))
+    roundTrip("mapped", Mapped(listOf<CharSequence>("a", StringBuilder("b")), mapOf("k" to "v", "n" to null), arrayOf("c"), listOf(1, 2L, 3.5)))
     roundTrip("raw box", RawBox(Plain(1), listOf(Plain(2), Plain(3))))
     roundTrip("boxes", Boxes(box, null, listOf(box), Unused(5)))
     roundTrip("self written", SelfWritten("me", 3))
