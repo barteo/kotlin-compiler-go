@@ -59,9 +59,6 @@ test's toggled variant (`LANGUAGE_FEATURE_TOGGLED`) and its
   missed of some private, internal and package-private types, objects
   and callable references in a more visible inline function (the
   `tests/inline/exposing*.kt` tests).
-- ProhibitNotNullSmartCastsBasedOnFlexibleComponentsInEqualities (2.5,
-  KTLC-410): a comparison with a flexible value still smart-casts to
-  not null (the `tests/smartCasts/kt87278/` tests).
 
 The warnings of 2.5 that kc doesn't report, and those kotlinc 2.5 itself
 reports only with other language settings, are listed under "Warnings"

@@ -2220,10 +2220,10 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 				n = append(append(append(n, c.safeReceivers(x.X)...), c.safeCastNonNull(x.X)...), c.callNonNull(x.X)...)
 			case xnull:
 				n = append(append(append(n, c.safeReceivers(x.Y)...), c.safeCastNonNull(x.Y)...), c.callNonNull(x.Y)...)
-			case equalsNonNull(x.Y.Type()):
-				n, eq = c.equalNonNull(x.X, nonNull(x.Y.Type())), !eq
-			case equalsNonNull(x.X.Type()):
-				n, eq = c.equalNonNull(x.Y, nonNull(x.X.Type())), !eq
+			case nonNull(x.Y.Type()):
+				n, eq = c.equalNonNull(x.X, true), !eq
+			case nonNull(x.X.Type()):
+				n, eq = c.equalNonNull(x.Y, true), !eq
 			}
 			whenTrue, whenFalse = null, n
 			if !eq {
@@ -2563,6 +2563,26 @@ func (c *Checker) identNarrows(x *syntax.Binary) []narrow {
 				continue
 			}
 			ot = ot.NonNull()
+		}
+		if ot.P && types.MayBeNull(k.t) && !k.t.P && !ot.IsParam() {
+			// A nullable value equal to one of a platform type is of
+			// the platform type, as K2's T? & T! is T!, not T: since
+			// Kotlin 2.5 (ProhibitNotNullSmartCastsBasedOnFlexibleComponentsInEqualities)
+			// the platform side doesn't smart cast it to non-null.
+			// from42 of JavaType.DEFAULT === from42 for a JavaType?
+			// can call a JavaType extension, but can still be null.
+			switch kn, on := k.t.NonNull(), ot.NonNull(); {
+			case c.subtype(kn, on):
+				if !k.t.IsPrimitive() {
+					k.t = k.t.Platform()
+					out = append(out, k)
+				}
+				continue
+			case c.subtype(on, kn):
+				k.t = ot
+				out = append(out, k)
+				continue
+			}
 		}
 		if c.subtype(k.t, ot) {
 			continue
@@ -3030,16 +3050,6 @@ func (c *Checker) localKey(k narrow) *types.VarSym {
 // nonNull reports whether a checked expression's type has no null.
 func nonNull(t types.Type) bool {
 	return t.K != types.Invalid && !types.MayBeNull(t)
-}
-
-// equalsNonNull reports whether being equal to a value of type t makes the
-// other side of the equality non-null. kotlinc counts a platform type, such
-// as that of a Java static field, as non-null here, but since Kotlin 2.5
-// (ProhibitNotNullSmartCastsBasedOnFlexibleComponentsInEqualities) only
-// for that side itself: s == File.separator smart casts s, but
-// when (r?.action) { File.separator -> } no longer smart casts r.
-func equalsNonNull(t types.Type) bool {
-	return nonNull(t) || t.P
 }
 
 // receiver checks the receiver of a member access or member call.
@@ -6429,8 +6439,7 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 			cov = coverage{}
 		}
 		laterLen := len(later)
-		nonNull := 0
-		platform := false // a value counted non-null only as of a platform type
+		nonNulls := 0
 		for j := range br.Conds {
 			cond := &br.Conds[j]
 			switch {
@@ -6583,25 +6592,23 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 					// equals, y is of its type (see identNarrows).
 					whenTrue = append(whenTrue, c.identNarrows(eq)...)
 				}
-				if equalsNonNull(ct) {
-					nonNull++
-					if ct.K == types.Invalid || types.MayBeNull(ct) {
-						platform = true
-					}
+				// Since Kotlin 2.5 (ProhibitNotNullSmartCastsBasedOnFlexibleComponentsInEqualities)
+				// a value of a platform type doesn't count: when
+				// (r?.action) { File.separator -> } smart casts neither
+				// r nor its action to non-null, though identNarrows
+				// gives the subject the platform type.
+				if nonNull(ct) {
+					nonNulls++
 				}
-				if nonNull == len(br.Conds) {
+				if nonNulls == len(br.Conds) {
 					// Equal to a value that isn't null, or to one of
 					// several: neither the subject nor the receivers of
-					// its safe calls are; but only the subject when a
-					// value is non-null only as of a platform type, as
-					// in Kotlin 2.5.
+					// its safe calls are.
 					if hasSubj && types.MayBeNull(subjType()) {
 						n := narrow{recv: subj.recv, sym: subj.sym, t: subjType().NonNull()}
 						whenTrue = append(append(whenTrue, n), c.impliedBy(n)...)
 					}
-					if !platform {
-						whenTrue = append(whenTrue, c.safeReceivers(x.Subject)...)
-					}
+					whenTrue = append(whenTrue, c.safeReceivers(x.Subject)...)
 				}
 				if _, ok := cond.X.(*syntax.NullLit); ok {
 					if hasSubj && st.K != types.Null && !definitelyNonNull(st) {

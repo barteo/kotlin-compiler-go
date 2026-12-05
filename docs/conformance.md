@@ -359,8 +359,9 @@ the JSR-305 report levels of `JSR305_GLOBAL_REPORT`,
 flags (`strict`, `under-migration:warn`, `@MyNonnull:ignore`). `kc` has
 `kotlinc`'s default report levels of the other annotations and no
 options to change them, so a test that sets one other than the default
-is skipped: `JSPECIFY_STATE` other than `strict`,
-`NULLABILITY_ANNOTATIONS` and `ANNOTATIONS_PATH`. So is a test that uses
+is skipped: `JSPECIFY_STATE` other than `strict` (outside
+`foreignAnnotationsTests/` too), `NULLABILITY_ANNOTATIONS` and
+`ANNOTATIONS_PATH`. So is a test that uses
 `@UnderMigration`, a JSR-305 annotation's own report level, with a
 global level other than `warn` and no under-migration level: the
 infrastructure's markup then follows the annotation's own level, but

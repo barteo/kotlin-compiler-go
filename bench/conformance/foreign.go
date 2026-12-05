@@ -35,19 +35,20 @@ const (
 	foreignJSR305Test = "compiler/testData/diagnostics/helpers/jsr305_test_annotations"
 )
 
-// foreignSkip returns why a test of foreignSuite isn't run, or "": kc
-// has kotlinc's default report levels of the annotations but JSR-305's
-// (-Xjsr305, see jsr305Flags), and no options to change them
-// (-Xjspecify-annotations, -Xnullability-annotations), so a test that
-// sets one other than its default is skipped.
+// foreignSkip returns why a test isn't run for its annotations' report
+// levels, or "": kc has kotlinc's default report levels of the
+// annotations but JSR-305's (-Xjsr305, see jsr305Flags), and no options
+// to change them (-Xjspecify-annotations, -Xnullability-annotations), so a
+// test that sets one other than its default is skipped, of foreignSuite
+// or not (tests/smartCasts/kt87278/ sets jSpecify's).
 func foreignSkip(t *test) string {
-	if !strings.HasPrefix(t.path, foreignSuite) {
-		return ""
-	}
 	for _, v := range t.values("JSPECIFY_STATE") {
 		if v != "strict" {
 			return "JSPECIFY_STATE: " + v
 		}
+	}
+	if !strings.HasPrefix(t.path, foreignSuite) {
+		return ""
 	}
 	for _, d := range []string{"NULLABILITY_ANNOTATIONS", "ANNOTATIONS_PATH"} {
 		if t.has(d) {
