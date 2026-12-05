@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"slices"
 
+	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
 
@@ -927,17 +928,45 @@ type Serial struct {
 	// superclass, if it is @Serializable too (Super), come before them.
 	Props []*SerialProp
 	Super *ClassDecl
-	Ctor  *SecondaryCtor
+	// Lib is the superclass, if it is of another module and the plugin
+	// gave it a write$Self and a synthetic constructor.
+	Lib  *SerialLib
+	Ctor *SecondaryCtor
+}
+
+// SerialLib is a superclass from another module of a class annotated
+// @Serializable, which the plugin gave a write$Self and a synthetic
+// constructor, Ctor, which takes Props.
+type SerialLib struct {
+	Class *types.ClassSym
+	Props []*SerialProp
+	Ctor  *types.FunSym
 }
 
 // All returns the properties that the class's serializer writes: its
 // superclass's, then its own.
 func (s *Serial) All() []*SerialProp {
 	var out []*SerialProp
-	if s.Super != nil {
+	switch {
+	case s.Super != nil:
 		out = s.Super.Serial.All()
+	case s.Lib != nil:
+		out = slices.Clone(s.Lib.Props)
 	}
 	return append(out, s.Props...)
+}
+
+// SuperCtor returns the synthetic constructor of the superclass, if it is
+// @Serializable too, and the properties it takes, or nil: a superclass of
+// the program's has one once the checker filled it in.
+func (s *Serial) SuperCtor() (*types.FunSym, []*SerialProp) {
+	switch {
+	case s.Super != nil:
+		return s.Super.Serial.Ctor.Sym, s.Super.Serial.All()
+	case s.Lib != nil:
+		return s.Lib.Ctor, s.Lib.Props
+	}
+	return nil, nil
 }
 
 // SerialProp is a property of a class annotated @Serializable that its
@@ -948,36 +977,53 @@ type SerialProp struct {
 	Param    *CtorParam
 	Prop     *PropDecl
 	Optional bool // it has a default value, and isn't @Required
+	// Lib is a property of a superclass from another module (SerialLib),
+	// and LibAnnotations are its annotations, of its getX$annotations.
+	Lib            *types.VarSym
+	LibAnnotations []classfile.Annotation
 }
 
 // Sym returns the property.
 func (p *SerialProp) Sym() *types.VarSym {
-	if p.Param != nil {
+	switch {
+	case p.Param != nil:
 		return p.Param.PropSym
+	case p.Lib != nil:
+		return p.Lib
 	}
 	return p.Prop.Sym
 }
 
-// Annotations returns the property's annotations.
+// Annotations returns the property's annotations, none for a superclass's
+// from another module.
 func (p *SerialProp) Annotations() []Annotation {
-	if p.Param != nil {
+	switch {
+	case p.Param != nil:
 		return p.Param.Modifiers.Annotations
+	case p.Lib != nil:
+		return nil
 	}
 	return p.Prop.Annotations
 }
 
 // TypeRef returns the property's type as written, or nil.
 func (p *SerialProp) TypeRef() *TypeRef {
-	if p.Param != nil {
+	switch {
+	case p.Param != nil:
 		return p.Param.Type
+	case p.Lib != nil:
+		return nil
 	}
 	return p.Prop.Type
 }
 
 // Default returns the property's default value, or its initializer.
 func (p *SerialProp) Default() Expr {
-	if p.Param != nil {
+	switch {
+	case p.Param != nil:
 		return p.Param.Default
+	case p.Lib != nil:
+		return nil
 	}
 	return p.Prop.Init
 }

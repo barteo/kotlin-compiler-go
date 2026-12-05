@@ -251,6 +251,37 @@ class KeptSub(val q: Int = 2) : KeptOpen(5) {
 @Serializable
 data class KeptHolder(val s: Spot, val t: Tone, val o: Only, val ss: List<Spot>, val k: KeptOpen)
 
+// Subclasses of superclasses from another module, compiled by kotlinc.
+@Serializable
+class FromLib(val own: Int = 5) : lib.LibBase(name = "n") {
+    override fun toString() = "FromLib($own, ${super.toString()})"
+}
+
+@Serializable
+open class MidLib(val mid: Int = 1) : lib.LibBase(2, "m") {
+    override fun toString() = "MidLib($mid, ${super.toString()})"
+}
+
+@Serializable
+class LeafLib(val leaf: String = "l") : MidLib() {
+    override fun toString() = "LeafLib($leaf, ${super.toString()})"
+}
+
+@Serializable
+class FromLibAbstract(override val q: Int) : lib.LibAbstract() {
+    override fun toString() = "FromLibAbstract($id, $q)"
+}
+
+@Serializable
+class FromLibGen(val w: Int = 0) : lib.LibGenBase<String>("x") {
+    override fun toString() = "FromLibGen($w, ${super.toString()})"
+}
+
+@Serializable
+class FromLibGenT<T>(val w: T) : lib.LibGenBase<T>(w, listOf(w)) {
+    override fun toString() = "FromLibGenT($w, ${super.toString()})"
+}
+
 fun gaps() {
     check("initSet", InitSet.serializer(), InitSet(3).apply { d = "dd" })
     println(kotlinx.serialization.json.Json.Default.decodeFromString(InitSet.serializer(), """{"a":1,"b":9,"c":"z","d":"q"}"""))
@@ -294,4 +325,17 @@ fun gaps() {
     checkJson("keptOpen", KeptOpen.generatedSerializer(), KeptOpen(4))
     checkJson("keptSub", KeptSub.serializer(), KeptSub())
     println(Json.decodeFromString(KeptSub.serializer(), """{"o":7}"""))
+    val fromLib = FromLib.serializer().descriptor
+    println(fromLib)
+    annotations(fromLib)
+    check("fromLib", FromLib.serializer(), FromLib().apply { late = "z" })
+    println(Json.decodeFromString(FromLib.serializer(), """{"lib_name":"q","secret":9,"tagged":4,"point":{"x":1},"body":"bb","late":"lt","req":8,"own":6}"""))
+    fails("fromLibMissing", FromLib.serializer(), """{"lib_name":"q"}""")
+    check("leafLib", LeafLib.serializer(), LeafLib().apply { late = "y" })
+    println(LeafLib.serializer().descriptor)
+    check("fromLibAbstract", FromLibAbstract.serializer(), FromLibAbstract(3))
+    println(Json.decodeFromString(FromLibAbstract.serializer(), """{"q":4,"id":5}"""))
+    check("fromLibGen", FromLibGen.serializer(), FromLibGen(1))
+    println(FromLibGen.serializer().descriptor)
+    check("fromLibGenT", FromLibGenT.serializer(Long.serializer()), FromLibGenT(2L))
 }

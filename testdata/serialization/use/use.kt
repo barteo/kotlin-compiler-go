@@ -13,6 +13,7 @@ import app.KeptOpen
 import app.Late
 import app.Spot
 import app.Margin
+import app.MidLib
 import app.NoPrimarySub
 import app.Outer
 import app.Page
@@ -54,6 +55,8 @@ fun main() {
     val mat = Json.encodeToString(Matted.serializer(), Matted(6))
     println("matted: $mat -> ${Json.decodeFromString(Matted.serializer(), mat)}")
     println("matted: ${Json.decodeFromString(Matted.serializer(), """{"w":7}""")}")
+    val midLib = Json.encodeToString(UseMidLib.serializer(), UseMidLib().apply { late = "u" })
+    println("useMidLib: $midLib -> ${Json.decodeFromString(UseMidLib.serializer(), midLib)}")
     val kept = Json.encodeToString(UseKept.serializer(), UseKept(1))
     println("useKept: $kept -> ${Json.decodeFromString(UseKept.serializer(), kept)} ${Json.encodeToString(Spot.serializer(), Spot(2))}")
     val leaf = Json.encodeToString(UseLeaf.serializer(), UseLeaf(8))
@@ -115,6 +118,12 @@ data class Measured(val m: Margin, val l: Label?)
 @Serializable
 class Matted(val w: Int) : Framed() {
     override fun toString() = "Matted($frame, $w)"
+}
+
+// A subclass of kc's subclass of a superclass from another module.
+@Serializable
+class UseMidLib(val u: Int = 4) : MidLib() {
+    override fun toString() = "UseMidLib($u, ${super.toString()})"
 }
 
 // A subclass of kc's class annotated @KeepGeneratedSerializer.

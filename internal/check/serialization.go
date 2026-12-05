@@ -85,6 +85,10 @@ import (
 // The annotations that formats read, @JsonNames or @ProtoNumber, are
 // copied into the descriptors (serialinfo.go).
 //
+// A superclass from another module that the plugin gave a write$Self and
+// a synthetic constructor is serialized as a superclass of the program's
+// (seriallib.go).
+//
 // A class annotated @Serializable(with = S::class) and
 // @KeepGeneratedSerializer gets the members of a class annotated
 // @Serializable, but its serializer() returns S, and an internal
@@ -1031,6 +1035,11 @@ func (c *Checker) serialFill(in *serialInfo) {
 		}
 	}
 	serial := cd.Serial
+	marker := c.u.ext.class("kotlinx/serialization/internal/SerializationConstructorMarker")
+	if marker == nil {
+		fail("kotlinx.serialization is not on the class path")
+		return
+	}
 	// The superclass's properties come first, if it is @Serializable.
 	// Otherwise, the constructor calls its constructor without arguments.
 	var all []*syntax.SerialProp
@@ -1039,10 +1048,13 @@ func (c *Checker) serialFill(in *serialInfo) {
 		switch sd, _ := s.Decl.(*syntax.ClassDecl); {
 		case sd != nil && sd.Serial != nil:
 			serial.Super = sd
-			all = serialProps(sd)
-		case sd == nil && (c.serializerObject(s) != nil || c.hasSerializerFun(s)):
-			fail("@Serializable classes with a @Serializable superclass from another module are not supported")
-			return
+			all = c.serialProps(sd)
+		case sd == nil && s.External && s.Serial != nil:
+			// A superclass from another module.
+			if serial.Lib = c.libSerialSuper(s, marker, fail); serial.Lib == nil {
+				return
+			}
+			all = slices.Clone(serial.Lib.Props)
 		case !hasNoArgCtor(superCands(cls)):
 			fail("a @Serializable class's superclass that isn't serializable needs a constructor without parameters")
 			return
@@ -1065,10 +1077,12 @@ func (c *Checker) serialFill(in *serialInfo) {
 	for i, p := range all {
 		t := ts[i]
 		report := i >= inherited // the superclass's are reported with it
-		var pos syntax.Pos
-		if p.Param != nil {
+		pos := cd.P
+		switch {
+		case !report:
+		case p.Param != nil:
 			pos = p.Param.P
-		} else {
+		default:
 			pos = p.Prop.P
 		}
 		s, ok := c.propSerializer(p.Annotations(), pos, report, t, scope, c.serialFile, p.TypeRef())
@@ -1094,12 +1108,6 @@ func (c *Checker) serialFill(in *serialInfo) {
 		}
 		return
 	}
-	marker := c.u.ext.class("kotlinx/serialization/internal/SerializationConstructorMarker")
-	if marker == nil {
-		fail("kotlinx.serialization is not on the class path")
-		return
-	}
-
 	// The synthetic constructor.
 	sc := serial.Ctor
 	f := &types.FunSym{Name: "<init>", Owner: cls, Ret: cls.This(), Resolved: true, Decl: sc}
@@ -1127,10 +1135,17 @@ func (c *Checker) serialFill(in *serialInfo) {
 	// with default values only if they differ, or if the format asks to,
 	// unless their @EncodeDefault says always or never.
 	var b strings.Builder
-	if sd := serial.Super; sd != nil {
+	var super *types.ClassSym
+	switch {
+	case serial.Super != nil:
+		super = serial.Super.Sym
+	case serial.Lib != nil:
+		super = serial.Lib.Class
+	}
+	if super != nil {
 		// A generic superclass's takes the serializers of the type
 		// arguments the class gives it.
-		st, _ := c.asSuper(cls.This(), sd.Sym)
+		st, _ := c.asSuper(cls.This(), super)
 		typ, ok := kotlinTypeOf(st, true)
 		var args strings.Builder
 		if st.A != nil {
@@ -1297,7 +1312,11 @@ func (c *Checker) serializerBodies(in *serialInfo, all []*syntax.SerialProp, ts 
 	var b strings.Builder
 	annos := make([][]string, len(all))
 	for i, p := range all {
-		annos[i] = c.propSerialInfo(p.Annotations(), p.Sym().Owner)
+		if p.Lib != nil {
+			annos[i] = c.libSerialInfo(p.LibAnnotations)
+		} else {
+			annos[i] = c.propSerialInfo(p.Annotations(), p.Sym().Owner)
+		}
 	}
 	b.WriteString(serialDescriptorSrc(cd.Serial.Name, "this", all, annos, c.classSerialInfo(cd)))
 	b.WriteString("descriptor = `$d`\n")
@@ -1410,12 +1429,22 @@ func (c *Checker) serialParse(cd *syntax.ClassDecl, src string) *syntax.FunDecl 
 }
 
 // serialProps returns the properties that the serializer of class cd
-// writes: its superclass's, then its own.
-func serialProps(cd *syntax.ClassDecl) []*syntax.SerialProp {
+// writes: its superclass's, then its own. It doesn't need the superclasses
+// filled in: a superclass from another module's are read again, and the
+// reasons kc can't serialize it are reported at the superclass's subclass
+// in the program.
+func (c *Checker) serialProps(cd *syntax.ClassDecl) []*syntax.SerialProp {
 	var out []*syntax.SerialProp
 	if s := cd.Sym.Super; s != nil {
+		s.Ensure()
 		if sd, ok := s.Decl.(*syntax.ClassDecl); ok && sd.Serial != nil {
-			out = serialProps(sd)
+			out = c.serialProps(sd)
+		} else if s.External && s.Serial != nil {
+			if marker := c.u.ext.class("kotlinx/serialization/internal/SerializationConstructorMarker"); marker != nil {
+				if lib := c.libSerialSuper(s, marker, func(string, ...any) {}); lib != nil {
+					out = lib.Props
+				}
+			}
 		}
 	}
 	return append(out, cd.Serial.Props...)

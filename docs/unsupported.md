@@ -494,7 +494,9 @@ Java classes directly for the rest. Also:
 Not supported: generic value classes; interfaces annotated `@Serializable`
 that aren't sealed; local and inner classes and companion objects;
 classes that delegate an interface (`by`); superclasses from other
-modules; some ways of naming serializers of properties (a
+modules with a property annotated `@Contextual`, `@Polymorphic` or
+`@Serializable(with = ...)`, or that the plugin gave no `write$Self`, or
+whose synthetic constructor takes a value class; some ways of naming serializers of properties (a
 generic class in `@Serializable(with = ...)` on a property or in
 `@file:UseSerializers`); generic classes annotated
 `@KeepGeneratedSerializer`; `@MetaSerializable`; `Array<*>`, and the JDK's types without

@@ -1965,7 +1965,7 @@ func TestSerialization(t *testing.T) {
 		"kept generic":  "class A(val x: Int)\n@Serializable(with = S::class)\n@KeepGeneratedSerializer\nclass B<T>(val x: T)\nabstract class S<T> : KSerializer<B<T>>",
 		"interface":     "interface A",
 		"local":         "class A(val x: Int)\nfun f() {\n@Serializable class L(val y: Int)\n}",
-		"super module":  "class A(val x: Int) : lib.LibBase()",
+		"super module":  "class A(val x: Int) : lib.LibContextual()",
 	} {
 		t.Run("unsupported "+name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "a.kt")

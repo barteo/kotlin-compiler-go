@@ -2334,6 +2334,14 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 				g.invokeFun(x, f, g.callArgs(x, f))
 				return
 			}
+			if f.SelfStatic {
+				// The serialization plugin's write$Self of a superclass
+				// from another module: a static method that takes the
+				// instance first.
+				g.callArgs(x, f)
+				g.code.Invoke(cf.INVOKESTATIC, f.Owner.Name, f.Name, "(L"+f.Owner.Name+";"+f.Desc[1:])
+				return
+			}
 			g.boxReceiver(m.T)
 			rt := g.boundReceiver(m.T, f)
 			g.contextArgs(x, f)
