@@ -8,7 +8,6 @@ tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:6	EXTEN
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:9	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:12	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:13	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
-tests/arrays/inlineConstructors/usageInlinable.kt	rejects valid	usageInlinable.kt:14	USAGE_IS_NOT_INLINABLE	illegal usage of inline-parameter 'init' in 'testConstructor5': add 'noinline' modifier to the parameter declaration
 tests/backingField/TopLevelPropertyInitialization.kt	rejects invalid	TopLevelPropertyInitialization.kt:86	MUST_BE_INITIALIZED	property must be initialized or be abstract
 tests/backingField/TopLevelPropertyInitialization.kt	rejects invalid	TopLevelPropertyInitialization.kt:87	VAL_REASSIGNMENT	val cannot be reassigned
 tests/callableReference/adapted/adaptationByExpectTypeOutsideCall.kt	rejects invalid	adaptationByExpectTypeOutsideCall.kt:27	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is CharSequence but String was expected
@@ -19,7 +18,6 @@ tests/callableReference/generic/staticsAndCompanionMembers/companionObjectExtens
 tests/callableReference/generic/staticsAndCompanionMembers/companionObjectExtensions.disabled.kt	rejects invalid	companionObjectExtensions.disabled.kt:22	UNRESOLVED_REFERENCE	unresolved reference: foo
 tests/callableReference/generic/staticsAndCompanionMembers/enumStatics.disabled.kt	rejects invalid	enumStatics.disabled.kt:15	UNRESOLVED_REFERENCE	unresolved reference: values
 tests/callableReference/generic/staticsAndCompanionMembers/enumStatics.disabled.kt	rejects invalid	enumStatics.disabled.kt:16	UNRESOLVED_REFERENCE	unresolved reference: values
-tests/callableReference/generic/staticsAndCompanionMembers/javaStatics.disabled.kt	rejects invalid	test/Test.kt:15	UNRESOLVED_REFERENCE	unresolved reference: bar
 tests/callableReference/generic/staticsAndCompanionMembers/nestedConstructors.disabled.kt	rejects invalid	nestedConstructors.disabled.kt:28	UNRESOLVED_REFERENCE	unresolved reference: Nested
 tests/callableReference/generic/staticsAndCompanionMembers/nestedConstructors.disabled.kt	rejects invalid	nestedConstructors.disabled.kt:29	UNRESOLVED_REFERENCE	unresolved reference: Nested
 tests/callableReference/generic/staticsAndCompanionMembers/nestedConstructors.disabled.kt	rejects invalid	nestedConstructors.disabled.kt:30	UNRESOLVED_REFERENCE	unresolved reference: Nested
@@ -62,22 +60,6 @@ tests/delegatedProperty/provideDelegate/noOperatorModifierOnProvideDelegate.kt	r
 tests/delegatedProperty/provideDelegate/noOperatorModifierOnProvideDelegate.kt	rejects invalid	noOperatorModifierOnProvideDelegate.kt:15	OPERATOR_MODIFIER_REQUIRED	'operator' modifier is required on 'provideDelegate'
 tests/delegatedProperty/provideDelegate/noOperatorModifierOnProvideDelegate.kt	rejects invalid	noOperatorModifierOnProvideDelegate.kt:17	OPERATOR_MODIFIER_REQUIRED	'operator' modifier is required on 'provideDelegate'
 tests/delegation/covariantOverrides/kt13952.kt	rejects invalid	kt13952.kt:17	RETURN_TYPE_MISMATCH_ON_OVERRIDE	return type of 'foo' is not a subtype of the return type of the overridden member 'foo' defined in 'IB'
-tests/deprecated/kt82555/deprecatedHiddenCompanionObject.kt	rejects valid	deprecatedHiddenCompanionObject.kt:10	DEPRECATION_ERROR	'Outer.C.Companion' is deprecated with level HIDDEN
-tests/deprecated/kt82555/deprecatedHiddenCompanionObjectReferencedByTypealias.kt	rejects valid	deprecatedHiddenCompanionObjectReferencedByTypealias.kt:14	DEPRECATION_ERROR	'Outer.C.Companion' is deprecated with level HIDDEN
-tests/deprecated/kt82555/deprecatedHiddenObjectVsContextProperty.kt	rejects invalid	deprecatedHiddenObjectVsContextProperty.kt:22	DEPRECATION_ERROR	'Obj.Nested' is deprecated with level HIDDEN
-tests/deprecated/kt82555/deprecatedHiddenTypealiasedUsedAsQualifier.kt	rejects invalid	deprecatedHiddenTypealiasedUsedAsQualifier.kt:13	DEPRECATION_ERROR	'Impl' is deprecated with level HIDDEN
-tests/deprecated/kt82555/hiddenCompanionInClassVsContextProperty.kt	rejects invalid	hiddenCompanionInClassVsContextProperty.kt:25	DEPRECATION_ERROR	'Outer.Nested.Companion' is deprecated with level HIDDEN
-tests/deprecated/kt82555/propertyInCompanionVsDeprecatedClassWithHiddenCompanion.kt	rejects invalid	propertyInCompanionVsDeprecatedClassWithHiddenCompanion.kt:17	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is C.A.Companion but Int was expected
-tests/deprecated/kt82555/propertyInCompanionVsDeprecatedClassWithHiddenCompanion.kt	rejects invalid	propertyInCompanionVsDeprecatedClassWithHiddenCompanion.kt:19	DEPRECATION_ERROR	'C.A.Companion' is deprecated with level HIDDEN
-tests/deprecated/kt82555/propertyInCompanionVsDeprecatedHiddenObject.kt	rejects valid	propertyInCompanionVsDeprecatedHiddenObject.kt:15	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is C.A but Int was expected
-tests/deprecated/kt82555/propertyInCompanionVsDeprecatedHiddenObject.kt	rejects valid	propertyInCompanionVsDeprecatedHiddenObject.kt:17	DEPRECATION_ERROR	'C.A' is deprecated with level HIDDEN
-tests/deprecated/kt82555/propertyInCompanionVsDeprecatedHiddenObject.kt	rejects valid	propertyInCompanionVsDeprecatedHiddenObject.kt:18	DEPRECATION_ERROR	'C.A' is deprecated with level HIDDEN
-tests/deprecated/kt82555/propertyInCompanionVsDeprecatedHiddenObject.kt	rejects valid	propertyInCompanionVsDeprecatedHiddenObject.kt:18	UNRESOLVED_REFERENCE	unresolved reference: toLong
-tests/deprecated/kt82555/propertyInCompanionVsDeprecatedHiddenObject.kt	rejects valid	propertyInCompanionVsDeprecatedHiddenObject.kt:19	DEPRECATION_ERROR	'C.A' is deprecated with level HIDDEN
-tests/deprecated/kt82555/propertyInCompanionVsDeprecatedHiddenObject.kt	rejects valid	propertyInCompanionVsDeprecatedHiddenObject.kt:19	UNRESOLVED_REFERENCE	unresolved reference: toLong
-tests/deprecated/kt82555/starImportedSealedVsImportedWithHiddenCompanion.kt	rejects invalid	main.kt:12	DEPRECATION_ERROR	'Some.Companion' is deprecated with level HIDDEN
-tests/deprecated/kt84299.kt	rejects invalid	kt84299.kt:47	DEPRECATION_ERROR	'HiddenCase.Y.Companion' is deprecated with level HIDDEN
-tests/deprecated/kt84299.kt	rejects invalid	kt84299.kt:50	DEPRECATION_ERROR	'HiddenCase.Y.Companion' is deprecated with level HIDDEN
 tests/dynamicTypes/withInvisibleSynthesized.kt	rejects invalid	k.kt:6	UNRESOLVED_REFERENCE	unresolved reference: sam
 tests/enum/entries/entriesPropertyImportPrioritized.kt	rejects invalid	entriesPropertyImportPrioritized.kt:4	UNRESOLVED_IMPORT	unresolved import: MyEnum.entries
 tests/enum/referenceToPreviousEnum.kt	rejects invalid	referenceToPreviousEnum.kt:12	NO_VALUE_FOR_PARAMETER	no function 'valueOf' takes 1 arguments
