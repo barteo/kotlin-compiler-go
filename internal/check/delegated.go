@@ -55,7 +55,10 @@ func (c *Checker) localDelegate(s *syntax.VarStmt) {
 	} else {
 		dt = c.value(s.Delegate, want)
 	}
-	if dt.K != types.Invalid {
+	stubbed := false
+	if st, ok := c.stubDelegateOp(dt, "provideDelegate", s.Delegate); ok {
+		dt, stubbed = st, true
+	} else if dt.K != types.Invalid {
 		// The delegate is the result of its provideDelegate operator, if
 		// it has one.
 		null := &syntax.NullLit{}
@@ -74,7 +77,12 @@ func (c *Checker) localDelegate(s *syntax.VarStmt) {
 	m := &syntax.Member{X: id, Name: "getValue"}
 	s.Get = &syntax.Call{Fun: m, Args: []syntax.Expr{null, ref}, Operator: true}
 	id.P, null.P, m.P, s.Get.P = s.P, s.P, s.P, s.P
-	if s.Type != nil {
+	if st, ok := c.stubDelegateOp(dt, "getValue", s.Delegate); ok && s.Type == nil && !stubbed {
+		n := len(c.errs)
+		c.value(s.Get, noWant)
+		c.errs = c.errs[:n] // the stub receiver's, which stubDelegateOp replaced
+		t = st
+	} else if s.Type != nil {
 		c.assignable(c.value(s.Get, t), t, s.Delegate.Pos(), "DELEGATE_SPECIAL_FUNCTION_RETURN_TYPE_MISMATCH")
 	} else {
 		t = c.value(s.Get, noWant)
@@ -96,6 +104,34 @@ func (c *Checker) localDelegate(s *syntax.VarStmt) {
 	if !c.scope.declare(s.Sym) {
 		c.errorf(s.P, "REDECLARATION", "conflicting declarations: %s", s.Name)
 	}
+}
+
+// stubDelegateOp returns the result of operator name, getValue or
+// provideDelegate, of a local's delegate x of type dt that is still a
+// builder's variable, if it is a generic extension of its own type
+// parameter, as fun <T> T.getValue(...): T, and reports its type
+// parameters as K2 does: it takes the variable for T, which nothing
+// infers then, on the delegate, and the local has the variable's type,
+// whose members then are the builder's stub receiver's errors.
+func (c *Checker) stubDelegateOp(dt types.Type, name string, x syntax.Expr) (types.Type, bool) {
+	if c.stub(dt.Flex()) == nil {
+		return types.InvalidType, false
+	}
+	for _, cl := range c.extCallees(name, dt) {
+		f := cl.f
+		if !f.Operator || !f.Recv.IsParam() || f.Recv.N || !slices.Contains(f.TypeParams, f.Recv.Param()) {
+			continue
+		}
+		ret := types.Subst{f.Recv.Param(): types.Arg{T: dt}}.Apply(f.Ret)
+		if ret.HasParams() {
+			continue
+		}
+		for _, tp := range f.TypeParams {
+			c.errorf(syntax.StartPos(x), "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", tp.Name)
+		}
+		return ret, true
+	}
+	return types.InvalidType, false
 }
 
 // inferDelegate checks delegate x of a property of type pt, whose
