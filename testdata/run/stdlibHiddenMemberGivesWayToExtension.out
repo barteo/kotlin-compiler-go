@@ -1,0 +1,8 @@
+ext true a
+ext false b
+ext c
+member 1
+generic ext d!
+ext true e
+ext f
+member 2
