@@ -156,7 +156,7 @@ its first module) into `-jvm-default` and `-jvm-target`, removes
 diagnostic markup, and looks for `box()` in the class `kotlinc` puts it
 in. It skips tests for other backends, tests `kotlinc`'s JVM backend
 ignores, and tests that need `LANGUAGE` features, compiler arguments,
-Java sources, or modules with `dependsOn`, and the one test that
+or modules with `dependsOn`, and the one test that
 compiles only against a JDK before 21 (`extensionFunctions/kt475`:
 there `array.last = "5"` assigns the synthetic `val` of JDK 21's
 `ArrayList.getLast()`, which `kotlinc` rejects too). A `LANGUAGE` that
@@ -174,6 +174,17 @@ directory gets one. `javaDirect/` is skipped (`-Xjava-direct`): those
 are the regression tests of the Java facade over a syntax tree
 (`compiler/java-direct`), whose own test classes run every test with
 `-Xjava-direct`; no directive asks for it.
+
+A test's Java sources are read by `kc` as in the diagnostics tests (see
+*Diagnostics tests*), and those of the last module, which call its
+Kotlin code, are then compiled with `javac` against its classes, into
+the directory `box()` runs from; `javac`'s errors count as linkage
+errors, as they mean that something the Java code calls isn't there.
+`-suite` runs the tests of another directory of `compiler/testData`
+than `codegen/box`, such as `codegen/boxJvm`, whose tests mix Kotlin
+and Java more; `bench/kotlin-tests.sh` checks out
+`codegen/boxJvm/inlineClasses/jvmExposeBoxed` for it. Tests with
+`JVM_EXPOSE_BOXED` (`-Xjvm-expose-boxed`) are skipped.
 
 | Category | What happened |
 |:---|:---|
