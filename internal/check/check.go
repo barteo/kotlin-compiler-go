@@ -78,6 +78,8 @@ type Universe struct {
 	explicitAPI, explicitReturnTypes APIMode
 	// notMultiplatform is Options.NotMultiplatform.
 	notMultiplatform bool
+	// jvmExposeBoxed is Options.JvmExposeBoxed.
+	jvmExposeBoxed bool
 	// returnValues is Options.ReturnValues. rvOwners are the program's
 	// classes, with their files' checkers, and rvDone the declarations
 	// whose return value statuses returnValueStatuses computed.
@@ -1204,6 +1206,10 @@ type Options struct {
 	// as kotlinc's without -Xmulti-platform: the expect and actual
 	// modifiers are errors (NOT_A_MULTIPLATFORM_COMPILATION).
 	NotMultiplatform bool
+	// JvmExposeBoxed is kotlinc's -Xjvm-expose-boxed: every declaration
+	// that @JvmExposeBoxed could expose is exposed, as if its class had
+	// the annotation, and those it can't are left as they are.
+	JvmExposeBoxed bool
 	// Probe, if it isn't nil, keeps what is in scope where the check
 	// reaches its identifier, for completion: see Probe.
 	Probe *Probe
@@ -1305,7 +1311,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		c.shadowedErrors()
 		c.dslErrors()
 		c.versionOverloads()
-		c.exposeBoxed(c.file.Decls, nil, false, false)
+		c.exposeBoxed(c.file.Decls, nil, false, c.u.jvmExposeBoxed)
 		for _, d := range c.aliases {
 			c.aliasArrayNothing(d)
 		}
@@ -1428,7 +1434,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 		aliasFile: map[*types.AliasSym]*Checker{}, noJVMDefault: lib.NoJVMDefault, jvmDefaultCompat: lib.JVMDefaultCompat, parcelize: lib.Parcelize, serialization: lib.Serialization,
 		compose: lib.Compose, serialInterfaces: map[*syntax.ClassDecl]bool{}, optIns: lib.OptIns, metro: lib.MetroPlan, partial: opts.Signatures,
 		extraWarnings: opts.ExtraWarnings, experimentalWarnings: opts.ExperimentalWarnings,
-		explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, returnValues: opts.ReturnValues, jvmTarget: max(int(opts.JVMTarget), 52), noJVMTarget: opts.NoJVMTarget}
+		explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, jvmExposeBoxed: opts.JvmExposeBoxed, returnValues: opts.ReturnValues, jvmTarget: max(int(opts.JVMTarget), 52), noJVMTarget: opts.NoJVMTarget}
 	u.lookups, _ = rec.(LookupRecorder)
 	if o, ok := rec.(lookupOptOut); ok && !o.RecordsLookups() {
 		u.lookups = nil

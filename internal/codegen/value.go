@@ -233,6 +233,9 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 	for _, fd := range fds {
 		g.exposedValueMember(fd)
 	}
+	// The static methods of its companion's @JvmStatic members, as any
+	// class's.
+	g.staticStubs(cd)
 
 	// toString, hashCode and equals, unless declared, as their -impl
 	// methods and the instance methods that call them.

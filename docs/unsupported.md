@@ -324,9 +324,6 @@ own tests.
   equality (`@EqualityBound`), rich errors, multiplatform projects and
   the renaming short form of name-based destructuring,
   `val (a = p) = e` (see [Kotlin 2.5 gaps](kotlin-2.5-gaps.md)).
-- `kotlinc`'s `-Xjvm-expose-boxed`, which exposes every declaration it
-  can as `@JvmExposeBoxed` does: `kc` has no such option, so each
-  declaration (or its class) needs the annotation.
 - Local `external` functions inside an interface's members when the
   interface's methods are JVM default methods (`-jvm-default=enable`,
   the default, or `no-compatibility`), which are reported as unsupported: kotlinc writes

@@ -232,9 +232,6 @@ func commonSkip(t *test) string {
 			return d
 		}
 	}
-	if t.has("JVM_EXPOSE_BOXED") {
-		return "JVM_EXPOSE_BOXED" // -Xjvm-expose-boxed, which kc doesn't have
-	}
 	if t.anyOf("LAMBDAS", "CLASS") {
 		return "LAMBDAS: CLASS" // -Xlambdas=class, which kc doesn't have
 	}

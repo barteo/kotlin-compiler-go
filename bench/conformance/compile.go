@@ -175,6 +175,9 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 			args = append(args, "-jvm-default="+mode)
 		}
 		args = append(args, explicitAPIFlags(t, m)...)
+		if hasDirective(t, m, "JVM_EXPOSE_BOXED") {
+			args = append(args, "-Xjvm-expose-boxed")
+		}
 		if mode := returnValueMode(t, m); mode != "" {
 			args = append(args, "-Xreturn-value-checker="+mode)
 		}
@@ -605,11 +608,7 @@ func moduleDeps(mods []*module, outs []string, m *module) (cp, friends []string)
 // tests of extraCheckers, which expect EMPTY_RANGE.
 func checkerFlags(t *test, m *module) []string {
 	var flags []string
-	has := func(d string) bool {
-		_, inModule := m.directives[d]
-		_, inTest := t.global[d]
-		return inModule || inTest
-	}
+	has := func(d string) bool { return hasDirective(t, m, d) }
 	if has("WITH_EXTRA_CHECKERS") || strings.HasPrefix(t.path, "tests/controlFlowAnalysis/deadCode/") ||
 		strings.HasPrefix(t.path, "tests/extraCheckers/") {
 		flags = append(flags, "-Wextra")
@@ -669,6 +668,15 @@ func returnValueMode(t *test, m *module) string {
 // first module, or "" for the default.
 func jvmDefaultMode(t *test, m *module) string {
 	return moduleDirective(t, m, "JVM_DEFAULT_MODE")
+}
+
+// hasDirective reports whether module m, or the test before its first
+// module, has directive name, as JVM_EXPOSE_BOXED (-Xjvm-expose-boxed),
+// which has no value.
+func hasDirective(t *test, m *module, name string) bool {
+	_, inModule := m.directives[name]
+	_, inTest := t.global[name]
+	return inModule || inTest
 }
 
 // moduleDirective returns the value of directive name in module m: its

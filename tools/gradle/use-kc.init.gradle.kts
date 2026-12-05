@@ -349,6 +349,8 @@ if (gradle.parent == null) {
         (callPrefixed(task, "getMultiPlatformEnabled") as org.gradle.api.provider.Provider<*>?)?.orNull == true
       }.getOrDefault(false)
       if (multiPlatform) args += "-Xmulti-platform"
+      // Every declaration that @JvmExposeBoxed could expose is, as kotlinc's -Xjvm-expose-boxed.
+      if ("-Xjvm-expose-boxed" in freeArgs) args += "-Xjvm-expose-boxed"
       // The JVM version the class files are for, the module's jvmTarget, as kotlinc's -jvm-target:
       // a library's inline functions built for a higher one are errors, as with kotlinc.
       option("getJvmTarget")?.let { call(it, "getTarget") as String }?.let { args += listOf("-jvm-target", it) }

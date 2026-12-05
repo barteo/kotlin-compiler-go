@@ -184,7 +184,7 @@ errors, as they mean that something the Java code calls isn't there.
 than `codegen/box`, such as `codegen/boxJvm`, whose tests mix Kotlin
 and Java more; `bench/kotlin-tests.sh` checks out
 `codegen/boxJvm/inlineClasses/jvmExposeBoxed` for it. Tests with
-`JVM_EXPOSE_BOXED` (`-Xjvm-expose-boxed`) are skipped.
+`JVM_EXPOSE_BOXED` are compiled with `-Xjvm-expose-boxed`.
 
 | Category | What happened |
 |:---|:---|
