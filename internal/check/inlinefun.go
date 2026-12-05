@@ -728,6 +728,9 @@ func (c *Checker) forwardedArgs(x *syntax.Call, cl *callee) {
 			continue // inlineUsage reports it
 		}
 		i := cl.paramIndex(k)
+		if cl.f.Builtin == types.ArrayInit && i == 1 {
+			continue // an array constructor's init is inlined
+		}
 		if sd := syntax.SourceInline(cl.f); sd != nil {
 			if i < len(sd.Inlinable) && sd.Inlinable[i] {
 				continue
