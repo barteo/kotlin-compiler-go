@@ -45,6 +45,30 @@ features from kotlinc's `LanguageVersionSettings.kt`:
   reports with `-Xjava-source-roots`, as the harness passes the tests'
   Java sources.
 
+Features of 2.4 and 2.5 whose tests the harness runs since it runs a
+test's toggled variant (`LANGUAGE_FEATURE_TOGGLED`) and its
+`JDK_KIND: FULL_JDK_21` tests, and that kc misses in part:
+
+- SkipHiddenObjectsInResolution (2.4, KT-82555): a companion object or
+  object deprecated with level HIDDEN still resolves, so kc rejects the
+  three `tests/deprecated/kt82555/` tests.
+- ForbidExposingLessVisibleTypesInInline (2.4, KTLC-283), in part:
+  LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR,
+  LESS_VISIBLE_TYPE_IN_INLINE_ACCESSED_SIGNATURE_ERROR and
+  CALLABLE_REFERENCE_TO_LESS_VISIBLE_DECLARATION_IN_INLINE_ERROR are
+  missed of some private, internal and package-private types, objects
+  and callable references in a more visible inline function (the
+  `tests/inline/exposing*.kt` tests).
+- ProhibitNotNullSmartCastsBasedOnFlexibleComponentsInEqualities (2.5,
+  KTLC-410): a comparison with a flexible value still smart-casts to
+  not null (the `tests/smartCasts/kt87278/` tests).
+- SPREAD_ON_SIGNATURE_POLYMORPHIC_CALL_ERROR, of a spread argument of a
+  `MethodHandle` or `VarHandle` call, isn't reported.
+
+The warnings of 2.5 that kc doesn't report, and those kotlinc 2.5 itself
+reports only with other language settings, are listed under "Warnings"
+in [unsupported.md](unsupported.md#the-language).
+
 Other new 2.5 language features may change behaviour that no test covers
 yet. `bench/conformance/features.go` reads them all, with every other
 feature on by default, from the tag's `LanguageVersionSettings.kt`.
