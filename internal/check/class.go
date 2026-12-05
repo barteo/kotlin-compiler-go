@@ -2391,7 +2391,19 @@ func (c *Checker) superCtor(d *syntax.ClassDecl) {
 	}
 	want := noWant
 	written := x.TypeArgs
-	if len(x.TypeArgs) > 0 && sc.OuterParams == 0 && c.superViaAlias(d, x) {
+	if hasUnderscore(x.TypeArgs) {
+		// object : Foo<_>() {}: the supertype's placeholder is an error
+		// type, reported where it is resolved, not one a call infers.
+		args := make([]*syntax.TypeArg, len(x.TypeArgs))
+		for i, a := range x.TypeArgs {
+			args[i] = a
+			if a.Underscore {
+				e := placeholderType
+				args[i] = &syntax.TypeArg{P: a.P, Type: &syntax.TypeRef{P: a.P, Known: &e}}
+			}
+		}
+		x.TypeArgs = args
+	} else if len(x.TypeArgs) > 0 && sc.OuterParams == 0 && c.superViaAlias(d, x) {
 		// A typealias's type arguments are its own, Alias<String> for
 		// typealias Alias<X> = Inv<X, Inv<X, X>>: its expansion, the
 		// supertype, gives the class's.

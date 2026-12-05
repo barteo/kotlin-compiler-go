@@ -237,7 +237,7 @@ func (c *Checker) castInfo(t types.Type, depth int) (castTypeInfo, bool) {
 			}
 			return c.castInfo(types.ClassType(k), depth+1)
 		}
-		if cls.Missing || mappedClasses[cls.Name] || cls.Anonymous {
+		if cls.Missing || mappedClasses[cls.Name] {
 			return castTypeInfo{}, false
 		}
 		if t.A != nil {

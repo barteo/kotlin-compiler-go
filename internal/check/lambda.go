@@ -549,6 +549,16 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 			}
 			x.Ctx = append(x.Ctx, s)
 		}
+		if w.known && !x.Anon && ok && slices.ContainsFunc(params[:w.ctx], isPlaceholder) {
+			// context(_) () -> Unit, whose placeholder K2 keeps as an
+			// error type: a call's lambda can't infer its implicit
+			// parameter, and an initializer's reports the error type.
+			if c.initExpr == syntax.Expr(x) {
+				c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: _")
+			} else {
+				c.errorf(x.P, "CANNOT_INFER_IT_PARAMETER_TYPE", "cannot infer type for lambda parameter. Specify it explicitly.")
+			}
+		}
 		params = params[w.ctx:]
 	}
 	if w.recv && len(params) > 0 && !leading && !anonRecvParam(x, w) && !(c.recvParamLambdas[x] && len(x.Params) == len(params)) {
@@ -653,7 +663,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 		x.It = &types.VarSym{Name: "it", Type: params[0], Kind: types.Param}
 		if params[0] == cyclicParamType && ok && len(c.errs) == errs0 {
 			c.errorf(x.P, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer a type for this parameter. Please specify it explicitly.")
-		} else if params[0].K == types.Invalid && params[0].D && ok {
+		} else if isPlaceholder(params[0]) && ok {
 			// An expected parameter type of an error type, a placeholder
 			// as foo<Int, (_) -> Unit> { { it } }, which K2 keeps in the
 			// function type: it can't infer it's.
@@ -663,6 +673,11 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 		c.errorf(x.P, c.lambdaMismatch(x), "expected %s, but 0 were declared", paramsString(params))
 		x.It = &types.VarSym{Name: "it", Type: types.InvalidType, Kind: types.Param}
 		ok, shape = false, true
+	}
+	if w.known && !x.Anon && ok && len(c.errs) == errs0 && isPlaceholder(w.ret) && c.initExpr != syntax.Expr(x) {
+		// (Int) -> _, whose placeholder K2 keeps as the result's error
+		// type: a call's lambda reports it, an initializer's doesn't.
+		c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: _")
 	}
 	if shape && !x.Anon && c.lambdaMismatch(x) != "ARGUMENT_TYPE_MISMATCH" {
 		// A lambda that doesn't fit the function type expected of it

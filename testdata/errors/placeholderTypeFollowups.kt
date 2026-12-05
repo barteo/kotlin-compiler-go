@@ -18,3 +18,14 @@ fun lambdas() {
     val annotated: Foo<@_ Int>? = null // ERROR type arguments are inferred only in calls
     val fine: (Foo<Int>) -> Int = { x: Foo<_> -> 10 } // ERROR type arguments are inferred only in calls
 }
+
+fun lambdaShapes() {
+    foo<Int, context(_) () -> Unit> { { "" } } // ERROR cannot infer type for lambda parameter
+    foo<Int, (Int) -> _> { { it } } // ERROR unresolved reference: _
+    val ctx: context(_) () -> Unit = { "" } // ERROR unresolved reference: _
+    val result: (Int) -> _ = { it } // ERROR type arguments are inferred only in calls
+}
+
+fun superCall() {
+    val o = object : Foo<_>() {} // ERROR this type is final
+}

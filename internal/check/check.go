@@ -1837,6 +1837,9 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 				} else if !c.enumEntryType(ref) {
 					c.errorf(ref.P, "UNRESOLVED_REFERENCE", "unresolved or unsupported type: %s", ref.Name)
 				}
+				if ref.Placeholder && !c.refLHS && !c.refLHSOuter {
+					return placeholderType
+				}
 				// As in K2, the members of a value of the type are
 				// unresolved: c.isInstance(x) for a c: j.Class<T>.
 				return errorNotNull
@@ -1946,7 +1949,7 @@ func (c *Checker) resolveFuncType(ref *syntax.TypeRef) types.Type {
 		// context parameter.
 		ctx := make([]types.Type, len(ref.Contexts))
 		for i, p := range ref.Contexts {
-			if ctx[i] = c.resolveType(p); ctx[i].K == types.Invalid {
+			if ctx[i] = c.resolveType(p); ctx[i].K == types.Invalid && !p.Placeholder {
 				return types.InvalidType
 			}
 			if reservedContext(ctx[i]) && !c.done[reservedRef{ref}] {
