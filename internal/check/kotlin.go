@@ -1781,7 +1781,7 @@ func (t *classTable) defaultImplsAnnots(cls *types.ClassSym, kc *kmeta.Class, an
 
 // annotate gives a Kotlin function of the class path its method's
 // annotations and @Deprecated, if m isn't nil.
-func annotate(f *types.FunSym, m *classfile.Member) {
+func (t *classTable) annotate(f *types.FunSym, m *classfile.Member) {
 	if m == nil {
 		return
 	}
@@ -1793,15 +1793,18 @@ func annotate(f *types.FunSym, m *classfile.Member) {
 	if len(f.Annotations) == 0 {
 		f.Annotations = nil
 	}
-	if m.Deprecated != nil && !m.Deprecated.Java {
-		f.Deprecated = classFileDeprecation(m.Deprecated)
+	if d, _ := t.memberDeprecation(m); d != nil && !d.Java {
+		f.Deprecated = classFileDeprecation(d)
+		// One whose @SinceKotlin version the API version doesn't reach
+		// is hidden from calls, as kotlinc's FutureApiDeprecationInfo.
+		f.Hidden = f.Hidden || d.Since != ""
 	}
 }
 
 // annotateProp gives the getter and setter of a property of the class
 // path, which may be nil, their methods' annotations and @Deprecated, and
 // the property's, which kotlinc keeps on its $annotations method.
-func annotateProp(p *kmeta.Property, annots map[string]*classfile.Member, get, set *types.FunSym) {
+func (t *classTable) annotateProp(p *kmeta.Property, annots map[string]*classfile.Member, get, set *types.FunSym) {
 	var prop *classfile.Member
 	if p.Synthetic != nil {
 		prop = annots[p.Synthetic.Name+p.Synthetic.Desc]
@@ -1811,12 +1814,12 @@ func annotateProp(p *kmeta.Property, annots map[string]*classfile.Member, get, s
 			continue
 		}
 		if sig := []*kmeta.JVMSig{p.Getter, p.Setter}[i]; sig != nil {
-			annotate(f, annots[sig.Name+sig.Desc])
+			t.annotate(f, annots[sig.Name+sig.Desc])
 		}
 		if prop != nil {
 			f.PropAnnotations = prop.Annotations
-			if prop.Deprecated != nil && !prop.Deprecated.Java {
-				f.Deprecated = classFileDeprecation(prop.Deprecated)
+			if d, _ := t.memberDeprecation(prop); d != nil && !d.Java {
+				f.Deprecated = classFileDeprecation(d)
 				// Hidden as the property is: KaSymbolProviderKt's
 				// KtDeclaration.symbol, moved to SymbolByPsiKt, of the
 				// same package and signature.
@@ -1827,16 +1830,37 @@ func annotateProp(p *kmeta.Property, annots map[string]*classfile.Member, get, s
 }
 
 // aliasRequires reports whether a typealias of the class path may have
-// an annotation that its uses must check: @Deprecated, or one that may be
-// an opt-in requirement marker. Such an alias of a class is kept as an
-// alias, which the checks see, rather than resolved as the class.
-func aliasRequires(a *kmeta.TypeAlias) bool {
+// an annotation that its uses must check: @Deprecated, one that may be
+// an opt-in requirement marker, or a @SinceKotlin version later than the
+// API version. Such an alias of a class is kept as an alias, which the
+// checks see, rather than resolved as the class.
+func (t *classTable) aliasRequires(a *kmeta.TypeAlias) bool {
 	for _, an := range a.Annotations {
 		if !neverMarker("L" + internalName(an.Class) + ";") {
 			return true
 		}
 	}
-	return false
+	v := aliasSince(a)
+	return v != "" && classfile.LaterThan(v, t.apiVersion())
+}
+
+// aliasSince returns the version of a typealias's @SinceKotlin, if it
+// has one and not @WasExperimental, or "".
+func aliasSince(a *kmeta.TypeAlias) string {
+	v := ""
+	for _, an := range a.Annotations {
+		switch an.Class {
+		case "kotlin/WasExperimental":
+			return ""
+		case "kotlin/SinceKotlin":
+			for _, arg := range an.Args {
+				if arg.Name == "version" {
+					v = arg.Value.Str
+				}
+			}
+		}
+	}
+	return v
 }
 
 // neverMarker reports whether the annotation with descriptor desc is one
@@ -1861,8 +1885,17 @@ func neverMarker(desc string) bool {
 }
 
 // aliasAnnotations gives a typealias of the class path the annotations
-// and @Deprecated its metadata keeps.
-func aliasAnnotations(s *types.AliasSym, a *kmeta.TypeAlias) {
+// and @Deprecated its metadata keeps, at the table's API version: one
+// whose @SinceKotlin version is later is hidden, unless it was
+// experimental, as kotlinc's FutureApiDeprecationInfo has it.
+func (t *classTable) aliasAnnotations(s *types.AliasSym, a *kmeta.TypeAlias) {
+	if v := aliasSince(a); v != "" && classfile.LaterThan(v, t.apiVersion()) {
+		for _, an := range a.Annotations {
+			s.Annotations = append(s.Annotations, "L"+internalName(an.Class)+";")
+		}
+		s.Deprecated = &types.Deprecation{Level: "HIDDEN", Since: v}
+		return
+	}
 	var d *types.Deprecation
 	since, notYet := "", false // the level @DeprecatedSinceKotlin gives
 	for _, an := range a.Annotations {
@@ -1881,7 +1914,7 @@ func aliasAnnotations(s *types.AliasSym, a *kmeta.TypeAlias) {
 		case "kotlin/DeprecatedSinceKotlin":
 			for _, arg := range an.Args {
 				switch {
-				case classfile.LaterThanAPI(arg.Value.Str):
+				case classfile.LaterThan(arg.Value.Str, t.apiVersion()):
 					// A version the API version hasn't reached.
 					notYet = notYet || arg.Name == "warningSince"
 				case arg.Name == "hiddenSince":
@@ -1905,10 +1938,11 @@ func aliasAnnotations(s *types.AliasSym, a *kmeta.TypeAlias) {
 // protected methods.
 // hiddenMethods returns the name+desc of a class's methods deprecated
 // with level HIDDEN.
-func hiddenMethods(info *classfile.Info) map[string]bool {
+func (t *classTable) hiddenMethods(info *classfile.Info) map[string]bool {
 	var m map[string]bool
-	for _, f := range info.Methods {
-		if f.Hidden {
+	for i := range info.Methods {
+		f := &info.Methods[i]
+		if _, hidden := t.memberDeprecation(f); hidden {
 			if m == nil {
 				m = map[string]bool{}
 			}
@@ -1923,10 +1957,11 @@ func hiddenMethods(info *classfile.Info) map[string]bool {
 // kotlinc writes a function annotated @JvmSynthetic or an inline one with
 // reified type parameters. A synthetic one annotated @Deprecated(level =
 // HIDDEN), which calls can't choose, is left out.
-func publicMethods(info *classfile.Info) map[string]bool {
+func (t *classTable) publicMethods(info *classfile.Info) map[string]bool {
 	m := make(map[string]bool, len(info.Methods))
-	for _, f := range info.Methods {
-		if f.Access&(classfile.AccPublic|classfile.AccProtected) == 0 || f.Hidden && f.Access&classfile.AccSynthetic != 0 {
+	for i := range info.Methods {
+		f := &info.Methods[i]
+		if _, hidden := t.memberDeprecation(f); f.Access&(classfile.AccPublic|classfile.AccProtected) == 0 || hidden && f.Access&classfile.AccSynthetic != 0 {
 			continue
 		}
 		m[f.Name+f.Desc] = f.Access&classfile.AccSynthetic == 0
@@ -2112,7 +2147,7 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 			e = a.Underlying
 		}
 		s := &types.AliasSym{Name: a.Name, Outer: cls, Resolved: true}
-		aliasAnnotations(s, a)
+		t.aliasAnnotations(s, a)
 		ascope := tscope{}
 		atps, aok := t.ktypeParams(a.TypeParams, s, ascope)
 		if at, tok := t.ktype(e, ascope); aok && tok {
@@ -2188,7 +2223,7 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 	if cls.TypeParams == nil && len(kc.TypeParams) > 0 {
 		return // members would refer to the type parameters
 	}
-	methods := publicMethods(info)
+	methods := t.publicMethods(info)
 	// The members of an object annotated @JvmStatic are static methods.
 	statics := map[string]bool{}
 	if cls.Object {
@@ -2231,7 +2266,7 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 			continue
 		}
 		sym := t.kfun(f, cls, scope, methods)
-		annotate(sym, annots[f.JVM.Name+f.JVM.Desc])
+		t.annotate(sym, annots[f.JVM.Name+f.JVM.Desc])
 		sym.Throws = throws[f.JVM.Name+f.JVM.Desc]
 		if sym.Unsupported && sym.Inline == nil && hidden[f.JVM.Name+f.JVM.Desc] {
 			// @Deprecated(level = HIDDEN): a synthetic method, which
@@ -2311,7 +2346,7 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 		if p.Recv != nil {
 			if g := t.memberExtProp(p, cls, scope, methods); g != nil {
 				inlineIn(cls.Name, g, g.ExtSetter)
-				annotateProp(p, annots, g, g.ExtSetter)
+				t.annotateProp(p, annots, g, g.ExtSetter)
 				g.Static = statics[g.JVM()+g.Desc]
 				if g.ExtSetter != nil {
 					g.ExtSetter.Static = statics[g.ExtSetter.JVM()+g.ExtSetter.Desc]
@@ -2328,7 +2363,7 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 		}
 		if kp := t.kprop(p, cls, scope, methods, metaGetter, metaSetter); kp != nil {
 			inlineIn(cls.Name, kp.Getter, kp.Setter)
-			annotateProp(p, annots, kp.Getter, kp.Setter)
+			t.annotateProp(p, annots, kp.Getter, kp.Setter)
 			if cls.Value {
 				kp.Getter.Impl, kp.Getter.Facade = true, cls.Name
 			}
@@ -2391,7 +2426,7 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 			f.Params, ok = t.kparams(k.Params, scope, true)
 			f.Unsupported = !ok
 			matchJVM(f)
-			annotate(f, annots[k.JVM.Name+k.JVM.Desc])
+			t.annotate(f, annots[k.JVM.Name+k.JVM.Desc])
 			f.Hidden = f.Deprecated != nil && f.Deprecated.Level == "HIDDEN"
 			if internal {
 				cls.InternalCtors = append(cls.InternalCtors, f)
@@ -2755,7 +2790,7 @@ func (t *classTable) read(p *kpkg) *kpkg {
 				if facade == "" {
 					facade = part.Class
 				}
-				read[i] = &kpart{meta: meta, facade: facade, pkg: info.Kotlin.PN, class: part.Class, methods: publicMethods(info), friend: t.friend(part.Class), low: lowPriority(info), hidden: hiddenMethods(info), annots: annotatedMethods(info)}
+				read[i] = &kpart{meta: meta, facade: facade, pkg: info.Kotlin.PN, class: part.Class, methods: t.publicMethods(info), friend: t.friend(part.Class), low: lowPriority(info), hidden: t.hiddenMethods(info), annots: annotatedMethods(info)}
 			})
 		}
 		wg.Wait()
@@ -2942,7 +2977,7 @@ func (t *classTable) pkgFun(pkg, name string, e *kfunEntry) *types.FunSym {
 	sym.Facade, sym.Pkg = part.facade, part.pkg
 	inlineIn(part.class, sym)
 	sym.LowPriority = part.low[e.key]
-	annotate(sym, part.annots[e.key])
+	t.annotate(sym, part.annots[e.key])
 	if sym.Why != "" && typesOK(sym) {
 		intrinsic(sym, part.facade, f.JVM)
 	}
@@ -3072,7 +3107,7 @@ func (t *classTable) pkgExtPropsIn(r *pkgRef, name string) []*types.FunSym {
 			}
 			t.accessorContracts(pr, sym, sym.ExtSetter, true, scope)
 			inlineIn(part.class, sym, sym.ExtSetter)
-			annotateProp(pr, part.annots, sym, sym.ExtSetter)
+			t.annotateProp(pr, part.annots, sym, sym.ExtSetter)
 			gs = append(gs, sym)
 		}
 	}
@@ -3170,8 +3205,8 @@ func (t *classTable) pkgVarIn(r *pkgRef, name string) *types.VarSym {
 			if pr.Synthetic != nil {
 				if m := part.annots[pr.Synthetic.Name+pr.Synthetic.Desc]; m != nil {
 					v.Annotations = m.Annotations
-					if m.Deprecated != nil && !m.Deprecated.Java {
-						v.Deprecated = classFileDeprecation(m.Deprecated)
+					if d, _ := t.memberDeprecation(m); d != nil && !d.Java {
+						v.Deprecated = classFileDeprecation(d)
 					}
 				}
 			}
@@ -3348,7 +3383,7 @@ func (t *classTable) pkgClassAlias(r *pkgRef, name string) *types.ClassSym {
 			continue
 		}
 		for _, a := range as {
-			if c := t.aliasClass(a); c != nil && public(a.Flags.Visibility(), part.friend) && !aliasRequires(a) {
+			if c := t.aliasClass(a); c != nil && public(a.Flags.Visibility(), part.friend) && !t.aliasRequires(a) {
 				found = c
 			}
 		}
@@ -3388,11 +3423,11 @@ func (t *classTable) pkgAliasIn(r *pkgRef, name string) *types.AliasSym {
 			if e == nil {
 				e = a.Underlying
 			}
-			if !public(a.Flags.Visibility(), part.friend) || t.aliasClass(a) != nil && !aliasRequires(a) || e == nil {
+			if !public(a.Flags.Visibility(), part.friend) || t.aliasClass(a) != nil && !t.aliasRequires(a) || e == nil {
 				continue
 			}
 			s := &types.AliasSym{Name: name, Pkg: pkg, Resolved: true}
-			aliasAnnotations(s, a)
+			t.aliasAnnotations(s, a)
 			scope := tscope{}
 			tps, ok := t.ktypeParams(a.TypeParams, s, scope)
 			typ, tok := t.ktype(e, scope)

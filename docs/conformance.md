@@ -184,7 +184,10 @@ errors, as they mean that something the Java code calls isn't there.
 than `codegen/box`, such as `codegen/boxJvm`, whose tests mix Kotlin
 and Java more; `bench/kotlin-tests.sh` checks out
 `codegen/boxJvm/inlineClasses/jvmExposeBoxed` for it. Tests with
-`JVM_EXPOSE_BOXED` (`-Xjvm-expose-boxed`) are skipped.
+`JVM_EXPOSE_BOXED` are compiled with `-Xjvm-expose-boxed`, and those
+with `API_VERSION`, by both compilers, with `-api-version`; those of an
+API version `kotlinc` 2.5 no longer supports (1.x to 2.1) or of one
+later than its language version are skipped, in both modes.
 
 | Category | What happened |
 |:---|:---|
@@ -350,16 +353,20 @@ tests use (`diagnostics/helpers/jsr305_test_annotations`, with
 `third-party/java8-annotations`, whose jSpecify annotations it uses and
 whose JetBrains `@NotNull` and `@Nullable` are type annotations, as its
 markup reads them: `@NotNull String...` makes the elements not null
-(`j+k/jSpecifyWithVarargs.kt`). `kc` has `kotlinc`'s default report
-levels of the annotations and no options to change them, so a test that
-sets one other than the default is skipped: `JSPECIFY_STATE` other than
-`strict`, `JSR305_GLOBAL_REPORT` other than `warn`,
-`JSR305_MIGRATION_REPORT`, `JSR305_SPECIAL_REPORT`,
+(`j+k/jSpecifyWithVarargs.kt`). Both compilers get
+the JSR-305 report levels of `JSR305_GLOBAL_REPORT`,
+`JSR305_MIGRATION_REPORT` and `JSR305_SPECIAL_REPORT` as `-Xjsr305`
+flags (`strict`, `under-migration:warn`, `@MyNonnull:ignore`). `kc` has
+`kotlinc`'s default report levels of the other annotations and no
+options to change them, so a test that sets one other than the default
+is skipped: `JSPECIFY_STATE` other than `strict`,
 `NULLABILITY_ANNOTATIONS` and `ANNOTATIONS_PATH`. So is a test that uses
-`@UnderMigration`, a JSR-305 annotation's own report level, which the
-infrastructure's markup follows but `kotlinc`'s command line doesn't,
-and one that imports Vert.x's or Jakarta's annotations, which the
-infrastructure takes from Maven, not from the checkout.
+`@UnderMigration`, a JSR-305 annotation's own report level, with a
+global level other than `warn` and no under-migration level: the
+infrastructure's markup then follows the annotation's own level, but
+`kotlinc`'s command line takes the global level for it. And so is one
+that imports Vert.x's or Jakarta's annotations, which the infrastructure
+takes from Maven, not from the checkout.
 
 Some *accepts invalid* tests are out of `kc`'s reach, and stay so.
 `kotlinc` compiles them under the harness too (see the self-check

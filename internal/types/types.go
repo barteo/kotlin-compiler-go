@@ -1858,6 +1858,10 @@ func KotlinParamsDesc(d string, f *FunSym) string {
 type Deprecation struct {
 	Message string
 	Level   string // WARNING, ERROR or HIDDEN
+	// Since is set on the deprecation, of level HIDDEN, of a declaration
+	// whose @SinceKotlin version the API version doesn't reach: that
+	// version, which kotlinc's API_NOT_AVAILABLE names.
+	Since string
 }
 
 // InlineFlags are the crossinline and noinline flags of each value

@@ -435,7 +435,7 @@ func fileAnnotation(f *syntax.File, name string) *syntax.Annotation {
 //
 // It also records, on their symbols, the declarations @JvmExposeBoxed
 // exposes (see exposure): those it annotates, and those of a class it
-// annotates, if propagated.
+// annotates, if propagated, as all are with -Xjvm-expose-boxed.
 func (c *Checker) exposeBoxed(ds []syntax.Decl, owner *types.ClassSym, outer, propagated bool) {
 	report := func(as []syntax.Annotation, private bool, target string) {
 		if !private {
@@ -521,6 +521,9 @@ func (c *Checker) exposeBoxed(ds []syntax.Decl, owner *types.ClassSym, outer, pr
 				report(sc.Annotations, private || sc.Visibility == syntax.Private, "")
 			}
 			classAnn := d.Find("", "JvmExposeBoxed")
+			// The class's declarations are exposed if it has the
+			// annotation, or all are, as with -Xjvm-expose-boxed.
+			implied := classAnn != nil || c.u.jvmExposeBoxed
 			if a := d.CtorMods.Find("", "JvmExposeBoxed"); a != nil && d.Sym != nil {
 				c.uselessExposeBoxed(a, exposedFun{owner: d.Sym, params: varTypes(d.Sym.CtorParams)})
 			}
@@ -543,7 +546,7 @@ func (c *Checker) exposeBoxed(ds []syntax.Decl, owner *types.ClassSym, outer, pr
 					if d.Sym.Value {
 						e.ret = d.Sym.This()
 					}
-					f.Exposed, _ = e.exposure(m.Find("", "JvmExposeBoxed"), classAnn != nil, private || m.Visibility == syntax.Private, "", "<init>")
+					f.Exposed, _ = e.exposure(m.Find("", "JvmExposeBoxed"), implied, private || m.Visibility == syntax.Private, "", "<init>")
 				}
 				ctor(&d.CtorMods, d.Sym.Ctor)
 				for _, sc := range d.Secondaries() {
@@ -552,7 +555,7 @@ func (c *Checker) exposeBoxed(ds []syntax.Decl, owner *types.ClassSym, outer, pr
 					}
 				}
 			}
-			if classAnn != nil && d.Sym != nil && d.Sym.Data {
+			if implied && d.Sym != nil && d.Sym.Data {
 				// A data class's componentN and copy, which kotlinc
 				// generates before it exposes the class's members.
 				for name, fs := range d.Sym.Methods {
@@ -587,13 +590,13 @@ func (c *Checker) exposeBoxed(ds []syntax.Decl, owner *types.ClassSym, outer, pr
 					}
 					a := cp.Find(target, "JvmExposeBoxed")
 					if target == "get" {
-						v.ExposedGetter, _ = f.exposure(a, classAnn != nil, priv, v.JVMGetter, types.GetterName(v.Name))
+						v.ExposedGetter, _ = f.exposure(a, implied, priv, v.JVMGetter, types.GetterName(v.Name))
 					} else {
-						v.ExposedSetter, _ = f.exposure(a, classAnn != nil, priv, v.JVMSetter, types.SetterName(v.Name))
+						v.ExposedSetter, _ = f.exposure(a, implied, priv, v.JVMSetter, types.SetterName(v.Name))
 					}
 				}
 			}
-			c.exposeBoxed(d.Members, d.Sym, private, classAnn != nil)
+			c.exposeBoxed(d.Members, d.Sym, private, implied)
 		}
 	}
 }

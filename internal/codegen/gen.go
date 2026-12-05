@@ -292,6 +292,9 @@ type Options struct {
 	// does: classes get bridges to the default methods they inherit from
 	// Kotlin interfaces. See defaultBridges.
 	JVMDefaultCompat bool
+	// APIVersion is kotlinc's -api-version, or "" for the latest, which
+	// some of the code kotlinc generates depends on: see apiBelow.
+	APIVersion string
 	// Cache is shared by the files of a compilation, which compute what
 	// it holds once; if nil, each file has its own.
 	Cache *Cache

@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -34,32 +35,32 @@ const (
 	foreignJSR305Test = "compiler/testData/diagnostics/helpers/jsr305_test_annotations"
 )
 
-// foreignSkip returns why a test of foreignSuite isn't run, or "": kc has
-// kotlinc's default report levels of the annotations and no options to
-// change them (-Xjsr305, -Xjspecify-annotations,
-// -Xnullability-annotations), so a test that sets one other than its
-// default is skipped.
+// foreignSkip returns why a test of foreignSuite isn't run, or "": kc
+// has kotlinc's default report levels of the annotations but JSR-305's
+// (-Xjsr305, see jsr305Flags), and no options to change them
+// (-Xjspecify-annotations, -Xnullability-annotations), so a test that
+// sets one other than its default is skipped.
 func foreignSkip(t *test) string {
 	if !strings.HasPrefix(t.path, foreignSuite) {
 		return ""
 	}
-	for _, d := range []struct{ name, def string }{{"JSPECIFY_STATE", "strict"}, {"JSR305_GLOBAL_REPORT", "warn"}} {
-		for _, v := range t.values(d.name) {
-			if v != d.def {
-				return d.name + ": " + v
-			}
+	for _, v := range t.values("JSPECIFY_STATE") {
+		if v != "strict" {
+			return "JSPECIFY_STATE: " + v
 		}
 	}
-	for _, d := range []string{"JSR305_MIGRATION_REPORT", "JSR305_SPECIAL_REPORT", "NULLABILITY_ANNOTATIONS", "ANNOTATIONS_PATH"} {
+	for _, d := range []string{"NULLABILITY_ANNOTATIONS", "ANNOTATIONS_PATH"} {
 		if t.has(d) {
 			return d
 		}
 	}
-	// A JSR-305 annotation's own report level, which the test
-	// infrastructure's markup follows but kotlinc's command line, which
-	// the harness checks itself with (-kotlinc), doesn't.
 	for _, f := range t.files() {
-		if strings.Contains(f.text, "@UnderMigration") {
+		// A JSR-305 annotation's own report level, @UnderMigration's,
+		// which the test infrastructure's markup follows where the global
+		// level isn't warn and no under-migration level is set, but
+		// kotlinc's command line doesn't: there, -Xjsr305's global level
+		// is its under-migration level too.
+		if strings.Contains(f.text, "@UnderMigration") && !t.has("JSR305_MIGRATION_REPORT") && slices.ContainsFunc(t.values("JSR305_GLOBAL_REPORT"), func(v string) bool { return v != "warn" }) {
 			return "@UnderMigration"
 		}
 		// Annotations that the test infrastructure takes from Maven, not
@@ -71,6 +72,24 @@ func foreignSkip(t *test) string {
 		}
 	}
 	return ""
+}
+
+// jsr305Flags returns the -Xjsr305 flags of test t's JSR-305 directives,
+// for both compilers, as kotlinc's JvmForeignAnnotationsConfigurator sets
+// them: JSR305_GLOBAL_REPORT's level, JSR305_MIGRATION_REPORT's as
+// under-migration, and JSR305_SPECIAL_REPORT's annotations' (MyNonnull:strict).
+func jsr305Flags(t *test) []string {
+	var flags []string
+	for _, v := range t.values("JSR305_GLOBAL_REPORT") {
+		flags = append(flags, "-Xjsr305="+v)
+	}
+	for _, v := range t.values("JSR305_MIGRATION_REPORT") {
+		flags = append(flags, "-Xjsr305=under-migration:"+v)
+	}
+	for _, v := range t.values("JSR305_SPECIAL_REPORT") {
+		flags = append(flags, "-Xjsr305=@"+v)
+	}
+	return flags
 }
 
 // buildForeign compiles the annotations of foreignRoots and JSR-305's in

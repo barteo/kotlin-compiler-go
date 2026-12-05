@@ -171,8 +171,18 @@ own tests.
     annotations say may be null, whose branches cover every value but
     null, and `WHEN_SUBJECT_CAN_BE_NULL_IN_JAVA` of one whose subject is
     a platform value of an enum or `Boolean` that no annotation says
-    isn't null. `kc` has no `-Xjsr305` or `-Xnullability-annotations`
-    options to change the report levels.
+    isn't null. `-Xjsr305` sets the report levels of JSR-305's
+    nicknames and defaults as `kotlinc`'s does: `ignore` leaves them
+    out, and with it jSpecify's and Chromium's defaults, `strict` makes
+    types by them, as the annotations `kotlinc` always reads do, and
+    `under-migration:` and `@fq.Name:` set those of annotations marked
+    `@UnderMigration` and of one annotation, whose own
+    `@UnderMigration` status is its level otherwise. Strict defaults
+    don't reach type arguments, and a Java override's strict nullability
+    is merged with the methods' it overrides only by the top of its
+    types. `kc` has no `-Xnullability-annotations` or
+    `-Xjspecify-annotations` options to change the other annotations'
+    report levels.
   - Type checks and casts, such as `USELESS_IS_CHECK`,
     `IMPOSSIBLE_IS_CHECK_WARNING`, `USELESS_CAST` and
     `CAST_NEVER_SUCCEEDS`, are judged as `kotlinc` judges them, by the
@@ -330,9 +340,6 @@ own tests.
   equality (`@EqualityBound`), rich errors, multiplatform projects and
   the renaming short form of name-based destructuring,
   `val (a = p) = e` (see [Kotlin 2.5 gaps](kotlin-2.5-gaps.md)).
-- `kotlinc`'s `-Xjvm-expose-boxed`, which exposes every declaration it
-  can as `@JvmExposeBoxed` does: `kc` has no such option, so each
-  declaration (or its class) needs the annotation.
 - Local `external` functions inside an interface's members when the
   interface's methods are JVM default methods (`-jvm-default=enable`,
   the default, or `no-compatibility`), which are reported as unsupported: kotlinc writes
@@ -342,9 +349,14 @@ own tests.
   and metadata. Markers and deprecations with level `WARNING` (Java's
   `@Deprecated` and a Java source's javadoc `@deprecated` among them)
   give the warnings `OPT_IN_USAGE` and `DEPRECATION`. `@DeprecatedSinceKotlin`'s
-  versions are judged against API version 2.5, `kotlinc` 2.5's default,
-  and `@SinceKotlin`'s are read as if reached; `kc` has no
-  `-api-version`. A class path's typealias opts in to nothing, as the
+  versions are judged against the API version, `-api-version` (2.2 to
+  2.5, as `kotlinc` 2.5 takes), and a class path's declarations of a
+  later `@SinceKotlin` version are hidden, as K2's
+  `FutureApiDeprecationInfo`: calls and properties are unresolved, types,
+  typealiases and the constructors of such classes are `API_NOT_AVAILABLE`,
+  and those of `@WasExperimental` are kept. The program's own
+  `@SinceKotlin` hides only its functions, not its classes, properties or
+  typealiases. A class path's typealias opts in to nothing, as the
   `@OptIn` it may have had in its source isn't in its class files: the
   markers of what it expands to are required of its uses.
 - A class of the program with the name of a class of the class path

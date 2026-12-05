@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 )
 
 // A test is one test file of the Kotlin repository: its directives, and
@@ -227,13 +229,20 @@ func commonSkip(t *test) string {
 	if r := pathSkip(t); r != "" {
 		return r
 	}
-	for _, d := range []string{"API_VERSION", "LANGUAGE_VERSION", "FREE_COMPILER_ARGS", "ASSERTIONS_MODE", "ALLOW_KOTLIN_PACKAGE"} {
+	for _, v := range t.values("API_VERSION") {
+		if v == "LATEST" {
+			continue
+		}
+		if _, err := classfile.ParseAPIVersion(v); err != nil {
+			// 1.x and 2.0-2.1, which kotlinc 2.5 no longer supports, and
+			// those later than its language version.
+			return "API_VERSION"
+		}
+	}
+	for _, d := range []string{"LANGUAGE_VERSION", "FREE_COMPILER_ARGS", "ASSERTIONS_MODE", "ALLOW_KOTLIN_PACKAGE"} {
 		if t.has(d) {
 			return d
 		}
-	}
-	if t.has("JVM_EXPOSE_BOXED") {
-		return "JVM_EXPOSE_BOXED" // -Xjvm-expose-boxed, which kc doesn't have
 	}
 	if t.anyOf("LAMBDAS", "CLASS") {
 		return "LAMBDAS: CLASS" // -Xlambdas=class, which kc doesn't have
