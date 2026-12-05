@@ -2467,7 +2467,7 @@ func TestCompose(t *testing.T) {
 		"non-local return": "@Composable fun A() { lib.Row { return } }",
 		"return from key":  "@Composable fun A() { androidx.compose.runtime.key(1) { return } }",
 		"spread key":       "@Composable fun A(ks: Array<Any>) { androidx.compose.runtime.key(*ks) {} }",
-		"plain reference":  "@Composable fun B() {}\nval f = ::B",
+		"KFunction ref":    "@Composable fun B() {}\nval f: kotlin.reflect.KFunction0<Unit> = ::B",
 		"delegated member": "interface I { val x: Int @Composable get }\nclass C(i: I) : I by i",
 	} {
 		t.Run("unsupported "+name, func(t *testing.T) {
@@ -2497,6 +2497,7 @@ func TestCompose(t *testing.T) {
 		"var":                     {"var x: Int @androidx.compose.runtime.Composable get() = 1\n set(v) {}", true, "not able to have backing fields"},
 		"override mismatch":       {"interface I { val x: Int @androidx.compose.runtime.Composable get }\nclass C : I { override val x: Int get() = 1 }", true, "conflicting overloads"},
 		"try":                     {"@androidx.compose.runtime.Composable fun A() { try { lib.Text(\"t\") } finally {} }", true, "try catch is not supported"},
+		"property reference":      {"val x: Int @androidx.compose.runtime.Composable get() = 1\nval r = ::x", true, "property references are not currently supported"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "a.kt")

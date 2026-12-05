@@ -181,7 +181,7 @@ type kotlinTable struct {
 	collections   map[string]*types.ClassSym
 	atomics       map[string]*types.ClassSym // kotlin.concurrent.atomics' types: see atomics.go
 	raw           map[string]*types.ClassSym // the Java collection interfaces themselves
-	kfuncs        map[int]*types.ClassSym    // kotlin.reflect.KFunctionN, by N, and KSuspendFunctionN, by -1-N
+	kfuncs        map[[2]int]*types.ClassSym // kotlin.reflect.KFunctionN and its kinds, by N and kind: see kfunction
 
 	moduleOnce sync.Once
 	parts      map[string][]kmeta.Part // by package name
@@ -483,45 +483,59 @@ func (t *classTable) kclass(id string) *types.ClassSym {
 	return t.class(strings.ReplaceAll(id, ".", "$"))
 }
 
+// The kinds of kotlin.reflect.KFunctionN: see kfunction.
+const (
+	kfunPlain      = iota // KFunctionN
+	kfunSuspend           // KSuspendFunctionN
+	kfunComposable        // KComposableFunctionN
+)
+
 // kfunction returns kotlin.reflect.KFunctionN, the type of a reference
 // to a function with n parameters, or KSuspendFunctionN, a suspend
-// function's. As in Kotlin, it has no class file of its own: it is a
-// KFunction<R> and a function type, and its values are
+// function's, or KComposableFunctionN, a composable function's, as
+// Compose's compiler plugin types them: a KFunctionN annotated
+// @Composable in metadata. As in Kotlin, it has no class file of its
+// own: it is a KFunction<R> and a function type, and its values are
 // kotlin.reflect.KFunction objects on the JVM.
-func (t *classTable) kfunction(n int, suspend bool) *types.ClassSym {
+func (t *classTable) kfunction(n, kind int) *types.ClassSym {
 	t = t.root()
 	if t.base != nil {
 		t = t.base
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	key := n
-	if suspend {
-		key = -1 - n
-	}
+	key := [2]int{n, kind}
 	c := t.kfuncs[key]
 	if c == nil {
 		if t.kfuncs == nil {
-			t.kfuncs = map[int]*types.ClassSym{}
+			t.kfuncs = map[[2]int]*types.ClassSym{}
 		}
 		c = types.NewExternal("kotlin/reflect/KFunction", t.loadKFunction)
-		c.KotlinName = "kotlin/reflect/KFunction" + strconv.Itoa(n)
-		if suspend {
-			c.KotlinName = "kotlin/reflect/KSuspendFunction" + strconv.Itoa(n)
-		}
+		c.KotlinName = kfunPrefixes[kind] + "Function" + strconv.Itoa(n)
 		t.kfuncs[key] = c
 	}
 	return c
 }
+
+// kfunPrefixes are the prefixes of the KotlinNames of the kinds of
+// KFunctionN.
+var kfunPrefixes = [...]string{kfunPlain: "kotlin/reflect/K", kfunSuspend: "kotlin/reflect/KSuspend", kfunComposable: "kotlin/reflect/KComposable"}
 
 // loadKFunction fills in a KFunctionN<in P1, ..., in Pn, out R> that
 // extends KFunction<R> and FunctionN<P1, ..., Pn, R>, or a
 // KSuspendFunctionN that extends SuspendFunctionN<P1, ..., Pn, R>.
 func (t *classTable) loadKFunction(cls *types.ClassSym) {
 	t = t.root()
-	n, suspend, _ := kfunctionArity(cls)
+	n, kind, _ := kfunctionArity(cls)
 	kf := t.class("kotlin/reflect/KFunction")
-	if kf == nil {
+	fn := t.funcs.Class(n)
+	switch kind {
+	case kfunSuspend:
+		fn = t.funcs.SuspendClass(n)
+	case kfunComposable:
+		fn = t.funcs.ComposableClass(n)
+	}
+	if kf == nil || fn == nil {
 		cls.Missing = true
 		return
 	}
@@ -536,10 +550,6 @@ func (t *classTable) loadKFunction(cls *types.ClassSym) {
 		cls.TypeParams = append(cls.TypeParams, p)
 		args = append(args, types.Arg{T: types.ParamType(p)})
 	}
-	fn := t.funcs.Class(n)
-	if suspend {
-		fn = t.funcs.SuspendClass(n)
-	}
 	cls.Supers = []types.Type{types.GenericType(kf, args[n:]), types.GenericType(fn, args)}
 	cls.Interfaces = []*types.ClassSym{kf, fn}
 	cls.Methods = map[string][]*types.FunSym{}
@@ -548,17 +558,18 @@ func (t *classTable) loadKFunction(cls *types.ClassSym) {
 	cls.KProps = map[string]*types.KProp{}
 }
 
-// kfunctionArity returns n if cls is kotlin.reflect.KFunctionN or
-// KSuspendFunctionN, and whether it is the latter.
-func kfunctionArity(cls *types.ClassSym) (n int, suspend, ok bool) {
+// kfunctionArity returns n if cls is kotlin.reflect.KFunctionN,
+// KSuspendFunctionN or KComposableFunctionN, and which kind it is.
+func kfunctionArity(cls *types.ClassSym) (n, kind int, ok bool) {
 	if !cls.KFunctionN() {
-		return 0, false, false
+		return 0, 0, false
 	}
-	if n, ok := functionArity(cls.KotlinName, "kotlin/reflect/KSuspend"); ok {
-		return n, true, true
+	for k := len(kfunPrefixes) - 1; k >= 0; k-- {
+		if n, ok := functionArity(cls.KotlinName, kfunPrefixes[k]); ok {
+			return n, k, true
+		}
 	}
-	n, ok = functionArity(cls.KotlinName, "kotlin/reflect/K")
-	return n, false, ok
+	return 0, 0, false
 }
 
 // collection returns a built-in collection type. t.mu is held.
@@ -794,12 +805,15 @@ func (t *classTable) ktype(kt *kmeta.Type, scope tscope) (types.Type, bool) {
 	cls := t.kclass(kt.Class)
 	if kt.Composable {
 		// kotlin.FunctionN annotated @Composable: its interface on the
-		// JVM is a larger one.
-		n, ok := functionArity(kt.Class, "kotlin/")
-		if !ok || len(kt.Args) != n+1 {
+		// JVM is a larger one. A KFunctionN annotated @Composable is a
+		// reference to a composable function's type.
+		if n, ok := functionArity(kt.Class, "kotlin/reflect/K"); ok && len(kt.Args) == n+1 {
+			cls = t.kfunction(n, kfunComposable)
+		} else if n, ok := functionArity(kt.Class, "kotlin/"); ok && len(kt.Args) == n+1 {
+			cls = t.funcs.ComposableClass(n)
+		} else {
 			return types.InvalidType, false
 		}
-		cls = t.funcs.ComposableClass(n)
 	}
 	if cls == nil {
 		cls = t.missingClass(kt.Class, len(kt.Args))

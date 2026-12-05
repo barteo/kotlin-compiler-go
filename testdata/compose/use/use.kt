@@ -108,6 +108,22 @@ class Triangle(val n: Int) : Ring(n), Titled {
 @Composable
 fun RunRefs(n: Int) {
     app.RunRef(::RefItem, n)
+    // The program's references of composable types, whose types kotlinc
+    // reads from the program's metadata.
+    app.inferredRef(n + 40)
+    app.storedRef(n + 50)
+    app.RunRef(app.inferredRef, n + 60)
+}
+
+// The program's @JvmStatic, @JvmOverloads and value classes' composables.
+@Composable
+fun RunStatics(n: Int) {
+    app.Statics.Shown("use", n)
+    app.WithStatics.Made("use")
+    app.Overloaded("use", n)
+    app.Overloads("use").Show("use")
+    app.Meter(n).Show("use")
+    app.Tag("use").Show(n)
 }
 
 // Composes the program's composables, from a composition that kotlinc
@@ -205,6 +221,8 @@ fun main() {
         // properties.
         Refs(n.intValue)
         RunRefs(n.intValue)
+        app.JvmStatics(n.intValue, count)
+        RunStatics(n.intValue)
         TryCatch(n.intValue)
         Locals(label.value, n.intValue)
         localContent("use")()

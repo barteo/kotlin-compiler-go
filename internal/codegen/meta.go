@@ -312,6 +312,12 @@ func (s *metaScope) typ(t types.Type) *kmeta.Type {
 		}
 	case t.K == types.Class:
 		kt.Class = classID(t.C)
+		if n, ok := strings.CutPrefix(kt.Class, "kotlin/reflect/KComposable"); ok {
+			// A reference to a composable function's type, which
+			// Compose's compiler plugin writes as the KFunctionN
+			// annotated @Composable.
+			kt.Class, kt.Composable = "kotlin/reflect/K"+n, true
+		}
 		kt.ExtFunc = t.E && t.C.Func
 		if t.C.Func {
 			kt.Contexts = int(t.X)
@@ -554,12 +560,27 @@ func (g *gen) funMeta(s *metaScope, fd *syntax.FunDecl, owner *types.ClassSym) *
 	if sym.Composable {
 		// As kotlinc keeps them, which tells its callers the function is
 		// composable.
+		// With them, its other annotations that kotlinc reads there, in
+		// their order: of @JvmStatic, its callers know the method is
+		// static.
 		f.Flags |= kmeta.FlagAnnotations
-		f.Annotations = append(f.Annotations, "androidx/compose/runtime/Composable")
+		composable := false
 		for _, a := range fd.Annotations {
-			if a.Target == "" && composeAnno(a, "ReadOnlyComposable") {
+			switch {
+			case a.Target != "":
+			case a.Is("JvmStatic"):
+				f.Annotations = append(f.Annotations, "kotlin/jvm/JvmStatic")
+			case a.Is("JvmOverloads"):
+				f.Annotations = append(f.Annotations, "kotlin/jvm/JvmOverloads")
+			case composeAnno(a, "Composable") && !composable:
+				f.Annotations = append(f.Annotations, "androidx/compose/runtime/Composable")
+				composable = true
+			case composeAnno(a, "ReadOnlyComposable"):
 				f.Annotations = append(f.Annotations, "androidx/compose/runtime/ReadOnlyComposable")
 			}
+		}
+		if !composable {
+			f.Annotations = append([]string{"androidx/compose/runtime/Composable"}, f.Annotations...)
 		}
 		if sym.ComposeDefaults && !sym.Abstract {
 			// Abstract ones' callers know it.
