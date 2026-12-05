@@ -474,6 +474,10 @@ type VarSym struct {
 	// JVMGetter and JVMSetter are the names that @get:JvmName and
 	// @set:JvmName give the accessors of a property of the program.
 	JVMGetter, JVMSetter string
+	// ExposedGetter and ExposedSetter are, for a property of the program
+	// whose accessors @JvmExposeBoxed exposes, how it exposes its getter
+	// and its setter; nil for one it doesn't.
+	ExposedGetter, ExposedSetter *Exposure
 	// Module is set on an internal class property: the end of its
 	// accessors' JVM names, $ and the module's name, as kotlinc mangles them.
 	Module string
@@ -610,6 +614,19 @@ type HoldsIn struct {
 	Conds  []Effect
 }
 
+// Exposure is how @JvmExposeBoxed exposes a function, constructor or
+// accessor of the program to Java: by a boxed form, another method that
+// takes and returns the boxes of the value classes it takes and returns
+// unboxed, and calls it.
+type Exposure struct {
+	Name string // the boxed form's JVM name: <init> for a constructor
+	// Arg is the jvmName argument of the @JvmExposeBoxed annotation that
+	// the boxed form carries, as kotlinc writes it: the name, given or
+	// @JvmName's, or "" for one propagated from its class without
+	// @JvmName; nil for an annotation without arguments.
+	Arg *string
+}
+
 type FunSym struct {
 	Name string
 	// ReturnValue is the status of the value a call returns, as kotlinc's
@@ -630,9 +647,12 @@ type FunSym struct {
 	Abstract bool
 	Desc     string // JVM descriptor
 	JVMName  string // JVM method name, if it differs from Name
-	Operator bool   // can be called by an operator, as get by x[i]: Java methods and Kotlin operator funs
-	Infix    bool   // can be called as an infix operator: a to b
-	Ext      bool   // an extension function, called on a receiver of type Recv
+	// Exposed is, for a function or constructor of the program that
+	// @JvmExposeBoxed exposes, how it does; nil if it doesn't.
+	Exposed  *Exposure
+	Operator bool // can be called by an operator, as get by x[i]: Java methods and Kotlin operator funs
+	Infix    bool // can be called as an infix operator: a to b
+	Ext      bool // an extension function, called on a receiver of type Recv
 	// MissingAnno is set on a function of the class path whose result
 	// type has a type annotation of a class the class path doesn't have,
 	// and ParamMissingAnno on one with such a parameter type: the
@@ -1719,6 +1739,9 @@ func JVMRet(f *FunSym) Type {
 	}
 	if f.Suspend && f.BoxedRet && Unboxed(f.Ret) {
 		return Boxed(f.Ret)
+	}
+	if i := strings.IndexByte(f.Desc, ')'); i >= 0 && Unboxed(f.Ret) && f.Desc[i+1:] == "L"+f.Ret.C.Name+";" {
+		return Boxed(f.Ret) // a Java method's, which returns the box
 	}
 	if !f.Ret.IsPrimitive() || f.Suspend {
 		return f.Ret // a suspend function's continuation unboxes it

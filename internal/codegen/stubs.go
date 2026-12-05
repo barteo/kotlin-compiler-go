@@ -92,6 +92,13 @@ func (g *gen) ctorOverloads(m *syntax.Modifiers, ctor *types.FunSym, params []*s
 			access |= cf.AccVarargs
 		}
 		sb.WriteString(")V")
+		// One that takes a value class is private, as the constructor
+		// is, and Java calls its marker constructor, as kotlinc writes it.
+		o := &types.FunSym{Name: "<init>", Owner: ctor.Owner, Params: taken(ctor.Params, mask), Decl: ctor.Decl}
+		if hasValueParam(o) && !ctor.Owner.Sealed && ctorJVMDesc(o) == sb.String() {
+			access = access&^cf.AccPublic | cf.AccPrivate
+			defer g.markerConstructor(o)
+		}
 		g.code = g.cls.NewMethod(access, "<init>", sb.String())
 		if len(params) == len(ctor.Params) {
 			var ps []sigPart
@@ -124,6 +131,18 @@ func (g *gen) ctorOverloads(m *syntax.Modifiers, ctor *types.FunSym, params []*s
 		g.code.Invoke(cf.INVOKESPECIAL, ctor.Owner.Name, "<init>", d)
 		g.code.Op(cf.RETURN)
 		g.check()
+		if ctor.Exposed != nil && len(params) == len(ctor.Params) {
+			// Its boxed form, as kotlinc's, if @JvmExposeBoxed exposes
+			// the constructor.
+			o.Exposed = ctor.Exposed
+			var ps []*syntax.Param
+			for i, p := range params {
+				if !mask.has(i) {
+					ps = append(ps, p)
+				}
+			}
+			g.exposedCtor(o, m, ps, nil)
+		}
 	}
 }
 
@@ -274,6 +293,7 @@ func (g *gen) staticStubs(cd *syntax.ClassDecl) {
 				params := taken(fd.Sym.Params, o.omitted)
 				g.staticStub(fd, comp, o.desc, hasVararg(params) && !fd.Sym.Suspend && !fd.Sym.Composable, params)
 			}
+			g.exposedFunOf(fd, g.stubAccess(), comp)
 		}
 	}
 }
@@ -317,6 +337,12 @@ func (g *gen) propStubs(p *types.VarSym, comp *types.ClassSym) {
 	}
 	if p.StaticSetter && !p.SetterPrivate {
 		stub(setAccess, types.SetterJVM(p), "("+desc(types.FieldType(p))+")V", types.FieldType(p))
+	}
+	if p.StaticGetter {
+		g.exposedAccessorOf(p, true, access, comp)
+	}
+	if p.StaticSetter && !p.SetterPrivate {
+		g.exposedAccessorOf(p, false, setAccess, comp)
 	}
 }
 

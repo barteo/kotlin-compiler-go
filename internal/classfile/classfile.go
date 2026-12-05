@@ -608,6 +608,9 @@ func (m MemberRef) SetDefault(v ElementValue) { m.m.deflt = &v }
 // AddAccess adds access flags to the member.
 func (m MemberRef) AddAccess(flags uint16) { m.m.access |= flags }
 
+// RemoveAccess clears access flags of the member.
+func (m MemberRef) RemoveAccess(flags uint16) { m.m.access &^= flags }
+
 func (m MemberRef) Deprecate() { m.m.deprecated = true }
 
 // SetSignature gives the member a generic signature, its Signature

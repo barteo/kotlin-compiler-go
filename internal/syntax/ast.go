@@ -543,6 +543,10 @@ type Annotation struct {
 	// retention is SOURCE: class files don't keep it, but a property's
 	// still gets a $annotations method, as with kotlinc.
 	Source *types.ClassSym
+	// Moved is set on a @JvmExposeBoxed of a declaration it exposes, or
+	// of a class: class files keep it only on the boxed forms, as with
+	// kotlinc.
+	Moved bool
 }
 
 // AnnotationValue is an argument of an annotation that class files keep:

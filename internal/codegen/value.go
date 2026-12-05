@@ -150,6 +150,9 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 	for _, b := range u.Bridges {
 		g.bridge(b, types.GetterJVM(u), nil, u.Type, false, nil, nil)
 	}
+	if underlyingGetter(cls) {
+		g.exposedAccessor(u, true, cf.AccPublic)
+	}
 
 	// Members, as static methods, and the instance methods of overrides.
 	declared := map[string]bool{}
@@ -178,7 +181,7 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 		}
 		if fd.Override {
 			declared[types.InstanceJVM(f)+funDesc(f)] = true
-			g.valueOverride(f, fd.Plugin)
+			g.valueOverride(f, fd.Plugin, fd)
 		}
 	}
 
@@ -224,6 +227,12 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 	})
 
 	g.collectionMembers(cls)
+
+	// The boxed forms of @JvmExposeBoxed members, last: an override's
+	// instance method or a collection's bridge already is one.
+	for _, fd := range fds {
+		g.exposedValueMember(fd)
+	}
 
 	// toString, hashCode and equals, unless declared, as their -impl
 	// methods and the instance methods that call them.
@@ -290,9 +299,12 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 	}
 
 	// The box's constructor, box-impl and equals-impl0.
-	g.code = c.NewMethod(cf.AccPrivate|cf.AccSynthetic, "<init>", "("+ud+")V")
+	g.code = c.NewMethod(cf.AccPrivate|cf.AccSynthetic, "<init>", boxCtorDesc(cls, ud))
 	g.code.AllocLocal(self)
 	g.code.AllocLocal(ud)
+	if cls.Ctor.Exposed != nil {
+		g.code.AllocLocal(boxingMarker)
+	}
 	g.code.Local(cf.ALOAD, 0)
 	g.code.Invoke(cf.INVOKESPECIAL, "java/lang/Object", "<init>", "()V")
 	g.code.Local(cf.ALOAD, 0)
@@ -304,7 +316,7 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 		g.code.New(cls.Name)
 		g.code.Op(cf.DUP)
 		g.code.Local(loadOp(u.Type), 0)
-		g.code.Invoke(cf.INVOKESPECIAL, cls.Name, "<init>", "("+ud+")V")
+		g.callBoxCtor(cls, ud)
 		g.code.Op(cf.ARETURN)
 	})
 	g.valueMethod(cf.AccPublic|cf.AccStatic|cf.AccFinal, "equals-impl0", "("+ud+ud+")Z", func() {
@@ -372,6 +384,7 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 	for _, sc := range cd.Secondaries() {
 		g.valueSecondary(cd, sc)
 	}
+	g.exposedValueCtors(cd)
 	for _, p := range companionFields(cd) {
 		g.propField(c, p, false)
 	}
@@ -553,16 +566,31 @@ func (g *gen) valueMember(fd *syntax.FunDecl) {
 // class that overrides an interface's, which its callers call, and its
 // bridges: they call f's static method on the box's value. The instance
 // method is final if final is set.
-func (g *gen) valueOverride(f *types.FunSym, final bool) {
-	name := types.InstanceJVM(f)
-	g.valueBridge(name, funDesc(f), f)
-	if final {
-		g.cls.LastMethod().AddAccess(cf.AccFinal)
+//
+// If @JvmExposeBoxed exposes f, declared by fd, the instance method is
+// its boxed form, as kotlinc writes it.
+func (g *gen) valueOverride(f *types.FunSym, final bool, fd *syntax.FunDecl) {
+	name, target := types.InstanceJVM(f), f
+	if e, as := valueExposure(fd); e != nil {
+		target = boxedSym(f, e.Name)
+		name = e.Name
+		g.exposedValueMethod(fd, e, as)
+		if !final {
+			g.cls.LastMethod().RemoveAccess(cf.AccFinal)
+		}
+	} else {
+		g.valueBridge(name, funDesc(f), f)
+		if final {
+			g.cls.LastMethod().AddAccess(cf.AccFinal)
+		}
 	}
-	params := bridgeParams(f)
+	params := bridgeParams(target)
 	for _, b := range f.Bridges {
+		if i := strings.IndexByte(b, '('); i >= 0 && b[:i] == name && b[i:] == funDesc(target) {
+			continue // the boxed form is the bridge
+		}
 		if !g.cache().collectionBridge(g.owner, b) { // a collection's own bridge, as remove(int)
-			g.bridge(b, name, params, types.JVMRet(f), slices.Contains(f.BoxingBridges, b), f.BridgeOf[b], f)
+			g.bridge(b, name, params, types.JVMRet(target), slices.Contains(f.BoxingBridges, b), f.BridgeOf[b], f)
 		}
 	}
 }
