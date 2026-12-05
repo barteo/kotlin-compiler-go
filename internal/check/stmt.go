@@ -1274,6 +1274,11 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 			// type, which the value must fit too: as in K2, a String
 			// one with Java's setSomething(Object) takes no 1.
 			return t, true
+		case x.Getter != nil && !x.Setter.Ext && x.Setter.Owner != nil && x.X.Type().K == types.Class && x.Getter.Owner != x.Setter.Owner && !sameJavaType(x.Setter, x.Getter):
+			// So a Java override of the getter with a narrower type:
+			// JavaClass2's String getSomething() over JavaClass1's
+			// Object one, whose setSomething(Object) takes no 1 then.
+			return t, true
 		case x.Getter != nil && !x.Setter.Ext && x.Setter.Owner != nil && x.X.Type().K == types.Class:
 			// A Java setter's parameter: a List, where the getter
 			// gives a MutableList.
