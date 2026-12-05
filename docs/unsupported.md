@@ -22,7 +22,11 @@ own tests.
     `UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_BASED_ON_JAVA_ANNOTATIONS`
     (but see below for the others).
   - Those that become errors in Kotlin 2.6:
-    `INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_WARNING`,
+    `INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_WARNING`
+    in part (`kc` reports it of a `?` before an object's member, a
+    companion's and a Java class's static member, `C?::foo`, but not
+    before an enum's static member, a companion's extension or a nested
+    class's constructor),
     `POSITIONED_VALUE_ARGUMENT_FOR_JAVA_ANNOTATION_WARNING`,
     `JAVA_CLASS_PROPERTY_REFERENCE_WARNING`,
     `SUBCLASS_CANT_CALL_COMPANION_PROTECTED_NON_STATIC_WARNING` and

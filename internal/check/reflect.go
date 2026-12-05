@@ -431,6 +431,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		recvType = c.classLitType(r.Type, true)
 		if recvType.K == types.Class && isJavaClass(recvType.C) {
 			static = recvType.C // JavaClass<*>::staticMethod
+			c.staticQualifierLHS(r, static)
 		}
 	case r.X == nil:
 	case r.Bound != nil:
@@ -529,13 +530,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		return refForm{params: ps, body: func() syntax.Expr {
 			x := r.X
 			if x == nil { // JavaClass<*>::staticMethod
-				for i, n := range strings.Split(r.Type.Name, ".") {
-					if i == 0 {
-						x = ident(n)
-					} else {
-						x = member(x, n)
-					}
-				}
+				x = javaQualifier(static, r.Type.P)
 			}
 			return call(member(x, r.Name), ps, 0)
 		}}
@@ -557,8 +552,13 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 	// without a receiver: JavaClass::staticField is a KProperty0, as
 	// Some::entries. An enum's entry isn't: My::V is unsupported, as in
 	// K2.
-	staticProp := static != nil && r.X != nil && (static.Entries == nil && c.staticFieldOf(static, r.Name) != nil || r.Name == "entries" && static.Entries != nil && c.u.ext.kotlin)
-	staticPropForm := refForm{body: func() syntax.Expr { return member(r.X, r.Name) }}
+	staticProp := static != nil && (r.X != nil || r.Type != nil) && (static.Entries == nil && c.staticFieldOf(static, r.Name) != nil || r.Name == "entries" && static.Entries != nil && c.u.ext.kotlin)
+	staticPropForm := refForm{body: func() syntax.Expr {
+		if r.X == nil { // JavaClass?::staticField, TA?::staticField
+			return member(javaQualifier(static, r.Type.P), r.Name)
+		}
+		return member(r.X, r.Name)
+	}}
 	switch {
 	case nested != nil:
 		// Outer.Nested(...), with the expected parameters or else those of

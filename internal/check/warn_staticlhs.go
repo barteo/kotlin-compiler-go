@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
+	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
 
 // A nullable mark on the left side of a reference to an object's member.
@@ -42,4 +43,34 @@ func (c *Checker) nullableObjectLHS(r *syntax.CallableRef) syntax.Expr {
 	c.warnf(ref.P, "INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_WARNING",
 		"qualifiers in left-hand side of bound callable reference cannot have type arguments or '?'. This will become an error in a future release. See: https://youtrack.jetbrains.com/issue/KT-84956")
 	return qualifiedExpr(name, ref.P)
+}
+
+// staticQualifierLHS reports the ? or type arguments on the left side of
+// reference r, X?::m or X<*>::m, to a static member m of Java class
+// static: K2 resolves X there as a qualifier, without them
+// (INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_WARNING).
+// A reference that may name an instance method of X isn't one.
+func (c *Checker) staticQualifierLHS(r *syntax.CallableRef, static *types.ClassSym) {
+	ref := r.Type
+	if !ref.Nullable && len(ref.Args) == 0 {
+		return
+	}
+	if c.staticFieldOf(static, r.Name) == nil {
+		if len(javaStatics(static, r.Name)) == 0 {
+			return
+		}
+		for _, f := range c.javaMethods(static, r.Name) {
+			if !f.Static {
+				return
+			}
+		}
+	}
+	c.warnf(ref.P, "INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_WARNING",
+		"qualifiers in left-hand side of callable reference to static cannot have type arguments or '?'. This will become an error in a future release. See: https://youtrack.jetbrains.com/issue/KT-84956")
+}
+
+// javaQualifier returns the expression that names Java class cls as a
+// qualifier, by its own name, which an alias of it isn't: a.b.C.Nested.
+func javaQualifier(cls *types.ClassSym, p syntax.Pos) syntax.Expr {
+	return qualifiedExpr(strings.NewReplacer("/", ".", "$", ".").Replace(cls.Name), p)
 }

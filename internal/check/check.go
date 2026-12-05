@@ -1811,8 +1811,10 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 		if !c.noBoundChecks {
 			c.arrayNothingRef(ref, t)
 		}
-		if ref.Nullable && a.Resolved && a.Type.N && t.K != types.Invalid {
-			// A? of typealias A = B?, which is nullable already.
+		if ref.Nullable && ref.Quest != (syntax.Pos{}) && a.Resolved && a.Type.N && t.K != types.Invalid {
+			// A? of typealias A = B?, which is nullable already, but
+			// for A?::m, whose left side has no Quest: kotlinc reports
+			// it there as a qualifier, or not at all.
 			c.warnf(ref.Quest, "REDUNDANT_NULLABLE", "redundant '?'")
 		}
 		if t.K == types.Class && isMissingDep(t.C) {
