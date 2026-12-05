@@ -869,6 +869,9 @@ type ClassDecl struct {
 	// Local is set on a class declared in a block, which, like an object
 	// expression's, has Captures.
 	Local bool
+	// StmtAnnotations are set by the checker on a local class: those
+	// written before it as a statement, which LocalClass keeps.
+	StmtAnnotations []Annotation
 	// EnumEntry is set on the class of an enum entry with a body, a
 	// subclass of the enum among its Members, which its name, the entry's,
 	// doesn't refer to.
@@ -1191,9 +1194,19 @@ type ExprStmt struct{ X Expr }
 // LocalClass is a class declared in a block.
 type LocalClass struct {
 	Decl *ClassDecl
-	// Annotations are those written before it, which only the
-	// serialization plugin reads: the class doesn't have them.
+	// Annotations are those written before it, which the class's
+	// annotation checks don't see; the checker gives them to the class's
+	// code as Decl.StmtAnnotations.
 	Annotations []Annotation
+}
+
+// AllAnnotations returns the class's annotations in source order: a
+// local class's statement's, then its modifiers'.
+func (d *ClassDecl) AllAnnotations() []Annotation {
+	if len(d.StmtAnnotations) == 0 {
+		return d.Annotations
+	}
+	return append(slices.Clip(d.StmtAnnotations), d.Annotations...)
 }
 
 type LocalFun struct {

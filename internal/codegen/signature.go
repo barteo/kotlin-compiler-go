@@ -514,7 +514,7 @@ func (g *gen) wildcards(as []syntax.Annotation, cls *types.ClassSym) wildMode {
 	}
 	for c := cls; c != nil; c = c.Outer {
 		if cd, ok := c.Decl.(*syntax.ClassDecl); ok {
-			if m, ok := mode(syntax.WildcardsOf(cd.Annotations)); ok {
+			if m, ok := mode(syntax.WildcardsOf(cd.AllAnnotations())); ok {
 				return m
 			}
 		}

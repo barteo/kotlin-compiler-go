@@ -1,0 +1,6 @@
+[@a.Mark()]
+[@a.Named(n=2, name="x")]
+[@a.Mark(), @a.Named(n=1, name="d")]
+[]
+[@a.Named(n=1, name="member")]
+[@a.Mark()]

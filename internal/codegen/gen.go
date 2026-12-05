@@ -698,7 +698,7 @@ func (g *gen) kotlinClasses(d string, t types.Type) {
 func (g *gen) classes(cd *syntax.ClassDecl, out []Output) []Output {
 	c := g.class(cd)
 	c.Line = cd.P.Line
-	writeAnnotations(c.Annotate, cd.Annotations, all)
+	writeAnnotations(c.Annotate, cd.AllAnnotations(), all)
 	if cd.Sym.Annotation {
 		annotationClassMeta(c, cd)
 	}
