@@ -2675,7 +2675,10 @@ func (c *Checker) runLambdas(s *system, readyOnly bool) {
 				shape = u
 			}
 		}
-		if tv := s.unfixedVar(s.apply(pl.p)); tv != nil && slices.ContainsFunc(append(tv.lower[:len(tv.lower):len(tv.lower)], tv.upper...), s.proper) && !ownLambda(s, tv, pl.l) {
+		// Not by Nothing alone, which null's Nothing? gives E of
+		// f(arg: E?, fn: E) in f(null) { "" }: K2 builds the lambda's
+		// function type, E := () -> String.
+		if tv := s.unfixedVar(s.apply(pl.p)); tv != nil && slices.ContainsFunc(append(tv.lower[:len(tv.lower):len(tv.lower)], tv.upper...), func(t types.Type) bool { return s.proper(t) && t.K != types.Nothing }) && !ownLambda(s, tv, pl.l) {
 			// A lambda passed for a variable takes its type once known:
 			// list += { a, b -> } for MutableCollection<in T>'s T.
 			if u, ok := s.refShape(tv, pl.l); ok {

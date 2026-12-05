@@ -1597,6 +1597,15 @@ open class C(v: Any) : CV<Any>(v) {
     }
 }
 `, []string{"12:22:CANNOT_CHECK_FOR_ERASED", "22:38:SMARTCAST_IMPOSSIBLE", "24:38:SMARTCAST_IMPOSSIBLE"}},
+		{"a lambda's bare type variable isn't fixed to the Nothing of a null argument", `
+fun <E> f(arg: E?, fn: E): E = TODO()
+fun <K> id(it: K) = it
+fun t1() { val x = f(null) { "" }; x() }
+fun t2(s: String?) {
+    id(if (s != null) ({ "" }) else f(null) { "" })
+    s.length
+}
+`, []string{"7:7:UNSAFE_CALL"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			lib, err := classpath.FindStdlib()
