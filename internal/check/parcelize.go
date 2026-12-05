@@ -1683,6 +1683,11 @@ func kotlinTypeOf(t types.Type, params bool) (string, bool) {
 // sees as that built-in type, whose Java name is the Java class itself
 // (see keptJavaClass).
 func fqName(cls *types.ClassSym) string {
+	if cd, ok := cls.Decl.(*syntax.ClassDecl); ok && cls.Local && !cls.Anonymous {
+		// A local class has no qualified name: its name, which the code
+		// after its declaration sees.
+		return cd.Name
+	}
 	if cls.KotlinName != "" {
 		return strings.ReplaceAll(cls.KotlinName, "/", ".")
 	}

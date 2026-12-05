@@ -501,25 +501,34 @@ Java classes directly for the rest. Also:
 
 ## kotlinx.serialization (`-serialization`)
 
-Not supported: generic value classes; interfaces annotated `@Serializable`
-that aren't sealed; local and inner classes and companion objects;
-classes that delegate an interface (`by`); superclasses from other
+Not supported: inner classes and companion objects; local classes that
+capture values (the enclosing code's locals or `this`), that are in
+generic functions, that are annotated `@KeepGeneratedSerializer` or that
+have `@Serializable` classes nested in them; classes that delegate an
+interface (`by`); superclasses from other
 modules with a property annotated `@Contextual`, `@Polymorphic` or
 `@Serializable(with = ...)`, or that the plugin gave no `write$Self`, or
 whose synthetic constructor takes a value class; some ways of naming serializers of properties (a
 generic class in `@Serializable(with = ...)` on a property or in
 `@file:UseSerializers`); generic classes annotated
-`@KeepGeneratedSerializer`; `@MetaSerializable`; `Array<*>`, and the JDK's types without
+`@KeepGeneratedSerializer`; `@MetaSerializable`; and the JDK's types without
 `@UseSerializers` or `@Contextual` (`java.util.Date`...). Properties
 can be of the primitive types, `String`, `Unit`, enums, `@Serializable`
-classes (generic ones too), objects and value classes, `UInt`, `ULong`,
+classes (generic and local ones too), objects and value classes (generic
+ones too), `UInt`, `ULong`,
 `UShort`, `UByte`, `Duration`, `Instant`, `Uuid`, interfaces
 (polymorphically), the class's type parameters, the primitive and
 unsigned arrays, and `Array`, `List`, `Set`, `Map`, `HashSet`,
 `HashMap`, `Pair` and `Triple` of these, each nullable too; of types
 `@Contextual` or `@Polymorphic` mark, on the property or its type, and of
 those a file's `@UseSerializers` and `@UseContextualSerialization`
-name.
+name, `Any` too, which is also the `Any?` of star projections
+(`Array<*>`, `List<*>`). As kotlinc's plugin, `kc` reports a property of
+type `Any` or a star projection that has no serializer
+(`SERIALIZER_NOT_FOUND`), `@Serializable` on an interface that isn't
+sealed, which is polymorphic without it
+(`SERIALIZABLE_ANNOTATION_IGNORED`), and on a class in an object
+expression (`ANONYMOUS_OBJECTS_NOT_SUPPORTED`).
 
 Without `-serialization`, only classes annotated `@Serializable(with =
 S::class)` get their `serializer()`.
@@ -943,6 +952,12 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   an inline function's objects and continuations as its own classes
   (`wrapCause$default$1`, `lookAhead$1`) where `kotlinc` has `$$inlined$`
   copies.
+- A local class declared in a lambda that is inlined (`run { ... }`) is
+  named after the function or class around the lambda
+  (`K$Local`); `kotlinc` names it after the lambda too (`K$q$1$Local`).
+- A local class's annotations aren't written to its class file, nor
+  their flag in its metadata (`@Serializable`, a runtime-retained
+  annotation of the program's).
 - A local class's types that use the enclosing function's type
   parameters name them; `kotlinc` writes their ids, which the class
   doesn't declare.

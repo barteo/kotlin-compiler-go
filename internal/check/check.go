@@ -824,6 +824,15 @@ type Checker struct {
 	// serialFile is what the file's @UseSerializers and
 	// @UseContextualSerialization say, or nil.
 	serialFile *serialFileContext
+	// serialMissing is the type argument the serialization plugin found
+	// no serializer for, while it looked for a property's (noSerializer).
+	serialMissing *serialMissing
+	// localSerialAnnos are the annotations of the file's local classes
+	// annotated @Serializable, those written before them too.
+	localSerialAnnos map[*syntax.ClassDecl][]syntax.Annotation
+	// serialFileRead is set once serialFileAnnotations has read the
+	// file's annotations, and serialFileOK to what it reported.
+	serialFileRead, serialFileOK bool
 
 	// typeAnnots are the annotated types to check (typeannot.go).
 	typeAnnots []typeAnnot

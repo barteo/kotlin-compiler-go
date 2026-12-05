@@ -12,6 +12,8 @@ import app.Label
 import app.KeptOpen
 import app.Late
 import app.Spot
+import app.VBox
+import app.Named
 import app.Margin
 import app.MidLib
 import app.NoPrimarySub
@@ -87,7 +89,15 @@ fun main() {
     val ar = Json.encodeToString(Arrays.serializer(), Arrays())
     println("arrays: ${Json.encodeToString(Arrays.serializer(), Json.decodeFromString(Arrays.serializer(), ar)) == ar}")
     println("late: ${Json.decodeFromString(Late.serializer(), """{"s":"u","list":[2]}""")}")
+    // kc's generic value classes: their companions' serializer functions
+    // and $serializer classes, which kotlinc's intrinsics construct.
+    val vb = Json.encodeToString(VBoxed.serializer(), VBoxed(VBox(1), VBox(listOf("v")), Named("n")))
+    println("vboxed: $vb -> ${Json.decodeFromString(VBoxed.serializer(), vb)}")
+    println("vbox: ${Json.encodeToString(VBox.serializer(Int.serializer()), VBox(2))} ${Json.decodeFromString<VBox<String>>("\"w\"")}")
 }
+
+@Serializable
+data class VBoxed(val i: VBox<Int>, val l: VBox<List<String>>?, val n: Named<String>)
 
 @Serializable
 class BigSub(val z: Int) : Big(2, p31 = "t", p34 = 3L) {

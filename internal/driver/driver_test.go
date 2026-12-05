@@ -1957,14 +1957,11 @@ func TestSerialization(t *testing.T) {
 	// Classes that kc doesn't serialize as the plugin does are left to
 	// kotlinc.
 	for name, src := range map[string]string{
-		"generic value": "@JvmInline\nvalue class A<T>(val x: T)",
 		"Date":          "class A(val x: java.util.Date)",
-		"Any":           "class A(val x: Any)",
 		"Date list":     "class A(val x: List<java.util.Date>)",
-		"star array":    "class A(val x: Array<*>)",
 		"kept generic":  "class A(val x: Int)\n@Serializable(with = S::class)\n@KeepGeneratedSerializer\nclass B<T>(val x: T)\nabstract class S<T> : KSerializer<B<T>>",
-		"interface":     "interface A",
-		"local":         "class A(val x: Int)\nfun f() {\n@Serializable class L(val y: Int)\n}",
+		"local capture": "class A(val x: Int)\nfun f(n: Int) {\n@Serializable class L(val y: Int = n)\n}",
+		"local generic": "class A(val x: Int)\nfun <T> f() {\n@Serializable class L(val y: Int)\n}",
 		"super module":  "class A(val x: Int) : lib.LibContextual()",
 	} {
 		t.Run("unsupported "+name, func(t *testing.T) {
@@ -1974,6 +1971,27 @@ func TestSerialization(t *testing.T) {
 			var se *syntax.Error
 			if !errors.As(err, &se) || se.Feature != "serialization" {
 				t.Errorf("got %v, want a serialization error", err)
+			}
+		})
+	}
+
+	// kotlinc's plugin's errors: a type it has no serializer for, Any or a
+	// star projection's Any?, @Serializable on an interface that isn't
+	// sealed, which is polymorphic without it, and a class in an object
+	// expression.
+	for name, c := range map[string]struct{ src, want string }{
+		"SERIALIZER_NOT_FOUND Any":        {"@Serializable\nclass A(val x: Any)", "4:16: serializer was not found for type 'Any'"},
+		"SERIALIZER_NOT_FOUND star":       {"@Serializable\nclass A(val x: Int, val y: Array<*>, val z: Map<String, List<*>?>)", "4:34: serializer was not found for type 'Any?'"},
+		"SERIALIZER_NOT_FOUND star2":      {"@Serializable\nclass A(val x: Int, val y: Array<*>, val z: Map<String, List<*>?>)", "4:62: serializer was not found for type 'Any?'"},
+		"SERIALIZABLE_ANNOTATION_IGNORED": {"@Serializable\ninterface A", "3:1: the @Serializable annotation without arguments can be used only on sealed interfaces"},
+		"ANONYMOUS_OBJECTS_NOT_SUPPORTED": {"val o = object { fun f() { @Serializable class C(val a: Int) } }", "3:28: anonymous objects and classes contained in them are not serializable"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "a.kt")
+			os.WriteFile(file, []byte("import kotlinx.serialization.*\n\n"+c.src+"\n"), 0o644)
+			err := Compile([]string{file}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: cp, Serialization: true})
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("got %v, want %q", err, c.want)
 			}
 		})
 	}
