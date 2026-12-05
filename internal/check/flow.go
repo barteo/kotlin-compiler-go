@@ -1698,23 +1698,54 @@ func (c *Checker) stableMember(p *types.VarSym) bool {
 
 // stableOn is stableMember for p read through a value of type recv: an
 // open val is stable too if recv's class is final and inherits it, as
-// x.p for an x: B, where B doesn't override A's open val p.
+// x.p for an x: B, where B doesn't override A's open val p. So, as in
+// K2, an open or abstract val read through a type parameter's value with
+// a final class among its bounds, as this is T for T : Final?, or an
+// intersection's, as String & C, of which there is no value.
 func (c *Checker) stableOn(p *types.VarSym, recv types.Type) bool {
 	if p.Kind == types.Prop && !p.Mutable && p.Owner != nil && p.Owner.JavaFields[p.Name] == p {
 		return true // a final Java field, as kotlinc has it
 	}
-	if p.Kind != types.Prop || p.Mutable || p.Getter != nil || !p.HasField() || p.Owner == nil || p.Owner.External {
+	if p.Kind != types.Prop || p.Mutable || p.Getter != nil || p.Owner == nil || p.Owner.External {
+		return false
+	}
+	r := recv.NonNull()
+	if r.IsParam() && (p.HasField() || p.Abstract) && finalSmartCastBound(r, 0) {
+		return true
+	}
+	if !p.HasField() {
 		return false
 	}
 	if p.Final || p.Owner.Final && p.Owner.Entries == nil {
 		return true
 	}
-	r := recv.NonNull()
 	if r.K != types.Class || r.C == nil {
 		return false
 	}
 	r.C.Ensure()
 	return r.C.Final && r.C.Entries == nil && !r.C.Interface && r.C.IsSubclassOf(p.Owner) && c.memberProp(r.C, p.Name) == p
+}
+
+// finalSmartCastBound reports whether type parameter or intersection t has a
+// final class among its bounds, other than an enum class, whose entries
+// may override its members.
+func finalSmartCastBound(t types.Type, depth int) bool {
+	if depth > 8 {
+		return false
+	}
+	return slices.ContainsFunc(t.Param().Bounds, func(b types.Type) bool {
+		b = b.NonNull()
+		switch {
+		case b.IsParam():
+			return finalSmartCastBound(b, depth+1)
+		case b.K >= types.Bool && b.K <= types.String:
+			return true
+		case b.K == types.Class && b.C != nil:
+			b.C.Ensure()
+			return b.C.Final && b.C.Entries == nil && !b.C.Interface
+		}
+		return false
+	})
 }
 
 // thisType returns the type of this where the code is, or InvalidType.

@@ -1570,6 +1570,33 @@ class Test {
     }
 }
 `, []string{"6:19:NO_VALUE_FOR_PARAMETER"}},
+		{"a reified T's T & Any is erased; a val of this smart cast to a final class's type is stable", `
+import kotlin.contracts.*
+@OptIn(ExperimentalContracts::class)
+inline fun <reified T> isT(t: T, other: Any): Boolean {
+    contract { returns(true) implies (other is T) }
+    return other is T
+}
+abstract class CV<out T>(open val value: T)
+open class C(v: Any) : CV<Any>(v) {
+    class F : C(Any())
+    inline fun <reified T : F?> dnn() {
+        if (this is (T & Any)) { if (value is String) println(value.length) }
+    }
+    inline fun <reified T : F?> param() {
+        if (this is T) { if (value is String) println(value.length) }
+    }
+    fun intersection(s: String) {
+        if (!isT(s, this)) return
+        if (value is String) println(value.length)
+    }
+    fun open() {
+        if (value is String) println(value.length)
+        if (this !is CharSequence) return
+        if (value is String) println(value.length)
+    }
+}
+`, []string{"12:22:CANNOT_CHECK_FOR_ERASED", "22:38:SMARTCAST_IMPOSSIBLE", "24:38:SMARTCAST_IMPOSSIBLE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			lib, err := classpath.FindStdlib()
