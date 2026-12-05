@@ -110,3 +110,14 @@ tailrec fun afterIf(x: Boolean) { // NO_TAIL_CALLS_FOUND
     if (x) throw Exception() else return
     afterIf(x)
 }
+open class DefaultArgumentBase {
+    open fun recurse(value: Int = 0) {}
+}
+class DefaultArgumentOverride : DefaultArgumentBase() {
+    tailrec override fun recurse(value: Int) { // NO_TAIL_CALLS_FOUND
+        try {
+            recurse() // NON_TAIL_RECURSIVE_CALL
+        } finally {
+        }
+    }
+}

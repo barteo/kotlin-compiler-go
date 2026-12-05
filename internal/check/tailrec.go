@@ -99,6 +99,10 @@ func (c *Checker) tailWarnings(d *syntax.FunDecl) bool {
 		case otherReceiver(call, sym):
 			c.warnf(syntax.StartPos(call), "NON_TAIL_RECURSIVE_CALL", "recursive call is not a tail call")
 		case dead[call]:
+		case sym.DefaultsOf != nil && omitsArgs(call, sym):
+			// An override's call that takes an inherited default isn't
+			// one, in a try too.
+			c.warnf(syntax.StartPos(call), "NON_TAIL_RECURSIVE_CALL", "recursive call is not a tail call")
 		case inTry[call]:
 			c.warnf(syntax.StartPos(call), "TAIL_RECURSION_IN_TRY_IS_NOT_SUPPORTED", "tail recursion optimization inside try/catch/finally is not supported")
 		case !tail[call]:
