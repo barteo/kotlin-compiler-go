@@ -327,12 +327,18 @@ func functionResult(t types.Type) (types.Type, bool) {
 // funRef makes reference x, of function type t with n parameters, a
 // FunctionReference too, as kotlinc's, which equals the references to the
 // same function, as an AdaptedFunctionReference if it is adapted.
+//
+// A reference of a composable function type is one if it is to a
+// composable function: see syntax.Lambda.ComposableRef.
 func (c *Checker) funRef(x *syntax.Lambda, t types.Type, n int) {
-	if x.Ref != nil && x.KFun == nil && c.u.ext.kotlin && !x.Inline && x.SAM == nil && !x.Composable && t.K == types.Class && n <= types.MaxArity {
-		if call := kfunCall(x); call != nil && hasJVMOwner(call) {
+	if x.Ref != nil && x.KFun == nil && c.u.ext.kotlin && !x.Inline && x.SAM == nil && t.K == types.Class && n <= types.MaxArity {
+		if call := kfunCall(x); call != nil && hasJVMOwner(call) && call.Sym.Composable == x.Composable {
 			c.setKFun(x, call)
 			x.KFunAdapted, x.KFunFlags = refAdaptation(x, call)
 		}
+	}
+	if x.Ref != nil && x.Composable && x.KFun == nil && !x.Inline {
+		c.unsupported(x.P, "compose", "references of composable function types to anything but composable functions are not supported")
 	}
 }
 

@@ -764,12 +764,14 @@ func (g *gen) srcReturn(x *syntax.Jump, ctx *srcInline) {
 		tmp = c.AllocLocal(desc(ret))
 		c.Local(storeOp(ret), tmp)
 	}
-	g.leaveTries(ctx.tries)
+	ended := g.leaveGrouped(ctx.tries, ctx.groups, false)
 	c.PopTo(ctx.depth)
 	if tmp >= 0 {
 		c.Local(loadOp(ret), tmp)
 	}
-	g.endGroups(ctx.groups)
+	if !ended {
+		g.endGroups(ctx.groups)
+	}
 	c.Jump(cf.GOTO, ctx.end)
 }
 

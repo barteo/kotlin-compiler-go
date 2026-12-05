@@ -1166,12 +1166,14 @@ func (g *gen) inlineReturn(x *syntax.Jump) {
 		tmp = c.AllocLocal(desc(ret))
 		c.Local(storeOp(ret), tmp)
 	}
-	g.leaveTries(ctx.tries)
+	ended := g.leaveGrouped(ctx.tries, ctx.groups, false)
 	c.PopTo(ctx.depth)
 	if tmp >= 0 {
 		c.Local(loadOp(ret), tmp)
 	}
-	g.endGroups(ctx.groups)
+	if !ended {
+		g.endGroups(ctx.groups)
+	}
 	g.inlineResult(ctx)
 	c.Jump(cf.GOTO, ctx.end)
 }

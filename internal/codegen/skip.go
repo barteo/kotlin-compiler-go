@@ -930,7 +930,7 @@ func (g *gen) isStatic(x syntax.Expr) bool {
 		if x.Inline || x.KProp != nil {
 			return false
 		}
-		if x.Composable {
+		if x.Composable && !x.ComposableRef() {
 			return x.Ret.K == types.Unit && !x.Ret.N // remembered or a singleton
 		}
 		return g.memoized(x) && g.stabilityOf(x.T).knownStable() && g.staticCaptures(x)
@@ -993,7 +993,7 @@ func (g *gen) staticCall(x *syntax.Call) bool {
 // as with the plugin, and if it captures no var, and neither it nor the
 // function it is in is annotated @DontMemoize.
 func (g *gen) memoized(x *syntax.Lambda) bool {
-	if g.compose == nil || x.Inline || x.Composable || x.KProp != nil || x.DontMemoize || !g.canRemember() {
+	if g.compose == nil || x.Inline || x.Composable && !x.ComposableRef() || x.KProp != nil || x.DontMemoize || !g.canRemember() {
 		return false
 	}
 	for _, t := range g.tries {

@@ -1327,9 +1327,7 @@ func (g *gen) functionBody(fd *syntax.FunDecl) {
 	g.composeEnd(fd)
 	g.endSuspend()
 	g.check()
-	if c := g.compose; c != nil && c.restart != nil {
-		c.restart()
-	}
+	g.restartMethods()
 }
 
 // The access flags of an annotation class's and a value class's class
@@ -1528,7 +1526,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 		}
 		if cls.HasDefaultImpls() && !p.Abstract && !p.Private && p.Getter != nil {
 			// Abstract accessors, and their bodies in DefaultImpls.
-			gd := "()" + desc(types.GetterType(p))
+			gd := composeGetterDesc(p, "()"+desc(types.GetterType(p)))
 			c.AddAbstractMethod(acc&(cf.AccPublic|cf.AccProtected)|cf.AccAbstract, types.GetterJVM(p), gd)
 			g.signAccessor(c.LastMethod(), types.GetterType(p), propRef(p), gd, as, cls)
 			g.defaultAccessorAnnotations(c.LastMethod(), as, "get", p.Type)
@@ -1548,8 +1546,9 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 			for _, q := range p.Contexts {
 				ctx += paramDesc(q.Type)
 			}
-			c.AddAbstractMethod(acc&(cf.AccPublic|cf.AccProtected)|cf.AccAbstract, types.GetterJVM(p), "("+ctx+")"+desc(types.GetterType(p)))
-			g.signAccessor(c.LastMethod(), types.GetterType(p), propRef(p), "("+ctx+")"+desc(types.GetterType(p)), as, cls, p.Contexts...)
+			gd := composeGetterDesc(p, "("+ctx+")"+desc(types.GetterType(p)))
+			c.AddAbstractMethod(acc&(cf.AccPublic|cf.AccProtected)|cf.AccAbstract, types.GetterJVM(p), gd)
+			g.signAccessor(c.LastMethod(), types.GetterType(p), propRef(p), gd, as, cls, p.Contexts...)
 			g.defaultAccessorAnnotations(c.LastMethod(), as, "get", p.Type)
 			if p.Mutable {
 				c.AddAbstractMethod(acc&(cf.AccPublic|cf.AccProtected)|cf.AccAbstract, types.SetterJVM(p), "("+ctx+d+")V")
@@ -3859,9 +3858,7 @@ func (g *gen) getProp(cls *types.ClassSym, p *types.VarSym) {
 		}
 	}
 	gd := composeGetterDesc(p, "()"+desc(types.GetterType(p)))
-	if p.Getter != nil {
-		g.composeArgs(p.Getter, nil, nil)
-	}
+	g.composeGetterRead(p)
 	switch {
 	case protectedProp(p, false) && g.protectedAccess(p.Owner, types.GetterJVM(p), gd):
 	case p.Getter != nil:

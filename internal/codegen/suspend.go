@@ -1247,7 +1247,7 @@ func (g *gen) fromObject(t types.Type) {
 // ret returns the value of type t on the stack from the method being
 // generated: a suspend function's as an Object.
 func (g *gen) ret(t types.Type) {
-	if c := g.compose; c != nil && g.lam == nil {
+	if c := g.compose; c != nil && (g.lam == nil || g.lam.fun) {
 		g.endGroups(0)
 		if c.end != nil {
 			// To the end of the restart group: nothing else is on the stack.

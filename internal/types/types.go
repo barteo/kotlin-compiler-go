@@ -961,6 +961,14 @@ func ModuleSuffix(module string) string {
 	}, module)
 }
 
+// Overridable reports whether member f can be overridden: it is open,
+// abstract, or an override that isn't final, of a class that isn't, or
+// an interface's that isn't private. Compose's plugin runs such a
+// composable's body in a replace group, not a restart group.
+func (f *FunSym) Overridable() bool {
+	return f.Owner != nil && !f.Final && !f.Static && !f.Private && (f.Owner.Interface || !f.Owner.Final)
+}
+
 // JVM returns the name of the method on the JVM. The program's functions
 // that take or, as members, return values of value classes have mangled
 // names, as kotlinc gives them: see Mangle.

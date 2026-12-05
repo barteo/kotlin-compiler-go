@@ -2121,6 +2121,15 @@ func (l *Lambda) RefName() string {
 	return l.Ref.Name
 }
 
+// ComposableRef reports whether l is a reference to a composable function
+// whose type is a composable function type: as with kotlinc's plugin, a
+// FunctionReference whose invoke calls the function with the Composer it
+// gets, and the change flags of its parameters, which a composable
+// remembers as it does other lambdas.
+func (l *Lambda) ComposableRef() bool {
+	return l.Composable && l.Ref != nil && l.KFun != nil
+}
+
 // Singleton reports whether the composable lambda l is one that Compose
 // creates once, in its file's ComposableSingletons class, as kotlinc's
 // plugin does: one that returns Unit, isn't an inline function's lambda
@@ -2128,7 +2137,7 @@ func (l *Lambda) RefName() string {
 // or creates an instance of a local class, declared outside it, which the
 // plugin counts as captures.
 func (l *Lambda) Singleton() bool {
-	if !l.Composable || l.Ret.K != types.Unit || l.Ret.N || l.Inline || l.InlineArg || l.SAM != nil || l.KProp != nil || l.This || len(l.Captures) > 0 {
+	if !l.Composable || l.ComposableRef() || l.Ret.K != types.Unit || l.Ret.N || l.Inline || l.InlineArg || l.SAM != nil || l.KProp != nil || l.This || len(l.Captures) > 0 {
 		return false
 	}
 	inner := map[any]bool{}

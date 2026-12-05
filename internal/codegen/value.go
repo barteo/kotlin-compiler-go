@@ -552,7 +552,9 @@ func (g *gen) valueMember(fd *syntax.FunDecl) {
 	defer func() { g.valueThis = false }()
 	g.functionBody(fd)
 	add := methodAdder(m)
-	writeAnnotations(add, fd.Annotations, all)
+	if !writeAnnotations(add, fd.Annotations, all) || !composableAnnotated(fd.Annotations) {
+		composableMark(m, f) // a getter's, as kotlinc's
+	}
 	nullability(add, f.Ret)
 	for i, p := range f.Params {
 		if i < len(fd.Params) {
@@ -645,7 +647,8 @@ func (g *gen) valueGet(p *types.VarSym) {
 	if p == cls.Underlying {
 		return
 	}
-	g.code.Invoke(cf.INVOKESTATIC, cls.Name, types.GetterJVM(p), "("+desc(cls.Underlying.Type)+")"+desc(p.Type))
+	g.composeGetterRead(p)
+	g.code.Invoke(cf.INVOKESTATIC, cls.Name, types.GetterJVM(p), composeGetterDesc(p, "("+desc(cls.Underlying.Type)+")"+desc(p.Type)))
 }
 
 // boxReceiver boxes the receiver on the stack, of type rt, if it is an

@@ -3299,7 +3299,9 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		}
 		g.AccessorOf = sym
 		sym.Getter = g.Sym
-		c.composeGetter(d, sym, owner)
+		c.composeGetter(d, sym, owner, hasField)
+	} else {
+		c.composeGetter(d, sym, owner, hasField)
 	}
 	if st := d.Setter; st != nil {
 		// Its parameter's type is the property's, once known.

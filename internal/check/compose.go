@@ -31,7 +31,15 @@ import (
 // A composable function can only be called from another one, or from a
 // composable lambda, and lambdas inlined into their code. Conditional
 // code that calls composables runs in replace groups of its own, as with
-// kotlinc (see composeFlow). What kc doesn't compile yet is reported as
+// kotlinc (see composeFlow); composable calls in catch and finally blocks
+// run in none, as kotlinc's. A local composable is a static method that
+// takes its captures first, an open member's body runs in a replace group
+// that can't restart or skip, as kotlinc's plugin compiles them, and a
+// reference to a composable where a composable function type is expected
+// is a function reference that the caller remembers. A composable
+// property's getter, abstract or not, takes a Composer and change flags
+// too; tailrec composables recurse, as kotlinc's plugin's groups keep
+// their calls out of tail position. What kc doesn't compile yet is reported as
 // unsupported, with the feature "compose", for kotlinc to compile, such as
 // non-local jumps from the lambdas of inline composables, which would
 // leave groups open.
@@ -82,20 +90,20 @@ func (c *Checker) composeFun(d *syntax.FunDecl, owner *types.ClassSym) {
 	case defaults:
 		sym.Defaults = types.DefaultInts(len(d.Params))
 	}
+	if d.Suspend {
+		c.errorf(namePos(d.NameP, d.P), "COMPOSABLE_SUSPEND_FUN", "composable function cannot be annotated as suspend")
+		return
+	}
 	why := ""
 	switch {
-	case d.Suspend:
-		why = "suspend composable functions"
-	case d.Tailrec:
-		why = "tailrec composable functions"
 	case sym.Static:
 		why = "@JvmStatic composable functions"
 	case d.Find("", "JvmOverloads") != nil:
 		why = "@JvmOverloads composable functions"
 	case owner != nil && owner.Value:
 		why = "composable functions of value classes"
-	case owner != nil && owner.Interface && (d.Body != nil || d.ExprBody != nil):
-		why = "composable functions with bodies in interfaces"
+	case owner != nil && owner.Interface && !owner.JVMDefault && (d.Body != nil || d.ExprBody != nil):
+		why = "composable functions with bodies in interfaces without default methods"
 	case c.composeAnno(d.Annotations, "", "ExplicitGroupsComposable"):
 		why = "@ExplicitGroupsComposable functions"
 	}
@@ -105,29 +113,39 @@ func (c *Checker) composeFun(d *syntax.FunDecl, owner *types.ClassSym) {
 }
 
 // composeGetter marks the getter of property d, p's, composable, if it is
-// annotated @Composable, as get() or with @get:Composable.
-func (c *Checker) composeGetter(d *syntax.PropDecl, p *types.VarSym, owner *types.ClassSym) {
+// annotated @Composable, as get() or with @get:Composable. hasField tells
+// whether the property has a backing field, which a composable one can't
+// have, as with kotlinc's plugin, nor can it be a var. An abstract one,
+// without a getter, is composable too (p.Composable): its getter's method
+// takes a Composer and an int of change flags, as an override's does.
+func (c *Checker) composeGetter(d *syntax.PropDecl, p *types.VarSym, owner *types.ClassSym, hasField bool) {
 	if !c.u.compose || !c.composeAnno(d.Annotations, "get", "Composable") &&
 		(d.Getter == nil || !c.composeAnno(d.Getter.Annotations, "", "Composable")) {
 		return
 	}
-	why := ""
 	switch {
-	case d.Getter == nil || d.Getter.Body == nil && d.Getter.ExprBody == nil:
-		why = "composable properties without a getter's body"
-	case d.InlineGetter:
-		why = "inline composable getters"
-	case owner != nil && (owner.Interface || owner.Value):
-		why = "composable properties of interfaces and value classes"
-	case d.Field != nil:
-		why = "delegated composable properties"
-	}
-	if why != "" {
-		c.unsupported(d.P, "compose", "%s are not supported", why)
+	case d.Mutable:
+		c.errorf(namePos(d.NameP, d.P), "COMPOSABLE_VAR", "composable properties are not able to have backing fields")
+		return
+	case hasField:
+		c.errorf(namePos(d.NameP, d.P), "COMPOSABLE_PROPERTY_BACKING_FIELD", "composable properties are not able to have backing fields")
 		return
 	}
-	g := d.Getter.Sym
-	g.Composable, g.ComposableGetter, p.Composable = true, true, true
+	getter := d.Getter
+	abstract := getter == nil || getter.Body == nil && getter.ExprBody == nil
+	if abstract && (getter == nil && !p.Abstract || getter != nil && (getter.Sym == nil || !getter.Sym.Abstract)) {
+		return // reported: see missingExtAccessors
+	}
+	if owner != nil && owner.Interface && !owner.JVMDefault && !abstract {
+		c.unsupported(d.P, "compose", "composable properties with getters in interfaces without default methods are not supported")
+		return
+	}
+	p.Composable = true
+	if getter == nil {
+		return
+	}
+	g := getter.Sym
+	g.Composable, g.ComposableGetter = true, true
 	slots := 0
 	if d.Recv != nil {
 		slots++
@@ -169,6 +187,8 @@ func (c *Checker) composeScope() int {
 	for i := len(c.lambdas) - 1; i >= c.base; i-- {
 		l := c.lambdas[i]
 		switch {
+		case l.Ref != nil && l.Composable:
+			return composeCode // see Lambda.ComposableRef
 		case l.Ref != nil:
 			return composeRef
 		case l.Composable:
@@ -187,10 +207,8 @@ func (c *Checker) composeScope() int {
 // composeLambda checks composable lambda x, whose body has been checked,
 // in the code around it.
 func (c *Checker) composeLambda(x *syntax.Lambda) {
-	switch {
-	case x.Ref != nil:
-		c.unsupported(x.P, "compose", "references to composables are not supported yet")
-		return
+	if x.Ref != nil {
+		return // a FunctionReference: see funRef
 	}
 	if !x.Inline {
 		c.composeFlow(false, false, x.Body) // an inlined one's is the code around it's
@@ -261,8 +279,8 @@ func (c *Checker) composeKey(x *syntax.Call, cl *callee) {
 //
 // Lambdas inlined into the code are part of it; a composable lambda that
 // a composable remembers counts as a call. Composable calls in a try are
-// an error, as with kotlinc, and kc doesn't compile those in a catch or
-// a finally block yet.
+// an error, as with kotlinc; those in a catch or a finally block run in
+// no group of their own.
 //
 // The code is a composable lambda's, whose method runs in a group, unless
 // fun is set: a function's, which runs in one if restartable. It reports
@@ -396,13 +414,12 @@ func (w *composeWalk) calls(n any) bool {
 			if w.calls(n.Body) {
 				w.c.errorf(n.P, "ILLEGAL_TRY_CATCH_AROUND_COMPOSABLE", "try catch is not supported around composable function invocations.")
 			}
-			handlers := w.calls(n.Finally)
+			// As with kotlinc, a catch or finally block's calls run in
+			// no group of their own.
 			for _, ct := range n.Catches {
-				handlers = w.calls(ct.Body) || handlers
+				found = w.calls(ct.Body) || found
 			}
-			if handlers {
-				w.c.unsupported(n.P, "compose", "composable calls in catch and finally blocks are not supported yet")
-			}
+			found = w.calls(n.Finally) || found
 			return false
 		case *syntax.Binary:
 			if n.Op != syntax.AND && n.Op != syntax.OR && n.Op != syntax.ELVIS {
@@ -420,7 +437,7 @@ func (w *composeWalk) calls(n any) bool {
 				found = true
 			}
 		case *syntax.Ident:
-			if n.Sym != nil && n.Sym.Composable && !currentComposer(n.Sym) || n.Getter != nil && n.Getter.Composable {
+			if n.Sym != nil && n.Sym.Composable && !currentComposer(n.Sym) || n.Getter != nil && n.Getter.Composable || composableDelegate(n.Sym) {
 				w.event()
 				found = true
 			}
@@ -445,6 +462,16 @@ func (w *composeWalk) calls(n any) bool {
 		return false
 	})
 	return found
+}
+
+// composableDelegate reports whether v is a local delegated property
+// whose delegate's getValue is composable, which its reads call.
+func composableDelegate(v *types.VarSym) bool {
+	if v == nil || v.Delegate == nil {
+		return false
+	}
+	vs, ok := v.Decl.(*syntax.VarStmt)
+	return ok && vs.Get != nil && vs.Get.Sym != nil && vs.Get.Sym.Composable
 }
 
 // currentComposer reports whether p is Compose's currentComposer, an
@@ -555,9 +582,16 @@ func (c *Checker) composeFunFlow(d *syntax.FunDecl) {
 	if d.Body != nil {
 		roots = append(roots, d.Body)
 	}
-	restartable := d.Sym.Ret.K == types.Unit && !d.Sym.Ret.N && !d.Inline &&
+	_, local := d.Sym.Decl.(*syntax.LocalFun)
+	value := d.Sym.Owner != nil && d.Sym.Owner.Value // see codegen's valueMember
+	restartable := d.Sym.Ret.K == types.Unit && !d.Sym.Ret.N && !d.Inline && !local && !value && !d.Sym.Overridable() &&
 		!c.composeAnno(d.Annotations, "", "NonRestartableComposable") && !c.composeAnno(d.Annotations, "", "ReadOnlyComposable")
 	d.Group = c.composeFlow(true, restartable, append(roots, d.ExprBody)...)
+	if d.Sym.Overridable() && (d.Body != nil || d.ExprBody != nil) {
+		// As kotlinc's plugin, the body of a function that can be
+		// overridden runs in a replace group, and it doesn't restart.
+		d.Group = true
+	}
 }
 
 // remembered reports whether lambda x is a composable lambda whose object

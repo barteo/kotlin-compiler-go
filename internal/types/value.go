@@ -121,7 +121,8 @@ func mangledName(f *FunSym) string {
 			ret = &f.Ret
 		}
 		return f.Name + "-" + Mangle(ps, ret)
-	case member && f.Owner.Value:
+	case member && f.Owner.Value && !f.ComposableGetter:
+		// A composable getter keeps its name, as with kotlinc's plugin.
 		return f.Name + "-impl"
 	}
 	return f.Name
@@ -192,7 +193,7 @@ func GetterJVM(p *VarSym) string {
 	switch {
 	case p.Owner != nil && IsValue(p.Type) && !p.Composable:
 		name += "-" + Mangle(nil, &p.Type)
-	case p.Owner != nil && p.Owner.Value && p != p.Owner.Underlying:
+	case p.Owner != nil && p.Owner.Value && p != p.Owner.Underlying && !p.Composable:
 		name += "-impl"
 	}
 	return name + p.Module

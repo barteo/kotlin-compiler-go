@@ -385,7 +385,11 @@ With `-compose`, `-serialization`, `-parcelize` and `-metro`, `kc` compiles as `
 - **Compose** (`codegen/compose.go`, `skip.go`, `stability.go`,
   `singletons.go`): `$composer`, `$changed` and `$default` parameters,
   restart groups that skip unchanged arguments, and composable lambdas,
-  with those capturing nothing in `ComposableSingletons`.
+  with those capturing nothing in `ComposableSingletons`. As with
+  `kotlinc`, open members, local composables and value classes' getters
+  get no restart group, references to composables are remembered function
+  references, and composable properties' getters, abstract ones too,
+  take the Composer.
 - **kotlinx.serialization** (`check/serialization.go`, `codegen/serial.go`):
   the `$serializer` object, `serializer()`, `write$Self` and the
   deserialization constructor. A generic class's `$serializer` is a class
