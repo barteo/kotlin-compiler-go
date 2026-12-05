@@ -524,7 +524,7 @@ func (c *Checker) stmt(s syntax.Stmt, valueUsed bool, want types.Type) types.Typ
 			s.Var = fmt.Sprintf("<element%d>", c.temps)
 			id := &syntax.Ident{Name: s.Var}
 			id.P = s.P
-			d := &syntax.Destructure{P: s.P, Names: s.Names, Types: s.Types, Annotations: s.Entries, Form: s.Form, Init: id}
+			d := &syntax.Destructure{P: s.P, Names: s.Names, NamesP: s.NamesP, Types: s.Types, Annotations: s.Entries, Form: s.Form, Init: id}
 			if c.loopRanges == nil {
 				c.loopRanges = map[*syntax.Destructure]syntax.Pos{}
 			}

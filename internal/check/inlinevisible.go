@@ -305,7 +305,7 @@ func (c *Checker) classLessVisible(k *types.ClassSym, publicAPI bool, own map[*t
 			} else {
 				why = "private-in-class"
 			}
-		case why == "" && publicAPI && cd.Visibility == syntax.Internal && cd.Find("", "PublishedApi") == nil:
+		case why == "" && publicAPI && cd.Visibility == syntax.Internal && cd.PublishedAPI() == nil:
 			why = "internal"
 		case why == "" && publicAPI && cd.Visibility == syntax.Protected:
 			why = "protected"

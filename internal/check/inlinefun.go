@@ -1,6 +1,7 @@
 package check
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -514,7 +515,7 @@ func (c *Checker) publicInline(d *syntax.FunDecl, cls *types.ClassSym) {
 		return // nor a member of a local class or an object expression
 	}
 	report := func(p syntax.Pos, what, name string, m *syntax.Modifiers) {
-		if m == nil || m.Find("", "PublishedApi") != nil {
+		if m == nil || m.PublishedAPI() != nil {
 			return
 		}
 		if m.Visibility == syntax.Private || m.Visibility == syntax.Internal {
@@ -556,6 +557,32 @@ func (c *Checker) publicInline(d *syntax.FunDecl, cls *types.ClassSym) {
 		case *syntax.ObjectExpr:
 			inspectClass(n.Decl, visit) // its class is copied too
 			return false
+		case *syntax.Destructure:
+			// A data class's componentN of an internal or private
+			// property, which @PublishedApi doesn't publish, of _ too:
+			// at its name.
+			if n.Form.NameBased() || len(n.Stmts) == 0 || n.Stmts[0].Sym == nil {
+				break
+			}
+			cls := c.classOf(n.Stmts[0].Sym.Type)
+			if cls == nil || localType(types.ClassType(cls)) {
+				break
+			}
+			if _, ok := cls.Decl.(*syntax.ClassDecl); !ok {
+				break
+			}
+			for i := range n.Names {
+				name := fmt.Sprintf("component%d", i+1)
+				for _, f := range cls.Methods[name] {
+					if f.Decl == nil && f.Owner == cls && len(f.Params) == 0 && (f.Private || f.Module != "") {
+						p := n.P
+						if i < len(n.NamesP) {
+							p = n.NamesP[i]
+						}
+						c.errorf(p, "NON_PUBLIC_CALL_FROM_PUBLIC_INLINE", "public-API inline function cannot access non-public-API function")
+					}
+				}
+			}
 		case *syntax.Ident:
 			if v := n.Sym; v != nil && (v.Kind == types.Prop || v.Kind == types.Global) {
 				prop(n.P, v)

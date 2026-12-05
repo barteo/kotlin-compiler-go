@@ -256,6 +256,7 @@ func (l *lowerer) stmt(n psi.NodeRef) syntax.Stmt {
 		}
 		d := &syntax.Destructure{P: l.pos(kw), Mutable: kw.NumericKind() == psi.KindVAR_KEYWORD}
 		d.Names, d.Types, d.Annotations, d.Form = l.destructuringEntries(n)
+		d.NamesP = l.destructPos
 		for _, w := range m.Written {
 			// As kotlinc: public val (a, b) = e, or const (val a) = e.
 			l.errorLater(w.P, "modifier '%s' is not applicable to 'destructuring declaration'", w.Name)
@@ -389,6 +390,7 @@ func (l *lowerer) stmt1(n psi.NodeRef) syntax.Stmt {
 		}
 		if d := child(vp, psi.KindDESTRUCTURING_DECLARATION); d.Valid() {
 			f.Names, f.Types, f.Entries, f.Form = l.destructuringEntries(d)
+			f.NamesP = l.destructPos
 		} else {
 			id := child(vp, psi.KindIDENTIFIER)
 			f.Var, f.VarP, f.Unnamed = ident(id), l.pos(id), id.Text() == "_"

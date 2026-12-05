@@ -628,6 +628,15 @@ func (m *Modifiers) Find(target, name string) *Annotation {
 	return nil
 }
 
+// PublishedAPI returns the declaration's @PublishedApi annotation, also
+// as @property:PublishedApi, as on a constructor's property, or nil.
+func (m *Modifiers) PublishedAPI() *Annotation {
+	if a := m.Find("", "PublishedApi"); a != nil {
+		return a
+	}
+	return m.Find("property", "PublishedApi")
+}
+
 // Hidden reports whether the declaration is @Deprecated(level = HIDDEN):
 // it is compiled, but invisible to callers.
 func (m *Modifiers) Hidden() bool {
@@ -1219,6 +1228,7 @@ type For struct {
 	VarP    Pos
 	Unnamed bool
 	Names   []string   // for ((a, b) in xs): the names of a destructuring declaration
+	NamesP  []Pos      // and their positions
 	Types   []*TypeRef // and their types, nil where omitted
 	Type    *TypeRef   // for (x: T in xs): the variable's type, nil if omitted
 	// Typed is set by the checker on a loop whose variable has a declared
@@ -1255,7 +1265,9 @@ type For struct {
 type Destructure struct {
 	P     Pos
 	Names []string
-	Types []*TypeRef // val (a: A, b) = e: the names' types, nil where omitted
+	// NamesP are the names' positions.
+	NamesP []Pos
+	Types  []*TypeRef // val (a: A, b) = e: the names' types, nil where omitted
 	// Annotations are the names' own annotations, val (@A a, b) = e; nil
 	// where there are none. The checker checks them, and class files
 	// don't keep them.
@@ -1863,6 +1875,7 @@ type LambdaParam struct {
 	// _ isn't.
 	Quoted bool
 	Names  []string      // the names of a destructured parameter's components
+	NamesP []Pos         // and their positions
 	Types  []*TypeRef    // and their types, nil where omitted
 	Form   *DestructForm // see Destructure.Form
 	Type   *TypeRef      // nil: from the expected type

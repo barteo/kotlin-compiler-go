@@ -28,6 +28,9 @@ type parser struct {
 	// errs, and parsing goes on with the next declaration.
 	recover bool
 	errs    []*Error
+	// destructPos are the positions of the names of the destructuring
+	// declaration destructuringEntries parsed last.
+	destructPos []Pos
 	// ltParen is set on x < (... > ...), a comparison kotlinc's parser
 	// may take for type arguments: see File.AmbiguousLT.
 	ltParen bool
@@ -2655,6 +2658,7 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 			// val (a, b) = e, or val [a, b] = e
 			d := &Destructure{P: t.Pos, Mutable: t.Kind == VAR}
 			d.Names, d.Types, d.Annotations, d.Form = p.destructuringEntries(false)
+			d.NamesP = p.destructPos
 			if d.Form != nil && d.Form.Full {
 				p.unexpected("name") // val (val a) = e
 			}
@@ -2703,6 +2707,7 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 		// (val a, var b = p) = e, or [val a, var b] = e
 		d := &Destructure{P: t.Pos}
 		d.Names, d.Types, d.Annotations, d.Form = p.destructuringEntries(false)
+		d.NamesP = p.destructPos
 		p.expect(ASSIGN)
 		p.skipNL()
 		d.Init = p.parseExpr()
@@ -2717,6 +2722,7 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 		}
 		if p.at(LPAREN) || p.at(LBRACK) {
 			f.Names, f.Types, f.Entries, f.Form = p.destructuringEntries(true) // for ((k, v) in m)
+			f.NamesP = p.destructPos
 		} else {
 			name := p.ident()
 			f.Var, f.VarP, f.Unnamed = name.Text, name.Pos, name.Text == "_" && !name.Quoted
@@ -3550,6 +3556,7 @@ func (p *parser) parseLambda() *Lambda {
 			if p.at(LPAREN) || p.at(LBRACK) {
 				lp = &LambdaParam{P: p.tok().Pos}
 				lp.Names, lp.Types, lp.Form = p.destructuringNames()
+				lp.NamesP = p.destructPos
 			} else {
 				name := p.ident()
 				lp = &LambdaParam{P: name.Pos, Name: name.Text, Quoted: name.Quoted}
@@ -3693,6 +3700,7 @@ func (p *parser) destructuringEntries(valOnly bool) ([]string, []*TypeRef, [][]A
 		p.expect(LPAREN)
 	}
 	form.Full = p.at(VAL) || p.at(VAR)
+	p.destructPos = nil
 	var names []string
 	var types []*TypeRef
 	var annots [][]Annotation
@@ -3718,6 +3726,7 @@ func (p *parser) destructuringEntries(valOnly bool) ([]string, []*TypeRef, [][]A
 		name := p.ident()
 		entry.P = name.Pos
 		names = append(names, name.Text)
+		p.destructPos = append(p.destructPos, name.Pos)
 		var t *TypeRef
 		if p.at(COLON) {
 			p.next()

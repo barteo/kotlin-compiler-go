@@ -309,6 +309,19 @@ fun f() {
     Obj.r
 }
 `, []string{"6:UNUSED_EXPRESSION", "7:UNUSED_EXPRESSION", "8:UNUSED_EXPRESSION", "9:UNUSED_EXPRESSION"}},
+		{"published properties, and the components of data classes, in public inline functions", `
+data class D(@property:PublishedApi internal val x: Int, val y: Int)
+data class F(@PublishedApi internal val w: Int)
+inline fun use(data: D, f: F) {
+    data.x + f.w
+    val (c1, c2) = data
+    val (_, c3) = data
+    val (c4) = f
+    for ((c5) in listOf(f)) {}
+    c1 + c2 + c3 + c4
+}
+internal inline fun use2(f: F) = f.let { (w) -> w }
+`, []string{"12:NOTHING_TO_INLINE", "4:NOTHING_TO_INLINE", "6:error", "7:error", "8:error", "9:error"}},
 		{"redundant conversion in an annotation argument", `
 annotation class Ann(val a: Double, val b: Double)
 @Ann(1.toDouble(), 1.5.toDouble()) class C

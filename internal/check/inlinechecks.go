@@ -43,7 +43,7 @@ func protectedAPI(d *syntax.FunDecl, cls *types.ClassSym) bool {
 // unless @PublishedApi, or in a private, internal, local or anonymous
 // class.
 func publicAPIInline(d *syntax.FunDecl, cls *types.ClassSym) bool {
-	if d.Visibility == syntax.Private || d.Visibility == syntax.Internal && d.Find("", "PublishedApi") == nil {
+	if d.Visibility == syntax.Private || d.Visibility == syntax.Internal && d.PublishedAPI() == nil {
 		return false
 	}
 	return publicAPIClass(cls)
@@ -60,7 +60,7 @@ func publicAPIClass(cls *types.ClassSym) bool {
 		if !ok {
 			return false
 		}
-		if cd.Visibility == syntax.Private || cd.Visibility == syntax.Internal && cd.Find("", "PublishedApi") == nil || cd.Local || cd.Anonymous {
+		if cd.Visibility == syntax.Private || cd.Visibility == syntax.Internal && cd.PublishedAPI() == nil || cd.Local || cd.Anonymous {
 			return false
 		}
 	}
