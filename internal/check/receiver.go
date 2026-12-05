@@ -1143,6 +1143,18 @@ func builtinFun(t types.Type, name string, n int) bool {
 	return t.IsPrimitive() && (name == "equals" && n == 1 || (name == "hashCode" || name == "toString") && n == 0)
 }
 
+// stringExtBuiltin reports whether builtinFun's function name of String
+// is an extension in Kotlin, of kotlin.text, rather than a member: a
+// property of the name in scope, of a function type with a receiver,
+// comes before it.
+func stringExtBuiltin(name string) bool {
+	switch name {
+	case "uppercase", "lowercase", "isEmpty", "toInt", "toCharArray", "substring":
+		return true
+	}
+	return false
+}
+
 // implicitArg passes the implicit receiver to a call of a function value
 // with a receiver that leaves it out: block() for block: A.() -> R, in a
 // lambda whose receiver is an A, is block(this). It passes the context
@@ -1178,12 +1190,17 @@ func (c *Checker) implicitArg(x *syntax.Call, ft types.Type) {
 
 // memberExtFirst reports whether x.f() calls a member of x, or a function
 // f, rather than a property f in scope of function type with a receiver:
-// as in Kotlin, x's members come first, and at the level of a class, its
-// member extensions come before its properties. ktor's DelegatingMutableSet
-// has a convert: To.() -> From property and a Collection<To>.convert()
-// member extension, which elements.convert() calls; clikt calls the
-// transformEach property of an option, the implicit receiver, in an
-// object expression in a class with one too.
+// as in Kotlin, x's members come first, then each level of scope in turn,
+// whose functions come before its properties' invoke. At the level of a
+// class, its member extensions come before its properties; a top-level
+// property of the file's package comes after the package's extensions and
+// those imported by name, but before those of the star and the default
+// imports: val repeat: String.(Int) -> String is invoked by "ab".repeat(3),
+// not kotlin.text's repeat. ktor's DelegatingMutableSet has a convert:
+// To.() -> From property and a Collection<To>.convert() member extension,
+// which elements.convert() calls; clikt calls the transformEach property
+// of an option, the implicit receiver, in an object expression in a class
+// with one too.
 func (c *Checker) memberExtFirst(fn *syntax.Member, x *syntax.Call) bool {
 	rt, ok := c.peekType(fn.X)
 	if lit, isLit := fn.X.(*syntax.IntLit); isLit && !lit.Unsigned {
@@ -1209,7 +1226,13 @@ func (c *Checker) memberExtFirst(fn *syntax.Member, x *syntax.Call) bool {
 	if fn.Name == "equals" {
 		anyArgs = 1
 	}
-	if !types.MayBeNull(rt) && (builtinFun(rt, fn.Name, len(x.Args)) || anyMember[fn.Name] && len(x.Args) == anyArgs) {
+	// Of a written receiver, kotlin.String's members are its own: its JDK
+	// methods, as JDK 11's repeat(int), and kotlin.text's extensions that
+	// builtinFun has come after a property in scope other than the
+	// default imports. With an implicit receiver, which this.f() for f()
+	// is, kotlinc calls kotlin.text's: with("q") { repeat(2) } is "qq".
+	str := rt == types.StringType && fn.Written
+	if !types.MayBeNull(rt) && (builtinFun(rt, fn.Name, len(x.Args)) && !(str && stringExtBuiltin(fn.Name)) || anyMember[fn.Name] && len(x.Args) == anyArgs) {
 		// A built-in member, as String's hashCode(): a local val
 		// hashCode = Z::hashCode doesn't shadow it.
 		return true
@@ -1220,7 +1243,11 @@ func (c *Checker) memberExtFirst(fn *syntax.Member, x *syntax.Call) bool {
 	}
 	if cls != nil && !types.MayBeNull(rt) {
 		cls.Ensure()
-		if slices.ContainsFunc(c.javaMethods(cls, fn.Name), func(f *types.FunSym) bool { return c.mayTake(f, x) }) {
+		ms := c.javaMethods(cls, fn.Name)
+		if str {
+			ms = kotlinStringMembers(ms)
+		}
+		if slices.ContainsFunc(ms, func(f *types.FunSym) bool { return c.mayTake(f, x) }) {
 			return true
 		}
 		// A property of a written receiver whose value can't be invoked
@@ -1234,7 +1261,9 @@ func (c *Checker) memberExtFirst(fn *syntax.Member, x *syntax.Call) bool {
 			// written receiver doesn't take (see invokeValue).
 			return !fn.Written || !c.invokedWithImplicit(p, x) && c.invokeFits(p, x)
 		}
-		if cls.External && c.hasProp(cls, fn.Name) {
+		if cls.External && !str && c.hasProp(cls, fn.Name) {
+			// Not a JDK getter of String's, as isBlank(), which Kotlin's
+			// String doesn't have as a property either.
 			n := len(c.errs)
 			pt, _ := c.propOn(rt, fn.Name)
 			c.errs = c.errs[:n]
@@ -1245,6 +1274,9 @@ func (c *Checker) memberExtFirst(fn *syntax.Member, x *syntax.Call) bool {
 		// A top-level val b: Int.() -> Int gives way to an extension
 		// property of the receiver, invoked: 5.b() is val Int.b: () ->
 		// String's, as in K2 (KT-64891).
+		return true
+	}
+	if c.topExtFuncVar(fn.Name) && c.extAtTopVarLevel(fn.Name, rt, x) {
 		return true
 	}
 	if v, vd := c.scope.find(fn.Name); v != nil {
@@ -1261,6 +1293,28 @@ func (c *Checker) memberExtFirst(fn *syntax.Member, x *syntax.Call) bool {
 	}
 	return slices.ContainsFunc(memberExtMethods(c.cls, fn.Name), func(f *types.FunSym) bool {
 		return c.recvFits(rt, f.Recv) && c.recvTakes(rt, f.Recv) && c.mayTake(f, x)
+	})
+}
+
+// extAtTopVarLevel reports whether an extension function name, which
+// x.f() on a receiver of type rt may call, is at the level of scope of
+// the top-level property name or before it, and so comes before its
+// invoke: one imported by name or of the file's package, and for a
+// property of a star or a default import, one of the star imports. The
+// default imports' functions come after a property of any other level.
+func (c *Checker) extAtTopVarLevel(name string, rt types.Type, x *syntax.Call) bool {
+	v := c.topVar1(name)
+	if v == nil {
+		return false
+	}
+	fs := slices.Concat(c.funImports[name], c.userFuns[name], c.funsOf(c.pkg, name))
+	if v != c.userVars[name] && v != c.fileVars[name] && v != c.pkg.Vars[name] && v != c.pkg.PrivateVars[name] {
+		for _, p := range c.userStars {
+			fs = append(fs, c.funsOf(p, name)...)
+		}
+	}
+	return slices.ContainsFunc(fs, func(f *types.FunSym) bool {
+		return f.Ext && c.funVisible(f) && c.recvFits(rt, f.Recv) && c.mayTake(f, x)
 	})
 }
 
