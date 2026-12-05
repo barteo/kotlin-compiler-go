@@ -2331,7 +2331,8 @@ func TestCompose(t *testing.T) {
 		t.Fatalf("kotlinc lib: %v\n%s", err, out)
 	}
 	cp := append([]string{lib, libOut}, runtimeJars...)
-	opts := Options{OutDir: appOut, Jobs: runtime.NumCPU(), ClassPath: cp, ModuleName: "compose-app", Compose: true}
+	// With kotlinc's -jvm-default=enable.
+	opts := Options{OutDir: appOut, Jobs: runtime.NumCPU(), ClassPath: cp, ModuleName: "compose-app", Compose: true, JVMDefaultCompat: true}
 	if err := Compile(sources(t, filepath.Join(dir, "app")), opts); err != nil {
 		t.Fatalf("compile program: %v", err)
 	}
@@ -2435,17 +2436,14 @@ func TestCompose(t *testing.T) {
 	// What kc doesn't compile as the plugin does is left to kotlinc.
 	for name, src := range map[string]string{
 		"wide lambda":      "val f: @Composable (Int, Int, Int, Int, Int, Int, Int, Int, Int, Int) -> Unit = { _, _, _, _, _, _, _, _, _, _ -> }",
-		"reference":        "@Composable fun B() {}\nval f: @Composable () -> Unit = ::B",
 		"suspend type":     "fun f(g: @Composable suspend () -> Unit) {}",
 		"implemented type": "abstract class C : @Composable () -> Unit",
 		"type check":       "fun f(x: Any) = x is @Composable () -> Unit",
 		"non-local return": "@Composable fun A() { lib.Row { return } }",
 		"return from key":  "@Composable fun A() { androidx.compose.runtime.key(1) { return } }",
 		"spread key":       "@Composable fun A(ks: Array<Any>) { androidx.compose.runtime.key(*ks) {} }",
-		"local":            "fun f() { @Composable fun A() {} }",
-		"interface body":   "interface I { @Composable fun A() {} }",
-		"catch":            "@Composable fun A() { try { println() } catch (e: Exception) { lib.Text(\"t\") } }",
-		"finally":          "@Composable fun A() { try { println() } finally { lib.Text(\"t\") } }",
+		"plain reference":  "@Composable fun B() {}\nval f = ::B",
+		"delegated member": "interface I { val x: Int @Composable get }\nclass C(i: I) : I by i",
 	} {
 		t.Run("unsupported "+name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "a.kt")
@@ -2468,7 +2466,11 @@ func TestCompose(t *testing.T) {
 		"without -compose":        {"fun f() { lib.Text(\"t\") }", false, ""},
 		"lambda without -compose": {"fun f() = lib.drive(listOf()) {}", false, ""},
 		"not composable":          {"fun f() { lib.Text(\"t\") }", true, ""},
-		"plain lambda":            {"@Composable fun A() { val f = { lib.Text(\"t\") } }", true, ""},
+		"plain lambda":            {"@androidx.compose.runtime.Composable fun A() { val f = { lib.Text(\"t\") } }", true, ""},
+		"suspend":                 {"@androidx.compose.runtime.Composable suspend fun A() {}", true, "cannot be annotated as suspend"},
+		"backing field":           {"@get:androidx.compose.runtime.Composable val x = 1", true, "not able to have backing fields"},
+		"var":                     {"var x: Int @androidx.compose.runtime.Composable get() = 1\n set(v) {}", true, "not able to have backing fields"},
+		"override mismatch":       {"interface I { val x: Int @androidx.compose.runtime.Composable get }\nclass C : I { override val x: Int get() = 1 }", true, "conflicting overloads"},
 		"try":                     {"@androidx.compose.runtime.Composable fun A() { try { lib.Text(\"t\") } finally {} }", true, "try catch is not supported"},
 	} {
 		t.Run(name, func(t *testing.T) {

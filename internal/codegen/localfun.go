@@ -76,6 +76,7 @@ func (g *gen) localFun(lf *syntax.LocalFun) {
 	lf.Desc, lf.This = d, g.thisClass()
 	lg.code = g.cls.NewMethod(access, name, d)
 	g.signLocal(g.cls.LastMethod(), lf, d)
+	composableMark(g.cls.LastMethod(), f)
 	lg.retType = f.Ret
 	for _, p := range f.Contexts {
 		g.setSlot(p, lg.code.AllocLocal(paramDesc(p.Type)))
@@ -89,6 +90,10 @@ func (g *gen) localFun(lf *syntax.LocalFun) {
 	for _, p := range f.Params {
 		g.setSlot(p, lg.code.AllocLocal(paramDesc(p.Type)))
 		lg.named(p)
+	}
+	if f.Composable {
+		// It never restarts, as with kotlinc's plugin: see restartable.
+		lg.compose = lg.composeParams(f, false)
 	}
 	if f.Suspend {
 		k := lg.code.AllocLocal(types.ContinuationDesc)
@@ -109,6 +114,9 @@ func (g *gen) localFun(lf *syntax.LocalFun) {
 		lg.tail = &tailrec{fd: fd, start: cf.NewLabel()}
 		lg.code.Place(lg.tail.start)
 	}
+	if lg.compose != nil {
+		lg.composeStart(fd)
+	}
 	if fd.Body != nil {
 		lg.block(fd.Body, types.UnitType, false)
 		if lg.code.Reachable() {
@@ -122,7 +130,8 @@ func (g *gen) localFun(lf *syntax.LocalFun) {
 	}
 	lg.endSuspend()
 	lg.check()
-	if hasDefaults(fd.Params) {
+	if hasDefaults(fd.Params) && !f.Composable {
+		// A composable function takes the masks itself.
 		g.localDefaults(lf)
 	}
 }

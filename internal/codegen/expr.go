@@ -430,6 +430,7 @@ func (g *gen) ident(x *syntax.Ident) {
 	if f := x.Getter; f != nil {
 		// A property inherited from a Java or Kotlin class.
 		g.loadThis()
+		g.composeArgs(f, nil, nil)
 		g.invokeJava(f, g.thisClass().This())
 		g.coerce(types.JVMRet(f), x.T)
 		return
@@ -1306,11 +1307,13 @@ func (g *gen) member(x *syntax.Member) {
 		// super.p calls the supertype's getter directly.
 		g.superThis(s)
 		if x.Getter != nil {
+			g.composeArgs(x.Getter, nil, nil)
 			g.invokeSuperBody(s, x.Getter.JVM(), x.Getter.Desc)
 			g.coerce(types.JVMRet(x.Getter), x.T)
 			return
 		}
-		g.invokeSuperBody(s, types.GetterJVM(x.Prop), "()"+desc(types.GetterType(x.Prop)))
+		g.composeGetterRead(x.Prop)
+		g.invokeSuperBody(s, types.GetterJVM(x.Prop), composeGetterDesc(x.Prop, "()"+desc(types.GetterType(x.Prop))))
 		g.coerce(types.GetterType(x.Prop), x.T)
 		return
 	}
@@ -1366,11 +1369,11 @@ func (g *gen) member(x *syntax.Member) {
 				g.swapUnder(rt)
 			}
 			g.coerceRecv(rt, f.Recv)
+			g.composeGetterArgs(x, f) // which a copy of a composable getter takes too
 			if b := inlineBody(f, nil); b != nil {
 				g.inline(b, accessorCall(x, f)) // inline-only, of the class path
 				return
 			}
-			g.composeGetterArgs(x, f)
 			g.callMethod(f, f.Owner, f.JVM(), funDesc(f))
 		})
 		return
@@ -1384,9 +1387,7 @@ func (g *gen) member(x *syntax.Member) {
 		}
 		g.safeCall(x, types.JVMRet(f), x.T, func() {
 			g.coerceRecv(rt, f.Recv)
-			if inlineBody(f, nil) == nil {
-				g.composeGetterArgs(x, f)
-			}
+			g.composeGetterArgs(x, f)               // which a copy of a composable getter takes too
 			g.invokeFun(accessorCall(x, f), f, nil) // copied if inline-only
 		})
 		return
@@ -2837,25 +2838,35 @@ func (g *gen) jump(x *syntax.Jump) {
 		} else if x.X != nil {
 			g.exprAs(x.X, t)
 		}
+		ended := false // the composable code's groups
 		if g.hasFinally(0) && g.code.Reachable() {
 			tmp := -1
 			if size(t) > 0 && (x.X != nil || !inLambda) {
 				tmp = g.code.AllocLocal(desc(t))
 				g.code.Local(storeOp(t), tmp)
 			}
-			g.leaveTries(0)
+			ended = g.leaveGrouped(0, 0, !inLambda)
 			if tmp >= 0 {
 				g.code.Local(loadOp(t), tmp)
 				g.code.Retire(tmp)
 			}
 		}
 		if inLambda {
+			if ended {
+				saved := g.compose.groups
+				g.compose.groups = nil
+				defer func() { g.compose.groups = saved }()
+			}
 			g.lambdaFinish()
 			return
 		}
 		if g.valueCtor {
 			g.loadThis() // a value class's constructor returns the value
 			t = g.owner.Underlying.Type
+		}
+		if ended {
+			g.code.Op(returnOp(t))
+			return
 		}
 		g.ret(t)
 	case syntax.BREAK, syntax.CONTINUE:
@@ -2864,12 +2875,14 @@ func (g *gen) jump(x *syntax.Jump) {
 			i--
 		}
 		loop := g.loops[i]
-		g.leaveTries(g.loopTries(i))
+		ended := g.leaveGrouped(g.loopTries(i), loop.groups, false)
 		if g.code.Reachable() && g.code.Depth() < loop.depth {
 			panic("a break or continue leaves an inlined function whose code spilled the stack")
 		}
 		g.code.PopTo(loop.depth) // values an inlined lambda's code left
-		g.endGroups(loop.groups)
+		if !ended {
+			g.endGroups(loop.groups)
+		}
 		if x.Kind == syntax.BREAK {
 			g.code.Jump(cf.GOTO, loop.brk)
 		} else {

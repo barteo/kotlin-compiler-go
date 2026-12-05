@@ -105,7 +105,7 @@ func (c *Checker) declareExtProp(d *syntax.PropDecl) {
 			Private: privateMethod(&d.Modifiers, nil), Module: c.partSuffix(d.Visibility), Hidden: d.Hidden() || companionExt(&d.Modifiers, true)}
 		c.pkg.ExtProps[d.Name] = append(c.pkg.ExtProps[d.Name], g.Sym)
 		c.declareExtSetter(d, nil, "")
-		c.composeGetter(d, d.Sym, nil)
+		c.composeGetter(d, d.Sym, nil, false)
 	}
 }
 
@@ -294,7 +294,7 @@ func (c *Checker) declareMemberExtProp(d *syntax.PropDecl, cls *types.ClassSym) 
 		}
 		cls.ExtProps[d.Name] = append(cls.ExtProps[d.Name], g.Sym)
 		c.declareExtSetter(d, cls, g.Sym.Module)
-		c.composeGetter(d, d.Sym, cls)
+		c.composeGetter(d, d.Sym, cls, false)
 		c.jvmStaticExtProp(d, cls)
 	}
 	c.resolveExtProp(d)

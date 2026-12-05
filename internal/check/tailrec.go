@@ -17,9 +17,13 @@ import (
 // do. Calls in other lambdas, local functions, object expressions and
 // try blocks aren't, and stay calls, which tailWarnings reports as
 // kotlinc does. Neither are a suspend function's in inline lambdas,
-// which codegen can't always turn into jumps.
+// which codegen can't always turn into jumps. A composable function's
+// calls stay calls too: kotlinc's lowering runs after Compose's plugin,
+// which ends the function's trace and groups after every call.
 func (c *Checker) tailCalls(d *syntax.FunDecl) {
-	c.tailPositions(d, false, func(call *syntax.Call) { call.Tail = true })
+	if !d.Sym.Composable {
+		c.tailPositions(d, false, func(call *syntax.Call) { call.Tail = true })
+	}
 	// kotlinc finds more tail calls than codegen makes jumps of, but not
 	// those in code that can't run: it warns of the calls that are none
 	// of those, and that there are no tail calls only where none is one.

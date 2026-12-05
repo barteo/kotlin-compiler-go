@@ -1281,6 +1281,7 @@ type superProp struct {
 	inherits, inheritsSetter bool
 	depr                     depr // its deprecation, or its getter's or setter's
 	rv                       types.ReturnValue
+	composable               bool // its getter is
 }
 
 // implementingProp returns the property of cls, declared or inherited,
@@ -1408,8 +1409,8 @@ func (c *Checker) superProps(cls *types.ClassSym, name string) []superProp {
 						setterVis = pd.SetterVis
 					}
 					inherits := inheritsVisibility(p.Decl)
-					out = append(out, superProp{s, p.Type, p.Final, p.Mutable, p.Abstract, types.GetterJVM(p) + "()" + d, setter, protectedProp(p), p.Contexts, vis, setterVis,
-						inherits, inherits && setterVis == vis, propDeclDepr(p), p.ReturnValue})
+					out = append(out, superProp{s, p.Type, p.Final, p.Mutable, p.Abstract, types.GetterJVM(p) + composeGetterDesc(p, "()"+d), setter, protectedProp(p), p.Contexts, vis, setterVis,
+						inherits, inherits && setterVis == vis, propDeclDepr(p), p.ReturnValue, p.Composable})
 				}
 			}
 			return true
@@ -1427,13 +1428,13 @@ func (c *Checker) superProps(cls *types.ClassSym, name string) []superProp {
 				if kp.Setter != nil && kp.Setter.Protected {
 					setterVis = syntax.Protected
 				}
-				out = append(out, superProp{s, kp.Getter.Ret, kp.Getter.Final, kp.Setter != nil, kp.Getter.Abstract, kp.Getter.JVM() + types.FunDesc(kp.Getter), setter, kp.Getter.Protected, kp.Getter.Contexts, vis, setterVis, false, false, kpropDepr(kp), kp.Getter.ReturnValue})
+				out = append(out, superProp{s, kp.Getter.Ret, kp.Getter.Final, kp.Setter != nil, kp.Getter.Abstract, kp.Getter.JVM() + types.FunDesc(kp.Getter), setter, kp.Getter.Protected, kp.Getter.Contexts, vis, setterVis, false, false, kpropDepr(kp), kp.Getter.ReturnValue, kp.Getter.Composable})
 			}
 			return true
 		}
 		if s.Name == charSequence && name == "length" {
 			// CharSequence's length, java.lang.CharSequence.length().
-			out = append(out, superProp{s, types.IntType, false, false, true, "length()I", "", false, nil, syntax.Public, syntax.Public, false, false, depr{}, types.ReturnMustUse})
+			out = append(out, superProp{s, types.IntType, false, false, true, "length()I", "", false, nil, syntax.Public, syntax.Public, false, false, depr{}, types.ReturnMustUse, false})
 			return true
 		}
 		if s.KotlinName != "" || !builtinJava[s.Name] {
@@ -1449,7 +1450,7 @@ func (c *Checker) superProps(cls *types.ClassSym, name string) []superProp {
 				if g.Protected {
 					vis = syntax.Protected
 				}
-				out = append(out, superProp{s, g.Ret, g.Final, false, g.Abstract, g.JVM() + types.FunDesc(g), "", g.Protected, nil, vis, vis, false, false, deprecationLevel(g.Deprecated), g.ReturnValue})
+				out = append(out, superProp{s, g.Ret, g.Final, false, g.Abstract, g.JVM() + types.FunDesc(g), "", g.Protected, nil, vis, vis, false, false, deprecationLevel(g.Deprecated), g.ReturnValue, g.Composable})
 			}
 		}
 		return true
@@ -1639,14 +1640,18 @@ func (c *Checker) checkInheritance(d *syntax.ClassDecl) {
 		if !deprecated(propDeclDepr(p)) && len(over) > 0 && !slices.ContainsFunc(over, func(o superProp) bool { return !deprecated(o.depr) }) {
 			c.overrideDeprecation(op.pos)
 		}
-		own := types.GetterJVM(p) + "()" + descOf(types.GetterType(p))
+		own := types.GetterJVM(p) + composeGetterDesc(p, "()"+descOf(types.GetterType(p)))
 		var ownSetter string
 		if p.Mutable && !p.SetterPrivate {
 			ownSetter = types.SetterJVM(p) + "(" + descOf(types.FieldType(p)) + ")V"
 		}
-		finalReported := false
+		finalReported, composeReported := false, false
 		for _, o := range over {
 			t := c.memberSubst(this, o.owner).Apply(o.t)
+			if o.composable != p.Composable && c.u.compose && !composeReported {
+				c.composeOverrideMismatch(p, op.pos)
+				composeReported = true
+			}
 			switch {
 			case o.final:
 				c.errorf(op.pos, "OVERRIDING_FINAL_MEMBER", "'%s' in '%s' is final and cannot be overridden", p.Name, o.owner.DisplayName())
@@ -3355,4 +3360,34 @@ func mixesSuspendSupertypes(d *syntax.ClassDecl) bool {
 		return !(suspend && plain)
 	})
 	return suspend && plain
+}
+
+// composeGetterDesc returns the descriptor of the getter of property p,
+// d if it isn't composable: as codegen's, with a Composer and change
+// flags.
+func composeGetterDesc(p *types.VarSym, d string) string {
+	switch {
+	case !p.Composable:
+		return d
+	case p.Getter != nil:
+		return types.ComposeDesc(d, p.Getter.Changed)
+	}
+	return types.ComposeDesc(d, 1)
+}
+
+// composeOverrideMismatch reports property p, declared at pos, which
+// overrides one whose getter is composable if its getter isn't, or the
+// other way round: as kotlinc's Compose plugin, at its getter, as getters
+// that conflict.
+func (c *Checker) composeOverrideMismatch(p *types.VarSym, pos syntax.Pos) {
+	if pd, ok := p.Decl.(*syntax.PropDecl); ok {
+		switch {
+		case pd.Getter != nil:
+			pos = pd.Getter.P
+		case pd.AccessorP.Line > 0:
+			pos = pd.AccessorP
+		}
+	}
+	sig := "get(): " + p.Type.String()
+	c.errorf(pos, "CONFLICTING_OVERLOADS", "conflicting overloads:\n%s\n%s", sig, sig)
 }

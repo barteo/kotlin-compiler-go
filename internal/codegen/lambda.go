@@ -733,7 +733,7 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	g.code.Op(cf.DUP)
 	g.loadFrame(x)
 	g.code.Invoke(cf.INVOKESPECIAL, name, "<init>", ctor)
-	if !x.Composable {
+	if !x.Composable || x.ComposableRef() {
 		g.code.Checkcast(iface)
 	}
 	wrap()

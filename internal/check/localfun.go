@@ -46,9 +46,8 @@ func (c *Checker) localFun(s *syntax.LocalFun) {
 		c.errorf(d.P, "NOT_YET_SUPPORTED_LOCAL_INLINE_FUNCTION", "local inline functions are not yet supported")
 	case c.inInlineFun:
 		c.errorf(d.P, "NOT_YET_SUPPORTED_IN_INLINE", "local functions are not yet supported in inline functions")
-	case c.u.compose && c.composeAnno(d.Annotations, "", "Composable"):
-		c.unsupported(d.P, "compose", "local composable functions are not supported")
 	}
+	c.composeFun(d, nil)
 	if d.External {
 		// A native method of the enclosing class, as kotlinc writes it:
 		// without a body, it captures nothing. An interface can't have
@@ -172,6 +171,9 @@ func (c *Checker) localFun(s *syntax.LocalFun) {
 	}
 	if d.Tailrec {
 		c.tailCalls(d)
+	}
+	if sym.Composable {
+		c.composeFunFlow(d)
 	}
 	c.state = saved
 	c.propagateCaptures()

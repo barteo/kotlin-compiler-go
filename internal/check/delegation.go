@@ -614,10 +614,23 @@ func (c *Checker) delegatedProps(d *syntax.ClassDecl, st *syntax.SuperType, from
 				continue
 			}
 			from[key] = st
+			if composableProp(s, p) {
+				c.unsupported(d.P, "compose", "delegating composable property '%s' is not supported", p.name)
+				continue
+			}
 			c.delegateProp(d, s, st, "", p, c.memberSubst(this, s).Apply(p.t))
 		}
 		return true
 	})
+}
+
+// composableProp reports whether property p of interface s has a
+// composable getter.
+func composableProp(s *types.ClassSym, p memberProp) bool {
+	if q := s.Prop(p.name); q != nil && !s.External {
+		return q.Composable
+	}
+	return p.getter != nil && p.getter.Composable
 }
 
 // A memberProp is a property declared in a class, not an extension, by

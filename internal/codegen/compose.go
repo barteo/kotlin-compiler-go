@@ -32,6 +32,14 @@ import (
 //		f(arguments, c, updateChangedFlags($changed | 1), $default)
 //	}
 //
+// As with kotlinc's plugin, a local composable, an open member and a value
+// class's getter have no restart group: the latter two's bodies run in a
+// replace group. A return, break or continue that leaves a try whose
+// finally block calls composables ends the groups first (leaveGrouped).
+// A reference to a composable where a composable function type is
+// expected is a function reference, remembered, whose invoke passes the
+// target the change flags of its slots.
+//
 // The scope's lambda recomposes the group by calling the function again,
 // with the force flag set. As kotlinc's, it is a private static method,
 // f$lambda$N, that takes the arguments, then the Composer and the int of
@@ -97,9 +105,12 @@ type composeFn struct {
 	// end is set in a function with a restart group: the epilogue that
 	// returns go to.
 	end *cf.Label
-	// restart generates the method of the lambda that recomposes the
-	// group, after the function's.
-	restart func()
+	// fd is the function, if the method is a function's.
+	fd *syntax.FunDecl
+	// restarts generate the methods of the lambdas that recompose the
+	// group, after the function's: one for its end, and one for each
+	// return that ends the group itself (see leaveGrouped).
+	restarts []func()
 	// groups are the replace groups open where the code being generated
 	// is, outermost first: the locals of the Composers that end them.
 	groups []int
@@ -114,6 +125,10 @@ type composeFn struct {
 	// impl is set in a name$default method of a ComposeDefaultImpls
 	// class: its descriptor.
 	impl string
+	// ref is set in the invoke of a reference to a composable function
+	// (see syntax.Lambda.ComposableRef): its call passes on the change
+	// flags it gets.
+	ref bool
 }
 
 // composeParams allocates the locals of the parameters of composable
@@ -145,9 +160,25 @@ func suffix(i int) string {
 
 // restartable reports whether composable function fd runs in a restart
 // group: if it returns Unit, as kotlinc's, but for a
-// @NonRestartableComposable or @ReadOnlyComposable one, or an inline one,
-// whose body is the caller's code.
+// @NonRestartableComposable or @ReadOnlyComposable one, an inline one,
+// whose body is the caller's code, a local one, or one that can be
+// overridden, whose body runs in a replace group (see check's
+// composeFunFlow).
 func restartable(fd *syntax.FunDecl) bool {
+	return localOf(fd.Sym) == nil && !fd.Sym.Overridable() && !valueMember(fd.Sym) && restartableBody(fd)
+}
+
+// valueMember reports whether f is a member of a value class: a static
+// method, which kc's restart lambdas can't call yet (a getter's that
+// returns Unit, which kc then runs without a restart group).
+func valueMember(f *types.FunSym) bool {
+	return f.Owner != nil && f.Owner.Value
+}
+
+// restartableBody reports whether a method with the body of composable
+// function fd runs in a restart group, as restartable does, if it is
+// neither local nor overridable: a name$default method's.
+func restartableBody(fd *syntax.FunDecl) bool {
 	if fd.Sym.Ret.K != types.Unit || fd.Sym.Ret.N || fd.Inline {
 		return false
 	}
@@ -179,7 +210,8 @@ func (g *gen) groupKey(fd *syntax.FunDecl) int32 {
 // and the replace group of a body that needs one without a restart group
 // (see syntax.FunDecl.Group), which returns end.
 func (g *gen) composeStart(fd *syntax.FunDecl) {
-	g.composeBegin(fd, funTracked(fd, fd.Sym.Owner != nil), g.groupKey(fd), !fd.Sym.ComposeDefaults)
+	g.compose.fd = fd
+	g.composeBegin(fd, funTracked(fd, fd.Sym.Owner != nil), g.groupKey(fd), !fd.Sym.ComposeDefaults, restartable(fd))
 	if fd.Group && g.compose.end == nil {
 		g.openGroup(g.siteKey(fd.P, "body", 0))
 	}
@@ -188,7 +220,7 @@ func (g *gen) composeStart(fd *syntax.FunDecl) {
 // composeBegin starts the body of composable function fd, whose tracked
 // parameters are t, as composeStart does, with group key key, computing
 // the default values of omitted arguments if defaults is set.
-func (g *gen) composeBegin(fd *syntax.FunDecl, t *tracked, key int32, defaults bool) {
+func (g *gen) composeBegin(fd *syntax.FunDecl, t *tracked, key int32, defaults, restart bool) {
 	c := g.compose
 	for i := range t.params {
 		if def := t.defaults[i]; def >= 0 {
@@ -196,7 +228,7 @@ func (g *gen) composeBegin(fd *syntax.FunDecl, t *tracked, key int32, defaults b
 		}
 	}
 	c.tracked, c.typeParams = t, fd.Sym.TypeParams
-	if restartable(fd) {
+	if restart {
 		c.end = cf.NewLabel()
 		g.code.Local(cf.ALOAD, c.composer)
 		g.code.Iconst(key)
@@ -249,6 +281,14 @@ func (g *gen) composeEnd(fd *syntax.FunDecl) {
 	if !g.code.Reachable() {
 		return // the body never returns
 	}
+	g.endRestartGroup(fd)
+	g.code.Op(cf.RETURN)
+}
+
+// endRestartGroup ends the restart group of composable function fd, and
+// gives its scope the lambda that recomposes it.
+func (g *gen) endRestartGroup(fd *syntax.FunDecl) {
+	c := g.compose
 	g.code.Local(cf.ALOAD, c.composer)
 	g.code.InvokeInterface(composerClass, "endRestartGroup", "()Landroidx/compose/runtime/ScopeUpdateScope;")
 	scope := g.code.AllocLocal("Landroidx/compose/runtime/ScopeUpdateScope;")
@@ -260,7 +300,33 @@ func (g *gen) composeEnd(fd *syntax.FunDecl) {
 	g.restartLambda(fd)
 	g.code.InvokeInterface("androidx/compose/runtime/ScopeUpdateScope", "updateScope", "(Lkotlin/jvm/functions/Function2;)V")
 	g.code.Place(done)
-	g.code.Op(cf.RETURN)
+	g.code.Retire(scope)
+}
+
+// leaveGrouped runs the finally blocks of g.tries[from:] before a jump out
+// of them, after the replace groups that the jump leaves, those open since
+// groups, end, and reports whether it ended them: as with kotlinc, whose
+// plugin ends them where the jump is, before its backend copies the
+// finally blocks there, which may call composables. A return from the
+// function, fun, ends the restart group too, if it has one.
+func (g *gen) leaveGrouped(from, groups int, fun bool) bool {
+	c := g.compose
+	if c == nil || !g.hasFinally(from) || !g.code.Reachable() || len(c.groups) <= groups && !(fun && c.end != nil) {
+		g.leaveTries(from)
+		return false
+	}
+	g.endGroups(groups)
+	saved := c.groups
+	c.groups = c.groups[:groups:groups]
+	if fun && c.end != nil {
+		g.endRestartGroup(c.fd)
+		end := c.end
+		c.end = nil // the finally blocks' returns return
+		defer func() { c.end = end }()
+	}
+	g.leaveTries(from)
+	c.groups = saved
+	return true
 }
 
 // restartLambda creates the lambda that recomposes the restart group of
@@ -307,7 +373,7 @@ func (g *gen) restartLambda(fd *syntax.FunDecl) {
 		p.MethodHandle(cf.RefInvokeStatic, p.Method(g.cls.Name, name, implDesc)),
 		p.MethodType("("+types.ComposerDesc+"Ljava/lang/Integer;)Lkotlin/Unit;"))
 	g.code.InvokeDynamic(bsm, "invoke", "("+captures+")Lkotlin/jvm/functions/Function2;")
-	c.restart = func() { g.restartMethod(fd, name, implDesc) }
+	c.restarts = append(c.restarts, func() { g.restartMethod(fd, name, implDesc) })
 }
 
 // restartMethod generates the method of the lambda that recomposes the
@@ -359,7 +425,7 @@ const composableLambdaKt = "androidx/compose/runtime/internal/ComposableLambdaKt
 // Unit, in a ComposableLambda, before its object is created: it returns
 // the function that ends it, after.
 func (g *gen) composeLambdaWrap(x *syntax.Lambda) func() {
-	if !x.Composable || x.Ret.K != types.Unit || x.Ret.N {
+	if !x.Composable || x.ComposableRef() || x.Ret.K != types.Unit || x.Ret.N {
 		return func() {}
 	}
 	g.code.Iconst(g.lambdaKey(x))
@@ -398,7 +464,7 @@ func (g *gen) lambdaKey(x *syntax.Lambda) int32 {
 // (see skip.go), which returns Unit and has no parameter of a type known
 // to be unstable, or else the replace group of one that returns a value.
 func (g *gen) composeLambdaStart(x *syntax.Lambda, slots []int) {
-	c := &composeFn{composer: g.code.AllocLocal(types.ComposerDesc), dontMemoize: x.DontMemoize}
+	c := &composeFn{composer: g.code.AllocLocal(types.ComposerDesc), dontMemoize: x.DontMemoize, ref: x.ComposableRef()}
 	g.code.Local(cf.ALOAD, slots[0])
 	g.code.Checkcast(composerClass)
 	g.code.Local(cf.ASTORE, c.composer)
@@ -415,6 +481,9 @@ func (g *gen) composeLambdaStart(x *syntax.Lambda, slots []int) {
 	t := lambdaTracked(x)
 	c.flagScope = &flagScope{tracked: t, flags: c.changed}
 	g.compose = c
+	if c.ref {
+		return // as kotlinc's, no group: it only calls the function
+	}
 	if x.Ret.K != types.Unit || x.Ret.N {
 		g.openGroup(g.lambdaKey(x))
 		return
@@ -547,9 +616,23 @@ func (g *gen) composeArgs(f *types.FunSym, mask argMask, args []callArg) {
 	}
 	g.loadComposer()
 	boxed := f.Owner != nil && f.Owner.Func
-	if args != nil {
+	switch c := g.compose; {
+	case c != nil && c.ref && args != nil:
+		// A reference's invoke: as kotlinc's, the bits of its change
+		// flags for as many parameters as the function has.
+		for k := range f.Changed {
+			n := min(len(args)-10*k, 10)
+			if n <= 0 || k >= len(c.changed) {
+				g.code.Iconst(0)
+				continue
+			}
+			g.code.Iconst(int32(int64(1)<<(1+3*n) - 2))
+			g.code.Local(cf.ILOAD, c.changed[k])
+			g.code.Op(cf.IAND)
+		}
+	case args != nil:
 		g.changedArgs(args, f.Changed, boxed)
-	} else {
+	default:
 		for range f.Changed {
 			g.code.Iconst(0)
 			if boxed {
@@ -689,7 +772,23 @@ func composeGetterDesc(p *types.VarSym, d string) string {
 	if !p.Composable {
 		return d
 	}
-	return types.ComposeDesc(d, 1)
+	if p.Getter != nil {
+		return types.ComposeDesc(d, p.Getter.Changed)
+	}
+	return types.ComposeDesc(d, 1) // an abstract one's, a member's
+}
+
+// composeGetterRead pushes the arguments of a call of the getter of
+// property p of the program, if it is composable, that follow its own:
+// the Composer, and change flags that know nothing of the receivers.
+func (g *gen) composeGetterRead(p *types.VarSym) {
+	switch {
+	case p.Getter != nil:
+		g.composeArgs(p.Getter, nil, nil)
+	case p.Composable:
+		g.loadComposer()
+		g.code.Iconst(0)
+	}
 }
 
 // stableField adds the $stable field that kotlinc's Compose plugin gives
@@ -949,7 +1048,7 @@ func (g *gen) composeDefaults(fd *syntax.FunDecl) {
 	for i := range t.used {
 		t.used[i] = true
 	}
-	g.composeBegin(fd, t, g.siteKey(fd.P, "default", 0), true)
+	g.composeBegin(fd, t, g.siteKey(fd.P, "default", 0), true, restartableBody(fd))
 	// The call: the object, the receiver, the arguments.
 	g.loadThis()
 	var args []callArg
@@ -970,8 +1069,16 @@ func (g *gen) composeDefaults(fd *syntax.FunDecl) {
 	}
 	g.composeEnd(fd)
 	g.check()
-	if c := g.compose; c.restart != nil {
-		c.restart()
+	g.restartMethods()
+}
+
+// restartMethods generates the methods of the lambdas that recompose the
+// restart group of the composable function just generated.
+func (g *gen) restartMethods() {
+	if c := g.compose; c != nil {
+		for _, r := range c.restarts {
+			r()
+		}
 	}
 }
 
@@ -982,8 +1089,7 @@ func (g *gen) composeDefaultsStub(fd *syntax.FunDecl) {
 	f := fd.Sym
 	d := funDesc(f)
 	i := strings.IndexByte(d, ')')
-	n := types.DefaultInts(len(f.Params))
-	stub := d[:i] + strings.Repeat("I", n) + d[i:]
+	stub := composeStubDesc(f)
 	code := g.cls.NewMethod(cf.AccPublic|cf.AccSynthetic, f.JVM(), stub)
 	m := g.cls.LastMethod()
 	m.Deprecate()
@@ -1019,10 +1125,38 @@ func (g *gen) composeDefaultsStub(fd *syntax.FunDecl) {
 	}
 }
 
+// composeStubDesc returns the descriptor of the method of open composable
+// function f that composeDefaultsStub generates: f's, with the masks of
+// the omitted arguments.
+func composeStubDesc(f *types.FunSym) string {
+	d := funDesc(f)
+	i := strings.IndexByte(d, ')')
+	return d[:i] + strings.Repeat("I", types.DefaultInts(len(f.Params))) + d[i:]
+}
+
 // paramIdent returns a reference to parameter p, for what the code knows
 // of it as an argument.
 func paramIdent(p *types.VarSym) *syntax.Ident {
 	x := &syntax.Ident{Name: p.Name, Sym: p}
 	x.T = p.Type
 	return x
+}
+
+// composableMark annotates method m of composable f @Composable, where no
+// annotation of the source puts it: on a local composable's method, and a
+// value class's composable getter.
+func composableMark(m cf.MemberRef, f *types.FunSym) {
+	if f.Composable {
+		m.Annotate(cf.Annotation{Type: "Landroidx/compose/runtime/Composable;"}, false)
+	}
+}
+
+// composableAnnotated reports whether as has @Composable.
+func composableAnnotated(as []syntax.Annotation) bool {
+	for _, a := range as {
+		if a.Class != nil && a.Class.Name == "androidx/compose/runtime/Composable" {
+			return true
+		}
+	}
+	return false
 }

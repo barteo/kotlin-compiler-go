@@ -2,6 +2,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import app.Areas
+import app.Ring
+import app.Gauge
+import app.Locals
+import app.Props
+import app.Refs
+import app.RefItem
+import app.Figure
+import app.Tailrecs
+import app.Titled
+import app.TryCatch
+import app.localContent
 import app.Badge
 import app.Badges
 import app.Corners
@@ -73,6 +84,30 @@ class Pixels : Tile {
     override fun Draw(n: Int, unit: String) {
         Text("$n$unit")
     }
+}
+
+// A class that overrides the program's composable properties and
+// members, and implements its interface with composable bodies.
+class Triangle(val n: Int) : Ring(n), Titled {
+    override val name: String
+        @Composable get() = "triangle $n"
+
+    override val area: Int
+        @Composable get() = n * 3
+
+    override val title: String
+        @Composable get() = "use title $n"
+
+    @Composable
+    override fun ShowTitle(suffix: String) {
+        Text("use show $title$suffix")
+        super.ShowTitle(suffix)
+    }
+}
+
+@Composable
+fun RunRefs(n: Int) {
+    app.RunRef(::RefItem, n)
 }
 
 // Composes the program's composables, from a composition that kotlinc
@@ -166,5 +201,18 @@ fun main() {
         Branches(shown.value, n.intValue)
         // The program's composable lambdas with receivers.
         Areas(n.intValue)
+        // References, try/catch, local, tailrec composables, and composable
+        // properties.
+        Refs(n.intValue)
+        RunRefs(n.intValue)
+        TryCatch(n.intValue)
+        Locals(label.value, n.intValue)
+        localContent("use")()
+        Tailrecs(n.intValue)
+        Props(n.intValue)
+        val tri: Figure = Triangle(n.intValue)
+        tri.Describe()
+        Triangle(2).ShowTitle()
+        Text("use ${tri.name} ${Gauge(n.intValue).level}")
     }
 }
