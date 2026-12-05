@@ -493,10 +493,8 @@ Java classes directly for the rest. Also:
 
 Not supported: generic value classes; interfaces annotated `@Serializable`
 that aren't sealed; local and inner classes and companion objects;
-classes without a primary constructor or that delegate an interface
-(`by`); superclasses from other modules; properties in the class body
-that are set in an `init` block rather than initialized, or have
-accessors of their own; some ways of naming serializers of properties (a
+classes that delegate an interface (`by`); superclasses from other
+modules; some ways of naming serializers of properties (a
 generic class in `@Serializable(with = ...)` on a property or in
 `@file:UseSerializers`); `@KeepGeneratedSerializer` and
 `@MetaSerializable`; the annotations that formats read (`@JsonNames`,

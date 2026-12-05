@@ -11,6 +11,7 @@ import app.GRes
 import app.Label
 import app.Late
 import app.Margin
+import app.NoPrimarySub
 import app.Outer
 import app.Page
 import app.Painted
@@ -51,6 +52,8 @@ fun main() {
     val mat = Json.encodeToString(Matted.serializer(), Matted(6))
     println("matted: $mat -> ${Json.decodeFromString(Matted.serializer(), mat)}")
     println("matted: ${Json.decodeFromString(Matted.serializer(), """{"w":7}""")}")
+    val leaf = Json.encodeToString(UseLeaf.serializer(), UseLeaf(8))
+    println("useLeaf: $leaf -> ${Json.decodeFromString(UseLeaf.serializer(), leaf)}")
     val g = Json.encodeToString(Gallery.serializer(), Gallery(listOf(Painted(Rgb(7uL), name = "g"))))
     println("gallery: $g -> ${Json.decodeFromString(Gallery.serializer(), g)}")
     val pets = Json.encodeToString(ListSerializer(Pet.serializer()), listOf(Pet.Cat(1), Pet.Wild.Fox(2)))
@@ -108,4 +111,10 @@ data class Measured(val m: Margin, val l: Label?)
 @Serializable
 class Matted(val w: Int) : Framed() {
     override fun toString() = "Matted($frame, $w)"
+}
+
+// A subclass of kc's class without a primary constructor.
+@Serializable
+class UseLeaf(val k: Int) : NoPrimarySub(1) {
+    override fun toString() = "UseLeaf($k, ${super.toString()})"
 }

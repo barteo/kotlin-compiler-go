@@ -369,6 +369,35 @@ inline shout: "QUIET"
   defaults: "QUIET"
   list: [QUIET] -> InlineShout(s=quiet)
 app.Aliased(crate: kotlin.String, crates: kotlin.collections.ArrayList, maybe: kotlin.String?, chained: kotlin.Int, nested: kotlin.Long, nullableArg: kotlin.String?, wrap: kotlin.collections.ArrayList, shout: Shout, shouts: kotlin.collections.ArrayList, onProp: kotlin.Int, onType: kotlin.Boolean, body: kotlin.Double)
+initSet: {"a":3,"b":6,"c":"c3","d":"dd"}
+  back: InitSet(3, 6, c3, dd) false
+  defaults: {"a":3,"b":6,"c":"c3","d":"dd"}
+  list: [3, 6, c3, dd] -> InitSet(3, 6, c3, dd)
+InitSet(1, 2, c1, q)
+initSetMissing: MissingFieldException: Fields [b, c, d] are required for type with serial name 'app.InitSet', but they were missing at path: $
+accessors: {"a":2,"clamped":0,"doubled":6,"lazyField":8}
+  back: Accessors(2, 0, 12, p, 102, 8) false
+  defaults: {"a":2,"clamped":0,"doubled":6,"priv":"p","lazyField":8}
+  list: [2, 0, 6, p, 8] -> Accessors(2, 0, 12, p, 102, 8)
+Accessors(1, 7, 20, p, 101, 8)
+app.Accessors(a: kotlin.Int, clamped: kotlin.Int, doubled: kotlin.Int, priv: kotlin.String, lazyField: kotlin.Int)
+noPrimary: {"x":1}
+  back: NoPrimary(1, y) false
+  defaults: {"x":1,"y":"y"}
+  list: [1, y] -> NoPrimary(1, y)
+noPrimary2: {"x":2,"y":"q"}
+  back: NoPrimary(2, q) false
+  defaults: {"x":2,"y":"q"}
+  list: [2, q] -> NoPrimary(2, q)
+noPrimaryMissing: MissingFieldException: Field 'x' is required for type with serial name 'app.NoPrimary', but it was missing at path: $
+noPrimarySub: {"n":4}
+  back: NoPrimarySub(4, plain) false
+  defaults: {"n":4}
+  list: [4] -> NoPrimarySub(4, plain)
+noPrimaryLeaf: {"n":3,"m":5}
+  back: NoPrimaryLeaf(5, NoPrimarySub(3, plain)) false
+  defaults: {"n":3,"m":5}
+  list: [3, 5] -> NoPrimaryLeaf(5, NoPrimarySub(3, plain))
 true
 [init 5 10 body5 11, init 5 10 body5 11, init 5 10 body5 11, init 1 2 body1 3, init 1 2 body1 3, init 1 2 body1 3, init 3 6 b 7]
 use: {"p":{"i":1,"l":2,"s":3,"b":4,"c":"c","f":1.5,"d":2.5,"z":true,"str":"s"},"c":"vert","s":{"type":"app.Shape.Rect","w":2,"h":3},"e":{"type":"app.Event.Key","id":2,"code":"k"},"w":{"v":1},"inner":{"q":2},"r":{"type":"app.Page","n":3}}
@@ -378,6 +407,7 @@ sub: Sub(4, t, 5)
 measured: {"m":4,"l":"m"} -> Measured(m=Margin(percent=4), l=Label(s=m))
 matted: {"w":6} -> Matted(Margin(percent=1), 6)
 matted: Matted(Margin(percent=1), 7)
+useLeaf: {"n":1,"k":8} -> UseLeaf(8, NoPrimarySub(1, plain))
 gallery: {"items":[{"fg":"#7","name":"G"}]} -> Gallery(items=[Painted(fg=Rgb(packed=7), bg=Rgb(packed=255), accent=null, rating=3, bonus=null, name=g)])
 pets: [{"type":"app.Pet.Cat","lives":1},{"type":"app.Pet.Wild.Fox","tail":2}] -> [Cat(lives=1), Fox(tail=2)]
 app.Prims

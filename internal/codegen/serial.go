@@ -210,8 +210,13 @@ func (g *gen) serialCtor(cd *syntax.ClassDecl, sc *syntax.SecondaryCtor) {
 			if m.Sym.Const || m.Sym.StaticField() {
 				continue
 			}
-			if _, read := elems[m]; m.Init == nil && !(m.Lateinit && read) {
-				continue // a lateinit property's is read, as it is required
+			if _, read := elems[m]; m.Init == nil && !read {
+				// Without an initializer, a property that isn't
+				// serialized keeps its default value until an init
+				// block sets it. One that is, lateinit or set by an init
+				// block or a constructor, is required: it is set to
+				// what was read, and an init block may set it again.
+				continue
 			}
 			g.line(m.P)
 			g.prefix = m.Name + "$lambda"

@@ -35,7 +35,14 @@ import (
 //
 // The properties are the primary constructor's and the body's that have
 // backing fields, but for those annotated @Transient, after those of the
-// class's superclass if it is @Serializable too. An abstract or sealed
+// class's superclass if it is @Serializable too. Those without a default
+// value or an initializer are required: a body's property that an init
+// block or a constructor sets too, which the synthetic constructor sets
+// to what was read before it runs the init blocks, which may set it
+// again. A property's accessors of its own are called as the plugin's
+// code calls them: write$Self reads it with its getter, and the synthetic
+// constructor sets its field. A class without a primary constructor has
+// only the body's. An abstract or sealed
 // class has write$Self and the constructor, for its subclasses, and its
 // companion's serializer() returns a PolymorphicSerializer, or a
 // SealedClassSerializer of its subclasses. A sealed interface has only
@@ -337,6 +344,40 @@ func deniedAnnotation(as []syntax.Annotation) *syntax.Annotation {
 	return nil
 }
 
+// serialHasField reports whether a property declared in a class's body
+// has a backing field, as the plugin serializes those: as
+// types.VarSym.HasField has it, which the checker only knows once bodies
+// are checked, read from the declaration: one of its accessors is a
+// default one, or uses field. A delegated property's field is its
+// delegate's, x$delegate, which isn't serialized.
+func serialHasField(pd *syntax.PropDecl) bool {
+	if pd.Abstract || pd.DelegateOf != nil || pd.Field != nil || pd.Recv != nil || pd.Const {
+		return false
+	}
+	if pd.Init != nil || pd.BackingField != nil || pd.Getter == nil || pd.Mutable && pd.Setter == nil {
+		return true
+	}
+	uses := false
+	for _, f := range []*syntax.FunDecl{pd.Getter, pd.Setter} {
+		if f == nil {
+			continue
+		}
+		visit := func(n any) bool {
+			if id, ok := n.(*syntax.Ident); ok && id.Name == "field" {
+				uses = true
+			}
+			return !uses
+		}
+		if f.Body != nil {
+			syntax.Inspect(f.Body, visit)
+		}
+		if f.ExprBody != nil {
+			syntax.Inspect(f.ExprBody, visit)
+		}
+	}
+	return uses
+}
+
 // serialClass declares the plugin's members of class cd annotated
 // @Serializable, whose qualified name is fq.
 func (c *Checker) serialClass(cd *syntax.ClassDecl, fq string) {
@@ -396,10 +437,6 @@ func (c *Checker) serialClass(cd *syntax.ClassDecl, fq string) {
 	case cd.Abstract:
 		in.kind = serialAbstract
 	}
-	if !cd.HasPrimary {
-		fail("@Serializable classes without a primary constructor are not supported")
-		return
-	}
 	for _, st := range cd.Supers {
 		if st.Delegate != nil {
 			fail("@Serializable classes that delegate interfaces are not supported")
@@ -437,26 +474,23 @@ func (c *Checker) serialClass(cd *syntax.ClassDecl, fq string) {
 		}
 		transient := c.findSerial(pd.Annotations, "Transient") != nil
 		switch {
-		case pd.DelegateOf != nil || pd.Field != nil || pd.Recv != nil || pd.Const:
+		case !serialHasField(pd):
 			// A delegate's field, set always, and properties without
 			// fields of their own.
-		case pd.Lateinit && !transient:
-			// Required, as it has no initializer to fall back on.
-			serial.Props = append(serial.Props, &syntax.SerialProp{Name: c.serialName(pd.Annotations, pd.Name), Prop: pd})
 		case transient:
-			if pd.Init == nil && pd.Getter == nil && !pd.Lateinit {
+			if pd.Init == nil && !pd.Lateinit {
 				c.errorf(pd.P, "TRANSIENT_MISSING_INITIALIZER", "this property is marked as @Transient and therefore must have an initializing expression")
 				return
 			}
-		case pd.Init == nil && (pd.Getter != nil || pd.Abstract):
-			// Without a field.
 		case pd.Init == nil:
-			c.unsupported(pd.P, "serialization", "serializable properties without initializers are not supported")
-			return
-		case pd.Getter != nil || pd.Setter != nil:
-			c.unsupported(pd.P, "serialization", "serializable properties with accessors are not supported")
-			return
+			// Required, as it has no initializer to fall back on: a
+			// lateinit property, or one an init block or a constructor
+			// sets.
+			serial.Props = append(serial.Props, &syntax.SerialProp{Name: c.serialName(pd.Annotations, pd.Name), Prop: pd})
 		default:
+			// Its accessors, if it has its own, are called as the
+			// plugin's code calls them: write$Self reads it with its
+			// getter, and the synthetic constructor sets its field.
 			serial.Props = append(serial.Props, &syntax.SerialProp{Name: c.serialName(pd.Annotations, pd.Name), Prop: pd,
 				Optional: c.findSerial(pd.Annotations, "Required") == nil})
 		}
