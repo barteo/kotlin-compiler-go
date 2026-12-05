@@ -1441,6 +1441,28 @@ fun k2(): Int {
 `, []string{"13:9:error", "17:17:UNREACHABLE_CODE", "18:17:UNREACHABLE_CODE", "18:9:UNREACHABLE_CODE",
 			"19:17:UNREACHABLE_CODE", "21:5:UNREACHABLE_CODE", "4:24:error", "5:15:UNREACHABLE_CODE",
 			"6:9:UNREACHABLE_CODE", "8:5:UNREACHABLE_CODE"}},
+		// A call on a receiver that runs: at the dot.
+		{`fun todo(): Nothing = throw Exception()
+class K { fun baz(a: Any, b: Any) {}; val k: K get() = this }
+fun t3(k: K) {
+    k.baz(todo(), 1)
+}
+fun t5(k: K) {
+    k.k.baz(todo(), 1)
+}
+fun t6(k: K) {
+    k
+        .baz(todo(), 1)
+}
+fun t7(k: K) {
+    with(k) { baz(todo(), 1) }
+}
+fun t8() {
+    todo().hashCode()
+    todo().hashCode().toString()
+}
+`, []string{"11:9:UNREACHABLE_CODE", "14:15:UNREACHABLE_CODE", "17:11:UNREACHABLE_CODE", "18:5:UNREACHABLE_CODE", "4:6:UNREACHABLE_CODE",
+			"7:8:UNREACHABLE_CODE"}},
 	} {
 		lib, err := classpath.FindStdlib()
 		if err != nil {

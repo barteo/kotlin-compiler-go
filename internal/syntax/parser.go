@@ -3023,7 +3023,7 @@ func (p *parser) parsePostfix() Expr {
 				continue
 			}
 			name := p.underscoreRef(p.ident())
-			m := &Member{X: x, Name: name.Text, Safe: op.Kind == SAFE_DOT, Written: true}
+			m := &Member{X: x, Name: name.Text, Safe: op.Kind == SAFE_DOT, Written: true, Dot: op.Pos}
 			m.P = name.Pos
 			x = m
 		case LBRACK:

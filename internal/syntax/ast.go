@@ -1671,6 +1671,8 @@ type Member struct {
 	// B.() -> Unit, isn't invoked with an implicit B, as (x.f)() is. The
 	// checker's own member accesses, this.f() for f(), don't have it.
 	Written bool
+	// Dot is the position of the . or ?. of x.f as written.
+	Dot Pos
 	// Grouped is set on x.f written in parentheses: (x.f)() calls invoke
 	// on the value of x.f, not a function f.
 	Grouped bool
