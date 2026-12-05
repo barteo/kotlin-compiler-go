@@ -645,8 +645,11 @@ type FunSym struct {
 	// Java methods and Kotlin declarations read from class files.
 	Static   bool
 	Abstract bool
-	Desc     string // JVM descriptor
-	JVMName  string // JVM method name, if it differs from Name
+	// Polymorphic is a signature-polymorphic method (JLS 15.12.3): a
+	// native varargs method of MethodHandle or VarHandle taking Object...
+	Polymorphic bool
+	Desc        string // JVM descriptor
+	JVMName     string // JVM method name, if it differs from Name
 	// Exposed is, for a function or constructor of the program that
 	// @JvmExposeBoxed exposes, how it does; nil if it doesn't.
 	Exposed  *Exposure

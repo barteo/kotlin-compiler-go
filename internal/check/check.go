@@ -1361,6 +1361,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		c.jvmDefaultModeAnnotations()
 		c.typeOfSuspend()
 		c.synchronizedLocks()
+		c.polymorphicSpreads()
 		if !opts.Signatures {
 			c.inferredBoundErrors()
 		}

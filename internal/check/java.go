@@ -592,6 +592,8 @@ func (t *classTable) load(cls *types.ClassSym) {
 		}
 		f.Unsupported = !ok || !vok
 		f.Abstract = m.Access&classfile.AccAbstract != 0
+		f.Polymorphic = varargs && m.Access&classfile.AccNative != 0 && strings.HasPrefix(m.Desc, "([Ljava/lang/Object;)") &&
+			(cls.Name == "java/lang/invoke/MethodHandle" || cls.Name == "java/lang/invoke/VarHandle")
 		d, deprHidden := t.memberDeprecation(&m)
 		f.Annotations, f.Deprecated = m.Annotations, classFileDeprecation(d)
 		f.ReturnValue = t.javaReturnValue(cls, f, m.Annotations)
