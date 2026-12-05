@@ -1028,6 +1028,16 @@ func (l *Library) SetAPIVersion(v string) {
 	l.t.api = v
 }
 
+// SetJSR305 has the library read the nullability of Java declarations
+// with kotlinc's -Xjsr305 settings s: the report levels of JSR-305's
+// nicknames and defaults. Call it before the library loads a class.
+func (l *Library) SetJSR305(s JSR305) {
+	if s.Default() {
+		s = JSR305{}
+	}
+	l.t.jsr = s
+}
+
 // Class returns the class of the class path with Kotlin class ID id
 // (a/b/Outer.Inner), as Kotlin sees it: kotlin/String is java/lang/String,
 // kotlin/collections/List java/util/List; nil if there is none. The

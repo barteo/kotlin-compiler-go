@@ -77,7 +77,10 @@ type tableShared struct {
 	javaTypes bool
 	// api is Library.SetAPIVersion's API version, "" for
 	// classfile.DefaultAPIVersion.
-	api   string
+	api string
+	// jsr is Library.SetJSR305's settings, the zero value for kotlinc's
+	// default.
+	jsr   JSR305
 	funcs *types.Functions // the interfaces of function types
 	kotlinTable
 
@@ -117,7 +120,7 @@ func (t *classTable) withSources(cp *classpath.Path) *classTable {
 func (t *classTable) private() *classTable {
 	root := t.root()
 	n := newClassTable(root.cp)
-	n.serialization, n.hidden, n.javaTypes, n.api = root.serialization, root.hidden, root.javaTypes, root.api
+	n.serialization, n.hidden, n.javaTypes, n.api, n.jsr = root.serialization, root.hidden, root.javaTypes, root.api, root.jsr
 	if t.parent != nil {
 		return n.withSources(t.cp)
 	}
@@ -484,7 +487,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 		cls.SourceOuter = t.class(info.Inner.Outer)
 	}
 	// jSpecify's null-marked code: the class's members' by default.
-	classMarked := t.javaTypes && t.nullMarkedClass(cls.Name, info)
+	classMarked := t.javaTypes && !t.jsr.disabled() && t.nullMarkedClass(cls.Name, info)
 	if info.Sig != "" || len(outer) > 0 {
 		t.classSignature(cls, info.Sig, outer, info.BoundAnnotations, info.TypeNulls, classMarked)
 	}
@@ -543,7 +546,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 			// Kotlin does: outer.Inner(x) passes it.
 			f.Params = f.Params[1:]
 		}
-		marked := t.javaTypes && (m.NullMarked > 0 || m.NullMarked == 0 && classMarked)
+		marked := t.javaTypes && (m.NullMarked > 0 && !t.jsr.disabled() || m.NullMarked == 0 && classMarked)
 		if sig != "" {
 			ok = t.methodSignature(f, cls, sig, len(f.Params), m.BoundAnnotations, m.TypeNulls, marked)
 		}
@@ -553,7 +556,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 		// javac leaves out synthetic parameters, which come first.
 		off := len(f.Params) - len(m.ParamAnnotations)
 		if t.javaTypes {
-			t.enhanceMethod(f, m, off, varargs, marked)
+			t.enhanceMethod(f, m, off, varargs, marked, scopes)
 			t.mergeOverridden(f, m, supers)
 		} else if m.Access&classfile.AccAbstract != 0 {
 			// An abstract method's parameter of a type parameter's type
@@ -669,7 +672,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 					prev.Ambiguous = true
 					continue
 				}
-				cls.JavaFields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, javaFieldType(ft), classMarked), WarnNull: t.fieldWarnNull(fd, ft, scopes), Kind: types.Prop, Owner: cls, Resolved: true, Final: true,
+				cls.JavaFields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, javaFieldType(ft), classMarked, scopes), WarnNull: t.fieldWarnNull(fd, ft, scopes), Kind: types.Prop, Owner: cls, Resolved: true, Final: true,
 					JvmField: true, Mutable: fd.Access&classfile.AccFinal == 0, Protected: fd.Access&classfile.AccProtected != 0, PackagePrivate: pkgPrivate,
 					Deprecated: t.fieldDeprecation(&fd)}
 			}
@@ -692,7 +695,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 					if static {
 						kind = types.Static
 					}
-					cls.JavaHidden.Fields = append(cls.JavaHidden.Fields, &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, javaFieldType(ft), classMarked), Kind: kind,
+					cls.JavaHidden.Fields = append(cls.JavaHidden.Fields, &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, javaFieldType(ft), classMarked, scopes), Kind: kind,
 						Owner: cls, Resolved: true, Final: true, JvmField: true, Mutable: fd.Access&classfile.AccFinal == 0,
 						Constant: fieldConstant(fd), PackagePrivate: packagePrivate(fd.Access)})
 				}
@@ -708,7 +711,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 			continue
 		}
 		if ok && ft.K != types.Unit {
-			cls.Fields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, ft, classMarked), WarnNull: t.fieldWarnNull(fd, ft, scopes), Kind: types.Static, Owner: cls, Resolved: true,
+			cls.Fields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, ft, classMarked, scopes), WarnNull: t.fieldWarnNull(fd, ft, scopes), Kind: types.Static, Owner: cls, Resolved: true,
 				Constant: fieldConstant(fd), Mutable: fd.Access&classfile.AccFinal == 0, PackagePrivate: pkgPrivate,
 				Protected: fd.Access&classfile.AccProtected != 0, MaybeConst: fd.MaybeConstant, ConstReads: fd.KotlinReads, Deprecated: t.fieldDeprecation(&fd)}
 		}
@@ -730,15 +733,20 @@ func javaFieldType(ft types.Type) types.Type {
 
 // fieldNullability returns the type ft of field fd as its annotations
 // make it, and its type annotations, under Library.JavaTypes, in
-// jSpecify's null-marked code if marked. A java.lang.Long that isn't null
-// stays a platform type: the field holds the box, not a Long.
-func (t *classTable) fieldNullability(fd classfile.Member, ft types.Type, marked bool) types.Type {
+// jSpecify's null-marked code if marked, and the JSR-305 nicknames and
+// defaults of level strict, those of scopes among them. A java.lang.Long
+// that isn't null stays a platform type: the field holds the box, not a
+// Long.
+func (t *classTable) fieldNullability(fd classfile.Member, ft types.Type, marked bool, scopes []jsr305Scope) types.Type {
 	if !t.javaTypes {
 		return ft
 	}
 	decl := classfile.Nullability(fd.Annotations, fd.When)
 	array := arrayDepth(ft)
 	as := append(t.withoutTypeAnnotations(decl, array), topTypeNulls(fd.TypeNulls, classfile.TargetField, 0)...)
+	if fd.Access&classfile.AccEnum == 0 {
+		as, _ = t.withStrict(as, withUnknown(warnAnnotations(decl, topTypeNulls(fd.TypeNulls, classfile.TargetField, 0), ft), fd.When), scopes, "FIELD", ft)
+	}
 	e := enhance(as, ft)
 	u := t.typeUseOf(fd.TypeNulls, classfile.TargetField, 0, decl, array, false, marked)
 	if u.active() {
@@ -753,12 +761,24 @@ func (t *classTable) fieldNullability(fd classfile.Member, ft types.Type, marked
 
 // enhanceMethod gives the result and parameters of Java method f, of
 // class file member m, the types its nullability annotations and type
-// annotations make them, in jSpecify's null-marked code if marked:
-// m.ParamAnnotations are those of f.Params from off.
-func (t *classTable) enhanceMethod(f *types.FunSym, m classfile.Member, off int, varargs, marked bool) {
+// annotations make them, in jSpecify's null-marked code if marked, and
+// its JSR-305 nicknames and defaults of level strict, those of scopes
+// among them: m.ParamAnnotations are those of f.Params from off.
+func (t *classTable) enhanceMethod(f *types.FunSym, m classfile.Member, off int, varargs, marked bool, scopes []jsr305Scope) {
+	if own := t.jsr305Defaults(m.Annotations); own != nil {
+		scopes = append([]jsr305Scope{own}, scopes...)
+	}
 	decl := classfile.Nullability(m.Annotations, m.When)
 	array := arrayDepth(f.Ret)
 	as := append(t.withoutTypeAnnotations(decl, array), topTypeNulls(m.TypeNulls, classfile.TargetReturn, 0)...)
+	if m.Name != "<init>" {
+		var flexible bool
+		as, flexible = t.withStrict(as, retWarnAnnotations(m, f.Ret), scopes, "METHOD", f.Ret)
+		// @Nonnull(when = UNKNOWN), and a JSR-305 qualifier of level
+		// strict that stands for it, keep a platform type that inherits
+		// nothing from the methods it overrides (FORCE_FLEXIBILITY).
+		f.MergedRet = f.MergedRet || f.Ret.P && (flexible || m.When == "UNKNOWN")
+	}
 	f.Ret = enhanceSignature(as, f.Ret)
 	if u := t.typeUseOf(m.TypeNulls, classfile.TargetReturn, 0, decl, array, false, marked && m.Name != "<init>"); u.active() {
 		u.topKind = nullKindOf(as)
@@ -790,6 +810,9 @@ func (t *classTable) enhanceMethod(f *types.FunSym, m classfile.Member, off int,
 		array := arrayDepth(pt)
 		decl := as
 		as = append(t.withoutTypeAnnotations(decl, array), topTypeNulls(m.TypeNulls, classfile.TargetParam, j)...)
+		var flexible bool
+		as, flexible = t.withStrict(as, paramWarnAnnotations(m, j, off, pt), t.paramScopes(m, j-off, scopes), "PARAMETER", pt)
+		p.Merged = p.Merged || pt.P && (flexible || j-off >= 0 && paramWhen(m, j-off) == "UNKNOWN")
 		e := enhanceSignature(as, pt)
 		if u := t.typeUseOf(m.TypeNulls, classfile.TargetParam, j, decl, array, false, marked); u.active() {
 			u.topKind = nullKindOf(as)
@@ -866,14 +889,27 @@ func (t *classTable) mergeOverridden(f *types.FunSym, m classfile.Member, supers
 		// type parameter's, which the descriptor can't tell apart, and
 		// Object's equals's parameter.
 		marked := m2.Sig == "" && m.Name+m.Desc != "equals(Ljava/lang/Object;)Z" &&
-			(m2.NullMarked > 0 || m2.NullMarked == 0 && t.nullMarkedClass(s.name, s.info))
+			!t.jsr.disabled() && (m2.NullMarked > 0 || m2.NullMarked == 0 && t.nullMarkedClass(s.name, s.info))
 		kind := func(as []string) nullKind {
 			if k := nullKindOf(as); k != nullNone || !marked {
 				return k
 			}
 			return nullNotNull
 		}
-		if ret && kind(append(classfile.Nullability(m2.Annotations, m2.When), topTypeNulls(m2.TypeNulls, classfile.TargetReturn, 0)...)) == nullNotNull {
+		// Its JSR-305 nicknames and defaults of level strict, which can
+		// be there only with -Xjsr305 or @UnderMigration.
+		var scopes []jsr305Scope
+		if !t.jsr.Default() {
+			scopes = t.jsr305Scopes(s.info)
+			if own := t.jsr305Defaults(m2.Annotations); own != nil {
+				scopes = append([]jsr305Scope{own}, scopes...)
+			}
+		}
+		strict := func(as, warnAs []string, pos string, typ types.Type) []string {
+			as, _ = t.withStrict(as, warnAs, scopes, pos, typ)
+			return as
+		}
+		if ret && kind(strict(append(classfile.Nullability(m2.Annotations, m2.When), topTypeNulls(m2.TypeNulls, classfile.TargetReturn, 0)...), retWarnAnnotations(m2, platform(f.Ret)), "METHOD", platform(f.Ret))) == nullNotNull {
 			f.Ret, f.MergedRet = platform(f.Ret), true
 			ret = false
 		}
@@ -886,7 +922,7 @@ func (t *classTable) mergeOverridden(f *types.FunSym, m classfile.Member, supers
 			if i := j - off; i >= 0 && i < len(m2.ParamAnnotations) {
 				as = classfile.Nullability(m2.ParamAnnotations[i], paramWhen(m2, i))
 			}
-			if k := kind(append(as, topTypeNulls(m2.TypeNulls, classfile.TargetParam, j)...)); k == nullNotNull && p.Type.N || k == nullNullable && !p.Type.N {
+			if k := kind(strict(append(as, topTypeNulls(m2.TypeNulls, classfile.TargetParam, j)...), paramWarnAnnotations(m2, j, off, p.Type), "PARAMETER", platform(p.Type))); k == nullNotNull && p.Type.N || k == nullNullable && !p.Type.N {
 				p.Type, p.Merged = platform(p.Type), true
 			}
 		}
@@ -917,10 +953,25 @@ func (t *classTable) warnSignature(f *types.FunSym, m classfile.Member, off int,
 			continue
 		}
 		as := paramWarnAnnotations(m, j, off, p.Type)
-		p.WarnNull = t.warnNull(as, scopes, "PARAMETER", p.Type.IsParam())
-		p.WarnArg = p.WarnNull == types.WarnNone && classTypeParam(p.Type) && t.warnAsArg(as, scopes, "PARAMETER")
-		p.WarnElems = t.warnElems(p.Type, p.WarnNull, m.TypeNulls, j, scopes)
+		pscopes := t.paramScopes(m, j-off, scopes)
+		p.WarnNull = t.warnNull(as, pscopes, "PARAMETER", p.Type.IsParam())
+		p.WarnArg = p.WarnNull == types.WarnNone && classTypeParam(p.Type) && t.warnAsArg(as, pscopes, "PARAMETER")
+		p.WarnElems = t.warnElems(p.Type, p.WarnNull, m.TypeNulls, j, pscopes)
 	}
+}
+
+// paramScopes returns scopes, the defaults of JSR-305's qualifier around
+// Java method m, with those among the annotations of its parameter i, by
+// its index in m.ParamAnnotations, first: as K2's enhanceValueParameter,
+// a parameter's own default annotation is a default for its type.
+func (t *classTable) paramScopes(m classfile.Member, i int, scopes []jsr305Scope) []jsr305Scope {
+	if i < 0 || i >= len(m.ParamAnnotations) {
+		return scopes
+	}
+	if own := t.jsr305Defaults(m.ParamAnnotations[i]); own != nil {
+		return append([]jsr305Scope{own}, scopes...)
+	}
+	return scopes
 }
 
 // fieldWarnNull returns the nullability, for warnings, of Java field fd:
@@ -929,7 +980,7 @@ func (t *classTable) fieldWarnNull(fd classfile.Member, ft types.Type, scopes []
 	if !t.javaTypes || fd.Access&classfile.AccEnum != 0 || len(scopes) == 0 && len(fd.Annotations) == 0 && len(fd.TypeNulls) == 0 {
 		return types.WarnNone
 	}
-	as := warnAnnotations(classfile.Nullability(fd.Annotations, fd.When), topTypeNulls(fd.TypeNulls, classfile.TargetField, 0), ft)
+	as := withUnknown(warnAnnotations(classfile.Nullability(fd.Annotations, fd.When), topTypeNulls(fd.TypeNulls, classfile.TargetField, 0), ft), fd.When)
 	return t.warnNull(as, scopes, "FIELD", ft.IsParam())
 }
 
@@ -972,8 +1023,38 @@ var javaNullability = func() map[string]bool {
 		"org/jspecify/annotations/Nullable", "org/jspecify/nullness/Nullable", "jakarta/annotation/Nullable"} {
 		m["L"+n+";"] = false
 	}
+	m[jsr305StrictNotNull], m[jsr305StrictNullable] = true, false
 	return m
 }()
+
+// The descriptors that stand for JSR-305 nicknames and defaults of report
+// level strict among the nullability annotations of a Java declaration's
+// type (see withStrict), which no class has.
+const (
+	jsr305StrictNotNull  = "L!jsr305/NotNull;"
+	jsr305StrictNullable = "L!jsr305/Nullable;"
+)
+
+// withStrict returns as, the nullability annotations that make the
+// platform type typ of a Java declaration at position pos (see
+// jsr305Null), with the nullability that its annotations warnAs and the
+// defaults of scopes of JSR-305 of report level strict give it, if as
+// says none.
+// It also reports whether they force it to stay a platform type (see
+// strictNull).
+func (t *classTable) withStrict(as, warnAs []string, scopes []jsr305Scope, pos string, typ types.Type) ([]string, bool) {
+	if !typ.P || len(scopes) == 0 && len(warnAs) == 0 || nullKindOf(as) != nullNone {
+		return as, false
+	}
+	null, flexible := t.strictNull(warnAs, scopes, pos, typ.IsParam())
+	switch null {
+	case types.WarnNotNull:
+		return append(slices.Clip(as), jsr305StrictNotNull), false
+	case types.WarnNullable:
+		return append(slices.Clip(as), jsr305StrictNullable), false
+	}
+	return as, flexible
+}
 
 // enhance returns platform type t as the nullability annotations among
 // as make it: non-null or nullable, or t itself with neither or both. A

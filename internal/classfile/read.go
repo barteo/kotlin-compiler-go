@@ -51,6 +51,11 @@ type Info struct {
 	// checker's jsr305.go).
 	NonnullWhen      string
 	QualifierDefault []string
+	// MigrationStatus is the status of an annotation class's
+	// @kotlin.annotations.jvm.UnderMigration (IGNORE, WARN or STRICT),
+	// "" without one: the report level of a JSR-305 nickname or default
+	// that -Xjsr305's under-migration level doesn't set.
+	MigrationStatus string
 	// KotlinTargets are the values of @kotlin.annotation.Target
 	// (AnnotationTarget names), and JavaTargets those of
 	// @java.lang.annotation.Target (ElementType names).
@@ -880,6 +885,9 @@ func Parse(data []byte) (*Info, error) {
 					// file only.
 					qualifierDefault(r, p, info)
 					continue
+				case underMigration:
+					migrationStatus(r, p, info)
+					continue
 				case "Landroidx/compose/runtime/internal/StabilityInferred;":
 					info.StabilityInferred = intArg(r, p, "parameters")
 					continue
@@ -1006,6 +1014,10 @@ func kotlinMeta(r *reader, p *pool, info *Info) (*KotlinMeta, error) {
 		case jsr305Default:
 			info.Visible = append(info.Visible, typ)
 			qualifierDefault(r, p, info)
+			continue
+		case underMigration:
+			info.Visible = append(info.Visible, typ)
+			migrationStatus(r, p, info)
 			continue
 		case "Lkotlin/annotation/Target;", "Ljava/lang/annotation/Target;":
 			var vs []string
@@ -1303,6 +1315,22 @@ func Nullability(as []string, when string) []string {
 		}
 	}
 	return out
+}
+
+// underMigration is the descriptor of kotlin-annotations-jvm's
+// @UnderMigration.
+const underMigration = "Lkotlin/annotations/jvm/UnderMigration;"
+
+// migrationStatus reads the elements of an @UnderMigration into
+// info.MigrationStatus.
+func migrationStatus(r *reader, p *pool, info *Info) {
+	for range r.u2() {
+		name, err := p.utf8(r.u2())
+		v, ok := readValue(r, p, 1)
+		if ok && err == nil && name == "status" && v.Tag == 'e' && v.Enum[0] == "Lkotlin/annotations/jvm/MigrationStatus;" {
+			info.MigrationStatus = v.Enum[1]
+		}
+	}
 }
 
 // jsr305Default is the descriptor of JSR-305's @TypeQualifierDefault.

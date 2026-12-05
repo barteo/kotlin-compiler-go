@@ -20,6 +20,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/barteo/kotlin-compiler-go/internal/check"
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/classpath"
 	"github.com/barteo/kotlin-compiler-go/internal/kmeta"
@@ -320,6 +321,13 @@ func flagOptions(opts *Options, flags []string) {
 	if i := slices.Index(flags, "-api-version"); i >= 0 && i+1 < len(flags) {
 		opts.APIVersion = flags[i+1]
 	}
+	var jsr305 []string
+	for _, f := range flags {
+		if v, ok := strings.CutPrefix(f, "-Xjsr305="); ok {
+			jsr305 = append(jsr305, v)
+		}
+	}
+	opts.JSR305, _, _ = check.ParseJSR305(jsr305)
 	for _, f := range flags {
 		if m, ok := strings.CutPrefix(f, "-opt-in="); ok {
 			opts.OptIns = append(opts.OptIns, m)
@@ -2944,6 +2952,7 @@ func TestJavaNullabilityWarnings(t *testing.T) {
 			return nil
 		})
 		want := map[string]bool{}
+		errors := false // whether a // ERROR comment expects errors
 		for _, kt := range kts {
 			b, err := os.ReadFile(kt)
 			if err != nil {
@@ -2953,11 +2962,18 @@ func TestJavaNullabilityWarnings(t *testing.T) {
 				if m := warningComment.FindStringSubmatch(line); m != nil {
 					want[fmt.Sprintf("%s:%d:%s", filepath.Base(kt), i+1, m[1])] = true
 				}
+				errors = errors || errorComment.MatchString(line)
 			}
 		}
 		check := func(t *testing.T, srcs, cp []string) {
-			ws, err := CompileWarnings(srcs, Options{OutDir: t.TempDir(), Jobs: 1, JavaTypes: true, ClassPath: cp})
-			if err != nil {
+			opts := Options{OutDir: t.TempDir(), Jobs: 1, JavaTypes: true, ClassPath: cp}
+			// A first line "// kotlinc: <flags>" of the first Kotlin
+			// file, as -Xjsr305's.
+			flagOptions(&opts, kotlincFlags(kts[0]))
+			ws, err := CompileWarnings(srcs, opts)
+			if errors {
+				checkErrors(t, kts, err)
+			} else if err != nil {
 				t.Fatal(err)
 			}
 			got := map[string]bool{}

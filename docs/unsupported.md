@@ -163,8 +163,18 @@ own tests.
     annotations say may be null, whose branches cover every value but
     null, and `WHEN_SUBJECT_CAN_BE_NULL_IN_JAVA` of one whose subject is
     a platform value of an enum or `Boolean` that no annotation says
-    isn't null. `kc` has no `-Xjsr305` or `-Xnullability-annotations`
-    options to change the report levels.
+    isn't null. `-Xjsr305` sets the report levels of JSR-305's
+    nicknames and defaults as `kotlinc`'s does: `ignore` leaves them
+    out, and with it jSpecify's and Chromium's defaults, `strict` makes
+    types by them, as the annotations `kotlinc` always reads do, and
+    `under-migration:` and `@fq.Name:` set those of annotations marked
+    `@UnderMigration` and of one annotation, whose own
+    `@UnderMigration` status is its level otherwise. Strict defaults
+    don't reach type arguments, and a Java override's strict nullability
+    is merged with the methods' it overrides only by the top of its
+    types. `kc` has no `-Xnullability-annotations` or
+    `-Xjspecify-annotations` options to change the other annotations'
+    report levels.
   - Type checks and casts, such as `USELESS_IS_CHECK`,
     `IMPOSSIBLE_IS_CHECK_WARNING`, `USELESS_CAST` and
     `CAST_NEVER_SUCCEEDS`, are judged as `kotlinc` judges them, by the

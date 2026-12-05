@@ -85,6 +85,13 @@ func (r *resolver) classAnnotations(info *classfile.Info, as []*Annotation) {
 		case classfile.JSR305Nonnull:
 			info.Visible = append(info.Visible, d)
 			info.NonnullWhen = r.nonnullWhen([]*Annotation{a})
+		case "Lkotlin/annotations/jvm/UnderMigration;":
+			info.Visible = append(info.Visible, d)
+			for _, arg := range a.Args {
+				if arg == "IGNORE" || arg == "WARN" || arg == "STRICT" {
+					info.MigrationStatus = arg
+				}
+			}
 		case "Ljavax/annotation/meta/TypeQualifierDefault;":
 			info.Visible = append(info.Visible, d)
 			info.QualifierDefault = []string{}

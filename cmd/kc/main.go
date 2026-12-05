@@ -1,6 +1,6 @@
 // Command kc compiles a subset of Kotlin to JVM class files.
 //
-//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-Xjvm-expose-boxed] [-api-version version] [-j N] [-time] [-cpuprofile file] [-blockprofile file] [-features] files-or-dirs...
+//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-Xjvm-expose-boxed] [-api-version version] [-Xjsr305=level] [-j N] [-time] [-cpuprofile file] [-blockprofile file] [-features] files-or-dirs...
 //	kc -serve [-libraries N]
 //	kc -version
 //
@@ -154,10 +154,15 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	returnValues := flags.String("Xreturn-value-checker", "default", "kotlinc's return value checker: check (warn of the unused values of calls of must-use declarations, the default), full (also make the program's declarations must-use) or disable")
 	multiPlatform := flags.Bool("Xmulti-platform", false, "compile multiplatform sources' expect and actual declarations, as kotlinc's -Xmulti-platform, without which they are errors")
 	apiVersion := flags.String("api-version", "", "the version of the Kotlin standard library's API the program may use, as kotlinc's -api-version: 2.2 to 2.5 (default 2.5, or the standard library's if older). Declarations of a later @SinceKotlin version are unavailable, and @DeprecatedSinceKotlin's versions are judged against it")
+	var jsr305 []string
+	flags.Func("Xjsr305", "the report level of JSR-305's nicknames and defaults, as kotlinc's -Xjsr305: ignore, warn (the default) or strict; under-migration:level for those annotated @UnderMigration; @fq.Name:level for one annotation class; may be repeated, or a list separated by commas", func(v string) error {
+		jsr305 = append(jsr305, v)
+		return nil
+	})
 	jvmExposeBoxed := flags.Bool("Xjvm-expose-boxed", false, "expose every declaration with value classes in its signature that @JvmExposeBoxed could expose, as kotlinc's -Xjvm-expose-boxed")
 	jvmDefault := flags.String("jvm-default", "enable", "how interfaces' bodies compile, as with kotlinc: enable (JVM default methods, also in DefaultImpls classes; kotlinc's default), no-compatibility (JVM default methods alone) or disable (DefaultImpls classes)")
 	flags.Usage = func() {
-		fmt.Fprintln(stderr, "usage: kc -version | kc -kotlin-version | kc [-d outdir] [-cp path] [-module-name name] [-parcelize] [-serialization] [-compose] [-metro] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-Xjvm-expose-boxed] [-api-version version] [-j N] [-time] files-or-dirs...")
+		fmt.Fprintln(stderr, "usage: kc -version | kc -kotlin-version | kc [-d outdir] [-cp path] [-module-name name] [-parcelize] [-serialization] [-compose] [-metro] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-Xjvm-expose-boxed] [-api-version version] [-Xjsr305=level] [-j N] [-time] files-or-dirs...")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
@@ -208,6 +213,18 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 		fmt.Fprintf(stderr, "kc: unsupported -Xreturn-value-checker=%s: check, full, disable or default\n", *returnValues)
 		return 2, nil
 	}
+	jsr305Settings, jsr305Warnings, jsr305Errors := check.ParseJSR305(jsr305)
+	if len(jsr305Errors) > 0 {
+		for _, e := range jsr305Errors {
+			fmt.Fprintln(stderr, "kc: error:", e)
+		}
+		return 2, nil
+	}
+	if !*nowarn {
+		for _, w := range jsr305Warnings {
+			fmt.Fprintln(stderr, "kc: warning:", w)
+		}
+	}
 	if *apiVersion != "" {
 		warning, err := classfile.ParseAPIVersion(*apiVersion)
 		if err != nil {
@@ -224,7 +241,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	}
 	opts := driver.Options{OutDir: *outDir, JVMTarget: *jvmTarget, Jobs: *jobs, JDKHome: *jdkHome, NoJDK: *noJDK, ModuleName: *moduleName,
 		NoJVMDefault: *jvmDefault == "disable", JVMDefaultCompat: *jvmDefault == "enable", Parcelize: *parcelize, Serialization: *serialization, Compose: *compose, Metro: *metro, MetroOptions: metroOptions, Debug: *debug, OptIns: optIns,
-		ExtraWarnings: *wextra, ExperimentalWarnings: *experimental, ExplicitAPI: apiMode, ExplicitReturnTypes: returnTypesMode, ReturnValues: returnValueMode, MultiPlatform: *multiPlatform, JvmExposeBoxed: *jvmExposeBoxed, APIVersion: *apiVersion,
+		ExtraWarnings: *wextra, ExperimentalWarnings: *experimental, ExplicitAPI: apiMode, ExplicitReturnTypes: returnTypesMode, ReturnValues: returnValueMode, MultiPlatform: *multiPlatform, JvmExposeBoxed: *jvmExposeBoxed, APIVersion: *apiVersion, JSR305: jsr305Settings,
 		NoWarn: *nowarn, Libraries: libs, JavaTypes: true}
 	if classPath != "" {
 		opts.ClassPath = filepath.SplitList(classPath)

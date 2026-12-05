@@ -7,10 +7,11 @@ import (
 	"testing"
 )
 
-// TestAPIVersionFlag checks -api-version's values as kotlinc 2.5 takes
+// TestOptionFlags checks -api-version's values as kotlinc 2.5 takes
 // them: 2.3 to 2.5, 2.2 with a warning, and errors for those it no
-// longer supports and those later than its language version.
-func TestAPIVersionFlag(t *testing.T) {
+// longer supports and those later than its language version; and
+// -Xjsr305's.
+func TestOptionFlags(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "a.kt")
 	if err := os.WriteFile(src, []byte("fun f() = 1\n"), 0o644); err != nil {
@@ -29,6 +30,9 @@ func TestAPIVersionFlag(t *testing.T) {
 		{[]string{"-api-version", "2.1"}, 2, "kc: error: API version 2.1 is no longer supported"},
 		{[]string{"-api-version", "2.6"}, 2, "kc: error: -api-version (2.6) cannot be greater than -language-version (2.5)"},
 		{[]string{"-api-version", "x"}, 2, "kc: error: Unknown API version: x"},
+		{[]string{"-Xjsr305=strict", "-Xjsr305=under-migration:warn,@a.N:ignore"}, 0, ""},
+		{[]string{"-Xjsr305=enable"}, 0, "kc: warning: Option 'enable' for -Xjsr305 flag is deprecated"},
+		{[]string{"-Xjsr305=strict", "-Xjsr305=ignore"}, 2, "kc: error: Conflict duplicating -Xjsr305 value: strict, ignore"},
 	} {
 		var stderr strings.Builder
 		args := append(append([]string{"-no-jdk", "-d", out}, tc.flags...), src)

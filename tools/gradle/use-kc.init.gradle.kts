@@ -351,6 +351,9 @@ if (gradle.parent == null) {
       if (multiPlatform) args += "-Xmulti-platform"
       // Every declaration that @JvmExposeBoxed could expose is, as kotlinc's -Xjvm-expose-boxed.
       if ("-Xjvm-expose-boxed" in freeArgs) args += "-Xjvm-expose-boxed"
+      // The report levels of JSR-305's nicknames and defaults, as kotlinc's -Xjsr305, in order:
+      // Spring's -Xjsr305=strict makes its @Nullable and @NonNullApi errors rather than warnings.
+      freeArgs.filter { it.startsWith("-Xjsr305=") }.forEach { args += it }
       // The API version the module may use of the libraries, its apiVersion (a KotlinVersion,
       // whose getVersion is "2.2"), or an -api-version of its free arguments, which come later.
       val freeApi = freeArgs.indices.mapNotNull { i ->

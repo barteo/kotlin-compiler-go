@@ -124,6 +124,8 @@ type Options struct {
 	// classfile.ParseAPIVersion, or "" for its default: see
 	// check.Library.SetAPIVersion.
 	APIVersion string
+	// JSR305 is kotlinc's -Xjsr305: see check.Library.SetJSR305.
+	JSR305 check.JSR305
 	// Libraries, if set, keeps the class path and library for later
 	// compiles of the same configuration, and gives this compile those
 	// of an earlier one: see Libraries.
@@ -244,6 +246,7 @@ func newLibrary(cp *classpath.Path, opts Options) *check.Library {
 	lib.Compose = opts.Compose
 	lib.OptIns = opts.OptIns
 	lib.SetAPIVersion(opts.APIVersion)
+	lib.SetJSR305(opts.JSR305)
 	if opts.KeepHidden {
 		lib.KeepHidden()
 	}

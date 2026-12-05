@@ -25,6 +25,12 @@ import (
 // where it is nullable, TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS where it
 // is not null, and the null checks, such as UNNECESSARY_SAFE_CALL.
 //
+// -Xjsr305 (JSR305) sets the report levels of JSR-305's nicknames and
+// defaults, each of which an annotation class's @UnderMigration status
+// may set too: those of level ignore are as if absent, and those of
+// level strict make types as the annotations that kotlinc always reads
+// (javaNullability) do, through withStrict.
+//
 // What an annotation class means to JSR-305 is read from its class
 // file's (or Java source's) annotations, by classpath.Path.Load, which
 // doesn't load it as a class: annotation classes are read while a class
@@ -59,6 +65,10 @@ type jsr305Info struct {
 	// @NullMarked or @NullUnmarked, which leaves the uses of type
 	// parameters as their arguments are.
 	jspecify bool
+	// level is the nickname's or default's report level under -Xjsr305
+	// (see JSR305.level): ignored, it is as if absent; strict, it makes
+	// types as the nullability annotations that kotlinc always reads do.
+	level ReportLevel
 }
 
 // chromiumDefaults are Chromium's @NullMarked and @NullUnmarked as
@@ -66,8 +76,8 @@ type jsr305Info struct {
 // and of a field, aren't null in null-marked code, and are platform types
 // in null-unmarked code, which an enclosing @NullMarked doesn't reach.
 var chromiumDefaults = map[string]jsr305Info{
-	chromiumNullMarked:   {defaults: []string{"METHOD", "PARAMETER", "FIELD"}, null: types.WarnNotNull, jspecify: true},
-	chromiumNullUnmarked: {defaults: []string{"METHOD", "PARAMETER", "FIELD"}, jspecify: true},
+	chromiumNullMarked:   {defaults: []string{"METHOD", "PARAMETER", "FIELD"}, null: types.WarnNotNull, jspecify: true, level: LevelWarn},
+	chromiumNullUnmarked: {defaults: []string{"METHOD", "PARAMETER", "FIELD"}, jspecify: true, level: LevelWarn},
 }
 
 // jsr305Cache holds what Path.Load's classes are to JSR-305: by
@@ -119,6 +129,15 @@ func (t *classTable) readJSR305(info *classfile.Info, depth int) jsr305Info {
 		return jsr305Info{}
 	}
 	nn, n := false, false
+	// The level of the qualifier a default stands for, the first of its
+	// annotations that is one, as kotlinc's
+	// resolveTypeQualifierDefaultAnnotation finds it.
+	qualifier := levelUnset
+	first := func(l ReportLevel) {
+		if qualifier == levelUnset {
+			qualifier = l
+		}
+	}
 	for _, a := range as {
 		switch a {
 		case classfile.JSR305Nonnull:
@@ -128,8 +147,10 @@ func (t *classTable) readJSR305(info *classfile.Info, depth int) jsr305Info {
 			case "MAYBE", "NEVER":
 				n = true
 			}
+			first(t.jsr.level("javax.annotation.Nonnull", ""))
 		case jsr305CheckForNull, jsr305Nullable:
 			n = true
+			first(t.jsr.level(descFQName(a), ""))
 		case jsr305Nickname, "Ljavax/annotation/meta/TypeQualifierDefault;":
 		default:
 			// A default of a nickname's qualifier, as a default
@@ -137,12 +158,38 @@ func (t *classTable) readJSR305(info *classfile.Info, depth int) jsr305Info {
 			if depth < 2 && a != "L"+info.Name+";" {
 				if q := t.jsr305Annotation(a, depth+1); q.nickname {
 					nn, n = nn || q.null == types.WarnNotNull, n || q.null == types.WarnNullable
+					first(q.level)
 				}
 			}
 		}
 	}
 	ji.null = warnOf(nn, n)
+	fq := descFQName("L" + info.Name + ";")
+	switch {
+	case ji.nickname:
+		ji.level = t.jsr.level(fq, info.MigrationStatus)
+	case fq == "javax.annotation.ParametersAreNonnullByDefault" || fq == "javax.annotation.ParametersAreNullableByDefault":
+		// JSR-305's own defaults, which kotlinc knows by name
+		// (JAVAX_DEFAULT_ANNOTATIONS): as their own level says.
+		ji.level = t.jsr.level(fq, info.MigrationStatus)
+	default:
+		// resolveJsr305CustomState of the default, or the level of its
+		// qualifier.
+		if l, ok := t.jsr.customLevel(fq, info.MigrationStatus); ok {
+			ji.level = l
+		} else if qualifier != levelUnset {
+			ji.level = qualifier
+		} else {
+			ji.level = t.jsr.global()
+		}
+	}
 	return ji
+}
+
+// descFQName returns the fully qualified name of the class of descriptor
+// desc, as -Xjsr305 names annotation classes: java.lang.String.
+func descFQName(desc string) string {
+	return strings.ReplaceAll(strings.TrimSuffix(strings.TrimPrefix(desc, "L"), ";"), "/", ".")
 }
 
 // warnOf returns the nullability that not-null and nullable qualifiers
@@ -195,6 +242,10 @@ type jsr305Scope []jsr305Info
 
 // jsr305Defaults returns the defaults among the annotations as, or nil.
 func (t *classTable) jsr305Defaults(as []string) jsr305Scope {
+	if t.jsr.disabled() {
+		// kotlinc's disabledDefaultAnnotations.
+		return nil
+	}
 	var out jsr305Scope
 	for _, a := range as {
 		if ji, ok := chromiumDefaults[a]; ok {
@@ -242,48 +293,100 @@ func (t *classTable) jsr305Scopes(info *classfile.Info) []jsr305Scope {
 // warnNull returns the nullability, for warnings, that a Java
 // declaration's annotations own give its type at position pos, an
 // ElementType name: METHOD for a method's result, PARAMETER or FIELD.
-// A nullability annotation that isn't only for warnings decides its type
-// itself (enhance), and an explicit JSR-305 qualifier comes before the
-// defaults, which come from the nearest of scopes that has one for pos.
-// Those of jSpecify's kind don't make the type of a use of a type
-// parameter, tparam, non-null: it is as its argument is.
+// See jsr305Null.
 func (t *classTable) warnNull(own []string, scopes []jsr305Scope, pos string, tparam bool) types.WarnNull {
-	nn, n, explicit := false, false, false
+	_, warn := t.jsr305Null(own, scopes, pos, tparam)
+	return warn
+}
+
+// strictNull returns the nullability that a Java declaration's JSR-305
+// nicknames and defaults of report level strict give its type (see
+// jsr305Null), and whether they force it to be a platform type, as
+// @Nonnull(when = UNKNOWN) does (FORCE_FLEXIBILITY): one that inherits
+// no nullability from the methods it overrides.
+func (t *classTable) strictNull(own []string, scopes []jsr305Scope, pos string, tparam bool) (types.WarnNull, bool) {
+	s, _ := t.jsr305Nulls(own, scopes, pos, tparam)
+	return warnOf(s.notNull, s.nullable), s.any && !s.notNull && !s.nullable
+}
+
+// jsr305Nulls collects the qualifiers of one report level, warn or
+// strict: whether any is there, and whether one is not null or nullable.
+type jsr305Nulls struct{ any, notNull, nullable bool }
+
+func (q *jsr305Nulls) add(w types.WarnNull) {
+	q.any = true
+	q.notNull = q.notNull || w == types.WarnNotNull
+	q.nullable = q.nullable || w == types.WarnNullable
+}
+
+// jsr305Null returns the nullability that the annotations own of a Java
+// declaration, and the defaults of the declarations around it, scopes,
+// give its type at position pos, an ElementType name: METHOD for a
+// method's result, PARAMETER or FIELD; strict for those of report level
+// strict, which make its type, and warn for those kotlinc only warns by.
+// A nullability annotation that kotlinc always reads (javaNullability)
+// decides the type itself (enhance), and gives neither. An explicit
+// qualifier of either level comes before the defaults, which come from
+// the nearest of scopes that has one for pos, and one of level strict
+// comes before those that warn; those of level ignore are as if absent.
+// Defaults of jSpecify's kind don't make the type of a use of a type
+// parameter, tparam, non-null: it is as its argument is.
+func (t *classTable) jsr305Null(own []string, scopes []jsr305Scope, pos string, tparam bool) (strict, warn types.WarnNull) {
+	s, w := t.jsr305Nulls(own, scopes, pos, tparam)
+	if s.any {
+		return warnOf(s.notNull, s.nullable), types.WarnNone
+	}
+	return types.WarnNone, warnOf(w.notNull, w.nullable)
+}
+
+// jsr305Nulls returns the qualifiers of report level strict and warn that
+// jsr305Null judges a type by; none of level warn with one of strict.
+func (t *classTable) jsr305Nulls(own []string, scopes []jsr305Scope, pos string, tparam bool) (s, w jsr305Nulls) {
 	for _, a := range own {
-		if _, ok := javaNullability[a]; ok {
-			return types.WarnNone
+		if _, ok := javaNullability[a]; ok || a == jsr305Unknown {
+			return jsr305Nulls{}, jsr305Nulls{}
 		}
 		switch a {
 		case androidxRecentlyNonNull, chromiumNonNull:
-			nn, explicit = true, true
+			w.add(types.WarnNotNull)
 		case androidxRecentlyNullable, vertxNullable, chromiumNullable:
-			n, explicit = true, true
+			w.add(types.WarnNullable)
 		default:
-			if ji := t.jsr305Annotation(a, 0); ji.nickname {
-				explicit = true
-				nn, n = nn || ji.null == types.WarnNotNull, n || ji.null == types.WarnNullable
+			if ji := t.jsr305Annotation(a, 0); ji.nickname && ji.level != LevelIgnore {
+				if ji.level == LevelStrict {
+					s.add(ji.null)
+				} else {
+					w.add(ji.null)
+				}
 			}
 		}
 	}
-	if explicit {
-		return warnOf(nn, n)
-	}
-	for _, scope := range scopes {
-		found := false
-		for _, ji := range scope {
-			if slices.Contains(ji.defaults, pos) || slices.Contains(ji.defaults, "TYPE_USE") {
+	if !s.any && !w.any {
+		for _, scope := range scopes {
+			found := false
+			for _, ji := range scope {
+				if ji.level == LevelIgnore || !slices.Contains(ji.defaults, pos) && !slices.Contains(ji.defaults, "TYPE_USE") {
+					continue
+				}
 				found = true
 				if ji.jspecify && tparam {
 					continue
 				}
-				nn, n = nn || ji.null == types.WarnNotNull, n || ji.null == types.WarnNullable
+				if ji.level == LevelStrict {
+					s.add(ji.null)
+				} else {
+					w.add(ji.null)
+				}
+			}
+			if found {
+				break
 			}
 		}
-		if found {
-			return warnOf(nn, n)
-		}
 	}
-	return types.WarnNone
+	if s.any {
+		w = jsr305Nulls{}
+	}
+	return s, w
 }
 
 // warnAsArg reports whether a use of a type parameter in a Java
@@ -300,17 +403,17 @@ func (t *classTable) warnAsArg(own []string, scopes []jsr305Scope, pos string) b
 		case androidxRecentlyNonNull, chromiumNonNull, androidxRecentlyNullable, vertxNullable, chromiumNullable:
 			return false
 		}
-		if t.jsr305Annotation(a, 0).nickname {
+		if ji := t.jsr305Annotation(a, 0); a == jsr305Unknown || ji.nickname && ji.level != LevelIgnore {
 			return false
 		}
 	}
 	for _, scope := range scopes {
 		found, marked, unmarked := false, false, false
 		for _, ji := range scope {
-			if slices.Contains(ji.defaults, pos) || slices.Contains(ji.defaults, "TYPE_USE") {
+			if ji.level != LevelIgnore && (slices.Contains(ji.defaults, pos) || slices.Contains(ji.defaults, "TYPE_USE")) {
 				found = true
 				marked = marked || ji.jspecify && ji.null == types.WarnNotNull
-				unmarked = unmarked || !ji.jspecify || ji.null != types.WarnNotNull
+				unmarked = unmarked || !ji.jspecify || ji.null != types.WarnNotNull || ji.level == LevelStrict
 			}
 		}
 		if found {
@@ -439,10 +542,26 @@ func warnAnnotations(decl, top []string, t types.Type) []string {
 	return out
 }
 
+// jsr305Unknown stands for JSR-305's @Nonnull(when = UNKNOWN) among the
+// annotations that give a type its nullability for warnings, which
+// classfile.Nullability leaves out: as an annotation that kotlinc always
+// reads (FORCE_FLEXIBILITY), it keeps the type a platform type, whatever
+// the defaults around it say.
+const jsr305Unknown = "L!jsr305/Unknown;"
+
+// withUnknown returns as with jsr305Unknown if when, the when element of
+// the declaration's @Nonnull, is UNKNOWN.
+func withUnknown(as []string, when string) []string {
+	if when == "UNKNOWN" {
+		return append(slices.Clip(as), jsr305Unknown)
+	}
+	return as
+}
+
 // retWarnAnnotations returns the annotations of the result, of type t, of
 // Java method m that give it its nullability for warnings.
 func retWarnAnnotations(m classfile.Member, t types.Type) []string {
-	return warnAnnotations(classfile.Nullability(m.Annotations, m.When), topTypeNulls(m.TypeNulls, classfile.TargetReturn, 0), t)
+	return withUnknown(warnAnnotations(classfile.Nullability(m.Annotations, m.When), topTypeNulls(m.TypeNulls, classfile.TargetReturn, 0), t), m.When)
 }
 
 // paramWarnAnnotations returns the annotations of parameter j, of type t,
@@ -450,10 +569,12 @@ func retWarnAnnotations(m classfile.Member, t types.Type) []string {
 // from off, that give it its nullability for warnings.
 func paramWarnAnnotations(m classfile.Member, j, off int, t types.Type) []string {
 	var decl []string
+	when := ""
 	if i := j - off; i >= 0 && i < len(m.ParamAnnotations) {
-		decl = classfile.Nullability(m.ParamAnnotations[i], paramWhen(m, i))
+		when = paramWhen(m, i)
+		decl = classfile.Nullability(m.ParamAnnotations[i], when)
 	}
-	return warnAnnotations(decl, topTypeNulls(m.TypeNulls, classfile.TargetParam, j), t)
+	return withUnknown(warnAnnotations(decl, topTypeNulls(m.TypeNulls, classfile.TargetParam, j), t), when)
 }
 
 // descParams returns the number of parameters of method descriptor desc.
