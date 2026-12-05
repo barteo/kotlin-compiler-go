@@ -1295,9 +1295,12 @@ func (p *parser) innerTypeChain(ref *TypeRef) *TypeRef {
 
 // typeArgsAhead reports whether the tokens at p.i are type arguments of
 // a call, as in f<Int>(x): a balanced <...> of tokens that can appear in
-// types, followed by '('. Otherwise '<' is a comparison. Types can be
-// annotated, as in mutableListOf<@Composable () -> Unit>(), and long lists
-// wrapped over lines.
+// types, followed by '(', a lambda, or the end of the line. Otherwise '<'
+// is a comparison. Types can be annotated, as in
+// mutableListOf<@Composable () -> Unit>(), and long lists wrapped over
+// lines. At the end of a line, kotlinc's parser reads them as type
+// arguments too, x<Int>, which parseCall then reports, as the tree it
+// recovers from that error has them (File.PropTypeArgs).
 func (p *parser) typeArgsAhead() bool {
 	depth := 0
 	for j := p.i; ; j++ {
@@ -1309,7 +1312,7 @@ func (p *parser) typeArgsAhead() bool {
 			if depth == 0 {
 				k := p.toks[j+1].Kind
 				// f<T> sc@{ ... } has a labeled trailing lambda.
-				return k == LPAREN || k == LBRACE || k == NL && p.peekAfterNL(j+1) == LBRACE ||
+				return k == LPAREN || k == LBRACE || k == NL ||
 					(k == LABEL || k == AT) && p.lambdaAfter(j+1)
 			}
 		case AT:

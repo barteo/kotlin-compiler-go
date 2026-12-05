@@ -8,11 +8,32 @@ tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:6	EXTEN
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:9	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:12	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:13	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
+tests/arrays/inlineConstructors/usageInlinable.kt	rejects valid	usageInlinable.kt:14	USAGE_IS_NOT_INLINABLE	illegal usage of inline-parameter 'init' in 'testConstructor5': add 'noinline' modifier to the parameter declaration
 tests/backingField/TopLevelPropertyInitialization.kt	rejects invalid	TopLevelPropertyInitialization.kt:86	MUST_BE_INITIALIZED	property must be initialized or be abstract
 tests/backingField/TopLevelPropertyInitialization.kt	rejects invalid	TopLevelPropertyInitialization.kt:87	VAL_REASSIGNMENT	val cannot be reassigned
 tests/callableReference/adapted/adaptationByExpectTypeOutsideCall.kt	rejects invalid	adaptationByExpectTypeOutsideCall.kt:27	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is CharSequence but String was expected
 tests/callableReference/function/innerConstructorFromExtension.kt	rejects invalid	innerConstructorFromExtension.kt:12	UNRESOLVED_REFERENCE	unresolved reference: Inner
 tests/callableReference/function/noAmbiguityMemberVsTopLevel.kt	rejects invalid	noAmbiguityMemberVsTopLevel.kt:27	INAPPLICABLE_CANDIDATE	type mismatch: inferred type is Unit but String was expected
+tests/callableReference/generic/innerConstructorsThroughInheritedCompanion.disabled.kt	rejects invalid	innerConstructorsThroughInheritedCompanion.disabled.kt:22	UNRESOLVED_REFERENCE	unresolved reference: B
+tests/callableReference/generic/staticsAndCompanionMembers/companionObjectExtensions.disabled.kt	rejects invalid	companionObjectExtensions.disabled.kt:20	UNRESOLVED_REFERENCE	unresolved reference: foo
+tests/callableReference/generic/staticsAndCompanionMembers/companionObjectExtensions.disabled.kt	rejects invalid	companionObjectExtensions.disabled.kt:22	UNRESOLVED_REFERENCE	unresolved reference: foo
+tests/callableReference/generic/staticsAndCompanionMembers/enumStatics.disabled.kt	rejects invalid	enumStatics.disabled.kt:15	UNRESOLVED_REFERENCE	unresolved reference: values
+tests/callableReference/generic/staticsAndCompanionMembers/enumStatics.disabled.kt	rejects invalid	enumStatics.disabled.kt:16	UNRESOLVED_REFERENCE	unresolved reference: values
+tests/callableReference/generic/staticsAndCompanionMembers/javaStatics.disabled.kt	rejects invalid	test/Test.kt:15	UNRESOLVED_REFERENCE	unresolved reference: bar
+tests/callableReference/generic/staticsAndCompanionMembers/nestedConstructors.disabled.kt	rejects invalid	nestedConstructors.disabled.kt:28	UNRESOLVED_REFERENCE	unresolved reference: Nested
+tests/callableReference/generic/staticsAndCompanionMembers/nestedConstructors.disabled.kt	rejects invalid	nestedConstructors.disabled.kt:29	UNRESOLVED_REFERENCE	unresolved reference: Nested
+tests/callableReference/generic/staticsAndCompanionMembers/nestedConstructors.disabled.kt	rejects invalid	nestedConstructors.disabled.kt:30	UNRESOLVED_REFERENCE	unresolved reference: Nested
+tests/callableReference/generic/staticsAndCompanionMembers/nestedTypeAliasConstructors_warning.disabled.kt	rejects invalid	nestedTypeAliasConstructors_warning.disabled.kt:29	UNRESOLVED_REFERENCE	unresolved reference: Nested
+tests/callableReference/generic/staticsAndCompanionMembers/nestedTypeAliasConstructors_warning.disabled.kt	rejects invalid	nestedTypeAliasConstructors_warning.disabled.kt:31	UNRESOLVED_REFERENCE	unresolved reference: Nested
+tests/callableReference/generic/staticsAndCompanionMembers/nestedTypeAliasConstructors_warning.disabled.kt	rejects invalid	nestedTypeAliasConstructors_warning.disabled.kt:32	UNRESOLVED_REFERENCE	unresolved reference: Nested
+tests/callableReference/generic/staticsAndCompanionMembers/nestedTypeAliasConstructors_warning.disabled.kt	rejects invalid	nestedTypeAliasConstructors_warning.disabled.kt:33	UNRESOLVED_REFERENCE	unresolved reference: Nested
+tests/callableReference/generic/staticsAndCompanionMembers/samConstructor.disabled.kt	rejects invalid	main.kt:12	UNRESOLVED_REFERENCE	unresolved reference: I
+tests/callableReference/innerClassThroughNullableSubObject.disabled.kt	rejects invalid	innerClassThroughNullableSubObject.disabled.kt:34	UNRESOLVED_REFERENCE	unresolved reference: B
+tests/callableReference/nestedConstructorInObject.disabled.kt	rejects invalid	nestedConstructorInObject.disabled.kt:23	UNRESOLVED_REFERENCE	unresolved reference: Nested
+tests/callableReference/nestedConstructorInObject.disabled.kt	rejects invalid	nestedConstructorInObject.disabled.kt:29	UNRESOLVED_REFERENCE	unresolved reference: Nested
+tests/callableReference/nullableMarkAndStatics/companionObjectExtensions.disabled.kt	rejects invalid	companionObjectExtensions.disabled.kt:15	UNRESOLVED_REFERENCE	unresolved reference: foo
+tests/callableReference/nullableMarkAndStatics/companionObjectExtensions.disabled.kt	rejects invalid	companionObjectExtensions.disabled.kt:20	UNRESOLVED_REFERENCE	unresolved reference: bar
+tests/callableReference/nullableMarkAndStatics/typeArgsAndNullable.disabled.kt	rejects invalid	typeArgsAndNullable.disabled.kt:46	UNRESOLVED_REFERENCE	unresolved reference: Nested
 tests/callableReference/resolve/moreSpecificAmbiguousExtensions.kt	rejects invalid	moreSpecificAmbiguousExtensions.kt:19	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'extFun' take (IB)
 tests/callableReference/resolve/withExtFun.kt	rejects invalid	withExtFun.kt:23	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Unit but String was expected
 tests/cast/bare/ErrorsInSubstitution.kt	rejects invalid	ErrorsInSubstitution.kt:8	NO_TYPE_ARGUMENTS_ON_RHS	one type argument expected for G; use G<*> if you don't want to pass type arguments
@@ -41,8 +62,25 @@ tests/delegatedProperty/provideDelegate/noOperatorModifierOnProvideDelegate.kt	r
 tests/delegatedProperty/provideDelegate/noOperatorModifierOnProvideDelegate.kt	rejects invalid	noOperatorModifierOnProvideDelegate.kt:15	OPERATOR_MODIFIER_REQUIRED	'operator' modifier is required on 'provideDelegate'
 tests/delegatedProperty/provideDelegate/noOperatorModifierOnProvideDelegate.kt	rejects invalid	noOperatorModifierOnProvideDelegate.kt:17	OPERATOR_MODIFIER_REQUIRED	'operator' modifier is required on 'provideDelegate'
 tests/delegation/covariantOverrides/kt13952.kt	rejects invalid	kt13952.kt:17	RETURN_TYPE_MISMATCH_ON_OVERRIDE	return type of 'foo' is not a subtype of the return type of the overridden member 'foo' defined in 'IB'
+tests/deprecated/kt82555/deprecatedHiddenCompanionObject.kt	rejects valid	deprecatedHiddenCompanionObject.kt:10	DEPRECATION_ERROR	'Outer.C.Companion' is deprecated with level HIDDEN
+tests/deprecated/kt82555/deprecatedHiddenCompanionObjectReferencedByTypealias.kt	rejects valid	deprecatedHiddenCompanionObjectReferencedByTypealias.kt:14	DEPRECATION_ERROR	'Outer.C.Companion' is deprecated with level HIDDEN
+tests/deprecated/kt82555/deprecatedHiddenObjectVsContextProperty.kt	rejects invalid	deprecatedHiddenObjectVsContextProperty.kt:22	DEPRECATION_ERROR	'Obj.Nested' is deprecated with level HIDDEN
+tests/deprecated/kt82555/deprecatedHiddenTypealiasedUsedAsQualifier.kt	rejects invalid	deprecatedHiddenTypealiasedUsedAsQualifier.kt:13	DEPRECATION_ERROR	'Impl' is deprecated with level HIDDEN
+tests/deprecated/kt82555/hiddenCompanionInClassVsContextProperty.kt	rejects invalid	hiddenCompanionInClassVsContextProperty.kt:25	DEPRECATION_ERROR	'Outer.Nested.Companion' is deprecated with level HIDDEN
+tests/deprecated/kt82555/propertyInCompanionVsDeprecatedClassWithHiddenCompanion.kt	rejects invalid	propertyInCompanionVsDeprecatedClassWithHiddenCompanion.kt:17	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is C.A.Companion but Int was expected
+tests/deprecated/kt82555/propertyInCompanionVsDeprecatedClassWithHiddenCompanion.kt	rejects invalid	propertyInCompanionVsDeprecatedClassWithHiddenCompanion.kt:19	DEPRECATION_ERROR	'C.A.Companion' is deprecated with level HIDDEN
+tests/deprecated/kt82555/propertyInCompanionVsDeprecatedHiddenObject.kt	rejects valid	propertyInCompanionVsDeprecatedHiddenObject.kt:15	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is C.A but Int was expected
+tests/deprecated/kt82555/propertyInCompanionVsDeprecatedHiddenObject.kt	rejects valid	propertyInCompanionVsDeprecatedHiddenObject.kt:17	DEPRECATION_ERROR	'C.A' is deprecated with level HIDDEN
+tests/deprecated/kt82555/propertyInCompanionVsDeprecatedHiddenObject.kt	rejects valid	propertyInCompanionVsDeprecatedHiddenObject.kt:18	DEPRECATION_ERROR	'C.A' is deprecated with level HIDDEN
+tests/deprecated/kt82555/propertyInCompanionVsDeprecatedHiddenObject.kt	rejects valid	propertyInCompanionVsDeprecatedHiddenObject.kt:18	UNRESOLVED_REFERENCE	unresolved reference: toLong
+tests/deprecated/kt82555/propertyInCompanionVsDeprecatedHiddenObject.kt	rejects valid	propertyInCompanionVsDeprecatedHiddenObject.kt:19	DEPRECATION_ERROR	'C.A' is deprecated with level HIDDEN
+tests/deprecated/kt82555/propertyInCompanionVsDeprecatedHiddenObject.kt	rejects valid	propertyInCompanionVsDeprecatedHiddenObject.kt:19	UNRESOLVED_REFERENCE	unresolved reference: toLong
+tests/deprecated/kt82555/starImportedSealedVsImportedWithHiddenCompanion.kt	rejects invalid	main.kt:12	DEPRECATION_ERROR	'Some.Companion' is deprecated with level HIDDEN
+tests/deprecated/kt84299.kt	rejects invalid	kt84299.kt:47	DEPRECATION_ERROR	'HiddenCase.Y.Companion' is deprecated with level HIDDEN
+tests/deprecated/kt84299.kt	rejects invalid	kt84299.kt:50	DEPRECATION_ERROR	'HiddenCase.Y.Companion' is deprecated with level HIDDEN
 tests/dynamicTypes/withInvisibleSynthesized.kt	rejects invalid	k.kt:6	UNRESOLVED_REFERENCE	unresolved reference: sam
 tests/enum/entries/entriesPropertyImportPrioritized.kt	rejects invalid	entriesPropertyImportPrioritized.kt:4	UNRESOLVED_IMPORT	unresolved import: MyEnum.entries
+tests/enum/referenceToPreviousEnum.kt	rejects invalid	referenceToPreviousEnum.kt:12	NO_VALUE_FOR_PARAMETER	no function 'valueOf' takes 1 arguments
 tests/exceptions/keywordsInsteadOfIdentifiers.kt	rejects invalid	keywordsInsteadOfIdentifiers.kt:7	UNRESOLVED_REFERENCE	unresolved reference: foo
 tests/exhaustiveness/negative/exhaustiveWithNegativeMutableVar.kt	rejects invalid	exhaustiveWithNegativeMutableVar.kt:42	NO_ELSE_IN_WHEN	'when' expression must be exhaustive, add necessary 'else' branch
 tests/expressionsInQaSelectorsCornerCases.kt	rejects invalid	expressionsInQaSelectorsCornerCases.kt:14	UNRESOLVED_REFERENCE	unresolved reference: invoke
@@ -103,6 +141,7 @@ tests/inference/pcla/multiLambdaRestriction.kt	rejects invalid	multiLambdaRestri
 tests/inference/pcla/stubTypes/stubTypeReceiverRestriction.kt	rejects invalid	stubTypeReceiverRestriction.kt:58	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R'. Specify it explicitly.
 tests/inference/pcla/stubTypes/stubTypeReceiverRestriction.kt	rejects invalid	stubTypeReceiverRestriction.kt:60	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R'. Specify it explicitly.
 tests/inference/pcla/stubTypes/stubTypeReceiverRestriction.kt	rejects invalid	stubTypeReceiverRestriction.kt:71	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R'. Specify it explicitly.
+tests/inference/substitutions/hideFlexibleLocalTypeInPublicPosition.kt	rejects invalid	main.kt:13	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type I?
 tests/inference/upperBounds/typeParameterAsUpperBound.kt	rejects invalid	typeParameterAsUpperBound.kt:6	BOUNDS_NOT_ALLOWED_IF_BOUNDED_BY_TYPE_PARAMETER	type parameter cannot have any other bounds if it's bounded by another type parameter
 tests/inline/binaryExpressions/assignment.kt	rejects invalid	assignment.kt:7	USAGE_IS_NOT_INLINABLE	illegal usage of inline-parameter 'p' in 'modAssign': add 'noinline' modifier to the parameter declaration
 tests/inline/binaryExpressions/assignment.kt	rejects invalid	assignment.kt:19	USAGE_IS_NOT_INLINABLE	illegal usage of inline-parameter 'ext' in 'modAssign': add 'noinline' modifier to the parameter declaration
@@ -180,6 +219,7 @@ tests/scopes/kt1080.kt	rejects invalid	a.kt:7	UNRESOLVED_IMPORT	unresolved impor
 tests/scopes/protectedVisibility/kt7971.kt	rejects invalid	module2/main.kt:13	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<Int!> but CheckTypeInv<String> was expected
 tests/sealed/NeverEnum.kt	rejects invalid	NeverEnum.kt:6	FINAL_SUPERTYPE	this type is final, so it cannot be inherited from
 tests/secondaryConstructors/constructorInObject.kt	rejects invalid	constructorInObject.kt:8	CONFLICTING_OVERLOADS	conflicting overloads: constructor()
+tests/smartCasts/binaryOperatorsWithJumps.kt	rejects invalid	binaryOperatorsWithJumps.kt:136	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Any? but String? was expected
 tests/smartCasts/variables/reassignedInRhs.kt	rejects invalid	reassignedInRhs.kt:33	UNRESOLVED_REFERENCE	unresolved reference: x
 tests/subtyping/findClosestCorrespondingSupertype.kt	rejects invalid	findClosestCorrespondingSupertype.kt:10	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is B but X<Int> was expected
 tests/suppress/complexSuppress.kt	rejects invalid	complexSuppress.kt:6	UNRESOLVED_REFERENCE	unresolved reference: undefined

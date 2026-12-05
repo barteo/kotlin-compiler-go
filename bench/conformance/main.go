@@ -315,6 +315,9 @@ func findTests(suite, root, mode, filter string) ([]*test, error) {
 		if err != nil {
 			return err
 		}
+		if mode == "diagnostics" && !toggledVariant(t) {
+			return nil
+		}
 		t.root = root
 		tests = append(tests, t)
 		return nil

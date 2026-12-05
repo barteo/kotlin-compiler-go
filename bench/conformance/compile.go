@@ -209,7 +209,7 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 				if err := c.compileJava(out, cp, javas); err != nil {
 					return nil, err
 				}
-				if !t.has("FULL_JDK") {
+				if !t.fullJDK() {
 					if err := shadowMockJDK(out); err != nil {
 						return nil, err
 					}

@@ -432,6 +432,14 @@ type Checker struct {
 	// types of a and b before smart casts and then after them, for the
 	// warnings about them (see identityWarnings, enumComparisonWarning).
 	identTypes map[*syntax.Binary][4]types.Type
+	// uselessPropArgs are the positions of the type arguments of names
+	// written with them but without a call that kotlinc only warns of
+	// until Kotlin 2.6 (see uselessPropTypeArgs), by the name.
+	uselessPropArgs map[syntax.Expr]syntax.Pos
+	// typedStatics are the positions of the type arguments of qualifiers
+	// of static members, E<Int>.X, which kotlinc only warns of until
+	// Kotlin 2.6 (see typedStatic).
+	typedStatics map[syntax.Pos]bool
 	// branchJoins are, for each if and when that no expected type gave a
 	// type, the join of its branches' types (see noteBranchJoin).
 	branchJoins map[syntax.Expr]types.Type
