@@ -11,6 +11,7 @@
 #   bench/kotlin-tests.sh box               # the box tests: compile, run, box() == "OK"
 #   bench/kotlin-tests.sh diagnostics       # the diagnostics tests: reject what kotlinc rejects
 #   bench/kotlin-tests.sh box -filter when/ # only some; other flags go to the harness
+#   bench/kotlin-tests.sh box -suite codegen/boxJvm/inlineClasses/jvmExposeBoxed -o "" -tsv ""
 #   bench/kotlin-tests.sh box -baseline bench/results/box.tsv -tsv "" -o ""
 #   bench/kotlin-tests.sh box -kotlinc kotlinc -sample 100 -o "" -tsv ""   # check the harness
 #
@@ -35,6 +36,7 @@ if [ "$(cat "$repo/.kc-tag" 2>/dev/null)" != "$tag" ]; then
 fi
 git -C "$repo" sparse-checkout set --no-cone \
 	/compiler/testData/codegen/box/ \
+	/compiler/testData/codegen/boxJvm/ \
 	/compiler/testData/diagnostics/ \
 	/third-party/annotations/ \
 	/third-party/java8-annotations/ \

@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 )
 
@@ -233,6 +232,9 @@ func commonSkip(t *test) string {
 			return d
 		}
 	}
+	if t.has("JVM_EXPOSE_BOXED") {
+		return "JVM_EXPOSE_BOXED" // -Xjvm-expose-boxed, which kc doesn't have
+	}
 	if t.anyOf("LAMBDAS", "CLASS") {
 		return "LAMBDAS: CLASS" // -Xlambdas=class, which kc doesn't have
 	}
@@ -251,9 +253,6 @@ func commonSkip(t *test) string {
 
 // isJava reports whether f is a Java source file.
 func isJava(f *srcFile) bool { return strings.HasSuffix(f.name, ".java") }
-
-// hasJava reports whether t has Java sources.
-func hasJava(t *test) bool { return slices.ContainsFunc(t.files(), isJava) }
 
 func slicesContainsFold(vs []string, s string) bool {
 	for _, v := range vs {

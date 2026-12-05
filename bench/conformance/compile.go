@@ -32,6 +32,7 @@ type compileResult struct {
 	warns   []diag // kc's warnings (see warnings.go)
 	crash   string // kc's panic: its message and where
 	other   string // another failure: the last line kc wrote
+	javac   string // javac's errors compiling the Java sources against kc's classes
 	outDirs []string
 	// tried are the names of the files of the modules it compiled, or
 	// tried to: the modules after one that failed aren't compiled.
@@ -84,7 +85,10 @@ type libraries struct {
 	// (WITH_KOTLIN_JVM_ANNOTATIONS).
 	annotationsJVM bool
 	reflect        bool
-	optIns         []string // the opt-ins the test infrastructure gives it
+	// javaLast is set for compiling the last module's Java sources too,
+	// with javac after kc, as the box mode runs them.
+	javaLast bool
+	optIns   []string // the opt-ins the test infrastructure gives it
 	// foreign is the class path of the third-party annotations a
 	// foreignAnnotationsTests test compiles against (foreignFor).
 	foreign []string
@@ -192,8 +196,15 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 		// compiled with javac, after the Kotlin ones, as the test
 		// infrastructure does; those of the last module are only read.
 		later := mi < len(t.modules)-1
+		javaAfter := len(javas) > 0 && (later || libs.javaLast)
 		if !kotlin {
 			res.outDirs = append(res.outDirs, out)
+			if !later && javaAfter {
+				if msg, err := c.javacErrors(out, append(cp, out), javas); err != nil || msg != "" {
+					res.javac = msg
+					return res, err
+				}
+			}
 			if later {
 				if err := c.compileJava(out, cp, javas); err != nil {
 					return nil, err
@@ -218,9 +229,17 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 			res.warns = append(res.warns, kcWarnings(output, byPath)...)
 		}
 		if !failed {
-			if later && len(javas) > 0 {
+			switch {
+			case later && len(javas) > 0:
 				if err := c.compileJava(out, append(cp, out), javas); err != nil {
 					return nil, err
+				}
+			case javaAfter:
+				// The test's own Java sources, which call the Kotlin
+				// classes: javac's errors are kc's, as a missing member.
+				if msg, err := c.javacErrors(out, append(cp, out), javas); err != nil || msg != "" {
+					res.javac = msg
+					return res, err
 				}
 			}
 			continue
@@ -283,6 +302,21 @@ func (c *compiler) compileJava(out string, cp, javas []string) error {
 		return fmt.Errorf("javac: %v\n%s", err, b)
 	}
 	return nil
+}
+
+// javacErrors compiles the Java sources javas against the class path cp
+// into out, as compileJava does, and returns javac's errors if it fails
+// on the sources. err is set only if javac couldn't run.
+func (c *compiler) javacErrors(out string, cp, javas []string) (msg string, err error) {
+	err = c.compileJava(out, cp, javas)
+	if err == nil {
+		return "", nil
+	}
+	m := err.Error()
+	if !strings.Contains(m, ".java:") {
+		return "", err
+	}
+	return m, nil
 }
 
 // shadowMockJDK removes from a library's class directory out the classes
