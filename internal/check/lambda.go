@@ -650,6 +650,11 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 		x.It = &types.VarSym{Name: "it", Type: params[0], Kind: types.Param}
 		if params[0] == cyclicParamType && ok && len(c.errs) == errs0 {
 			c.errorf(x.P, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer a type for this parameter. Please specify it explicitly.")
+		} else if params[0].K == types.Invalid && params[0].D && ok {
+			// An expected parameter type of an error type, a placeholder
+			// as foo<Int, (_) -> Unit> { { it } }, which K2 keeps in the
+			// function type: it can't infer it's.
+			c.errorf(x.P, "CANNOT_INFER_VALUE_PARAMETER_TYPE", "cannot infer type for value parameter 'it'. Specify it explicitly.")
 		}
 	case w.known && len(params) > 1:
 		c.errorf(x.P, c.lambdaMismatch(x), "expected %s, but 0 were declared", paramsString(params))
