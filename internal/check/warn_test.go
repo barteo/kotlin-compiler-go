@@ -1537,3 +1537,73 @@ fun t8() {
 		}
 	}
 }
+
+// TestErrorPositions checks, by line and column, errors where kotlinc
+// 2.5.0 reports them.
+func TestErrorPositions(t *testing.T) {
+	for _, tc := range []struct {
+		name, src string
+		want      []string
+	}{
+		{"missing arguments, at the callee", `
+class T3 { val q: (Int) -> Unit = {}; fun m(x: Int) {} }
+fun f(x: Int, y: Int) {}
+class B(val a: Int)
+fun u(g: (Int) -> Unit, t: T3) {
+    f(y = 1)
+    g()
+    t.q()
+    t.m()
+    B()
+    (g)()
+    java.util.ArrayList<Int>().add()
+}
+`, []string{"10:5:NO_VALUE_FOR_PARAMETER", "11:6:NO_VALUE_FOR_PARAMETER", "12:32:NONE_APPLICABLE", "12:32:NO_VALUE_FOR_PARAMETER",
+			"6:5:NO_VALUE_FOR_PARAMETER", "7:5:NO_VALUE_FOR_PARAMETER", "8:7:NO_VALUE_FOR_PARAMETER", "9:7:NO_VALUE_FOR_PARAMETER"}},
+		{"a backing field of the property's type, written as an extension function type, isn't invoked as one", `
+class Test {
+    val a: (Int) -> Unit
+        field: Int.() -> Unit = {}
+    fun usage() {
+        with(1) { a() }
+        a(1)
+    }
+}
+`, []string{"6:19:NO_VALUE_FOR_PARAMETER"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lib, err := classpath.FindStdlib()
+			if err != nil {
+				t.Skip(err)
+			}
+			jdk, err := classpath.FindJDK()
+			if err != nil {
+				t.Skip(err)
+			}
+			cp, err := classpath.Open(jdk, []string{lib})
+			if err != nil {
+				t.Fatal(err)
+			}
+			f, errs := syntax.Parse("t.kt", tc.src)
+			if len(errs) > 0 {
+				t.Fatal(errs[0])
+			}
+			ds, err := CheckOptions(context.Background(), []*syntax.File{f}, NewLibrary(cp), 1, nil, Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, d := range ds {
+				if !d.IsWarning() {
+					got = append(got, fmt.Sprintf("%d:%d:%s", d.Pos.Line, d.Pos.Col, d.Name))
+				}
+			}
+			sort.Strings(got)
+			want := slices.Clone(tc.want)
+			sort.Strings(want)
+			if strings.Join(got, " ") != strings.Join(want, " ") {
+				t.Errorf("got  %v\nwant %v", got, want)
+			}
+		})
+	}
+}

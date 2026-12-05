@@ -4859,7 +4859,7 @@ func (c *Checker) funTypeNamedArgs(x *syntax.Call, names []string, nparams int) 
 			if j < len(names) && names[j] != "" {
 				name = names[j]
 			}
-			c.errorf(x.P, "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", name)
+			c.errorf(calleePos(x), "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", name)
 			missing = true
 		}
 	}

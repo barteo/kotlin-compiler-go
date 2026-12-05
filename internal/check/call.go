@@ -547,7 +547,7 @@ func (c *Checker) namedNoValue(x *syntax.Call, cands []callee) {
 	}
 	for j, p := range ps {
 		if !used[j] && !p.Vararg && !p.Default {
-			c.errorf(x.P, "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", p.Name)
+			c.errorf(calleePos(x), "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", p.Name)
 		}
 	}
 }
@@ -2758,6 +2758,8 @@ func soleResult(cands []callee) types.Type {
 // The arguments before it are checked against their parameters, as
 // kotlinc does (ARGUMENT_TYPE_MISMATCH), where their types are known.
 func (c *Checker) arityError(x *syntax.Call, name string, cands []callee, want types.Type) {
+	// At the callee, as kotlinc reports them: f of f(), q of t.q().
+	at := calleePos(x)
 	report := func(p syntax.Pos, diag string) {
 		c.errorf(p, diag, "no function '%s' takes %d arguments", name, len(x.Args))
 	}
@@ -2781,14 +2783,14 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee, want t
 			c.arityError(x, name, []callee{*cl}, want)
 			return
 		}
-		report(x.P, "NONE_APPLICABLE")
+		report(at, "NONE_APPLICABLE")
 		// As K2's NONE_APPLICABLE, the errors every candidate has are
 		// the call's too: bar() of bar(a: Any) and bar(a: Int).
 		for _, p := range sharedMissing(x, cands) {
-			c.errorf(x.P, "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", p)
+			c.errorf(at, "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", p)
 		}
 	case excess < 0:
-		report(x.P, "NO_VALUE_FOR_PARAMETER")
+		report(at, "NO_VALUE_FOR_PARAMETER")
 		if cl := cands[0]; cl.given == nil {
 			c.missingArgsUninferred(x, cl.f, cl.tparams, want.K != types.Invalid, nil)
 		}
