@@ -391,7 +391,11 @@ type Checker struct {
 	// Results of name lookups that search the class path, which are the
 	// same throughout the file. They spare the shared tables' locks.
 	classCache map[string]classifier
-	starCache  map[string][]classifier // see starClassifiers
+	// skipClassifier, while set, makes the classifier lookup pass over
+	// the classifiers it reports, as to the next scope (see
+	// valueObjectPast).
+	skipClassifier func(classifier) bool
+	starCache      map[string][]classifier // see starClassifiers
 	// starFallback is set where a name that star imports give two
 	// classifiers of isn't ambiguous: see classLitType.
 	starFallback bool

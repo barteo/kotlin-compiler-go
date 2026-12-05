@@ -49,9 +49,6 @@ Features of 2.4 and 2.5 whose tests the harness runs since it runs a
 test's toggled variant (`LANGUAGE_FEATURE_TOGGLED`) and its
 `JDK_KIND: FULL_JDK_21` tests, and that kc misses in part:
 
-- SkipHiddenObjectsInResolution (2.4, KT-82555): a companion object or
-  object deprecated with level HIDDEN still resolves, so kc rejects the
-  three `tests/deprecated/kt82555/` tests.
 - ForbidExposingLessVisibleTypesInInline (2.4, KTLC-283), in part:
   LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR,
   LESS_VISIBLE_TYPE_IN_INLINE_ACCESSED_SIGNATURE_ERROR and

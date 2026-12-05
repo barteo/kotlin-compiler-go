@@ -72,7 +72,7 @@ func (c *Checker) nestedClassifier(name string) classifier {
 				found = classifier{cls: n}
 			}
 		}
-		if found != (classifier{}) {
+		if found != (classifier{}) && (c.skipClassifier == nil || !c.skipClassifier(found)) {
 			return found
 		}
 	}
@@ -190,6 +190,60 @@ func objectOf(cls *types.ClassSym) *types.ClassSym {
 	return cls.Companion
 }
 
+// valueObjectOf returns the object that a classifier denotes as a value,
+// or nil if it denotes none that resolution may find: since Kotlin 2.4
+// (SkipHiddenObjectsInResolution, KT-82555) an object or companion
+// deprecated with level HIDDEN, or newer than the API version, gives way
+// to a value further out.
+func (c *Checker) valueObjectOf(k classifier) *types.ClassSym {
+	cls := k.cls
+	if k.alias != nil {
+		cls = c.aliasClass(k.alias)
+	}
+	if cls == nil || c.hiddenObject(cls) {
+		return nil
+	}
+	if obj := objectOf(cls); obj != nil && !c.hiddenObject(obj) {
+		return obj
+	}
+	return nil
+}
+
+// hiddenObject reports whether cls, as a qualifier or an object, is
+// skipped in resolution: deprecated with level HIDDEN, or the program's
+// and of a @SinceKotlin version newer than the API version.
+func (c *Checker) hiddenObject(cls *types.ClassSym) bool {
+	return hiddenClass(cls) || c.sinceKotlinClassHidden(cls)
+}
+
+// valueObjectPast returns the object that a simple name denotes as a
+// value when the classifier it names first denotes none, or one that is
+// hidden (see valueObjectOf): class Outer { class C { @Deprecated(level =
+// HIDDEN) companion object; val obj = C } } with a top-level object C, as
+// K2 looks further. It returns nil if no classifier in scope denotes one.
+func (c *Checker) valueObjectPast(name string) *types.ClassSym {
+	saved := c.skipClassifier
+	c.skipClassifier = func(k classifier) bool { return c.valueObjectOf(k) == nil }
+	defer func() { c.skipClassifier = saved }()
+	return c.valueObjectOf(c.findClassifier(name))
+}
+
+// memberPropOf reports whether object obj has a member property named
+// name: the program's, or a getter or field of a class path's.
+func (c *Checker) memberPropOf(obj *types.ClassSym, name string) bool {
+	if !obj.External {
+		if c.userProp(obj, name) != nil {
+			return true
+		}
+	} else {
+		obj.Ensure()
+		if obj.KProps[name] != nil || obj.Fields[name] != nil {
+			return true
+		}
+	}
+	return len(c.javaMethods(obj, types.GetterName(name))) > 0
+}
+
 // objectValue marks x, which names an object or a class with a companion
 // object, as that object used as a value, and returns its type.
 func objectValue(x syntax.Expr, obj *types.ClassSym) types.Type {
@@ -240,17 +294,7 @@ func (c *Checker) scopeObjects() []*types.ClassSym {
 // class path's, or an extension property that fits it.
 func (c *Checker) objectHasProp(name string) bool {
 	for _, obj := range c.scopeObjects() {
-		if !obj.External {
-			if c.userProp(obj, name) != nil {
-				return true
-			}
-		} else {
-			obj.Ensure()
-			if obj.KProps[name] != nil || obj.Fields[name] != nil {
-				return true
-			}
-		}
-		if len(c.javaMethods(obj, types.GetterName(name))) > 0 {
+		if c.memberPropOf(obj, name) {
 			return true
 		}
 		if _, ok := c.extProp(&syntax.Member{Name: name}, obj.This()); ok {
@@ -655,4 +699,23 @@ func (c *Checker) localGivesWay(fs []*types.FunSym, name string, x *syntax.Call)
 	}
 	ts := c.argTypes(x)
 	return !c.takeTypes(fs, x, ts) && c.takeTypes(tops, x, ts)
+}
+
+// hiddenForProp reports whether x, a qualified name of class cls whose
+// object is obj, names a property of the object of its qualifier
+// instead, as K2 skips a hidden object (see valueObjectOf): C.A is the
+// companion's const val A of class C, whose nested object A is
+// deprecated with level HIDDEN. A class that is only a value through a
+// hidden companion stays the class as the receiver of a dot: C.A.foo()
+// is a member of class A's.
+func (c *Checker) hiddenForProp(x *syntax.Member, cls, obj *types.ClassSym) bool {
+	if !c.hiddenObject(cls) && (!c.hiddenObject(obj) || c.dotRecv != nil && c.dotRecv.X == syntax.Expr(x)) {
+		return false
+	}
+	owner := c.classRef(x.X)
+	if owner == nil {
+		return false
+	}
+	o := objectOf(owner)
+	return o != nil && !c.hiddenObject(o) && c.memberPropOf(o, x.Name)
 }

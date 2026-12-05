@@ -355,8 +355,10 @@ own tests.
   `FutureApiDeprecationInfo`: calls and properties are unresolved, types,
   typealiases and the constructors of such classes are `API_NOT_AVAILABLE`,
   and those of `@WasExperimental` are kept. The program's own
-  `@SinceKotlin` hides only its functions, not its classes, properties or
-  typealiases. A class path's typealias opts in to nothing, as the
+  `@SinceKotlin` hides only its functions, and its objects and companion
+  objects used as values, which give way to another value of their name
+  as those deprecated with level `HIDDEN` do (KT-82555), not its classes
+  otherwise, properties or typealiases. A class path's typealias opts in to nothing, as the
   `@OptIn` it may have had in its source isn't in its class files: the
   markers of what it expands to are required of its uses.
 - A class of the program with the name of a class of the class path

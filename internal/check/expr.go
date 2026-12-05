@@ -270,6 +270,17 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 			if cls != nil {
 				// An object named as a function is the object: a value.
 				if obj := objectOf(cls); obj != nil {
+					recv := c.dotRecv != nil && c.dotRecv.X == syntax.Expr(x)
+					if c.hiddenObject(cls) || c.hiddenObject(obj) && !recv {
+						// Hidden (see valueObjectOf): another object
+						// further out, or else this one, whose use is
+						// an error. But a class that isn't hidden is
+						// still the qualifier before a dot, whose
+						// hidden companion has no members.
+						if o := c.valueObjectPast(x.Name); o != nil {
+							obj = o
+						}
+					}
 					c.checkClassVisible(obj, x.P) // the class, or its private companion
 					if !c.usable(obj, x.P) {
 						return types.InvalidType // a library's internal companion
@@ -3651,7 +3662,7 @@ func (c *Checker) member1(x *syntax.Member) types.Type {
 		return objectValue(x, obj) // A.S, of typealias S = String nested in A
 	}
 	if cls := c.classRef(x); cls != nil && !c.hasStatic(c.classRef(x.X), x.Name) {
-		if obj := objectOf(cls); obj != nil {
+		if obj := objectOf(cls); obj != nil && !c.hiddenForProp(x, cls, obj) {
 			c.checkClassVisible(obj, x.P)
 			if !c.usable(obj, x.P) {
 				return types.InvalidType // a library's internal object
