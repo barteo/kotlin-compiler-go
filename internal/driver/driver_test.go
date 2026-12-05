@@ -1554,7 +1554,8 @@ func compareMembers(t *testing.T, srcs, flags []string, opts Options, min int) {
 				ms[key] = f.Access
 			}
 			for _, m := range info.Methods {
-				if !strings.Contains(m.Name, "$lambda$") {
+				// And an enum's $values, which kc inlines.
+				if !strings.Contains(m.Name, "$lambda$") && m.Name != "$values" {
 					ms[m.Name+m.Desc] = m.Access
 				}
 			}

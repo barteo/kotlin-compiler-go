@@ -207,6 +207,10 @@ func (g *gen) exposedMethod(f *types.FunSym, fd *syntax.FunDecl, e *types.Exposu
 		return
 	}
 	access = access&^(cf.AccSynthetic|cf.AccBridge) | cf.AccFinal
+	if fd != nil && reifiedInline(fd) {
+		// As kotlinc, which hides a reified inline function from Java.
+		access |= cf.AccSynthetic
+	}
 	if varargs(f) {
 		access |= cf.AccVarargs
 	}
