@@ -75,7 +75,10 @@ type tableShared struct {
 	// annotated @NotNull or @Nullable have non-null or nullable types,
 	// and inner classes have their outer classes' type parameters.
 	javaTypes bool
-	funcs     *types.Functions // the interfaces of function types
+	// api is Library.SetAPIVersion's API version, "" for
+	// classfile.DefaultAPIVersion.
+	api   string
+	funcs *types.Functions // the interfaces of function types
 	kotlinTable
 
 	// Results that depend only on loaded classes; those of the program's
@@ -114,7 +117,7 @@ func (t *classTable) withSources(cp *classpath.Path) *classTable {
 func (t *classTable) private() *classTable {
 	root := t.root()
 	n := newClassTable(root.cp)
-	n.serialization, n.hidden, n.javaTypes = root.serialization, root.hidden, root.javaTypes
+	n.serialization, n.hidden, n.javaTypes, n.api = root.serialization, root.hidden, root.javaTypes, root.api
 	if t.parent != nil {
 		return n.withSources(t.cp)
 	}
@@ -354,7 +357,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 		cls.JVMMethods[m.Name+m.Desc] = m.Access
 	}
 	cls.StabilityInferred = info.StabilityInferred
-	cls.Deprecated = classFileDeprecation(info.Deprecated)
+	cls.Deprecated = classFileDeprecation(info.DeprecationAt(t.api))
 	cls.OptInLevel, cls.SubclassOptIn = info.OptInLevel, info.SubclassOptIn
 	cls.JavaSealed = info.Sealed
 	if info.Sealed && len(info.Permitted) > 0 {
@@ -585,10 +588,11 @@ func (t *classTable) load(cls *types.ClassSym) {
 		}
 		f.Unsupported = !ok || !vok
 		f.Abstract = m.Access&classfile.AccAbstract != 0
-		f.Annotations, f.Deprecated = m.Annotations, classFileDeprecation(m.Deprecated)
+		d, deprHidden := t.memberDeprecation(&m)
+		f.Annotations, f.Deprecated = m.Annotations, classFileDeprecation(d)
 		f.ReturnValue = t.javaReturnValue(cls, f, m.Annotations)
 		// @kotlin.Deprecated(level = HIDDEN) hides a Java method from calls.
-		f.Hidden = m.Hidden
+		f.Hidden = deprHidden
 		hideJDK(cls.Name, f)
 		if m.Name == "toString" && len(f.Params) == 0 && kotlinMapped[cls.Name] {
 			// Kotlin sees these classes as Kotlin types, whose toString is
@@ -667,7 +671,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 				}
 				cls.JavaFields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, javaFieldType(ft), classMarked), WarnNull: t.fieldWarnNull(fd, ft, scopes), Kind: types.Prop, Owner: cls, Resolved: true, Final: true,
 					JvmField: true, Mutable: fd.Access&classfile.AccFinal == 0, Protected: fd.Access&classfile.AccProtected != 0, PackagePrivate: pkgPrivate,
-					Deprecated: classFileDeprecation(fd.Deprecated)}
+					Deprecated: t.fieldDeprecation(&fd)}
 			}
 			continue
 		}
@@ -706,7 +710,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 		if ok && ft.K != types.Unit {
 			cls.Fields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, ft, classMarked), WarnNull: t.fieldWarnNull(fd, ft, scopes), Kind: types.Static, Owner: cls, Resolved: true,
 				Constant: fieldConstant(fd), Mutable: fd.Access&classfile.AccFinal == 0, PackagePrivate: pkgPrivate,
-				Protected: fd.Access&classfile.AccProtected != 0, MaybeConst: fd.MaybeConstant, ConstReads: fd.KotlinReads, Deprecated: classFileDeprecation(fd.Deprecated)}
+				Protected: fd.Access&classfile.AccProtected != 0, MaybeConst: fd.MaybeConstant, ConstReads: fd.KotlinReads, Deprecated: t.fieldDeprecation(&fd)}
 		}
 		if fd.Access&classfile.AccEnum != 0 {
 			cls.Entries = append(cls.Entries, fd.Name)
@@ -5076,7 +5080,28 @@ func classFileDeprecation(d *classfile.Deprecation) *types.Deprecation {
 	if d == nil {
 		return nil
 	}
-	return &types.Deprecation{Message: d.Message, Level: d.Level}
+	return &types.Deprecation{Message: d.Message, Level: d.Level, Since: d.Since}
+}
+
+// fieldDeprecation returns field fd's deprecation at the table's API
+// version.
+func (t *classTable) fieldDeprecation(fd *classfile.Member) *types.Deprecation {
+	d, _ := t.memberDeprecation(fd)
+	return classFileDeprecation(d)
+}
+
+// apiVersion returns the API version the table's classes are read at.
+func (t *classTable) apiVersion() string {
+	if t.api == "" {
+		return classfile.DefaultAPIVersion
+	}
+	return t.api
+}
+
+// memberDeprecation returns member m's deprecation, and whether it is
+// hidden from calls, at the table's API version.
+func (t *classTable) memberDeprecation(m *classfile.Member) (*classfile.Deprecation, bool) {
+	return m.DeprecationAt(t.api)
 }
 
 // equivalentFun reports whether f and g are one top-level function: the

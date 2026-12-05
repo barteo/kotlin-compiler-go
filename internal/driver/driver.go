@@ -120,6 +120,10 @@ type Options struct {
 	// JvmExposeBoxed is kotlinc's -Xjvm-expose-boxed: see
 	// check.Options.
 	JvmExposeBoxed bool
+	// APIVersion is kotlinc's -api-version, checked by
+	// classfile.ParseAPIVersion, or "" for its default: see
+	// check.Library.SetAPIVersion.
+	APIVersion string
 	// Libraries, if set, keeps the class path and library for later
 	// compiles of the same configuration, and gives this compile those
 	// of an earlier one: see Libraries.
@@ -239,6 +243,7 @@ func newLibrary(cp *classpath.Path, opts Options) *check.Library {
 	lib.Parcelize = opts.Parcelize
 	lib.Compose = opts.Compose
 	lib.OptIns = opts.OptIns
+	lib.SetAPIVersion(opts.APIVersion)
 	if opts.KeepHidden {
 		lib.KeepHidden()
 	}
@@ -534,7 +539,8 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	w := newClassWriter(mkdir, major)
 	genOpts := codegen.Options{Stdlib: cp.HasKotlin(), Module: opts.ModuleName,
 		Spilling: cp.Has("kotlin/coroutines/jvm/internal/SpillingKt") && !opts.Debug, Compose: opts.Compose,
-		JVMDefaultCompat: opts.JVMDefaultCompat, JVMTarget: major, Cache: &codegen.Cache{}, Program: codegen.ProgramClasses(files), ClassFile: cp.Load,
+		JVMDefaultCompat: opts.JVMDefaultCompat, JVMTarget: major, Cache: &codegen.Cache{},
+		APIVersion: opts.APIVersion, Program: codegen.ProgramClasses(files), ClassFile: cp.Load,
 		Inlines: codegen.InlineFiles(files), Lambdas: codegen.LambdaNames(files)}
 	if opts.Compose {
 		genOpts.ShouldExecute = hasMethod(cp, "androidx/compose/runtime/Composer", "shouldExecute", "(ZI)Z")

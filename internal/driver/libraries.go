@@ -248,9 +248,9 @@ func libraryKey(opts Options, entries []string) string {
 		jdk, _ = classpath.FindJDK()
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "jdk=%q friends=%q hidden=%t javatypes=%t serialization=%t parcelize=%t compose=%t nojvmdefault=%t jvmdefaultcompat=%t\n",
+	fmt.Fprintf(&b, "jdk=%q friends=%q hidden=%t javatypes=%t serialization=%t parcelize=%t compose=%t nojvmdefault=%t jvmdefaultcompat=%t api=%q\n",
 		jdk, opts.FriendPaths, opts.KeepHidden, opts.JavaTypes, opts.Serialization, opts.Parcelize, opts.Compose,
-		opts.NoJVMDefault, opts.JVMDefaultCompat)
+		opts.NoJVMDefault, opts.JVMDefaultCompat, opts.APIVersion)
 	stamp := func(path string) bool {
 		fi, err := os.Stat(path)
 		if err != nil || fi.IsDir() {

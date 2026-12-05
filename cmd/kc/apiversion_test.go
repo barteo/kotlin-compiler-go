@@ -1,0 +1,47 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// TestAPIVersionFlag checks -api-version's values as kotlinc 2.5 takes
+// them: 2.3 to 2.5, 2.2 with a warning, and errors for those it no
+// longer supports and those later than its language version.
+func TestAPIVersionFlag(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "a.kt")
+	if err := os.WriteFile(src, []byte("fun f() = 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "out")
+	for _, tc := range []struct {
+		flags []string
+		code  int
+		want  string // a substring of the output, or none if empty
+	}{
+		{[]string{"-api-version", "2.5"}, 0, ""},
+		{[]string{"-api-version=2.3"}, 0, ""},
+		{[]string{"-api-version", "2.2"}, 0, "kc: warning: API version 2.2 is deprecated"},
+		{[]string{"-nowarn", "-api-version", "2.2"}, 0, ""},
+		{[]string{"-api-version", "2.1"}, 2, "kc: error: API version 2.1 is no longer supported"},
+		{[]string{"-api-version", "2.6"}, 2, "kc: error: -api-version (2.6) cannot be greater than -language-version (2.5)"},
+		{[]string{"-api-version", "x"}, 2, "kc: error: Unknown API version: x"},
+	} {
+		var stderr strings.Builder
+		args := append(append([]string{"-no-jdk", "-d", out}, tc.flags...), src)
+		code, err := compile(args, &stderr, nil)
+		if err != nil {
+			t.Fatalf("%v: %v", tc.flags, err)
+		}
+		got := stderr.String()
+		if code != tc.code {
+			t.Errorf("%v: exit %d, want %d; output:\n%s", tc.flags, code, tc.code, got)
+		}
+		if tc.want == "" && got != "" || !strings.Contains(got, tc.want) {
+			t.Errorf("%v: output %q, want %q", tc.flags, got, tc.want)
+		}
+	}
+}

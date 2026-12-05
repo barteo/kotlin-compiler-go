@@ -72,6 +72,9 @@ type Info struct {
 	DebugMetadata map[string][]string
 	// Deprecated is the class's deprecation, or nil.
 	Deprecated *Deprecation
+	// Since is what the class's @SinceKotlin, @WasExperimental and
+	// @DeprecatedSinceKotlin say, or nil, as Member's.
+	Since *KotlinSince
 	// OptInLevel is the level of an annotation class's @RequiresOptIn,
 	// ERROR or WARNING, or "" if it isn't an opt-in requirement marker.
 	OptInLevel string
@@ -176,9 +179,11 @@ type Member struct {
 	ParamWhen []string
 	// Deprecated is the member's deprecation, or nil.
 	Deprecated *Deprecation
-	// since is its @DeprecatedSinceKotlin, which raises Deprecated by the
-	// class's metadata version, read after the members.
-	since sinceKotlin
+	// Since is what its @SinceKotlin, @WasExperimental and
+	// @DeprecatedSinceKotlin say, or nil if it has none of them:
+	// Deprecated and Hidden are as they make them at DefaultAPIVersion,
+	// and DeprecationAt gives them at another.
+	Since *KotlinSince
 	// BoundAnnotations are, for a generic method, as Info's for a class,
 	// the descriptors of the type annotations on its type parameters'
 	// bounds, and on its type parameters themselves.
@@ -203,6 +208,10 @@ type Deprecation struct {
 	// Java is set on Java's deprecation: kotlinc also marks a deprecated
 	// Kotlin property's accessors so, whose @Deprecated is elsewhere.
 	Java bool
+	// Since is set on the deprecation, of level HIDDEN, of a declaration
+	// whose @SinceKotlin version the API version doesn't reach: the
+	// version, which kotlinc's API_NOT_AVAILABLE names.
+	Since string
 }
 
 // javaDeprecation is the deprecation of a Java class or member.
@@ -213,23 +222,40 @@ func javaDeprecation(d *Deprecation) *Deprecation {
 	return &Deprecation{Message: "Deprecated in Java", Level: "WARNING", Java: true}
 }
 
-// sinceKotlin is a @DeprecatedSinceKotlin: the Kotlin versions since
-// which a declaration is deprecated, an error and hidden, "" if never, and
-// whether the annotation is there.
-type sinceKotlin struct {
-	set                    bool
+// KotlinSince is what a declaration's @SinceKotlin, @WasExperimental
+// and @DeprecatedSinceKotlin say: the Kotlin version since which it is
+// available, "" if it has none, and the versions since which it is
+// deprecated, an error and hidden, "" if never.
+type KotlinSince struct {
+	Version string
+	// WasExperimental is set if it has @WasExperimental: an API version
+	// before Version takes its markers as opt-in requirements, rather
+	// than hiding it.
+	WasExperimental        bool
+	deprecated             bool // it has @DeprecatedSinceKotlin
 	warning, error, hidden string
+	// base and hidden are its @Deprecated, or nil, and whether it is
+	// hidden, before @DeprecatedSinceKotlin raised them.
+	base       *Deprecation
+	baseHidden bool
 }
 
-// level returns the level the versions give: HIDDEN with hiddenSince,
-// ERROR with errorSince, or "", of those that the API version reaches;
-// NONE if it doesn't reach warningSince, before which the declaration
-// isn't deprecated. kc takes the API version as kotlinc does: APIVersion,
-// but no newer than the class path, as the standard library's, the only
-// one that declares @DeprecatedSinceKotlin, which is its classes'
-// metadata version mv.
-func (s sinceKotlin) level(mv []int) string {
-	api := APIVersion
+// sinceOf returns s, or a new KotlinSince if s is nil.
+func sinceOf(s *KotlinSince) *KotlinSince {
+	if s == nil {
+		return &KotlinSince{}
+	}
+	return s
+}
+
+// level returns the level the versions give at API version api: HIDDEN
+// with hiddenSince, ERROR with errorSince, or "", of those that the API
+// version reaches; NONE if it doesn't reach warningSince, before which
+// the declaration isn't deprecated. kc takes the API version as kotlinc
+// does, but no newer than the class path, as the standard library's,
+// the only one that declares @DeprecatedSinceKotlin, which is its
+// classes' metadata version mv.
+func (s *KotlinSince) level(api string, mv []int) string {
 	if len(mv) >= 2 {
 		if v := strconv.Itoa(mv[0]) + "." + strconv.Itoa(mv[1]); !laterThan(v, api) {
 			api = v
@@ -247,11 +273,82 @@ func (s sinceKotlin) level(mv []int) string {
 	return ""
 }
 
+// apply sets d and hidden, a declaration's @Deprecated and whether it is
+// hidden as it says, to what s makes them at API version api, for
+// classes of metadata version mv, keeping what they were.
+func (s *KotlinSince) apply(d **Deprecation, hidden *bool, api string, mv []int) {
+	if *d != nil {
+		base := **d
+		s.base = &base
+	}
+	s.baseHidden = *hidden
+	*d, *hidden = s.at(api, mv)
+}
+
+// at returns the deprecation of a declaration at API version api, for
+// classes of metadata version mv, and whether it is hidden. One whose
+// @SinceKotlin version api doesn't reach is hidden, as kotlinc's
+// FutureApiDeprecationInfo has it, unless it was experimental.
+func (s *KotlinSince) at(api string, mv []int) (*Deprecation, bool) {
+	if s.Version != "" && !s.WasExperimental && laterThan(s.Version, api) {
+		return &Deprecation{Level: "HIDDEN", Since: s.Version}, true
+	}
+	d := s.base
+	if d != nil {
+		c := *d
+		d = &c
+	}
+	if s.deprecated {
+		d = sinceDeprecation(d, s.level(api, mv))
+	}
+	return d, s.baseHidden || d != nil && d.Level == "HIDDEN"
+}
+
+// NotYet reports whether the declaration's @SinceKotlin version is later
+// than API version api, which kotlinc's opt-in checks take its
+// @WasExperimental markers for.
+func (s *KotlinSince) NotYet(api string) bool {
+	return s != nil && s.Version != "" && laterThan(s.Version, apiOrDefault(api))
+}
+
+// DeprecationAt returns the member's deprecation, and whether it is
+// hidden from calls, at API version api, which -api-version gives, or ""
+// for DefaultAPIVersion: Deprecated and Hidden, which are those at
+// DefaultAPIVersion, but no newer than the class's metadata version, as
+// kotlinc takes the API version without -api-version. An API version
+// given is taken as it is.
+func (m *Member) DeprecationAt(api string) (*Deprecation, bool) {
+	if m.Since == nil || api == "" {
+		return m.Deprecated, m.Hidden
+	}
+	return m.Since.at(api, nil)
+}
+
+// DeprecationAt returns the class's deprecation at API version api, as
+// Member's.
+func (info *Info) DeprecationAt(api string) *Deprecation {
+	if info.Since == nil || api == "" {
+		return info.Deprecated
+	}
+	d, _ := info.Since.at(api, nil)
+	return d
+}
+
+// apiOrDefault returns api, or DefaultAPIVersion if it is "".
+func apiOrDefault(api string) string {
+	if api == "" {
+		return DefaultAPIVersion
+	}
+	return api
+}
+
 // deprecationPairs reads the element-value pairs of @kotlin.Deprecated,
 // whose message and level it sets in d, or, with d nil, those of
-// @DeprecatedSinceKotlin, and returns its versions.
-func deprecationPairs(r *reader, p *pool, d *Deprecation) sinceKotlin {
-	since := sinceKotlin{set: d == nil}
+// @DeprecatedSinceKotlin, whose versions it sets in since.
+func deprecationPairs(r *reader, p *pool, d *Deprecation, since *KotlinSince) {
+	if d == nil {
+		since.deprecated = true
+	}
 	for range r.u2() {
 		b, err := p.rawUTF8(r.u2())
 		if err != nil {
@@ -275,7 +372,18 @@ func deprecationPairs(r *reader, p *pool, d *Deprecation) sinceKotlin {
 			skipValue(r)
 		}
 	}
-	return since
+}
+
+// sinceKotlinPairs reads the element-value pairs of @SinceKotlin, whose
+// version it sets in since.
+func sinceKotlinPairs(r *reader, p *pool, since *KotlinSince) {
+	for range r.u2() {
+		name, err := p.utf8(r.u2())
+		v, ok := readValue(r, p, 1)
+		if str, isStr := v.Const.(string); ok && err == nil && name == "version" && isStr {
+			since.Version = str
+		}
+	}
 }
 
 // sinceDeprecation returns deprecation d raised to level since, the level
@@ -299,17 +407,55 @@ var errTruncated = errors.New("truncated class file")
 // files kc follows.
 const KotlinVersion = "2.5.0"
 
-// APIVersion is the API version kotlinc 2.5 compiles against by default,
-// against which @DeprecatedSinceKotlin's versions are judged.
-const APIVersion = "2.5"
+// DefaultAPIVersion is the API version kotlinc 2.5 compiles against by
+// default (-api-version), against which @SinceKotlin's and
+// @DeprecatedSinceKotlin's versions are judged.
+const DefaultAPIVersion = "2.5"
 
-// LaterThanAPI reports whether version v, major.minor or
-// major.minor.patch, is later than APIVersion, as 2.5.1 is: its parts
-// compare as numbers.
-func LaterThanAPI(v string) bool { return laterThan(v, APIVersion) }
+// FirstAPIVersion and FirstNonDeprecatedAPIVersion are the oldest API
+// versions kotlinc 2.5 supports, and doesn't warn of
+// (ApiVersion.FIRST_SUPPORTED and FIRST_NON_DEPRECATED).
+const (
+	FirstAPIVersion              = "2.2"
+	FirstNonDeprecatedAPIVersion = "2.3"
+)
 
-// laterThan reports whether version v is later than version than, as
-// LaterThanAPI.
+// ParseAPIVersion checks v, the value of -api-version, as kotlinc does:
+// a major.minor version from FirstAPIVersion to DefaultAPIVersion, as kc
+// has no -language-version, which is DefaultAPIVersion. It returns a
+// warning for a deprecated version.
+func ParseAPIVersion(v string) (warning string, err error) {
+	known := false
+	if major, minor, ok := strings.Cut(v, "."); ok {
+		a, err1 := strconv.Atoi(major)
+		b, err2 := strconv.Atoi(minor)
+		// kotlinc's LanguageVersion: 1.0 to 1.9, then 2.0 to 2.7.
+		known = err1 == nil && err2 == nil && strconv.Itoa(a)+"."+strconv.Itoa(b) == v &&
+			(a == 1 && b <= 9 || a == 2 && b <= 7)
+	}
+	switch {
+	case !known:
+		var supported []string
+		for b := 2; b <= 7; b++ {
+			supported = append(supported, "2."+strconv.Itoa(b))
+		}
+		return "", fmt.Errorf("Unknown API version: %s\nSupported API versions: %s", v, strings.Join(supported, ", "))
+	case laterThan(v, DefaultAPIVersion):
+		return "", fmt.Errorf("-api-version (%s) cannot be greater than -language-version (%s).", v, DefaultAPIVersion)
+	case laterThan(FirstAPIVersion, v):
+		return "", fmt.Errorf("API version %s is no longer supported; use version %s or greater instead.", v, FirstAPIVersion)
+	case laterThan(FirstNonDeprecatedAPIVersion, v):
+		return fmt.Sprintf("API version %s is deprecated and its support will be removed in a future version of Kotlin. Update the version to %s.", v, FirstNonDeprecatedAPIVersion), nil
+	}
+	return "", nil
+}
+
+// LaterThan reports whether version v, major.minor or
+// major.minor.patch, is later than version than, as 2.5.1 is later than
+// 2.5: their parts compare as numbers.
+func LaterThan(v, than string) bool { return laterThan(v, than) }
+
+// laterThan is LaterThan.
 func laterThan(v, than string) bool {
 	parts := strings.Split(v, ".")
 	api := strings.Split(than, ".")
@@ -607,6 +753,15 @@ func Parse(data []byte) (*Info, error) {
 						}
 						m.Annotations = append(m.Annotations, typ)
 						m.LowPriority = m.LowPriority || typ == "Lkotlin/internal/LowPriorityInOverloadResolution;"
+						switch typ {
+						case "Lkotlin/SinceKotlin;":
+							m.Since = sinceOf(m.Since)
+							sinceKotlinPairs(r, p, m.Since)
+							continue
+						case "Lkotlin/WasExperimental;":
+							m.Since = sinceOf(m.Since)
+							m.Since.WasExperimental = true
+						}
 						if when := memberAnnotation(r, p, typ); when != "" {
 							m.When = when
 						}
@@ -630,10 +785,11 @@ func Parse(data []byte) (*Info, error) {
 						switch typ {
 						case "Lkotlin/Deprecated;":
 							d := &Deprecation{Level: "WARNING"}
-							deprecationPairs(r, p, d)
+							deprecationPairs(r, p, d, nil)
 							m.Deprecated = d
 						case "Lkotlin/DeprecatedSinceKotlin;":
-							m.since = deprecationPairs(r, p, nil)
+							m.Since = sinceOf(m.Since)
+							deprecationPairs(r, p, nil, m.Since)
 						default:
 							skipPairs(r)
 						}
@@ -712,6 +868,13 @@ func Parse(data []byte) (*Info, error) {
 				}
 				info.Invisible = append(info.Invisible, typ)
 				switch typ {
+				case "Lkotlin/SinceKotlin;":
+					info.Since = sinceOf(info.Since)
+					sinceKotlinPairs(r, p, info.Since)
+					continue
+				case "Lkotlin/WasExperimental;":
+					info.Since = sinceOf(info.Since)
+					info.Since.WasExperimental = true
 				case jsr305Default:
 					// As JSR-305's own stubs may be, kept in the class
 					// file only.
@@ -770,11 +933,14 @@ func Parse(data []byte) (*Info, error) {
 	}
 	for _, ms := range [][]Member{info.Fields, info.Methods} {
 		for i := range ms {
-			if m := &ms[i]; m.since.set {
-				m.Deprecated = sinceDeprecation(m.Deprecated, m.since.level(mv))
-				m.Hidden = m.Hidden || m.Deprecated != nil && m.Deprecated.Level == "HIDDEN"
+			if m := &ms[i]; m.Since != nil {
+				m.Since.apply(&m.Deprecated, &m.Hidden, DefaultAPIVersion, mv)
 			}
 		}
+	}
+	if info.Since != nil {
+		hidden := false
+		info.Since.apply(&info.Deprecated, &hidden, DefaultAPIVersion, mv)
 	}
 	return info, nil
 }
@@ -789,7 +955,6 @@ func kotlinMeta(r *reader, p *pool, info *Info) (*KotlinMeta, error) {
 		info = &Info{}
 	}
 	var meta *KotlinMeta
-	var since sinceKotlin
 	for range r.u2() {
 		typ, err := p.utf8(r.u2())
 		if err != nil {
@@ -893,13 +1058,14 @@ func kotlinMeta(r *reader, p *pool, info *Info) (*KotlinMeta, error) {
 		if typ == "Lkotlin/Deprecated;" {
 			info.Visible = append(info.Visible, typ)
 			d := &Deprecation{Level: "WARNING"}
-			deprecationPairs(r, p, d)
+			deprecationPairs(r, p, d, nil)
 			info.Deprecated = d
 			continue
 		}
 		if typ == "Lkotlin/DeprecatedSinceKotlin;" {
 			info.Visible = append(info.Visible, typ)
-			since = deprecationPairs(r, p, nil)
+			info.Since = sinceOf(info.Since)
+			deprecationPairs(r, p, nil, info.Since)
 			continue
 		}
 		if typ != "Lkotlin/Metadata;" {
@@ -962,13 +1128,6 @@ func kotlinMeta(r *reader, p *pool, info *Info) (*KotlinMeta, error) {
 				return nil, fmt.Errorf("@kotlin.Metadata %s: %w", name, err)
 			}
 		}
-	}
-	if since.set {
-		var mv []int
-		if meta != nil {
-			mv = meta.MV
-		}
-		info.Deprecated = sinceDeprecation(info.Deprecated, since.level(mv))
 	}
 	return meta, r.err
 }

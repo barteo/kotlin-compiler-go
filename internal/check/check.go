@@ -1016,6 +1016,18 @@ func (l *Library) KeepHidden() { l.t.hidden = true }
 // the library loads a class.
 func (l *Library) JavaTypes() { l.t.javaTypes = true }
 
+// SetAPIVersion has the library read its classes at API version v, as
+// kotlinc's -api-version (see classfile.ParseAPIVersion), rather than
+// classfile.DefaultAPIVersion: a declaration whose @SinceKotlin version
+// is later is hidden, and @DeprecatedSinceKotlin's versions are judged
+// against it. Call it before the library loads a class.
+func (l *Library) SetAPIVersion(v string) {
+	if v == classfile.DefaultAPIVersion {
+		v = ""
+	}
+	l.t.api = v
+}
+
 // Class returns the class of the class path with Kotlin class ID id
 // (a/b/Outer.Inner), as Kotlin sees it: kotlin/String is java/lang/String,
 // kotlin/collections/List java/util/List; nil if there is none. The

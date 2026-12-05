@@ -184,7 +184,10 @@ errors, as they mean that something the Java code calls isn't there.
 than `codegen/box`, such as `codegen/boxJvm`, whose tests mix Kotlin
 and Java more; `bench/kotlin-tests.sh` checks out
 `codegen/boxJvm/inlineClasses/jvmExposeBoxed` for it. Tests with
-`JVM_EXPOSE_BOXED` are compiled with `-Xjvm-expose-boxed`.
+`JVM_EXPOSE_BOXED` are compiled with `-Xjvm-expose-boxed`, and those
+with `API_VERSION`, by both compilers, with `-api-version`; those of an
+API version `kotlinc` 2.5 no longer supports (1.x to 2.1) or of one
+later than its language version are skipped, in both modes.
 
 | Category | What happened |
 |:---|:---|

@@ -175,6 +175,9 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 			args = append(args, "-jvm-default="+mode)
 		}
 		args = append(args, explicitAPIFlags(t, m)...)
+		if v := moduleDirective(t, m, "API_VERSION"); v != "" && v != "LATEST" {
+			args = append(args, "-api-version", v)
+		}
 		if hasDirective(t, m, "JVM_EXPOSE_BOXED") {
 			args = append(args, "-Xjvm-expose-boxed")
 		}

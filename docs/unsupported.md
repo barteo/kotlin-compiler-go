@@ -333,9 +333,14 @@ own tests.
   and metadata. Markers and deprecations with level `WARNING` (Java's
   `@Deprecated` and a Java source's javadoc `@deprecated` among them)
   give the warnings `OPT_IN_USAGE` and `DEPRECATION`. `@DeprecatedSinceKotlin`'s
-  versions are judged against API version 2.5, `kotlinc` 2.5's default,
-  and `@SinceKotlin`'s are read as if reached; `kc` has no
-  `-api-version`. A class path's typealias opts in to nothing, as the
+  versions are judged against the API version, `-api-version` (2.2 to
+  2.5, as `kotlinc` 2.5 takes), and a class path's declarations of a
+  later `@SinceKotlin` version are hidden, as K2's
+  `FutureApiDeprecationInfo`: calls and properties are unresolved, types,
+  typealiases and the constructors of such classes are `API_NOT_AVAILABLE`,
+  and those of `@WasExperimental` are kept. The program's own
+  `@SinceKotlin` hides only its functions, not its classes, properties or
+  typealiases. A class path's typealias opts in to nothing, as the
   `@OptIn` it may have had in its source isn't in its class files: the
   markers of what it expands to are required of its uses.
 - A class of the program with the name of a class of the class path

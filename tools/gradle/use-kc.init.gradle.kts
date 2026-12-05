@@ -351,6 +351,17 @@ if (gradle.parent == null) {
       if (multiPlatform) args += "-Xmulti-platform"
       // Every declaration that @JvmExposeBoxed could expose is, as kotlinc's -Xjvm-expose-boxed.
       if ("-Xjvm-expose-boxed" in freeArgs) args += "-Xjvm-expose-boxed"
+      // The API version the module may use of the libraries, its apiVersion (a KotlinVersion,
+      // whose getVersion is "2.2"), or an -api-version of its free arguments, which come later.
+      val freeApi = freeArgs.indices.mapNotNull { i ->
+        when {
+          freeArgs[i].startsWith("-api-version=") -> freeArgs[i].substringAfter('=')
+          freeArgs[i] == "-api-version" -> freeArgs.getOrNull(i + 1)
+          else -> null
+        }
+      }.lastOrNull()
+      (freeApi ?: option("getApiVersion")?.let { call(it, "getVersion") as String? })
+        ?.let { args += listOf("-api-version", it) }
       // The JVM version the class files are for, the module's jvmTarget, as kotlinc's -jvm-target:
       // a library's inline functions built for a higher one are errors, as with kotlinc.
       option("getJvmTarget")?.let { call(it, "getTarget") as String }?.let { args += listOf("-jvm-target", it) }
