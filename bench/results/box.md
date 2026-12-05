@@ -2,11 +2,11 @@
 
 The box tests of JetBrains/kotlin v2.5.0 (`compiler/testData/codegen/box`), each compiled by kc and run: its `box()` must return `"OK"`. `bench/kotlin-tests.sh box` writes this file, and [docs/conformance.md](../../docs/conformance.md) explains it.
 
-Of 7740 test files, 997 are skipped and 6743 run. 6743 pass (100.0%).
+Of 7740 test files, 992 are skipped and 6748 run. 6748 pass (100.0%).
 
 | Result | Tests | Share |
 |:---|---:|---:|
-| pass | 6743 | 100.0% |
+| pass | 6748 | 100.0% |
 | parse/unsupported | 0 | 0.0% |
 | check error | 0 | 0.0% |
 | crash | 0 | 0.0% |
@@ -19,13 +19,13 @@ Of 7740 test files, 997 are skipped and 6743 run. 6743 pass (100.0%).
 
 ## Skipped
 
-Tests for other backends, that kotlinc's JVM backend ignores, or that need what the harness doesn't do: language features off by default, compiler options, Java sources, or modules other than plain dependencies.
+Tests for other backends, that kotlinc's JVM backend ignores, or that need what the harness doesn't do: language features off by default, compiler options, or modules other than plain dependencies.
 
 | Reason | Tests | Examples |
 |:---|---:|:---|
 | `LANGUAGE` | 639 | `annotations/instances/multiplatformInstantiation.kt`, `arithmetic/division.kt` |
 | `TARGET_BACKEND: WASM` | 121 | `casts/kt73931.kt`, `casts/wasmCastMessages.kt` |
-| `IGNORE_BACKEND: JVM_IR` | 52 | `binaryOp/call.kt`, `binaryOp/callNullable.kt` |
+| `IGNORE_BACKEND: JVM_IR` | 53 | `binaryOp/call.kt`, `binaryOp/callNullable.kt` |
 | `TARGET_BACKEND: JS_IR, JS_IR_ES6` | 37 | `builtins/stringTemplateWithValueOf.kt`, `casts/functions/isFunKSmallJS.kt` |
 | `TARGET_BACKEND: JS_IR` | 35 | `bridges/jsName.kt`, `bridges/jsNative.kt` |
 | `TARGET_BACKEND: NATIVE` | 33 | `annotations/nativeThrows.kt`, `argumentOrder/varargAndDefaultParameters_ForNative.kt` |
@@ -33,7 +33,6 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | `FREE_COMPILER_ARGS` | 20 | `basics/kt7972.kt`, `basics/unchecked_cast11.kt` |
 | `API_VERSION` | 10 | `delegatedProperty/beforeDeclarationContainerOptimization.kt`, `volatile/volatileBool.kt` |
 | `-Xjava-direct` | 6 | `javaDirect/inheritedInnerClassFromExplicitlyImportedNestedSupertype.kt`, `javaDirect/inheritedNestedClassFromKotlinSupertype.kt` |
-| `Java sources` | 6 | `constants/numberLiteralCoercionToInferredType.kt`, `fakeOverride/kt40180.kt` |
 | `LAMBDAS: CLASS` | 4 | `functions/functionNtoString.kt`, `functions/functionNtoStringGeneric.kt` |
 | `ALLOW_KOTLIN_PACKAGE` | 2 | `annotations/intrinsicConstEvaluationInSources.kt`, `package/packageLocalClassNotImportedWithDefaultImport.kt` |
 | `ASSERTIONS_MODE` | 2 | `assert/alwaysDisable.kt`, `assert/alwaysEnable.kt` |
@@ -50,7 +49,7 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | inlineClasses | 787 | 787 | 0 | 0 | 0 | 0 | 0 |
 | coroutines | 511 | 511 | 0 | 0 | 0 | 0 | 0 |
 | callableReference | 309 | 309 | 0 | 0 | 0 | 0 | 0 |
-| inference | 208 | 208 | 0 | 0 | 0 | 0 | 0 |
+| inference | 209 | 209 | 0 | 0 | 0 | 0 | 0 |
 | controlStructures | 159 | 159 | 0 | 0 | 0 | 0 | 0 |
 | delegatedProperty | 155 | 155 | 0 | 0 | 0 | 0 | 0 |
 | bridges | 140 | 140 | 0 | 0 | 0 | 0 | 0 |
@@ -106,7 +105,7 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | specialBuiltins | 25 | 25 | 0 | 0 | 0 | 0 | 0 |
 | finally | 24 | 24 | 0 | 0 | 0 | 0 | 0 |
 | intrinsics | 23 | 23 | 0 | 0 | 0 | 0 | 0 |
-| sam | 22 | 22 | 0 | 0 | 0 | 0 | 0 |
+| sam | 23 | 23 | 0 | 0 | 0 | 0 | 0 |
 | binaryOp | 21 | 21 | 0 | 0 | 0 | 0 | 0 |
 | boxing | 21 | 21 | 0 | 0 | 0 | 0 | 0 |
 | lambda | 21 | 21 | 0 | 0 | 0 | 0 | 0 |
@@ -115,6 +114,7 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | wasmStringSwitch | 20 | 20 | 0 | 0 | 0 | 0 | 0 |
 | platformTypes | 19 | 19 | 0 | 0 | 0 | 0 | 0 |
 | bce | 18 | 18 | 0 | 0 | 0 | 0 | 0 |
+| fakeOverride | 18 | 18 | 0 | 0 | 0 | 0 | 0 |
 | lazyCodegen | 18 | 18 | 0 | 0 | 0 | 0 | 0 |
 | suspendConversion | 18 | 18 | 0 | 0 | 0 | 0 | 0 |
 | vararg | 18 | 18 | 0 | 0 | 0 | 0 | 0 |
@@ -123,7 +123,6 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | directInvokeOptimization | 16 | 16 | 0 | 0 | 0 | 0 | 0 |
 | escapeAnalysis | 16 | 16 | 0 | 0 | 0 | 0 | 0 |
 | argumentOrder | 15 | 15 | 0 | 0 | 0 | 0 | 0 |
-| fakeOverride | 15 | 15 | 0 | 0 | 0 | 0 | 0 |
 | innerClass | 15 | 15 | 0 | 0 | 0 | 0 | 0 |
 | jsAstOptimizations | 15 | 15 | 0 | 0 | 0 | 0 | 0 |
 | unit | 15 | 15 | 0 | 0 | 0 | 0 | 0 |

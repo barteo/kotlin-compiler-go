@@ -1357,7 +1357,7 @@ constants/foldingBinaryOpsUnsignedConst.kt	pass
 constants/kt9532.kt	pass		
 constants/literalToLongConversion.kt	pass		
 constants/long.kt	pass		
-constants/numberLiteralCoercionToInferredType.kt	skip	Java sources	
+constants/numberLiteralCoercionToInferredType.kt	skip	IGNORE_BACKEND: JVM_IR	
 constants/privateConst.kt	pass		
 contextParameters/ImplicitReceiverWithTheSameContextAndExtension.kt	pass		
 contextParameters/arrayAccessCompositveOperators.kt	pass		
@@ -2997,9 +2997,9 @@ fakeOverride/function.kt	pass
 fakeOverride/internalFromFriendModule.kt	pass		
 fakeOverride/intersectionInLocal.kt	pass		
 fakeOverride/intersectionOverrideBetweenValAndVar.kt	pass		
-fakeOverride/kt40180.kt	skip	Java sources	
-fakeOverride/kt40180_2.kt	skip	Java sources	
-fakeOverride/kt40180_3.kt	skip	Java sources	
+fakeOverride/kt40180.kt	pass		
+fakeOverride/kt40180_2.kt	pass		
+fakeOverride/kt40180_3.kt	pass		
 fakeOverride/kt49371.kt	pass		
 fakeOverride/methodOfAnyFromInterface.kt	pass		
 fakeOverride/privateFakeOverrides0.kt	pass		
@@ -3395,7 +3395,7 @@ inference/eagerLambdaAnalysisSuspendAndNotSuspend.kt	skip	LANGUAGE
 inference/eagerLambdaAnalysisSuspendAndSam.kt	skip	LANGUAGE	
 inference/eagerLambdaAnalysisWithNoExpectedType.kt	skip	LANGUAGE	
 inference/earlierReifiedFix.kt	pass		
-inference/earlierReifiedFixFlexible.kt	skip	Java sources	
+inference/earlierReifiedFixFlexible.kt	pass		
 inference/earlyReturnInsideCrossinlineLambda.kt	pass		
 inference/ifWithAssignmentAndNothingBranch.kt	pass		
 inference/inferenceWithTypeVariableInsideCapturedType.kt	pass		
@@ -6873,7 +6873,7 @@ sam/constructors/suspendSamConstructorAdaptation.kt	pass
 sam/funInterfaceExtendsSuspendFunction.kt	pass		
 sam/funInterfaceExtendsSuspendFunction2.kt	pass		
 sam/inProjectedSam.kt	pass		
-sam/kt17765.kt	skip	Java sources	
+sam/kt17765.kt	pass		
 sam/kt51821.kt	pass		
 sam/kt56188.kt	pass		
 sam/kt59858.kt	pass		

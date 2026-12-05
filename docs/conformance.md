@@ -393,8 +393,8 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 | Box tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 7,740) | 6,743 | |
-| pass | 6,743 | 100% |
+| run (of 7,740) | 6,748 | |
+| pass | 6,748 | 100% |
 | any other result | 0 | |
 
 | Diagnostics tests | Tests | Share of run |
