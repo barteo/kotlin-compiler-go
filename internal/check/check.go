@@ -1305,7 +1305,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		c.shadowedErrors()
 		c.dslErrors()
 		c.versionOverloads()
-		c.exposeBoxed(c.file.Decls, nil, false)
+		c.exposeBoxed(c.file.Decls, nil, false, false)
 		for _, d := range c.aliases {
 			c.aliasArrayNothing(d)
 		}

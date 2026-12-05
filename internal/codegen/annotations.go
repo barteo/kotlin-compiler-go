@@ -66,7 +66,7 @@ func writeAnnotations(add adder, as []syntax.Annotation, p placement) bool {
 	count := map[*types.ClassSym]int{}
 	for i := range as {
 		a := &as[i]
-		if a.Class == nil {
+		if a.Class == nil || a.Moved {
 			continue
 		}
 		if !p.places(a, a.Class) {

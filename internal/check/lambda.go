@@ -698,9 +698,15 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 		// for onEach's action.
 		x.Class = c.anonName()
 	}
+	if !x.Suspend && !x.Inline && x.Ref == nil && x.SerialClass == "" && c.serializableLambda(x) {
+		// A class of its own, named as an object expression's.
+		x.SerialClass = c.anonName()
+	}
 	saved := c.state
 	if x.Class != "" {
 		c.lambdaClass, c.declName = x.Class, ""
+	} else if x.SerialClass != "" {
+		c.lambdaClass, c.declName = x.SerialClass, ""
 	}
 	c.lambdas = append(c.lambdas[:len(c.lambdas):len(c.lambdas)], x)
 	c.scope = &scope{parent: saved.scope, depth: len(c.lambdas)}

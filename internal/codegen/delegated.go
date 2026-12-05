@@ -192,6 +192,11 @@ func (g *gen) kfunArgs(c *cf.Code, x *syntax.Lambda, super string, load func()) 
 	}
 	if x.KFun.Ctor != nil {
 		owner, name, sig, flags = x.KFun.Ctor.Name, "<init>", "<init>"+ctorJVMDesc(f), 0
+		if f.Desc == "" && hasValueParam(f) && !f.Private && !f.Owner.Sealed && !f.Owner.Value {
+			// One that takes a value class: the metadata's signature,
+			// the marker constructor's, as kotlinc's.
+			sig = "<init>" + withMarker(ctorJVMDesc(f))
+		}
 	}
 	d := "(ILjava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V"
 	arity := x.T.A.Len() - 1
@@ -286,6 +291,10 @@ func (g *gen) kfunOf(f *types.FunSym) (owner, sig string, flags int32) {
 		// A local function, which has no owner to kotlin.reflect: its
 		// method's name, as kotlinc's.
 		return "kotlin/jvm/internal/Intrinsics$Kotlin", lf.Method + g.localDesc(lf), 0
+	case f.Owner != nil && f.Owner.Value && f.Desc == "" && f.Name != "<init>" && !f.Static:
+		// A value class's member, its static method, which takes the
+		// value first, as kotlinc's.
+		return f.Owner.Name, f.JVM() + "(" + desc(f.Owner.Underlying.Type) + funDesc(f)[1:], 0
 	case f.Owner != nil:
 		return f.Owner.Name, f.JVM() + funDesc(f), 0
 	}

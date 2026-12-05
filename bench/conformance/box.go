@@ -54,11 +54,6 @@ func boxSkip(t *test) string {
 	if r := commonSkip(t); r != "" {
 		return r
 	}
-	if hasJava(t) {
-		// The box mode would compile them with javac, after kc, and
-		// run them with the Kotlin classes.
-		return "Java sources"
-	}
 	for _, d := range []string{"IGNORE_BACKEND", "IGNORE_BACKEND_K2"} {
 		if t.anyOf(d, "JVM", "JVM_IR", "ANY") {
 			return d + ": JVM_IR"
@@ -231,7 +226,7 @@ func (c *boxConfig) runOne(i int, t *test) *result {
 		defer os.RemoveAll(dir)
 	}
 	withReflect := t.has("WITH_REFLECT")
-	cr, err := c.comp.compile(t, dir, helpers, libraries{stdlib: true, reflect: withReflect, optIns: t.values("OPT_IN")})
+	cr, err := c.comp.compile(t, dir, helpers, libraries{stdlib: true, reflect: withReflect, javaLast: true, optIns: t.values("OPT_IN")})
 	if err != nil {
 		r.category, r.key, r.detail = catKc, "harness error", err.Error()
 		return r
@@ -250,6 +245,10 @@ func classifyCompile(r *result, cr *compileResult) {
 	switch {
 	case cr.crash != "":
 		r.category, r.key = catCrash, cr.crash
+	case cr.javac != "":
+		// javac rejected the test's Java sources, compiled against the
+		// Kotlin classes: something they call isn't there or doesn't fit.
+		r.category, r.key, r.detail = catLinkage, "javac: "+javacKey(cr.javac), cr.javac
 	case strings.Contains(cr.other, "runtime error: "):
 		// A panic that code generation recovered from.
 		r.category, r.key, r.detail = catCrash, otherKey(cr.other), cr.other
@@ -273,6 +272,17 @@ func classifyCompile(r *result, cr *compileResult) {
 			r.key = "in a helper: " + r.key
 		}
 	}
+}
+
+// javacKey returns the first error javac reports in msg, without the
+// file and with names replaced by _.
+func javacKey(msg string) string {
+	for _, l := range strings.Split(msg, "\n") {
+		if _, rest, ok := strings.Cut(l, ": error: "); ok {
+			return template(rest)
+		}
+	}
+	return "error"
 }
 
 // otherKey groups the errors kc reports other than diagnostics, mostly

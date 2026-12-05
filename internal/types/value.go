@@ -86,7 +86,7 @@ func BoxedDesc(t Type) string {
 // has the suffix -impl: it is a static method that takes the instance
 // first.
 func mangledName(f *FunSym) string {
-	member := f.Owner != nil && !f.Static
+	member := f.Owner != nil // an object's @JvmStatic function too
 	retMangles := member && IsValue(f.Ret) && !f.ComposableGetter
 	mangle := retMangles
 	if f.Ext && Mangles(f.Recv) {

@@ -1623,6 +1623,12 @@ func paramType(f *types.FunSym, j int) types.Type {
 		}
 		return types.Boxed(t)
 	}
+	if f.Desc != "" && types.Unboxed(t) {
+		// A Java method's parameter of a value class type takes the box.
+		if jvm := cf.DescParams(f.Desc); len(jvm) >= len(f.Params) && jvm[len(jvm)-len(f.Params)+j] == "L"+t.C.Name+";" {
+			return types.Boxed(t)
+		}
+	}
 	return t
 }
 

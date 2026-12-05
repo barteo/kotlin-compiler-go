@@ -87,6 +87,7 @@ func (g *gen) dataMembers(cd *syntax.ClassDecl) {
 		g.coerce(types.FieldType(p), p.Type) // a Unit one's returns void
 		g.code.Op(returnOp(p.Type))
 		g.check()
+		g.exposedSynthesized(f)
 	}
 	if f := synthesized(cls, "copy"); f != nil {
 		ctor := ctorJVMDesc(cd.Ctor) // with a local class's captures
@@ -156,6 +157,7 @@ func (g *gen) dataMembers(cd *syntax.ClassDecl) {
 		g.code.Op(cf.ARETURN)
 		g.check()
 		g.copyVersionOverloads(cd, f, props)
+		g.exposedSynthesized(f)
 	}
 	if !declared("toString", 0) {
 		// Point(x=1, y=2)

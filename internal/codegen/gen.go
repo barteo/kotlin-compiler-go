@@ -932,6 +932,10 @@ func (g *gen) facade() *cf.Class {
 			g.code.Op(returnOpOf(d)) // a Nothing field's, a Void, too
 			g.check()
 		}
+		g.exposedAccessor(sym, true, cf.AccPublic|cf.AccStatic|cf.AccFinal)
+		if p.Mutable && !sym.SetterPrivate {
+			g.exposedAccessor(sym, false, cf.AccPublic|cf.AccStatic|cf.AccFinal)
+		}
 		if p.Setter != nil {
 			g.accessorAnnotations(g.function(p.Setter, cf.AccPublic|cf.AccStatic|cf.AccFinal|accessorSynthetic(p.Annotations, "set")), p, "set")
 		} else if p.Mutable && !sym.SetterPrivate {
@@ -967,6 +971,7 @@ func (g *gen) facade() *cf.Class {
 	}
 	for _, fd := range funs {
 		g.function(fd, cf.AccPublic|cf.AccStatic|cf.AccFinal)
+		g.exposedFun(fd, cf.AccPublic|cf.AccStatic|cf.AccFinal)
 		if fd.Inline && fd.Sym.Suspend && !fd.Sym.Private {
 			g.forInline(fd, cf.AccPrivate|cf.AccStatic|cf.AccFinal)
 		}
@@ -1466,6 +1471,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 			for i, cp := range cd.CtorParams {
 				params[i] = &cp.Param
 			}
+			g.exposedCtor(cd.Ctor, &cd.CtorMods, nil, cd.CtorParams)
 			if hasDefaults(params) {
 				g.defaultConstructor(cd.Ctor, params)
 				g.ctorOverloads(&cd.CtorMods, cd.Ctor, params)
@@ -1479,6 +1485,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 				continue
 			}
 			g.secondary(cd, sc)
+			g.exposedCtor(sc.Sym, &sc.Modifiers, sc.Params, nil)
 			if hasDefaults(sc.Params) {
 				g.defaultConstructor(sc.Sym, sc.Params)
 				g.ctorOverloads(&sc.Modifiers, sc.Sym, sc.Params)
@@ -1613,6 +1620,12 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 				g.check()
 			}
 		}
+		if !p.Abstract && !p.Private {
+			g.exposedAccessor(p, true, acc)
+			if p.Mutable && !p.SetterPrivate {
+				g.exposedAccessor(p, false, setAcc)
+			}
+		}
 		for _, b := range p.Bridges {
 			if !g.cache().collectionBridge(cls, b) && !cls.HasDefaultImpls() {
 				g.bridge(b, types.GetterJVM(p), nil, types.GetterType(p), false, nil, nil)
@@ -1717,6 +1730,9 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 			g.function(fd, access)
 		default:
 			g.function(fd, access)
+		}
+		if !f.Abstract {
+			g.exposedFun(fd, access)
 		}
 		if fd.Inline && f.Suspend && !f.Abstract && !f.Static && !f.Private {
 			g.forInline(fd, cf.AccPrivate|access&cf.AccFinal)
@@ -1864,7 +1880,7 @@ func (g *gen) delegated(dl *syntax.Delegated) {
 	g.code.Op(returnOpOf(ret))
 	g.check()
 	if value {
-		g.valueOverride(f, false)
+		g.valueOverride(f, false, nil)
 		return
 	}
 	for _, b := range f.Bridges {
@@ -1901,6 +1917,8 @@ func (g *gen) constructor(cd *syntax.ClassDecl) {
 		access = cf.AccPublic // copies of the function create it, as with kotlinc
 	case cls.Anonymous || cd.EnumEntry:
 		access = 0 // as kotlinc's
+	case exposedInPlace(cls.Ctor):
+		marker = true // and public, as Java calls it with boxes
 	case hasValueParam(cls.Ctor) || cls.Ctor.Private:
 		access, marker = cf.AccPrivate, true
 	case cd.CtorMods.Visibility == syntax.Protected:
@@ -1927,6 +1945,9 @@ func (g *gen) constructor(cd *syntax.ClassDecl) {
 	// local class's captures come first.
 	skip := len(cf.DescParams(ctorDesc(cd))) - len(cls.Ctor.Params)
 	g.annotateCtor(c.LastMethod(), &cd.CtorMods, cls.Ctor.Params, nil, cd.CtorParams, skip, access&cf.AccPrivate != 0 || cls.Anonymous)
+	if exposedInPlace(cls.Ctor) {
+		methodAdder(c.LastMethod())(exposedAnnotation(cls.Ctor.Exposed), false)
+	}
 	g.prefix = "_init_$lambda"
 	g.retType = types.UnitType
 	g.loops = nil
@@ -2072,6 +2093,8 @@ func (g *gen) secondary(cd *syntax.ClassDecl, sc *syntax.SecondaryCtor) {
 		if !cls.Final && entryCallsCtor(cd, f) {
 			defer g.markerConstructor(f)
 		}
+	case exposedInPlace(f):
+		defer g.markerConstructor(f) // and public, as Java calls it with boxes
 	case hasValueParam(f) || f.Private:
 		access = cf.AccPrivate
 		if eagerMarker(f) {
@@ -2090,6 +2113,9 @@ func (g *gen) secondary(cd *syntax.ClassDecl, sc *syntax.SecondaryCtor) {
 	}
 	skip := len(cf.DescParams(d)) - len(f.Params)
 	g.annotateCtor(g.cls.LastMethod(), &sc.Modifiers, f.Params, sc.Params, nil, skip, access&cf.AccPrivate != 0)
+	if exposedInPlace(f) {
+		methodAdder(g.cls.LastMethod())(exposedAnnotation(f.Exposed), false)
+	}
 	g.prefix = "_init_$lambda"
 	g.retType = types.UnitType
 	g.loops, g.tries = nil, nil
@@ -2628,11 +2654,39 @@ func (g *gen) defaultConstructor(ctor *types.FunSym, params []*syntax.Param) {
 // hasValueParam reports whether a function of the program has a
 // parameter of a value class type, other than Result: a constructor that
 // does is private, as with kotlinc, and callers call one that takes an
-// unused marker last.
+// unused marker last. One with a parameter of @IntroducedAt isn't, as
+// with kotlinc, whose version overloads take the place of the marker
+// constructor.
 func hasValueParam(f *types.FunSym) bool {
 	for _, p := range f.Params {
 		if types.Mangles(p.Type) {
-			return true
+			return !versionedCtor(f)
+		}
+	}
+	return false
+}
+
+// versionedCtor reports whether constructor f of the program has a
+// parameter of @IntroducedAt.
+func versionedCtor(f *types.FunSym) bool {
+	switch d := f.Decl.(type) {
+	case *syntax.ClassDecl:
+		if d.Sym == nil || d.Sym.Ctor != f {
+			return false
+		}
+		for _, cp := range d.CtorParams {
+			if _, ok := introducedAtVersion(cp.Param.Annotations); ok {
+				return true
+			}
+			if _, ok := introducedAtVersion(cp.Modifiers.Annotations); ok {
+				return true
+			}
+		}
+	case *syntax.SecondaryCtor:
+		for _, p := range d.Params {
+			if _, ok := introducedAtVersion(p.Annotations); ok {
+				return true
+			}
 		}
 	}
 	return false

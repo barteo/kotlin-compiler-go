@@ -324,6 +324,9 @@ own tests.
   equality (`@EqualityBound`), rich errors, multiplatform projects and
   the renaming short form of name-based destructuring,
   `val (a = p) = e` (see [Kotlin 2.5 gaps](kotlin-2.5-gaps.md)).
+- `kotlinc`'s `-Xjvm-expose-boxed`, which exposes every declaration it
+  can as `@JvmExposeBoxed` does: `kc` has no such option, so each
+  declaration (or its class) needs the annotation.
 - Local `external` functions inside an interface's members when the
   interface's methods are JVM default methods (`-jvm-default=enable`,
   the default, or `no-compatibility`), which are reported as unsupported: kotlinc writes
@@ -835,9 +838,12 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   read their fields.
 - Function values (not lambdas) converted to Java SAM interfaces use
   `$sam$` wrapper classes, where `kotlinc` uses `invokedynamic`.
-- A lambda annotated `@JvmSerializableLambda` is compiled to
-  `invokedynamic` like any other, where `kotlinc` generates a
-  serializable class for it that keeps its annotations.
+- A lambda annotated `@JvmSerializableLambda` and converted to a fun
+  interface or Java interface is compiled to `invokedynamic`, where
+  `kotlinc` generates a class for it; neither is `Serializable`. Where
+  `kc` inlines an inline function from source, a serializable lambda in
+  it gets a class of the caller's, as other classes there do, where
+  `kotlinc` uses the function's own.
 - A reference to a library's inline function (`String::uppercase`), or
   a property reference used as a function value (`val f: (P) -> Int =
   P::x`), is a lambda, with a lambda's `toString()` and `equals()`, and
@@ -866,9 +872,11 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   for the file's own nested classes, not for those a class refers to.
 - A value class's inherited members are called on the box, and `==`
   boxes both values and calls `equals` rather than `equals-impl0`.
-- `@JvmExposeBoxed` is checked as `kotlinc` checks it, but `kc` doesn't
-  write the boxed overloads it asks for: Java sees only the mangled or
-  unboxed declarations.
+- The boxed form of a companion's `@JvmStatic` member that
+  `@JvmExposeBoxed` exposes, in the outer class, calls the companion's
+  mangled method and boxes its result, where `kotlinc`'s calls the
+  companion's boxed form. The metadata of a `@JvmSerializableLambda`'s
+  class lists its strings in another order than `kotlinc`'s.
 - A property delegated to a final property or a property reference keeps
   the delegate in a field; `kotlinc` reads it each time through
   `getX$delegate`. A local delegated property's accessors are inlined

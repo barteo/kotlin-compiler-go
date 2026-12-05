@@ -269,7 +269,10 @@ func WriteLambda(f *Function) Header {
 	for _, p := range f.Params {
 		types = append(types, p.Type)
 	}
-	f.JVM = JVMSig{Name: f.Name, Desc: defaultDesc(types, f.Ret)}
+	if f.JVM.Name == "" {
+		// None, unless given: a serializable lambda's class has invoke's.
+		f.JVM = JVMSig{Name: f.Name, Desc: defaultDesc(types, f.Ret)}
+	}
 	h := w.header(KindSynthetic, w.function(f))
 	h.XI = XILambda
 	return h
@@ -390,6 +393,9 @@ func (w *writer) function(f *Function) []byte {
 		var x enc
 		x.int(1, w.st.class(a))
 		e.msg(12, x.b)
+	}
+	for _, a := range f.AnnotationArgs {
+		e.msg(12, w.annotation(a))
 	}
 	for _, p := range f.ContextParams {
 		e.msg(13, w.param(p))
