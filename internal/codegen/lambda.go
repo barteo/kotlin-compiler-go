@@ -560,7 +560,10 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	default:
 		n := x.T.A.Len() - 1
 		if x.Composable {
-			n += 1 + x.T.C.Methods["invoke"][0].Changed // the Composer and the change flags
+			// The Composer and the change flags, of the lambda's
+			// object too, as its function type's (or KComposableFunctionN's)
+			// interface takes them.
+			n += 1 + types.ChangedInts(n+1)
 		}
 		if x.KFun != nil && x.Suspend {
 			n++ // the continuation, which the function doesn't take

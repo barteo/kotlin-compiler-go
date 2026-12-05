@@ -542,8 +542,6 @@ plugin finds no properties and crashes.
 
 Not supported yet:
 
-- `@JvmStatic` and `@JvmOverloads` composable functions, and composable
-  functions of value classes;
 - composables with bodies in interfaces compiled without JVM default
   methods (`-jvm-default=disable`);
 - composable functions and properties of an interface a class delegates
@@ -551,9 +549,10 @@ Not supported yet:
 - non-local jumps from the lambdas of inline composables;
 - `key` other than with keys and a lambda, such as with a spread array
   of keys;
-- references to composables but as composable function types, such as
-  `val r = ::Item` (a reference passed as a `@Composable` lambda is
-  supported);
+- references to composables where a function type that isn't
+  composable, or a `KFunctionN`, is expected, which `kotlinc` reports as
+  type mismatches (with no expected type, `val r = ::Item`, a reference
+  is a `KComposableFunctionN`, as with `kotlinc`);
 - composable lambdas with more than 9 parameters (which `kotlinc`'s
   plugin fails to compile);
 - suspend composable function types, classes that implement composable
@@ -562,10 +561,11 @@ Not supported yet:
   value or that use `this`;
 - `@ExplicitGroupsComposable`.
 
-As with `kotlinc`'s plugin, suspend composables, composable `var`s and
-composable properties with backing fields are errors, and so are
-composable calls in a `try` block (those in `catch` and `finally` blocks
-compile).
+As with `kotlinc`'s plugin, suspend composables, composable `var`s,
+composable properties with backing fields and references to composable
+properties are errors, and so are composable calls in a `try` block
+(those in `catch` and `finally` blocks compile). A composable annotated
+`@JvmOverloads` gets no overloads, as with `kotlinc`.
 
 Without `-compose`, calls of libraries' composables aren't supported.
 
@@ -959,6 +959,11 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 
 **Compiler plugins**
 
+- The invoke of a bound reference to a composable member, `h::Line`,
+  passes the function the change flags of its parameters, and for its
+  receiver those of the reference itself. `kotlinc`'s counts the
+  receiver as the invoke's first slot, so the function gets the flags of
+  the slot after each parameter's.
 - The parcelize plugin reads a `FileDescriptor` with
   `Parcel.readFileDescriptor()`, which returns a `ParcelFileDescriptor`.
   `kotlinc` casts it to `FileDescriptor`, which fails, except for the

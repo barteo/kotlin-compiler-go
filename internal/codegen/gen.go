@@ -1253,7 +1253,9 @@ func (g *gen) functionBody(fd *syntax.FunDecl) {
 	defer func() { g.compose = outer }()
 	g.compose = nil
 	if sym.Composable {
-		g.compose = g.composeParams(sym, sym.Owner != nil)
+		// An object's @JvmStatic member is a static method, whose this is
+		// the object's instance.
+		g.compose = g.composeParams(sym, sym.Owner != nil && !sym.Static)
 	}
 	if sym.Suspend {
 		// As kotlinc does, the parameters aren't checked: a continuation

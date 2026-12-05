@@ -294,10 +294,10 @@ func (t *classTable) rootClass(name string) *types.ClassSym {
 			return t.funcs.Class(n)
 		}
 		if n, ok := functionArity(name, "kotlin/reflect/K"); ok {
-			return t.kfunction(n, false)
+			return t.kfunction(n, kfunPlain)
 		}
 		if n, ok := functionArity(name, "kotlin/reflect/KSuspend"); ok {
-			return t.kfunction(n, true)
+			return t.kfunction(n, kfunSuspend)
 		}
 		if n, ok := functionArity(name, "kotlin/coroutines/Suspend"); ok {
 			return t.funcs.SuspendClass(n) // kotlin.coroutines.SuspendFunction1, suspend (P1) -> R

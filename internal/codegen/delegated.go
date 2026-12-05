@@ -206,6 +206,11 @@ func (g *gen) kfunArgs(c *cf.Code, x *syntax.Lambda, super string, load func()) 
 	if x.Suspend {
 		arity++ // the continuation
 	}
+	if x.ComposableRef() {
+		// As kotlinc's, the Composer and the change flags too: its
+		// interface's.
+		arity += 1 + types.ChangedInts(arity+1)
+	}
 	c.Iconst(int32(arity))
 	if load != nil {
 		load()
