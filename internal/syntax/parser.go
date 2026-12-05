@@ -3521,6 +3521,9 @@ func (p *parser) parsePrimary() Expr {
 			l.Label = t.Text
 		} else {
 			p.deadLabel(x, t.Text)
+			if _, ok := x.(*Lambda); !ok {
+				SetLabelPos(x, t.Pos) // the outermost of several
+			}
 		}
 		return x
 	}

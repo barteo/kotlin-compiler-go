@@ -228,6 +228,7 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 	case psi.KindLAMBDA_EXPRESSION:
 		return l.lambda(n)
 	case psi.KindLABELED_EXPRESSION:
+		start := l.pos(n) // the outermost label's, of several
 		n, outer := l.innermostLabel(n)
 		name := l.label(n)
 		x := exprChild(n)
@@ -255,6 +256,9 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 			l.deadLabel(e, outer...)
 		} else {
 			l.deadLabel(e, append(outer, name)...)
+			if _, ok := e.(*syntax.Lambda); !ok {
+				syntax.SetLabelPos(e, start)
+			}
 		}
 		return e
 	case psi.KindANNOTATED_EXPRESSION:

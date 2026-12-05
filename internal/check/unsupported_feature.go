@@ -1,6 +1,8 @@
 package check
 
 import (
+	"fmt"
+
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -15,6 +17,38 @@ import (
 // entry's name split into lower-case words) is name.
 func (c *Checker) unsupportedFeature(p syntax.Pos, name string) {
 	c.errorf(p, "UNSUPPORTED_FEATURE", "The feature \"%s\" is unsupported.", name)
+}
+
+// experimentalFeature reports the use, at p, of the experimental language
+// feature whose presentable name is name, which kotlinc 2.5 enables with
+// the compiler argument arg, as FirHelpers' requireFeatureSupport does for
+// a feature without a sinceVersion.
+func (c *Checker) experimentalFeature(p syntax.Pos, name, arg string) {
+	c.errorf(p, "UNSUPPORTED_FEATURE", "%s", experimentalMsg(name, arg))
+}
+
+// experimentalMsg is kotlinc's message for the use of the experimental
+// feature name, which the compiler argument arg enables.
+func experimentalMsg(name, arg string) string {
+	return fmt.Sprintf("The feature \"%s\" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '%s', but note that no stability guarantees are provided.", name, arg)
+}
+
+// companionExt reports whether modifiers mods, of a function or property
+// that has an extension receiver if recv is set, make it a companion
+// extension, companion fun C.f(), which needs CompanionExtensions, off by
+// default in Kotlin 2.5. kotlinc declares it, as an extension of C's
+// companion, but with the feature off no call finds it: kc declares it
+// hidden.
+func companionExt(mods *syntax.Modifiers, recv bool) bool {
+	if !recv {
+		return false
+	}
+	for _, w := range mods.Written {
+		if w.Name == "companion" {
+			return true
+		}
+	}
+	return false
 }
 
 // equalityBounds checks the @EqualityBound annotations of function f's

@@ -1,6 +1,5 @@
 // WRAPPED_LHS_IN_ASSIGNMENT_WARNING: the left-hand side of an assignment
-// in parentheses or with annotations. (A label, l@ x = 4, which kotlinc
-// also warns of, isn't reported.)
+// in parentheses, with annotations or after a label.
 @Target(AnnotationTarget.EXPRESSION)
 @Retention(AnnotationRetention.SOURCE)
 annotation class A
@@ -23,6 +22,10 @@ fun t(a: IntArray, p: P) {
     a[0] = x
     p.w = x
     x++
+    l@ x = 4 // WRAPPED_LHS_IN_ASSIGNMENT_WARNING
+    m@ a[0] = 2 // WRAPPED_LHS_IN_ASSIGNMENT_WARNING
+    n@ x += 3 // WRAPPED_LHS_IN_ASSIGNMENT_WARNING
+    o@ x++
     println(x)
 }
 @Suppress("WRAPPED_LHS_IN_ASSIGNMENT_WARNING")

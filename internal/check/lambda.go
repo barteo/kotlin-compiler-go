@@ -624,7 +624,12 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 				// declares as its first parameters only where it may
 				// (see markRecvParam): x of takeLambda1 { x -> "x" } for a
 				// String.() -> String.
-				c.errorf(p.P, c.untypedParamName(x, w.known), "cannot infer a type for this parameter. Please specify it explicitly.")
+				name := c.untypedParamName(x, w.known)
+				c.errorf(p.P, name, "cannot infer a type for this parameter. Please specify it explicitly.")
+				if name == "VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE" && c.pclaRun() != nil && c.initExpr != syntax.Expr(x) &&
+					resultRootsAt(x, p.Name) && !c.hasErrorAt(x.P, "cannot infer type for lambda parameter") {
+					c.errorf(x.P, "CANNOT_INFER_IT_PARAMETER_TYPE", "cannot infer type for lambda parameter. Specify it explicitly.")
+				}
 				// Its members are unresolved, as in K2: y.length of
 				// foo { x, y -> y.length } for an (Int) -> Int. Not where
 				// the expected type is still unknown, which K2 may yet
@@ -4712,6 +4717,33 @@ func (c *Checker) anonModifiers(mods []syntax.Mod) {
 			c.errorf(m.P, "ANONYMOUS_SUSPEND_FUNCTION", "anonymous suspend functions are prohibited")
 		default:
 			c.errorf(m.P, "WRONG_MODIFIER_TARGET", "modifier '%s' is not applicable to 'anonymous function'", m.Name)
+		}
+	}
+}
+
+// resultRootsAt reports whether the result of lambda x, its last
+// statement, is its parameter name or a member of it: p of { p -> p } or
+// { p -> p.length }. In a builder's lambda, K2 can't infer such a
+// lambda's type, whose result is its parameter's, either: it reports
+// the lambda's CANNOT_INFER_IT_PARAMETER_TYPE besides the parameter's
+// VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE.
+func resultRootsAt(x *syntax.Lambda, name string) bool {
+	if x.Body == nil || len(x.Body.Stmts) == 0 {
+		return false
+	}
+	st, ok := x.Body.Stmts[len(x.Body.Stmts)-1].(*syntax.ExprStmt)
+	if !ok {
+		return false
+	}
+	e := st.X
+	for {
+		switch y := e.(type) {
+		case *syntax.Member:
+			e = y.X
+		case *syntax.Ident:
+			return y.Name == name
+		default:
+			return false
 		}
 	}
 }

@@ -2000,7 +2000,54 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	n := len(c.errs)
 	sys.finish()
 	c.ambiguousRefArgs(x, n)
+	c.uninferredLambdaRecv(x, &best.callee, n)
 	return c.unitResult(f.Ret, sys.final(ret))
+}
+
+// uninferredLambdaRecv reports, as kotlinc does, each lambda argument of
+// call x to cl whose parameter is of an extension function type whose
+// receiver is a type parameter of cl's that couldn't be inferred (errors
+// since n): CANNOT_INFER_RECEIVER_PARAMETER_TYPE, on the lambda. K2
+// doesn't run a builder's inference with the receiver unfixed.
+func (c *Checker) uninferredLambdaRecv(x *syntax.Call, cl *callee, n int) {
+	f := cl.f
+	for i, a := range x.Args {
+		l, ok := a.(*syntax.Lambda)
+		if !ok || l.Ref != nil || l.Anon {
+			continue
+		}
+		j := i
+		if cl.amap != nil {
+			if i >= len(cl.amap) {
+				continue
+			}
+			j = cl.amap[i]
+		}
+		if j < 0 || j >= len(f.Params) {
+			continue
+		}
+		ft := f.Params[j].Type
+		if !ft.IsExtFunc() {
+			continue
+		}
+		ps, _, ok := funcParts(ft)
+		if !ok || len(ps) == 0 || ps[0].K != types.TypeParam || !slices.Contains(f.TypeParams, ps[0].Param()) {
+			continue
+		}
+		msg := "cannot infer type for type parameter '" + ps[0].Param().Name + "'. Specify it explicitly."
+		uninferred := false
+		for _, e := range c.errs[n:] {
+			if e.Name == "CANNOT_INFER_PARAMETER_TYPE" && e.Msg == msg {
+				uninferred = true
+			}
+		}
+		if !uninferred {
+			continue
+		}
+		if !c.hasErrorAt(l.P, "cannot infer type for receiver parameter") {
+			c.errorf(l.P, "CANNOT_INFER_RECEIVER_PARAMETER_TYPE", "cannot infer type for receiver parameter. Specify it explicitly.")
+		}
+	}
 }
 
 // ambiguousRefArgs reports, if call x's type parameters couldn't be
@@ -4668,7 +4715,7 @@ func projectedOut(x *syntax.Call, cl *callee, i int, want types.Type) string {
 	} else if cl.f != nil && cl.f.Name == "invoke" && x.Fun.Type().IsFunc() {
 		recv = x.Fun // f(1) of a Function1<*, *> f: f.invoke(1)
 	}
-	if recv != nil && want.K == types.Nothing && !want.N && i < len(x.Args) && projectedCall(recv, x.Args) {
+	if recv != nil && want.K == types.Nothing && !want.N && i < len(x.Args) && (projectedCall(recv, x.Args) || projectedFunc(cl, recv)) {
 		if _, null := x.Args[i].(*syntax.NullLit); !null {
 			if p := cl.param(i); p != nil && (p.Type.IsParam() || p.Vararg && !isSpread(x.Args[i]) && types.VarargElem(p.Type).IsParam()) {
 				// Or an element of a vararg of the type parameter's.
@@ -4677,6 +4724,27 @@ func projectedOut(x *syntax.Call, cl *callee, i int, want types.Type) string {
 		}
 	}
 	return "ARGUMENT_TYPE_MISMATCH"
+}
+
+// projectedFunc reports whether cl is the invoke of recv, a value of a
+// function type one of whose parameters has a projected type: Foo<*>
+// of Foo<*>::setX's KFunction2<Foo<*>, Nothing, Nothing>. K2's type of
+// the reference has the projection's captured type where kc has
+// Nothing, and passing anything for it is MEMBER_PROJECTED_OUT.
+func projectedFunc(cl *callee, recv syntax.Expr) bool {
+	if cl.f == nil || cl.f.Name != "invoke" {
+		return false
+	}
+	t := recv.Type().NonNull()
+	if t.K != types.Class || t.A == nil || t.C.Name != "kotlin/reflect/KFunction" && t.C.Name != "kotlin/reflect/KSuspendFunction" && !t.IsFunc() {
+		return false
+	}
+	for i := range t.A.Len() - 1 {
+		if a := t.A.Get(i); a.V == types.Inv && projectedType(a.T, false) {
+			return true
+		}
+	}
+	return false
 }
 
 // projectedCall reports whether a call's receiver, of type rt, or one of

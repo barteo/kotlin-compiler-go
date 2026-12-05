@@ -279,8 +279,6 @@ own tests.
   - `REDUNDANT_ANNOTATION` only of `@ConsistentCopyVisibility` and
     `@ExposedCopyVisibility` on a data class whose primary constructor is
     public.
-  - `WRAPPED_LHS_IN_ASSIGNMENT_WARNING` not of a labelled left-hand side,
-    `l@ x = 1`, whose label `kc`'s parser doesn't keep.
   - `INFERRED_INVISIBLE_RETURN_TYPE_WARNING`,
     `INFERRED_INVISIBLE_WHEN_TYPE_WARNING`,
     `INFERRED_INVISIBLE_REIFIED_TYPE_ARGUMENT_WARNING` and

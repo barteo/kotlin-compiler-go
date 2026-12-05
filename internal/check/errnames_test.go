@@ -64,6 +64,94 @@ func TestErrorNames(t *testing.T) {
 		name, src string
 		want      []string
 	}{
+		// A local class's member whose type is inferred from its body,
+		// used in its own header's annotations, runs into its type's
+		// resolution in K2; a top-level one, or one typed by its
+		// initializer, doesn't.
+		{"recursive annotation arguments in local classes", `
+annotation class Anno(val number: Int)
+fun local() {
+    class L {
+        @Anno(f(1))
+        fun f(@Anno(f(2)) p: Int = 0) = 1
+        @Anno(p)
+        val p get() = 2
+        @Anno(q)
+        val q = 3
+        val @receiver:Anno(4.r) Int.r get() = 4
+    }
+}
+@Anno(g(1))
+fun g(x: Int) = x
+`, []string{"11:ANNOTATION_ARGUMENT_MUST_BE_CONST", "11:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM",
+			"14:ANNOTATION_ARGUMENT_MUST_BE_CONST", "5:ANNOTATION_ARGUMENT_MUST_BE_CONST", "5:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM",
+			"6:ANNOTATION_ARGUMENT_MUST_BE_CONST", "6:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM",
+			"7:ANNOTATION_ARGUMENT_MUST_BE_CONST", "7:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "9:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION"}},
+		// A lambda whose extension receiver is a type parameter that
+		// isn't inferred can't have its receiver inferred; in a builder's
+		// lambda, neither can a lambda whose result is its untyped
+		// parameter's.
+		{"lambda cannot-infer names", `
+class Controller<K>
+fun <T1> generate1(lambda: T1.(Controller<T1>) -> Unit): T1 = TODO()
+fun consume(f: Controller<String>) {}
+fun <R> b(lambda: R.(List<R>) -> Unit) {}
+class Box<T> { fun put(t: T) {} }
+fun <T> buildBox(f: Box<T>.() -> Unit): Box<T> = Box()
+fun main() {
+    generate1 { consume(it) }
+    b { }
+    buildBox {
+        { p -> 42 }
+        { p -> p }
+        { p -> p.length }
+        put(1)
+    }
+    val top = { p -> p }
+}
+`, []string{"10:CANNOT_INFER_PARAMETER_TYPE", "10:CANNOT_INFER_RECEIVER_PARAMETER_TYPE",
+			"12:VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE", "13:CANNOT_INFER_IT_PARAMETER_TYPE", "13:VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE",
+			"14:CANNOT_INFER_IT_PARAMETER_TYPE", "14:VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE", "17:VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE",
+			"9:CANNOT_INFER_PARAMETER_TYPE", "9:CANNOT_INFER_RECEIVER_PARAMETER_TYPE"}},
+		// The invoke of a reference on a star-projected receiver type
+		// takes the projection's capture, which nothing can be passed for.
+		{"projected reference invoke", `
+class Foo<T : Number>(var x: T) { fun set(y: T) {} }
+fun <T : Number> Foo<T>.setX(y: T): T = y
+fun <K> id(x: K) = x
+fun test(foo: Foo<Float>, f: (Foo<Float>, Int) -> Unit) {
+    val r = Foo<*>::setX
+    r.invoke(foo, 1)
+    id(Foo<*>::set).invoke(foo, 1)
+    f.invoke(foo, "")
+}
+`, []string{"7:MEMBER_PROJECTED_OUT", "8:MEMBER_PROJECTED_OUT", "9:ARGUMENT_TYPE_MISMATCH"}},
+		// Declaration checks kotlinc reports apart: an abstract
+		// property's initializer and accessor, each bound in a cycle, a
+		// contract's read of a property of an inferred type, and the
+		// iterator of a range that doesn't resolve.
+		{"declaration check names", `
+import kotlin.contracts.*
+abstract class A {
+    abstract val e3: Int = 0; get() = 1
+    abstract var c3: Int = 0; set(v) {}
+}
+class B<T, F, E, K> where T : F?, F : E, E : F, E : K, K : E
+@OptIn(ExperimentalContracts::class)
+object O { val kind = InvocationKind.EXACTLY_ONCE }
+@OptIn(ExperimentalContracts::class)
+inline fun f(block: () -> Unit) {
+    contract { callsInPlace(block, O.kind) }
+    block()
+}
+fun g() {
+    for (j in collection) {}
+    for (j in unknown(1)) {}
+}
+`, []string{"12:ERROR_IN_CONTRACT_DESCRIPTION", "12:INFERENCE_ERROR", "16:ITERATOR_MISSING", "16:UNRESOLVED_REFERENCE",
+			"17:ITERATOR_MISSING", "17:UNRESOLVED_REFERENCE",
+			"4:ABSTRACT_PROPERTY_WITH_GETTER", "4:ABSTRACT_PROPERTY_WITH_INITIALIZER", "5:ABSTRACT_PROPERTY_WITH_INITIALIZER", "5:ABSTRACT_PROPERTY_WITH_SETTER",
+			"7:CYCLIC_GENERIC_UPPER_BOUND", "7:CYCLIC_GENERIC_UPPER_BOUND", "7:CYCLIC_GENERIC_UPPER_BOUND", "7:CYCLIC_GENERIC_UPPER_BOUND"}},
 		// K2's common supertype of an if's, a when's, a try's or an
 		// elvis's sides leaves out an error type where another is known.
 		{"joins with unresolved sides", `

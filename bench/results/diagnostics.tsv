@@ -1852,7 +1852,7 @@ tests/companionBlocks/expectActualCompanionBlockInvalid.kt	skip	LANGUAGE
 tests/companionBlocks/expectActualCompanionBlockValid.kt	skip	LANGUAGE	
 tests/companionBlocks/extensionInCompanionBlock.kt	rejects invalid	on an expected line	
 tests/companionBlocks/illegalCompanionBlockMembers.kt	skip	LANGUAGE	
-tests/companionBlocks/implicitInvokeLfDisabled.kt	parse/unsupported	companion block	
+tests/companionBlocks/implicitInvokeLfDisabled.kt	rejects invalid	on an expected line	
 tests/companionBlocks/implicitInvokeLfEnabled.kt	skip	LANGUAGE	
 tests/companionBlocks/infix.kt	skip	LANGUAGE	
 tests/companionBlocks/inheritanceChainWithFakeOverride.kt	skip	LANGUAGE	
