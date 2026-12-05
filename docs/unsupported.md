@@ -497,8 +497,7 @@ classes that delegate an interface (`by`); superclasses from other
 modules; some ways of naming serializers of properties (a
 generic class in `@Serializable(with = ...)` on a property or in
 `@file:UseSerializers`); `@KeepGeneratedSerializer` and
-`@MetaSerializable`; the annotations that formats read (`@JsonNames`,
-`@ProtoNumber`...); `Array<*>`, and the JDK's types without
+`@MetaSerializable`; `Array<*>`, and the JDK's types without
 `@UseSerializers` or `@Contextual` (`java.util.Date`...). Properties
 can be of the primitive types, `String`, `Unit`, enums, `@Serializable`
 classes (generic ones too), objects and value classes, `UInt`, `ULong`,
@@ -955,6 +954,11 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   elements of a value class that it reads into a list to the class.
 - `Uuid` is written with an inlined `toLongs`, whose lambda's arguments
   `kc` boxes (see Inlining).
+- kotlinc's plugin gives an annotation class annotated `@SerialInfo` or
+  `@InheritableSerialInfo` a nested class `Impl` that implements it,
+  which nothing calls on the JVM; `kc` doesn't. The descriptors' instances
+  of such annotations, `@JsonNames` or `@ProtoNumber`, are of the
+  `$annotationImpl$` classes that both write.
 - A generic `@Serializable` class's `$serializer` has a public primary
   constructor that takes its type arguments' serializers. kotlinc's has
   a private constructor without parameters, which builds the descriptor,

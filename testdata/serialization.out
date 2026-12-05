@@ -398,6 +398,53 @@ noPrimaryLeaf: {"n":3,"m":5}
   back: NoPrimaryLeaf(5, NoPrimarySub(3, plain)) false
   defaults: {"n":3,"m":5}
   list: [3, 5] -> NoPrimaryLeaf(5, NoPrimarySub(3, plain))
+app.Account [@kotlinx.serialization.json.JsonIgnoreUnknownKeys(), @app.FieldNo(n=7, tags=[], k=class java.lang.Object)]
+  name [@kotlinx.serialization.json.JsonNames(names=[user_name, login])]
+  age [@app.FieldNo(n=1, tags=[x, y], k=class java.lang.String)]
+  a [@app.OnBoth(s=prop)]
+  b [@app.OnBoth(s=both)]
+  c [@app.Packed(sizes=[1, 2])]
+  d [@app.Packed(sizes=[3])]
+  e [@app.Wraps(inner=@app.FieldNo(n=101, tags=[w], k=class java.lang.Object))]
+  note [@app.FieldNo(n=3, tags=[], k=class java.lang.Object)]
+app.Creature [@kotlinx.serialization.json.JsonClassDiscriminator(discriminator=kind), @app.Family(name=animals)]
+  type []
+  value []
+dog [@kotlinx.serialization.json.JsonClassDiscriminator(discriminator=kind), @app.Family(name=animals)]
+  bark [@app.FieldNo(n=2, tags=[], k=class java.lang.Object)]
+cat [@app.Family(name=cats), @kotlinx.serialization.json.JsonClassDiscriminator(discriminator=kind)]
+app.Signal [@kotlinx.serialization.json.JsonClassDiscriminator(discriminator=t)]
+  type []
+  value []
+app.Signal.Ping [@kotlinx.serialization.json.JsonClassDiscriminator(discriminator=t)]
+  n []
+app.Level [@app.FieldNo(n=9, tags=[], k=class java.lang.Object)]
+  LOW [@app.FieldNo(n=10, tags=[], k=class java.lang.Object)]
+  HIGH []
+  top [@kotlinx.serialization.json.JsonNames(names=[max])]
+app.EntryOnly []
+  A [@app.FieldNo(n=11, tags=[], k=class java.lang.Object)]
+  B []
+app.Lone [@app.FieldNo(n=12, tags=[], k=class java.lang.Object)]
+app.Labeled [@app.FieldNo(n=13, tags=[], k=class java.lang.Object)]
+  v [@app.FieldNo(n=14, tags=[], k=class java.lang.Object)]
+kotlinx.serialization.Polymorphic<Shapeless> [@app.FieldNo(n=15, tags=[], k=class java.lang.Object)]
+  type []
+  value []
+app.Generic [@app.FieldNo(n=17, tags=[], k=class java.lang.Object)]
+  t [@app.FieldNo(n=18, tags=[], k=class java.lang.Object)]
+Account(name=bob, age=3, a=0, b=0, c=0, d=0, e=0)
+creature: {"kind":"dog","bark":1}
+  back: Dog(bark=1) true
+  defaults: {"kind":"dog","bark":1}
+creatureCat: {"kind":"cat"}
+  back: Cat true
+  defaults: {"kind":"cat"}
+signal: {"t":"app.Signal.Ping","n":2}
+  back: Ping(n=2) true
+  defaults: {"t":"app.Signal.Ping","n":2}
+TOP
+true FieldNo
 true
 [init 5 10 body5 11, init 5 10 body5 11, init 5 10 body5 11, init 1 2 body1 3, init 1 2 body1 3, init 1 2 body1 3, init 3 6 b 7]
 use: {"p":{"i":1,"l":2,"s":3,"b":4,"c":"c","f":1.5,"d":2.5,"z":true,"str":"s"},"c":"vert","s":{"type":"app.Shape.Rect","w":2,"h":3},"e":{"type":"app.Event.Key","id":2,"code":"k"},"w":{"v":1},"inner":{"q":2},"r":{"type":"app.Page","n":3}}

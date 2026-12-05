@@ -13,7 +13,7 @@ import (
 //
 // An instantiation of an annotation class, A(x), creates an instance of a
 // class that implements the annotation interface, as kotlinc writes it:
-// Outer$annotationImpl$A$0, one for each annotation class a file
+// Outer$annotationImpl$pkg_A$0, one for each annotation class a file
 // instantiates, named after the class or facade of its first
 // instantiation. It keeps the values in fields, a KClass as a Class, and
 // implements equals, hashCode and toString as java.lang.annotation.
@@ -48,7 +48,8 @@ func (g *gen) annotationImplIn(ann *types.ClassSym, outer string, line int) stri
 	if name, ok := g.shared.annImpls[ann]; ok {
 		return name
 	}
-	name := outer + "$annotationImpl$" + ann.Name[strings.LastIndexAny(ann.Name, "/$")+1:] + "$0"
+	// Named after the annotation class's qualified name, app_Outer_A.
+	name := outer + "$annotationImpl$" + strings.NewReplacer("/", "_", "$", "_").Replace(ann.Name) + "$0"
 	if g.shared.annImpls == nil {
 		g.shared.annImpls = map[*types.ClassSym]string{}
 	}
