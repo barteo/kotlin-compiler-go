@@ -748,7 +748,7 @@ func (c *Checker) varStmt(s *syntax.VarStmt) {
 		if c.componentEntry != "" {
 			c.componentMismatch(v, t)
 		} else {
-			c.assignableExpr(v, t, s.Init, mismatchPos(s.Init), "INITIALIZER_TYPE_MISMATCH")
+			c.assignableExpr(v, t, s.Init, initMismatchPos(s.Init, s.EqP), "INITIALIZER_TYPE_MISMATCH")
 		}
 		c.noInferInit(s.Init, n)
 	default:
@@ -2197,6 +2197,30 @@ func exactValue(x syntax.Expr) bool {
 		return ok && d.Ret != nil && d.Ret.Exact
 	}
 	return false
+}
+
+// initMismatchPos returns where an initializer x's type mismatch is
+// reported, after = at eq: as kotlinc, at the = unless x is a name, a
+// call, this, a qualified expression or a callable reference, so on the
+// line of the = for an if, a literal or a lambda on the next one.
+func initMismatchPos(x syntax.Expr, eq syntax.Pos) syntax.Pos {
+	if eq.Line == 0 {
+		return mismatchPos(x)
+	}
+	switch y := x.(type) {
+	case *syntax.Ident, *syntax.Call, *syntax.This:
+	case *syntax.Member:
+		if y.Safe {
+			return eq
+		}
+	case *syntax.Lambda:
+		if y.Ref == nil {
+			return eq
+		}
+	default:
+		return eq
+	}
+	return mismatchPos(x)
 }
 
 // mismatchPos returns where kotlinc reports that x, an initializer, a

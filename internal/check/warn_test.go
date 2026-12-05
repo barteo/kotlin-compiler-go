@@ -1606,6 +1606,21 @@ fun t2(s: String?) {
     s.length
 }
 `, []string{"7:7:UNSAFE_CALL"}},
+		{"an initializer's type mismatch is at the =, but for a name or a call", `
+class B
+val p: B =
+    if (true) B() else ""
+fun f(flag: Boolean) {
+    val a: B =
+        when { flag -> B(); else -> "" }
+    val b: B =
+        try { "" } finally {}
+    val c: Int =
+        { 1 }
+    val d: B =
+        ""
+}
+`, []string{"10:16:INITIALIZER_TYPE_MISMATCH", "12:14:INITIALIZER_TYPE_MISMATCH", "3:10:INITIALIZER_TYPE_MISMATCH", "6:14:INITIALIZER_TYPE_MISMATCH", "8:14:INITIALIZER_TYPE_MISMATCH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			lib, err := classpath.FindStdlib()

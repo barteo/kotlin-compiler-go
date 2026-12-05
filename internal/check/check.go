@@ -5097,7 +5097,7 @@ func (c *Checker) checkPropInit(d *syntax.PropDecl, cls *types.ClassSym) {
 		v := c.value(d.Init, sym.Type)
 		c.initExpr = prev
 		n := len(c.errs)
-		c.assignableExpr(v, sym.Type, d.Init, mismatchPos(d.Init), "INITIALIZER_TYPE_MISMATCH")
+		c.assignableExpr(v, sym.Type, d.Init, initMismatchPos(d.Init, d.EqP), "INITIALIZER_TYPE_MISMATCH")
 		c.noInferInit(d.Init, n)
 		return
 	}

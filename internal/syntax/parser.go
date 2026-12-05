@@ -1730,7 +1730,7 @@ func (p *parser) parseProp(m Modifiers) *PropDecl {
 		return pd
 	}
 	if p.peekPastNL() == ASSIGN {
-		p.op()
+		pd.EqP = p.op().Pos
 		pd.Init = p.parseExpr()
 	}
 	p.accessors(pd)
@@ -2696,7 +2696,7 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 			}
 			return vs
 		}
-		p.next()
+		vs.EqP = p.next().Pos
 		p.skipNL()
 		vs.Init = p.parseExpr()
 		return vs

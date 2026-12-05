@@ -499,6 +499,7 @@ func (l *lowerer) localVar(n psi.NodeRef) *syntax.VarStmt {
 		vs.ByP = l.pos(child(d, psi.KindBY_KEYWORD))
 		vs.Delegate = l.expr(exprAfter(d, psi.KindBY_KEYWORD))
 	case has(n, psi.KindEQ):
+		vs.EqP = l.pos(child(n, psi.KindEQ))
 		vs.Init = l.expr(exprAfter(n, psi.KindEQ))
 	case vs.Type == nil:
 		l.errorLater(l.pos(name), "this variable must either have an explicit type or be initialized")

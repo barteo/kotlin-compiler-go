@@ -742,6 +742,8 @@ type PropDecl struct {
 	P Pos
 	// NameP is the position of the declaration's name, if written.
 	NameP Pos
+	// EqP is the position of the = before Init, if written.
+	EqP Pos
 	// Generated is set on a declaration a compiler plugin of kc's
 	// declares, which the opt-in and deprecation checks skip.
 	Generated  bool
@@ -1178,6 +1180,7 @@ type VarStmt struct {
 	TypeParams []*TypeParam
 	Type       *TypeRef
 	Init       Expr // nil for a variable assigned later
+	EqP        Pos  // the = before Init
 	Sym        *types.VarSym
 
 	// A local delegated property, val x by d, keeps d in Delegate, which
