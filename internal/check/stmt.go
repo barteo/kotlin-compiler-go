@@ -1745,6 +1745,13 @@ func (c *Checker) assign(s *syntax.Assign) {
 			}
 			tt = ft
 		}
+		// x op= v on a val of an error type, where an operator extension
+		// opAssign is in scope (the standard library's plusAssign and
+		// minusAssign): kotlinc resolves it to x.opAssign(v), which takes
+		// the error type, not to an assignment.
+		if !mutable && tt.K == types.Invalid && len(c.errs) == n+1 && c.errs[n].Msg == "val cannot be reassigned" && c.errorAssignOp(s) {
+			c.errs = c.errs[:n]
+		}
 	}
 	var v *types.VarSym // a local var, whose smart casts the assignment changes
 	if id, ok := s.Target.(*syntax.Ident); ok && id.Sym != nil && isVar(id.Sym) {
@@ -1919,6 +1926,19 @@ func (c *Checker) namesObject(x syntax.Expr) bool {
 // operator extension that x op= v may call, as Any.plusAssign for an Int.
 func (c *Checker) assignExt(tt types.Type, s *syntax.Assign) bool {
 	return c.extOp(tt, opNames[s.Op], s.Value)
+}
+
+// errorAssignOp reports whether an operator extension named as s's
+// opAssign is in scope, which a receiver of an error type fits as
+// Nothing does: any receiver.
+func (c *Checker) errorAssignOp(s *syntax.Assign) bool {
+	probe := &syntax.Call{Args: []syntax.Expr{s.Value}}
+	for _, cl := range c.extCalleesFor(opNames[s.Op], types.NothingType, probe) {
+		if cl.f.Operator && len(cl.f.Params) == 1 {
+			return true
+		}
+	}
+	return false
 }
 
 // extOp reports whether a value of a built-in type tt has an operator
