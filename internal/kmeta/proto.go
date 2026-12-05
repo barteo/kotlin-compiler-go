@@ -1439,6 +1439,10 @@ func (s scope) class(msg []byte) *Class {
 			c.Underlying = s.typ(d.bytes())
 		case 19:
 			c.Underlying = s.typeID(d.int())
+		case 18000: // SerializationPluginMetadataExtensions.propertiesNamesInProgramOrder
+			for _, n := range d.ints(w, nil) {
+				c.SerialProps = append(c.SerialProps, s.names.str(n))
+			}
 		default:
 			d.skip(w)
 		}

@@ -1962,10 +1962,10 @@ func TestSerialization(t *testing.T) {
 		"Any":           "class A(val x: Any)",
 		"Date list":     "class A(val x: List<java.util.Date>)",
 		"star array":    "class A(val x: Array<*>)",
-		"kept":          "@KeepGeneratedSerializer\nclass A(val x: Int)",
+		"kept generic":  "class A(val x: Int)\n@Serializable(with = S::class)\n@KeepGeneratedSerializer\nclass B<T>(val x: T)\nabstract class S<T> : KSerializer<B<T>>",
 		"interface":     "interface A",
 		"local":         "class A(val x: Int)\nfun f() {\n@Serializable class L(val y: Int)\n}",
-		"super module":  "class A(val x: Int) : lib.LibBase()",
+		"super module":  "class A(val x: Int) : lib.LibContextual()",
 	} {
 		t.Run("unsupported "+name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "a.kt")
@@ -1974,6 +1974,31 @@ func TestSerialization(t *testing.T) {
 			var se *syntax.Error
 			if !errors.As(err, &se) || se.Feature != "serialization" {
 				t.Errorf("got %v, want a serialization error", err)
+			}
+		})
+	}
+
+	// kotlinc's errors for @KeepGeneratedSerializer where it has no use.
+	for name, src := range map[string]string{
+		"KEEP_SERIALIZER_ANNOTATION_USELESS":        "@Serializable\n@KeepGeneratedSerializer\nclass A(val x: Int)",
+		"KEEP_SERIALIZER_ANNOTATION_USELESS no":     "@KeepGeneratedSerializer\nclass A(val x: Int)",
+		"KEEP_SERIALIZER_ANNOTATION_ON_POLYMORPHIC": "@Serializable(with = S::class)\n@KeepGeneratedSerializer\nabstract class A(val x: Int)",
+	} {
+		t.Run(name, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "a.kt")
+			os.WriteFile(file, []byte("import kotlinx.serialization.*\n\n"+
+				"object S : KSerializer<A> {\n"+
+				"override val descriptor get() = TODO()\n"+
+				"override fun serialize(encoder: kotlinx.serialization.encoding.Encoder, value: A) {}\n"+
+				"override fun deserialize(decoder: kotlinx.serialization.encoding.Decoder): A = TODO()\n"+
+				"}\n"+src+"\n"), 0o644)
+			err := Compile([]string{file}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: cp, Serialization: true})
+			want := "only allowed on classes marked with @Serializable(CustomSerializer::class)"
+			if strings.HasSuffix(name, "POLYMORPHIC") {
+				want = "not applicable for abstract or sealed classes and interfaces"
+			}
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("got %v, want %q", err, want)
 			}
 		})
 	}

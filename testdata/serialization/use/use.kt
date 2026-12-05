@@ -9,8 +9,12 @@ import app.GBox
 import app.GPage
 import app.GRes
 import app.Label
+import app.KeptOpen
 import app.Late
+import app.Spot
 import app.Margin
+import app.MidLib
+import app.NoPrimarySub
 import app.Outer
 import app.Page
 import app.Painted
@@ -51,6 +55,12 @@ fun main() {
     val mat = Json.encodeToString(Matted.serializer(), Matted(6))
     println("matted: $mat -> ${Json.decodeFromString(Matted.serializer(), mat)}")
     println("matted: ${Json.decodeFromString(Matted.serializer(), """{"w":7}""")}")
+    val midLib = Json.encodeToString(UseMidLib.serializer(), UseMidLib().apply { late = "u" })
+    println("useMidLib: $midLib -> ${Json.decodeFromString(UseMidLib.serializer(), midLib)}")
+    val kept = Json.encodeToString(UseKept.serializer(), UseKept(1))
+    println("useKept: $kept -> ${Json.decodeFromString(UseKept.serializer(), kept)} ${Json.encodeToString(Spot.serializer(), Spot(2))}")
+    val leaf = Json.encodeToString(UseLeaf.serializer(), UseLeaf(8))
+    println("useLeaf: $leaf -> ${Json.decodeFromString(UseLeaf.serializer(), leaf)}")
     val g = Json.encodeToString(Gallery.serializer(), Gallery(listOf(Painted(Rgb(7uL), name = "g"))))
     println("gallery: $g -> ${Json.decodeFromString(Gallery.serializer(), g)}")
     val pets = Json.encodeToString(ListSerializer(Pet.serializer()), listOf(Pet.Cat(1), Pet.Wild.Fox(2)))
@@ -108,4 +118,22 @@ data class Measured(val m: Margin, val l: Label?)
 @Serializable
 class Matted(val w: Int) : Framed() {
     override fun toString() = "Matted($frame, $w)"
+}
+
+// A subclass of kc's subclass of a superclass from another module.
+@Serializable
+class UseMidLib(val u: Int = 4) : MidLib() {
+    override fun toString() = "UseMidLib($u, ${super.toString()})"
+}
+
+// A subclass of kc's class annotated @KeepGeneratedSerializer.
+@Serializable
+class UseKept(val u: Int) : KeptOpen(9) {
+    override fun toString() = "UseKept($o, $u)"
+}
+
+// A subclass of kc's class without a primary constructor.
+@Serializable
+class UseLeaf(val k: Int) : NoPrimarySub(1) {
+    override fun toString() = "UseLeaf($k, ${super.toString()})"
 }

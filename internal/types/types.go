@@ -696,6 +696,10 @@ type FunSym struct {
 	// Impl is set on a member of a value class of the class path: a
 	// static method of Facade, the class, that takes the value first.
 	Impl bool
+	// SelfStatic is set on the write$Self that the serialization plugin
+	// gave a class of the class path (LibSerial): a static method that
+	// takes the instance first.
+	SelfStatic bool
 	// Suspend is set on a suspend function, which on the JVM takes a
 	// Continuation last and returns its result as an Object, or
 	// COROUTINE_SUSPENDED.
@@ -965,6 +969,30 @@ type KProp struct {
 	Stable *VarSym
 }
 
+// LibSerial is what the kotlinx.serialization plugin's subclasses of a
+// class of the class path need of it: its write$Self, in Methods, and what
+// its synthetic constructor takes.
+type LibSerial struct {
+	// Order are the names of the properties that its serializer writes,
+	// in order, its superclasses' first: the plugin's metadata extension.
+	Order []string
+	// Props are the class's own properties, by name.
+	Props map[string]*LibSerialProp
+}
+
+// LibSerialProp is a property of a class of the class path that the
+// kotlinx.serialization plugin may serialize.
+type LibSerialProp struct {
+	Sym *VarSym // its name, type and class; an Invalid type if kc can't read it
+	// Default is set if it declares a default value, as the plugin tells
+	// from the metadata: its primary constructor parameter has one, or,
+	// in the body, it has the default getter.
+	Default bool
+	// AnnotationsName and AnnotationsDesc are the method that holds its
+	// annotations, getX$annotations, or "".
+	AnnotationsName, AnnotationsDesc string
+}
+
 // ClassSym is a user class or a Java class from the class path. Name is the
 // JVM internal name: the simple name for user classes, which are in the
 // default package, or a name like java/lang/StringBuilder.
@@ -1134,6 +1162,10 @@ type ClassSym struct {
 	// SerialWith is the serializer of a Java class annotated
 	// @Serializable(with = S::class), which properties of its type use.
 	SerialWith *ClassSym
+	// Serial is set on a class of the class path that the kotlinx.serialization
+	// plugin gave a write$Self and a synthetic constructor, which the
+	// program's subclasses annotated @Serializable call.
+	Serial *LibSerial
 
 	// Kotlin classes read from metadata.
 	KotlinName string // class id, e.g. kotlin/collections/Map.Entry; "" for Java classes

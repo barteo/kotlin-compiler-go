@@ -819,9 +819,12 @@ type Checker struct {
 
 type state struct {
 	// plugin is set in the body of a function that kc writes for a
-	// compiler plugin (FunDecl.Plugin), and in its lambdas: its explicit
+	// compiler plugin (FunDecl.Plugin), in the initializer of such a
+	// property (PropDecl.Plugin), and in their lambdas: its explicit
 	// type arguments needn't be within their bounds, as kotlinc's
-	// plugins, which write IR, don't check them either.
+	// plugins, which write IR, don't check them either, and it may call
+	// another module's internal constructors, as the @PublishedApi ones
+	// that kotlinx.serialization's plugin calls.
 	plugin      bool
 	scope       *scope
 	cls         *types.ClassSym
@@ -5064,7 +5067,7 @@ func unitGetter(g *types.FunSym) {
 }
 
 func (c *Checker) checkPropInit(d *syntax.PropDecl, cls *types.ClassSym) {
-	c.state = state{scope: &scope{}, cls: cls, this: newThis(cls), init: cls != nil, declName: d.Name}
+	c.state = state{scope: &scope{}, cls: cls, this: newThis(cls), init: cls != nil, declName: d.Name, plugin: d.Plugin}
 	if cls != nil {
 		c.scope = c.initScope(cls)
 		c.tparams = cls.TypeParams

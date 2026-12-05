@@ -813,3 +813,17 @@ func TestConditionalContracts(t *testing.T) {
 		t.Errorf("an effect of condition kind 3 decoded as %+v, want none", c)
 	}
 }
+
+// TestSerialProps encodes and decodes the kotlinx.serialization plugin's
+// extension of a class, its serializable properties in order.
+func TestSerialProps(t *testing.T) {
+	c := &Class{Flags: 6, Name: "a/B", SerialProps: []string{"z", "a", "m"}}
+	h := WriteClass(c)
+	c2, err := ReadClass(&classfile.KotlinMeta{K: h.K, MV: h.MV, XI: h.XI, D1: mutf8(h.D1), D2: h.D2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(c2.SerialProps, c.SerialProps) {
+		t.Errorf("got %q, want %q", c2.SerialProps, c.SerialProps)
+	}
+}

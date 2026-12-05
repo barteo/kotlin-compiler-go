@@ -1,8 +1,15 @@
+@file:OptIn(ExperimentalSerializationApi::class)
+
 package lib
 
+import kotlinx.serialization.Contextual
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Required
+import kotlinx.serialization.SerialInfo
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
@@ -43,9 +50,44 @@ data object LibObj
 @Serializable
 data class LibBox<T>(val v: T, val tag: String = "")
 
-// A superclass from another module, which kc leaves to kotlinc.
+// Superclasses from another module, whose properties the program's
+// subclasses serialize before their own, in the order of the plugin's
+// metadata extension, and whose write$Self and synthetic constructor they
+// call. A body property without a custom getter is optional, as kotlinc's
+// plugin reads it from the metadata, even lateinit.
+@Target(AnnotationTarget.PROPERTY)
+@SerialInfo
+annotation class LibTag(val name: String, val n: Int = 1, val color: LibColor = LibColor.RED, val keys: Array<String> = [], val ratio: Double = 0.5, val ch: Char = 'c', val big: Long = 0L)
+
 @Serializable
-open class LibBase(val b: Int = 0)
+open class LibBase(
+    val b: Int = 0,
+    @SerialName("lib_name") val name: String,
+    private val secret: Long = 7,
+    @LibTag("t", n = 3, color = LibColor.GREEN, keys = ["a", "b"], ratio = 2.0, ch = 'q', big = -1L) val tagged: Int = 1,
+    val point: LibPoint? = null,
+) {
+    var body: String = "body"
+    lateinit var late: String
+    @Required var req: Int = 2
+    @Transient val skipped: Int = 3
+    val computed: Int get() = b + 1
+    override fun toString() = "LibBase($b, $name, $secret, $tagged, $point, $body, ${if (::late.isInitialized) late else "-"}, $req)"
+}
+
+@Serializable
+abstract class LibAbstract(val id: Long = 1) {
+    abstract val q: Int
+}
+
+@Serializable
+open class LibGenBase<T>(val v: T, val vs: List<T> = emptyList()) {
+    override fun toString() = "LibGenBase($v, $vs)"
+}
+
+// A superclass whose property's serializer kc doesn't read.
+@Serializable
+open class LibContextual(@Contextual val at: java.util.Date? = null)
 
 // A format that writes values to a list, and reads them back in order:
 // unlike JSON's, its decoders decode sequentially.

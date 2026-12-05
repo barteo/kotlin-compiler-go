@@ -493,14 +493,13 @@ Java classes directly for the rest. Also:
 
 Not supported: generic value classes; interfaces annotated `@Serializable`
 that aren't sealed; local and inner classes and companion objects;
-classes without a primary constructor or that delegate an interface
-(`by`); superclasses from other modules; properties in the class body
-that are set in an `init` block rather than initialized, or have
-accessors of their own; some ways of naming serializers of properties (a
+classes that delegate an interface (`by`); superclasses from other
+modules with a property annotated `@Contextual`, `@Polymorphic` or
+`@Serializable(with = ...)`, or that the plugin gave no `write$Self`, or
+whose synthetic constructor takes a value class; some ways of naming serializers of properties (a
 generic class in `@Serializable(with = ...)` on a property or in
-`@file:UseSerializers`); `@KeepGeneratedSerializer` and
-`@MetaSerializable`; the annotations that formats read (`@JsonNames`,
-`@ProtoNumber`...); `Array<*>`, and the JDK's types without
+`@file:UseSerializers`); generic classes annotated
+`@KeepGeneratedSerializer`; `@MetaSerializable`; `Array<*>`, and the JDK's types without
 `@UseSerializers` or `@Contextual` (`java.util.Date`...). Properties
 can be of the primitive types, `String`, `Unit`, enums, `@Serializable`
 classes (generic ones too), objects and value classes, `UInt`, `ULong`,
@@ -957,6 +956,11 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   elements of a value class that it reads into a list to the class.
 - `Uuid` is written with an inlined `toLongs`, whose lambda's arguments
   `kc` boxes (see Inlining).
+- kotlinc's plugin gives an annotation class annotated `@SerialInfo` or
+  `@InheritableSerialInfo` a nested class `Impl` that implements it,
+  which nothing calls on the JVM; `kc` doesn't. The descriptors' instances
+  of such annotations, `@JsonNames` or `@ProtoNumber`, are of the
+  `$annotationImpl$` classes that both write.
 - A generic `@Serializable` class's `$serializer` has a public primary
   constructor that takes its type arguments' serializers. kotlinc's has
   a private constructor without parameters, which builds the descriptor,

@@ -2389,6 +2389,9 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 	if cls.Data {
 		componentMarkers(kc, cls, annots)
 	}
+	if t.serialization && kc.Kind() == kmeta.KindClass {
+		t.libSerial(cls, kc, scope)
+	}
 	t.timed(start, len(kc.Funcs)+len(kc.Props)+len(kc.Ctors))
 }
 

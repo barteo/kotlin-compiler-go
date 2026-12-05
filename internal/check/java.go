@@ -4095,7 +4095,7 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 	pkgPrivate := false // a package-private constructor of another package was left out
 	if !cls.Abstract {
 		all := cls.Ctors
-		if c.file.SuppressInvisible {
+		if c.file.SuppressInvisible || c.state.plugin {
 			all = slices.Concat(all, cls.InternalCtors)
 		}
 		own := cls.TypeParams[:len(cls.TypeParams)-cls.OuterParams] // an inner class's outer ones are the receiver's
