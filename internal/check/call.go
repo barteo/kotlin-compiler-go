@@ -1043,7 +1043,7 @@ func (c *Checker) typeArgBounds(x *syntax.Call, cd *candidate, targs []types.Typ
 				} else {
 					c.errorf(x.TypeArgs[j].P, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: type parameter '%s' must be subtype of '%s', but actual: '%s'", p.Name, b, t)
 				}
-				violated = true
+				violated = violated || x.Ctor != nil || !c.markedBoundOnly(p, t, b)
 			}
 		}
 	}
@@ -1410,6 +1410,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			}
 			if targs != nil {
 				cd.params[j] = strictJavaTypeArg(cl.argType(j, x.Args), cd.params[j], cl.tparams, cd.sub, cd.explicit)
+				if x.Ctor == nil {
+					cd.params[j] = markedJavaTypeArg(cl.argType(j, x.Args), cd.params[j], cl.tparams, cd.sub, cd.explicit)
+				}
 				if x.SAM && cd.explicit && x.Ctor == nil {
 					cd.params[j] = flexSamTypeArgs(cl.f.Owner, cd.params[j])
 				}

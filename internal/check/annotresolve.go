@@ -45,6 +45,8 @@ func (c *Checker) annotationClassOf(a *syntax.Annotation, owner *types.ClassSym,
 	}
 	if cls == nil {
 		switch {
+		case a.Placeholder:
+			c.errorf(a.P, "PLACEHOLDER_PROJECTION_IN_TYPEREF", "type arguments are inferred only in calls, not in type references")
 		case !strings.Contains(a.Name, ".") && annotTypeParam(a.Name, owner, c.tparams):
 			c.errorf(a.P, "NOT_A_CLASS", "not a class")
 		case c.lookupClass("kotlin.Suppress") == nil:

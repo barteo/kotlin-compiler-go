@@ -16,6 +16,11 @@ fun members(m: NM<String>, s: String?) {
     val e: Int = m.unmarked() // ERROR type mismatch: inferred type is String! but Int was expected
     val f: Int = m.conflict() // ERROR type mismatch: inferred type is String! but Int was expected
     NM.id<String?>(null) // ERROR type argument is not within its bounds
+    // As in K2, a bound only nullability violates leaves the candidate
+    // applicable, and the argument is held to the bound.
+    NM.id<String?>( // ERROR type argument is not within its bounds
+        null, // ERROR inferred type is Nothing? but
+    )
     val g: Int = NM.Nested().s() // ERROR type mismatch: inferred type is String but Int was expected
 }
 

@@ -549,6 +549,16 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 			}
 			x.Ctx = append(x.Ctx, s)
 		}
+		if w.known && !x.Anon && ok && slices.ContainsFunc(params[:w.ctx], isPlaceholder) {
+			// context(_) () -> Unit, whose placeholder K2 keeps as an
+			// error type: a call's lambda can't infer its implicit
+			// parameter, and an initializer's reports the error type.
+			if c.initExpr == syntax.Expr(x) {
+				c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: _")
+			} else {
+				c.errorf(x.P, "CANNOT_INFER_IT_PARAMETER_TYPE", "cannot infer type for lambda parameter. Specify it explicitly.")
+			}
+		}
 		params = params[w.ctx:]
 	}
 	if w.recv && len(params) > 0 && !leading && !anonRecvParam(x, w) && !(c.recvParamLambdas[x] && len(x.Params) == len(params)) {
@@ -626,15 +636,18 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 				// String.() -> String.
 				name := c.untypedParamName(x, w.known)
 				c.errorf(p.P, name, "cannot infer a type for this parameter. Please specify it explicitly.")
-				if name == "VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE" && c.pclaRun() != nil && c.initExpr != syntax.Expr(x) &&
-					resultRootsAt(x, p.Name) && !c.hasErrorAt(x.P, "cannot infer type for lambda parameter") {
+				pclaResult := name == "VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE" && c.pclaRun() != nil && c.initExpr != syntax.Expr(x) && resultRootsAt(x, p.Name)
+				if pclaResult && !c.hasErrorAt(x.P, "cannot infer type for lambda parameter") {
 					c.errorf(x.P, "CANNOT_INFER_IT_PARAMETER_TYPE", "cannot infer type for lambda parameter. Specify it explicitly.")
 				}
+				pclaResult = pclaResult && c.returnedLambda == x
 				// Its members are unresolved, as in K2: y.length of
-				// foo { x, y -> y.length } for an (Int) -> Int. Not where
-				// the expected type is still unknown, which K2 may yet
-				// infer from elsewhere.
-				if w.known {
+				// foo { x, y -> y.length } for an (Int) -> Int, and arg.length
+				// of return@build { arg -> arg.length } in a builder's
+				// lambda, which K2 completes as it returns it. Not where
+				// the expected type is still unknown otherwise, which K2
+				// may yet infer from elsewhere.
+				if w.known || pclaResult {
 					t = errorNotNull
 				}
 			}
@@ -650,11 +663,21 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 		x.It = &types.VarSym{Name: "it", Type: params[0], Kind: types.Param}
 		if params[0] == cyclicParamType && ok && len(c.errs) == errs0 {
 			c.errorf(x.P, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer a type for this parameter. Please specify it explicitly.")
+		} else if isPlaceholder(params[0]) && ok {
+			// An expected parameter type of an error type, a placeholder
+			// as foo<Int, (_) -> Unit> { { it } }, which K2 keeps in the
+			// function type: it can't infer it's.
+			c.errorf(x.P, "CANNOT_INFER_VALUE_PARAMETER_TYPE", "cannot infer type for value parameter 'it'. Specify it explicitly.")
 		}
 	case w.known && len(params) > 1:
 		c.errorf(x.P, c.lambdaMismatch(x), "expected %s, but 0 were declared", paramsString(params))
 		x.It = &types.VarSym{Name: "it", Type: types.InvalidType, Kind: types.Param}
 		ok, shape = false, true
+	}
+	if w.known && !x.Anon && ok && len(c.errs) == errs0 && isPlaceholder(w.ret) && c.initExpr != syntax.Expr(x) {
+		// (Int) -> _, whose placeholder K2 keeps as the result's error
+		// type: a call's lambda reports it, an initializer's doesn't.
+		c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: _")
 	}
 	if shape && !x.Anon && c.lambdaMismatch(x) != "ARGUMENT_TYPE_MISMATCH" {
 		// A lambda that doesn't fit the function type expected of it
@@ -1367,6 +1390,9 @@ func (c *Checker) labeledReturn(x *syntax.Jump) bool {
 	default:
 		n := len(c.errs)
 		var t types.Type
+		savedReturned := c.returnedLambda
+		c.returnedLambda, _ = x.X.(*syntax.Lambda)
+		defer func() { c.returnedLambda = savedReturned }()
 		if x == lr.nothingTail && lr.want.K == types.Invalid {
 			saved := c.nothingTail
 			c.nothingTail = true

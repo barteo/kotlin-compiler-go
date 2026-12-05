@@ -741,6 +741,10 @@ type Checker struct {
 	// nothingTail is set while the value of the return that a lambda's
 	// last when gives is checked: see lambdaResult.nothingTail.
 	nothingTail bool
+	// returnedLambda is the lambda that a labeled return gives as a
+	// lambda's value while it is checked, return@build { arg -> }: see
+	// lambdaParams.
+	returnedLambda *syntax.Lambda
 	// bareRef is the type of an is or as being resolved, whose class's type
 	// arguments may be left out, and bareSubject the type checked.
 	bareRef     *syntax.TypeRef
@@ -1836,6 +1840,9 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 				} else if !c.enumEntryType(ref) {
 					c.errorf(ref.P, "UNRESOLVED_REFERENCE", "unresolved or unsupported type: %s", ref.Name)
 				}
+				if ref.Placeholder && !c.refLHS && !c.refLHSOuter {
+					return placeholderType
+				}
 				// As in K2, the members of a value of the type are
 				// unresolved: c.isInstance(x) for a c: j.Class<T>.
 				return errorNotNull
@@ -1918,7 +1925,9 @@ func (c *Checker) resolveFuncType(ref *syntax.TypeRef) types.Type {
 	}
 	ps := make([]types.Type, len(ref.Params))
 	for i, p := range ref.Params {
-		if ps[i] = c.resolveType(p); ps[i].K == types.Invalid {
+		// A placeholder, (_) -> T, is reported and keeps the function
+		// type, its error type as the parameter's, as in FIR.
+		if ps[i] = c.resolveType(p); ps[i].K == types.Invalid && !p.Placeholder {
 			return types.InvalidType
 		}
 	}
@@ -1927,7 +1936,7 @@ func (c *Checker) resolveFuncType(ref *syntax.TypeRef) types.Type {
 		c.funcTypeNames(ref)
 	}
 	r := c.resolveType(ref.Ret)
-	if r.K == types.Invalid {
+	if r.K == types.Invalid && !ref.Ret.Placeholder {
 		return types.InvalidType
 	}
 	if ref.Recv != nil {
@@ -1943,7 +1952,7 @@ func (c *Checker) resolveFuncType(ref *syntax.TypeRef) types.Type {
 		// context parameter.
 		ctx := make([]types.Type, len(ref.Contexts))
 		for i, p := range ref.Contexts {
-			if ctx[i] = c.resolveType(p); ctx[i].K == types.Invalid {
+			if ctx[i] = c.resolveType(p); ctx[i].K == types.Invalid && !p.Placeholder {
 				return types.InvalidType
 			}
 			if reservedContext(ctx[i]) && !c.done[reservedRef{ref}] {
@@ -2071,7 +2080,9 @@ func (c *Checker) applyTypeArgs(cls *types.ClassSym, ref *syntax.TypeRef) types.
 			continue
 		}
 		args[i].T = c.resolveType(a.Type)
-		if args[i].T.K == types.Invalid && !c.u.partial {
+		// A placeholder, Foo<_>, is reported and keeps the class, as in
+		// FIR.
+		if args[i].T.K == types.Invalid && !c.u.partial && !a.Type.Placeholder {
 			return types.InvalidType
 		}
 		c.projection(a, ps[i], cls)
@@ -5030,7 +5041,7 @@ func (c *Checker) checkFun(d *syntax.FunDecl, cls *types.ClassSym) {
 	}
 	if d.Body != nil {
 		t := c.block(d.Body, noWant, false)
-		if sym.Ret.K != types.Unit && sym.Ret.K != types.Invalid && t.K != types.Nothing {
+		if sym.Ret.K != types.Unit && (sym.Ret.K != types.Invalid || placeholderRet(d)) && t.K != types.Nothing {
 			c.errorf(closing(d.Body), "NO_RETURN_IN_FUNCTION_WITH_BLOCK_BODY", "missing return statement in function '%s'", d.Name)
 		}
 		return

@@ -452,6 +452,17 @@ interface I {
     fun h()
 }
 `, nil},
+		{"checks and casts of a type with a placeholder argument", `
+class Foo<K>
+fun f() {
+    val o = object : Foo<_>() {}
+    val p = object : _ {}
+    if (o is _) {}
+    if (o is Foo<_>) {}
+    p as _
+    p as Foo<_>
+}
+`, []string{"4:error", "4:error", "5:error", "6:error", "7:USELESS_IS_CHECK", "7:error", "8:error", "9:CAST_NEVER_SUCCEEDS", "9:error"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkWarnings(t, tc.src)

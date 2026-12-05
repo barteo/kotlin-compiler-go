@@ -472,6 +472,7 @@ func (l *lowerer) annotation(n psi.NodeRef) syntax.Annotation {
 	}
 	callee := child(n, psi.KindCONSTRUCTOR_CALLEE)
 	u := child(child(callee, psi.KindTYPE_REFERENCE), psi.KindUSER_TYPE)
+	a.Placeholder = placeholderType(u)
 	for _, s := range l.segments(u) {
 		if a.Name != "" {
 			a.Name += "."

@@ -1580,6 +1580,14 @@ var dynamicType = types.Type{K: types.Invalid, D: true, E: true}
 // isDynamic reports whether t is the type of a written dynamic.
 func isDynamic(t types.Type) bool { return t.K == types.Invalid && t.D && t.E }
 
+// placeholderType is the error type of a placeholder, _ of (Int) -> _,
+// which is reported (see resolveType): an errorNotNull that K2's checks
+// of what has the type tell apart from others.
+var placeholderType = types.Type{K: types.Invalid, D: true, F: true}
+
+// isPlaceholder reports whether t is placeholderType.
+func isPlaceholder(t types.Type) bool { return t.K == types.Invalid && t.D && t.F }
+
 // dynamicTypeArgs reports call x of f, whose result is of a type
 // parameter that system s, through sub, infers from expected type want
 // alone, where that is dynamic, as of parse(data) returned from a

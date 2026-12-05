@@ -397,11 +397,11 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 | crash | 0 | |
 
 `kc` agrees with `kotlinc` on 99.9% of the diagnostics tests it runs,
-and reports 23,876 of the 23,894 expected errors (99.9%) on their lines,
-23,121 of them (96.8%) under the names `kotlinc` gives them (the rest is
+and reports 23,878 of the 23,894 expected errors (99.9%) on their lines,
+23,147 of them (96.9%) under the names `kotlinc` gives them (the rest is
 the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 4,418 of the 4,462 expected warnings (99.0%), with 22 warnings on
+and 4,420 of the 4,462 expected warnings (99.1%), with 22 warnings on
 lines that expect none. It reports 223 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
 none of them in tests `kotlinc` compiles.
@@ -455,7 +455,9 @@ by cause*), the first of these that applies:
   (`kotlin.math`). The harness reads these names from the standard
   library's file facades' metadata. With no `FULL_JDK`, `kotlinc` has
   the mock JDK, and the error is an `UNRESOLVED_IMPORT` of a package it
-  leaves out (`java.util.function`, `java.util.stream`, `java.time`).
+  leaves out (`java.util.function`, `java.util.stream`, `java.time`), or
+  an `UNRESOLVED_REFERENCE` of a member it leaves out (`parameters`,
+  Java 8's `Method.getParameters()`).
 - *syntax-error*: `kc`'s parser rejected the code, and the error is in
   code that recovery left out. `kc` checks such a file as `psi`, which
   has `kotlinc`'s grammar, parses it, keeping what FIR keeps of the

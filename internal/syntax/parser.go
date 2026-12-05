@@ -2331,7 +2331,11 @@ func (p *parser) annotation() Annotation {
 		last = p.ident()
 		a.Name += "." + last.Text
 	}
-	if strings.Trim(last.Text, "_") == "" && !last.Quoted {
+	if a.Name == "_" && !last.Quoted {
+		// @_, which kotlinc's raw FIR makes a placeholder projection
+		// as it does _ in a type.
+		a.Placeholder = true
+	} else if strings.Trim(last.Text, "_") == "" && !last.Quoted {
 		p.errorLater(last.Pos, "names _, __, ___, ... are reserved in Kotlin")
 	}
 	if p.at(LT) {

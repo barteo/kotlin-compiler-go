@@ -531,6 +531,10 @@ type Annotation struct {
 	// on an accessor, @get:A get(), which kotlinc reports: the property
 	// keeps it as if written on the property.
 	OnAccessor bool
+	// Placeholder is set on an annotation named _ without back-ticks or
+	// a qualifier, @_, which FIR makes a placeholder projection, as a _
+	// type (see TypeRef.Placeholder).
+	Placeholder bool
 	// OnField is set on an annotation written on an explicit backing
 	// field, field = x, which the property keeps with Target field.
 	OnField bool

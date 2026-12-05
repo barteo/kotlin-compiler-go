@@ -152,7 +152,7 @@ func (c *Checker) localFun(s *syntax.LocalFun) {
 		// external
 	case d.Body != nil:
 		t := c.block(d.Body, noWant, false)
-		if sym.Ret.K != types.Unit && sym.Ret.K != types.Invalid && t.K != types.Nothing {
+		if sym.Ret.K != types.Unit && (sym.Ret.K != types.Invalid || placeholderRet(d)) && t.K != types.Nothing {
 			c.errorf(closing(d.Body), "NO_RETURN_IN_FUNCTION_WITH_BLOCK_BODY", "missing return statement in function '%s'", d.Name)
 		}
 	case sym.Resolved:
@@ -352,4 +352,11 @@ func sameReceiver(f, g *types.FunSym) bool {
 		s[p] = types.Arg{T: types.ParamType(f.TypeParams[i])}
 	}
 	return f.Recv == s.Apply(g.Recv)
+}
+
+// placeholderRet reports whether d's return type is written as a
+// placeholder, fun f(): _, which is reported and is an error type, but
+// whose missing return FIR reports all the same.
+func placeholderRet(d *syntax.FunDecl) bool {
+	return d.Ret != nil && d.Ret.Placeholder
 }

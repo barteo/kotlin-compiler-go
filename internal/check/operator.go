@@ -396,6 +396,13 @@ func (c *Checker) indexCompound(p syntax.Pos, ix *syntax.Index, assignOp string,
 		ix.Args[i] = checked(a, ts[i])
 	}
 	if xt.NonNull().IsArray() && len(ts) == 1 && (ts[0].K == types.Int || ts[0].K == types.Invalid) {
+		if assignOp != "" && ts[0].K == types.Int && !xt.N && types.ArrayElem(xt).K == types.Invalid {
+			// a[0] += v for an array of an error type, as Array(1) {
+			// unresolved() }: K2 finds neither a[0].plusAssign(v) nor
+			// a[0] = a[0].plus(v), and reports the operator (KT-84061),
+			// though not a member of the error type elsewhere.
+			c.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference: %s", assignOp)
+		}
 		return nil, nil, false
 	}
 	recv := c.temp(p, "array", ix.X, xt)
