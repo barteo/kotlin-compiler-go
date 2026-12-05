@@ -407,11 +407,12 @@ own tests.
     it. A call of a Java generic method between the variables of two
     nested builders, `select(get(), Test.foo(this@outer.getInv()))`, is
     accepted where K2 reports its argument.
-  - A lambda that a builder's lambda returns before its end, `if (b)
-    return@build { arg -> arg.length }`, and the positions of K2's
-    "cannot infer"
-    on a parameter or a type argument (`CANNOT_INFER_PARAMETER_TYPE`)
-    in a lambda with errors are kc's own.
+  - The positions of K2's "cannot infer" on a parameter or a type
+    argument (`CANNOT_INFER_PARAMETER_TYPE`) in a lambda with errors
+    are kc's own. Of a lambda that a builder's lambda returns before its
+    end, `if (b) return@build { arg -> arg.length }`, only the errors of
+    a parameter nothing infers whose member the lambda ends with were
+    checked against K2.
   - A bound reference to a generic member, `val f = v::genericFun`
     followed by `f(x)`, is `CANNOT_INFER_PARAMETER_TYPE`, where K2
     leaves the reference's variables to the builder's system and infers

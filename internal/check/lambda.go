@@ -626,15 +626,18 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 				// String.() -> String.
 				name := c.untypedParamName(x, w.known)
 				c.errorf(p.P, name, "cannot infer a type for this parameter. Please specify it explicitly.")
-				if name == "VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE" && c.pclaRun() != nil && c.initExpr != syntax.Expr(x) &&
-					resultRootsAt(x, p.Name) && !c.hasErrorAt(x.P, "cannot infer type for lambda parameter") {
+				pclaResult := name == "VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE" && c.pclaRun() != nil && c.initExpr != syntax.Expr(x) && resultRootsAt(x, p.Name)
+				if pclaResult && !c.hasErrorAt(x.P, "cannot infer type for lambda parameter") {
 					c.errorf(x.P, "CANNOT_INFER_IT_PARAMETER_TYPE", "cannot infer type for lambda parameter. Specify it explicitly.")
 				}
+				pclaResult = pclaResult && c.returnedLambda == x
 				// Its members are unresolved, as in K2: y.length of
-				// foo { x, y -> y.length } for an (Int) -> Int. Not where
-				// the expected type is still unknown, which K2 may yet
-				// infer from elsewhere.
-				if w.known {
+				// foo { x, y -> y.length } for an (Int) -> Int, and arg.length
+				// of return@build { arg -> arg.length } in a builder's
+				// lambda, which K2 completes as it returns it. Not where
+				// the expected type is still unknown otherwise, which K2
+				// may yet infer from elsewhere.
+				if w.known || pclaResult {
 					t = errorNotNull
 				}
 			}
@@ -1372,6 +1375,9 @@ func (c *Checker) labeledReturn(x *syntax.Jump) bool {
 	default:
 		n := len(c.errs)
 		var t types.Type
+		savedReturned := c.returnedLambda
+		c.returnedLambda, _ = x.X.(*syntax.Lambda)
+		defer func() { c.returnedLambda = savedReturned }()
 		if x == lr.nothingTail && lr.want.K == types.Invalid {
 			saved := c.nothingTail
 			c.nothingTail = true
