@@ -318,6 +318,12 @@ func (c *Checker) anonClass(d *syntax.ClassDecl, what, whats string, name func()
 			}
 		}
 	}
+	// The serialization plugin's code, which needs the types.
+	for _, d := range c.classes {
+		c.lookupCls = d.Sym
+		c.serialLocalBodies(d)
+	}
+	c.lookupCls = nil
 	// Their annotations, which checkBodies resolves for the other classes.
 	c.declAnnotations(d, nil)
 	for _, d := range c.classes[1:] {
@@ -340,6 +346,7 @@ func (c *Checker) anonClass(d *syntax.ClassDecl, what, whats string, name func()
 		}
 	}
 	d.Captures = frame.Captures
+	c.serialLocalCaptures(d)
 	c.file.Anon = append(c.file.Anon, d)
 	return sym
 }
@@ -368,6 +375,9 @@ func (c *Checker) localMembers(d *syntax.ClassDecl, what string) bool {
 			continue
 		}
 		switch {
+		case m.Generated && m.Companion || m.Synthetic:
+			// The serialization plugin's companion and $serializer.
+			continue
 		case m.Companion && d.Inner:
 			// A companion of an inner class in it, which the modifier
 			// checks report (NESTED_CLASS_NOT_ALLOWED_IN_LOCAL_ERROR).

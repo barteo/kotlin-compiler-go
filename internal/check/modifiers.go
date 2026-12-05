@@ -404,6 +404,11 @@ func classTargets(cd *syntax.ClassDecl, local bool) tgt {
 
 func (m *modChecker) class(cd *syntax.ClassDecl, s modScope) {
 	local := s.local
+	if local && (cd.Synthetic || cd.Generated) {
+		// The serialization plugin's companion and $serializer of a
+		// local class, which Kotlin's code couldn't declare.
+		return
+	}
 	if local {
 		m.locals[cd] = true
 		m.sealeds = append(m.sealeds, cd)

@@ -148,7 +148,7 @@ func (c *Checker) classSerialInfo(cd *syntax.ClassDecl) []string {
 	if cd.Sym != nil {
 		scope = cd.Sym.Outer
 	}
-	add(cd.Annotations, scope, false)
+	add(c.serialClassAnnotations(cd), scope, false)
 	if cd.Sym != nil {
 		seen := map[*types.ClassSym]bool{}
 		var supers func(cls *types.ClassSym)
