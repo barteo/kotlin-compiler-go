@@ -230,7 +230,7 @@ func (c *Checker) publishedApi(m *syntax.Modifiers) {
 	if m.Override && !m.Explicit {
 		return
 	}
-	if a := m.Find("", "PublishedApi"); a != nil && m.Visibility != syntax.Internal {
+	if a := m.PublishedAPI(); a != nil && m.Visibility != syntax.Internal {
 		c.errorf(a.P, "NON_INTERNAL_PUBLISHED_API", "@PublishedApi annotation is only applicable for internal declaration")
 	}
 }

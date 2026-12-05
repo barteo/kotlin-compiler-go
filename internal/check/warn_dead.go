@@ -257,13 +257,31 @@ func (c *Checker) deadOperation(e syntax.Expr) {
 // deadFrom returns where the part of expression e that can't run starts,
 // as kotlinc reports it: at the operator of a binary expression whose
 // left operand jumps as a whole, inside that operand if only its own
-// operand does, and otherwise at e's start.
+// operand does, likewise at the dot of a member access or call, and
+// otherwise at e's start.
 func (c *Checker) deadFrom(e syntax.Expr) syntax.Pos {
 	if b, ok := unchecked(e).(*syntax.Binary); ok && b.Op != syntax.AND && b.Op != syntax.OR && b.Op != syntax.ELVIS && b.X != nil && b.P.Line > 0 {
 		if c.cfgJumps(b.X, false) && c.operandJumps(b.X) {
 			return c.deadFrom(b.X)
 		}
 		return b.P
+	}
+	var m *syntax.Member
+	switch x := unchecked(e).(type) {
+	case *syntax.Call:
+		if !x.Invoke {
+			m, _ = x.Fun.(*syntax.Member)
+		}
+	case *syntax.Member:
+		m = x
+	}
+	if m != nil && m.X != nil && m.Dot.Line > 0 && !m.Safe {
+		// At the dot of x.f(todo()) or todo().f(), after x, which runs,
+		// or inside x if only its own operand jumps.
+		if c.cfgJumps(m.X, false) && c.operandJumps(m.X) {
+			return c.deadFrom(m.X)
+		}
+		return m.Dot
 	}
 	return syntax.StartPos(e)
 }

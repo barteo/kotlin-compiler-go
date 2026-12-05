@@ -141,7 +141,7 @@ func apiVis(ev effVis, m *syntax.Modifiers, owner *types.ClassSym, forClass bool
 	case evPublic, evProtected, evProtectedBound:
 		return true
 	}
-	if m.Visibility == syntax.Internal && m.Find("", "PublishedApi") != nil {
+	if m.Visibility == syntax.Internal && m.PublishedAPI() != nil {
 		ev = memberEffVis(syntax.Public, owner, forClass)
 		return ev.k == evPublic || ev.k == evProtected || ev.k == evProtectedBound
 	}

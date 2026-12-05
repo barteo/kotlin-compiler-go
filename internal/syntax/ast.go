@@ -628,6 +628,15 @@ func (m *Modifiers) Find(target, name string) *Annotation {
 	return nil
 }
 
+// PublishedAPI returns the declaration's @PublishedApi annotation, also
+// as @property:PublishedApi, as on a constructor's property, or nil.
+func (m *Modifiers) PublishedAPI() *Annotation {
+	if a := m.Find("", "PublishedApi"); a != nil {
+		return a
+	}
+	return m.Find("property", "PublishedApi")
+}
+
 // Hidden reports whether the declaration is @Deprecated(level = HIDDEN):
 // it is compiled, but invisible to callers.
 func (m *Modifiers) Hidden() bool {
@@ -733,6 +742,8 @@ type PropDecl struct {
 	P Pos
 	// NameP is the position of the declaration's name, if written.
 	NameP Pos
+	// EqP is the position of the = before Init, if written.
+	EqP Pos
 	// Generated is set on a declaration a compiler plugin of kc's
 	// declares, which the opt-in and deprecation checks skip.
 	Generated  bool
@@ -1169,6 +1180,7 @@ type VarStmt struct {
 	TypeParams []*TypeParam
 	Type       *TypeRef
 	Init       Expr // nil for a variable assigned later
+	EqP        Pos  // the = before Init
 	Sym        *types.VarSym
 
 	// A local delegated property, val x by d, keeps d in Delegate, which
@@ -1219,6 +1231,7 @@ type For struct {
 	VarP    Pos
 	Unnamed bool
 	Names   []string   // for ((a, b) in xs): the names of a destructuring declaration
+	NamesP  []Pos      // and their positions
 	Types   []*TypeRef // and their types, nil where omitted
 	Type    *TypeRef   // for (x: T in xs): the variable's type, nil if omitted
 	// Typed is set by the checker on a loop whose variable has a declared
@@ -1255,7 +1268,9 @@ type For struct {
 type Destructure struct {
 	P     Pos
 	Names []string
-	Types []*TypeRef // val (a: A, b) = e: the names' types, nil where omitted
+	// NamesP are the names' positions.
+	NamesP []Pos
+	Types  []*TypeRef // val (a: A, b) = e: the names' types, nil where omitted
 	// Annotations are the names' own annotations, val (@A a, b) = e; nil
 	// where there are none. The checker checks them, and class files
 	// don't keep them.
@@ -1671,6 +1686,8 @@ type Member struct {
 	// B.() -> Unit, isn't invoked with an implicit B, as (x.f)() is. The
 	// checker's own member accesses, this.f() for f(), don't have it.
 	Written bool
+	// Dot is the position of the . or ?. of x.f as written.
+	Dot Pos
 	// Grouped is set on x.f written in parentheses: (x.f)() calls invoke
 	// on the value of x.f, not a function f.
 	Grouped bool
@@ -1861,6 +1878,7 @@ type LambdaParam struct {
 	// _ isn't.
 	Quoted bool
 	Names  []string      // the names of a destructured parameter's components
+	NamesP []Pos         // and their positions
 	Types  []*TypeRef    // and their types, nil where omitted
 	Form   *DestructForm // see Destructure.Form
 	Type   *TypeRef      // nil: from the expected type

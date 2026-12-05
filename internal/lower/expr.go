@@ -529,17 +529,28 @@ func (l *lowerer) qualified(n psi.NodeRef) syntax.Expr {
 	safe := n.NumericKind() == psi.KindSAFE_ACCESS_EXPRESSION
 	x := l.expr(ops[0])
 	sel := ops[1]
+	var dot syntax.Pos
+	for _, k := range []psi.Kind{psi.KindDOT, psi.KindSAFE_ACCESS} {
+		if d := child(n, k); d.Valid() {
+			dot = l.pos(d)
+		}
+	}
+	member := func(name psi.NodeRef) *syntax.Member {
+		m := l.memberExpr(x, name, safe)
+		m.Dot = dot
+		return m
+	}
 	switch sel.NumericKind() {
 	case psi.KindREFERENCE_EXPRESSION:
-		return l.memberExpr(x, sel, safe)
+		return member(sel)
 	case psi.KindCALL_EXPRESSION:
 		callee := exprChild(sel)
 		switch callee.NumericKind() {
 		case psi.KindREFERENCE_EXPRESSION:
 			if l.typeArgsOnly(sel) {
-				return l.propTypeArg(l.memberExpr(x, callee, safe), sel)
+				return l.propTypeArg(member(callee), sel)
 			}
-			return l.callOn(l.memberExpr(x, callee, safe), l.typeArgsOf(sel), sel)
+			return l.callOn(member(callee), l.typeArgsOf(sel), sel)
 		default:
 			if safe || callee.NumericKind() != psi.KindPARENTHESIZED && !l.recovering {
 				break
@@ -1000,6 +1011,7 @@ func (l *lowerer) lambda(n psi.NodeRef) *syntax.Lambda {
 			if d := child(p, psi.KindDESTRUCTURING_DECLARATION); d.Valid() {
 				lp = &syntax.LambdaParam{P: l.pos(d)}
 				lp.Names, lp.Types, lp.Form = l.destructuringNames(d)
+				lp.NamesP = l.destructPos
 			} else {
 				name := child(p, psi.KindIDENTIFIER)
 				lp = &syntax.LambdaParam{P: l.pos(name), Name: ident(name)}
@@ -1063,6 +1075,7 @@ func (l *lowerer) destructuringNames(d psi.NodeRef) ([]string, []*syntax.TypeRef
 // syntax.Destructure.Annotations), and the form of Kotlin 2.5 it is
 // written in, nil for (a, b) (see syntax.DestructForm).
 func (l *lowerer) destructuringEntries(d psi.NodeRef) ([]string, []*syntax.TypeRef, [][]syntax.Annotation, *syntax.DestructForm) {
+	l.destructPos = nil
 	var names []string
 	var types []*syntax.TypeRef
 	var annots [][]syntax.Annotation
@@ -1076,6 +1089,7 @@ func (l *lowerer) destructuringEntries(d psi.NodeRef) ([]string, []*syntax.TypeR
 		}
 		name := child(e, psi.KindIDENTIFIER)
 		entry := syntax.DestructEntry{P: l.pos(name)}
+		l.destructPos = append(l.destructPos, l.pos(name))
 		if kw := first(e); kw.NumericKind() == psi.KindVAL_KEYWORD || kw.NumericKind() == psi.KindVAR_KEYWORD {
 			form.Full = true
 			entry.Kw, entry.Var = l.pos(kw), kw.NumericKind() == psi.KindVAR_KEYWORD

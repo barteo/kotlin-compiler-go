@@ -2675,7 +2675,10 @@ func (c *Checker) runLambdas(s *system, readyOnly bool) {
 				shape = u
 			}
 		}
-		if tv := s.unfixedVar(s.apply(pl.p)); tv != nil && slices.ContainsFunc(append(tv.lower[:len(tv.lower):len(tv.lower)], tv.upper...), s.proper) && !ownLambda(s, tv, pl.l) {
+		// Not by Nothing alone, which null's Nothing? gives E of
+		// f(arg: E?, fn: E) in f(null) { "" }: K2 builds the lambda's
+		// function type, E := () -> String.
+		if tv := s.unfixedVar(s.apply(pl.p)); tv != nil && slices.ContainsFunc(append(tv.lower[:len(tv.lower):len(tv.lower)], tv.upper...), func(t types.Type) bool { return s.proper(t) && t.K != types.Nothing }) && !ownLambda(s, tv, pl.l) {
 			// A lambda passed for a variable takes its type once known:
 			// list += { a, b -> } for MutableCollection<in T>'s T.
 			if u, ok := s.refShape(tv, pl.l); ok {
@@ -4455,7 +4458,7 @@ func (c *Checker) destructureParams(x *syntax.Lambda) {
 		p.Name = fmt.Sprintf("<destructured%d>", c.temps)
 		id := &syntax.Ident{Name: p.Name}
 		id.P = p.P
-		decls = append(decls, &syntax.Destructure{P: p.P, Names: p.Names, Types: p.Types, Form: p.Form, Init: id})
+		decls = append(decls, &syntax.Destructure{P: p.P, Names: p.Names, NamesP: p.NamesP, Types: p.Types, Form: p.Form, Init: id})
 	}
 	if decls != nil {
 		x.Body.Stmts = append(decls, x.Body.Stmts...)
@@ -4859,7 +4862,7 @@ func (c *Checker) funTypeNamedArgs(x *syntax.Call, names []string, nparams int) 
 			if j < len(names) && names[j] != "" {
 				name = names[j]
 			}
-			c.errorf(x.P, "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", name)
+			c.errorf(calleePos(x), "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", name)
 			missing = true
 		}
 	}

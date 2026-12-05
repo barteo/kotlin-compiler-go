@@ -290,6 +290,7 @@ func (l *lowerer) prop(n psi.NodeRef, m syntax.Modifiers) *syntax.PropDecl {
 		case psi.KindTYPE_CONSTRAINT_LIST:
 			l.whereClause(c, pd.TypeParams)
 		case psi.KindEQ:
+			pd.EqP = l.pos(c)
 			pd.Init = l.expr(exprAfter(n, psi.KindEQ))
 		case psi.KindPROPERTY_DELEGATE:
 			delegate = c

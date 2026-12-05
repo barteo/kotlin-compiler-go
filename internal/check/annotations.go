@@ -825,6 +825,9 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 	syntax.Inspect(x, func(n any) bool {
 		c.divisionWarning(n)
 		constDivisionWarning(c, n)
+		if call, ok := n.(*syntax.Call); ok {
+			c.conversionWarning(call) // @A(1.0.toDouble())
+		}
 		return true
 	})
 	// Whatever else is wrong with it, as kotlinc: a val of another

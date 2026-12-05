@@ -180,7 +180,7 @@ func (c *Checker) mappedArgErrors(x *syntax.Call, name string, cands []callee) b
 		}
 	}
 	for _, p := range m.missing {
-		c.errorf(x.P, "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", p.Name)
+		c.errorf(calleePos(x), "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", p.Name)
 	}
 	if len(m.ctxNamed) == len(m.errs) && len(m.missing) == 0 {
 		// Only explicit context arguments: the call is resolved without

@@ -5569,7 +5569,7 @@ tests/inline/protectedMembers.kt	rejects invalid	on an expected line
 tests/inline/protectedMembersFromSuper.kt	rejects invalid	on an expected line	
 tests/inline/protectedStaticAndInline.kt	rejects invalid	on an expected line	
 tests/inline/publishedApi.kt	rejects invalid	on an expected line	
-tests/inline/publishedApiSpecialCases.kt	rejects invalid	elsewhere	
+tests/inline/publishedApiSpecialCases.kt	rejects invalid	on an expected line	
 tests/inline/publishedApiSubstitutionOverride.kt	accepts valid		
 tests/inline/publishedFunInterface.kt	accepts valid		
 tests/inline/recursion.kt	rejects invalid	on an expected line	
@@ -6168,7 +6168,7 @@ tests/javac/inners/InnerInInner.kt	accepts valid
 tests/javac/inners/Nested.kt	accepts valid		
 tests/javac/inners/ThriceNestedClass.kt	accepts valid		
 tests/javac/qualifiedExpression/GenericClassVsPackage.kt	rejects invalid	on an expected line	
-tests/javac/qualifiedExpression/PackageVsClass.kt	rejects invalid	elsewhere	
+tests/javac/qualifiedExpression/PackageVsClass.kt	rejects invalid	on an expected line	
 tests/javac/qualifiedExpression/PackageVsClass2.kt	rejects invalid	on an expected line	
 tests/javac/qualifiedExpression/PackageVsRootClass.kt	accepts valid		
 tests/javac/qualifiedExpression/visibleClassVsQualifiedClass.kt	rejects invalid	on an expected line	
@@ -9521,7 +9521,7 @@ tests/syntheticExtensions/javaProperties/KotlinOverridesJava4.kt	accepts valid
 tests/syntheticExtensions/javaProperties/KotlinOverridesJava5.kt	accepts valid		
 tests/syntheticExtensions/javaProperties/OnlyAscii.kt	rejects invalid	on an expected line	
 tests/syntheticExtensions/javaProperties/OnlyPublic.kt	rejects invalid	on an expected line	
-tests/syntheticExtensions/javaProperties/OverrideGetterOnly.kt	rejects invalid	elsewhere	
+tests/syntheticExtensions/javaProperties/OverrideGetterOnly.kt	rejects invalid	on an expected line	
 tests/syntheticExtensions/javaProperties/OverrideOnlyGetterFromGenericJavaClass.kt	accepts valid		
 tests/syntheticExtensions/javaProperties/SetterHasHigherAccess.kt	rejects invalid	on an expected line	
 tests/syntheticExtensions/javaProperties/SetterOnly.kt	rejects invalid	on an expected line	

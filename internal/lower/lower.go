@@ -87,12 +87,15 @@ type WhenSubject struct{ When *syntax.When }
 type bailout struct{}
 
 type lowerer struct {
-	deadLabels map[any][]string // see syntax.ResolveReturnLabels
-	s          *psi.Snapshot
-	src        string
-	path       string
-	lines      []int // the offsets at which lines start
-	prov       map[any]psi.NodeID
+	// destructPos are the positions of the names of the destructuring
+	// declaration destructuringEntries lowered last.
+	destructPos []syntax.Pos
+	deadLabels  map[any][]string // see syntax.ResolveReturnLabels
+	s           *psi.Snapshot
+	src         string
+	path        string
+	lines       []int // the offsets at which lines start
+	prov        map[any]psi.NodeID
 	// annots are the annotation entries, by position.
 	annots map[syntax.Pos]psi.NodeID
 	// importAliases are the paths of the file's imports by their aliases.

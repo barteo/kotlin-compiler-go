@@ -2123,7 +2123,17 @@ func (w *optWalker) variable(v *types.VarSym, p syntax.Pos, write bool) {
 		}
 	case types.Local, types.Param:
 		if !write {
-			w.require(p, w.o.typeMarkers(v.Type))
+			ms := w.o.typeMarkers(v.Type)
+			if ref := declaredTypeRef(v); ref != nil {
+				// The typealiases it is written with, which its type
+				// doesn't keep: val s: Typealias, as K2's abbreviation.
+				for _, m := range w.o.refMarkers(ref, 0) {
+					if !slices.Contains(ms, m) {
+						ms = append(ms, m)
+					}
+				}
+			}
+			w.require(p, ms)
 		}
 	case types.Static:
 		if !write {
@@ -2131,6 +2141,20 @@ func (w *optWalker) variable(v *types.VarSym, p syntax.Pos, write bool) {
 		}
 		w.deprecatedUse(p, v.Name, w.staticDepr(v))
 	}
+}
+
+// declaredTypeRef returns the type written for local or parameter v, or
+// nil.
+func declaredTypeRef(v *types.VarSym) *syntax.TypeRef {
+	switch d := v.Decl.(type) {
+	case *syntax.VarStmt:
+		if d.Sym == v {
+			return d.Type
+		}
+	case *syntax.Param:
+		return d.Type
+	}
+	return nil
 }
 
 // staticDepr returns the deprecation of v, a static field or an enum

@@ -1066,7 +1066,7 @@ func (l *Library) JavaMethods(name string, owner *types.ClassSym) []*types.FunSy
 // mangles them, but for those that are @PublishedApi, which inline
 // functions of other modules call, or renamed by @JvmName.
 func (c *Checker) internal(m *syntax.Modifiers, owner *types.ClassSym, target string) string {
-	if owner == nil || m.Visibility != syntax.Internal || m.Find("", "PublishedApi") != nil || jvmName(m, target) != "" {
+	if owner == nil || m.Visibility != syntax.Internal || m.PublishedAPI() != nil || jvmName(m, target) != "" {
 		return ""
 	}
 	return c.u.module
@@ -3545,9 +3545,9 @@ func (c *Checker) dataMembers(d *syntax.ClassDecl) {
 		name := fmt.Sprintf("component%d", i+1)
 		if len(cls.Methods[name]) == 0 {
 			// With the property's visibility: component2$module for an
-			// internal one.
+			// internal one, @PublishedApi or not, which it isn't.
 			cls.Methods[name] = []*types.FunSym{{Name: name, Owner: cls, Ret: cp.PropSym.Type, Resolved: true, Final: true, Operator: true,
-				Private: privateMethod(&cp.Modifiers, cls), Protected: cp.Visibility == syntax.Protected, Module: c.internal(&cp.Modifiers, cls, "")}}
+				Private: privateMethod(&cp.Modifiers, cls), Protected: cp.Visibility == syntax.Protected, Module: c.internal(&syntax.Modifiers{Visibility: cp.Visibility}, cls, "")}}
 		}
 	}
 	if !declaresCopy(cls, params) && len(params) == len(d.CtorParams) {
@@ -5097,7 +5097,7 @@ func (c *Checker) checkPropInit(d *syntax.PropDecl, cls *types.ClassSym) {
 		v := c.value(d.Init, sym.Type)
 		c.initExpr = prev
 		n := len(c.errs)
-		c.assignableExpr(v, sym.Type, d.Init, mismatchPos(d.Init), "INITIALIZER_TYPE_MISMATCH")
+		c.assignableExpr(v, sym.Type, d.Init, initMismatchPos(d.Init, d.EqP), "INITIALIZER_TYPE_MISMATCH")
 		c.noInferInit(d.Init, n)
 		return
 	}

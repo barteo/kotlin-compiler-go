@@ -197,3 +197,21 @@ fun compareIt(f: () -> Unit, g: () -> Unit): Boolean {
     contract { callsInPlace(f, InvocationKind.AT_MOST_ONCE) }
     return f == g
 }
+fun whileTrue(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.AT_LEAST_ONCE) } // WRONG_INVOCATION_KIND
+    while (true) {
+        f()
+    }
+}
+fun whileTrueMostOnce(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.AT_MOST_ONCE) } // WRONG_INVOCATION_KIND
+    while (true) {
+        f()
+    }
+}
+fun doWhileTrue(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.AT_LEAST_ONCE) }
+    do {
+        f()
+    } while (true)
+}

@@ -401,7 +401,7 @@ func (c *Checker) recvCall(x *syntax.Call, id *syntax.Ident) bool {
 				continue
 			}
 		}
-		if c.extensionsGiveWayToClass(t, id.Name, x) {
+		if c.extensionsGiveWayToClass(t, id.Name, x) || c.wrongRecvExtsGiveWay(t, id.Name, x) {
 			continue
 		}
 		if !c.extensionsGiveWay(t, id.Name, x) {
@@ -551,6 +551,31 @@ func (c *Checker) extensionsGiveWay(t types.Type, name string, x *syntax.Call) b
 		}
 	}
 	return len(fs) > 0 && !c.takeTypes(fs, x, c.argTypes(x))
+}
+
+// wrongRecvExtsGiveWay reports whether an implicit receiver of type t,
+// whose only functions that may take call x are generic extensions that
+// can't take it whatever their type arguments (see recvContradicts and
+// recvOutOf),
+// gives way to a top-level function that may take the call: K2 drops a
+// candidate whose receiver doesn't fit its bounds and moves on, so use(f)
+// in with(list) { } is a top-level use(p: Any?), not the standard
+// library's use of a Closeable.
+func (c *Checker) wrongRecvExtsGiveWay(t types.Type, name string, x *syntax.Call) bool {
+	if c.memberFun(t, name, x) || c.hasFunProp(t, name, x) || !c.anyMayTake(c.topFuns(name), x) {
+		return false
+	}
+	found := false
+	for _, cl := range c.extCalleesFor(name, t.Flex(), x) {
+		if !c.mayTake(cl.f, x) {
+			continue
+		}
+		if bad, _ := c.recvContradicts(cl.f, t.Flex(), x.Fun.Pos()); !bad && !c.recvOutOf(cl.f, t.Flex(), x.Fun.Pos()) {
+			return false
+		}
+		found = true
+	}
+	return found
 }
 
 // extensionsGiveWayToClass reports whether a receiver of type t, whose

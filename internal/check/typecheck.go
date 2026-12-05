@@ -380,6 +380,11 @@ func (c *Checker) checkTarget(ref *syntax.TypeRef, subject types.Type, known []t
 			c.errorf(ref.P, "CANNOT_CHECK_FOR_ERASED", "cannot check for instance of erased type: %s", t)
 			return types.InvalidType
 		}
+		if is && t.D && t.Param().Reified && !c.subtype(subject, t) && !slices.ContainsFunc(known, func(k types.Type) bool { return c.subtype(k, t) }) {
+			// A reified T's T & Any is erased too, as in K2; still a
+			// smart cast to it.
+			c.errorf(ref.P, "CANNOT_CHECK_FOR_ERASED", "cannot check for instance of erased type: %s", t)
+		}
 		return t
 	case t.K != types.Class:
 		return t
@@ -630,7 +635,7 @@ func (c *Checker) stable(v *types.VarSym) bool {
 	case types.BackingField:
 		return true
 	case types.Prop:
-		return c.stableOn(v, c.thisType())
+		return c.stableOn(v, c.thisType()) || c.stableOnNarrowedThis(v)
 	case types.Global:
 		return v.Getter == nil
 	case types.Static:
@@ -876,6 +881,16 @@ func newThis(cls *types.ClassSym) *types.VarSym {
 		return nil
 	}
 	return &types.VarSym{Name: "this", Type: cls.This(), Kind: types.Param}
+}
+
+// stableOnNarrowedThis reports whether val p of this is stable on the
+// type a smart cast has given this (see stableOn).
+func (c *Checker) stableOnNarrowedThis(p *types.VarSym) bool {
+	t, ok := c.narrowedThis()
+	if this := c.thisType(); !ok || p.Owner == nil || this.K != types.Class || this.C == nil || !this.C.IsSubclassOf(p.Owner) {
+		return false // not this's own property, but an outer this's
+	}
+	return c.stableOn(p, t)
 }
 
 // narrowedThis returns the type of this if a smart cast has changed it.

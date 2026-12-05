@@ -524,7 +524,7 @@ func (c *Checker) stmt(s syntax.Stmt, valueUsed bool, want types.Type) types.Typ
 			s.Var = fmt.Sprintf("<element%d>", c.temps)
 			id := &syntax.Ident{Name: s.Var}
 			id.P = s.P
-			d := &syntax.Destructure{P: s.P, Names: s.Names, Types: s.Types, Annotations: s.Entries, Form: s.Form, Init: id}
+			d := &syntax.Destructure{P: s.P, Names: s.Names, NamesP: s.NamesP, Types: s.Types, Annotations: s.Entries, Form: s.Form, Init: id}
 			if c.loopRanges == nil {
 				c.loopRanges = map[*syntax.Destructure]syntax.Pos{}
 			}
@@ -748,7 +748,7 @@ func (c *Checker) varStmt(s *syntax.VarStmt) {
 		if c.componentEntry != "" {
 			c.componentMismatch(v, t)
 		} else {
-			c.assignableExpr(v, t, s.Init, mismatchPos(s.Init), "INITIALIZER_TYPE_MISMATCH")
+			c.assignableExpr(v, t, s.Init, initMismatchPos(s.Init, s.EqP), "INITIALIZER_TYPE_MISMATCH")
 		}
 		c.noInferInit(s.Init, n)
 	default:
@@ -1274,6 +1274,11 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 			// type, which the value must fit too: as in K2, a String
 			// one with Java's setSomething(Object) takes no 1.
 			return t, true
+		case x.Getter != nil && !x.Setter.Ext && x.Setter.Owner != nil && x.X.Type().K == types.Class && x.Getter.Owner != x.Setter.Owner && !sameJavaType(x.Setter, x.Getter):
+			// So a Java override of the getter with a narrower type:
+			// JavaClass2's String getSomething() over JavaClass1's
+			// Object one, whose setSomething(Object) takes no 1 then.
+			return t, true
 		case x.Getter != nil && !x.Setter.Ext && x.Setter.Owner != nil && x.X.Type().K == types.Class:
 			// A Java setter's parameter: a List, where the getter
 			// gives a MutableList.
@@ -1745,6 +1750,13 @@ func (c *Checker) assign(s *syntax.Assign) {
 			}
 			tt = ft
 		}
+		// x op= v on a val of an error type, where an operator extension
+		// opAssign is in scope (the standard library's plusAssign and
+		// minusAssign): kotlinc resolves it to x.opAssign(v), which takes
+		// the error type, not to an assignment.
+		if !mutable && tt.K == types.Invalid && len(c.errs) == n+1 && c.errs[n].Msg == "val cannot be reassigned" && c.errorAssignOp(s) {
+			c.errs = c.errs[:n]
+		}
 	}
 	var v *types.VarSym // a local var, whose smart casts the assignment changes
 	if id, ok := s.Target.(*syntax.Ident); ok && id.Sym != nil && isVar(id.Sym) {
@@ -1919,6 +1931,19 @@ func (c *Checker) namesObject(x syntax.Expr) bool {
 // operator extension that x op= v may call, as Any.plusAssign for an Int.
 func (c *Checker) assignExt(tt types.Type, s *syntax.Assign) bool {
 	return c.extOp(tt, opNames[s.Op], s.Value)
+}
+
+// errorAssignOp reports whether an operator extension named as s's
+// opAssign is in scope, which a receiver of an error type fits as
+// Nothing does: any receiver.
+func (c *Checker) errorAssignOp(s *syntax.Assign) bool {
+	probe := &syntax.Call{Args: []syntax.Expr{s.Value}}
+	for _, cl := range c.extCalleesFor(opNames[s.Op], types.NothingType, probe) {
+		if cl.f.Operator && len(cl.f.Params) == 1 {
+			return true
+		}
+	}
+	return false
 }
 
 // extOp reports whether a value of a built-in type tt has an operator
@@ -2172,6 +2197,30 @@ func exactValue(x syntax.Expr) bool {
 		return ok && d.Ret != nil && d.Ret.Exact
 	}
 	return false
+}
+
+// initMismatchPos returns where an initializer x's type mismatch is
+// reported, after = at eq: as kotlinc, at the = unless x is a name, a
+// call, this, a qualified expression or a callable reference, so on the
+// line of the = for an if, a literal or a lambda on the next one.
+func initMismatchPos(x syntax.Expr, eq syntax.Pos) syntax.Pos {
+	if eq.Line == 0 {
+		return mismatchPos(x)
+	}
+	switch y := x.(type) {
+	case *syntax.Ident, *syntax.Call, *syntax.This:
+	case *syntax.Member:
+		if y.Safe {
+			return eq
+		}
+	case *syntax.Lambda:
+		if y.Ref == nil {
+			return eq
+		}
+	default:
+		return eq
+	}
+	return mismatchPos(x)
 }
 
 // mismatchPos returns where kotlinc reports that x, an initializer, a

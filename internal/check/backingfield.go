@@ -109,7 +109,7 @@ func (c *Checker) backingFieldType(d *syntax.PropDecl, owner *types.ClassSym) {
 	ft := c.resolveType(bf.Type)
 	bf.Redundant = c.sameFieldType(ft, sym.Type)
 	if !c.fieldNarrows(ft, sym.Type, d.P) {
-		if ft.K != types.Invalid && ft != sym.Type {
+		if ft.K != types.Invalid && ft != sym.Type && !bf.Redundant {
 			// Reported: its initializer is still checked with the type
 			// written, as kotlinc does.
 			sym.FieldT = &ft
@@ -153,7 +153,10 @@ func (c *Checker) fieldNarrows(ft, t types.Type, p syntax.Pos) bool {
 		c.errorf(p, "INCONSISTENT_BACKING_FIELD_TYPE", "the type of the backing field, %s, must be a subtype of the property's, %s", ft, t)
 		return false
 	}
-	return ft != t // a field of the property's type is redundant
+	// A field of the property's type is redundant, of Int.() -> Unit
+	// for an (Int) -> Unit too: reads are of the property's type, and
+	// invoke it so, as in K2.
+	return ft != t && !c.sameFieldType(ft, t)
 }
 
 // sameFieldType reports whether a backing field of type ft is of t, the

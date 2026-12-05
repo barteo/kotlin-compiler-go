@@ -281,6 +281,72 @@ fun f4() {
 }
 val v = @EAnno fun() {}
 `, []string{"11:OPT_IN_USAGE", "13:OPT_IN_USAGE", "13:RUNTIME_ANNOTATION_ON_LAMBDA_IS_NOT_RETAINED", "6:OPT_IN_USAGE", "7:OPT_IN_USAGE"}},
+		{"opt-in typealias as a local's declared type", `
+@RequiresOptIn(level = RequiresOptIn.Level.WARNING)
+@Target(AnnotationTarget.TYPEALIAS, AnnotationTarget.FUNCTION)
+annotation class Exp
+@Exp typealias TA = String
+@OptIn(Exp::class) fun g() {
+    val s: TA = ""
+    s.hashCode()
+}
+fun f() {
+    val s: TA = ""
+    s.hashCode()
+}
+`, []string{"11:OPT_IN_USAGE", "12:OPT_IN_USAGE"}},
+		{"an object named through its class or package is an unused expression", `
+package a.b
+class A { object O { val p = 1 }; companion object { val q = 2 } }
+object Obj { val r = 3 }
+fun f() {
+    A.O
+    A.Companion
+    a.b.Obj
+    String.Companion
+    A.O.p
+    A.q
+    Obj.r
+}
+`, []string{"6:UNUSED_EXPRESSION", "7:UNUSED_EXPRESSION", "8:UNUSED_EXPRESSION", "9:UNUSED_EXPRESSION"}},
+		{"published properties, and the components of data classes, in public inline functions", `
+data class D(@property:PublishedApi internal val x: Int, val y: Int)
+data class F(@PublishedApi internal val w: Int)
+inline fun use(data: D, f: F) {
+    data.x + f.w
+    val (c1, c2) = data
+    val (_, c3) = data
+    val (c4) = f
+    for ((c5) in listOf(f)) {}
+    c1 + c2 + c3 + c4
+}
+internal inline fun use2(f: F) = f.let { (w) -> w }
+`, []string{"12:NOTHING_TO_INLINE", "4:NOTHING_TO_INLINE", "6:error", "7:error", "8:error", "9:error"}},
+		{"a fun interface's SAM constructor beats a less specific function of its name", `
+fun interface Foo<T> { fun get(): T }
+fun <T> Foo(value: T): T = value
+fun <T> consume(t: T) {}
+fun test() {
+    consume<Foo<String>>(Foo { "" })
+    consume<() -> String>(Foo { "" })
+}
+`, []string{"7:error"}},
+		{"redundant conversion in an annotation argument", `
+annotation class Ann(val a: Double, val b: Double)
+@Ann(1.toDouble(), 1.5.toDouble()) class C
+`, []string{"3:REDUNDANT_CALL_OF_CONVERSION_METHOD"}},
+		{"a mutable collection's members are Kotlin's, not platform types", `
+fun f(l: MutableList<String>, m: MutableMap<String, Int>) {
+    val s = l.get(0)
+    println(s as String)
+    val t = l[0]
+    println(t as String)
+    println(buildList { add(""); val e = get(0); println(e as String) })
+    val i = l.iterator()
+    i.remove()
+    println(m.get("") as Int?)
+}
+`, []string{"10:USELESS_CAST", "4:USELESS_CAST", "6:USELESS_CAST", "7:USELESS_CAST"}},
 		{"platform class type argument", `
 fun <T> id(t: T) = t
 fun f1() = java.lang.Integer::class.java
@@ -1411,6 +1477,28 @@ fun k2(): Int {
 `, []string{"13:9:error", "17:17:UNREACHABLE_CODE", "18:17:UNREACHABLE_CODE", "18:9:UNREACHABLE_CODE",
 			"19:17:UNREACHABLE_CODE", "21:5:UNREACHABLE_CODE", "4:24:error", "5:15:UNREACHABLE_CODE",
 			"6:9:UNREACHABLE_CODE", "8:5:UNREACHABLE_CODE"}},
+		// A call on a receiver that runs: at the dot.
+		{`fun todo(): Nothing = throw Exception()
+class K { fun baz(a: Any, b: Any) {}; val k: K get() = this }
+fun t3(k: K) {
+    k.baz(todo(), 1)
+}
+fun t5(k: K) {
+    k.k.baz(todo(), 1)
+}
+fun t6(k: K) {
+    k
+        .baz(todo(), 1)
+}
+fun t7(k: K) {
+    with(k) { baz(todo(), 1) }
+}
+fun t8() {
+    todo().hashCode()
+    todo().hashCode().toString()
+}
+`, []string{"11:9:UNREACHABLE_CODE", "14:15:UNREACHABLE_CODE", "17:11:UNREACHABLE_CODE", "18:5:UNREACHABLE_CODE", "4:6:UNREACHABLE_CODE",
+			"7:8:UNREACHABLE_CODE"}},
 	} {
 		lib, err := classpath.FindStdlib()
 		if err != nil {
@@ -1447,5 +1535,126 @@ fun k2(): Int {
 		if strings.Join(got, " ") != strings.Join(want, " ") {
 			t.Errorf("got  %v\nwant %v", got, want)
 		}
+	}
+}
+
+// TestErrorPositions checks, by line and column, errors where kotlinc
+// 2.5.0 reports them.
+func TestErrorPositions(t *testing.T) {
+	for _, tc := range []struct {
+		name, src string
+		want      []string
+	}{
+		{"missing arguments, at the callee", `
+class T3 { val q: (Int) -> Unit = {}; fun m(x: Int) {} }
+fun f(x: Int, y: Int) {}
+class B(val a: Int)
+fun u(g: (Int) -> Unit, t: T3) {
+    f(y = 1)
+    g()
+    t.q()
+    t.m()
+    B()
+    (g)()
+    java.util.ArrayList<Int>().add()
+}
+`, []string{"10:5:NO_VALUE_FOR_PARAMETER", "11:6:NO_VALUE_FOR_PARAMETER", "12:32:NONE_APPLICABLE", "12:32:NO_VALUE_FOR_PARAMETER",
+			"6:5:NO_VALUE_FOR_PARAMETER", "7:5:NO_VALUE_FOR_PARAMETER", "8:7:NO_VALUE_FOR_PARAMETER", "9:7:NO_VALUE_FOR_PARAMETER"}},
+		{"a backing field of the property's type, written as an extension function type, isn't invoked as one", `
+class Test {
+    val a: (Int) -> Unit
+        field: Int.() -> Unit = {}
+    fun usage() {
+        with(1) { a() }
+        a(1)
+    }
+}
+`, []string{"6:19:NO_VALUE_FOR_PARAMETER"}},
+		{"a reified T's T & Any is erased; a val of this smart cast to a final class's type is stable", `
+import kotlin.contracts.*
+@OptIn(ExperimentalContracts::class)
+inline fun <reified T> isT(t: T, other: Any): Boolean {
+    contract { returns(true) implies (other is T) }
+    return other is T
+}
+abstract class CV<out T>(open val value: T)
+open class C(v: Any) : CV<Any>(v) {
+    class F : C(Any())
+    inline fun <reified T : F?> dnn() {
+        if (this is (T & Any)) { if (value is String) println(value.length) }
+    }
+    inline fun <reified T : F?> param() {
+        if (this is T) { if (value is String) println(value.length) }
+    }
+    fun intersection(s: String) {
+        if (!isT(s, this)) return
+        if (value is String) println(value.length)
+    }
+    fun open() {
+        if (value is String) println(value.length)
+        if (this !is CharSequence) return
+        if (value is String) println(value.length)
+    }
+}
+`, []string{"12:22:CANNOT_CHECK_FOR_ERASED", "22:38:SMARTCAST_IMPOSSIBLE", "24:38:SMARTCAST_IMPOSSIBLE"}},
+		{"a lambda's bare type variable isn't fixed to the Nothing of a null argument", `
+fun <E> f(arg: E?, fn: E): E = TODO()
+fun <K> id(it: K) = it
+fun t1() { val x = f(null) { "" }; x() }
+fun t2(s: String?) {
+    id(if (s != null) ({ "" }) else f(null) { "" })
+    s.length
+}
+`, []string{"7:7:UNSAFE_CALL"}},
+		{"an initializer's type mismatch is at the =, but for a name or a call", `
+class B
+val p: B =
+    if (true) B() else ""
+fun f(flag: Boolean) {
+    val a: B =
+        when { flag -> B(); else -> "" }
+    val b: B =
+        try { "" } finally {}
+    val c: Int =
+        { 1 }
+    val d: B =
+        ""
+}
+`, []string{"10:16:INITIALIZER_TYPE_MISMATCH", "12:14:INITIALIZER_TYPE_MISMATCH", "3:10:INITIALIZER_TYPE_MISMATCH", "6:14:INITIALIZER_TYPE_MISMATCH", "8:14:INITIALIZER_TYPE_MISMATCH"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lib, err := classpath.FindStdlib()
+			if err != nil {
+				t.Skip(err)
+			}
+			jdk, err := classpath.FindJDK()
+			if err != nil {
+				t.Skip(err)
+			}
+			cp, err := classpath.Open(jdk, []string{lib})
+			if err != nil {
+				t.Fatal(err)
+			}
+			f, errs := syntax.Parse("t.kt", tc.src)
+			if len(errs) > 0 {
+				t.Fatal(errs[0])
+			}
+			ds, err := CheckOptions(context.Background(), []*syntax.File{f}, NewLibrary(cp), 1, nil, Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, d := range ds {
+				if !d.IsWarning() {
+					got = append(got, fmt.Sprintf("%d:%d:%s", d.Pos.Line, d.Pos.Col, d.Name))
+				}
+			}
+			sort.Strings(got)
+			want := slices.Clone(tc.want)
+			sort.Strings(want)
+			if strings.Join(got, " ") != strings.Join(want, " ") {
+				t.Errorf("got  %v\nwant %v", got, want)
+			}
+		})
 	}
 }

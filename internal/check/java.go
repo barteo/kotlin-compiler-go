@@ -3458,14 +3458,20 @@ func (c *Checker) declaredProtected(x syntax.Expr, cls *types.ClassSym, ms []*ty
 }
 
 // irrelevantObjectImpl reports whether f, a method of a Java class s that
-// isn't a collection, taking an Object, is one that implements a
-// collection's member taking an element in cls, which is a collection
-// through a subclass of s: AImpl's remove(Object) in class X : A(), for a
+// isn't a collection (or map), taking an Object, is one that implements a
+// collection's member taking an element (or a map's taking a key or a
+// value) in cls, which is a collection through a subclass of s: AImpl's remove(Object) in class X : A(), for a
 // Java class A extends AImpl implements List<String>. K2 sees the
 // collection's remove(element: String), which a supertype has.
 func irrelevantObjectImpl(cls, s *types.ClassSym, f *types.FunSym) bool {
+	var iface string
 	switch f.Name {
 	case "remove", "contains", "indexOf", "lastIndexOf":
+		iface = "java/util/Collection"
+	case "containsKey", "containsValue":
+		// So for a Map's: SomeMap's containsValue(Object) of a Java
+		// interface MyMap, beside Map, is Map's containsValue(V).
+		iface = "java/util/Map"
 	default:
 		return false
 	}
@@ -3475,7 +3481,7 @@ func irrelevantObjectImpl(cls, s *types.ClassSym, f *types.FunSym) bool {
 	coll := func(k *types.ClassSym) bool {
 		found := false
 		k.Supertypes(func(t *types.ClassSym) bool {
-			found = t.Name == "java/util/Collection"
+			found = t.Name == iface
 			return !found
 		})
 		return found
@@ -3753,6 +3759,9 @@ func (c *Checker) companionInvokes(comp *types.ClassSym, x *syntax.Call) bool {
 // candidates together: Foo("1") for a class Foo(str: String) and a fun
 // Foo(string: String?) constructs a Foo.
 func (c *Checker) ctorBeatsFuns(cls *types.ClassSym, fs []*types.FunSym, x *syntax.Call) bool {
+	if cls != nil && cls.Fun && len(x.Args) == 1 && c.sam(cls) != nil {
+		return c.samCtorBeatsFuns(cls, fs, x)
+	}
 	if cls == nil || !constructible(cls) || cls.Object || cls.Interface || cls.Entries != nil || cls.Array {
 		return false
 	}
@@ -3792,6 +3801,31 @@ func (c *Checker) ctorBeatsFuns(cls *types.ClassSym, fs []*types.FunSym, x *synt
 		}
 	}
 	return false
+}
+
+// samCtorBeatsFuns reports whether the SAM constructor of fun interface
+// cls, Foo { }, which takes the method's function type, is more specific
+// for call x than each of the functions fs of its name that may take it:
+// as in K2, where it is a function of the interface's level of scope,
+// Foo(block: () -> T) beats fun <T> Foo(value: T).
+func (c *Checker) samCtorBeatsFuns(cls *types.ClassSym, fs []*types.FunSym, x *syntax.Call) bool {
+	_, ft := c.samTarget(cls.This())
+	if ft.K == types.Invalid {
+		return false
+	}
+	k := &types.FunSym{Name: cls.DisplayName(), Owner: cls, Ret: cls.This(), TypeParams: cls.TypeParams, Resolved: true,
+		Params: []*types.VarSym{{Name: "function", Type: ft, Kind: types.Param}}}
+	fit := false
+	for _, g := range fs {
+		if !c.mayTake(g, x) {
+			continue
+		}
+		fit = true
+		if !c.paramsMoreSpecific(k, g) || c.paramsMoreSpecific(g, k) {
+			return false
+		}
+	}
+	return fit
 }
 
 // starCtorTiesFuns reports whether a constructor of the program's class

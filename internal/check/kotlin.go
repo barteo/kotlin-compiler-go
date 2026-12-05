@@ -2464,6 +2464,59 @@ func builtinSig(name string, params []*kmeta.Param, ret *kmeta.Type) kmeta.JVMSi
 
 // loadCollection fills in a built-in collection type: its members from
 // .kotlin_builtins, and the Java interface's other members.
+// hideBuiltinSupers adds to hidden the JVM signatures of the functions
+// and property getters that cls's built-in Kotlin supertypes declare, all
+// with the same result type: not iterator(), which is List's Iterator<E>
+// but MutableCollection's MutableIterator<E> in a MutableList, whose
+// Java interface's iterator() stands for both.
+func (t *classTable) hideBuiltinSupers(cls *types.ClassSym, hidden map[string]bool) {
+	rets := map[string]string{}
+	conflict := map[string]bool{}
+	add := func(key string, ret *kmeta.Type) {
+		r := ""
+		if ret != nil {
+			r = ret.Class
+		}
+		if old, ok := rets[key]; ok && old != r {
+			conflict[key] = true
+		}
+		rets[key] = r
+	}
+	seen := map[string]bool{}
+	var walk func(c *types.ClassSym)
+	walk = func(c *types.ClassSym) {
+		for _, s := range c.Supers {
+			if s.C == nil || seen[s.C.KotlinName] {
+				continue
+			}
+			seen[s.C.KotlinName] = true
+			kc := t.builtinClasses()[s.C.KotlinName]
+			if kc == nil {
+				continue
+			}
+			for _, f := range kc.Funcs {
+				sig := builtinSig(f.Name, f.Params, f.Ret)
+				add(sig.Name+sig.Desc, f.Ret)
+			}
+			for _, p := range kc.Props {
+				get := builtinSig(types.GetterName(p.Name), nil, p.Type)
+				if n, ok := builtinJVMNames[p.Name]; ok {
+					get.Name = n
+				}
+				add(get.Name+get.Desc, p.Type)
+			}
+			s.C.Ensure()
+			walk(s.C)
+		}
+	}
+	walk(cls)
+	for key := range rets {
+		if !conflict[key] {
+			hidden[key] = true
+		}
+	}
+}
+
 func (t *classTable) loadCollection(cls *types.ClassSym) {
 	t = t.root()
 	kc := t.builtinClasses()[cls.KotlinName]
@@ -2509,6 +2562,11 @@ func (t *classTable) loadCollection(cls *types.ClassSym) {
 			cls.KProps[p.Name] = kp
 		}
 	}
+
+	// What a Kotlin supertype declares is inherited, not the Java
+	// interface's: MutableList's get(Int) is List's, which returns E, not
+	// java.util.List's E!.
+	t.hideBuiltinSupers(cls, hidden)
 
 	// The Java interface's members that Kotlin doesn't declare, such as
 	// stream() and forEach(Consumer), with its type parameters replaced by
