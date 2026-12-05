@@ -3759,6 +3759,9 @@ func (c *Checker) companionInvokes(comp *types.ClassSym, x *syntax.Call) bool {
 // candidates together: Foo("1") for a class Foo(str: String) and a fun
 // Foo(string: String?) constructs a Foo.
 func (c *Checker) ctorBeatsFuns(cls *types.ClassSym, fs []*types.FunSym, x *syntax.Call) bool {
+	if cls != nil && cls.Fun && len(x.Args) == 1 && c.sam(cls) != nil {
+		return c.samCtorBeatsFuns(cls, fs, x)
+	}
 	if cls == nil || !constructible(cls) || cls.Object || cls.Interface || cls.Entries != nil || cls.Array {
 		return false
 	}
@@ -3798,6 +3801,31 @@ func (c *Checker) ctorBeatsFuns(cls *types.ClassSym, fs []*types.FunSym, x *synt
 		}
 	}
 	return false
+}
+
+// samCtorBeatsFuns reports whether the SAM constructor of fun interface
+// cls, Foo { }, which takes the method's function type, is more specific
+// for call x than each of the functions fs of its name that may take it:
+// as in K2, where it is a function of the interface's level of scope,
+// Foo(block: () -> T) beats fun <T> Foo(value: T).
+func (c *Checker) samCtorBeatsFuns(cls *types.ClassSym, fs []*types.FunSym, x *syntax.Call) bool {
+	_, ft := c.samTarget(cls.This())
+	if ft.K == types.Invalid {
+		return false
+	}
+	k := &types.FunSym{Name: cls.DisplayName(), Owner: cls, Ret: cls.This(), TypeParams: cls.TypeParams, Resolved: true,
+		Params: []*types.VarSym{{Name: "function", Type: ft, Kind: types.Param}}}
+	fit := false
+	for _, g := range fs {
+		if !c.mayTake(g, x) {
+			continue
+		}
+		fit = true
+		if !c.paramsMoreSpecific(k, g) || c.paramsMoreSpecific(g, k) {
+			return false
+		}
+	}
+	return fit
 }
 
 // starCtorTiesFuns reports whether a constructor of the program's class

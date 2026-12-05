@@ -322,6 +322,15 @@ inline fun use(data: D, f: F) {
 }
 internal inline fun use2(f: F) = f.let { (w) -> w }
 `, []string{"12:NOTHING_TO_INLINE", "4:NOTHING_TO_INLINE", "6:error", "7:error", "8:error", "9:error"}},
+		{"a fun interface's SAM constructor beats a less specific function of its name", `
+fun interface Foo<T> { fun get(): T }
+fun <T> Foo(value: T): T = value
+fun <T> consume(t: T) {}
+fun test() {
+    consume<Foo<String>>(Foo { "" })
+    consume<() -> String>(Foo { "" })
+}
+`, []string{"7:error"}},
 		{"redundant conversion in an annotation argument", `
 annotation class Ann(val a: Double, val b: Double)
 @Ann(1.toDouble(), 1.5.toDouble()) class C
