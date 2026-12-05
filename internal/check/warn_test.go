@@ -281,6 +281,24 @@ fun f4() {
 }
 val v = @EAnno fun() {}
 `, []string{"11:OPT_IN_USAGE", "13:OPT_IN_USAGE", "13:RUNTIME_ANNOTATION_ON_LAMBDA_IS_NOT_RETAINED", "6:OPT_IN_USAGE", "7:OPT_IN_USAGE"}},
+		{"opt-in typealias as a local's declared type", `
+@RequiresOptIn(level = RequiresOptIn.Level.WARNING)
+@Target(AnnotationTarget.TYPEALIAS, AnnotationTarget.FUNCTION)
+annotation class Exp
+@Exp typealias TA = String
+@OptIn(Exp::class) fun g() {
+    val s: TA = ""
+    s.hashCode()
+}
+fun f() {
+    val s: TA = ""
+    s.hashCode()
+}
+`, []string{"11:OPT_IN_USAGE", "12:OPT_IN_USAGE"}},
+		{"redundant conversion in an annotation argument", `
+annotation class Ann(val a: Double, val b: Double)
+@Ann(1.toDouble(), 1.5.toDouble()) class C
+`, []string{"3:REDUNDANT_CALL_OF_CONVERSION_METHOD"}},
 		{"platform class type argument", `
 fun <T> id(t: T) = t
 fun f1() = java.lang.Integer::class.java
