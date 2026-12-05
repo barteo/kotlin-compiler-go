@@ -967,9 +967,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 - A local class declared in a lambda that is inlined (`run { ... }`) is
   named after the function or class around the lambda
   (`K$Local`); `kotlinc` names it after the lambda too (`K$q$1$Local`).
-- A local class's annotations aren't written to its class file, nor
-  their flag in its metadata (`@Serializable`, a runtime-retained
-  annotation of the program's).
 - A local class's types that use the enclosing function's type
   parameters name them; `kotlinc` writes their ids, which the class
   doesn't declare.

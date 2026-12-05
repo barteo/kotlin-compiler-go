@@ -238,8 +238,9 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 			if vrec != nil {
 				vrec.AnnotationValues(c.file, a, values)
 			}
-			if ok && !source && site == lambdaSite {
-				// A @JvmSerializableLambda's class keeps it on invoke.
+			if ok && !source && (site == lambdaSite || site.kind == siteClass) {
+				// A @JvmSerializableLambda's class keeps it on invoke,
+				// and a local class's file those written before it.
 				a.Class, a.Values = cls, values
 			}
 			if optIn && ok {

@@ -2780,6 +2780,54 @@ func TestSuspendShapes(t *testing.T) {
 	}
 }
 
+// TestLocalClassAnnotations checks that the annotations written before a
+// local class are its class file's, as kotlinc writes them: RUNTIME ones
+// visible, BINARY ones invisible, SOURCE ones not at all, and that its
+// metadata's flags say it has annotations.
+func TestLocalClassAnnotations(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	src := "../../testdata/run/stdlibLocalClassAnnotations.kt"
+	skipPSIGrammar(t, src)
+	out := t.TempDir()
+	if err := Compile([]string{src}, Options{OutDir: out, Jobs: 1, ClassPath: []string{lib}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		class              string
+		visible, invisible []string
+	}{
+		{"StdlibLocalClassAnnotationsKt$plain$L", []string{"La/Mark;"}, nil},
+		{"StdlibLocalClassAnnotationsKt$withArgs$L", []string{"La/Named;"}, []string{"La/Binary;"}},
+		{"StdlibLocalClassAnnotationsKt$mixed$P", []string{"La/Mark;", "La/Named;"}, nil},
+		{"StdlibLocalClassAnnotationsKt$none$N", nil, nil},
+		{"Holder$member$InMember", []string{"La/Named;"}, nil},
+		{"Holder$InLambda", []string{"La/Mark;"}, nil},
+	} {
+		data, err := os.ReadFile(filepath.Join(out, "a", tc.class+".class"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		info, err := classfile.Parse(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(info.Visible, tc.visible) || !slices.Equal(info.Invisible, tc.invisible) {
+			t.Errorf("%s: visible %v, invisible %v; want %v, %v", tc.class, info.Visible, info.Invisible, tc.visible, tc.invisible)
+		}
+		c, err := kmeta.ReadClass(info.Kotlin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := len(tc.visible)+len(tc.invisible) > 0
+		if got := c.Flags&kmeta.FlagAnnotations != 0; got != want {
+			t.Errorf("%s: hasAnnotations flag %v, want %v", tc.class, got, want)
+		}
+	}
+}
+
 // coroutinePrograms are the test programs whose coroutine classes
 // TestCoroutineShapes compares with kotlinc's.
 func coroutinePrograms() []string {

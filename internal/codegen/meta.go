@@ -1010,7 +1010,7 @@ func (g *gen) classMeta(cd *syntax.ClassDecl) *kmeta.Class {
 		mod = kmeta.Open
 	}
 	c := &kmeta.Class{
-		Flags:      kmeta.MakeClassFlags(annotated(cd.Annotations, all), visibility(cd.Visibility), mod, kind),
+		Flags:      kmeta.MakeClassFlags(annotated(cd.AllAnnotations(), all), visibility(cd.Visibility), mod, kind),
 		Name:       classID(cls),
 		TypeParams: tps,
 		ModuleName: g.module(),
@@ -1022,10 +1022,10 @@ func (g *gen) classMeta(cd *syntax.ClassDecl) *kmeta.Class {
 		c.Flags = kmeta.MakeClassFlags(false, kmeta.Local, mod, kind)
 		c.Name = cls.Name
 	case cls.Local:
-		c.Flags = kmeta.MakeClassFlags(annotated(cd.Annotations, all), kmeta.Local, mod, kind)
+		c.Flags = kmeta.MakeClassFlags(annotated(cd.AllAnnotations(), all), kmeta.Local, mod, kind)
 		c.Name = cls.Name
 	case inEnumEntry(cls):
-		c.Flags = kmeta.MakeClassFlags(annotated(cd.Annotations, all), kmeta.Local, mod, kind)
+		c.Flags = kmeta.MakeClassFlags(annotated(cd.AllAnnotations(), all), kmeta.Local, mod, kind)
 	case cls.Outer != nil && cls.Outer.Local && (cd.Synthetic || cd.Generated):
 		// The serialization plugin's companion and $serializer of a local
 		// class, local too.

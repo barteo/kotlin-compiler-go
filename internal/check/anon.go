@@ -139,6 +139,7 @@ func (c *Checker) localClass(s *syntax.LocalClass) {
 	d := s.Decl
 	c.localAnnotationClass(d)
 	c.localAnnotations(s.Annotations, classSite(d))
+	d.StmtAnnotations = s.Annotations
 	c.localHeaderAnnotations(d)
 	depth := len(c.lambdas)
 	scope := c.scope

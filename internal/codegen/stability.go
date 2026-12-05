@@ -485,7 +485,7 @@ func classAnnotations(c *types.ClassSym) []*types.ClassSym {
 		return c.Annotations
 	}
 	var as []*types.ClassSym
-	for _, a := range cd.Annotations {
+	for _, a := range cd.AllAnnotations() {
 		if a.Class != nil && a.Target == "" {
 			as = append(as, a.Class)
 		}
