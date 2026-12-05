@@ -110,6 +110,7 @@ func (c *Checker) localWarnings() {
 			c.enumComparisonWarning(n)
 			if n.Op == syntax.EQ_EQ_EQ || n.Op == syntax.NOT_EQ_EQ {
 				c.identityWarnings(n)
+				c.valueBasedIdentity(n)
 			}
 		case *syntax.Lambda:
 			if n.Anon {
@@ -134,6 +135,7 @@ func (c *Checker) localWarnings() {
 			}
 		case *syntax.Call:
 			c.platformArgWarning(n)
+			c.valueTypeCall(n)
 			if _, ok := c.inferredBounds[n]; !ok {
 				// One diagnostic of a call's type arguments, as K2's (see
 				// inferredBoundErrors).

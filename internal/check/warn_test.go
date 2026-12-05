@@ -1669,3 +1669,10 @@ fun f(flag: Boolean) {
 		})
 	}
 }
+
+// TestWarningsValueBased checks the warnings of operations that rely on
+// the identity of a primitive, a value class or a Java value-based class
+// against kotlinc's of testdata/valuebased.kt.
+func TestWarningsValueBased(t *testing.T) {
+	checkReference(t, "testdata/valuebased.kt", Options{Warnings: true})
+}

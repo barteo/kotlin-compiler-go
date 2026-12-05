@@ -1254,6 +1254,10 @@ type ClassSym struct {
 	// (@CheckReturnValue), and on a class of the program annotated with
 	// it: the return values of its members must be used.
 	MustUseReturnValues bool
+	// ValueBased is set on a Java class annotated @jdk.internal.ValueBased,
+	// as the JDK's LocalDate and Optional are: its instances have no
+	// identity to rely on (see the checker's warn_valuebased.go).
+	ValueBased bool
 	// Deprecated is the deprecation of a class of the class path.
 	Deprecated *Deprecation
 	// OptInLevel is the level of the @RequiresOptIn of an annotation

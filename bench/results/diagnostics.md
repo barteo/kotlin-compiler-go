@@ -272,9 +272,9 @@ At each step, the feature that unblocks the most tests given the ones before it.
 
 ## Warnings
 
-Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 4570 of the 4799 warnings the tests expect (95.2%) on their lines, and 46 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
+Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 4659 of the 4799 warnings the tests expect (97.1%) on their lines, and 46 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
 
-Of the 150 warnings kc reports, 111 are on every line the tests expect them and nowhere else; the table lists the other 39.
+Of the 152 warnings kc reports, 113 are on every line the tests expect them and nowhere else; the table lists the other 39.
 
 | Warning kc reports | Expected | On their lines | Elsewhere |
 |:---|---:|---:|---:|
@@ -322,9 +322,7 @@ The warnings the tests expect that kc doesn't report, as a backlog.
 
 | Warning | Count |
 |:---|---:|
-| `IDENTITY_SENSITIVE_OPERATIONS_WITH_VALUE_TYPE` | 78 |
 | `EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS_WARNING` | 25 |
-| `SYNCHRONIZED_BLOCK_ON_JAVA_VALUE_BASED_CLASS` | 11 |
 | `MISSING_DEPENDENCY_SUPERCLASS_WARNING` | 6 |
 | `POSITIONED_VALUE_ARGUMENT_FOR_JAVA_ANNOTATION_WARNING` | 5 |
 | `JAVA_CLASS_PROPERTY_REFERENCE_WARNING` | 4 |

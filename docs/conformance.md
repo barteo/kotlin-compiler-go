@@ -423,7 +423,7 @@ and reports 24,481 of the 24,606 expected errors (99.5%) on their lines,
 23,638 of them (96.1%) under the names `kotlinc` gives them (the rest is
 the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 4,570 of the 4,799 expected warnings (95.2%), with 46 warnings on
+and 4,659 of the 4,799 expected warnings (97.1%), with 46 warnings on
 lines that expect none. It reports 270 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
 9 of them in the 5 tests `kotlinc` compiles.
