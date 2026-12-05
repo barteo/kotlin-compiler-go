@@ -223,6 +223,10 @@ func pureExpr(x syntax.Expr) bool {
 		}
 		v := x.Sym
 		return v != nil && (v.Kind == types.Local || v.Kind == types.Param) && v.Delegate == nil
+	case *syntax.Member:
+		// An object named through its class or package: A.O,
+		// A.Companion, a.b.Obj, a nested typealias's String.Companion.
+		return x.Object != nil && !x.Safe && x.Prop == nil && qualifierOnly(x.X)
 	case *syntax.This:
 		return !x.Implicit && !x.Class
 	case *syntax.ClassLit:
@@ -235,6 +239,19 @@ func pureExpr(x syntax.Expr) bool {
 			return r.X == nil || r.Bound == nil || pureExpr(r.X)
 		}
 		return x.Anon // an anonymous function's definition
+	}
+	return false
+}
+
+// qualifierOnly reports whether x, the left side of a member access,
+// names a class or a package, which isn't evaluated, or an object so
+// named.
+func qualifierOnly(x syntax.Expr) bool {
+	switch x := x.(type) {
+	case *syntax.Ident:
+		return x.Sym == nil && x.Getter == nil && x.Call == nil && x.Member == nil && !x.Unit
+	case *syntax.Member:
+		return !x.Safe && x.Prop == nil && x.Getter == nil && qualifierOnly(x.X)
 	}
 	return false
 }

@@ -295,6 +295,20 @@ fun f() {
     s.hashCode()
 }
 `, []string{"11:OPT_IN_USAGE", "12:OPT_IN_USAGE"}},
+		{"an object named through its class or package is an unused expression", `
+package a.b
+class A { object O { val p = 1 }; companion object { val q = 2 } }
+object Obj { val r = 3 }
+fun f() {
+    A.O
+    A.Companion
+    a.b.Obj
+    String.Companion
+    A.O.p
+    A.q
+    Obj.r
+}
+`, []string{"6:UNUSED_EXPRESSION", "7:UNUSED_EXPRESSION", "8:UNUSED_EXPRESSION", "9:UNUSED_EXPRESSION"}},
 		{"redundant conversion in an annotation argument", `
 annotation class Ann(val a: Double, val b: Double)
 @Ann(1.toDouble(), 1.5.toDouble()) class C
