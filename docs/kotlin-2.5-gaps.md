@@ -45,17 +45,13 @@ features from kotlinc's `LanguageVersionSettings.kt`:
   reports with `-Xjava-source-roots`, as the harness passes the tests'
   Java sources.
 
-Features of 2.4 and 2.5 whose tests the harness runs since it runs a
-test's toggled variant (`LANGUAGE_FEATURE_TOGGLED`) and its
-`JDK_KIND: FULL_JDK_21` tests, and that kc misses in part:
-
-- ForbidExposingLessVisibleTypesInInline (2.4, KTLC-283), in part:
-  LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR,
-  LESS_VISIBLE_TYPE_IN_INLINE_ACCESSED_SIGNATURE_ERROR and
-  CALLABLE_REFERENCE_TO_LESS_VISIBLE_DECLARATION_IN_INLINE_ERROR are
-  missed of some private, internal and package-private types, objects
-  and callable references in a more visible inline function (the
-  `tests/inline/exposing*.kt` tests).
+The features of 2.4 and 2.5 whose tests the harness runs since it runs
+a test's toggled variant (`LANGUAGE_FEATURE_TOGGLED`) and its
+`JDK_KIND: FULL_JDK_21` tests (SkipHiddenObjectsInResolution,
+ForbidExposingLessVisibleTypesInInline,
+ProhibitNotNullSmartCastsBasedOnFlexibleComponentsInEqualities and
+SPREAD_ON_SIGNATURE_POLYMORPHIC_CALL_ERROR) pass, but for the tests that
+set `JSPECIFY_STATE: warn`, which kc has no option for.
 
 The warnings of 2.5 that kc doesn't report, and those kotlinc 2.5 itself
 reports only with other language settings, are listed under "Warnings"

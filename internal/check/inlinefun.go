@@ -526,6 +526,27 @@ func (c *Checker) publicInline(d *syntax.FunDecl, cls *types.ClassSym) {
 			c.errorf(p, diag, "public-API inline function cannot access non-public-API %s '%s'", what, name)
 		}
 	}
+	// companion checks a use at p of object k as a value by name: a
+	// companion object that isn't public API, named as itself or by its
+	// class (Companion, C3, typealias C3TA = C3), as kotlinc's
+	// FirInlineBodyResolvedQualifierChecker; not by a typealias of the
+	// companion itself.
+	companion := func(p syntax.Pos, name string, k *types.ClassSym) {
+		if k.Outer == nil || k.Outer.Companion != k || publicAPIClass(k) {
+			return
+		}
+		if _, ok := k.Decl.(*syntax.ClassDecl); !ok {
+			return
+		}
+		simple := func(k *types.ClassSym) string {
+			n := k.DisplayName()
+			return n[strings.LastIndexByte(n, '.')+1:]
+		}
+		if name != simple(k) && name != simple(k.Outer) && c.findClass(name) != k.Outer {
+			return
+		}
+		c.errorf(p, "NON_PUBLIC_CALL_FROM_PUBLIC_INLINE", "public-API inline function cannot access non-public-API companion object '%s'", simple(k))
+	}
 	// prop checks a use at p of property v, which mustn't be private or
 	// internal, nor a member of a class that isn't public API.
 	prop := func(p syntax.Pos, v *types.VarSym) {
@@ -587,7 +608,13 @@ func (c *Checker) publicInline(d *syntax.FunDecl, cls *types.ClassSym) {
 			if v := n.Sym; v != nil && (v.Kind == types.Prop || v.Kind == types.Global) {
 				prop(n.P, v)
 			}
+			if n.Object != nil {
+				companion(n.P, n.Name, n.Object)
+			}
 		case *syntax.Member:
+			if n.Object != nil {
+				companion(n.P, n.Name, n.Object)
+			}
 			if v := n.Prop; v != nil && (v.Kind == types.Prop || v.Kind == types.Global) {
 				prop(n.P, v)
 			} else if g := n.Getter; v == nil && g != nil {
