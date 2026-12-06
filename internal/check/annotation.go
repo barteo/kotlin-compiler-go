@@ -57,9 +57,11 @@ func throwingMethods(info *classfile.Info) map[string][]string {
 
 // declaredAnnotation returns the retention and targets of an annotation
 // class of the program, from its @Retention and @Target: RUNTIME and the
-// default targets without them.
+// default targets without them. Without Kotlin's @Retention, a
+// @java.lang.annotation.Retention gives the retention, as in kotlinc.
 func declaredAnnotation(m *syntax.Modifiers) (types.Retention, types.Targets) {
 	ret, targets := types.RetentionRuntime, types.DefaultTargets
+	javaRet, kotlinRet := types.NoRetention, false
 	names := func(a *syntax.Annotation) []string {
 		var out []string
 		for _, arg := range a.Args {
@@ -76,14 +78,24 @@ func declaredAnnotation(m *syntax.Modifiers) (types.Retention, types.Targets) {
 		switch {
 		case a.Target != "":
 		case a.Name == "Retention" || a.Name == "kotlin.annotation.Retention":
+			kotlinRet = true
 			for _, n := range names(a) {
 				if r := types.RetentionOf(n); r != types.NoRetention {
 					ret = r
 				}
 			}
+		case a.Name == "java.lang.annotation.Retention":
+			for _, n := range names(a) {
+				if r := types.RetentionOf(n); r != types.NoRetention {
+					javaRet = r
+				}
+			}
 		case a.Name == "Target" || a.Name == "kotlin.annotation.Target":
 			targets = types.KotlinTargets(names(a))
 		}
+	}
+	if !kotlinRet && javaRet != types.NoRetention {
+		ret = javaRet
 	}
 	return ret, targets
 }

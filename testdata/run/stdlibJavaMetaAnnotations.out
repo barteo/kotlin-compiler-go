@@ -1,0 +1,14 @@
+JRuntime: [java.lang.annotation.Retention, kotlin.Metadata] retention=RUNTIME target=null
+JClass: [java.lang.annotation.Retention, kotlin.Metadata] retention=CLASS target=null
+JSource: [java.lang.annotation.Retention, kotlin.Metadata] retention=SOURCE target=null
+KBinaryJRuntime: [java.lang.annotation.Retention, kotlin.Metadata, kotlin.annotation.Retention] retention=RUNTIME target=null
+KRuntimeJSource: [java.lang.annotation.Retention, kotlin.Metadata, kotlin.annotation.Retention] retention=SOURCE target=null
+JTarget: [java.lang.annotation.Retention, java.lang.annotation.Target, kotlin.Metadata] retention=RUNTIME target=[METHOD]
+BothTarget: [java.lang.annotation.Retention, java.lang.annotation.Target, kotlin.Metadata, kotlin.annotation.Target] retention=RUNTIME target=[METHOD]
+QualifiedTarget: [java.lang.annotation.Retention, java.lang.annotation.Target, kotlin.Metadata, kotlin.annotation.Target] retention=RUNTIME target=[TYPE]
+JDoc: [java.lang.annotation.Documented, java.lang.annotation.Retention, kotlin.Metadata] retention=RUNTIME target=null
+BothDoc: [java.lang.annotation.Documented, java.lang.annotation.Retention, kotlin.Metadata, kotlin.annotation.MustBeDocumented] retention=RUNTIME target=null
+QualifiedDoc: [java.lang.annotation.Documented, java.lang.annotation.Retention, kotlin.Metadata, kotlin.annotation.MustBeDocumented] retention=RUNTIME target=null
+TargetDoc: [java.lang.annotation.Documented, java.lang.annotation.Retention, java.lang.annotation.Target, kotlin.Metadata, kotlin.annotation.MustBeDocumented, kotlin.annotation.Target] retention=RUNTIME target=[TYPE]
+Plain: [java.lang.annotation.Retention, kotlin.Metadata] retention=RUNTIME target=null
+Use: [JRuntime, Metadata, Plain, QualifiedTarget]
