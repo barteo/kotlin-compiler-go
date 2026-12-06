@@ -20,10 +20,11 @@ func TestTypeArgsWithoutCall(t *testing.T) {
 		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
 	}
 	for _, tc := range []struct {
-		name  string
-		src   string
-		err   string   // a part of the error kc must report, or "" for none
-		warns []string // the warnings of these names expected, in order
+		name     string
+		src      string
+		err      string   // a part of the error kc must report, or "" for none
+		warns    []string // the warnings of these names expected, in order
+		frontend string   // the frontend, if not $KC_FRONTEND's
 	}{{
 		// typeArguments/inUnit: an object's name with type arguments.
 		name:  "unit",
@@ -53,10 +54,12 @@ func TestTypeArgsWithoutCall(t *testing.T) {
 		err:  "illegal escape",
 	}, {
 		// A context parameter on the package, which kc's parser reports
-		// and psi's tree doesn't keep.
-		name: "contextOnPackage",
-		src:  "context(s: String)\npackage p\n\nfun test() {\n    Unit<Int>\n}\n",
-		err:  "context",
+		// and psi's tree doesn't keep, so the psi frontend doesn't
+		// report it in any file.
+		name:     "contextOnPackage",
+		src:      "context(s: String)\npackage p\n\nfun test() {\n    Unit<Int>\n}\n",
+		err:      "context",
+		frontend: "syntax",
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -64,7 +67,7 @@ func TestTypeArgsWithoutCall(t *testing.T) {
 			if err := os.WriteFile(p, []byte(tc.src), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			ws, err := CompileWarnings([]string{p}, Options{OutDir: filepath.Join(dir, "out"), Jobs: 1, ClassPath: []string{lib}})
+			ws, err := CompileWarnings([]string{p}, Options{Frontend: tc.frontend, OutDir: filepath.Join(dir, "out"), Jobs: 1, ClassPath: []string{lib}})
 			switch {
 			case tc.err == "" && err != nil:
 				t.Fatalf("compile: %v", err)
