@@ -1299,8 +1299,9 @@ func (p *parser) innerTypeChain(ref *TypeRef) *TypeRef {
 // is a comparison. Types can be annotated, as in
 // mutableListOf<@Composable () -> Unit>(), and long lists wrapped over
 // lines. At the end of a line, kotlinc's parser reads them as type
-// arguments too, x<Int>, which parseCall then reports, as the tree it
-// recovers from that error has them (File.PropTypeArgs).
+// arguments too, x<Int>, which parseCall then rejects: kc lowers such a
+// file, which kotlinc compiles with a warning, from psi's tree, which
+// has them (File.PropTypeArgs).
 func (p *parser) typeArgsAhead() bool {
 	depth := 0
 	for j := p.i; ; j++ {

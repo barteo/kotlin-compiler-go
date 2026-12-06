@@ -45,7 +45,8 @@ How each number is measured, and the full tables with CPU time, are in
   warnings and errors after type checking. `kc` reports every syntax
   error, the errors that type checking finds, and only a few of those
   checkers' errors (opt-in and deprecation, for example), which is why it
-  agrees with `kotlinc` on only 99.9% of the diagnostics tests. Of the
+  reports only 99.8% of the errors the diagnostics tests expect on their
+  lines, 96.5% under `kotlinc`'s names. Of the
   warnings, it reports more than 170 kinds, such as deprecations, opt-ins,
   useless and unchecked casts, unreachable code and unnecessary safe
   calls: 98% of those the diagnostics tests expect.

@@ -59,9 +59,9 @@ tests/thisAndSuper/Super.kt	Super.kt:53	TYPE_ARGUMENTS_REDUNDANT_IN_SUPER_QUALIF
 tests/typeArguments/inNestedObject.disabled.kt	inNestedObject.disabled.kt:57	CLASS_LITERAL_LHS_NOT_A_CLASS_WARNING	missing-check
 tests/typeArguments/inUnit.disabled.kt	inUnit.disabled.kt:20	EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS_WARNING	missing-check
 tests/typeArguments/inUnit.disabled.kt	inUnit.disabled.kt:23	EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS_WARNING	missing-check
-tests/typeArguments/inUnit.disabled.kt	inUnit.disabled.kt:29	EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS_WARNING	syntax-error
-tests/typeArguments/inUnit.disabled.kt	inUnit.disabled.kt:29	UNNECESSARY_SAFE_CALL	syntax-error
-tests/typeArguments/inUnit.disabled.kt	inUnit.disabled.kt:30	UNNECESSARY_SAFE_CALL	syntax-error
+tests/typeArguments/inUnit.disabled.kt	inUnit.disabled.kt:29	EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS_WARNING	missing-check
+tests/typeArguments/inUnit.disabled.kt	inUnit.disabled.kt:29	UNNECESSARY_SAFE_CALL	missing-check
+tests/typeArguments/inUnit.disabled.kt	inUnit.disabled.kt:30	UNNECESSARY_SAFE_CALL	missing-check
 tests/typeArguments/inUnit.disabled.kt	inUnit.disabled.kt:35	EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS_WARNING	missing-check
 tests/typeArguments/inUnit.disabled.kt	inUnit.disabled.kt:38	EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS_WARNING	missing-check
 tests/typeArguments/inUnit.disabled.kt	inUnit.disabled.kt:41	EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS_WARNING	missing-check
@@ -69,7 +69,6 @@ tests/typeArguments/inUnit.disabled.kt	inUnit.disabled.kt:47	EXPLICIT_TYPE_ARGUM
 tests/typeArguments/inUnit.disabled.kt	inUnit.disabled.kt:50	EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS_WARNING	missing-check
 tests/typeArguments/inUnit.disabled.kt	inUnit.disabled.kt:71	EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS_WARNING	missing-check
 tests/varargs/assignArrayToVararagInNamedForm.kt	assignArrayToVararagInNamedForm.kt:29	REDUNDANT_SPREAD_OPERATOR_IN_NAMED_FORM_IN_ANNOTATION	missing-check
-testsWithStdLib/CallCompanionProtectedNonStaticGeneric.disabled.kt	CallCompanionProtectedNonStaticGeneric.disabled.kt:17	SUBCLASS_CANT_CALL_COMPANION_PROTECTED_NON_STATIC_WARNING	missing-check
 testsWithStdLib/annotations/annotationApplicability/annotationPropertyGettersEnabled.kt	annotationPropertyGettersEnabled.kt:9	OVERLOADS_WITHOUT_DEFAULT_ARGUMENTS	missing-check
 testsWithStdLib/callableReferences/javaClassPropertyReference.disabled.kt	javaClassPropertyReference.disabled.kt:6	JAVA_CLASS_PROPERTY_REFERENCE_WARNING	missing-check
 testsWithStdLib/callableReferences/javaClassPropertyReference.disabled.kt	javaClassPropertyReference.disabled.kt:7	JAVA_CLASS_PROPERTY_REFERENCE_WARNING	missing-check

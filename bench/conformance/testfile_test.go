@@ -188,3 +188,36 @@ func TestJDKKind(t *testing.T) {
 		}
 	}
 }
+
+// A test whose RUN_PIPELINE_TILL the test infrastructure doesn't check
+// is invalid only by its marks, unless its DIAGNOSTICS directive switches
+// an error off.
+func TestPipelineUnchecked(t *testing.T) {
+	c := &diagConfig{sev: map[string]string{"UNUSED_VARIABLE": sevWarning, "UNRESOLVED_REFERENCE": sevError}}
+	tests := []struct {
+		path, directive string
+		unchecked       bool
+	}{
+		{"tests/a.kt", "", false},
+		{"tests/a.kt", "// LANGUAGE_FEATURE_TOGGLED: ExplicitContextArguments\n", true},
+		{"tests/a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: ExplicitContextArguments\n", true},
+		{"tests/a.kt", "// LANGUAGE_FEATURE_TOGGLED: ExplicitContextArguments\n// DIAGNOSTICS: -UNUSED_VARIABLE\n", true},
+		{"tests/a.kt", "// LANGUAGE_FEATURE_TOGGLED: ExplicitContextArguments\n// DIAGNOSTICS: -UNUSED_VARIABLE -UNRESOLVED_REFERENCE\n", false},
+		{"tests/a.kt", "// LANGUAGE_FEATURE_TOGGLED: ExplicitContextArguments\n// DIAGNOSTICS: -UNKNOWN\n", false},
+		{"tests/j+k/missingTypeOfParameterInFakeOverride_1.kt", "", true},
+	}
+	dir := t.TempDir()
+	for i, tt := range tests {
+		path := filepath.Join(dir, "t.kt")
+		if err := os.WriteFile(path, []byte(tt.directive+"fun f() {}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		test, err := readTest(path, tt.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := c.pipelineUnchecked(test); got != tt.unchecked {
+			t.Errorf("%d: %s %q unchecked %v, want %v", i, tt.path, tt.directive, got, tt.unchecked)
+		}
+	}
+}

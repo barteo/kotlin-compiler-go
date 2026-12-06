@@ -6,18 +6,18 @@ Of 11608 test files, 2168 are skipped and 9440 run.
 
 | Result | Tests | Share |
 |:---|---:|---:|
-| rejects invalid | 4936 | 52.3% |
-| accepts valid | 4489 | 47.6% |
-| accepts invalid | 15 | 0.2% |
+| rejects invalid | 4933 | 52.3% |
+| accepts valid | 4505 | 47.7% |
+| accepts invalid | 2 | 0.0% |
 | rejects valid | 0 | 0.0% |
 | parse/unsupported | 0 | 0.0% |
 | crash | 0 | 0.0% |
 
 *Rejects invalid* and *accepts valid* agree with kotlinc. *Accepts invalid* is code kotlinc rejects that kc compiles; *rejects valid*, code kotlinc compiles that kc's checker rejects. Both are bugs. A *parse/unsupported* test uses a feature kc doesn't support, which says nothing about its checks.
 
-Of the 4936 tests both reject, kc reports an error on the line of an expected one in 4917.
+Of the 4933 tests both reject, kc reports an error on the line of an expected one in 4914.
 
-A test is invalid if it stops before the backend or marks an error: one that runs to it (`CODEGEN`) can mark the JVM backend's errors, such as `CONFLICTING_JVM_DECLARATIONS`. Of the tests run, 238 stop at `FRONTEND` but mark no error: most add the `CHECK_TYPE` helpers, whose names (`_`) kotlinc reports outside the test infrastructure, and count as valid; the others leave their errors out with the `DIAGNOSTICS` directive. 123 run to the backend and mark one. 3 marked names have no declared severity (debug information, for one), and count as neither.
+A test is invalid if it stops before the backend or marks an error: one that runs to it (`CODEGEN`) can mark the JVM backend's errors, such as `CONFLICTING_JVM_DECLARATIONS`. Of the tests run, 238 stop at `FRONTEND` but mark no error: most add the `CHECK_TYPE` helpers, whose names (`_`) kotlinc reports outside the test infrastructure, or have a `RUN_PIPELINE_TILL` the test infrastructure doesn't check (`LANGUAGE_FEATURE_TOGGLED`), and count as valid; the others leave their errors out with the `DIAGNOSTICS` directive. 123 run to the backend and mark one. 3 marked names have no declared severity (debug information, for one), and count as neither.
 
 The names without a severity: `DEBUG_INFO_EXPRESSION_TYPE` (894), `DEBUG_INFO_CALL` (31), `DEBUG_INFO_CALLABLE_OWNER` (6).
 
@@ -58,7 +58,7 @@ Tests kotlinc rejects that kc compiles, by the errors their markup expects. A te
 
 | Expected error | Tests | Only error | Examples |
 |:---|---:|---:|:---|
-| `(no error marked)` | 15 | 15 | `tests/callableReference/nullableMarkAndStatics/companionObjectExtensions.disabled.kt`, `tests/callableReference/nullableMarkAndStatics/enumStatics.disabled.kt` |
+| `(no error marked)` | 2 | 2 | `tests/nullableTypes/nullAssertOnTypeWithNullableUpperBound.kt`, `tests/nullableTypes/safeCallOnTypeWithNullableUpperBound.kt` |
 
 ## Rejects valid
 
@@ -101,14 +101,14 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 ### Errors by name
 
-kc reports 23876 of the 24745 expected errors (96.5%) on their lines under kotlinc's names, and 816 (3.3% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 23877 of the 24745 expected errors (96.5%) on their lines under kotlinc's names, and 815 (3.3% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
-Of those, 418 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 346 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 52 are *mixed*.
+Of those, 418 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 345 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 52 are *mixed*.
 
 | Kind | Errors | Most often |
 |:---|---:|:---|
 | secondary | 418 | `UNRESOLVED_REFERENCE` 81, `ARGUMENT_TYPE_MISMATCH` 43, `CANNOT_INFER_PARAMETER_TYPE` 37, `NONE_APPLICABLE` 11, `ANNOTATION_USED_AS_ANNOTATION_ARGUMENT` 10 |
-| other name | 346 | `UNRESOLVED_REFERENCE` 49, `NONE_APPLICABLE` 23, `ARGUMENT_TYPE_MISMATCH` 18, `INAPPLICABLE_CANDIDATE` 13, `WRONG_NUMBER_OF_TYPE_ARGUMENTS` 12 |
+| other name | 345 | `UNRESOLVED_REFERENCE` 49, `NONE_APPLICABLE` 23, `ARGUMENT_TYPE_MISMATCH` 18, `INAPPLICABLE_CANDIDATE` 13, `WRONG_NUMBER_OF_TYPE_ARGUMENTS` 12 |
 | mixed | 52 | `CANNOT_INFER_PARAMETER_TYPE` 7, `UNRESOLVED_REFERENCE` 5, `INAPPLICABLE_CANDIDATE` 4, `UNRESOLVED_REFERENCE_WRONG_RECEIVER` 4, `ARGUMENT_TYPE_MISMATCH` 2 |
 
 The diagnostics kc reports most often under other names:
@@ -250,9 +250,9 @@ At each step, the feature that unblocks the most tests given the ones before it.
 
 ## Warnings
 
-Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 4780 of the 4864 warnings the tests expect (98.3%) on their lines, and 26 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
+Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 4781 of the 4864 warnings the tests expect (98.3%) on their lines, and 26 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
 
-Of the 153 warnings kc reports, 115 are on every line the tests expect them and nowhere else; the table lists the other 38.
+Of the 154 warnings kc reports, 116 are on every line the tests expect them and nowhere else; the table lists the other 38.
 
 | Warning kc reports | Expected | On their lines | Elsewhere |
 |:---|---:|---:|---:|
@@ -302,6 +302,5 @@ The warnings the tests expect that kc doesn't report, as a backlog.
 | `MISSING_DEPENDENCY_SUPERCLASS_WARNING` | 6 |
 | `POSITIONED_VALUE_ARGUMENT_FOR_JAVA_ANNOTATION_WARNING` | 5 |
 | `JAVA_CLASS_PROPERTY_REFERENCE_WARNING` | 4 |
-| `SUBCLASS_CANT_CALL_COMPANION_PROTECTED_NON_STATIC_WARNING` | 1 |
 | `WRAPPED_LHS_IN_ASSIGNMENT_WARNING` | 1 |
 

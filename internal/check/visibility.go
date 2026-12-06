@@ -994,7 +994,10 @@ func (c *Checker) protectedOuter(cls *types.ClassSym) *types.ClassSym {
 // companionProtected reports a use of a protected member of the
 // companion object of class A, not @JvmStatic, in a subclass of A
 // outside A, which the JVM forbids: the member is an instance member
-// of A.Companion, which the subclass isn't.
+// of A.Companion, which the subclass isn't. Of a generic A, it is a
+// warning until Kotlin 2.6 (ReportSubclassCantCallCompanionProtectedNonStaticWithGenerics),
+// as kotlinc's check was of the subclass's type being a subtype of A's
+// own, A<T>, which no subclass's is.
 func (c *Checker) companionProtected(owner *types.ClassSym, name string, jvmStatic bool, p syntax.Pos) {
 	if owner == nil || owner.External || owner.CompanionOf == nil || jvmStatic || c.inside(owner.CompanionOf) {
 		return
@@ -1003,6 +1006,10 @@ func (c *Checker) companionProtected(owner *types.ClassSym, name string, jvmStat
 		if k.IsSubclassOf(owner) {
 			return // the companion's own subclass, which sees it as its own
 		}
+	}
+	if len(owner.CompanionOf.TypeParams) > 0 {
+		c.warnf(p, "SUBCLASS_CANT_CALL_COMPANION_PROTECTED_NON_STATIC_WARNING", "Using protected members that are not '@JvmStatic' in the superclass companion is not yet supported. This will become an error in language version 2.6. See: https://youtrack.jetbrains.com/issue/KTLC-412")
+		return
 	}
 	c.errorf(p, "SUBCLASS_CANT_CALL_COMPANION_PROTECTED_NON_STATIC", "using non-JVM static members protected in the superclass companion is unsupported yet: '%s'", name)
 }

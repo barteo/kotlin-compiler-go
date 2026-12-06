@@ -746,9 +746,11 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 	// backend's, so it is invalid if it stops earlier (stopsBeforeCodegen)
 	// or marks an error. The CHECK_TYPE helpers declare names kotlinc
 	// reports as errors (_), and a test that adds them stops in the
-	// frontend: only its marks count.
+	// frontend: only its marks count. So do they in a test whose
+	// RUN_PIPELINE_TILL the test infrastructure doesn't check
+	// (c.pipelineUnchecked).
 	dt.rejects = len(dt.errors) > 0
-	if !usesCheckType(t) && stopsBeforeCodegen[dt.pipeline] {
+	if !usesCheckType(t) && !c.pipelineUnchecked(t) && stopsBeforeCodegen[dt.pipeline] {
 		dt.rejects = true
 	}
 	helpers, err := helperFiles(filepath.Join(c.suite, "helpers"), t)
@@ -757,7 +759,9 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 		return r, nil
 	}
 	// The unsupported features the parser finds, with recovery. A parse
-	// error that isn't about a feature is kc rejecting the test.
+	// error that isn't about a feature is kc rejecting the test, if kc
+	// rejects it: a file kc's parser rejects that kotlinc's grammar
+	// accepts kc lowers from psi's tree.
 	var parseErrs []diag
 	if c.comp.kotlinc == "" {
 		var features []diag
@@ -767,10 +771,6 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 			} else {
 				parseErrs = append(parseErrs, d)
 			}
-		}
-		if len(features) == 0 && !dt.rejects && len(parseErrs) > 0 {
-			// Valid code kc's parser doesn't parse.
-			features = parseErrs
 		}
 		if len(features) > 0 {
 			r.category, r.keys = catUnsupported, unsupportedKeys(features, true)
@@ -828,6 +828,11 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 	// A code generation error isn't a diagnostic: kc's checker accepted
 	// the test.
 	switch {
+	case !dt.rejects && rejected && len(parseErrs) > 0:
+		// Valid code kc's parser doesn't parse.
+		r.category, r.keys = catUnsupported, unsupportedKeys(parseErrs, true)
+		r.key = r.keys[0]
+		r.detail = fmt.Sprintf("%s:%d: %s", parseErrs[0].file, parseErrs[0].line, parseErrs[0].msg)
 	case dt.rejects && rejected:
 		r.category, r.key = catRejectsInvalid, "on an expected line"
 		if !dt.hitAny() && c.comp.kotlinc == "" {
@@ -874,6 +879,45 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 // LOWERINGS, the lowerings before a klib's serialization, is what the
 // tests whose error a lowering reports name.
 var stopsBeforeCodegen = map[string]bool{"FRONTEND": true, "FIR2IR": true, "LOWERINGS": true}
+
+// pipelineUnchecked reports whether Kotlin's test infrastructure at the
+// tag doesn't check the test's RUN_PIPELINE_TILL, so that a phase before
+// CODEGEN without an error marked is stale: kotlinc compiles the test.
+// Only its marks then say whether it is invalid. At v2.5.0 that is so of
+// a test with LANGUAGE_FEATURE_TOGGLED: its .disabled.kt variant runs
+// without the PhasedPipelineChecker
+// (AbstractFirLightTreeDiagnosticsWithLanguageFeatureDisabledTest) and
+// copies the directive of the main file, and PhasedPipelineChecker's
+// checkIfTestShouldBeUnmuted, which would report a main file that passes
+// the phase it names, is empty. Later versions check both, and move
+// such tests to CODEGEN. A test whose DIAGNOSTICS directive switches an
+// error off still stops where it says, as the error is there.
+// staleFrontend lists the other tests whose phase they moved.
+func (c *diagConfig) pipelineUnchecked(t *test) bool {
+	if staleFrontend[t.path] {
+		return true
+	}
+	if !t.has("LANGUAGE_FEATURE_TOGGLED") {
+		return false
+	}
+	for _, v := range t.values("DIAGNOSTICS") {
+		if n, ok := strings.CutPrefix(v, "-"); ok && c.sev[n] != sevWarning {
+			return false
+		}
+	}
+	return true
+}
+
+// staleFrontend are the tests without LANGUAGE_FEATURE_TOGGLED that stop
+// at FRONTEND by their RUN_PIPELINE_TILL but mark no error and that
+// kotlinc compiles, which Kotlin's later versions run to CODEGEN (see
+// pipelineUnchecked): a frontend that accepts the missing type of a
+// dependency's dependency, and a value class's secondary constructor,
+// which gets no version overload (KT-87505).
+var staleFrontend = map[string]bool{
+	"tests/j+k/missingTypeOfParameterInFakeOverride_1.kt":                true,
+	"testsWithStdLib/versionOverloads/valueClassSecondaryConstructor.kt": true,
+}
 
 // backendMessages are the beginnings of kc's messages for the JVM
 // backend's errors, which kc reports in its checker.
@@ -991,7 +1035,7 @@ func reportDiagnostics(c *diagConfig, rs []*result, dts []*diagTest, tag string)
 			}
 		}
 	}
-	fmt.Fprintf(&sb, "A test is invalid if it stops before the backend or marks an error: one that runs to it (`CODEGEN`) can mark the JVM backend's errors, such as `CONFLICTING_JVM_DECLARATIONS`. Of the tests run, %d stop at `FRONTEND` but mark no error: most add the `CHECK_TYPE` helpers, whose names (`_`) kotlinc reports outside the test infrastructure, and count as valid; the others leave their errors out with the `DIAGNOSTICS` directive. %d run to the backend and mark one. %d marked names have no declared severity (debug information, for one), and count as neither.\n\n",
+	fmt.Fprintf(&sb, "A test is invalid if it stops before the backend or marks an error: one that runs to it (`CODEGEN`) can mark the JVM backend's errors, such as `CONFLICTING_JVM_DECLARATIONS`. Of the tests run, %d stop at `FRONTEND` but mark no error: most add the `CHECK_TYPE` helpers, whose names (`_`) kotlinc reports outside the test infrastructure, or have a `RUN_PIPELINE_TILL` the test infrastructure doesn't check (`LANGUAGE_FEATURE_TOGGLED`), and count as valid; the others leave their errors out with the `DIAGNOSTICS` directive. %d run to the backend and mark one. %d marked names have no declared severity (debug information, for one), and count as neither.\n\n",
 		frontendNoError, backendError, len(unknown))
 
 	if len(unknown) > 0 {

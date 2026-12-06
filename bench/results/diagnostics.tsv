@@ -1261,11 +1261,11 @@ tests/callableReference/noCompatibilityResolveWithProressiveModeForNI.kt	accepts
 tests/callableReference/noExceptionOnRedCodeWithArrayLikeCall.kt	rejects invalid	on an expected line	
 tests/callableReference/nullableMarkAndStatics/companionBlockMembers.kt	skip	LANGUAGE	
 tests/callableReference/nullableMarkAndStatics/companionExtensions.kt	skip	LANGUAGE	
-tests/callableReference/nullableMarkAndStatics/companionObjectExtensions.disabled.kt	accepts invalid	(no error marked)	
+tests/callableReference/nullableMarkAndStatics/companionObjectExtensions.disabled.kt	accepts valid		
 tests/callableReference/nullableMarkAndStatics/companionObjectExtensions.kt	skip	LANGUAGE_FEATURE_TOGGLED	
 tests/callableReference/nullableMarkAndStatics/companionObjectExtensions_warning.kt	skip	LANGUAGE	
 tests/callableReference/nullableMarkAndStatics/companionObjectMembers.kt	accepts valid		
-tests/callableReference/nullableMarkAndStatics/enumStatics.disabled.kt	accepts invalid	(no error marked)	
+tests/callableReference/nullableMarkAndStatics/enumStatics.disabled.kt	accepts valid		
 tests/callableReference/nullableMarkAndStatics/enumStatics.kt	skip	LANGUAGE_FEATURE_TOGGLED	
 tests/callableReference/nullableMarkAndStatics/javaStatics.kt	accepts valid		
 tests/callableReference/nullableMarkAndStatics/typeArgsAndNullable.disabled.kt	rejects invalid	on an expected line	
@@ -1986,7 +1986,7 @@ tests/constantEvaluator/constant/strings.kt	accepts valid
 tests/constantEvaluator/constant/topLevelVal.kt	accepts valid		
 tests/constantEvaluator/constant/topLevelVar.kt	accepts valid		
 tests/constantEvaluator/constant/trim.kt	rejects invalid	on an expected line	
-tests/constantEvaluator/constant/typeAliasToUnsigned.kt	accepts invalid	(no error marked)	
+tests/constantEvaluator/constant/typeAliasToUnsigned.kt	accepts valid		
 tests/constantEvaluator/constant/uByteOperations.kt	accepts valid		
 tests/constantEvaluator/constant/uIntOperations.kt	accepts valid		
 tests/constantEvaluator/constant/uLongOperations.kt	accepts valid		
@@ -2124,7 +2124,7 @@ tests/contextParameters/dslMarker/dslMarkerOnFunctionType.kt	rejects invalid	on 
 tests/contextParameters/dslMarker/multipleDslMarkers.kt	rejects invalid	on an expected line	
 tests/contextParameters/expectActualMatch.kt	skip	LANGUAGE	
 tests/contextParameters/expectActualMismatch.kt	skip	LANGUAGE	
-tests/contextParameters/explicit/ambiguityBetweenRegularAndContextual.disabled.kt	accepts invalid	(no error marked)	
+tests/contextParameters/explicit/ambiguityBetweenRegularAndContextual.disabled.kt	accepts valid		
 tests/contextParameters/explicit/ambiguityBetweenRegularAndContextual.kt	skip	LANGUAGE_FEATURE_TOGGLED	
 tests/contextParameters/explicit/anonymousFunctions.kt	skip	LANGUAGE	
 tests/contextParameters/explicit/argumentPassedTwice.kt	skip	LANGUAGE	
@@ -2711,8 +2711,8 @@ tests/crvDifferent/overrideFullWithDisabledToPropagate.kt	accepts valid
 tests/crvDifferent/overridesWithAny.kt	accepts valid		
 tests/crvDifferent/unitActualization.kt	skip	LANGUAGE	
 tests/crvDifferent/unitOverrides.kt	accepts valid		
-tests/crvDisabled/contractDisabledErrorMessage.kt	accepts invalid	(no error marked)	
-tests/crvDisabled/disabledChecker.kt	accepts invalid	(no error marked)	
+tests/crvDisabled/contractDisabledErrorMessage.kt	accepts valid		
+tests/crvDisabled/disabledChecker.kt	accepts valid		
 tests/crvDisabled/underscore.kt	accepts valid		
 tests/crvFull/anonObjects.kt	accepts valid		
 tests/crvFull/basic.kt	accepts valid		
@@ -5937,7 +5937,7 @@ tests/j+k/ktij24272.kt	accepts valid
 tests/j+k/manyImplNotImplementedComplexHierarchy.kt	rejects invalid	on an expected line	
 tests/j+k/manyImplNotImplementedComplexHierarchy2.kt	rejects invalid	on an expected line	
 tests/j+k/matchers.kt	accepts valid		
-tests/j+k/missingTypeOfParameterInFakeOverride_1.kt	accepts invalid	(no error marked)	
+tests/j+k/missingTypeOfParameterInFakeOverride_1.kt	accepts valid		
 tests/j+k/missingTypeOfParameterInFakeOverride_2.kt	rejects invalid	on an expected line	
 tests/j+k/mutableIterator.kt	accepts valid		
 tests/j+k/nestedJavaGenericCallsAgainstExpectedType.kt	accepts valid		
@@ -8487,7 +8487,7 @@ tests/samConstructors/genericSam.kt	rejects invalid	on an expected line
 tests/samConstructors/genericSamInferenceFromExpectType.kt	rejects invalid	on an expected line	
 tests/samConstructors/kotlinSam.kt	accepts valid		
 tests/samConstructors/methodsFromAnyLike.kt	rejects invalid	on an expected line	
-tests/samConstructors/missingDependencySuperclass.disabled.kt	accepts invalid	(no error marked)	
+tests/samConstructors/missingDependencySuperclass.disabled.kt	accepts valid		
 tests/samConstructors/missingDependencySuperclass.kt	skip	LANGUAGE_FEATURE_TOGGLED	
 tests/samConstructors/missingDependencySuperclassKotlin.disabled.kt	rejects invalid	on an expected line	
 tests/samConstructors/missingDependencySuperclassKotlin.kt	skip	LANGUAGE_FEATURE_TOGGLED	
@@ -9717,7 +9717,7 @@ tests/typeAliasWithTypeArguments.kt	rejects invalid	on an expected line
 tests/typeArgumentNotWithinBoundsExplicitCast.kt	rejects invalid	on an expected line	
 tests/typeArgumentNotWithinBoundsExplicitCastWithBareTypes.kt	accepts valid		
 tests/typeArguments/actualTypealiasOnObject.kt	skip	LANGUAGE	
-tests/typeArguments/beforeSamConstructor.disabled.kt	rejects invalid	on an expected line	
+tests/typeArguments/beforeSamConstructor.disabled.kt	accepts valid		
 tests/typeArguments/beforeSamConstructor.kt	skip	LANGUAGE_FEATURE_TOGGLED	
 tests/typeArguments/inAnnotationsInPackages.disabled.kt	rejects invalid	on an expected line	
 tests/typeArguments/inAnnotationsInPackages.kt	skip	LANGUAGE_FEATURE_TOGGLED	
@@ -9729,10 +9729,10 @@ tests/typeArguments/inGetClassInTypeAliasToTypeAlias.kt	rejects invalid	on an ex
 tests/typeArguments/inLocalInnerInGetClass.kt	skip	LANGUAGE	
 tests/typeArguments/inNestedObject.disabled.kt	rejects invalid	on an expected line	
 tests/typeArguments/inNestedObject.kt	skip	LANGUAGE_FEATURE_TOGGLED	
-tests/typeArguments/inQualifiersBeforeStaticMembers.disabled.kt	rejects invalid	on an expected line	
+tests/typeArguments/inQualifiersBeforeStaticMembers.disabled.kt	accepts valid		
 tests/typeArguments/inQualifiersBeforeStaticMembers.kt	skip	LANGUAGE_FEATURE_TOGGLED	
 tests/typeArguments/inQualifiersInPackages.kt	skip	LANGUAGE_FEATURE_TOGGLED	
-tests/typeArguments/inReifiedTypeParameterInGetClass.disabled.kt	accepts invalid	(no error marked)	
+tests/typeArguments/inReifiedTypeParameterInGetClass.disabled.kt	accepts valid		
 tests/typeArguments/inReifiedTypeParameterInGetClass.kt	skip	LANGUAGE_FEATURE_TOGGLED	
 tests/typeArguments/inTypeAliasChainToObject.kt	skip	LANGUAGE	
 tests/typeArguments/inTypeAliasInGetClass.disabled.kt	rejects invalid	on an expected line	
@@ -10315,7 +10315,7 @@ testsWithAnyBackend/transitiveInlineCycle.kt	rejects invalid	on an expected line
 testsWithStdLib/ArrayOfNothing.kt	rejects invalid	on an expected line	
 testsWithStdLib/ArrayOfNothingDisabled.kt	skip	LANGUAGE	
 testsWithStdLib/CallCompanionProtectedNonStatic.kt	rejects invalid	on an expected line	
-testsWithStdLib/CallCompanionProtectedNonStaticGeneric.disabled.kt	rejects invalid	on an expected line	
+testsWithStdLib/CallCompanionProtectedNonStaticGeneric.disabled.kt	accepts valid		
 testsWithStdLib/CallCompanionProtectedNonStaticGeneric.kt	skip	LANGUAGE_FEATURE_TOGGLED	
 testsWithStdLib/CallToMainRedeclaredInMultiFile.kt	rejects invalid	on an expected line	
 testsWithStdLib/ClassIdDiagnosticRendering.kt	skip	LANGUAGE	
@@ -10327,7 +10327,7 @@ testsWithStdLib/RenameOnImportHidesDefaultImport.kt	rejects invalid	on an expect
 testsWithStdLib/addAllOnJavaCollection.kt	accepts valid		
 testsWithStdLib/addAllProjection.kt	rejects invalid	on an expected line	
 testsWithStdLib/ambiguityWithUnsignedSpecificity.kt	accepts valid		
-testsWithStdLib/annotationAndNonSmartcastInvalidatingLambda.kt	accepts invalid	(no error marked)	
+testsWithStdLib/annotationAndNonSmartcastInvalidatingLambda.kt	accepts valid		
 testsWithStdLib/annotationInWhileTrueLoopInExactlyOnceLambda.kt	accepts valid		
 testsWithStdLib/annotations/ClassObjectAnnotatedWithItsKClass.kt	accepts valid		
 testsWithStdLib/annotations/JvmSyntheticOnDelegate.kt	rejects invalid	on an expected line	
@@ -10505,7 +10505,7 @@ testsWithStdLib/callableReferences/ifWithCR.kt	rejects invalid	on an expected li
 testsWithStdLib/callableReferences/implicitTypes.kt	rejects invalid	on an expected line	
 testsWithStdLib/callableReferences/inferenceFromCallableReferenceType.kt	accepts valid		
 testsWithStdLib/callableReferences/inferenceFromExpectedType.kt	accepts valid		
-testsWithStdLib/callableReferences/javaClassPropertyReference.disabled.kt	accepts invalid	(no error marked)	
+testsWithStdLib/callableReferences/javaClassPropertyReference.disabled.kt	accepts valid		
 testsWithStdLib/callableReferences/javaClassPropertyReference.kt	skip	LANGUAGE_FEATURE_TOGGLED	
 testsWithStdLib/callableReferences/javaStatic.kt	rejects invalid	on an expected line	
 testsWithStdLib/callableReferences/manyCandidatesInference.kt	accepts valid		
@@ -11247,7 +11247,7 @@ testsWithStdLib/javaLangComparator.kt	accepts valid
 testsWithStdLib/killerTestSimplified3.kt	accepts valid		
 testsWithStdLib/killerTestSimplified3a.kt	accepts valid		
 testsWithStdLib/kotlinComparatorAlias.kt	accepts valid		
-testsWithStdLib/kt54220.kt	accepts invalid	(no error marked)	
+testsWithStdLib/kt54220.kt	accepts valid		
 testsWithStdLib/kt54410.kt	skip	API_VERSION	
 testsWithStdLib/kt55503.kt	rejects invalid	on an expected line	
 testsWithStdLib/kt55503_2.kt	accepts valid		
@@ -11598,7 +11598,7 @@ testsWithStdLib/versionOverloads/optionalBeforeNonOptional.kt	rejects invalid	on
 testsWithStdLib/versionOverloads/overridableFunction.kt	rejects invalid	on an expected line	
 testsWithStdLib/versionOverloads/overrideMember.kt	rejects invalid	on an expected line	
 testsWithStdLib/versionOverloads/propertySetterParameter.kt	rejects invalid	on an expected line	
-testsWithStdLib/versionOverloads/valueClassSecondaryConstructor.kt	accepts invalid	(no error marked)	
+testsWithStdLib/versionOverloads/valueClassSecondaryConstructor.kt	accepts valid		
 testsWithStdLib/versionOverloads/vararg.kt	rejects invalid	on an expected line	
 testsWithStdLib/versionOverloads/withJvmOverloads.kt	accepts valid		
 testsWithStdLib/versionOverloads/withLambdaDefaults.kt	accepts valid		
