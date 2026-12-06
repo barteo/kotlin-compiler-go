@@ -8,5 +8,6 @@ public class W {
     public void unspec(List<@NullnessUnspecified String> l) {}
     public void arr(@Nullable String[] a) {}
     public void sup(Comparator<? super @Nullable String> c) {}
+    public static @Nullable String maybe() { return null; }
     public void ext(Collection<? extends @Nullable CharSequence> c) {}
 }

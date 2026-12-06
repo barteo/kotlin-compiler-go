@@ -256,6 +256,12 @@ func (c *Checker) javaNullWarnings(n any, callees map[*syntax.Member]bool) {
 		if n.Type != nil && n.Sym != nil && n.Delegate == nil {
 			c.declMismatchWarning(n.Init, types.WarnNone, n.Sym.Type)
 		}
+	case *syntax.When:
+		// when (val x: J = e): a declaration of type J, as a val's.
+		if n.SubjType != nil && n.SubjSym != nil && n.Subject != nil {
+			c.noteWarnVar(n.SubjSym, n.SubjType, n.Subject)
+			c.declMismatchWarning(n.Subject, types.WarnNone, n.SubjSym.Type)
+		}
 	case *syntax.Call:
 		c.callNullWarnings(n)
 	case *syntax.Member:

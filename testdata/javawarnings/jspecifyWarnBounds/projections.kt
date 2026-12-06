@@ -43,3 +43,9 @@ fun inside(
     w.sup(c3) // WARNING TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS
     w.ext(e1); w.ext(a)
 }
+
+// A when's subject declared of a type null isn't of.
+fun whenSubject() = when (val s: String = W.maybe()) { // WARNING TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS
+    "a" -> 1
+    else -> s.length
+}
