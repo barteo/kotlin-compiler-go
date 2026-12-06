@@ -503,12 +503,17 @@ func (t *classTable) warnElems(pt types.Type, w types.WarnNull, nulls []classfil
 	if pt.K != types.Class || pt.A == nil || pt.IsFunc() || !t.warnAsArg(nil, scopes, "PARAMETER") {
 		return nil
 	}
+	u := typeUse{marked: true}
 	for _, n := range nulls {
 		if n.Target == classfile.TargetParam && n.Index == j && len(n.Path) > 0 && t.nullabilityDesc(n.Desc) {
-			return nil
+			d := warnTypeNullDesc(n.Desc)
+			if d == "" {
+				return nil // one this doesn't read inside types
+			}
+			u.add(n.Path, d, false)
 		}
 	}
-	e := (&typeUse{marked: true}).apply(pt, nil, true)
+	e := u.apply(pt, nil, true)
 	if e.A == pt.A {
 		return nil
 	}
@@ -516,11 +521,37 @@ func (t *classTable) warnElems(pt types.Type, w types.WarnNull, nulls []classfil
 	case types.WarnNullable:
 		e = e.Nullable()
 	case types.WarnNotNull:
+		// A Java collection is still both the mutable collection and
+		// the read-only one (types.Type.F).
+		f := javaCollection(e) && e.P
 		e = e.NonNull()
+		e.F = e.F || f
 	default:
 		return nil
 	}
 	return &e
+}
+
+// warnTypeNullDesc returns the descriptor of the nullability annotation
+// that kotlinc always reads which makes a type as the annotation of
+// descriptor d inside a parameter's type does for warnings (warnElems):
+// Chromium's, and jSpecify's at warn, which jspecifyView makes Chromium's,
+// as the JetBrains annotations, and jSpecify's @NullnessUnspecified, a
+// platform type, as itself; or d, one kotlinc always reads. It returns
+// "" for one that says nothing of nullability inside a type.
+func warnTypeNullDesc(d string) string {
+	switch d {
+	case chromiumNullable:
+		return javaNullableDesc
+	case chromiumNonNull:
+		return "Lorg/jetbrains/annotations/NotNull;"
+	case jsr305Unknown:
+		return "Lorg/jspecify/annotations/NullnessUnspecified;"
+	}
+	if _, ok := javaNullability[d]; ok || javaUnspecified[d] {
+		return d
+	}
+	return ""
 }
 
 // nullabilityDesc reports whether the annotation of descriptor d says a

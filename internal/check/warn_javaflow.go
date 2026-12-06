@@ -1,6 +1,8 @@
 package check
 
 import (
+	"fmt"
+
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -187,57 +189,82 @@ func (c *Checker) delegateWarnings(d *syntax.PropDecl) {
 	}
 }
 
-// warnArgType returns the type argument that the type of parameter p
-// (types.VarSym.WarnArg) of call x stands for, which the type of the
-// call's explicit receiver gives, and whether it is a Kotlin type that
-// null isn't of: String of a Callback<String>'s onResult(T).
-func (c *Checker) warnArgType(x *syntax.Call, p *types.VarSym) (types.Type, bool) {
-	m, ok := x.Fun.(*syntax.Member)
-	if !ok || m.Safe || m.X == nil || m.Static != nil {
-		return types.Type{}, false
-	}
-	tp := p.Type.Param()
-	cls, ok := tp.Owner.(*types.ClassSym)
-	if !ok {
-		return types.Type{}, false
+// receiverArg returns the type argument that the type of the explicit
+// receiver of call x gives the class's type parameter tp, and whether the
+// receiver's type is a platform type, whose invariant arguments are too:
+// String of a Callback<String>'s onResult(T), or a projection, * of a
+// Callback<*>.
+func (c *Checker) receiverArg(x *syntax.Call, tp *types.TypeParamSym) (arg types.Arg, platform, ok bool) {
+	cls, isClass := tp.Owner.(*types.ClassSym)
+	m, isMember := x.Fun.(*syntax.Member)
+	if !isClass || !isMember || m.Safe || m.X == nil || m.Static != nil {
+		return types.Arg{}, false, false
 	}
 	rt := unchecked(m.X).Type()
-	if rt.P || rt.K != types.Class {
-		return types.Type{}, false
+	if rt.K != types.Class {
+		return types.Arg{}, false, false
 	}
-	sup, ok := c.asSuper(rt.NonNull(), cls)
-	if !ok || sup.A == nil || tp.Index >= sup.A.Len() {
-		return types.Type{}, false
+	sup, found := c.asSuper(rt.NonNull(), cls)
+	if !found || sup.A == nil || tp.Index >= sup.A.Len() {
+		return types.Arg{}, false, false
 	}
 	a := sup.A.List[tp.Index]
-	if a.V != types.Inv || !kotlinNonNull(a.T) {
-		return types.Type{}, false
+	if a.Raw || a.V != types.Star && (a.T.HasVars() || hasInvalid(a.T, 0)) {
+		return types.Arg{}, false, false
 	}
-	return a.T, true
+	return a, rt.P, true
 }
 
-// warnParamType returns the type that parameter p of call x of f, of a
-// Java type parameter's type (types.VarSym.WarnArg), stands for, which
-// argument a is passed for: the type argument that the call's explicit
-// receiver's type gives a class's type parameter, or that the call gives
-// f's explicitly, or else a's type.
-func (c *Checker) warnParamType(x *syntax.Call, f *types.FunSym, p *types.VarSym, a syntax.Expr) types.Type {
+// capturedName returns how kotlinc names the type it captures of
+// projection a: CapturedType(*), CapturedType(out String).
+func capturedName(a types.Arg) string {
+	switch a.V {
+	case types.Star:
+		return "CapturedType(*)"
+	case types.Out:
+		return fmt.Sprintf("CapturedType(out %s)", a.T)
+	}
+	return fmt.Sprintf("CapturedType(in %s)", a.T)
+}
+
+// warnArgWarning warns of argument a of call x passed for parameter p,
+// of a Java class's type parameter's type that is as its argument is
+// (types.VarSym.WarnArg), if the type argument that the call's explicit
+// receiver's type gives it isn't a type null is of: a Kotlin type that
+// isn't nullable, as String of a Callback<String>'s onResult(T), or a
+// projection that captures a type null isn't of, * or out String, or in
+// String, whose capture null isn't of either.
+func (c *Checker) warnArgWarning(x *syntax.Call, p *types.VarSym, a syntax.Expr) {
+	arg, platform, ok := c.receiverArg(x, p.Type.Param())
+	switch {
+	case !ok:
+	case arg.V == types.Star || arg.V == types.Out || arg.V == types.In && !arg.T.N && !arg.T.P:
+		c.typeMismatchWarningText(a, capturedName(arg))
+	case arg.V == types.Inv && !platform && kotlinNonNull(arg.T):
+		c.typeMismatchWarningIn(a, types.WarnNotNull, true, arg.T, a)
+	}
+}
+
+// nonNullParamWarning warns of argument a of call x of f, passed for
+// parameter p, of a Java type parameter's type that is T & Any for
+// warnings (types.TypeParamSym.WarnBound), if a may be null: whatever
+// T stands for, the type argument that the call's explicit receiver
+// gives a class's type parameter, which the message names, or that the
+// call gives f's explicitly.
+func (c *Checker) nonNullParamWarning(x *syntax.Call, f *types.FunSym, p *types.VarSym, a syntax.Expr) {
 	if t := c.explicitArgType(x, f, p.Type); t != p.Type {
-		return t
+		c.typeMismatchWarningIn(a, types.WarnNotNull, true, t, a)
+		return
 	}
-	tp := p.Type.Param()
-	if cls, ok := tp.Owner.(*types.ClassSym); ok {
-		if m, ok := x.Fun.(*syntax.Member); ok && m.X != nil && m.Static == nil {
-			if rt := unchecked(m.X).Type(); rt.K == types.Class {
-				if sup, ok := c.asSuper(rt.NonNull(), cls); ok && sup.A != nil && tp.Index < sup.A.Len() {
-					if arg := sup.A.List[tp.Index]; arg.V == types.Inv && !arg.T.HasVars() && !hasInvalid(arg.T, 0) {
-						return arg.T
-					}
-				}
-			}
+	if arg, _, ok := c.receiverArg(x, p.Type.Param()); ok {
+		if arg.V != types.Inv {
+			c.typeMismatchWarningText(a, capturedName(arg)+" & Any")
+		} else {
+			c.typeMismatchWarningIn(a, types.WarnNotNull, true, arg.T, a)
 		}
+		return
 	}
-	return a.Type()
+	c.typeMismatchWarningIn(a, types.WarnNotNull, true, a.Type(), a)
 }
 
 // warnNullableSuperArg reports whether parameter p of call x, of a Java

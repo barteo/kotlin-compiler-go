@@ -968,11 +968,13 @@ func platform(t types.Type) types.Type {
 // parameters of Java method f, of class file member m, whose parameters'
 // annotations are those of f.Params from off: see warnNull.
 func (t *classTable) warnSignature(f *types.FunSym, m classfile.Member, off int, varargs bool, scopes []jsr305Scope) {
+	// A method's type parameters' bounds are by its class's defaults,
+	// not its own, as K2 reads them.
+	t.warnTypeParams(f.TypeParams, m.BoundAnnotations, scopes)
 	own := t.jsr305Defaults(m.Annotations)
 	if own != nil {
 		scopes = append([]jsr305Scope{own}, scopes...)
 	}
-	t.warnTypeParams(f.TypeParams, m.BoundAnnotations, scopes)
 	if f.Ret.P && m.Name != "<init>" {
 		rscopes := t.withTopDefaults(scopes, topTypeNulls(m.TypeNulls, classfile.TargetReturn, 0))
 		f.WarnRet = t.warnNull(retWarnAnnotations(m, f.Ret), rscopes, "METHOD", f.Ret.IsParam())
