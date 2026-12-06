@@ -80,8 +80,16 @@ type tableShared struct {
 	api string
 	// jsr is Library.SetJSR305's settings, the zero value for kotlinc's
 	// default.
-	jsr   JSR305
-	funcs *types.Functions // the interfaces of function types
+	jsr JSR305
+	// jspecify is Library.SetJSpecify's report level of jSpecify's
+	// annotations, levelUnset for kotlinc's default, strict (see
+	// loadJava).
+	jspecify ReportLevel
+	// jspecifyViews holds the views of Java classes' class files that
+	// loadJava returns, by the class path's *classfile.Info, in the
+	// root table.
+	jspecifyViews sync.Map
+	funcs         *types.Functions // the interfaces of function types
 	kotlinTable
 
 	// Results that depend only on loaded classes; those of the program's
@@ -120,7 +128,7 @@ func (t *classTable) withSources(cp *classpath.Path) *classTable {
 func (t *classTable) private() *classTable {
 	root := t.root()
 	n := newClassTable(root.cp)
-	n.serialization, n.hidden, n.javaTypes, n.api, n.jsr = root.serialization, root.hidden, root.javaTypes, root.api, root.jsr
+	n.serialization, n.hidden, n.javaTypes, n.api, n.jsr, n.jspecify = root.serialization, root.hidden, root.javaTypes, root.api, root.jsr, root.jspecify
 	if t.parent != nil {
 		return n.withSources(t.cp)
 	}
@@ -350,11 +358,14 @@ func (t *classTable) hasPackageTree(pkg string) bool {
 
 // load fills in a class's supertypes and public members.
 func (t *classTable) load(cls *types.ClassSym) {
-	info, err := t.cp.Load(cls.Name)
+	orig, err := t.cp.Load(cls.Name)
 	if err != nil {
 		cls.Missing = true
 		return
 	}
+	// The class's annotations and its methods' are orig's: info has
+	// jSpecify's as its report level makes them for nullability.
+	info := t.javaView(orig)
 	cls.JVMMethods = make(map[string]uint16, len(info.Methods))
 	for _, m := range info.Methods {
 		cls.JVMMethods[m.Name+m.Desc] = m.Access
@@ -376,7 +387,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 	cls.RecordComponents = info.RecordComponents
 	cls.MustUseReturnValues = slices.ContainsFunc(info.Invisible, mustUseAnnotation) || slices.ContainsFunc(info.Visible, mustUseAnnotation)
 	cls.ValueBased = slices.Contains(info.Visible, "Ljdk/internal/ValueBased;") || slices.Contains(info.Invisible, "Ljdk/internal/ValueBased;")
-	for _, a := range slices.Concat(info.Invisible, info.Visible) {
+	for _, a := range slices.Concat(orig.Invisible, orig.Visible) {
 		if strings.HasPrefix(a, "L") && strings.HasSuffix(a, ";") {
 			if c := t.class(a[1 : len(a)-1]); c != nil {
 				cls.Annotations = append(cls.Annotations, c)
@@ -488,7 +499,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 		cls.SourceOuter = t.class(info.Inner.Outer)
 	}
 	// jSpecify's null-marked code: the class's members' by default.
-	classMarked := t.javaTypes && !t.jsr.disabled() && t.nullMarkedClass(cls.Name, info)
+	classMarked := t.javaTypes && !t.defaultsDisabled() && t.nullMarkedClass(cls.Name, info)
 	if info.Sig != "" || len(outer) > 0 {
 		t.classSignature(cls, info.Sig, outer, info.BoundAnnotations, info.TypeNulls, classMarked)
 	}
@@ -510,7 +521,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 		scopes = t.jsr305Scopes(info)
 	}
 	supers := sync.OnceValue(func() map[string][]superMethod { return t.superMethods(info) })
-	for _, m := range info.Methods {
+	for mi, m := range info.Methods {
 		if m.Default != nil && info.Access&classfile.AccAnnotation != 0 {
 			if cls.AnnotationDefaults == nil {
 				cls.AnnotationDefaults = map[string]*classfile.ElementValue{}
@@ -547,7 +558,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 			// Kotlin does: outer.Inner(x) passes it.
 			f.Params = f.Params[1:]
 		}
-		marked := t.javaTypes && (m.NullMarked > 0 && !t.jsr.disabled() || m.NullMarked == 0 && classMarked)
+		marked := t.javaTypes && (m.NullMarked > 0 && !t.defaultsDisabled() || m.NullMarked == 0 && classMarked)
 		if sig != "" {
 			ok = t.methodSignature(f, cls, sig, len(f.Params), m.BoundAnnotations, m.TypeNulls, marked)
 		}
@@ -595,8 +606,8 @@ func (t *classTable) load(cls *types.ClassSym) {
 		f.Polymorphic = varargs && m.Access&classfile.AccNative != 0 && strings.HasPrefix(m.Desc, "([Ljava/lang/Object;)") &&
 			(cls.Name == "java/lang/invoke/MethodHandle" || cls.Name == "java/lang/invoke/VarHandle")
 		d, deprHidden := t.memberDeprecation(&m)
-		f.Annotations, f.Deprecated = m.Annotations, classFileDeprecation(d)
-		f.ReturnValue = t.javaReturnValue(cls, f, m.Annotations)
+		f.Annotations, f.Deprecated = orig.Methods[mi].Annotations, classFileDeprecation(d)
+		f.ReturnValue = t.javaReturnValue(cls, f, f.Annotations)
 		// @kotlin.Deprecated(level = HIDDEN) hides a Java method from calls.
 		f.Hidden = deprHidden
 		hideJDK(cls.Name, f)
@@ -850,7 +861,7 @@ func (t *classTable) superMethods(info *classfile.Info) map[string][]superMethod
 			continue
 		}
 		seen[name] = true
-		s, err := t.cp.Load(name)
+		s, err := t.loadJava(name)
 		if err != nil {
 			continue
 		}
@@ -892,7 +903,7 @@ func (t *classTable) mergeOverridden(f *types.FunSym, m classfile.Member, supers
 		// type parameter's, which the descriptor can't tell apart, and
 		// Object's equals's parameter.
 		marked := m2.Sig == "" && m.Name+m.Desc != "equals(Ljava/lang/Object;)Z" &&
-			!t.jsr.disabled() && (m2.NullMarked > 0 || m2.NullMarked == 0 && t.nullMarkedClass(s.name, s.info))
+			!t.defaultsDisabled() && (m2.NullMarked > 0 || m2.NullMarked == 0 && t.nullMarkedClass(s.name, s.info))
 		kind := func(as []string) nullKind {
 			if k := nullKindOf(as); k != nullNone || !marked {
 				return k
@@ -4593,7 +4604,7 @@ func platformDependentExt(f *types.FunSym) bool {
 // get(key) of a Java Map: Kotlin's Map.get returns V?, unless the Java
 // class's get is annotated not to return null.
 func (c *Checker) mapGet(x *syntax.Call, fn *syntax.Member, cls *types.ClassSym, t types.Type) types.Type {
-	if fn.Name == "get" && len(x.Args) == 1 && t.K != types.Invalid && c.isSubclassOf(cls, "java/util/Map") && !(x.Sym != nil && nonNullAnnotated(x.Sym.Annotations)) {
+	if fn.Name == "get" && len(x.Args) == 1 && t.K != types.Invalid && c.isSubclassOf(cls, "java/util/Map") && !(x.Sym != nil && c.u.ext.nonNullAnnotated(x.Sym.Annotations)) {
 		return t.Nullable()
 	}
 	return t
@@ -4618,9 +4629,11 @@ var nonNullAnnotations = map[string]bool{
 }
 
 // nonNullAnnotated reports whether annotations, a Java method's, mark its
-// result as never null.
-func nonNullAnnotated(annotations []string) bool {
-	return slices.ContainsFunc(annotations, func(a string) bool { return nonNullAnnotations[a] })
+// result as never null: jSpecify's only at its report level strict.
+func (t *classTable) nonNullAnnotated(annotations []string) bool {
+	return slices.ContainsFunc(annotations, func(a string) bool {
+		return nonNullAnnotations[a] && (t.jspecifyStrict() || jspecifyWarn[a] == "")
+	})
 }
 
 // allPlatform reports whether methods are all members that only the Java

@@ -37,16 +37,11 @@ const (
 
 // foreignSkip returns why a test isn't run for its annotations' report
 // levels, or "": kc has kotlinc's default report levels of the
-// annotations but JSR-305's (-Xjsr305, see jsr305Flags), and no options
-// to change them (-Xjspecify-annotations, -Xnullability-annotations), so a
-// test that sets one other than its default is skipped, of foreignSuite
-// or not (tests/smartCasts/kt87278/ sets jSpecify's).
+// annotations but JSR-305's (-Xjsr305, see jsr305Flags) and jSpecify's
+// (-Xjspecify-annotations, see jspecifyFlags), and no option to change
+// the others' (-Xnullability-annotations), so a test of foreignSuite that
+// sets one is skipped.
 func foreignSkip(t *test) string {
-	for _, v := range t.values("JSPECIFY_STATE") {
-		if v != "strict" {
-			return "JSPECIFY_STATE: " + v
-		}
-	}
 	if !strings.HasPrefix(t.path, foreignSuite) {
 		return ""
 	}
@@ -89,6 +84,19 @@ func jsr305Flags(t *test) []string {
 	}
 	for _, v := range t.values("JSR305_SPECIAL_REPORT") {
 		flags = append(flags, "-Xjsr305=@"+v)
+	}
+	return flags
+}
+
+// jspecifyFlags returns the -Xjspecify-annotations flag of test t's
+// JSPECIFY_STATE, for both compilers, as kotlinc's
+// JvmForeignAnnotationsConfigurator sets the level of jSpecify's
+// annotations by it, of foreignSuite or not (tests/smartCasts/kt87278/
+// sets it).
+func jspecifyFlags(t *test) []string {
+	var flags []string
+	for _, v := range t.values("JSPECIFY_STATE") {
+		flags = append(flags, "-Xjspecify-annotations="+v)
 	}
 	return flags
 }

@@ -389,7 +389,13 @@ func (t *classTable) forcedStars(name string, args []types.Arg) {
 	if t.cp == nil {
 		return
 	}
+	// jSpecify's annotations on the bounds force it at report level warn
+	// too, as in K2, though they don't make the bounds' types: only
+	// ignored are they absent.
 	info, err := t.cp.Load(name)
+	if err == nil && t.jspecify == LevelIgnore {
+		info = t.javaView(info)
+	}
 	if err != nil || info.Kotlin != nil || len(info.BoundAnnotations) == 0 || !strings.HasPrefix(info.Sig, "<") {
 		return
 	}

@@ -356,12 +356,12 @@ markup reads them: `@NotNull String...` makes the elements not null
 (`j+k/jSpecifyWithVarargs.kt`). Both compilers get
 the JSR-305 report levels of `JSR305_GLOBAL_REPORT`,
 `JSR305_MIGRATION_REPORT` and `JSR305_SPECIAL_REPORT` as `-Xjsr305`
-flags (`strict`, `under-migration:warn`, `@MyNonnull:ignore`). `kc` has
-`kotlinc`'s default report levels of the other annotations and no
-options to change them, so a test that sets one other than the default
-is skipped: `JSPECIFY_STATE` other than `strict` (outside
-`foreignAnnotationsTests/` too), `NULLABILITY_ANNOTATIONS` and
-`ANNOTATIONS_PATH`. So is a test that uses
+flags (`strict`, `under-migration:warn`, `@MyNonnull:ignore`), and the
+report level of jSpecify's annotations of `JSPECIFY_STATE` as
+`-Xjspecify-annotations` (outside `foreignAnnotationsTests/` too). `kc`
+has `kotlinc`'s default report levels of the other annotations and no
+option to change them, so a test that sets one is skipped:
+`NULLABILITY_ANNOTATIONS` and `ANNOTATIONS_PATH`. So is a test that uses
 `@UnderMigration`, a JSR-305 annotation's own report level, with a
 global level other than `warn` and no under-migration level: the
 infrastructure's markup then follows the annotation's own level, but

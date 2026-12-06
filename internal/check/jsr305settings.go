@@ -175,3 +175,20 @@ func (s JSR305) String() string {
 	}
 	return strings.Join(parts, ",")
 }
+
+// ParseJSpecify parses -Xjspecify-annotations's values, as kotlinc's
+// JavaTypeEnhancementStateParser.parseJspecifyReportLevel: ignore, warn
+// or strict, the last given winning, as kotlinc's single string option
+// keeps the last. It returns the report level of jSpecify's annotations,
+// strict (kotlinc 2.5's default) if no value is given, and kotlinc's
+// error for a value it doesn't know, which leaves the default.
+func ParseJSpecify(values []string) (ReportLevel, []string) {
+	if len(values) == 0 {
+		return LevelStrict, nil
+	}
+	v := values[len(values)-1]
+	if l := reportLevel(v); l != levelUnset {
+		return l, nil
+	}
+	return LevelStrict, []string{"Unrecognized -Xjspecify-annotations option: " + v + ". Possible values are 'ignore'/'warn'/'strict'"}
+}
