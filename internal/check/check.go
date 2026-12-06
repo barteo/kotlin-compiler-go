@@ -1059,6 +1059,17 @@ func (l *Library) SetJSR305(s JSR305) {
 	l.t.jsr = s
 }
 
+// SetJSpecify has the library read jSpecify's annotations on Java
+// declarations at report level l, kotlinc's -Xjspecify-annotations (see
+// ParseJSpecify): strict, the default, ignore or warn. Call it before the
+// library loads a class.
+func (l *Library) SetJSpecify(level ReportLevel) {
+	if level == LevelStrict {
+		level = levelUnset
+	}
+	l.t.jspecify = level
+}
+
 // Class returns the class of the class path with Kotlin class ID id
 // (a/b/Outer.Inner), as Kotlin sees it: kotlin/String is java/lang/String,
 // kotlin/collections/List java/util/List; nil if there is none. The

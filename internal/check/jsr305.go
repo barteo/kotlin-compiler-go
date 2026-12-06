@@ -223,7 +223,7 @@ func (t *classTable) packageAnnotations(name string) []string {
 		return as
 	}
 	if pi := pkg + "/" + packageInfoClass; t.cp.Has(pi) {
-		if info, err := t.cp.Load(pi); err == nil {
+		if info, err := t.loadJava(pi); err == nil {
 			as = slices.Concat(info.Visible, info.Invisible)
 		}
 	}
@@ -242,7 +242,7 @@ type jsr305Scope []jsr305Info
 
 // jsr305Defaults returns the defaults among the annotations as, or nil.
 func (t *classTable) jsr305Defaults(as []string) jsr305Scope {
-	if t.jsr.disabled() {
+	if t.defaultsDisabled() {
 		// kotlinc's disabledDefaultAnnotations.
 		return nil
 	}
@@ -279,7 +279,7 @@ func (t *classTable) jsr305Scopes(info *classfile.Info) []jsr305Scope {
 	}
 	add(slices.Concat(info.Visible, info.Invisible))
 	for k, in := 0, info.Inner; in != nil && in.Outer != "" && k < 16; k++ {
-		outer, err := t.cp.Load(in.Outer)
+		outer, err := t.loadJava(in.Outer)
 		if err != nil {
 			break
 		}
@@ -481,7 +481,7 @@ func (t *classTable) agreeWithOverridden(f *types.FunSym, m classfile.Member, in
 			continue
 		}
 		seen[name] = true
-		s, err := t.cp.Load(name)
+		s, err := t.loadJava(name)
 		if err != nil {
 			continue
 		}
@@ -535,7 +535,9 @@ func warnAnnotations(decl, top []string, t types.Type) []string {
 		}
 	}
 	for _, a := range top {
-		if a == chromiumNonNull || a == chromiumNullable {
+		// jsr305Unknown is jSpecify's @NullnessUnspecified at report
+		// level warn (jspecifyView).
+		if a == chromiumNonNull || a == chromiumNullable || a == jsr305Unknown {
 			out = append(out, a)
 		}
 	}

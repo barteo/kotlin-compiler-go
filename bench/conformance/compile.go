@@ -176,6 +176,7 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 		}
 		args = append(args, explicitAPIFlags(t, m)...)
 		args = append(args, jsr305Flags(t)...)
+		args = append(args, jspecifyFlags(t)...)
 		if v := moduleDirective(t, m, "API_VERSION"); v != "" && v != "LATEST" {
 			args = append(args, "-api-version", v)
 		}

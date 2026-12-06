@@ -39,7 +39,7 @@ func (l *Library) Layer(cp *classpath.Path) (*Library, bool) {
 		own[strings.ReplaceAll(pkg, "/", ".")] = true
 	}
 	n := newClassTable(cp)
-	n.serialization, n.hidden, n.javaTypes, n.api, n.jsr = t.serialization, t.hidden, t.javaTypes, t.api, t.jsr
+	n.serialization, n.hidden, n.javaTypes, n.api, n.jsr, n.jspecify = t.serialization, t.hidden, t.javaTypes, t.api, t.jsr, t.jspecify
 	n.base = t
 	if n.kotlin != t.kotlin {
 		return nil, false

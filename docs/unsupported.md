@@ -150,7 +150,8 @@ own tests.
     (`package-info`), androidx's `RecentlyNonNull` and
     `RecentlyNullable`, Vert.x's `@Nullable`, and Chromium's
     `@Nullable`, `@NonNull`, `@NullMarked` and `@NullUnmarked` (not
-    inside types, nor null-marked uses of type parameters). The
+    inside types, nor null-marked uses of type parameters), as
+    jSpecify's under `-Xjspecify-annotations=warn` (see below). The
     receiver warning
     is reported of an explicit receiver of a member, of an extension on
     a type that isn't nullable, of an operator or a `for` loop; the
@@ -184,8 +185,18 @@ own tests.
     `@UnderMigration` status is its level otherwise. Strict defaults
     don't reach type arguments, and a Java override's strict nullability
     is merged with the methods' it overrides only by the top of its
-    types. `kc` has no `-Xnullability-annotations` or
-    `-Xjspecify-annotations` options to change the other annotations'
+    types. `-Xjspecify-annotations` sets the report level of jSpecify's
+    annotations as `kotlinc`'s does: `strict`, the default, makes types
+    by them; `warn` only warns by them, as by Chromium's, which are
+    jSpecify's under other names: by `@Nullable` and `@NonNull` at the
+    top of a declaration's type and on its array elements, and by the
+    defaults of `@NullMarked` and `@NullUnmarked` there and on a
+    parameter's type arguments, with `@NullnessUnspecified` keeping a
+    platform type. Not inside other types, nor on type parameters'
+    bounds, so not `UPPER_BOUND_VIOLATED_BASED_ON_JAVA_ANNOTATIONS`.
+    `ignore` leaves them out, and with them the defaults of JSR-305 and
+    Chromium, as `kotlinc`'s `disabledDefaultAnnotations`. `kc` has no
+    `-Xnullability-annotations` option to change the other annotations'
     report levels.
   - Type checks and casts, such as `USELESS_IS_CHECK`,
     `IMPOSSIBLE_IS_CHECK_WARNING`, `USELESS_CAST` and
