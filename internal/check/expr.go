@@ -3603,6 +3603,9 @@ func (c *Checker) member(x *syntax.Member) types.Type {
 	if c.dotRecv == nil || c.dotRecv.X != syntax.Expr(x) {
 		// A package or a class without a companion as a value: a.b, a.b.C.
 		if name := c.qualifiedName(x); strings.Contains(name, ".") && c.packageName(name) {
+			if c.hasAnnotations(x) && c.annotatedPackage(x) {
+				return types.InvalidType // @A p1.p2
+			}
 			c.errorf(x.P, "EXPRESSION_EXPECTED_PACKAGE_FOUND", "expression expected, but a package name found")
 			return types.InvalidType
 		}
@@ -4114,6 +4117,9 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 	}
 	if id, ok := x.Fun.(*syntax.Ident); ok && id.Grouped {
 		return c.invoke(x, want, sink) // (a)(v): the value of a, not a function a
+	}
+	if m, ok := x.Fun.(*syntax.Member); ok {
+		c.parenthesizedPackage(m) // (p1.p2).foo()
 	}
 	if t, ok := c.safeChainInvoke(x, want, sink); ok {
 		return t
