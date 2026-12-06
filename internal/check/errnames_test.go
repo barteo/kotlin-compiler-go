@@ -1347,6 +1347,74 @@ abstract class CC7 : CH(), IF
 abstract class CA { internal abstract val x: Int }
 abstract class CA3 : CA(), IV
 `, []string{"4:CANNOT_INFER_VISIBILITY", "4:MANY_IMPL_MEMBER_NOT_IMPLEMENTED", "7:CANNOT_INFER_VISIBILITY", "7:MANY_IMPL_MEMBER_NOT_IMPLEMENTED", "9:MANY_IMPL_MEMBER_NOT_IMPLEMENTED"}},
+		// The left side of a reference to a static-like member, read as
+		// a type where it names a generic class or typealias: without
+		// its type arguments it is an error, with them the member
+		// ignores them. A companion's extension is the companion's
+		// without an expected type, also through a nullable typealias.
+		{"static-like members through a generic left side", `
+class G<A> { class Nested; companion object { fun cf() {} } }
+class NG { class Nested; companion object }
+enum class E { X }
+typealias GtoG<B> = G<B>
+typealias GtoNG<C> = NG
+typealias NGtoG = G<String>
+typealias TAtoNC = NG?
+fun NG.Companion.foo() {}
+object Obj
+fun Obj?.f3() {}
+typealias GTObj<K> = Obj
+fun test() {
+    G::Nested
+    GtoG::Nested
+    GtoNG::Nested
+    NG<*>::Nested
+    G<Int, Int>::Nested
+    GTObj?::f3
+    G::cf
+    G<*>::Nested
+    GtoNG<*>::Nested
+    NGtoG::Nested
+    NG::foo
+    TAtoNC::foo
+    GTObj<*>?::f3
+    E?::values
+}
+`, []string{"14:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "15:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "16:WRONG_NUMBER_OF_TYPE_ARGUMENTS",
+			"17:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "18:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "19:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "20:WRONG_NUMBER_OF_TYPE_ARGUMENTS"}},
+		// A return from a function, an anonymous function or a getter
+		// with an expression body and no return type, whose value is
+		// also checked against the type the body infers. A getter's
+		// type is the initializer's, if any; a setter is never one.
+		{"returns in expression bodies without a return type", `
+fun foo(s: String): String = s
+fun test1() = fun() = return 1
+fun test3() = fun(): Int = return 1
+fun test4() = fun() { return }
+fun test5(a: String?) = foo((fun() = return "")())
+var a3 = 1
+    get() = return field
+    set(value) = return Unit
+val a1: Int
+    get() = return 1
+val a2
+    get(): Int = return 1
+fun foo2(): Int = return 42
+fun foo5(b: Boolean) = when (1) { else -> { val foo = if (b) return "" else ""; foo } }
+fun foo4(): Int = run { return 42 }
+fun foo6() = fun() = run { return@run 1 }
+fun foo7() = return 1
+fun foo8() = run { return }
+val Int.ext get() = return 1
+open class B { open fun f() = 1 }
+class D : B() { override fun f() = return 1 }
+`, []string{"3:RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE",
+			"6:RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE", "8:RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE",
+			"15:RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE",
+			"18:IMPLICIT_NOTHING_RETURN_TYPE", "18:RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE", "18:RETURN_TYPE_MISMATCH",
+			"19:IMPLICIT_NOTHING_RETURN_TYPE", "19:RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE", "19:RETURN_TYPE_MISMATCH",
+			"20:IMPLICIT_NOTHING_PROPERTY_TYPE", "20:RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE", "20:RETURN_TYPE_MISMATCH",
+			"22:RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE", "22:RETURN_TYPE_MISMATCH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)
@@ -1355,6 +1423,42 @@ abstract class CA3 : CA(), IV
 				t.Errorf("got %s, want %s", strings.Join(got, " "), strings.Join(tc.want, " "))
 			}
 		})
+	}
+}
+
+// TestStaticLHSArityAtNames checks that a callable reference's left
+// side naming a generic class or typealias without its type arguments
+// is an error at the name, after its qualifiers, as in kotlinc.
+func TestStaticLHSArityAtNames(t *testing.T) {
+	src := `
+package a.b
+class G<A> { class Nested }
+typealias GtoNG<C> = G<Int>
+fun test() {
+    G::Nested
+    a.b.G::Nested
+    GtoNG?::Nested
+}
+`
+	want := []string{"6:5:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "7:9:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "8:5:WRONG_NUMBER_OF_TYPE_ARGUMENTS"}
+	if got := checkErrors(t, src, true); !slices.Equal(got, want) {
+		t.Errorf("got %s, want %s", strings.Join(got, " "), strings.Join(want, " "))
+	}
+}
+
+// TestReturnInExpressionBodyAt checks where kotlinc reports a return in
+// an expression body without a return type, and its value's mismatch
+// with the Nothing the body infers.
+func TestReturnInExpressionBodyAt(t *testing.T) {
+	src := `
+fun f() = fun() = return 1
+fun g() = return 42
+`
+	want := []string{"2:19:RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE",
+		"3:11:RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE", "3:18:RETURN_TYPE_MISMATCH"}
+	got := slices.DeleteFunc(checkErrors(t, src, true), func(s string) bool { return strings.HasSuffix(s, ":IMPLICIT_NOTHING_RETURN_TYPE") })
+	if !slices.Equal(got, want) {
+		t.Errorf("got %s, want %s", strings.Join(got, " "), strings.Join(want, " "))
 	}
 }
 

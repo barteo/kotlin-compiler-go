@@ -403,6 +403,14 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			r.Bound, r.BoundExpr = nil, nil
 		}
 	}
+	var st staticLHS
+	isStatic := false
+	if r.Type == nil || !c.valueLHS(r.Type) {
+		st, isStatic = c.staticRefLHS(r)
+		if st.typeOnly && !c.checkStaticLHS(st) {
+			return nil, types.InvalidType, false // GTObj?::f, of fun Obj?.f()
+		}
+	}
 	switch {
 	case r.Type != nil && c.valueLHS(r.Type):
 		// a<T>::foo or b?::foo of a property a or b, or of a b that is
@@ -420,18 +428,45 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		id.P = r.Type.P
 		r.BoundExpr = id
 		recv = func() syntax.Expr { return ident(r.Bound.Name) }
-	case r.Type != nil && r.Bound == nil && c.nullableObjectLHS(r) != nil:
+	case isStatic:
+		// A static-like member of a class, G<*>::Nested, E?::values (see
+		// staticLHS).
+		if !c.checkStaticLHS(st) {
+			return nil, types.InvalidType, false
+		}
+		switch st.kind {
+		case staticNested:
+			if e := st.cls; r.Name == "entries" && e.Entries != nil && c.u.ext.kotlin {
+				// An enum's entries and its nested class entries's
+				// constructor: as in K2, neither wins.
+				c.errorf(p, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s is both the entries of %s and the constructor of its nested class", refString(r), e.DisplayName())
+				return nil, types.InvalidType, false
+			}
+			nested = st.nested
+		case staticObject, staticCompanion:
+			// An object's members are bound to it, Registry::find, and
+			// so are a companion's, which the class doesn't have nor an
+			// extension of it: Level::parse, but B::foo is fun B.foo().
+			obj := st.objectLHS()
+			c.bindRef(r, c.value(obj, noWant))
+			r.BoundExpr = obj
+			recv = func() syntax.Expr { return ident(r.Bound.Name) }
+		default:
+			// E::valueOf, J::staticMethod.
+			recvType = c.classLitType(&syntax.TypeRef{P: st.namePos(), Name: st.name}, true).NonNull()
+			static = st.cls
+		}
+	case r.Type != nil && r.Bound == nil && c.builtinCompanionLHS(r) != nil:
 		// String?::hashCode, bound to String's companion (see
-		// nullableObjectLHS).
-		obj := c.nullableObjectLHS(r)
+		// builtinCompanionLHS).
+		obj := c.builtinCompanionLHS(r)
 		c.bindRef(r, c.value(obj, noWant))
 		r.BoundExpr = obj
 		recv = func() syntax.Expr { return ident(r.Bound.Name) }
 	case r.Type != nil:
 		recvType = c.classLitType(r.Type, true)
 		if recvType.K == types.Class && isJavaClass(recvType.C) {
-			static = recvType.C // JavaClass<*>::staticMethod
-			c.staticQualifierLHS(r, static)
+			static = recvType.C // JavaClass<*>::method, which may be static
 		}
 	case r.X == nil:
 	case r.Bound != nil:
@@ -480,7 +515,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		c.bindRef(r, t)
 		recv = func() syntax.Expr { return ident(r.Bound.Name) }
 	}
-	if recvType.K == types.Invalid && recv == nil && (r.Type != nil || r.X != nil && nested == nil) {
+	if recvType.K == types.Invalid && recv == nil && nested == nil && (r.Type != nil || r.X != nil) {
 		return nil, types.InvalidType, false
 	}
 	if r.X == nil && r.Type == nil {
@@ -579,9 +614,10 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			}
 		}
 		f := staticForm(ps)
-		if name, _ := c.typeName(r.X); c.lookupClass(name+"."+r.Name) == nil && nested.Outer != nil {
-			// Through a typealias, Alias::Nested: the class's own name,
-			// which a.b.Alias.Nested(...) isn't.
+		name, _ := c.typeName(r.X)
+		if nested.Outer != nil && (r.X == nil || c.lookupClass(name+"."+r.Name) == nil) {
+			// Through a typealias, Alias::Nested, or G<*>::Nested: the
+			// class's own name, which a.b.Alias.Nested(...) isn't.
 			outer := strings.NewReplacer("/", ".", "$", ".").Replace(nested.Outer.Name)
 			f.body = func() syntax.Expr {
 				var x syntax.Expr

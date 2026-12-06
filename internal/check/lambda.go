@@ -1378,6 +1378,7 @@ func (c *Checker) labeledReturn(x *syntax.Jump) bool {
 	}
 	lr := c.lrets[i]
 	x.Lambda = c.lambdas[i]
+	c.anonExprReturn(x.Lambda, x)
 	switch {
 	case lr.want.K == types.Unit:
 		if x.X != nil {
