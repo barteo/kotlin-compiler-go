@@ -153,7 +153,7 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 			c.repeated(a, cls, site, seen)
 			c.jvmAnnotation(a, cls, site)
 			c.compilerRequiredLiteralArgs(a, cls)
-			c.javaPositionalArgs(a, cls)
+			c.javaPositionalArgs(a, cls, func() bool { return c.annotationAliased(a, cls, owner, site, local) })
 		}
 		if targs := c.annotationSegmentArgs(a); len(targs) != len(a.TypeArgs) {
 			// @p<Int>.A: the arguments are a package's, not A's.
@@ -357,14 +357,23 @@ func (c *Checker) annotationParams(cls *types.ClassSym) []*types.VarSym {
 			}
 		}
 	}
-	slices.SortFunc(ps, func(a, b *types.VarSym) int {
-		switch {
-		case a.Name == b.Name:
-			return 0
-		case a.Name == "value" || b.Name != "value" && a.Name < b.Name:
+	// The value method first, then the others in the order the class
+	// file declares them, as in FIR: J("x", 1) passes value and then the
+	// first other element.
+	rank := func(name string) int {
+		if name == "value" {
 			return -1
 		}
-		return 1
+		if i := slices.Index(cls.AnnotationOrder, name); i >= 0 {
+			return i
+		}
+		return len(cls.AnnotationOrder)
+	}
+	slices.SortStableFunc(ps, func(a, b *types.VarSym) int {
+		if ra, rb := rank(a.Name), rank(b.Name); ra != rb {
+			return ra - rb
+		}
+		return strings.Compare(a.Name, b.Name)
 	})
 	return ps
 }

@@ -164,3 +164,16 @@ func (c *Checker) findAnnotation(as []syntax.Annotation, target, name, fq string
 	}
 	return nil
 }
+
+// annotationAliased reports whether annotation a of a declaration in
+// class owner, written on site, names class cls through a typealias,
+// looked up in the scope annotationClassOf resolves it in.
+func (c *Checker) annotationAliased(a *syntax.Annotation, cls *types.ClassSym, owner *types.ClassSym, site annotSite, local bool) bool {
+	saved := c.lookupCls
+	if !local && c.cls == nil && c.scope == nil {
+		c.lookupCls = annotationScope(owner, c.lookupCls, site)
+	}
+	defer func() { c.lookupCls = saved }()
+	al := c.lookupAlias(a.Name)
+	return al != nil && c.aliasClass(al) == cls
+}

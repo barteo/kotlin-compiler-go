@@ -120,11 +120,19 @@ func (c *Checker) staticRefLHS(r *syntax.CallableRef) (staticLHS, bool) {
 // class itself has no member nor extension of: Level::parse, but B::foo
 // is fun B.foo().
 func (c *Checker) companionCallable(cls *types.ClassSym, name string) bool {
-	if c.hasCallable(cls, name) || len(c.extCallees(name, cls.This())) > 0 || c.hasExtProp(name, cls.This()) {
+	if c.hasCallable(cls, name) || c.hasInner(cls, name) || len(c.extCallees(name, cls.This())) > 0 || c.hasExtProp(name, cls.This()) {
 		return false
 	}
 	comp := cls.Companion.This()
-	return c.hasCallable(cls.Companion, name) || len(c.extCallees(name, comp)) > 0 || c.hasExtProp(name, comp)
+	return c.hasCallable(cls.Companion, name) || c.hasInner(cls.Companion, name) || len(c.extCallees(name, comp)) > 0 || c.hasExtProp(name, comp)
+}
+
+// hasInner reports whether cls has an inner class name, its own or a
+// superclass's, whose constructor a reference names: G::Inner of class G
+// whose companion inherits Inner is the companion's, bound to it.
+func (c *Checker) hasInner(cls *types.ClassSym, name string) bool {
+	n, a := c.innerNamed(cls, name)
+	return n != nil && a == nil
 }
 
 // nullableRecvExt reports whether an extension named name takes a

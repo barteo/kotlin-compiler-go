@@ -99,14 +99,14 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 ### Errors by name
 
-kc reports 23914 of the 24755 expected errors (96.6%) on their lines under kotlinc's names, and 805 (3.3% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 23918 of the 24755 expected errors (96.6%) on their lines under kotlinc's names, and 801 (3.2% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
-Of those, 418 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 336 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 51 are *mixed*.
+Of those, 418 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 332 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 51 are *mixed*.
 
 | Kind | Errors | Most often |
 |:---|---:|:---|
 | secondary | 418 | `UNRESOLVED_REFERENCE` 81, `ARGUMENT_TYPE_MISMATCH` 43, `CANNOT_INFER_PARAMETER_TYPE` 37, `NONE_APPLICABLE` 11, `ANNOTATION_USED_AS_ANNOTATION_ARGUMENT` 10 |
-| other name | 336 | `UNRESOLVED_REFERENCE` 42, `NONE_APPLICABLE` 23, `ARGUMENT_TYPE_MISMATCH` 18, `INAPPLICABLE_CANDIDATE` 13, `WRONG_NUMBER_OF_TYPE_ARGUMENTS` 12 |
+| other name | 332 | `UNRESOLVED_REFERENCE` 42, `NONE_APPLICABLE` 23, `ARGUMENT_TYPE_MISMATCH` 18, `INAPPLICABLE_CANDIDATE` 13, `SMARTCAST_IMPOSSIBLE` 11 |
 | mixed | 51 | `CANNOT_INFER_PARAMETER_TYPE` 7, `INAPPLICABLE_CANDIDATE` 4, `UNRESOLVED_REFERENCE` 4, `UNRESOLVED_REFERENCE_WRONG_RECEIVER` 4, `ARGUMENT_TYPE_MISMATCH` 2 |
 
 The diagnostics kc reports most often under other names:
@@ -120,9 +120,9 @@ The diagnostics kc reports most often under other names:
 | `INAPPLICABLE_CANDIDATE` | 138 | 138 | 115 | 23 |
 | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 266 | 266 | 244 | 22 |
 | `NO_VALUE_FOR_PARAMETER` | 182 | 182 | 166 | 16 |
-| `WRONG_NUMBER_OF_TYPE_ARGUMENTS` | 241 | 241 | 226 | 15 |
 | `RETURN_TYPE_MISMATCH` | 438 | 436 | 422 | 14 |
 | `SMARTCAST_IMPOSSIBLE` | 187 | 187 | 176 | 11 |
+| `WRONG_NUMBER_OF_TYPE_ARGUMENTS` | 241 | 241 | 230 | 11 |
 | `ANNOTATION_USED_AS_ANNOTATION_ARGUMENT` | 10 | 10 | 0 | 10 |
 | `TOO_MANY_ARGUMENTS` | 122 | 122 | 112 | 10 |
 | `INVISIBLE_REFERENCE` | 531 | 531 | 522 | 9 |
@@ -167,7 +167,6 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `ARGUMENT_TYPE_MISMATCH` | `CANNOT_INFER_PARAMETER_TYPE` | 8 |
 | `ARGUMENT_TYPE_MISMATCH` | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 8 |
 | `UNRESOLVED_REFERENCE` | `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` | 8 |
-| `WRONG_NUMBER_OF_TYPE_ARGUMENTS` | `UNRESOLVED_REFERENCE` | 8 |
 | `CANNOT_INFER_PARAMETER_TYPE` | `ARGUMENT_TYPE_MISMATCH` | 6 |
 | `API_NOT_AVAILABLE` | `UNSUPPORTED_FEATURE` | 5 |
 | `CANNOT_INFER_PARAMETER_TYPE` | `OVERLOAD_RESOLUTION_AMBIGUITY,UNRESOLVED_REFERENCE` | 5 |
@@ -190,6 +189,7 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | `TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED,WRONG_NUMBER_OF_TYPE_ARGUMENTS` | 4 |
 | `UNSAFE_CALL` | `UNRESOLVED_REFERENCE` | 4 |
 | `VARIABLE_WITH_NO_TYPE_NO_INITIALIZER` | `SYNTAX` | 4 |
+| `WRONG_NUMBER_OF_TYPE_ARGUMENTS` | `UNRESOLVED_REFERENCE` | 4 |
 | `ARGUMENT_TYPE_MISMATCH` | `INNER_CLASS_CONSTRUCTOR_NO_RECEIVER` | 3 |
 | `ARGUMENT_TYPE_MISMATCH` | `NO_COMPANION_OBJECT` | 3 |
 | `ARGUMENT_TYPE_MISMATCH` | `UNSAFE_CALL` | 3 |
@@ -206,7 +206,7 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 
 | Error | Count |
 |:---|---:|
-| `UNRESOLVED_REFERENCE` | 48 |
+| `UNRESOLVED_REFERENCE` | 46 |
 | `ARGUMENT_TYPE_MISMATCH` | 29 |
 | `CANNOT_INFER_PARAMETER_TYPE` | 26 |
 | `INITIALIZER_TYPE_MISMATCH` | 10 |
@@ -248,9 +248,9 @@ At each step, the feature that unblocks the most tests given the ones before it.
 
 ## Warnings
 
-Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 4883 of the 5029 warnings the tests expect (97.1%) on their lines, and 30 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
+Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 4900 of the 5029 warnings the tests expect (97.4%) on their lines, and 30 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
 
-Of the 155 warnings kc reports, 116 are on every line the tests expect them and nowhere else; the table lists the other 39.
+Of the 158 warnings kc reports, 120 are on every line the tests expect them and nowhere else; the table lists the other 38.
 
 | Warning kc reports | Expected | On their lines | Elsewhere |
 |:---|---:|---:|---:|
@@ -269,7 +269,6 @@ Of the 155 warnings kc reports, 116 are on every line the tests expect them and 
 | `EXTENSION_SHADOWED_BY_MEMBER` | 75 | 73 | 0 |
 | `REDUNDANT_PROJECTION` | 61 | 61 | 2 |
 | `USELESS_ELVIS` | 50 | 49 | 0 |
-| `INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_WARNING` | 43 | 41 | 0 |
 | `NO_REFLECTION_IN_CLASS_PATH` | 37 | 36 | 1 |
 | `UNUSED_VARIABLE` | 35 | 35 | 10 |
 | `REDUNDANT_ELSE_IN_WHEN` | 33 | 31 | 0 |
@@ -299,8 +298,5 @@ The warnings the tests expect that kc doesn't report, as a backlog.
 | Warning | Count |
 |:---|---:|
 | `UPPER_BOUND_VIOLATED_BASED_ON_JAVA_ANNOTATIONS` | 16 |
-| `MISSING_DEPENDENCY_SUPERCLASS_WARNING` | 6 |
-| `POSITIONED_VALUE_ARGUMENT_FOR_JAVA_ANNOTATION_WARNING` | 5 |
-| `JAVA_CLASS_PROPERTY_REFERENCE_WARNING` | 4 |
 | `WRAPPED_LHS_IN_ASSIGNMENT_WARNING` | 1 |
 

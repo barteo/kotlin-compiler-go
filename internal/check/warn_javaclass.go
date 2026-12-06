@@ -53,3 +53,36 @@ func (c *Checker) javaClassOnCompanion(x *syntax.Member) {
 	}
 	c.warnf(x.P, "JAVA_CLASS_ON_COMPANION", "the resulting type of this 'javaClass' call is '%s' and not 'Class<%s>'; use '::class.java' to avoid confusion", x.Type(), class)
 }
+
+// javaClassRef reports kotlinc's JAVA_CLASS_PROPERTY_REFERENCE_WARNING
+// (an error from Kotlin 2.6, ForbidJavaClassPropertyReferences) on
+// reference lambda l if it is ::javaClass, x::javaClass or T::javaClass of
+// the standard library's extension property: a KProperty, not the class,
+// which x.javaClass and x::class.java are.
+func (c *Checker) javaClassRef(l *syntax.Lambda) {
+	if l.Ref.Name != "javaClass" {
+		return
+	}
+	var g *types.FunSym
+	if l.KProp != nil {
+		g = l.KProp.Getter
+	}
+	if g == nil && l.Body != nil && len(l.Body.Stmts) == 1 {
+		if s, ok := l.Body.Stmts[0].(*syntax.ExprStmt); ok {
+			switch x := s.X.(type) {
+			case *syntax.Member:
+				g = x.Getter
+			case *syntax.Ident:
+				// ::javaClass of an implicit receiver.
+				g = x.Getter
+				if g == nil && x.Member != nil {
+					g = x.Member.Getter
+				}
+			}
+		}
+	}
+	if g == nil || !g.Ext || g.Facade != "kotlin/jvm/JvmClassMappingKt" {
+		return
+	}
+	c.warnf(l.Ref.NameP, "JAVA_CLASS_PROPERTY_REFERENCE_WARNING", "'::javaClass' returns a property reference and is error-prone. Use '.javaClass' or '::class.java' to access the Java class of the receiver. This will become an error in language version 2.6. See: https://youtrack.jetbrains.com/issue/KTLC-375")
+}

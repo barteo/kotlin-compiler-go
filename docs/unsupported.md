@@ -21,17 +21,6 @@ own tests.
     `UPPER_BOUND_VIOLATED_BASED_ON_JAVA_ANNOTATIONS` and
     `UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_BASED_ON_JAVA_ANNOTATIONS`
     (but see below for the others).
-  - Those that become errors in Kotlin 2.6:
-    `INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_WARNING`
-    in part (`kc` reports it of a `?` before an object's member, a
-    companion's member or extension, an enum's or a Java class's static
-    member and a nested class's constructor, `C?::foo`, but not before an
-    inner class that an object or a companion inherits, `G?::Inner`),
-    `POSITIONED_VALUE_ARGUMENT_FOR_JAVA_ANNOTATION_WARNING`,
-    `JAVA_CLASS_PROPERTY_REFERENCE_WARNING` and
-    `MISSING_DEPENDENCY_SUPERCLASS_WARNING` (of a SAM constructor or
-    conversion whose interface has a supertype missing from the class
-    path).
   - Those of useless type arguments (KTLC-390), in part: `kc` reports
     `TYPE_ARGUMENTS_NOT_ALLOWED_WARNING` (of a package, of a qualifier
     before a static member or a SAM constructor, and of a reified type
@@ -866,6 +855,17 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   type doesn't resolve or names only classes deprecated with level
   `HIDDEN`, several of them, or of an inner class constructed without
   an outer instance, are reported, but not `Any`'s.)
+- Of a Java class whose class file names a supertype the class path
+  doesn't have, `kc` reports only `MISSING_DEPENDENCY_SUPERCLASS_WARNING`
+  of a SAM constructor or conversion to it, not the
+  `MISSING_DEPENDENCY_SUPERCLASS` errors `kotlinc` reports of the class's
+  other uses (calls of its members, its constructor calls, subclasses).
+  Of a Kotlin class of the class path, it reports both.
+- An instance of a Java annotation of the program's Java sources,
+  `J(x)`, must be given the arguments of the elements with default
+  values: `kc` doesn't evaluate a Java source's default values. Nor can
+  an instance of a library's annotation, Java or Kotlin, omit an
+  argument whose default value is an instance of a Java annotation.
 - Where annotations are written isn't checked for Java annotations
   without `@Target` or from Java sources, nor whether they repeat on a
   property or with a use-site target, nor, for any annotation, for

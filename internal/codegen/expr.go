@@ -2267,7 +2267,7 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 			g.builtinMember(x, rt)
 		})
 
-	case x.Ctor != nil && x.Ctor.KotlinAnnotation():
+	case x.Ctor != nil && (x.Ctor.KotlinAnnotation() || javaAnnotationClass(x.Ctor)):
 		g.annotationNew(x)
 
 	case x.Ctor != nil && x.Ctor.Value:

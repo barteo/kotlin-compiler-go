@@ -41,6 +41,10 @@ typealias TAtoNC = NC?
 class Outer<A> { class Nested }
 object Holder { class Inner }
 typealias GHolder<K> = Holder
+open class InnerBase { inner class In }
+class WithCompanion { companion object : InnerBase() }
+typealias TAtoWC = WithCompanion?
+class OwnInner : InnerBase() { companion object : InnerBase() }
 
 fun moreRefs() {
     CE?::values // INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_WARNING UNUSED_EXPRESSION
@@ -51,4 +55,9 @@ fun moreRefs() {
     Outer<*>::Nested // UNUSED_EXPRESSION
     Holder?::Inner // INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_WARNING UNUSED_EXPRESSION
     GHolder<Any>?::Inner // INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_WARNING UNUSED_EXPRESSION
+    WithCompanion::In // UNUSED_EXPRESSION
+    WithCompanion?::In // INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_WARNING UNUSED_EXPRESSION
+    TAtoWC::In // UNUSED_EXPRESSION
+    TAtoWC?::In // INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_WARNING UNUSED_EXPRESSION
+    OwnInner::In // UNUSED_EXPRESSION
 }
