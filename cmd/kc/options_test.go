@@ -33,6 +33,9 @@ func TestOptionFlags(t *testing.T) {
 		{[]string{"-Xjsr305=strict", "-Xjsr305=under-migration:warn,@a.N:ignore"}, 0, ""},
 		{[]string{"-Xjsr305=enable"}, 0, "kc: warning: Option 'enable' for -Xjsr305 flag is deprecated"},
 		{[]string{"-Xjsr305=strict", "-Xjsr305=ignore"}, 2, "kc: error: Conflict duplicating -Xjsr305 value: strict, ignore"},
+		{[]string{"-Xjspecify-annotations=warn"}, 0, ""},
+		{[]string{"-Xjspecify-annotations=ignore", "-Xjspecify-annotations=strict"}, 0, ""},
+		{[]string{"-Xjspecify-annotations=enable"}, 2, "kc: error: Unrecognized -Xjspecify-annotations option: enable. Possible values are 'ignore'/'warn'/'strict'"},
 	} {
 		var stderr strings.Builder
 		args := append(append([]string{"-no-jdk", "-d", out}, tc.flags...), src)

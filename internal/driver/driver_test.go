@@ -307,7 +307,8 @@ func moduleDeps(path string, outs map[string]string, def []string) []string {
 // flagOptions sets the options for kotlinc's flags -jvm-default (enable
 // without it, kotlinc's default),
 // -Xdebug, -Xmulti-platform, -Xjvm-expose-boxed, -jvm-target <version>,
-// -api-version <version> and -opt-in=<marker> among flags.
+// -api-version <version>, -Xjsr305=<level>, -Xjspecify-annotations=<level>
+// and -opt-in=<marker> among flags.
 func flagOptions(opts *Options, flags []string) {
 	opts.MultiPlatform = slices.Contains(flags, "-Xmulti-platform")
 	opts.NoJVMDefault = slices.Contains(flags, "-jvm-default=disable")
@@ -328,6 +329,13 @@ func flagOptions(opts *Options, flags []string) {
 		}
 	}
 	opts.JSR305, _, _ = check.ParseJSR305(jsr305)
+	var jspecify []string
+	for _, f := range flags {
+		if v, ok := strings.CutPrefix(f, "-Xjspecify-annotations="); ok {
+			jspecify = append(jspecify, v)
+		}
+	}
+	opts.JSpecify, _ = check.ParseJSpecify(jspecify)
 	for _, f := range flags {
 		if m, ok := strings.CutPrefix(f, "-opt-in="); ok {
 			opts.OptIns = append(opts.OptIns, m)

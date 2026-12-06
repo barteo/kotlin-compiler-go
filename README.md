@@ -49,7 +49,7 @@ How each number is measured, and the full tables with CPU time, are in
   lines, 96.5% under `kotlinc`'s names. Of the
   warnings, it reports more than 170 kinds, such as deprecations, opt-ins,
   useless and unchecked casts, unreachable code and unnecessary safe
-  calls: 98% of those the diagnostics tests expect.
+  calls: 97% of those the diagnostics tests expect.
 - **Anything but the JVM.** There is no Kotlin/Native, JS or Wasm, and no
   language versions.
 - **Incremental compilation, a Gradle plugin and IDE support.**
@@ -180,6 +180,7 @@ Arguments can be files or directories. Flags:
 | `-Xjvm-expose-boxed` | expose every declaration with value classes in its signature that `@JvmExposeBoxed` could expose, as in `kotlinc` |
 | `-api-version` | the version of the standard library's API the program may use, as in `kotlinc`: `2.2` to `2.5` (the default); declarations of a later `@SinceKotlin` version are unavailable |
 | `-Xjsr305` | the report level of JSR-305's nicknames and defaults (as Spring's `@Nullable` and `@NonNullApi`), as in `kotlinc`: `ignore`, `warn` (the default) or `strict`, `under-migration:level` and `@fq.Name:level`; may be repeated |
+| `-Xjspecify-annotations` | the report level of jSpecify's nullability annotations, as in `kotlinc`: `strict` (the default: they make types), `warn` (warnings only) or `ignore` (as if absent, and with them the defaults of JSR-305) |
 | `-Xdebug` | keep dead variables in suspend functions for debuggers, as in `kotlinc` |
 | `-j` | parallel workers (default: all CPUs) |
 | `-version` | print `kc`'s version and exit |
@@ -206,7 +207,7 @@ init script below ([Benchmark](docs/benchmark.md#results)).
 
 ### Use it in a Gradle build
 
-There is no Gradle plugin. [tools/gradle/use-kc.init.gradle.kts](tools/gradle/use-kc.init.gradle.kts) is an init script that makes every Kotlin/JVM compile task of a build run `kc` instead of `kotlinc`: `compileKotlin`, Android's `compile<Variant>Kotlin`, and a multiplatform module's `compileAndroidMain` and `compileKotlinJvm`. `kc` gets the task's own sources, Java sources, class path, friend paths, module name, `-jvm-default` mode, JVM target, explicit API mode, API version (`apiVersion` and `-api-version`), the markers it opts in to (`optIn` and `-opt-in`), `-Xjvm-expose-boxed` and `-Xjsr305` among its free arguments, `-Xmulti-platform` for a multiplatform module and Compose, kotlinx.serialization, Parcelize and Metro plugins, with Metro's options. A module compiles against its class path and then the JDK of its Java toolchain, so an Android module's `android.jar` stands in for the JDK's classes. Dexing, R8, javac and packaging then use `kc`'s classes. It is meant for fast local builds; CI and release builds should keep `kotlinc`.
+There is no Gradle plugin. [tools/gradle/use-kc.init.gradle.kts](tools/gradle/use-kc.init.gradle.kts) is an init script that makes every Kotlin/JVM compile task of a build run `kc` instead of `kotlinc`: `compileKotlin`, Android's `compile<Variant>Kotlin`, and a multiplatform module's `compileAndroidMain` and `compileKotlinJvm`. `kc` gets the task's own sources, Java sources, class path, friend paths, module name, `-jvm-default` mode, JVM target, explicit API mode, API version (`apiVersion` and `-api-version`), the markers it opts in to (`optIn` and `-opt-in`), `-Xjvm-expose-boxed`, `-Xjsr305` and `-Xjspecify-annotations` among its free arguments, `-Xmulti-platform` for a multiplatform module and Compose, kotlinx.serialization, Parcelize and Metro plugins, with Metro's options. A module compiles against its class path and then the JDK of its Java toolchain, so an Android module's `android.jar` stands in for the JDK's classes. Dexing, R8, javac and packaging then use `kc`'s classes. It is meant for fast local builds; CI and release builds should keep `kotlinc`.
 
 ```sh
 KC=$PWD/bin/kc ./gradlew assembleDebug --init-script /path/to/kotlin-compiler-go/tools/gradle/use-kc.init.gradle.kts

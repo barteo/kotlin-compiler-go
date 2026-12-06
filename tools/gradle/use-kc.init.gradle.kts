@@ -354,6 +354,9 @@ if (gradle.parent == null) {
       // The report levels of JSR-305's nicknames and defaults, as kotlinc's -Xjsr305, in order:
       // Spring's -Xjsr305=strict makes its @Nullable and @NonNullApi errors rather than warnings.
       freeArgs.filter { it.startsWith("-Xjsr305=") }.forEach { args += it }
+      // The report level of jSpecify's annotations, as kotlinc's -Xjspecify-annotations: warn
+      // or ignore for a module that isn't ready for their errors yet; the last one counts.
+      freeArgs.filter { it.startsWith("-Xjspecify-annotations=") }.forEach { args += it }
       // The API version the module may use of the libraries, its apiVersion (a KotlinVersion,
       // whose getVersion is "2.2"), or an -api-version of its free arguments, which come later.
       val freeApi = freeArgs.indices.mapNotNull { i ->

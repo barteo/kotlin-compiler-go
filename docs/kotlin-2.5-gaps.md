@@ -49,8 +49,9 @@ a test's toggled variant (`LANGUAGE_FEATURE_TOGGLED`) and its
 `JDK_KIND: FULL_JDK_21` tests (SkipHiddenObjectsInResolution,
 ForbidExposingLessVisibleTypesInInline,
 ProhibitNotNullSmartCastsBasedOnFlexibleComponentsInEqualities and
-SPREAD_ON_SIGNATURE_POLYMORPHIC_CALL_ERROR) pass, but for the tests that
-set `JSPECIFY_STATE: warn`, which kc has no option for.
+SPREAD_ON_SIGNATURE_POLYMORPHIC_CALL_ERROR) pass, those that set
+`JSPECIFY_STATE: warn` among them, which the harness passes as
+`-Xjspecify-annotations=warn`.
 
 The warnings of 2.5 that kc doesn't report, and those kotlinc 2.5 itself
 reports only with other language settings, are listed under "Warnings"

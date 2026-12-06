@@ -356,12 +356,12 @@ markup reads them: `@NotNull String...` makes the elements not null
 (`j+k/jSpecifyWithVarargs.kt`). Both compilers get
 the JSR-305 report levels of `JSR305_GLOBAL_REPORT`,
 `JSR305_MIGRATION_REPORT` and `JSR305_SPECIAL_REPORT` as `-Xjsr305`
-flags (`strict`, `under-migration:warn`, `@MyNonnull:ignore`). `kc` has
-`kotlinc`'s default report levels of the other annotations and no
-options to change them, so a test that sets one other than the default
-is skipped: `JSPECIFY_STATE` other than `strict` (outside
-`foreignAnnotationsTests/` too), `NULLABILITY_ANNOTATIONS` and
-`ANNOTATIONS_PATH`. So is a test that uses
+flags (`strict`, `under-migration:warn`, `@MyNonnull:ignore`), and the
+report level of jSpecify's annotations of `JSPECIFY_STATE` as
+`-Xjspecify-annotations` (outside `foreignAnnotationsTests/` too). `kc`
+has `kotlinc`'s default report levels of the other annotations and no
+option to change them, so a test that sets one is skipped:
+`NULLABILITY_ANNOTATIONS` and `ANNOTATIONS_PATH`. So is a test that uses
 `@UnderMigration`, a JSR-305 annotation's own report level, with a
 global level other than `warn` and no under-migration level: the
 infrastructure's markup then follows the annotation's own level, but
@@ -425,21 +425,21 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 11,608) | 9,440 | |
-| rejects invalid | 4,933 | 52.3% |
-| accepts valid | 4,505 | 47.7% |
+| run (of 11,608) | 9,501 | |
+| rejects invalid | 4,936 | 52.0% |
+| accepts valid | 4,563 | 48.0% |
 | rejects valid | 0 | |
 | parse/unsupported | 0 | |
 | accepts invalid | 2 | 0.0% |
 | crash | 0 | |
 
 `kc` agrees with `kotlinc` on all but 2 of the diagnostics tests it
-runs, and reports 24,692 of the 24,745 expected errors (99.8%) on their
-lines, 23,877 of them (96.5%) under the names `kotlinc` gives them (the
+runs, and reports 24,702 of the 24,755 expected errors (99.8%) on their
+lines, 23,887 of them (96.5%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 4,781 of the 4,864 expected warnings (98.3%), with 26 warnings on
-lines that expect none. It reports 232 errors on lines that expect
+and 4,883 of the 5,029 expected warnings (97.1%), with 30 warnings on
+lines that expect none. It reports 234 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
 none of them in a test `kotlinc` compiles.
 

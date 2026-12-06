@@ -2,6 +2,7 @@ package check
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -72,5 +73,33 @@ func TestJSR305Level(t *testing.T) {
 	}
 	if !parse("warn").Default() || parse("strict").Default() {
 		t.Error("Default: want only for warn")
+	}
+}
+
+func TestParseJSpecify(t *testing.T) {
+	for _, tc := range []struct {
+		values []string
+		want   ReportLevel
+		err    string
+	}{
+		{nil, LevelStrict, ""},
+		{[]string{"warn"}, LevelWarn, ""},
+		{[]string{"ignore"}, LevelIgnore, ""},
+		{[]string{"warn", "strict"}, LevelStrict, ""},
+		{[]string{"enable"}, LevelStrict, "Unrecognized -Xjspecify-annotations option: enable. Possible values are 'ignore'/'warn'/'strict'"},
+	} {
+		got, errs := ParseJSpecify(tc.values)
+		if got != tc.want || strings.Join(errs, "\n") != tc.err {
+			t.Errorf("ParseJSpecify(%q) = %s, %q; want %s, %q", tc.values, got, errs, tc.want, tc.err)
+		}
+	}
+	tt := newClassTable(nil)
+	tt.jspecify = LevelIgnore
+	if !tt.defaultsDisabled() || tt.jspecifyStrict() {
+		t.Error("jSpecify ignore: want defaults disabled, not strict")
+	}
+	tt.jspecify = levelUnset
+	if tt.defaultsDisabled() || !tt.jspecifyStrict() {
+		t.Error("jSpecify default: want defaults enabled, strict")
 	}
 }

@@ -126,6 +126,9 @@ type Options struct {
 	APIVersion string
 	// JSR305 is kotlinc's -Xjsr305: see check.Library.SetJSR305.
 	JSR305 check.JSR305
+	// JSpecify is kotlinc's -Xjspecify-annotations, check.ParseJSpecify's
+	// level, zero for its default, strict: see check.Library.SetJSpecify.
+	JSpecify check.ReportLevel
 	// Libraries, if set, keeps the class path and library for later
 	// compiles of the same configuration, and gives this compile those
 	// of an earlier one: see Libraries.
@@ -247,6 +250,7 @@ func newLibrary(cp *classpath.Path, opts Options) *check.Library {
 	lib.OptIns = opts.OptIns
 	lib.SetAPIVersion(opts.APIVersion)
 	lib.SetJSR305(opts.JSR305)
+	lib.SetJSpecify(opts.JSpecify)
 	if opts.KeepHidden {
 		lib.KeepHidden()
 	}

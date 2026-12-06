@@ -262,7 +262,7 @@ func (t *classTable) nullMarkedClass(name string, info *classfile.Info) bool {
 		return info.NullMarked > 0
 	}
 	if info.Inner != nil && info.Inner.Outer != "" {
-		if oi, err := t.cp.Load(info.Inner.Outer); err == nil {
+		if oi, err := t.loadJava(info.Inner.Outer); err == nil {
 			return t.nullMarkedClass(info.Inner.Outer, oi)
 		}
 	}
@@ -280,6 +280,6 @@ func (t *classTable) nullMarkedPackage(name string) bool {
 	if !t.cp.Has(pi) {
 		return false
 	}
-	info, err := t.cp.Load(pi)
+	info, err := t.loadJava(pi)
 	return err == nil && info.NullMarked > 0
 }
