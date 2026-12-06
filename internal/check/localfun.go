@@ -161,7 +161,7 @@ func (c *Checker) localFun(s *syntax.LocalFun) {
 		rets := []exprRet{}
 		c.exprRets = &rets
 		t := c.safeUnit(d.ExprBody, types.ApproxFlexNothing(c.expr(d.ExprBody, noWant)))
-		defer c.checkExprReturns(rets, t, d.Name)
+		defer c.checkExprReturns(rets, t)
 		if t.K == types.Range {
 			c.errorf(d.ExprBody.Pos(), "", "ranges are only supported in 'for' loops and 'in' checks")
 			t = types.InvalidType
