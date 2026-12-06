@@ -78,9 +78,11 @@ func (t *classTable) javaView(info *classfile.Info) *classfile.Info {
 
 // jspecifyView returns info, or a copy of it in which jSpecify's
 // annotations are as t.jspecify, warn or ignore, makes them: Chromium's
-// (jspecifyWarn), or absent. Those on type parameters' bounds are
-// absent at either, as Chromium's annotations there mean nothing to
-// kotlinc's warnings, and no class or method is null-marked by them.
+// (jspecifyWarn), or absent. Those on the top of type parameters' bounds
+// (BoundAnnotations) are Chromium's too at warn, which give the bounds
+// for warnings only (types.TypeParamSym.WarnBound); the type annotations
+// on bounds are absent at either, and no class or method is null-marked
+// by them.
 func (t *classTable) jspecifyView(info *classfile.Info) *classfile.Info {
 	warn := t.jspecify == LevelWarn
 	adjust := func(as []string) []string {
@@ -97,10 +99,10 @@ func (t *classTable) jspecifyView(info *classfile.Info) *classfile.Info {
 		}
 		return out
 	}
-	drop := func(bs [][]string) [][]string {
+	bounds := func(bs [][]string) [][]string {
 		var out [][]string
 		for i, as := range bs {
-			if kept := slices.DeleteFunc(slices.Clone(as), func(a string) bool { _, ok := jspecifyWarn[a]; return ok }); len(kept) != len(as) {
+			if kept := adjust(as); !slices.Equal(kept, as) {
 				if out == nil {
 					out = slices.Clone(bs)
 				}
@@ -147,7 +149,7 @@ func (t *classTable) jspecifyView(info *classfile.Info) *classfile.Info {
 				}
 				m.ParamAnnotations = ps
 			}
-			m.BoundAnnotations = drop(m.BoundAnnotations)
+			m.BoundAnnotations = bounds(m.BoundAnnotations)
 			m.TypeNulls = typeNulls(m.TypeNulls)
 			m.NullMarked = 0
 		}
@@ -156,7 +158,7 @@ func (t *classTable) jspecifyView(info *classfile.Info) *classfile.Info {
 	v := *info
 	v.Visible, v.Invisible = adjust(info.Visible), adjust(info.Invisible)
 	v.Fields, v.Methods = members(info.Fields), members(info.Methods)
-	v.BoundAnnotations = drop(info.BoundAnnotations)
+	v.BoundAnnotations = bounds(info.BoundAnnotations)
 	v.TypeNulls = typeNulls(info.TypeNulls)
 	v.NullMarked = 0
 	return &v

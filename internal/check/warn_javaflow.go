@@ -216,6 +216,79 @@ func (c *Checker) warnArgType(x *syntax.Call, p *types.VarSym) (types.Type, bool
 	return a.T, true
 }
 
+// warnParamType returns the type that parameter p of call x of f, of a
+// Java type parameter's type (types.VarSym.WarnArg), stands for, which
+// argument a is passed for: the type argument that the call's explicit
+// receiver's type gives a class's type parameter, or that the call gives
+// f's explicitly, or else a's type.
+func (c *Checker) warnParamType(x *syntax.Call, f *types.FunSym, p *types.VarSym, a syntax.Expr) types.Type {
+	if t := c.explicitArgType(x, f, p.Type); t != p.Type {
+		return t
+	}
+	tp := p.Type.Param()
+	if cls, ok := tp.Owner.(*types.ClassSym); ok {
+		if m, ok := x.Fun.(*syntax.Member); ok && m.X != nil && m.Static == nil {
+			if rt := unchecked(m.X).Type(); rt.K == types.Class {
+				if sup, ok := c.asSuper(rt.NonNull(), cls); ok && sup.A != nil && tp.Index < sup.A.Len() {
+					if arg := sup.A.List[tp.Index]; arg.V == types.Inv && !arg.T.HasVars() && !hasInvalid(arg.T, 0) {
+						return arg.T
+					}
+				}
+			}
+		}
+	}
+	return a.Type()
+}
+
+// warnNullableSuperArg reports whether parameter p of call x, of a Java
+// class's type parameter's type, stands for a type argument of a Java
+// supertype of the call's explicit receiver's type that Java annotations
+// kotlinc only warns by make nullable (types.ClassSym.WarnSupers): a
+// call that kotlinc doesn't warn of, as foo(null) on an AKN of class AKN
+// extends SelfType<@Nullable AK>, whose T the call's foo(T) takes.
+func (c *Checker) warnNullableSuperArg(x *syntax.Call, p *types.VarSym) bool {
+	tp := p.Type.Param()
+	cls, ok := tp.Owner.(*types.ClassSym)
+	m, mok := x.Fun.(*syntax.Member)
+	if !ok || !mok || m.X == nil || m.Static != nil {
+		return false
+	}
+	rt := unchecked(m.X).Type()
+	if rt.K != types.Class {
+		return false
+	}
+	sup, ok := c.asSuper(rt.NonNull(), cls)
+	if !ok || sup.A == nil || tp.Index >= sup.A.Len() || !sup.A.List[tp.Index].T.P {
+		return false
+	}
+	wsup, ok := c.warnAsSuper(rt.NonNull(), cls, 0)
+	return ok && wsup.A != nil && tp.Index < wsup.A.Len() && wsup.A.List[tp.Index].T.N && !wsup.A.List[tp.Index].T.P
+}
+
+// warnAsSuper returns t's supertype of class cls as the Java annotations
+// kotlinc only warns by make the type arguments of Java classes'
+// supertypes (types.ClassSym.WarnSupers), and whether t has one; depth
+// bounds the classes followed.
+func (c *Checker) warnAsSuper(t types.Type, cls *types.ClassSym, depth int) (types.Type, bool) {
+	if t.K != types.Class || t.C == nil || depth > 32 {
+		return types.Type{}, false
+	}
+	if t.C == cls {
+		return t, true
+	}
+	supers := t.C.WarnSupers
+	if supers == nil {
+		supers = t.C.Supers
+	}
+	s := classSubst(t)
+	for _, st := range supers {
+		if r, ok := c.warnAsSuper(s.Apply(st), cls, depth+1); ok {
+			return r, true
+		}
+	}
+	return types.Type{}, false
+}
+
 // elemsWarning warns of argument a passed for parameter p, whose type for
 // warnings, p.WarnElems, Java annotations kotlinc only warns by make not
 // null inside, if a's Kotlin type is of p's type but not of that one:

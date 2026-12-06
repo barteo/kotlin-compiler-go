@@ -2190,6 +2190,7 @@ func (c *Checker) checkBoundsOf(t types.Type, ref *syntax.TypeRef, n int) {
 		if len(ref.Args) == len(t.A.List) || len(ref.Args) == n {
 			p = ref.Args[i].P
 		}
+		held := true
 		for _, b := range ps[i].Bounds {
 			// A bound on a star-projected parameter, C : B in
 			// Constrain<U, *, in T>, says nothing to check against.
@@ -2197,6 +2198,7 @@ func (c *Checker) checkBoundsOf(t types.Type, ref *syntax.TypeRef, n int) {
 				continue
 			}
 			if b = s.Apply(b); !c.subtype(a.T, b) {
+				held = false
 				if alias := c.lookupAlias(ref.Name); alias != nil && ref.Name != "" && c.aliasClass(alias) == t.C {
 					// N<String> for typealias N<T> = Num<T>, as K2 names it,
 					// but not a class deeper in the expansion: TK of
@@ -2207,7 +2209,27 @@ func (c *Checker) checkBoundsOf(t types.Type, ref *syntax.TypeRef, n int) {
 				}
 			}
 		}
+		if held {
+			c.warnBoundViolated(p, ps[i], a.T)
+		}
 	}
+}
+
+// warnBoundViolated warns of type argument t, at p, for Java type
+// parameter tp, whose bound Java annotations kotlinc only warns by make
+// not null (types.TypeParamSym.WarnBound), if t is a Kotlin type null is
+// of: String? or an unbounded T for a T in a @NullMarked class, in
+// jSpecify's warn mode. Its bounds themselves are known to hold.
+func (c *Checker) warnBoundViolated(p syntax.Pos, tp *types.TypeParamSym, t types.Type) {
+	if tp.WarnBound != types.WarnNotNull || t.K == types.Invalid || t.P || t.HasVars() || hasInvalid(t, 0) || c.subtype(t, types.AnyType) {
+		return
+	}
+	b := types.AnyType
+	if len(tp.Bounds) > 0 {
+		b = tp.Bounds[0]
+	}
+	c.warnf(p, "UPPER_BOUND_VIOLATED_BASED_ON_JAVA_ANNOTATIONS",
+		"type argument is not within its bounds: type parameter '%s' must be subtype of '%s', but actual: '%s'.", tp.Name, b.Platform(), t)
 }
 
 // starOf reports whether t's argument for its class's type parameter p

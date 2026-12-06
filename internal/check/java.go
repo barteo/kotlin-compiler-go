@@ -526,6 +526,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 	var scopes []jsr305Scope // the defaults of JSR-305's qualifier around the members
 	if t.javaTypes {
 		scopes = t.jsr305Scopes(info)
+		t.warnTypeParams(cls.TypeParams[:len(cls.TypeParams)-cls.OuterParams], info.BoundAnnotations, scopes)
 	}
 	supers := sync.OnceValue(func() map[string][]superMethod { return t.superMethods(info) })
 	for mi, m := range info.Methods {
@@ -971,6 +972,7 @@ func (t *classTable) warnSignature(f *types.FunSym, m classfile.Member, off int,
 	if own != nil {
 		scopes = append([]jsr305Scope{own}, scopes...)
 	}
+	t.warnTypeParams(f.TypeParams, m.BoundAnnotations, scopes)
 	if f.Ret.P && m.Name != "<init>" {
 		rscopes := t.withTopDefaults(scopes, topTypeNulls(m.TypeNulls, classfile.TargetReturn, 0))
 		f.WarnRet = t.warnNull(retWarnAnnotations(m, f.Ret), rscopes, "METHOD", f.Ret.IsParam())
@@ -982,8 +984,34 @@ func (t *classTable) warnSignature(f *types.FunSym, m classfile.Member, off int,
 		as := paramWarnAnnotations(m, j, off, p.Type)
 		pscopes := t.paramScopes(m, j, off, scopes)
 		p.WarnNull = t.warnNull(as, pscopes, "PARAMETER", p.Type.IsParam())
-		p.WarnArg = p.WarnNull == types.WarnNone && classTypeParam(p.Type) && t.warnAsArg(as, pscopes, "PARAMETER")
+		p.WarnArg = p.WarnNull == types.WarnNone && p.Type.K == types.TypeParam && t.warnAsArg(as, pscopes, "PARAMETER")
 		p.WarnElems = t.warnElems(p.Type, p.WarnNull, m.TypeNulls, j, pscopes)
+	}
+}
+
+// warnTypeParams sets the bounds, for warnings, of Java type parameters
+// tps, whose bounds' annotations are bounds, by the defaults of the
+// declarations around them, scopes (types.TypeParamSym.WarnBound): in
+// code null-marked by annotations kotlinc only warns by, a bound that
+// isn't annotated nullable or unspecified, nor another type parameter,
+// isn't null.
+func (t *classTable) warnTypeParams(tps []*types.TypeParamSym, bounds [][]string, scopes []jsr305Scope) {
+	if len(tps) == 0 || !t.warnAsArg(nil, scopes, "PARAMETER") {
+		return
+	}
+	for i, tp := range tps {
+		var as []string
+		if i < len(bounds) {
+			as = bounds[i]
+		}
+		_, nullable := boundNullability(as)
+		switch {
+		case nullable || slices.Contains(as, chromiumNullable):
+			tp.WarnBound = types.WarnNullable
+		case slices.Contains(as, jsr305Unknown) || nullKindOf(as) == nullUnspecified:
+		case slices.Contains(as, chromiumNonNull) || len(tp.Bounds) == 0 || tp.Bounds[0].K != types.TypeParam:
+			tp.WarnBound = types.WarnNotNull
+		}
 	}
 }
 

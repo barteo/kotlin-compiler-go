@@ -221,10 +221,11 @@ func starArgBound(sup types.Type, i int) types.Type {
 }
 
 // selfBound reports whether the only bound of tp, a type parameter of cls,
-// is cls's class type of tp and no other parameter: T : Out3<T>.
+// is cls's class type of tp and no other parameter: T : Out3<T>, or a
+// Java class's S extends SelfType<S>, SelfType<S!>!.
 func selfBound(cls *types.ClassSym, tp *types.TypeParamSym) bool {
 	b := tp.Bounds[0]
-	if b.K != types.Class || b.C != cls || b.N || b.A.Len() != len(cls.TypeParams) {
+	if b.K != types.Class || b.C != cls || b.N && !b.P || b.A.Len() != len(cls.TypeParams) {
 		return false
 	}
 	for j, a := range b.A.List {

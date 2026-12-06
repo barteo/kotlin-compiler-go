@@ -539,15 +539,6 @@ func (t *classTable) nullabilityDesc(d string) bool {
 	return (ji.nickname || ji.defaults != nil) && ji.level != LevelIgnore
 }
 
-// classTypeParam reports whether t is a use of a class's type parameter.
-func classTypeParam(t types.Type) bool {
-	if t.K != types.TypeParam {
-		return false
-	}
-	_, ok := t.Param().Owner.(*types.ClassSym)
-	return ok
-}
-
 // agreeWithOverridden keeps the nullability, for warnings, of the result
 // and parameters of Java method f, of member m of class info, only where
 // the methods it overrides have the same: kotlinc merges an override's

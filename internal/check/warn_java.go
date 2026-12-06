@@ -338,6 +338,11 @@ func (c *Checker) callNullWarnings(x *syntax.Call) {
 			continue
 		}
 		p := f.Params[i]
+		if p.WarnArg && p.Type.Param().WarnBound == types.WarnNotNull && !c.warnNullableSuperArg(x, p) {
+			// T & Any: no nullable argument, whatever T stands for.
+			c.typeMismatchWarningIn(a, types.WarnNotNull, true, c.warnParamType(x, f, p, a), a)
+			continue
+		}
 		if p.WarnArg {
 			if t, ok := c.warnArgType(x, p); ok {
 				c.typeMismatchWarningIn(a, types.WarnNotNull, true, t, a)
