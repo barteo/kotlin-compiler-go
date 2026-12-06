@@ -855,12 +855,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   type doesn't resolve or names only classes deprecated with level
   `HIDDEN`, several of them, or of an inner class constructed without
   an outer instance, are reported, but not `Any`'s.)
-- Of a Java class whose class file names a supertype the class path
-  doesn't have, `kc` reports only `MISSING_DEPENDENCY_SUPERCLASS_WARNING`
-  of a SAM constructor or conversion to it, not the
-  `MISSING_DEPENDENCY_SUPERCLASS` errors `kotlinc` reports of the class's
-  other uses (calls of its members, its constructor calls, subclasses).
-  Of a Kotlin class of the class path, it reports both.
 - An instance of a Java annotation of the program's Java sources,
   `J(x)`, must be given the arguments of the elements with default
   values: `kc` doesn't evaluate a Java source's default values. Nor can

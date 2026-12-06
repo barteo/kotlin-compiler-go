@@ -1169,7 +1169,8 @@ type ClassSym struct {
 	AnnotationOrder []string
 	// MissingJavaSupers stand for the supertypes a Java class file names
 	// that the class path doesn't have, which Super and Interfaces leave
-	// out: only SAM conversions warn of them (see check's missingdep.go).
+	// out: uses of the class are errors, and SAM conversions to it
+	// warnings (see check's missingdep.go).
 	MissingJavaSupers []*ClassSym
 	// Retention and Targets are set on annotation classes, the program's
 	// and the class path's.

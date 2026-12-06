@@ -2,7 +2,10 @@ package driver
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -101,5 +104,82 @@ fun interface Sam { fun foo(x: @Anno String) }
 	err = Compile([]string{path}, Options{OutDir: filepath.Join(dir, "ctor"), Jobs: 1, ClassPath: []string{std, lib}})
 	if err == nil || strings.Count(err.Error(), "\n") != 0 || !strings.Contains(err.Error(), "ctor.kt:5:11: cannot access 'r.Missed' which is a supertype of 'l.Impl'") {
 		t.Errorf("constructor call: got %v", err)
+	}
+
+	// A Java class file whose supertype the class path doesn't have:
+	// javac's lib against dep, and app against lib alone. The lines and
+	// columns kotlinc 2.5.0 reports MISSING_DEPENDENCY_SUPERCLASS at.
+	javac, err := exec.LookPath("javac")
+	if err != nil {
+		t.Skip("javac not found on PATH")
+	}
+	jsrc := func(name, src string) string {
+		path := filepath.Join(dir, "java", name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	jdep := filepath.Join(dir, "jdep")
+	jlib := filepath.Join(dir, "jlib")
+	for _, c := range [][]string{
+		{"-d", jdep, jsrc("dep/Base.java", "package dep;\n\npublic class Base {}\n"),
+			jsrc("dep/Callback.java", "package dep;\n\npublic interface Callback { default void foo() {} }\n")},
+		{"-cp", jdep, "-d", jlib,
+			jsrc("lib/Test.java", "package lib;\n\npublic class Test extends dep.Base {\n    public static void take(ThemeCallback c) {}\n    public void own() {}\n    public static Test make() { return new Test(); }\n}\n"),
+			jsrc("lib/ThemeCallback.java", "package lib;\n\npublic interface ThemeCallback extends dep.Callback { void callback(boolean isDark); }\n")},
+	} {
+		if b, err := exec.Command(javac, c...).CombinedOutput(); err != nil {
+			t.Fatalf("javac: %v\n%s", err, b)
+		}
+	}
+	path = filepath.Join(dir, "japp.kt")
+	if err := os.WriteFile(path, []byte(`package a
+
+import lib.*
+
+fun f(t2: ThemeCallback) {
+    Test.take {}
+    t2.callback(true)
+    Test.make().own()
+    Test().own()
+}
+class Sub : ThemeCallback {
+    override fun callback(isDark: Boolean) {}
+}
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err = Compile([]string{path}, Options{OutDir: filepath.Join(dir, "japp"), Jobs: 1, ClassPath: []string{std, jlib}})
+	if err == nil {
+		t.Fatal("Java supertype: no error")
+	}
+	at := regexp.MustCompile(`japp\.kt:(\d+:\d+): (.*)`)
+	var got []string
+	for _, m := range at.FindAllStringSubmatch(err.Error(), -1) {
+		got = append(got, m[1]+" "+m[2])
+	}
+	base := "cannot access 'dep.Base' which is a supertype of 'lib.Test'. Check your module classpath for missing or conflicting dependencies"
+	callback := "cannot access 'dep.Callback' which is a supertype of 'lib.ThemeCallback'. Check your module classpath for missing or conflicting dependencies"
+	want := []string{
+		"6:10 " + base,
+		"7:8 " + callback,
+		"8:10 " + base,
+		"8:17 " + base,
+		"9:5 " + base,
+		"9:12 " + base,
+		"11:1 cannot access 'dep.Callback' which is a supertype of 'a.Sub'. Check your module classpath for missing or conflicting dependencies",
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("Java supertype:\ngot  %q\nwant %q\n%v", got, want, err)
+	}
+	// With dep on the class path, nothing is missing.
+	if err := Compile([]string{path}, Options{OutDir: filepath.Join(dir, "japp2"), Jobs: 1, ClassPath: []string{std, jlib, jdep}}); err != nil {
+		t.Errorf("Java supertype on the class path: %v", err)
 	}
 }
