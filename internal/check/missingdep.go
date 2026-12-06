@@ -11,7 +11,8 @@ import (
 // Classes that the class path's Kotlin declarations name but the class
 // path doesn't have, as a library's classes that name those of a module
 // it depends on that isn't on the class path: lib's Base.foo(s: Some),
-// with Some in rootLib.
+// with Some in rootLib, or the supertypes that a Java class file names
+// (MissingJavaSupers).
 //
 // As in K2, such a class is still a type, of a class kc knows nothing
 // about but its name, rather than making the declaration unusable: a
@@ -149,31 +150,16 @@ func args(t types.Type, arrays, other *missingSet) {
 }
 
 // missingSupers returns the missing classes among the supertypes of cls,
-// direct or not.
+// direct or not: those of Kotlin metadata, and those a Java class file
+// names, MissingJavaSupers.
 func missingSupers(cls *types.ClassSym) missingSet {
-	return missingSupersOf(cls, false)
-}
-
-// missingSupersOf is missingSupers, which with java also returns those of
-// Java classes, MissingJavaSupers.
-func missingSupersOf(cls *types.ClassSym, java bool) missingSet {
 	var out missingSet
 	seen := map[*types.ClassSym]bool{}
 	var walk func(c *types.ClassSym)
-	walk = func(c *types.ClassSym) {
-		if c == nil || seen[c] {
-			return
-		}
-		seen[c] = true
-		if isMissingDep(c) {
-			out.add(c)
-			return
-		}
+	supers := func(c *types.ClassSym) {
 		c.Ensure()
-		if java {
-			for _, m := range c.MissingJavaSupers {
-				walk(m)
-			}
+		for _, m := range c.MissingJavaSupers {
+			walk(m)
 		}
 		walk(c.Super)
 		for _, i := range c.Interfaces {
@@ -185,21 +171,18 @@ func missingSupersOf(cls *types.ClassSym, java bool) missingSet {
 			}
 		}
 	}
-	cls.Ensure()
-	if java {
-		for _, m := range cls.MissingJavaSupers {
-			walk(m)
+	walk = func(c *types.ClassSym) {
+		if c == nil || seen[c] {
+			return
 		}
-	}
-	walk(cls.Super)
-	for _, i := range cls.Interfaces {
-		walk(i)
-	}
-	for _, st := range cls.Supers {
-		if st.K == types.Class {
-			walk(st.C)
+		seen[c] = true
+		if isMissingDep(c) {
+			out.add(c)
+			return
 		}
+		supers(c)
 	}
+	supers(cls)
 	return out
 }
 
@@ -338,7 +321,7 @@ func (c *Checker) missingDependencies() {
 		if cls == nil || samReported[p] || isMissingDep(cls) {
 			return
 		}
-		if ms := missingSupersOf(cls, true); len(ms) > 0 {
+		if ms := missingSupers(cls); len(ms) > 0 {
 			samReported[p] = true
 			c.warnf(p, "MISSING_DEPENDENCY_SUPERCLASS_WARNING", "cannot access '%s' which is a supertype of '%s'. This may be forbidden soon. Check the module classpath for missing or conflicting dependencies.", missingName(ms[0]), missingName(cls))
 		}
