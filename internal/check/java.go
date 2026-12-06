@@ -3501,6 +3501,11 @@ func javaMethods(cls *types.ClassSym, name string) []*types.FunSym {
 			// clone(): a Kotlin Cloneable's.
 			return true
 		}
+		if s != cls && s.Name == javaLangAnnotation && javaAnnotationHidden(cls) {
+			// kotlin.Annotation, which has only Any's members: not
+			// java.lang.annotation.Annotation's annotationType().
+			return true
+		}
 		var own []string
 		for _, f := range s.Methods[name] {
 			params := paramKey(f)
@@ -3528,6 +3533,28 @@ func javaMethods(cls *types.ClassSym, name string) []*types.FunSym {
 		return true
 	})
 	return out
+}
+
+const javaLangAnnotation = "java/lang/annotation/Annotation"
+
+// javaAnnotationHidden reports whether a cls that inherits from
+// java.lang.annotation.Annotation sees it as kotlin.Annotation, which has
+// only Any's members. It is that in the supertypes of an annotation
+// class, Kotlin's or Java's, and of a Java class: as in kotlinc, a
+// Retention's or a Java interface J extends Annotation's annotationType()
+// is unresolved. A Kotlin class that names java.lang.annotation.Annotation
+// as a supertype, with PLATFORM_CLASS_MAPPED_TO_KOTLIN, has its members,
+// and so do its subtypes.
+func javaAnnotationHidden(cls *types.ClassSym) bool {
+	declared := false
+	cls.Supertypes(func(s *types.ClassSym) bool {
+		if s.Name == javaLangAnnotation || isAnnotationClass(s) || isJavaClass(s) || s.KotlinName != "" {
+			return true
+		}
+		declared = slices.ContainsFunc(s.Interfaces, func(i *types.ClassSym) bool { return i.Name == javaLangAnnotation })
+		return !declared
+	})
+	return !declared
 }
 
 // cloneable reports whether cls implements java.lang.Cloneable.

@@ -2836,6 +2836,77 @@ func TestLocalClassAnnotations(t *testing.T) {
 	}
 }
 
+// TestAnnotationClassMeta compares the annotations of annotation classes
+// of the program, and of a class they annotate, with those kotlinc 2.5.0
+// writes: the Java meta-annotations that come from Kotlin's follow the
+// class's own, as Documented, Retention and Target, without one the
+// class has itself; and a class with only Java's @Retention has that
+// retention, CLASS or SOURCE, where it's used.
+func TestAnnotationClassMeta(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	src := "../../testdata/run/stdlibJavaMetaAnnotations.kt"
+	skipPSIGrammar(t, src)
+	out := t.TempDir()
+	if err := Compile([]string{src}, Options{OutDir: out, Jobs: 1, ClassPath: []string{lib}}); err != nil {
+		t.Fatal(err)
+	}
+	read := func(class string) []byte {
+		data, err := os.ReadFile(filepath.Join(out, class+".class"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	const (
+		kRet, kTarget, kDoc = "Lkotlin/annotation/Retention;", "Lkotlin/annotation/Target;", "Lkotlin/annotation/MustBeDocumented;"
+		jRet, jTarget, jDoc = "Ljava/lang/annotation/Retention;", "Ljava/lang/annotation/Target;", "Ljava/lang/annotation/Documented;"
+	)
+	for _, tc := range []struct {
+		class string
+		want  []string
+	}{
+		{"JRuntime", []string{jRet}},
+		{"JClass", []string{jRet}},
+		{"JSource", []string{jRet}},
+		{"KBinaryJRuntime", []string{kRet, jRet}},
+		{"KRuntimeJSource", []string{kRet, jRet}},
+		{"JTarget", []string{jTarget, jRet}},
+		{"BothTarget", []string{kTarget, jTarget, jRet}},
+		{"QualifiedTarget", []string{kTarget, jRet, jTarget}},
+		{"JDoc", []string{jDoc, jRet}},
+		{"BothDoc", []string{kDoc, jDoc, jRet}},
+		{"QualifiedDoc", []string{kDoc, jDoc, jRet}},
+		{"TargetDoc", []string{kTarget, kDoc, jDoc, jRet, jTarget}},
+		{"Plain", []string{jRet}},
+	} {
+		a, err := classfile.ParseAnnotated(read(tc.class))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, an := range a.Class {
+			if an.Type != "Lkotlin/Metadata;" {
+				got = append(got, an.Type)
+			}
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: annotations %v, want %v", tc.class, got, tc.want)
+		}
+	}
+	info, err := classfile.Parse(read("Use"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	visible := []string{"LJRuntime;", "LKRuntimeJSource;", "LQualifiedTarget;", "LPlain;"}
+	invisible := []string{"LJClass;", "LKBinaryJRuntime;"}
+	if !slices.Equal(info.Visible, visible) || !slices.Equal(info.Invisible, invisible) {
+		t.Errorf("Use: visible %v, invisible %v; want %v, %v", info.Visible, info.Invisible, visible, invisible)
+	}
+}
+
 // coroutinePrograms are the test programs whose coroutine classes
 // TestCoroutineShapes compares with kotlinc's.
 func coroutinePrograms() []string {
