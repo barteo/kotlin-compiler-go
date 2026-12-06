@@ -1347,6 +1347,41 @@ abstract class CC7 : CH(), IF
 abstract class CA { internal abstract val x: Int }
 abstract class CA3 : CA(), IV
 `, []string{"4:CANNOT_INFER_VISIBILITY", "4:MANY_IMPL_MEMBER_NOT_IMPLEMENTED", "7:CANNOT_INFER_VISIBILITY", "7:MANY_IMPL_MEMBER_NOT_IMPLEMENTED", "9:MANY_IMPL_MEMBER_NOT_IMPLEMENTED"}},
+		// The left side of a reference to a static-like member, read as
+		// a type where it names a generic class or typealias: without
+		// its type arguments it is an error, with them the member
+		// ignores them. A companion's extension is the companion's
+		// without an expected type, also through a nullable typealias.
+		{"static-like members through a generic left side", `
+class G<A> { class Nested; companion object { fun cf() {} } }
+class NG { class Nested; companion object }
+enum class E { X }
+typealias GtoG<B> = G<B>
+typealias GtoNG<C> = NG
+typealias NGtoG = G<String>
+typealias TAtoNC = NG?
+fun NG.Companion.foo() {}
+object Obj
+fun Obj?.f3() {}
+typealias GTObj<K> = Obj
+fun test() {
+    G::Nested
+    GtoG::Nested
+    GtoNG::Nested
+    NG<*>::Nested
+    G<Int, Int>::Nested
+    GTObj?::f3
+    G::cf
+    G<*>::Nested
+    GtoNG<*>::Nested
+    NGtoG::Nested
+    NG::foo
+    TAtoNC::foo
+    GTObj<*>?::f3
+    E?::values
+}
+`, []string{"14:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "15:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "16:WRONG_NUMBER_OF_TYPE_ARGUMENTS",
+			"17:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "18:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "19:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "20:WRONG_NUMBER_OF_TYPE_ARGUMENTS"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)
@@ -1355,6 +1390,26 @@ abstract class CA3 : CA(), IV
 				t.Errorf("got %s, want %s", strings.Join(got, " "), strings.Join(tc.want, " "))
 			}
 		})
+	}
+}
+
+// TestStaticLHSArityAtNames checks that a callable reference's left
+// side naming a generic class or typealias without its type arguments
+// is an error at the name, after its qualifiers, as in kotlinc.
+func TestStaticLHSArityAtNames(t *testing.T) {
+	src := `
+package a.b
+class G<A> { class Nested }
+typealias GtoNG<C> = G<Int>
+fun test() {
+    G::Nested
+    a.b.G::Nested
+    GtoNG?::Nested
+}
+`
+	want := []string{"6:5:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "7:9:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "8:5:WRONG_NUMBER_OF_TYPE_ARGUMENTS"}
+	if got := checkErrors(t, src, true); !slices.Equal(got, want) {
+		t.Errorf("got %s, want %s", strings.Join(got, " "), strings.Join(want, " "))
 	}
 }
 
