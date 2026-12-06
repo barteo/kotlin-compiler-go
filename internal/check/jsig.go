@@ -499,7 +499,7 @@ func (t *classTable) classSignature(cls *types.ClassSym, sig string, outer []*ty
 				if n == 0 {
 					index = 65535
 				}
-				u := t.typeUseOf(nulls, classfile.TargetSupertype, index, nil, 0, false, marked)
+				u := t.typeUseOf(nulls, classfile.TargetSupertype, index, nil, 0, false, marked, nil)
 				if u.active() {
 					st = u.apply(st, nil, false)
 				}

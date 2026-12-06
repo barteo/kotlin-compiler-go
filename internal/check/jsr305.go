@@ -389,6 +389,76 @@ func (t *classTable) jsr305Nulls(own []string, scopes []jsr305Scope, pos string,
 	return s, w
 }
 
+// jsr305Kind returns what the JSR-305 nicknames and defaults of report
+// level strict among as, the annotations of a type inside a Java
+// declaration's type, make it, and, with ok, what a default among them
+// for TYPE_USE makes the types inside it: @NullableApi List<String> of a
+// @TypeQualifierDefault(TYPE_USE) @NullableApi is a List<String?>?, as in
+// K2. A qualifier of @Nonnull(when = UNKNOWN) keeps a platform type.
+func (t *classTable) jsr305Kind(as []string) (kind, def nullKind, ok bool) {
+	var own, defs jsr305Nulls
+	for _, a := range as {
+		if a == jsr305Unknown {
+			return nullUnspecified, nullNone, false
+		}
+		ji := t.jsr305Annotation(a, 0)
+		if ji.level != LevelStrict {
+			continue
+		}
+		switch {
+		case ji.nickname:
+			own.add(ji.null)
+		case slices.Contains(ji.defaults, "TYPE_USE"):
+			own.add(ji.null)
+			defs.add(ji.null)
+		}
+	}
+	return jsr305NullKind(own), jsr305NullKind(defs), defs.any
+}
+
+// jsr305NullKind returns the nullKind of the qualifiers q: a platform type
+// for those that say neither, as @Nonnull(when = UNKNOWN), or conflict.
+func jsr305NullKind(q jsr305Nulls) nullKind {
+	switch {
+	case !q.any:
+		return nullNone
+	case q.notNull && !q.nullable:
+		return nullNotNull
+	case q.nullable && !q.notNull:
+		return nullNullable
+	}
+	return nullUnspecified
+}
+
+// strictTypeUseDefault returns what the defaults of JSR-305 of report
+// level strict for TYPE_USE make the types inside a Java declaration's
+// type: those among top, the annotations on the top of the type, or else
+// those of the nearest of scopes with a default for TYPE_USE, of any
+// level. An annotation kotlinc always reads on the top of the type
+// doesn't stop them, as K2 reads the defaults apart from it.
+func (t *classTable) strictTypeUseDefault(top []string, scopes []jsr305Scope) nullKind {
+	if _, d, ok := t.jsr305Kind(top); ok {
+		return d
+	}
+	for _, scope := range scopes {
+		var q jsr305Nulls
+		found := false
+		for _, ji := range scope {
+			if ji.level == LevelIgnore || !slices.Contains(ji.defaults, "TYPE_USE") {
+				continue
+			}
+			found = true
+			if ji.level == LevelStrict {
+				q.add(ji.null)
+			}
+		}
+		if found {
+			return jsr305NullKind(q)
+		}
+	}
+	return nullNone
+}
+
 // warnAsArg reports whether a use of a type parameter in a Java
 // declaration, at position pos with annotations own (see warnNull), is,
 // for warnings, as its type argument is: no annotation says its
@@ -434,7 +504,7 @@ func (t *classTable) warnElems(pt types.Type, w types.WarnNull, nulls []classfil
 		return nil
 	}
 	for _, n := range nulls {
-		if n.Target == classfile.TargetParam && n.Index == j && len(n.Path) > 0 {
+		if n.Target == classfile.TargetParam && n.Index == j && len(n.Path) > 0 && t.nullabilityDesc(n.Desc) {
 			return nil
 		}
 	}
@@ -451,6 +521,22 @@ func (t *classTable) warnElems(pt types.Type, w types.WarnNull, nulls []classfil
 		return nil
 	}
 	return &e
+}
+
+// nullabilityDesc reports whether the annotation of descriptor d says a
+// type's nullability: one kotlinc always reads, jSpecify's
+// @NullnessUnspecified, one of those it only warns by, or a JSR-305
+// nickname or default that isn't ignored.
+func (t *classTable) nullabilityDesc(d string) bool {
+	if _, ok := javaNullability[d]; ok || javaUnspecified[d] {
+		return true
+	}
+	switch d {
+	case androidxRecentlyNonNull, androidxRecentlyNullable, vertxNullable, chromiumNonNull, chromiumNullable, jsr305Unknown:
+		return true
+	}
+	ji := t.jsr305Annotation(d, 0)
+	return (ji.nickname || ji.defaults != nil) && ji.level != LevelIgnore
 }
 
 // classTypeParam reports whether t is a use of a class's type parameter.
@@ -536,8 +622,11 @@ func warnAnnotations(decl, top []string, t types.Type) []string {
 	}
 	for _, a := range top {
 		// jsr305Unknown is jSpecify's @NullnessUnspecified at report
-		// level warn (jspecifyView).
-		if a == chromiumNonNull || a == chromiumNullable || a == jsr305Unknown {
+		// level warn (jspecifyView). Of the others, JSR-305's nicknames
+		// and defaults that are type annotations only, as Spring's
+		// @NullableApi, which javac writes on the type alone; those that
+		// kotlinc always reads are among the declaration's already.
+		if _, ok := javaNullability[a]; !ok && !javaUnspecified[a] && !slices.Contains(out, a) {
 			out = append(out, a)
 		}
 	}

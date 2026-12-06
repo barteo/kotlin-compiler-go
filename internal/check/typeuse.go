@@ -65,6 +65,17 @@ type typeUse struct {
 	// topKind is what the declaration's annotations make the top of its
 	// type, which they have already made it (see apply).
 	topKind nullKind
+	// t reads JSR-305's nicknames and defaults among nulls, which make
+	// types as the annotations kotlinc always reads do at report level
+	// strict (see jsr305Kind); nil leaves them out.
+	t *classTable
+	// def is what the defaults of JSR-305's qualifier of report level
+	// strict around the declaration, and on the top of its type, make
+	// the types inside it that no annotation says the nullability of:
+	// @TypeQualifierDefault(TYPE_USE), as Spring's @NonNullApi on a
+	// class, reaches the type arguments and array elements of its
+	// members' types, as in K2.
+	def nullKind
 }
 
 // pathKey returns a map key for a type annotation's path.
@@ -95,7 +106,23 @@ func (u *typeUse) add(path []classfile.PathStep, d string, vararg bool) {
 }
 
 // active reports whether u changes any type.
-func (u *typeUse) active() bool { return u.marked || len(u.nulls) > 0 }
+func (u *typeUse) active() bool { return u.marked || len(u.nulls) > 0 || u.def != nullNone }
+
+// kindAt returns what the annotations at path make the type there, and
+// what they make the types inside it that no annotation of their own says
+// the nullability of: def, unless one of them is a default of JSR-305 of
+// report level strict for TYPE_USE (see jsr305Kind).
+func (u *typeUse) kindAt(path []classfile.PathStep, def nullKind) (nullKind, nullKind) {
+	as := u.nulls[pathKey(path)]
+	if k := nullKindOf(as); k != nullNone || u.t == nil {
+		return k, def
+	}
+	k, d, ok := u.t.jsr305Kind(as)
+	if ok {
+		def = d
+	}
+	return k, def
+}
 
 // apply returns t, the type of a Java declaration read from its signature
 // (or a part of it at path), enhanced by u. The top of a declaration's
@@ -104,6 +131,17 @@ func (u *typeUse) active() bool { return u.marked || len(u.nulls) > 0 }
 // made non-null or nullable there is no longer a platform type, and keeps
 // what they made it.
 func (u *typeUse) apply(t types.Type, path []classfile.PathStep, top bool) types.Type {
+	return u.applyIn(t, path, top, u.def)
+}
+
+// applyIn is apply, with def what the defaults around the type at path
+// make it and the types inside it, where no annotation says (see
+// typeUse.def).
+func (u *typeUse) applyIn(t types.Type, path []classfile.PathStep, top bool, def nullKind) types.Type {
+	kind := nullNone
+	if !top {
+		kind, def = u.kindAt(path, def)
+	}
 	if t.K == types.Class && t.A != nil {
 		args := slices.Clone(t.A.List)
 		changed := false
@@ -117,7 +155,7 @@ func (u *typeUse) apply(t types.Type, path []classfile.PathStep, top bool) types
 			} else if a.V != types.Inv {
 				p = append(p, classfile.PathStep{Kind: classfile.PathWildcard})
 			}
-			if n := u.apply(a.T, p, false); n != a.T {
+			if n := u.applyIn(a.T, p, false, def); n != a.T {
 				args[i].T, changed = n, true
 			}
 		}
@@ -131,7 +169,10 @@ func (u *typeUse) apply(t types.Type, path []classfile.PathStep, top bool) types
 		}
 		return t
 	}
-	switch nullKindOf(u.nulls[pathKey(path)]) {
+	if kind == nullNone {
+		kind = def
+	}
+	switch kind {
 	case nullNotNull:
 		if !javaCollection(t) || !t.P {
 			return t.NonNull()
@@ -174,12 +215,26 @@ func nullMarkedType(t types.Type) types.Type {
 // (array is the number of array types around the element, which a vararg
 // parameter's, whose type is the element's, counts), and null-marked code
 // as marked says.
-func (t *classTable) typeUseOf(nulls []classfile.TypeNull, target byte, index int, decl []string, array int, vararg, marked bool) typeUse {
+//
+// The defaults of JSR-305 of report level strict for TYPE_USE among
+// scopes, the nearest that has one, and among the annotations on the top
+// of the type, decl and those of nulls there, give the types inside it
+// that no annotation says the nullability of theirs (typeUse.def).
+func (t *classTable) typeUseOf(nulls []classfile.TypeNull, target byte, index int, decl []string, array int, vararg, marked bool, scopes []jsr305Scope) typeUse {
 	u := typeUse{marked: marked}
+	var top []string
 	for _, n := range nulls {
-		if n.Target == target && n.Index == index && len(n.Path) > 0 {
-			u.add(n.Path, n.Desc, vararg)
+		if n.Target == target && n.Index == index {
+			if len(n.Path) > 0 {
+				u.add(n.Path, n.Desc, vararg)
+			} else {
+				top = append(top, n.Desc)
+			}
 		}
+	}
+	if t.javaTypes && !t.jsr.Default() {
+		u.t = t
+		u.def = t.strictTypeUseDefault(slices.Concat(decl, top), scopes)
 	}
 	if array > 0 {
 		elem := make([]classfile.PathStep, array)
