@@ -517,7 +517,10 @@ func redeclarations(decls []namedDecl, reported map[any]bool, member bool) {
 		}
 		for _, j := range byName[a.name] {
 			b := &decls[j]
-			if b.prop || a.hidden || b.hidden || a.c != b.c && (a.private || b.private) {
+			// Deprecated with level HIDDEN or not, as K2 checks that
+			// only between two callables: object Nested of level HIDDEN
+			// and a val Nested conflict.
+			if b.prop || a.c != b.c && (a.private || b.private) {
 				continue
 			}
 			for _, o := range []*namedDecl{a, b} {

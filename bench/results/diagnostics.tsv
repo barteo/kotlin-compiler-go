@@ -108,7 +108,7 @@ foreignAnnotationsTests/java8Tests/jspecify/strictMode/interconnectedGenerics.kt
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/kt47396.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/kt47422.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/kt47437.kt	accepts valid		
-foreignAnnotationsTests/java8Tests/jspecify/strictMode/kt48261.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/java8Tests/jspecify/strictMode/kt48261.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/kt86319.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/notNullTypeAgainstNullableWildcard.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/strictMode/nullUnmarkedOverrides.kt	skip	JSPECIFY_STATE: warn	
@@ -182,7 +182,7 @@ foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/WildcardsWithDefault.k
 foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/kt47396.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/kt47422.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/kt47437.kt	accepts valid		
-foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/kt48261.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/kt48261.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecifyOld/warnMode/AnnotatedBoundsOfWildcard.kt	skip	JSPECIFY_STATE: warn	
 foreignAnnotationsTests/java8Tests/jspecifyOld/warnMode/Captured.kt	skip	JSPECIFY_STATE: warn	
 foreignAnnotationsTests/java8Tests/jspecifyOld/warnMode/Defaults.kt	skip	JSPECIFY_STATE: warn	
@@ -197,15 +197,15 @@ foreignAnnotationsTests/java8Tests/jspecifyOld/warnMode/TypeParameterBounds.kt	s
 foreignAnnotationsTests/java8Tests/jspecifyOld/warnMode/UnannotatedWildcard.kt	skip	JSPECIFY_STATE: warn	
 foreignAnnotationsTests/java8Tests/jspecifyOld/warnMode/WildcardsWithDefault.kt	skip	JSPECIFY_STATE: warn	
 foreignAnnotationsTests/java8Tests/jspecifyOld/warnMode/kt47899.kt	skip	JSPECIFY_STATE: warn	
-foreignAnnotationsTests/java8Tests/jsr305/defaultAnnotationAppliedToType.kt	skip	JSR305_GLOBAL_REPORT: strict	
-foreignAnnotationsTests/java8Tests/jsr305/defaultAnnotationAppliedToTypeForCompiledJava.kt	skip	JSR305_GLOBAL_REPORT: strict	
-foreignAnnotationsTests/java8Tests/jsr305/overrideWithTypeUseInClasspath.kt	skip	JSR305_GLOBAL_REPORT: strict	
-foreignAnnotationsTests/java8Tests/jsr305/overrideWithTypeUseInClasspathWithArray.kt	skip	JSR305_GLOBAL_REPORT: strict	
-foreignAnnotationsTests/java8Tests/jsr305/primitiveVsBoxedOverload.kt	skip	JSR305_GLOBAL_REPORT: strict	
-foreignAnnotationsTests/java8Tests/jsr305/springNotNullApiGenericOverride.kt	skip	JSR305_GLOBAL_REPORT: strict	
-foreignAnnotationsTests/java8Tests/jsr305/springNullableWithTypeUse.kt	skip	JSR305_GLOBAL_REPORT: strict	
-foreignAnnotationsTests/java8Tests/jsr305/typeArguments.kt	skip	JSR305_GLOBAL_REPORT: strict	
-foreignAnnotationsTests/java8Tests/jsr305/typeUseVsMethodConflict.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/java8Tests/jsr305/defaultAnnotationAppliedToType.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/jsr305/defaultAnnotationAppliedToTypeForCompiledJava.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/jsr305/overrideWithTypeUseInClasspath.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/jsr305/overrideWithTypeUseInClasspathWithArray.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/jsr305/primitiveVsBoxedOverload.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/jsr305/springNotNullApiGenericOverride.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/jsr305/springNullableWithTypeUse.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/jsr305/typeArguments.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/jsr305/typeUseVsMethodConflict.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/misc/annotatedPrimitiveArray.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/misc/annotatedPrimitiveArray_before.kt	skip	LANGUAGE	
 foreignAnnotationsTests/java8Tests/misc/annotatedTypeArguments.kt	accepts valid		
@@ -258,10 +258,10 @@ foreignAnnotationsTests/tests/jetbrainsUnmodifiable/unmodifiableError.kt	skip	NU
 foreignAnnotationsTests/tests/jetbrainsUnmodifiable/unmodifiableViewError.kt	skip	NULLABILITY_ANNOTATIONS	
 foreignAnnotationsTests/tests/jetbrainsUnmodifiable/unmodifiableViewWarning.kt	skip	NULLABILITY_ANNOTATIONS	
 foreignAnnotationsTests/tests/jetbrainsUnmodifiable/unmodifiableWarning.kt	skip	NULLABILITY_ANNOTATIONS	
-foreignAnnotationsTests/tests/jsr305/dontIgnoreAnnotationsWithoutTarget.kt	skip	JSR305_GLOBAL_REPORT: strict	
-foreignAnnotationsTests/tests/jsr305/ignore/parametersAreNonnullByDefault.kt	skip	JSR305_GLOBAL_REPORT: ignore	
-foreignAnnotationsTests/tests/jsr305/nonNullNever.kt	skip	JSR305_GLOBAL_REPORT: strict	
-foreignAnnotationsTests/tests/jsr305/nullabilityNicknames.kt	skip	JSR305_GLOBAL_REPORT: strict	
+foreignAnnotationsTests/tests/jsr305/dontIgnoreAnnotationsWithoutTarget.kt	accepts valid		
+foreignAnnotationsTests/tests/jsr305/ignore/parametersAreNonnullByDefault.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305/nonNullNever.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305/nullabilityNicknames.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/elvis.kt	accepts valid		
 foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/expressionBodiedFunction.kt	accepts valid		
 foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/fromPlatformTypes/arithmetic.kt	rejects invalid	on an expected line	
@@ -300,26 +300,26 @@ foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/typeQualifierDefault/pa
 foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/typeQualifierDefault/parametersAreNonnullByDefaultPackage.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/typeQualifierDefault/springNullable.kt	accepts valid		
 foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/typeQualifierDefault/springNullablePackage.kt	accepts valid		
-foreignAnnotationsTests/tests/jsr305/simple.kt	skip	JSR305_GLOBAL_REPORT: strict	
-foreignAnnotationsTests/tests/jsr305/strange.kt	skip	JSR305_GLOBAL_REPORT: strict	
-foreignAnnotationsTests/tests/jsr305/typeQualifierDefault/fieldsAreNullable.kt	skip	JSR305_GLOBAL_REPORT: strict	
-foreignAnnotationsTests/tests/jsr305/typeQualifierDefault/forceFlexibility.kt	skip	JSR305_GLOBAL_REPORT: strict	
-foreignAnnotationsTests/tests/jsr305/typeQualifierDefault/forceFlexibleOverOverrides.kt	skip	JSR305_GLOBAL_REPORT: strict	
-foreignAnnotationsTests/tests/jsr305/typeQualifierDefault/nullabilityFromOverridden.kt	skip	JSR305_GLOBAL_REPORT: strict	
-foreignAnnotationsTests/tests/jsr305/typeQualifierDefault/overridingDefaultQualifier.kt	skip	JSR305_GLOBAL_REPORT: strict	
-foreignAnnotationsTests/tests/jsr305/typeQualifierDefault/parametersAreNonnullByDefault.kt	skip	JSR305_GLOBAL_REPORT: strict	
-foreignAnnotationsTests/tests/jsr305/typeQualifierDefault/parametersAreNonnullByDefaultPackage.kt	skip	JSR305_GLOBAL_REPORT: strict	
-foreignAnnotationsTests/tests/jsr305/typeQualifierDefault/springNullable.kt	skip	JSR305_GLOBAL_REPORT: strict	
-foreignAnnotationsTests/tests/jsr305/typeQualifierDefault/springNullablePackage.kt	skip	JSR305_GLOBAL_REPORT: strict	
-foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/customMigration.kt	skip	JSR305_GLOBAL_REPORT: ignore	
-foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/globalIgnore.kt	skip	JSR305_GLOBAL_REPORT: ignore	
-foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/globalWarningMigrationIgnore.kt	skip	JSR305_MIGRATION_REPORT	
-foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/migrationError.kt	skip	JSR305_MIGRATION_REPORT	
-foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/migrationIgnore.kt	skip	JSR305_GLOBAL_REPORT: strict	
-foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/migrationWarning.kt	skip	JSR305_GLOBAL_REPORT: strict	
-foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/overrideConflicts.kt	skip	JSR305_MIGRATION_REPORT	
-foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/specialCollision.kt	skip	JSR305_GLOBAL_REPORT: ignore	
-foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/stateRefinement.kt	skip	JSR305_GLOBAL_REPORT: ignore	
+foreignAnnotationsTests/tests/jsr305/simple.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305/strange.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305/typeQualifierDefault/fieldsAreNullable.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305/typeQualifierDefault/forceFlexibility.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305/typeQualifierDefault/forceFlexibleOverOverrides.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305/typeQualifierDefault/nullabilityFromOverridden.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305/typeQualifierDefault/overridingDefaultQualifier.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305/typeQualifierDefault/parametersAreNonnullByDefault.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305/typeQualifierDefault/parametersAreNonnullByDefaultPackage.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305/typeQualifierDefault/springNullable.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305/typeQualifierDefault/springNullablePackage.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/customMigration.kt	skip	@UnderMigration	
+foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/globalIgnore.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/globalWarningMigrationIgnore.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/migrationError.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/migrationIgnore.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/migrationWarning.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/overrideConflicts.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/specialCollision.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/stateRefinement.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/tests/kt47833.kt	accepts valid		
 foreignAnnotationsTests/tests/kt47920.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/tests/kt48316_multiModuleAnnotationDefault.kt	accepts valid		
@@ -331,7 +331,7 @@ foreignAnnotationsTests/tests/rxjava3Default.kt	rejects invalid	on an expected l
 foreignAnnotationsTests/tests/rxjava3Errors.kt	skip	NULLABILITY_ANNOTATIONS	
 foreignAnnotationsTests/tests/rxjava3Ignore.kt	skip	NULLABILITY_ANNOTATIONS	
 foreignAnnotationsTests/tests/rxjava3Warnings.kt	skip	NULLABILITY_ANNOTATIONS	
-foreignAnnotationsTests/tests/typeQualifierDefault/defaultAndNicknameMigrationPolicy.kt	skip	@UnderMigration	
+foreignAnnotationsTests/tests/typeQualifierDefault/defaultAndNicknameMigrationPolicy.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/tests/vertx/default.kt	skip	io.vertx.codegen.annotations not in the checkout	
 foreignAnnotationsTests/tests/vertx/errors.kt	skip	NULLABILITY_ANNOTATIONS	
 foreignAnnotationsTests/tests/vertx/ignore.kt	skip	NULLABILITY_ANNOTATIONS	
@@ -911,7 +911,7 @@ tests/arguments/varargProjection.kt	accepts valid
 tests/arrays/arraySet.kt	accepts valid		
 tests/arrays/arraySetWithOperation.kt	rejects invalid	on an expected line	
 tests/arrays/inlineConstructors/implicitContractOnLambda.kt	rejects invalid	on an expected line	
-tests/arrays/inlineConstructors/usageInlinable.kt	rejects valid	illegal usage of inline-parameter '_' in '_': add '_' modifier to the parameter declaration	usageInlinable.kt:14: illegal usage of inline-parameter 'init' in 'testConstructor5': add 'noinline' modifier to the parameter declaration
+tests/arrays/inlineConstructors/usageInlinable.kt	accepts valid		
 tests/asImports.kt	rejects invalid	on an expected line	
 tests/assigningAssignments.kt	rejects invalid	on an expected line	
 tests/assignmentsAndSmartcastsToUnrelatedProperty.kt	accepts valid		
@@ -1267,7 +1267,7 @@ tests/callableReference/nullableMarkAndStatics/companionObjectExtensions_warning
 tests/callableReference/nullableMarkAndStatics/companionObjectMembers.kt	accepts valid		
 tests/callableReference/nullableMarkAndStatics/enumStatics.disabled.kt	rejects invalid	on an expected line	
 tests/callableReference/nullableMarkAndStatics/enumStatics.kt	skip	LANGUAGE_FEATURE_TOGGLED	
-tests/callableReference/nullableMarkAndStatics/javaStatics.kt	rejects valid	unresolved reference: _	test/Test.kt:9: unresolved reference: bar
+tests/callableReference/nullableMarkAndStatics/javaStatics.kt	accepts valid		
 tests/callableReference/nullableMarkAndStatics/typeArgsAndNullable.disabled.kt	rejects invalid	on an expected line	
 tests/callableReference/nullableMarkAndStatics/typeArgsAndNullable.kt	skip	LANGUAGE_FEATURE_TOGGLED	
 tests/callableReference/nullableMarkedObject.kt	rejects invalid	on an expected line	
@@ -3260,10 +3260,10 @@ tests/deprecated/kt82555/chooseCloserNestedChainWithDeprecatedCompanion.kt	rejec
 tests/deprecated/kt82555/chooseCloserQualifierWithDeprecatedCompanionForCallableReferenceLHS.kt	rejects invalid	on an expected line	
 tests/deprecated/kt82555/chooseCloserQualifierWithDeprecatedCompanionForGetClassLHS.kt	accepts valid		
 tests/deprecated/kt82555/deprecatedHiddenCallableReferenceLHS.kt	rejects invalid	on an expected line	
-tests/deprecated/kt82555/deprecatedHiddenCompanionObject.kt	rejects valid	'_' is deprecated with level HIDDEN	deprecatedHiddenCompanionObject.kt:10: 'Outer.C.Companion' is deprecated with level HIDDEN
-tests/deprecated/kt82555/deprecatedHiddenCompanionObjectReferencedByTypealias.kt	rejects valid	'_' is deprecated with level HIDDEN	deprecatedHiddenCompanionObjectReferencedByTypealias.kt:14: 'Outer.C.Companion' is deprecated with level HIDDEN
+tests/deprecated/kt82555/deprecatedHiddenCompanionObject.kt	accepts valid		
+tests/deprecated/kt82555/deprecatedHiddenCompanionObjectReferencedByTypealias.kt	accepts valid		
 tests/deprecated/kt82555/deprecatedHiddenGetClassLHS.kt	accepts valid		
-tests/deprecated/kt82555/deprecatedHiddenObjectVsContextProperty.kt	rejects invalid	elsewhere	
+tests/deprecated/kt82555/deprecatedHiddenObjectVsContextProperty.kt	rejects invalid	on an expected line	
 tests/deprecated/kt82555/deprecatedHiddenObjectVsExtensionProperty.kt	rejects invalid	on an expected line	
 tests/deprecated/kt82555/deprecatedHiddenObjectVsImported.kt	accepts valid		
 tests/deprecated/kt82555/deprecatedHiddenObjectVsStarImported.kt	accepts valid		
@@ -3274,12 +3274,12 @@ tests/deprecated/kt82555/enumClassWithDeprecatedHiddenCompanionAndValueOfCall.kt
 tests/deprecated/kt82555/getClassWithDeprecatedCompanion.kt	accepts valid		
 tests/deprecated/kt82555/hiddenCompanionInClassVsContextProperty.kt	rejects invalid	on an expected line	
 tests/deprecated/kt82555/nestedClassesChainWithDeprecatedCompanion.kt	rejects invalid	on an expected line	
-tests/deprecated/kt82555/nestedWithSinceKotlinCompanionVsTopLevel.kt	skip	API_VERSION	
+tests/deprecated/kt82555/nestedWithSinceKotlinCompanionVsTopLevel.kt	accepts valid		
 tests/deprecated/kt82555/propertyInCompanionVsDeprecatedClassWithHiddenCompanion.kt	rejects invalid	on an expected line	
-tests/deprecated/kt82555/propertyInCompanionVsDeprecatedHiddenObject.kt	rejects valid	type mismatch: inferred type is _ but _ was expected	propertyInCompanionVsDeprecatedHiddenObject.kt:15: type mismatch: inferred type is C.A but Int was expected
+tests/deprecated/kt82555/propertyInCompanionVsDeprecatedHiddenObject.kt	accepts valid		
 tests/deprecated/kt82555/resolveToDeprecatedHiddenCompanion.kt	rejects invalid	on an expected line	
-tests/deprecated/kt82555/resolveToSinceKotlinHiddenCompanion.kt	skip	API_VERSION	
-tests/deprecated/kt82555/sinceKotlinNestedVsTopLevel.kt	skip	API_VERSION	
+tests/deprecated/kt82555/resolveToSinceKotlinHiddenCompanion.kt	rejects invalid	on an expected line	
+tests/deprecated/kt82555/sinceKotlinNestedVsTopLevel.kt	accepts valid		
 tests/deprecated/kt82555/starImportedEnumVsImportedWithHiddenCompanion.kt	accepts valid		
 tests/deprecated/kt82555/starImportedSealedVsImportedWithHiddenCompanion.kt	rejects invalid	on an expected line	
 tests/deprecated/kt84299.kt	rejects invalid	on an expected line	
@@ -5506,7 +5506,7 @@ tests/inline/defaultLambdaInlineSuspend.kt	rejects invalid	on an expected line
 tests/inline/defaultLambdaInlining.kt	rejects invalid	on an expected line	
 tests/inline/exposingInternalTypesInProtected.kt	rejects invalid	on an expected line	
 tests/inline/exposingObjects.kt	rejects invalid	on an expected line	
-tests/inline/exposingPackagePrivateTypeInInternal.kt	accepts invalid	LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR; LESS_VISIBLE_TYPE_IN_INLINE_ACCESSED_SIGNATURE_ERROR	test.kt:1: LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR
+tests/inline/exposingPackagePrivateTypeInInternal.kt	rejects invalid	on an expected line	
 tests/inline/exposingPrivateCallableReferenceInInternal.kt	rejects invalid	on an expected line	
 tests/inline/exposingPrivateCallableReferenceInPublic.kt	rejects invalid	on an expected line	
 tests/inline/exposingPrivateTypeInInternal.kt	rejects invalid	on an expected line	
@@ -5960,8 +5960,8 @@ tests/j+k/overrideWithTypeParameterNoFlexible.kt	accepts valid
 tests/j+k/overrideWithTypeParameterReverse.kt	accepts valid		
 tests/j+k/packagePrivateClassStaticMember.kt	accepts valid		
 tests/j+k/packageVisibility.kt	rejects invalid	on an expected line	
-tests/j+k/polymorphicSignature/spreadOperator.kt	accepts invalid	SPREAD_ON_SIGNATURE_POLYMORPHIC_CALL_ERROR	spreadOperator.kt:9: SPREAD_ON_SIGNATURE_POLYMORPHIC_CALL_ERROR
-tests/j+k/polymorphicSignature/spreadOperator_jdkRelease.kt	accepts invalid	SPREAD_ON_SIGNATURE_POLYMORPHIC_CALL_ERROR	spreadOperator_jdkRelease.kt:10: SPREAD_ON_SIGNATURE_POLYMORPHIC_CALL_ERROR
+tests/j+k/polymorphicSignature/spreadOperator.kt	rejects invalid	on an expected line	
+tests/j+k/polymorphicSignature/spreadOperator_jdkRelease.kt	rejects invalid	on an expected line	
 tests/j+k/primitiveOverrides/kt11140.kt	accepts valid		
 tests/j+k/primitiveOverrides/notNullAnnotated.kt	accepts valid		
 tests/j+k/primitiveOverrides/removeAt.kt	accepts valid		
@@ -8970,12 +8970,12 @@ tests/smartCasts/kt6819.kt	rejects invalid	on an expected line
 tests/smartCasts/kt68970.kt	accepts valid		
 tests/smartCasts/kt7561.kt	accepts valid		
 tests/smartCasts/kt87278/enhancedNotNullStrict.kt	accepts valid		
-tests/smartCasts/kt87278/enhancedNotNullWarn.kt	accepts invalid	UNSAFE_CALL	q/main.kt:11: UNSAFE_CALL
+tests/smartCasts/kt87278/enhancedNotNullWarn.kt	skip	JSPECIFY_STATE: warn	
 tests/smartCasts/kt87278/enhancedNullableStrict.kt	rejects invalid	on an expected line	
-tests/smartCasts/kt87278/enhancedNullableWarn.kt	rejects invalid	on an expected line	
+tests/smartCasts/kt87278/enhancedNullableWarn.kt	skip	JSPECIFY_STATE: warn	
 tests/smartCasts/kt87278/flexible.kt	rejects invalid	on an expected line	
-tests/smartCasts/kt87278/flexibleAndNotNull.kt	accepts invalid	NULL_FOR_NONNULL_TYPE	q/main.kt:9: NULL_FOR_NONNULL_TYPE
-tests/smartCasts/kt87278/flexibleAndNullableTypeParameter.kt	accepts invalid	UNSAFE_CALL	q/main.kt:10: UNSAFE_CALL
+tests/smartCasts/kt87278/flexibleAndNotNull.kt	rejects invalid	on an expected line	
+tests/smartCasts/kt87278/flexibleAndNullableTypeParameter.kt	rejects invalid	on an expected line	
 tests/smartCasts/kt87278/flexibleEnum.kt	rejects invalid	on an expected line	
 tests/smartCasts/kt87278/nullableTypeParameter_compareWithNotNull.kt	accepts valid		
 tests/smartCasts/kt87278/nullableTypeParameter_identity.kt	rejects invalid	on an expected line	
@@ -9346,7 +9346,7 @@ tests/statusResolveForTypealiasAsSuperClass.kt	accepts valid
 tests/stdlib/j+k/ArrayInGenericArguments.kt	accepts valid		
 tests/stdlib/j+k/flexibleWildcard.kt	accepts valid		
 tests/strictEquals/disabled/aliasedEqualityBound.kt	rejects invalid	on an expected line	
-tests/strictEquals/disabled/apiVersionLess25.kt	skip	API_VERSION	
+tests/strictEquals/disabled/apiVersionLess25.kt	rejects invalid	on an expected line	
 tests/strictEquals/disabled/disabledFeature.kt	rejects invalid	on an expected line	
 tests/strictEquals/enabled/actualTypeAliasToEqualityBound.kt	skip	LANGUAGE	
 tests/strictEquals/enabled/aliasedEqualityBound.kt	skip	LANGUAGE +StrictEquals (directory)	
@@ -9656,7 +9656,7 @@ tests/testsWithJava21/newLinkedHashMapMethods.kt	rejects invalid	on an expected 
 tests/testsWithJava21/newListMethods.kt	rejects invalid	on an expected line	
 tests/testsWithJava21/newListMethodsImmutable20.kt	skip	API_VERSION	
 tests/testsWithJava21/newListMethodsImmutable21.kt	skip	API_VERSION	
-tests/testsWithJava21/newListMethodsImmutable22.kt	skip	API_VERSION	
+tests/testsWithJava21/newListMethodsImmutable22.kt	skip	LANGUAGE_VERSION	
 tests/testsWithJava21/newListMethodsNullability20.kt	skip	API_VERSION	
 tests/testsWithJava21/newListMethodsNullability21.kt	skip	API_VERSION	
 tests/testsWithJava21/newListMethodsNullabilityLatest.kt	rejects invalid	on an expected line	

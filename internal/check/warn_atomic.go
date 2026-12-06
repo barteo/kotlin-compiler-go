@@ -161,3 +161,21 @@ func (c *Checker) synchronizedLocks() {
 		return true
 	})
 }
+
+// polymorphicSpreads reports a spread argument of a signature-polymorphic
+// call, as mh.invokeExact(*args), whose descriptor the arguments' types
+// give, as kotlinc's FirJvmPolymorphicSignatureCallChecker does.
+func (c *Checker) polymorphicSpreads() {
+	walkCode(c.file.Decls, func(n any) bool {
+		x, ok := n.(*syntax.Call)
+		if !ok || x.Sym == nil || x.Invoke || !x.Sym.Polymorphic {
+			return true
+		}
+		for _, a := range x.Args {
+			if sp, ok := a.(*syntax.Spread); ok {
+				c.errorf(sp.P, "SPREAD_ON_SIGNATURE_POLYMORPHIC_CALL_ERROR", "spread operator is prohibited for arguments to signature-polymorphic calls")
+			}
+		}
+		return true
+	})
+}

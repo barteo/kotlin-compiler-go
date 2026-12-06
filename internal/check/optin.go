@@ -2367,6 +2367,9 @@ func (w *optWalker) object(cls *types.ClassSym, p syntax.Pos) {
 	w.require(p, w.o.classMarkers(cls))
 	w.annotationAsType(p, cls, true)
 	level := classDepr(cls)
+	if v := w.c.sinceKotlinClassVersion(cls); v != "" {
+		level = depr{level: "HIDDEN", since: v} // a companion of the program's newer than the API version
+	}
 	if o := cls.CompanionOf; o != nil {
 		if d := classDepr(o); level.or(d) != level {
 			cls, level = o, d

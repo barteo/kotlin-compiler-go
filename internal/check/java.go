@@ -592,6 +592,8 @@ func (t *classTable) load(cls *types.ClassSym) {
 		}
 		f.Unsupported = !ok || !vok
 		f.Abstract = m.Access&classfile.AccAbstract != 0
+		f.Polymorphic = varargs && m.Access&classfile.AccNative != 0 && strings.HasPrefix(m.Desc, "([Ljava/lang/Object;)") &&
+			(cls.Name == "java/lang/invoke/MethodHandle" || cls.Name == "java/lang/invoke/VarHandle")
 		d, deprHidden := t.memberDeprecation(&m)
 		f.Annotations, f.Deprecated = m.Annotations, classFileDeprecation(d)
 		f.ReturnValue = t.javaReturnValue(cls, f, m.Annotations)
@@ -1716,7 +1718,9 @@ func (c *Checker) findClassifier(name string) classifier {
 		return nested
 	}
 	k, ok := c.classCache[name]
-	if !ok {
+	if c.skipClassifier != nil {
+		k = c.findClassifier1(name)
+	} else if !ok {
 		k = c.findClassifier1(name)
 		c.classCache[name] = k
 	}
@@ -1749,6 +1753,9 @@ func (c *Checker) findClassifier1(name string) classifier {
 	// HIDDEN, imported explicitly or not, as K2's: its use is an error.
 	var hidden classifier
 	visible := func(k classifier) bool {
+		if c.skipClassifier != nil && c.skipClassifier(k) {
+			return false
+		}
 		if c.privateElsewhere(k) || hiddenClass(k.cls) {
 			if hidden == (classifier{}) {
 				hidden = k

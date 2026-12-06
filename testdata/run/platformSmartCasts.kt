@@ -1,7 +1,8 @@
 // Equality with a value of a platform type, such as a Java static field,
-// smart casts the other side to non-null. Since Kotlin 2.5 it no longer
-// smart casts the receivers of that side's safe calls
-// (testdata/errors/platformSmartCastReceivers.kt).
+// smart casts a nullable value of its class on the other side to the
+// platform type, whose members it can call. Since Kotlin 2.5 it no longer
+// smart casts that side to non-null, nor the receivers of its safe calls
+// (testdata/errors/platformSmartCastReceivers.kt, platformEquality.kt).
 
 import java.io.File
 

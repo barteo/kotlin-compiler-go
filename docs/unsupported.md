@@ -22,7 +22,11 @@ own tests.
     `UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_BASED_ON_JAVA_ANNOTATIONS`
     (but see below for the others).
   - Those that become errors in Kotlin 2.6:
-    `INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_WARNING`,
+    `INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_WARNING`
+    in part (`kc` reports it of a `?` before an object's member, a
+    companion's and a Java class's static member, `C?::foo`, but not
+    before an enum's static member, a companion's extension or a nested
+    class's constructor),
     `POSITIONED_VALUE_ARGUMENT_FOR_JAVA_ANNOTATION_WARNING`,
     `JAVA_CLASS_PROPERTY_REFERENCE_WARNING`,
     `SUBCLASS_CANT_CALL_COMPANION_PROTECTED_NON_STATIC_WARNING` and
@@ -355,8 +359,10 @@ own tests.
   `FutureApiDeprecationInfo`: calls and properties are unresolved, types,
   typealiases and the constructors of such classes are `API_NOT_AVAILABLE`,
   and those of `@WasExperimental` are kept. The program's own
-  `@SinceKotlin` hides only its functions, not its classes, properties or
-  typealiases. A class path's typealias opts in to nothing, as the
+  `@SinceKotlin` hides only its functions, and its objects and companion
+  objects used as values, which give way to another value of their name
+  as those deprecated with level `HIDDEN` do (KT-82555), not its classes
+  otherwise, properties or typealiases. A class path's typealias opts in to nothing, as the
   `@OptIn` it may have had in its source isn't in its class files: the
   markers of what it expands to are required of its uses.
 - A class of the program with the name of a class of the class path

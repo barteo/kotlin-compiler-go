@@ -391,7 +391,11 @@ type Checker struct {
 	// Results of name lookups that search the class path, which are the
 	// same throughout the file. They spare the shared tables' locks.
 	classCache map[string]classifier
-	starCache  map[string][]classifier // see starClassifiers
+	// skipClassifier, while set, makes the classifier lookup pass over
+	// the classifiers it reports, as to the next scope (see
+	// valueObjectPast).
+	skipClassifier func(classifier) bool
+	starCache      map[string][]classifier // see starClassifiers
 	// starFallback is set where a name that star imports give two
 	// classifiers of isn't ambiguous: see classLitType.
 	starFallback bool
@@ -1361,6 +1365,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		c.jvmDefaultModeAnnotations()
 		c.typeOfSuspend()
 		c.synchronizedLocks()
+		c.polymorphicSpreads()
 		if !opts.Signatures {
 			c.inferredBoundErrors()
 		}
@@ -1806,8 +1811,10 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 		if !c.noBoundChecks {
 			c.arrayNothingRef(ref, t)
 		}
-		if ref.Nullable && a.Resolved && a.Type.N && t.K != types.Invalid {
-			// A? of typealias A = B?, which is nullable already.
+		if ref.Nullable && ref.Quest != (syntax.Pos{}) && a.Resolved && a.Type.N && t.K != types.Invalid {
+			// A? of typealias A = B?, which is nullable already, but
+			// for A?::m, whose left side has no Quest: kotlinc reports
+			// it there as a qualifier, or not at all.
 			c.warnf(ref.Quest, "REDUNDANT_NULLABLE", "redundant '?'")
 		}
 		if t.K == types.Class && isMissingDep(t.C) {

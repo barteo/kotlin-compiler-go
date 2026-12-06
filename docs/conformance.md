@@ -359,8 +359,9 @@ the JSR-305 report levels of `JSR305_GLOBAL_REPORT`,
 flags (`strict`, `under-migration:warn`, `@MyNonnull:ignore`). `kc` has
 `kotlinc`'s default report levels of the other annotations and no
 options to change them, so a test that sets one other than the default
-is skipped: `JSPECIFY_STATE` other than `strict`,
-`NULLABILITY_ANNOTATIONS` and `ANNOTATIONS_PATH`. So is a test that uses
+is skipped: `JSPECIFY_STATE` other than `strict` (outside
+`foreignAnnotationsTests/` too), `NULLABILITY_ANNOTATIONS` and
+`ANNOTATIONS_PATH`. So is a test that uses
 `@UnderMigration`, a JSR-305 annotation's own report level, with a
 global level other than `warn` and no under-migration level: the
 infrastructure's markup then follows the annotation's own level, but
@@ -417,23 +418,23 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 11,608) | 9,403 | |
-| rejects invalid | 4,901 | 52.1% |
-| accepts valid | 4,477 | 47.6% |
-| rejects valid | 5 | 0.1% |
+| run (of 11,608) | 9,440 | |
+| rejects invalid | 4,937 | 52.3% |
+| accepts valid | 4,489 | 47.6% |
+| rejects valid | 0 | |
 | parse/unsupported | 0 | |
-| accepts invalid | 20 | 0.2% |
+| accepts invalid | 14 | 0.1% |
 | crash | 0 | |
 
-`kc` agrees with `kotlinc` on 99.7% of the diagnostics tests it runs,
-and reports 24,482 of the 24,606 expected errors (99.5%) on their lines,
-23,646 of them (96.1%) under the names `kotlinc` gives them (the rest is
+`kc` agrees with `kotlinc` on 99.9% of the diagnostics tests it runs,
+and reports 24,660 of the 24,745 expected errors (99.7%) on their lines,
+23,825 of them (96.3%) under the names `kotlinc` gives them (the rest is
 the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 4,700 of the 4,799 expected warnings (97.9%), with 46 warnings on
-lines that expect none. It reports 264 errors on lines that expect
+and 4,760 of the 4,864 expected warnings (97.9%), with 48 warnings on
+lines that expect none. It reports 246 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
-9 of them in the 5 tests `kotlinc` compiles.
+none of them in a test `kotlinc` compiles.
 
 Every box test passes. The tests of the features still experimental in
 Kotlin 2.5 aren't run: those that turn one on with `LANGUAGE`, and
