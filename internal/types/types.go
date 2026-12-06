@@ -1163,6 +1163,14 @@ type ClassSym struct {
 	// annotation class's parameters, by name: their methods'
 	// AnnotationDefault.
 	AnnotationDefaults map[string]*classfile.ElementValue
+	// AnnotationOrder are the names of a Java annotation interface's
+	// elements, in the order its class file declares them, which its
+	// instances' toString follows.
+	AnnotationOrder []string
+	// MissingJavaSupers stand for the supertypes a Java class file names
+	// that the class path doesn't have, which Super and Interfaces leave
+	// out: only SAM conversions warn of them (see check's missingdep.go).
+	MissingJavaSupers []*ClassSym
 	// Retention and Targets are set on annotation classes, the program's
 	// and the class path's.
 	Retention Retention

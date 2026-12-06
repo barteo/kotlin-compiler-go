@@ -489,7 +489,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				recv = func() syntax.Expr { return ident(r.Bound.Name) }
 				break
 			}
-			if cls := c.lookupClass(name); cls != nil && cls.Companion != nil && !c.hasCallable(cls, r.Name) && c.hasCallable(cls.Companion, r.Name) && len(c.extCallees(r.Name, cls.This())) == 0 {
+			if cls := c.lookupClass(name); cls != nil && cls.Companion != nil && !c.hasCallable(cls, r.Name) && !c.hasInner(cls, r.Name) && (c.hasCallable(cls.Companion, r.Name) || c.hasInner(cls.Companion, r.Name)) && len(c.extCallees(r.Name, cls.This())) == 0 {
 				// A member of the companion, which the class doesn't
 				// have nor an extension of it, is bound to the companion:
 				// Level::parse, but B::foo is fun B.foo().

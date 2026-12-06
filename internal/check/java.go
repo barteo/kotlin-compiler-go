@@ -477,10 +477,17 @@ func (t *classTable) load(cls *types.ClassSym) {
 	samePkg := cls.PackagePrivate || !jdkPackage(cls.Name) || t.cp != nil && (t.cp.IsSource(cls.Name) || t.cp.Friend(cls.Name))
 	if info.Super != "" {
 		cls.Super = t.class(info.Super)
+		if cls.Super == nil {
+			if m := t.javaMissingClass(info.Super); m != nil {
+				cls.MissingJavaSupers = append(cls.MissingJavaSupers, m)
+			}
+		}
 	}
 	for _, name := range info.Interfaces {
 		if i := t.class(name); i != nil {
 			cls.Interfaces = append(cls.Interfaces, i)
+		} else if m := t.javaMissingClass(name); m != nil {
+			cls.MissingJavaSupers = append(cls.MissingJavaSupers, m)
 		}
 	}
 	// A nested class that isn't static is an inner class, as a Kotlin
@@ -527,6 +534,9 @@ func (t *classTable) load(cls *types.ClassSym) {
 				cls.AnnotationDefaults = map[string]*classfile.ElementValue{}
 			}
 			cls.AnnotationDefaults[m.Name] = m.Default
+		}
+		if info.Access&classfile.AccAnnotation != 0 && m.Access&(classfile.AccStatic|classfile.AccSynthetic) == 0 && strings.HasPrefix(m.Desc, "()") {
+			cls.AnnotationOrder = append(cls.AnnotationOrder, m.Name)
 		}
 		if m.Access&(classfile.AccSynthetic|classfile.AccBridge) != 0 {
 			continue
@@ -4068,9 +4078,13 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		// path.
 		return c.annotationConstruct(x, cls, p, want, sink)
 	}
-	if c.annotDefault && cls.External && cls.Java == nil {
+	if cls.External && cls.Java == nil && cls.Interface {
 		if cls.Ensure(); cls.Retention != types.NoRetention {
-			return c.javaAnnotationDefault(x, cls, want, sink)
+			if c.annotDefault {
+				return c.javaAnnotationDefault(x, cls, want, sink)
+			}
+			// J(x): a Java annotation's instance.
+			return c.javaAnnotationConstruct(x, cls, p, want, sink)
 		}
 	}
 	if _, explicit := x.Fun.(*syntax.Member); cls.Inner && x.Outer != nil && !explicit {

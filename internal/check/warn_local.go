@@ -121,6 +121,7 @@ func (c *Checker) localWarnings() {
 				c.warnf(n.Ref.NameP, "MUTABLE_PROPERTY_WITH_CAPTURED_TYPE", "Captured type in mutable property reference. Usages of 'set' may lead to cast exceptions.")
 			}
 			if n.Ref != nil {
+				c.javaClassRef(n)
 				syntax.Inspect(n.Body, func(m any) bool {
 					if x, ok := m.(*syntax.Call); ok {
 						refCalls[x] = true
