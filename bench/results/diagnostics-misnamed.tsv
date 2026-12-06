@@ -745,7 +745,6 @@ tests/typeArgumentNotWithinBoundsExplicitCast.kt	typeArgumentNotWithinBoundsExpl
 tests/typeArguments/inNestedObject.disabled.kt	inNestedObject.disabled.kt:46	UNRESOLVED_REFERENCE	WRONG_NUMBER_OF_TYPE_ARGUMENTS
 tests/typeArguments/inNestedObject.disabled.kt	inNestedObject.disabled.kt:60	UNRESOLVED_REFERENCE	WRONG_NUMBER_OF_TYPE_ARGUMENTS
 tests/typeArguments/inTypeRefsInPackages.disabled.kt	part1/part2/part3/tests.kt:18	UNRESOLVED_REFERENCE	missed
-tests/typeArguments/inUnit.disabled.kt	inUnit.disabled.kt:30	EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS	SYNTAX
 tests/typeArguments/inUnit.disabled.kt	inUnit.disabled.kt:44	UNRESOLVED_REFERENCE	SYNTAX
 tests/typeArguments/inUnit.disabled.kt	inUnit.disabled.kt:45	UNRESOLVED_REFERENCE	SYNTAX
 tests/typeArguments/inUnit.disabled.kt	inUnit.disabled.kt:53	UNRESOLVED_REFERENCE	WRONG_NUMBER_OF_TYPE_ARGUMENTS

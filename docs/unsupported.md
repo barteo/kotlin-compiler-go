@@ -28,8 +28,7 @@ own tests.
     member and a nested class's constructor, `C?::foo`, but not before an
     inner class that an object or a companion inherits, `G?::Inner`),
     `POSITIONED_VALUE_ARGUMENT_FOR_JAVA_ANNOTATION_WARNING`,
-    `JAVA_CLASS_PROPERTY_REFERENCE_WARNING`,
-    `SUBCLASS_CANT_CALL_COMPANION_PROTECTED_NON_STATIC_WARNING` and
+    `JAVA_CLASS_PROPERTY_REFERENCE_WARNING` and
     `MISSING_DEPENDENCY_SUPERCLASS_WARNING` (of a SAM constructor or
     conversion whose interface has a supertype missing from the class
     path).
@@ -39,13 +38,15 @@ own tests.
     parameter's class literal),
     `EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS_WARNING` (of `Unit<T>`
     and a typealias to an object) and
-    `WRONG_NUMBER_OF_TYPE_ARGUMENTS_IN_GET_CLASS_WARNING`, but its own
-    parser takes `Unit<Int>` without a call, and a type argument list
-    before a selector's dot, for syntax errors. It checks such a file
-    as a program with a syntax error (see below), so it rejects what
-    `kotlinc` compiles with these warnings, and in a body whose
-    statements it couldn't lower it reports none of the ones of the
-    name a qualifier resolves to.
+    `WRONG_NUMBER_OF_TYPE_ARGUMENTS_IN_GET_CLASS_WARNING`. Its own
+    parser doesn't take type arguments without a call (`Unit<Int>`,
+    `C<Int>.x`, `C<Int>?.x`); a file it rejects only for those is
+    compiled from the tree of `kotlinc`'s grammar instead. Of a
+    parenthesized name, `(Unit)<Int>`, which `kotlinc` reports
+    unresolved, `kc` reports a syntax error, and of a callable
+    reference's, `Unit<Int>::foo`, whose selector `kotlinc` reports
+    unresolved, `WRONG_NUMBER_OF_TYPE_ARGUMENTS`, as it takes the left
+    side for a type.
   - `VERSION_REQUIREMENT_DEPRECATION`, and `REDUNDANT_ANNOTATION` but
     in part (see below).
   - Of the diagnostics that are a `_WARNING` until a language version

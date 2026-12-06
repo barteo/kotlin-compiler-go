@@ -7,15 +7,14 @@ earlier Kotlin.
 ## Not implemented yet
 
 2.5.0's conformance tests (`docs/conformance.md`, "Results") show
-these. The baselines record their tests as failures:
-
-- Version overloads (`@IntroducedAt`) are done; one diagnostics test,
-  `testsWithStdLib/versionOverloads/valueClassSecondaryConstructor.kt`,
-  stays "accepts invalid" because it stops at FRONTEND but marks no error
-  (KT-87505). kotlinc 2.5.0 accepts it as kc does, and the harness
-  puts kotlinc's result in the same category: a value class's secondary
-  constructor gets no version overload, only `constructor-impl` and its
-  `$default`.
+none: no test of a 2.5 feature the harness runs fails. Version
+overloads (`@IntroducedAt`) are done;
+`testsWithStdLib/versionOverloads/valueClassSecondaryConstructor.kt`
+stops at FRONTEND but marks no error (KT-87505), and kotlinc 2.5.0
+accepts it as kc does: a value class's secondary constructor gets no
+version overload, only `constructor-impl` and its `$default`. Later
+versions run it to CODEGEN, and the harness counts it as valid
+(`staleFrontend`).
 
 Features on by default since earlier versions that kc misses too, which
 the conformance tests check since the harness reads the default

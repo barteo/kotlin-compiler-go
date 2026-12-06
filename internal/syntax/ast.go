@@ -75,18 +75,20 @@ type File struct {
 	// assignments, and expressions, @A x, which the checker checks but
 	// class files don't keep.
 	Annotated map[any][]Annotation
-	// PropTypeArgs are, in a file with syntax errors, the names and
-	// member accesses written with type arguments but without a call,
-	// x<Int>, by the position of their type arguments: as kotlinc, they
-	// are read as the name is, and the type arguments reported
-	// (EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS).
+	// PropTypeArgs are the names and member accesses written with type
+	// arguments but without a call, x<Int>, by the position of their
+	// type arguments: as kotlinc, they are read as the name is, and the
+	// type arguments reported (EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS,
+	// or a warning where kotlinc warns of them). Only a file lowered from
+	// psi's tree has them, as kc's parser rejects them.
 	PropTypeArgs map[Expr]Pos
 	// PropTypeArgLists are the type arguments of PropTypeArgs, by the
 	// name, which kotlinc resolves too.
 	PropTypeArgLists map[Expr][]*TypeArg
-	// QualifierTypeArgs are, in a file with syntax errors, the names
-	// written with type arguments but without a call before a dot,
-	// C<Int>.Companion, by the position of their type arguments: as
+	// QualifierTypeArgs are the names written with type arguments but
+	// without a call before a dot, C<Int>.Companion (only in a file
+	// lowered from psi's tree, as PropTypeArgs), by the position of
+	// their type arguments: as
 	// kotlinc, the name is a class qualifier that has them, through which
 	// a member is unresolved and a nested class is reported.
 	QualifierTypeArgs map[Expr]Pos

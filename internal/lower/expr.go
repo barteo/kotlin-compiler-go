@@ -642,18 +642,19 @@ func lambdaLike(n psi.NodeRef) bool {
 	}
 }
 
-// typeArgsOnly reports whether CALL_EXPRESSION n, in a tree recovered
-// from syntax errors, has type arguments but no arguments, x<Int>, which
-// kotlinc's parser takes as a call too, and FIR as a property access.
-// Not a receiver, C<Int>.Companion, which FIR takes as a qualifier.
+// typeArgsOnly reports whether CALL_EXPRESSION n has type arguments but
+// no arguments, x<Int>, which kotlinc's parser takes as a call too, and
+// FIR as a property access, which kotlinc compiles with a warning or
+// reports (File.PropTypeArgs). Before a safe call, C<Int>?.x, it is such
+// a value too; not before a dot, C<Int>.Companion, which FIR takes as a
+// qualifier (typedQualifier).
 func (l *lowerer) typeArgsOnly(n psi.NodeRef) bool {
-	if !l.recovering || !has(n, psi.KindTYPE_ARGUMENT_LIST) ||
+	if !has(n, psi.KindTYPE_ARGUMENT_LIST) ||
 		has(n, psi.KindVALUE_ARGUMENT_LIST) || has(n, psi.KindLAMBDA_ARGUMENT) {
 		return false
 	}
 	p := n.Parent()
-	switch p.NumericKind() {
-	case psi.KindDOT_QUALIFIED_EXPRESSION, psi.KindSAFE_ACCESS_EXPRESSION:
+	if p.NumericKind() == psi.KindDOT_QUALIFIED_EXPRESSION {
 		if ops := operands(p); len(ops) > 0 && ops[0] == n {
 			return false
 		}
@@ -661,13 +662,13 @@ func (l *lowerer) typeArgsOnly(n psi.NodeRef) bool {
 	return true
 }
 
-// typedQualifier reports whether CALL_EXPRESSION n, in a tree recovered
-// from syntax errors, is a name with type arguments but no arguments
-// before a dot, C<Int>.Companion, which FIR takes as a qualifier with
-// type arguments (File.QualifierTypeArgs). Before a safe call, C<Int>?.x,
-// it is a value, with its type arguments reported (File.PropTypeArgs).
+// typedQualifier reports whether CALL_EXPRESSION n is a name with type
+// arguments but no arguments before a dot, C<Int>.Companion, which FIR
+// takes as a qualifier with type arguments (File.QualifierTypeArgs).
+// Before a safe call, C<Int>?.x, it is a value, with its type arguments
+// reported (typeArgsOnly).
 func (l *lowerer) typedQualifier(n psi.NodeRef) bool {
-	if !l.recovering || !has(n, psi.KindTYPE_ARGUMENT_LIST) ||
+	if !has(n, psi.KindTYPE_ARGUMENT_LIST) ||
 		has(n, psi.KindVALUE_ARGUMENT_LIST) || has(n, psi.KindLAMBDA_ARGUMENT) {
 		return false
 	}

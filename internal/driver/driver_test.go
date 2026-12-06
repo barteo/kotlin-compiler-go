@@ -379,7 +379,7 @@ func mainClass(t *testing.T, path string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f, errs := syntax.Parse(path, string(src))
+	f, errs, _ := parse("", path, string(src))
 	if len(errs) > 0 {
 		t.Fatal(errs[0])
 	}

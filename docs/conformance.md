@@ -369,9 +369,24 @@ infrastructure's markup then follows the annotation's own level, but
 that imports Vert.x's or Jakarta's annotations, which the infrastructure
 takes from Maven, not from the checkout.
 
-Some *accepts invalid* tests are out of `kc`'s reach, and stay so.
-`kotlinc` compiles them under the harness too (see the self-check
-below), except for the FIR2IR tests:
+A `RUN_PIPELINE_TILL` before `CODEGEN` makes a test invalid even if it
+marks no error, but not where the test infrastructure of the tag
+doesn't check it, as then it can be stale: `kotlinc` compiles the test.
+At v2.5.0 that is so of every test with `LANGUAGE_FEATURE_TOGGLED`: its
+`.disabled.kt` variant runs without the `PhasedPipelineChecker` and
+copies the main file's directive, and the checker never reports a test
+that passes beyond the phase it names. Later versions check both, and
+moved such tests to `CODEGEN`. These count as invalid only by their
+marks, unless their `DIAGNOSTICS` directive switches an error off; so
+do two tests without the directive that later versions moved to
+`CODEGEN` too (`staleFrontend` in `bench/conformance/diagnostics.go`):
+`j+k/missingTypeOfParameterInFakeOverride_1`, whose frontend accepts
+the missing type of a dependency's dependency, and
+`versionOverloads/valueClassSecondaryConstructor` (KT-87505). The
+self-check below puts all 145 such tests the harness runs in the
+category their marks say.
+
+Some *accepts invalid* tests are out of `kc`'s reach, and stay so:
 
 - **A directive `kc` doesn't model**: `PROGRESSIVE_MODE`
   (`dataClassInternalConstructorUsageWillBecomeInaccessible`).
@@ -380,14 +395,6 @@ below), except for the FIR2IR tests:
   `safeCallOnTypeWithNullableUpperBound` are valid to the frontend, and
   `kotlinc`'s JVM backend crashes on them, which is why they stop at
   `FIR2IR`.
-- **A dependency's dependency off the class path**:
-  `j+k/missingTypeOfParameterInFakeOverride_1` marks no error, and
-  `kotlinc` stops it at the frontend only because its backend can't
-  generate the fake override whose parameter type is missing. The
-  harness puts only the modules a module names on its class path, not
-  their dependencies, as the test does, and the frontend accepts it.
-  (Its sibling `_2`, where the missing type keeps a Java method from
-  being implemented, `kc` rejects.)
 
 ## Checking the harness
 
@@ -418,21 +425,21 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 11,608) | 9,440 | |
-| rejects invalid | 4,937 | 52.3% |
-| accepts valid | 4,489 | 47.6% |
+| run (of 11,608) | 9,501 | |
+| rejects invalid | 4,936 | 52.0% |
+| accepts valid | 4,563 | 48.0% |
 | rejects valid | 0 | |
 | parse/unsupported | 0 | |
-| accepts invalid | 14 | 0.1% |
+| accepts invalid | 2 | 0.0% |
 | crash | 0 | |
 
-`kc` agrees with `kotlinc` on 99.9% of the diagnostics tests it runs,
-and reports 24,660 of the 24,745 expected errors (99.7%) on their lines,
-23,825 of them (96.3%) under the names `kotlinc` gives them (the rest is
-the backlog in
+`kc` agrees with `kotlinc` on all but 2 of the diagnostics tests it
+runs, and reports 24,702 of the 24,755 expected errors (99.8%) on their
+lines, 23,887 of them (96.5%) under the names `kotlinc` gives them (the
+rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 4,760 of the 4,864 expected warnings (97.9%), with 48 warnings on
-lines that expect none. It reports 246 errors on lines that expect
+and 4,883 of the 5,029 expected warnings (97.1%), with 30 warnings on
+lines that expect none. It reports 234 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
 none of them in a test `kotlinc` compiles.
 
@@ -451,8 +458,8 @@ markup says. Most of the failures are among them (see
 [kotlin-2.5-gaps.md](kotlin-2.5-gaps.md)):
 
 - **Rejects valid**: none.
-- **Accepts invalid**: 4 tests: those out of `kc`'s reach above, and `versionOverloads/valueClassSecondaryConstructor`, which `kotlinc`
-  accepts too (see [kotlin-2.5-gaps.md](kotlin-2.5-gaps.md)).
+- **Accepts invalid**: 2 tests, the FIR2IR tests out of `kc`'s reach
+  above.
 - **Parse/unsupported**: none.
 
 The committed `.tsv` files serve as a ratchet: a change must make

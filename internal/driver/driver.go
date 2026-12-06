@@ -980,8 +980,11 @@ func reportLost(lost func(string, *syntax.Lost), paths, srcs []string, files []*
 // parser where it is stricter than kotlinc's, which checkRecovered
 // reports unless the checker reports an error on the same line.
 //
-// kc's parser is the faster, and parses every file that compiles; a file
-// it rejects is recovered from psi's tree, which has kotlinc's grammar.
+// kc's parser is the faster, and parses nearly every file that compiles;
+// a file it rejects is lowered from psi's tree, which has kotlinc's
+// grammar: as a whole if kotlinc's parser accepts it and kc lowers all of
+// it, as it does type arguments without a call (Unit<Int>, C<Int>.x,
+// which kc's parser doesn't take), else recovered.
 func parse(frontend, path, src string) (f *syntax.File, errs, soft []*syntax.Error) {
 	if frontend != "psi" {
 		f, perrs := syntax.Parse(path, src)
@@ -989,8 +992,13 @@ func parse(frontend, path, src string) (f *syntax.File, errs, soft []*syntax.Err
 			return f, nil, nil
 		}
 		s := psi.Parse(path, src)
-		if len(perrs) == 0 && len(s.Diagnostics()) == 0 {
-			return f, nil, nil // a comparison for kotlinc too
+		if len(s.Diagnostics()) == 0 {
+			if len(perrs) == 0 {
+				return f, nil, nil // a comparison for kotlinc too
+			}
+			if pf := lowerWhole(path, src, s); pf != nil {
+				return pf, nil, nil
+			}
 		}
 		f, lerrs := lowerRecovering(s)
 		errs, soft = syntaxErrors(path, src, s, perrs, lerrs)
@@ -1006,6 +1014,70 @@ func parse(frontend, path, src string) (f *syntax.File, errs, soft []*syntax.Err
 		return rf, errs, soft
 	}
 	return f, nil, nil
+}
+
+// lowerWhole returns the file of psi tree s of source src, which has no
+// syntax errors but which kc's parser rejects, as lower.File lowers it,
+// if what kc's parser rejects is only type arguments without a call,
+// Unit<Int> and C<Int>.x: the source parses with them blanked out, so
+// that kc's parser reports the other errors it finds, which kotlinc
+// reports in later phases. Else, or if it can't lower all of it, nil.
+func lowerWhole(path, src string, s *psi.Snapshot) (f *syntax.File) {
+	masked, ok := blankTypeArgsWithoutCall(s, src)
+	if !ok {
+		return nil
+	}
+	if _, errs := syntax.Parse(path, masked); len(errs) > 0 {
+		return nil
+	}
+	defer func() {
+		if recover() != nil {
+			f = nil
+		}
+	}()
+	f, _, errs := lower.File(s)
+	if len(errs) > 0 {
+		return nil
+	}
+	return f
+}
+
+// blankTypeArgsWithoutCall returns src with the type argument lists of
+// psi tree s's calls without arguments, x<Int>, blanked out, each rune
+// but newlines a space, so that the rest keeps its positions, and
+// whether there were any.
+func blankTypeArgsWithoutCall(s *psi.Snapshot, src string) (string, bool) {
+	var sb strings.Builder
+	end := 0 // of the source written to sb
+	for id := 1; id <= s.NodeCount(); id++ {
+		n := s.Node(psi.NodeID(id))
+		if n.NumericKind() != psi.KindCALL_EXPRESSION || n.ChildKind(psi.KindVALUE_ARGUMENT_LIST).Valid() ||
+			n.ChildKind(psi.KindLAMBDA_ARGUMENT).Valid() {
+			continue
+		}
+		ta := n.ChildKind(psi.KindTYPE_ARGUMENT_LIST)
+		if !ta.Valid() {
+			continue
+		}
+		r := ta.Range()
+		if r.Start < end {
+			continue // in a list blanked out already
+		}
+		sb.WriteString(src[end:r.Start])
+		for _, c := range src[r.Start:r.End] {
+			if c == '\n' {
+				sb.WriteByte('\n')
+			} else {
+				sb.WriteByte(' ')
+			}
+		}
+		end = r.End
+	}
+	if end == 0 {
+		return "", false
+	}
+	sb.WriteString(src[end:])
+	return sb.String(), true
 }
 
 // lowerRecovering returns the file of psi tree s as lower.FileRecovering
