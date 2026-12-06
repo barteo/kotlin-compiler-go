@@ -1261,11 +1261,11 @@ tests/callableReference/noCompatibilityResolveWithProressiveModeForNI.kt	accepts
 tests/callableReference/noExceptionOnRedCodeWithArrayLikeCall.kt	rejects invalid	on an expected line	
 tests/callableReference/nullableMarkAndStatics/companionBlockMembers.kt	skip	LANGUAGE	
 tests/callableReference/nullableMarkAndStatics/companionExtensions.kt	skip	LANGUAGE	
-tests/callableReference/nullableMarkAndStatics/companionObjectExtensions.disabled.kt	rejects invalid	on an expected line	
+tests/callableReference/nullableMarkAndStatics/companionObjectExtensions.disabled.kt	accepts invalid	(no error marked)	
 tests/callableReference/nullableMarkAndStatics/companionObjectExtensions.kt	skip	LANGUAGE_FEATURE_TOGGLED	
 tests/callableReference/nullableMarkAndStatics/companionObjectExtensions_warning.kt	skip	LANGUAGE	
 tests/callableReference/nullableMarkAndStatics/companionObjectMembers.kt	accepts valid		
-tests/callableReference/nullableMarkAndStatics/enumStatics.disabled.kt	rejects invalid	on an expected line	
+tests/callableReference/nullableMarkAndStatics/enumStatics.disabled.kt	accepts invalid	(no error marked)	
 tests/callableReference/nullableMarkAndStatics/enumStatics.kt	skip	LANGUAGE_FEATURE_TOGGLED	
 tests/callableReference/nullableMarkAndStatics/javaStatics.kt	accepts valid		
 tests/callableReference/nullableMarkAndStatics/typeArgsAndNullable.disabled.kt	rejects invalid	on an expected line	
@@ -8450,7 +8450,7 @@ tests/restrictsSuspensionDifference.kt	rejects invalid	on an expected line
 tests/resuiresOptInConstantExpression.kt	rejects invalid	on an expected line	
 tests/returnFromDelegatedConstuctor.kt	rejects invalid	on an expected line	
 tests/returnInExpressionBodies/returnExpressionInOverride.kt	rejects invalid	on an expected line	
-tests/returnInExpressionBodies/returnInAnonymousExpressionBody.kt	accepts invalid	RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE	returnInAnonymousExpressionBody.kt:6: RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE
+tests/returnInExpressionBodies/returnInAnonymousExpressionBody.kt	rejects invalid	on an expected line	
 tests/returnInExpressionBodies/returnInExpressionBodyBefore.kt	skip	LANGUAGE	
 tests/returnInExpressionBodies/returnInExpressionBodyPhase1.kt	skip	LANGUAGE	
 tests/returnInExpressionBodies/returnInExpressionBodyPhase2.kt	rejects invalid	on an expected line	

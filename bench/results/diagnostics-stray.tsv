@@ -16,24 +16,11 @@ tests/callableReference/adapted/adaptationByExpectTypeOutsideCall.kt	rejects inv
 tests/callableReference/function/innerConstructorFromExtension.kt	rejects invalid	innerConstructorFromExtension.kt:12	UNRESOLVED_REFERENCE	unresolved reference: Inner
 tests/callableReference/function/noAmbiguityMemberVsTopLevel.kt	rejects invalid	noAmbiguityMemberVsTopLevel.kt:27	INAPPLICABLE_CANDIDATE	type mismatch: inferred type is Unit but String was expected
 tests/callableReference/generic/innerConstructorsThroughInheritedCompanion.disabled.kt	rejects invalid	innerConstructorsThroughInheritedCompanion.disabled.kt:22	UNRESOLVED_REFERENCE	unresolved reference: B
-tests/callableReference/generic/staticsAndCompanionMembers/companionObjectExtensions.disabled.kt	rejects invalid	companionObjectExtensions.disabled.kt:20	UNRESOLVED_REFERENCE	unresolved reference: foo
-tests/callableReference/generic/staticsAndCompanionMembers/companionObjectExtensions.disabled.kt	rejects invalid	companionObjectExtensions.disabled.kt:22	UNRESOLVED_REFERENCE	unresolved reference: foo
-tests/callableReference/generic/staticsAndCompanionMembers/enumStatics.disabled.kt	rejects invalid	enumStatics.disabled.kt:15	UNRESOLVED_REFERENCE	unresolved reference: values
-tests/callableReference/generic/staticsAndCompanionMembers/enumStatics.disabled.kt	rejects invalid	enumStatics.disabled.kt:16	UNRESOLVED_REFERENCE	unresolved reference: values
-tests/callableReference/generic/staticsAndCompanionMembers/nestedConstructors.disabled.kt	rejects invalid	nestedConstructors.disabled.kt:28	UNRESOLVED_REFERENCE	unresolved reference: Nested
-tests/callableReference/generic/staticsAndCompanionMembers/nestedConstructors.disabled.kt	rejects invalid	nestedConstructors.disabled.kt:29	UNRESOLVED_REFERENCE	unresolved reference: Nested
-tests/callableReference/generic/staticsAndCompanionMembers/nestedConstructors.disabled.kt	rejects invalid	nestedConstructors.disabled.kt:30	UNRESOLVED_REFERENCE	unresolved reference: Nested
 tests/callableReference/generic/staticsAndCompanionMembers/nestedTypeAliasConstructors_warning.disabled.kt	rejects invalid	nestedTypeAliasConstructors_warning.disabled.kt:29	UNRESOLVED_REFERENCE	unresolved reference: Nested
-tests/callableReference/generic/staticsAndCompanionMembers/nestedTypeAliasConstructors_warning.disabled.kt	rejects invalid	nestedTypeAliasConstructors_warning.disabled.kt:31	UNRESOLVED_REFERENCE	unresolved reference: Nested
 tests/callableReference/generic/staticsAndCompanionMembers/nestedTypeAliasConstructors_warning.disabled.kt	rejects invalid	nestedTypeAliasConstructors_warning.disabled.kt:32	UNRESOLVED_REFERENCE	unresolved reference: Nested
 tests/callableReference/generic/staticsAndCompanionMembers/nestedTypeAliasConstructors_warning.disabled.kt	rejects invalid	nestedTypeAliasConstructors_warning.disabled.kt:33	UNRESOLVED_REFERENCE	unresolved reference: Nested
-tests/callableReference/generic/staticsAndCompanionMembers/samConstructor.disabled.kt	rejects invalid	main.kt:12	UNRESOLVED_REFERENCE	unresolved reference: I
+tests/callableReference/generic/staticsAndCompanionMembers/samConstructor.disabled.kt	rejects invalid	main.kt:12	INTERFACE_AS_FUNCTION	cannot create an instance of an interface: K.I
 tests/callableReference/innerClassThroughNullableSubObject.disabled.kt	rejects invalid	innerClassThroughNullableSubObject.disabled.kt:34	UNRESOLVED_REFERENCE	unresolved reference: B
-tests/callableReference/nestedConstructorInObject.disabled.kt	rejects invalid	nestedConstructorInObject.disabled.kt:23	UNRESOLVED_REFERENCE	unresolved reference: Nested
-tests/callableReference/nestedConstructorInObject.disabled.kt	rejects invalid	nestedConstructorInObject.disabled.kt:29	UNRESOLVED_REFERENCE	unresolved reference: Nested
-tests/callableReference/nullableMarkAndStatics/companionObjectExtensions.disabled.kt	rejects invalid	companionObjectExtensions.disabled.kt:15	UNRESOLVED_REFERENCE	unresolved reference: foo
-tests/callableReference/nullableMarkAndStatics/companionObjectExtensions.disabled.kt	rejects invalid	companionObjectExtensions.disabled.kt:20	UNRESOLVED_REFERENCE	unresolved reference: bar
-tests/callableReference/nullableMarkAndStatics/typeArgsAndNullable.disabled.kt	rejects invalid	typeArgsAndNullable.disabled.kt:46	UNRESOLVED_REFERENCE	unresolved reference: Nested
 tests/callableReference/resolve/moreSpecificAmbiguousExtensions.kt	rejects invalid	moreSpecificAmbiguousExtensions.kt:19	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'extFun' take (IB)
 tests/callableReference/resolve/withExtFun.kt	rejects invalid	withExtFun.kt:23	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Unit but String was expected
 tests/cast/bare/ErrorsInSubstitution.kt	rejects invalid	ErrorsInSubstitution.kt:8	NO_TYPE_ARGUMENTS_ON_RHS	one type argument expected for G; use G<*> if you don't want to pass type arguments

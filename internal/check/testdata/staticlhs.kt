@@ -1,6 +1,7 @@
 // The warnings kotlinc 2.5.0 reports of callable references whose left
-// side is an object, a class with a companion or a Java class whose
-// static member they name, written with '?', as
+// side is an object, a class with a companion, an enum, a class with a
+// nested class or a Java class whose static-like member they name,
+// written with '?' or type arguments, as
 // TestWarningsStaticLHS reads them: each line ends with a comment naming
 // the warnings it reports, if any.
 class C {
@@ -30,4 +31,24 @@ fun javaRefs() {
     NF?::pathSeparator // INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_WARNING UNUSED_EXPRESSION
     NF::separator // UNUSED_EXPRESSION
     val k: NF? = null // REDUNDANT_NULLABLE
+}
+
+enum class CE { X }
+typealias TAtoCE = CE
+class NC { companion object }
+fun NC.Companion.ext() = 1
+typealias TAtoNC = NC?
+class Outer<A> { class Nested }
+object Holder { class Inner }
+typealias GHolder<K> = Holder
+
+fun moreRefs() {
+    CE?::values // INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_WARNING UNUSED_EXPRESSION
+    TAtoCE?::entries // INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_WARNING UNUSED_EXPRESSION
+    NC?::ext // INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_WARNING UNUSED_EXPRESSION
+    TAtoNC::ext // UNUSED_EXPRESSION
+    Outer<*>?::Nested // INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_WARNING UNUSED_EXPRESSION
+    Outer<*>::Nested // UNUSED_EXPRESSION
+    Holder?::Inner // INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_WARNING UNUSED_EXPRESSION
+    GHolder<Any>?::Inner // INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_WARNING UNUSED_EXPRESSION
 }

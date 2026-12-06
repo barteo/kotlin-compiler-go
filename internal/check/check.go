@@ -5116,6 +5116,14 @@ func (c *Checker) checkFun(d *syntax.FunDecl, cls *types.ClassSym) {
 		return
 	}
 	if sym.Resolved {
+		if implicitGetter(d) {
+			// var x = 1 get() = ...: of the initializer's type, which
+			// a return needs written all the same.
+			c.retAllowed = false
+			rets := []exprRet{}
+			c.exprRets = &rets
+			defer func() { c.checkExprReturns(rets, sym.Ret) }()
+		}
 		c.assignableExpr(c.checkedValue(d.ExprBody, "RETURN_TYPE_MISMATCH", func() types.Type { return c.returnValue(d.ExprBody, sym.Ret) }), sym.Ret, d.ExprBody, syntax.StartPos(d.ExprBody), "RETURN_TYPE_MISMATCH")
 		return
 	}
@@ -5123,7 +5131,7 @@ func (c *Checker) checkFun(d *syntax.FunDecl, cls *types.ClassSym) {
 	rets := []exprRet{}
 	c.exprRets = &rets
 	t := c.safeUnit(d.ExprBody, types.ApproxFlexNothing(c.expr(d.ExprBody, noWant)))
-	defer func() { c.checkExprReturns(rets, sym.Ret, d.Name) }()
+	defer func() { c.checkExprReturns(rets, sym.Ret) }()
 	if t.K == types.Range {
 		c.errorf(d.ExprBody.Pos(), "", "ranges are only supported in 'for' loops and 'in' checks")
 		t = types.InvalidType

@@ -24,9 +24,9 @@ own tests.
   - Those that become errors in Kotlin 2.6:
     `INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_WARNING`
     in part (`kc` reports it of a `?` before an object's member, a
-    companion's and a Java class's static member, `C?::foo`, but not
-    before an enum's static member, a companion's extension or a nested
-    class's constructor),
+    companion's member or extension, an enum's or a Java class's static
+    member and a nested class's constructor, `C?::foo`, but not before an
+    inner class that an object or a companion inherits, `G?::Inner`),
     `POSITIONED_VALUE_ARGUMENT_FOR_JAVA_ANNOTATION_WARNING`,
     `JAVA_CLASS_PROPERTY_REFERENCE_WARNING`,
     `SUBCLASS_CANT_CALL_COMPANION_PROTECTED_NON_STATIC_WARNING` and
@@ -290,9 +290,8 @@ own tests.
   - `UNNECESSARY_LATEINIT` not where an object expression or a local
     class reads the property, nor of a type parameter's type, nor for
     constructors whose `this(...)` calls loop.
-  - `WRONG_NUMBER_OF_TYPE_ARGUMENTS` of a callable reference's left side
-    not through a typealias, nor of the inner classes of a local class that
-    captures a class's type parameters.
+  - `WRONG_NUMBER_OF_TYPE_ARGUMENTS` not of the inner classes of a local
+    class that captures a class's type parameters.
   - `ILLEGAL_TYPE_ARGUMENT_FOR_VARARG_PARAMETER_WARNING` not of a
     constructor call.
   - `CONTEXTUAL_OVERLOAD_SHADOWED` not where a platform type or a type
