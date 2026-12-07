@@ -98,10 +98,7 @@ func TestWrapContinuationLive(t *testing.T) {
 			t.Skip("KC_KOTLINC_25 isn't set and kotlinc isn't on PATH")
 		}
 	}
-	env := append(os.Environ(), "JAVA_TOOL_OPTIONS=", "_JAVA_OPTIONS=")
-	cmd := exec.Command(bin, "-version")
-	cmd.Env = env
-	if v, _ := cmd.CombinedOutput(); !strings.Contains(string(v), "kotlinc-jvm 2.5.") {
+	if v, _ := kotlincID(bin); !strings.Contains(v, "kotlinc-jvm 2.5.") {
 		t.Skipf("%s isn't kotlinc 2.5: %s", bin, v)
 	}
 	allowed := tailDifferences(t)
@@ -124,9 +121,7 @@ func TestWrapContinuationLive(t *testing.T) {
 					t.Fatal(err)
 				}
 				args := append(flags, "-nowarn", "-cp", strings.Join(cp, string(os.PathListSeparator)), "-d", ref, f)
-				cmd := exec.Command(bin, args...)
-				cmd.Env = env
-				if out, err := cmd.CombinedOutput(); err != nil {
+				if out, err := compileKotlinc(t, bin, nil, args...); err != nil {
 					t.Fatalf("kotlinc: %v\n%s", err, out)
 				}
 				want := dumpTails(t, ref)

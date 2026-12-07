@@ -65,10 +65,7 @@ func TestBridgeThrowsLive(t *testing.T) {
 			t.Skip("KC_KOTLINC_25 isn't set and kotlinc isn't on PATH")
 		}
 	}
-	env := append(os.Environ(), "JAVA_TOOL_OPTIONS=", "_JAVA_OPTIONS=")
-	cmd := exec.Command(bin, "-version")
-	cmd.Env = env
-	if v, _ := cmd.CombinedOutput(); !strings.Contains(string(v), "kotlinc-jvm 2.5.") {
+	if v, _ := kotlincID(bin); !strings.Contains(v, "kotlinc-jvm 2.5.") {
 		t.Skipf("%s isn't kotlinc 2.5: %s", bin, v)
 	}
 	kotlinc := func(t *testing.T, out string, cp []string, srcs ...string) {
@@ -77,9 +74,7 @@ func TestBridgeThrowsLive(t *testing.T) {
 		if len(cp) > 0 {
 			args = append(args, "-cp", strings.Join(cp, string(os.PathListSeparator)))
 		}
-		cmd := exec.Command(bin, append(args, srcs...)...)
-		cmd.Env = env
-		if b, err := cmd.CombinedOutput(); err != nil {
+		if b, err := compileKotlinc(t, bin, nil, append(args, srcs...)...); err != nil {
 			t.Fatalf("%s: %v\n%s", bin, err, b)
 		}
 	}

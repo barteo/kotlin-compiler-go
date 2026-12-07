@@ -84,12 +84,7 @@ fun main() {
 class K : I { override fun i() = 1; override fun j() = 2 }
 `)
 	runKotlinc := func(args ...string) string {
-		cmd := exec.Command(kotlinc, args...)
-		// The JVM's notes of these would read as diagnostics.
-		cmd.Env = slices.DeleteFunc(os.Environ(), func(e string) bool {
-			return strings.HasPrefix(e, "JAVA_TOOL_OPTIONS=") || strings.HasPrefix(e, "_JAVA_OPTIONS=")
-		})
-		out, err := cmd.CombinedOutput()
+		out, err := compileKotlinc(t, kotlinc, nil, args...)
 		if err != nil {
 			t.Fatalf("kotlinc %v: %v\n%s", args, err, out)
 		}

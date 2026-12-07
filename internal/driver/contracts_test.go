@@ -165,7 +165,9 @@ func TestContractMetadata(t *testing.T) {
 	if err := Compile([]string{libSrc}, Options{OutDir: libKc, Jobs: runtime.NumCPU(), ClassPath: []string{lib}, ModuleName: "lib"}); err != nil {
 		t.Fatalf("kc: %v", err)
 	}
-	run(kotlinc, "-nowarn", "-module-name", "lib", "-d", libK, libSrc)
+	if out, err := compileKotlinc(t, kotlinc, nil, "-nowarn", "-module-name", "lib", "-d", libK, libSrc); err != nil {
+		t.Fatalf("kotlinc: %v\n%s", err, out)
+	}
 	const want = "1\n2\n3\n1\n3\n3\n1\n1\ne\n4\n3\n"
 	for _, c := range []struct{ name, lib string }{{"kc's", libKc}, {"kotlinc's", libK}} {
 		out := filepath.Join(tmp, "app-kc-"+filepath.Base(c.lib))
@@ -178,7 +180,9 @@ func TestContractMetadata(t *testing.T) {
 		}
 	}
 	out := filepath.Join(tmp, "app-k")
-	run(kotlinc, "-nowarn", "-cp", libKc, "-d", out, app)
+	if b, err := compileKotlinc(t, kotlinc, nil, "-nowarn", "-cp", libKc, "-d", out, app); err != nil {
+		t.Fatalf("kotlinc: %v\n%s", err, b)
+	}
 	if got := run(java, "-cp", strings.Join([]string{out, libKc, lib}, string(os.PathListSeparator)), "MainKt"); got != want {
 		t.Errorf("kotlinc's program against kc's library printed %q, want %q", got, want)
 	}
