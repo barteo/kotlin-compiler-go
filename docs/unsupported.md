@@ -660,15 +660,17 @@ Without `-compose`, calls of libraries' composables aren't supported.
 
 `kc` implements Metro 1.6.0's dependency graphs: `@DependencyGraph` and its factory, an interface or an abstract class, with `@Provides` and `@Includes` parameters; `@Inject` constructors and objects, `@Provides`, including extensions, `@Binds`, qualifiers and `@SingleIn` scopes; requests as `() -> T`, `Provider<T>` and `Lazy<T>`; set and map multibindings, including `@ElementsIntoSet`, `@Multibinds` and wrapped map values; `@BindingContainer`; assisted injection; member injection, also of members that request their own class as `Lazy` or `Provider`; `@ContributesTo`, `@ContributesBinding`, `@ContributesIntoSet` and `@ContributesIntoMap` with `replaces` and `excludes`, from this module or the class path; `@GraphExtension`s with their factories; `CloseableGraph`s, with their `@OnGraphInit` and `@OnGraphClose` functions and extensions that close with them; graph members that are extensions; and calls of `createGraph` and `createGraphFactory` whose type argument a declared type, a return type or a delegation (`companion object : G by createGraph()`) gives. Where Metro rejects a graph, `kc` reports Metro's error.
 
+Graphs, graph extensions and contributed interfaces may have generic supertypes, whose accessors, inject functions and extension factories `kc` reads with the supertype's type arguments, and so may assisted factories, classes with injected members and `@Includes` binding containers. As in Metro, `@Provides` and `@Binds` declared in a generic supertype of a graph bind nothing, so requests of their types are `[Metro/MissingBinding]`s.
+
+The options `interop-include-javax-annotations`, `interop-include-jakarta-annotations` and `interop-include-dagger-annotations` (with `enable-dagger-runtime-interop`) make the annotations and types that they name in Metro play their Metro roles: javax and Jakarta `@Inject`, `@Qualifier`, `@Scope` and `Provider`; and Dagger's `@Component` and `@Subcomponent` with their factories, `@Module` with `includes`, `@Provides`, `@Binds`, `@BindsInstance`, `dagger.Lazy`, assisted injection, multibindings and `@MapKey`. So do the `custom-*` options, which name annotations and types by class ID (`pkg/Outer.Inner`), separated by colons, for every role but `custom-origin`, `custom-optional-binding` and the contribution roles. `kc` implements a custom `Provider` or `Lazy` type in its graph's code, so its output needs none of Metro's `interop-*` runtime jars, and it calls the constructors and `@Provides` functions of class-path Dagger declarations, Java ones included, where Metro requires the factories that Dagger's processor generates.
+
 Metro 1.6.0's own code fails at run time on member injection that requests the member's own class: with a `NullPointerException` through `Lazy` or `Provider`, and with a `StackOverflowError` directly. `kc`'s code works for the former, and reports the latter as a `[Metro/DependencyCycle]`.
 
 Not supported, and reported as such:
 
-- custom annotations (the `custom-*` options), and options that change Metro's output, other than `enabled`, `contributes-as-inject` and `enable-function-providers`: among them `enable-derived-bindings` and a `companion-mode` other than `companion-object`;
-- graphs with type parameters, and `SuspendCloseableGraph`s;
-- injecting a generic class where the requested type's arguments are type
-  parameters, and contributed interfaces with type parameters;
-- javax, Jakarta, Dagger and Guice interop;
+- the options `custom-origin`, `custom-optional-binding` and those for contribution annotations, and options that change Metro's output, other than `enabled`, `contributes-as-inject`, `enable-function-providers` and the javax, Jakarta and Dagger interop options: among them `enable-derived-bindings` and a `companion-mode` other than `companion-object`;
+- graphs and contributed interfaces with type parameters, on which Metro 1.6.0 itself fails, and `SuspendCloseableGraph`s;
+- Guice, Anvil and kotlin-inject interop, and Dagger's `@BindsOptionalOf`; requests of `dagger.MembersInjector` are `[Metro/MissingBinding]`s;
 - member injection into classes from the class path;
 - `createDynamicGraph` and `createDynamicGraphFactory`, and calls of `createGraph` and `createGraphFactory` whose type argument is inferred other than from a declared type, a return type or a delegation, as from a parameter's type.
 

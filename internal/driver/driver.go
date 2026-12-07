@@ -497,7 +497,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	if broken {
 		return checkRecovered(files, errLists, softLists, r.lib, opts, major, diags, warnings)
 	}
-	if opts.Metro && opts.MetroOptions["enabled"] != "false" && slices.ContainsFunc(files, check.UsesMetro) {
+	if opts.Metro && opts.MetroOptions["enabled"] != "false" && slices.ContainsFunc(files, check.MetroFiles(opts.MetroOptions)) {
 		r.lib.MetroOptions = opts.MetroOptions
 		var err error
 		if files, err = planMetro(files, srcs, frontend, r.lib, opts.Jobs); err != nil {

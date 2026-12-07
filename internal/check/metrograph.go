@@ -41,8 +41,11 @@ type mGraph struct {
 	wrappers   map[string]string // request key -> the function that returns it
 	stack      []*mBinding
 	containers map[*types.ClassSym]string // binding containers' instances
-	failed     bool
-	excluded   map[string]bool
+	// containerTypes are the types of generic binding containers that
+	// the graph's factory includes, as Cont<String>.
+	containerTypes map[*types.ClassSym]types.Type
+	failed         bool
+	excluded       map[string]bool
 	// contributor is the class from another compilation whose
 	// contribution's bindings are being added.
 	contributor *types.ClassSym
@@ -113,14 +116,14 @@ type mElem struct {
 }
 
 // mReq is a request for a key's value: as is, or wrapped, outermost first,
-// in () -> T (f), Provider<T> (p) or Lazy<T> (l). A map's values may be
-// wrapped too: vwrap.
+// in () -> T, a Provider<T> or a Lazy<T>. A map's values may be wrapped
+// too: vwrap.
 type mReq struct {
 	key      string
 	t        types.Type // the key's type
 	q        string
-	wrap     []byte
-	vwrap    []byte
+	wrap     []mWrap
+	vwrap    []mWrap
 	full     types.Type // the type requested
 	optional bool       // a parameter with a default value
 	name     string
@@ -129,7 +132,7 @@ type mReq struct {
 func (m *metroAnalysis) newGraph(c *Checker, cls *types.ClassSym, pos syntax.Pos, parent *mGraph) *mGraph {
 	return &mGraph{m: m, c: c, g: cls, pos: pos, scopes: map[string]bool{}, bindings: map[string][]*mBinding{},
 		multis: map[string]*mMulti{}, implicit: map[string]*mBinding{}, wrappers: map[string]string{},
-		containers: map[*types.ClassSym]string{}, excluded: map[string]bool{}, parent: parent,
+		containers: map[*types.ClassSym]string{}, containerTypes: map[*types.ClassSym]types.Type{}, excluded: map[string]bool{}, parent: parent,
 		children: map[*types.ClassSym]*mGraph{}, impl: "Impl"}
 }
 
@@ -151,6 +154,9 @@ func (gr *mGraph) unsupported(format string, args ...any) {
 
 // keyOf returns the key of a type with a qualifier.
 func keyOf(t types.Type, q string) (string, bool) {
+	if t.P {
+		t = t.NonNull() // a Java declaration's, as Metro
+	}
 	s, ok := kotlinTypeSrc(t)
 	if !ok {
 		return "", false
@@ -163,10 +169,13 @@ func keyOf(t types.Type, q string) (string, bool) {
 
 // request returns a request for type t with qualifier q.
 func (gr *mGraph) request(t types.Type, q string) (*mReq, bool) {
+	if t.P {
+		t = t.NonNull() // a Java declaration's, as Metro
+	}
 	r := &mReq{full: t, q: q}
 	for {
-		w := wrapperOf(t)
-		if w == 0 || w == 'f' && !gr.m.functionProviders {
+		w := gr.m.wrapperOf(t)
+		if w.k == 0 || w.k == 'f' && !gr.m.functionProviders {
 			break
 		}
 		r.wrap = append(r.wrap, w)
@@ -175,8 +184,8 @@ func (gr *mGraph) request(t types.Type, q string) (*mReq, bool) {
 	if isMapType(t) {
 		v := t.A.List[1].T
 		for {
-			w := wrapperOf(v)
-			if w == 0 || w == 'f' && !gr.m.functionProviders {
+			w := gr.m.wrapperOf(v)
+			if w.k == 0 || w.k == 'f' && !gr.m.functionProviders {
 				break
 			}
 			r.vwrap = append(r.vwrap, w)
@@ -194,21 +203,69 @@ func (gr *mGraph) request(t types.Type, q string) (*mReq, bool) {
 	return r, ok
 }
 
-// wrapperOf returns how type t wraps a value: f for () -> T, p for
-// Metro's Provider<T>, l for Lazy<T>, or 0.
-func wrapperOf(t types.Type) byte {
+// mWrap is how a type wraps a value: k is f for () -> T, p for a
+// Provider<T> and l for a Lazy<T>, or 0 for none. A provider or lazy type
+// is cls, whose abstract function or property sam returns the value.
+type mWrap struct {
+	k       byte
+	cls     *types.ClassSym
+	sam     string
+	samProp bool
+}
+
+// wrapsKey is a string that is the same for the same wrappers.
+func wrapsKey(ws []mWrap) string {
+	var b strings.Builder
+	for _, w := range ws {
+		b.WriteByte(w.k)
+		if w.cls != nil {
+			b.WriteString(w.cls.Name)
+		}
+		b.WriteByte(';')
+	}
+	return b.String()
+}
+
+// wrapperOf returns how type t wraps a value: as () -> T, or as a type of
+// the provider or lazy roles, Metro's Provider and Kotlin's Lazy or those
+// that the interop options add, as javax.inject.Provider and dagger.Lazy.
+func (m *metroAnalysis) wrapperOf(t types.Type) mWrap {
 	if t.K != types.Class || t.N || t.A == nil {
-		return 0
+		return mWrap{}
 	}
 	switch {
 	case t.IsFunc() && len(t.A.List) == 1 && !t.C.Suspend && !t.E:
-		return 'f'
+		return mWrap{k: 'f'}
+	case len(t.A.List) != 1:
+		return mWrap{}
 	case t.C.Name == mProvider:
-		return 'p'
+		return mWrap{k: 'p', cls: t.C, sam: "invoke"}
 	case t.C.Name == "kotlin/Lazy":
-		return 'l'
+		return mWrap{k: 'l', cls: t.C, sam: "value", samProp: true}
 	}
-	return 0
+	k := byte(0)
+	switch {
+	case m.is(t.C.Name, rProvider):
+		k = 'p'
+	case m.is(t.C.Name, rLazy):
+		k = 'l'
+	default:
+		return mWrap{}
+	}
+	var sam *mMember
+	for _, mm := range m.inherited(t.C) {
+		if !mm.abstract {
+			continue
+		}
+		if sam != nil || len(mm.params) > 0 || mm.recv != nil || mm.suspend {
+			return mWrap{}
+		}
+		sam = mm
+	}
+	if sam == nil {
+		return mWrap{}
+	}
+	return mWrap{k: k, cls: t.C, sam: sam.name, samProp: sam.prop}
 }
 
 func isMapType(t types.Type) bool {
@@ -249,7 +306,7 @@ func (gr *mGraph) multi(t types.Type, q string) *mMulti {
 // its Impl class and companion.
 func (m *metroAnalysis) graph(c *Checker, d *syntax.ClassDecl, a *mAnn) {
 	gr := m.newGraph(c, d.Sym, d.P, nil)
-	if !gr.setup(a, mGraphFactory, "@DependencyGraph.Factory") || !gr.resolveAccessors() {
+	if !gr.setup(a, rGraphFactory, "@DependencyGraph.Factory") || !gr.resolveAccessors() {
 		return
 	}
 	gr.write()
@@ -257,10 +314,10 @@ func (m *metroAnalysis) graph(c *Checker, d *syntax.ClassDecl, a *mAnn) {
 
 // setup reads the graph's annotation a, its factory, annotated
 // factoryAnn, and its members and contributions, and adds their bindings.
-func (gr *mGraph) setup(a *mAnn, factoryAnn, factoryName string) bool {
+func (gr *mGraph) setup(a *mAnn, factoryAnn mRole, factoryName string) bool {
 	m, cls := gr.m, ensured(gr.g)
 	if len(cls.TypeParams) > 0 {
-		gr.unsupported("Metro graphs with type parameters are not supported")
+		gr.unsupported("Metro graphs with type parameters are not supported, as Metro 1.6.0 doesn't compile them")
 		return false
 	}
 	if !cls.Interface && !cls.Abstract {
@@ -300,7 +357,7 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn, factoryName string) bool {
 	var factory *types.ClassSym
 	var create *mMember
 	for _, n := range cls.Nested {
-		if find(m.annsOf(n), factoryAnn) != nil {
+		if m.findRole(m.annsOf(n), factoryAnn) != nil {
 			factory = n
 		}
 	}
@@ -346,7 +403,7 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn, factoryName string) bool {
 			}
 			gr.ctorParams = append(gr.ctorParams, fmt.Sprintf("private val %s: %s", field, ts))
 			switch {
-			case find(pa, mProvides) != nil:
+			case m.findRole(pa, rProvides) != nil:
 				k, _ := keyOf(p.Type, m.qualifier(pa))
 				gr.add(&mBinding{key: k, t: p.Type, what: "@Provides parameter " + p.Name, expr: func([]string) string { return field }})
 			case find(pa, mIncludes) != nil:
@@ -357,11 +414,12 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn, factoryName string) bool {
 				inc := p.Type.C
 				k, _ := keyOf(p.Type, "")
 				gr.add(&mBinding{key: k, t: p.Type, what: "@Includes parameter " + p.Name, expr: func([]string) string { return field }})
-				if find(m.annsOf(inc), mBindingContainer) != nil {
+				if m.findRole(m.annsOf(inc), rBindingContainer) != nil {
 					addContainer(inc, field)
+					gr.containerTypes[inc] = p.Type
 					continue
 				}
-				gr.includeAccessors(inc, field)
+				gr.includeAccessors(p.Type, field)
 			default:
 				gr.errorf("graph factory parameters must be annotated @Provides or @Includes: %s", p.Name)
 				return false
@@ -369,7 +427,12 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn, factoryName string) bool {
 		}
 	}
 
-	for _, k := range a.args["bindingContainers"].classes() {
+	containerArgs := a.args["bindingContainers"].classes()
+	if a.cls != metroRoleClass[rGraph] && a.cls != metroRoleClass[rGraphExtension] {
+		// Another framework's, as Dagger's @Component(modules = ...).
+		containerArgs = append(containerArgs, a.args["modules"].classes()...)
+	}
+	for _, k := range containerArgs {
 		addContainer(m.class(k), "")
 	}
 
@@ -403,7 +466,7 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn, factoryName string) bool {
 		}
 		switch ct.ann.cls {
 		case mContributesTo:
-			if find(m.annsOf(ct.cls), mBindingContainer) != nil {
+			if m.findRole(m.annsOf(ct.cls), rBindingContainer) != nil {
 				addContainer(ct.cls, "")
 				continue
 			}
@@ -420,7 +483,7 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn, factoryName string) bool {
 	for _, s := range supers {
 		ts, ok := kotlinTypeSrc(s.This())
 		if !ok || len(s.TypeParams) > 0 {
-			gr.unsupported("kc can't implement contributed interface %s", s.DisplayName())
+			gr.unsupported("kc can't implement contributed interface %s with type parameters, as Metro 1.6.0 doesn't compile them", s.DisplayName())
 			return false
 		}
 		gr.supers = append(gr.supers, ts)
@@ -452,11 +515,17 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn, factoryName string) bool {
 				}
 			case gr.closeable && mm.abstract && mm.name == "close" && !mm.prop && mm.recv == nil && len(mm.params) == 0:
 				// AutoCloseable's, which Impl implements.
-			case find(mm.anns, mProvides) != nil:
+			case mm.generic && (m.findRole(mm.anns, rProvides) != nil || m.findRole(mm.anns, rBinds) != nil):
+				// Of a generic supertype, which Metro doesn't bind: a
+				// request finds no binding, as Metro's.
+				if mm.abstract && m.findRole(mm.anns, rBinds) != nil {
+					gr.bindsOverride(mm)
+				}
+			case m.findRole(mm.anns, rProvides) != nil:
 				gr.provides(mm, "this")
-			case find(mm.anns, mBinds) != nil:
+			case m.findRole(mm.anns, rBinds) != nil:
 				gr.binds(mm, true)
-			case find(mm.anns, mMultibinds) != nil:
+			case m.findRole(mm.anns, rMultibinds) != nil:
 				gr.multibinds(mm)
 				if mm.abstract {
 					accessors = append(accessors, mm)
@@ -472,7 +541,7 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn, factoryName string) bool {
 	// Binding containers, and those they include.
 	for i := 0; i < len(containers); i++ {
 		k := containers[i]
-		for _, inc := range find(m.annsOf(k), mBindingContainer).argClasses("includes") {
+		for _, inc := range m.findRole(m.annsOf(k), rBindingContainer).argClasses("includes") {
 			addContainer(m.class(inc), "")
 		}
 		gr.container(k)
@@ -571,8 +640,9 @@ func (a *mAnn) argClasses(name string) []string {
 
 // includeAccessors binds what the members of an included graph or
 // interface return, from the instance in field.
-func (gr *mGraph) includeAccessors(inc *types.ClassSym, field string) {
-	for _, mm := range gr.m.inherited(inc) {
+func (gr *mGraph) includeAccessors(t types.Type, field string) {
+	inc := t.C
+	for _, mm := range gr.m.inheritedAs(t) {
 		if len(mm.params) > 0 || mm.recv != nil || mm.ret.K == types.Unit || !mm.abstract {
 			continue
 		}
@@ -774,9 +844,13 @@ func (gr *mGraph) mapElem(key *mAnn, v types.Type, q string, b *mBinding) error 
 	if kt.K == types.Invalid {
 		return fmt.Errorf("kc can't read the key type of map key %s", keyCls.DisplayName())
 	}
+	kt = kt.NonNull() // a Java annotation's is a platform type
 	src, err := m.kotlinValSrc(val)
 	if err != nil {
 		return err
+	}
+	if val.tag == 'c' && kt.K == types.Class && kt.C.Name == "java/lang/Class" {
+		src += ".java" // a Java annotation's key, as Dagger's @ClassKey
 	}
 	mapCls := gr.c.u.ext.kclass("kotlin/collections/Map")
 	mt := types.GenericType(mapCls, []types.Arg{{V: types.Inv, T: kt}, {V: types.Inv, T: v}})
@@ -824,9 +898,20 @@ func (gr *mGraph) container(k *types.ClassSym) {
 	case k.Object:
 		recv = metroClassName(k)
 	}
+	var sub types.Subst
+	if t, ok := gr.containerTypes[k]; ok {
+		sub = classSubst(t)
+	}
 	for _, mm := range m.declared(k) {
+		mm = mm.subst(sub)
 		switch {
-		case find(mm.anns, mProvides) != nil:
+		case find(mm.anns, "dagger/BindsOptionalOf") != nil:
+			gr.unsupported("kc doesn't support Dagger's @BindsOptionalOf (%s.%s)", k.DisplayName(), mm.name)
+			return
+		case mm.static && m.findRole(mm.anns, rProvides) != nil:
+			gr.provides(mm, metroClassName(k)) // a Java class's
+		case mm.static:
+		case m.findRole(mm.anns, rProvides) != nil:
 			r := recv
 			if r == "" {
 				if k.Interface || k.Abstract {
@@ -840,15 +925,15 @@ func (gr *mGraph) container(k *types.ClassSym) {
 				r = gr.instance(k)
 			}
 			gr.provides(mm, r)
-		case find(mm.anns, mBinds) != nil:
+		case m.findRole(mm.anns, rBinds) != nil:
 			gr.binds(mm, false)
-		case find(mm.anns, mMultibinds) != nil:
+		case m.findRole(mm.anns, rMultibinds) != nil:
 			gr.multibinds(mm)
 		}
 	}
 	if comp := k.Companion; comp != nil && !k.Object {
 		for _, mm := range m.declared(comp) {
-			if find(mm.anns, mProvides) != nil {
+			if m.findRole(mm.anns, rProvides) != nil {
 				gr.provides(mm, metroClassName(comp))
 			}
 		}
@@ -918,9 +1003,13 @@ func (gr *mGraph) provides(mm *mMember, recv string) {
 		}
 		return x
 	}
-	b := &mBinding{t: mm.ret, what: "@Provides " + mm.owner.DisplayName() + "." + mm.name, deps: deps, expr: call}
+	ret := mm.ret
+	if ret.P {
+		ret = ret.NonNull() // a Java method's, as Metro
+	}
+	b := &mBinding{t: ret, what: "@Provides " + mm.owner.DisplayName() + "." + mm.name, deps: deps, expr: call}
 	gr.scope(b, m.scopesOf(mm.anns))
-	gr.bind(b, mm.anns, mm.ret)
+	gr.bind(b, mm.anns, ret)
 }
 
 // namedArgs writes the arguments of a call: by name where an optional
@@ -960,11 +1049,11 @@ func (gr *mGraph) bind(b *mBinding, anns []*mAnn, t types.Type) {
 	m := gr.m
 	q := m.qualifier(anns)
 	switch {
-	case find(anns, mIntoSet) != nil:
+	case m.findRole(anns, rIntoSet) != nil:
 		st := gr.setOf(t)
 		mu := gr.multi(st, q)
 		gr.addElem(mu, &mElem{b: b})
-	case find(anns, mElementsIntoSet) != nil:
+	case m.findRole(anns, rElementsIntoSet) != nil:
 		if t.K != types.Class || t.A == nil || len(t.A.List) != 1 {
 			gr.unsupported("kc can't read the element type of @ElementsIntoSet %s", b.what)
 			return
@@ -972,7 +1061,7 @@ func (gr *mGraph) bind(b *mBinding, anns []*mAnn, t types.Type) {
 		st := gr.setOf(t.A.List[0].T)
 		mu := gr.multi(st, q)
 		gr.addElem(mu, &mElem{b: b, elements: true})
-	case find(anns, mIntoMap) != nil:
+	case m.findRole(anns, rIntoMap) != nil:
 		key := m.mapKeyAnn(anns)
 		if key == nil {
 			gr.errorf("@IntoMap %s needs a map key annotation", b.what)
@@ -1020,20 +1109,36 @@ func (gr *mGraph) binds(mm *mMember, inGraph bool) {
 	gr.scope(b, m.scopesOf(mm.anns))
 	gr.bind(b, mm.anns, mm.ret)
 	if inGraph && mm.abstract {
-		ret, ok1 := kotlinTypeSrc(mm.ret)
-		ft, ok2 := kotlinTypeSrc(from)
-		if !ok1 || !ok2 {
-			gr.unsupported("kc can't implement @Binds %s", mm.name)
-			return
-		}
-		switch {
-		case mm.prop:
-			gr.overrides = append(gr.overrides, fmt.Sprintf("override val %s.%s: %s get() = this", ft, backtick(mm.name), ret))
-		case mm.recv != nil:
-			gr.overrides = append(gr.overrides, fmt.Sprintf("override fun %s.%s(): %s = this", ft, backtick(mm.name), ret))
-		default:
-			gr.overrides = append(gr.overrides, fmt.Sprintf("override fun %s(instance: %s): %s = instance", backtick(mm.name), ft, ret))
-		}
+		gr.bindsOverride(mm)
+	}
+}
+
+// bindsOverride implements an abstract @Binds member of the graph, which
+// returns its parameter or receiver.
+func (gr *mGraph) bindsOverride(mm *mMember) {
+	var from types.Type
+	switch {
+	case mm.recv != nil && len(mm.params) == 0:
+		from = *mm.recv
+	case mm.recv == nil && len(mm.params) == 1:
+		from = mm.params[0].Type
+	default:
+		gr.errorf("@Binds %s must have one parameter or a receiver", mm.name)
+		return
+	}
+	ret, ok1 := kotlinTypeSrc(mm.ret)
+	ft, ok2 := kotlinTypeSrc(from)
+	if !ok1 || !ok2 {
+		gr.unsupported("kc can't implement @Binds %s", mm.name)
+		return
+	}
+	switch {
+	case mm.prop:
+		gr.overrides = append(gr.overrides, fmt.Sprintf("override val %s.%s: %s get() = this", ft, backtick(mm.name), ret))
+	case mm.recv != nil:
+		gr.overrides = append(gr.overrides, fmt.Sprintf("override fun %s.%s(): %s = this", ft, backtick(mm.name), ret))
+	default:
+		gr.overrides = append(gr.overrides, fmt.Sprintf("override fun %s(instance: %s): %s = instance", backtick(mm.name), ft, ret))
 	}
 }
 
@@ -1057,7 +1162,7 @@ func (gr *mGraph) accessor(mm *mMember) {
 		gr.injector(mm)
 		return
 	}
-	if len(mm.params) > 0 && mm.recv == nil && mm.ret.K == types.Class && find(m.annsOf(mm.ret.C), mGraphExtension) != nil {
+	if len(mm.params) > 0 && mm.recv == nil && mm.ret.K == types.Class && m.findRole(m.annsOf(mm.ret.C), rGraphExtension) != nil {
 		gr.extensionCreator(mm)
 		return
 	}
@@ -1131,7 +1236,7 @@ func (gr *mGraph) injector(mm *mMember) {
 		gr.unsupported("kc can't inject the members of %s", t)
 		return
 	}
-	stmts, ok := gr.memberInjections(t.C, "target", mm.name)
+	stmts, ok := gr.memberInjections(t, "target", mm.name)
 	if !ok {
 		return
 	}
@@ -1139,9 +1244,11 @@ func (gr *mGraph) injector(mm *mMember) {
 }
 
 // memberInjections returns the statements that inject the @Inject
-// properties and functions of class cls, and its superclasses', into x.
-func (gr *mGraph) memberInjections(cls *types.ClassSym, x, what string) ([]string, bool) {
+// properties and functions of the class of type t, and its
+// superclasses', into x, with their types as t sees them.
+func (gr *mGraph) memberInjections(t types.Type, x, what string) ([]string, bool) {
 	m := gr.m
+	cls := t.C
 	var chain []*types.ClassSym
 	for s := cls; s != nil && s.Name != "java/lang/Object"; s = s.Super {
 		chain = append([]*types.ClassSym{s}, chain...)
@@ -1156,6 +1263,7 @@ func (gr *mGraph) memberInjections(cls *types.ClassSym, x, what string) ([]strin
 			continue
 		}
 		c := m.checkerOf[s]
+		sub := m.memberSubst(t, s)
 		for _, md := range s.Decl.(*syntax.ClassDecl).Members {
 			switch md := md.(type) {
 			case *syntax.PropDecl:
@@ -1166,10 +1274,10 @@ func (gr *mGraph) memberInjections(cls *types.ClassSym, x, what string) ([]strin
 					}
 				}
 				as := c.fromSource(own, s)
-				if find(as, mInject) == nil || md.Sym == nil {
+				if m.findRole(as, rInject) == nil || md.Sym == nil {
 					continue
 				}
-				r, ok := gr.request(md.Sym.Type, m.qualifier(as))
+				r, ok := gr.request(sub.ApplyExact(md.Sym.Type), m.qualifier(as))
 				if !ok {
 					gr.unsupported("kc can't name the type %s of %s", md.Sym.Type, md.Name)
 					return nil, false
@@ -1187,12 +1295,12 @@ func (gr *mGraph) memberInjections(cls *types.ClassSym, x, what string) ([]strin
 					}
 				}
 				as := c.fromSource(own, s)
-				if find(as, mInject) == nil || md.Sym == nil {
+				if m.findRole(as, rInject) == nil || md.Sym == nil {
 					continue
 				}
 				var args []string
 				for i, p := range md.Sym.Params {
-					r, ok := gr.request(p.Type, m.qualifier(c.fromSource(md.Params[i].Annotations, s)))
+					r, ok := gr.request(sub.ApplyExact(p.Type), m.qualifier(c.fromSource(md.Params[i].Annotations, s)))
 					if !ok {
 						gr.unsupported("kc can't name the type %s of %s", p.Type, p.Name)
 						return nil, false
@@ -1222,7 +1330,7 @@ func (m *metroAnalysis) hasInjectedMembers(cls *types.ClassSym) bool {
 			continue
 		}
 		for _, a := range mt.Annots {
-			if a.Type == "L"+mInject+";" {
+			if len(a.Type) > 2 && m.is(a.Type[1:len(a.Type)-1], rInject) {
 				return true
 			}
 		}
@@ -1282,7 +1390,7 @@ func (gr *mGraph) resolve(r *mReq) *mBinding {
 		return b
 	}
 	anns := m.annsOf(cls)
-	if find(anns, mAssistedFactory) != nil {
+	if m.findRole(anns, rAssistedFactory) != nil {
 		return keep(gr.assistedFactory(r, cls))
 	}
 	if b := gr.extensionBinding(r, cls); b != nil || gr.failed {
@@ -1297,7 +1405,7 @@ func (gr *mGraph) resolve(r *mReq) *mBinding {
 	}
 	ctor, pa, defs, assisted := m.ctorOf(cls)
 	if ctor == nil {
-		if cls.Object && find(anns, mInject) != nil {
+		if cls.Object && m.findRole(anns, rInject) != nil {
 			name := metroClassName(cls)
 			return keep(&mBinding{key: r.key, t: r.t, what: cls.DisplayName(), expr: func([]string) string { return name }})
 		}
@@ -1398,7 +1506,7 @@ func (gr *mGraph) ctorBinding(r *mReq, cls *types.ClassSym, ctor *types.FunSym, 
 	var inject []string
 	b.prepare = func() bool {
 		var ok bool
-		inject, ok = gr.memberInjections(cls, "it", cls.DisplayName())
+		inject, ok = gr.memberInjections(r.t, "it", cls.DisplayName())
 		return ok
 	}
 	b.expr = func(args []string) string {
@@ -1430,7 +1538,7 @@ func (gr *mGraph) ctorBinding(r *mReq, cls *types.ClassSym, ctor *types.FunSym, 
 func (gr *mGraph) assistedFactory(r *mReq, f *types.ClassSym) *mBinding {
 	m := gr.m
 	var sam *mMember
-	for _, mm := range m.inherited(f) {
+	for _, mm := range m.inheritedAs(r.t) {
 		if mm.abstract {
 			sam = mm
 		}
@@ -1441,7 +1549,7 @@ func (gr *mGraph) assistedFactory(r *mReq, f *types.ClassSym) *mBinding {
 	}
 	target := sam.ret.C
 	ctor, pa, defs, assisted := m.ctorOf(target)
-	if ctor == nil || !assisted && !slices.ContainsFunc(pa, func(as []*mAnn) bool { return find(as, mAssisted) != nil }) {
+	if ctor == nil || !assisted && !slices.ContainsFunc(pa, func(as []*mAnn) bool { return m.findRole(as, rAssisted) != nil }) {
 		gr.errorf("%s, which @AssistedFactory %s creates, has no @AssistedInject constructor", target.DisplayName(), f.DisplayName())
 		return nil
 	}
@@ -1463,7 +1571,7 @@ func (gr *mGraph) assistedFactory(r *mReq, f *types.ClassSym) *mBinding {
 		if i < len(pa) {
 			as = pa[i]
 		}
-		if find(as, mAssisted) == nil {
+		if m.findRole(as, rAssisted) == nil {
 			continue
 		}
 		arg, ok := samArgs[p.Name]
@@ -1532,7 +1640,7 @@ func (gr *mGraph) expr(r *mReq, site string) string {
 // wrapped returns a call of the function that returns value x wrapped as
 // request r asks.
 func (gr *mGraph) wrapped(r *mReq, x string) string {
-	key := fmt.Sprintf("%s|%s|%s", r.key, r.wrap, r.vwrap)
+	key := fmt.Sprintf("%s|%s|%s", r.key, wrapsKey(r.wrap), wrapsKey(r.vwrap))
 	if fn, ok := gr.wrappers[key]; ok {
 		return fn + "()"
 	}
@@ -1543,9 +1651,9 @@ func (gr *mGraph) wrapped(r *mReq, x string) string {
 	}
 	inner := x
 	t := r.full
-	var layers []byte
+	var layers []mWrap
 	for range r.wrap {
-		layers = append(layers, wrapperOf(t))
+		layers = append(layers, gr.m.wrapperOf(t))
 		t = t.A.List[len(t.A.List)-1].T
 	}
 	for i := len(layers) - 1; i >= 0; i-- {
@@ -1567,20 +1675,31 @@ func (gr *mGraph) innerType(t types.Type, i int) string {
 	return s
 }
 
-// wrapSrc writes value x, of type t, wrapped by wrapper w.
-func wrapSrc(w byte, x, t string) string {
-	switch w {
-	case 'f':
+// wrapSrc writes value x, of type t, wrapped by wrapper w. A Lazy of
+// another framework's than Kotlin computes its value once, as Kotlin's.
+func wrapSrc(w mWrap, x, t string) string {
+	switch {
+	case w.k == 'f':
 		return "{ " + x + " }"
-	case 'p':
+	case w.cls.Name == mProvider:
 		return "object : dev.zacsweers.metro.Provider<" + t + "> { override fun invoke(): " + t + " = " + x + " }"
+	case w.cls.Name == "kotlin/Lazy":
+		return "kotlin.lazy<" + t + "> { " + x + " }"
 	}
-	return "kotlin.lazy<" + t + "> { " + x + " }"
+	ws := wrapTypeSrc(w, t)
+	get := fmt.Sprintf("override fun %s(): %s = ", backtick(w.sam), t)
+	if w.samProp {
+		get = fmt.Sprintf("override val %s: %s get() = ", backtick(w.sam), t)
+	}
+	if w.k == 'p' {
+		return "object : " + ws + " { " + get + x + " }"
+	}
+	return "kotlin.lazy<" + t + "> { " + x + " }.let { `$l` -> object : " + ws + " { " + get + "`$l`.value } }"
 }
 
 // fun returns the function of Impl that returns a binding's value,
 // writing it and those it calls, or "".
-func (gr *mGraph) fun(b *mBinding, vwrap []byte) string {
+func (gr *mGraph) fun(b *mBinding, vwrap []mWrap) string {
 	if b.owner != nil && b.owner != gr {
 		return b.owner.fun(b, vwrap)
 	}
@@ -1625,8 +1744,8 @@ func (gr *mGraph) fun(b *mBinding, vwrap []byte) string {
 
 // multiFun returns the function of Impl that collects a multibinding,
 // with its map's values wrapped as vwrap says.
-func (gr *mGraph) multiFun(mu *mMulti, vwrap []byte) string {
-	key := fmt.Sprintf("%s|multi|%s", mu.key, vwrap)
+func (gr *mGraph) multiFun(mu *mMulti, vwrap []mWrap) string {
+	key := fmt.Sprintf("%s|multi|%s", mu.key, wrapsKey(vwrap))
 	if fn, ok := gr.wrappers[key]; ok {
 		return fn
 	}
@@ -1694,19 +1813,21 @@ func (gr *mGraph) multiFun(mu *mMulti, vwrap []byte) string {
 	return fn
 }
 
-func wrapTypeSrc(w byte, t string) string {
-	switch w {
-	case 'f':
+func wrapTypeSrc(w mWrap, t string) string {
+	switch {
+	case w.k == 'f':
 		return "() -> " + t
-	case 'p':
+	case w.cls.Name == mProvider:
 		return "dev.zacsweers.metro.Provider<" + t + ">"
+	case w.cls.Name == "kotlin/Lazy":
+		return "kotlin.Lazy<" + t + ">"
 	}
-	return "kotlin.Lazy<" + t + ">"
+	return metroClassName(w.cls) + "<" + t + ">"
 }
 
 // elemExpr returns the value of a multibinding's element binding,
 // wrapped as vwrap says, as values of type v.
-func (gr *mGraph) elemExpr(b *mBinding, vwrap []byte, v types.Type) string {
+func (gr *mGraph) elemExpr(b *mBinding, vwrap []mWrap, v types.Type) string {
 	if slices.Contains(gr.stack, b) && len(vwrap) == 0 {
 		gr.errorf("[Metro/DependencyCycle] found a dependency cycle through %s", b.what)
 		return ""
@@ -1808,7 +1929,7 @@ func (gr *mGraph) extension(ext *types.ClassSym) *mGraph {
 	if child, ok := gr.children[ext]; ok {
 		return child
 	}
-	a := find(gr.m.annsOf(ext), mGraphExtension)
+	a := gr.m.findRole(gr.m.annsOf(ext), rGraphExtension)
 	if a == nil {
 		return nil
 	}
@@ -1823,7 +1944,7 @@ func (gr *mGraph) extension(ext *types.ClassSym) *mGraph {
 			return nil
 		}
 	}
-	if !child.setup(a, mGraphExtensionFactory, "@GraphExtension.Factory") || !child.resolveAccessors() {
+	if !child.setup(a, rGraphExtensionFactory, "@GraphExtension.Factory") || !child.resolveAccessors() {
 		gr.failed = true
 		gr.children[ext] = nil
 		return nil
@@ -1856,7 +1977,7 @@ func (gr *mGraph) extensionName(name string) string {
 func (gr *mGraph) extensionBinding(r *mReq, cls *types.ClassSym) *mBinding {
 	anns := gr.m.annsOf(cls)
 	switch {
-	case find(anns, mGraphExtension) != nil:
+	case gr.m.findRole(anns, rGraphExtension) != nil:
 		child := gr.extension(cls)
 		if child == nil {
 			return nil
@@ -1867,7 +1988,7 @@ func (gr *mGraph) extensionBinding(r *mReq, cls *types.ClassSym) *mBinding {
 		}
 		impl := child.impl
 		return &mBinding{key: r.key, t: r.t, what: cls.DisplayName(), expr: func([]string) string { return impl + "()" }}
-	case find(anns, mGraphExtensionFactory) != nil && gr.m.outer(cls) != nil && find(gr.m.annsOf(gr.m.outer(cls)), mGraphExtension) != nil:
+	case gr.m.findRole(anns, rGraphExtensionFactory) != nil && gr.m.outer(cls) != nil && gr.m.findRole(gr.m.annsOf(gr.m.outer(cls)), rGraphExtension) != nil:
 		ext := gr.m.outer(cls)
 		child := gr.extension(ext)
 		if child == nil {

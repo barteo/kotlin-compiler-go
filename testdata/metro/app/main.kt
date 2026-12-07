@@ -118,4 +118,5 @@ fun main() {
     println(session.newTask().task.run())
     println(graph.sessions.createSession(8).auth.token())
     more()
+    generics()
 }

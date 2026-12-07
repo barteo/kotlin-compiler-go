@@ -50,3 +50,9 @@ close res
 caught failed
 caught Cannot create an extension of a closed graph.
 res
+text text text [p]
+text text {p=9}
+text other
+3 text
+4
+64 64
