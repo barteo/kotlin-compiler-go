@@ -191,6 +191,7 @@ var metroInteropOptions = map[string]bool{
 	"interop-include-javax-annotations":   true,
 	"interop-include-jakarta-annotations": true,
 	"interop-include-dagger-annotations":  true,
+	"interop-include-anvil-annotations":   true,
 	// Metro then calls the factories that Dagger generated for the class
 	// path's declarations, and kc calls the declarations themselves.
 	"enable-dagger-runtime-interop": true,
@@ -204,6 +205,9 @@ func metroRoles(opts map[string]string) (*mRoles, error) {
 	on := func(key string) bool { return strings.TrimSpace(opts[key]) == "true" }
 	if on("interop-include-dagger-annotations") {
 		rs.dagger()
+	}
+	if on("interop-include-anvil-annotations") {
+		rs.anvil()
 	}
 	if on("interop-include-javax-annotations") {
 		rs.javax("javax/inject")

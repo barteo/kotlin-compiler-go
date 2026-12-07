@@ -156,6 +156,17 @@ func (rs *mRoles) javax(pkg string) {
 
 // dagger adds Dagger's annotations and types, and javax.inject's and
 // jakarta.inject's, as Metro's includeDaggerAnnotations.
+// anvil adds Anvil's annotations, which Metro reads as its own: its
+// contributions, @MergeComponent and @MergeSubcomponent.
+func (rs *mRoles) anvil() {
+	const a = "com/squareup/anvil/annotations/"
+	rs.add(rContributesTo, a+"ContributesTo")
+	rs.add(rContributesBinding, a+"ContributesBinding")
+	rs.add(rContributesIntoSet, a+"ContributesMultibinding")
+	rs.add(rGraph, a+"MergeComponent")
+	rs.add(rGraphExtension, a+"MergeSubcomponent")
+}
+
 func (rs *mRoles) dagger() {
 	rs.add(rAssisted, "dagger/assisted/Assisted")
 	rs.add(rAssistedFactory, "dagger/assisted/AssistedFactory")
@@ -277,6 +288,7 @@ func (m *metroAnalysis) run() {
 			m.contributions(c, d)
 			m.memberInjectionSite(c, d)
 			m.derivedSite(c, d)
+			m.anvilSite(c, d)
 		}
 	}
 	for _, c := range m.checkers {
@@ -344,6 +356,9 @@ func (m *metroAnalysis) annsOf(cls *types.ClassSym) []*mAnn {
 			if a.cls != metroRoleClass[r] && m.roles[r][a.cls] {
 				cp := *a
 				cp.cls = metroRoleClass[r]
+				if r == rContributesIntoSet && m.mapKeyAnn(as) != nil {
+					cp.cls = mContributesIntoMap // as Anvil's @ContributesMultibinding with a map key
+				}
 				as[i] = &cp
 			}
 		}
@@ -837,6 +852,27 @@ func (m *metroAnalysis) contributions(c *Checker, d *syntax.ClassDecl) {
 	}
 }
 
+// anvilSite reports the Anvil annotations of a class that kc doesn't
+// implement, with interop-include-anvil-annotations.
+func (m *metroAnalysis) anvilSite(c *Checker, d *syntax.ClassDecl) {
+	const a = "com/squareup/anvil/annotations/"
+	if !m.roles[rContributesTo][a+"ContributesTo"] {
+		return
+	}
+	for _, an := range c.fromSource(d.Annotations, d.Sym) {
+		switch an.cls {
+		case a + "ContributesSubcomponent", a + "compat/MergeModules", a + "compat/MergeInterfaces":
+			m.unsupported(c, d.P, "kc can't compile Anvil's @%s", an.cls[strings.LastIndexByte(an.cls, '/')+1:])
+		case a + "ContributesBinding", a + "ContributesMultibinding":
+			for _, arg := range []string{"priority", "rank"} {
+				if _, ok := an.args[arg]; ok {
+					m.unsupported(c, d.P, "kc can't compile the %s of Anvil's contributions", arg)
+				}
+			}
+		}
+	}
+}
+
 // derivedSite reports, as Metro, the @Provides and @Binds functions of a
 // class that have type parameters while derived bindings are disabled.
 func (m *metroAnalysis) derivedSite(c *Checker, d *syntax.ClassDecl) {
@@ -993,6 +1029,12 @@ func (m *metroAnalysis) implicitKey(key *mAnn, cls *types.ClassSym) *mAnn {
 
 // boundType returns the type a contribution annotation binds a class as.
 func (m *metroAnalysis) boundType(cls *types.ClassSym, a *mAnn) (types.Type, error) {
+	if b, ok := a.args["boundType"]; ok && b.tag == 'c' && b.class != mNothing && b.class != "kotlin/Unit" {
+		// Anvil's.
+		if k := m.class(b.class); k != nil {
+			return types.ClassType(k), nil
+		}
+	}
 	if b, ok := a.args["binding"]; ok && b.ann != nil && len(b.ann.typeArgs) == 1 && b.ann.typeArgs[0].K != types.Nothing {
 		t := b.ann.typeArgs[0]
 		if t.K != types.Class {

@@ -2414,6 +2414,23 @@ func metroInteropJars() (all, api []string) {
 
 const daggerInterop = "interop-include-dagger-annotations"
 
+// anvilJar returns the jar of Anvil's annotations, from KC_ANVIL_JAR or
+// Gradle's cache, or "".
+func anvilJar() string {
+	if jar := os.Getenv("KC_ANVIL_JAR"); jar != "" {
+		return jar
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	jars, _ := filepath.Glob(filepath.Join(home, ".gradle/caches/modules-2/files-2.1/com.squareup.anvil/annotations/2.5.1/*/annotations-2.5.1.jar"))
+	if len(jars) == 0 {
+		return ""
+	}
+	return jars[0]
+}
+
 // TestMetroInterop compiles testdata/metro-interop/app, Dagger components
 // and modules and javax and Jakarta injection, with kc's Metro plugin and
 // its option interop-include-dagger-annotations, against a library,
@@ -2491,6 +2508,7 @@ func TestMetroInteropKC(t *testing.T) {
 		options map[string]string
 		want    string // or the error
 		feature bool
+		anvil   bool // needs Anvil's annotations (see anvilJar)
 	}{
 		"java module": {
 			java: "package jm;\nimport dagger.Module; import dagger.Provides; import javax.inject.Inject; import javax.inject.Named;\n" +
@@ -2575,6 +2593,32 @@ func TestMetroInteropKC(t *testing.T) {
 			options: map[string]string{"companion-mode": "none"},
 			want:    "g 4 9 5 [F, Impl] [getX] [Impl]\n",
 		},
+		"anvil": {
+			app: "import com.squareup.anvil.annotations.*\nimport dagger.*\nimport dagger.multibindings.StringKey\nimport javax.inject.Inject\n" +
+				"abstract class S private constructor()\nabstract class Sub private constructor()\ninterface Svc { fun s(): String }\ninterface Other\n" +
+				"@ContributesBinding(S::class, boundType = Svc::class) class Impl @Inject constructor() : Svc, Other { override fun s() = \"impl\" }\n" +
+				"@ContributesMultibinding(S::class) @StringKey(\"k\") class InMap @Inject constructor() : Svc { override fun s() = \"map\" }\n" +
+				"@ContributesMultibinding(S::class) class A1 @Inject constructor() : Svc { override fun s() = \"a1\" }\n" +
+				"@ContributesMultibinding(S::class) class A2 @Inject constructor() : Svc { override fun s() = \"a2\" }\n" +
+				"@ContributesMultibinding(S::class, replaces = [A2::class]) class A3 @Inject constructor() : Svc { override fun s() = \"a3\" }\n" +
+				"@ContributesTo(S::class) @Module object Extra { @Provides fun n(): Int = 3 }\n" +
+				"@MergeSubcomponent(Sub::class) interface Child { val svc: Svc\n@Subcomponent.Factory interface F { fun create(): Child } }\n" +
+				"@ContributesTo(S::class) interface Parent { fun child(): Child.F\nval n: Int }\n" +
+				"@MergeComponent(S::class, exclude = [A1::class]) interface G { val svc: Svc\nval set: Set<Svc>\nval map: Map<String, Svc> }\n" +
+				"fun main() { val g = dev.zacsweers.metro.createGraph<G>(); val p = g as Parent\n" +
+				"println(\"${g.svc.s()} ${g.set.map { it.s() }} ${g.map.mapValues { it.value.s() }} ${p.child().create().svc.s()} ${p.n}\") }",
+			options: map[string]string{"interop-include-anvil-annotations": "true", daggerInterop: "true", "interop-include-javax-annotations": "true"},
+			want:    "impl [a3] {k=map} impl 3\n",
+			anvil:   true,
+		},
+		"anvil subcomponent contribution": {
+			app: "import com.squareup.anvil.annotations.*\nabstract class S private constructor()\n" +
+				"@ContributesSubcomponent(S::class, parentScope = Unit::class) interface Child\nfun main() {}",
+			options: map[string]string{"interop-include-anvil-annotations": "true"},
+			want:    "kc can't compile Anvil's @ContributesSubcomponent",
+			feature: true,
+			anvil:   true,
+		},
 		"custom origin": {
 			app: "import dev.zacsweers.metro.*\nimport kotlin.reflect.KClass\nannotation class MyOrigin(val value: KClass<*>)\n" +
 				"abstract class S private constructor()\ninterface Svc { fun s(): String }\n" +
@@ -2590,6 +2634,13 @@ func TestMetroInteropKC(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			appDir, appOut := t.TempDir(), t.TempDir()
 			ccp := cp
+			if tc.anvil {
+				jar := anvilJar()
+				if jar == "" {
+					t.Skip("Anvil's annotations 2.5.1 not found in Gradle's cache: set KC_ANVIL_JAR to its jar")
+				}
+				ccp = append(slices.Clone(cp), jar)
+			}
 			if tc.java != "" {
 				javac, err := exec.LookPath("javac")
 				if err != nil {

@@ -362,7 +362,7 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn mRole, factoryName string) bool {
 	for _, s := range m.scopesOf(m.annsOf(cls)) {
 		gr.scopes[s] = true
 	}
-	for _, e := range a.args["excludes"].classes() {
+	for _, e := range append(a.args["excludes"].classes(), a.args["exclude"].classes()...) { // Anvil's exclude
 		gr.excluded[e] = true
 	}
 
