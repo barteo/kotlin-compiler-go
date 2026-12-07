@@ -2404,9 +2404,32 @@ func (c *Checker) extProp(x *syntax.Member, rt types.Type) (types.Type, bool) {
 	if pkg, simple, ok := pluginQualified(c, x.Name); ok {
 		fits(c.u.ext.pkgExtProps(pkg, simple))
 	}
-	// Those declared in the class the code is in come first, then those of
-	// the objects in scope, and imported ones of objects.
+	// Those declared in the classes of the implicit receivers, the
+	// innermost first, with that receiver as their dispatch receiver:
+	// vico's MeasuringContext's Dp.pixels in with(context) { }. Those of
+	// the code in the class come before the class's, those around an
+	// object expression after.
 	var dispatch *types.ClassSym
+	var dispatchRecv *implicitRecv
+	recvs := func(outer bool) {
+		for i := len(c.recvs) - 1; i >= 0 && best == nil; i-- {
+			r := &c.recvs[i]
+			if r.outer != outer {
+				continue
+			}
+			t := c.scope.narrowed(r.sym).NonNull()
+			if cls := c.classOf(t); cls != nil && c.mayHaveMemberExts(cls) {
+				sub = func(g *types.FunSym) types.Subst { return c.memberSubst(t, g.Owner) }
+				if fits(memberExtProps(cls, x.Name)); best != nil {
+					dispatch, dispatchRecv = nil, r
+				}
+				sub = func(g *types.FunSym) types.Subst { return nil }
+			}
+		}
+	}
+	recvs(false)
+	// Then those declared in the class the code is in, then those of the
+	// objects in scope, and imported ones of objects.
 	if c.cls != nil && best == nil {
 		sub = func(g *types.FunSym) types.Subst { return c.memberSubst(c.cls.This(), g.Owner) }
 		if fits(memberExtProps(c.cls, x.Name)); best != nil {
@@ -2420,21 +2443,7 @@ func (c *Checker) extProp(x *syntax.Member, rt types.Type) (types.Type, bool) {
 			}
 		}
 	}
-	// Then those declared in the classes of the implicit receivers, the
-	// innermost first, with that receiver as their dispatch receiver:
-	// vico's MeasuringContext's Dp.pixels in with(context) { }.
-	var dispatchRecv *implicitRecv
-	for i := len(c.recvs) - 1; i >= 0 && best == nil; i-- {
-		r := &c.recvs[i]
-		t := c.scope.narrowed(r.sym).NonNull()
-		if cls := c.classOf(t); cls != nil && c.mayHaveMemberExts(cls) {
-			sub = func(g *types.FunSym) types.Subst { return c.memberSubst(t, g.Owner) }
-			if fits(memberExtProps(cls, x.Name)); best != nil {
-				dispatch, dispatchRecv = nil, r
-			}
-			sub = func(g *types.FunSym) types.Subst { return nil }
-		}
-	}
+	recvs(true)
 	for _, mi := range c.memberImportsOf(x.Name) {
 		if mi.owner.Object && best == nil {
 			fits(memberExtProps(mi.owner, mi.name))
@@ -4476,6 +4485,9 @@ func (c *Checker) samConstructor(x *syntax.Call, cls *types.ClassSym, want types
 		c.javaSamLambdas[l] = true
 	}
 	rt := c.resolve(x, []callee{{f: f, tparams: cls.TypeParams}}, want, sink)
+	if o, ok := x.Args[0].(*syntax.ObjectExpr); ok && o.Decl.SAM {
+		return rt // a composable lambda's object: see composableSAM
+	}
 	if _, ok := x.Args[0].(*syntax.Lambda); !ok && rt.K != types.Invalid {
 		// It takes the method's function type, not the interface.
 		if ch, ok := x.Args[0].(*syntax.Checked); !ok || ch.SAM == nil {

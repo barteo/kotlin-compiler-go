@@ -37,7 +37,8 @@ import (
 // that can't restart or skip, as kotlinc's plugin compiles them, and a
 // reference to a composable where a composable function type is expected
 // is a function reference that the caller remembers; with no function
-// type expected, it is a KComposableFunctionN, which is one. A
+// type expected, it is a KComposableFunctionN, which is one, and where
+// another function type is, one too, which mismatches it. A
 // composable property's getter, abstract or not, takes a Composer and
 // change flags too, and a reference to the property is an error, as with
 // kotlinc; tailrec composables recurse, as kotlinc's plugin's groups keep
@@ -102,16 +103,6 @@ func (c *Checker) composeFun(d *syntax.FunDecl, owner *types.ClassSym) {
 		c.errorf(namePos(d.NameP, d.P), "COMPOSABLE_SUSPEND_FUN", "composable function cannot be annotated as suspend")
 		return
 	}
-	why := ""
-	switch {
-	case owner != nil && owner.Interface && !owner.JVMDefault && (d.Body != nil || d.ExprBody != nil):
-		why = "composable functions with bodies in interfaces without default methods"
-	case c.composeAnno(d.Annotations, "", "ExplicitGroupsComposable"):
-		why = "@ExplicitGroupsComposable functions"
-	}
-	if why != "" {
-		c.unsupported(d.P, "compose", "%s are not supported", why)
-	}
 }
 
 // composeGetter marks the getter of property d, p's, composable, if it is
@@ -137,10 +128,6 @@ func (c *Checker) composeGetter(d *syntax.PropDecl, p *types.VarSym, owner *type
 	abstract := getter == nil || getter.Body == nil && getter.ExprBody == nil
 	if abstract && (getter == nil && !p.Abstract || getter != nil && (getter.Sym == nil || !getter.Sym.Abstract)) {
 		return // reported: see missingExtAccessors
-	}
-	if owner != nil && owner.Interface && !owner.JVMDefault && !abstract {
-		c.unsupported(d.P, "compose", "composable properties with getters in interfaces without default methods are not supported")
-		return
 	}
 	p.Composable = true
 	if getter == nil {
@@ -184,12 +171,28 @@ func (c *Checker) composeCall(p syntax.Pos, name string, prop bool) {
 			return
 		}
 		// A reference of a function type that isn't composable, as
-		// KFunction1<Int, Unit>, which kotlinc reports a mismatch of.
+		// KFunction1<Int, Unit>: a KComposableFunctionN, which kotlinc
+		// reports a mismatch of (see Checker.lambda).
+		for i := len(c.lambdas) - 1; i >= c.base; i-- {
+			if l := c.lambdas[i]; l.Ref != nil {
+				if c.composableRefs[l] == refPlain {
+					c.composableRefs[l] = refComposable
+					return
+				}
+				break
+			}
+		}
 		c.unsupported(p, "compose", "references to composables but as composable function types are not supported")
 	case composeNone:
 		c.errorf(p, "COMPOSABLE_INVOCATION", "@Composable invocations can only happen from the context of a @Composable function")
 	}
 }
+
+// What Checker.composableRefs records of a reference.
+const (
+	refPlain      = iota + 1 // checked against a function type that isn't composable
+	refComposable            // and found to name a composable
+)
 
 // What composeScope finds.
 const (
@@ -318,7 +321,11 @@ func (c *Checker) composeKey(x *syntax.Call, cl *callee) {
 // whether the code has a return before its end: a function without a
 // restart group then runs in a replace group.
 func (c *Checker) composeFlow(fun, restartable bool, roots ...any) bool {
-	w := &composeWalk{c: c, returns: map[*syntax.Jump]bool{}}
+	return c.composeFlowOf(&composeWalk{c: c, returns: map[*syntax.Jump]bool{}}, fun, restartable, roots...)
+}
+
+// composeFlowOf is composeFlow with walker w.
+func (c *Checker) composeFlowOf(w *composeWalk, fun, restartable bool, roots ...any) bool {
 	var last *syntax.Jump
 	for _, r := range roots {
 		w.calls(r)
@@ -344,6 +351,10 @@ type composeWalk struct {
 	pending []*bool
 	events  int                   // the composable code walked
 	returns map[*syntax.Jump]bool // the returns of the function
+	// explicit is set in an @ExplicitGroupsComposable function, whose
+	// conditional code, as kotlinc's plugin compiles it, runs in no
+	// groups of its own: its groups are the code's own.
+	explicit bool
 }
 
 // event records composable code, which realizes the groups pending.
@@ -487,6 +498,7 @@ func (w *composeWalk) calls(n any) bool {
 		// An if, a when, a binary operator or a member access, whose
 		// parts were walked.
 		if g := groups(n); g != nil && *g {
+			*g = !w.explicit
 			w.event()
 			found = true
 		}
@@ -585,7 +597,7 @@ func (w *composeWalk) call(x *syntax.Call) bool {
 	case composable:
 		w.event()
 		return true
-	case inlined:
+	case inlined && !x.Ungrouped:
 		w.pend(&x.Group)
 	}
 	return found
@@ -615,9 +627,13 @@ func (c *Checker) composeFunFlow(d *syntax.FunDecl) {
 	}
 	_, local := d.Sym.Decl.(*syntax.LocalFun)
 	value := d.Sym.ComposableGetter && d.Sym.Owner != nil && d.Sym.Owner.Value // see codegen's restartable
+	// As kotlinc's plugin, an @ExplicitGroupsComposable function has no
+	// group of its own, nor its conditional code: see composeWalk.
+	explicit := c.composeAnno(d.Annotations, "", "ExplicitGroupsComposable")
 	restartable := d.Sym.Ret.K == types.Unit && !d.Sym.Ret.N && !d.Inline && !local && !value && !d.Sym.Overridable() &&
-		!c.composeAnno(d.Annotations, "", "NonRestartableComposable") && !c.composeAnno(d.Annotations, "", "ReadOnlyComposable")
-	d.Group = c.composeFlow(true, restartable, append(roots, d.ExprBody)...)
+		!c.composeAnno(d.Annotations, "", "NonRestartableComposable") && !c.composeAnno(d.Annotations, "", "ReadOnlyComposable") && !explicit
+	w := &composeWalk{c: c, returns: map[*syntax.Jump]bool{}, explicit: explicit}
+	d.Group = c.composeFlowOf(w, true, restartable, append(roots, d.ExprBody)...) && !explicit
 	if d.Sym.Overridable() && (d.Body != nil || d.ExprBody != nil) {
 		// As kotlinc's plugin, the body of a function that can be
 		// overridden runs in a replace group, and it doesn't restart.

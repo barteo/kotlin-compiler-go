@@ -362,7 +362,13 @@ func (g *gen) implsClass(cd *syntax.ClassDecl, fds []*syntax.FunDecl) {
 			access = cf.AccPrivate | cf.AccStatic
 		}
 		g.function(fd, access)
-		if hasDefaults(fd.Params) {
+		if fd.Sym.ComposableGetter {
+			composableMark(c.LastMethod(), fd.Sym) // a composable getter's, as kotlinc's
+		}
+		switch {
+		case fd.Sym.ComposeDefaults:
+			g.composeDefaultsStub(fd, true)
+		case hasDefaults(fd.Params) && !fd.Sym.Composable:
 			g.defaults(fd, cls)
 		}
 	}
@@ -374,6 +380,7 @@ func (g *gen) implsClass(cd *syntax.ClassDecl, fds []*syntax.FunDecl) {
 		d := inheritedDesc(cls, fw.Of, f, true)
 		g.code = c.NewMethod(cf.AccPublic|cf.AccStatic, f.JVM(), "("+self+d[1:])
 		g.signInherited(c.LastMethod(), cls, fw.Of, f, d)
+		composableMark(c.LastMethod(), f)
 		g.code.Local(cf.ALOAD, g.code.AllocLocal(self))
 		g.code.Checkcast(fw.Of.Name)
 		g.inheritedArgs(d, fd)

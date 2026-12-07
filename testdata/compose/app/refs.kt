@@ -41,6 +41,20 @@ fun Refs(n: Int) {
     RunRef(h::Line, n)
     Twice(RefHolder("twice")::Line)
     ValueRefs(n)
+    Casts(::RefTarget)
+    Casts(castLambda)
+}
+
+// Casts to composable function types, whose JVM types are the FunctionNs
+// that take the Composer and the change flags too: a composable lambda
+// or reference casts to its own, and not to another's.
+val castLambda: @Composable () -> Unit = { Text("cast lambda") }
+
+@Composable
+fun Casts(item: Any) {
+    val f = item as @Composable () -> Unit
+    f()
+    Text("cast ${item is @Composable () -> Unit} ${item as? @Composable (Int) -> Unit == null}")
 }
 
 // References without a composable function type expected: as kotlinc's

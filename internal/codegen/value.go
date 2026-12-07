@@ -194,7 +194,13 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 	// kotlinc does, static methods that call them on the value, and the
 	// instance methods that call those.
 	for _, dl := range cd.Delegated {
-		g.delegated(dl)
+		if dl.Fun != nil {
+			// A composable, a member of the class (see delegated).
+			g.valueMember(dl.Fun)
+			g.valueOverride(dl.Sym, false, dl.Fun)
+		} else {
+			g.delegated(dl)
+		}
 		declared[types.InstanceJVM(dl.Sym)+funDesc(dl.Sym)] = true
 		if dl.Super == nil {
 			g.valueInherited(dl.Sym)
@@ -588,6 +594,7 @@ func (g *gen) valueOverride(f *types.FunSym, final bool, fd *syntax.FunDecl) {
 		if final {
 			g.cls.LastMethod().AddAccess(cf.AccFinal)
 		}
+		composableMark(g.cls.LastMethod(), f) // as kotlinc's
 	}
 	params := bridgeParams(target)
 	for _, b := range f.Bridges {

@@ -1739,6 +1739,13 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 				g.annotateFun(c.LastMethod(), fd, false)
 				c.Throws(f.Throws...)
 			}
+			if f.ComposeDefaults {
+				// Its name$default method, and the stub that kotlinc's
+				// plugin keeps, abstract, whose body is in DefaultImpls.
+				g.composeDefaults(fd)
+				c.AddAbstractMethod(cf.AccPublic|cf.AccAbstract|cf.AccSynthetic, f.JVM(), composeStubDesc(f))
+				composeStubMark(c.LastMethod())
+			}
 			bodies = append(bodies, fd)
 			continue
 		}
@@ -1783,7 +1790,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 		if f.ComposeDefaults {
 			g.composeDefaults(fd)
 			if !f.Abstract {
-				g.composeDefaultsStub(fd)
+				g.composeDefaultsStub(fd, false)
 			}
 		}
 		params := bridgeParams(f)
@@ -1814,8 +1821,17 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 }
 
 // loadDelegate pushes the delegate of class delegation st, in a method of
-// the class: its field, $$delegate_N, or the field of the property it is.
+// the class: its field, $$delegate_N, or the field of the property it is,
+// or in a value class's static method, its value.
 func (g *gen) loadDelegate(st *syntax.SuperType) {
+	if u := g.owner.Underlying; g.valueThis && u != nil {
+		// A value class's static method: its value is the delegate.
+		g.code.Local(loadOp(u.Type), 0)
+		if types.Unboxed(u.Type) {
+			g.boxValue(u.Type)
+		}
+		return
+	}
 	g.code.Local(cf.ALOAD, 0)
 	fd := desc(st.T)
 	p := g.owner.Prop(st.Field)
@@ -1873,6 +1889,9 @@ func (g *gen) delegated(dl *syntax.Delegated) {
 		nullability(methodAdder(m), f.Ret)
 		for i, p := range f.Params {
 			nullability(paramAdder(m, first+i), p.Type)
+		}
+		if dl.Impls != "" {
+			composableMark(m, f) // as kotlinc's
 		}
 	}
 	g.code.AllocLocal(self)

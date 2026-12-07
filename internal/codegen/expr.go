@@ -636,13 +636,19 @@ func (g *gen) isInstance(t types.Type, cls string) {
 }
 
 // functionArity returns the number of parameters of a function type of
-// the standard library's. As with kotlinc, TypeIntrinsics checks and casts
-// to it, comparing a FunctionBase's arity too.
+// the standard library's, of a composable one's JVM type. As with
+// kotlinc, TypeIntrinsics checks and casts to it, comparing a
+// FunctionBase's arity too.
 func functionArity(t types.Type) (int, bool) {
 	if t.K != types.Class || !t.C.Func || t.C.Suspend || !strings.HasPrefix(t.C.Name, types.KotlinFunctionPackage) {
 		return 0, false
 	}
-	return len(t.C.TypeParams) - 1, true
+	n := len(t.C.TypeParams) - 1
+	if t.C.Composable {
+		// Its JVM type's: with the Composer and the change flags.
+		return n + 1 + types.ChangedInts(n+1), true
+	}
+	return n, true
 }
 
 // as generates x as T and x as? T. A cast to a non-null type throws a
@@ -1312,12 +1318,12 @@ func (g *gen) member(x *syntax.Member) {
 		g.superThis(s)
 		if x.Getter != nil {
 			g.composeArgs(x.Getter, nil, nil)
-			g.invokeSuperBody(s, x.Getter.JVM(), x.Getter.Desc)
+			g.invokeSuperBody(s, x.Getter.Owner, x.Getter.JVM(), x.Getter.Desc)
 			g.coerce(types.JVMRet(x.Getter), x.T)
 			return
 		}
 		g.composeGetterRead(x.Prop)
-		g.invokeSuperBody(s, types.GetterJVM(x.Prop), composeGetterDesc(x.Prop, "()"+desc(types.GetterType(x.Prop))))
+		g.invokeSuperBody(s, x.Prop.Owner, types.GetterJVM(x.Prop), composeGetterDesc(x.Prop, "()"+desc(types.GetterType(x.Prop))))
 		g.coerce(types.GetterType(x.Prop), x.T)
 		return
 	}
@@ -1586,15 +1592,30 @@ func (g *gen) invokeSuper(s *syntax.Super, name, d string) {
 }
 
 // invokeSuperBody calls the body of a property accessor of super s's
-// supertype as invokeSuper does, or, of an interface compiled without JVM
-// default methods, its DefaultImpls class's static method, which takes
-// the receiver first.
-func (g *gen) invokeSuperBody(s *syntax.Super, name, d string) {
-	if s.Cls.HasDefaultImpls() {
-		g.code.Invoke(cf.INVOKESTATIC, s.Cls.Name+"$DefaultImpls", name, "(L"+s.Cls.Name+";"+d[1:])
+// supertype, of owner, as invokeSuper does, or, of an interface compiled
+// without JVM default methods, its DefaultImpls class's static method,
+// which takes the receiver first.
+func (g *gen) invokeSuperBody(s *syntax.Super, owner *types.ClassSym, name, d string) {
+	if impls := superImpls(s, owner); impls != "" {
+		g.code.Invoke(cf.INVOKESTATIC, impls+"$DefaultImpls", name, "(L"+impls+";"+d[1:])
 		return
 	}
 	g.invokeSuper(s, name, d)
+}
+
+// superImpls is the interface whose DefaultImpls class has the body of
+// super s's member of owner, or "": s's own, compiled without JVM default
+// methods, or, as with kotlinc, owner, compiled so, from which s's
+// interface, compiled with them, inherits it and so has no default
+// method to call.
+func superImpls(s *syntax.Super, owner *types.ClassSym) string {
+	switch {
+	case s.Cls.HasDefaultImpls():
+		return s.Cls.Name
+	case s.Cls.Interface && owner != nil && owner != s.Cls && owner.Interface && owner.HasDefaultImpls():
+		return owner.Name
+	}
+	return ""
 }
 
 func (g *gen) args(x *syntax.Call, f *types.FunSym) {
@@ -2091,9 +2112,9 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 			g.superThis(s)
 			g.contextArgs(x, f)
 			g.callArgs(x, f)
-			if s.Cls.HasDefaultImpls() && !f.Abstract {
+			if impls := superImpls(s, f.Owner); impls != "" && !f.Abstract {
 				// The body in the interface's DefaultImpls class.
-				g.code.Invoke(cf.INVOKESTATIC, s.Cls.Name+"$DefaultImpls", f.JVM(), "(L"+s.Cls.Name+";"+funDesc(f)[1:])
+				g.code.Invoke(cf.INVOKESTATIC, impls+"$DefaultImpls", f.JVM(), "(L"+impls+";"+funDesc(f)[1:])
 			} else {
 				g.invokeSuper(s, f.JVM(), funDesc(f))
 			}

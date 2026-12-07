@@ -584,6 +584,11 @@ type Checker struct {
 	// varTailAnons are the anonymous suspend functions that end a lambda
 	// whose result is a call's variable (see markVarTailAnon).
 	varTailAnons map[*syntax.Lambda]bool
+	// composableRefs are the references being checked against function
+	// types that aren't composable, refPlain, and those of them found to
+	// name composables, refComposable: KComposableFunctionNs, as with
+	// kotlinc, which mismatch those types (see composeCall).
+	composableRefs map[*syntax.Lambda]int
 	// unitResultLambdas are the lambdas whose results, Unit, mismatch the
 	// result type expected of them (see unitResultReturn).
 	unitResultLambdas map[*syntax.Lambda]bool
@@ -2007,6 +2012,10 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 // context parameter is reported: types are resolved more than once.
 type reservedRef struct{ *syntax.TypeRef }
 
+// kindsRef keys Checker.done for a suspend composable function type,
+// reported once.
+type kindsRef struct{ *syntax.TypeRef }
+
 // dupNamesRef keys c.done for a function type whose parameters'
 // names funcTypeNames has checked.
 type dupNamesRef struct{ ref *syntax.TypeRef }
@@ -2086,8 +2095,15 @@ func (c *Checker) resolveFuncType(ref *syntax.TypeRef) types.Type {
 	}
 	var t types.Type
 	switch {
-	case ref.Composable && c.u.compose && (ref.Suspend || len(ps) > types.MaxComposableArity):
-		c.unsupported(ref.P, "compose", "composable function types that suspend or have more than %d parameters are not supported", types.MaxComposableArity)
+	case ref.Composable && c.u.compose && ref.Suspend:
+		// As with kotlinc: a function type is of one kind.
+		if !c.done[kindsRef{ref}] {
+			c.done[kindsRef{ref}] = true
+			c.errorf(ref.P, "AMBIGUOUS_FUNCTION_TYPE_KIND", "multiple function type conversions are prohibited for a single type. Detected type conversions: [suspend, @Composable]")
+		}
+		return types.InvalidType
+	case ref.Composable && c.u.compose && len(ps) > types.MaxComposableArity:
+		c.unsupported(ref.P, "compose", "composable function types with more than %d parameters are not supported", types.MaxComposableArity)
 		return types.InvalidType
 	case ref.Composable && c.u.compose:
 		t = c.u.ext.funcs.ComposableType(ps, r)

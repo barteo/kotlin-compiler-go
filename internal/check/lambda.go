@@ -158,6 +158,13 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 		return c.kpropRef(x, want)
 	}
 	proper := !want.HasVars() || c.onlyStubs(want)
+	delete(c.composableRefs, x) // as an earlier check, against another type, found
+	if _, _, ok := funcParts(want); ok && x.Ref != nil && proper && !isComposableFunc(want) {
+		if c.composableRefs == nil {
+			c.composableRefs = map[*syntax.Lambda]int{}
+		}
+		c.composableRefs[x] = refPlain
+	}
 	if x.Ref != nil && proper {
 		if k, ok := c.kfunWant(want); ok {
 			return c.kfunRef(x, want, k)
@@ -173,7 +180,14 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 		// a lambda converts to the fun interface or Java interface it is
 		// expected to be anywhere, not only as an argument: val f: MyFun
 		// = { it.length }, or return { ... } from a fun f(): Runnable.
-		if m, ft := c.samTarget(want.Flex()); m != nil && !m.Composable {
+		m, ft := c.samTarget(want.Flex())
+		if m != nil && m.Composable {
+			// composableSAM makes an object of one passed as an
+			// argument only (see argValue).
+			c.unsupported(x.P, "compose", "lambdas converted to fun interfaces with composable functions but as arguments are not supported")
+			return types.InvalidType
+		}
+		if m != nil {
 			ps, r, _ := funcParts(ft)
 			if _, r, ok := c.checkLambda(x, lambdaWant{params: ps, known: true, recv: ft.E, ctx: ft.Contexts(), suspend: m.Suspend, ret: r, check: true, sam: true}); ok {
 				p := want.Flex().NonNull()
@@ -224,6 +238,15 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 		return c.kpropType(x, ps, r)
 	}
 	t := c.lambdaType(x, ps, r)
+	if x.Ref != nil && c.composableRefs[x] == refComposable && t.K == types.Class && len(ps) <= types.MaxArity {
+		// A composable's, where a function type that isn't composable
+		// is expected: a KComposableFunctionN, which the caller reports
+		// the mismatch of, as kotlinc does.
+		if k := c.u.ext.kfunction(len(ps), kfunComposable); k != nil && !k.Missing {
+			k.Ensure()
+			return types.GenericType(k, t.A.List)
+		}
+	}
 	if x.Anon && x.AnonRet != nil && wantRet.K != types.Invalid && len(c.errs) == n && c.lambdaMismatch(x) != "ARGUMENT_TYPE_MISMATCH" &&
 		!c.subtype(r, wantRet) && c.subtype(c.lambdaType(x, ps, wantRet), want) {
 		// An anonymous function that declares a result type other than
@@ -2291,10 +2314,21 @@ func (c *Checker) argValue(arg *syntax.Expr, p types.Type, f *types.FunSym) type
 		return types.InvalidType
 	default:
 		if m, ft := c.samTarget(p); m != nil {
+			if m.Composable && l.Anon {
+				// As with kotlinc, an anonymous function isn't composable.
+				t := c.value(l, noWant)
+				ps, r, _ := funcParts(ft)
+				args := make([]string, 0, len(ps)+1)
+				for _, a := range append(ps, r) {
+					args = append(args, a.String())
+				}
+				c.errorf(l.P, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is %s but ComposableFunction%d<%s> was expected", t, len(ps), strings.Join(args, ", "))
+				return types.InvalidType
+			}
 			if m.Composable {
 				obj := composableSAM(l, m, ft, p)
 				if obj == nil {
-					c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions are not supported")
+					c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions that destructure parameters or name the interface's members are not supported")
 					return types.InvalidType
 				}
 				*arg = obj
@@ -2321,14 +2355,19 @@ func (c *Checker) argValue(arg *syntax.Expr, p types.Type, f *types.FunSym) type
 // type ft, is composable, as kotlinc's plugin compiles it: an object whose
 // composable override of m has the lambda's body,
 //
-//	object : P { @Composable override fun m(params) { body } }
+//	object : P { @Composable override fun m(params): R { body } }
 //
-// or nil if kc doesn't compile it so: if m returns a value, or the body
-// names this or returns from the lambda, which the object would change.
+// where a return from the lambda is one from m, and the lambda's value is
+// m's. In m's body, this is the code around the lambda's (see samThis),
+// or m's receiver, for a method that is an extension, which this@label of
+// the lambda names too. It returns nil if kc doesn't compile it so: if
+// the lambda destructures parameters, or its body names a member of P,
+// which the object would hide the code around's of.
 func composableSAM(l *syntax.Lambda, m *types.FunSym, ft, p types.Type) *syntax.ObjectExpr {
 	ps, r, _ := funcParts(ft)
-	if r.K != types.Unit || r.N || ft.E {
-		return nil
+	var recv *types.Type
+	if ft.E {
+		recv, ps = &ps[0], ps[1:]
 	}
 	names := []string{}
 	switch {
@@ -2344,27 +2383,98 @@ func composableSAM(l *syntax.Lambda, m *types.FunSym, ft, p types.Type) *syntax.
 			names = append(names, lp.Name)
 		}
 	}
-	ok := true
-	syntax.Inspect(l.Body, func(n any) bool {
-		switch n := n.(type) {
-		case *syntax.This:
-			ok = ok && n.Label != "" && n.Label != l.Label
-		case *syntax.Jump:
-			ok = ok && (n.Kind != syntax.RETURN || n.Label != "" && n.Label != l.Label)
+	members := map[string]bool{"equals": true, "hashCode": true, "toString": true}
+	var collect func(k *types.ClassSym)
+	collect = func(k *types.ClassSym) {
+		if k == nil {
+			return
 		}
-		return ok
-	})
+		k.Ensure()
+		for name := range k.Methods {
+			members[name] = true
+		}
+		for name := range k.ExtMethods {
+			members[name] = true
+		}
+		for name := range k.ExtProps {
+			members[name] = true
+		}
+		for _, v := range k.Props {
+			members[v.Name] = true
+		}
+		collect(k.Super)
+		for _, i := range k.Interfaces {
+			collect(i)
+		}
+	}
+	collect(p.C)
+	ok := true
+	var returns []*syntax.Jump
+	var labeled []*syntax.This
+	// shadowed: in a lambda of the same label; anon: in an anonymous
+	// function, whose returns are its own.
+	var walk func(n any, shadowed, anon bool)
+	walk = func(n any, shadowed, anon bool) {
+		syntax.Inspect(n, func(n any) bool {
+			switch n := n.(type) {
+			case *syntax.Lambda:
+				if n.Anon || !shadowed && n.Label == l.Label && l.Label != "" {
+					walk(n.Body, shadowed || !n.Anon, anon || n.Anon)
+					return false
+				}
+			case *syntax.LocalFun, *syntax.ObjectExpr, *syntax.LocalClass:
+				return false // their returns and this are their own
+			case *syntax.Ident:
+				ok = ok && !members[n.Name]
+			case *syntax.This:
+				if !shadowed && recv != nil && n.Label != "" && n.Label == l.Label {
+					labeled = append(labeled, n)
+				}
+			case *syntax.Jump:
+				switch {
+				case n.Kind != syntax.RETURN:
+				case n.Label == "":
+					ok = ok && anon // an error, which m's would hide
+				case !shadowed && n.Label == l.Label:
+					returns = append(returns, n)
+				}
+			}
+			return ok
+		})
+	}
+	walk(l.Body, false, false)
 	if !ok {
 		return nil
 	}
+	for _, j := range returns {
+		j.Label, j.LabelKind = "", syntax.LabelNone
+	}
+	for _, x := range labeled {
+		x.Label = m.Name // the method's receiver's label
+	}
 	known := func(t types.Type) *syntax.TypeRef { return &syntax.TypeRef{P: l.P, Known: &t} }
-	fd := &syntax.FunDecl{P: l.P, Name: m.Name, Body: l.Body,
+	body := l.Body
+	if (r.K != types.Unit || r.N) && len(body.Stmts) > 0 {
+		// The lambda's value, its last expression, is returned.
+		last := len(body.Stmts) - 1
+		if s, ok := body.Stmts[last].(*syntax.ExprStmt); ok {
+			if _, jump := s.X.(*syntax.Jump); !jump {
+				ret := &syntax.Jump{Kind: syntax.RETURN, X: s.X}
+				ret.P = syntax.StartPos(s.X)
+				body.Stmts[last] = &syntax.ExprStmt{X: ret}
+			}
+		}
+	}
+	fd := &syntax.FunDecl{P: l.P, Name: m.Name, Body: body, Ret: known(r),
 		Annotations: []syntax.Annotation{{P: l.P, Name: "androidx.compose.runtime.Composable"}}}
 	fd.Override = true
+	if recv != nil {
+		fd.Recv = known(*recv)
+	}
 	for i, name := range names {
 		fd.Params = append(fd.Params, &syntax.Param{P: l.P, Name: name, Type: known(ps[i])})
 	}
-	cd := &syntax.ClassDecl{P: l.P, Anonymous: true, HasPrimary: true,
+	cd := &syntax.ClassDecl{P: l.P, Anonymous: true, HasPrimary: true, SAM: true,
 		Supers: []*syntax.SuperType{{Type: known(p.NonNull())}}, Members: []syntax.Decl{fd}}
 	x := &syntax.ObjectExpr{Decl: cd}
 	x.P = l.P
@@ -4026,6 +4136,12 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 				}
 			}
 		}
+	}
+	if sam != nil && sam.Composable {
+		// One passed to a generic function, which composableSAM doesn't
+		// make an object of.
+		c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions passed to generic functions are not supported")
+		return
 	}
 	params, ret, ok := funcParts(ft)
 	if !ok {

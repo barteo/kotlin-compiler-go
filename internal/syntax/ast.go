@@ -887,6 +887,11 @@ type ClassDecl struct {
 	Anonymous bool
 	Captures  []*types.VarSym
 	OuterThis *types.VarSym
+	// SAM is set on the class of the object that a lambda converted to a
+	// fun interface whose method is composable is (see the checker's
+	// composableSAM): in the method's body, this is what it is around
+	// the lambda.
+	SAM bool
 	// Local is set on a class declared in a block, which, like an object
 	// expression's, has Captures.
 	Local bool
@@ -1915,6 +1920,9 @@ type Call struct {
 	// inline function that isn't composable, whose inlined lambda calls
 	// composables, as on a loop (see While.Group).
 	Group bool
+	// Ungrouped is set on such a call that the checker writes for code
+	// a compiler plugin generates without one, which never gets a group.
+	Ungrouped bool
 	// ArgMap gives the parameter of Sym each argument is passed to, if
 	// that is not the one at its position: with varargs, omitted default
 	// arguments or a trailing lambda.

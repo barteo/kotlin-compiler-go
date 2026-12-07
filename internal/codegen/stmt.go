@@ -974,24 +974,24 @@ func (g *gen) lvalue(x syntax.Expr) lvalue {
 			if f := x.Getter; f != nil {
 				param := x.Setter.Params[0].Type
 				lv.load = func() {
-					g.invokeSuperBody(s, f.JVM(), f.Desc)
+					g.invokeSuperBody(s, f.Owner, f.JVM(), f.Desc)
 					g.coerce(types.JVMRet(f), t)
 				}
 				lv.store = func() {
 					g.coerce(t, param)
-					g.invokeSuperBody(s, x.Setter.JVM(), x.Setter.Desc)
+					g.invokeSuperBody(s, x.Setter.Owner, x.Setter.JVM(), x.Setter.Desc)
 					g.pop(types.JVMRet(x.Setter))
 				}
 				return lv
 			}
 			p := x.Prop
 			lv.load = func() {
-				g.invokeSuperBody(s, types.GetterJVM(p), "()"+desc(types.GetterType(p)))
+				g.invokeSuperBody(s, p.Owner, types.GetterJVM(p), "()"+desc(types.GetterType(p)))
 				g.coerce(types.GetterType(p), t)
 			}
 			lv.store = func() {
 				g.coerce(t, types.FieldType(p))
-				g.invokeSuperBody(s, types.SetterJVM(p), "("+desc(types.FieldType(p))+")V")
+				g.invokeSuperBody(s, p.Owner, types.SetterJVM(p), "("+desc(types.FieldType(p))+")V")
 			}
 			return lv
 		}

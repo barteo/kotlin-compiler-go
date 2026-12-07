@@ -33,6 +33,7 @@ func (c *Checker) receiverFor(x *syntax.This) *implicitRecv {
 		return nil
 	}
 	header := c.cls == nil && c.staticCls != nil && c.anon[c.staticCls] != nil
+	sam := c.samThis()
 	for i := len(c.recvs) - 1; i >= 0; i-- {
 		r := &c.recvs[i]
 		switch {
@@ -40,7 +41,7 @@ func (c *Checker) receiverFor(x *syntax.This) *implicitRecv {
 			if r.sym == x.Recv {
 				return r
 			}
-		case x.Label == "" && r.outer && !header:
+		case x.Label == "" && r.outer && !header && !sam:
 			return nil // the object's this
 		case x.Label == "" || x.Label == r.label:
 			return r
@@ -55,6 +56,17 @@ func (c *Checker) receiverFor(x *syntax.This) *implicitRecv {
 		}
 	}
 	return nil
+}
+
+// samThis reports whether the code is that of the object a composable
+// lambda converted to a fun interface is (see composableSAM), whose this
+// is the code around it's.
+func (c *Checker) samThis() bool {
+	if c.cls == nil || !c.cls.Anonymous {
+		return false
+	}
+	d, ok := c.cls.Decl.(*syntax.ClassDecl)
+	return ok && d.SAM
 }
 
 // labelReceivers returns the number of receivers that label names, as
@@ -181,6 +193,12 @@ func (c *Checker) thisExpr(x *syntax.This) types.Type {
 			return types.InvalidType
 		}
 		c.errorf(x.P, "UNRESOLVED_LABEL", "unresolved label: %s", x.Label)
+		return types.InvalidType
+	}
+	if x.Label == "" && !x.Class && c.samThis() {
+		// A composable SAM lambda's this, where the code around it has
+		// none.
+		c.errorf(x.P, "NO_THIS", "'this' is not defined in this context")
 		return types.InvalidType
 	}
 	c.captureThis()

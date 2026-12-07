@@ -647,24 +647,23 @@ plugin finds no properties and crashes.
 
 Not supported yet:
 
-- composables with bodies in interfaces compiled without JVM default
-  methods (`-jvm-default=disable`);
-- composable member extensions of an interface a class delegates
-  (`by`), and composables a value class delegates;
-- references to composables where a function type that isn't
-  composable, or a `KFunctionN`, is expected, which `kotlinc` reports as
-  type mismatches (with no expected type, `val r = ::Item`, a reference
-  is a `KComposableFunctionN`, as with `kotlinc`);
+- references to composables as the arguments of generic functions whose
+  types infer function types that aren't composable, as
+  `val l: List<(Int) -> Unit> = listOf(::Item)` is, or of overloads that
+  take a function type that isn't composable and one that is, which
+  `kotlinc` reports and resolves (elsewhere, a reference is a
+  `KComposableFunctionN`, as with `kotlinc`, which a function type that
+  isn't composable, or a `KFunctionN`, mismatches);
 - composable lambdas with more than 9 parameters (which `kotlinc`'s
   plugin fails to compile);
-- suspend composable function types, classes that implement composable
-  function types, and `is` and `as` with them;
-- lambdas converted to fun interfaces whose composable method returns a
-  value or that use `this`;
-- `@ExplicitGroupsComposable`.
+- lambdas converted to fun interfaces with composable methods but as the
+  arguments of functions that aren't generic, as `val l: Labeler = { ...
+  }` or one passed to a generic function is, and those that destructure
+  their parameters or whose bodies name the interface's members, as
+  `toString()`.
 
 Not supported, as `kotlinc`'s plugin fails to compile them or compiles
-them to code that leaves groups open at run time:
+them to code that leaves groups open or fails at run time:
 
 - `key` with only spread arrays of keys, as a named `keys = ks` is (with
   other keys, the spread arrays are left out and not evaluated, as with
@@ -676,16 +675,27 @@ them to code that leaves groups open at run time:
   composables;
 - returns out of the lambdas of inline composables to the lambda of an
   inline function that isn't composable, as `forEach`'s, to the lambda
-  of `key`, or to an inlined composable lambda that returns a value.
+  of `key`, or to an inlined composable lambda that returns a value;
+- classes that implement composable function types, which `kotlinc`'s
+  plugin compiles without the `invoke` that takes the Composer and the
+  change flags, so that composable code that calls one fails with an
+  `AbstractMethodError`.
 
-As with `kotlinc`'s plugin, suspend composables, composable `var`s,
-composable properties with backing fields, references to composable
-properties and `key` without keys are errors, and so are composable
-calls in a `try` block (those in `catch` and `finally` blocks compile).
+As with `kotlinc`'s plugin, suspend composables, suspend composable
+function types, `is` checks of composable function types (whose type
+arguments are erased), composable `var`s, composable properties with
+backing fields, references to composable properties and `key` without
+keys are errors, and so are composable calls in a `try` block (those in
+`catch` and `finally` blocks compile). Casts to composable function
+types check the arity of their JVM types, with the Composer and the
+change flags.
 A composable annotated `@JvmOverloads` gets no overloads, as with
 `kotlinc`.
 
-Without `-compose`, calls of libraries' composables aren't supported.
+Without `-compose`, calls of libraries' composables aren't supported:
+`kotlinc` compiles them, without its plugin, to calls of methods that
+don't exist, without the Composer and the change flags, which fail with
+a `NoSuchMethodError`.
 
 ## Metro (`-metro`)
 
@@ -1084,11 +1094,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 
 **Compiler plugins**
 
-- The invoke of a bound reference to a composable member, `h::Line`,
-  passes the function the change flags of its parameters, and for its
-  receiver those of the reference itself. `kotlinc`'s counts the
-  receiver as the invoke's first slot, so the function gets the flags of
-  the slot after each parameter's.
 - The parcelize plugin reads a `FileDescriptor` with
   `Parcel.readFileDescriptor()`, which returns a `ParcelFileDescriptor`.
   `kotlinc` casts it to `FileDescriptor`, which fails, except for the

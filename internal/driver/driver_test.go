@@ -2990,24 +2990,68 @@ func TestCompose(t *testing.T) {
 		}
 	})
 
+	// Composables with bodies in interfaces compiled without JVM default
+	// methods, which kotlinc compiles too, as the reference.
+	t.Run("without JVM default methods", func(t *testing.T) {
+		javap, err := exec.LookPath("javap")
+		if err != nil {
+			t.Skip("javap not found on PATH")
+		}
+		// The program's interfaces and the library's.
+		ndLib, refOut, kcOut := t.TempDir(), t.TempDir(), t.TempDir()
+		args := slices.Insert(kotlincArgs(path(rt, libOut), ndLib, sources(t, filepath.Join(dir, "nodefault", "lib"))...), 0, "-jvm-default=disable")
+		if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+			t.Fatalf("kotlinc lib: %v\n%s", err, out)
+		}
+		srcs := sources(t, filepath.Join(dir, "nodefault", "app"))
+		args = slices.Insert(kotlincArgs(path(rt, libOut, ndLib), refOut, srcs...), 0, "-jvm-default=disable")
+		if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+			t.Fatalf("kotlinc: %v\n%s", err, out)
+		}
+		opts := Options{OutDir: kcOut, Jobs: 1, ClassPath: append(slices.Clip(cp), ndLib), Compose: true, NoJVMDefault: true}
+		if err := Compile(srcs, opts); err != nil {
+			t.Fatalf("compile: %v", err)
+		}
+		run := func(out string) string {
+			cmd := exec.Command(java, "-Xverify:all", "-cp", path(out, ndLib, libOut, javaOut, rt, lib), "NodefaultKt")
+			var stdout, stderr bytes.Buffer
+			cmd.Stdout, cmd.Stderr = &stdout, &stderr
+			if err := cmd.Run(); err != nil {
+				t.Fatalf("java NodefaultKt: %v\n%s", err, stderr.String())
+			}
+			return stdout.String()
+		}
+		if want, got := run(refOut), run(kcOut); got != want {
+			t.Errorf("output mismatch\n%s", diff(want, got))
+		}
+		classes, _ := filepath.Glob(filepath.Join(refOut, "*.class"))
+		for _, c := range classes {
+			name := strings.TrimSuffix(filepath.Base(c), ".class")
+			want := composeShape(t, javap, refOut, name)
+			got := composeShape(t, javap, kcOut, name)
+			if !slices.Equal(want, got) {
+				t.Errorf("%s: kotlinc's\n\t%s\nkc's\n\t%s", name, strings.Join(want, "\n\t"), strings.Join(got, "\n\t"))
+			}
+		}
+	})
+
 	// What kc doesn't compile as the plugin does is left to kotlinc.
 	for name, src := range map[string]string{
 		"wide lambda":      "val f: @Composable (Int, Int, Int, Int, Int, Int, Int, Int, Int, Int) -> Unit = { _, _, _, _, _, _, _, _, _, _ -> }",
-		"suspend type":     "fun f(g: @Composable suspend () -> Unit) {}",
-		"implemented type": "abstract class C : @Composable () -> Unit",
-		"type check":       "fun f(x: Any) = x is @Composable () -> Unit",
 		"only spread keys": "@Composable fun A(ks: Array<Any>) { androidx.compose.runtime.key(*ks) {} }",
 		"named keys":       "@Composable fun A(ks: Array<Any>) { androidx.compose.runtime.key(keys = ks) {} }",
 		"variable block":   "@Composable fun A(c: @Composable () -> Unit) { androidx.compose.runtime.key(1, block = c) }",
 		"reference block":  "@Composable fun B() {}\n@Composable fun A() { androidx.compose.runtime.key(1, block = ::B) }",
-		"KFunction ref":    "@Composable fun B() {}\nval f: kotlin.reflect.KFunction0<Unit> = ::B",
+		// A class that implements a composable function type, which
+		// kotlinc's plugin compiles without the invoke that composable
+		// code calls.
+		"implemented type": "abstract class C : @Composable () -> Unit",
 		// Jumps that kotlinc's plugin compiles to code that fails, or
 		// fails to compile.
 		"non-local break":        "@Composable fun A() { for (i in 0..2) lib.Row { break } }",
 		"return to forEach":      "@Composable fun A() { listOf(1).forEach f@{ lib.Row { return@f } } }",
 		"return to key":          "@Composable fun A() { androidx.compose.runtime.key(1) k@{ lib.Row { return@k } } }",
 		"return to value lambda": "@Composable fun A() { lib.Measure m@{ lib.Row { return@m 1 }; 2 } }",
-		"delegated member ext":   "interface I { @Composable fun String.f() }\nclass C(i: I) : I by i",
 	} {
 		t.Run("unsupported "+name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "a.kt")
@@ -3026,19 +3070,31 @@ func TestCompose(t *testing.T) {
 		src     string
 		compose bool
 		msg     string
+		name    string // kotlinc's name of the error, if it isn't COMPOSABLE_INVOCATION
 	}{
-		"without -compose":        {"fun f() { lib.Text(\"t\") }", false, ""},
-		"lambda without -compose": {"fun f() = lib.drive(listOf()) {}", false, ""},
-		"not composable":          {"fun f() { lib.Text(\"t\") }", true, ""},
-		"plain lambda":            {"@androidx.compose.runtime.Composable fun A() { val f = { lib.Text(\"t\") } }", true, ""},
-		"suspend":                 {"@androidx.compose.runtime.Composable suspend fun A() {}", true, "cannot be annotated as suspend"},
-		"backing field":           {"@get:androidx.compose.runtime.Composable val x = 1", true, "not able to have backing fields"},
-		"var":                     {"var x: Int @androidx.compose.runtime.Composable get() = 1\n set(v) {}", true, "not able to have backing fields"},
-		"override mismatch":       {"interface I { val x: Int @androidx.compose.runtime.Composable get }\nclass C : I { override val x: Int get() = 1 }", true, "conflicting overloads"},
-		"try":                     {"@androidx.compose.runtime.Composable fun A() { try { lib.Text(\"t\") } finally {} }", true, "try catch is not supported"},
-		"property reference":      {"val x: Int @androidx.compose.runtime.Composable get() = 1\nval r = ::x", true, "property references are not currently supported"},
-		"key without keys":        {"@androidx.compose.runtime.Composable fun A() { androidx.compose.runtime.key {} }", true, "key requires at least one argument"},
-		"key with only a block":   {"@androidx.compose.runtime.Composable fun A(c: @androidx.compose.runtime.Composable () -> Unit) { androidx.compose.runtime.key(block = c) }", true, "key requires at least one argument"},
+		"without -compose":        {"fun f() { lib.Text(\"t\") }", false, "", ""},
+		"lambda without -compose": {"fun f() = lib.drive(listOf()) {}", false, "", ""},
+		"not composable":          {"fun f() { lib.Text(\"t\") }", true, "", ""},
+		"plain lambda":            {"@androidx.compose.runtime.Composable fun A() { val f = { lib.Text(\"t\") } }", true, "", ""},
+		"suspend":                 {"@androidx.compose.runtime.Composable suspend fun A() {}", true, "cannot be annotated as suspend", ""},
+		"backing field":           {"@get:androidx.compose.runtime.Composable val x = 1", true, "not able to have backing fields", ""},
+		"var":                     {"var x: Int @androidx.compose.runtime.Composable get() = 1\n set(v) {}", true, "not able to have backing fields", ""},
+		"override mismatch":       {"interface I { val x: Int @androidx.compose.runtime.Composable get }\nclass C : I { override val x: Int get() = 1 }", true, "conflicting overloads", ""},
+		"try":                     {"@androidx.compose.runtime.Composable fun A() { try { lib.Text(\"t\") } finally {} }", true, "try catch is not supported", ""},
+		"property reference":      {"val x: Int @androidx.compose.runtime.Composable get() = 1\nval r = ::x", true, "property references are not currently supported", ""},
+		"key without keys":        {"@androidx.compose.runtime.Composable fun A() { androidx.compose.runtime.key {} }", true, "key requires at least one argument", ""},
+		"key with only a block":   {"@androidx.compose.runtime.Composable fun A(c: @androidx.compose.runtime.Composable () -> Unit) { androidx.compose.runtime.key(block = c) }", true, "key requires at least one argument", ""},
+		// A reference to a composable is a KComposableFunctionN, which a
+		// function type that isn't composable, or a KFunctionN, isn't.
+		"reference as a function type": {composableB + "val f: (Int) -> Unit = ::B", true, "KComposableFunction1<Int, Unit> but (Int) -> Unit", "INITIALIZER_TYPE_MISMATCH"},
+		"reference as a KFunction":     {composableB + "val f: kotlin.reflect.KFunction1<Int, Unit> = ::B", true, "KComposableFunction1<Int, Unit> but KFunction1<Int, Unit>", "INITIALIZER_TYPE_MISMATCH"},
+		"reference argument":           {composableB + "fun take(f: (Int) -> Unit) {}\nfun g() = take(::B)", true, "KComposableFunction1<Int, Unit> but (Int) -> Unit", "INAPPLICABLE_CANDIDATE"},
+		"KFunction argument":           {composableB + "fun take(f: kotlin.reflect.KFunction1<Int, Unit>) {}\nfun g() = take(::B)", true, "KComposableFunction1<Int, Unit>", "INAPPLICABLE_CANDIDATE"},
+		"returned reference":           {composableB + "fun r(): (Int) -> Unit = ::B", true, "KComposableFunction1<Int, Unit> but (Int) -> Unit", "RETURN_TYPE_MISMATCH"},
+		"bound reference":              {"class H { @androidx.compose.runtime.Composable fun Line(s: String) {} }\nval f: (String) -> Unit = H()::Line", true, "KComposableFunction1<String, Unit>", "INITIALIZER_TYPE_MISMATCH"},
+		"member reference":             {"class H { @androidx.compose.runtime.Composable fun Line(s: String) {} }\nval f: (H, String) -> Unit = H::Line", true, "KComposableFunction2<H, String, Unit>", "INITIALIZER_TYPE_MISMATCH"},
+		"suspend type":                 {"fun f(g: @androidx.compose.runtime.Composable suspend () -> Unit) {}", true, "[suspend, @Composable]", "AMBIGUOUS_FUNCTION_TYPE_KIND"},
+		"type check":                   {"fun f(x: Any) = x is @androidx.compose.runtime.Composable () -> Unit", true, "erased type", "CANNOT_CHECK_FOR_ERASED"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "a.kt")
@@ -3053,12 +3109,17 @@ func TestCompose(t *testing.T) {
 				t.Errorf("got %v, want an error", err)
 			case tt.compose && (se.Feature != "" || !strings.Contains(se.Msg, tt.msg)):
 				t.Errorf("got %v, want an error for the call", err)
+			case tt.name != "" && se.Name != tt.name:
+				t.Errorf("got %s, want %s", se.Name, tt.name)
 			case !tt.compose && se.Feature != "compose":
 				t.Errorf("got %v, want a compose error", err)
 			}
 		})
 	}
 }
+
+// composableB declares a composable, B, for TestCompose's errors.
+const composableB = "@androidx.compose.runtime.Composable fun B(n: Int) {}\n"
 
 // composeShape returns the members of a class in dir as javap shows them,
 // that TestCompose compares with kotlinc's: the methods' and fields' names
