@@ -261,12 +261,14 @@ own tests.
   - `EXTENSION_SHADOWED_BY_MEMBER` and
     `EXTENSION_FUNCTION_SHADOWED_BY_MEMBER_PROPERTY_WITH_INVOKE` by the
     members of the program's classes and of the class path's Kotlin
-    classes, not of Java classes or built-in types such as `List` and
-    `Int`.
+    classes, not of Java classes, and of built-in types only by the
+    `size` of arrays, collections and maps, the `length` of strings and
+    the operators of numbers and `Char` (`Int.plus`), not their other
+    members.
   - `REDUNDANT_ELSE_IN_WHEN` only of a `when` over a Boolean, an enum
     or a sealed class, or one exhaustive through an unguarded `is`
-    check of a supertype of the subject's type; not over a type
-    parameter's value, a Java enum or a Java sealed class.
+    check of a supertype of the subject's type, also over a Java enum
+    or a Java sealed class; not over a type parameter's value.
   - `INCOMPATIBLE_ENUM_COMPARISON` and
     `FORBIDDEN_IDENTITY_EQUALS_WARNING` not where a platform type is
     involved.
@@ -316,8 +318,7 @@ own tests.
   - `MULTIPLE_DEFAULTS_INHERITED_FROM_SUPERTYPES_DEPRECATION_WARNING`
     not of a class that doesn't override the function.
   - `UNNECESSARY_LATEINIT` not where an object expression or a local
-    class reads the property, nor of a type parameter's type, nor for
-    constructors whose `this(...)` calls loop.
+    class reads the property, nor of a type parameter's type.
   - `WRONG_NUMBER_OF_TYPE_ARGUMENTS` not of the inner classes of a local
     class that captures a class's type parameters.
   - `ILLEGAL_TYPE_ARGUMENT_FOR_VARARG_PARAMETER_WARNING` not of a
@@ -367,8 +368,7 @@ own tests.
     variable; `REDUNDANT_VISIBILITY_MODIFIER` not on an override
     `var` whose modifier may widen a setter it inherits, an override
     property's accessors, nor on an override of a member that inherits
-    its visibility, nor on the members of an object expression in an
-    annotation's argument; `USELESS_CALL_ON_NOT_NULL` not of a callable
+    its visibility; `USELESS_CALL_ON_NOT_NULL` not of a callable
     reference; and `CAN_BE_VAL_DELAYED_INITIALIZATION` and
     `CAN_BE_VAL_LATEINIT` not of a `var` assigned in a loop that runs
     once, `do { … } while (false)`.
