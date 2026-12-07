@@ -595,6 +595,11 @@ type Checker struct {
 	// functions that aren't generic, not yet put in their places in the
 	// tree (see composableSAMLambda and placeSAMObjects).
 	samObjs map[*syntax.Lambda]*syntax.ObjectExpr
+	// samTrials are the copies of such lambdas that samTrial checks, as
+	// lambdas, to infer their interfaces' type arguments.
+	samTrials map[*syntax.Lambda]bool
+	// samTrialVars are the variables that samTrial inferred.
+	samTrialVars map[*types.TypeParamSym]bool
 	// unitResultLambdas are the lambdas whose results, Unit, mismatch the
 	// result type expected of them (see unitResultReturn).
 	unitResultLambdas map[*syntax.Lambda]bool

@@ -69,6 +69,19 @@ func (c *Checker) samThis() bool {
 	return ok && d.SAM
 }
 
+// ownCls returns the class whose members the code names unqualified, as
+// this's: c.cls, but none in the code of the object a composable lambda
+// converted to a fun interface is (see samThis), whose body names the
+// code around's, as the lambda's does: toString() there is the enclosing
+// class's, and a top-level function of the method's name is that
+// function, not the method.
+func (c *Checker) ownCls() *types.ClassSym {
+	if c.samThis() {
+		return nil
+	}
+	return c.cls
+}
+
 // labelReceivers returns the number of receivers that label names, as
 // kotlinc's implicit receivers by label: of declarations, an extension
 // function's or a class's, and of lambdas with a receiver.
@@ -268,7 +281,7 @@ func recvThis(r *implicitRecv, p syntax.Pos) *syntax.This {
 // It reports false if none has.
 func (c *Checker) recvMember(x *syntax.Ident) (types.Type, bool) {
 	for i := len(c.recvs) - 1; i >= 0; i-- {
-		if c.recvs[i].outer && (c.ownProp(x) || c.headerStaticProp(x.Name)) {
+		if c.recvs[i].outer && (c.ownCls() != nil && c.ownProp(x) || c.headerStaticProp(x.Name)) {
 			return types.InvalidType, false // the object's own
 		}
 		r := &c.recvs[i]
@@ -371,7 +384,7 @@ func (c *Checker) recvCall(x *syntax.Call, id *syntax.Ident) bool {
 	var ts []types.Type
 	for i := len(c.recvs) - 1; i >= 0; i-- {
 		r := &c.recvs[i]
-		if r.outer && c.cls != nil && (c.hasFun(c.cls.This(), id.Name, x) || c.ownStaticTakes(id.Name, x)) {
+		if r.outer && c.ownCls() != nil && (c.hasFun(c.cls.This(), id.Name, x) || c.ownStaticTakes(id.Name, x)) {
 			// The object's own, or a static method of its Java
 			// superclass: foo() in an inner class B : A() is A.foo(),
 			// not the outer class's foo(). Unless only its members have
@@ -602,7 +615,7 @@ func (c *Checker) wrongRecvExtsGiveWay(t types.Type, name string, x *syntax.Call
 // in launch { } is the class's apply(result: R), not the standard
 // library's apply on the lambda's CoroutineScope, which takes a block.
 func (c *Checker) extensionsGiveWayToClass(t types.Type, name string, x *syntax.Call) bool {
-	if c.cls == nil || c.memberFun(t, name, x) || c.hasFunProp(t, name, x) || !c.memberFun(c.cls.This(), name, x) {
+	if c.ownCls() == nil || c.memberFun(t, name, x) || c.hasFunProp(t, name, x) || !c.memberFun(c.cls.This(), name, x) {
 		return false
 	}
 	var fs []*types.FunSym
@@ -1413,8 +1426,8 @@ func (c *Checker) extFuncVar(name string) (types.Type, bool) {
 			}
 		}
 	}
-	if c.cls != nil {
-		if p := c.userProp(c.cls, name); p != nil {
+	if cls := c.ownCls(); cls != nil {
+		if p := c.userProp(cls, name); p != nil {
 			return prop(p)
 		}
 	}

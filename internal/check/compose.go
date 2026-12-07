@@ -38,7 +38,10 @@ import (
 // reference to a composable where a composable function type is expected
 // is a function reference that the caller remembers; with no function
 // type expected, it is a KComposableFunctionN, which is one, and where
-// another function type is, one too, which mismatches it. A
+// another function type is, one too, which mismatches it. A generic
+// function infers a composable function type of it, and of overloads
+// that take a function type that isn't composable and one that is, it
+// fits only the one that is (see refFunType). A
 // composable property's getter, abstract or not, takes a Composer and
 // change flags too, and a reference to the property is an error, as with
 // kotlinc; tailrec composables recurse, as kotlinc's plugin's groups keep
@@ -145,9 +148,10 @@ func (c *Checker) composeGetter(d *syntax.PropDecl, p *types.VarSym, owner *type
 	g.Changed = types.ChangedInts(slots)
 }
 
-// composeCall checks a call at p of a composable function, or of the
-// getter of a property if prop is set, named name.
-func (c *Checker) composeCall(p syntax.Pos, name string, prop bool) {
+// composeCall checks a call at p of a composable function f, or, if f is
+// nil, of the getter of a property, named name.
+func (c *Checker) composeCall(p syntax.Pos, name string, f *types.FunSym) {
+	prop := f == nil
 	if !c.u.compose {
 		c.unsupported(p, "compose", "'%s' is @Composable: compile with -compose", name)
 		return
@@ -179,10 +183,15 @@ func (c *Checker) composeCall(p syntax.Pos, name string, prop bool) {
 					c.composableRefs[l] = refComposable
 					return
 				}
+				p = l.Ref.NameP
 				break
 			}
 		}
-		c.unsupported(p, "compose", "references to composables but as composable function types are not supported")
+		// Or one that a call's inference, or its overload, gives such a
+		// type, which the reference's type, composable, doesn't fit (see
+		// refFunType): kotlinc's inapplicable candidate, ::Item of
+		// takeT(::Item) for a fun <T> takeT(f: (T) -> Unit).
+		c.errorf(p, "INAPPLICABLE_CANDIDATE", "inapplicable candidate(s): %s", defaultsSignature(f))
 	case composeNone:
 		c.errorf(p, "COMPOSABLE_INVOCATION", "@Composable invocations can only happen from the context of a @Composable function")
 	}
@@ -241,7 +250,7 @@ func (c *Checker) composeLambda(x *syntax.Lambda) {
 // composeFunCall checks a call at p of f, if it is a composable function.
 func (c *Checker) composeFunCall(p syntax.Pos, f *types.FunSym) {
 	if f != nil && f.Composable {
-		c.composeCall(p, f.Name, false)
+		c.composeCall(p, f.Name, f)
 	}
 }
 
@@ -251,11 +260,11 @@ func (c *Checker) composeRead(x syntax.Expr) {
 	switch x := x.(type) {
 	case *syntax.Ident:
 		if x.Sym != nil && x.Sym.Composable || x.Getter != nil && x.Getter.Composable {
-			c.composeCall(x.P, x.Name, true)
+			c.composeCall(x.P, x.Name, nil)
 		}
 	case *syntax.Member:
 		if x.Prop != nil && x.Prop.Composable || x.Getter != nil && x.Getter.Composable {
-			c.composeCall(x.P, x.Name, true)
+			c.composeCall(x.P, x.Name, nil)
 		}
 	}
 }

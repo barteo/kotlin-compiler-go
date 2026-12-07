@@ -71,6 +71,9 @@ fun Decorations(n: Int) {
     }
     Labels("labels").Show(n)
     Placed("placed").Show(n)
+    Destructured(n)
+    Named("named").Show(n)
+    Inferred(n)
 }
 
 // Fun interfaces whose composable methods return a value, or are
@@ -159,4 +162,97 @@ class Placed(val name: String) {
         LabeledValue(n) { k -> "generic $k" }
         listOf(Labeler { k -> "listed $k $n" }).forEach { Labeled(it, n) }
     }
+}
+
+// Lambdas converted to them that destructure their parameters, or name
+// one _: the method's parameters, whose components the body declares.
+data class Cell(val row: Int, val col: String)
+
+fun interface CellLabeler {
+    @Composable
+    fun label(cell: Cell, at: Pair<Int, Int>?): String
+}
+
+@Composable
+fun CellLabeled(labeler: CellLabeler, n: Int) {
+    Text(labeler.label(Cell(n, "c$n"), if (n > 1) n to n * 2 else null))
+}
+
+val topCell: CellLabeler = { (row, col), at -> "top $row $col $at" }
+
+@Composable
+fun Destructured(n: Int) {
+    CellLabeled({ (row, col), _ -> Runs.hit("destructured"); "$row $col" }, n)
+    CellLabeled({ (_, col): Cell, at -> "$col ${at?.first}" }, n)
+    CellLabeled({ cell, _ -> val (row) = cell; "only $row" }, n)
+    CellLabeled({ _, _ -> "none" }, n)
+    CellLabeled(topCell, n)
+    val local: CellLabeler = { (row, col), at -> val row2 = row * 2; "local $row2 $col ${at?.second}" }
+    CellLabeled(local, n)
+}
+
+// Lambdas converted to them whose bodies name the interface's members, or
+// super: the code around's, as in the lambda, not the object's.
+fun label(n: Int): String = "top label $n"
+
+open class NamedBase {
+    open fun greet() = "base greet"
+    override fun toString() = "NamedBase"
+}
+
+class Named(val name: String) : NamedBase() {
+    override fun toString() = "Named($name)"
+    override fun greet() = "named greet"
+    fun label(n: Int) = "member label $n"
+
+    @Composable
+    fun Show(n: Int) {
+        Labeled({ k -> Runs.hit("named"); "${toString()} ${label(k)} ${equals(this)} ${hashCode() == this.hashCode()}" }, n)
+        Labeled({ k -> "${super.greet()} ${super.toString()} ${greet()}" }, n)
+        Labeled({ k -> val label = "local"; "$label $k" }, n)
+        Labeled(topNamed(), n)
+        Shown({ k -> Text("${toString()} ${this.length} $k ${this@Named}") }, n)
+    }
+}
+
+fun topNamed(): Labeler = { k -> label(k + 1) }
+
+// Lambdas converted to generic ones whose type arguments the lambdas
+// give: P { 1 } is a Producer<Int>.
+fun interface Producer<T> {
+    @Composable
+    fun produce(): T
+}
+
+fun interface Consumer<T> {
+    @Composable
+    fun consume(value: T): String
+}
+
+@Composable
+fun <T> Produced(producer: Producer<T>): T = producer.produce()
+
+@Composable
+fun <T> Consumed(value: T, consumer: Consumer<T>) {
+    Text(consumer.consume(value))
+}
+
+fun <T> producing(producer: Producer<T>): Producer<T> = producer
+
+val topProducer = Producer { Runs.hit("top producer"); 40 + 2 }
+val widened: Producer<Number> = Producer { 7 }
+
+@Composable
+fun Inferred(n: Int) {
+    val local = Producer { "local $n" }
+    Text(local.produce())
+    Text("${topProducer.produce() + 1} ${widened.produce()}")
+    Text(Produced { n * 3 }.toString())
+    Text(Produced { listOf("a", "b").take(n) }.joinToString())
+    Consumed(n) { v -> "consumed ${v + 1}" }
+    Consumed("s$n") { v -> "consumed ${v.length}" }
+    val ps = listOf(Producer { 1 }, Producer { 2 })
+    Text(ps.map { it.produce() }.sum().toString())
+    Text(producing { Producer { "nested $n" } }.produce().produce())
+    Text(Producer<Long> { 5 }.produce().toString())
 }

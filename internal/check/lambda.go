@@ -2328,9 +2328,9 @@ func (c *Checker) argValue(arg *syntax.Expr, p types.Type, f *types.FunSym) type
 				return types.InvalidType
 			}
 			if m.Composable {
-				obj := composableSAM(l, m, ft, p)
+				obj := c.composableSAM(l, m, ft, p)
 				if obj == nil {
-					c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions that destructure parameters or name the interface's members are not supported")
+					c.unsupportedSAM(l)
 					return types.InvalidType
 				}
 				*arg = obj
@@ -2362,10 +2362,20 @@ func (c *Checker) argValue(arg *syntax.Expr, p types.Type, f *types.FunSym) type
 // where a return from the lambda is one from m, and the lambda's value is
 // m's. In m's body, this is the code around the lambda's (see samThis),
 // or m's receiver, for a method that is an extension, which this@label of
-// the lambda names too. It returns nil if kc doesn't compile it so: if
-// the lambda destructures parameters, or its body names a member of P,
-// which the object would hide the code around's of.
-func composableSAM(l *syntax.Lambda, m *types.FunSym, ft, p types.Type) *syntax.ObjectExpr {
+// the lambda names too, and the names that the body doesn't declare are
+// the code around's, not P's members (see ownCls), as are super's (see
+// superTarget). It returns nil if kc doesn't compile it so: if a
+// parameter declares a type other than m's.
+//
+// A destructured parameter, (a, b), is m's parameter whose components the
+// body declares first (see destructureParams), and one named _ is m's
+// parameter that the body can't name: they are named "<destructuredN>"
+// and "<unusedN>", which codegen names $destruct$ and $unused$var$ in
+// the checks that they aren't null, as kotlinc does.
+func (c *Checker) composableSAM(l *syntax.Lambda, m *types.FunSym, ft, p types.Type) *syntax.ObjectExpr {
+	if l.Ref != nil {
+		return nil // see unsupportedSAM
+	}
 	ps, r, _ := funcParts(ft)
 	var recv *types.Type
 	if ft.E {
@@ -2378,38 +2388,27 @@ func composableSAM(l *syntax.Lambda, m *types.FunSym, ft, p types.Type) *syntax.
 	case len(l.Params) != len(ps):
 		return nil
 	default:
-		for _, lp := range l.Params {
-			if lp.Names != nil {
-				return nil // destructured
+		for i, lp := range l.Params {
+			if lp.Type != nil && lp.Names == nil {
+				// x: T: only m's own type, which the object's method
+				// declares; kotlinc's plugin overrides m with a bridge
+				// to a method of the declared type, when it is a
+				// supertype.
+				if t := c.resolveType(lp.Type); t.K != types.Invalid && !c.sameType(t, ps[i]) {
+					return nil
+				}
 			}
-			names = append(names, lp.Name)
+		}
+		c.destructureParams(l)
+		for _, lp := range l.Params {
+			name := lp.Name
+			if name == "_" && !lp.Quoted {
+				c.temps++
+				name = fmt.Sprintf("<unused%d>", c.temps)
+			}
+			names = append(names, name)
 		}
 	}
-	members := map[string]bool{"equals": true, "hashCode": true, "toString": true}
-	var collect func(k *types.ClassSym)
-	collect = func(k *types.ClassSym) {
-		if k == nil {
-			return
-		}
-		k.Ensure()
-		for name := range k.Methods {
-			members[name] = true
-		}
-		for name := range k.ExtMethods {
-			members[name] = true
-		}
-		for name := range k.ExtProps {
-			members[name] = true
-		}
-		for _, v := range k.Props {
-			members[v.Name] = true
-		}
-		collect(k.Super)
-		for _, i := range k.Interfaces {
-			collect(i)
-		}
-	}
-	collect(p.C)
 	ok := true
 	var returns []*syntax.Jump
 	var labeled []*syntax.This
@@ -2426,8 +2425,6 @@ func composableSAM(l *syntax.Lambda, m *types.FunSym, ft, p types.Type) *syntax.
 				}
 			case *syntax.LocalFun, *syntax.ObjectExpr, *syntax.LocalClass:
 				return false // their returns and this are their own
-			case *syntax.Ident:
-				ok = ok && !members[n.Name]
 			case *syntax.This:
 				if !shadowed && recv != nil && n.Label != "" && n.Label == l.Label {
 					labeled = append(labeled, n)
@@ -2483,6 +2480,19 @@ func composableSAM(l *syntax.Lambda, m *types.FunSym, ft, p types.Type) *syntax.
 	return x
 }
 
+// unsupportedSAM reports lambda l, converted to a fun interface whose
+// method is composable, that composableSAM makes no object of: a
+// reference, which kotlinc's plugin compiles to an object that adapts
+// the function, or a lambda that declares a parameter type other than the
+// method's.
+func (c *Checker) unsupportedSAM(l *syntax.Lambda) {
+	if l.Ref != nil {
+		c.unsupported(l.P, "compose", "references converted to fun interfaces with composable functions are not supported")
+		return
+	}
+	c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions that declare parameter types other than the function's are not supported")
+}
+
 // composableSAMLambda checks lambda l, expected to be of fun interface p,
 // whose method m, of function type ft, is composable, where it isn't an
 // argument whose place argValue can take: val l: Labeler = { ... }, or one
@@ -2495,9 +2505,9 @@ func (c *Checker) composableSAMLambda(l *syntax.Lambda, m *types.FunSym, ft, p t
 	if _, ok := c.samObjs[l]; ok {
 		return l.T
 	}
-	obj := composableSAM(l, m, ft, p)
+	obj := c.composableSAM(l, m, ft, p)
 	if obj == nil {
-		c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions that destructure parameters or name the interface's members are not supported")
+		c.unsupportedSAM(l)
 		return types.InvalidType
 	}
 	c.value(obj, p)
@@ -2508,6 +2518,68 @@ func (c *Checker) composableSAMLambda(l *syntax.Lambda, m *types.FunSym, ft, p t
 	c.samObjs[l] = obj
 	l.T = p
 	return p
+}
+
+// samTrial infers the type arguments of fun interface p, whose method is
+// composable, that the variables of system s leave to lambda l, passed
+// for it: P { 1 } for a P<T> gives T Int. It checks a copy of l, as a
+// lambda of the method's function type that s's other lambdas are, with
+// a copy of s, and returns the type of the interface that the copy's
+// variables are fixed to then, which s takes as l's type's lower bound.
+// What the check does is undone, so that l is checked once, as its
+// object's method (see composableSAMLambda); if the type still has
+// variables, the check's errors are kept, as kotlinc reports them.
+func (c *Checker) samTrial(s *system, l *syntax.Lambda, p types.Type, noSAM, varRet, exactRet bool) types.Type {
+	pt := s.apply(p)
+	var vars []*types.TypeParamSym
+	pt.Has(func(u types.Type) bool {
+		if u.K == types.TypeVar && s.isVar(u) {
+			vars = append(vars, u.Param())
+		}
+		return false
+	})
+	// A variable that another such lambda gives too, as T of both(x:
+	// P<T>, y: P<T>) in both({ 1 }, { 2 }), must be the same: in
+	// both({ 1 }, { "" }) kotlinc infers a common supertype of their
+	// results, which its plugin fails to compile.
+	var same types.Type
+	if slices.ContainsFunc(vars, func(v *types.TypeParamSym) bool { return c.samTrialVars[v] }) {
+		t := s.clone()
+		t.fixVarsIn(pt)
+		same = t.apply(pt).Flex().NonNull()
+	}
+	lc := cloneTree(l)
+	trial := s.clone()
+	// The objects and local classes it declares aren't the program's.
+	n, a, checked, classes, anons := len(c.errs), c.ambiguities, c.checked, c.classes, c.file.Anon
+	anon, named, objs := maps.Clone(c.anonCount), maps.Clone(c.file.Named), maps.Clone(c.samObjs)
+	c.checked = maps.Clone(checked)
+	if c.samTrials == nil {
+		c.samTrials = map[*syntax.Lambda]bool{}
+	}
+	c.samTrials[lc] = true
+	c.postponedLambda(trial, lc, p, noSAM, varRet, exactRet)
+	delete(c.samTrials, lc)
+	trial.fixVarsIn(pt)
+	q := trial.apply(pt).Flex().NonNull()
+	errs := slices.Clone(c.errs[n:])
+	c.errs, c.ambiguities, c.checked, c.classes, c.file.Anon = c.errs[:n], a, checked, classes, anons[:len(anons):len(anons)]
+	c.anonCount, c.file.Named, c.samObjs = anon, named, objs
+	if q.HasVars() || !trial.ok {
+		c.errs = append(c.errs, errs...)
+		return pt
+	}
+	if same.K != types.Invalid && !c.sameType(q, same) {
+		return pt
+	}
+	s.sub(q, pt)
+	if c.samTrialVars == nil {
+		c.samTrialVars = map[*types.TypeParamSym]bool{}
+	}
+	for _, v := range vars {
+		c.samTrialVars[v] = true
+	}
+	return q
 }
 
 // placeSAMObjects replaces the lambdas of c.samObjs that tree v, a
@@ -4268,15 +4340,18 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 			}
 		}
 	}
-	if sam != nil && sam.Composable {
+	if sam != nil && sam.Composable && !c.samTrials[l] {
 		// One passed to a generic function is an object too (see
 		// composableSAMLambda), of the interface the call's variables
-		// make it: it is checked as such, so they can't be inferred
-		// from its body.
+		// make it. Those that its body gives, as P { 1 } does T of a
+		// P<T>, a trial check of it infers first (see samTrial).
 		q := s.apply(pt).Flex().NonNull()
+		if q.HasVars() {
+			q = c.samTrial(s, l, p, noSAM, varRet, exactRet)
+		}
 		m, f := c.samTarget(q)
 		if q.HasVars() || m == nil {
-			c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions whose type arguments are inferred from them are not supported")
+			c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions whose type arguments other arguments give otherwise are not supported")
 			return
 		}
 		l.T = c.composableSAMLambda(l, m, f, q)
@@ -4414,7 +4489,9 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 			c.uninferredRecv[l] = recvVar
 		}
 	}
-	w := lambdaWant{params: params, known: true, recv: ft.Flex().E, ctx: ft.Flex().Contexts(), suspend: isSuspendFunc(ft), composable: isComposableFunc(ft), ret: noWant, stars: starParams(ft)}
+	// A composable method's lambda is composable: samTrial's.
+	composable := isComposableFunc(ft) || sam != nil && sam.Composable
+	w := lambdaWant{params: params, known: true, recv: ft.Flex().E, ctx: ft.Flex().Contexts(), suspend: isSuspendFunc(ft), composable: composable, ret: noWant, stars: starParams(ft)}
 	if l.Anon && sam == nil && w.recv && l.AnonRecv == nil && !anonRecvParam(l, w) && !s.apply(ft).HasVars() {
 		// Unlike a lambda's, an anonymous function's receiver isn't
 		// implicit: id(fun (x: String) = 10) for an Int.(String) -> Int

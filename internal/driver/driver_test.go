@@ -3079,12 +3079,17 @@ func TestCompose(t *testing.T) {
 		// code calls.
 		"implemented type": "abstract class C : @Composable () -> Unit",
 		// Lambdas converted to fun interfaces whose methods are
-		// composable, as objects of the interface, whose type arguments
-		// then can't be inferred from them, and that destructure their
-		// parameters.
-		"inferred SAM":      "fun interface P<T> { @Composable fun p(): T }\nval p = P { 1 }",
-		"inferred SAM arg":  "fun interface P<T> { @Composable fun p(): T }\nfun <T> take(p: P<T>) {}\nfun g() = take { 1 }",
-		"destructuring SAM": "fun interface P { @Composable fun p(x: Pair<Int, Int>): Int }\nval p: P = { (a, b) -> a + b }",
+		// composable, as objects of the interface, that declare a
+		// parameter's type a supertype of the method's, which kotlinc's
+		// plugin overrides with a bridge.
+		"supertype SAM param": "fun interface P { @Composable fun p(x: Pair<Int, Int>): Int }\nval p: P = { x: Any -> x.hashCode() }",
+		// References converted to them, which kotlinc's plugin compiles
+		// to objects that adapt the functions.
+		"SAM reference": "fun interface P { @Composable fun p(x: Int): String }\n@Composable fun Q(x: Int) = \"\"\nfun take(p: P) {}\nfun g() = take(::Q)",
+		// And those whose type arguments, inferred from them, other
+		// arguments give otherwise, which kotlinc infers a common
+		// supertype of, that its plugin fails to compile.
+		"inferred SAM pair": "fun interface P<T> { @Composable fun p(): T }\nfun <T> both(x: P<T>, y: P<T>) = x\nval c = both({ 1 }, { \"s\" })",
 		// Jumps that kotlinc's plugin compiles to code that fails, or
 		// fails to compile.
 		"non-local break":        "@Composable fun A() { for (i in 0..2) lib.Row { break } }",
@@ -3134,6 +3139,18 @@ func TestCompose(t *testing.T) {
 		"member reference":             {"class H { @androidx.compose.runtime.Composable fun Line(s: String) {} }\nval f: (H, String) -> Unit = H::Line", true, "KComposableFunction2<H, String, Unit>", "INITIALIZER_TYPE_MISMATCH"},
 		"suspend type":                 {"fun f(g: @androidx.compose.runtime.Composable suspend () -> Unit) {}", true, "[suspend, @Composable]", "AMBIGUOUS_FUNCTION_TYPE_KIND"},
 		"type check":                   {"fun f(x: Any) = x is @androidx.compose.runtime.Composable () -> Unit", true, "erased type", "CANNOT_CHECK_FOR_ERASED"},
+		// Generic functions infer composable function types of them,
+		// which the types expected of the calls aren't.
+		"generic reference":          {composableB + "val l: List<(Int) -> Unit> = listOf(::B)", true, "List<@Composable (Int) -> Unit> but List<(Int) -> Unit>", "INITIALIZER_TYPE_MISMATCH"},
+		"generic reference argument": {composableB + "fun <T> id(x: T) = x\nfun take(f: (Int) -> Unit) {}\nfun g() = take(id(::B))", true, "@Composable (Int) -> Unit but (Int) -> Unit", "ARGUMENT_TYPE_MISMATCH"},
+		"inferred function type":     {composableB + "fun <T> takeT(f: (T) -> Unit) {}\nfun g() = takeT(::B)", true, "cannot infer type for type parameter 'T'", ""},
+		"fun interface reference":    {composableB + "fun interface R { fun run(n: Int) }\nfun takeR(r: R) {}\nfun g() = takeR(::B)", true, "inapplicable candidate(s): fun B(n: Int): Unit", "INAPPLICABLE_CANDIDATE"},
+		// The body of a lambda converted to a fun interface whose method
+		// is composable names the code around's members, as kotlinc's,
+		// not the object's that kc compiles it to.
+		"SAM lambda's super":    {samP + "val a: P = { k -> super.toString() }", true, "'super' is not available", "SUPER_NOT_AVAILABLE"},
+		"SAM lambda's toString": {samP + "val b: P = { k -> toString() }", true, "unresolved reference: toString", "UNRESOLVED_REFERENCE"},
+		"SAM lambda's method":   {samP + "val c: P = { k -> p(k) }", true, "unresolved reference: p", "UNRESOLVED_REFERENCE"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "a.kt")
@@ -3159,6 +3176,10 @@ func TestCompose(t *testing.T) {
 
 // composableB declares a composable, B, for TestCompose's errors.
 const composableB = "@androidx.compose.runtime.Composable fun B(n: Int) {}\n"
+
+// samP declares a fun interface whose method is composable, P, for
+// TestCompose's errors.
+const samP = "fun interface P { @androidx.compose.runtime.Composable fun p(x: Int): String }\n"
 
 // composeShape returns the members of a class in dir as javap shows them,
 // that TestCompose compares with kotlinc's: the methods' and fields' names

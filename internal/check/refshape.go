@@ -418,10 +418,23 @@ func (c *Checker) funShape(f *types.FunSym, recv *types.Type) (types.Type, bool)
 		}
 		ps = append(ps, q.Type)
 	}
-	if f.Suspend {
-		return c.u.ext.funcs.SuspendType(ps, f.Ret), true
+	return c.refFunType(f, ps, f.Ret), true
+}
+
+// refFunType returns the function type of a reference to f that takes
+// ps and returns ret: a suspend function type for a suspend function's,
+// and, with -compose, a composable function type for a composable's, as
+// kotlinc's KComposableFunctionN is one, which a function type that isn't
+// composable isn't a supertype of: f(::Item) calls the f that takes a
+// composable function type, of two that take one and one that doesn't.
+func (c *Checker) refFunType(f *types.FunSym, ps []types.Type, ret types.Type) types.Type {
+	switch {
+	case f.Suspend:
+		return c.u.ext.funcs.SuspendType(ps, ret)
+	case f.Composable && c.u.compose:
+		return c.u.ext.funcs.ComposableType(ps, ret)
 	}
-	return c.u.ext.funcs.Type(ps, f.Ret), true
+	return c.u.ext.funcs.Type(ps, ret)
 }
 
 // kpropShape returns the type of a reference to a property of type t, of
@@ -469,9 +482,12 @@ func (c *Checker) refFits1(s *system, ft, p types.Type, unit bool) (*system, boo
 	if _, r, ok := funcParts(pt); ok && unit && r.K == types.Unit && !r.N {
 		if ps, _, ok := funcParts(ft); ok {
 			// A function's result fits a parameter whose result is Unit.
-			if ft.Flex().IsSuspendFunc() {
+			switch {
+			case ft.Flex().IsSuspendFunc():
 				ft = c.u.ext.funcs.SuspendType(ps, r)
-			} else {
+			case ft.Flex().IsComposableFunc():
+				ft = c.u.ext.funcs.ComposableType(ps, r)
+			default:
 				ft = c.u.ext.funcs.Type(ps, r)
 			}
 		}
@@ -564,10 +580,7 @@ func (c *Checker) varargShape(l *syntax.Lambda, n int) (types.Type, bool) {
 	if varargs != 1 {
 		return types.InvalidType, false
 	}
-	if f.Suspend {
-		return c.u.ext.funcs.SuspendType(ps, f.Ret), true
-	}
-	return c.u.ext.funcs.Type(ps, f.Ret), true
+	return c.refFunType(f, ps, f.Ret), true
 }
 
 // refVarargPos returns the parameter that takes the vararg of the
@@ -709,10 +722,7 @@ func (c *Checker) refArgFit(s *system, l *syntax.Lambda, p types.Type) *system {
 	if f.Name == "<init>" {
 		ret = sub.Apply(f.Owner.This())
 	}
-	ft := c.u.ext.funcs.Type(fps, ret)
-	if f.Suspend {
-		ft = c.u.ext.funcs.SuspendType(fps, ret)
-	}
+	ft := c.refFunType(f, fps, ret)
 	if !trial.ok {
 		return nil
 	}

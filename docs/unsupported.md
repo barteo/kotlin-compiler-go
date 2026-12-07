@@ -652,23 +652,27 @@ plugin finds no properties and crashes.
 
 Not supported yet:
 
-- references to composables as the arguments of generic functions whose
-  types infer function types that aren't composable, as
-  `val l: List<(Int) -> Unit> = listOf(::Item)` is, or of overloads that
-  take a function type that isn't composable and one that is, which
-  `kotlinc` reports and resolves (elsewhere, a reference is a
-  `KComposableFunctionN`, as with `kotlinc`, which a function type that
-  isn't composable, or a `KFunctionN`, mismatches);
+- references to composables converted to fun interfaces with composable
+  methods, as `take(::Label)` for a `fun take(l: Labeler)`, which
+  `kotlinc`'s plugin compiles to objects that adapt the functions (a
+  reference is a `KComposableFunctionN` elsewhere, as with `kotlinc`,
+  which a function type that isn't composable, or a `KFunctionN`,
+  mismatches, as do the function types that aren't composable that
+  generic functions infer, as `val l: List<(Int) -> Unit> =
+  listOf(::Item)` does; of overloads that take a function type that
+  isn't composable and one that is, it chooses the one that is);
 - composable lambdas with more than 9 parameters (which `kotlinc`'s
   plugin fails to compile);
 - lambdas converted to fun interfaces with composable methods that
-  destructure their parameters or whose bodies name the interface's
-  members, as `toString()`, and those whose interface's type arguments
-  are inferred from them, as `P { 1 }` of a `fun interface P<T>` is (`kc`
-  compiles the others as `kotlinc`'s plugin does, to objects whose
-  composable overrides of the method have their bodies, wherever they
-  are: `val l: Labeler = { ... }`, a function's result, an argument of
-  a generic function).
+  declare a parameter's type a supertype of the method's, as `{ x: Any ->
+  ... }`, which `kotlinc`'s plugin overrides the method with a bridge
+  for (`kc` compiles the others as `kotlinc`'s plugin does, to objects
+  whose composable overrides of the method have their bodies, wherever
+  they are: `val l: Labeler = { ... }`, a function's result, an argument
+  of a generic function, and with destructured parameters too; names and
+  `super` in their bodies are the code around's, as in the lambdas, not
+  the objects', and the type arguments that they give their interfaces
+  are inferred, as `P { 1 }` is a `P<Int>` of a `fun interface P<T>`).
 
 Not supported, as `kotlinc`'s plugin fails to compile them or compiles
 them to code that leaves groups open or fails at run time:
@@ -687,7 +691,12 @@ them to code that leaves groups open or fails at run time:
 - classes that implement composable function types, which `kotlinc`'s
   plugin compiles without the `invoke` that takes the Composer and the
   change flags, so that composable code that calls one fails with an
-  `AbstractMethodError`.
+  `AbstractMethodError`;
+- lambdas converted to fun interfaces with composable methods whose
+  type arguments, inferred from them, other arguments give otherwise, as
+  `both({ 1 }, { "" })` does for a `fun <T> both(x: P<T>, y: P<T>)`:
+  `kotlinc` infers a common supertype, whose projections its plugin fails
+  on.
 
 As with `kotlinc`'s plugin, suspend composables, suspend composable
 function types, `is` checks of composable function types (whose type
