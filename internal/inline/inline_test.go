@@ -242,3 +242,24 @@ func TestAnalyze(t *testing.T) {
 		t.Errorf("thenBy's selector: %+v", p)
 	}
 }
+
+// TestAnalyzeInvalidName checks that a method whose name the JVM doesn't
+// allow, which a class file on the class path can have, isn't inlined:
+// its name goes into the names, and so the files, of its copies' classes.
+func TestAnalyzeInvalidName(t *testing.T) {
+	for name, valid := range map[string]bool{
+		"f": true, "f$default": true, "access$get": true, "<init>": true, "<clinit>": true,
+		"": false, "x/../../evil": false, "a.b": false, "a;b": false, "a[b": false, "<f>": false, "f>": false,
+	} {
+		if got := validMethodName(name); got != valid {
+			t.Errorf("validMethodName(%q) = %v, want %v", name, got, valid)
+		}
+		if valid {
+			continue
+		}
+		_, err := Analyze(&cf.Method{Class: "p/K", Name: name, Desc: "()V"}, nil)
+		if _, ok := errors.AsType[*Error](err); !ok || !strings.Contains(err.Error(), "isn't a valid JVM method name") {
+			t.Errorf("Analyze of method %q: got %v, want an *Error that its name isn't valid", name, err)
+		}
+	}
+}

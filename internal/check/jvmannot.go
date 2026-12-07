@@ -73,7 +73,7 @@ func (c *Checker) jvmAnnotation(a *syntax.Annotation, cls *types.ClassSym, site 
 // JVM: it isn't empty, and has none of the characters the class file
 // format reserves.
 func validJvmName(s string) bool {
-	return s != "" && !strings.ContainsAny(s, ".;[/<>")
+	return s != "" && !strings.ContainsAny(s, ".;[/<>\\")
 }
 
 // jvmPackageName checks name, the value of @file:JvmPackageName a.
