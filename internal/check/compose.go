@@ -259,27 +259,37 @@ func (c *Checker) composeRead(x syntax.Expr) {
 
 // composeKey checks call x of Compose's key(keys...) { ... }, which kc
 // compiles as kotlinc's plugin does: the lambda, inlined, runs in a
-// movable group, whose key the keys joined are. It takes keys and a
-// lambda. As kotlinc's plugin, it leaves out spread arrays of keys,
-// which it doesn't evaluate, and fails without other keys.
+// movable group, whose key the keys joined are. The lambda is the
+// trailing one, or block = { ... }: a lambda written after the keys in
+// the parentheses is a key. As kotlinc's plugin, it leaves out spread
+// arrays of keys, which it doesn't evaluate. A call with no key at all is
+// an error, as with kotlinc; the plugin fails to compile the rest: a
+// block that is a variable or a reference, where it expects a lambda,
+// and keys that are all spread arrays, as a named keys = ks is, whose
+// keys it joins with a reduce.
 func (c *Checker) composeKey(x *syntax.Call, cl *callee) {
 	n := len(x.Args) - 1
 	if n < 0 {
 		return // the checker reports the missing lambda
 	}
+	if n == 0 {
+		c.errorf(calleePos(x), "KEY_CALL_WITH_NO_ARGUMENTS", "key requires at least one argument.")
+	}
 	l, ok := x.Args[n].(*syntax.Lambda)
-	switch {
-	case !ok || n == 0 || cl.paramIndex(n) != 1:
-		c.unsupported(x.P, "compose", "key() is only supported with keys and a lambda")
-		return
-	case !slices.ContainsFunc(x.Args[:n], func(a syntax.Expr) bool { _, ok := a.(*syntax.Spread); return !ok }):
-		c.unsupported(x.P, "compose", "key() with only spread arrays of keys is not supported: kotlinc's Compose plugin fails to compile it")
+	if !ok || l.Ref != nil || cl.paramIndex(n) != 1 {
+		if n == 0 {
+			return // kotlinc's error, before its plugin fails
+		}
+		c.unsupported(x.P, "compose", "key() with a block other than a lambda is not supported: kotlinc's Compose plugin fails to compile it")
 		return
 	}
 	l.Inline = true
 	j := c.jumps[l]
 	j.callee, j.composable = "key", true
 	c.jumps[l] = j
+	if n > 0 && (x.Name(0) != "" || !slices.ContainsFunc(x.Args[:n], func(a syntax.Expr) bool { return !isSpread(a) })) {
+		c.unsupported(x.P, "compose", "key() with only spread arrays of keys is not supported: kotlinc's Compose plugin fails to compile it")
+	}
 }
 
 // composeFlow marks the code of a composable function or lambda, the

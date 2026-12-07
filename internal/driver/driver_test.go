@@ -2848,6 +2848,9 @@ func TestCompose(t *testing.T) {
 		"implemented type": "abstract class C : @Composable () -> Unit",
 		"type check":       "fun f(x: Any) = x is @Composable () -> Unit",
 		"only spread keys": "@Composable fun A(ks: Array<Any>) { androidx.compose.runtime.key(*ks) {} }",
+		"named keys":       "@Composable fun A(ks: Array<Any>) { androidx.compose.runtime.key(keys = ks) {} }",
+		"variable block":   "@Composable fun A(c: @Composable () -> Unit) { androidx.compose.runtime.key(1, block = c) }",
+		"reference block":  "@Composable fun B() {}\n@Composable fun A() { androidx.compose.runtime.key(1, block = ::B) }",
 		"KFunction ref":    "@Composable fun B() {}\nval f: kotlin.reflect.KFunction0<Unit> = ::B",
 		// Jumps that kotlinc's plugin compiles to code that fails, or
 		// fails to compile.
@@ -2885,6 +2888,8 @@ func TestCompose(t *testing.T) {
 		"override mismatch":       {"interface I { val x: Int @androidx.compose.runtime.Composable get }\nclass C : I { override val x: Int get() = 1 }", true, "conflicting overloads"},
 		"try":                     {"@androidx.compose.runtime.Composable fun A() { try { lib.Text(\"t\") } finally {} }", true, "try catch is not supported"},
 		"property reference":      {"val x: Int @androidx.compose.runtime.Composable get() = 1\nval r = ::x", true, "property references are not currently supported"},
+		"key without keys":        {"@androidx.compose.runtime.Composable fun A() { androidx.compose.runtime.key {} }", true, "key requires at least one argument"},
+		"key with only a block":   {"@androidx.compose.runtime.Composable fun A(c: @androidx.compose.runtime.Composable () -> Unit) { androidx.compose.runtime.key(block = c) }", true, "key requires at least one argument"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "a.kt")
