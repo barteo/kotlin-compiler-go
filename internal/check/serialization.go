@@ -100,6 +100,14 @@ import (
 // types are written while its enclosing code is checked
 // (serialLocalBodies).
 //
+// A class that delegates an interface to an expression other than a val
+// property keeps the delegate in a field, $$delegate_0, which the
+// synthetic constructor sets last, from the properties' fields
+// (codegen's serialCtor). A companion object annotated @Serializable is
+// serialized as an object, but for a @Serializable class's, which is
+// kotlinc's error. An annotation whose class is annotated
+// @MetaSerializable stands for @Serializable (metaSerialAnnotation).
+//
 // Generic serializers of properties, the types kc knows no serializer
 // for, and local classes that capture values or are in generic functions
 // are unsupported. Any, a star projection's Any?, and @Serializable on an
@@ -244,12 +252,6 @@ const (
 	serialValue // a value class, whose $serializer writes its value inline
 )
 
-// serialDenied are the annotations of classes and properties that change
-// how the plugin serializes them, which kc doesn't support.
-var serialDenied = map[string]bool{
-	"MetaSerializable": true,
-}
-
 // serialization declares the plugin's members of the file's classes
 // annotated @Serializable, if kc compiles with the plugin.
 func (c *Checker) serialization() {
@@ -261,8 +263,8 @@ func (c *Checker) serialization() {
 		prefix = c.file.Package + "."
 	}
 	seen := map[*syntax.ClassDecl]bool{}
-	var visit func(decls []syntax.Decl, outer string)
-	visit = func(decls []syntax.Decl, outer string) {
+	var visit func(decls []syntax.Decl, outer string, parent *syntax.ClassDecl)
+	visit = func(decls []syntax.Decl, outer string, parent *syntax.ClassDecl) {
 		for _, d := range decls {
 			cd, ok := d.(*syntax.ClassDecl)
 			if !ok {
@@ -270,7 +272,7 @@ func (c *Checker) serialization() {
 			}
 			seen[cd] = true
 			name := outer + cd.Name
-			visit(cd.Members, name+".")
+			visit(cd.Members, name+".", cd)
 			keep := c.findSerial(cd.Annotations, "KeepGeneratedSerializer")
 			switch {
 			case keep != nil && (customSerializer(cd) == nil || c.serialAnnotated(cd.Annotations)):
@@ -279,12 +281,17 @@ func (c *Checker) serialization() {
 				c.errorf(keep.P, "KEEP_SERIALIZER_ANNOTATION_ON_POLYMORPHIC", "@KeepGeneratedSerializer annotation is not applicable for abstract or sealed classes and interfaces.")
 			case keep != nil:
 				c.serialClass(cd, name, true)
+			case cd.Companion && c.serialAnnotated(cd.Annotations) && (c.serialAnnotated(parent.Annotations) || customSerializer(parent) != nil):
+				// A companion is serialized as an object, whose
+				// serializer() would be its class's.
+				c.errorf(c.serializableAnnotation(cd.Annotations).P, "COMPANION_OBJECT_IS_SERIALIZABLE_INSIDE_SERIALIZABLE_CLASS",
+					"this class is a companion object for a @Serializable class %s. Companion objects of serializable classes cannot be serializable with other serializers, because this may lead to runtime errors and incorrect results. The only case where this is allowed is when both class %[1]s and its companion have the same serializer specified in the @Serializable(with = ...) annotation. See https://youtrack.jetbrains.com/issue/KT-70110 for details.", parent.Name)
 			case c.serialAnnotated(cd.Annotations):
 				c.serialClass(cd, name, false)
 			}
 		}
 	}
-	visit(c.file.Decls, prefix)
+	visit(c.file.Decls, prefix, nil)
 	c.serialLocals(prefix)
 }
 
@@ -417,7 +424,7 @@ func (c *Checker) serialLocal(lc *syntax.LocalClass, path string, anon bool) {
 		return
 	}
 	if anon {
-		c.errorf(c.findSerial(as, "Serializable").P, "ANONYMOUS_OBJECTS_NOT_SUPPORTED", "anonymous objects and classes contained in them are not serializable.")
+		c.errorf(c.serializableAnnotation(as).P, "ANONYMOUS_OBJECTS_NOT_SUPPORTED", "anonymous objects and classes contained in them are not serializable.")
 		return
 	}
 	if c.findSerial(as, "KeepGeneratedSerializer") != nil {
@@ -442,14 +449,114 @@ func (c *Checker) serialClassAnnotations(cd *syntax.ClassDecl) []syntax.Annotati
 
 // serialAnnotated reports whether annotations as, a class's, have
 // @Serializable, without a serializer of its own (serializableWith
-// declares those).
+// declares those), or else an annotation that is @MetaSerializable, which
+// stands for @Serializable.
 func (c *Checker) serialAnnotated(as []syntax.Annotation) bool {
 	for _, a := range as {
 		if a.Target == "" && c.serialAnno(a, "Serializable") {
 			return len(a.Args) == 0
 		}
 	}
-	return false
+	return c.metaSerialAnnotation(as) != nil
+}
+
+// serializableAnnotation returns the annotation among as, a class's, that
+// makes it serializable: @Serializable, or else one that is
+// @MetaSerializable; or nil.
+func (c *Checker) serializableAnnotation(as []syntax.Annotation) *syntax.Annotation {
+	if a := c.findSerial(as, "Serializable"); a != nil {
+		return a
+	}
+	return c.metaSerialAnnotation(as)
+}
+
+// metaSerializable returns the qualified names of the program's annotation
+// classes annotated @MetaSerializable, which stand for @Serializable on the
+// classes they annotate. It reads the syntax, as the files declare their
+// classes before any annotation resolves. As kotlinc, it reports one
+// nested in a class.
+func metaSerializable(checkers []*Checker) map[string]bool {
+	metas := map[string]bool{}
+	for _, c := range checkers {
+		var visit func(decls []syntax.Decl, outer string, nested bool)
+		visit = func(decls []syntax.Decl, outer string, nested bool) {
+			for _, d := range decls {
+				cd, ok := d.(*syntax.ClassDecl)
+				if !ok {
+					continue
+				}
+				if a := c.findSerial(cd.Annotations, "MetaSerializable"); a != nil && cd.Annotation {
+					if nested {
+						c.errorf(a.P, "META_SERIALIZABLE_NOT_APPLICABLE", "@MetaSerializable annotation can be used only on top-level annotation classes.")
+					} else {
+						metas[outer+cd.Name] = true
+					}
+				}
+				visit(cd.Members, outer+cd.Name+".", true)
+			}
+		}
+		prefix := ""
+		if c.file.Package != "" {
+			prefix = c.file.Package + "."
+		}
+		visit(c.file.Decls, prefix, false)
+	}
+	return metas
+}
+
+// metaSerialAnnotation returns the annotation among as, a class's, whose
+// class is annotated @MetaSerializable, the program's or the class path's,
+// or nil. As the plugin's backend, only an annotation class annotated
+// @MetaSerializable itself counts, not one annotated with such an
+// annotation. Its name resolves through the file's explicit imports, as
+// written, in the file's package or through its star imports.
+func (c *Checker) metaSerialAnnotation(as []syntax.Annotation) *syntax.Annotation {
+	for i := range as {
+		a := &as[i]
+		if a.Target != "" || a.Name == "" {
+			continue
+		}
+		first, _, _ := strings.Cut(a.Name, ".")
+		var names []string
+		for _, imp := range c.file.Imports {
+			alias := imp.Alias
+			if alias == "" {
+				alias = imp.Path[strings.LastIndexByte(imp.Path, '.')+1:]
+			}
+			if !imp.Star && alias == first {
+				names = append(names, imp.Path+a.Name[len(first):])
+			}
+		}
+		names = append(names, a.Name)
+		if c.file.Package != "" {
+			names = append(names, c.file.Package+"."+a.Name)
+		}
+		for _, imp := range c.file.Imports {
+			if imp.Star {
+				names = append(names, imp.Path+"."+a.Name)
+			}
+		}
+		for _, name := range names {
+			if c.isMetaSerializable(name) {
+				return a
+			}
+		}
+	}
+	return nil
+}
+
+// isMetaSerializable reports whether the class of qualified name name is an
+// annotation class annotated @MetaSerializable: one of the program's,
+// metaSerializable's, or of the class path.
+func (c *Checker) isMetaSerializable(name string) bool {
+	if c.u.metaSerial[name] {
+		return true
+	}
+	if strings.HasPrefix(name, "kotlin.") || strings.HasPrefix(name, "java.") || strings.HasPrefix(name, "kotlinx.serialization.") {
+		return false
+	}
+	cls := c.u.ext.class(strings.ReplaceAll(name, ".", "/"))
+	return cls != nil && hasAnnotationClass(cls, "kotlinx/serialization/MetaSerializable")
 }
 
 // serialAnno reports whether annotation a is kotlinx.serialization's
@@ -498,18 +605,6 @@ func (c *Checker) serialName(as []syntax.Annotation, name string) string {
 		}
 	}
 	return name
-}
-
-// deniedAnnotation returns an annotation among as that kc doesn't
-// support on a serializable declaration, or nil.
-func deniedAnnotation(as []syntax.Annotation) *syntax.Annotation {
-	for i := range as {
-		name := as[i].Name[strings.LastIndexByte(as[i].Name, '.')+1:]
-		if serialDenied[name] {
-			return &as[i]
-		}
-	}
-	return nil
 }
 
 // serialHasField reports whether a property declared in a class's body
@@ -561,20 +656,13 @@ func (c *Checker) serialClass(cd *syntax.ClassDecl, fq string, keep bool) {
 	case cd.Interface && !cd.Sealed:
 		// Polymorphic without it, as kotlinc's plugin reports.
 		p := cd.P
-		if a := c.findSerial(annos, "Serializable"); a != nil {
+		if a := c.serializableAnnotation(annos); a != nil {
 			p = a.P
 		}
 		c.errorf(p, "SERIALIZABLE_ANNOTATION_IGNORED", "the @Serializable annotation without arguments can be used only on sealed interfaces. Non-sealed interfaces are polymorphically serializable by default.")
 		return
 	case cd.Inner:
 		fail("@Serializable inner classes are not supported")
-		return
-	case cd.Companion:
-		fail("@Serializable companion objects are not supported")
-		return
-	}
-	if a := deniedAnnotation(annos); a != nil {
-		fail("@%s is not supported", a.Name)
 		return
 	}
 	if keep && len(cd.TypeParams) > 0 {
@@ -623,20 +711,10 @@ func (c *Checker) serialClass(cd *syntax.ClassDecl, fq string, keep bool) {
 	case cd.Abstract:
 		in.kind = serialAbstract
 	}
-	for _, st := range cd.Supers {
-		if st.Delegate != nil {
-			fail("@Serializable classes that delegate interfaces are not supported")
-			return
-		}
-	}
 	serial := &syntax.Serial{Name: name}
 	for _, cp := range cd.CtorParams {
 		if !cp.IsProp {
 			c.errorf(cp.P, "PRIMARY_CONSTRUCTOR_PARAMETER_IS_NOT_A_PROPERTY", "this class is not serializable automatically because it has primary constructor parameters that are not properties")
-			return
-		}
-		if a := deniedAnnotation(cp.Modifiers.Annotations); a != nil {
-			c.unsupported(a.P, "serialization", "@%s is not supported", a.Name)
 			return
 		}
 		if c.findSerial(cp.Modifiers.Annotations, "Transient") != nil {
@@ -653,10 +731,6 @@ func (c *Checker) serialClass(cd *syntax.ClassDecl, fq string, keep bool) {
 		pd, ok := m.(*syntax.PropDecl)
 		if !ok {
 			continue
-		}
-		if a := deniedAnnotation(pd.Annotations); a != nil {
-			c.unsupported(a.P, "serialization", "@%s is not supported", a.Name)
-			return
 		}
 		transient := c.findSerial(pd.Annotations, "Transient") != nil
 		switch {
@@ -847,10 +921,7 @@ func (c *Checker) serialValueClass(in *serialInfo) {
 		return // an error the checker reports
 	}
 	cp := cd.CtorParams[0]
-	a := deniedAnnotation(cp.Modifiers.Annotations)
-	if a == nil {
-		a = c.findSerial(cp.Modifiers.Annotations, "Contextual")
-	}
+	a := c.findSerial(cp.Modifiers.Annotations, "Contextual")
 	if a == nil {
 		a = c.findSerial(cp.Modifiers.Annotations, "Polymorphic")
 	}
@@ -982,10 +1053,6 @@ func (c *Checker) serialEnum(in *serialInfo, name string) {
 	named := false
 	names := make([]string, len(in.cd.Entries))
 	for i, e := range in.cd.Entries {
-		if a := deniedAnnotation(e.Annotations); a != nil {
-			c.unsupported(a.P, "serialization", "@%s is not supported", a.Name)
-			return
-		}
 		in.entryNames = append(in.entryNames, "null")
 		names[i] = "null"
 		if c.findSerial(e.Annotations, "SerialName") != nil {

@@ -108,6 +108,8 @@ type Universe struct {
 	metro *MetroPlan
 	// parcelSealed is parcelizeSealed's, with parcelize.
 	parcelSealed map[string]bool
+	// metaSerial is metaSerializable's, with serialization.
+	metaSerial map[string]bool
 	// serialInterfaces are the sealed interfaces annotated @Serializable,
 	// with serialization.
 	serialInterfaces map[*syntax.ClassDecl]bool
@@ -1518,6 +1520,9 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 	dropContracts(checkers)
 	if u.parcelize {
 		u.parcelSealed = parcelizeSealed(checkers)
+	}
+	if u.serialization {
+		u.metaSerial = metaSerializable(checkers)
 	}
 	for _, c := range checkers {
 		c.declare()

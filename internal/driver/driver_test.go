@@ -2086,14 +2086,19 @@ func TestSerialization(t *testing.T) {
 
 	// kotlinc's plugin's errors: a type it has no serializer for, Any or a
 	// star projection's Any?, @Serializable on an interface that isn't
-	// sealed, which is polymorphic without it, and a class in an object
-	// expression.
+	// sealed, which is polymorphic without it, a class in an object
+	// expression, a serializable companion of a serializable class, and
+	// @MetaSerializable on a nested annotation class.
 	for name, c := range map[string]struct{ src, want string }{
-		"SERIALIZER_NOT_FOUND Any":        {"@Serializable\nclass A(val x: Any)", "4:16: serializer was not found for type 'Any'"},
-		"SERIALIZER_NOT_FOUND star":       {"@Serializable\nclass A(val x: Int, val y: Array<*>, val z: Map<String, List<*>?>)", "4:34: serializer was not found for type 'Any?'"},
-		"SERIALIZER_NOT_FOUND star2":      {"@Serializable\nclass A(val x: Int, val y: Array<*>, val z: Map<String, List<*>?>)", "4:62: serializer was not found for type 'Any?'"},
-		"SERIALIZABLE_ANNOTATION_IGNORED": {"@Serializable\ninterface A", "3:1: the @Serializable annotation without arguments can be used only on sealed interfaces"},
-		"ANONYMOUS_OBJECTS_NOT_SUPPORTED": {"val o = object { fun f() { @Serializable class C(val a: Int) } }", "3:28: anonymous objects and classes contained in them are not serializable"},
+		"SERIALIZER_NOT_FOUND Any":                                        {"@Serializable\nclass A(val x: Any)", "4:16: serializer was not found for type 'Any'"},
+		"SERIALIZER_NOT_FOUND star":                                       {"@Serializable\nclass A(val x: Int, val y: Array<*>, val z: Map<String, List<*>?>)", "4:34: serializer was not found for type 'Any?'"},
+		"SERIALIZER_NOT_FOUND star2":                                      {"@Serializable\nclass A(val x: Int, val y: Array<*>, val z: Map<String, List<*>?>)", "4:62: serializer was not found for type 'Any?'"},
+		"SERIALIZABLE_ANNOTATION_IGNORED":                                 {"@Serializable\ninterface A", "3:1: the @Serializable annotation without arguments can be used only on sealed interfaces"},
+		"ANONYMOUS_OBJECTS_NOT_SUPPORTED":                                 {"val o = object { fun f() { @Serializable class C(val a: Int) } }", "3:28: anonymous objects and classes contained in them are not serializable"},
+		"ANONYMOUS_OBJECTS_NOT_SUPPORTED meta":                            {"@OptIn(ExperimentalSerializationApi::class) @MetaSerializable annotation class M\nval o = object { fun f() { @M class C(val a: Int) } }", "4:28: anonymous objects and classes contained in them are not serializable"},
+		"COMPANION_OBJECT_IS_SERIALIZABLE_INSIDE_SERIALIZABLE_CLASS":      {"@Serializable\nclass A(val x: Int) {\n@Serializable companion object\n}", "5:1: this class is a companion object for a @Serializable class A."},
+		"COMPANION_OBJECT_IS_SERIALIZABLE_INSIDE_SERIALIZABLE_CLASS meta": {"@OptIn(ExperimentalSerializationApi::class) @MetaSerializable annotation class M\n@M\nclass A(val x: Int) {\n@Serializable companion object\n}", "6:1: this class is a companion object for a @Serializable class A."},
+		"META_SERIALIZABLE_NOT_APPLICABLE":                                {"class O {\n@OptIn(ExperimentalSerializationApi::class) @MetaSerializable annotation class M\n}", "4:45: @MetaSerializable annotation can be used only on top-level annotation classes."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "a.kt")

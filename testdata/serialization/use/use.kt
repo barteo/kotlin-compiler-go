@@ -1,6 +1,10 @@
 import app.Arrays
 import app.Base
 import app.Big
+import app.ByVal
+import app.HelloData
+import app.MetaPlain
+import app.Registry
 import app.Color
 import app.Event
 import app.Framed
@@ -42,6 +46,12 @@ data class Holder(val p: Prims, val c: Color, val s: Shape, val e: Event, val w:
 @Serializable
 class Sub(val more: Int) : Base(2) {
     override fun toString() = "Sub($id, $tag, $more)"
+}
+
+// kc's companion object, meta-annotated class and class that delegates.
+@Serializable
+data class Holder3(val r: Registry.Companion, val m: MetaPlain, val b: ByVal) {
+    override fun toString() = "Holder3($r, $m, ${b.greet()})"
 }
 
 fun main() {
@@ -94,6 +104,9 @@ fun main() {
     val vb = Json.encodeToString(VBoxed.serializer(), VBoxed(VBox(1), VBox(listOf("v")), Named("n")))
     println("vboxed: $vb -> ${Json.decodeFromString(VBoxed.serializer(), vb)}")
     println("vbox: ${Json.encodeToString(VBox.serializer(Int.serializer()), VBox(2))} ${Json.decodeFromString<VBox<String>>("\"w\"")}")
+    val h3 = Json.encodeToString(Holder3.serializer(), Holder3(Registry, MetaPlain(3), ByVal(HelloData("u"))))
+    println("holder3: $h3 -> ${Json.decodeFromString(Holder3.serializer(), h3)}")
+    println("  ${Registry.serializer().descriptor.serialName} ${MetaPlain.serializer().descriptor.annotations}")
 }
 
 @Serializable

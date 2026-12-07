@@ -178,6 +178,7 @@ fun main() {
     aliases()
     gaps()
     gaps2()
+    gaps3()
     // As kotlinc's, a $serializer class is synthetic.
     println(Prims.serializer().javaClass.isSynthetic)
     println(log)

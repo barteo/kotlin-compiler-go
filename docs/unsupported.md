@@ -534,17 +534,16 @@ Java classes directly for the rest. Also:
 
 ## kotlinx.serialization (`-serialization`)
 
-Not supported: inner classes and companion objects; local classes that
+Not supported: inner classes; local classes that
 capture values (the enclosing code's locals or `this`), that are in
 generic functions, that are annotated `@KeepGeneratedSerializer` or that
-have `@Serializable` classes nested in them; classes that delegate an
-interface (`by`); superclasses from other
+have `@Serializable` classes nested in them; superclasses from other
 modules with a property annotated `@Contextual`, `@Polymorphic` or
 `@Serializable(with = ...)`, or that the plugin gave no `write$Self`, or
 whose synthetic constructor takes a value class; some ways of naming serializers of properties (a
 generic class in `@Serializable(with = ...)` on a property or in
 `@file:UseSerializers`); generic classes annotated
-`@KeepGeneratedSerializer`; `@MetaSerializable`; and the JDK's types without
+`@KeepGeneratedSerializer`; and the JDK's types without
 `@UseSerializers` or `@Contextual` (`java.util.Date`...). Properties
 can be of the primitive types, `String`, `Unit`, enums, `@Serializable`
 classes (generic and local ones too), objects and value classes (generic
@@ -560,8 +559,14 @@ name, `Any` too, which is also the `Any?` of star projections
 type `Any` or a star projection that has no serializer
 (`SERIALIZER_NOT_FOUND`), `@Serializable` on an interface that isn't
 sealed, which is polymorphic without it
-(`SERIALIZABLE_ANNOTATION_IGNORED`), and on a class in an object
-expression (`ANONYMOUS_OBJECTS_NOT_SUPPORTED`).
+(`SERIALIZABLE_ANNOTATION_IGNORED`) and on a class in an object
+expression (`ANONYMOUS_OBJECTS_NOT_SUPPORTED`), a `@Serializable`
+companion object of a `@Serializable` class
+(`COMPANION_OBJECT_IS_SERIALIZABLE_INSIDE_SERIALIZABLE_CLASS`), and
+`@MetaSerializable` on a nested annotation class
+(`META_SERIALIZABLE_NOT_APPLICABLE`). As kotlinc's plugin's backend, `kc`
+takes an annotation for `@Serializable` only if its class is annotated
+`@MetaSerializable` itself, not through another annotation.
 
 Without `-serialization`, only classes annotated `@Serializable(with =
 S::class)` get their `serializer()`.
@@ -1031,8 +1036,8 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   elements of a value class that it reads into a list to the class.
 - `Uuid` is written with an inlined `toLongs`, whose lambda's arguments
   `kc` boxes (see Inlining).
-- kotlinc's plugin gives an annotation class annotated `@SerialInfo` or
-  `@InheritableSerialInfo` a nested class `Impl` that implements it,
+- kotlinc's plugin gives an annotation class annotated `@SerialInfo`,
+  `@InheritableSerialInfo` or `@MetaSerializable` a nested class `Impl` that implements it,
   which nothing calls on the JVM; `kc` doesn't. The descriptors' instances
   of such annotations, `@JsonNames` or `@ProtoNumber`, are of the
   `$annotationImpl$` classes that both write.
