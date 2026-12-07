@@ -74,6 +74,21 @@ fun bar() {}
 @SinceKotlin(VERSION)
 fun since() {}
 `, []string{"4:ERROR_SUPPRESSION", "6:NEWER_VERSION_IN_SINCE_KOTLIN", "6:error"}},
+		{"spreads and array comparisons in annotations' arguments", `
+@Retention(AnnotationRetention.SOURCE)
+@Target(AnnotationTarget.EXPRESSION)
+annotation class Ann(vararg val s: String, val x: Int)
+annotation class Anno(val i: Boolean)
+fun foo() {}
+fun test() {
+    @Ann(s = *[""], x = 1)
+    foo()
+    @Ann(s = [""], x = 1)
+    foo()
+}
+@Anno(['1'] == ['2'])
+class MyClass
+`, []string{"13:ARRAY_EQUALITY_OPERATOR_CAN_BE_REPLACED_WITH_CONTENT_EQUALS", "13:error", "8:REDUNDANT_SPREAD_OPERATOR_IN_NAMED_FORM_IN_ANNOTATION"}},
 		{"not-null assertion", `
 fun f(s: String, n: String?) {
     s!!.length
@@ -290,7 +305,29 @@ fun f4() {
     @EAnno fun local() {}
 }
 val v = @EAnno fun() {}
-`, []string{"11:OPT_IN_USAGE", "13:OPT_IN_USAGE", "13:RUNTIME_ANNOTATION_ON_LAMBDA_IS_NOT_RETAINED", "6:OPT_IN_USAGE", "7:OPT_IN_USAGE"}},
+fun f5(p: @EAnno String) {}
+fun f6(): @EAnno Unit {}
+@OptIn(Exp::class) fun f7(p: @EAnno String) {}
+`, []string{"11:OPT_IN_USAGE", "13:OPT_IN_USAGE", "13:RUNTIME_ANNOTATION_ON_LAMBDA_IS_NOT_RETAINED", "14:OPT_IN_USAGE", "14:error", "15:OPT_IN_USAGE", "15:error", "16:error", "6:OPT_IN_USAGE", "7:OPT_IN_USAGE"}},
+		{"opt-in class literals, in annotations' arguments too", `
+import kotlin.reflect.KClass
+annotation class VarargAnno(vararg val kClass: KClass<*>)
+annotation class ArrayAnno(val kClass: Array<KClass<*>>)
+@RequiresOptIn(level = RequiresOptIn.Level.WARNING)
+annotation class Marker
+@Marker
+class Marked
+val x = Marked::class
+@OptIn(Marker::class) val y = Marked::class
+@VarargAnno(String::class, Marked::class)
+fun a() = Unit
+@VarargAnno(@OptIn(Marker::class) Marked::class, (@OptIn(Marker::class) Marked)::class)
+fun b() = Unit
+@ArrayAnno(arrayOf(String::class, *@OptIn(Marker::class)[String::class, Marked::class]))
+fun c() = Unit
+@VarargAnno(@OptIn(Marker::class) String::class, Marked::class)
+fun d() = Unit
+`, []string{"11:OPT_IN_USAGE", "17:OPT_IN_USAGE", "9:OPT_IN_USAGE"}},
 		{"opt-in typealias as a local's declared type", `
 @RequiresOptIn(level = RequiresOptIn.Level.WARNING)
 @Target(AnnotationTarget.TYPEALIAS, AnnotationTarget.FUNCTION)

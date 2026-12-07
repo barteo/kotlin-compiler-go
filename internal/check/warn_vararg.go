@@ -39,7 +39,9 @@ func (c *Checker) redundantSpreads(x *syntax.Call) {
 
 // annotationSpreads reports the named arguments args of an annotation of
 // class cls that spread an array into a vararg parameter, and those of
-// the calls in their values.
+// the calls in their values, and the comparisons of arrays in them
+// (ARRAY_EQUALITY_OPERATOR_CAN_BE_REPLACED_WITH_CONTENT_EQUALS), which
+// walking the code doesn't reach.
 func (c *Checker) annotationSpreads(cls *types.ClassSym, args []annotArg, raw []syntax.AnnotationArg) {
 	for i, arg := range args {
 		if arg.name != "" && i < len(raw) && len(raw[i].Toks) > 0 && raw[i].Toks[0].Kind == syntax.STAR {
@@ -49,6 +51,9 @@ func (c *Checker) annotationSpreads(cls *types.ClassSym, args []annotArg, raw []
 		}
 		for _, e := range arg.elems {
 			syntax.Inspect(e, func(n any) bool {
+				if b, ok := n.(*syntax.Binary); ok {
+					c.arrayEqualityWarning(b) // ['1'] == ['2'], though not a constant
+				}
 				call, ok := n.(*syntax.Call)
 				switch {
 				case !ok:

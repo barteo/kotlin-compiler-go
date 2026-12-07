@@ -786,6 +786,15 @@ func (w *optWalker) warnf(p syntax.Pos, name, format string, args ...any) {
 // typeRef checks the classifiers a type reference names.
 func (w *optWalker) typeRef(ref *syntax.TypeRef) {
 	refTypes(ref, func(r *syntax.TypeRef) {
+		// An annotation class that needs opt-in, used as a type's
+		// annotation, @A T.
+		for i := range r.Annotations {
+			if a := &r.Annotations[i]; !a.Implicit {
+				if cls := w.o.annClass(a); cls != nil {
+					w.require(annotationNamePos(a), w.o.classMarkers(cls))
+				}
+			}
+		}
 		k, ok := w.o.u.typeUses.Load(r)
 		if !ok {
 			return
@@ -1606,7 +1615,22 @@ func (w *optWalker) node(n any) {
 }
 
 func (w *optWalker) visit(n any) bool {
-	if as := w.c.file.Annotated[n]; len(as) > 0 && w.entered != n {
+	as := w.c.file.Annotated[n]
+	if len(as) == 0 {
+		as = w.c.argAnnotations[n] // in an annotation's argument
+	}
+	if scope := w.c.argScopes[n]; len(scope) > 0 && len(as) == 0 && w.entered != n {
+		// In an annotated expression of an annotation's argument,
+		// reached through the annotation's values.
+		w.push(scope)
+		prev := w.entered
+		w.entered = n
+		syntax.Inspect(n, w.visit)
+		w.entered = prev
+		w.pop()
+		return false
+	}
+	if len(as) > 0 && w.entered != n {
 		w.annotationErrors(as)
 		if _, ok := n.(*syntax.VarStmt); ok {
 			w.markerTargetErrors(as, true)
@@ -1680,7 +1704,15 @@ func (w *optWalker) visit(n any) bool {
 		w.typeRef(n.Ref)
 		w.inClassLit = false
 		if n.Ref == nil && n.X != nil && !n.Bound && n.Class.K == types.Class {
-			// A class named as an expression, RequiresOptIn::class.
+			// A class named as an expression, RequiresOptIn::class, in
+			// the scope of its annotations: (@OptIn(M::class) C)::class.
+			as := w.c.file.Annotated[n.X]
+			if len(as) == 0 {
+				as = w.c.argAnnotations[n.X]
+			}
+			w.push(append(slices.Clip(w.c.argScopes[n.X]), as...))
+			w.require(n.X.Pos(), w.o.classMarkers(n.Class.C))
+			w.pop()
 			w.kotlinActual(n.X.Pos(), n.Class.C)
 			w.annotationAsType(n.X.Pos(), n.Class.C, false)
 			w.classLitDeprecation(n)

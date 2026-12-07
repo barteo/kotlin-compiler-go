@@ -236,9 +236,9 @@ At each step, the feature that unblocks the most tests given the ones before it.
 
 ## Warnings
 
-Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 5040 of the 5095 warnings the tests expect (98.9%) on their lines, and 32 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
+Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 5046 of the 5095 warnings the tests expect (99.0%) on their lines, and 32 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
 
-Of the 160 warnings kc reports, 129 are on every line the tests expect them and nowhere else; the table lists the other 31.
+Of the 160 warnings kc reports, 132 are on every line the tests expect them and nowhere else; the table lists the other 28.
 
 | Warning kc reports | Expected | On their lines | Elsewhere |
 |:---|---:|---:|---:|
@@ -251,7 +251,6 @@ Of the 160 warnings kc reports, 129 are on every line the tests expect them and 
 | `RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` | 114 | 110 | 0 |
 | `UNCHECKED_CAST` | 96 | 95 | 0 |
 | `USELESS_CAST` | 92 | 91 | 0 |
-| `OPT_IN_USAGE` | 85 | 82 | 0 |
 | `FINAL_UPPER_BOUND` | 76 | 74 | 0 |
 | `REDUNDANT_PROJECTION` | 61 | 61 | 2 |
 | `USELESS_ELVIS` | 50 | 49 | 0 |
@@ -261,16 +260,14 @@ Of the 160 warnings kc reports, 129 are on every line the tests expect them and 
 | `INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING` | 32 | 28 | 3 |
 | `WRONG_TYPE_FOR_JAVA_OVERRIDE` | 27 | 26 | 0 |
 | `REDUNDANT_CALL_OF_CONVERSION_METHOD` | 25 | 25 | 2 |
-| `REDUNDANT_VISIBILITY_MODIFIER` | 23 | 21 | 0 |
+| `REDUNDANT_VISIBILITY_MODIFIER` | 23 | 22 | 0 |
 | `DIFFERENT_NAMES_FOR_THE_SAME_PARAMETER_IN_SUPERTYPES` | 16 | 15 | 0 |
 | `EQUALITY_NOT_APPLICABLE_WARNING` | 16 | 15 | 0 |
-| `ARRAY_EQUALITY_OPERATOR_CAN_BE_REPLACED_WITH_CONTENT_EQUALS` | 13 | 12 | 0 |
 | `WRONG_INVOCATION_KIND` | 12 | 11 | 0 |
 | `CLASS_LITERAL_LHS_NOT_A_CLASS_WARNING` | 10 | 9 | 0 |
 | `FORBIDDEN_IDENTITY_EQUALS_WARNING` | 8 | 7 | 0 |
 | `UNNECESSARY_LATEINIT` | 7 | 6 | 0 |
 | `RECEIVER_MUTABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` | 6 | 2 | 0 |
-| `REDUNDANT_SPREAD_OPERATOR_IN_NAMED_FORM_IN_ANNOTATION` | 6 | 5 | 0 |
 | `NEWER_VERSION_IN_SINCE_KOTLIN` | 3 | 3 | 3 |
 | `OVERLOADS_WITHOUT_DEFAULT_ARGUMENTS` | 3 | 2 | 0 |
 
