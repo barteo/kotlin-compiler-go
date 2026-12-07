@@ -108,6 +108,7 @@ func (l *lowerer) importDirective(n psi.NodeRef) *syntax.Import {
 			imp.Star = true
 		case psi.KindIMPORT_ALIAS:
 			imp.Alias = ident(child(c, psi.KindIDENTIFIER))
+			l.reserved(child(c, psi.KindIDENTIFIER), false)
 		}
 	}
 	return imp
@@ -177,6 +178,7 @@ func (l *lowerer) fun(n psi.NodeRef) *syntax.FunDecl {
 		case psi.KindIDENTIFIER:
 			seenName = true
 			fd.Name, fd.NameP = ident(c), l.pos(c)
+			l.reserved(c, false)
 		case psi.KindVALUE_PARAMETER_LIST:
 			fd.Params = l.params(c, "function")
 		case psi.KindCOLON:
@@ -285,6 +287,7 @@ func (l *lowerer) prop(n psi.NodeRef, m syntax.Modifiers) *syntax.PropDecl {
 		case psi.KindIDENTIFIER:
 			seenName = true
 			pd.Name, pd.NameP = ident(c), l.pos(c)
+			l.reserved(c, false)
 		case psi.KindCOLON:
 			seenColon = true
 		case psi.KindTYPE_CONSTRAINT_LIST:
@@ -427,6 +430,7 @@ func (l *lowerer) accessor(pd *syntax.PropDecl, n psi.NodeRef) {
 func (l *lowerer) typeAlias(n psi.NodeRef, m syntax.Modifiers) *syntax.TypeAliasDecl {
 	d := record(l, &syntax.TypeAliasDecl{Modifiers: m, P: l.pos(child(n, psi.KindTYPE_ALIAS_KEYWORD)),
 		Name: ident(child(n, psi.KindIDENTIFIER))}, n)
+	l.reserved(child(n, psi.KindIDENTIFIER), false)
 	d.TypeParams = l.typeParams(child(n, psi.KindTYPE_PARAMETER_LIST))
 	t := child(n, psi.KindTYPE_REFERENCE)
 	if !t.Valid() {
@@ -474,6 +478,7 @@ func (l *lowerer) class(n psi.NodeRef, m syntax.Modifiers) *syntax.ClassDecl {
 		cd.Fun = true
 	}
 	name := child(n, psi.KindIDENTIFIER)
+	l.reserved(name, false)
 	if m.Companion && !isObject {
 		// The modifier checks report companion on a class (WRONG_MODIFIER_TARGET).
 		cd.Companion = false
@@ -562,6 +567,7 @@ func (l *lowerer) ctorParams(n psi.NodeRef) []*syntax.CtorParam {
 		if !name.Valid() {
 			l.fail(c, "expected a name")
 		}
+		l.reserved(name, false)
 		cp.P, cp.Name, cp.Type, cp.Param.Vararg = l.pos(name), ident(name), l.paramType(c, name), m.Vararg
 		if !cp.IsProp {
 			cp.Param.External, cp.Param.ExternalP = m.External, m.ExternalP

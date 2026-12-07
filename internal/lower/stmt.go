@@ -388,6 +388,11 @@ func (l *lowerer) stmt1(n psi.NodeRef) syntax.Stmt {
 			}
 			f.Annotations = l.annotationsOf(m)
 		}
+		for _, k := range kids(vp) {
+			if k.NumericKind() == psi.KindVAL_KEYWORD || k.NumericKind() == psi.KindVAR_KEYWORD {
+				syntax.ValOnParam(k.Text(), "loop", l.pos(k), l)
+			}
+		}
 		if d := child(vp, psi.KindDESTRUCTURING_DECLARATION); d.Valid() {
 			f.Names, f.Types, f.Entries, f.Form = l.destructuringEntries(d)
 			f.NamesP = l.destructPos
@@ -461,6 +466,7 @@ func (l *lowerer) localVar(n psi.NodeRef) *syntax.VarStmt {
 	if !name.Valid() {
 		l.failAt(l.end(kw), "expected a name")
 	}
+	l.reserved(name, true)
 	var tps []*syntax.TypeParam
 	if c := child(n, psi.KindTYPE_PARAMETER_LIST); c.Valid() && !has(n, psi.KindTYPE_CONSTRAINT_LIST) {
 		tps = l.typeParams(c)

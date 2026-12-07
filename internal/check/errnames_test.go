@@ -1244,6 +1244,107 @@ class C {
 }
 `, []string{"7:LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR", "7:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE", "8:LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR", "8:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE",
 			"15:LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR", "15:PROTECTED_CALL_FROM_PUBLIC_INLINE_ERROR"}},
+		{"private operator conventions in a public inline function", `
+import kotlin.reflect.KProperty
+private operator fun String.getValue(t: Any?, p: KProperty<*>) = "OK"
+object O
+private operator fun O.compareTo(other: O) = 1
+private operator fun O.contains(other: O) = true
+private operator fun O.iterator() = O
+private operator fun O.next() = O
+private operator fun O.hasNext() = false
+private operator fun O.get(i: Int) = O
+private operator fun O.not() = O
+private operator fun O.plus(other: O) = O
+private operator fun O.rangeTo(other: O) = O
+inline fun foo(o: O) {
+    val x by ""
+    o < o
+    o in o
+    for (o1 in o) {}
+    o[1]
+    !o
+    o + o
+    o..o
+    when (o) { in o -> {} else -> {} }
+}
+`, []string{"15:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE", "16:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE", "17:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE",
+			"18:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE", "18:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE", "18:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE",
+			"19:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE", "20:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE", "21:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE",
+			"22:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE", "23:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE"}},
+		{"operator names of nested objects with invoke", `
+object A {
+    object plus { operator fun invoke(x: Int): A = A }
+    object plusAssign { operator fun invoke(x: Int): A = A }
+    object not { operator fun invoke(): A = A }
+    object contains { operator fun invoke(x: Int): A = A }
+    object compareTo { operator fun invoke(x: Int): A = A }
+    object rangeTo { operator fun invoke(x: Int): A = A }
+}
+val p = A + 1
+fun pa() { A += 1 }
+val n = !A
+val c = 1 in A
+val ct = A > 2
+val r = A .. 3
+`, []string{"10:NOT_FUNCTION_AS_OPERATOR", "11:NOT_FUNCTION_AS_OPERATOR", "12:NOT_FUNCTION_AS_OPERATOR", "13:NOT_FUNCTION_AS_OPERATOR",
+			"14:NOT_FUNCTION_AS_OPERATOR", "15:NOT_FUNCTION_AS_OPERATOR"}},
+		{"destructuring a builder's variable doesn't fix it", `
+class Owner<T> {
+    fun constrain(t: T) {}
+    fun provide(): T = null!!
+    fun consume(f: (T) -> Unit) {}
+    fun iterable(): Iterable<T> = null!!
+}
+fun <OT> pcla(lambda: (Owner<OT>) -> Unit): OT = null!!
+interface Base
+class Scope : Base {
+    operator fun component1() = 1
+    operator fun component2() = 2
+}
+object Other : Base
+fun test() {
+    pcla { o ->
+        o.constrain(Scope())
+        val (a, b) = o.provide()
+        o.consume { (c, d) -> }
+        for ((e, f) in o.iterable()) {}
+        o.constrain(Other)
+    }
+}
+`, []string{"18:COMPONENT_FUNCTION_MISSING", "18:COMPONENT_FUNCTION_MISSING", "19:COMPONENT_FUNCTION_MISSING", "19:COMPONENT_FUNCTION_MISSING",
+			"20:COMPONENT_FUNCTION_MISSING", "20:COMPONENT_FUNCTION_MISSING"}},
+		{"destructuring a nullable value", `
+data class D(val x: Int, val y: Int)
+class E
+operator fun E.component1() = 1
+fun f(d: D?, e: E?, l: List<D?>) {
+    val (a, b) = d
+    val (c) = e
+    for ((g, h) in l) {}
+}
+`, []string{"6:COMPONENT_FUNCTION_ON_NULLABLE", "6:COMPONENT_FUNCTION_ON_NULLABLE", "7:COMPONENT_FUNCTION_ON_NULLABLE",
+			"8:COMPONENT_FUNCTION_ON_NULLABLE", "8:COMPONENT_FUNCTION_ON_NULLABLE"}},
+		{"illegal characters in function types' parameter names", `
+val ff: (` + "`x:X`" + `: Int) -> Unit = {}
+val fg: ((` + "`x;X`" + `: Int) -> Unit) -> Unit = {}
+val ` + "`<>`" + ` = 8
+`, []string{"2:INVALID_CHARACTERS", "3:INVALID_CHARACTERS", "4:INVALID_CHARACTERS"}},
+		{"destructured lambda entries named as other parameters", `
+data class A(val x: Int, val y: String)
+fun foo(block: (A, A) -> Unit) {}
+fun bar() {
+    foo { (a, b), a -> }
+    foo { a, (a, b) -> }
+    foo { (_, b), _ -> }
+}
+`, []string{"5:REDECLARATION", "5:REDECLARATION", "6:REDECLARATION", "6:REDECLARATION"}},
+		{"val or var on a loop parameter", `
+fun f(m: Map<Int, Int>) {
+    for (val i in 1..4) {}
+    for (var (k, v) in m) {}
+}
+`, []string{"3:VAL_OR_VAR_ON_LOOP_PARAMETER", "4:VAL_OR_VAR_ON_LOOP_PARAMETER"}},
 		{"arguments for a parameter a receiver's projection makes Nothing", `
 class TestDummyClass<T> {
     fun testFun(t: T) {}

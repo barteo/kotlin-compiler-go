@@ -199,6 +199,18 @@ func TestLaterErrors(t *testing.T) {
 		{"val x = 1\n set", "2:2", "a 'val'-property cannot have a setter"},
 		{"class A private (x: Int)", "1:9", "use the 'constructor' keyword"},
 		{"class A<_>", "1:9", "are reserved in Kotlin"},
+		{"class _", "1:7", "are reserved in Kotlin"},
+		{"fun f() { for (val i in r) {} }", "1:16", "'val' on loop parameter is not allowed"},
+		{"fun f() { for (var [a, b] in r) {} }", "1:16", "'var' on loop parameter is not allowed"},
+		{"fun __() {}", "1:5", "are reserved in Kotlin"},
+		{"val Int._: String get() = \"\"", "1:9", "are reserved in Kotlin"},
+		{"typealias __ = Int", "1:11", "are reserved in Kotlin"},
+		{"import a.B as ___", "1:15", "are reserved in Kotlin"},
+		{"class A(val _: Int)", "1:13", "are reserved in Kotlin"},
+		{"fun f() { val __ = 1 }", "1:15", "are reserved in Kotlin"},
+		{"val f = { __: Int -> }", "1:11", "are reserved in Kotlin"},
+		{"val f = fun(__: Int) {}", "1:13", "are reserved in Kotlin"},
+		{"fun f() { val [a, __] = p }", "1:19", "are reserved in Kotlin"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.src, func(t *testing.T) {

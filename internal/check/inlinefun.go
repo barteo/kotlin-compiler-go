@@ -572,6 +572,35 @@ func (c *Checker) publicInline(d *syntax.FunDecl, cls *types.ClassSym) {
 			c.errorf(p, diag, "public-API inline function cannot access non-public-API property '%s'", v.Name)
 		}
 	}
+	// fun checks a call at p of function f, which mustn't be private or
+	// internal, nor a member of a class that isn't public API. A call
+	// that the tree has twice, as o[i] of o[i] += v, is reported once.
+	reported := map[syntax.Pos]map[*types.FunSym]bool{}
+	fun := func(p syntax.Pos, f *types.FunSym) {
+		if f == nil {
+			return
+		}
+		fd, ok := f.Decl.(*syntax.FunDecl)
+		if !ok || fd == d || f.Owner != nil && localType(types.ClassType(f.Owner)) || reported[p][f] {
+			return
+		}
+		if reported[p] == nil {
+			reported[p] = map[*types.FunSym]bool{}
+		}
+		reported[p][f] = true
+		n := len(c.errs)
+		report(p, "function", f.Name, &fd.Modifiers)
+		if f.Owner == nil || len(c.errs) > n {
+			return
+		}
+		if _, ok := f.Owner.Decl.(*syntax.ClassDecl); ok && !publicAPIClass(f.Owner) {
+			diag := "NON_PUBLIC_CALL_FROM_PUBLIC_INLINE"
+			if fd.Modifiers.Inline {
+				diag = "NON_PUBLIC_INLINE_CALL_FROM_PUBLIC_INLINE"
+			}
+			c.errorf(p, diag, "public-API inline function cannot access non-public-API function '%s'", f.Name)
+		}
+	}
 	var visit func(n any) bool
 	visit = func(n any) bool {
 		switch n := n.(type) {
@@ -644,17 +673,41 @@ func (c *Checker) publicInline(d *syntax.FunDecl, cls *types.ClassSym) {
 						}
 						report(n.P, "constructor", cd.Name, m)
 					}
-				} else if fd, ok := f.Decl.(*syntax.FunDecl); ok && fd != d && (f.Owner == nil || !localType(types.ClassType(f.Owner))) {
-					report(n.P, "function", f.Name, &fd.Modifiers)
-					if f.Owner == nil {
-						break
+				} else {
+					fun(n.P, f)
+				}
+			}
+		// The calls of operator conventions, which the tree keeps beside
+		// the expressions that make them: at the operator, as kotlinc.
+		case *syntax.Binary:
+			if n.Call != nil {
+				fun(n.P, n.Call.Sym)
+			}
+		case *syntax.Unary:
+			if n.Call != nil {
+				fun(n.P, n.Call.Sym)
+			}
+		case *syntax.Index:
+			if n.Call != nil {
+				fun(syntax.StartPos(n), n.Call.Sym)
+			}
+		case *syntax.For:
+			for _, f := range []*types.FunSym{n.Iter, n.HasNext, n.Next} {
+				fun(n.Range.Pos(), f)
+			}
+		case *syntax.VarStmt:
+			if n.Delegate != nil {
+				for _, call := range []*syntax.Call{n.Get, n.Set} {
+					if call != nil {
+						fun(n.Delegate.Pos(), call.Sym)
 					}
-					if _, ok := f.Owner.Decl.(*syntax.ClassDecl); ok && !publicAPIClass(f.Owner) && !c.hasErrorAt(n.P, "public-API inline") {
-						diag := "NON_PUBLIC_CALL_FROM_PUBLIC_INLINE"
-						if fd.Modifiers.Inline {
-							diag = "NON_PUBLIC_INLINE_CALL_FROM_PUBLIC_INLINE"
-						}
-						c.errorf(n.P, diag, "public-API inline function cannot access non-public-API function '%s'", f.Name)
+				}
+			}
+		case *syntax.When:
+			for _, b := range n.Branches {
+				for _, cond := range b.Conds {
+					if cond.Call != nil {
+						fun(cond.X.Pos(), cond.Call.Sym)
 					}
 				}
 			}

@@ -627,7 +627,10 @@ type Checker struct {
 	// accessors' calls reading or assigning them are (see contextAccess).
 	accessed map[*syntax.Call]string
 	done     map[any]bool // declarations already checked during inference
-	inRef    int          // in callable references, which see properties' own types, not their fields'
+	// funcTypes are the function types resolved, whose parameters'
+	// names checkNames checks.
+	funcTypes []*syntax.TypeRef
+	inRef     int // in callable references, which see properties' own types, not their fields'
 	// jumps says, for each inlined lambda, whether a non-local return,
 	// break or continue can leave it.
 	jumps map[*syntax.Lambda]inlineJumps
@@ -2065,6 +2068,7 @@ func (c *Checker) resolveFuncType(ref *syntax.TypeRef) types.Type {
 	if !c.done[dupNamesRef{ref}] {
 		c.done[dupNamesRef{ref}] = true
 		c.funcTypeNames(ref)
+		c.funcTypes = append(c.funcTypes, ref)
 	}
 	r := c.resolveType(ref.Ret)
 	if r.K == types.Invalid && !ref.Ret.Placeholder {

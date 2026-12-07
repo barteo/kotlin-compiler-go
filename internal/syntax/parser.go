@@ -633,6 +633,7 @@ func (p *parser) anonFun(label string) *Lambda {
 		m := p.modifiers()
 		NoContexts(&m, "value parameters", p)
 		name := p.ident()
+		ReservedName(name.Text, name.Quoted, true, name.Pos, p)
 		lp := &LambdaParam{P: name.Pos, Name: name.Text, Quoted: name.Quoted, Mods: m.Written, Annotations: m.Annotations}
 		if p.at(COLON) {
 			p.next()
@@ -943,7 +944,9 @@ func (p *parser) parseImport() *Import {
 	imp.Path = strings.Join(parts, ".")
 	if !imp.Star && p.at(AS) {
 		p.next()
-		imp.Alias = p.ident().Text
+		alias := p.ident()
+		imp.Alias = alias.Text
+		ReservedName(alias.Text, alias.Quoted, false, alias.Pos, p)
 	}
 	return imp
 }
@@ -1465,6 +1468,7 @@ func (p *parser) parseFun() *FunDecl {
 	}
 	recv, recvAs := p.receiver(true)
 	name := p.ident()
+	ReservedName(name.Text, name.Quoted, false, name.Pos, p)
 	if p.at(LT) && tps == nil {
 		// fun f<T>(), kotlinc's DEPRECATED_TYPE_PARAMETER_SYNTAX.
 		p.errorLater(p.tok().Pos, "type parameters must be placed before the name of the function")
@@ -1703,6 +1707,7 @@ func (p *parser) parseProp(m Modifiers) *PropDecl {
 	// reports its type parameters (INCORRECT_TYPE_PARAMETER_OF_PROPERTY).
 	recv, recvAs := p.receiver(false)
 	name := p.ident()
+	ReservedName(name.Text, name.Quoted, false, name.Pos, p)
 	pd := &PropDecl{Modifiers: m, P: kw.Pos, NameP: name.Pos, Name: name.Text, Mutable: kw.Kind == VAR, TypeParams: tps, Recv: recv, RecvAnnotations: recvAs}
 	// The type can go on the next line.
 	if p.at(COLON) {
@@ -1948,7 +1953,10 @@ func (p *parser) setter(pd *PropDecl, pos Pos, m Modifiers) *FunDecl {
 
 // parseTypeAlias parses typealias Name<T> = Type, after its modifiers.
 func (p *parser) parseTypeAlias(m Modifiers) *TypeAliasDecl {
-	d := &TypeAliasDecl{Modifiers: m, P: p.expect(TYPEALIAS).Pos, Name: p.ident().Text}
+	d := &TypeAliasDecl{Modifiers: m, P: p.expect(TYPEALIAS).Pos}
+	name := p.ident()
+	d.Name = name.Text
+	ReservedName(name.Text, name.Quoted, false, name.Pos, p)
 	if p.at(LT) {
 		d.TypeParams = p.parseTypeParams()
 	}
@@ -1995,6 +2003,7 @@ func (p *parser) parseClass(m Modifiers) *ClassDecl {
 		p.skipNL()
 		name := p.ident()
 		cd.Name, cd.NameP = name.Text, name.Pos
+		ReservedName(name.Text, name.Quoted, false, name.Pos, p)
 	}
 	if p.at(LT) {
 		cd.TypeParams = p.parseTypeParams()
@@ -2042,6 +2051,7 @@ func (p *parser) parseClass(m Modifiers) *ClassDecl {
 				cp.Mutable = p.next().Kind == VAR
 			}
 			pn := p.ident()
+			ReservedName(pn.Text, pn.Quoted, false, pn.Pos, p)
 			p.expect(COLON)
 			cp.P, cp.Name, cp.Type, cp.Param.Vararg = pn.Pos, pn.Text, p.parseType(), m.Vararg
 			if !cp.IsProp {
@@ -2693,6 +2703,7 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 			p.errorLater(lt.Pos, LocalTypeParamsMsg)
 		}
 		name := p.ident()
+		ReservedName(name.Text, name.Quoted, true, name.Pos, p)
 		vs := &VarStmt{P: t.Pos, NameP: name.Pos, Name: name.Text, Mutable: t.Kind == VAR, TypeParams: tps}
 		vs.Unnamed = name.Kind == IDENT && name.Text == "_" && !name.Quoted
 		if p.at(COLON) {
@@ -2739,6 +2750,12 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 		for p.at(AT) {
 			f.Annotations = append(f.Annotations, p.annotation()) // for (@A i in r)
 			p.skipNL()
+		}
+		if t := p.tok(); t.Kind == VAL || t.Kind == VAR {
+			// for (val i in r): kotlinc parses on and reports it
+			// (VAL_OR_VAR_ON_LOOP_PARAMETER).
+			p.next()
+			ValOnParam(t.Kind.String(), "loop", t.Pos, p)
 		}
 		if p.at(LPAREN) || p.at(LBRACK) {
 			f.Names, f.Types, f.Entries, f.Form = p.destructuringEntries(true) // for ((k, v) in m)
@@ -3588,6 +3605,7 @@ func (p *parser) parseLambda() *Lambda {
 				lp.NamesP = p.destructPos
 			} else {
 				name := p.ident()
+				ReservedName(name.Text, name.Quoted, true, name.Pos, p)
 				lp = &LambdaParam{P: name.Pos, Name: name.Text, Quoted: name.Quoted}
 			}
 			if p.at(COLON) {
@@ -3754,6 +3772,7 @@ func (p *parser) destructuringEntries(valOnly bool) ([]string, []*TypeRef, [][]A
 			annots = append(annots, as)
 		}
 		name := p.ident()
+		ReservedName(name.Text, name.Quoted, true, name.Pos, p)
 		entry.P, entry.Quoted = name.Pos, name.Quoted
 		quoted = quoted || name.Quoted
 		names = append(names, name.Text)

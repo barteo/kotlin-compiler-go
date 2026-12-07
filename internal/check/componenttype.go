@@ -48,6 +48,13 @@ func (c *Checker) componentMissing(s *syntax.Destructure, vs *syntax.VarStmt, co
 		t = v.Type
 	}
 	for _, e := range c.errs[n:] {
+		if e.Name == "UNSAFE_CALL" && strings.HasPrefix(e.Msg, "only safe (?.) or non-null asserted (!!.) calls are allowed") {
+			// componentN of a nullable value, which only a safe call
+			// could make: kotlinc's COMPONENT_FUNCTION_ON_NULLABLE.
+			e.Name, e.Pos = "COMPONENT_FUNCTION_ON_NULLABLE", c.componentPos(s, vs)
+			e.Msg = fmt.Sprintf("operator call '%s()' cannot be applied to destructuring of nullable type '%s'", component, t)
+			continue
+		}
 		if e.Name != "UNRESOLVED_REFERENCE" || e.Msg != "unresolved reference: "+component {
 			continue
 		}

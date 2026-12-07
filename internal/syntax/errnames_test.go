@@ -9,6 +9,7 @@ func TestErrorName(t *testing.T) {
 		{"'var' on function parameter is not allowed", "VAL_OR_VAR_ON_FUN_PARAMETER"},
 		{"'val' on secondary constructor parameter is not allowed", "VAL_OR_VAR_ON_SECONDARY_CONSTRUCTOR_PARAMETER"},
 		{"'val' on catch parameter is not allowed", "VAL_OR_VAR_ON_CATCH_PARAMETER"},
+		{"'var' on loop parameter is not allowed", "VAL_OR_VAR_ON_LOOP_PARAMETER"},
 		{"modifier 'vararg' is only allowed on parameters", "WRONG_MODIFIER_TARGET"},
 		{"delegated property cannot have accessors with non-default implementations", "ACCESSOR_FOR_DELEGATED_PROPERTY"},
 		{"a 'val'-property cannot have a setter", "VAL_WITH_SETTER"},

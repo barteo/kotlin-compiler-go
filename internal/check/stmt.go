@@ -1090,6 +1090,9 @@ func (c *Checker) destructure(s *syntax.Destructure) {
 			c.componentEntry, c.componentAt = component, c.componentPos(s, vs)
 		}
 		n := len(c.errs)
+		if call != nil && i > 0 {
+			c.stubComponent(s, vs, call, component)
+		}
 		param := i > 0 && c.paramDestructs[s]
 		c.inParamDestructure = param
 		c.varStmt(vs)
@@ -1113,6 +1116,9 @@ func (c *Checker) destructure(s *syntax.Destructure) {
 		call := vs.Init.(*syntax.Call)
 		component := call.Fun.(*syntax.Member).Name
 		n := len(c.errs)
+		if c.stubComponent(s, vs, call, component) {
+			continue
+		}
 		if vs.Type != nil {
 			t := c.resolveType(vs.Type)
 			c.componentEntry, c.componentAt = component, c.componentPos(s, vs)
@@ -1126,6 +1132,19 @@ func (c *Checker) destructure(s *syntax.Destructure) {
 			c.componentOperator(s, vs, call, component)
 		}
 	}
+}
+
+// stubComponent reports, as COMPONENT_FUNCTION_MISSING, the call of
+// componentN that initializes entry vs of s if the value destructured is
+// of a builder's variable that nothing fixed yet, which K2 doesn't fix
+// for it (see unfixedStub), and makes the entry's value an error.
+func (c *Checker) stubComponent(s *syntax.Destructure, vs *syntax.VarStmt, call *syntax.Call, component string) bool {
+	if len(s.Stmts) == 0 || s.Stmts[0].Sym == nil || !c.unfixedStub(s.Stmts[0].Sym.Type) {
+		return false
+	}
+	c.errorf(c.componentPos(s, vs), "COMPONENT_FUNCTION_MISSING", "destructuring requires operator function '%s()'", component)
+	vs.Init = checked(call, types.InvalidType)
+	return true
 }
 
 // componentStmt returns entry i of destructuring declaration s, of type t,

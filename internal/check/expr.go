@@ -4867,6 +4867,11 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 		case nullExts != nil:
 			t = c.resolve(x, nullExts, want, sink)
 		case cls != nil && !cls.External:
+			if x.Operator && c.objectOperator(fn.X, cls, fn.Name) {
+				c.errorf(x.P, "NOT_FUNCTION_AS_OPERATOR", "object '%s' cannot be used as operator", fn.Name)
+				c.args(x, nil)
+				return types.InvalidType
+			}
 			ms := c.javaMethods(cls, fn.Name)
 			if p := c.userProp(cls, fn.Name); len(ms) == 0 && p != nil && !((!c.propVisible(p) || p.InProgress || !c.invokeFits(p, x)) && c.extCallees(fn.Name, rt) != nil) {
 				// A property of function type, called: obj.f(x).
@@ -5451,9 +5456,13 @@ func (c *Checker) index(x *syntax.Index, name string, args []syntax.Expr, want t
 	n := len(c.errs)
 	t := c.expr(call, want)
 	if len(c.errs) == n && (call.Invoke || call.Sym != nil && call.Sym.Name == "invoke") {
-		// a[i] resolved to a property get of a function type, invoked:
-		// a property isn't an operator.
-		c.errorf(x.X.Pos(), "NOT_FUNCTION_AS_OPERATOR", "property '%s' cannot be used as operator", name)
+		// a[i] resolved to a property get of a function type, or an
+		// object get, invoked: neither is an operator.
+		what := "property"
+		if !call.Invoke && call.Sym.Owner != nil && call.Sym.Owner.Object && strings.HasSuffix(call.Sym.Owner.DisplayName(), "."+name) {
+			what = "object"
+		}
+		c.errorf(x.X.Pos(), "NOT_FUNCTION_AS_OPERATOR", "%s '%s' cannot be used as operator", what, name)
 		return types.InvalidType
 	}
 	if c.incDecIndex == 0 {

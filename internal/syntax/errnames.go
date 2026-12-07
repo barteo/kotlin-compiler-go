@@ -52,6 +52,7 @@ func init() {
 		{`^unterminated character literal`, "INCORRECT_CHARACTER_LITERAL"},
 		{`^('val'|'var'|'.*') on catch parameter is not allowed`, "VAL_OR_VAR_ON_CATCH_PARAMETER"},
 		{`^'(val|var)' on function parameter is not allowed`, "VAL_OR_VAR_ON_FUN_PARAMETER"},
+		{`^'(val|var)' on loop parameter is not allowed`, "VAL_OR_VAR_ON_LOOP_PARAMETER"},
 		{`^'(val|var)' on secondary constructor parameter is not allowed`, "VAL_OR_VAR_ON_SECONDARY_CONSTRUCTOR_PARAMETER"},
 		{`^modifier 'vararg' is only allowed on parameters`, "WRONG_MODIFIER_TARGET"},
 		{`^delegated property cannot have accessors with non-default implementations`, "ACCESSOR_FOR_DELEGATED_PROPERTY"},

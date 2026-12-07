@@ -766,6 +766,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 			}
 		}
 	}
+	c.entryParamClash(x)
 	for _, p := range x.AnonCtx {
 		if p.Name != "_" && p.Sym != nil && !c.scope.declare(p.Sym) {
 			c.errorf(p.P, "REDECLARATION", "conflicting declarations: %s", p.Name)
@@ -3525,6 +3526,8 @@ type stubRun struct {
 	// fixes a variable on demand: what the lambda does after it is
 	// checked with that type.
 	demanded bool
+	// fixed are the variables fixed on demand so far.
+	fixed map[*types.TypeParamSym]bool
 	// depth is the number of runs r is nested in.
 	depth int
 	// forks are the system's forks over r's variables alone (see
@@ -3929,6 +3932,10 @@ func (c *Checker) fixedStub(t types.Type) types.Type {
 	}
 	r.cons = append(r.cons, [2]types.Type{val, v}, [2]types.Type{v, val})
 	r.demanded = true
+	if r.fixed == nil {
+		r.fixed = map[*types.TypeParamSym]bool{}
+	}
+	r.fixed[v.Param()] = true
 	switch {
 	case t.P:
 		// A Java member's E!, as MutableList's get(0) in buildList {
@@ -3942,6 +3949,42 @@ func (c *Checker) fixedStub(t types.Type) types.Type {
 		val = val.NonNull() // x!!, or x after x != null, of a T & Any
 	}
 	return val
+}
+
+// unfixedStub reports whether t is a variable that stubInference is
+// inferring and that nothing has fixed on demand yet: as K2 doesn't fix a
+// builder's variable for a destructuring declaration (KT-71772), whose
+// componentN functions such a value doesn't have.
+func (c *Checker) unfixedStub(t types.Type) bool {
+	r := c.stub(t.Flex())
+	return r != nil && !r.fixed[t.Flex().Param()]
+}
+
+// entryParamClash reports, as kotlinc's REDECLARATION, an entry of a
+// parameter of lambda x that destructures its value, { [a, b], a -> },
+// that has the name of another parameter: the entries are declared in the
+// body, where they would shadow it.
+func (c *Checker) entryParamClash(x *syntax.Lambda) {
+	plain := map[string]*syntax.LambdaParam{}
+	for _, p := range x.Params {
+		if p.Names == nil && (p.Name != "_" || p.Quoted) {
+			plain[p.Name] = p
+		}
+	}
+	for _, p := range x.Params {
+		for i, name := range p.Names {
+			quoted := p.Form != nil && i < len(p.Form.Entries) && p.Form.Entries[i].Quoted
+			q := plain[name]
+			if q == nil || name == "_" && !quoted || i >= len(p.NamesP) {
+				continue
+			}
+			for _, at := range []syntax.Pos{p.NamesP[i], q.P} {
+				if !c.hasErrorAt(at, "conflicting declarations") {
+					c.errorf(at, "REDECLARATION", "conflicting declarations: %s", name)
+				}
+			}
+		}
+	}
 }
 
 // demandStubs returns t, a parameter type of a lambda of a call in a
@@ -4243,8 +4286,18 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 			s.fixVarsIn(q)
 		}
 	}
+	// A parameter that destructures its value doesn't fix a builder's
+	// variable on demand, as K2: { [a, b] -> } of a (T) -> Unit lacks
+	// T's componentN functions (see unfixedStub).
+	destructured := func(i int) bool {
+		return !ft.Flex().E && ft.Flex().Contexts() == 0 && len(params) == len(l.Params) && l.Params[i].Names != nil
+	}
 	for i := range params {
-		params[i] = c.demandStubs(s.final(params[i]))
+		if destructured(i) {
+			params[i] = s.final(params[i])
+		} else {
+			params[i] = c.demandStubs(s.final(params[i]))
+		}
 		// As kotlinc, a parameter declared without a type whose variable
 		// can't be inferred is reported too: x of foo { x -> 43 } for a
 		// foo(block: (T) -> R).

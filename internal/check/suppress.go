@@ -28,6 +28,7 @@ func init() {
 		"ABSTRACT_PROPERTY_IN_NON_ABSTRACT_CLASS":           `^abstract property '.*' in non-abstract class `,
 		"ARGUMENT_TYPE_MISMATCH":                            typeMismatch,
 		"ASSIGNMENT_TYPE_MISMATCH":                          typeMismatch,
+		"COMPONENT_FUNCTION_ON_NULLABLE":                    `^operator call '.*' cannot be applied to destructuring of nullable type `,
 		"CONCURRENT_HASH_MAP_CONTAINS_OPERATOR_ERROR":       `^method 'contains' from ConcurrentHashMap may have unexpected semantics`,
 		"CONFLICTING_OVERLOADS":                             `^conflicting overloads: `,
 		"INNER_CLASS_INSIDE_VALUE_CLASS":                    `^value class cannot have inner classes`,
