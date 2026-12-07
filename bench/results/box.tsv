@@ -3393,7 +3393,7 @@ inference/eagerLambdaAnalysisOnConstructorCall.kt	skip	LANGUAGE
 inference/eagerLambdaAnalysisSamAndLambda.kt	skip	LANGUAGE	
 inference/eagerLambdaAnalysisSuspendAndNotSuspend.kt	skip	LANGUAGE	
 inference/eagerLambdaAnalysisSuspendAndSam.kt	skip	LANGUAGE	
-inference/eagerLambdaAnalysisWithNoExpectedType.kt	skip	LANGUAGE	
+inference/eagerLambdaAnalysisWithNoExpectedType.kt	skip	IGNORE_BACKEND: JVM_IR	
 inference/earlierReifiedFix.kt	pass		
 inference/earlierReifiedFixFlexible.kt	pass		
 inference/earlyReturnInsideCrossinlineLambda.kt	pass		

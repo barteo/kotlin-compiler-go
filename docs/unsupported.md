@@ -905,7 +905,24 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   (off in 2.5), the lambda is checked once, against the first
   candidate's function type, so a first one returning `Unit` coerces
   its result, and the variables of its input types stay fixed in the
-  candidate chosen, before an expected type. `@HidesMembers` is read only on the
+  candidate chosen, before an expected type. With
+  `-XXLanguage:+EagerLambdaAnalysis`, as in K2, every overloaded call
+  with lambdas checks each one once, without an expected result, before
+  the most specific candidate is chosen, and the mark is ignored. A
+  lambda or callable reference that is a lambda's result counts only by
+  the candidates' function types, and a nested lambda is checked next.
+  Some of K2's cases are left out:
+  - A callable reference argument isn't resolved before the candidates'
+    variables are fixed (`complexFixationOrder*`).
+  - A lambda inside another argument (`spread(*arrayOf({ "" }))`) is
+    checked before the call is resolved.
+  - A constructor and a function of the same name aren't overloads of
+    one another.
+  - The receivers of a lambda's property calls and of `invoke` are left
+    out (`propertyWithLambdaInExtension*`).
+  - An error K2 reports from a candidate the analysis dropped is left out
+    (`nestedLambda`).
+  `@HidesMembers` is read only on the
   program's functions; the standard library's `forEach` hides only
   members that just Java's collection interfaces declare.
 - `@OnlyInputTypes` (`contains`, `get`, `assertEquals`) is checked only

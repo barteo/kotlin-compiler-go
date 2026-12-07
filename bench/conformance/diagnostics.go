@@ -929,9 +929,12 @@ func (c *diagConfig) pipelineUnchecked(t *test) bool {
 // kotlinc compiles, which Kotlin's later versions run to CODEGEN (see
 // pipelineUnchecked): a frontend that accepts the missing type of a
 // dependency's dependency, and a value class's secondary constructor,
-// which gets no version overload (KT-87505), and calls whose arguments
-// context-sensitive resolution resolves, by their bounds.
+// which gets no version overload (KT-87505), calls whose arguments
+// context-sensitive resolution resolves, by their bounds, and a context
+// property chosen over an extension property of a lambda receiver with
+// EagerLambdaAnalysis.
 var staleFrontend = map[string]bool{
+	"tests/callResolution/eagerLambdaAnalysis/propertyContextVsExtensionReceiver.kt":                                     true,
 	"tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/boundsFromShallowDependencies.kt": true,
 	"tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/typeVariableExpectedType.kt":      true,
 	"tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/bound.kt":                                    true,
