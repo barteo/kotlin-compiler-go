@@ -345,8 +345,8 @@ tests/AnonymousInitializerVarAndConstructor.kt	accepts valid
 tests/AnonymousInitializers.kt	rejects invalid	on an expected line	
 tests/AssignToArrayElement.kt	accepts valid		
 tests/AutoCreatedIt.kt	rejects invalid	on an expected line	
-tests/BacktickNames.kt	skip	LANGUAGE	
-tests/BacktickNamesOld.kt	skip	LANGUAGE	
+tests/BacktickNames.kt	rejects invalid	on an expected line	
+tests/BacktickNamesOld.kt	rejects invalid	on an expected line	
 tests/Basic.kt	rejects invalid	on an expected line	
 tests/BinaryCallsOnNullableValues.kt	rejects invalid	on an expected line	
 tests/Bounds.kt	rejects invalid	on an expected line	
@@ -412,8 +412,8 @@ tests/Nullability.kt	rejects invalid	on an expected line
 tests/NumberPrefixAndSuffix.kt	rejects invalid	on an expected line	
 tests/ObjectWithConstructor.kt	rejects invalid	on an expected line	
 tests/OperatorChecks.kt	rejects invalid	on an expected line	
-tests/OperatorConventions.kt	skip	LANGUAGE	
-tests/OperatorConventionsOld.kt	skip	LANGUAGE	
+tests/OperatorConventions.kt	rejects invalid	on an expected line	
+tests/OperatorConventionsOld.kt	rejects invalid	on an expected line	
 tests/Operators.kt	rejects invalid	on an expected line	
 tests/OperatorsWithWrongNames.kt	rejects invalid	on an expected line	
 tests/OverrideFunctionWithParamDefaultValue.kt	accepts valid		
@@ -438,7 +438,7 @@ tests/RecursiveTypeInference.kt	rejects invalid	on an expected line
 tests/RecursiveTypeParameterEqualityCheck.kt	accepts valid		
 tests/RedundantInterpolationPrefixCornerCases.kt	rejects invalid	on an expected line	
 tests/ReserveYieldNoMore.kt	accepts valid		
-tests/ReserveYieldNoMore2.kt	skip	LANGUAGE	
+tests/ReserveYieldNoMore2.kt	rejects invalid	elsewhere	
 tests/ResolveOfJavaGenerics.kt	rejects invalid	on an expected line	
 tests/ResolveToJava.kt	rejects invalid	on an expected line	
 tests/Return.kt	rejects invalid	on an expected line	
@@ -463,8 +463,8 @@ tests/TraitWithConstructor.kt	rejects invalid	on an expected line
 tests/TwoDeclarationsInSameFile.kt	accepts valid		
 tests/TypeInference.kt	rejects invalid	on an expected line	
 tests/TypeMismatchOnOverrideWithSyntaxErrors.kt	rejects invalid	on an expected line	
-tests/Underscore.kt	skip	LANGUAGE	
-tests/UnderscoreOld.kt	skip	LANGUAGE	
+tests/Underscore.kt	rejects invalid	on an expected line	
+tests/UnderscoreOld.kt	rejects invalid	on an expected line	
 tests/UnderscoreUsageInAnnotation.kt	rejects invalid	on an expected line	
 tests/UnderscoreUsageInCall.kt	rejects invalid	on an expected line	
 tests/UnderscoreUsageInCallableRefTypeLHS.kt	rejects invalid	on an expected line	
@@ -538,7 +538,7 @@ tests/annotations/JavaAnnotationConstructors.kt	accepts valid
 tests/annotations/JvmSerializableLambdaAnnotation.kt	rejects invalid	on an expected line	
 tests/annotations/LoadAnnotationsOnAnnotationProperties_after.kt	skip	LANGUAGE	
 tests/annotations/LoadAnnotationsOnAnnotationProperties_before.kt	accepts valid		
-tests/annotations/MultiDeclaration.kt	skip	LANGUAGE	
+tests/annotations/MultiDeclaration.kt	rejects invalid	on an expected line	
 tests/annotations/MultiDeclarationOld.kt	skip	LANGUAGE	
 tests/annotations/MutuallyRecursivelyAnnotatedGlobalFunction.kt	rejects invalid	on an expected line	
 tests/annotations/NamedAndArrayLiteralOptInArgument.kt	accepts valid		
@@ -873,8 +873,8 @@ tests/arguments/argumentsOfJavaAnnotation.kt	rejects invalid	on an expected line
 tests/arguments/default.kt	rejects invalid	on an expected line	
 tests/arguments/defaultFromOverrides.kt	rejects invalid	on an expected line	
 tests/arguments/definetelyNotNullForTypeParameter.kt	accepts valid		
-tests/arguments/destructuring.kt	skip	LANGUAGE	
-tests/arguments/destructuringOld.kt	skip	LANGUAGE	
+tests/arguments/destructuring.kt	rejects invalid	on an expected line	
+tests/arguments/destructuringOld.kt	rejects invalid	on an expected line	
 tests/arguments/dnnMismatch.kt	rejects invalid	on an expected line	
 tests/arguments/extensionLambdaInDefaultArgument.kt	accepts valid		
 tests/arguments/fieldPlusAssign.kt	rejects invalid	on an expected line	
@@ -1197,8 +1197,8 @@ tests/callableReference/generic/dependOnArgumentType.kt	rejects invalid	on an ex
 tests/callableReference/generic/expectedFunctionType.kt	rejects invalid	on an expected line	
 tests/callableReference/generic/explicitTypeArguments.kt	rejects invalid	on an expected line	
 tests/callableReference/generic/genericExtensionFunction.kt	rejects invalid	on an expected line	
-tests/callableReference/generic/genericFunctionsWithNullableTypes.kt	skip	LANGUAGE	
-tests/callableReference/generic/genericFunctionsWithNullableTypesOld.kt	skip	LANGUAGE	
+tests/callableReference/generic/genericFunctionsWithNullableTypes.kt	rejects invalid	on an expected line	
+tests/callableReference/generic/genericFunctionsWithNullableTypesOld.kt	rejects invalid	on an expected line	
 tests/callableReference/generic/incorrectNumberOfTypeArguments.kt	skip	LANGUAGE	
 tests/callableReference/generic/innerConstructors.kt	skip	LANGUAGE	
 tests/callableReference/generic/innerConstructorsThroughInheritedCompanion.disabled.kt	rejects invalid	on an expected line	
@@ -1869,7 +1869,7 @@ tests/companionBlocks/cfg.kt	skip	LANGUAGE
 tests/companionBlocks/companionBlockMemberModifiers.kt	skip	LANGUAGE	
 tests/companionBlocks/companionBlockMembersFromSuperTypes.kt	skip	LANGUAGE	
 tests/companionBlocks/companionBlockWithContextParameterAndExtensionReceiver.kt	skip	LANGUAGE	
-tests/companionBlocks/companionBlockWithoutLf.kt	skip	LANGUAGE	
+tests/companionBlocks/companionBlockWithoutLf.kt	rejects invalid	on an expected line	
 tests/companionBlocks/companionBlocksInDifferentClassifiers.kt	skip	LANGUAGE	
 tests/companionBlocks/companionPropertyConflicting.kt	skip	LANGUAGE	
 tests/companionBlocks/conflictingDeclarations.kt	skip	LANGUAGE	
@@ -2116,7 +2116,7 @@ tests/contextParameters/diagnostics/receiverShadowedMemberExtension.kt	rejects i
 tests/contextParameters/diagnostics/receiverShadowedSubtype.kt	rejects invalid	on an expected line	
 tests/contextParameters/diagnostics/renderingOfUnnamedContextParameter.kt	accepts valid		
 tests/contextParameters/diagnostics/subtyping.kt	accepts valid		
-tests/contextParameters/diagnostics/unsupportedContextParameters.kt	skip	LANGUAGE	
+tests/contextParameters/diagnostics/unsupportedContextParameters.kt	rejects invalid	on an expected line	
 tests/contextParameters/diagnostics/varianceConflict.kt	rejects invalid	on an expected line	
 tests/contextParameters/dslMarker.kt	rejects invalid	on an expected line	
 tests/contextParameters/dslMarker/dslMarkerOnContextType.kt	rejects invalid	on an expected line	
@@ -2125,27 +2125,27 @@ tests/contextParameters/dslMarker/multipleDslMarkers.kt	rejects invalid	on an ex
 tests/contextParameters/expectActualMatch.kt	skip	LANGUAGE	
 tests/contextParameters/expectActualMismatch.kt	skip	LANGUAGE	
 tests/contextParameters/explicit/ambiguityBetweenRegularAndContextual.disabled.kt	accepts valid		
-tests/contextParameters/explicit/ambiguityBetweenRegularAndContextual.kt	skip	LANGUAGE_FEATURE_TOGGLED	
-tests/contextParameters/explicit/anonymousFunctions.kt	skip	LANGUAGE	
-tests/contextParameters/explicit/argumentPassedTwice.kt	skip	LANGUAGE	
-tests/contextParameters/explicit/contracts.kt	skip	LANGUAGE	
+tests/contextParameters/explicit/ambiguityBetweenRegularAndContextual.kt	rejects invalid	on an expected line	
+tests/contextParameters/explicit/anonymousFunctions.kt	rejects invalid	on an expected line	
+tests/contextParameters/explicit/argumentPassedTwice.kt	rejects invalid	on an expected line	
+tests/contextParameters/explicit/contracts.kt	rejects invalid	on an expected line	
 tests/contextParameters/explicit/differentNamesInActual.kt	skip	LANGUAGE	
-tests/contextParameters/explicit/differentNamesInOverride.kt	skip	LANGUAGE	
+tests/contextParameters/explicit/differentNamesInOverride.kt	rejects invalid	on an expected line	
 tests/contextParameters/explicit/disabled.kt	rejects invalid	on an expected line	
-tests/contextParameters/explicit/genericOverloads.kt	skip	LANGUAGE	
-tests/contextParameters/explicit/javaOverride.kt	skip	LANGUAGE	
-tests/contextParameters/explicit/mixingNamedAndPositional.kt	skip	LANGUAGE	
-tests/contextParameters/explicit/operators.kt	skip	LANGUAGE	
-tests/contextParameters/explicit/optional.kt	skip	LANGUAGE	
-tests/contextParameters/explicit/overloads.kt	skip	LANGUAGE	
-tests/contextParameters/explicit/postponedAtoms.kt	skip	LANGUAGE	
-tests/contextParameters/explicit/properties.kt	skip	LANGUAGE	
-tests/contextParameters/explicit/samConversion.kt	skip	LANGUAGE	
-tests/contextParameters/explicit/simple.kt	skip	LANGUAGE	
-tests/contextParameters/explicit/suspendConversion.kt	skip	LANGUAGE	
-tests/contextParameters/explicit/trailingLambda.kt	skip	LANGUAGE	
-tests/contextParameters/explicit/unnamed.kt	skip	LANGUAGE	
-tests/contextParameters/explicit/vararg.kt	skip	LANGUAGE	
+tests/contextParameters/explicit/genericOverloads.kt	rejects invalid	on an expected line	
+tests/contextParameters/explicit/javaOverride.kt	rejects invalid	on an expected line	
+tests/contextParameters/explicit/mixingNamedAndPositional.kt	rejects invalid	on an expected line	
+tests/contextParameters/explicit/operators.kt	rejects invalid	on an expected line	
+tests/contextParameters/explicit/optional.kt	accepts valid		
+tests/contextParameters/explicit/overloads.kt	rejects invalid	on an expected line	
+tests/contextParameters/explicit/postponedAtoms.kt	rejects invalid	on an expected line	
+tests/contextParameters/explicit/properties.kt	rejects invalid	on an expected line	
+tests/contextParameters/explicit/samConversion.kt	rejects invalid	on an expected line	
+tests/contextParameters/explicit/simple.kt	rejects invalid	on an expected line	
+tests/contextParameters/explicit/suspendConversion.kt	rejects invalid	on an expected line	
+tests/contextParameters/explicit/trailingLambda.kt	accepts valid		
+tests/contextParameters/explicit/unnamed.kt	rejects invalid	on an expected line	
+tests/contextParameters/explicit/vararg.kt	accepts valid		
 tests/contextParameters/falsePositiveCausedByForkPoint.kt	accepts valid		
 tests/contextParameters/functionTypeWithNamedContextParametersEnabled.kt	rejects invalid	on an expected line	
 tests/contextParameters/inaccessibleReceiver.kt	rejects invalid	on an expected line	
@@ -2203,15 +2203,15 @@ tests/contextParameters/smartcast/onTypeWithContext.kt	accepts valid
 tests/contextParameters/smartcast/withCallInPlaceContract.kt	rejects invalid	on an expected line	
 tests/contextParameters/smartcast/withImpliesContract.kt	accepts valid		
 tests/contextParameters/smoke.kt	rejects invalid	on an expected line	
-tests/contextParameters/specificity/baseSpecificity.kt	skip	LANGUAGE	
+tests/contextParameters/specificity/baseSpecificity.kt	rejects invalid	on an expected line	
 tests/contextParameters/specificity/callableReference.kt	skip	LANGUAGE	
-tests/contextParameters/specificity/generics.kt	skip	LANGUAGE	
-tests/contextParameters/specificity/implicitInvokeCall.kt	skip	LANGUAGE	
-tests/contextParameters/specificity/intVsLongWithContext.kt	skip	LANGUAGE	
-tests/contextParameters/specificity/overrides.kt	skip	LANGUAGE	
+tests/contextParameters/specificity/generics.kt	rejects invalid	on an expected line	
+tests/contextParameters/specificity/implicitInvokeCall.kt	rejects invalid	on an expected line	
+tests/contextParameters/specificity/intVsLongWithContext.kt	accepts valid		
+tests/contextParameters/specificity/overrides.kt	rejects invalid	on an expected line	
 tests/contextParameters/specificity/specificityInExpectAndActual.kt	skip	LANGUAGE	
-tests/contextParameters/specificity/subtyping.kt	skip	LANGUAGE	
-tests/contextParameters/specificity/transaction.kt	skip	LANGUAGE	
+tests/contextParameters/specificity/subtyping.kt	rejects invalid	on an expected line	
+tests/contextParameters/specificity/transaction.kt	rejects invalid	on an expected line	
 tests/contextParameters/upperBoundViolatedDiagnosticInContextualFunctionType.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/boundsFromFunctionTypeAtoms.kt	skip	LANGUAGE	
 tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/boundsFromShallowDependencies.kt	skip	LANGUAGE +ContextSensitiveResolutionUsingExpectedType (directory)	
@@ -2623,8 +2623,8 @@ tests/controlStructures/specialConstructsWithNullableExpectedType.kt	accepts val
 tests/controlStructures/tryReturnType.kt	rejects invalid	on an expected line	
 tests/controlStructures/typeInferenceForExclExcl.kt	rejects invalid	on an expected line	
 tests/controlStructures/valVarCatchParameter.kt	rejects invalid	on an expected line	
-tests/controlStructures/valVarLoopParameter.kt	skip	LANGUAGE	
-tests/controlStructures/valVarLoopParameterOld.kt	skip	LANGUAGE	
+tests/controlStructures/valVarLoopParameter.kt	rejects invalid	on an expected line	
+tests/controlStructures/valVarLoopParameterOld.kt	rejects invalid	on an expected line	
 tests/controlStructures/when.kt234.kt973.kt	rejects invalid	on an expected line	
 tests/controlStructures/whenInResultOfLambda.kt	accepts valid		
 tests/controlStructures/whenToAnyDiscriminatingUsages.kt	rejects invalid	on an expected line	
@@ -2659,7 +2659,7 @@ tests/covariantArrayAsReceiver.kt	rejects invalid	on an expected line
 tests/crashOnPlusAssignInBuildList.kt	rejects invalid	on an expected line	
 tests/crashOnPlusAssignWithUnresolvedInBuildList.kt	rejects invalid	on an expected line	
 tests/crv/assignments.kt	accepts valid		
-tests/crv/basic.kt	skip	LANGUAGE	
+tests/crv/basic.kt	accepts valid		
 tests/crv/basicJInterop.kt	accepts valid		
 tests/crv/booleanShortcut.kt	accepts valid		
 tests/crv/callableReferences.kt	accepts valid		
@@ -2819,8 +2819,8 @@ tests/dataClasses/dataObjectEnabled.kt	accepts valid
 tests/dataClasses/dataObjectLiteral.kt	rejects invalid	on an expected line	
 tests/dataClasses/emptyConstructor.kt	rejects invalid	on an expected line	
 tests/dataClasses/errorTypesInDataClasses.kt	rejects invalid	on an expected line	
-tests/dataClasses/extensionComponentsOnNullable.kt	skip	LANGUAGE	
-tests/dataClasses/extensionComponentsOnNullableOld.kt	skip	LANGUAGE	
+tests/dataClasses/extensionComponentsOnNullable.kt	rejects invalid	on an expected line	
+tests/dataClasses/extensionComponentsOnNullableOld.kt	rejects invalid	on an expected line	
 tests/dataClasses/finalMembersInBaseClass.kt	accepts valid		
 tests/dataClasses/implementMethodsFromInterface.kt	rejects invalid	on an expected line	
 tests/dataClasses/implementTraitWhichHasComponent1.kt	accepts valid		
@@ -2828,17 +2828,17 @@ tests/dataClasses/implementTraitWhichHasFinalComponent1.kt	rejects invalid	on an
 tests/dataClasses/innerDataClass.kt	rejects invalid	on an expected line	
 tests/dataClasses/innerOuterDataClass.kt	rejects invalid	on an expected line	
 tests/dataClasses/missingDependencyInSupertype.kt	rejects invalid	on an expected line	
-tests/dataClasses/multiDeclaration.kt	skip	LANGUAGE	
-tests/dataClasses/multiDeclarationFor.kt	skip	LANGUAGE	
-tests/dataClasses/multiDeclarationForOld.kt	skip	LANGUAGE	
-tests/dataClasses/multiDeclarationOld.kt	skip	LANGUAGE	
+tests/dataClasses/multiDeclaration.kt	accepts valid		
+tests/dataClasses/multiDeclarationFor.kt	accepts valid		
+tests/dataClasses/multiDeclarationForOld.kt	accepts valid		
+tests/dataClasses/multiDeclarationOld.kt	accepts valid		
 tests/dataClasses/noConstructor.kt	rejects invalid	on an expected line	
 tests/dataClasses/notADataClass.kt	rejects invalid	on an expected line	
 tests/dataClasses/oneValParam.kt	rejects invalid	on an expected line	
-tests/dataClasses/propertyTypeCollision.kt	skip	LANGUAGE	
-tests/dataClasses/propertyTypeCollisionAndAnnotations.kt	skip	LANGUAGE	
-tests/dataClasses/propertyTypeCollisionAndAnnotationsOld.kt	skip	LANGUAGE	
-tests/dataClasses/propertyTypeCollisionOld.kt	skip	LANGUAGE	
+tests/dataClasses/propertyTypeCollision.kt	accepts valid		
+tests/dataClasses/propertyTypeCollisionAndAnnotations.kt	accepts valid		
+tests/dataClasses/propertyTypeCollisionAndAnnotationsOld.kt	accepts valid		
+tests/dataClasses/propertyTypeCollisionOld.kt	accepts valid		
 tests/dataClasses/repeatedProperties.kt	rejects invalid	on an expected line	
 tests/dataClasses/sealedDataClass.kt	skip	LANGUAGE	
 tests/dataClasses/strange.kt	rejects invalid	on an expected line	
@@ -2900,8 +2900,8 @@ tests/dataFlowInfoTraversal/IfThenElse.kt	rejects invalid	on an expected line
 tests/dataFlowInfoTraversal/IfThenElseBothInvalid.kt	rejects invalid	on an expected line	
 tests/dataFlowInfoTraversal/IsExpression.kt	accepts valid		
 tests/dataFlowInfoTraversal/ManyIfs.kt	rejects invalid	on an expected line	
-tests/dataFlowInfoTraversal/MultiDeclaration.kt	skip	LANGUAGE	
-tests/dataFlowInfoTraversal/MultiDeclarationOld.kt	skip	LANGUAGE	
+tests/dataFlowInfoTraversal/MultiDeclaration.kt	accepts valid		
+tests/dataFlowInfoTraversal/MultiDeclarationOld.kt	accepts valid		
 tests/dataFlowInfoTraversal/ObjectExpression.kt	rejects invalid	on an expected line	
 tests/dataFlowInfoTraversal/QualifiedExpression.kt	rejects invalid	on an expected line	
 tests/dataFlowInfoTraversal/Return.kt	rejects invalid	on an expected line	
@@ -2924,56 +2924,56 @@ tests/dataFlowInfoTraversal/kt5182WhenBranches.kt	accepts valid
 tests/dataFlowInfoTraversal/smartcasts/SmartcastAmbiguitites.kt	accepts valid		
 tests/dataFlowInfoTraversal/smartcasts/SmartcastsForStableIdentifiers.kt	accepts valid		
 tests/dataObjects/overrideEqualsAndHashCode.kt	rejects invalid	on an expected line	
-tests/declarationChecks/ComponentFunctionReturnTypeMismatch.kt	skip	LANGUAGE	
-tests/declarationChecks/ComponentFunctionReturnTypeMismatchOld.kt	skip	LANGUAGE	
+tests/declarationChecks/ComponentFunctionReturnTypeMismatch.kt	rejects invalid	on an expected line	
+tests/declarationChecks/ComponentFunctionReturnTypeMismatchOld.kt	rejects invalid	on an expected line	
 tests/declarationChecks/ConflictingAndRedundantProjections.kt	rejects invalid	on an expected line	
-tests/declarationChecks/DataFlowInMultiDeclInFor.kt	skip	LANGUAGE	
-tests/declarationChecks/DataFlowInMultiDeclInForOld.kt	skip	LANGUAGE	
-tests/declarationChecks/DataFlowInfoInMultiDecl.kt	skip	LANGUAGE	
-tests/declarationChecks/DataFlowInfoInMultiDeclOld.kt	skip	LANGUAGE	
+tests/declarationChecks/DataFlowInMultiDeclInFor.kt	rejects invalid	on an expected line	
+tests/declarationChecks/DataFlowInMultiDeclInForOld.kt	rejects invalid	on an expected line	
+tests/declarationChecks/DataFlowInfoInMultiDecl.kt	accepts valid		
+tests/declarationChecks/DataFlowInfoInMultiDeclOld.kt	accepts valid		
 tests/declarationChecks/FunctionWithMissingNames.kt	rejects invalid	on an expected line	
 tests/declarationChecks/LocalVariableWithNoTypeInformation.kt	rejects invalid	on an expected line	
-tests/declarationChecks/MultiDeclarationErrors.kt	skip	LANGUAGE	
-tests/declarationChecks/MultiDeclarationErrorsOld.kt	skip	LANGUAGE	
-tests/declarationChecks/RedeclarationsInMultiDecl.kt	skip	LANGUAGE	
-tests/declarationChecks/RedeclarationsInMultiDeclOld.kt	skip	LANGUAGE	
+tests/declarationChecks/MultiDeclarationErrors.kt	rejects invalid	on an expected line	
+tests/declarationChecks/MultiDeclarationErrorsOld.kt	rejects invalid	on an expected line	
+tests/declarationChecks/RedeclarationsInMultiDecl.kt	rejects invalid	on an expected line	
+tests/declarationChecks/RedeclarationsInMultiDeclOld.kt	rejects invalid	on an expected line	
 tests/declarationChecks/ScalaLikeNamedFun.kt	rejects invalid	on an expected line	
 tests/declarationChecks/VarianceOnFunctionAndPropertyTypeParameters.kt	rejects invalid	on an expected line	
 tests/declarationChecks/ambiguousObjectExpressionType.kt	rejects invalid	on an expected line	
 tests/declarationChecks/anonymousFunAsLastExpressionInBlock.kt	accepts valid		
 tests/declarationChecks/anonymousFunUnusedLastExpressionInBlock.kt	accepts valid		
-tests/declarationChecks/destructuringDeclarations/DoubleDeclForLoop.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/DoubleDeclForLoopOld.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/FolLoopTypeComponentTypeMismatch.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/FolLoopTypeComponentTypeMismatchOld.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/ForLoopComponentFunctionAmbiguity.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/ForLoopComponentFunctionAmbiguityOld.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/ForLoopComponentFunctionMissing.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/ForLoopComponentFunctionMissingOld.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/ForLoopMissingLoopParameter.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/ForLoopMissingLoopParameterOld.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/ForLoopWithExtensions.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/ForLoopWithExtensionsOld.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/ForWithExplicitTypes.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/ForWithExplicitTypesOld.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/RedeclarationInForLoop.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/RedeclarationInForLoopOld.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/SingleDeclForLoop.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/SingleDeclForLoopOld.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/destructuringDeclarationAssignedUnresolved.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/destructuringDeclarationAssignedUnresolvedOld.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/destructuringDeclarationMissingInitializer.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/destructuringDeclarationMissingInitializerOld.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/kt2829.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/kt2829Old.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/lastDestructuringDeclarationInBlock.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/lastDestructuringDeclarationInBlockOld.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/missingComponentN.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/missingComponentNOld.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/missingComponentOnFlexible.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/missingComponentOnFlexibleOld.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/underscore.kt	skip	LANGUAGE	
-tests/declarationChecks/destructuringDeclarations/underscoreOld.kt	skip	LANGUAGE	
+tests/declarationChecks/destructuringDeclarations/DoubleDeclForLoop.kt	accepts valid		
+tests/declarationChecks/destructuringDeclarations/DoubleDeclForLoopOld.kt	accepts valid		
+tests/declarationChecks/destructuringDeclarations/FolLoopTypeComponentTypeMismatch.kt	rejects invalid	on an expected line	
+tests/declarationChecks/destructuringDeclarations/FolLoopTypeComponentTypeMismatchOld.kt	rejects invalid	on an expected line	
+tests/declarationChecks/destructuringDeclarations/ForLoopComponentFunctionAmbiguity.kt	rejects invalid	on an expected line	
+tests/declarationChecks/destructuringDeclarations/ForLoopComponentFunctionAmbiguityOld.kt	rejects invalid	on an expected line	
+tests/declarationChecks/destructuringDeclarations/ForLoopComponentFunctionMissing.kt	rejects invalid	on an expected line	
+tests/declarationChecks/destructuringDeclarations/ForLoopComponentFunctionMissingOld.kt	rejects invalid	on an expected line	
+tests/declarationChecks/destructuringDeclarations/ForLoopMissingLoopParameter.kt	rejects invalid	on an expected line	
+tests/declarationChecks/destructuringDeclarations/ForLoopMissingLoopParameterOld.kt	rejects invalid	on an expected line	
+tests/declarationChecks/destructuringDeclarations/ForLoopWithExtensions.kt	accepts valid		
+tests/declarationChecks/destructuringDeclarations/ForLoopWithExtensionsOld.kt	accepts valid		
+tests/declarationChecks/destructuringDeclarations/ForWithExplicitTypes.kt	accepts valid		
+tests/declarationChecks/destructuringDeclarations/ForWithExplicitTypesOld.kt	accepts valid		
+tests/declarationChecks/destructuringDeclarations/RedeclarationInForLoop.kt	rejects invalid	on an expected line	
+tests/declarationChecks/destructuringDeclarations/RedeclarationInForLoopOld.kt	rejects invalid	on an expected line	
+tests/declarationChecks/destructuringDeclarations/SingleDeclForLoop.kt	accepts valid		
+tests/declarationChecks/destructuringDeclarations/SingleDeclForLoopOld.kt	accepts valid		
+tests/declarationChecks/destructuringDeclarations/destructuringDeclarationAssignedUnresolved.kt	rejects invalid	on an expected line	
+tests/declarationChecks/destructuringDeclarations/destructuringDeclarationAssignedUnresolvedOld.kt	rejects invalid	on an expected line	
+tests/declarationChecks/destructuringDeclarations/destructuringDeclarationMissingInitializer.kt	rejects invalid	on an expected line	
+tests/declarationChecks/destructuringDeclarations/destructuringDeclarationMissingInitializerOld.kt	rejects invalid	on an expected line	
+tests/declarationChecks/destructuringDeclarations/kt2829.kt	accepts valid		
+tests/declarationChecks/destructuringDeclarations/kt2829Old.kt	accepts valid		
+tests/declarationChecks/destructuringDeclarations/lastDestructuringDeclarationInBlock.kt	accepts valid		
+tests/declarationChecks/destructuringDeclarations/lastDestructuringDeclarationInBlockOld.kt	accepts valid		
+tests/declarationChecks/destructuringDeclarations/missingComponentN.kt	rejects invalid	on an expected line	
+tests/declarationChecks/destructuringDeclarations/missingComponentNOld.kt	rejects invalid	on an expected line	
+tests/declarationChecks/destructuringDeclarations/missingComponentOnFlexible.kt	rejects invalid	on an expected line	
+tests/declarationChecks/destructuringDeclarations/missingComponentOnFlexibleOld.kt	rejects invalid	on an expected line	
+tests/declarationChecks/destructuringDeclarations/underscore.kt	rejects invalid	on an expected line	
+tests/declarationChecks/destructuringDeclarations/underscoreOld.kt	rejects invalid	on an expected line	
 tests/declarationChecks/finiteBoundRestriction/CasesWithOneTypeParameter.kt	rejects invalid	on an expected line	
 tests/declarationChecks/finiteBoundRestriction/CasesWithTwoTypeParameters.kt	rejects invalid	on an expected line	
 tests/declarationChecks/finiteBoundRestriction/JavaSuperType.kt	accepts valid		
@@ -2984,10 +2984,10 @@ tests/declarationChecks/kt1193.kt	rejects invalid	on an expected line
 tests/declarationChecks/kt2096.kt	rejects invalid	on an expected line	
 tests/declarationChecks/kt2142.kt	accepts valid		
 tests/declarationChecks/kt2397.kt	rejects invalid	on an expected line	
-tests/declarationChecks/kt2631_MultipleDeclaration.kt	skip	LANGUAGE	
-tests/declarationChecks/kt2631_MultipleDeclarationOld.kt	skip	LANGUAGE	
-tests/declarationChecks/kt2643MultiDeclInControlFlow.kt	skip	LANGUAGE	
-tests/declarationChecks/kt2643MultiDeclInControlFlowOld.kt	skip	LANGUAGE	
+tests/declarationChecks/kt2631_MultipleDeclaration.kt	rejects invalid	on an expected line	
+tests/declarationChecks/kt2631_MultipleDeclarationOld.kt	rejects invalid	on an expected line	
+tests/declarationChecks/kt2643MultiDeclInControlFlow.kt	accepts valid		
+tests/declarationChecks/kt2643MultiDeclInControlFlowOld.kt	accepts valid		
 tests/declarationChecks/kt47245.kt	rejects invalid	on an expected line	
 tests/declarationChecks/kt559.kt	rejects invalid	on an expected line	
 tests/declarationChecks/localDeclarationModifiers.kt	rejects invalid	on an expected line	
@@ -3207,8 +3207,8 @@ tests/deprecated/annotationUsage.kt	accepts valid
 tests/deprecated/candidateBehindHiddenPropertyAccessors.kt	accepts valid		
 tests/deprecated/classWithCompanionObject.kt	accepts valid		
 tests/deprecated/companionObjectUsage.kt	accepts valid		
-tests/deprecated/componentUsage.kt	skip	LANGUAGE	
-tests/deprecated/componentUsageOld.kt	skip	LANGUAGE	
+tests/deprecated/componentUsage.kt	accepts valid		
+tests/deprecated/componentUsageOld.kt	accepts valid		
 tests/deprecated/deprecatedCompanionAndClassReference.kt	accepts valid		
 tests/deprecated/deprecatedConstructor.kt	accepts valid		
 tests/deprecated/deprecatedConstructorProperty.kt	accepts valid		
@@ -3234,8 +3234,8 @@ tests/deprecated/deprecationWithComplexMessage.kt	accepts valid
 tests/deprecated/duplicatedOverrideDeprecationOnProperty.kt	accepts valid		
 tests/deprecated/functionUsage.kt	accepts valid		
 tests/deprecated/genericConstructorUsage.kt	accepts valid		
-tests/deprecated/hiddenComponentInDestructuringDeclaration.kt	skip	LANGUAGE	
-tests/deprecated/hiddenComponentInDestructuringDeclarationOld.kt	skip	LANGUAGE	
+tests/deprecated/hiddenComponentInDestructuringDeclaration.kt	rejects invalid	on an expected line	
+tests/deprecated/hiddenComponentInDestructuringDeclarationOld.kt	rejects invalid	on an expected line	
 tests/deprecated/hiddenPropertyAccessors.kt	rejects invalid	on an expected line	
 tests/deprecated/hiddenPropertyAccessors2.kt	accepts valid		
 tests/deprecated/importJavaSamInterface.kt	accepts valid		
@@ -3306,91 +3306,91 @@ tests/derivedIntersectionPropertyShadowsBaseClassField.kt	accepts valid
 tests/destructuring/annotatedNonLocalDestructuring.kt	rejects invalid	on an expected line	
 tests/destructuring/annotatedNonLocalDestructuringEntries.kt	rejects invalid	on an expected line	
 tests/destructuring/annotationInFullForm.kt	rejects invalid	on an expected line	
-tests/destructuring/dataClassCustomComponent.kt	skip	LANGUAGE	
-tests/destructuring/delegationInDestructuring.kt	skip	LANGUAGE	
-tests/destructuring/delegationInDestructuringOld.kt	skip	LANGUAGE	
-tests/destructuring/deprecationOfParensShortFormOfMapEntry.kt	skip	LANGUAGE	
-tests/destructuring/deprecationOfParensShortFormOfNonDataClass.kt	skip	LANGUAGE	
-tests/destructuring/deprecationOfParensShortFormWithNameMismatch.kt	skip	LANGUAGE	
-tests/destructuring/destructuringInInitializer.kt	skip	LANGUAGE	
-tests/destructuring/destructuringInInitializerOld.kt	skip	LANGUAGE	
+tests/destructuring/dataClassCustomComponent.kt	accepts valid		
+tests/destructuring/delegationInDestructuring.kt	rejects invalid	on an expected line	
+tests/destructuring/delegationInDestructuringOld.kt	rejects invalid	on an expected line	
+tests/destructuring/deprecationOfParensShortFormOfMapEntry.kt	accepts valid		
+tests/destructuring/deprecationOfParensShortFormOfNonDataClass.kt	accepts valid		
+tests/destructuring/deprecationOfParensShortFormWithNameMismatch.kt	accepts valid		
+tests/destructuring/destructuringInInitializer.kt	accepts valid		
+tests/destructuring/destructuringInInitializerOld.kt	accepts valid		
 tests/destructuring/destructuringInWhenSubject.kt	rejects invalid	on an expected line	
 tests/destructuring/destructuringVariableNamedValue.kt	accepts valid		
 tests/destructuring/localVariableTargetOnDestructuring.kt	skip	LANGUAGE	
 tests/destructuring/localVariableTargetOnDestructuringAfter.kt	accepts valid		
-tests/destructuring/nameBasedDestructuringAnnotationErrorShortFrom.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringAnnotationErrorShortFrom.kt	rejects invalid	on an expected line	
 tests/destructuring/nameBasedDestructuringContextErrorFullFrom.kt	rejects invalid	on an expected line	
-tests/destructuring/nameBasedDestructuringContextErrorShortFrom.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringContextErrorShortFrom.kt	rejects invalid	on an expected line	
 tests/destructuring/nameBasedDestructuringContextFullFrom.kt	accepts valid		
-tests/destructuring/nameBasedDestructuringContextShortFrom.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringContextShortFrom.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringDeclarationFromDelegatedFullForm.kt	accepts valid		
-tests/destructuring/nameBasedDestructuringDeclarationFromDelegatedShortForm.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringDeclarationFromDelegatedShortForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringDeclarationFromFunFullForm.kt	accepts valid		
-tests/destructuring/nameBasedDestructuringDeclarationFromFunShortForm.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringDeclarationFromFunShortForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringDeclarationFromGenericFullForm.kt	accepts valid		
-tests/destructuring/nameBasedDestructuringDeclarationFromGenericShortForm.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringDeclarationFromGenericShortForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringDeclarationFromNestedReceiverFullForm.kt	accepts valid		
-tests/destructuring/nameBasedDestructuringDeclarationFromNestedReceiverShortForm.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringDeclarationFromNestedReceiverShortForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringDeclarationFromReceiversFullForm.kt	accepts valid		
-tests/destructuring/nameBasedDestructuringDeclarationFromReceiversShortForm.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringDeclarationFromReceiversShortForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringDeclarationFromTopLevelFullForm.kt	accepts valid		
-tests/destructuring/nameBasedDestructuringDeclarationFromTopLevelShortForm.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringDeclarationFromTopLevelShortForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringExplicitTypeErrorFullForm.kt	rejects invalid	on an expected line	
-tests/destructuring/nameBasedDestructuringExplicitTypeErrorShortForm.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringExplicitTypeErrorShortForm.kt	rejects invalid	on an expected line	
 tests/destructuring/nameBasedDestructuringExplicitTypeFullForm.kt	accepts valid		
-tests/destructuring/nameBasedDestructuringExplicitTypeShortForm.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringExplicitTypeShortForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringFullForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringFullFormErrors.kt	rejects invalid	on an expected line	
 tests/destructuring/nameBasedDestructuringIllegalSyntaxFullForm.kt	rejects invalid	on an expected line	
-tests/destructuring/nameBasedDestructuringIllegalSyntaxShortForm.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringIllegalSyntaxShortForm.kt	rejects invalid	on an expected line	
 tests/destructuring/nameBasedDestructuringJavaInteropErrorFullForm.kt	rejects invalid	on an expected line	
-tests/destructuring/nameBasedDestructuringJavaInteropErrorShortForm.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringJavaInteropErrorShortForm.kt	rejects invalid	on an expected line	
 tests/destructuring/nameBasedDestructuringJavaInteropFullForm.kt	accepts valid		
-tests/destructuring/nameBasedDestructuringJavaInteropShortForm.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringJavaInteropShortForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringLambdaFromDelegateFullForm.kt	accepts valid		
-tests/destructuring/nameBasedDestructuringLambdaFromDelegateShortForm.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringLambdaFromDelegateShortForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringLambdaFromFunFullForm.kt	accepts valid		
-tests/destructuring/nameBasedDestructuringLambdaFromFunShortForm.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringLambdaFromFunShortForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringLambdaFromNestedReceiverFullForm.kt	accepts valid		
-tests/destructuring/nameBasedDestructuringLambdaFromNestedReceiverShortForm.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringLambdaFromNestedReceiverShortForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringLambdaFromReceiversFullForm.kt	accepts valid		
-tests/destructuring/nameBasedDestructuringLambdaFromReceiversShortForm.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringLambdaFromReceiversShortForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringLambdaFromTopLevelFullForm.kt	accepts valid		
-tests/destructuring/nameBasedDestructuringLambdaFromTopLevelShortForm.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringLambdaFromTopLevelShortForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringLambdaParamsMultipleFullForm.kt	accepts valid		
-tests/destructuring/nameBasedDestructuringLambdaParamsMultipleShortForm.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringLambdaParamsMultipleShortForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringLambdaSamAndSuspendFullForm.kt	accepts valid		
-tests/destructuring/nameBasedDestructuringLambdaSamAndSuspendShortForm.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringLambdaSamAndSuspendShortForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringLoopFromDelegateFullForm.kt	accepts valid		
-tests/destructuring/nameBasedDestructuringLoopFromDelegateShortForm.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringLoopFromDelegateShortForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringLoopFromFunFullForm.kt	accepts valid		
-tests/destructuring/nameBasedDestructuringLoopFromFunShortForm.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringLoopFromFunShortForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringLoopFromGenericFullForm.kt	accepts valid		
-tests/destructuring/nameBasedDestructuringLoopFromGenericShortForm.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringLoopFromGenericShortForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringLoopFromNestedReceiverFullForm.kt	accepts valid		
-tests/destructuring/nameBasedDestructuringLoopFromNestedReceiverShortForm.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringLoopFromNestedReceiverShortForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringLoopFromReceiversFullForm.kt	accepts valid		
-tests/destructuring/nameBasedDestructuringLoopFromReceiversShortForm.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringLoopFromReceiversShortForm.kt	accepts valid		
 tests/destructuring/nameBasedDestructuringLoopFromTopLevelFullForm.kt	accepts valid		
-tests/destructuring/nameBasedDestructuringLoopFromTopLevelShortForm.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringShortFormAfter.kt	skip	LANGUAGE	
-tests/destructuring/nameBasedDestructuringShortFormErrorsAfter.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringLoopFromTopLevelShortForm.kt	accepts valid		
+tests/destructuring/nameBasedDestructuringShortFormAfter.kt	accepts valid		
+tests/destructuring/nameBasedDestructuringShortFormErrorsAfter.kt	rejects invalid	on an expected line	
 tests/destructuring/nameBasedDestructuringVisibilityFullForm.kt	rejects invalid	on an expected line	
-tests/destructuring/nameBasedDestructuringVisibilityShortForm.kt	skip	LANGUAGE	
-tests/destructuring/nbdUnresolvedReferenceFunctionCallExpected.kt	skip	LANGUAGE	
-tests/destructuring/newDestructuringSyntax.kt	skip	LANGUAGE	
-tests/destructuring/newDestructuringSyntaxWithoutLf.kt	skip	LANGUAGE	
-tests/destructuring/optInErrorInDestructuring.kt	skip	LANGUAGE	
-tests/destructuring/optInErrorInDestructuringOld.kt	skip	LANGUAGE	
-tests/destructuring/optInOnDestructuring.kt	skip	LANGUAGE	
+tests/destructuring/nameBasedDestructuringVisibilityShortForm.kt	rejects invalid	on an expected line	
+tests/destructuring/nbdUnresolvedReferenceFunctionCallExpected.kt	rejects invalid	on an expected line	
+tests/destructuring/newDestructuringSyntax.kt	rejects invalid	on an expected line	
+tests/destructuring/newDestructuringSyntaxWithoutLf.kt	rejects invalid	on an expected line	
+tests/destructuring/optInErrorInDestructuring.kt	rejects invalid	on an expected line	
+tests/destructuring/optInErrorInDestructuringOld.kt	rejects invalid	on an expected line	
+tests/destructuring/optInOnDestructuring.kt	accepts valid		
 tests/destructuring/parensShortFormWithInitializerWithoutLf.kt	rejects invalid	on an expected line	
 tests/destructuring/positionalDestructuringFullForm.kt	accepts valid		
 tests/destructuring/positionalDestructuringFullFormErrors.kt	rejects invalid	on an expected line	
 tests/destructuring/positionalDestructuringShortForm.kt	accepts valid		
 tests/destructuring/positionalDestructuringShortFormErrors.kt	rejects invalid	on an expected line	
-tests/destructuring/suppressOnNameBasedDestructuring.kt	skip	LANGUAGE	
+tests/destructuring/suppressOnNameBasedDestructuring.kt	accepts valid		
 tests/destructuring/topLevelWithLambda.kt	rejects invalid	on an expected line	
-tests/destructuring/unresoledReferenceInNbd.kt	skip	LANGUAGE	
+tests/destructuring/unresoledReferenceInNbd.kt	rejects invalid	on an expected line	
 tests/diagnostics/VirtualMemberHiddenOnMemberFromMappedJavaScope.kt	skip	LANGUAGE	
 tests/diagnostics/abstractSuperCall.kt	rejects invalid	on an expected line	
 tests/diagnostics/abstractSuperCallInPresenseOfNonAbstractMethodInParent.kt	rejects invalid	on an expected line	
@@ -3465,7 +3465,7 @@ tests/differentNumericTypesFromSmartCast.kt	rejects invalid	on an expected line
 tests/dnnAsSuperTypeTypeArgument.kt	accepts valid		
 tests/duplicateDefaultValuesSubsumedIntersection.kt	accepts valid		
 tests/duplicateDirrectOverriddenCallables.kt	accepts valid		
-tests/duplicateParameterName.kt	skip	LANGUAGE	
+tests/duplicateParameterName.kt	accepts valid		
 tests/duplicateParameterNameMinimized.kt	accepts valid		
 tests/duplicateParameterNameSimplified.kt	accepts valid		
 tests/duplicateRedundantOpen.kt	accepts valid		
@@ -3855,8 +3855,8 @@ tests/external/constructorParameter.kt	rejects invalid	on an expected line
 tests/external/enumEntry.kt	rejects invalid	on an expected line	
 tests/external/noExternalModifierInheritance.kt	accepts valid		
 tests/extraCheckers/ArrayEqualityCanBeReplacedWithEquals.kt	accepts valid		
-tests/extraCheckers/CanBeValChecker.kt	skip	LANGUAGE	
-tests/extraCheckers/CanBeValCheckerOld.kt	skip	LANGUAGE	
+tests/extraCheckers/CanBeValChecker.kt	rejects invalid	on an expected line	
+tests/extraCheckers/CanBeValCheckerOld.kt	rejects invalid	on an expected line	
 tests/extraCheckers/RedundantCallOfConversionMethod/StringTemplate.kt	accepts valid		
 tests/extraCheckers/RedundantCallOfConversionMethod/booleanToInt.kt	accepts valid		
 tests/extraCheckers/RedundantCallOfConversionMethod/byte.kt	accepts valid		
@@ -4027,33 +4027,33 @@ tests/functionAsExpression/WithGenericParameters.kt	rejects invalid	on an expect
 tests/functionAsExpression/WithOuterGeneric.kt	accepts valid		
 tests/functionAsExpression/WithoutBody.kt	rejects invalid	on an expected line	
 tests/functionAsExpression/parameterAsReceiverInference.kt	accepts valid		
-tests/functionLiterals/DeprecatedSyntax.kt	skip	LANGUAGE	
-tests/functionLiterals/DeprecatedSyntaxOld.kt	skip	LANGUAGE	
+tests/functionLiterals/DeprecatedSyntax.kt	rejects invalid	on an expected line	
+tests/functionLiterals/DeprecatedSyntaxOld.kt	rejects invalid	on an expected line	
 tests/functionLiterals/ExpectedParameterTypeMismatchVariance.kt	rejects invalid	on an expected line	
 tests/functionLiterals/ExpectedParametersTypesMismatch.kt	rejects invalid	on an expected line	
 tests/functionLiterals/LabeledFunctionLiterals.kt	rejects invalid	on an expected line	
 tests/functionLiterals/assignmentOperationInLambda.kt	accepts valid		
 tests/functionLiterals/assignmentOperationInLambdaWithExpectedType.kt	rejects invalid	on an expected line	
-tests/functionLiterals/destructuringInLambdas/complexInference.kt	skip	LANGUAGE	
-tests/functionLiterals/destructuringInLambdas/complexInferenceOld.kt	skip	LANGUAGE	
-tests/functionLiterals/destructuringInLambdas/extensionComponents.kt	skip	LANGUAGE	
-tests/functionLiterals/destructuringInLambdas/extensionComponentsOld.kt	skip	LANGUAGE	
-tests/functionLiterals/destructuringInLambdas/inferredFunctionalType.kt	skip	LANGUAGE	
-tests/functionLiterals/destructuringInLambdas/inferredFunctionalTypeOld.kt	skip	LANGUAGE	
-tests/functionLiterals/destructuringInLambdas/modifiers.kt	skip	LANGUAGE	
-tests/functionLiterals/destructuringInLambdas/modifiersOld.kt	skip	LANGUAGE	
-tests/functionLiterals/destructuringInLambdas/noExpectedType.kt	skip	LANGUAGE	
-tests/functionLiterals/destructuringInLambdas/noExpectedTypeOld.kt	skip	LANGUAGE	
-tests/functionLiterals/destructuringInLambdas/redeclaration.kt	skip	LANGUAGE	
-tests/functionLiterals/destructuringInLambdas/redeclarationOld.kt	skip	LANGUAGE	
-tests/functionLiterals/destructuringInLambdas/shadowing.kt	skip	LANGUAGE	
-tests/functionLiterals/destructuringInLambdas/shadowingOld.kt	skip	LANGUAGE	
-tests/functionLiterals/destructuringInLambdas/simple.kt	skip	LANGUAGE	
-tests/functionLiterals/destructuringInLambdas/simpleOld.kt	skip	LANGUAGE	
-tests/functionLiterals/destructuringInLambdas/underscore.kt	skip	LANGUAGE	
-tests/functionLiterals/destructuringInLambdas/underscoreOld.kt	skip	LANGUAGE	
-tests/functionLiterals/destructuringInLambdas/unusedParameters.kt	skip	LANGUAGE	
-tests/functionLiterals/destructuringInLambdas/unusedParametersOld.kt	skip	LANGUAGE	
+tests/functionLiterals/destructuringInLambdas/complexInference.kt	rejects invalid	on an expected line	
+tests/functionLiterals/destructuringInLambdas/complexInferenceOld.kt	rejects invalid	on an expected line	
+tests/functionLiterals/destructuringInLambdas/extensionComponents.kt	accepts valid		
+tests/functionLiterals/destructuringInLambdas/extensionComponentsOld.kt	accepts valid		
+tests/functionLiterals/destructuringInLambdas/inferredFunctionalType.kt	rejects invalid	on an expected line	
+tests/functionLiterals/destructuringInLambdas/inferredFunctionalTypeOld.kt	rejects invalid	on an expected line	
+tests/functionLiterals/destructuringInLambdas/modifiers.kt	rejects invalid	on an expected line	
+tests/functionLiterals/destructuringInLambdas/modifiersOld.kt	rejects invalid	on an expected line	
+tests/functionLiterals/destructuringInLambdas/noExpectedType.kt	rejects invalid	on an expected line	
+tests/functionLiterals/destructuringInLambdas/noExpectedTypeOld.kt	rejects invalid	on an expected line	
+tests/functionLiterals/destructuringInLambdas/redeclaration.kt	rejects invalid	on an expected line	
+tests/functionLiterals/destructuringInLambdas/redeclarationOld.kt	rejects invalid	on an expected line	
+tests/functionLiterals/destructuringInLambdas/shadowing.kt	accepts valid		
+tests/functionLiterals/destructuringInLambdas/shadowingOld.kt	accepts valid		
+tests/functionLiterals/destructuringInLambdas/simple.kt	rejects invalid	on an expected line	
+tests/functionLiterals/destructuringInLambdas/simpleOld.kt	rejects invalid	on an expected line	
+tests/functionLiterals/destructuringInLambdas/underscore.kt	rejects invalid	on an expected line	
+tests/functionLiterals/destructuringInLambdas/underscoreOld.kt	rejects invalid	on an expected line	
+tests/functionLiterals/destructuringInLambdas/unusedParameters.kt	accepts valid		
+tests/functionLiterals/destructuringInLambdas/unusedParametersOld.kt	accepts valid		
 tests/functionLiterals/emptyLambdaTypeMismatchDiagnostic.kt	rejects invalid	on an expected line	
 tests/functionLiterals/functionExpressionAsLastExpressionInBlock.kt	accepts valid		
 tests/functionLiterals/functionLIteralInBlockInIf.kt	accepts valid		
@@ -4427,8 +4427,8 @@ tests/incompleteCode/diagnosticWithSyntaxError/noTypeParamsInReturnType.kt	rejec
 tests/incompleteCode/diagnosticWithSyntaxError/typeReferenceError.kt	rejects invalid	on an expected line	
 tests/incompleteCode/diagnosticWithSyntaxError/valNoName.kt	rejects invalid	on an expected line	
 tests/incompleteCode/diagnosticWithSyntaxError/valWithNoNameBeforeNextDeclarationWithModifiers.kt	rejects invalid	on an expected line	
-tests/incompleteCode/diagnosticWithSyntaxError/valWithNoNameInBlock.kt	skip	LANGUAGE	
-tests/incompleteCode/diagnosticWithSyntaxError/valWithNoNameInBlockOld.kt	skip	LANGUAGE	
+tests/incompleteCode/diagnosticWithSyntaxError/valWithNoNameInBlock.kt	rejects invalid	on an expected line	
+tests/incompleteCode/diagnosticWithSyntaxError/valWithNoNameInBlockOld.kt	rejects invalid	on an expected line	
 tests/incompleteCode/emptyArguments.kt	rejects invalid	on an expected line	
 tests/incompleteCode/emptyArgumentsInArrayAccess.kt	rejects invalid	on an expected line	
 tests/incompleteCode/emptyArgumentsInArrayLiterals.kt	rejects invalid	on an expected line	
@@ -4956,8 +4956,8 @@ tests/inference/opposite.kt	accepts valid
 tests/inference/overloadResolutionByLambdaArgumentType.kt	rejects invalid	on an expected line	
 tests/inference/pcla/additional/BuildeeSupertypeAsTypeVariableSourceInClassifiers.kt	accepts valid		
 tests/inference/pcla/additional/BuildeeSupertypeAsTypeVariableSourceInFunctions.kt	accepts valid		
-tests/inference/pcla/additional/BuildeeSupertypeAsTypeVariableSourceInProperties.kt	skip	LANGUAGE	
-tests/inference/pcla/additional/BuildeeSupertypeAsTypeVariableSourceInPropertiesOld.kt	skip	LANGUAGE	
+tests/inference/pcla/additional/BuildeeSupertypeAsTypeVariableSourceInProperties.kt	accepts valid		
+tests/inference/pcla/additional/BuildeeSupertypeAsTypeVariableSourceInPropertiesOld.kt	accepts valid		
 tests/inference/pcla/assignmentOperatorAmbiguity.kt	rejects invalid	on an expected line	
 tests/inference/pcla/assignmentPlusOperator.kt	rejects invalid	on an expected line	
 tests/inference/pcla/assignmentUsingIncompletePCLACall.kt	accepts valid		
@@ -5035,8 +5035,8 @@ tests/inference/pcla/fixationOnDemand/scopeNavigation/genericScopeOwner/GenericP
 tests/inference/pcla/fixationOnDemand/scopeNavigation/genericScopeOwner/InnerClassConstructorCall.kt	rejects invalid	on an expected line	
 tests/inference/pcla/fixationOnDemand/syntaxForms/CompareToOperatorCall.kt	rejects invalid	on an expected line	
 tests/inference/pcla/fixationOnDemand/syntaxForms/ContainsOperatorCall.kt	rejects invalid	on an expected line	
-tests/inference/pcla/fixationOnDemand/syntaxForms/DestructuringDeclaration.kt	skip	LANGUAGE	
-tests/inference/pcla/fixationOnDemand/syntaxForms/DestructuringDeclarationOld.kt	skip	LANGUAGE	
+tests/inference/pcla/fixationOnDemand/syntaxForms/DestructuringDeclaration.kt	rejects invalid	elsewhere	
+tests/inference/pcla/fixationOnDemand/syntaxForms/DestructuringDeclarationOld.kt	rejects invalid	elsewhere	
 tests/inference/pcla/fixationOnDemand/syntaxForms/ForLoopContainerExpression.kt	rejects invalid	on an expected line	
 tests/inference/pcla/fixationOnDemand/syntaxForms/IndexingAssignment.kt	rejects invalid	on an expected line	
 tests/inference/pcla/fixationOnDemand/syntaxForms/IndexingOperatorCall.kt	rejects invalid	on an expected line	
@@ -5164,8 +5164,8 @@ tests/inference/pcla/issues/kt66243.kt	accepts valid
 tests/inference/pcla/issues/kt66272.kt	accepts valid		
 tests/inference/pcla/issues/kt67875.kt	accepts valid		
 tests/inference/pcla/issues/kt67993.kt	accepts valid		
-tests/inference/pcla/issues/kt68889.kt	skip	LANGUAGE	
-tests/inference/pcla/issues/kt68889Old.kt	skip	LANGUAGE	
+tests/inference/pcla/issues/kt68889.kt	accepts valid		
+tests/inference/pcla/issues/kt68889Old.kt	accepts valid		
 tests/inference/pcla/issues/kt69170.kt	accepts valid		
 tests/inference/pcla/issues/kt69170Original.kt	accepts valid		
 tests/inference/pcla/issues/kt71662.kt	accepts valid		
@@ -5414,8 +5414,8 @@ tests/inference/reportingImprovements/kt42620.kt	rejects invalid	on an expected 
 tests/inference/reportingImprovements/multipleDiagnosticsInOneCallChain.kt	rejects invalid	on an expected line	
 tests/inference/reportingImprovements/reportUnresolvedReferenceWrongReceiverForManyCandidates.kt	rejects invalid	on an expected line	
 tests/inference/reportingImprovements/subtypeForInvariantWithErrorGenerics.kt	rejects invalid	on an expected line	
-tests/inference/reportingImprovements/typeInferenceFailedOnComponentN.kt	skip	LANGUAGE	
-tests/inference/reportingImprovements/typeInferenceFailedOnComponentNOld.kt	skip	LANGUAGE	
+tests/inference/reportingImprovements/typeInferenceFailedOnComponentN.kt	rejects invalid	on an expected line	
+tests/inference/reportingImprovements/typeInferenceFailedOnComponentNOld.kt	rejects invalid	on an expected line	
 tests/inference/reportingImprovements/typeInferenceFailedOnIteratorCall.kt	rejects invalid	on an expected line	
 tests/inference/reportingImprovements/wrongArgumentExtensionFunction.kt	rejects invalid	on an expected line	
 tests/inference/reportingImprovements/wrongArgumentPassedToLocalExtensionFunction.kt	rejects invalid	on an expected line	
@@ -5493,8 +5493,8 @@ tests/inline/binaryExpressions/andOr.kt	rejects invalid	on an expected line
 tests/inline/binaryExpressions/arrayAccess.kt	rejects invalid	on an expected line	
 tests/inline/binaryExpressions/assignment.kt	rejects invalid	on an expected line	
 tests/inline/binaryExpressions/comparison.kt	rejects invalid	on an expected line	
-tests/inline/binaryExpressions/componentAccess.kt	skip	LANGUAGE	
-tests/inline/binaryExpressions/componentAccessOld.kt	skip	LANGUAGE	
+tests/inline/binaryExpressions/componentAccess.kt	rejects invalid	on an expected line	
+tests/inline/binaryExpressions/componentAccessOld.kt	rejects invalid	on an expected line	
 tests/inline/binaryExpressions/contains.kt	rejects invalid	on an expected line	
 tests/inline/binaryExpressions/mathOperations.kt	rejects invalid	on an expected line	
 tests/inline/binaryExpressions/rangeTo.kt	rejects invalid	on an expected line	
@@ -5587,8 +5587,8 @@ tests/inline/override.kt	rejects invalid	on an expected line
 tests/inline/overrideWithInline.kt	rejects invalid	on an expected line	
 tests/inline/parenthesized.kt	rejects invalid	on an expected line	
 tests/inline/privateClass.kt	rejects invalid	on an expected line	
-tests/inline/privateOperatorsInInline.kt	skip	LANGUAGE	
-tests/inline/privateOperatorsInInlineAfterOld.kt	skip	LANGUAGE	
+tests/inline/privateOperatorsInInline.kt	rejects invalid	on an expected line	
+tests/inline/privateOperatorsInInlineAfterOld.kt	rejects invalid	on an expected line	
 tests/inline/privateOperatorsInInlineBeforeOld.kt	skip	LANGUAGE	
 tests/inline/propagation.kt	rejects invalid	on an expected line	
 tests/inline/property/invoke.kt	rejects invalid	on an expected line	
@@ -6431,8 +6431,8 @@ tests/kt49438.kt	rejects invalid	on an expected line
 tests/kt53.kt	accepts valid		
 tests/kt53988.kt	rejects invalid	on an expected line	
 tests/kt54220.kt	rejects invalid	on an expected line	
-tests/kt54587_1.kt	skip	LANGUAGE	
-tests/kt54587_1Old.kt	skip	LANGUAGE	
+tests/kt54587_1.kt	rejects invalid	on an expected line	
+tests/kt54587_1Old.kt	rejects invalid	on an expected line	
 tests/kt54587_2.kt	rejects invalid	on an expected line	
 tests/kt54775.kt	rejects invalid	on an expected line	
 tests/kt55181.kt	rejects invalid	on an expected line	
@@ -6586,8 +6586,8 @@ tests/modifiers/openInExpectInterface.kt	skip	LANGUAGE
 tests/modifiers/openInInterface.kt	accepts valid		
 tests/modifiers/operatorInfix/LocalFunctions.kt	rejects invalid	on an expected line	
 tests/modifiers/operatorInfix/MemberFunctions.kt	rejects invalid	on an expected line	
-tests/modifiers/operatorInfix/Simple.kt	skip	LANGUAGE	
-tests/modifiers/operatorInfix/SimpleOld.kt	skip	LANGUAGE	
+tests/modifiers/operatorInfix/Simple.kt	accepts valid		
+tests/modifiers/operatorInfix/SimpleOld.kt	accepts valid		
 tests/modifiers/primaryConstructorMissingBrackets.kt	rejects invalid	on an expected line	
 tests/modifiers/primaryConstructorMissingKeyword.kt	rejects invalid	on an expected line	
 tests/modifiers/privateInInterface.kt	rejects invalid	on an expected line	
@@ -7345,14 +7345,14 @@ tests/operatorsOverloading/PropertyInvoke.kt	rejects invalid	on an expected line
 tests/operatorsOverloading/assignmentOperationsCheckReturnType.kt	rejects invalid	on an expected line	
 tests/operatorsOverloading/augmentedAssignForJavaSyntheticProperty.kt	accepts valid		
 tests/operatorsOverloading/compareToNullable.kt	rejects invalid	on an expected line	
-tests/operatorsOverloading/destructuringDeclarationWithInvoke.kt	skip	LANGUAGE	
-tests/operatorsOverloading/destructuringDeclarationWithInvokeOld.kt	skip	LANGUAGE	
+tests/operatorsOverloading/destructuringDeclarationWithInvoke.kt	rejects invalid	on an expected line	
+tests/operatorsOverloading/destructuringDeclarationWithInvokeOld.kt	rejects invalid	on an expected line	
 tests/operatorsOverloading/equalsInAnonymousObject.kt	rejects invalid	on an expected line	
 tests/operatorsOverloading/equalsInEnumEntry.kt	rejects invalid	on an expected line	
 tests/operatorsOverloading/implicitInvokeOnPropertyInItsInitializer.kt	rejects invalid	on an expected line	
 tests/operatorsOverloading/incForAssignmentSmartCast.kt	accepts valid		
-tests/operatorsOverloading/incorrectComponentExtension.kt	skip	LANGUAGE	
-tests/operatorsOverloading/incorrectComponentExtensionOld.kt	skip	LANGUAGE	
+tests/operatorsOverloading/incorrectComponentExtension.kt	rejects invalid	on an expected line	
+tests/operatorsOverloading/incorrectComponentExtensionOld.kt	rejects invalid	on an expected line	
 tests/operatorsOverloading/kt1028.kt	rejects invalid	on an expected line	
 tests/operatorsOverloading/kt11300.kt	rejects invalid	on an expected line	
 tests/operatorsOverloading/kt13330.kt	rejects invalid	on an expected line	
@@ -7389,8 +7389,8 @@ tests/overload/LocalFunctions.kt	rejects invalid	on an expected line
 tests/overload/OverloadFunRegularAndExt.kt	accepts valid		
 tests/overload/OverloadVarAndFunInClass.kt	accepts valid		
 tests/overload/OverloadingByTypeParameterNullability.kt	rejects invalid	on an expected line	
-tests/overload/RedeclarationThroughDestructuring.kt	skip	LANGUAGE	
-tests/overload/RedeclarationThroughDestructuringOld.kt	skip	LANGUAGE	
+tests/overload/RedeclarationThroughDestructuring.kt	rejects invalid	on an expected line	
+tests/overload/RedeclarationThroughDestructuringOld.kt	rejects invalid	on an expected line	
 tests/overload/SyntheticAndNotSynthetic.kt	accepts valid		
 tests/overload/TypeParameterMultipleBounds.kt	rejects invalid	on an expected line	
 tests/overload/UnsubstitutedJavaGenetics.kt	accepts valid		
@@ -7675,8 +7675,8 @@ tests/platformTypes/nullabilityWarnings/functionArguments.kt	rejects invalid	on 
 tests/platformTypes/nullabilityWarnings/inferenceInConditionals.kt	accepts valid		
 tests/platformTypes/nullabilityWarnings/invoke.kt	rejects invalid	on an expected line	
 tests/platformTypes/nullabilityWarnings/kt6829.kt	rejects invalid	on an expected line	
-tests/platformTypes/nullabilityWarnings/multiDeclaration.kt	skip	LANGUAGE	
-tests/platformTypes/nullabilityWarnings/multiDeclarationOld.kt	skip	LANGUAGE	
+tests/platformTypes/nullabilityWarnings/multiDeclaration.kt	rejects invalid	on an expected line	
+tests/platformTypes/nullabilityWarnings/multiDeclarationOld.kt	rejects invalid	on an expected line	
 tests/platformTypes/nullabilityWarnings/noWarningOnDoubleElvis.kt	accepts valid		
 tests/platformTypes/nullabilityWarnings/notNullAfterSafeCall.kt	accepts valid		
 tests/platformTypes/nullabilityWarnings/notNullAssertion.kt	accepts valid		
@@ -7770,8 +7770,8 @@ tests/problems/inaccessibleJavaGetter.kt	rejects invalid	on an expected line
 tests/problems/incompleteUserType.kt	rejects invalid	on an expected line	
 tests/problems/incompleteUserTypeWithUnresovledTypeArgument.kt	rejects invalid	on an expected line	
 tests/problems/incompleteWhen.kt	rejects invalid	on an expected line	
-tests/problems/incorrectGenericLambdaProperty.kt	skip	LANGUAGE	
-tests/problems/incorrectGenericLambdaPropertyOld.kt	skip	LANGUAGE	
+tests/problems/incorrectGenericLambdaProperty.kt	rejects invalid	on an expected line	
+tests/problems/incorrectGenericLambdaPropertyOld.kt	rejects invalid	on an expected line	
 tests/problems/innerClassHierarchy.kt	accepts valid		
 tests/problems/invalidCode.kt	rejects invalid	on an expected line	
 tests/problems/javaClassWithEmptyAnnotationName.kt	accepts valid		
@@ -7833,7 +7833,7 @@ tests/problems/kt32486.kt	accepts valid
 tests/problems/kt32509.kt	accepts valid		
 tests/problems/kt32545.kt	rejects invalid	on an expected line	
 tests/problems/kt33238.kt	accepts valid		
-tests/problems/kt33857.kt	skip	LANGUAGE	
+tests/problems/kt33857.kt	rejects invalid	on an expected line	
 tests/problems/kt33904.kt	accepts valid		
 tests/problems/kt34064.kt	rejects invalid	elsewhere	
 tests/problems/kt3474.kt	rejects invalid	on an expected line	
@@ -8022,8 +8022,8 @@ tests/redeclarations/RedeclarationOfMain.kt	rejects invalid	on an expected line
 tests/redeclarations/Redeclarations.kt	rejects invalid	on an expected line	
 tests/redeclarations/RedeclarationsInObjects.kt	rejects invalid	on an expected line	
 tests/redeclarations/RedeclaredTypeParameters.kt	rejects invalid	on an expected line	
-tests/redeclarations/RedeclaredValsAndVars.kt	skip	LANGUAGE	
-tests/redeclarations/RedeclaredValsAndVarsOld.kt	skip	LANGUAGE	
+tests/redeclarations/RedeclaredValsAndVars.kt	rejects invalid	on an expected line	
+tests/redeclarations/RedeclaredValsAndVarsOld.kt	rejects invalid	on an expected line	
 tests/redeclarations/RedeclaredValueParameters.kt	rejects invalid	on an expected line	
 tests/redeclarations/RedeclaringPrivateToFile.kt	rejects invalid	on an expected line	
 tests/redeclarations/SingletonAndFunctionSameName.kt	rejects invalid	on an expected line	
@@ -8031,7 +8031,7 @@ tests/redeclarations/TopLevelPropertyVsClassifier.kt	rejects invalid	on an expec
 tests/redeclarations/TypeAliasCtorVsFun.kt	rejects invalid	on an expected line	
 tests/redeclarations/TypeAliasVsClass.kt	rejects invalid	on an expected line	
 tests/redeclarations/TypeAliasVsProperty.kt	rejects invalid	on an expected line	
-tests/redeclarations/forInStringWithIndexNameBasedDestructuringFullForm.kt	skip	LANGUAGE	
+tests/redeclarations/forInStringWithIndexNameBasedDestructuringFullForm.kt	rejects invalid	on an expected line	
 tests/redeclarations/interfaceTypeParameters.kt	rejects invalid	on an expected line	
 tests/redeclarations/kotlinClassJavaClassNestedRedeclaration.kt	rejects invalid	on an expected line	
 tests/redeclarations/kotlinClassJavaClassRedeclaration.kt	rejects invalid	on an expected line	
@@ -8413,8 +8413,8 @@ tests/resolve/priority/memberVsLocalExt.kt	accepts valid
 tests/resolve/priority/memberWithHidesMemberAnnotationVsMemberWithout.kt	accepts valid		
 tests/resolve/priority/samConstructorVsFunction.kt	rejects invalid	on an expected line	
 tests/resolve/priority/staticVsImplicitReceiverMember.kt	accepts valid		
-tests/resolve/priority/synthesizedMembersVsExtension.kt	skip	LANGUAGE	
-tests/resolve/priority/synthesizedMembersVsExtensionOld.kt	skip	LANGUAGE	
+tests/resolve/priority/synthesizedMembersVsExtension.kt	accepts valid		
+tests/resolve/priority/synthesizedMembersVsExtensionOld.kt	accepts valid		
 tests/resolve/priority/syntheticPropertiesVsExtensions.kt	accepts valid		
 tests/resolve/priority/syntheticPropertiesVsMembers.kt	accepts valid		
 tests/resolve/privateConstructorVsInapplicableTopLevel.kt	rejects invalid	on an expected line	
@@ -8793,17 +8793,17 @@ tests/senselessComparison/complexExpression.kt	accepts valid
 tests/senselessComparison/noExplicitType.kt	accepts valid		
 tests/senselessComparison/parenthesized.kt	accepts valid		
 tests/settersGetters.kt	rejects invalid	on an expected line	
-tests/shadowing/ShadowLambdaParameter.kt	skip	LANGUAGE	
-tests/shadowing/ShadowLambdaParameterOld.kt	skip	LANGUAGE	
-tests/shadowing/ShadowMultiDeclarationWithFunParameter.kt	skip	LANGUAGE	
-tests/shadowing/ShadowMultiDeclarationWithFunParameterOld.kt	skip	LANGUAGE	
+tests/shadowing/ShadowLambdaParameter.kt	accepts valid		
+tests/shadowing/ShadowLambdaParameterOld.kt	accepts valid		
+tests/shadowing/ShadowMultiDeclarationWithFunParameter.kt	accepts valid		
+tests/shadowing/ShadowMultiDeclarationWithFunParameterOld.kt	accepts valid		
 tests/shadowing/ShadowParameterInFunctionBody.kt	accepts valid		
 tests/shadowing/ShadowParameterInNestedBlockInFor.kt	accepts valid		
 tests/shadowing/ShadowPropertyInClosure.kt	accepts valid		
 tests/shadowing/ShadowPropertyInFor.kt	accepts valid		
 tests/shadowing/ShadowPropertyInFunction.kt	accepts valid		
-tests/shadowing/ShadowVariableInFor.kt	skip	LANGUAGE	
-tests/shadowing/ShadowVariableInForOld.kt	skip	LANGUAGE	
+tests/shadowing/ShadowVariableInFor.kt	accepts valid		
+tests/shadowing/ShadowVariableInForOld.kt	accepts valid		
 tests/shadowing/ShadowVariableInNestedBlock.kt	accepts valid		
 tests/shadowing/ShadowVariableInNestedClosure.kt	accepts valid		
 tests/shadowing/ShadowVariableInNestedClosureParam.kt	accepts valid		
@@ -9080,8 +9080,8 @@ tests/smartCasts/loops/whileTrueEarlyBreak.kt	rejects invalid	on an expected lin
 tests/smartCasts/loops/whileTrueReturn.kt	accepts valid		
 tests/smartCasts/loops/whileWithAssertInConditionAndBreak.kt	rejects invalid	on an expected line	
 tests/smartCasts/multipleCasts.kt	accepts valid		
-tests/smartCasts/multipleResolvedCalls.kt	skip	LANGUAGE	
-tests/smartCasts/multipleResolvedCallsOld.kt	skip	LANGUAGE	
+tests/smartCasts/multipleResolvedCalls.kt	accepts valid		
+tests/smartCasts/multipleResolvedCallsOld.kt	accepts valid		
 tests/smartCasts/noErrorCheckForPackageLevelVal.kt	rejects invalid	on an expected line	
 tests/smartCasts/noSmartcastForNonFinalMembersFromJava.kt	rejects invalid	on an expected line	
 tests/smartCasts/noUnnecessarySmartCastForReceiver.kt	accepts valid		
@@ -9530,7 +9530,7 @@ tests/suspendFunAndPrivateJava.kt	accepts valid
 tests/synchronizedOnJavaValueBasedWarning.kt	accepts valid		
 tests/syntax/complicatedLTGT.kt	rejects invalid	on an expected line	
 tests/syntax/complicatedLTGTE.kt	accepts valid		
-tests/syntax/forInStringWithIndexNameBasedDestructuringFullForm.kt	skip	LANGUAGE	
+tests/syntax/forInStringWithIndexNameBasedDestructuringFullForm.kt	rejects invalid	on an expected line	
 tests/syntax/incorrectLTGTFallback.kt	accepts valid		
 tests/syntax/leadingZerosInIntegerLiterals.kt	rejects invalid	on an expected line	
 tests/syntax/legacyHeaderAndImplKeywordsInEnumDefinition.kt	accepts valid		
@@ -9756,8 +9756,8 @@ tests/typeParameters/cannotHaveManyClassUpperBounds.kt	rejects invalid	on an exp
 tests/typeParameters/companionPropertyAndTypeParameter.kt	rejects invalid	on an expected line	
 tests/typeParameters/companionPropertyAndTypeParameter2.kt	accepts valid		
 tests/typeParameters/deprecatedSyntax.kt	rejects invalid	on an expected line	
-tests/typeParameters/destructuringDeclarations.kt	skip	LANGUAGE	
-tests/typeParameters/destructuringDeclarationsOld.kt	skip	LANGUAGE	
+tests/typeParameters/destructuringDeclarations.kt	rejects invalid	on an expected line	
+tests/typeParameters/destructuringDeclarationsOld.kt	rejects invalid	on an expected line	
 tests/typeParameters/dnnAsPropertyReceiver.kt	accepts valid		
 tests/typeParameters/dontIntersectUpperBoundWithExpectedType.kt	accepts valid		
 tests/typeParameters/dontLoseUpperNonExpectedTypeConstraints.kt	accepts valid		
@@ -9953,9 +9953,9 @@ tests/unnamedArgsInJavaAnnotations.kt	skip	ALLOW_KOTLIN_PACKAGE
 tests/unnamedLocalVariables/unnamedLocalVariableVsNamedUnderscore.kt	rejects invalid	on an expected line	
 tests/unnamedLocalVariables/unnamedLocalVariableVsNamedUnderscore_Disabled.kt	skip	LANGUAGE	
 tests/unnamedLocalVariables/unnamedLocalVariableWithUnderscoreJavaField.kt	skip	JDK_KIND	
-tests/unnamedLocalVariables/unnamedLocalVariables.kt	skip	LANGUAGE	
+tests/unnamedLocalVariables/unnamedLocalVariables.kt	rejects invalid	on an expected line	
 tests/unnamedLocalVariables/unnamedLocalVariablesAndUnderscore.kt	accepts valid		
-tests/unnamedLocalVariables/unnamedLocalVariablesOld.kt	skip	LANGUAGE	
+tests/unnamedLocalVariables/unnamedLocalVariablesOld.kt	rejects invalid	on an expected line	
 tests/unnamedLocalVariables/unnamedLocalVariables_Disabled.kt	skip	LANGUAGE	
 tests/unnamedLocalVariables/unnamedLocalVariables_DisabledOld.kt	skip	LANGUAGE	
 tests/unnamedLocalVariables/unnamedTypeArgumentVsNamedUnderscore.kt	rejects invalid	on an expected line	
@@ -10572,8 +10572,8 @@ testsWithStdLib/contracts/controlflow/initialization/unknown/unknownInvocations.
 testsWithStdLib/contracts/dsl/accessorsAllowedInK2.kt	accepts valid		
 testsWithStdLib/contracts/dsl/accessorsAllowedInK2MultiModule.kt	accepts valid		
 testsWithStdLib/contracts/dsl/callUsualContractFunction.kt	accepts valid		
-testsWithStdLib/contracts/dsl/contractInDestructuringDeclaration.kt	skip	LANGUAGE	
-testsWithStdLib/contracts/dsl/contractInDestructuringDeclarationOld.kt	skip	LANGUAGE	
+testsWithStdLib/contracts/dsl/contractInDestructuringDeclaration.kt	accepts valid		
+testsWithStdLib/contracts/dsl/contractInDestructuringDeclarationOld.kt	accepts valid		
 testsWithStdLib/contracts/dsl/errors/accessToOuterThis.kt	rejects invalid	on an expected line	
 testsWithStdLib/contracts/dsl/errors/accessorsErrorsInK2.kt	rejects invalid	on an expected line	
 testsWithStdLib/contracts/dsl/errors/booleanComparisons.kt	rejects invalid	on an expected line	
@@ -10619,8 +10619,8 @@ testsWithStdLib/contracts/dsl/impliesReturn/impliesReturnsSmartcastNegativeCases
 testsWithStdLib/contracts/dsl/impliesReturn/impliesReturnsWithIncrement.kt	accepts valid		
 testsWithStdLib/contracts/dsl/impliesReturn/nestedCallOfImpliesReturnsContract.kt	rejects invalid	on an expected line	
 testsWithStdLib/contracts/dsl/impliesReturn/withDataFlowBasedExhaustivenes.kt	accepts valid		
-testsWithStdLib/contracts/dsl/impliesReturn/withDestructuringDeclaration.kt	skip	LANGUAGE	
-testsWithStdLib/contracts/dsl/impliesReturn/withDestructuringDeclarationOld.kt	skip	LANGUAGE	
+testsWithStdLib/contracts/dsl/impliesReturn/withDestructuringDeclaration.kt	accepts valid		
+testsWithStdLib/contracts/dsl/impliesReturn/withDestructuringDeclarationOld.kt	accepts valid		
 testsWithStdLib/contracts/dsl/impliesReturn/withErasedType.kt	accepts valid		
 testsWithStdLib/contracts/dsl/impliesReturn/withInfixFunction.kt	accepts valid		
 testsWithStdLib/contracts/dsl/impliesReturn/withOperatorFunction.kt	accepts valid		
@@ -10888,8 +10888,8 @@ testsWithStdLib/coroutines/returnLabelForBuiltInSuspendAfter.kt	rejects invalid	
 testsWithStdLib/coroutines/suspendApplicability.kt	accepts valid		
 testsWithStdLib/coroutines/suspendConflictsWithNoSuspend.kt	rejects invalid	on an expected line	
 testsWithStdLib/coroutines/suspendCoroutineOrReturn.kt	rejects invalid	on an expected line	
-testsWithStdLib/coroutines/suspendDestructuring.kt	skip	LANGUAGE	
-testsWithStdLib/coroutines/suspendDestructuringOld.kt	skip	LANGUAGE	
+testsWithStdLib/coroutines/suspendDestructuring.kt	accepts valid		
+testsWithStdLib/coroutines/suspendDestructuringOld.kt	accepts valid		
 testsWithStdLib/coroutines/suspendExternalFunctions.kt	rejects invalid	on an expected line	
 testsWithStdLib/coroutines/suspendFunctionN.kt	rejects invalid	on an expected line	
 testsWithStdLib/coroutines/suspendFunctionType/inference1.kt	accepts valid		
@@ -11085,8 +11085,8 @@ testsWithStdLib/inference/completion/postponedArgumentsAnalysis/callableReferenc
 testsWithStdLib/inference/completion/postponedArgumentsAnalysis/complexInterdependentInputOutputTypes.kt	accepts valid		
 testsWithStdLib/inference/completion/postponedArgumentsAnalysis/deepLambdas.kt	accepts valid		
 testsWithStdLib/inference/completion/postponedArgumentsAnalysis/fixIndependentVariables.kt	accepts valid		
-testsWithStdLib/inference/completion/postponedArgumentsAnalysis/fixInputTypeToMoreSpecificType.kt	skip	LANGUAGE	
-testsWithStdLib/inference/completion/postponedArgumentsAnalysis/fixInputTypeToMoreSpecificTypeOld.kt	skip	LANGUAGE	
+testsWithStdLib/inference/completion/postponedArgumentsAnalysis/fixInputTypeToMoreSpecificType.kt	accepts valid		
+testsWithStdLib/inference/completion/postponedArgumentsAnalysis/fixInputTypeToMoreSpecificTypeOld.kt	accepts valid		
 testsWithStdLib/inference/completion/postponedArgumentsAnalysis/fixReceiverToMoreSpecificType.kt	accepts valid		
 testsWithStdLib/inference/completion/postponedArgumentsAnalysis/kt38799.kt	accepts valid		
 testsWithStdLib/inference/completion/postponedArgumentsAnalysis/manyArguments.kt	accepts valid		
@@ -11106,8 +11106,8 @@ testsWithStdLib/inference/delegates/kt31219.kt	accepts valid
 testsWithStdLib/inference/delegates/kt31679.kt	accepts valid		
 testsWithStdLib/inference/delegates/kt32249.kt	accepts valid		
 testsWithStdLib/inference/delegates/kt50994.kt	rejects invalid	on an expected line	
-testsWithStdLib/inference/dnnTypeWithNullable.kt	skip	LANGUAGE	
-testsWithStdLib/inference/dnnTypeWithNullableOld.kt	skip	LANGUAGE	
+testsWithStdLib/inference/dnnTypeWithNullable.kt	rejects invalid	on an expected line	
+testsWithStdLib/inference/dnnTypeWithNullableOld.kt	rejects invalid	on an expected line	
 testsWithStdLib/inference/expectedSetForLambdaParameter.kt	accepts valid		
 testsWithStdLib/inference/expectedSetForLambdaParameter2.kt	accepts valid		
 testsWithStdLib/inference/flexibleTypeInSystem.kt	accepts valid		
@@ -11311,7 +11311,7 @@ testsWithStdLib/plusAssignNullable.kt	accepts valid
 testsWithStdLib/problems.kt	rejects invalid	on an expected line	
 testsWithStdLib/problems/AbstractToolConfig.kt	accepts valid		
 testsWithStdLib/problems/ComputeIfAbsentOnConcurrentMap.kt	accepts valid		
-testsWithStdLib/problems/DeepCopyIrTree.kt	skip	LANGUAGE	
+testsWithStdLib/problems/DeepCopyIrTree.kt	accepts valid		
 testsWithStdLib/problems/DnnTypeInConcurrentMap.kt	accepts valid		
 testsWithStdLib/problems/EnumMapGet.kt	rejects invalid	on an expected line	
 testsWithStdLib/problems/FieldAnnotationWithClasses.kt	accepts valid		
@@ -11515,8 +11515,8 @@ testsWithStdLib/restrictSuspension/region.kt	accepts valid
 testsWithStdLib/restrictSuspension/smartcastReceiver.kt	skip	LANGUAGE	
 testsWithStdLib/runOnIntegerLiteral.kt	accepts valid		
 testsWithStdLib/samForComparator.kt	accepts valid		
-testsWithStdLib/shadowingInDestructuring.kt	skip	LANGUAGE	
-testsWithStdLib/shadowingInDestructuringOld.kt	skip	LANGUAGE	
+testsWithStdLib/shadowingInDestructuring.kt	accepts valid		
+testsWithStdLib/shadowingInDestructuringOld.kt	accepts valid		
 testsWithStdLib/simpleLazy.kt	accepts valid		
 testsWithStdLib/smartcasts/assertIs.kt	accepts valid		
 testsWithStdLib/smartcasts/forEachSafe.kt	accepts valid		
@@ -11544,8 +11544,8 @@ testsWithStdLib/stringConstructors.kt	accepts valid
 testsWithStdLib/targetedBuiltIns/blackListed.kt	rejects invalid	on an expected line	
 testsWithStdLib/toSortedMapWithComparator.kt	accepts valid		
 testsWithStdLib/topLevelResolve.kt	accepts valid		
-testsWithStdLib/trailingComma/multiVariableDeclarationWithEnabledFeature.kt	skip	LANGUAGE	
-testsWithStdLib/trailingComma/multiVariableDeclarationWithEnabledFeatureOld.kt	skip	LANGUAGE	
+testsWithStdLib/trailingComma/multiVariableDeclarationWithEnabledFeature.kt	accepts valid		
+testsWithStdLib/trailingComma/multiVariableDeclarationWithEnabledFeatureOld.kt	accepts valid		
 testsWithStdLib/trailingComma/noDisambiguation.kt	rejects invalid	on an expected line	
 testsWithStdLib/trailingComma/typeArgumentsWithEnabledFeature.kt	accepts valid		
 testsWithStdLib/trailingComma/typeParametersWithEnabledFeature.kt	accepts valid		

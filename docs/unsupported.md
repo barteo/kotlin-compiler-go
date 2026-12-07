@@ -57,8 +57,8 @@ own tests.
     listed in `bench/results/`.
 
   `kotlinc` 2.5.0 declares other warnings that it doesn't report with
-  its default settings, which `kc` doesn't report either, since it has
-  no `-XXLanguage` to change them. A feature on by default since 2.5
+  its default settings, which `kc` doesn't report either: its
+  `-XXLanguage` turns on only the features it supports (see below). A feature on by default since 2.5
   or earlier reports an error in their place:
   `WRONG_ANNOTATION_TARGET_WARNING`,
   `INAPPLICABLE_TARGET_ON_PROPERTY_WARNING`,
@@ -84,8 +84,7 @@ own tests.
   `SYNTHETIC_PROPERTY_WITHOUT_JAVA_ORIGIN` and
   `TYPE_MISMATCH_WHEN_FLEXIBILITY_CHANGES`. Others need a feature
   that is off by default, or multiplatform code:
-  `MISSING_BRANCH_FOR_NON_ABSTRACT_SEALED_CLASS`, the
-  `DESTRUCTURING_SHORT_FORM_*` warnings, `ESCAPING_CAPTURED_VARIABLE`,
+  `MISSING_BRANCH_FOR_NON_ABSTRACT_SEALED_CLASS`, `ESCAPING_CAPTURED_VARIABLE`,
   `INEFFICIENT_EQUALS_OVERRIDING_IN_VALUE_CLASS`,
   `ACTUAL_ANNOTATIONS_NOT_MATCH_EXPECT`,
   `ACTUAL_IGNORABILITY_NOT_MATCH_EXPECT` and
@@ -373,13 +372,38 @@ own tests.
     `CAN_BE_VAL_LATEINIT` not of a `var` assigned in a loop that runs
     once, `do { … } while (false)`.
 
-- Language features still experimental in Kotlin 2.5, which `kotlinc`
-  2.5 also rejects without their `-XXLanguage` flags, and which `kc`
-  has no flag for: collection literals, context-sensitive resolution by
-  the expected type, companion blocks and companion extensions, strict
-  equality (`@EqualityBound`), rich errors, multiplatform projects and
-  the renaming short form of name-based destructuring,
-  `val (a = p) = e` (see [Kotlin 2.5 gaps](kotlin-2.5-gaps.md)).
+- Language features still experimental in Kotlin 2.5 (no
+  `sinceVersion` in kotlinc's `LanguageFeature`), which `kotlinc` 2.5
+  also rejects without their `-XXLanguage` flags. `kc` turns on, as
+  `kotlinc` does, the name-based destructuring short form
+  (`-Xname-based-destructuring=only-syntax|name-mismatch|complete`, or
+  `-XXLanguage:+EnableNameBasedDestructuringShortForm` and
+  `+DeprecateNameMismatchInShortDestructuringWithParentheses`) and
+  explicit context arguments (`-Xexplicit-context-arguments`, or
+  `-XXLanguage:+ExplicitContextArguments`). A `-XXLanguage` that sets a
+  feature as it is by default changes nothing; one that turns on any
+  other experimental feature, or turns off one that is on, fails the
+  compile (`language feature X is not supported`), so the Gradle
+  integration hands the module to `kotlinc`. The features `kc` can't
+  turn on, whose conformance tests the harness skips:
+  - collection literals (CollectionLiterals, 211 diagnostics tests);
+  - context-sensitive resolution by the expected type
+    (ContextSensitiveResolutionUsingExpectedType, 139);
+  - strict equality (StrictEquals, `@EqualityBound`, 59);
+  - rich errors (RichErrors, 15);
+  - multiplatform projects (MultiPlatformProjects, 370);
+  - companion blocks and companion extensions (CompanionBlocks,
+    CompanionExtensions), which `kc` reports as `kotlinc` 2.5 does
+    without the flags: `UNSUPPORTED_FEATURE` on the `companion`
+    modifier, plus `COMPANION_BLOCK_MEMBER_EXTENSION` and
+    `WRONG_MODIFIER_CONTAINING_DECLARATION` where `kotlinc` reports
+    them. A companion extension is left out of resolution.
+
+  Explicit context arguments are evaluated in the order written, except
+  that in a call of an inline function of the program being compiled
+  they are evaluated before all the value arguments, and in any call
+  before the values of a vararg written ahead of them; `kotlinc`
+  evaluates them in the order written.
 - Local `external` functions inside an interface's members when the
   interface's methods are JVM default methods (`-jvm-default=enable`,
   the default, or `no-compatibility`), which are reported as unsupported: kotlinc writes

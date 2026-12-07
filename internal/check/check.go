@@ -18,6 +18,7 @@ import (
 
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/classpath"
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -80,6 +81,8 @@ type Universe struct {
 	notMultiplatform bool
 	// jvmExposeBoxed is Options.JvmExposeBoxed.
 	jvmExposeBoxed bool
+	// features is Options.Features.
+	features langfeat.Set
 	// returnValues is Options.ReturnValues. rvOwners are the program's
 	// classes, with their files' checkers, and rvDone the declarations
 	// whose return value statuses returnValueStatuses computed.
@@ -230,6 +233,14 @@ type Checker struct {
 	// elements, by the destructuring declarations that do it, where
 	// kotlinc reports what is wrong with the components.
 	loopRanges map[*syntax.Destructure]syntax.Pos
+	// paramDestructs are the destructuring declarations of lambdas'
+	// destructured parameters, { (a, b) -> }, and of for loops'
+	// variables, for ((a, b) in xs), and paramEntries the variables they
+	// declare, which the body may shadow as it may a parameter or a
+	// loop's variable; inParamDestructure is set while one is checked.
+	paramDestructs     map[*syntax.Destructure]bool
+	paramEntries       map[*types.VarSym]bool
+	inParamDestructure bool
 	// superCallNoPrimary are the classes without a primary constructor
 	// whose supertype is initialized (reported, and the call dropped):
 	// kotlinc's class still has a primary constructor without
@@ -756,6 +767,12 @@ type Checker struct {
 	// a[i] = v, whose arguments K2 constrains as an assignment's value:
 	// not as an argument's (see tvar.argUp).
 	indexCalls map[*syntax.Call]bool
+	// componentCalls are the componentN() calls of destructuring
+	// declarations (componentStmt).
+	componentCalls map[*syntax.Call]bool
+	// ctxViews are the views of functions that calls passing context
+	// arguments by name resolve against (see ctxView).
+	ctxViews map[ctxViewKey]*types.FunSym
 	// incDecIndex is set while x[i]++ or ++x[i] checks the get and set of
 	// x[i], whose errors kc names UNRESOLVED_REFERENCE, as K2 does in a
 	// builder's lambda, rather than NO_GET_METHOD (see noIndexMethod).
@@ -1288,6 +1305,10 @@ type Options struct {
 	// that @JvmExposeBoxed could expose is exposed, as if its class had
 	// the annotation, and those it can't are left as they are.
 	JvmExposeBoxed bool
+	// Features are the language features turned on or off by kotlinc's
+	// -XXLanguage and the experimental features' flags; zero is Kotlin
+	// 2.5's defaults.
+	Features langfeat.Set
 	// Probe, if it isn't nil, keeps what is in scope where the check
 	// reaches its identifier, for completion: see Probe.
 	Probe *Probe
@@ -1418,6 +1439,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		if opts.Warnings || len(c.errs) > 0 {
 			c.suppressErrors()
 		}
+
 		byPos := func(ds []*syntax.Error) {
 			sort.SliceStable(ds, func(i, j int) bool {
 				a, b := ds[i].Pos, ds[j].Pos
@@ -1428,6 +1450,11 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		byPos(c.warns)
 		errs = append(errs, c.errs...)
 		warns = append(warns, c.warns...)
+	}
+	if opts.Features.On(langfeat.ExplicitContextArguments) {
+		for _, c := range checked {
+			unviewCalls(c.file)
+		}
 	}
 	if !opts.Raw {
 		errs = dropBackendErrors(errs)
@@ -1514,7 +1541,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 		aliasFile: map[*types.AliasSym]*Checker{}, noJVMDefault: lib.NoJVMDefault, jvmDefaultCompat: lib.JVMDefaultCompat, parcelize: lib.Parcelize, serialization: lib.Serialization,
 		compose: lib.Compose, serialInterfaces: map[*syntax.ClassDecl]bool{}, optIns: lib.OptIns, metro: lib.MetroPlan, partial: opts.Signatures,
 		extraWarnings: opts.ExtraWarnings, experimentalWarnings: opts.ExperimentalWarnings,
-		explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, jvmExposeBoxed: opts.JvmExposeBoxed, returnValues: opts.ReturnValues, jvmTarget: max(int(opts.JVMTarget), 52), noJVMTarget: opts.NoJVMTarget}
+		explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, jvmExposeBoxed: opts.JvmExposeBoxed, features: opts.Features, returnValues: opts.ReturnValues, jvmTarget: max(int(opts.JVMTarget), 52), noJVMTarget: opts.NoJVMTarget}
 	u.lookups, _ = rec.(LookupRecorder)
 	if o, ok := rec.(lookupOptOut); ok && !o.RecordsLookups() {
 		u.lookups = nil

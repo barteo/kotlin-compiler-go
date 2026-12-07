@@ -10,7 +10,8 @@ import (
 // TestOptionFlags checks -api-version's values as kotlinc 2.5 takes
 // them: 2.3 to 2.5, 2.2 with a warning, and errors for those it no
 // longer supports and those later than its language version; and
-// -Xjsr305's.
+// -Xjsr305's; and the flags that turn language features on and off,
+// -XXLanguage and the experimental features' own.
 func TestOptionFlags(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "a.kt")
@@ -36,6 +37,16 @@ func TestOptionFlags(t *testing.T) {
 		{[]string{"-Xjspecify-annotations=warn"}, 0, ""},
 		{[]string{"-Xjspecify-annotations=ignore", "-Xjspecify-annotations=strict"}, 0, ""},
 		{[]string{"-Xjspecify-annotations=enable"}, 2, "kc: error: Unrecognized -Xjspecify-annotations option: enable. Possible values are 'ignore'/'warn'/'strict'"},
+		{[]string{"-Xname-based-destructuring=complete"}, 0, ""},
+		{[]string{"-Xname-based-destructuring=all"}, 2, "kc: error: incorrect value for argument '-Xname-based-destructuring'. Actual value: 'all', but allowed values: 'only-syntax', 'name-mismatch', 'complete'."},
+		{[]string{"-Xexplicit-context-arguments"}, 0, ""},
+		{[]string{"-XXLanguage:+EnableNameBasedDestructuringShortForm"}, 0, "kc: warning: ATTENTION!\nThis build uses unsafe internal compiler arguments:\n\n-XXLanguage:+EnableNameBasedDestructuringShortForm\n"},
+		{[]string{"-nowarn", "-XXLanguage:-NameBasedDestructuring"}, 0, ""},
+		{[]string{"-nowarn", "-XXLanguage:+ContextParameters"}, 0, ""}, // on already
+		{[]string{"-XXLanguage:NameBasedDestructuring"}, 0, "kc: warning: incorrect internal argument syntax, missing modificator: -XXLanguage:NameBasedDestructuring"},
+		{[]string{"-XXLanguage:+NoSuchFeature"}, 0, "kc: warning: unknown language feature 'NoSuchFeature' in passed internal argument '-XXLanguage:+NoSuchFeature'"},
+		{[]string{"-XXLanguage:+CompanionBlocks"}, 2, "kc: error: -XXLanguage:+CompanionBlocks: kc doesn't support turning the language feature CompanionBlocks on"},
+		{[]string{"-XXLanguage:-ContextParameters"}, 2, "kc: error: -XXLanguage:-ContextParameters: kc doesn't support turning the language feature ContextParameters off"},
 	} {
 		var stderr strings.Builder
 		args := append(append([]string{"-no-jdk", "-d", out}, tc.flags...), src)

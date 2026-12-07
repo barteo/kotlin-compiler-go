@@ -170,8 +170,22 @@ into statements that evaluate receivers and indexes once.
 **Multiplatform and contracts.** Code compiles for the JVM only: with
 `-Xmulti-platform`, as with `kotlinc` (without it, the `expect` and
 `actual` modifiers are errors), actual declarations are ordinary ones, and
-expect declarations are only checked against them (`expect.go`). `contract { }` calls are dropped
-(`contracts.go`).
+expect declarations are only checked against them (`expect.go`).
+Contracts (`contracts.go`), those of Kotlin 2.3 included (on property
+accessors, `holdsIn`, `condition implies returns...`, erased type
+checks, some operators), are read from source and metadata, checked,
+and written to metadata, with the conditions `kotlinc`'s
+`ConeEffectExtractor` reads: `a and b`, `a or b`, `a.not()`, and `a as
+T` as `a is T`. The effects of operators' contracts apply at `a + b`, `a
+< b`, `a[i]` and `a[i] = v`, which `kotlinc` reports as
+`CONTRACT_NOT_ALLOWED` (KT-77175) but applies all the same. A
+disjunction a contract implies, `returns() implies (b1 || b2)`,
+smart-casts to what its alternatives have in common (their types'
+common supertype), and is written as `or_argument`s, never mixed with
+`and_argument`s in one expression, as `kotlinc`'s serializer writes
+them. A call whose `returnsNotNull()` implies conditions that hold, or a
+local `val` it initializes, is not null for `cond implies
+returnsNotNull()`.
 
 ## Class files
 

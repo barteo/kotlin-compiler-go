@@ -694,6 +694,15 @@ type FunSym struct {
 	// context(a: A) fun f(), which calls pass implicitly. On the JVM,
 	// it takes them first, before the extension receiver.
 	Contexts []*VarSym
+	// ViewOf is set on the view of a function that a call resolves
+	// against when it passes some of its context arguments by name,
+	// f(a = A()) (ExplicitContextArguments): a copy of ViewOf whose
+	// Params end with those context parameters, which only named
+	// arguments take, and whose Contexts are the others. ViewCtx are
+	// their indices in ViewOf's Contexts. Code generation calls ViewOf
+	// (see syntax.Call.CtxAt).
+	ViewOf  *FunSym
+	ViewCtx []int
 	// BoxedRet is set on an override whose result is a primitive where
 	// a member it overrides has a type parameter or a nullable type: as
 	// with kotlinc, its JVM method returns the box, Integer for Int. On a

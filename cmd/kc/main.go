@@ -1,6 +1,6 @@
 // Command kc compiles a subset of Kotlin to JVM class files.
 //
-//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-Xjvm-expose-boxed] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] [-cpuprofile file] [-blockprofile file] [-features] files-or-dirs...
+//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-Xjvm-expose-boxed] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] [-cpuprofile file] [-blockprofile file] [-features] files-or-dirs...
 //	kc -serve [-libraries N]
 //	kc -version
 //
@@ -23,11 +23,13 @@ import (
 	"runtime"
 	"runtime/debug"
 	"runtime/pprof"
+	"slices"
 	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/check"
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/driver"
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 )
 
@@ -105,6 +107,16 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 		fmt.Fprintln(stderr, "kc:", err)
 		return 2, nil
 	}
+	// -XXLanguage:+Name takes its value after a colon, which Go's flag
+	// package can't parse.
+	var langArgs langfeat.Args
+	args = slices.DeleteFunc(args, func(a string) bool {
+		v, ok := strings.CutPrefix(a, "-XXLanguage:")
+		if ok {
+			langArgs.XXLanguage(v)
+		}
+		return ok
+	})
 	flags := flag.NewFlagSet("kc", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	outDir := flags.String("d", ".", "output directory for class files")
@@ -169,6 +181,16 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 		nullability = append(nullability, v)
 		return nil
 	})
+	flags.Func("Xname-based-destructuring", "name-based destructuring, as kotlinc's -Xname-based-destructuring: only-syntax (square brackets and the full form, on by default), name-mismatch (also warn of val (a, b) = e whose names aren't the properties') or complete (val (a, b) = e reads the properties a and b)", func(v string) error {
+		langArgs.NameBasedDestructuringMode(v)
+		return nil
+	})
+	flags.BoolFunc("Xexplicit-context-arguments", "pass context arguments by name, needsA(a = A()), as kotlinc's -Xexplicit-context-arguments", func(v string) error {
+		if v != "false" {
+			langArgs.ExplicitContextArgumentsFlag()
+		}
+		return nil
+	})
 	jvmExposeBoxed := flags.Bool("Xjvm-expose-boxed", false, "expose every declaration with value classes in its signature that @JvmExposeBoxed could expose, as kotlinc's -Xjvm-expose-boxed")
 	jvmDefault := flags.String("jvm-default", "enable", "how interfaces' bodies compile, as with kotlinc: enable (JVM default methods, also in DefaultImpls classes; kotlinc's default), no-compatibility (JVM default methods alone) or disable (DefaultImpls classes)")
 	flags.Usage = func() {
@@ -223,6 +245,18 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 		fmt.Fprintf(stderr, "kc: unsupported -Xreturn-value-checker=%s: check, full, disable or default\n", *returnValues)
 		return 2, nil
 	}
+	languageFeatures := langArgs.Set()
+	if len(langArgs.Errors) > 0 {
+		for _, e := range langArgs.Errors {
+			fmt.Fprintln(stderr, "kc: error:", e)
+		}
+		return 2, nil
+	}
+	if !*nowarn {
+		for _, w := range langArgs.Warnings {
+			fmt.Fprintln(stderr, "kc: warning:", w)
+		}
+	}
 	jsr305Settings, jsr305Warnings, jsr305Errors := check.ParseJSR305(jsr305)
 	if len(jsr305Errors) > 0 {
 		for _, e := range jsr305Errors {
@@ -271,7 +305,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	opts := driver.Options{OutDir: *outDir, JVMTarget: *jvmTarget, Jobs: *jobs, JDKHome: *jdkHome, NoJDK: *noJDK, ModuleName: *moduleName,
 		NoJVMDefault: *jvmDefault == "disable", JVMDefaultCompat: *jvmDefault == "enable", Parcelize: *parcelize, Serialization: *serialization, Compose: *compose, Metro: *metro, MetroOptions: metroOptions, Debug: *debug, OptIns: optIns,
 		ExtraWarnings: *wextra, ExperimentalWarnings: *experimental, ExplicitAPI: apiMode, ExplicitReturnTypes: returnTypesMode, ReturnValues: returnValueMode, MultiPlatform: *multiPlatform, JvmExposeBoxed: *jvmExposeBoxed, APIVersion: *apiVersion, JSR305: jsr305Settings, JSpecify: jspecifyLevel, NullabilityAnnotations: nullabilityLevels,
-		NoWarn: *nowarn, Libraries: libs, JavaTypes: true}
+		Features: languageFeatures, NoWarn: *nowarn, Libraries: libs, JavaTypes: true}
 	if classPath != "" {
 		opts.ClassPath = filepath.SplitList(classPath)
 	}

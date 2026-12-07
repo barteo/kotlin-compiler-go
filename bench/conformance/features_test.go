@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 )
 
 // languageSettingsSample is a part of LanguageVersionSettings.kt at
@@ -37,6 +39,7 @@ enum class LanguageFeature(
     ExplicitBackingFields(sinceVersion = KOTLIN_2_4, issue = "KT-14663"),
     AllowReturnsResultOfContract(sinceVersion = KOTLIN_2_5, sinceApiVersion = ApiVersion.KOTLIN_2_4, issue = "KT-85948", forcesPreReleaseBinaries = true),
     UnnamedLocalVariables(sinceVersion = KOTLIN_2_5, issue = "KT-74809"),
+    NameBasedDestructuring(sinceVersion = KOTLIN_2_5, "KT-19627"),
     ExplicitContextArguments(sinceVersion = KOTLIN_2_6, issue = "KT-81684"),
     ForbidParenthesizedLhsInAssignments(null, enabledInProgressiveMode = true, issue = "KT-70507", enabledInLatestLVTests = false),
     MultiPlatformProjects(sinceVersion = null, NO_ISSUE_SPECIFIED, enabledInLatestLVTests = false),
@@ -46,6 +49,8 @@ enum class LanguageFeature(
     ContextSensitiveResolutionUsingExpectedType(sinceVersion = null, issue = "KT-16768", enabledInLatestLVTests = true),
     StrictEquals(sinceVersion = null, sinceApiVersion = ApiVersion.KOTLIN_2_5, issue = "KT-83683", testOnly = true),
     RichErrors(sinceVersion = null, "KT-68296", enabledInLatestLVTests = true, testOnly = true),
+    DeprecateNameMismatchInShortDestructuringWithParentheses(sinceVersion = null, issue = "KT-19627", enabledInLatestLVTests = true),
+    EnableNameBasedDestructuringShortForm(sinceVersion = null, issue = "KT-19627", enabledInLatestLVTests = true),
     CompanionBlocks(sinceVersion = null, issue = "KT-11968", forcesPreReleaseBinaries = true),
     CompanionExtensions(sinceVersion = null, issue = "KT-11968", forcesPreReleaseBinaries = true),
     ;
@@ -67,7 +72,7 @@ enum class LanguageVersion(val major: Int, val minor: Int) {
 `
 
 func TestMain(m *testing.M) {
-	on, err := parseLanguageFeatures(languageSettingsSample)
+	on, err := langfeat.ParseSettings(languageSettingsSample)
 	if err != nil {
 		panic(err)
 	}
@@ -114,7 +119,7 @@ func TestPathSkip(t *testing.T) {
 		{"diagnostics/", "tests/nestedTypeAliases/a.kt", "", ""},
 		{"diagnostics/", "testsWithStdLib/properties/backingField/a.kt", "", ""},
 		// A LANGUAGE directive is checked first.
-		{"diagnostics/", "tests/collectionLiterals/a.kt", "// LANGUAGE: +ExplicitContextArguments\n", "LANGUAGE"},
+		{"diagnostics/", "tests/collectionLiterals/a.kt", "// LANGUAGE: +StrictEquals\n", "LANGUAGE"},
 		// A directory of the diagnostics tests' isn't the box tests'.
 		{"codegen/box/", "tests/collectionLiterals/a.kt", "", ""},
 		{"codegen/box/", "collectionLiterals/a.kt", "", ""},

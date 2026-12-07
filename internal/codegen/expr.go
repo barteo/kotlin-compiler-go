@@ -1711,8 +1711,18 @@ func (g *gen) valueArgs(x *syntax.Call, f *types.FunSym) argMask {
 	// f(1, 2, b = x, a = y) evaluates 1 and 2 before x.
 	stored := map[int]int{} // argument: local
 	varargs := -1           // the array's local
+	for i, a := range x.Args {
+		if slot, ok := g.preArgs[a]; ok {
+			// Evaluated before an explicit context argument.
+			stored[i] = slot
+			delete(g.preArgs, a)
+		}
+	}
 	if !inOrder(x.ArgMap) {
 		for i, a := range x.Args {
+			if _, ok := stored[i]; ok {
+				continue
+			}
 			p := f.Params[x.ArgMap[i]]
 			if p.Vararg {
 				if varargs < 0 {
@@ -2164,14 +2174,15 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 		f := x.Sym
 		m := x.Fun.(*syntax.Member)
 		rt := m.T
-		if !m.Safe {
+		under := m.Safe || x.CtxAt != nil // the receiver is evaluated first
+		if !under {
 			if !f.Static {
 				g.dispatch(m, f.Owner)
 			}
 			g.contextArgs(x, f)
 		}
 		g.safeCall(m, types.JVMRet(f), x.T, func() {
-			if m.Safe {
+			if under {
 				// This goes below the receiver, unboxed if primitive.
 				if !f.Static {
 					g.dispatch(m, f.Owner)
@@ -2198,11 +2209,12 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 		f := x.Sym
 		m := x.Fun.(*syntax.Member)
 		rt := m.T
-		if !m.Safe {
+		under := m.Safe || x.CtxAt != nil // the receiver is evaluated first
+		if !under {
 			g.contextArgs(x, f)
 		}
 		g.safeCall(m, types.JVMRet(f), x.T, func() {
-			if m.Safe {
+			if under {
 				g.contextsUnder(x, f, m.X.Type().NonNull())
 			}
 			g.coerceRecv(rt, f.Recv)
@@ -2425,8 +2437,65 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 // contextArgs pushes the context arguments of call x of f, which takes
 // them first.
 func (g *gen) contextArgs(x *syntax.Call, f *types.FunSym) {
+	if x.CtxAt != nil {
+		g.explicitContextArgs(x, f)
+		return
+	}
 	for i, a := range x.Ctx {
 		g.argAs(a, f.Contexts[i].Type)
+	}
+}
+
+// explicitContextArgs pushes the context arguments of call x of f, some
+// of which it passes by name, f(v, c = x) (see syntax.Call.CtxAt): those
+// and the value arguments written before them are evaluated first, in the
+// order written, into locals; valueArgs then takes the value arguments
+// from theirs (preArgs). An argument of a vararg parameter is evaluated
+// with the others, where valueArgs evaluates it, and so are all those of
+// a copy of the program's inline function, whose parameters take them
+// (see inlineBody).
+func (g *gen) explicitContextArgs(x *syntax.Call, f *types.FunSym) {
+	last := -1
+	for _, at := range x.CtxAt {
+		last = max(last, at)
+	}
+	copied := syntax.SourceInline(f) != nil
+	slots := make([]int, len(x.Ctx))
+	vi := 0 // the next value argument
+	for pos := 0; pos <= last; pos++ {
+		if k := slices.Index(x.CtxAt, pos); k >= 0 {
+			t := f.Contexts[k].Type
+			g.argAs(x.Ctx[k], t)
+			slots[k] = g.code.AllocLocal(paramDesc(t))
+			g.code.Local(storeOp(t), slots[k])
+			continue
+		}
+		if vi >= len(x.Args) {
+			continue
+		}
+		i := vi
+		vi++
+		j := x.ArgMap[i]
+		p := f.Params[j]
+		if p.Vararg || copied {
+			continue
+		}
+		if g.preArgs == nil {
+			g.preArgs = map[syntax.Expr]int{}
+		}
+		g.argAs(x.Args[i], paramType(f, j))
+		slot := g.code.AllocLocal(paramDesc(p.Type))
+		g.code.Local(storeOp(p.Type), slot)
+		g.preArgs[x.Args[i]] = slot
+	}
+	for k, a := range x.Ctx {
+		t := f.Contexts[k].Type
+		if x.CtxAt[k] < 0 {
+			g.argAs(a, t)
+			continue
+		}
+		g.code.Local(loadOp(t), slots[k])
+		g.code.Retire(slots[k])
 	}
 }
 

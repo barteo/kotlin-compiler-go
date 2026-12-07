@@ -3,9 +3,9 @@
 `kc` is a Kotlin compiler for the JVM, written in Go. On real libraries
 it compiles 10x faster or more than `kotlinc` in a warm Gradle daemon, and
 uses a seventh to a tenth of the memory. The libraries it builds pass their own test
-suites ([Survey of real code](docs/survey.md)). It passes all 6,748
-of `kotlinc`'s box tests that it runs, and rejects what `kotlinc` rejects
-in 99.9% of its diagnostics tests ([Conformance](docs/conformance.md)).
+suites ([Survey of real code](docs/survey.md)). It passes 6,947 of
+the 6,949 `kotlinc` box tests that it runs, and agrees with `kotlinc` on
+every diagnostics test it runs ([Conformance](docs/conformance.md)).
 
 It is a prototype: it compiles most of Kotlin but not all of it, and it
 checks less than `kotlinc` does ([What it doesn't do](#what-it-doesnt-do)).
@@ -182,6 +182,9 @@ Arguments can be files or directories. Flags:
 | `-Xjsr305` | the report level of JSR-305's nicknames and defaults (as Spring's `@Nullable` and `@NonNullApi`), as in `kotlinc`: `ignore`, `warn` (the default) or `strict`, `under-migration:level` and `@fq.Name:level`; may be repeated |
 | `-Xjspecify-annotations` | the report level of jSpecify's nullability annotations, as in `kotlinc`: `strict` (the default: they make types), `warn` (warnings only) or `ignore` (as if absent, and with them the defaults of JSR-305) |
 | `-Xdebug` | keep dead variables in suspend functions for debuggers, as in `kotlinc` |
+| `-Xname-based-destructuring` | the name-based destructuring of Kotlin 2.5, as in `kotlinc`: `only-syntax` (the default: `[a, b]` and `(val a, val b)`), `name-mismatch` (also warns of a short form `(a, b)` whose names would change its meaning) or `complete` (the short form `(a, b)` reads the properties `a` and `b`, experimental) |
+| `-Xexplicit-context-arguments` | pass context arguments by name, `f(ctx = c)`, as in `kotlinc` (experimental) |
+| `-XXLanguage:+Feature` | turn a language feature on, or off with `-Feature`, as in `kotlinc`: those of the two flags above; a feature as it is by default changes nothing, and any other fails the compile |
 | `-j` | parallel workers (default: all CPUs) |
 | `-version` | print `kc`'s version and exit |
 | `-time` | print per-phase timings |
@@ -207,7 +210,7 @@ init script below ([Benchmark](docs/benchmark.md#results)).
 
 ### Use it in a Gradle build
 
-There is no Gradle plugin. [tools/gradle/use-kc.init.gradle.kts](tools/gradle/use-kc.init.gradle.kts) is an init script that makes every Kotlin/JVM compile task of a build run `kc` instead of `kotlinc`: `compileKotlin`, Android's `compile<Variant>Kotlin`, and a multiplatform module's `compileAndroidMain` and `compileKotlinJvm`. `kc` gets the task's own sources, Java sources, class path, friend paths, module name, `-jvm-default` mode, JVM target, explicit API mode, API version (`apiVersion` and `-api-version`), the markers it opts in to (`optIn` and `-opt-in`), `-Xjvm-expose-boxed`, `-Xjsr305` and `-Xjspecify-annotations` among its free arguments, `-Xmulti-platform` for a multiplatform module and Compose, kotlinx.serialization, Parcelize and Metro plugins, with Metro's options. A module compiles against its class path and then the JDK of its Java toolchain, so an Android module's `android.jar` stands in for the JDK's classes. Dexing, R8, javac and packaging then use `kc`'s classes. It is meant for fast local builds; CI and release builds should keep `kotlinc`.
+There is no Gradle plugin. [tools/gradle/use-kc.init.gradle.kts](tools/gradle/use-kc.init.gradle.kts) is an init script that makes every Kotlin/JVM compile task of a build run `kc` instead of `kotlinc`: `compileKotlin`, Android's `compile<Variant>Kotlin`, and a multiplatform module's `compileAndroidMain` and `compileKotlinJvm`. `kc` gets the task's own sources, Java sources, class path, friend paths, module name, `-jvm-default` mode, JVM target, explicit API mode, API version (`apiVersion` and `-api-version`), the markers it opts in to (`optIn` and `-opt-in`), `-Xjvm-expose-boxed`, `-Xjsr305`, `-Xjspecify-annotations`, `-XXLanguage`, `-Xname-based-destructuring` and `-Xexplicit-context-arguments` among its free arguments (a language feature `kc` can't turn on fails its compile, and `kotlinc` then compiles the module, see `KC_STRICT`), `-Xmulti-platform` for a multiplatform module and Compose, kotlinx.serialization, Parcelize and Metro plugins, with Metro's options. A module compiles against its class path and then the JDK of its Java toolchain, so an Android module's `android.jar` stands in for the JDK's classes. Dexing, R8, javac and packaging then use `kc`'s classes. It is meant for fast local builds; CI and release builds should keep `kotlinc`.
 
 ```sh
 KC=$PWD/bin/kc ./gradlew assembleDebug --init-script /path/to/kotlin-compiler-go/tools/gradle/use-kc.init.gradle.kts

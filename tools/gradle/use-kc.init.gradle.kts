@@ -357,6 +357,12 @@ if (gradle.parent == null) {
       // The report level of jSpecify's annotations, as kotlinc's -Xjspecify-annotations: warn
       // or ignore for a module that isn't ready for their errors yet; the last one counts.
       freeArgs.filter { it.startsWith("-Xjspecify-annotations=") }.forEach { args += it }
+      // Language features, as kotlinc's -XXLanguage:+Name and the experimental features' own
+      // flags, in order. kc fails a compile that turns on a feature it can't, and kotlinc then
+      // compiles the module (see KC_STRICT).
+      freeArgs.filter {
+        it.startsWith("-XXLanguage:") || it.startsWith("-Xname-based-destructuring=") || it == "-Xexplicit-context-arguments"
+      }.forEach { args += it }
       // The API version the module may use of the libraries, its apiVersion (a KotlinVersion,
       // whose getVersion is "2.2"), or an -api-version of its free arguments, which come later.
       val freeApi = freeArgs.indices.mapNotNull { i ->

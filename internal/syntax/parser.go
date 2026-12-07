@@ -3733,6 +3733,7 @@ func (p *parser) destructuringEntries(valOnly bool) ([]string, []*TypeRef, [][]A
 	var names []string
 	var types []*TypeRef
 	var annots [][]Annotation
+	quoted := false
 	for !p.at(closing) {
 		var entry DestructEntry
 		if form.Full {
@@ -3753,7 +3754,8 @@ func (p *parser) destructuringEntries(valOnly bool) ([]string, []*TypeRef, [][]A
 			annots = append(annots, as)
 		}
 		name := p.ident()
-		entry.P = name.Pos
+		entry.P, entry.Quoted = name.Pos, name.Quoted
+		quoted = quoted || name.Quoted
 		names = append(names, name.Text)
 		p.destructPos = append(p.destructPos, name.Pos)
 		var t *TypeRef
@@ -3762,13 +3764,15 @@ func (p *parser) destructuringEntries(valOnly bool) ([]string, []*TypeRef, [][]A
 			t = p.parseType()
 		}
 		types = append(types, t)
-		if p.at(ASSIGN) && form.Full && closing == RPAREN {
-			// (val a = p): the property it reads. The short form,
-			// (a = p), is experimental in kotlinc; psi's lowering
-			// reports it.
-			p.next()
+		if p.at(ASSIGN) && closing == RPAREN {
+			// (val a = p): the property it reads. In the short form,
+			// (a = p), it needs kotlinc's experimental
+			// EnableNameBasedDestructuringShortForm, which the checker
+			// judges.
+			entry.Eq = p.next().Pos
 			prop := p.ident()
 			entry.Prop, entry.PropP = prop.Text, prop.Pos
+			form.Short = !form.Full
 		}
 		form.Entries = append(form.Entries, entry)
 		if !p.comma() {
@@ -3784,7 +3788,7 @@ func (p *parser) destructuringEntries(valOnly bool) ([]string, []*TypeRef, [][]A
 			annots = append(annots, nil)
 		}
 	}
-	if !form.Full && form.Bracket.Line == 0 {
+	if !form.Full && !form.Short && form.Bracket.Line == 0 && !quoted {
 		form = nil
 	}
 	return names, types, annots, form

@@ -92,7 +92,20 @@ func (t *test) isDisabledVariant() bool { return strings.HasSuffix(t.path, ".dis
 // file isDiagTest accepts: any but a .disabled.kt variant, and that
 // variant where it is the one toggledSkip runs.
 func toggledVariant(t *test) bool {
-	return !t.isDisabledVariant() || toggledDefault(t) == toggledOff
+	return !t.isDisabledVariant() || toggledDefault(t) == toggledOff || toggledByKC(t)
+}
+
+// toggledByKC reports whether kc can turn on and off every feature of t's
+// LANGUAGE_FEATURE_TOGGLED, so that both its main file and its
+// .disabled.kt variant run, with the features set by languageFlags.
+func toggledByKC(t *test) bool {
+	fs := t.values("LANGUAGE_FEATURE_TOGGLED")
+	for _, f := range fs {
+		if !kcToggles("+" + f) {
+			return false
+		}
+	}
+	return len(fs) > 0
 }
 
 // The states the language features of a test's LANGUAGE_FEATURE_TOGGLED
@@ -137,6 +150,9 @@ func toggledDefault(t *test) int {
 // says the main file's markup holds for both. The harness runs the file
 // whose features are as they are by default, which kc follows.
 func toggledSkip(t *test) string {
+	if toggledByKC(t) {
+		return ""
+	}
 	switch toggledDefault(t) {
 	case toggledNone:
 		return ""

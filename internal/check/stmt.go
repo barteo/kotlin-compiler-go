@@ -278,6 +278,15 @@ func (c *Checker) narrowAfter(s syntax.Stmt) {
 			alwaysEvaluated(s.Init, cast, returned)
 			notNull(s.Init)
 		}
+	case *syntax.Destructure:
+		// The componentN() calls' contracts: returns() implies
+		// (this@component1 != null) (AllowContractsOnSomeOperators), of
+		// the value too, which the declaration holds.
+		for i, vs := range append(slices.Clip(s.Stmts), s.Skipped...) {
+			if call, ok := vs.Init.(*syntax.Call); ok && i > 0 {
+				returned(call)
+			}
+		}
 	case *syntax.Assign:
 		// Not of the target, v = f(v), where it would be of v's new value.
 		target, isKey := c.narrowKeyOf(s.Target)
@@ -529,6 +538,10 @@ func (c *Checker) stmt(s syntax.Stmt, valueUsed bool, want types.Type) types.Typ
 				c.loopRanges = map[*syntax.Destructure]syntax.Pos{}
 			}
 			c.loopRanges[d] = s.Range.Pos()
+			if c.paramDestructs == nil {
+				c.paramDestructs = map[*syntax.Destructure]bool{}
+			}
+			c.paramDestructs[d] = true // the body may shadow the entries
 			s.Body.Stmts = append([]syntax.Stmt{d}, s.Body.Stmts...)
 		}
 		elem := types.IntType
@@ -793,7 +806,10 @@ func (c *Checker) varStmt(s *syntax.VarStmt) {
 	// follow.
 	if !s.Unnamed {
 		c.scope.shadow(s.Sym)
-		if !c.scope.declare(s.Sym) {
+		if !c.inParamDestructure && c.shadowParamEntry(s.Sym) {
+			// A local of the name of an entry of the lambda's
+			// destructured parameter shadows it.
+		} else if !c.scope.declare(s.Sym) {
 			c.errorf(s.P, "REDECLARATION", "conflicting declarations: %s", s.Name)
 			// And the local it conflicts with, as kotlinc.
 			for _, w := range c.scope.vars {
@@ -1003,6 +1019,7 @@ func (c *Checker) safeIncDec(u *syntax.Unary, recv syntax.Expr, build func(synta
 // syntax.DestructForm) are checked so too, but for the name-based one,
 // (val a, var b = p) = e, which is val t = e; val a = t.a; var b = t.p.
 func (c *Checker) destructure(s *syntax.Destructure) {
+	c.destructuringForm(s)
 	c.destructForm(s.Names, s.Form)
 	nameBased := s.Form.NameBased()
 	if s.Stmts == nil {
@@ -1014,16 +1031,20 @@ func (c *Checker) destructure(s *syntax.Destructure) {
 			if s.Form != nil && i < len(s.Form.Entries) {
 				e = s.Form.Entries[i]
 			}
-			if name == "_" && (!nameBased || e.Prop == "") {
-				// Nothing to declare: in the name-based form, (val _ =
-				// p) reads p, but (val _) is an error (destructForm).
-				continue
-			}
 			var t *syntax.TypeRef
 			if i < len(s.Types) {
 				t = s.Types[i]
 			}
-			vs := &syntax.VarStmt{P: s.P, Name: name, Mutable: s.Mutable, Type: t}
+			unnamed := s.Form.Unnamed(s.Names, i)
+			if unnamed && (!nameBased || e.Prop == "") {
+				// Nothing to declare: in the name-based form, (val _ =
+				// p) reads p, but (val _) is an error (destructForm).
+				if !nameBased {
+					s.Skipped = append(s.Skipped, c.componentStmt(s, tmp, i, t))
+				}
+				continue
+			}
+			vs := &syntax.VarStmt{P: s.P, Name: name, Mutable: s.Mutable, Type: t, Unnamed: unnamed}
 			if s.Form != nil {
 				vs.P = e.P
 				if s.Form.Full {
@@ -1049,11 +1070,7 @@ func (c *Checker) destructure(s *syntax.Destructure) {
 				m.P = at
 				vs.Init = m
 			} else {
-				m := &syntax.Member{X: id, Name: fmt.Sprintf("component%d", i+1)}
-				m.P = s.P
-				call := &syntax.Call{Fun: m}
-				call.P = s.P
-				vs.Init = call
+				vs.Init = c.componentStmt(s, tmp, i, t).Init
 			}
 			s.Stmts = append(s.Stmts, vs)
 		}
@@ -1073,7 +1090,16 @@ func (c *Checker) destructure(s *syntax.Destructure) {
 			c.componentEntry, c.componentAt = component, c.componentPos(s, vs)
 		}
 		n := len(c.errs)
+		param := i > 0 && c.paramDestructs[s]
+		c.inParamDestructure = param
 		c.varStmt(vs)
+		c.inParamDestructure = false
+		if param && vs.Sym != nil {
+			if c.paramEntries == nil {
+				c.paramEntries = map[*types.VarSym]bool{}
+			}
+			c.paramEntries[vs.Sym] = true
+		}
 		c.nameBasedRead, c.componentEntry = nil, ""
 		if call != nil && i > 0 {
 			c.componentMissing(s, vs, component, n)
@@ -1081,13 +1107,65 @@ func (c *Checker) destructure(s *syntax.Destructure) {
 		if call == nil || i == 0 || call.Sym == nil {
 			continue
 		}
-		if call.Sym.Name != component {
-			// t.componentN() invokes the value of a property componentN,
-			// which isn't an operator.
-			c.errorf(vs.P, "NOT_FUNCTION_AS_OPERATOR", "property '%s' cannot be used as operator", component)
-		} else if !call.Sym.Operator {
-			c.errorf(s.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s'", call.Sym.Name)
+		c.componentOperator(s, vs, call, component)
+	}
+	for _, vs := range s.Skipped {
+		call := vs.Init.(*syntax.Call)
+		component := call.Fun.(*syntax.Member).Name
+		n := len(c.errs)
+		if vs.Type != nil {
+			t := c.resolveType(vs.Type)
+			c.componentEntry, c.componentAt = component, c.componentPos(s, vs)
+			c.componentMismatch(c.value(call, t), t)
+			c.componentEntry = ""
+		} else {
+			c.value(call, noWant)
 		}
+		c.componentMissing(s, vs, component, n)
+		if call.Sym != nil {
+			c.componentOperator(s, vs, call, component)
+		}
+	}
+}
+
+// componentStmt returns entry i of destructuring declaration s, of type t,
+// as val _ = tmp.componentN().
+func (c *Checker) componentStmt(s *syntax.Destructure, tmp string, i int, t *syntax.TypeRef) *syntax.VarStmt {
+	id := &syntax.Ident{Name: tmp}
+	id.P = s.P
+	m := &syntax.Member{X: id, Name: fmt.Sprintf("component%d", i+1)}
+	m.P = s.P
+	call := &syntax.Call{Fun: m}
+	call.P = s.P
+	if c.componentCalls == nil {
+		c.componentCalls = map[*syntax.Call]bool{}
+	}
+	c.componentCalls[call] = true
+	vs := &syntax.VarStmt{P: s.P, Name: "_", Type: t, Init: call}
+	if s.Form != nil && i < len(s.Form.Entries) {
+		vs.P = s.Form.Entries[i].P
+	}
+	return vs
+}
+
+// conventionCall reports whether x is the call of an operator function
+// that a convention makes, x[i] or a destructuring declaration's
+// componentN(), but that isn't marked Operator: each reports a function
+// without the modifier itself (index, componentOperator). As for an
+// operator call, such a member gives way to an operator extension.
+func (c *Checker) conventionCall(x *syntax.Call) bool {
+	return c.indexCalls[x] || c.componentCalls[x]
+}
+
+// componentOperator reports a componentN() call of entry vs of s that
+// isn't an operator function's.
+func (c *Checker) componentOperator(s *syntax.Destructure, vs *syntax.VarStmt, call *syntax.Call, component string) {
+	if call.Sym.Name != component {
+		// t.componentN() invokes the value of a property componentN,
+		// which isn't an operator.
+		c.errorf(vs.P, "NOT_FUNCTION_AS_OPERATOR", "property '%s' cannot be used as operator", component)
+	} else if !call.Sym.Operator {
+		c.errorf(s.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s'", call.Sym.Name)
 	}
 }
 
@@ -1099,7 +1177,7 @@ func (c *Checker) destructForm(names []string, f *syntax.DestructForm) {
 		return
 	}
 	for i, e := range f.Entries {
-		if i < len(names) && names[i] == "_" && e.Prop == "" {
+		if i < len(names) && f.Unnamed(names, i) && e.Prop == "" {
 			c.errorf(e.P, "NAME_BASED_DESTRUCTURING_UNDERSCORE_WITHOUT_RENAMING", "underscore in name-based destructuring without renaming is forbidden")
 		}
 	}
