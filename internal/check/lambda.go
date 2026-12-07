@@ -1,8 +1,10 @@
 package check
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -182,10 +184,9 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 		// = { it.length }, or return { ... } from a fun f(): Runnable.
 		m, ft := c.samTarget(want.Flex())
 		if m != nil && m.Composable {
-			// composableSAM makes an object of one passed as an
-			// argument only (see argValue).
-			c.unsupported(x.P, "compose", "lambdas converted to fun interfaces with composable functions but as arguments are not supported")
-			return types.InvalidType
+			// An object, as of one passed as an argument (see
+			// argValue): val l: Labeler = { ... }.
+			return c.composableSAMLambda(x, m, ft, want.Flex().NonNull())
 		}
 		if m != nil {
 			ps, r, _ := funcParts(ft)
@@ -2350,8 +2351,8 @@ func (c *Checker) argValue(arg *syntax.Expr, p types.Type, f *types.FunSym) type
 	return c.value(a, p)
 }
 
-// composableSAM returns the object expression that lambda l is, passed
-// for a parameter of fun interface type p, whose method m, of function
+// composableSAM returns the object expression that lambda l is, expected
+// to be of fun interface type p, whose method m, of function
 // type ft, is composable, as kotlinc's plugin compiles it: an object whose
 // composable override of m has the lambda's body,
 //
@@ -2479,6 +2480,93 @@ func composableSAM(l *syntax.Lambda, m *types.FunSym, ft, p types.Type) *syntax.
 	x := &syntax.ObjectExpr{Decl: cd}
 	x.P = l.P
 	return x
+}
+
+// composableSAMLambda checks lambda l, expected to be of fun interface p,
+// whose method m, of function type ft, is composable, where it isn't an
+// argument whose place argValue can take: val l: Labeler = { ... }, or one
+// passed to a generic function. It is composableSAM's object, which it
+// checks and keeps in c.samObjs until placeSAMObjects puts it in l's place
+// in the tree; l's body, now the object's method's, is left empty, so that
+// what reads the tree before then doesn't see it, and its returns from
+// the method, twice. A lambda checked again keeps its object.
+func (c *Checker) composableSAMLambda(l *syntax.Lambda, m *types.FunSym, ft, p types.Type) types.Type {
+	if _, ok := c.samObjs[l]; ok {
+		return l.T
+	}
+	obj := composableSAM(l, m, ft, p)
+	if obj == nil {
+		c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions that destructure parameters or name the interface's members are not supported")
+		return types.InvalidType
+	}
+	c.value(obj, p)
+	l.Body = &syntax.Block{P: l.Body.P}
+	if c.samObjs == nil {
+		c.samObjs = map[*syntax.Lambda]*syntax.ObjectExpr{}
+	}
+	c.samObjs[l] = obj
+	l.T = p
+	return p
+}
+
+// placeSAMObjects replaces the lambdas of c.samObjs that tree v, a
+// statement or declaration, holds where an expression may be with their
+// objects (see composableSAMLambda).
+func (c *Checker) placeSAMObjects(v reflect.Value) {
+	if len(c.samObjs) == 0 {
+		return
+	}
+	seen := map[uintptr]bool{}
+	var walk func(v reflect.Value)
+	walk = func(v reflect.Value) {
+		switch v.Kind() {
+		case reflect.Pointer:
+			if v.IsNil() || v.Type().Elem().PkgPath() != posType.PkgPath() || seen[v.Pointer()] {
+				return
+			}
+			seen[v.Pointer()] = true
+			walk(v.Elem())
+		case reflect.Interface:
+			if v.IsNil() {
+				return
+			}
+			if !v.CanInterface() {
+				return // reached through an unexported field
+			}
+			if l, ok := v.Interface().(*syntax.Lambda); ok && v.CanSet() {
+				if obj, ok := c.samObjs[l]; ok && reflect.TypeOf(obj).Implements(v.Type()) {
+					v.Set(reflect.ValueOf(obj))
+					delete(c.samObjs, l)
+					return
+				}
+			}
+			walk(v.Elem())
+		case reflect.Slice:
+			for i := range v.Len() {
+				walk(v.Index(i))
+			}
+		case reflect.Struct:
+			if v.Type().PkgPath() != posType.PkgPath() {
+				return
+			}
+			for i := range v.NumField() {
+				walk(v.Field(i))
+			}
+		}
+	}
+	walk(v)
+}
+
+// unplacedSAMObjects reports the lambdas of c.samObjs that placeSAMObjects
+// found no place of, which kc doesn't compile.
+func (c *Checker) unplacedSAMObjects() {
+	ls := slices.SortedFunc(maps.Keys(c.samObjs), func(a, b *syntax.Lambda) int {
+		return cmp.Or(cmp.Compare(a.P.Line, b.P.Line), cmp.Compare(a.P.Col, b.P.Col))
+	})
+	for _, l := range ls {
+		c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions are not supported here")
+	}
+	clear(c.samObjs)
 }
 
 // lambdaFits reports whether a lambda can be passed for a parameter of
@@ -4138,9 +4226,17 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 		}
 	}
 	if sam != nil && sam.Composable {
-		// One passed to a generic function, which composableSAM doesn't
-		// make an object of.
-		c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions passed to generic functions are not supported")
+		// One passed to a generic function is an object too (see
+		// composableSAMLambda), of the interface the call's variables
+		// make it: it is checked as such, so they can't be inferred
+		// from its body.
+		q := s.apply(pt).Flex().NonNull()
+		m, f := c.samTarget(q)
+		if q.HasVars() || m == nil {
+			c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions whose type arguments are inferred from them are not supported")
+			return
+		}
+		l.T = c.composableSAMLambda(l, m, f, q)
 		return
 	}
 	params, ret, ok := funcParts(ft)
