@@ -142,6 +142,12 @@ func (p *sigParser) typeParams(owner any, annots [][]string, marked bool) []*typ
 		if i < len(annots) {
 			as = annots[i]
 		}
+		if p.t.javaTypes {
+			// T extends @Unmodifiable List<String>: the read-only List.
+			for j, b := range tp.Bounds {
+				tp.Bounds[j] = withMutability(as, b)
+			}
+		}
 		if marked {
 			// Null-marked: T and T extends @NonNull Object are T : Any,
 			// and T extends @Nullable Object is T : Any?, whose uses are

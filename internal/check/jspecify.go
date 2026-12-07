@@ -65,7 +65,7 @@ func (t *classTable) loadJava(name string) (*classfile.Info, error) {
 
 // javaView returns info, the class path's, as loadJava returns it.
 func (t *classTable) javaView(info *classfile.Info) *classfile.Info {
-	if t.jspecifyStrict() || info.Kotlin != nil {
+	if t.jspecifyStrict() && t.annView == nil || info.Kotlin != nil {
 		return info
 	}
 	root := t.root()
@@ -76,24 +76,46 @@ func (t *classTable) javaView(info *classfile.Info) *classfile.Info {
 	return v.(*classfile.Info)
 }
 
+// viewDesc returns what stands for the annotation of descriptor a in the
+// view of a Java class that jspecifyView makes, "" if it is absent there,
+// and whether that differs from a. typeUse is set for a type annotation
+// (classfile.TypeNull, or one on a type parameter's bound).
+func (t *classTable) viewDesc(a string, typeUse bool) (string, bool) {
+	if w, ok := jspecifyWarn[a]; ok {
+		switch {
+		case t.jspecifyStrict():
+			return a, false
+		case t.jspecify == LevelWarn:
+			return w, true
+		}
+		return "", true
+	}
+	if r, ok := t.annView[a]; ok {
+		if typeUse {
+			return r.typeUse, true
+		}
+		return r.decl, true
+	}
+	return a, false
+}
+
 // jspecifyView returns info, or a copy of it in which jSpecify's
 // annotations are as t.jspecify, warn or ignore, makes them: Chromium's
-// (jspecifyWarn), or absent. Those on the top of type parameters' bounds
+// (jspecifyWarn), or absent, and the other annotations whose report
+// levels -Xnullability-annotations changes are as t.annView makes them.
+// Those of jSpecify on the top of type parameters' bounds
 // (BoundAnnotations) are Chromium's too at warn, which give the bounds
-// for warnings only (types.TypeParamSym.WarnBound); the type annotations
-// on bounds are absent at either, and no class or method is null-marked
-// by them.
+// for warnings only (types.TypeParamSym.WarnBound); its type annotations
+// inside bounds are absent at either. What is null-marked is read again
+// from the annotations of the view where they differ.
 func (t *classTable) jspecifyView(info *classfile.Info) *classfile.Info {
-	warn := t.jspecify == LevelWarn
-	adjust := func(as []string) []string {
-		if !slices.ContainsFunc(as, func(a string) bool { _, ok := jspecifyWarn[a]; return ok }) {
+	adjust := func(as []string, typeUse bool) []string {
+		if !slices.ContainsFunc(as, func(a string) bool { _, changed := t.viewDesc(a, typeUse); return changed }) {
 			return as
 		}
 		out := make([]string, 0, len(as))
 		for _, a := range as {
-			if w, ok := jspecifyWarn[a]; !ok {
-				out = append(out, a)
-			} else if warn {
+			if w, _ := t.viewDesc(a, typeUse); w != "" {
 				out = append(out, w)
 			}
 		}
@@ -102,7 +124,7 @@ func (t *classTable) jspecifyView(info *classfile.Info) *classfile.Info {
 	bounds := func(bs [][]string) [][]string {
 		var out [][]string
 		for i, as := range bs {
-			if kept := adjust(as); !slices.Equal(kept, as) {
+			if kept := adjust(as, true); !slices.Equal(kept, as) {
 				if out == nil {
 					out = slices.Clone(bs)
 				}
@@ -117,8 +139,8 @@ func (t *classTable) jspecifyView(info *classfile.Info) *classfile.Info {
 	typeNulls := func(ns []classfile.TypeNull) []classfile.TypeNull {
 		var out []classfile.TypeNull
 		for i, n := range ns {
-			w, ok := jspecifyWarn[n.Desc]
-			if !ok {
+			w, changed := t.viewDesc(n.Desc, true)
+			if !changed {
 				if out != nil {
 					out = append(out, n)
 				}
@@ -127,7 +149,8 @@ func (t *classTable) jspecifyView(info *classfile.Info) *classfile.Info {
 			if out == nil {
 				out = append(make([]classfile.TypeNull, 0, len(ns)), ns[:i]...)
 			}
-			if warn && n.Target != classfile.TargetClassTypeParamBound && n.Target != classfile.TargetTypeParamBound {
+			_, jspecify := jspecifyWarn[n.Desc]
+			if w != "" && (!jspecify || n.Target != classfile.TargetClassTypeParamBound && n.Target != classfile.TargetTypeParamBound) {
 				n.Desc = w
 				out = append(out, n)
 			}
@@ -137,29 +160,34 @@ func (t *classTable) jspecifyView(info *classfile.Info) *classfile.Info {
 		}
 		return out
 	}
-	members := func(ms []classfile.Member) []classfile.Member {
+	members := func(ms []classfile.Member, methods bool) []classfile.Member {
 		out := slices.Clone(ms)
 		for i := range out {
 			m := &out[i]
-			m.Annotations = adjust(m.Annotations)
+			as := adjust(m.Annotations, false)
+			if methods && (!t.jspecifyStrict() || !slices.Equal(as, m.Annotations)) {
+				m.NullMarked = classfile.NullMarkedOf(as)
+			}
+			m.Annotations = as
 			if m.ParamAnnotations != nil {
 				ps := make([][]string, len(m.ParamAnnotations))
 				for j, as := range m.ParamAnnotations {
-					ps[j] = adjust(as)
+					ps[j] = adjust(as, false)
 				}
 				m.ParamAnnotations = ps
 			}
 			m.BoundAnnotations = bounds(m.BoundAnnotations)
 			m.TypeNulls = typeNulls(m.TypeNulls)
-			m.NullMarked = 0
 		}
 		return out
 	}
 	v := *info
-	v.Visible, v.Invisible = adjust(info.Visible), adjust(info.Invisible)
-	v.Fields, v.Methods = members(info.Fields), members(info.Methods)
+	v.Visible, v.Invisible = adjust(info.Visible, false), adjust(info.Invisible, false)
+	if !t.jspecifyStrict() || !slices.Equal(v.Visible, info.Visible) || !slices.Equal(v.Invisible, info.Invisible) {
+		v.NullMarked = classfile.NullMarkedOf(v.Visible, v.Invisible)
+	}
+	v.Fields, v.Methods = members(info.Fields, false), members(info.Methods, true)
 	v.BoundAnnotations = bounds(info.BoundAnnotations)
 	v.TypeNulls = typeNulls(info.TypeNulls)
-	v.NullMarked = 0
 	return &v
 }

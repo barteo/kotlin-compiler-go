@@ -2,7 +2,7 @@ package classfile
 
 import "strings"
 
-// TypeNull is a nullability annotation on a type in a field's, method's
+// TypeNull is a nullability annotation, or a mutability one, on a type in a field's, method's
 // or class's signature, as a type annotation (JVMS 4.7.20) has it: on a
 // type argument, an array's element type or a wildcard's bound, as
 // List<@Nullable String> or @NonNull T [], or at the top of a member's
@@ -33,7 +33,9 @@ type TypeNull struct {
 // typeNullNames are the simple names of the annotations TypeNulls keeps.
 var typeNullNames = map[string]bool{"NotNull": true, "Nullable": true, "NonNull": true, "Nonnull": true,
 	"CheckForNull": true, "PossiblyNull": true, "NullableDecl": true, "NonNullDecl": true,
-	"NullnessUnspecified": true}
+	"NullnessUnspecified": true,
+	// The mutability annotations, which K2 reads alike.
+	"ReadOnly": true, "Mutable": true, "Unmodifiable": true, "UnmodifiableView": true}
 
 // IsTypeNullName reports whether an annotation's simple name may be that
 // of a nullability annotation that a TypeNull records.

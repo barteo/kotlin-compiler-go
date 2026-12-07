@@ -15,7 +15,7 @@ import (
 // @Nullable or a project's @MyNonnull) and its defaults
 // (@TypeQualifierDefault, as @ParametersAreNonnullByDefault or Spring's
 // @NonNullApi on a package), androidx's RecentlyNonNull and
-// RecentlyNullable, Vert.x's @Nullable, and Chromium's annotations, which
+// RecentlyNullable, and Chromium's annotations, which
 // kotlinc 2.5 reads as jSpecify's (KT-88415) but only warns by before
 // Kotlin 2.7: @Nullable and @NonNull, type annotations that are on the top
 // of a declaration's type, and the defaults of @NullMarked and
@@ -24,6 +24,9 @@ import (
 // (types.WarnNull): RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS
 // where it is nullable, TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS where it
 // is not null, and the null checks, such as UNNECESSARY_SAFE_CALL.
+// -Xnullability-annotations sets the levels of these and of the
+// annotations kotlinc always reads, through the view of a Java class
+// that loadJava returns (see nullannot.go).
 //
 // -Xjsr305 (JSR305) sets the report levels of JSR-305's nicknames and
 // defaults, each of which an annotation class's @UnderMigration status
@@ -40,7 +43,6 @@ import (
 const (
 	androidxRecentlyNonNull  = "Landroidx/annotation/RecentlyNonNull;"
 	androidxRecentlyNullable = "Landroidx/annotation/RecentlyNullable;"
-	vertxNullable            = "Lio/vertx/codegen/annotations/Nullable;"
 	chromiumNonNull          = "Lorg/chromium/build/annotations/NonNull;"
 	chromiumNullable         = "Lorg/chromium/build/annotations/Nullable;"
 	chromiumNullMarked       = "Lorg/chromium/build/annotations/NullMarked;"
@@ -349,7 +351,7 @@ func (t *classTable) jsr305Nulls(own []string, scopes []jsr305Scope, pos string,
 		switch a {
 		case androidxRecentlyNonNull, chromiumNonNull:
 			w.add(types.WarnNotNull)
-		case androidxRecentlyNullable, vertxNullable, chromiumNullable:
+		case androidxRecentlyNullable, chromiumNullable:
 			w.add(types.WarnNullable)
 		default:
 			if ji := t.jsr305Annotation(a, 0); ji.nickname && ji.level != LevelIgnore {
@@ -470,7 +472,7 @@ func (t *classTable) warnAsArg(own []string, scopes []jsr305Scope, pos string) b
 			return false
 		}
 		switch a {
-		case androidxRecentlyNonNull, chromiumNonNull, androidxRecentlyNullable, vertxNullable, chromiumNullable:
+		case androidxRecentlyNonNull, chromiumNonNull, androidxRecentlyNullable, chromiumNullable:
 			return false
 		}
 		if ji := t.jsr305Annotation(a, 0); a == jsr305Unknown || ji.nickname && ji.level != LevelIgnore {
@@ -563,7 +565,7 @@ func (t *classTable) nullabilityDesc(d string) bool {
 		return true
 	}
 	switch d {
-	case androidxRecentlyNonNull, androidxRecentlyNullable, vertxNullable, chromiumNonNull, chromiumNullable, jsr305Unknown:
+	case androidxRecentlyNonNull, androidxRecentlyNullable, chromiumNonNull, chromiumNullable, jsr305Unknown:
 		return true
 	}
 	ji := t.jsr305Annotation(d, 0)

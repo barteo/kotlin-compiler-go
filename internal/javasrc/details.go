@@ -84,7 +84,9 @@ func (r *resolver) annotations(as []*Annotation) []classfile.Annotation {
 // nullability returns.
 var nullabilityNames = map[string]bool{"NotNull": true, "Nullable": true, "NonNull": true, "Nonnull": true,
 	"CheckForNull": true, "PossiblyNull": true, "NullableDecl": true, "NonNullDecl": true,
-	"RecentlyNullable": true, "RecentlyNonNull": true, "NullnessUnspecified": true}
+	"RecentlyNullable": true, "RecentlyNonNull": true, "NullnessUnspecified": true,
+	// The mutability annotations, which the checker reads alike.
+	"ReadOnly": true, "Mutable": true, "Unmodifiable": true, "UnmodifiableView": true}
 
 // nullability returns the descriptors of those of as that may be
 // nullability annotations, such as @org.jetbrains.annotations.NotNull,
@@ -144,22 +146,23 @@ func (r *resolver) starNullability(name string) string {
 		return ""
 	}
 	for _, imp := range r.c.file.Imports {
-		if imp.Star && !imp.Static && nullabilityPackages[imp.Name] {
+		if imp.Star && !imp.Static && nullabilityPackages[imp.Name] && (imp.Name != "kotlin.annotations.jvm" || name == "ReadOnly" || name == "Mutable") {
 			return "L" + strings.ReplaceAll(imp.Name, ".", "/") + "/" + name + ";"
 		}
 	}
 	return ""
 }
 
-// nullabilityPackages are the packages of the nullability annotations
-// that kotlinc reads.
+// nullabilityPackages are the packages of the nullability and mutability
+// annotations that kotlinc reads: kotlin.annotations.jvm's are its
+// ReadOnly and Mutable only.
 var nullabilityPackages = map[string]bool{"org.jetbrains.annotations": true, "androidx.annotation": true,
 	"android.support.annotation": true, "android.annotation": true, "com.android.annotations": true,
 	"org.eclipse.jdt.annotation": true, "org.checkerframework.checker.nullness.qual": true,
 	"org.checkerframework.checker.nullness.compatqual": true, "edu.umd.cs.findbugs.annotations": true,
 	"lombok": true, "io.reactivex.annotations": true, "io.reactivex.rxjava3.annotations": true,
 	"javax.annotation": true, "org.jspecify.annotations": true, "org.jspecify.nullness": true,
-	"org.chromium.build.annotations": true}
+	"org.chromium.build.annotations": true, "kotlin.annotations.jvm": true}
 
 // methodAnnotations returns the descriptors of a method's annotations as
 // its class file's member lists them: all of them, as annotationNames

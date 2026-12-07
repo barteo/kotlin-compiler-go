@@ -28,9 +28,10 @@ func (c *Checker) subtype(t, u types.Type) bool {
 // type: Kotlin sees java.util.List as (Mutable)List, which also takes
 // read-only lists. Not one with a contravariant argument, List<? super T>,
 // which only a mutable collection can be: MutableList<in T>. So is one
-// that an annotation made nullable or non-null (see types.Type.F).
+// that an annotation made nullable or non-null (see types.Type.F), but
+// not one that a mutability annotation made mutable (types.Type.Q).
 func readOnlyView(u types.Type) (types.Type, bool) {
-	if !u.P && !u.F || u.K != types.Class || u.C.ReadOnly == nil {
+	if !u.P && !u.F || u.Q || u.K != types.Class || u.C.ReadOnly == nil {
 		return u, false
 	}
 	if u.A != nil && slices.ContainsFunc(u.A.List, func(a types.Arg) bool { return a.V == types.In }) {

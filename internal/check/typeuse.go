@@ -53,6 +53,75 @@ func nullKindOf(as []string) nullKind {
 	return nullNone
 }
 
+// javaMutability are the mutability annotations kotlinc reads on Java
+// declarations, by descriptor: true for those that make a Java collection
+// type the read-only collection (READ_ONLY_ANNOTATIONS), false for the
+// mutable one (MUTABLE_ANNOTATIONS). At report level warn they stand as
+// warnReadOnlyDesc and warnMutableDesc (see annotationView).
+var javaMutability = map[string]bool{
+	"Lorg/jetbrains/annotations/ReadOnly;":         true,
+	"Lorg/jetbrains/annotations/Unmodifiable;":     true,
+	"Lorg/jetbrains/annotations/UnmodifiableView;": true,
+	"Lkotlin/annotations/jvm/ReadOnly;":            true,
+	"Lorg/jetbrains/annotations/Mutable;":          false,
+	"Lkotlin/annotations/jvm/Mutable;":             false,
+}
+
+// The descriptors that stand for the mutability annotations of report
+// level warn among a Java declaration's (see annotationView), which no
+// class has.
+const (
+	warnReadOnlyDesc = "L!warn/ReadOnly;"
+	warnMutableDesc  = "L!warn/Mutable;"
+)
+
+// mutabilityOf returns whether the mutability annotations among as make a
+// Java collection type read-only, mutable, or neither: none, or both.
+func mutabilityOf(as []string) (readOnly, mutable bool) {
+	for _, a := range as {
+		if ro, ok := javaMutability[a]; ok {
+			readOnly, mutable = readOnly || ro, mutable || !ro
+		}
+	}
+	return readOnly && !mutable, mutable && !readOnly
+}
+
+// warnMutOf returns the mutability, for warnings, that the annotations
+// among as of report level warn give a Java collection type t.
+func warnMutOf(as []string, t types.Type) types.WarnMut {
+	if !javaCollection(t) || !t.P && !t.F {
+		return types.WarnMutNone
+	}
+	readOnly, mutable := slices.Contains(as, warnReadOnlyDesc), slices.Contains(as, warnMutableDesc)
+	switch {
+	case readOnly && !mutable:
+		return types.WarnReadOnly
+	case mutable && !readOnly:
+		return types.WarnMutable
+	}
+	return types.WarnMutNone
+}
+
+// withMutability returns t, a type of a Java declaration, as the
+// mutability annotations among as make it, as K2 enhances it: a Java
+// collection, which is both the mutable collection and the read-only one,
+// the read-only one alone, List<T>! for @Unmodifiable List<T>, or the
+// mutable one (types.Type.Q). Its nullability is left as it is.
+func withMutability(as []string, t types.Type) types.Type {
+	if !javaCollection(t) || !t.P && !t.F {
+		return t
+	}
+	switch readOnly, mutable := mutabilityOf(as); {
+	case readOnly:
+		t.C, t.F = t.C.ReadOnly, false
+	case mutable && t.P:
+		t.Q = true
+	case mutable:
+		t.F = false
+	}
+	return t
+}
+
 // typeUse enhances the type of a Java declaration, or of a class's
 // supertype, by the nullability type annotations inside it and the
 // defaults of null-marked code.
@@ -141,6 +210,7 @@ func (u *typeUse) applyIn(t types.Type, path []classfile.PathStep, top bool, def
 	kind := nullNone
 	if !top {
 		kind, def = u.kindAt(path, def)
+		t = withMutability(u.nulls[pathKey(path)], t)
 	}
 	if t.K == types.Class && t.A != nil {
 		args := slices.Clone(t.A.List)

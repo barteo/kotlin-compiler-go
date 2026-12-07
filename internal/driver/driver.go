@@ -129,6 +129,10 @@ type Options struct {
 	// JSpecify is kotlinc's -Xjspecify-annotations, check.ParseJSpecify's
 	// level, zero for its default, strict: see check.Library.SetJSpecify.
 	JSpecify check.ReportLevel
+	// NullabilityAnnotations is kotlinc's -Xnullability-annotations, as
+	// check.ParseNullabilityAnnotations reads it: see
+	// check.Library.SetNullabilityAnnotations.
+	NullabilityAnnotations check.NullabilityAnnotations
 	// Libraries, if set, keeps the class path and library for later
 	// compiles of the same configuration, and gives this compile those
 	// of an earlier one: see Libraries.
@@ -277,6 +281,7 @@ func newLibrary(cp *classpath.Path, opts Options) *check.Library {
 	lib.SetAPIVersion(opts.APIVersion)
 	lib.SetJSR305(opts.JSR305)
 	lib.SetJSpecify(opts.JSpecify)
+	lib.SetNullabilityAnnotations(opts.NullabilityAnnotations)
 	if opts.KeepHidden {
 		lib.KeepHidden()
 	}

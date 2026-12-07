@@ -1073,6 +1073,15 @@ func (l *Library) SetJSpecify(level ReportLevel) {
 	l.t.jspecify = level
 }
 
+// SetNullabilityAnnotations has the library read Java's nullability
+// annotations at the report levels n gives them, kotlinc's
+// -Xnullability-annotations (see ParseNullabilityAnnotations), and the
+// others at their defaults. jSpecify's level is SetJSpecify's. Call it
+// before the library loads a class.
+func (l *Library) SetNullabilityAnnotations(n NullabilityAnnotations) {
+	l.t.annView = annotationView(n)
+}
+
 // Class returns the class of the class path with Kotlin class ID id
 // (a/b/Outer.Inner), as Kotlin sees it: kotlin/String is java/lang/String,
 // kotlin/collections/List java/util/List; nil if there is none. The
