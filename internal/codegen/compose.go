@@ -406,6 +406,11 @@ func (g *gen) restartLambda(fd *syntax.FunDecl) {
 			g.code.Local(cf.ALOAD, 0)
 			captures += "L" + g.cls.Name + ";"
 		}
+		for _, p := range f.Contexts {
+			// Its context parameters, which come first.
+			g.code.Local(loadOp(p.Type), g.slot(p))
+			captures += paramDesc(p.Type)
+		}
 		if r := fd.RecvSym; r != nil {
 			g.code.Local(loadOp(r.Type), g.slot(r))
 			captures += paramDesc(r.Type)

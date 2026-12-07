@@ -1808,8 +1808,17 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 }
 
 // loadDelegate pushes the delegate of class delegation st, in a method of
-// the class: its field, $$delegate_N, or the field of the property it is.
+// the class: its field, $$delegate_N, or the field of the property it is,
+// or in a value class's static method, its value.
 func (g *gen) loadDelegate(st *syntax.SuperType) {
+	if u := g.owner.Underlying; g.valueThis && u != nil {
+		// A value class's static method: its value is the delegate.
+		g.code.Local(loadOp(u.Type), 0)
+		if types.Unboxed(u.Type) {
+			g.boxValue(u.Type)
+		}
+		return
+	}
 	g.code.Local(cf.ALOAD, 0)
 	fd := desc(st.T)
 	p := g.owner.Prop(st.Field)

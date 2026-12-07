@@ -39,6 +39,58 @@ class WrappedOutline(s: Outline) : Outline by s
 
 open class OpenWrappedOutline(val s: Outline) : Outline by s
 
+// Member extensions, whose delegated members call the delegate's on
+// their receivers.
+interface Marks {
+    @Composable
+    fun String.Mark(n: Int)
+
+    val String.marked: String
+        @Composable get
+}
+
+class Marker(val tag: String) : Marks {
+    @Composable
+    override fun String.Mark(n: Int) {
+        Runs.hit("mark $this")
+        Text("$tag $this $n")
+    }
+
+    override val String.marked: String
+        @Composable get() = "[$this $tag]"
+}
+
+class WrappedMarks(m: Marks) : Marks by m
+
+open class OpenWrappedMarks(m: Marks) : Marks by m
+
+// Context parameters, which the delegated member passes on, as the
+// restart group's lambda does.
+interface Contextual {
+    context(prefix: String)
+    @Composable
+    fun Say(n: Int)
+}
+
+class Sayer : Contextual {
+    context(prefix: String)
+    @Composable
+    override fun Say(n: Int) {
+        Runs.hit("say $prefix")
+        Text("$prefix says $n")
+    }
+}
+
+class WrappedSayer(c: Contextual) : Contextual by c
+
+// A value class's: static methods that call the delegate's on the value,
+// and the instance methods that call those.
+@JvmInline
+value class ValueOutline(val s: Outline) : Outline by s
+
+@JvmInline
+value class ValueMarks(val m: Marks) : Marks by m
+
 // The library's interface, whose composable has default values.
 class StyledBy(s: Styled) : Styled by s {
     @Composable
@@ -55,4 +107,17 @@ fun Delegation(n: Int) {
     val styled = StyledBy(BaseStyled())
     styled.Chip("chip")
     with(styled) { Text("ab".decorated()) }
+    with(WrappedMarks(Marker("wm"))) {
+        "a".Mark(n)
+        Text("b".marked)
+    }
+    with(OpenWrappedMarks(Marker("om"))) { "c".Mark(n) }
+    val v = ValueOutline(Plate(3))
+    v.Draw("v")
+    Text("value area ${v.area} sum ${v.Sum(n)}")
+    with(ValueMarks(Marker("vm"))) {
+        "d".Mark(n)
+        Text("e".marked)
+    }
+    with("ctx") { WrappedSayer(Sayer()).Say(n) }
 }

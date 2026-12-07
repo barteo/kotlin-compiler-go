@@ -585,7 +585,7 @@ func (w *composeWalk) call(x *syntax.Call) bool {
 	case composable:
 		w.event()
 		return true
-	case inlined:
+	case inlined && !x.Ungrouped:
 		w.pend(&x.Group)
 	}
 	return found

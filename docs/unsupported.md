@@ -622,8 +622,6 @@ Not supported yet:
 
 - composables with bodies in interfaces compiled without JVM default
   methods (`-jvm-default=disable`);
-- composable member extensions of an interface a class delegates
-  (`by`), and composables a value class delegates;
 - references to composables where a function type that isn't
   composable, or a `KFunctionN`, is expected, which `kotlinc` reports as
   type mismatches (with no expected type, `val r = ::Item`, a reference

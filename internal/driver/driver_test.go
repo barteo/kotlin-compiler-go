@@ -2858,7 +2858,6 @@ func TestCompose(t *testing.T) {
 		"return to forEach":      "@Composable fun A() { listOf(1).forEach f@{ lib.Row { return@f } } }",
 		"return to key":          "@Composable fun A() { androidx.compose.runtime.key(1) k@{ lib.Row { return@k } } }",
 		"return to value lambda": "@Composable fun A() { lib.Measure m@{ lib.Row { return@m 1 }; 2 } }",
-		"delegated member ext":   "interface I { @Composable fun String.f() }\nclass C(i: I) : I by i",
 	} {
 		t.Run("unsupported "+name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "a.kt")

@@ -434,7 +434,8 @@ func memberExtMethods(cls *types.ClassSym, name string) []*types.FunSym {
 
 // dropOverridden drops the member extensions that one before them, of a
 // subtype, overrides: they have the same receiver and parameters, and JVM
-// name, which tells apart those for value classes of one underlying type.
+// name, which tells apart those for value classes of one underlying type,
+// the instance method's of a value class's.
 func dropOverridden(fs []*types.FunSym) []*types.FunSym {
 	seen := map[string]bool{}
 	out := fs[:0:0]
@@ -455,7 +456,7 @@ func dropOverridden(fs []*types.FunSym) []*types.FunSym {
 			// comes first, as in a class file's descriptor.
 			d = "(" + r + d[1:]
 		}
-		d = f.JVM() + d
+		d = types.InstanceJVM(f) + d // a value class's, not its static -impl
 		if seen[d] {
 			continue
 		}

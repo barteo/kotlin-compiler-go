@@ -1888,6 +1888,9 @@ type Call struct {
 	// inline function that isn't composable, whose inlined lambda calls
 	// composables, as on a loop (see While.Group).
 	Group bool
+	// Ungrouped is set on such a call that the checker writes for code
+	// a compiler plugin generates without one, which never gets a group.
+	Ungrouped bool
 	// ArgMap gives the parameter of Sym each argument is passed to, if
 	// that is not the one at its position: with varargs, omitted default
 	// arguments or a trailing lambda.
