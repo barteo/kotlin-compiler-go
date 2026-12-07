@@ -82,6 +82,17 @@ func (g *gen) objectExpr(x *syntax.ObjectExpr) {
 	g.code.Invoke(cf.INVOKESPECIAL, name, "<init>", anonCtorDesc(cd))
 }
 
+// objectInInline reports whether object expression cd is in an inline
+// function of the program, whose copies may copy its class.
+func objectInInline(cd *syntax.ClassDecl) bool {
+	if f := cd.EnclosingFun; f != nil {
+		if fd, ok := f.Decl.(*syntax.FunDecl); ok && fd.Inline {
+			return true
+		}
+	}
+	return false
+}
+
 // reifiedOwner returns the inline function with reified type parameters
 // that object expression cd is in, or nil.
 func reifiedOwner(cd *syntax.ClassDecl) *types.FunSym {
