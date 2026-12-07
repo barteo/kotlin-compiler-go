@@ -2234,6 +2234,15 @@ func (c *Checker) checkBoundsOf(t types.Type, ref *syntax.TypeRef, n int) {
 // of: String? or an unbounded T for a T in a @NullMarked class, in
 // jSpecify's warn mode. Its bounds themselves are known to hold.
 func (c *Checker) warnBoundViolated(p syntax.Pos, tp *types.TypeParamSym, t types.Type) {
+	c.warnBoundViolatedAs(p, tp, t, false)
+}
+
+// warnBoundViolatedAs is warnBoundViolated, of an argument of a
+// typealias's expansion that its use doesn't write if expanded:
+// UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_BASED_ON_JAVA_ANNOTATIONS,
+// as kotlinc names it where the argument has no type reference of the
+// use's.
+func (c *Checker) warnBoundViolatedAs(p syntax.Pos, tp *types.TypeParamSym, t types.Type, expanded bool) {
 	if tp.WarnBound != types.WarnNotNull || t.K == types.Invalid || t.P || t.HasVars() || hasInvalid(t, 0) || c.subtype(t, types.AnyType) {
 		return
 	}
@@ -2241,7 +2250,11 @@ func (c *Checker) warnBoundViolated(p syntax.Pos, tp *types.TypeParamSym, t type
 	if len(tp.Bounds) > 0 {
 		b = tp.Bounds[0]
 	}
-	c.warnf(p, "UPPER_BOUND_VIOLATED_BASED_ON_JAVA_ANNOTATIONS",
+	name := "UPPER_BOUND_VIOLATED_BASED_ON_JAVA_ANNOTATIONS"
+	if expanded {
+		name = "UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_BASED_ON_JAVA_ANNOTATIONS"
+	}
+	c.warnf(p, name,
 		"type argument is not within its bounds: type parameter '%s' must be subtype of '%s', but actual: '%s'.", tp.Name, b.Platform(), t)
 }
 
