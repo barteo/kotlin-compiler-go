@@ -36,7 +36,9 @@ func (c *Checker) serializableWith() {
 				name = outer + "." + cd.Name
 			}
 			visit(cd.Members, name)
-			if s := customSerializer(cd); s != nil && len(cd.TypeParams) == 0 && !cd.Interface && !cd.Annotation {
+			// An inner class can't have a companion: kotlinc's plugin
+			// reports it (serialInner).
+			if s := customSerializer(cd); s != nil && len(cd.TypeParams) == 0 && !cd.Interface && !cd.Annotation && !cd.Inner {
 				addSerializerFun(cd, name, s)
 			}
 		}
@@ -68,6 +70,13 @@ func customSerializer(cd *syntax.ClassDecl) []syntax.Token {
 // annotation @Serializable(with = S::class) among as, without ::class, or
 // nil.
 func withSerializer(as []syntax.Annotation) []syntax.Token {
+	_, toks := withSerializerAnnotation(as)
+	return toks
+}
+
+// withSerializerAnnotation is withSerializer, which returns the annotation
+// too.
+func withSerializerAnnotation(as []syntax.Annotation) (*syntax.Annotation, []syntax.Token) {
 	for i := range as {
 		a := &as[i]
 		if a.Name != "Serializable" && a.Name != "kotlinx.serialization.Serializable" || len(a.Args) != 1 {
@@ -84,12 +93,12 @@ func withSerializer(as []syntax.Annotation) []syntax.Token {
 		}
 		for _, t := range toks[:n-2] {
 			if t.Kind != syntax.IDENT && t.Kind != syntax.DOT {
-				return nil
+				return nil, nil
 			}
 		}
-		return toks[:n-2]
+		return a, toks[:n-2]
 	}
-	return nil
+	return nil, nil
 }
 
 // addSerializerFun declares fun serializer(): KSerializer<C> = S in class

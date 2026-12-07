@@ -2097,8 +2097,9 @@ func TestSerialization(t *testing.T) {
 	// kotlinc's plugin's errors: a type it has no serializer for, Any or a
 	// star projection's Any?, @Serializable on an interface that isn't
 	// sealed, which is polymorphic without it, a class in an object
-	// expression, a serializable companion of a serializable class, and
-	// @MetaSerializable on a nested annotation class.
+	// expression, a serializable companion of a serializable class,
+	// @MetaSerializable on a nested annotation class, an inner class, and a
+	// property's serializer whose primary constructor the plugin can't call.
 	for name, c := range map[string]struct{ src, want string }{
 		"SERIALIZER_NOT_FOUND Any":                                        {"@Serializable\nclass A(val x: Any)", "4:16: serializer was not found for type 'Any'"},
 		"SERIALIZER_NOT_FOUND star":                                       {"@Serializable\nclass A(val x: Int, val y: Array<*>, val z: Map<String, List<*>?>)", "4:34: serializer was not found for type 'Any?'"},
@@ -2109,6 +2110,12 @@ func TestSerialization(t *testing.T) {
 		"COMPANION_OBJECT_IS_SERIALIZABLE_INSIDE_SERIALIZABLE_CLASS":      {"@Serializable\nclass A(val x: Int) {\n@Serializable companion object\n}", "5:1: this class is a companion object for a @Serializable class A."},
 		"COMPANION_OBJECT_IS_SERIALIZABLE_INSIDE_SERIALIZABLE_CLASS meta": {"@OptIn(ExperimentalSerializationApi::class) @MetaSerializable annotation class M\n@M\nclass A(val x: Int) {\n@Serializable companion object\n}", "6:1: this class is a companion object for a @Serializable class A."},
 		"META_SERIALIZABLE_NOT_APPLICABLE":                                {"class O {\n@OptIn(ExperimentalSerializationApi::class) @MetaSerializable annotation class M\n}", "4:45: @MetaSerializable annotation can be used only on top-level annotation classes."},
+		"INNER_CLASSES_NOT_SUPPORTED":                                     {"class O {\n@Serializable inner class I(val x: Int)\n}", "4:1: inner serializable classes (with a reference to outer this) are not supported."},
+		"INNER_CLASSES_NOT_SUPPORTED meta":                                {"@OptIn(ExperimentalSerializationApi::class) @MetaSerializable annotation class M\nclass O {\n@M inner class I(val x: Int)\n}", "5:1: inner serializable classes"},
+		"INNER_CLASSES_NOT_SUPPORTED local":                               {"fun f() { class L { @Serializable inner class I(val x: Int) } }", "3:21: inner serializable classes"},
+		"CUSTOM_SERIALIZER_PARAM_ILLEGAL_COUNT":                           {"class StrMapSer<V>(v: KSerializer<V>) : KSerializer<Map<String, V>> {\noverride val descriptor: kotlinx.serialization.descriptors.SerialDescriptor get() = TODO()\noverride fun serialize(encoder: kotlinx.serialization.encoding.Encoder, value: Map<String, V>) {}\noverride fun deserialize(decoder: kotlinx.serialization.encoding.Decoder): Map<String, V> = TODO()\n}\n@Serializable class A(@Serializable(with = StrMapSer::class) val m: Map<String, Int>)", "8:23: custom serializer 'StrMapSer<*>' cannot be used for 'Map<String, V (of class StrMapSer<V>)>' since it has an invalid number of parameters in the primary constructor: expected no parameters or 2, but has 1 parameters"},
+		"CUSTOM_SERIALIZER_PARAM_ILLEGAL_TYPE":                            {"class StrangeSer<T>(v: String) : KSerializer<List<T>> {\noverride val descriptor: kotlinx.serialization.descriptors.SerialDescriptor get() = TODO()\noverride fun serialize(encoder: kotlinx.serialization.encoding.Encoder, value: List<T>) {}\noverride fun deserialize(decoder: kotlinx.serialization.encoding.Decoder): List<T> = TODO()\n}\n@Serializable class A(@Serializable(with = StrangeSer::class) val m: List<Int>)", "8:23: custom serializer 'StrangeSer<*>' cannot be used for 'List<T (of class StrangeSer<T>)>'. The type of parameter 'v' in the serializer's primary constructor must be 'KSerializer'."},
+		"SERIALIZER_NOT_FOUND generic serializer":                         {"class BoxSer<T>(t: KSerializer<T>) : KSerializer<List<T>> {\noverride val descriptor: kotlinx.serialization.descriptors.SerialDescriptor get() = TODO()\noverride fun serialize(encoder: kotlinx.serialization.encoding.Encoder, value: List<T>) {}\noverride fun deserialize(decoder: kotlinx.serialization.encoding.Decoder): List<T> = TODO()\n}\n@Serializable class A(@Serializable(with = BoxSer::class) val m: List<*>)", "8:71: serializer was not found for type 'Any?'"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "a.kt")

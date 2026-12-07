@@ -555,17 +555,19 @@ Java classes directly for the rest. Also:
 
 ## kotlinx.serialization (`-serialization`)
 
-Not supported: inner classes; local classes that
-capture values (the enclosing code's locals or `this`), that are in
-generic functions, that are annotated `@KeepGeneratedSerializer` or that
-have `@Serializable` classes nested in them; superclasses from other
+Not supported: local classes that are in generic functions or that are
+annotated `@KeepGeneratedSerializer`; superclasses from other
 modules with a property annotated `@Contextual`, `@Polymorphic` or
 `@Serializable(with = ...)`, or that the plugin gave no `write$Self`, or
-whose synthetic constructor takes a value class; some ways of naming serializers of properties (a
-generic class in `@Serializable(with = ...)` on a property or in
-`@file:UseSerializers`); generic classes annotated
+whose synthetic constructor takes a value class; generic classes annotated
 `@KeepGeneratedSerializer`; and the JDK's types without
-`@UseSerializers` or `@Contextual` (`java.util.Date`...). Properties
+`@UseSerializers` or `@Contextual` (`java.util.Date`...). `kc` reports
+some classes as not supported that kotlinc 2.5.0 fails on too, with an
+internal error of its backend: local classes that capture values (the
+enclosing code's locals or `this`), and the properties of a file whose
+`@UseSerializers` names a serializer of a type parameter
+(`KSerializer<T>`), or one whose constructor takes the serializers of
+fewer type arguments than the property's type has. Properties
 can be of the primitive types, `String`, `Unit`, enums, `@Serializable`
 classes (generic and local ones too), objects and value classes (generic
 ones too), `UInt`, `ULong`,
@@ -576,9 +578,17 @@ unsigned arrays, and `Array`, `List`, `Set`, `Map`, `HashSet`,
 `@Contextual` or `@Polymorphic` mark, on the property or its type, and of
 those a file's `@UseSerializers` and `@UseContextualSerialization`
 name, `Any` too, which is also the `Any?` of star projections
-(`Array<*>`, `List<*>`). As kotlinc's plugin, `kc` reports a property of
+(`Array<*>`, `List<*>`). A serializer that `@Serializable(with = ...)`
+or `@UseSerializers` names can be generic, as Arrow's `OptionSerializer`:
+the plugin's code passes its primary constructor the serializers of the
+type's arguments, or, if it takes none, makes one with the type
+arguments that make it a serializer of the type. As kotlinc's plugin, `kc` reports a property of
 type `Any` or a star projection that has no serializer
-(`SERIALIZER_NOT_FOUND`), `@Serializable` on an interface that isn't
+(`SERIALIZER_NOT_FOUND`), a property's serializer whose primary
+constructor takes neither no parameters nor a serializer of each of the
+type's arguments (`CUSTOM_SERIALIZER_PARAM_ILLEGAL_COUNT`,
+`CUSTOM_SERIALIZER_PARAM_ILLEGAL_TYPE`), an inner class
+(`INNER_CLASSES_NOT_SUPPORTED`), `@Serializable` on an interface that isn't
 sealed, which is polymorphic without it
 (`SERIALIZABLE_ANNOTATION_IGNORED`) and on a class in an object
 expression (`ANONYMOUS_OBJECTS_NOT_SUPPORTED`), a `@Serializable`
