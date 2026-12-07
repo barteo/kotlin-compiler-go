@@ -829,6 +829,9 @@ func (m *metroAnalysis) contributions(c *Checker, d *syntax.ClassDecl) {
 		if a.cls == mContributesTo {
 			continue
 		}
+		if len(cls.TypeParams) > 0 && !m.genericContribution(c, d, a) {
+			continue
+		}
 		fn, err := m.bindsFor(c, cls, a, anns)
 		if err != nil {
 			m.unsupported(c, d.P, "%v", err)
@@ -850,6 +853,29 @@ func (m *metroAnalysis) contributions(c *Checker, d *syntax.ClassDecl) {
 		}
 		m.hint(cls, sc)
 	}
+}
+
+// genericContribution reports, as Metro, a contribution a of a class with
+// type parameters that Metro rejects, and returns whether it is allowed:
+// a binding, which derived bindings make a generic @Binds function. Into
+// a multibinding Metro derives none.
+func (m *metroAnalysis) genericContribution(c *Checker, d *syntax.ClassDecl, a *mAnn) bool {
+	name := a.cls[strings.LastIndexByte(a.cls, '/')+1:]
+	if a.cls != mContributesBinding {
+		p, ok := annPos(c, d.Annotations, d.Sym, func(x *mAnn) bool {
+			return x.cls == a.cls || m.roles[rContributesIntoSet][x.cls]
+		})
+		if !ok {
+			p = d.P
+		}
+		m.errorf(c, p, "", "`@%s` classes with type parameters can't contribute to multibindings.", name)
+		return false
+	}
+	if !m.derivedBindings {
+		m.errorf(c, d.TypeParams[0].P, "", "type parameters on `@%s` classes need derived bindings, which are disabled. Enable the `enable-derived-bindings` compiler option or set `metro.enableDerivedBindings` to true.", name)
+		return false
+	}
+	return true
 }
 
 // anvilSite reports the Anvil annotations of a class that kc doesn't
@@ -874,19 +900,63 @@ func (m *metroAnalysis) anvilSite(c *Checker, d *syntax.ClassDecl) {
 }
 
 // derivedSite reports, as Metro, the @Provides and @Binds functions of a
-// class that have type parameters while derived bindings are disabled.
+// class that have type parameters: while derived bindings are disabled,
+// all of them; while they are enabled, those that contribute to a
+// multibinding, which Metro doesn't derive, on the multibinding's
+// annotation.
 func (m *metroAnalysis) derivedSite(c *Checker, d *syntax.ClassDecl) {
-	if m.derivedBindings {
-		return
-	}
 	for _, md := range d.Members {
-		if f, ok := md.(*syntax.FunDecl); ok && len(f.TypeParams) > 0 {
-			as := c.fromSource(f.Annotations, d.Sym)
-			if m.findRole(as, rProvides) != nil || m.findRole(as, rBinds) != nil {
-				m.errorf(c, f.TypeParams[0].P, "", "type parameters on `@Provides` and `@Binds` functions need derived bindings, which are disabled. Enable the `enable-derived-bindings` compiler option or set `metro.enableDerivedBindings` to true.")
+		f, ok := md.(*syntax.FunDecl)
+		if !ok || len(f.TypeParams) == 0 {
+			continue
+		}
+		as := c.fromSource(f.Annotations, d.Sym)
+		kind := "Provides"
+		switch {
+		case m.findRole(as, rProvides) != nil:
+		case m.findRole(as, rBinds) != nil:
+			kind = "Binds"
+		default:
+			continue
+		}
+		if !m.derivedBindings {
+			m.errorf(c, f.TypeParams[0].P, "", "type parameters on `@Provides` and `@Binds` functions need derived bindings, which are disabled. Enable the `enable-derived-bindings` compiler option or set `metro.enableDerivedBindings` to true.")
+			continue
+		}
+		if !m.intoMultibinding(as) {
+			continue
+		}
+		p := f.P
+		for _, match := range []func(*mAnn) bool{
+			func(a *mAnn) bool { return m.roles[rIntoSet][a.cls] },
+			func(a *mAnn) bool { return m.roles[rElementsIntoSet][a.cls] },
+			func(a *mAnn) bool { return m.roles[rIntoMap][a.cls] },
+			func(a *mAnn) bool { return m.meta(a.cls).mapKey },
+		} {
+			if q, ok := annPos(c, f.Annotations, d.Sym, match); ok {
+				p = q
+				break
 			}
 		}
+		m.errorf(c, p, "", "`@%s` functions with type parameters can't contribute to multibindings.", kind)
 	}
+}
+
+// intoMultibinding reports whether annotations as make a binding an
+// element of a multibinding.
+func (m *metroAnalysis) intoMultibinding(as []*mAnn) bool {
+	return m.findRole(as, rIntoSet) != nil || m.findRole(as, rElementsIntoSet) != nil || m.findRole(as, rIntoMap) != nil
+}
+
+// annPos returns the position of the first of annotations as, of a
+// declaration in scope, that match accepts.
+func annPos(c *Checker, as []syntax.Annotation, scope *types.ClassSym, match func(*mAnn) bool) (syntax.Pos, bool) {
+	for i := range as {
+		if a := c.fromSourceAnn(&as[i], scope); a != nil && match(a) {
+			return as[i].P, true
+		}
+	}
+	return syntax.Pos{}, false
 }
 
 // memberInjectionSite reports a class that declares injected members
@@ -965,8 +1035,13 @@ func (m *metroAnalysis) hint(cls, scope *types.ClassSym) {
 			suppress = "@kotlin.Suppress(\"EXPOSED_PARAMETER_TYPE\")\n"
 		}
 	}
+	param := metroClassName(cls)
+	if n := len(cls.TypeParams); n > 0 {
+		// Metro's takes the raw class, which has the same descriptor.
+		param += "<" + strings.Repeat("*, ", n-1) + "*>"
+	}
 	src := fmt.Sprintf("@file:JvmName(%q)\npackage metro.hints\n\n%s@kotlin.Deprecated(\"This synthesized declaration should not be used directly\", level = kotlin.DeprecationLevel.HIDDEN)\n%sfun %s(contributed: %s) {}\n",
-		facade, imp, suppress, fn, metroClassName(cls))
+		facade, imp, suppress, fn, param)
 	m.plan.Files = append(m.plan.Files, MetroFile{Path: "metro/hints/" + facade + ".kt", Src: src})
 }
 
@@ -1010,7 +1085,14 @@ func (m *metroAnalysis) bindsFor(c *Checker, cls *types.ClassSym, a *mAnn, anns 
 		lines = append(lines, s)
 	}
 	name := prefix + strings.ReplaceAll(strings.ReplaceAll(bound.C.DisplayName(), ".", ""), "`", "")
-	lines = append(lines, fmt.Sprintf("fun %s(instance: %s): %s = throw java.lang.IllegalStateException(\"Never called\")", name, metroClassName(cls), ts))
+	// A class with type parameters binds as a derived binding, a @Binds
+	// function with the class's type parameters.
+	tps, ok1 := typeParamsSrc(cls.TypeParams)
+	inst, ok2 := kotlinTypeSrc(cls.This())
+	if !ok1 || !ok2 {
+		return "", fmt.Errorf("kc can't name the type parameters of %s", cls.DisplayName())
+	}
+	lines = append(lines, fmt.Sprintf("fun %s%s(instance: %s): %s = throw java.lang.IllegalStateException(\"Never called\")", tps, name, inst, ts))
 	return strings.Join(lines, "\n"), nil
 }
 

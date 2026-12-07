@@ -2314,6 +2314,25 @@ func TestMetro(t *testing.T) {
 			"@Provides fun <T> a(t: T): Box<T> = Box(t)\n@Provides fun <T> b(t: T): Box<T> = Box(t) }",
 			options: map[string]string{"enable-derived-bindings": "true"},
 			msg:     "[Metro/AmbiguousDerivedBinding] `Box<Int>` matches the generic providers `G.a` and `G.b`."},
+		// Metro derives no multibindings.
+		"derived into set": {src: "class Box<T>(val v: T)\n@DependencyGraph interface G { val s: Set<Box<Int>>\n@Provides fun i(): Int = 1\n" +
+			"@Provides @IntoSet fun <T> box(t: T): Box<T> = Box(t) }",
+			options: map[string]string{"enable-derived-bindings": "true"},
+			msg:     "6:11: `@Provides` functions with type parameters can't contribute to multibindings."},
+		"derived into set, disabled": {src: "class Box<T>(val v: T)\n@DependencyGraph interface G { val s: Set<Box<Int>>\n@Provides fun i(): Int = 1\n" +
+			"@Provides @IntoSet fun <T> box(t: T): Box<T> = Box(t) }",
+			msg: "6:25: type parameters on `@Provides` and `@Binds` functions need derived bindings, which are disabled."},
+		"derived binds into map": {src: "interface Base<T>\n@Inject class Impl<T> : Base<T>\n@DependencyGraph interface G { val m: Map<String, Base<Int>>\n" +
+			"@Binds @IntoMap @StringKey(\"k\") fun <T> b(x: Impl<T>): Base<T> }",
+			options: map[string]string{"enable-derived-bindings": "true"},
+			msg:     "6:8: `@Binds` functions with type parameters can't contribute to multibindings."},
+		"generic class into set": {src: "interface Svc\n@ContributesIntoSet(AppScope::class) @Inject class Impl<T> : Svc\n@DependencyGraph(AppScope::class) interface G { val s: Set<Svc> }",
+			options: map[string]string{"enable-derived-bindings": "true"},
+			msg:     "4:1: `@ContributesIntoSet` classes with type parameters can't contribute to multibindings."},
+		"generic class into map": {src: "interface Svc\n@ContributesIntoMap(AppScope::class) @StringKey(\"k\") @Inject class Impl<T> : Svc\n@DependencyGraph(AppScope::class) interface G { val s: Map<String, Svc> }",
+			msg: "4:1: `@ContributesIntoMap` classes with type parameters can't contribute to multibindings."},
+		"generic class binding, disabled": {src: "interface Svc<T>\n@ContributesBinding(AppScope::class) @Inject class Real<T> : Svc<T>\n@DependencyGraph(AppScope::class) interface G { val s: Svc<Int> }",
+			msg: "4:57: type parameters on `@ContributesBinding` classes need derived bindings, which are disabled."},
 		"unit accessor": {src: "@DependencyGraph interface G { fun Int.f() }", msg: "graph accessor members must have a return type and cannot be Unit."},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -2326,6 +2345,8 @@ func TestMetro(t *testing.T) {
 				t.Errorf("compiled; want an error")
 			case tc.feature && (!errors.As(err, &se) || se.Feature != "metro"):
 				t.Errorf("got %v, want an unsupported Metro feature", err)
+			case !tc.feature && strings.Contains(err.Error(), "kc can't"):
+				t.Errorf("got %v, want only Metro's error", err)
 			case !strings.Contains(err.Error(), tc.msg):
 				t.Errorf("got %v, want %s", err, tc.msg)
 			}
@@ -2617,6 +2638,17 @@ func TestMetroInteropKC(t *testing.T) {
 				"fun main() { val g = createGraph<G>(); println(\"${g.r.get()} ${g.bs.v} ${g.bi.v} ${g.bb.v.v} ${g.c1 === g.c2} ${g.w.tag} ${g.ext.b.v}\") }",
 			options: map[string]string{"enable-derived-bindings": "true"},
 			want:    "s s 42 42 true derived 7\n",
+		},
+		"derived contributed bindings": {
+			app: "import dev.zacsweers.metro.*\n" +
+				"interface Svc<T> { fun get(): T }\n" +
+				"@ContributesBinding(AppScope::class) @Inject class Real<T>(val t: T) : Svc<T> { override fun get() = t }\n" +
+				"@Named(\"q\") @ContributesBinding(AppScope::class) @Inject class Other<T : CharSequence>(val t: T) : Svc<T> { override fun get() = t }\n" +
+				"@DependencyGraph(AppScope::class) interface G { val i: Svc<Int>\nval s: Svc<String>\n@Named(\"q\") val q: Svc<String>\n" +
+				"@Provides fun n(): Int = 3\n@Provides fun str(): String = \"s\" }\n" +
+				"fun main() { val g = createGraph<G>(); println(\"${g.i.get()} ${g.s.get()} ${g.q.get()} ${g.q is Other<*>}\") }",
+			options: map[string]string{"enable-derived-bindings": "true"},
+			want:    "3 s s true\n",
 		},
 		"no companions": {
 			app: "import dev.zacsweers.metro.*\n" +
