@@ -27,7 +27,7 @@ func init() {
 		{`^repeated context parameter lists`, "MULTIPLE_CONTEXT_LISTS"},
 		{`^context parameters must be named`, "CONTEXT_PARAMETER_WITHOUT_NAME"},
 		{`^context parameters cannot have default values`, "CONTEXT_PARAMETER_WITH_DEFAULT"},
-		{`^context parameters (are unsupported|on (enum entries|classes|constructors|primary constructors|property accessors|type aliases|initializers|backing fields) are unsupported)`, "UNSUPPORTED"},
+		{`^context parameters (are unsupported|on (enum entries|classes|constructors|primary constructors|property accessors|type aliases|initializers|backing fields|value parameters) are unsupported)`, "UNSUPPORTED"},
 		{`^delegated property cannot have context parameters`, "UNSUPPORTED"},
 		{`^named context parameters in function types are unsupported`, "NAMED_CONTEXT_PARAMETER_IN_FUNCTION_TYPE"},
 		{`^anonymous functions can't have default values`, "ANONYMOUS_FUNCTION_PARAMETER_WITH_DEFAULT_VALUE"},

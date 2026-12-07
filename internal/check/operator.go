@@ -60,6 +60,11 @@ func (c *Checker) checkOperatorDecl(d *syntax.FunDecl, owner *types.ClassSym) {
 			n, ok = 0, true
 		}
 	}
+	if d.Contexts != nil && (d.Name == "getValue" || d.Name == "setValue" || d.Name == "provideDelegate") {
+		// As K2's FirContextParametersDeclarationChecker, besides the
+		// modifier's checks.
+		c.errorf(d.ContextP, "UNSUPPORTED", "context parameters on delegation operators are unsupported")
+	}
 	switch {
 	case !ok:
 		c.errorf(d.P, "INAPPLICABLE_OPERATOR_MODIFIER", "'operator' modifier is inapplicable on this function: illegal function name")

@@ -26,6 +26,8 @@ func TestErrorName(t *testing.T) {
 		{"modifier 'out' is not applicable to 'star projection'", "WRONG_MODIFIER_TARGET"},
 		{"modifier 'lateinit' is not applicable to 'local variable'", "WRONG_MODIFIER_TARGET"},
 		{"unsupported [local type aliases]", "UNSUPPORTED"},
+		{"context parameters on value parameters are unsupported", "UNSUPPORTED"},
+		{"context parameters are unsupported in this position", "UNSUPPORTED"},
 		{LeadingWhitespaceMsg, "LEADING_WHITESPACE_REQUIRED"},
 		{TrailingWhitespaceMsg, "TRAILING_WHITESPACE_REQUIRED"},
 		{"typealias should expand to a class, an interface or an object, not a type parameter", "TYPEALIAS_SHOULD_EXPAND_TO_CLASS"},

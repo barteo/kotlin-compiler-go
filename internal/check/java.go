@@ -3628,7 +3628,7 @@ func javaMethods(cls *types.ClassSym, name string) []*types.FunSym {
 		var own []string
 		for _, f := range s.Methods[name] {
 			params := paramKey(f)
-			if seen[params] || javaRemoveAt(cls, f) || kotlinShaped(s, f) || irrelevantObjectImpl(cls, s, f) {
+			if seen[params] || javaRemoveAt(cls, f) || kotlinShaped(s, f) || irrelevantObjectImpl(cls, s, f) || contextTypedKotlin(cls, s, f, params) {
 				continue
 			}
 			// The program's overloads in one class are distinct even when
@@ -3652,6 +3652,30 @@ func javaMethods(cls *types.ClassSym, name string) []*types.FunSym {
 		return true
 	})
 	return out
+}
+
+// contextTypedKotlin reports whether f, a method of Java class s, a
+// supertype of cls, gives way to a member of a Kotlin supertype of cls
+// that it overrides together with, of the same parameters, params, which
+// takes a function type with context parameters: of interface I : J, K,
+// K's foo(a: context(String) (String) -> String), not J's foo(Function2),
+// whose lambdas are of the contextual type, as K2's intersection
+// override's, whichever supertype is first.
+func contextTypedKotlin(cls, s *types.ClassSym, f *types.FunSym, params string) bool {
+	if s == cls || f.Static || !isJavaClass(s) {
+		return false
+	}
+	found := false
+	cls.Supertypes(func(t *types.ClassSym) bool {
+		if t == cls || isJavaClass(t) || t.KotlinName != "" {
+			return true
+		}
+		found = slices.ContainsFunc(t.Methods[f.Name], func(g *types.FunSym) bool {
+			return !g.Static && paramKey(g) == params && slices.ContainsFunc(g.Params, func(p *types.VarSym) bool { return p.Type.NonNull().Contexts() > 0 })
+		})
+		return !found
+	})
+	return found
 }
 
 const javaLangAnnotation = "java/lang/annotation/Annotation"
