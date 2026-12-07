@@ -463,6 +463,13 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		c.bindRef(r, c.value(obj, noWant))
 		r.BoundExpr = obj
 		recv = func() syntax.Expr { return ident(r.Bound.Name) }
+	case st.kind == staticObject && st.args && !st.nullMark && st.alias == nil || c.unitArgsLHS(r):
+		// Obj<Int>::f, an object named with type arguments: K2 resolves
+		// it as a type whose members it can't find, kotlinc's
+		// UNRESOLVED_REFERENCE of f, where Obj<Int>?::f and an alias's
+		// arguments are WRONG_NUMBER_OF_TYPE_ARGUMENTS.
+		c.errorf(r.NameP, "UNRESOLVED_REFERENCE", "unresolved reference: %s", r.Name)
+		return nil, types.InvalidType, false
 	case r.Type != nil:
 		recvType = c.classLitType(r.Type, true)
 		if recvType.K == types.Class && isJavaClass(recvType.C) {
@@ -987,6 +994,16 @@ func (c *Checker) memberExtRef(x *syntax.Lambda) bool {
 		c.errorf(x.P, "EXTENSION_IN_CLASS_REFERENCE_NOT_ALLOWED", "%s: a reference to an extension declared in a class is not allowed", refString(x.Ref))
 	}
 	return bad
+}
+
+// unitArgsLHS reports whether the left side of reference r is Unit, the
+// built-in object, written with type arguments: Unit<Int>::f.
+func (c *Checker) unitArgsLHS(r *syntax.CallableRef) bool {
+	ref := r.Type
+	if ref == nil || r.Bound != nil || ref.Nullable || len(ref.Args) == 0 || ref.Outer != nil {
+		return false
+	}
+	return (ref.Name == "Unit" || ref.Name == "kotlin.Unit") && c.lookupClass(ref.Name) == nil && c.lookupAlias(ref.Name) == nil
 }
 
 // refRecvType returns the receiver type of unbound reference r, C of

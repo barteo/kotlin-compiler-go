@@ -575,6 +575,40 @@ fun <T> f(s: String?) {
     val b = s::length
 }
 `, []string{"3:CALLABLE_REFERENCE_LHS_NOT_A_CLASS", "4:UNSAFE_CALLABLE_REFERENCE"}},
+		{"member of a recursive call's value", `
+fun main() {
+    fun f() = run {
+        class C {
+            private fun foo() {
+                f().foo()
+            }
+        }
+        C()
+    }
+}
+`, []string{"6:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "6:UNRESOLVED_REFERENCE"}},
+		{"safe call on a class without a companion", `
+class Test
+fun ff() {
+    val a = Test?.FOO
+    val b = Test?.foo()
+}
+`, []string{"4:NO_COMPANION_OBJECT", "4:UNRESOLVED_REFERENCE", "5:NO_COMPANION_OBJECT", "5:UNRESOLVED_REFERENCE"}},
+		{"callable reference on an object named with type arguments", `
+object MyUnit
+fun <T> T.foo() { }
+fun MyUnit.myUnitFoo() { }
+object Out { object In { fun foo() {} } }
+typealias OutIn = Out.In
+fun test() {
+    Unit<Int>::foo
+    MyUnit<Int>::myUnitFoo
+    (MyUnit<Int>)::myUnitFoo
+    Out.In<Any>::foo
+    OutIn<Any>::foo
+    MyUnit<Int>?::foo
+}
+`, []string{"8:UNRESOLVED_REFERENCE", "9:UNRESOLVED_REFERENCE", "10:UNRESOLVED_REFERENCE", "11:UNRESOLVED_REFERENCE", "12:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "13:WRONG_NUMBER_OF_TYPE_ARGUMENTS"}},
 		{"callable reference on an object named by a nullable type", `
 object Obj { fun f1() = Unit }
 typealias GTObj<K> = Obj

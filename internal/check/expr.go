@@ -3187,6 +3187,24 @@ func (c *Checker) intersectionView(t types.Type, name string) (types.Type, bool)
 	return types.InvalidType, false
 }
 
+// recursiveRecv reports whether checking receiver recv, which began with
+// n errors, reported TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM at the
+// call it is, as at f() of f().foo(): K2 finds no member of its error type, kotlinc's
+// UNRESOLVED_REFERENCE of foo too.
+func (c *Checker) recursiveRecv(n int, recv syntax.Expr) bool {
+	if _, ok := recv.(*syntax.Call); !ok || n > len(c.errs) {
+		// A property's, a.x of val a = object { val x = b } read in b's
+		// inference, is left to its inference, which kc may run again.
+		return false
+	}
+	for _, e := range c.errs[n:] {
+		if e.Name == "TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM" && e.Pos == recv.Pos() {
+			return true
+		}
+	}
+	return false
+}
+
 // callReceiver checks the receiver of a member call, expecting want. A
 // nullable receiver can be called without ?. if extensions for nullable
 // receivers take it, as String?.isNullOrEmpty() does: callReceiver
@@ -3195,6 +3213,7 @@ func (c *Checker) intersectionView(t types.Type, name string) (types.Type, bool)
 func (c *Checker) callReceiver(fn *syntax.Member, call *syntax.Call, want types.Type) (types.Type, []callee, bool) {
 	c.entriesQualifier(fn.X)
 	c.dotRecv = fn
+	nerrs := len(c.errs)
 	vt := c.value(fn.X, want)
 	c.dotRecv = nil
 	if id, ok := fn.X.(*syntax.Ident); ok && id.Sym != nil && len(c.stubs) > 0 && c.stub(vt.Flex()) == nil {
@@ -3205,7 +3224,7 @@ func (c *Checker) callReceiver(fn *syntax.Member, call *syntax.Call, want types.
 	}
 	t := c.fixedStub(c.declaredIfNull(fn.X, vt))
 	if t.K == types.Invalid {
-		if reportedError(t) && !anyMember[fn.Name] { // K2 finds Any's members
+		if (reportedError(t) || fn.Written && c.recursiveRecv(nerrs, fn.X)) && !anyMember[fn.Name] { // K2 finds Any's members
 			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 			return types.InvalidType, nil, false
 		}
@@ -3747,11 +3766,12 @@ func (c *Checker) member1(x *syntax.Member) types.Type {
 		return types.StringType
 	}
 	c.dotRecv = x
+	nerrs := len(c.errs)
 	xv := c.value(x.X, noWant)
 	c.dotRecv = nil
 	xt := c.fixedStub(c.declaredIfNull(x.X, xv))
 	if xt.K == types.Invalid {
-		if reportedError(xt) {
+		if reportedError(xt) || x.Written && c.recursiveRecv(nerrs, x.X) {
 			c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 			return types.InvalidType
 		}

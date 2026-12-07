@@ -2928,7 +2928,15 @@ func (c *Checker) qualifierValue(x syntax.Expr) bool {
 
 // noteQualifierSafe records safe call x whose receiver qualifierValue
 // reported, which K2 also warns of as UNNECESSARY_SAFE_CALL.
+//
+// K2 resolves the member on the error value, of type Unit, where it finds
+// none: kotlinc's UNRESOLVED_REFERENCE of FOO too.
 func (c *Checker) noteQualifierSafe(x *syntax.Member) {
+	p := x.P
+	if x.Dot.Line > 0 {
+		p = syntax.Pos{Line: x.Dot.Line, Col: x.Dot.Col + 2}
+	}
+	c.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference '%s' on receiver of type 'Unit'", x.Name)
 	if c.qualifierSafe == nil {
 		c.qualifierSafe = map[*syntax.Member]bool{}
 	}
