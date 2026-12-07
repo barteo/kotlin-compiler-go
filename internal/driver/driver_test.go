@@ -24,6 +24,7 @@ import (
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/classpath"
 	"github.com/barteo/kotlin-compiler-go/internal/kmeta"
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/psi"
 )
@@ -308,7 +309,9 @@ func moduleDeps(path string, outs map[string]string, def []string) []string {
 // without it, kotlinc's default),
 // -Xdebug, -Xmulti-platform, -Xjvm-expose-boxed, -jvm-target <version>,
 // -api-version <version>, -Xjsr305=<level>, -Xjspecify-annotations=<level>,
-// -Xnullability-annotations=<@fq:level> and -opt-in=<marker> among flags.
+// -Xnullability-annotations=<@fq:level>, -opt-in=<marker>,
+// -Xname-based-destructuring=<mode>, -Xexplicit-context-arguments and
+// -XXLanguage:<+-feature> among flags.
 func flagOptions(opts *Options, flags []string) {
 	opts.MultiPlatform = slices.Contains(flags, "-Xmulti-platform")
 	opts.NoJVMDefault = slices.Contains(flags, "-jvm-default=disable")
@@ -351,6 +354,21 @@ func flagOptions(opts *Options, flags []string) {
 			opts.OptIns = append(opts.OptIns, m)
 		}
 	}
+	var lang langfeat.Args
+	for _, f := range flags {
+		if v, ok := strings.CutPrefix(f, "-Xname-based-destructuring="); ok {
+			lang.NameBasedDestructuringMode(v)
+		}
+		if f == "-Xexplicit-context-arguments" {
+			lang.ExplicitContextArgumentsFlag()
+		}
+	}
+	for _, f := range flags {
+		if v, ok := strings.CutPrefix(f, "-XXLanguage:"); ok {
+			lang.XXLanguage(v)
+		}
+	}
+	opts.Features = lang.Set()
 }
 
 func sources(t *testing.T, dir string) []string {

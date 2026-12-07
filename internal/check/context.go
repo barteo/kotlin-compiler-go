@@ -369,7 +369,7 @@ func (c *Checker) contextlessFun(t types.Type, name string, x *syntax.Call) *typ
 
 func (c *Checker) noContextArg(p syntax.Pos, f *types.FunSym) {
 	for _, cp := range f.Contexts {
-		c.errorf(p, "NO_CONTEXT_ARGUMENT", "no context argument for '%s: %s' found", cp.Name, cp.Type)
+		c.errorf(p, "NO_CONTEXT_ARGUMENT", "no context argument for '%s: %s' found", contextName(cp), cp.Type)
 		return
 	}
 }
@@ -397,7 +397,7 @@ func (c *Checker) setContexts(x *syntax.Call, cl *callee, sys *system, sub types
 				switch {
 				case !ok && !a.ambiguous:
 					v = a.x
-					c.errorf(x.P, "NO_CONTEXT_ARGUMENT", "no context argument for '%s: %s' found", cl.f.Contexts[k].Name, want)
+					c.errorf(x.P, "NO_CONTEXT_ARGUMENT", "no context argument for '%s: %s' found", contextName(cl.f.Contexts[k]), want)
 				case !ok:
 					v, amb = a.x, true
 				}

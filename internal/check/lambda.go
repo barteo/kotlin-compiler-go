@@ -4531,7 +4531,12 @@ func (c *Checker) destructureParams(x *syntax.Lambda) {
 		p.Name = fmt.Sprintf("<destructured%d>", c.temps)
 		id := &syntax.Ident{Name: p.Name}
 		id.P = p.P
-		decls = append(decls, &syntax.Destructure{P: p.P, Names: p.Names, NamesP: p.NamesP, Types: p.Types, Form: p.Form, Init: id})
+		d := &syntax.Destructure{P: p.P, Names: p.Names, NamesP: p.NamesP, Types: p.Types, Form: p.Form, Init: id}
+		if c.paramDestructs == nil {
+			c.paramDestructs = map[*syntax.Destructure]bool{}
+		}
+		c.paramDestructs[d] = true
+		decls = append(decls, d)
 	}
 	if decls != nil {
 		x.Body.Stmts = append(decls, x.Body.Stmts...)

@@ -222,7 +222,7 @@ func commonSkip(t *test) string {
 		return "TARGET_PLATFORM: " + strings.Join(vs, ", ")
 	}
 	for _, f := range t.values("LANGUAGE") {
-		if !changesNothing(f) {
+		if !changesNothing(f) && !kcToggles(f) {
 			return "LANGUAGE"
 		}
 	}

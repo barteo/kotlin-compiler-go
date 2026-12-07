@@ -6,7 +6,7 @@ Analysis API (AA) 2.5.0. Its first client is KSP2. See
 
 | Directory | What |
 |---|---|
-| `aa-api/` | `build.sh` builds the AA 2.5.0 public API jar from the Kotlin sources at tag `v2.5.0`, compiled against `org.jetbrains.kotlin:kotlin-compiler:2.5.0` from Maven Central |
+| `aa-api/` | `build.sh` builds the AA 2.5.0 public API jar from the Kotlin sources at tag `v2.5.0`, compiled against `org.jetbrains.kotlin:kotlin-compiler:2.5.0` from Maven Central; its `VERSION` is the one place this directory and detekt's fork read the Kotlin version of the Analysis API jar and its libraries from |
 | `libkc/` | the Java side of the JNI bridge to `cmd/libkc`, its stress test and its test in several class loaders; `build.sh` builds the library for the host, `natives.sh` packs it into a natives jar |
 | `ksp/` | `build.sh` checks out kc's fork of KSP2 (google/ksp's main, past release 2.3.13, and kc's commits, on branch [`kc-backend` of barteo/ksp](https://github.com/barteo/ksp/tree/kc-backend)) and compiles the `kotlin-analysis-api` module against the `aa-api` jar |
 | `detekt/` | detekt (its main) on kc, which lives in detekt's fork ([`barteo/detekt`, branch `kc-tooling`](https://github.com/barteo/detekt/tree/kc-tooling/kc)): `build.sh` checks out the fork at the commit it pins and runs its `kc/build.sh` against this checkout of kc; `build.sh test` checks the findings on the fork's fixtures, in CI ([docs/detekt.md](../docs/detekt.md)) |

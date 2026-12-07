@@ -291,9 +291,9 @@ func mapArgs(f *types.FunSym, x *syntax.Call) ([]int, bool) {
 	if x.Names != nil {
 		return mapNamed(f, x)
 	}
-	ps := f.Params
+	ps := f.Params[:positional(f)]
 	n := len(x.Args)
-	simple := n == len(ps)
+	simple := n == len(ps) && f.ViewOf == nil
 	for _, p := range ps {
 		simple = simple && !p.Vararg
 	}
@@ -376,6 +376,7 @@ func refNames(f *types.FunSym, ts []types.Type) []string {
 // their own positions: f(a = 1, 2).
 func mapNamed(f *types.FunSym, x *syntax.Call) ([]int, bool) {
 	ps := f.Params
+	npos := positional(f) // a view's context parameters take named ones only
 	amap := make([]int, len(x.Args))
 	used := make([]bool, len(ps))
 	pi, named := 0, false
@@ -383,12 +384,12 @@ func mapNamed(f *types.FunSym, x *syntax.Call) ([]int, bool) {
 		name := x.Name(i)
 		switch {
 		case x.Trailing() && i == len(x.Args)-1:
-			if len(ps) == 0 || used[len(ps)-1] || ps[len(ps)-1].Vararg {
+			if npos == 0 || used[npos-1] || ps[npos-1].Vararg {
 				return nil, false
 			}
-			amap[i] = len(ps) - 1
+			amap[i] = npos - 1
 		case name == "":
-			if named || pi >= len(ps) {
+			if named || pi >= npos {
 				return nil, false // a positional argument after a named one
 			}
 			amap[i] = pi
@@ -400,7 +401,7 @@ func mapNamed(f *types.FunSym, x *syntax.Call) ([]int, bool) {
 			if j < 0 || used[j] {
 				return nil, false
 			}
-			if j == pi && !named {
+			if j == pi && j < npos && !named {
 				pi++ // in its own position, a vararg's spread array among them
 			} else {
 				named = true
@@ -1200,6 +1201,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		if cl.f.Hidden {
 			continue
 		}
+		cl.f = c.ctxView(cl.f, x)
 		amap, ok := mapArgs(cl.f, x)
 		if !ok {
 			continue
@@ -1222,7 +1224,26 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		byArity = append(byArity, cl)
 	}
 	if len(byArity) == 0 {
+		noContext := func() (types.Type, bool) {
+			c.noContextArg(x.P, noCtx)
+			if len(noCtx.Contexts) == 1 {
+				c.missingArgsUninferred(x, noCtx, noCtx.TypeParams, want.K != types.Invalid, nil)
+			}
+			if ensureFun(noCtx); noCtx.Resolved && !noCtx.Ret.HasParams() && !noCtx.Ret.HasVars() {
+				// As K2, the call has its function's type all the same,
+				// for the code around it: run { f() } is no less a T.
+				c.args(x, nil)
+				return noCtx.Ret, true
+			}
+			return types.InvalidType, false
+		}
 		switch {
+		case noCtx != nil && noCtx.ViewOf != nil:
+			// The arguments fit a view (see ctxView), but for the
+			// contexts not passed by name.
+			if t, ok := noContext(); ok {
+				return t
+			}
 		case x.Names != nil && c.mappedArgErrors(x, name, cands):
 			return soleResult(cands)
 		case x.Names != nil && c.namedArgError(x, cands):
@@ -1251,15 +1272,8 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		case why != "":
 			c.unsupported(x.P, feature, "%s", why)
 		case noCtx != nil:
-			c.noContextArg(x.P, noCtx)
-			if len(noCtx.Contexts) == 1 {
-				c.missingArgsUninferred(x, noCtx, noCtx.TypeParams, want.K != types.Invalid, nil)
-			}
-			if ensureFun(noCtx); noCtx.Resolved && !noCtx.Ret.HasParams() && !noCtx.Ret.HasVars() {
-				// As K2, the call has its function's type all the same,
-				// for the code around it: run { f() } is no less a T.
-				c.args(x, nil)
-				return noCtx.Ret
+			if t, ok := noContext(); ok {
+				return t
 			}
 		case unsupported && c.javaMissingClass(x, cands):
 			if rt := c.javaMissingReturn(x, cands); rt.K != types.Invalid {

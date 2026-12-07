@@ -1336,7 +1336,7 @@ func (c *Checker) iteratorNarrows(s *syntax.For) []narrow {
 		call.P = m.P
 		return c.contractNarrows(call, -1)
 	case s.IterVar != nil:
-		if call, ok := s.IterVar.Init.(*syntax.Call); ok {
+		if call, ok := unchecked(s.IterVar.Init).(*syntax.Call); ok {
 			return c.contractNarrows(call, -1)
 		}
 	}

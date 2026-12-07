@@ -40,3 +40,8 @@ detekt's own Gradle build can depend on kc-aa by its Maven coordinates:
   libjsig ([analysis-api.md](analysis-api.md#published-artifacts), "Signals").
 - `kc-aa-api` declares the capabilities of JetBrains' `analysis-api-for-ide`
   artifacts, so the build must drop those.
+
+The fork's Gradle build still depends on kc's artifacts 2.4.21-2, and
+moves to 2.5 once there is a 2.5.0-1 release of them. Its `kc/build.sh`,
+which kc's CI runs, builds kc from source, so CI checks detekt against
+the kc it builds.

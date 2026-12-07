@@ -35,6 +35,9 @@ type loopLabels struct {
 }
 
 type gen struct {
+	// preArgs are the value arguments of calls that explicitContextArgs
+	// evaluated, and the locals that hold them.
+	preArgs map[syntax.Expr]int
 	file    *syntax.File
 	cls     *cf.Class
 	code    *cf.Code

@@ -1095,13 +1095,15 @@ func (l *lowerer) destructuringNames(d psi.NodeRef) ([]string, []*syntax.TypeRef
 // destructuringEntries lowers the entries of a DESTRUCTURING_DECLARATION
 // with their annotations, (@A a, b): nil where there are none (see
 // syntax.Destructure.Annotations), and the form of Kotlin 2.5 it is
-// written in, nil for (a, b) (see syntax.DestructForm).
+// written in, nil for (a, b) with no name in backticks (see
+// syntax.DestructForm).
 func (l *lowerer) destructuringEntries(d psi.NodeRef) ([]string, []*syntax.TypeRef, [][]syntax.Annotation, *syntax.DestructForm) {
 	l.destructPos = nil
 	var names []string
 	var types []*syntax.TypeRef
 	var annots [][]syntax.Annotation
 	form := &syntax.DestructForm{}
+	quoted := false
 	if lb := child(d, psi.KindLBRACKET); lb.Valid() {
 		form.Bracket = l.pos(lb)
 	}
@@ -1110,19 +1112,22 @@ func (l *lowerer) destructuringEntries(d psi.NodeRef) ([]string, []*syntax.TypeR
 			continue
 		}
 		name := child(e, psi.KindIDENTIFIER)
-		entry := syntax.DestructEntry{P: l.pos(name)}
+		entry := syntax.DestructEntry{P: l.pos(name), Quoted: strings.HasPrefix(name.Text(), "`")}
+		quoted = quoted || entry.Quoted
 		l.destructPos = append(l.destructPos, l.pos(name))
 		if kw := first(e); kw.NumericKind() == psi.KindVAL_KEYWORD || kw.NumericKind() == psi.KindVAR_KEYWORD {
 			form.Full = true
 			entry.Kw, entry.Var = l.pos(kw), kw.NumericKind() == psi.KindVAR_KEYWORD
 		}
 		if eq := child(e, psi.KindEQ); eq.Valid() {
+			// (val a = p) or, in the short form, (a = p), which needs
+			// kotlinc's experimental EnableNameBasedDestructuringShortForm:
+			// the checker judges it (see syntax.DestructForm.Short).
+			entry.Eq = l.pos(eq)
 			if entry.Kw.Line == 0 {
-				// val (a = p) = e: kotlinc's short form of name-based
-				// destructuring, which is experimental; as kotlinc,
-				// the entry is positional.
-				l.errorLater(l.pos(eq), "the feature \"enable name based destructuring short form\" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '-Xname-based-destructuring=complete', but note that no stability guarantees are provided")
-			} else if r := child(e, psi.KindREFERENCE_EXPRESSION); r.Valid() {
+				form.Short = true
+			}
+			if r := child(e, psi.KindREFERENCE_EXPRESSION); r.Valid() {
 				entry.Prop, entry.PropP = ident(first(r)), l.pos(r)
 			}
 		}
@@ -1150,7 +1155,7 @@ func (l *lowerer) destructuringEntries(d psi.NodeRef) ([]string, []*syntax.TypeR
 		}
 		types = append(types, t)
 	}
-	if !form.Full && form.Bracket.Line == 0 {
+	if !form.Full && !form.Short && form.Bracket.Line == 0 && !quoted {
 		form = nil
 	}
 	if len(names) == 0 {

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -11,7 +12,8 @@ func TestLanguageSkip(t *testing.T) {
 	tests := []struct{ directive, skip string }{
 		{"", ""},
 		{"// LANGUAGE: +ContextParameters\n", ""},
-		{"// LANGUAGE: +ContextParameters +ExplicitContextArguments\n", "LANGUAGE"},
+		{"// LANGUAGE: +ContextParameters +ExplicitContextArguments\n", ""},
+		{"// LANGUAGE: +ContextParameters +ExplicitContextArguments +CollectionLiterals\n", "LANGUAGE"},
 		{"// LANGUAGE: -ContextParameters\n", "LANGUAGE"},
 		{"// LANGUAGE: +NestedTypeAliases\n", ""},
 		{"// LANGUAGE: +NestedTypeAliases +LocalTypeAliases\n", "LANGUAGE"},
@@ -47,6 +49,10 @@ func TestLanguageSkip(t *testing.T) {
 		{"// LANGUAGE: +CompanionBlocks\n", "LANGUAGE"},
 		{"// LANGUAGE: +CompanionExtensions\n", "LANGUAGE"},
 		{"// LANGUAGE: -CompanionBlocks\n", ""},
+		// Experimental in 2.5, but kc turns them on (kcFeatures).
+		{"// LANGUAGE: +NameBasedDestructuring +DeprecateNameMismatchInShortDestructuringWithParentheses +EnableNameBasedDestructuringShortForm\n", ""},
+		{"// LANGUAGE: -NameBasedDestructuring\n", ""},
+		{"// LANGUAGE: +EnableNameBasedDestructuringShortForm +CollectionLiterals\n", "LANGUAGE"},
 		// No such feature.
 		{"// LANGUAGE: +CompanionBlocksAndExtensions\n", "LANGUAGE"},
 		{"// LANGUAGE: ContextParameters\n", "LANGUAGE"},
@@ -118,18 +124,25 @@ func TestToggledSkip(t *testing.T) {
 		skip            string // and why it skips it
 	}{
 		{"a.kt", "", true, ""},
-		// UnnamedLocalVariables is on in 2.5, ExplicitContextArguments off.
+		// UnnamedLocalVariables is on in 2.5, StrictEquals off.
 		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: UnnamedLocalVariables\n", true, ""},
 		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: UnnamedLocalVariables\n", false, "LANGUAGE_FEATURE_TOGGLED"},
-		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: ExplicitContextArguments\n", true, "LANGUAGE_FEATURE_TOGGLED"},
+		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: StrictEquals\n", true, "LANGUAGE_FEATURE_TOGGLED"},
+		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: StrictEquals\n", true, ""},
+		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: StrictEquals\n// LANGUAGE_FEATURE_TOGGLED_IDENTICAL\n", true, ""},
+		// ExplicitContextArguments is off, but kc turns it on.
+		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: ExplicitContextArguments\n", true, ""},
 		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: ExplicitContextArguments\n", true, ""},
-		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: ExplicitContextArguments\n// LANGUAGE_FEATURE_TOGGLED_IDENTICAL\n", true, ""},
 		// Both off: the variant has them as kc does.
 		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: CompanionBlocks\n// LANGUAGE_FEATURE_TOGGLED: CompanionExtensions\n", true, ""},
 		// One on and one off: neither file.
 		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: UnnamedLocalVariables\n// LANGUAGE_FEATURE_TOGGLED: CompanionBlocks\n", true, "LANGUAGE_FEATURE_TOGGLED"},
 		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: UnnamedLocalVariables\n// LANGUAGE_FEATURE_TOGGLED: CompanionBlocks\n", false, "LANGUAGE_FEATURE_TOGGLED"},
 		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: UnnamedLocalVariables\n// LANGUAGE_FEATURE_TOGGLED: CompanionBlocks\n// LANGUAGE_FEATURE_TOGGLED_IDENTICAL\n", true, ""},
+		// Features kc turns on and off: both files, with them on and off.
+		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: EnableNameBasedDestructuringShortForm\n", true, ""},
+		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: EnableNameBasedDestructuringShortForm\n", true, ""},
+		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: NameBasedDestructuring\n", true, ""},
 		// No such feature.
 		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: NoSuchFeature\n", true, "LANGUAGE_FEATURE_TOGGLED"},
 		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: NoSuchFeature\n", false, "LANGUAGE_FEATURE_TOGGLED"},
@@ -152,6 +165,43 @@ func TestToggledSkip(t *testing.T) {
 		}
 		if got := diagSkip(test); got != tt.skip {
 			t.Errorf("%d: %s %q skips for %q, want %q", i, tt.path, tt.directive, got, tt.skip)
+		}
+	}
+}
+
+// The -XXLanguage arguments passed to kc and kotlinc: those of the
+// LANGUAGE directive and the directory that change anything, and of
+// LANGUAGE_FEATURE_TOGGLED where kc runs both files.
+func TestLanguageFlags(t *testing.T) {
+	tests := []struct {
+		path, directive string
+		want            []string
+	}{
+		{"diagnostics/tests/a.kt", "", nil},
+		{"diagnostics/tests/a.kt", "// LANGUAGE: +ContextParameters\n", nil},
+		{"diagnostics/tests/a.kt", "// LANGUAGE: +NameBasedDestructuring +EnableNameBasedDestructuringShortForm\n", []string{"-XXLanguage:+EnableNameBasedDestructuringShortForm"}},
+		{"diagnostics/tests/a.kt", "// LANGUAGE: -NameBasedDestructuring\n", []string{"-XXLanguage:-NameBasedDestructuring"}},
+		{"diagnostics/tests/crv/a.kt", "", nil},
+		{"diagnostics/tests/a.kt", "// LANGUAGE_FEATURE_TOGGLED: EnableNameBasedDestructuringShortForm\n", []string{"-XXLanguage:+EnableNameBasedDestructuringShortForm"}},
+		{"diagnostics/tests/a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: EnableNameBasedDestructuringShortForm\n", nil},
+		{"diagnostics/tests/a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: NameBasedDestructuring\n", []string{"-XXLanguage:-NameBasedDestructuring"}},
+		// The default variant of a feature kc can't turn on runs as is.
+		{"diagnostics/tests/a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: CompanionBlocks\n", nil},
+	}
+	dir := t.TempDir()
+	for i, tt := range tests {
+		path := filepath.Join(dir, "t.kt")
+		if err := os.WriteFile(path, []byte(tt.directive+"fun f() {}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		root, rel, _ := strings.Cut(tt.path, "/")
+		test, err := readTest(path, rel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		test.root = root + "/"
+		if got := languageFlags(test); !slices.Equal(got, tt.want) {
+			t.Errorf("%d: %s %q: flags %q, want %q", i, tt.path, tt.directive, got, tt.want)
 		}
 	}
 }

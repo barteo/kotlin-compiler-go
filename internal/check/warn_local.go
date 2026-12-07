@@ -47,6 +47,9 @@ func (c *Checker) localWarnings() {
 		c.unusedNode(u, n)
 		c.divisionWarning(n)
 		c.dataCopyUses(n, refCalls)
+		if d, ok := n.(*syntax.Destructure); ok {
+			c.shortFormWarnings(d)
+		}
 		if lf, ok := n.(*syntax.LocalFun); ok {
 			c.extShadowed(lf.Decl)
 			if c.u.extraWarnings {

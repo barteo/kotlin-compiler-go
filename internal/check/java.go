@@ -4594,12 +4594,14 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 		c.namedRecv[x] = namedRecv{cls, rt}
 		ms = c.kotlinOverrideNames(cls, rt, ms)
 	}
-	if x.Operator {
-		ms = slices.DeleteFunc(slices.Clone(ms), varargNonOperator)
+	if x.Operator || c.conventionCall(x) {
+		if x.Operator {
+			ms = slices.DeleteFunc(slices.Clone(ms), varargNonOperator)
+		}
 		if slices.ContainsFunc(ms, func(f *types.FunSym) bool { return !f.Operator }) && slices.ContainsFunc(c.extCalleesFor(fn.Name, rt, x), func(cl callee) bool { return cl.f.Operator && c.mayTake(cl.f, x) }) {
 			// A member without the operator modifier is inapplicable to
 			// the convention, so an operator extension wins over it.
-			ms = slices.DeleteFunc(ms, func(f *types.FunSym) bool { return !f.Operator })
+			ms = slices.DeleteFunc(slices.Clone(ms), func(f *types.FunSym) bool { return !f.Operator })
 		}
 	}
 	if x.Infix && slices.ContainsFunc(ms, func(f *types.FunSym) bool { return !f.Infix }) && slices.ContainsFunc(c.extCalleesFor(fn.Name, rt, x), func(cl callee) bool { return cl.f.Infix && c.mayTake(cl.f, x) }) {

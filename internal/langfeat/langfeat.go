@@ -1,0 +1,175 @@
+// Package langfeat is the language features of Kotlin 2.5 that kc can turn
+// on or off, as kotlinc's -XXLanguage:+Name and its experimental features'
+// own flags do. kc follows Kotlin 2.5.0's defaults (kotlin25); a Set
+// records where a compile departs from them.
+package langfeat
+
+import (
+	"fmt"
+	"strings"
+)
+
+// Feature is a language feature kc can turn on or off (see Supported).
+type Feature uint8
+
+const (
+	// NameBasedDestructuring: destructuring in square brackets, val [a, b]
+	// = e, and the full form of name-based destructuring, (val a, val b) =
+	// e. On since 2.5.
+	NameBasedDestructuring Feature = iota
+	// DeprecateNameMismatchInShortDestructuringWithParentheses: warnings of
+	// val (a, b) = e whose names aren't the properties' (experimental).
+	DeprecateNameMismatchInShortDestructuringWithParentheses
+	// EnableNameBasedDestructuringShortForm: val (a, b) = e reads the
+	// properties a and b, and val (x = a) = e renames (experimental).
+	EnableNameBasedDestructuringShortForm
+	// ExplicitContextArguments: a context argument passed by name,
+	// needsA(a = A()) (since 2.6).
+	ExplicitContextArguments
+	numFeatures
+)
+
+// names are kotlinc's names of the features (LanguageFeature's entries).
+var names = [numFeatures]string{
+	NameBasedDestructuring: "NameBasedDestructuring",
+	DeprecateNameMismatchInShortDestructuringWithParentheses: "DeprecateNameMismatchInShortDestructuringWithParentheses",
+	EnableNameBasedDestructuringShortForm:                    "EnableNameBasedDestructuringShortForm",
+	ExplicitContextArguments:                                 "ExplicitContextArguments",
+}
+
+// String is kotlinc's name of the feature.
+func (f Feature) String() string { return names[f] }
+
+// Default reports whether f is on by default in Kotlin 2.5.
+func (f Feature) Default() bool { return kotlin25[names[f]] }
+
+// Supported returns the feature whose kotlinc name is name, if kc can turn
+// it on and off.
+func Supported(name string) (Feature, bool) {
+	for f, n := range names {
+		if n == name {
+			return Feature(f), true
+		}
+	}
+	return 0, false
+}
+
+// Known reports whether name is a language feature of Kotlin 2.5, and if
+// so whether it is on by default.
+func Known(name string) (on, ok bool) {
+	on, ok = kotlin25[name]
+	return on, ok
+}
+
+// Set is the state of the features kc can turn on or off: a bit is set for
+// each feature not in its default state. The zero Set is Kotlin 2.5's
+// defaults.
+type Set uint32
+
+// On reports whether f is on.
+func (s Set) On(f Feature) bool { return f.Default() != (s&(1<<f) != 0) }
+
+// With returns s with f turned on or off.
+func (s Set) With(f Feature, on bool) Set {
+	if on == f.Default() {
+		return s &^ (1 << f)
+	}
+	return s | 1<<f
+}
+
+// Args collects the command line arguments that set language features,
+// in kotlinc's spellings, and the warnings and errors they give.
+type Args struct {
+	set Set
+	// manual are the -XXLanguage values, applied after the other flags as
+	// kotlinc applies them.
+	manual   []string
+	Warnings []string
+	Errors   []string
+}
+
+// XXLanguage takes the value of -XXLanguage:, +Name or -Name.
+func (a *Args) XXLanguage(v string) { a.manual = append(a.manual, v) }
+
+// NameBasedDestructuringMode takes kotlinc's
+// -Xname-based-destructuring=mode, which sets three features
+// (CommonCompilerArguments' Enables and Disables of the argument).
+func (a *Args) NameBasedDestructuringMode(mode string) {
+	var mismatch, short bool
+	switch mode {
+	case "only-syntax":
+	case "name-mismatch":
+		mismatch = true
+	case "complete":
+		mismatch, short = true, true
+	default:
+		a.Errors = append(a.Errors, fmt.Sprintf("incorrect value for argument '-Xname-based-destructuring'. Actual value: '%s', but allowed values: 'only-syntax', 'name-mismatch', 'complete'.", mode))
+		return
+	}
+	a.set = a.set.With(NameBasedDestructuring, true).
+		With(DeprecateNameMismatchInShortDestructuringWithParentheses, mismatch).
+		With(EnableNameBasedDestructuringShortForm, short)
+}
+
+// ExplicitContextArgumentsFlag takes kotlinc's -Xexplicit-context-arguments.
+func (a *Args) ExplicitContextArgumentsFlag() {
+	a.set = a.set.With(ExplicitContextArguments, true)
+}
+
+// Set applies the -XXLanguage values and returns the features' state.
+// kotlinc warns of a value without + or - and of an unknown feature, and
+// ignores them; it warns that any other is an unsafe internal argument.
+// A feature of Kotlin 2.5 that kc can't turn on or off, set to what isn't
+// its default, is an error: kc would compile the program by other rules.
+func (a *Args) Set() Set {
+	s := a.set
+	var unsafe []string
+	for _, v := range a.manual {
+		arg := "-XXLanguage:" + v
+		if v == "" || (v[0] != '+' && v[0] != '-') {
+			a.Warnings = append(a.Warnings, "incorrect internal argument syntax, missing modificator: "+arg)
+			continue
+		}
+		name, on := v[1:], v[0] == '+'
+		def, ok := Known(name)
+		if !ok {
+			a.Warnings = append(a.Warnings, fmt.Sprintf("unknown language feature '%s' in passed internal argument '%s'", name, arg))
+			continue
+		}
+		unsafe = append(unsafe, arg)
+		if f, ok := Supported(name); ok {
+			s = s.With(f, on)
+		} else if on != def {
+			a.Errors = append(a.Errors, fmt.Sprintf("%s: kc doesn't support turning the language feature %s %s", arg, name, onOff(on)))
+		}
+	}
+	if len(unsafe) > 0 {
+		a.Warnings = append(a.Warnings, "ATTENTION!\nThis build uses unsafe internal compiler arguments:\n\n"+strings.Join(unsafe, "\n")+"\n\nThis mode is not recommended for production use,\nas no stability/compatibility guarantees are given on\ncompiler or generated code. Use it at your own risk!\n")
+	}
+	a.manual = nil
+	a.set = s
+	return s
+}
+
+func onOff(on bool) string {
+	if on {
+		return "on"
+	}
+	return "off"
+}
+
+// Flags returns the -XXLanguage arguments that give s, for a compile that
+// passes kc's options on, such as to kotlinc.
+func (s Set) Flags() []string {
+	var out []string
+	for f := Feature(0); f < numFeatures; f++ {
+		if s&(1<<f) != 0 {
+			sign := "+"
+			if !s.On(f) {
+				sign = "-"
+			}
+			out = append(out, "-XXLanguage:"+sign+f.String())
+		}
+	}
+	return out
+}

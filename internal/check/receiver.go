@@ -854,6 +854,7 @@ func (c *Checker) mayTake(f *types.FunSym, x *syntax.Call) bool {
 		// get<String>(name) isn't a call of a get without type parameters.
 		return false
 	}
+	f = c.ctxView(f, x)
 	amap, ok := mapArgs(f, x)
 	if !ok {
 		return false

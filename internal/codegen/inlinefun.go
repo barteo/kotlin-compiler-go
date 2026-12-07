@@ -169,11 +169,12 @@ func (g *gen) inlineSource(x *syntax.Call, d *syntax.FunDecl) {
 	}
 	m := x.Fun.(*syntax.Member)
 	rt := m.T
-	if !m.Safe {
+	under := m.Safe || x.CtxAt != nil // the receiver is evaluated first
+	if !under {
 		g.contextArgs(x, f)
 	}
 	g.safeCall(m, f.Ret, x.T, func() {
-		if m.Safe {
+		if under {
 			g.contextsUnder(x, f, m.X.Type().NonNull())
 		}
 		g.coerce(rt, f.Recv)

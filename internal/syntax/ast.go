@@ -1382,6 +1382,10 @@ type Destructure struct {
 	Form  *DestructForm
 	Init  Expr
 	Stmts []*VarStmt
+	// Skipped are the entries _ of a positional form, val (_, b) = e: the
+	// checker checks their componentN() calls, as kotlinc resolves them,
+	// but they declare nothing and code doesn't make the calls.
+	Skipped []*VarStmt
 }
 
 // DestructForm is how a destructuring declaration in a form of Kotlin
@@ -1395,7 +1399,15 @@ type DestructForm struct {
 	// Line is 0 in parentheses.
 	Bracket Pos
 	// Full is set when the entries are declared with val or var.
-	Full    bool
+	Full bool
+	// Short is set on the short form in parentheses, (a, b), whose
+	// entries read the properties they name where kotlinc's experimental
+	// EnableNameBasedDestructuringShortForm is on, and call componentN()
+	// otherwise. The parser keeps the short form only where an entry
+	// renames a property, (x = p), or where an entry is quoted, (`_`, b)
+	// (see DestructEntry.Quoted); the checker sets it where the feature
+	// makes the form name-based, and drops it where it doesn't.
+	Short   bool
 	Entries []DestructEntry
 }
 
@@ -1410,12 +1422,24 @@ type DestructEntry struct {
 	// where the entry isn't renamed: it reads the property it names.
 	Prop  string
 	PropP Pos
+	// Eq is the position of the = of an entry that renames a property.
+	Eq Pos
+	// Quoted is set on a name written in backticks: `_` is a name, which
+	// the entry declares, _ isn't.
+	Quoted bool
 }
 
-// NameBased reports whether f is the name-based form, (val a, val b) =
-// e.
+// Unnamed reports whether the i-th of names, the entries of a
+// destructuring declaration written in form f, is _ not in backticks,
+// which declares nothing.
+func (f *DestructForm) Unnamed(names []string, i int) bool {
+	return names[i] == "_" && (f == nil || i >= len(f.Entries) || !f.Entries[i].Quoted)
+}
+
+// NameBased reports whether f is a name-based form, (val a, val b) = e,
+// or the short form where it is name-based, (a, b) = e.
 func (f *DestructForm) NameBased() bool {
-	return f != nil && f.Full && f.Bracket.Line == 0
+	return f != nil && (f.Full || f.Short) && f.Bracket.Line == 0
 }
 
 // Positional reports whether f is a form in square brackets.
@@ -1915,6 +1939,12 @@ type Call struct {
 	// parameters: the context arguments, implicit values the call passes
 	// first, before the receiver.
 	Ctx []Expr
+	// CtxAt is set where some context arguments are passed by name, f(v,
+	// c = x) (ExplicitContextArguments), which are then in Ctx and not in
+	// Args: for each, its index among the arguments as written, or -1 for
+	// one that is implicit. The arguments are evaluated in the order
+	// written, after the receiver.
+	CtxAt []int
 	// RefArgs is set by the checker on the call a callable reference's
 	// lambda makes: the types of its arguments, the reference's
 	// parameters, which go to the callee's as Kotlin adapts a reference
