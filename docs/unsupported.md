@@ -663,14 +663,14 @@ Not supported yet:
   plugin fails to compile);
 - lambdas converted to fun interfaces with composable methods that
   declare a parameter's type a supertype of the method's, as `{ x: Any ->
-  ... }`, and those whose interface's type arguments are inferred from
-  them, as `P { 1 }` of a `fun interface P<T>` is (`kc` compiles the
-  others as `kotlinc`'s plugin does, to objects whose composable
-  overrides of the method have their bodies, wherever they are: `val l:
-  Labeler = { ... }`, a function's result, an argument of a generic
-  function, and with destructured parameters too; names and `super` in
-  their bodies are the code around's, as in the lambdas, not the
-  objects').
+  ... }`, which `kotlinc`'s plugin overrides the method with a bridge
+  for (`kc` compiles the others as `kotlinc`'s plugin does, to objects
+  whose composable overrides of the method have their bodies, wherever
+  they are: `val l: Labeler = { ... }`, a function's result, an argument
+  of a generic function, and with destructured parameters too; names and
+  `super` in their bodies are the code around's, as in the lambdas, not
+  the objects', and the type arguments that they give their interfaces
+  are inferred, as `P { 1 }` is a `P<Int>` of a `fun interface P<T>`).
 
 Not supported, as `kotlinc`'s plugin fails to compile them or compiles
 them to code that leaves groups open or fails at run time:
@@ -689,7 +689,12 @@ them to code that leaves groups open or fails at run time:
 - classes that implement composable function types, which `kotlinc`'s
   plugin compiles without the `invoke` that takes the Composer and the
   change flags, so that composable code that calls one fails with an
-  `AbstractMethodError`.
+  `AbstractMethodError`;
+- lambdas converted to fun interfaces with composable methods whose
+  type arguments, inferred from them, other arguments give otherwise, as
+  `both({ 1 }, { "" })` does for a `fun <T> both(x: P<T>, y: P<T>)`:
+  `kotlinc` infers a common supertype, whose projections its plugin fails
+  on.
 
 As with `kotlinc`'s plugin, suspend composables, suspend composable
 function types, `is` checks of composable function types (whose type

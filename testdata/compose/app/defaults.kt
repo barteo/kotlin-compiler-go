@@ -73,6 +73,7 @@ fun Decorations(n: Int) {
     Placed("placed").Show(n)
     Destructured(n)
     Named("named").Show(n)
+    Inferred(n)
 }
 
 // Fun interfaces whose composable methods return a value, or are
@@ -215,3 +216,43 @@ class Named(val name: String) : NamedBase() {
 }
 
 fun topNamed(): Labeler = { k -> label(k + 1) }
+
+// Lambdas converted to generic ones whose type arguments the lambdas
+// give: P { 1 } is a Producer<Int>.
+fun interface Producer<T> {
+    @Composable
+    fun produce(): T
+}
+
+fun interface Consumer<T> {
+    @Composable
+    fun consume(value: T): String
+}
+
+@Composable
+fun <T> Produced(producer: Producer<T>): T = producer.produce()
+
+@Composable
+fun <T> Consumed(value: T, consumer: Consumer<T>) {
+    Text(consumer.consume(value))
+}
+
+fun <T> producing(producer: Producer<T>): Producer<T> = producer
+
+val topProducer = Producer { Runs.hit("top producer"); 40 + 2 }
+val widened: Producer<Number> = Producer { 7 }
+
+@Composable
+fun Inferred(n: Int) {
+    val local = Producer { "local $n" }
+    Text(local.produce())
+    Text("${topProducer.produce() + 1} ${widened.produce()}")
+    Text(Produced { n * 3 }.toString())
+    Text(Produced { listOf("a", "b").take(n) }.joinToString())
+    Consumed(n) { v -> "consumed ${v + 1}" }
+    Consumed("s$n") { v -> "consumed ${v.length}" }
+    val ps = listOf(Producer { 1 }, Producer { 2 })
+    Text(ps.map { it.produce() }.sum().toString())
+    Text(producing { Producer { "nested $n" } }.produce().produce())
+    Text(Producer<Long> { 5 }.produce().toString())
+}

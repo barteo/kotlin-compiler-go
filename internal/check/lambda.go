@@ -2504,6 +2504,68 @@ func (c *Checker) composableSAMLambda(l *syntax.Lambda, m *types.FunSym, ft, p t
 	return p
 }
 
+// samTrial infers the type arguments of fun interface p, whose method is
+// composable, that the variables of system s leave to lambda l, passed
+// for it: P { 1 } for a P<T> gives T Int. It checks a copy of l, as a
+// lambda of the method's function type that s's other lambdas are, with
+// a copy of s, and returns the type of the interface that the copy's
+// variables are fixed to then, which s takes as l's type's lower bound.
+// What the check does is undone, so that l is checked once, as its
+// object's method (see composableSAMLambda); if the type still has
+// variables, the check's errors are kept, as kotlinc reports them.
+func (c *Checker) samTrial(s *system, l *syntax.Lambda, p types.Type, noSAM, varRet, exactRet bool) types.Type {
+	pt := s.apply(p)
+	var vars []*types.TypeParamSym
+	pt.Has(func(u types.Type) bool {
+		if u.K == types.TypeVar && s.isVar(u) {
+			vars = append(vars, u.Param())
+		}
+		return false
+	})
+	// A variable that another such lambda gives too, as T of both(x:
+	// P<T>, y: P<T>) in both({ 1 }, { 2 }), must be the same: in
+	// both({ 1 }, { "" }) kotlinc infers a common supertype of their
+	// results, which its plugin fails to compile.
+	var same types.Type
+	if slices.ContainsFunc(vars, func(v *types.TypeParamSym) bool { return c.samTrialVars[v] }) {
+		t := s.clone()
+		t.fixVarsIn(pt)
+		same = t.apply(pt).Flex().NonNull()
+	}
+	lc := cloneTree(l)
+	trial := s.clone()
+	// The objects and local classes it declares aren't the program's.
+	n, a, checked, classes, anons := len(c.errs), c.ambiguities, c.checked, c.classes, c.file.Anon
+	anon, named, objs := maps.Clone(c.anonCount), maps.Clone(c.file.Named), maps.Clone(c.samObjs)
+	c.checked = maps.Clone(checked)
+	if c.samTrials == nil {
+		c.samTrials = map[*syntax.Lambda]bool{}
+	}
+	c.samTrials[lc] = true
+	c.postponedLambda(trial, lc, p, noSAM, varRet, exactRet)
+	delete(c.samTrials, lc)
+	trial.fixVarsIn(pt)
+	q := trial.apply(pt).Flex().NonNull()
+	errs := slices.Clone(c.errs[n:])
+	c.errs, c.ambiguities, c.checked, c.classes, c.file.Anon = c.errs[:n], a, checked, classes, anons[:len(anons):len(anons)]
+	c.anonCount, c.file.Named, c.samObjs = anon, named, objs
+	if q.HasVars() || !trial.ok {
+		c.errs = append(c.errs, errs...)
+		return pt
+	}
+	if same.K != types.Invalid && !c.sameType(q, same) {
+		return pt
+	}
+	s.sub(q, pt)
+	if c.samTrialVars == nil {
+		c.samTrialVars = map[*types.TypeParamSym]bool{}
+	}
+	for _, v := range vars {
+		c.samTrialVars[v] = true
+	}
+	return q
+}
+
 // placeSAMObjects replaces the lambdas of c.samObjs that tree v, a
 // statement or declaration, holds where an expression may be with their
 // objects (see composableSAMLambda).
@@ -4262,15 +4324,18 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 			}
 		}
 	}
-	if sam != nil && sam.Composable {
+	if sam != nil && sam.Composable && !c.samTrials[l] {
 		// One passed to a generic function is an object too (see
 		// composableSAMLambda), of the interface the call's variables
-		// make it: it is checked as such, so they can't be inferred
-		// from its body.
+		// make it. Those that its body gives, as P { 1 } does T of a
+		// P<T>, a trial check of it infers first (see samTrial).
 		q := s.apply(pt).Flex().NonNull()
+		if q.HasVars() {
+			q = c.samTrial(s, l, p, noSAM, varRet, exactRet)
+		}
 		m, f := c.samTarget(q)
 		if q.HasVars() || m == nil {
-			c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions whose type arguments are inferred from them are not supported")
+			c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions whose type arguments other arguments give otherwise are not supported")
 			return
 		}
 		l.T = c.composableSAMLambda(l, m, f, q)
@@ -4408,7 +4473,9 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 			c.uninferredRecv[l] = recvVar
 		}
 	}
-	w := lambdaWant{params: params, known: true, recv: ft.Flex().E, ctx: ft.Flex().Contexts(), suspend: isSuspendFunc(ft), composable: isComposableFunc(ft), ret: noWant, stars: starParams(ft)}
+	// A composable method's lambda is composable: samTrial's.
+	composable := isComposableFunc(ft) || sam != nil && sam.Composable
+	w := lambdaWant{params: params, known: true, recv: ft.Flex().E, ctx: ft.Flex().Contexts(), suspend: isSuspendFunc(ft), composable: composable, ret: noWant, stars: starParams(ft)}
 	if l.Anon && sam == nil && w.recv && l.AnonRecv == nil && !anonRecvParam(l, w) && !s.apply(ft).HasVars() {
 		// Unlike a lambda's, an anonymous function's receiver isn't
 		// implicit: id(fun (x: String) = 10) for an Int.(String) -> Int
