@@ -894,7 +894,7 @@ var stopsBeforeCodegen = map[string]bool{"FRONTEND": true, "FIR2IR": true, "LOWE
 // error off still stops where it says, as the error is there.
 // staleFrontend lists the other tests whose phase they moved.
 func (c *diagConfig) pipelineUnchecked(t *test) bool {
-	if staleFrontend[t.path] {
+	if staleFrontend[t.path] || backendCrash[t.path] {
 		return true
 	}
 	if !t.has("LANGUAGE_FEATURE_TOGGLED") {
@@ -917,6 +917,19 @@ func (c *diagConfig) pipelineUnchecked(t *test) bool {
 var staleFrontend = map[string]bool{
 	"tests/j+k/missingTypeOfParameterInFakeOverride_1.kt":                true,
 	"testsWithStdLib/versionOverloads/valueClassSecondaryConstructor.kt": true,
+}
+
+// backendCrash are the tests that stop before CODEGEN by their
+// RUN_PIPELINE_TILL but mark no error, because kotlinc's frontend accepts
+// them and its JVM backend then crashes: the phase keeps the test
+// infrastructure from running the backend, not from reporting an error.
+// kotlinc 2.5.0 throws "Fake override should have at least one
+// overridden descriptor" generating `toString()` of a value of a type
+// parameter smart cast to `T & Any` by `!!` or `?.`; kc compiles them, and
+// they run as Kotlin says. They count as valid.
+var backendCrash = map[string]bool{
+	"tests/nullableTypes/nullAssertOnTypeWithNullableUpperBound.kt": true,
+	"tests/nullableTypes/safeCallOnTypeWithNullableUpperBound.kt":   true,
 }
 
 // backendMessages are the beginnings of kc's messages for the JVM

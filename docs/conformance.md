@@ -384,17 +384,19 @@ do two tests without the directive that later versions moved to
 the missing type of a dependency's dependency, and
 `versionOverloads/valueClassSecondaryConstructor` (KT-87505). The
 self-check below puts all 145 such tests the harness runs in the
-category their marks say.
+category their marks say. Two `FIR2IR` tests that mark no error count
+as valid too (`backendCrash`):
+`nullableTypes/nullAssertOnTypeWithNullableUpperBound` and
+`safeCallOnTypeWithNullableUpperBound` are valid to the frontend, and
+`kotlinc` 2.5.0's JVM backend crashes on them ("Fake override should
+have at least one overridden descriptor"), which is why they stop at
+`FIR2IR`: no error rejects them. `kc` compiles them, and they run as
+Kotlin says.
 
 Some *accepts invalid* tests are out of `kc`'s reach, and stay so:
 
 - **A directive `kc` doesn't model**: `PROGRESSIVE_MODE`
   (`dataClassInternalConstructorUsageWillBecomeInaccessible`).
-- **The FIR2IR tests that mark no error**:
-  `nullableTypes/nullAssertOnTypeWithNullableUpperBound` and
-  `safeCallOnTypeWithNullableUpperBound` are valid to the frontend, and
-  `kotlinc`'s JVM backend crashes on them, which is why they stop at
-  `FIR2IR`.
 
 ## Checking the harness
 
