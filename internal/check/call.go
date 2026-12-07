@@ -589,6 +589,10 @@ type candidate struct {
 	// then the arguments whose constraints don't hold.
 	isolate    bool
 	failedArgs map[int]bool
+	// noCtx is set when no implicit value fits a generic context
+	// parameter once the arguments' constraints are in the system: K2's
+	// NO_CONTEXT_ARGUMENT, of CheckContextArguments after CheckArguments.
+	noCtx bool
 }
 
 // args checks call arguments against the parameter types of cl (nil: no
@@ -1558,6 +1562,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		best = cs[0]
 		best.isolate = !delegateCall(x)
 		c.constrain(best, x, ts, partials, false)
+		c.noFittingContext(x, best, noCtx)
 	} else {
 		for i, t := range ts {
 			if _, lambda := x.Args[i].(*syntax.Lambda); t.K == types.Invalid && !lambda && !slices.Contains(atoms, i) {
@@ -1686,6 +1691,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				// Its errors, as a single candidate's.
 				best.isolate = !delegateCall(x)
 				c.constrain(best, x, ts, partials, false)
+				c.noFittingContext(x, best, noCtx)
 			}
 		}
 		if best == nil {
@@ -3385,16 +3391,13 @@ func (c *Checker) plainFailedBest(x *syntax.Call, cs []callee, ts []types.Type) 
 	if len(group) > 1 && slices.ContainsFunc(group, func(cl *callee) bool { return capturedParam(x, cl, cl.argType) }) {
 		return nil
 	}
-	var maximal *callee
+	var maxes []*callee
 	for _, cl := range group {
 		if c.plainMostSpecific(cl, group, args, ts) {
-			if maximal != nil {
-				maximal = nil
-				break
-			}
-			maximal = cl
+			maxes = append(maxes, cl)
 		}
 	}
+	maximal := exactMax(maxes, func(cl *callee) *callee { return cl })
 	if maximal == nil && len(group) > 1 && !slices.ContainsFunc(group, func(cl *callee) bool { return cl.given == nil }) {
 		// A delegation call's constructors, this(x, "") of
 		// constructor(x: T1, y: T2) and constructor(x: T1, y: Int), whose
@@ -3451,16 +3454,34 @@ func (c *Checker) failedBest(cs []*candidate, x *syntax.Call, ts []types.Type, p
 	}) {
 		return nil
 	}
-	var maximal *candidate
+	var maxes []*candidate
 	for _, cd := range group {
 		if c.mostSpecific(cd, group, x.Args) {
-			if maximal != nil {
-				return nil
-			}
-			maximal = cd
+			maxes = append(maxes, cd)
 		}
 	}
-	return maximal
+	return exactMax(maxes, func(cd *candidate) *callee { return &cd.callee })
+}
+
+// exactMax returns the one of the maximally specific candidates maxes,
+// or, of several, the only one without a vararg parameter, as K2's
+// exactMaxWith: of qux(e: Int?) and qux(vararg es: Int?), qux(true) fails
+// as the first. Otherwise none.
+func exactMax[T any](maxes []T, cl func(T) *callee) T {
+	var none T
+	if len(maxes) == 1 {
+		return maxes[0]
+	}
+	best, n := none, 0
+	for _, m := range maxes {
+		if !cl(m).usesVararg() {
+			best, n = m, n+1
+		}
+	}
+	if n != 1 {
+		return none
+	}
+	return best
 }
 
 // declaredMoreSpecific reports whether f's declared parameter types for
@@ -3702,6 +3723,18 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 // Nor a Java type, whose captured raw types kc approximates. Nor in a
 // delegate's operator call, whose failure is the delegate's.
 func (c *Checker) argSub(cd *candidate, i int, t, p types.Type) {
+	if cd.isolate && cd.sys.ok && cd.pre == nil && !p.HasVars() && !t.HasVars() && !t.P && len(cd.f.Contexts) > 0 {
+		// One of a parameter with no variables neither, as K2 adds no
+		// constraint for it: it is a mismatch, which argAssignable
+		// reports, and the contexts still infer the variables (see
+		// constrainContexts): bar2(true) for context(_: Box<T>)
+		// bar2(e: Int?) under a Box<String>.
+		snap := cd.sys.clone()
+		if cd.sys.sub(t, p); !cd.sys.ok {
+			*cd.sys = *snap
+		}
+		return
+	}
 	if !cd.isolate || !cd.sys.ok || cd.pre != nil || !p.HasVars() || t.HasVars() || t.P {
 		cd.sys.sub(t, p)
 		return
@@ -3774,10 +3807,27 @@ func (c *Checker) constrainContexts(cd *candidate, x *syntax.Call) {
 			if ok {
 				a = contextArg{x: v, t: t, ambiguous: amb}
 				cd.ctx[k] = a
+			} else if cd.sys.ok {
+				cd.noCtx = true
 			}
 		}
 		cd.sys.sub(a.t, want)
 	}
+}
+
+// noFittingContext reports NO_CONTEXT_ARGUMENT for candidate cd, the one
+// a call is checked against, when no implicit value fits one of its
+// generic context parameters with its arguments' constraints (see
+// constrainContexts): as K2, naming the first candidate whose contexts
+// weren't found, noCtx, if one wasn't, else cd's own, as declared.
+func (c *Checker) noFittingContext(x *syntax.Call, cd *candidate, noCtx *types.FunSym) {
+	if !cd.noCtx {
+		return
+	}
+	if noCtx == nil {
+		noCtx = cd.f
+	}
+	c.noContextArg(x.P, noCtx)
 }
 
 // suspendConstraint reports whether argument a, of type t, is a function

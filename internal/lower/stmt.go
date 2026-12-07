@@ -241,7 +241,9 @@ func (l *lowerer) stmt(n psi.NodeRef) syntax.Stmt {
 	case psi.KindDESTRUCTURING_DECLARATION:
 		as, m, _, hasKw := l.stmtModifiers(n)
 		if m.Contexts != nil {
-			l.failAt(m.ContextP, "context parameters are unsupported in this position")
+			// As kotlinc, reported and dropped; the declaration is kept.
+			l.errorLater(m.ContextP, "context parameters are unsupported in this position")
+			m.Contexts = nil
 		}
 		kw := child(n, psi.KindVAL_KEYWORD)
 		if !kw.Valid() {
@@ -382,6 +384,9 @@ func (l *lowerer) stmt1(n psi.NodeRef) syntax.Stmt {
 				case k == psi.KindANNOTATION_ENTRY || k == psi.KindANNOTATION:
 				case c.IsLeaf():
 					l.errorLater(l.pos(c), "modifier '%s' is not applicable to 'local variable'", c.Text())
+				case k == psi.KindCONTEXT_PARAMETER_LIST:
+					// As kotlinc, reported, and the loop kept.
+					l.errorLater(l.pos(c), "context parameters are unsupported in this position")
 				default:
 					l.unexpected(m)
 				}
@@ -456,7 +461,9 @@ func (l *lowerer) loopBody(n psi.NodeRef) *syntax.Block {
 func (l *lowerer) localVar(n psi.NodeRef) *syntax.VarStmt {
 	as, m, kwPos, hasKw := l.stmtModifiers(n)
 	if m.Contexts != nil {
-		l.failAt(m.ContextP, "context parameters are unsupported in this position")
+		// As kotlinc, reported and dropped; the variable is kept.
+		l.errorLater(m.ContextP, "context parameters are unsupported in this position")
+		m.Contexts = nil
 	}
 	kw := child(n, psi.KindVAL_KEYWORD)
 	if !kw.Valid() {

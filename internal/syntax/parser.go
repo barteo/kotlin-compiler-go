@@ -1728,8 +1728,10 @@ func (p *parser) parseProp(m Modifiers) *PropDecl {
 		}
 	}
 	if t := p.tok(); t.Kind == IDENT && t.Text == "by" {
-		if m.Contexts != nil {
-			p.failAt(t.Pos, "delegated property cannot have context parameters")
+		if pd.Contexts != nil {
+			// As kotlinc, reported and dropped; the property is kept.
+			p.errorLater(pd.ContextP, "delegated property cannot have context parameters")
+			pd.Contexts = nil
 		}
 		p.next()
 		p.skipNL()

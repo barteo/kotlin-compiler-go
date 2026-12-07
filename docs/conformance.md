@@ -456,12 +456,12 @@ where `kc`'s inference gives a lambda in a `when` branch the expected
 type of the other branch, so context-sensitive resolution resolves a
 name `kotlinc` leaves unresolved (see
 [What it doesn't do](unsupported.md)). It
-reports 26,437 of the 26,485 expected errors (99.8%) on their
-lines, 25,562 of them (96.5%) under the names `kotlinc` gives them (the
+reports 26,450 of the 26,485 expected errors (99.9%) on their
+lines, 25,591 of them (96.6%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
 and 5,330 of the 5,381 expected warnings (99.1%), with 39 warnings on
-lines that expect none. It reports 270 errors on lines that expect
+lines that expect none. It reports 260 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
 none of them in a test `kotlinc` compiles.
 

@@ -35,16 +35,6 @@ tests/contextParameters/declarationAndUsages/onConstructor.kt	rejects invalid	on
 tests/contextParameters/diagnostics/coroutineContextIsReserved.kt	rejects invalid	coroutineContextIsReserved.kt:38	COROUTINE_CONTEXT_AS_CONTEXT_PARAMETER_IS_RESERVED	context parameter of type 'kotlin.coroutines.CoroutineContext' is reserved for future use
 tests/contextParameters/operators/invokeOnTypeWithContext.kt	rejects invalid	invokeOnTypeWithContext.kt:17	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R'. Specify it explicitly.
 tests/contextParameters/operators/invokeOnTypeWithContext.kt	rejects invalid	invokeOnTypeWithContext.kt:18	FUNCTION_EXPECTED	expression of type Test1 cannot be invoked as a function
-tests/contextParameters/overrides/intersectionOverrideWithContextTypeAndJava.kt	rejects invalid	test.kt:4	ARGUMENT_TYPE_MISMATCH	expected 2 parameters of types String!, String!, but 1 were declared
-tests/contextParameters/overrides/intersectionOverrideWithContextTypeAndJava.kt	rejects invalid	test.kt:4	NO_CONTEXT_ARGUMENT	no context argument for 'ctx: T' found
-tests/contextParameters/specificity/generics.kt	rejects invalid	generics.kt:64	OVERLOAD_RESOLUTION_AMBIGUITY	overload resolution ambiguity: foop0
-tests/contextParameters/specificity/generics.kt	rejects invalid	generics.kt:77	OVERLOAD_RESOLUTION_AMBIGUITY	overload resolution ambiguity: foop0
-tests/contextParameters/specificity/generics.kt	rejects invalid	generics.kt:79	OVERLOAD_RESOLUTION_AMBIGUITY	overload resolution ambiguity: foop1
-tests/contextParameters/specificity/generics.kt	rejects invalid	generics.kt:88	OVERLOAD_RESOLUTION_AMBIGUITY	overload resolution ambiguity: foop0
-tests/contextParameters/specificity/generics.kt	rejects invalid	generics.kt:90	OVERLOAD_RESOLUTION_AMBIGUITY	overload resolution ambiguity: foop1
-tests/contextParameters/specificity/generics.kt	rejects invalid	generics.kt:95	OVERLOAD_RESOLUTION_AMBIGUITY	overload resolution ambiguity: foop3
-tests/contextParameters/specificity/generics.kt	rejects invalid	generics.kt:145	OVERLOAD_RESOLUTION_AMBIGUITY	overload resolution ambiguity: barp1
-tests/contextParameters/specificity/generics.kt	rejects invalid	generics.kt:175	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/contextParameters/specificity/implicitInvokeCall.kt	rejects invalid	implicitInvokeCall.kt:56	NO_CONTEXT_ARGUMENT	no context argument for 'a: A' found
 tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/inapplicableCandidate.kt	rejects invalid	main.kt:7	NO_CONTEXT_ARGUMENT	no context argument for '_: Context<Int>' found
 tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/pcla.kt	rejects invalid	pcla.kt:17	UNRESOLVED_REFERENCE	unresolved reference: X

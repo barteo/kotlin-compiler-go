@@ -640,7 +640,15 @@ func (l *lowerer) contextParams(n psi.NodeRef) []*syntax.Param {
 				ps = append(ps, record(l, &syntax.Param{P: l.pos(c), Name: "_", Type: &syntax.TypeRef{P: l.pos(c), Known: &types.InvalidType}}, c))
 				continue
 			}
-			l.fail(c, "context parameters must be named: use '_' for an anonymous one, context(_: Type)")
+			tr := child(c, psi.KindTYPE_REFERENCE)
+			if !tr.Valid() {
+				l.fail(c, "context parameters must be named: use '_' for an anonymous one, context(_: Type)")
+			}
+			// context(String): as kotlinc, reported, and kept as an
+			// anonymous context parameter of the type.
+			l.errorLater(l.pos(c), "context parameters must be named: use '_' for an anonymous one, context(_: Type)")
+			ps = append(ps, record(l, &syntax.Param{P: l.pos(c), Name: "_", Type: l.typeRef(tr)}, c))
+			continue
 		case psi.KindVALUE_PARAMETER:
 		default:
 			continue
