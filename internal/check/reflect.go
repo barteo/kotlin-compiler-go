@@ -887,9 +887,15 @@ var refCallErrors = map[string]bool{"ARGUMENT_TYPE_MISMATCH": true, "TOO_MANY_AR
 func (c *Checker) inapplicableRef(n int, p syntax.Pos, bound *types.VarSym) {
 	errs, seen := c.errs[:n], false
 	for _, e := range c.errs[n:] {
-		if e.Name == "UNSAFE_CALL" && e.Pos == p && bound != nil && strings.HasPrefix(e.Msg, "only safe") {
+		if e.Name == "UNSAFE_CALL" && e.Pos == p && strings.HasPrefix(e.Msg, "only safe") {
+			// Of a bound receiver, or of an object named by a nullable
+			// type, Obj?::f.
 			e.Name = "UNSAFE_CALLABLE_REFERENCE"
-			e.Msg = fmt.Sprintf("bound callable reference cannot be created on nullable receiver of type '%s'", bound.Type)
+			if bound != nil {
+				e.Msg = fmt.Sprintf("bound callable reference cannot be created on nullable receiver of type '%s'", bound.Type)
+			} else if _, t, ok := strings.Cut(e.Msg, "receiver of type "); ok {
+				e.Msg = fmt.Sprintf("bound callable reference cannot be created on nullable receiver of type '%s'", t)
+			}
 		}
 		if refCallErrors[e.Name] && e.Pos == p {
 			if seen {

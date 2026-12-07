@@ -87,14 +87,14 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 ### Errors by name
 
-kc reports 24047 of the 24837 expected errors (96.8%) on their lines under kotlinc's names, and 773 (3.1% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 24057 of the 24837 expected errors (96.9%) on their lines under kotlinc's names, and 763 (3.1% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
-Of those, 401 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 319 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 53 are *mixed*.
+Of those, 396 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 314 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 53 are *mixed*.
 
 | Kind | Errors | Most often |
 |:---|---:|:---|
-| secondary | 401 | `UNRESOLVED_REFERENCE` 78, `ARGUMENT_TYPE_MISMATCH` 43, `CANNOT_INFER_PARAMETER_TYPE` 37, `NONE_APPLICABLE` 11, `NO_VALUE_FOR_PARAMETER` 8 |
-| other name | 319 | `UNRESOLVED_REFERENCE` 36, `NONE_APPLICABLE` 23, `ARGUMENT_TYPE_MISMATCH` 18, `INAPPLICABLE_CANDIDATE` 13, `SMARTCAST_IMPOSSIBLE` 11 |
+| secondary | 396 | `UNRESOLVED_REFERENCE` 78, `ARGUMENT_TYPE_MISMATCH` 43, `CANNOT_INFER_PARAMETER_TYPE` 37, `NONE_APPLICABLE` 11, `NO_VALUE_FOR_PARAMETER` 8 |
+| other name | 314 | `UNRESOLVED_REFERENCE` 36, `NONE_APPLICABLE` 23, `ARGUMENT_TYPE_MISMATCH` 18, `INAPPLICABLE_CANDIDATE` 13, `SMARTCAST_IMPOSSIBLE` 11 |
 | mixed | 53 | `CANNOT_INFER_PARAMETER_TYPE` 7, `UNRESOLVED_REFERENCE` 6, `INAPPLICABLE_CANDIDATE` 4, `UNRESOLVED_REFERENCE_WRONG_RECEIVER` 4, `ARGUMENT_TYPE_MISMATCH` 2 |
 
 The diagnostics kc reports most often under other names:
@@ -120,13 +120,11 @@ The diagnostics kc reports most often under other names:
 | `CONST_VAL_WITH_NON_CONST_INITIALIZER` | 206 | 206 | 199 | 7 |
 | `NULL_FOR_NONNULL_TYPE` | 348 | 348 | 341 | 7 |
 | `UNSAFE_CALL` | 908 | 907 | 900 | 7 |
-| `UNSAFE_CALLABLE_REFERENCE` | 17 | 17 | 10 | 7 |
 | `CANNOT_INFER_VALUE_PARAMETER_TYPE` | 94 | 94 | 88 | 6 |
 | `OVERLOAD_RESOLUTION_AMBIGUITY` | 189 | 189 | 183 | 6 |
 | `TYPE_MISMATCH` | 34 | 34 | 28 | 6 |
 | `UNSUPPORTED` | 196 | 196 | 190 | 6 |
 | `ANNOTATION_ARGUMENT_MUST_BE_CONST` | 201 | 201 | 196 | 5 |
-| `API_NOT_AVAILABLE` | 7 | 7 | 2 | 5 |
 | `CANNOT_INFER_IT_PARAMETER_TYPE` | 8 | 8 | 3 | 5 |
 | `FUNCTION_CALL_EXPECTED` | 30 | 30 | 25 | 5 |
 | `INFIX_MODIFIER_REQUIRED` | 52 | 52 | 47 | 5 |
@@ -141,6 +139,8 @@ The diagnostics kc reports most often under other names:
 | `INCORRECT_CHARACTER_LITERAL` | 5 | 5 | 1 | 4 |
 | `NAMED_PARAMETER_NOT_FOUND` | 30 | 30 | 26 | 4 |
 | `NOT_SUPPORTED_INLINE_PARAMETER_IN_INLINE_PARAMETER_DEFAULT_VALUE` | 4 | 4 | 0 | 4 |
+| `OTHER_ERROR` | 4 | 4 | 0 | 4 |
+| `PROJECTION_ON_NON_CLASS_TYPE_ARGUMENT` | 20 | 20 | 16 | 4 |
 
 What kc reports instead, by the expected error and kc's names of the errors on its line (`-` for an error kc doesn't name):
 
@@ -155,14 +155,12 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `ARGUMENT_TYPE_MISMATCH` | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 8 |
 | `UNRESOLVED_REFERENCE` | `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` | 8 |
 | `CANNOT_INFER_PARAMETER_TYPE` | `ARGUMENT_TYPE_MISMATCH` | 6 |
-| `API_NOT_AVAILABLE` | `UNSUPPORTED_FEATURE` | 5 |
 | `CANNOT_INFER_PARAMETER_TYPE` | `OVERLOAD_RESOLUTION_AMBIGUITY,UNRESOLVED_REFERENCE` | 5 |
 | `NONE_APPLICABLE` | `OVERLOAD_RESOLUTION_AMBIGUITY` | 5 |
 | `NONE_APPLICABLE` | `WRONG_NUMBER_OF_TYPE_ARGUMENTS` | 5 |
 | `UNRESOLVED_REFERENCE` | `ARGUMENT_TYPE_MISMATCH` | 5 |
 | `UNRESOLVED_REFERENCE` | `CANNOT_INFER_VALUE_PARAMETER_TYPE` | 5 |
 | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | `UNRESOLVED_REFERENCE` | 5 |
-| `UNSAFE_CALLABLE_REFERENCE` | `UNSAFE_CALL` | 5 |
 | `ARGUMENT_TYPE_MISMATCH` | `NONE_APPLICABLE` | 4 |
 | `ARGUMENT_TYPE_MISMATCH` | `NO_VALUE_FOR_PARAMETER` | 4 |
 | `CANNOT_INFER_PARAMETER_TYPE` | `BUILDER_INFERENCE_STUB_RECEIVER` | 4 |
@@ -186,7 +184,9 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `CONST_VAL_WITH_NON_CONST_INITIALIZER` | `UNRESOLVED_REFERENCE` | 3 |
 | `EXPOSED_TYPEALIAS_EXPANDED_TYPE` | `INVISIBLE_REFERENCE` | 3 |
 | `FUNCTION_CALL_EXPECTED` | `UNRESOLVED_REFERENCE` | 3 |
-| *408 more* | | |
+| `INAPPLICABLE_CANDIDATE` | `NONE_APPLICABLE` | 3 |
+| `INCOMPATIBLE_MODIFIERS` | `WRONG_MODIFIER_TARGET` | 3 |
+| *406 more* | | |
 
 ## Errors kotlinc doesn't report
 

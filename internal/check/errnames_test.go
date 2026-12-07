@@ -575,6 +575,11 @@ fun <T> f(s: String?) {
     val b = s::length
 }
 `, []string{"3:CALLABLE_REFERENCE_LHS_NOT_A_CLASS", "4:UNSAFE_CALLABLE_REFERENCE"}},
+		{"callable reference on an object named by a nullable type", `
+object Obj { fun f1() = Unit }
+typealias GTObj<K> = Obj
+val p = GTObj<*>?::f1
+`, []string{"4:UNSAFE_CALLABLE_REFERENCE"}},
 		{"nullable value invoked", `
 class O { operator fun invoke() {} }
 class Cls { fun m() { q() } }

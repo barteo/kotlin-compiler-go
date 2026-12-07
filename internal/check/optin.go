@@ -840,6 +840,11 @@ func (w *optWalker) classLitDeprecation(n *syntax.ClassLit) {
 		return
 	}
 	cls := n.Class.C
+	if d := classDepr(cls); d.since != "" && cls.External {
+		// A class of a later API version (API_NOT_AVAILABLE).
+		w.deprecatedUse(id.P, cls.DisplayName(), d)
+		return
+	}
 	if _, ok := cls.Decl.(*syntax.ClassDecl); ok && cls.Outer == nil && id.Name == cls.DisplayName() {
 		if d := classDepr(cls); d.level != "" && !d.isError() {
 			w.deprecatedUse(id.P, cls.DisplayName(), d)
@@ -989,8 +994,13 @@ func (w *optWalker) annotationErrors(as []syntax.Annotation) {
 		cls := w.o.annClass(a)
 		if cls != nil {
 			w.kotlinActual(annotationNamePos(a), cls)
-			// A deprecated annotation class, used as an annotation.
-			w.deprecatedUse(annotationNamePos(a), cls.DisplayName(), notHidden(classDepr(cls)))
+			// A deprecated annotation class, used as an annotation, or
+			// one of a later API version (API_NOT_AVAILABLE).
+			if d := classDepr(cls); d.since != "" {
+				w.deprecatedUse(annotationNamePos(a), cls.DisplayName(), d)
+			} else {
+				w.deprecatedUse(annotationNamePos(a), cls.DisplayName(), notHidden(d))
+			}
 		}
 		if a.Is("OptIn") && !a.Implicit {
 			w.optInArgs(a)
