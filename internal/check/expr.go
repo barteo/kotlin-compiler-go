@@ -451,6 +451,7 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 		if want.K != types.Invalid && want.K != types.Unit && !want.HasVars() {
 			xw = want.Nullable()
 		}
+		c.csrArgTail(x.X, true, true) // checkNotNull's argument
 		if _, call := x.X.(*syntax.Call); call && sink != nil {
 			// And a generic call's variables are the outer call's: x of
 			// String by list.getElement(0)!! infers its E.
@@ -4113,6 +4114,9 @@ func (c *Checker) call(x *syntax.Call, want types.Type, sink *system) types.Type
 	amb := c.ambiguities
 	for _, r := range c.pclaRuns {
 		marks = append(marks, mark{len(r.cons), len(r.joined), len(r.extra)})
+	}
+	for _, a := range x.Args {
+		c.csrArgTail(a, false, true)
 	}
 	nerrs := len(c.errs)
 	t := c.call1(x, want, sink)

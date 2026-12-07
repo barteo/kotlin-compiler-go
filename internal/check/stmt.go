@@ -819,6 +819,13 @@ func (c *Checker) varStmt(s *syntax.VarStmt) {
 					c.errorf(prev.P, "REDECLARATION", "conflicting declarations: %s", s.Name)
 				}
 			}
+			// As in kotlinc, the name is the later local's: of a
+			// destructuring's entries too, val [a, a] = p.
+			for i, w := range c.scope.vars {
+				if w.Name == s.Name {
+					c.scope.vars[i] = s.Sym
+				}
+			}
 		}
 	}
 	if narrowed.K != types.Invalid {
@@ -1139,12 +1146,28 @@ func (c *Checker) destructure(s *syntax.Destructure) {
 // stubComponent reports, as COMPONENT_FUNCTION_MISSING, the call of
 // componentN that initializes entry vs of s if the value destructured is
 // of a builder's variable that nothing fixed yet, which K2 doesn't fix
-// for it (see unfixedStub), and makes the entry's value an error.
+// for it (see unfixedStub), or of an error type, as K2 resolves no
+// componentN on one: val [a, b] = unresolved, at the initializer, and a
+// lambda's destructured parameter whose type isn't inferred, { [a, b] ->
+// }, at the parameter. It makes the entry's value an error. An error type
+// whose members are reported (reportedError) reports the call itself
+// (componentMissing).
 func (c *Checker) stubComponent(s *syntax.Destructure, vs *syntax.VarStmt, call *syntax.Call, component string) bool {
-	if len(s.Stmts) == 0 || s.Stmts[0].Sym == nil || !c.unfixedStub(s.Stmts[0].Sym.Type) {
+	if len(s.Stmts) == 0 || s.Stmts[0].Sym == nil {
 		return false
 	}
-	c.errorf(c.componentPos(s, vs), "COMPONENT_FUNCTION_MISSING", "destructuring requires operator function '%s()'", component)
+	t := s.Stmts[0].Sym.Type
+	pos := c.componentPos(s, vs)
+	switch {
+	case c.unfixedStub(t):
+	case t.K == types.Invalid && !reportedError(t):
+		if c.paramDestructs[s] {
+			pos = s.P
+		}
+	default:
+		return false
+	}
+	c.errorf(pos, "COMPONENT_FUNCTION_MISSING", "destructuring requires operator function '%s()'", component)
 	vs.Init = checked(call, types.InvalidType)
 	return true
 }

@@ -1339,6 +1339,65 @@ fun bar() {
     foo { (_, b), _ -> }
 }
 `, []string{"5:REDECLARATION", "5:REDECLARATION", "6:REDECLARATION", "6:REDECLARATION"}},
+		{"a redeclared local is the later one", `
+data class A(val x: Int, val y: String)
+fun takeInt(i: Int) {}
+fun foo(block: (A) -> Unit) {}
+fun bar() {
+    val a = 1
+    val a = ""
+    takeInt(a)
+    foo { [b, b] -> takeInt(b) }
+}
+`, []string{"6:REDECLARATION", "7:REDECLARATION", "8:ARGUMENT_TYPE_MISMATCH", "9:ARGUMENT_TYPE_MISMATCH", "9:REDECLARATION", "9:REDECLARATION"}},
+		{"a cast to an unresolved type", `
+fun bar(i: Any) {
+    val v = i as Unresolved
+    v.prop
+    (i as? Unresolved)?.prop
+}
+`, []string{"3:UNRESOLVED_REFERENCE", "4:UNRESOLVED_REFERENCE", "5:UNRESOLVED_REFERENCE", "5:UNRESOLVED_REFERENCE"}},
+		{"destructuring an error type", `
+fun bar() {
+    val (a, b) = unresolved
+    val z = { (c: Int, d: String) -> }
+}
+`, []string{"3:COMPONENT_FUNCTION_MISSING", "3:COMPONENT_FUNCTION_MISSING", "3:UNRESOLVED_REFERENCE",
+			"4:COMPONENT_FUNCTION_MISSING", "4:COMPONENT_FUNCTION_MISSING", "4:VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE"}},
+		{"an ambiguous componentN", `
+class A {
+    operator fun component1() = 1
+    operator fun component1() = 1
+    operator fun component2() = 1
+}
+class C { operator fun iterator(): Iterator<A> = null!! }
+fun test() {
+    for ((x, y) in C()) {}
+}
+`, []string{"3:CONFLICTING_OVERLOADS", "4:CONFLICTING_OVERLOADS", "9:COMPONENT_FUNCTION_AMBIGUITY"}},
+		{"a lambda's declared parameter type against a fixed variable", `
+data class A(val x: Int, val y: String)
+data class B(val u: Double, val w: Short)
+open class Sup
+class Sub : Sup()
+fun <T> Iterable<T>.foo(x: (T) -> Unit) {}
+fun <T> bar(t: T, x: (T) -> Unit) {}
+fun test(aList: List<A>, s: Sup) {
+    aList.foo { b: B -> }
+    aList.foo { (a, b): B -> }
+    bar(s) { x: Sub -> }
+    bar(s) { x: Any -> }
+}
+`, []string{"10:EXPECTED_PARAMETER_TYPE_MISMATCH", "11:ARGUMENT_TYPE_MISMATCH", "9:EXPECTED_PARAMETER_TYPE_MISMATCH"}},
+		{"annotations on a lambda's destructured entries", `
+@Target(AnnotationTarget.VALUE_PARAMETER)
+annotation class Ann
+data class A(val x: Int, val y: String)
+fun foo(block: (A) -> Unit) {}
+fun bar() {
+    foo { (a, @Ann b) -> }
+}
+`, []string{"7:WRONG_ANNOTATION_TARGET"}},
 		{"val or var on a loop parameter", `
 fun f(m: Map<Int, Int>) {
     for (val i in 1..4) {}

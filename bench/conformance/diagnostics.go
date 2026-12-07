@@ -838,7 +838,7 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 			r.category, r.keys, r.key = catUnsupported, keys, keys[0]
 			return r, dt
 		}
-		dt.kc = dropHelperNames(dropOffBackendErrors(t, cr.diags))
+		dt.kc = dropHelperNames(t, dropOffBackendErrors(t, cr.diags))
 		rejected = len(dt.kc) > 0
 	}
 	// A code generation error isn't a diagnostic: kc's checker accepted
@@ -983,12 +983,20 @@ func dropOffBackendErrors(t *test, ds []diag) []diag {
 
 // dropHelperNames returns ds without the errors of the names the helpers
 // declare that kotlinc reports outside the test infrastructure (_, the
-// CHECK_TYPE helpers'), as kotlincError leaves out kotlinc's.
-func dropHelperNames(ds []diag) []diag {
+// CHECK_TYPE helpers'), as kotlincError leaves out kotlinc's, and, in a
+// test with CHECK_TYPE, without UNDERSCORE_USAGE_WITHOUT_BACKTICKS, which
+// the test infrastructure filters out of all its files (FirDiagnosticsHandler):
+// a test calls the helper _<T>() unquoted.
+func dropHelperNames(t *test, ds []diag) []diag {
+	checkType := t.has("CHECK_TYPE")
 	return slices.DeleteFunc(slices.Clone(ds), func(d diag) bool {
-		return strings.HasPrefix(d.file, "helpers/") && strings.HasPrefix(d.msg, "names _, __, ___")
+		return strings.HasPrefix(d.file, "helpers/") && strings.HasPrefix(d.msg, "names _, __, ___") ||
+			checkType && strings.HasPrefix(d.msg, underscoreUsage)
 	})
 }
+
+// underscoreUsage starts kc's message of UNDERSCORE_USAGE_WITHOUT_BACKTICKS.
+const underscoreUsage = "names _, __, ___, ..., can be used only in back-ticks"
 
 // hit reports whether kc reported an error on the line of e.
 func (dt *diagTest) hit(e mark) bool {

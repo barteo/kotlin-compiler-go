@@ -267,6 +267,36 @@ func TestNameBasedDestructuringErrors(t *testing.T) {
 	}
 }
 
+// TestLambdaDestructuringEntries checks, with both frontends, that the
+// annotations of a lambda's destructured entries are checked as those of
+// local variables, and that a later entry of a name is the one a
+// reference resolves to, as in kotlinc.
+func TestLambdaDestructuringEntries(t *testing.T) {
+	const src = `@Target(AnnotationTarget.VALUE_PARAMETER)
+annotation class Ann
+data class A(val x: Int, val y: String)
+fun foo(block: (A) -> Unit) {}
+fun takeString(s: String) {}
+fun bar() {
+    foo { [a, @Ann b] -> }
+    foo { [c, c] -> takeString(c) }
+}
+`
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	want := []string{"7:15 WRONG_ANNOTATION_TARGET", "8:12 REDECLARATION", "8:15 REDECLARATION"}
+	for _, fe := range []string{"syntax", "psi"} {
+		t.Run(fe, func(t *testing.T) {
+			got := diagnosticsOf(t, src, Options{Frontend: fe, Jobs: 1, ClassPath: []string{lib}})
+			if !slices.Equal(got, want) {
+				t.Errorf("got errors\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+			}
+		})
+	}
+}
+
 // TestComponentProperty checks that a destructuring declaration whose
 // componentN is a property, of a type with an invoke operator, is an
 // error at each entry, as kotlinc reports it, in square brackets and, at

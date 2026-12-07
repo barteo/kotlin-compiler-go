@@ -413,6 +413,12 @@ own tests.
   - In an `if` or a `when` without an expected type, a name resolves by
     the types of the branches before its own, `Right` of
     `if (b) MySealed.Left else Right`, but not by those after it.
+  - A `+=` whose `plusAssign` takes a generic call with a name that
+    resolves to nothing, `listOfSets += setOf(A)` of a
+    `MutableList<Set<E>>`, reports `CANNOT_INFER_PARAMETER_TYPE` on
+    the call; `kotlinc` tries `listOfSets = listOfSets + setOf(A)`
+    then, and reports `VAL_REASSIGNMENT` and
+    `ASSIGNMENT_TYPE_MISMATCH`.
   - The subject of an `is` whose type is a captured `in` projection,
     `arg.a` of an `arg: Inv<in Sealed>`, resolves names by `Sealed`;
     `kotlinc` approximates its type to `Any?` and resolves none.
@@ -989,8 +995,9 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   type, or a property whose delegate has no `getValue`. (The members
   of such a value smart-cast to non-null, of a variable whose written
   type doesn't resolve or names only classes deprecated with level
-  `HIDDEN`, several of them, or of an inner class constructed without
-  an outer instance, are reported, but not `Any`'s.)
+  `HIDDEN`, several of them, of a cast to such a type, or of an inner
+  class constructed without an outer instance, are reported, but not
+  `Any`'s.)
 - An instance of a Java annotation of the program's Java sources,
   `J(x)`, must be given the arguments of the elements with default
   values: `kc` doesn't evaluate a Java source's default values. Nor can

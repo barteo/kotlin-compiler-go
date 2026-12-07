@@ -312,6 +312,12 @@ func (c *Checker) asExpr(x *syntax.As) types.Type {
 	t := c.checkTarget(x.Ref, st, known, false)
 	x.Target = t
 	c.noteTypeFacts(x, x.X, st)
+	if reportedError(t) && !isDynamic(t) && !isPlaceholder(t) && st.K != types.Invalid {
+		// A type that doesn't resolve (see resolveType): as in K2, the
+		// members of the value are reported unresolved, v.p of val v = x
+		// as Unresolved.
+		return errorNotNull
+	}
 	if t.K == types.Invalid || st.K == types.Invalid {
 		return types.InvalidType
 	}
