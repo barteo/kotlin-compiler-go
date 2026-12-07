@@ -13,6 +13,7 @@ func TestLanguageSkip(t *testing.T) {
 		{"", ""},
 		{"// LANGUAGE: +ContextParameters\n", ""},
 		{"// LANGUAGE: +ContextParameters +ExplicitContextArguments\n", ""},
+		{"// LANGUAGE: +ContextSensitiveResolutionUsingExpectedType\n", ""},
 		{"// LANGUAGE: +ContextParameters +ExplicitContextArguments +CollectionLiterals\n", "LANGUAGE"},
 		{"// LANGUAGE: -ContextParameters\n", "LANGUAGE"},
 		{"// LANGUAGE: +NestedTypeAliases\n", ""},
@@ -187,6 +188,9 @@ func TestLanguageFlags(t *testing.T) {
 		{"diagnostics/tests/a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: NameBasedDestructuring\n", []string{"-XXLanguage:-NameBasedDestructuring"}},
 		// The default variant of a feature kc can't turn on runs as is.
 		{"diagnostics/tests/a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: CompanionBlocks\n", nil},
+		// A directory's feature, which the test's LANGUAGE turns off again.
+		{"diagnostics/tests/contextSensitiveResolutionUsingExpectedType/a.kt", "", []string{"-XXLanguage:+ContextSensitiveResolutionUsingExpectedType"}},
+		{"diagnostics/tests/contextSensitiveResolutionUsingExpectedType/a.kt", "// LANGUAGE: -ContextSensitiveResolutionUsingExpectedType\n", nil},
 	}
 	dir := t.TempDir()
 	for i, tt := range tests {

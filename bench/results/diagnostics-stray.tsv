@@ -36,6 +36,20 @@ tests/contextParameters/diagnostics/coroutineContextIsReserved.kt	rejects invali
 tests/contextParameters/operators/invokeOnTypeWithContext.kt	rejects invalid	invokeOnTypeWithContext.kt:17	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R'. Specify it explicitly.
 tests/contextParameters/operators/invokeOnTypeWithContext.kt	rejects invalid	invokeOnTypeWithContext.kt:18	FUNCTION_EXPECTED	expression of type Test1 cannot be invoked as a function
 tests/contextParameters/specificity/implicitInvokeCall.kt	rejects invalid	implicitInvokeCall.kt:56	NO_CONTEXT_ARGUMENT	no context argument for 'a: A' found
+tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/inapplicableCandidate.kt	rejects invalid	main.kt:7	NO_CONTEXT_ARGUMENT	no context argument for '_: Context<Int>' found
+tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/pcla.kt	rejects invalid	pcla.kt:17	UNRESOLVED_REFERENCE	unresolved reference: X
+tests/contextSensitiveResolutionUsingExpectedType/nestedInheritors/property.kt	rejects invalid	property.kt:19	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Any but MyClass was expected
+tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/inapplicableCandidate.kt	rejects invalid	main.kt:5	NO_CONTEXT_ARGUMENT	no context argument for '_: Context<Int>' found
+tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/lambdasReturnStatements.kt	rejects invalid	lambdasReturnStatements.kt:52	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
+tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/lambdasReturnStatements.kt	rejects invalid	lambdasReturnStatements.kt:54	UNRESOLVED_REFERENCE	unresolved reference: Y
+tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/lambdasReturnStatementsWithResolvedQualifiers.kt	rejects invalid	lambdasReturnStatementsWithResolvedQualifiers.kt:53	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
+tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/lambdasReturnStatementsWithResolvedQualifiers.kt	rejects invalid	lambdasReturnStatementsWithResolvedQualifiers.kt:55	UNRESOLVED_REFERENCE	unresolved reference: Y
+tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/tryCatchStatements.kt	rejects invalid	tryCatchStatements.kt:24	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Any but MyClass was expected
+tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/tryCatchStatements.kt	rejects invalid	tryCatchStatements.kt:42	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Any but MyClass was expected
+tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/tryCatchStatements.kt	rejects invalid	tryCatchStatements.kt:60	RETURN_TYPE_MISMATCH	type mismatch: inferred type is Any but MyClass was expected
+tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/whenIfLastStatement.kt	rejects invalid	whenIfLastStatement.kt:39	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Any but MyClass was expected
+tests/contextSensitiveResolutionUsingExpectedType/typePosition/typeParametersComplex.kt	rejects invalid	typeParametersComplex.kt:15	CANNOT_CHECK_FOR_ERASED	cannot check for instance of erased type: SealedGeneric.SGOption2<CharSequence>
+tests/contextSensitiveResolutionUsingExpectedType/typePosition/typeParametersComplex.kt	rejects invalid	typeParametersComplex.kt:18	CANNOT_CHECK_FOR_ERASED	cannot check for instance of erased type: SealedGeneric.SGOption2<in CharSequence>
 tests/controlFlowAnalysis/assignmentInLocalsInConstructor.kt	rejects invalid	assignmentInLocalsInConstructor.kt:47	VAL_REASSIGNMENT	val cannot be reassigned
 tests/controlFlowAnalysis/uninitializedCompanionOfEnum.kt	rejects invalid	uninitializedCompanionOfEnum.kt:48	UNRESOLVED_REFERENCE	unresolved reference: extensionFun
 tests/controlStructures/kt10717.kt	rejects invalid	kt10717.kt:24	IMPLICIT_NOTHING_RETURN_TYPE	return type 'Nothing' needs to be specified explicitly
@@ -213,6 +227,7 @@ tests/typealias/constructorCallThroughPrivateAlias.kt	rejects invalid	main.kt:11
 tests/typealias/innerTypeAliasConstructor.kt	rejects invalid	innerTypeAliasConstructor.kt:13	UNRESOLVED_REFERENCE	unresolved reference: P
 tests/typealias/innerTypeAliasConstructor.kt	rejects invalid	innerTypeAliasConstructor.kt:19	UNRESOLVED_REFERENCE	unresolved reference: P1
 tests/typealias/innerTypeAliasConstructor.kt	rejects invalid	innerTypeAliasConstructor.kt:20	UNRESOLVED_REFERENCE	unresolved reference: P2
+tests/unqualifiedEnum/unqualifiedEnum.kt	rejects invalid	unqualifiedEnum.kt:32	CONTEXT_SENSITIVE_RESOLUTION_AMBIGUITY	ambiguity between candidates resolved with and without the expected type: FIRST
 tests/valueParameterWithoutExplicitType.kt	rejects invalid	valueParameterWithoutExplicitType.kt:4	SYNTAX	expected ':', found ')'
 tests/visibility/checkCastToInaccessibleInterface.kt	rejects invalid	test2/source.kt:12	MULTIPLE_VARARG_PARAMETERS	multiple vararg-parameters are prohibited
 tests/visibility/checkCastToInaccessibleInterface.kt	rejects invalid	test2/source.kt:12	MULTIPLE_VARARG_PARAMETERS	multiple vararg-parameters are prohibited

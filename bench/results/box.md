@@ -2,19 +2,19 @@
 
 The box tests of JetBrains/kotlin v2.5.0 (`compiler/testData/codegen/box`), each compiled by kc and run: its `box()` must return `"OK"`. `bench/kotlin-tests.sh box` writes this file, and [docs/conformance.md](../../docs/conformance.md) explains it.
 
-Of 7740 test files, 791 are skipped and 6949 run. 6947 pass (100.0%).
+Of 7740 test files, 788 are skipped and 6952 run. 6952 pass (100.0%).
 
 | Result | Tests | Share |
 |:---|---:|---:|
-| pass | 6947 | 100.0% |
+| pass | 6952 | 100.0% |
 | parse/unsupported | 0 | 0.0% |
-| check error | 1 | 0.0% |
+| check error | 0 | 0.0% |
 | crash | 0 | 0.0% |
 | codegen error | 0 | 0.0% |
 | VerifyError | 0 | 0.0% |
 | linkage error | 0 | 0.0% |
 | exception | 0 | 0.0% |
-| wrong result | 1 | 0.0% |
+| wrong result | 0 | 0.0% |
 | timeout | 0 | 0.0% |
 
 ## Skipped
@@ -23,7 +23,7 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 
 | Reason | Tests | Examples |
 |:---|---:|:---|
-| `LANGUAGE` | 438 | `annotations/instances/multiplatformInstantiation.kt`, `arithmetic/division.kt` |
+| `LANGUAGE` | 435 | `annotations/instances/multiplatformInstantiation.kt`, `arithmetic/division.kt` |
 | `TARGET_BACKEND: WASM` | 121 | `casts/kt73931.kt`, `casts/wasmCastMessages.kt` |
 | `IGNORE_BACKEND: JVM_IR` | 53 | `binaryOp/call.kt`, `binaryOp/callNullable.kt` |
 | `TARGET_BACKEND: JS_IR, JS_IR_ES6` | 37 | `builtins/stringTemplateWithValueOf.kt`, `casts/functions/isFunKSmallJS.kt` |
@@ -54,7 +54,7 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | delegatedProperty | 155 | 155 | 0 | 0 | 0 | 0 | 0 |
 | bridges | 140 | 140 | 0 | 0 | 0 | 0 | 0 |
 | inline | 140 | 140 | 0 | 0 | 0 | 0 | 0 |
-| properties | 125 | 124 | 0 | 1 | 0 | 0 | 0 |
+| properties | 125 | 125 | 0 | 0 | 0 | 0 | 0 |
 | classes | 121 | 121 | 0 | 0 | 0 | 0 | 0 |
 | objects | 117 | 117 | 0 | 0 | 0 | 0 | 0 |
 | closures | 108 | 108 | 0 | 0 | 0 | 0 | 0 |
@@ -72,7 +72,7 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | diagnostics | 61 | 61 | 0 | 0 | 0 | 0 | 0 |
 | evaluate | 56 | 56 | 0 | 0 | 0 | 0 | 0 |
 | dataClasses | 54 | 54 | 0 | 0 | 0 | 0 | 0 |
-| reflection | 54 | 53 | 0 | 0 | 0 | 0 | 1 |
+| reflection | 54 | 54 | 0 | 0 | 0 | 0 | 0 |
 | annotations | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
 | extensionFunctions | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
 | inlineEvaluationOrder | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
@@ -98,8 +98,8 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | extensionProperties | 31 | 31 | 0 | 0 | 0 | 0 | 0 |
 | basics | 30 | 30 | 0 | 0 | 0 | 0 | 0 |
 | secondaryConstructors | 30 | 30 | 0 | 0 | 0 | 0 | 0 |
+| fir | 29 | 29 | 0 | 0 | 0 | 0 | 0 |
 | try | 27 | 27 | 0 | 0 | 0 | 0 | 0 |
-| fir | 26 | 26 | 0 | 0 | 0 | 0 | 0 |
 | increment | 26 | 26 | 0 | 0 | 0 | 0 | 0 |
 | initializers | 26 | 26 | 0 | 0 | 0 | 0 | 0 |
 | fp | 25 | 25 | 0 | 0 | 0 | 0 | 0 |
@@ -202,20 +202,4 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | stringTrim | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | suppressions | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | trailingComma | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
-
-## Check errors
-
-Tests kotlinc compiles that kc's checker rejects, by its first error, with names replaced by _.
-
-| First error | Tests | Examples |
-|:---|---:|:---|
-| `cannot infer type for type parameter '_'. Specify it explicitly.` | 1 | `properties/PrivatePropertyOfComplexGenericFunctionType.kt` |
-
-## Wrong results
-
-box() returned something other than `"OK"`, with numbers replaced by n.
-
-| Result | Tests | Examples |
-|:---|---:|:---|
-| `FAIL n` | 1 | `reflection/typeOf/localClass.kt` |
 

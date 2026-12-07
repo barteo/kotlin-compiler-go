@@ -304,7 +304,12 @@ func (c *Checker) erasedSub(ts, us []types.Type) bool {
 
 func (c *Checker) asExpr(x *syntax.As) types.Type {
 	st := c.castOperand(x) // see expected.go
-	t := c.checkTarget(x.Ref, st, nil, false)
+	var known []types.Type
+	if v := c.narrowSym(x.X); v != nil && c.csrOn() {
+		// For context-sensitive resolution only (see csrSubjectClass).
+		known = append(c.earlierCasts(x.X, v), v.Type)
+	}
+	t := c.checkTarget(x.Ref, st, known, false)
 	x.Target = t
 	c.noteTypeFacts(x, x.X, st)
 	if t.K == types.Invalid || st.K == types.Invalid {
@@ -359,8 +364,12 @@ func (c *Checker) checkTarget(ref *syntax.TypeRef, subject types.Type, known []t
 	if is {
 		c.isRef = ref
 	}
+	savedKnown := c.csrKnown
+	c.csrKnown = known
 	t := c.resolveType(ref)
 	c.bareRef, c.isRef = nil, nil
+	c.csrTypeAmbiguity(ref, t, subject)
+	c.csrKnown = savedKnown
 	subject = c.bareSubject // with a builder's variable fixed (see bareType)
 	switch {
 	case t.K == types.Invalid:

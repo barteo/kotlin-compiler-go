@@ -40,6 +40,7 @@ func TestOptionFlags(t *testing.T) {
 		{[]string{"-Xname-based-destructuring=complete"}, 0, ""},
 		{[]string{"-Xname-based-destructuring=all"}, 2, "kc: error: incorrect value for argument '-Xname-based-destructuring'. Actual value: 'all', but allowed values: 'only-syntax', 'name-mismatch', 'complete'."},
 		{[]string{"-Xexplicit-context-arguments"}, 0, ""},
+		{[]string{"-Xcontext-sensitive-resolution"}, 0, ""},
 		{[]string{"-XXLanguage:+EnableNameBasedDestructuringShortForm"}, 0, "kc: warning: ATTENTION!\nThis build uses unsafe internal compiler arguments:\n\n-XXLanguage:+EnableNameBasedDestructuringShortForm\n"},
 		{[]string{"-nowarn", "-XXLanguage:-NameBasedDestructuring"}, 0, ""},
 		{[]string{"-nowarn", "-XXLanguage:+ContextParameters"}, 0, ""}, // on already

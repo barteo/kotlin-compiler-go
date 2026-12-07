@@ -12,6 +12,7 @@ func TestDefaults(t *testing.T) {
 		DeprecateNameMismatchInShortDestructuringWithParentheses: false,
 		EnableNameBasedDestructuringShortForm:                    false,
 		ExplicitContextArguments:                                 false,
+		ContextSensitiveResolutionUsingExpectedType:              false,
 	} {
 		if got := s.On(f); got != want {
 			t.Errorf("%s: on = %v, want %v", f, got, want)
