@@ -824,6 +824,21 @@ func (gr *mGraph) contributedBinding(cls *types.ClassSym, a *mAnn) error {
 	if cls.Object {
 		return fmt.Errorf("kc doesn't support contributing objects (%s)", cls.DisplayName())
 	}
+	if len(cls.TypeParams) > 0 {
+		// A derived binding, as the @Binds function of its hint, which
+		// genericContribution allows only as a binding.
+		if a.cls != mContributesBinding || !m.derivedBindings {
+			gr.failed = true // genericContribution reported it
+			return nil
+		}
+		var qa []*mAnn
+		if x := m.qualifierAnn(anns); x != nil {
+			qa = append(qa, x)
+		}
+		inst := &types.VarSym{Name: "instance", Type: cls.This()}
+		gr.template(mDerived{mm: &mMember{name: "bindsAs" + strings.ReplaceAll(strings.ReplaceAll(bound.C.DisplayName(), ".", ""), "`", ""), owner: cls, ret: bound, params: []*types.VarSym{inst}, anns: qa, typeParams: cls.TypeParams}, binds: true})
+		return nil
+	}
 	dep, ok := gr.request(cls.This(), "")
 	if !ok {
 		return fmt.Errorf("kc can't name %s", cls.DisplayName())
@@ -1359,8 +1374,13 @@ func (gr *mGraph) template(d mDerived) {
 	// Also while derived bindings are disabled, which derivedSite
 	// reports, so that requests don't report them missing too.
 	m := gr.m
-	if m.findRole(d.mm.anns, rIntoSet) != nil || m.findRole(d.mm.anns, rElementsIntoSet) != nil || m.findRole(d.mm.anns, rIntoMap) != nil {
-		gr.unsupported("kc can't derive multibindings from %s, which has type parameters", d.mm.name)
+	if m.intoMultibinding(d.mm.anns) {
+		// Metro derives no multibindings: derivedSite reported a
+		// program's function, and the graph adds nothing more.
+		gr.failed = true
+		if !isSource(d.mm.owner) {
+			gr.unsupported("kc can't derive multibindings from %s, which has type parameters", d.mm.name)
+		}
 		return
 	}
 	d.owner = gr
@@ -1383,7 +1403,7 @@ func (gr *mGraph) derivedBinding(r *mReq) *mBinding {
 				continue
 			}
 			s := types.Subst{}
-			if derivedMatch(d.mm.ret, r.t, d.mm.typeParams, s) && derivedBounds(d.mm.typeParams, s) {
+			if derivedMatch(d.mm.ret, r.t, d.mm.typeParams, s) && gr.derivedBounds(d.mm.typeParams, s) {
 				ms = append(ms, match{d, s})
 			}
 		}
@@ -1508,18 +1528,15 @@ func nonNullBound(tp *types.TypeParamSym) bool {
 }
 
 // derivedBounds reports whether the type arguments s binds satisfy their
-// parameters' class bounds.
-func derivedBounds(tps []*types.TypeParamSym, s types.Subst) bool {
+// parameters' bounds, which may mention the parameters.
+func (gr *mGraph) derivedBounds(tps []*types.TypeParamSym, s types.Subst) bool {
 	for _, tp := range tps {
 		a, ok := s[tp]
 		if !ok {
 			return false // not in the template's type: nothing infers it
 		}
 		for _, b := range tp.Bounds {
-			if b.K != types.Class || b.C.Name == "kotlin/Any" {
-				continue
-			}
-			if a.T.K != types.Class || a.T.C != b.C && !a.T.C.IsSubclassOf(b.C) {
+			if !gr.c.subtype(a.T, s.ApplyExact(b)) {
 				return false
 			}
 		}
