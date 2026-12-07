@@ -49,6 +49,14 @@
 # runtime-jvm 1.6.0 and the plugin its compiler jar, from Gradle's cache,
 # or $KC_METRO_CP and $KC_METRO_PLUGIN. The argument metro selects it.
 #
+# And testdata/metro-interop.out (TestMetroInterop): kotlinc, with the
+# same Metro and its option interop-include-dagger-annotations=true,
+# compiles metro-interop/lib/, then metro-interop/app/ against it, and the
+# program runs. The class path adds javax.inject 1, jakarta.inject-api
+# 2.0.1, Dagger 2.57 and Metro's interop-javax, interop-jakarta and
+# interop-dagger 1.6.0, from Gradle's cache, or $KC_METRO_INTEROP_CP, the
+# jars separated by colons. The argument metro-interop selects it.
+#
 # And testdata/javasrc.out (TestJavaSources): kotlinc compiles javasrc/,
 # Kotlin and Java sources that use each other, and javac then its Java
 # against kotlinc's classes. The argument javasrc selects it.
@@ -72,12 +80,14 @@ parcelize=""
 serialization=""
 compose=""
 metro=""
+metrointerop=""
 javasrc=""
 if [ $# -eq 0 ]; then
 	parcelize=1
 	serialization=1
 	compose=1
 	metro=1
+	metrointerop=1
 	javasrc=1
 	libs=$(cd "$root/lib" 2>/dev/null && ls -d */ | sed 's|/$||' || true)
 	klibs=$(cd "$root/klib" 2>/dev/null && ls -d */ | sed 's|/$||' || true)
@@ -97,6 +107,7 @@ for f in "$@"; do
 	serialization) serialization=1 ;;
 	compose) compose=1 ;;
 	metro) metro=1 ;;
+	metro-interop) metrointerop=1 ;;
 	javasrc) javasrc=1 ;;
 	*) runs="$runs $f" ;;
 	esac
@@ -273,6 +284,43 @@ if [ -n "$metro" ]; then
 	$k -module-name app -cp "$rt:$out/lib:$out/mid" $(find app -name '*.kt' | sort) -d "$out/app" 2>"$work/err" || { cat "$work/err"; exit 1; }
 	kotlin -cp "$out/app:$out/mid:$out/lib:$rt" app.MainKt >"$root/metro.out" 2>/dev/null
 	echo "wrote metro.out"
+fi
+
+# The Metro interop test.
+if [ -n "$metrointerop" ]; then
+	cd "$root/metro-interop"
+	cache=$HOME/.gradle/caches/modules-2/files-2.1
+	rt=${KC_METRO_CP:-$(find "$cache/dev.zacsweers.metro/runtime-jvm/1.6.0" -name runtime-jvm-1.6.0.jar 2>/dev/null | head -1)}
+	mp=${KC_METRO_PLUGIN:-$(find "$cache/dev.zacsweers.metro/compiler/1.6.0" -name compiler-1.6.0.jar 2>/dev/null | head -1)}
+	icp=${KC_METRO_INTEROP_CP:-}
+	if [ -z "$icp" ]; then
+		for jar in javax.inject/javax.inject/1/javax.inject-1.jar \
+			jakarta.inject/jakarta.inject-api/2.0.1/jakarta.inject-api-2.0.1.jar \
+			com.google.dagger/dagger/2.57/dagger-2.57.jar \
+			dev.zacsweers.metro/interop-javax/1.6.0/interop-javax-1.6.0.jar \
+			dev.zacsweers.metro/interop-jakarta/1.6.0/interop-jakarta-1.6.0.jar \
+			dev.zacsweers.metro/interop-dagger/1.6.0/interop-dagger-1.6.0.jar; do
+			found=$(find "$cache/$(dirname "$jar")" -name "$(basename "$jar")" 2>/dev/null | head -1)
+			if [ -z "$found" ]; then
+				echo "$(basename "$jar") not found: set KC_METRO_INTEROP_CP" >&2
+				exit 1
+			fi
+			icp=${icp:+$icp:}$found
+		done
+	fi
+	if [ -z "$rt" ] || [ -z "$mp" ]; then
+		echo "Metro 1.6.0 not found: set KC_METRO_CP and KC_METRO_PLUGIN" >&2
+		exit 1
+	fi
+	out="$work/metro-interop"
+	mkdir -p "$out/lib" "$out/app"
+	k="kotlinc -nowarn -jvm-target 17 -Xplugin=$mp -P plugin:dev.zacsweers.metro.compiler:interop-include-dagger-annotations=true"
+	# shellcheck disable=SC2046 # file names are words
+	$k -module-name lib -cp "$rt:$icp" $(find lib -name '*.kt' | sort) -d "$out/lib" 2>"$work/err" || { cat "$work/err"; exit 1; }
+	# shellcheck disable=SC2046
+	$k -module-name app -cp "$rt:$icp:$out/lib" $(find app -name '*.kt' | sort) -d "$out/app" 2>"$work/err" || { cat "$work/err"; exit 1; }
+	kotlin -cp "$out/app:$out/lib:$rt:$icp" iapp.MainKt >"$root/metro-interop.out" 2>/dev/null
+	echo "wrote metro-interop.out"
 fi
 
 # The compose test.

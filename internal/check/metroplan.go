@@ -47,6 +47,152 @@ const (
 	mNothing               = "kotlin/Nothing"
 )
 
+// mRole is what an annotation, or a type, is to Metro: Metro's own, or
+// another framework's that its interop options or custom-* options give
+// the same role.
+type mRole int
+
+const (
+	rInject mRole = iota
+	rAssistedInject
+	rAssisted
+	rAssistedFactory
+	rProvides
+	rBinds
+	rIntoSet
+	rIntoMap
+	rElementsIntoSet
+	rMultibinds
+	rBindingContainer
+	rGraph
+	rGraphFactory
+	rGraphExtension
+	rGraphExtensionFactory
+	rQualifier
+	rScope
+	rMapKey
+	rProvider // a type
+	rLazy     // a type
+	nRoles
+)
+
+// metroRoleClass is Metro's own class of each role.
+var metroRoleClass = [nRoles]string{
+	rInject: mInject, rAssistedInject: mAssistedInject, rAssisted: mAssisted, rAssistedFactory: mAssistedFactory,
+	rProvides: mProvides, rBinds: mBinds, rIntoSet: mIntoSet, rIntoMap: mIntoMap, rElementsIntoSet: mElementsIntoSet,
+	rMultibinds: mMultibinds, rBindingContainer: mBindingContainer, rGraph: mDependencyGraph, rGraphFactory: mGraphFactory,
+	rGraphExtension: mGraphExtension, rGraphExtensionFactory: mGraphExtensionFactory, rQualifier: mQualifier,
+	rScope: mScope, rMapKey: mMapKey, rProvider: mProvider, rLazy: "kotlin/Lazy",
+}
+
+// metroCustomOptions are Metro's custom-* options that kc implements,
+// each of which adds classes to a role.
+var metroCustomOptions = map[string]mRole{
+	"custom-inject": rInject, "custom-assisted-inject": rAssistedInject, "custom-assisted": rAssisted,
+	"custom-assisted-factory": rAssistedFactory, "custom-provides": rProvides, "custom-binds": rBinds,
+	"custom-into-set": rIntoSet, "custom-into-map": rIntoMap, "custom-elements-into-set": rElementsIntoSet,
+	"custom-multibinds": rMultibinds, "custom-binding-container": rBindingContainer,
+	"custom-dependency-graph": rGraph, "custom-dependency-graph-factory": rGraphFactory,
+	"custom-graph-extension": rGraphExtension, "custom-graph-extension-factory": rGraphExtensionFactory,
+	"custom-qualifier": rQualifier, "custom-scope": rScope, "custom-map-key": rMapKey,
+	"custom-provider": rProvider, "custom-lazy": rLazy,
+}
+
+// mRoles are the classes of each role, by internal name.
+type mRoles [nRoles]map[string]bool
+
+func newRoles() *mRoles {
+	var rs mRoles
+	for r, cls := range metroRoleClass {
+		rs[r] = map[string]bool{cls: true}
+	}
+	return &rs
+}
+
+func (rs *mRoles) add(r mRole, classIDs ...string) {
+	for _, id := range classIDs {
+		rs[r][classIDToInternal(id)] = true
+	}
+}
+
+// classIDToInternal converts a Kotlin ClassId, as Metro's options spell
+// one, pkg/Outer.Inner, to an internal name, pkg/Outer$Inner.
+func classIDToInternal(id string) string {
+	pkg, rel := "", id
+	if i := strings.LastIndexByte(id, '/'); i >= 0 {
+		pkg, rel = id[:i+1], id[i+1:]
+	}
+	return pkg + strings.ReplaceAll(rel, ".", "$")
+}
+
+// javax adds javax.inject's or jakarta.inject's annotations and Provider,
+// as Metro's includeJavaxAnnotations and includeJakartaAnnotations.
+func (rs *mRoles) javax(pkg string) {
+	rs.add(rProvider, pkg+"/Provider")
+	rs.add(rInject, pkg+"/Inject")
+	rs.add(rQualifier, pkg+"/Qualifier")
+	rs.add(rScope, pkg+"/Scope")
+}
+
+// dagger adds Dagger's annotations and types, and javax.inject's and
+// jakarta.inject's, as Metro's includeDaggerAnnotations.
+func (rs *mRoles) dagger() {
+	rs.add(rAssisted, "dagger/assisted/Assisted")
+	rs.add(rAssistedFactory, "dagger/assisted/AssistedFactory")
+	rs.add(rAssistedInject, "dagger/assisted/AssistedInject")
+	rs.add(rElementsIntoSet, "dagger/multibindings/ElementsIntoSet")
+	rs.add(rIntoMap, "dagger/multibindings/IntoMap")
+	rs.add(rIntoSet, "dagger/multibindings/IntoSet")
+	rs.add(rMultibinds, "dagger/multibindings/Multibinds")
+	rs.add(rMapKey, "dagger/MapKey")
+	rs.add(rBindingContainer, "dagger/Module")
+	rs.add(rBinds, "dagger/Binds")
+	rs.add(rGraph, "dagger/Component")
+	rs.add(rGraphExtension, "dagger/Subcomponent")
+	rs.add(rGraphExtensionFactory, "dagger/Subcomponent.Factory")
+	rs.add(rGraphFactory, "dagger/Component.Factory")
+	rs.add(rLazy, "dagger/Lazy")
+	rs.add(rProvider, "dagger/internal/Provider")
+	rs.add(rProvides, "dagger/Provides", "dagger/BindsInstance")
+	rs.javax("javax/inject")
+	rs.javax("jakarta/inject")
+}
+
+// packages returns the packages, dotted, of the classes of all roles
+// that aren't Metro's.
+func (rs *mRoles) packages() []string {
+	var out []string
+	for r := range rs {
+		for cls := range rs[r] {
+			if cls == metroRoleClass[r] {
+				continue
+			}
+			pkg := ""
+			if i := strings.LastIndexByte(cls, '/'); i >= 0 {
+				pkg = strings.ReplaceAll(cls[:i], "/", ".")
+			}
+			if !slices.Contains(out, pkg) {
+				out = append(out, pkg)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// is reports whether class cls, by internal name, has role r.
+func (m *metroAnalysis) is(cls string, r mRole) bool { return m.roles[r][cls] }
+
+// findRole returns the first annotation among as that has role r, or nil.
+func (m *metroAnalysis) findRole(as []*mAnn, r mRole) *mAnn {
+	for _, a := range as {
+		if m.roles[r][a.cls] {
+			return a
+		}
+	}
+	return nil
+}
+
 // metroAnalysis computes the plan of PlanMetro.
 type metroAnalysis struct {
 	u         *Universe
@@ -58,6 +204,8 @@ type metroAnalysis struct {
 	// contributesAsInject and functionProviders are Metro's options of
 	// those names.
 	contributesAsInject, functionProviders bool
+	// roles are the annotations and types of each role.
+	roles *mRoles
 
 	classfiles map[string]*classfile.Annotated
 	classAnns  map[*types.ClassSym][]*mAnn
@@ -73,7 +221,7 @@ type mMeta struct {
 func newMetroAnalysis(u *Universe, checkers []*Checker) *metroAnalysis {
 	m := &metroAnalysis{u: u, checkers: checkers, checkerOf: map[*types.ClassSym]*Checker{},
 		plan:                &MetroPlan{members: map[string][]string{}, supers: map[string][]string{}, calls: map[string]map[syntax.Pos]string{}},
-		contributesAsInject: true, functionProviders: true,
+		contributesAsInject: true, functionProviders: true, roles: newRoles(),
 		classfiles: map[string]*classfile.Annotated{}, classAnns: map[*types.ClassSym][]*mAnn{}, metas: map[string]mMeta{}}
 	for _, c := range checkers {
 		for _, d := range c.classes {
@@ -107,7 +255,7 @@ func (m *metroAnalysis) run() {
 			if d.Sym == nil || d.Sym.Local || d.Sym.Anonymous {
 				continue
 			}
-			if a := find(m.annsOf(d.Sym), mDependencyGraph); a != nil {
+			if a := m.findRole(m.annsOf(d.Sym), rGraph); a != nil {
 				m.graph(c, d, a)
 			}
 		}
@@ -184,12 +332,12 @@ func (m *metroAnalysis) meta(name string) mMeta {
 	m.metas[name] = v
 	if cls := m.class(name); cls != nil {
 		for _, a := range m.annsOf(cls) {
-			switch a.cls {
-			case mQualifier, "javax/inject/Qualifier", "jakarta/inject/Qualifier":
+			switch {
+			case m.is(a.cls, rQualifier):
 				v.qualifier = true
-			case mScope, "javax/inject/Scope", "jakarta/inject/Scope":
+			case m.is(a.cls, rScope):
 				v.scope = true
-			case mMapKey:
+			case m.is(a.cls, rMapKey):
 				v.mapKey = true
 				if ik, ok := a.args["implicitClassKey"]; ok && ik.num != 0 {
 					v.implicitClassKey = true
@@ -263,6 +411,47 @@ type mMember struct {
 	paramAnns [][]*mAnn // the parameters' annotations
 	recvAnns  []*mAnn
 	defaults  []bool // which parameters declare default values
+	// generic is set on a member of a generic supertype whose types
+	// mention its type parameters, which are substituted.
+	generic bool
+	// static is set on a Java class's static method, which only a
+	// binding container's @Provides is.
+	static bool
+}
+
+// subst returns mm with its types substituted by s.
+func (mm *mMember) subst(s types.Subst) *mMember {
+	if len(s) == 0 {
+		return mm
+	}
+	cp := *mm
+	cp.ret = s.ApplyExact(mm.ret)
+	cp.params = make([]*types.VarSym, len(mm.params))
+	for i, p := range mm.params {
+		q := *p
+		q.Type = s.ApplyExact(p.Type)
+		cp.params[i] = &q
+	}
+	if mm.recv != nil {
+		t := s.ApplyExact(*mm.recv)
+		cp.recv = &t
+	}
+	cp.generic = mm.ret.HasParams() || mm.recv != nil && mm.recv.HasParams() ||
+		slices.ContainsFunc(mm.params, func(p *types.VarSym) bool { return p.Type.HasParams() })
+	return &cp
+}
+
+// memberSubst returns the substitution for the members of class owner
+// seen through type view, a subtype of it.
+func (m *metroAnalysis) memberSubst(view types.Type, owner *types.ClassSym) types.Subst {
+	if len(owner.TypeParams) == 0 || len(m.checkers) == 0 || view.K != types.Class {
+		return nil
+	}
+	c := m.checkers[0]
+	if vc := m.checkerOf[view.C]; vc != nil {
+		c = vc
+	}
+	return c.memberSubst(view, owner)
 }
 
 // same reports whether o declares the same member as mm, which it
@@ -357,13 +546,22 @@ func (m *metroAnalysis) declared(cls *types.ClassSym) []*mMember {
 		}
 		return first, expandContainers(as)
 	}
-	for _, name := range slices.Sorted(maps.Keys(cls.Methods)) {
-		for _, f := range cls.Methods[name] {
-			if f.Static || f.Owner != cls {
+	methods := cls.Methods
+	if cls.KotlinName == "" && len(cls.Statics) > 0 {
+		// A Java class's static methods too, which a Dagger module's
+		// @Provides may be.
+		methods = maps.Clone(cls.Methods)
+		for name, fs := range cls.Statics {
+			methods[name] = append(slices.Clone(methods[name]), fs...)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(methods)) {
+		for _, f := range methods[name] {
+			if f.Static && cls.KotlinName != "" || f.Owner != cls {
 				continue
 			}
 			am, as := methodAnns(f.JVM() + types.FunDesc(f))
-			mm := &mMember{name: f.Name, owner: cls, ret: f.Ret, params: f.Params, abstract: f.Abstract, suspend: f.Suspend, anns: as}
+			mm := &mMember{name: f.Name, owner: cls, ret: f.Ret, params: f.Params, abstract: f.Abstract, suspend: f.Suspend, anns: as, static: f.Static}
 			off := 0
 			if f.Ext {
 				t := f.Recv
@@ -411,9 +609,12 @@ func convertAll(as []classfile.Annotation) []*mAnn {
 
 // metroResolve resolves a type in the scope of class cls.
 func (c *Checker) metroResolve(ref *syntax.TypeRef, cls *types.ClassSym) types.Type {
-	saved := c.lookupCls
+	saved, savedParams := c.lookupCls, c.tparams
 	c.lookupCls = cls
-	defer func() { c.lookupCls = saved }()
+	if cls != nil {
+		c.tparams = cls.TypeParams
+	}
+	defer func() { c.lookupCls, c.tparams = saved, savedParams }()
 	return c.resolveType(ref)
 }
 
@@ -421,12 +622,26 @@ func (c *Checker) metroResolve(ref *syntax.TypeRef, cls *types.ClassSym) types.T
 // first of each name and kind; a member is abstract only if every one
 // of that name is.
 func (m *metroAnalysis) inherited(cls *types.ClassSym) []*mMember {
+	return m.inheritedAs(cls.This())
+}
+
+// inheritedAs is inherited of the class of type view, with the types of
+// the members of its generic supertypes, and of its own if view has type
+// arguments, as view sees them: a T of Base<T> is a String in a class
+// that implements Base<String>.
+func (m *metroAnalysis) inheritedAs(view types.Type) []*mMember {
 	var out []*mMember
+	cls := view.C
 	cls.Supertypes(func(s *types.ClassSym) bool {
 		if s.Name == "java/lang/Object" || s.KotlinName == "kotlin/Any" {
 			return true
 		}
+		sub := m.memberSubst(view, s)
 		for _, mm := range m.declared(s) {
+			if mm.static {
+				continue
+			}
+			mm = mm.subst(sub)
 			if i := slices.IndexFunc(out, mm.same); i >= 0 {
 				prev := out[i]
 				prev.abstract = prev.abstract && mm.abstract
@@ -448,8 +663,8 @@ func (m *metroAnalysis) inherited(cls *types.ClassSym) []*mMember {
 // the class isn't injected.
 func (m *metroAnalysis) ctorOf(cls *types.ClassSym) (*types.FunSym, [][]*mAnn, []bool, bool) {
 	anns := m.annsOf(cls)
-	classInject := find(anns, mInject) != nil || find(anns, "javax/inject/Inject") != nil
-	assisted := find(anns, mAssistedInject) != nil
+	classInject := m.findRole(anns, rInject) != nil
+	assisted := m.findRole(anns, rAssistedInject) != nil
 	implicit := m.contributesAsInject && (find(anns, mContributesBinding) != nil || find(anns, mContributesIntoSet) != nil || find(anns, mContributesIntoMap) != nil)
 	if d, ok := cls.Decl.(*syntax.ClassDecl); ok && !cls.External {
 		c := m.checkerOf[cls]
@@ -463,21 +678,21 @@ func (m *metroAnalysis) ctorOf(cls *types.ClassSym) (*types.FunSym, [][]*mAnn, [
 			return pa, defs
 		}
 		ctorAnns := c.fromSource(d.CtorMods.Annotations, cls)
-		if d.HasPrimary && (classInject || assisted || implicit || find(ctorAnns, mInject) != nil || find(ctorAnns, mAssistedInject) != nil) {
+		if d.HasPrimary && (classInject || assisted || implicit || m.findRole(ctorAnns, rInject) != nil || m.findRole(ctorAnns, rAssistedInject) != nil) {
 			var pa [][]*mAnn
 			var defs []bool
 			for _, p := range d.CtorParams {
 				pa = append(pa, c.fromSource(p.Modifiers.Annotations, cls))
 				defs = append(defs, p.Default != nil)
 			}
-			return d.Sym.Ctor, pa, defs, assisted || find(ctorAnns, mAssistedInject) != nil
+			return d.Sym.Ctor, pa, defs, assisted || m.findRole(ctorAnns, rAssistedInject) != nil
 		}
 		for _, md := range d.Members {
 			if sc, ok := md.(*syntax.SecondaryCtor); ok && sc.Sym != nil {
 				as := c.fromSource(sc.Annotations, cls)
-				if find(as, mInject) != nil || find(as, mAssistedInject) != nil {
+				if m.findRole(as, rInject) != nil || m.findRole(as, rAssistedInject) != nil {
 					pa, defs := paramsOf(sc.Params)
-					return sc.Sym, pa, defs, find(as, mAssistedInject) != nil
+					return sc.Sym, pa, defs, m.findRole(as, rAssistedInject) != nil
 				}
 			}
 		}
@@ -499,7 +714,7 @@ func (m *metroAnalysis) ctorOf(cls *types.ClassSym) (*types.FunSym, [][]*mAnn, [
 				continue
 			}
 			as := convertAll(am.Annots)
-			explicit := find(as, mInject) != nil || find(as, mAssistedInject) != nil || find(as, "javax/inject/Inject") != nil
+			explicit := m.findRole(as, rInject) != nil || m.findRole(as, rAssistedInject) != nil
 			if explicit || (classInject || assisted || implicit) && (pick == nil || len(cls.Ctors) == 1) {
 				pick = f
 				pickAnns = nil
@@ -510,7 +725,7 @@ func (m *metroAnalysis) ctorOf(cls *types.ClassSym) (*types.FunSym, [][]*mAnn, [
 					}
 					pickAnns = append(pickAnns, pa)
 				}
-				pickAssisted = assisted || find(as, mAssistedInject) != nil
+				pickAssisted = assisted || m.findRole(as, rAssistedInject) != nil
 				if explicit {
 					var defs []bool
 					for _, p := range f.Params {
@@ -747,7 +962,7 @@ func (m *metroAnalysis) graphCalls(c *Checker) {
 		cls := t.C
 		var src string
 		switch {
-		case fn == "createGraph" && isSource(cls) && find(m.annsOf(cls), mDependencyGraph) != nil:
+		case fn == "createGraph" && isSource(cls) && m.findRole(m.annsOf(cls), rGraph) != nil:
 			// The module's own graph's class, which the companion's
 			// invoke() returns, but which a delegation of the companion
 			// to the graph, companion object : G by createGraph(), needs

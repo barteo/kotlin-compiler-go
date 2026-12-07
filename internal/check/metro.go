@@ -3,6 +3,8 @@ package check
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
@@ -139,6 +141,11 @@ var metroOptions = map[string]string{
 
 // options reads the plugin's options.
 func (m *metroAnalysis) options(opts map[string]string) error {
+	roles, err := metroRoles(opts)
+	if err != nil {
+		return err
+	}
+	m.roles = roles
 	for key, v := range opts {
 		def, known := metroOptions[key]
 		switch {
@@ -155,15 +162,101 @@ func (m *metroAnalysis) options(opts map[string]string) error {
 			if mode := strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(v), "-", "_")); mode != def && mode != "" {
 				return fmt.Errorf("Metro option %s=%s is not supported", key, v)
 			}
+		case metroInteropOptions[key]:
+			// Read by metroRoles.
 		case known:
 			if v != def && v != "" {
 				return fmt.Errorf("Metro option %s=%s is not supported", key, v)
 			}
-		case strings.HasPrefix(key, "custom-") && v != "":
-			return fmt.Errorf("Metro option %s (custom annotations) is not supported", key)
 		}
 	}
 	return nil
+}
+
+// metroInteropOptions are the options of Metro's interop with javax,
+// Jakarta and Dagger that kc implements.
+var metroInteropOptions = map[string]bool{
+	"interop-include-javax-annotations":   true,
+	"interop-include-jakarta-annotations": true,
+	"interop-include-dagger-annotations":  true,
+	// Metro then calls the factories that Dagger generated for the class
+	// path's declarations, and kc calls the declarations themselves.
+	"enable-dagger-runtime-interop": true,
+}
+
+// metroRoles returns the annotations and types of each role that the
+// plugin's options give: Metro's own, those of the frameworks its
+// interop options include, and those of its custom-* options.
+func metroRoles(opts map[string]string) (*mRoles, error) {
+	rs := newRoles()
+	on := func(key string) bool { return strings.TrimSpace(opts[key]) == "true" }
+	if on("interop-include-dagger-annotations") {
+		rs.dagger()
+	}
+	if on("interop-include-javax-annotations") {
+		rs.javax("javax/inject")
+	}
+	if on("interop-include-jakarta-annotations") {
+		rs.javax("jakarta/inject")
+	}
+	for _, key := range slices.Sorted(maps.Keys(opts)) {
+		v := strings.TrimSpace(opts[key])
+		if !strings.HasPrefix(key, "custom-") || v == "" {
+			continue
+		}
+		r, ok := metroCustomOptions[key]
+		if !ok {
+			return nil, fmt.Errorf("Metro option %s (custom annotations) is not supported", key)
+		}
+		for _, id := range strings.Split(v, ":") {
+			if id = strings.TrimSpace(id); id != "" {
+				rs.add(r, id)
+			}
+		}
+	}
+	return rs, nil
+}
+
+// MetroFiles returns whether the plugin, with options opts, reads a
+// file: one that UsesMetro, or that imports or names in full the
+// annotations its options add, as Dagger's.
+func MetroFiles(opts map[string]string) func(*syntax.File) bool {
+	rs, err := metroRoles(opts)
+	if err != nil {
+		// PlanMetro reports the options.
+		return func(*syntax.File) bool { return true }
+	}
+	pkgs := rs.packages()
+	return func(f *syntax.File) bool {
+		if UsesMetro(f) {
+			return true
+		}
+		for _, imp := range f.Imports {
+			for _, p := range pkgs {
+				if imp.Path == p || strings.HasPrefix(imp.Path, p+".") {
+					return true
+				}
+			}
+		}
+		found := false
+		var visit func(ds []syntax.Decl)
+		visit = func(ds []syntax.Decl) {
+			for _, d := range ds {
+				if cd, ok := d.(*syntax.ClassDecl); ok {
+					for _, a := range cd.Annotations {
+						for _, p := range pkgs {
+							if strings.HasPrefix(a.Name, p+".") {
+								found = true
+							}
+						}
+					}
+					visit(cd.Members)
+				}
+			}
+		}
+		visit(f.Decls)
+		return found
+	}
 }
 
 // allAnnotations resolves the annotations of the file and its

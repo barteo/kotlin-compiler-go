@@ -2238,8 +2238,14 @@ func TestMetro(t *testing.T) {
 		"unscoped graph": {src: "@Inject @SingleIn(AppScope::class) class A\n@DependencyGraph interface G { val a: A }",
 			msg: "[Metro/IncompatiblyScopedBindings]"},
 		"extension with parameters": {src: "@GraphExtension interface E {\n@GraphExtension.Factory interface F { fun create(@Provides s: String): E }\n}\n@DependencyGraph interface G { val e: E }", msg: "takes parameters"},
-		"custom annotations": {src: "@DependencyGraph interface G", feature: true,
-			options: map[string]string{"custom-inject": "a/MyInject"}},
+		"custom origin annotations": {src: "@DependencyGraph interface G", feature: true, msg: "custom-origin",
+			options: map[string]string{"custom-origin": "a/MyOrigin"}},
+		"guice interop": {src: "@DependencyGraph interface G", feature: true, msg: "enable-guice-runtime-interop",
+			options: map[string]string{"enable-guice-runtime-interop": "true"}},
+		"generic graph":                 {src: "@DependencyGraph interface G<T> { val t: T\n@DependencyGraph.Factory interface F<T> { fun create(@Provides t: T): G<T> } }", feature: true},
+		"generic contributed interface": {src: "@ContributesTo(AppScope::class) interface C<T>\n@DependencyGraph(AppScope::class) interface G", feature: true},
+		"provides in a generic supertype": {src: "interface M<T> { @Provides fun l(x: T): List<T> = listOf(x) }\n@DependencyGraph interface G : M<String> { val l: List<String>\n@Provides fun s(): String = \"\" }",
+			msg: "[Metro/MissingBinding]"},
 		"derived bindings": {src: "@DependencyGraph interface G", feature: true, msg: "enable-derived-bindings",
 			options: map[string]string{"enable-derived-bindings": "true"}},
 		"companion blocks": {src: "@DependencyGraph interface G", feature: true, msg: "companion-mode",
@@ -2337,6 +2343,213 @@ func TestMetroClassPath(t *testing.T) {
 			}
 			cp := strings.Join([]string{appOut, libOut, rt, lib}, string(os.PathListSeparator))
 			out, err := exec.Command(java, "-Xverify:all", "-cp", cp, "app.MainKt").CombinedOutput()
+			if err != nil {
+				t.Fatalf("java: %v\n%s", err, out)
+			}
+			if string(out) != tc.want {
+				t.Errorf("got %q, want %q", out, tc.want)
+			}
+		})
+	}
+}
+
+// metroInteropJars returns the jars that testdata/metro-interop.out was
+// generated with: javax.inject 1, jakarta.inject-api 2.0.1 and Dagger
+// 2.57, which kc's output needs, and Metro's interop-javax,
+// interop-jakarta and interop-dagger 1.6.0, which only kotlinc's needs:
+// $KC_METRO_INTEROP_CP, the jars separated by the list separator, or
+// Gradle's cache. It returns nil if any isn't found, and api, the first
+// three, otherwise.
+func metroInteropJars() (all, api []string) {
+	if cp := os.Getenv("KC_METRO_INTEROP_CP"); cp != "" {
+		all = filepath.SplitList(cp)
+	} else {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil, nil
+		}
+		cache := filepath.Join(home, ".gradle/caches/modules-2/files-2.1")
+		for _, jar := range []string{
+			"javax.inject/javax.inject/1/*/javax.inject-1.jar",
+			"jakarta.inject/jakarta.inject-api/2.0.1/*/jakarta.inject-api-2.0.1.jar",
+			"com.google.dagger/dagger/2.57/*/dagger-2.57.jar",
+			"dev.zacsweers.metro/interop-javax/1.6.0/*/interop-javax-1.6.0.jar",
+			"dev.zacsweers.metro/interop-jakarta/1.6.0/*/interop-jakarta-1.6.0.jar",
+			"dev.zacsweers.metro/interop-dagger/1.6.0/*/interop-dagger-1.6.0.jar",
+		} {
+			jars, _ := filepath.Glob(filepath.Join(cache, jar))
+			if len(jars) == 0 {
+				return nil, nil
+			}
+			all = append(all, jars[0])
+		}
+	}
+	for _, jar := range all {
+		base := filepath.Base(jar)
+		if !strings.HasPrefix(base, "interop-") {
+			api = append(api, jar)
+		}
+	}
+	return all, api
+}
+
+const daggerInterop = "interop-include-dagger-annotations"
+
+// TestMetroInterop compiles testdata/metro-interop/app, Dagger components
+// and modules and javax and Jakarta injection, with kc's Metro plugin and
+// its option interop-include-dagger-annotations, against a library,
+// testdata/metro-interop/lib, that kotlinc compiles with Metro's and the
+// same option. It runs the program and compares its output with
+// kotlinc's, testdata/metro-interop.out. kc's output needs none of
+// Metro's interop runtime jars.
+func TestMetroInterop(t *testing.T) {
+	java, err := exec.LookPath("java")
+	if err != nil {
+		t.Skip("java not found on PATH")
+	}
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	kotlinc, err := exec.LookPath("kotlinc")
+	if err != nil {
+		t.Skip("kotlinc not found on PATH")
+	}
+	rt, plugin := metroJars()
+	all, api := metroInteropJars()
+	if rt == "" || plugin == "" || all == nil {
+		t.Skip("Metro 1.6.0, javax.inject, jakarta.inject-api, Dagger or Metro's interop jars not found: set KC_METRO_CP, KC_METRO_PLUGIN and KC_METRO_INTEROP_CP")
+	}
+	const dir = "../../testdata/metro-interop"
+	want, err := os.ReadFile(dir + ".out")
+	if err != nil {
+		t.Fatalf("missing expected output (run testdata/gen_expected.sh): %v", err)
+	}
+	path := func(elems ...string) string { return strings.Join(elems, string(os.PathListSeparator)) }
+	libOut, appOut := t.TempDir(), t.TempDir()
+	args := append([]string{"-nowarn", "-jvm-target", "17", "-Xplugin=" + plugin,
+		"-P", "plugin:dev.zacsweers.metro.compiler:" + daggerInterop + "=true",
+		"-module-name", "lib", "-cp", path(append([]string{rt}, all...)...), "-d", libOut}, sources(t, filepath.Join(dir, "lib"))...)
+	if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+		t.Fatalf("kotlinc lib: %v\n%s", err, out)
+	}
+	cp := append([]string{lib, rt, libOut}, api...)
+	opts := Options{OutDir: appOut, Jobs: runtime.NumCPU(), ClassPath: cp, ModuleName: "app", Metro: true,
+		MetroOptions: map[string]string{daggerInterop: "true"}, JVMTarget: "17"}
+	if err := Compile(sources(t, filepath.Join(dir, "app")), opts); err != nil {
+		t.Fatalf("compile app: %v", err)
+	}
+	cmd := exec.Command(java, "-Xverify:all", "-cp", path(append([]string{appOut}, cp...)...), "iapp.MainKt")
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("java: %v\n%s", err, stderr.String())
+	}
+	if got := stdout.String(); got != string(want) {
+		t.Errorf("output mismatch\n%s", diff(string(want), got))
+	}
+}
+
+// TestMetroInteropKC compiles programs that use interop with kc's Metro
+// plugin alone, where kotlinc and Metro 1.6.0 don't compare: Metro needs
+// Dagger's generated factories for a Java Dagger module, and miscompiles a
+// scoped javax Provider, with a ClassCastException.
+func TestMetroInteropKC(t *testing.T) {
+	java, err := exec.LookPath("java")
+	if err != nil {
+		t.Skip("java not found on PATH")
+	}
+	lib := stdlib()
+	rt, _ := metroJars()
+	_, api := metroInteropJars()
+	if lib == "" || rt == "" || api == nil {
+		t.Skip("kotlin-stdlib.jar, Metro 1.6.0's runtime, javax.inject, jakarta.inject-api or Dagger not found")
+	}
+	cp := append([]string{lib, rt}, api...)
+	for name, tc := range map[string]struct {
+		java    string // a Java source, jm/JMod.java, which javac compiles
+		app     string
+		options map[string]string
+		want    string // or the error
+		feature bool
+	}{
+		"java module": {
+			java: "package jm;\nimport dagger.Module; import dagger.Provides; import javax.inject.Inject; import javax.inject.Named;\n" +
+				"@Module public final class JMod {\n@Provides @Named(\"j\") public static String j(Dep d) { return \"java:\" + d.n; }\n" +
+				"public static final class Dep { public final int n; @Inject public Dep(Integer n) { this.n = n; } }\n}",
+			app: "import dagger.*\nimport javax.inject.*\n@Module object Inner { @Provides fun i(): Int = 5 }\n" +
+				"@Module(includes = [Inner::class, jm.JMod::class]) object Outer { @Provides fun l(i: Int): Long = i * 2L }\n" +
+				"@Component(modules = [Outer::class]) interface G { val l: Long\n@Named(\"j\") fun j(): String\nval d: jm.JMod.Dep }\n" +
+				"fun main() { val g = dev.zacsweers.metro.createGraph<G>(); println(\"${g.l} ${g.j()} ${g.d.n}\") }",
+			options: map[string]string{daggerInterop: "true"},
+			want:    "10 java:5 5\n",
+		},
+		"scoped javax provider": {
+			app: "import dev.zacsweers.metro.*\nimport javax.inject.Inject\nimport javax.inject.Named\nimport javax.inject.Singleton\n" +
+				"@Singleton class Db @Inject constructor()\n" +
+				"class Repo @Inject constructor(val db: Db, @Named(\"url\") val url: String, val p: javax.inject.Provider<Db>)\n" +
+				"class Mem { @Inject lateinit var repo: Repo }\n" +
+				"@Singleton @DependencyGraph interface G { val repo: Repo\nval db: javax.inject.Provider<Db>\nfun inject(m: Mem)\n@Provides @Named(\"url\") fun url(): String = \"http://x\" }\n" +
+				"fun main() { val g = createGraph<G>(); val r = g.repo; println(\"${r.url} ${r.db === g.db.get()} ${r.p.get() === r.db}\"); val m = Mem(); g.inject(m); println(m.repo.url) }",
+			options: map[string]string{"interop-include-javax-annotations": "true"},
+			want:    "http://x true true\nhttp://x\n",
+		},
+		"jakarta": {
+			app: "import dev.zacsweers.metro.*\nimport jakarta.inject.Inject\nimport jakarta.inject.Named\nimport jakarta.inject.Provider\nimport jakarta.inject.Singleton\n" +
+				"@Singleton class Db @Inject constructor()\nclass Repo @Inject constructor(val db: Provider<Db>, @Named(\"n\") val n: Int)\n" +
+				"@Singleton @DependencyGraph interface G { val repo: Repo\n@Provides @Named(\"n\") fun n(): Int = 3 }\n" +
+				"fun main() { val r = createGraph<G>().repo; println(\"${r.n} ${r.db.get() === r.db.get()}\") }",
+			options: map[string]string{"interop-include-jakarta-annotations": "true"},
+			want:    "3 true\n",
+		},
+		"custom annotations": {
+			app: "import dev.zacsweers.metro.*\nannotation class MyInject\nannotation class MyQualifier\n" +
+				"interface MyProvider<T> { fun get(): T }\n" +
+				"class A @MyInject constructor(@MyQualifier val s: String, val p: MyProvider<Int>)\n" +
+				"@DependencyGraph interface G { val a: A\n@Provides @MyQualifier fun s(): String = \"q\"\n@Provides fun n(): Int = 2 }\n" +
+				"fun main() { val a = createGraph<G>().a; println(\"${a.s} ${a.p.get()}\") }",
+			options: map[string]string{"custom-inject": "app/MyInject", "custom-qualifier": "app/MyQualifier", "custom-provider": "app/MyProvider"},
+			want:    "q 2\n",
+		},
+		"binds optional of": {
+			app:     "import dagger.*\n@Module interface M { @BindsOptionalOf fun s(): String }\n@Component(modules = [M::class]) interface G",
+			options: map[string]string{daggerInterop: "true"},
+			want:    "BindsOptionalOf",
+			feature: true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			appDir, appOut := t.TempDir(), t.TempDir()
+			ccp := cp
+			if tc.java != "" {
+				javac, err := exec.LookPath("javac")
+				if err != nil {
+					t.Skip("javac not found on PATH")
+				}
+				javaDir, javaOut := t.TempDir(), t.TempDir()
+				src := filepath.Join(javaDir, "jm", "JMod.java")
+				os.MkdirAll(filepath.Dir(src), 0o755)
+				os.WriteFile(src, []byte(tc.java), 0o644)
+				if out, err := exec.Command(javac, "-d", javaOut, "-cp", strings.Join(api, string(os.PathListSeparator)), src).CombinedOutput(); err != nil {
+					t.Fatalf("javac: %v\n%s", err, out)
+				}
+				ccp = append(slices.Clone(cp), javaOut)
+			}
+			appFile := filepath.Join(appDir, "main.kt")
+			os.WriteFile(appFile, []byte("package app\n\n"+tc.app+"\n"), 0o644)
+			opts := Options{OutDir: appOut, Jobs: 1, ClassPath: ccp, ModuleName: "app", Metro: true, MetroOptions: tc.options, JVMTarget: "17"}
+			err := Compile([]string{appFile}, opts)
+			if tc.feature {
+				var se *syntax.Error
+				if !errors.As(err, &se) || se.Feature != "metro" || !strings.Contains(err.Error(), tc.want) {
+					t.Errorf("got %v, want an unsupported Metro feature, %s", err, tc.want)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("compile app: %v", err)
+			}
+			out, err := exec.Command(java, "-Xverify:all", "-cp", strings.Join(append([]string{appOut}, ccp...), string(os.PathListSeparator)), "app.MainKt").CombinedOutput()
 			if err != nil {
 				t.Fatalf("java: %v\n%s", err, out)
 			}
