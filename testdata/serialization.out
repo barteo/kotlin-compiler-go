@@ -635,6 +635,29 @@ fromLibPriced: {"price":7,"own":4}
   defaults: {"price":7,"name":"n","label":"l","own":4}
 FromLibPriced(LibCents(v=9), null, q, 5)
 FromLibPriced(LibCents(v=1), LibName(s=n), l, 2)
+public static final true app.ImplTag$Impl in app.ImplTag
+  private final true java.lang.Class k
+  private final true int n
+  private final true java.lang.String v
+  false public app.ImplTag$Impl(java.lang.String,int,kotlin.reflect.KClass<?>)
+  true public app.ImplTag$Impl(java.lang.String,int,kotlin.reflect.KClass,int,kotlin.jvm.internal.DefaultConstructorMarker)
+  true public final int app.ImplTag$Impl.n()
+  true public final java.lang.Class app.ImplTag$Impl.k()
+  true public final java.lang.String app.ImplTag$Impl.v()
+public static final true app.GBox$$serializer in app.GBox
+  private final false kotlinx.serialization.descriptors.SerialDescriptor descriptor
+  private final true kotlinx.serialization.KSerializer<?> typeSerial0
+  false private app.GBox$$serializer()
+  false public app.GBox$$serializer(kotlinx.serialization.KSerializer<T>)
+  false public final app.GBox<T> app.GBox$$serializer.deserialize(kotlinx.serialization.encoding.Decoder)
+  false public final kotlinx.serialization.KSerializer<?>[] app.GBox$$serializer.childSerializers()
+  false public final kotlinx.serialization.KSerializer<?>[] app.GBox$$serializer.typeParametersSerializers()
+  false public final kotlinx.serialization.descriptors.SerialDescriptor app.GBox$$serializer.getDescriptor()
+  false public final void app.GBox$$serializer.serialize(kotlinx.serialization.encoding.Encoder,app.GBox<T>)
+  true private final kotlinx.serialization.KSerializer app.GBox$$serializer.getTypeSerial0()
+  true public java.lang.Object app.GBox$$serializer.deserialize(kotlinx.serialization.encoding.Decoder)
+  true public void app.GBox$$serializer.serialize(kotlinx.serialization.encoding.Encoder,java.lang.Object)
+impl: v 2 class java.lang.String
 true
 [init 5 10 body5 11, init 5 10 body5 11, init 5 10 body5 11, init 1 2 body1 3, init 1 2 body1 3, init 1 2 body1 3, init 3 6 b 7]
 use: {"p":{"i":1,"l":2,"s":3,"b":4,"c":"c","f":1.5,"d":2.5,"z":true,"str":"s"},"c":"vert","s":{"type":"app.Shape.Rect","w":2,"h":3},"e":{"type":"app.Event.Key","id":2,"code":"k"},"w":{"v":1},"inner":{"q":2},"r":{"type":"app.Page","n":3}}

@@ -941,6 +941,10 @@ type ClassDecl struct {
 	// Serial is set by the checker on a class annotated @Serializable, to
 	// which it adds the kotlinx.serialization plugin's members.
 	Serial *Serial
+	// SerialImpl is set by the checker on an annotation class that the
+	// kotlinx.serialization plugin copies into descriptors (@SerialInfo),
+	// which the plugin gives a nested class Impl that implements it.
+	SerialImpl bool
 	// Synthetic is set by the checker on a class it declares as a
 	// compiler plugin's, which is synthetic on the JVM: the
 	// kotlinx.serialization plugin's $serializer.

@@ -945,18 +945,26 @@ func (c *Checker) genericCompanion(in *serialInfo) {
 // genericSerializerSrc returns the source of the $serializer class of
 // generic class fq, whose type parameters are tps, as serializerObjectSrc
 // for a class without: it keeps its type parameters' serializers,
-// typeSerial0 and on, which its constructor takes.
+// typeSerial0 and on, which its public constructor takes and sets after
+// it calls its private one, which makes the descriptor, as the plugin's.
+// The checker doesn't require the plugin's properties to be initialized.
 func genericSerializerSrc(fq string, tps []string, serialize string) string {
 	typ := fq + "<" + strings.Join(tps, ", ") + ">"
 	var b strings.Builder
 	fmt.Fprintf(&b, "@kotlin.Deprecated(message = \"This synthesized declaration should not be used directly\", level = kotlin.DeprecationLevel.HIDDEN)\n"+
-		"class `$serializer`<%s>(%s) : kotlinx.serialization.internal.GeneratedSerializer<%s> {\n"+
+		"class `$serializer`<%s> : kotlinx.serialization.internal.GeneratedSerializer<%s> {\n"+
 		"final override val descriptor: kotlinx.serialization.descriptors.SerialDescriptor\n"+
-		"init { descriptor = kotlinx.serialization.internal.PluginGeneratedSerialDescriptor(\"\", this, 0) }\n",
-		strings.Join(tps, ", "), typeSerialParams(tps), typ)
+		"init { descriptor = kotlinx.serialization.internal.PluginGeneratedSerialDescriptor(\"\", this, 0) }\n"+
+		"private constructor()\n",
+		strings.Join(tps, ", "), typ)
 	for i, tp := range tps {
-		fmt.Fprintf(&b, "private val typeSerial%[1]d: kotlinx.serialization.KSerializer<%[2]s> = typeSerial%[1]d\n", i, tp)
+		fmt.Fprintf(&b, "private val typeSerial%d: kotlinx.serialization.KSerializer<%s>\n", i, tp)
 	}
+	fmt.Fprintf(&b, "constructor(%s) : this() {\n", typeSerialParams(tps))
+	for i := range tps {
+		fmt.Fprintf(&b, "this.typeSerial%[1]d = typeSerial%[1]d\n", i)
+	}
+	b.WriteString("}\n")
 	args := typeSerialArgs(len(tps))
 	fmt.Fprintf(&b, "final override fun childSerializers(): Array<kotlinx.serialization.KSerializer<*>> = arrayOf<kotlinx.serialization.KSerializer<*>>()\n"+
 		"final override fun typeParametersSerializers(): Array<kotlinx.serialization.KSerializer<*>> = arrayOf<kotlinx.serialization.KSerializer<*>>(%[3]s)\n"+
@@ -1294,6 +1302,7 @@ func replaceIdents(v reflect.Value, repl map[string]syntax.Expr) {
 // the bodies that write and read the properties. It runs once the types
 // are inferred, and before bodies are checked.
 func (c *Checker) serialBodies() {
+	c.serialImpls(c.file.Decls)
 	if len(c.serials) > 0 && !c.serialFileAnnotations() {
 		return
 	}

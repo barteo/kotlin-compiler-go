@@ -26,6 +26,25 @@ import (
 // kc writes them as instantiations of the annotation classes, which
 // codegen compiles as kotlinc does (annotationimpl.go), with the
 // arguments as written.
+//
+// The plugin also gives such an annotation class a nested class Impl that
+// implements it, which kotlinc's code no longer uses: codegen writes it
+// (serialInfoImpl) for the classes the checker marks SerialImpl.
+
+// serialImpls marks the annotation classes among decls, and those nested
+// in them, that the plugin gives an Impl, once their annotations are
+// resolved.
+func (c *Checker) serialImpls(decls []syntax.Decl) {
+	if !c.u.serialization {
+		return
+	}
+	for _, d := range decls {
+		if cd, ok := d.(*syntax.ClassDecl); ok {
+			cd.SerialImpl = cd.Annotation && cd.Sym != nil && isSerialInfo(cd.Sym)
+			c.serialImpls(cd.Members)
+		}
+	}
+}
 
 // serialInfoClasses are the meta-annotations that make an annotation one
 // that the plugin copies into descriptors.

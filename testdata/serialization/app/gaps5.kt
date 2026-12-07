@@ -3,6 +3,7 @@ package app
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.KeepGeneratedSerializer
+import kotlinx.serialization.SerialInfo
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.descriptors.PrimitiveKind
@@ -110,4 +111,25 @@ fun gaps5() {
     checkJson("fromLibPriced", FromLibPriced.serializer(), FromLibPriced(4))
     println(Json.decodeFromString(FromLibPriced.serializer(), """{"price":9,"name":null,"label":"q","own":5}"""))
     println(Json.decodeFromString(FromLibPriced.serializer(), "{}"))
+    shape(Class.forName("app.ImplTag\$Impl"))
+    shape(Class.forName("app.GBox\$\$serializer"))
+    val impl = Class.forName("app.ImplTag\$Impl").getConstructor(String::class.java, Int::class.java, kotlin.reflect.KClass::class.java)
+        .newInstance("v", 2, String::class)
+    println("impl: ${impl.javaClass.getMethod("v").invoke(impl)} ${impl.javaClass.getMethod("n").invoke(impl)} ${impl.javaClass.getMethod("k").invoke(impl)}")
+}
+
+// The nested class Impl that the plugin gives an annotation class it
+// copies into descriptors, and a generic class's $serializer, whose
+// private constructor makes the descriptor.
+@OptIn(ExperimentalSerializationApi::class)
+@SerialInfo
+@Target(AnnotationTarget.PROPERTY)
+annotation class ImplTag(val v: String, val n: Int = 1, val k: kotlin.reflect.KClass<*> = Int::class)
+
+fun shape(c: Class<*>) {
+    val mods = { m: Int -> java.lang.reflect.Modifier.toString(m) }
+    println("${mods(c.modifiers)} ${c.isSynthetic} ${c.name} in ${c.declaringClass?.name}")
+    for (f in c.declaredFields.sortedBy { it.name }) println("  ${mods(f.modifiers)} ${f.isSynthetic} ${f.genericType.typeName} ${f.name}")
+    for (m in c.declaredConstructors.map { "${it.isSynthetic} ${it.toGenericString()}" }.sorted()) println("  $m")
+    for (m in c.declaredMethods.map { "${it.isSynthetic} ${it.toGenericString()}" }.sorted()) println("  $m")
 }
