@@ -2076,12 +2076,8 @@ func TestSerialization(t *testing.T) {
 	// Classes that kc doesn't serialize as the plugin does are left to
 	// kotlinc.
 	for name, src := range map[string]string{
-		"Date":          "class A(val x: java.util.Date)",
-		"Date list":     "class A(val x: List<java.util.Date>)",
-		"kept generic":  "class A(val x: Int)\n@Serializable(with = S::class)\n@KeepGeneratedSerializer\nclass B<T>(val x: T)\nabstract class S<T> : KSerializer<B<T>>",
 		"local capture": "class A(val x: Int)\nfun f(n: Int) {\n@Serializable class L(val y: Int = n)\n}",
 		"local generic": "class A(val x: Int)\nfun <T> f() {\n@Serializable class L(val y: Int)\n}",
-		"super module":  "class A(val x: Int) : lib.LibContextual()",
 	} {
 		t.Run("unsupported "+name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "a.kt")
@@ -2094,6 +2090,23 @@ func TestSerialization(t *testing.T) {
 		})
 	}
 
+	// A superclass annotated @Serializable but compiled without the plugin,
+	// which kotlinc's backend fails on.
+	t.Run("unsupported super without plugin", func(t *testing.T) {
+		dir, noOut := t.TempDir(), t.TempDir()
+		base, file := filepath.Join(dir, "base.kt"), filepath.Join(dir, "a.kt")
+		os.WriteFile(base, []byte("package np\n\n@kotlinx.serialization.Serializable\nopen class N(val n: Int = 1)\n"), 0o644)
+		os.WriteFile(file, []byte("@kotlinx.serialization.Serializable\nclass A(val a: Int = 2) : np.N()\n"), 0o644)
+		if err := Compile([]string{base}, Options{OutDir: noOut, Jobs: 1, ClassPath: cp, ModuleName: "np"}); err != nil {
+			t.Fatalf("compile np: %v", err)
+		}
+		err := Compile([]string{file}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: append(cp, noOut), Serialization: true})
+		var se *syntax.Error
+		if !errors.As(err, &se) || se.Feature != "serialization" {
+			t.Errorf("got %v, want a serialization error", err)
+		}
+	})
+
 	// kotlinc's plugin's errors: a type it has no serializer for, Any or a
 	// star projection's Any?, @Serializable on an interface that isn't
 	// sealed, which is polymorphic without it, a class in an object
@@ -2102,6 +2115,10 @@ func TestSerialization(t *testing.T) {
 	// property's serializer whose primary constructor the plugin can't call.
 	for name, c := range map[string]struct{ src, want string }{
 		"SERIALIZER_NOT_FOUND Any":                                        {"@Serializable\nclass A(val x: Any)", "4:16: serializer was not found for type 'Any'"},
+		"SERIALIZER_NOT_FOUND Date":                                       {"@Serializable\nclass A(val x: java.util.Date?)", "4:16: serializer was not found for type 'Date?'"},
+		"SERIALIZER_NOT_FOUND Date list":                                  {"@Serializable\nclass A(val x: Map<String, List<java.util.Date>>)", "4:33: serializer was not found for type 'Date'"},
+		"SERIALIZER_NOT_FOUND generic":                                    {"@Serializable\nclass A(val x: java.util.Optional<java.util.Date>)", "4:16: serializer was not found for type 'Optional<Date>'"},
+		"SERIALIZER_NOT_FOUND class":                                      {"abstract class B\n@Serializable\nclass A(val x: Int, val y: List<B>)", "5:33: serializer was not found for type 'B'"},
 		"SERIALIZER_NOT_FOUND star":                                       {"@Serializable\nclass A(val x: Int, val y: Array<*>, val z: Map<String, List<*>?>)", "4:34: serializer was not found for type 'Any?'"},
 		"SERIALIZER_NOT_FOUND star2":                                      {"@Serializable\nclass A(val x: Int, val y: Array<*>, val z: Map<String, List<*>?>)", "4:62: serializer was not found for type 'Any?'"},
 		"SERIALIZABLE_ANNOTATION_IGNORED":                                 {"@Serializable\ninterface A", "3:1: the @Serializable annotation without arguments can be used only on sealed interfaces"},
@@ -2131,6 +2148,7 @@ func TestSerialization(t *testing.T) {
 	for name, src := range map[string]string{
 		"KEEP_SERIALIZER_ANNOTATION_USELESS":        "@Serializable\n@KeepGeneratedSerializer\nclass A(val x: Int)",
 		"KEEP_SERIALIZER_ANNOTATION_USELESS no":     "@KeepGeneratedSerializer\nclass A(val x: Int)",
+		"KEEP_SERIALIZER_ANNOTATION_USELESS local":  "class A(val x: Int)\nfun f() {\n@Serializable\n@KeepGeneratedSerializer\nclass L(val x: Int)\n}",
 		"KEEP_SERIALIZER_ANNOTATION_ON_POLYMORPHIC": "@Serializable(with = S::class)\n@KeepGeneratedSerializer\nabstract class A(val x: Int)",
 	} {
 		t.Run(name, func(t *testing.T) {

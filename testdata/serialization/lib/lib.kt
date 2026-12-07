@@ -92,9 +92,33 @@ open class LibGenBase<T>(val v: T, val vs: List<T> = emptyList()) {
     override fun toString() = "LibGenBase($v, $vs)"
 }
 
-// A superclass whose property's serializer kc doesn't read.
+// A superclass whose properties name their serializers, which its
+// subclasses' serializers use too.
 @Serializable
-open class LibContextual(@Contextual val at: java.util.Date? = null)
+open class LibContextual(
+    @Contextual val at: java.util.Date? = null,
+    @Serializable(with = LibUpper::class) val up: String = "up",
+    @kotlinx.serialization.Polymorphic val shape: LibIface? = null,
+)
+
+interface LibIface
+
+@Serializable
+data class LibImpl(val n: Int) : LibIface
+
+// A superclass whose synthetic constructor takes value classes, which
+// kotlinc makes private, and callers call through one that takes an unused
+// marker last.
+@JvmInline
+@Serializable
+value class LibCents(val v: Int)
+
+@JvmInline
+@Serializable
+value class LibName(val s: String)
+
+@Serializable
+open class LibPriced(val price: LibCents = LibCents(1), val name: LibName? = LibName("n"), val label: String = "l")
 
 // A format that writes values to a list, and reads them back in order:
 // unlike JSON's, its decoders decode sequentially.

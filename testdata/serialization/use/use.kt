@@ -63,6 +63,7 @@ fun main() {
     val h = Holder(Prims(1, 2L, 3, 4, 'c', 1.5f, 2.5, true, "s"), Color.GREEN, Shape.Rect(2, 3), Event.Key("k"), WithCompanion(1), Outer.Inner(2), Page(3))
     val text = Json.encodeToString(Holder.serializer(), h)
     println("use: $text")
+    println("usesWrap: ${Json.encodeToString(UsesWrap.serializer(), UsesWrap(app.Wrap(1), app.PlainWrap("p")))}")
     println("  back: ${Json.decodeFromString(Holder.serializer(), text) == h}")
     val sub = Json.encodeToString(Sub.serializer(), Sub(3))
     println("sub: $sub -> ${Json.decodeFromString(Sub.serializer(), sub)}")
@@ -170,5 +171,8 @@ class UseLeaf(val k: Int) : NoPrimarySub(1) {
 
 // kc's classes that a file's @UseSerializers names generic serializers
 // for, with their serializers' type parameters.
+@Serializable
+data class UsesWrap(val w: app.Wrap<Int>, val p: app.PlainWrap<String>)
+
 @Serializable
 data class UsesArrow(val g: GArrow<Int>, val t: Tallies<String>)

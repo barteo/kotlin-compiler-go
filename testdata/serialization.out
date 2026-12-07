@@ -608,9 +608,37 @@ tallies: {"a":"#2","b":"#3","c":{"first":4,"second":[5]}}
 talliesNull: {"a":"#0"}
   back: Tallies(a=Tally(n=0), b=null, c=null) true
   defaults: {"a":"#0","b":null,"c":null}
+"wrap:1"
+keptGeneric: {"v":1,"tag":"x"}
+  back: Wrap(v=1, tag=x) true
+  defaults: {"v":1,"tag":"x"}
+  list: [1, x] -> Wrap(v=1, tag=x)
+Wrap(v=q, tag=)
+app.Wrap(v: kotlin.String, tag: kotlin.String)
+wraps: {"w":"wrap:2","p":"plain:\"s\"","ws":["wrap:\"t\""]}
+  back: WrapHolder(w=Wrap(v=2, tag=read), p=PlainWrap(v=s), ws=[Wrap(v=t, tag=read)]) false
+  defaults: {"w":"wrap:2","p":"plain:\"s\"","ws":["wrap:\"t\""]}
+"plain:3"
+"any:KeptLocal(a=4, b=b)"
+keptLocal: {"a":4}
+  back: KeptLocal(a=4, b=b) true
+  defaults: {"a":4,"b":"b"}
+KeptLocal(a=5, b=b)
+app.keptLocal.KeptLocal(a: kotlin.Int, b: kotlin.String)
+"any:WithLocal(3)"
+fromLibContextual: {"at":5,"up":"A","shape":{"type":"lib.LibImpl","n":2},"own":3}
+  back: FromLibContextual(5, a, LibImpl(n=2), 3)
+  FromLibContextual(null, up, null, 1)
+app.FromLibContextual(at: kotlinx.serialization.ContextualSerializer<Date>?, up: lib.Upper, shape: kotlinx.serialization.Polymorphic<LibIface>?, own: kotlin.Int)
+fromLibPriced: {"price":7,"own":4}
+  back: FromLibPriced(LibCents(v=7), LibName(s=n), l, 4) false
+  defaults: {"price":7,"name":"n","label":"l","own":4}
+FromLibPriced(LibCents(v=9), null, q, 5)
+FromLibPriced(LibCents(v=1), LibName(s=n), l, 2)
 true
 [init 5 10 body5 11, init 5 10 body5 11, init 5 10 body5 11, init 1 2 body1 3, init 1 2 body1 3, init 1 2 body1 3, init 3 6 b 7]
 use: {"p":{"i":1,"l":2,"s":3,"b":4,"c":"c","f":1.5,"d":2.5,"z":true,"str":"s"},"c":"vert","s":{"type":"app.Shape.Rect","w":2,"h":3},"e":{"type":"app.Event.Key","id":2,"code":"k"},"w":{"v":1},"inner":{"q":2},"r":{"type":"app.Page","n":3}}
+usesWrap: {"w":"wrap:1","p":"plain:\"p\""}
   back: false
 sub: {"id":2,"more":3} -> Sub(2, t, 3)
 sub: Sub(4, t, 5)

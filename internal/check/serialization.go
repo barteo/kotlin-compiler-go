@@ -92,12 +92,15 @@ import (
 //
 // A superclass from another module that the plugin gave a write$Self and
 // a synthetic constructor is serialized as a superclass of the program's
-// (seriallib.go).
+// (seriallib.go). One annotated @Serializable but compiled without the
+// plugin is unsupported, as kotlinc's backend fails on it too.
 //
 // A class annotated @Serializable(with = S::class) and
 // @KeepGeneratedSerializer gets the members of a class annotated
 // @Serializable, but its serializer() returns S, and an internal
-// generatedSerializer() the plugin's serializer.
+// generatedSerializer() the plugin's serializer; a generic class's take
+// its type arguments' serializers. A local class annotated
+// @Serializable(with = S::class) gets its serializer() too.
 //
 // A local class gets the members of a class, which the plugin's code
 // names by its simple name, and a serial name of the names of the
@@ -114,10 +117,10 @@ import (
 // @MetaSerializable stands for @Serializable (metaSerialAnnotation).
 //
 // The types kc knows no serializer for, and local classes that capture
-// values or are in generic functions are unsupported; kotlinc fails on
-// those that capture values too. Any, a star projection's Any?, an inner
-// class, and @Serializable on an interface that isn't sealed are
-// kotlinc's errors.
+// values or are in generic functions or classes are unsupported; kotlinc
+// fails on those local classes too. Any, a star projection's Any?, a
+// class that isn't serializable (serialNotFound), an inner class, and
+// @Serializable on an interface that isn't sealed are kotlinc's errors.
 
 // serialInfo is a class annotated @Serializable, to which the checker adds
 // the plugin's members.
@@ -215,13 +218,19 @@ func (in *serialInfo) serializerFun() string {
 // serializerHead returns the head of the companion's serializer() of the
 // class, which for a generic class takes its type parameters'
 // serializers, as the plugin's: fun <T> serializer(typeSerial0:
-// KSerializer<T>): KSerializer<C<T>>.
+// KSerializer<T>): KSerializer<C<T>>; for a generic class annotated
+// @KeepGeneratedSerializer, an internal generatedSerializer(typeSerial0).
 func (in *serialInfo) serializerHead() string {
 	if len(in.tparams) == 0 {
 		return fmt.Sprintf("fun serializer(): kotlinx.serialization.KSerializer<%s>", in.fq)
 	}
-	return fmt.Sprintf("fun %s serializer(%s): kotlinx.serialization.KSerializer<%s%s>",
-		in.typeArgs(), typeSerialParams(in.tparams), in.fq, in.typeArgs())
+	head := "fun"
+	name := "serializer"
+	if in.keep {
+		head, name = "internal fun", "generatedSerializer"
+	}
+	return fmt.Sprintf("%s %s %s(%s): kotlinx.serialization.KSerializer<%s%s>",
+		head, in.typeArgs(), name, typeSerialParams(in.tparams), in.fq, in.typeArgs())
 }
 
 // copyTypeParams gives a declaration that kc parsed for the plugin, whose
@@ -284,10 +293,10 @@ func (c *Checker) serialization() {
 			case c.serialInner(cd, cd.Annotations):
 			case keep != nil && (customSerializer(cd) == nil || c.serialAnnotated(cd.Annotations)):
 				c.errorf(keep.P, "KEEP_SERIALIZER_ANNOTATION_USELESS", "@KeepGeneratedSerializer annotation has no effect, it is only allowed on classes marked with @Serializable(CustomSerializer::class).")
-			case keep != nil && (cd.Abstract || cd.Sealed || cd.Interface || c.findSerial(cd.Annotations, "Polymorphic") != nil):
-				c.errorf(keep.P, "KEEP_SERIALIZER_ANNOTATION_ON_POLYMORPHIC", "@KeepGeneratedSerializer annotation is not applicable for abstract or sealed classes and interfaces.")
 			case keep != nil:
-				c.serialClass(cd, name, true)
+				if c.keepSerializer(cd, cd.Annotations) {
+					c.serialClass(cd, name, true)
+				}
 			case cd.Companion && c.serialAnnotated(cd.Annotations) && (c.serialAnnotated(parent.Annotations) || customSerializer(parent) != nil):
 				// A companion is serialized as an object, whose
 				// serializer() would be its class's.
@@ -439,22 +448,52 @@ func (c *Checker) serialLocal(lc *syntax.LocalClass, path string, anon bool) {
 		}
 	}
 	nested(cd)
-	if !c.serialAnnotated(as) {
+	with := withSerializer(as)
+	if !c.serialAnnotated(as) && with == nil {
 		return
 	}
 	if anon {
 		c.errorf(c.serializableAnnotation(as).P, "ANONYMOUS_OBJECTS_NOT_SUPPORTED", "anonymous objects and classes contained in them are not serializable.")
 		return
 	}
-	if c.findSerial(as, "KeepGeneratedSerializer") != nil {
-		c.unsupported(cd.P, "serialization", "local classes annotated @KeepGeneratedSerializer are not supported")
-		return
-	}
 	if c.localSerialAnnos == nil {
 		c.localSerialAnnos = map[*syntax.ClassDecl][]syntax.Annotation{}
 	}
 	c.localSerialAnnos[cd] = as
-	c.serialClass(cd, strings.TrimPrefix(path+"."+cd.Name, "."), false)
+	if a := c.findSerial(as, "KeepGeneratedSerializer"); a != nil && (with == nil || c.serialAnnotated(as)) {
+		c.errorf(a.P, "KEEP_SERIALIZER_ANNOTATION_USELESS", "@KeepGeneratedSerializer annotation has no effect, it is only allowed on classes marked with @Serializable(CustomSerializer::class).")
+		return
+	}
+	keep := false
+	if with != nil {
+		// The serializer() that returns S, which the plugin's code names
+		// the class in by its simple name, as a class's of the file
+		// (serializableWith).
+		if cd.Interface || cd.Annotation || cd.Inner {
+			return
+		}
+		c.addSerializerFun(cd, cd.Name, with)
+		if keep = c.keepSerializer(cd, as); !keep {
+			return
+		}
+	}
+	c.serialClass(cd, strings.TrimPrefix(path+"."+cd.Name, "."), keep)
+}
+
+// keepSerializer reports whether class cd, whose annotations are as and
+// which is annotated @Serializable(with = S::class), is annotated
+// @KeepGeneratedSerializer too, where the plugin keeps its serializer:
+// kotlinc reports it on an abstract or sealed class.
+func (c *Checker) keepSerializer(cd *syntax.ClassDecl, as []syntax.Annotation) bool {
+	keep := c.findSerial(as, "KeepGeneratedSerializer")
+	if keep == nil {
+		return false
+	}
+	if cd.Abstract || cd.Sealed || cd.Interface || c.findSerial(as, "Polymorphic") != nil {
+		c.errorf(keep.P, "KEEP_SERIALIZER_ANNOTATION_ON_POLYMORPHIC", "@KeepGeneratedSerializer annotation is not applicable for abstract or sealed classes and interfaces.")
+		return false
+	}
+	return true
 }
 
 // serialInner reports inner class cd, whose annotations are as, if one of
@@ -683,7 +722,6 @@ func serialHasField(pd *syntax.PropDecl) bool {
 // its serializer() returns an S, and its generatedSerializer() the
 // serializer the plugin makes, as it would for the class without S.
 func (c *Checker) serialClass(cd *syntax.ClassDecl, fq string, keep bool) {
-	fail := func(format string, args ...any) { c.unsupported(cd.P, "serialization", format, args...) }
 	annos := c.serialClassAnnotations(cd)
 	switch {
 	case cd.Annotation:
@@ -698,10 +736,6 @@ func (c *Checker) serialClass(cd *syntax.ClassDecl, fq string, keep bool) {
 		c.errorf(p, "SERIALIZABLE_ANNOTATION_IGNORED", "the @Serializable annotation without arguments can be used only on sealed interfaces. Non-sealed interfaces are polymorphically serializable by default.")
 		return
 	case c.serialInner(cd, annos):
-		return
-	}
-	if keep && len(cd.TypeParams) > 0 {
-		fail("generic classes annotated @KeepGeneratedSerializer are not supported")
 		return
 	}
 	name := c.serialName(annos, fq)
@@ -1283,7 +1317,9 @@ func (c *Checker) serialLocalBodies(d *syntax.ClassDecl) {
 			return
 		}
 		if sym := d.Sym; sym != nil && sym.OuterParams > 0 {
-			c.unsupported(d.P, "serialization", "local @Serializable classes in generic functions are not supported")
+			// kotlinc 2.5.0 fails on such a class too, with an internal
+			// error of its backend, even where its serializer isn't used.
+			c.unsupported(d.P, "serialization", "local @Serializable classes in generic code are not supported, nor does kotlinc compile them")
 			return
 		}
 		c.serialFill(in)
@@ -1360,6 +1396,11 @@ func (c *Checker) serialFill(in *serialInfo) {
 				return
 			}
 			all = slices.Clone(serial.Lib.Props)
+		case sd == nil && s.External && hasAnnotationClass(s, "kotlinx/serialization/Serializable") && !c.hasSerializerFun(s) && !c.hasGenericSerializerFun(s):
+			// Annotated @Serializable, but compiled without the plugin,
+			// which gave it neither a write$Self nor a serializer().
+			fail("the superclass %s was compiled without the serialization plugin, nor does kotlinc compile its subclass", s.DisplayName())
+			return
 		case !hasNoArgCtor(superCands(cls)):
 			fail("a @Serializable class's superclass that isn't serializable needs a constructor without parameters")
 			return
@@ -1394,6 +1435,9 @@ func (c *Checker) serialFill(in *serialInfo) {
 		c.serialMissing = nil
 		s, ok := c.propSerializer(p.Annotations(), pos, report, t, scope, c.serialFile, p.TypeRef())
 		if !ok {
+			if !report {
+				fail("serialization can't make the serializer of the superclass's property %s of type %s", p.Sym().Name, t)
+			}
 			return
 		}
 		if s != "" {
@@ -2218,7 +2262,7 @@ func (c *Checker) serialTypeArg(t types.Type, i int, scope serialScope, ctx *ser
 	}
 	s := c.serialSerializerAt(at.NonNull(), scope, ctx, refArg(ref, t, i), nil)
 	if s == "" {
-		if at.K == types.Any && c.serialMissing == nil && ref != nil && len(ref.Args) == t.A.Len() {
+		if (at.K == types.Any || c.serialNotFound(at)) && c.serialMissing == nil && ref != nil && len(ref.Args) == t.A.Len() {
 			c.serialMissing = &serialMissing{ref.Args[i].P, at}
 		}
 		return ""
@@ -2454,23 +2498,60 @@ func isAnyClass(cls *types.ClassSym) bool {
 	return cls.Name == "java/lang/Object" || cls.KotlinName == "kotlin/Any"
 }
 
+// serialNotFound reports whether type t, of a property or a type
+// argument, for which kc found no serializer, is one that kotlinc's plugin
+// finds none for either: a class that isn't an interface, which is
+// polymorphic, nor an enum, nor serializable, as the JDK's
+// java.util.Date, and Number. It leaves out the classes of kotlin and
+// kotlinx, which kc may not know a serializer of, and those annotated
+// @Serializable or @Polymorphic.
+func (c *Checker) serialNotFound(t types.Type) bool {
+	if t.K != types.Class || t.C == nil || t.IsFunc() {
+		return false
+	}
+	cls := t.C
+	cls.Ensure()
+	switch {
+	case cls.Interface || cls.Entries != nil || cls.Array || cls.SerialWith != nil:
+		return false
+	case strings.HasPrefix(cls.Name, "kotlinx/") || strings.HasPrefix(cls.Name, "kotlin/") && cls.Name != "kotlin/Number":
+		return false
+	case c.hasSerializerFun(cls) || c.hasGenericSerializerFun(cls) || c.serializerObject(cls) != nil:
+		return false
+	}
+	if cd, ok := cls.Decl.(*syntax.ClassDecl); ok {
+		as := cd.Annotations
+		if las, ok := c.localSerialAnnos[cd]; ok {
+			as = las
+		}
+		for _, a := range as {
+			if a.Name == "Serializable" || a.Name == "Polymorphic" || strings.HasSuffix(a.Name, ".Serializable") || strings.HasSuffix(a.Name, ".Polymorphic") {
+				return false
+			}
+		}
+		return c.metaSerialAnnotation(as) == nil
+	}
+	return !hasAnnotationClass(cls, "kotlinx/serialization/Serializable") && !hasAnnotationClass(cls, "kotlinx/serialization/Polymorphic")
+}
+
 // serialMissing is where the plugin finds no serializer for a type
-// argument, Any or Any?: a star projection, which kotlinc reports as
-// SERIALIZER_NOT_FOUND.
+// argument, Any or Any?, a star projection, or one serialNotFound finds,
+// which kotlinc reports as SERIALIZER_NOT_FOUND.
 type serialMissing struct {
 	p syntax.Pos
 	t types.Type
 }
 
 // noSerializer reports that kc found no serializer for a property of type
-// t, written ref, at pos: kotlinc's SERIALIZER_NOT_FOUND for Any, Any? and
-// a type argument that is one (c.serialMissing), and else that kc doesn't
+// t, written ref, at pos: kotlinc's SERIALIZER_NOT_FOUND for Any, Any?, a
+// class that serialNotFound finds, and a type argument that is one
+// (c.serialMissing), and else that kc doesn't
 // support it, which other reports instead if set. It reports whether it
 // reported kotlinc's error.
 func (c *Checker) noSerializer(pos syntax.Pos, t types.Type, ref *syntax.TypeRef, other func()) bool {
 	m := c.serialMissing
 	c.serialMissing = nil
-	if m == nil && t.K == types.Any && ref != nil {
+	if m == nil && (t.K == types.Any || c.serialNotFound(t)) && ref != nil {
 		m = &serialMissing{ref.P, t}
 	}
 	if m == nil {
