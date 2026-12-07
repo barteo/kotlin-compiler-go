@@ -1110,6 +1110,11 @@ type ClassSym struct {
 	Super      *ClassSym
 	Interfaces []*ClassSym
 	Supers     []Type // generic supertypes from the class's signature, if it has one
+	// WarnSupers are a Java class's Supers as the Java annotations kotlinc
+	// only warns by make their type arguments, if they make any nullable:
+	// SelfType<AK?> of a class extends SelfType<@Nullable AK> in jSpecify's
+	// warn mode.
+	WarnSupers []Type
 	Ctors      []*FunSym
 	// HiddenPrimary is set on a class-path Kotlin data class whose
 	// primary constructor code here can't call, private, protected or

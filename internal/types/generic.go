@@ -222,6 +222,14 @@ type TypeParamSym struct {
 	// its parameters, as in K2, so foo9<String>(JavaBox(null)) of a
 	// foo9(JavaBox<T>) doesn't fit.
 	JavaNullableBound bool
+	// WarnBound is what the Java annotations kotlinc only warns by make
+	// the bound of a Java type parameter: WarnNotNull in code null-marked
+	// by them where it isn't annotated nullable or unspecified, whose
+	// uses there are T & Any for warnings, and whose arguments that
+	// aren't of it are UPPER_BOUND_VIOLATED_BASED_ON_JAVA_ANNOTATIONS;
+	// WarnNullable where it is annotated nullable, whose uses are as its
+	// argument is.
+	WarnBound WarnNull
 	// OnlyInput is set on a parameter annotated @kotlin.internal.OnlyInputTypes,
 	// as T of contains(element: T): what a call infers for it must be the
 	// type of one of its inputs.

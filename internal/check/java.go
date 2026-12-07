@@ -526,6 +526,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 	var scopes []jsr305Scope // the defaults of JSR-305's qualifier around the members
 	if t.javaTypes {
 		scopes = t.jsr305Scopes(info)
+		t.warnTypeParams(cls.TypeParams[:len(cls.TypeParams)-cls.OuterParams], info.BoundAnnotations, scopes)
 	}
 	supers := sync.OnceValue(func() map[string][]superMethod { return t.superMethods(info) })
 	for mi, m := range info.Methods {
@@ -768,11 +769,12 @@ func (t *classTable) fieldNullability(fd classfile.Member, ft types.Type, marked
 	decl := classfile.Nullability(fd.Annotations, fd.When)
 	array := arrayDepth(ft)
 	as := append(t.withoutTypeAnnotations(decl, array), topTypeNulls(fd.TypeNulls, classfile.TargetField, 0)...)
+	scopes = t.withTopDefaults(scopes, topTypeNulls(fd.TypeNulls, classfile.TargetField, 0))
 	if fd.Access&classfile.AccEnum == 0 {
 		as, _ = t.withStrict(as, withUnknown(warnAnnotations(decl, topTypeNulls(fd.TypeNulls, classfile.TargetField, 0), ft), fd.When), scopes, "FIELD", ft)
 	}
 	e := enhance(as, ft)
-	u := t.typeUseOf(fd.TypeNulls, classfile.TargetField, 0, decl, array, false, marked)
+	u := t.typeUseOf(fd.TypeNulls, classfile.TargetField, 0, decl, array, false, marked, scopes)
 	if u.active() {
 		u.topKind = nullKindOf(as)
 		e = u.apply(e, nil, true)
@@ -795,16 +797,17 @@ func (t *classTable) enhanceMethod(f *types.FunSym, m classfile.Member, off int,
 	decl := classfile.Nullability(m.Annotations, m.When)
 	array := arrayDepth(f.Ret)
 	as := append(t.withoutTypeAnnotations(decl, array), topTypeNulls(m.TypeNulls, classfile.TargetReturn, 0)...)
+	rscopes := t.withTopDefaults(scopes, topTypeNulls(m.TypeNulls, classfile.TargetReturn, 0))
 	if m.Name != "<init>" {
 		var flexible bool
-		as, flexible = t.withStrict(as, retWarnAnnotations(m, f.Ret), scopes, "METHOD", f.Ret)
+		as, flexible = t.withStrict(as, retWarnAnnotations(m, f.Ret), rscopes, "METHOD", f.Ret)
 		// @Nonnull(when = UNKNOWN), and a JSR-305 qualifier of level
 		// strict that stands for it, keep a platform type that inherits
 		// nothing from the methods it overrides (FORCE_FLEXIBILITY).
 		f.MergedRet = f.MergedRet || f.Ret.P && (flexible || m.When == "UNKNOWN")
 	}
 	f.Ret = enhanceSignature(as, f.Ret)
-	if u := t.typeUseOf(m.TypeNulls, classfile.TargetReturn, 0, decl, array, false, marked && m.Name != "<init>"); u.active() {
+	if u := t.typeUseOf(m.TypeNulls, classfile.TargetReturn, 0, decl, array, false, marked && m.Name != "<init>", rscopes); u.active() {
 		u.topKind = nullKindOf(as)
 		f.MarkedRet = u.marked && u.topKind == nullNone
 		f.Ret = u.apply(f.Ret, nil, true)
@@ -823,7 +826,7 @@ func (t *classTable) enhanceMethod(f *types.FunSym, m classfile.Member, off int,
 			// its elements', which the parameter's type is, but for a
 			// type annotation, which javac writes on the elements, as
 			// jSpecify's.
-			u := t.typeUseOf(m.TypeNulls, classfile.TargetParam, j, as, arrayDepth(pt)+1, true, marked)
+			u := t.typeUseOf(m.TypeNulls, classfile.TargetParam, j, as, arrayDepth(pt)+1, true, marked, t.paramScopes(m, j, off, scopes))
 			if u.active() {
 				if e := u.apply(pt, nil, false); !e.IsPrimitive() || pt.IsPrimitive() {
 					p.Type = e
@@ -835,10 +838,10 @@ func (t *classTable) enhanceMethod(f *types.FunSym, m classfile.Member, off int,
 		decl := as
 		as = append(t.withoutTypeAnnotations(decl, array), topTypeNulls(m.TypeNulls, classfile.TargetParam, j)...)
 		var flexible bool
-		as, flexible = t.withStrict(as, paramWarnAnnotations(m, j, off, pt), t.paramScopes(m, j-off, scopes), "PARAMETER", pt)
+		as, flexible = t.withStrict(as, paramWarnAnnotations(m, j, off, pt), t.paramScopes(m, j, off, scopes), "PARAMETER", pt)
 		p.Merged = p.Merged || pt.P && (flexible || j-off >= 0 && paramWhen(m, j-off) == "UNKNOWN")
 		e := enhanceSignature(as, pt)
-		if u := t.typeUseOf(m.TypeNulls, classfile.TargetParam, j, decl, array, false, marked); u.active() {
+		if u := t.typeUseOf(m.TypeNulls, classfile.TargetParam, j, decl, array, false, marked, t.paramScopes(m, j, off, scopes)); u.active() {
 			u.topKind = nullKindOf(as)
 			e = u.apply(e, nil, true)
 		}
@@ -965,34 +968,84 @@ func platform(t types.Type) types.Type {
 // parameters of Java method f, of class file member m, whose parameters'
 // annotations are those of f.Params from off: see warnNull.
 func (t *classTable) warnSignature(f *types.FunSym, m classfile.Member, off int, varargs bool, scopes []jsr305Scope) {
+	// A method's type parameters' bounds are by its class's defaults,
+	// not its own, as K2 reads them.
+	t.warnTypeParams(f.TypeParams, m.BoundAnnotations, scopes)
 	own := t.jsr305Defaults(m.Annotations)
 	if own != nil {
 		scopes = append([]jsr305Scope{own}, scopes...)
 	}
 	if f.Ret.P && m.Name != "<init>" {
-		f.WarnRet = t.warnNull(retWarnAnnotations(m, f.Ret), scopes, "METHOD", f.Ret.IsParam())
+		rscopes := t.withTopDefaults(scopes, topTypeNulls(m.TypeNulls, classfile.TargetReturn, 0))
+		f.WarnRet = t.warnNull(retWarnAnnotations(m, f.Ret), rscopes, "METHOD", f.Ret.IsParam())
 	}
 	for j, p := range f.Params {
 		if !p.Type.P || varargs && j == len(f.Params)-1 {
 			continue
 		}
 		as := paramWarnAnnotations(m, j, off, p.Type)
-		pscopes := t.paramScopes(m, j-off, scopes)
+		pscopes := t.paramScopes(m, j, off, scopes)
 		p.WarnNull = t.warnNull(as, pscopes, "PARAMETER", p.Type.IsParam())
-		p.WarnArg = p.WarnNull == types.WarnNone && classTypeParam(p.Type) && t.warnAsArg(as, pscopes, "PARAMETER")
+		p.WarnArg = p.WarnNull == types.WarnNone && p.Type.K == types.TypeParam && t.warnAsArg(as, pscopes, "PARAMETER")
 		p.WarnElems = t.warnElems(p.Type, p.WarnNull, m.TypeNulls, j, pscopes)
 	}
 }
 
+// warnTypeParams sets the bounds, for warnings, of Java type parameters
+// tps, whose bounds' annotations are bounds, by the defaults of the
+// declarations around them, scopes (types.TypeParamSym.WarnBound): in
+// code null-marked by annotations kotlinc only warns by, a bound that
+// isn't annotated nullable or unspecified, nor another type parameter,
+// isn't null.
+func (t *classTable) warnTypeParams(tps []*types.TypeParamSym, bounds [][]string, scopes []jsr305Scope) {
+	if len(tps) == 0 || !t.warnAsArg(nil, scopes, "PARAMETER") {
+		return
+	}
+	for i, tp := range tps {
+		var as []string
+		if i < len(bounds) {
+			as = bounds[i]
+		}
+		_, nullable := boundNullability(as)
+		switch {
+		case nullable || slices.Contains(as, chromiumNullable):
+			tp.WarnBound = types.WarnNullable
+		case slices.Contains(as, jsr305Unknown) || nullKindOf(as) == nullUnspecified:
+		case slices.Contains(as, chromiumNonNull) || len(tp.Bounds) == 0 || tp.Bounds[0].K != types.TypeParam:
+			tp.WarnBound = types.WarnNotNull
+		}
+	}
+}
+
 // paramScopes returns scopes, the defaults of JSR-305's qualifier around
-// Java method m, with those among the annotations of its parameter i, by
-// its index in m.ParamAnnotations, first: as K2's enhanceValueParameter,
-// a parameter's own default annotation is a default for its type.
-func (t *classTable) paramScopes(m classfile.Member, i int, scopes []jsr305Scope) []jsr305Scope {
+// Java method m, with those among the annotations of its parameter j,
+// whose m.ParamAnnotations are those of its parameters from off, first:
+// as K2's enhanceValueParameter, a parameter's own default annotation is
+// a default for its type, and so is a type annotation on the top of its
+// type (see withTopDefaults).
+func (t *classTable) paramScopes(m classfile.Member, j, off int, scopes []jsr305Scope) []jsr305Scope {
+	scopes = t.withTopDefaults(scopes, topTypeNulls(m.TypeNulls, classfile.TargetParam, j))
+	i := j - off
 	if i < 0 || i >= len(m.ParamAnnotations) {
 		return scopes
 	}
 	if own := t.jsr305Defaults(m.ParamAnnotations[i]); own != nil {
+		return append([]jsr305Scope{own}, scopes...)
+	}
+	return scopes
+}
+
+// withTopDefaults returns scopes with the defaults of JSR-305's qualifier
+// among top, the type annotations on the top of a Java declaration's type,
+// first: a default that is a type annotation only, as a
+// @TypeQualifierDefault(TYPE_USE) @NullableApi on a method's result,
+// which javac writes on the type rather than the method, is the type's
+// own, as it is in a Java source.
+func (t *classTable) withTopDefaults(scopes []jsr305Scope, top []string) []jsr305Scope {
+	if len(top) == 0 {
+		return scopes
+	}
+	if own := t.jsr305Defaults(top); own != nil {
 		return append([]jsr305Scope{own}, scopes...)
 	}
 	return scopes
@@ -1005,7 +1058,7 @@ func (t *classTable) fieldWarnNull(fd classfile.Member, ft types.Type, scopes []
 		return types.WarnNone
 	}
 	as := withUnknown(warnAnnotations(classfile.Nullability(fd.Annotations, fd.When), topTypeNulls(fd.TypeNulls, classfile.TargetField, 0), ft), fd.When)
-	return t.warnNull(as, scopes, "FIELD", ft.IsParam())
+	return t.warnNull(as, t.withTopDefaults(scopes, topTypeNulls(fd.TypeNulls, classfile.TargetField, 0)), "FIELD", ft.IsParam())
 }
 
 // paramWhen returns the when element of the JSR-305 @Nonnull of method

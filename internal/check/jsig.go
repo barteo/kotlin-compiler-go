@@ -489,22 +489,28 @@ var covariantMapped = map[string]bool{"java/lang/Iterable": true, "java/util/Ite
 func (t *classTable) classSignature(cls *types.ClassSym, sig string, outer []*types.TypeParamSym, bounds [][]string, nulls []classfile.TypeNull, marked bool) {
 	p := &sigParser{t: t, s: sig, ok: true, scope: outer, marked: marked, boundNulls: nulls}
 	ps := p.typeParams(cls, bounds, marked)
-	var supers []types.Type
+	var supers, warnSupers []types.Type
 	for n := 0; p.ok && p.i < len(p.s); n++ {
 		st := p.refType()
 		if st.K == types.Class {
+			wt := st
 			if t.javaTypes {
 				// The superclass, then the interfaces, as their indexes.
 				index := n - 1
 				if n == 0 {
 					index = 65535
 				}
-				u := t.typeUseOf(nulls, classfile.TargetSupertype, index, nil, 0, false, marked)
+				u := t.typeUseOf(nulls, classfile.TargetSupertype, index, nil, 0, false, marked, nil)
 				if u.active() {
 					st = u.apply(st, nil, false)
 				}
+				wt = st
+				if w := warnSuperUse(nulls, index); w.active() {
+					wt = w.apply(st, nil, false)
+				}
 			}
 			supers = append(supers, st.NonNull())
+			warnSupers = append(warnSupers, wt.NonNull())
 		}
 	}
 	if !p.ok {
@@ -520,7 +526,28 @@ func (t *classTable) classSignature(cls *types.ClassSym, sig string, outer []*ty
 	cls.TypeParams = ps
 	if sig != "" {
 		cls.Supers = supers
+		if !slices.Equal(supers, warnSupers) {
+			cls.WarnSupers = warnSupers
+		}
 	}
+}
+
+// javaNullableDesc is a nullability annotation's that kotlinc always
+// reads, which makes a type nullable.
+const javaNullableDesc = "Lorg/jetbrains/annotations/Nullable;"
+
+// warnSuperUse returns the typeUse that makes nullable the type arguments
+// of a class's supertype with index that Chromium's @Nullable annotates,
+// and jSpecify's at warn, which jspecifyView makes Chromium's: the
+// supertype for warnings (types.ClassSym.WarnSupers).
+func warnSuperUse(nulls []classfile.TypeNull, index int) typeUse {
+	var u typeUse
+	for _, n := range nulls {
+		if n.Target == classfile.TargetSupertype && n.Index == index && len(n.Path) > 0 && n.Desc == chromiumNullable {
+			u.add(n.Path, javaNullableDesc, false)
+		}
+	}
+	return u
 }
 
 // methodSignature fills in a method's type parameters, parameter types

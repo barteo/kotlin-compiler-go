@@ -17,8 +17,7 @@ own tests.
   These warnings that `kotlinc` 2.5.0 reports with its default
   settings aren't reported:
   - Those of Java's nullability and type annotations:
-    `RECEIVER_MUTABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS`,
-    `UPPER_BOUND_VIOLATED_BASED_ON_JAVA_ANNOTATIONS` and
+    `RECEIVER_MUTABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` and
     `UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_BASED_ON_JAVA_ANNOTATIONS`
     (but see below for the others).
   - Those of useless type arguments (KTLC-390), in part: `kc` reports
@@ -139,8 +138,7 @@ own tests.
     `@NonNullFields`) on methods, classes, outer classes and packages
     (`package-info`), androidx's `RecentlyNonNull` and
     `RecentlyNullable`, Vert.x's `@Nullable`, and Chromium's
-    `@Nullable`, `@NonNull`, `@NullMarked` and `@NullUnmarked` (not
-    inside types, nor null-marked uses of type parameters), as
+    `@Nullable`, `@NonNull`, `@NullMarked` and `@NullUnmarked`, as
     jSpecify's under `-Xjspecify-annotations=warn` (see below). The
     receiver warning
     is reported of an explicit receiver of a member, of an extension on
@@ -172,18 +170,34 @@ own tests.
     types by them, as the annotations `kotlinc` always reads do, and
     `under-migration:` and `@fq.Name:` set those of annotations marked
     `@UnderMigration` and of one annotation, whose own
-    `@UnderMigration` status is its level otherwise. Strict defaults
-    don't reach type arguments, and a Java override's strict nullability
-    is merged with the methods' it overrides only by the top of its
-    types. `-Xjspecify-annotations` sets the report level of jSpecify's
+    `@UnderMigration` status is its level otherwise. Strict nicknames
+    and defaults for `TYPE_USE` reach type arguments, wildcards' bounds
+    and array elements, from the declaration's scopes or a type
+    annotation on the type itself, as K2 enhances them; a Java
+    collection they make non-null stays a platform type, so
+    `UNNECESSARY_NOT_NULL_ASSERTION` of one isn't reported, and a Java
+    override's strict nullability is merged with the methods' it
+    overrides only by the top of its types. `-Xjspecify-annotations` sets the report level of jSpecify's
     annotations as `kotlinc`'s does: `strict`, the default, makes types
     by them; `warn` only warns by them, as by Chromium's, which are
     jSpecify's under other names: by `@Nullable` and `@NonNull` at the
     top of a declaration's type and on its array elements, and by the
-    defaults of `@NullMarked` and `@NullUnmarked` there and on a
-    parameter's type arguments, with `@NullnessUnspecified` keeping a
-    platform type. Not inside other types, nor on type parameters'
-    bounds, so not `UPPER_BOUND_VIOLATED_BASED_ON_JAVA_ANNOTATIONS`.
+    defaults of `@NullMarked` and `@NullUnmarked` there, with
+    `@NullnessUnspecified` keeping a platform type. Inside a parameter's
+    type, on its type arguments and wildcards' bounds, an argument is
+    judged by the type the annotations and defaults make it, and on type
+    parameters' bounds: in null-marked code a bound not annotated
+    nullable or unspecified isn't null (a method's type parameter's by
+    its class's defaults, as K2), so a use of the type parameter there
+    takes no nullable argument (`T & Any`), a type argument null is of,
+    written or inferred, draws
+    `UPPER_BOUND_VIOLATED_BASED_ON_JAVA_ANNOTATIONS`, and a use whose
+    bound is nullable is as the receiver's type argument is (a
+    projection's capture taking no null). Not inside the types of
+    results and fields, so not of a value whose type's arguments the
+    annotations change: a parameter of a type parameter's type, called
+    on the result of a null-marked method, is judged only by the
+    projections of that result's type.
     `ignore` leaves them out, and with them the defaults of JSR-305 and
     Chromium, as `kotlinc`'s `disabledDefaultAnnotations`. `kc` has no
     `-Xnullability-annotations` option to change the other annotations'

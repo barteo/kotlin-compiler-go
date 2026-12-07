@@ -1033,10 +1033,12 @@ func (c *Checker) typeArgBounds(x *syntax.Call, cd *candidate, targs []types.Typ
 		if x.TypeArgs[j].Underscore || t.K == types.Invalid {
 			continue
 		}
+		held := true
 		for _, b := range p.Bounds {
 			// A bound with a receiver's projection holds its capture,
 			// which only a written type takes: X : C<T> for a B<out N>.
 			if b = s.final(cd.sub.ApplyParam(b)); !b.HasVars() && b.K != types.Invalid && !c.subtype(t, b) {
+				held = false
 				if id, ok := x.Fun.(*syntax.Ident); ok && x.Ctor != nil && c.lookupAlias(id.Name) != nil {
 					// TA<Alpha, String, _>() of a typealias TA's class.
 					c.errorf(x.TypeArgs[j].P, "UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION", "type argument is not within its bounds in the expansion of typealias %s: type parameter '%s' must be subtype of '%s', but actual: '%s'", id.Name, p.Name, b, t)
@@ -1045,6 +1047,9 @@ func (c *Checker) typeArgBounds(x *syntax.Call, cd *candidate, targs []types.Typ
 				}
 				violated = violated || x.Ctor != nil || !c.markedBoundOnly(p, t, b)
 			}
+		}
+		if held {
+			c.warnBoundViolated(x.TypeArgs[j].P, p, t)
 		}
 	}
 	if violated && len(x.Args) > 0 {
@@ -1791,6 +1796,19 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			}
 			if len(c.errs) == n {
 				c.exactRecvMismatch(x, best, ts, s)
+			}
+		})
+	}
+	if len(x.TypeArgs) == 0 && slices.ContainsFunc(f.TypeParams, func(tp *types.TypeParamSym) bool { return tp.WarnBound == types.WarnNotNull }) {
+		// The type arguments the call infers, which K2 checks against
+		// the bounds for warnings at the callee's name.
+		sys.fixups = append(sys.fixups, func(s *system) {
+			p := x.Fun.Pos()
+			if m, ok := x.Fun.(*syntax.Member); ok {
+				p = m.P
+			}
+			for _, tp := range f.TypeParams {
+				c.warnBoundViolated(p, tp, s.final(best.sub.Apply(types.ParamType(tp))))
 			}
 		})
 	}

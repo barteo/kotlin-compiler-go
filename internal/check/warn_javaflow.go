@@ -1,6 +1,8 @@
 package check
 
 import (
+	"fmt"
+
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -187,33 +189,131 @@ func (c *Checker) delegateWarnings(d *syntax.PropDecl) {
 	}
 }
 
-// warnArgType returns the type argument that the type of parameter p
-// (types.VarSym.WarnArg) of call x stands for, which the type of the
-// call's explicit receiver gives, and whether it is a Kotlin type that
-// null isn't of: String of a Callback<String>'s onResult(T).
-func (c *Checker) warnArgType(x *syntax.Call, p *types.VarSym) (types.Type, bool) {
-	m, ok := x.Fun.(*syntax.Member)
-	if !ok || m.Safe || m.X == nil || m.Static != nil {
-		return types.Type{}, false
-	}
-	tp := p.Type.Param()
-	cls, ok := tp.Owner.(*types.ClassSym)
-	if !ok {
-		return types.Type{}, false
+// receiverArg returns the type argument that the type of the explicit
+// receiver of call x gives the class's type parameter tp, and whether the
+// receiver's type is a platform type, whose invariant arguments are too:
+// String of a Callback<String>'s onResult(T), or a projection, * of a
+// Callback<*>.
+func (c *Checker) receiverArg(x *syntax.Call, tp *types.TypeParamSym) (arg types.Arg, platform, ok bool) {
+	cls, isClass := tp.Owner.(*types.ClassSym)
+	m, isMember := x.Fun.(*syntax.Member)
+	if !isClass || !isMember || m.Safe || m.X == nil || m.Static != nil {
+		return types.Arg{}, false, false
 	}
 	rt := unchecked(m.X).Type()
-	if rt.P || rt.K != types.Class {
-		return types.Type{}, false
+	if rt.K != types.Class {
+		return types.Arg{}, false, false
 	}
-	sup, ok := c.asSuper(rt.NonNull(), cls)
-	if !ok || sup.A == nil || tp.Index >= sup.A.Len() {
-		return types.Type{}, false
+	sup, found := c.asSuper(rt.NonNull(), cls)
+	if !found || sup.A == nil || tp.Index >= sup.A.Len() {
+		return types.Arg{}, false, false
 	}
 	a := sup.A.List[tp.Index]
-	if a.V != types.Inv || !kotlinNonNull(a.T) {
+	if a.Raw || a.V != types.Star && (a.T.HasVars() || hasInvalid(a.T, 0)) {
+		return types.Arg{}, false, false
+	}
+	return a, rt.P, true
+}
+
+// capturedName returns how kotlinc names the type it captures of
+// projection a: CapturedType(*), CapturedType(out String).
+func capturedName(a types.Arg) string {
+	switch a.V {
+	case types.Star:
+		return "CapturedType(*)"
+	case types.Out:
+		return fmt.Sprintf("CapturedType(out %s)", a.T)
+	}
+	return fmt.Sprintf("CapturedType(in %s)", a.T)
+}
+
+// warnArgWarning warns of argument a of call x passed for parameter p,
+// of a Java class's type parameter's type that is as its argument is
+// (types.VarSym.WarnArg), if the type argument that the call's explicit
+// receiver's type gives it isn't a type null is of: a Kotlin type that
+// isn't nullable, as String of a Callback<String>'s onResult(T), or a
+// projection that captures a type null isn't of, * or out String, or in
+// String, whose capture null isn't of either.
+func (c *Checker) warnArgWarning(x *syntax.Call, p *types.VarSym, a syntax.Expr) {
+	arg, platform, ok := c.receiverArg(x, p.Type.Param())
+	switch {
+	case !ok:
+	case arg.V == types.Star || arg.V == types.Out || arg.V == types.In && !arg.T.N && !arg.T.P:
+		c.typeMismatchWarningText(a, capturedName(arg))
+	case arg.V == types.Inv && !platform && kotlinNonNull(arg.T):
+		c.typeMismatchWarningIn(a, types.WarnNotNull, true, arg.T, a)
+	}
+}
+
+// nonNullParamWarning warns of argument a of call x of f, passed for
+// parameter p, of a Java type parameter's type that is T & Any for
+// warnings (types.TypeParamSym.WarnBound), if a may be null: whatever
+// T stands for, the type argument that the call's explicit receiver
+// gives a class's type parameter, which the message names, or that the
+// call gives f's explicitly.
+func (c *Checker) nonNullParamWarning(x *syntax.Call, f *types.FunSym, p *types.VarSym, a syntax.Expr) {
+	if t := c.explicitArgType(x, f, p.Type); t != p.Type {
+		c.typeMismatchWarningIn(a, types.WarnNotNull, true, t, a)
+		return
+	}
+	if arg, _, ok := c.receiverArg(x, p.Type.Param()); ok {
+		if arg.V != types.Inv {
+			c.typeMismatchWarningText(a, capturedName(arg)+" & Any")
+		} else {
+			c.typeMismatchWarningIn(a, types.WarnNotNull, true, arg.T, a)
+		}
+		return
+	}
+	c.typeMismatchWarningIn(a, types.WarnNotNull, true, a.Type(), a)
+}
+
+// warnNullableSuperArg reports whether parameter p of call x, of a Java
+// class's type parameter's type, stands for a type argument of a Java
+// supertype of the call's explicit receiver's type that Java annotations
+// kotlinc only warns by make nullable (types.ClassSym.WarnSupers): a
+// call that kotlinc doesn't warn of, as foo(null) on an AKN of class AKN
+// extends SelfType<@Nullable AK>, whose T the call's foo(T) takes.
+func (c *Checker) warnNullableSuperArg(x *syntax.Call, p *types.VarSym) bool {
+	tp := p.Type.Param()
+	cls, ok := tp.Owner.(*types.ClassSym)
+	m, mok := x.Fun.(*syntax.Member)
+	if !ok || !mok || m.X == nil || m.Static != nil {
+		return false
+	}
+	rt := unchecked(m.X).Type()
+	if rt.K != types.Class {
+		return false
+	}
+	sup, ok := c.asSuper(rt.NonNull(), cls)
+	if !ok || sup.A == nil || tp.Index >= sup.A.Len() || !sup.A.List[tp.Index].T.P {
+		return false
+	}
+	wsup, ok := c.warnAsSuper(rt.NonNull(), cls, 0)
+	return ok && wsup.A != nil && tp.Index < wsup.A.Len() && wsup.A.List[tp.Index].T.N && !wsup.A.List[tp.Index].T.P
+}
+
+// warnAsSuper returns t's supertype of class cls as the Java annotations
+// kotlinc only warns by make the type arguments of Java classes'
+// supertypes (types.ClassSym.WarnSupers), and whether t has one; depth
+// bounds the classes followed.
+func (c *Checker) warnAsSuper(t types.Type, cls *types.ClassSym, depth int) (types.Type, bool) {
+	if t.K != types.Class || t.C == nil || depth > 32 {
 		return types.Type{}, false
 	}
-	return a.T, true
+	if t.C == cls {
+		return t, true
+	}
+	supers := t.C.WarnSupers
+	if supers == nil {
+		supers = t.C.Supers
+	}
+	s := classSubst(t)
+	for _, st := range supers {
+		if r, ok := c.warnAsSuper(s.Apply(st), cls, depth+1); ok {
+			return r, true
+		}
+	}
+	return types.Type{}, false
 }
 
 // elemsWarning warns of argument a passed for parameter p, whose type for

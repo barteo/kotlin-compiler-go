@@ -183,6 +183,22 @@ func (c *Checker) typeMismatchWarningIn(x syntax.Expr, w types.WarnNull, nonNull
 	}
 }
 
+// typeMismatchWarningText warns of x, passed where Java annotations
+// kotlinc only warns by want a value that isn't null, if it may be null,
+// as typeMismatchWarningIn does, where want names the type expected.
+func (c *Checker) typeMismatchWarningText(x syntax.Expr, want string) {
+	xt := unchecked(x).Type()
+	if !c.nullableForWarning(x) && (xt.P || !xt.N || xt.K == types.Invalid) {
+		return
+	}
+	actual := x.Type()
+	if actual.P {
+		actual = actual.Nullable()
+	}
+	c.warnf(syntax.StartPos(x), "TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS",
+		"Java type mismatch: inferred type is '%s', but '%s' was expected.", actual, want)
+}
+
 // kotlinNonNull reports whether t is a Kotlin type that null isn't of: not
 // a platform type or one of a type parameter, which may stand for a
 // nullable type.
@@ -239,6 +255,12 @@ func (c *Checker) javaNullWarnings(n any, callees map[*syntax.Member]bool) {
 		c.noteWarnVar(n.Sym, n.Type, n.Init)
 		if n.Type != nil && n.Sym != nil && n.Delegate == nil {
 			c.declMismatchWarning(n.Init, types.WarnNone, n.Sym.Type)
+		}
+	case *syntax.When:
+		// when (val x: J = e): a declaration of type J, as a val's.
+		if n.SubjType != nil && n.SubjSym != nil && n.Subject != nil {
+			c.noteWarnVar(n.SubjSym, n.SubjType, n.Subject)
+			c.declMismatchWarning(n.Subject, types.WarnNone, n.SubjSym.Type)
 		}
 	case *syntax.Call:
 		c.callNullWarnings(n)
@@ -338,10 +360,13 @@ func (c *Checker) callNullWarnings(x *syntax.Call) {
 			continue
 		}
 		p := f.Params[i]
+		if p.WarnArg && p.Type.Param().WarnBound == types.WarnNotNull && !c.warnNullableSuperArg(x, p) {
+			// T & Any: no nullable argument, whatever T stands for.
+			c.nonNullParamWarning(x, f, p, a)
+			continue
+		}
 		if p.WarnArg {
-			if t, ok := c.warnArgType(x, p); ok {
-				c.typeMismatchWarningIn(a, types.WarnNotNull, true, t, a)
-			}
+			c.warnArgWarning(x, p, a)
 			continue
 		}
 		if p.WarnElems != nil {

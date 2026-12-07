@@ -24,7 +24,9 @@ type TypeNull struct {
 	Bound int
 	// Path is where in that type the annotated type is.
 	Path []PathStep
-	// Desc is the annotation's descriptor.
+	// Desc is the annotation's descriptor: a nullability annotation's, or
+	// another's that may say a type's nullability (OtherTypeNull), which
+	// the checker judges.
 	Desc string
 }
 
@@ -37,9 +39,20 @@ var typeNullNames = map[string]bool{"NotNull": true, "Nullable": true, "NonNull"
 // of a nullability annotation that a TypeNull records.
 func IsTypeNullName(simple string) bool { return typeNullNames[simple] }
 
+// OtherTypeNull reports whether a type annotation of descriptor d, whose
+// simple name isn't that of a nullability annotation, may still say a
+// type's nullability: one of a class outside the JDK and Kotlin, which
+// may be a nickname or a default of JSR-305's type qualifier, as Spring's
+// or a project's @NullableApi, that the checker reads from its class.
+func OtherTypeNull(d string) bool {
+	return len(d) > 2 && d[0] == 'L' && !strings.HasPrefix(d, "Ljava/") && !strings.HasPrefix(d, "Ljdk/") &&
+		!strings.HasPrefix(d, "Lkotlin/") && !strings.HasPrefix(d, "Lsun/")
+}
+
 // typeNulls returns those of the type annotations as that a TypeNull
 // records: the nullability annotations on a field's, method's result's,
-// parameter's or supertype's type, or inside a type parameter's bound.
+// parameter's or supertype's type, or inside a type parameter's bound,
+// and the others that may be (OtherTypeNull).
 func typeNulls(out []TypeNull, as []TypeAnnotation) []TypeNull {
 	for _, a := range as {
 		switch a.Target {
@@ -52,7 +65,7 @@ func typeNulls(out []TypeNull, as []TypeAnnotation) []TypeNull {
 			continue
 		}
 		d := a.Annotation.Type
-		if len(d) < 3 || !typeNullNames[d[strings.LastIndexByte(d, '/')+1:len(d)-1]] {
+		if len(d) < 3 || !typeNullNames[d[strings.LastIndexByte(d, '/')+1:len(d)-1]] && !OtherTypeNull(d) {
 			continue
 		}
 		out = append(out, TypeNull{Target: a.Target, Index: a.Index, Bound: a.Bound, Path: a.Path, Desc: d})
