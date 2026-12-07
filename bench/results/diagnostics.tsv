@@ -7271,7 +7271,7 @@ tests/nullableTypes/elvisOnUnit.kt	accepts valid
 tests/nullableTypes/inferenceFlexibleTToNullable.kt	rejects invalid	on an expected line	
 tests/nullableTypes/kt58844.kt	rejects invalid	on an expected line	
 tests/nullableTypes/notUselessComparasionAfterSmartcast.kt	rejects invalid	on an expected line	
-tests/nullableTypes/nullAssertOnTypeWithNullableUpperBound.kt	accepts invalid	(no error marked)	
+tests/nullableTypes/nullAssertOnTypeWithNullableUpperBound.kt	accepts valid		
 tests/nullableTypes/nullableArgumentForIn.kt	rejects invalid	on an expected line	
 tests/nullableTypes/nullableArgumentToNonNullParameterPlatform.kt	rejects invalid	on an expected line	
 tests/nullableTypes/nullableArgumentToNonNullParameterSimple.kt	rejects invalid	on an expected line	
@@ -7280,7 +7280,7 @@ tests/nullableTypes/nullableSupertypeWithoutTypealiases.kt	skip	LANGUAGE
 tests/nullableTypes/redundantNullable.kt	accepts valid		
 tests/nullableTypes/redundantNullableInSupertype.kt	rejects invalid	on an expected line	
 tests/nullableTypes/safeAccessOnUnit.kt	accepts valid		
-tests/nullableTypes/safeCallOnTypeWithNullableUpperBound.kt	accepts invalid	(no error marked)	
+tests/nullableTypes/safeCallOnTypeWithNullableUpperBound.kt	accepts valid		
 tests/nullableTypes/safeCallOperators.kt	skip	LANGUAGE	
 tests/nullableTypes/safeCallWithInvoke.kt	rejects invalid	on an expected line	
 tests/nullableTypes/takingNullabilityFromExplicitTypeArgmentsInsteadOfUsingFlexibleTypes.kt	rejects invalid	on an expected line	

@@ -429,18 +429,18 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 |:---|---:|---:|
 | run (of 11,608) | 9,501 | |
 | rejects invalid | 4,936 | 52.0% |
-| accepts valid | 4,563 | 48.0% |
+| accepts valid | 4,565 | 48.0% |
 | rejects valid | 0 | |
 | parse/unsupported | 0 | |
-| accepts invalid | 2 | 0.0% |
+| accepts invalid | 0 | |
 | crash | 0 | |
 
-`kc` agrees with `kotlinc` on all but 2 of the diagnostics tests it
-runs, and reports 24,733 of the 24,755 expected errors (99.9%) on their
-lines, 23,932 of them (96.7%) under the names `kotlinc` gives them (the
+`kc` agrees with `kotlinc` on every diagnostics test it runs, and
+reports 24,738 of the 24,755 expected errors (99.9%) on their
+lines, 23,944 of them (96.7%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 4,959 of the 5,029 expected warnings (98.6%), with 30 warnings on
+and 4,975 of the 5,029 expected warnings (98.9%), with 30 warnings on
 lines that expect none. It reports 231 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
 none of them in a test `kotlinc` compiles.
@@ -460,8 +460,7 @@ markup says. Most of the failures are among them (see
 [kotlin-2.5-gaps.md](kotlin-2.5-gaps.md)):
 
 - **Rejects valid**: none.
-- **Accepts invalid**: 2 tests, the FIR2IR tests out of `kc`'s reach
-  above.
+- **Accepts invalid**: none.
 - **Parse/unsupported**: none.
 
 The committed `.tsv` files serve as a ratchet: a change must make
