@@ -358,16 +358,17 @@ the JSR-305 report levels of `JSR305_GLOBAL_REPORT`,
 `JSR305_MIGRATION_REPORT` and `JSR305_SPECIAL_REPORT` as `-Xjsr305`
 flags (`strict`, `under-migration:warn`, `@MyNonnull:ignore`), and the
 report level of jSpecify's annotations of `JSPECIFY_STATE` as
-`-Xjspecify-annotations` (outside `foreignAnnotationsTests/` too). `kc`
-has `kotlinc`'s default report levels of the other annotations and no
-option to change them, so a test that sets one is skipped:
-`NULLABILITY_ANNOTATIONS` and `ANNOTATIONS_PATH`. So is a test that uses
+`-Xjspecify-annotations` (outside `foreignAnnotationsTests/` too), and
+the report levels of the other annotations of `NULLABILITY_ANNOTATIONS`
+as `-Xnullability-annotations`. A test that sets `ANNOTATIONS_PATH` is
+skipped, as `kc` has no option for it. So is a test that uses
 `@UnderMigration`, a JSR-305 annotation's own report level, with a
 global level other than `warn` and no under-migration level: the
 infrastructure's markup then follows the annotation's own level, but
-`kotlinc`'s command line takes the global level for it. And so is one
-that imports Vert.x's or Jakarta's annotations, which the infrastructure
-takes from Maven, not from the checkout.
+`kotlinc`'s command line takes the global level for it. Vert.x's and
+Jakarta's annotations, which the infrastructure takes from Maven, not
+from the checkout, are compiled from stubs with the same targets and
+retention (`bench/conformance/stubs/`).
 
 A `RUN_PIPELINE_TILL` before `CODEGEN` makes a test invalid even if it
 marks no error, but not where the test infrastructure of the tag

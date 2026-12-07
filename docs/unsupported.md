@@ -15,11 +15,7 @@ own tests.
   `-Werror` doesn't reject what `kotlinc` compiles. `@Suppress`
   silences a warning by its name, or all of them with `"warnings"`.
   These warnings that `kotlinc` 2.5.0 reports with its default
-  settings aren't reported:
-  - Those of Java's nullability and type annotations:
-    `RECEIVER_MUTABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` and
-    `UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_BASED_ON_JAVA_ANNOTATIONS`
-    (but see below for the others).
+  settings are reported only in part:
   - Those of useless type arguments (KTLC-390), in part: `kc` reports
     `TYPE_ARGUMENTS_NOT_ALLOWED_WARNING` (of a package, of a qualifier
     before a static member or a SAM constructor, and of a reified type
@@ -35,8 +31,6 @@ own tests.
     reports unresolved, `kc` reports `WRONG_NUMBER_OF_TYPE_ARGUMENTS`,
     as it takes the left side for a type. An annotation's package
     qualifier with type arguments, `@p<Int>.q.A`, is a syntax error.
-  - `VERSION_REQUIREMENT_DEPRECATION`, and `REDUNDANT_ANNOTATION` but
-    in part (see below).
   - Of the diagnostics that are a `_WARNING` until a language version
     makes them an `_ERROR`, `kc` reports `IMPOSSIBLE_IS_CHECK_WARNING`,
     `IMPOSSIBLE_IS_CHECK_RELYING_ON_NULL_WARNING`,
@@ -137,7 +131,7 @@ own tests.
     `@ParametersAreNonnullByDefault` or Spring's `@NonNullApi` and
     `@NonNullFields`) on methods, classes, outer classes and packages
     (`package-info`), androidx's `RecentlyNonNull` and
-    `RecentlyNullable`, Vert.x's `@Nullable`, and Chromium's
+    `RecentlyNullable`, and Chromium's
     `@Nullable`, `@NonNull`, `@NullMarked` and `@NullUnmarked`, as
     jSpecify's under `-Xjspecify-annotations=warn` (see below). The
     receiver warning
@@ -199,9 +193,33 @@ own tests.
     on the result of a null-marked method, is judged only by the
     projections of that result's type.
     `ignore` leaves them out, and with them the defaults of JSR-305 and
-    Chromium, as `kotlinc`'s `disabledDefaultAnnotations`. `kc` has no
-    `-Xnullability-annotations` option to change the other annotations'
-    report levels.
+    Chromium, as `kotlinc`'s `disabledDefaultAnnotations`.
+    `-Xnullability-annotations=@fq.name:level` sets the report level of
+    the nullability and mutability annotations of a class or package as
+    `kotlinc`'s does, the most specific name winning, over `kotlinc`
+    2.5's defaults: `strict` makes types by them, `warn` only warns by
+    them, as by androidx's `Recently` annotations, and `ignore` leaves
+    them out; `@org.jspecify.annotations:level` is
+    `-Xjspecify-annotations`'s. A violated bound of such a Java type
+    parameter that a typealias's expansion supplies draws
+    `UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_BASED_ON_JAVA_ANNOTATIONS`,
+    as in `kotlinc`.
+  - The mutability annotations of Java collections, JetBrains'
+    `@Unmodifiable`, `@UnmodifiableView`, `@ReadOnly` and `@Mutable` and
+    `kotlin.annotations.jvm`'s `@ReadOnly` and `@Mutable`, make a Java
+    method's, field's or type argument's collection type read-only or
+    mutable, as `kotlinc` 2.5 does under its default levels (`strict`),
+    including on type parameters' bounds and through overrides. At
+    `warn` they give `RECEIVER_MUTABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS`
+    of a call of a mutable collection's member on a value that a
+    read-only one makes read-only, `TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS`
+    of such a value passed or assigned where a mutable one is expected,
+    or extended by a mutable collection's extension that has no read-only
+    overload, and `WRONG_TYPE_FOR_JAVA_OVERRIDE` of a Kotlin override
+    that returns a read-only collection where the method returns a
+    mutable one. Not of a lambda's parameter whose type a Java SAM type's
+    argument gives (`J.foo { list -> list.add("") }`), nor of a value
+    whose type is a type parameter captured with such a bound.
   - Type checks and casts, such as `USELESS_IS_CHECK`,
     `IMPOSSIBLE_IS_CHECK_WARNING`, `USELESS_CAST` and
     `CAST_NEVER_SUCCEEDS`, are judged as `kotlinc` judges them, by the
@@ -311,9 +329,6 @@ own tests.
   - `CANNOT_WEAKEN_ACCESS_PRIVILEGE_WARNING`,
     `CANNOT_CHANGE_ACCESS_PRIVILEGE_WARNING` and
     `CANNOT_INFER_VISIBILITY_WARNING` only of an inherited var's setter.
-  - `REDUNDANT_ANNOTATION` only of `@ConsistentCopyVisibility` and
-    `@ExposedCopyVisibility` on a data class whose primary constructor is
-    public.
   - `INFERRED_INVISIBLE_RETURN_TYPE_WARNING`,
     `INFERRED_INVISIBLE_WHEN_TYPE_WARNING`,
     `INFERRED_INVISIBLE_REIFIED_TYPE_ARGUMENT_WARNING` and
@@ -613,24 +628,21 @@ Without `-compose`, calls of libraries' composables aren't supported.
 
 ## Metro (`-metro`)
 
-`kc` implements Metro 1.6.0's dependency graphs: `@DependencyGraph` and its factory, with `@Provides` and `@Includes` parameters; `@Inject` constructors and objects, `@Provides`, `@Binds`, qualifiers and `@SingleIn` scopes; requests as `() -> T`, `Provider<T>` and `Lazy<T>`; set and map multibindings, including `@ElementsIntoSet`, `@Multibinds` and wrapped map values; `@BindingContainer`; assisted injection; member injection; `@ContributesTo`, `@ContributesBinding`, `@ContributesIntoSet` and `@ContributesIntoMap` with `replaces` and `excludes`, from this module or the class path; and `@GraphExtension`s with their factories.
+`kc` implements Metro 1.6.0's dependency graphs: `@DependencyGraph` and its factory, an interface or an abstract class, with `@Provides` and `@Includes` parameters; `@Inject` constructors and objects, `@Provides`, including extensions, `@Binds`, qualifiers and `@SingleIn` scopes; requests as `() -> T`, `Provider<T>` and `Lazy<T>`; set and map multibindings, including `@ElementsIntoSet`, `@Multibinds` and wrapped map values; `@BindingContainer`; assisted injection; member injection, also of members that request their own class as `Lazy` or `Provider`; `@ContributesTo`, `@ContributesBinding`, `@ContributesIntoSet` and `@ContributesIntoMap` with `replaces` and `excludes`, from this module or the class path; `@GraphExtension`s with their factories; `CloseableGraph`s, with their `@OnGraphInit` and `@OnGraphClose` functions and extensions that close with them; graph members that are extensions; and calls of `createGraph` and `createGraphFactory` whose type argument a declared type, a return type or a delegation (`companion object : G by createGraph()`) gives. Where Metro rejects a graph, `kc` reports Metro's error.
+
+Metro 1.6.0's own code fails at run time on member injection that requests the member's own class: with a `NullPointerException` through `Lazy` or `Provider`, and with a `StackOverflowError` directly. `kc`'s code works for the former, and reports the latter as a `[Metro/DependencyCycle]`.
 
 Not supported, and reported as such:
 
 - custom annotations (the `custom-*` options), and options that change Metro's output, other than `enabled`, `contributes-as-inject` and `enable-function-providers`: among them `enable-derived-bindings` and a `companion-mode` other than `companion-object`;
-- `@Provides` extension functions, and `@Provides` members of an
-  interface or an abstract class outside its companion object;
-- graphs with type parameters, and graph factories that are abstract classes;
-- graph lifecycle callbacks: a graph that is a `CloseableGraph`, with its `@OnGraphInit` and `@OnGraphClose` functions;
+- graphs with type parameters, and `SuspendCloseableGraph`s;
 - injecting a generic class where the requested type's arguments are type
   parameters, and contributed interfaces with type parameters;
 - javax, Jakarta, Dagger and Guice interop;
 - member injection into classes from the class path;
-- member injection that depends on the class itself, as `@Inject lateinit var s: Lazy<S>` in `S`;
-- `createDynamicGraph` and `createDynamicGraphFactory`, and calls of `createGraph` and `createGraphFactory` whose type argument is inferred;
-- graph members that are extensions, or functions with parameters that
-  neither inject members nor create a graph extension;
-- graph functions that create a graph extension from parameters, other than its factory's.
+- `createDynamicGraph` and `createDynamicGraphFactory`, and calls of `createGraph` and `createGraphFactory` whose type argument is inferred other than from a declared type, a return type or a delegation, as from a parameter's type.
+
+`kc` resolves a graph's `@Provides` functions in the graph itself, so one whose dependencies only a graph extension provides is a `[Metro/MissingBinding]`, which Metro accepts.
 
 `kc` writes no `$MetroFactory` classes, so a graph that `kotlinc` compiles can't use a module that `kc` compiles. A graph that `kc` compiles can use modules that either compiler compiled.
 
