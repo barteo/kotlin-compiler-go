@@ -2841,6 +2841,51 @@ func TestCompose(t *testing.T) {
 		}
 	})
 
+	// Composables with bodies in interfaces compiled without JVM default
+	// methods, which kotlinc compiles too, as the reference.
+	t.Run("without JVM default methods", func(t *testing.T) {
+		javap, err := exec.LookPath("javap")
+		if err != nil {
+			t.Skip("javap not found on PATH")
+		}
+		// The program's interfaces and the library's.
+		ndLib, refOut, kcOut := t.TempDir(), t.TempDir(), t.TempDir()
+		args := slices.Insert(kotlincArgs(path(rt, libOut), ndLib, sources(t, filepath.Join(dir, "nodefault", "lib"))...), 0, "-jvm-default=disable")
+		if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+			t.Fatalf("kotlinc lib: %v\n%s", err, out)
+		}
+		srcs := sources(t, filepath.Join(dir, "nodefault", "app"))
+		args = slices.Insert(kotlincArgs(path(rt, libOut, ndLib), refOut, srcs...), 0, "-jvm-default=disable")
+		if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+			t.Fatalf("kotlinc: %v\n%s", err, out)
+		}
+		opts := Options{OutDir: kcOut, Jobs: 1, ClassPath: append(slices.Clip(cp), ndLib), Compose: true, NoJVMDefault: true}
+		if err := Compile(srcs, opts); err != nil {
+			t.Fatalf("compile: %v", err)
+		}
+		run := func(out string) string {
+			cmd := exec.Command(java, "-Xverify:all", "-cp", path(out, ndLib, libOut, javaOut, rt, lib), "NodefaultKt")
+			var stdout, stderr bytes.Buffer
+			cmd.Stdout, cmd.Stderr = &stdout, &stderr
+			if err := cmd.Run(); err != nil {
+				t.Fatalf("java NodefaultKt: %v\n%s", err, stderr.String())
+			}
+			return stdout.String()
+		}
+		if want, got := run(refOut), run(kcOut); got != want {
+			t.Errorf("output mismatch\n%s", diff(want, got))
+		}
+		classes, _ := filepath.Glob(filepath.Join(refOut, "*.class"))
+		for _, c := range classes {
+			name := strings.TrimSuffix(filepath.Base(c), ".class")
+			want := composeShape(t, javap, refOut, name)
+			got := composeShape(t, javap, kcOut, name)
+			if !slices.Equal(want, got) {
+				t.Errorf("%s: kotlinc's\n\t%s\nkc's\n\t%s", name, strings.Join(want, "\n\t"), strings.Join(got, "\n\t"))
+			}
+		}
+	})
+
 	// What kc doesn't compile as the plugin does is left to kotlinc.
 	for name, src := range map[string]string{
 		"wide lambda":      "val f: @Composable (Int, Int, Int, Int, Int, Int, Int, Int, Int, Int) -> Unit = { _, _, _, _, _, _, _, _, _, _ -> }",

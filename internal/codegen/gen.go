@@ -1733,6 +1733,13 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 				g.annotateFun(c.LastMethod(), fd, false)
 				c.Throws(f.Throws...)
 			}
+			if f.ComposeDefaults {
+				// Its name$default method, and the stub that kotlinc's
+				// plugin keeps, abstract, whose body is in DefaultImpls.
+				g.composeDefaults(fd)
+				c.AddAbstractMethod(cf.AccPublic|cf.AccAbstract|cf.AccSynthetic, f.JVM(), composeStubDesc(f))
+				composeStubMark(c.LastMethod())
+			}
 			bodies = append(bodies, fd)
 			continue
 		}
@@ -1777,7 +1784,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 		if f.ComposeDefaults {
 			g.composeDefaults(fd)
 			if !f.Abstract {
-				g.composeDefaultsStub(fd)
+				g.composeDefaultsStub(fd, false)
 			}
 		}
 		params := bridgeParams(f)
@@ -1876,6 +1883,9 @@ func (g *gen) delegated(dl *syntax.Delegated) {
 		nullability(methodAdder(m), f.Ret)
 		for i, p := range f.Params {
 			nullability(paramAdder(m, first+i), p.Type)
+		}
+		if dl.Impls != "" {
+			composableMark(m, f) // as kotlinc's
 		}
 	}
 	g.code.AllocLocal(self)

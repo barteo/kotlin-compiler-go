@@ -342,7 +342,7 @@ func (c *Checker) forwarders(d *syntax.ClassDecl) {
 				return slices.ContainsFunc(memberProps(o), func(q memberProp) bool { return q.name == p.name })
 			}
 			if !overridden(declares) {
-				forward("prop "+p.name, p.getter, p.setter)
+				forward("prop "+p.name, propGetter(s, p), p.setter)
 			}
 		}
 		for _, p := range delegableExtProps(s) {
@@ -387,7 +387,8 @@ func hasImpl(impls *types.ClassSym, g *types.FunSym) bool {
 		n++ // and the receiver of a member extension: val T.prop
 	}
 	for _, h := range impls.Statics[g.JVM()] {
-		if len(h.Params) == n {
+		// A composable's takes the Composer and the change flags too.
+		if len(h.Params) == n || g.Composable && len(h.Params) > n {
 			return true
 		}
 	}
@@ -535,6 +536,13 @@ func (c *Checker) ownMethod(d *syntax.ClassDecl, this types.Type, g *types.FunSy
 func (c *Checker) delegatedFun(d *syntax.ClassDecl, st *syntax.SuperType, g *types.FunSym, prop string) *types.FunSym {
 	cls := d.Sym
 	composable := g.Composable
+	impls := composable && c.u.compose && st == nil
+	if impls {
+		// The body of an interface compiled without default methods, in
+		// its DefaultImpls class: a forwarder that passes the Composer
+		// and the change flags on, as kotlinc's.
+		composable = false
+	}
 	if composable && (!c.u.compose || !composableDelegable(cls, st, g)) {
 		c.unsupported(d.P, "compose", "delegating composable function '%s' is not supported", g.Name)
 		composable = false
@@ -567,6 +575,9 @@ func (c *Checker) delegatedFun(d *syntax.ClassDecl, st *syntax.SuperType, g *typ
 		if g.DefaultsOf != nil {
 			f.DefaultsOf = g.DefaultsOf
 		}
+	}
+	if impls {
+		f.Composable, f.ComposableGetter, f.Changed = true, g.ComposableGetter, g.Changed
 	}
 	dl.Sym = f
 	d.Delegated = append(d.Delegated, dl)
@@ -757,6 +768,16 @@ func composableProp(s *types.ClassSym, p memberProp) bool {
 	return p.getter != nil && p.getter.Composable
 }
 
+// propGetter returns the getter of property p of interface s: the
+// program's composable property's own, which takes a Composer, or
+// p.getter.
+func propGetter(s *types.ClassSym, p memberProp) *types.FunSym {
+	if q := s.Prop(p.name); q != nil && !s.External && q.Composable && q.Getter != nil {
+		return q.Getter
+	}
+	return p.getter
+}
+
 // A memberProp is a property declared in a class, not an extension, by
 // its name, type and accessors.
 type memberProp struct {
@@ -813,12 +834,19 @@ func (c *Checker) delegateProp(d *syntax.ClassDecl, s *types.ClassSym, st *synta
 	dl := &syntax.Delegated{Sym: get, Target: p.getter, Super: st, Impls: impls}
 	get.Decl = dl
 	d.Delegated = append(d.Delegated, dl)
+	composable := impls != "" && composableProp(s, p) && c.u.compose
+	if composable {
+		// A forwarder that passes the Composer and the change flags on,
+		// as kotlinc's: see delegatedFun.
+		get.Composable, get.ComposableGetter, get.Changed = true, true, types.ChangedInts(1)
+		dl.Target = propGetter(s, p) // which takes the Composer
+	}
 	// A collection type's size() is a bridge that codegen adds.
-	if od := p.getter.JVM() + types.FunDesc(p.getter); od != types.InstanceJVM(get)+types.FunDesc(get) && !mapped {
+	if od := dl.Target.JVM() + types.FunDesc(dl.Target); od != types.InstanceJVM(get)+types.FunDesc(get) && !mapped {
 		get.Bridges = append(get.Bridges, od)
 	}
 	v := &types.VarSym{Name: p.name, Type: t, Kind: types.Prop, Mutable: p.setter != nil, Owner: cls, Decl: dl,
-		Resolved: true, Getter: get}
+		Resolved: true, Getter: get, Composable: composable}
 	cls.Props = append(cls.Props, v)
 	if p.setter != nil {
 		set := &types.FunSym{Name: p.setter.Name, JVMName: p.setter.JVMName, Owner: cls, Ret: types.UnitType, Resolved: true,

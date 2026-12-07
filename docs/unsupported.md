@@ -620,8 +620,6 @@ plugin finds no properties and crashes.
 
 Not supported yet:
 
-- composables with bodies in interfaces compiled without JVM default
-  methods (`-jvm-default=disable`);
 - references to composables as the arguments of generic functions whose
   types infer function types that aren't composable, as
   `val l: List<(Int) -> Unit> = listOf(::Item)` is, or of overloads that

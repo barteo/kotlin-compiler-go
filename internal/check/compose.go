@@ -103,15 +103,8 @@ func (c *Checker) composeFun(d *syntax.FunDecl, owner *types.ClassSym) {
 		c.errorf(namePos(d.NameP, d.P), "COMPOSABLE_SUSPEND_FUN", "composable function cannot be annotated as suspend")
 		return
 	}
-	why := ""
-	switch {
-	case owner != nil && owner.Interface && !owner.JVMDefault && (d.Body != nil || d.ExprBody != nil):
-		why = "composable functions with bodies in interfaces without default methods"
-	case c.composeAnno(d.Annotations, "", "ExplicitGroupsComposable"):
-		why = "@ExplicitGroupsComposable functions"
-	}
-	if why != "" {
-		c.unsupported(d.P, "compose", "%s are not supported", why)
+	if c.composeAnno(d.Annotations, "", "ExplicitGroupsComposable") {
+		c.unsupported(d.P, "compose", "@ExplicitGroupsComposable functions are not supported")
 	}
 }
 
@@ -138,10 +131,6 @@ func (c *Checker) composeGetter(d *syntax.PropDecl, p *types.VarSym, owner *type
 	abstract := getter == nil || getter.Body == nil && getter.ExprBody == nil
 	if abstract && (getter == nil && !p.Abstract || getter != nil && (getter.Sym == nil || !getter.Sym.Abstract)) {
 		return // reported: see missingExtAccessors
-	}
-	if owner != nil && owner.Interface && !owner.JVMDefault && !abstract {
-		c.unsupported(d.P, "compose", "composable properties with getters in interfaces without default methods are not supported")
-		return
 	}
 	p.Composable = true
 	if getter == nil {
