@@ -2330,7 +2330,7 @@ func (c *Checker) argValue(arg *syntax.Expr, p types.Type, f *types.FunSym) type
 			if m.Composable {
 				obj := c.composableSAM(l, m, ft, p)
 				if obj == nil {
-					c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions that name the interface's members, or declare parameter types other than the function's, are not supported")
+					c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions that declare parameter types other than the function's are not supported")
 					return types.InvalidType
 				}
 				*arg = obj
@@ -2362,9 +2362,10 @@ func (c *Checker) argValue(arg *syntax.Expr, p types.Type, f *types.FunSym) type
 // where a return from the lambda is one from m, and the lambda's value is
 // m's. In m's body, this is the code around the lambda's (see samThis),
 // or m's receiver, for a method that is an extension, which this@label of
-// the lambda names too. It returns nil if kc doesn't compile it so: if
-// its body names a member of P, which the object would hide the code
-// around's of, or a parameter declares a type other than m's.
+// the lambda names too, and the names that the body doesn't declare are
+// the code around's, not P's members (see ownCls), as are super's (see
+// superTarget). It returns nil if kc doesn't compile it so: if a
+// parameter declares a type other than m's.
 //
 // A destructured parameter, (a, b), is m's parameter whose components the
 // body declares first (see destructureParams), and one named _ is m's
@@ -2405,31 +2406,6 @@ func (c *Checker) composableSAM(l *syntax.Lambda, m *types.FunSym, ft, p types.T
 			names = append(names, name)
 		}
 	}
-	members := map[string]bool{"equals": true, "hashCode": true, "toString": true}
-	var collect func(k *types.ClassSym)
-	collect = func(k *types.ClassSym) {
-		if k == nil {
-			return
-		}
-		k.Ensure()
-		for name := range k.Methods {
-			members[name] = true
-		}
-		for name := range k.ExtMethods {
-			members[name] = true
-		}
-		for name := range k.ExtProps {
-			members[name] = true
-		}
-		for _, v := range k.Props {
-			members[v.Name] = true
-		}
-		collect(k.Super)
-		for _, i := range k.Interfaces {
-			collect(i)
-		}
-	}
-	collect(p.C)
 	ok := true
 	var returns []*syntax.Jump
 	var labeled []*syntax.This
@@ -2446,8 +2422,6 @@ func (c *Checker) composableSAM(l *syntax.Lambda, m *types.FunSym, ft, p types.T
 				}
 			case *syntax.LocalFun, *syntax.ObjectExpr, *syntax.LocalClass:
 				return false // their returns and this are their own
-			case *syntax.Ident:
-				ok = ok && !members[n.Name]
 			case *syntax.This:
 				if !shadowed && recv != nil && n.Label != "" && n.Label == l.Label {
 					labeled = append(labeled, n)
@@ -2517,7 +2491,7 @@ func (c *Checker) composableSAMLambda(l *syntax.Lambda, m *types.FunSym, ft, p t
 	}
 	obj := c.composableSAM(l, m, ft, p)
 	if obj == nil {
-		c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions that name the interface's members, or declare parameter types other than the function's, are not supported")
+		c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions that declare parameter types other than the function's are not supported")
 		return types.InvalidType
 	}
 	c.value(obj, p)

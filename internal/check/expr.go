@@ -525,13 +525,14 @@ func (c *Checker) libraryCallable(name string) bool {
 // extension property of this comes before the companion's members, as
 // in kotlinc.
 func (c *Checker) receiverProp(x *syntax.Ident) (types.Type, bool) {
-	if t, ok := c.inheritedGetter(x); ok {
+	if c.ownCls() == nil && c.cls != nil {
+		// A composable lambda's object's: the code around's, as the
+		// objects in scope (see ownCls).
+	} else if t, ok := c.inheritedGetter(x); ok {
 		return t, true
-	}
-	if t, ok := c.thisMember(x); ok {
+	} else if t, ok := c.thisMember(x); ok {
 		return t, true
-	}
-	if t, ok := c.thisExtProp(x); ok {
+	} else if t, ok := c.thisExtProp(x); ok {
 		return t, true
 	}
 	if !c.objectHasProp(x.Name) {
@@ -574,7 +575,7 @@ func (c *Checker) lookupVar(name string) (*types.VarSym, types.Type, bool, bool)
 	if e := c.enumEntryInScope(name); e != nil {
 		return e, e.Type, false, true
 	}
-	if c.cls != nil {
+	if c.ownCls() != nil {
 		if p := c.memberProp(c.cls, name); p != nil && (c.propVisible(p) || c.topVar(name) == nil) {
 			// A superclass's private property gives way to a top-level
 			// one; without one, the use is an error (see checkTopVar).
@@ -4172,7 +4173,7 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 				// transform.
 				return c.call(x, want, sink)
 			}
-			if fits || c.cls == nil || !c.anyMayTake(c.accessible(c.cls, c.javaMethods(c.cls, name)), x) {
+			if fits || c.ownCls() == nil || !c.anyMayTake(c.accessible(c.cls, c.javaMethods(c.cls, name)), x) {
 				return c.invoke(x, want, sink)
 			}
 			// Or to a method of this class: a constructor parameter
@@ -4193,7 +4194,7 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 				if len(c.recvs) > 0 && c.recvCall(x, fn) {
 					return c.call(x, want, sink)
 				}
-				if c.cls != nil && c.thisExtension(name, x) {
+				if c.ownCls() != nil && c.thisExtension(name, x) {
 					this := &syntax.This{Class: true}
 					this.P = fn.P
 					m := &syntax.Member{X: this, Name: name}
@@ -4219,7 +4220,12 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			// an imported member of an object, a top-level function of
 			// the package or one of the class path's, or an extension of
 			// this does.
-			ms := c.lowPriorityGivesWay(c.accessible(c.cls, c.javaMethods(c.cls, name)), name, c.cls.This(), x)
+			// None of a composable lambda's object (see ownCls).
+			own := c.ownCls() != nil
+			var ms []*types.FunSym
+			if own {
+				ms = c.lowPriorityGivesWay(c.accessible(c.cls, c.javaMethods(c.cls, name)), name, c.cls.This(), x)
+			}
 			if !slices.ContainsFunc(ms, func(f *types.FunSym) bool { return !f.Hidden }) {
 				// Hidden ones, @Deprecated(level = HIDDEN), give way to
 				// the functions of the scopes outside.
@@ -4259,17 +4265,17 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 				c.captureThis()
 				return c.resolve(x, c.memberCallees(ms, c.cls.This()), want, sink)
 			}
-			if p := c.userProp(c.cls, name); p != nil && !(inferring(p) && (c.namesCallee(name) || c.thisExtension(name, x))) {
+			if p := c.userProp(c.cls, name); own && p != nil && !(inferring(p) && (c.namesCallee(name) || c.thisExtension(name, x))) {
 				// One being inferred gives way to a function of its name:
 				// val navOptions = navOptions { }.
 				ensureVar(p)
 				if c.invokable(p.Type) {
 					return c.invoke(x, want, sink)
 				}
-			} else if p != nil {
+			} else if own && p != nil {
 				c.inferSyntheticGetter(c.cls, name)
 			}
-			if c.thisExtension(name, x) {
+			if own && c.thisExtension(name, x) {
 				// An extension function called on this: apply { } is
 				// this.apply { }. As in kotlinc, it comes before the
 				// functions of the objects in scope.
@@ -4316,7 +4322,7 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 				x.Fun = m
 				return c.call(x, want, sink)
 			}
-			if c.thisMethods(name) {
+			if own && c.thisMethods(name) {
 				// A method of this's smart-cast type: f() is this.f().
 				this := &syntax.This{Class: true}
 				this.P = fn.P
@@ -4514,7 +4520,7 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			}
 			return types.UnitType
 		}
-		if isVar || c.cls != nil && c.userProp(c.cls, name) != nil {
+		if isVar || c.ownCls() != nil && c.userProp(c.cls, name) != nil {
 			return c.invoke(x, want, sink) // reports that it can't be invoked
 		}
 		if (c.cls != nil || c.staticCls != nil) && c.objectHasProp(name) {
@@ -4522,7 +4528,7 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			// class's companion's val f: () -> T, as f().
 			return c.invoke(x, want, sink)
 		}
-		if c.cls != nil {
+		if c.ownCls() != nil {
 			// A @Deprecated(level = HIDDEN) one isn't a candidate at
 			// all: memberFun() is unresolved, as in K2.
 			if hidden := slices.DeleteFunc(slices.Clone(c.javaMethods(c.cls, name)), func(f *types.FunSym) bool { return f.Hidden }); len(hidden) > 0 {

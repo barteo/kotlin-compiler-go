@@ -3135,6 +3135,12 @@ func TestCompose(t *testing.T) {
 		"member reference":             {"class H { @androidx.compose.runtime.Composable fun Line(s: String) {} }\nval f: (H, String) -> Unit = H::Line", true, "KComposableFunction2<H, String, Unit>", "INITIALIZER_TYPE_MISMATCH"},
 		"suspend type":                 {"fun f(g: @androidx.compose.runtime.Composable suspend () -> Unit) {}", true, "[suspend, @Composable]", "AMBIGUOUS_FUNCTION_TYPE_KIND"},
 		"type check":                   {"fun f(x: Any) = x is @androidx.compose.runtime.Composable () -> Unit", true, "erased type", "CANNOT_CHECK_FOR_ERASED"},
+		// The body of a lambda converted to a fun interface whose method
+		// is composable names the code around's members, as kotlinc's,
+		// not the object's that kc compiles it to.
+		"SAM lambda's super":    {samP + "val a: P = { k -> super.toString() }", true, "'super' is not available", "SUPER_NOT_AVAILABLE"},
+		"SAM lambda's toString": {samP + "val b: P = { k -> toString() }", true, "unresolved reference: toString", "UNRESOLVED_REFERENCE"},
+		"SAM lambda's method":   {samP + "val c: P = { k -> p(k) }", true, "unresolved reference: p", "UNRESOLVED_REFERENCE"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "a.kt")
@@ -3160,6 +3166,10 @@ func TestCompose(t *testing.T) {
 
 // composableB declares a composable, B, for TestCompose's errors.
 const composableB = "@androidx.compose.runtime.Composable fun B(n: Int) {}\n"
+
+// samP declares a fun interface whose method is composable, P, for
+// TestCompose's errors.
+const samP = "fun interface P { @androidx.compose.runtime.Composable fun p(x: Int): String }\n"
 
 // composeShape returns the members of a class in dir as javap shows them,
 // that TestCompose compares with kotlinc's: the methods' and fields' names

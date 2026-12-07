@@ -1264,7 +1264,7 @@ func (c *Checker) refFuns(r *syntax.CallableRef, recvType types.Type, static *ty
 				fs = c.accessible(cls, c.javaMethods(cls, r.Name))
 			}
 		}
-		if len(fs) == 0 && c.cls != nil {
+		if len(fs) == 0 && c.ownCls() != nil {
 			fs = c.accessible(c.cls, c.javaMethods(c.cls, r.Name))
 		}
 		// An extension of an implicit receiver, the innermost first, or of
@@ -1278,7 +1278,9 @@ func (c *Checker) refFuns(r *syntax.CallableRef, recvType types.Type, static *ty
 			fs = calleeFuns(c.extCallees(r.Name, rt))
 		}
 		for k := c.cls; k != nil && len(fs) == 0; k = k.Outer {
-			fs = calleeFuns(c.extCallees(r.Name, k.This()))
+			if k != c.cls || c.ownCls() != nil { // not a composable lambda's object's
+				fs = calleeFuns(c.extCallees(r.Name, k.This()))
+			}
 			if !k.Inner {
 				break
 			}

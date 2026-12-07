@@ -2619,6 +2619,17 @@ func (c *Checker) superTarget(s *syntax.Super, name string, call bool) (types.Ty
 		s.Outer = recvThis(r, s.P)
 		c.value(s.Outer, noWant)
 		cls = r.sym.Type.C
+	case s.Label == "" && c.samThis():
+		// In a composable lambda's object (see composableSAM), the code
+		// around's super, as in the lambda: the enclosing class's.
+		r := c.samClassRecv()
+		if r == nil {
+			c.errorf(s.P, "SUPER_NOT_AVAILABLE", "'super' is not available here")
+			return types.InvalidType, false
+		}
+		s.Outer = recvThis(r, s.P)
+		c.value(s.Outer, noWant)
+		cls = r.sym.Type.C
 	case s.Label == "" && cls == nil && c.headerClassRecv() != nil:
 		// In an object expression's supertypes, the code around it's
 		// super, as object : A by super.f() in a class's method.
@@ -2747,6 +2758,17 @@ func (c *Checker) headerClassRecv() *implicitRecv {
 	if c.cls != nil || c.staticCls == nil || c.anon[c.staticCls] == nil {
 		return nil
 	}
+	for i := len(c.recvs) - 1; i >= 0; i-- {
+		if r := &c.recvs[i]; r.class && r.outer && r.sym.Type.K == types.Class {
+			return r
+		}
+	}
+	return nil
+}
+
+// samClassRecv returns the enclosing class's this, in the code of a
+// composable lambda's object (see samThis), or nil if it isn't in a class.
+func (c *Checker) samClassRecv() *implicitRecv {
 	for i := len(c.recvs) - 1; i >= 0; i-- {
 		if r := &c.recvs[i]; r.class && r.outer && r.sym.Type.K == types.Class {
 			return r

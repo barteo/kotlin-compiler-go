@@ -72,6 +72,7 @@ fun Decorations(n: Int) {
     Labels("labels").Show(n)
     Placed("placed").Show(n)
     Destructured(n)
+    Named("named").Show(n)
 }
 
 // Fun interfaces whose composable methods return a value, or are
@@ -188,3 +189,29 @@ fun Destructured(n: Int) {
     val local: CellLabeler = { (row, col), at -> val row2 = row * 2; "local $row2 $col ${at?.second}" }
     CellLabeled(local, n)
 }
+
+// Lambdas converted to them whose bodies name the interface's members, or
+// super: the code around's, as in the lambda, not the object's.
+fun label(n: Int): String = "top label $n"
+
+open class NamedBase {
+    open fun greet() = "base greet"
+    override fun toString() = "NamedBase"
+}
+
+class Named(val name: String) : NamedBase() {
+    override fun toString() = "Named($name)"
+    override fun greet() = "named greet"
+    fun label(n: Int) = "member label $n"
+
+    @Composable
+    fun Show(n: Int) {
+        Labeled({ k -> Runs.hit("named"); "${toString()} ${label(k)} ${equals(this)} ${hashCode() == this.hashCode()}" }, n)
+        Labeled({ k -> "${super.greet()} ${super.toString()} ${greet()}" }, n)
+        Labeled({ k -> val label = "local"; "$label $k" }, n)
+        Labeled(topNamed(), n)
+        Shown({ k -> Text("${toString()} ${this.length} $k ${this@Named}") }, n)
+    }
+}
+
+fun topNamed(): Labeler = { k -> label(k + 1) }

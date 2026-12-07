@@ -661,15 +661,16 @@ Not supported yet:
   isn't composable, or a `KFunctionN`, mismatches);
 - composable lambdas with more than 9 parameters (which `kotlinc`'s
   plugin fails to compile);
-- lambdas converted to fun interfaces with composable methods whose
-  bodies name the interface's members, as `toString()`, or that declare a
-  parameter's type a supertype of the method's, as `{ x: Any -> ... }`,
-  and those whose interface's type arguments are inferred from them, as
-  `P { 1 }` of a `fun interface P<T>` is (`kc` compiles the others as
-  `kotlinc`'s plugin does, to objects whose composable overrides of the
-  method have their bodies, wherever they are: `val l: Labeler = { ...
-  }`, a function's result, an argument of a generic function, and with
-  destructured parameters too).
+- lambdas converted to fun interfaces with composable methods that
+  declare a parameter's type a supertype of the method's, as `{ x: Any ->
+  ... }`, and those whose interface's type arguments are inferred from
+  them, as `P { 1 }` of a `fun interface P<T>` is (`kc` compiles the
+  others as `kotlinc`'s plugin does, to objects whose composable
+  overrides of the method have their bodies, wherever they are: `val l:
+  Labeler = { ... }`, a function's result, an argument of a generic
+  function, and with destructured parameters too; names and `super` in
+  their bodies are the code around's, as in the lambdas, not the
+  objects').
 
 Not supported, as `kotlinc`'s plugin fails to compile them or compiles
 them to code that leaves groups open or fails at run time:
