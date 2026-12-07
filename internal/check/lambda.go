@@ -2571,6 +2571,12 @@ type pendingLambda struct {
 	// result is a type argument that is the callee's own type parameter
 	// (see callee.exactSAMResult).
 	exactRet bool
+	// lambdas are the lambdas being checked where the call is, which,
+	// when the lambda is checked with an outer call's system after they
+	// are, it is still nested in: it captures i of fm { i -> St { i } },
+	// which St's lambda, inferred with fm's (see tailWantReady), is
+	// checked after fm's is.
+	lambdas []*syntax.Lambda
 }
 
 // afterOpenLambda reports whether call x, an argument whose inference
@@ -2792,13 +2798,16 @@ func (c *Checker) runLambdas(s *system, readyOnly bool) {
 		if !readyOnly {
 			c.fixRelated(s, pl)
 		}
-		saved, savedRef := c.scope, c.adaptedRef
+		saved, savedRef, savedLambdas := c.scope, c.adaptedRef, c.lambdas
 		c.scope = pl.scope
+		if n := len(c.lambdas); len(pl.lambdas) > n && slices.Equal(pl.lambdas[:n], c.lambdas) {
+			c.lambdas = pl.lambdas
+		}
 		if _, _, fn := funcParts(pl.p); fn && pl.l.Ref != nil {
 			c.adaptedRef = pl.l // see unitRefVar
 		}
 		c.postponedLambda(s, pl.l, p, pl.noSAM, pl.varRet, pl.exactRet)
-		c.scope, c.adaptedRef = saved, savedRef
+		c.scope, c.adaptedRef, c.lambdas = saved, savedRef, savedLambdas
 		if tv := s.unfixedVar(s.apply(pl.p)); tv != nil && shape.K != types.Invalid && s.unfixedVar(shape) == nil {
 			// The lambda's type is below the variable too, as K2's
 			// argument constraint: K of select(id { B() }, id { C() })
@@ -2823,6 +2832,35 @@ func (c *Checker) lambdasReady(s *system) bool {
 		}
 	}
 	return true
+}
+
+// tailWant is the result r expected of a lambda, with variables of the
+// outer call's system outer, whose last statement is checked with the
+// tail system sink (see checkTail).
+type tailWant struct {
+	sink, outer *system
+	r           types.Type
+}
+
+// tailWantReady reports whether the result expected of the lambda that a
+// call with system sys, of result ret, ends, makes the parameter types of
+// the call's lambdas known, with the outer call's variables still unfixed:
+// as kotlinc's postponed call in the outer system, St { it.length } that
+// fm's lambda ends with, for fm's St<String, B>, takes S from String
+// (KT-63654). The call is then inferred with the outer call's, not on its
+// own as a builder's is.
+func (c *Checker) tailWantReady(sink, sys *system, ret types.Type) bool {
+	tw := c.tailWant
+	if tw.sink == nil || tw.sink != sink || !tw.r.HasVars() || len(sys.lambdas) == 0 || !ret.HasVars() {
+		return false
+	}
+	trial := tw.outer.clone()
+	trial.lambdas = nil
+	trial.merge(sys.clone())
+	if trial.sub(ret, tw.r); !trial.ok {
+		return false
+	}
+	return c.lambdasReady(trial)
 }
 
 // fixRelated fixes, before lambda pl is checked, the variables with
@@ -4391,14 +4429,14 @@ func (c *Checker) checkTail(s *system, l *syntax.Lambda, w lambdaWant, r types.T
 		return bt
 	}
 	tail := newSystem(c)
-	savedBlock, savedSink := c.tailBlock, c.tailSink
-	c.tailBlock, c.tailSink = l.Body, tail
+	savedBlock, savedSink, savedWant := c.tailBlock, c.tailSink, c.tailWant
+	c.tailBlock, c.tailSink, c.tailWant = l.Body, tail, tailWant{tail, s, r}
 	if l.Ref != nil {
 		// A reference's body, the call it makes, is built by checkRef.
 		c.tailBlock = refTail
 	}
 	_, bt, _ := c.checkLambda(l, w)
-	c.tailBlock, c.tailSink = savedBlock, savedSink
+	c.tailBlock, c.tailSink, c.tailWant = savedBlock, savedSink, savedWant
 	if len(tail.vars) == 0 && len(tail.fixups) == 0 {
 		return bt
 	}

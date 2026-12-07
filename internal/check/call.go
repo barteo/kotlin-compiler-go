@@ -1768,7 +1768,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			}
 			c.projectedLambdas[l] = true
 		}
-		sys.lambdas = append(sys.lambdas, pendingLambda{l, params[i], c.holdsInScope(c.argScope(x.Args, i), x, f, best.amap, best.paramIndex(i)), c.ownParamArg(&best.callee, x, i), false, best.varResult(i), best.exactSAMResult(i)})
+		sys.lambdas = append(sys.lambdas, pendingLambda{l, params[i], c.holdsInScope(c.argScope(x.Args, i), x, f, best.amap, best.paramIndex(i)), c.ownParamArg(&best.callee, x, i), false, best.varResult(i), best.exactSAMResult(i), slices.Clip(c.lambdas)})
 	}
 	sys.fixups = append(sys.fixups, func(s *system) { c.uninferredDNNArgs(x, best, ts, s) })
 	if best.ext.K != types.Invalid {
@@ -1945,9 +1945,10 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			}
 		}
 	}
-	if sink != nil && sink == c.tailSink && hasLambda(x.Args) && !c.lambdasReady(sys) {
+	if sink != nil && sink == c.tailSink && hasLambda(x.Args) && !c.lambdasReady(sys) && !c.tailWantReady(sink, sys, ret) {
 		// A call taking a lambda whose parameter types aren't known yet,
-		// a builder's, is inferred on its own (see endsWithCall).
+		// a builder's, is inferred on its own (see endsWithCall), unless
+		// the result expected of the lambda it ends gives them.
 		sink = nil
 	}
 	if sink != nil && f.NoInferRet && ret.HasVars() {
