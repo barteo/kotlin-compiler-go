@@ -1643,7 +1643,7 @@ func kotlinTypeOf(t types.Type, params bool) (string, bool) {
 		s = "kotlin.Boolean"
 	case types.Class:
 		if t.IsFunc() {
-			return "", false
+			return kotlinFuncTypeOf(t, params)
 		}
 		s = fqName(t.C)
 		if t.A != nil {
@@ -1676,6 +1676,46 @@ func kotlinTypeOf(t types.Type, params bool) (string, bool) {
 		s += "?"
 	}
 	return s, true
+}
+
+// kotlinFuncTypeOf is kotlinTypeOf of function type t: context(C) R.(P)
+// -> T, suspend too. It reports false for a composable one, and one whose
+// arguments are projected.
+func kotlinFuncTypeOf(t types.Type, params bool) (string, bool) {
+	if t.IsComposableFunc() {
+		return "", false
+	}
+	args := make([]string, t.A.Len())
+	for i, a := range t.A.List {
+		if a.V != types.Inv {
+			return "", false
+		}
+		var ok bool
+		if args[i], ok = kotlinTypeOf(a.T, params); !ok {
+			return "", false
+		}
+		if a.T.IsFunc() && i < len(args)-1 {
+			args[i] = "(" + args[i] + ")" // a parameter or receiver of a function type
+		}
+	}
+	var s strings.Builder
+	if t.IsSuspendFunc() {
+		s.WriteString("suspend ")
+	}
+	ps := args[:len(args)-1]
+	if n := t.Contexts(); n > 0 && n <= len(ps) {
+		s.WriteString("context(" + strings.Join(ps[:n], ", ") + ") ")
+		ps = ps[n:]
+	}
+	if t.IsExtFunc() && len(ps) > 0 {
+		s.WriteString(ps[0] + ".")
+		ps = ps[1:]
+	}
+	s.WriteString("(" + strings.Join(ps, ", ") + ") -> " + args[len(args)-1])
+	if t.N && !t.P {
+		return "(" + s.String() + ")?", true
+	}
+	return s.String(), true
 }
 
 // fqName returns the qualified name of a class, as Kotlin writes it:
