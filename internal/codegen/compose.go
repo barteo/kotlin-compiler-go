@@ -124,6 +124,10 @@ type composeFn struct {
 	// dontMemoize is set in a lambda annotated @DontMemoize: its code
 	// doesn't remember its lambdas.
 	dontMemoize bool
+	// marker is set in a function or a composable lambda that a return
+	// from the lambda of an inline composable returns from: the marker
+	// its body took (see syntax.Jump.ToMarker).
+	marker *jumpMarker
 	// impl is set in a name$default method of a ComposeDefaultImpls
 	// class: its descriptor.
 	impl string
@@ -219,6 +223,49 @@ func (g *gen) composeStart(fd *syntax.FunDecl) {
 	if fd.Group && g.compose.end == nil {
 		g.openGroup(g.siteKey(fd.P, "body", 0))
 	}
+	if fd.Sym.ComposeMarker {
+		g.compose.marker = g.takeMarker()
+	}
+}
+
+// jumpMarker is a marker of the Composer, its current group, that the
+// body of a function or lambda took in local, where groups of kc's
+// replace groups were open: a return to it from the lambda of an inline
+// composable ends the groups opened since with endToMarker, those that
+// the inline function opened too, which kc doesn't see, as kotlinc's
+// plugin does (see syntax.Jump.ToMarker).
+type jumpMarker struct {
+	local, groups int
+}
+
+// takeMarker takes the Composer's marker, where the code being generated
+// is.
+func (g *gen) takeMarker() *jumpMarker {
+	c := g.code
+	m := &jumpMarker{local: c.AllocLocal("I"), groups: g.groupDepth()}
+	g.loadComposer()
+	c.InvokeInterface(composerClass, "getCurrentMarker", "()I")
+	c.Local(cf.ISTORE, m.local)
+	c.NameLocal(m.local, "$marker")
+	return m
+}
+
+// toMarker ends the groups that a return to the function or lambda whose
+// body took marker m leaves, which were opened since, with endToMarker,
+// before the return ends the replace groups that were open before: those
+// of the code being generated are those until it returns the function
+// that restores them.
+func (g *gen) toMarker(m *jumpMarker) func() {
+	if m == nil {
+		panic("a return leaves the lambda of an inline composable to code that took no marker")
+	}
+	c := g.compose
+	g.loadComposer()
+	g.code.Local(cf.ILOAD, m.local)
+	g.code.InvokeInterface(composerClass, "endToMarker", "(I)V")
+	saved := c.groups
+	c.groups = c.groups[:m.groups:m.groups]
+	return func() { c.groups = saved }
 }
 
 // composeBegin starts the body of composable function fd, whose tracked
@@ -505,6 +552,9 @@ func (g *gen) composeLambdaStart(x *syntax.Lambda, slots []int) {
 	if c.ref {
 		return // as kotlinc's, no group: it only calls the function
 	}
+	if x.Marked {
+		defer func() { c.marker = g.takeMarker() }()
+	}
 	if x.Ret.K != types.Unit || x.Ret.N {
 		g.openGroup(g.lambdaKey(x))
 		return
@@ -582,6 +632,9 @@ func (g *gen) composeInlineStart(ctx *inlineLambda, composer int, flags []int, o
 	if l.Ret.K != types.Unit || l.Ret.N {
 		g.openGroup(g.lambdaKey(l))
 	}
+	if l.Marked {
+		ctx.marker = g.takeMarker()
+	}
 	return func() { g.compose = saved }
 }
 
@@ -593,10 +646,17 @@ func (g *gen) composeInlineEnd(ctx *inlineLambda) {
 
 // composeKey generates call x of Compose's key(keys...) { ... }, as
 // kotlinc's plugin does: the lambda runs in a movable group, whose key is
-// the keys joined, and leaves its result.
+// the keys joined, but for spread arrays, which it leaves out without
+// evaluating them, and leaves its result.
 func (g *gen) composeKey(x *syntax.Call) {
 	c := g.code
-	keys, l := x.Args[:len(x.Args)-1], x.Args[len(x.Args)-1].(*syntax.Lambda)
+	var keys []syntax.Expr
+	for _, k := range x.Args[:len(x.Args)-1] {
+		if _, ok := k.(*syntax.Spread); !ok {
+			keys = append(keys, k)
+		}
+	}
+	l := x.Args[len(x.Args)-1].(*syntax.Lambda)
 	g.loadComposer()
 	c.Iconst(g.lambdaKey(l))
 	for range keys[1:] {
@@ -610,6 +670,9 @@ func (g *gen) composeKey(x *syntax.Call) {
 	}
 	c.InvokeInterface(composerClass, "startMovableGroup", "(ILjava/lang/Object;)V")
 	ctx := &inlineLambda{l: l, end: join(l.Ret), depth: c.Depth(), tries: len(g.tries), direct: true, groups: g.groupDepth()}
+	if l.Marked {
+		ctx.marker = g.takeMarker()
+	}
 	g.inl = append(g.inl, ctx)
 	if l.Ret.K == types.Unit {
 		g.block(l.Body, types.UnitType, false)

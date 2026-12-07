@@ -43,10 +43,14 @@ import (
 // kotlinc; tailrec composables recurse, as kotlinc's plugin's groups keep
 // their calls out of tail position. @JvmStatic and value classes'
 // composables restart as others do, and @JvmOverloads gives a composable
-// no overloads, as with kotlinc. What kc doesn't compile yet is reported as
-// unsupported, with the feature "compose", for kotlinc to compile, such as
-// non-local jumps from the lambdas of inline composables, which would
-// leave groups open.
+// no overloads, as with kotlinc. A return from the lambda of an inline
+// composable ends the groups that the function opened with endToMarker
+// (see syntax.Jump.ToMarker), and a class's delegated composable is a
+// composable member that calls the delegate's (see composableDelegated).
+// What kc doesn't compile yet is reported as unsupported, with the feature
+// "compose", for kotlinc to compile, as is what kotlinc's plugin compiles
+// to code that fails, such as non-local breaks from the lambdas of inline
+// composables, which leave their groups open.
 
 // composePkg is the package of Compose's runtime and its annotations.
 const composePkg = "androidx.compose.runtime"
@@ -255,8 +259,9 @@ func (c *Checker) composeRead(x syntax.Expr) {
 
 // composeKey checks call x of Compose's key(keys...) { ... }, which kc
 // compiles as kotlinc's plugin does: the lambda, inlined, runs in a
-// movable group, whose key the keys joined are. It takes keys, not an
-// array of them, and a lambda.
+// movable group, whose key the keys joined are. It takes keys and a
+// lambda. As kotlinc's plugin, it leaves out spread arrays of keys,
+// which it doesn't evaluate, and fails without other keys.
 func (c *Checker) composeKey(x *syntax.Call, cl *callee) {
 	n := len(x.Args) - 1
 	if n < 0 {
@@ -267,8 +272,8 @@ func (c *Checker) composeKey(x *syntax.Call, cl *callee) {
 	case !ok || n == 0 || cl.paramIndex(n) != 1:
 		c.unsupported(x.P, "compose", "key() is only supported with keys and a lambda")
 		return
-	case slices.ContainsFunc(x.Args[:n], func(a syntax.Expr) bool { _, ok := a.(*syntax.Spread); return ok }):
-		c.unsupported(x.P, "compose", "key() is not supported with a spread array of keys")
+	case !slices.ContainsFunc(x.Args[:n], func(a syntax.Expr) bool { _, ok := a.(*syntax.Spread); return !ok }):
+		c.unsupported(x.P, "compose", "key() with only spread arrays of keys is not supported: kotlinc's Compose plugin fails to compile it")
 		return
 	}
 	l.Inline = true

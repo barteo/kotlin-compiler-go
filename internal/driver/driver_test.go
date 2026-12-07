@@ -2530,7 +2530,7 @@ func TestCompose(t *testing.T) {
 		for _, c := range classes {
 			name := strings.TrimSuffix(filepath.Base(c), ".class")
 			singletons := strings.HasPrefix(name, "ComposableSingletons$")
-			if strings.Contains(name, "$") && !singletons {
+			if strings.Contains(name, "$") && !singletons || strings.Contains(name, "$$inlined$") {
 				continue // kotlinc's copies of inlined lambdas' classes
 			}
 			want := composeShape(t, javap, refOut, "app."+name)
@@ -2596,11 +2596,15 @@ func TestCompose(t *testing.T) {
 		"suspend type":     "fun f(g: @Composable suspend () -> Unit) {}",
 		"implemented type": "abstract class C : @Composable () -> Unit",
 		"type check":       "fun f(x: Any) = x is @Composable () -> Unit",
-		"non-local return": "@Composable fun A() { lib.Row { return } }",
-		"return from key":  "@Composable fun A() { androidx.compose.runtime.key(1) { return } }",
-		"spread key":       "@Composable fun A(ks: Array<Any>) { androidx.compose.runtime.key(*ks) {} }",
+		"only spread keys": "@Composable fun A(ks: Array<Any>) { androidx.compose.runtime.key(*ks) {} }",
 		"KFunction ref":    "@Composable fun B() {}\nval f: kotlin.reflect.KFunction0<Unit> = ::B",
-		"delegated member": "interface I { val x: Int @Composable get }\nclass C(i: I) : I by i",
+		// Jumps that kotlinc's plugin compiles to code that fails, or
+		// fails to compile.
+		"non-local break":        "@Composable fun A() { for (i in 0..2) lib.Row { break } }",
+		"return to forEach":      "@Composable fun A() { listOf(1).forEach f@{ lib.Row { return@f } } }",
+		"return to key":          "@Composable fun A() { androidx.compose.runtime.key(1) k@{ lib.Row { return@k } } }",
+		"return to value lambda": "@Composable fun A() { lib.Measure m@{ lib.Row { return@m 1 }; 2 } }",
+		"delegated member ext":   "interface I { @Composable fun String.f() }\nclass C(i: I) : I by i",
 	} {
 		t.Run("unsupported "+name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "a.kt")

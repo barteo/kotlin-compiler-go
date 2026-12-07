@@ -1129,6 +1129,11 @@ type Delegated struct {
 	// ExtProp is the name of the extension property whose getter or
 	// setter Sym is.
 	ExtProp string
+	// Fun is set on a composable member: the method is a function of
+	// the class, as Compose's plugin compiles it, whose body calls
+	// Target on the delegate (see Checked.Delegate), with a restart
+	// group if it can't be overridden.
+	Fun *FunDecl
 }
 
 type InitBlock struct {
@@ -1758,6 +1763,10 @@ type Checked struct {
 	// SAM is set on a function value converted to a fun interface, T:
 	// collect(handler) for a FlowCollector. It is the interface's method.
 	SAM *types.FunSym
+	// Delegate is set on the delegate of a class delegation, read in the
+	// body of a delegated composable member (see Delegated.Fun): it is
+	// generated as the read of its field, and X is this.
+	Delegate *SuperType
 }
 
 type Member struct {
@@ -2014,6 +2023,10 @@ type Lambda struct {
 	// parameter, whose body isn't the code around the call's: Compose's
 	// plugin doesn't remember lambdas in it.
 	Crossinline bool
+	// Marked is set by the checker on a composable lambda that a return
+	// from the lambda of an inline composable returns from (see
+	// Jump.ToMarker): its body takes the Composer's marker first.
+	Marked bool
 	// InlineArg is set on a lambda passed for a parameter of an inline
 	// function that isn't noinline, inlined or not: Compose's plugin
 	// doesn't keep it in a ComposableSingletons class.
@@ -2324,4 +2337,12 @@ type Jump struct {
 	// Loop is set by the checker on a break or continue: the *While or
 	// *For it leaves or continues.
 	Loop Stmt
+	// ToMarker is set by the checker on a return that leaves the lambda
+	// of an inline composable, or of key(): it ends the groups opened
+	// since the function or lambda it returns from started, those the
+	// inline function opened too, which kc doesn't see, with the
+	// Composer's endToMarker and the marker that its body took, as
+	// kotlinc's plugin does (see types.FunSym.ComposeMarker,
+	// Lambda.Marked).
+	ToMarker bool
 }

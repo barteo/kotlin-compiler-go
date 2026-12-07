@@ -1807,11 +1807,41 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 	return c
 }
 
+// loadDelegate pushes the delegate of class delegation st, in a method of
+// the class: its field, $$delegate_N, or the field of the property it is.
+func (g *gen) loadDelegate(st *syntax.SuperType) {
+	g.code.Local(cf.ALOAD, 0)
+	fd := desc(st.T)
+	p := g.owner.Prop(st.Field)
+	if p != nil && !strings.HasPrefix(st.Field, "$$") {
+		fd = desc(p.Type)
+	} else {
+		p = nil
+	}
+	g.code.FieldInsn(cf.GETFIELD, g.owner.Name, st.Field, fd)
+	switch {
+	case p != nil && types.Unboxed(p.Type):
+		g.boxValue(p.Type) // a val property of a value class
+	case p != nil && p.Type.IsPrimitive():
+		g.box(p.Type) // a val property of a primitive type, Comparable
+	}
+}
+
 // delegated generates a member that class delegation implements: it
 // calls the interface's member on the delegate, and has the bridges an
-// override would.
+// override would. A composable one is a function of the class (see
+// syntax.Delegated.Fun).
 func (g *gen) delegated(dl *syntax.Delegated) {
 	f, target, st := dl.Sym, dl.Target, dl.Super
+	if dl.Fun != nil {
+		g.function(dl.Fun, cf.AccPublic)
+		for _, b := range f.Bridges {
+			if !g.cache().collectionBridge(g.owner, b) {
+				g.bridge(b, f.JVM(), bridgeParams(f), types.JVMRet(f), slices.Contains(f.BoxingBridges, b), f.BridgeOf[b], f)
+			}
+		}
+		return
+	}
 	d, td := funDesc(f), funDesc(target) // with a member extension's receiver
 	acc := uint16(cf.AccPublic)
 	if f.Hidden {
@@ -1858,21 +1888,7 @@ func (g *gen) delegated(dl *syntax.Delegated) {
 			g.boxValue(u.Type) // a value class's, which implements the interface
 		}
 	case st != nil:
-		g.code.Local(cf.ALOAD, 0)
-		fd := desc(st.T)
-		p := g.owner.Prop(st.Field)
-		if p != nil && !strings.HasPrefix(st.Field, "$$") {
-			fd = desc(p.Type)
-		} else {
-			p = nil
-		}
-		g.code.FieldInsn(cf.GETFIELD, g.owner.Name, st.Field, fd)
-		switch {
-		case p != nil && types.Unboxed(p.Type):
-			g.boxValue(p.Type) // a val property of a value class
-		case p != nil && p.Type.IsPrimitive():
-			g.box(p.Type) // a val property of a primitive type, Comparable
-		}
+		g.loadDelegate(st)
 	default:
 		g.code.Local(cf.ALOAD, 0)
 	}

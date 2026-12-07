@@ -4592,6 +4592,11 @@ func (c *Checker) checkClass(d *syntax.ClassDecl) {
 				c.block(m.Body, noWant, false)
 			}
 		}
+		for _, dl := range d.Delegated {
+			if dl.Fun != nil {
+				c.checkFun(dl.Fun, d.Sym) // a composable's: see composableDelegated
+			}
+		}
 		c.classAssignment(d)
 		c.initBeforeDecl(d)
 	}

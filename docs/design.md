@@ -394,7 +394,12 @@ With `-compose`, `-serialization`, `-parcelize` and `-metro`, `kc` compiles as `
   method whose restart lambda doesn't capture the object, and a value
   class's composable is a static method whose restart lambda captures
   the underlying value. A composable annotated `@JvmOverloads` gets no
-  overloads, as with `kotlinc`.
+  overloads, as with `kotlinc`. A return out of the lambda of an inline
+  composable ends the groups opened since the function or lambda it
+  returns from started, those the inline function opened too, with the
+  Composer's `endToMarker` and the marker its body took, as `kotlinc`'s
+  plugin does. A delegated composable is a composable member whose body
+  calls the delegate's, which restarts as a function does.
 - **kotlinx.serialization** (`check/serialization.go`, `codegen/serial.go`):
   the `$serializer` object, `serializer()`, `write$Self` and the
   deserialization constructor. A generic class's `$serializer` is a class
