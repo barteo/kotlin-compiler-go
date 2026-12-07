@@ -2,6 +2,7 @@ package codegen
 
 import (
 	"maps"
+	"slices"
 	"strings"
 	"sync"
 
@@ -61,6 +62,9 @@ type srcInline struct {
 	inl    int
 	// scope is the flag scope of the caller's code, its lambdas'.
 	scope *flagScope
+	// lambdaParams are the crossinline parameters that the call passes a
+	// lambda, which the objects that capture them copy: see lambdaArgParams.
+	lambdaParams map[*types.VarSym]bool
 }
 
 // inlining reports whether a copy of d is being generated: an inline
@@ -208,8 +212,14 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 	defer g.unlockInline()
 	defer g.restoreNames(len(g.shared.renamed))
 	f := d.Sym
-	if len(g.reifiedArgs(x, f)) > 0 {
-		g.nameObjects(d)
+	lambdaParams := g.lambdaArgParams(x, d)
+	switch {
+	case len(g.reifiedArgs(x, f)) > 0:
+		g.nameObjects(d, func(*syntax.ObjectExpr) bool { return true })
+	case len(lambdaParams) > 0:
+		g.nameObjects(d, func(o *syntax.ObjectExpr) bool {
+			return slices.ContainsFunc(o.Decl.Captures, func(v *types.VarSym) bool { return lambdaParams[v] }) && !nestsClasses(o.Decl)
+		})
 	}
 	defer g.copySerializers(x, f)()
 	c := g.code
@@ -382,7 +392,8 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 		panic("an inline function with a try can't be an argument of a constructor call")
 	}
 	ctx := &srcInline{d: d, end: join(f.Ret), depth: c.Depth(), tries: len(g.tries), lambdas: lambdas, owners: owners, outer: g.srcInl,
-		reified: g.reifiedArgs(x, f), noLines: g.noLines, lines: callerLines, fn: fn, self: self, groups: g.groupDepth(), inl: len(g.inl), scope: scope}
+		reified: g.reifiedArgs(x, f), noLines: g.noLines, lines: callerLines, fn: fn, self: self, groups: g.groupDepth(), inl: len(g.inl), scope: scope,
+		lambdaParams: lambdaParams}
 	g.srcInl = append(g.srcInl, ctx)
 	endMark := func() {}
 	if mapped {
@@ -747,6 +758,105 @@ func (g *gen) forwardedArg(x *syntax.Call, i int) (*syntax.Lambda, *srcInline) {
 		}
 	}
 	return nil, nil
+}
+
+// lambdaArgParams returns the crossinline parameters of inline function d
+// that call x passes a lambda, an anonymous function or a callable
+// reference, or a crossinline parameter of a copy it is in that took one:
+// as kotlinc regenerates an object that captures an inlined lambda at
+// each call site, the copy creates an object of a copy of its class (see
+// nameObjects), whose lambda, a function object in kc's, the object then
+// takes.
+func (g *gen) lambdaArgParams(x *syntax.Call, d *syntax.FunDecl) map[*types.VarSym]bool {
+	var m map[*types.VarSym]bool
+	for k, a := range x.Args {
+		i := k
+		if x.ArgMap != nil {
+			i = x.ArgMap[k]
+		}
+		if i < 0 || i >= len(d.Params) || !d.Params[i].Crossinline || d.Params[i].Sym == nil {
+			continue
+		}
+		if !g.inlinableValue(a) {
+			continue
+		}
+		if m == nil {
+			m = map[*types.VarSym]bool{}
+		}
+		m[d.Params[i].Sym] = true
+	}
+	return m
+}
+
+// nestsClasses reports whether the code of class d declares an object
+// expression, a local class, a local function, or a lambda whose class
+// the checker named, such as a suspend lambda's, which kc's copy of d
+// would have to copy too, or whose method's descriptor names d: d is
+// left as it is, the class of every copy's objects.
+func nestsClasses(d *syntax.ClassDecl) bool {
+	found := false
+	visit := func(n any) bool {
+		switch n := n.(type) {
+		case *syntax.ObjectExpr, *syntax.LocalClass, *syntax.LocalFun:
+			found = true
+		case *syntax.Lambda:
+			found = found || n.Class != "" || n.SerialClass != "" || n.KFunClass != ""
+		}
+		return !found
+	}
+	fun := func(fd *syntax.FunDecl) {
+		if fd == nil {
+			return
+		}
+		for _, p := range fd.Params {
+			syntax.Inspect(p.Default, visit)
+		}
+		syntax.Inspect(fd.Body, visit)
+		syntax.Inspect(fd.ExprBody, visit)
+	}
+	for _, st := range d.Supers {
+		syntax.Inspect(st.Call, visit)
+		syntax.Inspect(st.Delegate, visit)
+	}
+	for _, m := range d.Members {
+		switch m := m.(type) {
+		case *syntax.FunDecl:
+			fun(m)
+		case *syntax.PropDecl:
+			syntax.Inspect(m.Init, visit)
+			fun(m.Getter)
+			fun(m.Setter)
+		case *syntax.InitBlock:
+			syntax.Inspect(m.Body, visit)
+		case *syntax.SecondaryCtor:
+			syntax.Inspect(m.Delegation, visit)
+			syntax.Inspect(m.Body, visit)
+		case *syntax.ClassDecl:
+			found = found || nestsClasses(m)
+		}
+	}
+	return found
+}
+
+// inlinableValue reports whether argument x, of a crossinline parameter, is
+// a lambda kotlinc inlines: a lambda, an anonymous function or a callable
+// reference, or a parameter of a copy being generated that took one, or
+// that an inlined lambda is passed for.
+func (g *gen) inlinableValue(x syntax.Expr) bool {
+	switch x := unconverted(x).(type) {
+	case *syntax.Lambda: // a callable reference's too
+		return true
+	case *syntax.Ident:
+		if x.Sym == nil {
+			return false
+		}
+		for _, s := range g.srcInl {
+			if s.lambdaParams[x.Sym] || s.lambdas[x.Sym] != nil {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // srcReturn generates a return from the body of an inline function being
