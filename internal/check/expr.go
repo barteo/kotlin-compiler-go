@@ -6082,6 +6082,12 @@ func (c *Checker) branchLambda(p pendingBranch, result, want types.Type) types.T
 	return c.block(p.body, target, true)
 }
 
+// unknownParamType reports whether t is the function type of a lambda
+// with a parameter whose type isn't known.
+func unknownParamType(t types.Type) bool {
+	return t.IsFunc() && slices.ContainsFunc(funcParams(t), func(p types.Type) bool { return p.K == types.Invalid })
+}
+
 // completeBranches completes the pending branches with the type of the
 // others, result, or the expected type, and returns the type of all. If
 // the value isn't used, only the open ones take the others' type.
@@ -6096,6 +6102,16 @@ func (c *Checker) completeBranches(pending []pendingBranch, result, want types.T
 	for _, p := range pending {
 		if p.lambda {
 			bt := c.branchLambda(p, result, want)
+			if unknownParamType(bt) {
+				// A lambda whose parameters' types nothing infers is an
+				// error type to K2, which its common supertype leaves out:
+				// when { a -> { x -> x } else -> error("") } is Nothing,
+				// and if (b) { x -> x } else { y -> y } is an error type.
+				if result.K == types.Nothing && !jumps {
+					result = types.InvalidType
+				}
+				continue
+			}
 			if j, ok := c.join(result, bt); ok {
 				result = j
 			}

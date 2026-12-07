@@ -800,9 +800,21 @@ func (c *Checker) argsOnPackage(ref *syntax.TypeRef) *syntax.TypeRef {
 		} else {
 			c.errorf(p, "TYPE_ARGUMENTS_NOT_ALLOWED", "type arguments are not allowed for packages")
 		}
+		c.resolveSegmentArgs(o.Args)
 		pkg = o
 	}
 	return pkg
+}
+
+// resolveSegmentArgs resolves the type arguments written on a package
+// segment, which are then left out, for their errors: K2 resolves them,
+// and reports p<Unresolved>.q.C unresolved.
+func (c *Checker) resolveSegmentArgs(args []*syntax.TypeArg) {
+	for _, a := range args {
+		if a.Type != nil {
+			c.resolveType(a.Type)
+		}
+	}
 }
 
 // cutOuter returns a copy of ref without the outer type seg and those

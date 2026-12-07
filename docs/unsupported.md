@@ -29,12 +29,12 @@ own tests.
     `WRONG_NUMBER_OF_TYPE_ARGUMENTS_IN_GET_CLASS_WARNING`. Its own
     parser doesn't take type arguments without a call (`Unit<Int>`,
     `C<Int>.x`, `C<Int>?.x`); a file it rejects only for those is
-    compiled from the tree of `kotlinc`'s grammar instead. Of a
-    parenthesized name, `(Unit)<Int>`, which `kotlinc` reports
-    unresolved, `kc` reports a syntax error, and of a callable
-    reference's, `Unit<Int>::foo`, whose selector `kotlinc` reports
-    unresolved, `WRONG_NUMBER_OF_TYPE_ARGUMENTS`, as it takes the left
-    side for a type.
+    compiled from the tree of `kotlinc`'s grammar instead, as is
+    `(x)<Int>`, a call of `x`'s `invoke` that doesn't resolve. Of a
+    callable reference's, `Unit<Int>::foo`, whose selector `kotlinc`
+    reports unresolved, `kc` reports `WRONG_NUMBER_OF_TYPE_ARGUMENTS`,
+    as it takes the left side for a type. An annotation's package
+    qualifier with type arguments, `@p<Int>.q.A`, is a syntax error.
   - `VERSION_REQUIREMENT_DEPRECATION`, and `REDUNDANT_ANNOTATION` but
     in part (see below).
   - Of the diagnostics that are a `_WARNING` until a language version

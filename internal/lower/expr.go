@@ -751,7 +751,12 @@ func (l *lowerer) callOn(fn syntax.Expr, targs []*syntax.TypeArg, n psi.NodeRef)
 		trailing = true
 	}
 	if !args.Valid() && !trailing {
-		l.failAt(l.end(n), "expected '('")
+		if !exprChild(n).Valid() || exprChild(n).NumericKind() == psi.KindREFERENCE_EXPRESSION || !l.typeArgsOnly(n) {
+			l.failAt(l.end(n), "expected '('")
+		}
+		// (x)<Int>: as FIR, a call of x's invoke with the type
+		// arguments and none else, which doesn't resolve.
+		c.P = l.pos(child(n, psi.KindTYPE_ARGUMENT_LIST))
 	}
 	if trailing {
 		c.PassLast()
@@ -840,6 +845,13 @@ func (l *lowerer) colonColonLeft(n psi.NodeRef) (syntax.Expr, *syntax.TypeRef) {
 	if left.NumericKind() == psi.KindQUEST {
 		x := prev(left)
 		name, last, ok := dottedName(x)
+		if !ok && x.Valid() {
+			if ref, ok := l.typeChain(x, true); ok && hasTypeArgs(ref) {
+				// Unit<Int>?::foo: a nullable type with type arguments.
+				ref.Nullable = true
+				return nil, ref
+			}
+		}
 		if !ok && l.recovering && x.Valid() && n.NumericKind() == psi.KindCALLABLE_REFERENCE_EXPRESSION {
 			// f()?::g, which can't be a type: as kotlinc, a reference
 			// bound to f(), reported.
