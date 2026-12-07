@@ -119,4 +119,6 @@ fun main() {
     println(graph.sessions.createSession(8).auth.token())
     more()
     generics()
+    parentProvides()
+    classPathMembers()
 }

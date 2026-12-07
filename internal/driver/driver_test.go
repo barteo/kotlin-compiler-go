@@ -2273,7 +2273,11 @@ func TestMetro(t *testing.T) {
 			msg: "ad-hoc graph extension factories are not supported in Metro"},
 		"inject function with two parameters": {src: "class T\n@DependencyGraph interface G { fun inject(t: T, n: Int) }", msg: "inject functions must have exactly one parameter."},
 		"graph function with a parameter":     {src: "class T\n@DependencyGraph interface G { fun t(n: Int): T }", msg: "inject functions must not return anything other than Unit."},
-		"unit accessor":                       {src: "@DependencyGraph interface G { fun Int.f() }", msg: "graph accessor members must have a return type and cannot be Unit."},
+		"open class with injected members": {src: "open class B { @Inject fun f(s: String) {} }",
+			msg: "non-final class 'B' has declared member injections and must be annotated with @HasMemberInjections."},
+		"interface with injected members": {src: "interface I { @Inject fun f(s: String) {} }",
+			msg: "only regular classes can have member injections but containing class was INTERFACE."},
+		"unit accessor": {src: "@DependencyGraph interface G { fun Int.f() }", msg: "graph accessor members must have a return type and cannot be Unit."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "a.kt")
@@ -2323,6 +2327,13 @@ func TestMetroClassPath(t *testing.T) {
 			lib:  "class Unused",
 			app:  "@Inject class S {\n@Inject lateinit var self: Lazy<S>\nval n = count++\ncompanion object { var count = 0 }\n}\n@SingleIn(AppScope::class) @Inject class T {\n@Inject lateinit var self: Provider<T>\nlateinit var lz: Lazy<T>\n@Inject fun take(f: Lazy<T>) { lz = f }\n}\n@DependencyGraph(AppScope::class) interface G { val s: S\nval t: T }\nfun main() {\nval g = createGraph<G>()\nval s = g.s\nval t = g.t\nprintln(\"${s.n} ${s.self.value.n} ${s.self.value.self.value.n} ${t.self() === t} ${t.lz.value === t}\")\n}",
 			want: "0 1 2 true true\n",
+		},
+		"members injector of a class of the class path": {
+			// Metro 1.6.0's code fails here, with a ClassCastException, as
+			// it passes the superclass's members' values in another order.
+			lib:  "@HasMemberInjections abstract class View { @Inject lateinit var title: String\nvar width = 0\n@Inject fun measure(@Named(\"w\") w: Int) { width = w } }\nclass Screen : View() { @Inject lateinit var sub: Lazy<String> }",
+			app:  "@DependencyGraph interface G { val screens: MembersInjector<Screen>\n@Provides fun t(): String = \"t\"\n@Provides @Named(\"w\") fun w(): Int = 3 }\nfun main() { val s = Screen(); createGraph<G>().screens.injectMembers(s); println(\"${s.title} ${s.width} ${s.sub.value}\") }",
+			want: "t 3 t\n",
 		},
 		"graph factory class": {
 			lib:  "@DependencyGraph interface LibGraph {\nval tag: String\n@DependencyGraph.Factory abstract class Factory { abstract fun create(@Provides tag: String): LibGraph }\n}",
@@ -2518,11 +2529,12 @@ func TestMetroInteropKC(t *testing.T) {
 			options: map[string]string{"custom-inject": "app/MyInject", "custom-qualifier": "app/MyQualifier", "custom-provider": "app/MyProvider"},
 			want:    "q 2\n",
 		},
-		"binds optional of": {
-			app:     "import dagger.*\n@Module interface M { @BindsOptionalOf fun s(): String }\n@Component(modules = [M::class]) interface G",
-			options: map[string]string{daggerInterop: "true"},
-			want:    "BindsOptionalOf",
-			feature: true,
+		"custom optional binding": {
+			app: "import dev.zacsweers.metro.*\nannotation class MyOptional\n" +
+				"@DependencyGraph interface G {\n@MyOptional val s: String get() = \"none\"\n@MyOptional val n: Long get() = 0L\n@Provides fun str(): String = \"q\" }\n" +
+				"fun main() { val g = createGraph<G>(); println(\"${g.s} ${g.n}\") }",
+			options: map[string]string{"custom-optional-binding": "app/MyOptional"},
+			want:    "q 0\n",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

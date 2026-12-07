@@ -6,6 +6,7 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.ContributesIntoSet
 import dev.zacsweers.metro.ContributesTo
+import dev.zacsweers.metro.HasMemberInjections
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.IntoSet
 import dev.zacsweers.metro.Named
@@ -71,4 +72,34 @@ class Formatter(private val clock: Clock) {
 @ContributesTo(AppScope::class)
 interface LibAccessors {
     val formatter: Formatter
+}
+
+// Classes with injected members, which graphs of other modules inject.
+@HasMemberInjections
+abstract class LibView {
+    @Inject
+    lateinit var title: String
+    var width = 0
+        private set
+
+    @Inject
+    fun measure(@Named("width") width: Int) {
+        this.width = width
+    }
+}
+
+class LibScreen : LibView() {
+    @Inject
+    @Named("subtitle")
+    lateinit var subtitle: String
+
+    @Inject
+    lateinit var lazyTitle: Lazy<String>
+
+    fun show() = "$title/$subtitle/${lazyTitle.value} $width"
+}
+
+@Inject
+class LibPage(val n: Int) : LibView() {
+    fun show() = "$title $width $n"
 }

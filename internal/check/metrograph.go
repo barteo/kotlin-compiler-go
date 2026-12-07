@@ -61,6 +61,9 @@ type mGraph struct {
 	factory   *types.ClassSym
 	create    *mMember
 	accessors []*mMember
+	// optionals are the accessors annotated @OptionalBinding, which Impl
+	// overrides only if the graph has their bindings.
+	optionals []*mMember
 
 	// closeable is set on a graph that is a CloseableGraph: its class
 	// has a GraphLifecycleState, lifecycle, and implements close(), which
@@ -490,7 +493,7 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn mRole, factoryName string) bool {
 	}
 
 	// The members of the graph and of the interfaces it implements.
-	var accessors []*mMember
+	var accessors, optionals []*mMember
 	var treeSeen []*mMember
 	callbacks := false
 	tree := append([]*types.ClassSym{cls}, supers...)
@@ -512,6 +515,15 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn mRole, factoryName string) bool {
 					gr.onInit = append(gr.onInit, mm)
 				default:
 					gr.onClose = append(gr.onClose, mm)
+				}
+			case m.findRole(mm.anns, rOptionalBinding) != nil:
+				switch {
+				case mm.abstract:
+					gr.errorf("@OptionalBinding accessors must have a default body.")
+				case !cls.Interface && mm.owner == cls && !gr.open(mm):
+					gr.errorf("@OptionalBinding accessors must be open or abstract.")
+				default:
+					optionals = append(optionals, mm)
 				}
 			case gr.closeable && mm.abstract && mm.name == "close" && !mm.prop && mm.recv == nil && len(mm.params) == 0:
 				// AutoCloseable's, which Impl implements.
@@ -546,17 +558,42 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn mRole, factoryName string) bool {
 		}
 		gr.container(k)
 	}
-	gr.factory, gr.create, gr.accessors = factory, create, accessors
+	gr.factory, gr.create, gr.accessors, gr.optionals = factory, create, accessors, optionals
 	return !gr.failed
 }
 
 // resolveAccessors implements the graph's abstract members.
 func (gr *mGraph) resolveAccessors() bool {
 	for _, mm := range gr.accessors {
-		gr.accessor(mm)
+		gr.accessor(mm, false)
+	}
+	for _, mm := range gr.optionals {
+		gr.accessor(mm, true)
 	}
 	gr.lifecycle()
 	return !gr.failed
+}
+
+// open reports whether the graph's member mm, declared in its class, is
+// open, as an @OptionalBinding accessor of an abstract class must be.
+func (gr *mGraph) open(mm *mMember) bool {
+	d, ok := gr.g.Decl.(*syntax.ClassDecl)
+	if !ok {
+		return true
+	}
+	for _, md := range d.Members {
+		switch md := md.(type) {
+		case *syntax.FunDecl:
+			if !mm.prop && md.Name == mm.name && md.Sym != nil && len(md.Sym.Params) == len(mm.params) {
+				return md.Open || md.Override
+			}
+		case *syntax.PropDecl:
+			if mm.prop && md.Name == mm.name && md.Sym != nil {
+				return md.Open || md.Override
+			}
+		}
+	}
+	return true
 }
 
 // lifecycle writes what Impl does for the graph's lifecycle, as Metro's
@@ -905,9 +942,8 @@ func (gr *mGraph) container(k *types.ClassSym) {
 	for _, mm := range m.declared(k) {
 		mm = mm.subst(sub)
 		switch {
-		case find(mm.anns, "dagger/BindsOptionalOf") != nil:
-			gr.unsupported("kc doesn't support Dagger's @BindsOptionalOf (%s.%s)", k.DisplayName(), mm.name)
-			return
+		case m.findRole(mm.anns, rBindsOptionalOf) != nil:
+			gr.optionalBinding(mm)
 		case mm.static && m.findRole(mm.anns, rProvides) != nil:
 			gr.provides(mm, metroClassName(k)) // a Java class's
 		case mm.static:
@@ -938,6 +974,65 @@ func (gr *mGraph) container(k *types.ClassSym) {
 			}
 		}
 	}
+}
+
+// optionalBinding adds the binding of a @BindsOptionalOf member, which
+// returns T: a java.util.Optional<T> of the binding of T, or an empty
+// one if the graph has none.
+func (gr *mGraph) optionalBinding(mm *mMember) {
+	m := gr.m
+	if !mm.abstract || len(mm.params) > 0 || mm.recv != nil || mm.ret.K == types.Unit {
+		gr.errorf("@BindsOptionalOf %s must be an abstract function without parameters that returns a type", mm.name)
+		return
+	}
+	opt := m.class("java/util/Optional")
+	dep, ok := gr.request(mm.ret, m.qualifier(mm.anns))
+	ts, ok2 := kotlinTypeSrc(dep.full)
+	if opt == nil || !ok || !ok2 {
+		gr.unsupported("kc can't name the type %s of @BindsOptionalOf %s", mm.ret, mm.name)
+		return
+	}
+	dep.name, dep.optional = mm.name, true
+	t := types.GenericType(opt, []types.Arg{{V: types.Inv, T: dep.full}})
+	k, ok := keyOf(t, dep.q)
+	if !ok {
+		gr.unsupported("kc can't name the type %s of @BindsOptionalOf %s", mm.ret, mm.name)
+		return
+	}
+	gr.add(&mBinding{key: k, t: t, what: "@BindsOptionalOf " + mm.owner.DisplayName() + "." + mm.name, deps: []*mReq{dep},
+		expr: func(args []string) string {
+			if args[0] == "" {
+				return "java.util.Optional.empty<" + ts + ">()"
+			}
+			return "java.util.Optional.of<" + ts + ">(" + args[0] + ")"
+		}})
+}
+
+// membersInjector returns the binding of a MembersInjector<T>, an object
+// that injects the members of a T, or nil if r requests none.
+func (gr *mGraph) membersInjector(r *mReq) *mBinding {
+	t := r.t
+	if r.q != "" || t.C.Name != mMembersInjector || t.A == nil || len(t.A.List) != 1 || t.A.List[0].T.K != types.Class {
+		return nil
+	}
+	target := t.A.List[0].T
+	ts, ok1 := kotlinTypeSrc(target)
+	fs, ok2 := kotlinTypeSrc(t)
+	if !ok1 || !ok2 {
+		gr.unsupported("kc can't name %s", t)
+		return nil
+	}
+	var stmts []string
+	b := &mBinding{key: r.key, t: t, what: fs}
+	b.prepare = func() bool {
+		var ok bool
+		stmts, ok = gr.memberInjections(target, "instance", target.C.DisplayName())
+		return ok
+	}
+	b.expr = func([]string) string {
+		return fmt.Sprintf("object : %s {\noverride fun injectMembers(instance: %s) {\n%s\n}\n}", fs, ts, strings.Join(stmts, "\n"))
+	}
+	return b
 }
 
 // instance returns the property of Impl that holds a binding container's
@@ -985,6 +1080,7 @@ func (gr *mGraph) provides(mm *mMember, recv string) {
 		deps = append(deps, r)
 	}
 	name := backtick(mm.name)
+	home := gr.impl
 	call := func(args []string) string {
 		target := name
 		if mm.recv != nil {
@@ -993,6 +1089,9 @@ func (gr *mGraph) provides(mm *mMember, recv string) {
 			args = args[1:]
 		} else if recv != "this" {
 			target = recv + "." + name
+		} else {
+			// Also from an extension's class, which may call it.
+			target = "this@" + home + "." + name
 		}
 		x := target
 		if !mm.prop {
@@ -1156,7 +1255,7 @@ func (gr *mGraph) multibinds(mm *mMember) {
 // accessor implements an abstract member of the graph: a property or a
 // function that returns a binding, or a function that injects the members
 // of its parameter.
-func (gr *mGraph) accessor(mm *mMember) {
+func (gr *mGraph) accessor(mm *mMember, optional bool) {
 	m := gr.m
 	if len(mm.params) == 1 && mm.ret.K == types.Unit && !mm.prop && mm.recv == nil {
 		gr.injector(mm)
@@ -1197,7 +1296,7 @@ func (gr *mGraph) accessor(mm *mMember) {
 		gr.unsupported("kc can't name the type %s of graph member %s", mm.ret, mm.name)
 		return
 	}
-	r.name = mm.name
+	r.name, r.optional = mm.name, optional
 	x := gr.expr(r, mm.owner.DisplayName()+"."+mm.name)
 	if x == "" {
 		return
@@ -1236,11 +1335,13 @@ func (gr *mGraph) injector(mm *mMember) {
 		gr.unsupported("kc can't inject the members of %s", t)
 		return
 	}
-	stmts, ok := gr.memberInjections(t, "target", mm.name)
+	// The parameter's name, as an override with another would warn.
+	target := backtick(mm.params[0].Name)
+	stmts, ok := gr.memberInjections(t, target, mm.name)
 	if !ok {
 		return
 	}
-	gr.overrides = append(gr.overrides, fmt.Sprintf("override fun %s(target: %s) {\n%s\n}", backtick(mm.name), ts, strings.Join(stmts, "\n")))
+	gr.overrides = append(gr.overrides, fmt.Sprintf("override fun %s(%s: %s) {\n%s\n}", backtick(mm.name), target, ts, strings.Join(stmts, "\n")))
 }
 
 // memberInjections returns the statements that inject the @Inject
@@ -1256,10 +1357,11 @@ func (gr *mGraph) memberInjections(t types.Type, x, what string) ([]string, bool
 	var stmts []string
 	for _, s := range chain {
 		if !isSource(s) {
-			if s.External && s.KotlinName != "" && m.hasInjectedMembers(s) {
-				gr.unsupported("kc can't inject the members of %s, a class of the class path", s.DisplayName())
+			more, ok := gr.classPathInjections(t, s, x)
+			if !ok {
 				return nil, false
 			}
+			stmts = append(stmts, more...)
 			continue
 		}
 		c := m.checkerOf[s]
@@ -1318,24 +1420,93 @@ func (gr *mGraph) memberInjections(t types.Type, x, what string) ([]string, bool
 	return stmts, true
 }
 
-// hasInjectedMembers reports whether a class of the class path has
-// members annotated @Inject.
-func (m *metroAnalysis) hasInjectedMembers(cls *types.ClassSym) bool {
-	cf := m.classfile(cls.Name)
+// classPathInjections returns the statements that inject the members
+// that class s of the class path, a superclass of type t or its class,
+// declares into x: its fields annotated @Inject, which kotlinc writes for
+// a property's annotation, by their properties or as Java fields, and
+// then its methods annotated @Inject. A field's qualifier may be on its
+// property, whose annotations are a method's, getX$annotations.
+func (gr *mGraph) classPathInjections(t types.Type, s *types.ClassSym, x string) ([]string, bool) {
+	m := gr.m
+	cf := m.classfile(s.Name)
 	if cf == nil {
-		return false
+		return nil, true
 	}
-	for _, mt := range cf.Methods {
-		if mt.Name == "<init>" {
+	s.Ensure()
+	sub := m.memberSubst(t, s)
+	const static, private, synthetic = 0x0008, 0x0002, 0x1000
+	injected := func(as []*mAnn) bool { return m.findRole(as, rInject) != nil }
+	var stmts []string
+	for _, f := range cf.Fields {
+		as := convertAll(f.Annots)
+		if f.Access&(static|synthetic) != 0 || !injected(as) {
 			continue
 		}
-		for _, a := range mt.Annots {
-			if len(a.Type) > 2 && m.is(a.Type[1:len(a.Type)-1], rInject) {
-				return true
+		var ft types.Type
+		if kp := s.KProps[f.Name]; kp != nil && kp.Getter != nil {
+			if kp.Setter == nil {
+				gr.unsupported("kc can't inject %s.%s, whose setter it can't call", s.DisplayName(), f.Name)
+				return nil, false
+			}
+			ft = kp.Getter.Ret
+			for _, am := range cf.Methods {
+				if am.Name == kp.Getter.JVM()+"$annotations" {
+					as = append(as, convertAll(am.Annots)...)
+				}
+			}
+		} else if i := slices.IndexFunc(s.Props, func(v *types.VarSym) bool { return v.Name == f.Name }); i >= 0 && f.Access&private == 0 {
+			ft = s.Props[i].Type
+		} else {
+			gr.unsupported("kc can't inject %s.%s, a field it can't set", s.DisplayName(), f.Name)
+			return nil, false
+		}
+		r, ok := gr.request(sub.ApplyExact(ft), m.qualifier(as))
+		if !ok {
+			gr.unsupported("kc can't name the type %s of %s", ft, f.Name)
+			return nil, false
+		}
+		v := gr.expr(r, s.DisplayName()+"."+f.Name)
+		if v == "" {
+			return nil, false
+		}
+		stmts = append(stmts, fmt.Sprintf("%s.%s = %s", x, backtick(f.Name), v))
+	}
+	for _, am := range cf.Methods {
+		if am.Name == "<init>" || am.Access&(static|synthetic) != 0 || strings.HasSuffix(am.Name, "$annotations") || !injected(convertAll(am.Annots)) {
+			continue
+		}
+		var fn *types.FunSym
+		for _, fs := range s.Methods {
+			for _, f := range fs {
+				if f.Owner == s && f.JVM() == am.Name && types.FunDesc(f) == am.Desc {
+					fn = f
+				}
 			}
 		}
+		if fn == nil || fn.Ext || fn.Private || fn.Protected {
+			gr.unsupported("kc can't call %s.%s to inject it", s.DisplayName(), am.Name)
+			return nil, false
+		}
+		var args []string
+		for i, p := range fn.Params {
+			var pa []*mAnn
+			if i < len(am.Params) {
+				pa = convertAll(am.Params[i])
+			}
+			r, ok := gr.request(sub.ApplyExact(p.Type), m.qualifier(pa))
+			if !ok {
+				gr.unsupported("kc can't name the type %s of %s", p.Type, p.Name)
+				return nil, false
+			}
+			v := gr.expr(r, s.DisplayName()+"."+fn.Name)
+			if v == "" {
+				return nil, false
+			}
+			args = append(args, v)
+		}
+		stmts = append(stmts, fmt.Sprintf("%s.%s(%s)", x, backtick(fn.Name), strings.Join(args, ", ")))
 	}
-	return false
+	return stmts, true
 }
 
 // resolve returns the binding of a request's key, or nil.
@@ -1370,13 +1541,23 @@ func (gr *mGraph) resolve(r *mReq) *mBinding {
 			return gr.multiBinding(mu)
 		}
 	}
-	for anc := gr.parent; anc != nil; anc = anc.parent {
-		if len(anc.bindings[r.key]) > 0 {
-			return anc.resolve(r)
-		}
-	}
 	if b := gr.implicit[r.key]; b != nil {
 		return b
+	}
+	for anc := gr.parent; anc != nil; anc = anc.parent {
+		if len(anc.bindings[r.key]) > 0 {
+			b := anc.resolve(r)
+			if b != nil && !b.scoped && b.multi == nil && gr.needsBelow(b.deps, anc, map[string]bool{}) {
+				// An unscoped binding whose dependencies only the graph,
+				// or an extension between it and the ancestor, provides:
+				// as Metro, the graph calls it with its own.
+				cp := *b
+				cp.owner, cp.fn = gr, ""
+				gr.implicit[r.key] = &cp
+				return &cp
+			}
+			return b
+		}
 	}
 	if r.q != "" || r.t.K != types.Class || r.t.N {
 		return nil
@@ -1394,6 +1575,9 @@ func (gr *mGraph) resolve(r *mReq) *mBinding {
 		return keep(gr.assistedFactory(r, cls))
 	}
 	if b := gr.extensionBinding(r, cls); b != nil || gr.failed {
+		return keep(b)
+	}
+	if b := gr.membersInjector(r); b != nil || gr.failed {
 		return keep(b)
 	}
 	if scopes := m.scopesOf(anns); len(scopes) > 0 && !gr.scopes[scopes[0]] {
@@ -1424,6 +1608,60 @@ func (gr *mGraph) resolve(r *mReq) *mBinding {
 		return nil
 	}
 	return keep(b)
+}
+
+// needsBelow reports whether requests deps, of a binding of ancestor
+// anc, need a binding that the graph, or a graph between it and anc,
+// declares, and anc and its ancestors don't: directly, or through the
+// unscoped bindings and injected classes that anc would use.
+func (gr *mGraph) needsBelow(deps []*mReq, anc *mGraph, seen map[string]bool) bool {
+	m := gr.m
+	for _, d := range deps {
+		if d == nil || seen[d.key] {
+			continue
+		}
+		seen[d.key] = true
+		for g := gr; g != anc; g = g.parent {
+			if len(g.bindings[d.key]) > 0 {
+				return true
+			}
+		}
+		bound := false
+		for g := anc; g != nil && !bound; g = g.parent {
+			for _, b := range g.bindings[d.key] {
+				bound = true
+				if !b.scoped && gr.needsBelow(b.deps, anc, seen) {
+					return true
+				}
+			}
+		}
+		if bound || d.q != "" || d.t.K != types.Class || d.t.N {
+			continue
+		}
+		cls := d.t.C
+		anns := m.annsOf(cls)
+		if len(m.scopesOf(anns)) > 0 || m.findRole(anns, rAssistedFactory) != nil {
+			continue
+		}
+		ctor, pa, _, assisted := m.ctorOf(cls)
+		if ctor == nil || assisted || len(cls.TypeParams) > 0 {
+			continue
+		}
+		var cdeps []*mReq
+		for i, p := range ctor.Params {
+			var as []*mAnn
+			if i < len(pa) {
+				as = pa[i]
+			}
+			if r, ok := gr.request(p.Type, m.qualifier(as)); ok {
+				cdeps = append(cdeps, r)
+			}
+		}
+		if gr.needsBelow(cdeps, anc, seen) {
+			return true
+		}
+	}
+	return false
 }
 
 // inheritedMulti returns the multibinding of a key, with the elements

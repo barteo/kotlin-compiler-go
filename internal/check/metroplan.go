@@ -44,6 +44,7 @@ const (
 	mOnGraphClose          = "dev/zacsweers/metro/OnGraphClose"
 	mLifecycleState        = "dev.zacsweers.metro.internal.GraphLifecycleState"
 	mProvider              = "dev/zacsweers/metro/Provider"
+	mMembersInjector       = "dev/zacsweers/metro/MembersInjector"
 	mNothing               = "kotlin/Nothing"
 )
 
@@ -71,6 +72,12 @@ const (
 	rQualifier
 	rScope
 	rMapKey
+	// rOptionalBinding is Metro's @OptionalBinding: an accessor with a
+	// default body, which applies if the graph has no binding.
+	rOptionalBinding
+	// rBindsOptionalOf is Dagger's @BindsOptionalOf, which Metro has no
+	// annotation of its own for.
+	rBindsOptionalOf
 	rProvider // a type
 	rLazy     // a type
 	nRoles
@@ -82,7 +89,7 @@ var metroRoleClass = [nRoles]string{
 	rProvides: mProvides, rBinds: mBinds, rIntoSet: mIntoSet, rIntoMap: mIntoMap, rElementsIntoSet: mElementsIntoSet,
 	rMultibinds: mMultibinds, rBindingContainer: mBindingContainer, rGraph: mDependencyGraph, rGraphFactory: mGraphFactory,
 	rGraphExtension: mGraphExtension, rGraphExtensionFactory: mGraphExtensionFactory, rQualifier: mQualifier,
-	rScope: mScope, rMapKey: mMapKey, rProvider: mProvider, rLazy: "kotlin/Lazy",
+	rScope: mScope, rMapKey: mMapKey, rOptionalBinding: "dev/zacsweers/metro/OptionalBinding", rProvider: mProvider, rLazy: "kotlin/Lazy",
 }
 
 // metroCustomOptions are Metro's custom-* options that kc implements,
@@ -95,7 +102,7 @@ var metroCustomOptions = map[string]mRole{
 	"custom-dependency-graph": rGraph, "custom-dependency-graph-factory": rGraphFactory,
 	"custom-graph-extension": rGraphExtension, "custom-graph-extension-factory": rGraphExtensionFactory,
 	"custom-qualifier": rQualifier, "custom-scope": rScope, "custom-map-key": rMapKey,
-	"custom-provider": rProvider, "custom-lazy": rLazy,
+	"custom-provider": rProvider, "custom-lazy": rLazy, "custom-optional-binding": rOptionalBinding,
 }
 
 // mRoles are the classes of each role, by internal name.
@@ -145,6 +152,7 @@ func (rs *mRoles) dagger() {
 	rs.add(rIntoSet, "dagger/multibindings/IntoSet")
 	rs.add(rMultibinds, "dagger/multibindings/Multibinds")
 	rs.add(rMapKey, "dagger/MapKey")
+	rs.add(rBindsOptionalOf, "dagger/BindsOptionalOf")
 	rs.add(rBindingContainer, "dagger/Module")
 	rs.add(rBinds, "dagger/Binds")
 	rs.add(rGraph, "dagger/Component")
@@ -248,6 +256,7 @@ func (m *metroAnalysis) run() {
 				continue
 			}
 			m.contributions(c, d)
+			m.memberInjectionSite(c, d)
 		}
 	}
 	for _, c := range m.checkers {
@@ -792,6 +801,41 @@ func (m *metroAnalysis) contributions(c *Checker, d *syntax.ClassDecl) {
 			m.plan.members[cls.Name] = append(m.plan.members[cls.Name], b.String())
 		}
 		m.hint(cls, sc)
+	}
+}
+
+// memberInjectionSite reports a class that declares injected members
+// where Metro doesn't allow them: an interface, or a class that isn't
+// final and isn't annotated @HasMemberInjections.
+func (m *metroAnalysis) memberInjectionSite(c *Checker, d *syntax.ClassDecl) {
+	cls := d.Sym
+	if cls.Object || find(m.annsOf(cls), "dev/zacsweers/metro/HasMemberInjections") != nil {
+		return
+	}
+	for _, md := range d.Members {
+		var as []syntax.Annotation
+		var p syntax.Pos
+		switch md := md.(type) {
+		case *syntax.PropDecl:
+			as, p = md.Annotations, md.P
+		case *syntax.FunDecl:
+			as = md.Annotations
+			p = md.NameP
+		default:
+			continue
+		}
+		if m.findRole(c.fromSource(as, cls), rInject) == nil {
+			continue
+		}
+		switch {
+		case cls.Interface:
+			m.errorf(c, p, "", "only regular classes can have member injections but containing class was INTERFACE.")
+		case !cls.Final:
+			m.errorf(c, d.NameP, "", "non-final class '%s' has declared member injections and must be annotated with @HasMemberInjections.", cls.DisplayName())
+		default:
+			continue
+		}
+		return
 	}
 }
 
