@@ -638,6 +638,14 @@ func (c *Checker) compoundOp(s *syntax.Assign, tt, want types.Type, mutable bool
 			c.unresolvedArg(s.Value)
 			return false
 		}
+		if name := assignName; c.objectOperator(recv, c.classOf(rt), name) || c.objectOperator(recv, c.classOf(rt), opName) {
+			if !c.objectOperator(recv, c.classOf(rt), name) {
+				name = opName
+			}
+			c.errorf(s.P, "NOT_FUNCTION_AS_OPERATOR", "object '%s' cannot be used as operator", name)
+			c.unresolvedArg(s.Value)
+			return false
+		}
 		if c.opProperty(recv, rt, assignName, s.Value) {
 			// x.plusAssign is an extension property of a function type:
 			// kotlinc resolves x.plusAssign(v) to its invoke, which isn't
@@ -803,6 +811,27 @@ func (c *Checker) opProperty(recv syntax.Expr, rt types.Type, name string, args 
 	pt, ok := c.extProp(probe, rt)
 	c.errs = c.errs[:n]
 	return ok && c.invokableWith(pt, &syntax.Call{Args: args})
+}
+
+// objectOperator reports whether an operator call of the function name
+// on recv, which names object cls, resolves to the invoke operator of an
+// object nested in cls and named name, as kotlinc resolves A + 1 for
+// object A { object plus { operator fun invoke(x: Int) } }: an object
+// isn't an operator, as kotlinc's NOT_FUNCTION_AS_OPERATOR. The class
+// mustn't have a function of the name, which the call takes first.
+func (c *Checker) objectOperator(recv syntax.Expr, cls *types.ClassSym, name string) bool {
+	for {
+		ch, ok := recv.(*syntax.Checked)
+		if !ok {
+			break
+		}
+		recv = ch.X
+	}
+	if cls == nil || !cls.Object || c.classRef(recv) != cls || len(c.javaMethods(cls, name)) > 0 {
+		return false
+	}
+	n := c.nestedOf(cls, name)
+	return n != nil && n.Object && c.hasOperatorNamed(types.ClassType(n), "invoke")
 }
 
 // hasOperatorNamed reports whether type t has an operator function named

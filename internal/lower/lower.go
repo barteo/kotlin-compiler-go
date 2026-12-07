@@ -896,6 +896,14 @@ func (l *lowerer) underscoreRef(t psi.NodeRef) {
 	}
 }
 
+// reserved reports name, an IDENTIFIER, if it is only underscores, as
+// syntax.ReservedName does.
+func (l *lowerer) reserved(name psi.NodeRef, unnamed bool) {
+	if name.Valid() {
+		syntax.ReservedName(ident(name), strings.HasPrefix(name.Text(), "`"), unnamed, l.pos(name), l)
+	}
+}
+
 func ident(n psi.NodeRef) string {
 	s := n.Text()
 	if len(s) >= 2 && s[0] == '`' && s[len(s)-1] == '`' {

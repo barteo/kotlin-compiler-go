@@ -5035,8 +5035,8 @@ tests/inference/pcla/fixationOnDemand/scopeNavigation/genericScopeOwner/GenericP
 tests/inference/pcla/fixationOnDemand/scopeNavigation/genericScopeOwner/InnerClassConstructorCall.kt	rejects invalid	on an expected line	
 tests/inference/pcla/fixationOnDemand/syntaxForms/CompareToOperatorCall.kt	rejects invalid	on an expected line	
 tests/inference/pcla/fixationOnDemand/syntaxForms/ContainsOperatorCall.kt	rejects invalid	on an expected line	
-tests/inference/pcla/fixationOnDemand/syntaxForms/DestructuringDeclaration.kt	rejects invalid	elsewhere	
-tests/inference/pcla/fixationOnDemand/syntaxForms/DestructuringDeclarationOld.kt	rejects invalid	elsewhere	
+tests/inference/pcla/fixationOnDemand/syntaxForms/DestructuringDeclaration.kt	rejects invalid	on an expected line	
+tests/inference/pcla/fixationOnDemand/syntaxForms/DestructuringDeclarationOld.kt	rejects invalid	on an expected line	
 tests/inference/pcla/fixationOnDemand/syntaxForms/ForLoopContainerExpression.kt	rejects invalid	on an expected line	
 tests/inference/pcla/fixationOnDemand/syntaxForms/IndexingAssignment.kt	rejects invalid	on an expected line	
 tests/inference/pcla/fixationOnDemand/syntaxForms/IndexingOperatorCall.kt	rejects invalid	on an expected line	

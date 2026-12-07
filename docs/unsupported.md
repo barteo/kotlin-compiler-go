@@ -346,8 +346,6 @@ own tests.
   - `JAVA_CLASS_ON_COMPANION` not through an alias of a built-in type.
   - `IMPLICIT_PROPERTY_TYPE_MAKES_BEHAVIOR_ORDER_DEPENDANT` not of a
     delegated property.
-  - `DANGEROUS_CHARACTERS` not of a function type's parameter names,
-    nor of a destructuring `for` loop's.
   - With `-Wextra`: `UNREACHABLE_CODE` only after a statement that
     always jumps, in the right operand of `true ||` and `false &&` and
     in the body of `while (false)`, not after a loop whose only `break`
@@ -456,7 +454,10 @@ own tests.
   demand, for a member or a bound callable reference (`v::member`) of a
   value of its type or a type written without its arguments in an `is`
   or `as`, only from the proper constraints it
-  has at that statement, and the errors of this check are the lambda's:
+  has at that statement, but not for a destructuring declaration, whose
+  `componentN` calls on a value of its type are
+  `COMPONENT_FUNCTION_MISSING` while it isn't fixed (KT-71772), and the
+  errors of this check are the lambda's:
   a member of a value whose variable can't be fixed yet is unresolved,
   whatever the statements after it infer, and doesn't keep the
   variables from being inferred. The inferred types are then written

@@ -515,6 +515,17 @@ func ValOnParam(kw, of string, p Pos, r Reporter) {
 	r.Later(p, "'%s' on %s parameter is not allowed", kw, of)
 }
 
+// ReservedName reports name, written at p, if it is only underscores and
+// not in backticks (UNDERSCORE_IS_RESERVED), but for a single _ where one
+// names nothing, as in a local variable, a lambda's or an anonymous
+// function's parameter or a destructuring entry: unnamed says it does.
+func ReservedName(name string, quoted, unnamed bool, p Pos, r Reporter) {
+	if name == "" || quoted || strings.Trim(name, "_") != "" || unnamed && name == "_" {
+		return
+	}
+	r.Later(p, "names _, __, ___, ... are reserved in Kotlin")
+}
+
 // UnderscoreType reports whether t, a type argument, is _, which a call
 // infers, with annotations or not (@A _). plain says the argument starts
 // with _ or annotations, then _, without parentheses: (_) is a type

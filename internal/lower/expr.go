@@ -1036,6 +1036,7 @@ func (l *lowerer) lambda(n psi.NodeRef) *syntax.Lambda {
 				lp.NamesP = l.destructPos
 			} else {
 				name := child(p, psi.KindIDENTIFIER)
+				l.reserved(name, true)
 				lp = &syntax.LambdaParam{P: l.pos(name), Name: ident(name)}
 			}
 			if t := child(p, psi.KindTYPE_REFERENCE); t.Valid() {
@@ -1112,6 +1113,7 @@ func (l *lowerer) destructuringEntries(d psi.NodeRef) ([]string, []*syntax.TypeR
 			continue
 		}
 		name := child(e, psi.KindIDENTIFIER)
+		l.reserved(name, true)
 		entry := syntax.DestructEntry{P: l.pos(name), Quoted: strings.HasPrefix(name.Text(), "`")}
 		quoted = quoted || entry.Quoted
 		l.destructPos = append(l.destructPos, l.pos(name))
@@ -1243,6 +1245,7 @@ func (l *lowerer) anonFun(n psi.NodeRef, label string) *syntax.Lambda {
 		m := l.modifiers(child(p, psi.KindMODIFIER_LIST))
 		syntax.NoContexts(&m, "value parameters", l)
 		name := child(p, psi.KindIDENTIFIER)
+		l.reserved(name, true)
 		lp := &syntax.LambdaParam{P: l.pos(name), Name: ident(name), Mods: m.Written, Annotations: m.Annotations}
 		if t := child(p, psi.KindTYPE_REFERENCE); t.Valid() {
 			lp.Type = l.typeRef(t)

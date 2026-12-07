@@ -28,7 +28,11 @@ const invalidChars = `.;[]/<>:\`
 // temp). The checker doesn't check them, as kotlinc doesn't check FIR's.
 // A name in backticks of that form, as `<x>`, isn't checked either.
 func specialName(name string) bool {
-	return strings.HasPrefix(name, "<") && strings.HasSuffix(name, ">")
+	inner, ok := strings.CutPrefix(name, "<")
+	if inner, ok = strings.CutSuffix(inner, ">"); !ok || inner == "" {
+		return false // `<>` is the program's
+	}
+	return !strings.ContainsAny(inner, invalidChars)
 }
 
 // checkName reports name, of a declaration at pos: as an error if it has
@@ -70,6 +74,20 @@ func (c *Checker) checkNames(warn bool) {
 		}
 	}
 	check := func(name string, pos syntax.Pos) { c.checkName(name, pos, warn) }
+	// The names of function types' parameters, (`x:y`: Int) -> Unit, at
+	// Named, which has the positions of the named ones.
+	for _, ref := range c.funcTypes {
+		k := 0
+		for _, name := range ref.Names {
+			if name == "" {
+				continue
+			}
+			if k < len(ref.Named) {
+				check(name, ref.Named[k])
+			}
+			k++
+		}
+	}
 	typeParams := func(tps []*syntax.TypeParam) {
 		for _, tp := range tps {
 			check(tp.Name, tp.P)
