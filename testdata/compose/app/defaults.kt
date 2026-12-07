@@ -71,6 +71,7 @@ fun Decorations(n: Int) {
     }
     Labels("labels").Show(n)
     Placed("placed").Show(n)
+    Destructured(n)
 }
 
 // Fun interfaces whose composable methods return a value, or are
@@ -159,4 +160,31 @@ class Placed(val name: String) {
         LabeledValue(n) { k -> "generic $k" }
         listOf(Labeler { k -> "listed $k $n" }).forEach { Labeled(it, n) }
     }
+}
+
+// Lambdas converted to them that destructure their parameters, or name
+// one _: the method's parameters, whose components the body declares.
+data class Cell(val row: Int, val col: String)
+
+fun interface CellLabeler {
+    @Composable
+    fun label(cell: Cell, at: Pair<Int, Int>?): String
+}
+
+@Composable
+fun CellLabeled(labeler: CellLabeler, n: Int) {
+    Text(labeler.label(Cell(n, "c$n"), if (n > 1) n to n * 2 else null))
+}
+
+val topCell: CellLabeler = { (row, col), at -> "top $row $col $at" }
+
+@Composable
+fun Destructured(n: Int) {
+    CellLabeled({ (row, col), _ -> Runs.hit("destructured"); "$row $col" }, n)
+    CellLabeled({ (_, col): Cell, at -> "$col ${at?.first}" }, n)
+    CellLabeled({ cell, _ -> val (row) = cell; "only $row" }, n)
+    CellLabeled({ _, _ -> "none" }, n)
+    CellLabeled(topCell, n)
+    val local: CellLabeler = { (row, col), at -> val row2 = row * 2; "local $row2 $col ${at?.second}" }
+    CellLabeled(local, n)
 }

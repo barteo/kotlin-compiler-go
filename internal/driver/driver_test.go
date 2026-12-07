@@ -3080,11 +3080,12 @@ func TestCompose(t *testing.T) {
 		"implemented type": "abstract class C : @Composable () -> Unit",
 		// Lambdas converted to fun interfaces whose methods are
 		// composable, as objects of the interface, whose type arguments
-		// then can't be inferred from them, and that destructure their
-		// parameters.
-		"inferred SAM":      "fun interface P<T> { @Composable fun p(): T }\nval p = P { 1 }",
-		"inferred SAM arg":  "fun interface P<T> { @Composable fun p(): T }\nfun <T> take(p: P<T>) {}\nfun g() = take { 1 }",
-		"destructuring SAM": "fun interface P { @Composable fun p(x: Pair<Int, Int>): Int }\nval p: P = { (a, b) -> a + b }",
+		// then can't be inferred from them, and that declare a
+		// parameter's type a supertype of the method's, which kotlinc's
+		// plugin overrides with a bridge.
+		"inferred SAM":        "fun interface P<T> { @Composable fun p(): T }\nval p = P { 1 }",
+		"inferred SAM arg":    "fun interface P<T> { @Composable fun p(): T }\nfun <T> take(p: P<T>) {}\nfun g() = take { 1 }",
+		"supertype SAM param": "fun interface P { @Composable fun p(x: Pair<Int, Int>): Int }\nval p: P = { x: Any -> x.hashCode() }",
 		// Jumps that kotlinc's plugin compiles to code that fails, or
 		// fails to compile.
 		"non-local break":        "@Composable fun A() { for (i in 0..2) lib.Row { break } }",

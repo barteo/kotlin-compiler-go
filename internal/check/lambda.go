@@ -2328,9 +2328,9 @@ func (c *Checker) argValue(arg *syntax.Expr, p types.Type, f *types.FunSym) type
 				return types.InvalidType
 			}
 			if m.Composable {
-				obj := composableSAM(l, m, ft, p)
+				obj := c.composableSAM(l, m, ft, p)
 				if obj == nil {
-					c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions that destructure parameters or name the interface's members are not supported")
+					c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions that name the interface's members, or declare parameter types other than the function's, are not supported")
 					return types.InvalidType
 				}
 				*arg = obj
@@ -2363,9 +2363,15 @@ func (c *Checker) argValue(arg *syntax.Expr, p types.Type, f *types.FunSym) type
 // m's. In m's body, this is the code around the lambda's (see samThis),
 // or m's receiver, for a method that is an extension, which this@label of
 // the lambda names too. It returns nil if kc doesn't compile it so: if
-// the lambda destructures parameters, or its body names a member of P,
-// which the object would hide the code around's of.
-func composableSAM(l *syntax.Lambda, m *types.FunSym, ft, p types.Type) *syntax.ObjectExpr {
+// its body names a member of P, which the object would hide the code
+// around's of, or a parameter declares a type other than m's.
+//
+// A destructured parameter, (a, b), is m's parameter whose components the
+// body declares first (see destructureParams), and one named _ is m's
+// parameter that the body can't name: they are named "<destructuredN>"
+// and "<unusedN>", which codegen names $destruct$ and $unused$var$ in
+// the checks that they aren't null, as kotlinc does.
+func (c *Checker) composableSAM(l *syntax.Lambda, m *types.FunSym, ft, p types.Type) *syntax.ObjectExpr {
 	ps, r, _ := funcParts(ft)
 	var recv *types.Type
 	if ft.E {
@@ -2378,11 +2384,25 @@ func composableSAM(l *syntax.Lambda, m *types.FunSym, ft, p types.Type) *syntax.
 	case len(l.Params) != len(ps):
 		return nil
 	default:
-		for _, lp := range l.Params {
-			if lp.Names != nil {
-				return nil // destructured
+		for i, lp := range l.Params {
+			if lp.Type != nil && lp.Names == nil {
+				// x: T: only m's own type, which the object's method
+				// declares; kotlinc's plugin overrides m with a bridge
+				// to a method of the declared type, when it is a
+				// supertype.
+				if t := c.resolveType(lp.Type); t.K != types.Invalid && !c.sameType(t, ps[i]) {
+					return nil
+				}
 			}
-			names = append(names, lp.Name)
+		}
+		c.destructureParams(l)
+		for _, lp := range l.Params {
+			name := lp.Name
+			if name == "_" && !lp.Quoted {
+				c.temps++
+				name = fmt.Sprintf("<unused%d>", c.temps)
+			}
+			names = append(names, name)
 		}
 	}
 	members := map[string]bool{"equals": true, "hashCode": true, "toString": true}
@@ -2495,9 +2515,9 @@ func (c *Checker) composableSAMLambda(l *syntax.Lambda, m *types.FunSym, ft, p t
 	if _, ok := c.samObjs[l]; ok {
 		return l.T
 	}
-	obj := composableSAM(l, m, ft, p)
+	obj := c.composableSAM(l, m, ft, p)
 	if obj == nil {
-		c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions that destructure parameters or name the interface's members are not supported")
+		c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions that name the interface's members, or declare parameter types other than the function's, are not supported")
 		return types.InvalidType
 	}
 	c.value(obj, p)
