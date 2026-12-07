@@ -29,12 +29,12 @@ own tests.
     `WRONG_NUMBER_OF_TYPE_ARGUMENTS_IN_GET_CLASS_WARNING`. Its own
     parser doesn't take type arguments without a call (`Unit<Int>`,
     `C<Int>.x`, `C<Int>?.x`); a file it rejects only for those is
-    compiled from the tree of `kotlinc`'s grammar instead. Of a
-    parenthesized name, `(Unit)<Int>`, which `kotlinc` reports
-    unresolved, `kc` reports a syntax error, and of a callable
-    reference's, `Unit<Int>::foo`, whose selector `kotlinc` reports
-    unresolved, `WRONG_NUMBER_OF_TYPE_ARGUMENTS`, as it takes the left
-    side for a type.
+    compiled from the tree of `kotlinc`'s grammar instead, as is
+    `(x)<Int>`, a call of `x`'s `invoke` that doesn't resolve. Of a
+    callable reference's, `Unit<Int>::foo`, whose selector `kotlinc`
+    reports unresolved, `kc` reports `WRONG_NUMBER_OF_TYPE_ARGUMENTS`,
+    as it takes the left side for a type. An annotation's package
+    qualifier with type arguments, `@p<Int>.q.A`, is a syntax error.
   - `VERSION_REQUIREMENT_DEPRECATION`, and `REDUNDANT_ANNOTATION` but
     in part (see below).
   - Of the diagnostics that are a `_WARNING` until a language version
@@ -346,7 +346,8 @@ own tests.
     variable; `REDUNDANT_VISIBILITY_MODIFIER` not on an override
     `var` whose modifier may widen a setter it inherits, an override
     property's accessors, nor on an override of a member that inherits
-    its visibility; `USELESS_CALL_ON_NOT_NULL` not of a callable
+    its visibility, nor on the members of an object expression in an
+    annotation's argument; `USELESS_CALL_ON_NOT_NULL` not of a callable
     reference; and `CAN_BE_VAL_DELAYED_INITIALIZATION` and
     `CAN_BE_VAL_LATEINIT` not of a `var` assigned in a loop that runs
     once, `do { … } while (false)`.

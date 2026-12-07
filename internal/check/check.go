@@ -233,6 +233,9 @@ type Checker struct {
 	// kotlinc's class still has a primary constructor without
 	// parameters, a candidate of this() in its secondary ones.
 	superCallNoPrimary map[*syntax.ClassDecl]bool
+	// boundRefs are, for the type parameters with a bound that doesn't
+	// resolve, the bounds that do, as Sym.Bounds has their types.
+	boundRefs map[*syntax.TypeParam][]*syntax.TypeRef
 	// errorSupers are the classes with a supertype of the error type,
 	// whose members, as FIR's, may override anything.
 	errorSupers map[*syntax.ClassDecl]bool
@@ -2316,6 +2319,12 @@ func (c *Checker) resolveBounds(decls []*syntax.TypeParam) {
 				d.Sym.Bounds = append(d.Sym.Bounds, b)
 				refs[d] = append(refs[d], ref)
 			}
+		}
+		if len(refs[d]) != len(d.Bounds) {
+			if c.boundRefs == nil {
+				c.boundRefs = map[*syntax.TypeParam][]*syntax.TypeRef{}
+			}
+			c.boundRefs[d] = refs[d]
 		}
 	}
 	// A parameter can't be bounded by itself, T : T or E : E & Any, or

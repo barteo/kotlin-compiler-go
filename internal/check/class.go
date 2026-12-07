@@ -1282,6 +1282,16 @@ type superProp struct {
 	depr                     depr // its deprecation, or its getter's or setter's
 	rv                       types.ReturnValue
 	composable               bool // its getter is
+	// lateinitVal is set on the program's lateinit val, which K2 reports
+	// (lateinit is for vars) and forbids a val to override:
+	// LATEINIT_VAL_OVERRIDDEN_BY_VAL.
+	lateinitVal bool
+}
+
+// lateinitVal reports whether p is the program's lateinit val.
+func lateinitVal(p *types.VarSym) bool {
+	pd, ok := p.Decl.(*syntax.PropDecl)
+	return ok && pd.Lateinit && !pd.Mutable
 }
 
 // implementingProp returns the property of cls, declared or inherited,
@@ -1410,7 +1420,7 @@ func (c *Checker) superProps(cls *types.ClassSym, name string) []superProp {
 					}
 					inherits := inheritsVisibility(p.Decl)
 					out = append(out, superProp{s, p.Type, p.Final, p.Mutable, p.Abstract, types.GetterJVM(p) + composeGetterDesc(p, "()"+d), setter, protectedProp(p), p.Contexts, vis, setterVis,
-						inherits, inherits && setterVis == vis, propDeclDepr(p), p.ReturnValue, p.Composable})
+						inherits, inherits && setterVis == vis, propDeclDepr(p), p.ReturnValue, p.Composable, lateinitVal(p)})
 				}
 			}
 			return true
@@ -1428,13 +1438,13 @@ func (c *Checker) superProps(cls *types.ClassSym, name string) []superProp {
 				if kp.Setter != nil && kp.Setter.Protected {
 					setterVis = syntax.Protected
 				}
-				out = append(out, superProp{s, kp.Getter.Ret, kp.Getter.Final, kp.Setter != nil, kp.Getter.Abstract, kp.Getter.JVM() + types.FunDesc(kp.Getter), setter, kp.Getter.Protected, kp.Getter.Contexts, vis, setterVis, false, false, kpropDepr(kp), kp.Getter.ReturnValue, kp.Getter.Composable})
+				out = append(out, superProp{s, kp.Getter.Ret, kp.Getter.Final, kp.Setter != nil, kp.Getter.Abstract, kp.Getter.JVM() + types.FunDesc(kp.Getter), setter, kp.Getter.Protected, kp.Getter.Contexts, vis, setterVis, false, false, kpropDepr(kp), kp.Getter.ReturnValue, kp.Getter.Composable, false})
 			}
 			return true
 		}
 		if s.Name == charSequence && name == "length" {
 			// CharSequence's length, java.lang.CharSequence.length().
-			out = append(out, superProp{s, types.IntType, false, false, true, "length()I", "", false, nil, syntax.Public, syntax.Public, false, false, depr{}, types.ReturnMustUse, false})
+			out = append(out, superProp{s, types.IntType, false, false, true, "length()I", "", false, nil, syntax.Public, syntax.Public, false, false, depr{}, types.ReturnMustUse, false, false})
 			return true
 		}
 		if s.KotlinName != "" || !builtinJava[s.Name] {
@@ -1450,7 +1460,7 @@ func (c *Checker) superProps(cls *types.ClassSym, name string) []superProp {
 				if g.Protected {
 					vis = syntax.Protected
 				}
-				out = append(out, superProp{s, g.Ret, g.Final, false, g.Abstract, g.JVM() + types.FunDesc(g), "", g.Protected, nil, vis, vis, false, false, deprecationLevel(g.Deprecated), g.ReturnValue, g.Composable})
+				out = append(out, superProp{s, g.Ret, g.Final, false, g.Abstract, g.JVM() + types.FunDesc(g), "", g.Protected, nil, vis, vis, false, false, deprecationLevel(g.Deprecated), g.ReturnValue, g.Composable, false})
 			}
 		}
 		return true
@@ -1645,12 +1655,16 @@ func (c *Checker) checkInheritance(d *syntax.ClassDecl) {
 		if p.Mutable && !p.SetterPrivate {
 			ownSetter = types.SetterJVM(p) + "(" + descOf(types.FieldType(p)) + ")V"
 		}
-		finalReported, composeReported := false, false
+		finalReported, composeReported, lateinitReported := false, false, false
 		for _, o := range over {
 			t := c.memberSubst(this, o.owner).Apply(o.t)
 			if o.composable != p.Composable && c.u.compose && !composeReported {
 				c.composeOverrideMismatch(p, op.pos)
 				composeReported = true
+			}
+			if o.lateinitVal && !p.Mutable && !lateinitVal(p) && !lateinitReported {
+				lateinitReported = true // of the nearest, as K2
+				c.errorf(op.pos, "LATEINIT_VAL_OVERRIDDEN_BY_VAL", "'lateinit val' property '%s' defined in '%s' cannot be overridden by 'val' property", p.Name, o.owner.DisplayName())
 			}
 			switch {
 			case o.final:
@@ -2661,8 +2675,8 @@ func (c *Checker) superTarget(s *syntax.Super, name string, call bool) (types.Ty
 			c.errorf(s.P, "SUPERCLASS_NOT_ACCESSIBLE_FROM_INTERFACE", "superclass is not accessible from an interface")
 			return types.InvalidType, false
 		}
-		if s.Outer != nil && s.Iface.Args != nil && c.sameArgs(t, want) {
-			// kotlinc reports it of an outer class's super only.
+		if s.Iface.Args != nil && c.sameArgs(t, want) {
+			// See suppressErrors for which ones a @Suppress of it drops.
 			c.warnf(s.Iface.P, "TYPE_ARGUMENTS_REDUNDANT_IN_SUPER_QUALIFIER", "type arguments do not need to be specified in a 'super' qualifier")
 		}
 	default:

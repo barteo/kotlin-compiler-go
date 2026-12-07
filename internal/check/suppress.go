@@ -2,6 +2,7 @@ package check
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
@@ -127,12 +128,24 @@ func (c *Checker) suppressErrors() {
 		return
 	}
 	keptW := c.warns[:0]
+	var superArgs []*syntax.Error // TYPE_ARGUMENTS_REDUNDANT_IN_SUPER_QUALIFIER, suppressed
 	for _, w := range c.warns {
 		if !warningSuppressed(w, rs) {
 			keptW = append(keptW, w)
+		} else if w.Name == "TYPE_ARGUMENTS_REDUNDANT_IN_SUPER_QUALIFIER" {
+			superArgs = append(superArgs, w)
 		}
 	}
 	c.warns = keptW
+	for _, s := range superArgs {
+		// As K2, suppressing it at a super qualifier also suppresses it
+		// at those before it in the same class.
+		if d := c.classAt(s.Pos); d != nil {
+			c.warns = slices.DeleteFunc(c.warns, func(w *syntax.Error) bool {
+				return w.Name == s.Name && before(w.Pos, s.Pos) && c.classAt(w.Pos) == d
+			})
+		}
+	}
 	kept := c.errs[:0]
 	for _, e := range c.errs {
 		// An unsupported feature isn't kotlinc's error to suppress.
@@ -193,6 +206,18 @@ func warningSuppressed(w *syntax.Error, rs []suppressRange) bool {
 		}
 	}
 	return false
+}
+
+// classAt returns the innermost of the file's classes whose code holds
+// p, if one does.
+func (c *Checker) classAt(p syntax.Pos) *syntax.ClassDecl {
+	var in *syntax.ClassDecl
+	for _, d := range c.classes {
+		if !before(p, d.P) && !before(d.End, p) && (in == nil || before(in.P, d.P)) {
+			in = d
+		}
+	}
+	return in
 }
 
 func before(a, b syntax.Pos) bool { return a.Line < b.Line || a.Line == b.Line && a.Col < b.Col }
