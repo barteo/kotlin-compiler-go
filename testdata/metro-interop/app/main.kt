@@ -182,4 +182,5 @@ fun main() {
     val screen = Screen()
     app.inject(screen)
     println("${screen.store.name()} ${screen.port}")
+    optional()
 }

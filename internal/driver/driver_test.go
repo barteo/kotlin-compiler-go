@@ -2281,22 +2281,17 @@ func TestMetro(t *testing.T) {
 		"unscoped graph": {src: "@Inject @SingleIn(AppScope::class) class A\n@DependencyGraph interface G { val a: A }",
 			msg: "[Metro/IncompatiblyScopedBindings]"},
 		"extension with parameters": {src: "@GraphExtension interface E {\n@GraphExtension.Factory interface F { fun create(@Provides s: String): E }\n}\n@DependencyGraph interface G { val e: E }", msg: "takes parameters"},
-		"custom origin annotations": {src: "@DependencyGraph interface G", feature: true, msg: "custom-origin",
-			options: map[string]string{"custom-origin": "a/MyOrigin"}},
 		"guice interop": {src: "@DependencyGraph interface G", feature: true, msg: "enable-guice-runtime-interop",
 			options: map[string]string{"enable-guice-runtime-interop": "true"}},
 		"generic graph":                 {src: "@DependencyGraph interface G<T> { val t: T\n@DependencyGraph.Factory interface F<T> { fun create(@Provides t: T): G<T> } }", feature: true},
 		"generic contributed interface": {src: "@ContributesTo(AppScope::class) interface C<T>\n@DependencyGraph(AppScope::class) interface G", feature: true},
 		"provides in a generic supertype": {src: "interface M<T> { @Provides fun l(x: T): List<T> = listOf(x) }\n@DependencyGraph interface G : M<String> { val l: List<String>\n@Provides fun s(): String = \"\" }",
 			msg: "[Metro/MissingBinding]"},
-		"derived bindings": {src: "@DependencyGraph interface G", feature: true, msg: "enable-derived-bindings",
-			options: map[string]string{"enable-derived-bindings": "true"}},
-		"companion blocks": {src: "@DependencyGraph interface G", feature: true, msg: "companion-mode",
+		"companion blocks": {src: "@DependencyGraph interface G", feature: true, msg: "companion-mode=companion-block requires -Xcompanion-blocks",
 			options: map[string]string{"companion-mode": "companion-block"}},
-		"no companions": {src: "@DependencyGraph interface G", feature: true, msg: "companion-mode",
-			options: map[string]string{"companion-mode": "NONE"}},
-		"dynamic graph":         {src: "@DependencyGraph interface G\nfun g() = createDynamicGraph<G>()", feature: true},
-		"uninferred graph type": {src: "@DependencyGraph interface G\nfun use(g: G) {}\nfun g() = use(createGraph())", feature: true},
+		"dynamic graph type of a parameter": {src: "@DependencyGraph interface G\n@BindingContainer object C\nfun use(g: G) {}\nfun g() = use(createDynamicGraph(C))", feature: true},
+		"dynamic graph of a non-container": {src: "@DependencyGraph interface G\nclass C\nfun g() = createDynamicGraph<G>(C())",
+			msg: "5:33: `createDynamicGraph` only accepts concrete, non-local binding container types as arguments. 'C' is not a binding container."},
 		"member of its own type": {src: "@Inject class S { @Inject lateinit var s: S }\n@DependencyGraph interface G { val s: S }",
 			msg: "[Metro/DependencyCycle]"},
 		"provides in an abstract container": {src: "@BindingContainer interface C { @Provides fun s(): String = \"\" }\n@DependencyGraph(bindingContainers = [C::class]) interface G { val s: String }",
@@ -2309,7 +2304,17 @@ func TestMetro(t *testing.T) {
 			msg: "ad-hoc graph extension factories are not supported in Metro"},
 		"inject function with two parameters": {src: "class T\n@DependencyGraph interface G { fun inject(t: T, n: Int) }", msg: "inject functions must have exactly one parameter."},
 		"graph function with a parameter":     {src: "class T\n@DependencyGraph interface G { fun t(n: Int): T }", msg: "inject functions must not return anything other than Unit."},
-		"unit accessor":                       {src: "@DependencyGraph interface G { fun Int.f() }", msg: "graph accessor members must have a return type and cannot be Unit."},
+		"open class with injected members": {src: "open class B { @Inject fun f(s: String) {} }",
+			msg: "non-final class 'B' has declared member injections and must be annotated with @HasMemberInjections."},
+		"interface with injected members": {src: "interface I { @Inject fun f(s: String) {} }",
+			msg: "only regular classes can have member injections but containing class was INTERFACE."},
+		"provides with type parameters": {src: "class Box<T>(val v: T)\n@DependencyGraph interface G { val b: Box<Int>\n@Provides fun i(): Int = 1\n@Provides fun <T> box(t: T): Box<T> = Box(t) }",
+			msg: "6:16: type parameters on `@Provides` and `@Binds` functions need derived bindings, which are disabled."},
+		"ambiguous derived binding": {src: "class Box<T>(val v: T)\n@DependencyGraph interface G { val b: Box<Int>\n@Provides fun i(): Int = 1\n" +
+			"@Provides fun <T> a(t: T): Box<T> = Box(t)\n@Provides fun <T> b(t: T): Box<T> = Box(t) }",
+			options: map[string]string{"enable-derived-bindings": "true"},
+			msg:     "[Metro/AmbiguousDerivedBinding] `Box<Int>` matches the generic providers `G.a` and `G.b`."},
+		"unit accessor": {src: "@DependencyGraph interface G { fun Int.f() }", msg: "graph accessor members must have a return type and cannot be Unit."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "a.kt")
@@ -2359,6 +2364,13 @@ func TestMetroClassPath(t *testing.T) {
 			lib:  "class Unused",
 			app:  "@Inject class S {\n@Inject lateinit var self: Lazy<S>\nval n = count++\ncompanion object { var count = 0 }\n}\n@SingleIn(AppScope::class) @Inject class T {\n@Inject lateinit var self: Provider<T>\nlateinit var lz: Lazy<T>\n@Inject fun take(f: Lazy<T>) { lz = f }\n}\n@DependencyGraph(AppScope::class) interface G { val s: S\nval t: T }\nfun main() {\nval g = createGraph<G>()\nval s = g.s\nval t = g.t\nprintln(\"${s.n} ${s.self.value.n} ${s.self.value.self.value.n} ${t.self() === t} ${t.lz.value === t}\")\n}",
 			want: "0 1 2 true true\n",
+		},
+		"members injector of a class of the class path": {
+			// Metro 1.6.0's code fails here, with a ClassCastException, as
+			// it passes the superclass's members' values in another order.
+			lib:  "@HasMemberInjections abstract class View { @Inject lateinit var title: String\nvar width = 0\n@Inject fun measure(@Named(\"w\") w: Int) { width = w } }\nclass Screen : View() { @Inject lateinit var sub: Lazy<String> }",
+			app:  "@DependencyGraph interface G { val screens: MembersInjector<Screen>\n@Provides fun t(): String = \"t\"\n@Provides @Named(\"w\") fun w(): Int = 3 }\nfun main() { val s = Screen(); createGraph<G>().screens.injectMembers(s); println(\"${s.title} ${s.width} ${s.sub.value}\") }",
+			want: "t 3 t\n",
 		},
 		"graph factory class": {
 			lib:  "@DependencyGraph interface LibGraph {\nval tag: String\n@DependencyGraph.Factory abstract class Factory { abstract fun create(@Provides tag: String): LibGraph }\n}",
@@ -2438,6 +2450,23 @@ func metroInteropJars() (all, api []string) {
 
 const daggerInterop = "interop-include-dagger-annotations"
 
+// anvilJar returns the jar of Anvil's annotations, from KC_ANVIL_JAR or
+// Gradle's cache, or "".
+func anvilJar() string {
+	if jar := os.Getenv("KC_ANVIL_JAR"); jar != "" {
+		return jar
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	jars, _ := filepath.Glob(filepath.Join(home, ".gradle/caches/modules-2/files-2.1/com.squareup.anvil/annotations/2.5.1/*/annotations-2.5.1.jar"))
+	if len(jars) == 0 {
+		return ""
+	}
+	return jars[0]
+}
+
 // TestMetroInterop compiles testdata/metro-interop/app, Dagger components
 // and modules and javax and Jakarta injection, with kc's Metro plugin and
 // its option interop-include-dagger-annotations, against a library,
@@ -2515,6 +2544,7 @@ func TestMetroInteropKC(t *testing.T) {
 		options map[string]string
 		want    string // or the error
 		feature bool
+		anvil   bool // needs Anvil's annotations (see anvilJar)
 	}{
 		"java module": {
 			java: "package jm;\nimport dagger.Module; import dagger.Provides; import javax.inject.Inject; import javax.inject.Named;\n" +
@@ -2554,16 +2584,99 @@ func TestMetroInteropKC(t *testing.T) {
 			options: map[string]string{"custom-inject": "app/MyInject", "custom-qualifier": "app/MyQualifier", "custom-provider": "app/MyProvider"},
 			want:    "q 2\n",
 		},
-		"binds optional of": {
-			app:     "import dagger.*\n@Module interface M { @BindsOptionalOf fun s(): String }\n@Component(modules = [M::class]) interface G",
-			options: map[string]string{daggerInterop: "true"},
-			want:    "BindsOptionalOf",
+		"custom optional binding": {
+			app: "import dev.zacsweers.metro.*\nannotation class MyOptional\n" +
+				"@DependencyGraph interface G {\n@MyOptional val s: String get() = \"none\"\n@MyOptional val n: Long get() = 0L\n@Provides fun str(): String = \"q\" }\n" +
+				"fun main() { val g = createGraph<G>(); println(\"${g.s} ${g.n}\") }",
+			options: map[string]string{"custom-optional-binding": "app/MyOptional"},
+			want:    "q 0\n",
+		},
+		"custom contribution annotations": {
+			app: "import dev.zacsweers.metro.*\nimport kotlin.reflect.KClass\n" +
+				"annotation class MyTo(val scope: KClass<*>)\nannotation class MyBinding(val scope: KClass<*>)\nannotation class MyIntoSet(val scope: KClass<*>)\n" +
+				"abstract class S private constructor()\ninterface Svc { fun s(): String }\n" +
+				"@MyBinding(S::class) class Impl : Svc { override fun s() = \"impl\" }\n@MyIntoSet(S::class) class InSet : Svc { override fun s() = \"set\" }\n" +
+				"@MyTo(S::class) interface Extra { @Provides fun n(): Int = 3 }\n" +
+				"@DependencyGraph(S::class) interface G { val svc: Svc\nval set: Set<Svc>\nval n: Int }\n" +
+				"fun main() { val g = createGraph<G>(); println(\"${g.svc.s()} ${g.set.map { it.s() }} ${g.n}\") }",
+			options: map[string]string{"custom-contributes-to": "app/MyTo", "custom-contributes-binding": "app/MyBinding", "custom-contributes-into-set": "app/MyIntoSet"},
+			want:    "impl [set] 3\n",
+		},
+		"derived bindings": {
+			app: "import dev.zacsweers.metro.*\n" +
+				"interface Repo<T> { fun get(): T }\nclass RepoImpl<T>(val t: T) : Repo<T> { override fun get() = t }\nclass Box<T>(val v: T)\n" +
+				"@SingleIn(AppScope::class) class Counter<T>(val t: T)\nclass Wrap<T> @Inject constructor(val t: T) { var tag = \"inject\" }\n" +
+				"@GraphExtension interface Ext { val b: Box<Long> }\n" +
+				"@SingleIn(AppScope::class) @DependencyGraph(AppScope::class) interface G {\nval r: Repo<String>\nval bs: Box<String>\nval bi: Box<Int>\nval bb: Box<Box<Int>>\n" +
+				"val c1: Counter<String>\nval c2: Counter<String>\nval w: Wrap<Int>\nval ext: Ext\n" +
+				"@Provides fun s(): String = \"s\"\n@Provides fun i(): Int = 3\n@Provides fun l(): Long = 7L\n" +
+				"@Provides fun <T> repoImpl(t: T): RepoImpl<T> = RepoImpl(t)\n@Binds fun <T> bind(impl: RepoImpl<T>): Repo<T>\n" +
+				"@Provides fun <T> box(t: T): Box<T> = Box(t)\n@Provides fun boxInt(): Box<Int> = Box(42)\n@Provides fun <T> bbox(b: Box<T>): Box<Box<T>> = Box(Box(b.v))\n" +
+				"@SingleIn(AppScope::class) @Provides fun <T> counter(t: T): Counter<T> = Counter(t)\n" +
+				"@Provides fun <T : Any> wrap(t: T): Wrap<T> = Wrap(t).also { it.tag = \"derived\" } }\n" +
+				"fun main() { val g = createGraph<G>(); println(\"${g.r.get()} ${g.bs.v} ${g.bi.v} ${g.bb.v.v} ${g.c1 === g.c2} ${g.w.tag} ${g.ext.b.v}\") }",
+			options: map[string]string{"enable-derived-bindings": "true"},
+			want:    "s s 42 42 true derived 7\n",
+		},
+		"no companions": {
+			app: "import dev.zacsweers.metro.*\n" +
+				"@DependencyGraph interface H { val n: Int\n@DependencyGraph.Factory interface F { fun create(@Provides n: Int): H } }\n" +
+				"@DependencyGraph interface A { val n: Int\n@DependencyGraph.Factory abstract class F { abstract fun create(@Provides n: Int): A } }\n" +
+				"@DependencyGraph interface G { val s: String\n@Provides fun s(): String = \"g\"\ncompanion object { val x = 1 } }\n" +
+				"fun use(f: H.F) = f.create(9).n\n" +
+				"fun main() { println(\"${createGraph<G>().s} ${createGraphFactory<H.F>().create(4).n} ${use(createGraphFactory())} ${createGraphFactory<A.F>().create(5).n} \" +\n" +
+				"\"${H::class.java.declaredClasses.map { it.simpleName }.sorted()} ${G.Companion::class.java.declaredMethods.map { it.name }} ${H.F::class.java.declaredClasses.map { it.simpleName }}\") }",
+			options: map[string]string{"companion-mode": "none"},
+			want:    "g 4 9 5 [F, Impl] [getX] [Impl]\n",
+		},
+		"anvil": {
+			app: "import com.squareup.anvil.annotations.*\nimport dagger.*\nimport dagger.multibindings.StringKey\nimport javax.inject.Inject\n" +
+				"abstract class S private constructor()\nabstract class Sub private constructor()\ninterface Svc { fun s(): String }\ninterface Other\n" +
+				"@ContributesBinding(S::class, boundType = Svc::class) class Impl @Inject constructor() : Svc, Other { override fun s() = \"impl\" }\n" +
+				"@ContributesMultibinding(S::class) @StringKey(\"k\") class InMap @Inject constructor() : Svc { override fun s() = \"map\" }\n" +
+				"@ContributesMultibinding(S::class) class A1 @Inject constructor() : Svc { override fun s() = \"a1\" }\n" +
+				"@ContributesMultibinding(S::class) class A2 @Inject constructor() : Svc { override fun s() = \"a2\" }\n" +
+				"@ContributesMultibinding(S::class, replaces = [A2::class]) class A3 @Inject constructor() : Svc { override fun s() = \"a3\" }\n" +
+				"@ContributesTo(S::class) @Module object Extra { @Provides fun n(): Int = 3 }\n" +
+				"@MergeSubcomponent(Sub::class) interface Child { val svc: Svc\n@Subcomponent.Factory interface F { fun create(): Child } }\n" +
+				"@ContributesTo(S::class) interface Parent { fun child(): Child.F\nval n: Int }\n" +
+				"@MergeComponent(S::class, exclude = [A1::class]) interface G { val svc: Svc\nval set: Set<Svc>\nval map: Map<String, Svc> }\n" +
+				"fun main() { val g = dev.zacsweers.metro.createGraph<G>(); val p = g as Parent\n" +
+				"println(\"${g.svc.s()} ${g.set.map { it.s() }} ${g.map.mapValues { it.value.s() }} ${p.child().create().svc.s()} ${p.n}\") }",
+			options: map[string]string{"interop-include-anvil-annotations": "true", daggerInterop: "true", "interop-include-javax-annotations": "true"},
+			want:    "impl [a3] {k=map} impl 3\n",
+			anvil:   true,
+		},
+		"anvil subcomponent contribution": {
+			app: "import com.squareup.anvil.annotations.*\nabstract class S private constructor()\n" +
+				"@ContributesSubcomponent(S::class, parentScope = Unit::class) interface Child\nfun main() {}",
+			options: map[string]string{"interop-include-anvil-annotations": "true"},
+			want:    "kc can't compile Anvil's @ContributesSubcomponent",
 			feature: true,
+			anvil:   true,
+		},
+		"custom origin": {
+			app: "import dev.zacsweers.metro.*\nimport kotlin.reflect.KClass\nannotation class MyOrigin(val value: KClass<*>)\n" +
+				"abstract class S private constructor()\ninterface Svc { fun s(): String }\n" +
+				"@ContributesIntoSet(S::class) @Inject class Impl : Svc { override fun s() = \"impl\" }\n" +
+				"@MyOrigin(Impl::class) @ContributesIntoSet(S::class) @Inject class Gen : Svc { override fun s() = \"gen\" }\n" +
+				"@ContributesIntoSet(S::class) @Inject class Other : Svc { override fun s() = \"other\" }\n" +
+				"@DependencyGraph(S::class, excludes = [Impl::class]) interface G { val set: Set<Svc> }\n" +
+				"fun main() { println(createGraph<G>().set.map { it.s() }) }",
+			options: map[string]string{"custom-origin": "app/MyOrigin"},
+			want:    "[other]\n",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			appDir, appOut := t.TempDir(), t.TempDir()
 			ccp := cp
+			if tc.anvil {
+				jar := anvilJar()
+				if jar == "" {
+					t.Skip("Anvil's annotations 2.5.1 not found in Gradle's cache: set KC_ANVIL_JAR to its jar")
+				}
+				ccp = append(slices.Clone(cp), jar)
+			}
 			if tc.java != "" {
 				javac, err := exec.LookPath("javac")
 				if err != nil {

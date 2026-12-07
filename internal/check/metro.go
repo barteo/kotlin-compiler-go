@@ -50,6 +50,9 @@ type MetroPlan struct {
 	calls map[string]map[syntax.Pos]string
 	// Files are source files to compile with the module: the hints.
 	Files []MetroFile
+	// noCompanions is companion-mode NONE: graphs get no companion
+	// objects, and their factories an object Impl nested in them.
+	noCompanions bool
 }
 
 // MetroFile is a source file of the plan.
@@ -153,13 +156,22 @@ func (m *metroAnalysis) options(opts map[string]string) error {
 			m.contributesAsInject = v != "false"
 		case key == "enable-function-providers":
 			m.functionProviders = v != "false"
+		case key == "enable-derived-bindings":
+			m.derivedBindings = strings.TrimSpace(v) == "true"
 		case key == "optional-binding-behavior":
 			if v != "DEFAULT" && v != "" {
 				return fmt.Errorf("Metro option %s=%s is not supported", key, v)
 			}
 		case key == "companion-mode":
 			// Metro reads companion-object and COMPANION_OBJECT alike.
-			if mode := strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(v), "-", "_")); mode != def && mode != "" {
+			switch mode := strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(v), "-", "_")); mode {
+			case def, "":
+			case "NONE":
+				m.plan.noCompanions = true
+			case "COMPANION_BLOCK", "COMPATIBILITY":
+				// kc has no -Xcompanion-blocks, without which Metro refuses them.
+				return fmt.Errorf("companion-mode=%s requires -Xcompanion-blocks or -Xcompanion-blocks-and-extensions.", strings.ToLower(strings.ReplaceAll(mode, "_", "-")))
+			default:
 				return fmt.Errorf("Metro option %s=%s is not supported", key, v)
 			}
 		case metroInteropOptions[key]:
@@ -179,6 +191,7 @@ var metroInteropOptions = map[string]bool{
 	"interop-include-javax-annotations":   true,
 	"interop-include-jakarta-annotations": true,
 	"interop-include-dagger-annotations":  true,
+	"interop-include-anvil-annotations":   true,
 	// Metro then calls the factories that Dagger generated for the class
 	// path's declarations, and kc calls the declarations themselves.
 	"enable-dagger-runtime-interop": true,
@@ -192,6 +205,9 @@ func metroRoles(opts map[string]string) (*mRoles, error) {
 	on := func(key string) bool { return strings.TrimSpace(opts[key]) == "true" }
 	if on("interop-include-dagger-annotations") {
 		rs.dagger()
+	}
+	if on("interop-include-anvil-annotations") {
+		rs.anvil()
 	}
 	if on("interop-include-javax-annotations") {
 		rs.javax("javax/inject")
@@ -328,7 +344,13 @@ func (c *Checker) metroInsert() {
 				c.errorf(x.P, "", "metro: %v", err)
 				return
 			}
+			args := x.Args
 			*x = *r
+			if len(x.Args) == 0 {
+				// A dynamic graph's constructor, or its factory's, takes
+				// the call's binding containers.
+				x.Args = args
+			}
 		})
 	}
 }
@@ -356,11 +378,12 @@ func parseExpr(path string, p syntax.Pos, src string) (*syntax.Call, error) {
 }
 
 // metroCalls calls f for each call in the file's code that may be one of
-// createGraph or createGraphFactory: a call by a simple or qualified name
-// of them with one type argument.
+// createGraph, createGraphFactory, createDynamicGraph or
+// createDynamicGraphFactory: a call by a simple or qualified name of them
+// with one type argument, and arguments only if dynamic.
 func metroCalls(file *syntax.File, f func(*syntax.Call)) {
 	allCalls(file, func(x *syntax.Call) {
-		if len(x.TypeArgs) != 1 || len(x.Args) != 0 {
+		if len(x.TypeArgs) != 1 {
 			return
 		}
 		name := ""
@@ -370,10 +393,18 @@ func metroCalls(file *syntax.File, f func(*syntax.Call)) {
 		case *syntax.Member:
 			name = fn.Name
 		}
-		if name == "createGraph" || name == "createGraphFactory" {
+		if metroCreateFuns[name] && (len(x.Args) == 0 || isDynamicCreate(name)) {
 			f(x)
 		}
 	})
+}
+
+// metroCreateFuns are Metro's functions that create graphs, whose calls
+// the plugin replaces.
+var metroCreateFuns = map[string]bool{"createGraph": true, "createGraphFactory": true, "createDynamicGraph": true, "createDynamicGraphFactory": true}
+
+func isDynamicCreate(name string) bool {
+	return name == "createDynamicGraph" || name == "createDynamicGraphFactory"
 }
 
 // metroIntrinsics reports the calls of Metro's createGraph functions that
@@ -384,10 +415,55 @@ func (c *Checker) metroIntrinsics() {
 		return
 	}
 	allCalls(c.file, func(x *syntax.Call) {
-		if x.Sym != nil && x.Sym.Facade == "dev/zacsweers/metro/CreateGraphKt" {
-			c.unsupported(x.P, "metro", "kc can't compile this call of %s", x.Sym.Name)
+		if x.Sym == nil || x.Sym.Facade != "dev/zacsweers/metro/CreateGraphKt" {
+			return
 		}
+		if !isDynamicCreate(x.Sym.Name) && c.metroInferred(x) {
+			return
+		}
+		c.unsupported(x.P, "metro", "kc can't compile this call of %s", x.Sym.Name)
 	})
+}
+
+// metroInferred replaces a call of createGraph or createGraphFactory
+// whose type argument Kotlin inferred from where the plan doesn't look,
+// as a parameter's type, with the graph's companion, as the plan's calls
+// are, now that checking has inferred it; it reports whether it did.
+func (c *Checker) metroInferred(x *syntax.Call) bool {
+	t := x.T
+	if t.K != types.Class || t.N || t.C.Local || t.C.Anonymous {
+		return false
+	}
+	m := newMetroAnalysis(c.u, nil)
+	var src string
+	if c.u.metro != nil {
+		m.plan.noCompanions = c.u.metro.noCompanions
+	}
+	if x.Sym.Name == "createGraph" {
+		t.C.Ensure()
+		switch {
+		case isSource(t.C):
+			src = metroClassName(t.C) + ".Impl()"
+		case t.C.Companion == nil:
+			return false
+		default:
+			src = metroGraphCall(t.C)
+		}
+	} else if src = m.factoryCall(t.C); src == "" {
+		return false
+	}
+	r, err := parseExpr(c.file.Path, x.P, src)
+	if err != nil {
+		return false
+	}
+	nerrs := len(c.errs)
+	if rt := c.expr(r, t); len(c.errs) > nerrs || rt.K != types.Class || !rt.C.IsSubclassOf(t.C) && rt.C != t.C {
+		c.errs = c.errs[:nerrs]
+		return false
+	}
+	*x = *r
+	x.T = t
+	return true
 }
 
 // allCalls calls f for each call in the file's code.

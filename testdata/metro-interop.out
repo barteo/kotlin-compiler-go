@@ -10,3 +10,5 @@ bob eve true 0 1
 hello, bob
 8080 ada
 disk@42 8080
+Optional[text] Optional.empty Optional[text] Optional.empty
+text 4

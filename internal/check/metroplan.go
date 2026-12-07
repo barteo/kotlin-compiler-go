@@ -2,7 +2,9 @@ package check
 
 import (
 	"fmt"
+	"hash/fnv"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 
@@ -44,6 +46,7 @@ const (
 	mOnGraphClose          = "dev/zacsweers/metro/OnGraphClose"
 	mLifecycleState        = "dev.zacsweers.metro.internal.GraphLifecycleState"
 	mProvider              = "dev/zacsweers/metro/Provider"
+	mMembersInjector       = "dev/zacsweers/metro/MembersInjector"
 	mNothing               = "kotlin/Nothing"
 )
 
@@ -71,6 +74,19 @@ const (
 	rQualifier
 	rScope
 	rMapKey
+	// rOptionalBinding is Metro's @OptionalBinding: an accessor with a
+	// default body, which applies if the graph has no binding.
+	rOptionalBinding
+	// rBindsOptionalOf is Dagger's @BindsOptionalOf, which Metro has no
+	// annotation of its own for.
+	rBindsOptionalOf
+	// The contribution annotations, whose others annsOf reads as Metro's.
+	rContributesTo
+	rContributesBinding
+	rContributesIntoSet
+	// rOrigin is Metro's @Origin: a class that another generated, which
+	// is replaced or excluded with it.
+	rOrigin
 	rProvider // a type
 	rLazy     // a type
 	nRoles
@@ -82,7 +98,9 @@ var metroRoleClass = [nRoles]string{
 	rProvides: mProvides, rBinds: mBinds, rIntoSet: mIntoSet, rIntoMap: mIntoMap, rElementsIntoSet: mElementsIntoSet,
 	rMultibinds: mMultibinds, rBindingContainer: mBindingContainer, rGraph: mDependencyGraph, rGraphFactory: mGraphFactory,
 	rGraphExtension: mGraphExtension, rGraphExtensionFactory: mGraphExtensionFactory, rQualifier: mQualifier,
-	rScope: mScope, rMapKey: mMapKey, rProvider: mProvider, rLazy: "kotlin/Lazy",
+	rScope: mScope, rMapKey: mMapKey, rOptionalBinding: "dev/zacsweers/metro/OptionalBinding",
+	rContributesTo: mContributesTo, rContributesBinding: mContributesBinding, rContributesIntoSet: mContributesIntoSet,
+	rOrigin: "dev/zacsweers/metro/Origin", rProvider: mProvider, rLazy: "kotlin/Lazy",
 }
 
 // metroCustomOptions are Metro's custom-* options that kc implements,
@@ -95,7 +113,9 @@ var metroCustomOptions = map[string]mRole{
 	"custom-dependency-graph": rGraph, "custom-dependency-graph-factory": rGraphFactory,
 	"custom-graph-extension": rGraphExtension, "custom-graph-extension-factory": rGraphExtensionFactory,
 	"custom-qualifier": rQualifier, "custom-scope": rScope, "custom-map-key": rMapKey,
-	"custom-provider": rProvider, "custom-lazy": rLazy,
+	"custom-provider": rProvider, "custom-lazy": rLazy, "custom-optional-binding": rOptionalBinding,
+	"custom-contributes-to": rContributesTo, "custom-contributes-binding": rContributesBinding,
+	"custom-contributes-into-set": rContributesIntoSet, "custom-origin": rOrigin,
 }
 
 // mRoles are the classes of each role, by internal name.
@@ -136,6 +156,17 @@ func (rs *mRoles) javax(pkg string) {
 
 // dagger adds Dagger's annotations and types, and javax.inject's and
 // jakarta.inject's, as Metro's includeDaggerAnnotations.
+// anvil adds Anvil's annotations, which Metro reads as its own: its
+// contributions, @MergeComponent and @MergeSubcomponent.
+func (rs *mRoles) anvil() {
+	const a = "com/squareup/anvil/annotations/"
+	rs.add(rContributesTo, a+"ContributesTo")
+	rs.add(rContributesBinding, a+"ContributesBinding")
+	rs.add(rContributesIntoSet, a+"ContributesMultibinding")
+	rs.add(rGraph, a+"MergeComponent")
+	rs.add(rGraphExtension, a+"MergeSubcomponent")
+}
+
 func (rs *mRoles) dagger() {
 	rs.add(rAssisted, "dagger/assisted/Assisted")
 	rs.add(rAssistedFactory, "dagger/assisted/AssistedFactory")
@@ -145,6 +176,7 @@ func (rs *mRoles) dagger() {
 	rs.add(rIntoSet, "dagger/multibindings/IntoSet")
 	rs.add(rMultibinds, "dagger/multibindings/Multibinds")
 	rs.add(rMapKey, "dagger/MapKey")
+	rs.add(rBindsOptionalOf, "dagger/BindsOptionalOf")
 	rs.add(rBindingContainer, "dagger/Module")
 	rs.add(rBinds, "dagger/Binds")
 	rs.add(rGraph, "dagger/Component")
@@ -204,12 +236,18 @@ type metroAnalysis struct {
 	// contributesAsInject and functionProviders are Metro's options of
 	// those names.
 	contributesAsInject, functionProviders bool
+	// derivedBindings is enable-derived-bindings: @Provides and @Binds
+	// functions with type parameters bind the types they return for each
+	// of their type arguments.
+	derivedBindings bool
 	// roles are the annotations and types of each role.
 	roles *mRoles
 
 	classfiles map[string]*classfile.Annotated
 	classAnns  map[*types.ClassSym][]*mAnn
 	metas      map[string]mMeta
+	// dynamics are the dynamic graphs' classes written, by qualified name.
+	dynamics map[string]bool
 }
 
 // mMeta is what an annotation class is to Metro.
@@ -222,7 +260,7 @@ func newMetroAnalysis(u *Universe, checkers []*Checker) *metroAnalysis {
 	m := &metroAnalysis{u: u, checkers: checkers, checkerOf: map[*types.ClassSym]*Checker{},
 		plan:                &MetroPlan{members: map[string][]string{}, supers: map[string][]string{}, calls: map[string]map[syntax.Pos]string{}},
 		contributesAsInject: true, functionProviders: true, roles: newRoles(),
-		classfiles: map[string]*classfile.Annotated{}, classAnns: map[*types.ClassSym][]*mAnn{}, metas: map[string]mMeta{}}
+		classfiles: map[string]*classfile.Annotated{}, classAnns: map[*types.ClassSym][]*mAnn{}, metas: map[string]mMeta{}, dynamics: map[string]bool{}}
 	for _, c := range checkers {
 		for _, d := range c.classes {
 			if d.Sym != nil {
@@ -248,6 +286,9 @@ func (m *metroAnalysis) run() {
 				continue
 			}
 			m.contributions(c, d)
+			m.memberInjectionSite(c, d)
+			m.derivedSite(c, d)
+			m.anvilSite(c, d)
 		}
 	}
 	for _, c := range m.checkers {
@@ -309,6 +350,18 @@ func (m *metroAnalysis) annsOf(cls *types.ClassSym) []*mAnn {
 			as = append(as, fromClassfile(a))
 		}
 		as = expandContainers(as)
+	}
+	for i, a := range as {
+		for _, r := range []mRole{rContributesTo, rContributesBinding, rContributesIntoSet} {
+			if a.cls != metroRoleClass[r] && m.roles[r][a.cls] {
+				cp := *a
+				cp.cls = metroRoleClass[r]
+				if r == rContributesIntoSet && m.mapKeyAnn(as) != nil {
+					cp.cls = mContributesIntoMap // as Anvil's @ContributesMultibinding with a map key
+				}
+				as[i] = &cp
+			}
+		}
 	}
 	m.classAnns[cls] = as
 	return as
@@ -417,6 +470,10 @@ type mMember struct {
 	// static is set on a Java class's static method, which only a
 	// binding container's @Provides is.
 	static bool
+	// typeParams are a function's own, which a derived binding's
+	// typeArgs, Kotlin, give in its calls.
+	typeParams []*types.TypeParamSym
+	typeArgs   string
 }
 
 // subst returns mm with its types substituted by s.
@@ -492,7 +549,7 @@ func (m *metroAnalysis) declared(cls *types.ClassSym) []*mMember {
 				if f == nil || f.Static {
 					continue
 				}
-				mm := &mMember{name: f.Name, owner: cls, ret: f.Ret, params: f.Params, abstract: f.Abstract, suspend: f.Suspend, anns: c.fromSource(md.Annotations, cls)}
+				mm := &mMember{name: f.Name, owner: cls, ret: f.Ret, params: f.Params, abstract: f.Abstract, suspend: f.Suspend, anns: c.fromSource(md.Annotations, cls), typeParams: f.TypeParams}
 				if md.Recv != nil && md.RecvSym != nil {
 					t := md.RecvSym.Type
 					mm.recv = &t
@@ -561,7 +618,7 @@ func (m *metroAnalysis) declared(cls *types.ClassSym) []*mMember {
 				continue
 			}
 			am, as := methodAnns(f.JVM() + types.FunDesc(f))
-			mm := &mMember{name: f.Name, owner: cls, ret: f.Ret, params: f.Params, abstract: f.Abstract, suspend: f.Suspend, anns: as, static: f.Static}
+			mm := &mMember{name: f.Name, owner: cls, ret: f.Ret, params: f.Params, abstract: f.Abstract, suspend: f.Suspend, anns: as, static: f.Static, typeParams: f.TypeParams}
 			off := 0
 			if f.Ext {
 				t := f.Recv
@@ -795,6 +852,78 @@ func (m *metroAnalysis) contributions(c *Checker, d *syntax.ClassDecl) {
 	}
 }
 
+// anvilSite reports the Anvil annotations of a class that kc doesn't
+// implement, with interop-include-anvil-annotations.
+func (m *metroAnalysis) anvilSite(c *Checker, d *syntax.ClassDecl) {
+	const a = "com/squareup/anvil/annotations/"
+	if !m.roles[rContributesTo][a+"ContributesTo"] {
+		return
+	}
+	for _, an := range c.fromSource(d.Annotations, d.Sym) {
+		switch an.cls {
+		case a + "ContributesSubcomponent", a + "compat/MergeModules", a + "compat/MergeInterfaces":
+			m.unsupported(c, d.P, "kc can't compile Anvil's @%s", an.cls[strings.LastIndexByte(an.cls, '/')+1:])
+		case a + "ContributesBinding", a + "ContributesMultibinding":
+			for _, arg := range []string{"priority", "rank"} {
+				if _, ok := an.args[arg]; ok {
+					m.unsupported(c, d.P, "kc can't compile the %s of Anvil's contributions", arg)
+				}
+			}
+		}
+	}
+}
+
+// derivedSite reports, as Metro, the @Provides and @Binds functions of a
+// class that have type parameters while derived bindings are disabled.
+func (m *metroAnalysis) derivedSite(c *Checker, d *syntax.ClassDecl) {
+	if m.derivedBindings {
+		return
+	}
+	for _, md := range d.Members {
+		if f, ok := md.(*syntax.FunDecl); ok && len(f.TypeParams) > 0 {
+			as := c.fromSource(f.Annotations, d.Sym)
+			if m.findRole(as, rProvides) != nil || m.findRole(as, rBinds) != nil {
+				m.errorf(c, f.TypeParams[0].P, "", "type parameters on `@Provides` and `@Binds` functions need derived bindings, which are disabled. Enable the `enable-derived-bindings` compiler option or set `metro.enableDerivedBindings` to true.")
+			}
+		}
+	}
+}
+
+// memberInjectionSite reports a class that declares injected members
+// where Metro doesn't allow them: an interface, or a class that isn't
+// final and isn't annotated @HasMemberInjections.
+func (m *metroAnalysis) memberInjectionSite(c *Checker, d *syntax.ClassDecl) {
+	cls := d.Sym
+	if cls.Object || find(m.annsOf(cls), "dev/zacsweers/metro/HasMemberInjections") != nil {
+		return
+	}
+	for _, md := range d.Members {
+		var as []syntax.Annotation
+		var p syntax.Pos
+		switch md := md.(type) {
+		case *syntax.PropDecl:
+			as, p = md.Annotations, md.P
+		case *syntax.FunDecl:
+			as = md.Annotations
+			p = md.NameP
+		default:
+			continue
+		}
+		if m.findRole(c.fromSource(as, cls), rInject) == nil {
+			continue
+		}
+		switch {
+		case cls.Interface:
+			m.errorf(c, p, "", "only regular classes can have member injections but containing class was INTERFACE.")
+		case !cls.Final:
+			m.errorf(c, d.NameP, "", "non-final class '%s' has declared member injections and must be annotated with @HasMemberInjections.", cls.DisplayName())
+		default:
+			continue
+		}
+		return
+	}
+}
+
 // contributionName is the name of a contributing class's nested
 // interface for a scope, MetroContributionTo and the scope's qualified
 // name.
@@ -830,8 +959,14 @@ func (m *metroAnalysis) hint(cls, scope *types.ClassSym) {
 	if !strings.Contains(top.Name, "/") {
 		imp = "import " + metroClassName(top) + "\n\n" // a class of the default package
 	}
-	src := fmt.Sprintf("@file:JvmName(%q)\npackage metro.hints\n\n%s@kotlin.Deprecated(\"This synthesized declaration should not be used directly\", level = kotlin.DeprecationLevel.HIDDEN)\n@kotlin.Suppress(\"EXPOSED_PARAMETER_TYPE\")\nfun %s(contributed: %s) {}\n",
-		facade, imp, fn, metroClassName(cls))
+	suppress := "" // which would warn of itself
+	for o := cls; o != nil; o = o.Outer {
+		if declaredVisibility(o) != syntax.Public {
+			suppress = "@kotlin.Suppress(\"EXPOSED_PARAMETER_TYPE\")\n"
+		}
+	}
+	src := fmt.Sprintf("@file:JvmName(%q)\npackage metro.hints\n\n%s@kotlin.Deprecated(\"This synthesized declaration should not be used directly\", level = kotlin.DeprecationLevel.HIDDEN)\n%sfun %s(contributed: %s) {}\n",
+		facade, imp, suppress, fn, metroClassName(cls))
 	m.plan.Files = append(m.plan.Files, MetroFile{Path: "metro/hints/" + facade + ".kt", Src: src})
 }
 
@@ -894,6 +1029,12 @@ func (m *metroAnalysis) implicitKey(key *mAnn, cls *types.ClassSym) *mAnn {
 
 // boundType returns the type a contribution annotation binds a class as.
 func (m *metroAnalysis) boundType(cls *types.ClassSym, a *mAnn) (types.Type, error) {
+	if b, ok := a.args["boundType"]; ok && b.tag == 'c' && b.class != mNothing && b.class != "kotlin/Unit" {
+		// Anvil's.
+		if k := m.class(b.class); k != nil {
+			return types.ClassType(k), nil
+		}
+	}
 	if b, ok := a.args["binding"]; ok && b.ann != nil && len(b.ann.typeArgs) == 1 && b.ann.typeArgs[0].K != types.Nothing {
 		t := b.ann.typeArgs[0]
 		if t.K != types.Class {
@@ -962,6 +1103,11 @@ func (m *metroAnalysis) graphCalls(c *Checker) {
 		cls := t.C
 		var src string
 		switch {
+		case isDynamicCreate(fn):
+			src = m.dynamicGraph(c, s.x, s.cls, cls, fn == "createDynamicGraphFactory")
+			if src == "" {
+				continue // reported
+			}
 		case fn == "createGraph" && isSource(cls) && m.findRole(m.annsOf(cls), rGraph) != nil:
 			// The module's own graph's class, which the companion's
 			// invoke() returns, but which a delegation of the companion
@@ -986,6 +1132,114 @@ func (m *metroAnalysis) graphCalls(c *Checker) {
 	}
 }
 
+// dynamicGraph writes the class of the dynamic graph that call x of
+// createDynamicGraph, or of createDynamicGraphFactory if factory is set,
+// in class scope or at top level, creates of graph class g, or of the graph
+// of factory class g, and returns the Kotlin expression that, with the
+// call's arguments, replaces it; or "" after reporting why it can't. As
+// Metro, it writes one class for each graph and set of binding containers,
+// in the package of the call's file, whose containers' bindings replace
+// the graph's.
+func (m *metroAnalysis) dynamicGraph(c *Checker, x *syntax.Call, scope, g *types.ClassSym, factory bool) string {
+	graph := g
+	if factory {
+		graph = m.outer(g)
+		if graph == nil || m.findRole(m.annsOf(g), rGraphFactory) == nil {
+			m.errorf(c, x.P, "", "%s is not a Metro graph factory", g.DisplayName())
+			return ""
+		}
+	}
+	a := m.findRole(m.annsOf(graph), rGraph)
+	if a == nil {
+		m.errorf(c, x.P, "", "%s is not a Metro graph", graph.DisplayName())
+		return ""
+	}
+	var containers []*types.ClassSym
+	var names []string
+	for _, arg := range x.Args {
+		e := arg
+		if call, ok := e.(*syntax.Call); ok {
+			e = call.Fun
+		}
+		name := qualifiedName(e)
+		var k *types.ClassSym
+		if name != "" {
+			if t := c.metroResolve(&syntax.TypeRef{P: x.P, Name: name}, scope); t.K == types.Class {
+				k = t.C
+			}
+		}
+		if k != nil && !k.Local && m.findRole(m.annsOf(k), rBindingContainer) == nil {
+			m.errorf(c, rootPos(e), "", "`%s` only accepts concrete, non-local binding container types as arguments. '%s' is not a binding container.", x.Sym.Name, k.DisplayName())
+			return ""
+		}
+		if k == nil || len(k.TypeParams) > 0 {
+			m.unsupported(c, x.P, "kc can't tell the binding container that an argument of %s is: pass an object or call a container's constructor", qualifiedName(x.Fun))
+			return ""
+		}
+		containers = append(containers, k)
+		names = append(names, k.Name)
+	}
+	h := fnv.New32a()
+	fmt.Fprintf(h, "%s|%s", graph.Name, strings.Join(names, ","))
+	name := fmt.Sprintf("Dynamic%sImpl_%05x", strings.ReplaceAll(graph.DisplayName(), ".", ""), h.Sum32()&0xfffff)
+	qual := name
+	if c.file.Package != "" {
+		qual = c.file.Package + "." + name
+	}
+	if !m.dynamics[qual] {
+		m.dynamics[qual] = true
+		gc := c
+		if oc := m.checkerOf[graph]; oc != nil {
+			gc = oc
+		}
+		gr := m.newGraph(gc, graph, x.P, nil)
+		gr.c, gr.pos = c, x.P // its errors are the call's
+		gr.impl, gr.dynamic = name, containers
+		if !gr.setup(a, rGraphFactory, "@DependencyGraph.Factory") {
+			return ""
+		}
+		if factory && gr.factory != g {
+			m.errorf(c, x.P, "", "%s is not the factory of graph %s", g.DisplayName(), graph.DisplayName())
+			return ""
+		}
+		if !factory && gr.create != nil && len(gr.create.params) > 0 {
+			m.errorf(c, x.P, "", "graph %s has a factory: call createDynamicGraphFactory", graph.DisplayName())
+			return ""
+		}
+		if !gr.resolveAccessors() {
+			return ""
+		}
+		if factory {
+			var ps, as []string
+			for i, k := range containers {
+				ps = append(ps, fmt.Sprintf("private val `$d%d`: %s", i, metroClassName(k)))
+				as = append(as, fmt.Sprintf("`$d%d`", i))
+			}
+			params, args := createParams(gr.create)
+			if args != "" {
+				as = append(as, args)
+			}
+			ret, _ := kotlinTypeSrc(gr.create.ret)
+			fs := metroClassName(g)
+			if !g.Interface {
+				fs += "()"
+			}
+			gr.fields = append(gr.fields, fmt.Sprintf("class Factory(%s) : %s {\noverride fun %s(%s): %s = %s(%s)\n}",
+				strings.Join(ps, ", "), fs, backtick(gr.create.name), params, ret, name, strings.Join(as, ", ")))
+		}
+		src := gr.class("internal class " + name)
+		if c.file.Package != "" {
+			src = "package " + c.file.Package + "\n\n" + src
+		}
+		dir := strings.ReplaceAll(c.file.Package, ".", "/")
+		m.plan.Files = append(m.plan.Files, MetroFile{Path: path.Join("metro/dynamic", dir, name+".kt"), Src: src})
+	}
+	if factory {
+		return qual + ".Factory()"
+	}
+	return qual + "()"
+}
+
 // factoryCall returns the Kotlin expression for createGraphFactory of
 // factory class f.
 func (m *metroAnalysis) factoryCall(f *types.ClassSym) string {
@@ -994,6 +1248,9 @@ func (m *metroAnalysis) factoryCall(f *types.ClassSym) string {
 		return ""
 	}
 	if isSource(g) {
+		if m.plan.noCompanions {
+			return "kotlin.run { " + metroClassName(f) + ".Impl }" // see mGraph.write
+		}
 		if !f.Interface {
 			return metroClassName(g) + ".Companion.factory()" // see mGraph.write
 		}
@@ -1074,16 +1331,16 @@ func metroCallsIn(file *syntax.File, f func(*syntax.Call, *syntax.ClassDecl)) {
 func (c *Checker) inferGraphTypeArgs() {
 	set := func(x syntax.Expr, ref *syntax.TypeRef) {
 		call, ok := x.(*syntax.Call)
-		if !ok || ref == nil || len(call.TypeArgs) != 0 || len(call.Args) != 0 {
+		if !ok || ref == nil || len(call.TypeArgs) != 0 {
 			return
 		}
 		switch f := call.Fun.(type) {
 		case *syntax.Ident:
-			if f.Name != "createGraph" && f.Name != "createGraphFactory" || !c.importsMetroFun(f.Name) {
+			if !metroCreateFuns[f.Name] || len(call.Args) != 0 && !isDynamicCreate(f.Name) || !c.importsMetroFun(f.Name) {
 				return
 			}
 		case *syntax.Member:
-			if f.Name != "createGraph" && f.Name != "createGraphFactory" || qualifiedName(f.X) != metroPkg {
+			if !metroCreateFuns[f.Name] || len(call.Args) != 0 && !isDynamicCreate(f.Name) || qualifiedName(f.X) != metroPkg {
 				return
 			}
 		default:
