@@ -73,6 +73,7 @@ func init() {
 		{`^unexpected trailing lambda on a new line`, "UNEXPECTED_TRAILING_LAMBDA_ON_A_NEW_LINE"},
 		{`^only one lambda expression is allowed outside a parenthesized argument list`, "MANY_LAMBDA_EXPRESSION_ARGUMENTS"},
 		{`^for-loop range must have an 'iterator\(\)' method`, "ITERATOR_MISSING"},
+		{`^annotations cannot be used as annotation arguments`, "ANNOTATION_USED_AS_ANNOTATION_ARGUMENT"},
 		{`^assignments are not expressions`, "ASSIGNMENT_IN_EXPRESSION_CONTEXT"},
 		{`^expected an expression, found a (loop|declaration)`, "EXPRESSION_EXPECTED"},
 		{`^at least one leading whitespace is required`, "LEADING_WHITESPACE_REQUIRED"},

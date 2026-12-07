@@ -425,6 +425,9 @@ func (l *lowerer) stmt1(n psi.NodeRef) syntax.Stmt {
 		op := opOf(n)
 		if k, ok := assignOps[op.NumericKind()]; ok {
 			ops := operands(n)
+			if len(ops) != 2 && l.recovering {
+				ops = withMissingOperands(n) // x += with nothing after
+			}
 			if len(ops) != 2 {
 				l.failAt(l.end(op), "expected an expression")
 			}

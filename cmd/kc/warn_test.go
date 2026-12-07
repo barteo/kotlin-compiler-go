@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -308,5 +309,57 @@ fun objects() = listOf(
 	}
 	if strings.Join(got, ", ") != strings.Join(want, ", ") {
 		t.Errorf("diagnostics:\ngot  %v\nwant %v\noutput:\n%s", got, want, stderr.String())
+	}
+}
+
+// TestRecoveredNames compiles a program with syntax errors whose
+// recovery keeps what kotlinc's raw FIR builder keeps, and checks the
+// names of the diagnostics kc reports there besides the syntax errors:
+// the declaration in a destructuring kotlinc's grammar rejects,
+// var (var x) = p; empty parentheses, a infix (); a return's label
+// without a name, return@ x; and an assignment without its value, x +=.
+func TestRecoveredNames(t *testing.T) {
+	if _, err := classpath.FindJDK(); err != nil {
+		t.Skip(err) // the files are checked only with a class path
+	}
+	dir := t.TempDir()
+	src := filepath.Join(dir, "r.kt")
+	const program = `data class P(val age: Int)
+fun f(p: P) {
+    var (var age) = p
+}
+fun g() {
+    private static final Comparator<B> c = bar();
+}
+fun h(): () -> String = return@ { "x" }
+fun k() {
+    res +=
+}
+`
+	if err := os.WriteFile(src, []byte(program), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var stderr strings.Builder
+	if code, _ := compile([]string{"-features", "-d", filepath.Join(dir, "out"), src}, &stderr, nil); code != 1 {
+		t.Errorf("exit %d, want 1", code)
+	}
+	var got []string
+	for _, line := range strings.Split(stderr.String(), "\n") {
+		if f := strings.Split(line, "\t"); len(f) > 3 && f[3] != "SYNTAX" && f[2] != "dropped" {
+			l, _, _ := strings.Cut(f[1], ":")
+			got = append(got, l+" "+f[3])
+		}
+	}
+	want := []string{
+		"3 VARIABLE_WITH_NO_TYPE_NO_INITIALIZER",
+		"6 UNRESOLVED_REFERENCE", // private
+		"6 UNRESOLVED_REFERENCE", // final
+		"8 REDUNDANT_RETURN",
+		"10 UNRESOLVED_REFERENCE",
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("got  %v\nwant %v\noutput:\n%s", got, want, stderr.String())
 	}
 }

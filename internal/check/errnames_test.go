@@ -64,6 +64,24 @@ func TestErrorNames(t *testing.T) {
 		name, src string
 		want      []string
 	}{
+		// An annotation as an annotation's argument, which kotlinc's
+		// grammar takes for an annotated expression without its
+		// expression: a syntax error after it, and
+		// ANNOTATION_USED_AS_ANNOTATION_ARGUMENT on it, as an argument,
+		// an array literal's element or an arrayOf argument.
+		{"annotations as annotation arguments", `
+annotation class X(val value: Y, val y: Y)
+annotation class W(val value: Array<Y>)
+annotation class Y()
+@X(@Y(), y = Y())
+fun f1() {}
+@W([@Y])
+fun f2() {}
+@W(arrayOf(@Y()))
+fun f3() {}
+@W(arrayOf(Y()))
+fun f4() {}
+`, []string{"5:ANNOTATION_USED_AS_ANNOTATION_ARGUMENT", "5:SYNTAX", "7:ANNOTATION_USED_AS_ANNOTATION_ARGUMENT", "7:SYNTAX", "9:ANNOTATION_USED_AS_ANNOTATION_ARGUMENT", "9:SYNTAX"}},
 		// A local class's member whose type is inferred from its body,
 		// used in its own header's annotations, runs into its type's
 		// resolution in K2; a top-level one, or one typed by its

@@ -1138,6 +1138,13 @@ func lowerRecovering(s *psi.Snapshot) (f *syntax.File, errs []*syntax.Error) {
 // errors of softLists, kc's parser's where kotlinc's parser reports
 // none, are reported only on lines the checker reports no error on:
 // there, the checker's is kotlinc's error.
+// ownSyntaxErrors are the checker's errors judged by the syntax of the
+// declaration they are on alone, which code recovery left out of the
+// line can't be the reason for: kotlinc reports them on what it keeps.
+var ownSyntaxErrors = map[string]bool{
+	"VARIABLE_WITH_NO_TYPE_NO_INITIALIZER": true, // var (var x) = p
+}
+
 func checkRecovered(files []*syntax.File, errLists, softLists [][]*syntax.Error, lib *check.Library, opts Options, major uint16, diags []error, warnings *[]*syntax.Error) error {
 	syntaxLines := map[string]syntax.ErrorLines{}
 	for i, es := range errLists {
@@ -1155,7 +1162,7 @@ func checkRecovered(files []*syntax.File, errLists, softLists [][]*syntax.Error,
 			*warnings = append(*warnings, e)
 			continue
 		}
-		if !syntaxLines[e.File].Hides(e.Pos) {
+		if !syntaxLines[e.File].Hides(e.Pos) || ownSyntaxErrors[e.Name] {
 			diags = append(diags, e)
 			if checkerLines[e.File] == nil {
 				checkerLines[e.File] = map[int]bool{}

@@ -87,6 +87,10 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 	case psi.KindREFERENCE_EXPRESSION:
 		return l.ident(n)
 	case psi.KindPARENTHESIZED:
+		if e := next(first(n)); l.recovering && emptyParens(e) {
+			// (): as FIR, an expression of no type.
+			return syntax.Invalid(l.pos(e))
+		}
 		x := l.expr(exprChild(n))
 		syntax.Parenthesized(x)
 		return x

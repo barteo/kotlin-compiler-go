@@ -203,7 +203,7 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 		ok := true
 		for j := range a.Args {
 			arg := &a.Args[j]
-			elems, array, annotated, err := syntax.ParseAnnotatedArg(c.file.Path, arg)
+			elems, array, annotated, err, also := syntax.ParseAnnotatedArg(c.file.Path, arg)
 			// The annotations of expressions in it, @Target(@A
 			// AnnotationTarget.FIELD), which kotlinc resolves, also on a
 			// qualifier: (@A AnnotationTarget).FIELD.
@@ -215,6 +215,9 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 				c.localAnnotations(as, exprSite)
 			}
 			if err != nil {
+				for _, e := range also {
+					c.errorf(e.Pos, e.Name, "%s", e.Msg)
+				}
 				c.errorf(err.Pos, cmp.Or(err.Name, "SYNTAX"), "%s", err.Msg)
 				ok = false
 				continue

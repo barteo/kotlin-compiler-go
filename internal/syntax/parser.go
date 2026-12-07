@@ -2475,25 +2475,32 @@ func AnnotationArgToks(toks []Token) []Token {
 	return out
 }
 
+// AnnotationAsArgMsg is the message of ANNOTATION_USED_AS_ANNOTATION_ARGUMENT.
+const AnnotationAsArgMsg = "annotations cannot be used as annotation arguments"
+
 // ParseAnnotationArg parses an annotation's argument: an expression, or
 // an array literal [a, b], whose elements it returns with array set. Its
 // error is a syntax error, or an anonymous function's name
 // (ANONYMOUS_FUNCTION_WITH_NAME, in Error.Name).
 func ParseAnnotationArg(path string, arg *AnnotationArg) (elems []Expr, array bool, err *Error) {
-	elems, array, _, err = ParseAnnotatedArg(path, arg)
+	elems, array, _, err, _ = ParseAnnotatedArg(path, arg)
 	return elems, array, err
 }
 
 // ParseAnnotatedArg is ParseAnnotationArg that also returns the
 // annotations of the expressions in the argument, as File.Annotated:
-// @Target(@A AnnotationTarget.FIELD).
-func ParseAnnotatedArg(path string, arg *AnnotationArg) (elems []Expr, array bool, annotated map[any][]Annotation, err *Error) {
+// @Target(@A AnnotationTarget.FIELD), and, with a syntax error, the
+// errors kotlinc reports besides it: an annotation written as the
+// argument, or an element of it, @A(@B()), whose expression is missing
+// (ANNOTATION_USED_AS_ANNOTATION_ARGUMENT, as kotlinc's
+// FirAnnotationExpressionChecker reports it).
+func ParseAnnotatedArg(path string, arg *AnnotationArg) (elems []Expr, array bool, annotated map[any][]Annotation, err *Error, also []*Error) {
 	if arg.X != nil {
-		return []Expr{arg.X}, false, nil, nil
+		return []Expr{arg.X}, false, nil, nil, nil
 	}
 	toks := arg.Toks
 	if len(toks) == 0 {
-		return nil, false, nil, nil
+		return nil, false, nil, nil, nil
 	}
 	end := Token{Kind: EOF, Pos: toks[len(toks)-1].Pos}
 	p := &parser{file: path, toks: append(slices.Clone(toks), end), annotationArg: true}
@@ -2503,6 +2510,11 @@ func ParseAnnotatedArg(path string, arg *AnnotationArg) (elems []Expr, array boo
 				panic(r)
 			}
 			elems, annotated, err = nil, nil, p.err
+			for _, e := range p.later {
+				if e.Msg == AnnotationAsArgMsg {
+					also = append(also, e)
+				}
+			}
 		}
 	}()
 	if p.at(LBRACK) && p.wholeArg(p.matching(p.i)) {
@@ -2532,10 +2544,10 @@ func ParseAnnotatedArg(path string, arg *AnnotationArg) (elems []Expr, array boo
 		// builder reports, leaving the argument out. The checker
 		// reports the others with the argument.
 		if e.Name == "ANONYMOUS_FUNCTION_WITH_NAME" {
-			return nil, false, nil, e
+			return nil, false, nil, e, nil
 		}
 	}
-	return elems, array, p.annotated, nil
+	return elems, array, p.annotated, nil, nil
 }
 
 // wholeArg reports whether the bracket that closes at j ends an
@@ -3504,6 +3516,15 @@ func (p *parser) parsePrimary() Expr {
 		// An annotated expression, whose annotation can be on the line
 		// before it (see File.Annotated, and annotateLambda).
 		a := p.annotation()
+		if p.annotationArg {
+			switch p.tok().Kind {
+			case EOF, COMMA, RBRACK, RPAREN:
+				// @A(@B()): an annotation as an annotation's argument,
+				// which kotlinc's grammar takes for an annotated
+				// expression without its expression.
+				p.errorLater(a.P, AnnotationAsArgMsg)
+			}
+		}
 		p.skipNL()
 		x := p.parsePrefix()
 		if l, ok := x.(*Lambda); ok {
