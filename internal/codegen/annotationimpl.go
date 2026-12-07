@@ -69,13 +69,27 @@ func (g *gen) annotationImplIn(ann *types.ClassSym, params []*types.VarSym, oute
 	}
 	g.shared.annImpls[ann] = name
 	ig := &gen{file: g.file, shared: g.shared, noLines: 1}
-	ig.annotationClassImpl(name, outer, ann, params, line)
+	ig.annotationClassImpl(name, outer, ann, params, line, false)
+	return name
+}
+
+// serialInfoImpl writes the nested class Impl of annotation class cd, of
+// class file c, that the kotlinx.serialization plugin gives an annotation
+// class it copies into descriptors: as an annotation instance's class,
+// but without equals, hashCode, toString and annotationType, and with a
+// constructor that checks its parameters, as a public one.
+func (g *gen) serialInfoImpl(cd *syntax.ClassDecl, c *cf.Class) string {
+	name := c.Name + "$Impl"
+	ig := &gen{file: g.file, shared: g.shared, noLines: 1}
+	ig.annotationClassImpl(name, c.Name, cd.Sym, cd.Sym.AnnotationParams, cd.P.Line, true)
+	c.InnerClasses = append(c.InnerClasses, ig.cls.InnerClasses...)
 	return name
 }
 
 // annotationClassImpl writes class name, which implements annotation
-// class ann.
-func (g *gen) annotationClassImpl(name, outer string, ann *types.ClassSym, params []*types.VarSym, line int) {
+// class ann. serial makes it the serialization plugin's Impl, nested in
+// ann (serialInfoImpl).
+func (g *gen) annotationClassImpl(name, outer string, ann *types.ClassSym, params []*types.VarSym, line int, serial bool) {
 	// The members, in the order of the annotation's methods.
 	members := params
 	if len(ann.AnnotationOrder) > 0 {
@@ -112,6 +126,22 @@ func (g *gen) annotationClassImpl(name, outer string, ann *types.ClassSym, param
 	g.code.AllocLocal(self)
 	for i, p := range params {
 		slots[i] = g.code.AllocLocal(desc(p.Type))
+	}
+	if serial {
+		m := c.LastMethod()
+		var ps []sigPart
+		for i, p := range params {
+			g.checkParam(slots[i], p.Type, p.Name)
+			nullability(paramAdder(m, i), p.Type)
+			var ref *syntax.TypeRef
+			if i < len(defaults) && !defaults[i].Param.Vararg {
+				ref = defaults[i].Type
+			}
+			ps = append(ps, typedPart(p.Type, ref))
+		}
+		if s := methodSig(nil, ps, sigPart{t: types.UnitType}, d, 0, g.wildcards(nil, ann)); s != "" {
+			m.SetSignature(s)
+		}
 	}
 	g.code.Local(cf.ALOAD, 0)
 	g.code.Invoke(cf.INVOKESPECIAL, "java/lang/Object", "<init>", "()V")
@@ -170,6 +200,14 @@ func (g *gen) annotationClassImpl(name, outer string, ann *types.ClassSym, param
 		field(p)
 		g.code.Op(returnOp(p.Type))
 		g.check()
+	}
+	if serial {
+		e := cf.InnerClassEntry{Inner: name, Outer: outer, Simple: "Impl", Access: cf.AccPublic | cf.AccStatic | cf.AccFinal | cf.AccSynthetic}
+		c.InnerClasses = append(c.InnerClasses, e)
+		g.annotateMeta(c, kmeta.WriteSynthetic())
+		g.shared.classes[name] = c
+		g.shared.later = append(g.shared.later, name)
+		return
 	}
 
 	// equals compares the values of the annotation's methods, on both

@@ -22,8 +22,12 @@ import (
 // declare a default value, which the plugin tells from the metadata: a
 // primary constructor parameter's default, or a body property's default
 // getter. Their @SerialName, @Required and @SerialInfo annotations are
-// those of their getX$annotations methods. write$Self calls the
-// superclass's static one, and the synthetic constructor the superclass's.
+// those of their getX$annotations methods, as are the @Contextual,
+// @Polymorphic and @Serializable(with = S::class) that name their
+// serializers. write$Self calls the superclass's static one, and the
+// synthetic constructor the superclass's, through the constructor that
+// takes an unused marker last if it takes a value class, which kotlinc
+// makes private.
 
 // libSerial records what a class of the class path that the plugin gave a
 // write$Self and a synthetic constructor tells its subclasses: its
@@ -131,9 +135,17 @@ func (c *Checker) libSerialSuper(s *types.ClassSym, marker *types.ClassSym, fail
 				}
 			case "Lkotlinx/serialization/Required;":
 				p.Optional = false
-			case "Lkotlinx/serialization/Serializable;", "Lkotlinx/serialization/Contextual;", "Lkotlinx/serialization/Polymorphic;":
-				fail("serialization can't write the superclass's property %s, annotated %s", lp.Sym.Name, strings.TrimSuffix(a.Type[strings.LastIndexByte(a.Type, '/')+1:], ";"))
-				return nil
+			case "Lkotlinx/serialization/Contextual;", "Lkotlinx/serialization/Polymorphic;":
+				p.LibSerial = append(p.LibSerial, syntax.Annotation{Name: "kotlinx.serialization." + strings.TrimSuffix(a.Type[len("Lkotlinx/serialization/"):], ";")})
+			case "Lkotlinx/serialization/Serializable;":
+				sa, ok := c.libWithAnnotation(a)
+				if !ok {
+					fail("serialization can't read the serializer of the superclass's property %s", lp.Sym.Name)
+					return nil
+				}
+				if sa != nil {
+					p.LibSerial = append(p.LibSerial, *sa)
+				}
 			}
 		}
 		lib.Props = append(lib.Props, p)
@@ -142,14 +154,16 @@ func (c *Checker) libSerialSuper(s *types.ClassSym, marker *types.ClassSym, fail
 	// The synthetic constructor: a mask for each 32 properties, the
 	// properties, null where they weren't read, and a marker.
 	f := &types.FunSym{Name: "<init>", Owner: s, Ret: s.This(), Resolved: true}
+	mangled := false
 	for i := range serialMasks(len(lib.Props)) {
 		f.Params = append(f.Params, &types.VarSym{Name: fmt.Sprintf("seen%d", i), Type: types.IntType, Kind: types.Param})
 	}
 	for _, p := range lib.Props {
 		t := p.Lib.Type
 		if types.Mangles(t) {
-			fail("serialization can't call the synthetic constructor of the superclass %s, which takes a value class", s.DisplayName())
-			return nil
+			// Private, called through the constructor that takes an
+			// unused marker last, as codegen calls it (hasValueParam).
+			mangled = true
 		}
 		if !t.IsPrimitive() {
 			t = t.Nullable()
@@ -167,14 +181,41 @@ func (c *Checker) libSerialSuper(s *types.ClassSym, marker *types.ClassSym, fail
 		}
 		d.WriteString(pd)
 	}
+	f.Desc = d.String() + ")V"
+	if mangled {
+		d.WriteString("Lkotlin/jvm/internal/DefaultConstructorMarker;")
+	}
 	d.WriteString(")V")
-	f.Desc = d.String()
-	if acc, ok := s.JVMMethods["<init>"+f.Desc]; !ok || acc&classfile.AccPublic == 0 {
-		fail("the superclass %s has no synthetic constructor %s", s.DisplayName(), f.Desc)
+	if acc, ok := s.JVMMethods["<init>"+d.String()]; !ok || acc&classfile.AccPublic == 0 {
+		fail("the superclass %s has no synthetic constructor %s", s.DisplayName(), d.String())
 		return nil
 	}
 	lib.Ctor = f
 	return lib
+}
+
+// libWithAnnotation returns the annotation @Serializable(with = S::class)
+// of a superclass's property, a, read from its class file, as if written
+// in the program, with S's qualified name, or nil if it names none.
+func (c *Checker) libWithAnnotation(a classfile.Annotation) (*syntax.Annotation, bool) {
+	for _, v := range a.Values {
+		if v.Name != "with" || v.Value.Tag != 'c' {
+			continue
+		}
+		cls := c.u.ext.class(classDescName(v.Value.Class))
+		if cls == nil {
+			return nil, false
+		}
+		toks, errs := syntax.Tokenize(c.file.Path, fqName(cls)+"::class")
+		if len(errs) > 0 {
+			return nil, false
+		}
+		for len(toks) > 0 && toks[len(toks)-1].Kind == syntax.EOF {
+			toks = toks[:len(toks)-1]
+		}
+		return &syntax.Annotation{Name: "kotlinx.serialization.Serializable", Args: []syntax.AnnotationArg{{Name: "with", Toks: toks}}}, true
+	}
+	return nil, true
 }
 
 // libSerialInfo returns the instances of the annotations as, of a property

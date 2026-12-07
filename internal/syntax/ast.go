@@ -941,6 +941,10 @@ type ClassDecl struct {
 	// Serial is set by the checker on a class annotated @Serializable, to
 	// which it adds the kotlinx.serialization plugin's members.
 	Serial *Serial
+	// SerialImpl is set by the checker on an annotation class that the
+	// kotlinx.serialization plugin copies into descriptors (@SerialInfo),
+	// which the plugin gives a nested class Impl that implements it.
+	SerialImpl bool
 	// Synthetic is set by the checker on a class it declares as a
 	// compiler plugin's, which is synthetic on the JVM: the
 	// kotlinx.serialization plugin's $serializer.
@@ -1011,8 +1015,12 @@ type SerialProp struct {
 	Optional bool // it has a default value, and isn't @Required
 	// Lib is a property of a superclass from another module (SerialLib),
 	// and LibAnnotations are its annotations, of its getX$annotations.
+	// LibSerial are those that name its serializer, @Contextual,
+	// @Polymorphic and @Serializable(with = S::class), as if written in
+	// the program, with their qualified names.
 	Lib            *types.VarSym
 	LibAnnotations []classfile.Annotation
+	LibSerial      []Annotation
 }
 
 // Sym returns the property.
@@ -1026,14 +1034,14 @@ func (p *SerialProp) Sym() *types.VarSym {
 	return p.Prop.Sym
 }
 
-// Annotations returns the property's annotations, none for a superclass's
-// from another module.
+// Annotations returns the property's annotations: for a superclass's
+// from another module, those that name its serializer.
 func (p *SerialProp) Annotations() []Annotation {
 	switch {
 	case p.Param != nil:
 		return p.Param.Modifiers.Annotations
 	case p.Lib != nil:
-		return nil
+		return p.LibSerial
 	}
 	return p.Prop.Annotations
 }

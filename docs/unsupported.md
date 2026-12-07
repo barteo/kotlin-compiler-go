@@ -555,16 +555,16 @@ Java classes directly for the rest. Also:
 
 ## kotlinx.serialization (`-serialization`)
 
-Not supported: local classes that are in generic functions or that are
-annotated `@KeepGeneratedSerializer`; superclasses from other
-modules with a property annotated `@Contextual`, `@Polymorphic` or
-`@Serializable(with = ...)`, or that the plugin gave no `write$Self`, or
-whose synthetic constructor takes a value class; generic classes annotated
-`@KeepGeneratedSerializer`; and the JDK's types without
-`@UseSerializers` or `@Contextual` (`java.util.Date`...). `kc` reports
+Not supported: properties of the JDK's and the standard library's
+interfaces (`Runnable`, `CharSequence`), which kotlinc's plugin writes
+polymorphically, and of function types. `kc` reports
 some classes as not supported that kotlinc 2.5.0 fails on too, with an
 internal error of its backend: local classes that capture values (the
-enclosing code's locals or `this`), and the properties of a file whose
+enclosing code's locals or `this`), local classes in generic functions
+or in the functions of generic classes, even where their serializers
+aren't used, subclasses of a superclass from
+another module annotated `@Serializable` but compiled without the
+plugin, which gave it no `write$Self`, and the properties of a file whose
 `@UseSerializers` names a serializer of a type parameter
 (`KSerializer<T>`), or one whose constructor takes the serializers of
 fewer type arguments than the property's type has. Properties
@@ -583,7 +583,9 @@ or `@UseSerializers` names can be generic, as Arrow's `OptionSerializer`:
 the plugin's code passes its primary constructor the serializers of the
 type's arguments, or, if it takes none, makes one with the type
 arguments that make it a serializer of the type. As kotlinc's plugin, `kc` reports a property of
-type `Any` or a star projection that has no serializer
+type `Any` or a star projection that has no serializer, or of a class
+that isn't serializable, the JDK's (`java.util.Date`) too, without
+`@UseSerializers` or `@Contextual`, at the type or type argument
 (`SERIALIZER_NOT_FOUND`), a property's serializer whose primary
 constructor takes neither no parameters nor a serializer of each of the
 type's arguments (`CUSTOM_SERIALIZER_PARAM_ILLEGAL_COUNT`,
@@ -600,7 +602,8 @@ takes an annotation for `@Serializable` only if its class is annotated
 `@MetaSerializable` itself, not through another annotation.
 
 Without `-serialization`, only classes annotated `@Serializable(with =
-S::class)` get their `serializer()`.
+S::class)`, generic ones too, get their `serializer()`. kotlinc without
+its plugin gives no class one, so `kc` leaves the others without it too.
 
 ## Parcelize (`-parcelize`)
 
@@ -1079,13 +1082,3 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   elements of a value class that it reads into a list to the class.
 - `Uuid` is written with an inlined `toLongs`, whose lambda's arguments
   `kc` boxes (see Inlining).
-- kotlinc's plugin gives an annotation class annotated `@SerialInfo`,
-  `@InheritableSerialInfo` or `@MetaSerializable` a nested class `Impl` that implements it,
-  which nothing calls on the JVM; `kc` doesn't. The descriptors' instances
-  of such annotations, `@JsonNames` or `@ProtoNumber`, are of the
-  `$annotationImpl$` classes that both write.
-- A generic `@Serializable` class's `$serializer` has a public primary
-  constructor that takes its type arguments' serializers. kotlinc's has
-  a private constructor without parameters, which builds the descriptor,
-  and a public secondary constructor that calls it, which has the same
-  signature as `kc`'s.

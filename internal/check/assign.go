@@ -534,6 +534,11 @@ func (c *Checker) classAssignment(d *syntax.ClassDecl) {
 		}
 	}
 	for _, pd := range props {
+		// A compiler plugin's property: the generic $serializer's
+		// typeSerial0, which its secondary constructor sets.
+		if pd.Plugin {
+			continue
+		}
 		if missing[pd] && !c.mustInit[pd.Sym] && !pd.Expect {
 			if bf := pd.BackingField; bf != nil && len(pd.Contexts) == 0 {
 				// kotlinc's EXPLICIT_FIELD_MUST_BE_INITIALIZED, at the

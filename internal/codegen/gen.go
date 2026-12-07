@@ -729,6 +729,9 @@ func (g *gen) classes(cd *syntax.ClassDecl, out []Output) []Output {
 	if cd.Sym.Annotation {
 		annotationClassMeta(c, cd)
 	}
+	if cd.SerialImpl {
+		g.serialInfoImpl(cd, c)
+	}
 	if cd.Visibility == syntax.Private || cd.EnumEntry {
 		c.Access &^= cf.AccPublic // as kotlinc's: its package uses it
 	}
@@ -2360,6 +2363,15 @@ func (g *gen) propField(c *cf.Class, p *types.VarSym, inClinit bool) {
 			// serializers, as kotlinc's plugin writes them.
 			c.AddField(cf.AccPrivate|cf.AccFinal|cf.AccSynthetic, p.Name, desc(p.Type))
 			c.LastField().SetSignature("Lkotlinx/serialization/KSerializer<*>;")
+			// And a getter that the plugin's code doesn't call.
+			saved := g.code
+			g.code = c.NewMethod(cf.AccPrivate|cf.AccFinal|cf.AccSynthetic, types.GetterName(p.Name), "()"+desc(p.Type))
+			g.code.AllocLocal("L" + c.Name + ";")
+			g.code.Local(cf.ALOAD, 0)
+			g.code.FieldInsn(cf.GETFIELD, c.Name, p.Name, desc(p.Type))
+			g.code.Op(cf.ARETURN)
+			g.check()
+			g.code = saved
 			return
 		case p.Name == "$cachedDescriptor":
 			// Only the class's own code, its static initializer and
