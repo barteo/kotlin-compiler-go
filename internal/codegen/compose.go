@@ -136,6 +136,9 @@ type composeFn struct {
 	// flags it gets, of refParams, its parameters (see refChanged).
 	ref       bool
 	refParams []*types.VarSym
+	// refBound is the local holding a bound reference's receiver, x in
+	// x::m, which kotlinc's invoke counts as its first slot.
+	refBound *types.VarSym
 }
 
 // composeParams allocates the locals of the parameters of composable
@@ -537,6 +540,9 @@ func (g *gen) composeLambdaStart(x *syntax.Lambda, slots []int) {
 	c := &composeFn{composer: g.code.AllocLocal(types.ComposerDesc), dontMemoize: x.DontMemoize, ref: x.ComposableRef()}
 	if c.ref {
 		c.refParams = x.ParamSyms()
+		if x.Ref != nil {
+			c.refBound = x.Ref.Bound
+		}
 	}
 	g.code.Local(cf.ALOAD, slots[0])
 	g.code.Checkcast(composerClass)
@@ -728,16 +734,23 @@ func (g *gen) composeArgs(f *types.FunSym, mask argMask, args []callArg) {
 // parameters. As kotlinc's, each slot gets the bits of the invoke's slot
 // of the parameter passed: of x.Line(n) in H::Line's invoke(h, n), n's
 // slot gets those of the invoke's second, and the object's those of its
-// first. The receiver a bound reference holds gets those of the
-// reference itself, the invoke's last slot, which changes with it.
+// first. kotlinc's invoke of a bound reference, h::Line, counts the
+// receiver it holds as its first slot too: the receiver gets the bits of
+// the invoke's first slot, and each parameter those of the slot after
+// its own, the last one's those of the reference itself.
 func (g *gen) refChanged(c *composeFn, f *types.FunSym, args []callArg) {
 	// The invoke's slot that each of f's slots gets its bits from.
 	from := make([]int, len(args))
 	for j, a := range args {
 		from[j] = len(c.refParams) // the reference's object
-		if id, ok := a.x.(*syntax.Ident); ok {
-			if k := slices.Index(c.refParams, id.Sym); k >= 0 && id.Sym != nil {
+		if id, ok := a.x.(*syntax.Ident); ok && id.Sym != nil {
+			if k := slices.Index(c.refParams, id.Sym); k >= 0 {
 				from[j] = k
+				if c.refBound != nil {
+					from[j] = k + 1
+				}
+			} else if id.Sym == c.refBound {
+				from[j] = 0
 			}
 		} else if a.x == nil && !a.this && !a.omitted && !a.vararg {
 			from[j] = -1 // nothing the invoke knows

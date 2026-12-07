@@ -665,7 +665,10 @@ change flags.
 A composable annotated `@JvmOverloads` gets no overloads, as with
 `kotlinc`.
 
-Without `-compose`, calls of libraries' composables aren't supported.
+Without `-compose`, calls of libraries' composables aren't supported:
+`kotlinc` compiles them, without its plugin, to calls of methods that
+don't exist, without the Composer and the change flags, which fail with
+a `NoSuchMethodError`.
 
 ## Metro (`-metro`)
 
@@ -1064,11 +1067,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 
 **Compiler plugins**
 
-- The invoke of a bound reference to a composable member, `h::Line`,
-  passes the function the change flags of its parameters, and for its
-  receiver those of the reference itself. `kotlinc`'s counts the
-  receiver as the invoke's first slot, so the function gets the flags of
-  the slot after each parameter's.
 - The parcelize plugin reads a `FileDescriptor` with
   `Parcel.readFileDescriptor()`, which returns a `ParcelFileDescriptor`.
   `kotlinc` casts it to `FileDescriptor`, which fails, except for the
