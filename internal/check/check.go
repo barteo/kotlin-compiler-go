@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"reflect"
 	"runtime"
 	"runtime/debug"
 	"slices"
@@ -589,6 +590,11 @@ type Checker struct {
 	// name composables, refComposable: KComposableFunctionNs, as with
 	// kotlinc, which mismatch those types (see composeCall).
 	composableRefs map[*syntax.Lambda]int
+	// samObjs are the objects of lambdas converted to fun interfaces
+	// whose methods are composable where they aren't arguments of
+	// functions that aren't generic, not yet put in their places in the
+	// tree (see composableSAMLambda and placeSAMObjects).
+	samObjs map[*syntax.Lambda]*syntax.ObjectExpr
 	// unitResultLambdas are the lambdas whose results, Unit, mismatch the
 	// result type expected of them (see unitResultReturn).
 	unitResultLambdas map[*syntax.Lambda]bool
@@ -4458,6 +4464,8 @@ func (c *Checker) checkBodies() {
 		case *syntax.PropDecl:
 			c.checkProp(d, nil)
 		}
+		// Those outside blocks: val l: Labeler = { ... }.
+		c.placeSAMObjects(reflect.ValueOf(d))
 	}
 	c.fileAssignment(c.file.Decls)
 	for _, d := range c.classes {
@@ -4465,7 +4473,9 @@ func (c *Checker) checkBodies() {
 			return
 		}
 		c.checkClass(d)
+		c.placeSAMObjects(reflect.ValueOf(d))
 	}
+	c.unplacedSAMObjects()
 	c.propRefs()
 	c.inlineFileChecks()
 	c.inlinedLambdaAnnotations()

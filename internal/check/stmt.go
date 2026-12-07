@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -79,6 +80,7 @@ func (c *Checker) stmts(b *syntax.Block, want types.Type, valueUsed bool) types.
 			rec.Stmt(s, valueUsed && last)
 		}
 		st := c.stmt(s, valueUsed && last, want)
+		c.placeSAMObjects(reflect.ValueOf(&b.Stmts[i]).Elem())
 		if branches != nil {
 			c.branchSink = nil
 			if st.HasVars() && sink.owns(st) {

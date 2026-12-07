@@ -70,6 +70,7 @@ fun Decorations(n: Int) {
         inner()
     }
     Labels("labels").Show(n)
+    Placed("placed").Show(n)
 }
 
 // Fun interfaces whose composable methods return a value, or are
@@ -109,5 +110,53 @@ class Labels(val name: String) {
             inner()
         }
         Shown({ k -> Text("$this $k ${this@Shown.length} ${this@Labels.name}") }, n)
+    }
+}
+
+// Lambdas converted to them anywhere else: the initializers of vals and
+// vars, functions' results, an elvis's value, an assignment's, and
+// arguments of generic functions. They are objects too.
+val topLabeler: Labeler = { k -> Runs.hit("top"); "top $k" }
+
+fun prefixed(prefix: String): Labeler = { k -> "$prefix $k" }
+
+fun suffixed(suffix: String): Labeler {
+    if (suffix.isEmpty()) return Labeler { k -> "bare $k" }
+    return { k -> "$k $suffix" }
+}
+
+@Composable
+fun <T> LabeledValue(value: T, labeler: Labeler) {
+    Text("$value: ${labeler.label(1)}")
+}
+
+class Placed(val name: String) {
+    val member: Labeler = { k -> "member $name $k" }
+
+    @Composable
+    fun Show(n: Int) {
+        val local: Labeler = { k -> Runs.hit("local"); "local $name $k" }
+        Labeled(local, n)
+        Labeled(topLabeler, n)
+        Labeled(member, n)
+        Labeled(prefixed(name), n)
+        Labeled(suffixed(""), n)
+        Labeled(suffixed("!"), n)
+        val maybe: Labeler? = if (n > 1) local else null
+        val chosen: Labeler = maybe ?: { k -> "default $k" }
+        Labeled(chosen, n)
+        var changing: Labeler = { k -> "first $k" }
+        if (n > 1) changing = { k -> "second $k $name" }
+        Labeled(changing, n)
+        Box("$name box") {
+            val boxed: Labeler = { k -> "boxed $k $n ${changing.label(0)}" }
+            Labeled(boxed, n)
+        }
+        val ctor = Labeler { k -> "ctor $k" }
+        Labeled(ctor, n)
+        val shower: Shower = { k -> Text("$this $k $name") }
+        Shown(shower, n)
+        LabeledValue(n) { k -> "generic $k" }
+        listOf(Labeler { k -> "listed $k $n" }).forEach { Labeled(it, n) }
     }
 }
