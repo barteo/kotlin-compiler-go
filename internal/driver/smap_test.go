@@ -62,7 +62,7 @@ func TestSMAP(t *testing.T) {
 					t.Fatal(err)
 				}
 				args := append([]string{"-nowarn", "-cp", strings.Join(cp, string(os.PathListSeparator)), "-d", ref}, files...)
-				if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+				if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 					t.Fatalf("kotlinc: %v\n%s", err, out)
 				}
 				want, got := inlineDebug(t, ref), inlineDebug(t, kc)

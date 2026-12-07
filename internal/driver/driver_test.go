@@ -840,9 +840,7 @@ func TestLibrary(t *testing.T) {
 				cp := strings.Join(append([]string{libOut}, deps[1:]...), string(os.PathListSeparator))
 				args := append(append([]string{"-nowarn", "-cp", cp, "-d", appOut}, appFlags...), app...)
 				// kotlinc's own assertions check the bytecode of kc's inline functions as kotlinc's inliner reads it.
-				cmd := exec.Command(kotlinc, args...)
-				cmd.Env = append(os.Environ(), "JAVA_OPTS=-ea")
-				if out, err := cmd.CombinedOutput(); err != nil {
+				if out, err := compileKotlinc(t, kotlinc, []string{"JAVA_OPTS=-ea"}, args...); err != nil {
 					t.Fatalf("kotlinc: %v\n%s", err, out)
 				}
 				run(t, appOut)
@@ -1268,7 +1266,7 @@ func TestKotlincLibrary(t *testing.T) {
 			libOut, appOut := t.TempDir(), t.TempDir()
 			javas := javaSources(t, filepath.Join(dir, "lib"))
 			args := append(append([]string{"-nowarn", "-module-name", "lib", "-d", libOut}, strings.Fields(flags)...), append(srcs, javas...)...)
-			if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+			if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 				t.Fatalf("kotlinc: %v\n%s", err, out)
 			}
 			if len(javas) > 0 {
@@ -1311,7 +1309,7 @@ func TestKotlincLibrary(t *testing.T) {
 				// with assertions on, as Gradle's Kotlin daemon runs.
 				useOut := t.TempDir()
 				args := append([]string{"-J-ea", "-nowarn", "-cp", strings.Join([]string{lib, appOut}, string(os.PathListSeparator)), "-d", useOut}, useSrcs...)
-				if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+				if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 					t.Fatalf("kotlinc use: %v\n%s", err, out)
 				}
 				got += run("UseKt", append([]string{useOut, appOut}, cp...)...)
@@ -1351,7 +1349,7 @@ func TestSignatures(t *testing.T) {
 func compareSignatures(t *testing.T, kotlinc string, srcs []string, mode string, opts Options) {
 	kotlincOut, kcOut := t.TempDir(), t.TempDir()
 	args := append([]string{"-nowarn", "-jvm-default=" + mode, "-d", kotlincOut}, srcs...)
-	if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+	if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 		t.Fatalf("kotlinc: %v\n%s", err, out)
 	}
 	opts.OutDir = kcOut
@@ -1421,7 +1419,7 @@ func TestLambdaInvoke(t *testing.T) {
 	}
 	src := "../../testdata/signatures/locals.kt"
 	kotlincOut, kcOut := t.TempDir(), t.TempDir()
-	if out, err := exec.Command(kotlinc, "-nowarn", "-d", kotlincOut, src).CombinedOutput(); err != nil {
+	if out, err := compileKotlinc(t, kotlinc, nil, "-nowarn", "-d", kotlincOut, src); err != nil {
 		t.Fatalf("kotlinc: %v\n%s", err, out)
 	}
 	if err := Compile([]string{src}, Options{Jobs: runtime.NumCPU(), ClassPath: []string{lib}, OutDir: kcOut}); err != nil {
@@ -1605,7 +1603,7 @@ func compareMembers(t *testing.T, srcs, flags []string, opts Options, min int) {
 	}
 	kotlincOut, kcOut := t.TempDir(), t.TempDir()
 	args := append(append([]string{"-nowarn"}, flags...), "-d", kotlincOut)
-	if out, err := exec.Command(kotlinc, append(args, srcs...)...).CombinedOutput(); err != nil {
+	if out, err := compileKotlinc(t, kotlinc, nil, append(args, srcs...)...); err != nil {
 		t.Fatalf("kotlinc: %v\n%s", err, out)
 	}
 	opts.OutDir, opts.Jobs, opts.ClassPath = kcOut, runtime.NumCPU(), []string{lib}
@@ -1693,7 +1691,7 @@ func TestPermittedSubclasses(t *testing.T) {
 		t.Run(target, func(t *testing.T) {
 			kotlincOut, kcOut := t.TempDir(), t.TempDir()
 			args := append([]string{"-nowarn", "-jvm-target", target, "-d", kotlincOut}, srcs...)
-			if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+			if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 				t.Fatalf("kotlinc: %v\n%s", err, out)
 			}
 			if err := Compile(srcs, Options{Jobs: runtime.NumCPU(), ClassPath: []string{lib}, OutDir: kcOut, JVMTarget: target}); err != nil {
@@ -1737,7 +1735,7 @@ func TestInnerClasses(t *testing.T) {
 	srcs := sources(t, "../../testdata/innerclasses")
 	kotlincOut, kcOut := t.TempDir(), t.TempDir()
 	args := append([]string{"-nowarn", "-d", kotlincOut}, srcs...)
-	if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+	if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 		t.Fatalf("kotlinc: %v\n%s", err, out)
 	}
 	if err := Compile(srcs, Options{Jobs: runtime.NumCPU(), ClassPath: []string{lib}, OutDir: kcOut}); err != nil {
@@ -1860,7 +1858,7 @@ func TestParcelize(t *testing.T) {
 		return append([]string{"-nowarn", plugin, "-cp", cp, "-d", out}, srcs...)
 	}
 	args := kotlincArgs(path(javaOut, runtimeJar), libOut, sources(t, filepath.Join(dir, "lib"))...)
-	if out, err := exec.Command(kotlinc, append([]string{"-module-name", "lib"}, args...)...).CombinedOutput(); err != nil {
+	if out, err := compileKotlinc(t, kotlinc, nil, append([]string{"-module-name", "lib"}, args...)...); err != nil {
 		t.Fatalf("kotlinc lib: %v\n%s", err, out)
 	}
 	cp := []string{lib, runtimeJar, javaOut, libOut}
@@ -1868,7 +1866,7 @@ func TestParcelize(t *testing.T) {
 		t.Fatalf("compile program: %v", err)
 	}
 	args = kotlincArgs(path(javaOut, runtimeJar, appOut), useOut, sources(t, filepath.Join(dir, "use"))...)
-	if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+	if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 		t.Fatalf("kotlinc use: %v\n%s", err, out)
 	}
 	run := func(main string, cp ...string) string {
@@ -2062,7 +2060,7 @@ func TestSerialization(t *testing.T) {
 		}
 	}
 	args := kotlincArgs(rt, libOut, append(sources(t, filepath.Join(dir, "lib")), libJava...)...)
-	if out, err := exec.Command(kotlinc, append([]string{"-module-name", "lib"}, args...)...).CombinedOutput(); err != nil {
+	if out, err := compileKotlinc(t, kotlinc, nil, append([]string{"-module-name", "lib"}, args...)...); err != nil {
 		t.Fatalf("kotlinc lib: %v\n%s", err, out)
 	}
 	javac(path(rt, libOut), libOut, libJava)
@@ -2073,7 +2071,7 @@ func TestSerialization(t *testing.T) {
 	}
 	javac(path(rt, lib, libOut, appOut), appOut, appJava)
 	args = kotlincArgs(path(rt, libOut, appOut), useOut, sources(t, filepath.Join(dir, "use"))...)
-	if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+	if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 		t.Fatalf("kotlinc use: %v\n%s", err, out)
 	}
 	run := func(main string, cp ...string) string {
@@ -2242,7 +2240,7 @@ func TestMetro(t *testing.T) {
 	path := func(elems ...string) string { return strings.Join(elems, string(os.PathListSeparator)) }
 	libOut, midOut, appOut := t.TempDir(), t.TempDir(), t.TempDir()
 	args := append([]string{"-nowarn", "-jvm-target", "17", "-Xplugin=" + plugin, "-module-name", "lib", "-cp", rt, "-d", libOut}, sources(t, filepath.Join(dir, "lib"))...)
-	if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+	if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 		t.Fatalf("kotlinc lib: %v\n%s", err, out)
 	}
 	cp := []string{lib, rt, libOut}
@@ -2502,7 +2500,7 @@ func TestMetroInterop(t *testing.T) {
 	args := append([]string{"-nowarn", "-jvm-target", "17", "-Xplugin=" + plugin,
 		"-P", "plugin:dev.zacsweers.metro.compiler:" + daggerInterop + "=true",
 		"-module-name", "lib", "-cp", path(append([]string{rt}, all...)...), "-d", libOut}, sources(t, filepath.Join(dir, "lib"))...)
-	if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+	if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 		t.Fatalf("kotlinc lib: %v\n%s", err, out)
 	}
 	cp := append([]string{lib, rt, libOut}, api...)
@@ -2884,7 +2882,7 @@ func TestCompose(t *testing.T) {
 		return append([]string{"-nowarn", plugin, "-cp", cp, "-d", out}, srcs...)
 	}
 	args := kotlincArgs(rt, libOut, sources(t, filepath.Join(dir, "lib"))...)
-	if out, err := exec.Command(kotlinc, append([]string{"-module-name", "lib"}, args...)...).CombinedOutput(); err != nil {
+	if out, err := compileKotlinc(t, kotlinc, nil, append([]string{"-module-name", "lib"}, args...)...); err != nil {
 		t.Fatalf("kotlinc lib: %v\n%s", err, out)
 	}
 	cp := append([]string{lib, libOut}, runtimeJars...)
@@ -2894,7 +2892,7 @@ func TestCompose(t *testing.T) {
 		t.Fatalf("compile program: %v", err)
 	}
 	args = kotlincArgs(path(rt, libOut, appOut), useOut, sources(t, filepath.Join(dir, "use"))...)
-	if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+	if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 		t.Fatalf("kotlinc use: %v\n%s", err, out)
 	}
 	cmd := exec.Command(java, "-Xverify:all", "-cp", path(useOut, appOut, libOut, javaOut, rt, lib), "UseKt")
@@ -2914,7 +2912,7 @@ func TestCompose(t *testing.T) {
 		}
 		refOut := t.TempDir()
 		args := kotlincArgs(path(rt, libOut), refOut, sources(t, filepath.Join(dir, "app"))...)
-		if out, err := exec.Command(kotlinc, append([]string{"-module-name", "compose-app"}, args...)...).CombinedOutput(); err != nil {
+		if out, err := compileKotlinc(t, kotlinc, nil, append([]string{"-module-name", "compose-app"}, args...)...); err != nil {
 			t.Fatalf("kotlinc app: %v\n%s", err, out)
 		}
 		classes, _ := filepath.Glob(filepath.Join(refOut, "app", "*.class"))
@@ -2974,7 +2972,7 @@ func TestCompose(t *testing.T) {
 		// of a class from its CREATOR field too.
 		args := kotlincArgs(path(rt, parcelRuntime, stubs), refOut, file)
 		args = slices.Insert(args, 2, "-Xplugin="+filepath.Join(filepath.Dir(lib), "parcelize-compiler.jar"))
-		if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+		if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 			t.Fatalf("kotlinc: %v\n%s", err, out)
 		}
 		opts := Options{OutDir: kcOut, Jobs: 1, ClassPath: append([]string{parcelRuntime, stubs}, cp...), Compose: true, Parcelize: true}
@@ -3376,7 +3374,7 @@ func TestCoroutineShapes(t *testing.T) {
 					t.Fatal(err)
 				}
 				args := append(flags, "-nowarn", "-cp", strings.Join(cp, string(os.PathListSeparator)), "-d", ref, f)
-				if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+				if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 					t.Fatalf("kotlinc: %v\n%s", err, out)
 				}
 				want, got := coroutineShapes(t, ref), coroutineShapes(t, kc)
