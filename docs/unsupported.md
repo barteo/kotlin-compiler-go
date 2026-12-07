@@ -629,8 +629,6 @@ Not supported yet:
   isn't composable, or a `KFunctionN`, mismatches);
 - composable lambdas with more than 9 parameters (which `kotlinc`'s
   plugin fails to compile);
-- suspend composable function types, classes that implement composable
-  function types, and `is` and `as` with them;
 - lambdas converted to fun interfaces with composable methods but as the
   arguments of functions that aren't generic, as `val l: Labeler = { ...
   }` or one passed to a generic function is, and those that destructure
@@ -638,7 +636,7 @@ Not supported yet:
   `toString()`.
 
 Not supported, as `kotlinc`'s plugin fails to compile them or compiles
-them to code that leaves groups open at run time:
+them to code that leaves groups open or fails at run time:
 
 - `key` with only spread arrays of keys, as a named `keys = ks` is (with
   other keys, the spread arrays are left out and not evaluated, as with
@@ -650,12 +648,20 @@ them to code that leaves groups open at run time:
   composables;
 - returns out of the lambdas of inline composables to the lambda of an
   inline function that isn't composable, as `forEach`'s, to the lambda
-  of `key`, or to an inlined composable lambda that returns a value.
+  of `key`, or to an inlined composable lambda that returns a value;
+- classes that implement composable function types, which `kotlinc`'s
+  plugin compiles without the `invoke` that takes the Composer and the
+  change flags, so that composable code that calls one fails with an
+  `AbstractMethodError`.
 
-As with `kotlinc`'s plugin, suspend composables, composable `var`s,
-composable properties with backing fields, references to composable
-properties and `key` without keys are errors, and so are composable
-calls in a `try` block (those in `catch` and `finally` blocks compile).
+As with `kotlinc`'s plugin, suspend composables, suspend composable
+function types, `is` checks of composable function types (whose type
+arguments are erased), composable `var`s, composable properties with
+backing fields, references to composable properties and `key` without
+keys are errors, and so are composable calls in a `try` block (those in
+`catch` and `finally` blocks compile). Casts to composable function
+types check the arity of their JVM types, with the Composer and the
+change flags.
 A composable annotated `@JvmOverloads` gets no overloads, as with
 `kotlinc`.
 

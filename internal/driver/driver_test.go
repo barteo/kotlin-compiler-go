@@ -2889,13 +2889,14 @@ func TestCompose(t *testing.T) {
 	// What kc doesn't compile as the plugin does is left to kotlinc.
 	for name, src := range map[string]string{
 		"wide lambda":      "val f: @Composable (Int, Int, Int, Int, Int, Int, Int, Int, Int, Int) -> Unit = { _, _, _, _, _, _, _, _, _, _ -> }",
-		"suspend type":     "fun f(g: @Composable suspend () -> Unit) {}",
-		"implemented type": "abstract class C : @Composable () -> Unit",
-		"type check":       "fun f(x: Any) = x is @Composable () -> Unit",
 		"only spread keys": "@Composable fun A(ks: Array<Any>) { androidx.compose.runtime.key(*ks) {} }",
 		"named keys":       "@Composable fun A(ks: Array<Any>) { androidx.compose.runtime.key(keys = ks) {} }",
 		"variable block":   "@Composable fun A(c: @Composable () -> Unit) { androidx.compose.runtime.key(1, block = c) }",
 		"reference block":  "@Composable fun B() {}\n@Composable fun A() { androidx.compose.runtime.key(1, block = ::B) }",
+		// A class that implements a composable function type, which
+		// kotlinc's plugin compiles without the invoke that composable
+		// code calls.
+		"implemented type": "abstract class C : @Composable () -> Unit",
 		// Jumps that kotlinc's plugin compiles to code that fails, or
 		// fails to compile.
 		"non-local break":        "@Composable fun A() { for (i in 0..2) lib.Row { break } }",
@@ -2943,6 +2944,8 @@ func TestCompose(t *testing.T) {
 		"returned reference":           {composableB + "fun r(): (Int) -> Unit = ::B", true, "KComposableFunction1<Int, Unit> but (Int) -> Unit", "RETURN_TYPE_MISMATCH"},
 		"bound reference":              {"class H { @androidx.compose.runtime.Composable fun Line(s: String) {} }\nval f: (String) -> Unit = H()::Line", true, "KComposableFunction1<String, Unit>", "INITIALIZER_TYPE_MISMATCH"},
 		"member reference":             {"class H { @androidx.compose.runtime.Composable fun Line(s: String) {} }\nval f: (H, String) -> Unit = H::Line", true, "KComposableFunction2<H, String, Unit>", "INITIALIZER_TYPE_MISMATCH"},
+		"suspend type":                 {"fun f(g: @androidx.compose.runtime.Composable suspend () -> Unit) {}", true, "[suspend, @Composable]", "AMBIGUOUS_FUNCTION_TYPE_KIND"},
+		"type check":                   {"fun f(x: Any) = x is @androidx.compose.runtime.Composable () -> Unit", true, "erased type", "CANNOT_CHECK_FOR_ERASED"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "a.kt")

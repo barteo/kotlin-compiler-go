@@ -636,13 +636,19 @@ func (g *gen) isInstance(t types.Type, cls string) {
 }
 
 // functionArity returns the number of parameters of a function type of
-// the standard library's. As with kotlinc, TypeIntrinsics checks and casts
-// to it, comparing a FunctionBase's arity too.
+// the standard library's, of a composable one's JVM type. As with
+// kotlinc, TypeIntrinsics checks and casts to it, comparing a
+// FunctionBase's arity too.
 func functionArity(t types.Type) (int, bool) {
 	if t.K != types.Class || !t.C.Func || t.C.Suspend || !strings.HasPrefix(t.C.Name, types.KotlinFunctionPackage) {
 		return 0, false
 	}
-	return len(t.C.TypeParams) - 1, true
+	n := len(t.C.TypeParams) - 1
+	if t.C.Composable {
+		// Its JVM type's: with the Composer and the change flags.
+		return n + 1 + types.ChangedInts(n+1), true
+	}
+	return n, true
 }
 
 // as generates x as T and x as? T. A cast to a non-null type throws a

@@ -388,9 +388,6 @@ func (c *Checker) checkTarget(ref *syntax.TypeRef, subject types.Type, known []t
 		return t
 	case t.K != types.Class:
 		return t
-	case t.C.Func && t.C.Composable:
-		c.unsupported(ref.P, "compose", "is and as with composable function types are not supported")
-		return types.InvalidType
 	}
 	if is && t.A != nil && !allStar(t) && !c.argsKnown(t, subject, ref) && !slices.ContainsFunc(known, func(k types.Type) bool { return c.argsKnown(t, k, ref) }) {
 		// Reported, but, as in K2, still a smart cast to t.
