@@ -385,7 +385,7 @@ func (l *lowerer) syntaxError(n psi.NodeRef) {
 	i := sort.Search(len(l.errorIDs), func(i int) bool { return l.errorIDs[i] >= lo })
 	for ; i < len(l.errorIDs) && l.errorIDs[i] < hi; i++ {
 		e := l.s.Node(l.errorIDs[i])
-		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || emptyIndex(e) || emptySelector(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || missingType(e) || annotatedNothing(e) || namelessRef(e) || namelessFun(e.Parent()) && !prev(e).Valid() && !first(e).Valid()) {
+		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || emptyIndex(e) || emptySelector(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || missingType(e) || annotatedNothing(e) || namelessRef(e) || namelessFun(e.Parent()) && !prev(e).Valid() && !first(e).Valid()) {
 			continue
 		}
 		l.failSyntax(e)
@@ -490,6 +490,23 @@ func whenEntryError(e psi.NodeRef) bool {
 func emptyArgument(e psi.NodeRef) bool {
 	return e.NumericKind() == psi.KindERROR_ELEMENT && !first(e).Valid() && e.Parent().NumericKind() == psi.KindVALUE_ARGUMENT &&
 		!prev(e).Valid() && !next(e).Valid()
+}
+
+// emptyParens reports whether the psi node e is the empty error element
+// of parentheses with nothing in them, a infix (), which the lowering
+// keeps as an expression of no type.
+func emptyParens(e psi.NodeRef) bool {
+	return e.NumericKind() == psi.KindERROR_ELEMENT && !first(e).Valid() && e.Parent().NumericKind() == psi.KindPARENTHESIZED &&
+		prev(e).NumericKind() == psi.KindLPAR && next(e).NumericKind() == psi.KindRPAR
+}
+
+// unnamedReturnLabel reports whether the psi node e is the error element
+// of a return's label without a name, return@ x, which FIR keeps as a
+// return without a label.
+func unnamedReturnLabel(e psi.NodeRef) bool {
+	c := first(e)
+	return e.NumericKind() == psi.KindERROR_ELEMENT && e.Parent().NumericKind() == psi.KindRETURN &&
+		c.NumericKind() == psi.KindAT && !next(c).Valid()
 }
 
 // missingRParen reports whether the psi node e is the empty error

@@ -352,6 +352,16 @@ type Checker struct {
 	// argAnnotated are the expressions annotated in annotations'
 	// arguments, which the parser recorded (syntax.ParseAnnotatedArg).
 	argAnnotated map[any]bool
+	// argAnnotations are those expressions' annotations, by expression,
+	// which opt in to markers for them (@OptIn).
+	argAnnotations map[any][]syntax.Annotation
+	// argScopes are the annotations of the annotated expressions that
+	// expressions in annotations' arguments are in, by expression: an
+	// annotation's values, which flatten arrays, don't hold those.
+	argScopes map[any][]syntax.Annotation
+	// argObjects are the object expressions in annotations' arguments,
+	// which walkCode doesn't reach, for REDUNDANT_VISIBILITY_MODIFIER.
+	argObjects []*syntax.ObjectExpr
 	// contractSuppress are the ranges of the @Suppress annotations on the
 	// contract { } calls that dropContract removes, and in them.
 	contractSuppress []suppressRange

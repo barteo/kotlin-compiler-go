@@ -32,7 +32,7 @@ func (c *Checker) noteRedundantElse(x *syntax.When, st types.Type, cov *coverage
 	}
 	if redundant && st.K == types.Class {
 		cls := st.C
-		redundant = !cls.External || cls.FromKotlin || cls.Entries != nil
+		redundant = !cls.External || cls.FromKotlin || cls.Entries != nil || cls.JavaSealed
 		// covers takes an entry of another enum, of the same name, for
 		// the subject's in code with an incompatible enum comparison.
 		if cls.Entries != nil && !slices.ContainsFunc(cov.classes, cls.IsSubclassOf) {

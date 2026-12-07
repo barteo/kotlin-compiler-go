@@ -428,20 +428,20 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 11,608) | 9,501 | |
-| rejects invalid | 4,936 | 52.0% |
-| accepts valid | 4,565 | 48.0% |
+| run (of 11,608) | 9,528 | |
+| rejects invalid | 4,950 | 52.0% |
+| accepts valid | 4,578 | 48.0% |
 | rejects valid | 0 | |
 | parse/unsupported | 0 | |
 | accepts invalid | 0 | |
 | crash | 0 | |
 
 `kc` agrees with `kotlinc` on every diagnostics test it runs, and
-reports 24,738 of the 24,755 expected errors (99.9%) on their
-lines, 23,944 of them (96.7%) under the names `kotlinc` gives them (the
+reports 24,820 of the 24,837 expected errors (99.9%) on their
+lines, 24,073 of them (96.9%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 4,975 of the 5,029 expected warnings (98.9%), with 30 warnings on
+and 5,046 of the 5,095 expected warnings (99.0%), with 32 warnings on
 lines that expect none. It reports 231 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
 none of them in a test `kotlinc` compiles.

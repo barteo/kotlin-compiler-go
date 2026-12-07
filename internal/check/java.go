@@ -683,6 +683,9 @@ func (t *classTable) load(cls *types.ClassSym) {
 		cls.Methods["toChar"] = append(cls.Methods["toChar"], &types.FunSym{Name: "toChar", Owner: cls, Ret: types.CharType,
 			Builtin: types.ToChar, Desc: "()C", Resolved: true, Deprecated: &numberToCharDeprecation})
 	}
+	if info.Access&classfile.AccEnum != 0 && cls.Entries == nil {
+		cls.Entries = []string{} // an enum, even without entries
+	}
 	for _, fd := range info.Fields {
 		pkgPrivate := samePkg && packagePrivate(fd.Access)
 		if fd.Access&classfile.AccStatic == 0 && (fd.Access&(classfile.AccPublic|classfile.AccProtected) != 0 || pkgPrivate) && fd.Access&classfile.AccSynthetic == 0 {
@@ -2925,7 +2928,15 @@ func (c *Checker) qualifierValue(x syntax.Expr) bool {
 
 // noteQualifierSafe records safe call x whose receiver qualifierValue
 // reported, which K2 also warns of as UNNECESSARY_SAFE_CALL.
+//
+// K2 resolves the member on the error value, of type Unit, where it finds
+// none: kotlinc's UNRESOLVED_REFERENCE of FOO too.
 func (c *Checker) noteQualifierSafe(x *syntax.Member) {
+	p := x.P
+	if x.Dot.Line > 0 {
+		p = syntax.Pos{Line: x.Dot.Line, Col: x.Dot.Col + 2}
+	}
+	c.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference '%s' on receiver of type 'Unit'", x.Name)
 	if c.qualifierSafe == nil {
 		c.qualifierSafe = map[*syntax.Member]bool{}
 	}
@@ -4833,10 +4844,11 @@ func (c *Checker) staticField(x *syntax.Member, cls *types.ClassSym) types.Type 
 	if !c.usable(cls, x.X.Pos()) {
 		return types.InvalidType
 	}
-	if x.Name == "entries" && cls.Entries != nil && c.u.ext.kotlin {
+	f := c.staticFieldOf(cls, x.Name)
+	// A Java enum's own static field entries wins over its entries.
+	if x.Name == "entries" && cls.Entries != nil && c.u.ext.kotlin && (f == nil || !cls.External || cls.FromKotlin) {
 		return c.enumEntries(x, cls)
 	}
-	f := c.staticFieldOf(cls, x.Name)
 	if f == nil {
 		if fs := staticFields(cls, x.Name); len(fs) > 0 && !c.file.SuppressInvisible {
 			// One the code can't see, as kotlinc reports it.

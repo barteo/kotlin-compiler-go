@@ -87,6 +87,16 @@ func (c *Checker) redundantVisibilities() {
 		}
 		return true
 	})
+	// Those of object expressions in annotations' arguments, once each
+	// though an annotation's arguments are parsed each time it is
+	// checked.
+	seen := map[syntax.Pos]bool{}
+	for _, o := range c.argObjects {
+		if d := o.Decl; d != nil && d.Sym != nil && !seen[d.P] {
+			seen[d.P] = true
+			class(d)
+		}
+	}
 }
 
 // ctorVisibilityOf returns the visibility of class d's constructors

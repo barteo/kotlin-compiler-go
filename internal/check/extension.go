@@ -124,11 +124,20 @@ func companionExtInit(d *syntax.PropDecl) {
 // missingExtAccessors reports extension property d if it isn't abstract
 // and lacks the accessors it needs, which it then gets without bodies, as
 // an abstract one's: its uses resolve, as kotlinc's do.
+//
+// A lateinit one is reported for its lateinit instead, as kotlinc does.
 func (c *Checker) missingExtAccessors(d *syntax.PropDecl) {
+	if d.Lateinit {
+		p := d.PosOf("lateinit", d.P)
+		c.lateinitChecks(p, d.Mutable, d.Init != nil, d.Getter != nil || d.Setter != nil, false, types.InvalidType)
+		c.errorf(p, "INAPPLICABLE_LATEINIT_MODIFIER", "'lateinit' modifier is not allowed on extension properties")
+	}
 	if d.Abstract || d.Init != nil || d.BackingField != nil || d.Getter != nil && (!d.Mutable || d.Setter != nil) {
 		return
 	}
-	c.errorf(d.P, "EXTENSION_PROPERTY_MUST_HAVE_ACCESSORS_OR_BE_ABSTRACT", "extension property must have accessors or be abstract")
+	if !d.Lateinit {
+		c.errorf(d.P, "EXTENSION_PROPERTY_MUST_HAVE_ACCESSORS_OR_BE_ABSTRACT", "extension property must have accessors or be abstract")
+	}
 	if d.Getter == nil {
 		d.Getter = &syntax.FunDecl{P: d.P, Name: "get", Property: d.Name, Ret: d.Type}
 	}

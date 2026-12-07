@@ -463,6 +463,13 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		c.bindRef(r, c.value(obj, noWant))
 		r.BoundExpr = obj
 		recv = func() syntax.Expr { return ident(r.Bound.Name) }
+	case st.kind == staticObject && st.args && !st.nullMark && st.alias == nil || c.unitArgsLHS(r):
+		// Obj<Int>::f, an object named with type arguments: K2 resolves
+		// it as a type whose members it can't find, kotlinc's
+		// UNRESOLVED_REFERENCE of f, where Obj<Int>?::f and an alias's
+		// arguments are WRONG_NUMBER_OF_TYPE_ARGUMENTS.
+		c.errorf(r.NameP, "UNRESOLVED_REFERENCE", "unresolved reference: %s", r.Name)
+		return nil, types.InvalidType, false
 	case r.Type != nil:
 		recvType = c.classLitType(r.Type, true)
 		if recvType.K == types.Class && isJavaClass(recvType.C) {
@@ -887,9 +894,15 @@ var refCallErrors = map[string]bool{"ARGUMENT_TYPE_MISMATCH": true, "TOO_MANY_AR
 func (c *Checker) inapplicableRef(n int, p syntax.Pos, bound *types.VarSym) {
 	errs, seen := c.errs[:n], false
 	for _, e := range c.errs[n:] {
-		if e.Name == "UNSAFE_CALL" && e.Pos == p && bound != nil && strings.HasPrefix(e.Msg, "only safe") {
+		if e.Name == "UNSAFE_CALL" && e.Pos == p && strings.HasPrefix(e.Msg, "only safe") {
+			// Of a bound receiver, or of an object named by a nullable
+			// type, Obj?::f.
 			e.Name = "UNSAFE_CALLABLE_REFERENCE"
-			e.Msg = fmt.Sprintf("bound callable reference cannot be created on nullable receiver of type '%s'", bound.Type)
+			if bound != nil {
+				e.Msg = fmt.Sprintf("bound callable reference cannot be created on nullable receiver of type '%s'", bound.Type)
+			} else if _, t, ok := strings.Cut(e.Msg, "receiver of type "); ok {
+				e.Msg = fmt.Sprintf("bound callable reference cannot be created on nullable receiver of type '%s'", t)
+			}
 		}
 		if refCallErrors[e.Name] && e.Pos == p {
 			if seen {
@@ -981,6 +994,16 @@ func (c *Checker) memberExtRef(x *syntax.Lambda) bool {
 		c.errorf(x.P, "EXTENSION_IN_CLASS_REFERENCE_NOT_ALLOWED", "%s: a reference to an extension declared in a class is not allowed", refString(x.Ref))
 	}
 	return bad
+}
+
+// unitArgsLHS reports whether the left side of reference r is Unit, the
+// built-in object, written with type arguments: Unit<Int>::f.
+func (c *Checker) unitArgsLHS(r *syntax.CallableRef) bool {
+	ref := r.Type
+	if ref == nil || r.Bound != nil || ref.Nullable || len(ref.Args) == 0 || ref.Outer != nil {
+		return false
+	}
+	return (ref.Name == "Unit" || ref.Name == "kotlin.Unit") && c.lookupClass(ref.Name) == nil && c.lookupAlias(ref.Name) == nil
 }
 
 // refRecvType returns the receiver type of unbound reference r, C of

@@ -474,14 +474,18 @@ func (c *Checker) classAssignment(d *syntax.ClassDecl) {
 			start := s.clone()
 			if sc.ToThis {
 				i := slices.IndexFunc(secs, func(o *syntax.SecondaryCtor) bool { return sc.Delegation != nil && o.Sym == sc.Delegation.Sym })
-				if i < 0 || !delegatesToSuper(sc, secs) {
+				if i < 0 {
 					return nil
 				}
-				t := walk(secs[i])
-				if t == nil || t.dead {
-					return t
+				// One whose this(...) calls loop starts where the
+				// class's initializers end, as kotlinc judges it.
+				if delegatesToSuper(sc, secs) {
+					t := walk(secs[i])
+					if t == nil || t.dead {
+						return t
+					}
+					start = t.clone()
 				}
-				start = t.clone()
 			}
 			if sc.Body != nil {
 				a.rets = []*daState{}
@@ -493,18 +497,28 @@ func (c *Checker) classAssignment(d *syntax.ClassDecl) {
 			return start
 		}
 		for _, sc := range secs {
-			if !sc.ToThis && sc.Body == nil || sc.ToThis && !delegatesToSuper(sc, secs) {
+			cyclic := sc.ToThis && !delegatesToSuper(sc, secs)
+			if !sc.ToThis && sc.Body == nil || cyclic && (sc.Body == nil || sc.Delegation == nil || sc.Delegation.Sym == nil) {
 				// constructor() assigns nothing, and kotlinc doesn't
-				// judge constructors whose this(...) calls loop or don't
-				// resolve.
+				// judge constructors whose this(...) doesn't resolve.
 				for _, pd := range lates {
 					missing[pd] = true
 				}
 			}
 			end := walk(sc)
 			// A constructor that always throws needn't assign.
-			if !sc.ToThis && sc.Body != nil && end != nil && !end.dead {
+			switch {
+			case end == nil || end.dead:
+			case !sc.ToThis && sc.Body != nil:
 				check(end)
+			case cyclic:
+				// One whose this(...) calls loop must assign a lateinit
+				// property itself for it to be unnecessary.
+				for _, pd := range lates {
+					if !end.def[pd.Sym] {
+						missing[pd] = true
+					}
+				}
 			}
 		}
 	} else {

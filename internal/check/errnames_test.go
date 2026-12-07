@@ -64,6 +64,34 @@ func TestErrorNames(t *testing.T) {
 		name, src string
 		want      []string
 	}{
+		// An annotation as an annotation's argument, which kotlinc's
+		// grammar takes for an annotated expression without its
+		// expression: a syntax error after it, and
+		// ANNOTATION_USED_AS_ANNOTATION_ARGUMENT on it, as an argument,
+		// an array literal's element or an arrayOf argument.
+		{"annotations as annotation arguments", `
+annotation class X(val value: Y, val y: Y)
+annotation class W(val value: Array<Y>)
+annotation class Y()
+@X(@Y(), y = Y())
+fun f1() {}
+@W([@Y])
+fun f2() {}
+@W(arrayOf(@Y()))
+fun f3() {}
+@W(arrayOf(Y()))
+fun f4() {}
+`, []string{"5:ANNOTATION_USED_AS_ANNOTATION_ARGUMENT", "5:SYNTAX", "7:ANNOTATION_USED_AS_ANNOTATION_ARGUMENT", "7:SYNTAX", "9:ANNOTATION_USED_AS_ANNOTATION_ARGUMENT", "9:SYNTAX"}},
+		// lateinit on an extension property, which has no field, is
+		// INAPPLICABLE_LATEINIT_MODIFIER, not a lack of accessors.
+		{"lateinit extension properties", `
+lateinit var Any.x: String
+class B { lateinit var Any.y: String }
+lateinit val Any.z: String
+lateinit var Any.w: String
+    get() = ""
+    set(v) {}
+`, []string{"2:INAPPLICABLE_LATEINIT_MODIFIER", "3:INAPPLICABLE_LATEINIT_MODIFIER", "4:INAPPLICABLE_LATEINIT_MODIFIER", "4:INAPPLICABLE_LATEINIT_MODIFIER", "5:INAPPLICABLE_LATEINIT_MODIFIER", "5:INAPPLICABLE_LATEINIT_MODIFIER"}},
 		// A local class's member whose type is inferred from its body,
 		// used in its own header's annotations, runs into its type's
 		// resolution in K2; a top-level one, or one typed by its
@@ -547,6 +575,45 @@ fun <T> f(s: String?) {
     val b = s::length
 }
 `, []string{"3:CALLABLE_REFERENCE_LHS_NOT_A_CLASS", "4:UNSAFE_CALLABLE_REFERENCE"}},
+		{"member of a recursive call's value", `
+fun main() {
+    fun f() = run {
+        class C {
+            private fun foo() {
+                f().foo()
+            }
+        }
+        C()
+    }
+}
+`, []string{"6:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "6:UNRESOLVED_REFERENCE"}},
+		{"safe call on a class without a companion", `
+class Test
+fun ff() {
+    val a = Test?.FOO
+    val b = Test?.foo()
+}
+`, []string{"4:NO_COMPANION_OBJECT", "4:UNRESOLVED_REFERENCE", "5:NO_COMPANION_OBJECT", "5:UNRESOLVED_REFERENCE"}},
+		{"callable reference on an object named with type arguments", `
+object MyUnit
+fun <T> T.foo() { }
+fun MyUnit.myUnitFoo() { }
+object Out { object In { fun foo() {} } }
+typealias OutIn = Out.In
+fun test() {
+    Unit<Int>::foo
+    MyUnit<Int>::myUnitFoo
+    (MyUnit<Int>)::myUnitFoo
+    Out.In<Any>::foo
+    OutIn<Any>::foo
+    MyUnit<Int>?::foo
+}
+`, []string{"8:UNRESOLVED_REFERENCE", "9:UNRESOLVED_REFERENCE", "10:UNRESOLVED_REFERENCE", "11:UNRESOLVED_REFERENCE", "12:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "13:WRONG_NUMBER_OF_TYPE_ARGUMENTS"}},
+		{"callable reference on an object named by a nullable type", `
+object Obj { fun f1() = Unit }
+typealias GTObj<K> = Obj
+val p = GTObj<*>?::f1
+`, []string{"4:UNSAFE_CALLABLE_REFERENCE"}},
 		{"nullable value invoked", `
 class O { operator fun invoke() {} }
 class Cls { fun m() { q() } }
