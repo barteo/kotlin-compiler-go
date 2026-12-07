@@ -887,6 +887,11 @@ type ClassDecl struct {
 	Anonymous bool
 	Captures  []*types.VarSym
 	OuterThis *types.VarSym
+	// SAM is set on the class of the object that a lambda converted to a
+	// fun interface whose method is composable is (see the checker's
+	// composableSAM): in the method's body, this is what it is around
+	// the lambda.
+	SAM bool
 	// Local is set on a class declared in a block, which, like an object
 	// expression's, has Captures.
 	Local bool

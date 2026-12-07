@@ -4476,6 +4476,9 @@ func (c *Checker) samConstructor(x *syntax.Call, cls *types.ClassSym, want types
 		c.javaSamLambdas[l] = true
 	}
 	rt := c.resolve(x, []callee{{f: f, tparams: cls.TypeParams}}, want, sink)
+	if o, ok := x.Args[0].(*syntax.ObjectExpr); ok && o.Decl.SAM {
+		return rt // a composable lambda's object: see composableSAM
+	}
 	if _, ok := x.Args[0].(*syntax.Lambda); !ok && rt.K != types.Invalid {
 		// It takes the method's function type, not the interface.
 		if ch, ok := x.Args[0].(*syntax.Checked); !ok || ch.SAM == nil {

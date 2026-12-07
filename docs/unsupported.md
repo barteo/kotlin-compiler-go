@@ -632,8 +632,11 @@ Not supported yet:
   plugin fails to compile);
 - suspend composable function types, classes that implement composable
   function types, and `is` and `as` with them;
-- lambdas converted to fun interfaces whose composable method returns a
-  value or that use `this`;
+- lambdas converted to fun interfaces with composable methods but as the
+  arguments of functions that aren't generic, as `val l: Labeler = { ...
+  }` or one passed to a generic function is, and those that destructure
+  their parameters or whose bodies name the interface's members, as
+  `toString()`;
 - `@ExplicitGroupsComposable`.
 
 Not supported, as `kotlinc`'s plugin fails to compile them or compiles

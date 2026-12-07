@@ -69,4 +69,45 @@ fun Decorations(n: Int) {
         inner()
         inner()
     }
+    Labels("labels").Show(n)
+}
+
+// Fun interfaces whose composable methods return a value, or are
+// extensions.
+fun interface Labeler {
+    @Composable
+    fun label(n: Int): String
+}
+
+fun interface Shower {
+    @Composable
+    fun String.show(n: Int)
+}
+
+@Composable
+fun Labeled(labeler: Labeler, n: Int) {
+    Text(labeler.label(n))
+}
+
+@Composable
+fun Shown(shower: Shower, n: Int) {
+    with(shower) { "shown".show(n) }
+}
+
+// Lambdas converted to them, whose this is the object's around them, or
+// the method's receiver, and that return from the lambda, as kotlinc's
+// plugin compiles them.
+class Labels(val name: String) {
+    @Composable
+    fun Show(n: Int) {
+        Labeled({ k -> Runs.hit("labeled"); "$name ${this.name} $k" }, n)
+        Labeled(Labeler { k -> if (k > 1) return@Labeler "big $name"; "small $k" }, n)
+        Labeled({ k -> with(k * 10) { "$this ${this@Labels.name}" } }, n)
+        Decorated("$name deco") { inner ->
+            Text("from $name")
+            if (n > 1) return@Decorated
+            inner()
+        }
+        Shown({ k -> Text("$this $k ${this@Shown.length} ${this@Labels.name}") }, n)
+    }
 }
