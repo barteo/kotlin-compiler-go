@@ -2241,21 +2241,11 @@ func TestMetro(t *testing.T) {
 			options: map[string]string{"companion-mode": "companion-block"}},
 		"no companions": {src: "@DependencyGraph interface G", feature: true, msg: "companion-mode",
 			options: map[string]string{"companion-mode": "NONE"}},
-		"dynamic graph":         {src: "@DependencyGraph interface G\nfun g() = createDynamicGraph<G>()", feature: true},
-		"uninferred graph type": {src: "@DependencyGraph interface G\nfun use(g: G) {}\nfun g() = use(createGraph())", feature: true},
-		"member of its own type": {src: "@Inject class S { @Inject lateinit var s: S }\n@DependencyGraph interface G { val s: S }",
-			msg: "[Metro/DependencyCycle]"},
-		"provides in an abstract container": {src: "@BindingContainer interface C { @Provides fun s(): String = \"\" }\n@DependencyGraph(bindingContainers = [C::class]) interface G { val s: String }",
-			msg: "abstract binding containers cannot contain @Provides callables ('C' is an interface)"},
-		"callbacks of a graph that isn't closeable": {src: "@OptIn(ExperimentalMetroApi::class) @DependencyGraph interface G { @OnGraphInit fun i() {} }",
-			msg: "'G' has lifecycle callbacks, so it must implement CloseableGraph or SuspendCloseableGraph."},
-		"callback that returns a value": {src: "@OptIn(ExperimentalMetroApi::class) @DependencyGraph interface G : CloseableGraph { @OnGraphInit fun i(): Int = 1 }",
-			msg: "lifecycle callbacks must return Unit."},
-		"ad-hoc extension factory": {src: "@GraphExtension interface E { val s: String\n@GraphExtension.Factory interface F { fun create(@Provides s: String): E } }\n@DependencyGraph interface G { fun e(@Provides s: String): E }",
-			msg: "ad-hoc graph extension factories are not supported in Metro"},
-		"inject function with two parameters": {src: "class T\n@DependencyGraph interface G { fun inject(t: T, n: Int) }", msg: "inject functions must have exactly one parameter."},
-		"graph function with a parameter":     {src: "class T\n@DependencyGraph interface G { fun t(n: Int): T }", msg: "inject functions must not return anything other than Unit."},
-		"unit accessor":                       {src: "@DependencyGraph interface G { fun Int.f() }", msg: "graph accessor members must have a return type and cannot be Unit."},
+		"closeable graph":     {src: "@DependencyGraph interface G : CloseableGraph", feature: true, msg: "CloseableGraph"},
+		"dynamic graph":       {src: "@DependencyGraph interface G\nfun g() = createDynamicGraph<G>()", feature: true},
+		"inferred graph type": {src: "@DependencyGraph interface G { companion object : G by createGraph() }", feature: true},
+		"member of its own type": {src: "@Inject class S { @Inject lateinit var s: Lazy<S> }\n@DependencyGraph interface G { val s: S }",
+			feature: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "a.kt")
@@ -2299,17 +2289,6 @@ func TestMetroClassPath(t *testing.T) {
 			lib:  "@Inject class Service { fun name() = \"service\" }\n@DependencyGraph interface LibGraph {\nval service: Service\nval tag: String\n@DependencyGraph.Factory interface Factory { fun create(@Provides tag: String): LibGraph }\n}",
 			app:  "fun main() {\nval g = createGraphFactory<LibGraph.Factory>().create(\"t\")\nprintln(g.service.name() + \" \" + g.tag)\n}",
 			want: "service t\n",
-		},
-		"members of their own type": {
-			// Metro 1.6.0's code fails here, with a NullPointerException.
-			lib:  "class Unused",
-			app:  "@Inject class S {\n@Inject lateinit var self: Lazy<S>\nval n = count++\ncompanion object { var count = 0 }\n}\n@SingleIn(AppScope::class) @Inject class T {\n@Inject lateinit var self: Provider<T>\nlateinit var lz: Lazy<T>\n@Inject fun take(f: Lazy<T>) { lz = f }\n}\n@DependencyGraph(AppScope::class) interface G { val s: S\nval t: T }\nfun main() {\nval g = createGraph<G>()\nval s = g.s\nval t = g.t\nprintln(\"${s.n} ${s.self.value.n} ${s.self.value.self.value.n} ${t.self() === t} ${t.lz.value === t}\")\n}",
-			want: "0 1 2 true true\n",
-		},
-		"graph factory class": {
-			lib:  "@DependencyGraph interface LibGraph {\nval tag: String\n@DependencyGraph.Factory abstract class Factory { abstract fun create(@Provides tag: String): LibGraph }\n}",
-			app:  "fun main() { println(createGraphFactory<LibGraph.Factory>().create(\"t\").tag) }",
-			want: "t\n",
 		},
 		"graph extension": {
 			lib:  "abstract class UserScope private constructor()\n@Inject @SingleIn(UserScope::class) class Session { val id = \"session\" }\n@GraphExtension(UserScope::class) interface UserGraph {\nval session: Session\n@ContributesTo(AppScope::class) @GraphExtension.Factory interface Factory { fun createUser(): UserGraph }\n}",

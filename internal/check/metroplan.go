@@ -39,10 +39,6 @@ const (
 	mMapKey                = "dev/zacsweers/metro/MapKey"
 	mSingleIn              = "dev/zacsweers/metro/SingleIn"
 	mCloseableGraph        = "dev/zacsweers/metro/CloseableGraph"
-	mSuspendCloseableGraph = "dev/zacsweers/metro/SuspendCloseableGraph"
-	mOnGraphInit           = "dev/zacsweers/metro/OnGraphInit"
-	mOnGraphClose          = "dev/zacsweers/metro/OnGraphClose"
-	mLifecycleState        = "dev.zacsweers.metro.internal.GraphLifecycleState"
 	mProvider              = "dev/zacsweers/metro/Provider"
 	mNothing               = "kotlin/Nothing"
 )
@@ -258,7 +254,6 @@ type mMember struct {
 	params    []*types.VarSym
 	recv      *types.Type // an extension's receiver
 	abstract  bool
-	suspend   bool
 	anns      []*mAnn
 	paramAnns [][]*mAnn // the parameters' annotations
 	recvAnns  []*mAnn
@@ -303,7 +298,7 @@ func (m *metroAnalysis) declared(cls *types.ClassSym) []*mMember {
 				if f == nil || f.Static {
 					continue
 				}
-				mm := &mMember{name: f.Name, owner: cls, ret: f.Ret, params: f.Params, abstract: f.Abstract, suspend: f.Suspend, anns: c.fromSource(md.Annotations, cls)}
+				mm := &mMember{name: f.Name, owner: cls, ret: f.Ret, params: f.Params, abstract: f.Abstract, anns: c.fromSource(md.Annotations, cls)}
 				if md.Recv != nil && md.RecvSym != nil {
 					t := md.RecvSym.Type
 					mm.recv = &t
@@ -363,7 +358,7 @@ func (m *metroAnalysis) declared(cls *types.ClassSym) []*mMember {
 				continue
 			}
 			am, as := methodAnns(f.JVM() + types.FunDesc(f))
-			mm := &mMember{name: f.Name, owner: cls, ret: f.Ret, params: f.Params, abstract: f.Abstract, suspend: f.Suspend, anns: as}
+			mm := &mMember{name: f.Name, owner: cls, ret: f.Ret, params: f.Params, abstract: f.Abstract, anns: as}
 			off := 0
 			if f.Ext {
 				t := f.Recv
@@ -714,7 +709,6 @@ func (m *metroAnalysis) graphCalls(c *Checker) {
 		cls *types.ClassSym
 	}
 	var sites []site
-	c.inferGraphTypeArgs()
 	metroCallsIn(c.file, func(x *syntax.Call, outer *syntax.ClassDecl) {
 		var scope *types.ClassSym
 		if outer != nil {
@@ -746,16 +740,9 @@ func (m *metroAnalysis) graphCalls(c *Checker) {
 		}
 		cls := t.C
 		var src string
-		switch {
-		case fn == "createGraph" && isSource(cls) && find(m.annsOf(cls), mDependencyGraph) != nil:
-			// The module's own graph's class, which the companion's
-			// invoke() returns, but which a delegation of the companion
-			// to the graph, companion object : G by createGraph(), needs
-			// before the companion is initialized.
-			src = metroClassName(cls) + ".Impl()"
-		case fn == "createGraph":
+		if fn == "createGraph" {
 			src = metroGraphCall(cls)
-		default:
+		} else {
 			src = m.factoryCall(cls)
 		}
 		if src == "" {
@@ -779,9 +766,6 @@ func (m *metroAnalysis) factoryCall(f *types.ClassSym) string {
 		return ""
 	}
 	if isSource(g) {
-		if !f.Interface {
-			return metroClassName(g) + ".Companion.factory()" // see mGraph.write
-		}
 		return metroFactoryCall(g)
 	}
 	g.Ensure()
@@ -846,83 +830,4 @@ func metroCallsIn(file *syntax.File, f func(*syntax.Call, *syntax.ClassDecl)) {
 		metroCalls(&syntax.File{Decls: own}, func(x *syntax.Call) { f(x, outer) })
 	}
 	visit(file.Decls, nil)
-}
-
-// inferGraphTypeArgs gives each call of Metro's createGraph or
-// createGraphFactory written without a type argument the one Kotlin
-// infers from the type its context expects, where the syntax gives it: a
-// variable's or property's declared type, a function's or getter's
-// declared return type for its expression body or a return, or the
-// interface that a class delegates to it, companion object : G by
-// createGraph(). kc's Metro plan checks no code, so others stay
-// unsupported (metroIntrinsics).
-func (c *Checker) inferGraphTypeArgs() {
-	set := func(x syntax.Expr, ref *syntax.TypeRef) {
-		call, ok := x.(*syntax.Call)
-		if !ok || ref == nil || len(call.TypeArgs) != 0 || len(call.Args) != 0 {
-			return
-		}
-		switch f := call.Fun.(type) {
-		case *syntax.Ident:
-			if f.Name != "createGraph" && f.Name != "createGraphFactory" || !c.importsMetroFun(f.Name) {
-				return
-			}
-		case *syntax.Member:
-			if f.Name != "createGraph" && f.Name != "createGraphFactory" || qualifiedName(f.X) != metroPkg {
-				return
-			}
-		default:
-			return
-		}
-		call.TypeArgs = []*syntax.TypeArg{{P: call.P, Type: ref}}
-	}
-	var fun func(d *syntax.FunDecl, ret *syntax.TypeRef)
-	body := func(b any, ret *syntax.TypeRef) {
-		syntax.Inspect(b, func(n any) bool {
-			switch n := n.(type) {
-			case *syntax.LocalFun:
-				fun(n.Decl, n.Decl.Ret)
-				return false
-			case *syntax.VarStmt:
-				set(n.Init, n.Type)
-			case *syntax.Jump:
-				if n.Kind == syntax.RETURN && n.Label == "" {
-					set(n.X, ret)
-				}
-			}
-			return true
-		})
-	}
-	fun = func(d *syntax.FunDecl, ret *syntax.TypeRef) {
-		if d == nil {
-			return
-		}
-		set(d.ExprBody, ret)
-		body(d.ExprBody, ret)
-		body(d.Body, ret)
-	}
-	var decls func(ds []syntax.Decl)
-	decls = func(ds []syntax.Decl) {
-		for _, d := range ds {
-			switch d := d.(type) {
-			case *syntax.FunDecl:
-				fun(d, d.Ret)
-			case *syntax.PropDecl:
-				set(d.Init, d.Type)
-				body(d.Init, nil)
-				fun(d.Getter, d.Type)
-				fun(d.Setter, nil)
-			case *syntax.InitBlock:
-				body(d.Body, nil)
-			case *syntax.SecondaryCtor:
-				body(d.Body, nil)
-			case *syntax.ClassDecl:
-				for _, st := range d.Supers {
-					set(st.Delegate, st.Type)
-				}
-				decls(d.Members)
-			}
-		}
-	}
-	decls(c.file.Decls)
 }

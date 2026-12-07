@@ -224,7 +224,6 @@ func (c *Checker) metroInsert() {
 	}
 	visit(c.file.Decls, prefix)
 	if calls := plan.calls[c.file.Path]; len(calls) > 0 {
-		c.inferGraphTypeArgs() // as the plan's calls were found
 		metroCalls(c.file, func(x *syntax.Call) {
 			src, ok := calls[x.P]
 			if !ok {
