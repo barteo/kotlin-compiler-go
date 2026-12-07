@@ -391,7 +391,7 @@ func GenerateFile(f *syntax.File, opts Options) (out []Output, err error) {
 		}
 	}
 	for _, cd := range f.Anon {
-		if reifiedOwner(cd) != nil {
+		if objectInInline(cd) {
 			// Copies in other files rename its class: see copyObject.
 			g.lockInline()
 			defer g.unlockInline()

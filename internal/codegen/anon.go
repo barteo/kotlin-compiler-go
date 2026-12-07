@@ -53,8 +53,10 @@ func anonCtorDesc(cd *syntax.ClassDecl) string {
 // objectExpr creates an object expression's object, passing its class's
 // constructor what it captures. In a copy of an inline function with
 // reified type parameters, it is an object of a copy of the class, with
-// the copy's type arguments (see nameObjects); in the function's method,
-// copiers are told to copy the class, as kotlinc's are.
+// the copy's type arguments, and so it is in one whose crossinline
+// parameter it captures takes a lambda (see nameObjects); in the
+// function's method, copiers are told to copy the class, as kotlinc's
+// are.
 func (g *gen) objectExpr(x *syntax.ObjectExpr) {
 	cd := x.Decl
 	reified := reifiedOwner(cd) != nil
@@ -80,6 +82,17 @@ func (g *gen) objectExpr(x *syntax.ObjectExpr) {
 	g.code.Invoke(cf.INVOKESPECIAL, name, "<init>", anonCtorDesc(cd))
 }
 
+// objectInInline reports whether object expression cd is in an inline
+// function of the program, whose copies may copy its class.
+func objectInInline(cd *syntax.ClassDecl) bool {
+	if f := cd.EnclosingFun; f != nil {
+		if fd, ok := f.Decl.(*syntax.FunDecl); ok && fd.Inline {
+			return true
+		}
+	}
+	return false
+}
+
 // reifiedOwner returns the inline function with reified type parameters
 // that object expression cd is in, or nil.
 func reifiedOwner(cd *syntax.ClassDecl) *types.FunSym {
@@ -101,38 +114,60 @@ type objectCopy struct {
 }
 
 // renamed is a class that nameObjects renamed, with its name and copy
-// before.
+// before, or the suspend member fun of one, whose continuation class it
+// renamed, with its name before.
 type renamed struct {
 	cls  *types.ClassSym
 	name string
 	copy *objectCopy
+	fun  *syntax.FunDecl
 }
 
 // nameObjects names the copies of the classes of the object expressions
-// in inline function d, for a copy of d with reified type arguments, as
-// kotlinc names them: Caller$method$$inlined$d$1. The classes are renamed
+// in inline function d that keep accepts, for a copy of d, as kotlinc
+// names them: Caller$method$$inlined$d$1. kotlinc regenerates an object's
+// class at each call site if the call has reified type arguments, or if
+// the object captures a crossinline parameter that the call passes a
+// lambda: the copies are classes of their own, even if kc's, unlike
+// kotlinc's, still take the lambda as a function object. The classes are renamed
 // until the copy ends (see restoreNames), so that its code, from the
 // locals that hold the objects, uses the copies. The copies hold
 // inlineMu, as does the classes' own file while it reads their names (see
 // GenerateFile).
-func (g *gen) nameObjects(d *syntax.FunDecl) {
+func (g *gen) nameObjects(d *syntax.FunDecl, keep func(*syntax.ObjectExpr) bool) {
 	if g.shared.copies == nil {
 		g.shared.copies = map[*types.ClassSym]*objectCopy{}
 	}
 	base := g.cls.Name + "$" + g.code.Name() + "$$inlined$" + d.Name
 	var rename func(cd *syntax.ClassDecl, from, to string)
 	rename = func(cd *syntax.ClassDecl, from, to string) {
-		g.shared.renamed = append(g.shared.renamed, renamed{cd.Sym, cd.Sym.Name, g.shared.copies[cd.Sym]})
+		g.shared.renamed = append(g.shared.renamed, renamed{cls: cd.Sym, name: cd.Sym.Name, copy: g.shared.copies[cd.Sym]})
 		cd.Sym.Name = to + strings.TrimPrefix(cd.Sym.Name, from)
+		// The continuation classes of its suspend members are the copy's
+		// own too, Copy$f$1, whose constructors take the copy.
+		cont := func(fd *syntax.FunDecl) {
+			if fd != nil && strings.HasPrefix(fd.Continuation, from+"$") {
+				g.shared.renamed = append(g.shared.renamed, renamed{name: fd.Continuation, fun: fd})
+				fd.Continuation = to + strings.TrimPrefix(fd.Continuation, from)
+			}
+		}
 		for _, m := range cd.Members {
-			if nd, ok := m.(*syntax.ClassDecl); ok && nd.Sym != nil {
-				rename(nd, from, to)
+			switch m := m.(type) {
+			case *syntax.ClassDecl:
+				if m.Sym != nil {
+					rename(m, from, to)
+				}
+			case *syntax.FunDecl:
+				cont(m)
+			case *syntax.PropDecl:
+				cont(m.Getter)
+				cont(m.Setter)
 			}
 		}
 	}
 	visit := func(n any) bool {
 		x, ok := n.(*syntax.ObjectExpr)
-		if !ok || x.Decl.Sym == nil {
+		if !ok || x.Decl.Sym == nil || !keep(x) {
 			return true
 		}
 		var name string
@@ -156,6 +191,10 @@ func (g *gen) nameObjects(d *syntax.FunDecl) {
 func (g *gen) restoreNames(n int) {
 	r := g.shared.renamed
 	for i := len(r) - 1; i >= n; i-- {
+		if r[i].fun != nil {
+			r[i].fun.Continuation = r[i].name
+			continue
+		}
 		r[i].cls.Name = r[i].name
 		if r[i].copy != nil {
 			g.shared.copies[r[i].cls] = r[i].copy
