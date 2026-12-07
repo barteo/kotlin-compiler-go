@@ -15,11 +15,7 @@ own tests.
   `-Werror` doesn't reject what `kotlinc` compiles. `@Suppress`
   silences a warning by its name, or all of them with `"warnings"`.
   These warnings that `kotlinc` 2.5.0 reports with its default
-  settings aren't reported:
-  - Those of Java's nullability and type annotations:
-    `RECEIVER_MUTABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` and
-    `UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_BASED_ON_JAVA_ANNOTATIONS`
-    (but see below for the others).
+  settings are reported only in part:
   - Those of useless type arguments (KTLC-390), in part: `kc` reports
     `TYPE_ARGUMENTS_NOT_ALLOWED_WARNING` (of a package, of a qualifier
     before a static member or a SAM constructor, and of a reified type
@@ -35,8 +31,6 @@ own tests.
     reports unresolved, `kc` reports `WRONG_NUMBER_OF_TYPE_ARGUMENTS`,
     as it takes the left side for a type. An annotation's package
     qualifier with type arguments, `@p<Int>.q.A`, is a syntax error.
-  - `VERSION_REQUIREMENT_DEPRECATION`, and `REDUNDANT_ANNOTATION` but
-    in part (see below).
   - Of the diagnostics that are a `_WARNING` until a language version
     makes them an `_ERROR`, `kc` reports `IMPOSSIBLE_IS_CHECK_WARNING`,
     `IMPOSSIBLE_IS_CHECK_RELYING_ON_NULL_WARNING`,
@@ -137,7 +131,7 @@ own tests.
     `@ParametersAreNonnullByDefault` or Spring's `@NonNullApi` and
     `@NonNullFields`) on methods, classes, outer classes and packages
     (`package-info`), androidx's `RecentlyNonNull` and
-    `RecentlyNullable`, Vert.x's `@Nullable`, and Chromium's
+    `RecentlyNullable`, and Chromium's
     `@Nullable`, `@NonNull`, `@NullMarked` and `@NullUnmarked`, as
     jSpecify's under `-Xjspecify-annotations=warn` (see below). The
     receiver warning
@@ -149,7 +143,13 @@ own tests.
     Java fields, and `val`s and the file's properties initialized with
     them without a declared type; not implicit receivers (in `with`,
     context arguments), destructuring, delegates, a generic callee's
-    parameter of a type parameter, or a value `kc` smart casts. A Java
+    parameter of a type parameter, or a value `kc` smart casts; nor a
+    value whose warn-level nullability a type argument gives inside one
+    whose annotation is strict (`list.get(0)` of a `@NonNull
+    List<@WarnNullable List<…>>`), or the warn-level bound of a
+    wildcard, `FromJava<? extends @Nullable Object>`, gives
+    (`foreignAnnotationsTests/tests/errorArgumentOfWarningAfter.kt`,
+    `java8Tests/jspecify/warnMode/WildcardWithNullableUpperBoundInOutPosition.kt`). A Java
     method that overrides another keeps such nullability only where the
     methods it overrides have the same, as `kotlinc` merges theirs; the
     warn-level nullability a Java method inherits from those it
@@ -199,9 +199,33 @@ own tests.
     on the result of a null-marked method, is judged only by the
     projections of that result's type.
     `ignore` leaves them out, and with them the defaults of JSR-305 and
-    Chromium, as `kotlinc`'s `disabledDefaultAnnotations`. `kc` has no
-    `-Xnullability-annotations` option to change the other annotations'
-    report levels.
+    Chromium, as `kotlinc`'s `disabledDefaultAnnotations`.
+    `-Xnullability-annotations=@fq.name:level` sets the report level of
+    the nullability and mutability annotations of a class or package as
+    `kotlinc`'s does, the most specific name winning, over `kotlinc`
+    2.5's defaults: `strict` makes types by them, `warn` only warns by
+    them, as by androidx's `Recently` annotations, and `ignore` leaves
+    them out; `@org.jspecify.annotations:level` is
+    `-Xjspecify-annotations`'s. A violated bound of such a Java type
+    parameter that a typealias's expansion supplies draws
+    `UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_BASED_ON_JAVA_ANNOTATIONS`,
+    as in `kotlinc`.
+  - The mutability annotations of Java collections, JetBrains'
+    `@Unmodifiable`, `@UnmodifiableView`, `@ReadOnly` and `@Mutable` and
+    `kotlin.annotations.jvm`'s `@ReadOnly` and `@Mutable`, make a Java
+    method's, field's or type argument's collection type read-only or
+    mutable, as `kotlinc` 2.5 does under its default levels (`strict`),
+    including on type parameters' bounds and through overrides. At
+    `warn` they give `RECEIVER_MUTABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS`
+    of a call of a mutable collection's member on a value that a
+    read-only one makes read-only, `TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS`
+    of such a value passed or assigned where a mutable one is expected,
+    or extended by a mutable collection's extension that has no read-only
+    overload, and `WRONG_TYPE_FOR_JAVA_OVERRIDE` of a Kotlin override
+    that returns a read-only collection where the method returns a
+    mutable one. Not of a lambda's parameter whose type a Java SAM type's
+    argument gives (`J.foo { list -> list.add("") }`), nor of a value
+    whose type is a type parameter captured with such a bound.
   - Type checks and casts, such as `USELESS_IS_CHECK`,
     `IMPOSSIBLE_IS_CHECK_WARNING`, `USELESS_CAST` and
     `CAST_NEVER_SUCCEEDS`, are judged as `kotlinc` judges them, by the
@@ -311,9 +335,6 @@ own tests.
   - `CANNOT_WEAKEN_ACCESS_PRIVILEGE_WARNING`,
     `CANNOT_CHANGE_ACCESS_PRIVILEGE_WARNING` and
     `CANNOT_INFER_VISIBILITY_WARNING` only of an inherited var's setter.
-  - `REDUNDANT_ANNOTATION` only of `@ConsistentCopyVisibility` and
-    `@ExposedCopyVisibility` on a data class whose primary constructor is
-    public.
   - `INFERRED_INVISIBLE_RETURN_TYPE_WARNING`,
     `INFERRED_INVISIBLE_WHEN_TYPE_WARNING`,
     `INFERRED_INVISIBLE_REIFIED_TYPE_ARGUMENT_WARNING` and

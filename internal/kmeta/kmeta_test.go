@@ -827,3 +827,56 @@ func TestSerialProps(t *testing.T) {
 		t.Errorf("got %q, want %q", c2.SerialProps, c.SerialProps)
 	}
 }
+
+// TestVersionRequirements checks that the version requirements kc writes,
+// in the tables of a package and a class, decode as they were: a version
+// that fits the packed field and one that doesn't, each level and kind, a
+// message, and one that two declarations share.
+func TestVersionRequirements(t *testing.T) {
+	warn := VersionRequirement{Major: 2, Minor: 6, Level: RequireWarning, Kind: RequireLanguage}
+	reqs := []VersionRequirement{
+		warn,
+		{Major: 2, Minor: 5, Patch: 200, Level: RequireError, Kind: RequireCompiler, Message: "needs new things"},
+		{Major: 9, Minor: 1, Level: RequireHidden, Kind: RequireAPI, ErrorCode: 7},
+	}
+	unit := &Type{Class: "kotlin/Unit"}
+	f := &Function{Name: "f", Ret: unit, Requirements: reqs}
+	p := &Property{Name: "p", Type: &Type{Class: "kotlin/Int"}, Requirements: []VersionRequirement{warn}}
+	a := &TypeAlias{Name: "A", Underlying: unit, Expanded: unit, Requirements: []VersionRequirement{warn}}
+	h := WritePackage(&PackageData{Funcs: []*Function{f}, Props: []*Property{p}, Aliases: []*TypeAlias{a}})
+	pkg, err := ReadPackage(&classfile.KotlinMeta{K: h.K, MV: h.MV, XI: h.XI, D1: mutf8(h.D1), D2: h.D2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs, err := pkg.Functions("f")
+	if err != nil || len(fs) != 1 {
+		t.Fatalf("functions: %v, %d", err, len(fs))
+	}
+	if !reflect.DeepEqual(fs[0].Requirements, reqs) {
+		t.Errorf("function's requirements decoded as %+v, want %+v", fs[0].Requirements, reqs)
+	}
+	if ps, err := pkg.Properties("p"); err != nil || len(ps) != 1 || !reflect.DeepEqual(ps[0].Requirements, p.Requirements) {
+		t.Errorf("property's requirements: %v %+v", err, ps)
+	}
+	if as, err := pkg.TypeAliases("A"); err != nil || len(as) != 1 || !reflect.DeepEqual(as[0].Requirements, a.Requirements) {
+		t.Errorf("typealias's requirements: %v %+v", err, as)
+	}
+
+	c := &Class{Name: "p/C", Requirements: []VersionRequirement{reqs[1]},
+		Ctors: []*Constructor{{Flags: 6, Requirements: []VersionRequirement{warn}}},
+		Funcs: []*Function{{Name: "m", Ret: unit, Requirements: reqs[2:]}}}
+	h = WriteClass(c)
+	got, err := ReadClass(&classfile.KotlinMeta{K: h.K, MV: h.MV, XI: h.XI, D1: mutf8(h.D1), D2: h.D2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.Requirements, c.Requirements) {
+		t.Errorf("class's requirements decoded as %+v, want %+v", got.Requirements, c.Requirements)
+	}
+	if len(got.Ctors) != 1 || !reflect.DeepEqual(got.Ctors[0].Requirements, c.Ctors[0].Requirements) {
+		t.Errorf("constructor's requirements: %+v", got.Ctors)
+	}
+	if len(got.Funcs) != 1 || !reflect.DeepEqual(got.Funcs[0].Requirements, reqs[2:]) {
+		t.Errorf("member's requirements: %+v", got.Funcs)
+	}
+}

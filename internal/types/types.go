@@ -59,6 +59,10 @@ type Type struct {
 	// or non-null, which is still, as a platform one is, both the mutable
 	// collection and the read-only one: K2's (Mutable)List<T>?.
 	F bool
+	// Q marks a Java collection type that a mutability annotation makes
+	// the mutable collection only (@Mutable): a platform MutableList<T>
+	// that, unlike another, isn't also the read-only List<T>.
+	Q bool
 	C *ClassSym // Class
 	// A is a Class's interned type arguments (nil if it has none). For
 	// TypeParam and TypeVar it holds the parameter: see Param.
@@ -108,7 +112,7 @@ func (t Type) Nullable() Type {
 	if t.K == Nothing {
 		return NullType
 	}
-	t.N, t.P, t.D = true, false, false
+	t.N, t.P, t.D, t.Q = true, false, false, false
 	return t
 }
 
@@ -116,7 +120,7 @@ func (t Type) NonNull() Type {
 	if t.K == Null {
 		return NothingType
 	}
-	t.N, t.P = false, false
+	t.N, t.P, t.Q = false, false, false
 	if t.IsParam() {
 		t.D = t.Param().NullableBound()
 	}
@@ -253,6 +257,18 @@ const (
 	WarnNullable                 // nullable, for warnings
 )
 
+// WarnMut is the mutability that Java's mutability annotations of report
+// level warn (-Xnullability-annotations), as @Unmodifiable, give a Java
+// collection type, which they leave both the mutable collection and the
+// read-only one: kotlinc's enhanced type for warnings.
+type WarnMut int8
+
+const (
+	WarnMutNone  WarnMut = iota // no such annotation, or conflicting ones
+	WarnReadOnly                // the read-only collection, for warnings
+	WarnMutable                 // the mutable collection, for warnings
+)
+
 // VarSym is a local, parameter, top-level property or class property.
 // ReturnValue is a callable's return value status, as kotlinc has it
 // (ReturnValueStatus) and Kotlin metadata keeps it: whether its value
@@ -295,6 +311,9 @@ type VarSym struct {
 	// nullability that annotations kotlinc only warns by give its
 	// platform type (see WarnNull).
 	WarnNull WarnNull
+	// WarnMut is, for a Java field, the mutability that annotations
+	// kotlinc only warns by give its collection type (see WarnMut).
+	WarnMut WarnMut
 	// WarnArg is set on a Java method's parameter whose type is a use
 	// of its class's type parameter in code that annotations kotlinc only
 	// warns by make null-marked, Chromium's @NullMarked: for warnings,
@@ -688,6 +707,10 @@ type FunSym struct {
 	// kotlinc only warns by give its platform result type (see
 	// WarnNull).
 	WarnRet WarnNull
+	// WarnRetMut is, for a Java method, the mutability that annotations
+	// kotlinc only warns by give its collection result type (see
+	// WarnMut).
+	WarnRetMut WarnMut
 	// MarkedRet is set on a Java method whose result jSpecify's
 	// null-marked code, not an annotation, makes not a platform type:
 	// a method that overrides it doesn't inherit that nullability.
@@ -1884,6 +1907,11 @@ type Deprecation struct {
 	// whose @SinceKotlin version the API version doesn't reach: that
 	// version, which kotlinc's API_NOT_AVAILABLE names.
 	Since string
+	// Requires is set on the deprecation that a version requirement of
+	// the declaration's metadata, which the compiler doesn't meet, gives
+	// it: the version it requires, and Current the compiler's version of
+	// that kind, which kotlinc's VERSION_REQUIREMENT_DEPRECATION names.
+	Requires, Current string
 }
 
 // InlineFlags are the crossinline and noinline flags of each value

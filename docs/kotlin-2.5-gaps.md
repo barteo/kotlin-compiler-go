@@ -53,6 +53,12 @@ SPREAD_ON_SIGNATURE_POLYMORPHIC_CALL_ERROR) pass, those that set
 `JSPECIFY_STATE: warn` among them, which the harness passes as
 `-Xjspecify-annotations=warn`.
 
+2.5's report levels of Java's nullability and mutability annotations
+are kc's defaults: Vert.x's `@Nullable` and the JetBrains
+`@Unmodifiable` and `@UnmodifiableView` are strict, and a read-only
+annotation makes a Java collection type read-only. `-Xnullability-annotations`
+sets them otherwise, as kotlinc's does.
+
 The warnings of 2.5 that kc doesn't report, and those kotlinc 2.5 itself
 reports only with other language settings, are listed under "Warnings"
 in [unsupported.md](unsupported.md#the-language).

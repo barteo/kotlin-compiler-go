@@ -1,6 +1,9 @@
 package check
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -68,6 +71,158 @@ func (c *Checker) warnOfExpr(e syntax.Expr) types.WarnNull {
 		}
 	}
 	return types.WarnNone
+}
+
+// warnMutOfExpr returns the mutability, for warnings, of the value of e,
+// a Java collection: that of the Java method it calls or of the Java
+// field it reads (see types.WarnMut).
+func (c *Checker) warnMutOfExpr(e syntax.Expr) types.WarnMut {
+	e = unchecked(e)
+	if e == nil {
+		return types.WarnMutNone
+	}
+	if t := e.Type(); !javaCollection(t) || !t.P && !t.F {
+		return types.WarnMutNone
+	}
+	switch e := e.(type) {
+	case *syntax.Call:
+		if e.Sym != nil && !e.Invoke && e.Value == nil {
+			return e.Sym.WarnRetMut
+		}
+	case *syntax.Member:
+		switch {
+		case e.Field != nil:
+			return e.Field.WarnMut
+		case e.Getter != nil:
+			return e.Getter.WarnRetMut
+		case e.Prop != nil:
+			return e.Prop.WarnMut
+		}
+	case *syntax.Ident:
+		switch {
+		case e.Member != nil:
+			return c.warnMutOfExpr(e.Member)
+		case e.Getter != nil:
+			return e.Getter.WarnRetMut
+		case e.Sym != nil:
+			return e.Sym.WarnMut
+		}
+	}
+	return types.WarnMutNone
+}
+
+// readOnlyAs returns t, a Java collection type, as the read-only
+// collection type, as kotlinc's enhanced type for warnings renders it.
+func readOnlyAs(t types.Type) types.Type {
+	t.C, t.F = t.C.ReadOnly, false
+	return t
+}
+
+// kotlinMutable reports whether t is a Kotlin mutable collection type,
+// MutableList<T>, which a read-only list isn't of: not a Java collection,
+// which is both.
+func kotlinMutable(t types.Type) bool {
+	return t.K == types.Class && t.C.ReadOnly != nil && !t.P && !t.F
+}
+
+// mutabilityMismatchWarning warns of value x, passed or assigned where
+// Kotlin type t is expected, if a mutability annotation that kotlinc
+// only warns by makes it read-only and t is a mutable collection type,
+// as TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS, at the start of at. It
+// reports whether it did.
+func (c *Checker) mutabilityMismatchWarning(x syntax.Expr, t types.Type, at syntax.Expr) bool {
+	if x == nil || !kotlinMutable(t) || c.warnMutOfExpr(x) != types.WarnReadOnly {
+		return false
+	}
+	c.warnf(syntax.StartPos(unchecked(at)), "TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS",
+		"Java type mismatch: inferred type is '%s', but '%s' was expected.", readOnlyAs(unchecked(x).Type()), t)
+	return true
+}
+
+// extRecvOf returns the receiver type of extension f of a collection
+// type, MutableCollection<in T> of plusAssign, with its type parameters
+// as receiver x's type gives them: MutableCollection<in String>.
+func (c *Checker) extRecvOf(x syntax.Expr, f *types.FunSym) types.Type {
+	r := f.Recv
+	if r.K != types.Class || r.A == nil {
+		return r
+	}
+	sup := c.memberSubst(unchecked(x).Type().Flex(), r.C)
+	if sup == nil {
+		return r
+	}
+	s := types.Subst{}
+	for i, a := range r.A.List {
+		if a.T.K == types.TypeParam && i < len(r.C.TypeParams) {
+			if b, ok := sup[r.C.TypeParams[i]]; ok {
+				b.T = b.T.Flex()
+				s[a.T.Param()] = b
+			}
+		}
+	}
+	return s.Apply(r)
+}
+
+// kotlinClassName returns the fully qualified name of class c as kotlinc
+// renders its class ID: kotlin.collections.MutableList of a Java List
+// that is the mutable collection.
+func kotlinClassName(c *types.ClassSym) string {
+	name := c.Name
+	if c.KotlinName != "" {
+		name = c.KotlinName
+	}
+	return strings.ReplaceAll(strings.ReplaceAll(name, "/", "."), "$", ".")
+}
+
+// readOnlyOverload reports whether extension f is a function of
+// kotlin.collections that has an overload on a type x's read-only
+// collection type is of, as asReversed of List for asReversed of
+// MutableList.
+func (c *Checker) readOnlyOverload(x syntax.Expr, f *types.FunSym) bool {
+	pkg := f.Pkg
+	if pkg == "" {
+		if i := strings.LastIndexByte(f.Facade, '/'); i >= 0 {
+			pkg = strings.ReplaceAll(f.Facade[:i], "/", ".")
+		}
+	}
+	xt := unchecked(x).Type()
+	if pkg != "kotlin.collections" || !javaCollection(xt) {
+		return false
+	}
+	ro := xt.C.ReadOnly
+	return slices.ContainsFunc(c.u.ext.pkgFuns(pkg, f.Name), func(g *types.FunSym) bool {
+		return g.Ext && g.Recv.K == types.Class && ro.IsSubclassOf(g.Recv.C)
+	})
+}
+
+// receiverMutabilityWarning warns of explicit receiver x of a call of
+// member f, if a mutability annotation that kotlinc only warns by makes
+// it read-only and f is a member of the mutable collection that the
+// read-only one doesn't have, as add of a MutableList
+// (RECEIVER_MUTABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS).
+func (c *Checker) receiverMutabilityWarning(x syntax.Expr, f *types.FunSym) {
+	if this, ok := x.(*syntax.This); ok && this.Implicit || f.Ext || f.Static || f.Owner == nil || f.Owner.ReadOnly == nil {
+		return
+	}
+	if c.warnMutOfExpr(x) != types.WarnReadOnly {
+		return
+	}
+	xt := unchecked(x).Type()
+	found := false
+	xt.C.ReadOnly.Supertypes(func(s *types.ClassSym) bool {
+		for _, g := range s.Methods[f.Name] {
+			if !g.Static && len(g.Params) == len(f.Params) {
+				found = true
+			}
+		}
+		return !found
+	})
+	if found {
+		return
+	}
+	c.warnf(syntax.StartPos(x), "RECEIVER_MUTABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS",
+		"Java type mismatch: inferred receiver type is '%s', but a member from '%s' is called on it.", readOnlyAs(xt),
+		kotlinClassName(xt.C))
 }
 
 // warnOfVar returns the nullability, for warnings, of variable v: a Java
@@ -159,7 +314,7 @@ func (c *Checker) declMismatchWarning(x syntax.Expr, w types.WarnNull, t types.T
 // whether the Kotlin type t is one null isn't of, reported at the start
 // of at.
 func (c *Checker) typeMismatchWarningIn(x syntax.Expr, w types.WarnNull, nonNull bool, t types.Type, at syntax.Expr) {
-	if x == nil {
+	if x == nil || c.mutabilityMismatchWarning(x, t, at) {
 		return
 	}
 	bad := false
@@ -346,6 +501,19 @@ func (c *Checker) callNullWarnings(x *syntax.Call) {
 			}
 		} else {
 			c.receiverWarning(m.X)
+		}
+	}
+	if m, ok := x.Fun.(*syntax.Member); ok && !m.Safe && m.X != nil && m.Static == nil {
+		if f.Ext {
+			// An extension of a mutable collection, as plusAssign, but
+			// for one of kotlin.collections that an overload of the
+			// read-only collection has, as asReversed: as kotlinc's
+			// shouldSuppressWarningForExtensionReceiver.
+			if !c.readOnlyOverload(m.X, f) {
+				c.mutabilityMismatchWarning(m.X, c.extRecvOf(m.X, f), m.X)
+			}
+		} else {
+			c.receiverMutabilityWarning(m.X, f)
 		}
 	}
 	for k, a := range x.Args {

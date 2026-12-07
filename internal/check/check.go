@@ -1075,6 +1075,15 @@ func (l *Library) SetJSpecify(level ReportLevel) {
 	l.t.jspecify = level
 }
 
+// SetNullabilityAnnotations has the library read Java's nullability
+// annotations at the report levels n gives them, kotlinc's
+// -Xnullability-annotations (see ParseNullabilityAnnotations), and the
+// others at their defaults. jSpecify's level is SetJSpecify's. Call it
+// before the library loads a class.
+func (l *Library) SetNullabilityAnnotations(n NullabilityAnnotations) {
+	l.t.annView = annotationView(n)
+}
+
 // Class returns the class of the class path with Kotlin class ID id
 // (a/b/Outer.Inner), as Kotlin sees it: kotlin/String is java/lang/String,
 // kotlin/collections/List java/util/List; nil if there is none. The
@@ -2230,6 +2239,15 @@ func (c *Checker) checkBoundsOf(t types.Type, ref *syntax.TypeRef, n int) {
 // of: String? or an unbounded T for a T in a @NullMarked class, in
 // jSpecify's warn mode. Its bounds themselves are known to hold.
 func (c *Checker) warnBoundViolated(p syntax.Pos, tp *types.TypeParamSym, t types.Type) {
+	c.warnBoundViolatedAs(p, tp, t, false)
+}
+
+// warnBoundViolatedAs is warnBoundViolated, of an argument of a
+// typealias's expansion that its use doesn't write if expanded:
+// UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_BASED_ON_JAVA_ANNOTATIONS,
+// as kotlinc names it where the argument has no type reference of the
+// use's.
+func (c *Checker) warnBoundViolatedAs(p syntax.Pos, tp *types.TypeParamSym, t types.Type, expanded bool) {
 	if tp.WarnBound != types.WarnNotNull || t.K == types.Invalid || t.P || t.HasVars() || hasInvalid(t, 0) || c.subtype(t, types.AnyType) {
 		return
 	}
@@ -2237,7 +2255,11 @@ func (c *Checker) warnBoundViolated(p syntax.Pos, tp *types.TypeParamSym, t type
 	if len(tp.Bounds) > 0 {
 		b = tp.Bounds[0]
 	}
-	c.warnf(p, "UPPER_BOUND_VIOLATED_BASED_ON_JAVA_ANNOTATIONS",
+	name := "UPPER_BOUND_VIOLATED_BASED_ON_JAVA_ANNOTATIONS"
+	if expanded {
+		name = "UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_BASED_ON_JAVA_ANNOTATIONS"
+	}
+	c.warnf(p, name,
 		"type argument is not within its bounds: type parameter '%s' must be subtype of '%s', but actual: '%s'.", tp.Name, b.Platform(), t)
 }
 

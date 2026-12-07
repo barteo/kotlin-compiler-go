@@ -85,6 +85,10 @@ type tableShared struct {
 	// annotations, levelUnset for kotlinc's default, strict (see
 	// loadJava).
 	jspecify ReportLevel
+	// annView is what stands for the annotations whose report levels
+	// Library.SetNullabilityAnnotations changes from their defaults, by
+	// descriptor, in the views loadJava returns; nil for none.
+	annView map[string]viewRepl
 	// jspecifyViews holds the views of Java classes' class files that
 	// loadJava returns, by the class path's *classfile.Info, in the
 	// root table.
@@ -697,7 +701,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 					prev.Ambiguous = true
 					continue
 				}
-				cls.JavaFields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, javaFieldType(ft), classMarked, scopes), WarnNull: t.fieldWarnNull(fd, ft, scopes), Kind: types.Prop, Owner: cls, Resolved: true, Final: true,
+				cls.JavaFields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, javaFieldType(ft), classMarked, scopes), WarnNull: t.fieldWarnNull(fd, ft, scopes), WarnMut: t.fieldWarnMut(fd, ft), Kind: types.Prop, Owner: cls, Resolved: true, Final: true,
 					JvmField: true, Mutable: fd.Access&classfile.AccFinal == 0, Protected: fd.Access&classfile.AccProtected != 0, PackagePrivate: pkgPrivate,
 					Deprecated: t.fieldDeprecation(&fd)}
 			}
@@ -736,7 +740,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 			continue
 		}
 		if ok && ft.K != types.Unit {
-			cls.Fields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, ft, classMarked, scopes), WarnNull: t.fieldWarnNull(fd, ft, scopes), Kind: types.Static, Owner: cls, Resolved: true,
+			cls.Fields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, ft, classMarked, scopes), WarnNull: t.fieldWarnNull(fd, ft, scopes), WarnMut: t.fieldWarnMut(fd, ft), Kind: types.Static, Owner: cls, Resolved: true,
 				Constant: fieldConstant(fd), Mutable: fd.Access&classfile.AccFinal == 0, PackagePrivate: pkgPrivate,
 				Protected: fd.Access&classfile.AccProtected != 0, MaybeConst: fd.MaybeConstant, ConstReads: fd.KotlinReads, Deprecated: t.fieldDeprecation(&fd)}
 		}
@@ -773,7 +777,7 @@ func (t *classTable) fieldNullability(fd classfile.Member, ft types.Type, marked
 	if fd.Access&classfile.AccEnum == 0 {
 		as, _ = t.withStrict(as, withUnknown(warnAnnotations(decl, topTypeNulls(fd.TypeNulls, classfile.TargetField, 0), ft), fd.When), scopes, "FIELD", ft)
 	}
-	e := enhance(as, ft)
+	e := enhance(as, withMutability(as, ft))
 	u := t.typeUseOf(fd.TypeNulls, classfile.TargetField, 0, decl, array, false, marked, scopes)
 	if u.active() {
 		u.topKind = nullKindOf(as)
@@ -806,7 +810,10 @@ func (t *classTable) enhanceMethod(f *types.FunSym, m classfile.Member, off int,
 		// nothing from the methods it overrides (FORCE_FLEXIBILITY).
 		f.MergedRet = f.MergedRet || f.Ret.P && (flexible || m.When == "UNKNOWN")
 	}
-	f.Ret = enhanceSignature(as, f.Ret)
+	if m.Name != "<init>" {
+		f.WarnRetMut = warnMutOf(as, f.Ret)
+	}
+	f.Ret = enhanceSignature(as, withMutability(as, f.Ret))
 	if u := t.typeUseOf(m.TypeNulls, classfile.TargetReturn, 0, decl, array, false, marked && m.Name != "<init>", rscopes); u.active() {
 		u.topKind = nullKindOf(as)
 		f.MarkedRet = u.marked && u.topKind == nullNone
@@ -840,7 +847,7 @@ func (t *classTable) enhanceMethod(f *types.FunSym, m classfile.Member, off int,
 		var flexible bool
 		as, flexible = t.withStrict(as, paramWarnAnnotations(m, j, off, pt), t.paramScopes(m, j, off, scopes), "PARAMETER", pt)
 		p.Merged = p.Merged || pt.P && (flexible || j-off >= 0 && paramWhen(m, j-off) == "UNKNOWN")
-		e := enhanceSignature(as, pt)
+		e := enhanceSignature(as, withMutability(as, pt))
 		if u := t.typeUseOf(m.TypeNulls, classfile.TargetParam, j, decl, array, false, marked, t.paramScopes(m, j, off, scopes)); u.active() {
 			u.topKind = nullKindOf(as)
 			e = u.apply(e, nil, true)
@@ -1051,6 +1058,16 @@ func (t *classTable) withTopDefaults(scopes []jsr305Scope, top []string) []jsr30
 	return scopes
 }
 
+// fieldWarnMut returns the mutability, for warnings, that the
+// annotations of report level warn of Java field fd give its collection
+// type ft (see types.WarnMut).
+func (t *classTable) fieldWarnMut(fd classfile.Member, ft types.Type) types.WarnMut {
+	if !t.javaTypes {
+		return types.WarnMutNone
+	}
+	return warnMutOf(append(slices.Clip(fd.Annotations), topTypeNulls(fd.TypeNulls, classfile.TargetField, 0)...), ft)
+}
+
 // fieldWarnNull returns the nullability, for warnings, of Java field fd:
 // see warnNull.
 func (t *classTable) fieldWarnNull(fd classfile.Member, ft types.Type, scopes []jsr305Scope) types.WarnNull {
@@ -1077,8 +1094,7 @@ func paramWhen(m classfile.Member, i int) string {
 // makes it (classfile.Nullability). The other JSR-305 annotations that
 // say what a type is, its nicknames (TypeQualifierNickname) and defaults
 // (TypeQualifierDefault), such as Spring's @NonNullApi, androidx's
-// RecentlyNonNull and RecentlyNullable, and Vert.x's @Nullable, only warn
-// by default: they leave platform types as they are, and give them the
+// RecentlyNonNull and RecentlyNullable, only warn by default: they leave platform types as they are, and give them the
 // nullability kotlinc's warnings judge them by (see jsr305.go).
 var javaNullability = func() map[string]bool {
 	m := map[string]bool{}
@@ -1097,7 +1113,8 @@ var javaNullability = func() map[string]bool {
 		"org/checkerframework/checker/nullness/compatqual/NullableDecl", "edu/umd/cs/findbugs/annotations/Nullable",
 		"edu/umd/cs/findbugs/annotations/CheckForNull", "edu/umd/cs/findbugs/annotations/PossiblyNull",
 		"io/reactivex/annotations/Nullable", "io/reactivex/rxjava3/annotations/Nullable",
-		"org/jspecify/annotations/Nullable", "org/jspecify/nullness/Nullable", "jakarta/annotation/Nullable"} {
+		"org/jspecify/annotations/Nullable", "org/jspecify/nullness/Nullable", "jakarta/annotation/Nullable",
+		"io/vertx/codegen/annotations/Nullable"} {
 		m["L"+n+";"] = false
 	}
 	m[jsr305StrictNotNull], m[jsr305StrictNullable] = true, false
@@ -1183,9 +1200,10 @@ func enhanceSignature(as []string, t types.Type) types.Type {
 }
 
 // javaCollection reports whether t is a Java collection type, which is a
-// Kotlin mutable collection and its read-only one.
+// Kotlin mutable collection and its read-only one: not one a mutability
+// annotation makes the mutable one only (types.Type.Q).
 func javaCollection(t types.Type) bool {
-	return t.K == types.Class && t.C.ReadOnly != nil
+	return t.K == types.Class && t.C.ReadOnly != nil && !t.Q
 }
 
 // kotlinMapped are the Java classes that are Kotlin types, with Kotlin's
@@ -3147,7 +3165,12 @@ func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*
 			fo = &cp
 		}
 		inheritRet := fo == nil && f.Ret.P && !f.MergedRet && f.Ret.K != types.Invalid
-		if !isJavaClass(f.Owner) || !inheritRet && !slices.ContainsFunc(f.Params, func(p *types.VarSym) bool { return p.Type.P }) {
+		// A Java collection result that no mutability annotation of its
+		// own makes read-only or mutable takes a read-only one from the
+		// methods it overrides, as K2 enhances it, at report level warn
+		// for warnings.
+		inheritMut := fo == nil && javaCollection(f.Ret) && (f.Ret.P || f.Ret.F) && f.WarnRetMut == types.WarnMutNone
+		if !isJavaClass(f.Owner) || !inheritRet && !inheritMut && !slices.ContainsFunc(f.Params, func(p *types.VarSym) bool { return p.Type.P }) {
 			if fo != nil {
 				if out == nil {
 					out = slices.Clone(ms)
@@ -3161,7 +3184,7 @@ func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*
 		// says so, else nullable if one does. Only an annotation's, not
 		// null-marked code's default nor the JDK's predefined nullability,
 		// which is only its own methods'.
-		var retNotNull, retNullable bool
+		var retNotNull, retNullable, retReadOnly, retWarnReadOnly bool
 		f.Owner.Supertypes(func(s *types.ClassSym) bool {
 			if s == f.Owner || !isJavaClass(s) {
 				return true
@@ -3169,6 +3192,10 @@ func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*
 			for _, g := range s.Methods[f.Name] {
 				if g.Static || g.Private || len(g.Params) != len(f.Params) || jvmDesc(g) != jvmDesc(f) && !c.substOverrides(f, g) {
 					continue
+				}
+				if r := g.Ret; inheritMut && r.K == types.Class && !jdkPackage(s.Name) {
+					retReadOnly = retReadOnly || r.C == f.Ret.C.ReadOnly
+					retWarnReadOnly = retWarnReadOnly || g.WarnRetMut == types.WarnReadOnly
 				}
 				if r := g.Ret; inheritRet && !r.P && r.K != types.Invalid && !g.MarkedRet && !jdkPackage(s.Name) {
 					retNotNull = retNotNull || !types.MayBeNull(r)
@@ -3202,6 +3229,17 @@ func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*
 				fo.Ret = f.Ret.NonNull()
 			} else {
 				fo.Ret = nullableJava(f.Ret)
+			}
+		}
+		if retReadOnly || retWarnReadOnly {
+			if fo == nil {
+				cp := *f
+				fo = &cp
+			}
+			if retReadOnly {
+				fo.Ret.C, fo.Ret.F = f.Ret.C.ReadOnly, false
+			} else {
+				fo.WarnRetMut = types.WarnReadOnly
 			}
 		}
 		if fo == nil {

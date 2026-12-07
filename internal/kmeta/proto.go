@@ -170,6 +170,8 @@ type Function struct {
 	// PluginData are what compiler plugins keep of the function: see
 	// ComposeMetadata.
 	PluginData []PluginData
+	// Requirements are the function's version requirements.
+	Requirements []VersionRequirement
 }
 
 // PluginData is what compiler plugin Plugin keeps of a declaration.
@@ -290,6 +292,8 @@ type Property struct {
 	// accessors (AllowContractsOnPropertyAccessors), or nil. Their
 	// parameter 0 is the setter's value.
 	GetterContract, SetterContract *Contract
+	// Requirements are the property's version requirements.
+	Requirements []VersionRequirement
 }
 
 // Property flags, after MemberKind.
@@ -412,6 +416,8 @@ type Constructor struct {
 	Flags  Flags
 	Params []*Param
 	JVM    JVMSig
+	// Requirements are the constructor's version requirements.
+	Requirements []VersionRequirement
 }
 
 // TypeAlias is a typealias declaration.
@@ -424,7 +430,41 @@ type TypeAlias struct {
 	// Annotations are its annotations, which metadata keeps, as a type
 	// alias has nothing on the JVM to annotate.
 	Annotations []*Annotation
+	// Requirements are the typealias's version requirements.
+	Requirements []VersionRequirement
 }
+
+// VersionRequirement is a declaration's version requirement, which
+// @kotlin.internal.RequireKotlin, or the compiler for a feature that
+// needs it, gives it: the Kotlin language, compiler or API version that
+// its uses need, and what a use under an older one is.
+type VersionRequirement struct {
+	Major, Minor, Patch int
+	Level               RequirementLevel
+	Kind                RequirementKind
+	ErrorCode           int
+	Message             string // "" if it has none
+}
+
+// RequirementLevel is what a use of a declaration whose version
+// requirement isn't met is: VersionRequirement.Level.
+type RequirementLevel int
+
+const (
+	RequireWarning RequirementLevel = iota
+	RequireError
+	RequireHidden
+)
+
+// RequirementKind is the version a VersionRequirement is of:
+// VersionRequirement.VersionKind.
+type RequirementKind int
+
+const (
+	RequireLanguage RequirementKind = iota
+	RequireCompiler
+	RequireAPI
+)
 
 // Annotation is an annotation that metadata keeps with its arguments.
 type Annotation struct {
@@ -517,6 +557,8 @@ type Class struct {
 	// other modules to call the class's synthetic constructor from its
 	// subclasses'.
 	SerialProps []string
+	// Requirements are the class's version requirements.
+	Requirements []VersionRequirement
 }
 
 // Bits of Class.JVMFlags.
@@ -535,6 +577,74 @@ func (c *Class) IsValue() bool   { return c.Flags>>13&1 != 0 }
 type scope struct {
 	names names
 	types *typeTable
+	// reqs are the encoded VersionRequirements of the class's or
+	// package's VersionRequirementTable, which its declarations' version
+	// requirements index.
+	reqs [][]byte
+}
+
+// withRequirements returns the scope for a class or package message,
+// with its version requirement table.
+func (s scope) withRequirements(msg []byte) scope {
+	t := find(msg, 32)
+	if t == nil {
+		return s
+	}
+	s.reqs = nil
+	d := decoder{t}
+	for d.more() {
+		f, w := d.key()
+		if f == 1 && w == wireBytes {
+			s.reqs = append(s.reqs, d.bytes())
+		} else {
+			d.skip(w)
+		}
+	}
+	return s
+}
+
+// requirements returns the version requirements of indices ids into
+// the table, as kotlinc's VersionRequirement.create: one out of the
+// table is left out.
+func (s scope) requirements(ids []int) []VersionRequirement {
+	var out []VersionRequirement
+	for _, id := range ids {
+		if id < 0 || id >= len(s.reqs) {
+			continue
+		}
+		r := VersionRequirement{Level: RequireError}
+		version, full := -1, -1
+		d := decoder{s.reqs[id]}
+		for d.more() {
+			f, w := d.key()
+			switch f {
+			case 1:
+				version = d.int()
+			case 2:
+				full = d.int()
+			case 3:
+				r.Level = RequirementLevel(d.int())
+			case 4:
+				r.ErrorCode = d.int()
+			case 5:
+				r.Message = s.names.str(d.int())
+			case 6:
+				r.Kind = RequirementKind(d.int())
+			default:
+				d.skip(w)
+			}
+		}
+		switch {
+		case full >= 0:
+			r.Major, r.Minor, r.Patch = full&255, full>>8&255, full>>16&65535
+		case version >= 0:
+			r.Major, r.Minor, r.Patch = version&7, version>>3&15, version>>7&127
+		default:
+			continue
+		}
+		out = append(out, r)
+	}
+	return out
 }
 
 // typeTable holds the encoded types of a TypeTable message. They are
@@ -1140,6 +1250,7 @@ func (s scope) function(msg []byte) *Function {
 	s = s.withTable(msg, 30)
 	fn := &Function{Flags: 6}
 	var sig []byte
+	var reqs []int
 	hasFlags := false
 	recvs := 0 // context receivers' types, which kotlinc writes for context parameters too
 	d := decoder{msg}
@@ -1177,12 +1288,15 @@ func (s scope) function(msg []byte) *Function {
 			c := s.contractOf(d.bytes())
 			fn.InPlace, fn.Implies, fn.ResultOf, fn.Returned = c.InPlace, c.Implies, c.ResultOf, c.Returned
 			fn.CondReturns, fn.HoldsIn = c.CondReturns, c.HoldsIn
+		case 31:
+			reqs = d.ints(w, reqs)
 		case 100:
 			sig = d.bytes()
 		default:
 			d.skip(w)
 		}
 	}
+	fn.Requirements = s.requirements(reqs)
 	if fn.Ret == nil {
 		fail("function %s has no return type", fn.Name)
 	}
@@ -1223,6 +1337,7 @@ func (s scope) function(msg []byte) *Function {
 func (s scope) property(msg []byte) *Property {
 	p := &Property{Flags: 518}
 	var sig []byte
+	var reqs []int
 	recvs := 0
 	hasFlags, hasGetter, hasSetter := false, false, false
 	d := decoder{msg}
@@ -1266,6 +1381,8 @@ func (s scope) property(msg []byte) *Property {
 		case 41:
 			c := s.contractOf(d.bytes())
 			p.SetterContract = &c
+		case 31:
+			reqs = d.ints(w, reqs)
 		case 100:
 			sig = d.bytes()
 		default:
@@ -1276,6 +1393,7 @@ func (s scope) property(msg []byte) *Property {
 		fail("property %s has no type", p.Name)
 	}
 	p.Contexts = max(recvs, len(p.ContextParams))
+	p.Requirements = s.requirements(reqs)
 	bindNames(p.TypeParams, append(paramTypes(p.ContextParams), p.Recv, p.Type)...)
 	// Absent accessor flags share the property's annotations, visibility
 	// and modality.
@@ -1319,6 +1437,7 @@ func (s scope) property(msg []byte) *Property {
 func (s scope) constructor(msg []byte) *Constructor {
 	c := &Constructor{Flags: 6}
 	var sig []byte
+	var reqs []int
 	d := decoder{msg}
 	for d.more() {
 		f, w := d.key()
@@ -1327,12 +1446,15 @@ func (s scope) constructor(msg []byte) *Constructor {
 			c.Flags = Flags(d.int())
 		case 2:
 			c.Params = append(c.Params, s.param(d.bytes()))
+		case 31:
+			reqs = d.ints(w, reqs)
 		case 100:
 			sig = d.bytes()
 		default:
 			d.skip(w)
 		}
 	}
+	c.Requirements = s.requirements(reqs)
 	c.JVM.Name = "<init>"
 	if sig != nil {
 		name, desc := s.methodSig(sig)
@@ -1353,6 +1475,7 @@ func (s scope) constructor(msg []byte) *Constructor {
 
 func (s scope) typeAlias(msg []byte) *TypeAlias {
 	a := &TypeAlias{Flags: 6}
+	var reqs []int
 	d := decoder{msg}
 	for d.more() {
 		f, w := d.key()
@@ -1373,17 +1496,21 @@ func (s scope) typeAlias(msg []byte) *TypeAlias {
 			a.Expanded = s.typeID(d.int())
 		case 8:
 			a.Annotations = append(a.Annotations, s.annotation(d.bytes()))
+		case 31:
+			reqs = d.ints(w, reqs)
 		default:
 			d.skip(w)
 		}
 	}
+	a.Requirements = s.requirements(reqs)
 	bindNames(a.TypeParams, a.Underlying, a.Expanded)
 	return a
 }
 
 func (s scope) class(msg []byte) *Class {
-	s = s.withTable(msg, 30)
+	s = s.withTable(msg, 30).withRequirements(msg)
 	c := &Class{Flags: 6}
+	var reqs []int
 	d := decoder{msg}
 	for d.more() {
 		f, w := d.key()
@@ -1446,10 +1573,13 @@ func (s scope) class(msg []byte) *Class {
 			for _, n := range d.ints(w, nil) {
 				c.SerialProps = append(c.SerialProps, s.names.str(n))
 			}
+		case 31:
+			reqs = d.ints(w, reqs)
 		default:
 			d.skip(w)
 		}
 	}
+	c.Requirements = s.requirements(reqs)
 	if c.Underlying != nil {
 		bindNames(c.TypeParams, c.Underlying)
 	}
