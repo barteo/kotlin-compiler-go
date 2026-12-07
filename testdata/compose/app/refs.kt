@@ -43,6 +43,7 @@ fun Refs(n: Int) {
     ValueRefs(n)
     Casts(::RefTarget)
     Casts(castLambda)
+    GenericRefs(n)
 }
 
 // Casts to composable function types, whose JVM types are the FunctionNs
@@ -89,4 +90,40 @@ fun ValueRefs(n: Int) {
     RunRef(inferredRef, n + 30)
     val any: Any = ::RefItem
     Text("ref is a KFunction ${any is kotlin.reflect.KFunction<*>}")
+}
+
+// References as the arguments of generic functions, whose type arguments
+// they make composable function types, and of overloads, which they choose
+// the one that takes a composable function type of.
+fun <T> passed(x: T): T = x
+
+fun chosen(f: (Int) -> Unit): String = "plain"
+
+fun chosen(f: @Composable (Int) -> Unit): String = "composable"
+
+@Composable
+fun Chosen(f: (Int) -> Unit, n: Int) {
+    f(n)
+    Text("chosen plain")
+}
+
+@Composable
+fun Chosen(f: @Composable (Int) -> Unit, n: Int) {
+    f(n)
+    Text("chosen composable")
+}
+
+val listedRefs = listOf(::RefItem, ::RefItem)
+val passedRef: @Composable (Int) -> Unit = passed(::RefItem)
+
+@Composable
+fun GenericRefs(n: Int) {
+    for (r in listedRefs) r(n + 30)
+    passedRef(n + 40)
+    passed(::RefItem)(n + 50)
+    val typed: List<@Composable (Int) -> Unit> = listOf(::RefItem)
+    typed.first()(n + 60)
+    Text(chosen(::RefItem))
+    Chosen(::RefItem, n + 70)
+    mapOf("k" to ::RefTarget).getValue("k")()
 }

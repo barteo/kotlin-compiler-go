@@ -2330,7 +2330,7 @@ func (c *Checker) argValue(arg *syntax.Expr, p types.Type, f *types.FunSym) type
 			if m.Composable {
 				obj := c.composableSAM(l, m, ft, p)
 				if obj == nil {
-					c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions that declare parameter types other than the function's are not supported")
+					c.unsupportedSAM(l)
 					return types.InvalidType
 				}
 				*arg = obj
@@ -2373,6 +2373,9 @@ func (c *Checker) argValue(arg *syntax.Expr, p types.Type, f *types.FunSym) type
 // and "<unusedN>", which codegen names $destruct$ and $unused$var$ in
 // the checks that they aren't null, as kotlinc does.
 func (c *Checker) composableSAM(l *syntax.Lambda, m *types.FunSym, ft, p types.Type) *syntax.ObjectExpr {
+	if l.Ref != nil {
+		return nil // see unsupportedSAM
+	}
 	ps, r, _ := funcParts(ft)
 	var recv *types.Type
 	if ft.E {
@@ -2477,6 +2480,19 @@ func (c *Checker) composableSAM(l *syntax.Lambda, m *types.FunSym, ft, p types.T
 	return x
 }
 
+// unsupportedSAM reports lambda l, converted to a fun interface whose
+// method is composable, that composableSAM makes no object of: a
+// reference, which kotlinc's plugin compiles to an object that adapts
+// the function, or a lambda that declares a parameter type other than the
+// method's.
+func (c *Checker) unsupportedSAM(l *syntax.Lambda) {
+	if l.Ref != nil {
+		c.unsupported(l.P, "compose", "references converted to fun interfaces with composable functions are not supported")
+		return
+	}
+	c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions that declare parameter types other than the function's are not supported")
+}
+
 // composableSAMLambda checks lambda l, expected to be of fun interface p,
 // whose method m, of function type ft, is composable, where it isn't an
 // argument whose place argValue can take: val l: Labeler = { ... }, or one
@@ -2491,7 +2507,7 @@ func (c *Checker) composableSAMLambda(l *syntax.Lambda, m *types.FunSym, ft, p t
 	}
 	obj := c.composableSAM(l, m, ft, p)
 	if obj == nil {
-		c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions that declare parameter types other than the function's are not supported")
+		c.unsupportedSAM(l)
 		return types.InvalidType
 	}
 	c.value(obj, p)

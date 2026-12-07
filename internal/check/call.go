@@ -2358,7 +2358,7 @@ func (c *Checker) eagerRefType(l *syntax.Lambda) (types.Type, bool) {
 		}
 		ps = append(ps, q.Type)
 	}
-	return c.u.ext.funcs.Type(ps, f.Ret), true
+	return c.refFunType(f, ps, f.Ret), true // a composable's is composable
 }
 
 // unitResult returns the result r of a call of a function whose declared

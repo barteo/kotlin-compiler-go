@@ -3083,6 +3083,9 @@ func TestCompose(t *testing.T) {
 		// parameter's type a supertype of the method's, which kotlinc's
 		// plugin overrides with a bridge.
 		"supertype SAM param": "fun interface P { @Composable fun p(x: Pair<Int, Int>): Int }\nval p: P = { x: Any -> x.hashCode() }",
+		// References converted to them, which kotlinc's plugin compiles
+		// to objects that adapt the functions.
+		"SAM reference": "fun interface P { @Composable fun p(x: Int): String }\n@Composable fun Q(x: Int) = \"\"\nfun take(p: P) {}\nfun g() = take(::Q)",
 		// And those whose type arguments, inferred from them, other
 		// arguments give otherwise, which kotlinc infers a common
 		// supertype of, that its plugin fails to compile.
@@ -3136,6 +3139,12 @@ func TestCompose(t *testing.T) {
 		"member reference":             {"class H { @androidx.compose.runtime.Composable fun Line(s: String) {} }\nval f: (H, String) -> Unit = H::Line", true, "KComposableFunction2<H, String, Unit>", "INITIALIZER_TYPE_MISMATCH"},
 		"suspend type":                 {"fun f(g: @androidx.compose.runtime.Composable suspend () -> Unit) {}", true, "[suspend, @Composable]", "AMBIGUOUS_FUNCTION_TYPE_KIND"},
 		"type check":                   {"fun f(x: Any) = x is @androidx.compose.runtime.Composable () -> Unit", true, "erased type", "CANNOT_CHECK_FOR_ERASED"},
+		// Generic functions infer composable function types of them,
+		// which the types expected of the calls aren't.
+		"generic reference":          {composableB + "val l: List<(Int) -> Unit> = listOf(::B)", true, "List<@Composable (Int) -> Unit> but List<(Int) -> Unit>", "INITIALIZER_TYPE_MISMATCH"},
+		"generic reference argument": {composableB + "fun <T> id(x: T) = x\nfun take(f: (Int) -> Unit) {}\nfun g() = take(id(::B))", true, "@Composable (Int) -> Unit but (Int) -> Unit", "ARGUMENT_TYPE_MISMATCH"},
+		"inferred function type":     {composableB + "fun <T> takeT(f: (T) -> Unit) {}\nfun g() = takeT(::B)", true, "cannot infer type for type parameter 'T'", ""},
+		"fun interface reference":    {composableB + "fun interface R { fun run(n: Int) }\nfun takeR(r: R) {}\nfun g() = takeR(::B)", true, "inapplicable candidate(s): fun B(n: Int): Unit", "INAPPLICABLE_CANDIDATE"},
 		// The body of a lambda converted to a fun interface whose method
 		// is composable names the code around's members, as kotlinc's,
 		// not the object's that kc compiles it to.
