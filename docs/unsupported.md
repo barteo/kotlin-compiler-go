@@ -627,24 +627,21 @@ Without `-compose`, calls of libraries' composables aren't supported.
 
 ## Metro (`-metro`)
 
-`kc` implements Metro 1.6.0's dependency graphs: `@DependencyGraph` and its factory, with `@Provides` and `@Includes` parameters; `@Inject` constructors and objects, `@Provides`, `@Binds`, qualifiers and `@SingleIn` scopes; requests as `() -> T`, `Provider<T>` and `Lazy<T>`; set and map multibindings, including `@ElementsIntoSet`, `@Multibinds` and wrapped map values; `@BindingContainer`; assisted injection; member injection; `@ContributesTo`, `@ContributesBinding`, `@ContributesIntoSet` and `@ContributesIntoMap` with `replaces` and `excludes`, from this module or the class path; and `@GraphExtension`s with their factories.
+`kc` implements Metro 1.6.0's dependency graphs: `@DependencyGraph` and its factory, an interface or an abstract class, with `@Provides` and `@Includes` parameters; `@Inject` constructors and objects, `@Provides`, including extensions, `@Binds`, qualifiers and `@SingleIn` scopes; requests as `() -> T`, `Provider<T>` and `Lazy<T>`; set and map multibindings, including `@ElementsIntoSet`, `@Multibinds` and wrapped map values; `@BindingContainer`; assisted injection; member injection, also of members that request their own class as `Lazy` or `Provider`; `@ContributesTo`, `@ContributesBinding`, `@ContributesIntoSet` and `@ContributesIntoMap` with `replaces` and `excludes`, from this module or the class path; `@GraphExtension`s with their factories; `CloseableGraph`s, with their `@OnGraphInit` and `@OnGraphClose` functions and extensions that close with them; graph members that are extensions; and calls of `createGraph` and `createGraphFactory` whose type argument a declared type, a return type or a delegation (`companion object : G by createGraph()`) gives. Where Metro rejects a graph, `kc` reports Metro's error.
+
+Metro 1.6.0's own code fails at run time on member injection that requests the member's own class: with a `NullPointerException` through `Lazy` or `Provider`, and with a `StackOverflowError` directly. `kc`'s code works for the former, and reports the latter as a `[Metro/DependencyCycle]`.
 
 Not supported, and reported as such:
 
 - custom annotations (the `custom-*` options), and options that change Metro's output, other than `enabled`, `contributes-as-inject` and `enable-function-providers`: among them `enable-derived-bindings` and a `companion-mode` other than `companion-object`;
-- `@Provides` extension functions, and `@Provides` members of an
-  interface or an abstract class outside its companion object;
-- graphs with type parameters, and graph factories that are abstract classes;
-- graph lifecycle callbacks: a graph that is a `CloseableGraph`, with its `@OnGraphInit` and `@OnGraphClose` functions;
+- graphs with type parameters, and `SuspendCloseableGraph`s;
 - injecting a generic class where the requested type's arguments are type
   parameters, and contributed interfaces with type parameters;
 - javax, Jakarta, Dagger and Guice interop;
 - member injection into classes from the class path;
-- member injection that depends on the class itself, as `@Inject lateinit var s: Lazy<S>` in `S`;
-- `createDynamicGraph` and `createDynamicGraphFactory`, and calls of `createGraph` and `createGraphFactory` whose type argument is inferred;
-- graph members that are extensions, or functions with parameters that
-  neither inject members nor create a graph extension;
-- graph functions that create a graph extension from parameters, other than its factory's.
+- `createDynamicGraph` and `createDynamicGraphFactory`, and calls of `createGraph` and `createGraphFactory` whose type argument is inferred other than from a declared type, a return type or a delegation, as from a parameter's type.
+
+`kc` resolves a graph's `@Provides` functions in the graph itself, so one whose dependencies only a graph extension provides is a `[Metro/MissingBinding]`, which Metro accepts.
 
 `kc` writes no `$MetroFactory` classes, so a graph that `kotlinc` compiles can't use a module that `kc` compiles. A graph that `kc` compiles can use modules that either compiler compiled.
 
