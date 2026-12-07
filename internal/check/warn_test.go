@@ -211,7 +211,9 @@ interface I { fun <T : Int> m() }
 class Impl : I { override fun <T : Int> m() {} }
 fun <@Suppress("FINAL_UPPER_BOUND") T : F> f8() {}
 class C<T : Unit>
-`, []string{"12:FINAL_UPPER_BOUND", "13:FINAL_UPPER_BOUND", "14:FINAL_UPPER_BOUND", "17:FINAL_UPPER_BOUND", "7:FINAL_UPPER_BOUND"}},
+fun <T> f9() where T : Unresolved,
+                   T : F {}
+`, []string{"12:FINAL_UPPER_BOUND", "13:FINAL_UPPER_BOUND", "14:FINAL_UPPER_BOUND", "17:FINAL_UPPER_BOUND", "18:error", "19:FINAL_UPPER_BOUND", "7:FINAL_UPPER_BOUND"}},
 		{"redundant projection", `
 class GO<out T>
 class GI<in T>
@@ -1047,6 +1049,28 @@ func TestWarningsContextSafeRead(t *testing.T) {
 // with -Wextra, against kotlinc's warnings of testdata/visibility.kt.
 func TestWarningsRedundantVisibility(t *testing.T) {
 	checkReference(t, "testdata/visibility.kt", Options{Warnings: true, ExtraWarnings: true})
+}
+
+// TestWarningsLocalVisibility checks REDUNDANT_VISIBILITY_MODIFIER of a
+// local variable's public, which kotlinc reports beside the error
+// WRONG_MODIFIER_TARGET, and not of its other visibilities.
+func TestWarningsLocalVisibility(t *testing.T) {
+	src := `fun f() {
+    public var a = 0
+    private var b = 0
+    internal val c = 0
+    a = b + c
+}
+`
+	var got []string
+	for _, g := range checkWarningsWith(t, src, Options{Warnings: true, ExtraWarnings: true}) {
+		if strings.HasSuffix(g, ":REDUNDANT_VISIBILITY_MODIFIER") {
+			got = append(got, g)
+		}
+	}
+	if want := []string{"2:REDUNDANT_VISIBILITY_MODIFIER"}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
 }
 
 // TestWarningsEqualityNotApplicable checks the comparisons of smart-cast

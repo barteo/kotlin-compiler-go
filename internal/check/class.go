@@ -2675,8 +2675,8 @@ func (c *Checker) superTarget(s *syntax.Super, name string, call bool) (types.Ty
 			c.errorf(s.P, "SUPERCLASS_NOT_ACCESSIBLE_FROM_INTERFACE", "superclass is not accessible from an interface")
 			return types.InvalidType, false
 		}
-		if s.Outer != nil && s.Iface.Args != nil && c.sameArgs(t, want) {
-			// kotlinc reports it of an outer class's super only.
+		if s.Iface.Args != nil && c.sameArgs(t, want) {
+			// See suppressErrors for which ones a @Suppress of it drops.
 			c.warnf(s.Iface.P, "TYPE_ARGUMENTS_REDUNDANT_IN_SUPER_QUALIFIER", "type arguments do not need to be specified in a 'super' qualifier")
 		}
 	default:

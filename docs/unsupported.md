@@ -346,7 +346,8 @@ own tests.
     variable; `REDUNDANT_VISIBILITY_MODIFIER` not on an override
     `var` whose modifier may widen a setter it inherits, an override
     property's accessors, nor on an override of a member that inherits
-    its visibility; `USELESS_CALL_ON_NOT_NULL` not of a callable
+    its visibility, nor on the members of an object expression in an
+    annotation's argument; `USELESS_CALL_ON_NOT_NULL` not of a callable
     reference; and `CAN_BE_VAL_DELAYED_INITIALIZATION` and
     `CAN_BE_VAL_LATEINIT` not of a `var` assigned in a loop that runs
     once, `do { … } while (false)`.

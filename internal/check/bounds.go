@@ -34,10 +34,14 @@ func (c *Checker) checkBoundSets(decls []*syntax.TypeParam) {
 			// parameter would be it.
 			c.errorf(d.P, "UPPER_BOUND_CANNOT_BE_ARRAY", "upper bound of a type parameter cannot be an array")
 		}
-		if d.Sym != nil && len(d.Bounds) == len(d.Sym.Bounds) && !c.overrideBounds && !overrideOwner(d.Sym.Owner) {
+		refs := d.Bounds
+		if d.Sym != nil && len(refs) != len(d.Sym.Bounds) {
+			refs = c.boundRefs[d] // T : Final, T : Unresolved
+		}
+		if d.Sym != nil && len(refs) == len(d.Sym.Bounds) && !c.overrideBounds && !overrideOwner(d.Sym.Owner) {
 			for i, b := range d.Sym.Bounds {
 				if b.K != types.Invalid && !c.hasSubtypesK1(b) {
-					c.warnf(d.Bounds[i].P, "FINAL_UPPER_BOUND", "type '%s' is final, so the value of the type parameter is predetermined", b)
+					c.warnf(refs[i].P, "FINAL_UPPER_BOUND", "type '%s' is final, so the value of the type parameter is predetermined", b)
 				}
 			}
 		}

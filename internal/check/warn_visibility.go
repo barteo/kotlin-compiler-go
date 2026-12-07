@@ -10,7 +10,8 @@ import (
 // This file reports kotlinc's extra check REDUNDANT_VISIBILITY_MODIFIER
 // (RedundantVisibilityModifierSyntaxChecker), with -Wextra: a visibility
 // modifier that gives a declaration the visibility it has without it,
-// or one that a private or local class it is in hides. It is reported
+// or one that a private or local class it is in hides, or public on a
+// local variable, where it is an error. It is reported
 // where that is certain: not on an override of a member whose visibility
 // is itself inherited, on an override var whose modifier may widen a
 // setter it inherits, or on an override property's accessors.
@@ -77,6 +78,12 @@ func (c *Checker) redundantVisibilities() {
 			class(n.Decl)
 		case *syntax.ObjectExpr:
 			class(n.Decl)
+		case *syntax.VarStmt:
+			// A local variable's visibility modifier, an error, is
+			// redundant when public: it is visible in its scope only.
+			if m, v, ok := writtenVisibility(n.Mods); ok && v == syntax.Public {
+				c.warnf(m.P, "REDUNDANT_VISIBILITY_MODIFIER", "redundant visibility modifier")
+			}
 		}
 		return true
 	})
