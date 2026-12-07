@@ -294,12 +294,17 @@ func (p *parser) compilationUnit() {
 	mods := p.modifiers()
 	if p.isWord("package") {
 		p.next()
-		p.file.Package = p.qualified()
-		p.file.PackageAnnotations = mods.Annotations
-		// As Kotlin's Java parser, a missing ; after the package
-		// declaration is no error: kotlinc's EnumEntryVsStaticAmbiguity4.
-		p.accept(";")
-		mods = p.modifiers()
+		// A package declaration without its name, as kotlinc's
+		// throwableJavaSam has, is recovered from as Kotlin's Java
+		// parser does: the file is in the default package.
+		if !p.isWord("import") {
+			p.file.Package = p.qualified()
+			p.file.PackageAnnotations = mods.Annotations
+			// As Kotlin's Java parser, a missing ; after the package
+			// declaration is no error: kotlinc's EnumEntryVsStaticAmbiguity4.
+			p.accept(";")
+			mods = p.modifiers()
+		}
 	}
 	for p.isWord("import") {
 		p.next()

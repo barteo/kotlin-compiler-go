@@ -14,6 +14,7 @@ func TestLanguageSkip(t *testing.T) {
 		{"// LANGUAGE: +ContextParameters\n", ""},
 		{"// LANGUAGE: +ContextParameters +ExplicitContextArguments\n", ""},
 		{"// LANGUAGE: +ContextSensitiveResolutionUsingExpectedType\n", ""},
+		{"// LANGUAGE: +EagerLambdaAnalysis, +InferThrowableTypeParameterToUpperBound\n", ""},
 		{"// LANGUAGE: +ContextParameters +ExplicitContextArguments +CollectionLiterals\n", "LANGUAGE"},
 		{"// LANGUAGE: -ContextParameters\n", "LANGUAGE"},
 		{"// LANGUAGE: +NestedTypeAliases\n", ""},

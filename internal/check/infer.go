@@ -132,6 +132,11 @@ type tvar struct {
 	// call's own type parameters, R <: T of <T : A, R : T>: a variable
 	// with no other constraints can't be inferred, as K2 has it.
 	declUp []types.Type
+	// throwUp is set on a variable of a Java method's Throwable-bounded
+	// type parameter that only a converted fun interface mentions (see
+	// inferThrowableBounds): its declared bound is then a constraint it
+	// is fixed to, as K2's ThrowableUpperBoundAllowingToFixIntoIt.
+	throwUp bool
 	// inflexUp are the upper bounds Foo! that a V! <: Foo gave in a
 	// non-trivial direct incorporation, which the variable's lower
 	// bounds are then constrained by as Foo, as K2's
@@ -1372,7 +1377,7 @@ func (s *system) fix(tv *tvar) {
 	}
 	val := types.InvalidType
 	captured := false
-	declOnly := len(tv.lower) == 0 && len(tv.lits) == 0 && len(tv.upper) > 0 && !tv.star && !tv.synth && !tv.selectUp &&
+	declOnly := len(tv.lower) == 0 && len(tv.lits) == 0 && len(tv.upper) > 0 && !tv.star && !tv.synth && !tv.selectUp && !tv.throwUp &&
 		!slices.ContainsFunc(tv.upper, func(u types.Type) bool { return !slices.Contains(tv.declUp, u) })
 	if declOnly {
 		// A builder's variable is inferred from its lambda's stubs.

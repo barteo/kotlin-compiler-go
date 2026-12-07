@@ -3708,6 +3708,7 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 		}
 		cd.sys.inArgs = 0
 	}
+	c.inferThrowableBounds(cd, x.Args)
 	c.constrainContexts(cd, x)
 }
 
