@@ -1,6 +1,8 @@
 package codegen
 
 import (
+	"strings"
+
 	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -222,6 +224,17 @@ func (g *gen) serialCtor(cd *syntax.ClassDecl, sc *syntax.SecondaryCtor) {
 		case *syntax.InitBlock:
 			g.prefix = "_init_$lambda"
 			g.block(m.Body, types.UnitType, false)
+		}
+	}
+	// The delegates of delegated interfaces, last, as the plugin's code
+	// sets them: their constructor parameters read the properties' fields,
+	// set above. A delegate that is a val property is its field.
+	for _, st := range cd.Supers {
+		if st.Delegate != nil && strings.HasPrefix(st.Field, "$$delegate_") {
+			g.prefix = "_init_$lambda"
+			g.code.Local(cf.ALOAD, 0)
+			g.exprAs(st.Delegate, st.T)
+			g.code.FieldInsn(cf.PUTFIELD, cls.Name, st.Field, desc(st.T))
 		}
 	}
 	g.line(cd.P)

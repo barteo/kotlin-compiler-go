@@ -554,6 +554,45 @@ inLocalFun: {"d":1.5}
   defaults: {"d":1.5}
   list: [1.5] -> InLocalFun(d=1.5)
 {"a":7} app.LocalHost.make.InMember
+byProp: {"name":"p","g":{"who":"w"}}
+  back: ByProp(name=p, g=Hello(who=w)) true
+  defaults: {"name":"p","g":{"who":"w"}}
+  list: [p, w] -> ByProp(name=p, g=Hello(who=w))
+  hello x
+byVar: hello v 1
+  hello v {"g":{"who":"changed"}}
+byCall: hello cc t b2 {"who":"c"}
+  hello ddd b3
+  hello e
+byLambda: lambda l 1 L
+byVal: data h
+registry: {} app.Registry.Companion()
+  true 3 [a]
+  app.Registry.Companion
+factory: {} factory
+usesCompanion: {"r":{},"m":{}}
+  back: UsesCompanion(r=Registry, m=Maker) true
+  defaults: {"r":{},"m":{}}
+  UsesCompanion(r=Registry, m=null)
+metaPlain: {"a":2}
+  back: MetaPlain(a=2, b=b) true
+  defaults: {"a":2,"b":"b"}
+  list: [2, b] -> MetaPlain(a=2, b=b)
+  [@app.MySer(tag=plain)] [@app.MySer(tag=p)]
+metaObject: {} [@app.MySer(tag=)]
+metaEnum: "TWO" [@app.MySer(tag=)]
+metaSealed: {"type":"app.MetaSealed.A","x":4} A(x=4) {"type":"app.MetaSealed.B"}
+metaLib: {"l":7}
+  back: MetaLib(l=7, inner=MetaPlain(a=1, b=b)) true
+  defaults: {"l":7,"inner":{"a":1,"b":"b"}}
+  list: [7, 1, b] -> MetaLib(l=7, inner=MetaPlain(a=1, b=b))
+  [@lib.LibSer(v=5)]
+metaGeneric: {"v":1}
+  back: MetaGeneric(v=1) true
+  defaults: {"v":1}
+metaUses: {"e":"ONE","s":{"type":"app.MetaSealed.B"},"o":{},"g":{"v":"g"}}
+  back: MetaUses(e=ONE, s=B, o=MetaObject, g=MetaGeneric(v=g)) true
+  defaults: {"e":"ONE","s":{"type":"app.MetaSealed.B"},"o":{},"g":{"v":"g"}}
 true
 [init 5 10 body5 11, init 5 10 body5 11, init 5 10 body5 11, init 1 2 body1 3, init 1 2 body1 3, init 1 2 body1 3, init 3 6 b 7]
 use: {"p":{"i":1,"l":2,"s":3,"b":4,"c":"c","f":1.5,"d":2.5,"z":true,"str":"s"},"c":"vert","s":{"type":"app.Shape.Rect","w":2,"h":3},"e":{"type":"app.Event.Key","id":2,"code":"k"},"w":{"v":1},"inner":{"q":2},"r":{"type":"app.Page","n":3}}
@@ -581,3 +620,5 @@ arrays: true
 late: Late(0, u, a0, [2], false)
 vboxed: {"i":1,"l":["v"],"n":"n"} -> VBoxed(i=VBox(v=1), l=VBox(v=[v]), n=Named(name=n))
 vbox: 2 VBox(v=w)
+holder3: {"r":{},"m":{"a":3},"b":{"h":{"who":"u"}}} -> Holder3(Registry, MetaPlain(a=3, b=b), data u)
+  app.Registry.Companion [@app.MySer(tag=plain)]

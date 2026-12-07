@@ -5,6 +5,7 @@ package lib
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.MetaSerializable
 import kotlinx.serialization.Required
 import kotlinx.serialization.SerialInfo
 import kotlinx.serialization.SerialName
@@ -49,6 +50,12 @@ data object LibObj
 // constructs with its type argument's serializer.
 @Serializable
 data class LibBox<T>(val v: T, val tag: String = "")
+
+// An annotation that stands for @Serializable on the program's classes,
+// and which their descriptors keep.
+@MetaSerializable
+@Target(AnnotationTarget.CLASS, AnnotationTarget.PROPERTY)
+annotation class LibSer(val v: Int = 0)
 
 // Superclasses from another module, whose properties the program's
 // subclasses serialize before their own, in the order of the plugin's
