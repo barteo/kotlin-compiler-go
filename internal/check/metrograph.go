@@ -29,6 +29,10 @@ type mGraph struct {
 
 	bindings map[string][]*mBinding
 	multis   map[string]*mMulti
+	// derived are the @Provides and @Binds functions with type
+	// parameters, which bind each type they return that a request
+	// matches: see derivedBinding.
+	derived []mDerived
 	// implicit holds the bindings of injected classes, made when first
 	// requested, by key.
 	implicit map[string]*mBinding
@@ -57,6 +61,11 @@ type mGraph struct {
 	prefix   string
 	children map[*types.ClassSym]*mGraph
 	impl     string // the name of the graph's class
+
+	// dynamic are the binding containers of a dynamic graph, whose
+	// bindings replace the graph's, and whose instances its class's
+	// constructor takes first.
+	dynamic []*types.ClassSym
 
 	factory   *types.ClassSym
 	create    *mMember
@@ -130,6 +139,7 @@ type mReq struct {
 	full     types.Type // the type requested
 	optional bool       // a parameter with a default value
 	name     string
+	depth    int // how many derived bindings it is a dependency of
 }
 
 func (m *metroAnalysis) newGraph(c *Checker, cls *types.ClassSym, pos syntax.Pos, parent *mGraph) *mGraph {
@@ -464,7 +474,11 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn mRole, factoryName string) bool {
 	}
 	var supers []*types.ClassSym
 	for _, ct := range contribs {
-		if replaced[ct.cls.Name] || gr.excluded[ct.cls.Name] {
+		origin := ""
+		if a := m.findRole(m.annsOf(ct.cls), rOrigin); a != nil {
+			origin = a.args["value"].class
+		}
+		if replaced[ct.cls.Name] || gr.excluded[ct.cls.Name] || origin != "" && (replaced[origin] || gr.excluded[origin]) {
 			continue
 		}
 		switch ct.ann.cls {
@@ -558,8 +572,31 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn mRole, factoryName string) bool {
 		}
 		gr.container(k)
 	}
+	gr.addDynamic()
 	gr.factory, gr.create, gr.accessors, gr.optionals = factory, create, accessors, optionals
 	return !gr.failed
+}
+
+// addDynamic adds the bindings of a dynamic graph's containers, each of
+// which replaces the graph's bindings of its key.
+func (gr *mGraph) addDynamic() {
+	var params []string
+	for i, k := range gr.dynamic {
+		field := gr.name('d', i)
+		params = append(params, fmt.Sprintf("private val %s: %s", field, metroClassName(k)))
+		before := map[string]int{}
+		for key, bs := range gr.bindings {
+			before[key] = len(bs)
+		}
+		gr.containers[k] = field
+		gr.container(k)
+		for key, bs := range gr.bindings {
+			if n := before[key]; n > 0 && len(bs) > n {
+				gr.bindings[key] = bs[n:]
+			}
+		}
+	}
+	gr.ctorParams = append(params, gr.ctorParams...)
 }
 
 // resolveAccessors implements the graph's abstract members.
@@ -1049,10 +1086,25 @@ func (gr *mGraph) instance(k *types.ClassSym) string {
 
 // provides adds the binding of a @Provides member, called on recv.
 func (gr *mGraph) provides(mm *mMember, recv string) {
+	if len(mm.typeParams) > 0 && mm.typeArgs == "" {
+		gr.template(mDerived{mm: mm, recv: recv})
+		return
+	}
+	b := gr.providesBinding(mm, recv)
+	if b == nil {
+		return
+	}
+	gr.scope(b, gr.m.scopesOf(mm.anns))
+	gr.bind(b, mm.anns, b.t)
+}
+
+// providesBinding returns the binding of a @Provides member, which recv
+// has, or nil after reporting why it can't.
+func (gr *mGraph) providesBinding(mm *mMember, recv string) *mBinding {
 	m := gr.m
 	if len(mm.params) > 0 && mm.prop {
 		gr.unsupported("kc can't call @Provides %s", mm.name)
-		return
+		return nil
 	}
 	var deps []*mReq
 	if mm.recv != nil {
@@ -1060,7 +1112,7 @@ func (gr *mGraph) provides(mm *mMember, recv string) {
 		r, ok := gr.request(*mm.recv, m.qualifier(mm.recvAnns))
 		if !ok {
 			gr.unsupported("kc can't name the type %s of %s's receiver", *mm.recv, mm.name)
-			return
+			return nil
 		}
 		r.name = "<this>"
 		deps = append(deps, r)
@@ -1073,13 +1125,13 @@ func (gr *mGraph) provides(mm *mMember, recv string) {
 		r, ok := gr.request(p.Type, m.qualifier(pa))
 		if !ok {
 			gr.unsupported("kc can't name the type %s of %s's parameter %s", p.Type, mm.name, p.Name)
-			return
+			return nil
 		}
 		r.name = p.Name
 		r.optional = i < len(mm.defaults) && mm.defaults[i]
 		deps = append(deps, r)
 	}
-	name := backtick(mm.name)
+	name := backtick(mm.name) + mm.typeArgs
 	home := gr.impl
 	call := func(args []string) string {
 		target := name
@@ -1106,9 +1158,7 @@ func (gr *mGraph) provides(mm *mMember, recv string) {
 	if ret.P {
 		ret = ret.NonNull() // a Java method's, as Metro
 	}
-	b := &mBinding{t: ret, what: "@Provides " + mm.owner.DisplayName() + "." + mm.name, deps: deps, expr: call}
-	gr.scope(b, m.scopesOf(mm.anns))
-	gr.bind(b, mm.anns, ret)
+	return &mBinding{t: ret, what: "@Provides " + mm.owner.DisplayName() + "." + mm.name, deps: deps, expr: call}
 }
 
 // namedArgs writes the arguments of a call: by name where an optional
@@ -1184,6 +1234,27 @@ func (gr *mGraph) bind(b *mBinding, anns []*mAnn, t types.Type) {
 // receiver's value as its type. An abstract one of the graph's is
 // implemented by Impl.
 func (gr *mGraph) binds(mm *mMember, inGraph bool) {
+	if len(mm.typeParams) > 0 && mm.typeArgs == "" {
+		gr.template(mDerived{mm: mm, binds: true})
+		if inGraph && mm.abstract {
+			gr.bindsOverride(mm)
+		}
+		return
+	}
+	b := gr.bindsBinding(mm)
+	if b == nil {
+		return
+	}
+	gr.scope(b, gr.m.scopesOf(mm.anns))
+	gr.bind(b, mm.anns, mm.ret)
+	if inGraph && mm.abstract {
+		gr.bindsOverride(mm)
+	}
+}
+
+// bindsBinding returns the binding of a @Binds member, or nil after
+// reporting why it can't.
+func (gr *mGraph) bindsBinding(mm *mMember) *mBinding {
 	m := gr.m
 	var from types.Type
 	var fromAnns []*mAnn
@@ -1197,19 +1268,14 @@ func (gr *mGraph) binds(mm *mMember, inGraph bool) {
 		}
 	default:
 		gr.errorf("@Binds %s must have one parameter or a receiver", mm.name)
-		return
+		return nil
 	}
 	dep, ok := gr.request(from, m.qualifier(fromAnns))
 	if !ok {
 		gr.unsupported("kc can't name the type %s of @Binds %s", from, mm.name)
-		return
+		return nil
 	}
-	b := &mBinding{t: mm.ret, what: "@Binds " + mm.owner.DisplayName() + "." + mm.name, deps: []*mReq{dep}, expr: func(args []string) string { return args[0] }}
-	gr.scope(b, m.scopesOf(mm.anns))
-	gr.bind(b, mm.anns, mm.ret)
-	if inGraph && mm.abstract {
-		gr.bindsOverride(mm)
-	}
+	return &mBinding{t: mm.ret, what: "@Binds " + mm.owner.DisplayName() + "." + mm.name, deps: []*mReq{dep}, expr: func(args []string) string { return args[0] }}
 }
 
 // bindsOverride implements an abstract @Binds member of the graph, which
@@ -1231,14 +1297,241 @@ func (gr *mGraph) bindsOverride(mm *mMember) {
 		gr.unsupported("kc can't implement @Binds %s", mm.name)
 		return
 	}
+	tps, ok := typeParamsSrc(mm.typeParams)
+	if !ok {
+		gr.unsupported("kc can't implement @Binds %s", mm.name)
+		return
+	}
 	switch {
 	case mm.prop:
-		gr.overrides = append(gr.overrides, fmt.Sprintf("override val %s.%s: %s get() = this", ft, backtick(mm.name), ret))
+		gr.overrides = append(gr.overrides, fmt.Sprintf("override val %s%s.%s: %s get() = this", tps, ft, backtick(mm.name), ret))
 	case mm.recv != nil:
-		gr.overrides = append(gr.overrides, fmt.Sprintf("override fun %s.%s(): %s = this", ft, backtick(mm.name), ret))
+		gr.overrides = append(gr.overrides, fmt.Sprintf("override fun %s%s.%s(): %s = this", tps, ft, backtick(mm.name), ret))
 	default:
-		gr.overrides = append(gr.overrides, fmt.Sprintf("override fun %s(instance: %s): %s = instance", backtick(mm.name), ft, ret))
+		p := backtick(mm.params[0].Name)
+		gr.overrides = append(gr.overrides, fmt.Sprintf("override fun %s%s(%s: %s): %s = %s", tps, backtick(mm.name), p, ft, ret, p))
 	}
+}
+
+// typeParamsSrc writes the declarations of a function's type parameters,
+// with a space after them, or "" for none.
+func typeParamsSrc(tps []*types.TypeParamSym) (string, bool) {
+	if len(tps) == 0 {
+		return "", true
+	}
+	var out []string
+	for _, tp := range tps {
+		d := tp.Name
+		if tp.Reified {
+			d = "reified " + d
+		}
+		switch len(tp.Bounds) {
+		case 0:
+		case 1:
+			b, ok := kotlinTypeSrc(tp.Bounds[0])
+			if !ok {
+				return "", false
+			}
+			d += " : " + b
+		default:
+			return "", false
+		}
+		out = append(out, d)
+	}
+	return "<" + strings.Join(out, ", ") + "> ", true
+}
+
+// mDerived is a @Provides or @Binds function with type parameters, a
+// derived binding's template, which recv has.
+type mDerived struct {
+	mm    *mMember
+	recv  string
+	binds bool
+	owner *mGraph
+}
+
+// metroDerivedDepth is how deep Metro derives bindings from bindings
+// derived for their dependencies.
+const metroDerivedDepth = 64
+
+// template adds a derived binding's template.
+func (gr *mGraph) template(d mDerived) {
+	// Also while derived bindings are disabled, which derivedSite
+	// reports, so that requests don't report them missing too.
+	m := gr.m
+	if m.findRole(d.mm.anns, rIntoSet) != nil || m.findRole(d.mm.anns, rElementsIntoSet) != nil || m.findRole(d.mm.anns, rIntoMap) != nil {
+		gr.unsupported("kc can't derive multibindings from %s, which has type parameters", d.mm.name)
+		return
+	}
+	d.owner = gr
+	gr.derived = append(gr.derived, d)
+}
+
+// derivedBinding returns the binding that a template of the graph or of
+// its ancestors derives for a request: that of the template whose type
+// matches the request's, binding its type parameters, or of the most
+// specific of several; or nil if none matches.
+func (gr *mGraph) derivedBinding(r *mReq) *mBinding {
+	type match struct {
+		d mDerived
+		s types.Subst
+	}
+	var ms []match
+	for g := gr; g != nil && len(ms) == 0; g = g.parent {
+		for _, d := range g.derived {
+			if gr.m.qualifier(d.mm.anns) != r.q {
+				continue
+			}
+			s := types.Subst{}
+			if derivedMatch(d.mm.ret, r.t, d.mm.typeParams, s) && derivedBounds(d.mm.typeParams, s) {
+				ms = append(ms, match{d, s})
+			}
+		}
+	}
+	if len(ms) == 0 {
+		return nil
+	}
+	pick := ms[0]
+	if len(ms) > 1 {
+		// The most specific: one whose type no other's is more specific
+		// than, matching it but not matched by it.
+		var best []match
+		for _, a := range ms {
+			general := false
+			for _, b := range ms {
+				if a.d.mm != b.d.mm && derivedMatch(a.d.mm.ret, b.d.mm.ret, a.d.mm.typeParams, types.Subst{}) && !derivedMatch(b.d.mm.ret, a.d.mm.ret, b.d.mm.typeParams, types.Subst{}) {
+					general = true
+				}
+			}
+			if !general {
+				best = append(best, a)
+			}
+		}
+		if len(best) != 1 {
+			var names []string
+			for _, a := range ms {
+				names = append(names, "`"+a.d.mm.owner.DisplayName()+"."+a.d.mm.name+"`")
+			}
+			list := strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+			pos := gr.pos
+			if d, ok := gr.g.Decl.(*syntax.ClassDecl); ok && gr.m.checkerOf[gr.g] == gr.c {
+				pos = d.NameP
+			}
+			gr.failed = true
+			gr.m.errorf(gr.c, pos, "", "[Metro/AmbiguousDerivedBinding] `%s` matches the generic providers %s. None of them is more specific than all the others. Add an exact binding for `%s`, or make one provider's return type more specific.", r.t, list, r.t)
+			return nil
+		}
+		pick = best[0]
+	}
+	if r.depth >= metroDerivedDepth {
+		gr.errorf("derived bindings for %s nest deeper than %d", r.key, metroDerivedDepth)
+		return nil
+	}
+	mm := pick.d.mm.subst(pick.s)
+	var args []string
+	for _, tp := range pick.d.mm.typeParams {
+		ts, ok := kotlinTypeSrc(pick.s[tp].T)
+		if !ok {
+			gr.unsupported("kc can't name the type argument %s of %s", pick.s[tp].T, mm.name)
+			return nil
+		}
+		args = append(args, ts)
+	}
+	mm.typeArgs = "<" + strings.Join(args, ", ") + ">"
+	mm.generic = false
+	owner := pick.d.owner
+	var b *mBinding
+	if pick.d.binds {
+		b = owner.bindsBinding(mm)
+	} else {
+		b = owner.providesBinding(mm, pick.d.recv)
+	}
+	if b == nil {
+		return nil
+	}
+	for _, dep := range b.deps {
+		dep.depth = r.depth + 1
+	}
+	b.key = r.key
+	b.owner = owner
+	owner.scope(b, gr.m.scopesOf(mm.anns))
+	return b
+}
+
+// derivedMatch reports whether type t, a request's, matches type p, a
+// template's, whose type parameters tps it binds in s.
+func derivedMatch(p, t types.Type, tps []*types.TypeParamSym, s types.Subst) bool {
+	if p.K == types.TypeParam && slices.Contains(tps, p.Param()) {
+		tp := p.Param()
+		v := t
+		if p.N {
+			if !t.N {
+				return false // T? matches only a nullable type
+			}
+			v = t.NonNull()
+		} else if t.N && (p.D || nonNullBound(tp)) {
+			return false
+		}
+		if a, ok := s[tp]; ok {
+			return sameType(a.T, v)
+		}
+		s[tp] = types.Arg{V: types.Inv, T: v}
+		return true
+	}
+	if p.K != t.K || p.N != t.N {
+		return false
+	}
+	if p.K != types.Class {
+		return sameType(p, t)
+	}
+	if p.C != t.C || (p.A == nil) != (t.A == nil) {
+		return false
+	}
+	if p.A == nil {
+		return true
+	}
+	if len(p.A.List) != len(t.A.List) {
+		return false
+	}
+	for i, pa := range p.A.List {
+		ta := t.A.List[i]
+		if pa.V != ta.V || !derivedMatch(pa.T, ta.T, tps, s) {
+			return false
+		}
+	}
+	return true
+}
+
+// nonNullBound reports whether a type parameter's bounds exclude null.
+func nonNullBound(tp *types.TypeParamSym) bool {
+	return slices.ContainsFunc(tp.Bounds, func(b types.Type) bool { return !b.N && !b.P })
+}
+
+// derivedBounds reports whether the type arguments s binds satisfy their
+// parameters' class bounds.
+func derivedBounds(tps []*types.TypeParamSym, s types.Subst) bool {
+	for _, tp := range tps {
+		a, ok := s[tp]
+		if !ok {
+			return false // not in the template's type: nothing infers it
+		}
+		for _, b := range tp.Bounds {
+			if b.K != types.Class || b.C.Name == "kotlin/Any" {
+				continue
+			}
+			if a.T.K != types.Class || a.T.C != b.C && !a.T.C.IsSubclassOf(b.C) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// sameType reports whether two types are the same as keys.
+func sameType(a, b types.Type) bool {
+	ka, ok1 := kotlinTypeSrc(a)
+	kb, ok2 := kotlinTypeSrc(b)
+	return ok1 && ok2 && ka == kb
 }
 
 // multibinds declares a multibinding.
@@ -1542,6 +1835,12 @@ func (gr *mGraph) resolve(r *mReq) *mBinding {
 		}
 	}
 	if b := gr.implicit[r.key]; b != nil {
+		return b
+	}
+	if b := gr.derivedBinding(r); b != nil || gr.failed {
+		if b != nil {
+			gr.implicit[r.key] = b
+		}
 		return b
 	}
 	for anc := gr.parent; anc != nil; anc = anc.parent {
@@ -2120,10 +2419,18 @@ func (gr *mGraph) write() {
 		ret, _ := kotlinTypeSrc(create.ret)
 		impl := fmt.Sprintf("override fun %s(%s): %s = %s.Impl(%s)", backtick(create.name), params, ret, gname, args)
 		fname := metroClassName(factory)
-		if factory.Interface {
+		switch {
+		case gr.m.plan.noCompanions:
+			// As Metro, an object Impl nested in the factory implements it.
+			sup := fname
+			if !factory.Interface {
+				sup += "()"
+			}
+			gr.m.plan.members[factory.Name] = append(gr.m.plan.members[factory.Name], fmt.Sprintf("object Impl : %s {\n%s\n}", sup, impl))
+		case factory.Interface:
 			compSuper = fname
 			compMembers = append(compMembers, impl)
-		} else {
+		default:
 			// A factory that is an abstract class: as Metro, an object
 			// Impl nested in it implements it, and the companion's
 			// factory() returns it.
@@ -2133,7 +2440,9 @@ func (gr *mGraph) write() {
 	} else {
 		compMembers = append(compMembers, fmt.Sprintf("operator fun invoke(): %s = %s.Impl()", gname, gname))
 	}
-	if comp := cls.Companion; comp != nil {
+	if gr.m.plan.noCompanions {
+		// No companion.
+	} else if comp := cls.Companion; comp != nil {
 		gr.m.plan.members[comp.Name] = append(gr.m.plan.members[comp.Name], compMembers...)
 		if compSuper != "" {
 			gr.m.plan.supers[comp.Name] = append(gr.m.plan.supers[comp.Name], compSuper)

@@ -121,4 +121,6 @@ fun main() {
     generics()
     parentProvides()
     classPathMembers()
+    dynamicGraphs()
+    origins()
 }
