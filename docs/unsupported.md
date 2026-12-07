@@ -614,7 +614,6 @@ Not supported yet:
   methods (`-jvm-default=disable`);
 - composable member extensions of an interface a class delegates
   (`by`), and composables a value class delegates;
-- `key` other than with keys and a lambda;
 - references to composables where a function type that isn't
   composable, or a `KFunctionN`, is expected, which `kotlinc` reports as
   type mismatches (with no expected type, `val r = ::Item`, a reference
@@ -630,8 +629,12 @@ Not supported yet:
 Not supported, as `kotlinc`'s plugin fails to compile them or compiles
 them to code that leaves groups open at run time:
 
-- `key` with only spread arrays of keys (with other keys, the spread
-  arrays are left out and not evaluated, as with `kotlinc`);
+- `key` with only spread arrays of keys, as a named `keys = ks` is (with
+  other keys, the spread arrays are left out and not evaluated, as with
+  `kotlinc`);
+- `key` whose block is a variable or a reference, as `key(id, block =
+  content)`: `kotlinc`'s plugin takes only a lambda, the trailing one or
+  `block = { ... }`;
 - non-local `break` and `continue` out of the lambdas of inline
   composables;
 - returns out of the lambdas of inline composables to the lambda of an
@@ -639,10 +642,11 @@ them to code that leaves groups open at run time:
   of `key`, or to an inlined composable lambda that returns a value.
 
 As with `kotlinc`'s plugin, suspend composables, composable `var`s,
-composable properties with backing fields and references to composable
-properties are errors, and so are composable calls in a `try` block
-(those in `catch` and `finally` blocks compile). A composable annotated
-`@JvmOverloads` gets no overloads, as with `kotlinc`.
+composable properties with backing fields, references to composable
+properties and `key` without keys are errors, and so are composable
+calls in a `try` block (those in `catch` and `finally` blocks compile).
+A composable annotated `@JvmOverloads` gets no overloads, as with
+`kotlinc`.
 
 Without `-compose`, calls of libraries' composables aren't supported.
 

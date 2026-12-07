@@ -323,6 +323,7 @@ fun Inlines(name: String, n: Int) {
     Text("kept $kept, by n $byN, both $both, first $first")
     Text("composer ${currentComposer === currentComposer}")
     Keys(n > 1)
+    KeyForms(n > 1)
 }
 
 // Keyed groups move, with what they remember, when their order changes:
@@ -338,6 +339,20 @@ fun Keys(flip: Boolean) {
     }
     val joined = key(order[0], order[1], 3) { "joined #${remember { nextId() }}" }
     Text(joined)
+}
+
+// The forms of key() that kotlinc's plugin compiles besides a trailing
+// lambda: a named block, in parentheses too, and an explicit type
+// argument. Spread arrays among the keys are left out.
+@Composable
+fun KeyForms(flip: Boolean) {
+    val order = if (flip) listOf("b", "a") else listOf("a", "b")
+    ForEach(order) { s ->
+        key(s, block = { Keeps("named $s") })
+        key(s, *arrayOf<Any>(), 2, block = ({ Tracked("paren $s") }))
+        val typed = key<String>(s) { "typed $s #${remember { nextId() }}" }
+        Text(typed)
+    }
 }
 
 // Control flow: the branches that call composables run in groups of their
