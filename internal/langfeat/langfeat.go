@@ -26,6 +26,12 @@ const (
 	// ExplicitContextArguments: a context argument passed by name,
 	// needsA(a = A()) (since 2.6).
 	ExplicitContextArguments
+	// ContextSensitiveResolutionUsingExpectedType: a simple name that
+	// resolves to nothing is looked up in the class of its expected type,
+	// val c: Color = RED, and a type name of an is or as among the sealed
+	// class's nested classes of the subject's type, is Left
+	// (experimental).
+	ContextSensitiveResolutionUsingExpectedType
 	numFeatures
 )
 
@@ -35,6 +41,7 @@ var names = [numFeatures]string{
 	DeprecateNameMismatchInShortDestructuringWithParentheses: "DeprecateNameMismatchInShortDestructuringWithParentheses",
 	EnableNameBasedDestructuringShortForm:                    "EnableNameBasedDestructuringShortForm",
 	ExplicitContextArguments:                                 "ExplicitContextArguments",
+	ContextSensitiveResolutionUsingExpectedType:              "ContextSensitiveResolutionUsingExpectedType",
 }
 
 // String is kotlinc's name of the feature.
@@ -114,6 +121,12 @@ func (a *Args) NameBasedDestructuringMode(mode string) {
 // ExplicitContextArgumentsFlag takes kotlinc's -Xexplicit-context-arguments.
 func (a *Args) ExplicitContextArgumentsFlag() {
 	a.set = a.set.With(ExplicitContextArguments, true)
+}
+
+// ContextSensitiveResolutionFlag takes kotlinc's
+// -Xcontext-sensitive-resolution.
+func (a *Args) ContextSensitiveResolutionFlag() {
+	a.set = a.set.With(ContextSensitiveResolutionUsingExpectedType, true)
 }
 
 // Set applies the -XXLanguage values and returns the features' state.

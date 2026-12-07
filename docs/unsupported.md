@@ -378,15 +378,15 @@ own tests.
   `-XXLanguage:+EnableNameBasedDestructuringShortForm` and
   `+DeprecateNameMismatchInShortDestructuringWithParentheses`) and
   explicit context arguments (`-Xexplicit-context-arguments`, or
-  `-XXLanguage:+ExplicitContextArguments`). A `-XXLanguage` that sets a
+  `-XXLanguage:+ExplicitContextArguments`) and context-sensitive
+  resolution by the expected type (`-Xcontext-sensitive-resolution`, or
+  `-XXLanguage:+ContextSensitiveResolutionUsingExpectedType`). A `-XXLanguage` that sets a
   feature as it is by default changes nothing; one that turns on any
   other experimental feature, or turns off one that is on, fails the
   compile (`language feature X is not supported`), so the Gradle
   integration hands the module to `kotlinc`. The features `kc` can't
   turn on, whose conformance tests the harness skips:
   - collection literals (CollectionLiterals, 211 diagnostics tests);
-  - context-sensitive resolution by the expected type
-    (ContextSensitiveResolutionUsingExpectedType, 139);
   - strict equality (StrictEquals, `@EqualityBound`, 59);
   - rich errors (RichErrors, 15);
   - multiplatform projects (MultiPlatformProjects, 370);
@@ -396,6 +396,26 @@ own tests.
     modifier, plus `COMPANION_BLOCK_MEMBER_EXTENSION` and
     `WRONG_MODIFIER_CONTAINING_DECLARATION` where `kotlinc` reports
     them. A companion extension is left out of resolution.
+
+  Context-sensitive resolution differs from `kotlinc`'s in these
+  shapes (the conformance tests' gaps are listed in `bench/results/`):
+  - A name in a lambda that is an argument of a call in a `when` branch
+    gets the expected type of the other branches through `kc`'s
+    inference, `id(id { Y })` (KT-85842); `kotlinc` leaves it
+    unresolved.
+  - A name that a public declaration needing a context argument and
+    another file's private declaration both declare reports
+    `NO_CONTEXT_ARGUMENT` in `kc`, where `kotlinc` resolves it by the
+    expected type.
+  - A name a lambda returns through a type variable that an earlier
+    `return@` leaves unconstrained stays unresolved; so does a name in a
+    builder-inferred (PCLA) lambda.
+  - In an `if` or a `when` without an expected type, a name resolves by
+    the types of the branches before its own, `Right` of
+    `if (b) MySealed.Left else Right`, but not by those after it.
+  - The subject of an `is` whose type is a captured `in` projection,
+    `arg.a` of an `arg: Inv<in Sealed>`, resolves names by `Sealed`;
+    `kotlinc` approximates its type to `Any?` and resolves none.
 
   Explicit context arguments are evaluated in the order written, except
   that in a call of an inline function of the program being compiled

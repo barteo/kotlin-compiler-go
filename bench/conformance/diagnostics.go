@@ -929,10 +929,15 @@ func (c *diagConfig) pipelineUnchecked(t *test) bool {
 // kotlinc compiles, which Kotlin's later versions run to CODEGEN (see
 // pipelineUnchecked): a frontend that accepts the missing type of a
 // dependency's dependency, and a value class's secondary constructor,
-// which gets no version overload (KT-87505).
+// which gets no version overload (KT-87505), and calls whose arguments
+// context-sensitive resolution resolves, by their bounds.
 var staleFrontend = map[string]bool{
-	"tests/j+k/missingTypeOfParameterInFakeOverride_1.kt":                true,
-	"testsWithStdLib/versionOverloads/valueClassSecondaryConstructor.kt": true,
+	"tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/boundsFromShallowDependencies.kt": true,
+	"tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/typeVariableExpectedType.kt":      true,
+	"tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/bound.kt":                                    true,
+	"tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/overload.kt":                                 true,
+	"tests/j+k/missingTypeOfParameterInFakeOverride_1.kt":                                                                true,
+	"testsWithStdLib/versionOverloads/valueClassSecondaryConstructor.kt":                                                 true,
 }
 
 // backendCrash are the tests that stop before CODEGEN by their

@@ -245,6 +245,9 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 				return t
 			}
 			if t, ok := c.importedMember(x); ok {
+				if t, ok := c.csrInstead(x, want, t); ok {
+					return t
+				}
 				return t
 			}
 			if cls := c.enumInScope(); x.Name == "entries" && cls != nil && c.u.ext.kotlin {
@@ -271,6 +274,14 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 				// An object named as a function is the object: a value.
 				if obj := objectOf(cls); obj != nil {
 					recv := c.dotRecv != nil && c.dotRecv.X == syntax.Expr(x)
+					if !recv && (!c.classVisible(obj) || c.hiddenObject(cls) || c.hiddenObject(obj)) {
+						// An object the code can't see, or hidden, gives
+						// way to a name resolved by its expected type
+						// (see csrValue).
+						if t, ok := c.csrValue(x, want); ok {
+							return t
+						}
+					}
 					if c.hiddenObject(cls) || c.hiddenObject(obj) && !recv {
 						// Hidden (see valueObjectOf): another object
 						// further out, or else this one, whose use is
@@ -289,6 +300,14 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 				}
 				if obj := c.starObject(x.Name, cls); obj != nil {
 					return objectValue(x, obj)
+				}
+			}
+			if c.dotRecv == nil || c.dotRecv.X != syntax.Expr(x) {
+				// A name that resolves to nothing, or to a class with no
+				// companion object, by its expected type: RED of
+				// val c: Color = RED (see csrValue).
+				if t, ok := c.csrValue(x, want); ok {
+					return t
 				}
 			}
 			if len(c.topFuns(x.Name)) > 0 {
@@ -1326,7 +1345,8 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 			// the property's type.
 			yWant = noWant
 		}
-		yt := c.value(x.Y, yWant)
+		yt := c.csrCompared(x.Y, yWant)
+		c.csrAmbiguity(x.Y, xt)
 		x.OpType = c.castEquality(x, xt, yt)
 		c.noteIdentTypes(x, xt, yt)
 		if len(c.pclaRuns) > 0 {
@@ -5878,7 +5898,9 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 	c.push()
 	c.scope.narrows = whenFalse
 	exits = append(exits, c.watchExit(vars))
+	done := c.csrBranch(x.Else, valueUsed, thenT)
 	elseT := c.ifBranch(x.Else, lambdaBranchWant(x.Else, thenT, want, valueUsed), valueUsed, sink == nil, &pending)
+	done()
 	c.pop()
 	if len(c.pclaRuns) > 0 && (valueUsed || c.pclaLambdaTail(x)) {
 		c.pclaFailedBranches(x.P, x.Then, x.Else)
@@ -6611,7 +6633,8 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 					}
 				}
 			case x.Subject != nil:
-				ct := c.value(cond.X, st)
+				ct := c.csrCompared(cond.X, st)
+				c.csrAmbiguity(cond.X, st)
 				cond.OpType = types.InvalidType
 				if nt := subjType(); hasSubj && floatOf(st).K == types.Invalid && floatOf(ct).K != types.Invalid && (nt.K == types.Double || nt.K == types.Float) {
 					// The subject smart cast to a number by the branches
@@ -6759,7 +6782,9 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 		c.scope.narrows = whenTrue
 		exits = append(exits, c.watchExit(vars))
 		npending := len(pending)
+		done := c.csrBranch(br.Body, valueUsed, bts...)
 		bt := c.ifBranch(br.Body, lambdaBranchWant(br.Body, funcBranch, want, valueUsed), valueUsed, sink == nil, &pending)
+		done()
 		funcBranch = firstFuncBranch(funcBranch, bt)
 		bts = append(bts, bt)
 		c.pop()

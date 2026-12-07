@@ -221,6 +221,14 @@ func (c *Checker) importedMember(x *syntax.Ident) (types.Type, bool) {
 	}
 	mi := c.memberImports[x.Name]
 	c.importAmbiguity(x)
+	if o := mi.owner; o.Object && !o.External && o != c.cls && !slices.Contains(c.scopeObjects(), o) && c.userProp(o, mi.name) == nil && c.staticFieldOf(o, mi.name) == nil && len(memberExtProps(o, mi.name)) > 0 {
+		// An extension property declared in an object, import
+		// C.Companion.ext of val C.Companion.ext: the object is its
+		// dispatch receiver, never its extension receiver, which only an
+		// implicit receiver gives (see receiverProp).
+		c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
+		return types.InvalidType, true
+	}
 	m := c.importedRef(mi, x.P)
 	x.Member = m
 	return c.checkImportedRef(m, mi), true

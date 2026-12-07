@@ -310,7 +310,8 @@ func moduleDeps(path string, outs map[string]string, def []string) []string {
 // -Xdebug, -Xmulti-platform, -Xjvm-expose-boxed, -jvm-target <version>,
 // -api-version <version>, -Xjsr305=<level>, -Xjspecify-annotations=<level>,
 // -Xnullability-annotations=<@fq:level>, -opt-in=<marker>,
-// -Xname-based-destructuring=<mode>, -Xexplicit-context-arguments and
+// -Xname-based-destructuring=<mode>, -Xexplicit-context-arguments,
+// -Xcontext-sensitive-resolution and
 // -XXLanguage:<+-feature> among flags.
 func flagOptions(opts *Options, flags []string) {
 	opts.MultiPlatform = slices.Contains(flags, "-Xmulti-platform")
@@ -361,6 +362,9 @@ func flagOptions(opts *Options, flags []string) {
 		}
 		if f == "-Xexplicit-context-arguments" {
 			lang.ExplicitContextArgumentsFlag()
+		}
+		if f == "-Xcontext-sensitive-resolution" {
+			lang.ContextSensitiveResolutionFlag()
 		}
 	}
 	for _, f := range flags {

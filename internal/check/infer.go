@@ -233,6 +233,11 @@ type system struct {
 	// an argument of another call leaves those whose parameter types are
 	// still unknown to the outer call.
 	lambdas []pendingLambda
+	// csrAtoms are the simple names passed for a parameter whose type
+	// has variables that resolve only by it, as context-sensitive
+	// resolution finds them, once the system is complete (see
+	// resolveCSRAtoms).
+	csrAtoms []csrAtom
 	// openLambdas are, for the system of a call that is an argument of
 	// another, the lambdas without parameter types passed before it to
 	// the other: see afterOpenLambda.
@@ -374,12 +379,12 @@ func (s *system) fresh(ps []*types.TypeParamSym, base types.Subst, pos syntax.Po
 }
 
 func (s *system) clone() *system {
-	if len(s.vars) == 0 && len(s.fixups) == 0 && len(s.errs) == 0 && len(s.lambdas) == 0 {
+	if len(s.vars) == 0 && len(s.fixups) == 0 && len(s.errs) == 0 && len(s.lambdas) == 0 && len(s.csrAtoms) == 0 {
 		return &system{c: s.c, ok: s.ok, call: s.call}
 	}
 	n := &system{c: s.c, byVar: make(map[*types.TypeParamSym]*tvar, len(s.vars)), vals: make(types.Subst, len(s.vals)),
 		fixups: append([]func(*system){}, s.fixups...), errs: append([]inferError{}, s.errs...), ok: s.ok,
-		lambdas: append([]pendingLambda{}, s.lambdas...), forks: slices.Clip(s.forks), wholeForks: s.wholeForks, call: s.call, argOf: s.argOf, pcla: s.pcla}
+		lambdas: append([]pendingLambda{}, s.lambdas...), csrAtoms: slices.Clip(s.csrAtoms), forks: slices.Clip(s.forks), wholeForks: s.wholeForks, call: s.call, argOf: s.argOf, pcla: s.pcla}
 	for _, tv := range s.vars {
 		c := *tv
 		c.lower = append([]types.Type{}, tv.lower...)
@@ -427,6 +432,7 @@ func (s *system) merge(o *system) {
 	s.fixups = append(s.fixups, o.fixups...)
 	s.errs = append(s.errs, o.errs...)
 	s.lambdas = append(s.lambdas, o.lambdas...)
+	s.csrAtoms = append(s.csrAtoms, o.csrAtoms...)
 	s.forks = append(s.forks, o.forks...)
 	s.ok = s.ok && o.ok
 }
@@ -1908,6 +1914,7 @@ func (c *Checker) lub(a, b types.Type) types.Type {
 // finish completes the system, reports what could not be inferred and
 // writes the results into the tree.
 func (s *system) finish() {
+	s.resolveCSRAtoms()
 	r := s.c.joinRun(s)
 	if r == nil && s.dep != nil && s.ok && s.c.stubs != nil {
 		// K2's postponed call: its variables without a proper constraint

@@ -1,6 +1,6 @@
 // Command kc compiles a subset of Kotlin to JVM class files.
 //
-//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-Xjvm-expose-boxed] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] [-cpuprofile file] [-blockprofile file] [-features] files-or-dirs...
+//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-Xjvm-expose-boxed] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-Xcontext-sensitive-resolution] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] [-cpuprofile file] [-blockprofile file] [-features] files-or-dirs...
 //	kc -serve [-libraries N]
 //	kc -version
 //
@@ -188,6 +188,12 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	flags.BoolFunc("Xexplicit-context-arguments", "pass context arguments by name, needsA(a = A()), as kotlinc's -Xexplicit-context-arguments", func(v string) error {
 		if v != "false" {
 			langArgs.ExplicitContextArgumentsFlag()
+		}
+		return nil
+	})
+	flags.BoolFunc("Xcontext-sensitive-resolution", "resolve a simple name by its expected type, val c: Color = RED, and is Left by the subject's sealed class, as kotlinc's -Xcontext-sensitive-resolution", func(v string) error {
+		if v != "false" {
+			langArgs.ContextSensitiveResolutionFlag()
 		}
 		return nil
 	})

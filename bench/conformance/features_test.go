@@ -108,7 +108,8 @@ func TestPathSkip(t *testing.T) {
 	tests := []struct{ root, path, directive, skip string }{
 		{"diagnostics/", "tests/collectionLiterals/basic.kt", "", "LANGUAGE +CollectionLiterals (directory)"},
 		{"diagnostics/", "tests/collectionLiterals/stdlibTypes/list.kt", "", "LANGUAGE +CollectionLiterals (directory)"},
-		{"diagnostics/", "tests/contextSensitiveResolutionUsingExpectedType/enum.kt", "", "LANGUAGE +ContextSensitiveResolutionUsingExpectedType (directory)"},
+		// kc turns ContextSensitiveResolutionUsingExpectedType on.
+		{"diagnostics/", "tests/contextSensitiveResolutionUsingExpectedType/enum.kt", "", ""},
 		{"diagnostics/", "tests/richErrors/basic.kt", "", "LANGUAGE +RichErrors (directory)"},
 		{"diagnostics/", "tests/strictEquals/enabled/a.kt", "", "LANGUAGE +StrictEquals (directory)"},
 		{"diagnostics/", "tests/strictEquals/disabled/a.kt", "// LANGUAGE: -StrictEquals\n", ""},

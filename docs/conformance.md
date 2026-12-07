@@ -169,7 +169,8 @@ nothing, while a feature still experimental in 2.5 (no `sinceVersion`,
 such as `+CompanionBlocks`), one turned off that is on, or a name that
 isn't a feature skips the test. The features `kc` turns on and off as
 `kotlinc` does (`kcFeatures` in `bench/conformance/features.go`: the
-name-based destructuring ones and `ExplicitContextArguments`) don't:
+name-based destructuring ones, `ExplicitContextArguments` and
+`ContextSensitiveResolutionUsingExpectedType`) don't:
 the harness passes them as `-XXLanguage:+Feature` or `-Feature`, to
 `-kotlinc` too. The test infrastructure also gives
 some directories' tests a feature without a `LANGUAGE` line (its
@@ -286,11 +287,12 @@ Four things differ from the test infrastructure:
   without a `LANGUAGE` line, `pathLanguage` in
   `bench/conformance/features.go` (from `BaseDiagnosticConfiguration.kt`'s
   `forTestsMatching` blocks): `collectionLiterals/` (`+CollectionLiterals`),
-  `contextSensitiveResolutionUsingExpectedType/`
-  (`+ContextSensitiveResolutionUsingExpectedType`), `richErrors/`
-  (`+RichErrors`), `strictEquals/enabled/` (`+StrictEquals`) and
-  `multiplatform/` (`+MultiPlatformProjects`) are experimental in 2.5,
+  `richErrors/` (`+RichErrors`), `strictEquals/enabled/` (`+StrictEquals`)
+  and `multiplatform/` (`+MultiPlatformProjects`) are experimental in 2.5,
   so their tests are skipped (*LANGUAGE +Feature (directory)*), while
+  `contextSensitiveResolutionUsingExpectedType/`
+  (`+ContextSensitiveResolutionUsingExpectedType`) runs with the
+  feature, which a test's `LANGUAGE` line may turn off again, and
   `crv/`, `crvFull/`, `nestedTypeAliases/` and
   `testsWithStdLib/properties/backingField/` get features on by default. So are `IDE_MODE`
   tests that mark the error form of a diagnostic (such as
@@ -434,44 +436,46 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 | Box tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 7,740) | 6,949 | |
-| pass | 6,947 | 99.97% |
-| any other result | 2 | |
+| run (of 7,740) | 6,952 | |
+| pass | 6,952 | 100% |
+| any other result | 0 | |
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 11,608) | 9,766 | |
-| rejects invalid | 5,088 | 52.1% |
-| accepts valid | 4,678 | 47.9% |
+| run (of 11,608) | 9,918 | |
+| rejects invalid | 5,178 | 52.2% |
+| accepts valid | 4,739 | 47.8% |
 | rejects valid | 0 | |
 | parse/unsupported | 0 | |
-| accepts invalid | 0 | |
+| accepts invalid | 1 | |
 | crash | 0 | |
 
-`kc` agrees with `kotlinc` on every diagnostics test it runs, and
-reports 25,914 of the 26,059 expected errors (99.4%) on their
-lines, 25,009 of them (96.0%) under the names `kotlinc` gives them (the
+`kc` agrees with `kotlinc` on every diagnostics test it runs but one,
+`contextSensitiveResolutionUsingExpectedType/callArgumentPosition/kt85842`,
+where `kc`'s inference gives a lambda in a `when` branch the expected
+type of the other branch, so context-sensitive resolution resolves a
+name `kotlinc` leaves unresolved (see
+[What it doesn't do](unsupported.md)). It
+reports 26,437 of the 26,485 expected errors (99.8%) on their
+lines, 25,562 of them (96.5%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 5,274 of the 5,325 expected warnings (99.0%), with 38 warnings on
-lines that expect none. It reports 272 errors on lines that expect
+and 5,330 of the 5,381 expected warnings (99.1%), with 39 warnings on
+lines that expect none. It reports 270 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
 none of them in a test `kotlinc` compiles.
 
-Every box test passes but two that run since the harness passes the
-destructuring features of Kotlin 2.5, which fail for other reasons:
-`properties/PrivatePropertyOfComplexGenericFunctionType`, where `kc`
-can't infer a constructor's type argument from a lambda's expected
-return type, and `reflection/typeOf/localClass`, where two inlined
-calls of a function that declares an anonymous object share its class.
-The tests of the features still experimental in Kotlin 2.5 that `kc`
-can't turn on aren't run: those that turn one on with `LANGUAGE`, and
-those of the directories the test infrastructure turns one on for
-(collection literals, 211 tests, context-sensitive resolution, 139,
+Every box test that runs passes. The tests of the features still
+experimental in Kotlin 2.5 that `kc` can't turn on aren't run: those
+that turn one on with `LANGUAGE`, and those of the directories the test
+infrastructure turns one on for (collection literals, 230 tests,
 strict equality, 59, rich errors and multiplatform projects), as well
 as `tests/jvm/javaDirect/` (16 tests, `-Xjava-direct`). Those that turn
-on the name-based destructuring features or explicit context arguments
-run with them (`kcFeatures`). Of the tests that are run, 312 count
+on the name-based destructuring features, explicit context arguments or
+context-sensitive resolution run with them (`kcFeatures`), as do 140
+of the 150 diagnostics tests of
+`contextSensitiveResolutionUsingExpectedType/`: the others also need
+another experimental feature. Of the tests that are run, 312 count
 since the harness reads the features on by default from
 `LanguageVersionSettings.kt`: they turn on features of Kotlin 2.4 and
 earlier that the hand-kept lists it had before left out (such as

@@ -3038,9 +3038,9 @@ finally/tryLoopTry.kt	pass
 fir/anonymousOverrideWithDefaultInLocalOverridden.kt	pass		
 fir/anonymousOverrideWithDefaultInOverridden.kt	pass		
 fir/classCanNotBeCastedToVoid.kt	pass		
-fir/contextSensitiveResolution/basicExampleWithEnumAndWhens.kt	skip	LANGUAGE	
-fir/contextSensitiveResolution/eitherInTypePosition.kt	skip	LANGUAGE	
-fir/contextSensitiveResolution/otherExpressionKindsPosition.kt	skip	LANGUAGE	
+fir/contextSensitiveResolution/basicExampleWithEnumAndWhens.kt	pass		
+fir/contextSensitiveResolution/eitherInTypePosition.kt	pass		
+fir/contextSensitiveResolution/otherExpressionKindsPosition.kt	pass		
 fir/copyOnObject.kt	pass		
 fir/deserializedOptInDeprecated.kt	pass		
 fir/falsePositiveBoundSmartcast.kt	pass		
@@ -5663,7 +5663,7 @@ privateConstructors/withDefault.kt	pass
 privateConstructors/withLinkedClasses.kt	pass		
 privateConstructors/withLinkedObjects.kt	pass		
 privateConstructors/withVarargs.kt	pass		
-properties/PrivatePropertyOfComplexGenericFunctionType.kt	check error	cannot infer type for type parameter '_'. Specify it explicitly.	PrivatePropertyOfComplexGenericFunctionType.kt:14: cannot infer type for type parameter 'S'. Specify it explicitly.
+properties/PrivatePropertyOfComplexGenericFunctionType.kt	pass		
 properties/PrivatePropertyOfGenericContravariantFunctionType.kt	pass		
 properties/PrivatePropertyOfGenericCovariantFunctionType.kt	pass		
 properties/accessToPrivateProperty.kt	pass		
@@ -6678,7 +6678,7 @@ reflection/typeOf/js/multipleModules.kt	skip	TARGET_BACKEND: JS_IR
 reflection/typeOf/js/typeOfCapturedStar.kt	skip	TARGET_BACKEND: JS_IR	
 reflection/typeOf/js/typeOfReifiedUnit.kt	skip	TARGET_BACKEND: JS_IR	
 reflection/typeOf/ktype1_anonymousObject.kt	skip	DONT_TARGET_EXACT_BACKEND: JVM_IR	
-reflection/typeOf/localClass.kt	wrong result	FAIL n	FAIL 3
+reflection/typeOf/localClass.kt	pass		
 reflection/typeOf/manyTypeArguments.kt	pass		
 reflection/typeOf/multiModuleNullCheck.kt	pass		
 reflection/typeOf/multipleLayers.kt	pass		

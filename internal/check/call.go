@@ -621,6 +621,10 @@ func (c *Checker) args(x *syntax.Call, cl *callee) []types.Type {
 			c.push()
 			c.scope.narrows = append(c.scope.narrows, holds...)
 		}
+		if p, ok := c.csrArgWants[x.Args[i]]; ok && cl == nil {
+			want = p // see csrPlainCandidates
+			delete(c.csrArgWants, x.Args[i])
+		}
 		ts[i] = c.argValue(&x.Args[i], want, f)
 		if holds != nil {
 			c.pop()
@@ -1459,7 +1463,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	plain := !single && !anyGeneric(byArity)
 	ts := make([]types.Type, len(x.Args))
 	var partials []*system
-	var lambdas []int
+	var lambdas, atoms []int
 	was := c.argLambdaNarrows(x)
 	if len(was) > 0 {
 		defer c.endUnstable(was)
@@ -1491,6 +1495,13 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			// persistentMarkers = remember { { ... } }, whose lambda has
 			// the parameter's receiver.
 			ts[i] = c.value(a, p)
+			continue
+		}
+		if _, ok := c.csrAtomArg(a); ok {
+			// A simple name that resolves only by the parameter's type,
+			// once known (see csrAtom).
+			atoms = append(atoms, i)
+			ts[i] = types.InvalidType
 			continue
 		}
 		if isCallArg(a) {
@@ -1535,6 +1546,13 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		ts[i] = c.value(a, noWant)
 	}
 
+	if len(atoms) > 0 && !single {
+		var ok bool
+		if cs, ok = c.csrCandidates(x, cs, ts, &atoms); !ok {
+			return types.InvalidType
+		}
+		single = len(cs) == 1
+	}
 	var best *candidate
 	if single {
 		best = cs[0]
@@ -1542,7 +1560,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		c.constrain(best, x, ts, partials, false)
 	} else {
 		for i, t := range ts {
-			if _, lambda := x.Args[i].(*syntax.Lambda); t.K == types.Invalid && !lambda {
+			if _, lambda := x.Args[i].(*syntax.Lambda); t.K == types.Invalid && !lambda && !slices.Contains(atoms, i) {
 				return types.InvalidType
 			}
 		}
@@ -1729,6 +1747,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	sys := best.sys
 	fixups0 := len(sys.fixups)
 	params := best.params
+	for _, i := range atoms {
+		sys.csrAtoms = append(sys.csrAtoms, csrAtom{x.Args[i].(*syntax.Ident), params[i], syntax.Expr(x) == c.csrComparedCall})
+	}
 	for _, i := range lambdas {
 		l := x.Args[i].(*syntax.Lambda)
 		if ft, ok := c.eagerRefType(l); ok {
@@ -3132,6 +3153,23 @@ func anyGeneric(cs []callee) bool {
 // resolvePlain resolves a call when no candidate is generic, without
 // inference: arguments are checked against the parameter types.
 func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) types.Type {
+	if len(cs) > 1 {
+		// The candidates that the simple names that resolve only by
+		// their parameters' types resolve for (see csrAtom): of one, it
+		// is the call's.
+		if kept, wants := c.csrPlainCandidates(x, cs); kept != nil {
+			if len(kept) == 1 {
+				return c.resolvePlain(x, kept, want)
+			}
+			cs = kept
+			if c.csrArgWants == nil {
+				c.csrArgWants = map[syntax.Expr]types.Type{}
+			}
+			for a, p := range wants {
+				c.csrArgWants[a] = p
+			}
+		}
+	}
 	var best *callee
 	if len(cs) == 1 {
 		best = &cs[0]

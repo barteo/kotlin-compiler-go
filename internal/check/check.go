@@ -455,6 +455,28 @@ type Checker struct {
 	// used as values, which K2 types as Unit (see NO_COMPANION_OBJECT)
 	// but no warning judges by that type: System!!.
 	classValues map[syntax.Expr]bool
+	// csrResolved are the simple names context-sensitive resolution
+	// resolved (see csrValue).
+	csrResolved map[*syntax.Ident]bool
+	// csrTypes are the type names of an is or an as that context-
+	// sensitive resolution resolved (see csrType).
+	csrTypes map[*syntax.TypeRef]bool
+	// csrKnown are the types known of the subject of the is or the as
+	// whose type is being resolved, besides its type (see
+	// csrSubjectClass).
+	csrKnown []types.Type
+	// csrCompared is the call compared with a value, a == id(X), whose
+	// expected type, the value's, a simple name among its arguments does
+	// not resolve by (see csrCompared).
+	csrComparedCall syntax.Expr
+	// csrBranches are the types of the branches before the one a simple
+	// name ends, by which it resolves as by its expected type (see
+	// csrBranch).
+	csrBranches map[*syntax.Ident][]types.Type
+	// csrArgWants are the expected types of the simple names passed to a
+	// call with several candidates that resolve only by them (see
+	// csrPlainCandidates).
+	csrArgWants map[syntax.Expr]types.Type
 	// qualifierSafe are the safe calls on a class without a companion
 	// object or a package: see noteQualifierSafe.
 	qualifierSafe map[*syntax.Member]bool
@@ -1957,6 +1979,12 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 			t = types.AnyType
 		default:
 			cls := c.lookupClass(ref.Name)
+			if cls == nil || !c.classVisible(cls) {
+				// Left of x is Left, by x's sealed class.
+				if k := c.csrType(ref); k != nil {
+					cls = k
+				}
+			}
 			if cls == nil {
 				if f, ok := unsupportedTypes[ref.Name]; ok {
 					c.unsupported(ref.P, f, "unresolved or unsupported type: %s", ref.Name)

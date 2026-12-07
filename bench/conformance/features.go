@@ -47,6 +47,7 @@ var kcFeatures = map[string]bool{
 	"DeprecateNameMismatchInShortDestructuringWithParentheses": true,
 	"EnableNameBasedDestructuringShortForm":                    true,
 	"ExplicitContextArguments":                                 true,
+	"ContextSensitiveResolutionUsingExpectedType":              true,
 }
 
 // kcToggles reports whether kc can set the LANGUAGE directive's value f,
@@ -82,8 +83,20 @@ func languageFlags(t *test) []string {
 			fs = append(fs, "+"+f)
 		}
 	}
+	// The last value of a feature counts, as a test's LANGUAGE directive
+	// over its directory's: -ContextSensitiveResolutionUsingExpectedType
+	// in a directory that turns it on turns it off.
+	last := map[string]int{}
+	for i, f := range fs {
+		if len(f) > 1 {
+			last[f[1:]] = i
+		}
+	}
 	var args []string
-	for _, f := range fs {
+	for i, f := range fs {
+		if len(f) > 1 && last[f[1:]] != i {
+			continue
+		}
 		if !changesNothing(f) {
 			args = append(args, "-XXLanguage:"+f)
 		}
