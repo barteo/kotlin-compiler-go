@@ -66,6 +66,14 @@ fun subject(): dynamic = null
 val n = when (subject()) { is Any? -> "" }
 val a = when (subject()) { is Any -> ""; else -> "" }
 `, []string{"2:error", "3:USELESS_IS_CHECK"}},
+		{"error suppression and versions named by constants", `
+const val DIAG = "INVISIBLE_REFERENCE"
+const val VERSION = "99.9"
+@Suppress(DIAG)
+fun bar() {}
+@SinceKotlin(VERSION)
+fun since() {}
+`, []string{"4:ERROR_SUPPRESSION", "6:NEWER_VERSION_IN_SINCE_KOTLIN", "6:error"}},
 		{"not-null assertion", `
 fun f(s: String, n: String?) {
     s!!.length

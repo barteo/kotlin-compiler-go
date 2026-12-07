@@ -82,6 +82,16 @@ fun f3() {}
 @W(arrayOf(Y()))
 fun f4() {}
 `, []string{"5:ANNOTATION_USED_AS_ANNOTATION_ARGUMENT", "5:SYNTAX", "7:ANNOTATION_USED_AS_ANNOTATION_ARGUMENT", "7:SYNTAX", "9:ANNOTATION_USED_AS_ANNOTATION_ARGUMENT", "9:SYNTAX"}},
+		// lateinit on an extension property, which has no field, is
+		// INAPPLICABLE_LATEINIT_MODIFIER, not a lack of accessors.
+		{"lateinit extension properties", `
+lateinit var Any.x: String
+class B { lateinit var Any.y: String }
+lateinit val Any.z: String
+lateinit var Any.w: String
+    get() = ""
+    set(v) {}
+`, []string{"2:INAPPLICABLE_LATEINIT_MODIFIER", "3:INAPPLICABLE_LATEINIT_MODIFIER", "4:INAPPLICABLE_LATEINIT_MODIFIER", "4:INAPPLICABLE_LATEINIT_MODIFIER", "5:INAPPLICABLE_LATEINIT_MODIFIER", "5:INAPPLICABLE_LATEINIT_MODIFIER"}},
 		// A local class's member whose type is inferred from its body,
 		// used in its own header's annotations, runs into its type's
 		// resolution in K2; a top-level one, or one typed by its

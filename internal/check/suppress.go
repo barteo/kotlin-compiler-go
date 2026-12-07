@@ -101,10 +101,12 @@ type suppressRange struct {
 	names    []suppressName
 }
 
-// suppressName is a string that a @Suppress names, and where.
+// suppressName is a string that a @Suppress names, and where. ref
+// marks a name of a constant, whose value resolveSuppressRefs makes name.
 type suppressName struct {
 	name string
 	p    syntax.Pos
+	ref  bool
 }
 
 // errorSuppression is kotlinc's warning about a suppressed error.
@@ -127,6 +129,7 @@ func (c *Checker) suppressErrors() {
 	if len(rs) == 0 {
 		return
 	}
+	c.resolveSuppressRefs(rs)
 	keptW := c.warns[:0]
 	var superArgs []*syntax.Error // TYPE_ARGUMENTS_REDUNDANT_IN_SUPER_QUALIFIER, suppressed
 	for _, w := range c.warns {
@@ -558,6 +561,11 @@ func suppressStrings(anns []syntax.Annotation) []suppressName {
 			continue
 		}
 		for _, arg := range a.Args {
+			// @Suppress(DIAG) of a const val DIAG = "...".
+			if t, ok := singleToken(arg.Toks); ok && t.Kind == syntax.IDENT {
+				ns = append(ns, suppressName{t.Text, t.Pos, true})
+				continue
+			}
 			// "DEPR" + "ECATION" is a constant too.
 			var cur *suppressName
 			plus := false
@@ -567,7 +575,7 @@ func suppressStrings(anns []syntax.Annotation) []suppressName {
 						if cur != nil && plus {
 							cur.name += lit
 						} else {
-							ns = append(ns, suppressName{lit, t.Pos})
+							ns = append(ns, suppressName{name: lit, p: t.Pos})
 							cur = &ns[len(ns)-1]
 						}
 						plus = false
@@ -582,4 +590,44 @@ func suppressStrings(anns []syntax.Annotation) []suppressName {
 		}
 	}
 	return ns
+}
+
+// singleToken returns the only token of toks but newlines, if it has
+// one.
+func singleToken(toks []syntax.Token) (syntax.Token, bool) {
+	var one syntax.Token
+	n := 0
+	for _, t := range toks {
+		if t.Kind != syntax.NL {
+			one = t
+			n++
+		}
+	}
+	return one, n == 1
+}
+
+// resolveSuppressRefs gives the names of constants that the @Suppress
+// of rs name their values: those of the file's top-level const vals
+// initialized with a String, which kotlinc evaluates. It leaves others
+// naming nothing.
+func (c *Checker) resolveSuppressRefs(rs []suppressRange) {
+	for _, r := range rs {
+		for i := range r.names {
+			if n := &r.names[i]; n.ref {
+				n.name, _ = c.fileConstString(n.name)
+				n.ref = false
+			}
+		}
+	}
+}
+
+// fileConstString returns the value of the file's top-level const val
+// name, if it is initialized with a constant String.
+func (c *Checker) fileConstString(name string) (string, bool) {
+	for _, d := range c.file.Decls {
+		if pd, ok := d.(*syntax.PropDecl); ok && pd.Const && pd.Recv == nil && pd.Name == name && pd.Init != nil {
+			return constString(pd.Init, 0)
+		}
+	}
+	return "", false
 }

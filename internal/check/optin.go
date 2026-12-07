@@ -1001,7 +1001,19 @@ func (w *optWalker) annotationErrors(as []syntax.Annotation) {
 			}
 		}
 		for _, arg := range versions {
-			if arg == nil || len(arg.Toks) != 1 || arg.Toks[0].Kind != syntax.STRING {
+			if arg == nil {
+				continue
+			}
+			// @SinceKotlin(VERSION) of a const val VERSION = "...",
+			// which is an error, but kotlinc evaluates it for the
+			// warning.
+			if t, ok := singleToken(arg.Toks); ok && t.Kind == syntax.IDENT && a.Is("SinceKotlin") {
+				if s, ok := w.c.fileConstString(t.Text); ok && kotlinVersion.MatchString(s) && w.c.newerThanAPI(s) {
+					w.c.warnf(t.Pos, "NEWER_VERSION_IN_SINCE_KOTLIN", "the version is greater than the specified API version %s", w.c.u.ext.apiVersion())
+				}
+				continue
+			}
+			if len(arg.Toks) != 1 || arg.Toks[0].Kind != syntax.STRING {
 				continue
 			}
 			s, ok := literalString(arg.Toks[0])

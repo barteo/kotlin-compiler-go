@@ -21,3 +21,9 @@ class K {
 }
 val top: Int
     field = 1 // REDUNDANT_EXPLICIT_BACKING_FIELD
+val withGetter: Int
+    field = 1 // REDUNDANT_EXPLICIT_BACKING_FIELD
+    get() = 25 // error
+val withBodylessGetter: CharSequence
+    field = "s"
+    get // error

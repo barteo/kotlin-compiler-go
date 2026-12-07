@@ -3107,8 +3107,9 @@ var warningComment = regexp.MustCompile(`// WARNING ([A-Z_]+)$`)
 // jsr305/'s, the stubs of JSR-305's annotations, and then against them
 // compiled by javac, with the "// WARNING NAME" comments of its Kotlin
 // sources giving the warnings of the nullability annotations expected on
-// their lines, and no errors. It also judges WHEN_SUBJECT_CAN_BE_NULL_IN_JAVA,
-// which Java's platform types give a when.
+// their lines, and no errors. It also judges WHEN_SUBJECT_CAN_BE_NULL_IN_JAVA
+// and REDUNDANT_ELSE_IN_WHEN, which Java's platform types, enums and
+// sealed classes give a when.
 func TestJavaNullabilityWarnings(t *testing.T) {
 	lib := stdlib()
 	if lib == "" {
@@ -3165,7 +3166,7 @@ func TestJavaNullabilityWarnings(t *testing.T) {
 			}
 			got := map[string]bool{}
 			for _, w := range ws {
-				if strings.HasSuffix(w.Name, "_BASED_ON_JAVA_ANNOTATIONS") || strings.HasPrefix(w.Name, "UNNECESSARY_") || w.Name == "WRONG_TYPE_FOR_JAVA_OVERRIDE" || w.Name == "WHEN_SUBJECT_CAN_BE_NULL_IN_JAVA" {
+				if strings.HasSuffix(w.Name, "_BASED_ON_JAVA_ANNOTATIONS") || strings.HasPrefix(w.Name, "UNNECESSARY_") || w.Name == "WRONG_TYPE_FOR_JAVA_OVERRIDE" || w.Name == "WHEN_SUBJECT_CAN_BE_NULL_IN_JAVA" || w.Name == "REDUNDANT_ELSE_IN_WHEN" {
 					got[fmt.Sprintf("%s:%d:%s", filepath.Base(w.File), w.Pos.Line, w.Name)] = true
 				}
 			}
@@ -3196,5 +3197,40 @@ func TestJavaNullabilityWarnings(t *testing.T) {
 				check(t, kts, []string{lib, out})
 			})
 		})
+	}
+}
+
+// TestBuiltinShadowWarnings checks EXTENSION_SHADOWED_BY_MEMBER of the
+// size of Kotlin's collections and maps and the length of
+// CharSequences, which the standard library declares, against the lines kotlinc reports it on.
+func TestBuiltinShadowWarnings(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	src := filepath.Join(t.TempDir(), "s.kt")
+	const program = `val Collection<*>.size: Int get() = 0
+val <K, V> Map<K, V>.size: Int get() = 0
+val <T> MutableList<T>.size: Int get() = 0
+val <T> Iterable<T>.size: Int get() = 0
+val java.util.ArrayList<String>.size: Int get() = 0
+val CharSequence.length: Int get() = 0
+val StringBuilder.length: Int get() = 0
+`
+	if err := os.WriteFile(src, []byte(program), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ws, err := CompileWarnings([]string{src}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []int
+	for _, w := range ws {
+		if w.Name == "EXTENSION_SHADOWED_BY_MEMBER" {
+			got = append(got, w.Pos.Line)
+		}
+	}
+	if want := []int{1, 2, 3, 5, 6, 7}; !slices.Equal(got, want) {
+		t.Errorf("EXTENSION_SHADOWED_BY_MEMBER on lines %v, want %v", got, want)
 	}
 }

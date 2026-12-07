@@ -56,6 +56,9 @@ func (c *Checker) backingFieldDecl(d *syntax.PropDecl, owner *types.ClassSym) {
 			p = bf.P
 		}
 		c.errorf(p, "PROPERTY_WITH_EXPLICIT_FIELD_AND_ACCESSORS", "a property with an explicit backing field cannot have accessors")
+		// The field is still judged, REDUNDANT_EXPLICIT_BACKING_FIELD
+		// too, as kotlinc does.
+		n++
 	}
 	if d.Init != nil {
 		c.errorf(d.Init.Pos(), "PROPERTY_INITIALIZER_WITH_EXPLICIT_FIELD_DECLARATION", "a property with an explicit backing field cannot have an initializer")
