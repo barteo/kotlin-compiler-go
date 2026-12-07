@@ -635,8 +635,7 @@ Not supported yet:
   arguments of functions that aren't generic, as `val l: Labeler = { ...
   }` or one passed to a generic function is, and those that destructure
   their parameters or whose bodies name the interface's members, as
-  `toString()`;
-- `@ExplicitGroupsComposable`.
+  `toString()`.
 
 Not supported, as `kotlinc`'s plugin fails to compile them or compiles
 them to code that leaves groups open at run time:

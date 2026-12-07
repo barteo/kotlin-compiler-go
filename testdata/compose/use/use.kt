@@ -8,6 +8,7 @@ import app.Locals
 import app.Props
 import app.Jumps
 import app.Delegation
+import app.Explicit
 import app.Refs
 import app.RefItem
 import app.Figure
@@ -234,6 +235,8 @@ fun main() {
         // composables.
         Jumps(n.intValue, count.intValue)
         Delegation(n.intValue)
+        // @ExplicitGroupsComposable functions.
+        Explicit(n.intValue)
         val tri: Figure = Triangle(n.intValue)
         tri.Describe()
         Triangle(2).ShowTitle()

@@ -103,9 +103,6 @@ func (c *Checker) composeFun(d *syntax.FunDecl, owner *types.ClassSym) {
 		c.errorf(namePos(d.NameP, d.P), "COMPOSABLE_SUSPEND_FUN", "composable function cannot be annotated as suspend")
 		return
 	}
-	if c.composeAnno(d.Annotations, "", "ExplicitGroupsComposable") {
-		c.unsupported(d.P, "compose", "@ExplicitGroupsComposable functions are not supported")
-	}
 }
 
 // composeGetter marks the getter of property d, p's, composable, if it is
@@ -324,7 +321,11 @@ func (c *Checker) composeKey(x *syntax.Call, cl *callee) {
 // whether the code has a return before its end: a function without a
 // restart group then runs in a replace group.
 func (c *Checker) composeFlow(fun, restartable bool, roots ...any) bool {
-	w := &composeWalk{c: c, returns: map[*syntax.Jump]bool{}}
+	return c.composeFlowOf(&composeWalk{c: c, returns: map[*syntax.Jump]bool{}}, fun, restartable, roots...)
+}
+
+// composeFlowOf is composeFlow with walker w.
+func (c *Checker) composeFlowOf(w *composeWalk, fun, restartable bool, roots ...any) bool {
 	var last *syntax.Jump
 	for _, r := range roots {
 		w.calls(r)
@@ -350,6 +351,10 @@ type composeWalk struct {
 	pending []*bool
 	events  int                   // the composable code walked
 	returns map[*syntax.Jump]bool // the returns of the function
+	// explicit is set in an @ExplicitGroupsComposable function, whose
+	// conditional code, as kotlinc's plugin compiles it, runs in no
+	// groups of its own: its groups are the code's own.
+	explicit bool
 }
 
 // event records composable code, which realizes the groups pending.
@@ -493,6 +498,7 @@ func (w *composeWalk) calls(n any) bool {
 		// An if, a when, a binary operator or a member access, whose
 		// parts were walked.
 		if g := groups(n); g != nil && *g {
+			*g = !w.explicit
 			w.event()
 			found = true
 		}
@@ -621,9 +627,13 @@ func (c *Checker) composeFunFlow(d *syntax.FunDecl) {
 	}
 	_, local := d.Sym.Decl.(*syntax.LocalFun)
 	value := d.Sym.ComposableGetter && d.Sym.Owner != nil && d.Sym.Owner.Value // see codegen's restartable
+	// As kotlinc's plugin, an @ExplicitGroupsComposable function has no
+	// group of its own, nor its conditional code: see composeWalk.
+	explicit := c.composeAnno(d.Annotations, "", "ExplicitGroupsComposable")
 	restartable := d.Sym.Ret.K == types.Unit && !d.Sym.Ret.N && !d.Inline && !local && !value && !d.Sym.Overridable() &&
-		!c.composeAnno(d.Annotations, "", "NonRestartableComposable") && !c.composeAnno(d.Annotations, "", "ReadOnlyComposable")
-	d.Group = c.composeFlow(true, restartable, append(roots, d.ExprBody)...)
+		!c.composeAnno(d.Annotations, "", "NonRestartableComposable") && !c.composeAnno(d.Annotations, "", "ReadOnlyComposable") && !explicit
+	w := &composeWalk{c: c, returns: map[*syntax.Jump]bool{}, explicit: explicit}
+	d.Group = c.composeFlowOf(w, true, restartable, append(roots, d.ExprBody)...) && !explicit
 	if d.Sym.Overridable() && (d.Body != nil || d.ExprBody != nil) {
 		// As kotlinc's plugin, the body of a function that can be
 		// overridden runs in a replace group, and it doesn't restart.
