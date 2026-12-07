@@ -1902,6 +1902,11 @@ type Deprecation struct {
 	// whose @SinceKotlin version the API version doesn't reach: that
 	// version, which kotlinc's API_NOT_AVAILABLE names.
 	Since string
+	// Requires is set on the deprecation that a version requirement of
+	// the declaration's metadata, which the compiler doesn't meet, gives
+	// it: the version it requires, and Current the compiler's version of
+	// that kind, which kotlinc's VERSION_REQUIREMENT_DEPRECATION names.
+	Requires, Current string
 }
 
 // InlineFlags are the crossinline and noinline flags of each value

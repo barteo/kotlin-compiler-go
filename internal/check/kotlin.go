@@ -1826,7 +1826,19 @@ func (t *classTable) annotateProp(p *kmeta.Property, annots map[string]*classfil
 				f.Hidden = f.Hidden || f.Deprecated.Level == "HIDDEN"
 			}
 		}
+		t.require(f, p.Requirements)
 	}
+}
+
+// require gives function f of the class path the deprecation that its
+// version requirements, or those of its property, reqs give it, which
+// with level HIDDEN hides it.
+func (t *classTable) require(f *types.FunSym, reqs []kmeta.VersionRequirement) {
+	if len(reqs) == 0 {
+		return
+	}
+	f.Deprecated = t.requirementDeprecation(f.Deprecated, reqs)
+	f.Hidden = f.Hidden || f.Deprecated != nil && f.Deprecated.Requires != "" && f.Deprecated.Level == "HIDDEN"
 }
 
 // aliasRequires reports whether a typealias of the class path may have
@@ -1931,7 +1943,7 @@ func (t *classTable) aliasAnnotations(s *types.AliasSym, a *kmeta.TypeAlias) {
 	if d != nil && (since == "HIDDEN" || since == "ERROR" && d.Level == "WARNING") {
 		d.Level = since
 	}
-	s.Deprecated = d
+	s.Deprecated = t.requirementDeprecation(d, a.Requirements)
 }
 
 // publicMethods returns the name+desc of a class file's public and
@@ -2016,6 +2028,7 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 	t = t.root()
 	start := time.Now()
 	cls.KotlinName = kc.Name
+	cls.Deprecated = t.requirementDeprecation(cls.Deprecated, kc.Requirements)
 	cls.Interface = info.Access&classfile.AccInterface != 0
 	cls.Fun = cls.Interface && kc.Flags&kmeta.ClassFun != 0
 	cls.RestrictsSuspension = slices.Contains(info.Invisible, "Lkotlin/coroutines/RestrictsSuspension;")
@@ -2267,6 +2280,7 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 		}
 		sym := t.kfun(f, cls, scope, methods)
 		t.annotate(sym, annots[f.JVM.Name+f.JVM.Desc])
+		t.require(sym, f.Requirements)
 		sym.Throws = throws[f.JVM.Name+f.JVM.Desc]
 		if sym.Unsupported && sym.Inline == nil && hidden[f.JVM.Name+f.JVM.Desc] {
 			// @Deprecated(level = HIDDEN): a synthetic method, which
@@ -2978,6 +2992,7 @@ func (t *classTable) pkgFun(pkg, name string, e *kfunEntry) *types.FunSym {
 	inlineIn(part.class, sym)
 	sym.LowPriority = part.low[e.key]
 	t.annotate(sym, part.annots[e.key])
+	t.require(sym, f.Requirements)
 	if sym.Why != "" && typesOK(sym) {
 		intrinsic(sym, part.facade, f.JVM)
 	}
@@ -3210,6 +3225,7 @@ func (t *classTable) pkgVarIn(r *pkgRef, name string) *types.VarSym {
 					}
 				}
 			}
+			v.Deprecated = t.requirementDeprecation(v.Deprecated, pr.Requirements)
 			if (pkg == "kotlin.coroutines" || pkg == "kotlin/coroutines") && name == "coroutineContext" {
 				v.Suspend = true // an intrinsic: its getter only throws
 			}
@@ -3578,3 +3594,41 @@ func (t *classTable) accessorContracts(p *kmeta.Property, get, set *types.FunSym
 		t.libContract(set, *c, 1, 1+len(p.ContextParams), recv, scope)
 	}
 }
+
+// requirementDeprecation returns d, or the deprecation that one of
+// version requirements reqs of a declaration of the class path gives it,
+// if the compiler doesn't meet it and its level is higher, as kotlinc's
+// RequireKotlinProvider: a language version requirement is met by Kotlin
+// 2.5, a compiler version one by 2.5.0, and an API version one by the
+// table's API version.
+func (t *classTable) requirementDeprecation(d *types.Deprecation, reqs []kmeta.VersionRequirement) *types.Deprecation {
+	rank := map[string]int{"": 0, "WARNING": 1, "ERROR": 2, "HIDDEN": 3}
+	for _, r := range reqs {
+		v := strconv.Itoa(r.Major) + "." + strconv.Itoa(r.Minor)
+		if r.Patch != 0 {
+			v += "." + strconv.Itoa(r.Patch)
+		}
+		cur := languageVersion
+		switch r.Kind {
+		case kmeta.RequireCompiler:
+			cur = compilerVersion
+		case kmeta.RequireAPI:
+			cur = t.apiVersion()
+		}
+		if !classfile.LaterThan(v, cur) {
+			continue
+		}
+		level := [...]string{"WARNING", "ERROR", "HIDDEN"}[min(max(int(r.Level), 0), 2)]
+		if d == nil || rank[level] > rank[d.Level] {
+			d = &types.Deprecation{Level: level, Message: r.Message, Requires: v, Current: cur}
+		}
+	}
+	return d
+}
+
+// The language and compiler versions that version requirements are
+// compared with.
+const (
+	languageVersion = "2.5"
+	compilerVersion = "2.5.0"
+)

@@ -321,6 +321,9 @@ func (o *optPass) extNamed(name string) *types.ClassSym {
 // version doesn't reach: the version.
 type depr struct {
 	level, msg, since string
+	// req and cur are those of a version requirement's deprecation:
+	// types.Deprecation's Requires and Current.
+	req, cur string
 }
 
 // isError reports whether the deprecation's level is ERROR or HIDDEN.
@@ -340,7 +343,7 @@ func deprecationLevel(d *types.Deprecation) depr {
 	if d == nil || d.Level == "" {
 		return depr{}
 	}
-	return depr{d.Level, d.Message, d.Since}
+	return depr{d.Level, d.Message, d.Since, d.Requires, d.Current}
 }
 
 // annMarkers returns the markers among annotations as whose
@@ -724,6 +727,23 @@ func (w *optWalker) deprecatedUse(p syntax.Pos, name string, d depr) {
 	}
 	if d.since != "" {
 		w.errorf(p, "API_NOT_AVAILABLE", "This declaration is only available in Kotlin %s and newer versions and cannot be used with the specified API version %s.", d.since, w.c.u.ext.apiVersion())
+		return
+	}
+	if d.req != "" {
+		// kotlinc's reportVersionRequirementDeprecation, whose error
+		// can't be suppressed.
+		msg := ""
+		if d.msg != "" {
+			msg = " " + d.msg
+			if !strings.HasSuffix(msg, ".") {
+				msg += "."
+			}
+		}
+		if d.isError() {
+			w.errorf(p, "VERSION_REQUIREMENT_DEPRECATION_ERROR", "'%s' is only available since Kotlin %s and cannot be used in Kotlin %s.%s", name, d.req, d.cur, msg)
+		} else {
+			w.warnf(p, "VERSION_REQUIREMENT_DEPRECATION", "'%s' is only available since Kotlin %s and should not be used in Kotlin %s.%s", name, d.req, d.cur, msg)
+		}
 		return
 	}
 	if d.isError() {
@@ -1769,7 +1789,7 @@ func (w *optWalker) call(n *syntax.Call) {
 			w.require(p, w.ctorMarkers(n.Sym))
 			level = level.or(w.ctorDeprecation(n.Sym))
 		}
-		if alias != nil && level.level != "" && !level.isError() {
+		if alias != nil && level.level != "" && !level.isError() && level.req == "" {
 			// A class or constructor deprecated with level WARNING that
 			// a typealias names: kotlinc warns of the expansion.
 			w.warnf(p, "TYPEALIAS_EXPANSION_DEPRECATION", "the expansion of typealias '%s' uses '%s', which is deprecated", alias.Name, n.Ctor.DisplayName())

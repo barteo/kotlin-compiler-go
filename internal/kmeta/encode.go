@@ -194,7 +194,62 @@ func encodeD1(b []byte) []string {
 }
 
 // writer encodes messages, with the string table their indices refer to.
-type writer struct{ st *stringTable }
+type writer struct {
+	st *stringTable
+	// reqs are the encoded VersionRequirements of the class's or
+	// package's VersionRequirementTable, which its declarations' version
+	// requirements index, and reqIDs their indices.
+	reqs   [][]byte
+	reqIDs map[string]int
+}
+
+// requirements writes the version requirements rs of a declaration as
+// field 31, indices into the table.
+func (w *writer) requirements(e *enc, rs []VersionRequirement) {
+	for _, r := range rs {
+		var x enc
+		if r.Major < 8 && r.Minor < 16 && r.Patch < 128 {
+			x.int(1, r.Major|r.Minor<<3|r.Patch<<7)
+		} else {
+			x.int(2, r.Major|r.Minor<<8|r.Patch<<16)
+		}
+		if r.Level != RequireError {
+			x.int(3, int(r.Level))
+		}
+		if r.ErrorCode != 0 {
+			x.int(4, r.ErrorCode)
+		}
+		if r.Message != "" {
+			x.int(5, w.st.str(r.Message))
+		}
+		if r.Kind != RequireLanguage {
+			x.int(6, int(r.Kind))
+		}
+		id, ok := w.reqIDs[string(x.b)]
+		if !ok {
+			if w.reqIDs == nil {
+				w.reqIDs = map[string]int{}
+			}
+			id = len(w.reqs)
+			w.reqIDs[string(x.b)] = id
+			w.reqs = append(w.reqs, x.b)
+		}
+		e.int(31, id)
+	}
+}
+
+// requirementTable writes the table of the version requirements written,
+// as field 32, if there are any.
+func (w *writer) requirementTable(e *enc) {
+	if len(w.reqs) == 0 {
+		return
+	}
+	var t enc
+	for _, r := range w.reqs {
+		t.msg(1, r)
+	}
+	e.msg(32, t.b)
+}
 
 func (w *writer) header(k int, msg []byte) Header {
 	stt := w.st.types()
@@ -210,13 +265,13 @@ func (w *writer) header(k int, msg []byte) Header {
 
 // WriteClass encodes a class's metadata (kind 1).
 func WriteClass(c *Class) Header {
-	w := &writer{newStringTable()}
+	w := &writer{st: newStringTable()}
 	return w.header(KindClassFile, w.class(c))
 }
 
 // WritePackage encodes a file facade's metadata (kind 2).
 func WritePackage(p *PackageData) Header {
-	w := &writer{newStringTable()}
+	w := &writer{st: newStringTable()}
 	var e enc
 	for _, f := range p.Funcs {
 		e.msg(3, w.function(f))
@@ -230,6 +285,7 @@ func WritePackage(p *PackageData) Header {
 	if p.ModuleName != "" {
 		e.int(101, w.st.str(p.ModuleName))
 	}
+	w.requirementTable(&e)
 	for _, l := range p.Locals {
 		e.msg(102, w.property(l))
 	}
@@ -261,7 +317,7 @@ const XIInlineLambda = XI | XIPublicABI | 256 | XILocal
 // function, as kotlinc writes it, named <anonymous>, without a JVM
 // signature.
 func WriteLambda(f *Function) Header {
-	w := &writer{newStringTable()}
+	w := &writer{st: newStringTable()}
 	types := make([]*Type, 0, len(f.Params)+1)
 	if f.Recv != nil {
 		types = append(types, f.Recv)
@@ -330,6 +386,8 @@ func (w *writer) class(c *Class) []byte {
 	if c.Underlying != nil {
 		e.msg(18, w.typ(c.Underlying))
 	}
+	w.requirements(&e, c.Requirements)
+	w.requirementTable(&e)
 	if c.ModuleName != "" {
 		e.int(101, w.st.str(c.ModuleName))
 	}
@@ -353,6 +411,7 @@ func (w *writer) constructor(k *Constructor) []byte {
 	for _, p := range k.Params {
 		e.msg(2, w.param(p))
 	}
+	w.requirements(&e, k.Requirements)
 	types := make([]*Type, len(k.Params))
 	for i, p := range k.Params {
 		types[i] = p.Type
@@ -400,6 +459,7 @@ func (w *writer) function(f *Function) []byte {
 	for _, p := range f.ContextParams {
 		e.msg(13, w.param(p))
 	}
+	w.requirements(&e, f.Requirements)
 	if c := (Contract{InPlace: f.InPlace, Implies: f.Implies, CondReturns: f.CondReturns, HoldsIn: f.HoldsIn, ResultOf: f.ResultOf, Returned: f.Returned}); !c.empty() {
 		e.msg(32, w.contract(&c))
 	}
@@ -457,6 +517,7 @@ func (w *writer) property(p *Property) []byte {
 	for _, c := range p.ContextParams {
 		e.msg(17, w.param(c))
 	}
+	w.requirements(&e, p.Requirements)
 	if c := p.GetterContract; c != nil && !c.empty() {
 		e.msg(40, w.contract(c))
 	}
@@ -509,6 +570,7 @@ func (w *writer) typeAlias(a *TypeAlias) []byte {
 	for _, an := range a.Annotations {
 		e.msg(8, w.annotation(an))
 	}
+	w.requirements(&e, a.Requirements)
 	return e.b
 }
 

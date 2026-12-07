@@ -560,7 +560,9 @@ type Annotation struct {
 
 	// Set by the checker on an annotation that class files keep (its
 	// class's retention isn't SOURCE): its class, and its arguments by
-	// parameter, in the parameters' order.
+	// parameter, in the parameters' order. Values are set on a
+	// @kotlin.internal.RequireKotlin too, whose retention is SOURCE, for
+	// the version requirement metadata keeps.
 	Class  *types.ClassSym
 	Values []AnnotationValue
 	// Source is set instead of Class on an annotation of a class whose

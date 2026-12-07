@@ -192,7 +192,10 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 		// The classes @OptIn names are kept for the opt-in pass, which
 		// warns of those that aren't markers.
 		optIn := quiet && cls.Name == "kotlin/OptIn"
-		if quiet && vrec == nil && !optIn {
+		// @kotlin.internal.RequireKotlin's are kept for the version
+		// requirement metadata keeps.
+		require := source && !local && cls.Name == "kotlin/internal/RequireKotlin"
+		if quiet && vrec == nil && !optIn && !require {
 			continue
 		}
 		before := len(c.errs)
@@ -273,6 +276,10 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 		}
 		if optIn && ok {
 			c.u.optInValues.Store(a, values)
+		}
+		if require && ok {
+			// Metadata keeps its arguments, as a version requirement.
+			a.Values = values
 		}
 		if quiet {
 			c.errs = c.errs[:before]
