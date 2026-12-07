@@ -1769,6 +1769,9 @@ func (c *Checker) kfunRef(x *syntax.Lambda, want, fn types.Type) types.Type {
 	if t.K == types.Invalid || len(c.errs) > n {
 		return types.InvalidType // already reported
 	}
+	if c.composableRefs[x] == refComposable {
+		return t // a KComposableFunctionN, which doesn't fit want
+	}
 	call := kfunCall(x)
 	if call != nil {
 		if adapted, _ := refAdaptation(x, call); adapted {

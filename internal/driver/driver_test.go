@@ -2851,7 +2851,6 @@ func TestCompose(t *testing.T) {
 		"named keys":       "@Composable fun A(ks: Array<Any>) { androidx.compose.runtime.key(keys = ks) {} }",
 		"variable block":   "@Composable fun A(c: @Composable () -> Unit) { androidx.compose.runtime.key(1, block = c) }",
 		"reference block":  "@Composable fun B() {}\n@Composable fun A() { androidx.compose.runtime.key(1, block = ::B) }",
-		"KFunction ref":    "@Composable fun B() {}\nval f: kotlin.reflect.KFunction0<Unit> = ::B",
 		// Jumps that kotlinc's plugin compiles to code that fails, or
 		// fails to compile.
 		"non-local break":        "@Composable fun A() { for (i in 0..2) lib.Row { break } }",
@@ -2876,19 +2875,29 @@ func TestCompose(t *testing.T) {
 		src     string
 		compose bool
 		msg     string
+		name    string // kotlinc's name of the error, if it isn't COMPOSABLE_INVOCATION
 	}{
-		"without -compose":        {"fun f() { lib.Text(\"t\") }", false, ""},
-		"lambda without -compose": {"fun f() = lib.drive(listOf()) {}", false, ""},
-		"not composable":          {"fun f() { lib.Text(\"t\") }", true, ""},
-		"plain lambda":            {"@androidx.compose.runtime.Composable fun A() { val f = { lib.Text(\"t\") } }", true, ""},
-		"suspend":                 {"@androidx.compose.runtime.Composable suspend fun A() {}", true, "cannot be annotated as suspend"},
-		"backing field":           {"@get:androidx.compose.runtime.Composable val x = 1", true, "not able to have backing fields"},
-		"var":                     {"var x: Int @androidx.compose.runtime.Composable get() = 1\n set(v) {}", true, "not able to have backing fields"},
-		"override mismatch":       {"interface I { val x: Int @androidx.compose.runtime.Composable get }\nclass C : I { override val x: Int get() = 1 }", true, "conflicting overloads"},
-		"try":                     {"@androidx.compose.runtime.Composable fun A() { try { lib.Text(\"t\") } finally {} }", true, "try catch is not supported"},
-		"property reference":      {"val x: Int @androidx.compose.runtime.Composable get() = 1\nval r = ::x", true, "property references are not currently supported"},
-		"key without keys":        {"@androidx.compose.runtime.Composable fun A() { androidx.compose.runtime.key {} }", true, "key requires at least one argument"},
-		"key with only a block":   {"@androidx.compose.runtime.Composable fun A(c: @androidx.compose.runtime.Composable () -> Unit) { androidx.compose.runtime.key(block = c) }", true, "key requires at least one argument"},
+		"without -compose":        {"fun f() { lib.Text(\"t\") }", false, "", ""},
+		"lambda without -compose": {"fun f() = lib.drive(listOf()) {}", false, "", ""},
+		"not composable":          {"fun f() { lib.Text(\"t\") }", true, "", ""},
+		"plain lambda":            {"@androidx.compose.runtime.Composable fun A() { val f = { lib.Text(\"t\") } }", true, "", ""},
+		"suspend":                 {"@androidx.compose.runtime.Composable suspend fun A() {}", true, "cannot be annotated as suspend", ""},
+		"backing field":           {"@get:androidx.compose.runtime.Composable val x = 1", true, "not able to have backing fields", ""},
+		"var":                     {"var x: Int @androidx.compose.runtime.Composable get() = 1\n set(v) {}", true, "not able to have backing fields", ""},
+		"override mismatch":       {"interface I { val x: Int @androidx.compose.runtime.Composable get }\nclass C : I { override val x: Int get() = 1 }", true, "conflicting overloads", ""},
+		"try":                     {"@androidx.compose.runtime.Composable fun A() { try { lib.Text(\"t\") } finally {} }", true, "try catch is not supported", ""},
+		"property reference":      {"val x: Int @androidx.compose.runtime.Composable get() = 1\nval r = ::x", true, "property references are not currently supported", ""},
+		"key without keys":        {"@androidx.compose.runtime.Composable fun A() { androidx.compose.runtime.key {} }", true, "key requires at least one argument", ""},
+		"key with only a block":   {"@androidx.compose.runtime.Composable fun A(c: @androidx.compose.runtime.Composable () -> Unit) { androidx.compose.runtime.key(block = c) }", true, "key requires at least one argument", ""},
+		// A reference to a composable is a KComposableFunctionN, which a
+		// function type that isn't composable, or a KFunctionN, isn't.
+		"reference as a function type": {composableB + "val f: (Int) -> Unit = ::B", true, "KComposableFunction1<Int, Unit> but (Int) -> Unit", "INITIALIZER_TYPE_MISMATCH"},
+		"reference as a KFunction":     {composableB + "val f: kotlin.reflect.KFunction1<Int, Unit> = ::B", true, "KComposableFunction1<Int, Unit> but KFunction1<Int, Unit>", "INITIALIZER_TYPE_MISMATCH"},
+		"reference argument":           {composableB + "fun take(f: (Int) -> Unit) {}\nfun g() = take(::B)", true, "KComposableFunction1<Int, Unit> but (Int) -> Unit", "INAPPLICABLE_CANDIDATE"},
+		"KFunction argument":           {composableB + "fun take(f: kotlin.reflect.KFunction1<Int, Unit>) {}\nfun g() = take(::B)", true, "KComposableFunction1<Int, Unit>", "INAPPLICABLE_CANDIDATE"},
+		"returned reference":           {composableB + "fun r(): (Int) -> Unit = ::B", true, "KComposableFunction1<Int, Unit> but (Int) -> Unit", "RETURN_TYPE_MISMATCH"},
+		"bound reference":              {"class H { @androidx.compose.runtime.Composable fun Line(s: String) {} }\nval f: (String) -> Unit = H()::Line", true, "KComposableFunction1<String, Unit>", "INITIALIZER_TYPE_MISMATCH"},
+		"member reference":             {"class H { @androidx.compose.runtime.Composable fun Line(s: String) {} }\nval f: (H, String) -> Unit = H::Line", true, "KComposableFunction2<H, String, Unit>", "INITIALIZER_TYPE_MISMATCH"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "a.kt")
@@ -2903,12 +2912,17 @@ func TestCompose(t *testing.T) {
 				t.Errorf("got %v, want an error", err)
 			case tt.compose && (se.Feature != "" || !strings.Contains(se.Msg, tt.msg)):
 				t.Errorf("got %v, want an error for the call", err)
+			case tt.name != "" && se.Name != tt.name:
+				t.Errorf("got %s, want %s", se.Name, tt.name)
 			case !tt.compose && se.Feature != "compose":
 				t.Errorf("got %v, want a compose error", err)
 			}
 		})
 	}
 }
+
+// composableB declares a composable, B, for TestCompose's errors.
+const composableB = "@androidx.compose.runtime.Composable fun B(n: Int) {}\n"
 
 // composeShape returns the members of a class in dir as javap shows them,
 // that TestCompose compares with kotlinc's: the methods' and fields' names

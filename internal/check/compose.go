@@ -37,7 +37,8 @@ import (
 // that can't restart or skip, as kotlinc's plugin compiles them, and a
 // reference to a composable where a composable function type is expected
 // is a function reference that the caller remembers; with no function
-// type expected, it is a KComposableFunctionN, which is one. A
+// type expected, it is a KComposableFunctionN, which is one, and where
+// another function type is, one too, which mismatches it. A
 // composable property's getter, abstract or not, takes a Composer and
 // change flags too, and a reference to the property is an error, as with
 // kotlinc; tailrec composables recurse, as kotlinc's plugin's groups keep
@@ -184,12 +185,28 @@ func (c *Checker) composeCall(p syntax.Pos, name string, prop bool) {
 			return
 		}
 		// A reference of a function type that isn't composable, as
-		// KFunction1<Int, Unit>, which kotlinc reports a mismatch of.
+		// KFunction1<Int, Unit>: a KComposableFunctionN, which kotlinc
+		// reports a mismatch of (see Checker.lambda).
+		for i := len(c.lambdas) - 1; i >= c.base; i-- {
+			if l := c.lambdas[i]; l.Ref != nil {
+				if c.composableRefs[l] == refPlain {
+					c.composableRefs[l] = refComposable
+					return
+				}
+				break
+			}
+		}
 		c.unsupported(p, "compose", "references to composables but as composable function types are not supported")
 	case composeNone:
 		c.errorf(p, "COMPOSABLE_INVOCATION", "@Composable invocations can only happen from the context of a @Composable function")
 	}
 }
+
+// What Checker.composableRefs records of a reference.
+const (
+	refPlain      = iota + 1 // checked against a function type that isn't composable
+	refComposable            // and found to name a composable
+)
 
 // What composeScope finds.
 const (

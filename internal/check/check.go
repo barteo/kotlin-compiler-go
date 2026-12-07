@@ -573,6 +573,11 @@ type Checker struct {
 	// varTailAnons are the anonymous suspend functions that end a lambda
 	// whose result is a call's variable (see markVarTailAnon).
 	varTailAnons map[*syntax.Lambda]bool
+	// composableRefs are the references being checked against function
+	// types that aren't composable, refPlain, and those of them found to
+	// name composables, refComposable: KComposableFunctionNs, as with
+	// kotlinc, which mismatch those types (see composeCall).
+	composableRefs map[*syntax.Lambda]int
 	// unitResultLambdas are the lambdas whose results, Unit, mismatch the
 	// result type expected of them (see unitResultReturn).
 	unitResultLambdas map[*syntax.Lambda]bool

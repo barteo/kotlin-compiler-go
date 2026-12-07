@@ -622,10 +622,13 @@ Not supported yet:
 
 - composables with bodies in interfaces compiled without JVM default
   methods (`-jvm-default=disable`);
-- references to composables where a function type that isn't
-  composable, or a `KFunctionN`, is expected, which `kotlinc` reports as
-  type mismatches (with no expected type, `val r = ::Item`, a reference
-  is a `KComposableFunctionN`, as with `kotlinc`);
+- references to composables as the arguments of generic functions whose
+  types infer function types that aren't composable, as
+  `val l: List<(Int) -> Unit> = listOf(::Item)` is, or of overloads that
+  take a function type that isn't composable and one that is, which
+  `kotlinc` reports and resolves (elsewhere, a reference is a
+  `KComposableFunctionN`, as with `kotlinc`, which a function type that
+  isn't composable, or a `KFunctionN`, mismatches);
 - composable lambdas with more than 9 parameters (which `kotlinc`'s
   plugin fails to compile);
 - suspend composable function types, classes that implement composable

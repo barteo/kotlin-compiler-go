@@ -158,6 +158,13 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 		return c.kpropRef(x, want)
 	}
 	proper := !want.HasVars() || c.onlyStubs(want)
+	delete(c.composableRefs, x) // as an earlier check, against another type, found
+	if _, _, ok := funcParts(want); ok && x.Ref != nil && proper && !isComposableFunc(want) {
+		if c.composableRefs == nil {
+			c.composableRefs = map[*syntax.Lambda]int{}
+		}
+		c.composableRefs[x] = refPlain
+	}
 	if x.Ref != nil && proper {
 		if k, ok := c.kfunWant(want); ok {
 			return c.kfunRef(x, want, k)
@@ -231,6 +238,15 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 		return c.kpropType(x, ps, r)
 	}
 	t := c.lambdaType(x, ps, r)
+	if x.Ref != nil && c.composableRefs[x] == refComposable && t.K == types.Class && len(ps) <= types.MaxArity {
+		// A composable's, where a function type that isn't composable
+		// is expected: a KComposableFunctionN, which the caller reports
+		// the mismatch of, as kotlinc does.
+		if k := c.u.ext.kfunction(len(ps), kfunComposable); k != nil && !k.Missing {
+			k.Ensure()
+			return types.GenericType(k, t.A.List)
+		}
+	}
 	if x.Anon && x.AnonRet != nil && wantRet.K != types.Invalid && len(c.errs) == n && c.lambdaMismatch(x) != "ARGUMENT_TYPE_MISMATCH" &&
 		!c.subtype(r, wantRet) && c.subtype(c.lambdaType(x, ps, wantRet), want) {
 		// An anonymous function that declares a result type other than
