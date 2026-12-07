@@ -142,3 +142,54 @@ fun namedInType(f: context(s: String) () -> Unit) { // ERROR named context param
     namedInType { s } // ERROR unresolved reference: s
     f("x")
 }
+
+// Overloads that differ in their context parameters, chosen as K2 does:
+// a non-generic one over a generic one, and among generic ones the
+// contexts that fit the bounds and the arguments.
+interface SBox<T>
+interface SCa
+interface SCb
+
+context(_: SBox<T>)
+fun <T> sbar3(t: T) = 2
+
+context(_: SBox<String>)
+fun sbaz3(s: String) = 1
+context(_: SBox<T>)
+fun <T> sbaz3(t: T) = 2
+
+context(_: SBox<T>)
+fun <T> sbar2(element: Int?) = 1
+
+context(_: SBox<T>)
+fun <T> sbar4() = 1
+context(_: SBox<T>)
+fun <T : SCb> sbar4() = 2
+
+context(_: SBox<T>)
+val <T> sbarp4 get() = 1
+context(_: SBox<T>)
+val <T : SCb> sbarp4 get() = 2
+
+context(b: SBox<Int>)
+fun genericContexts() {
+    sbar3("") // ERROR no context argument for '_: SBox<T>' found
+    sbaz3("") // ERROR no context argument for '_: SBox<String>' found
+}
+
+context(b: SBox<String>)
+fun properMismatch() {
+    sbar2(true) // ERROR type mismatch: inferred type is Boolean but Int? was expected
+}
+
+context(b: SBox<SCa>)
+fun boundsLeaveOne() {
+    sbar4()
+    sbarp4
+}
+
+context(b: SBox<SCb>)
+fun boundsLeaveBoth() {
+    sbar4() // ERROR ambiguous call
+    sbarp4 // ERROR overload resolution ambiguity: sbarp4
+}

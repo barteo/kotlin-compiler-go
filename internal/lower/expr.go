@@ -1324,7 +1324,14 @@ func (l *lowerer) when(n psi.NodeRef) syntax.Expr {
 			// A val without an initializer, when (val y: Any), or a
 			// delegated one, when (val y by lazy { 1 }).
 			noInit := !has(pd, psi.KindEQ) && has(pd, psi.KindIDENTIFIER)
-			if m := child(pd, psi.KindMODIFIER_LIST); m.Valid() || has(pd, psi.KindVAR_KEYWORD) || noInit {
+			m := child(pd, psi.KindMODIFIER_LIST)
+			if m.Valid() && len(kids(m)) == 1 && first(m).NumericKind() == psi.KindCONTEXT_PARAMETER_LIST {
+				// when (context(a: A) val x = e): as kotlinc, only the
+				// context parameters are reported.
+				l.errorLater(l.pos(m), "context parameters are unsupported in this position")
+				m = psi.NodeRef{}
+			}
+			if m.Valid() || has(pd, psi.KindVAR_KEYWORD) || noInit {
 				if has(pd, psi.KindTYPE_REFERENCE) && has(pd, psi.KindDOT) || !noInit && !has(pd, psi.KindEQ) {
 					l.fail(pd, "unexpected declaration in 'when' subject")
 				}

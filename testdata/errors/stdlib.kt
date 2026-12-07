@@ -39,7 +39,7 @@ fun main() {
     println(5.lastIndex) // ERROR unresolved reference: lastIndex
     val m = mapOf(1 to "a")
     m[2] = "b" // ERROR no set method providing array access
-    println(listOf<Int>("a")) // ERROR none of the 2 candidates for 'listOf' takes (String)
+    println(listOf<Int>("a")) // ERROR inferred type is String but Int was expected
 }
 
 fun readOnly(x: Any): Boolean = x is List<*>

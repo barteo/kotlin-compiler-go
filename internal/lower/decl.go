@@ -302,8 +302,10 @@ func (l *lowerer) prop(n psi.NodeRef, m syntax.Modifiers) *syntax.PropDecl {
 		}
 		if c.NumericKind() == psi.KindPROPERTY_DELEGATE {
 			by := child(c, psi.KindBY_KEYWORD)
-			if m.Contexts != nil {
-				l.fail(by, "delegated property cannot have context parameters")
+			if pd.Contexts != nil {
+				// As kotlinc, reported and dropped; the property is kept.
+				l.errorLater(pd.ContextP, "delegated property cannot have context parameters")
+				pd.Contexts = nil
 			}
 			pd.Field = record(l, &syntax.PropDecl{P: l.pos(by), Name: pd.Name + "$delegate", DelegateOf: pd}, c)
 			pd.Field.Init = l.expr(exprAfter(c, psi.KindBY_KEYWORD))

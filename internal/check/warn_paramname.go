@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -134,6 +135,12 @@ func (c *Checker) ambiguousNamedArgs(x *syntax.Call, cls *types.ClassSym, rt typ
 	if f == nil || f.Owner == nil || f.Static || f.Owner == cls || !stableParamNames(f) {
 		return
 	}
+	if f.ViewOf != nil {
+		if gr := c.javaOverridden(cls, rt, f.ViewOf); gr != nil {
+			c.ambiguousJavaNamedArgs(x, f.ViewOf, gr)
+			return
+		}
+	}
 	var gr []*types.FunSym
 	own := false
 	cls.Supertypes(func(s *types.ClassSym) bool {
@@ -173,6 +180,71 @@ func (c *Checker) ambiguousNamedArgs(x *syntax.Call, cls *types.ClassSym, rt typ
 	}
 }
 
+// javaOverridden returns the Kotlin functions that a Java method of cls,
+// or of a superclass of it, overrides together with f, a member with
+// context parameters that the Java method takes first (see
+// kotlinShaped), f among them; or nil if no Java method overrides f. K2
+// sees such a call as one of the Java method, whose names aren't stable:
+// a name is ambiguous if any of the functions it overrides, directly or
+// not, names its parameter otherwise.
+func (c *Checker) javaOverridden(cls *types.ClassSym, rt types.Type, f *types.FunSym) []*types.FunSym {
+	if len(f.Contexts) == 0 || f.Owner == nil || !c.u.features.On(langfeat.ExplicitContextArguments) {
+		return nil
+	}
+	java := false
+	cls.Supertypes(func(s *types.ClassSym) bool {
+		java = slices.ContainsFunc(s.Methods[f.JVM()], func(m *types.FunSym) bool {
+			return len(m.Params) == jvmArity(f) && kotlinShaped(s, m)
+		})
+		return !java
+	})
+	if !java {
+		return nil
+	}
+	var gr []*types.FunSym
+	cls.Supertypes(func(s *types.ClassSym) bool {
+		if isJavaClass(s) {
+			return true
+		}
+		for _, g := range s.Methods[f.Name] {
+			if g.Static || g.Private || g.Ext != f.Ext || g.JVM() != f.JVM() || !stableParamNames(g) || slices.Contains(gr, g) || !c.sameParams(rt, f, g) {
+				continue
+			}
+			gr = append(gr, g)
+		}
+		return true
+	})
+	if !slices.Contains(gr, f) {
+		return nil
+	}
+	return gr
+}
+
+// ambiguousJavaNamedArgs is ambiguousNamedArgs for call x of f, which a
+// Java method overrides with the functions gr (see javaOverridden): a
+// named argument, for a context parameter or another, is ambiguous if one
+// of gr names its parameter otherwise. An anonymous context parameter, _,
+// names none.
+func (c *Checker) ambiguousJavaNamedArgs(x *syntax.Call, f *types.FunSym, gr []*types.FunSym) {
+	for i, a := range x.Args {
+		name := x.Name(i)
+		if name == "" {
+			continue
+		}
+		var names func(g *types.FunSym) string
+		if k := contextIndex(f.Contexts, name); k >= 0 {
+			names = func(g *types.FunSym) string { return contextName(g.Contexts[k]) }
+		} else if j := paramIndex(f.Params, name); j >= 0 {
+			names = func(g *types.FunSym) string { return g.Params[j].Name }
+		} else {
+			continue
+		}
+		if slices.ContainsFunc(gr, func(g *types.FunSym) bool { n := names(g); return n != name && n != "_" }) {
+			c.errorf(a.Pos(), "NAME_FOR_AMBIGUOUS_PARAMETER", "named argument is prohibited for parameter with an ambiguous name")
+		}
+	}
+}
+
 // namedRecv is the class, and the type, of the receiver of a member call
 // with named arguments.
 type namedRecv struct {
@@ -193,6 +265,17 @@ func (c *Checker) ambiguousParamName(x *syntax.Call, cands []callee, name string
 	found := false
 	for _, cl := range cands {
 		f := cl.f
+		if f.ViewOf != nil {
+			f = f.ViewOf
+		}
+		if gr := c.javaOverridden(r.cls, r.t, f); gr != nil {
+			// A context parameter's name too, of a call K2 sees as the
+			// Java method's.
+			found = found || slices.ContainsFunc(gr, func(g *types.FunSym) bool {
+				return contextIndex(g.Contexts, name) >= 0 || paramIndex(g.Params, name) >= 0
+			})
+			continue
+		}
 		if f.Owner == nil || f.Static || !stableParamNames(f) && !f.KotlinNames {
 			continue
 		}

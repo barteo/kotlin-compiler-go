@@ -486,6 +486,7 @@ var delegateNames = map[string]string{
 	"INAPPLICABLE_CANDIDATE":              "DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE",
 	"UPPER_BOUND_VIOLATED":                "DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE",
 	"UNSAFE_CALL":                         "DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE",
+	"NO_CONTEXT_ARGUMENT":                 "DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE",
 }
 
 // delegateErrors names the errors that delegated property operator call
