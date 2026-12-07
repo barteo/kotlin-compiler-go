@@ -593,6 +593,21 @@ metaGeneric: {"v":1}
 metaUses: {"e":"ONE","s":{"type":"app.MetaSealed.B"},"o":{},"g":{"v":"g"}}
   back: MetaUses(e=ONE, s=B, o=MetaObject, g=MetaGeneric(v=g)) true
   defaults: {"e":"ONE","s":{"type":"app.MetaSealed.B"},"o":{},"g":{"v":"g"}}
+arrowish: {"o":[1],"n":["x"],"e":{"first":1,"second":"r"},"en":{"first":null,"second":"q"},"nest":[[2,3]],"nn":[null],"on":[],"lo":[[],["z"]]}
+  back: Arrowish(o=Some(v=1), n=Nel(all=[x]), e=Eith(l=1, r=r), en=Eith(l=null, r=Pin(s=q)), nest=Some(v=Nel(all=[2, 3])), nn=Some(v=null), on=None, lo=[None, Some(v=Pin(s=z))]) true
+  defaults: {"o":[1],"n":["x"],"e":{"first":1,"second":"r"},"en":{"first":null,"second":"q"},"nest":[[2,3]],"nn":[null],"on":[],"lo":[[],["z"]]}
+arrowishDefaults: {"o":[],"n":[],"e":{"first":0,"second":""},"nest":[],"nn":[]}
+  back: Arrowish(o=None, n=Nel(all=[]), e=Eith(l=0, r=), en=Eith(l=null, r=Pin(s=w)), nest=None, nn=None, on=null, lo=[]) true
+  defaults: {"o":[],"n":[],"e":{"first":0,"second":""},"en":{"first":null,"second":"w"},"nest":[],"nn":[],"on":null,"lo":[]}
+garrow: {"o":[true],"n":[false],"m":{"k":[]}}
+  back: GArrow(o=Some(v=true), n=Nel(all=[false]), m={k=None}) true
+  defaults: {"o":[true],"n":[false],"m":{"k":[]}}
+tallies: {"a":"#2","b":"#3","c":{"first":4,"second":[5]}}
+  back: Tallies(a=Tally(n=2), b=Tally(n=3), c=Eith(l=4, r=Some(v=5))) true
+  defaults: {"a":"#2","b":"#3","c":{"first":4,"second":[5]}}
+talliesNull: {"a":"#0"}
+  back: Tallies(a=Tally(n=0), b=null, c=null) true
+  defaults: {"a":"#0","b":null,"c":null}
 true
 [init 5 10 body5 11, init 5 10 body5 11, init 5 10 body5 11, init 1 2 body1 3, init 1 2 body1 3, init 1 2 body1 3, init 3 6 b 7]
 use: {"p":{"i":1,"l":2,"s":3,"b":4,"c":"c","f":1.5,"d":2.5,"z":true,"str":"s"},"c":"vert","s":{"type":"app.Shape.Rect","w":2,"h":3},"e":{"type":"app.Event.Key","id":2,"code":"k"},"w":{"v":1},"inner":{"q":2},"r":{"type":"app.Page","n":3}}
@@ -622,3 +637,4 @@ vboxed: {"i":1,"l":["v"],"n":"n"} -> VBoxed(i=VBox(v=1), l=VBox(v=[v]), n=Named(
 vbox: 2 VBox(v=w)
 holder3: {"r":{},"m":{"a":3},"b":{"h":{"who":"u"}}} -> Holder3(Registry, MetaPlain(a=3, b=b), data u)
   app.Registry.Companion [@app.MySer(tag=plain)]
+usesArrow: {"g":{"o":[1],"n":[2]},"t":{"a":"#3"}} -> UsesArrow(g=GArrow(o=Some(v=1), n=Nel(all=[2]), m={}), t=Tallies(a=Tally(n=3), b=null, c=null))

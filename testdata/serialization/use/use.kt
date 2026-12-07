@@ -29,6 +29,11 @@ import app.Pet
 import app.Prims
 import app.Route
 import app.Shape
+import app.GArrow
+import app.Nel
+import app.Opt
+import app.Tallies
+import app.Tally
 import app.WithCompanion
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -107,6 +112,8 @@ fun main() {
     val h3 = Json.encodeToString(Holder3.serializer(), Holder3(Registry, MetaPlain(3), ByVal(HelloData("u"))))
     println("holder3: $h3 -> ${Json.decodeFromString(Holder3.serializer(), h3)}")
     println("  ${Registry.serializer().descriptor.serialName} ${MetaPlain.serializer().descriptor.annotations}")
+    val ua = Json.encodeToString(UsesArrow.serializer(), UsesArrow(GArrow(Opt.Some(1), Nel(listOf(2))), Tallies(Tally(3))))
+    println("usesArrow: $ua -> ${Json.decodeFromString(UsesArrow.serializer(), ua)}")
 }
 
 @Serializable
@@ -160,3 +167,8 @@ class UseKept(val u: Int) : KeptOpen(9) {
 class UseLeaf(val k: Int) : NoPrimarySub(1) {
     override fun toString() = "UseLeaf($k, ${super.toString()})"
 }
+
+// kc's classes that a file's @UseSerializers names generic serializers
+// for, with their serializers' type parameters.
+@Serializable
+data class UsesArrow(val g: GArrow<Int>, val t: Tallies<String>)
