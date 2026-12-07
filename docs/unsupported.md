@@ -579,9 +579,7 @@ Java classes directly for the rest. Also:
 
 ## kotlinx.serialization (`-serialization`)
 
-Not supported: properties of the JDK's and the standard library's
-interfaces (`Runnable`, `CharSequence`), which kotlinc's plugin writes
-polymorphically, and of function types. `kc` reports
+Not supported: properties of composable function types. `kc` reports
 some classes as not supported that kotlinc 2.5.0 fails on too, with an
 internal error of its backend: local classes that capture values (the
 enclosing code's locals or `this`), local classes in generic functions
@@ -596,7 +594,13 @@ can be of the primitive types, `String`, `Unit`, enums, `@Serializable`
 classes (generic and local ones too), objects and value classes (generic
 ones too), `UInt`, `ULong`,
 `UShort`, `UByte`, `Duration`, `Instant`, `Uuid`, interfaces
-(polymorphically), the class's type parameters, the primitive and
+(polymorphically), the JDK's and the standard library's too
+(`Runnable`, `CharSequence`, `Comparable<T>`, and `MutableCollection`
+and `MutableMap.MutableEntry`, which have no serializers of their own),
+generic ones, whose type arguments' serializers kotlinc's plugin checks
+but doesn't use, and function types, suspend ones too, as their
+`FunctionN` interfaces, whose parameters' and results' serializers it
+doesn't check, the class's type parameters, the primitive and
 unsigned arrays, and `Array`, `List`, `Set`, `Map`, `HashSet`,
 `HashMap`, `Pair` and `Triple` of these, each nullable too; of types
 `@Contextual` or `@Polymorphic` mark, on the property or its type, and of

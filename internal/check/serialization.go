@@ -2743,6 +2743,13 @@ func (c *Checker) serialSerializerOf(t types.Type, scope serialScope, ctx *seria
 	cls := t.C
 	cls.Ensure()
 	if t.IsFunc() {
+		// A function type's interface, FunctionN, is written
+		// polymorphically, as any interface. kotlinc's plugin checks none
+		// of its parameters' and result's serializers, which the
+		// PolymorphicSerializer doesn't take.
+		if lit := serialClassLiteral(t, false); lit != "" {
+			return "kotlinx.serialization.PolymorphicSerializer(" + lit + ")"
+		}
 		return ""
 	}
 	if cls.Value && len(cls.TypeParams) == 0 {
@@ -2782,7 +2789,10 @@ func (c *Checker) serialSerializerOf(t types.Type, scope serialScope, ctx *seria
 		name = cls.Name
 	}
 	switch name {
-	case "kotlin/collections/List", "kotlin/collections/MutableList", "kotlin/collections/Collection", "kotlin/collections/MutableCollection",
+	// The plugin's standard serializers, of the classes it names: others,
+	// such as MutableCollection and MutableMap.MutableEntry, are
+	// interfaces, written polymorphically (below).
+	case "kotlin/collections/List", "kotlin/collections/MutableList", "kotlin/collections/Collection",
 		"java/util/List", "java/util/ArrayList", "java/util/Collection":
 		return of("ArrayListSerializer", 1)
 	case "kotlin/collections/Set", "kotlin/collections/MutableSet", "java/util/Set", "java/util/LinkedHashSet":
@@ -2793,7 +2803,7 @@ func (c *Checker) serialSerializerOf(t types.Type, scope serialScope, ctx *seria
 		return of("LinkedHashMapSerializer", 2)
 	case "java/util/HashMap":
 		return of("HashMapSerializer", 2)
-	case "kotlin/collections/Map.Entry", "kotlin/collections/MutableMap.MutableEntry", "java/util/Map$Entry":
+	case "kotlin/collections/Map.Entry", "java/util/Map$Entry":
 		return of("MapEntrySerializer", 2)
 	case "kotlin/Pair":
 		return of("PairSerializer", 2)
@@ -2847,6 +2857,16 @@ func (c *Checker) serialSerializerOf(t types.Type, scope serialScope, ctx *seria
 		}
 		return fqName(cls) + ".serializer(" + strings.Join(args, ", ") + ")"
 	}
+	if cls.Interface && !cls.Sealed && len(cls.TypeParams) > 0 {
+		// A generic interface, written polymorphically, as one that isn't
+		// (below), of the serializer of none of its type arguments; but
+		// kotlinc's plugin reports those it finds none for.
+		lit := serialClassLiteral(t, false)
+		if lit == "" || !c.serialPolymorphicArgs(t, scope, ctx, ref) {
+			return ""
+		}
+		return "kotlinx.serialization.PolymorphicSerializer(" + lit + ")"
+	}
 	if len(cls.TypeParams) > 0 || cls.Array {
 		return ""
 	}
@@ -2866,10 +2886,33 @@ func (c *Checker) serialSerializerOf(t types.Type, scope serialScope, ctx *seria
 	if cls.Entries != nil {
 		return fmt.Sprintf("kotlinx.serialization.internal.createSimpleEnumSerializer(%q, %s.values())", fqName(cls), fqName(cls))
 	}
-	if cls.Interface && !cls.Sealed && !strings.HasPrefix(name, "kotlin/") && !strings.HasPrefix(name, "java/") {
+	if cls.Interface && !cls.Sealed {
+		// Any interface, the JDK's and the standard library's too
+		// (Runnable, CharSequence), as kotlinc's plugin writes it.
 		return "kotlinx.serialization.PolymorphicSerializer(" + fqName(cls) + "::class)"
 	}
 	return ""
+}
+
+// serialPolymorphicArgs reports whether kc knows a serializer of each of
+// the type arguments of t, a generic interface written polymorphically,
+// written in ref (or nil): its PolymorphicSerializer takes none, but
+// kotlinc's plugin reports SERIALIZER_NOT_FOUND for one it finds none
+// for, as c.serialMissing then records. It skips star projections and
+// type parameters, as kotlinc's plugin does.
+func (c *Checker) serialPolymorphicArgs(t types.Type, scope serialScope, ctx *serialFileContext, ref *syntax.TypeRef) bool {
+	if t.A == nil {
+		return true
+	}
+	for i, a := range t.A.List {
+		if a.V == types.Star || a.T.K == types.TypeParam {
+			continue
+		}
+		if c.serialTypeArg(t, i, scope, ctx, ref) == "" {
+			return false
+		}
+	}
+	return true
 }
 
 // serialRuntime returns the qualified name of the serializer object name
@@ -2890,7 +2933,16 @@ func serialClassLiteral(t types.Type, boxed bool) string {
 	t = t.NonNull()
 	if t.K == types.Class {
 		if t.IsFunc() {
-			return ""
+			return serialFuncClassLiteral(t)
+		}
+		if t.C.Interface && t.A != nil {
+			// A generic interface's, cast to a KClass of t, as a function
+			// type's: of Array<Crate<Int>>, not Array<Crate<*>>.
+			typ, ok := kotlinTypeOf(t, true)
+			if !ok {
+				return ""
+			}
+			return "(" + fqName(t.C) + "::class as kotlin.reflect.KClass<" + typ + ">)"
 		}
 		return fqName(t.C) + "::class"
 	}
@@ -2907,6 +2959,34 @@ func serialClassLiteral(t types.Type, boxed bool) string {
 		return ""
 	}
 	return s + "::class"
+}
+
+// serialFuncClassLiteral returns the class literal of the JVM interface
+// of function type t, as kotlinc's plugin's code names it:
+// kotlin.jvm.functions.FunctionN of its N parameters, with its contexts
+// and receiver, and a suspend function's continuation, or FunctionN past
+// types.MaxArity. It is cast to a KClass of t, which the serializers made
+// of it then serialize: to the checker, a suspend function isn't the
+// FunctionN+1 it is on the JVM, nor an Array<() -> Unit> an
+// Array<Function0<*>>. It returns "" for a composable function type,
+// whose interface the Compose plugin gives more parameters.
+func serialFuncClassLiteral(t types.Type) string {
+	if t.IsComposableFunc() {
+		return ""
+	}
+	typ, ok := kotlinTypeOf(t.NonNull(), true)
+	if !ok {
+		return ""
+	}
+	n := t.A.Len() - 1
+	if t.IsSuspendFunc() {
+		n++
+	}
+	cls := "FunctionN"
+	if n <= types.MaxArity {
+		cls = "Function" + strconv.Itoa(n)
+	}
+	return "(kotlin.jvm.functions." + cls + "::class as kotlin.reflect.KClass<" + typ + ">)"
 }
 
 // serialBoxes are the Java classes of the primitive types' boxes.

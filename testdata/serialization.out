@@ -658,6 +658,27 @@ public static final true app.GBox$$serializer in app.GBox
   true public java.lang.Object app.GBox$$serializer.deserialize(kotlinx.serialization.encoding.Decoder)
   true public void app.GBox$$serializer.serialize(kotlinx.serialization.encoding.Encoder,java.lang.Object)
 impl: v 2 class java.lang.String
+app.JdkIfaces(cs: kotlinx.serialization.Polymorphic<CharSequence>?, r: kotlinx.serialization.Polymorphic<Runnable>?, cmp: kotlinx.serialization.Polymorphic<Comparable>?, sup: kotlinx.serialization.Polymorphic<Supplier>?, mc: kotlinx.serialization.Polymorphic<Collection>?, me: kotlinx.serialization.Polymorphic<Entry>?, n: kotlin.Int)
+app.FunProps(f: kotlinx.serialization.Polymorphic<Function0>?, g: kotlinx.serialization.Polymorphic<Function1>?, e: kotlinx.serialization.Polymorphic<Function2>?, s: kotlinx.serialization.Polymorphic<Function1>?, c: kotlinx.serialization.Polymorphic<Function3>?, any: kotlinx.serialization.Polymorphic<Function1>?, fs: kotlin.collections.ArrayList, arr: kotlin.Array, crate: kotlinx.serialization.Polymorphic<Crate>?, crates: kotlin.collections.ArrayList, crateArr: kotlin.Array, cj: kotlinx.serialization.ContextualSerializer<Runnable>?, cf: kotlinx.serialization.ContextualSerializer<Function1>?, pf: kotlinx.serialization.Polymorphic<Function0>?)
+jdkIfaces: {"cs":{"type":"CallTxt","s":"a"},"r":{"type":"CallJob","name":"j"}}
+  back: CallTxt(a) CallJob(j) 1
+run j
+  null
+funProps: {"f":{"type":"CallHello","who":"w"},"g":{"type":"CallInc","by":2},"fs":[{"type":"CallInc","by":3}],"arr":[{"type":"CallHello","who":"x"},null],"crate":{"type":"CallCrate","v":4},"crates":[{"type":"CallCrate","v":5}],"crateArr":[{"type":"CallCrate","v":6}],"cj":{"type":"CallJob","name":"c"},"cf":{"type":"CallInc","by":7},"pf":{"type":"CallHello","who":"p"}}
+  back: CallHello(w) 3 [CallInc(3)] [CallHello(x), null] CallCrate(4) [CallCrate(5)] [CallCrate(6)] CallJob(c) CallInc(7) CallHello(p)
+hello w
+  null
+no module: Serializer for subclass 'CallTxt' is not found in the polymorphic scope of 'CharSequence'.
+Check if class with serial name 'CallTxt' exists and serializer is registered in a corresponding SerializersModule.
+To be registered automatically, class 'CallTxt' has to be '@Serializable', and the base class 'CharSequence' has to be sealed and '@Serializable'.
+no module: Serializer for subclass 'CallJob' is not found in the polymorphic scope of 'Runnable'.
+Check if class with serial name 'CallJob' exists and serializer is registered in a corresponding SerializersModule.
+To be registered automatically, class 'CallJob' has to be '@Serializable', and the base class 'Runnable' has to be sealed and '@Serializable'.
+app.FunBox(t: kotlin.Int, crate: kotlinx.serialization.Polymorphic<Crate>?, f: kotlinx.serialization.Polymorphic<Function1>?)
+{"t":1,"crate":{"type":"CallCrate","v":2},"f":{"type":"CallInc","by":3}}
+fromLibCallbacks: {"task":{"type":"CallJob","name":"lib"},"map":{"type":"CallInc","by":1},"own":4}
+  back: FromLibCallbacks(CallJob(lib), CallInc(1), 4)
+app.FromLibCallbacks(task: kotlinx.serialization.Polymorphic<Runnable>?, map: kotlinx.serialization.Polymorphic<Function1>?, own: kotlin.Int)
 true
 [init 5 10 body5 11, init 5 10 body5 11, init 5 10 body5 11, init 1 2 body1 3, init 1 2 body1 3, init 1 2 body1 3, init 3 6 b 7]
 use: {"p":{"i":1,"l":2,"s":3,"b":4,"c":"c","f":1.5,"d":2.5,"z":true,"str":"s"},"c":"vert","s":{"type":"app.Shape.Rect","w":2,"h":3},"e":{"type":"app.Event.Key","id":2,"code":"k"},"w":{"v":1},"inner":{"q":2},"r":{"type":"app.Page","n":3}}

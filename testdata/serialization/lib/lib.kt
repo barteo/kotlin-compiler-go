@@ -170,3 +170,8 @@ object LibUpper : KSerializer<String> {
     override fun serialize(encoder: Encoder, value: String) = encoder.encodeString(value.uppercase())
     override fun deserialize(decoder: Decoder): String = decoder.decodeString().lowercase()
 }
+
+// A superclass whose properties are of a JDK interface and of a function
+// type, which the plugin writes polymorphically.
+@Serializable
+open class LibCallbacks(val task: Runnable? = null, val map: ((Int) -> Int)? = null)

@@ -2547,6 +2547,14 @@ func (c *Checker) lookupClass(name string) *types.ClassSym {
 		if cls := c.u.ext.class(strings.ReplaceAll(name, ".", "/")); cls != nil {
 			return cls
 		}
+		// A nested type of a Kotlin collection type by its qualified name:
+		// kotlin.collections.Map.Entry.
+		for j := len(parts) - 1; j >= 2; j-- {
+			k := strings.Join(parts[:j], "/") + "." + strings.Join(parts[j:], ".")
+			if _, ok := collectionJVM[k]; ok {
+				return c.u.ext.kclass(k)
+			}
+		}
 		// A nested class of a class path class by its qualified name:
 		// java.util.AbstractMap.SimpleEntry.
 		for j := len(parts) - 1; j >= 2; j-- {

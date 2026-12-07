@@ -2136,6 +2136,8 @@ func TestSerialization(t *testing.T) {
 		"SERIALIZER_NOT_FOUND Date":                                       {"@Serializable\nclass A(val x: java.util.Date?)", "4:16: serializer was not found for type 'Date?'"},
 		"SERIALIZER_NOT_FOUND Date list":                                  {"@Serializable\nclass A(val x: Map<String, List<java.util.Date>>)", "4:33: serializer was not found for type 'Date'"},
 		"SERIALIZER_NOT_FOUND generic":                                    {"@Serializable\nclass A(val x: java.util.Optional<java.util.Date>)", "4:16: serializer was not found for type 'Optional<Date>'"},
+		"SERIALIZER_NOT_FOUND iface arg":                                  {"@Serializable\nclass A(val x: (Any) -> Unit, val y: Comparable<Any>)", "4:49: serializer was not found for type 'Any'"},
+		"SERIALIZER_NOT_FOUND iface Date":                                 {"@Serializable\nclass A(val x: java.util.function.Supplier<List<java.util.Date>>?)", "4:49: serializer was not found for type 'Date'"},
 		"SERIALIZER_NOT_FOUND class":                                      {"abstract class B\n@Serializable\nclass A(val x: Int, val y: List<B>)", "5:33: serializer was not found for type 'B'"},
 		"SERIALIZER_NOT_FOUND star":                                       {"@Serializable\nclass A(val x: Int, val y: Array<*>, val z: Map<String, List<*>?>)", "4:34: serializer was not found for type 'Any?'"},
 		"SERIALIZER_NOT_FOUND star2":                                      {"@Serializable\nclass A(val x: Int, val y: Array<*>, val z: Map<String, List<*>?>)", "4:62: serializer was not found for type 'Any?'"},
