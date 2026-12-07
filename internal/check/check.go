@@ -1381,6 +1381,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 			c.inferredBoundErrors()
 		}
 		c.returnValueChecks(!opts.Signatures && opts.Warnings)
+		c.checkNames(!opts.Signatures && opts.Warnings)
 		if !opts.Signatures && opts.Warnings {
 			c.localWarnings()
 		}

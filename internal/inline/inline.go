@@ -334,6 +334,17 @@ func (e *Error) Error() string { return e.Why }
 
 func fail(format string, args ...any) error { return &Error{fmt.Sprintf(format, args...)} }
 
+// validMethodName reports whether name is a valid name of a method in
+// a class file (JVMS 4.2.2): not empty, without . ; [ /, and without < >
+// but in <init> and <clinit>. A class file on the class path need not
+// keep to it.
+func validMethodName(name string) bool {
+	if name == "<init>" || name == "<clinit>" {
+		return true
+	}
+	return name != "" && !strings.ContainsAny(name, ".;[/<>")
+}
+
 // maxDepth limits how deeply private methods are inlined into each other.
 const maxDepth = 8
 
@@ -344,6 +355,11 @@ func Analyze(m *cf.Method, read func(name, desc string) (*cf.Method, error)) (*B
 }
 
 func analyze(m *cf.Method, read func(name, desc string) (*cf.Method, error), depth int) (*Body, error) {
+	// Its name goes into the names of the classes its copies make,
+	// Caller$method$$inlined$name$N, and so into the paths of their files.
+	if !validMethodName(m.Name) {
+		return nil, fail("its name %q isn't a valid JVM method name", m.Name)
+	}
 	insns, err := m.Decode()
 	if ue, ok := errors.AsType[*cf.UnsupportedError](err); ok {
 		return nil, fail("%s", ue.Error())

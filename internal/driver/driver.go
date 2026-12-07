@@ -203,10 +203,36 @@ func newClassWriter(mkdir func(dir string) error, major uint16) *classWriter {
 	return w
 }
 
-// write queues data to be written to path. It blocks only if the
-// writers are far behind.
-func (w *classWriter) write(path string, data []byte) {
+// write queues the class file data of class name, in internal form, to
+// be written to its file under outDir. It blocks only if the writers are
+// far behind. A name whose file would not be under outDir is an error,
+// and nothing is written for it.
+func (w *classWriter) write(outDir, name string, data []byte) {
+	path, err := classFilePath(outDir, name)
+	if err != nil {
+		w.mu.Lock()
+		w.errs = append(w.errs, err)
+		w.mu.Unlock()
+		return
+	}
 	w.jobs <- classFile{path, cf.SetMajor(data, w.major)}
+}
+
+// classFilePath returns the path of the class file of class name, in
+// internal form (a/b/C), under outDir. The name's segments, separated by
+// '/', must not be empty, "." or "..", and it must have no backslash, a
+// separator on Windows: such a name, of a declaration in backticks or of
+// a method read from the class path, would put the file outside outDir.
+func classFilePath(outDir, name string) (string, error) {
+	ok := !strings.ContainsRune(name, '\\')
+	for seg := range strings.SplitSeq(name, "/") {
+		ok = ok && seg != "" && seg != "." && seg != ".."
+	}
+	rel := filepath.FromSlash(name) + ".class"
+	if !ok || !filepath.IsLocal(rel) {
+		return "", fmt.Errorf("can't write class %q: its name would put its file outside %s", name, outDir)
+	}
+	return filepath.Join(outDir, rel), nil
 }
 
 // wait waits for the queued files to be written and returns the errors
@@ -564,7 +590,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 				parts[i] = c.Part
 			}
 			hasFacade[i] = hasFacade[i] || c.Name == files[i].Class()
-			w.write(filepath.Join(opts.OutDir, filepath.FromSlash(c.Name)+".class"), c.Bytes)
+			w.write(opts.OutDir, c.Name, c.Bytes)
 		}
 	})
 	if err := errors.Join(genErrs...); err != nil {
@@ -584,7 +610,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 			w.wait()
 			return err
 		}
-		w.write(filepath.Join(opts.OutDir, filepath.FromSlash(c.Name)+".class"), c.Bytes)
+		w.write(opts.OutDir, c.Name, c.Bytes)
 	}
 	if err := errors.Join(w.wait(), writeModule(opts, files, hasFacade)); err != nil {
 		return err
