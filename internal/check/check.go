@@ -685,6 +685,10 @@ type Checker struct {
 	// infer the aliases' type arguments: see aliasConstruct.
 	inferAliasArgs map[*syntax.Call]bool
 	tailSink       *system
+	// tailWant is the result expected of the lambda whose body checkTail
+	// checks with the tail system it makes, which still has the outer
+	// call's variables: see tailWantReady.
+	tailWant tailWant
 	// aliasCtors are the calls of typealiases' constructors, with their
 	// aliases: see ownParamArg.
 	aliasCtors map[*syntax.Call]*types.AliasSym
