@@ -43,8 +43,6 @@ type mGraph struct {
 	containers map[*types.ClassSym]string // binding containers' instances
 	failed     bool
 	excluded   map[string]bool
-	// injecting holds the classes whose members are being resolved.
-	injecting map[*types.ClassSym]bool
 	// contributor is the class from another compilation whose
 	// contribution's bindings are being added.
 	contributor *types.ClassSym
@@ -60,6 +58,14 @@ type mGraph struct {
 	factory   *types.ClassSym
 	create    *mMember
 	accessors []*mMember
+
+	// closeable is set on a graph that is a CloseableGraph: its class
+	// has a GraphLifecycleState, lifecycle, and implements close(), which
+	// calls its @OnGraphClose functions, onClose; it calls its
+	// @OnGraphInit functions, onInit, once created (see lifecycle).
+	closeable       bool
+	onInit, onClose []*mMember
+	lifecycleSrc    struct{ first, init, close string }
 }
 
 // mBinding is how a graph gets the value of a key.
@@ -71,7 +77,13 @@ type mBinding struct {
 	scope  string
 	deps   []*mReq
 	// expr writes the value's Kotlin from its dependencies'.
-	expr     func(args []string) string
+	expr func(args []string) string
+	// prepare, if set, resolves what expr needs besides its
+	// dependencies, while the binding is on the stack of those being
+	// written, which finds cycles: an injected class's members, which
+	// may request the class itself as Lazy or Provider. It returns false
+	// after reporting why it can't.
+	prepare  func() bool
 	fn       string // the function of Impl that returns it, once written
 	priority int64
 	multi    *mMulti
@@ -255,13 +267,14 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn, factoryName string) bool {
 		gr.errorf("%s must be an interface or an abstract class", cls.DisplayName())
 		return false
 	}
-	closeable := false
+	suspendCloseable := false
 	cls.Supertypes(func(s *types.ClassSym) bool {
-		closeable = s.Name == mCloseableGraph
-		return !closeable
+		gr.closeable = gr.closeable || s.Name == mCloseableGraph
+		suspendCloseable = suspendCloseable || s.Name == mSuspendCloseableGraph
+		return true
 	})
-	if closeable {
-		gr.unsupported("Metro graph lifecycle callbacks (CloseableGraph) are not supported")
+	if suspendCloseable {
+		gr.unsupported("kc doesn't support Metro graphs that are SuspendCloseableGraphs")
 		return false
 	}
 	// The graph itself.
@@ -305,8 +318,8 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn, factoryName string) bool {
 			gr.errorf("%s %s must have a single abstract function", factoryName, factory.DisplayName())
 			return false
 		}
-		if !factory.Interface {
-			gr.unsupported("Metro graph factories that are abstract classes are not supported")
+		if !factory.Interface && !factory.Abstract {
+			gr.errorf("%s %s must be an interface or an abstract class", factoryName, factory.DisplayName())
 			return false
 		}
 	}
@@ -416,6 +429,7 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn, factoryName string) bool {
 	// The members of the graph and of the interfaces it implements.
 	var accessors []*mMember
 	var treeSeen []*mMember
+	callbacks := false
 	tree := append([]*types.ClassSym{cls}, supers...)
 	for _, t := range tree {
 		for _, mm := range m.inherited(t) {
@@ -424,6 +438,20 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn, factoryName string) bool {
 			}
 			treeSeen = append(treeSeen, mm)
 			switch {
+			case find(mm.anns, mOnGraphInit) != nil || find(mm.anns, mOnGraphClose) != nil:
+				callbacks = true
+				switch {
+				case mm.suspend:
+					gr.errorf("suspend provider support is disabled. Enable the `enable-suspend-providers` compiler option or set `metro.enableSuspendProviders` to true.")
+				case mm.ret.K != types.Unit:
+					gr.errorf("lifecycle callbacks must return Unit.")
+				case find(mm.anns, mOnGraphInit) != nil:
+					gr.onInit = append(gr.onInit, mm)
+				default:
+					gr.onClose = append(gr.onClose, mm)
+				}
+			case gr.closeable && mm.abstract && mm.name == "close" && !mm.prop && mm.recv == nil && len(mm.params) == 0:
+				// AutoCloseable's, which Impl implements.
 			case find(mm.anns, mProvides) != nil:
 				gr.provides(mm, "this")
 			case find(mm.anns, mBinds) != nil:
@@ -437,6 +465,9 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn, factoryName string) bool {
 				accessors = append(accessors, mm)
 			}
 		}
+	}
+	if callbacks && !gr.closeable {
+		gr.errorf("'%s' has lifecycle callbacks, so it must implement CloseableGraph or SuspendCloseableGraph.", cls.DisplayName())
 	}
 	// Binding containers, and those they include.
 	for i := 0; i < len(containers); i++ {
@@ -455,7 +486,80 @@ func (gr *mGraph) resolveAccessors() bool {
 	for _, mm := range gr.accessors {
 		gr.accessor(mm)
 	}
+	gr.lifecycle()
 	return !gr.failed
+}
+
+// lifecycle writes what Impl does for the graph's lifecycle, as Metro's
+// generated code: an extension of a closeable graph checks that its
+// parent is open first; once the class's properties are initialized, a
+// graph calls its @OnGraphInit functions, with their parameters
+// injected, and then a closeable extension of a closeable graph
+// registers with it, which closes it first when it closes. A closeable
+// graph's close() acts once: it closes its extensions and calls its
+// @OnGraphClose functions, each of which may fail without stopping the
+// others, and then throws the first failure; an extension then stops
+// being tracked by its parent.
+func (gr *mGraph) lifecycle() {
+	src := &gr.lifecycleSrc
+	parent := ""
+	if gr.parent != nil && gr.parent.closeable {
+		parent = gr.parent.name('L', 0)
+		src.first = "init { " + parent + ".checkOpen() }"
+	}
+	state := gr.name('L', 0)
+	calls := func(ms []*mMember) []string {
+		var out []string
+		for _, mm := range ms {
+			var deps []*mReq
+			var args []string
+			for i, p := range mm.params {
+				var pa []*mAnn
+				if i < len(mm.paramAnns) {
+					pa = mm.paramAnns[i]
+				}
+				r, ok := gr.request(p.Type, gr.m.qualifier(pa))
+				if !ok {
+					gr.unsupported("kc can't name the type %s of %s's parameter %s", p.Type, mm.name, p.Name)
+					return nil
+				}
+				r.name = p.Name
+				r.optional = i < len(mm.defaults) && mm.defaults[i]
+				x := gr.expr(r, mm.owner.DisplayName()+"."+mm.name)
+				if x == "" && !r.optional {
+					return nil
+				}
+				deps, args = append(deps, r), append(args, x)
+			}
+			out = append(out, backtick(mm.name)+"("+namedArgs(deps, args, isSource(mm.owner) || mm.owner.KotlinName != "")+")")
+		}
+		return out
+	}
+	init := calls(gr.onInit)
+	if gr.closeable && parent != "" {
+		init = append(init, parent+".addCloseableChild(this, "+state+")")
+	}
+	if len(init) > 0 {
+		src.init = "init {\n" + strings.Join(init, "\n") + "\n}"
+	}
+	if !gr.closeable {
+		return
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "private val %s: %s = %s()\n", state, mLifecycleState, mLifecycleState)
+	fmt.Fprintf(&b, "override fun close() {\nif (%s.markClosed()) {\n", state)
+	if parent != "" {
+		b.WriteString("try {\n")
+	}
+	fmt.Fprintf(&b, "%s.closeChildren()\n", state)
+	for _, c := range calls(gr.onClose) {
+		fmt.Fprintf(&b, "try { %s } catch (`$e`: kotlin.Throwable) { %s.recordCloseFailure(`$e`) }\n", c, state)
+	}
+	if parent != "" {
+		fmt.Fprintf(&b, "} finally { %s.removeChild(%s) }\n", parent, state)
+	}
+	fmt.Fprintf(&b, "%s.throwCloseFailure()\n}\n}", state)
+	src.close = b.String()
 }
 
 func (a *mAnn) argClasses(name string) []string {
@@ -726,7 +830,11 @@ func (gr *mGraph) container(k *types.ClassSym) {
 			r := recv
 			if r == "" {
 				if k.Interface || k.Abstract {
-					gr.unsupported("kc can't call @Provides %s of %s: put it in its companion object", mm.name, k.DisplayName())
+					what := "an abstract class"
+					if k.Interface {
+						what = "an interface"
+					}
+					gr.errorf("abstract binding containers cannot contain @Provides callables ('%s' is %s). Either convert it to an object class or move these declarations to its companion object.", k.DisplayName(), what)
 					return
 				}
 				r = gr.instance(k)
@@ -762,15 +870,21 @@ func (gr *mGraph) instance(k *types.ClassSym) string {
 // provides adds the binding of a @Provides member, called on recv.
 func (gr *mGraph) provides(mm *mMember, recv string) {
 	m := gr.m
-	if mm.recv != nil {
-		gr.unsupported("kc doesn't support @Provides extensions (%s)", mm.name)
-		return
-	}
 	if len(mm.params) > 0 && mm.prop {
 		gr.unsupported("kc can't call @Provides %s", mm.name)
 		return
 	}
 	var deps []*mReq
+	if mm.recv != nil {
+		// An extension's receiver is its first dependency.
+		r, ok := gr.request(*mm.recv, m.qualifier(mm.recvAnns))
+		if !ok {
+			gr.unsupported("kc can't name the type %s of %s's receiver", *mm.recv, mm.name)
+			return
+		}
+		r.name = "<this>"
+		deps = append(deps, r)
+	}
 	for i, p := range mm.params {
 		var pa []*mAnn
 		if i < len(mm.paramAnns) {
@@ -788,13 +902,21 @@ func (gr *mGraph) provides(mm *mMember, recv string) {
 	name := backtick(mm.name)
 	call := func(args []string) string {
 		target := name
-		if recv != "this" {
+		if mm.recv != nil {
+			// Called on its receiver, with the container in scope.
+			target = "(" + args[0] + ")." + name
+			args = args[1:]
+		} else if recv != "this" {
 			target = recv + "." + name
 		}
-		if mm.prop {
-			return target
+		x := target
+		if !mm.prop {
+			x += "(" + namedArgs(deps[len(deps)-len(args):], args, isSource(mm.owner) || mm.owner.KotlinName != "") + ")"
 		}
-		return target + "(" + namedArgs(deps, args, isSource(mm.owner) || mm.owner.KotlinName != "") + ")"
+		if mm.recv != nil && recv != "this" {
+			x = "kotlin.with(" + recv + ") { " + x + " }"
+		}
+		return x
 	}
 	b := &mBinding{t: mm.ret, what: "@Provides " + mm.owner.DisplayName() + "." + mm.name, deps: deps, expr: call}
 	gr.scope(b, m.scopesOf(mm.anns))
@@ -931,21 +1053,34 @@ func (gr *mGraph) multibinds(mm *mMember) {
 // of its parameter.
 func (gr *mGraph) accessor(mm *mMember) {
 	m := gr.m
-	if mm.recv != nil {
-		gr.unsupported("kc can't implement graph member %s, an extension", mm.name)
-		return
-	}
-	if len(mm.params) == 1 && mm.ret.K == types.Unit && !mm.prop {
+	if len(mm.params) == 1 && mm.ret.K == types.Unit && !mm.prop && mm.recv == nil {
 		gr.injector(mm)
 		return
 	}
-	if len(mm.params) > 0 && mm.ret.K == types.Class && find(m.annsOf(mm.ret.C), mGraphExtension) != nil {
+	if len(mm.params) > 0 && mm.recv == nil && mm.ret.K == types.Class && find(m.annsOf(mm.ret.C), mGraphExtension) != nil {
 		gr.extensionCreator(mm)
 		return
 	}
-	if len(mm.params) > 0 {
-		gr.unsupported("kc can't implement graph member %s, a function with parameters", mm.name)
+	switch {
+	case len(mm.params) > 0 && mm.ret.K == types.Unit:
+		gr.errorf("inject functions must have exactly one parameter.")
 		return
+	case len(mm.params) > 0:
+		gr.errorf("inject functions must not return anything other than Unit.")
+		return
+	case mm.ret.K == types.Unit:
+		gr.errorf("graph accessor members must have a return type and cannot be Unit.")
+		return
+	}
+	// An extension's receiver, as Metro has it, plays no part.
+	recv := ""
+	if mm.recv != nil {
+		rs, ok := kotlinTypeSrc(*mm.recv)
+		if !ok {
+			gr.unsupported("kc can't name the receiver type %s of graph member %s", *mm.recv, mm.name)
+			return
+		}
+		recv = rs + "."
 	}
 	if mm.mutable {
 		gr.errorf("graph accessor %s must be a val", mm.name)
@@ -963,9 +1098,9 @@ func (gr *mGraph) accessor(mm *mMember) {
 		return
 	}
 	if mm.prop {
-		gr.overrides = append(gr.overrides, fmt.Sprintf("override val %s: %s get() = %s", backtick(mm.name), ret, x))
+		gr.overrides = append(gr.overrides, fmt.Sprintf("override val %s%s: %s get() = %s", recv, backtick(mm.name), ret, x))
 	} else {
-		gr.overrides = append(gr.overrides, fmt.Sprintf("override fun %s(): %s = %s", backtick(mm.name), ret, x))
+		gr.overrides = append(gr.overrides, fmt.Sprintf("override fun %s%s(): %s = %s", recv, backtick(mm.name), ret, x))
 	}
 }
 
@@ -976,8 +1111,10 @@ func (gr *mGraph) extensionCreator(mm *mMember) {
 	if child == nil {
 		return
 	}
-	if child.create == nil || len(child.create.params) != len(mm.params) {
-		gr.unsupported("kc can't implement graph member %s: only a graph extension factory's function may create %s from parameters", mm.name, mm.ret.C.DisplayName())
+	if child.create == nil || mm.owner != child.factory && !mm.owner.IsSubclassOf(child.factory) || !mm.same(child.create) {
+		// Only the function of the extension's factory, which the graph
+		// implements, itself or by a contribution, as Metro has it.
+		gr.errorf("ad-hoc graph extension factories are not supported in Metro. Use `@GraphExtension.Factory` instead.")
 		return
 	}
 	params, args := createParams(mm)
@@ -1250,25 +1387,20 @@ func (gr *mGraph) ctorBinding(r *mReq, cls *types.ClassSym, ctor *types.FunSym, 
 		return nil, false
 	}
 	kotlin := isSource(cls) || cls.KotlinName != ""
-	if gr.injecting[cls] {
-		gr.unsupported("kc can't inject a member of %s that depends on %s", cls.DisplayName(), cls.DisplayName())
-		return nil, false
-	}
-	if gr.injecting == nil {
-		gr.injecting = map[*types.ClassSym]bool{}
-	}
-	gr.injecting[cls] = true
-	inject, ok := gr.memberInjections(cls, "it", cls.DisplayName())
-	delete(gr.injecting, cls)
-	if !ok {
-		return nil, false
-	}
 	names := make([]string, len(ctor.Params))
 	for i, p := range ctor.Params {
 		names[i] = p.Name
 	}
 	b := &mBinding{key: r.key, t: r.t, what: cls.DisplayName(), from: cls.Name}
 	b.deps = slices.DeleteFunc(slices.Clone(deps), func(d *mReq) bool { return d == nil })
+	// The members it injects, resolved when its function is written, as
+	// they may depend on the class itself.
+	var inject []string
+	b.prepare = func() bool {
+		var ok bool
+		inject, ok = gr.memberInjections(cls, "it", cls.DisplayName())
+		return ok
+	}
 	b.expr = func(args []string) string {
 		all := make([]string, len(deps))
 		fullDeps := make([]*mReq, len(deps))
@@ -1353,7 +1485,7 @@ func (gr *mGraph) assistedFactory(r *mReq, f *types.ClassSym) *mBinding {
 	fs, _ := kotlinTypeSrc(r.t)
 	ret, _ := kotlinTypeSrc(sam.ret)
 	samName := backtick(sam.name)
-	return &mBinding{key: r.key, t: r.t, what: f.DisplayName(), deps: inner.deps, expr: func(args []string) string {
+	return &mBinding{key: r.key, t: r.t, what: f.DisplayName(), deps: inner.deps, prepare: inner.prepare, expr: func(args []string) string {
 		return fmt.Sprintf("object : %s {\noverride fun %s(%s): %s = %s\n}", fs, samName, strings.Join(params, ", "), ret, inner.expr(args))
 	}}
 }
@@ -1469,6 +1601,10 @@ func (gr *mGraph) fun(b *mBinding, vwrap []byte) string {
 			gr.stack = gr.stack[:len(gr.stack)-1]
 			return ""
 		}
+	}
+	if b.prepare != nil && !b.prepare() {
+		gr.stack = gr.stack[:len(gr.stack)-1]
+		return ""
 	}
 	gr.stack = gr.stack[:len(gr.stack)-1]
 	ts, ok := kotlinTypeSrc(b.t)
@@ -1597,12 +1733,16 @@ func (gr *mGraph) class(head string) string {
 	supers = append(supers, gr.supers...)
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s(%s) : %s {\n", head, strings.Join(gr.ctorParams, ", "), strings.Join(supers, ", "))
-	for _, f := range gr.fields {
-		b.WriteString(f)
-		b.WriteByte('\n')
+	lc := gr.lifecycleSrc
+	for _, f := range append(append([]string{lc.first, lc.close}, gr.fields...), gr.overrides...) {
+		if f != "" {
+			b.WriteString(f)
+			b.WriteByte('\n')
+		}
 	}
-	for _, o := range gr.overrides {
-		b.WriteString(o)
+	if lc.init != "" {
+		// After the properties, which the callbacks may use.
+		b.WriteString(lc.init)
 		b.WriteByte('\n')
 	}
 	b.WriteString("}\n")
@@ -1619,8 +1759,18 @@ func (gr *mGraph) write() {
 	if create != nil {
 		params, args := createParams(create)
 		ret, _ := kotlinTypeSrc(create.ret)
-		compSuper = metroClassName(factory)
-		compMembers = append(compMembers, fmt.Sprintf("override fun %s(%s): %s = %s.Impl(%s)", backtick(create.name), params, ret, gname, args))
+		impl := fmt.Sprintf("override fun %s(%s): %s = %s.Impl(%s)", backtick(create.name), params, ret, gname, args)
+		fname := metroClassName(factory)
+		if factory.Interface {
+			compSuper = fname
+			compMembers = append(compMembers, impl)
+		} else {
+			// A factory that is an abstract class: as Metro, an object
+			// Impl nested in it implements it, and the companion's
+			// factory() returns it.
+			gr.m.plan.members[factory.Name] = append(gr.m.plan.members[factory.Name], fmt.Sprintf("object Impl : %s() {\n%s\n}", fname, impl))
+			compMembers = append(compMembers, fmt.Sprintf("fun factory(): %s = %s.Impl", fname, fname))
+		}
 	} else {
 		compMembers = append(compMembers, fmt.Sprintf("operator fun invoke(): %s = %s.Impl()", gname, gname))
 	}
@@ -1730,6 +1880,9 @@ func (gr *mGraph) extensionBinding(r *mReq, cls *types.ClassSym) *mBinding {
 		params, args := createParams(child.create)
 		ret, _ := kotlinTypeSrc(child.create.ret)
 		fs, _ := kotlinTypeSrc(r.t)
+		if !cls.Interface {
+			fs += "()" // an abstract class
+		}
 		src := fmt.Sprintf("object : %s {\noverride fun %s(%s): %s = %s(%s)\n}", fs, backtick(child.create.name), params, ret, child.impl, args)
 		return &mBinding{key: r.key, t: r.t, what: cls.DisplayName(), expr: func([]string) string { return src }}
 	}
