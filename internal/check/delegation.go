@@ -533,8 +533,10 @@ func (c *Checker) ownMethod(d *syntax.ClassDecl, this types.Type, g *types.FunSy
 // supertype delegated by st, with g's signature as d sees it.
 func (c *Checker) delegatedFun(d *syntax.ClassDecl, st *syntax.SuperType, g *types.FunSym) *types.FunSym {
 	cls := d.Sym
-	if g.Composable {
+	composable := g.Composable
+	if composable && (!c.u.compose || !composableDelegable(cls, st, g)) {
 		c.unsupported(d.P, "compose", "delegating composable function '%s' is not supported", g.Name)
+		composable = false
 	}
 	sub := c.memberSubst(cls.This(), g.Owner)
 	dl := &syntax.Delegated{Target: g, Super: st}
@@ -568,7 +570,75 @@ func (c *Checker) delegatedFun(d *syntax.ClassDecl, st *syntax.SuperType, g *typ
 	dl.Sym = f
 	d.Delegated = append(d.Delegated, dl)
 	c.delegatedBridges(cls, f)
+	if composable {
+		args := make([]syntax.Expr, len(f.Params))
+		for i, p := range f.Params {
+			id := &syntax.Ident{Name: p.Name}
+			id.P = d.P
+			args[i] = id
+			if p.Vararg {
+				sp := &syntax.Spread{X: id}
+				sp.P = d.P
+				args[i] = sp
+			}
+		}
+		m := &syntax.Member{X: c.delegateRead(d, st), Name: g.Name}
+		call := &syntax.Call{Fun: m, Args: args}
+		m.P, call.P = d.P, d.P
+		c.composableDelegated(d, dl, call, len(f.Params)+1)
+	}
 	return f
+}
+
+// composableDelegable reports whether kc compiles member g of the
+// interface that st delegates to as a composable member of class cls,
+// as Compose's plugin does (see composableDelegated): not one that calls
+// the body of a DefaultImpls class, a member extension, one with context
+// parameters, or a value class's.
+func composableDelegable(cls *types.ClassSym, st *syntax.SuperType, g *types.FunSym) bool {
+	return st != nil && !g.Ext && len(g.Contexts) == 0 && !cls.Value
+}
+
+// delegateRead returns the read of the delegate of st in a member of
+// class d: its field, generated as the field's read.
+func (c *Checker) delegateRead(d *syntax.ClassDecl, st *syntax.SuperType) syntax.Expr {
+	this := &syntax.This{}
+	this.P, this.T = d.P, d.Sym.This()
+	x := &syntax.Checked{X: this, Delegate: st}
+	x.P, x.T = d.P, st.T
+	return x
+}
+
+// composableDelegated makes the method of dl, a delegated member of class
+// d whose target is composable, a composable function of the class whose
+// body is body, a call of the target on the delegate, as Compose's plugin
+// compiles it: kotlinc's frontend declares the member as an override, and
+// the plugin gives it a restart group, if it can't be overridden, and
+// passes the Composer and its parameters' change flags on, as it does a
+// function's that it declares. slots is the number of its change flags'
+// slots, with the class's. The class's checks check the body.
+func (c *Checker) composableDelegated(d *syntax.ClassDecl, dl *syntax.Delegated, body syntax.Expr, slots int) {
+	f := dl.Sym
+	f.Composable = true
+	f.Changed = types.ChangedInts(slots)
+	// Its bridges were found from its descriptor without the Composer.
+	own := types.InstanceJVM(f) + types.FunDesc(f)
+	f.Bridges = slices.DeleteFunc(f.Bridges, func(b string) bool { return b == own })
+	fd := &syntax.FunDecl{P: d.P, End: d.P, Name: f.Name, Sym: f, ExprBody: body, Generated: true}
+	fd.Override = true
+	anno := syntax.Annotation{P: d.P, Name: composePkg + ".Composable", Implicit: true}
+	if cls := c.u.ext.class("androidx/compose/runtime/Composable"); cls != nil {
+		anno.Class = cls
+	}
+	fd.Annotations = []syntax.Annotation{anno}
+	for _, p := range f.Params {
+		t := p.Type
+		if p.Vararg {
+			t = types.StoredElem(t)
+		}
+		fd.Params = append(fd.Params, &syntax.Param{P: d.P, Name: p.Name, Vararg: p.Vararg, Sym: p, Type: &syntax.TypeRef{P: d.P, Known: &t}})
+	}
+	dl.Fun = fd
 }
 
 // delegatedBridges records the bridges that a delegated method needs, as
@@ -614,11 +684,20 @@ func (c *Checker) delegatedProps(d *syntax.ClassDecl, st *syntax.SuperType, from
 				continue
 			}
 			from[key] = st
-			if composableProp(s, p) {
+			composable := composableProp(s, p)
+			if composable && (!c.u.compose || cls.Value || p.setter != nil) {
 				c.unsupported(d.P, "compose", "delegating composable property '%s' is not supported", p.name)
 				continue
 			}
 			c.delegateProp(d, s, st, "", p, c.memberSubst(this, s).Apply(p.t))
+			if composable {
+				v := cls.Props[len(cls.Props)-1]
+				v.Composable = true
+				v.Getter.ComposableGetter = true
+				m := &syntax.Member{X: c.delegateRead(d, st), Name: p.name}
+				m.P = d.P
+				c.composableDelegated(d, v.Getter.Decl.(*syntax.Delegated), m, 1)
+			}
 		}
 		return true
 	})

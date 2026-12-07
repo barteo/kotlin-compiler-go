@@ -6,6 +6,8 @@ import app.Ring
 import app.Gauge
 import app.Locals
 import app.Props
+import app.Jumps
+import app.Delegation
 import app.Refs
 import app.RefItem
 import app.Figure
@@ -228,6 +230,10 @@ fun main() {
         localContent("use")()
         Tailrecs(n.intValue)
         Props(n.intValue)
+        // Returns from inline composables' lambdas, and delegated
+        // composables.
+        Jumps(n.intValue, count.intValue)
+        Delegation(n.intValue)
         val tri: Figure = Triangle(n.intValue)
         tri.Describe()
         Triangle(2).ShowTitle()

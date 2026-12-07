@@ -433,6 +433,11 @@ func (c *Checker) lambdaType(x *syntax.Lambda, ps []types.Type, r types.Type) ty
 	case x.Composable:
 		t = c.u.ext.funcs.ComposableType(ps, r)
 		c.composeLambda(x)
+		if x.Marked && x.Inline && (r.K != types.Unit || r.N) {
+			// kotlinc's plugin leaves the groups of the lambda's
+			// replace group unbalanced.
+			c.unsupported(x.P, "compose", "a return from the lambda of an inline composable to an inlined composable lambda that returns a value is not supported: kotlinc's Compose plugin leaves its groups unbalanced")
+		}
 	default:
 		c.useArity(len(ps))
 		t = c.u.ext.funcs.Type(ps, r)
@@ -1440,8 +1445,9 @@ func (c *Checker) labeledReturn(x *syntax.Jump) bool {
 
 // inlineJumps says whether a non-local return, break or continue can leave
 // an inlined lambda: not if the function takes it as crossinline, or
-// invokes it in a try, whose finally block kc would have to copy, or is
-// composable, whose groups it would leave open.
+// invokes it in a try, whose finally block kc would have to copy. A return
+// can leave a composable's, whose groups it ends (see Jump.ToMarker), but
+// a break or continue can't, as kotlinc's plugin leaves them open.
 type inlineJumps struct {
 	callee      string
 	crossinline bool
@@ -1475,8 +1481,29 @@ func (c *Checker) leave(from int, x *syntax.Jump) bool {
 			c.errorf(x.P, "BREAK_OR_CONTINUE_JUMPS_ACROSS_FUNCTION_BOUNDARY", "'%s' is not allowed here: '%s' takes the lambda as crossinline", what, j.callee)
 		case j.inTry:
 			c.unsupported(x.P, "non-local jump from a try", "a non-local %s from '%s' isn't supported: kc doesn't copy its finally block", x.Kind, j.callee)
+		case j.composable && x.Kind == syntax.RETURN && from > c.base && c.lambdas[from-1].Inline && !c.lambdas[from-1].Composable:
+			// To a lambda that an inline function that isn't composable
+			// invokes, as forEach's: kotlinc's plugin takes the marker
+			// where its backend can't see it, and fails.
+			c.unsupported(x.P, "compose", "a return from the lambda of an inline composable to the lambda of '%s' is not supported: kotlinc's Compose plugin fails to compile it", c.jumps[c.lambdas[from-1]].callee)
+		case j.composable && x.Kind == syntax.RETURN && from > c.base && c.lambdas[from-1].Inline && c.jumps[c.lambdas[from-1]].callee == "key":
+			// kotlinc's plugin writes a method that the JVM rejects.
+			c.unsupported(x.P, "compose", "a return from the lambda of an inline composable to the lambda of key() is not supported: kotlinc's Compose plugin fails to compile it")
+		case j.composable && x.Kind == syntax.RETURN:
+			// The groups that the composable opened end with the
+			// return, to a marker that what it returns from takes, as
+			// kotlinc's plugin ends them.
+			x.ToMarker = true
+			if from > c.base {
+				c.lambdas[from-1].Marked = true
+			} else if c.fn != nil {
+				c.fn.ComposeMarker = true
+			}
+			continue
 		case j.composable:
-			c.unsupported(x.P, "compose", "non-local jumps from the lambdas of inline composables are not supported yet")
+			// kotlinc's plugin leaves the groups that the composable
+			// opened open.
+			c.unsupported(x.P, "compose", "a non-local %s from the lambda of an inline composable is not supported: kotlinc's Compose plugin leaves its groups open", x.Kind)
 		default:
 			continue
 		}

@@ -586,11 +586,9 @@ Not supported yet:
 
 - composables with bodies in interfaces compiled without JVM default
   methods (`-jvm-default=disable`);
-- composable functions and properties of an interface a class delegates
-  (`by`);
-- non-local jumps from the lambdas of inline composables;
-- `key` other than with keys and a lambda, such as with a spread array
-  of keys;
+- composable member extensions of an interface a class delegates
+  (`by`), and composables a value class delegates;
+- `key` other than with keys and a lambda;
 - references to composables where a function type that isn't
   composable, or a `KFunctionN`, is expected, which `kotlinc` reports as
   type mismatches (with no expected type, `val r = ::Item`, a reference
@@ -602,6 +600,17 @@ Not supported yet:
 - lambdas converted to fun interfaces whose composable method returns a
   value or that use `this`;
 - `@ExplicitGroupsComposable`.
+
+Not supported, as `kotlinc`'s plugin fails to compile them or compiles
+them to code that leaves groups open at run time:
+
+- `key` with only spread arrays of keys (with other keys, the spread
+  arrays are left out and not evaluated, as with `kotlinc`);
+- non-local `break` and `continue` out of the lambdas of inline
+  composables;
+- returns out of the lambdas of inline composables to the lambda of an
+  inline function that isn't composable, as `forEach`'s, to the lambda
+  of `key`, or to an inlined composable lambda that returns a value.
 
 As with `kotlinc`'s plugin, suspend composables, composable `var`s,
 composable properties with backing fields and references to composable

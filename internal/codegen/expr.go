@@ -339,6 +339,10 @@ func (g *gen) expr(x syntax.Expr) {
 	case *syntax.StringLit:
 		g.stringLit(x)
 	case *syntax.Checked:
+		if x.Delegate != nil {
+			g.loadDelegate(x.Delegate)
+			break
+		}
 		if x.SAM != nil {
 			g.samWrap(x)
 			break
@@ -2851,6 +2855,9 @@ func (g *gen) jump(x *syntax.Jump) {
 			g.lambdaValue(x.X) // return@label
 		} else if x.X != nil {
 			g.exprAs(x.X, t)
+		}
+		if x.ToMarker && g.code.Reachable() {
+			defer g.toMarker(g.compose.marker)()
 		}
 		ended := false // the composable code's groups
 		if g.hasFinally(0) && g.code.Reachable() {

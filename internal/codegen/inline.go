@@ -109,6 +109,10 @@ type inlineLambda struct {
 	// groups is the number of replace groups open where its body starts,
 	// which its returns don't end: see composeInlineStart.
 	groups int
+	// marker is the Composer's marker that its body took, if a return
+	// from the lambda of an inline composable returns from it (see
+	// syntax.Lambda.Marked).
+	marker *jumpMarker
 }
 
 type localKey struct {
@@ -1165,6 +1169,9 @@ func (g *gen) inlineReturn(x *syntax.Jump) {
 	if size(ret) > 0 {
 		tmp = c.AllocLocal(desc(ret))
 		c.Local(storeOp(ret), tmp)
+	}
+	if x.ToMarker {
+		defer g.toMarker(ctx.marker)()
 	}
 	ended := g.leaveGrouped(ctx.tries, ctx.groups, false)
 	c.PopTo(ctx.depth)

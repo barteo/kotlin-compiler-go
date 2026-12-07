@@ -22,11 +22,15 @@ import (
 
 // srcInline is a copy of an inline function's body being generated.
 type srcInline struct {
-	d     *syntax.FunDecl
-	fn    string    // the name the markers of its lambdas give it
-	end   *cf.Label // where the copy leaves its result
-	depth int       // the stack depth where the body starts
-	tries int       // len(g.tries) where the body starts
+	d *syntax.FunDecl
+	// marker is the Composer's marker that the copy took, if a return
+	// from the lambda of an inline composable returns from it (see
+	// types.FunSym.ComposeMarker).
+	marker *jumpMarker
+	fn     string    // the name the markers of its lambdas give it
+	end    *cf.Label // where the copy leaves its result
+	depth  int       // the stack depth where the body starts
+	tries  int       // len(g.tries) where the body starts
 	// lambdas are the inlined lambdas, by the parameter they are passed for.
 	lambdas map[*types.VarSym]*syntax.Lambda
 	// owners are the copies whose callers' code forwarded lambdas are, by
@@ -390,6 +394,9 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 	if f.Composable && d.Group {
 		// As the function's method runs its body: see composeStart.
 		g.openGroup(g.siteKey(d.P, "body", 0))
+	}
+	if f.ComposeMarker && g.compose != nil {
+		ctx.marker = g.takeMarker()
 	}
 	if d.Body != nil {
 		g.block(d.Body, types.UnitType, false)
@@ -763,6 +770,9 @@ func (g *gen) srcReturn(x *syntax.Jump, ctx *srcInline) {
 	if size(ret) > 0 {
 		tmp = c.AllocLocal(desc(ret))
 		c.Local(storeOp(ret), tmp)
+	}
+	if x.ToMarker {
+		defer g.toMarker(ctx.marker)()
 	}
 	ended := g.leaveGrouped(ctx.tries, ctx.groups, false)
 	c.PopTo(ctx.depth)
