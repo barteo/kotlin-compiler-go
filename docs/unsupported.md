@@ -143,7 +143,13 @@ own tests.
     Java fields, and `val`s and the file's properties initialized with
     them without a declared type; not implicit receivers (in `with`,
     context arguments), destructuring, delegates, a generic callee's
-    parameter of a type parameter, or a value `kc` smart casts. A Java
+    parameter of a type parameter, or a value `kc` smart casts; nor a
+    value whose warn-level nullability a type argument gives inside one
+    whose annotation is strict (`list.get(0)` of a `@NonNull
+    List<@WarnNullable List<…>>`), or the warn-level bound of a
+    wildcard, `FromJava<? extends @Nullable Object>`, gives
+    (`foreignAnnotationsTests/tests/errorArgumentOfWarningAfter.kt`,
+    `java8Tests/jspecify/warnMode/WildcardWithNullableUpperBoundInOutPosition.kt`). A Java
     method that overrides another keeps such nullability only where the
     methods it overrides have the same, as `kotlinc` merges theirs; the
     warn-level nullability a Java method inherits from those it

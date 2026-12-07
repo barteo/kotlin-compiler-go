@@ -52,11 +52,11 @@ foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/severalMo
 foreignAnnotationsTests/java8Tests/checkerFramework.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/chromium/chromiumApi.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/chromium/default.kt	accepts valid		
-foreignAnnotationsTests/java8Tests/chromium/errors.kt	skip	NULLABILITY_ANNOTATIONS	
-foreignAnnotationsTests/java8Tests/chromium/ignore.kt	skip	NULLABILITY_ANNOTATIONS	
+foreignAnnotationsTests/java8Tests/chromium/errors.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/chromium/ignore.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/chromium/nullMarked.kt	accepts valid		
-foreignAnnotationsTests/java8Tests/chromium/typeUse.kt	skip	NULLABILITY_ANNOTATIONS	
-foreignAnnotationsTests/java8Tests/chromium/warnings.kt	skip	NULLABILITY_ANNOTATIONS	
+foreignAnnotationsTests/java8Tests/chromium/typeUse.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/chromium/warnings.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/eclipse.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecify/WhenStrict.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecify/WhenWarn.kt	accepts valid		
@@ -151,7 +151,7 @@ foreignAnnotationsTests/java8Tests/jspecify/warnMode/Simple.kt	accepts valid
 foreignAnnotationsTests/java8Tests/jspecify/warnMode/TypeArgumentsFromParameterBounds.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/warnMode/TypeParameterBounds.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/warnMode/UnannotatedWildcard.kt	accepts valid		
-foreignAnnotationsTests/java8Tests/jspecify/warnMode/WildcardWithNullableUpperBoundInOutPosition.kt	skip	NULLABILITY_ANNOTATIONS	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/WildcardWithNullableUpperBoundInOutPosition.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/warnMode/WildcardWithSameTypeButDifferentNullabilitiesAsBounds.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/warnMode/WildcardsWithDefault.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/warnMode/annotatedWhenSubject.kt	accepts valid		
@@ -214,8 +214,8 @@ foreignAnnotationsTests/java8Tests/misc/enhancedRecursiveStarProjection.kt	accep
 foreignAnnotationsTests/java8Tests/misc/errorsBasedOnEnhancedBasedType.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/misc/kt48261.kt	skip	LANGUAGE	
 foreignAnnotationsTests/java8Tests/misc/methodWithTypeParameter.kt	accepts valid		
-foreignAnnotationsTests/java8Tests/misc/mutabilityAndNullabilityForWarning.kt	skip	NULLABILITY_ANNOTATIONS	
-foreignAnnotationsTests/java8Tests/misc/mutableForWarning.kt	skip	NULLABILITY_ANNOTATIONS	
+foreignAnnotationsTests/java8Tests/misc/mutabilityAndNullabilityForWarning.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java8Tests/misc/mutableForWarning.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/misc/notNullVarargsOverrides.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/misc/nullableVarargsOverrides.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/misc/returnType.kt	rejects invalid	on an expected line	
@@ -235,7 +235,7 @@ foreignAnnotationsTests/tests/annotatedConflictsWithPurelyImplemented.kt	accepts
 foreignAnnotationsTests/tests/aosp.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/tests/checkerFramework.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/tests/eclipse.kt	rejects invalid	on an expected line	
-foreignAnnotationsTests/tests/errorArgumentOfWarningAfter.kt	skip	NULLABILITY_ANNOTATIONS	
+foreignAnnotationsTests/tests/errorArgumentOfWarningAfter.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/tests/errorArgumentOfWarningBefore.kt	skip	LANGUAGE	
 foreignAnnotationsTests/tests/externalAnnotations/constructorParameterNotNull.kt	skip	other sources (.xml)	
 foreignAnnotationsTests/tests/externalAnnotations/constructorParameterNotNull2.kt	skip	other sources (.xml)	
@@ -247,17 +247,17 @@ foreignAnnotationsTests/tests/externalAnnotations/methodParameterNotNull.kt	skip
 foreignAnnotationsTests/tests/externalAnnotations/methodParameterNotNull2.kt	skip	other sources (.xml)	
 foreignAnnotationsTests/tests/findBugsSimple.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/tests/irrelevantQualifierNicknames.kt	accepts valid		
-foreignAnnotationsTests/tests/jakarta/default.kt	skip	jakarta.annotation not in the checkout	
-foreignAnnotationsTests/tests/jakarta/errors.kt	skip	NULLABILITY_ANNOTATIONS	
-foreignAnnotationsTests/tests/jakarta/ignore.kt	skip	NULLABILITY_ANNOTATIONS	
-foreignAnnotationsTests/tests/jakarta/warnings.kt	skip	NULLABILITY_ANNOTATIONS	
-foreignAnnotationsTests/tests/jetbrainsUnmodifiable/mismatchedAnnotationsInHierarchyError.kt	skip	NULLABILITY_ANNOTATIONS	
-foreignAnnotationsTests/tests/jetbrainsUnmodifiable/mismatchedAnnotationsInHierarchyWarning.kt	skip	NULLABILITY_ANNOTATIONS	
-foreignAnnotationsTests/tests/jetbrainsUnmodifiable/mutabilityForWarningNullabilityForError.kt	skip	NULLABILITY_ANNOTATIONS	
-foreignAnnotationsTests/tests/jetbrainsUnmodifiable/unmodifiableError.kt	skip	NULLABILITY_ANNOTATIONS	
-foreignAnnotationsTests/tests/jetbrainsUnmodifiable/unmodifiableViewError.kt	skip	NULLABILITY_ANNOTATIONS	
-foreignAnnotationsTests/tests/jetbrainsUnmodifiable/unmodifiableViewWarning.kt	skip	NULLABILITY_ANNOTATIONS	
-foreignAnnotationsTests/tests/jetbrainsUnmodifiable/unmodifiableWarning.kt	skip	NULLABILITY_ANNOTATIONS	
+foreignAnnotationsTests/tests/jakarta/default.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jakarta/errors.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jakarta/ignore.kt	accepts valid		
+foreignAnnotationsTests/tests/jakarta/warnings.kt	accepts valid		
+foreignAnnotationsTests/tests/jetbrainsUnmodifiable/mismatchedAnnotationsInHierarchyError.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jetbrainsUnmodifiable/mismatchedAnnotationsInHierarchyWarning.kt	accepts valid		
+foreignAnnotationsTests/tests/jetbrainsUnmodifiable/mutabilityForWarningNullabilityForError.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jetbrainsUnmodifiable/unmodifiableError.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jetbrainsUnmodifiable/unmodifiableViewError.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/jetbrainsUnmodifiable/unmodifiableViewWarning.kt	accepts valid		
+foreignAnnotationsTests/tests/jetbrainsUnmodifiable/unmodifiableWarning.kt	accepts valid		
 foreignAnnotationsTests/tests/jsr305/dontIgnoreAnnotationsWithoutTarget.kt	accepts valid		
 foreignAnnotationsTests/tests/jsr305/ignore/parametersAreNonnullByDefault.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/tests/jsr305/nonNullNever.kt	rejects invalid	on an expected line	
@@ -325,17 +325,17 @@ foreignAnnotationsTests/tests/kt47920.kt	rejects invalid	on an expected line
 foreignAnnotationsTests/tests/kt48316_multiModuleAnnotationDefault.kt	accepts valid		
 foreignAnnotationsTests/tests/kt50734.kt	accepts valid		
 foreignAnnotationsTests/tests/lombokSimple.kt	rejects invalid	on an expected line	
-foreignAnnotationsTests/tests/multiple.kt	skip	NULLABILITY_ANNOTATIONS	
+foreignAnnotationsTests/tests/multiple.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/tests/rxjava.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/tests/rxjava3Default.kt	rejects invalid	on an expected line	
-foreignAnnotationsTests/tests/rxjava3Errors.kt	skip	NULLABILITY_ANNOTATIONS	
-foreignAnnotationsTests/tests/rxjava3Ignore.kt	skip	NULLABILITY_ANNOTATIONS	
-foreignAnnotationsTests/tests/rxjava3Warnings.kt	skip	NULLABILITY_ANNOTATIONS	
+foreignAnnotationsTests/tests/rxjava3Errors.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/rxjava3Ignore.kt	accepts valid		
+foreignAnnotationsTests/tests/rxjava3Warnings.kt	accepts valid		
 foreignAnnotationsTests/tests/typeQualifierDefault/defaultAndNicknameMigrationPolicy.kt	rejects invalid	on an expected line	
-foreignAnnotationsTests/tests/vertx/default.kt	skip	io.vertx.codegen.annotations not in the checkout	
-foreignAnnotationsTests/tests/vertx/errors.kt	skip	NULLABILITY_ANNOTATIONS	
-foreignAnnotationsTests/tests/vertx/ignore.kt	skip	NULLABILITY_ANNOTATIONS	
-foreignAnnotationsTests/tests/vertx/warnings.kt	skip	NULLABILITY_ANNOTATIONS	
+foreignAnnotationsTests/tests/vertx/default.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/vertx/errors.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/tests/vertx/ignore.kt	accepts valid		
+foreignAnnotationsTests/tests/vertx/warnings.kt	accepts valid		
 tests/Abstract.kt	rejects invalid	on an expected line	
 tests/AbstractAccessor.kt	rejects invalid	on an expected line	
 tests/AbstractInAbstractClass.kt	rejects invalid	on an expected line	
