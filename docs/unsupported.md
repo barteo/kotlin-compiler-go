@@ -548,8 +548,10 @@ own tests.
   after one that a call's lambda assigns (`foo(x.length, run { x = ""
   }, x.length)`), or after a lambda that may run later, the cast is
   unstable, as in K2: a use that needs it is `SMARTCAST_IMPOSSIBLE`, not
-  an error of the declared type. After the call, the var has its
-  declared type.
+  an error of the declared type. So is a smart cast made in those later
+  arguments, `y` of `bar(Z.of({ y = null }), y!!, y)`, even of a lambda
+  run in place: K2 analyzes it with the outer call. After the call, the
+  var has its declared type.
 - Two classes of one name on the class path, from different modules,
   are one class, the first, as in K2. A type in the other module's class
   files with another number of type arguments is a type of neither, so

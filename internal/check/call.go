@@ -678,12 +678,15 @@ func (c *Checker) args(x *syntax.Call, cl *callee) []types.Type {
 	if len(was) > 0 {
 		defer c.endUnstable(was)
 	}
+	var assigned []*types.VarSym
+	defer func() { c.unmarkArgAssigned(assigned) }()
 	for i := range x.Args {
 		if i > 0 && len(was) > 0 {
 			c.resetUnstable(c.watchedVars(innerLambdas(x.Args[i-1])...), was)
 		}
 		if i > 0 {
 			c.argReturnNarrows(x.Args[i-1]) // y of f(checkList(y), y.size)
+			c.markArgAssigned(x.Args[i-1], &assigned)
 		}
 		want := noWant
 		var f *types.FunSym
@@ -1559,6 +1562,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	}
 	savedArg := c.elaArg
 	defer func() { c.elaArg = savedArg }()
+	var assigned []*types.VarSym
 	for i, a := range x.Args {
 		if i > 0 {
 			// The vars that the lambdas of the arguments before it assign
@@ -1569,6 +1573,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			// return holds for it, as for the statements after them: y of
 			// f(checkList(y), y.size).
 			c.argReturnNarrows(x.Args[i-1])
+			c.markArgAssigned(x.Args[i-1], &assigned)
 		}
 		if _, ok := a.(*syntax.Lambda); ok {
 			lambdas = append(lambdas, i)
@@ -1653,6 +1658,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		ts[i] = c.value(a, noWant)
 	}
 
+	c.unmarkArgAssigned(assigned)
 	probed := len(clArgs) > 0 && !single
 	if len(clArgs) > 0 {
 		c.clCandidates(x, cs, clArgs, probed)
@@ -3485,6 +3491,30 @@ func (c *Checker) argLambdaNarrows(x *syntax.Call) map[*types.VarSym]types.Type 
 		}
 	}
 	return was
+}
+
+// markArgAssigned marks the vars that the lambdas nested in a call of
+// argument a assign (see argAssigned), adding them to assigned. Not
+// those of a lambda that is a itself, which K2 analyzes after the
+// arguments too.
+func (c *Checker) markArgAssigned(a syntax.Expr, assigned *[]*types.VarSym) {
+	if _, ok := a.(*syntax.Lambda); ok {
+		return
+	}
+	for _, v := range c.watchedVars(innerLambdas(a)...) {
+		if c.argAssigned == nil {
+			c.argAssigned = map[*types.VarSym]int{}
+		}
+		c.argAssigned[v]++
+		*assigned = append(*assigned, v)
+	}
+}
+
+// unmarkArgAssigned undoes markArgAssigned for the vars of assigned.
+func (c *Checker) unmarkArgAssigned(assigned []*types.VarSym) {
+	for _, v := range assigned {
+		c.argAssigned[v]--
+	}
 }
 
 // endUnstable ends, past a call, which has run its lambdas, the unstable

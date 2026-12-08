@@ -922,6 +922,12 @@ type Checker struct {
 	varSites      map[*types.VarSym]varSite
 	concurrent    map[varFrame]bool
 	nestedAssigns map[*types.VarSym][]types.Type
+	// argAssigned counts, for each var, the calls being checked one of
+	// whose arguments before the current one has a lambda in a call that
+	// assigns it: K2 analyzes such a lambda with the call, after the
+	// arguments, so the var's smart casts in them are unstable, y of
+	// bar(Z.of({ y = null }), y!!, y).
+	argAssigned map[*types.VarSym]int
 	// aliasVars holds the local vars last given, in their own function,
 	// the value of another (see alias): a closure's assignment ends the
 	// alias where the closure runs, but not for kotlinc's smart casts of

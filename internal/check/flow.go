@@ -63,6 +63,9 @@ func (c *Checker) varStable(v *types.VarSym, t types.Type) bool {
 	if !v.Mutable {
 		return true // a val, which nested code can't assign
 	}
+	if c.argAssigned[v] > 0 && t.K != types.Invalid {
+		return false
+	}
 	found, depth := c.scope.find(v.Name)
 	if found != v {
 		return false
