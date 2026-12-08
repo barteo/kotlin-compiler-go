@@ -4920,7 +4920,7 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 				return c.safeInvoke(x, fn, want, sink)
 			}
 		}
-		if nullExts == nil && !fn.Safe && c.extPropInvoked(fn, rt, cls, x) {
+		if nullExts == nil && !fn.Safe && (c.extPropInvoked(fn, rt, cls, x) || c.extPropMisinvoked(fn, rt, cls, x)) {
 			// An extension property of function type, called: x.f(y).
 			fn.X = checked(fn.X, rt)
 			fn.T = c.member(fn)
@@ -5073,6 +5073,19 @@ func (c *Checker) extPropInvokedType(fn *syntax.Member, rt types.Type, cls *type
 		return pt, c.invokableWith(pt.NonNull(), x)
 	}
 	return pt, ok && c.invokableWith(pt, x)
+}
+
+// extPropMisinvoked reports whether call x of fn, x.f(args) on a receiver
+// of type rt, invokes an extension property's value of function type that
+// doesn't take the arguments, with no function f of the receiver to call
+// instead: kotlinc reports the arguments' errors, as for { 8 }.p("") of a
+// val (() -> Int).p: (Int) -> String.
+func (c *Checker) extPropMisinvoked(fn *syntax.Member, rt types.Type, cls *types.ClassSym, x *syntax.Call) bool {
+	pt, ok := c.extPropInvokedType(fn, rt, cls, x)
+	if ok || pt.K == types.Invalid || !pt.Flex().IsFunc() || c.extCallees(fn.Name, rt) != nil {
+		return false
+	}
+	return !(cls != nil && c.hasProp(cls, fn.Name) || c.hasFun(rt, fn.Name, x))
 }
 
 // propertyCalled reports call x of fn, on a receiver of type rt, that no

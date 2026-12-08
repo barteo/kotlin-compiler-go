@@ -255,6 +255,8 @@ func (c *Checker) elaRefs(x *syntax.Call, cd *candidate) *system {
 					sys = trial
 				} else if trial := c.refArgFit(sys, l, p); trial != nil {
 					sys = trial
+				} else if trial := c.thisRefFit(sys, l, p); trial != nil {
+					sys = trial
 				}
 			}
 		}

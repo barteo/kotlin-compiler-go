@@ -51,3 +51,20 @@ fun test(inv: Inv<Int>) {
     val j: Inv<Int> = inv.debounce { 1 }
     takeInv(inv.debounce { 2 }) // ERROR ambiguous call
 }
+
+val (() -> String).recvProp: Int
+    get() = 1
+
+val (() -> Unit).recvProp: String
+    get() = "2"
+
+val (() -> Int).withInvoke: (Int) -> String
+    get() = { "" }
+
+// An extension property's receiver type must take the lambda's type: none
+// may for { 8 }, and two for { TODO() }, neither more specific.
+fun testRecvProps() {
+    { 8 }.recvProp // ERROR none of the 2 candidates
+    { TODO() }.recvProp // ERROR overload resolution ambiguity
+    { 8 }.withInvoke("") // ERROR type mismatch
+}

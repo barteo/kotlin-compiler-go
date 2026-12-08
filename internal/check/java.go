@@ -2399,6 +2399,9 @@ func (c *Checker) extProp(x *syntax.Member, rt types.Type) (types.Type, bool) {
 			if !c.recvFits(rt, s.Apply(g.Recv)) {
 				continue // nor is its type inferred, which may be in progress
 			}
+			if !c.recvTakes(rt, s.Apply(g.Recv)) {
+				continue // { 8 }.p of (() -> String).p: none applicable
+			}
 			ensureFun(g)
 			seen := g.Owner != nil || !g.Private || c.canSee(syntax.Private, nil, g.Facade)
 			if best == nil || seen && !bestSeen || seen == bestSeen && c.subtype(s.Apply(g.Recv), bestSub.Apply(best.Recv)) {
@@ -2451,6 +2454,7 @@ func (c *Checker) extProp(x *syntax.Member, rt types.Type) (types.Type, bool) {
 		}
 	}
 	recvs(true)
+	amb := false
 	for _, mi := range c.memberImportsOf(x.Name) {
 		if mi.owner.Object && best == nil {
 			fits(memberExtProps(mi.owner, mi.name))
@@ -2469,9 +2473,11 @@ func (c *Checker) extProp(x *syntax.Member, rt types.Type) (types.Type, bool) {
 				}
 			}
 		}
+		amb = c.ambiguousExtProp(x, rt, best, c.userExtProps[x.Name])
 	}
 	if best == nil {
 		fits(c.pkg.ExtProps[x.Name])
+		amb = c.ambiguousExtProp(x, rt, best, c.pkg.ExtProps[x.Name])
 	}
 	for _, p := range c.userStars {
 		if best == nil {
@@ -2494,6 +2500,9 @@ func (c *Checker) extProp(x *syntax.Member, rt types.Type) (types.Type, bool) {
 		th := recvThis(dispatchRecv, x.P)
 		c.value(th, noWant)
 		x.DispatchThis = th
+	}
+	if amb {
+		return types.InvalidType, true // nor does a lambda's result infer a type
 	}
 	if len(best.TypeParams) == 0 {
 		if rt.HasVars() {
@@ -2522,6 +2531,26 @@ func (c *Checker) extProp(x *syntax.Member, rt types.Type) (types.Type, bool) {
 	}
 	c.notePlatformArgs(x, best.TypeParams, vars, sys)
 	return sys.final(vars.Apply(best.Ret)), true
+}
+
+// ambiguousExtProp reports x.name as ambiguous where best, which gs's
+// extension properties without type parameters took for a receiver of
+// type rt, is no more specific than another of them that takes it too:
+// { TODO() }.p of (() -> String).p and (() -> Unit).p.
+func (c *Checker) ambiguousExtProp(x *syntax.Member, rt types.Type, best *types.FunSym, gs []*types.FunSym) bool {
+	if best == nil || len(best.TypeParams) > 0 || best.Recv.IsParam() || rt.HasVars() {
+		return false
+	}
+	for _, g := range gs {
+		if g == best || deprecatedHidden(g) || len(g.TypeParams) > 0 || g.Recv.IsParam() {
+			continue
+		}
+		if c.recvFits(rt, g.Recv) && c.recvTakes(rt, g.Recv) && !c.subtype(best.Recv, g.Recv) {
+			c.errorf(x.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s", x.Name)
+			return true
+		}
+	}
+	return false
 }
 
 // lookupClass resolves a simple or qualified class name.

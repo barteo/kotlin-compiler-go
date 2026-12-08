@@ -1605,6 +1605,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		ela := elaResult{}
 		elaOn := c.eagerLambdaAnalysis()
 		if elaOn {
+			match = fewestJavaSAMValues(match, x.Args)
 			ela = c.eagerLambdas(x, match, sink != nil || c.elaArg == syntax.Expr(x))
 			match = elaPrefer(ela)
 		}
@@ -4285,6 +4286,37 @@ func fewestKotlinJavaSAM[C any](cs []C, args []syntax.Expr, cl func(C) *callee) 
 		return cs
 	}
 	return slices.DeleteFunc(slices.Clone(cs), func(c C) bool { return cl(c).kotlinJavaSAMArgs(args) != 0 })
+}
+
+// javaSAMValues returns the number of a call's arguments other than
+// lambdas that candidate cd, a Kotlin function, converts to Java
+// interfaces: b of a () -> Unit for foo(runnable: Runnable).
+func (cd *candidate) javaSAMValues(args []syntax.Expr) int {
+	if o := cd.f.Owner; o != nil && o.External && o.KotlinName == "" && o.Java == nil {
+		return 0
+	}
+	n := 0
+	for i, a := range args {
+		if _, lambda := a.(*syntax.Lambda); lambda || cd.sams[i] == nil {
+			continue
+		}
+		if pt := cd.argType(i, args).Flex().NonNull(); pt.K == types.Class && !pt.IsFunc() && pt.C.Interface && pt.C.External && pt.C.KotlinName == "" && pt.C.Java == nil {
+			n++
+		}
+	}
+	return n
+}
+
+// fewestJavaSAMValues returns the candidates among cs that convert no
+// value to a Java interface (see javaSAMValues), if any does: with
+// EagerLambdaAnalysis, foo(b) of a b: () -> Unit is the generic
+// foo(action: () -> T), not foo(runnable: Runnable) or foo(s: Supplier<T>).
+func fewestJavaSAMValues(cs []*candidate, args []syntax.Expr) []*candidate {
+	none := slices.DeleteFunc(slices.Clone(cs), func(cd *candidate) bool { return cd.javaSAMValues(args) != 0 })
+	if len(none) == 0 || len(none) == len(cs) {
+		return cs
+	}
+	return none
 }
 
 // origSAMMaximal returns the most specific of candidates cs, all as

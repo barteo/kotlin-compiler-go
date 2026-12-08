@@ -298,7 +298,7 @@ func (c *Checker) recvMember(x *syntax.Ident) (types.Type, bool) {
 		// So is one whose type is a recursive problem here, y of
 		// private val y = object { val a = y }.
 		if len(c.errs) > n && !(len(c.errs) == n+1 && m.Prop != nil && m.Prop.PrivateToThis && strings.Contains(c.errs[n].Msg, privateToThisMsg)) &&
-			!(m.Prop != nil && allRecursive(c.errs[n:])) {
+			!(m.Prop != nil && allRecursive(c.errs[n:])) && !(m.Getter != nil && allAmbiguous(c.errs[n:])) {
 			c.errs = c.errs[:n]
 			continue
 		}
@@ -307,6 +307,19 @@ func (c *Checker) recvMember(x *syntax.Ident) (types.Type, bool) {
 		return t, true
 	}
 	return types.InvalidType, false
+}
+
+// allAmbiguous reports whether errs are all overload resolution
+// ambiguities: an implicit receiver's extension properties, which take it
+// but none more specifically, are still its, as { TODO() }'s in
+// with({ TODO() }) { p } of (() -> String).p and (() -> Unit).p.
+func allAmbiguous(errs []*syntax.Error) bool {
+	for _, e := range errs {
+		if e.Name != "OVERLOAD_RESOLUTION_AMBIGUITY" {
+			return false
+		}
+	}
+	return true
 }
 
 // allRecursive reports whether errs are all errors of a type checking
@@ -660,7 +673,10 @@ func (c *Checker) hasFun(t types.Type, name string, x *syntax.Call) bool {
 		return true
 	}
 	for _, cl := range c.extCalleesFor(name, t.Flex(), x) {
-		if c.mayTake(cl.f, x) {
+		// One whose receiver type doesn't take t isn't, for the extension
+		// property invoked instead: { "" }.f() of a fun (() -> Unit).f()
+		// and a val (() -> String).f: () -> Int.
+		if c.mayTake(cl.f, x) && (cl.f.Recv.K == types.Invalid || c.recvTakes(t.Flex(), cl.f.Recv)) {
 			return true
 		}
 	}
@@ -714,6 +730,12 @@ func (c *Checker) memberFun(t types.Type, name string, x *syntax.Call) bool {
 		}
 		if anyMember[name] && len(x.Args) == map[bool]int{true: 1}[name == "equals"] && (t == types.StringType || t.IsNumeric() || t == types.CharType || t == types.BoolType) {
 			return true // Any's, of a built-in type: "".hashCode()
+		}
+		if t == types.StringType && name == "subSequence" && len(x.Args) == 2 && x.Names == nil {
+			// String's member subSequence(startIndex, endIndex), which the
+			// explicit receiver's call takes too, also without the
+			// standard library's deprecated extension.
+			return true
 		}
 		if cls := c.classOf(t); cls != nil {
 			cls.Ensure()
