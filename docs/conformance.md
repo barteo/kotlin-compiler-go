@@ -401,9 +401,14 @@ constructor gets no version overload, only `constructor-impl` and its
 `$default`. So does
 `callResolution/eagerLambdaAnalysis/propertyContextVsExtensionReceiver`:
 `kotlinc` 2.5.0 compiles it, choosing a context property over an
-extension property of a lambda's receiver. The
+extension property of a lambda's receiver. So do
+`callArgumentPosition/shadowedByUnrelatedExtensionCompanionBlocksStarImport`
+(KT-89822) and `jvmRecord/companionBlockMembers` (KT-89457), which
+`kotlinc` 2.5.0 compiles, the record class running as `kc`'s. The
 self-check below puts all 145 such tests the harness runs in the
-category their marks say. Two `FIR2IR` tests that mark no error count
+category their marks say. `suspendAndSamWithAnonymFun`
+(KT-86325), which crashes `kotlinc` 2.5.0's frontend, is skipped
+(`frontendCrash`). Two `FIR2IR` tests that mark no error count
 as valid too (`backendCrash`):
 `nullableTypes/nullAssertOnTypeWithNullableUpperBound` and
 `safeCallOnTypeWithNullableUpperBound` are valid to the frontend, and
@@ -446,50 +451,24 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 11,608) | 10,095 | |
-| rejects invalid | 5,285 | 52.4% |
-| accepts valid | 4,798 | 47.5% |
-| rejects valid | 6 | |
+| run (of 11,608) | 10,094 | |
+| rejects invalid | 5,288 | 52.4% |
+| accepts valid | 4,806 | 47.6% |
+| rejects valid | 0 | |
 | parse/unsupported | 0 | |
-| accepts invalid | 6 | |
+| accepts invalid | 0 | |
 | crash | 0 | |
 
-`kc` agrees with `kotlinc` on every diagnostics test it runs but twelve.
-Three come with companion blocks and `@Deprecated(level = HIDDEN)`
-companions: kc compiles `jvmRecord/companionBlockMembers` and
-`callArgumentPosition/shadowedByUnrelatedExtensionCompanionBlocksStarImport`,
-which `kotlinc` rejects without a marked error, and reports a hidden
-companion as deprecated in `kt82456/deprecatedHidden`, which `kotlinc`
-compiles. One is
-`contextSensitiveResolutionUsingExpectedType/callArgumentPosition/kt85842`,
-where `kc`'s inference gives a lambda in a `when` branch the expected
-type of the other branch, so context-sensitive resolution resolves a
-name `kotlinc` leaves unresolved (see
-[What it doesn't do](unsupported.md)). The other eight turn on
-`EagerLambdaAnalysis` (see [What it doesn't do](unsupported.md)):
-- `complexFixationOrderFeatureEnabled` and
-  `complexFixationOrderNoReturnTypeInVariableFeatureEnabled` resolve an
-  overloaded callable reference argument before fixing a variable.
-- `nestedLambda` reports an error from a candidate the analysis dropped.
-- `propertyWithLambdaInExtensionReceiver` resolves properties on a
-  lambda's receivers.
-- `suspendAndSamWithAnonymFun` crashes `kotlinc` 2.5.0 (KT-86325).
-- `kt7882`, `multipleGenericsCandidatesVsRunnable` and
-  `propertyVsFunction` are rejected by `kc` with the feature off too,
-  where `kotlinc` accepts them. They need, in turn: an implicit
-  receiver's `subSequence` with the minimal standard library, a SAM
-  argument's priority among generic candidates, and a property and
-  `invoke` against an extension function on a lambda's receiver.
+`kc` agrees with `kotlinc` on every diagnostics test it runs.
 
-It reports 27,010 of the 27,104 expected errors (99.7%) on their
-lines, 26,132 of them (96.4%) under the names `kotlinc` gives them (the
+It reports 27,072 of the 27,104 expected errors (99.9%) on their
+lines, 26,216 of them (96.7%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 5,371 of the 5,430 expected warnings (98.9%), with 48 warnings on
-lines that expect none. It reports 285 errors on lines that expect
-none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)).
-Nine of them are in tests `kotlinc` compiles: seven in the five
-`EagerLambdaAnalysis` tests, two in `kt82456/deprecatedHidden`.
+and 5,374 of the 5,430 expected warnings (99.0%), with 47 warnings on
+lines that expect none. It reports 266 errors on lines that expect
+none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
+all in tests `kotlinc` rejects too.
 
 Every box test that runs passes. The tests of the features still
 experimental in Kotlin 2.5 that `kc` can't turn on aren't run: those

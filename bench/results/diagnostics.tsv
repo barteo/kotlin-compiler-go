@@ -989,10 +989,10 @@ tests/callResolution/eagerLambdaAnalysis/avoidRunningPCLA.kt	rejects invalid	on 
 tests/callResolution/eagerLambdaAnalysis/callableReferenceAdaption.kt	accepts valid		
 tests/callResolution/eagerLambdaAnalysis/candidatesWithContracts.kt	accepts valid		
 tests/callResolution/eagerLambdaAnalysis/complexFixationOrderFeatureDisabled.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/complexFixationOrderFeatureEnabled.kt	rejects valid	type mismatch: inferred type is _ but _ was expected	complexFixationOrderFeatureEnabled.kt:40: type mismatch: inferred type is Number but Int was expected
+tests/callResolution/eagerLambdaAnalysis/complexFixationOrderFeatureEnabled.kt	accepts valid		
 tests/callResolution/eagerLambdaAnalysis/complexFixationOrderNoReturnTypeInVariableFeatureDisabled.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/complexFixationOrderNoReturnTypeInVariableFeatureEnabled.kt	rejects valid	type mismatch: inferred type is _ but _ was expected	complexFixationOrderNoReturnTypeInVariableFeatureEnabled.kt:33: type mismatch: inferred type is Number but Int was expected
-tests/callResolution/eagerLambdaAnalysis/constructorAndFunWithTheSameName.kt	rejects invalid	elsewhere	
+tests/callResolution/eagerLambdaAnalysis/complexFixationOrderNoReturnTypeInVariableFeatureEnabled.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/constructorAndFunWithTheSameName.kt	rejects invalid	on an expected line	
 tests/callResolution/eagerLambdaAnalysis/constructorCallWithLambdaArgumentAndThis.kt	rejects invalid	on an expected line	
 tests/callResolution/eagerLambdaAnalysis/constructorSamAndFunWithTheSameName.kt	accepts valid		
 tests/callResolution/eagerLambdaAnalysis/dataFrameCase.kt	accepts valid		
@@ -1020,11 +1020,11 @@ tests/callResolution/eagerLambdaAnalysis/kt51401.kt	accepts valid
 tests/callResolution/eagerLambdaAnalysis/kt51404.kt	rejects invalid	on an expected line	
 tests/callResolution/eagerLambdaAnalysis/kt73197.kt	accepts valid		
 tests/callResolution/eagerLambdaAnalysis/kt73197FeatureDisabled.kt	rejects invalid	on an expected line	
-tests/callResolution/eagerLambdaAnalysis/kt7882.kt	rejects valid	unresolved reference: _	kt7882.kt:9: unresolved reference: subSequence
+tests/callResolution/eagerLambdaAnalysis/kt7882.kt	accepts valid		
 tests/callResolution/eagerLambdaAnalysis/kt81444.kt	accepts valid		
 tests/callResolution/eagerLambdaAnalysis/lambdaInInfixFun.kt	rejects invalid	on an expected line	
 tests/callResolution/eagerLambdaAnalysis/morePreciseSamVsLessPreciseFunctionType.kt	rejects invalid	on an expected line	
-tests/callResolution/eagerLambdaAnalysis/multipleGenericsCandidatesVsRunnable.kt	rejects valid	type mismatch: inferred type is _ but _ was expected	multipleGenericsCandidatesVsRunnable.kt:35: type mismatch: inferred type is Runnable but () -> Unit was expected
+tests/callResolution/eagerLambdaAnalysis/multipleGenericsCandidatesVsRunnable.kt	accepts valid		
 tests/callResolution/eagerLambdaAnalysis/multipleLambdaArguments.kt	accepts valid		
 tests/callResolution/eagerLambdaAnalysis/multipleLambdaArgumentsAndSam.kt	rejects invalid	on an expected line	
 tests/callResolution/eagerLambdaAnalysis/multipleLambdaArgumentsInputTypeDependsOnOtherLambda.kt	accepts valid		
@@ -1039,17 +1039,17 @@ tests/callResolution/eagerLambdaAnalysis/namedContext.kt	accepts valid
 tests/callResolution/eagerLambdaAnalysis/namedContextWithAny.kt	rejects invalid	on an expected line	
 tests/callResolution/eagerLambdaAnalysis/nestedFunctionalType.kt	rejects invalid	on an expected line	
 tests/callResolution/eagerLambdaAnalysis/nestedFunctionalTypeOverloads.kt	rejects invalid	on an expected line	
-tests/callResolution/eagerLambdaAnalysis/nestedLambda.kt	accepts invalid	RETURN_TYPE_MISMATCH	nestedLambda.kt:14: RETURN_TYPE_MISMATCH
+tests/callResolution/eagerLambdaAnalysis/nestedLambda.kt	rejects invalid	on an expected line	
 tests/callResolution/eagerLambdaAnalysis/nullableTypeWithGeneric.kt	accepts valid		
 tests/callResolution/eagerLambdaAnalysis/nullableTypes.kt	rejects invalid	on an expected line	
 tests/callResolution/eagerLambdaAnalysis/potentiallyMeaningfulCaseWithContracts.kt	rejects invalid	on an expected line	
 tests/callResolution/eagerLambdaAnalysis/propertyContextVsExtensionReceiver.kt	accepts valid		
-tests/callResolution/eagerLambdaAnalysis/propertyVsFunction.kt	rejects valid	type mismatch: inferred type is _ but _ was expected	propertyVsFunction.kt:11: type mismatch: inferred type is () -> String but () -> Unit was expected
+tests/callResolution/eagerLambdaAnalysis/propertyVsFunction.kt	accepts valid		
 tests/callResolution/eagerLambdaAnalysis/propertyWithLambdaInExtensionAndAny.kt	accepts valid		
 tests/callResolution/eagerLambdaAnalysis/propertyWithLambdaInExtensionAndGeneric.kt	accepts valid		
-tests/callResolution/eagerLambdaAnalysis/propertyWithLambdaInExtensionAndInvoke.kt	rejects invalid	elsewhere	
+tests/callResolution/eagerLambdaAnalysis/propertyWithLambdaInExtensionAndInvoke.kt	rejects invalid	on an expected line	
 tests/callResolution/eagerLambdaAnalysis/propertyWithLambdaInExtensionAndSuspend.kt	rejects invalid	on an expected line	
-tests/callResolution/eagerLambdaAnalysis/propertyWithLambdaInExtensionReceiver.kt	accepts invalid	CANNOT_INFER_PARAMETER_TYPE; NONE_APPLICABLE; OVERLOAD_RESOLUTION_AMBIGUITY	propertyWithLambdaInExtensionReceiver.kt:24: CANNOT_INFER_PARAMETER_TYPE
+tests/callResolution/eagerLambdaAnalysis/propertyWithLambdaInExtensionReceiver.kt	rejects invalid	on an expected line	
 tests/callResolution/eagerLambdaAnalysis/samAndLambda.kt	rejects invalid	elsewhere	
 tests/callResolution/eagerLambdaAnalysis/samKotlinVsDefault.kt	accepts valid		
 tests/callResolution/eagerLambdaAnalysis/samVsDefault.kt	rejects invalid	on an expected line	
@@ -1062,7 +1062,7 @@ tests/callResolution/eagerLambdaAnalysis/specifityAfterLambdaAnalysisComplex.kt	
 tests/callResolution/eagerLambdaAnalysis/sumOfCase.kt	accepts valid		
 tests/callResolution/eagerLambdaAnalysis/suspendAndNotSuspend.kt	rejects invalid	on an expected line	
 tests/callResolution/eagerLambdaAnalysis/suspendAndSam.kt	rejects invalid	on an expected line	
-tests/callResolution/eagerLambdaAnalysis/suspendAndSamWithAnonymFun.kt	accepts invalid	(no error marked)	
+tests/callResolution/eagerLambdaAnalysis/suspendAndSamWithAnonymFun.kt	skip	kotlinc crashes	
 tests/callResolution/eagerLambdaAnalysis/suspendFunctionTypeVsRunnable.kt	rejects invalid	on an expected line	
 tests/callResolution/eagerLambdaAnalysis/throwableJavaSam.kt	rejects invalid	on an expected line	
 tests/callResolution/eagerLambdaAnalysis/typeParameterReturnTypeVsList.kt	accepts valid		
@@ -2245,7 +2245,7 @@ tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/inapplica
 tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/infixFun.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/invisibleImported.kt	accepts valid		
 tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/invisibleQualifier.kt	rejects invalid	on an expected line	
-tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/kt85842.kt	accepts invalid	UNRESOLVED_REFERENCE	kt85842.kt:25: UNRESOLVED_REFERENCE
+tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/kt85842.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/lambda.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/lambdaEnum.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/lambdaReceiver.kt	rejects invalid	on an expected line	
@@ -2262,7 +2262,7 @@ tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/regularAr
 tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/regularArgEnum.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/shadowedByUnrelatedExtension.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/shadowedByUnrelatedExtensionCompanionBlocks.kt	rejects invalid	on an expected line	
-tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/shadowedByUnrelatedExtensionCompanionBlocksStarImport.kt	accepts invalid	(no error marked)	
+tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/shadowedByUnrelatedExtensionCompanionBlocksStarImport.kt	accepts valid		
 tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/simple.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/simpleDisabledFeature.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/simpleGeneric.kt	rejects invalid	on an expected line	
@@ -3249,7 +3249,7 @@ tests/deprecated/javaDeprecatedOnStaticMethod.kt	accepts valid
 tests/deprecated/javaDocDeprecated.kt	accepts valid		
 tests/deprecated/kt82456/companionBlocksDisabled.kt	rejects invalid	on an expected line	
 tests/deprecated/kt82456/deprecatedError.kt	rejects invalid	on an expected line	
-tests/deprecated/kt82456/deprecatedHidden.kt	rejects valid	'_' is deprecated with level HIDDEN	deprecatedHidden.kt:57: 'Outer.CompanionObject2.Companion' is deprecated with level HIDDEN
+tests/deprecated/kt82456/deprecatedHidden.kt	accepts valid		
 tests/deprecated/kt82456/deprecatedHiddenNoOtherCandidate.kt	rejects invalid	on an expected line	
 tests/deprecated/kt82456/deprecatedWarning.kt	accepts valid		
 tests/deprecated/kt82456/interface.kt	rejects invalid	on an expected line	
@@ -9626,7 +9626,7 @@ tests/testsWithExplicitReturnTypes/noErrorsForMemebersInsideInternalDeclaration.
 tests/testsWithExplicitReturnTypes/publishedApi.kt	rejects invalid	on an expected line	
 tests/testsWithExplicitReturnTypes/toplevel.kt	rejects invalid	on an expected line	
 tests/testsWithJava17/fullValueClasses/javaRecord.kt	skip	LANGUAGE	
-tests/testsWithJava17/jvmRecord/companionBlockMembers.kt	accepts invalid	(no error marked)	
+tests/testsWithJava17/jvmRecord/companionBlockMembers.kt	accepts valid		
 tests/testsWithJava17/jvmRecord/diagnostics.kt	skip	API_VERSION	
 tests/testsWithJava17/jvmRecord/explicitSuperConstructorCall.kt	rejects invalid	on an expected line	
 tests/testsWithJava17/jvmRecord/irrelevantFields.kt	skip	API_VERSION	

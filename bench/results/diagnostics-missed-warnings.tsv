@@ -32,9 +32,6 @@ tests/classObjects/typeParameterBoundsInAnonymousObject.kt	typeParameterBoundsIn
 tests/companionExtensions/companionExtensionShadowedByMember.kt	companionExtensionShadowedByMember.kt:15	EXTENSION_SHADOWED_BY_MEMBER	missing-check
 tests/controlFlowAnalysis/deadCode/commentsInDeadCode.kt	commentsInDeadCode.kt:8	UNREACHABLE_CODE	missing-check
 tests/controlFlowAnalysis/reassignmentInTryCatch.kt	reassignmentInTryCatch.kt:25	ASSIGNED_VALUE_IS_NEVER_READ	missing-check
-tests/deprecated/kt82456/deprecatedWarning.kt	deprecatedWarning.kt:18	DEPRECATION	missing-check
-tests/deprecated/kt82456/interface.kt	interface.kt:7	DEPRECATION	missing-check
-tests/deprecated/kt82456/typealias.kt	typealias.kt:8	DEPRECATION	missing-check
 tests/destructuring/annotationInFullForm.kt	annotationInFullForm.kt:10	WRAPPED_LHS_IN_ASSIGNMENT_WARNING	syntax-error
 tests/enum/equalityOfFlexibleTypeParameters.kt	B.kt:3	FORBIDDEN_IDENTITY_EQUALS_WARNING	missing-check
 tests/extraCheckers/CanBeValChecker.kt	CanBeValChecker.kt:28	CAN_BE_VAL	missing-check
