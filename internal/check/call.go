@@ -629,7 +629,10 @@ func (c *Checker) args(x *syntax.Call, cl *callee) []types.Type {
 			want = p // see csrPlainCandidates
 			delete(c.csrArgWants, x.Args[i])
 		}
+		savedArg := c.elaArg
+		c.elaArg = x.Args[i]
 		ts[i] = c.argValue(&x.Args[i], want, f)
+		c.elaArg = savedArg
 		if holds != nil {
 			c.pop()
 		}
@@ -1472,6 +1475,8 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	if len(was) > 0 {
 		defer c.endUnstable(was)
 	}
+	savedArg := c.elaArg
+	defer func() { c.elaArg = savedArg }()
 	for i, a := range x.Args {
 		if i > 0 {
 			// The vars that the lambdas of the arguments before it assign
@@ -1484,6 +1489,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			ts[i] = types.InvalidType
 			continue
 		}
+		c.elaArg = a
 		if single && !cs[0].params[i].HasVars() {
 			if cs[0].typeArgParam(i, x.Args) && !cs[0].notNullTypeArgParam(i, x.Args) {
 				c.typeArgWant, c.typeArgStrict = a, cs[0].strictTypeArgParam(i, x.Args)
@@ -1594,6 +1600,14 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			match = strict
 		}
 		match = fewestKotlinJavaSAM(match, x.Args, func(cd *candidate) *callee { return &cd.callee })
+		// With EagerLambdaAnalysis, the lambdas' results drop the
+		// candidates they don't fit before the others are compared.
+		ela := elaResult{}
+		elaOn := c.eagerLambdaAnalysis()
+		if elaOn {
+			ela = c.eagerLambdas(x, match, sink != nil || c.elaArg == syntax.Expr(x))
+			match = elaPrefer(ela)
+		}
 		var maximal []*candidate
 		for _, cd := range match {
 			if c.mostSpecific(cd, match, x.Args) {
@@ -1683,8 +1697,11 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		if best == nil && len(match) > 1 {
 			best = c.byRefShape(x, match)
 		}
-		if best == nil && len(match) > 1 {
+		if best == nil && len(match) > 1 && !elaOn {
 			best = c.byLambdaResult(x, match)
+		}
+		if elaOn {
+			c.elaSettle(x, ela, best)
 		}
 		if best == nil && len(match) == 0 {
 			if best = c.failedBest(cs, x, ts, partials); best != nil {
@@ -3294,6 +3311,11 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 			if lit, ok := a.(*syntax.IntLit); ok && fitsLit(lit, best.argType(i, x.Args)) {
 				lit.T = best.argType(i, x.Args).NonNull()
 			}
+			if p := best.argType(i, x.Args); !c.subtype(ts[i], p) {
+				if _, ok := c.suspendConstraint(nil, ts[i], p, a); ok {
+					x.Args[i] = c.suspendConverted(a, p)
+				}
+			}
 		}
 		c.samArgs(x, ts, func(i int) types.Type { return best.argType(i, x.Args) })
 	}
@@ -3535,6 +3557,7 @@ func (c *Checker) recvFails(cd *candidate, x *syntax.Call) bool {
 
 func (c *Checker) plainApplicable(cs []callee, args []syntax.Expr, ts []types.Type, longLits bool) []*callee {
 	var out []*callee
+	converts := map[*callee]bool{}
 	for k := range cs {
 		cl := &cs[k]
 		ok := cl.ext.K == types.Invalid || c.subtype(cl.ext, cl.f.Recv)
@@ -3548,10 +3571,22 @@ func (c *Checker) plainApplicable(cs []callee, args []syntax.Expr, ts []types.Ty
 			}
 			_, sam := c.samValue(t, p)
 			ok = sam || c.subtype(t, p)
+			if !ok {
+				// A function value converted to a suspend function type:
+				// g(p) of p: () -> String, for g(suspend () -> String).
+				_, ok = c.suspendConstraint(nil, t, p, args[i])
+				converts[cl] = converts[cl] || ok
+			}
 		}
 		if ok {
 			out = append(out, cl)
 		}
+	}
+	// As in K2, those that convert no value to a suspend function type
+	// come first: foo(f) of f: () -> Int is foo(() -> Int), not
+	// foo(suspend () -> Int).
+	if kept := slices.DeleteFunc(slices.Clone(out), func(cl *callee) bool { return converts[cl] }); len(kept) > 0 {
+		out = kept
 	}
 	return out
 }
@@ -3713,6 +3748,7 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 		}
 		cd.sys.inArgs = 0
 	}
+	c.inferThrowableBounds(cd, x.Args)
 	c.constrainContexts(cd, x)
 }
 
@@ -4082,9 +4118,10 @@ func (c *Checker) mostSpecific(f *candidate, cs []*candidate, args []syntax.Expr
 	// candidates' parameter types records nothing, and a stub is no
 	// supertype of every type: make(it: Iterable<T>) is more specific
 	// than make(vararg values: T) for make(listOf("a")) of a B<T>.
-	saved := c.stubs
+	saved, savedNum := c.stubs, c.numericSub
 	c.stubs = nil
-	defer func() { c.stubs = saved }()
+	c.numericSub = c.eagerLambdaAnalysis()
+	defer func() { c.stubs, c.numericSub = saved, savedNum }()
 	for _, g := range cs {
 		if g == f {
 			continue

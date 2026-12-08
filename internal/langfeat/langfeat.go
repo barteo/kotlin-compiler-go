@@ -33,6 +33,19 @@ const (
 	// class's nested classes of the subject's type, is Left
 	// (experimental).
 	ContextSensitiveResolutionUsingExpectedType
+	// EagerLambdaAnalysis: of overloads a call's lambda fits, the lambda
+	// is checked once, without an expected result, before the most
+	// specific is chosen, and the candidates whose result type it doesn't
+	// fit are dropped, whether or not they are marked
+	// @OverloadResolutionByLambdaReturnType; of those left, one that
+	// coerces no lambda's result to Unit, and one that takes Int where
+	// another takes Long, is more specific (experimental).
+	EagerLambdaAnalysis
+	// InferThrowableTypeParameterToUpperBound: a Java method's type
+	// parameter bounded by Throwable that only a SAM-converted argument's
+	// interface mentions, as E of ThrowableComputable<T, E>, whose method
+	// only throws E, is inferred to its bound (experimental).
+	InferThrowableTypeParameterToUpperBound
 	// CompanionBlocks: companion { ... } in a class declares its static
 	// members, C.f() (experimental).
 	CompanionBlocks
@@ -49,8 +62,10 @@ var names = [numFeatures]string{
 	EnableNameBasedDestructuringShortForm:                    "EnableNameBasedDestructuringShortForm",
 	ExplicitContextArguments:                                 "ExplicitContextArguments",
 	ContextSensitiveResolutionUsingExpectedType:              "ContextSensitiveResolutionUsingExpectedType",
-	CompanionBlocks:     "CompanionBlocks",
-	CompanionExtensions: "CompanionExtensions",
+	EagerLambdaAnalysis:                                      "EagerLambdaAnalysis",
+	InferThrowableTypeParameterToUpperBound:                  "InferThrowableTypeParameterToUpperBound",
+	CompanionBlocks:                                          "CompanionBlocks",
+	CompanionExtensions:                                      "CompanionExtensions",
 }
 
 // String is kotlinc's name of the feature.

@@ -702,6 +702,18 @@ type Checker struct {
 	// resultChecked is the lambda last checked to choose a call's
 	// candidate by its result (see byLambdaResult).
 	resultChecked *syntax.Lambda
+	// numericSub is set while candidates are compared with
+	// EagerLambdaAnalysis, which takes Int as a subtype of Long (see
+	// numericSubtype).
+	numericSub bool
+	// elaArg is the argument of the call being resolved that is being
+	// checked: a call that is one is inferred with the outer call, which
+	// EagerLambdaAnalysis takes into account (see lambdaInputs).
+	elaArg syntax.Expr
+	// delegCall is the last constructor call of a supertype, this(...),
+	// super(...) or an enum entry's, resolved: K2's delegated constructor
+	// call, not a function call, which EagerLambdaAnalysis leaves alone.
+	delegCall *syntax.Call
 	// origSAM is set while candidates compare by the fun interfaces
 	// lambdas convert to, not their function types (see funInterfaceView).
 	origSAM bool
@@ -4770,6 +4782,7 @@ func (c *Checker) checkClass(d *syntax.ClassDecl) {
 			for _, f := range userCtors(d.Sym) {
 				cands = append(cands, callee{f: f})
 			}
+			c.delegCall = e.Call
 			c.resolve(e.Call, cands, noWant, nil)
 			c.lookupCls = nil
 		}

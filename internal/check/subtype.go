@@ -48,6 +48,8 @@ func (c *Checker) subtype1(t, u types.Type) bool {
 	switch {
 	case t == u, t.K == types.Invalid, u.K == types.Invalid, t.K == types.Nothing:
 		return true
+	case c.numericSub && numericSubtype(t, u):
+		return true
 	case nothingInter(t):
 		return true // a smart cast that can't be (see nothingOf)
 	case t.K == types.Null && t.P:
@@ -1025,4 +1027,20 @@ func (c *Checker) forkOverStubs(t, u types.Type) bool {
 		}
 	}
 	return len(sups) > 1
+}
+
+// numericSubtype reports whether t is below u as K2 compares overloads
+// with EagerLambdaAnalysis (customSubtypingForNumerics): Int is below
+// Long, and UInt below ULong, unless only t takes null.
+func numericSubtype(t, u types.Type) bool {
+	if (t.N || t.P) && !(u.N || u.P) {
+		return false
+	}
+	switch {
+	case t.K == types.Int && u.K == types.Long:
+		return true
+	case isUnsigned(t) && isUnsigned(u):
+		return t.C.Name == "kotlin/UInt" && u.C.Name == "kotlin/ULong"
+	}
+	return false
 }

@@ -290,6 +290,24 @@ func TestParseMissingSemicolon(t *testing.T) {
 	}
 }
 
+// A package declaration without its name, before an import, is the
+// default package's, as kotlinc's Java parser takes it: the imports and
+// classes after it are kept.
+func TestParseNamelessPackage(t *testing.T) {
+	src := "package\n\nimport java.util.function.Supplier;\n\npublic class A {}\n"
+	f, _ := Parse("A.java", src)
+	if f == nil {
+		t.Fatal("got no file")
+	}
+	var names []string
+	for _, c := range f.Classes {
+		names = append(names, c.Name)
+	}
+	if f.Package != "" || len(f.Imports) != 1 || strings.Join(names, " ") != "A" {
+		t.Errorf("got package %q, imports %v, classes %v", f.Package, f.Imports, names)
+	}
+}
+
 // TestParamAnnotations checks that Details gives the annotations of a
 // method's parameters, by parameter, and nil when none has any.
 func TestParamAnnotations(t *testing.T) {

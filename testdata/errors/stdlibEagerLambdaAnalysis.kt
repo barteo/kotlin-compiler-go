@@ -1,0 +1,53 @@
+// kotlinc: -XXLanguage:+EagerLambdaAnalysis
+// With EagerLambdaAnalysis, a lambda is checked before the most specific
+// candidate is chosen, without an expected result: the candidates its
+// result doesn't fit are dropped, and those that coerce it to Unit give
+// way to the others.
+
+@JvmName("pickUnit")
+fun pick(block: () -> Unit): Int = 1
+fun pick(block: () -> String): String = "s"
+
+fun two(a: () -> Int, b: () -> Unit): Int = 1
+@JvmName("twoString")
+fun two(a: () -> Int, b: () -> String): String = "s"
+
+@JvmName("numLong")
+fun num(f: () -> Long): String = "l"
+fun num(f: () -> Int): Int = 1
+
+@JvmName("nestedString")
+fun nested(block: () -> (() -> String)): String = "s"
+fun nested(block: () -> (() -> Unit)): Int = 1
+
+class Inv<T>(val x: T)
+
+fun <T> Inv<out T>.debounce(f: (T) -> Int): Inv<T> = Inv(x)
+@JvmName("debounceString")
+fun <T> Inv<out T>.debounce(f: (T) -> String): Inv<T> = Inv(x)
+
+fun takeInv(x: Inv<Int>) {}
+
+// K2 leaves this(...) and super(...) alone: they aren't function calls.
+open class Base(val a: () -> Unit) {
+    constructor(b: suspend () -> String) : this({}) // ERROR ambiguous call
+}
+
+class Derived : Base {
+    constructor() : super({ Unit }) // ERROR ambiguous call
+}
+
+fun test(inv: Inv<Int>) {
+    val a: String = pick { "" }
+    val b: Int = pick { Unit }
+    val c: Int = pick { 1 }
+    pick { TODO() } // ERROR ambiguous call
+    val d: String = two({ 1 }, { "" })
+    val e: Int = two({ 1 }, { Unit })
+    val f: Int = num { 1 }
+    val g: String = num { 1L }
+    val h: String = nested { { "" } }
+    val i: Int = nested { { Unit } }
+    val j: Inv<Int> = inv.debounce { 1 }
+    takeInv(inv.debounce { 2 }) // ERROR ambiguous call
+}

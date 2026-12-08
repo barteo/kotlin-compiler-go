@@ -985,94 +985,94 @@ tests/callResolution/companionVsSuperStatic.kt	accepts valid
 tests/callResolution/debugExpressionType.kt	accepts valid		
 tests/callResolution/debugInfoCall.kt	accepts valid		
 tests/callResolution/doNotPreferJavaSams.kt	rejects invalid	on an expected line	
-tests/callResolution/eagerLambdaAnalysis/avoidRunningPCLA.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/callableReferenceAdaption.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/candidatesWithContracts.kt	skip	LANGUAGE	
+tests/callResolution/eagerLambdaAnalysis/avoidRunningPCLA.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/callableReferenceAdaption.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/candidatesWithContracts.kt	accepts valid		
 tests/callResolution/eagerLambdaAnalysis/complexFixationOrderFeatureDisabled.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/complexFixationOrderFeatureEnabled.kt	skip	LANGUAGE	
+tests/callResolution/eagerLambdaAnalysis/complexFixationOrderFeatureEnabled.kt	rejects valid	type mismatch: inferred type is _ but _ was expected	complexFixationOrderFeatureEnabled.kt:40: type mismatch: inferred type is Number but Int was expected
 tests/callResolution/eagerLambdaAnalysis/complexFixationOrderNoReturnTypeInVariableFeatureDisabled.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/complexFixationOrderNoReturnTypeInVariableFeatureEnabled.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/constructorAndFunWithTheSameName.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/constructorCallWithLambdaArgumentAndThis.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/constructorSamAndFunWithTheSameName.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/dataFrameCase.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/defaultArguments.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/defaultArgumentsOnTheSecondPlace.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/executorSubmit.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/functionContextVsExtension.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/genericMemberVsGenericFun.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/genericMemberVsNonGeneric.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/genericTwoOppositeParameters.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/genericVsDefault.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/genericVsGeneric.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/genericVsInapplicableNonGeneric.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/genericVsSuspend.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/genericVsVararg.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/genericWithBounds.kt	skip	LANGUAGE	
+tests/callResolution/eagerLambdaAnalysis/complexFixationOrderNoReturnTypeInVariableFeatureEnabled.kt	rejects valid	type mismatch: inferred type is _ but _ was expected	complexFixationOrderNoReturnTypeInVariableFeatureEnabled.kt:33: type mismatch: inferred type is Number but Int was expected
+tests/callResolution/eagerLambdaAnalysis/constructorAndFunWithTheSameName.kt	rejects invalid	elsewhere	
+tests/callResolution/eagerLambdaAnalysis/constructorCallWithLambdaArgumentAndThis.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/constructorSamAndFunWithTheSameName.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/dataFrameCase.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/defaultArguments.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/defaultArgumentsOnTheSecondPlace.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/executorSubmit.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/functionContextVsExtension.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/genericMemberVsGenericFun.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/genericMemberVsNonGeneric.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/genericTwoOppositeParameters.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/genericVsDefault.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/genericVsGeneric.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/genericVsInapplicableNonGeneric.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/genericVsSuspend.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/genericVsVararg.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/genericWithBounds.kt	accepts valid		
 tests/callResolution/eagerLambdaAnalysis/genericWithUnitConstraints.kt	accepts valid		
-tests/callResolution/eagerLambdaAnalysis/inlineVsNonInline.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/inlineWithNonInlinableUsage.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/invokeAndFun.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/invokeExtensionOverload.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/invokeMemberOverload.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/invokeOnPropertyWithFunType.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/kt51401.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/kt51404.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/kt73197.kt	skip	LANGUAGE	
+tests/callResolution/eagerLambdaAnalysis/inlineVsNonInline.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/inlineWithNonInlinableUsage.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/invokeAndFun.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/invokeExtensionOverload.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/invokeMemberOverload.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/invokeOnPropertyWithFunType.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/kt51401.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/kt51404.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/kt73197.kt	accepts valid		
 tests/callResolution/eagerLambdaAnalysis/kt73197FeatureDisabled.kt	rejects invalid	on an expected line	
-tests/callResolution/eagerLambdaAnalysis/kt7882.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/kt81444.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/lambdaInInfixFun.kt	skip	LANGUAGE	
+tests/callResolution/eagerLambdaAnalysis/kt7882.kt	rejects valid	unresolved reference: _	kt7882.kt:9: unresolved reference: subSequence
+tests/callResolution/eagerLambdaAnalysis/kt81444.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/lambdaInInfixFun.kt	rejects invalid	on an expected line	
 tests/callResolution/eagerLambdaAnalysis/morePreciseSamVsLessPreciseFunctionType.kt	rejects invalid	on an expected line	
-tests/callResolution/eagerLambdaAnalysis/multipleGenericsCandidatesVsRunnable.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/multipleLambdaArguments.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/multipleLambdaArgumentsAndSam.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/multipleLambdaArgumentsInputTypeDependsOnOtherLambda.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/multipleLambdaArgumentsInputTypeDependsOnOtherLambdaPlusOverloadResolution.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/multipleLambdaArgumentsProgressiveElimination.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/multipleLambdaArgumentsSkipGroups.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/multipleLambdaArgumentsUnitCoercion.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/multipleOverloads.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/multipleOverloadsWithGeneric.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/multipleOverloadsWithMultipleArguments.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/namedContext.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/namedContextWithAny.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/nestedFunctionalType.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/nestedFunctionalTypeOverloads.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/nestedLambda.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/nullableTypeWithGeneric.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/nullableTypes.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/potentiallyMeaningfulCaseWithContracts.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/propertyContextVsExtensionReceiver.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/propertyVsFunction.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/propertyWithLambdaInExtensionAndAny.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/propertyWithLambdaInExtensionAndGeneric.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/propertyWithLambdaInExtensionAndInvoke.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/propertyWithLambdaInExtensionAndSuspend.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/propertyWithLambdaInExtensionReceiver.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/samAndLambda.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/samKotlinVsDefault.kt	skip	LANGUAGE	
+tests/callResolution/eagerLambdaAnalysis/multipleGenericsCandidatesVsRunnable.kt	rejects valid	type mismatch: inferred type is _ but _ was expected	multipleGenericsCandidatesVsRunnable.kt:35: type mismatch: inferred type is Runnable but () -> Unit was expected
+tests/callResolution/eagerLambdaAnalysis/multipleLambdaArguments.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/multipleLambdaArgumentsAndSam.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/multipleLambdaArgumentsInputTypeDependsOnOtherLambda.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/multipleLambdaArgumentsInputTypeDependsOnOtherLambdaPlusOverloadResolution.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/multipleLambdaArgumentsProgressiveElimination.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/multipleLambdaArgumentsSkipGroups.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/multipleLambdaArgumentsUnitCoercion.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/multipleOverloads.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/multipleOverloadsWithGeneric.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/multipleOverloadsWithMultipleArguments.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/namedContext.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/namedContextWithAny.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/nestedFunctionalType.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/nestedFunctionalTypeOverloads.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/nestedLambda.kt	accepts invalid	RETURN_TYPE_MISMATCH	nestedLambda.kt:14: RETURN_TYPE_MISMATCH
+tests/callResolution/eagerLambdaAnalysis/nullableTypeWithGeneric.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/nullableTypes.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/potentiallyMeaningfulCaseWithContracts.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/propertyContextVsExtensionReceiver.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/propertyVsFunction.kt	rejects valid	type mismatch: inferred type is _ but _ was expected	propertyVsFunction.kt:11: type mismatch: inferred type is () -> String but () -> Unit was expected
+tests/callResolution/eagerLambdaAnalysis/propertyWithLambdaInExtensionAndAny.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/propertyWithLambdaInExtensionAndGeneric.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/propertyWithLambdaInExtensionAndInvoke.kt	rejects invalid	elsewhere	
+tests/callResolution/eagerLambdaAnalysis/propertyWithLambdaInExtensionAndSuspend.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/propertyWithLambdaInExtensionReceiver.kt	accepts invalid	CANNOT_INFER_PARAMETER_TYPE; NONE_APPLICABLE; OVERLOAD_RESOLUTION_AMBIGUITY	propertyWithLambdaInExtensionReceiver.kt:24: CANNOT_INFER_PARAMETER_TYPE
+tests/callResolution/eagerLambdaAnalysis/samAndLambda.kt	rejects invalid	elsewhere	
+tests/callResolution/eagerLambdaAnalysis/samKotlinVsDefault.kt	accepts valid		
 tests/callResolution/eagerLambdaAnalysis/samVsDefault.kt	rejects invalid	on an expected line	
 tests/callResolution/eagerLambdaAnalysis/samVsFunctionTypeAndLessPreciseExtension.kt	accepts valid		
 tests/callResolution/eagerLambdaAnalysis/samVsFunctionTypeAndLessPreciseOtherParameter.kt	accepts valid		
 tests/callResolution/eagerLambdaAnalysis/samVsKProperty.kt	accepts valid		
-tests/callResolution/eagerLambdaAnalysis/smartCastOriginCandidate.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/specifityAfterLambdaAnalysis.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/specifityAfterLambdaAnalysisComplex.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/sumOfCase.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/suspendAndNotSuspend.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/suspendAndSam.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/suspendAndSamWithAnonymFun.kt	skip	LANGUAGE	
+tests/callResolution/eagerLambdaAnalysis/smartCastOriginCandidate.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/specifityAfterLambdaAnalysis.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/specifityAfterLambdaAnalysisComplex.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/sumOfCase.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/suspendAndNotSuspend.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/suspendAndSam.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/suspendAndSamWithAnonymFun.kt	accepts invalid	(no error marked)	
 tests/callResolution/eagerLambdaAnalysis/suspendFunctionTypeVsRunnable.kt	rejects invalid	on an expected line	
-tests/callResolution/eagerLambdaAnalysis/throwableJavaSam.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/typeParameterReturnTypeVsList.kt	skip	LANGUAGE	
+tests/callResolution/eagerLambdaAnalysis/throwableJavaSam.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/typeParameterReturnTypeVsList.kt	accepts valid		
 tests/callResolution/eagerLambdaAnalysis/typeVariableInvariantReturnTypeFeatureDisabled.kt	rejects invalid	on an expected line	
-tests/callResolution/eagerLambdaAnalysis/typeVariableInvariantReturnTypeFeatureEnabled.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/valueVsUnit.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/varargAndSpreadCall.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/varargArgument.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/varargVsVarargArgument.kt	skip	LANGUAGE	
-tests/callResolution/eagerLambdaAnalysis/withContextSensitiveResolution.kt	skip	LANGUAGE	
+tests/callResolution/eagerLambdaAnalysis/typeVariableInvariantReturnTypeFeatureEnabled.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/valueVsUnit.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/varargAndSpreadCall.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/varargArgument.kt	accepts valid		
+tests/callResolution/eagerLambdaAnalysis/varargVsVarargArgument.kt	rejects invalid	on an expected line	
+tests/callResolution/eagerLambdaAnalysis/withContextSensitiveResolution.kt	rejects invalid	on an expected line	
 tests/callResolution/errorCandidates.kt	rejects invalid	on an expected line	
 tests/callResolution/exponentialArraySetWithPlusAssign.kt	rejects invalid	on an expected line	
 tests/callResolution/extensionInvokeAfterSafeCall.kt	accepts valid		
@@ -1084,8 +1084,8 @@ tests/callResolution/kt50386.kt	rejects invalid	on an expected line
 tests/callResolution/lambdaAsReceiver.kt	rejects invalid	on an expected line	
 tests/callResolution/objectInvoke.kt	accepts valid		
 tests/callResolution/overloadsWithGenericAndGenericLambda.kt	accepts valid		
-tests/callResolution/overloadsWithNumericNullableTypes.kt	skip	LANGUAGE	
-tests/callResolution/overloadsWithNumericTypes.kt	skip	LANGUAGE	
+tests/callResolution/overloadsWithNumericNullableTypes.kt	rejects invalid	on an expected line	
+tests/callResolution/overloadsWithNumericTypes.kt	rejects invalid	on an expected line	
 tests/callResolution/referenceToNestedClass.kt	accepts valid		
 tests/callResolution/safeCallOnTypeAlias.kt	accepts valid		
 tests/callResolution/superAny.kt	accepts valid		
@@ -1842,7 +1842,7 @@ tests/collectionLiterals/userTypes/nonGenericCollectionWithGenericElementType.kt
 tests/collectionLiterals/userTypes/nonGenericCollectionWithGenericElementTypeAssignments.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/userTypes/nullableExpectedTypes.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/userTypes/plusOperator.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/potentialEagerLambdaAnalysis.kt	skip	LANGUAGE	
+tests/collectionLiterals/userTypes/potentialEagerLambdaAnalysis.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/userTypes/privateOf.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/userTypes/samType.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/userTypes/selectAndWhen.kt	skip	LANGUAGE +CollectionLiterals (directory)	
@@ -6067,20 +6067,20 @@ tests/j+k/syntheticPropertyOverridden.kt	accepts valid
 tests/j+k/syntheticPropertyOverridden2.kt	rejects invalid	on an expected line	
 tests/j+k/thenApplyExpectedTypePropagation.kt	accepts valid		
 tests/j+k/throwableConstructor.kt	accepts valid		
-tests/j+k/throwableInference/basicThrowableComputable.kt	skip	LANGUAGE	
+tests/j+k/throwableInference/basicThrowableComputable.kt	accepts valid		
 tests/j+k/throwableInference/basicThrowableComputableFeatureDisabled.kt	rejects invalid	on an expected line	
-tests/j+k/throwableInference/basicThrowableComputableWithoutSamConversionOnCallSite.kt	skip	LANGUAGE	
-tests/j+k/throwableInference/kotlinDeclarationNotAffected.kt	skip	LANGUAGE	
-tests/j+k/throwableInference/multipleThrowableTypeParams.kt	skip	LANGUAGE	
-tests/j+k/throwableInference/nonThrowableBoundNotInferred.kt	skip	LANGUAGE	
-tests/j+k/throwableInference/throwableComputableAsReturnType.kt	skip	LANGUAGE	
-tests/j+k/throwableInference/throwableSubclassBound.kt	skip	LANGUAGE	
-tests/j+k/throwableInference/throwableTypeAliasConstructor.kt	skip	LANGUAGE	
-tests/j+k/throwableInference/throwableTypeParamUsedInOtherBound.kt	skip	LANGUAGE	
-tests/j+k/throwableInference/throwableTypeParamUsedInReturnType.kt	skip	LANGUAGE	
-tests/j+k/throwableInference/throwableTypeParamUsedInValueParam.kt	skip	LANGUAGE	
-tests/j+k/throwableInference/throwableTypeVariableOnlyInThrows.kt	skip	LANGUAGE	
-tests/j+k/throwableInference/withReceiversAndContextParameters.kt	skip	LANGUAGE	
+tests/j+k/throwableInference/basicThrowableComputableWithoutSamConversionOnCallSite.kt	rejects invalid	on an expected line	
+tests/j+k/throwableInference/kotlinDeclarationNotAffected.kt	rejects invalid	on an expected line	
+tests/j+k/throwableInference/multipleThrowableTypeParams.kt	rejects invalid	on an expected line	
+tests/j+k/throwableInference/nonThrowableBoundNotInferred.kt	rejects invalid	on an expected line	
+tests/j+k/throwableInference/throwableComputableAsReturnType.kt	rejects invalid	on an expected line	
+tests/j+k/throwableInference/throwableSubclassBound.kt	accepts valid		
+tests/j+k/throwableInference/throwableTypeAliasConstructor.kt	rejects invalid	on an expected line	
+tests/j+k/throwableInference/throwableTypeParamUsedInOtherBound.kt	rejects invalid	on an expected line	
+tests/j+k/throwableInference/throwableTypeParamUsedInReturnType.kt	rejects invalid	on an expected line	
+tests/j+k/throwableInference/throwableTypeParamUsedInValueParam.kt	rejects invalid	on an expected line	
+tests/j+k/throwableInference/throwableTypeVariableOnlyInThrows.kt	rejects invalid	on an expected line	
+tests/j+k/throwableInference/withReceiversAndContextParameters.kt	rejects invalid	on an expected line	
 tests/j+k/traitDefaultCall.kt	accepts valid		
 tests/j+k/typeAliasWithSamConstructor.kt	accepts valid		
 tests/j+k/typeFromGenericFunWithAnnotation.kt	skip	LANGUAGE	

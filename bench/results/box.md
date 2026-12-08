@@ -23,9 +23,9 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 
 | Reason | Tests | Examples |
 |:---|---:|:---|
-| `LANGUAGE` | 356 | `annotations/instances/multiplatformInstantiation.kt`, `arithmetic/division.kt` |
+| `LANGUAGE` | 355 | `annotations/instances/multiplatformInstantiation.kt`, `arithmetic/division.kt` |
 | `TARGET_BACKEND: WASM` | 121 | `casts/kt73931.kt`, `casts/wasmCastMessages.kt` |
-| `IGNORE_BACKEND: JVM_IR` | 53 | `binaryOp/call.kt`, `binaryOp/callNullable.kt` |
+| `IGNORE_BACKEND: JVM_IR` | 54 | `binaryOp/call.kt`, `binaryOp/callNullable.kt` |
 | `TARGET_BACKEND: JS_IR, JS_IR_ES6` | 37 | `builtins/stringTemplateWithValueOf.kt`, `casts/functions/isFunKSmallJS.kt` |
 | `TARGET_BACKEND: JS_IR` | 35 | `bridges/jsName.kt`, `bridges/jsNative.kt` |
 | `TARGET_BACKEND: NATIVE` | 33 | `annotations/nativeThrows.kt`, `argumentOrder/varargAndDefaultParameters_ForNative.kt` |

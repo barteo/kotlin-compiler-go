@@ -933,6 +933,20 @@
 + StdlibSuspendConversionKt$main$8$1 field I$0 I 0x1000
 + StdlibSuspendConversionKt$main$8$1 field label I 0x0
 
+# A function value passed to an overloaded function by suspend conversion
+# (stdlibSuspendConversionOverloads.kt), as above: kc's main$1 calls it.
++ StdlibSuspendConversionOverloadsKt$main$1 debug c=StdlibSuspendConversionOverloadsKt$main$1
++ StdlibSuspendConversionOverloadsKt$main$1 debug f=stdlibSuspendConversionOverloads.kt
++ StdlibSuspendConversionOverloadsKt$main$1 debug i=
++ StdlibSuspendConversionOverloadsKt$main$1 debug l=
++ StdlibSuspendConversionOverloadsKt$main$1 debug m=invokeSuspend
++ StdlibSuspendConversionOverloadsKt$main$1 debug n=
++ StdlibSuspendConversionOverloadsKt$main$1 debug s=
++ StdlibSuspendConversionOverloadsKt$main$1 debug v=2
++ StdlibSuspendConversionOverloadsKt$main$1 extends kotlin/coroutines/jvm/internal/SuspendLambda
++ StdlibSuspendConversionOverloadsKt$main$1 field $$f Lkotlin/jvm/functions/Function0; 0x1010
++ StdlibSuspendConversionOverloadsKt$main$1 field label I 0x0
+
 # A for loop over an array parameter (stdlibSuspendMainArgs.kt's args):
 # kotlinc iterates the parameter, kc a copy of it, which it saves too.
 + StdlibSuspendMainArgsKt$main$1 debug s=L$0,L$0,I$0,L$0,L$2,I$0

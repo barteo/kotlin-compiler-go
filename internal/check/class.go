@@ -2444,6 +2444,7 @@ func (c *Checker) superCtor(d *syntax.ClassDecl) {
 			return
 		}
 	}
+	c.delegCall = x
 	c.resolve(x, cands, want, nil)
 	if d.Sym.Object {
 		c.selfCalls(d.Sym, x, sc == d.Sym.Outer)

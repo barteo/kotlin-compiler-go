@@ -48,6 +48,8 @@ var kcFeatures = map[string]bool{
 	"EnableNameBasedDestructuringShortForm":                    true,
 	"ExplicitContextArguments":                                 true,
 	"ContextSensitiveResolutionUsingExpectedType":              true,
+	"EagerLambdaAnalysis":                                      true,
+	"InferThrowableTypeParameterToUpperBound":                  true,
 	"CompanionBlocks":                                          true,
 	"CompanionExtensions":                                      true,
 }

@@ -187,7 +187,7 @@ Arguments can be files or directories. Flags:
 | `-Xcontext-sensitive-resolution` | resolve a name by its expected type, as in `kotlinc`: `RED` for `Color.RED` in `val c: Color = RED`, and `is Left` for a nested class of the subject's sealed class (experimental) |
 | `-Xcompanion-blocks` | companion blocks, `companion { … }` members that are statics of their class, as in `kotlinc` (experimental) |
 | `-Xcompanion-blocks-and-extensions` | companion blocks and companion extensions, `companion fun C.f()`, as in `kotlinc` (experimental) |
-| `-XXLanguage:+Feature` | turn a language feature on, or off with `-Feature`, as in `kotlinc`: those of the flags above; a feature as it is by default changes nothing, and any other fails the compile |
+| `-XXLanguage:+Feature` | turn a language feature on, or off with `-Feature`, as in `kotlinc`: those of the flags above, `EagerLambdaAnalysis` (choose between overloads by their lambdas' results, checked first) and `InferThrowableTypeParameterToUpperBound` (infer a Java method's `E extends Throwable` that only a SAM argument's interface has to its bound), both experimental; a feature as it is by default changes nothing, and any other fails the compile |
 | `-j` | parallel workers (default: all CPUs) |
 | `-version` | print `kc`'s version and exit |
 | `-time` | print per-phase timings |
