@@ -41,4 +41,11 @@ fun main() {
     println(nested)
     val s: Set<Number> = id([1, 2.5])
     println(s)
+    // A when's literal branch takes its class from the branches before it.
+    val w = when (s.size) {
+        0 -> 42
+        1 -> intArrayOf(1)
+        else -> [7, 8]
+    }
+    println((w as IntArray).sum())
 }

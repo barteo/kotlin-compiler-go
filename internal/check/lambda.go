@@ -2749,6 +2749,12 @@ func kcallable(t types.Type) bool {
 }
 
 func (c *Checker) lambdasFit(cd *candidate, x *syntax.Call) bool {
+	if x.CL && x.Operator {
+		// kotlinc resolves the operator of a collection literal in fewer
+		// stages, taking its overloads to agree on their parameter
+		// types: their lambdas don't choose between them.
+		return true
+	}
 	for i, a := range x.Args {
 		if l, ok := a.(*syntax.Lambda); ok {
 			if p := cd.sys.apply(cd.params[i]); !c.lambdaFits(l, p) || !c.lambdaMayBe(cd, l, p) || !c.declaredParamsFit(cd.sys, l, p) {

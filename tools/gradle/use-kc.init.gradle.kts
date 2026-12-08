@@ -361,7 +361,8 @@ if (gradle.parent == null) {
       // flags, in order. kc fails a compile that turns on a feature it can't, and kotlinc then
       // compiles the module (see KC_STRICT).
       freeArgs.filter {
-        it.startsWith("-XXLanguage:") || it.startsWith("-Xname-based-destructuring=") || it == "-Xexplicit-context-arguments" || it == "-Xcontext-sensitive-resolution"
+        it.startsWith("-XXLanguage:") || it.startsWith("-Xname-based-destructuring=") || it == "-Xexplicit-context-arguments" || it == "-Xcontext-sensitive-resolution" ||
+          it == "-Xcollection-literals"
       }.forEach { args += it }
       // The API version the module may use of the libraries, its apiVersion (a KotlinVersion,
       // whose getVersion is "2.2"), or an -api-version of its free arguments, which come later.

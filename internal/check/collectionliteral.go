@@ -320,6 +320,7 @@ func (c *Checker) collectionLiteral1(x *syntax.Call, want types.Type, sink *syst
 			callWant = plan.want
 		}
 	}
+	flex := w // a platform collection is also the read-only one: List fits (Mutable)Collection<T>!
 	if w.P || w.K == types.TypeVar && w.N {
 		w = w.NonNull()
 	}
@@ -361,7 +362,7 @@ func (c *Checker) collectionLiteral1(x *syntax.Call, want types.Type, sink *syst
 			return c.call(x, callWant, sink)
 		}
 	}
-	if !(plan != nil && plan.tv) && !c.clListOfNothing(w) {
+	if !(plan != nil && plan.tv) && !c.clListOfNothing(w) && !(flex.P && c.clListOfNothing(flex)) {
 		c.errorf(x.P, "UNRESOLVED_COLLECTION_LITERAL", "collection literal cannot be resolved: no operator 'of' in '%s', and 'List' is not its subtype", w)
 		return c.clUnresolved(x)
 	}
@@ -925,4 +926,12 @@ func refAmbiguity(x *syntax.Call, e *syntax.Error) bool {
 		}
 	}
 	return false
+}
+
+// clAnnotationResolution reports whether the literals of annotation
+// arguments are resolved as collection literals, by their expected type
+// (CollectionLiteralsBasedAnnotationResolution, which CollectionLiterals
+// needs), rather than as the legacy array literals.
+func (c *Checker) clAnnotationResolution() bool {
+	return c.u.features.On(langfeat.CollectionLiterals) || c.u.features.On(langfeat.CollectionLiteralsBasedAnnotationResolution)
 }

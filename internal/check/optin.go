@@ -1811,6 +1811,13 @@ func (w *optWalker) call(n *syntax.Call) {
 		}
 	}
 	w.javaPrivateKotlin(n, p)
+	if m, ok := n.Fun.(*syntax.Member); ok && n.CL {
+		// A collection literal resolved through a companion object,
+		// whose deprecation kotlinc reports at the literal.
+		if id, ok := m.X.(*syntax.Ident); ok && id.Implicit && id.Object != nil {
+			w.object(id.Object, n.P)
+		}
+	}
 	if n.Ctor != nil {
 		w.kotlinActual(n.Pos(), n.Ctor)
 		w.require(p, w.o.classMarkers(n.Ctor))

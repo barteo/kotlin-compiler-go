@@ -6590,6 +6590,7 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 	nullFirst := true               // no branch so far matches null
 	funcBranch := types.InvalidType // see lambdaBranchWant
 	var bts []types.Type            // the branches' types
+	var bodies []*syntax.Block      // and their bodies, as far as bts
 	anyJump := false                // a branch that isn't pending jumps
 	for i, br := range x.Branches {
 		if br.Else && br.Guard == nil { // else if guard -> can be anywhere
@@ -6874,10 +6875,20 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 		exits = append(exits, c.watchExit(vars))
 		npending := len(pending)
 		done := c.csrBranch(br.Body, valueUsed, bts...)
+		if lit := c.clBranch(br.Body); lit != nil && want.K == types.Invalid && sink == nil {
+			// A collection literal takes its class from the branches
+			// before it (kotlinc's from all of them, see ifExpr).
+			ts := make([]types.Type, len(bts))
+			for i, t := range bts {
+				ts[i] = pendingType(pending, bodies[i], t)
+			}
+			c.clBranchPlan(lit, ts...)
+		}
 		bt := c.ifBranch(br.Body, lambdaBranchWant(br.Body, funcBranch, want, valueUsed), valueUsed, sink == nil, &pending)
 		done()
 		funcBranch = firstFuncBranch(funcBranch, bt)
 		bts = append(bts, bt)
+		bodies = append(bodies, br.Body)
 		c.pop()
 		c.pop()
 		// A branch whose check is pending, as 2 of null -> 2, has type

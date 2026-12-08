@@ -12,7 +12,6 @@ tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:6	EXTEN
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:9	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:12	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:13	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
-tests/annotations/suppressInAnnotation.kt	rejects valid	suppressInAnnotation.kt:31	UNRESOLVED_REFERENCE	unresolved reference: A_LOT
 tests/backingField/TopLevelPropertyInitialization.kt	rejects invalid	TopLevelPropertyInitialization.kt:86	MUST_BE_INITIALIZED	property must be initialized or be abstract
 tests/backingField/TopLevelPropertyInitialization.kt	rejects invalid	TopLevelPropertyInitialization.kt:87	VAL_REASSIGNMENT	val cannot be reassigned
 tests/callResolution/eagerLambdaAnalysis/complexFixationOrderFeatureEnabled.kt	rejects valid	complexFixationOrderFeatureEnabled.kt:40	INAPPLICABLE_CANDIDATE	type mismatch: inferred type is Number but Int was expected
@@ -49,7 +48,6 @@ tests/cfg/flowFromTwoInplaceLambdas.kt	rejects invalid	flowFromTwoInplaceLambdas
 tests/collectionLiterals/cfg/clArgumentInfluencesOverload.kt	rejects invalid	clArgumentInfluencesOverload.kt:14	NONE_APPLICABLE	none of the 2 candidates for 'foo' takes (<error>, Any)
 tests/collectionLiterals/cfg/clArgumentInfluencesOverload.kt	rejects invalid	clArgumentInfluencesOverload.kt:15	NONE_APPLICABLE	none of the 2 candidates for 'bar' takes (<error>, Any)
 tests/collectionLiterals/cfg/contractFromInsideCollectionLiteral.kt	rejects valid	contractFromInsideCollectionLiteral.kt:20	UNRESOLVED_REFERENCE	unresolved reference: size
-tests/collectionLiterals/cfg/nonCLArgumentInfluencesOverloadForCL.kt	parse/unsupported	nonCLArgumentInfluencesOverloadForCL.kt:12	SYNTAX	expected expression, found ']'
 tests/collectionLiterals/cfg/varIsMutatedInLambdaInCL_3.kt	rejects invalid	varIsMutatedInLambdaInCL_3.kt:35	SMARTCAST_IMPOSSIBLE	smart cast to 'Int' is impossible, because 'x' is a local variable that is mutated in a capturing closure
 tests/collectionLiterals/collectionLiteralsDisabled/arrayLiteralInNestedAnnotationCall.disabled.kt	rejects invalid	arrayLiteralInNestedAnnotationCall.disabled.kt:20	TYPE_INTERSECTION_AS_REIFIED_ERROR	type argument for reified type parameter 'T' was inferred to the intersection of ['Comparable<*>' & 'Serializable']. Reification of an intersection type results in the common supertype being used. This may lead to subtle issues and an explicit type argument is encouraged
 tests/collectionLiterals/collectionLiteralsDisabled/outerTypeVariableInExpectedType.kt	rejects invalid	outerTypeVariableInExpectedType.kt:28	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
@@ -161,8 +159,6 @@ tests/collectionLiterals/kt81777/withDisabledCL.kt	rejects invalid	withDisabledC
 tests/collectionLiterals/kt81777/withDisabledCL.kt	rejects invalid	withDisabledCL.kt:39	UNSUPPORTED_FEATURE	the feature "collection literals" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '-Xcollection-literals', but note that no stability guarantees are provided
 tests/collectionLiterals/kt81777/withDisabledCL.kt	rejects invalid	withDisabledCL.kt:40	UNSUPPORTED_ARRAY_LITERAL_OUTSIDE_OF_ANNOTATION_ERROR	array literals outside of annotations are unsupported
 tests/collectionLiterals/kt81777/withDisabledCL.kt	rejects invalid	withDisabledCL.kt:40	UNSUPPORTED_FEATURE	the feature "collection literals" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '-Xcollection-literals', but note that no stability guarantees are provided
-tests/collectionLiterals/kt82964.kt	rejects valid	kt82964.kt:12	ARGUMENT_TYPE_MISMATCH	argument type mismatch: actual type is Array<Bar<T>> but Array<Bar<Int>> was expected
-tests/collectionLiterals/kt82964.kt	rejects valid	kt82964.kt:20	ARGUMENT_TYPE_MISMATCH	argument type mismatch: actual type is Array<Foo2<String>> but Array<Foo2<Any>> was expected
 tests/collectionLiterals/multipleOverloads/callableReferenceAndCollectionLiteral.kt	rejects invalid	callableReferenceAndCollectionLiteral.kt:13	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'myForEach' take (<error>, lambda)
 tests/collectionLiterals/multipleOverloads/callableReferenceInCL.kt	rejects invalid	callableReferenceInCL.kt:42	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'f1' take (<error>)
 tests/collectionLiterals/multipleOverloads/callableReferenceInCL.kt	rejects invalid	callableReferenceInCL.kt:42	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
@@ -199,21 +195,17 @@ tests/collectionLiterals/stdlibTypes/sequenceOperatorOf.kt	rejects invalid	withC
 tests/collectionLiterals/stdlibTypes/sequenceOperatorOf.kt	rejects invalid	withCompanions.kt:5	UNSUPPORTED_FEATURE	The feature "companion blocks" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '-Xcompanion-blocks', but note that no stability guarantees are provided.
 tests/collectionLiterals/stdlibTypes/simpleFallback.kt	rejects invalid	tests.kt:80	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/stdlibTypes/simpleFallback.kt	rejects invalid	tests.kt:80	CANNOT_INFER_RECEIVER_PARAMETER_TYPE	cannot infer type for receiver parameter. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/trickyCases/flexibleCollection.kt	rejects valid	p/main.kt:8	UNRESOLVED_COLLECTION_LITERAL	collection literal cannot be resolved: no operator 'of' in 'MutableCollection<String!>', and 'List' is not its subtype
 tests/collectionLiterals/stdlibTypes/trickyCases/indirectUpperBound.kt	rejects invalid	indirectUpperBound.kt:23	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/stdlibTypes/trickyCases/indirectUpperBound.kt	rejects invalid	indirectUpperBound.kt:32	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/stdlibTypes/trickyCases/orderOfFixationMatters.kt	rejects invalid	orderOfFixationMatters.kt:42	AMBIGUOUS_COLLECTION_LITERAL	collection literal is ambiguous: its expected type's bounds give MutableSet, Set
-tests/collectionLiterals/stdlibTypes/trickyCases/secondUnrelatedLowerBound.kt	rejects valid	secondUnrelatedLowerBound.kt:10	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/stdlibTypes/trickyCases/upperAndLower.kt	rejects invalid	upperAndLower.kt:76	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/stdlibTypes/withElvis.kt	rejects invalid	withElvis.kt:80	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/stdlibTypes/withElvis.kt	rejects invalid	withElvis.kt:80	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/stdlibTypes/withTry.kt	rejects invalid	withTry.kt:40	UNRESOLVED_COLLECTION_LITERAL	collection literal cannot be resolved: no operator 'of' in 'MutableCollection<*>', and 'List' is not its subtype
 tests/collectionLiterals/testsWithEqualityOperator.kt	rejects invalid	testsWithEqualityOperator.kt:52	ARGUMENT_TYPE_MISMATCH	argument type mismatch: actual type is List<Int> but List<Int> was expected
 tests/collectionLiterals/testsWithEqualityOperator.kt	rejects invalid	testsWithEqualityOperator.kt:52	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is String but Int was expected
-tests/collectionLiterals/userTypes/deprecatedOfs.kt	rejects invalid	deprecatedOfs.kt:53	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/userTypes/expectedTypeVariableIsLambdaParameter.kt	rejects valid	expectedTypeVariableIsLambdaParameter.kt:17	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is MyList<CharSequence> but MyList<String> was expected
 tests/collectionLiterals/userTypes/intersectionExpectedTypes.kt	rejects invalid	intersectionExpectedTypes.kt:52	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is A but B? was expected
-tests/collectionLiterals/userTypes/privateOf.kt	rejects invalid	privateOf.kt:17	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/withPcla/getOrPut.kt	rejects invalid	getOrPut.kt:29	UNRESOLVED_REFERENCE	unresolved reference: add
 tests/collectionLiterals/withPcla/withVariable.kt	rejects invalid	withVariable.kt:122	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/withPcla/withVariable.kt	rejects invalid	withVariable.kt:123	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
@@ -379,7 +371,6 @@ tests/nestedTypeAliases/companion.kt	rejects invalid	companion.kt:42	UNRESOLVED_
 tests/nestedTypeAliases/innerRHSInGeneric.kt	rejects invalid	innerRHSInGeneric.kt:62	UNRESOLVED_REFERENCE	unresolved reference: InnerGenericTA2
 tests/nestedTypeAliases/innerRHSInGeneric.kt	rejects invalid	innerRHSInGeneric.kt:63	UNRESOLVED_REFERENCE	unresolved reference: InnerGenericTA2
 tests/operatorsOverloading/implicitInvokeOnPropertyInItsInitializer.kt	rejects invalid	implicitInvokeOnPropertyInItsInitializer.kt:15	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Int but String was expected
-tests/operatorsOverloading/operatorAliasedWithTheSameName.kt	rejects valid	file2.kt:12	VARIABLE_EXPECTED	variable expected
 tests/override/clashesOnInheritance/kt13355.kt	rejects invalid	kt13355.kt:14	PROPERTY_TYPE_MISMATCH_ON_INHERITANCE	the types of the inherited property 'foo' of IFooStr and BaseAny don't match: Any isn't a subtype of String
 tests/platformTypes/nullabilityWarnings/arithmetic.kt	rejects invalid	k.kt:19	UNRESOLVED_REFERENCE	operator '++' cannot be applied to Int?
 tests/platformTypes/nullabilityWarnings/arithmetic.kt	rejects invalid	k.kt:23	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Int? but Int was expected

@@ -820,7 +820,7 @@ tests/annotations/requireKotlin.kt	skip	ALLOW_KOTLIN_PACKAGE
 tests/annotations/runtimeAnnotationOnIndyLambda.kt	rejects invalid	on an expected line	
 tests/annotations/runtimeAnnotationOnIndyLambdaDisabled.kt	skip	LANGUAGE	
 tests/annotations/sameNameAsCompilerRequiredButWithTypeArguments.kt	rejects invalid	on an expected line	
-tests/annotations/suppressInAnnotation.kt	rejects valid	unresolved reference: _	suppressInAnnotation.kt:31: unresolved reference: A_LOT
+tests/annotations/suppressInAnnotation.kt	accepts valid		
 tests/annotations/typeAnnotations.kt	rejects invalid	on an expected line	
 tests/annotations/typeArgumentsInAnnotation.kt	accepts valid		
 tests/annotations/typeParameterAnnotations.kt	accepts valid		
@@ -1612,7 +1612,7 @@ tests/collectionLiterals/cfg/clArgumentInfluencesOverload.kt	rejects invalid	on 
 tests/collectionLiterals/cfg/collectionLiteralsAndSmartcasts.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/cfg/contractFromInsideCollectionLiteral.kt	rejects valid	unresolved reference: _	contractFromInsideCollectionLiteral.kt:20: unresolved reference: size
 tests/collectionLiterals/cfg/enumCLInEnumInitializer.kt	rejects invalid	on an expected line	
-tests/collectionLiterals/cfg/nonCLArgumentInfluencesOverloadForCL.kt	parse/unsupported	parse error: expected expression, found '_'	nonCLArgumentInfluencesOverloadForCL.kt:12: expected expression, found ']'
+tests/collectionLiterals/cfg/nonCLArgumentInfluencesOverloadForCL.kt	accepts valid		
 tests/collectionLiterals/cfg/nonLocalReturns.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/cfg/varIsMutatedInLambdaInCL.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/cfg/varIsMutatedInLambdaInCL_2.kt	rejects invalid	on an expected line	
@@ -1632,8 +1632,8 @@ tests/collectionLiterals/collectionLiteralsDisabled/arrayLiteralInNestedAnnotati
 tests/collectionLiterals/collectionLiteralsDisabled/arrayLiteralInNestedAnnotationCall.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/collectionLiteralsDisabled/arrayLiteralsInCallsReturningAnnotations.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/collectionLiteralsDisabled/basicCollectionLiterals.kt	rejects invalid	on an expected line	
-tests/collectionLiterals/collectionLiteralsDisabled/breakingChangeWithNestedAnnotations.disabled.kt	accepts invalid	ANNOTATION_ARGUMENT_MUST_BE_CONST	b.kt:10: ANNOTATION_ARGUMENT_MUST_BE_CONST
-tests/collectionLiterals/collectionLiteralsDisabled/breakingChangeWithNestedAnnotations.kt	accepts invalid	ANNOTATION_ARGUMENT_MUST_BE_CONST	a.kt:10: ANNOTATION_ARGUMENT_MUST_BE_CONST
+tests/collectionLiterals/collectionLiteralsDisabled/breakingChangeWithNestedAnnotations.disabled.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/breakingChangeWithNestedAnnotations.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/collectionLiteralsDisabled/clBasedAnnotationResolveEnabled.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/collectionLiteralsDisabled/collectionLiteralsAsPrimitiveArrays.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/collectionLiteralsDisabled/collectionLiteralsOutsideOfAnnotations.kt	rejects invalid	on an expected line	
@@ -1656,10 +1656,10 @@ tests/collectionLiterals/collectionLiteralsDisabled/noCollectionLiterals.kt	reje
 tests/collectionLiterals/collectionLiteralsDisabled/outerTypeVariableInExpectedType.kt	rejects invalid	elsewhere	
 tests/collectionLiterals/collectionLiteralsDisabled/resolveToFunctionFromBuiltIns.kt	rejects invalid	elsewhere	
 tests/collectionLiterals/collectionLiteralsDisabled/stdlibOperatorsOf.kt	rejects invalid	on an expected line	
-tests/collectionLiterals/collectionLiteralsWithCsrInAnnotations.disabled.kt	accepts invalid	ARGUMENT_TYPE_MISMATCH; UNRESOLVED_REFERENCE	collectionLiteralsWithCsrInAnnotations.disabled.kt:29: ARGUMENT_TYPE_MISMATCH
+tests/collectionLiterals/collectionLiteralsWithCsrInAnnotations.disabled.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/collectionLiteralsWithCsrInAnnotations.kt	accepts valid		
-tests/collectionLiterals/deprecatedCompanionObject.kt	accepts invalid	DEPRECATION_ERROR	deprecatedCompanionObject.kt:20: DEPRECATION_ERROR
-tests/collectionLiterals/emptyArrayAsSpreadInAnnotation.disabled.kt	accepts invalid	ARGUMENT_TYPE_MISMATCH	emptyArrayAsSpreadInAnnotation.disabled.kt:11: ARGUMENT_TYPE_MISMATCH
+tests/collectionLiterals/deprecatedCompanionObject.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/emptyArrayAsSpreadInAnnotation.disabled.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/emptyArrayAsSpreadInAnnotation.kt	accepts valid		
 tests/collectionLiterals/experimentalMarker.kt	rejects invalid	elsewhere	
 tests/collectionLiterals/experimentalMarkerWasExperimental.kt	skip	API_VERSION	
@@ -1694,7 +1694,7 @@ tests/collectionLiterals/kt82684.kt	rejects invalid	on an expected line
 tests/collectionLiterals/kt82684withArrayOf.disabled.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/kt82684withArrayOf.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/kt82964.disabled.kt	rejects invalid	on an expected line	
-tests/collectionLiterals/kt82964.kt	rejects valid	argument type mismatch: actual type is _ but _ was expected	kt82964.kt:12: argument type mismatch: actual type is Array<Bar<T>> but Array<Bar<Int>> was expected
+tests/collectionLiterals/kt82964.kt	accepts valid		
 tests/collectionLiterals/kt84559.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/kt84559WithFallback.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/kt85842NoStdlib.kt	rejects invalid	on an expected line	
@@ -1771,7 +1771,7 @@ tests/collectionLiterals/operatorOfChecks/typealiasInReturnType.kt	rejects inval
 tests/collectionLiterals/operatorOfChecks/visibilityMismatches.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/operatorOfChecks/wrongNumberOfVarargOverloads.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/operatorRenamedOnImport.kt	accepts valid		
-tests/collectionLiterals/primitiveArrayAsSpreadInAnnotation.disabled.kt	accepts invalid	ARGUMENT_TYPE_MISMATCH	primitiveArrayAsSpreadInAnnotation.disabled.kt:11: ARGUMENT_TYPE_MISMATCH
+tests/collectionLiterals/primitiveArrayAsSpreadInAnnotation.disabled.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/primitiveArrayAsSpreadInAnnotation.kt	accepts valid		
 tests/collectionLiterals/stdlibTypes/acceptSet.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/stdlibTypes/arrayOperatorOf.kt	rejects invalid	on an expected line	
@@ -1800,19 +1800,19 @@ tests/collectionLiterals/stdlibTypes/simpleFallback.kt	rejects invalid	on an exp
 tests/collectionLiterals/stdlibTypes/trickyCases/assertEqualsLikeWithPair.kt	accepts valid		
 tests/collectionLiterals/stdlibTypes/trickyCases/directAndIndirectLowerBound.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/stdlibTypes/trickyCases/expectedIsOutputOfLambda.kt	accepts valid		
-tests/collectionLiterals/stdlibTypes/trickyCases/flexibleCollection.kt	rejects valid	collection literal cannot be resolved: no operator '_' in '_', and '_' is not its subtype	p/main.kt:8: collection literal cannot be resolved: no operator 'of' in 'MutableCollection<String!>', and 'List' is not its subtype
+tests/collectionLiterals/stdlibTypes/trickyCases/flexibleCollection.kt	accepts valid		
 tests/collectionLiterals/stdlibTypes/trickyCases/indirectLowerBound.kt	accepts valid		
 tests/collectionLiterals/stdlibTypes/trickyCases/indirectUpperBound.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/stdlibTypes/trickyCases/nestedCallWithCLMustResolveFully.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/stdlibTypes/trickyCases/orderOfFixationMatters.kt	rejects invalid	on an expected line	
-tests/collectionLiterals/stdlibTypes/trickyCases/secondUnrelatedLowerBound.kt	rejects valid	cannot infer type for type parameter '_'. Specify it explicitly.	secondUnrelatedLowerBound.kt:10: cannot infer type for type parameter 'T'. Specify it explicitly.
+tests/collectionLiterals/stdlibTypes/trickyCases/secondUnrelatedLowerBound.kt	accepts valid		
 tests/collectionLiterals/stdlibTypes/trickyCases/twoLowerBounds.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/stdlibTypes/trickyCases/twoUpperBounds.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/stdlibTypes/trickyCases/upperAndLower.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/stdlibTypes/withElvis.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/stdlibTypes/withTry.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/testsWithEqualityOperator.kt	rejects invalid	on an expected line	
-tests/collectionLiterals/unsignedArrayAsSpreadInAnnotation.disabled.kt	accepts invalid	ARGUMENT_TYPE_MISMATCH	unsignedArrayAsSpreadInAnnotation.disabled.kt:12: ARGUMENT_TYPE_MISMATCH
+tests/collectionLiterals/unsignedArrayAsSpreadInAnnotation.disabled.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/unsignedArrayAsSpreadInAnnotation.kt	accepts valid		
 tests/collectionLiterals/userTypes/capturedExpectedTypes.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/userTypes/collectionLiteralsWithNestedExpressionsInside.kt	rejects invalid	on an expected line	
@@ -1823,7 +1823,7 @@ tests/collectionLiterals/userTypes/companionBlockOfs/kt84559.kt	rejects invalid	
 tests/collectionLiterals/userTypes/companionBlockOfs/simple.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/userTypes/declaredUpperBounds.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/userTypes/deprecatedOfs.kt	rejects invalid	on an expected line	
-tests/collectionLiterals/userTypes/differentFunctionalTypes.kt	accepts invalid	ARGUMENT_TYPE_MISMATCH	differentFunctionalTypes.kt:20: ARGUMENT_TYPE_MISMATCH
+tests/collectionLiterals/userTypes/differentFunctionalTypes.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/userTypes/dnnExpectedTypes.kt	accepts valid		
 tests/collectionLiterals/userTypes/expectedTypeVariableIsLambdaParameter.kt	rejects valid	type mismatch: inferred type is _ but _ was expected	expectedTypeVariableIsLambdaParameter.kt:17: type mismatch: inferred type is MyList<CharSequence> but MyList<String> was expected
 tests/collectionLiterals/userTypes/flexibleExpectedTypes.kt	rejects invalid	on an expected line	
@@ -7362,7 +7362,7 @@ tests/operatorsOverloading/kt45503_1.kt	accepts valid
 tests/operatorsOverloading/kt45503_2.kt	accepts valid		
 tests/operatorsOverloading/kt45503_3.kt	accepts valid		
 tests/operatorsOverloading/missingCompareToTypeMismatchOnInapplicableOperatorFun.kt	rejects invalid	on an expected line	
-tests/operatorsOverloading/operatorAliasedWithTheSameName.kt	rejects valid	variable expected	file2.kt:12: variable expected
+tests/operatorsOverloading/operatorAliasedWithTheSameName.kt	accepts valid		
 tests/operatorsOverloading/operatorCalledByOtherOperatorSyntax.kt	rejects invalid	on an expected line	
 tests/operatorsOverloading/plusAssignOnArray.kt	rejects invalid	on an expected line	
 tests/operatorsOverloading/plusAssignOnLocal.kt	rejects invalid	on an expected line	

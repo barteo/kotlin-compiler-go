@@ -6,3 +6,4 @@ ints 6
 s []
 MyList[MyList[1], MyList[2, 3]]
 [1, 2.5]
+15

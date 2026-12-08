@@ -53,7 +53,15 @@ class Mismatch {
     }
 }
 
+class Old {
+    @Deprecated("", level = DeprecationLevel.ERROR)
+    companion object {
+        operator fun of(vararg s: String): Old = Old()
+    }
+}
+
 fun test() {
+    val o: Old = ["a"] // ERROR 'Old.Companion' is deprecated
     val g: Good = ["a", 1] // ERROR type mismatch
     val c: CharSequence = ['a'] // ERROR collection literal cannot be resolved
     val n: Int = [1] // ERROR collection literal cannot be resolved
