@@ -1375,6 +1375,17 @@ fun test() {
     for ((x, y) in C()) {}
 }
 `, []string{"3:CONFLICTING_OVERLOADS", "4:CONFLICTING_OVERLOADS", "9:COMPONENT_FUNCTION_AMBIGUITY"}},
+		{"a lambda's declared parameter type against an integer literal", `
+fun <T> bar(t: T, x: (T) -> Unit) {}
+fun f() {
+    bar(1) { x: String -> }
+    bar(1) { x: Long -> }
+    bar(1) { x: Any -> }
+    bar(1) { x: Int? -> }
+    bar(1) { x: Byte -> }
+    bar(1000) { x: Byte -> }
+}
+`, []string{"4:EXPECTED_PARAMETER_TYPE_MISMATCH", "9:EXPECTED_PARAMETER_TYPE_MISMATCH"}},
 		{"a lambda's declared parameter type against a fixed variable", `
 data class A(val x: Int, val y: String)
 data class B(val u: Double, val w: Short)

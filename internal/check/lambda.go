@@ -4405,14 +4405,18 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 	declared := false
 	for i, d := range c.declaredParams(l, ft, len(params)) {
 		if d.K != types.Invalid && s.apply(params[i]).HasVars() && !c.isNoInferLambda(l) {
+			// The integer literals passed for a variable must fit the
+			// declared type too: not String of bar(1) { x: String -> }.
 			trial := s.clone()
-			if trial.sub(params[i], d); trial.ok {
+			if trial.sub(params[i], d); trial.ok && trial.litsFitUppers() {
 				*s = *trial
 			} else {
 				want := s.apply(params[i])
 				if want.K == types.TypeVar {
 					if tv := s.byVar[want.Param()]; tv != nil && len(tv.lower) > 0 {
 						want = s.apply(tv.lower[0])
+					} else if tv != nil && len(tv.lits) > 0 {
+						want = s.litType(tv, nil)
 					}
 				}
 				switch j := i - (len(params) - len(l.Params)); {
