@@ -41,7 +41,7 @@ func (c *Checker) componentPos(s *syntax.Destructure, vs *syntax.VarStmt) syntax
 // call of operator function component, which initializes entry vs of
 // destructuring declaration s, isn't resolved, as kotlinc's
 // COMPONENT_FUNCTION_MISSING, where kotlinc reports it (see
-// componentPos).
+// componentPos), and that it is ambiguous, as COMPONENT_FUNCTION_AMBIGUITY.
 func (c *Checker) componentMissing(s *syntax.Destructure, vs *syntax.VarStmt, component string, n int) {
 	var t types.Type
 	if v := s.Stmts[0].Sym; v != nil {
@@ -53,6 +53,13 @@ func (c *Checker) componentMissing(s *syntax.Destructure, vs *syntax.VarStmt, co
 			// could make: kotlinc's COMPONENT_FUNCTION_ON_NULLABLE.
 			e.Name, e.Pos = "COMPONENT_FUNCTION_ON_NULLABLE", c.componentPos(s, vs)
 			e.Msg = fmt.Sprintf("operator call '%s()' cannot be applied to destructuring of nullable type '%s'", component, t)
+			continue
+		}
+		if e.Name == "OVERLOAD_RESOLUTION_AMBIGUITY" && strings.HasSuffix(e.Msg, " candidates for '"+component+"' take ()") {
+			// Several componentN that take nothing, as conflicting
+			// overloads: kotlinc's COMPONENT_FUNCTION_AMBIGUITY.
+			e.Name, e.Pos = "COMPONENT_FUNCTION_AMBIGUITY", c.componentPos(s, vs)
+			e.Msg = fmt.Sprintf("operator function '%s()' is ambiguous for destructuring of type '%s'", component, t)
 			continue
 		}
 		if e.Name != "UNRESOLVED_REFERENCE" || e.Msg != "unresolved reference: "+component {

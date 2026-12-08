@@ -107,6 +107,7 @@ func (c *Checker) tryExpr(x *syntax.Try, want types.Type, valueUsed bool) types.
 		}
 		return c.block(b, want, valueUsed)
 	}
+	c.csrArgTail(x, false, false)
 	result := block(x.Body)
 	ts, bodies := []types.Type{result}, []*syntax.Block{x.Body}
 	if len(x.Catches) > 0 {

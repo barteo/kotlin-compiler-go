@@ -2062,8 +2062,11 @@ type LambdaParam struct {
 	NamesP []Pos         // and their positions
 	Types  []*TypeRef    // and their types, nil where omitted
 	Form   *DestructForm // see Destructure.Form
-	Type   *TypeRef      // nil: from the expected type
-	Sym    *types.VarSym
+	// EntryAnnotations are the annotations of a destructured parameter's
+	// components, { [@A a, b] -> }, as Destructure.Annotations.
+	EntryAnnotations [][]Annotation
+	Type             *TypeRef // nil: from the expected type
+	Sym              *types.VarSym
 	// Mods are the modifiers written on an anonymous function's
 	// parameter, which ignores them: fun (vararg x: Int) {}, and
 	// Annotations its annotations, whose @Suppress the checker reads.

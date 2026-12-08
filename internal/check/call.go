@@ -1704,6 +1704,11 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			}
 			if len(match) == 0 {
 				c.errorf(x.P, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes (%s)", len(cs), name, strings.Join(names, ", "))
+			} else if c.finishCSRPartials(partials) {
+				// The candidates agree but for a simple name in a
+				// generic argument call, foo(id(X)) of foo(MyEnum1) and
+				// foo(MyEnum2): as in K2, the name resolves to nothing,
+				// not the call to several candidates.
 			} else {
 				c.errorf(x.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "ambiguous call: %d candidates for '%s' take (%s)", len(match), name, strings.Join(names, ", "))
 				c.ambiguities++

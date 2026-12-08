@@ -4405,20 +4405,38 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 	declared := false
 	for i, d := range c.declaredParams(l, ft, len(params)) {
 		if d.K != types.Invalid && s.apply(params[i]).HasVars() && !c.isNoInferLambda(l) {
+			// The integer literals passed for a variable must fit the
+			// declared type too: not String of bar(1) { x: String -> }.
 			trial := s.clone()
-			if trial.sub(params[i], d); trial.ok {
+			if trial.sub(params[i], d); trial.ok && trial.litsFitUppers() {
 				*s = *trial
-			} else if sam != nil {
-				// A SAM's lambda has no function type to check against
-				// the expected one: MyFunction { x: Int -> } isn't a
-				// MyFunction<in Number, *>.
+			} else {
 				want := s.apply(params[i])
 				if want.K == types.TypeVar {
 					if tv := s.byVar[want.Param()]; tv != nil && len(tv.lower) > 0 {
 						want = s.apply(tv.lower[0])
+					} else if tv != nil && len(tv.lits) > 0 {
+						want = s.litType(tv, nil)
 					}
 				}
-				c.errorf(l.P, "ARGUMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", d, want)
+				switch j := i - (len(params) - len(l.Params)); {
+				case sam != nil:
+					// A SAM's lambda has no function type to check against
+					// the expected one: MyFunction { x: Int -> } isn't a
+					// MyFunction<in Number, *>.
+					c.errorf(l.P, "ARGUMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", d, want)
+				case want.HasVars() || j < 0 || j >= len(l.Params):
+				case c.subtype(d, want):
+					// As where the expected type is known (checkLambda),
+					// a declared type narrower than it is a mismatch of
+					// the whole function type.
+					c.errorf(l.P, c.lambdaMismatch(l), "expected parameter of type %s", want)
+				default:
+					// T of aList.foo { b: B -> } for fun <T>
+					// Iterable<T>.foo(f: (T) -> Unit), which the receiver
+					// gives, as K2 fixes T before it checks the lambda.
+					c.errorf(l.Params[j].P, "EXPECTED_PARAMETER_TYPE_MISMATCH", "expected parameter of type %s", want)
+				}
 			}
 			params[i], declared = d, true
 		}
@@ -4911,7 +4929,7 @@ func (c *Checker) destructureParams(x *syntax.Lambda) {
 		p.Name = fmt.Sprintf("<destructured%d>", c.temps)
 		id := &syntax.Ident{Name: p.Name}
 		id.P = p.P
-		d := &syntax.Destructure{P: p.P, Names: p.Names, NamesP: p.NamesP, Types: p.Types, Form: p.Form, Init: id}
+		d := &syntax.Destructure{P: p.P, Names: p.Names, NamesP: p.NamesP, Types: p.Types, Annotations: p.EntryAnnotations, Form: p.Form, Init: id}
 		if c.paramDestructs == nil {
 			c.paramDestructs = map[*syntax.Destructure]bool{}
 		}

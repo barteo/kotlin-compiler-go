@@ -2312,7 +2312,7 @@ tests/contextSensitiveResolutionUsingExpectedType/nestedInheritors/equality.kt	s
 tests/contextSensitiveResolutionUsingExpectedType/nestedInheritors/guard.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/nestedInheritors/inWhen.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/nestedInheritors/negatedIs.kt	accepts valid		
-tests/contextSensitiveResolutionUsingExpectedType/nestedInheritors/property.kt	rejects invalid	elsewhere	
+tests/contextSensitiveResolutionUsingExpectedType/nestedInheritors/property.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/basicExampleWithEnumAndWhens.kt	accepts valid		
 tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/classWithoutCompanion.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/differentTrivialExpectedTypeMismatch.kt	rejects invalid	on an expected line	
