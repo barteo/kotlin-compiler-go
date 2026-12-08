@@ -773,6 +773,14 @@ type Checker struct {
 	// aliasCtors are the calls of typealiases' constructors, with their
 	// aliases: see ownParamArg.
 	aliasCtors map[*syntax.Call]*types.AliasSym
+	// invokeClasses are the calls C() by a class's name that call its
+	// static invoke operator, a companion block's, and invokeAliases
+	// those A() by a typealias's name that call an invoke operator of
+	// the object or companion it expands to: K2 reports the class's and
+	// the alias's deprecations there
+	// (ReportDeprecationsOfClassifiersInImplicitInvokes).
+	invokeClasses map[*syntax.Call]*types.ClassSym
+	invokeAliases map[*syntax.Call]*types.AliasSym
 	// aliasInners are the types of the calls of typealiases'
 	// constructors of inner classes whose expansions fix the outer
 	// class's type arguments: Generic<Int>.Inner of GIntI() for

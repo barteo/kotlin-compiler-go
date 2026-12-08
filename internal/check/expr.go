@@ -4484,6 +4484,14 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 		if alt := c.packageClassTaking(name, cls, x); alt != nil {
 			cls = alt
 		}
+		if alias == nil && c.ctorUnusable(cls, x) {
+			if k := c.ctorClassPast(name, x); k != (classifier{}) {
+				alias, cls = k.alias, k.cls
+				if alias != nil {
+					cls = c.aliasClass(alias)
+				}
+			}
+		}
 		if name == "Array" && cls != nil && cls != types.ArrayClass && !cls.External && !c.ctorsTake(cls, x) {
 			cls = types.ArrayClass // kotlin.Array(n) { }, past a class Array of the program's
 		}
@@ -4515,9 +4523,10 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			c.recordAlias(x, a)
 			return c.aliasConstruct(x, a, cls, fn.P, want, sink)
 		}
-		if cls != nil && cls.Object && len(fs) == 0 && c.hasFun(types.ClassType(cls), "invoke", x) {
+		if cls != nil && cls.Object && len(fs) == 0 && !c.hiddenObject(cls) && !hiddenAlias(alias) && c.hasFun(types.ClassType(cls), "invoke", x) {
 			// An object with an invoke operator: Colors() is
 			// Colors.invoke().
+			c.recordInvokeAlias(x, alias)
 			x.Fun = objectIdent(cls, fn.P)
 			return c.invokeValue(x, types.ClassType(cls), want, sink)
 		}

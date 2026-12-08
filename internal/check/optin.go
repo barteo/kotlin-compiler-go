@@ -1806,6 +1806,18 @@ func (w *optWalker) call(n *syntax.Call) {
 		}
 	}
 	w.javaPrivateKotlin(n, p)
+	if cls := w.c.invokeClasses[n]; cls != nil {
+		// C() of a class's static invoke operator: the class is named.
+		w.require(p, w.o.classMarkers(cls))
+		w.deprecatedUse(p, cls.DisplayName(), classDepr(cls))
+	}
+	if a := w.c.invokeAliases[n]; a != nil {
+		// A() of the invoke operator of what typealias A expands to.
+		w.require(p, w.o.aliasMarkers(a, 0))
+		if d, ok := a.Decl.(*syntax.TypeAliasDecl); ok {
+			w.deprecatedUse(p, a.Name, notHidden(deprecation(d.Annotations)))
+		}
+	}
 	if n.Ctor != nil {
 		w.kotlinActual(n.Pos(), n.Ctor)
 		w.require(p, w.o.classMarkers(n.Ctor))

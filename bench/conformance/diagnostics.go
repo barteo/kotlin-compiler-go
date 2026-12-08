@@ -81,7 +81,21 @@ func diagSkip(t *test) string {
 	if r := foreignSkip(t); r != "" {
 		return r
 	}
+	if frontendCrash[t.path] {
+		return "kotlinc crashes"
+	}
 	return ""
+}
+
+// frontendCrash are the tests that stop at FRONTEND by their
+// RUN_PIPELINE_TILL but mark no error, because kotlinc's frontend crashes
+// on them (the test has a .fail file): they say neither that kotlinc
+// accepts the code nor that it rejects it. kotlinc 2.5.0 throws
+// "anonymous function ... not analyzed" for an anonymous function a
+// lambda returns, for overloads that EagerLambdaAnalysis chooses between
+// (KT-86325).
+var frontendCrash = map[string]bool{
+	"tests/callResolution/eagerLambdaAnalysis/suspendAndSamWithAnonymFun.kt": true,
 }
 
 // isDisabledVariant reports whether t is the .disabled.kt variant of a
@@ -932,15 +946,20 @@ func (c *diagConfig) pipelineUnchecked(t *test) bool {
 // which gets no version overload (KT-87505), calls whose arguments
 // context-sensitive resolution resolves, by their bounds, and a context
 // property chosen over an extension property of a lambda receiver with
-// EagerLambdaAnalysis.
+// EagerLambdaAnalysis, a call that context-sensitive resolution resolves
+// past an extension that a star import brings in (KT-89822), and a
+// @JvmRecord class with a companion block, whose statics are no fields of
+// the record (KT-89457).
 var staleFrontend = map[string]bool{
-	"tests/callResolution/eagerLambdaAnalysis/propertyContextVsExtensionReceiver.kt":                                     true,
-	"tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/boundsFromShallowDependencies.kt": true,
-	"tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/typeVariableExpectedType.kt":      true,
-	"tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/bound.kt":                                    true,
-	"tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/overload.kt":                                 true,
-	"tests/j+k/missingTypeOfParameterInFakeOverride_1.kt":                                                                true,
-	"testsWithStdLib/versionOverloads/valueClassSecondaryConstructor.kt":                                                 true,
+	"tests/callResolution/eagerLambdaAnalysis/propertyContextVsExtensionReceiver.kt":                                                  true,
+	"tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/boundsFromShallowDependencies.kt":              true,
+	"tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/typeVariableExpectedType.kt":                   true,
+	"tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/bound.kt":                                                 true,
+	"tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/overload.kt":                                              true,
+	"tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/shadowedByUnrelatedExtensionCompanionBlocksStarImport.kt": true,
+	"tests/j+k/missingTypeOfParameterInFakeOverride_1.kt":                                                                             true,
+	"tests/testsWithJava17/jvmRecord/companionBlockMembers.kt":                                                                        true,
+	"testsWithStdLib/versionOverloads/valueClassSecondaryConstructor.kt":                                                              true,
 }
 
 // backendCrash are the tests that stop before CODEGEN by their

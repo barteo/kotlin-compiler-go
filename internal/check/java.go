@@ -4055,6 +4055,10 @@ func (c *Checker) staticInvokes(cls *types.ClassSym, x *syntax.Call) bool {
 // staticInvoke checks call x of class cls, at p, as the call of its
 // static invoke operator, C.invoke(x).
 func (c *Checker) staticInvoke(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, want types.Type, sink *system) types.Type {
+	if c.invokeClasses == nil {
+		c.invokeClasses = map[*syntax.Call]*types.ClassSym{}
+	}
+	c.invokeClasses[x] = cls
 	return c.staticInvoke1(x, cls, "invoke", p, want, sink)
 }
 
@@ -4240,6 +4244,13 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 	if cls.Array {
 		return c.arrayConstruct(x, cls, want, sink)
 	}
+	if cls.Object && c.hiddenObject(cls) {
+		// An object deprecated with level HIDDEN, which resolution
+		// skips, as K2's: it can't be invoked.
+		c.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference: %s", cls.DisplayName())
+		c.args(x, nil)
+		return types.InvalidType
+	}
 	if cls.Object && c.companionInvokes(cls, x) {
 		// An object's invoke operator: E.f() for an object f with
 		// operator fun invoke() is E.f.invoke().
@@ -4353,10 +4364,29 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 	if !cls.External {
 		c.checkClassVisible(cls, p)
 		ctors := c.visibleCtors(cls)
-		if c.staticInvokes(cls, x) && !c.ctorsTakeArgs(ctors, x) {
+		if cls.Interface {
+			// An interface has no constructor: I() calls its companion's
+			// invoke operator.
+			ctors = nil
+		}
+		// The invoke operators of a class, a typealias or a companion
+		// deprecated with level HIDDEN are no candidates (KT-82456): the
+		// call is of the constructors, which may be invisible.
+		alias := c.aliasCtors[x]
+		hidden := c.hiddenObject(cls) || hiddenAlias(alias)
+		if !hidden && c.staticInvokes(cls, x) && !c.ctorsTakeArgs(ctors, x) {
+			c.recordInvokeAlias(x, alias)
 			return c.staticInvoke(x, cls, p, want, sink)
 		}
-		if comp := cls.Companion; comp != nil && c.companionInvokes(comp, x) && !c.ctorsTakeArgs(ctors, x) {
+		if comp := cls.Companion; cls.Interface && comp != nil && !hidden && c.hiddenObject(comp) {
+			// An interface whose companion is hidden: its name is no
+			// value, as K2's, and has no constructor.
+			c.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference: %s", simpleName(cls))
+			c.args(x, nil)
+			return types.InvalidType
+		}
+		if comp := cls.Companion; comp != nil && !hidden && !c.hiddenObject(comp) && c.companionInvokes(comp, x) && !c.ctorsTakeArgs(ctors, x) {
+			c.recordInvokeAlias(x, alias)
 			// The companion's invoke operator, as kotlinc calls it when
 			// no constructor it sees takes the arguments: A(x) is
 			// A.Companion.invoke(x), a member or an extension, also for
