@@ -226,7 +226,7 @@ func TestLibrariesLayers(t *testing.T) {
 				where := fmt.Sprintf("%s, round %d, step %d", mode, round, i)
 				os.RemoveAll(aOut)
 				dir := t.TempDir()
-				if err := Compile([]string{write(dir, s.a)}, Options{OutDir: aOut, Jobs: 1, ClassPath: []string{lib}, ModuleName: "a"}); err != nil {
+				if err := Compile([]string{write(dir, s.a)}, Options{OutDir: aOut, Jobs: 1, ClassPath: []string{lib}, ModuleName: "a", AllowKotlinPackage: true}); err != nil {
 					t.Fatalf("%s: module a: %v", where, err)
 				}
 				bSrc := write(t.TempDir(), s.b)

@@ -48,6 +48,8 @@ func (c *Checker) subtype1(t, u types.Type) bool {
 	switch {
 	case t == u, t.K == types.Invalid, u.K == types.Invalid, t.K == types.Nothing:
 		return true
+	case t.IsUnion() || u.IsUnion():
+		return c.unionSubtype(t, u)
 	case c.numericSub && numericSubtype(t, u):
 		return true
 	case nothingInter(t):
@@ -120,6 +122,9 @@ func (c *Checker) subtype1(t, u types.Type) bool {
 	case types.Any:
 		return true
 	case types.Class:
+		if u.C == c.u.nonError && u.C != nil {
+			return c.isNonError(t)
+		}
 		if t.K == types.Class && t.C == u.C.ArityOf && len(t.C.TypeParams) == 0 {
 			// A class without type parameters, as one of another
 			// module's of its name with some: K2 compares the arguments

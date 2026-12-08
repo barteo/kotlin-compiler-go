@@ -118,6 +118,12 @@ func (c *Checker) expr(x syntax.Expr, want types.Type) types.Type {
 		}
 	case *syntax.Call:
 		t = c.condReturnsType(x, t)
+		if m, ok := x.Fun.(*syntax.Member); ok && m.ErrorSafe {
+			t = c.errorSafeResult(m, t)
+		}
+	}
+	if m, ok := x.(*syntax.Member); ok && m.ErrorSafe {
+		t = c.errorSafeResult(m, t)
 	}
 	if obj := objectNamed(x); obj != nil && c.objectSyms[obj] != nil && t == types.ClassType(obj) {
 		// An object smart cast to a type parameter, Some after Some is T,
@@ -3262,6 +3268,9 @@ func (c *Checker) callReceiver(fn *syntax.Member, call *syntax.Call, want types.
 		return types.InvalidType, nil, false
 	}
 	t = c.castView(fn.X, t, fn.Name)
+	if b, ok := c.unionView(fn, t); ok {
+		fn.X, t = checked(fn.X, b), b
+	}
 	if b, ok := c.intersectionView(t, fn.Name); ok {
 		if types.MayBeNull(t) {
 			b = b.Nullable()
@@ -3812,6 +3821,9 @@ func (c *Checker) member1(x *syntax.Member) types.Type {
 		return types.InvalidType
 	}
 	xt = c.castView(x.X, xt, x.Name)
+	if b, ok := c.unionView(x, xt); ok {
+		x.X, xt = checked(x.X, b), b
+	}
 	if b, ok := c.intersectionView(xt, x.Name); ok {
 		if types.MayBeNull(xt) {
 			b = b.Nullable()

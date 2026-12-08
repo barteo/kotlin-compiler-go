@@ -39,7 +39,7 @@ func (l *lowerer) typeWith(n psi.NodeRef, recv bool) (*syntax.TypeRef, []syntax.
 		case psi.KindMODIFIER_LIST:
 			mods = append(mods, c)
 		case psi.KindUSER_TYPE, psi.KindFUNCTION_TYPE, psi.KindNULLABLE_TYPE, psi.KindDYNAMIC_TYPE,
-			psi.KindINTERSECTION_TYPE, psi.KindTYPE_REFERENCE:
+			psi.KindINTERSECTION_TYPE, psi.KindUNION_TYPE, psi.KindTYPE_REFERENCE:
 			elem = c
 		case psi.KindQUEST:
 			quest = c
@@ -167,6 +167,16 @@ func (l *lowerer) typeElem(n psi.NodeRef, recv bool) *syntax.TypeRef {
 		}
 		t.And = l.typeRef(right)
 		return t
+	case psi.KindUNION_TYPE:
+		// A | E1 | E2: the union of a value's type and errors.
+		u := &syntax.TypeRef{}
+		for _, c := range kids(n) {
+			if c.NumericKind() == psi.KindTYPE_REFERENCE {
+				u.Union = append(u.Union, l.typeRef(c))
+			}
+		}
+		u.P = u.Union[0].P
+		return u
 	case psi.KindFUNCTION_TYPE:
 		ft := &syntax.TypeRef{P: l.pos(n)}
 		record(l, ft, n)

@@ -15,6 +15,7 @@ func TestDefaults(t *testing.T) {
 		ContextSensitiveResolutionUsingExpectedType:              false,
 		EagerLambdaAnalysis:                                      false,
 		InferThrowableTypeParameterToUpperBound:                  false,
+		RichErrors:                                               false,
 	} {
 		if got := s.On(f); got != want {
 			t.Errorf("%s: on = %v, want %v", f, got, want)

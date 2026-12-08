@@ -348,7 +348,7 @@ func (b *builder) restoreJoiningComplexTokensState() {
 func (b *builder) joining() bool { return b.join[len(b.join)-1] }
 
 func isComplexToken(k Kind) bool {
-	return k == KindSAFE_ACCESS || k == KindELVIS || k == KindEXCLEXCL
+	return k == KindSAFE_ACCESS || k == KindERROR_SAFE_ACCESS || k == KindELVIS || k == KindEXCLEXCL
 }
 
 func (b *builder) joinedTokenType(raw Kind, steps int) Kind {
@@ -359,6 +359,10 @@ func (b *builder) joinedTokenType(raw Kind, steps int) Kind {
 			return KindSAFE_ACCESS
 		case KindCOLON:
 			return KindELVIS
+		}
+	case KindOR:
+		if b.rawLookup(steps) == KindDOT {
+			return KindERROR_SAFE_ACCESS
 		}
 	case KindEXCL:
 		if b.rawLookup(steps) == KindEXCL {
@@ -399,6 +403,8 @@ func (b *builder) tokenText() (string, bool) {
 		return "?:", true
 	case KindSAFE_ACCESS:
 		return "?.", true
+	case KindERROR_SAFE_ACCESS:
+		return "|.", true
 	}
 	return b.rawTokenText()
 }

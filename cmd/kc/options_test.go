@@ -49,6 +49,8 @@ func TestOptionFlags(t *testing.T) {
 		{[]string{"-Xcompanion-blocks"}, 0, ""},
 		{[]string{"-Xcompanion-blocks-and-extensions"}, 0, ""},
 		{[]string{"-XXLanguage:+CompanionExtensions"}, 0, "kc: warning: following manually enabled features will force generation of pre-release binaries: CompanionExtensions"},
+		{[]string{"-XXLanguage:+RichErrors"}, 0, "kc: warning: following manually enabled features will force generation of pre-release binaries: RichErrors"},
+		{[]string{"-Xallow-kotlin-package"}, 0, ""},
 		{[]string{"-XXLanguage:+MultiPlatformProjects"}, 2, "kc: error: -XXLanguage:+MultiPlatformProjects: kc doesn't support turning the language feature MultiPlatformProjects on"},
 		{[]string{"-XXLanguage:-ContextParameters"}, 2, "kc: error: -XXLanguage:-ContextParameters: kc doesn't support turning the language feature ContextParameters off"},
 	} {

@@ -240,7 +240,7 @@ func commonSkip(t *test) string {
 		}
 	}
 	for _, d := range []string{"LANGUAGE_VERSION", "FREE_COMPILER_ARGS", "ASSERTIONS_MODE", "ALLOW_KOTLIN_PACKAGE"} {
-		if t.has(d) {
+		if t.has(d) && !(d == "ALLOW_KOTLIN_PACKAGE" && allowsKotlinPackage(t)) {
 			return d
 		}
 	}

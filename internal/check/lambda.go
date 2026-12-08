@@ -1723,6 +1723,12 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 		c.args(x, nil)
 		return ft
 	}
+	if ft.IsUnion() {
+		// A union invoked, as kotlinc has it, is a nullable value of
+		// its primary type invoked.
+		prim, _ := types.UnionParts(ft)
+		ft = prim.Nullable()
+	}
 	if m, ok := x.Fun.(*syntax.Member); ok && x.Operator {
 		// a + b is a.plus(b) for a function plus, not a property's
 		// value invoked.
@@ -2048,6 +2054,10 @@ func (c *Checker) checkFunInterface(d *syntax.ClassDecl) {
 // in Kotlin, other Kotlin interfaces aren't converted, as mockk's Answer,
 // for which answers { ... } takes the function type overload.
 func (c *Checker) samTarget(p types.Type) (*types.FunSym, types.Type) {
+	if p.IsUnion() {
+		// Sam | E takes a lambda for its primary type.
+		p, _ = types.UnionParts(p)
+	}
 	t := p.NonNull()
 	if t.K != types.Class {
 		return nil, types.InvalidType

@@ -112,6 +112,7 @@ var possibleTargets = map[string]tgt{
 	"annotation":  tAnnotationClass,
 	"const":       tMemberProperty | tTopLevelProperty | tCompanionMemberProperty | tCompanionExtProperty,
 	"value":       tClassOnly,
+	"error":       tClassOnly | tLocalClass | tStandaloneObject,
 }
 
 // allowedParents are the declarations a modifier may be written inside,
