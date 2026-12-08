@@ -1781,7 +1781,7 @@ tests/collectionLiterals/stdlibTypes/collectionLiteralsAsVarargArgument.kt	accep
 tests/collectionLiterals/stdlibTypes/contains.kt	accepts valid		
 tests/collectionLiterals/stdlibTypes/fallbackInWhen.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/stdlibTypes/filterTo.kt	rejects invalid	on an expected line	
-tests/collectionLiterals/stdlibTypes/flatMap.disabled.kt	rejects valid	cannot infer type for type parameter '_'. Specify it explicitly.	flatMap.disabled.kt:31: cannot infer type for type parameter 'T'. Specify it explicitly.
+tests/collectionLiterals/stdlibTypes/flatMap.disabled.kt	accepts valid		
 tests/collectionLiterals/stdlibTypes/flatMap.kt	rejects invalid	elsewhere	
 tests/collectionLiterals/stdlibTypes/flexibleExpectedTypes.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/stdlibTypes/incorrectCollections.kt	rejects invalid	on an expected line	

@@ -4670,6 +4670,9 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 				// A callable reference it ends with is K2's inapplicable
 				// candidate: runLike { ::callable } for a String.
 				c.assignable(bt, captured(bt, ret, rr), resultPos(l), "INAPPLICABLE_CANDIDATE")
+			} else if lit := c.tailCL(l); lit != nil && c.clMismatch(lit, captured(bt, ret, rr)) {
+				// A collection literal's elements are reported, as the
+				// arguments of its operator of.
 			} else {
 				c.resultAssignable(l, bt, captured(bt, ret, rr), resultPos(l), resultMismatch(l))
 			}

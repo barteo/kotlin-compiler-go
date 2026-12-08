@@ -124,13 +124,21 @@ func (c *Checker) elvisRight(y syntax.Expr, want, xt types.Type, hint bool) type
 	if !hint {
 		// The elvis's expected type.
 		yt := c.value(y, want)
-		if c.cannotInferSince(n) && retryableCall(y) && xt.K != types.Invalid && xt.NonNull() != want {
+		if c.cannotInferSince(n) && retryableCall(y) && c.clArg(y) == nil && xt.K != types.Invalid && xt.NonNull() != want {
 			c.errs = c.errs[:n]
 			yt = c.value(y, xt.NonNull())
 		}
 		return yt
 	}
 	yt := c.value(y, want)
+	if lit := c.clArg(y); lit != nil && len(c.errs) > n {
+		// A collection literal is of the left side's class, as
+		// kotlinc's argument for elvis's K, whose lower bound it is:
+		// mutableSetOf("!") of a ?: ["!"] for a MutableSet<Int>? a.
+		c.errs = c.errs[:n]
+		c.clBranchPlan(lit, want)
+		return c.value(y, noWant)
+	}
 	if len(c.errs) == n || !simpleExpr(y) {
 		return yt
 	}
@@ -195,6 +203,10 @@ func (c *Checker) elvisRightFirst(y syntax.Expr) (types.Type, bool) {
 		return types.NothingType.Nullable(), true
 	case *syntax.StringLit, *syntax.IntLit, *syntax.DoubleLit, *syntax.FloatLit, *syntax.CharLit, *syntax.BoolLit:
 		// A literal's type is its own: T of nullable() ?: "d" is a String.
+	case *syntax.Call:
+		if c.clArg(y) == nil && !simpleExpr(y) {
+			return types.InvalidType, false
+		}
 	default:
 		if !simpleExpr(y) {
 			return types.InvalidType, false

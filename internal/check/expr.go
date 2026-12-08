@@ -1091,6 +1091,11 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 			// Nothing gives the left call's variables, but K2's K is fixed
 			// from the right side first, and the call's result is below it:
 			// V of fun <V : A> test(): V? is Nothing in test() ?: error("").
+			if lit := c.clArg(x.Y); lit != nil {
+				// A collection literal of the left side's class: T of
+				// nullableSet() ?: [1, 2] is setOf's Int.
+				c.clBranchPlan(lit, xt.NonNull())
+			}
 			if yt, ok := c.elvisRightFirst(x.Y); ok {
 				c.errs = c.errs[:n]
 				xt = c.safeUnit(x.X, c.value(x.X, starsBounded(yt).Nullable()))
@@ -1138,7 +1143,15 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 			// elvis nullable, as in a ?: b.let { it.firstOrNull() }.
 			saved := c.operator
 			c.operator = x
-			yt = c.elvisRight(x.Y, yw, xt, true) // see expected.go
+			if lit := c.clArg(x.Y); lit != nil && yw.Has(func(t types.Type) bool { return t.K == types.Invalid }) {
+				// A collection literal of the class of a left side whose
+				// call can't infer its variables: [] of
+				// myNullableList() ?: [] can't infer its own either.
+				c.clBranchPlan(lit, yw)
+				yt = c.value(x.Y, noWant)
+			} else {
+				yt = c.elvisRight(x.Y, yw, xt, true) // see expected.go
+			}
 			c.operator = saved
 		} else {
 			yt = c.elvisRight(x.Y, want, xt, false)
@@ -1347,6 +1360,10 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 		if branching(x.Y) {
 			// As in Kotlin, an if or a when compared is resolved on its
 			// own, as equals' argument: s == if (c) 10 else "20".
+			yWant = noWant
+		}
+		if c.clArg(x.Y) != nil {
+			// So is a collection literal, as listOf's: list == ["!"].
 			yWant = noWant
 		}
 		if signedIntLit(x.Y) && !c.plugin {
@@ -5922,11 +5939,21 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 	var exits []*branchExit
 	defer func() { c.merge(vars, exits) }()
 	var pending []pendingBranch
-	c.push()
-	c.scope.narrows = whenTrue
-	exits = append(exits, c.watchExit(vars))
-	thenT := c.ifBranch(x.Then, want, valueUsed, sink == nil, &pending)
-	c.pop()
+	// A collection literal without an expected type takes its class from
+	// the other branch's type, which is checked first.
+	thenCL, elseCL := c.clBranch(x.Then), c.clBranch(x.Else)
+	deferThen := want.K == types.Invalid && sink == nil && thenCL != nil && x.Else != nil && elseCL == nil
+	thenT := types.NothingType
+	var thenExit *branchExit
+	if deferThen {
+		exits = append(exits, nil)
+	} else {
+		c.push()
+		c.scope.narrows = whenTrue
+		exits = append(exits, c.watchExit(vars))
+		thenT = c.ifBranch(x.Then, want, valueUsed, sink == nil, &pending)
+		c.pop()
+	}
 	if x.Else == nil {
 		exits = append(exits, c.startExit(vars, whenFalse))
 		if len(c.pclaRuns) > 0 && (valueUsed || c.pclaLambdaTail(x)) {
@@ -5946,9 +5973,21 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 	c.scope.narrows = whenFalse
 	exits = append(exits, c.watchExit(vars))
 	done := c.csrBranch(x.Else, valueUsed, thenT)
+	if want.K == types.Invalid && sink == nil && elseCL != nil && thenCL == nil {
+		c.clBranchPlan(elseCL, pendingType(pending, x.Then, thenT))
+	}
 	elseT := c.ifBranch(x.Else, lambdaBranchWant(x.Else, thenT, want, valueUsed), valueUsed, sink == nil, &pending)
 	done()
 	c.pop()
+	if deferThen {
+		c.push()
+		c.scope.narrows = whenTrue
+		thenExit = c.watchExit(vars)
+		exits[0] = thenExit
+		c.clBranchPlan(thenCL, pendingType(pending, x.Else, elseT))
+		thenT = c.ifBranch(x.Then, want, valueUsed, sink == nil, &pending)
+		c.pop()
+	}
 	if len(c.pclaRuns) > 0 && (valueUsed || c.pclaLambdaTail(x)) {
 		c.pclaFailedBranches(x.P, x.Then, x.Else)
 	}
@@ -6680,7 +6719,12 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 					}
 				}
 			case x.Subject != nil:
-				ct := c.csrCompared(cond.X, st)
+				cw := st
+				if c.clArg(cond.X) != nil {
+					// A collection literal compared is listOf's, as with ==.
+					cw = noWant
+				}
+				ct := c.csrCompared(cond.X, cw)
 				c.csrAmbiguity(cond.X, st)
 				cond.OpType = types.InvalidType
 				if nt := subjType(); hasSubj && floatOf(st).K == types.Invalid && floatOf(ct).K != types.Invalid && (nt.K == types.Double || nt.K == types.Float) {
