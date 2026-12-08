@@ -113,6 +113,9 @@ func (c *Checker) csrValue(x *syntax.Ident, want types.Type) (types.Type, bool) 
 	if !c.csrOn() {
 		return types.InvalidType, false
 	}
+	if c.csrUntargeted[x] {
+		return types.InvalidType, false
+	}
 	var t types.Type
 	var ok bool
 	if lows, found := c.csrBranches[x]; found {
@@ -132,6 +135,41 @@ func (c *Checker) csrValue(x *syntax.Ident, want types.Type) (types.Type, bool) 
 		return types.InvalidType, true
 	}
 	return t, ok
+}
+
+// csrBranchTails returns the simple names that end the lambdas of block
+// b's value, a branch's, through the arguments of its calls: Y of
+// id(id { Y }). As a branch of an if or a when without an expected type
+// is an argument of K2's synthetic call, whose variable the lambda's
+// postponed name blocks from fixing, the other branches' type doesn't
+// resolve them: Y of when { a -> fun(): E = E.X; else -> id(id { Y }) }.
+func csrBranchTails(b *syntax.Block) []*syntax.Ident {
+	var out []*syntax.Ident
+	var walk func(x syntax.Expr, inLambda bool)
+	walk = func(x syntax.Expr, inLambda bool) {
+		switch x := x.(type) {
+		case *syntax.Ident:
+			if inLambda && !x.Grouped {
+				out = append(out, x)
+			}
+		case *syntax.Call:
+			for _, a := range x.Args {
+				walk(a, inLambda)
+			}
+		case *syntax.Lambda:
+			if x.Ref == nil && x.Body != nil && len(x.Body.Stmts) > 0 {
+				if es, ok := x.Body.Stmts[len(x.Body.Stmts)-1].(*syntax.ExprStmt); ok {
+					walk(es.X, true)
+				}
+			}
+		}
+	}
+	if b != nil && len(b.Stmts) > 0 {
+		if es, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt); ok {
+			walk(es.X, false)
+		}
+	}
+	return out
 }
 
 // csrArgTail notes the simple names that end x's branches, through

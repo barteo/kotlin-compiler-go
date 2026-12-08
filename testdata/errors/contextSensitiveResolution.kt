@@ -53,3 +53,21 @@ fun branches(b: Boolean) {
     pick(id(DARK)) // ERROR cannot infer type
     pick(id(RED)) // ERROR unresolved reference
 }
+
+class Contra<in T>(val a: @UnsafeVariance T)
+
+// A branch's lambda that only the other branches' type gives an expected
+// type doesn't resolve its names by it, as K2's synthetic call doesn't
+// fix its variable until the names are resolved (KT-85842); nor does a
+// value read through a redundant in projection, which is Any?.
+fun untargeted(b: Boolean, arg: Contra<in Shape>) {
+    val f: () -> Color = id(id { BLUE })
+    val g = when {
+        b -> fun(): Color = Color.RED
+        else -> id(id { BLUE }) // ERROR unresolved reference
+    }
+    when (arg.a) {
+        is Square -> 0 // ERROR unresolved
+        else -> 1
+    }
+}

@@ -6271,7 +6271,21 @@ func (c *Checker) completeBranches(pending []pendingBranch, result, want types.T
 		if p.scope != nil {
 			c.scope = p.scope
 		}
+		var untargeted []*syntax.Ident
+		if want.K == types.Invalid && target.K != types.Invalid && c.csrOn() {
+			// See csrBranchTails.
+			untargeted = csrBranchTails(p.body)
+			for _, id := range untargeted {
+				if c.csrUntargeted == nil {
+					c.csrUntargeted = map[*syntax.Ident]bool{}
+				}
+				c.csrUntargeted[id] = true
+			}
+		}
 		c.runLambdas(p.sys, false)
+		for _, id := range untargeted {
+			delete(c.csrUntargeted, id)
+		}
 		c.scope = saved
 		p.sys.finish()
 		if forced && slices.Contains(p.free.joined, p.sys) {

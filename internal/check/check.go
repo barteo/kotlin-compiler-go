@@ -482,6 +482,10 @@ type Checker struct {
 	// name ends, by which it resolves as by its expected type (see
 	// csrBranch).
 	csrBranches map[*syntax.Ident][]types.Type
+	// csrUntargeted are the simple names that end the lambdas of a
+	// branch completed with only the other branches' type, which K2
+	// doesn't resolve by it (see csrBranchTails).
+	csrUntargeted map[*syntax.Ident]bool
 	// csrArgWants are the expected types of the simple names passed to a
 	// call with several candidates that resolve only by them (see
 	// csrPlainCandidates).
