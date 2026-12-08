@@ -221,10 +221,21 @@ func (c *Checker) jvmFieldApplicable(d *syntax.PropDecl, owner *types.ClassSym) 
 		}
 	}
 	inapplicable := func(why string) { c.errorf(a.P, "INAPPLICABLE_JVM_FIELD", "JvmField %s", why) }
+	const ifaceFields = "could be applied only if all interface companion properties are 'public final val' with '@JvmField' annotation"
+	// A companion block's property, a static field of its class, also
+	// in an interface.
+	blk := d.Sym != nil && d.Sym.CompanionBlock
+	if blk && owner != nil && owner.Interface {
+		defer func() {
+			if !c.interfaceCompanionFields(owner) {
+				inapplicable(ifaceFields)
+			}
+		}()
+	}
 	switch {
 	case d.Field != nil:
 		inapplicable("cannot be applied to a delegated property")
-	case d.Abstract || owner != nil && owner.Interface || d.Sym != nil && !d.Sym.HasField():
+	case d.Abstract || owner != nil && owner.Interface && !blk || d.Sym != nil && !d.Sym.HasField():
 		if a.Target != "" {
 			// Without one, it's reported as any annotation of fields is
 			// on a property without one, by annotationTarget.
@@ -242,22 +253,29 @@ func (c *Checker) jvmFieldApplicable(d *syntax.PropDecl, owner *types.ClassSym) 
 		inapplicable("cannot be applied to a property with a custom accessor")
 	case owner != nil && owner.CompanionOf != nil && owner.CompanionOf.Annotation:
 		inapplicable("cannot be applied to a property of a companion object of an annotation class")
-	case owner != nil && owner.CompanionOf != nil && owner.CompanionOf.Interface && !c.interfaceCompanionFields(owner):
-		inapplicable("could be applied only if all interface companion properties are 'public final val' with '@JvmField' annotation")
+	case owner != nil && owner.CompanionOf != nil && owner.CompanionOf.Interface && !c.interfaceCompanionFields(owner.CompanionOf):
+		inapplicable(ifaceFields)
 	case d.Sym != nil && c.valueClassType(d.Sym.Type):
 		inapplicable("cannot be applied to a property of an inline class type")
 	}
 }
 
-// interfaceCompanionFields reports whether every property of companion,
-// an interface's companion object, is a public final val with @JvmField,
-// as kotlinc requires of any of them to be a field.
-func (c *Checker) interfaceCompanionFields(companion *types.ClassSym) bool {
-	cd, ok := companion.Decl.(*syntax.ClassDecl)
-	if !ok {
-		return true
+// interfaceCompanionFields reports whether every property of interface
+// iface's companion object and companion blocks is a public final val
+// with @JvmField, as kotlinc requires of any of them to be a field.
+func (c *Checker) interfaceCompanionFields(iface *types.ClassSym) bool {
+	var members []syntax.Decl
+	if comp := iface.Companion; comp != nil {
+		if cd, ok := comp.Decl.(*syntax.ClassDecl); ok {
+			members = append(members, cd.Members...)
+		}
 	}
-	for _, m := range cd.Members {
+	if id, ok := iface.Decl.(*syntax.ClassDecl); ok {
+		for _, b := range companionBlocks(id) {
+			members = append(members, b.Members...)
+		}
+	}
+	for _, m := range members {
 		if pd, ok := m.(*syntax.PropDecl); ok && (pd.Mutable || pd.Visibility != syntax.Public || pd.Open || pd.Find("", "JvmField") == nil) {
 			return false
 		}

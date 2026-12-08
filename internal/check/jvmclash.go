@@ -25,6 +25,9 @@ type jvmMember struct {
 	static  bool
 	private bool
 	synth   bool // a method that kotlinc adds: foo$default, a @JvmOverloads overload, values()
+	// block is set for an inherited static of a superclass's companion
+	// block, which only the statics of the class's own blocks clash with.
+	block bool
 	// via is the Java method that overrides an inherited Kotlin member,
 	// which Kotlin sees as that member.
 	via *types.FunSym
@@ -68,6 +71,9 @@ func (c *Checker) classMembers(d *syntax.ClassDecl) []jvmMember {
 				}
 				if m.Recv == nil {
 					pos, gp, sp := propPositions(m)
+					if m.Sym.CompanionBlock {
+						pos, gp, sp = keywordPositions(m, pos, gp, sp)
+					}
 					out = c.propMembers(out, m.Sym, m.Visibility == syntax.Private, pos, gp, sp)
 				} else if m.Getter != nil && m.Getter.Sym != nil {
 					out = extPropMembers(out, m)
@@ -124,6 +130,20 @@ func (c *Checker) classMembers(d *syntax.ClassDecl) []jvmMember {
 		out = append(out, jvmMember{sig: "field INSTANCE:L" + cls.Name + ";", pos: d.P, static: true, synth: true})
 	}
 	return out
+}
+
+// keywordPositions returns propPositions' positions of property d, pos,
+// get and set, with the property's own at its val or var keyword: a
+// static of a companion block or a @JvmStatic copy, which kotlinc
+// reports without annotations and modifiers.
+func keywordPositions(d *syntax.PropDecl, pos, get, set syntax.Pos) (syntax.Pos, syntax.Pos, syntax.Pos) {
+	if get == pos {
+		get = d.P
+	}
+	if set == pos {
+		set = d.P
+	}
+	return d.P, get, set
 }
 
 // propPositions returns where kotlinc reports a clash of property d,
@@ -238,6 +258,11 @@ func (c *Checker) funMembers(out []jvmMember, d *syntax.FunDecl, cls *types.Clas
 	}
 	static := cls == nil || f.Static
 	pos := d.Start(d.P)
+	if f.CompanionBlock {
+		// A companion block's static, which kotlinc reports at its fun
+		// keyword, without annotations and modifiers.
+		pos = d.P
+	}
 	out = append(out, jvmMember{sig: types.InstanceJVM(f) + desc, pos: pos, fun: f, static: static, private: d.Visibility == syntax.Private})
 	versions := map[string]bool{}
 	if !f.Abstract && (cls == nil || !cls.Interface && !cls.Value) {
@@ -332,6 +357,19 @@ func (c *Checker) sameMember(this types.Type, a, b *jvmMember) bool {
 		return a.extProp == b.extProp && a.setter == b.setter && c.sameParams(this, a.fun, b.fun)
 	}
 	return a.fun.Name == b.fun.Name && c.sameParams(this, a.fun, b.fun)
+}
+
+// blockHides reports whether m, a function of a companion block of
+// class this, has the Kotlin signature of g, an instance function the
+// class inherits, which kotlinc takes for no clash: the static only
+// hides it in the class's scope.
+func (c *Checker) blockHides(this types.Type, m, g *jvmMember) bool {
+	if !m.static || m.synth || m.fun == nil || !m.fun.CompanionBlock || g.fun == nil || g.prop != nil || m.fun.Name != g.fun.Name {
+		return false
+	}
+	f := *m.fun
+	f.Static = g.fun.Static
+	return c.sameParams(this, &f, g.fun)
 }
 
 // overridesViaJava reports whether own function m of class cls overrides
@@ -430,8 +468,14 @@ func (c *Checker) inheritedMembers(cls *types.ClassSym) []jvmMember {
 			return true
 		}
 		for _, m := range c.classMembers(sd) {
-			if !m.static && !m.private && !m.field() && (m.fun != nil || m.prop != nil) {
-				out = append(out, m)
+			if !m.private && !m.field() && (m.fun != nil || m.prop != nil) {
+				switch {
+				case !m.static:
+					out = append(out, m)
+				case !s.Interface && (m.fun != nil && m.fun.CompanionBlock || m.prop != nil && m.prop.CompanionBlock):
+					m.block = true
+					out = append(out, m)
+				}
 			}
 		}
 		return true
@@ -567,6 +611,20 @@ func (c *Checker) classClashes(d *syntax.ClassDecl) {
 		}
 		for j := range inherited {
 			g := &inherited[j]
+			if g.block {
+				// A superclass's companion block static: a static of the
+				// class's blocks hides one of the same Kotlin signature,
+				// and clashes with another, or with an overload kotlinc
+				// adds.
+				if g.sig == m.sig && m.static && (m.synth || !c.sameMember(this, m, g)) {
+					c.errorf(m.pos, "ACCIDENTAL_OVERRIDE", "accidental override: the following declarations have the same JVM signature (%s)", m.sig)
+					break
+				}
+				continue
+			}
+			if g.sig == m.sig && !g.static && c.blockHides(this, m, g) {
+				continue
+			}
 			if g.sig == m.sig && (g.static || !c.sameMember(this, m, g) && !c.overridesViaJava(cls, m, g) && !c.joinedByJava(cls, m, g)) {
 				c.errorf(m.pos, "ACCIDENTAL_OVERRIDE", "accidental override: the following declarations have the same JVM signature (%s)", m.sig)
 				if cls.Interface && withBody(m) && withBody(g) && defaultImpls == "" {
@@ -1026,11 +1084,16 @@ func (c *Checker) jvmStaticCopies(comp *types.ClassSym) []jvmMember {
 		case *syntax.PropDecl:
 			if m.Sym != nil && m.Recv == nil && m.Find("", "JvmStatic") != nil && m.Visibility != syntax.Private {
 				pos, gp, sp := propPositions(m)
+				pos, gp, sp = keywordPositions(m, pos, gp, sp)
 				out = c.propMembers(out, m.Sym, false, pos, gp, sp)
 			}
 		}
 		for i := n; i < len(out); i++ {
 			out[i].static = true
+			if fd, ok := m.(*syntax.FunDecl); ok {
+				// At its fun keyword, as the static copy starts there.
+				out[i].pos = fd.P
+			}
 		}
 	}
 	return out

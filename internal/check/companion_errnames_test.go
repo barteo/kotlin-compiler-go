@@ -157,6 +157,112 @@ class Outer {
 
 fun test() = I() + Outer.J()
 `, nil},
+		// expect and actual on a companion block's members, and an expect
+		// function without a body, whose class needs one.
+		{"block member expect", `
+class C {
+    companion {
+        expect fun f(): String
+        actual fun g() {}
+        expect val x: String
+        var y = 1
+            internal set
+    }
+}
+`, []string{"4:NON_ABSTRACT_FUNCTION_WITH_NO_BODY", "4:NOT_A_MULTIPLATFORM_COMPILATION", "4:WRONG_MODIFIER_TARGET", "5:NOT_A_MULTIPLATFORM_COMPILATION", "6:NOT_A_MULTIPLATFORM_COMPILATION", "6:WRONG_MODIFIER_TARGET"}},
+		// An interface's companion block's properties are fields, which
+		// @JvmField may make public only if all the properties of its
+		// companion blocks and companion object are public vals with it.
+		{"interface block @JvmField", `
+interface I1 {
+    companion {
+        @JvmField
+        val x = 1
+        @JvmField
+        val y = 1
+    }
+}
+
+interface I2 {
+    companion {
+        @JvmField
+        val x = 1
+    }
+    companion object {
+        val y = 1
+    }
+}
+
+interface I3 {
+    companion {
+        @JvmField
+        private val x = 1
+    }
+}
+`, []string{"13:INAPPLICABLE_JVM_FIELD", "23:INAPPLICABLE_JVM_FIELD", "23:INAPPLICABLE_JVM_FIELD"}},
+		// A companion block's static clashes with a superclass's static
+		// of the same JVM signature but another Kotlin one, and with
+		// the overloads kotlinc adds, but hides one of the same Kotlin
+		// signature, also an instance member's.
+		{"block statics' accidental overrides", `
+open class A {
+    fun member(x: List<Int>) {}
+    companion {
+        fun same(x: List<Int>) {}
+        fun other(x: List<Int>) {}
+        fun overloads(x: List<Int>) {}
+    }
+}
+
+class B : A() {
+    companion {
+        fun member(x: List<Int>) {}
+        fun same(x: List<Int>) {}
+        fun other(x: List<String>) {}
+        @JvmOverloads
+        fun overloads(x: List<Int>, y: Int = 0) {}
+    }
+}
+`, []string{"15:ACCIDENTAL_OVERRIDE", "17:ACCIDENTAL_OVERRIDE"}},
+		// A companion block's property read before its initializer runs,
+		// in the class's static initializer, after an enum's entries.
+		{"block property initialization order", `
+class C {
+    companion {
+        val a = b
+        val b = 1
+        val c = d
+        const val d = 1
+        const val e = f
+        const val f = 1
+        val g = 1
+        const val h = g
+    }
+}
+
+enum class E(val s: String) {
+    A(x),
+    B(y);
+
+    companion {
+        val x: String = B.name
+        val y: String get() = A.name
+    }
+}
+`, []string{"11:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "16:UNINITIALIZED_VARIABLE", "4:UNINITIALIZED_VARIABLE", "8:UNINITIALIZED_VARIABLE"}},
+		// An extension member of a companion block, from its context
+		// parameters, whose initializer is an error too.
+		{"block extension members", `
+class C1
+class E
+
+class A {
+    companion {
+        context(c1: C1)
+        val E.a: Int = 42
+    }
+}
+`, []string{"7:COMPANION_BLOCK_MEMBER_EXTENSION", "7:CONTEXT_PARAMETERS_WITH_BACKING_FIELD", "8:EXTENSION_PROPERTY_WITH_BACKING_FIELD"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNamesWith(t, tc.src, companionOptions)

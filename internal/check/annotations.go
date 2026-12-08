@@ -1143,6 +1143,12 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 			switch m := m.(type) {
 			case *syntax.FunDecl, *syntax.PropDecl, *syntax.TypeAliasDecl:
 				c.declAnnotations(m, cls)
+			case *syntax.CompanionBlock:
+				for _, bm := range m.Members {
+					if pd, ok := bm.(*syntax.PropDecl); ok {
+						c.jvmFieldApplicable(pd, cls)
+					}
+				}
 			case *syntax.InitBlock:
 				c.annotations(m.Annotations, cls, initSite)
 			case *syntax.SecondaryCtor:

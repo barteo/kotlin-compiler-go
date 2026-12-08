@@ -3148,7 +3148,7 @@ func (c *Checker) resolveFun(d *syntax.FunDecl, owner *types.ClassSym) {
 		sym.External = c.external(d, owner, d.Abstract, d.P) && bodyless
 	case sym.Abstract && !bodyless:
 		c.errorf(d.P, "ABSTRACT_FUNCTION_WITH_BODY", "an abstract function cannot have a body")
-	case !sym.Abstract && bodyless && !d.Expect:
+	case !sym.Abstract && bodyless && (!d.Expect || block):
 		name := "NON_ABSTRACT_FUNCTION_WITH_NO_BODY"
 		if owner == nil {
 			name = "NON_MEMBER_FUNCTION_NO_BODY"
@@ -4835,6 +4835,7 @@ func (c *Checker) checkClass(d *syntax.ClassDecl) {
 			}
 		}
 		c.classAssignment(d)
+		c.blockAssignment(d)
 		c.initBeforeDecl(d)
 	}
 }

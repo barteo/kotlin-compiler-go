@@ -88,8 +88,9 @@ func (c *Checker) resolveBlockMember(cls *types.ClassSym, m syntax.Decl) {
 	switch m := m.(type) {
 	case *syntax.FunDecl:
 		if m.Recv != nil {
-			// Not declared, as its body isn't checked.
-			c.errorf(m.P, "COMPANION_BLOCK_MEMBER_EXTENSION", "extension members are not allowed in companion blocks")
+			// Not declared, as its body isn't checked. At its start, its
+			// context parameters' too.
+			c.errorf(m.Start(m.P), "COMPANION_BLOCK_MEMBER_EXTENSION", "extension members are not allowed in companion blocks")
 			return
 		}
 		c.inBlock = true
@@ -100,7 +101,14 @@ func (c *Checker) resolveBlockMember(cls *types.ClassSym, m syntax.Decl) {
 		cls.Statics[m.Name] = append(cls.Statics[m.Name], m.Sym)
 	case *syntax.PropDecl:
 		if m.Recv != nil {
-			c.errorf(m.P, "COMPANION_BLOCK_MEMBER_EXTENSION", "extension members are not allowed in companion blocks")
+			c.errorf(m.Start(m.P), "COMPANION_BLOCK_MEMBER_EXTENSION", "extension members are not allowed in companion blocks")
+			if m.Init != nil {
+				// Not declared, but its initializer is an error anyway.
+				if len(m.Contexts) > 0 {
+					c.contextsWithField(m)
+				}
+				c.errorf(m.Init.Pos(), "EXTENSION_PROPERTY_WITH_BACKING_FIELD", "extension property cannot be initialized because it has no backing field")
+			}
 			return
 		}
 		c.inBlock = true
