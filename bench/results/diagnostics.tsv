@@ -1713,7 +1713,7 @@ tests/collectionLiterals/multipleOverloads/nonEmptyList.kt	rejects invalid	on an
 tests/collectionLiterals/multipleOverloads/overloadsByDifferentCollections.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/multipleOverloads/overloadsByDifferentCollectionsAndTypeParameter.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/multipleOverloads/overloadsByTypeParameter.kt	rejects invalid	on an expected line	
-tests/collectionLiterals/multipleOverloads/overloadsByTypeParameterWithElementTypeArgument.kt	rejects valid	unresolved reference: _	overloadsByTypeParameterWithElementTypeArgument.kt:14: unresolved reference: kotlin
+tests/collectionLiterals/multipleOverloads/overloadsByTypeParameterWithElementTypeArgument.kt	accepts valid		
 tests/collectionLiterals/multipleOverloads/overloadsWithDifferentParameterNames.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/multipleOverloads/overloadsWithPrimitiveArrays.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/multipleOverloads/overloadsWithStdlibSet.kt	rejects invalid	on an expected line	
@@ -1778,7 +1778,7 @@ tests/collectionLiterals/stdlibTypes/arrayOperatorOf.kt	rejects invalid	on an ex
 tests/collectionLiterals/stdlibTypes/capturedCollection.kt	accepts valid		
 tests/collectionLiterals/stdlibTypes/collectionLiteralsAsGenericVarargArgument.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/stdlibTypes/collectionLiteralsAsVarargArgument.kt	accepts valid		
-tests/collectionLiterals/stdlibTypes/contains.kt	rejects valid	type inference failed. The value of the type parameter '_' must be mentioned in input types (argument types, receiver type, or expected type). Try to specify it explicitly.	contains.kt:10: type inference failed. The value of the type parameter 'T' must be mentioned in input types (argument types, receiver type, or expected type). Try to specify it explicitly.
+tests/collectionLiterals/stdlibTypes/contains.kt	accepts valid		
 tests/collectionLiterals/stdlibTypes/fallbackInWhen.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/stdlibTypes/filterTo.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/stdlibTypes/flatMap.disabled.kt	rejects valid	cannot infer type for type parameter '_'. Specify it explicitly.	flatMap.disabled.kt:31: cannot infer type for type parameter 'T'. Specify it explicitly.
@@ -1798,15 +1798,15 @@ tests/collectionLiterals/stdlibTypes/sequenceOperatorOf.kt	rejects invalid	elsew
 tests/collectionLiterals/stdlibTypes/setOperatorOf.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/stdlibTypes/simpleFallback.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/stdlibTypes/trickyCases/assertEqualsLikeWithPair.kt	accepts valid		
-tests/collectionLiterals/stdlibTypes/trickyCases/directAndIndirectLowerBound.kt	accepts invalid	AMBIGUOUS_COLLECTION_LITERAL	directAndIndirectLowerBound.kt:20: AMBIGUOUS_COLLECTION_LITERAL
+tests/collectionLiterals/stdlibTypes/trickyCases/directAndIndirectLowerBound.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/stdlibTypes/trickyCases/expectedIsOutputOfLambda.kt	accepts valid		
-tests/collectionLiterals/stdlibTypes/trickyCases/flexibleCollection.kt	rejects valid	collection literal cannot be resolved: no operator '_' in '_', and '_' is not its subtype	p/main.kt:8: collection literal cannot be resolved: no operator 'of' in 'MutableCollection<String!>!', and 'List' is not its subtype
+tests/collectionLiterals/stdlibTypes/trickyCases/flexibleCollection.kt	rejects valid	collection literal cannot be resolved: no operator '_' in '_', and '_' is not its subtype	p/main.kt:8: collection literal cannot be resolved: no operator 'of' in 'MutableCollection<String!>', and 'List' is not its subtype
 tests/collectionLiterals/stdlibTypes/trickyCases/indirectLowerBound.kt	accepts valid		
 tests/collectionLiterals/stdlibTypes/trickyCases/indirectUpperBound.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/stdlibTypes/trickyCases/nestedCallWithCLMustResolveFully.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/stdlibTypes/trickyCases/orderOfFixationMatters.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/stdlibTypes/trickyCases/secondUnrelatedLowerBound.kt	rejects valid	cannot infer type for type parameter '_'. Specify it explicitly.	secondUnrelatedLowerBound.kt:10: cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/trickyCases/twoLowerBounds.kt	accepts invalid	AMBIGUOUS_COLLECTION_LITERAL; CANNOT_INFER_PARAMETER_TYPE	twoLowerBounds.kt:11: AMBIGUOUS_COLLECTION_LITERAL
+tests/collectionLiterals/stdlibTypes/trickyCases/twoLowerBounds.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/stdlibTypes/trickyCases/twoUpperBounds.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/stdlibTypes/trickyCases/upperAndLower.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/stdlibTypes/withElvis.kt	rejects invalid	on an expected line	
@@ -1824,8 +1824,8 @@ tests/collectionLiterals/userTypes/companionBlockOfs/simple.kt	rejects invalid	o
 tests/collectionLiterals/userTypes/declaredUpperBounds.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/userTypes/deprecatedOfs.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/userTypes/differentFunctionalTypes.kt	accepts invalid	ARGUMENT_TYPE_MISMATCH	differentFunctionalTypes.kt:20: ARGUMENT_TYPE_MISMATCH
-tests/collectionLiterals/userTypes/dnnExpectedTypes.kt	rejects valid	unresolved reference: _	dnnExpectedTypes.kt:16: unresolved reference: kotlin
-tests/collectionLiterals/userTypes/expectedTypeVariableIsLambdaParameter.kt	rejects valid	unresolved reference: _	expectedTypeVariableIsLambdaParameter.kt:16: unresolved reference: kotlin
+tests/collectionLiterals/userTypes/dnnExpectedTypes.kt	accepts valid		
+tests/collectionLiterals/userTypes/expectedTypeVariableIsLambdaParameter.kt	rejects valid	type mismatch: inferred type is _ but _ was expected	expectedTypeVariableIsLambdaParameter.kt:17: type mismatch: inferred type is MyList<CharSequence> but MyList<String> was expected
 tests/collectionLiterals/userTypes/flexibleExpectedTypes.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/userTypes/genericCollection.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/userTypes/genericCollectionAssignments.kt	rejects invalid	on an expected line	

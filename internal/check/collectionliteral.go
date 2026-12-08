@@ -1,6 +1,7 @@
 package check
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
@@ -132,16 +133,170 @@ func (c *Checker) clListOfNothing(t types.Type) bool {
 	return c.subtype(types.GenericType(list, []types.Arg{{T: types.NothingType}}), t)
 }
 
+// clPlan is how a collection literal passed for a parameter whose type
+// has the call's type variables is resolved, as kotlinc's
+// StateForAtomWithExpectedTypeAsStaticReceiver gives it: by the class of
+// the parameter's type, by, or, for a type variable, by the class its
+// bounds give, cls, the fallback if none, or neither if several do. The
+// literal's call is then checked without an expected type, and its type
+// constrains the parameter's.
+type clPlan struct {
+	x  *syntax.Call
+	by types.Type
+	// tv is set for a type variable, and cls is then the class of its
+	// bounds, or nil for the fallback; ambiguous is set when several
+	// classes are, and unresolved when the fallback's List can't be the
+	// parameter's type.
+	tv         bool
+	cls        *types.ClassSym
+	ambiguous  bool
+	unresolved bool
+	classes    []*types.ClassSym
+}
+
+// clArg returns argument a as a collection literal, if it is one that
+// resolves by its parameter's type.
+func (c *Checker) clArg(a syntax.Expr) *syntax.Call {
+	x, ok := a.(*syntax.Call)
+	if !ok || !(x.Literal || x.CL) || !c.clOn() || c.annotDefault || c.annotArgs > 0 {
+		return nil
+	}
+	return x
+}
+
 // collectionLiteral checks collection literal x, where want is expected,
-// as the call it makes.
+// as the call it makes. Where its type doesn't fit want, its elements
+// that don't are reported, as kotlinc reports the constraints of the
+// arguments of its call that contradict the expected type's.
 func (c *Checker) collectionLiteral(x *syntax.Call, want types.Type, sink *system) types.Type {
+	planned := c.clPlan != nil && c.clPlan.x == x
+	n := len(c.errs)
+	t := c.collectionLiteral1(x, want, sink)
+	if !planned && sink == nil && t.K != types.Invalid && want.K != types.Invalid && !want.HasVars() &&
+		!c.subtype(t, want) && c.clElementMismatches(x, want, n) {
+		x.T = want
+		return want
+	}
+	return t
+}
+
+// clElementMismatches checks the elements of collection literal x, a
+// call of a generic function whose type doesn't fit want, its expected
+// type, again against the parameter types that want gives the
+// function's, if one of them doesn't fit, in place of the errors that
+// checking x reported, from n: it reports whether it did.
+func (c *Checker) clElementMismatches(x *syntax.Call, want types.Type, n int) bool {
+	if x.Sym == nil || len(x.Sym.TypeParams) == 0 {
+		return false
+	}
+	pts := c.clElementTypes(x, want)
+	if pts == nil || !slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { return !c.subtype(a.Type(), pts[slices.Index(x.Args, a)]) }) {
+		return false
+	}
+	c.errs = c.errs[:n]
+	for i, a := range x.Args {
+		want := pts[i]
+		if c.clArg(a) == nil && !c.subtype(a.Type(), pts[i]) {
+			// As the argument of the call whose expected type kotlinc
+			// adds last: runLike { 42 } is an Int, not a String.
+			want = noWant
+		}
+		c.assignable(c.value(a, want), pts[i], syntax.StartPos(a), "ARGUMENT_TYPE_MISMATCH")
+	}
+	return true
+}
+
+// clElementTypes returns the parameter types of the elements of
+// literal x, resolved as a call of its operator of, for which want is
+// expected, if they are known.
+func (c *Checker) clElementTypes(x *syntax.Call, want types.Type) []types.Type {
+	f := x.Sym
+	if f == nil || len(f.Params) == 0 {
+		return nil
+	}
+	ensureFun(f)
+	s := newSystem(c)
+	var sub types.Subst
+	if len(f.TypeParams) > 0 {
+		sub = s.fresh(f.TypeParams, nil, x.P)
+		s.sub(sub.Apply(f.Ret), want.NonNull())
+		if !s.ok {
+			return nil
+		}
+		s.complete()
+	}
+	pts := make([]types.Type, len(x.Args))
+	for i, a := range x.Args {
+		j := i
+		if x.ArgMap != nil {
+			j = x.ArgMap[i]
+		}
+		if j < 0 || j >= len(f.Params) {
+			j = len(f.Params) - 1
+		}
+		q := f.Params[j]
+		pt := sub.Apply(q.Type)
+		if q.Vararg {
+			if _, spread := a.(*syntax.Spread); !spread {
+				pt = types.VarargElem(pt)
+			}
+		}
+		if pt = s.final(pt); pt.K == types.Invalid || pt.HasVars() {
+			return nil
+		}
+		pts[i] = pt
+	}
+	return pts
+}
+
+// clFitsButLambdas reports whether the elements of literal x but its
+// lambdas fit their parameters for want: kotlinc doesn't analyze the
+// lambdas while it resolves the call x is an argument of.
+func (c *Checker) clFitsButLambdas(x *syntax.Call, want types.Type) bool {
+	pts := c.clElementTypes(x, want)
+	if pts == nil {
+		return false
+	}
+	for i, a := range x.Args {
+		if _, ok := a.(*syntax.Lambda); !ok && !c.subtype(a.Type(), pts[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func (c *Checker) collectionLiteral1(x *syntax.Call, want types.Type, sink *system) types.Type {
 	x.CL, x.Literal, x.Operator = true, false, false
 	x.Sym, x.Builtin, x.ArgMap, x.Vararg = nil, 0, nil, types.InvalidType
-	w := want
-	if w.P {
+	var plan *clPlan
+	if c.clPlan != nil && c.clPlan.x == x {
+		plan, c.clPlan = c.clPlan, nil
+	}
+	w, callWant := want, want
+	if plan != nil {
+		w, callWant = plan.by, noWant
+	}
+	if w.P || w.K == types.TypeVar && w.N {
 		w = w.NonNull()
 	}
-	if cls := c.clClass(w); cls != nil {
+	var cls *types.ClassSym
+	switch {
+	case plan != nil && plan.ambiguous:
+		names := make([]string, len(plan.classes))
+		for i, k := range plan.classes {
+			names[i] = k.DisplayName()
+		}
+		c.errorf(x.P, "AMBIGUOUS_COLLECTION_LITERAL", "collection literal is ambiguous: its expected type's bounds give %s", strings.Join(names, ", "))
+		return c.clUnresolved(x)
+	case plan != nil && plan.unresolved:
+		c.errorf(x.P, "UNRESOLVED_COLLECTION_LITERAL", "collection literal cannot be resolved: no operator 'of' in '%s', and 'List' is not its subtype", plan.by)
+		return c.clUnresolved(x)
+	case plan != nil && plan.tv:
+		cls = plan.cls
+	default:
+		cls = c.clClass(w)
+	}
+	if cls != nil {
 		if comp, static := c.clCompanion(cls); comp != nil {
 			x.Operator = true
 			if static {
@@ -150,28 +305,34 @@ func (c *Checker) collectionLiteral(x *syntax.Call, want types.Type, sink *syste
 				m := &syntax.Member{X: id, Name: "of"}
 				m.P = x.P
 				x.Fun = m
-				return c.staticCall(x, m, cls, want, sink)
+				return c.staticCall(x, m, cls, callWant, sink)
 			}
 			m := &syntax.Member{X: implicitObject(comp, x.P), Name: "of"}
 			m.P = x.P
 			x.Fun = m
-			return c.call(x, want, sink)
+			return c.call(x, callWant, sink)
 		}
 		if f := clFactory(cls); f != "" {
 			x.Fun = clCallee(f, x.P)
-			return c.call(x, want, sink)
+			return c.call(x, callWant, sink)
 		}
 	}
-	if !c.clListOfNothing(w) {
-		c.errorf(x.P, "UNRESOLVED_COLLECTION_LITERAL", "collection literal cannot be resolved: no operator 'of' in '%s', and 'List' is not its subtype", want)
-		x.Fun = clCallee("kotlin.collections.listOf", x.P)
-		for _, a := range x.Args {
-			c.value(a, noWant)
-		}
-		return types.InvalidType
+	if !(plan != nil && plan.tv) && !c.clListOfNothing(w) {
+		c.errorf(x.P, "UNRESOLVED_COLLECTION_LITERAL", "collection literal cannot be resolved: no operator 'of' in '%s', and 'List' is not its subtype", w)
+		return c.clUnresolved(x)
 	}
 	x.Fun = clCallee("kotlin.collections.listOf", x.P)
-	return c.call(x, want, sink)
+	return c.call(x, callWant, sink)
+}
+
+// clUnresolved checks the elements of collection literal x, which
+// resolves to nothing, without expected types.
+func (c *Checker) clUnresolved(x *syntax.Call) types.Type {
+	x.Fun = clCallee("kotlin.collections.listOf", x.P)
+	for _, a := range x.Args {
+		c.value(a, noWant)
+	}
+	return types.InvalidType
 }
 
 // clCallee returns the callee of a stdlib factory's call, by its
@@ -188,3 +349,397 @@ func clCallee(name string, p syntax.Pos) syntax.Expr {
 	}
 	return e
 }
+
+// clAtom is a collection literal passed for a parameter whose type is a
+// type variable, p: kotlinc's postponed ConeCollectionLiteralAtom, which
+// resolves by the variable's bounds once the system has them (see
+// resolveCLAtoms).
+type clAtom struct {
+	x  *syntax.Call
+	p  types.Type
+	at state // where x is: in a lambda's body, its scope
+}
+
+// clArgRes is the type and the system of a collection literal checked
+// for a candidate's parameter (see clCandidates).
+type clArgRes struct {
+	t   types.Type
+	sys *system
+}
+
+// clDeferred reports whether a collection literal passed for parameter
+// type p waits for the bounds of its variable.
+func clDeferred(p types.Type) bool { return p.K == types.TypeVar }
+
+// clArgFor checks collection literal x, passed for a candidate's
+// parameter of type p, which is not a variable, into a system of its
+// own, which the candidate's takes over: by p's class, without an
+// expected type, if p has variables.
+func (c *Checker) clArgFor(x *syntax.Call, p types.Type) clArgRes {
+	inner := newSystem(c)
+	c.sink = inner
+	if !p.HasVars() {
+		return clArgRes{c.value(x, p), inner}
+	}
+	c.clPlan = &clPlan{x: x, by: p}
+	return clArgRes{c.value(x, noWant), inner}
+}
+
+// clCandidates checks the collection literals among the arguments of
+// call x, x.Args[i] for i in args, for each candidate of cs whose
+// parameter for it is not a type variable, as kotlinc resolves such a
+// literal for each candidate: one whose literal resolves to nothing, or
+// is wrong, is inapplicable. Of several candidates (probe), a literal's
+// errors are taken back: the chosen one's literals are checked again
+// (see clRecheck).
+func (c *Checker) clCandidates(x *syntax.Call, cs []*candidate, args []int, probe bool) {
+	for _, cd := range cs {
+		for _, i := range args {
+			p := cd.params[i]
+			if clDeferred(p) {
+				continue
+			}
+			n := len(c.errs)
+			lit := x.Args[i].(*syntax.Call)
+			r := c.clArgFor(lit, p)
+			if probe && len(c.errs) == n && !p.HasVars() && r.t.K != types.Invalid && slices.ContainsFunc(lit.Args, isLambdaElem) && c.clFitsButLambdas(lit, p) {
+				// Of a literal whose lambdas don't fit p, the call is
+				// applicable all the same: kotlinc doesn't analyze them
+				// while it resolves the call (see clRecheck).
+				r = clArgRes{t: p, sys: newSystem(c)}
+			}
+			if len(c.errs) > n {
+				// As kotlinc, which doesn't analyze the literal's lambdas
+				// while it resolves the call it is an argument of, not by
+				// their errors.
+				spans := lambdaSpans(lit)
+				if probe && !p.HasVars() {
+					// And a lambda's own, as { } for () -> Int, where it
+					// is for a function type.
+					if pts := c.clElementTypes(lit, p); pts != nil {
+						for j, a := range lit.Args {
+							if l, ok := a.(*syntax.Lambda); ok && pts[j].IsFunc() {
+								to := l.P
+								to.Col++
+								spans = append(spans, syntax.Span{From: l.P, To: to})
+							}
+						}
+					}
+				}
+				for _, e := range c.errs[n:] {
+					if !slices.ContainsFunc(spans, func(sp syntax.Span) bool { return sp.Contains(e.Pos) }) || !probe {
+						cd.clFailed = true
+					}
+				}
+				if probe {
+					c.errs = c.errs[:n]
+				}
+			}
+			if probe && !cd.clFailed && cd.sys != nil && r.t.K != types.Invalid && c.clOutOfBounds(cd.sys, r, p) {
+				// Out of the declared bounds of the candidate's type
+				// parameters, as [{ -> 42 }] of <T : CharSequence>
+				// f(Set<T>): kotlinc finds the candidate's system
+				// contradictory.
+				cd.clFailed = true
+			}
+			if cd.cl == nil {
+				cd.cl = map[int]clArgRes{}
+			}
+			cd.cl[i] = r
+		}
+	}
+}
+
+// clOutOfBounds reports whether literal r, passed for p, puts a
+// variable of sys out of its declared bounds once sys is complete.
+func (c *Checker) clOutOfBounds(sys *system, r clArgRes, p types.Type) bool {
+	n := len(c.errs)
+	defer func() { c.errs = c.errs[:n] }()
+	trial := sys.clone()
+	if r.sys != nil {
+		trial.merge(r.sys.clone())
+	}
+	trial.sub(r.t, p)
+	if !trial.ok {
+		return false
+	}
+	trial.complete()
+	for _, tv := range trial.vars {
+		if tv.boundErr {
+			return true
+		}
+	}
+	// The literal's lambdas, still to be checked, by their shape: a
+	// function type, out of a parameter's declared bound CharSequence.
+	for _, l := range trial.lambdas {
+		want := trial.final(l.p)
+		if l.p.K != types.TypeVar || want.K == types.Invalid || want.HasVars() {
+			continue
+		}
+		fits := false
+		for _, n := range []int{len(l.l.Params), 1} {
+			params := make([]types.Type, n)
+			for i := range params {
+				params[i] = types.AnyType.Nullable()
+			}
+			if c.subtype(c.u.ext.funcs.Type(params, types.NothingType), want) {
+				fits = true
+			}
+			if l.l.Arrow || len(l.l.Params) > 0 {
+				break
+			}
+		}
+		if !fits {
+			return true
+		}
+	}
+	return false
+}
+
+// clRecheck checks the collection literals of call x again for cd, the
+// candidate chosen of several (see clCandidates), with their errors, so
+// that they are its literals' calls.
+func (c *Checker) clRecheck(cd *candidate, x *syntax.Call) {
+	cl := make(map[int]clArgRes, len(cd.cl))
+	for i := range cd.cl {
+		cl[i] = c.clArgFor(x.Args[i].(*syntax.Call), cd.params[i])
+	}
+	cd.cl = cl
+}
+
+// clOuterFailed checks the collection literals of call x, x.Args[i] for
+// i in args, which no candidate of cs, or several, take: as kotlinc, a
+// literal that a candidate's class resolves through its operator of
+// resolves to nothing, and the others as without an expected type.
+func (c *Checker) clOuterFailed(x *syntax.Call, cs []*candidate, args []int) {
+	for _, i := range args {
+		lit := x.Args[i].(*syntax.Call)
+		// Not one whose lambdas are left to its operator of, the only
+		// one: it resolves without an expected type then.
+		lambdas := slices.ContainsFunc(lit.Args, isLambdaElem)
+		companion := false
+		for _, cd := range cs {
+			if p := cd.params[i]; !clDeferred(p) {
+				if k := c.clClass(p.NonNull()); k != nil {
+					if comp, static := c.clCompanion(k); comp != nil {
+						ofs := comp.Methods["of"]
+						if static {
+							ofs = comp.Statics["of"]
+						}
+						companion = companion || !lambdas || len(ofs) > 1
+					}
+				}
+			}
+		}
+		if companion {
+			lit.CL, lit.Literal, lit.Sym = true, false, nil
+			c.errorf(lit.P, "UNRESOLVED_REFERENCE", "unresolved reference: of")
+			c.clUnresolved(lit)
+			continue
+		}
+		c.value(lit, noWant)
+	}
+}
+
+// resolveCLAtoms resolves the collection literals passed for parameters
+// whose types are variables (see clAtom), the readiest first, as
+// kotlinc's completion analyzes them: those whose variable is fixed,
+// then those its bounds give one class, then those that fall back to a
+// List, then those its bounds give several, which are ambiguous. Each
+// literal's call is checked without an expected type, and constrains the
+// parameter's type by its own.
+func (s *system) resolveCLAtoms() {
+	c := s.c
+	for len(s.clAtoms) > 0 {
+		var plan clPlan
+		at, rank := -1, 0
+		for i, a := range s.clAtoms {
+			if p, r := s.clState(a); at < 0 || r < rank {
+				plan, at, rank = p, i, r
+			}
+		}
+		a := s.clAtoms[at]
+		s.clAtoms = slices.Delete(slices.Clone(s.clAtoms), at, at+1)
+		inner := newSystem(c)
+		saved := c.state
+		c.state = a.at
+		c.clPlan, c.sink = &plan, inner
+		t := c.value(a.x, noWant)
+		c.state = saved
+		// The literal's call writes its results before the calls it is
+		// an argument of check it.
+		fixups := s.fixups
+		s.fixups = nil
+		s.merge(inner)
+		s.fixups = append(s.fixups, fixups...)
+		if t.K != types.Invalid {
+			trial := s.clone()
+			if trial.sub(t, a.p); trial.ok {
+				*s = *trial
+			} else {
+				s.fixups = append(s.fixups, func(s *system) {
+					if want := s.final(a.p); !c.clMismatch(a.x, want) {
+						c.errorf(a.x.P, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is %s but %s was expected", a.x.Type(), want)
+					}
+				})
+			}
+		}
+		if len(inner.lambdas) > 0 {
+			// The literal's lambdas, which the call's own have run
+			// before: setOf's { x -> } of select(setOf(), [{ x -> }]).
+			c.state = a.at
+			c.runLambdas(s, false)
+			c.state = saved
+		}
+	}
+}
+
+// clState returns how collection literal atom a resolves in s, and how
+// ready it is: 0 if its parameter's type is not a variable any more, 1
+// if the variable's bounds give one class, 2 if none, 3 if several.
+func (s *system) clState(a clAtom) (clPlan, int) {
+	c := s.c
+	pt := s.apply(a.p)
+	tv := s.unfixedVar(pt.NonNull())
+	if pt.K != types.TypeVar || tv == nil {
+		return clPlan{x: a.x, by: pt}, 0
+	}
+	plan := clPlan{x: a.x, by: pt, tv: true}
+	switch classes := c.clAtomClasses(s, tv); len(classes) {
+	case 1:
+		plan.cls = classes[0]
+		return plan, 1
+	case 0:
+		if list := c.clListType(); list.K != types.Invalid {
+			trial := s.clone()
+			if trial.sub(types.GenericType(list.C, []types.Arg{{T: types.NothingType}}), pt); !trial.ok {
+				plan.unresolved = true
+			}
+		}
+		return plan, 2
+	default:
+		plan.ambiguous, plan.classes = true, classes
+		return plan, 3
+	}
+}
+
+// clListType returns the List class's type, or the invalid type.
+func (c *Checker) clListType() types.Type {
+	var list *types.ClassSym
+	if c.u.ext.kotlin {
+		list = c.u.ext.kclass("kotlin/collections/List")
+	} else {
+		list = c.u.ext.class("java/util/List")
+	}
+	if list == nil {
+		return types.InvalidType
+	}
+	return types.ClassType(list)
+}
+
+// clAtomClasses returns the classes that the constraints of variable tv,
+// and of the variables it shallowly depends on, give a collection
+// literal to resolve by, as kotlinc's
+// StateProducerForAtomWithExpectedTypeAsStaticReceiver: of each
+// variable's, those of its lower constraints that declare an operator of
+// or have a stdlib factory, and the most specific of its upper ones, or
+// all of them if none is.
+func (c *Checker) clAtomClasses(s *system, tv *tvar) []*types.ClassSym {
+	var out []*types.ClassSym
+	union := func(ks []*types.ClassSym) {
+		for _, k := range ks {
+			if !slices.Contains(out, k) {
+				out = append(out, k)
+			}
+		}
+	}
+	add := func(set []*types.ClassSym, t types.Type) []*types.ClassSym {
+		t = s.apply(t)
+		if t.K == types.TypeVar {
+			return set
+		}
+		if k := c.clClass(t.NonNull()); k != nil && !slices.Contains(set, k) && c.clDeclaresOf(k) {
+			set = append(set, k)
+		}
+		return set
+	}
+	seen := map[*tvar]bool{}
+	var visit func(tv *tvar)
+	visit = func(tv *tvar) {
+		seen[tv] = true
+		var lo, up []*types.ClassSym
+		for _, l := range tv.lower {
+			lo = add(lo, l)
+		}
+		for _, u := range tv.upper {
+			up = add(up, u)
+		}
+		for _, b := range tv.v.Bounds {
+			up = add(up, b)
+		}
+		union(lo)
+		if k := c.mostSpecificClass(up); k != nil {
+			up = []*types.ClassSym{k}
+		}
+		union(up)
+		var deps []*tvar
+		for _, t := range slices.Concat(tv.lower, tv.upper) {
+			if uv := s.unfixedVar(s.apply(t).NonNull()); uv != nil {
+				deps = append(deps, uv)
+			}
+		}
+		for _, o := range s.vars {
+			if o.fixed || seen[o] {
+				continue
+			}
+			for _, t := range slices.Concat(o.lower, o.upper) {
+				if uv := s.unfixedVar(s.apply(t).NonNull()); uv == tv {
+					deps = append(deps, o)
+					break
+				}
+			}
+		}
+		for _, d := range deps {
+			if !seen[d] {
+				visit(d)
+			}
+		}
+	}
+	visit(tv)
+	return out
+}
+
+// clMismatch checks collection literal x, whose type doesn't fit want,
+// the type inferred for its parameter, again where want is expected, so
+// that its elements that don't fit are reported, as kotlinc reports the
+// constraints of its arguments that contradict the parameter's. It
+// reports whether it reported errors.
+func (c *Checker) clMismatch(x *syntax.Call, want types.Type) bool {
+	if want.K == types.Invalid || want.HasVars() || c.subtype(x.Type(), want) {
+		return false
+	}
+	n := len(c.errs)
+	c.value(x, want)
+	return len(c.errs) > n
+}
+
+// lambdaSpans returns the spans of the bodies of the lambdas in x.
+func lambdaSpans(x syntax.Expr) []syntax.Span {
+	var out []syntax.Span
+	syntax.Inspect(x, func(n any) bool {
+		if l, ok := n.(*syntax.Lambda); ok {
+			// Its body's, not the lambda's own, which doesn't fit a type
+			// that is no function type.
+			from, end := l.P, l.Body.End
+			from.Col++
+			end.Col++
+			out = append(out, syntax.Span{From: from, To: end})
+			return false
+		}
+		return true
+	})
+	return out
+}
+
+// isLambdaElem reports whether a, an element of a literal, is a lambda.
+func isLambdaElem(a syntax.Expr) bool { _, ok := a.(*syntax.Lambda); return ok }

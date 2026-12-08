@@ -243,6 +243,10 @@ type system struct {
 	// resolution finds them, once the system is complete (see
 	// resolveCSRAtoms).
 	csrAtoms []csrAtom
+	// clAtoms are the collection literals passed for a parameter whose
+	// type is a variable, resolved by its bounds once the system is
+	// complete (see resolveCLAtoms).
+	clAtoms []clAtom
 	// openLambdas are, for the system of a call that is an argument of
 	// another, the lambdas without parameter types passed before it to
 	// the other: see afterOpenLambda.
@@ -384,12 +388,12 @@ func (s *system) fresh(ps []*types.TypeParamSym, base types.Subst, pos syntax.Po
 }
 
 func (s *system) clone() *system {
-	if len(s.vars) == 0 && len(s.fixups) == 0 && len(s.errs) == 0 && len(s.lambdas) == 0 && len(s.csrAtoms) == 0 {
+	if len(s.vars) == 0 && len(s.fixups) == 0 && len(s.errs) == 0 && len(s.lambdas) == 0 && len(s.csrAtoms) == 0 && len(s.clAtoms) == 0 {
 		return &system{c: s.c, ok: s.ok, call: s.call}
 	}
 	n := &system{c: s.c, byVar: make(map[*types.TypeParamSym]*tvar, len(s.vars)), vals: make(types.Subst, len(s.vals)),
 		fixups: append([]func(*system){}, s.fixups...), errs: append([]inferError{}, s.errs...), ok: s.ok,
-		lambdas: append([]pendingLambda{}, s.lambdas...), csrAtoms: slices.Clip(s.csrAtoms), forks: slices.Clip(s.forks), wholeForks: s.wholeForks, call: s.call, argOf: s.argOf, pcla: s.pcla}
+		lambdas: append([]pendingLambda{}, s.lambdas...), csrAtoms: slices.Clip(s.csrAtoms), clAtoms: slices.Clip(s.clAtoms), forks: slices.Clip(s.forks), wholeForks: s.wholeForks, call: s.call, argOf: s.argOf, pcla: s.pcla}
 	for _, tv := range s.vars {
 		c := *tv
 		c.lower = append([]types.Type{}, tv.lower...)
@@ -438,6 +442,7 @@ func (s *system) merge(o *system) {
 	s.errs = append(s.errs, o.errs...)
 	s.lambdas = append(s.lambdas, o.lambdas...)
 	s.csrAtoms = append(s.csrAtoms, o.csrAtoms...)
+	s.clAtoms = append(s.clAtoms, o.clAtoms...)
 	s.forks = append(s.forks, o.forks...)
 	s.ok = s.ok && o.ok
 }
@@ -1281,7 +1286,7 @@ func (s *system) fix(tv *tvar) {
 	// them on, as K2 incorporates ILT <: T1 and T1 <: T: T of both(id(1),
 	// id("")) has 1 and "" below.
 	for _, l := range tv.lower {
-		if w := s.unfixedVar(l); w != nil && w != tv && len(w.lits) > 0 && !s.hasProperLower(w) {
+		if w := s.unfixedVar(l); w != nil && w != tv && len(w.lits) > 0 {
 			for _, lit := range w.lits {
 				if !slices.Contains(tv.lits, lit) {
 					tv.lits = append(tv.lits, lit)
@@ -1919,6 +1924,7 @@ func (c *Checker) lub(a, b types.Type) types.Type {
 // finish completes the system, reports what could not be inferred and
 // writes the results into the tree.
 func (s *system) finish() {
+	s.resolveCLAtoms()
 	s.resolveCSRAtoms()
 	r := s.c.joinRun(s)
 	if r == nil && s.dep != nil && s.ok && s.c.stubs != nil {
@@ -1935,6 +1941,11 @@ func (s *system) finish() {
 		}
 	} else {
 		s.complete()
+		for len(s.clAtoms) > 0 {
+			// Those of the calls that its lambdas end with.
+			s.resolveCLAtoms()
+			s.complete()
+		}
 	}
 	// A fixup may add errors and fixups of its own, as the one that writes
 	// the results of a builder's lambda does (see pclaSession): they are

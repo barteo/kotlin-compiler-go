@@ -46,14 +46,10 @@ tests/callableReference/resolve/withExtFun.kt	rejects invalid	withExtFun.kt:23	I
 tests/cast/bare/ErrorsInSubstitution.kt	rejects invalid	ErrorsInSubstitution.kt:8	NO_TYPE_ARGUMENTS_ON_RHS	one type argument expected for G; use G<*> if you don't want to pass type arguments
 tests/cfa/reassignOfNonMemberProperty_lateInitialization.kt	rejects invalid	reassignOfNonMemberProperty_lateInitialization.kt:35	VAL_REASSIGNMENT	val cannot be reassigned
 tests/cfg/flowFromTwoInplaceLambdas.kt	rejects invalid	flowFromTwoInplaceLambdas.kt:89	UNRESOLVED_REFERENCE	unresolved reference: length
-tests/collectionLiterals/cfg/clArgumentInfluencesOverload.kt	rejects invalid	clArgumentInfluencesOverload.kt:14	NONE_APPLICABLE	none of the 2 candidates for 'foo' takes (List<T>, String)
+tests/collectionLiterals/cfg/clArgumentInfluencesOverload.kt	rejects invalid	clArgumentInfluencesOverload.kt:14	NONE_APPLICABLE	none of the 2 candidates for 'foo' takes (<error>, Any)
+tests/collectionLiterals/cfg/clArgumentInfluencesOverload.kt	rejects invalid	clArgumentInfluencesOverload.kt:15	NONE_APPLICABLE	none of the 2 candidates for 'bar' takes (<error>, Any)
 tests/collectionLiterals/cfg/contractFromInsideCollectionLiteral.kt	rejects valid	contractFromInsideCollectionLiteral.kt:20	UNRESOLVED_REFERENCE	unresolved reference: size
-tests/collectionLiterals/cfg/nonCLArgumentInfluencesOverloadForCL.kt	parse/unsupported	nonCLArgumentInfluencesOverloadForCL.kt:9	NONE_APPLICABLE	none of the 2 candidates for 'foo' takes (Char, List<Char>)
-tests/collectionLiterals/cfg/nonCLArgumentInfluencesOverloadForCL.kt	parse/unsupported	nonCLArgumentInfluencesOverloadForCL.kt:11	NONE_APPLICABLE	none of the 2 candidates for 'foo' takes (List<Char>, List<Char>)
-tests/collectionLiterals/cfg/nonCLArgumentInfluencesOverloadForCL.kt	parse/unsupported	nonCLArgumentInfluencesOverloadForCL.kt:12	NONE_APPLICABLE	none of the 2 candidates for 'foo' takes (List<Char>, List<Char>)
-tests/collectionLiterals/cfg/nonCLArgumentInfluencesOverloadForCL.kt	parse/unsupported	nonCLArgumentInfluencesOverloadForCL.kt:13	NONE_APPLICABLE	none of the 2 candidates for 'foo' takes (List<Char>, List<Char>)
-tests/collectionLiterals/cfg/varIsMutatedInLambdaInCL_2.kt	rejects invalid	varIsMutatedInLambdaInCL_2.kt:24	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Set<List<() -> List<() -> Z>>> but Set<Z> was expected
-tests/collectionLiterals/cfg/varIsMutatedInLambdaInCL_2.kt	rejects invalid	varIsMutatedInLambdaInCL_2.kt:26	SMARTCAST_IMPOSSIBLE	smart cast to 'Int' is impossible, because 'c' is a local variable that is mutated in a capturing closure
+tests/collectionLiterals/cfg/nonCLArgumentInfluencesOverloadForCL.kt	parse/unsupported	nonCLArgumentInfluencesOverloadForCL.kt:12	SYNTAX	expected expression, found ']'
 tests/collectionLiterals/cfg/varIsMutatedInLambdaInCL_3.kt	rejects invalid	varIsMutatedInLambdaInCL_3.kt:27	ASSIGN_OPERATOR_AMBIGUITY	assignment operators ambiguity: 'plusAssign' and 'plus' both apply
 tests/collectionLiterals/cfg/varIsMutatedInLambdaInCL_3.kt	rejects invalid	varIsMutatedInLambdaInCL_3.kt:27	UNRESOLVED_REFERENCE	unresolved reference: kotlin
 tests/collectionLiterals/cfg/varIsMutatedInLambdaInCL_3.kt	rejects invalid	varIsMutatedInLambdaInCL_3.kt:35	SMARTCAST_IMPOSSIBLE	smart cast to 'Int' is impossible, because 'x' is a local variable that is mutated in a capturing closure
@@ -123,11 +119,6 @@ tests/collectionLiterals/javaInterop/suspendness.kt	rejects invalid	helpers/coro
 tests/collectionLiterals/javaInterop/suspendness.kt	rejects invalid	helpers/coroutines/CoroutineHelpers.kt:17	UNRESOLVED_REFERENCE	unresolved reference: getOrThrow
 tests/collectionLiterals/javaInterop/suspendness.kt	rejects invalid	helpers/coroutines/CoroutineHelpers.kt:31	UNRESOLVED_REFERENCE	unresolved reference: getOrThrow
 tests/collectionLiterals/javaInterop/suspendness.kt	rejects invalid	helpers/coroutines/CoroutineHelpers.kt:38	UNRESOLVED_REFERENCE	unresolved reference: getOrThrow
-tests/collectionLiterals/kt81777/clAmbiguityWithLambdasInside.kt	rejects invalid	clAmbiguityWithLambdasInside.kt:14	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Collection<() -> Unit> but Set<*> was expected
-tests/collectionLiterals/kt81777/clAmbiguityWithLambdasInside.kt	rejects invalid	clAmbiguityWithLambdasInside.kt:15	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Collection<(Int) -> Unit> but Set<*> was expected
-tests/collectionLiterals/kt81777/clAmbiguityWithLambdasInside.kt	rejects invalid	clAmbiguityWithLambdasInside.kt:17	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Collection<(<error>) -> Unit> but Set<(Int) -> Unit> was expected
-tests/collectionLiterals/kt81777/clAmbiguityWithLambdasInside.kt	rejects invalid	clAmbiguityWithLambdasInside.kt:17	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/kt81777/clAmbiguityWithLambdasInside.kt	rejects invalid	clAmbiguityWithLambdasInside.kt:17	CANNOT_INFER_VALUE_PARAMETER_TYPE	cannot infer a type for this parameter. Please specify it explicitly.
 tests/collectionLiterals/kt81777/withDisabledCL.kt	rejects invalid	withDisabledCL.kt:6	UNSUPPORTED_ARRAY_LITERAL_OUTSIDE_OF_ANNOTATION_ERROR	array literals outside of annotations are unsupported
 tests/collectionLiterals/kt81777/withDisabledCL.kt	rejects invalid	withDisabledCL.kt:6	UNSUPPORTED_FEATURE	the feature "collection literals" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '-Xcollection-literals', but note that no stability guarantees are provided
 tests/collectionLiterals/kt81777/withDisabledCL.kt	rejects invalid	withDisabledCL.kt:7	UNSUPPORTED_ARRAY_LITERAL_OUTSIDE_OF_ANNOTATION_ERROR	array literals outside of annotations are unsupported
@@ -187,187 +178,34 @@ tests/collectionLiterals/multipleOverloads/augmentedAssignment.kt	rejects invali
 tests/collectionLiterals/multipleOverloads/augmentedAssignment.kt	rejects invalid	augmentedAssignment.kt:48	ASSIGN_OPERATOR_AMBIGUITY	assignment operators ambiguity: 'plusAssign' and 'plus' both apply
 tests/collectionLiterals/multipleOverloads/augmentedAssignment.kt	rejects invalid	augmentedAssignment.kt:49	ASSIGN_OPERATOR_AMBIGUITY	assignment operators ambiguity: 'plusAssign' and 'plus' both apply
 tests/collectionLiterals/multipleOverloads/augmentedAssignment.kt	rejects invalid	augmentedAssignment.kt:51	ASSIGN_OPERATOR_AMBIGUITY	assignment operators ambiguity: 'plusAssign' and 'plus' both apply
-tests/collectionLiterals/multipleOverloads/callableReferenceAndCollectionLiteral.kt	rejects invalid	callableReferenceAndCollectionLiteral.kt:13	NONE_APPLICABLE	none of the 2 candidates for 'myForEach' takes (List<T>, lambda)
-tests/collectionLiterals/multipleOverloads/callableReferenceInCL.kt	rejects invalid	callableReferenceInCL.kt:40	NONE_APPLICABLE	none of the 2 candidates for 'f1' takes (List<() -> LambdaCollection<Int>>)
-tests/collectionLiterals/multipleOverloads/callableReferenceInCL.kt	rejects invalid	callableReferenceInCL.kt:42	NONE_APPLICABLE	none of the 2 candidates for 'f1' takes (List<T>)
+tests/collectionLiterals/multipleOverloads/callableReferenceAndCollectionLiteral.kt	rejects invalid	callableReferenceAndCollectionLiteral.kt:13	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'myForEach' take (<error>, lambda)
+tests/collectionLiterals/multipleOverloads/callableReferenceInCL.kt	rejects invalid	callableReferenceInCL.kt:40	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'f1' take (<error>)
+tests/collectionLiterals/multipleOverloads/callableReferenceInCL.kt	rejects invalid	callableReferenceInCL.kt:42	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'f1' take (<error>)
+tests/collectionLiterals/multipleOverloads/callableReferenceInCL.kt	rejects invalid	callableReferenceInCL.kt:42	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/multipleOverloads/callableReferenceInCL.kt	rejects invalid	callableReferenceInCL.kt:42	OVERLOAD_RESOLUTION_AMBIGUITY	overload resolution ambiguity for Z::c: specify the expected function type
-tests/collectionLiterals/multipleOverloads/callableReferenceInCL.kt	rejects invalid	callableReferenceInCL.kt:45	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'f2' take (List<T>)
+tests/collectionLiterals/multipleOverloads/callableReferenceInCL.kt	rejects invalid	callableReferenceInCL.kt:44	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'f2' take (<error>)
+tests/collectionLiterals/multipleOverloads/callableReferenceInCL.kt	rejects invalid	callableReferenceInCL.kt:45	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'f2' take (<error>)
+tests/collectionLiterals/multipleOverloads/callableReferenceInCL.kt	rejects invalid	callableReferenceInCL.kt:45	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/multipleOverloads/callableReferenceInCL.kt	rejects invalid	callableReferenceInCL.kt:45	OVERLOAD_RESOLUTION_AMBIGUITY	overload resolution ambiguity for Z::d: specify the expected function type
-tests/collectionLiterals/multipleOverloads/callableReferenceInCL.kt	rejects invalid	callableReferenceInCL.kt:49	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'f3' take (List<T>)
+tests/collectionLiterals/multipleOverloads/callableReferenceInCL.kt	rejects invalid	callableReferenceInCL.kt:49	NONE_APPLICABLE	none of the 2 candidates for 'f3' takes (<error>)
+tests/collectionLiterals/multipleOverloads/callableReferenceInCL.kt	rejects invalid	callableReferenceInCL.kt:49	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/multipleOverloads/callableReferenceInCL.kt	rejects invalid	callableReferenceInCL.kt:49	OVERLOAD_RESOLUTION_AMBIGUITY	overload resolution ambiguity for Z::d: specify the expected function type
-tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:52	NONE_APPLICABLE	none of the 2 candidates for 'ab' takes (List<() -> String>)
-tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:53	NONE_APPLICABLE	none of the 2 candidates for 'ab' takes (List<() -> Set<*>>)
-tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:54	NONE_APPLICABLE	none of the 2 candidates for 'ab' takes (List<T>)
+tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:53	NONE_APPLICABLE	none of the 2 candidates for 'ab' takes (<error>)
+tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:54	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'ab' take (<error>)
+tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:54	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:54	CANNOT_INFER_PARAMETER_TYPE	not enough information to infer type arguments of ::materializeNumber: specify the expected function type
-tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:57	NONE_APPLICABLE	none of the 2 candidates for 'bc' takes (List<() -> String>)
-tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:58	NONE_APPLICABLE	none of the 2 candidates for 'bc' takes (List<() -> Set<*>>)
-tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:59	NONE_APPLICABLE	none of the 2 candidates for 'bc' takes (List<T>)
+tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:58	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is String but Int was expected
+tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:58	INAPPLICABLE_CANDIDATE	type mismatch: inferred type is Set<*> but String was expected
+tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:59	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'bc' take (<error>)
+tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:59	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:59	CANNOT_INFER_PARAMETER_TYPE	not enough information to infer type arguments of ::materializeNumber: specify the expected function type
-tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:68	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'acList' take (List<T>)
+tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:66	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'acList' take (<error>)
 tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:68	CANNOT_INFER_PARAMETER_TYPE	not enough information to infer type arguments of ::materialize: specify the expected function type
-tests/collectionLiterals/multipleOverloads/extensionVsDispatch.kt	rejects invalid	extensionVsDispatch.kt:19	NONE_APPLICABLE	none of the 2 candidates for 'bar' takes (List<T>)
-tests/collectionLiterals/multipleOverloads/genericMatrixOverloads.kt	rejects invalid	genericMatrixOverloads.kt:20	NONE_APPLICABLE	none of the 2 candidates for 'f1' takes (List<List<String>>)
-tests/collectionLiterals/multipleOverloads/genericMatrixOverloads.kt	rejects invalid	genericMatrixOverloads.kt:21	NONE_APPLICABLE	none of the 2 candidates for 'f1' takes (List<T>)
-tests/collectionLiterals/multipleOverloads/genericMatrixOverloads.kt	rejects invalid	genericMatrixOverloads.kt:22	NONE_APPLICABLE	none of the 2 candidates for 'f1' takes (List<T>)
-tests/collectionLiterals/multipleOverloads/genericMatrixOverloads.kt	rejects invalid	genericMatrixOverloads.kt:23	NONE_APPLICABLE	none of the 2 candidates for 'f1' takes (List<T>)
-tests/collectionLiterals/multipleOverloads/genericMatrixOverloads.kt	rejects invalid	genericMatrixOverloads.kt:25	NONE_APPLICABLE	none of the 2 candidates for 'f1' takes (List<Any>)
-tests/collectionLiterals/multipleOverloads/genericMatrixOverloads.kt	rejects invalid	genericMatrixOverloads.kt:32	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/multipleOverloads/genericMatrixOverloads.kt	rejects invalid	genericMatrixOverloads.kt:32	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<<error>> but Matrix<Int> was expected
-tests/collectionLiterals/multipleOverloads/genericMatrixOverloads.kt	rejects invalid	genericMatrixOverloads.kt:32	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/multipleOverloads/genericMatrixOverloads.kt	rejects invalid	genericMatrixOverloads.kt:33	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<List<String>> but Matrix<Int> was expected
-tests/collectionLiterals/multipleOverloads/genericMatrixOverloads.kt	rejects invalid	genericMatrixOverloads.kt:34	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<List<Int>> but Matrix<Int> was expected
-tests/collectionLiterals/multipleOverloads/genericMatrixOverloads.kt	rejects invalid	genericMatrixOverloads.kt:35	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<List<String>> but Matrix<Int> was expected
-tests/collectionLiterals/multipleOverloads/genericMatrixOverloads.kt	rejects invalid	genericMatrixOverloads.kt:36	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<Any> but Matrix<Int> was expected
-tests/collectionLiterals/multipleOverloads/genericMatrixOverloads.kt	rejects invalid	genericMatrixOverloads.kt:37	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<List<Int>> but Matrix<Int> was expected
-tests/collectionLiterals/multipleOverloads/genericMatrixOverloads.kt	rejects invalid	genericMatrixOverloads.kt:37	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Matrix.Row<<error>> but List<Int> was expected
-tests/collectionLiterals/multipleOverloads/genericMatrixOverloads.kt	rejects invalid	genericMatrixOverloads.kt:37	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/multipleOverloads/genericMatrixOverloads.kt	rejects invalid	genericMatrixOverloads.kt:38	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<Any> but Matrix<Int> was expected
-tests/collectionLiterals/multipleOverloads/genericMatrixOverloads.kt	rejects invalid	genericMatrixOverloads.kt:39	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<Any> but Matrix<Int> was expected
-tests/collectionLiterals/multipleOverloads/genericMatrixOverloads.kt	rejects invalid	genericMatrixOverloads.kt:40	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<Any> but Matrix<Int> was expected
-tests/collectionLiterals/multipleOverloads/nestedStdlibOverloads.kt	rejects invalid	nestedStdlibOverloads.kt:11	NONE_APPLICABLE	none of the 2 candidates for 'f1' takes (List<T>)
-tests/collectionLiterals/multipleOverloads/nestedStdlibOverloads.kt	rejects invalid	nestedStdlibOverloads.kt:14	NONE_APPLICABLE	none of the 2 candidates for 'f1' takes (List<Collection<String>>)
-tests/collectionLiterals/multipleOverloads/nestedStdlibOverloads.kt	rejects invalid	nestedStdlibOverloads.kt:21	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/multipleOverloads/nestedStdlibOverloads.kt	rejects invalid	nestedStdlibOverloads.kt:21	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<<error>> but Set<Set<Int>> was expected
-tests/collectionLiterals/multipleOverloads/nestedStdlibOverloads.kt	rejects invalid	nestedStdlibOverloads.kt:21	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/multipleOverloads/nestedStdlibOverloads.kt	rejects invalid	nestedStdlibOverloads.kt:23	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<List<Int>> but Set<Set<Int>> was expected
-tests/collectionLiterals/multipleOverloads/nestedStdlibOverloads.kt	rejects invalid	nestedStdlibOverloads.kt:24	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<Collection<Int>> but Set<Set<Int>> was expected
-tests/collectionLiterals/multipleOverloads/nestedStdlibOverloads.kt	rejects invalid	nestedStdlibOverloads.kt:25	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<Collection<Int>> but Set<Set<Int>> was expected
-tests/collectionLiterals/multipleOverloads/nestedStdlibOverloads.kt	rejects invalid	nestedStdlibOverloads.kt:25	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/multipleOverloads/nestedStdlibOverloads.kt	rejects invalid	nestedStdlibOverloads.kt:26	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<Collection<Comparable<*>>> but Set<Set<Int>> was expected
-tests/collectionLiterals/multipleOverloads/nestedStdlibOverloads.kt	rejects invalid	nestedStdlibOverloads.kt:28	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<Collection<String>> but Set<Set<Int>> was expected
-tests/collectionLiterals/multipleOverloads/nonEmptyList.kt	rejects invalid	nonEmptyList.kt:25	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/multipleOverloads/overloadsByDifferentCollectionsAndTypeParameter.kt	rejects invalid	overloadsByDifferentCollectionsAndTypeParameter.kt:20	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/multipleOverloads/overloadsByDifferentCollectionsAndTypeParameter.kt	rejects invalid	overloadsByDifferentCollectionsAndTypeParameter.kt:21	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/multipleOverloads/overloadsByTypeParameter.kt	rejects invalid	overloadsByTypeParameter.kt:14	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/multipleOverloads/overloadsByTypeParameter.kt	rejects invalid	overloadsByTypeParameter.kt:15	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/multipleOverloads/overloadsByTypeParameterWithElementTypeArgument.kt	rejects valid	overloadsByTypeParameterWithElementTypeArgument.kt:14	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/multipleOverloads/overloadsByTypeParameterWithElementTypeArgument.kt	rejects valid	overloadsByTypeParameterWithElementTypeArgument.kt:15	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/multipleOverloads/overloadsByTypeParameterWithElementTypeArgument.kt	rejects valid	overloadsByTypeParameterWithElementTypeArgument.kt:16	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/multipleOverloads/overloadsWithPrimitiveArrays.kt	rejects invalid	overloadsWithPrimitiveArrays.kt:16	NONE_APPLICABLE	none of the 2 candidates for 'foo' takes (List<Long>)
-tests/collectionLiterals/multipleOverloads/overloadsWithPrimitiveArrays.kt	rejects invalid	overloadsWithPrimitiveArrays.kt:17	NONE_APPLICABLE	none of the 2 candidates for 'foo' takes (List<T>)
-tests/collectionLiterals/multipleOverloads/overloadsWithStdlibSet.kt	rejects invalid	overloadsWithStdlibSet.kt:13	NONE_APPLICABLE	none of the 2 candidates for 'foo' takes (List<T>)
-tests/collectionLiterals/multipleOverloads/overloadsWithStdlibSet.kt	rejects invalid	overloadsWithStdlibSet.kt:14	NONE_APPLICABLE	none of the 2 candidates for 'foo' takes (List<String>)
-tests/collectionLiterals/multipleOverloads/sequenceVsAny.kt	rejects invalid	sequenceVsAny.kt:8	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/multipleOverloads/sequenceVsAny.kt	rejects invalid	sequenceVsAny.kt:37	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/multipleOverloads/sequenceVsAny.kt	rejects invalid	sequenceVsAny.kt:54	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/multipleOverloads/sequenceVsIterable.kt	rejects invalid	sequenceVsIterable.kt:20	NONE_APPLICABLE	none of the 2 candidates for 'fooOneGeneric' takes (List<T>)
-tests/collectionLiterals/multipleOverloads/sequenceVsIterable.kt	rejects invalid	sequenceVsIterable.kt:22	NONE_APPLICABLE	none of the 2 candidates for 'fooOneGeneric' takes (List<T>)
-tests/collectionLiterals/multipleOverloads/sequenceVsIterable.kt	rejects invalid	sequenceVsIterable.kt:37	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/multipleOverloads/sequenceVsIterable.kt	rejects invalid	sequenceVsIterable.kt:37	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/multipleOverloads/sequenceVsIterable.kt	rejects invalid	sequenceVsIterable.kt:40	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<Comparable<*> & Serializable> but Iterable<String> was expected
-tests/collectionLiterals/multipleOverloads/vsNonCollectionOverload.kt	rejects invalid	vsNonCollectionOverload.kt:24	NONE_APPLICABLE	none of the 2 candidates for 'baz' takes (List<T>)
-tests/collectionLiterals/nestedCollectionLiterals/acceptSetSet.kt	rejects invalid	acceptSetSet.kt:12	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/nestedCollectionLiterals/acceptSetSet.kt	rejects invalid	acceptSetSet.kt:12	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/nestedCollectionLiterals/acceptSetSet.kt	rejects invalid	acceptSetSet.kt:24	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'U'. Specify it explicitly.
-tests/collectionLiterals/nestedCollectionLiterals/acceptSetSet.kt	rejects invalid	acceptSetSet.kt:24	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<List<String>> but MutableSet<MutableSet<<error>>> was expected
-tests/collectionLiterals/nestedCollectionLiterals/acceptSetSet.kt	rejects invalid	acceptSetSet.kt:26	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'U'. Specify it explicitly.
-tests/collectionLiterals/nestedCollectionLiterals/acceptSetSet.kt	rejects invalid	acceptSetSet.kt:26	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<List<Comparable<*>>> but MutableSet<MutableSet<<error>>> was expected
-tests/collectionLiterals/nestedCollectionLiterals/acceptSetSet.kt	rejects invalid	acceptSetSet.kt:27	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'U'. Specify it explicitly.
-tests/collectionLiterals/nestedCollectionLiterals/acceptSetSet.kt	rejects invalid	acceptSetSet.kt:27	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<Collection<Comparable<*>>> but MutableSet<MutableSet<<error>>> was expected
-tests/collectionLiterals/nestedCollectionLiterals/acceptSetSet.kt	rejects invalid	acceptSetSet.kt:36	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/nestedCollectionLiterals/acceptSetSet.kt	rejects invalid	acceptSetSet.kt:36	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/nestedCollectionLiterals/acceptSetSet.kt	rejects invalid	acceptSetSet.kt:51	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/nestedCollectionLiterals/acceptSetSet.kt	rejects invalid	acceptSetSet.kt:51	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<List<String>> but Set<Set<<error>>> was expected
-tests/collectionLiterals/nestedCollectionLiterals/acceptSetSet.kt	rejects invalid	acceptSetSet.kt:53	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/nestedCollectionLiterals/acceptSetSet.kt	rejects invalid	acceptSetSet.kt:53	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<List<Comparable<*>>> but Set<Set<<error>>> was expected
-tests/collectionLiterals/nestedCollectionLiterals/acceptSetSet.kt	rejects invalid	acceptSetSet.kt:54	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/nestedCollectionLiterals/acceptSetSet.kt	rejects invalid	acceptSetSet.kt:54	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<Set<String>> but Set<Set<<error>>> was expected
-tests/collectionLiterals/nestedCollectionLiterals/acceptSetSet.kt	rejects invalid	acceptSetSet.kt:57	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/nestedCollectionLiterals/acceptSetSet.kt	rejects invalid	acceptSetSet.kt:57	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<Collection<Comparable<*>>> but Set<Set<<error>>> was expected
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:21	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:22	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:23	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:26	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:26	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:26	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:30	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:32	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:35	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:37	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:40	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:42	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:48	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:49	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:50	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:53	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:53	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:53	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:56	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:58	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:61	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:63	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:66	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:68	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:73	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:73	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:73	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:75	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:81	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:89	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'U'. Specify it explicitly.
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:89	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:89	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:92	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'U'. Specify it explicitly.
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:92	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:93	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:94	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	genericMatrix.kt:95	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/listOfListsOutVariance.kt	rejects invalid	listOfListsOutVariance.kt:16	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/listOfListsOutVariance.kt	rejects invalid	listOfListsOutVariance.kt:18	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'M'. Specify it explicitly.
-tests/collectionLiterals/nestedCollectionLiterals/listOfListsOutVariance.kt	rejects invalid	listOfListsOutVariance.kt:18	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/listOfListsOutVariance.kt	rejects invalid	listOfListsOutVariance.kt:18	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/listOfListsOutVariance.kt	rejects invalid	listOfListsOutVariance.kt:22	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'M'. Specify it explicitly.
-tests/collectionLiterals/nestedCollectionLiterals/listOfListsOutVariance.kt	rejects invalid	listOfListsOutVariance.kt:22	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/listOfListsOutVariance.kt	rejects invalid	listOfListsOutVariance.kt:26	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'M'. Specify it explicitly.
-tests/collectionLiterals/nestedCollectionLiterals/listOfListsOutVariance.kt	rejects invalid	listOfListsOutVariance.kt:26	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/listOfListsOutVariance.kt	rejects invalid	listOfListsOutVariance.kt:26	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/listOfListsOutVariance.kt	rejects invalid	listOfListsOutVariance.kt:27	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'M'. Specify it explicitly.
-tests/collectionLiterals/nestedCollectionLiterals/listOfListsOutVariance.kt	rejects invalid	listOfListsOutVariance.kt:27	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/listOfListsOutVariance.kt	rejects invalid	listOfListsOutVariance.kt:27	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'L'. Specify it explicitly.
-tests/collectionLiterals/nestedCollectionLiterals/listOfListsOutVariance.kt	rejects invalid	listOfListsOutVariance.kt:27	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/listsOfLists.kt	rejects invalid	listsOfLists.kt:15	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/listsOfLists.kt	rejects invalid	listsOfLists.kt:16	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/listsOfLists.kt	rejects invalid	listsOfLists.kt:24	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/listsOfLists.kt	rejects invalid	listsOfLists.kt:25	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/listsOfLists.kt	rejects invalid	listsOfLists.kt:34	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'U'. Specify it explicitly.
-tests/collectionLiterals/nestedCollectionLiterals/listsOfLists.kt	rejects invalid	listsOfLists.kt:34	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/listsOfLists.kt	rejects invalid	listsOfLists.kt:34	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/listsOfLists.kt	rejects invalid	listsOfLists.kt:36	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'U'. Specify it explicitly.
-tests/collectionLiterals/nestedCollectionLiterals/listsOfLists.kt	rejects invalid	listsOfLists.kt:36	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/listsOfLists.kt	rejects invalid	listsOfLists.kt:36	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/listsOfLists.kt	rejects invalid	listsOfLists.kt:37	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'U'. Specify it explicitly.
-tests/collectionLiterals/nestedCollectionLiterals/listsOfLists.kt	rejects invalid	listsOfLists.kt:37	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/listsOfLists.kt	rejects invalid	listsOfLists.kt:37	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/listsOfLists.kt	rejects invalid	listsOfLists.kt:43	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/listsOfLists.kt	rejects invalid	listsOfLists.kt:46	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/nestedCollectionLiterals/withFallbacks.kt	rejects invalid	withFallbacks.kt:12	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/nestedCollectionLiterals/withFallbacks.kt	rejects invalid	withFallbacks.kt:12	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<List<Int>> but Set<Collection<<error>>> was expected
-tests/collectionLiterals/nestedCollectionLiterals/withFallbacks.kt	rejects invalid	withFallbacks.kt:13	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/nestedCollectionLiterals/withFallbacks.kt	rejects invalid	withFallbacks.kt:13	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<List<Int>> but Collection<Set<<error>>> was expected
-tests/collectionLiterals/nestedCollectionLiterals/withFallbacks.kt	rejects invalid	withFallbacks.kt:14	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/nestedCollectionLiterals/withFallbacks.kt	rejects invalid	withFallbacks.kt:14	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<List<Comparable<*>>> but Collection<Set<<error>>> was expected
-tests/collectionLiterals/nestedCollectionLiterals/withFallbacks.kt	rejects invalid	withFallbacks.kt:15	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/nestedCollectionLiterals/withFallbacks.kt	rejects invalid	withFallbacks.kt:15	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<List<Comparable<*>>> but Set<Collection<<error>>> was expected
-tests/collectionLiterals/nestedCollectionLiterals/withFallbacks.kt	rejects invalid	withFallbacks.kt:17	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/nestedCollectionLiterals/withFallbacks.kt	rejects invalid	withFallbacks.kt:17	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<List<List<Comparable<*>>>> but Set<Collection<<error>>> was expected
-tests/collectionLiterals/noOperatorOf/incorrectReturnTypeInVarargOverload.kt	rejects invalid	incorrectReturnTypeInVarargOverload.kt:34	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T2'. Specify it explicitly.
-tests/collectionLiterals/noOperatorOf/incorrectReturnTypeInVarargOverload.kt	rejects invalid	incorrectReturnTypeInVarargOverload.kt:34	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/noOperatorOf/incorrectReturnTypeInVarargOverload.kt	rejects invalid	incorrectReturnTypeInVarargOverload.kt:36	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'U2'. Specify it explicitly.
-tests/collectionLiterals/noOperatorOf/incorrectReturnTypeInVarargOverload.kt	rejects invalid	incorrectReturnTypeInVarargOverload.kt:36	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/noOperatorOf/noVarargOverload.kt	rejects invalid	noVarargOverload.kt:27	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T2'. Specify it explicitly.
-tests/collectionLiterals/noOperatorOf/noVarargOverload.kt	rejects invalid	noVarargOverload.kt:27	UNRESOLVED_REFERENCE	unresolved reference: kotlin
 tests/collectionLiterals/operatorOfChecks/localTypeApproximation.kt	rejects invalid	localTypeApproximation.kt:8	INCONSISTENT_RETURN_TYPES_IN_OF_OVERLOADS	return types of operator 'of' overloads must be 'Outer.Companion.of.Child'
 tests/collectionLiterals/operatorOfChecks/localTypeApproximation.kt	rejects invalid	localTypeApproximation.kt:9	RETURN_TYPE_MISMATCH_OF_OPERATOR_OF	return type of operator 'of' must be 'Outer'
-tests/collectionLiterals/stdlibTypes/acceptSet.kt	rejects invalid	acceptSet.kt:15	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/acceptSet.kt	rejects invalid	acceptSet.kt:15	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<Int> but Set<<error>> was expected
-tests/collectionLiterals/stdlibTypes/acceptSet.kt	rejects invalid	acceptSet.kt:16	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/acceptSet.kt	rejects invalid	acceptSet.kt:16	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<Comparable<*> & Serializable> but Set<<error>> was expected
 tests/collectionLiterals/stdlibTypes/collectionLiteralsAsGenericVarargArgument.kt	rejects invalid	collectionLiteralsAsGenericVarargArgument.kt:9	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/stdlibTypes/collectionLiteralsAsGenericVarargArgument.kt	rejects invalid	collectionLiteralsAsGenericVarargArgument.kt:9	ARGUMENT_TYPE_MISMATCH	the spread operator can only be applied to arrays, not to List<T>
 tests/collectionLiterals/stdlibTypes/collectionLiteralsAsGenericVarargArgument.kt	rejects invalid	collectionLiteralsAsGenericVarargArgument.kt:9	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<String> but Array<out <error>> was expected
-tests/collectionLiterals/stdlibTypes/contains.kt	rejects valid	contains.kt:10	TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR	type inference failed. The value of the type parameter 'T' must be mentioned in input types (argument types, receiver type, or expected type). Try to specify it explicitly.
-tests/collectionLiterals/stdlibTypes/filterTo.kt	rejects invalid	filterTo.kt:5	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is MutableCollection<in Int> but MutableSet<Int> was expected
-tests/collectionLiterals/stdlibTypes/filterTo.kt	rejects invalid	filterTo.kt:5	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/filterTo.kt	rejects invalid	filterTo.kt:5	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<<error>> but MutableCollection<in Int> was expected
 tests/collectionLiterals/stdlibTypes/flatMap.disabled.kt	rejects valid	flatMap.disabled.kt:31	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/stdlibTypes/flatMap.disabled.kt	rejects valid	flatMap.disabled.kt:31	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/stdlibTypes/flatMap.disabled.kt	rejects valid	flatMap.disabled.kt:33	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R'. Specify it explicitly.
@@ -384,132 +222,30 @@ tests/collectionLiterals/stdlibTypes/flatMap.kt	rejects invalid	flatMap.kt:39	CA
 tests/collectionLiterals/stdlibTypes/flatMap.kt	rejects invalid	flatMap.kt:69	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/stdlibTypes/flatMap.kt	rejects invalid	flatMap.kt:75	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R'. Specify it explicitly.
 tests/collectionLiterals/stdlibTypes/flatMap.kt	rejects invalid	flatMap.kt:77	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/flexibleExpectedTypes.kt	rejects invalid	main.kt:6	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/flexibleExpectedTypes.kt	rejects invalid	main.kt:6	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<Int> but Array<out <error>>! was expected
-tests/collectionLiterals/stdlibTypes/flexibleExpectedTypes.kt	rejects invalid	main.kt:8	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/flexibleExpectedTypes.kt	rejects invalid	main.kt:8	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<Int> but MutableSet<<error>>! was expected
 tests/collectionLiterals/stdlibTypes/kt85842.kt	rejects valid	kt85842.kt:17	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/stdlibTypes/sequenceOperatorOf.kt	rejects invalid	withCompanions.kt:3	UNSUPPORTED_FEATURE	The feature "companion blocks" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '-Xcompanion-blocks', but note that no stability guarantees are provided.
 tests/collectionLiterals/stdlibTypes/sequenceOperatorOf.kt	rejects invalid	withCompanions.kt:4	UNSUPPORTED_FEATURE	The feature "companion blocks" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '-Xcompanion-blocks', but note that no stability guarantees are provided.
 tests/collectionLiterals/stdlibTypes/sequenceOperatorOf.kt	rejects invalid	withCompanions.kt:5	UNSUPPORTED_FEATURE	The feature "companion blocks" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '-Xcompanion-blocks', but note that no stability guarantees are provided.
-tests/collectionLiterals/stdlibTypes/simpleFallback.kt	rejects invalid	tests.kt:41	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/trickyCases/flexibleCollection.kt	rejects valid	p/main.kt:8	UNRESOLVED_COLLECTION_LITERAL	collection literal cannot be resolved: no operator 'of' in 'MutableCollection<String!>!', and 'List' is not its subtype
+tests/collectionLiterals/stdlibTypes/simpleFallback.kt	rejects invalid	tests.kt:80	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
+tests/collectionLiterals/stdlibTypes/simpleFallback.kt	rejects invalid	tests.kt:80	CANNOT_INFER_RECEIVER_PARAMETER_TYPE	cannot infer type for receiver parameter. Specify it explicitly.
+tests/collectionLiterals/stdlibTypes/trickyCases/flexibleCollection.kt	rejects valid	p/main.kt:8	UNRESOLVED_COLLECTION_LITERAL	collection literal cannot be resolved: no operator 'of' in 'MutableCollection<String!>', and 'List' is not its subtype
 tests/collectionLiterals/stdlibTypes/trickyCases/indirectUpperBound.kt	rejects invalid	indirectUpperBound.kt:23	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/trickyCases/indirectUpperBound.kt	rejects invalid	indirectUpperBound.kt:23	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<<error>> but MutableSet<Int> & MutableSet<String> was expected
-tests/collectionLiterals/stdlibTypes/trickyCases/indirectUpperBound.kt	rejects invalid	indirectUpperBound.kt:25	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'K3'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/trickyCases/indirectUpperBound.kt	rejects invalid	indirectUpperBound.kt:25	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'K2'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/trickyCases/indirectUpperBound.kt	rejects invalid	indirectUpperBound.kt:25	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/trickyCases/indirectUpperBound.kt	rejects invalid	indirectUpperBound.kt:25	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<<error>> but Set<*> was expected
-tests/collectionLiterals/stdlibTypes/trickyCases/indirectUpperBound.kt	rejects invalid	indirectUpperBound.kt:26	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'K2'. Specify it explicitly.
 tests/collectionLiterals/stdlibTypes/trickyCases/indirectUpperBound.kt	rejects invalid	indirectUpperBound.kt:32	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/trickyCases/indirectUpperBound.kt	rejects invalid	indirectUpperBound.kt:32	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<<error>> but MutableSet<String> & Set<Int> was expected
-tests/collectionLiterals/stdlibTypes/trickyCases/indirectUpperBound.kt	rejects invalid	indirectUpperBound.kt:41	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Collection<String> but MutableSet<String> was expected
-tests/collectionLiterals/stdlibTypes/trickyCases/orderOfFixationMatters.kt	rejects invalid	orderOfFixationMatters.kt:17	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/trickyCases/orderOfFixationMatters.kt	rejects invalid	orderOfFixationMatters.kt:17	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/trickyCases/orderOfFixationMatters.kt	rejects invalid	orderOfFixationMatters.kt:17	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<IntArray> but Set<<error>> was expected
-tests/collectionLiterals/stdlibTypes/trickyCases/orderOfFixationMatters.kt	rejects invalid	orderOfFixationMatters.kt:18	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/trickyCases/orderOfFixationMatters.kt	rejects invalid	orderOfFixationMatters.kt:18	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<IntArray> but Set<<error>> was expected
-tests/collectionLiterals/stdlibTypes/trickyCases/orderOfFixationMatters.kt	rejects invalid	orderOfFixationMatters.kt:18	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/trickyCases/orderOfFixationMatters.kt	rejects invalid	orderOfFixationMatters.kt:42	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/trickyCases/orderOfFixationMatters.kt	rejects invalid	orderOfFixationMatters.kt:42	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/trickyCases/orderOfFixationMatters.kt	rejects invalid	orderOfFixationMatters.kt:42	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<MutableSet<Int>> but Set<<error>> was expected
-tests/collectionLiterals/stdlibTypes/trickyCases/orderOfFixationMatters.kt	rejects invalid	orderOfFixationMatters.kt:44	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/trickyCases/orderOfFixationMatters.kt	rejects invalid	orderOfFixationMatters.kt:44	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/trickyCases/orderOfFixationMatters.kt	rejects invalid	orderOfFixationMatters.kt:44	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<<error>> but Set<*> was expected
-tests/collectionLiterals/stdlibTypes/trickyCases/orderOfFixationMatters.kt	rejects invalid	orderOfFixationMatters.kt:44	ARGUMENT_TYPE_MISMATCH	argument type mismatch: actual type is List<MutableSet<Int>>, for which type parameter 'T' would be Collection<Any?>, not a subtype of Set<*>
-tests/collectionLiterals/stdlibTypes/trickyCases/orderOfFixationMatters.kt	rejects invalid	orderOfFixationMatters.kt:44	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<MutableSet<Int>> but Set<Collection<Any?>> was expected
+tests/collectionLiterals/stdlibTypes/trickyCases/orderOfFixationMatters.kt	rejects invalid	orderOfFixationMatters.kt:42	AMBIGUOUS_COLLECTION_LITERAL	collection literal is ambiguous: its expected type's bounds give MutableSet, Set
 tests/collectionLiterals/stdlibTypes/trickyCases/secondUnrelatedLowerBound.kt	rejects valid	secondUnrelatedLowerBound.kt:10	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/trickyCases/secondUnrelatedLowerBound.kt	rejects valid	secondUnrelatedLowerBound.kt:13	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/trickyCases/twoUpperBounds.kt	rejects invalid	twoUpperBounds.kt:11	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'K'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/trickyCases/twoUpperBounds.kt	rejects invalid	twoUpperBounds.kt:11	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/trickyCases/twoUpperBounds.kt	rejects invalid	twoUpperBounds.kt:12	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'K'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/trickyCases/twoUpperBounds.kt	rejects invalid	twoUpperBounds.kt:12	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/trickyCases/twoUpperBounds.kt	rejects invalid	twoUpperBounds.kt:15	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'K'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/trickyCases/twoUpperBounds.kt	rejects invalid	twoUpperBounds.kt:15	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/trickyCases/twoUpperBounds.kt	rejects invalid	twoUpperBounds.kt:19	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'K'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/trickyCases/twoUpperBounds.kt	rejects invalid	twoUpperBounds.kt:19	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/trickyCases/upperAndLower.kt	rejects invalid	upperAndLower.kt:11	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Collection<Int> but Set<*> was expected
-tests/collectionLiterals/stdlibTypes/trickyCases/upperAndLower.kt	rejects invalid	upperAndLower.kt:31	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Collection<Comparable<*>> but Set<*> was expected
-tests/collectionLiterals/stdlibTypes/trickyCases/upperAndLower.kt	rejects invalid	upperAndLower.kt:41	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Collection<Int> but Set<*> was expected
-tests/collectionLiterals/stdlibTypes/trickyCases/upperAndLower.kt	rejects invalid	upperAndLower.kt:49	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Collection<Int> but Set<*> was expected
-tests/collectionLiterals/stdlibTypes/trickyCases/upperAndLower.kt	rejects invalid	upperAndLower.kt:58	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Collection<Int> but Set<*> was expected
-tests/collectionLiterals/stdlibTypes/trickyCases/upperAndLower.kt	rejects invalid	upperAndLower.kt:67	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Collection<Int> but Set<*> was expected
 tests/collectionLiterals/stdlibTypes/trickyCases/upperAndLower.kt	rejects invalid	upperAndLower.kt:76	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/withElvis.kt	rejects invalid	withElvis.kt:64	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/withElvis.kt	rejects invalid	withElvis.kt:64	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/withElvis.kt	rejects invalid	withElvis.kt:73	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/withElvis.kt	rejects invalid	withElvis.kt:73	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/stdlibTypes/withElvis.kt	rejects invalid	withElvis.kt:79	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/stdlibTypes/withElvis.kt	rejects invalid	withElvis.kt:80	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/stdlibTypes/withElvis.kt	rejects invalid	withElvis.kt:80	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/stdlibTypes/withTry.kt	rejects invalid	withTry.kt:30	UNRESOLVED_COLLECTION_LITERAL	collection literal cannot be resolved: no operator 'of' in 'MutableCollection<Int>', and 'List' is not its subtype
 tests/collectionLiterals/stdlibTypes/withTry.kt	rejects invalid	withTry.kt:40	UNRESOLVED_COLLECTION_LITERAL	collection literal cannot be resolved: no operator 'of' in 'MutableCollection<*>', and 'List' is not its subtype
+tests/collectionLiterals/testsWithEqualityOperator.kt	rejects invalid	testsWithEqualityOperator.kt:22	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is String but Int was expected
 tests/collectionLiterals/testsWithEqualityOperator.kt	rejects invalid	testsWithEqualityOperator.kt:28	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is String but Int was expected
-tests/collectionLiterals/userTypes/capturedExpectedTypes.kt	rejects invalid	capturedExpectedTypes.kt:23	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/capturedExpectedTypes.kt	rejects invalid	capturedExpectedTypes.kt:26	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/collectionLiteralsWithNestedExpressionsInside.kt	rejects invalid	collectionLiteralsWithNestedExpressionsInside.kt:51	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is MyList<String?> but MyList<String> was expected
-tests/collectionLiterals/userTypes/companionBlockOfs/simple.kt	rejects invalid	simple.kt:28	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/userTypes/companionBlockOfs/simple.kt	rejects invalid	simple.kt:28	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/companionBlockOfs/simple.kt	rejects invalid	simple.kt:29	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/userTypes/companionBlockOfs/simple.kt	rejects invalid	simple.kt:29	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/companionBlockOfs/simple.kt	rejects invalid	simple.kt:30	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/userTypes/companionBlockOfs/simple.kt	rejects invalid	simple.kt:30	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/declaredUpperBounds.kt	rejects invalid	declaredUpperBounds.kt:26	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/userTypes/declaredUpperBounds.kt	rejects invalid	declaredUpperBounds.kt:26	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/declaredUpperBounds.kt	rejects invalid	declaredUpperBounds.kt:33	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/declaredUpperBounds.kt	rejects invalid	declaredUpperBounds.kt:36	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/declaredUpperBounds.kt	rejects invalid	declaredUpperBounds.kt:40	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'U'. Specify it explicitly.
-tests/collectionLiterals/userTypes/declaredUpperBounds.kt	rejects invalid	declaredUpperBounds.kt:40	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/declaredUpperBounds.kt	rejects invalid	declaredUpperBounds.kt:43	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/declaredUpperBounds.kt	rejects invalid	declaredUpperBounds.kt:71	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/userTypes/declaredUpperBounds.kt	rejects invalid	declaredUpperBounds.kt:71	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/declaredUpperBounds.kt	rejects invalid	declaredUpperBounds.kt:73	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/userTypes/declaredUpperBounds.kt	rejects invalid	declaredUpperBounds.kt:73	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/declaredUpperBounds.kt	rejects invalid	declaredUpperBounds.kt:74	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/userTypes/declaredUpperBounds.kt	rejects invalid	declaredUpperBounds.kt:74	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/declaredUpperBounds.kt	rejects invalid	declaredUpperBounds.kt:76	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/declaredUpperBounds.kt	rejects invalid	declaredUpperBounds.kt:77	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/declaredUpperBounds.kt	rejects invalid	declaredUpperBounds.kt:78	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/declaredUpperBounds.kt	rejects invalid	declaredUpperBounds.kt:81	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/declaredUpperBounds.kt	rejects invalid	declaredUpperBounds.kt:82	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/declaredUpperBounds.kt	rejects invalid	declaredUpperBounds.kt:83	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/declaredUpperBounds.kt	rejects invalid	declaredUpperBounds.kt:87	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/declaredUpperBounds.kt	rejects invalid	declaredUpperBounds.kt:88	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/declaredUpperBounds.kt	rejects invalid	declaredUpperBounds.kt:89	UNRESOLVED_REFERENCE	unresolved reference: kotlin
+tests/collectionLiterals/testsWithEqualityOperator.kt	rejects invalid	testsWithEqualityOperator.kt:44	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is String but Int was expected
+tests/collectionLiterals/testsWithEqualityOperator.kt	rejects invalid	testsWithEqualityOperator.kt:52	ARGUMENT_TYPE_MISMATCH	argument type mismatch: actual type is List<Int> but List<Int> was expected
+tests/collectionLiterals/testsWithEqualityOperator.kt	rejects invalid	testsWithEqualityOperator.kt:52	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is String but Int was expected
 tests/collectionLiterals/userTypes/deprecatedOfs.kt	rejects invalid	deprecatedOfs.kt:53	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/userTypes/dnnExpectedTypes.kt	rejects valid	dnnExpectedTypes.kt:16	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/dnnExpectedTypes.kt	rejects valid	dnnExpectedTypes.kt:17	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/dnnExpectedTypes.kt	rejects valid	dnnExpectedTypes.kt:18	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/userTypes/dnnExpectedTypes.kt	rejects valid	dnnExpectedTypes.kt:18	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'H'. Specify it explicitly.
-tests/collectionLiterals/userTypes/dnnExpectedTypes.kt	rejects valid	dnnExpectedTypes.kt:18	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/dnnExpectedTypes.kt	rejects valid	dnnExpectedTypes.kt:19	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/userTypes/dnnExpectedTypes.kt	rejects valid	dnnExpectedTypes.kt:19	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'G'. Specify it explicitly.
-tests/collectionLiterals/userTypes/dnnExpectedTypes.kt	rejects valid	dnnExpectedTypes.kt:19	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/dnnExpectedTypes.kt	rejects valid	dnnExpectedTypes.kt:20	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/dnnExpectedTypes.kt	rejects valid	dnnExpectedTypes.kt:21	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/expectedTypeVariableIsLambdaParameter.kt	rejects valid	expectedTypeVariableIsLambdaParameter.kt:16	UNRESOLVED_REFERENCE	unresolved reference: kotlin
 tests/collectionLiterals/userTypes/expectedTypeVariableIsLambdaParameter.kt	rejects valid	expectedTypeVariableIsLambdaParameter.kt:17	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is MyList<CharSequence> but MyList<String> was expected
-tests/collectionLiterals/userTypes/flexibleExpectedTypes.kt	rejects invalid	test.kt:16	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'K'. Specify it explicitly.
-tests/collectionLiterals/userTypes/flexibleExpectedTypes.kt	rejects invalid	test.kt:16	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/flexibleExpectedTypes.kt	rejects invalid	test.kt:19	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'H'. Specify it explicitly.
-tests/collectionLiterals/userTypes/flexibleExpectedTypes.kt	rejects invalid	test.kt:19	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'G'. Specify it explicitly.
-tests/collectionLiterals/userTypes/flexibleExpectedTypes.kt	rejects invalid	test.kt:19	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/flexibleExpectedTypes.kt	rejects invalid	test.kt:20	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/flexibleExpectedTypes.kt	rejects invalid	test.kt:21	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/flexibleExpectedTypes.kt	rejects invalid	test.kt:22	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/genericCollection.kt	rejects invalid	genericCollection.kt:18	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T2'. Specify it explicitly.
-tests/collectionLiterals/userTypes/genericCollection.kt	rejects invalid	genericCollection.kt:18	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/genericCollection.kt	rejects invalid	genericCollection.kt:19	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T2'. Specify it explicitly.
-tests/collectionLiterals/userTypes/genericCollection.kt	rejects invalid	genericCollection.kt:19	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/genericCollection.kt	rejects invalid	genericCollection.kt:20	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T2'. Specify it explicitly.
-tests/collectionLiterals/userTypes/genericCollection.kt	rejects invalid	genericCollection.kt:20	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/genericCollection.kt	rejects invalid	genericCollection.kt:21	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T2'. Specify it explicitly.
-tests/collectionLiterals/userTypes/genericCollection.kt	rejects invalid	genericCollection.kt:21	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/genericCollection.kt	rejects invalid	genericCollection.kt:23	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T2'. Specify it explicitly.
-tests/collectionLiterals/userTypes/genericCollection.kt	rejects invalid	genericCollection.kt:23	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/inDefaultValues.kt	rejects invalid	inDefaultValues.kt:31	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/userTypes/inDefaultValues.kt	rejects invalid	inDefaultValues.kt:31	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/userTypes/inDefaultValues.kt	rejects invalid	inDefaultValues.kt:33	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is MyList<List<String>> but MyList<MyList<String>> was expected
 tests/collectionLiterals/userTypes/inReturnPositions.kt	rejects invalid	inReturnPositions.kt:27	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'U'. Specify it explicitly.
 tests/collectionLiterals/userTypes/inReturnPositions.kt	rejects invalid	inReturnPositions.kt:27	UNRESOLVED_REFERENCE	unresolved reference: kotlin
 tests/collectionLiterals/userTypes/inReturnPositions.kt	rejects invalid	inReturnPositions.kt:28	UNRESOLVED_REFERENCE	unresolved reference: kotlin
@@ -518,99 +254,11 @@ tests/collectionLiterals/userTypes/inReturnPositions.kt	rejects invalid	inReturn
 tests/collectionLiterals/userTypes/inReturnPositions.kt	rejects invalid	inReturnPositions.kt:31	UNRESOLVED_REFERENCE	unresolved reference: kotlin
 tests/collectionLiterals/userTypes/inReturnPositions.kt	rejects invalid	inReturnPositions.kt:41	UNRESOLVED_REFERENCE	unresolved reference: kotlin
 tests/collectionLiterals/userTypes/intersectionExpectedTypes.kt	rejects invalid	intersectionExpectedTypes.kt:52	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is A but B? was expected
-tests/collectionLiterals/userTypes/nullableExpectedTypes.kt	rejects invalid	nullableExpectedTypes.kt:26	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'K'. Specify it explicitly.
-tests/collectionLiterals/userTypes/nullableExpectedTypes.kt	rejects invalid	nullableExpectedTypes.kt:26	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/nullableExpectedTypes.kt	rejects invalid	nullableExpectedTypes.kt:27	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'K'. Specify it explicitly.
-tests/collectionLiterals/userTypes/nullableExpectedTypes.kt	rejects invalid	nullableExpectedTypes.kt:27	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/nullableExpectedTypes.kt	rejects invalid	nullableExpectedTypes.kt:30	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'L'. Specify it explicitly.
-tests/collectionLiterals/userTypes/nullableExpectedTypes.kt	rejects invalid	nullableExpectedTypes.kt:30	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/nullableExpectedTypes.kt	rejects invalid	nullableExpectedTypes.kt:31	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'L'. Specify it explicitly.
-tests/collectionLiterals/userTypes/nullableExpectedTypes.kt	rejects invalid	nullableExpectedTypes.kt:31	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/nullableExpectedTypes.kt	rejects invalid	nullableExpectedTypes.kt:35	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'H'. Specify it explicitly.
-tests/collectionLiterals/userTypes/nullableExpectedTypes.kt	rejects invalid	nullableExpectedTypes.kt:35	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'G'. Specify it explicitly.
-tests/collectionLiterals/userTypes/nullableExpectedTypes.kt	rejects invalid	nullableExpectedTypes.kt:35	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/nullableExpectedTypes.kt	rejects invalid	nullableExpectedTypes.kt:36	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/nullableExpectedTypes.kt	rejects invalid	nullableExpectedTypes.kt:37	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/nullableExpectedTypes.kt	rejects invalid	nullableExpectedTypes.kt:38	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/nullableExpectedTypes.kt	rejects invalid	nullableExpectedTypes.kt:40	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'I'. Specify it explicitly.
-tests/collectionLiterals/userTypes/nullableExpectedTypes.kt	rejects invalid	nullableExpectedTypes.kt:40	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'J'. Specify it explicitly.
-tests/collectionLiterals/userTypes/nullableExpectedTypes.kt	rejects invalid	nullableExpectedTypes.kt:40	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/nullableExpectedTypes.kt	rejects invalid	nullableExpectedTypes.kt:41	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/nullableExpectedTypes.kt	rejects invalid	nullableExpectedTypes.kt:42	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/nullableExpectedTypes.kt	rejects invalid	nullableExpectedTypes.kt:43	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/plusOperator.kt	rejects invalid	plusOperator.kt:18	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/plusOperator.kt	rejects invalid	plusOperator.kt:19	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/plusOperator.kt	rejects invalid	plusOperator.kt:38	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/plusOperator.kt	rejects invalid	plusOperator.kt:38	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/plusOperator.kt	rejects invalid	plusOperator.kt:39	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/plusOperator.kt	rejects invalid	plusOperator.kt:39	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/plusOperator.kt	rejects invalid	plusOperator.kt:41	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'V'. Specify it explicitly.
-tests/collectionLiterals/userTypes/plusOperator.kt	rejects invalid	plusOperator.kt:41	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/plusOperator.kt	rejects invalid	plusOperator.kt:41	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/plusOperator.kt	rejects invalid	plusOperator.kt:42	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'V'. Specify it explicitly.
-tests/collectionLiterals/userTypes/plusOperator.kt	rejects invalid	plusOperator.kt:42	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/plusOperator.kt	rejects invalid	plusOperator.kt:42	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/plusOperator.kt	rejects invalid	plusOperator.kt:43	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'V'. Specify it explicitly.
-tests/collectionLiterals/userTypes/plusOperator.kt	rejects invalid	plusOperator.kt:43	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/plusOperator.kt	rejects invalid	plusOperator.kt:43	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/plusOperator.kt	rejects invalid	plusOperator.kt:44	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'V'. Specify it explicitly.
-tests/collectionLiterals/userTypes/plusOperator.kt	rejects invalid	plusOperator.kt:44	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/plusOperator.kt	rejects invalid	plusOperator.kt:44	UNRESOLVED_REFERENCE	unresolved reference: kotlin
 tests/collectionLiterals/userTypes/privateOf.kt	rejects invalid	privateOf.kt:17	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/userTypes/samType.kt	rejects invalid	test/MySam.kt:22	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/userTypes/samType.kt	rejects invalid	test/MySam.kt:22	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/userTypes/samType.kt	rejects invalid	test/MySam.kt:23	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<Int> but MySam was expected
-tests/collectionLiterals/userTypes/samType.kt	rejects invalid	test/MySam.kt:24	RETURN_TYPE_MISMATCH	type mismatch: inferred type is List<Int> but MySam was expected
-tests/collectionLiterals/userTypes/samType.kt	rejects invalid	test/MySam.kt:25	RETURN_TYPE_MISMATCH	type mismatch: inferred type is List<Int> but MySam was expected
-tests/collectionLiterals/userTypes/samType.kt	rejects invalid	test/GenericSam.kt:23	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/userTypes/samType.kt	rejects invalid	test/GenericSam.kt:23	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/userTypes/samType.kt	rejects invalid	test/GenericSam.kt:23	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<<error>> but MyGenericSam<<error>> was expected
-tests/collectionLiterals/userTypes/samType.kt	rejects invalid	test/GenericSam.kt:25	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'K'. Specify it explicitly.
-tests/collectionLiterals/userTypes/samType.kt	rejects invalid	test/GenericSam.kt:25	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/userTypes/samType.kt	rejects invalid	test/GenericSam.kt:25	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<<error>> but MyGenericSam<<error>> was expected
-tests/collectionLiterals/userTypes/samType.kt	rejects invalid	test/GenericSam.kt:26	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'K'. Specify it explicitly.
-tests/collectionLiterals/userTypes/samType.kt	rejects invalid	test/GenericSam.kt:26	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/userTypes/samType.kt	rejects invalid	test/GenericSam.kt:26	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<<error>> but MyGenericSam<<error>> was expected
-tests/collectionLiterals/userTypes/samType.kt	rejects invalid	test/GenericSam.kt:26	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'D'. Specify it explicitly.
-tests/collectionLiterals/userTypes/samType.kt	rejects invalid	test/GenericSam.kt:27	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'K'. Specify it explicitly.
-tests/collectionLiterals/userTypes/samType.kt	rejects invalid	test/GenericSam.kt:27	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/userTypes/samType.kt	rejects invalid	test/GenericSam.kt:27	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<<error>> but MyGenericSam<<error>> was expected
-tests/collectionLiterals/userTypes/samType.kt	rejects invalid	test/GenericSam.kt:27	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/userTypes/samType.kt	rejects invalid	test/GenericSam.kt:27	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'D'. Specify it explicitly.
-tests/collectionLiterals/userTypes/selectAndWhen.kt	rejects invalid	selectAndWhen.kt:21	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/selectAndWhen.kt	rejects invalid	selectAndWhen.kt:22	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'X'. Specify it explicitly.
-tests/collectionLiterals/userTypes/selectAndWhen.kt	rejects invalid	selectAndWhen.kt:22	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'A'. Specify it explicitly.
-tests/collectionLiterals/userTypes/selectAndWhen.kt	rejects invalid	selectAndWhen.kt:22	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/selectAndWhen.kt	rejects invalid	selectAndWhen.kt:23	UNRESOLVED_REFERENCE	unresolved reference: kotlin
 tests/collectionLiterals/userTypes/selectAndWhen.kt	rejects invalid	selectAndWhen.kt:41	UNRESOLVED_REFERENCE	unresolved reference: kotlin
 tests/collectionLiterals/userTypes/selectAndWhen.kt	rejects invalid	selectAndWhen.kt:42	UNRESOLVED_REFERENCE	unresolved reference: kotlin
 tests/collectionLiterals/userTypes/selectAndWhen.kt	rejects invalid	selectAndWhen.kt:42	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'A'. Specify it explicitly.
 tests/collectionLiterals/userTypes/selectAndWhen.kt	rejects invalid	selectAndWhen.kt:43	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/testsWithId.kt	rejects invalid	testsWithId.kt:21	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/testsWithId.kt	rejects invalid	testsWithId.kt:22	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/testsWithId.kt	rejects invalid	testsWithId.kt:34	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/testsWithId.kt	rejects invalid	testsWithId.kt:45	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'Y'. Specify it explicitly.
-tests/collectionLiterals/userTypes/testsWithId.kt	rejects invalid	testsWithId.kt:45	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/testsWithId.kt	rejects invalid	testsWithId.kt:47	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'Z'. Specify it explicitly.
-tests/collectionLiterals/userTypes/testsWithId.kt	rejects invalid	testsWithId.kt:47	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/userTypes/testsWithId.kt	rejects invalid	testsWithId.kt:48	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'Z'. Specify it explicitly.
-tests/collectionLiterals/userTypes/testsWithId.kt	rejects invalid	testsWithId.kt:48	UNRESOLVED_REFERENCE	unresolved reference: kotlin
-tests/collectionLiterals/withPcla/buildBoxWithSomeCollection.kt	rejects invalid	buildBoxWithSomeCollection.kt:24	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'Y'. Specify it explicitly.
-tests/collectionLiterals/withPcla/buildBoxWithSomeCollection.kt	rejects invalid	buildBoxWithSomeCollection.kt:25	ASSIGNMENT_TYPE_MISMATCH	type mismatch: inferred type is List<Int> but Set<Y> was expected
-tests/collectionLiterals/withPcla/buildBoxWithSomeCollection.kt	rejects invalid	buildBoxWithSomeCollection.kt:25	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'V'. Specify it explicitly.
-tests/collectionLiterals/withPcla/buildBoxWithSomeCollection.kt	rejects invalid	buildBoxWithSomeCollection.kt:28	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'Y'. Specify it explicitly.
-tests/collectionLiterals/withPcla/buildBoxWithSomeCollection.kt	rejects invalid	buildBoxWithSomeCollection.kt:29	ASSIGNMENT_TYPE_MISMATCH	type mismatch: inferred type is List<Int> but Set<Y> was expected
-tests/collectionLiterals/withPcla/buildBoxWithSomeCollection.kt	rejects invalid	buildBoxWithSomeCollection.kt:29	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'V'. Specify it explicitly.
-tests/collectionLiterals/withPcla/buildBoxWithSomeCollection.kt	rejects invalid	buildBoxWithSomeCollection.kt:30	ASSIGNMENT_TYPE_MISMATCH	type mismatch: inferred type is List<String> but Set<Y> was expected
-tests/collectionLiterals/withPcla/buildBoxWithSomeCollection.kt	rejects invalid	buildBoxWithSomeCollection.kt:30	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'V'. Specify it explicitly.
-tests/collectionLiterals/withPcla/buildBoxWithSomeCollection.kt	rejects invalid	buildBoxWithSomeCollection.kt:37	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'Z'. Specify it explicitly.
-tests/collectionLiterals/withPcla/buildBoxWithSomeCollection.kt	rejects invalid	buildBoxWithSomeCollection.kt:38	ASSIGNMENT_TYPE_MISMATCH	type mismatch: inferred type is List<Int> but MutableSet<Z> was expected
-tests/collectionLiterals/withPcla/buildBoxWithSomeCollection.kt	rejects invalid	buildBoxWithSomeCollection.kt:38	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'V'. Specify it explicitly.
-tests/collectionLiterals/withPcla/buildBoxWithSomeCollection.kt	rejects invalid	buildBoxWithSomeCollection.kt:41	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'Z'. Specify it explicitly.
-tests/collectionLiterals/withPcla/buildBoxWithSomeCollection.kt	rejects invalid	buildBoxWithSomeCollection.kt:42	ASSIGNMENT_TYPE_MISMATCH	type mismatch: inferred type is List<Int> but MutableSet<Z> was expected
-tests/collectionLiterals/withPcla/buildBoxWithSomeCollection.kt	rejects invalid	buildBoxWithSomeCollection.kt:42	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'V'. Specify it explicitly.
-tests/collectionLiterals/withPcla/buildBoxWithSomeCollection.kt	rejects invalid	buildBoxWithSomeCollection.kt:43	ASSIGNMENT_TYPE_MISMATCH	type mismatch: inferred type is List<String> but MutableSet<Z> was expected
-tests/collectionLiterals/withPcla/buildBoxWithSomeCollection.kt	rejects invalid	buildBoxWithSomeCollection.kt:43	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'V'. Specify it explicitly.
 tests/collectionLiterals/withPcla/getOrPut.kt	rejects invalid	getOrPut.kt:29	UNRESOLVED_REFERENCE	unresolved reference: add
 tests/collectionLiterals/withPcla/withVariable.kt	rejects invalid	withVariable.kt:122	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/withPcla/withVariable.kt	rejects invalid	withVariable.kt:123	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
@@ -646,8 +294,6 @@ tests/contextParameters/diagnostics/coroutineContextIsReserved.kt	rejects invali
 tests/contextParameters/operators/invokeOnTypeWithContext.kt	rejects invalid	invokeOnTypeWithContext.kt:17	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R'. Specify it explicitly.
 tests/contextParameters/operators/invokeOnTypeWithContext.kt	rejects invalid	invokeOnTypeWithContext.kt:18	FUNCTION_EXPECTED	expression of type Test1 cannot be invoked as a function
 tests/contextParameters/specificity/implicitInvokeCall.kt	rejects invalid	implicitInvokeCall.kt:56	NO_CONTEXT_ARGUMENT	no context argument for 'a: A' found
-tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/nestedInCollectionLiteral.kt	rejects invalid	nestedInCollectionLiteral.kt:33	NONE_APPLICABLE	none of the 2 candidates for 'takeBox' takes (List<T>)
-tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/nestedInCollectionLiteral.kt	rejects invalid	nestedInCollectionLiteral.kt:34	NONE_APPLICABLE	none of the 2 candidates for 'takeBox' takes (List<T>)
 tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/representativeClassIntersection.kt	rejects invalid	representativeClassIntersection.kt:55	UNRESOLVED_COLLECTION_LITERAL	collection literal cannot be resolved: no operator 'of' in 'Marker & Box', and 'List' is not its subtype
 tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/representativeClassTypeParameter.kt	rejects invalid	representativeClassTypeParameter.kt:46	UNRESOLVED_COLLECTION_LITERAL	collection literal cannot be resolved: no operator 'of' in 'T', and 'List' is not its subtype
 tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/inapplicableCandidate.kt	rejects invalid	main.kt:7	NO_CONTEXT_ARGUMENT	no context argument for '_: Context<Int>' found

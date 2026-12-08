@@ -486,6 +486,10 @@ type Checker struct {
 	// call with several candidates that resolve only by them (see
 	// csrPlainCandidates).
 	csrArgWants map[syntax.Expr]types.Type
+	// clPlan is how the collection literal being checked as an argument
+	// resolves (see clPlan), if it is passed for a parameter whose type
+	// has the call's variables.
+	clPlan *clPlan
 	// csrArgTails are the simple names that end the branches of a try,
 	// or of an if or a when passed to a call, whose value K2 checks
 	// against the expected type as a call argument (see csrArgTail).
