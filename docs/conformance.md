@@ -166,13 +166,13 @@ checkout's `LanguageVersionSettings.kt` (`enum class LanguageFeature`:
 those whose `sinceVersion` is `LATEST_STABLE` or earlier), so
 `+ContextParameters` or `-ForbidParenthesizedLhsInAssignments` changes
 nothing, while a feature still experimental in 2.5 (no `sinceVersion`,
-such as `+CompanionBlocks`), one turned off that is on, or a name that
+such as `+CollectionLiterals`), one turned off that is on, or a name that
 isn't a feature skips the test. The features `kc` turns on and off as
 `kotlinc` does (`kcFeatures` in `bench/conformance/features.go`: the
-name-based destructuring ones, `ExplicitContextArguments` and
-`ContextSensitiveResolutionUsingExpectedType`) don't:
-the harness passes them as `-XXLanguage:+Feature` or `-Feature`, to
-`-kotlinc` too. The test infrastructure also gives
+name-based destructuring ones, `ExplicitContextArguments`,
+`ContextSensitiveResolutionUsingExpectedType`, `CompanionBlocks` and
+`CompanionExtensions`) don't: the harness passes them as
+`-XXLanguage:+Feature` or `-Feature`, to `-kotlinc` too. The test infrastructure also gives
 some directories' tests a feature without a `LANGUAGE` line (its
 `forTestsMatching` blocks, see *Diagnostics tests*); no box test
 directory gets one. `javaDirect/` is skipped (`-Xjava-direct`): those

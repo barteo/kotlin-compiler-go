@@ -48,6 +48,8 @@ var kcFeatures = map[string]bool{
 	"EnableNameBasedDestructuringShortForm":                    true,
 	"ExplicitContextArguments":                                 true,
 	"ContextSensitiveResolutionUsingExpectedType":              true,
+	"CompanionBlocks":                                          true,
+	"CompanionExtensions":                                      true,
 }
 
 // kcToggles reports whether kc can set the LANGUAGE directive's value f,

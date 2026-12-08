@@ -398,6 +398,7 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 		g.propField(c, p, false)
 	}
 	g.constFields(c, cd)
+	g.blockMembers(cd, c)
 	g.staticInit(cd)
 	return c
 }

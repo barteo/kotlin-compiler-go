@@ -511,6 +511,10 @@ func contextAccessor(x syntax.Expr, set bool) (*types.FunSym, *syntax.Member) {
 	}
 	switch {
 	case m == nil:
+	case m.Field != nil && m.Field.CompanionRecv != nil && len(m.Field.Contexts) > 0:
+		// A companion extension property's, a top-level one's on the
+		// JVM: the call of its accessor has no receiver.
+		return accessor(m.Field, set), nil
 	case m.Prop != nil && len(m.Prop.Contexts) > 0:
 		return accessor(m.Prop, set), m
 	case m.Getter != nil && len(m.Getter.Contexts) > 0:

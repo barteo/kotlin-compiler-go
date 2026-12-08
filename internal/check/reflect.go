@@ -496,7 +496,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				recv = func() syntax.Expr { return ident(r.Bound.Name) }
 				break
 			}
-			if cls := c.lookupClass(name); cls != nil && cls.Companion != nil && !c.hasCallable(cls, r.Name) && !c.hasInner(cls, r.Name) && (c.hasCallable(cls.Companion, r.Name) || c.hasInner(cls.Companion, r.Name)) && len(c.extCallees(r.Name, cls.This())) == 0 {
+			if cls := c.lookupClass(name); cls != nil && cls.Companion != nil && !c.hasCallable(cls, r.Name) && !c.companionStaticNamed(cls, r.Name) && !c.hasInner(cls, r.Name) && (c.hasCallable(cls.Companion, r.Name) || c.hasInner(cls.Companion, r.Name)) && len(c.extCallees(r.Name, cls.This())) == 0 {
 				// A member of the companion, which the class doesn't
 				// have nor an extension of it, is bound to the companion:
 				// Level::parse, but B::foo is fun B.foo().
@@ -504,9 +504,21 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				recv = func() syntax.Expr { return ident(r.Bound.Name) }
 				break
 			}
-			recvType = c.classLitType(&syntax.TypeRef{P: r.X.Pos(), Name: name}, true)
-			if cls := c.lookupClass(name); cls != nil && (cls.External || cls.Entries != nil) {
-				static = cls // and an enum's valueOf and values: E::valueOf
+			if cls := c.lookupClass(name); cls != nil && len(cls.TypeParams) > 0 && c.companionStaticNamed(cls, r.Name) {
+				// A generic class's companion block member, A::f: the
+				// class needs no type arguments, as it has no receiver.
+				args := make([]types.Arg, len(cls.TypeParams))
+				for i := range args {
+					args[i] = types.Arg{V: types.Star}
+				}
+				recvType = types.GenericType(cls, args)
+			} else {
+				recvType = c.classLitType(&syntax.TypeRef{P: r.X.Pos(), Name: name}, true)
+			}
+			if cls := c.lookupClass(name); cls != nil && (cls.External || cls.Entries != nil || c.companionStaticNamed(cls, r.Name)) {
+				// And an enum's valueOf and values, E::valueOf, and a
+				// companion block's member or a companion extension, C::f.
+				static = cls
 			}
 			break
 		}
@@ -594,7 +606,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 	// without a receiver: JavaClass::staticField is a KProperty0, as
 	// Some::entries. An enum's entry isn't: My::V is unsupported, as in
 	// K2.
-	staticProp := static != nil && (r.X != nil || r.Type != nil) && (static.Entries == nil && c.staticFieldOf(static, r.Name) != nil || r.Name == "entries" && static.Entries != nil && c.u.ext.kotlin)
+	staticProp := static != nil && (r.X != nil || r.Type != nil) && (static.Entries == nil && (c.staticFieldOf(static, r.Name) != nil || len(c.companionVarsOf(static, r.Name)) > 0) || r.Name == "entries" && static.Entries != nil && c.u.ext.kotlin)
 	staticPropForm := refForm{body: func() syntax.Expr {
 		if r.X == nil { // JavaClass?::staticField, TA?::staticField
 			return member(javaQualifier(static, r.Type.P), r.Name)
@@ -651,7 +663,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 	case w.known:
 		ps := slices.Clone(w.params)
 		if unbound && r.X != nil && (len(ps) == 0 || !c.subtype(ps[0], recvType)) {
-			if name, _ := c.typeName(r.X); c.lookupClass(name) != nil && c.lookupClass(name).Companion != nil {
+			if name, _ := c.typeName(r.X); c.lookupClass(name) != nil && c.lookupClass(name).Companion != nil && !c.companionStaticNamed(c.lookupClass(name), r.Name) {
 				// Without a receiver of the class to take, the reference
 				// is bound to its companion, which may extend it.
 				c.bindRef(r, c.value(r.X, noWant))
@@ -756,7 +768,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				fps = append(fps, sub.ApplyIn(q.Type))
 			}
 			form := funForm(fps)
-			if static != nil && f.Static && !objectStatic(f) {
+			if static != nil && (f.Static || f.CompanionRecv != nil) && !objectStatic(f) {
 				form = staticForm(fps[1:])
 				if vararg >= 0 {
 					vararg--
@@ -1021,6 +1033,9 @@ func (c *Checker) refRecvType(r *syntax.CallableRef) (types.Type, bool) {
 			return types.Type{}, false
 		}
 		cls := c.lookupClass(name)
+		if c.companionStaticNamed(cls, r.Name) {
+			return types.Type{}, false // may take no receiver: C::f of a companion block's f
+		}
 		if cls != nil && (ensured(cls).Object || cls.Companion != nil && !c.hasCallable(cls, r.Name) && len(c.extCallees(r.Name, cls.This())) == 0) {
 			return types.Type{}, false // may be bound to the object
 		}
@@ -1230,6 +1245,7 @@ func (c *Checker) refFuns(r *syntax.CallableRef, recvType types.Type, static *ty
 		}
 		if static != nil && !bound && !static.External {
 			fs = append(fs, static.Statics[r.Name]...) // not Enum.valueOf(Class, String)
+			fs = append(fs, c.companionExtsOf(static, r.Name)...)
 		} else if static != nil && !bound {
 			fs = append(fs, javaStatics(static, r.Name)...)
 		}

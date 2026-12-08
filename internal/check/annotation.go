@@ -225,6 +225,17 @@ func (c *Checker) annotationClass(d *syntax.ClassDecl) {
 			p = m.P
 		case *syntax.SecondaryCtor:
 			p = m.P
+		case *syntax.CompanionBlock:
+			// Its members, as kotlinc reports them.
+			blockMembers(m, func(bm syntax.Decl) {
+				switch bm := bm.(type) {
+				case *syntax.FunDecl:
+					c.errorf(bm.P, "ANNOTATION_CLASS_MEMBER", "members are prohibited in annotation classes")
+				case *syntax.PropDecl:
+					c.errorf(bm.P, "ANNOTATION_CLASS_MEMBER", "members are prohibited in annotation classes")
+				}
+			})
+			continue
 		}
 		c.errorf(p, "ANNOTATION_CLASS_MEMBER", "members are prohibited in annotation classes")
 	}

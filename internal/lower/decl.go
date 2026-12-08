@@ -749,7 +749,7 @@ func (l *lowerer) member(cd *syntax.ClassDecl, n psi.NodeRef) {
 		cd.Members = append(cd.Members, fd)
 	case psi.KindPROPERTY:
 		pd := l.prop(n, m)
-		cd.Members = append(cd.Members, syntax.DelegatedProp(pd, true, cd.Members)...)
+		cd.Members = append(cd.Members, syntax.DelegatedProp(pd, !cd.BlockBody, cd.Members)...)
 	case psi.KindCLASS, psi.KindOBJECT_DECLARATION:
 		syntax.NoContexts(&m, "classes", l)
 		cd.Members = append(cd.Members, l.class(n, m))
@@ -775,35 +775,14 @@ func (l *lowerer) member(cd *syntax.ClassDecl, n psi.NodeRef) {
 				pos = l.pos(c)
 			}
 		}
-		// CompanionBlocks is experimental in Kotlin 2.5: as kotlinc
-		// without the feature, the block is reported, and its members
-		// are checked for kotlinc's errors of their form but declare
-		// nothing.
-		l.later = append(l.later, &syntax.Error{File: l.path, Pos: pos, Name: "UNSUPPORTED_FEATURE",
-			Msg: "The feature \"companion blocks\" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '-Xcompanion-blocks-and-extensions', but note that no stability guarantees are provided."})
-		blk := &syntax.ClassDecl{P: pos, Object: true}
+		blk := &syntax.ClassDecl{BlockBody: true}
+		var end syntax.Pos
 		if body := child(n, psi.KindCLASS_BODY); body.Valid() {
 			l.classBody(blk, body)
+			end = l.pos(child(body, psi.KindRBRACE))
 		}
-		for _, d := range blk.Members {
-			var p syntax.Pos
-			switch d := d.(type) {
-			case *syntax.FunDecl:
-				if d.Recv == nil {
-					continue
-				}
-				p = d.P
-			case *syntax.PropDecl:
-				if d.Recv == nil {
-					continue
-				}
-				p = d.P
-			default:
-				continue
-			}
-			l.later = append(l.later, &syntax.Error{File: l.path, Pos: p, Name: "COMPANION_BLOCK_MEMBER_EXTENSION",
-				Msg: "extension members are not allowed in companion blocks"})
-		}
+		cd.Members = append(cd.Members, record(l, &syntax.CompanionBlock{P: pos, End: end, Members: blk.Members,
+			Dangling: blk.Dangling, DanglingContexts: blk.DanglingContexts}, n))
 	case psi.KindDESTRUCTURING_DECLARATION:
 		cd.Members = append(cd.Members, l.nonLocalDestructuring(n, m))
 	case psi.KindMODIFIER_LIST:

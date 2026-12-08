@@ -760,7 +760,7 @@ callableReference/function/overloadedFun.kt	pass
 callableReference/function/overloadedFunVsVal.kt	pass		
 callableReference/function/privateClassMember.kt	pass		
 callableReference/function/referenceToCompanionMember.kt	pass		
-callableReference/function/referenceToStaticOrStaticLike.kt	skip	LANGUAGE	
+callableReference/function/referenceToStaticOrStaticLike.kt	pass		
 callableReference/function/sortListOfStrings.kt	pass		
 callableReference/function/specialCalls.kt	pass		
 callableReference/function/topLevelFromClass.kt	pass		
@@ -1192,77 +1192,77 @@ companion/delegatedPropertyOnCompanion.kt	pass
 companion/genericLambdaOnStringCompanion.kt	pass		
 companion/inlineFunctionCompanionPropertyAccess.kt	pass		
 companion/protectedConstValFromSuperCompanion.kt	pass		
-companionBlocksAndExtensions/abstractClasses.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/basicBlockAndExtension.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/callableReferencesGenericCompanionBlockMembers.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/callableReferences_block.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/callableReferences_extensions.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/companionBlock.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/companionBlockAccessCrossModuleInline.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/companionBlockImplicitInvoke.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/companionExtensionImplicitInvoke.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/companionExtensions.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/companionExtensionsWithContext.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/companionExtensionsWithSeveralContextParameters.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/constProperties.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/crossModuleExtensions.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/ebf.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/generics.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/inheritance.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersBlocksAndEnum.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersBlocksAndEnumTriggeredByBlock.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersBlocksAndObject.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersCompanionObjectInitMigration.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersEnumImplementingInterface.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersEnumImplementingInterfaceWithDefaultMember.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersEnumTriggeredByCompanionBlockMember.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersExtensions.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersInParentInAnotherModule.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersInParentNotInChild.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersInheritance.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersInheritanceMixedWithObject.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersInheritanceMultiLevel.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersInheritanceMultipleSupertypes.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersInheritanceMultipleSupertypesMixedOrder.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersIsInitializedWithStaticInit.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersPropertyAccessFromNestedClass.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersSequenceInParentVersusChild.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersSuperclassSeparateModule.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersTransitiveSuperInterface.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersTriggeredByObject.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/inline_block.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/inline_extensions.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/innerClasses.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/interfaceCompanionBlockAndObject.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/interfaceCompanionBlockBackingField.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/interfaceInlineWithDefaultArgument.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/interfacePrivatePropertiesAccessFromInline.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/interfacePrivatePropertiesFromNestedClass.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/interfaceProperties.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/interfaces.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/kt89921.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/lateinit.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/lateinitIsInitializedFromAnonymousInitializer.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/lateinitIsInitializedFromClassPropertyInitializer.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/lateinitIsInitializedFromNestedClass.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/lateinitIsInitializedFromOwnCompanion.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/lateinitIsInitializedFromTopLevelInitializer.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/membersWithNameOfEnumSpecial.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/multiModule.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/multipleBlocks.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/nestedClasses.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/nestedObjectDoesNotTriggerOuterInitializer.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/propertyDelegation_block.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/propertyDelegation_extensions.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/resolutionPriority.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/staticInitializerSyntheticNameCollision.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/suspend.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/throwingInitializers.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/throwingInitializersCompanionExtensions.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/throwingInitializersMixedCompanions.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/topLevelInitTriggersCompanionBlock.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/typeAlias.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/visibility.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/abstractClasses.kt	pass		
+companionBlocksAndExtensions/basicBlockAndExtension.kt	pass		
+companionBlocksAndExtensions/callableReferencesGenericCompanionBlockMembers.kt	pass		
+companionBlocksAndExtensions/callableReferences_block.kt	pass		
+companionBlocksAndExtensions/callableReferences_extensions.kt	pass		
+companionBlocksAndExtensions/companionBlock.kt	pass		
+companionBlocksAndExtensions/companionBlockAccessCrossModuleInline.kt	pass		
+companionBlocksAndExtensions/companionBlockImplicitInvoke.kt	pass		
+companionBlocksAndExtensions/companionExtensionImplicitInvoke.kt	pass		
+companionBlocksAndExtensions/companionExtensions.kt	pass		
+companionBlocksAndExtensions/companionExtensionsWithContext.kt	pass		
+companionBlocksAndExtensions/companionExtensionsWithSeveralContextParameters.kt	pass		
+companionBlocksAndExtensions/constProperties.kt	pass		
+companionBlocksAndExtensions/crossModuleExtensions.kt	pass		
+companionBlocksAndExtensions/ebf.kt	pass		
+companionBlocksAndExtensions/generics.kt	pass		
+companionBlocksAndExtensions/inheritance.kt	pass		
+companionBlocksAndExtensions/initializersBlocksAndEnum.kt	pass		
+companionBlocksAndExtensions/initializersBlocksAndEnumTriggeredByBlock.kt	pass		
+companionBlocksAndExtensions/initializersBlocksAndObject.kt	pass		
+companionBlocksAndExtensions/initializersCompanionObjectInitMigration.kt	pass		
+companionBlocksAndExtensions/initializersEnumImplementingInterface.kt	pass		
+companionBlocksAndExtensions/initializersEnumImplementingInterfaceWithDefaultMember.kt	pass		
+companionBlocksAndExtensions/initializersEnumTriggeredByCompanionBlockMember.kt	pass		
+companionBlocksAndExtensions/initializersExtensions.kt	pass		
+companionBlocksAndExtensions/initializersInParentInAnotherModule.kt	pass		
+companionBlocksAndExtensions/initializersInParentNotInChild.kt	pass		
+companionBlocksAndExtensions/initializersInheritance.kt	pass		
+companionBlocksAndExtensions/initializersInheritanceMixedWithObject.kt	pass		
+companionBlocksAndExtensions/initializersInheritanceMultiLevel.kt	pass		
+companionBlocksAndExtensions/initializersInheritanceMultipleSupertypes.kt	pass		
+companionBlocksAndExtensions/initializersInheritanceMultipleSupertypesMixedOrder.kt	pass		
+companionBlocksAndExtensions/initializersIsInitializedWithStaticInit.kt	pass		
+companionBlocksAndExtensions/initializersPropertyAccessFromNestedClass.kt	pass		
+companionBlocksAndExtensions/initializersSequenceInParentVersusChild.kt	pass		
+companionBlocksAndExtensions/initializersSuperclassSeparateModule.kt	pass		
+companionBlocksAndExtensions/initializersTransitiveSuperInterface.kt	pass		
+companionBlocksAndExtensions/initializersTriggeredByObject.kt	pass		
+companionBlocksAndExtensions/inline_block.kt	pass		
+companionBlocksAndExtensions/inline_extensions.kt	pass		
+companionBlocksAndExtensions/innerClasses.kt	pass		
+companionBlocksAndExtensions/interfaceCompanionBlockAndObject.kt	pass		
+companionBlocksAndExtensions/interfaceCompanionBlockBackingField.kt	pass		
+companionBlocksAndExtensions/interfaceInlineWithDefaultArgument.kt	pass		
+companionBlocksAndExtensions/interfacePrivatePropertiesAccessFromInline.kt	pass		
+companionBlocksAndExtensions/interfacePrivatePropertiesFromNestedClass.kt	pass		
+companionBlocksAndExtensions/interfaceProperties.kt	pass		
+companionBlocksAndExtensions/interfaces.kt	pass		
+companionBlocksAndExtensions/kt89921.kt	pass		
+companionBlocksAndExtensions/lateinit.kt	pass		
+companionBlocksAndExtensions/lateinitIsInitializedFromAnonymousInitializer.kt	pass		
+companionBlocksAndExtensions/lateinitIsInitializedFromClassPropertyInitializer.kt	pass		
+companionBlocksAndExtensions/lateinitIsInitializedFromNestedClass.kt	pass		
+companionBlocksAndExtensions/lateinitIsInitializedFromOwnCompanion.kt	pass		
+companionBlocksAndExtensions/lateinitIsInitializedFromTopLevelInitializer.kt	pass		
+companionBlocksAndExtensions/membersWithNameOfEnumSpecial.kt	pass		
+companionBlocksAndExtensions/multiModule.kt	pass		
+companionBlocksAndExtensions/multipleBlocks.kt	pass		
+companionBlocksAndExtensions/nestedClasses.kt	pass		
+companionBlocksAndExtensions/nestedObjectDoesNotTriggerOuterInitializer.kt	pass		
+companionBlocksAndExtensions/propertyDelegation_block.kt	pass		
+companionBlocksAndExtensions/propertyDelegation_extensions.kt	pass		
+companionBlocksAndExtensions/resolutionPriority.kt	pass		
+companionBlocksAndExtensions/staticInitializerSyntheticNameCollision.kt	pass		
+companionBlocksAndExtensions/suspend.kt	pass		
+companionBlocksAndExtensions/throwingInitializers.kt	pass		
+companionBlocksAndExtensions/throwingInitializersCompanionExtensions.kt	pass		
+companionBlocksAndExtensions/throwingInitializersMixedCompanions.kt	pass		
+companionBlocksAndExtensions/topLevelInitTriggersCompanionBlock.kt	pass		
+companionBlocksAndExtensions/typeAlias.kt	pass		
+companionBlocksAndExtensions/visibility.kt	pass		
 compatibility/privateCompanionObject.kt	pass		
 compileKotlinAgainstKotlin/adaptedSuspendFunctionReference.kt	pass		
 compileKotlinAgainstKotlin/clashingFakeOverrideSignatures.kt	pass		
@@ -2842,7 +2842,7 @@ evaluate/inJavaPackage.kt	pass
 evaluate/intOperations.kt	pass		
 evaluate/intrinsicConst/bitwiseOperations.kt	pass		
 evaluate/intrinsicConst/charConstructor.kt	pass		
-evaluate/intrinsicConst/companions.kt	skip	LANGUAGE	
+evaluate/intrinsicConst/companions.kt	pass		
 evaluate/intrinsicConst/constTrim.kt	pass		
 evaluate/intrinsicConst/enumName.kt	pass		
 evaluate/intrinsicConst/enumNameWithInit.kt	pass		
@@ -4047,7 +4047,7 @@ inlineClasses/conformToComparableAndCallInterfaceMethod.kt	pass
 inlineClasses/conformToComparableAndCallInterfaceMethodGeneric.kt	pass		
 inlineClasses/constructorCallableReference.kt	pass		
 inlineClasses/constructorCallableReferenceGeneric.kt	pass		
-inlineClasses/contextParameterPropertyDeserialization.kt	skip	LANGUAGE	
+inlineClasses/contextParameterPropertyDeserialization.kt	pass		
 inlineClasses/contextsAndAccessors/accessPrivateInlineClassCompanionMethod.kt	pass		
 inlineClasses/contextsAndAccessors/accessPrivateInlineClassCompanionMethod2.kt	pass		
 inlineClasses/contextsAndAccessors/accessPrivateInlineClassCompanionMethod2Generic.kt	pass		
@@ -5362,9 +5362,9 @@ objects/anonymousObjectPropertyInitialization.kt	pass
 objects/anonymousObjectReturnsFromTopLevelFun.kt	pass		
 objects/classCallsProtectedInheritedByCompanion.kt	pass		
 objects/classCompanion.kt	pass		
-objects/companionObjectAccess/companionInitOrderWithSuperclassCrossModule.kt	skip	LANGUAGE	
-objects/companionObjectAccess/companionObjectInitOrderWithSuperclass.kt	skip	LANGUAGE	
-objects/companionObjectAccess/companionObjectInitOrderWithSuperinterface.kt	skip	LANGUAGE	
+objects/companionObjectAccess/companionInitOrderWithSuperclassCrossModule.kt	pass		
+objects/companionObjectAccess/companionObjectInitOrderWithSuperclass.kt	pass		
+objects/companionObjectAccess/companionObjectInitOrderWithSuperinterface.kt	pass		
 objects/companionObjectAccess/kt27117.kt	pass		
 objects/companionObjectAccess/kt27117_lv12.kt	pass		
 objects/companionObjectAccess/kt27117_lv13.kt	pass		
@@ -7431,7 +7431,7 @@ vararg/varargInTailrec.kt	pass
 vararg/varargsAndFunctionLiterals.kt	pass		
 versionOverloads/basicWrappers.kt	pass		
 versionOverloads/callableRefDefault.kt	pass		
-versionOverloads/companions.kt	skip	LANGUAGE	
+versionOverloads/companions.kt	pass		
 versionOverloads/comparableVersionDefaults.kt	pass		
 versionOverloads/contextParameters.kt	pass		
 versionOverloads/contracts.kt	pass		
@@ -7448,7 +7448,7 @@ versionOverloads/genericBoundsAndDefaults.kt	pass
 versionOverloads/genericCallableReferences.kt	pass		
 versionOverloads/genericInnerSecondaryConstructor.kt	pass		
 versionOverloads/genericReturnCombinations.kt	pass		
-versionOverloads/generics.kt	skip	LANGUAGE	
+versionOverloads/generics.kt	pass		
 versionOverloads/handWrittenDeprecated.kt	pass		
 versionOverloads/inlineTrailingLambda.kt	pass		
 versionOverloads/innerSecondaryConstructor.kt	pass		

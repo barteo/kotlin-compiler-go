@@ -138,9 +138,12 @@ type Function struct {
 	Name       string
 	TypeParams []*TypeParam
 	Recv       *Type // the extension receiver, or nil
-	Params     []*Param
-	Ret        *Type
-	Contexts   int // number of context receivers and parameters
+	// CompanionRecv is the class of a companion extension, companion fun
+	// C.f(), which takes no receiver, or nil.
+	CompanionRecv *Type
+	Params        []*Param
+	Ret           *Type
+	Contexts      int // number of context receivers and parameters
 	// ContextParams are the context parameters of a function that kc
 	// writes, whose types it writes as context receivers' too, as
 	// kotlinc does.
@@ -261,6 +264,10 @@ func (f *Function) IsInline() bool   { return f.Flags>>10&1 != 0 }
 func (f *Function) IsSuspend() bool  { return f.Flags>>13&1 != 0 }
 func (f *Function) IsExpect() bool   { return f.Flags>>14&1 != 0 }
 
+// IsStatic reports whether the function is a companion block's member:
+// a static method of its class, without a dispatch receiver.
+func (f *Function) IsStatic() bool { return f.Flags&FunStatic != 0 }
+
 // ReturnValue is the function's return value status (Flags.RETURN_VALUE_STATUS_FUNCTION).
 func (f *Function) ReturnValue() ReturnValueStatus {
 	return ReturnValueStatus(f.Flags >> funReturnValueShift & 3)
@@ -274,8 +281,11 @@ type Property struct {
 	Name        string
 	TypeParams  []*TypeParam
 	Recv        *Type
-	Type        *Type
-	Contexts    int // number of context receivers and parameters
+	// CompanionRecv is the class of a companion extension property, or
+	// nil (see Function.CompanionRecv).
+	CompanionRecv *Type
+	Type          *Type
+	Contexts      int // number of context receivers and parameters
 	// ContextParams are the context parameters of a property that kc
 	// supports, as Function's.
 	ContextParams []*Param
@@ -301,6 +311,17 @@ func (p *Property) IsVar() bool     { return p.Flags>>8&1 != 0 }
 func (p *Property) HasGetter() bool { return p.Flags>>9&1 != 0 }
 func (p *Property) HasSetter() bool { return p.Flags>>10&1 != 0 }
 func (p *Property) IsConst() bool   { return p.Flags>>11&1 != 0 }
+
+// IsStatic reports whether the property is a companion block's member.
+func (p *Property) IsStatic() bool { return p.Flags&PropStatic != 0 }
+
+// FunStatic and PropStatic are the flags of a companion block's function
+// and property (Flags.IS_STATIC_FUNCTION and IS_STATIC_PROPERTY), after
+// their return value status.
+const (
+	FunStatic  = 1 << 18
+	PropStatic = 1 << 19
+)
 
 // ReturnValue is the property's return value status (Flags.RETURN_VALUE_STATUS_PROPERTY).
 func (p *Property) ReturnValue() ReturnValueStatus {
@@ -1282,6 +1303,10 @@ func (s scope) function(msg []byte) *Function {
 			recvs += len(d.ints(w, nil))
 		case 13:
 			fn.ContextParams = append(fn.ContextParams, s.param(d.bytes()))
+		case 14:
+			fn.CompanionRecv = s.typ(d.bytes())
+		case 15:
+			fn.CompanionRecv = s.typeID(d.int())
 		case 6:
 			fn.Params = append(fn.Params, s.param(d.bytes()))
 		case 32:
@@ -1371,6 +1396,10 @@ func (s scope) property(msg []byte) *Property {
 			recvs += len(d.ints(w, nil))
 		case 17:
 			p.ContextParams = append(p.ContextParams, s.param(d.bytes()))
+		case 18:
+			p.CompanionRecv = s.typ(d.bytes())
+		case 19:
+			p.CompanionRecv = s.typeID(d.int())
 		case 7:
 			p.GetterFlags, hasGetter = Flags(d.int()), true
 		case 8:

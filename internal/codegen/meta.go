@@ -91,6 +91,9 @@ func (g *gen) inlineXI(h kmeta.Header, xi int) kmeta.Header {
 }
 
 func (g *gen) annotateMeta(c *cf.Class, h kmeta.Header) {
+	if g.shared != nil && g.shared.opts.PreRelease {
+		h.XI |= kmeta.XIPreRelease
+	}
 	ints := func(vs []int) cf.ElementValue {
 		ev := cf.ElementValue{Tag: '['}
 		for _, v := range vs {
@@ -543,6 +546,9 @@ func (g *gen) funMeta(s *metaScope, fd *syntax.FunDecl, owner *types.ClassSym) *
 	if sym.Ext {
 		f.Recv = s.typ(sym.Recv)
 	}
+	if k := sym.CompanionRecv; k != nil {
+		f.CompanionRecv = &kmeta.Type{Class: classID(k)}
+	}
 	for _, p := range sym.Contexts {
 		name := p.Name
 		if d, ok := p.Decl.(*syntax.Param); ok && d.Name == "_" {
@@ -677,6 +683,9 @@ func (g *gen) propMeta(s *metaScope, p *types.VarSym, pd *syntax.PropDecl, cp *s
 	accessor := kmeta.MakeFlags(false, vis, mod, 0)
 	kp := &kmeta.Property{Name: p.Name, TypeParams: tps, Type: s.typ(p.Type), GetterFlags: accessor, SetterFlags: accessor,
 		Requirements: requirements(as)}
+	if k := p.CompanionRecv; k != nil {
+		kp.CompanionRecv = &kmeta.Type{Class: classID(k)}
+	}
 	if pd != nil && pd.Getter != nil {
 		kp.GetterContract = s.accessorContract(pd.Getter.Sym)
 	}
@@ -1111,6 +1120,24 @@ func (g *gen) classMeta(cd *syntax.ClassDecl) *kmeta.Class {
 			c.Props = append(c.Props, g.propMeta(s, m.Sym, m, nil, cls))
 		case *syntax.TypeAliasDecl:
 			c.Aliases = append(c.Aliases, aliasMeta(s, m))
+		case *syntax.CompanionBlock:
+			// Its members, static, as top-level ones are written.
+			for _, d := range m.Members {
+				switch d := d.(type) {
+				case *syntax.FunDecl:
+					if d.Sym != nil {
+						f := g.funMeta(s, d, nil)
+						f.Flags |= kmeta.FunStatic
+						c.Funcs = append(c.Funcs, f)
+					}
+				case *syntax.PropDecl:
+					if d.DelegateOf == nil && d.Sym != nil {
+						p := g.propMeta(s, d.Sym, d, nil, nil)
+						p.Flags |= kmeta.PropStatic
+						c.Props = append(c.Props, p)
+					}
+				}
+			}
 		}
 	}
 	if cd.Data {

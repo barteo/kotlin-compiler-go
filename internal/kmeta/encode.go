@@ -33,6 +33,14 @@ const XI = 48
 // assertions, refuses to copy an anonymous class without it.
 const XIPublicABI = 128
 
+// XIPreRelease marks a class file of a compilation with a pre-release
+// language feature, which kotlinc's stable releases refuse to read.
+const XIPreRelease = 2
+
+// XINoReflect is the flag kotlinc writes on synthetic classes that
+// kotlin-reflect doesn't see: lambdas' and companion blocks' holders.
+const XINoReflect = 256
+
 // enc appends protobuf fields to b.
 type enc struct{ b []byte }
 
@@ -459,6 +467,9 @@ func (w *writer) function(f *Function) []byte {
 	for _, p := range f.ContextParams {
 		e.msg(13, w.param(p))
 	}
+	if f.CompanionRecv != nil {
+		e.msg(14, w.typ(f.CompanionRecv))
+	}
 	w.requirements(&e, f.Requirements)
 	if c := (Contract{InPlace: f.InPlace, Implies: f.Implies, CondReturns: f.CondReturns, HoldsIn: f.HoldsIn, ResultOf: f.ResultOf, Returned: f.Returned}); !c.empty() {
 		e.msg(32, w.contract(&c))
@@ -480,7 +491,8 @@ func (w *writer) function(f *Function) []byte {
 	if f.JVM.Name != f.Name {
 		s.int(1, w.st.str(f.JVM.Name))
 	}
-	if d := defaultDesc(types, f.Ret); f.JVM.Desc != d || d == "" {
+	if d := defaultDesc(types, f.Ret); f.JVM.Desc != d || d == "" || f.CompanionRecv != nil {
+		// A companion extension's too, which kotlinc writes.
 		s.int(2, w.st.str(f.JVM.Desc))
 	}
 	if s.b != nil {
@@ -516,6 +528,9 @@ func (w *writer) property(p *Property) []byte {
 	}
 	for _, c := range p.ContextParams {
 		e.msg(17, w.param(c))
+	}
+	if p.CompanionRecv != nil {
+		e.msg(18, w.typ(p.CompanionRecv))
 	}
 	w.requirements(&e, p.Requirements)
 	if c := p.GetterContract; c != nil && !c.empty() {
