@@ -88,6 +88,9 @@ type Param struct {
 	Name   string
 	Type   *Type
 	Vararg *Type // the element type of a vararg parameter, or nil
+	// EqualityBound is the @EqualityBound of equals's parameter
+	// (StrictEquals), or nil.
+	EqualityBound *Type
 }
 
 // Value parameter flags.
@@ -949,6 +952,10 @@ func (s scope) param(msg []byte) *Param {
 			p.Vararg = s.typ(d.bytes())
 		case 6:
 			p.Vararg = s.typeID(d.int())
+		case 9:
+			p.EqualityBound = s.typ(d.bytes())
+		case 10:
+			p.EqualityBound = s.typeID(d.int())
 		default:
 			d.skip(w)
 		}

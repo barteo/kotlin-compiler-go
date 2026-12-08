@@ -380,14 +380,14 @@ own tests.
   explicit context arguments (`-Xexplicit-context-arguments`, or
   `-XXLanguage:+ExplicitContextArguments`) and context-sensitive
   resolution by the expected type (`-Xcontext-sensitive-resolution`, or
-  `-XXLanguage:+ContextSensitiveResolutionUsingExpectedType`). A `-XXLanguage` that sets a
+  `-XXLanguage:+ContextSensitiveResolutionUsingExpectedType`) and
+  strict equality (`-XXLanguage:+StrictEquals`). A `-XXLanguage` that sets a
   feature as it is by default changes nothing; one that turns on any
   other experimental feature, or turns off one that is on, fails the
   compile (`language feature X is not supported`), so the Gradle
   integration hands the module to `kotlinc`. The features `kc` can't
   turn on, whose conformance tests the harness skips:
   - collection literals (CollectionLiterals, 211 diagnostics tests);
-  - strict equality (StrictEquals, `@EqualityBound`, 59);
   - multiplatform projects (MultiPlatformProjects, 370).
 
   Companion blocks and companion extensions (`-Xcompanion-blocks`,
@@ -413,6 +413,35 @@ own tests.
   - A nested class whose companion object is deprecated with level
     `HIDDEN` and whose constructors aren't visible doesn't give way to a
     class of the same name outside.
+
+  Strict equality (`-XXLanguage:+StrictEquals`) is checked and compiled
+  as `kotlinc` 2.5 does: `@EqualityBound(X::class)` on the parameter of
+  an `equals` override bounds the values it can equal, an override
+  without it inherits the bounds of those it overrides, and a data or
+  value class's generated `equals` is bounded by its class. The body of
+  such an `equals` sees its parameter as an `X`, `a == b` and
+  `a.equals(b)` being true smart cast `b` to the bound of `a`'s type,
+  comparisons outside the bounds are warned of
+  (`EQUALITY_NOT_APPLICABLE_BY_EQUALITY_BOUNDS`,
+  `EQUALITY_SUSPICIOUS_BY_EQUALITY_BOUNDS`), and the bounds' errors at
+  the declaration and between overrides are reported. The `equals`
+  starts with `kotlinc`'s checks, true for `this === other` and false
+  for an argument that isn't an `X`, and the bound goes in the
+  parameter's metadata, which `kc` reads from libraries too. `kotlinc`
+  2.5 allows the feature only in its own tests: it rejects
+  `-XXLanguage:+StrictEquals` on the command line, which `kc` accepts.
+  StrictEqualsForStructuralClasses, which bounds data and value classes'
+  `equals` without the annotation, isn't supported. The checks differ
+  from `kotlinc`'s in these shapes (all its conformance tests agree):
+  - An argument that names a class two star imports both declare,
+    `@EqualityBound(B::class)`, reports
+    `EQUALITY_BOUND_NOT_SUPERTYPE_OF_CONTAINING_CLASS` where `kotlinc`
+    reports `AMBIGUOUSLY_RESOLVED_EQUALITY_BOUND_ARGUMENT` (KT-88044);
+    where neither class has a companion object, `kotlinc`'s
+    `NONE_APPLICABLE` isn't reported.
+  - A member a bound's smart cast hides where an extension of the
+    original type exists reports `UNRESOLVED_REFERENCE` where `kotlinc`
+    reports `UNRESOLVED_REFERENCE_WRONG_RECEIVER`.
 
   Rich errors (`-XXLanguage:+RichErrors`; `kotlinc` 2.5 marks the
   feature test-only, has no `-X` flag for it, and takes the

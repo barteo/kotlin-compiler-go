@@ -731,6 +731,10 @@ type FunDecl struct {
 	// are, before those in its body. Entry is set on suspend fun main():
 	// the class of the lambda that the JVM entry point runs it with.
 	Continuation, Entry string
+	// EqualsBound is set by the checker on an equals whose parameter has
+	// an equality bound, under StrictEquals: the class its code first
+	// checks the argument is an instance of.
+	EqualsBound *types.Type
 	// Once names the parameters that the function's contract, which the
 	// checker drops, says it calls exactly once.
 	Once map[string]bool

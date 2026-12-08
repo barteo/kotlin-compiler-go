@@ -3,9 +3,9 @@
 `kc` is a Kotlin compiler for the JVM, written in Go. On real libraries
 it compiles 10x faster or more than `kotlinc` in a warm Gradle daemon, and
 uses a seventh to a tenth of the memory. The libraries it builds pass their own test
-suites ([Survey of real code](docs/survey.md)). It passes all 6,952
+suites ([Survey of real code](docs/survey.md)). It passes all 7,045
 `kotlinc` box tests that it runs, and agrees with `kotlinc` on every
-diagnostics test it runs but one ([Conformance](docs/conformance.md)).
+diagnostics test it runs but twelve ([Conformance](docs/conformance.md)).
 
 It is a prototype: it compiles most of Kotlin but not all of it, and it
 checks less than `kotlinc` does ([What it doesn't do](#what-it-doesnt-do)).
@@ -187,7 +187,7 @@ Arguments can be files or directories. Flags:
 | `-Xcontext-sensitive-resolution` | resolve a name by its expected type, as in `kotlinc`: `RED` for `Color.RED` in `val c: Color = RED`, and `is Left` for a nested class of the subject's sealed class (experimental) |
 | `-Xcompanion-blocks` | companion blocks, `companion { … }` members that are statics of their class, as in `kotlinc` (experimental) |
 | `-Xcompanion-blocks-and-extensions` | companion blocks and companion extensions, `companion fun C.f()`, as in `kotlinc` (experimental) |
-| `-XXLanguage:+Feature` | turn a language feature on, or off with `-Feature`, as in `kotlinc`: those of the flags above, `EagerLambdaAnalysis` (choose between overloads by their lambdas' results, checked first), `InferThrowableTypeParameterToUpperBound` (infer a Java method's `E extends Throwable` that only a SAM argument's interface has to its bound) and `RichErrors` (`error class`, union types `T \| E` and `\|.`), all experimental; a feature as it is by default changes nothing, and any other fails the compile |
+| `-XXLanguage:+Feature` | turn a language feature on, or off with `-Feature`, as in `kotlinc`: those of the flags above, `EagerLambdaAnalysis` (choose between overloads by their lambdas' results, checked first), `InferThrowableTypeParameterToUpperBound` (infer a Java method's `E extends Throwable` that only a SAM argument's interface has to its bound) `RichErrors` (`error class`, union types `T \| E` and `\|.`) and `StrictEquals` (`@EqualityBound` on an `equals` parameter, which `kotlinc` allows only in its own tests), all experimental; a feature as it is by default changes nothing, and any other fails the compile |
 | `-Xallow-kotlin-package` | allow the program to declare the `kotlin` package and its subpackages, as in `kotlinc` |
 | `-j` | parallel workers (default: all CPUs) |
 | `-version` | print `kc`'s version and exit |

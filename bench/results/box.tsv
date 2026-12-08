@@ -7020,21 +7020,21 @@ storeStackBeforeInline/primitiveMerge.kt	pass
 storeStackBeforeInline/simple.kt	pass		
 storeStackBeforeInline/unreachableMarker.kt	pass		
 storeStackBeforeInline/withLambda.kt	pass		
-strictEquals/abstractBound.kt	skip	LANGUAGE	
-strictEquals/crossModuleInheritance.kt	skip	LANGUAGE	
-strictEquals/dataClass.kt	skip	LANGUAGE	
-strictEquals/dataObject.kt	skip	LANGUAGE	
-strictEquals/delegated.kt	skip	LANGUAGE	
-strictEquals/directEqualsCall.kt	skip	LANGUAGE	
+strictEquals/abstractBound.kt	pass		
+strictEquals/crossModuleInheritance.kt	pass		
+strictEquals/dataClass.kt	pass		
+strictEquals/dataObject.kt	pass		
+strictEquals/delegated.kt	pass		
+strictEquals/directEqualsCall.kt	pass		
 strictEquals/fullValueClass.kt	skip	LANGUAGE	
-strictEquals/generic.kt	skip	LANGUAGE	
-strictEquals/implicitInvoke.kt	skip	LANGUAGE	
-strictEquals/inheritedExplicit.kt	skip	LANGUAGE	
-strictEquals/inheritedImplicit.kt	skip	LANGUAGE	
-strictEquals/nullableLhs.kt	skip	LANGUAGE	
-strictEquals/referenceEqualityGuard.kt	skip	LANGUAGE	
-strictEquals/simple.kt	skip	LANGUAGE	
-strictEquals/typealiasInBound.kt	skip	LANGUAGE	
+strictEquals/generic.kt	pass		
+strictEquals/implicitInvoke.kt	pass		
+strictEquals/inheritedExplicit.kt	pass		
+strictEquals/inheritedImplicit.kt	pass		
+strictEquals/nullableLhs.kt	pass		
+strictEquals/referenceEqualityGuard.kt	pass		
+strictEquals/simple.kt	pass		
+strictEquals/typealiasInBound.kt	pass		
 stringTrim/stringTrim.kt	pass		
 strings/MultiDollarInterpolation.kt	pass		
 strings/charSequenceGet.kt	pass		

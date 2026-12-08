@@ -55,8 +55,9 @@ func companionExt(mods *syntax.Modifiers, recv bool) bool {
 // parameters, a member of class owner or a top-level function if owner is
 // nil, as FirExplicitEqualityBoundAnnotationChecker: on a parameter of
 // another function than equals the annotation is UNSUPPORTED, and on
-// equals' it needs StrictEquals, off by default. The annotation is
-// recognized through a typealias or an import alias too.
+// equals' it needs StrictEquals, off by default (see strict_equals.go).
+// The annotation is recognized through a typealias or an import alias
+// too.
 func (c *Checker) equalityBounds(f *syntax.FunDecl, owner *types.ClassSym) {
 	for _, p := range f.Params {
 		for i := range p.Annotations {
@@ -64,9 +65,12 @@ func (c *Checker) equalityBounds(f *syntax.FunDecl, owner *types.ClassSym) {
 			if a.Source == nil || a.Source.Name != "kotlin/EqualityBound" {
 				continue
 			}
-			if isEqualsDecl(f, owner) {
+			switch {
+			case isEqualsDecl(f, owner) && c.strictEqualsOn():
+				c.checkEqualityBound(f, owner, a)
+			case isEqualsDecl(f, owner):
 				c.unsupportedFeature(a.P, "strict equals")
-			} else {
+			default:
 				c.errorf(a.P, "UNSUPPORTED", "'EqualityBound' annotation is only supported for parameters of 'equals' operator.")
 			}
 		}
