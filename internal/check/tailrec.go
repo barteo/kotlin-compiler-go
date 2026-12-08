@@ -17,9 +17,13 @@ import (
 // do. Calls in other lambdas, local functions, object expressions and
 // try blocks aren't, and stay calls, which tailWarnings reports as
 // kotlinc does. Neither are a suspend function's in inline lambdas,
-// which codegen can't always turn into jumps.
+// which codegen can't always turn into jumps. A composable function's
+// calls stay calls too: kotlinc's lowering runs after Compose's plugin,
+// which ends the function's trace and groups after every call.
 func (c *Checker) tailCalls(d *syntax.FunDecl) {
-	c.tailPositions(d, false, func(call *syntax.Call) { call.Tail = true })
+	if !d.Sym.Composable {
+		c.tailPositions(d, false, func(call *syntax.Call) { call.Tail = true })
+	}
 	// kotlinc finds more tail calls than codegen makes jumps of, but not
 	// those in code that can't run: it warns of the calls that are none
 	// of those, and that there are no tail calls only where none is one.
@@ -99,6 +103,10 @@ func (c *Checker) tailWarnings(d *syntax.FunDecl) bool {
 		case otherReceiver(call, sym):
 			c.warnf(syntax.StartPos(call), "NON_TAIL_RECURSIVE_CALL", "recursive call is not a tail call")
 		case dead[call]:
+		case sym.DefaultsOf != nil && omitsArgs(call, sym):
+			// An override's call that takes an inherited default isn't
+			// one, in a try too.
+			c.warnf(syntax.StartPos(call), "NON_TAIL_RECURSIVE_CALL", "recursive call is not a tail call")
 		case inTry[call]:
 			c.warnf(syntax.StartPos(call), "TAIL_RECURSION_IN_TRY_IS_NOT_SUPPORTED", "tail recursion optimization inside try/catch/finally is not supported")
 		case !tail[call]:

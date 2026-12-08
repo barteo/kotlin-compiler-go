@@ -86,7 +86,7 @@ func BoxedDesc(t Type) string {
 // has the suffix -impl: it is a static method that takes the instance
 // first.
 func mangledName(f *FunSym) string {
-	member := f.Owner != nil && !f.Static
+	member := f.Owner != nil // an object's @JvmStatic function too
 	retMangles := member && IsValue(f.Ret) && !f.ComposableGetter
 	mangle := retMangles
 	if f.Ext && Mangles(f.Recv) {
@@ -121,7 +121,8 @@ func mangledName(f *FunSym) string {
 			ret = &f.Ret
 		}
 		return f.Name + "-" + Mangle(ps, ret)
-	case member && f.Owner.Value:
+	case member && f.Owner.Value && !f.ComposableGetter:
+		// A composable getter keeps its name, as with kotlinc's plugin.
 		return f.Name + "-impl"
 	}
 	return f.Name
@@ -192,7 +193,7 @@ func GetterJVM(p *VarSym) string {
 	switch {
 	case p.Owner != nil && IsValue(p.Type) && !p.Composable:
 		name += "-" + Mangle(nil, &p.Type)
-	case p.Owner != nil && p.Owner.Value && p != p.Owner.Underlying:
+	case p.Owner != nil && p.Owner.Value && p != p.Owner.Underlying && !p.Composable:
 		name += "-impl"
 	}
 	return name + p.Module

@@ -4,12 +4,16 @@ import (
 	"regexp"
 	"slices"
 
+	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
 
 // File is a parsed source file.
 type File struct {
-	Path     string
+	Path string
+	// Lines is the number of the file's lines, as kotlinc counts them in
+	// an SMAP: one more than its newlines.
+	Lines    int
 	Package  string // dotted package name; "" for the default package
 	PackageP Pos    // the position of the package directive's name
 	JvmName  string // the facade's simple name from @file:JvmName, if any
@@ -71,15 +75,20 @@ type File struct {
 	// assignments, and expressions, @A x, which the checker checks but
 	// class files don't keep.
 	Annotated map[any][]Annotation
-	// PropTypeArgs are, in a file with syntax errors, the names and
-	// member accesses written with type arguments but without a call,
-	// x<Int>, by the position of their type arguments: as kotlinc, they
-	// are read as the name is, and the type arguments reported
-	// (EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS).
+	// PropTypeArgs are the names and member accesses written with type
+	// arguments but without a call, x<Int>, by the position of their
+	// type arguments: as kotlinc, they are read as the name is, and the
+	// type arguments reported (EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS,
+	// or a warning where kotlinc warns of them). Only a file lowered from
+	// psi's tree has them, as kc's parser rejects them.
 	PropTypeArgs map[Expr]Pos
-	// QualifierTypeArgs are, in a file with syntax errors, the names
-	// written with type arguments but without a call before a dot,
-	// C<Int>.Companion, by the position of their type arguments: as
+	// PropTypeArgLists are the type arguments of PropTypeArgs, by the
+	// name, which kotlinc resolves too.
+	PropTypeArgLists map[Expr][]*TypeArg
+	// QualifierTypeArgs are the names written with type arguments but
+	// without a call before a dot, C<Int>.Companion (only in a file
+	// lowered from psi's tree, as PropTypeArgs), by the position of
+	// their type arguments: as
 	// kotlinc, the name is a class qualifier that has them, through which
 	// a member is unresolved and a nested class is reported.
 	QualifierTypeArgs map[Expr]Pos
@@ -91,6 +100,9 @@ type File struct {
 	// Arities is set by the checker: bit n is set if the file uses
 	// function types with n parameters.
 	Arities uint32
+	// CompanionStatics is set by the checker on a file that declares
+	// companion blocks or companion extensions.
+	CompanionStatics bool
 	// Anon are the classes of the file's object expressions, which the
 	// checker adds.
 	Anon []*ClassDecl
@@ -235,6 +247,12 @@ type TypeRef struct {
 	// parentheses, (T & Any) & Any, which kotlinc rejects.
 	And  *TypeRef
 	Left *TypeRef
+	// Union are the components of a union type, A | E1 | E2 (rich
+	// errors), which has no Name: the first may be a value's type, the
+	// others are errors. A component in parentheses may be a union too,
+	// (E1 | E2)?, and Nullable is set on a union in parentheses followed
+	// by ?.
+	Union []*TypeRef
 	// Annotations are the type's annotations as written, @A T, which
 	// the checker checks but writes nowhere.
 	Annotations []Annotation
@@ -333,6 +351,7 @@ type Modifiers struct {
 	Tailrec                         bool // only on functions
 	Lateinit                        bool // only on properties
 	Inner                           bool // only on classes
+	Error                           bool // only on classes and objects: an error class (rich errors)
 	// External is set on an external function or accessor, a native
 	// method without a body, and on the declarations it is an error on.
 	External  bool
@@ -444,6 +463,8 @@ func (m *Modifiers) modifier(name string) (flag *bool, pos *Pos) {
 		return &m.Tailrec, nil
 	case "inner":
 		return &m.Inner, nil
+	case "error":
+		return &m.Error, nil
 	case "external":
 		return &m.External, &m.ExternalP
 	}
@@ -508,6 +529,14 @@ const (
 
 // An Annotation is kept as written: its name, its use-site target and the
 // tokens of its arguments.
+// SegmentArg is the type arguments of a segment of an annotation's name
+// (Annotation.SegmentArgs).
+type SegmentArg struct {
+	Name string // the name up to the segment: p.q for p.q<Int>.A
+	P    Pos    // of the type arguments
+	Args []*TypeArg
+}
+
 type Annotation struct {
 	P      Pos
 	Target string // use-site target: file, get, set, field, param, ...; or empty
@@ -516,6 +545,12 @@ type Annotation struct {
 	// TypeArgs are the explicit type arguments of a generic annotation
 	// class: @A<String>(..).
 	TypeArgs []*TypeArg
+	// SegmentArgs are, in a file with syntax errors, the type arguments
+	// written on the segments of the name before the last, by the dotted
+	// name up to the segment: p<Int>.q.A, which kotlinc reports for a
+	// package. TypeArgs are those of the last segment, or else of the
+	// last of these that names a class.
+	SegmentArgs []SegmentArg
 	// Implicit is set on an annotation that isn't written but that
 	// kotlinc adds, as @JvmInline to an inline class: class files keep it,
 	// but the declaration's metadata doesn't count it.
@@ -527,19 +562,29 @@ type Annotation struct {
 	// on an accessor, @get:A get(), which kotlinc reports: the property
 	// keeps it as if written on the property.
 	OnAccessor bool
+	// Placeholder is set on an annotation named _ without back-ticks or
+	// a qualifier, @_, which FIR makes a placeholder projection, as a _
+	// type (see TypeRef.Placeholder).
+	Placeholder bool
 	// OnField is set on an annotation written on an explicit backing
 	// field, field = x, which the property keeps with Target field.
 	OnField bool
 
 	// Set by the checker on an annotation that class files keep (its
 	// class's retention isn't SOURCE): its class, and its arguments by
-	// parameter, in the parameters' order.
+	// parameter, in the parameters' order. Values are set on a
+	// @kotlin.internal.RequireKotlin too, whose retention is SOURCE, for
+	// the version requirement metadata keeps.
 	Class  *types.ClassSym
 	Values []AnnotationValue
 	// Source is set instead of Class on an annotation of a class whose
 	// retention is SOURCE: class files don't keep it, but a property's
 	// still gets a $annotations method, as with kotlinc.
 	Source *types.ClassSym
+	// Moved is set on a @JvmExposeBoxed of a declaration it exposes, or
+	// of a class: class files keep it only on the boxed forms, as with
+	// kotlinc.
+	Moved bool
 }
 
 // AnnotationValue is an argument of an annotation that class files keep:
@@ -625,6 +670,15 @@ func (m *Modifiers) Find(target, name string) *Annotation {
 	return nil
 }
 
+// PublishedAPI returns the declaration's @PublishedApi annotation, also
+// as @property:PublishedApi, as on a constructor's property, or nil.
+func (m *Modifiers) PublishedAPI() *Annotation {
+	if a := m.Find("", "PublishedApi"); a != nil {
+		return a
+	}
+	return m.Find("property", "PublishedApi")
+}
+
 // Hidden reports whether the declaration is @Deprecated(level = HIDDEN):
 // it is compiled, but invisible to callers.
 func (m *Modifiers) Hidden() bool {
@@ -648,6 +702,10 @@ type FunDecl struct {
 	Name       string
 	TypeParams []*TypeParam
 	Recv       *TypeRef // an extension function's receiver type, or nil
+	// CompanionRecv is set by the checker on a companion extension, in
+	// place of Recv: companion fun C.f() is a function of the file,
+	// called as C.f(), that takes no receiver.
+	CompanionRecv *TypeRef
 	// RecvAnnotations are the annotations on the receiver type with the
 	// use-site target receiver: fun @receiver:A T.f().
 	RecvAnnotations []Annotation
@@ -673,6 +731,10 @@ type FunDecl struct {
 	// are, before those in its body. Entry is set on suspend fun main():
 	// the class of the lambda that the JVM entry point runs it with.
 	Continuation, Entry string
+	// EqualsBound is set by the checker on an equals whose parameter has
+	// an equality bound, under StrictEquals: the class its code first
+	// checks the argument is an instance of.
+	EqualsBound *types.Type
 	// Once names the parameters that the function's contract, which the
 	// checker drops, says it calls exactly once.
 	Once map[string]bool
@@ -730,6 +792,8 @@ type PropDecl struct {
 	P Pos
 	// NameP is the position of the declaration's name, if written.
 	NameP Pos
+	// EqP is the position of the = before Init, if written.
+	EqP Pos
 	// Generated is set on a declaration a compiler plugin of kc's
 	// declares, which the opt-in and deprecation checks skip.
 	Generated  bool
@@ -737,10 +801,13 @@ type PropDecl struct {
 	Mutable    bool
 	TypeParams []*TypeParam // only on an extension property: val <T> List<T>.x
 	Recv       *TypeRef     // an extension property's receiver type, or nil
-	Type       *TypeRef
-	Init       Expr       // nil for an abstract property, or one with a getter
-	Getter     *FunDecl   // get() = ..., or nil
-	SetterVis  Visibility // private set, ...
+	// CompanionRecv is set by the checker on a companion extension
+	// property, in place of Recv, as FunDecl's.
+	CompanionRecv *TypeRef
+	Type          *TypeRef
+	Init          Expr       // nil for an abstract property, or one with a getter
+	Getter        *FunDecl   // get() = ..., or nil
+	SetterVis     Visibility // private set, ...
 	// SetterVisP is the position of the setter's visibility modifier, if
 	// it has one.
 	SetterVisP Pos
@@ -820,6 +887,10 @@ type ClassDecl struct {
 	// parameters.
 	Dangling         []Annotation
 	DanglingContexts []*Param
+	// BlockBody is set on the transient declaration the parsers read a
+	// companion block's members into (CompanionBlock): its delegated
+	// properties have no dispatch receiver.
+	BlockBody bool
 	// Generated is set on a declaration a compiler plugin of kc's
 	// declares, which the opt-in and deprecation checks skip.
 	Generated  bool
@@ -843,9 +914,17 @@ type ClassDecl struct {
 	Anonymous bool
 	Captures  []*types.VarSym
 	OuterThis *types.VarSym
+	// SAM is set on the class of the object that a lambda converted to a
+	// fun interface whose method is composable is (see the checker's
+	// composableSAM): in the method's body, this is what it is around
+	// the lambda.
+	SAM bool
 	// Local is set on a class declared in a block, which, like an object
 	// expression's, has Captures.
 	Local bool
+	// StmtAnnotations are set by the checker on a local class: those
+	// written before it as a statement, which LocalClass keeps.
+	StmtAnnotations []Annotation
 	// EnumEntry is set on the class of an enum entry with a body, a
 	// subclass of the enum among its Members, which its name, the entry's,
 	// doesn't refer to.
@@ -894,6 +973,10 @@ type ClassDecl struct {
 	// Serial is set by the checker on a class annotated @Serializable, to
 	// which it adds the kotlinx.serialization plugin's members.
 	Serial *Serial
+	// SerialImpl is set by the checker on an annotation class that the
+	// kotlinx.serialization plugin copies into descriptors (@SerialInfo),
+	// which the plugin gives a nested class Impl that implements it.
+	SerialImpl bool
 	// Synthetic is set by the checker on a class it declares as a
 	// compiler plugin's, which is synthetic on the JVM: the
 	// kotlinx.serialization plugin's $serializer.
@@ -913,17 +996,45 @@ type Serial struct {
 	// superclass, if it is @Serializable too (Super), come before them.
 	Props []*SerialProp
 	Super *ClassDecl
-	Ctor  *SecondaryCtor
+	// Lib is the superclass, if it is of another module and the plugin
+	// gave it a write$Self and a synthetic constructor.
+	Lib  *SerialLib
+	Ctor *SecondaryCtor
+}
+
+// SerialLib is a superclass from another module of a class annotated
+// @Serializable, which the plugin gave a write$Self and a synthetic
+// constructor, Ctor, which takes Props.
+type SerialLib struct {
+	Class *types.ClassSym
+	Props []*SerialProp
+	Ctor  *types.FunSym
 }
 
 // All returns the properties that the class's serializer writes: its
 // superclass's, then its own.
 func (s *Serial) All() []*SerialProp {
 	var out []*SerialProp
-	if s.Super != nil {
+	switch {
+	case s.Super != nil:
 		out = s.Super.Serial.All()
+	case s.Lib != nil:
+		out = slices.Clone(s.Lib.Props)
 	}
 	return append(out, s.Props...)
+}
+
+// SuperCtor returns the synthetic constructor of the superclass, if it is
+// @Serializable too, and the properties it takes, or nil: a superclass of
+// the program's has one once the checker filled it in.
+func (s *Serial) SuperCtor() (*types.FunSym, []*SerialProp) {
+	switch {
+	case s.Super != nil:
+		return s.Super.Serial.Ctor.Sym, s.Super.Serial.All()
+	case s.Lib != nil:
+		return s.Lib.Ctor, s.Lib.Props
+	}
+	return nil, nil
 }
 
 // SerialProp is a property of a class annotated @Serializable that its
@@ -934,36 +1045,57 @@ type SerialProp struct {
 	Param    *CtorParam
 	Prop     *PropDecl
 	Optional bool // it has a default value, and isn't @Required
+	// Lib is a property of a superclass from another module (SerialLib),
+	// and LibAnnotations are its annotations, of its getX$annotations.
+	// LibSerial are those that name its serializer, @Contextual,
+	// @Polymorphic and @Serializable(with = S::class), as if written in
+	// the program, with their qualified names.
+	Lib            *types.VarSym
+	LibAnnotations []classfile.Annotation
+	LibSerial      []Annotation
 }
 
 // Sym returns the property.
 func (p *SerialProp) Sym() *types.VarSym {
-	if p.Param != nil {
+	switch {
+	case p.Param != nil:
 		return p.Param.PropSym
+	case p.Lib != nil:
+		return p.Lib
 	}
 	return p.Prop.Sym
 }
 
-// Annotations returns the property's annotations.
+// Annotations returns the property's annotations: for a superclass's
+// from another module, those that name its serializer.
 func (p *SerialProp) Annotations() []Annotation {
-	if p.Param != nil {
+	switch {
+	case p.Param != nil:
 		return p.Param.Modifiers.Annotations
+	case p.Lib != nil:
+		return p.LibSerial
 	}
 	return p.Prop.Annotations
 }
 
 // TypeRef returns the property's type as written, or nil.
 func (p *SerialProp) TypeRef() *TypeRef {
-	if p.Param != nil {
+	switch {
+	case p.Param != nil:
 		return p.Param.Type
+	case p.Lib != nil:
+		return nil
 	}
 	return p.Prop.Type
 }
 
 // Default returns the property's default value, or its initializer.
 func (p *SerialProp) Default() Expr {
-	if p.Param != nil {
+	switch {
+	case p.Param != nil:
 		return p.Param.Default
+	case p.Lib != nil:
+		return nil
 	}
 	return p.Prop.Init
 }
@@ -1039,12 +1171,36 @@ type Delegated struct {
 	// ExtProp is the name of the extension property whose getter or
 	// setter Sym is.
 	ExtProp string
+	// Fun is set on a composable member: the method is a function of
+	// the class, as Compose's plugin compiles it, whose body calls
+	// Target on the delegate (see Checked.Delegate), with a restart
+	// group if it can't be overridden.
+	Fun *FunDecl
 }
 
 type InitBlock struct {
 	P           Pos
 	Body        *Block
 	Annotations []Annotation // which are errors
+}
+
+// CompanionBlock is a companion block in a class's body, companion { val
+// x = 1; fun f() = x }: its members, Kotlin 2.5's experimental
+// CompanionBlocks, are the class's static members, C.f(). It is one of the
+// class's Members, in their order, which is that of the static
+// initializers; its own Members are what the parser reads in a class
+// body, including the declarations the checker reports there (classes,
+// constructors, initializers, blocks).
+type CompanionBlock struct {
+	P   Pos // of the companion keyword
+	End Pos // of the closing brace
+	// Members are the block's declarations, in order.
+	Members []Decl
+	// Dangling and DanglingContexts are the annotations and context
+	// parameters of modifier lists in the block's body without a
+	// declaration, as ClassDecl's.
+	Dangling         []Annotation
+	DanglingContexts []*Param
 }
 
 // SecondaryCtor is a secondary constructor: constructor(x: Int) : this(x, 0)
@@ -1066,12 +1222,13 @@ type SecondaryCtor struct {
 	Serial *Serial
 }
 
-func (*FunDecl) declNode()       {}
-func (*TypeAliasDecl) declNode() {}
-func (*PropDecl) declNode()      {}
-func (*ClassDecl) declNode()     {}
-func (*InitBlock) declNode()     {}
-func (*SecondaryCtor) declNode() {}
+func (*FunDecl) declNode()        {}
+func (*TypeAliasDecl) declNode()  {}
+func (*PropDecl) declNode()       {}
+func (*ClassDecl) declNode()      {}
+func (*InitBlock) declNode()      {}
+func (*SecondaryCtor) declNode()  {}
+func (*CompanionBlock) declNode() {}
 
 // Statements.
 
@@ -1123,9 +1280,19 @@ type ExprStmt struct{ X Expr }
 // LocalClass is a class declared in a block.
 type LocalClass struct {
 	Decl *ClassDecl
-	// Annotations are those written before it, which only the
-	// serialization plugin reads: the class doesn't have them.
+	// Annotations are those written before it, which the class's
+	// annotation checks don't see; the checker gives them to the class's
+	// code as Decl.StmtAnnotations.
 	Annotations []Annotation
+}
+
+// AllAnnotations returns the class's annotations in source order: a
+// local class's statement's, then its modifiers'.
+func (d *ClassDecl) AllAnnotations() []Annotation {
+	if len(d.StmtAnnotations) == 0 {
+		return d.Annotations
+	}
+	return append(slices.Clip(d.StmtAnnotations), d.Annotations...)
 }
 
 type LocalFun struct {
@@ -1166,6 +1333,7 @@ type VarStmt struct {
 	TypeParams []*TypeParam
 	Type       *TypeRef
 	Init       Expr // nil for a variable assigned later
+	EqP        Pos  // the = before Init
 	Sym        *types.VarSym
 
 	// A local delegated property, val x by d, keeps d in Delegate, which
@@ -1216,6 +1384,7 @@ type For struct {
 	VarP    Pos
 	Unnamed bool
 	Names   []string   // for ((a, b) in xs): the names of a destructuring declaration
+	NamesP  []Pos      // and their positions
 	Types   []*TypeRef // and their types, nil where omitted
 	Type    *TypeRef   // for (x: T in xs): the variable's type, nil if omitted
 	// Typed is set by the checker on a loop whose variable has a declared
@@ -1252,7 +1421,9 @@ type For struct {
 type Destructure struct {
 	P     Pos
 	Names []string
-	Types []*TypeRef // val (a: A, b) = e: the names' types, nil where omitted
+	// NamesP are the names' positions.
+	NamesP []Pos
+	Types  []*TypeRef // val (a: A, b) = e: the names' types, nil where omitted
 	// Annotations are the names' own annotations, val (@A a, b) = e; nil
 	// where there are none. The checker checks them, and class files
 	// don't keep them.
@@ -1263,6 +1434,10 @@ type Destructure struct {
 	Form  *DestructForm
 	Init  Expr
 	Stmts []*VarStmt
+	// Skipped are the entries _ of a positional form, val (_, b) = e: the
+	// checker checks their componentN() calls, as kotlinc resolves them,
+	// but they declare nothing and code doesn't make the calls.
+	Skipped []*VarStmt
 }
 
 // DestructForm is how a destructuring declaration in a form of Kotlin
@@ -1276,7 +1451,15 @@ type DestructForm struct {
 	// Line is 0 in parentheses.
 	Bracket Pos
 	// Full is set when the entries are declared with val or var.
-	Full    bool
+	Full bool
+	// Short is set on the short form in parentheses, (a, b), whose
+	// entries read the properties they name where kotlinc's experimental
+	// EnableNameBasedDestructuringShortForm is on, and call componentN()
+	// otherwise. The parser keeps the short form only where an entry
+	// renames a property, (x = p), or where an entry is quoted, (`_`, b)
+	// (see DestructEntry.Quoted); the checker sets it where the feature
+	// makes the form name-based, and drops it where it doesn't.
+	Short   bool
 	Entries []DestructEntry
 }
 
@@ -1291,12 +1474,24 @@ type DestructEntry struct {
 	// where the entry isn't renamed: it reads the property it names.
 	Prop  string
 	PropP Pos
+	// Eq is the position of the = of an entry that renames a property.
+	Eq Pos
+	// Quoted is set on a name written in backticks: `_` is a name, which
+	// the entry declares, _ isn't.
+	Quoted bool
 }
 
-// NameBased reports whether f is the name-based form, (val a, val b) =
-// e.
+// Unnamed reports whether the i-th of names, the entries of a
+// destructuring declaration written in form f, is _ not in backticks,
+// which declares nothing.
+func (f *DestructForm) Unnamed(names []string, i int) bool {
+	return names[i] == "_" && (f == nil || i >= len(f.Entries) || !f.Entries[i].Quoted)
+}
+
+// NameBased reports whether f is a name-based form, (val a, val b) = e,
+// or the short form where it is name-based, (a, b) = e.
 func (f *DestructForm) NameBased() bool {
-	return f != nil && f.Full && f.Bracket.Line == 0
+	return f != nil && (f.Full || f.Short) && f.Bracket.Line == 0
 }
 
 // Positional reports whether f is a form in square brackets.
@@ -1363,7 +1558,31 @@ type exprBase struct {
 	// parentheses, which end its chain: (a?.b)[i] indexes a nullable
 	// value, where a?.b[i] is a?.b?.get(i). See Parenthesized.
 	Paren bool
+	// LabelP is where a label that nothing can jump to starts, l@ in
+	// l@ x = 1, which kotlinc reports on an assignment's target
+	// (WRAPPED_LHS_IN_ASSIGNMENT_WARNING); zero if there is none.
+	LabelP Pos
 }
+
+// SetLabelPos records that x is written after a label at p that has no
+// effect, l@ x (see exprBase.LabelP).
+func SetLabelPos(x Expr, p Pos) {
+	if l, ok := x.(interface{ setLabelPos(Pos) }); ok {
+		l.setLabelPos(p)
+	}
+}
+
+// LabelPos returns where the label that x is written after starts, or
+// the zero Pos.
+func LabelPos(x Expr) Pos {
+	if l, ok := x.(interface{ labelPos() Pos }); ok {
+		return l.labelPos()
+	}
+	return Pos{}
+}
+
+func (e *exprBase) setLabelPos(p Pos) { e.LabelP = p }
+func (e *exprBase) labelPos() Pos     { return e.LabelP }
 
 func (e *exprBase) Pos() Pos             { return e.P }
 func (e *exprBase) Type() types.Type     { return e.T }
@@ -1381,6 +1600,10 @@ type Ident struct {
 	// Grouped is set on an identifier written in parentheses: (a)() calls
 	// invoke on the value of a, not a function a.
 	Grouped bool
+	// Implicit is set on a class qualifier, or an object, the checker
+	// supplies for an unqualified use of a static member or of an
+	// object's, x() for C.x() or Companion.x(): no name is written there.
+	Implicit bool
 	// Getter is set for a property inherited from a Java or Kotlin class,
 	// read through this: message in a subclass of Exception.
 	Getter *types.FunSym
@@ -1471,6 +1694,15 @@ type Implies struct {
 	Negated bool // with Holds, implies (!p): p is false
 	Null    bool // implies (p == null)
 	Not     bool // with Is: implies (p !is T)
+	// Or, if not empty, makes the effect a disjunction, implies (a ||
+	// b): one of its alternatives, each with this Returns, a condition
+	// or a conjunction (And), holds; the other fields are unset.
+	Or []Implies
+	// And, if not empty, makes the effect a conjunction, an
+	// alternative of an Or, (a && b) || c: all of its conditions, each
+	// with this Returns, hold; the other fields are unset (Param is
+	// -2). Its parts may be disjunctions in turn.
+	And []Implies
 }
 
 // HoldsIn is a contract's cond holdsIn Lambda effect: the conditions,
@@ -1621,20 +1853,30 @@ type Checked struct {
 	// SAM is set on a function value converted to a fun interface, T:
 	// collect(handler) for a FlowCollector. It is the interface's method.
 	SAM *types.FunSym
+	// Delegate is set on the delegate of a class delegation, read in the
+	// body of a delegated composable member (see Delegated.Fun): it is
+	// generated as the read of its field, and X is this.
+	Delegate *SuperType
 }
 
 type Member struct {
 	exprBase
-	X       Expr
-	Name    string
-	Safe    bool
-	Prop    *types.VarSym
-	Builtin types.Builtin
+	X    Expr
+	Name string
+	Safe bool
+	// ErrorSafe is set on an error-safe access, x|.f (rich errors): on
+	// a receiver of a union type, f is of its value's type, and the
+	// access's type is f's with the union's errors.
+	ErrorSafe bool
+	Prop      *types.VarSym
+	Builtin   types.Builtin
 	// Written is set by the parser on x.f and x?.f as written, outside
 	// parentheses: a property of an explicit receiver, x.f() for an f:
 	// B.() -> Unit, isn't invoked with an implicit B, as (x.f)() is. The
 	// checker's own member accesses, this.f() for f(), don't have it.
 	Written bool
+	// Dot is the position of the . or ?. of x.f as written.
+	Dot Pos
 	// Grouped is set on x.f written in parentheses: (x.f)() calls invoke
 	// on the value of x.f, not a function f.
 	Grouped bool
@@ -1708,6 +1950,11 @@ type Call struct {
 	SAM      bool // Runnable { ... }: the value is the lambda argument
 	Infix    bool // a f b, which is a.f(b)
 	Literal  bool // [a, b], a collection literal, which is arrayOf(a, b)
+	// CL is set by the checker on a collection literal it resolves as
+	// one (CollectionLiterals), in place of Literal: Fun is the call it
+	// makes, the expected type's C.of or a stdlib factory, kotlin.
+	// collections.listOf, which it builds again each time it checks it.
+	CL bool
 	// TrailingNL is set on a call whose trailing lambda is on a line
 	// after the call's: f()\n{ }.
 	TrailingNL bool
@@ -1733,6 +1980,9 @@ type Call struct {
 	// inline function that isn't composable, whose inlined lambda calls
 	// composables, as on a loop (see While.Group).
 	Group bool
+	// Ungrouped is set on such a call that the checker writes for code
+	// a compiler plugin generates without one, which never gets a group.
+	Ungrouped bool
 	// ArgMap gives the parameter of Sym each argument is passed to, if
 	// that is not the one at its position: with varargs, omitted default
 	// arguments or a trailing lambda.
@@ -1757,6 +2007,12 @@ type Call struct {
 	// parameters: the context arguments, implicit values the call passes
 	// first, before the receiver.
 	Ctx []Expr
+	// CtxAt is set where some context arguments are passed by name, f(v,
+	// c = x) (ExplicitContextArguments), which are then in Ctx and not in
+	// Args: for each, its index among the arguments as written, or -1 for
+	// one that is implicit. The arguments are evaluated in the order
+	// written, after the receiver.
+	CtxAt []int
 	// RefArgs is set by the checker on the call a callable reference's
 	// lambda makes: the types of its arguments, the reference's
 	// parameters, which go to the callee's as Kotlin adapts a reference
@@ -1825,10 +2081,14 @@ type LambdaParam struct {
 	// _ isn't.
 	Quoted bool
 	Names  []string      // the names of a destructured parameter's components
+	NamesP []Pos         // and their positions
 	Types  []*TypeRef    // and their types, nil where omitted
 	Form   *DestructForm // see Destructure.Form
-	Type   *TypeRef      // nil: from the expected type
-	Sym    *types.VarSym
+	// EntryAnnotations are the annotations of a destructured parameter's
+	// components, { [@A a, b] -> }, as Destructure.Annotations.
+	EntryAnnotations [][]Annotation
+	Type             *TypeRef // nil: from the expected type
+	Sym              *types.VarSym
 	// Mods are the modifiers written on an anonymous function's
 	// parameter, which ignores them: fun (vararg x: Int) {}, and
 	// Annotations its annotations, whose @Suppress the checker reads.
@@ -1862,6 +2122,10 @@ type Lambda struct {
 	SAM     *types.FunSym // the Java interface method it implements, if converted; T is then the interface
 	Suspend bool          // a suspend lambda: its expected type is a suspend function type
 	Class   string        // the class of a suspend lambda that isn't inlined
+	// SerialClass is set on a lambda annotated @JvmSerializableLambda:
+	// the name of its class, which extends kotlin.jvm.internal.Lambda,
+	// Serializable, as kotlinc's.
+	SerialClass string
 	// Inline is set on a lambda passed to an inline function that
 	// invokes it: its body is generated where the function's inlined body
 	// invokes it, and it has no object, method or captures.
@@ -1870,6 +2134,10 @@ type Lambda struct {
 	// parameter, whose body isn't the code around the call's: Compose's
 	// plugin doesn't remember lambdas in it.
 	Crossinline bool
+	// Marked is set by the checker on a composable lambda that a return
+	// from the lambda of an inline composable returns from (see
+	// Jump.ToMarker): its body takes the Composer's marker first.
+	Marked bool
 	// InlineArg is set on a lambda passed for a parameter of an inline
 	// function that isn't noinline, inlined or not: Compose's plugin
 	// doesn't keep it in a ComposableSingletons class.
@@ -1974,6 +2242,10 @@ type KProp struct {
 	// Set is set on a var's: the lambda { p0, v -> p0.p = v } for C::p,
 	// { v -> x.p = v } for x::p and ::p.
 	Set *Lambda
+	// Captured is set on a var's whose receiver projects a type parameter
+	// that its type mentions, Klass<*>::p of a var p: Generic<T>, whose
+	// set kotlinc warns may throw (MUTABLE_PROPERTY_WITH_CAPTURED_TYPE).
+	Captured bool
 }
 
 // ParamSyms returns the lambda's parameters, including its context
@@ -2005,6 +2277,15 @@ func (l *Lambda) RefName() string {
 	return l.Ref.Name
 }
 
+// ComposableRef reports whether l is a reference to a composable function
+// whose type is a composable function type: as with kotlinc's plugin, a
+// FunctionReference whose invoke calls the function with the Composer it
+// gets, and the change flags of its parameters, which a composable
+// remembers as it does other lambdas.
+func (l *Lambda) ComposableRef() bool {
+	return l.Composable && l.Ref != nil && l.KFun != nil
+}
+
 // Singleton reports whether the composable lambda l is one that Compose
 // creates once, in its file's ComposableSingletons class, as kotlinc's
 // plugin does: one that returns Unit, isn't an inline function's lambda
@@ -2012,7 +2293,7 @@ func (l *Lambda) RefName() string {
 // or creates an instance of a local class, declared outside it, which the
 // plugin counts as captures.
 func (l *Lambda) Singleton() bool {
-	if !l.Composable || l.Ret.K != types.Unit || l.Ret.N || l.Inline || l.InlineArg || l.SAM != nil || l.KProp != nil || l.This || len(l.Captures) > 0 {
+	if !l.Composable || l.ComposableRef() || l.Ret.K != types.Unit || l.Ret.N || l.Inline || l.InlineArg || l.SAM != nil || l.KProp != nil || l.This || len(l.Captures) > 0 {
 		return false
 	}
 	inner := map[any]bool{}
@@ -2167,4 +2448,12 @@ type Jump struct {
 	// Loop is set by the checker on a break or continue: the *While or
 	// *For it leaves or continues.
 	Loop Stmt
+	// ToMarker is set by the checker on a return that leaves the lambda
+	// of an inline composable, or of key(): it ends the groups opened
+	// since the function or lambda it returns from started, those the
+	// inline function opened too, which kc doesn't see, with the
+	// Composer's endToMarker and the marker that its body took, as
+	// kotlinc's plugin does (see types.FunSym.ComposeMarker,
+	// Lambda.Marked).
+	ToMarker bool
 }

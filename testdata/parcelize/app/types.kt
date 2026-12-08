@@ -220,6 +220,15 @@ data class Raw(
 @Parcelize
 data class Box<T : Parcelable>(val item: T, val items: List<T>, val maybe: T?) : Parcelable
 
+// Types of generated code that names their classes: the Kotlin classes,
+// not the Java classes they are mapped to.
+@Parcelize
+class Mapped(val l: List<CharSequence>, val m: Map<String, CharSequence?>, val a: Array<CharSequence>, val n: List<Number>) : Parcelable {
+    override fun toString() = "Mapped($l, $m, ${a.contentToString()}, $n)"
+    override fun equals(other: Any?) = other is Mapped && other.toString() == toString()
+    override fun hashCode() = toString().hashCode()
+}
+
 @Parcelize
 class Nums<N : Number, S : java.io.Serializable>(val n: N, val ns: Array<N>?, val s: S?) : Parcelable {
     override fun toString() = "Nums($n, ${ns?.contentToString()}, $s)"

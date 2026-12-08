@@ -135,3 +135,24 @@ class A19 {
     lateinit var x: String
     init { listOf(1).forEach { x = "" } }
 }
+class Cyc1 {
+    lateinit var bar: String
+    constructor() { bar = "" }
+    constructor(a: Int) : this(a) { } // error
+}
+class Cyc2 {
+    lateinit var bar: String // UNNECESSARY_LATEINIT
+    constructor() { bar = "" }
+    constructor(a: Int) : this(a, "") { bar = "" } // error
+    constructor(a: Int, b: String) : this(a) { bar = "" } // error
+}
+class Cyc3 {
+    lateinit var bar: String // UNNECESSARY_LATEINIT
+    constructor() { bar = "" }
+    constructor(a: Int) : this(a) { bar = "" } // error
+}
+class Cyc4 {
+    lateinit var bar: String
+    constructor() { }
+    constructor(a: Int) : this(a) { bar = "" } // error
+}

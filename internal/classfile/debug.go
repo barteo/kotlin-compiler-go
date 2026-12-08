@@ -76,6 +76,18 @@ func (c *Code) stored(slot int) {
 	}
 }
 
+// EndLocal ends the range of the local in slot named last, if it is open.
+func (c *Code) EndLocal(slot int) {
+	for i := len(c.vars) - 1; i >= 0; i-- {
+		if v := &c.vars[i]; v.slot == slot {
+			if v.end < 0 {
+				v.end = len(c.buf)
+			}
+			return
+		}
+	}
+}
+
 // Scope returns a mark for EndScope: the locals named after it belong to
 // the scope that EndScope closes.
 func (c *Code) Scope() int {

@@ -28,6 +28,9 @@ type parser struct {
 	// errs, and parsing goes on with the next declaration.
 	recover bool
 	errs    []*Error
+	// destructPos are the positions of the names of the destructuring
+	// declaration destructuringEntries parsed last.
+	destructPos []Pos
 	// ltParen is set on x < (... > ...), a comparison kotlinc's parser
 	// may take for type arguments: see File.AmbiguousLT.
 	ltParen bool
@@ -49,6 +52,12 @@ type parser struct {
 	// can't be an intersection, T & Any, as kotlinc's grammar doesn't let
 	// the type of as and is be (parseTypeRefWithoutIntersections).
 	noIntersection bool
+	// noUnion is set for the type parseType parses next, which can't be a
+	// union, A | E: a union's component, the right side of an
+	// intersection and a receiver type, as kotlinc's grammar has them
+	// (parseTypeRefWithoutIntersectionsOrUnions). noIntersection implies
+	// it.
+	noUnion bool
 	// anonFuns numbers the file's anonymous functions, whose labels are
 	// fun$1, fun$2, ...
 	anonFuns int
@@ -105,6 +114,7 @@ func Parse(path, src string) (f *File, errs []*Error) {
 	f.AmbiguousLT = p.ltParen
 	ResolveReturnLabels(f, p.deadLabels)
 	FinishFile(f, path)
+	f.Lines = strings.Count(src, "\n") + 1
 	return f, nil
 }
 
@@ -127,6 +137,7 @@ func ParseAll(path, src string) (*File, []*Error) {
 	f.Annotated = p.annotated
 	ResolveReturnLabels(f, p.deadLabels)
 	FinishFile(f, path)
+	f.Lines = strings.Count(src, "\n") + 1
 	return f, p.errs
 }
 
@@ -609,6 +620,7 @@ func (p *parser) anonFun(label string) *Lambda {
 		p.toks[j].Kind = SEMI
 		func() {
 			defer func() { p.toks[j].Kind = kind }()
+			p.noUnion = true
 			l.AnonRecv = p.parseType()
 		}()
 		if p.at(SAFE_DOT) {
@@ -628,6 +640,7 @@ func (p *parser) anonFun(label string) *Lambda {
 		m := p.modifiers()
 		NoContexts(&m, "value parameters", p)
 		name := p.ident()
+		ReservedName(name.Text, name.Quoted, true, name.Pos, p)
 		lp := &LambdaParam{P: name.Pos, Name: name.Text, Quoted: name.Quoted, Mods: m.Written, Annotations: m.Annotations}
 		if p.at(COLON) {
 			p.next()
@@ -938,7 +951,9 @@ func (p *parser) parseImport() *Import {
 	imp.Path = strings.Join(parts, ".")
 	if !imp.Star && p.at(AS) {
 		p.next()
-		imp.Alias = p.ident().Text
+		alias := p.ident()
+		imp.Alias = alias.Text
+		ReservedName(alias.Text, alias.Quoted, false, alias.Pos, p)
 	}
 	return imp
 }
@@ -950,7 +965,27 @@ func (p *parser) parseTypeWithoutIntersection() *TypeRef {
 	return p.parseType()
 }
 
+// parseType parses a type, which may be a union of a value's type and
+// errors, A | E1 | E2, whose components it parses with parseType1.
 func (p *parser) parseType() *TypeRef {
+	noUnion := p.noUnion || p.noIntersection
+	p.noUnion = false
+	t := p.parseType1(noUnion)
+	if noUnion || !p.at(BAR) {
+		return t
+	}
+	u := &TypeRef{P: t.P, Union: []*TypeRef{t}}
+	for p.at(BAR) {
+		p.next()
+		p.noUnion = true
+		u.Union = append(u.Union, p.parseType())
+	}
+	return u
+}
+
+// parseType1 parses a type that isn't a union at its outer level, but
+// for that of its annotations' type unless noUnion is set.
+func (p *parser) parseType1(noUnion bool) *TypeRef {
 	noIntersection := p.noIntersection
 	p.noIntersection = false
 	unsafe, composable, noInfer, exact := false, false, false, false
@@ -976,6 +1011,7 @@ func (p *parser) parseType() *TypeRef {
 	}
 	if as != nil {
 		p.noIntersection = noIntersection
+		p.noUnion = noUnion
 		t := p.parseType()
 		t.Annotations = append(as, t.Annotations...)
 		t.UnsafeVariance = t.UnsafeVariance || unsafe
@@ -1067,6 +1103,7 @@ func (p *parser) parseType() *TypeRef {
 		// A definitely non-nullable type, T & Any, which the checker
 		// checks.
 		p.next()
+		p.noUnion = true
 		ref.And = p.parseType()
 	}
 	if p.at(SAFE_DOT) && p.toks[p.i+1].Kind == LPAREN {
@@ -1290,9 +1327,13 @@ func (p *parser) innerTypeChain(ref *TypeRef) *TypeRef {
 
 // typeArgsAhead reports whether the tokens at p.i are type arguments of
 // a call, as in f<Int>(x): a balanced <...> of tokens that can appear in
-// types, followed by '('. Otherwise '<' is a comparison. Types can be
-// annotated, as in mutableListOf<@Composable () -> Unit>(), and long lists
-// wrapped over lines.
+// types, followed by '(', a lambda, or the end of the line. Otherwise '<'
+// is a comparison. Types can be annotated, as in
+// mutableListOf<@Composable () -> Unit>(), and long lists wrapped over
+// lines. At the end of a line, kotlinc's parser reads them as type
+// arguments too, x<Int>, which parseCall then rejects: kc lowers such a
+// file, which kotlinc compiles with a warning, from psi's tree, which
+// has them (File.PropTypeArgs).
 func (p *parser) typeArgsAhead() bool {
 	depth := 0
 	for j := p.i; ; j++ {
@@ -1304,7 +1345,7 @@ func (p *parser) typeArgsAhead() bool {
 			if depth == 0 {
 				k := p.toks[j+1].Kind
 				// f<T> sc@{ ... } has a labeled trailing lambda.
-				return k == LPAREN || k == LBRACE || k == NL && p.peekAfterNL(j+1) == LBRACE ||
+				return k == LPAREN || k == LBRACE || k == NL ||
 					(k == LABEL || k == AT) && p.lambdaAfter(j+1)
 			}
 		case AT:
@@ -1326,7 +1367,7 @@ func (p *parser) typeArgsAhead() bool {
 					}
 				}
 			}
-		case IDENT, DOT, COMMA, QUEST, STAR, IN, LPAREN, RPAREN, ARROW, COLON, AMP, NL:
+		case IDENT, DOT, COMMA, QUEST, STAR, IN, LPAREN, RPAREN, ARROW, COLON, AMP, BAR, NL:
 		default:
 			return false
 		}
@@ -1456,6 +1497,7 @@ func (p *parser) parseFun() *FunDecl {
 	}
 	recv, recvAs := p.receiver(true)
 	name := p.ident()
+	ReservedName(name.Text, name.Quoted, false, name.Pos, p)
 	if p.at(LT) && tps == nil {
 		// fun f<T>(), kotlinc's DEPRECATED_TYPE_PARAMETER_SYNTAX.
 		p.errorLater(p.tok().Pos, "type parameters must be placed before the name of the function")
@@ -1579,6 +1621,7 @@ func (p *parser) receiver(fun bool) (*TypeRef, []Annotation) {
 	kind := p.toks[dot].Kind
 	p.toks[dot].Kind = SEMI
 	defer func() { p.toks[dot].Kind = kind }() // also when parseType fails
+	p.noUnion = true
 	ref := p.parseType()
 	if p.i != dot {
 		p.unexpected("'.' before the name")
@@ -1612,6 +1655,10 @@ func (p *parser) receiverDot(fun bool) int {
 			continue
 		case depth > 0:
 			continue
+		case fun && (k == LBRACE || k == ASSIGN):
+			// The body of fun f<T>() {}, whose parameters didn't follow a
+			// name.
+			return -1
 		case fun && k == LPAREN:
 		case !fun && (k == COLON || k == ASSIGN || k == NL || k == SEMI || k == RBRACE ||
 			k == IDENT && j > p.i && p.toks[j-1].Kind == IDENT):
@@ -1694,6 +1741,7 @@ func (p *parser) parseProp(m Modifiers) *PropDecl {
 	// reports its type parameters (INCORRECT_TYPE_PARAMETER_OF_PROPERTY).
 	recv, recvAs := p.receiver(false)
 	name := p.ident()
+	ReservedName(name.Text, name.Quoted, false, name.Pos, p)
 	pd := &PropDecl{Modifiers: m, P: kw.Pos, NameP: name.Pos, Name: name.Text, Mutable: kw.Kind == VAR, TypeParams: tps, Recv: recv, RecvAnnotations: recvAs}
 	// The type can go on the next line.
 	if p.at(COLON) {
@@ -1714,8 +1762,10 @@ func (p *parser) parseProp(m Modifiers) *PropDecl {
 		}
 	}
 	if t := p.tok(); t.Kind == IDENT && t.Text == "by" {
-		if m.Contexts != nil {
-			p.failAt(t.Pos, "delegated property cannot have context parameters")
+		if pd.Contexts != nil {
+			// As kotlinc, reported and dropped; the property is kept.
+			p.errorLater(pd.ContextP, "delegated property cannot have context parameters")
+			pd.Contexts = nil
 		}
 		p.next()
 		p.skipNL()
@@ -1725,7 +1775,7 @@ func (p *parser) parseProp(m Modifiers) *PropDecl {
 		return pd
 	}
 	if p.peekPastNL() == ASSIGN {
-		p.op()
+		pd.EqP = p.op().Pos
 		pd.Init = p.parseExpr()
 	}
 	p.accessors(pd)
@@ -1939,7 +1989,10 @@ func (p *parser) setter(pd *PropDecl, pos Pos, m Modifiers) *FunDecl {
 
 // parseTypeAlias parses typealias Name<T> = Type, after its modifiers.
 func (p *parser) parseTypeAlias(m Modifiers) *TypeAliasDecl {
-	d := &TypeAliasDecl{Modifiers: m, P: p.expect(TYPEALIAS).Pos, Name: p.ident().Text}
+	d := &TypeAliasDecl{Modifiers: m, P: p.expect(TYPEALIAS).Pos}
+	name := p.ident()
+	d.Name = name.Text
+	ReservedName(name.Text, name.Quoted, false, name.Pos, p)
 	if p.at(LT) {
 		d.TypeParams = p.parseTypeParams()
 	}
@@ -1986,6 +2039,7 @@ func (p *parser) parseClass(m Modifiers) *ClassDecl {
 		p.skipNL()
 		name := p.ident()
 		cd.Name, cd.NameP = name.Text, name.Pos
+		ReservedName(name.Text, name.Quoted, false, name.Pos, p)
 	}
 	if p.at(LT) {
 		cd.TypeParams = p.parseTypeParams()
@@ -2033,6 +2087,7 @@ func (p *parser) parseClass(m Modifiers) *ClassDecl {
 				cp.Mutable = p.next().Kind == VAR
 			}
 			pn := p.ident()
+			ReservedName(pn.Text, pn.Quoted, false, pn.Pos, p)
 			p.expect(COLON)
 			cp.P, cp.Name, cp.Type, cp.Param.Vararg = pn.Pos, pn.Text, p.parseType(), m.Vararg
 			if !cp.IsProp {
@@ -2233,6 +2288,23 @@ func (p *parser) supertypes(cd *ClassDecl) {
 
 // member parses a class member.
 func (p *parser) member(cd *ClassDecl) {
+	if t := p.tok(); t.Kind == IDENT && t.Text == "companion" && p.peekAfterNL(p.i+1) == LBRACE {
+		// A companion block, as kotlinc's parser: companion written first
+		// and followed by a brace.
+		p.next()
+		p.skipNL()
+		p.expect(LBRACE)
+		body := &ClassDecl{BlockBody: true}
+		p.skipSemis()
+		for !p.at(RBRACE) && !p.at(EOF) {
+			p.decl(func() { p.member(body) })
+			p.skipSemis()
+		}
+		end := p.expect(RBRACE).Pos
+		cd.Members = append(cd.Members, &CompanionBlock{P: t.Pos, End: end, Members: body.Members,
+			Dangling: body.Dangling, DanglingContexts: body.DanglingContexts})
+		return
+	}
 	m := p.modifiers()
 	ParamOnly(m, p)
 	kw := p.tok().Kind
@@ -2248,7 +2320,7 @@ func (p *parser) member(cd *ClassDecl) {
 		cd.Members = append(cd.Members, fd)
 	case VAL, VAR:
 		pd := p.parseProp(m)
-		cd.Members = append(cd.Members, DelegatedProp(pd, true, cd.Members)...)
+		cd.Members = append(cd.Members, DelegatedProp(pd, !cd.BlockBody, cd.Members)...)
 	case CLASS, INTERFACE, OBJECT:
 		NoContexts(&m, "classes", p)
 		cd.Members = append(cd.Members, p.parseClass(m))
@@ -2326,7 +2398,11 @@ func (p *parser) annotation() Annotation {
 		last = p.ident()
 		a.Name += "." + last.Text
 	}
-	if strings.Trim(last.Text, "_") == "" && !last.Quoted {
+	if a.Name == "_" && !last.Quoted {
+		// @_, which kotlinc's raw FIR makes a placeholder projection
+		// as it does _ in a type.
+		a.Placeholder = true
+	} else if strings.Trim(last.Text, "_") == "" && !last.Quoted {
 		p.errorLater(last.Pos, "names _, __, ___, ... are reserved in Kotlin")
 	}
 	if p.at(LT) {
@@ -2462,25 +2538,32 @@ func AnnotationArgToks(toks []Token) []Token {
 	return out
 }
 
+// AnnotationAsArgMsg is the message of ANNOTATION_USED_AS_ANNOTATION_ARGUMENT.
+const AnnotationAsArgMsg = "annotations cannot be used as annotation arguments"
+
 // ParseAnnotationArg parses an annotation's argument: an expression, or
 // an array literal [a, b], whose elements it returns with array set. Its
 // error is a syntax error, or an anonymous function's name
 // (ANONYMOUS_FUNCTION_WITH_NAME, in Error.Name).
 func ParseAnnotationArg(path string, arg *AnnotationArg) (elems []Expr, array bool, err *Error) {
-	elems, array, _, err = ParseAnnotatedArg(path, arg)
+	elems, array, _, err, _ = ParseAnnotatedArg(path, arg)
 	return elems, array, err
 }
 
 // ParseAnnotatedArg is ParseAnnotationArg that also returns the
 // annotations of the expressions in the argument, as File.Annotated:
-// @Target(@A AnnotationTarget.FIELD).
-func ParseAnnotatedArg(path string, arg *AnnotationArg) (elems []Expr, array bool, annotated map[any][]Annotation, err *Error) {
+// @Target(@A AnnotationTarget.FIELD), and, with a syntax error, the
+// errors kotlinc reports besides it: an annotation written as the
+// argument, or an element of it, @A(@B()), whose expression is missing
+// (ANNOTATION_USED_AS_ANNOTATION_ARGUMENT, as kotlinc's
+// FirAnnotationExpressionChecker reports it).
+func ParseAnnotatedArg(path string, arg *AnnotationArg) (elems []Expr, array bool, annotated map[any][]Annotation, err *Error, also []*Error) {
 	if arg.X != nil {
-		return []Expr{arg.X}, false, nil, nil
+		return []Expr{arg.X}, false, nil, nil, nil
 	}
 	toks := arg.Toks
 	if len(toks) == 0 {
-		return nil, false, nil, nil
+		return nil, false, nil, nil, nil
 	}
 	end := Token{Kind: EOF, Pos: toks[len(toks)-1].Pos}
 	p := &parser{file: path, toks: append(slices.Clone(toks), end), annotationArg: true}
@@ -2490,6 +2573,11 @@ func ParseAnnotatedArg(path string, arg *AnnotationArg) (elems []Expr, array boo
 				panic(r)
 			}
 			elems, annotated, err = nil, nil, p.err
+			for _, e := range p.later {
+				if e.Msg == AnnotationAsArgMsg {
+					also = append(also, e)
+				}
+			}
 		}
 	}()
 	if p.at(LBRACK) && p.wholeArg(p.matching(p.i)) {
@@ -2519,10 +2607,10 @@ func ParseAnnotatedArg(path string, arg *AnnotationArg) (elems []Expr, array boo
 		// builder reports, leaving the argument out. The checker
 		// reports the others with the argument.
 		if e.Name == "ANONYMOUS_FUNCTION_WITH_NAME" {
-			return nil, false, nil, e
+			return nil, false, nil, e, nil
 		}
 	}
-	return elems, array, p.annotated, nil
+	return elems, array, p.annotated, nil, nil
 }
 
 // wholeArg reports whether the bracket that closes at j ends an
@@ -2653,6 +2741,7 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 			// val (a, b) = e, or val [a, b] = e
 			d := &Destructure{P: t.Pos, Mutable: t.Kind == VAR}
 			d.Names, d.Types, d.Annotations, d.Form = p.destructuringEntries(false)
+			d.NamesP = p.destructPos
 			if d.Form != nil && d.Form.Full {
 				p.unexpected("name") // val (val a) = e
 			}
@@ -2667,6 +2756,7 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 			p.errorLater(lt.Pos, LocalTypeParamsMsg)
 		}
 		name := p.ident()
+		ReservedName(name.Text, name.Quoted, true, name.Pos, p)
 		vs := &VarStmt{P: t.Pos, NameP: name.Pos, Name: name.Text, Mutable: t.Kind == VAR, TypeParams: tps}
 		vs.Unnamed = name.Kind == IDENT && name.Text == "_" && !name.Quoted
 		if p.at(COLON) {
@@ -2690,7 +2780,7 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 			}
 			return vs
 		}
-		p.next()
+		vs.EqP = p.next().Pos
 		p.skipNL()
 		vs.Init = p.parseExpr()
 		return vs
@@ -2701,6 +2791,7 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 		// (val a, var b = p) = e, or [val a, var b] = e
 		d := &Destructure{P: t.Pos}
 		d.Names, d.Types, d.Annotations, d.Form = p.destructuringEntries(false)
+		d.NamesP = p.destructPos
 		p.expect(ASSIGN)
 		p.skipNL()
 		d.Init = p.parseExpr()
@@ -2713,8 +2804,15 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 			f.Annotations = append(f.Annotations, p.annotation()) // for (@A i in r)
 			p.skipNL()
 		}
+		if t := p.tok(); t.Kind == VAL || t.Kind == VAR {
+			// for (val i in r): kotlinc parses on and reports it
+			// (VAL_OR_VAR_ON_LOOP_PARAMETER).
+			p.next()
+			ValOnParam(t.Kind.String(), "loop", t.Pos, p)
+		}
 		if p.at(LPAREN) || p.at(LBRACK) {
 			f.Names, f.Types, f.Entries, f.Form = p.destructuringEntries(true) // for ((k, v) in m)
+			f.NamesP = p.destructPos
 		} else {
 			name := p.ident()
 			f.Var, f.VarP, f.Unnamed = name.Text, name.Pos, name.Text == "_" && !name.Quoted
@@ -2989,7 +3087,7 @@ func (p *parser) parsePostfix() Expr {
 			return x
 		case NL:
 			switch k := p.peekPastNL(); {
-			case k == DOT || k == SAFE_DOT:
+			case k == DOT || k == SAFE_DOT || k == ERROR_DOT:
 			case k == LBRACE && !p.noTrailing && trailableAfterNL(x):
 				// As with kotlinc, a lambda on the next line after a
 				// call's arguments is a trailing lambda: Kotlin has no
@@ -3000,7 +3098,7 @@ func (p *parser) parsePostfix() Expr {
 			}
 			p.skipNL()
 			continue
-		case DOT, SAFE_DOT:
+		case DOT, SAFE_DOT, ERROR_DOT:
 			op := p.next()
 			p.skipNL()
 			if op.Kind == DOT && p.at(LPAREN) {
@@ -3021,7 +3119,7 @@ func (p *parser) parsePostfix() Expr {
 				continue
 			}
 			name := p.underscoreRef(p.ident())
-			m := &Member{X: x, Name: name.Text, Safe: op.Kind == SAFE_DOT, Written: true}
+			m := &Member{X: x, Name: name.Text, Safe: op.Kind == SAFE_DOT, ErrorSafe: op.Kind == ERROR_DOT, Written: true, Dot: op.Pos}
 			m.P = name.Pos
 			x = m
 		case LBRACK:
@@ -3427,7 +3525,7 @@ func (p *parser) parsePrimary() Expr {
 		}
 		if t.Kind == RETURN {
 			switch p.tok().Kind {
-			case NL, SEMI, RBRACE, RPAREN, COMMA, ELSE, EOF:
+			case NL, SEMI, RBRACE, RPAREN, RBRACK, COMMA, ELSE, EOF:
 			default:
 				j.X = p.parseExpr()
 			}
@@ -3488,6 +3586,15 @@ func (p *parser) parsePrimary() Expr {
 		// An annotated expression, whose annotation can be on the line
 		// before it (see File.Annotated, and annotateLambda).
 		a := p.annotation()
+		if p.annotationArg {
+			switch p.tok().Kind {
+			case EOF, COMMA, RBRACK, RPAREN:
+				// @A(@B()): an annotation as an annotation's argument,
+				// which kotlinc's grammar takes for an annotated
+				// expression without its expression.
+				p.errorLater(a.P, AnnotationAsArgMsg)
+			}
+		}
 		p.skipNL()
 		x := p.parsePrefix()
 		if l, ok := x.(*Lambda); ok {
@@ -3519,6 +3626,9 @@ func (p *parser) parsePrimary() Expr {
 			l.Label = t.Text
 		} else {
 			p.deadLabel(x, t.Text)
+			if _, ok := x.(*Lambda); !ok {
+				SetLabelPos(x, t.Pos) // the outermost of several
+			}
 		}
 		return x
 	}
@@ -3544,9 +3654,11 @@ func (p *parser) parseLambda() *Lambda {
 			var lp *LambdaParam
 			if p.at(LPAREN) || p.at(LBRACK) {
 				lp = &LambdaParam{P: p.tok().Pos}
-				lp.Names, lp.Types, lp.Form = p.destructuringNames()
+				lp.Names, lp.Types, lp.EntryAnnotations, lp.Form = p.destructuringEntries(true)
+				lp.NamesP = p.destructPos
 			} else {
 				name := p.ident()
+				ReservedName(name.Text, name.Quoted, true, name.Pos, p)
 				lp = &LambdaParam{P: name.Pos, Name: name.Text, Quoted: name.Quoted}
 			}
 			if p.at(COLON) {
@@ -3664,14 +3776,6 @@ func (p *parser) destructuredParam() bool {
 	return false
 }
 
-// destructuringNames parses the names of a lambda's destructured
-// parameter, (a, _, c: C), their types, nil where omitted, and the form
-// of Kotlin 2.5 it is written in (see destructuringEntries).
-func (p *parser) destructuringNames() ([]string, []*TypeRef, *DestructForm) {
-	names, types, _, form := p.destructuringEntries(true)
-	return names, types, form
-}
-
 // destructuringEntries parses the names of a destructuring declaration,
 // (@A a: T, b), with their types and annotations: nil where there are
 // none. It parses the forms of Kotlin 2.5 too, and returns how the
@@ -3688,9 +3792,11 @@ func (p *parser) destructuringEntries(valOnly bool) ([]string, []*TypeRef, [][]A
 		p.expect(LPAREN)
 	}
 	form.Full = p.at(VAL) || p.at(VAR)
+	p.destructPos = nil
 	var names []string
 	var types []*TypeRef
 	var annots [][]Annotation
+	quoted := false
 	for !p.at(closing) {
 		var entry DestructEntry
 		if form.Full {
@@ -3711,21 +3817,26 @@ func (p *parser) destructuringEntries(valOnly bool) ([]string, []*TypeRef, [][]A
 			annots = append(annots, as)
 		}
 		name := p.ident()
-		entry.P = name.Pos
+		ReservedName(name.Text, name.Quoted, true, name.Pos, p)
+		entry.P, entry.Quoted = name.Pos, name.Quoted
+		quoted = quoted || name.Quoted
 		names = append(names, name.Text)
+		p.destructPos = append(p.destructPos, name.Pos)
 		var t *TypeRef
 		if p.at(COLON) {
 			p.next()
 			t = p.parseType()
 		}
 		types = append(types, t)
-		if p.at(ASSIGN) && form.Full && closing == RPAREN {
-			// (val a = p): the property it reads. The short form,
-			// (a = p), is experimental in kotlinc; psi's lowering
-			// reports it.
-			p.next()
+		if p.at(ASSIGN) && closing == RPAREN {
+			// (val a = p): the property it reads. In the short form,
+			// (a = p), it needs kotlinc's experimental
+			// EnableNameBasedDestructuringShortForm, which the checker
+			// judges.
+			entry.Eq = p.next().Pos
 			prop := p.ident()
 			entry.Prop, entry.PropP = prop.Text, prop.Pos
+			form.Short = !form.Full
 		}
 		form.Entries = append(form.Entries, entry)
 		if !p.comma() {
@@ -3741,7 +3852,7 @@ func (p *parser) destructuringEntries(valOnly bool) ([]string, []*TypeRef, [][]A
 			annots = append(annots, nil)
 		}
 	}
-	if !form.Full && form.Bracket.Line == 0 {
+	if !form.Full && !form.Short && form.Bracket.Line == 0 && !quoted {
 		form = nil
 	}
 	return names, types, annots, form

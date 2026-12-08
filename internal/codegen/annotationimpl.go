@@ -1,6 +1,7 @@
 package codegen
 
 import (
+	"slices"
 	"strings"
 
 	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
@@ -13,15 +14,27 @@ import (
 //
 // An instantiation of an annotation class, A(x), creates an instance of a
 // class that implements the annotation interface, as kotlinc writes it:
-// Outer$annotationImpl$A$0, one for each annotation class a file
+// Outer$annotationImpl$pkg_A$0, one for each annotation class a file
 // instantiates, named after the class or facade of its first
 // instantiation. It keeps the values in fields, a KClass as a Class, and
 // implements equals, hashCode and toString as java.lang.annotation.
 // Annotation specifies them, and annotationType.
 
+// A Java annotation interface's instance, J(x), is created the same way,
+// by a class of the same name: its constructor takes the parameters of
+// the checker's constructor for J, the value method's first, and its
+// fields, accessors and toString follow the order of J's methods, as
+// kotlinc's.
+
+// javaAnnotationClass reports whether cls is a Java annotation interface
+// of the class path or the program's Java sources.
+func javaAnnotationClass(cls *types.ClassSym) bool {
+	return cls.External && cls.Interface && cls.Java == nil && !cls.KotlinAnnotation() && cls.Retention != types.NoRetention
+}
+
 // annotationNew creates an instance of annotation class x.Ctor.
 func (g *gen) annotationNew(x *syntax.Call) {
-	impl := g.annotationImpl(x.Ctor, x.P.Line)
+	impl := g.annotationImpl(x.Ctor, x.Sym.Params, x.P.Line)
 	d := methodDesc(x.Sym.Params, types.UnitType)
 	g.code.New(impl)
 	g.code.Op(cf.DUP)
@@ -35,33 +48,60 @@ func (g *gen) annotationNew(x *syntax.Call) {
 
 // annotationImpl returns the class that implements annotation class ann,
 // which it writes the first time, with the line of that instantiation.
-func (g *gen) annotationImpl(ann *types.ClassSym, line int) string {
+// Its constructor takes params.
+func (g *gen) annotationImpl(ann *types.ClassSym, params []*types.VarSym, line int) string {
 	outer := g.cls.Name
 	if g.owner != nil {
 		outer = g.owner.Name
 	}
-	return g.annotationImplIn(ann, outer, line)
+	return g.annotationImplIn(ann, params, outer, line)
 }
 
 // annotationImplIn is annotationImpl in class outer.
-func (g *gen) annotationImplIn(ann *types.ClassSym, outer string, line int) string {
+func (g *gen) annotationImplIn(ann *types.ClassSym, params []*types.VarSym, outer string, line int) string {
 	if name, ok := g.shared.annImpls[ann]; ok {
 		return name
 	}
-	name := outer + "$annotationImpl$" + ann.Name[strings.LastIndexAny(ann.Name, "/$")+1:] + "$0"
+	// Named after the annotation class's qualified name, app_Outer_A.
+	name := outer + "$annotationImpl$" + strings.NewReplacer("/", "_", "$", "_").Replace(ann.Name) + "$0"
 	if g.shared.annImpls == nil {
 		g.shared.annImpls = map[*types.ClassSym]string{}
 	}
 	g.shared.annImpls[ann] = name
 	ig := &gen{file: g.file, shared: g.shared, noLines: 1}
-	ig.annotationClassImpl(name, outer, ann, line)
+	ig.annotationClassImpl(name, outer, ann, params, line, false)
+	return name
+}
+
+// serialInfoImpl writes the nested class Impl of annotation class cd, of
+// class file c, that the kotlinx.serialization plugin gives an annotation
+// class it copies into descriptors: as an annotation instance's class,
+// but without equals, hashCode, toString and annotationType, and with a
+// constructor that checks its parameters, as a public one.
+func (g *gen) serialInfoImpl(cd *syntax.ClassDecl, c *cf.Class) string {
+	name := c.Name + "$Impl"
+	ig := &gen{file: g.file, shared: g.shared, noLines: 1}
+	ig.annotationClassImpl(name, c.Name, cd.Sym, cd.Sym.AnnotationParams, cd.P.Line, true)
+	c.InnerClasses = append(c.InnerClasses, ig.cls.InnerClasses...)
 	return name
 }
 
 // annotationClassImpl writes class name, which implements annotation
-// class ann.
-func (g *gen) annotationClassImpl(name, outer string, ann *types.ClassSym, line int) {
-	params := ann.AnnotationParams
+// class ann. serial makes it the serialization plugin's Impl, nested in
+// ann (serialInfoImpl).
+func (g *gen) annotationClassImpl(name, outer string, ann *types.ClassSym, params []*types.VarSym, line int, serial bool) {
+	// The members, in the order of the annotation's methods.
+	members := params
+	if len(ann.AnnotationOrder) > 0 {
+		members = slices.Clone(params)
+		rank := func(p *types.VarSym) int {
+			if i := slices.Index(ann.AnnotationOrder, p.Name); i >= 0 {
+				return i
+			}
+			return len(ann.AnnotationOrder)
+		}
+		slices.SortStableFunc(members, func(a, b *types.VarSym) int { return rank(a) - rank(b) })
+	}
 	var defaults []*syntax.CtorParam // the source's, with the default values
 	if cd, ok := ann.Decl.(*syntax.ClassDecl); ok {
 		defaults = cd.CtorParams
@@ -73,7 +113,7 @@ func (g *gen) annotationClassImpl(name, outer string, ann *types.ClassSym, line 
 	g.cls = c
 	self := "L" + name + ";"
 	jvm := func(p *types.VarSym) string { return annotationJVM(p.Type) }
-	for _, p := range params {
+	for _, p := range members {
 		c.AddField(cf.AccPrivate|cf.AccFinal|cf.AccSynthetic, p.Name, jvm(p))
 	}
 
@@ -86,6 +126,22 @@ func (g *gen) annotationClassImpl(name, outer string, ann *types.ClassSym, line 
 	g.code.AllocLocal(self)
 	for i, p := range params {
 		slots[i] = g.code.AllocLocal(desc(p.Type))
+	}
+	if serial {
+		m := c.LastMethod()
+		var ps []sigPart
+		for i, p := range params {
+			g.checkParam(slots[i], p.Type, p.Name)
+			nullability(paramAdder(m, i), p.Type)
+			var ref *syntax.TypeRef
+			if i < len(defaults) && !defaults[i].Param.Vararg {
+				ref = defaults[i].Type
+			}
+			ps = append(ps, typedPart(p.Type, ref))
+		}
+		if s := methodSig(nil, ps, sigPart{t: types.UnitType}, d, 0, g.wildcards(nil, ann)); s != "" {
+			m.SetSignature(s)
+		}
 	}
 	g.code.Local(cf.ALOAD, 0)
 	g.code.Invoke(cf.INVOKESPECIAL, "java/lang/Object", "<init>", "()V")
@@ -109,7 +165,10 @@ func (g *gen) annotationClassImpl(name, outer string, ann *types.ClassSym, line 
 		masks := g.allocMasks(len(params), ctorMarker)
 		for j, p := range params {
 			lib := ann.AnnotationDefaults[p.Name] // a class-path annotation's
-			if !p.Default || lib == nil && (j >= len(defaults) || defaults[j].Default == nil) {
+			if !p.Default || lib == nil && (j >= len(defaults) || defaults[j].Default == nil) || lib != nil && lib.Tag == 0 {
+				// Tag 0: a default of the program's Java sources, whose
+				// value kc doesn't know, which the checker has every
+				// instantiation pass.
 				continue
 			}
 			skip := cf.NewLabel()
@@ -135,12 +194,20 @@ func (g *gen) annotationClassImpl(name, outer string, ann *types.ClassSym, line 
 		g.code.Local(cf.ALOAD, 0)
 		g.code.FieldInsn(cf.GETFIELD, name, p.Name, jvm(p))
 	}
-	for _, p := range params {
+	for _, p := range members {
 		g.code = c.NewMethod(cf.AccPublic|cf.AccFinal|cf.AccSynthetic, p.Name, "()"+jvm(p))
 		g.code.AllocLocal(self)
 		field(p)
 		g.code.Op(returnOp(p.Type))
 		g.check()
+	}
+	if serial {
+		e := cf.InnerClassEntry{Inner: name, Outer: outer, Simple: "Impl", Access: cf.AccPublic | cf.AccStatic | cf.AccFinal | cf.AccSynthetic}
+		c.InnerClasses = append(c.InnerClasses, e)
+		g.annotateMeta(c, kmeta.WriteSynthetic())
+		g.shared.classes[name] = c
+		g.shared.later = append(g.shared.later, name)
+		return
 	}
 
 	// equals compares the values of the annotation's methods, on both
@@ -159,7 +226,7 @@ func (g *gen) annotationClassImpl(name, outer string, ann *types.ClassSym, line 
 	g.code.Local(cf.ALOAD, 1)
 	g.code.Checkcast(ann.Name)
 	g.code.Local(cf.ASTORE, other)
-	for _, p := range params {
+	for _, p := range members {
 		next := cf.NewLabel()
 		g.code.Local(cf.ALOAD, 0)
 		g.code.Checkcast(ann.Name)
@@ -184,7 +251,7 @@ func (g *gen) annotationClassImpl(name, outer string, ann *types.ClassSym, line 
 	g.code = c.NewMethod(cf.AccPublic|cf.AccFinal, "hashCode", "()I")
 	g.code.AllocLocal(self)
 	g.code.Iconst(0)
-	for _, p := range params {
+	for _, p := range members {
 		g.code.Iconst(127 * javaHash(p.Name))
 		g.hashOf(func() { field(p) }, p.Type)
 		g.code.Op(cf.IXOR)
@@ -204,7 +271,7 @@ func (g *gen) annotationClassImpl(name, outer string, ann *types.ClassSym, line 
 	if ann.KotlinName != "" {
 		qualified = strings.NewReplacer("/", ".").Replace(ann.KotlinName)
 	}
-	for i, p := range params {
+	for i, p := range members {
 		sep := ", "
 		if i == 0 {
 			sep = "@" + qualified + "("
@@ -272,7 +339,7 @@ func (g *gen) elementValue(v cf.ElementValue, t types.Type, outer string, line i
 		cls := t.C
 		cls.Ensure()
 		params := cls.AnnotationParams
-		impl := g.annotationImplIn(cls, outer, line)
+		impl := g.annotationImplIn(cls, params, outer, line)
 		g.code.New(impl)
 		g.code.Op(cf.DUP)
 		for _, p := range params {

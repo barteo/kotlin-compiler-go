@@ -144,6 +144,15 @@ func (c *Checker) classLitType(ref *syntax.TypeRef, callable bool) types.Type {
 			return types.InvalidType
 		}
 		if tp.Reified && !callable {
+			if len(ref.Args) > 0 {
+				// R<Int>::class: kotlinc's FirClassLiteralChecker leaves
+				// them out, until Kotlin 2.6 with a warning.
+				p := ref.ArgsP
+				if p == (syntax.Pos{}) {
+					p = ref.Args[0].P
+				}
+				c.warnf(p, "TYPE_ARGUMENTS_NOT_ALLOWED_WARNING", "type arguments are not allowed for type parameters"+ktlc390)
+			}
 			return types.ParamType(tp) // known in each copy of the function
 		}
 		if callable {
@@ -338,6 +347,10 @@ type refForm struct {
 	params  []types.Type
 	body    func() syntax.Expr
 	suspend bool // a reference to a suspend function, without an expected type
+	// composable is set on a reference to a composable function, which,
+	// without an expected function type, is of a composable type, as
+	// Compose's compiler plugin types it: val r = ::Item.
+	composable bool
 }
 
 // checkRef checks a callable reference, as checkLambda does a lambda.
@@ -390,6 +403,14 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			r.Bound, r.BoundExpr = nil, nil
 		}
 	}
+	var st staticLHS
+	isStatic := false
+	if r.Type == nil || !c.valueLHS(r.Type) {
+		st, isStatic = c.staticRefLHS(r)
+		if st.typeOnly && !c.checkStaticLHS(st) {
+			return nil, types.InvalidType, false // GTObj?::f, of fun Obj?.f()
+		}
+	}
 	switch {
 	case r.Type != nil && c.valueLHS(r.Type):
 		// a<T>::foo or b?::foo of a property a or b, or of a b that is
@@ -407,17 +428,52 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		id.P = r.Type.P
 		r.BoundExpr = id
 		recv = func() syntax.Expr { return ident(r.Bound.Name) }
-	case r.Type != nil && r.Bound == nil && c.nullableObjectLHS(r) != nil:
+	case isStatic:
+		// A static-like member of a class, G<*>::Nested, E?::values (see
+		// staticLHS).
+		if !c.checkStaticLHS(st) {
+			return nil, types.InvalidType, false
+		}
+		switch st.kind {
+		case staticNested:
+			if e := st.cls; r.Name == "entries" && e.Entries != nil && c.u.ext.kotlin {
+				// An enum's entries and its nested class entries's
+				// constructor: as in K2, neither wins.
+				c.errorf(p, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s is both the entries of %s and the constructor of its nested class", refString(r), e.DisplayName())
+				return nil, types.InvalidType, false
+			}
+			nested = st.nested
+		case staticObject, staticCompanion:
+			// An object's members are bound to it, Registry::find, and
+			// so are a companion's, which the class doesn't have nor an
+			// extension of it: Level::parse, but B::foo is fun B.foo().
+			obj := st.objectLHS()
+			c.bindRef(r, c.value(obj, noWant))
+			r.BoundExpr = obj
+			recv = func() syntax.Expr { return ident(r.Bound.Name) }
+		default:
+			// E::valueOf, J::staticMethod.
+			recvType = c.classLitType(&syntax.TypeRef{P: st.namePos(), Name: st.name}, true).NonNull()
+			static = st.cls
+		}
+	case r.Type != nil && r.Bound == nil && c.builtinCompanionLHS(r) != nil:
 		// String?::hashCode, bound to String's companion (see
-		// nullableObjectLHS).
-		obj := c.nullableObjectLHS(r)
+		// builtinCompanionLHS).
+		obj := c.builtinCompanionLHS(r)
 		c.bindRef(r, c.value(obj, noWant))
 		r.BoundExpr = obj
 		recv = func() syntax.Expr { return ident(r.Bound.Name) }
+	case st.kind == staticObject && st.args && !st.nullMark && st.alias == nil || c.unitArgsLHS(r):
+		// Obj<Int>::f, an object named with type arguments: K2 resolves
+		// it as a type whose members it can't find, kotlinc's
+		// UNRESOLVED_REFERENCE of f, where Obj<Int>?::f and an alias's
+		// arguments are WRONG_NUMBER_OF_TYPE_ARGUMENTS.
+		c.errorf(r.NameP, "UNRESOLVED_REFERENCE", "unresolved reference: %s", r.Name)
+		return nil, types.InvalidType, false
 	case r.Type != nil:
 		recvType = c.classLitType(r.Type, true)
 		if recvType.K == types.Class && isJavaClass(recvType.C) {
-			static = recvType.C // JavaClass<*>::staticMethod
+			static = recvType.C // JavaClass<*>::method, which may be static
 		}
 	case r.X == nil:
 	case r.Bound != nil:
@@ -440,7 +496,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				recv = func() syntax.Expr { return ident(r.Bound.Name) }
 				break
 			}
-			if cls := c.lookupClass(name); cls != nil && cls.Companion != nil && !c.hasCallable(cls, r.Name) && c.hasCallable(cls.Companion, r.Name) && len(c.extCallees(r.Name, cls.This())) == 0 {
+			if cls := c.lookupClass(name); cls != nil && cls.Companion != nil && !c.hasCallable(cls, r.Name) && !c.companionStaticNamed(cls, r.Name) && !c.hasInner(cls, r.Name) && (c.hasCallable(cls.Companion, r.Name) || c.hasInner(cls.Companion, r.Name)) && len(c.extCallees(r.Name, cls.This())) == 0 {
 				// A member of the companion, which the class doesn't
 				// have nor an extension of it, is bound to the companion:
 				// Level::parse, but B::foo is fun B.foo().
@@ -448,9 +504,21 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				recv = func() syntax.Expr { return ident(r.Bound.Name) }
 				break
 			}
-			recvType = c.classLitType(&syntax.TypeRef{P: r.X.Pos(), Name: name}, true)
-			if cls := c.lookupClass(name); cls != nil && (cls.External || cls.Entries != nil) {
-				static = cls // and an enum's valueOf and values: E::valueOf
+			if cls := c.lookupClass(name); cls != nil && len(cls.TypeParams) > 0 && c.companionStaticNamed(cls, r.Name) {
+				// A generic class's companion block member, A::f: the
+				// class needs no type arguments, as it has no receiver.
+				args := make([]types.Arg, len(cls.TypeParams))
+				for i := range args {
+					args[i] = types.Arg{V: types.Star}
+				}
+				recvType = types.GenericType(cls, args)
+			} else {
+				recvType = c.classLitType(&syntax.TypeRef{P: r.X.Pos(), Name: name}, true)
+			}
+			if cls := c.lookupClass(name); cls != nil && (cls.External || cls.Entries != nil || c.companionStaticNamed(cls, r.Name)) {
+				// And an enum's valueOf and values, E::valueOf, and a
+				// companion block's member or a companion extension, C::f.
+				static = cls
 			}
 			break
 		}
@@ -466,7 +534,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		c.bindRef(r, t)
 		recv = func() syntax.Expr { return ident(r.Bound.Name) }
 	}
-	if recvType.K == types.Invalid && recv == nil && (r.Type != nil || r.X != nil && nested == nil) {
+	if recvType.K == types.Invalid && recv == nil && nested == nil && (r.Type != nil || r.X != nil) {
 		return nil, types.InvalidType, false
 	}
 	if r.X == nil && r.Type == nil {
@@ -516,13 +584,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		return refForm{params: ps, body: func() syntax.Expr {
 			x := r.X
 			if x == nil { // JavaClass<*>::staticMethod
-				for i, n := range strings.Split(r.Type.Name, ".") {
-					if i == 0 {
-						x = ident(n)
-					} else {
-						x = member(x, n)
-					}
-				}
+				x = javaQualifier(static, r.Type.P)
 			}
 			return call(member(x, r.Name), ps, 0)
 		}}
@@ -544,8 +606,13 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 	// without a receiver: JavaClass::staticField is a KProperty0, as
 	// Some::entries. An enum's entry isn't: My::V is unsupported, as in
 	// K2.
-	staticProp := static != nil && r.X != nil && (static.Entries == nil && c.staticFieldOf(static, r.Name) != nil || r.Name == "entries" && static.Entries != nil && c.u.ext.kotlin)
-	staticPropForm := refForm{body: func() syntax.Expr { return member(r.X, r.Name) }}
+	staticProp := static != nil && (r.X != nil || r.Type != nil) && (static.Entries == nil && (c.staticFieldOf(static, r.Name) != nil || len(c.companionVarsOf(static, r.Name)) > 0) || r.Name == "entries" && static.Entries != nil && c.u.ext.kotlin)
+	staticPropForm := refForm{body: func() syntax.Expr {
+		if r.X == nil { // JavaClass?::staticField, TA?::staticField
+			return member(javaQualifier(static, r.Type.P), r.Name)
+		}
+		return member(r.X, r.Name)
+	}}
 	switch {
 	case nested != nil:
 		// Outer.Nested(...), with the expected parameters or else those of
@@ -566,9 +633,10 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			}
 		}
 		f := staticForm(ps)
-		if name, _ := c.typeName(r.X); c.lookupClass(name+"."+r.Name) == nil && nested.Outer != nil {
-			// Through a typealias, Alias::Nested: the class's own name,
-			// which a.b.Alias.Nested(...) isn't.
+		name, _ := c.typeName(r.X)
+		if nested.Outer != nil && (r.X == nil || c.lookupClass(name+"."+r.Name) == nil) {
+			// Through a typealias, Alias::Nested, or G<*>::Nested: the
+			// class's own name, which a.b.Alias.Nested(...) isn't.
 			outer := strings.NewReplacer("/", ".", "$", ".").Replace(nested.Outer.Name)
 			f.body = func() syntax.Expr {
 				var x syntax.Expr
@@ -595,7 +663,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 	case w.known:
 		ps := slices.Clone(w.params)
 		if unbound && r.X != nil && (len(ps) == 0 || !c.subtype(ps[0], recvType)) {
-			if name, _ := c.typeName(r.X); c.lookupClass(name) != nil && c.lookupClass(name).Companion != nil {
+			if name, _ := c.typeName(r.X); c.lookupClass(name) != nil && c.lookupClass(name).Companion != nil && !c.companionStaticNamed(c.lookupClass(name), r.Name) {
 				// Without a receiver of the class to take, the reference
 				// is bound to its companion, which may extend it.
 				c.bindRef(r, c.value(r.X, noWant))
@@ -700,7 +768,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				fps = append(fps, sub.ApplyIn(q.Type))
 			}
 			form := funForm(fps)
-			if static != nil && f.Static && !objectStatic(f) {
+			if static != nil && (f.Static || f.CompanionRecv != nil) && !objectStatic(f) {
 				form = staticForm(fps[1:])
 				if vararg >= 0 {
 					vararg--
@@ -714,7 +782,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 					return body()
 				}
 			}
-			form.suspend = f.Suspend
+			form.suspend, form.composable = f.Suspend, f.Composable
 			forms = append(forms, form)
 		} else if rt := recvType; unbound || recv != nil {
 			if recv != nil {
@@ -752,7 +820,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			// parameters after it are the function's after the vararg,
 			// not more of its elements, ::f for (Array<String>, String).
 			if pt := w.params[i].NonNull(); (pt.IsArray() || pt.K == types.Class && types.IsUnsignedArray(pt.C)) && (!known || i == pos && len(w.params)-1-i <= after) {
-				spreads = append(spreads, refForm{params: last.params, suspend: last.suspend, body: func() syntax.Expr {
+				spreads = append(spreads, refForm{params: last.params, suspend: last.suspend, composable: last.composable, body: func() syntax.Expr {
 					spread = i
 					defer func() { spread = -1 }()
 					return last.body()
@@ -769,8 +837,9 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 	// Try each form; report the errors of the last one if none fits. The
 	// expected type's receiver and context parameters are the lambda's
 	// first parameters.
+	expected := w.known // a function type
 	w.recv, w.ctx, w.known = false, 0, true
-	suspend := w.suspend
+	suspend, composable := w.suspend, w.composable
 	// The call a reference to a generic function makes may be inferred
 	// with the call the reference is passed to (see checkTail): R of
 	// foo<T, R> in check("", 1, ::foo) from check's other arguments.
@@ -781,6 +850,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 	}
 	for i, f := range forms {
 		w.suspend = suspend || f.suspend
+		w.composable = composable || f.composable && !expected && c.u.compose
 		n := len(c.errs)
 		x.Params = make([]*syntax.LambdaParam, len(f.params))
 		for k := range x.Params {
@@ -836,9 +906,15 @@ var refCallErrors = map[string]bool{"ARGUMENT_TYPE_MISMATCH": true, "TOO_MANY_AR
 func (c *Checker) inapplicableRef(n int, p syntax.Pos, bound *types.VarSym) {
 	errs, seen := c.errs[:n], false
 	for _, e := range c.errs[n:] {
-		if e.Name == "UNSAFE_CALL" && e.Pos == p && bound != nil && strings.HasPrefix(e.Msg, "only safe") {
+		if e.Name == "UNSAFE_CALL" && e.Pos == p && strings.HasPrefix(e.Msg, "only safe") {
+			// Of a bound receiver, or of an object named by a nullable
+			// type, Obj?::f.
 			e.Name = "UNSAFE_CALLABLE_REFERENCE"
-			e.Msg = fmt.Sprintf("bound callable reference cannot be created on nullable receiver of type '%s'", bound.Type)
+			if bound != nil {
+				e.Msg = fmt.Sprintf("bound callable reference cannot be created on nullable receiver of type '%s'", bound.Type)
+			} else if _, t, ok := strings.Cut(e.Msg, "receiver of type "); ok {
+				e.Msg = fmt.Sprintf("bound callable reference cannot be created on nullable receiver of type '%s'", t)
+			}
 		}
 		if refCallErrors[e.Name] && e.Pos == p {
 			if seen {
@@ -932,6 +1008,16 @@ func (c *Checker) memberExtRef(x *syntax.Lambda) bool {
 	return bad
 }
 
+// unitArgsLHS reports whether the left side of reference r is Unit, the
+// built-in object, written with type arguments: Unit<Int>::f.
+func (c *Checker) unitArgsLHS(r *syntax.CallableRef) bool {
+	ref := r.Type
+	if ref == nil || r.Bound != nil || ref.Nullable || len(ref.Args) == 0 || ref.Outer != nil {
+		return false
+	}
+	return (ref.Name == "Unit" || ref.Name == "kotlin.Unit") && c.lookupClass(ref.Name) == nil && c.lookupAlias(ref.Name) == nil
+}
+
 // refRecvType returns the receiver type of unbound reference r, C of
 // C::m, without reporting errors: false if r is bound or has none.
 func (c *Checker) refRecvType(r *syntax.CallableRef) (types.Type, bool) {
@@ -947,6 +1033,9 @@ func (c *Checker) refRecvType(r *syntax.CallableRef) (types.Type, bool) {
 			return types.Type{}, false
 		}
 		cls := c.lookupClass(name)
+		if c.companionStaticNamed(cls, r.Name) {
+			return types.Type{}, false // may take no receiver: C::f of a companion block's f
+		}
 		if cls != nil && (ensured(cls).Object || cls.Companion != nil && !c.hasCallable(cls, r.Name) && len(c.extCallees(r.Name, cls.This())) == 0) {
 			return types.Type{}, false // may be bound to the object
 		}
@@ -1156,6 +1245,7 @@ func (c *Checker) refFuns(r *syntax.CallableRef, recvType types.Type, static *ty
 		}
 		if static != nil && !bound && !static.External {
 			fs = append(fs, static.Statics[r.Name]...) // not Enum.valueOf(Class, String)
+			fs = append(fs, c.companionExtsOf(static, r.Name)...)
 		} else if static != nil && !bound {
 			fs = append(fs, javaStatics(static, r.Name)...)
 		}
@@ -1190,7 +1280,7 @@ func (c *Checker) refFuns(r *syntax.CallableRef, recvType types.Type, static *ty
 				fs = c.accessible(cls, c.javaMethods(cls, r.Name))
 			}
 		}
-		if len(fs) == 0 && c.cls != nil {
+		if len(fs) == 0 && c.ownCls() != nil {
 			fs = c.accessible(c.cls, c.javaMethods(c.cls, r.Name))
 		}
 		// An extension of an implicit receiver, the innermost first, or of
@@ -1204,7 +1294,9 @@ func (c *Checker) refFuns(r *syntax.CallableRef, recvType types.Type, static *ty
 			fs = calleeFuns(c.extCallees(r.Name, rt))
 		}
 		for k := c.cls; k != nil && len(fs) == 0; k = k.Outer {
-			fs = calleeFuns(c.extCallees(r.Name, k.This()))
+			if k != c.cls || c.ownCls() != nil { // not a composable lambda's object's
+				fs = calleeFuns(c.extCallees(r.Name, k.This()))
+			}
 			if !k.Inner {
 				break
 			}
@@ -1562,19 +1654,100 @@ func (c *Checker) kpropLambda(x *syntax.Lambda, f refForm, bound bool) ([]types.
 	}
 	if mutable {
 		// Its set: the value is the last parameter.
-		value := &syntax.Ident{Name: refParam(len(f.params))}
-		value.P = p
-		set := lambdaOf(append(slices.Clone(f.params), rt), &syntax.Assign{P: p, Op: syntax.ASSIGN, Target: f.body(), Value: value})
-		n := len(c.errs)
-		_, _, ok := c.checkLambda1(set, lambdaWant{params: append(slices.Clone(f.params), rt), known: true, ret: types.UnitType, check: true})
-		if ok && len(c.errs) == n {
-			set.Ret, k.Set = types.UnitType, set
-		} else {
+		params := append(slices.Clone(f.params), rt)
+		recvs := []types.Type{{}}
+		switch {
+		case !bound && len(f.params) > 0 && capturedMutable(f.params[0], k):
+			// Klass<out N>::p: kotlinc's KMutableProperty1<Klass<out
+			// N>, Generic<out N>>, whose set takes a Generic<out N> it
+			// may not hold, and sets it as Klass<*>'s, or for a var t:
+			// T, Klass<N>'s, of which the JVM sees no difference.
+			k.Captured, recvs = true, []types.Type{starredArgs(f.params[0]), c.boundArgs(f.params[0])}
+		case bound && x.Ref.Bound != nil && capturedMutable(x.Ref.Bound.Type, k):
+			k.Captured = true // k::p of k: Klass<*>
+		}
+		for _, recv := range recvs {
+			if recv.K != types.Invalid {
+				params[0] = recv
+			}
+			value := &syntax.Ident{Name: refParam(len(f.params))}
+			value.P = p
+			set := lambdaOf(params, &syntax.Assign{P: p, Op: syntax.ASSIGN, Target: f.body(), Value: value})
+			n := len(c.errs)
+			_, _, ok := c.checkLambda1(set, lambdaWant{params: params, known: true, ret: types.UnitType, check: true})
+			if ok && len(c.errs) == n {
+				set.Ret, k.Set = types.UnitType, set
+				break
+			}
 			c.errs = c.errs[:n] // a setter it can't call: a KProperty
 		}
+		k.Captured = k.Captured && k.Set != nil
 	}
 	x.KProp = k
 	return ps, rt, true
+}
+
+// capturedMutable reports whether recv, the receiver type of a
+// reference to the property of k, projects a type parameter of its class
+// that the property's type mentions: Klass<*> for a var p: Generic<T> of
+// Klass<T>, whose type through it is captured.
+func capturedMutable(recv types.Type, k *syntax.KProp) bool {
+	recv = recv.Flex().NonNull()
+	if recv.K != types.Class || recv.A == nil {
+		return false
+	}
+	var t types.Type
+	switch {
+	case k.Prop != nil && k.Prop.Owner == recv.C:
+		t = k.Prop.Type
+	case k.Getter != nil && k.Getter.Owner == recv.C && !k.Getter.Ext:
+		t = k.Getter.Ret
+	default:
+		return false
+	}
+	for i, a := range recv.A.List {
+		if a.V != types.Inv && i < len(recv.C.TypeParams) && mentionsParam(t, recv.C.TypeParams[i]) {
+			return true
+		}
+	}
+	return false
+}
+
+// starredArgs returns class type t with its projected arguments stars.
+func starredArgs(t types.Type) types.Type {
+	u := t.Flex().NonNull()
+	args := make([]types.Arg, u.A.Len())
+	for i, a := range u.A.List {
+		if a.V != types.Inv {
+			a = types.Arg{V: types.Star}
+		}
+		args[i] = a
+	}
+	return types.GenericType(u.C, args)
+}
+
+// boundArgs returns class type t with its projected arguments their
+// bounds: Klass<N> for Klass<out N> or Klass<in N>, Klass<Any?> for
+// Klass<*>.
+func (c *Checker) boundArgs(t types.Type) types.Type {
+	u := t.Flex().NonNull()
+	args := make([]types.Arg, u.A.Len())
+	for i, a := range u.A.List {
+		switch {
+		case a.V == types.Star:
+			b := types.AnyType.Nullable()
+			if i < len(u.C.TypeParams) {
+				if bs := u.C.TypeParams[i].Bounds; len(bs) == 1 && !bs[0].HasParams() {
+					b = bs[0]
+				}
+			}
+			a = types.Arg{T: b}
+		case a.V != types.Inv:
+			a = types.Arg{T: a.T}
+		}
+		args[i] = a
+	}
+	return types.GenericType(u.C, args)
 }
 
 // Function references as kotlin.reflect objects.
@@ -1593,12 +1766,15 @@ func (c *Checker) kfunWant(t types.Type) (types.Type, bool) {
 	if t.K != types.Class || t.A == nil {
 		return types.Type{}, false
 	}
-	n, suspend, ok := kfunctionArity(t.C)
+	n, kind, ok := kfunctionArity(t.C)
 	if !ok {
 		return types.Type{}, false
 	}
-	if suspend {
+	switch kind {
+	case kfunSuspend:
 		return c.asSuper(t, c.u.ext.funcs.SuspendClass(n))
+	case kfunComposable:
+		return c.asSuper(t, c.u.ext.funcs.ComposableClass(n))
 	}
 	return c.asSuper(t, c.u.ext.funcs.Class(n))
 }
@@ -1610,6 +1786,9 @@ func (c *Checker) kfunRef(x *syntax.Lambda, want, fn types.Type) types.Type {
 	t := c.lambda(x, fn)
 	if t.K == types.Invalid || len(c.errs) > n {
 		return types.InvalidType // already reported
+	}
+	if c.composableRefs[x] == refComposable {
+		return t // a KComposableFunctionN, which doesn't fit want
 	}
 	call := kfunCall(x)
 	if call != nil {

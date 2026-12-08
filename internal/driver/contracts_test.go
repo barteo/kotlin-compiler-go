@@ -15,7 +15,9 @@ import (
 // (ConditionImpliesReturnsContracts), cond holdsIn lambda
 // (HoldsInContracts), conditions p !is T, and contracts of
 // property accessors (AllowContractsOnPropertyAccessors), a getter's of
-// an extension and of a context parameter, and a setter's.
+// an extension and of a context parameter, and a setter's, and a
+// disjunction a contract implies, with a conjunction among its
+// alternatives.
 const contractLib = `@file:OptIn(ExperimentalContracts::class, ExperimentalExtendedContracts::class)
 package lib
 
@@ -77,6 +79,20 @@ var Any?.text: String?
     set(v) {
         contract { returns() implies (v != null) }
     }
+
+interface Shape { fun area(): Int }
+class Square(val side: Int) : Shape { override fun area() = side * side }
+class Circle(val r: Int) : Shape { override fun area() = 3 * r * r }
+
+fun isShape(x: Any?): Boolean {
+    contract { returns(true) implies (x is Square || x is Circle) }
+    return x is Square || x is Circle
+}
+
+fun isNamedShape(x: Any?, name: String?): Boolean {
+    contract { returns(true) implies ((x is Square && name != null) || x is Circle) }
+    return x is Square && name != null || x is Circle
+}
 `
 
 // contractApp compiles only if the contracts of contractLib are read.
@@ -101,6 +117,10 @@ fun main() {
     o.text = v
     println(v.length)
     with(Status.Error("e") as Status) { println(message()) }
+    val sq: Any? = Square(2)
+    if (isShape(sq)) println(sq.area())
+    val ci: Any? = Circle(1)
+    if (isNamedShape(ci, null)) println(ci.area())
 }
 `
 
@@ -145,8 +165,10 @@ func TestContractMetadata(t *testing.T) {
 	if err := Compile([]string{libSrc}, Options{OutDir: libKc, Jobs: runtime.NumCPU(), ClassPath: []string{lib}, ModuleName: "lib"}); err != nil {
 		t.Fatalf("kc: %v", err)
 	}
-	run(kotlinc, "-nowarn", "-module-name", "lib", "-d", libK, libSrc)
-	const want = "1\n2\n3\n1\n3\n3\n1\n1\ne\n"
+	if out, err := compileKotlinc(t, kotlinc, nil, "-nowarn", "-module-name", "lib", "-d", libK, libSrc); err != nil {
+		t.Fatalf("kotlinc: %v\n%s", err, out)
+	}
+	const want = "1\n2\n3\n1\n3\n3\n1\n1\ne\n4\n3\n"
 	for _, c := range []struct{ name, lib string }{{"kc's", libKc}, {"kotlinc's", libK}} {
 		out := filepath.Join(tmp, "app-kc-"+filepath.Base(c.lib))
 		if err := Compile([]string{app}, Options{OutDir: out, Jobs: 1, ClassPath: []string{lib, c.lib}}); err != nil {
@@ -158,7 +180,9 @@ func TestContractMetadata(t *testing.T) {
 		}
 	}
 	out := filepath.Join(tmp, "app-k")
-	run(kotlinc, "-nowarn", "-cp", libKc, "-d", out, app)
+	if b, err := compileKotlinc(t, kotlinc, nil, "-nowarn", "-cp", libKc, "-d", out, app); err != nil {
+		t.Fatalf("kotlinc: %v\n%s", err, b)
+	}
 	if got := run(java, "-cp", strings.Join([]string{out, libKc, lib}, string(os.PathListSeparator)), "MainKt"); got != want {
 		t.Errorf("kotlinc's program against kc's library printed %q, want %q", got, want)
 	}

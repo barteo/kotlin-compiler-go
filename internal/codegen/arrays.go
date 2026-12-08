@@ -90,6 +90,10 @@ func (g *gen) arrayFactory(x *syntax.Call) {
 			g.arrayInitInlined(size, l, t)
 			return
 		}
+		if l, _ := g.forwarded(init); l != nil {
+			g.arrayInitForwarded(size, init, l, t)
+			return
+		}
 		// The init function is called with each index in turn. The
 		// arguments are evaluated in their order: Array(init = f(),
 		// size = n()) calls f first.
@@ -181,6 +185,39 @@ func (g *gen) arrayInitInlined(size syntax.Expr, l *syntax.Lambda, t types.Type)
 		g.inlineLambda(l)
 		l.Inline = saved
 		g.castErased(types.AnyType.Nullable(), elem)
+		v := g.code.AllocLocal(desc(elem))
+		g.code.Local(storeOp(elem), v)
+		g.code.Local(cf.ALOAD, arr)
+		g.code.Local(cf.ILOAD, i)
+		g.code.Local(loadOp(elem), v)
+		g.elemStore(d)
+	}, nil)
+	g.code.Local(cf.ALOAD, arr)
+}
+
+// arrayInitForwarded generates Array(n, init) of type t, in a copy of an
+// inline function, where init is one of the copy's inlined lambda
+// parameters, l: l is inlined into the loop as init(i) would inline it,
+// as kotlinc's Array constructor, an inline function, does.
+func (g *gen) arrayInitForwarded(size, init syntax.Expr, l *syntax.Lambda, t types.Type) {
+	d := desc(t)
+	elem := types.StoredElem(t)
+	ctx := g.srcInl[len(g.srcInl)-1]
+	g.exprAs(size, types.IntType)
+	n := g.code.AllocLocal("I")
+	g.code.Local(cf.ISTORE, n)
+	g.code.Local(cf.ILOAD, n)
+	g.newArrayOf(d, types.ArrayElem(t))
+	arr := g.code.AllocLocal(d)
+	g.code.Local(cf.ASTORE, arr)
+	g.indexLoop(n, func(i int) {
+		iv := &types.VarSym{Name: "i", Type: types.IntType, Kind: types.Local}
+		g.setSlot(iv, i)
+		arg := &syntax.Ident{Name: iv.Name, Sym: iv}
+		arg.P, arg.T = init.Pos(), types.IntType
+		call := &syntax.Call{Fun: unconverted(init), Args: []syntax.Expr{arg}, Invoke: true}
+		call.P, call.T = init.Pos(), elem
+		g.invokeInlined(call, l, ctx)
 		v := g.code.AllocLocal(desc(elem))
 		g.code.Local(storeOp(elem), v)
 		g.code.Local(cf.ALOAD, arr)

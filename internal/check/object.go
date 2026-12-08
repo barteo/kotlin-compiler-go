@@ -72,7 +72,7 @@ func (c *Checker) nestedClassifier(name string) classifier {
 				found = classifier{cls: n}
 			}
 		}
-		if found != (classifier{}) {
+		if found != (classifier{}) && (c.skipClassifier == nil || !c.skipClassifier(found)) {
 			return found
 		}
 	}
@@ -190,6 +190,128 @@ func objectOf(cls *types.ClassSym) *types.ClassSym {
 	return cls.Companion
 }
 
+// valueObjectOf returns the object that a classifier denotes as a value,
+// or nil if it denotes none that resolution may find: since Kotlin 2.4
+// (SkipHiddenObjectsInResolution, KT-82555) an object or companion
+// deprecated with level HIDDEN, or newer than the API version, gives way
+// to a value further out.
+func (c *Checker) valueObjectOf(k classifier) *types.ClassSym {
+	cls := k.cls
+	if k.alias != nil {
+		cls = c.aliasClass(k.alias)
+	}
+	if cls == nil || c.hiddenObject(cls) {
+		return nil
+	}
+	if obj := objectOf(cls); obj != nil && !c.hiddenObject(obj) {
+		return obj
+	}
+	return nil
+}
+
+// hiddenObject reports whether cls, as a qualifier or an object, is
+// skipped in resolution: deprecated with level HIDDEN, or the program's
+// and of a @SinceKotlin version newer than the API version.
+func (c *Checker) hiddenObject(cls *types.ClassSym) bool {
+	return hiddenClass(cls) || c.sinceKotlinClassHidden(cls)
+}
+
+// valueObjectPast returns the object that a simple name denotes as a
+// value when the classifier it names first denotes none, or one that is
+// hidden (see valueObjectOf): class Outer { class C { @Deprecated(level =
+// HIDDEN) companion object; val obj = C } } with a top-level object C, as
+// K2 looks further. It returns nil if no classifier in scope denotes one.
+func (c *Checker) valueObjectPast(name string) *types.ClassSym {
+	saved := c.skipClassifier
+	c.skipClassifier = func(k classifier) bool { return c.valueObjectOf(k) == nil }
+	defer func() { c.skipClassifier = saved }()
+	return c.valueObjectOf(c.findClassifier(name))
+}
+
+// ctorClassPast returns the class that a simple name denotes as the
+// callee of call x when the classifier it names first has no candidate
+// that may take x (see ctorUnusable), as K2 looks further for one that
+// does: class Outer { class C private constructor() { @Deprecated(level
+// = HIDDEN) companion object { operator fun invoke() } } } calls a
+// top-level class C (KT-82456). It returns nil if no classifier in scope
+// has one.
+func (c *Checker) ctorClassPast(name string, x *syntax.Call) classifier {
+	saved := c.skipClassifier
+	c.skipClassifier = func(k classifier) bool { return k.alias == nil && c.ctorUnusable(k.cls, x) }
+	defer func() { c.skipClassifier = saved }()
+	k := c.findClassifier(name)
+	if k.alias == nil && c.ctorUnusable(k.cls, x) {
+		return classifier{}
+	}
+	return k
+}
+
+// ctorUnusable reports whether a call x of the program's class cls by
+// its name has no candidate it may take: cls is an object deprecated with
+// level HIDDEN, or a class whose constructors it can't see or that don't
+// take x, without an invoke operator that may, of its companion block,
+// or of a companion object that isn't hidden.
+func (c *Checker) ctorUnusable(cls *types.ClassSym, x *syntax.Call) bool {
+	if cls == nil || cls.External || cls.Local {
+		return false
+	}
+	cls.Ensure()
+	if cls.Object {
+		return c.hiddenObject(cls)
+	}
+	if !constructible(cls) || cls.Interface || cls.Abstract || cls.Entries != nil || cls.Array || len(userCtors(cls)) == 0 {
+		return false
+	}
+	if c.ctorsTake(cls, x) {
+		return false
+	}
+	if !c.hiddenObject(cls) && c.staticInvokes(cls, x) {
+		return false
+	}
+	if comp := cls.Companion; comp != nil && !c.hiddenObject(cls) && !c.hiddenObject(comp) && c.companionInvokes(comp, x) {
+		return false
+	}
+	return true
+}
+
+// recordInvokeAlias records that call x by typealias a's name, if any,
+// calls an invoke operator (see invokeAliases).
+func (c *Checker) recordInvokeAlias(x *syntax.Call, a *types.AliasSym) {
+	if a == nil {
+		return
+	}
+	if c.invokeAliases == nil {
+		c.invokeAliases = map[*syntax.Call]*types.AliasSym{}
+	}
+	c.invokeAliases[x] = a
+}
+
+// hiddenAlias reports whether a is the program's typealias deprecated
+// with level HIDDEN.
+func hiddenAlias(a *types.AliasSym) bool {
+	if a == nil {
+		return false
+	}
+	d, ok := a.Decl.(*syntax.TypeAliasDecl)
+	return ok && deprecation(d.Annotations).level == "HIDDEN"
+}
+
+// memberPropOf reports whether object obj has a member property named
+// name: the program's, or a getter or field of a class path's.
+func (c *Checker) memberPropOf(obj *types.ClassSym, name string) bool {
+	if !obj.External {
+		if c.userProp(obj, name) != nil {
+			return true
+		}
+	} else {
+		obj.Ensure()
+		if obj.KProps[name] != nil || obj.Fields[name] != nil {
+			return true
+		}
+	}
+	return len(c.javaMethods(obj, types.GetterName(name))) > 0
+}
+
 // objectValue marks x, which names an object or a class with a companion
 // object, as that object used as a value, and returns its type.
 func objectValue(x syntax.Expr, obj *types.ClassSym) types.Type {
@@ -204,6 +326,14 @@ func objectValue(x syntax.Expr, obj *types.ClassSym) types.Type {
 	return t
 }
 
+// implicitObject is objectIdent for an object that is an implicit
+// receiver, Companion in f() for Companion.f(): not written.
+func implicitObject(obj *types.ClassSym, p syntax.Pos) *syntax.Ident {
+	id := objectIdent(obj, p)
+	id.Implicit = true
+	return id
+}
+
 // objectIdent returns an expression for an object used as a value.
 func objectIdent(obj *types.ClassSym, p syntax.Pos) *syntax.Ident {
 	id := &syntax.Ident{Name: obj.DisplayName()}
@@ -216,6 +346,9 @@ func objectIdent(obj *types.ClassSym, p syntax.Pos) *syntax.Ident {
 // receiver: the companions of the classes the code is in, and the
 // objects it is nested in, innermost first.
 func (c *Checker) scopeObjects() []*types.ClassSym {
+	if c.inCompanionExt {
+		return nil // a companion extension's body
+	}
 	var out []*types.ClassSym
 	for _, k := range c.enclosingClasses() {
 		if k != c.cls && k.Object {
@@ -240,17 +373,7 @@ func (c *Checker) scopeObjects() []*types.ClassSym {
 // class path's, or an extension property that fits it.
 func (c *Checker) objectHasProp(name string) bool {
 	for _, obj := range c.scopeObjects() {
-		if !obj.External {
-			if c.userProp(obj, name) != nil {
-				return true
-			}
-		} else {
-			obj.Ensure()
-			if obj.KProps[name] != nil || obj.Fields[name] != nil {
-				return true
-			}
-		}
-		if len(c.javaMethods(obj, types.GetterName(name))) > 0 {
+		if c.memberPropOf(obj, name) {
 			return true
 		}
 		if _, ok := c.extProp(&syntax.Member{Name: name}, obj.This()); ok {
@@ -265,7 +388,7 @@ func (c *Checker) objectHasProp(name string) bool {
 // A is Companion.n. It reports false if no such object has one.
 func (c *Checker) objectMember(x *syntax.Ident) (types.Type, bool) {
 	for _, obj := range c.scopeObjects() {
-		m := &syntax.Member{X: objectIdent(obj, x.P), Name: x.Name}
+		m := &syntax.Member{X: implicitObject(obj, x.P), Name: x.Name}
 		m.P = x.P
 		n := len(c.errs)
 		t := c.expr(m, noWant)
@@ -446,7 +569,10 @@ func (c *Checker) hasStatic(cls *types.ClassSym, name string) bool {
 		return false
 	}
 	cls.Ensure()
-	return c.staticFieldOf(cls, name) != nil || name == "entries" && cls.Entries != nil
+	if f := c.staticFieldOf(cls, name); f != nil {
+		return !f.CompanionBlock || c.blockStaticSeen(cls, name)
+	}
+	return name == "entries" && cls.Entries != nil
 }
 
 // staticFieldOf returns a class's static field named name, or nil. A
@@ -501,6 +627,9 @@ func (c *Checker) visibleStaticFields(cls *types.ClassSym, name string) []*types
 // field. One field reached along two paths is one.
 func staticFields(cls *types.ClassSym, name string) []*types.VarSym {
 	cls.Ensure()
+	if ps := cls.StaticProps[name]; len(ps) > 0 {
+		return ps[:1] // a companion block's property
+	}
 	if f := cls.Fields[name]; f != nil {
 		return []*types.VarSym{f}
 	}
@@ -554,11 +683,15 @@ func isJavaClass(cls *types.ClassSym) bool {
 // directly isn't in it, but one a Java superclass inherits is. The first
 // Java superclass's static scope has all those above it.
 func (c *Checker) inheritedStatic(x *syntax.Ident) (types.Type, bool) {
-	for k := c.cls; k != nil; k = k.Outer {
+	k := c.cls
+	if k == nil && c.inCompanionExt {
+		k = c.staticCls // a companion extension's: J.field in companion fun J.f()
+	}
+	for ; k != nil; k = k.Outer {
 		for s := k; s != nil; s = s.Super {
 			java := isJavaClass(s)
 			if fs := c.visibleStaticFields(s, x.Name); len(fs) > 0 {
-				id := &syntax.Ident{Name: s.DisplayName()}
+				id := &syntax.Ident{Name: s.DisplayName(), Implicit: true}
 				id.P = x.P
 				m := &syntax.Member{X: id, Name: x.Name}
 				m.P = x.P
@@ -584,9 +717,12 @@ func (c *Checker) staticInScope(name string) *types.ClassSym {
 	companionHas := func(k *types.ClassSym) bool {
 		return !k.External && k.Companion != nil && len(c.javaMethods(k.Companion, name)) > 0
 	}
-	for k := c.cls; k != nil; k = k.Outer {
-		if !k.External && len(k.Statics[name]) > 0 {
+	for k := c.firstEnclosing(); k != nil; k = c.nextEnclosing(k) {
+		if !k.External && len(k.Statics[name]) > 0 && c.blockStaticSeen(k, name) {
 			return k
+		}
+		if isJavaClass(k) && len(javaStatics(k, name)) > 0 {
+			return k // in a companion extension of Java class k
 		}
 		if companionHas(k) {
 			return nil
@@ -597,6 +733,9 @@ func (c *Checker) staticInScope(name string) *types.ClassSym {
 		for s := k.Super; s != nil; s = s.Super {
 			if s.Ensure(); java == nil && isJavaClass(s) {
 				java = s
+			}
+			if java == nil && hasBlockStatic(s.Statics[name]) && c.blockStaticSeen(s, name) {
+				return s // a Kotlin superclass's companion block member
 			}
 			if s.External && s.KotlinName == "" && len(s.Statics[name]) > 0 {
 				if java != nil {
@@ -655,4 +794,23 @@ func (c *Checker) localGivesWay(fs []*types.FunSym, name string, x *syntax.Call)
 	}
 	ts := c.argTypes(x)
 	return !c.takeTypes(fs, x, ts) && c.takeTypes(tops, x, ts)
+}
+
+// hiddenForProp reports whether x, a qualified name of class cls whose
+// object is obj, names a property of the object of its qualifier
+// instead, as K2 skips a hidden object (see valueObjectOf): C.A is the
+// companion's const val A of class C, whose nested object A is
+// deprecated with level HIDDEN. A class that is only a value through a
+// hidden companion stays the class as the receiver of a dot: C.A.foo()
+// is a member of class A's.
+func (c *Checker) hiddenForProp(x *syntax.Member, cls, obj *types.ClassSym) bool {
+	if !c.hiddenObject(cls) && (!c.hiddenObject(obj) || c.dotRecv != nil && c.dotRecv.X == syntax.Expr(x)) {
+		return false
+	}
+	owner := c.classRef(x.X)
+	if owner == nil {
+		return false
+	}
+	o := objectOf(owner)
+	return o != nil && !c.hiddenObject(o) && c.memberPropOf(o, x.Name)
 }

@@ -59,6 +59,10 @@ type Type struct {
 	// or non-null, which is still, as a platform one is, both the mutable
 	// collection and the read-only one: K2's (Mutable)List<T>?.
 	F bool
+	// Q marks a Java collection type that a mutability annotation makes
+	// the mutable collection only (@Mutable): a platform MutableList<T>
+	// that, unlike another, isn't also the read-only List<T>.
+	Q bool
 	C *ClassSym // Class
 	// A is a Class's interned type arguments (nil if it has none). For
 	// TypeParam and TypeVar it holds the parameter: see Param.
@@ -108,7 +112,7 @@ func (t Type) Nullable() Type {
 	if t.K == Nothing {
 		return NullType
 	}
-	t.N, t.P, t.D = true, false, false
+	t.N, t.P, t.D, t.Q = true, false, false, false
 	return t
 }
 
@@ -116,7 +120,7 @@ func (t Type) NonNull() Type {
 	if t.K == Null {
 		return NothingType
 	}
-	t.N, t.P = false, false
+	t.N, t.P, t.Q = false, false, false
 	if t.IsParam() {
 		t.D = t.Param().NullableBound()
 	}
@@ -199,6 +203,10 @@ func (t Type) String() string {
 		s = t.RangeElem().String() + "Progression"
 	case TypeParam, TypeVar:
 		s = t.Param().Name
+		if t.Param().Union && (t.N || t.P) {
+			// The primary type is nullable: String? | E.
+			return unionString(t.Param().Bounds[0].Nullable(), t.Param().Bounds[1:])
+		}
 		if t.N && t.Param().Intersection {
 			s = "(" + s + ")"
 		}
@@ -213,6 +221,22 @@ func (t Type) String() string {
 		s += "?"
 	}
 	return s
+}
+
+// UnionString renders the union type of primary type prim and errors errs
+// as kotlinc does: String? | E1 | E2, (() -> Unit)? | E.
+func UnionString(prim Type, errs []Type) string { return unionString(prim, errs) }
+
+func unionString(prim Type, errs []Type) string {
+	parts := make([]string, 0, 1+len(errs))
+	for _, t := range append([]Type{prim}, errs...) {
+		s := t.String()
+		if t.IsFunc() && t.N && !t.P {
+			s = "(" + strings.TrimSuffix(s, "?") + ")?"
+		}
+		parts = append(parts, s)
+	}
+	return strings.Join(parts, " | ")
 }
 
 // Wider returns the result type of arithmetic on two numeric types: the
@@ -253,6 +277,18 @@ const (
 	WarnNullable                 // nullable, for warnings
 )
 
+// WarnMut is the mutability that Java's mutability annotations of report
+// level warn (-Xnullability-annotations), as @Unmodifiable, give a Java
+// collection type, which they leave both the mutable collection and the
+// read-only one: kotlinc's enhanced type for warnings.
+type WarnMut int8
+
+const (
+	WarnMutNone  WarnMut = iota // no such annotation, or conflicting ones
+	WarnReadOnly                // the read-only collection, for warnings
+	WarnMutable                 // the mutable collection, for warnings
+)
+
 // VarSym is a local, parameter, top-level property or class property.
 // ReturnValue is a callable's return value status, as kotlinc has it
 // (ReturnValueStatus) and Kotlin metadata keeps it: whether its value
@@ -267,6 +303,11 @@ const (
 
 type VarSym struct {
 	Name string
+	// EqualityBound is, for the parameter of an equals with
+	// @EqualityBound(X::class) under StrictEquals, X's type with its type
+	// arguments star-projected (Invalid if it doesn't resolve); nil
+	// without the annotation.
+	EqualityBound *Type
 	// ReturnValue is a property's return value status, as kotlinc's
 	// return value checker judges a read of it.
 	ReturnValue ReturnValue
@@ -295,6 +336,9 @@ type VarSym struct {
 	// nullability that annotations kotlinc only warns by give its
 	// platform type (see WarnNull).
 	WarnNull WarnNull
+	// WarnMut is, for a Java field, the mutability that annotations
+	// kotlinc only warns by give its collection type (see WarnMut).
+	WarnMut WarnMut
 	// WarnArg is set on a Java method's parameter whose type is a use
 	// of its class's type parameter in code that annotations kotlinc only
 	// warns by make null-marked, Chromium's @NullMarked: for warnings,
@@ -306,6 +350,10 @@ type VarSym struct {
 	// such annotations makes not null: the type for warnings,
 	// Array<String>? of a String @Nullable [] there.
 	WarnElems *Type
+	// Merged is set on a Java method's parameter that is a platform type
+	// because its annotation and that of a method it overrides differ: it
+	// inherits no nullability from them.
+	Merged bool
 	// Part is set on a Global of a multi-file class's part that isn't
 	// private: the part, whose field and accessors the facade's call.
 	Part string
@@ -454,6 +502,21 @@ type VarSym struct {
 	// the accessor's own annotation, @get:JvmStatic or @JvmStatic set,
 	// that one alone.
 	StaticGetter, StaticSetter bool
+	// CompanionBlock is set on a property declared in a companion block
+	// of its Owner, a static member of it (ClassSym.StaticProps): its
+	// field and accessors are static members of Owner's class. Code
+	// generation makes it a top-level property of that class (Global, in
+	// Facade, with no Owner): see codegen.HostCompanionStatics.
+	CompanionBlock bool
+	// InterfaceStatic is set, for code generation, on an interface's
+	// companion block property: its accessors are static methods of the
+	// interface, and its field, if it has one, a package-private one of a
+	// class beside it, Part, as kotlinc writes them.
+	InterfaceStatic bool
+	// CompanionRecv is set on a companion extension property, companion
+	// val C.p: a top-level property read as C.p, of no receiver on the
+	// JVM, in C's static scope.
+	CompanionRecv *ClassSym
 	// Bridges are the JVM names and descriptors, getX()I, of the getters
 	// of overridden properties whose erasure or name differs from this
 	// property's getter's.
@@ -470,6 +533,10 @@ type VarSym struct {
 	// JVMGetter and JVMSetter are the names that @get:JvmName and
 	// @set:JvmName give the accessors of a property of the program.
 	JVMGetter, JVMSetter string
+	// ExposedGetter and ExposedSetter are, for a property of the program
+	// whose accessors @JvmExposeBoxed exposes, how it exposes its getter
+	// and its setter; nil for one it doesn't.
+	ExposedGetter, ExposedSetter *Exposure
 	// Module is set on an internal class property: the end of its
 	// accessors' JVM names, $ and the module's name, as kotlinc mangles them.
 	Module string
@@ -511,6 +578,9 @@ func (c *ClassSym) KotlinAnnotation() bool {
 // interface's @JvmField ones. A property whose outer class has a property
 // of the same name has an instance field in the companion.
 func (v *VarSym) StaticField() bool {
+	if v.CompanionBlock {
+		return !v.Const
+	}
 	o := v.Owner
 	if v.Kind != Prop || o == nil || !o.Object || o.Anonymous || o.External || v.Const {
 		return false
@@ -523,7 +593,11 @@ func (v *VarSym) StaticField() bool {
 		return true
 	}
 	// Where the outer class has a field of the name, kotlinc renames that;
-	// kc leaves the companion's field in the companion instead.
+	// kc leaves the companion's field in the companion instead. A
+	// companion block's property has one there too.
+	if len(outer.StaticProps[v.Name]) > 0 {
+		return false
+	}
 	for _, p := range outer.Props {
 		if p.Name == v.Name {
 			return false
@@ -538,6 +612,9 @@ func (v *VarSym) StaticField() bool {
 // companion holds the fields of its properties itself, but for its consts'
 // and its @JvmField ones'.
 func (v *VarSym) ConstOwner() *ClassSym {
+	if v.CompanionBlock {
+		return v.Owner
+	}
 	c := v.Owner.CompanionOf
 	if c == nil || (c.Interface || c.Annotation) && !v.Const && !v.JvmField {
 		return v.Owner
@@ -586,6 +663,16 @@ type Effect struct {
 	Negated        bool // with Holds, it is false: the smart casts of its argument being false
 	Null           bool // the parameter is null, rather than not null
 	Not            bool // with Is: the parameter is not of type Is
+	// Or, if not empty, makes the effect a disjunction: one of its
+	// alternatives, each with this Returns, a condition or a
+	// conjunction (And), holds; the other fields are unset (Param is
+	// -2).
+	Or []Effect
+	// And, if not empty, makes the effect a conjunction, an
+	// alternative of an Or, (a && b) || c: all of its effects, each
+	// with this Returns, hold; the other fields are unset (Param is
+	// -2). Its parts may be disjunctions in turn.
+	And []Effect
 }
 
 // HoldsIn is a contract's cond holdsIn block effect: the conditions, all
@@ -594,6 +681,19 @@ type Effect struct {
 type HoldsIn struct {
 	Lambda int
 	Conds  []Effect
+}
+
+// Exposure is how @JvmExposeBoxed exposes a function, constructor or
+// accessor of the program to Java: by a boxed form, another method that
+// takes and returns the boxes of the value classes it takes and returns
+// unboxed, and calls it.
+type Exposure struct {
+	Name string // the boxed form's JVM name: <init> for a constructor
+	// Arg is the jvmName argument of the @JvmExposeBoxed annotation that
+	// the boxed form carries, as kotlinc writes it: the name, given or
+	// @JvmName's, or "" for one propagated from its class without
+	// @JvmName; nil for an annotation without arguments.
+	Arg *string
 }
 
 type FunSym struct {
@@ -614,11 +714,29 @@ type FunSym struct {
 	// Java methods and Kotlin declarations read from class files.
 	Static   bool
 	Abstract bool
-	Desc     string // JVM descriptor
-	JVMName  string // JVM method name, if it differs from Name
-	Operator bool   // can be called by an operator, as get by x[i]: Java methods and Kotlin operator funs
-	Infix    bool   // can be called as an infix operator: a to b
-	Ext      bool   // an extension function, called on a receiver of type Recv
+	// Polymorphic is a signature-polymorphic method (JLS 15.12.3): a
+	// native varargs method of MethodHandle or VarHandle taking Object...
+	Polymorphic bool
+	Desc        string // JVM descriptor
+	JVMName     string // JVM method name, if it differs from Name
+	// Exposed is, for a function or constructor of the program that
+	// @JvmExposeBoxed exposes, how it does; nil if it doesn't.
+	Exposed  *Exposure
+	Operator bool // can be called by an operator, as get by x[i]: Java methods and Kotlin operator funs
+	Infix    bool // can be called as an infix operator: a to b
+	Ext      bool // an extension function, called on a receiver of type Recv
+	// CompanionBlock is set on a function declared in a companion block
+	// of its Owner (in ClassSym.Statics, with Static): a static method of
+	// Owner's class. Code generation makes it a top-level function of
+	// that class (Facade, with no Owner): see codegen.HostCompanionStatics.
+	CompanionBlock bool
+	// InterfaceStatic is set, for code generation, on an interface's
+	// companion block function: a static method of the interface.
+	InterfaceStatic bool
+	// CompanionRecv is set on a companion extension function, companion
+	// fun C.f() (or one of a companion extension property's accessors): a
+	// top-level function called as C.f(), of no receiver on the JVM.
+	CompanionRecv *ClassSym
 	// MissingAnno is set on a function of the class path whose result
 	// type has a type annotation of a class the class path doesn't have,
 	// and ParamMissingAnno on one with such a parameter type: the
@@ -638,6 +756,15 @@ type FunSym struct {
 	// context(a: A) fun f(), which calls pass implicitly. On the JVM,
 	// it takes them first, before the extension receiver.
 	Contexts []*VarSym
+	// ViewOf is set on the view of a function that a call resolves
+	// against when it passes some of its context arguments by name,
+	// f(a = A()) (ExplicitContextArguments): a copy of ViewOf whose
+	// Params end with those context parameters, which only named
+	// arguments take, and whose Contexts are the others. ViewCtx are
+	// their indices in ViewOf's Contexts. Code generation calls ViewOf
+	// (see syntax.Call.CtxAt).
+	ViewOf  *FunSym
+	ViewCtx []int
 	// BoxedRet is set on an override whose result is a primitive where
 	// a member it overrides has a type parameter or a nullable type: as
 	// with kotlinc, its JVM method returns the box, Integer for Int. On a
@@ -651,12 +778,23 @@ type FunSym struct {
 	// kotlinc only warns by give its platform result type (see
 	// WarnNull).
 	WarnRet WarnNull
+	// WarnRetMut is, for a Java method, the mutability that annotations
+	// kotlinc only warns by give its collection result type (see
+	// WarnMut).
+	WarnRetMut WarnMut
 	// MarkedRet is set on a Java method whose result jSpecify's
 	// null-marked code, not an annotation, makes not a platform type:
 	// a method that overrides it doesn't inherit that nullability.
-	MarkedRet   bool
+	MarkedRet bool
+	// MergedRet is set on a Java method whose result is a platform type
+	// because it is annotated nullable where a method it overrides
+	// returns a non-null one: it inherits no nullability from them.
+	MergedRet   bool
 	Unsupported bool // kc can't call it: see Why
 	Hidden      bool // @Deprecated(level = HIDDEN): compiled, but not a candidate for calls
+	// Synthesized is set on a class path Kotlin class's member that
+	// kotlinc generated, as a data class's equals.
+	Synthesized bool
 	// KotlinNames is set on a Java method that overrides functions of
 	// Kotlin: calls name its parameters as theirs (see
 	// check.kotlinOverrideNames), not as a Java method's, which they can't.
@@ -678,6 +816,10 @@ type FunSym struct {
 	// Impl is set on a member of a value class of the class path: a
 	// static method of Facade, the class, that takes the value first.
 	Impl bool
+	// SelfStatic is set on the write$Self that the serialization plugin
+	// gave a class of the class path (LibSerial): a static method that
+	// takes the instance first.
+	SelfStatic bool
 	// Suspend is set on a suspend function, which on the JVM takes a
 	// Continuation last and returns its result as an Object, or
 	// COROUTINE_SUSPENDED.
@@ -695,6 +837,11 @@ type FunSym struct {
 	// ComposableGetter is set on a composable property's getter, whose
 	// name has no hash for a value class it returns, as kotlinc's.
 	ComposableGetter bool
+	// ComposeMarker is set by the checker on a composable function that
+	// a return from the lambda of an inline composable returns from:
+	// its body takes the Composer's marker first (see
+	// syntax.Jump.ToMarker).
+	ComposeMarker bool
 	// ComposeDefaults is set on an open composable member with default
 	// values: its method takes no masks, and callers call the static
 	// name$default method of its owner's ComposeDefaultImpls class, a
@@ -919,6 +1066,14 @@ func ModuleSuffix(module string) string {
 	}, module)
 }
 
+// Overridable reports whether member f can be overridden: it is open,
+// abstract, or an override that isn't final, of a class that isn't, or
+// an interface's that isn't private. Compose's plugin runs such a
+// composable's body in a replace group, not a restart group.
+func (f *FunSym) Overridable() bool {
+	return f.Owner != nil && !f.Final && !f.Static && !f.Private && (f.Owner.Interface || !f.Owner.Final)
+}
+
 // JVM returns the name of the method on the JVM. The program's functions
 // that take or, as members, return values of value classes have mangled
 // names, as kotlinc gives them: see Mangle.
@@ -945,6 +1100,30 @@ type KProp struct {
 	// a friend path's class, which smart casts as the module's own do: the
 	// symbol that stands for it in them.
 	Stable *VarSym
+}
+
+// LibSerial is what the kotlinx.serialization plugin's subclasses of a
+// class of the class path need of it: its write$Self, in Methods, and what
+// its synthetic constructor takes.
+type LibSerial struct {
+	// Order are the names of the properties that its serializer writes,
+	// in order, its superclasses' first: the plugin's metadata extension.
+	Order []string
+	// Props are the class's own properties, by name.
+	Props map[string]*LibSerialProp
+}
+
+// LibSerialProp is a property of a class of the class path that the
+// kotlinx.serialization plugin may serialize.
+type LibSerialProp struct {
+	Sym *VarSym // its name, type and class; an Invalid type if kc can't read it
+	// Default is set if it declares a default value, as the plugin tells
+	// from the metadata: its primary constructor parameter has one, or,
+	// in the body, it has the default getter.
+	Default bool
+	// AnnotationsName and AnnotationsDesc are the method that holds its
+	// annotations, getX$annotations, or "".
+	AnnotationsName, AnnotationsDesc string
 }
 
 // ClassSym is a user class or a Java class from the class path. Name is the
@@ -1013,6 +1192,9 @@ type ClassSym struct {
 	Unseen  map[string]bool
 	Final   bool // can't be subclassed
 	Private bool // not public
+	// ErrorClass is set on an error class or object of rich errors,
+	// error class E, which extends kotlin.RichError.
+	ErrorClass bool
 	// PackagePrivate is set, with Private, on a Java class of package
 	// visibility, which only code in its package sees, as its
 	// package-private members.
@@ -1033,6 +1215,11 @@ type ClassSym struct {
 	Super      *ClassSym
 	Interfaces []*ClassSym
 	Supers     []Type // generic supertypes from the class's signature, if it has one
+	// WarnSupers are a Java class's Supers as the Java annotations kotlinc
+	// only warns by make their type arguments, if they make any nullable:
+	// SelfType<AK?> of a class extends SelfType<@Nullable AK> in jSpecify's
+	// warn mode.
+	WarnSupers []Type
 	Ctors      []*FunSym
 	// HiddenPrimary is set on a class-path Kotlin data class whose
 	// primary constructor code here can't call, private, protected or
@@ -1045,6 +1232,10 @@ type ClassSym struct {
 	InternalCtors []*FunSym
 	Statics       map[string][]*FunSym
 	Fields        map[string]*VarSym // static fields
+	// StaticProps are the properties declared in the class's companion
+	// blocks, by name (VarSym.CompanionBlock); a name may have properties
+	// that differ in their context parameters.
+	StaticProps map[string][]*VarSym
 
 	// Objects and nested classes. Object is set on object declarations
 	// and companion objects, whose one instance is in a static field: see
@@ -1086,6 +1277,15 @@ type ClassSym struct {
 	// annotation class's parameters, by name: their methods'
 	// AnnotationDefault.
 	AnnotationDefaults map[string]*classfile.ElementValue
+	// AnnotationOrder are the names of a Java annotation interface's
+	// elements, in the order its class file declares them, which its
+	// instances' toString follows.
+	AnnotationOrder []string
+	// MissingJavaSupers stand for the supertypes a Java class file names
+	// that the class path doesn't have, which Super and Interfaces leave
+	// out: uses of the class are errors, and SAM conversions to it
+	// warnings (see check's missingdep.go).
+	MissingJavaSupers []*ClassSym
 	// Retention and Targets are set on annotation classes, the program's
 	// and the class path's.
 	Retention Retention
@@ -1116,13 +1316,17 @@ type ClassSym struct {
 	// SerialWith is the serializer of a Java class annotated
 	// @Serializable(with = S::class), which properties of its type use.
 	SerialWith *ClassSym
+	// Serial is set on a class of the class path that the kotlinx.serialization
+	// plugin gave a write$Self and a synthetic constructor, which the
+	// program's subclasses annotated @Serializable call.
+	Serial *LibSerial
 
 	// Kotlin classes read from metadata.
 	KotlinName string // class id, e.g. kotlin/collections/Map.Entry; "" for Java classes
 	// JVMDefault is set on a Kotlin interface, the class path's or the
 	// program's, whose members' bodies are default methods, with their
 	// name$default methods static methods of the interface (kotlinc's
-	// -jvm-default=all). See HasDefaultImpls for the others.
+	// -jvm-default=no-compatibility, and enable). See HasDefaultImpls for the others.
 	JVMDefault bool
 	// JVMCompat is set on such an interface whose bodies are also static
 	// methods of its DefaultImpls class, for code compiled to call them
@@ -1132,6 +1336,11 @@ type ClassSym struct {
 	// Java is set on Kotlin's built-in collection types, such as List and
 	// MutableList: the Java class they are on the JVM, java.util.List.
 	Java *ClassSym
+	// JavaItself is set on the Java class itself of a class Kotlin sees
+	// as a built-in type, java.util.List or java.lang.Comparable, which
+	// Kotlin code that names it so gets, as K2 has it, rather than the
+	// built-in type: its class id is the Java class's.
+	JavaItself bool
 	// ReadOnly is set on the mutable collection types: List for
 	// MutableList. A Java List is a platform MutableList that also takes
 	// read-only lists. Mutable is the other way: MutableList for List.
@@ -1171,6 +1380,10 @@ type ClassSym struct {
 	// (@CheckReturnValue), and on a class of the program annotated with
 	// it: the return values of its members must be used.
 	MustUseReturnValues bool
+	// ValueBased is set on a Java class annotated @jdk.internal.ValueBased,
+	// as the JDK's LocalDate and Optional are: its instances have no
+	// identity to rely on (see the checker's warn_valuebased.go).
+	ValueBased bool
 	// Deprecated is the deprecation of a class of the class path.
 	Deprecated *Deprecation
 	// OptInLevel is the level of the @RequiresOptIn of an annotation
@@ -1697,6 +1910,9 @@ func JVMRet(f *FunSym) Type {
 	if f.Suspend && f.BoxedRet && Unboxed(f.Ret) {
 		return Boxed(f.Ret)
 	}
+	if i := strings.IndexByte(f.Desc, ')'); i >= 0 && Unboxed(f.Ret) && f.Desc[i+1:] == "L"+f.Ret.C.Name+";" {
+		return Boxed(f.Ret) // a Java method's, which returns the box
+	}
 	if !f.Ret.IsPrimitive() || f.Suspend {
 		return f.Ret // a suspend function's continuation unboxes it
 	}
@@ -1768,6 +1984,15 @@ func KotlinParamsDesc(d string, f *FunSym) string {
 type Deprecation struct {
 	Message string
 	Level   string // WARNING, ERROR or HIDDEN
+	// Since is set on the deprecation, of level HIDDEN, of a declaration
+	// whose @SinceKotlin version the API version doesn't reach: that
+	// version, which kotlinc's API_NOT_AVAILABLE names.
+	Since string
+	// Requires is set on the deprecation that a version requirement of
+	// the declaration's metadata, which the compiler doesn't meet, gives
+	// it: the version it requires, and Current the compiler's version of
+	// that kind, which kotlinc's VERSION_REQUIREMENT_DEPRECATION names.
+	Requires, Current string
 }
 
 // InlineFlags are the crossinline and noinline flags of each value

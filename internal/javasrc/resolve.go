@@ -85,6 +85,13 @@ func (r *resolver) classAnnotations(info *classfile.Info, as []*Annotation) {
 		case classfile.JSR305Nonnull:
 			info.Visible = append(info.Visible, d)
 			info.NonnullWhen = r.nonnullWhen([]*Annotation{a})
+		case "Lkotlin/annotations/jvm/UnderMigration;":
+			info.Visible = append(info.Visible, d)
+			for _, arg := range a.Args {
+				if arg == "IGNORE" || arg == "WARN" || arg == "STRICT" {
+					info.MigrationStatus = arg
+				}
+			}
 		case "Ljavax/annotation/meta/TypeQualifierDefault;":
 			info.Visible = append(info.Visible, d)
 			info.QualifierDefault = []string{}
@@ -364,6 +371,24 @@ func (s *Set) memberType(class, name string, depth int) string {
 	return s.inheritedFrom(supers, name, depth)
 }
 
+// typeQualified returns the internal name of the class a qualified type
+// names, as Java reads it from the left: the first prefix that is a class,
+// with the rest its nested classes, so class a.b's nested c hides package
+// a.b's class c. Else, or if those nested classes don't exist, as
+// qualified, which an import's name is resolved by: kotlinc reads import
+// a.b.c as package a.b's class c.
+func (s *Set) typeQualified(name string) string {
+	segs := strings.Split(name, ".")
+	for k := 1; k < len(segs)-1; k++ {
+		if s.known(strings.Join(segs[:k+1], "/")) {
+			if n := strings.Join(segs[:k], "/") + "/" + strings.Join(segs[k:], "$"); s.known(n) {
+				return n
+			}
+		}
+	}
+	return s.qualified(name)
+}
+
 // qualified returns the internal name of a class by its dotted name: the
 // longest package prefix a class exists in, or, if none does, the
 // segments after the first capitalized one are nested classes.
@@ -427,7 +452,7 @@ func (r *resolver) classType(t *Type) (string, *TypeParam) {
 		}
 		return pkg + names[0], nil
 	}
-	return r.s.qualified(strings.Join(names, ".")), nil
+	return r.s.typeQualified(strings.Join(names, ".")), nil
 }
 
 var primDesc = map[string]string{

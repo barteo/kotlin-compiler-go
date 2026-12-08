@@ -1,12 +1,12 @@
 # Kotlin's box tests on kc
 
-The box tests of JetBrains/kotlin v2.5.0 (`compiler/testData/codegen/box`), each compiled by kc and run: its `box()` must return `"OK"`. `bench/kotlin-tests.sh box` writes this file, and [docs/conformance.md](../../docs/conformance.md) explains it.
+The box tests of JetBrains/kotlin v2.5.0-RC2 (`compiler/testData/codegen/box`), each compiled by kc and run: its `box()` must return `"OK"`. `bench/kotlin-tests.sh box` writes this file, and [docs/conformance.md](../../docs/conformance.md) explains it.
 
-Of 7740 test files, 997 are skipped and 6743 run. 6743 pass (100.0%).
+Of 7740 test files, 684 are skipped and 7056 run. 7056 pass (100.0%).
 
 | Result | Tests | Share |
 |:---|---:|---:|
-| pass | 6743 | 100.0% |
+| pass | 7056 | 100.0% |
 | parse/unsupported | 0 | 0.0% |
 | check error | 0 | 0.0% |
 | crash | 0 | 0.0% |
@@ -19,13 +19,13 @@ Of 7740 test files, 997 are skipped and 6743 run. 6743 pass (100.0%).
 
 ## Skipped
 
-Tests for other backends, that kotlinc's JVM backend ignores, or that need what the harness doesn't do: language features off by default, compiler options, Java sources, or modules other than plain dependencies.
+Tests for other backends, that kotlinc's JVM backend ignores, or that need what the harness doesn't do: language features off by default, compiler options, or modules other than plain dependencies.
 
 | Reason | Tests | Examples |
 |:---|---:|:---|
-| `LANGUAGE` | 639 | `annotations/instances/multiplatformInstantiation.kt`, `arithmetic/division.kt` |
+| `LANGUAGE` | 330 | `annotations/instances/multiplatformInstantiation.kt`, `arithmetic/division.kt` |
 | `TARGET_BACKEND: WASM` | 121 | `casts/kt73931.kt`, `casts/wasmCastMessages.kt` |
-| `IGNORE_BACKEND: JVM_IR` | 52 | `binaryOp/call.kt`, `binaryOp/callNullable.kt` |
+| `IGNORE_BACKEND: JVM_IR` | 54 | `binaryOp/call.kt`, `binaryOp/callNullable.kt` |
 | `TARGET_BACKEND: JS_IR, JS_IR_ES6` | 37 | `builtins/stringTemplateWithValueOf.kt`, `casts/functions/isFunKSmallJS.kt` |
 | `TARGET_BACKEND: JS_IR` | 35 | `bridges/jsName.kt`, `bridges/jsNative.kt` |
 | `TARGET_BACKEND: NATIVE` | 33 | `annotations/nativeThrows.kt`, `argumentOrder/varargAndDefaultParameters_ForNative.kt` |
@@ -33,7 +33,6 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | `FREE_COMPILER_ARGS` | 20 | `basics/kt7972.kt`, `basics/unchecked_cast11.kt` |
 | `API_VERSION` | 10 | `delegatedProperty/beforeDeclarationContainerOptimization.kt`, `volatile/volatileBool.kt` |
 | `-Xjava-direct` | 6 | `javaDirect/inheritedInnerClassFromExplicitlyImportedNestedSupertype.kt`, `javaDirect/inheritedNestedClassFromKotlinSupertype.kt` |
-| `Java sources` | 6 | `constants/numberLiteralCoercionToInferredType.kt`, `fakeOverride/kt40180.kt` |
 | `LAMBDAS: CLASS` | 4 | `functions/functionNtoString.kt`, `functions/functionNtoStringGeneric.kt` |
 | `ALLOW_KOTLIN_PACKAGE` | 2 | `annotations/intrinsicConstEvaluationInSources.kt`, `package/packageLocalClassNotImportedWithDefaultImport.kt` |
 | `ASSERTIONS_MODE` | 2 | `assert/alwaysDisable.kt`, `assert/alwaysEnable.kt` |
@@ -46,41 +45,43 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 
 | Directory | Run | Pass | Unsupported | Check error | Crash | Bad bytecode | Wrong |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| ranges | 805 | 805 | 0 | 0 | 0 | 0 | 0 |
-| inlineClasses | 787 | 787 | 0 | 0 | 0 | 0 | 0 |
-| coroutines | 511 | 511 | 0 | 0 | 0 | 0 | 0 |
-| callableReference | 309 | 309 | 0 | 0 | 0 | 0 | 0 |
-| inference | 208 | 208 | 0 | 0 | 0 | 0 | 0 |
-| controlStructures | 159 | 159 | 0 | 0 | 0 | 0 | 0 |
+| ranges | 823 | 823 | 0 | 0 | 0 | 0 | 0 |
+| inlineClasses | 789 | 789 | 0 | 0 | 0 | 0 | 0 |
+| coroutines | 515 | 515 | 0 | 0 | 0 | 0 | 0 |
+| callableReference | 312 | 312 | 0 | 0 | 0 | 0 | 0 |
+| controlStructures | 222 | 222 | 0 | 0 | 0 | 0 | 0 |
+| inference | 209 | 209 | 0 | 0 | 0 | 0 | 0 |
 | delegatedProperty | 155 | 155 | 0 | 0 | 0 | 0 | 0 |
 | bridges | 140 | 140 | 0 | 0 | 0 | 0 | 0 |
-| inline | 139 | 139 | 0 | 0 | 0 | 0 | 0 |
-| properties | 124 | 124 | 0 | 0 | 0 | 0 | 0 |
+| inline | 140 | 140 | 0 | 0 | 0 | 0 | 0 |
+| properties | 125 | 125 | 0 | 0 | 0 | 0 | 0 |
 | classes | 121 | 121 | 0 | 0 | 0 | 0 | 0 |
-| objects | 117 | 117 | 0 | 0 | 0 | 0 | 0 |
+| objects | 120 | 120 | 0 | 0 | 0 | 0 | 0 |
 | closures | 108 | 108 | 0 | 0 | 0 | 0 | 0 |
 | functions | 106 | 106 | 0 | 0 | 0 | 0 | 0 |
 | when | 106 | 106 | 0 | 0 | 0 | 0 | 0 |
 | enum | 105 | 105 | 0 | 0 | 0 | 0 | 0 |
-| primitiveTypes | 99 | 99 | 0 | 0 | 0 | 0 | 0 |
-| defaultArguments | 82 | 82 | 0 | 0 | 0 | 0 | 0 |
-| arrays | 79 | 79 | 0 | 0 | 0 | 0 | 0 |
+| primitiveTypes | 100 | 100 | 0 | 0 | 0 | 0 | 0 |
+| arrays | 96 | 96 | 0 | 0 | 0 | 0 | 0 |
+| defaultArguments | 83 | 83 | 0 | 0 | 0 | 0 | 0 |
 | compileKotlinAgainstKotlin | 79 | 79 | 0 | 0 | 0 | 0 | 0 |
-| regressions | 75 | 75 | 0 | 0 | 0 | 0 | 0 |
-| contextParameters | 70 | 70 | 0 | 0 | 0 | 0 | 0 |
+| regressions | 78 | 78 | 0 | 0 | 0 | 0 | 0 |
+| contextParameters | 74 | 74 | 0 | 0 | 0 | 0 | 0 |
+| companionBlocksAndExtensions | 71 | 71 | 0 | 0 | 0 | 0 | 0 |
+| multiDecl | 69 | 69 | 0 | 0 | 0 | 0 | 0 |
 | casts | 68 | 68 | 0 | 0 | 0 | 0 | 0 |
 | diagnostics | 61 | 61 | 0 | 0 | 0 | 0 | 0 |
-| evaluate | 56 | 56 | 0 | 0 | 0 | 0 | 0 |
-| dataClasses | 53 | 53 | 0 | 0 | 0 | 0 | 0 |
+| evaluate | 57 | 57 | 0 | 0 | 0 | 0 | 0 |
+| dataClasses | 54 | 54 | 0 | 0 | 0 | 0 | 0 |
+| reflection | 54 | 54 | 0 | 0 | 0 | 0 | 0 |
 | annotations | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
 | extensionFunctions | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
 | inlineEvaluationOrder | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
 | innerNested | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
-| reflection | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
 | funInterface | 49 | 49 | 0 | 0 | 0 | 0 | 0 |
 | reified | 47 | 47 | 0 | 0 | 0 | 0 | 0 |
+| versionOverloads | 45 | 45 | 0 | 0 | 0 | 0 | 0 |
 | unsignedTypes | 44 | 44 | 0 | 0 | 0 | 0 | 0 |
-| versionOverloads | 43 | 43 | 0 | 0 | 0 | 0 | 0 |
 | boxingOptimization | 41 | 41 | 0 | 0 | 0 | 0 | 0 |
 | ir | 41 | 41 | 0 | 0 | 0 | 0 | 0 |
 | localClasses | 41 | 41 | 0 | 0 | 0 | 0 | 0 |
@@ -90,7 +91,7 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | super | 39 | 39 | 0 | 0 | 0 | 0 | 0 |
 | syntheticAccessors | 39 | 39 | 0 | 0 | 0 | 0 | 0 |
 | function | 37 | 37 | 0 | 0 | 0 | 0 | 0 |
-| smartCasts | 36 | 36 | 0 | 0 | 0 | 0 | 0 |
+| smartCasts | 37 | 37 | 0 | 0 | 0 | 0 | 0 |
 | operatorConventions | 35 | 35 | 0 | 0 | 0 | 0 | 0 |
 | traits | 34 | 34 | 0 | 0 | 0 | 0 | 0 |
 | typealias | 34 | 34 | 0 | 0 | 0 | 0 | 0 |
@@ -98,23 +99,24 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | extensionProperties | 31 | 31 | 0 | 0 | 0 | 0 | 0 |
 | basics | 30 | 30 | 0 | 0 | 0 | 0 | 0 |
 | secondaryConstructors | 30 | 30 | 0 | 0 | 0 | 0 | 0 |
+| fir | 29 | 29 | 0 | 0 | 0 | 0 | 0 |
 | try | 27 | 27 | 0 | 0 | 0 | 0 | 0 |
 | increment | 26 | 26 | 0 | 0 | 0 | 0 | 0 |
 | initializers | 26 | 26 | 0 | 0 | 0 | 0 | 0 |
-| fir | 25 | 25 | 0 | 0 | 0 | 0 | 0 |
 | fp | 25 | 25 | 0 | 0 | 0 | 0 | 0 |
 | specialBuiltins | 25 | 25 | 0 | 0 | 0 | 0 | 0 |
 | finally | 24 | 24 | 0 | 0 | 0 | 0 | 0 |
+| contracts | 23 | 23 | 0 | 0 | 0 | 0 | 0 |
 | intrinsics | 23 | 23 | 0 | 0 | 0 | 0 | 0 |
-| sam | 22 | 22 | 0 | 0 | 0 | 0 | 0 |
+| sam | 23 | 23 | 0 | 0 | 0 | 0 | 0 |
 | binaryOp | 21 | 21 | 0 | 0 | 0 | 0 | 0 |
 | boxing | 21 | 21 | 0 | 0 | 0 | 0 | 0 |
 | lambda | 21 | 21 | 0 | 0 | 0 | 0 | 0 |
-| contracts | 20 | 20 | 0 | 0 | 0 | 0 | 0 |
 | controlflow | 20 | 20 | 0 | 0 | 0 | 0 | 0 |
 | wasmStringSwitch | 20 | 20 | 0 | 0 | 0 | 0 | 0 |
 | platformTypes | 19 | 19 | 0 | 0 | 0 | 0 | 0 |
 | bce | 18 | 18 | 0 | 0 | 0 | 0 | 0 |
+| fakeOverride | 18 | 18 | 0 | 0 | 0 | 0 | 0 |
 | lazyCodegen | 18 | 18 | 0 | 0 | 0 | 0 | 0 |
 | suspendConversion | 18 | 18 | 0 | 0 | 0 | 0 | 0 |
 | vararg | 18 | 18 | 0 | 0 | 0 | 0 | 0 |
@@ -123,22 +125,25 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | directInvokeOptimization | 16 | 16 | 0 | 0 | 0 | 0 | 0 |
 | escapeAnalysis | 16 | 16 | 0 | 0 | 0 | 0 | 0 |
 | argumentOrder | 15 | 15 | 0 | 0 | 0 | 0 | 0 |
-| fakeOverride | 15 | 15 | 0 | 0 | 0 | 0 | 0 |
 | innerClass | 15 | 15 | 0 | 0 | 0 | 0 | 0 |
 | jsAstOptimizations | 15 | 15 | 0 | 0 | 0 | 0 | 0 |
 | unit | 15 | 15 | 0 | 0 | 0 | 0 | 0 |
-| labels | 13 | 13 | 0 | 0 | 0 | 0 | 0 |
+| labels | 14 | 14 | 0 | 0 | 0 | 0 | 0 |
+| strictEquals | 14 | 14 | 0 | 0 | 0 | 0 | 0 |
 | branching | 12 | 12 | 0 | 0 | 0 | 0 | 0 |
 | classDelegation | 12 | 12 | 0 | 0 | 0 | 0 | 0 |
 | constants | 12 | 12 | 0 | 0 | 0 | 0 | 0 |
 | elvis | 12 | 12 | 0 | 0 | 0 | 0 | 0 |
+| lower | 12 | 12 | 0 | 0 | 0 | 0 | 0 |
 | privateConstructors | 12 | 12 | 0 | 0 | 0 | 0 | 0 |
+| collectionLiterals | 11 | 11 | 0 | 0 | 0 | 0 | 0 |
 | inlineArgsInPlace | 11 | 11 | 0 | 0 | 0 | 0 | 0 |
 | lateinit | 11 | 11 | 0 | 0 | 0 | 0 | 0 |
+| nameBasedDestructuring | 11 | 11 | 0 | 0 | 0 | 0 | 0 |
 | package | 11 | 11 | 0 | 0 | 0 | 0 | 0 |
 | arithmetic | 10 | 10 | 0 | 0 | 0 | 0 | 0 |
 | localClass | 10 | 10 | 0 | 0 | 0 | 0 | 0 |
-| lower | 9 | 9 | 0 | 0 | 0 | 0 | 0 |
+| destructuringDeclInLambdaParam | 9 | 9 | 0 | 0 | 0 | 0 | 0 |
 | object | 9 | 9 | 0 | 0 | 0 | 0 | 0 |
 | classLiteral | 8 | 8 | 0 | 0 | 0 | 0 | 0 |
 | exceptions | 8 | 8 | 0 | 0 | 0 | 0 | 0 |
@@ -153,15 +158,12 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | serialization | 7 | 7 | 0 | 0 | 0 | 0 | 0 |
 | topLevelInitializtion | 7 | 7 | 0 | 0 | 0 | 0 | 0 |
 | typeMapping | 7 | 7 | 0 | 0 | 0 | 0 | 0 |
-| destructuringDeclInLambdaParam | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
 | devirtualization | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
 | nullCheckOptimization | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
 | typeInfo | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
 | interfaceCallsNCasts | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
 | javaInterop | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
 | jdk | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
-| multiDecl | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
-| nameBasedDestructuring | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
 | storeStackBeforeInline | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
 | companion | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
 | deadCodeElimination | 4 | 4 | 0 | 0 | 0 | 0 | 0 |

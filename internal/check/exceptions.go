@@ -107,6 +107,7 @@ func (c *Checker) tryExpr(x *syntax.Try, want types.Type, valueUsed bool) types.
 		}
 		return c.block(b, want, valueUsed)
 	}
+	c.csrArgTail(x, false, false)
 	result := block(x.Body)
 	ts, bodies := []types.Type{result}, []*syntax.Block{x.Body}
 	if len(x.Catches) > 0 {
@@ -142,6 +143,9 @@ func (c *Checker) tryExpr(x *syntax.Try, want types.Type, valueUsed bool) types.
 			c.scope.declare(cb.Sym)
 		}
 		ends = append(ends, c.watchExit(nil))
+		if lit := c.clBranch(cb.Body); lit != nil && pending != nil && c.clBranch(x.Body) == nil {
+			c.clTryPlan(lit, want, pendingType(*pending, x.Body, ts[0]))
+		}
 		bt := block(cb.Body)
 		ts, bodies = append(ts, bt), append(bodies, cb.Body)
 		c.pop()
@@ -157,6 +161,9 @@ func (c *Checker) tryExpr(x *syntax.Try, want types.Type, valueUsed bool) types.
 			}
 			result = j
 		}
+	}
+	if len(c.pclaRuns) > 0 && (valueUsed || c.pclaLambdaTail(x)) {
+		c.pclaFailedBranches(x.P, bodies...)
 	}
 	if pending != nil {
 		result = c.completeBranches(*pending, result, want, true, jumped(*pending, ts, bodies))

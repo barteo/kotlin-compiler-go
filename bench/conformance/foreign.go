@@ -1,10 +1,12 @@
 package main
 
 import (
+	"embed"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -34,43 +36,84 @@ const (
 	foreignJSR305Test = "compiler/testData/diagnostics/helpers/jsr305_test_annotations"
 )
 
-// foreignSkip returns why a test of foreignSuite isn't run, or "": kc has
-// kotlinc's default report levels of the annotations and no options to
-// change them (-Xjsr305, -Xjspecify-annotations,
-// -Xnullability-annotations), so a test that sets one other than its
-// default is skipped.
+// foreignStubs holds the sources of the annotations that kotlinc's test
+// infrastructure takes from Maven, not from the checkout: Vert.x's
+// @Nullable and Jakarta's @Nullable and @Nonnull, with the targets and
+// retention of the versions it takes. All of the suite's tests compile
+// against them.
+//
+//go:embed stubs
+var foreignStubs embed.FS
+
+// foreignSkip returns why a test isn't run for its annotations' report
+// levels, or "": kc has kotlinc's options to set them (-Xjsr305,
+// -Xjspecify-annotations and -Xnullability-annotations; see jsr305Flags,
+// jspecifyFlags and nullabilityFlags), but not ANNOTATIONS_PATH's.
 func foreignSkip(t *test) string {
 	if !strings.HasPrefix(t.path, foreignSuite) {
 		return ""
 	}
-	for _, d := range []struct{ name, def string }{{"JSPECIFY_STATE", "strict"}, {"JSR305_GLOBAL_REPORT", "warn"}} {
-		for _, v := range t.values(d.name) {
-			if v != d.def {
-				return d.name + ": " + v
-			}
-		}
+	if t.has("ANNOTATIONS_PATH") {
+		return "ANNOTATIONS_PATH"
 	}
-	for _, d := range []string{"JSR305_MIGRATION_REPORT", "JSR305_SPECIAL_REPORT", "NULLABILITY_ANNOTATIONS", "ANNOTATIONS_PATH"} {
-		if t.has(d) {
-			return d
-		}
-	}
-	// A JSR-305 annotation's own report level, which the test
-	// infrastructure's markup follows but kotlinc's command line, which
-	// the harness checks itself with (-kotlinc), doesn't.
 	for _, f := range t.files() {
-		if strings.Contains(f.text, "@UnderMigration") {
+		// A JSR-305 annotation's own report level, @UnderMigration's,
+		// which the test infrastructure's markup follows where the global
+		// level isn't warn and no under-migration level is set, but
+		// kotlinc's command line doesn't: there, -Xjsr305's global level
+		// is its under-migration level too.
+		if strings.Contains(f.text, "@UnderMigration") && !t.has("JSR305_MIGRATION_REPORT") && slices.ContainsFunc(t.values("JSR305_GLOBAL_REPORT"), func(v string) bool { return v != "warn" }) {
 			return "@UnderMigration"
-		}
-		// Annotations that the test infrastructure takes from Maven, not
-		// from the checkout's sources.
-		for _, pkg := range []string{"io.vertx.codegen.annotations", "jakarta.annotation"} {
-			if strings.Contains(f.text, "import "+pkg) {
-				return pkg + " not in the checkout"
-			}
 		}
 	}
 	return ""
+}
+
+// jsr305Flags returns the -Xjsr305 flags of test t's JSR-305 directives,
+// for both compilers, as kotlinc's JvmForeignAnnotationsConfigurator sets
+// them: JSR305_GLOBAL_REPORT's level, JSR305_MIGRATION_REPORT's as
+// under-migration, and JSR305_SPECIAL_REPORT's annotations' (MyNonnull:strict).
+func jsr305Flags(t *test) []string {
+	var flags []string
+	for _, v := range t.values("JSR305_GLOBAL_REPORT") {
+		flags = append(flags, "-Xjsr305="+v)
+	}
+	for _, v := range t.values("JSR305_MIGRATION_REPORT") {
+		flags = append(flags, "-Xjsr305=under-migration:"+v)
+	}
+	for _, v := range t.values("JSR305_SPECIAL_REPORT") {
+		flags = append(flags, "-Xjsr305=@"+v)
+	}
+	return flags
+}
+
+// jspecifyFlags returns the -Xjspecify-annotations flag of test t's
+// JSPECIFY_STATE, for both compilers, as kotlinc's
+// JvmForeignAnnotationsConfigurator sets the level of jSpecify's
+// annotations by it, of foreignSuite or not (tests/smartCasts/kt87278/
+// sets it).
+func jspecifyFlags(t *test) []string {
+	var flags []string
+	for _, v := range t.values("JSPECIFY_STATE") {
+		flags = append(flags, "-Xjspecify-annotations="+v)
+	}
+	return flags
+}
+
+// nullabilityFlags returns the -Xnullability-annotations flags of test
+// t's NULLABILITY_ANNOTATIONS, for both compilers, as kotlinc's
+// JvmForeignAnnotationsConfigurator sets the annotations' report levels
+// by it: a list separated by commas of @fq.name:level.
+func nullabilityFlags(t *test) []string {
+	var flags []string
+	for _, v := range t.values("NULLABILITY_ANNOTATIONS") {
+		for item := range strings.SplitSeq(v, ",") {
+			if item = strings.TrimSpace(item); item != "" {
+				flags = append(flags, "-Xnullability-annotations="+item)
+			}
+		}
+	}
+	return flags
 }
 
 // buildForeign compiles the annotations of foreignRoots and JSR-305's in
@@ -83,6 +126,19 @@ func (c *compiler) buildForeign(kotlin, work string) error {
 		return err
 	}
 	cp := []string{jsr}
+	stubSrc := filepath.Join(work, "foreign", "stubs-src")
+	if err := os.RemoveAll(stubSrc); err != nil {
+		return err
+	}
+	if err := os.CopyFS(stubSrc, foreignStubs); err != nil {
+		return err
+	}
+	stubs := filepath.Join(work, "foreign", "stubs")
+	if ok, err := c.javacTree(stubSrc, stubs, nil); err != nil {
+		return err
+	} else if ok {
+		cp = append(cp, stubs)
+	}
 	if c.annotationsJVM != "" {
 		// And kotlin-annotations-jvm, which the configurator adds
 		// (jvmAnnotationsForTests), whose @UnderMigration the test

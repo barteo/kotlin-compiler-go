@@ -296,6 +296,7 @@ func (c *Checker) checkSecondaries(d *syntax.ClassDecl) {
 				want = sup
 			}
 			n := len(c.errs)
+			c.delegCall = x
 			c.resolve(x, cands, want, nil)
 			if sc.ToThis && len(c.errs) == n {
 				resolved[sc] = true

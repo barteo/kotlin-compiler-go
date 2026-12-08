@@ -1,0 +1,14 @@
+disk@42
+[a, b, c, d]
+{one=1, two=2}
+{one=1, two=2}
+[]
+disk@42 true true 1
+true hello, ada
+a.zip via disk@42
+bob eve true 0 1
+hello, bob
+8080 ada
+disk@42 8080
+Optional[text] Optional.empty Optional[text] Optional.empty
+text 4

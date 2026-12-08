@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -316,9 +317,14 @@ func (o *optPass) extNamed(name string) *types.ClassSym {
 }
 
 // depr is a deprecation: its level, WARNING, ERROR or HIDDEN, and its
-// message. The zero depr is no deprecation.
+// message. The zero depr is no deprecation. since is set on that of a
+// declaration of the class path whose @SinceKotlin version the API
+// version doesn't reach: the version.
 type depr struct {
-	level, msg string
+	level, msg, since string
+	// req and cur are those of a version requirement's deprecation:
+	// types.Deprecation's Requires and Current.
+	req, cur string
 }
 
 // isError reports whether the deprecation's level is ERROR or HIDDEN.
@@ -338,7 +344,7 @@ func deprecationLevel(d *types.Deprecation) depr {
 	if d == nil || d.Level == "" {
 		return depr{}
 	}
-	return depr{d.Level, d.Message}
+	return depr{d.Level, d.Message, d.Since, d.Requires, d.Current}
 }
 
 // annMarkers returns the markers among annotations as whose
@@ -550,6 +556,10 @@ func (o *optPass) optsIn(scope [][]syntax.Annotation, m *optMarker, inherit bool
 			return true
 		}
 	}
+	if m.qual == "kotlin.ExperimentalCollectionLiteralsApi" && o.u.features.On(langfeat.CollectionLiterals) {
+		// As kotlinc, collection literals on opt in to their API.
+		return true
+	}
 	for _, as := range scope {
 		for i := range as {
 			a := &as[i]
@@ -720,6 +730,27 @@ func (w *optWalker) deprecatedUse(p syntax.Pos, name string, d depr) {
 	if d.level == "" {
 		return
 	}
+	if d.since != "" {
+		w.errorf(p, "API_NOT_AVAILABLE", "This declaration is only available in Kotlin %s and newer versions and cannot be used with the specified API version %s.", d.since, w.c.u.ext.apiVersion())
+		return
+	}
+	if d.req != "" {
+		// kotlinc's reportVersionRequirementDeprecation, whose error
+		// can't be suppressed.
+		msg := ""
+		if d.msg != "" {
+			msg = " " + d.msg
+			if !strings.HasSuffix(msg, ".") {
+				msg += "."
+			}
+		}
+		if d.isError() {
+			w.errorf(p, "VERSION_REQUIREMENT_DEPRECATION_ERROR", "'%s' is only available since Kotlin %s and cannot be used in Kotlin %s.%s", name, d.req, d.cur, msg)
+		} else {
+			w.warnf(p, "VERSION_REQUIREMENT_DEPRECATION", "'%s' is only available since Kotlin %s and should not be used in Kotlin %s.%s", name, d.req, d.cur, msg)
+		}
+		return
+	}
 	if d.isError() {
 		if !w.suppressed("DEPRECATION_ERROR") {
 			w.errorf(p, "DEPRECATION_ERROR", "'%s' is deprecated with level %s", name, d.level)
@@ -760,6 +791,15 @@ func (w *optWalker) warnf(p syntax.Pos, name, format string, args ...any) {
 // typeRef checks the classifiers a type reference names.
 func (w *optWalker) typeRef(ref *syntax.TypeRef) {
 	refTypes(ref, func(r *syntax.TypeRef) {
+		// An annotation class that needs opt-in, used as a type's
+		// annotation, @A T.
+		for i := range r.Annotations {
+			if a := &r.Annotations[i]; !a.Implicit {
+				if cls := w.o.annClass(a); cls != nil {
+					w.require(annotationNamePos(a), w.o.classMarkers(cls))
+				}
+			}
+		}
 		k, ok := w.o.u.typeUses.Load(r)
 		if !ok {
 			return
@@ -805,6 +845,11 @@ func (w *optWalker) classLitDeprecation(n *syntax.ClassLit) {
 		return
 	}
 	cls := n.Class.C
+	if d := classDepr(cls); d.since != "" && cls.External {
+		// A class of a later API version (API_NOT_AVAILABLE).
+		w.deprecatedUse(id.P, cls.DisplayName(), d)
+		return
+	}
 	if _, ok := cls.Decl.(*syntax.ClassDecl); ok && cls.Outer == nil && id.Name == cls.DisplayName() {
 		if d := classDepr(cls); d.level != "" && !d.isError() {
 			w.deprecatedUse(id.P, cls.DisplayName(), d)
@@ -837,7 +882,7 @@ func (w *optWalker) qualifierDeprecation(q syntax.Expr, cls *types.ClassSym) {
 			}
 			name, p, next = x.Name, x.P, x.X
 		case *syntax.Ident:
-			if x.Sym != nil {
+			if x.Sym != nil || x.Implicit {
 				return
 			}
 			name, p = x.Name, x.P
@@ -954,8 +999,13 @@ func (w *optWalker) annotationErrors(as []syntax.Annotation) {
 		cls := w.o.annClass(a)
 		if cls != nil {
 			w.kotlinActual(annotationNamePos(a), cls)
-			// A deprecated annotation class, used as an annotation.
-			w.deprecatedUse(annotationNamePos(a), cls.DisplayName(), notHidden(classDepr(cls)))
+			// A deprecated annotation class, used as an annotation, or
+			// one of a later API version (API_NOT_AVAILABLE).
+			if d := classDepr(cls); d.since != "" {
+				w.deprecatedUse(annotationNamePos(a), cls.DisplayName(), d)
+			} else {
+				w.deprecatedUse(annotationNamePos(a), cls.DisplayName(), notHidden(d))
+			}
 		}
 		if a.Is("OptIn") && !a.Implicit {
 			w.optInArgs(a)
@@ -975,14 +1025,26 @@ func (w *optWalker) annotationErrors(as []syntax.Annotation) {
 			}
 		}
 		for _, arg := range versions {
-			if arg == nil || len(arg.Toks) != 1 || arg.Toks[0].Kind != syntax.STRING {
+			if arg == nil {
+				continue
+			}
+			// @SinceKotlin(VERSION) of a const val VERSION = "...",
+			// which is an error, but kotlinc evaluates it for the
+			// warning.
+			if t, ok := singleToken(arg.Toks); ok && t.Kind == syntax.IDENT && a.Is("SinceKotlin") {
+				if s, ok := w.c.fileConstString(t.Text); ok && kotlinVersion.MatchString(s) && w.c.newerThanAPI(s) {
+					w.c.warnf(t.Pos, "NEWER_VERSION_IN_SINCE_KOTLIN", "the version is greater than the specified API version %s", w.c.u.ext.apiVersion())
+				}
+				continue
+			}
+			if len(arg.Toks) != 1 || arg.Toks[0].Kind != syntax.STRING {
 				continue
 			}
 			s, ok := literalString(arg.Toks[0])
 			if ok && !kotlinVersion.MatchString(s) {
 				w.errorf(arg.Toks[0].Pos, "ILLEGAL_KOTLIN_VERSION_STRING_VALUE", "invalid Kotlin version %q: it must be major.minor or major.minor.patch", s)
-			} else if ok && a.Is("SinceKotlin") && newerThanAPI(s) {
-				w.c.warnf(arg.Toks[0].Pos, "NEWER_VERSION_IN_SINCE_KOTLIN", "the version is greater than the specified API version %s", apiVersion)
+			} else if ok && a.Is("SinceKotlin") && w.c.newerThanAPI(s) {
+				w.c.warnf(arg.Toks[0].Pos, "NEWER_VERSION_IN_SINCE_KOTLIN", "the version is greater than the specified API version %s", w.c.u.ext.apiVersion())
 			}
 		}
 	}
@@ -1568,7 +1630,22 @@ func (w *optWalker) node(n any) {
 }
 
 func (w *optWalker) visit(n any) bool {
-	if as := w.c.file.Annotated[n]; len(as) > 0 && w.entered != n {
+	as := w.c.file.Annotated[n]
+	if len(as) == 0 {
+		as = w.c.argAnnotations[n] // in an annotation's argument
+	}
+	if scope := w.c.argScopes[n]; len(scope) > 0 && len(as) == 0 && w.entered != n {
+		// In an annotated expression of an annotation's argument,
+		// reached through the annotation's values.
+		w.push(scope)
+		prev := w.entered
+		w.entered = n
+		syntax.Inspect(n, w.visit)
+		w.entered = prev
+		w.pop()
+		return false
+	}
+	if len(as) > 0 && w.entered != n {
 		w.annotationErrors(as)
 		if _, ok := n.(*syntax.VarStmt); ok {
 			w.markerTargetErrors(as, true)
@@ -1642,7 +1719,15 @@ func (w *optWalker) visit(n any) bool {
 		w.typeRef(n.Ref)
 		w.inClassLit = false
 		if n.Ref == nil && n.X != nil && !n.Bound && n.Class.K == types.Class {
-			// A class named as an expression, RequiresOptIn::class.
+			// A class named as an expression, RequiresOptIn::class, in
+			// the scope of its annotations: (@OptIn(M::class) C)::class.
+			as := w.c.file.Annotated[n.X]
+			if len(as) == 0 {
+				as = w.c.argAnnotations[n.X]
+			}
+			w.push(append(slices.Clip(w.c.argScopes[n.X]), as...))
+			w.require(n.X.Pos(), w.o.classMarkers(n.Class.C))
+			w.pop()
 			w.kotlinActual(n.X.Pos(), n.Class.C)
 			w.annotationAsType(n.X.Pos(), n.Class.C, false)
 			w.classLitDeprecation(n)
@@ -1726,6 +1811,25 @@ func (w *optWalker) call(n *syntax.Call) {
 		}
 	}
 	w.javaPrivateKotlin(n, p)
+	if cls := w.c.invokeClasses[n]; cls != nil {
+		// C() of a class's static invoke operator: the class is named.
+		w.require(p, w.o.classMarkers(cls))
+		w.deprecatedUse(p, cls.DisplayName(), classDepr(cls))
+	}
+	if a := w.c.invokeAliases[n]; a != nil {
+		// A() of the invoke operator of what typealias A expands to.
+		w.require(p, w.o.aliasMarkers(a, 0))
+		if d, ok := a.Decl.(*syntax.TypeAliasDecl); ok {
+			w.deprecatedUse(p, a.Name, notHidden(deprecation(d.Annotations)))
+		}
+	}
+	if m, ok := n.Fun.(*syntax.Member); ok && n.CL {
+		// A collection literal resolved through a companion object,
+		// whose deprecation kotlinc reports at the literal.
+		if id, ok := m.X.(*syntax.Ident); ok && id.Implicit && id.Object != nil {
+			w.object(id.Object, n.P)
+		}
+	}
 	if n.Ctor != nil {
 		w.kotlinActual(n.Pos(), n.Ctor)
 		w.require(p, w.o.classMarkers(n.Ctor))
@@ -1763,7 +1867,7 @@ func (w *optWalker) call(n *syntax.Call) {
 			w.require(p, w.ctorMarkers(n.Sym))
 			level = level.or(w.ctorDeprecation(n.Sym))
 		}
-		if alias != nil && level.level != "" && !level.isError() {
+		if alias != nil && level.level != "" && !level.isError() && level.req == "" {
 			// A class or constructor deprecated with level WARNING that
 			// a typealias names: kotlinc warns of the expansion.
 			w.warnf(p, "TYPEALIAS_EXPANSION_DEPRECATION", "the expansion of typealias '%s' uses '%s', which is deprecated", alias.Name, n.Ctor.DisplayName())
@@ -1806,7 +1910,7 @@ func (w *optWalker) call(n *syntax.Call) {
 	}
 	if n.Sym == nil && charToNumber(n) {
 		// Char's conversions to numbers, built in: 'c'.toInt().
-		w.deprecatedUse(p, n.Fun.(*syntax.Member).Name, depr{"WARNING", "Conversion of Char to Number is deprecated. Use Char.code property instead."})
+		w.deprecatedUse(p, n.Fun.(*syntax.Member).Name, depr{level: "WARNING", msg: "Conversion of Char to Number is deprecated. Use Char.code property instead."})
 	}
 	if n.Sym == nil || n.Invoke {
 		return
@@ -1820,7 +1924,7 @@ func (w *optWalker) call(n *syntax.Call) {
 	if w.c.deprecatedListSort(n.Sym) && !superCall(n) && !w.suppressed("DEPRECATION_ERROR") {
 		w.errorf(p, "DEPRECATION_ERROR", "'sort' is deprecated with level ERROR: use sortWith(comparator) instead")
 	}
-	if w.c.hiddenJDKMember(n.Sym) && !superCall(n) || sinceKotlinHidden(n.Sym) {
+	if w.c.hiddenJDKMember(n.Sym) && !superCall(n) || w.c.sinceKotlinHidden(n.Sym) {
 		w.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference: %s", n.Sym.Name)
 		return
 	}
@@ -1938,6 +2042,12 @@ func (w *optWalker) funNamed(f *types.FunSym, name string, p syntax.Pos, t types
 		ms = append(ms, w.o.typeMarkers(t)...)
 	}
 	w.require(p, ms)
+	if level.since != "" && !w.hiddenOff {
+		// A function or accessor of the class path later than the API
+		// version: K2's FutureApiDeprecationInfo hides it, unresolved.
+		w.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
+		return
+	}
 	w.deprecatedUse(p, name, level.or(w.c.jdkOverrideDepr(f)))
 }
 
@@ -2123,7 +2233,17 @@ func (w *optWalker) variable(v *types.VarSym, p syntax.Pos, write bool) {
 		}
 	case types.Local, types.Param:
 		if !write {
-			w.require(p, w.o.typeMarkers(v.Type))
+			ms := w.o.typeMarkers(v.Type)
+			if ref := declaredTypeRef(v); ref != nil {
+				// The typealiases it is written with, which its type
+				// doesn't keep: val s: Typealias, as K2's abbreviation.
+				for _, m := range w.o.refMarkers(ref, 0) {
+					if !slices.Contains(ms, m) {
+						ms = append(ms, m)
+					}
+				}
+			}
+			w.require(p, ms)
 		}
 	case types.Static:
 		if !write {
@@ -2131,6 +2251,20 @@ func (w *optWalker) variable(v *types.VarSym, p syntax.Pos, write bool) {
 		}
 		w.deprecatedUse(p, v.Name, w.staticDepr(v))
 	}
+}
+
+// declaredTypeRef returns the type written for local or parameter v, or
+// nil.
+func declaredTypeRef(v *types.VarSym) *syntax.TypeRef {
+	switch d := v.Decl.(type) {
+	case *syntax.VarStmt:
+		if d.Sym == v {
+			return d.Type
+		}
+	case *syntax.Param:
+		return d.Type
+	}
+	return nil
 }
 
 // staticDepr returns the deprecation of v, a static field or an enum
@@ -2200,7 +2334,7 @@ func (w *optWalker) ident(n *syntax.Ident) {
 		w.memberAccess(n.Member, write)
 		w.hiddenOff = false
 	}
-	if n.Object != nil {
+	if n.Object != nil && !n.Implicit {
 		w.object(n.Object, n.P)
 		w.aliasObject(n.Name, n.Object, n.P)
 	}
@@ -2304,7 +2438,7 @@ func (w *optWalker) member(n *syntax.Member) {
 	if n.Object != nil {
 		w.object(n.Object, n.P)
 	}
-	if n.Static != nil && n.X != nil {
+	if id, ok := n.X.(*syntax.Ident); n.Static != nil && n.X != nil && !(ok && id.Implicit) {
 		// The class of a static member: JavaClass.f().
 		w.require(n.X.Pos(), w.o.classMarkers(n.Static))
 		w.deprecatedUse(n.X.Pos(), n.Static.DisplayName(), classDepr(n.Static))
@@ -2331,6 +2465,9 @@ func (w *optWalker) object(cls *types.ClassSym, p syntax.Pos) {
 	w.require(p, w.o.classMarkers(cls))
 	w.annotationAsType(p, cls, true)
 	level := classDepr(cls)
+	if v := w.c.sinceKotlinClassVersion(cls); v != "" {
+		level = depr{level: "HIDDEN", since: v} // a companion of the program's newer than the API version
+	}
 	if o := cls.CompanionOf; o != nil {
 		if d := classDepr(o); level.or(d) != level {
 			cls, level = o, d
@@ -2402,8 +2539,5 @@ func notHidden(d depr) depr {
 	return d
 }
 
-// apiVersion is the API version kotlinc 2.5 compiles against by default.
-const apiVersion = classfile.APIVersion
-
-// newerThanAPI reports whether version v is later than apiVersion.
-func newerThanAPI(v string) bool { return classfile.LaterThanAPI(v) }
+// newerThanAPI reports whether version v is later than the API version.
+func (c *Checker) newerThanAPI(v string) bool { return classfile.LaterThan(v, c.u.ext.apiVersion()) }

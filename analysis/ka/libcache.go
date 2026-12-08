@@ -66,7 +66,7 @@ func acquire(cfg Config) (*shared, error) {
 	// opening the same library at once share the first one listed.
 	cp, lib, err := driver.OpenLibrary(driver.Options{
 		JDKHome: cfg.JDKHome, NoJDK: cfg.NoJDK, ClassPath: cfg.ClassPath, FriendPaths: cfg.FriendPaths, KeepHidden: true, JavaTypes: true,
-		ModuleName: cfg.ModuleName, Jobs: max(cfg.Jobs, 1), OptIns: cfg.OptIns,
+		ModuleName: cfg.ModuleName, JVMDefaultCompat: true, Jobs: max(cfg.Jobs, 1), OptIns: cfg.OptIns,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("ka: %w", err)
@@ -127,11 +127,14 @@ func (s *shared) release() error {
 }
 
 // Trim closes the libraries no session or model uses, which are
-// otherwise kept for the next session, with their checks.
+// otherwise kept for the next session, with their checks, and the jars
+// and JDK images no open class path lists (classpath.CloseUnused).
 func Trim() error {
 	libraries.mu.Lock()
 	defer libraries.mu.Unlock()
-	return trimLocked(0)
+	err := trimLocked(0)
+	classpath.CloseUnused()
+	return err
 }
 
 // trimLocked closes the least recently used unused libraries past

@@ -136,7 +136,8 @@ func noIdentity(t types.Type) bool {
 // has no consistent identity, as kotlinc does
 // (SYNCHRONIZED_BLOCK_ON_VALUE_CLASS_OR_PRIMITIVE): synchronized(1) {}
 // locks a new box each time. A nullable primitive, Int?, is a box and
-// isn't reported, but a nullable value class, V?, is.
+// isn't reported, nor is a platform one, Int!, which only warns (see
+// synchronizedValueBased), but a nullable value class, V?, is.
 func (c *Checker) synchronizedLocks() {
 	walkCode(c.file.Decls, func(n any) bool {
 		x, ok := n.(*syntax.Call)
@@ -152,10 +153,28 @@ func (c *Checker) synchronizedLocks() {
 				continue
 			}
 			t := a.Type()
-			if t.N && types.IsPrimitiveKind(t.K) || !noIdentity(t) {
+			if (t.N || t.P) && types.IsPrimitiveKind(t.K) || !noIdentity(t) {
 				continue
 			}
 			c.errorf(syntax.StartPos(a), "SYNCHRONIZED_BLOCK_ON_VALUE_CLASS_OR_PRIMITIVE_ERROR", "synchronizing on '%s' is forbidden", t)
+		}
+		return true
+	})
+}
+
+// polymorphicSpreads reports a spread argument of a signature-polymorphic
+// call, as mh.invokeExact(*args), whose descriptor the arguments' types
+// give, as kotlinc's FirJvmPolymorphicSignatureCallChecker does.
+func (c *Checker) polymorphicSpreads() {
+	walkCode(c.file.Decls, func(n any) bool {
+		x, ok := n.(*syntax.Call)
+		if !ok || x.Sym == nil || x.Invoke || !x.Sym.Polymorphic {
+			return true
+		}
+		for _, a := range x.Args {
+			if sp, ok := a.(*syntax.Spread); ok {
+				c.errorf(sp.P, "SPREAD_ON_SIGNATURE_POLYMORPHIC_CALL_ERROR", "spread operator is prohibited for arguments to signature-polymorphic calls")
+			}
 		}
 		return true
 	})

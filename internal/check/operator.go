@@ -53,12 +53,21 @@ var operatorArity = map[string]int{
 
 // checkOperatorDecl checks a function declared operator: its name must be
 // one of an operator, and it must take the operator's parameters.
-func (c *Checker) checkOperatorDecl(d *syntax.FunDecl, owner *types.ClassSym) {
+func (c *Checker) checkOperatorDecl(d *syntax.FunDecl, owner *types.ClassSym, static bool) {
+	if d.Name == "of" {
+		c.checkOperatorOf(d, owner, static)
+		return
+	}
 	n, ok := operatorArity[d.Name]
 	if !ok {
 		if k, err := strconv.Atoi(strings.TrimPrefix(d.Name, "component")); err == nil && k > 0 && strings.HasPrefix(d.Name, "component") {
 			n, ok = 0, true
 		}
+	}
+	if d.Contexts != nil && (d.Name == "getValue" || d.Name == "setValue" || d.Name == "provideDelegate") {
+		// As K2's FirContextParametersDeclarationChecker, besides the
+		// modifier's checks.
+		c.errorf(d.ContextP, "UNSUPPORTED", "context parameters on delegation operators are unsupported")
 	}
 	switch {
 	case !ok:
@@ -66,7 +75,9 @@ func (c *Checker) checkOperatorDecl(d *syntax.FunDecl, owner *types.ClassSym) {
 	case d.Name == "mod" || d.Name == "modAssign":
 		// % calls rem, and %= remAssign: mod is an operator no longer.
 		c.errorf(d.P, "INAPPLICABLE_OPERATOR_MODIFIER", "'operator' modifier is inapplicable on this function: illegal function name")
-	case owner == nil && d.Recv == nil:
+	case static && d.Name != "invoke", owner == nil && d.Recv == nil && !static:
+		// A companion block's member or a companion extension has no
+		// receiver at all: only invoke, C(), is an operator of it.
 		c.errorf(d.P, "INAPPLICABLE_OPERATOR_MODIFIER", "'operator' modifier is inapplicable on this function: must be a member or an extension function")
 	case n >= 0 && len(d.Params) != n && !((d.Name == "inc" || d.Name == "dec") && defaultsOnly(d.Params)):
 		c.errorf(d.P, "INAPPLICABLE_OPERATOR_MODIFIER", "'operator' modifier is inapplicable on this function: must have %s", countParams(n))
@@ -396,6 +407,13 @@ func (c *Checker) indexCompound(p syntax.Pos, ix *syntax.Index, assignOp string,
 		ix.Args[i] = checked(a, ts[i])
 	}
 	if xt.NonNull().IsArray() && len(ts) == 1 && (ts[0].K == types.Int || ts[0].K == types.Invalid) {
+		if assignOp != "" && ts[0].K == types.Int && !xt.N && types.ArrayElem(xt).K == types.Invalid {
+			// a[0] += v for an array of an error type, as Array(1) {
+			// unresolved() }: K2 finds neither a[0].plusAssign(v) nor
+			// a[0] = a[0].plus(v), and reports the operator (KT-84061),
+			// though not a member of the error type elsewhere.
+			c.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference: %s", assignOp)
+		}
 		return nil, nil, false
 	}
 	recv := c.temp(p, "array", ix.X, xt)
@@ -631,6 +649,14 @@ func (c *Checker) compoundOp(s *syntax.Assign, tt, want types.Type, mutable bool
 			c.unresolvedArg(s.Value)
 			return false
 		}
+		if name := assignName; c.objectOperator(recv, c.classOf(rt), name) || c.objectOperator(recv, c.classOf(rt), opName) {
+			if !c.objectOperator(recv, c.classOf(rt), name) {
+				name = opName
+			}
+			c.errorf(s.P, "NOT_FUNCTION_AS_OPERATOR", "object '%s' cannot be used as operator", name)
+			c.unresolvedArg(s.Value)
+			return false
+		}
 		if c.opProperty(recv, rt, assignName, s.Value) {
 			// x.plusAssign is an extension property of a function type:
 			// kotlinc resolves x.plusAssign(v) to its invoke, which isn't
@@ -796,6 +822,27 @@ func (c *Checker) opProperty(recv syntax.Expr, rt types.Type, name string, args 
 	pt, ok := c.extProp(probe, rt)
 	c.errs = c.errs[:n]
 	return ok && c.invokableWith(pt, &syntax.Call{Args: args})
+}
+
+// objectOperator reports whether an operator call of the function name
+// on recv, which names object cls, resolves to the invoke operator of an
+// object nested in cls and named name, as kotlinc resolves A + 1 for
+// object A { object plus { operator fun invoke(x: Int) } }: an object
+// isn't an operator, as kotlinc's NOT_FUNCTION_AS_OPERATOR. The class
+// mustn't have a function of the name, which the call takes first.
+func (c *Checker) objectOperator(recv syntax.Expr, cls *types.ClassSym, name string) bool {
+	for {
+		ch, ok := recv.(*syntax.Checked)
+		if !ok {
+			break
+		}
+		recv = ch.X
+	}
+	if cls == nil || !cls.Object || c.classRef(recv) != cls || len(c.javaMethods(cls, name)) > 0 {
+		return false
+	}
+	n := c.nestedOf(cls, name)
+	return n != nil && n.Object && c.hasOperatorNamed(types.ClassType(n), "invoke")
 }
 
 // hasOperatorNamed reports whether type t has an operator function named

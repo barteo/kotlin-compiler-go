@@ -447,6 +447,11 @@ type Class struct {
 	Name       string
 	Super      string
 	SourceFile string
+	// SMAP is the class's source map, if code inlined into it has lines
+	// of other files: it is written to the SourceDebugExtension
+	// attribute, and to the @kotlin.jvm.internal.SourceDebugExtension
+	// annotation, as kotlinc writes them, if it maps any.
+	SMAP       *SMAP
 	Interfaces []string
 	// InnerClasses are the entries of the InnerClasses attribute: the
 	// class itself if it is nested, and the nested classes it declares
@@ -602,6 +607,9 @@ func (m MemberRef) SetDefault(v ElementValue) { m.m.deflt = &v }
 // Deprecate gives the member the Deprecated attribute.
 // AddAccess adds access flags to the member.
 func (m MemberRef) AddAccess(flags uint16) { m.m.access |= flags }
+
+// RemoveAccess clears access flags of the member.
+func (m MemberRef) RemoveAccess(flags uint16) { m.m.access &^= flags }
 
 func (m MemberRef) Deprecate() { m.m.deprecated = true }
 
@@ -785,6 +793,19 @@ func (c *Class) Bytes() []byte {
 		b = u2(u4(u2(b, name), 2), c.Utf8(c.SourceFile))
 		n++
 	}
+	anns := c.anns
+	if c.SMAP.Inlined() {
+		smap := c.SMAP.String()
+		b = append(u2(b, c.Utf8("SourceDebugExtension")), byte(len(smap)>>24), byte(len(smap)>>16), byte(len(smap)>>8), byte(len(smap)))
+		b = append(b, smap...)
+		n++
+		var chunks []ElementValue
+		for _, ch := range smapChunks(smap) {
+			chunks = append(chunks, ElementValue{Tag: 's', Const: ch})
+		}
+		anns.invisible = append(slices.Clip(anns.invisible), Annotation{Type: "Lkotlin/jvm/internal/SourceDebugExtension;",
+			Values: []ElementPair{{Name: "value", Value: ElementValue{Tag: '[', Elems: chunks}}}})
+	}
 	// The InnerClasses attribute's place: it is encoded last, as it lists
 	// the nested classes the other attributes' constants name.
 	innerAt := len(b)
@@ -802,7 +823,7 @@ func (c *Class) Bytes() []byte {
 		b = u2(u2(u4(u2(b, name), 4), c.Class(e.Class)), m)
 		n++
 	}
-	b, k := c.appendAnnotationAttrs(b, c.anns)
+	b, k := c.appendAnnotationAttrs(b, anns)
 	n += k
 	if len(c.Permitted) > 0 {
 		var at int

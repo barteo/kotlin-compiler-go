@@ -95,6 +95,21 @@ var charSequenceJDKMembers = map[string]bool{
 	"codePoints()Ljava/util/stream/IntStream;": true,
 }
 
+// kotlinStringMembers returns the methods of ms, the instance methods of
+// java.lang.String and its supertypes of one name, that are members of
+// kotlin.String: compareTo and subSequence, which it declares, and
+// stringJDKMembers'. String's other JDK methods aren't, as JDK 11's
+// repeat(int): "ab".repeat(3) is kotlin.text's extension.
+func kotlinStringMembers(ms []*types.FunSym) []*types.FunSym {
+	out := stringJDKMembers(ms)
+	for _, f := range ms {
+		if !f.Static && (f.Name == "compareTo" || f.Name == "subSequence") {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
 // stringJDKMembers returns the methods of ms, the instance methods of
 // java.lang.String and its supertypes of one name, that are kotlin.String's
 // members: those of charSequenceJDKMembers, String's overrides included.

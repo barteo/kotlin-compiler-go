@@ -345,6 +345,35 @@ func (c *Checker) implVisibilitiesDiffer(n int, at func(i int) (syntax.Visibilit
 	return false
 }
 
+// maxVisibility returns the most visible of the visibilities that at
+// gives of members gr, those for which it is set, as kotlinc chooses an
+// intersection override's: false if two of them, protected and
+// internal, can't be compared and none is more visible than both.
+func maxVisibility(gr []superProp, at func(o superProp) (syntax.Visibility, bool)) (syntax.Visibility, bool) {
+	var best []syntax.Visibility
+	for _, o := range gr {
+		v, ok := at(o)
+		if !ok {
+			continue
+		}
+		keep := true
+		best = slices.DeleteFunc(best, func(b syntax.Visibility) bool {
+			cmp, ok := compareVisibility(v, b)
+			if ok && cmp <= 0 {
+				keep = false
+			}
+			return ok && cmp > 0
+		})
+		if keep {
+			best = append(best, v)
+		}
+	}
+	if len(best) != 1 {
+		return syntax.Public, len(best) == 0
+	}
+	return best[0], true
+}
+
 // classKind describes a class in a message: class 'A', interface 'I', or
 // object.
 func classKind(cls *types.ClassSym) string {
@@ -462,7 +491,9 @@ func (c *Checker) checkInheritedProps(d *syntax.ClassDecl, reported map[string]b
 		if classMembers > 0 && classImpls == 0 {
 			impls = 0 // an abstract member of a class isn't implemented by an interface's
 		}
-		// A weaker setter is only warned about (KT-66046).
+		// A weaker or incomparable setter is only warned about
+		// (KT-66046): kotlinc's _WARNING forms, of an intersection
+		// override's accessor whose visibility isn't the property's.
 		if impls == 1 {
 			q := gr[impl]
 			for _, o := range gr {
@@ -471,11 +502,30 @@ func (c *Checker) checkInheritedProps(d *syntax.ClassDecl, reported map[string]b
 				}
 				if cmp, ok := compareVisibility(o.vis, q.vis); ok && cmp > 0 {
 					c.errorf(d.P, "CANNOT_WEAKEN_ACCESS_PRIVILEGE", "cannot weaken access privilege '%s' for '%s' in '%s'", visibilityName(q.vis), name, q.owner.DisplayName())
+				} else if !ok {
+					// protected and internal, neither weaker.
+					c.errorf(d.P, "CANNOT_CHANGE_ACCESS_PRIVILEGE", "cannot change access privilege '%s' for '%s' in '%s'", visibilityName(q.vis), name, o.owner.DisplayName())
 				} else if o.mutable && q.mutable && !q.inheritsSetter && !o.inheritsSetter {
 					if cmp, ok := compareVisibility(o.setterVis, q.setterVis); ok && cmp > 0 {
 						c.warnf(d.P, "CANNOT_WEAKEN_ACCESS_PRIVILEGE_WARNING", "cannot weaken access privilege '%s' for '%s' in '%s'", visibilityName(q.setterVis), name, q.owner.DisplayName())
+					} else if !ok {
+						c.warnf(d.P, "CANNOT_CHANGE_ACCESS_PRIVILEGE_WARNING", "cannot change access privilege '%s' for '%s' in '%s'. This will be prohibited in the future.", visibilityName(q.setterVis), name, o.owner.DisplayName())
 					}
 				}
+			}
+		}
+		if impls == 0 && classMembers == 0 {
+			// Abstract members of interfaces alone: the intersection
+			// override has the most visible of their visibilities, which
+			// protected and internal don't have (CANNOT_INFER_VISIBILITY),
+			// nor, of its setter only, the vars' setters (the warning).
+			if _, ok := maxVisibility(gr, func(o superProp) (syntax.Visibility, bool) { return o.vis, true }); !ok {
+				c.errorf(d.P, "CANNOT_INFER_VISIBILITY", "cannot infer visibility for '%s'. Specify it explicitly.", name)
+				reported[name] = true
+				continue
+			}
+			if _, ok := maxVisibility(gr, func(o superProp) (syntax.Visibility, bool) { return o.setterVis, o.mutable }); !ok {
+				c.warnf(d.P, "CANNOT_INFER_VISIBILITY_WARNING", "cannot infer visibility for '%s'. Specify it explicitly. This will be prohibited in the future.", name)
 			}
 		}
 		if !cls.Abstract || d.Enum {
@@ -692,7 +742,7 @@ func (c *Checker) checkDelegatedMembers(d *syntax.ClassDecl) {
 // of JNullBase's @Nullable foo().
 func (c *Checker) inheritedRetNullability(g *types.FunSym) types.Type {
 	r := g.Ret
-	if !r.P || g.Static || g.Owner == nil || !isJavaClass(g.Owner) {
+	if !r.P || g.MergedRet || g.Static || g.Owner == nil || !isJavaClass(g.Owner) {
 		return r
 	}
 	g.Owner.Supertypes(func(s *types.ClassSym) bool {

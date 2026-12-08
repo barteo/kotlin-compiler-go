@@ -1,6 +1,7 @@
 package check
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -456,6 +457,9 @@ func (c *Checker) reifiedTypes(pos syntax.Pos, f *types.FunSym, sub types.Subst,
 		switch {
 		case tp.Reified && len(written) == len(f.TypeParams) && written[i].Type != nil && written[i].Type.And != nil:
 			c.errorf(written[i].P, "DEFINITELY_NON_NULLABLE_AS_REIFIED", "cannot use definitely-non-nullable type as a reified type argument")
+		case tp.Reified && (t.IsUnion() || t.K == types.Class && t.C == c.u.nonError && t.C != nil):
+			// A union type, String | E, or NonError has no class.
+			c.errorf(pos, "REIFIED_TYPE_FORBIDDEN_SUBSTITUTION", "cannot use '%s' as reified type parameter", t)
 		case tp.Reified && t.IsParam() && !t.Param().Reified && c.reifiedDeprecated(pos, tp.Name, t):
 		case tp.Reified && c.reifiedIntersection(pos, tp.Name, t):
 		case tp.Reified && t.IsParam() && !t.Param().Reified:
@@ -514,7 +518,7 @@ func (c *Checker) publicInline(d *syntax.FunDecl, cls *types.ClassSym) {
 		return // nor a member of a local class or an object expression
 	}
 	report := func(p syntax.Pos, what, name string, m *syntax.Modifiers) {
-		if m == nil || m.Find("", "PublishedApi") != nil {
+		if m == nil || m.PublishedAPI() != nil {
 			return
 		}
 		if m.Visibility == syntax.Private || m.Visibility == syntax.Internal {
@@ -524,6 +528,27 @@ func (c *Checker) publicInline(d *syntax.FunDecl, cls *types.ClassSym) {
 			}
 			c.errorf(p, diag, "public-API inline function cannot access non-public-API %s '%s'", what, name)
 		}
+	}
+	// companion checks a use at p of object k as a value by name: a
+	// companion object that isn't public API, named as itself or by its
+	// class (Companion, C3, typealias C3TA = C3), as kotlinc's
+	// FirInlineBodyResolvedQualifierChecker; not by a typealias of the
+	// companion itself.
+	companion := func(p syntax.Pos, name string, k *types.ClassSym) {
+		if k.Outer == nil || k.Outer.Companion != k || publicAPIClass(k) {
+			return
+		}
+		if _, ok := k.Decl.(*syntax.ClassDecl); !ok {
+			return
+		}
+		simple := func(k *types.ClassSym) string {
+			n := k.DisplayName()
+			return n[strings.LastIndexByte(n, '.')+1:]
+		}
+		if name != simple(k) && name != simple(k.Outer) && c.findClass(name) != k.Outer {
+			return
+		}
+		c.errorf(p, "NON_PUBLIC_CALL_FROM_PUBLIC_INLINE", "public-API inline function cannot access non-public-API companion object '%s'", simple(k))
 	}
 	// prop checks a use at p of property v, which mustn't be private or
 	// internal, nor a member of a class that isn't public API.
@@ -550,17 +575,78 @@ func (c *Checker) publicInline(d *syntax.FunDecl, cls *types.ClassSym) {
 			c.errorf(p, diag, "public-API inline function cannot access non-public-API property '%s'", v.Name)
 		}
 	}
+	// fun checks a call at p of function f, which mustn't be private or
+	// internal, nor a member of a class that isn't public API. A call
+	// that the tree has twice, as o[i] of o[i] += v, is reported once.
+	reported := map[syntax.Pos]map[*types.FunSym]bool{}
+	fun := func(p syntax.Pos, f *types.FunSym) {
+		if f == nil {
+			return
+		}
+		fd, ok := f.Decl.(*syntax.FunDecl)
+		if !ok || fd == d || f.Owner != nil && localType(types.ClassType(f.Owner)) || reported[p][f] {
+			return
+		}
+		if reported[p] == nil {
+			reported[p] = map[*types.FunSym]bool{}
+		}
+		reported[p][f] = true
+		n := len(c.errs)
+		report(p, "function", f.Name, &fd.Modifiers)
+		if f.Owner == nil || len(c.errs) > n {
+			return
+		}
+		if _, ok := f.Owner.Decl.(*syntax.ClassDecl); ok && !publicAPIClass(f.Owner) {
+			diag := "NON_PUBLIC_CALL_FROM_PUBLIC_INLINE"
+			if fd.Modifiers.Inline {
+				diag = "NON_PUBLIC_INLINE_CALL_FROM_PUBLIC_INLINE"
+			}
+			c.errorf(p, diag, "public-API inline function cannot access non-public-API function '%s'", f.Name)
+		}
+	}
 	var visit func(n any) bool
 	visit = func(n any) bool {
 		switch n := n.(type) {
 		case *syntax.ObjectExpr:
 			inspectClass(n.Decl, visit) // its class is copied too
 			return false
+		case *syntax.Destructure:
+			// A data class's componentN of an internal or private
+			// property, which @PublishedApi doesn't publish, of _ too:
+			// at its name.
+			if n.Form.NameBased() || len(n.Stmts) == 0 || n.Stmts[0].Sym == nil {
+				break
+			}
+			cls := c.classOf(n.Stmts[0].Sym.Type)
+			if cls == nil || localType(types.ClassType(cls)) {
+				break
+			}
+			if _, ok := cls.Decl.(*syntax.ClassDecl); !ok {
+				break
+			}
+			for i := range n.Names {
+				name := fmt.Sprintf("component%d", i+1)
+				for _, f := range cls.Methods[name] {
+					if f.Decl == nil && f.Owner == cls && len(f.Params) == 0 && (f.Private || f.Module != "") {
+						p := n.P
+						if i < len(n.NamesP) {
+							p = n.NamesP[i]
+						}
+						c.errorf(p, "NON_PUBLIC_CALL_FROM_PUBLIC_INLINE", "public-API inline function cannot access non-public-API function")
+					}
+				}
+			}
 		case *syntax.Ident:
 			if v := n.Sym; v != nil && (v.Kind == types.Prop || v.Kind == types.Global) {
 				prop(n.P, v)
 			}
+			if n.Object != nil {
+				companion(n.P, n.Name, n.Object)
+			}
 		case *syntax.Member:
+			if n.Object != nil {
+				companion(n.P, n.Name, n.Object)
+			}
 			if v := n.Prop; v != nil && (v.Kind == types.Prop || v.Kind == types.Global) {
 				prop(n.P, v)
 			} else if g := n.Getter; v == nil && g != nil {
@@ -590,17 +676,41 @@ func (c *Checker) publicInline(d *syntax.FunDecl, cls *types.ClassSym) {
 						}
 						report(n.P, "constructor", cd.Name, m)
 					}
-				} else if fd, ok := f.Decl.(*syntax.FunDecl); ok && fd != d && (f.Owner == nil || !localType(types.ClassType(f.Owner))) {
-					report(n.P, "function", f.Name, &fd.Modifiers)
-					if f.Owner == nil {
-						break
+				} else {
+					fun(n.P, f)
+				}
+			}
+		// The calls of operator conventions, which the tree keeps beside
+		// the expressions that make them: at the operator, as kotlinc.
+		case *syntax.Binary:
+			if n.Call != nil {
+				fun(n.P, n.Call.Sym)
+			}
+		case *syntax.Unary:
+			if n.Call != nil {
+				fun(n.P, n.Call.Sym)
+			}
+		case *syntax.Index:
+			if n.Call != nil {
+				fun(syntax.StartPos(n), n.Call.Sym)
+			}
+		case *syntax.For:
+			for _, f := range []*types.FunSym{n.Iter, n.HasNext, n.Next} {
+				fun(n.Range.Pos(), f)
+			}
+		case *syntax.VarStmt:
+			if n.Delegate != nil {
+				for _, call := range []*syntax.Call{n.Get, n.Set} {
+					if call != nil {
+						fun(n.Delegate.Pos(), call.Sym)
 					}
-					if _, ok := f.Owner.Decl.(*syntax.ClassDecl); ok && !publicAPIClass(f.Owner) && !c.hasErrorAt(n.P, "public-API inline") {
-						diag := "NON_PUBLIC_CALL_FROM_PUBLIC_INLINE"
-						if fd.Modifiers.Inline {
-							diag = "NON_PUBLIC_INLINE_CALL_FROM_PUBLIC_INLINE"
-						}
-						c.errorf(n.P, diag, "public-API inline function cannot access non-public-API function '%s'", f.Name)
+				}
+			}
+		case *syntax.When:
+			for _, b := range n.Branches {
+				for _, cond := range b.Conds {
+					if cond.Call != nil {
+						fun(cond.X.Pos(), cond.Call.Sym)
 					}
 				}
 			}
@@ -674,6 +784,9 @@ func (c *Checker) forwardedArgs(x *syntax.Call, cl *callee) {
 			continue // inlineUsage reports it
 		}
 		i := cl.paramIndex(k)
+		if cl.f.Builtin == types.ArrayInit && i == 1 {
+			continue // an array constructor's init is inlined
+		}
 		if sd := syntax.SourceInline(cl.f); sd != nil {
 			if i < len(sd.Inlinable) && sd.Inlinable[i] {
 				continue

@@ -210,7 +210,8 @@ func (l *lowerer) stmtModifiers(n psi.NodeRef) (as []syntax.Annotation, m syntax
 // operand, where a statement's leading annotations end up in psi.
 var leftOperandKinds = map[psi.Kind]bool{
 	psi.KindBINARY_EXPRESSION: true, psi.KindBINARY_WITH_TYPE: true, psi.KindIS_EXPRESSION: true,
-	psi.KindDOT_QUALIFIED_EXPRESSION: true, psi.KindSAFE_ACCESS_EXPRESSION: true, psi.KindCALL_EXPRESSION: true,
+	psi.KindDOT_QUALIFIED_EXPRESSION: true, psi.KindSAFE_ACCESS_EXPRESSION: true,
+	psi.KindERROR_SAFE_ACCESS_EXPRESSION: true, psi.KindCALL_EXPRESSION: true,
 	psi.KindARRAY_ACCESS_EXPRESSION: true, psi.KindPOSTFIX_EXPRESSION: true,
 	psi.KindCALLABLE_REFERENCE_EXPRESSION: true, psi.KindCLASS_LITERAL_EXPRESSION: true,
 }
@@ -241,7 +242,9 @@ func (l *lowerer) stmt(n psi.NodeRef) syntax.Stmt {
 	case psi.KindDESTRUCTURING_DECLARATION:
 		as, m, _, hasKw := l.stmtModifiers(n)
 		if m.Contexts != nil {
-			l.failAt(m.ContextP, "context parameters are unsupported in this position")
+			// As kotlinc, reported and dropped; the declaration is kept.
+			l.errorLater(m.ContextP, "context parameters are unsupported in this position")
+			m.Contexts = nil
 		}
 		kw := child(n, psi.KindVAL_KEYWORD)
 		if !kw.Valid() {
@@ -256,6 +259,7 @@ func (l *lowerer) stmt(n psi.NodeRef) syntax.Stmt {
 		}
 		d := &syntax.Destructure{P: l.pos(kw), Mutable: kw.NumericKind() == psi.KindVAR_KEYWORD}
 		d.Names, d.Types, d.Annotations, d.Form = l.destructuringEntries(n)
+		d.NamesP = l.destructPos
 		for _, w := range m.Written {
 			// As kotlinc: public val (a, b) = e, or const (val a) = e.
 			l.errorLater(w.P, "modifier '%s' is not applicable to 'destructuring declaration'", w.Name)
@@ -381,14 +385,23 @@ func (l *lowerer) stmt1(n psi.NodeRef) syntax.Stmt {
 				case k == psi.KindANNOTATION_ENTRY || k == psi.KindANNOTATION:
 				case c.IsLeaf():
 					l.errorLater(l.pos(c), "modifier '%s' is not applicable to 'local variable'", c.Text())
+				case k == psi.KindCONTEXT_PARAMETER_LIST:
+					// As kotlinc, reported, and the loop kept.
+					l.errorLater(l.pos(c), "context parameters are unsupported in this position")
 				default:
 					l.unexpected(m)
 				}
 			}
 			f.Annotations = l.annotationsOf(m)
 		}
+		for _, k := range kids(vp) {
+			if k.NumericKind() == psi.KindVAL_KEYWORD || k.NumericKind() == psi.KindVAR_KEYWORD {
+				syntax.ValOnParam(k.Text(), "loop", l.pos(k), l)
+			}
+		}
 		if d := child(vp, psi.KindDESTRUCTURING_DECLARATION); d.Valid() {
 			f.Names, f.Types, f.Entries, f.Form = l.destructuringEntries(d)
+			f.NamesP = l.destructPos
 		} else {
 			id := child(vp, psi.KindIDENTIFIER)
 			f.Var, f.VarP, f.Unnamed = ident(id), l.pos(id), id.Text() == "_"
@@ -423,6 +436,9 @@ func (l *lowerer) stmt1(n psi.NodeRef) syntax.Stmt {
 		op := opOf(n)
 		if k, ok := assignOps[op.NumericKind()]; ok {
 			ops := operands(n)
+			if len(ops) != 2 && l.recovering {
+				ops = withMissingOperands(n) // x += with nothing after
+			}
 			if len(ops) != 2 {
 				l.failAt(l.end(op), "expected an expression")
 			}
@@ -446,7 +462,9 @@ func (l *lowerer) loopBody(n psi.NodeRef) *syntax.Block {
 func (l *lowerer) localVar(n psi.NodeRef) *syntax.VarStmt {
 	as, m, kwPos, hasKw := l.stmtModifiers(n)
 	if m.Contexts != nil {
-		l.failAt(m.ContextP, "context parameters are unsupported in this position")
+		// As kotlinc, reported and dropped; the variable is kept.
+		l.errorLater(m.ContextP, "context parameters are unsupported in this position")
+		m.Contexts = nil
 	}
 	kw := child(n, psi.KindVAL_KEYWORD)
 	if !kw.Valid() {
@@ -456,6 +474,7 @@ func (l *lowerer) localVar(n psi.NodeRef) *syntax.VarStmt {
 	if !name.Valid() {
 		l.failAt(l.end(kw), "expected a name")
 	}
+	l.reserved(name, true)
 	var tps []*syntax.TypeParam
 	if c := child(n, psi.KindTYPE_PARAMETER_LIST); c.Valid() && !has(n, psi.KindTYPE_CONSTRAINT_LIST) {
 		tps = l.typeParams(c)
@@ -497,6 +516,7 @@ func (l *lowerer) localVar(n psi.NodeRef) *syntax.VarStmt {
 		vs.ByP = l.pos(child(d, psi.KindBY_KEYWORD))
 		vs.Delegate = l.expr(exprAfter(d, psi.KindBY_KEYWORD))
 	case has(n, psi.KindEQ):
+		vs.EqP = l.pos(child(n, psi.KindEQ))
 		vs.Init = l.expr(exprAfter(n, psi.KindEQ))
 	case vs.Type == nil:
 		l.errorLater(l.pos(name), "this variable must either have an explicit type or be initialized")

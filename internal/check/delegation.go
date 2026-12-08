@@ -57,7 +57,7 @@ func (c *Checker) delegations() {
 					continue
 				}
 				from[key] = st
-				f := c.delegatedFun(d, st, g)
+				f := c.delegatedFun(d, st, g, "")
 				if f.Ext {
 					if cls.ExtMethods == nil {
 						cls.ExtMethods = map[string][]*types.FunSym{}
@@ -136,7 +136,7 @@ func (c *Checker) defaultImpls() {
 						continue
 					}
 				}
-				f := c.delegatedFun(d, nil, g)
+				f := c.delegatedFun(d, nil, g, "")
 				f.Decl.(*syntax.Delegated).Impls = name
 				if f.Ext {
 					if cls.ExtMethods == nil {
@@ -342,7 +342,7 @@ func (c *Checker) forwarders(d *syntax.ClassDecl) {
 				return slices.ContainsFunc(memberProps(o), func(q memberProp) bool { return q.name == p.name })
 			}
 			if !overridden(declares) {
-				forward("prop "+p.name, p.getter, p.setter)
+				forward("prop "+p.name, propGetter(s, p), p.setter)
 			}
 		}
 		for _, p := range delegableExtProps(s) {
@@ -387,7 +387,8 @@ func hasImpl(impls *types.ClassSym, g *types.FunSym) bool {
 		n++ // and the receiver of a member extension: val T.prop
 	}
 	for _, h := range impls.Statics[g.JVM()] {
-		if len(h.Params) == n {
+		// A composable's takes the Composer and the change flags too.
+		if len(h.Params) == n || g.Composable && len(h.Params) > n {
 			return true
 		}
 	}
@@ -530,11 +531,21 @@ func (c *Checker) ownMethod(d *syntax.ClassDecl, this types.Type, g *types.FunSy
 }
 
 // delegatedFun creates the method of class d that calls g, a member of a
-// supertype delegated by st, with g's signature as d sees it.
-func (c *Checker) delegatedFun(d *syntax.ClassDecl, st *syntax.SuperType, g *types.FunSym) *types.FunSym {
+// supertype delegated by st, with g's signature as d sees it. g is the
+// getter of extension property prop, if it isn't "".
+func (c *Checker) delegatedFun(d *syntax.ClassDecl, st *syntax.SuperType, g *types.FunSym, prop string) *types.FunSym {
 	cls := d.Sym
-	if g.Composable {
+	composable := g.Composable
+	impls := composable && c.u.compose && st == nil
+	if impls {
+		// The body of an interface compiled without default methods, in
+		// its DefaultImpls class: a forwarder that passes the Composer
+		// and the change flags on, as kotlinc's.
+		composable = false
+	}
+	if composable && (!c.u.compose || !composableDelegable(cls, st, g)) {
 		c.unsupported(d.P, "compose", "delegating composable function '%s' is not supported", g.Name)
+		composable = false
 	}
 	sub := c.memberSubst(cls.This(), g.Owner)
 	dl := &syntax.Delegated{Target: g, Super: st}
@@ -565,10 +576,125 @@ func (c *Checker) delegatedFun(d *syntax.ClassDecl, st *syntax.SuperType, g *typ
 			f.DefaultsOf = g.DefaultsOf
 		}
 	}
+	if impls {
+		f.Composable, f.ComposableGetter, f.Changed = true, g.ComposableGetter, g.Changed
+	}
 	dl.Sym = f
 	d.Delegated = append(d.Delegated, dl)
 	c.delegatedBridges(cls, f)
+	if composable {
+		args := make([]syntax.Expr, len(f.Params))
+		for i, p := range f.Params {
+			id := &syntax.Ident{Name: p.Name}
+			id.P = d.P
+			args[i] = id
+			if p.Vararg {
+				sp := &syntax.Spread{X: id}
+				sp.P = d.P
+				args[i] = sp
+			}
+		}
+		var body syntax.Expr
+		if g.Ext {
+			body = delegatedExtCall(d.P, c.delegateRead(d, st), g.Name, prop, args)
+			f.ComposableGetter = prop != ""
+		} else {
+			m := &syntax.Member{X: c.delegateRead(d, st), Name: g.Name}
+			call := &syntax.Call{Fun: m, Args: args}
+			m.P, call.P = d.P, d.P
+			body = call
+		}
+		slots := len(f.Params) + 1
+		if g.Ext {
+			slots++
+		}
+		c.composableDelegated(d, dl, body, slots)
+	}
 	return f
+}
+
+// delegatedExtCall returns the call of member extension name of the
+// delegate, read by delegate, with args, or the read of its extension
+// property prop, if not "", whose getter name is, on the receiver of the
+// delegated member extension of the same name whose body it is:
+//
+//	kotlin.with(delegate) { this@name.name(args) }
+//	kotlin.with(delegate) { this@name.prop }
+func delegatedExtCall(p syntax.Pos, delegate syntax.Expr, name, prop string, args []syntax.Expr) syntax.Expr {
+	recv := &syntax.This{Label: name}
+	m := &syntax.Member{X: recv, Name: name}
+	var call syntax.Expr = &syntax.Call{Fun: m, Args: args}
+	if prop != "" {
+		m.Name, call = prop, m
+	}
+	l := &syntax.Lambda{Label: "with", Body: &syntax.Block{Stmts: []syntax.Stmt{&syntax.ExprStmt{X: call}}}}
+	kotlin := &syntax.Ident{Name: "kotlin"}
+	with := &syntax.Member{X: kotlin, Name: "with"}
+	x := &syntax.Call{Fun: with, Args: []syntax.Expr{delegate, l}, Ungrouped: true}
+	recv.P, m.P, l.P, kotlin.P, with.P, x.P = p, p, p, p, p, p
+	if c, ok := call.(*syntax.Call); ok {
+		c.P = p
+	}
+	return x
+}
+
+// composableDelegable reports whether kc compiles member g of the
+// interface that st delegates to as a composable member of class cls,
+// as Compose's plugin does (see composableDelegated): not one that calls
+// the body of a DefaultImpls class.
+func composableDelegable(cls *types.ClassSym, st *syntax.SuperType, g *types.FunSym) bool {
+	return st != nil
+}
+
+// delegateRead returns the read of the delegate of st in a member of
+// class d: its field, generated as the field's read.
+func (c *Checker) delegateRead(d *syntax.ClassDecl, st *syntax.SuperType) syntax.Expr {
+	this := &syntax.This{}
+	this.P, this.T = d.P, d.Sym.This()
+	x := &syntax.Checked{X: this, Delegate: st}
+	x.P, x.T = d.P, st.T
+	return x
+}
+
+// composableDelegated makes the method of dl, a delegated member of class
+// d whose target is composable, a composable function of the class whose
+// body is body, a call of the target on the delegate, as Compose's plugin
+// compiles it: kotlinc's frontend declares the member as an override, and
+// the plugin gives it a restart group, if it can't be overridden, and
+// passes the Composer and its parameters' change flags on, as it does a
+// function's that it declares. slots is the number of its change flags'
+// slots, with the class's. The class's checks check the body.
+func (c *Checker) composableDelegated(d *syntax.ClassDecl, dl *syntax.Delegated, body syntax.Expr, slots int) {
+	f := dl.Sym
+	f.Composable = true
+	f.Changed = types.ChangedInts(slots)
+	// Its bridges were found from its descriptor without the Composer.
+	own := types.InstanceJVM(f) + memberDesc(f)
+	f.Bridges = slices.DeleteFunc(f.Bridges, func(b string) bool { return b == own })
+	fd := &syntax.FunDecl{P: d.P, End: d.P, Name: f.Name, Sym: f, ExprBody: body, Generated: true}
+	fd.Override = true
+	anno := syntax.Annotation{P: d.P, Name: composePkg + ".Composable", Implicit: true}
+	if cls := c.u.ext.class("androidx/compose/runtime/Composable"); cls != nil {
+		anno.Class = cls
+	}
+	fd.Annotations = []syntax.Annotation{anno}
+	if f.Ext {
+		t := f.Recv
+		fd.Recv = &syntax.TypeRef{P: d.P, Known: &t}
+		fd.RecvSym = &types.VarSym{Name: "$this$" + f.Name, Type: t, Kind: types.Param, Decl: fd}
+	}
+	for _, p := range f.Contexts {
+		t := p.Type
+		fd.Contexts = append(fd.Contexts, &syntax.Param{P: d.P, Name: p.Name, Sym: p, Type: &syntax.TypeRef{P: d.P, Known: &t}})
+	}
+	for _, p := range f.Params {
+		t := p.Type
+		if p.Vararg {
+			t = types.StoredElem(t)
+		}
+		fd.Params = append(fd.Params, &syntax.Param{P: d.P, Name: p.Name, Vararg: p.Vararg, Sym: p, Type: &syntax.TypeRef{P: d.P, Known: &t}})
+	}
+	dl.Fun = fd
 }
 
 // delegatedBridges records the bridges that a delegated method needs, as
@@ -614,10 +740,42 @@ func (c *Checker) delegatedProps(d *syntax.ClassDecl, st *syntax.SuperType, from
 				continue
 			}
 			from[key] = st
+			composable := composableProp(s, p)
+			if composable && (!c.u.compose || p.setter != nil) {
+				c.unsupported(d.P, "compose", "delegating composable property '%s' is not supported", p.name)
+				continue
+			}
 			c.delegateProp(d, s, st, "", p, c.memberSubst(this, s).Apply(p.t))
+			if composable {
+				v := cls.Props[len(cls.Props)-1]
+				v.Composable = true
+				v.Getter.ComposableGetter = true
+				m := &syntax.Member{X: c.delegateRead(d, st), Name: p.name}
+				m.P = d.P
+				c.composableDelegated(d, v.Getter.Decl.(*syntax.Delegated), m, 1)
+			}
 		}
 		return true
 	})
+}
+
+// composableProp reports whether property p of interface s has a
+// composable getter.
+func composableProp(s *types.ClassSym, p memberProp) bool {
+	if q := s.Prop(p.name); q != nil && !s.External {
+		return q.Composable
+	}
+	return p.getter != nil && p.getter.Composable
+}
+
+// propGetter returns the getter of property p of interface s: the
+// program's composable property's own, which takes a Composer, or
+// p.getter.
+func propGetter(s *types.ClassSym, p memberProp) *types.FunSym {
+	if q := s.Prop(p.name); q != nil && !s.External && q.Composable && q.Getter != nil {
+		return q.Getter
+	}
+	return p.getter
 }
 
 // A memberProp is a property declared in a class, not an extension, by
@@ -676,12 +834,19 @@ func (c *Checker) delegateProp(d *syntax.ClassDecl, s *types.ClassSym, st *synta
 	dl := &syntax.Delegated{Sym: get, Target: p.getter, Super: st, Impls: impls}
 	get.Decl = dl
 	d.Delegated = append(d.Delegated, dl)
+	composable := impls != "" && composableProp(s, p) && c.u.compose
+	if composable {
+		// A forwarder that passes the Composer and the change flags on,
+		// as kotlinc's: see delegatedFun.
+		get.Composable, get.ComposableGetter, get.Changed = true, true, types.ChangedInts(1)
+		dl.Target = propGetter(s, p) // which takes the Composer
+	}
 	// A collection type's size() is a bridge that codegen adds.
-	if od := p.getter.JVM() + types.FunDesc(p.getter); od != types.InstanceJVM(get)+types.FunDesc(get) && !mapped {
+	if od := dl.Target.JVM() + types.FunDesc(dl.Target); od != types.InstanceJVM(get)+types.FunDesc(get) && !mapped {
 		get.Bridges = append(get.Bridges, od)
 	}
 	v := &types.VarSym{Name: p.name, Type: t, Kind: types.Prop, Mutable: p.setter != nil, Owner: cls, Decl: dl,
-		Resolved: true, Getter: get}
+		Resolved: true, Getter: get, Composable: composable}
 	cls.Props = append(cls.Props, v)
 	if p.setter != nil {
 		set := &types.FunSym{Name: p.setter.Name, JVMName: p.setter.JVMName, Owner: cls, Ret: types.UnitType, Resolved: true,
@@ -744,11 +909,11 @@ func (c *Checker) delegatedExtProps(d *syntax.ClassDecl, st *syntax.SuperType, f
 // class's ExtProps.
 func (c *Checker) delegateExtProp(d *syntax.ClassDecl, st *syntax.SuperType, impls string, p extProp) {
 	cls := d.Sym
-	get := c.delegatedFun(d, st, p.getter)
+	get := c.delegatedFun(d, st, p.getter, p.name)
 	dl := d.Delegated[len(d.Delegated)-1]
 	dl.ExtProp, dl.Impls = p.name, impls
 	if p.getter.ExtSetter != nil {
-		get.ExtSetter = c.delegatedFun(d, st, p.getter.ExtSetter)
+		get.ExtSetter = c.delegatedFun(d, st, p.getter.ExtSetter, "")
 		dl := d.Delegated[len(d.Delegated)-1]
 		dl.ExtProp, dl.Impls = p.name, impls
 	}

@@ -369,15 +369,329 @@ inline shout: "QUIET"
   defaults: "QUIET"
   list: [QUIET] -> InlineShout(s=quiet)
 app.Aliased(crate: kotlin.String, crates: kotlin.collections.ArrayList, maybe: kotlin.String?, chained: kotlin.Int, nested: kotlin.Long, nullableArg: kotlin.String?, wrap: kotlin.collections.ArrayList, shout: Shout, shouts: kotlin.collections.ArrayList, onProp: kotlin.Int, onType: kotlin.Boolean, body: kotlin.Double)
+initSet: {"a":3,"b":6,"c":"c3","d":"dd"}
+  back: InitSet(3, 6, c3, dd) false
+  defaults: {"a":3,"b":6,"c":"c3","d":"dd"}
+  list: [3, 6, c3, dd] -> InitSet(3, 6, c3, dd)
+InitSet(1, 2, c1, q)
+initSetMissing: MissingFieldException: Fields [b, c, d] are required for type with serial name 'app.InitSet', but they were missing at path: $
+accessors: {"a":2,"clamped":0,"doubled":6,"lazyField":8}
+  back: Accessors(2, 0, 12, p, 102, 8) false
+  defaults: {"a":2,"clamped":0,"doubled":6,"priv":"p","lazyField":8}
+  list: [2, 0, 6, p, 8] -> Accessors(2, 0, 12, p, 102, 8)
+Accessors(1, 7, 20, p, 101, 8)
+app.Accessors(a: kotlin.Int, clamped: kotlin.Int, doubled: kotlin.Int, priv: kotlin.String, lazyField: kotlin.Int)
+noPrimary: {"x":1}
+  back: NoPrimary(1, y) false
+  defaults: {"x":1,"y":"y"}
+  list: [1, y] -> NoPrimary(1, y)
+noPrimary2: {"x":2,"y":"q"}
+  back: NoPrimary(2, q) false
+  defaults: {"x":2,"y":"q"}
+  list: [2, q] -> NoPrimary(2, q)
+noPrimaryMissing: MissingFieldException: Field 'x' is required for type with serial name 'app.NoPrimary', but it was missing at path: $
+noPrimarySub: {"n":4}
+  back: NoPrimarySub(4, plain) false
+  defaults: {"n":4}
+  list: [4] -> NoPrimarySub(4, plain)
+noPrimaryLeaf: {"n":3,"m":5}
+  back: NoPrimaryLeaf(5, NoPrimarySub(3, plain)) false
+  defaults: {"n":3,"m":5}
+  list: [3, 5] -> NoPrimaryLeaf(5, NoPrimarySub(3, plain))
+app.Account [@kotlinx.serialization.json.JsonIgnoreUnknownKeys(), @app.FieldNo(n=7, tags=[], k=class java.lang.Object)]
+  name [@kotlinx.serialization.json.JsonNames(names=[user_name, login])]
+  age [@app.FieldNo(n=1, tags=[x, y], k=class java.lang.String)]
+  a [@app.OnBoth(s=prop)]
+  b [@app.OnBoth(s=both)]
+  c [@app.Packed(sizes=[1, 2])]
+  d [@app.Packed(sizes=[3])]
+  e [@app.Wraps(inner=@app.FieldNo(n=101, tags=[w], k=class java.lang.Object))]
+  note [@app.FieldNo(n=3, tags=[], k=class java.lang.Object)]
+app.Creature [@kotlinx.serialization.json.JsonClassDiscriminator(discriminator=kind), @app.Family(name=animals)]
+  type []
+  value []
+dog [@kotlinx.serialization.json.JsonClassDiscriminator(discriminator=kind), @app.Family(name=animals)]
+  bark [@app.FieldNo(n=2, tags=[], k=class java.lang.Object)]
+cat [@app.Family(name=cats), @kotlinx.serialization.json.JsonClassDiscriminator(discriminator=kind)]
+app.Signal [@kotlinx.serialization.json.JsonClassDiscriminator(discriminator=t)]
+  type []
+  value []
+app.Signal.Ping [@kotlinx.serialization.json.JsonClassDiscriminator(discriminator=t)]
+  n []
+app.Level [@app.FieldNo(n=9, tags=[], k=class java.lang.Object)]
+  LOW [@app.FieldNo(n=10, tags=[], k=class java.lang.Object)]
+  HIGH []
+  top [@kotlinx.serialization.json.JsonNames(names=[max])]
+app.EntryOnly []
+  A [@app.FieldNo(n=11, tags=[], k=class java.lang.Object)]
+  B []
+app.Lone [@app.FieldNo(n=12, tags=[], k=class java.lang.Object)]
+app.Labeled [@app.FieldNo(n=13, tags=[], k=class java.lang.Object)]
+  v [@app.FieldNo(n=14, tags=[], k=class java.lang.Object)]
+kotlinx.serialization.Polymorphic<Shapeless> [@app.FieldNo(n=15, tags=[], k=class java.lang.Object)]
+  type []
+  value []
+app.Generic [@app.FieldNo(n=17, tags=[], k=class java.lang.Object)]
+  t [@app.FieldNo(n=18, tags=[], k=class java.lang.Object)]
+Account(name=bob, age=3, a=0, b=0, c=0, d=0, e=0)
+creature: {"kind":"dog","bark":1}
+  back: Dog(bark=1) true
+  defaults: {"kind":"dog","bark":1}
+creatureCat: {"kind":"cat"}
+  back: Cat true
+  defaults: {"kind":"cat"}
+signal: {"t":"app.Signal.Ping","n":2}
+  back: Ping(n=2) true
+  defaults: {"t":"app.Signal.Ping","n":2}
+TOP
+true FieldNo
+"1,2"
+spot: {"x":1,"y":2}
+  back: Spot(x=1, y=2) true
+  defaults: {"x":1,"y":2}
+Spot(x=3, y=0)
+app.Spot(x: kotlin.Int, y: kotlin.Int)
+1 "hi"
+true app.Tone(LOW, hi)
+"only" {}
+keptHolder: {"s":"1,0","t":0,"o":"only","ss":["2,0"],"k":3}
+  back: KeptHolder(s=Spot(x=1, y=0), t=LOW, o=Only, ss=[Spot(x=2, y=0)], k=KeptOpen(3)) false
+  defaults: {"s":"1,0","t":0,"o":"only","ss":["2,0"],"k":3}
+"6,0"
+keptOpen: {"o":4}
+  back: KeptOpen(4) false
+  defaults: {"o":4}
+keptSub: {"o":5}
+  back: KeptSub(5, 2) false
+  defaults: {"o":5,"q":2}
+KeptSub(7, 2)
+app.FromLib(b: kotlin.Int, lib_name: kotlin.String, secret: kotlin.Long, tagged: kotlin.Int, point: lib.LibPoint?, body: kotlin.String, late: kotlin.String, req: kotlin.Int, own: kotlin.Int)
+app.FromLib []
+  b []
+  lib_name []
+  secret []
+  tagged [@lib.LibTag(name=t, n=3, color=GREEN, keys=[a, b], ratio=2.0, ch=q, big=-1)]
+  point []
+  body []
+  late []
+  req []
+  own []
+fromLib: {"lib_name":"n","late":"z","req":2}
+  back: FromLib(5, LibBase(0, n, 7, 1, null, body, z, 2)) false
+  defaults: {"b":0,"lib_name":"n","secret":7,"tagged":1,"point":null,"body":"body","late":"z","req":2,"own":5}
+  list: [0, n, 7, 1, null, body, z, 2, 5] -> FromLib(5, LibBase(0, n, 7, 1, null, body, z, 2))
+FromLib(6, LibBase(0, q, 9, 4, LibPoint(x=1, y=0), bb, lt, 8))
+fromLibMissing: MissingFieldException: Field 'req' is required for type with serial name 'app.FromLib', but it was missing at path: $
+leafLib: {"b":2,"lib_name":"m","late":"y","req":2}
+  back: LeafLib(l, MidLib(1, LibBase(2, m, 7, 1, null, body, y, 2))) false
+  defaults: {"b":2,"lib_name":"m","secret":7,"tagged":1,"point":null,"body":"body","late":"y","req":2,"mid":1,"leaf":"l"}
+  list: [2, m, 7, 1, null, body, y, 2, 1, l] -> LeafLib(l, MidLib(1, LibBase(2, m, 7, 1, null, body, y, 2)))
+app.LeafLib(b: kotlin.Int, lib_name: kotlin.String, secret: kotlin.Long, tagged: kotlin.Int, point: lib.LibPoint?, body: kotlin.String, late: kotlin.String, req: kotlin.Int, mid: kotlin.Int, leaf: kotlin.String)
+fromLibAbstract: {"q":3}
+  back: FromLibAbstract(1, 3) false
+  defaults: {"id":1,"q":3}
+  list: [1, 3] -> FromLibAbstract(1, 3)
+FromLibAbstract(5, 4)
+fromLibGen: {"v":"x","w":1}
+  back: FromLibGen(1, LibGenBase(x, [])) false
+  defaults: {"v":"x","vs":[],"w":1}
+  list: [x, 0, 1] -> FromLibGen(1, LibGenBase(x, []))
+app.FromLibGen(v: kotlin.String, vs: kotlin.collections.ArrayList, w: kotlin.Int)
+fromLibGenT: {"v":2,"vs":[2],"w":2}
+  back: FromLibGenT(2, LibGenBase(2, [2])) false
+  defaults: {"v":2,"vs":[2],"w":2}
+  list: [2, 1, 2, 2] -> FromLibGenT(2, LibGenBase(2, [2]))
+vbox: 1
+  back: VBox(v=1) true
+  defaults: 1
+  list: [1] -> VBox(v=1)
+vholder: {"a":1,"b":null}
+  back: VHolder(a=VBox(v=1), b=VBox(v=null), c=null, d=[], n=Named(name=n)) true
+  defaults: {"a":1,"b":null,"c":null,"d":[],"n":"n"}
+  list: [1, null, null, 0, n] -> VHolder(a=VBox(v=1), b=VBox(v=null), c=null, d=[], n=Named(name=n))
+vholder2: {"a":1,"b":"s","c":2,"d":[3],"n":"m"}
+  back: VHolder(a=VBox(v=1), b=VBox(v=s), c=VBox(v=2), d=[VBox(v=3)], n=Named(name=m)) true
+  defaults: {"a":1,"b":"s","c":2,"d":[3],"n":"m"}
+  list: [1, !, s, !, 2, 1, 3, m] -> VHolder(a=VBox(v=1), b=VBox(v=s), c=VBox(v=2), d=[VBox(v=3)], n=Named(name=m))
+gvholder: {"t":"x","ts":["y"],"nested":"z"}
+  back: GVHolder(t=VBox(v=x), ts=[VBox(v=y)], nested=VBox(v=VBox(v=z))) true
+  defaults: {"t":"x","ts":["y"],"nested":"z"}
+  list: [x, 1, y, !, z] -> GVHolder(t=VBox(v=x), ts=[VBox(v=y)], nested=VBox(v=VBox(v=z)))
+named: "q"
+  back: Named(name=q) true
+  defaults: "q"
+  list: [q] -> Named(name=q)
+app.VBox(v: kotlin.Int)
+true
+app.VHolder(a: app.VBox, b: app.VBox, c: app.VBox?, d: kotlin.collections.ArrayList, n: app.Named)
+"s" VBox(v=5)
+[1,2]
+{"a":"1","list":["a",null],"arr":["b","2"],"inArr":["c"],"map":{"k":["3"],"n":null}}
+Anys(1, [a, null], [b, 2], [c], {k=[3], n=null})
+app.Anys(a: kotlinx.serialization.ContextualSerializer<Any>, list: kotlin.collections.ArrayList, arr: kotlin.Array, inArr: kotlin.Array, map: kotlin.collections.LinkedHashMap)
+lpoint: {"x":1}
+  back: LPoint(x=1, y=0) true
+  defaults: {"x":1,"y":0}
+  list: [1, 0] -> LPoint(x=1, y=0)
+lline: {"a":{"x":1,"y":2},"more":[{"x":3}]}
+  back: LLine(a=LPoint(x=1, y=2), b=null, tag=t, more=[LPoint(x=3, y=0)]) true
+  defaults: {"a":{"x":1,"y":2},"b":null,"tag":"t","more":[{"x":3,"y":0}]}
+  list: [1, 2, null, t, 1, 3, 0] -> LLine(a=LPoint(x=1, y=2), b=null, tag=t, more=[LPoint(x=3, y=0)])
+lgen: {"t":"g","p":{"x":4}}
+  back: LGen(t=g, p=LPoint(x=4, y=0)) true
+  defaults: {"t":"g","p":{"x":4,"y":0}}
+  list: [g, !, 4, 0] -> LGen(t=g, p=LPoint(x=4, y=0))
+app.locals.LLine(a: app.locals.LPoint, b: app.locals.LPoint?, tag: kotlin.String, more: kotlin.collections.ArrayList)
+{"a":{"x":5}}
+LLine(a=LPoint(x=6, y=0), b=null, tag=u, more=[])
+LNamed app.locals.LGen
+inLambda: {"s":"q"}
+  back: InLambda(s=q) true
+  defaults: {"s":"q"}
+  list: [q] -> InLambda(s=q)
+inLocalFun: {"d":1.5}
+  back: InLocalFun(d=1.5) true
+  defaults: {"d":1.5}
+  list: [1.5] -> InLocalFun(d=1.5)
+{"a":7} app.LocalHost.make.InMember
+byProp: {"name":"p","g":{"who":"w"}}
+  back: ByProp(name=p, g=Hello(who=w)) true
+  defaults: {"name":"p","g":{"who":"w"}}
+  list: [p, w] -> ByProp(name=p, g=Hello(who=w))
+  hello x
+byVar: hello v 1
+  hello v {"g":{"who":"changed"}}
+byCall: hello cc t b2 {"who":"c"}
+  hello ddd b3
+  hello e
+byLambda: lambda l 1 L
+byVal: data h
+registry: {} app.Registry.Companion()
+  true 3 [a]
+  app.Registry.Companion
+factory: {} factory
+usesCompanion: {"r":{},"m":{}}
+  back: UsesCompanion(r=Registry, m=Maker) true
+  defaults: {"r":{},"m":{}}
+  UsesCompanion(r=Registry, m=null)
+metaPlain: {"a":2}
+  back: MetaPlain(a=2, b=b) true
+  defaults: {"a":2,"b":"b"}
+  list: [2, b] -> MetaPlain(a=2, b=b)
+  [@app.MySer(tag=plain)] [@app.MySer(tag=p)]
+metaObject: {} [@app.MySer(tag=)]
+metaEnum: "TWO" [@app.MySer(tag=)]
+metaSealed: {"type":"app.MetaSealed.A","x":4} A(x=4) {"type":"app.MetaSealed.B"}
+metaLib: {"l":7}
+  back: MetaLib(l=7, inner=MetaPlain(a=1, b=b)) true
+  defaults: {"l":7,"inner":{"a":1,"b":"b"}}
+  list: [7, 1, b] -> MetaLib(l=7, inner=MetaPlain(a=1, b=b))
+  [@lib.LibSer(v=5)]
+metaGeneric: {"v":1}
+  back: MetaGeneric(v=1) true
+  defaults: {"v":1}
+metaUses: {"e":"ONE","s":{"type":"app.MetaSealed.B"},"o":{},"g":{"v":"g"}}
+  back: MetaUses(e=ONE, s=B, o=MetaObject, g=MetaGeneric(v=g)) true
+  defaults: {"e":"ONE","s":{"type":"app.MetaSealed.B"},"o":{},"g":{"v":"g"}}
+arrowish: {"o":[1],"n":["x"],"e":{"first":1,"second":"r"},"en":{"first":null,"second":"q"},"nest":[[2,3]],"nn":[null],"on":[],"lo":[[],["z"]]}
+  back: Arrowish(o=Some(v=1), n=Nel(all=[x]), e=Eith(l=1, r=r), en=Eith(l=null, r=Pin(s=q)), nest=Some(v=Nel(all=[2, 3])), nn=Some(v=null), on=None, lo=[None, Some(v=Pin(s=z))]) true
+  defaults: {"o":[1],"n":["x"],"e":{"first":1,"second":"r"},"en":{"first":null,"second":"q"},"nest":[[2,3]],"nn":[null],"on":[],"lo":[[],["z"]]}
+arrowishDefaults: {"o":[],"n":[],"e":{"first":0,"second":""},"nest":[],"nn":[]}
+  back: Arrowish(o=None, n=Nel(all=[]), e=Eith(l=0, r=), en=Eith(l=null, r=Pin(s=w)), nest=None, nn=None, on=null, lo=[]) true
+  defaults: {"o":[],"n":[],"e":{"first":0,"second":""},"en":{"first":null,"second":"w"},"nest":[],"nn":[],"on":null,"lo":[]}
+garrow: {"o":[true],"n":[false],"m":{"k":[]}}
+  back: GArrow(o=Some(v=true), n=Nel(all=[false]), m={k=None}) true
+  defaults: {"o":[true],"n":[false],"m":{"k":[]}}
+tallies: {"a":"#2","b":"#3","c":{"first":4,"second":[5]}}
+  back: Tallies(a=Tally(n=2), b=Tally(n=3), c=Eith(l=4, r=Some(v=5))) true
+  defaults: {"a":"#2","b":"#3","c":{"first":4,"second":[5]}}
+talliesNull: {"a":"#0"}
+  back: Tallies(a=Tally(n=0), b=null, c=null) true
+  defaults: {"a":"#0","b":null,"c":null}
+"wrap:1"
+keptGeneric: {"v":1,"tag":"x"}
+  back: Wrap(v=1, tag=x) true
+  defaults: {"v":1,"tag":"x"}
+  list: [1, x] -> Wrap(v=1, tag=x)
+Wrap(v=q, tag=)
+app.Wrap(v: kotlin.String, tag: kotlin.String)
+wraps: {"w":"wrap:2","p":"plain:\"s\"","ws":["wrap:\"t\""]}
+  back: WrapHolder(w=Wrap(v=2, tag=read), p=PlainWrap(v=s), ws=[Wrap(v=t, tag=read)]) false
+  defaults: {"w":"wrap:2","p":"plain:\"s\"","ws":["wrap:\"t\""]}
+"plain:3"
+"any:KeptLocal(a=4, b=b)"
+keptLocal: {"a":4}
+  back: KeptLocal(a=4, b=b) true
+  defaults: {"a":4,"b":"b"}
+KeptLocal(a=5, b=b)
+app.keptLocal.KeptLocal(a: kotlin.Int, b: kotlin.String)
+"any:WithLocal(3)"
+fromLibContextual: {"at":5,"up":"A","shape":{"type":"lib.LibImpl","n":2},"own":3}
+  back: FromLibContextual(5, a, LibImpl(n=2), 3)
+  FromLibContextual(null, up, null, 1)
+app.FromLibContextual(at: kotlinx.serialization.ContextualSerializer<Date>?, up: lib.Upper, shape: kotlinx.serialization.Polymorphic<LibIface>?, own: kotlin.Int)
+fromLibPriced: {"price":7,"own":4}
+  back: FromLibPriced(LibCents(v=7), LibName(s=n), l, 4) false
+  defaults: {"price":7,"name":"n","label":"l","own":4}
+FromLibPriced(LibCents(v=9), null, q, 5)
+FromLibPriced(LibCents(v=1), LibName(s=n), l, 2)
+public static final true app.ImplTag$Impl in app.ImplTag
+  private final true java.lang.Class k
+  private final true int n
+  private final true java.lang.String v
+  false public app.ImplTag$Impl(java.lang.String,int,kotlin.reflect.KClass<?>)
+  true public app.ImplTag$Impl(java.lang.String,int,kotlin.reflect.KClass,int,kotlin.jvm.internal.DefaultConstructorMarker)
+  true public final int app.ImplTag$Impl.n()
+  true public final java.lang.Class app.ImplTag$Impl.k()
+  true public final java.lang.String app.ImplTag$Impl.v()
+public static final true app.GBox$$serializer in app.GBox
+  private final false kotlinx.serialization.descriptors.SerialDescriptor descriptor
+  private final true kotlinx.serialization.KSerializer<?> typeSerial0
+  false private app.GBox$$serializer()
+  false public app.GBox$$serializer(kotlinx.serialization.KSerializer<T>)
+  false public final app.GBox<T> app.GBox$$serializer.deserialize(kotlinx.serialization.encoding.Decoder)
+  false public final kotlinx.serialization.KSerializer<?>[] app.GBox$$serializer.childSerializers()
+  false public final kotlinx.serialization.KSerializer<?>[] app.GBox$$serializer.typeParametersSerializers()
+  false public final kotlinx.serialization.descriptors.SerialDescriptor app.GBox$$serializer.getDescriptor()
+  false public final void app.GBox$$serializer.serialize(kotlinx.serialization.encoding.Encoder,app.GBox<T>)
+  true private final kotlinx.serialization.KSerializer app.GBox$$serializer.getTypeSerial0()
+  true public java.lang.Object app.GBox$$serializer.deserialize(kotlinx.serialization.encoding.Decoder)
+  true public void app.GBox$$serializer.serialize(kotlinx.serialization.encoding.Encoder,java.lang.Object)
+impl: v 2 class java.lang.String
+app.JdkIfaces(cs: kotlinx.serialization.Polymorphic<CharSequence>?, r: kotlinx.serialization.Polymorphic<Runnable>?, cmp: kotlinx.serialization.Polymorphic<Comparable>?, sup: kotlinx.serialization.Polymorphic<Supplier>?, mc: kotlinx.serialization.Polymorphic<Collection>?, me: kotlinx.serialization.Polymorphic<Entry>?, n: kotlin.Int)
+app.FunProps(f: kotlinx.serialization.Polymorphic<Function0>?, g: kotlinx.serialization.Polymorphic<Function1>?, e: kotlinx.serialization.Polymorphic<Function2>?, s: kotlinx.serialization.Polymorphic<Function1>?, c: kotlinx.serialization.Polymorphic<Function3>?, any: kotlinx.serialization.Polymorphic<Function1>?, fs: kotlin.collections.ArrayList, arr: kotlin.Array, crate: kotlinx.serialization.Polymorphic<Crate>?, crates: kotlin.collections.ArrayList, crateArr: kotlin.Array, cj: kotlinx.serialization.ContextualSerializer<Runnable>?, cf: kotlinx.serialization.ContextualSerializer<Function1>?, pf: kotlinx.serialization.Polymorphic<Function0>?)
+jdkIfaces: {"cs":{"type":"CallTxt","s":"a"},"r":{"type":"CallJob","name":"j"}}
+  back: CallTxt(a) CallJob(j) 1
+run j
+  null
+funProps: {"f":{"type":"CallHello","who":"w"},"g":{"type":"CallInc","by":2},"fs":[{"type":"CallInc","by":3}],"arr":[{"type":"CallHello","who":"x"},null],"crate":{"type":"CallCrate","v":4},"crates":[{"type":"CallCrate","v":5}],"crateArr":[{"type":"CallCrate","v":6}],"cj":{"type":"CallJob","name":"c"},"cf":{"type":"CallInc","by":7},"pf":{"type":"CallHello","who":"p"}}
+  back: CallHello(w) 3 [CallInc(3)] [CallHello(x), null] CallCrate(4) [CallCrate(5)] [CallCrate(6)] CallJob(c) CallInc(7) CallHello(p)
+hello w
+  null
+no module: Serializer for subclass 'CallTxt' is not found in the polymorphic scope of 'CharSequence'.
+Check if class with serial name 'CallTxt' exists and serializer is registered in a corresponding SerializersModule.
+To be registered automatically, class 'CallTxt' has to be '@Serializable', and the base class 'CharSequence' has to be sealed and '@Serializable'.
+no module: Serializer for subclass 'CallJob' is not found in the polymorphic scope of 'Runnable'.
+Check if class with serial name 'CallJob' exists and serializer is registered in a corresponding SerializersModule.
+To be registered automatically, class 'CallJob' has to be '@Serializable', and the base class 'Runnable' has to be sealed and '@Serializable'.
+app.FunBox(t: kotlin.Int, crate: kotlinx.serialization.Polymorphic<Crate>?, f: kotlinx.serialization.Polymorphic<Function1>?)
+{"t":1,"crate":{"type":"CallCrate","v":2},"f":{"type":"CallInc","by":3}}
+fromLibCallbacks: {"task":{"type":"CallJob","name":"lib"},"map":{"type":"CallInc","by":1},"own":4}
+  back: FromLibCallbacks(CallJob(lib), CallInc(1), 4)
+app.FromLibCallbacks(task: kotlinx.serialization.Polymorphic<Runnable>?, map: kotlinx.serialization.Polymorphic<Function1>?, own: kotlin.Int)
 true
 [init 5 10 body5 11, init 5 10 body5 11, init 5 10 body5 11, init 1 2 body1 3, init 1 2 body1 3, init 1 2 body1 3, init 3 6 b 7]
 use: {"p":{"i":1,"l":2,"s":3,"b":4,"c":"c","f":1.5,"d":2.5,"z":true,"str":"s"},"c":"vert","s":{"type":"app.Shape.Rect","w":2,"h":3},"e":{"type":"app.Event.Key","id":2,"code":"k"},"w":{"v":1},"inner":{"q":2},"r":{"type":"app.Page","n":3}}
+usesWrap: {"w":"wrap:1","p":"plain:\"p\""}
   back: false
 sub: {"id":2,"more":3} -> Sub(2, t, 3)
 sub: Sub(4, t, 5)
 measured: {"m":4,"l":"m"} -> Measured(m=Margin(percent=4), l=Label(s=m))
 matted: {"w":6} -> Matted(Margin(percent=1), 6)
 matted: Matted(Margin(percent=1), 7)
+useMidLib: {"b":2,"lib_name":"m","late":"u","req":2} -> UseMidLib(4, MidLib(1, LibBase(2, m, 7, 1, null, body, u, 2)))
+useKept: {"o":9,"u":1} -> UseKept(9, 1) "2,0"
+useLeaf: {"n":1,"k":8} -> UseLeaf(8, NoPrimarySub(1, plain))
 gallery: {"items":[{"fg":"#7","name":"G"}]} -> Gallery(items=[Painted(fg=Rgb(packed=7), bg=Rgb(packed=255), accent=null, rating=3, bonus=null, name=g)])
 pets: [{"type":"app.Pet.Cat","lives":1},{"type":"app.Pet.Wild.Fox","tail":2}] -> [Cat(lives=1), Fox(tail=2)]
 app.Prims
@@ -391,3 +705,8 @@ bigsub: {"p0":2,"p31":"t","p34":3,"z":8} -> BigSub(Big(2, 1, 30, t, 32, 33, 3, b
 bigsub: BigSub(Big(1, 1, 30, a, 32, 33, 2, b1), 3)
 arrays: true
 late: Late(0, u, a0, [2], false)
+vboxed: {"i":1,"l":["v"],"n":"n"} -> VBoxed(i=VBox(v=1), l=VBox(v=[v]), n=Named(name=n))
+vbox: 2 VBox(v=w)
+holder3: {"r":{},"m":{"a":3},"b":{"h":{"who":"u"}}} -> Holder3(Registry, MetaPlain(a=3, b=b), data u)
+  app.Registry.Companion [@app.MySer(tag=plain)]
+usesArrow: {"g":{"o":[1],"n":[2]},"t":{"a":"#3"}} -> UsesArrow(g=GArrow(o=Some(v=1), n=Nel(all=[2]), m={}), t=Tallies(a=Tally(n=3), b=null, c=null))

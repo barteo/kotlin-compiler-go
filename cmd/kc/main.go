@@ -1,6 +1,6 @@
 // Command kc compiles a subset of Kotlin to JVM class files.
 //
-//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-ic-cache dir] [-j N] [-time] [-cpuprofile file] [-blockprofile file] [-features] files-or-dirs...
+//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-Xjvm-expose-boxed] [-Xallow-kotlin-package] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-Xcontext-sensitive-resolution] [-Xcompanion-blocks] [-Xcompanion-blocks-and-extensions] [-Xcollection-literals] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-ic-cache dir] [-j N] [-time] [-cpuprofile file] [-blockprofile file] [-features] files-or-dirs...
 //	kc -serve [-libraries N]
 //	kc -version
 //
@@ -23,11 +23,13 @@ import (
 	"runtime"
 	"runtime/debug"
 	"runtime/pprof"
+	"slices"
 	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/check"
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/driver"
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 )
 
@@ -105,6 +107,16 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 		fmt.Fprintln(stderr, "kc:", err)
 		return 2, nil
 	}
+	// -XXLanguage:+Name takes its value after a colon, which Go's flag
+	// package can't parse.
+	var langArgs langfeat.Args
+	args = slices.DeleteFunc(args, func(a string) bool {
+		v, ok := strings.CutPrefix(a, "-XXLanguage:")
+		if ok {
+			langArgs.XXLanguage(v)
+		}
+		return ok
+	})
 	flags := flag.NewFlagSet("kc", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	outDir := flags.String("d", ".", "output directory for class files")
@@ -154,9 +166,61 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	returnValues := flags.String("Xreturn-value-checker", "default", "kotlinc's return value checker: check (warn of the unused values of calls of must-use declarations, the default), full (also make the program's declarations must-use) or disable")
 	multiPlatform := flags.Bool("Xmulti-platform", false, "compile multiplatform sources' expect and actual declarations, as kotlinc's -Xmulti-platform, without which they are errors")
 	icCache := flags.String("ic-cache", "", "compile incrementally: only the files a change affects, into the output directory, which must hold only what kc wrote there; the directory keeps what the next compile needs")
-	jvmDefault := flags.String("jvm-default", "no-compatibility", "how interfaces' bodies compile, as with kotlinc: no-compatibility (JVM default methods), enable (also in DefaultImpls classes) or disable (DefaultImpls classes)")
+	apiVersion := flags.String("api-version", "", "the version of the Kotlin standard library's API the program may use, as kotlinc's -api-version: 2.2 to 2.5 (default 2.5, or the standard library's if older). Declarations of a later @SinceKotlin version are unavailable, and @DeprecatedSinceKotlin's versions are judged against it")
+	var jsr305 []string
+	flags.Func("Xjsr305", "the report level of JSR-305's nicknames and defaults, as kotlinc's -Xjsr305: ignore, warn (the default) or strict; under-migration:level for those annotated @UnderMigration; @fq.Name:level for one annotation class; may be repeated, or a list separated by commas", func(v string) error {
+		jsr305 = append(jsr305, v)
+		return nil
+	})
+	var jspecify []string
+	flags.Func("Xjspecify-annotations", "the report level of jSpecify's nullability annotations, as kotlinc's -Xjspecify-annotations: strict (the default: they make types), warn (only warnings) or ignore (as if absent, with the defaults of JSR-305 and Chromium); the last given counts", func(v string) error {
+		jspecify = append(jspecify, v)
+		return nil
+	})
+	var nullability []string
+	flags.Func("Xnullability-annotations", "the report levels of Java's nullability and mutability annotations, as kotlinc's -Xnullability-annotations: @fq.Name:level for an annotation class or the annotations of a package, level ignore, warn or strict; may be repeated, or a list separated by commas", func(v string) error {
+		nullability = append(nullability, v)
+		return nil
+	})
+	flags.Func("Xname-based-destructuring", "name-based destructuring, as kotlinc's -Xname-based-destructuring: only-syntax (square brackets and the full form, on by default), name-mismatch (also warn of val (a, b) = e whose names aren't the properties') or complete (val (a, b) = e reads the properties a and b)", func(v string) error {
+		langArgs.NameBasedDestructuringMode(v)
+		return nil
+	})
+	flags.BoolFunc("Xexplicit-context-arguments", "pass context arguments by name, needsA(a = A()), as kotlinc's -Xexplicit-context-arguments", func(v string) error {
+		if v != "false" {
+			langArgs.ExplicitContextArgumentsFlag()
+		}
+		return nil
+	})
+	flags.BoolFunc("Xcontext-sensitive-resolution", "resolve a simple name by its expected type, val c: Color = RED, and is Left by the subject's sealed class, as kotlinc's -Xcontext-sensitive-resolution", func(v string) error {
+		if v != "false" {
+			langArgs.ContextSensitiveResolutionFlag()
+		}
+		return nil
+	})
+	flags.BoolFunc("Xcompanion-blocks", "declare a class's static members in companion { ... } blocks, called C.f(), as kotlinc's -Xcompanion-blocks", func(v string) error {
+		if v != "false" {
+			langArgs.CompanionBlocksFlag()
+		}
+		return nil
+	})
+	flags.BoolFunc("Xcompanion-blocks-and-extensions", "companion blocks and companion extensions, companion fun C.f() called C.f(), as kotlinc's -Xcompanion-blocks-and-extensions", func(v string) error {
+		if v != "false" {
+			langArgs.CompanionBlocksAndExtensionsFlag()
+		}
+		return nil
+	})
+	flags.BoolFunc("Xcollection-literals", "collection literals, [a, b] calling the expected type's operator of or listOf, as kotlinc's -Xcollection-literals", func(v string) error {
+		if v != "false" {
+			langArgs.CollectionLiteralsFlag()
+		}
+		return nil
+	})
+	allowKotlinPackage := flags.Bool("Xallow-kotlin-package", false, "allow the program's files to be in the kotlin package, as kotlinc's -Xallow-kotlin-package")
+	jvmExposeBoxed := flags.Bool("Xjvm-expose-boxed", false, "expose every declaration with value classes in its signature that @JvmExposeBoxed could expose, as kotlinc's -Xjvm-expose-boxed")
+	jvmDefault := flags.String("jvm-default", "enable", "how interfaces' bodies compile, as with kotlinc: enable (JVM default methods, also in DefaultImpls classes; kotlinc's default), no-compatibility (JVM default methods alone) or disable (DefaultImpls classes)")
 	flags.Usage = func() {
-		fmt.Fprintln(stderr, "usage: kc -version | kc -kotlin-version | kc [-d outdir] [-cp path] [-module-name name] [-parcelize] [-serialization] [-compose] [-metro] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-j N] [-time] files-or-dirs...")
+		fmt.Fprintln(stderr, "usage: kc -version | kc -kotlin-version | kc [-d outdir] [-cp path] [-module-name name] [-parcelize] [-serialization] [-compose] [-metro] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-Xjvm-expose-boxed] [-Xallow-kotlin-package] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] files-or-dirs...")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
@@ -207,14 +271,67 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 		fmt.Fprintf(stderr, "kc: unsupported -Xreturn-value-checker=%s: check, full, disable or default\n", *returnValues)
 		return 2, nil
 	}
+	languageFeatures := langArgs.Set()
+	if len(langArgs.Errors) > 0 {
+		for _, e := range langArgs.Errors {
+			fmt.Fprintln(stderr, "kc: error:", e)
+		}
+		return 2, nil
+	}
+	if !*nowarn {
+		for _, w := range langArgs.Warnings {
+			fmt.Fprintln(stderr, "kc: warning:", w)
+		}
+	}
+	jsr305Settings, jsr305Warnings, jsr305Errors := check.ParseJSR305(jsr305)
+	if len(jsr305Errors) > 0 {
+		for _, e := range jsr305Errors {
+			fmt.Fprintln(stderr, "kc: error:", e)
+		}
+		return 2, nil
+	}
+	if !*nowarn {
+		for _, w := range jsr305Warnings {
+			fmt.Fprintln(stderr, "kc: warning:", w)
+		}
+	}
+	jspecifyLevel, jspecifyErrors := check.ParseJSpecify(jspecify)
+	if len(jspecifyErrors) > 0 {
+		for _, e := range jspecifyErrors {
+			fmt.Fprintln(stderr, "kc: error:", e)
+		}
+		return 2, nil
+	}
+	nullabilityLevels, nullabilityErrors := check.ParseNullabilityAnnotations(nullability)
+	if len(nullabilityErrors) > 0 {
+		for _, e := range nullabilityErrors {
+			fmt.Fprintln(stderr, "kc: error:", e)
+		}
+		return 2, nil
+	}
+	if len(jspecify) == 0 {
+		// As kotlinc, which reads jSpecify's level from
+		// -Xnullability-annotations without -Xjspecify-annotations.
+		jspecifyLevel = nullabilityLevels.JSpecifyLevel()
+	}
+	if *apiVersion != "" {
+		warning, err := classfile.ParseAPIVersion(*apiVersion)
+		if err != nil {
+			fmt.Fprintln(stderr, "kc: error:", err)
+			return 2, nil
+		}
+		if warning != "" && !*nowarn {
+			fmt.Fprintln(stderr, "kc: warning:", warning)
+		}
+	}
 	if _, ok := classfile.TargetMajor(*jvmTarget); !ok {
 		fmt.Fprintf(stderr, "kc: unsupported -jvm-target %s: 1.8, or 9 to 28\n", *jvmTarget)
 		return 2, nil
 	}
 	opts := driver.Options{OutDir: *outDir, JVMTarget: *jvmTarget, Jobs: *jobs, JDKHome: *jdkHome, NoJDK: *noJDK, ModuleName: *moduleName,
 		NoJVMDefault: *jvmDefault == "disable", JVMDefaultCompat: *jvmDefault == "enable", Parcelize: *parcelize, Serialization: *serialization, Compose: *compose, Metro: *metro, MetroOptions: metroOptions, Debug: *debug, OptIns: optIns,
-		ExtraWarnings: *wextra, ExperimentalWarnings: *experimental, ExplicitAPI: apiMode, ExplicitReturnTypes: returnTypesMode, ReturnValues: returnValueMode, MultiPlatform: *multiPlatform,
-		NoWarn: *nowarn, Libraries: libs, JavaTypes: true}
+		ExtraWarnings: *wextra, ExperimentalWarnings: *experimental, ExplicitAPI: apiMode, ExplicitReturnTypes: returnTypesMode, ReturnValues: returnValueMode, MultiPlatform: *multiPlatform, JvmExposeBoxed: *jvmExposeBoxed, AllowKotlinPackage: *allowKotlinPackage, APIVersion: *apiVersion, JSR305: jsr305Settings, JSpecify: jspecifyLevel, NullabilityAnnotations: nullabilityLevels,
+		Features: languageFeatures, NoWarn: *nowarn, Libraries: libs, JavaTypes: true}
 	if classPath != "" {
 		opts.ClassPath = filepath.SplitList(classPath)
 	}

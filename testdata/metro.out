@@ -34,3 +34,37 @@ task with token-7 (hello on port 8080)
 task with token-7 (hello on port 8080)
 SessionAuth created
 token-8 (hello on port 8080)
+factory class 3
+c true 3 chars c [X]
+described
+inferred inferred 2
+init res
+inherited init
+child init
+child init
+child close res
+res
+child close res
+close fails
+close res
+caught failed
+caught Cannot create an extension of a closed graph.
+res
+text text text [p]
+text text {p=9}
+text other
+3 text
+4
+64 64
+hello ada hello ada hello-ada hello
+title/sub/title 640 title 640 3
+title 640 title -1
+real
+real
+real
+fake
+fake
+fake x
+real
+[drill, hammer, handle]
+[drill]

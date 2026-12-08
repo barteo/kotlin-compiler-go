@@ -10,7 +10,8 @@ import (
 // This file reports kotlinc's WRONG_TYPE_FOR_JAVA_OVERRIDE
 // (FirOverrideJavaNullabilityWarningChecker): an override of a Java
 // method whose types the nullability that Java annotations kotlinc only
-// warns by (types.WarnNull, see jsr305.go) doesn't allow. With them, the
+// warns by (types.WarnNull, see jsr305.go), or the mutability
+// (types.WarnMut), doesn't allow. With them, the
 // Java method's result is a type the override's must be a subtype of, and
 // its parameters' types the override's must be: fun get(): T of a
 // T get() that a @Nonnull default makes not null, T & Any, may return
@@ -46,6 +47,11 @@ func (c *Checker) javaOverrideWarning(fd *syntax.FunDecl, over []*types.FunSym) 
 // warning-level nullability of g, a Java method it overrides, allows.
 func wrongJavaOverride(f, g *types.FunSym) bool {
 	if g.Ret.P && g.WarnRet == types.WarnNotNull && mayBeNullWritten(f.Ret) {
+		return true
+	}
+	// A read-only collection result of a method whose mutability
+	// annotation, @Mutable, makes it the mutable one.
+	if g.WarnRetMut == types.WarnMutable && f.Ret.K == types.Class && f.Ret.C.Mutable != nil && !f.Ret.P {
 		return true
 	}
 	for i, p := range g.Params {

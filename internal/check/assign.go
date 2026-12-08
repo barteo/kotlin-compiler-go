@@ -474,14 +474,18 @@ func (c *Checker) classAssignment(d *syntax.ClassDecl) {
 			start := s.clone()
 			if sc.ToThis {
 				i := slices.IndexFunc(secs, func(o *syntax.SecondaryCtor) bool { return sc.Delegation != nil && o.Sym == sc.Delegation.Sym })
-				if i < 0 || !delegatesToSuper(sc, secs) {
+				if i < 0 {
 					return nil
 				}
-				t := walk(secs[i])
-				if t == nil || t.dead {
-					return t
+				// One whose this(...) calls loop starts where the
+				// class's initializers end, as kotlinc judges it.
+				if delegatesToSuper(sc, secs) {
+					t := walk(secs[i])
+					if t == nil || t.dead {
+						return t
+					}
+					start = t.clone()
 				}
-				start = t.clone()
 			}
 			if sc.Body != nil {
 				a.rets = []*daState{}
@@ -493,18 +497,28 @@ func (c *Checker) classAssignment(d *syntax.ClassDecl) {
 			return start
 		}
 		for _, sc := range secs {
-			if !sc.ToThis && sc.Body == nil || sc.ToThis && !delegatesToSuper(sc, secs) {
+			cyclic := sc.ToThis && !delegatesToSuper(sc, secs)
+			if !sc.ToThis && sc.Body == nil || cyclic && (sc.Body == nil || sc.Delegation == nil || sc.Delegation.Sym == nil) {
 				// constructor() assigns nothing, and kotlinc doesn't
-				// judge constructors whose this(...) calls loop or don't
-				// resolve.
+				// judge constructors whose this(...) doesn't resolve.
 				for _, pd := range lates {
 					missing[pd] = true
 				}
 			}
 			end := walk(sc)
 			// A constructor that always throws needn't assign.
-			if !sc.ToThis && sc.Body != nil && end != nil && !end.dead {
+			switch {
+			case end == nil || end.dead:
+			case !sc.ToThis && sc.Body != nil:
 				check(end)
+			case cyclic:
+				// One whose this(...) calls loop must assign a lateinit
+				// property itself for it to be unnecessary.
+				for _, pd := range lates {
+					if !end.def[pd.Sym] {
+						missing[pd] = true
+					}
+				}
 			}
 		}
 	} else {
@@ -520,6 +534,11 @@ func (c *Checker) classAssignment(d *syntax.ClassDecl) {
 		}
 	}
 	for _, pd := range props {
+		// A compiler plugin's property: the generic $serializer's
+		// typeSerial0, which its secondary constructor sets.
+		if pd.Plugin {
+			continue
+		}
 		if missing[pd] && !c.mustInit[pd.Sym] && !pd.Expect {
 			if bf := pd.BackingField; bf != nil && len(pd.Contexts) == 0 {
 				// kotlinc's EXPLICIT_FIELD_MUST_BE_INITIALIZED, at the
@@ -591,6 +610,32 @@ func (c *Checker) fileAssignment(decls []syntax.Decl) {
 	if len(a.inited) > 0 {
 		a.inits(decls, newDAState())
 	}
+}
+
+// blockAssignment checks that the properties of class d's companion
+// blocks aren't read before their initializers run, in order, in the
+// class's static initializer: after the arguments of an enum's entries,
+// which run first. A property of a block may read a const val of it
+// declared later, but a const val may not.
+func (c *Checker) blockAssignment(d *syntax.ClassDecl) {
+	var decls []syntax.Decl
+	for _, b := range companionBlocks(d) {
+		blockMembers(b, func(m syntax.Decl) { decls = append(decls, m) })
+	}
+	a := c.newAssignment(nil)
+	a.trackInits(decls)
+	if len(a.inited) == 0 {
+		return
+	}
+	s := newDAState()
+	for _, e := range d.Entries {
+		if e.Call != nil {
+			for _, arg := range e.Call.Args {
+				a.expr(arg, s)
+			}
+		}
+	}
+	a.inits(decls, s)
 }
 
 // trackInits tracks the properties among decls whose initializer or
@@ -1019,6 +1064,9 @@ func (a *assignment) expr(x syntax.Expr, s *daState) {
 			a.companion(x.P)
 		}
 		a.entry(x.Field, x.P)
+		if x.Field != nil && x.Field.CompanionBlock {
+			a.read(x.Field, x.P, s) // a companion block's property, by blockAssignment
+		}
 		if x.Static != nil || x.Object != nil {
 			break
 		}

@@ -70,7 +70,7 @@ type Config struct {
 func driverOptions(cfg Config) driver.Options {
 	return driver.Options{
 		JDKHome: cfg.JDKHome, NoJDK: cfg.NoJDK, ClassPath: cfg.ClassPath, FriendPaths: cfg.FriendPaths,
-		ModuleName: cfg.ModuleName, Jobs: max(cfg.Jobs, 1),
+		ModuleName: cfg.ModuleName, JVMDefaultCompat: true, Jobs: max(cfg.Jobs, 1),
 		Serialization: cfg.Serialization, Parcelize: cfg.Parcelize, Compose: cfg.Compose, OptIns: cfg.OptIns,
 	}
 }
@@ -403,8 +403,9 @@ type Result struct {
 	// completion is what Options.Complete asked for.
 	completion *Completion
 	// built are the checker's symbols of facts.Build's Result, by ID-1,
-	// which facts.Graft matches; nil for the others.
-	built []any
+	// which facts.Graft matches; nil for the others. They don't keep the
+	// symbols alive (symRef).
+	built []symRef
 }
 
 // Fact returns the fact of the node id names.

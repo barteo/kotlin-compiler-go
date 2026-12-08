@@ -28,9 +28,10 @@ func (c *Checker) subtype(t, u types.Type) bool {
 // type: Kotlin sees java.util.List as (Mutable)List, which also takes
 // read-only lists. Not one with a contravariant argument, List<? super T>,
 // which only a mutable collection can be: MutableList<in T>. So is one
-// that an annotation made nullable or non-null (see types.Type.F).
+// that an annotation made nullable or non-null (see types.Type.F), but
+// not one that a mutability annotation made mutable (types.Type.Q).
 func readOnlyView(u types.Type) (types.Type, bool) {
-	if !u.P && !u.F || u.K != types.Class || u.C.ReadOnly == nil {
+	if !u.P && !u.F || u.Q || u.K != types.Class || u.C.ReadOnly == nil {
 		return u, false
 	}
 	if u.A != nil && slices.ContainsFunc(u.A.List, func(a types.Arg) bool { return a.V == types.In }) {
@@ -46,6 +47,10 @@ func (c *Checker) subtype1(t, u types.Type) bool {
 	}
 	switch {
 	case t == u, t.K == types.Invalid, u.K == types.Invalid, t.K == types.Nothing:
+		return true
+	case t.IsUnion() || u.IsUnion():
+		return c.unionSubtype(t, u)
+	case c.numericSub && numericSubtype(t, u):
 		return true
 	case nothingInter(t):
 		return true // a smart cast that can't be (see nothingOf)
@@ -117,6 +122,9 @@ func (c *Checker) subtype1(t, u types.Type) bool {
 	case types.Any:
 		return true
 	case types.Class:
+		if u.C == c.u.nonError && u.C != nil {
+			return c.isNonError(t)
+		}
 		if t.K == types.Class && t.C == u.C.ArityOf && len(t.C.TypeParams) == 0 {
 			// A class without type parameters, as one of another
 			// module's of its name with some: K2 compares the arguments
@@ -221,10 +229,11 @@ func starArgBound(sup types.Type, i int) types.Type {
 }
 
 // selfBound reports whether the only bound of tp, a type parameter of cls,
-// is cls's class type of tp and no other parameter: T : Out3<T>.
+// is cls's class type of tp and no other parameter: T : Out3<T>, or a
+// Java class's S extends SelfType<S>, SelfType<S!>!.
 func selfBound(cls *types.ClassSym, tp *types.TypeParamSym) bool {
 	b := tp.Bounds[0]
-	if b.K != types.Class || b.C != cls || b.N || b.A.Len() != len(cls.TypeParams) {
+	if b.K != types.Class || b.C != cls || b.N && !b.P || b.A.Len() != len(cls.TypeParams) {
 		return false
 	}
 	for j, a := range b.A.List {
@@ -485,9 +494,11 @@ func classSubst(t types.Type) types.Subst {
 	for i, p := range ps {
 		if t.A != nil && i < t.A.Len() {
 			s[p] = t.A.Get(i)
-			if a := s[p]; a.V != types.Inv && a.V == p.Var {
+			if a := s[p]; a.V == types.Out && a.V == p.Var {
 				// A projection the parameter's own variance makes
 				// redundant, as out T of a Holder<out T>, is no capture.
+				// Not in T of a Holder<in T>, whose @UnsafeVariance T a
+				// value reads as Any?.
 				s[p] = types.Arg{T: a.T}
 			} else if a.V == types.Star && p.Var == types.Out && !p.Bound().HasParams() {
 				// So is a star for an out T: Out<*> is Out<out Any?>.
@@ -632,6 +643,15 @@ func joinNull(t, a, b types.Type) types.Type {
 // mismatch is reported at p, the start of the if, when or try, where
 // kotlinc reports the whole expression's type not fitting it.
 func (c *Checker) joinBranch(result, bt, want types.Type, p syntax.Pos) (types.Type, bool) {
+	// K2's common supertype leaves out an error type, the type of a
+	// branch with an unresolved name, where the other isn't one: if (b)
+	// 1 else XYZ is an Int.
+	switch {
+	case result.K == types.Invalid && !isDynamic(result) && bt.K != types.Invalid:
+		return bt, true
+	case bt.K == types.Invalid && !isDynamic(bt) && result.K != types.Invalid:
+		return result, true
+	}
 	if want.K != types.Invalid && !want.HasVars() && isBuiltin(result) && isBuiltin(bt) && result.NonNull() != bt.NonNull() &&
 		!c.subtype(types.AnyType, want.NonNull()) && !(c.subtype(result, want) && c.subtype(bt, want)) {
 		name := c.branchMismatch(p)
@@ -846,7 +866,15 @@ func (c *Checker) joinArgs(a, b types.Type, depth int) types.Type {
 				args[i] = types.Arg{V: types.Star}
 			}
 		case x.V != types.Star && y.V != types.Star && x.V != types.In && y.V != types.In && (depth < 1 || covariant && depth < 3):
-			t := c.commonSuper(x.T.NonNull(), y.T.NonNull(), depth+1)
+			var t types.Type
+			if xn, yn := x.T.NonNull(), y.T.NonNull(); covariant && isBuiltin(xn) && isBuiltin(yn) && xn.K != types.Range && yn.K != types.Range && xn != yn {
+				// Two built-in value types, as a covariant parameter's
+				// arguments, join as at the top: Set<Comparable<*> &
+				// Serializable> of Set<Int> and Set<String>.
+				t = c.builtinJoin(xn, yn)
+			} else {
+				t = c.commonSuper(xn, yn, depth+1)
+			}
 			switch {
 			case x.T.NonNull().K == types.Nothing:
 				// Pair<String, Nothing?> and Pair<String, String> give
@@ -1014,4 +1042,20 @@ func (c *Checker) forkOverStubs(t, u types.Type) bool {
 		}
 	}
 	return len(sups) > 1
+}
+
+// numericSubtype reports whether t is below u as K2 compares overloads
+// with EagerLambdaAnalysis (customSubtypingForNumerics): Int is below
+// Long, and UInt below ULong, unless only t takes null.
+func numericSubtype(t, u types.Type) bool {
+	if (t.N || t.P) && !(u.N || u.P) {
+		return false
+	}
+	switch {
+	case t.K == types.Int && u.K == types.Long:
+		return true
+	case isUnsigned(t) && isUnsigned(u):
+		return t.C.Name == "kotlin/UInt" && u.C.Name == "kotlin/ULong"
+	}
+	return false
 }

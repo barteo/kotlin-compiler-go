@@ -17,6 +17,12 @@ func TestUnresolvedAsKotlin(t *testing.T) {
 		"a/P.java":    "package a; public class P { public static class S {} }",
 		"b/Star.java": "package b; import a.X.*; import a.P.*; public class Star { public S s() { return null; } public Z z() { return null; } }",
 		"b/One.java":  "package b; public class One { public Two two() { return null; } } class Two {}",
+		// a.b.c is class a.b's nested c, which hides package a.b's c.
+		"q/a/b/c.java": "package a.b; public class c {}",
+		"q/a/b.java":   "package a; public class b { public static class c {} }",
+		"q/d/D.java":   "package d; public class D { public a.b.c c() { return null; } }",
+		// But kotlinc reads import a.b.c as package a.b's c.
+		"q/e/E.java": "package e; import a.b.c; public class E { public c c() { return null; } }",
 	}
 	var files []*File
 	for path, src := range srcs {
@@ -37,6 +43,8 @@ func TestUnresolvedAsKotlin(t *testing.T) {
 		"b/Star.s":  "()Lb/S;",   // X.S or P.S
 		"b/Star.z":  "()La/X$Z;", // only X has Z
 		"b/One.two": "()Lb/Two;",
+		"d/D.c":     "()La/b$c;",
+		"e/E.c":     "()La/b/c;",
 	}
 	for key, desc := range want {
 		class, method := key[:len(key)-len(after(key))-1], after(key)

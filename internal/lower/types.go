@@ -39,7 +39,7 @@ func (l *lowerer) typeWith(n psi.NodeRef, recv bool) (*syntax.TypeRef, []syntax.
 		case psi.KindMODIFIER_LIST:
 			mods = append(mods, c)
 		case psi.KindUSER_TYPE, psi.KindFUNCTION_TYPE, psi.KindNULLABLE_TYPE, psi.KindDYNAMIC_TYPE,
-			psi.KindINTERSECTION_TYPE, psi.KindTYPE_REFERENCE:
+			psi.KindINTERSECTION_TYPE, psi.KindUNION_TYPE, psi.KindTYPE_REFERENCE:
 			elem = c
 		case psi.KindQUEST:
 			quest = c
@@ -167,6 +167,16 @@ func (l *lowerer) typeElem(n psi.NodeRef, recv bool) *syntax.TypeRef {
 		}
 		t.And = l.typeRef(right)
 		return t
+	case psi.KindUNION_TYPE:
+		// A | E1 | E2: the union of a value's type and errors.
+		u := &syntax.TypeRef{}
+		for _, c := range kids(n) {
+			if c.NumericKind() == psi.KindTYPE_REFERENCE {
+				u.Union = append(u.Union, l.typeRef(c))
+			}
+		}
+		u.P = u.Union[0].P
+		return u
 	case psi.KindFUNCTION_TYPE:
 		ft := &syntax.TypeRef{P: l.pos(n)}
 		record(l, ft, n)
@@ -472,13 +482,18 @@ func (l *lowerer) annotation(n psi.NodeRef) syntax.Annotation {
 	}
 	callee := child(n, psi.KindCONSTRUCTOR_CALLEE)
 	u := child(child(callee, psi.KindTYPE_REFERENCE), psi.KindUSER_TYPE)
-	for _, s := range l.segments(u) {
+	a.Placeholder = placeholderType(u)
+	segs := l.segments(u)
+	for i, s := range segs {
 		if a.Name != "" {
 			a.Name += "."
 		}
 		a.Name += ident(first(s))
 		if ta := child(s.Parent(), psi.KindTYPE_ARGUMENT_LIST); ta.Valid() {
 			a.TypeArgs = l.typeArgs(ta)
+			if i < len(segs)-1 {
+				a.SegmentArgs = append(a.SegmentArgs, syntax.SegmentArg{Name: a.Name, P: l.pos(ta), Args: a.TypeArgs})
+			}
 		}
 	}
 	if args := child(n, psi.KindVALUE_ARGUMENT_LIST); args.Valid() {
@@ -635,7 +650,15 @@ func (l *lowerer) contextParams(n psi.NodeRef) []*syntax.Param {
 				ps = append(ps, record(l, &syntax.Param{P: l.pos(c), Name: "_", Type: &syntax.TypeRef{P: l.pos(c), Known: &types.InvalidType}}, c))
 				continue
 			}
-			l.fail(c, "context parameters must be named: use '_' for an anonymous one, context(_: Type)")
+			tr := child(c, psi.KindTYPE_REFERENCE)
+			if !tr.Valid() {
+				l.fail(c, "context parameters must be named: use '_' for an anonymous one, context(_: Type)")
+			}
+			// context(String): as kotlinc, reported, and kept as an
+			// anonymous context parameter of the type.
+			l.errorLater(l.pos(c), "context parameters must be named: use '_' for an anonymous one, context(_: Type)")
+			ps = append(ps, record(l, &syntax.Param{P: l.pos(c), Name: "_", Type: l.typeRef(tr)}, c))
+			continue
 		case psi.KindVALUE_PARAMETER:
 		default:
 			continue

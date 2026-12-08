@@ -330,6 +330,11 @@ func (in *stabInfer) ofClass(c *types.ClassSym, subst map[*types.TypeParamSym]*t
 		}
 		s = s.plus(in.ofType(p.Type, subst))
 	}
+	for _, st := range cd.Supers {
+		if st.Delegate != nil && strings.HasPrefix(st.Field, "$$") {
+			s = s.plus(in.ofType(st.T, subst)) // the field of the delegate, $$delegate_N
+		}
+	}
 	if sup := c.Super; sup != nil && sup.Name != "java/lang/Object" {
 		if ss := in.ofClass(sup, subst); ss.kind != stabUnknown {
 			s = s.plus(ss)
@@ -485,7 +490,7 @@ func classAnnotations(c *types.ClassSym) []*types.ClassSym {
 		return c.Annotations
 	}
 	var as []*types.ClassSym
-	for _, a := range cd.Annotations {
+	for _, a := range cd.AllAnnotations() {
 		if a.Class != nil && a.Target == "" {
 			as = append(as, a.Class)
 		}

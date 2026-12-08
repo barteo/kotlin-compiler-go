@@ -503,7 +503,7 @@ func (c *Checker) refBounds(t types.Type, ref *syntax.TypeRef, skip func(types.T
 	if len(ref.Args) != len(t.A.List) {
 		return
 	}
-	c.argBounds(t, func(i int) syntax.Pos { return ref.Args[i].P }, skip, erase, nil, nil)
+	c.argBounds(t, func(i int) syntax.Pos { return ref.Args[i].P }, skip, erase, nil, nil, nil)
 	for i, r := range ref.Args {
 		if a := t.A.Get(i); r.Type != nil && a.V != types.Star {
 			c.refBounds(a.T, r.Type, skip, erase)
@@ -589,7 +589,11 @@ func (c *Checker) expansionBounds(a *types.AliasSym, args []types.Arg, known []b
 			// the alias's arguments is only a warning, as in K2.
 			warn = func(i int) bool { return at(i) == ref.P }
 		}
-		c.argBounds(s.ApplyExact(t), at, unknown, erase, in, warn)
+		// An argument that the use doesn't write, which the right side
+		// has, warns by Java annotations as kotlinc's
+		// UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_BASED_ON_JAVA_ANNOTATIONS.
+		expanded := func(i int) bool { return at(i) == ref.P }
+		c.argBounds(s.ApplyExact(t), at, unknown, erase, in, warn, expanded)
 		for _, x := range t.A.List {
 			if x.V != types.Star {
 				walk(x.T, false)
@@ -607,7 +611,11 @@ func (c *Checker) expansionBounds(a *types.AliasSym, args []types.Arg, known []b
 // kotlinc's UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION of the
 // constructor call ctorAliasCall instead (a deprecation warning before
 // Kotlin 2.5, ForbidUpperBoundsViolationOnTypeOperatorAndParameterBounds).
-func (c *Checker) argBounds(t types.Type, at func(int) syntax.Pos, skip func(types.Type) bool, erase types.Subst, alias *types.AliasSym, warn func(int) bool) {
+// An argument within its bounds is checked against what Java annotations
+// kotlinc only warns by make them (warnBoundViolated): of a typealias's
+// expansion, one that expanded reports the use doesn't write is kotlinc's
+// UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_BASED_ON_JAVA_ANNOTATIONS.
+func (c *Checker) argBounds(t types.Type, at func(int) syntax.Pos, skip func(types.Type) bool, erase types.Subst, alias *types.AliasSym, warn func(int) bool, expanded func(int) bool) {
 	ps := t.C.TypeParams
 	if t.K != types.Class || t.A == nil || len(ps) != len(t.A.List) {
 		return
@@ -617,6 +625,7 @@ func (c *Checker) argBounds(t types.Type, at func(int) syntax.Pos, skip func(typ
 		if a.V == types.Star || a.T.K == types.Invalid || skip != nil && skip(a.T) {
 			continue
 		}
+		held := true
 		for _, b := range ps[i].Bounds {
 			if b = s.Apply(b); erase != nil {
 				b = erase.Apply(b)
@@ -635,8 +644,12 @@ func (c *Checker) argBounds(t types.Type, at func(int) syntax.Pos, skip func(typ
 				} else {
 					c.errorf(at(i), "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: type parameter '%s' must be subtype of '%s', but actual: '%s'", ps[i].Name, b, a.T)
 				}
+				held = false
 				break
 			}
+		}
+		if held {
+			c.warnBoundViolatedAs(at(i), ps[i], a.T, expanded != nil && expanded(i))
 		}
 	}
 }

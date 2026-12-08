@@ -17,7 +17,9 @@ import (
 // own declarations give them, and its supertypes' as it inherits them,
 // not by the receiver's type arguments. It stays silent where kc may not
 // know the members as kotlinc does: those of Java classes and of
-// Kotlin's built-in types, but Any's, and private and protected ones.
+// Kotlin's built-in types, but Any's, the operators of the numbers and
+// Char, and the size of collections, maps and arrays and the length of
+// strings, and private and protected ones.
 
 // shadowWarnings reports the extensions declared in the file, in its
 // classes and, through localWarnings, in its functions that members
@@ -52,7 +54,7 @@ func (c *Checker) extShadowed(d syntax.Decl) {
 		if !c.shadowable(&d.Modifiers, d.Getter.Sym.Recv) {
 			return
 		}
-		if _, ok := c.shadowingProp(d.Getter.Sym.Recv, d.Name); ok {
+		if _, ok := c.shadowingProp(d.Getter.Sym.Recv, d.Name); ok || c.builtinPropShadows(d.Getter.Sym.Recv, d.Name) {
 			c.warnf(d.P, "EXTENSION_SHADOWED_BY_MEMBER", "extension is shadowed by a member: %s", d.Name)
 		}
 	}
@@ -166,7 +168,7 @@ func everywhereProp(p *types.VarSym) bool {
 func (c *Checker) extFunShadowed(d *syntax.FunDecl) {
 	e := d.Sym
 	ensureFun(e)
-	if c.anyMemberShadows(e) {
+	if c.anyMemberShadows(e) || builtinOperatorShadows(e) {
 		c.warnf(d.P, "EXTENSION_SHADOWED_BY_MEMBER", "extension is shadowed by a member: %s", d.Name)
 		return
 	}
@@ -245,6 +247,47 @@ func (c *Checker) anyMemberShadows(e *types.FunSym) bool {
 		return len(e.Params) == 0 && !e.Operator
 	}
 	return false
+}
+
+// builtinPropShadows reports whether a member property name of the
+// built-in type recv shadows an extension property: the size of a
+// collection, a map or an array, and the length of a string or another
+// CharSequence.
+func (c *Checker) builtinPropShadows(recv types.Type, name string) bool {
+	switch name {
+	case "size":
+		return recv.K == types.Class && recv.C != nil && (recv.IsArray() || c.isSubclassOfJava(recv.C, "java/util/Collection") || c.isSubclassOfJava(recv.C, "java/util/Map"))
+	case "length":
+		return recv.K == types.String || recv.K == types.Class && recv.C != nil && c.isSubclassOfJava(recv.C, "java/lang/CharSequence")
+	}
+	return false
+}
+
+// builtinOperatorShadows reports whether one of the operator functions
+// of the numbers and Char, which take a number or a Char named other,
+// shadows extension function e: Int.rem(other: Int).
+func builtinOperatorShadows(e *types.FunSym) bool {
+	n, ok := types.OperatorFuns[e.Name]
+	if !ok || len(e.Params) != n || len(e.TypeParams) > 0 || e.Infix || len(e.Contexts) > 0 {
+		return false
+	}
+	recv := e.Recv
+	if recv.N || !recv.IsNumeric() && recv != types.CharType {
+		return false
+	}
+	arg := types.InvalidType
+	if n == 1 {
+		p := e.Params[0]
+		if p.Name != "other" || p.Default || p.Vararg || p.Type.N {
+			return false
+		}
+		arg = p.Type
+		if !arg.IsNumeric() && arg != types.CharType {
+			return false
+		}
+	}
+	_, _, ok = types.OperatorFunType(e.Name, recv, arg)
+	return ok
 }
 
 // funShadows reports whether member function m, its owner's type

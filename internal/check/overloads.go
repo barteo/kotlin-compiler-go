@@ -45,6 +45,9 @@ type overload struct {
 	// low is set on one annotated @LowPriorityInOverloadResolution, which
 	// doesn't conflict with one that isn't.
 	low bool
+	// companion is the class of a companion extension, which conflicts
+	// only with those of the class.
+	companion *types.ClassSym
 }
 
 // conflicts reports the conflicting declarations of the program's
@@ -259,7 +262,7 @@ func (c *Checker) dataOverloads(out []overload, d *syntax.ClassDecl) []overload 
 
 // funOverload returns function or constructor f as an overload.
 func funOverload(c *Checker, f *types.FunSym, pos syntax.Pos, decl any) overload {
-	o := overload{c: c, name: f.Name, pos: pos, decl: decl, fun: f, tparams: f.TypeParams, suspend: f.Suspend, vararg: -1}
+	o := overload{c: c, name: f.Name, pos: pos, decl: decl, fun: f, tparams: f.TypeParams, suspend: f.Suspend, vararg: -1, companion: f.CompanionRecv}
 	if f.Ext {
 		t := f.Recv
 		o.recv = &t
@@ -425,6 +428,7 @@ func overloadConflicts(ovs []overload, reported map[any]bool) {
 				a.c != b.c && (a.private && b.private || a.main && b.main),
 				(a.hidden || b.hidden) && !a.open && !b.open,
 				a.low != b.low,
+				a.companion != b.companion,
 				!sameSignature(a, b) && !mutuallySpecific(a, b):
 				continue
 			}
@@ -517,7 +521,10 @@ func redeclarations(decls []namedDecl, reported map[any]bool, member bool) {
 		}
 		for _, j := range byName[a.name] {
 			b := &decls[j]
-			if b.prop || a.hidden || b.hidden || a.c != b.c && (a.private || b.private) {
+			// Deprecated with level HIDDEN or not, as K2 checks that
+			// only between two callables: object Nested of level HIDDEN
+			// and a val Nested conflict.
+			if b.prop || a.c != b.c && (a.private || b.private) {
 				continue
 			}
 			for _, o := range []*namedDecl{a, b} {

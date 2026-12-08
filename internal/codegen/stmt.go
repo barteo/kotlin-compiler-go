@@ -48,20 +48,19 @@ func statementOnly(x syntax.Expr) bool {
 }
 
 // named gives a variable's local its name in the LocalVariableTable,
-// except in the copy of an inline function and for the checker's
-// temporaries.
+// except for the checker's temporaries: in the copy of an inline
+// function, with $iv for each copy it is in.
 func (g *gen) named(v *types.VarSym) {
 	if g.noLines == 0 && v.Name != "" && v.Name != "_" && !strings.HasPrefix(v.Name, "$") && !strings.HasPrefix(v.Name, "<") {
-		g.code.NameLocal(g.slot(v), v.Name)
+		g.code.NameLocal(g.slot(v), g.ivName(v.Name))
 	}
 }
 
-// line records that the code from here on comes from the line of p,
-// except in the copy of an inline function, which keeps the line of its
-// call.
+// line records that the code from here on comes from the line of p: in
+// the copy of an inline function, the line its SMAP maps to it.
 func (g *gen) line(p syntax.Pos) {
 	if g.noLines == 0 {
-		g.code.Line(p.Line)
+		g.code.Line(g.lineOf(p))
 	}
 }
 
@@ -92,7 +91,7 @@ func (g *gen) stmt(s syntax.Stmt) {
 			d := s.DelegateSym
 			g.setSlot(d, g.code.AllocLocal(desc(d.Type)))
 			if g.noLines == 0 {
-				g.code.NameLocal(g.slot(d), s.Sym.Name+"$delegate")
+				g.code.NameLocal(g.slot(d), g.ivName(s.Sym.Name+"$delegate"))
 			}
 			g.exprAs(s.Delegate, d.Type)
 			g.code.Local(storeOp(d.Type), g.slot(d))
@@ -794,6 +793,9 @@ func (g *gen) lvalue(x syntax.Expr) lvalue {
 	case *syntax.Index:
 		return g.indexLvalue(x)
 	case *syntax.Ident:
+		if x.Sym == nil && x.Member != nil {
+			return g.lvalue(x.Member) // an implicit receiver's, or a static one
+		}
 		sym := x.Sym
 		t := sym.Type
 		switch sym.Kind {
@@ -858,6 +860,9 @@ func (g *gen) lvalue(x syntax.Expr) lvalue {
 			return g.propLvalue(sym, x.T, g.loadThis, g.thisClass(), true)
 		}
 	case *syntax.Member:
+		if f := x.Field; f != nil && f.Kind == types.Global {
+			return g.globalLvalue(f) // a companion block's property, C.x
+		}
 		if f := x.Field; f != nil {
 			// A static field: a Java one, or a @JvmField of an object
 			// of the class path.
@@ -975,24 +980,24 @@ func (g *gen) lvalue(x syntax.Expr) lvalue {
 			if f := x.Getter; f != nil {
 				param := x.Setter.Params[0].Type
 				lv.load = func() {
-					g.invokeSuperBody(s, f.JVM(), f.Desc)
+					g.invokeSuperBody(s, f.Owner, f.JVM(), f.Desc)
 					g.coerce(types.JVMRet(f), t)
 				}
 				lv.store = func() {
 					g.coerce(t, param)
-					g.invokeSuperBody(s, x.Setter.JVM(), x.Setter.Desc)
+					g.invokeSuperBody(s, x.Setter.Owner, x.Setter.JVM(), x.Setter.Desc)
 					g.pop(types.JVMRet(x.Setter))
 				}
 				return lv
 			}
 			p := x.Prop
 			lv.load = func() {
-				g.invokeSuperBody(s, types.GetterJVM(p), "()"+desc(types.GetterType(p)))
+				g.invokeSuperBody(s, p.Owner, types.GetterJVM(p), "()"+desc(types.GetterType(p)))
 				g.coerce(types.GetterType(p), t)
 			}
 			lv.store = func() {
 				g.coerce(t, types.FieldType(p))
-				g.invokeSuperBody(s, types.SetterJVM(p), "("+desc(types.FieldType(p))+")V")
+				g.invokeSuperBody(s, p.Owner, types.SetterJVM(p), "("+desc(types.FieldType(p))+")V")
 			}
 			return lv
 		}
@@ -1052,7 +1057,7 @@ func (g *gen) globalLvalue(p *types.VarSym) lvalue {
 			load: func() { g.global(p) },
 			store: func() {
 				g.toField(p, ft)
-				g.code.Invoke(cf.INVOKESTATIC, p.Facade, p.Setter.JVM(), "("+d+")V")
+				g.invokeHost(p.Facade, p.Setter.JVM(), "("+d+")V", p.InterfaceStatic)
 			}}
 	}
 	if g.globalField(p) {
@@ -1071,13 +1076,13 @@ func (g *gen) globalLvalue(p *types.VarSym) lvalue {
 		// The private accessor is in the class of the field: a multi-file
 		// class's part.
 		g.shared.access[p] |= 2
-		set, owner = privateSetter(p), p.FieldClass()
+		set, owner = privateSetter(p), accessorClass(p)
 	}
 	return lvalue{t: p.Type, prepare: func() {}, reread: true,
 		load: func() { g.global(p) },
 		store: func() {
 			g.toField(p, ft)
-			g.code.Invoke(cf.INVOKESTATIC, owner, set, "("+d+")V")
+			g.invokeHost(owner, set, "("+d+")V", p.InterfaceStatic)
 		}}
 }
 

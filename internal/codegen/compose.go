@@ -32,10 +32,20 @@ import (
 //		f(arguments, c, updateChangedFlags($changed | 1), $default)
 //	}
 //
+// As with kotlinc's plugin, a local composable, an open member and a value
+// class's getter have no restart group: the latter two's bodies run in a
+// replace group. A return, break or continue that leaves a try whose
+// finally block calls composables ends the groups first (leaveGrouped).
+// A reference to a composable of a composable function type, or of a
+// KComposableFunctionN, is a function reference, remembered, whose invoke
+// passes the target the change flags of its slots (see refChanged).
+//
 // The scope's lambda recomposes the group by calling the function again,
 // with the force flag set. As kotlinc's, it is a private static method,
 // f$lambda$N, that takes the arguments, then the Composer and the int of
-// the Function2 that LambdaMetafactory makes of it.
+// the Function2 that LambdaMetafactory makes of it. An object's
+// @JvmStatic member's doesn't take the object, and a value class
+// member's takes the underlying value, as its static method does.
 //
 // A composable lambda's method takes the Composer and the change flags
 // after its parameters, as Objects, as its function type's interface's
@@ -97,9 +107,12 @@ type composeFn struct {
 	// end is set in a function with a restart group: the epilogue that
 	// returns go to.
 	end *cf.Label
-	// restart generates the method of the lambda that recomposes the
-	// group, after the function's.
-	restart func()
+	// fd is the function, if the method is a function's.
+	fd *syntax.FunDecl
+	// restarts generate the methods of the lambdas that recompose the
+	// group, after the function's: one for its end, and one for each
+	// return that ends the group itself (see leaveGrouped).
+	restarts []func()
 	// groups are the replace groups open where the code being generated
 	// is, outermost first: the locals of the Composers that end them.
 	groups []int
@@ -111,9 +124,21 @@ type composeFn struct {
 	// dontMemoize is set in a lambda annotated @DontMemoize: its code
 	// doesn't remember its lambdas.
 	dontMemoize bool
+	// marker is set in a function or a composable lambda that a return
+	// from the lambda of an inline composable returns from: the marker
+	// its body took (see syntax.Jump.ToMarker).
+	marker *jumpMarker
 	// impl is set in a name$default method of a ComposeDefaultImpls
 	// class: its descriptor.
 	impl string
+	// ref is set in the invoke of a reference to a composable function
+	// (see syntax.Lambda.ComposableRef): its call passes on the change
+	// flags it gets, of refParams, its parameters (see refChanged).
+	ref       bool
+	refParams []*types.VarSym
+	// refBound is the local holding a bound reference's receiver, x in
+	// x::m, which kotlinc's invoke counts as its first slot.
+	refBound *types.VarSym
 }
 
 // composeParams allocates the locals of the parameters of composable
@@ -145,9 +170,26 @@ func suffix(i int) string {
 
 // restartable reports whether composable function fd runs in a restart
 // group: if it returns Unit, as kotlinc's, but for a
-// @NonRestartableComposable or @ReadOnlyComposable one, or an inline one,
-// whose body is the caller's code.
+// @NonRestartableComposable or @ReadOnlyComposable one, an inline one,
+// whose body is the caller's code, a local one, one that can be
+// overridden, whose body runs in a replace group (see check's
+// composeFunFlow), or a value class's getter, as kotlinc's plugin
+// compiles them.
 func restartable(fd *syntax.FunDecl) bool {
+	return localOf(fd.Sym) == nil && !fd.Sym.Overridable() && !(valueMember(fd.Sym) && fd.Sym.ComposableGetter) && restartableBody(fd)
+}
+
+// valueMember reports whether f is a member of a value class: a static
+// method that takes the underlying value first, which its restart lambda
+// captures.
+func valueMember(f *types.FunSym) bool {
+	return f.Owner != nil && f.Owner.Value
+}
+
+// restartableBody reports whether a method with the body of composable
+// function fd runs in a restart group, as restartable does, if it is
+// neither local nor overridable: a name$default method's.
+func restartableBody(fd *syntax.FunDecl) bool {
 	if fd.Sym.Ret.K != types.Unit || fd.Sym.Ret.N || fd.Inline {
 		return false
 	}
@@ -179,16 +221,60 @@ func (g *gen) groupKey(fd *syntax.FunDecl) int32 {
 // and the replace group of a body that needs one without a restart group
 // (see syntax.FunDecl.Group), which returns end.
 func (g *gen) composeStart(fd *syntax.FunDecl) {
-	g.composeBegin(fd, funTracked(fd, fd.Sym.Owner != nil), g.groupKey(fd), !fd.Sym.ComposeDefaults)
+	g.compose.fd = fd
+	g.composeBegin(fd, funTracked(fd, fd.Sym.Owner != nil), g.groupKey(fd), !fd.Sym.ComposeDefaults, restartable(fd))
 	if fd.Group && g.compose.end == nil {
 		g.openGroup(g.siteKey(fd.P, "body", 0))
 	}
+	if fd.Sym.ComposeMarker {
+		g.compose.marker = g.takeMarker()
+	}
+}
+
+// jumpMarker is a marker of the Composer, its current group, that the
+// body of a function or lambda took in local, where groups of kc's
+// replace groups were open: a return to it from the lambda of an inline
+// composable ends the groups opened since with endToMarker, those that
+// the inline function opened too, which kc doesn't see, as kotlinc's
+// plugin does (see syntax.Jump.ToMarker).
+type jumpMarker struct {
+	local, groups int
+}
+
+// takeMarker takes the Composer's marker, where the code being generated
+// is.
+func (g *gen) takeMarker() *jumpMarker {
+	c := g.code
+	m := &jumpMarker{local: c.AllocLocal("I"), groups: g.groupDepth()}
+	g.loadComposer()
+	c.InvokeInterface(composerClass, "getCurrentMarker", "()I")
+	c.Local(cf.ISTORE, m.local)
+	c.NameLocal(m.local, "$marker")
+	return m
+}
+
+// toMarker ends the groups that a return to the function or lambda whose
+// body took marker m leaves, which were opened since, with endToMarker,
+// before the return ends the replace groups that were open before: those
+// of the code being generated are those until it returns the function
+// that restores them.
+func (g *gen) toMarker(m *jumpMarker) func() {
+	if m == nil {
+		panic("a return leaves the lambda of an inline composable to code that took no marker")
+	}
+	c := g.compose
+	g.loadComposer()
+	g.code.Local(cf.ILOAD, m.local)
+	g.code.InvokeInterface(composerClass, "endToMarker", "(I)V")
+	saved := c.groups
+	c.groups = c.groups[:m.groups:m.groups]
+	return func() { c.groups = saved }
 }
 
 // composeBegin starts the body of composable function fd, whose tracked
 // parameters are t, as composeStart does, with group key key, computing
 // the default values of omitted arguments if defaults is set.
-func (g *gen) composeBegin(fd *syntax.FunDecl, t *tracked, key int32, defaults bool) {
+func (g *gen) composeBegin(fd *syntax.FunDecl, t *tracked, key int32, defaults, restart bool) {
 	c := g.compose
 	for i := range t.params {
 		if def := t.defaults[i]; def >= 0 {
@@ -196,7 +282,7 @@ func (g *gen) composeBegin(fd *syntax.FunDecl, t *tracked, key int32, defaults b
 		}
 	}
 	c.tracked, c.typeParams = t, fd.Sym.TypeParams
-	if restartable(fd) {
+	if restart {
 		c.end = cf.NewLabel()
 		g.code.Local(cf.ALOAD, c.composer)
 		g.code.Iconst(key)
@@ -249,6 +335,14 @@ func (g *gen) composeEnd(fd *syntax.FunDecl) {
 	if !g.code.Reachable() {
 		return // the body never returns
 	}
+	g.endRestartGroup(fd)
+	g.code.Op(cf.RETURN)
+}
+
+// endRestartGroup ends the restart group of composable function fd, and
+// gives its scope the lambda that recomposes it.
+func (g *gen) endRestartGroup(fd *syntax.FunDecl) {
+	c := g.compose
 	g.code.Local(cf.ALOAD, c.composer)
 	g.code.InvokeInterface(composerClass, "endRestartGroup", "()Landroidx/compose/runtime/ScopeUpdateScope;")
 	scope := g.code.AllocLocal("Landroidx/compose/runtime/ScopeUpdateScope;")
@@ -260,7 +354,33 @@ func (g *gen) composeEnd(fd *syntax.FunDecl) {
 	g.restartLambda(fd)
 	g.code.InvokeInterface("androidx/compose/runtime/ScopeUpdateScope", "updateScope", "(Lkotlin/jvm/functions/Function2;)V")
 	g.code.Place(done)
-	g.code.Op(cf.RETURN)
+	g.code.Retire(scope)
+}
+
+// leaveGrouped runs the finally blocks of g.tries[from:] before a jump out
+// of them, after the replace groups that the jump leaves, those open since
+// groups, end, and reports whether it ended them: as with kotlinc, whose
+// plugin ends them where the jump is, before its backend copies the
+// finally blocks there, which may call composables. A return from the
+// function, fun, ends the restart group too, if it has one.
+func (g *gen) leaveGrouped(from, groups int, fun bool) bool {
+	c := g.compose
+	if c == nil || !g.hasFinally(from) || !g.code.Reachable() || len(c.groups) <= groups && !(fun && c.end != nil) {
+		g.leaveTries(from)
+		return false
+	}
+	g.endGroups(groups)
+	saved := c.groups
+	c.groups = c.groups[:groups:groups]
+	if fun && c.end != nil {
+		g.endRestartGroup(c.fd)
+		end := c.end
+		c.end = nil // the finally blocks' returns return
+		defer func() { c.end = end }()
+	}
+	g.leaveTries(from)
+	c.groups = saved
+	return true
 }
 
 // restartLambda creates the lambda that recomposes the restart group of
@@ -278,9 +398,21 @@ func (g *gen) restartLambda(fd *syntax.FunDecl) {
 			slot += cf.KindOf(ps[i]).Size
 		}
 	} else {
-		if c.this {
+		switch {
+		case c.this && valueMember(f):
+			// A value class's member: a static method that takes the
+			// underlying value first.
+			d := desc(f.Owner.Underlying.Type)
+			g.code.Local(loadOpOf(d), 0)
+			captures += d
+		case c.this:
 			g.code.Local(cf.ALOAD, 0)
 			captures += "L" + g.cls.Name + ";"
+		}
+		for _, p := range f.Contexts {
+			// Its context parameters, which come first.
+			g.code.Local(loadOp(p.Type), g.slot(p))
+			captures += paramDesc(p.Type)
 		}
 		if r := fd.RecvSym; r != nil {
 			g.code.Local(loadOp(r.Type), g.slot(r))
@@ -295,8 +427,13 @@ func (g *gen) restartLambda(fd *syntax.FunDecl) {
 		g.code.Local(cf.ILOAD, slot)
 		captures += "I"
 	}
-	key := g.cls.Name + "." + g.prefix
-	name := g.prefix + "$" + strconv.Itoa(g.shared.count[key])
+	prefix := g.prefix
+	if valueMember(f) && c.impl == "" {
+		// As kotlinc names it, after the method: Show_impl$lambda$0.
+		prefix = strings.ReplaceAll(f.JVM(), "-", "_") + "$lambda"
+	}
+	key := g.cls.Name + "." + prefix
+	name := prefix + "$" + strconv.Itoa(g.shared.count[key])
 	g.shared.count[key]++
 	implDesc := "(" + captures + types.ComposerDesc + "I)Lkotlin/Unit;"
 	const samDesc = "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"
@@ -307,7 +444,7 @@ func (g *gen) restartLambda(fd *syntax.FunDecl) {
 		p.MethodHandle(cf.RefInvokeStatic, p.Method(g.cls.Name, name, implDesc)),
 		p.MethodType("("+types.ComposerDesc+"Ljava/lang/Integer;)Lkotlin/Unit;"))
 	g.code.InvokeDynamic(bsm, "invoke", "("+captures+")Lkotlin/jvm/functions/Function2;")
-	c.restart = func() { g.restartMethod(fd, name, implDesc) }
+	c.restarts = append(c.restarts, func() { g.restartMethod(fd, name, implDesc) })
 }
 
 // restartMethod generates the method of the lambda that recomposes the
@@ -341,6 +478,8 @@ func (g *gen) restartMethod(fd *syntax.FunDecl, name, implDesc string) {
 	switch {
 	case g.compose.impl != "":
 		g.code.Invoke(cf.INVOKESTATIC, g.cls.Name, f.JVM()+"$default", g.compose.impl)
+	case g.compose.this && valueMember(f):
+		g.code.Invoke(cf.INVOKESTATIC, g.cls.Name, f.JVM(), "("+desc(f.Owner.Underlying.Type)+funDesc(f)[1:])
 	case g.compose.this:
 		g.callMethod(f, f.Owner, f.JVM(), funDesc(f))
 	default:
@@ -359,7 +498,7 @@ const composableLambdaKt = "androidx/compose/runtime/internal/ComposableLambdaKt
 // Unit, in a ComposableLambda, before its object is created: it returns
 // the function that ends it, after.
 func (g *gen) composeLambdaWrap(x *syntax.Lambda) func() {
-	if !x.Composable || x.Ret.K != types.Unit || x.Ret.N {
+	if !x.Composable || x.ComposableRef() || x.Ret.K != types.Unit || x.Ret.N {
 		return func() {}
 	}
 	g.code.Iconst(g.lambdaKey(x))
@@ -398,7 +537,13 @@ func (g *gen) lambdaKey(x *syntax.Lambda) int32 {
 // (see skip.go), which returns Unit and has no parameter of a type known
 // to be unstable, or else the replace group of one that returns a value.
 func (g *gen) composeLambdaStart(x *syntax.Lambda, slots []int) {
-	c := &composeFn{composer: g.code.AllocLocal(types.ComposerDesc), dontMemoize: x.DontMemoize}
+	c := &composeFn{composer: g.code.AllocLocal(types.ComposerDesc), dontMemoize: x.DontMemoize, ref: x.ComposableRef()}
+	if c.ref {
+		c.refParams = x.ParamSyms()
+		if x.Ref != nil {
+			c.refBound = x.Ref.Bound
+		}
+	}
 	g.code.Local(cf.ALOAD, slots[0])
 	g.code.Checkcast(composerClass)
 	g.code.Local(cf.ASTORE, c.composer)
@@ -415,6 +560,12 @@ func (g *gen) composeLambdaStart(x *syntax.Lambda, slots []int) {
 	t := lambdaTracked(x)
 	c.flagScope = &flagScope{tracked: t, flags: c.changed}
 	g.compose = c
+	if c.ref {
+		return // as kotlinc's, no group: it only calls the function
+	}
+	if x.Marked {
+		defer func() { c.marker = g.takeMarker() }()
+	}
 	if x.Ret.K != types.Unit || x.Ret.N {
 		g.openGroup(g.lambdaKey(x))
 		return
@@ -492,6 +643,9 @@ func (g *gen) composeInlineStart(ctx *inlineLambda, composer int, flags []int, o
 	if l.Ret.K != types.Unit || l.Ret.N {
 		g.openGroup(g.lambdaKey(l))
 	}
+	if l.Marked {
+		ctx.marker = g.takeMarker()
+	}
 	return func() { g.compose = saved }
 }
 
@@ -503,10 +657,17 @@ func (g *gen) composeInlineEnd(ctx *inlineLambda) {
 
 // composeKey generates call x of Compose's key(keys...) { ... }, as
 // kotlinc's plugin does: the lambda runs in a movable group, whose key is
-// the keys joined, and leaves its result.
+// the keys joined, but for spread arrays, which it leaves out without
+// evaluating them, and leaves its result.
 func (g *gen) composeKey(x *syntax.Call) {
 	c := g.code
-	keys, l := x.Args[:len(x.Args)-1], x.Args[len(x.Args)-1].(*syntax.Lambda)
+	var keys []syntax.Expr
+	for _, k := range x.Args[:len(x.Args)-1] {
+		if _, ok := k.(*syntax.Spread); !ok {
+			keys = append(keys, k)
+		}
+	}
+	l := x.Args[len(x.Args)-1].(*syntax.Lambda)
 	g.loadComposer()
 	c.Iconst(g.lambdaKey(l))
 	for range keys[1:] {
@@ -520,6 +681,9 @@ func (g *gen) composeKey(x *syntax.Call) {
 	}
 	c.InvokeInterface(composerClass, "startMovableGroup", "(ILjava/lang/Object;)V")
 	ctx := &inlineLambda{l: l, end: join(l.Ret), depth: c.Depth(), tries: len(g.tries), direct: true, groups: g.groupDepth()}
+	if l.Marked {
+		ctx.marker = g.takeMarker()
+	}
 	g.inl = append(g.inl, ctx)
 	if l.Ret.K == types.Unit {
 		g.block(l.Body, types.UnitType, false)
@@ -547,9 +711,12 @@ func (g *gen) composeArgs(f *types.FunSym, mask argMask, args []callArg) {
 	}
 	g.loadComposer()
 	boxed := f.Owner != nil && f.Owner.Func
-	if args != nil {
+	switch c := g.compose; {
+	case c != nil && c.ref && args != nil:
+		g.refChanged(c, f, args)
+	case args != nil:
 		g.changedArgs(args, f.Changed, boxed)
-	} else {
+	default:
 		for range f.Changed {
 			g.code.Iconst(0)
 			if boxed {
@@ -559,6 +726,72 @@ func (g *gen) composeArgs(f *types.FunSym, mask argMask, args []callArg) {
 	}
 	for i := range f.Defaults {
 		g.code.Iconst(mask.bits31(i))
+	}
+}
+
+// refChanged pushes the change flags of the call of composable function f
+// in the invoke of a reference to it, c, with args by f's tracked
+// parameters. As kotlinc's, each slot gets the bits of the invoke's slot
+// of the parameter passed: of x.Line(n) in H::Line's invoke(h, n), n's
+// slot gets those of the invoke's second, and the object's those of its
+// first. kotlinc's invoke of a bound reference, h::Line, counts the
+// receiver it holds as its first slot too: the receiver gets the bits of
+// the invoke's first slot, and each parameter those of the slot after
+// its own, the last one's those of the reference itself.
+func (g *gen) refChanged(c *composeFn, f *types.FunSym, args []callArg) {
+	// The invoke's slot that each of f's slots gets its bits from.
+	from := make([]int, len(args))
+	for j, a := range args {
+		from[j] = len(c.refParams) // the reference's object
+		if id, ok := a.x.(*syntax.Ident); ok && id.Sym != nil {
+			if k := slices.Index(c.refParams, id.Sym); k >= 0 {
+				from[j] = k
+				if c.refBound != nil {
+					from[j] = k + 1
+				}
+			} else if id.Sym == c.refBound {
+				from[j] = 0
+			}
+		} else if a.x == nil && !a.this && !a.omitted && !a.vararg {
+			from[j] = -1 // nothing the invoke knows
+		}
+	}
+	for k := range f.Changed {
+		// The bits from each of the invoke's ints, by how far they move.
+		type shift struct{ src, by int }
+		masks := map[shift]int64{}
+		var order []shift
+		for j := 10 * k; j < min(len(from), 10*k+10); j++ {
+			s := from[j]
+			if s < 0 || s/10 >= len(c.changed) {
+				continue
+			}
+			sh := shift{s / 10, 3 * (j%10 - s%10)}
+			if _, ok := masks[sh]; !ok {
+				order = append(order, sh)
+			}
+			masks[sh] |= 7 << (1 + 3*(j%10))
+		}
+		if len(order) == 0 {
+			g.code.Iconst(0)
+			continue
+		}
+		for i, sh := range order {
+			g.code.Iconst(int32(masks[sh]))
+			g.code.Local(cf.ILOAD, c.changed[sh.src])
+			switch {
+			case sh.by > 0:
+				g.code.Iconst(int32(sh.by))
+				g.code.Op(cf.ISHL)
+			case sh.by < 0:
+				g.code.Iconst(int32(-sh.by))
+				g.code.Op(cf.ISHR)
+			}
+			g.code.Op(cf.IAND)
+			if i > 0 {
+				g.code.Op(cf.IOR)
+			}
+		}
 	}
 }
 
@@ -689,7 +922,23 @@ func composeGetterDesc(p *types.VarSym, d string) string {
 	if !p.Composable {
 		return d
 	}
-	return types.ComposeDesc(d, 1)
+	if p.Getter != nil {
+		return types.ComposeDesc(d, p.Getter.Changed)
+	}
+	return types.ComposeDesc(d, 1) // an abstract one's, a member's
+}
+
+// composeGetterRead pushes the arguments of a call of the getter of
+// property p of the program, if it is composable, that follow its own:
+// the Composer, and change flags that know nothing of the receivers.
+func (g *gen) composeGetterRead(p *types.VarSym) {
+	switch {
+	case p.Getter != nil:
+		g.composeArgs(p.Getter, nil, nil)
+	case p.Composable:
+		g.loadComposer()
+		g.code.Iconst(0)
+	}
 }
 
 // stableField adds the $stable field that kotlinc's Compose plugin gives
@@ -949,7 +1198,7 @@ func (g *gen) composeDefaults(fd *syntax.FunDecl) {
 	for i := range t.used {
 		t.used[i] = true
 	}
-	g.composeBegin(fd, t, g.siteKey(fd.P, "default", 0), true)
+	g.composeBegin(fd, t, g.siteKey(fd.P, "default", 0), true, restartableBody(fd))
 	// The call: the object, the receiver, the arguments.
 	g.loadThis()
 	var args []callArg
@@ -970,30 +1219,63 @@ func (g *gen) composeDefaults(fd *syntax.FunDecl) {
 	}
 	g.composeEnd(fd)
 	g.check()
-	if c := g.compose; c.restart != nil {
-		c.restart()
+	g.restartMethods()
+}
+
+// restartMethods generates the methods of the lambdas that recompose the
+// restart group of the composable function just generated.
+func (g *gen) restartMethods() {
+	if c := g.compose; c != nil {
+		for _, r := range c.restarts {
+			r()
+		}
 	}
 }
 
 // composeDefaultsStub generates the method that kotlinc's plugin keeps,
 // hidden, for code compiled when open composables took masks: the
-// function's method that takes them too, and calls name$default.
-func (g *gen) composeDefaultsStub(fd *syntax.FunDecl) {
+// function's method that takes them too, and calls name$default. In the
+// DefaultImpls class of an interface compiled without default methods,
+// static, it takes the interface first.
+func (g *gen) composeDefaultsStub(fd *syntax.FunDecl, static bool) {
 	f := fd.Sym
 	d := funDesc(f)
 	i := strings.IndexByte(d, ')')
-	n := types.DefaultInts(len(f.Params))
-	stub := d[:i] + strings.Repeat("I", n) + d[i:]
-	code := g.cls.NewMethod(cf.AccPublic|cf.AccSynthetic, f.JVM(), stub)
-	m := g.cls.LastMethod()
+	stub := composeStubDesc(f)
+	self := "L" + f.Owner.Name + ";"
+	acc := uint16(cf.AccPublic | cf.AccSynthetic)
+	if static {
+		acc |= cf.AccStatic
+		stub = "(" + self + stub[1:]
+	}
+	g.code = g.cls.NewMethod(acc, f.JVM(), stub)
+	composeStubMark(g.cls.LastMethod())
+	g.code.AllocLocal(self)
+	ps := cf.DescParams(stub)
+	if static {
+		ps = ps[1:]
+	}
+	g.composeStubBody(f, ps, d[i+1:])
+}
+
+// composeStubMark marks method m, a stub of composeDefaultsStub, as
+// kotlinc's plugin does: deprecated, hidden and @Composable.
+func composeStubMark(m cf.MemberRef) {
 	m.Deprecate()
 	m.Annotate(cf.Annotation{Type: "Lkotlin/Deprecated;", Values: []cf.ElementPair{
 		{Name: "message", Value: cf.ElementValue{Tag: 's', Const: "Binary compatibility stub for default parameters"}},
 		{Name: "level", Value: cf.ElementValue{Tag: 'e', Enum: [2]string{"Lkotlin/DeprecationLevel;", "HIDDEN"}}},
 	}}, true)
 	m.Annotate(cf.Annotation{Type: "Landroidx/compose/runtime/Composable;"}, false)
-	self := code.AllocLocal("L" + g.cls.Name + ";")
-	ps := cf.DescParams(stub)
+}
+
+// composeStubBody generates the body of a stub of composeDefaultsStub,
+// whose this is in local 0 and whose other parameters' descriptors are
+// ps, which calls f's name$default method and returns its result, of
+// descriptor ret.
+func (g *gen) composeStubBody(f *types.FunSym, ps []string, ret string) {
+	code := g.code
+	self := 0
 	slots := make([]int, len(ps))
 	for j, p := range ps {
 		slots[j] = code.AllocLocal(p)
@@ -1012,11 +1294,20 @@ func (g *gen) composeDefaultsStub(fd *syntax.FunDecl) {
 	for j := recv + len(f.Params); j < len(ps); j++ {
 		code.Local(loadOpOf(ps[j]), slots[j])
 	}
-	code.Invoke(cf.INVOKESTATIC, g.cls.Name+"$ComposeDefaultImpls", f.JVM()+"$default", composeDefaultsDesc(f))
-	code.Op(returnOpOf(d[i+1:]))
+	code.Invoke(cf.INVOKESTATIC, f.Owner.Name+"$ComposeDefaultImpls", f.JVM()+"$default", composeDefaultsDesc(f))
+	code.Op(returnOpOf(ret))
 	if err := code.Err(); err != nil {
 		panic(fmt.Errorf("%s.%s: %w", g.cls.Name, f.JVM(), err))
 	}
+}
+
+// composeStubDesc returns the descriptor of the method of open composable
+// function f that composeDefaultsStub generates: f's, with the masks of
+// the omitted arguments.
+func composeStubDesc(f *types.FunSym) string {
+	d := funDesc(f)
+	i := strings.IndexByte(d, ')')
+	return d[:i] + strings.Repeat("I", types.DefaultInts(len(f.Params))) + d[i:]
 }
 
 // paramIdent returns a reference to parameter p, for what the code knows
@@ -1025,4 +1316,23 @@ func paramIdent(p *types.VarSym) *syntax.Ident {
 	x := &syntax.Ident{Name: p.Name, Sym: p}
 	x.T = p.Type
 	return x
+}
+
+// composableMark annotates method m of composable f @Composable, where no
+// annotation of the source puts it: on a local composable's method, and a
+// value class's composable getter.
+func composableMark(m cf.MemberRef, f *types.FunSym) {
+	if f.Composable {
+		m.Annotate(cf.Annotation{Type: "Landroidx/compose/runtime/Composable;"}, false)
+	}
+}
+
+// composableAnnotated reports whether as has @Composable.
+func composableAnnotated(as []syntax.Annotation) bool {
+	for _, a := range as {
+		if a.Class != nil && a.Class.Name == "androidx/compose/runtime/Composable" {
+			return true
+		}
+	}
+	return false
 }

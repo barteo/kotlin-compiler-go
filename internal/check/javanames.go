@@ -53,10 +53,26 @@ var builtinMethodParams = map[string][]string{
 	"java/lang/CharSequence.subSequence": {"startIndex", "endIndex"},
 }
 
+// kotlinAnyMethods are the methods of java.lang.Object that are Kotlin's Any's,
+// by name and number of parameters: Kotlin functions, whose parameters
+// calls may name, so that a.toString(x = 1) is NAMED_PARAMETER_NOT_FOUND,
+// not NAMED_ARGUMENTS_NOT_ALLOWED.
+var kotlinAnyMethods = map[string]int{"equals": 1, "hashCode": 0, "toString": 0}
+
 // builtinParamNames gives the members of builtinMethodParams of class
 // cls, being loaded, Kotlin's parameter names, which calls may name and
-// overrides should keep.
+// overrides should keep, and marks Any's members (see kotlinAnyMethods) as
+// taking Kotlin's names.
 func builtinParamNames(cls *types.ClassSym) {
+	if cls.Name == "java/lang/Object" {
+		for name, n := range kotlinAnyMethods {
+			for _, f := range cls.Methods[name] {
+				if len(f.Params) == n && !f.Static {
+					f.KotlinNames = true
+				}
+			}
+		}
+	}
 	for name, fs := range cls.Methods {
 		names := builtinMethodParams[cls.Name+"."+name]
 		if names == nil {

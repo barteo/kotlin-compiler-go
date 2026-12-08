@@ -1,18 +1,12 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
-	"strconv"
 	"strings"
-)
 
-// languageSettings is the file of the checkout that declares the language
-// features (enum class LanguageFeature) and the latest stable language
-// version, relative to the checkout.
-const languageSettings = "core/language.version-settings/src/org/jetbrains/kotlin/config/LanguageVersionSettings.kt"
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
+)
 
 // defaultOn tells, for each language feature of the Kotlin the tests are
 // for, whether it is on by default: its sinceVersion is the latest stable
@@ -24,51 +18,14 @@ const languageSettings = "core/language.version-settings/src/org/jetbrains/kotli
 // readLanguageFeatures.
 var defaultOn map[string]bool
 
-var (
-	featureRE      = regexp.MustCompile(`(?m)^    ([A-Z]\w*)\(\s*(?:sinceVersion\s*=\s*)?(?:KOTLIN_(\d+)_(\d+)|(null))\b`)
-	latestStableRE = regexp.MustCompile(`val LATEST_STABLE\s*=\s*KOTLIN_(\d+)_(\d+)`)
-)
-
 // readLanguageFeatures reads which language features are on by default
-// from the checkout's languageSettings.
+// from the checkout's LanguageVersionSettings.kt.
 func readLanguageFeatures(kotlin string) (map[string]bool, error) {
-	src, err := os.ReadFile(filepath.Join(kotlin, languageSettings))
+	src, err := os.ReadFile(filepath.Join(kotlin, langfeat.SettingsFile))
 	if err != nil {
 		return nil, err
 	}
-	return parseLanguageFeatures(string(src))
-}
-
-// parseLanguageFeatures parses the source of languageSettings.
-func parseLanguageFeatures(src string) (map[string]bool, error) {
-	m := latestStableRE.FindStringSubmatch(src)
-	if m == nil {
-		return nil, fmt.Errorf("%s: no LATEST_STABLE", languageSettings)
-	}
-	latest := version(m[1], m[2])
-	// The features are the enum's entries, before its first ;.
-	start := strings.Index(src, "enum class LanguageFeature(")
-	if start < 0 {
-		return nil, fmt.Errorf("%s: no enum class LanguageFeature", languageSettings)
-	}
-	src = src[start:]
-	if end := strings.Index(src, "\n    ;"); end >= 0 {
-		src = src[:end]
-	}
-	on := map[string]bool{}
-	for _, m := range featureRE.FindAllStringSubmatch(src, -1) {
-		on[m[1]] = m[4] == "" && version(m[2], m[3]) <= latest
-	}
-	if len(on) == 0 {
-		return nil, fmt.Errorf("%s: no language features", languageSettings)
-	}
-	return on, nil
-}
-
-func version(major, minor string) int {
-	a, _ := strconv.Atoi(major)
-	b, _ := strconv.Atoi(minor)
-	return a*100 + b
+	return langfeat.ParseSettings(string(src))
 }
 
 // changesNothing reports whether the LANGUAGE directive's value f, such
@@ -79,6 +36,80 @@ func changesNothing(f string) bool {
 	}
 	on, ok := defaultOn[f[1:]]
 	return ok && on == (f[0] == '+')
+}
+
+// kcFeatures are the language features kc turns on and off with
+// -XXLanguage, as kotlinc does (internal/langfeat): a test whose LANGUAGE
+// directive, directory or LANGUAGE_FEATURE_TOGGLED sets them is run with
+// the flags that set them (languageFlags), not skipped.
+var kcFeatures = map[string]bool{
+	"NameBasedDestructuring":                                   true,
+	"DeprecateNameMismatchInShortDestructuringWithParentheses": true,
+	"EnableNameBasedDestructuringShortForm":                    true,
+	"ExplicitContextArguments":                                 true,
+	"ContextSensitiveResolutionUsingExpectedType":              true,
+	"EagerLambdaAnalysis":                                      true,
+	"InferThrowableTypeParameterToUpperBound":                  true,
+	"CompanionBlocks":                                          true,
+	"CompanionExtensions":                                      true,
+	"CollectionLiterals":                                       true,
+	"CollectionLiteralsBasedAnnotationResolution":              true,
+	"StrictEquals":                                             true,
+	"RichErrors":                                               true,
+}
+
+// kcToggles reports whether kc can set the LANGUAGE directive's value f,
+// such as +EnableNameBasedDestructuringShortForm, with -XXLanguage.
+func kcToggles(f string) bool {
+	if len(f) < 2 || (f[0] != '+' && f[0] != '-') || !kcFeatures[f[1:]] {
+		return false
+	}
+	_, ok := langfeat.Supported(f[1:])
+	return ok
+}
+
+// languageFlags returns the -XXLanguage arguments that set the language
+// features as the test infrastructure sets them for t: by its LANGUAGE
+// directive, its directory (pathLanguage), and its LANGUAGE_FEATURE_TOGGLED
+// where kc sets them all (toggledByKC), on for the main file and off for
+// the .disabled.kt variant. Those that change nothing are left out.
+func languageFlags(t *test) []string {
+	var fs []string
+	for _, d := range pathLanguage {
+		if strings.HasPrefix(t.testDataPath(), d.dir) {
+			fs = append(fs, d.feature)
+		}
+	}
+	fs = append(fs, t.values("LANGUAGE")...)
+	for _, f := range t.values("LANGUAGE_FEATURE_TOGGLED") {
+		if !toggledByKC(t) {
+			break // the variant run is the one with the defaults
+		}
+		if t.isDisabledVariant() {
+			fs = append(fs, "-"+f)
+		} else {
+			fs = append(fs, "+"+f)
+		}
+	}
+	// The last value of a feature counts, as a test's LANGUAGE directive
+	// over its directory's: -ContextSensitiveResolutionUsingExpectedType
+	// in a directory that turns it on turns it off.
+	last := map[string]int{}
+	for i, f := range fs {
+		if len(f) > 1 {
+			last[f[1:]] = i
+		}
+	}
+	var args []string
+	for i, f := range fs {
+		if len(f) > 1 && last[f[1:]] != i {
+			continue
+		}
+		if !changesNothing(f) {
+			args = append(args, "-XXLanguage:"+f)
+		}
+	}
+	return args
 }
 
 // pathLanguage are the language features kotlinc's test infrastructure
@@ -124,7 +155,7 @@ func (t *test) testDataPath() string { return t.root + t.path }
 func pathSkip(t *test) string {
 	p := t.testDataPath()
 	for _, d := range pathLanguage {
-		if strings.HasPrefix(p, d.dir) && !changesNothing(d.feature) {
+		if strings.HasPrefix(p, d.dir) && !changesNothing(d.feature) && !kcToggles(d.feature) {
 			return "LANGUAGE " + d.feature + " (directory)"
 		}
 	}
@@ -134,4 +165,16 @@ func pathSkip(t *test) string {
 		}
 	}
 	return ""
+}
+
+// allowsKotlinPackage reports whether t runs with -Xallow-kotlin-package:
+// its ALLOW_KOTLIN_PACKAGE directive lets its files declare the kotlin
+// package, as the rich errors tests' kotlin.RichError. The directive's
+// other tests are skipped (commonSkip): only those that also turn on a
+// feature kc sets (languageFlags) run. The test infrastructure gives the
+// directive to the tests of withAllowedKotlinPackage/ too
+// (BaseDiagnosticConfiguration.kt's forTestsMatching).
+func allowsKotlinPackage(t *test) bool {
+	return t.has("ALLOW_KOTLIN_PACKAGE") && len(languageFlags(t)) > 0 ||
+		strings.HasPrefix(t.testDataPath(), "diagnostics/tests/withAllowedKotlinPackage/")
 }

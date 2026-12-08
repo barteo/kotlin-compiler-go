@@ -21,7 +21,7 @@ func init() {
 		b.broken = skip
 		b.setErrors(errs)
 		b.build()
-		res.built = b.syms
+		res.built = refsOf(b.syms)
 		return res
 	}
 	facts.Graft = func(dst, src any, from map[psi.SnapshotID]bool) any {
@@ -33,9 +33,9 @@ func init() {
 // with the ID of dst's symbol of that declaration, if it has one.
 func graft(dst, src *Result, from map[psi.SnapshotID]bool) *Result {
 	out := &Result{symbols: slices.Clone(dst.symbols), index: dst.index, diags: dst.diags, completion: dst.completion, built: dst.built}
-	byPtr := make(map[any]uint32, len(dst.built))
+	byPtr := make(map[symRef]uint32, len(dst.built))
 	for i, p := range dst.built {
-		if p != nil {
+		if p.valid() {
 			byPtr[p] = uint32(i + 1)
 		}
 	}
@@ -57,7 +57,7 @@ func graft(dst, src *Result, from map[psi.SnapshotID]bool) *Result {
 		s.Name = strings.TrimSuffix(s.Name, facts.Hidden)
 		s.QualifiedName = strings.ReplaceAll(s.QualifiedName, facts.Hidden, "")
 		var n uint32
-		if int(id) <= len(src.built) && src.built[id-1] != nil {
+		if int(id) <= len(src.built) && src.built[id-1].valid() {
 			n = byPtr[src.built[id-1]]
 		}
 		if n == 0 && s.Declaration != nil {
@@ -74,7 +74,7 @@ func graft(dst, src *Result, from map[psi.SnapshotID]bool) *Result {
 			n = uint32(len(out.symbols) + 1)
 			s.ID = n
 			out.symbols = append(out.symbols, s)
-			out.built = append(out.built[:len(out.built):len(out.built)], nil)
+			out.built = append(out.built[:len(out.built):len(out.built)], symRef{})
 		}
 		ids[id-1] = n
 		return n

@@ -43,6 +43,9 @@ func (c *Checker) resolveSupertypes() {
 		cls.Annotations = c.classAnnotations(cd.Annotations)
 		cls.RestrictsSuspension = slices.ContainsFunc(cls.Annotations, func(a *types.ClassSym) bool { return a.Name == "kotlin/coroutines/RestrictsSuspension" })
 		cls.Supers = []types.Type{}
+		if cd.Error {
+			c.errorClassDecl(cd)
+		}
 		seen := map[*types.ClassSym]bool{}
 		classSeen := false
 		for _, st := range cd.Supers {
@@ -100,6 +103,13 @@ func (c *Checker) resolveSupertypes() {
 				}
 			}
 		}
+		if cls.Super == nil && cls.ErrorClass {
+			// An error class extends kotlin.RichError.
+			if re := c.richErrorClass(); re != nil {
+				cls.Super = re
+				cls.Supers = append([]types.Type{types.ClassType(re)}, cls.Supers...)
+			}
+		}
 		if cls.Super == nil && c.jvmRecordClass(cd) {
 			// A record extends java.lang.Record, as kotlinc has it.
 			if rec := c.u.ext.class("java/lang/Record"); rec != nil {
@@ -122,6 +132,7 @@ func (c *Checker) resolveSupertypes() {
 // Any and annotation classes too) came before it in the list.
 func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map[*types.ClassSym]bool, classSeen *bool) types.Type {
 	t := c.resolveType(st.Type)
+	c.richErrorSuper(cd, st, t)
 	if cd.Interface && st.Call != nil {
 		// As in K2, besides what is wrong with the supertype itself.
 		c.errorf(st.Type.P, "SUPERTYPE_INITIALIZED_IN_INTERFACE", "an interface cannot initialize a supertype")
@@ -149,6 +160,10 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 			c.interfaceSuper(cd, c.u.ext.class("java/lang/Object"))
 		}
 		return types.InvalidType // the default superclass
+	case t.N && !st.Type.Nullable:
+		// Nullable by a typealias, F of typealias F = Foo?.
+		c.errorf(st.Type.P, "NULLABLE_SUPERTYPE_THROUGH_TYPEALIAS_ERROR", "supertypes through typealias cannot be nullable")
+		return types.InvalidType
 	case t.N:
 		c.errorf(st.Type.P, "NULLABLE_SUPERTYPE", "a supertype cannot be nullable")
 		return types.InvalidType
@@ -1224,7 +1239,7 @@ func (c *Checker) overridden(cls *types.ClassSym, f *types.FunSym) []*types.FunS
 	var out []*types.FunSym
 	// Kotlin sees only Any's members of Object: an interface's clone()
 	// overrides nothing, unless it is Cloneable's.
-	anyOnly := !anyMember[f.Name] && !c.isSubclassOf(cls, "java/lang/Cloneable")
+	anyOnly := !anyMember[f.Name] && !c.isSubclassOfJava(cls, "java/lang/Cloneable")
 	cls.Supertypes(func(s *types.ClassSym) bool {
 		if s == cls || anyOnly && s.Name == "java/lang/Object" {
 			return true
@@ -1277,6 +1292,17 @@ type superProp struct {
 	inherits, inheritsSetter bool
 	depr                     depr // its deprecation, or its getter's or setter's
 	rv                       types.ReturnValue
+	composable               bool // its getter is
+	// lateinitVal is set on the program's lateinit val, which K2 reports
+	// (lateinit is for vars) and forbids a val to override:
+	// LATEINIT_VAL_OVERRIDDEN_BY_VAL.
+	lateinitVal bool
+}
+
+// lateinitVal reports whether p is the program's lateinit val.
+func lateinitVal(p *types.VarSym) bool {
+	pd, ok := p.Decl.(*syntax.PropDecl)
+	return ok && pd.Lateinit && !pd.Mutable
 }
 
 // implementingProp returns the property of cls, declared or inherited,
@@ -1404,8 +1430,8 @@ func (c *Checker) superProps(cls *types.ClassSym, name string) []superProp {
 						setterVis = pd.SetterVis
 					}
 					inherits := inheritsVisibility(p.Decl)
-					out = append(out, superProp{s, p.Type, p.Final, p.Mutable, p.Abstract, types.GetterJVM(p) + "()" + d, setter, protectedProp(p), p.Contexts, vis, setterVis,
-						inherits, inherits && setterVis == vis, propDeclDepr(p), p.ReturnValue})
+					out = append(out, superProp{s, p.Type, p.Final, p.Mutable, p.Abstract, types.GetterJVM(p) + composeGetterDesc(p, "()"+d), setter, protectedProp(p), p.Contexts, vis, setterVis,
+						inherits, inherits && setterVis == vis, propDeclDepr(p), p.ReturnValue, p.Composable, lateinitVal(p)})
 				}
 			}
 			return true
@@ -1423,13 +1449,13 @@ func (c *Checker) superProps(cls *types.ClassSym, name string) []superProp {
 				if kp.Setter != nil && kp.Setter.Protected {
 					setterVis = syntax.Protected
 				}
-				out = append(out, superProp{s, kp.Getter.Ret, kp.Getter.Final, kp.Setter != nil, kp.Getter.Abstract, kp.Getter.JVM() + types.FunDesc(kp.Getter), setter, kp.Getter.Protected, kp.Getter.Contexts, vis, setterVis, false, false, kpropDepr(kp), kp.Getter.ReturnValue})
+				out = append(out, superProp{s, kp.Getter.Ret, kp.Getter.Final, kp.Setter != nil, kp.Getter.Abstract, kp.Getter.JVM() + types.FunDesc(kp.Getter), setter, kp.Getter.Protected, kp.Getter.Contexts, vis, setterVis, false, false, kpropDepr(kp), kp.Getter.ReturnValue, kp.Getter.Composable, false})
 			}
 			return true
 		}
 		if s.Name == charSequence && name == "length" {
 			// CharSequence's length, java.lang.CharSequence.length().
-			out = append(out, superProp{s, types.IntType, false, false, true, "length()I", "", false, nil, syntax.Public, syntax.Public, false, false, depr{}, types.ReturnMustUse})
+			out = append(out, superProp{s, types.IntType, false, false, true, "length()I", "", false, nil, syntax.Public, syntax.Public, false, false, depr{}, types.ReturnMustUse, false, false})
 			return true
 		}
 		if s.KotlinName != "" || !builtinJava[s.Name] {
@@ -1445,7 +1471,7 @@ func (c *Checker) superProps(cls *types.ClassSym, name string) []superProp {
 				if g.Protected {
 					vis = syntax.Protected
 				}
-				out = append(out, superProp{s, g.Ret, g.Final, false, g.Abstract, g.JVM() + types.FunDesc(g), "", g.Protected, nil, vis, vis, false, false, deprecationLevel(g.Deprecated), g.ReturnValue})
+				out = append(out, superProp{s, g.Ret, g.Final, false, g.Abstract, g.JVM() + types.FunDesc(g), "", g.Protected, nil, vis, vis, false, false, deprecationLevel(g.Deprecated), g.ReturnValue, g.Composable, false})
 			}
 		}
 		return true
@@ -1497,7 +1523,9 @@ func (c *Checker) checkInheritance(d *syntax.ClassDecl) {
 		if !fd.Override {
 			continue
 		}
-		c.paramNameWarnings(fd, over)
+		if !d.SAM { // a lambda's parameters: see composableSAM
+			c.paramNameWarnings(fd, over)
+		}
 		c.javaOverrideWarning(fd, over)
 		if !deprecated(deprecation(fd.Annotations)) && len(over) > 0 && (!slices.ContainsFunc(over, func(o *types.FunSym) bool { return !deprecated(funDepr(o)) }) ||
 			c.deprecatedOverrideOfHidden(f) != "") {
@@ -1635,14 +1663,22 @@ func (c *Checker) checkInheritance(d *syntax.ClassDecl) {
 		if !deprecated(propDeclDepr(p)) && len(over) > 0 && !slices.ContainsFunc(over, func(o superProp) bool { return !deprecated(o.depr) }) {
 			c.overrideDeprecation(op.pos)
 		}
-		own := types.GetterJVM(p) + "()" + descOf(types.GetterType(p))
+		own := types.GetterJVM(p) + composeGetterDesc(p, "()"+descOf(types.GetterType(p)))
 		var ownSetter string
 		if p.Mutable && !p.SetterPrivate {
 			ownSetter = types.SetterJVM(p) + "(" + descOf(types.FieldType(p)) + ")V"
 		}
-		finalReported := false
+		finalReported, composeReported, lateinitReported := false, false, false
 		for _, o := range over {
 			t := c.memberSubst(this, o.owner).Apply(o.t)
+			if o.composable != p.Composable && c.u.compose && !composeReported {
+				c.composeOverrideMismatch(p, op.pos)
+				composeReported = true
+			}
+			if o.lateinitVal && !p.Mutable && !lateinitVal(p) && !lateinitReported {
+				lateinitReported = true // of the nearest, as K2
+				c.errorf(op.pos, "LATEINIT_VAL_OVERRIDDEN_BY_VAL", "'lateinit val' property '%s' defined in '%s' cannot be overridden by 'val' property", p.Name, o.owner.DisplayName())
+			}
 			switch {
 			case o.final:
 				c.errorf(op.pos, "OVERRIDING_FINAL_MEMBER", "'%s' in '%s' is final and cannot be overridden", p.Name, o.owner.DisplayName())
@@ -2049,6 +2085,13 @@ invisible:
 			for _, p := range s.Props {
 				if p.Abstract {
 					if q := c.implementingProp(cls, s, p.Name, p.Contexts); (q == nil || q.Abstract) && !c.javaPropImplements(cls, this, s, p.Name, p.Type, p.Contexts, p.Mutable) {
+						if v := inheritedVal(cls, p); v != nil && !reported[p.Name] && !d.Enum {
+							// As K2's VAR_IMPLEMENTED_BY_INHERITED_VAL: a
+							// superclass's val would implement the var.
+							reported[p.Name] = true
+							c.varByInheritedVal(d, p, v)
+							continue
+						}
 						missing(p.Owner, p.Name)
 					} else {
 						c.inheritedPropImpl(d, cls, s, p, q)
@@ -2367,13 +2410,32 @@ func (c *Checker) superCtor(d *syntax.ClassDecl) {
 		c.args(x, nil)
 		return
 	}
+	if sc.External && !c.javaPackage(sc) && !slices.ContainsFunc(cands, func(cl callee) bool { return !cl.f.PackagePrivate }) {
+		// A Java class's constructors that are all package-private, as a
+		// Java source's Nameless() {}, of another package.
+		c.errorf(syntax.StartPos(x), "INVISIBLE_REFERENCE", "cannot access 'constructor': it is package-private in '%s'", sc.DisplayName())
+		c.args(x, nil)
+		return
+	}
 	x.Ctor = sc
 	if !c.superOuter(d.Sym, x) || !c.superOuterArgs(d.Sym, x) {
 		return
 	}
 	want := noWant
 	written := x.TypeArgs
-	if len(x.TypeArgs) > 0 && sc.OuterParams == 0 && c.superViaAlias(d, x) {
+	if hasUnderscore(x.TypeArgs) {
+		// object : Foo<_>() {}: the supertype's placeholder is an error
+		// type, reported where it is resolved, not one a call infers.
+		args := make([]*syntax.TypeArg, len(x.TypeArgs))
+		for i, a := range x.TypeArgs {
+			args[i] = a
+			if a.Underscore {
+				e := placeholderType
+				args[i] = &syntax.TypeArg{P: a.P, Type: &syntax.TypeRef{P: a.P, Known: &e}}
+			}
+		}
+		x.TypeArgs = args
+	} else if len(x.TypeArgs) > 0 && sc.OuterParams == 0 && c.superViaAlias(d, x) {
 		// A typealias's type arguments are its own, Alias<String> for
 		// typealias Alias<X> = Inv<X, Inv<X, X>>: its expansion, the
 		// supertype, gives the class's.
@@ -2393,6 +2455,7 @@ func (c *Checker) superCtor(d *syntax.ClassDecl) {
 			return
 		}
 	}
+	c.delegCall = x
 	c.resolve(x, cands, want, nil)
 	if d.Sym.Object {
 		c.selfCalls(d.Sym, x, sc == d.Sym.Outer)
@@ -2568,6 +2631,17 @@ func (c *Checker) superTarget(s *syntax.Super, name string, call bool) (types.Ty
 		s.Outer = recvThis(r, s.P)
 		c.value(s.Outer, noWant)
 		cls = r.sym.Type.C
+	case s.Label == "" && c.samThis():
+		// In a composable lambda's object (see composableSAM), the code
+		// around's super, as in the lambda: the enclosing class's.
+		r := c.samClassRecv()
+		if r == nil {
+			c.errorf(s.P, "SUPER_NOT_AVAILABLE", "'super' is not available here")
+			return types.InvalidType, false
+		}
+		s.Outer = recvThis(r, s.P)
+		c.value(s.Outer, noWant)
+		cls = r.sym.Type.C
 	case s.Label == "" && cls == nil && c.headerClassRecv() != nil:
 		// In an object expression's supertypes, the code around it's
 		// super, as object : A by super.f() in a class's method.
@@ -2626,8 +2700,8 @@ func (c *Checker) superTarget(s *syntax.Super, name string, call bool) (types.Ty
 			c.errorf(s.P, "SUPERCLASS_NOT_ACCESSIBLE_FROM_INTERFACE", "superclass is not accessible from an interface")
 			return types.InvalidType, false
 		}
-		if s.Outer != nil && s.Iface.Args != nil && c.sameArgs(t, want) {
-			// kotlinc reports it of an outer class's super only.
+		if s.Iface.Args != nil && c.sameArgs(t, want) {
+			// See suppressErrors for which ones a @Suppress of it drops.
 			c.warnf(s.Iface.P, "TYPE_ARGUMENTS_REDUNDANT_IN_SUPER_QUALIFIER", "type arguments do not need to be specified in a 'super' qualifier")
 		}
 	default:
@@ -2696,6 +2770,17 @@ func (c *Checker) headerClassRecv() *implicitRecv {
 	if c.cls != nil || c.staticCls == nil || c.anon[c.staticCls] == nil {
 		return nil
 	}
+	for i := len(c.recvs) - 1; i >= 0; i-- {
+		if r := &c.recvs[i]; r.class && r.outer && r.sym.Type.K == types.Class {
+			return r
+		}
+	}
+	return nil
+}
+
+// samClassRecv returns the enclosing class's this, in the code of a
+// composable lambda's object (see samThis), or nil if it isn't in a class.
+func (c *Checker) samClassRecv() *implicitRecv {
 	for i := len(c.recvs) - 1; i >= 0; i-- {
 		if r := &c.recvs[i]; r.class && r.outer && r.sym.Type.K == types.Class {
 			return r
@@ -2988,6 +3073,9 @@ func primDesc(t types.Type) string {
 // and else a getter with its name is called, Calendar's getTime() for
 // calendar.time.
 func (c *Checker) visibleField(f *types.VarSym) bool {
+	if f != nil && f.CompanionBlock {
+		return c.propVisible(f)
+	}
 	return f != nil && (!f.Protected || c.inSubclass(f.Owner) || c.javaPackage(f.Owner)) && (!f.PackagePrivate || c.samePackage(f.Owner))
 }
 
@@ -3337,4 +3425,34 @@ func mixesSuspendSupertypes(d *syntax.ClassDecl) bool {
 		return !(suspend && plain)
 	})
 	return suspend && plain
+}
+
+// composeGetterDesc returns the descriptor of the getter of property p,
+// d if it isn't composable: as codegen's, with a Composer and change
+// flags.
+func composeGetterDesc(p *types.VarSym, d string) string {
+	switch {
+	case !p.Composable:
+		return d
+	case p.Getter != nil:
+		return types.ComposeDesc(d, p.Getter.Changed)
+	}
+	return types.ComposeDesc(d, 1)
+}
+
+// composeOverrideMismatch reports property p, declared at pos, which
+// overrides one whose getter is composable if its getter isn't, or the
+// other way round: as kotlinc's Compose plugin, at its getter, as getters
+// that conflict.
+func (c *Checker) composeOverrideMismatch(p *types.VarSym, pos syntax.Pos) {
+	if pd, ok := p.Decl.(*syntax.PropDecl); ok {
+		switch {
+		case pd.Getter != nil:
+			pos = pd.Getter.P
+		case pd.AccessorP.Line > 0:
+			pos = pd.AccessorP
+		}
+	}
+	sig := "get(): " + p.Type.String()
+	c.errorf(pos, "CONFLICTING_OVERLOADS", "conflicting overloads:\n%s\n%s", sig, sig)
 }

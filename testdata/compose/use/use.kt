@@ -2,6 +2,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import app.Areas
+import app.Ring
+import app.Gauge
+import app.Locals
+import app.Props
+import app.Jumps
+import app.Delegation
+import app.Explicit
+import app.Refs
+import app.RefItem
+import app.Figure
+import app.Tailrecs
+import app.Titled
+import app.TryCatch
+import app.localContent
 import app.Badge
 import app.Badges
 import app.Corners
@@ -73,6 +87,46 @@ class Pixels : Tile {
     override fun Draw(n: Int, unit: String) {
         Text("$n$unit")
     }
+}
+
+// A class that overrides the program's composable properties and
+// members, and implements its interface with composable bodies.
+class Triangle(val n: Int) : Ring(n), Titled {
+    override val name: String
+        @Composable get() = "triangle $n"
+
+    override val area: Int
+        @Composable get() = n * 3
+
+    override val title: String
+        @Composable get() = "use title $n"
+
+    @Composable
+    override fun ShowTitle(suffix: String) {
+        Text("use show $title$suffix")
+        super.ShowTitle(suffix)
+    }
+}
+
+@Composable
+fun RunRefs(n: Int) {
+    app.RunRef(::RefItem, n)
+    // The program's references of composable types, whose types kotlinc
+    // reads from the program's metadata.
+    app.inferredRef(n + 40)
+    app.storedRef(n + 50)
+    app.RunRef(app.inferredRef, n + 60)
+}
+
+// The program's @JvmStatic, @JvmOverloads and value classes' composables.
+@Composable
+fun RunStatics(n: Int) {
+    app.Statics.Shown("use", n)
+    app.WithStatics.Made("use")
+    app.Overloaded("use", n)
+    app.Overloads("use").Show("use")
+    app.Meter(n).Show("use")
+    app.Tag("use").Show(n)
 }
 
 // Composes the program's composables, from a composition that kotlinc
@@ -166,5 +220,26 @@ fun main() {
         Branches(shown.value, n.intValue)
         // The program's composable lambdas with receivers.
         Areas(n.intValue)
+        // References, try/catch, local, tailrec composables, and composable
+        // properties.
+        Refs(n.intValue)
+        RunRefs(n.intValue)
+        app.JvmStatics(n.intValue, count)
+        RunStatics(n.intValue)
+        TryCatch(n.intValue)
+        Locals(label.value, n.intValue)
+        localContent("use")()
+        Tailrecs(n.intValue)
+        Props(n.intValue)
+        // Returns from inline composables' lambdas, and delegated
+        // composables.
+        Jumps(n.intValue, count.intValue)
+        Delegation(n.intValue)
+        // @ExplicitGroupsComposable functions.
+        Explicit(n.intValue)
+        val tri: Figure = Triangle(n.intValue)
+        tri.Describe()
+        Triangle(2).ShowTitle()
+        Text("use ${tri.name} ${Gauge(n.intValue).level}")
     }
 }

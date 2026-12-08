@@ -2,6 +2,7 @@ package kmeta
 
 import (
 	"archive/zip"
+	"bytes"
 	"fmt"
 	"io"
 	"reflect"
@@ -585,8 +586,14 @@ func TestContractEffects(t *testing.T) {
 	eff.int(1, 0)
 	eff.msg(3, enc1.b)
 	contract.msg(1, eff.b)
-	if _, implies, _, _ := (scope{}).contract(contract.b); len(implies) != 0 {
-		t.Errorf("a disjunction decoded as %+v, want no effect", implies)
+	wantOr := []Implies{{Returns: ReturnsAny, Param: -2, Or: []Implies{{Returns: ReturnsAny, Param: 0}, {Returns: ReturnsAny, Param: 1}}}}
+	if _, implies, _, _ := (scope{}).contract(contract.b); !reflect.DeepEqual(implies, wantOr) {
+		t.Errorf("a disjunction decoded as %+v, want %+v", implies, wantOr)
+	}
+	// Written back, it reads the same.
+	var w writer
+	if _, implies, _, _ := (scope{}).contract(w.contract(&Contract{Implies: wantOr})); !reflect.DeepEqual(implies, wantOr) {
+		t.Errorf("a disjunction round-tripped as %+v, want %+v", implies, wantOr)
 	}
 	// And an and_argument (6): both hold.
 	var a1, a2 enc
@@ -603,6 +610,81 @@ func TestContractEffects(t *testing.T) {
 	want := []Implies{{Returns: ReturnsAny, Param: 0}, {Returns: ReturnsAny, Param: 1}}
 	if !reflect.DeepEqual(implies, want) {
 		t.Errorf("a conjunction decoded as %+v, want %+v", implies, want)
+	}
+}
+
+// TestContractNestedLogic decodes the conjunctions in a contract's
+// disjunction as kotlinc writes them, never mixing and_ (6) and
+// or_arguments (7) in one Expression, and writes them back the same.
+func TestContractNestedLogic(t *testing.T) {
+	// p != null, of parameter i, with and_ or or_arguments.
+	notNull := func(i int, field int, args ...[]byte) []byte {
+		var x enc
+		x.int(1, 3)
+		x.int(2, i+1)
+		for _, a := range args {
+			x.msg(field, a)
+		}
+		return x.b
+	}
+	seq := func(field int, args ...[]byte) []byte {
+		var x enc
+		for _, a := range args {
+			x.msg(field, a)
+		}
+		return x.b
+	}
+	// {a, and: b, or: c}, which kotlinc never writes.
+	var mixed enc
+	mixed.int(1, 3)
+	mixed.int(2, 1)
+	mixed.msg(6, notNull(1, 0))
+	mixed.msg(7, notNull(2, 0))
+	cond := func(i int) Implies { return Implies{Returns: ReturnsAny, Param: i} }
+	and := func(ims ...Implies) Implies { return Implies{Returns: ReturnsAny, Param: -2, And: ims} }
+	or := func(ims ...Implies) Implies { return Implies{Returns: ReturnsAny, Param: -2, Or: ims} }
+	for _, c := range []struct {
+		name string
+		expr []byte
+		want []Implies
+	}{
+		// (a && b) || c: {or: [{a, and: b}, c]}.
+		{"(a && b) || c", seq(7, notNull(0, 6, notNull(1, 0)), notNull(2, 0)),
+			[]Implies{or(and(cond(0), cond(1)), cond(2))}},
+		// c || (a && b): {c, or: {a, and: b}}.
+		{"c || (a && b)", notNull(2, 7, notNull(0, 6, notNull(1, 0))),
+			[]Implies{or(cond(2), and(cond(0), cond(1)))}},
+		// (a && (b || c)) || d: {or: [{a, and: {b, or: c}}, d]}.
+		{"(a && (b || c)) || d", seq(7, notNull(0, 6, notNull(1, 7, notNull(2, 0))), notNull(3, 0)),
+			[]Implies{or(and(cond(0), or(cond(1), cond(2))), cond(3))}},
+		// ((a || b) && c) || d: {or: [{and: [{a, or: b}, c]}, d]}.
+		{"((a || b) && c) || d", seq(7, seq(6, notNull(0, 7, notNull(1, 0)), notNull(2, 0)), notNull(3, 0)),
+			[]Implies{or(and(or(cond(0), cond(1)), cond(2)), cond(3))}},
+		// a && (b && c): {a, and: {b, and: c}}, three parts.
+		{"a && (b && c)", notNull(0, 6, notNull(1, 6, notNull(2, 0))),
+			[]Implies{cond(0), cond(1), cond(2)}},
+		// An alternative with both: nothing, as to kotlinc's deserializer.
+		{"mixed", seq(7, mixed.b, notNull(3, 0)), nil},
+	} {
+		var eff, contract enc
+		eff.int(1, 0)
+		eff.msg(3, c.expr)
+		contract.msg(1, eff.b)
+		_, implies, _, _ := (scope{}).contract(contract.b)
+		if !reflect.DeepEqual(implies, c.want) {
+			t.Errorf("%s decoded as %+v, want %+v", c.name, implies, c.want)
+		}
+		if c.want == nil {
+			continue
+		}
+		var w writer
+		written := w.contract(&Contract{Implies: c.want})
+		if len(c.want) == 1 && !bytes.Equal(written, contract.b) {
+			t.Errorf("%s written as %x, want kotlinc's %x", c.name, written, contract.b)
+		}
+		if _, implies, _, _ := (scope{}).contract(written); !reflect.DeepEqual(implies, c.want) {
+			t.Errorf("%s round-tripped as %+v, want %+v", c.name, implies, c.want)
+		}
 	}
 }
 
@@ -729,5 +811,93 @@ func TestConditionalContracts(t *testing.T) {
 	contract.msg(1, eff.b)
 	if c := (scope{}).contractOf(contract.b); len(c.Implies)+len(c.CondReturns)+len(c.HoldsIn) != 0 {
 		t.Errorf("an effect of condition kind 3 decoded as %+v, want none", c)
+	}
+}
+
+// TestSerialProps encodes and decodes the kotlinx.serialization plugin's
+// extension of a class, its serializable properties in order.
+func TestSerialProps(t *testing.T) {
+	c := &Class{Flags: 6, Name: "a/B", SerialProps: []string{"z", "a", "m"}}
+	h := WriteClass(c)
+	c2, err := ReadClass(&classfile.KotlinMeta{K: h.K, MV: h.MV, XI: h.XI, D1: mutf8(h.D1), D2: h.D2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(c2.SerialProps, c.SerialProps) {
+		t.Errorf("got %q, want %q", c2.SerialProps, c.SerialProps)
+	}
+}
+
+// TestVersionRequirements checks that the version requirements kc writes,
+// in the tables of a package and a class, decode as they were: a version
+// that fits the packed field and one that doesn't, each level and kind, a
+// message, and one that two declarations share.
+func TestVersionRequirements(t *testing.T) {
+	warn := VersionRequirement{Major: 2, Minor: 6, Level: RequireWarning, Kind: RequireLanguage}
+	reqs := []VersionRequirement{
+		warn,
+		{Major: 2, Minor: 5, Patch: 200, Level: RequireError, Kind: RequireCompiler, Message: "needs new things"},
+		{Major: 9, Minor: 1, Level: RequireHidden, Kind: RequireAPI, ErrorCode: 7},
+	}
+	unit := &Type{Class: "kotlin/Unit"}
+	f := &Function{Name: "f", Ret: unit, Requirements: reqs}
+	p := &Property{Name: "p", Type: &Type{Class: "kotlin/Int"}, Requirements: []VersionRequirement{warn}}
+	a := &TypeAlias{Name: "A", Underlying: unit, Expanded: unit, Requirements: []VersionRequirement{warn}}
+	h := WritePackage(&PackageData{Funcs: []*Function{f}, Props: []*Property{p}, Aliases: []*TypeAlias{a}})
+	pkg, err := ReadPackage(&classfile.KotlinMeta{K: h.K, MV: h.MV, XI: h.XI, D1: mutf8(h.D1), D2: h.D2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs, err := pkg.Functions("f")
+	if err != nil || len(fs) != 1 {
+		t.Fatalf("functions: %v, %d", err, len(fs))
+	}
+	if !reflect.DeepEqual(fs[0].Requirements, reqs) {
+		t.Errorf("function's requirements decoded as %+v, want %+v", fs[0].Requirements, reqs)
+	}
+	if ps, err := pkg.Properties("p"); err != nil || len(ps) != 1 || !reflect.DeepEqual(ps[0].Requirements, p.Requirements) {
+		t.Errorf("property's requirements: %v %+v", err, ps)
+	}
+	if as, err := pkg.TypeAliases("A"); err != nil || len(as) != 1 || !reflect.DeepEqual(as[0].Requirements, a.Requirements) {
+		t.Errorf("typealias's requirements: %v %+v", err, as)
+	}
+
+	c := &Class{Name: "p/C", Requirements: []VersionRequirement{reqs[1]},
+		Ctors: []*Constructor{{Flags: 6, Requirements: []VersionRequirement{warn}}},
+		Funcs: []*Function{{Name: "m", Ret: unit, Requirements: reqs[2:]}}}
+	h = WriteClass(c)
+	got, err := ReadClass(&classfile.KotlinMeta{K: h.K, MV: h.MV, XI: h.XI, D1: mutf8(h.D1), D2: h.D2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.Requirements, c.Requirements) {
+		t.Errorf("class's requirements decoded as %+v, want %+v", got.Requirements, c.Requirements)
+	}
+	if len(got.Ctors) != 1 || !reflect.DeepEqual(got.Ctors[0].Requirements, c.Ctors[0].Requirements) {
+		t.Errorf("constructor's requirements: %+v", got.Ctors)
+	}
+	if len(got.Funcs) != 1 || !reflect.DeepEqual(got.Funcs[0].Requirements, reqs[2:]) {
+		t.Errorf("member's requirements: %+v", got.Funcs)
+	}
+}
+
+// TestEqualityBound checks that the equality bound of a parameter
+// (StrictEquals: ValueParameter.equality_bound_type) decodes as it was
+// written.
+func TestEqualityBound(t *testing.T) {
+	bound := &Type{Class: "p/Box", Args: []Arg{{Proj: Star}}}
+	f := &Function{Flags: MakeFlags(false, Public, Final, 0), Name: "f",
+		Params: []*Param{{Name: "other", Type: &Type{Class: "kotlin/Any", Nullable: true}, EqualityBound: bound}}, Ret: &Type{Class: "kotlin/Boolean"}}
+	h := WritePackage(&PackageData{Funcs: []*Function{f}})
+	p, err := ReadPackage(&classfile.KotlinMeta{K: h.K, MV: h.MV, XI: h.XI, D1: mutf8(h.D1), D2: h.D2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs, err := p.Functions("f")
+	if err != nil || len(fs) != 1 || len(fs[0].Params) != 1 {
+		t.Fatalf("functions: %v, %+v", err, fs)
+	}
+	if got := fs[0].Params[0].EqualityBound; got == nil || got.Class != bound.Class || !reflect.DeepEqual(got.Args, bound.Args) {
+		t.Errorf("equality bound decoded as %+v, want %+v", got, bound)
 	}
 }

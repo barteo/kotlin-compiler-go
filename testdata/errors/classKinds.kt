@@ -43,7 +43,7 @@ fun named() {
     val e = java.lang.Integer.valueOf(s = "1") // ERROR named arguments are not allowed for non-Kotlin functions
     val f = Dir() // ERROR enum types cannot be instantiated
     val g = Shape() // ERROR cannot access 'constructor': it is protected in 'Shape'
-    val (x, y, z) = P(1) // ERROR unresolved reference: component3
+    val (x, y, z) = P(1) // ERROR destructuring of type 'P' requires operator function 'component3()'
 }
 
 open class Base {

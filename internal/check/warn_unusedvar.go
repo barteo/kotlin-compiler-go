@@ -272,7 +272,7 @@ func (c *Checker) unusedVarWarnings() {
 			}
 		}
 		for _, w := range append(v.writes[:len(v.writes):len(v.writes)], v.updates...) {
-			if loc, ok := u.stmtLoc[w]; ok && (u.beforeCapture(v, w.Target.Pos(), loc) && u.unreadAfter(sym, v, loc) || u.unreadFromLambda(v, loc)) {
+			if loc, ok := u.stmtLoc[w]; ok && (u.beforeCapture(v, w.Target.Pos(), loc) && u.unreadAfter(sym, v, loc) || u.unreadFromLambda(v, loc) || u.unreadFromInline(sym, v, loc)) {
 				c.warnf(w.Target.Pos(), "ASSIGNED_VALUE_IS_NEVER_READ", "assigned value is never read")
 			}
 		}
@@ -397,6 +397,46 @@ func (u *unusedVars) unreadFromLambda(v *localVar, loc stmtLoc) bool {
 	}
 	start := syntax.StartPos(lam)
 	return !slices.ContainsFunc(v.readPos, func(p syntax.Pos) bool { return !before(p, start) })
+}
+
+// unreadFromInline reports whether the value that a statement at loc, in
+// a lambda passed to an inline function, writes to variable v is never
+// read: the lambda runs, any number of times, before the statement that
+// passes it ends, which doesn't read v, nor do the statements after it
+// before they overwrite it, as kotlinc's graph has it (invokeInline {
+// foo = 3 }; foo = 4). Only through ifs, whens and tries in the lambdas,
+// not loops.
+func (u *unusedVars) unreadFromInline(sym *types.VarSym, v *localVar, loc stmtLoc) bool {
+	if v.block == nil {
+		return false
+	}
+	var outer stmtLoc
+	found := false
+	for b := loc.block; b != v.block; {
+		switch n := u.blockParent[b].(type) {
+		case *syntax.Lambda:
+			if !n.Inline || n.Ref != nil || n.Anon {
+				return false
+			}
+			l, ok := u.lambdaLoc[n]
+			if !ok {
+				return false
+			}
+			outer, found, b = l, true, l.block
+		case *syntax.If, *syntax.When, *syntax.Try:
+			l, ok := u.stmtOf(n)
+			if !ok {
+				return false
+			}
+			b = l.block
+		default:
+			return false
+		}
+	}
+	if !found || readsVar(outer.block.Stmts[outer.index], sym) {
+		return false
+	}
+	return u.unreadAfter(sym, v, outer)
 }
 
 // stmtOf returns the place of the statement that is if, when or try

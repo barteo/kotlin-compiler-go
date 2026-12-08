@@ -263,6 +263,20 @@ func (c *Checker) contextFits(trial *system, t, want types.Type) bool {
 				return false
 			}
 		}
+	} else if want.HasVars() {
+		// The variables in it too, Box<T> of a T : Cb, which a Box<Ca>
+		// doesn't fit.
+		want.Has(func(u types.Type) bool {
+			if tv := trial.varOf(u); tv != nil {
+				for _, b := range tv.v.Bounds {
+					if b = trial.apply(b); !b.HasVars() {
+						trial.sub(u, b)
+					}
+				}
+			}
+			return false
+		})
+		return trial.ok
 	}
 	return true
 }
@@ -369,7 +383,7 @@ func (c *Checker) contextlessFun(t types.Type, name string, x *syntax.Call) *typ
 
 func (c *Checker) noContextArg(p syntax.Pos, f *types.FunSym) {
 	for _, cp := range f.Contexts {
-		c.errorf(p, "NO_CONTEXT_ARGUMENT", "no context argument for '%s: %s' found", cp.Name, cp.Type)
+		c.errorf(p, "NO_CONTEXT_ARGUMENT", "no context argument for '%s: %s' found", contextName(cp), cp.Type)
 		return
 	}
 }
@@ -397,7 +411,7 @@ func (c *Checker) setContexts(x *syntax.Call, cl *callee, sys *system, sub types
 				switch {
 				case !ok && !a.ambiguous:
 					v = a.x
-					c.errorf(x.P, "NO_CONTEXT_ARGUMENT", "no context argument for '%s: %s' found", cl.f.Contexts[k].Name, want)
+					c.errorf(x.P, "NO_CONTEXT_ARGUMENT", "no context argument for '%s: %s' found", contextName(cl.f.Contexts[k]), want)
 				case !ok:
 					v, amb = a.x, true
 				}
@@ -497,6 +511,10 @@ func contextAccessor(x syntax.Expr, set bool) (*types.FunSym, *syntax.Member) {
 	}
 	switch {
 	case m == nil:
+	case m.Field != nil && m.Field.CompanionRecv != nil && len(m.Field.Contexts) > 0:
+		// A companion extension property's, a top-level one's on the
+		// JVM: the call of its accessor has no receiver.
+		return accessor(m.Field, set), nil
 	case m.Prop != nil && len(m.Prop.Contexts) > 0:
 		return accessor(m.Prop, set), m
 	case m.Getter != nil && len(m.Getter.Contexts) > 0:
@@ -603,19 +621,36 @@ func (c *Checker) contextAccess(x syntax.Expr, f *types.FunSym, m *syntax.Member
 // parameters' types differ, as written, or one is hidden, as kotlinc's
 // frontend lets it be (their accessors may still clash on the JVM).
 func altProp(prev *types.VarSym, d *syntax.PropDecl) bool {
-	ctx := contextTypes(d)
+	ctx, bounds := contextTypes(d), writtenBounds(d)
 	for q := range altProps(prev) {
-		var qctx []string
+		var qctx, qbounds []string
 		hidden := d.Hidden()
 		if pd, ok := q.Decl.(*syntax.PropDecl); ok {
 			// Not a constructor's, which has none.
-			qctx, hidden = contextTypes(pd), hidden || pd.Hidden()
+			qctx, qbounds, hidden = contextTypes(pd), writtenBounds(pd), hidden || pd.Hidden()
 		}
-		if !hidden && slices.Equal(sorted(qctx), sorted(ctx)) {
+		// As K2, two of different type parameters' bounds don't conflict:
+		// context(_: Box<T>) val <T> p and context(_: Box<T>) val <T : C> p.
+		if !hidden && slices.Equal(sorted(qctx), sorted(ctx)) && slices.Equal(qbounds, bounds) {
 			return false
 		}
 	}
 	return true
+}
+
+// writtenBounds returns the bounds of d's type parameters, as written,
+// one string for each.
+func writtenBounds(d *syntax.PropDecl) []string {
+	var out []string
+	for _, tp := range d.TypeParams {
+		var b strings.Builder
+		for _, t := range tp.Bounds {
+			typeKey(&b, t)
+			b.WriteByte(',')
+		}
+		out = append(out, b.String())
+	}
+	return out
 }
 
 // contextTypes returns the context parameters' types of d, as written.
@@ -734,12 +769,20 @@ func (c *Checker) propAlt(p *types.VarSym) *types.VarSym {
 	if p == nil || p.Alt == nil {
 		return p
 	}
+	var apply []*types.VarSym
+	var gs []*types.FunSym
 	for q := range altProps(p) {
 		if c.propApplies(q) {
-			return q
+			apply, gs = append(apply, q), append(gs, accessor(q, false))
 		}
 	}
-	return p
+	if len(apply) == 0 {
+		return p
+	}
+	if i := c.mostSpecificAccessor(gs); i >= 0 {
+		return apply[i]
+	}
+	return apply[0]
 }
 
 // kpropAlt is propAlt for a class path's property.
@@ -747,12 +790,71 @@ func (c *Checker) kpropAlt(kp *types.KProp) *types.KProp {
 	if kp == nil || kp.Alt == nil {
 		return kp
 	}
+	var apply []*types.KProp
+	var gs []*types.FunSym
 	for q := range kpropAlts(kp) {
 		if c.contextsFound(q.Getter) {
-			return q
+			apply, gs = append(apply, q), append(gs, q.Getter)
 		}
 	}
-	return kp
+	if len(apply) == 0 {
+		return kp
+	}
+	if i := c.mostSpecificAccessor(gs); i >= 0 {
+		return apply[i]
+	}
+	return apply[0]
+}
+
+// mostSpecificAccessor returns the index of the most specific of the
+// getters gs of properties of one name that all apply to a use, or -1 if
+// none is: as K2's ConeOverloadConflictResolver, which compares
+// properties by their receivers alone, not their context parameters, and
+// then prefers the one without type parameters, so that val p beats
+// context(t: T) val <T> p, and context(s: String) val p beats it too.
+func (c *Checker) mostSpecificAccessor(gs []*types.FunSym) int {
+	if len(gs) == 1 {
+		return 0
+	}
+	if i := c.maximalAccessor(gs, false); i >= 0 {
+		return i
+	}
+	return c.maximalAccessor(gs, true)
+}
+
+// maximalAccessor returns the index of the one of gs that is at least as
+// specific as each other, or -1 if there isn't exactly one. If generics,
+// one without type parameters is more specific than one with them, which
+// is no more specific than another.
+func (c *Checker) maximalAccessor(gs []*types.FunSym, generics bool) int {
+	moreSpecific := func(f, g *types.FunSym) bool {
+		if generics {
+			switch {
+			case len(f.TypeParams) == 0 && len(g.TypeParams) > 0:
+				return true
+			case len(f.TypeParams) > 0:
+				return false
+			}
+		}
+		if f.Ext != g.Ext {
+			return false
+		}
+		if !f.Ext {
+			return true
+		}
+		fr, gr := f.Recv, g.Recv
+		return c.overloadMoreSpecific(&overload{c: c, recv: &fr, tparams: f.TypeParams}, &overload{c: c, recv: &gr, tparams: g.TypeParams})
+	}
+	best := -1
+	for i, f := range gs {
+		if !slices.ContainsFunc(gs, func(g *types.FunSym) bool { return g != f && !moreSpecific(f, g) }) {
+			if best >= 0 {
+				return -1
+			}
+			best = i
+		}
+	}
+	return best
 }
 
 // contextKProp reports whether a use here of the class path's property
@@ -800,16 +902,24 @@ func (c *Checker) altAmbiguity(x syntax.Expr) bool {
 		prop = m.Prop
 		if g := m.Getter; prop == nil && g != nil && g.Owner != nil {
 			if kp := g.Owner.KProps[m.Name]; kp != nil && kp.Alt != nil {
+				var gs []*types.FunSym
 				for q := range kpropAlts(kp) {
-					ambiguous = ambiguous || q.Getter != g && c.contextsFound(q.Getter)
+					if q.Getter == g || c.contextsFound(q.Getter) {
+						gs = append(gs, q.Getter)
+					}
 				}
+				ambiguous = len(gs) > 1 && c.mostSpecificAccessor(gs) < 0
 			}
 		}
 	}
 	if prop != nil && prop.Alt != nil {
+		var gs []*types.FunSym
 		for q := range altProps(prop) {
-			ambiguous = ambiguous || q != prop && c.propApplies(q)
+			if q == prop || c.propApplies(q) {
+				gs = append(gs, accessor(q, false))
+			}
 		}
+		ambiguous = ambiguous || len(gs) > 1 && c.mostSpecificAccessor(gs) < 0
 	}
 	if !ambiguous && m != nil && prop != nil && m.X != nil {
 		ambiguous = c.inheritedContextAlt(c.classOf(m.X.Type().Flex().NonNull()), prop)

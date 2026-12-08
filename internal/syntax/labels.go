@@ -55,6 +55,10 @@ func (r *labelResolver) decl(d Decl) {
 		}
 	case *InitBlock:
 		r.node(d.Body)
+	case *CompanionBlock:
+		for _, m := range d.Members {
+			r.decl(m)
+		}
 	}
 }
 

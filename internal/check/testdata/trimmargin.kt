@@ -29,3 +29,12 @@ fun f(x: String, y: String?) {
     use(x.trimMargin(" "))
     val r = String::trimMargin
 }
+// A constant prefix that trims to blank, which kotlinc evaluates: the
+// constant isn't one (trimMarginBlankPrefixIntrinsicConst.kt).
+const val c1 = "".trimMargin(blank.trim()) // TRIM_MARGIN_BLANK_PREFIX error
+const val c2 = "".trimMargin(blank.trimStart()) // TRIM_MARGIN_BLANK_PREFIX error
+const val c3 = "".trimMargin(" |".trimEnd())
+val s12 = "".trimMargin(blank.trim())
+annotation class Ann(val i: String)
+@Ann("".trimMargin(blank.trimEnd())) val a1 = 1 // TRIM_MARGIN_BLANK_PREFIX error
+@Ann("".trimMargin(" |".trim())) val a2 = 1

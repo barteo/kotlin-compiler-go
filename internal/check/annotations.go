@@ -153,7 +153,13 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 			c.repeated(a, cls, site, seen)
 			c.jvmAnnotation(a, cls, site)
 			c.compilerRequiredLiteralArgs(a, cls)
-			c.javaPositionalArgs(a, cls)
+			c.javaPositionalArgs(a, cls, func() bool { return c.annotationAliased(a, cls, owner, site, local) })
+		}
+		if targs := c.annotationSegmentArgs(a); len(targs) != len(a.TypeArgs) {
+			// @p<Int>.A: the arguments are a package's, not A's.
+			cp := *a
+			cp.TypeArgs = targs
+			a = &cp
 		}
 		if ps := cls.TypeParams; cls.Annotation && len(a.TypeArgs) != len(ps) && c.lookupAlias(a.Name) == nil {
 			// Unlike a call, an annotation entry doesn't infer its
@@ -183,10 +189,17 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 		// ValueRecorder.
 		vrec, _ := c.u.rec.(ValueRecorder)
 		quiet := source && !cls.Annotation
+		if quiet && cls.Name == "kotlin/EqualityBound" && c.strictEqualsOn() {
+			// Its bound, X::class, is checked: kotlinc resolves it.
+			quiet = false
+		}
 		// The classes @OptIn names are kept for the opt-in pass, which
 		// warns of those that aren't markers.
 		optIn := quiet && cls.Name == "kotlin/OptIn"
-		if quiet && vrec == nil && !optIn {
+		// @kotlin.internal.RequireKotlin's are kept for the version
+		// requirement metadata keeps.
+		require := source && !local && cls.Name == "kotlin/internal/RequireKotlin"
+		if quiet && vrec == nil && !optIn && !require {
 			continue
 		}
 		before := len(c.errs)
@@ -194,7 +207,7 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 		ok := true
 		for j := range a.Args {
 			arg := &a.Args[j]
-			elems, array, annotated, err := syntax.ParseAnnotatedArg(c.file.Path, arg)
+			elems, array, annotated, err, also := syntax.ParseAnnotatedArg(c.file.Path, arg)
 			// The annotations of expressions in it, @Target(@A
 			// AnnotationTarget.FIELD), which kotlinc resolves, also on a
 			// qualifier: (@A AnnotationTarget).FIELD.
@@ -203,9 +216,25 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 					c.argAnnotated = map[any]bool{}
 				}
 				c.argAnnotated[x] = true
+				if c.argAnnotations == nil {
+					c.argAnnotations = map[any][]syntax.Annotation{}
+				}
+				c.argAnnotations[x] = as
+				if c.argScopes == nil {
+					c.argScopes = map[any][]syntax.Annotation{}
+				}
+				syntax.Inspect(x, func(n any) bool {
+					if n != x {
+						c.argScopes[n] = append(c.argScopes[n], as...)
+					}
+					return true
+				})
 				c.localAnnotations(as, exprSite)
 			}
 			if err != nil {
+				for _, e := range also {
+					c.errorf(e.Pos, e.Name, "%s", e.Msg)
+				}
 				c.errorf(err.Pos, cmp.Or(err.Name, "SYNTAX"), "%s", err.Msg)
 				ok = false
 				continue
@@ -213,6 +242,16 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 			if c.u.experimentalWarnings {
 				for _, e := range elems {
 					c.prefixWarnings(e)
+				}
+			}
+			if c.u.extraWarnings {
+				for _, e := range elems {
+					syntax.Inspect(e, func(n any) bool {
+						if o, ok := n.(*syntax.ObjectExpr); ok {
+							c.argObjects = append(c.argObjects, o)
+						}
+						return true
+					})
 				}
 			}
 			p := a.P
@@ -232,11 +271,18 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 			if vrec != nil {
 				vrec.AnnotationValues(c.file, a, values)
 			}
+			if ok && !source && (site == lambdaSite || site.kind == siteClass) {
+				// A @JvmSerializableLambda's class keeps it on invoke,
+				// and a local class's file those written before it.
+				a.Class, a.Values = cls, values
+			}
 			if optIn && ok {
 				c.u.optInValues.Store(a, values)
 			}
 			if quiet {
 				c.errs = c.errs[:before]
+			} else {
+				c.annotationSpreads(cls, args, a.Args)
 			}
 			continue
 		}
@@ -262,6 +308,10 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 		}
 		if optIn && ok {
 			c.u.optInValues.Store(a, values)
+		}
+		if require && ok {
+			// Metadata keeps its arguments, as a version requirement.
+			a.Values = values
 		}
 		if quiet {
 			c.errs = c.errs[:before]
@@ -346,14 +396,23 @@ func (c *Checker) annotationParams(cls *types.ClassSym) []*types.VarSym {
 			}
 		}
 	}
-	slices.SortFunc(ps, func(a, b *types.VarSym) int {
-		switch {
-		case a.Name == b.Name:
-			return 0
-		case a.Name == "value" || b.Name != "value" && a.Name < b.Name:
+	// The value method first, then the others in the order the class
+	// file declares them, as in FIR: J("x", 1) passes value and then the
+	// first other element.
+	rank := func(name string) int {
+		if name == "value" {
 			return -1
 		}
-		return 1
+		if i := slices.Index(cls.AnnotationOrder, name); i >= 0 {
+			return i
+		}
+		return len(cls.AnnotationOrder)
+	}
+	slices.SortStableFunc(ps, func(a, b *types.VarSym) int {
+		if ra, rb := rank(a.Name), rank(b.Name); ra != rb {
+			return ra - rb
+		}
+		return strings.Compare(a.Name, b.Name)
 	})
 	return ps
 }
@@ -457,6 +516,11 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 		}
 		for _, arg := range byParam[j] {
 			elems := arg.elems
+			for _, e := range elems {
+				if !c.legacyNestedLiterals(e, t) {
+					ok = false
+				}
+			}
 			if v.Vararg && arg.name == "" && arg.array && val.Array {
 				// [a, b] in a vararg's place is one element, an array:
 				// @A([""]) of vararg s: String, unlike @A(*[""]).
@@ -580,7 +644,7 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 			for _, from := range nonConstSpreads {
 				c.errorf(syntax.StartPos(from), "NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "only 'const val' can be used in constant expressions")
 			}
-			if ok && arg.array && targs != nil && !v.Vararg && val.Array {
+			if ok && arg.array && targs != nil && !v.Vararg && val.Array && !c.clAnnotationResolution() {
 				ok = c.literalAnnotations(cls, targs, v.Type, elems, arg.pos)
 			}
 		}
@@ -635,7 +699,8 @@ func arrayFactoryType(x syntax.Expr) types.Type {
 // type want, Array<B<T>>, written with type arguments targs: as in
 // kotlinc (KT-82964), each nested annotation's type arguments are
 // inferred from its own arguments, without the expected type, B<T> with
-// cls's T substituted. Only class literals, KClass<T>, are inferred
+// cls's T substituted (unless literals in annotations are resolved as
+// collection literals, by their expected type). Only class literals, KClass<T>, are inferred
 // from; B() with nothing to infer its T from doesn't fit.
 func (c *Checker) literalAnnotations(cls *types.ClassSym, targs []*syntax.TypeArg, want types.Type, elems []syntax.Expr, pos syntax.Pos) bool {
 	if !slices.ContainsFunc(cls.TypeParams, func(tp *types.TypeParamSym) bool { return mentionsParam(want, tp) }) {
@@ -762,7 +827,7 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 		t.C.Ensure()
 		if t.C.Retention != types.NoRetention {
 			call, ok := x.(*syntax.Call)
-			if !ok {
+			if !ok || c.localFunShadows(call) {
 				c.errorf(x.Pos(), "ANNOTATION_ARGUMENT_MUST_BE_CONST", nonConstArgMsg)
 				return syntax.AnnotationElem{}, false
 			}
@@ -825,6 +890,9 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 	syntax.Inspect(x, func(n any) bool {
 		c.divisionWarning(n)
 		constDivisionWarning(c, n)
+		if call, ok := n.(*syntax.Call); ok {
+			c.conversionWarning(call) // @A(1.0.toDouble())
+		}
 		return true
 	})
 	// Whatever else is wrong with it, as kotlinc: a val of another
@@ -1014,6 +1082,13 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 			superSite.outerThis = cls.Inner
 			c.annotNested = cls
 			for _, s := range d.Supers {
+				for _, a := range s.Type.Annotations {
+					// As K2's FirSupertypesChecker: one without a use-site
+					// target may be a type annotation.
+					if a.Target != "" {
+						c.errorf(a.P, "ANNOTATION_ON_SUPERCLASS_ERROR", "annotations on superclasses are meaningless")
+					}
+				}
 				c.typeAnnotationsAt(cls.Outer, superSite, s.Type) // outside it, as its annotations
 			}
 			c.annotNested = nil
@@ -1078,6 +1153,12 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 			switch m := m.(type) {
 			case *syntax.FunDecl, *syntax.PropDecl, *syntax.TypeAliasDecl:
 				c.declAnnotations(m, cls)
+			case *syntax.CompanionBlock:
+				for _, bm := range m.Members {
+					if pd, ok := bm.(*syntax.PropDecl); ok {
+						c.jvmFieldApplicable(pd, cls)
+					}
+				}
 			case *syntax.InitBlock:
 				c.annotations(m.Annotations, cls, initSite)
 			case *syntax.SecondaryCtor:
@@ -1419,6 +1500,40 @@ func callLikeArg(x syntax.Expr) bool {
 			if p.X != nil {
 				return true
 			}
+		}
+	}
+	return false
+}
+
+// localFunShadows reports whether call, a nested annotation's in an
+// annotation's argument, calls a local function of the annotation's name
+// that may take its arguments, which isn't constant: Foo() for a local
+// fun Foo(). An array literal is a List where collection literals or the
+// annotation resolution based on them are on, else an array.
+func (c *Checker) localFunShadows(call *syntax.Call) bool {
+	id, ok := call.Fun.(*syntax.Ident)
+	if !ok {
+		return false
+	}
+	fs, _ := c.scope.findFuns(id.Name)
+	clBased := c.clAnnotationResolution()
+	for _, f := range fs {
+		ensureFun(f)
+		if len(f.Params) != len(call.Args) || len(call.Names) > 0 {
+			continue
+		}
+		fits := true
+		for i, a := range call.Args {
+			p := f.Params[i].Type
+			if lit, isLit := a.(*syntax.Call); isLit && (lit.Literal || lit.CL) {
+				k := c.clClass(p.NonNull())
+				fits = fits && (p.IsArray() || clBased && k != nil && c.clDeclaresOf(k))
+				continue
+			}
+			fits = fits && c.mayTake(f, call)
+		}
+		if fits {
+			return true
 		}
 	}
 	return false

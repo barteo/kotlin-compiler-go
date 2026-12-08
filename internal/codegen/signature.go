@@ -514,7 +514,7 @@ func (g *gen) wildcards(as []syntax.Annotation, cls *types.ClassSym) wildMode {
 	}
 	for c := cls; c != nil; c = c.Outer {
 		if cd, ok := c.Decl.(*syntax.ClassDecl); ok {
-			if m, ok := mode(syntax.WildcardsOf(cd.Annotations)); ok {
+			if m, ok := mode(syntax.WildcardsOf(cd.AllAnnotations())); ok {
 				return m
 			}
 		}
@@ -732,7 +732,12 @@ func (g *gen) signAccessor(mr cf.MemberRef, t types.Type, ref *syntax.TypeRef, d
 		parts = append(parts, typedPart(p.Type, r))
 	}
 	var s string
-	if len(cf.DescParams(d)) == len(ctx) { // a getter's
+	ps := cf.DescParams(d)
+	composable := len(ps) == len(ctx)+2 && ps[len(ctx)] == types.ComposerDesc
+	if len(ps) == len(ctx) || composable { // a getter's
+		if composable {
+			parts = append(parts, sigPart{t: types.InvalidType}, sigPart{t: types.InvalidType})
+		}
 		s = methodSig(nil, parts, typedPart(t, ref), d, 0, m)
 	} else {
 		s = methodSig(nil, append(parts, typedPart(t, ref)), sigPart{t: types.UnitType}, d, 0, m)

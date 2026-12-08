@@ -3,9 +3,9 @@
 `kc` is a Kotlin compiler for the JVM, written in Go. On real libraries
 it compiles 10x faster or more than `kotlinc` in a warm Gradle daemon, and
 uses a seventh to a tenth of the memory. The libraries it builds pass their own test
-suites ([Survey of real code](docs/survey.md)). It passes all 6,743
-of `kotlinc`'s box tests that it runs, and rejects what `kotlinc` rejects
-in 99.9% of its diagnostics tests ([Conformance](docs/conformance.md)).
+suites ([Survey of real code](docs/survey.md)). It passes all 7,045
+`kotlinc` box tests that it runs, and agrees with `kotlinc` on every
+diagnostics test it runs but twelve ([Conformance](docs/conformance.md)).
 
 It is a prototype: it compiles most of Kotlin but not all of it, and it
 checks less than `kotlinc` does ([What it doesn't do](#what-it-doesnt-do)).
@@ -45,10 +45,11 @@ How each number is measured, and the full tables with CPU time, are in
   warnings and errors after type checking. `kc` reports every syntax
   error, the errors that type checking finds, and only a few of those
   checkers' errors (opt-in and deprecation, for example), which is why it
-  agrees with `kotlinc` on only 99.9% of the diagnostics tests. Of the
+  reports only 99.9% of the errors the diagnostics tests expect on their
+  lines, 96.9% under `kotlinc`'s names. Of the
   warnings, it reports more than 170 kinds, such as deprecations, opt-ins,
   useless and unchecked casts, unreachable code and unnecessary safe
-  calls: 98% of those the diagnostics tests expect.
+  calls: 99.0% of those the diagnostics tests expect.
 - **Anything but the JVM.** There is no Kotlin/Native, JS or Wasm, and no
   language versions.
 - **Incremental compilation, a Gradle plugin and IDE support.**
@@ -171,12 +172,24 @@ Arguments can be files or directories. Flags:
 | `-opt-in` | opt in to a requirement marker by qualified name, as `kotlinc`'s `-opt-in`; may be repeated |
 | `-parcelize`, `-serialization`, `-compose`, `-metro` | apply the parcelize, kotlinx.serialization, Compose and Metro plugins |
 | `-P` | a Metro option, as `kotlinc`'s `-P plugin:dev.zacsweers.metro.compiler:key=value`; may be repeated |
-| `-jvm-default` | how interface bodies compile, as in `kotlinc` (default `no-compatibility`) |
+| `-jvm-default` | how interface bodies compile, as in `kotlinc` (default `enable`, as `kotlinc`'s: default methods, and `DefaultImpls` classes too) |
 | `-jvm-target` | the JVM version the class files are for, as in `kotlinc`: `1.8` (the default), or `9` to `28`; a library's inline functions built for a higher one are errors |
 | `-Xexplicit-api` | explicit API mode, as in `kotlinc`: `strict` (errors) or `warning` where a public API declaration doesn't say its visibility or its inferred type; `-XXexplicit-return-types` requires only the types |
 | `-Xreturn-value-checker` | the return value checker, as in `kotlinc`: `check` warns of unused values of calls of must-use declarations (`@MustUseReturnValues`, and most of the standard library), `full` also takes every declaration of the module as must-use, and `disable` checks nothing; `default`, the default, is `check`; the statuses are written into the metadata as `kotlinc` writes them |
 | `-Xmulti-platform` | compile a multiplatform module's sources (`expect` and `actual` declarations, errors without it), as in `kotlinc` |
+| `-Xjvm-expose-boxed` | expose every declaration with value classes in its signature that `@JvmExposeBoxed` could expose, as in `kotlinc` |
+| `-api-version` | the version of the standard library's API the program may use, as in `kotlinc`: `2.2` to `2.5` (the default); declarations of a later `@SinceKotlin` version are unavailable |
+| `-Xjsr305` | the report level of JSR-305's nicknames and defaults (as Spring's `@Nullable` and `@NonNullApi`), as in `kotlinc`: `ignore`, `warn` (the default) or `strict`, `under-migration:level` and `@fq.Name:level`; may be repeated |
+| `-Xjspecify-annotations` | the report level of jSpecify's nullability annotations, as in `kotlinc`: `strict` (the default: they make types), `warn` (warnings only) or `ignore` (as if absent, and with them the defaults of JSR-305) |
 | `-Xdebug` | keep dead variables in suspend functions for debuggers, as in `kotlinc` |
+| `-Xname-based-destructuring` | the name-based destructuring of Kotlin 2.5, as in `kotlinc`: `only-syntax` (the default: `[a, b]` and `(val a, val b)`), `name-mismatch` (also warns of a short form `(a, b)` whose names would change its meaning) or `complete` (the short form `(a, b)` reads the properties `a` and `b`, experimental) |
+| `-Xexplicit-context-arguments` | pass context arguments by name, `f(ctx = c)`, as in `kotlinc` (experimental) |
+| `-Xcontext-sensitive-resolution` | resolve a name by its expected type, as in `kotlinc`: `RED` for `Color.RED` in `val c: Color = RED`, and `is Left` for a nested class of the subject's sealed class (experimental) |
+| `-Xcompanion-blocks` | companion blocks, `companion { … }` members that are statics of their class, as in `kotlinc` (experimental) |
+| `-Xcompanion-blocks-and-extensions` | companion blocks and companion extensions, `companion fun C.f()`, as in `kotlinc` (experimental) |
+| `-Xcollection-literals` | collection literals, `[a, b]` calling the expected type's `operator fun of` (of its companion object or companion block) or the standard library's `listOf`, `setOf`, `arrayOf` and the like, as in `kotlinc` (experimental) |
+| `-XXLanguage:+Feature` | turn a language feature on, or off with `-Feature`, as in `kotlinc`: those of the flags above, `EagerLambdaAnalysis` (choose between overloads by their lambdas' results, checked first), `InferThrowableTypeParameterToUpperBound` (infer a Java method's `E extends Throwable` that only a SAM argument's interface has to its bound) `RichErrors` (`error class`, union types `T \| E` and `\|.`) and `StrictEquals` (`@EqualityBound` on an `equals` parameter, which `kotlinc` allows only in its own tests), all experimental; a feature as it is by default changes nothing, and any other fails the compile |
+| `-Xallow-kotlin-package` | allow the program to declare the `kotlin` package and its subpackages, as in `kotlinc` |
 | `-j` | parallel workers (default: all CPUs) |
 | `-version` | print `kc`'s version and exit |
 | `-time` | print per-phase timings |
@@ -202,7 +215,7 @@ init script below ([Benchmark](docs/benchmark.md#results)).
 
 ### Use it in a Gradle build
 
-There is no Gradle plugin. [tools/gradle/use-kc.init.gradle.kts](tools/gradle/use-kc.init.gradle.kts) is an init script that makes every Kotlin/JVM compile task of a build run `kc` instead of `kotlinc`: `compileKotlin`, Android's `compile<Variant>Kotlin`, and a multiplatform module's `compileAndroidMain` and `compileKotlinJvm`. `kc` gets the task's own sources, Java sources, class path, friend paths, module name, `-jvm-default` mode, JVM target, explicit API mode, the markers it opts in to (`optIn` and `-opt-in`), `-Xmulti-platform` for a multiplatform module and Compose, kotlinx.serialization, Parcelize and Metro plugins, with Metro's options. A module compiles against its class path and then the JDK of its Java toolchain, so an Android module's `android.jar` stands in for the JDK's classes. Dexing, R8, javac and packaging then use `kc`'s classes. It is meant for fast local builds; CI and release builds should keep `kotlinc`.
+There is no Gradle plugin. [tools/gradle/use-kc.init.gradle.kts](tools/gradle/use-kc.init.gradle.kts) is an init script that makes every Kotlin/JVM compile task of a build run `kc` instead of `kotlinc`: `compileKotlin`, Android's `compile<Variant>Kotlin`, and a multiplatform module's `compileAndroidMain` and `compileKotlinJvm`. `kc` gets the task's own sources, Java sources, class path, friend paths, module name, `-jvm-default` mode, JVM target, explicit API mode, API version (`apiVersion` and `-api-version`), the markers it opts in to (`optIn` and `-opt-in`), `-Xjvm-expose-boxed`, `-Xjsr305`, `-Xjspecify-annotations`, `-XXLanguage`, `-Xname-based-destructuring`, `-Xexplicit-context-arguments` and `-Xcontext-sensitive-resolution` among its free arguments (a language feature `kc` can't turn on fails its compile, and `kotlinc` then compiles the module, see `KC_STRICT`), `-Xmulti-platform` for a multiplatform module and Compose, kotlinx.serialization, Parcelize and Metro plugins, with Metro's options. A module compiles against its class path and then the JDK of its Java toolchain, so an Android module's `android.jar` stands in for the JDK's classes. Dexing, R8, javac and packaging then use `kc`'s classes. It is meant for fast local builds; CI and release builds should keep `kotlinc`.
 
 ```sh
 KC=$PWD/bin/kc ./gradlew assembleDebug --init-script /path/to/kotlin-compiler-go/tools/gradle/use-kc.init.gradle.kts
@@ -328,7 +341,7 @@ Tests use the JDK in `$JAVA_HOME`, or the JDK of `java` on `PATH`. On macOS
 `export JAVA_HOME=$(/usr/libexec/java_home -v 21)`. Without a JDK, tests fail
 with unresolved references to Java classes such as `HashMap`.
 
-Tests that need the standard library find `kotlin-stdlib.jar` in `$KOTLIN_HOME/lib` or next to `kotlinc` on `PATH`, and are skipped without it. Tests that compare with `kotlinc` are skipped if it isn't on `PATH`. The kotlinx.serialization 1.9.0, Compose runtime 1.9.2 and Metro 1.6.0 tests use jars from Gradle's cache, or from `KC_SERIALIZATION_CP`, `KC_COMPOSE_CP`, and `KC_METRO_CP` (Metro's runtime) with `KC_METRO_PLUGIN` (its compiler plugin), and are skipped without them.
+Tests that need the standard library find `kotlin-stdlib.jar` in `$KOTLIN_HOME/lib` or next to `kotlinc` on `PATH`, and are skipped without it. Tests that compare with `kotlinc` are skipped if it isn't on `PATH`. They keep what `kotlinc` writes in a cache, `kc/kotlinc` in the user's cache directory (`~/.cache` on Linux, `~/Library/Caches` on macOS), keyed by the `kotlinc` and its JRE, the flags and the contents of the sources, jars and class directories `kotlinc` is given, so a run compiles again only what changed: `KC_KOTLINC_CACHE` names another directory, and `KC_KOTLINC_CACHE=off` runs `kotlinc` every time. The kotlinx.serialization 1.9.0, Compose runtime 1.9.2 and Metro 1.6.0 tests use jars from Gradle's cache, or from `KC_SERIALIZATION_CP`, `KC_COMPOSE_CP`, and `KC_METRO_CP` (Metro's runtime) with `KC_METRO_PLUGIN` (its compiler plugin), and are skipped without them. The Metro interop tests also use javax.inject 1, jakarta.inject-api 2.0.1, Dagger 2.57 and Metro's `interop-javax`, `interop-jakarta` and `interop-dagger` 1.6.0, from Gradle's cache or `KC_METRO_INTEROP_CP`, the jars separated by colons.
 
 - `testdata/run/`: programs compiled with `kc` and run under
   `java -Xverify:all`. Output must match `*.out`, which

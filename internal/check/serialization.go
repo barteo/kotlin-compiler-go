@@ -35,7 +35,14 @@ import (
 //
 // The properties are the primary constructor's and the body's that have
 // backing fields, but for those annotated @Transient, after those of the
-// class's superclass if it is @Serializable too. An abstract or sealed
+// class's superclass if it is @Serializable too. Those without a default
+// value or an initializer are required: a body's property that an init
+// block or a constructor sets too, which the synthetic constructor sets
+// to what was read before it runs the init blocks, which may set it
+// again. A property's accessors of its own are called as the plugin's
+// code calls them: write$Self reads it with its getter, and the synthetic
+// constructor sets its field. A class without a primary constructor has
+// only the body's. An abstract or sealed
 // class has write$Self and the constructor, for its subclasses, and its
 // companion's serializer() returns a PolymorphicSerializer, or a
 // SealedClassSerializer of its subclasses. A sealed interface has only
@@ -66,19 +73,54 @@ import (
 //
 // A property annotated @Serializable(with = S::class) is written with S,
 // an object, or a new S each time, where kotlinc's plugin keeps one in the
-// class's $childSerializers.
+// class's $childSerializers. A generic S's primary constructor takes the
+// serializers of the property's type arguments, or takes none, and S is
+// given the type arguments that make it a serializer of the type
+// (withSerializerOf); for another constructor kc reports kotlinc's
+// CUSTOM_SERIALIZER_PARAM_ILLEGAL_COUNT or _TYPE.
 //
 // A property @Contextual marks, or whose type a file's
 // @UseContextualSerialization names, is written with a
 // ContextualSerializer, which asks the format's module; one @Polymorphic
 // marks with a PolymorphicSerializer; and one whose type a file's
-// @UseSerializers names with that serializer. A class of more than 32
+// @UseSerializers names with that serializer, made as a property's
+// @Serializable(with) is, generic too. A class of more than 32
 // properties has a mask for each 32, seen0 and on.
 //
-// Generic value classes, interfaces that aren't sealed, generic
-// serializers of properties, annotations that formats read (@JsonNames,
-// @ProtoNumber...) and the types kc knows no serializer for are
-// unsupported.
+// The annotations that formats read, @JsonNames or @ProtoNumber, are
+// copied into the descriptors (serialinfo.go).
+//
+// A superclass from another module that the plugin gave a write$Self and
+// a synthetic constructor is serialized as a superclass of the program's
+// (seriallib.go). One annotated @Serializable but compiled without the
+// plugin is unsupported, as kotlinc's backend fails on it too.
+//
+// A class annotated @Serializable(with = S::class) and
+// @KeepGeneratedSerializer gets the members of a class annotated
+// @Serializable, but its serializer() returns S, and an internal
+// generatedSerializer() the plugin's serializer; a generic class's take
+// its type arguments' serializers. A local class annotated
+// @Serializable(with = S::class) gets its serializer() too.
+//
+// A local class gets the members of a class, which the plugin's code
+// names by its simple name, and a serial name of the names of the
+// functions and classes around it (serialLocals). Its members that need
+// types are written while its enclosing code is checked
+// (serialLocalBodies).
+//
+// A class that delegates an interface to an expression other than a val
+// property keeps the delegate in a field, $$delegate_0, which the
+// synthetic constructor sets last, from the properties' fields
+// (codegen's serialCtor). A companion object annotated @Serializable is
+// serialized as an object, but for a @Serializable class's, which is
+// kotlinc's error. An annotation whose class is annotated
+// @MetaSerializable stands for @Serializable (metaSerialAnnotation).
+//
+// The types kc knows no serializer for, and local classes that capture
+// values or are in generic functions or classes are unsupported; kotlinc
+// fails on those local classes too. Any, a star projection's Any?, a
+// class that isn't serializable (serialNotFound), an inner class, and
+// @Serializable on an interface that isn't sealed are kotlinc's errors.
 
 // serialInfo is a class annotated @Serializable, to which the checker adds
 // the plugin's members.
@@ -96,6 +138,17 @@ type serialInfo struct {
 	lazy *syntax.PropDecl
 	// serializer is a sealed interface's companion's serializer().
 	serializer *syntax.FunDecl
+	// poly is a generic abstract class's companion's serializer(), which
+	// returns a PolymorphicSerializer.
+	poly *syntax.FunDecl
+	// entryNames are an enum's entries' serial names, as arguments: a
+	// string, or null for those without @SerialName.
+	entryNames []string
+	// keep is set on a class annotated @KeepGeneratedSerializer.
+	keep bool
+	// local is set on a local class, whose members serialFill writes when
+	// the class is checked, with the code it is in.
+	local bool
 	// defaults are copies of the Props' default values, nil for those
 	// without one, which write$Self compares the properties with.
 	defaults []syntax.Expr
@@ -151,16 +204,33 @@ func typeSerialArgs(n int) string {
 	return strings.Join(as, ", ")
 }
 
+// serializerFun returns the head of the function of the class's companion,
+// or of the object, that returns the plugin's serializer: serializer(), or,
+// for a class annotated @KeepGeneratedSerializer, whose serializer()
+// returns the one it names, an internal generatedSerializer(), as kotlinc's.
+func (in *serialInfo) serializerFun() string {
+	if in.keep {
+		return "internal fun generatedSerializer()"
+	}
+	return "fun serializer()"
+}
+
 // serializerHead returns the head of the companion's serializer() of the
 // class, which for a generic class takes its type parameters'
 // serializers, as the plugin's: fun <T> serializer(typeSerial0:
-// KSerializer<T>): KSerializer<C<T>>.
+// KSerializer<T>): KSerializer<C<T>>; for a generic class annotated
+// @KeepGeneratedSerializer, an internal generatedSerializer(typeSerial0).
 func (in *serialInfo) serializerHead() string {
 	if len(in.tparams) == 0 {
 		return fmt.Sprintf("fun serializer(): kotlinx.serialization.KSerializer<%s>", in.fq)
 	}
-	return fmt.Sprintf("fun %s serializer(%s): kotlinx.serialization.KSerializer<%s%s>",
-		in.typeArgs(), typeSerialParams(in.tparams), in.fq, in.typeArgs())
+	head := "fun"
+	name := "serializer"
+	if in.keep {
+		head, name = "internal fun", "generatedSerializer"
+	}
+	return fmt.Sprintf("%s %s %s(%s): kotlinx.serialization.KSerializer<%s%s>",
+		head, in.typeArgs(), name, typeSerialParams(in.tparams), in.fq, in.typeArgs())
 }
 
 // copyTypeParams gives a declaration that kc parsed for the plugin, whose
@@ -197,15 +267,6 @@ const (
 	serialValue // a value class, whose $serializer writes its value inline
 )
 
-// serialDenied are the annotations of classes and properties that change
-// how the plugin serializes them, or that formats read from descriptors,
-// which kc doesn't support.
-var serialDenied = map[string]bool{
-	"KeepGeneratedSerializer": true, "MetaSerializable": true,
-	"JsonNames": true, "JsonClassDiscriminator": true, "JsonIgnoreUnknownKeys": true,
-	"ProtoNumber": true, "ProtoType": true, "ProtoPacked": true, "ProtoOneOf": true,
-}
-
 // serialization declares the plugin's members of the file's classes
 // annotated @Serializable, if kc compiles with the plugin.
 func (c *Checker) serialization() {
@@ -217,8 +278,8 @@ func (c *Checker) serialization() {
 		prefix = c.file.Package + "."
 	}
 	seen := map[*syntax.ClassDecl]bool{}
-	var visit func(decls []syntax.Decl, outer string)
-	visit = func(decls []syntax.Decl, outer string) {
+	var visit func(decls []syntax.Decl, outer string, parent *syntax.ClassDecl)
+	visit = func(decls []syntax.Decl, outer string, parent *syntax.ClassDecl) {
 		for _, d := range decls {
 			cd, ok := d.(*syntax.ClassDecl)
 			if !ok {
@@ -226,55 +287,351 @@ func (c *Checker) serialization() {
 			}
 			seen[cd] = true
 			name := outer + cd.Name
-			visit(cd.Members, name+".")
-			if c.serialAnnotated(cd.Annotations) {
-				c.serialClass(cd, name)
+			visit(cd.Members, name+".", cd)
+			keep := c.findSerial(cd.Annotations, "KeepGeneratedSerializer")
+			switch {
+			case c.serialInner(cd, cd.Annotations):
+			case keep != nil && (customSerializer(cd) == nil || c.serialAnnotated(cd.Annotations)):
+				c.errorf(keep.P, "KEEP_SERIALIZER_ANNOTATION_USELESS", "@KeepGeneratedSerializer annotation has no effect, it is only allowed on classes marked with @Serializable(CustomSerializer::class).")
+			case keep != nil:
+				if c.keepSerializer(cd, cd.Annotations) {
+					c.serialClass(cd, name, true)
+				}
+			case cd.Companion && c.serialAnnotated(cd.Annotations) && (c.serialAnnotated(parent.Annotations) || customSerializer(parent) != nil):
+				// A companion is serialized as an object, whose
+				// serializer() would be its class's.
+				c.errorf(c.serializableAnnotation(cd.Annotations).P, "COMPANION_OBJECT_IS_SERIALIZABLE_INSIDE_SERIALIZABLE_CLASS",
+					"this class is a companion object for a @Serializable class %s. Companion objects of serializable classes cannot be serializable with other serializers, because this may lead to runtime errors and incorrect results. The only case where this is allowed is when both class %[1]s and its companion have the same serializer specified in the @Serializable(with = ...) annotation. See https://youtrack.jetbrains.com/issue/KT-70110 for details.", parent.Name)
+			case c.serialAnnotated(cd.Annotations):
+				c.serialClass(cd, name, false)
 			}
 		}
 	}
-	visit(c.file.Decls, prefix)
-	// Classes declared in blocks, which the plugin serializes too: local
-	// classes, and the classes nested in them and in object expressions.
+	visit(c.file.Decls, prefix, nil)
+	c.serialLocals(prefix)
+}
+
+// serialLocals declares the plugin's members of the file's local classes
+// annotated @Serializable, as of the classes nested in the file's: a local
+// class gets a companion object and a $serializer too. Its serial name is
+// its qualified name as kotlinc's plugin names it: of the declarations it
+// is in, the functions' and properties' names, <init> for a constructor,
+// <get-x> and <set-x> for an accessor and <anonymous> for a lambda, as
+// pkg.f.<anonymous>.L. kotlinc reports a class in an object expression.
+func (c *Checker) serialLocals(prefix string) {
+	join := func(path, name string) string {
+		if path == "" {
+			return name
+		}
+		return path + "." + name
+	}
+	var code func(n any, path string, anon bool)
+	var class func(cd *syntax.ClassDecl, path string, anon bool)
+	fun := func(fd *syntax.FunDecl, path string, anon bool) {
+		if fd == nil || fd.Generated {
+			return
+		}
+		for _, p := range fd.Params {
+			code(p.Default, path, anon)
+		}
+		code(fd.Body, path, anon)
+		code(fd.ExprBody, path, anon)
+	}
+	prop := func(pd *syntax.PropDecl, path string, anon bool) {
+		if pd.Generated {
+			return
+		}
+		name := pd.Name
+		if pd.DelegateOf != nil {
+			name = pd.DelegateOf.Name // x$delegate, x's delegate
+		}
+		code(pd.Init, join(path, name), anon)
+		fun(pd.Getter, join(path, "<get-"+name+">"), anon)
+		fun(pd.Setter, join(path, "<set-"+name+">"), anon)
+	}
+	code = func(n any, path string, anon bool) {
+		if n == nil || reflect.ValueOf(n).IsNil() {
+			return
+		}
+		syntax.Inspect(n, func(m any) bool {
+			switch m := m.(type) {
+			case *syntax.Lambda:
+				if m.Ref == nil {
+					code(m.Body, join(path, "<anonymous>"), anon)
+					return false
+				}
+			case *syntax.LocalFun:
+				fun(m.Decl, join(path, m.Decl.Name), anon)
+				return false
+			case *syntax.LocalClass:
+				c.serialLocal(m, path, anon)
+				class(m.Decl, join(path, m.Decl.Name), anon)
+				return false
+			case *syntax.ObjectExpr:
+				// syntax.Inspect doesn't enter its members.
+				if m.Decl != nil {
+					class(m.Decl, join(path, "<no name provided>"), true)
+				}
+			}
+			return true
+		})
+	}
+	class = func(cd *syntax.ClassDecl, path string, anon bool) {
+		if cd == nil || cd.Generated || cd.Synthetic {
+			return
+		}
+		for _, p := range cd.CtorParams {
+			code(p.Default, join(path, "<init>"), anon)
+		}
+		for _, st := range cd.Supers {
+			code(st.Call, join(path, "<init>"), anon)
+			code(st.Delegate, path, anon)
+		}
+		for _, e := range cd.Entries {
+			code(e.Call, join(path, "<init>"), anon)
+			class(e.Body, join(path, e.Name), true)
+		}
+		for _, m := range cd.Members {
+			switch m := m.(type) {
+			case *syntax.FunDecl:
+				fun(m, join(path, m.Name), anon)
+			case *syntax.PropDecl:
+				prop(m, path, anon)
+			case *syntax.InitBlock:
+				code(m.Body, path, anon)
+			case *syntax.SecondaryCtor:
+				if m.Serial == nil {
+					for _, p := range m.Params {
+						code(p.Default, join(path, "<init>"), anon)
+					}
+					code(m.Delegation, join(path, "<init>"), anon)
+					code(m.Body, join(path, "<init>"), anon)
+				}
+			case *syntax.ClassDecl:
+				class(m, join(path, m.Name), anon)
+			}
+		}
+	}
+	for _, d := range c.file.Decls {
+		switch d := d.(type) {
+		case *syntax.FunDecl:
+			fun(d, prefix+d.Name, false)
+		case *syntax.PropDecl:
+			prop(d, strings.TrimSuffix(prefix, "."), false)
+		case *syntax.ClassDecl:
+			class(d, prefix+d.Name, false)
+		}
+	}
+}
+
+// serialLocal declares the plugin's members of local class lc, declared in
+// the code of declaration path, in an object expression if anon is set, if
+// it is annotated @Serializable. Its inner classes are reported, as
+// kotlinc reports them (serialInner).
+func (c *Checker) serialLocal(lc *syntax.LocalClass, path string, anon bool) {
+	cd := lc.Decl
+	as := slices.Concat(lc.Annotations, cd.Annotations)
 	var nested func(cd *syntax.ClassDecl)
 	nested = func(cd *syntax.ClassDecl) {
 		for _, m := range cd.Members {
-			if m, ok := m.(*syntax.ClassDecl); ok {
-				if c.serialAnnotated(m.Annotations) {
-					c.unsupported(m.P, "serialization", "local @Serializable classes are not supported")
-				}
+			m, ok := m.(*syntax.ClassDecl)
+			if !ok || m.Generated || m.Synthetic {
+				continue
+			}
+			if m.Inner {
+				// The only classes Kotlin allows in a local class.
+				c.serialInner(m, m.Annotations)
 				nested(m)
+			} else if c.serialAnnotated(m.Annotations) {
+				c.unsupported(m.P, "serialization", "@Serializable classes nested in local classes are not supported")
 			}
 		}
 	}
-	walkCode(c.file.Decls, func(n any) bool {
-		switch n := n.(type) {
-		case *syntax.LocalClass:
-			if c.serialAnnotated(n.Annotations) {
-				c.unsupported(n.Decl.P, "serialization", "local @Serializable classes are not supported")
-			}
-			if c.serialAnnotated(n.Decl.Annotations) {
-				c.unsupported(n.Decl.P, "serialization", "local @Serializable classes are not supported")
-			}
-			nested(n.Decl)
-		case *syntax.ObjectExpr:
-			if n.Decl != nil {
-				nested(n.Decl)
-			}
+	nested(cd)
+	with := withSerializer(as)
+	if !c.serialAnnotated(as) && with == nil {
+		return
+	}
+	if anon {
+		c.errorf(c.serializableAnnotation(as).P, "ANONYMOUS_OBJECTS_NOT_SUPPORTED", "anonymous objects and classes contained in them are not serializable.")
+		return
+	}
+	if c.localSerialAnnos == nil {
+		c.localSerialAnnos = map[*syntax.ClassDecl][]syntax.Annotation{}
+	}
+	c.localSerialAnnos[cd] = as
+	if a := c.findSerial(as, "KeepGeneratedSerializer"); a != nil && (with == nil || c.serialAnnotated(as)) {
+		c.errorf(a.P, "KEEP_SERIALIZER_ANNOTATION_USELESS", "@KeepGeneratedSerializer annotation has no effect, it is only allowed on classes marked with @Serializable(CustomSerializer::class).")
+		return
+	}
+	keep := false
+	if with != nil {
+		// The serializer() that returns S, which the plugin's code names
+		// the class in by its simple name, as a class's of the file
+		// (serializableWith).
+		if cd.Interface || cd.Annotation || cd.Inner {
+			return
 		}
-		return true
-	})
+		c.addSerializerFun(cd, cd.Name, with)
+		if keep = c.keepSerializer(cd, as); !keep {
+			return
+		}
+	}
+	c.serialClass(cd, strings.TrimPrefix(path+"."+cd.Name, "."), keep)
+}
+
+// keepSerializer reports whether class cd, whose annotations are as and
+// which is annotated @Serializable(with = S::class), is annotated
+// @KeepGeneratedSerializer too, where the plugin keeps its serializer:
+// kotlinc reports it on an abstract or sealed class.
+func (c *Checker) keepSerializer(cd *syntax.ClassDecl, as []syntax.Annotation) bool {
+	keep := c.findSerial(as, "KeepGeneratedSerializer")
+	if keep == nil {
+		return false
+	}
+	if cd.Abstract || cd.Sealed || cd.Interface || c.findSerial(as, "Polymorphic") != nil {
+		c.errorf(keep.P, "KEEP_SERIALIZER_ANNOTATION_ON_POLYMORPHIC", "@KeepGeneratedSerializer annotation is not applicable for abstract or sealed classes and interfaces.")
+		return false
+	}
+	return true
+}
+
+// serialInner reports inner class cd, whose annotations are as, if one of
+// them makes it serializable: @Serializable, with a serializer of its own
+// too, or one that is @MetaSerializable. kotlinc's plugin reports it as
+// INNER_CLASSES_NOT_SUPPORTED, as the serializer couldn't make one
+// without an outer instance. It reports whether it reported cd.
+func (c *Checker) serialInner(cd *syntax.ClassDecl, as []syntax.Annotation) bool {
+	if !cd.Inner {
+		return false
+	}
+	a := c.serializableAnnotation(as)
+	if a == nil {
+		return false
+	}
+	c.errorf(a.P, "INNER_CLASSES_NOT_SUPPORTED", "inner serializable classes (with a reference to outer this) are not supported. Remove the @Serializable annotation or the 'inner' keyword.")
+	return true
+}
+
+// serialClassAnnotations returns the annotations of class cd: a local
+// class's are those written before it too, which the class doesn't have.
+func (c *Checker) serialClassAnnotations(cd *syntax.ClassDecl) []syntax.Annotation {
+	if as, ok := c.localSerialAnnos[cd]; ok {
+		return as
+	}
+	return cd.Annotations
 }
 
 // serialAnnotated reports whether annotations as, a class's, have
 // @Serializable, without a serializer of its own (serializableWith
-// declares those).
+// declares those), or else an annotation that is @MetaSerializable, which
+// stands for @Serializable.
 func (c *Checker) serialAnnotated(as []syntax.Annotation) bool {
 	for _, a := range as {
 		if a.Target == "" && c.serialAnno(a, "Serializable") {
 			return len(a.Args) == 0
 		}
 	}
-	return false
+	return c.metaSerialAnnotation(as) != nil
+}
+
+// serializableAnnotation returns the annotation among as, a class's, that
+// makes it serializable: @Serializable, or else one that is
+// @MetaSerializable; or nil.
+func (c *Checker) serializableAnnotation(as []syntax.Annotation) *syntax.Annotation {
+	if a := c.findSerial(as, "Serializable"); a != nil {
+		return a
+	}
+	return c.metaSerialAnnotation(as)
+}
+
+// metaSerializable returns the qualified names of the program's annotation
+// classes annotated @MetaSerializable, which stand for @Serializable on the
+// classes they annotate. It reads the syntax, as the files declare their
+// classes before any annotation resolves. As kotlinc, it reports one
+// nested in a class.
+func metaSerializable(checkers []*Checker) map[string]bool {
+	metas := map[string]bool{}
+	for _, c := range checkers {
+		var visit func(decls []syntax.Decl, outer string, nested bool)
+		visit = func(decls []syntax.Decl, outer string, nested bool) {
+			for _, d := range decls {
+				cd, ok := d.(*syntax.ClassDecl)
+				if !ok {
+					continue
+				}
+				if a := c.findSerial(cd.Annotations, "MetaSerializable"); a != nil && cd.Annotation {
+					if nested {
+						c.errorf(a.P, "META_SERIALIZABLE_NOT_APPLICABLE", "@MetaSerializable annotation can be used only on top-level annotation classes.")
+					} else {
+						metas[outer+cd.Name] = true
+					}
+				}
+				visit(cd.Members, outer+cd.Name+".", true)
+			}
+		}
+		prefix := ""
+		if c.file.Package != "" {
+			prefix = c.file.Package + "."
+		}
+		visit(c.file.Decls, prefix, false)
+	}
+	return metas
+}
+
+// metaSerialAnnotation returns the annotation among as, a class's, whose
+// class is annotated @MetaSerializable, the program's or the class path's,
+// or nil. As the plugin's backend, only an annotation class annotated
+// @MetaSerializable itself counts, not one annotated with such an
+// annotation. Its name resolves through the file's explicit imports, as
+// written, in the file's package or through its star imports.
+func (c *Checker) metaSerialAnnotation(as []syntax.Annotation) *syntax.Annotation {
+	for i := range as {
+		a := &as[i]
+		if a.Target != "" || a.Name == "" {
+			continue
+		}
+		first, _, _ := strings.Cut(a.Name, ".")
+		var names []string
+		for _, imp := range c.file.Imports {
+			alias := imp.Alias
+			if alias == "" {
+				alias = imp.Path[strings.LastIndexByte(imp.Path, '.')+1:]
+			}
+			if !imp.Star && alias == first {
+				names = append(names, imp.Path+a.Name[len(first):])
+			}
+		}
+		names = append(names, a.Name)
+		if c.file.Package != "" {
+			names = append(names, c.file.Package+"."+a.Name)
+		}
+		for _, imp := range c.file.Imports {
+			if imp.Star {
+				names = append(names, imp.Path+"."+a.Name)
+			}
+		}
+		for _, name := range names {
+			if c.isMetaSerializable(name) {
+				return a
+			}
+		}
+	}
+	return nil
+}
+
+// isMetaSerializable reports whether the class of qualified name name is an
+// annotation class annotated @MetaSerializable: one of the program's,
+// metaSerializable's, or of the class path.
+func (c *Checker) isMetaSerializable(name string) bool {
+	if c.u.metaSerial[name] {
+		return true
+	}
+	if strings.HasPrefix(name, "kotlin.") || strings.HasPrefix(name, "java.") || strings.HasPrefix(name, "kotlinx.serialization.") {
+		return false
+	}
+	cls := c.u.ext.class(strings.ReplaceAll(name, ".", "/"))
+	return cls != nil && hasAnnotationClass(cls, "kotlinx/serialization/MetaSerializable")
 }
 
 // serialAnno reports whether annotation a is kotlinx.serialization's
@@ -325,45 +682,69 @@ func (c *Checker) serialName(as []syntax.Annotation, name string) string {
 	return name
 }
 
-// deniedAnnotation returns an annotation among as that kc doesn't
-// support on a serializable declaration, or nil.
-func deniedAnnotation(as []syntax.Annotation) *syntax.Annotation {
-	for i := range as {
-		name := as[i].Name[strings.LastIndexByte(as[i].Name, '.')+1:]
-		if serialDenied[name] {
-			return &as[i]
+// serialHasField reports whether a property declared in a class's body
+// has a backing field, as the plugin serializes those: as
+// types.VarSym.HasField has it, which the checker only knows once bodies
+// are checked, read from the declaration: one of its accessors is a
+// default one, or uses field. A delegated property's field is its
+// delegate's, x$delegate, which isn't serialized.
+func serialHasField(pd *syntax.PropDecl) bool {
+	if pd.Abstract || pd.DelegateOf != nil || pd.Field != nil || pd.Recv != nil || pd.Const {
+		return false
+	}
+	if pd.Init != nil || pd.BackingField != nil || pd.Getter == nil || pd.Mutable && pd.Setter == nil {
+		return true
+	}
+	uses := false
+	for _, f := range []*syntax.FunDecl{pd.Getter, pd.Setter} {
+		if f == nil {
+			continue
+		}
+		visit := func(n any) bool {
+			if id, ok := n.(*syntax.Ident); ok && id.Name == "field" {
+				uses = true
+			}
+			return !uses
+		}
+		if f.Body != nil {
+			syntax.Inspect(f.Body, visit)
+		}
+		if f.ExprBody != nil {
+			syntax.Inspect(f.ExprBody, visit)
 		}
 	}
-	return nil
+	return uses
 }
 
 // serialClass declares the plugin's members of class cd annotated
-// @Serializable, whose qualified name is fq.
-func (c *Checker) serialClass(cd *syntax.ClassDecl, fq string) {
-	fail := func(format string, args ...any) { c.unsupported(cd.P, "serialization", format, args...) }
+// @Serializable, whose qualified name is fq. If keep is set, the class is
+// annotated @Serializable(with = S::class) and @KeepGeneratedSerializer:
+// its serializer() returns an S, and its generatedSerializer() the
+// serializer the plugin makes, as it would for the class without S.
+func (c *Checker) serialClass(cd *syntax.ClassDecl, fq string, keep bool) {
+	annos := c.serialClassAnnotations(cd)
 	switch {
 	case cd.Annotation:
 		c.errorf(cd.P, "", "annotation classes can't be @Serializable")
 		return
 	case cd.Interface && !cd.Sealed:
-		fail("@Serializable interfaces that aren't sealed are not supported")
+		// Polymorphic without it, as kotlinc's plugin reports.
+		p := cd.P
+		if a := c.serializableAnnotation(annos); a != nil {
+			p = a.P
+		}
+		c.errorf(p, "SERIALIZABLE_ANNOTATION_IGNORED", "the @Serializable annotation without arguments can be used only on sealed interfaces. Non-sealed interfaces are polymorphically serializable by default.")
 		return
-	case len(cd.TypeParams) > 0 && cd.Value:
-		fail("generic @Serializable value classes are not supported")
-		return
-	case cd.Inner:
-		fail("@Serializable inner classes are not supported")
-		return
-	case cd.Companion:
-		fail("@Serializable companion objects are not supported")
+	case c.serialInner(cd, annos):
 		return
 	}
-	if a := deniedAnnotation(cd.Annotations); a != nil {
-		fail("@%s is not supported", a.Name)
-		return
+	name := c.serialName(annos, fq)
+	// The plugin's code names the class by its qualified name, a local
+	// class by its name, which only its code and the code after it see.
+	if cd.Local {
+		fq = cd.Name
 	}
-	name := c.serialName(cd.Annotations, fq)
-	in := &serialInfo{cd: cd, fq: fq, name: name}
+	in := &serialInfo{cd: cd, fq: fq, name: name, keep: keep, local: cd.Local}
 	for _, tp := range cd.TypeParams {
 		in.tparams = append(in.tparams, tp.Name)
 	}
@@ -374,6 +755,7 @@ func (c *Checker) serialClass(cd *syntax.ClassDecl, fq string) {
 		members := c.serialCompanion(cd, in.serializerHead()+" { throw java.lang.IllegalStateException() }\n")
 		if members != nil {
 			in.serializer = members[0].(*syntax.FunDecl)
+			in.serializer.Plugin = true
 			copyTypeParams(cd, in.serializer.TypeParams)
 			c.u.serialInterfaces[cd] = true
 			c.serials = append(c.serials, in)
@@ -382,10 +764,12 @@ func (c *Checker) serialClass(cd *syntax.ClassDecl, fq string) {
 	case cd.Enum:
 		in.kind = serialEnum
 		c.serialEnum(in, name)
+		c.serials = append(c.serials, in) // for the annotations formats read
 		return
 	case cd.Object:
 		in.kind = serialObject
 		c.serialLazy(in, cd, fmt.Sprintf("kotlinx.serialization.internal.ObjectSerializer(%q, %s)", name, fq))
+		c.serials = append(c.serials, in)
 		return
 	case cd.Value:
 		in.kind = serialValue
@@ -396,24 +780,10 @@ func (c *Checker) serialClass(cd *syntax.ClassDecl, fq string) {
 	case cd.Abstract:
 		in.kind = serialAbstract
 	}
-	if !cd.HasPrimary {
-		fail("@Serializable classes without a primary constructor are not supported")
-		return
-	}
-	for _, st := range cd.Supers {
-		if st.Delegate != nil {
-			fail("@Serializable classes that delegate interfaces are not supported")
-			return
-		}
-	}
 	serial := &syntax.Serial{Name: name}
 	for _, cp := range cd.CtorParams {
 		if !cp.IsProp {
 			c.errorf(cp.P, "PRIMARY_CONSTRUCTOR_PARAMETER_IS_NOT_A_PROPERTY", "this class is not serializable automatically because it has primary constructor parameters that are not properties")
-			return
-		}
-		if a := deniedAnnotation(cp.Modifiers.Annotations); a != nil {
-			c.unsupported(a.P, "serialization", "@%s is not supported", a.Name)
 			return
 		}
 		if c.findSerial(cp.Modifiers.Annotations, "Transient") != nil {
@@ -431,32 +801,25 @@ func (c *Checker) serialClass(cd *syntax.ClassDecl, fq string) {
 		if !ok {
 			continue
 		}
-		if a := deniedAnnotation(pd.Annotations); a != nil {
-			c.unsupported(a.P, "serialization", "@%s is not supported", a.Name)
-			return
-		}
 		transient := c.findSerial(pd.Annotations, "Transient") != nil
 		switch {
-		case pd.DelegateOf != nil || pd.Field != nil || pd.Recv != nil || pd.Const:
+		case !serialHasField(pd):
 			// A delegate's field, set always, and properties without
 			// fields of their own.
-		case pd.Lateinit && !transient:
-			// Required, as it has no initializer to fall back on.
-			serial.Props = append(serial.Props, &syntax.SerialProp{Name: c.serialName(pd.Annotations, pd.Name), Prop: pd})
 		case transient:
-			if pd.Init == nil && pd.Getter == nil && !pd.Lateinit {
+			if pd.Init == nil && !pd.Lateinit {
 				c.errorf(pd.P, "TRANSIENT_MISSING_INITIALIZER", "this property is marked as @Transient and therefore must have an initializing expression")
 				return
 			}
-		case pd.Init == nil && (pd.Getter != nil || pd.Abstract):
-			// Without a field.
 		case pd.Init == nil:
-			c.unsupported(pd.P, "serialization", "serializable properties without initializers are not supported")
-			return
-		case pd.Getter != nil || pd.Setter != nil:
-			c.unsupported(pd.P, "serialization", "serializable properties with accessors are not supported")
-			return
+			// Required, as it has no initializer to fall back on: a
+			// lateinit property, or one an init block or a constructor
+			// sets.
+			serial.Props = append(serial.Props, &syntax.SerialProp{Name: c.serialName(pd.Annotations, pd.Name), Prop: pd})
 		default:
+			// Its accessors, if it has its own, are called as the
+			// plugin's code calls them: write$Self reads it with its
+			// getter, and the synthetic constructor sets its field.
 			serial.Props = append(serial.Props, &syntax.SerialProp{Name: c.serialName(pd.Annotations, pd.Name), Prop: pd,
 				Optional: c.findSerial(pd.Annotations, "Required") == nil})
 		}
@@ -531,7 +894,7 @@ func (c *Checker) serialClass(cd *syntax.ClassDecl, fq string) {
 	}
 	switch in.kind {
 	case serialPlain:
-		c.serialCompanion(cd, fmt.Sprintf("fun serializer(): kotlinx.serialization.KSerializer<%[1]s> = %[1]s.`$serializer`\n", fq))
+		c.serialCompanion(cd, fmt.Sprintf("%s: kotlinx.serialization.KSerializer<%[2]s> = %[2]s.`$serializer`\n", in.serializerFun(), fq))
 	case serialAbstract:
 		c.serialLazy(in, nil, fmt.Sprintf("kotlinx.serialization.PolymorphicSerializer(%s::class)", fq))
 	case serialSealed:
@@ -547,6 +910,9 @@ func (c *Checker) serialClass(cd *syntax.ClassDecl, fq string) {
 func (c *Checker) genericCompanion(in *serialInfo) {
 	var src strings.Builder
 	switch in.kind {
+	case serialValue:
+		// Without the synthetic constructor, which the descriptor is for.
+		fmt.Fprintf(&src, "%s = %s.`$serializer`(%s)\n", in.serializerHead(), in.fq, typeSerialArgs(len(in.tparams)))
 	case serialPlain:
 		fmt.Fprintf(&src, "%s = %s.`$serializer`(%s)\n", in.serializerHead(), in.fq, typeSerialArgs(len(in.tparams)))
 		src.WriteString("private val `$cachedDescriptor`: kotlinx.serialization.descriptors.SerialDescriptor\n" +
@@ -564,8 +930,11 @@ func (c *Checker) genericCompanion(in *serialInfo) {
 	f := members[0].(*syntax.FunDecl)
 	copyTypeParams(in.cd, f.TypeParams)
 	f.Plugin = true
-	if in.kind == serialSealed {
+	switch in.kind {
+	case serialSealed:
 		in.serializer = f
+	case serialAbstract:
+		in.poly = f
 	}
 	if in.kind == serialPlain {
 		members[1].(*syntax.PropDecl).Plugin = true
@@ -576,18 +945,26 @@ func (c *Checker) genericCompanion(in *serialInfo) {
 // genericSerializerSrc returns the source of the $serializer class of
 // generic class fq, whose type parameters are tps, as serializerObjectSrc
 // for a class without: it keeps its type parameters' serializers,
-// typeSerial0 and on, which its constructor takes.
+// typeSerial0 and on, which its public constructor takes and sets after
+// it calls its private one, which makes the descriptor, as the plugin's.
+// The checker doesn't require the plugin's properties to be initialized.
 func genericSerializerSrc(fq string, tps []string, serialize string) string {
 	typ := fq + "<" + strings.Join(tps, ", ") + ">"
 	var b strings.Builder
 	fmt.Fprintf(&b, "@kotlin.Deprecated(message = \"This synthesized declaration should not be used directly\", level = kotlin.DeprecationLevel.HIDDEN)\n"+
-		"class `$serializer`<%s>(%s) : kotlinx.serialization.internal.GeneratedSerializer<%s> {\n"+
+		"class `$serializer`<%s> : kotlinx.serialization.internal.GeneratedSerializer<%s> {\n"+
 		"final override val descriptor: kotlinx.serialization.descriptors.SerialDescriptor\n"+
-		"init { descriptor = kotlinx.serialization.internal.PluginGeneratedSerialDescriptor(\"\", this, 0) }\n",
-		strings.Join(tps, ", "), typeSerialParams(tps), typ)
+		"init { descriptor = kotlinx.serialization.internal.PluginGeneratedSerialDescriptor(\"\", this, 0) }\n"+
+		"private constructor()\n",
+		strings.Join(tps, ", "), typ)
 	for i, tp := range tps {
-		fmt.Fprintf(&b, "private val typeSerial%[1]d: kotlinx.serialization.KSerializer<%[2]s> = typeSerial%[1]d\n", i, tp)
+		fmt.Fprintf(&b, "private val typeSerial%d: kotlinx.serialization.KSerializer<%s>\n", i, tp)
 	}
+	fmt.Fprintf(&b, "constructor(%s) : this() {\n", typeSerialParams(tps))
+	for i := range tps {
+		fmt.Fprintf(&b, "this.typeSerial%[1]d = typeSerial%[1]d\n", i)
+	}
+	b.WriteString("}\n")
 	args := typeSerialArgs(len(tps))
 	fmt.Fprintf(&b, "final override fun childSerializers(): Array<kotlinx.serialization.KSerializer<*>> = arrayOf<kotlinx.serialization.KSerializer<*>>()\n"+
 		"final override fun typeParametersSerializers(): Array<kotlinx.serialization.KSerializer<*>> = arrayOf<kotlinx.serialization.KSerializer<*>>(%[3]s)\n"+
@@ -621,10 +998,7 @@ func (c *Checker) serialValueClass(in *serialInfo) {
 		return // an error the checker reports
 	}
 	cp := cd.CtorParams[0]
-	a := deniedAnnotation(cp.Modifiers.Annotations)
-	if a == nil {
-		a = c.findSerial(cp.Modifiers.Annotations, "Contextual")
-	}
+	a := c.findSerial(cp.Modifiers.Annotations, "Contextual")
 	if a == nil {
 		a = c.findSerial(cp.Modifiers.Annotations, "Polymorphic")
 	}
@@ -632,18 +1006,39 @@ func (c *Checker) serialValueClass(in *serialInfo) {
 		c.unsupported(a.P, "serialization", "@%s is not supported", a.Name)
 		return
 	}
-	members, err := parseMembers(c.file.Path, cd.P, serializerObjectSrc(in.fq, ""))
+	// A generic value class's $serializer is a class, as a generic class's,
+	// made of its type arguments' serializers.
+	src := serializerObjectSrc(in.fq, "")
+	if len(in.tparams) > 0 {
+		src = genericSerializerSrc(in.fq, in.tparams, "")
+	}
+	members, err := parseMembers(c.file.Path, cd.P, src)
 	if err != nil {
 		c.errorf(cd.P, "", "serialization: %v", err)
 		return
 	}
 	in.ser = members[0].(*syntax.ClassDecl)
 	in.ser.Synthetic = true
+	if len(in.tparams) > 0 {
+		copyTypeParams(cd, in.ser.TypeParams)
+		for _, m := range in.ser.Members {
+			switch m := m.(type) {
+			case *syntax.FunDecl:
+				m.Plugin = true
+			case *syntax.PropDecl:
+				m.Plugin = strings.HasPrefix(m.Name, "typeSerial")
+			}
+		}
+	}
 	cd.Members = append(cd.Members, members...)
 	cd.Serial = &syntax.Serial{Name: in.name, Props: []*syntax.SerialProp{{Name: c.serialName(cp.Modifiers.Annotations, cp.Name), Param: cp,
 		Optional: cp.Default != nil && c.findSerial(cp.Modifiers.Annotations, "Required") == nil}}}
 	c.serials = append(c.serials, in)
-	c.serialCompanion(cd, fmt.Sprintf("fun serializer(): kotlinx.serialization.KSerializer<%[1]s> = %[1]s.`$serializer`\n", in.fq))
+	if len(in.tparams) > 0 {
+		c.genericCompanion(in)
+		return
+	}
+	c.serialCompanion(cd, fmt.Sprintf("%s: kotlinx.serialization.KSerializer<%[2]s> = %[2]s.`$serializer`\n", in.serializerFun(), in.fq))
 }
 
 // valueSerializerBodies writes the members of a value class's $serializer
@@ -654,7 +1049,11 @@ func (c *Checker) valueSerializerBodies(in *serialInfo) {
 	cd := in.cd
 	p := cd.Serial.Props[0]
 	t := p.Sym().Type
-	ser, ok := c.propSerializer(p.Annotations(), p.Param.P, true, t, nil, c.serialFile, p.TypeRef())
+	// A generic value class's type parameters' serializers are its
+	// $serializer's, typeSerial0 and on.
+	scope := typeSerialScope(cd.Sym.TypeParams)
+	c.serialMissing = nil
+	ser, ok := c.propSerializer(p.Annotations(), p.Param.P, true, t, scope, c.serialFile, p.TypeRef())
 	if !ok {
 		return
 	}
@@ -662,20 +1061,21 @@ func (c *Checker) valueSerializerBodies(in *serialInfo) {
 	if !custom {
 		// The serializer of the type as written, which a typealias's
 		// @Serializable(with) may name.
-		ser = c.serialSerializerAt(t.NonNull(), nil, c.serialFile, p.TypeRef(), nil)
-		custom = serialPrimitives[t.K] != "" && ser != "" && ser != c.serialSerializer(t.NonNull())
+		ser = c.serialSerializerAt(t.NonNull(), scope, c.serialFile, p.TypeRef(), nil)
+		custom = serialPrimitives[t.K] != "" && ser != "" && ser != c.serialSerializerIn(t.NonNull(), scope)
 	}
 	if ser == "" {
-		c.unsupported(p.Param.P, "serialization", "serialization can't write a property of type %s", t)
+		c.noSerializer(p.Param.P, t, p.TypeRef(), nil)
 		return
 	}
 	initBody := c.serialParse(cd, fmt.Sprintf("fun f() {\n"+
 		"val `$d` = kotlinx.serialization.internal.InlineClassDescriptor(%q, this)\n"+
 		"`$d`.addElement(%q, %t)\n"+
-		"descriptor = `$d`\n}\n", cd.Serial.Name, p.Name, p.Optional))
+		"%s"+
+		"descriptor = `$d`\n}\n", cd.Serial.Name, p.Name, p.Optional, serialInfoPushes(c.propSerialInfo(p.Annotations(), cd.Sym), c.classSerialInfo(cd))))
 	children := c.serialParse(cd, fmt.Sprintf("fun f() = arrayOf<kotlinx.serialization.KSerializer<*>>(%s)\n", serialNullable(t, ser)))
 	v := "value.`" + p.Sym().Name + "`"
-	typ, _ := kotlinType(t)
+	typ, _ := kotlinTypeOf(t, true)
 	var enc, dec string
 	switch m := serialPrimitives[t.K]; {
 	case m != "" && !t.N && !custom:
@@ -730,13 +1130,11 @@ func (c *Checker) serialEnum(in *serialInfo, name string) {
 	named := false
 	names := make([]string, len(in.cd.Entries))
 	for i, e := range in.cd.Entries {
-		if a := deniedAnnotation(e.Annotations); a != nil {
-			c.unsupported(a.P, "serialization", "@%s is not supported", a.Name)
-			return
-		}
+		in.entryNames = append(in.entryNames, "null")
 		names[i] = "null"
 		if c.findSerial(e.Annotations, "SerialName") != nil {
 			names[i] = fmt.Sprintf("%q", c.serialName(e.Annotations, e.Name))
+			in.entryNames[i] = names[i]
 			named = true
 		}
 	}
@@ -751,17 +1149,24 @@ func (c *Checker) serialEnum(in *serialInfo, name string) {
 
 // serialLazy declares serializer() in object obj, or else in the class's
 // companion object: it returns the serializer that x makes, made when first
-// asked for and kept in $cachedSerializer$delegate, as the plugin's.
+// asked for and kept in $cachedSerializer$delegate, as the plugin's. A
+// class annotated @KeepGeneratedSerializer gets generatedSerializer()
+// instead, which keeps it in $cachedKeepSerializer$delegate.
 func (c *Checker) serialLazy(in *serialInfo, obj *syntax.ClassDecl, x string) {
-	src := fmt.Sprintf("private val `$cachedSerializer$delegate`: kotlin.Lazy<kotlinx.serialization.KSerializer<*>> = kotlin.lazy(kotlin.LazyThreadSafetyMode.PUBLICATION) { %s }\n"+
-		"fun serializer(): kotlinx.serialization.KSerializer<%[2]s> = `$cachedSerializer$delegate`.value as kotlinx.serialization.KSerializer<%[2]s>\n", x, in.fq)
+	cache := "$cachedSerializer$delegate"
+	if in.keep {
+		cache = "$cachedKeepSerializer$delegate"
+	}
+	src := fmt.Sprintf("private val `%[4]s`: kotlin.Lazy<kotlinx.serialization.KSerializer<*>> = kotlin.lazy(kotlin.LazyThreadSafetyMode.PUBLICATION) { %[1]s }\n"+
+		"%[3]s: kotlinx.serialization.KSerializer<%[2]s> = `%[4]s`.value as kotlinx.serialization.KSerializer<%[2]s>\n", x, in.fq, in.serializerFun(), cache)
 	if obj != nil {
 		members, err := parseMembers(c.file.Path, obj.P, src)
 		if err != nil {
 			c.errorf(obj.P, "", "serialization: %v", err)
 			return
 		}
-		members[0].(*syntax.PropDecl).Plugin = true
+		in.lazy = members[0].(*syntax.PropDecl)
+		in.lazy.Plugin = true
 		obj.Members = append(obj.Members, members...)
 		return
 	}
@@ -897,11 +1302,48 @@ func replaceIdents(v reflect.Value, repl map[string]syntax.Expr) {
 // the bodies that write and read the properties. It runs once the types
 // are inferred, and before bodies are checked.
 func (c *Checker) serialBodies() {
+	c.serialImpls(c.file.Decls)
 	if len(c.serials) > 0 && !c.serialFileAnnotations() {
 		return
 	}
 	for _, in := range c.serials {
+		if !in.local {
+			c.serialFill(in)
+		}
+	}
+}
+
+// serialLocalBodies writes the plugin's members of local class d that
+// need types, as serialBodies does the file's classes', once its
+// members' types are known and before its code is checked, which may be
+// again.
+func (c *Checker) serialLocalBodies(d *syntax.ClassDecl) {
+	for _, in := range c.serials {
+		if in.cd != d || !in.local {
+			continue
+		}
+		if !c.serialFileAnnotations() {
+			return
+		}
+		if sym := d.Sym; sym != nil && sym.OuterParams > 0 {
+			// kotlinc 2.5.0 fails on such a class too, with an internal
+			// error of its backend, even where its serializer isn't used.
+			c.unsupported(d.P, "serialization", "local @Serializable classes in generic code are not supported, nor does kotlinc compile them")
+			return
+		}
 		c.serialFill(in)
+	}
+}
+
+// serialLocalCaptures reports local class d, annotated @Serializable, if
+// it captures what the code it is in has, or that code's this, which the
+// plugin's code can't pass, as its synthetic constructor and its
+// $serializer don't have them. kotlinc 2.5.0 fails on such a class too,
+// with an internal error of its backend's LocalDeclarationsLowering, even
+// where its serializer isn't used.
+func (c *Checker) serialLocalCaptures(d *syntax.ClassDecl) {
+	if d.Serial != nil && d.Local && (len(d.Captures) > 0 || d.OuterThis != nil) {
+		c.unsupported(d.P, "serialization", "local @Serializable classes that capture values are not supported, nor does kotlinc compile them")
 	}
 }
 
@@ -922,8 +1364,32 @@ func (c *Checker) serialFill(in *serialInfo) {
 	case serialValue:
 		c.valueSerializerBodies(in)
 		return
+	case serialEnum:
+		c.enumSerialInfo(in)
+		return
+	case serialObject:
+		if as := c.classSerialInfo(cd); len(as) > 0 {
+			c.setLazy(in, fmt.Sprintf("kotlinx.serialization.internal.ObjectSerializer(%q, %s, %s)", in.name, in.fq, annotationArray(as, false)))
+		}
+		return
+	case serialAbstract:
+		if as := c.classSerialInfo(cd); len(as) > 0 {
+			x := fmt.Sprintf("kotlinx.serialization.PolymorphicSerializer(%s::class, %s)", in.fq, annotationArray(as, false))
+			if in.poly != nil {
+				if f := c.serialParse(cd, fmt.Sprintf("fun f() = %s as kotlinx.serialization.KSerializer<%s%s>\n", x, in.fq, in.typeArgs())); f != nil {
+					in.poly.Body, in.poly.ExprBody = nil, f.ExprBody
+				}
+			} else {
+				c.setLazy(in, x)
+			}
+		}
 	}
 	serial := cd.Serial
+	marker := c.u.ext.class("kotlinx/serialization/internal/SerializationConstructorMarker")
+	if marker == nil {
+		fail("kotlinx.serialization is not on the class path")
+		return
+	}
 	// The superclass's properties come first, if it is @Serializable.
 	// Otherwise, the constructor calls its constructor without arguments.
 	var all []*syntax.SerialProp
@@ -932,9 +1398,17 @@ func (c *Checker) serialFill(in *serialInfo) {
 		switch sd, _ := s.Decl.(*syntax.ClassDecl); {
 		case sd != nil && sd.Serial != nil:
 			serial.Super = sd
-			all = serialProps(sd)
-		case sd == nil && (c.serializerObject(s) != nil || c.hasSerializerFun(s)):
-			fail("@Serializable classes with a @Serializable superclass from another module are not supported")
+			all = c.serialProps(sd)
+		case sd == nil && s.External && s.Serial != nil:
+			// A superclass from another module.
+			if serial.Lib = c.libSerialSuper(s, marker, fail); serial.Lib == nil {
+				return
+			}
+			all = slices.Clone(serial.Lib.Props)
+		case sd == nil && s.External && hasAnnotationClass(s, "kotlinx/serialization/Serializable") && !c.hasSerializerFun(s) && !c.hasGenericSerializerFun(s):
+			// Annotated @Serializable, but compiled without the plugin,
+			// which gave it neither a write$Self nor a serializer().
+			fail("the superclass %s was compiled without the serialization plugin, nor does kotlinc compile its subclass", s.DisplayName())
 			return
 		case !hasNoArgCtor(superCands(cls)):
 			fail("a @Serializable class's superclass that isn't serializable needs a constructor without parameters")
@@ -955,17 +1429,24 @@ func (c *Checker) serialFill(in *serialInfo) {
 	}
 	sers := make([]string, len(all))
 	custom := make([]bool, len(all))
+	notFound := false
 	for i, p := range all {
 		t := ts[i]
 		report := i >= inherited // the superclass's are reported with it
-		var pos syntax.Pos
-		if p.Param != nil {
+		pos := cd.P
+		switch {
+		case !report:
+		case p.Param != nil:
 			pos = p.Param.P
-		} else {
+		default:
 			pos = p.Prop.P
 		}
+		c.serialMissing = nil
 		s, ok := c.propSerializer(p.Annotations(), pos, report, t, scope, c.serialFile, p.TypeRef())
 		if !ok {
+			if !report {
+				fail("serialization can't make the serializer of the superclass's property %s of type %s", p.Sym().Name, t)
+			}
 			return
 		}
 		if s != "" {
@@ -981,20 +1462,22 @@ func (c *Checker) serialFill(in *serialInfo) {
 			continue
 		}
 		if report {
-			c.unsupported(pos, "serialization", "serialization can't write a property of type %s", t)
+			if c.noSerializer(pos, t, p.TypeRef(), nil) {
+				// kotlinc's error, which it reports for each property.
+				notFound = true
+				continue
+			}
 		} else {
 			fail("serialization can't write the superclass's property %s of type %s", p.Sym().Name, t)
 		}
 		return
 	}
-	marker := c.u.ext.class("kotlinx/serialization/internal/SerializationConstructorMarker")
-	if marker == nil {
-		fail("kotlinx.serialization is not on the class path")
+	if notFound {
 		return
 	}
-
 	// The synthetic constructor.
 	sc := serial.Ctor
+	sc.Params = nil // an earlier check's, of a local class
 	f := &types.FunSym{Name: "<init>", Owner: cls, Ret: cls.This(), Resolved: true, Decl: sc}
 	param := func(name string, t types.Type) {
 		p := &syntax.Param{P: cd.P, Name: name}
@@ -1020,10 +1503,17 @@ func (c *Checker) serialFill(in *serialInfo) {
 	// with default values only if they differ, or if the format asks to,
 	// unless their @EncodeDefault says always or never.
 	var b strings.Builder
-	if sd := serial.Super; sd != nil {
+	var super *types.ClassSym
+	switch {
+	case serial.Super != nil:
+		super = serial.Super.Sym
+	case serial.Lib != nil:
+		super = serial.Lib.Class
+	}
+	if super != nil {
 		// A generic superclass's takes the serializers of the type
 		// arguments the class gives it.
-		st, _ := c.asSuper(cls.This(), sd.Sym)
+		st, _ := c.asSuper(cls.This(), super)
 		typ, ok := kotlinTypeOf(st, true)
 		var args strings.Builder
 		if st.A != nil {
@@ -1086,7 +1576,7 @@ func (c *Checker) serialFill(in *serialInfo) {
 	if in.cached != nil {
 		// As the $serializer's descriptor, without the serializer, which
 		// tells the type arguments' serializers.
-		if f := c.serialParse(cd, "fun f() {\n"+serialDescriptorSrc(cd.Serial.Name, "null", all)+"`$cachedDescriptor` = `$d`\n}\n"); f != nil {
+		if f := c.serialParse(cd, "fun f() {\n"+serialDescriptorSrc(cd.Serial.Name, "null", all, nil, nil)+"`$cachedDescriptor` = `$d`\n}\n"); f != nil {
 			in.cached.Body = f.Body
 		}
 	}
@@ -1117,12 +1607,35 @@ func serialNotDefault(t types.Type, v, def string) string {
 
 // serialDescriptorSrc returns the statements that make the descriptor
 // `$d` of a class named name whose serializer is ser and whose elements
-// are props.
-func serialDescriptorSrc(name, ser string, props []*syntax.SerialProp) string {
+// are props, with the annotations that formats read: each element's,
+// annos, and the class's, classAnnos.
+func serialDescriptorSrc(name, ser string, props []*syntax.SerialProp, annos [][]string, classAnnos []string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "val `$d` = kotlinx.serialization.internal.PluginGeneratedSerialDescriptor(%q, %s, %d)\n", name, ser, len(props))
-	for _, p := range props {
+	for i, p := range props {
 		fmt.Fprintf(&b, "`$d`.addElement(%q, %t)\n", p.Name, p.Optional)
+		if i < len(annos) {
+			for _, a := range annos[i] {
+				fmt.Fprintf(&b, "`$d`.pushAnnotation(%s)\n", a)
+			}
+		}
+	}
+	for _, a := range classAnnos {
+		fmt.Fprintf(&b, "`$d`.pushClassAnnotation(%s)\n", a)
+	}
+	return b.String()
+}
+
+// serialInfoPushes returns the statements that add the annotations that
+// formats read to descriptor `$d`: an element's, annos, after the
+// element, and the class's, classAnnos.
+func serialInfoPushes(annos, classAnnos []string) string {
+	var b strings.Builder
+	for _, a := range annos {
+		fmt.Fprintf(&b, "`$d`.pushAnnotation(%s)\n", a)
+	}
+	for _, a := range classAnnos {
+		fmt.Fprintf(&b, "`$d`.pushClassAnnotation(%s)\n", a)
 	}
 	return b.String()
 }
@@ -1165,7 +1678,15 @@ func (c *Checker) serializerBodies(in *serialInfo, all []*syntax.SerialProp, ts 
 	cd := in.cd
 	// The descriptor names the properties.
 	var b strings.Builder
-	b.WriteString(serialDescriptorSrc(cd.Serial.Name, "this", all))
+	annos := make([][]string, len(all))
+	for i, p := range all {
+		if p.Lib != nil {
+			annos[i] = c.libSerialInfo(p.LibAnnotations)
+		} else {
+			annos[i] = c.propSerialInfo(p.Annotations(), p.Sym().Owner)
+		}
+	}
+	b.WriteString(serialDescriptorSrc(cd.Serial.Name, "this", all, annos, c.classSerialInfo(cd)))
 	b.WriteString("descriptor = `$d`\n")
 	initBody := c.serialParse(cd, "fun f() {\n"+b.String()+"}\n")
 
@@ -1276,12 +1797,22 @@ func (c *Checker) serialParse(cd *syntax.ClassDecl, src string) *syntax.FunDecl 
 }
 
 // serialProps returns the properties that the serializer of class cd
-// writes: its superclass's, then its own.
-func serialProps(cd *syntax.ClassDecl) []*syntax.SerialProp {
+// writes: its superclass's, then its own. It doesn't need the superclasses
+// filled in: a superclass from another module's are read again, and the
+// reasons kc can't serialize it are reported at the superclass's subclass
+// in the program.
+func (c *Checker) serialProps(cd *syntax.ClassDecl) []*syntax.SerialProp {
 	var out []*syntax.SerialProp
 	if s := cd.Sym.Super; s != nil {
+		s.Ensure()
 		if sd, ok := s.Decl.(*syntax.ClassDecl); ok && sd.Serial != nil {
-			out = serialProps(sd)
+			out = c.serialProps(sd)
+		} else if s.External && s.Serial != nil {
+			if marker := c.u.ext.class("kotlinx/serialization/internal/SerializationConstructorMarker"); marker != nil {
+				if lib := c.libSerialSuper(s, marker, func(string, ...any) {}); lib != nil {
+					out = lib.Props
+				}
+			}
 		}
 	}
 	return append(out, cd.Serial.Props...)
@@ -1327,8 +1858,12 @@ func (c *Checker) sealedSerializer(in *serialInfo) {
 	}
 	visit(in.cd.Sym)
 	star := in.starType()
-	x := fmt.Sprintf("kotlinx.serialization.SealedClassSerializer(%q, %s::class, arrayOf<kotlin.reflect.KClass<out %[3]s>>(%[4]s), arrayOf<kotlinx.serialization.KSerializer<out %[3]s>>(%[5]s))",
-		in.name, in.fq, star, strings.Join(classes, ", "), strings.Join(sers, ", "))
+	annos := ""
+	if as := c.classSerialInfo(in.cd); len(as) > 0 {
+		annos = ", " + annotationArray(as, false)
+	}
+	x := fmt.Sprintf("kotlinx.serialization.SealedClassSerializer(%q, %s::class, arrayOf<kotlin.reflect.KClass<out %[3]s>>(%[4]s), arrayOf<kotlinx.serialization.KSerializer<out %[3]s>>(%[5]s)%[6]s)",
+		in.name, in.fq, star, strings.Join(classes, ", "), strings.Join(sers, ", "), annos)
 	if len(in.tparams) > 0 {
 		x += fmt.Sprintf(" as kotlinx.serialization.KSerializer<%s%s>", in.fq, in.typeArgs())
 	}
@@ -1338,6 +1873,15 @@ func (c *Checker) sealedSerializer(in *serialInfo) {
 		}
 		return
 	}
+	c.setLazy(in, x)
+}
+
+// setLazy makes the serializer that the class's $cachedSerializer$delegate
+// keeps the one that x makes.
+func (c *Checker) setLazy(in *serialInfo, x string) {
+	if in.lazy == nil {
+		return
+	}
 	src := fmt.Sprintf("val x: kotlin.Lazy<kotlinx.serialization.KSerializer<*>> = kotlin.lazy(kotlin.LazyThreadSafetyMode.PUBLICATION) { %s }\n", x)
 	members, err := parseMembers(c.file.Path, in.cd.P, src)
 	if err != nil {
@@ -1345,6 +1889,26 @@ func (c *Checker) sealedSerializer(in *serialInfo) {
 		return
 	}
 	in.lazy.Init = members[0].(*syntax.PropDecl).Init
+}
+
+// enumSerialInfo makes an enum's serializer the one that takes the
+// annotations that formats read, the entries' and the class's, if it has
+// any, with the entries' serial names.
+func (c *Checker) enumSerialInfo(in *serialInfo) {
+	cd := in.cd
+	entries := make([]string, len(cd.Entries))
+	found := false
+	for i, e := range cd.Entries {
+		as := c.propSerialInfo(e.Annotations, cd.Sym)
+		entries[i] = annotationArray(as, true)
+		found = found || len(as) > 0
+	}
+	classAnnos := c.classSerialInfo(cd)
+	if !found && len(classAnnos) == 0 {
+		return
+	}
+	c.setLazy(in, fmt.Sprintf("kotlinx.serialization.internal.createAnnotatedEnumSerializer(%q, %s.values(), arrayOf<kotlin.String?>(%s), arrayOf<Array<kotlin.Annotation>?>(%s), %s)",
+		in.name, in.fq, strings.Join(in.entryNames, ", "), strings.Join(entries, ", "), annotationArray(classAnnos, true)))
 }
 
 // genericSubSerializer returns the serializer of generic subclass sub of
@@ -1434,7 +1998,7 @@ func serialMasks(n int) int {
 // returns "" if the property names none, and false, after it reports it if
 // report is set, if kc can't make S.
 func (c *Checker) propSerializer(as []syntax.Annotation, pos syntax.Pos, report bool, t types.Type, scope serialScope, ctx *serialFileContext, ref *syntax.TypeRef) (string, bool) {
-	toks := withSerializer(as)
+	a, toks := withSerializerAnnotation(as)
 	if toks == nil {
 		return "", true
 	}
@@ -1448,14 +2012,133 @@ func (c *Checker) propSerializer(as []syntax.Annotation, pos syntax.Pos, report 
 	if ref != nil {
 		ref = c.serialTypeOf(ref, 0).ref
 	}
+	if report && c.serializerCtorError(cls, t.NonNull(), a.P) {
+		return "", false
+	}
 	s := c.withSerializerOf(cls, t.NonNull(), scope, ctx, ref)
 	if s == "" {
 		if report {
-			c.unsupported(pos, "serialization", "generic serializers of properties are not supported")
+			// A type argument without a serializer, which kotlinc reports
+			// for Any and a star, or a constructor kc can't call.
+			c.noSerializer(pos, t, ref, func() {
+				c.unsupported(pos, "serialization", "serialization can't make %s for a property of type %s", fqName(cls), t)
+			})
 		}
 		return "", false
 	}
 	return s, true
+}
+
+// serializerCtor returns the constructor of serializer class cls that the
+// plugin's code calls for a type of k type arguments: its primary
+// constructor, which takes no parameters or a serializer of each type
+// argument, or, of a class without one (a Java class's), one that does;
+// or nil.
+func serializerCtor(cls *types.ClassSym, k int) *types.FunSym {
+	if cls.Ctor != nil {
+		return cls.Ctor
+	}
+	for _, f := range cls.Ctors {
+		if len(f.Params) == k {
+			return f
+		}
+	}
+	for _, f := range cls.Ctors {
+		if len(f.Params) == 0 {
+			return f
+		}
+	}
+	return nil
+}
+
+// serializerCtorError reports serializer class cls, which a property's
+// @Serializable(with = cls::class), at p, names for the values of type t,
+// if the plugin can't call its primary constructor: kotlinc's
+// CUSTOM_SERIALIZER_PARAM_ILLEGAL_COUNT if it takes neither no parameters
+// nor one for each of t's type arguments, and
+// CUSTOM_SERIALIZER_PARAM_ILLEGAL_TYPE if one of those isn't a
+// KSerializer. It reports whether it reported cls.
+func (c *Checker) serializerCtorError(cls *types.ClassSym, t types.Type, p syntax.Pos) bool {
+	cls.Ensure()
+	if cls.Object || cls.Ctor == nil {
+		return false
+	}
+	k := 0
+	if t.K == types.Class && t.A != nil {
+		k = t.A.Len()
+	}
+	f := cls.Ctor
+	if len(f.Params) == 0 {
+		return false
+	}
+	// As kotlinc names them: the serializer, BoxSer<*>, and the type it
+	// serializes, of its own type parameters, Box<T (of class BoxSer<T>)>.
+	name := cls.DisplayName()
+	if n := len(cls.TypeParams); n > 0 {
+		name += "<" + strings.TrimSuffix(strings.Repeat("*, ", n), ", ") + ">"
+	}
+	of := t.String()
+	if x, ok := c.serializedType(cls); ok {
+		of = ownedTypeStringDeep(x)
+	}
+	if len(f.Params) != k {
+		want := "no parameters"
+		if k > 0 {
+			want += fmt.Sprintf(" or %d,", k)
+		}
+		c.errorf(p, "CUSTOM_SERIALIZER_PARAM_ILLEGAL_COUNT", "custom serializer '%s' cannot be used for '%s' since it has an invalid number of parameters in the primary constructor: expected %s but has %d parameters", name, of, want, len(f.Params))
+		return true
+	}
+	ks := c.u.ext.class("kotlinx/serialization/KSerializer")
+	for _, prm := range f.Params {
+		if ks == nil {
+			break
+		}
+		if _, ok := c.asSuper(prm.Type.NonNull(), ks); !ok || prm.Type.K != types.Class {
+			c.errorf(p, "CUSTOM_SERIALIZER_PARAM_ILLEGAL_TYPE", "custom serializer '%s' cannot be used for '%s'. The type of parameter '%s' in the serializer's primary constructor must be 'KSerializer'.", name, of, prm.Name)
+			return true
+		}
+	}
+	return false
+}
+
+// serializedType returns the type that serializer class cls serializes, X
+// of its KSerializer<X>, of cls's own type parameters.
+func (c *Checker) serializedType(cls *types.ClassSym) (types.Type, bool) {
+	ks := c.u.ext.class("kotlinx/serialization/KSerializer")
+	if ks == nil {
+		return types.Type{}, false
+	}
+	st, ok := c.asSuper(cls.This(), ks)
+	if !ok || st.A == nil || st.A.Len() != 1 || st.A.Get(0).V == types.Star {
+		return types.Type{}, false
+	}
+	return st.A.Get(0).T, true
+}
+
+// ownedTypeStringDeep is ownedTypeString of t's type arguments too, as
+// kotlinc's diagnostics render them: Map<String, V (of class S<V>)>.
+func ownedTypeStringDeep(t types.Type) string {
+	if t.K != types.Class || t.A == nil || t.IsFunc() {
+		return ownedTypeString(t)
+	}
+	args := make([]string, t.A.Len())
+	for i, a := range t.A.List {
+		switch a.V {
+		case types.Star:
+			args[i] = "*"
+			continue
+		case types.Inv:
+		default:
+			args[i] = a.V.String() + " "
+		}
+		args[i] += ownedTypeStringDeep(a.T)
+	}
+	s := t.C.DisplayName() + "<" + strings.Join(args, ", ") + ">"
+	if t.N {
+		s += "?"
+	}
+	return s
 }
 
 // tokensText returns the source of toks, a qualified name.
@@ -1478,40 +2161,122 @@ func (c *Checker) withClass(toks []syntax.Token, pos syntax.Pos) *types.ClassSym
 }
 
 // withSerializerOf returns the Kotlin of serializer class cls, which
-// @Serializable(with = cls::class) names for the values of type t, which
-// isn't nullable, written as ref (or nil): cls, an object, or else a new
-// cls. As with the plugin, the constructor of a generic cls takes the
-// serializers of t's type arguments: BoxSer(String.serializer()) of
-// Box<String>. It returns "" if kc can't make it.
+// @Serializable(with = cls::class), or a file's @UseSerializers, names
+// for the values of type t, which isn't nullable, written as ref (or
+// nil): cls, an object, or else a new cls. As with the plugin, the
+// constructor of cls takes no parameters, or the serializers of t's type
+// arguments: BoxSer(String.serializer()) of Box<String>. A generic cls
+// whose constructor takes none is given the type arguments that make it
+// a serializer of t: ListSer<String>() of a ListSer<E> : KSerializer<List<E>>
+// for List<String>. It returns "" if kc can't make it, with c.serialMissing
+// set if a type argument is Any or a star projection.
 func (c *Checker) withSerializerOf(cls *types.ClassSym, t types.Type, scope serialScope, ctx *serialFileContext, ref *syntax.TypeRef) string {
 	cls.Ensure()
-	switch {
-	case cls.Object:
+	if cls.Object {
 		return fqName(cls)
-	case len(cls.TypeParams) == 0:
+	}
+	k := 0
+	if t.K == types.Class && t.A != nil {
+		k = t.A.Len()
+	}
+	f := serializerCtor(cls, k)
+	switch {
+	case len(cls.TypeParams) == 0 && (f == nil || len(f.Params) == 0):
 		return fqName(cls) + "()"
-	case t.K != types.Class || t.A == nil:
+	case f == nil:
 		return ""
-	}
-	args := make([]string, t.A.Len())
-	for i, a := range t.A.List {
-		if a.V == types.Star {
+	case len(f.Params) == 0:
+		targs := c.serializerTypeArgs(cls, t)
+		if targs == "" {
 			return ""
 		}
-		s := c.serialSerializerAt(a.T.NonNull(), scope, ctx, refArg(ref, t, i), nil)
-		if s == "" {
+		return fqName(cls) + targs + "()"
+	case len(f.Params) != k:
+		return ""
+	}
+	args := make([]string, k)
+	for i := range args {
+		if args[i] = c.serialTypeArg(t, i, scope, ctx, ref); args[i] == "" {
 			return ""
 		}
-		args[i] = serialNullable(a.T, s)
-	}
-	takes := cls.Ctor != nil && len(cls.Ctor.Params) == len(args)
-	for _, f := range cls.Ctors {
-		takes = takes || len(f.Params) == len(args)
-	}
-	if !takes {
-		return ""
 	}
 	return fqName(cls) + "(" + strings.Join(args, ", ") + ")"
+}
+
+// serializerTypeArgs returns the type arguments, <String>, that make
+// generic serializer class cls a serializer of type t: those that its
+// KSerializer<X>'s X takes to be t. It returns "" if kc can't find them.
+func (c *Checker) serializerTypeArgs(cls *types.ClassSym, t types.Type) string {
+	x, ok := c.serializedType(cls)
+	if !ok {
+		return ""
+	}
+	sol := map[*types.TypeParamSym]types.Type{}
+	var match func(x, t types.Type) bool
+	match = func(x, t types.Type) bool {
+		switch {
+		case x.K == types.TypeParam && slices.Contains(cls.TypeParams, x.Param()):
+			if x.N {
+				t = t.NonNull()
+			}
+			if prev, ok := sol[x.Param()]; ok {
+				return prev.String() == t.String()
+			}
+			sol[x.Param()] = t
+			return true
+		case x.K == types.Class:
+			if t.K != types.Class || t.C != x.C || (x.A == nil) != (t.A == nil) || x.A != nil && x.A.Len() != t.A.Len() {
+				return false
+			}
+			if x.A == nil {
+				return true
+			}
+			for i, a := range x.A.List {
+				b := t.A.Get(i)
+				if a.V == types.Star || b.V == types.Star || !match(a.T, b.T) {
+					return false
+				}
+			}
+			return true
+		}
+		return x.K == t.K
+	}
+	if !match(x, t) {
+		return ""
+	}
+	args := make([]string, len(cls.TypeParams))
+	for i, tp := range cls.TypeParams {
+		at, ok := sol[tp]
+		if !ok {
+			return ""
+		}
+		if args[i], ok = kotlinTypeOf(at, true); !ok {
+			return ""
+		}
+	}
+	return "<" + strings.Join(args, ", ") + ">"
+}
+
+// serialTypeArg returns the Kotlin of the serializer of type t's type
+// argument i, written in ref (or nil): of a projection's type, and of Any?
+// for a star, as the plugin takes them. It returns "" if kc knows none,
+// with c.serialMissing set for Any and a star, which kotlinc reports.
+func (c *Checker) serialTypeArg(t types.Type, i int, scope serialScope, ctx *serialFileContext, ref *syntax.TypeRef) string {
+	if t.A == nil || i >= t.A.Len() {
+		return ""
+	}
+	at := t.A.Get(i).T
+	if t.A.Get(i).V == types.Star {
+		at = types.AnyType.Nullable()
+	}
+	s := c.serialSerializerAt(at.NonNull(), scope, ctx, refArg(ref, t, i), nil)
+	if s == "" {
+		if (at.K == types.Any || c.serialNotFound(at)) && c.serialMissing == nil && ref != nil && len(ref.Args) == t.A.Len() {
+			c.serialMissing = &serialMissing{ref.Args[i].P, at}
+		}
+		return ""
+	}
+	return serialNullable(at, s)
 }
 
 // serialNullable returns the serializer of a nullable type t, from ser,
@@ -1600,14 +2365,24 @@ func (c *Checker) serialSerializerIn(t types.Type, scope serialScope) string {
 // serialFileContext is what a file's annotations tell the plugin about the
 // serializers of its classes' properties.
 type serialFileContext struct {
-	using      map[*types.ClassSym]string // @UseSerializers: a class's serializer
-	contextual map[*types.ClassSym]bool   // @UseContextualSerialization
+	using      map[*types.ClassSym]*types.ClassSym // @UseSerializers: a class's serializer
+	contextual map[*types.ClassSym]bool            // @UseContextualSerialization
 }
 
 // serialFileAnnotations reads the file's @UseSerializers and
 // @UseContextualSerialization into c.serialFile. It reports false, after
 // reporting it, for one kc can't read.
 func (c *Checker) serialFileAnnotations() bool {
+	if c.serialFileRead {
+		return c.serialFileOK
+	}
+	c.serialFileRead = true
+	c.serialFileOK = c.readSerialFileAnnotations()
+	return c.serialFileOK
+}
+
+// readSerialFileAnnotations is serialFileAnnotations, which reads them once.
+func (c *Checker) readSerialFileAnnotations() bool {
 	c.serialFile = nil
 	for _, a := range c.file.Annotations {
 		using := c.serialAnno(a, "UseSerializers")
@@ -1615,7 +2390,7 @@ func (c *Checker) serialFileAnnotations() bool {
 			continue
 		}
 		if c.serialFile == nil {
-			c.serialFile = &serialFileContext{using: map[*types.ClassSym]string{}, contextual: map[*types.ClassSym]bool{}}
+			c.serialFile = &serialFileContext{using: map[*types.ClassSym]*types.ClassSym{}, contextual: map[*types.ClassSym]bool{}}
 		}
 		for _, arg := range a.Args {
 			cls := c.classLitArg(arg, a.P)
@@ -1627,21 +2402,25 @@ func (c *Checker) serialFileAnnotations() bool {
 				c.serialFile.contextual[cls] = true
 				continue
 			}
-			// The class a serializer serializes: T of its KSerializer<T>.
-			ks := c.u.ext.class("kotlinx/serialization/KSerializer")
-			st, ok := types.Type{}, false
-			if ks != nil {
-				st, ok = c.asSuper(cls.This(), ks)
+			// The class a serializer serializes: of X of its KSerializer<X>,
+			// Box of a generic BoxSer<T> : KSerializer<Box<T>>, whose
+			// constructor takes the serializers of a Box's type arguments
+			// (withSerializerOf). kotlinc fails on one whose X is a type
+			// parameter.
+			var of *types.ClassSym
+			if x, ok := c.serializedType(cls); ok {
+				switch x = x.NonNull(); x.K {
+				case types.Class:
+					of = x.C
+				case types.Any:
+					of = c.u.ext.class("java/lang/Object")
+				}
 			}
-			if !ok || len(cls.TypeParams) > 0 || st.A == nil || st.A.Len() != 1 || st.A.Get(0).T.NonNull().K != types.Class {
+			if of == nil {
 				c.unsupported(a.P, "serialization", "@%s of %s is not supported", a.Name, fqName(cls))
 				return false
 			}
-			ser := fqName(cls)
-			if !cls.Object {
-				ser += "()"
-			}
-			c.serialFile.using[st.A.Get(0).T.C] = ser
+			c.serialFile.using[of] = cls
 		}
 	}
 	return true
@@ -1663,6 +2442,10 @@ func (c *Checker) classLitArg(arg syntax.AnnotationArg, p syntax.Pos) *types.Cla
 		name.WriteString(t.Text)
 	}
 	cls := c.classRef(qualifiedExpr(name.String(), p))
+	if cls == nil && (name.String() == "Any" || name.String() == "kotlin.Any") {
+		// Any, which isn't a class to the checker, as java.lang.Object.
+		cls = c.u.ext.class("java/lang/Object")
+	}
 	if cls != nil {
 		cls.Ensure()
 	}
@@ -1694,14 +2477,102 @@ func (c *Checker) serialSerializerAt(t types.Type, scope serialScope, ctx *seria
 	case ta.with != nil:
 		return c.withSerializerOf(ta.with, t, scope, ctx, ref)
 	case ctx != nil && t.K == types.Class:
-		if s := ctx.using[t.C]; s != "" {
-			return s
+		if s := ctx.using[t.C]; s != nil {
+			// No other serializer if kc can't make it, where kotlinc
+			// fails too: one whose constructor takes the serializers of
+			// fewer type arguments than the type has.
+			return c.withSerializerOf(s, t, scope, ctx, ref)
 		}
 		if ctx.contextual[t.C] {
 			return c.contextualSerializer(t, scope, ctx, ref)
 		}
+	case ctx != nil && t.K == types.Any:
+		// Any::class, which the file's annotations name as a class.
+		for cls, s := range ctx.using {
+			if isAnyClass(cls) {
+				return c.withSerializerOf(s, t, scope, ctx, ref)
+			}
+		}
+		for cls := range ctx.contextual {
+			if isAnyClass(cls) {
+				return c.contextualSerializer(t, scope, ctx, ref)
+			}
+		}
 	}
 	return c.serialSerializerOf(t, scope, ctx, ref)
+}
+
+// isAnyClass reports whether cls is Any's class, java.lang.Object.
+func isAnyClass(cls *types.ClassSym) bool {
+	return cls.Name == "java/lang/Object" || cls.KotlinName == "kotlin/Any"
+}
+
+// serialNotFound reports whether type t, of a property or a type
+// argument, for which kc found no serializer, is one that kotlinc's plugin
+// finds none for either: a class that isn't an interface, which is
+// polymorphic, nor an enum, nor serializable, as the JDK's
+// java.util.Date, and Number. It leaves out the classes of kotlin and
+// kotlinx, which kc may not know a serializer of, and those annotated
+// @Serializable or @Polymorphic.
+func (c *Checker) serialNotFound(t types.Type) bool {
+	if t.K != types.Class || t.C == nil || t.IsFunc() {
+		return false
+	}
+	cls := t.C
+	cls.Ensure()
+	switch {
+	case cls.Interface || cls.Entries != nil || cls.Array || cls.SerialWith != nil:
+		return false
+	case strings.HasPrefix(cls.Name, "kotlinx/") || strings.HasPrefix(cls.Name, "kotlin/") && cls.Name != "kotlin/Number":
+		return false
+	case c.hasSerializerFun(cls) || c.hasGenericSerializerFun(cls) || c.serializerObject(cls) != nil:
+		return false
+	}
+	if cd, ok := cls.Decl.(*syntax.ClassDecl); ok {
+		as := cd.Annotations
+		if las, ok := c.localSerialAnnos[cd]; ok {
+			as = las
+		}
+		for _, a := range as {
+			if a.Name == "Serializable" || a.Name == "Polymorphic" || strings.HasSuffix(a.Name, ".Serializable") || strings.HasSuffix(a.Name, ".Polymorphic") {
+				return false
+			}
+		}
+		return c.metaSerialAnnotation(as) == nil
+	}
+	return !hasAnnotationClass(cls, "kotlinx/serialization/Serializable") && !hasAnnotationClass(cls, "kotlinx/serialization/Polymorphic")
+}
+
+// serialMissing is where the plugin finds no serializer for a type
+// argument, Any or Any?, a star projection, or one serialNotFound finds,
+// which kotlinc reports as SERIALIZER_NOT_FOUND.
+type serialMissing struct {
+	p syntax.Pos
+	t types.Type
+}
+
+// noSerializer reports that kc found no serializer for a property of type
+// t, written ref, at pos: kotlinc's SERIALIZER_NOT_FOUND for Any, Any?, a
+// class that serialNotFound finds, and a type argument that is one
+// (c.serialMissing), and else that kc doesn't
+// support it, which other reports instead if set. It reports whether it
+// reported kotlinc's error.
+func (c *Checker) noSerializer(pos syntax.Pos, t types.Type, ref *syntax.TypeRef, other func()) bool {
+	m := c.serialMissing
+	c.serialMissing = nil
+	if m == nil && (t.K == types.Any || c.serialNotFound(t)) && ref != nil {
+		m = &serialMissing{ref.P, t}
+	}
+	if m == nil {
+		if other != nil {
+			other()
+		} else {
+			c.unsupported(pos, "serialization", "serialization can't write a property of type %s", t)
+		}
+		return false
+	}
+	c.errorf(m.p, "SERIALIZER_NOT_FOUND", "serializer was not found for type '%s'. To use a context serializer as the fallback, explicitly annotate type or property with '@Contextual'.", m.t)
+	return true
 }
 
 // serialTypeAnnotations are what the annotations of a type as written say
@@ -1872,9 +2743,18 @@ func (c *Checker) serialSerializerOf(t types.Type, scope serialScope, ctx *seria
 	cls := t.C
 	cls.Ensure()
 	if t.IsFunc() {
+		// A function type's interface, FunctionN, is written
+		// polymorphically, as any interface. kotlinc's plugin checks none
+		// of its parameters' and result's serializers, which the
+		// PolymorphicSerializer doesn't take.
+		if lit := serialClassLiteral(t, false); lit != "" {
+			return "kotlinx.serialization.PolymorphicSerializer(" + lit + ")"
+		}
 		return ""
 	}
-	if cls.Value {
+	if cls.Value && len(cls.TypeParams) == 0 {
+		// A generic value class's serializer() takes its type arguments'
+		// serializers, as a generic class's (below).
 		switch cls.Name {
 		case "kotlin/UInt", "kotlin/ULong", "kotlin/UShort", "kotlin/UByte":
 			return "kotlinx.serialization.internal." + cls.Name[len("kotlin/"):] + "Serializer"
@@ -1892,18 +2772,9 @@ func (c *Checker) serialSerializerOf(t types.Type, scope serialScope, ctx *seria
 		}
 		return ""
 	}
-	// The serializers of the type arguments.
-	arg := func(i int) string {
-		if t.A == nil || i >= t.A.Len() || t.A.Get(i).V == types.Star {
-			return ""
-		}
-		at := t.A.Get(i).T
-		s := c.serialSerializerAt(at.NonNull(), scope, ctx, refArg(ref, t, i), nil)
-		if s == "" {
-			return ""
-		}
-		return serialNullable(at, s)
-	}
+	// The serializers of the type arguments: a projection's type, and
+	// Any? for a star, as the plugin takes them.
+	arg := func(i int) string { return c.serialTypeArg(t, i, scope, ctx, ref) }
 	of := func(class string, n int) string {
 		args := make([]string, n)
 		for i := range args {
@@ -1918,7 +2789,10 @@ func (c *Checker) serialSerializerOf(t types.Type, scope serialScope, ctx *seria
 		name = cls.Name
 	}
 	switch name {
-	case "kotlin/collections/List", "kotlin/collections/MutableList", "kotlin/collections/Collection", "kotlin/collections/MutableCollection",
+	// The plugin's standard serializers, of the classes it names: others,
+	// such as MutableCollection and MutableMap.MutableEntry, are
+	// interfaces, written polymorphically (below).
+	case "kotlin/collections/List", "kotlin/collections/MutableList", "kotlin/collections/Collection",
 		"java/util/List", "java/util/ArrayList", "java/util/Collection":
 		return of("ArrayListSerializer", 1)
 	case "kotlin/collections/Set", "kotlin/collections/MutableSet", "java/util/Set", "java/util/LinkedHashSet":
@@ -1929,7 +2803,7 @@ func (c *Checker) serialSerializerOf(t types.Type, scope serialScope, ctx *seria
 		return of("LinkedHashMapSerializer", 2)
 	case "java/util/HashMap":
 		return of("HashMapSerializer", 2)
-	case "kotlin/collections/Map.Entry", "kotlin/collections/MutableMap.MutableEntry", "java/util/Map$Entry":
+	case "kotlin/collections/Map.Entry", "java/util/Map$Entry":
 		return of("MapEntrySerializer", 2)
 	case "kotlin/Pair":
 		return of("PairSerializer", 2)
@@ -1948,16 +2822,29 @@ func (c *Checker) serialSerializerOf(t types.Type, scope serialScope, ctx *seria
 			return c.serialRuntime(m + "ArraySerializer")
 		}
 		// Array<T>, of the elements' class and serializer.
-		if t.A == nil || t.A.Get(0).V == types.Star || t.A.Get(0).V == types.In {
+		if t.A == nil {
 			return ""
 		}
 		elem := t.A.Get(0).T
+		if t.A.Get(0).V == types.Star {
+			elem = types.AnyType.Nullable()
+		}
 		lit := serialClassLiteral(elem, true)
 		s := arg(0)
 		if lit == "" || s == "" {
 			return ""
 		}
-		return "kotlinx.serialization.internal.ReferenceArraySerializer(" + lit + ", " + s + ")"
+		s = "kotlinx.serialization.internal.ReferenceArraySerializer(" + lit + ", " + s + ")"
+		if t.A.Get(0).V != types.Inv {
+			// A serializer of Array<E> of a projection's type E, as the
+			// plugin's code passes it for Array<*> or Array<in E>.
+			typ, ok := kotlinTypeOf(t.NonNull(), true)
+			if !ok {
+				return ""
+			}
+			s = "(" + s + " as kotlinx.serialization.KSerializer<" + typ + ">)"
+		}
+		return s
 	}
 	if len(cls.TypeParams) > 0 && c.hasGenericSerializerFun(cls) {
 		// A generic class's companion's serializer() takes its type
@@ -1969,6 +2856,16 @@ func (c *Checker) serialSerializerOf(t types.Type, scope serialScope, ctx *seria
 			}
 		}
 		return fqName(cls) + ".serializer(" + strings.Join(args, ", ") + ")"
+	}
+	if cls.Interface && !cls.Sealed && len(cls.TypeParams) > 0 {
+		// A generic interface, written polymorphically, as one that isn't
+		// (below), of the serializer of none of its type arguments; but
+		// kotlinc's plugin reports those it finds none for.
+		lit := serialClassLiteral(t, false)
+		if lit == "" || !c.serialPolymorphicArgs(t, scope, ctx, ref) {
+			return ""
+		}
+		return "kotlinx.serialization.PolymorphicSerializer(" + lit + ")"
 	}
 	if len(cls.TypeParams) > 0 || cls.Array {
 		return ""
@@ -1989,10 +2886,33 @@ func (c *Checker) serialSerializerOf(t types.Type, scope serialScope, ctx *seria
 	if cls.Entries != nil {
 		return fmt.Sprintf("kotlinx.serialization.internal.createSimpleEnumSerializer(%q, %s.values())", fqName(cls), fqName(cls))
 	}
-	if cls.Interface && !cls.Sealed && !strings.HasPrefix(name, "kotlin/") && !strings.HasPrefix(name, "java/") {
+	if cls.Interface && !cls.Sealed {
+		// Any interface, the JDK's and the standard library's too
+		// (Runnable, CharSequence), as kotlinc's plugin writes it.
 		return "kotlinx.serialization.PolymorphicSerializer(" + fqName(cls) + "::class)"
 	}
 	return ""
+}
+
+// serialPolymorphicArgs reports whether kc knows a serializer of each of
+// the type arguments of t, a generic interface written polymorphically,
+// written in ref (or nil): its PolymorphicSerializer takes none, but
+// kotlinc's plugin reports SERIALIZER_NOT_FOUND for one it finds none
+// for, as c.serialMissing then records. It skips star projections and
+// type parameters, as kotlinc's plugin does.
+func (c *Checker) serialPolymorphicArgs(t types.Type, scope serialScope, ctx *serialFileContext, ref *syntax.TypeRef) bool {
+	if t.A == nil {
+		return true
+	}
+	for i, a := range t.A.List {
+		if a.V == types.Star || a.T.K == types.TypeParam {
+			continue
+		}
+		if c.serialTypeArg(t, i, scope, ctx, ref) == "" {
+			return false
+		}
+	}
+	return true
 }
 
 // serialRuntime returns the qualified name of the serializer object name
@@ -2013,7 +2933,16 @@ func serialClassLiteral(t types.Type, boxed bool) string {
 	t = t.NonNull()
 	if t.K == types.Class {
 		if t.IsFunc() {
-			return ""
+			return serialFuncClassLiteral(t)
+		}
+		if t.C.Interface && t.A != nil {
+			// A generic interface's, cast to a KClass of t, as a function
+			// type's: of Array<Crate<Int>>, not Array<Crate<*>>.
+			typ, ok := kotlinTypeOf(t, true)
+			if !ok {
+				return ""
+			}
+			return "(" + fqName(t.C) + "::class as kotlin.reflect.KClass<" + typ + ">)"
 		}
 		return fqName(t.C) + "::class"
 	}
@@ -2032,6 +2961,34 @@ func serialClassLiteral(t types.Type, boxed bool) string {
 	return s + "::class"
 }
 
+// serialFuncClassLiteral returns the class literal of the JVM interface
+// of function type t, as kotlinc's plugin's code names it:
+// kotlin.jvm.functions.FunctionN of its N parameters, with its contexts
+// and receiver, and a suspend function's continuation, or FunctionN past
+// types.MaxArity. It is cast to a KClass of t, which the serializers made
+// of it then serialize: to the checker, a suspend function isn't the
+// FunctionN+1 it is on the JVM, nor an Array<() -> Unit> an
+// Array<Function0<*>>. It returns "" for a composable function type,
+// whose interface the Compose plugin gives more parameters.
+func serialFuncClassLiteral(t types.Type) string {
+	if t.IsComposableFunc() {
+		return ""
+	}
+	typ, ok := kotlinTypeOf(t.NonNull(), true)
+	if !ok {
+		return ""
+	}
+	n := t.A.Len() - 1
+	if t.IsSuspendFunc() {
+		n++
+	}
+	cls := "FunctionN"
+	if n <= types.MaxArity {
+		cls = "Function" + strconv.Itoa(n)
+	}
+	return "(kotlin.jvm.functions." + cls + "::class as kotlin.reflect.KClass<" + typ + ">)"
+}
+
 // serialBoxes are the Java classes of the primitive types' boxes.
 var serialBoxes = map[types.Kind]string{
 	types.Int: "Integer", types.Long: "Long", types.Short: "Short", types.Byte: "Byte", types.Char: "Character",
@@ -2041,6 +2998,11 @@ var serialBoxes = map[types.Kind]string{
 // serializerObject returns the $serializer object that the plugin gave
 // class cls, or nil.
 func (c *Checker) serializerObject(cls *types.ClassSym) *types.ClassSym {
+	if cd, ok := cls.Decl.(*syntax.ClassDecl); cls.SerialWith != nil || ok && customSerializer(cd) != nil {
+		// The class's serializer is the one it names, not the $serializer
+		// that @KeepGeneratedSerializer keeps.
+		return nil
+	}
 	var s *types.ClassSym
 	if cls.External {
 		s = c.u.ext.class(cls.Name + "$$serializer")

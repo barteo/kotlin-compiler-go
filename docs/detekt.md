@@ -1,10 +1,10 @@
 # detekt on kc
 
-[detekt's fork](https://github.com/barteo/detekt/tree/kc-analysis-api/kc)
-(branch `kc-analysis-api` of `barteo/detekt`) runs detekt-cli on
+[detekt's fork](https://github.com/barteo/detekt/tree/kc-tooling/kc)
+(branch `kc-tooling` of `barteo/detekt`, on top of its `kc-analysis-engine`) runs detekt-cli on
 [kc's Analysis API](analysis-api.md) instead of FIR. kc answers detekt's
 questions from its [analysis facts](psi.md). The fork's
-[`kc/detekt.md`](https://github.com/barteo/detekt/blob/kc-analysis-api/kc/detekt.md)
+[`kc/detekt.md`](https://github.com/barteo/detekt/blob/kc-tooling/kc/detekt.md)
 describes how, and the timings and findings compared with stock detekt.
 
 kc's side:
@@ -21,11 +21,12 @@ jvm/detekt/build.sh test
 
 - It checks out the fork at the commit it pins (`DETEKT_COMMIT`), builds it
   against this checkout of kc and compares its findings on the fork's
-  fixture with stock detekt's. CI runs it on every pull request.
+  fixtures with stock detekt's, less the differences its `known-*.txt`
+  list as kc's. CI runs it on every pull request.
 - `DETEKT_SRC=<a clone of the fork>` builds the clone as it is instead.
 - A change to detekt goes in the fork, and then `DETEKT_COMMIT` is set to
   it. The fork's
-  [`kc/README.md`](https://github.com/barteo/detekt/blob/kc-analysis-api/kc/README.md)
+  [`kc/README.md`](https://github.com/barteo/detekt/blob/kc-tooling/kc/README.md)
   describes the build and how to run it.
 
 ## Depending on kc-aa from Gradle
@@ -39,3 +40,8 @@ detekt's own Gradle build can depend on kc-aa by its Maven coordinates:
   libjsig ([analysis-api.md](analysis-api.md#published-artifacts), "Signals").
 - `kc-aa-api` declares the capabilities of JetBrains' `analysis-api-for-ide`
   artifacts, so the build must drop those.
+
+The fork's Gradle build still depends on kc's artifacts 2.4.21-2, and
+moves to 2.5 once there is a 2.5.0-1 release of them. Its `kc/build.sh`,
+which kc's CI runs, builds kc from source, so CI checks detekt against
+the kc it builds.

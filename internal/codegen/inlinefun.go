@@ -2,6 +2,8 @@ package codegen
 
 import (
 	"maps"
+	"slices"
+	"strings"
 	"sync"
 
 	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
@@ -21,10 +23,15 @@ import (
 
 // srcInline is a copy of an inline function's body being generated.
 type srcInline struct {
-	d     *syntax.FunDecl
-	end   *cf.Label // where the copy leaves its result
-	depth int       // the stack depth where the body starts
-	tries int       // len(g.tries) where the body starts
+	d *syntax.FunDecl
+	// marker is the Composer's marker that the copy took, if a return
+	// from the lambda of an inline composable returns from it (see
+	// types.FunSym.ComposeMarker).
+	marker *jumpMarker
+	fn     string    // the name the markers of its lambdas give it
+	end    *cf.Label // where the copy leaves its result
+	depth  int       // the stack depth where the body starts
+	tries  int       // len(g.tries) where the body starts
 	// lambdas are the inlined lambdas, by the parameter they are passed for.
 	lambdas map[*types.VarSym]*syntax.Lambda
 	// owners are the copies whose callers' code forwarded lambdas are, by
@@ -34,8 +41,10 @@ type srcInline struct {
 	// outer are the copies the call is in: a lambda passed to the call
 	// is the caller's code, and returns from them.
 	outer []*srcInline
-	// noLines is the caller's gen.noLines, for the inlined lambdas.
+	// noLines and lines are the caller's gen.noLines and gen.lines, for
+	// the inlined lambdas.
 	noLines int
+	lines   *lineMap
 	// reified are the call's type arguments for the function's reified
 	// type parameters, which is checks, casts, class literals and arrays
 	// in the copy use.
@@ -53,6 +62,9 @@ type srcInline struct {
 	inl    int
 	// scope is the flag scope of the caller's code, its lambdas'.
 	scope *flagScope
+	// lambdaParams are the crossinline parameters that the call passes a
+	// lambda, which the objects that capture them copy: see lambdaArgParams.
+	lambdaParams map[*types.VarSym]bool
 }
 
 // inlining reports whether a copy of d is being generated: an inline
@@ -79,6 +91,20 @@ func (g *gen) declaredInCopy(x *syntax.Lambda) bool {
 			g.shared.lambdasIn[s.d] = m
 		}
 		if m[x] {
+			return true
+		}
+	}
+	return false
+}
+
+// copiedFromPublicInline reports whether lambda x is in the body of an
+// inline function, copied here, that other modules copy too.
+func (g *gen) copiedFromPublicInline(x *syntax.Lambda) bool {
+	if !g.declaredInCopy(x) {
+		return false
+	}
+	for _, s := range g.srcInl {
+		if g.shared.lambdasIn[s.d][x] && s.d.Inline && s.d.Sym != nil && !s.d.Sym.Private {
 			return true
 		}
 	}
@@ -147,11 +173,12 @@ func (g *gen) inlineSource(x *syntax.Call, d *syntax.FunDecl) {
 	}
 	m := x.Fun.(*syntax.Member)
 	rt := m.T
-	if !m.Safe {
+	under := m.Safe || x.CtxAt != nil // the receiver is evaluated first
+	if !under {
 		g.contextArgs(x, f)
 	}
 	g.safeCall(m, f.Ret, x.T, func() {
-		if m.Safe {
+		if under {
 			g.contextsUnder(x, f, m.X.Type().NonNull())
 		}
 		g.coerce(rt, f.Recv)
@@ -189,29 +216,59 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 	defer g.unlockInline()
 	defer g.restoreNames(len(g.shared.renamed))
 	f := d.Sym
-	if len(g.reifiedArgs(x, f)) > 0 {
-		g.nameObjects(d)
+	lambdaParams := g.lambdaArgParams(x, d)
+	switch {
+	case len(g.reifiedArgs(x, f)) > 0:
+		g.nameObjects(d, func(*syntax.ObjectExpr) bool { return true })
+	case len(lambdaParams) > 0:
+		g.nameObjects(d, func(o *syntax.ObjectExpr) bool {
+			return slices.ContainsFunc(o.Decl.Captures, func(v *types.VarSym) bool { return lambdaParams[v] }) && !nestsClasses(o.Decl)
+		})
 	}
 	defer g.copySerializers(x, f)()
 	c := g.code
 	saved := g.saveSlots(d)
 	defer g.restoreSlots(saved)
+	// The copy's lines are mapped to the function's file, for the
+	// outermost call's line, and its locals named with one more $iv.
+	callerLines := g.lines
+	lines, mapped := (*lineMap)(nil), false
+	if file, ok := g.inlineFile(d); ok && g.noLines == 0 {
+		depth := 1
+		if callerLines != nil {
+			depth = callerLines.depth + 1
+		}
+		lines, mapped = &lineMap{file: file, call: g.callLine(x.Pos()), depth: depth}, true
+	}
+	name := func(slot int, n string) {
+		if mapped && n != "" && n != "_" && !strings.HasPrefix(n, "<") {
+			c.NameLocal(slot, n+strings.Repeat("$iv", lines.depth))
+		}
+	}
+	// The copy's named locals end with it, so that a later suspension
+	// point zeroes them rather than saving them.
+	nameScope := c.Scope()
 	self := -1
 	switch {
 	case f.Ext && f.Owner != nil:
 		self = g.storeSelf(f.Owner)
+		name(self, "this_")
 		g.setSlot(d.RecvSym, c.AllocLocal(desc(f.Recv)))
 		c.Local(storeOp(f.Recv), g.slot(d.RecvSym))
+		name(g.slot(d.RecvSym), "$this$"+d.Name)
 	case f.Ext:
 		g.setSlot(d.RecvSym, c.AllocLocal(desc(f.Recv)))
 		c.Local(storeOp(f.Recv), g.slot(d.RecvSym))
+		name(g.slot(d.RecvSym), "$this$"+d.Name)
 	case f.Owner != nil:
 		self = g.storeSelf(f.Owner)
+		name(self, "this_")
 	}
 	for i := len(f.Contexts) - 1; i >= 0; i-- {
 		p := f.Contexts[i]
 		g.setSlot(p, c.AllocLocal(desc(p.Type)))
 		c.Local(storeOp(p.Type), g.slot(p))
+		name(g.slot(p), p.Name)
 	}
 	// The body of a member of an inner, local or anonymous class reads
 	// what the class captures, its outer instance among them, from self.
@@ -287,6 +344,7 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 		switch {
 		case size(p.Type) > 0:
 			c.Local(storeOp(p.Type), g.slot(p))
+			name(g.slot(p), p.Name)
 		case p.Type.K == types.Unit && !p.Type.N:
 			// A Unit argument is a kotlin.Unit, or null if omitted, which
 			// the copy doesn't read.
@@ -300,11 +358,25 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 	}
 	// Omitted arguments are the parameters' default values, which can
 	// read the parameters before them, and a member's this.
+	// The function as the markers of its lambdas name it: the method
+	// kotlinc copies, name$default if arguments are omitted.
+	fn := f.JVM()
+	if mask.any() {
+		fn += "$default"
+	}
 	defaults := &srcInline{d: d, end: join(f.Ret), depth: c.Depth(), tries: len(g.tries), lambdas: lambdas, owners: owners, outer: g.srcInl,
-		reified: g.reifiedArgs(x, f), noLines: g.noLines, self: self, defaults: true, inl: len(g.inl), scope: scope}
+		reified: g.reifiedArgs(x, f), noLines: g.noLines, lines: callerLines, fn: fn, self: self, defaults: true, inl: len(g.inl), scope: scope}
 	g.srcInl = append(g.srcInl, defaults)
+	if mapped {
+		g.lines = lines
+	} else {
+		g.noLines++
+	}
 	for i, p := range f.Params {
 		if mask.has(len(f.Contexts)+i) && d.Params[i].Default != nil {
+			if mapped {
+				g.line(syntax.StartPos(d.Params[i].Default))
+			}
 			g.exprAs(d.Params[i].Default, p.Type)
 			if size(p.Type) > 0 {
 				c.Local(storeOp(p.Type), g.slot(p))
@@ -312,6 +384,10 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 		}
 	}
 	g.srcInl = defaults.outer
+	g.lines = callerLines
+	if !mapped {
+		g.noLines--
+	}
 	// The values on the stack go to locals meanwhile, and are put back
 	// below the result (see spillStack). A try in the body would move
 	// them anyway, and a return from it would then leave them behind.
@@ -320,22 +396,44 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 		panic("an inline function with a try can't be an argument of a constructor call")
 	}
 	ctx := &srcInline{d: d, end: join(f.Ret), depth: c.Depth(), tries: len(g.tries), lambdas: lambdas, owners: owners, outer: g.srcInl,
-		reified: g.reifiedArgs(x, f), noLines: g.noLines, self: self, groups: g.groupDepth(), inl: len(g.inl), scope: scope}
+		reified: g.reifiedArgs(x, f), noLines: g.noLines, lines: callerLines, fn: fn, self: self, groups: g.groupDepth(), inl: len(g.inl), scope: scope,
+		lambdaParams: lambdaParams}
 	g.srcInl = append(g.srcInl, ctx)
-	g.noLines++
+	endMark := func() {}
+	if mapped {
+		endMark = g.markLocal("$i$f$" + f.JVM())
+		g.lines = lines
+	} else {
+		g.noLines++
+	}
 	if f.Composable && d.Group {
 		// As the function's method runs its body: see composeStart.
 		g.openGroup(g.siteKey(d.P, "body", 0))
 	}
+	if f.ComposeMarker && g.compose != nil {
+		ctx.marker = g.takeMarker()
+	}
 	if d.Body != nil {
 		g.block(d.Body, types.UnitType, false)
+		if mapped && c.Reachable() {
+			// The end of the body, as kotlinc's copy has it, where a
+			// debugger stops before it leaves.
+			g.line(d.Body.End)
+			c.Op(cf.NOP)
+		}
 	} else {
 		g.exprAs(d.ExprBody, f.Ret)
 	}
 	g.closeGroups(ctx.groups)
-	g.noLines--
+	if mapped {
+		g.lines = callerLines
+	} else {
+		g.noLines--
+	}
 	g.srcInl = ctx.outer
 	c.Place(ctx.end)
+	endMark()
+	c.EndScope(nameScope)
 	g.line(x.Pos())
 	g.unspill(spilled, retDesc(f.Ret))
 }
@@ -666,6 +764,105 @@ func (g *gen) forwardedArg(x *syntax.Call, i int) (*syntax.Lambda, *srcInline) {
 	return nil, nil
 }
 
+// lambdaArgParams returns the crossinline parameters of inline function d
+// that call x passes a lambda, an anonymous function or a callable
+// reference, or a crossinline parameter of a copy it is in that took one:
+// as kotlinc regenerates an object that captures an inlined lambda at
+// each call site, the copy creates an object of a copy of its class (see
+// nameObjects), whose lambda, a function object in kc's, the object then
+// takes.
+func (g *gen) lambdaArgParams(x *syntax.Call, d *syntax.FunDecl) map[*types.VarSym]bool {
+	var m map[*types.VarSym]bool
+	for k, a := range x.Args {
+		i := k
+		if x.ArgMap != nil {
+			i = x.ArgMap[k]
+		}
+		if i < 0 || i >= len(d.Params) || !d.Params[i].Crossinline || d.Params[i].Sym == nil {
+			continue
+		}
+		if !g.inlinableValue(a) {
+			continue
+		}
+		if m == nil {
+			m = map[*types.VarSym]bool{}
+		}
+		m[d.Params[i].Sym] = true
+	}
+	return m
+}
+
+// nestsClasses reports whether the code of class d declares an object
+// expression, a local class, a local function, or a lambda whose class
+// the checker named, such as a suspend lambda's, which kc's copy of d
+// would have to copy too, or whose method's descriptor names d: d is
+// left as it is, the class of every copy's objects.
+func nestsClasses(d *syntax.ClassDecl) bool {
+	found := false
+	visit := func(n any) bool {
+		switch n := n.(type) {
+		case *syntax.ObjectExpr, *syntax.LocalClass, *syntax.LocalFun:
+			found = true
+		case *syntax.Lambda:
+			found = found || n.Class != "" || n.SerialClass != "" || n.KFunClass != ""
+		}
+		return !found
+	}
+	fun := func(fd *syntax.FunDecl) {
+		if fd == nil {
+			return
+		}
+		for _, p := range fd.Params {
+			syntax.Inspect(p.Default, visit)
+		}
+		syntax.Inspect(fd.Body, visit)
+		syntax.Inspect(fd.ExprBody, visit)
+	}
+	for _, st := range d.Supers {
+		syntax.Inspect(st.Call, visit)
+		syntax.Inspect(st.Delegate, visit)
+	}
+	for _, m := range d.Members {
+		switch m := m.(type) {
+		case *syntax.FunDecl:
+			fun(m)
+		case *syntax.PropDecl:
+			syntax.Inspect(m.Init, visit)
+			fun(m.Getter)
+			fun(m.Setter)
+		case *syntax.InitBlock:
+			syntax.Inspect(m.Body, visit)
+		case *syntax.SecondaryCtor:
+			syntax.Inspect(m.Delegation, visit)
+			syntax.Inspect(m.Body, visit)
+		case *syntax.ClassDecl:
+			found = found || nestsClasses(m)
+		}
+	}
+	return found
+}
+
+// inlinableValue reports whether argument x, of a crossinline parameter, is
+// a lambda kotlinc inlines: a lambda, an anonymous function or a callable
+// reference, or a parameter of a copy being generated that took one, or
+// that an inlined lambda is passed for.
+func (g *gen) inlinableValue(x syntax.Expr) bool {
+	switch x := unconverted(x).(type) {
+	case *syntax.Lambda: // a callable reference's too
+		return true
+	case *syntax.Ident:
+		if x.Sym == nil {
+			return false
+		}
+		for _, s := range g.srcInl {
+			if s.lambdaParams[x.Sym] || s.lambdas[x.Sym] != nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // srcReturn generates a return from the body of an inline function being
 // copied: the value is computed, the finally blocks of the trys it leaves
 // run, and it jumps to the copy's end, leaving the value.
@@ -688,12 +885,17 @@ func (g *gen) srcReturn(x *syntax.Jump, ctx *srcInline) {
 		tmp = c.AllocLocal(desc(ret))
 		c.Local(storeOp(ret), tmp)
 	}
-	g.leaveTries(ctx.tries)
+	if x.ToMarker {
+		defer g.toMarker(ctx.marker)()
+	}
+	ended := g.leaveGrouped(ctx.tries, ctx.groups, false)
 	c.PopTo(ctx.depth)
 	if tmp >= 0 {
 		c.Local(loadOp(ret), tmp)
 	}
-	g.endGroups(ctx.groups)
+	if !ended {
+		g.endGroups(ctx.groups)
+	}
 	c.Jump(cf.GOTO, ctx.end)
 }
 
@@ -739,14 +941,23 @@ func (g *gen) invokeInlined(x *syntax.Call, l *syntax.Lambda, ctx *srcInline) {
 			c.Local(storeOp(p.Type), g.slot(p))
 		}
 	}
+	fn := ctx.fn
 	if owner := ctx.owners[l]; owner != nil {
 		ctx = owner // a forwarded lambda: the code of that copy's caller
 	}
-	savedNoLines := g.noLines
-	g.noLines = ctx.noLines // the lambda is the caller's code
-	defer func() { g.noLines = savedNoLines }()
+	savedNoLines, savedLines, line := g.noLines, g.lines, c.LastLine()
+	g.noLines, g.lines = ctx.noLines, ctx.lines // the lambda is the caller's code
+	defer func() {
+		g.noLines, g.lines = savedNoLines, savedLines
+		if savedLines != nil {
+			c.Line(line) // after the lambda's lines, the copy's again
+		}
+	}()
 	for _, p := range params[:len(x.Args)] {
 		g.named(p)
+	}
+	if savedLines != nil {
+		defer g.lambdaMarker(fn, l)()
 	}
 	saved := g.srcInl
 	g.srcInl = ctx.outer

@@ -461,3 +461,32 @@ fun cbv26(): Any {
     var x: Int // VARIABLE_NEVER_READ
     return object { fun f() { x = 1 } } // ASSIGNED_VALUE_IS_NEVER_READ
 }
+
+inline fun invokeInline(block: () -> Unit) { block() }
+inline fun twiceLater(crossinline block: () -> Unit) { val r = Runnable { block() }; r.run(); r.run() }
+fun inl1() {
+    var foo = 1 // VARIABLE_INITIALIZER_IS_REDUNDANT
+    foo = 2 // ASSIGNED_VALUE_IS_NEVER_READ
+    invokeInline {
+        foo = 3 // ASSIGNED_VALUE_IS_NEVER_READ
+    }
+    foo = 4
+    use(foo)
+}
+fun inl2(b: Boolean) {
+    var foo = 1 // VARIABLE_INITIALIZER_IS_REDUNDANT
+    invokeInline { if (b) foo = 3 } // ASSIGNED_VALUE_IS_NEVER_READ
+    foo = 5
+    use(foo)
+}
+fun inl4() {
+    var foo = 0 // VARIABLE_INITIALIZER_IS_REDUNDANT
+    twiceLater { foo = 3 }
+    foo = 1
+    use(foo)
+}
+fun inl5() {
+    var foo = 0
+    invokeInline { foo = 3 }
+    use(foo)
+}

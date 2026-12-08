@@ -226,7 +226,18 @@ func (c *Checker) castInfo(t types.Type, depth int) (castTypeInfo, bool) {
 		if cls.Name == "kotlin/Unit" {
 			return c.castInfo(types.UnitType, depth+1) // the object's class, of is Unit
 		}
-		if cls.Missing || mappedClasses[cls.Name] || cls.Anonymous {
+		if k := c.kotlinView(cls); k != cls {
+			// As the Kotlin class: java.lang.CharSequence as CharSequence.
+			if t.A != nil {
+				args := make([]types.Arg, len(k.TypeParams))
+				for i := range args {
+					args[i] = types.Arg{V: types.Star}
+				}
+				return c.castInfo(types.GenericType(k, args), depth+1)
+			}
+			return c.castInfo(types.ClassType(k), depth+1)
+		}
+		if cls.Missing || mappedClasses[cls.Name] {
 			return castTypeInfo{}, false
 		}
 		if t.A != nil {
@@ -261,11 +272,30 @@ func (c *Checker) castInfo(t types.Type, depth int) (castTypeInfo, bool) {
 	return castTypeInfo{}, false
 }
 
+// keptJavaSub reports whether class type t has a supertype written as
+// the Java class itself of a built-in type whose Kotlin class is u's or
+// a subclass of it: kotlinc's casts judge class JSub : java.lang.CharSequence
+// as a CharSequence.
+func (c *Checker) keptJavaSub(t, u types.Type) bool {
+	if t.K != types.Class || u.K != types.Class || t.C == nil || u.C == nil {
+		return false
+	}
+	found := false
+	t.C.Supertypes(func(s *types.ClassSym) bool {
+		if s.JavaItself {
+			k := c.kotlinView(s)
+			found = k != s && (k == u.C || c.isSubclassOfJava(k, u.C.Name))
+		}
+		return !found
+	})
+	return found
+}
+
 // erasedSub reports whether the intersection of types ts is a subtype of
 // the intersection of us.
 func (c *Checker) erasedSub(ts, us []types.Type) bool {
 	for _, u := range us {
-		if !slices.ContainsFunc(ts, func(t types.Type) bool { return c.subtype(t, u) }) {
+		if !slices.ContainsFunc(ts, func(t types.Type) bool { return c.subtype(t, u) || c.keptJavaSub(t, u) }) {
 			return false
 		}
 	}
@@ -274,9 +304,20 @@ func (c *Checker) erasedSub(ts, us []types.Type) bool {
 
 func (c *Checker) asExpr(x *syntax.As) types.Type {
 	st := c.castOperand(x) // see expected.go
-	t := c.checkTarget(x.Ref, st, nil, false)
+	var known []types.Type
+	if v := c.narrowSym(x.X); v != nil && c.csrOn() {
+		// For context-sensitive resolution only (see csrSubjectClass).
+		known = append(c.earlierCasts(x.X, v), v.Type)
+	}
+	t := c.checkTarget(x.Ref, st, known, false)
 	x.Target = t
 	c.noteTypeFacts(x, x.X, st)
+	if reportedError(t) && !isDynamic(t) && !isPlaceholder(t) && st.K != types.Invalid {
+		// A type that doesn't resolve (see resolveType): as in K2, the
+		// members of the value are reported unresolved, v.p of val v = x
+		// as Unresolved.
+		return errorNotNull
+	}
 	if t.K == types.Invalid || st.K == types.Invalid {
 		return types.InvalidType
 	}
@@ -329,8 +370,12 @@ func (c *Checker) checkTarget(ref *syntax.TypeRef, subject types.Type, known []t
 	if is {
 		c.isRef = ref
 	}
+	savedKnown := c.csrKnown
+	c.csrKnown = known
 	t := c.resolveType(ref)
 	c.bareRef, c.isRef = nil, nil
+	c.csrTypeAmbiguity(ref, t, subject)
+	c.csrKnown = savedKnown
 	subject = c.bareSubject // with a builder's variable fixed (see bareType)
 	switch {
 	case t.K == types.Invalid:
@@ -350,12 +395,14 @@ func (c *Checker) checkTarget(ref *syntax.TypeRef, subject types.Type, known []t
 			c.errorf(ref.P, "CANNOT_CHECK_FOR_ERASED", "cannot check for instance of erased type: %s", t)
 			return types.InvalidType
 		}
+		if is && t.D && t.Param().Reified && !c.subtype(subject, t) && !slices.ContainsFunc(known, func(k types.Type) bool { return c.subtype(k, t) }) {
+			// A reified T's T & Any is erased too, as in K2; still a
+			// smart cast to it.
+			c.errorf(ref.P, "CANNOT_CHECK_FOR_ERASED", "cannot check for instance of erased type: %s", t)
+		}
 		return t
 	case t.K != types.Class:
 		return t
-	case t.C.Func && t.C.Composable:
-		c.unsupported(ref.P, "compose", "is and as with composable function types are not supported")
-		return types.InvalidType
 	}
 	if is && t.A != nil && !allStar(t) && !c.argsKnown(t, subject, ref) && !slices.ContainsFunc(known, func(k types.Type) bool { return c.argsKnown(t, k, ref) }) {
 		// Reported, but, as in K2, still a smart cast to t.
@@ -600,7 +647,7 @@ func (c *Checker) stable(v *types.VarSym) bool {
 	case types.BackingField:
 		return true
 	case types.Prop:
-		return c.stableOn(v, c.thisType())
+		return c.stableOn(v, c.thisType()) || c.stableOnNarrowedThis(v)
 	case types.Global:
 		return v.Getter == nil
 	case types.Static:
@@ -848,6 +895,16 @@ func newThis(cls *types.ClassSym) *types.VarSym {
 	return &types.VarSym{Name: "this", Type: cls.This(), Kind: types.Param}
 }
 
+// stableOnNarrowedThis reports whether val p of this is stable on the
+// type a smart cast has given this (see stableOn).
+func (c *Checker) stableOnNarrowedThis(p *types.VarSym) bool {
+	t, ok := c.narrowedThis()
+	if this := c.thisType(); !ok || p.Owner == nil || this.K != types.Class || this.C == nil || !this.C.IsSubclassOf(p.Owner) {
+		return false // not this's own property, but an outer this's
+	}
+	return c.stableOn(p, t)
+}
+
 // narrowedThis returns the type of this if a smart cast has changed it.
 func (c *Checker) narrowedThis() (types.Type, bool) {
 	if c.this == nil {
@@ -996,6 +1053,11 @@ func (cv *coverage) empty() bool {
 func (c *Checker) covers(t types.Type, cv *coverage) bool {
 	if t.K == types.Nothing {
 		return true // no value: when (n) {} for an n: Nothing
+	}
+	if isDynamic(t) {
+		// K2's dynamic, Nothing..Any?, which is Any? to exhaustiveness:
+		// is Any doesn't cover null.
+		t = types.AnyType.Nullable()
 	}
 	if types.MayBeNull(t) && !t.P && !cv.null && !slices.ContainsFunc(cv.types, types.AcceptsNull) {
 		return false // is String? covers null

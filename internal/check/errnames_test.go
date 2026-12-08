@@ -64,6 +64,181 @@ func TestErrorNames(t *testing.T) {
 		name, src string
 		want      []string
 	}{
+		// An annotation as an annotation's argument, which kotlinc's
+		// grammar takes for an annotated expression without its
+		// expression: a syntax error after it, and
+		// ANNOTATION_USED_AS_ANNOTATION_ARGUMENT on it, as an argument,
+		// an array literal's element or an arrayOf argument.
+		{"annotations as annotation arguments", `
+annotation class X(val value: Y, val y: Y)
+annotation class W(val value: Array<Y>)
+annotation class Y()
+@X(@Y(), y = Y())
+fun f1() {}
+@W([@Y])
+fun f2() {}
+@W(arrayOf(@Y()))
+fun f3() {}
+@W(arrayOf(Y()))
+fun f4() {}
+`, []string{"5:ANNOTATION_USED_AS_ANNOTATION_ARGUMENT", "5:SYNTAX", "7:ANNOTATION_USED_AS_ANNOTATION_ARGUMENT", "7:SYNTAX", "9:ANNOTATION_USED_AS_ANNOTATION_ARGUMENT", "9:SYNTAX"}},
+		// lateinit on an extension property, which has no field, is
+		// INAPPLICABLE_LATEINIT_MODIFIER, not a lack of accessors.
+		{"lateinit extension properties", `
+lateinit var Any.x: String
+class B { lateinit var Any.y: String }
+lateinit val Any.z: String
+lateinit var Any.w: String
+    get() = ""
+    set(v) {}
+`, []string{"2:INAPPLICABLE_LATEINIT_MODIFIER", "3:INAPPLICABLE_LATEINIT_MODIFIER", "4:INAPPLICABLE_LATEINIT_MODIFIER", "4:INAPPLICABLE_LATEINIT_MODIFIER", "5:INAPPLICABLE_LATEINIT_MODIFIER", "5:INAPPLICABLE_LATEINIT_MODIFIER"}},
+		// A local class's member whose type is inferred from its body,
+		// used in its own header's annotations, runs into its type's
+		// resolution in K2; a top-level one, or one typed by its
+		// initializer, doesn't.
+		{"recursive annotation arguments in local classes", `
+annotation class Anno(val number: Int)
+fun local() {
+    class L {
+        @Anno(f(1))
+        fun f(@Anno(f(2)) p: Int = 0) = 1
+        @Anno(p)
+        val p get() = 2
+        @Anno(q)
+        val q = 3
+        val @receiver:Anno(4.r) Int.r get() = 4
+    }
+}
+@Anno(g(1))
+fun g(x: Int) = x
+`, []string{"11:ANNOTATION_ARGUMENT_MUST_BE_CONST", "11:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM",
+			"14:ANNOTATION_ARGUMENT_MUST_BE_CONST", "5:ANNOTATION_ARGUMENT_MUST_BE_CONST", "5:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM",
+			"6:ANNOTATION_ARGUMENT_MUST_BE_CONST", "6:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM",
+			"7:ANNOTATION_ARGUMENT_MUST_BE_CONST", "7:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "9:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION"}},
+		// A lambda whose extension receiver is a type parameter that
+		// isn't inferred can't have its receiver inferred; in a builder's
+		// lambda, neither can a lambda whose result is its untyped
+		// parameter's.
+		{"lambda cannot-infer names", `
+class Controller<K>
+fun <T1> generate1(lambda: T1.(Controller<T1>) -> Unit): T1 = TODO()
+fun consume(f: Controller<String>) {}
+fun <R> b(lambda: R.(List<R>) -> Unit) {}
+class Box<T> { fun put(t: T) {} }
+fun <T> buildBox(f: Box<T>.() -> Unit): Box<T> = Box()
+fun main() {
+    generate1 { consume(it) }
+    b { }
+    buildBox {
+        { p -> 42 }
+        { p -> p }
+        { p -> p.length }
+        put(1)
+    }
+    val top = { p -> p }
+}
+`, []string{"10:CANNOT_INFER_PARAMETER_TYPE", "10:CANNOT_INFER_RECEIVER_PARAMETER_TYPE",
+			"12:VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE", "13:CANNOT_INFER_IT_PARAMETER_TYPE", "13:VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE",
+			"14:CANNOT_INFER_IT_PARAMETER_TYPE", "14:VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE", "17:VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE",
+			"9:CANNOT_INFER_PARAMETER_TYPE", "9:CANNOT_INFER_RECEIVER_PARAMETER_TYPE"}},
+		// The invoke of a reference on a star-projected receiver type
+		// takes the projection's capture, which nothing can be passed for.
+		{"projected reference invoke", `
+class Foo<T : Number>(var x: T) { fun set(y: T) {} }
+fun <T : Number> Foo<T>.setX(y: T): T = y
+fun <K> id(x: K) = x
+fun test(foo: Foo<Float>, f: (Foo<Float>, Int) -> Unit) {
+    val r = Foo<*>::setX
+    r.invoke(foo, 1)
+    id(Foo<*>::set).invoke(foo, 1)
+    f.invoke(foo, "")
+}
+`, []string{"7:MEMBER_PROJECTED_OUT", "8:MEMBER_PROJECTED_OUT", "9:ARGUMENT_TYPE_MISMATCH"}},
+		// Declaration checks kotlinc reports apart: an abstract
+		// property's initializer and accessor, each bound in a cycle, a
+		// contract's read of a property of an inferred type, and the
+		// iterator of a range that doesn't resolve.
+		{"declaration check names", `
+import kotlin.contracts.*
+abstract class A {
+    abstract val e3: Int = 0; get() = 1
+    abstract var c3: Int = 0; set(v) {}
+}
+class B<T, F, E, K> where T : F?, F : E, E : F, E : K, K : E
+@OptIn(ExperimentalContracts::class)
+object O { val kind = InvocationKind.EXACTLY_ONCE }
+@OptIn(ExperimentalContracts::class)
+inline fun f(block: () -> Unit) {
+    contract { callsInPlace(block, O.kind) }
+    block()
+}
+fun g() {
+    for (j in collection) {}
+    for (j in unknown(1)) {}
+}
+`, []string{"12:ERROR_IN_CONTRACT_DESCRIPTION", "12:INFERENCE_ERROR", "16:ITERATOR_MISSING", "16:UNRESOLVED_REFERENCE",
+			"17:ITERATOR_MISSING", "17:UNRESOLVED_REFERENCE",
+			"4:ABSTRACT_PROPERTY_WITH_GETTER", "4:ABSTRACT_PROPERTY_WITH_INITIALIZER", "5:ABSTRACT_PROPERTY_WITH_INITIALIZER", "5:ABSTRACT_PROPERTY_WITH_SETTER",
+			"7:CYCLIC_GENERIC_UPPER_BOUND", "7:CYCLIC_GENERIC_UPPER_BOUND", "7:CYCLIC_GENERIC_UPPER_BOUND", "7:CYCLIC_GENERIC_UPPER_BOUND"}},
+		// K2's common supertype of an if's, a when's, a try's or an
+		// elvis's sides leaves out an error type where another is known.
+		{"joins with unresolved sides", `
+fun a(b: Boolean): String? = if (b) arrayOf(1) else XYZ
+fun c(s: String): String? = when (s) { "a" -> XYZ; "b" -> 1; else -> ABC }
+fun d(): String? = try { 1 } catch (e: Exception) { XYZ }
+fun e(n: Int?): String? = n ?: XYZ
+fun f(): String = XYZ ?: 1
+fun g(b: Boolean) = if (b) throw Exception() else XYZ
+fun h(s: String) = when (s) { "a" -> XYZ; else -> ABC }
+fun i(): Int? { val w = XYZ.value ?: return null; return w.get() }
+`, []string{"2:RETURN_TYPE_MISMATCH", "2:UNRESOLVED_REFERENCE", "3:RETURN_TYPE_MISMATCH", "3:UNRESOLVED_REFERENCE", "3:UNRESOLVED_REFERENCE",
+			"4:RETURN_TYPE_MISMATCH", "4:UNRESOLVED_REFERENCE", "5:RETURN_TYPE_MISMATCH", "5:UNRESOLVED_REFERENCE",
+			"6:UNRESOLVED_REFERENCE", "6:RETURN_TYPE_MISMATCH", "7:IMPLICIT_NOTHING_RETURN_TYPE", "7:UNRESOLVED_REFERENCE",
+			"8:UNRESOLVED_REFERENCE", "8:UNRESOLVED_REFERENCE", "9:UNRESOLVED_REFERENCE"}},
+		// A lambda a function returns whose results are Unit, where the
+		// expected result isn't, mismatches as a whole too: K2 gives it a
+		// function type that returns Unit.
+		{"lambdas returned with Unit results", `
+fun a(): () -> Int { return { println() } }
+fun b(): (() -> Unit) -> Int = { l1 -> l1() }
+fun c(): () -> Int { return l@{ return@l println() } }
+fun d(): () -> Int { return { "" } }
+fun e(): () -> Int { return l@{ if (true) return@l 1; println() } }
+fun f() { val x: () -> Int = { println() } }
+fun g(): () -> Any { return { println() } }
+`, []string{"2:RETURN_TYPE_MISMATCH", "2:RETURN_TYPE_MISMATCH", "3:RETURN_TYPE_MISMATCH", "3:RETURN_TYPE_MISMATCH",
+			"4:RETURN_TYPE_MISMATCH", "4:RETURN_TYPE_MISMATCH", "5:RETURN_TYPE_MISMATCH", "6:RETURN_TYPE_MISMATCH", "7:RETURN_TYPE_MISMATCH"}},
+		// K2 expects of an anonymous function that ends a lambda whose
+		// result is a variable a non-suspend function type, () -> ???
+		// (KT-58055), unless the variable's bound is a function type.
+		{"anonymous suspend functions as lambdas' results", `
+fun <T> produce(arg: () -> T): T = arg()
+fun a() = produce {
+    suspend fun() {}
+}
+fun b() { val y: Any = produce { suspend fun(): Int = 1 } }
+fun c() { val x: suspend () -> Unit = produce { suspend fun() {} } }
+fun d() { produce<suspend () -> Unit> { suspend fun() {} } }
+fun e() { produce { fun() {} } }
+`, []string{"3:CANNOT_INFER_PARAMETER_TYPE", "4:ANONYMOUS_SUSPEND_FUNCTION", "4:RETURN_TYPE_MISMATCH",
+			"6:ANONYMOUS_SUSPEND_FUNCTION", "6:RETURN_TYPE_MISMATCH", "7:ANONYMOUS_SUSPEND_FUNCTION", "8:ANONYMOUS_SUSPEND_FUNCTION"}},
+		// Any's members are Kotlin's, whose parameters calls may name.
+		{"named arguments of Any's members", `
+fun f(a: Any, s: String) = a.equals(other = s) && a.toString(x = 1) == "" && s.hashCode(y = 2) == 0
+`, []string{"2:NAMED_PARAMETER_NOT_FOUND", "2:NAMED_PARAMETER_NOT_FOUND"}},
+		// Kotlin/JS's dynamic, Nothing..Any? to K2: a when over it must
+		// cover null, and a type argument inferred as it is unsupported.
+		{"dynamic subjects and inferred type arguments", `
+fun subject(): dynamic = null
+fun <T> parse(s: String): T = TODO()
+fun f(b: Boolean, s: String): dynamic {
+    val a = when (subject()) { is Any -> "" }
+    val n = when (subject()) { is Any? -> "" }
+    val m = when (subject()) { is Any -> ""; null -> "" }
+    return if (b) throw IllegalStateException() else parse(s)
+}
+fun g(s: String): String = parse(s)
+`, []string{"2:UNSUPPORTED", "4:UNSUPPORTED", "5:NO_ELSE_IN_WHEN", "8:UNSUPPORTED"}},
 		// As kotlinc (until KT-66754), only an object whose superclass is
 		// the class it is nested in can't name itself in that
 		// superclass's constructor call; any other can't use its this.
@@ -101,6 +276,34 @@ fun t() {
 `, []string{"3:RETURN_TYPE_MISMATCH", "5:RETURN_TYPE_MISMATCH", "7:RETURN_TYPE_MISMATCH", "8:RETURN_TYPE_MISMATCH", "9:INITIALIZER_TYPE_MISMATCH", "10:RETURN_TYPE_MISMATCH",
 			"12:RETURN_TYPE_MISMATCH", "13:RETURN_TYPE_MISMATCH", "14:ASSIGNMENT_TYPE_MISMATCH",
 			"15:ARGUMENT_TYPE_MISMATCH", "15:CANNOT_INFER_VALUE_PARAMETER_TYPE", "15:RETURN_TYPE_MISMATCH", "16:ARGUMENT_TYPE_MISMATCH"}},
+		// The visibility of an intersection override: of abstract
+		// interface members, the most visible of theirs, which protected
+		// and internal lack; of one implementation, its own, which can't
+		// be protected for an internal abstract member.
+		{"intersection overrides' visibilities", `
+interface J1 { internal val x: Int }
+interface J2 { protected val x: Int }
+abstract class C1 : J1, J2
+open class A2 { protected val v: Int = 1 }
+interface I22 { internal val v: Int }
+abstract class B22 : A2(), I22
+interface J3 { val x: Int }
+abstract class C3 : J1, J2, J3
+`, []string{"2:WRONG_MODIFIER_CONTAINING_DECLARATION", "3:WRONG_MODIFIER_CONTAINING_DECLARATION", "4:CANNOT_INFER_VISIBILITY",
+			"6:WRONG_MODIFIER_CONTAINING_DECLARATION", "7:CANNOT_CHANGE_ACCESS_PRIVILEGE"}},
+		// As K2, an unsafe call of a number's operator function has its
+		// result's type, which a lambda that ends with it returns: no
+		// CANNOT_INFER_PARAMETER_TYPE for with's R.
+		{"unsafe calls of numbers' operators", `
+fun t(x: Int?, s: String, b: Byte?) {
+    with(s) { x.inc() }
+    with(s) { x.plus(1) }
+    with(s) { x + 1 }
+    with(s) { -x }
+    val i: Int = x.dec()
+    val j: Int = -b
+}
+`, []string{"3:UNSAFE_CALL", "4:UNSAFE_CALL", "5:UNSAFE_OPERATOR_CALL", "6:UNSAFE_CALL", "7:UNSAFE_CALL", "8:UNSAFE_CALL"}},
 		{"lambda parameters past a function type's receiver", `
 fun takeLambda1(f: String.() -> String) {}
 fun takeLambda2(f: String.(String) -> String) {}
@@ -372,6 +575,45 @@ fun <T> f(s: String?) {
     val b = s::length
 }
 `, []string{"3:CALLABLE_REFERENCE_LHS_NOT_A_CLASS", "4:UNSAFE_CALLABLE_REFERENCE"}},
+		{"member of a recursive call's value", `
+fun main() {
+    fun f() = run {
+        class C {
+            private fun foo() {
+                f().foo()
+            }
+        }
+        C()
+    }
+}
+`, []string{"6:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "6:UNRESOLVED_REFERENCE"}},
+		{"safe call on a class without a companion", `
+class Test
+fun ff() {
+    val a = Test?.FOO
+    val b = Test?.foo()
+}
+`, []string{"4:NO_COMPANION_OBJECT", "4:UNRESOLVED_REFERENCE", "5:NO_COMPANION_OBJECT", "5:UNRESOLVED_REFERENCE"}},
+		{"callable reference on an object named with type arguments", `
+object MyUnit
+fun <T> T.foo() { }
+fun MyUnit.myUnitFoo() { }
+object Out { object In { fun foo() {} } }
+typealias OutIn = Out.In
+fun test() {
+    Unit<Int>::foo
+    MyUnit<Int>::myUnitFoo
+    (MyUnit<Int>)::myUnitFoo
+    Out.In<Any>::foo
+    OutIn<Any>::foo
+    MyUnit<Int>?::foo
+}
+`, []string{"8:UNRESOLVED_REFERENCE", "9:UNRESOLVED_REFERENCE", "10:UNRESOLVED_REFERENCE", "11:UNRESOLVED_REFERENCE", "12:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "13:WRONG_NUMBER_OF_TYPE_ARGUMENTS"}},
+		{"callable reference on an object named by a nullable type", `
+object Obj { fun f1() = Unit }
+typealias GTObj<K> = Obj
+val p = GTObj<*>?::f1
+`, []string{"4:UNSAFE_CALLABLE_REFERENCE"}},
 		{"nullable value invoked", `
 class O { operator fun invoke() {} }
 class Cls { fun m() { q() } }
@@ -1002,6 +1244,177 @@ class C {
 }
 `, []string{"7:LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR", "7:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE", "8:LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR", "8:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE",
 			"15:LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR", "15:PROTECTED_CALL_FROM_PUBLIC_INLINE_ERROR"}},
+		{"private operator conventions in a public inline function", `
+import kotlin.reflect.KProperty
+private operator fun String.getValue(t: Any?, p: KProperty<*>) = "OK"
+object O
+private operator fun O.compareTo(other: O) = 1
+private operator fun O.contains(other: O) = true
+private operator fun O.iterator() = O
+private operator fun O.next() = O
+private operator fun O.hasNext() = false
+private operator fun O.get(i: Int) = O
+private operator fun O.not() = O
+private operator fun O.plus(other: O) = O
+private operator fun O.rangeTo(other: O) = O
+inline fun foo(o: O) {
+    val x by ""
+    o < o
+    o in o
+    for (o1 in o) {}
+    o[1]
+    !o
+    o + o
+    o..o
+    when (o) { in o -> {} else -> {} }
+}
+`, []string{"15:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE", "16:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE", "17:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE",
+			"18:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE", "18:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE", "18:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE",
+			"19:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE", "20:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE", "21:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE",
+			"22:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE", "23:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE"}},
+		{"operator names of nested objects with invoke", `
+object A {
+    object plus { operator fun invoke(x: Int): A = A }
+    object plusAssign { operator fun invoke(x: Int): A = A }
+    object not { operator fun invoke(): A = A }
+    object contains { operator fun invoke(x: Int): A = A }
+    object compareTo { operator fun invoke(x: Int): A = A }
+    object rangeTo { operator fun invoke(x: Int): A = A }
+}
+val p = A + 1
+fun pa() { A += 1 }
+val n = !A
+val c = 1 in A
+val ct = A > 2
+val r = A .. 3
+`, []string{"10:NOT_FUNCTION_AS_OPERATOR", "11:NOT_FUNCTION_AS_OPERATOR", "12:NOT_FUNCTION_AS_OPERATOR", "13:NOT_FUNCTION_AS_OPERATOR",
+			"14:NOT_FUNCTION_AS_OPERATOR", "15:NOT_FUNCTION_AS_OPERATOR"}},
+		{"destructuring a builder's variable doesn't fix it", `
+class Owner<T> {
+    fun constrain(t: T) {}
+    fun provide(): T = null!!
+    fun consume(f: (T) -> Unit) {}
+    fun iterable(): Iterable<T> = null!!
+}
+fun <OT> pcla(lambda: (Owner<OT>) -> Unit): OT = null!!
+interface Base
+class Scope : Base {
+    operator fun component1() = 1
+    operator fun component2() = 2
+}
+object Other : Base
+fun test() {
+    pcla { o ->
+        o.constrain(Scope())
+        val (a, b) = o.provide()
+        o.consume { (c, d) -> }
+        for ((e, f) in o.iterable()) {}
+        o.constrain(Other)
+    }
+}
+`, []string{"18:COMPONENT_FUNCTION_MISSING", "18:COMPONENT_FUNCTION_MISSING", "19:COMPONENT_FUNCTION_MISSING", "19:COMPONENT_FUNCTION_MISSING",
+			"20:COMPONENT_FUNCTION_MISSING", "20:COMPONENT_FUNCTION_MISSING"}},
+		{"destructuring a nullable value", `
+data class D(val x: Int, val y: Int)
+class E
+operator fun E.component1() = 1
+fun f(d: D?, e: E?, l: List<D?>) {
+    val (a, b) = d
+    val (c) = e
+    for ((g, h) in l) {}
+}
+`, []string{"6:COMPONENT_FUNCTION_ON_NULLABLE", "6:COMPONENT_FUNCTION_ON_NULLABLE", "7:COMPONENT_FUNCTION_ON_NULLABLE",
+			"8:COMPONENT_FUNCTION_ON_NULLABLE", "8:COMPONENT_FUNCTION_ON_NULLABLE"}},
+		{"illegal characters in function types' parameter names", `
+val ff: (` + "`x:X`" + `: Int) -> Unit = {}
+val fg: ((` + "`x;X`" + `: Int) -> Unit) -> Unit = {}
+val ` + "`<>`" + ` = 8
+`, []string{"2:INVALID_CHARACTERS", "3:INVALID_CHARACTERS", "4:INVALID_CHARACTERS"}},
+		{"destructured lambda entries named as other parameters", `
+data class A(val x: Int, val y: String)
+fun foo(block: (A, A) -> Unit) {}
+fun bar() {
+    foo { (a, b), a -> }
+    foo { a, (a, b) -> }
+    foo { (_, b), _ -> }
+}
+`, []string{"5:REDECLARATION", "5:REDECLARATION", "6:REDECLARATION", "6:REDECLARATION"}},
+		{"a redeclared local is the later one", `
+data class A(val x: Int, val y: String)
+fun takeInt(i: Int) {}
+fun foo(block: (A) -> Unit) {}
+fun bar() {
+    val a = 1
+    val a = ""
+    takeInt(a)
+    foo { [b, b] -> takeInt(b) }
+}
+`, []string{"6:REDECLARATION", "7:REDECLARATION", "8:ARGUMENT_TYPE_MISMATCH", "9:ARGUMENT_TYPE_MISMATCH", "9:REDECLARATION", "9:REDECLARATION"}},
+		{"a cast to an unresolved type", `
+fun bar(i: Any) {
+    val v = i as Unresolved
+    v.prop
+    (i as? Unresolved)?.prop
+}
+`, []string{"3:UNRESOLVED_REFERENCE", "4:UNRESOLVED_REFERENCE", "5:UNRESOLVED_REFERENCE", "5:UNRESOLVED_REFERENCE"}},
+		{"destructuring an error type", `
+fun bar() {
+    val (a, b) = unresolved
+    val z = { (c: Int, d: String) -> }
+}
+`, []string{"3:COMPONENT_FUNCTION_MISSING", "3:COMPONENT_FUNCTION_MISSING", "3:UNRESOLVED_REFERENCE",
+			"4:COMPONENT_FUNCTION_MISSING", "4:COMPONENT_FUNCTION_MISSING", "4:VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE"}},
+		{"an ambiguous componentN", `
+class A {
+    operator fun component1() = 1
+    operator fun component1() = 1
+    operator fun component2() = 1
+}
+class C { operator fun iterator(): Iterator<A> = null!! }
+fun test() {
+    for ((x, y) in C()) {}
+}
+`, []string{"3:CONFLICTING_OVERLOADS", "4:CONFLICTING_OVERLOADS", "9:COMPONENT_FUNCTION_AMBIGUITY"}},
+		{"a lambda's declared parameter type against an integer literal", `
+fun <T> bar(t: T, x: (T) -> Unit) {}
+fun f() {
+    bar(1) { x: String -> }
+    bar(1) { x: Long -> }
+    bar(1) { x: Any -> }
+    bar(1) { x: Int? -> }
+    bar(1) { x: Byte -> }
+    bar(1000) { x: Byte -> }
+}
+`, []string{"4:EXPECTED_PARAMETER_TYPE_MISMATCH", "9:EXPECTED_PARAMETER_TYPE_MISMATCH"}},
+		{"a lambda's declared parameter type against a fixed variable", `
+data class A(val x: Int, val y: String)
+data class B(val u: Double, val w: Short)
+open class Sup
+class Sub : Sup()
+fun <T> Iterable<T>.foo(x: (T) -> Unit) {}
+fun <T> bar(t: T, x: (T) -> Unit) {}
+fun test(aList: List<A>, s: Sup) {
+    aList.foo { b: B -> }
+    aList.foo { (a, b): B -> }
+    bar(s) { x: Sub -> }
+    bar(s) { x: Any -> }
+}
+`, []string{"10:EXPECTED_PARAMETER_TYPE_MISMATCH", "11:ARGUMENT_TYPE_MISMATCH", "9:EXPECTED_PARAMETER_TYPE_MISMATCH"}},
+		{"annotations on a lambda's destructured entries", `
+@Target(AnnotationTarget.VALUE_PARAMETER)
+annotation class Ann
+data class A(val x: Int, val y: String)
+fun foo(block: (A) -> Unit) {}
+fun bar() {
+    foo { (a, @Ann b) -> }
+}
+`, []string{"7:WRONG_ANNOTATION_TARGET"}},
+		{"val or var on a loop parameter", `
+fun f(m: Map<Int, Int>) {
+    for (val i in 1..4) {}
+    for (var (k, v) in m) {}
+}
+`, []string{"3:VAL_OR_VAR_ON_LOOP_PARAMETER", "4:VAL_OR_VAR_ON_LOOP_PARAMETER"}},
 		{"arguments for a parameter a receiver's projection makes Nothing", `
 class TestDummyClass<T> {
     fun testFun(t: T) {}
@@ -1172,6 +1585,74 @@ abstract class CC7 : CH(), IF
 abstract class CA { internal abstract val x: Int }
 abstract class CA3 : CA(), IV
 `, []string{"4:CANNOT_INFER_VISIBILITY", "4:MANY_IMPL_MEMBER_NOT_IMPLEMENTED", "7:CANNOT_INFER_VISIBILITY", "7:MANY_IMPL_MEMBER_NOT_IMPLEMENTED", "9:MANY_IMPL_MEMBER_NOT_IMPLEMENTED"}},
+		// The left side of a reference to a static-like member, read as
+		// a type where it names a generic class or typealias: without
+		// its type arguments it is an error, with them the member
+		// ignores them. A companion's extension is the companion's
+		// without an expected type, also through a nullable typealias.
+		{"static-like members through a generic left side", `
+class G<A> { class Nested; companion object { fun cf() {} } }
+class NG { class Nested; companion object }
+enum class E { X }
+typealias GtoG<B> = G<B>
+typealias GtoNG<C> = NG
+typealias NGtoG = G<String>
+typealias TAtoNC = NG?
+fun NG.Companion.foo() {}
+object Obj
+fun Obj?.f3() {}
+typealias GTObj<K> = Obj
+fun test() {
+    G::Nested
+    GtoG::Nested
+    GtoNG::Nested
+    NG<*>::Nested
+    G<Int, Int>::Nested
+    GTObj?::f3
+    G::cf
+    G<*>::Nested
+    GtoNG<*>::Nested
+    NGtoG::Nested
+    NG::foo
+    TAtoNC::foo
+    GTObj<*>?::f3
+    E?::values
+}
+`, []string{"14:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "15:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "16:WRONG_NUMBER_OF_TYPE_ARGUMENTS",
+			"17:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "18:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "19:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "20:WRONG_NUMBER_OF_TYPE_ARGUMENTS"}},
+		// A return from a function, an anonymous function or a getter
+		// with an expression body and no return type, whose value is
+		// also checked against the type the body infers. A getter's
+		// type is the initializer's, if any; a setter is never one.
+		{"returns in expression bodies without a return type", `
+fun foo(s: String): String = s
+fun test1() = fun() = return 1
+fun test3() = fun(): Int = return 1
+fun test4() = fun() { return }
+fun test5(a: String?) = foo((fun() = return "")())
+var a3 = 1
+    get() = return field
+    set(value) = return Unit
+val a1: Int
+    get() = return 1
+val a2
+    get(): Int = return 1
+fun foo2(): Int = return 42
+fun foo5(b: Boolean) = when (1) { else -> { val foo = if (b) return "" else ""; foo } }
+fun foo4(): Int = run { return 42 }
+fun foo6() = fun() = run { return@run 1 }
+fun foo7() = return 1
+fun foo8() = run { return }
+val Int.ext get() = return 1
+open class B { open fun f() = 1 }
+class D : B() { override fun f() = return 1 }
+`, []string{"3:RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE",
+			"6:RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE", "8:RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE",
+			"15:RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE",
+			"18:IMPLICIT_NOTHING_RETURN_TYPE", "18:RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE", "18:RETURN_TYPE_MISMATCH",
+			"19:IMPLICIT_NOTHING_RETURN_TYPE", "19:RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE", "19:RETURN_TYPE_MISMATCH",
+			"20:IMPLICIT_NOTHING_PROPERTY_TYPE", "20:RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE", "20:RETURN_TYPE_MISMATCH",
+			"22:RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE", "22:RETURN_TYPE_MISMATCH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)
@@ -1180,6 +1661,42 @@ abstract class CA3 : CA(), IV
 				t.Errorf("got %s, want %s", strings.Join(got, " "), strings.Join(tc.want, " "))
 			}
 		})
+	}
+}
+
+// TestStaticLHSArityAtNames checks that a callable reference's left
+// side naming a generic class or typealias without its type arguments
+// is an error at the name, after its qualifiers, as in kotlinc.
+func TestStaticLHSArityAtNames(t *testing.T) {
+	src := `
+package a.b
+class G<A> { class Nested }
+typealias GtoNG<C> = G<Int>
+fun test() {
+    G::Nested
+    a.b.G::Nested
+    GtoNG?::Nested
+}
+`
+	want := []string{"6:5:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "7:9:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "8:5:WRONG_NUMBER_OF_TYPE_ARGUMENTS"}
+	if got := checkErrors(t, src, true); !slices.Equal(got, want) {
+		t.Errorf("got %s, want %s", strings.Join(got, " "), strings.Join(want, " "))
+	}
+}
+
+// TestReturnInExpressionBodyAt checks where kotlinc reports a return in
+// an expression body without a return type, and its value's mismatch
+// with the Nothing the body infers.
+func TestReturnInExpressionBodyAt(t *testing.T) {
+	src := `
+fun f() = fun() = return 1
+fun g() = return 42
+`
+	want := []string{"2:19:RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE",
+		"3:11:RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE", "3:18:RETURN_TYPE_MISMATCH"}
+	got := slices.DeleteFunc(checkErrors(t, src, true), func(s string) bool { return strings.HasSuffix(s, ":IMPLICIT_NOTHING_RETURN_TYPE") })
+	if !slices.Equal(got, want) {
+		t.Errorf("got %s, want %s", strings.Join(got, " "), strings.Join(want, " "))
 	}
 }
 

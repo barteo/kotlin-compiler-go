@@ -87,12 +87,15 @@ type WhenSubject struct{ When *syntax.When }
 type bailout struct{}
 
 type lowerer struct {
-	deadLabels map[any][]string // see syntax.ResolveReturnLabels
-	s          *psi.Snapshot
-	src        string
-	path       string
-	lines      []int // the offsets at which lines start
-	prov       map[any]psi.NodeID
+	// destructPos are the positions of the names of the destructuring
+	// declaration destructuringEntries lowered last.
+	destructPos []syntax.Pos
+	deadLabels  map[any][]string // see syntax.ResolveReturnLabels
+	s           *psi.Snapshot
+	src         string
+	path        string
+	lines       []int // the offsets at which lines start
+	prov        map[any]psi.NodeID
 	// annots are the annotation entries, by position.
 	annots map[syntax.Pos]psi.NodeID
 	// importAliases are the paths of the file's imports by their aliases.
@@ -110,6 +113,8 @@ type lowerer struct {
 	annotated map[any][]syntax.Annotation
 	// propTypeArgs are File.PropTypeArgs.
 	propTypeArgs map[syntax.Expr]syntax.Pos
+	// propTypeArgLists are File.PropTypeArgLists.
+	propTypeArgLists map[syntax.Expr][]*syntax.TypeArg
 	// qualTypeArgs are File.QualifierTypeArgs.
 	qualTypeArgs map[syntax.Expr]syntax.Pos
 	// missingOps are File.MissingOperands.
@@ -226,6 +231,7 @@ func lowerFile(s *psi.Snapshot, recovering, signatures bool) (*syntax.File, *Pro
 		}
 	}
 	f := l.file(s.RootNode())
+	f.Lines = len(l.lines)
 	if len(l.errs) == 0 && !signatures {
 		// Every error element is under a declaration that reports it;
 		// this keeps a file with one from ever lowering cleanly.
@@ -250,6 +256,7 @@ func lowerFile(s *psi.Snapshot, recovering, signatures bool) (*syntax.File, *Pro
 	f.SuppressDSL = l.suppressDSL
 	f.Annotated = l.annotated
 	f.PropTypeArgs = l.propTypeArgs
+	f.PropTypeArgLists = l.propTypeArgLists
 	f.QualifierTypeArgs = l.qualTypeArgs
 	f.MissingOperands = l.missingOps
 	syntax.ResolveReturnLabels(f, l.deadLabels)
@@ -378,7 +385,7 @@ func (l *lowerer) syntaxError(n psi.NodeRef) {
 	i := sort.Search(len(l.errorIDs), func(i int) bool { return l.errorIDs[i] >= lo })
 	for ; i < len(l.errorIDs) && l.errorIDs[i] < hi; i++ {
 		e := l.s.Node(l.errorIDs[i])
-		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || emptyIndex(e) || emptySelector(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || missingType(e) || annotatedNothing(e) || namelessRef(e) || namelessFun(e.Parent()) && !prev(e).Valid() && !first(e).Valid()) {
+		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || emptyIndex(e) || emptySelector(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || missingType(e) || annotatedNothing(e) || namelessRef(e) || namelessFun(e.Parent()) && !prev(e).Valid() && !first(e).Valid()) {
 			continue
 		}
 		l.failSyntax(e)
@@ -483,6 +490,23 @@ func whenEntryError(e psi.NodeRef) bool {
 func emptyArgument(e psi.NodeRef) bool {
 	return e.NumericKind() == psi.KindERROR_ELEMENT && !first(e).Valid() && e.Parent().NumericKind() == psi.KindVALUE_ARGUMENT &&
 		!prev(e).Valid() && !next(e).Valid()
+}
+
+// emptyParens reports whether the psi node e is the empty error element
+// of parentheses with nothing in them, a infix (), which the lowering
+// keeps as an expression of no type.
+func emptyParens(e psi.NodeRef) bool {
+	return e.NumericKind() == psi.KindERROR_ELEMENT && !first(e).Valid() && e.Parent().NumericKind() == psi.KindPARENTHESIZED &&
+		prev(e).NumericKind() == psi.KindLPAR && next(e).NumericKind() == psi.KindRPAR
+}
+
+// unnamedReturnLabel reports whether the psi node e is the error element
+// of a return's label without a name, return@ x, which FIR keeps as a
+// return without a label.
+func unnamedReturnLabel(e psi.NodeRef) bool {
+	c := first(e)
+	return e.NumericKind() == psi.KindERROR_ELEMENT && e.Parent().NumericKind() == psi.KindRETURN &&
+		c.NumericKind() == psi.KindAT && !next(c).Valid()
 }
 
 // missingRParen reports whether the psi node e is the empty error
@@ -872,6 +896,14 @@ func (l *lowerer) underscoreRef(t psi.NodeRef) {
 	}
 }
 
+// reserved reports name, an IDENTIFIER, if it is only underscores, as
+// syntax.ReservedName does.
+func (l *lowerer) reserved(name psi.NodeRef, unnamed bool) {
+	if name.Valid() {
+		syntax.ReservedName(ident(name), strings.HasPrefix(name.Text(), "`"), unnamed, l.pos(name), l)
+	}
+}
+
 func ident(n psi.NodeRef) string {
 	s := n.Text()
 	if len(s) >= 2 && s[0] == '`' && s[len(s)-1] == '`' {
@@ -893,7 +925,7 @@ var exprKinds = func() map[psi.Kind]bool {
 	m := map[psi.Kind]bool{}
 	for _, k := range []psi.Kind{
 		psi.KindREFERENCE_EXPRESSION, psi.KindDOT_QUALIFIED_EXPRESSION, psi.KindSAFE_ACCESS_EXPRESSION,
-		psi.KindCALL_EXPRESSION, psi.KindBINARY_EXPRESSION, psi.KindBINARY_WITH_TYPE, psi.KindIS_EXPRESSION,
+		psi.KindERROR_SAFE_ACCESS_EXPRESSION, psi.KindCALL_EXPRESSION, psi.KindBINARY_EXPRESSION, psi.KindBINARY_WITH_TYPE, psi.KindIS_EXPRESSION,
 		psi.KindPREFIX_EXPRESSION, psi.KindPOSTFIX_EXPRESSION, psi.KindPARENTHESIZED, psi.KindINTEGER_CONSTANT,
 		psi.KindFLOAT_CONSTANT, psi.KindCHARACTER_CONSTANT, psi.KindBOOLEAN_CONSTANT, psi.KindNULL,
 		psi.KindSTRING_TEMPLATE, psi.KindTHIS_EXPRESSION, psi.KindSUPER_EXPRESSION, psi.KindIF, psi.KindWHEN,

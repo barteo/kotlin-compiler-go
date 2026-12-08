@@ -34,3 +34,24 @@ interface IProt {
 }
 @Suppress("CANNOT_WEAKEN_ACCESS_PRIVILEGE_WARNING")
 abstract class B6 : A1(), IProt
+// CANNOT_CHANGE_ACCESS_PRIVILEGE_WARNING: a setter neither weaker nor
+// stronger, protected for internal; CANNOT_INFER_VISIBILITY_WARNING:
+// abstract vars whose setters' visibilities have no most visible one.
+abstract class B7 : A1(), I7 // CANNOT_CHANGE_ACCESS_PRIVILEGE_WARNING
+abstract class B8 : I8, I9 // CANNOT_INFER_VISIBILITY_WARNING
+abstract class B9 : I8, IVar9
+@Suppress("CANNOT_INFER_VISIBILITY_WARNING")
+abstract class B10 : I8, I9
+interface I7 {
+    internal var a: Int // error
+}
+interface I8 {
+    internal var bar: String // error
+}
+interface I9 {
+    var bar: String
+    protected set // error
+}
+interface IVar9 {
+    var bar: String
+}

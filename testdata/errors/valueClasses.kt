@@ -14,6 +14,13 @@ value class Field(val x: Int) {
     val y: Int = 1 // ERROR value class cannot have properties with backing fields
 }
 
+class OneDelegate { operator fun getValue(thisRef: Any?, p: Any?) = 1 }
+
+@JvmInline
+value class Delegated(val x: Int) {
+    val y by OneDelegate() // ERROR value class cannot have delegated properties
+}
+
 open class Base
 
 @JvmInline

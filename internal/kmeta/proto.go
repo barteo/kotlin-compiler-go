@@ -3,6 +3,7 @@ package kmeta
 import (
 	"encoding/binary"
 	"math"
+	"slices"
 )
 
 // The declarations in Kotlin metadata, decoded from the messages of
@@ -87,6 +88,9 @@ type Param struct {
 	Name   string
 	Type   *Type
 	Vararg *Type // the element type of a vararg parameter, or nil
+	// EqualityBound is the @EqualityBound of equals's parameter
+	// (StrictEquals), or nil.
+	EqualityBound *Type
 }
 
 // Value parameter flags.
@@ -137,9 +141,12 @@ type Function struct {
 	Name       string
 	TypeParams []*TypeParam
 	Recv       *Type // the extension receiver, or nil
-	Params     []*Param
-	Ret        *Type
-	Contexts   int // number of context receivers and parameters
+	// CompanionRecv is the class of a companion extension, companion fun
+	// C.f(), which takes no receiver, or nil.
+	CompanionRecv *Type
+	Params        []*Param
+	Ret           *Type
+	Contexts      int // number of context receivers and parameters
 	// ContextParams are the context parameters of a function that kc
 	// writes, whose types it writes as context receivers' too, as
 	// kotlinc does.
@@ -163,9 +170,14 @@ type Function struct {
 	// that the metadata keeps: @JvmStatic on the serialization plugin's
 	// write$Self, a static method of a class.
 	Annotations []string
+	// AnnotationArgs are the annotations, with their arguments, that the
+	// metadata keeps after Annotations: a @JvmSerializableLambda's.
+	AnnotationArgs []*Annotation
 	// PluginData are what compiler plugins keep of the function: see
 	// ComposeMetadata.
 	PluginData []PluginData
+	// Requirements are the function's version requirements.
+	Requirements []VersionRequirement
 }
 
 // PluginData is what compiler plugin Plugin keeps of a declaration.
@@ -192,6 +204,16 @@ type Implies struct {
 	Negated        bool // with Holds: the parameter is false, implies (!p)
 	Null           bool // the parameter is null, implies (p == null)
 	Not            bool // with Is: the parameter isn't an Is, implies (p !is T)
+	// Or, if not empty, makes the effect a disjunction, implies (a ||
+	// b): one of its alternatives, each with this Returns, a condition
+	// or a conjunction (And), holds; the other fields are unset (Param
+	// is -2).
+	Or []Implies
+	// And, if not empty, makes the effect a conjunction, an
+	// alternative of an Or, (a && b) || c: all of its effects, each
+	// with this Returns, hold; the other fields are unset (Param is
+	// -2). Its parts may be disjunctions in turn.
+	And []Implies
 }
 
 // HoldsIn is a contract's cond holdsIn lambda effect: in the lambda that
@@ -245,6 +267,10 @@ func (f *Function) IsInline() bool   { return f.Flags>>10&1 != 0 }
 func (f *Function) IsSuspend() bool  { return f.Flags>>13&1 != 0 }
 func (f *Function) IsExpect() bool   { return f.Flags>>14&1 != 0 }
 
+// IsStatic reports whether the function is a companion block's member:
+// a static method of its class, without a dispatch receiver.
+func (f *Function) IsStatic() bool { return f.Flags&FunStatic != 0 }
+
 // ReturnValue is the function's return value status (Flags.RETURN_VALUE_STATUS_FUNCTION).
 func (f *Function) ReturnValue() ReturnValueStatus {
 	return ReturnValueStatus(f.Flags >> funReturnValueShift & 3)
@@ -258,8 +284,11 @@ type Property struct {
 	Name        string
 	TypeParams  []*TypeParam
 	Recv        *Type
-	Type        *Type
-	Contexts    int // number of context receivers and parameters
+	// CompanionRecv is the class of a companion extension property, or
+	// nil (see Function.CompanionRecv).
+	CompanionRecv *Type
+	Type          *Type
+	Contexts      int // number of context receivers and parameters
 	// ContextParams are the context parameters of a property that kc
 	// supports, as Function's.
 	ContextParams []*Param
@@ -276,6 +305,8 @@ type Property struct {
 	// accessors (AllowContractsOnPropertyAccessors), or nil. Their
 	// parameter 0 is the setter's value.
 	GetterContract, SetterContract *Contract
+	// Requirements are the property's version requirements.
+	Requirements []VersionRequirement
 }
 
 // Property flags, after MemberKind.
@@ -283,6 +314,17 @@ func (p *Property) IsVar() bool     { return p.Flags>>8&1 != 0 }
 func (p *Property) HasGetter() bool { return p.Flags>>9&1 != 0 }
 func (p *Property) HasSetter() bool { return p.Flags>>10&1 != 0 }
 func (p *Property) IsConst() bool   { return p.Flags>>11&1 != 0 }
+
+// IsStatic reports whether the property is a companion block's member.
+func (p *Property) IsStatic() bool { return p.Flags&PropStatic != 0 }
+
+// FunStatic and PropStatic are the flags of a companion block's function
+// and property (Flags.IS_STATIC_FUNCTION and IS_STATIC_PROPERTY), after
+// their return value status.
+const (
+	FunStatic  = 1 << 18
+	PropStatic = 1 << 19
+)
 
 // ReturnValue is the property's return value status (Flags.RETURN_VALUE_STATUS_PROPERTY).
 func (p *Property) ReturnValue() ReturnValueStatus {
@@ -398,6 +440,8 @@ type Constructor struct {
 	Flags  Flags
 	Params []*Param
 	JVM    JVMSig
+	// Requirements are the constructor's version requirements.
+	Requirements []VersionRequirement
 }
 
 // TypeAlias is a typealias declaration.
@@ -410,7 +454,41 @@ type TypeAlias struct {
 	// Annotations are its annotations, which metadata keeps, as a type
 	// alias has nothing on the JVM to annotate.
 	Annotations []*Annotation
+	// Requirements are the typealias's version requirements.
+	Requirements []VersionRequirement
 }
+
+// VersionRequirement is a declaration's version requirement, which
+// @kotlin.internal.RequireKotlin, or the compiler for a feature that
+// needs it, gives it: the Kotlin language, compiler or API version that
+// its uses need, and what a use under an older one is.
+type VersionRequirement struct {
+	Major, Minor, Patch int
+	Level               RequirementLevel
+	Kind                RequirementKind
+	ErrorCode           int
+	Message             string // "" if it has none
+}
+
+// RequirementLevel is what a use of a declaration whose version
+// requirement isn't met is: VersionRequirement.Level.
+type RequirementLevel int
+
+const (
+	RequireWarning RequirementLevel = iota
+	RequireError
+	RequireHidden
+)
+
+// RequirementKind is the version a VersionRequirement is of:
+// VersionRequirement.VersionKind.
+type RequirementKind int
+
+const (
+	RequireLanguage RequirementKind = iota
+	RequireCompiler
+	RequireAPI
+)
 
 // Annotation is an annotation that metadata keeps with its arguments.
 type Annotation struct {
@@ -503,6 +581,8 @@ type Class struct {
 	// other modules to call the class's synthetic constructor from its
 	// subclasses'.
 	SerialProps []string
+	// Requirements are the class's version requirements.
+	Requirements []VersionRequirement
 }
 
 // Bits of Class.JVMFlags.
@@ -521,6 +601,74 @@ func (c *Class) IsValue() bool   { return c.Flags>>13&1 != 0 }
 type scope struct {
 	names names
 	types *typeTable
+	// reqs are the encoded VersionRequirements of the class's or
+	// package's VersionRequirementTable, which its declarations' version
+	// requirements index.
+	reqs [][]byte
+}
+
+// withRequirements returns the scope for a class or package message,
+// with its version requirement table.
+func (s scope) withRequirements(msg []byte) scope {
+	t := find(msg, 32)
+	if t == nil {
+		return s
+	}
+	s.reqs = nil
+	d := decoder{t}
+	for d.more() {
+		f, w := d.key()
+		if f == 1 && w == wireBytes {
+			s.reqs = append(s.reqs, d.bytes())
+		} else {
+			d.skip(w)
+		}
+	}
+	return s
+}
+
+// requirements returns the version requirements of indices ids into
+// the table, as kotlinc's VersionRequirement.create: one out of the
+// table is left out.
+func (s scope) requirements(ids []int) []VersionRequirement {
+	var out []VersionRequirement
+	for _, id := range ids {
+		if id < 0 || id >= len(s.reqs) {
+			continue
+		}
+		r := VersionRequirement{Level: RequireError}
+		version, full := -1, -1
+		d := decoder{s.reqs[id]}
+		for d.more() {
+			f, w := d.key()
+			switch f {
+			case 1:
+				version = d.int()
+			case 2:
+				full = d.int()
+			case 3:
+				r.Level = RequirementLevel(d.int())
+			case 4:
+				r.ErrorCode = d.int()
+			case 5:
+				r.Message = s.names.str(d.int())
+			case 6:
+				r.Kind = RequirementKind(d.int())
+			default:
+				d.skip(w)
+			}
+		}
+		switch {
+		case full >= 0:
+			r.Major, r.Minor, r.Patch = full&255, full>>8&255, full>>16&65535
+		case version >= 0:
+			r.Major, r.Minor, r.Patch = version&7, version>>3&15, version>>7&127
+		default:
+			continue
+		}
+		out = append(out, r)
+	}
+	return out
 }
 
 // typeTable holds the encoded types of a TypeTable message. They are
@@ -804,6 +952,10 @@ func (s scope) param(msg []byte) *Param {
 			p.Vararg = s.typ(d.bytes())
 		case 6:
 			p.Vararg = s.typeID(d.int())
+		case 9:
+			p.EqualityBound = s.typ(d.bytes())
+		case 10:
+			p.EqualityBound = s.typeID(d.int())
 		default:
 			d.skip(w)
 		}
@@ -937,12 +1089,26 @@ func (s scope) contractOf(msg []byte) Contract {
 		// reads them all.
 		conds := func(returns int) []Implies {
 			var ims []Implies
-			for _, x := range append([]expression{conclusion}, conclusion.ands...) {
-				im, ok := impliedBy(returns, x)
+			parts := append([]expression{conclusion}, conclusion.ands...)
+			if conclusion.empty() && len(conclusion.ors) == 0 && len(conclusion.ands) > 0 {
+				parts = parts[1:] // (a || b) && c: only and_arguments
+			}
+			for i, x := range parts {
+				// The conclusion's own and_arguments are parts; an
+				// and_argument's, a && (b && c), are parts too.
+				read := conjunctionBy
+				if i == 0 && len(parts) > len(conclusion.ands) {
+					read = impliedBy // the conclusion's own condition
+				}
+				im, ok := read(returns, x)
 				if !ok {
 					return nil
 				}
-				ims = append(ims, im)
+				if len(im.And) > 0 {
+					ims = append(ims, im.And...)
+				} else {
+					ims = append(ims, im)
+				}
 			}
 			return ims
 		}
@@ -950,13 +1116,13 @@ func (s scope) contractOf(msg []byte) Contract {
 		case condKind == 1:
 			// cond implies returns(value): a single condition.
 			if typ == 0 && args <= 1 && returns != -2 && hasConclusion && len(conclusion.ands) == 0 {
-				if ims := conds(returns); len(ims) == 1 && !ims[0].Holds {
+				if ims := conds(returns); len(ims) == 1 && !ims[0].Holds && len(ims[0].Or) == 0 {
 					c.CondReturns = append(c.CondReturns, ims[0])
 				}
 			}
 		case condKind == 2:
 			if args == 1 && param >= 0 && hasConclusion {
-				if ims := conds(ReturnsAny); ims != nil {
+				if ims := conds(ReturnsAny); ims != nil && !slices.ContainsFunc(ims, func(im Implies) bool { return len(im.Or) > 0 }) {
 					c.HoldsIn = append(c.HoldsIn, HoldsIn{Lambda: param, Conds: ims})
 				}
 			}
@@ -977,11 +1143,40 @@ func (s scope) contractOf(msg []byte) Contract {
 }
 
 // impliedBy returns the effect of a contract's conclusion x, one part of
-// a conjunction, if function returns returns: p != null, p is T or p.
+// a conjunction, if function returns returns: p != null, p is T or p, or
+// a disjunction, whose alternatives may be conjunctions in turn. x's
+// own and_arguments aren't read: the caller reads them as parts.
 func impliedBy(returns int, x expression) (Implies, bool) {
+	if len(x.ors) > 0 {
+		// A disjunction of its own condition, if it has one, and its
+		// or_arguments, each of which must be a condition kc reads or a
+		// conjunction of them: kotlinc writes (a && b) || c as the
+		// or_arguments {a, and_argument b} and c. One that has
+		// and_arguments too is nothing to kotlinc's deserializer.
+		if len(x.ands) > 0 {
+			return Implies{}, false
+		}
+		alts := x.ors
+		if !x.empty() {
+			base := x
+			base.ors = nil
+			alts = append([]expression{base}, alts...)
+		}
+		im := Implies{Returns: returns, Param: -2}
+		for _, a := range alts {
+			one, ok := conjunctionBy(returns, a)
+			if !ok {
+				return Implies{}, false
+			}
+			if len(one.Or) > 0 {
+				im.Or = append(im.Or, one.Or...)
+			} else {
+				im.Or = append(im.Or, one)
+			}
+		}
+		return im, true
+	}
 	switch {
-	case x.or:
-		return Implies{}, false
 	case x.param >= -1 && (x.flags == 3 && x.is == nil || x.flags == 0 && x.is != nil):
 		return Implies{Returns: returns, Param: x.param, Is: x.is}, true
 	case x.param >= -1 && x.flags == 1 && x.is != nil:
@@ -999,6 +1194,38 @@ func impliedBy(returns int, x expression) (Implies, bool) {
 	return Implies{}, false
 }
 
+// conjunctionBy returns the effect of x, an alternative of a
+// disjunction: if it has and_arguments, the conjunction of its own
+// condition, if it has one, and them, each a condition kc reads or a
+// disjunction (see impliedBy); else x's own effect.
+func conjunctionBy(returns int, x expression) (Implies, bool) {
+	if len(x.ands) == 0 {
+		return impliedBy(returns, x)
+	}
+	if len(x.ors) > 0 {
+		return Implies{}, false // mixed: see impliedBy
+	}
+	parts := x.ands
+	if !x.empty() {
+		base := x
+		base.ands = nil
+		parts = append([]expression{base}, parts...)
+	}
+	im := Implies{Returns: returns, Param: -2}
+	for _, p := range parts {
+		one, ok := conjunctionBy(returns, p)
+		if !ok {
+			return Implies{}, false
+		}
+		if len(one.And) > 0 {
+			im.And = append(im.And, one.And...)
+		} else {
+			im.And = append(im.And, one)
+		}
+	}
+	return im, true
+}
+
 // expression is the part of a contract's Expression message that kc
 // reads: its flags, the parameter it refers to (-1: the receiver, -2:
 // none), its constant (-1: none) and the type of its instance check.
@@ -1006,10 +1233,15 @@ type expression struct {
 	flags, param, constant int
 	is                     *Type
 	// ands are the and_arguments, which hold with it: kotlinc's
-	// (x is Int && y is String). or is set if it has or_arguments, of
-	// which kc reads none, since only one of them need hold.
-	ands []expression
-	or   bool
+	// (x is Int && y is String); ors the or_arguments, of which it or
+	// one holds: (x is Int || x is Long).
+	ands, ors []expression
+}
+
+// empty reports whether x has no condition of its own, only and_ or
+// or_arguments.
+func (x expression) empty() bool {
+	return x.flags == 0 && x.param == -2 && x.constant < 0 && x.is == nil
 }
 
 func (s scope) expression(msg []byte) expression {
@@ -1031,8 +1263,7 @@ func (s scope) expression(msg []byte) expression {
 		case 6:
 			x.ands = append(x.ands, s.expression(d.bytes()))
 		case 7:
-			x.or = true
-			d.skip(w)
+			x.ors = append(x.ors, s.expression(d.bytes()))
 		default:
 			d.skip(w)
 		}
@@ -1047,6 +1278,7 @@ func (s scope) function(msg []byte) *Function {
 	s = s.withTable(msg, 30)
 	fn := &Function{Flags: 6}
 	var sig []byte
+	var reqs []int
 	hasFlags := false
 	recvs := 0 // context receivers' types, which kotlinc writes for context parameters too
 	d := decoder{msg}
@@ -1078,25 +1310,39 @@ func (s scope) function(msg []byte) *Function {
 			recvs += len(d.ints(w, nil))
 		case 13:
 			fn.ContextParams = append(fn.ContextParams, s.param(d.bytes()))
+		case 14:
+			fn.CompanionRecv = s.typ(d.bytes())
+		case 15:
+			fn.CompanionRecv = s.typeID(d.int())
 		case 6:
 			fn.Params = append(fn.Params, s.param(d.bytes()))
 		case 32:
 			c := s.contractOf(d.bytes())
 			fn.InPlace, fn.Implies, fn.ResultOf, fn.Returned = c.InPlace, c.Implies, c.ResultOf, c.Returned
 			fn.CondReturns, fn.HoldsIn = c.CondReturns, c.HoldsIn
+		case 31:
+			reqs = d.ints(w, reqs)
 		case 100:
 			sig = d.bytes()
 		default:
 			d.skip(w)
 		}
 	}
+	fn.Requirements = s.requirements(reqs)
 	if fn.Ret == nil {
 		fail("function %s has no return type", fn.Name)
 	}
 	fn.Contexts = max(recvs, len(fn.ContextParams))
 	bindNames(fn.TypeParams, append(paramTypes(append(fn.ContextParams[:len(fn.ContextParams):len(fn.ContextParams)], fn.Params...)), fn.Recv, fn.Ret)...)
-	for _, im := range fn.Implies {
+	var bindEffect func(im Implies)
+	bindEffect = func(im Implies) {
 		bindNames(fn.TypeParams, im.Is) // returns() implies (value is T)
+		for _, alt := range append(im.Or[:len(im.Or):len(im.Or)], im.And...) {
+			bindEffect(alt)
+		}
+	}
+	for _, im := range fn.Implies {
+		bindEffect(im)
 	}
 	// JvmProtoBufUtil.getJvmMethodSignature: absent parts are the defaults.
 	fn.JVM.Name = fn.Name
@@ -1123,6 +1369,7 @@ func (s scope) function(msg []byte) *Function {
 func (s scope) property(msg []byte) *Property {
 	p := &Property{Flags: 518}
 	var sig []byte
+	var reqs []int
 	recvs := 0
 	hasFlags, hasGetter, hasSetter := false, false, false
 	d := decoder{msg}
@@ -1156,6 +1403,10 @@ func (s scope) property(msg []byte) *Property {
 			recvs += len(d.ints(w, nil))
 		case 17:
 			p.ContextParams = append(p.ContextParams, s.param(d.bytes()))
+		case 18:
+			p.CompanionRecv = s.typ(d.bytes())
+		case 19:
+			p.CompanionRecv = s.typeID(d.int())
 		case 7:
 			p.GetterFlags, hasGetter = Flags(d.int()), true
 		case 8:
@@ -1166,6 +1417,8 @@ func (s scope) property(msg []byte) *Property {
 		case 41:
 			c := s.contractOf(d.bytes())
 			p.SetterContract = &c
+		case 31:
+			reqs = d.ints(w, reqs)
 		case 100:
 			sig = d.bytes()
 		default:
@@ -1176,6 +1429,7 @@ func (s scope) property(msg []byte) *Property {
 		fail("property %s has no type", p.Name)
 	}
 	p.Contexts = max(recvs, len(p.ContextParams))
+	p.Requirements = s.requirements(reqs)
 	bindNames(p.TypeParams, append(paramTypes(p.ContextParams), p.Recv, p.Type)...)
 	// Absent accessor flags share the property's annotations, visibility
 	// and modality.
@@ -1219,6 +1473,7 @@ func (s scope) property(msg []byte) *Property {
 func (s scope) constructor(msg []byte) *Constructor {
 	c := &Constructor{Flags: 6}
 	var sig []byte
+	var reqs []int
 	d := decoder{msg}
 	for d.more() {
 		f, w := d.key()
@@ -1227,12 +1482,15 @@ func (s scope) constructor(msg []byte) *Constructor {
 			c.Flags = Flags(d.int())
 		case 2:
 			c.Params = append(c.Params, s.param(d.bytes()))
+		case 31:
+			reqs = d.ints(w, reqs)
 		case 100:
 			sig = d.bytes()
 		default:
 			d.skip(w)
 		}
 	}
+	c.Requirements = s.requirements(reqs)
 	c.JVM.Name = "<init>"
 	if sig != nil {
 		name, desc := s.methodSig(sig)
@@ -1253,6 +1511,7 @@ func (s scope) constructor(msg []byte) *Constructor {
 
 func (s scope) typeAlias(msg []byte) *TypeAlias {
 	a := &TypeAlias{Flags: 6}
+	var reqs []int
 	d := decoder{msg}
 	for d.more() {
 		f, w := d.key()
@@ -1273,17 +1532,21 @@ func (s scope) typeAlias(msg []byte) *TypeAlias {
 			a.Expanded = s.typeID(d.int())
 		case 8:
 			a.Annotations = append(a.Annotations, s.annotation(d.bytes()))
+		case 31:
+			reqs = d.ints(w, reqs)
 		default:
 			d.skip(w)
 		}
 	}
+	a.Requirements = s.requirements(reqs)
 	bindNames(a.TypeParams, a.Underlying, a.Expanded)
 	return a
 }
 
 func (s scope) class(msg []byte) *Class {
-	s = s.withTable(msg, 30)
+	s = s.withTable(msg, 30).withRequirements(msg)
 	c := &Class{Flags: 6}
+	var reqs []int
 	d := decoder{msg}
 	for d.more() {
 		f, w := d.key()
@@ -1342,10 +1605,17 @@ func (s scope) class(msg []byte) *Class {
 			c.Underlying = s.typ(d.bytes())
 		case 19:
 			c.Underlying = s.typeID(d.int())
+		case 18000: // SerializationPluginMetadataExtensions.propertiesNamesInProgramOrder
+			for _, n := range d.ints(w, nil) {
+				c.SerialProps = append(c.SerialProps, s.names.str(n))
+			}
+		case 31:
+			reqs = d.ints(w, reqs)
 		default:
 			d.skip(w)
 		}
 	}
+	c.Requirements = s.requirements(reqs)
 	if c.Underlying != nil {
 		bindNames(c.TypeParams, c.Underlying)
 	}

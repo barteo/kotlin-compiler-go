@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/barteo/kotlin-compiler-go/internal/check"
 	"github.com/barteo/kotlin-compiler-go/internal/classpath"
 )
 
@@ -225,7 +226,7 @@ func TestLibrariesLayers(t *testing.T) {
 				where := fmt.Sprintf("%s, round %d, step %d", mode, round, i)
 				os.RemoveAll(aOut)
 				dir := t.TempDir()
-				if err := Compile([]string{write(dir, s.a)}, Options{OutDir: aOut, Jobs: 1, ClassPath: []string{lib}, ModuleName: "a"}); err != nil {
+				if err := Compile([]string{write(dir, s.a)}, Options{OutDir: aOut, Jobs: 1, ClassPath: []string{lib}, ModuleName: "a", AllowKotlinPackage: true}); err != nil {
 					t.Fatalf("%s: module a: %v", where, err)
 				}
 				bSrc := write(t.TempDir(), s.b)
@@ -262,5 +263,26 @@ func TestLibrariesLayers(t *testing.T) {
 			t.Errorf("%s: %d shared libraries, want 1", mode, len(ls.list))
 		}
 		ls.Close()
+	}
+}
+
+// TestLibraryKeySettings checks that the settings a library reads its
+// classes by, -api-version's, -Xjsr305's and -Xjspecify-annotations',
+// are part of its key, and
+// that kotlinc's defaults spelled out are as if left out.
+func TestLibraryKeySettings(t *testing.T) {
+	strict, _, _ := check.ParseJSR305([]string{"strict"})
+	warn, _, _ := check.ParseJSR305([]string{"warn"})
+	base := libraryKey(Options{NoJDK: true}, nil)
+	for _, opts := range []Options{{NoJDK: true, APIVersion: "2.3"}, {NoJDK: true, JSR305: strict}, {NoJDK: true, JSpecify: check.LevelWarn}, {NoJDK: true, JSpecify: check.LevelIgnore}} {
+		if libraryKey(opts, nil) == base {
+			t.Errorf("%+v: same key as the defaults", opts)
+		}
+	}
+	if libraryKey(Options{NoJDK: true, JSR305: warn}, nil) != base {
+		t.Error("-Xjsr305=warn: not the defaults' key")
+	}
+	if libraryKey(Options{NoJDK: true, JSpecify: check.LevelStrict}, nil) != base {
+		t.Error("-Xjspecify-annotations=strict: not the defaults' key")
 	}
 }

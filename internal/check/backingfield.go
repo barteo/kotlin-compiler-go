@@ -56,6 +56,9 @@ func (c *Checker) backingFieldDecl(d *syntax.PropDecl, owner *types.ClassSym) {
 			p = bf.P
 		}
 		c.errorf(p, "PROPERTY_WITH_EXPLICIT_FIELD_AND_ACCESSORS", "a property with an explicit backing field cannot have accessors")
+		// The field is still judged, REDUNDANT_EXPLICIT_BACKING_FIELD
+		// too, as kotlinc does.
+		n++
 	}
 	if d.Init != nil {
 		c.errorf(d.Init.Pos(), "PROPERTY_INITIALIZER_WITH_EXPLICIT_FIELD_DECLARATION", "a property with an explicit backing field cannot have an initializer")
@@ -109,7 +112,7 @@ func (c *Checker) backingFieldType(d *syntax.PropDecl, owner *types.ClassSym) {
 	ft := c.resolveType(bf.Type)
 	bf.Redundant = c.sameFieldType(ft, sym.Type)
 	if !c.fieldNarrows(ft, sym.Type, d.P) {
-		if ft.K != types.Invalid && ft != sym.Type {
+		if ft.K != types.Invalid && ft != sym.Type && !bf.Redundant {
 			// Reported: its initializer is still checked with the type
 			// written, as kotlinc does.
 			sym.FieldT = &ft
@@ -153,7 +156,10 @@ func (c *Checker) fieldNarrows(ft, t types.Type, p syntax.Pos) bool {
 		c.errorf(p, "INCONSISTENT_BACKING_FIELD_TYPE", "the type of the backing field, %s, must be a subtype of the property's, %s", ft, t)
 		return false
 	}
-	return ft != t // a field of the property's type is redundant
+	// A field of the property's type is redundant, of Int.() -> Unit
+	// for an (Int) -> Unit too: reads are of the property's type, and
+	// invoke it so, as in K2.
+	return ft != t && !c.sameFieldType(ft, t)
 }
 
 // sameFieldType reports whether a backing field of type ft is of t, the
@@ -383,6 +389,21 @@ func (c *Checker) identField(sym *types.VarSym, t types.Type, cast bool, p synta
 		return ft, needsCast(t, ft)
 	}
 	return t, cast
+}
+
+// staticFieldRead returns the type of x, a read of companion block
+// property or companion extension property v, C.v: its explicit backing
+// field's where that is visible.
+func (c *Checker) staticFieldRead(x *syntax.Member, v *types.VarSym) types.Type {
+	if v.FieldT == nil || x.P.Line == 0 || c.inRef > 0 || !c.fieldVisible(v, x.P) {
+		return v.Type
+	}
+	ft := *v.FieldT
+	if ft.K == types.Invalid {
+		return v.Type
+	}
+	x.Cast = needsCast(v.Type, ft)
+	return ft
 }
 
 // memberField gives a read of a property, x of type t on a receiver of

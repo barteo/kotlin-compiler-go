@@ -39,11 +39,14 @@ var diagDefs = []string{
 // variantRE matches the files that are variants of another test's, for
 // the Analysis API, the latest language version and so on: those of
 // CUSTOM_TEST_DATA_EXTENSION_PATTERN in compiler/test-infrastructure-utils'
-// CustomTestDataUtils.kt.
-var variantRE = regexp.MustCompile(`\.(ll|latestLV|disabled|reversed|partialBody)\.kt$`)
+// CustomTestDataUtils.kt. A .disabled.kt variant, of a test with the
+// language features of its LANGUAGE_FEATURE_TOGGLED off, is one too, but
+// the harness runs it where those are kc's (toggledSkip).
+var variantRE = regexp.MustCompile(`\.(ll|latestLV|reversed|partialBody)\.kt$`)
 
 // isDiagTest reports whether the file at rel, relative to
-// compiler/testData/diagnostics, is a diagnostics test for the JVM.
+// compiler/testData/diagnostics, may be a diagnostics test for the JVM: a
+// .disabled.kt variant is one only where toggledVariant says so.
 func isDiagTest(rel string) bool {
 	if variantRE.MatchString(rel) {
 		return false
@@ -61,10 +64,14 @@ func diagSkip(t *test) string {
 	if r := commonSkip(t); r != "" {
 		return r
 	}
-	for _, d := range []string{"IGNORE_FIR_DIAGNOSTICS", "LANGUAGE_FEATURE_TOGGLED", "JDK_KIND"} {
-		if t.has(d) {
-			return d
-		}
+	if t.has("IGNORE_FIR_DIAGNOSTICS") {
+		return "IGNORE_FIR_DIAGNOSTICS"
+	}
+	if r := toggledSkip(t); r != "" {
+		return r
+	}
+	if t.has("JDK_KIND") && !t.fullJDK() {
+		return "JDK_KIND"
 	}
 	if t.has("IDE_MODE") && t.marks("IMPLICIT_PROPERTY_TYPE_MAKES_BEHAVIOR_ORDER_DEPENDANT_ERROR") {
 		// Checked as the IDE does, which reports the command line's
@@ -74,7 +81,120 @@ func diagSkip(t *test) string {
 	if r := foreignSkip(t); r != "" {
 		return r
 	}
+	if frontendCrash[t.path] {
+		return "kotlinc crashes"
+	}
 	return ""
+}
+
+// frontendCrash are the tests that stop at FRONTEND by their
+// RUN_PIPELINE_TILL but mark no error, because kotlinc's frontend crashes
+// on them (the test has a .fail file): they say neither that kotlinc
+// accepts the code nor that it rejects it. kotlinc 2.5.0 throws
+// "anonymous function ... not analyzed" for an anonymous function a
+// lambda returns, for overloads that EagerLambdaAnalysis chooses between
+// (KT-86325).
+var frontendCrash = map[string]bool{
+	"tests/callResolution/eagerLambdaAnalysis/suspendAndSamWithAnonymFun.kt": true,
+}
+
+// isDisabledVariant reports whether t is the .disabled.kt variant of a
+// test with LANGUAGE_FEATURE_TOGGLED.
+func (t *test) isDisabledVariant() bool { return strings.HasSuffix(t.path, ".disabled.kt") }
+
+// toggledVariant reports whether the diagnostics mode reads t, a test
+// file isDiagTest accepts: any but a .disabled.kt variant, and that
+// variant where it is the one toggledSkip runs.
+func toggledVariant(t *test) bool {
+	return !t.isDisabledVariant() || toggledDefault(t) == toggledOff || toggledByKC(t)
+}
+
+// toggledByKC reports whether kc can turn on and off every feature of t's
+// LANGUAGE_FEATURE_TOGGLED, so that both its main file and its
+// .disabled.kt variant run, with the features set by languageFlags.
+func toggledByKC(t *test) bool {
+	fs := t.values("LANGUAGE_FEATURE_TOGGLED")
+	for _, f := range fs {
+		if !kcToggles("+" + f) {
+			return false
+		}
+	}
+	return len(fs) > 0
+}
+
+// The states the language features of a test's LANGUAGE_FEATURE_TOGGLED
+// have by default.
+const (
+	toggledNone  = iota // no LANGUAGE_FEATURE_TOGGLED
+	toggledOn           // all on, as for the test's main file
+	toggledOff          // all off, as for its .disabled.kt variant
+	toggledMixed        // some on and some off, or unknown
+)
+
+// toggledDefault tells which state t's toggled features have by default.
+func toggledDefault(t *test) int {
+	fs := t.values("LANGUAGE_FEATURE_TOGGLED")
+	if len(fs) == 0 {
+		return toggledNone
+	}
+	on, off := 0, 0
+	for _, f := range fs {
+		switch v, ok := defaultOn[f]; {
+		case !ok:
+			return toggledMixed
+		case v:
+			on++
+		default:
+			off++
+		}
+	}
+	switch {
+	case off == 0:
+		return toggledOn
+	case on == 0:
+		return toggledOff
+	}
+	return toggledMixed
+}
+
+// toggledSkip returns why the diagnostics mode doesn't run t for its
+// LANGUAGE_FEATURE_TOGGLED, or "". Kotlin's test infrastructure checks
+// such a test's main file with the features it names on, and its
+// .disabled.kt variant with them off; LANGUAGE_FEATURE_TOGGLED_IDENTICAL
+// says the main file's markup holds for both. The harness runs the file
+// whose features are as they are by default, which kc follows.
+func toggledSkip(t *test) string {
+	if toggledByKC(t) {
+		return ""
+	}
+	switch toggledDefault(t) {
+	case toggledNone:
+		return ""
+	case toggledOn:
+		if !t.isDisabledVariant() {
+			return ""
+		}
+	case toggledOff:
+		if t.isDisabledVariant() || t.has("LANGUAGE_FEATURE_TOGGLED_IDENTICAL") {
+			return ""
+		}
+	case toggledMixed:
+		if !t.isDisabledVariant() && t.has("LANGUAGE_FEATURE_TOGGLED_IDENTICAL") {
+			return ""
+		}
+	}
+	return "LANGUAGE_FEATURE_TOGGLED"
+}
+
+// harnessJDK is the major version of the JDK the harness runs on, as
+// beforeJDK21 and CI's setup-java have it.
+const harnessJDK = 21
+
+// fullJDK reports whether kotlinc's test infrastructure compiles t
+// against a real JDK, as the harness does: FULL_JDK, or a JDK_KIND that
+// names the harness's JDK.
+func (t *test) fullJDK() bool {
+	return t.has("FULL_JDK") || t.anyOf("JDK_KIND", fmt.Sprintf("FULL_JDK_%d", harnessJDK))
 }
 
 // marks reports whether the markup of one of the test's files names the
@@ -632,7 +752,7 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 	if !stdlib {
 		dt.stdlibOnly, dt.stdlibOnlyPackages = c.stdlibOnly, c.stdlibOnlyPackages
 	}
-	dt.mockJDK = !t.has("FULL_JDK")
+	dt.mockJDK = !t.fullJDK()
 	for _, f := range t.files() {
 		if !stdlib && strings.HasSuffix(f.name, ".kt") {
 			f.text = nonNullAnyCalls(f.text)
@@ -656,9 +776,11 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 	// backend's, so it is invalid if it stops earlier (stopsBeforeCodegen)
 	// or marks an error. The CHECK_TYPE helpers declare names kotlinc
 	// reports as errors (_), and a test that adds them stops in the
-	// frontend: only its marks count.
+	// frontend: only its marks count. So do they in a test whose
+	// RUN_PIPELINE_TILL the test infrastructure doesn't check
+	// (c.pipelineUnchecked).
 	dt.rejects = len(dt.errors) > 0
-	if !usesCheckType(t) && stopsBeforeCodegen[dt.pipeline] {
+	if !usesCheckType(t) && !c.pipelineUnchecked(t) && stopsBeforeCodegen[dt.pipeline] {
 		dt.rejects = true
 	}
 	helpers, err := helperFiles(filepath.Join(c.suite, "helpers"), t)
@@ -667,7 +789,9 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 		return r, nil
 	}
 	// The unsupported features the parser finds, with recovery. A parse
-	// error that isn't about a feature is kc rejecting the test.
+	// error that isn't about a feature is kc rejecting the test, if kc
+	// rejects it: a file kc's parser rejects that kotlinc's grammar
+	// accepts kc lowers from psi's tree.
 	var parseErrs []diag
 	if c.comp.kotlinc == "" {
 		var features []diag
@@ -677,10 +801,6 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 			} else {
 				parseErrs = append(parseErrs, d)
 			}
-		}
-		if len(features) == 0 && !dt.rejects && len(parseErrs) > 0 {
-			// Valid code kc's parser doesn't parse.
-			features = parseErrs
 		}
 		if len(features) > 0 {
 			r.category, r.keys = catUnsupported, unsupportedKeys(features, true)
@@ -732,12 +852,17 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 			r.category, r.keys, r.key = catUnsupported, keys, keys[0]
 			return r, dt
 		}
-		dt.kc = dropOffBackendErrors(t, cr.diags)
+		dt.kc = dropHelperNames(t, dropOffBackendErrors(t, cr.diags))
 		rejected = len(dt.kc) > 0
 	}
 	// A code generation error isn't a diagnostic: kc's checker accepted
 	// the test.
 	switch {
+	case !dt.rejects && rejected && len(parseErrs) > 0:
+		// Valid code kc's parser doesn't parse.
+		r.category, r.keys = catUnsupported, unsupportedKeys(parseErrs, true)
+		r.key = r.keys[0]
+		r.detail = fmt.Sprintf("%s:%d: %s", parseErrs[0].file, parseErrs[0].line, parseErrs[0].msg)
 	case dt.rejects && rejected:
 		r.category, r.key = catRejectsInvalid, "on an expected line"
 		if !dt.hitAny() && c.comp.kotlinc == "" {
@@ -785,6 +910,71 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 // tests whose error a lowering reports name.
 var stopsBeforeCodegen = map[string]bool{"FRONTEND": true, "FIR2IR": true, "LOWERINGS": true}
 
+// pipelineUnchecked reports whether Kotlin's test infrastructure at the
+// tag doesn't check the test's RUN_PIPELINE_TILL, so that a phase before
+// CODEGEN without an error marked is stale: kotlinc compiles the test.
+// Only its marks then say whether it is invalid. At v2.5.0 that is so of
+// a test with LANGUAGE_FEATURE_TOGGLED: its .disabled.kt variant runs
+// without the PhasedPipelineChecker
+// (AbstractFirLightTreeDiagnosticsWithLanguageFeatureDisabledTest) and
+// copies the directive of the main file, and PhasedPipelineChecker's
+// checkIfTestShouldBeUnmuted, which would report a main file that passes
+// the phase it names, is empty. Later versions check both, and move
+// such tests to CODEGEN. A test whose DIAGNOSTICS directive switches an
+// error off still stops where it says, as the error is there.
+// staleFrontend lists the other tests whose phase they moved.
+func (c *diagConfig) pipelineUnchecked(t *test) bool {
+	if staleFrontend[t.path] || backendCrash[t.path] {
+		return true
+	}
+	if !t.has("LANGUAGE_FEATURE_TOGGLED") {
+		return false
+	}
+	for _, v := range t.values("DIAGNOSTICS") {
+		if n, ok := strings.CutPrefix(v, "-"); ok && c.sev[n] != sevWarning {
+			return false
+		}
+	}
+	return true
+}
+
+// staleFrontend are the tests without LANGUAGE_FEATURE_TOGGLED that stop
+// at FRONTEND by their RUN_PIPELINE_TILL but mark no error and that
+// kotlinc compiles, which Kotlin's later versions run to CODEGEN (see
+// pipelineUnchecked): a frontend that accepts the missing type of a
+// dependency's dependency, and a value class's secondary constructor,
+// which gets no version overload (KT-87505), calls whose arguments
+// context-sensitive resolution resolves, by their bounds, and a context
+// property chosen over an extension property of a lambda receiver with
+// EagerLambdaAnalysis, a call that context-sensitive resolution resolves
+// past an extension that a star import brings in (KT-89822), and a
+// @JvmRecord class with a companion block, whose statics are no fields of
+// the record (KT-89457).
+var staleFrontend = map[string]bool{
+	"tests/callResolution/eagerLambdaAnalysis/propertyContextVsExtensionReceiver.kt":                                                  true,
+	"tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/boundsFromShallowDependencies.kt":              true,
+	"tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/typeVariableExpectedType.kt":                   true,
+	"tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/bound.kt":                                                 true,
+	"tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/overload.kt":                                              true,
+	"tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/shadowedByUnrelatedExtensionCompanionBlocksStarImport.kt": true,
+	"tests/j+k/missingTypeOfParameterInFakeOverride_1.kt":                                                                             true,
+	"tests/testsWithJava17/jvmRecord/companionBlockMembers.kt":                                                                        true,
+	"testsWithStdLib/versionOverloads/valueClassSecondaryConstructor.kt":                                                              true,
+}
+
+// backendCrash are the tests that stop before CODEGEN by their
+// RUN_PIPELINE_TILL but mark no error, because kotlinc's frontend accepts
+// them and its JVM backend then crashes: the phase keeps the test
+// infrastructure from running the backend, not from reporting an error.
+// kotlinc 2.5.0 throws "Fake override should have at least one
+// overridden descriptor" generating `toString()` of a value of a type
+// parameter smart cast to `T & Any` by `!!` or `?.`; kc compiles them, and
+// they run as Kotlin says. They count as valid.
+var backendCrash = map[string]bool{
+	"tests/nullableTypes/nullAssertOnTypeWithNullableUpperBound.kt": true,
+	"tests/nullableTypes/safeCallOnTypeWithNullableUpperBound.kt":   true,
+}
+
 // backendMessages are the beginnings of kc's messages for the JVM
 // backend's errors, which kc reports in its checker.
 var backendMessages = map[string]string{
@@ -812,6 +1002,23 @@ func dropOffBackendErrors(t *test, ds []diag) []diag {
 		return slices.ContainsFunc(off, func(p string) bool { return strings.HasPrefix(d.msg, p) })
 	})
 }
+
+// dropHelperNames returns ds without the errors of the names the helpers
+// declare that kotlinc reports outside the test infrastructure (_, the
+// CHECK_TYPE helpers'), as kotlincError leaves out kotlinc's, and, in a
+// test with CHECK_TYPE, without UNDERSCORE_USAGE_WITHOUT_BACKTICKS, which
+// the test infrastructure filters out of all its files (FirDiagnosticsHandler):
+// a test calls the helper _<T>() unquoted.
+func dropHelperNames(t *test, ds []diag) []diag {
+	checkType := t.has("CHECK_TYPE")
+	return slices.DeleteFunc(slices.Clone(ds), func(d diag) bool {
+		return strings.HasPrefix(d.file, "helpers/") && strings.HasPrefix(d.msg, "names _, __, ___") ||
+			checkType && strings.HasPrefix(d.msg, underscoreUsage)
+	})
+}
+
+// underscoreUsage starts kc's message of UNDERSCORE_USAGE_WITHOUT_BACKTICKS.
+const underscoreUsage = "names _, __, ___, ..., can be used only in back-ticks"
 
 // hit reports whether kc reported an error on the line of e.
 func (dt *diagTest) hit(e mark) bool {
@@ -901,7 +1108,7 @@ func reportDiagnostics(c *diagConfig, rs []*result, dts []*diagTest, tag string)
 			}
 		}
 	}
-	fmt.Fprintf(&sb, "A test is invalid if it stops before the backend or marks an error: one that runs to it (`CODEGEN`) can mark the JVM backend's errors, such as `CONFLICTING_JVM_DECLARATIONS`. Of the tests run, %d stop at `FRONTEND` but mark no error: most add the `CHECK_TYPE` helpers, whose names (`_`) kotlinc reports outside the test infrastructure, and count as valid; the others leave their errors out with the `DIAGNOSTICS` directive. %d run to the backend and mark one. %d marked names have no declared severity (debug information, for one), and count as neither.\n\n",
+	fmt.Fprintf(&sb, "A test is invalid if it stops before the backend or marks an error: one that runs to it (`CODEGEN`) can mark the JVM backend's errors, such as `CONFLICTING_JVM_DECLARATIONS`. Of the tests run, %d stop at `FRONTEND` but mark no error: most add the `CHECK_TYPE` helpers, whose names (`_`) kotlinc reports outside the test infrastructure, or have a `RUN_PIPELINE_TILL` the test infrastructure doesn't check (`LANGUAGE_FEATURE_TOGGLED`), and count as valid; the others leave their errors out with the `DIAGNOSTICS` directive. %d run to the backend and mark one. %d marked names have no declared severity (debug information, for one), and count as neither.\n\n",
 		frontendNoError, backendError, len(unknown))
 
 	if len(unknown) > 0 {
@@ -1053,7 +1260,7 @@ func reportDiagnostics(c *diagConfig, rs []*result, dts []*diagTest, tag string)
 // (missCause), each with the diagnostics it misses most.
 func reportMissCauses(sb *strings.Builder, missed map[string]map[string]int, total int) {
 	fmt.Fprintf(sb, "### Missed errors by cause\n\n")
-	fmt.Fprintf(sb, "Why kc reports no error on the line of an expected one, the first that applies: *%s*, it compiled the test; *%s*, the test has no `WITH_STDLIB`, which gives kotlinc the test infrastructure's minimal standard library, and the error is an unsigned literal, a name, index operator or package that only the full one, which kc gets, declares (`println`, `listOf`, `MutableMap.set`, `kotlin.math`), or the test has no `FULL_JDK`, which gives kotlinc the mock JDK, and the error is an import of a package that only the real one has (`java.util.function`); *%s*, kc's parser rejected the code, and kc checked it as recovered from kotlinc's grammar, and the error is in a statement or declaration that recovery left out; *%s*, the error is in a module after one that failed, which isn't compiled; *%s*, kc reported an error within %d lines of it on a line the markup expects none on (most likely the error, at another position); *%s*, none of those.\n\n",
+	fmt.Fprintf(sb, "Why kc reports no error on the line of an expected one, the first that applies: *%s*, it compiled the test; *%s*, the test has no `WITH_STDLIB`, which gives kotlinc the test infrastructure's minimal standard library, and the error is an unsigned literal, a name, index operator or package that only the full one, which kc gets, declares (`println`, `listOf`, `MutableMap.set`, `kotlin.math`), or the test has no `FULL_JDK`, which gives kotlinc the mock JDK, and the error is an import of a package or a member that only the real one has (`java.util.function`, `Method.parameters`); *%s*, kc's parser rejected the code, and kc checked it as recovered from kotlinc's grammar, and the error is in a statement or declaration that recovery left out; *%s*, the error is in a module after one that failed, which isn't compiled; *%s*, kc reported an error within %d lines of it on a line the markup expects none on (most likely the error, at another position); *%s*, none of those.\n\n",
 		causeAccepted, causeEnvironment, causeParse, causeModule, causeNearby, cascadeLines, causeMissingCheck)
 	fmt.Fprintf(sb, "| Cause | Missed | Share | Most missed |\n|:---|---:|---:|:---|\n")
 	for _, cause := range causes {

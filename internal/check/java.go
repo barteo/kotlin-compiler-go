@@ -1,6 +1,7 @@
 package check
 
 import (
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"regexp"
 	"slices"
 	"strings"
@@ -75,7 +76,25 @@ type tableShared struct {
 	// annotated @NotNull or @Nullable have non-null or nullable types,
 	// and inner classes have their outer classes' type parameters.
 	javaTypes bool
-	funcs     *types.Functions // the interfaces of function types
+	// api is Library.SetAPIVersion's API version, "" for
+	// classfile.DefaultAPIVersion.
+	api string
+	// jsr is Library.SetJSR305's settings, the zero value for kotlinc's
+	// default.
+	jsr JSR305
+	// jspecify is Library.SetJSpecify's report level of jSpecify's
+	// annotations, levelUnset for kotlinc's default, strict (see
+	// loadJava).
+	jspecify ReportLevel
+	// annView is what stands for the annotations whose report levels
+	// Library.SetNullabilityAnnotations changes from their defaults, by
+	// descriptor, in the views loadJava returns; nil for none.
+	annView map[string]viewRepl
+	// jspecifyViews holds the views of Java classes' class files that
+	// loadJava returns, by the class path's *classfile.Info, in the
+	// root table.
+	jspecifyViews sync.Map
+	funcs         *types.Functions // the interfaces of function types
 	kotlinTable
 
 	// Results that depend only on loaded classes; those of the program's
@@ -114,7 +133,7 @@ func (t *classTable) withSources(cp *classpath.Path) *classTable {
 func (t *classTable) private() *classTable {
 	root := t.root()
 	n := newClassTable(root.cp)
-	n.serialization, n.hidden, n.javaTypes = root.serialization, root.hidden, root.javaTypes
+	n.serialization, n.hidden, n.javaTypes, n.api, n.jsr, n.jspecify = root.serialization, root.hidden, root.javaTypes, root.api, root.jsr, root.jspecify
 	if t.parent != nil {
 		return n.withSources(t.cp)
 	}
@@ -294,10 +313,10 @@ func (t *classTable) rootClass(name string) *types.ClassSym {
 			return t.funcs.Class(n)
 		}
 		if n, ok := functionArity(name, "kotlin/reflect/K"); ok {
-			return t.kfunction(n, false)
+			return t.kfunction(n, kfunPlain)
 		}
 		if n, ok := functionArity(name, "kotlin/reflect/KSuspend"); ok {
-			return t.kfunction(n, true)
+			return t.kfunction(n, kfunSuspend)
 		}
 		if n, ok := functionArity(name, "kotlin/coroutines/Suspend"); ok {
 			return t.funcs.SuspendClass(n) // kotlin.coroutines.SuspendFunction1, suspend (P1) -> R
@@ -344,17 +363,20 @@ func (t *classTable) hasPackageTree(pkg string) bool {
 
 // load fills in a class's supertypes and public members.
 func (t *classTable) load(cls *types.ClassSym) {
-	info, err := t.cp.Load(cls.Name)
+	orig, err := t.cp.Load(cls.Name)
 	if err != nil {
 		cls.Missing = true
 		return
 	}
+	// The class's annotations and its methods' are orig's: info has
+	// jSpecify's as its report level makes them for nullability.
+	info := t.javaView(orig)
 	cls.JVMMethods = make(map[string]uint16, len(info.Methods))
 	for _, m := range info.Methods {
 		cls.JVMMethods[m.Name+m.Desc] = m.Access
 	}
 	cls.StabilityInferred = info.StabilityInferred
-	cls.Deprecated = classFileDeprecation(info.Deprecated)
+	cls.Deprecated = classFileDeprecation(info.DeprecationAt(t.api))
 	cls.OptInLevel, cls.SubclassOptIn = info.OptInLevel, info.SubclassOptIn
 	cls.JavaSealed = info.Sealed
 	if info.Sealed && len(info.Permitted) > 0 {
@@ -369,7 +391,8 @@ func (t *classTable) load(cls *types.ClassSym) {
 	}
 	cls.RecordComponents = info.RecordComponents
 	cls.MustUseReturnValues = slices.ContainsFunc(info.Invisible, mustUseAnnotation) || slices.ContainsFunc(info.Visible, mustUseAnnotation)
-	for _, a := range slices.Concat(info.Invisible, info.Visible) {
+	cls.ValueBased = slices.Contains(info.Visible, "Ljdk/internal/ValueBased;") || slices.Contains(info.Invisible, "Ljdk/internal/ValueBased;")
+	for _, a := range slices.Concat(orig.Invisible, orig.Visible) {
 		if strings.HasPrefix(a, "L") && strings.HasSuffix(a, ";") {
 			if c := t.class(a[1 : len(a)-1]); c != nil {
 				cls.Annotations = append(cls.Annotations, c)
@@ -459,10 +482,17 @@ func (t *classTable) load(cls *types.ClassSym) {
 	samePkg := cls.PackagePrivate || !jdkPackage(cls.Name) || t.cp != nil && (t.cp.IsSource(cls.Name) || t.cp.Friend(cls.Name))
 	if info.Super != "" {
 		cls.Super = t.class(info.Super)
+		if cls.Super == nil {
+			if m := t.javaMissingClass(info.Super); m != nil {
+				cls.MissingJavaSupers = append(cls.MissingJavaSupers, m)
+			}
+		}
 	}
 	for _, name := range info.Interfaces {
 		if i := t.class(name); i != nil {
 			cls.Interfaces = append(cls.Interfaces, i)
+		} else if m := t.javaMissingClass(name); m != nil {
+			cls.MissingJavaSupers = append(cls.MissingJavaSupers, m)
 		}
 	}
 	// A nested class that isn't static is an inner class, as a Kotlin
@@ -481,7 +511,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 		cls.SourceOuter = t.class(info.Inner.Outer)
 	}
 	// jSpecify's null-marked code: the class's members' by default.
-	classMarked := t.javaTypes && t.nullMarkedClass(cls, info)
+	classMarked := t.javaTypes && !t.defaultsDisabled() && t.nullMarkedClass(cls.Name, info)
 	if info.Sig != "" || len(outer) > 0 {
 		t.classSignature(cls, info.Sig, outer, info.BoundAnnotations, info.TypeNulls, classMarked)
 	}
@@ -501,13 +531,18 @@ func (t *classTable) load(cls *types.ClassSym) {
 	var scopes []jsr305Scope // the defaults of JSR-305's qualifier around the members
 	if t.javaTypes {
 		scopes = t.jsr305Scopes(info)
+		t.warnTypeParams(cls.TypeParams[:len(cls.TypeParams)-cls.OuterParams], info.BoundAnnotations, scopes)
 	}
-	for _, m := range info.Methods {
+	supers := sync.OnceValue(func() map[string][]superMethod { return t.superMethods(info) })
+	for mi, m := range info.Methods {
 		if m.Default != nil && info.Access&classfile.AccAnnotation != 0 {
 			if cls.AnnotationDefaults == nil {
 				cls.AnnotationDefaults = map[string]*classfile.ElementValue{}
 			}
 			cls.AnnotationDefaults[m.Name] = m.Default
+		}
+		if info.Access&classfile.AccAnnotation != 0 && m.Access&(classfile.AccStatic|classfile.AccSynthetic) == 0 && strings.HasPrefix(m.Desc, "()") {
+			cls.AnnotationOrder = append(cls.AnnotationOrder, m.Name)
 		}
 		if m.Access&(classfile.AccSynthetic|classfile.AccBridge) != 0 {
 			continue
@@ -539,7 +574,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 			// Kotlin does: outer.Inner(x) passes it.
 			f.Params = f.Params[1:]
 		}
-		marked := t.javaTypes && (m.NullMarked > 0 || m.NullMarked == 0 && classMarked)
+		marked := t.javaTypes && (m.NullMarked > 0 && !t.defaultsDisabled() || m.NullMarked == 0 && classMarked)
 		if sig != "" {
 			ok = t.methodSignature(f, cls, sig, len(f.Params), m.BoundAnnotations, m.TypeNulls, marked)
 		}
@@ -549,7 +584,8 @@ func (t *classTable) load(cls *types.ClassSym) {
 		// javac leaves out synthetic parameters, which come first.
 		off := len(f.Params) - len(m.ParamAnnotations)
 		if t.javaTypes {
-			t.enhanceMethod(f, m, off, varargs, marked)
+			t.enhanceMethod(f, m, off, varargs, marked, scopes)
+			t.mergeOverridden(f, m, supers)
 		} else if m.Access&classfile.AccAbstract != 0 {
 			// An abstract method's parameter of a type parameter's type
 			// that is annotated as not null is a T & Any: the lambda for
@@ -583,10 +619,13 @@ func (t *classTable) load(cls *types.ClassSym) {
 		}
 		f.Unsupported = !ok || !vok
 		f.Abstract = m.Access&classfile.AccAbstract != 0
-		f.Annotations, f.Deprecated = m.Annotations, classFileDeprecation(m.Deprecated)
-		f.ReturnValue = t.javaReturnValue(cls, f, m.Annotations)
+		f.Polymorphic = varargs && m.Access&classfile.AccNative != 0 && strings.HasPrefix(m.Desc, "([Ljava/lang/Object;)") &&
+			(cls.Name == "java/lang/invoke/MethodHandle" || cls.Name == "java/lang/invoke/VarHandle")
+		d, deprHidden := t.memberDeprecation(&m)
+		f.Annotations, f.Deprecated = orig.Methods[mi].Annotations, classFileDeprecation(d)
+		f.ReturnValue = t.javaReturnValue(cls, f, f.Annotations)
 		// @kotlin.Deprecated(level = HIDDEN) hides a Java method from calls.
-		f.Hidden = m.Hidden
+		f.Hidden = deprHidden
 		hideJDK(cls.Name, f)
 		if m.Name == "toString" && len(f.Params) == 0 && kotlinMapped[cls.Name] {
 			// Kotlin sees these classes as Kotlin types, whose toString is
@@ -645,6 +684,9 @@ func (t *classTable) load(cls *types.ClassSym) {
 		cls.Methods["toChar"] = append(cls.Methods["toChar"], &types.FunSym{Name: "toChar", Owner: cls, Ret: types.CharType,
 			Builtin: types.ToChar, Desc: "()C", Resolved: true, Deprecated: &numberToCharDeprecation})
 	}
+	if info.Access&classfile.AccEnum != 0 && cls.Entries == nil {
+		cls.Entries = []string{} // an enum, even without entries
+	}
 	for _, fd := range info.Fields {
 		pkgPrivate := samePkg && packagePrivate(fd.Access)
 		if fd.Access&classfile.AccStatic == 0 && (fd.Access&(classfile.AccPublic|classfile.AccProtected) != 0 || pkgPrivate) && fd.Access&classfile.AccSynthetic == 0 {
@@ -663,9 +705,9 @@ func (t *classTable) load(cls *types.ClassSym) {
 					prev.Ambiguous = true
 					continue
 				}
-				cls.JavaFields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, javaFieldType(ft), classMarked), WarnNull: t.fieldWarnNull(fd, ft, scopes), Kind: types.Prop, Owner: cls, Resolved: true, Final: true,
+				cls.JavaFields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, javaFieldType(ft), classMarked, scopes), WarnNull: t.fieldWarnNull(fd, ft, scopes), WarnMut: t.fieldWarnMut(fd, ft), Kind: types.Prop, Owner: cls, Resolved: true, Final: true,
 					JvmField: true, Mutable: fd.Access&classfile.AccFinal == 0, Protected: fd.Access&classfile.AccProtected != 0, PackagePrivate: pkgPrivate,
-					Deprecated: classFileDeprecation(fd.Deprecated)}
+					Deprecated: t.fieldDeprecation(&fd)}
 			}
 			continue
 		}
@@ -686,7 +728,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 					if static {
 						kind = types.Static
 					}
-					cls.JavaHidden.Fields = append(cls.JavaHidden.Fields, &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, javaFieldType(ft), classMarked), Kind: kind,
+					cls.JavaHidden.Fields = append(cls.JavaHidden.Fields, &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, javaFieldType(ft), classMarked, scopes), Kind: kind,
 						Owner: cls, Resolved: true, Final: true, JvmField: true, Mutable: fd.Access&classfile.AccFinal == 0,
 						Constant: fieldConstant(fd), PackagePrivate: packagePrivate(fd.Access)})
 				}
@@ -702,9 +744,9 @@ func (t *classTable) load(cls *types.ClassSym) {
 			continue
 		}
 		if ok && ft.K != types.Unit {
-			cls.Fields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, ft, classMarked), WarnNull: t.fieldWarnNull(fd, ft, scopes), Kind: types.Static, Owner: cls, Resolved: true,
+			cls.Fields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, ft, classMarked, scopes), WarnNull: t.fieldWarnNull(fd, ft, scopes), WarnMut: t.fieldWarnMut(fd, ft), Kind: types.Static, Owner: cls, Resolved: true,
 				Constant: fieldConstant(fd), Mutable: fd.Access&classfile.AccFinal == 0, PackagePrivate: pkgPrivate,
-				Protected: fd.Access&classfile.AccProtected != 0, MaybeConst: fd.MaybeConstant, ConstReads: fd.KotlinReads, Deprecated: classFileDeprecation(fd.Deprecated)}
+				Protected: fd.Access&classfile.AccProtected != 0, MaybeConst: fd.MaybeConstant, ConstReads: fd.KotlinReads, Deprecated: t.fieldDeprecation(&fd)}
 		}
 		if fd.Access&classfile.AccEnum != 0 {
 			cls.Entries = append(cls.Entries, fd.Name)
@@ -724,17 +766,23 @@ func javaFieldType(ft types.Type) types.Type {
 
 // fieldNullability returns the type ft of field fd as its annotations
 // make it, and its type annotations, under Library.JavaTypes, in
-// jSpecify's null-marked code if marked. A java.lang.Long that isn't null
-// stays a platform type: the field holds the box, not a Long.
-func (t *classTable) fieldNullability(fd classfile.Member, ft types.Type, marked bool) types.Type {
+// jSpecify's null-marked code if marked, and the JSR-305 nicknames and
+// defaults of level strict, those of scopes among them. A java.lang.Long
+// that isn't null stays a platform type: the field holds the box, not a
+// Long.
+func (t *classTable) fieldNullability(fd classfile.Member, ft types.Type, marked bool, scopes []jsr305Scope) types.Type {
 	if !t.javaTypes {
 		return ft
 	}
 	decl := classfile.Nullability(fd.Annotations, fd.When)
 	array := arrayDepth(ft)
 	as := append(t.withoutTypeAnnotations(decl, array), topTypeNulls(fd.TypeNulls, classfile.TargetField, 0)...)
-	e := enhance(as, ft)
-	u := t.typeUseOf(fd.TypeNulls, classfile.TargetField, 0, decl, array, false, marked)
+	scopes = t.withTopDefaults(scopes, topTypeNulls(fd.TypeNulls, classfile.TargetField, 0))
+	if fd.Access&classfile.AccEnum == 0 {
+		as, _ = t.withStrict(as, withUnknown(warnAnnotations(decl, topTypeNulls(fd.TypeNulls, classfile.TargetField, 0), ft), fd.When), scopes, "FIELD", ft)
+	}
+	e := enhance(as, withMutability(as, ft))
+	u := t.typeUseOf(fd.TypeNulls, classfile.TargetField, 0, decl, array, false, marked, scopes)
 	if u.active() {
 		u.topKind = nullKindOf(as)
 		e = u.apply(e, nil, true)
@@ -747,14 +795,30 @@ func (t *classTable) fieldNullability(fd classfile.Member, ft types.Type, marked
 
 // enhanceMethod gives the result and parameters of Java method f, of
 // class file member m, the types its nullability annotations and type
-// annotations make them, in jSpecify's null-marked code if marked:
-// m.ParamAnnotations are those of f.Params from off.
-func (t *classTable) enhanceMethod(f *types.FunSym, m classfile.Member, off int, varargs, marked bool) {
+// annotations make them, in jSpecify's null-marked code if marked, and
+// its JSR-305 nicknames and defaults of level strict, those of scopes
+// among them: m.ParamAnnotations are those of f.Params from off.
+func (t *classTable) enhanceMethod(f *types.FunSym, m classfile.Member, off int, varargs, marked bool, scopes []jsr305Scope) {
+	if own := t.jsr305Defaults(m.Annotations); own != nil {
+		scopes = append([]jsr305Scope{own}, scopes...)
+	}
 	decl := classfile.Nullability(m.Annotations, m.When)
 	array := arrayDepth(f.Ret)
 	as := append(t.withoutTypeAnnotations(decl, array), topTypeNulls(m.TypeNulls, classfile.TargetReturn, 0)...)
-	f.Ret = enhanceSignature(as, f.Ret)
-	if u := t.typeUseOf(m.TypeNulls, classfile.TargetReturn, 0, decl, array, false, marked && m.Name != "<init>"); u.active() {
+	rscopes := t.withTopDefaults(scopes, topTypeNulls(m.TypeNulls, classfile.TargetReturn, 0))
+	if m.Name != "<init>" {
+		var flexible bool
+		as, flexible = t.withStrict(as, retWarnAnnotations(m, f.Ret), rscopes, "METHOD", f.Ret)
+		// @Nonnull(when = UNKNOWN), and a JSR-305 qualifier of level
+		// strict that stands for it, keep a platform type that inherits
+		// nothing from the methods it overrides (FORCE_FLEXIBILITY).
+		f.MergedRet = f.MergedRet || f.Ret.P && (flexible || m.When == "UNKNOWN")
+	}
+	if m.Name != "<init>" {
+		f.WarnRetMut = warnMutOf(as, f.Ret)
+	}
+	f.Ret = enhanceSignature(as, withMutability(as, f.Ret))
+	if u := t.typeUseOf(m.TypeNulls, classfile.TargetReturn, 0, decl, array, false, marked && m.Name != "<init>", rscopes); u.active() {
 		u.topKind = nullKindOf(as)
 		f.MarkedRet = u.marked && u.topKind == nullNone
 		f.Ret = u.apply(f.Ret, nil, true)
@@ -773,7 +837,7 @@ func (t *classTable) enhanceMethod(f *types.FunSym, m classfile.Member, off int,
 			// its elements', which the parameter's type is, but for a
 			// type annotation, which javac writes on the elements, as
 			// jSpecify's.
-			u := t.typeUseOf(m.TypeNulls, classfile.TargetParam, j, as, arrayDepth(pt)+1, true, marked)
+			u := t.typeUseOf(m.TypeNulls, classfile.TargetParam, j, as, arrayDepth(pt)+1, true, marked, t.paramScopes(m, j, off, scopes))
 			if u.active() {
 				if e := u.apply(pt, nil, false); !e.IsPrimitive() || pt.IsPrimitive() {
 					p.Type = e
@@ -784,8 +848,11 @@ func (t *classTable) enhanceMethod(f *types.FunSym, m classfile.Member, off int,
 		array := arrayDepth(pt)
 		decl := as
 		as = append(t.withoutTypeAnnotations(decl, array), topTypeNulls(m.TypeNulls, classfile.TargetParam, j)...)
-		e := enhanceSignature(as, pt)
-		if u := t.typeUseOf(m.TypeNulls, classfile.TargetParam, j, decl, array, false, marked); u.active() {
+		var flexible bool
+		as, flexible = t.withStrict(as, paramWarnAnnotations(m, j, off, pt), t.paramScopes(m, j, off, scopes), "PARAMETER", pt)
+		p.Merged = p.Merged || pt.P && (flexible || j-off >= 0 && paramWhen(m, j-off) == "UNKNOWN")
+		e := enhanceSignature(as, withMutability(as, pt))
+		if u := t.typeUseOf(m.TypeNulls, classfile.TargetParam, j, decl, array, false, marked, t.paramScopes(m, j, off, scopes)); u.active() {
 			u.topKind = nullKindOf(as)
 			e = u.apply(e, nil, true)
 		}
@@ -798,26 +865,211 @@ func (t *classTable) enhanceMethod(f *types.FunSym, m classfile.Member, off int,
 	}
 }
 
+// superMethod is a method of a supertype's class file, of class name.
+type superMethod struct {
+	name string
+	info *classfile.Info
+	m    classfile.Member
+}
+
+// superMethods returns the methods of the supertypes of the class of
+// info, as far as the class path has them, that a method of it can
+// override, by name and descriptor.
+func (t *classTable) superMethods(info *classfile.Info) map[string][]superMethod {
+	out := map[string][]superMethod{}
+	seen := map[string]bool{}
+	queue := append([]string{info.Super}, info.Interfaces...)
+	for k := 0; k < len(queue) && k < 64; k++ {
+		name := queue[k]
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		s, err := t.loadJava(name)
+		if err != nil {
+			continue
+		}
+		queue = append(append(queue, s.Super), s.Interfaces...)
+		for _, m := range s.Methods {
+			if m.Access&(classfile.AccStatic|classfile.AccPrivate|classfile.AccSynthetic|classfile.AccBridge) == 0 && m.Name != "<init>" {
+				out[m.Name+m.Desc] = append(out[m.Name+m.Desc], superMethod{name, s, m})
+			}
+		}
+	}
+	return out
+}
+
+// mergeOverridden merges the nullability of the result and parameters of
+// Java method f, of class file member m, with that of the methods it
+// overrides, those of supers with its name and descriptor, as K2 does: a
+// parameter that one of them annotates otherwise is a platform type, and
+// so is a nullable result where one of them returns a non-null one. Such
+// a type inherits no nullability from them (see enhancedOverrides).
+// androidx's FileProvider.insert(@NonNull Uri, @NonNull ContentValues),
+// overriding ContentProvider's insert(@NonNull Uri, @Nullable
+// ContentValues), takes a ContentValues!.
+func (t *classTable) mergeOverridden(f *types.FunSym, m classfile.Member, supers func() map[string][]superMethod) {
+	if f.Static || m.Name == "<init>" || m.Access&classfile.AccPrivate != 0 {
+		return
+	}
+	definite := func(t types.Type) bool { return !t.P && !t.IsPrimitive() && t.K != types.Invalid && t.K != types.Unit }
+	ret := definite(f.Ret) && f.Ret.N
+	params := false
+	for _, p := range f.Params {
+		params = params || definite(p.Type)
+	}
+	if !ret && !params {
+		return
+	}
+	for _, s := range supers()[m.Name+m.Desc] {
+		m2 := s.m
+		// Unannotated types of null-marked code aren't null, but for a
+		// type parameter's, which the descriptor can't tell apart, and
+		// Object's equals's parameter.
+		marked := m2.Sig == "" && m.Name+m.Desc != "equals(Ljava/lang/Object;)Z" &&
+			!t.defaultsDisabled() && (m2.NullMarked > 0 || m2.NullMarked == 0 && t.nullMarkedClass(s.name, s.info))
+		kind := func(as []string) nullKind {
+			if k := nullKindOf(as); k != nullNone || !marked {
+				return k
+			}
+			return nullNotNull
+		}
+		// Its JSR-305 nicknames and defaults of level strict, which can
+		// be there only with -Xjsr305 or @UnderMigration.
+		var scopes []jsr305Scope
+		if !t.jsr.Default() {
+			scopes = t.jsr305Scopes(s.info)
+			if own := t.jsr305Defaults(m2.Annotations); own != nil {
+				scopes = append([]jsr305Scope{own}, scopes...)
+			}
+		}
+		strict := func(as, warnAs []string, pos string, typ types.Type) []string {
+			as, _ = t.withStrict(as, warnAs, scopes, pos, typ)
+			return as
+		}
+		if ret && kind(strict(append(classfile.Nullability(m2.Annotations, m2.When), topTypeNulls(m2.TypeNulls, classfile.TargetReturn, 0)...), retWarnAnnotations(m2, platform(f.Ret)), "METHOD", platform(f.Ret))) == nullNotNull {
+			f.Ret, f.MergedRet = platform(f.Ret), true
+			ret = false
+		}
+		off := len(f.Params) - len(m2.ParamAnnotations)
+		for j, p := range f.Params {
+			if !definite(p.Type) {
+				continue
+			}
+			var as []string
+			if i := j - off; i >= 0 && i < len(m2.ParamAnnotations) {
+				as = classfile.Nullability(m2.ParamAnnotations[i], paramWhen(m2, i))
+			}
+			if k := kind(strict(append(as, topTypeNulls(m2.TypeNulls, classfile.TargetParam, j)...), paramWarnAnnotations(m2, j, off, p.Type), "PARAMETER", platform(p.Type))); k == nullNotNull && p.Type.N || k == nullNullable && !p.Type.N {
+				p.Type, p.Merged = platform(p.Type), true
+			}
+		}
+	}
+}
+
+// platform returns t, a Java method's enhanced type, as the platform type
+// it is without the annotation at its top.
+func platform(t types.Type) types.Type {
+	t = t.Platform()
+	t.F = false
+	return t
+}
+
 // warnSignature sets the nullability, for warnings, of the result and
 // parameters of Java method f, of class file member m, whose parameters'
 // annotations are those of f.Params from off: see warnNull.
 func (t *classTable) warnSignature(f *types.FunSym, m classfile.Member, off int, varargs bool, scopes []jsr305Scope) {
+	// A method's type parameters' bounds are by its class's defaults,
+	// not its own, as K2 reads them.
+	t.warnTypeParams(f.TypeParams, m.BoundAnnotations, scopes)
 	own := t.jsr305Defaults(m.Annotations)
 	if own != nil {
 		scopes = append([]jsr305Scope{own}, scopes...)
 	}
 	if f.Ret.P && m.Name != "<init>" {
-		f.WarnRet = t.warnNull(retWarnAnnotations(m, f.Ret), scopes, "METHOD", f.Ret.IsParam())
+		rscopes := t.withTopDefaults(scopes, topTypeNulls(m.TypeNulls, classfile.TargetReturn, 0))
+		f.WarnRet = t.warnNull(retWarnAnnotations(m, f.Ret), rscopes, "METHOD", f.Ret.IsParam())
 	}
 	for j, p := range f.Params {
 		if !p.Type.P || varargs && j == len(f.Params)-1 {
 			continue
 		}
 		as := paramWarnAnnotations(m, j, off, p.Type)
-		p.WarnNull = t.warnNull(as, scopes, "PARAMETER", p.Type.IsParam())
-		p.WarnArg = p.WarnNull == types.WarnNone && classTypeParam(p.Type) && t.warnAsArg(as, scopes, "PARAMETER")
-		p.WarnElems = t.warnElems(p.Type, p.WarnNull, m.TypeNulls, j, scopes)
+		pscopes := t.paramScopes(m, j, off, scopes)
+		p.WarnNull = t.warnNull(as, pscopes, "PARAMETER", p.Type.IsParam())
+		p.WarnArg = p.WarnNull == types.WarnNone && p.Type.K == types.TypeParam && t.warnAsArg(as, pscopes, "PARAMETER")
+		p.WarnElems = t.warnElems(p.Type, p.WarnNull, m.TypeNulls, j, pscopes)
 	}
+}
+
+// warnTypeParams sets the bounds, for warnings, of Java type parameters
+// tps, whose bounds' annotations are bounds, by the defaults of the
+// declarations around them, scopes (types.TypeParamSym.WarnBound): in
+// code null-marked by annotations kotlinc only warns by, a bound that
+// isn't annotated nullable or unspecified, nor another type parameter,
+// isn't null.
+func (t *classTable) warnTypeParams(tps []*types.TypeParamSym, bounds [][]string, scopes []jsr305Scope) {
+	if len(tps) == 0 || !t.warnAsArg(nil, scopes, "PARAMETER") {
+		return
+	}
+	for i, tp := range tps {
+		var as []string
+		if i < len(bounds) {
+			as = bounds[i]
+		}
+		_, nullable := boundNullability(as)
+		switch {
+		case nullable || slices.Contains(as, chromiumNullable):
+			tp.WarnBound = types.WarnNullable
+		case slices.Contains(as, jsr305Unknown) || nullKindOf(as) == nullUnspecified:
+		case slices.Contains(as, chromiumNonNull) || len(tp.Bounds) == 0 || tp.Bounds[0].K != types.TypeParam:
+			tp.WarnBound = types.WarnNotNull
+		}
+	}
+}
+
+// paramScopes returns scopes, the defaults of JSR-305's qualifier around
+// Java method m, with those among the annotations of its parameter j,
+// whose m.ParamAnnotations are those of its parameters from off, first:
+// as K2's enhanceValueParameter, a parameter's own default annotation is
+// a default for its type, and so is a type annotation on the top of its
+// type (see withTopDefaults).
+func (t *classTable) paramScopes(m classfile.Member, j, off int, scopes []jsr305Scope) []jsr305Scope {
+	scopes = t.withTopDefaults(scopes, topTypeNulls(m.TypeNulls, classfile.TargetParam, j))
+	i := j - off
+	if i < 0 || i >= len(m.ParamAnnotations) {
+		return scopes
+	}
+	if own := t.jsr305Defaults(m.ParamAnnotations[i]); own != nil {
+		return append([]jsr305Scope{own}, scopes...)
+	}
+	return scopes
+}
+
+// withTopDefaults returns scopes with the defaults of JSR-305's qualifier
+// among top, the type annotations on the top of a Java declaration's type,
+// first: a default that is a type annotation only, as a
+// @TypeQualifierDefault(TYPE_USE) @NullableApi on a method's result,
+// which javac writes on the type rather than the method, is the type's
+// own, as it is in a Java source.
+func (t *classTable) withTopDefaults(scopes []jsr305Scope, top []string) []jsr305Scope {
+	if len(top) == 0 {
+		return scopes
+	}
+	if own := t.jsr305Defaults(top); own != nil {
+		return append([]jsr305Scope{own}, scopes...)
+	}
+	return scopes
+}
+
+// fieldWarnMut returns the mutability, for warnings, that the
+// annotations of report level warn of Java field fd give its collection
+// type ft (see types.WarnMut).
+func (t *classTable) fieldWarnMut(fd classfile.Member, ft types.Type) types.WarnMut {
+	if !t.javaTypes {
+		return types.WarnMutNone
+	}
+	return warnMutOf(append(slices.Clip(fd.Annotations), topTypeNulls(fd.TypeNulls, classfile.TargetField, 0)...), ft)
 }
 
 // fieldWarnNull returns the nullability, for warnings, of Java field fd:
@@ -826,8 +1078,8 @@ func (t *classTable) fieldWarnNull(fd classfile.Member, ft types.Type, scopes []
 	if !t.javaTypes || fd.Access&classfile.AccEnum != 0 || len(scopes) == 0 && len(fd.Annotations) == 0 && len(fd.TypeNulls) == 0 {
 		return types.WarnNone
 	}
-	as := warnAnnotations(classfile.Nullability(fd.Annotations, fd.When), topTypeNulls(fd.TypeNulls, classfile.TargetField, 0), ft)
-	return t.warnNull(as, scopes, "FIELD", ft.IsParam())
+	as := withUnknown(warnAnnotations(classfile.Nullability(fd.Annotations, fd.When), topTypeNulls(fd.TypeNulls, classfile.TargetField, 0), ft), fd.When)
+	return t.warnNull(as, t.withTopDefaults(scopes, topTypeNulls(fd.TypeNulls, classfile.TargetField, 0)), "FIELD", ft.IsParam())
 }
 
 // paramWhen returns the when element of the JSR-305 @Nonnull of method
@@ -846,8 +1098,7 @@ func paramWhen(m classfile.Member, i int) string {
 // makes it (classfile.Nullability). The other JSR-305 annotations that
 // say what a type is, its nicknames (TypeQualifierNickname) and defaults
 // (TypeQualifierDefault), such as Spring's @NonNullApi, androidx's
-// RecentlyNonNull and RecentlyNullable, and Vert.x's @Nullable, only warn
-// by default: they leave platform types as they are, and give them the
+// RecentlyNonNull and RecentlyNullable, only warn by default: they leave platform types as they are, and give them the
 // nullability kotlinc's warnings judge them by (see jsr305.go).
 var javaNullability = func() map[string]bool {
 	m := map[string]bool{}
@@ -866,11 +1117,42 @@ var javaNullability = func() map[string]bool {
 		"org/checkerframework/checker/nullness/compatqual/NullableDecl", "edu/umd/cs/findbugs/annotations/Nullable",
 		"edu/umd/cs/findbugs/annotations/CheckForNull", "edu/umd/cs/findbugs/annotations/PossiblyNull",
 		"io/reactivex/annotations/Nullable", "io/reactivex/rxjava3/annotations/Nullable",
-		"org/jspecify/annotations/Nullable", "org/jspecify/nullness/Nullable", "jakarta/annotation/Nullable"} {
+		"org/jspecify/annotations/Nullable", "org/jspecify/nullness/Nullable", "jakarta/annotation/Nullable",
+		"io/vertx/codegen/annotations/Nullable"} {
 		m["L"+n+";"] = false
 	}
+	m[jsr305StrictNotNull], m[jsr305StrictNullable] = true, false
 	return m
 }()
+
+// The descriptors that stand for JSR-305 nicknames and defaults of report
+// level strict among the nullability annotations of a Java declaration's
+// type (see withStrict), which no class has.
+const (
+	jsr305StrictNotNull  = "L!jsr305/NotNull;"
+	jsr305StrictNullable = "L!jsr305/Nullable;"
+)
+
+// withStrict returns as, the nullability annotations that make the
+// platform type typ of a Java declaration at position pos (see
+// jsr305Null), with the nullability that its annotations warnAs and the
+// defaults of scopes of JSR-305 of report level strict give it, if as
+// says none.
+// It also reports whether they force it to stay a platform type (see
+// strictNull).
+func (t *classTable) withStrict(as, warnAs []string, scopes []jsr305Scope, pos string, typ types.Type) ([]string, bool) {
+	if !typ.P || len(scopes) == 0 && len(warnAs) == 0 || nullKindOf(as) != nullNone {
+		return as, false
+	}
+	null, flexible := t.strictNull(warnAs, scopes, pos, typ.IsParam())
+	switch null {
+	case types.WarnNotNull:
+		return append(slices.Clip(as), jsr305StrictNotNull), false
+	case types.WarnNullable:
+		return append(slices.Clip(as), jsr305StrictNullable), false
+	}
+	return as, flexible
+}
 
 // enhance returns platform type t as the nullability annotations among
 // as make it: non-null or nullable, or t itself with neither or both. A
@@ -922,9 +1204,10 @@ func enhanceSignature(as []string, t types.Type) types.Type {
 }
 
 // javaCollection reports whether t is a Java collection type, which is a
-// Kotlin mutable collection and its read-only one.
+// Kotlin mutable collection and its read-only one: not one a mutability
+// annotation makes the mutable one only (types.Type.Q).
 func javaCollection(t types.Type) bool {
-	return t.K == types.Class && t.C.ReadOnly != nil
+	return t.K == types.Class && t.C.ReadOnly != nil && !t.Q
 }
 
 // kotlinMapped are the Java classes that are Kotlin types, with Kotlin's
@@ -1165,6 +1448,8 @@ func (c *Checker) resolveImports() {
 				}
 				found = true
 			}
+			companions := len(user.CompanionFuns[simple]) > 0 || len(user.CompanionVars[simple]) > 0
+			found = found || companions // companion extensions, which companionImports finds
 			if found && !classifier {
 				if cls := ext.class(name); cls != nil {
 					// A friend module's class next to the program's
@@ -1175,7 +1460,7 @@ func (c *Checker) resolveImports() {
 				}
 			}
 			if found {
-				if c.importsOnlyHidden(user, simple) {
+				if !companions && c.importsOnlyHidden(user, simple) {
 					c.errorf(imp.P, "INVISIBLE_REFERENCE", "cannot access '%s': it is private in file", simple)
 				}
 				continue
@@ -1240,6 +1525,10 @@ func (c *Checker) resolveImports() {
 		if cls != nil || ta != nil || len(fs) > 0 || v != nil || len(gs) > 0 {
 			continue
 		}
+		if ext.kotlin && c.u.features.On(langfeat.CompanionExtensions) &&
+			(len(ext.pkgFunsWhere(pkg, simple, false, companionFuns, nil)) > 0 || len(ext.pkgCompanionVars(pkg, simple)) > 0) {
+			continue // a library's companion extensions, which companionLibImports finds
+		}
 		// A.b imports a member of a class or an object, or a nested class.
 		if owner := c.importOwner(pkg); owner != nil {
 			// As kotlinc, the classes the path goes through are
@@ -1288,7 +1577,7 @@ func (c *Checker) resolveImports() {
 		if pkg == "kotlin" && builtinFuns[simple] && alias == simple {
 			continue // import kotlin.arrayOfNulls: built in, imported by default
 		}
-		if a := c.lookupAlias(pkg); a != nil && !imp.Star && strings.Contains(pkg, ".") {
+		if a := c.lookupAlias(pkg); a != nil && !imp.Star && (strings.Contains(pkg, ".") || !c.u.isPackage(pkg)) {
 			if c.aliasClass(a) != nil {
 				c.checkAliasVisible(a, imp.P)
 			}
@@ -1531,7 +1820,9 @@ func (c *Checker) findClassifier(name string) classifier {
 		return nested
 	}
 	k, ok := c.classCache[name]
-	if !ok {
+	if c.skipClassifier != nil {
+		k = c.findClassifier1(name)
+	} else if !ok {
 		k = c.findClassifier1(name)
 		c.classCache[name] = k
 	}
@@ -1564,6 +1855,9 @@ func (c *Checker) findClassifier1(name string) classifier {
 	// HIDDEN, imported explicitly or not, as K2's: its use is an error.
 	var hidden classifier
 	visible := func(k classifier) bool {
+		if c.skipClassifier != nil && c.skipClassifier(k) {
+			return false
+		}
 		if c.privateElsewhere(k) || hiddenClass(k.cls) {
 			if hidden == (classifier{}) {
 				hidden = k
@@ -1605,11 +1899,26 @@ func (c *Checker) findClassifier1(name string) classifier {
 			return classifier{alias: a}
 		}
 	}
+	// The program's own classes in a default-imported package, as
+	// kotlin.RichError of a program compiled with -Xallow-kotlin-package.
+	for _, pkg := range defaultPackages {
+		if p := c.u.Pkgs[pkg]; p != nil && p != c.pkg && !c.renamedAway(p.Name, name) {
+			if cls, ok := p.Classes[name]; ok && visible(classifier{cls: cls}) {
+				return classifier{cls: cls}
+			}
+			if a, ok := p.Aliases[name]; ok && visible(classifier{alias: a}) {
+				return classifier{alias: a}
+			}
+		}
+	}
 	if cls := c.extClass(name); cls != nil && visible(classifier{cls: cls}) {
 		return classifier{cls: cls}
 	}
 	if a := c.extAlias(name); a != nil {
 		return classifier{alias: a}
+	}
+	if name == "NonError" && c.richErrors() && !c.renamedAway("kotlin", name) {
+		return classifier{cls: c.nonErrorClass()}
 	}
 	return hidden
 }
@@ -1929,10 +2238,37 @@ func (c *Checker) extCalleesFor(name string, rt types.Type, x *syntax.Call) []ca
 			return out
 		}
 	}
+	// Those declared in the classes of lambdas' implicit receivers, the
+	// innermost first, with that receiver as their dispatch receiver:
+	// SelectBuilder's SelectClause1<Q>.invoke in select { d.onAwait { } },
+	// and the delegate's in with(delegate) { calculate() } in an override
+	// of the member extension calculate. Those of receivers outside the
+	// class come after its own.
+	recvExts := func(outer bool) []callee {
+		for i := len(c.recvs) - 1; i >= 0; i-- {
+			r := &c.recvs[i]
+			if r.outer != outer {
+				continue
+			}
+			rt := c.scope.narrowed(r.sym).NonNull()
+			if cls := c.classOf(rt); cls != nil && c.mayHaveMemberExts(cls) {
+				if out := fits(memberExtMethods(cls, name)); len(out) > 0 {
+					for j := range out {
+						out[j].dispatchRecv = r
+						out[j].recv = c.memberSubst(rt, out[j].f.Owner) // Builder<R>'s R
+					}
+					return out
+				}
+			}
+		}
+		return nil
+	}
+	if out := recvExts(false); len(out) > 0 {
+		return out
+	}
 	if c.cls != nil {
-		// Extensions declared in the enclosing class come first: their
-		// dispatch receiver is the innermost implicit receiver after the
-		// lambdas'.
+		// Then those declared in the enclosing class: their dispatch
+		// receiver is the innermost implicit receiver after the lambdas'.
 		if out := typedFits(memberExtMethods(c.cls, name)); len(out) > 0 {
 			c.captureThis()
 			for j := range out {
@@ -1947,21 +2283,8 @@ func (c *Checker) extCalleesFor(name string, rt types.Type, x *syntax.Call) []ca
 			}
 		}
 	}
-	// Those declared in the classes of lambdas' implicit receivers, the
-	// innermost first, with that receiver as their dispatch receiver:
-	// SelectBuilder's SelectClause1<Q>.invoke in select { d.onAwait { } }.
-	for i := len(c.recvs) - 1; i >= 0; i-- {
-		r := &c.recvs[i]
-		rt := c.scope.narrowed(r.sym).NonNull()
-		if cls := c.classOf(rt); cls != nil && c.mayHaveMemberExts(cls) {
-			if out := fits(memberExtMethods(cls, name)); len(out) > 0 {
-				for j := range out {
-					out[j].dispatchRecv = r
-					out[j].recv = c.memberSubst(rt, out[j].f.Owner) // Builder<R>'s R
-				}
-				return out
-			}
-		}
+	if out := recvExts(true); len(out) > 0 {
+		return out
 	}
 	for _, mi := range c.memberImportsOf(name) {
 		if mi.owner.Object {
@@ -2091,6 +2414,9 @@ func (c *Checker) extProp(x *syntax.Member, rt types.Type) (types.Type, bool) {
 			if !c.recvFits(rt, s.Apply(g.Recv)) {
 				continue // nor is its type inferred, which may be in progress
 			}
+			if !c.recvTakes(rt, s.Apply(g.Recv)) {
+				continue // { 8 }.p of (() -> String).p: none applicable
+			}
 			ensureFun(g)
 			seen := g.Owner != nil || !g.Private || c.canSee(syntax.Private, nil, g.Facade)
 			if best == nil || seen && !bestSeen || seen == bestSeen && c.subtype(s.Apply(g.Recv), bestSub.Apply(best.Recv)) {
@@ -2103,9 +2429,32 @@ func (c *Checker) extProp(x *syntax.Member, rt types.Type) (types.Type, bool) {
 	if pkg, simple, ok := pluginQualified(c, x.Name); ok {
 		fits(c.u.ext.pkgExtProps(pkg, simple))
 	}
-	// Those declared in the class the code is in come first, then those of
-	// the objects in scope, and imported ones of objects.
+	// Those declared in the classes of the implicit receivers, the
+	// innermost first, with that receiver as their dispatch receiver:
+	// vico's MeasuringContext's Dp.pixels in with(context) { }. Those of
+	// the code in the class come before the class's, those around an
+	// object expression after.
 	var dispatch *types.ClassSym
+	var dispatchRecv *implicitRecv
+	recvs := func(outer bool) {
+		for i := len(c.recvs) - 1; i >= 0 && best == nil; i-- {
+			r := &c.recvs[i]
+			if r.outer != outer {
+				continue
+			}
+			t := c.scope.narrowed(r.sym).NonNull()
+			if cls := c.classOf(t); cls != nil && c.mayHaveMemberExts(cls) {
+				sub = func(g *types.FunSym) types.Subst { return c.memberSubst(t, g.Owner) }
+				if fits(memberExtProps(cls, x.Name)); best != nil {
+					dispatch, dispatchRecv = nil, r
+				}
+				sub = func(g *types.FunSym) types.Subst { return nil }
+			}
+		}
+	}
+	recvs(false)
+	// Then those declared in the class the code is in, then those of the
+	// objects in scope, and imported ones of objects.
 	if c.cls != nil && best == nil {
 		sub = func(g *types.FunSym) types.Subst { return c.memberSubst(c.cls.This(), g.Owner) }
 		if fits(memberExtProps(c.cls, x.Name)); best != nil {
@@ -2119,21 +2468,8 @@ func (c *Checker) extProp(x *syntax.Member, rt types.Type) (types.Type, bool) {
 			}
 		}
 	}
-	// Then those declared in the classes of the implicit receivers, the
-	// innermost first, with that receiver as their dispatch receiver:
-	// vico's MeasuringContext's Dp.pixels in with(context) { }.
-	var dispatchRecv *implicitRecv
-	for i := len(c.recvs) - 1; i >= 0 && best == nil; i-- {
-		r := &c.recvs[i]
-		t := c.scope.narrowed(r.sym).NonNull()
-		if cls := c.classOf(t); cls != nil && c.mayHaveMemberExts(cls) {
-			sub = func(g *types.FunSym) types.Subst { return c.memberSubst(t, g.Owner) }
-			if fits(memberExtProps(cls, x.Name)); best != nil {
-				dispatch, dispatchRecv = nil, r
-			}
-			sub = func(g *types.FunSym) types.Subst { return nil }
-		}
-	}
+	recvs(true)
+	amb := false
 	for _, mi := range c.memberImportsOf(x.Name) {
 		if mi.owner.Object && best == nil {
 			fits(memberExtProps(mi.owner, mi.name))
@@ -2152,9 +2488,11 @@ func (c *Checker) extProp(x *syntax.Member, rt types.Type) (types.Type, bool) {
 				}
 			}
 		}
+		amb = c.ambiguousExtProp(x, rt, best, c.userExtProps[x.Name])
 	}
 	if best == nil {
 		fits(c.pkg.ExtProps[x.Name])
+		amb = c.ambiguousExtProp(x, rt, best, c.pkg.ExtProps[x.Name])
 	}
 	for _, p := range c.userStars {
 		if best == nil {
@@ -2177,6 +2515,9 @@ func (c *Checker) extProp(x *syntax.Member, rt types.Type) (types.Type, bool) {
 		th := recvThis(dispatchRecv, x.P)
 		c.value(th, noWant)
 		x.DispatchThis = th
+	}
+	if amb {
+		return types.InvalidType, true // nor does a lambda's result infer a type
 	}
 	if len(best.TypeParams) == 0 {
 		if rt.HasVars() {
@@ -2205,6 +2546,26 @@ func (c *Checker) extProp(x *syntax.Member, rt types.Type) (types.Type, bool) {
 	}
 	c.notePlatformArgs(x, best.TypeParams, vars, sys)
 	return sys.final(vars.Apply(best.Ret)), true
+}
+
+// ambiguousExtProp reports x.name as ambiguous where best, which gs's
+// extension properties without type parameters took for a receiver of
+// type rt, is no more specific than another of them that takes it too:
+// { TODO() }.p of (() -> String).p and (() -> Unit).p.
+func (c *Checker) ambiguousExtProp(x *syntax.Member, rt types.Type, best *types.FunSym, gs []*types.FunSym) bool {
+	if best == nil || len(best.TypeParams) > 0 || best.Recv.IsParam() || rt.HasVars() {
+		return false
+	}
+	for _, g := range gs {
+		if g == best || deprecatedHidden(g) || len(g.TypeParams) > 0 || g.Recv.IsParam() {
+			continue
+		}
+		if c.recvFits(rt, g.Recv) && c.recvTakes(rt, g.Recv) && !c.subtype(best.Recv, g.Recv) {
+			c.errorf(x.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s", x.Name)
+			return true
+		}
+	}
+	return false
 }
 
 // lookupClass resolves a simple or qualified class name.
@@ -2236,6 +2597,14 @@ func (c *Checker) lookupClass(name string) *types.ClassSym {
 		}
 		if cls := c.u.ext.class(strings.ReplaceAll(name, ".", "/")); cls != nil {
 			return cls
+		}
+		// A nested type of a Kotlin collection type by its qualified name:
+		// kotlin.collections.Map.Entry.
+		for j := len(parts) - 1; j >= 2; j-- {
+			k := strings.Join(parts[:j], "/") + "." + strings.Join(parts[j:], ".")
+			if _, ok := collectionJVM[k]; ok {
+				return c.u.ext.kclass(k)
+			}
 		}
 		// A nested class of a class path class by its qualified name:
 		// java.util.AbstractMap.SimpleEntry.
@@ -2627,7 +2996,15 @@ func (c *Checker) qualifierValue(x syntax.Expr) bool {
 
 // noteQualifierSafe records safe call x whose receiver qualifierValue
 // reported, which K2 also warns of as UNNECESSARY_SAFE_CALL.
+//
+// K2 resolves the member on the error value, of type Unit, where it finds
+// none: kotlinc's UNRESOLVED_REFERENCE of FOO too.
 func (c *Checker) noteQualifierSafe(x *syntax.Member) {
+	p := x.P
+	if x.Dot.Line > 0 {
+		p = syntax.Pos{Line: x.Dot.Line, Col: x.Dot.Col + 2}
+	}
+	c.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference '%s' on receiver of type 'Unit'", x.Name)
 	if c.qualifierSafe == nil {
 		c.qualifierSafe = map[*syntax.Member]bool{}
 	}
@@ -2858,7 +3235,7 @@ func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*
 			continue
 		}
 		var fo *types.FunSym
-		if f.Ret.P && (isJavaClass(f.Owner) || f.Platform && f.Owner.Java != nil) && kotlinNonNullRet(f) {
+		if f.Ret.P && !f.MergedRet && (isJavaClass(f.Owner) || f.Platform && f.Owner.Java != nil) && kotlinNonNullRet(f) {
 			cp := *f
 			cp.Ret.P, cp.Ret.N = false, false
 			if cp.Ret.K == types.Class && cp.Ret.C.ReadOnly != nil && readOnlyRet(f, cp.Ret.C.ReadOnly) {
@@ -2866,8 +3243,13 @@ func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*
 			}
 			fo = &cp
 		}
-		inheritRet := fo == nil && f.Ret.P && f.Ret.K != types.Invalid
-		if !isJavaClass(f.Owner) || !inheritRet && !slices.ContainsFunc(f.Params, func(p *types.VarSym) bool { return p.Type.P }) {
+		inheritRet := fo == nil && f.Ret.P && !f.MergedRet && f.Ret.K != types.Invalid
+		// A Java collection result that no mutability annotation of its
+		// own makes read-only or mutable takes a read-only one from the
+		// methods it overrides, as K2 enhances it, at report level warn
+		// for warnings.
+		inheritMut := fo == nil && javaCollection(f.Ret) && (f.Ret.P || f.Ret.F) && f.WarnRetMut == types.WarnMutNone
+		if !isJavaClass(f.Owner) || !inheritRet && !inheritMut && !slices.ContainsFunc(f.Params, func(p *types.VarSym) bool { return p.Type.P }) {
 			if fo != nil {
 				if out == nil {
 					out = slices.Clone(ms)
@@ -2881,7 +3263,7 @@ func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*
 		// says so, else nullable if one does. Only an annotation's, not
 		// null-marked code's default nor the JDK's predefined nullability,
 		// which is only its own methods'.
-		var retNotNull, retNullable bool
+		var retNotNull, retNullable, retReadOnly, retWarnReadOnly bool
 		f.Owner.Supertypes(func(s *types.ClassSym) bool {
 			if s == f.Owner || !isJavaClass(s) {
 				return true
@@ -2890,12 +3272,16 @@ func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*
 				if g.Static || g.Private || len(g.Params) != len(f.Params) || jvmDesc(g) != jvmDesc(f) && !c.substOverrides(f, g) {
 					continue
 				}
+				if r := g.Ret; inheritMut && r.K == types.Class && !jdkPackage(s.Name) {
+					retReadOnly = retReadOnly || r.C == f.Ret.C.ReadOnly
+					retWarnReadOnly = retWarnReadOnly || g.WarnRetMut == types.WarnReadOnly
+				}
 				if r := g.Ret; inheritRet && !r.P && r.K != types.Invalid && !g.MarkedRet && !jdkPackage(s.Name) {
 					retNotNull = retNotNull || !types.MayBeNull(r)
 					retNullable = retNullable || r.N
 				}
 				for j, p := range f.Params {
-					if q := g.Params[j].Type; p.Type.P && !q.P && !types.MayBeNull(q) && q.K != types.Invalid {
+					if q := g.Params[j].Type; p.Type.P && !p.Merged && !q.P && !types.MayBeNull(q) && q.K != types.Invalid {
 						if fo == nil {
 							cp := *f
 							cp.Params = slices.Clone(f.Params)
@@ -2922,6 +3308,17 @@ func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*
 				fo.Ret = f.Ret.NonNull()
 			} else {
 				fo.Ret = nullableJava(f.Ret)
+			}
+		}
+		if retReadOnly || retWarnReadOnly {
+			if fo == nil {
+				cp := *f
+				fo = &cp
+			}
+			if retReadOnly {
+				fo.Ret.C, fo.Ret.F = f.Ret.C.ReadOnly, false
+			} else {
+				fo.WarnRetMut = types.WarnReadOnly
 			}
 		}
 		if fo == nil {
@@ -3078,21 +3475,25 @@ func functionNParam(p *types.VarSym) bool {
 	return t.K == types.Class && t.C != nil && t.C.Name == "kotlin/jvm/functions/FunctionN"
 }
 
-// notHidden adds to ms the methods of cls's supertypes compiled by
-// Kotlin that a method of ms hides by its erasure without overriding
-// them: their parameter types differ once the supertypes' type arguments
-// are substituted. Only a class of one name from two modules has them,
-// C's foo(G1<Int>?) and B's foo(G1<out Any?>?), for a C that extends
-// another module's B. As in K2, a call is ambiguous.
+// notHidden adds to ms the methods of cls's supertypes that a method of
+// ms, compiled by Kotlin, hides by its erasure without overriding them:
+// their parameter types differ once the supertypes' type arguments are
+// substituted. A class of one name from two modules has them, C's
+// foo(G1<Int>?) and B's foo(G1<out Any?>?), for a C that extends another
+// module's B, and so does a Kotlin class's function that overrides
+// nothing (NOTHING_TO_OVERRIDE) of a Java superclass's method of its
+// erasure, B<V>'s takeInv(Inv<V>) of A<V>'s takeInv(Inv<@NotNull V>).
+// As in K2, a call is ambiguous, unless one is more specific in cls's
+// scope (see scopeMostSpecific).
 func (c *Checker) notHidden(cls *types.ClassSym, name string, ms []*types.FunSym) []*types.FunSym {
 	var out []*types.FunSym
 	for _, f := range ms {
-		if f.Static || f.Owner == nil || !f.Owner.FromKotlin {
+		if f.Static || f.Owner == nil || !f.Owner.FromKotlin && f.Owner.External {
 			continue
 		}
 		key := paramKey(f)
 		cls.Supertypes(func(s *types.ClassSym) bool {
-			if s == f.Owner || !s.FromKotlin || !f.Owner.IsSubclassOf(s) {
+			if s == f.Owner || !hiddenSuper(f.Owner, s) || !f.Owner.IsSubclassOf(s) {
 				return true
 			}
 			for _, g := range s.Methods[name] {
@@ -3112,15 +3513,42 @@ func (c *Checker) notHidden(cls *types.ClassSym, name string, ms []*types.FunSym
 	return append(slices.Clone(ms), out...)
 }
 
-// notOverridden reports whether f, a method of a subclass of g's class,
-// both compiled by Kotlin, doesn't override g, though it has g's
-// erasure: its parameter types differ from g's, seen through f's class.
-func (c *Checker) notOverridden(f, g *types.FunSym) bool {
-	if f.Owner == nil || g.Owner == nil || !f.Owner.FromKotlin || !g.Owner.FromKotlin {
+// hidesNotOverrides reports whether one of methods f and g is of a class
+// of the program that is a subclass of the other's Java class, and
+// doesn't override the other (see notOverridden).
+func (c *Checker) hidesNotOverrides(f, g *types.FunSym) bool {
+	if f.Owner == nil || g.Owner == nil || f.Owner == g.Owner {
 		return false
 	}
-	ensureFun(f)
-	ensureFun(g)
+	if g.Owner.IsSubclassOf(f.Owner) {
+		f, g = g, f
+	}
+	return !f.Owner.External && isJavaClass(g.Owner) && f.Owner.IsSubclassOf(g.Owner) && c.notOverridden(f, g)
+}
+
+// hiddenSuper reports whether the methods of class s, a supertype of
+// class sub, may have methods of sub's erasure that sub's don't override
+// (see notOverridden): both are the class path's Kotlin classes, or sub
+// is the program's and s a Java class.
+func hiddenSuper(sub, s *types.ClassSym) bool {
+	return sub.FromKotlin && s.FromKotlin || !sub.External && isJavaClass(s)
+}
+
+// notOverridden reports whether f, a method of a subclass of g's class,
+// compiled by Kotlin, doesn't override g, compiled by Kotlin, or a Java
+// method of a superclass of a class of the program, though it has g's erasure: its parameter types differ from
+// g's, seen through f's class.
+func (c *Checker) notOverridden(f, g *types.FunSym) bool {
+	if f.Owner == nil || g.Owner == nil || !hiddenSuper(f.Owner, g.Owner) {
+		return false
+	}
+	if f.Owner.FromKotlin {
+		ensureFun(f)
+		ensureFun(g)
+	}
+	// A function of the program declares its parameters' types: its
+	// return type, which inferring may lead back to this call, isn't
+	// needed.
 	return !c.sameParams(f.Owner.This(), f, g)
 }
 
@@ -3243,10 +3671,15 @@ func javaMethods(cls *types.ClassSym, name string) []*types.FunSym {
 			// clone(): a Kotlin Cloneable's.
 			return true
 		}
+		if s != cls && s.Name == javaLangAnnotation && javaAnnotationHidden(cls) {
+			// kotlin.Annotation, which has only Any's members: not
+			// java.lang.annotation.Annotation's annotationType().
+			return true
+		}
 		var own []string
 		for _, f := range s.Methods[name] {
 			params := paramKey(f)
-			if seen[params] || javaRemoveAt(cls, f) || kotlinShaped(s, f) || irrelevantObjectImpl(cls, s, f) {
+			if seen[params] || javaRemoveAt(cls, f) || kotlinShaped(s, f) || irrelevantObjectImpl(cls, s, f) || contextTypedKotlin(cls, s, f, params) {
 				continue
 			}
 			// The program's overloads in one class are distinct even when
@@ -3270,6 +3703,52 @@ func javaMethods(cls *types.ClassSym, name string) []*types.FunSym {
 		return true
 	})
 	return out
+}
+
+// contextTypedKotlin reports whether f, a method of Java class s, a
+// supertype of cls, gives way to a member of a Kotlin supertype of cls
+// that it overrides together with, of the same parameters, params, which
+// takes a function type with context parameters: of interface I : J, K,
+// K's foo(a: context(String) (String) -> String), not J's foo(Function2),
+// whose lambdas are of the contextual type, as K2's intersection
+// override's, whichever supertype is first.
+func contextTypedKotlin(cls, s *types.ClassSym, f *types.FunSym, params string) bool {
+	if s == cls || f.Static || !isJavaClass(s) {
+		return false
+	}
+	found := false
+	cls.Supertypes(func(t *types.ClassSym) bool {
+		if t == cls || isJavaClass(t) || t.KotlinName != "" {
+			return true
+		}
+		found = slices.ContainsFunc(t.Methods[f.Name], func(g *types.FunSym) bool {
+			return !g.Static && paramKey(g) == params && slices.ContainsFunc(g.Params, func(p *types.VarSym) bool { return p.Type.NonNull().Contexts() > 0 })
+		})
+		return !found
+	})
+	return found
+}
+
+const javaLangAnnotation = "java/lang/annotation/Annotation"
+
+// javaAnnotationHidden reports whether a cls that inherits from
+// java.lang.annotation.Annotation sees it as kotlin.Annotation, which has
+// only Any's members. It is that in the supertypes of an annotation
+// class, Kotlin's or Java's, and of a Java class: as in kotlinc, a
+// Retention's or a Java interface J extends Annotation's annotationType()
+// is unresolved. A Kotlin class that names java.lang.annotation.Annotation
+// as a supertype, with PLATFORM_CLASS_MAPPED_TO_KOTLIN, has its members,
+// and so do its subtypes.
+func javaAnnotationHidden(cls *types.ClassSym) bool {
+	declared := false
+	cls.Supertypes(func(s *types.ClassSym) bool {
+		if s.Name == javaLangAnnotation || isAnnotationClass(s) || isJavaClass(s) || s.KotlinName != "" {
+			return true
+		}
+		declared = slices.ContainsFunc(s.Interfaces, func(i *types.ClassSym) bool { return i.Name == javaLangAnnotation })
+		return !declared
+	})
+	return !declared
 }
 
 // cloneable reports whether cls implements java.lang.Cloneable.
@@ -3314,14 +3793,20 @@ func (c *Checker) declaredProtected(x syntax.Expr, cls *types.ClassSym, ms []*ty
 }
 
 // irrelevantObjectImpl reports whether f, a method of a Java class s that
-// isn't a collection, taking an Object, is one that implements a
-// collection's member taking an element in cls, which is a collection
-// through a subclass of s: AImpl's remove(Object) in class X : A(), for a
+// isn't a collection (or map), taking an Object, is one that implements a
+// collection's member taking an element (or a map's taking a key or a
+// value) in cls, which is a collection through a subclass of s: AImpl's remove(Object) in class X : A(), for a
 // Java class A extends AImpl implements List<String>. K2 sees the
 // collection's remove(element: String), which a supertype has.
 func irrelevantObjectImpl(cls, s *types.ClassSym, f *types.FunSym) bool {
+	var iface string
 	switch f.Name {
 	case "remove", "contains", "indexOf", "lastIndexOf":
+		iface = "java/util/Collection"
+	case "containsKey", "containsValue":
+		// So for a Map's: SomeMap's containsValue(Object) of a Java
+		// interface MyMap, beside Map, is Map's containsValue(V).
+		iface = "java/util/Map"
 	default:
 		return false
 	}
@@ -3331,7 +3816,7 @@ func irrelevantObjectImpl(cls, s *types.ClassSym, f *types.FunSym) bool {
 	coll := func(k *types.ClassSym) bool {
 		found := false
 		k.Supertypes(func(t *types.ClassSym) bool {
-			found = t.Name == "java/util/Collection"
+			found = t.Name == iface
 			return !found
 		})
 		return found
@@ -3459,6 +3944,19 @@ func (c *Checker) isSubclassOf(cls *types.ClassSym, name string) bool {
 	return d != nil && cls.IsSubclassOf(d)
 }
 
+// isSubclassOfJava is isSubclassOf, but also through the Java class
+// itself of a class Kotlin sees as a built-in type, which code that
+// names it so extends (see keptJavaClass): value class C :
+// java.lang.Cloneable is Cloneable to K2, which judges by class id.
+func (c *Checker) isSubclassOfJava(cls *types.ClassSym, name string) bool {
+	found := false
+	cls.Supertypes(func(s *types.ClassSym) bool {
+		found = s.Name == name
+		return !found
+	})
+	return found || c.isSubclassOf(cls, name)
+}
+
 // hasSize reports whether Kotlin sees size() of cls as the property size,
 // as it does for collections and maps.
 func (c *Checker) hasSize(cls *types.ClassSym) bool {
@@ -3554,6 +4052,12 @@ outer:
 				// arguments tell them apart.
 				continue
 			}
+			if c.hidesNotOverrides(prev.f, cl.f) {
+				// A subclass's function that overrides nothing of a Java
+				// superclass's method of its erasure (see notHidden): both
+				// are candidates, as in K2.
+				continue
+			}
 			same := true
 			for i, p := range cl.f.Params {
 				if !c.sameType(prev.recv.ApplyIn(prev.f.Params[i].Type), cl.recv.ApplyIn(p.Type)) {
@@ -3568,6 +4072,50 @@ outer:
 		out = append(out, cl)
 	}
 	return out
+}
+
+// staticInvokes reports whether a static invoke operator of class cls
+// may take x's arguments: a companion block's, or a Java class's static
+// invoke method, which K2 calls when no constructor takes them, before
+// the companion object's. With companion blocks off, it calls neither.
+func (c *Checker) staticInvokes(cls *types.ClassSym, x *syntax.Call) bool {
+	if !c.u.features.On(langfeat.CompanionBlocks) {
+		return false
+	}
+	var ms []*types.FunSym
+	for _, f := range javaStatics(cls, "invoke") {
+		if f.CompanionBlock && f.Operator || isJavaClass(f.Owner) {
+			ms = append(ms, f)
+		}
+	}
+	for _, f := range c.companionExtsOf(cls, "invoke") {
+		if f.Operator {
+			ms = append(ms, f)
+		}
+	}
+	return c.anyMayTake(ms, x)
+}
+
+// staticInvoke checks call x of class cls, at p, as the call of its
+// static invoke operator, C.invoke(x).
+func (c *Checker) staticInvoke(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, want types.Type, sink *system) types.Type {
+	if c.invokeClasses == nil {
+		c.invokeClasses = map[*syntax.Call]*types.ClassSym{}
+	}
+	c.invokeClasses[x] = cls
+	return c.staticInvoke1(x, cls, "invoke", p, want, sink)
+}
+
+// staticInvoke1 checks call x, at p, as the call of class cls's static
+// function name, C.name(x): a static method, a companion block's member
+// or a companion extension.
+func (c *Checker) staticInvoke1(x *syntax.Call, cls *types.ClassSym, name string, p syntax.Pos, want types.Type, sink *system) types.Type {
+	id := &syntax.Ident{Name: cls.DisplayName(), Implicit: true}
+	id.P = p
+	m := &syntax.Member{X: id, Name: name}
+	m.P = p
+	x.Fun = m
+	return c.staticCall(x, m, cls, want, sink)
 }
 
 // companionInvokes reports whether an invoke operator of object comp, a
@@ -3590,6 +4138,9 @@ func (c *Checker) companionInvokes(comp *types.ClassSym, x *syntax.Call) bool {
 // candidates together: Foo("1") for a class Foo(str: String) and a fun
 // Foo(string: String?) constructs a Foo.
 func (c *Checker) ctorBeatsFuns(cls *types.ClassSym, fs []*types.FunSym, x *syntax.Call) bool {
+	if cls != nil && cls.Fun && len(x.Args) == 1 && c.sam(cls) != nil {
+		return c.samCtorBeatsFuns(cls, fs, x)
+	}
 	if cls == nil || !constructible(cls) || cls.Object || cls.Interface || cls.Entries != nil || cls.Array {
 		return false
 	}
@@ -3629,6 +4180,31 @@ func (c *Checker) ctorBeatsFuns(cls *types.ClassSym, fs []*types.FunSym, x *synt
 		}
 	}
 	return false
+}
+
+// samCtorBeatsFuns reports whether the SAM constructor of fun interface
+// cls, Foo { }, which takes the method's function type, is more specific
+// for call x than each of the functions fs of its name that may take it:
+// as in K2, where it is a function of the interface's level of scope,
+// Foo(block: () -> T) beats fun <T> Foo(value: T).
+func (c *Checker) samCtorBeatsFuns(cls *types.ClassSym, fs []*types.FunSym, x *syntax.Call) bool {
+	_, ft := c.samTarget(cls.This())
+	if ft.K == types.Invalid {
+		return false
+	}
+	k := &types.FunSym{Name: cls.DisplayName(), Owner: cls, Ret: cls.This(), TypeParams: cls.TypeParams, Resolved: true,
+		Params: []*types.VarSym{{Name: "function", Type: ft, Kind: types.Param}}}
+	fit := false
+	for _, g := range fs {
+		if !c.mayTake(g, x) {
+			continue
+		}
+		fit = true
+		if !c.paramsMoreSpecific(k, g) || c.paramsMoreSpecific(g, k) {
+			return false
+		}
+	}
+	return fit
 }
 
 // starCtorTiesFuns reports whether a constructor of the program's class
@@ -3712,6 +4288,13 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 	if cls.Array {
 		return c.arrayConstruct(x, cls, want, sink)
 	}
+	if cls.Object && c.hiddenObject(cls) {
+		// An object deprecated with level HIDDEN, which resolution
+		// skips, as K2's: it can't be invoked.
+		c.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference: %s", cls.DisplayName())
+		c.args(x, nil)
+		return types.InvalidType
+	}
 	if cls.Object && c.companionInvokes(cls, x) {
 		// An object's invoke operator: E.f() for an object f with
 		// operator fun invoke() is E.f.invoke().
@@ -3746,6 +4329,9 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		c.args(x, nil)
 		return types.InvalidType
 	}
+	if cls.Entries != nil && !x.FromRef && c.staticInvokes(cls, x) {
+		return c.staticInvoke(x, cls, p, want, sink) // E(x), of a companion block's invoke: no constructor is callable
+	}
 	if cls.Entries != nil && !cls.External {
 		if !c.inside(cls) {
 			// As K2, its constructors are private: only that, of ::E.
@@ -3767,9 +4353,13 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		// path.
 		return c.annotationConstruct(x, cls, p, want, sink)
 	}
-	if c.annotDefault && cls.External && cls.Java == nil {
+	if cls.External && cls.Java == nil && cls.Interface {
 		if cls.Ensure(); cls.Retention != types.NoRetention {
-			return c.javaAnnotationDefault(x, cls, want, sink)
+			if c.annotDefault {
+				return c.javaAnnotationDefault(x, cls, want, sink)
+			}
+			// J(x): a Java annotation's instance.
+			return c.javaAnnotationConstruct(x, cls, p, want, sink)
 		}
 	}
 	if _, explicit := x.Fun.(*syntax.Member); cls.Inner && x.Outer != nil && !explicit {
@@ -3787,7 +4377,7 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 			outer, ot = c.implicitOuter(cls.Outer, p)
 		}
 		if outer == nil {
-			if !qualified && c.cls == nil && c.staticCls != nil && c.staticCls.IsSubclassOf(cls.Outer) {
+			if !qualified && c.cls == nil && c.staticCls != nil && !c.inStaticMember && c.staticCls.IsSubclassOf(cls.Outer) {
 				// Inner() in the outer class's header, before its instance.
 				c.errorf(p, "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "cannot access '<this>' before the instance has been initialized")
 			} else if !qualified && c.outerInaccessible(cls.Outer) {
@@ -3818,7 +4408,29 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 	if !cls.External {
 		c.checkClassVisible(cls, p)
 		ctors := c.visibleCtors(cls)
-		if comp := cls.Companion; comp != nil && c.companionInvokes(comp, x) && !c.ctorsTakeArgs(ctors, x) {
+		if cls.Interface {
+			// An interface has no constructor: I() calls its companion's
+			// invoke operator.
+			ctors = nil
+		}
+		// The invoke operators of a class, a typealias or a companion
+		// deprecated with level HIDDEN are no candidates (KT-82456): the
+		// call is of the constructors, which may be invisible.
+		alias := c.aliasCtors[x]
+		hidden := c.hiddenObject(cls) || hiddenAlias(alias)
+		if !hidden && c.staticInvokes(cls, x) && !c.ctorsTakeArgs(ctors, x) {
+			c.recordInvokeAlias(x, alias)
+			return c.staticInvoke(x, cls, p, want, sink)
+		}
+		if comp := cls.Companion; cls.Interface && comp != nil && !hidden && c.hiddenObject(comp) {
+			// An interface whose companion is hidden: its name is no
+			// value, as K2's, and has no constructor.
+			c.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference: %s", simpleName(cls))
+			c.args(x, nil)
+			return types.InvalidType
+		}
+		if comp := cls.Companion; comp != nil && !hidden && !c.hiddenObject(comp) && c.companionInvokes(comp, x) && !c.ctorsTakeArgs(ctors, x) {
+			c.recordInvokeAlias(x, alias)
 			// The companion's invoke operator, as kotlinc calls it when
 			// no constructor it sees takes the arguments: A(x) is
 			// A.Companion.invoke(x), a member or an extension, also for
@@ -3882,6 +4494,12 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 	}
 	if !c.usable(cls, p) {
 		c.args(x, nil)
+		if cls.PackagePrivate && !cls.Missing && len(cls.TypeParams) == 0 {
+			// As K2's, the call of a package-private class's constructor
+			// from another package is still of the class's type: the
+			// property it initializes exposes it.
+			return types.ClassType(cls)
+		}
 		return types.InvalidType
 	}
 	if len(x.Args) == 1 && c.sam(cls) != nil && (cls.Fun || cls.KotlinName == "") {
@@ -3889,9 +4507,10 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 	}
 	var cands []callee
 	var ctors, prot []*types.FunSym
+	pkgPrivate := false // a package-private constructor of another package was left out
 	if !cls.Abstract {
 		all := cls.Ctors
-		if c.file.SuppressInvisible {
+		if c.file.SuppressInvisible || c.state.plugin {
 			all = slices.Concat(all, cls.InternalCtors)
 		}
 		own := cls.TypeParams[:len(cls.TypeParams)-cls.OuterParams] // an inner class's outer ones are the receiver's
@@ -3911,6 +4530,11 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		samePkg := c.javaPackage(cls)
 		sub := !samePkg && c.seesProtected(cls)
 		for _, f := range all {
+			if f.PackagePrivate && !samePkg {
+				// Package-private, as a Java source's Nameless() {}.
+				pkgPrivate = true
+				continue
+			}
 			if !f.Protected || samePkg {
 				ctors = append(ctors, f)
 				cands = append(cands, callee{f: f, tparams: append(own[:len(own):len(own)], f.TypeParams...), recv: c.outerSubst})
@@ -3921,6 +4545,9 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		for _, f := range prot {
 			cands = append(cands, callee{f: f, tparams: append(own[:len(own):len(own)], f.TypeParams...), recv: c.outerSubst})
 		}
+	}
+	if c.staticInvokes(cls, x) && !c.ctorsTakeArgs(ctors, x) {
+		return c.staticInvoke(x, cls, p, want, sink) // J(s), of a Java static invoke(String)
 	}
 	if comp := cls.Companion; comp != nil && c.companionInvokes(comp, x) && !c.ctorsTakeArgs(ctors, x) {
 		// A library's companion invoke operator: TypeVariableName("T").
@@ -3933,6 +4560,11 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		c.args(x, nil)
 		return types.InvalidType
 	}
+	if len(cands) == 0 && pkgPrivate {
+		c.errorf(p, "INVISIBLE_REFERENCE", "cannot access 'constructor': it is package-private in '%s'", cls.DisplayName())
+		c.args(x, nil)
+		return types.InvalidType
+	}
 	if len(cands) == 0 {
 		if cls.Name == "kotlin/annotations/jvm/KotlinActual" {
 			// Which the opt-in pass reports of a constructor call that
@@ -3941,6 +4573,11 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		}
 		c.errorf(p, "INTERFACE_AS_FUNCTION", "cannot create an instance of %s", cls.DisplayName())
 		c.args(x, nil)
+		if cls.Interface && len(cls.TypeParams) == 0 {
+			// As in K2, the value is still of the interface's type: its
+			// members are checked, j.toString(s = "") of a J {}.
+			return types.ClassType(cls)
+		}
 		return types.InvalidType
 	}
 	x.Ctor = cls
@@ -4010,6 +4647,9 @@ func (c *Checker) samConstructor(x *syntax.Call, cls *types.ClassSym, want types
 		c.javaSamLambdas[l] = true
 	}
 	rt := c.resolve(x, []callee{{f: f, tparams: cls.TypeParams}}, want, sink)
+	if o, ok := x.Args[0].(*syntax.ObjectExpr); ok && o.Decl.SAM {
+		return rt // a composable lambda's object: see composableSAM
+	}
 	if _, ok := x.Args[0].(*syntax.Lambda); !ok && rt.K != types.Invalid {
 		// It takes the method's function type, not the interface.
 		if ch, ok := x.Args[0].(*syntax.Checked); !ok || ch.SAM == nil {
@@ -4068,7 +4708,18 @@ func (c *Checker) staticCall(x *syntax.Call, fn *syntax.Member, cls *types.Class
 		return types.InvalidType
 	}
 	ms := javaStatics(cls, fn.Name)
-	if len(ms) == 0 && c.hasStatic(cls, fn.Name) {
+	if cls.Java != nil && !c.namesJavaItself(fn.X, cls.Java) {
+		// A built-in collection type, List, has none of its Java class's
+		// static methods: List.of() is unresolved, java.util.List.of()
+		// isn't.
+		ms = slices.DeleteFunc(ms, func(f *types.FunSym) bool { return !f.CompanionBlock })
+	}
+	if exts := c.companionExtsOf(cls, fn.Name); len(exts) > 0 && (len(ms) == 0 || !c.blockStaticSeen(cls, fn.Name)) {
+		// A companion extension of the class, which only its companion
+		// block's members come before.
+		return c.resolve(x, methodCallees(exts, nil), want, sink)
+	}
+	if len(ms) == 0 && (c.hasStatic(cls, fn.Name) || len(c.companionVarsOf(cls, fn.Name)) > 0) {
 		// A static field's value, invoked: E.ENTRY(x) with an invoke
 		// operator.
 		fn.Static, fn.T = nil, types.Type{}
@@ -4080,13 +4731,45 @@ func (c *Checker) staticCall(x *syntax.Call, fn *syntax.Member, cls *types.Class
 		} else if hiddenMethod(cls, fn.Name, true) && !c.file.SuppressInvisible {
 			// One of a Java source class the code can't see.
 			c.errorf(fn.P, "INVISIBLE_REFERENCE", "cannot access '%s': it is invisible in '%s'", fn.Name, cls.DisplayName())
+		} else if c.companionWrongRecv(fn.P, fn.Name, true) {
+			// D.f(), for a companion extension of C.
+		} else if c.u.features.On(langfeat.CompanionExtensions) && !cls.External && c.wrongReceiver(fn.P, fn.Name, false) {
+			// C.f(), for an extension of C's instances.
 		} else {
 			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 		}
 		c.args(x, nil)
 		return types.InvalidType
 	}
-	return c.resolve(x, methodCallees(ms, nil), want, sink)
+	t := c.resolve(x, methodCallees(ms, nil), want, sink)
+	c.blockFeatureUse(fn.P, x.Sym, nil)
+	return t
+}
+
+// namesJavaItself reports whether qualifier x names java, the Java class
+// of a built-in collection type, by its Java name: java.util.List, or
+// List imported from java.util.
+func (c *Checker) namesJavaItself(x syntax.Expr, java *types.ClassSym) bool {
+	name := strings.ReplaceAll(java.Name, "/", ".")
+	switch x := x.(type) {
+	case *syntax.Member:
+		return c.qualifiedName(x) == name
+	case *syntax.Ident:
+		pkg, simple := name[:strings.LastIndexByte(name, '.')], name[strings.LastIndexByte(name, '.')+1:]
+		for _, imp := range c.file.Imports {
+			switch {
+			case imp.Star:
+				if imp.Path == pkg && x.Name == simple {
+					return true
+				}
+			case imp.Path == name:
+				if imp.Alias == x.Name || imp.Alias == "" && x.Name == simple {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // javaCall checks a method call on a Java object.
@@ -4100,7 +4783,7 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 		c.args(x, nil)
 		return types.InvalidType
 	}
-	if (fn.Name == "length" && c.isCharSequence(cls) || fn.Name == "size" && c.hasSize(cls)) && !c.javaClassNarrowed(fn.X) {
+	if fn.Name == "length" && c.isCharSequence(cls) || fn.Name == "size" && c.hasSize(cls) {
 		c.errorf(fn.P, "FUNCTION_EXPECTED", "expression '%s' of type Int cannot be invoked as a function", fn.Name)
 		c.args(x, nil)
 		return types.InvalidType
@@ -4116,6 +4799,10 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 	}
 	ms := c.lowPriorityGivesWay(c.callableOn(c.accessible(cls, c.javaMethods(cls, fn.Name), c.declaredClass(fn.X, cls)), fn.X), fn.Name, rt, x)
 	ms = c.declaredProtected(fn.X, cls, ms)
+	// A member deprecated with level HIDDEN is no candidate, so an
+	// extension of its name is called: Material3's
+	// ExposedDropdownMenuBoxScope.ExposedDropdownMenu(expanded, ...) { }.
+	ms = slices.DeleteFunc(slices.Clone(ms), func(f *types.FunSym) bool { return f.Hidden })
 	if slices.ContainsFunc(x.Names, func(n string) bool { return n != "" }) {
 		defer c.ambiguousNamedArgs(x, cls, rt)
 		if c.namedRecv == nil {
@@ -4124,12 +4811,19 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 		c.namedRecv[x] = namedRecv{cls, rt}
 		ms = c.kotlinOverrideNames(cls, rt, ms)
 	}
-	if x.Operator {
-		ms = slices.DeleteFunc(slices.Clone(ms), varargNonOperator)
+	if x.CL {
+		// A collection literal calls an operator of of the companion,
+		// which has one: the others are no candidates.
+		ms = slices.DeleteFunc(slices.Clone(ms), func(f *types.FunSym) bool { return !f.Operator })
+	}
+	if x.Operator || c.conventionCall(x) {
+		if x.Operator {
+			ms = slices.DeleteFunc(slices.Clone(ms), varargNonOperator)
+		}
 		if slices.ContainsFunc(ms, func(f *types.FunSym) bool { return !f.Operator }) && slices.ContainsFunc(c.extCalleesFor(fn.Name, rt, x), func(cl callee) bool { return cl.f.Operator && c.mayTake(cl.f, x) }) {
 			// A member without the operator modifier is inapplicable to
 			// the convention, so an operator extension wins over it.
-			ms = slices.DeleteFunc(ms, func(f *types.FunSym) bool { return !f.Operator })
+			ms = slices.DeleteFunc(slices.Clone(ms), func(f *types.FunSym) bool { return !f.Operator })
 		}
 	}
 	if x.Infix && slices.ContainsFunc(ms, func(f *types.FunSym) bool { return !f.Infix }) && slices.ContainsFunc(c.extCalleesFor(fn.Name, rt, x), func(cl callee) bool { return cl.f.Infix && c.mayTake(cl.f, x) }) {
@@ -4164,7 +4858,14 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 			if c.propertyCalled(x, fn, rt, false) {
 				return types.InvalidType
 			}
+			if k := c.classRef(fn.X); k != nil && !k.Object && c.companionWrongRecv(fn.P, fn.Name, true) {
+				// D.f() on D's companion object, for a companion
+				// extension of another class.
+				c.args(x, nil)
+				return types.InvalidType
+			}
 			if c.wrongReceiver(fn.P, fn.Name, false) {
+				c.pclaWrongReceiver(x, fn.X, fn.P, fn.Name)
 				c.args(x, nil)
 				return c.wrongRecvRet
 			}
@@ -4276,7 +4977,7 @@ func platformDependentExt(f *types.FunSym) bool {
 // get(key) of a Java Map: Kotlin's Map.get returns V?, unless the Java
 // class's get is annotated not to return null.
 func (c *Checker) mapGet(x *syntax.Call, fn *syntax.Member, cls *types.ClassSym, t types.Type) types.Type {
-	if fn.Name == "get" && len(x.Args) == 1 && t.K != types.Invalid && c.isSubclassOf(cls, "java/util/Map") && !(x.Sym != nil && nonNullAnnotated(x.Sym.Annotations)) {
+	if fn.Name == "get" && len(x.Args) == 1 && t.K != types.Invalid && c.isSubclassOf(cls, "java/util/Map") && !(x.Sym != nil && c.u.ext.nonNullAnnotated(x.Sym.Annotations)) {
 		return t.Nullable()
 	}
 	return t
@@ -4301,9 +5002,11 @@ var nonNullAnnotations = map[string]bool{
 }
 
 // nonNullAnnotated reports whether annotations, a Java method's, mark its
-// result as never null.
-func nonNullAnnotated(annotations []string) bool {
-	return slices.ContainsFunc(annotations, func(a string) bool { return nonNullAnnotations[a] })
+// result as never null: jSpecify's only at its report level strict.
+func (t *classTable) nonNullAnnotated(annotations []string) bool {
+	return slices.ContainsFunc(annotations, func(a string) bool {
+		return nonNullAnnotations[a] && (t.jspecifyStrict() || jspecifyWarn[a] == "")
+	})
 }
 
 // allPlatform reports whether methods are all members that only the Java
@@ -4371,10 +5074,19 @@ func (c *Checker) staticField(x *syntax.Member, cls *types.ClassSym) types.Type 
 	if !c.usable(cls, x.X.Pos()) {
 		return types.InvalidType
 	}
-	if x.Name == "entries" && cls.Entries != nil && c.u.ext.kotlin {
+	f := c.staticFieldOf(cls, x.Name)
+	// A Java enum's own static field entries wins over its entries.
+	if x.Name == "entries" && cls.Entries != nil && c.u.ext.kotlin && (f == nil || !cls.External || cls.FromKotlin) {
 		return c.enumEntries(x, cls)
 	}
-	f := c.staticFieldOf(cls, x.Name)
+	if vs := c.companionVarsOf(cls, x.Name); len(vs) > 0 && (f == nil || !f.CompanionBlock) {
+		// A companion extension property of the class, which only its
+		// companion block's properties come before.
+		v := vs[0]
+		ensureVar(v)
+		x.Field = v
+		return c.staticFieldRead(x, v)
+	}
 	if f == nil {
 		if fs := staticFields(cls, x.Name); len(fs) > 0 && !c.file.SuppressInvisible {
 			// One the code can't see, as kotlinc reports it.
@@ -4385,7 +5097,9 @@ func (c *Checker) staticField(x *syntax.Member, cls *types.ClassSym) types.Type 
 			c.errorf(x.P, "INVISIBLE_REFERENCE", "cannot access '%s': it is invisible in '%s'", x.Name, cls.DisplayName())
 			return types.InvalidType
 		}
-		c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
+		if !c.companionWrongRecv(x.P, x.Name, false) {
+			c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
+		}
 		return types.InvalidType
 	}
 	if fs := c.visibleStaticFields(cls, x.Name); len(fs) > 1 {
@@ -4395,6 +5109,13 @@ func (c *Checker) staticField(x *syntax.Member, cls *types.ClassSym) types.Type 
 		c.errorf(x.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s", x.Name)
 	}
 	x.Field = f
+	c.blockFeatureUse(x.P, nil, f)
+	if f.CompanionBlock {
+		ensureVar(f) // its type, if omitted
+		if f.FieldT != nil {
+			return c.staticFieldRead(x, f)
+		}
+	}
 	if c.stable(f) {
 		// A final field of the program's Java sources, smart cast as in
 		// K2 (see stable).
@@ -4852,7 +5573,28 @@ func classFileDeprecation(d *classfile.Deprecation) *types.Deprecation {
 	if d == nil {
 		return nil
 	}
-	return &types.Deprecation{Message: d.Message, Level: d.Level}
+	return &types.Deprecation{Message: d.Message, Level: d.Level, Since: d.Since}
+}
+
+// fieldDeprecation returns field fd's deprecation at the table's API
+// version.
+func (t *classTable) fieldDeprecation(fd *classfile.Member) *types.Deprecation {
+	d, _ := t.memberDeprecation(fd)
+	return classFileDeprecation(d)
+}
+
+// apiVersion returns the API version the table's classes are read at.
+func (t *classTable) apiVersion() string {
+	if t.api == "" {
+		return classfile.DefaultAPIVersion
+	}
+	return t.api
+}
+
+// memberDeprecation returns member m's deprecation, and whether it is
+// hidden from calls, at the table's API version.
+func (t *classTable) memberDeprecation(m *classfile.Member) (*classfile.Deprecation, bool) {
+	return m.DeprecationAt(t.api)
 }
 
 // equivalentFun reports whether f and g are one top-level function: the
@@ -4946,13 +5688,6 @@ func javaAnnotationElement(cls *types.ClassSym, name string) *types.FunSym {
 		}
 	}
 	return nil
-}
-
-// javaClassNarrowed tells whether x is a stable value smart cast by an is
-// check against a Java class written for a built-in type.
-func (c *Checker) javaClassNarrowed(x syntax.Expr) bool {
-	k, ok := c.narrowKeyOf(x)
-	return ok && c.scope.javaClassNarrowed(k.recv, k.sym)
 }
 
 // rootPos returns the position of the name a qualified name a.b.c starts

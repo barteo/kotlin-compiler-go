@@ -83,6 +83,7 @@ func readPackage(s scope, msg []byte) *Package {
 	if t := find(msg, 30); t != nil {
 		s.types = readTypeTable(t)
 	}
+	s = s.withRequirements(msg)
 	p := &Package{scope: s, funcs: map[string][][]byte{}, props: map[string][][]byte{}, aliases: map[string][][]byte{}}
 	d := decoder{msg}
 	for d.more() {

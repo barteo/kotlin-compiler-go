@@ -222,6 +222,14 @@ type TypeParamSym struct {
 	// its parameters, as in K2, so foo9<String>(JavaBox(null)) of a
 	// foo9(JavaBox<T>) doesn't fit.
 	JavaNullableBound bool
+	// WarnBound is what the Java annotations kotlinc only warns by make
+	// the bound of a Java type parameter: WarnNotNull in code null-marked
+	// by them where it isn't annotated nullable or unspecified, whose
+	// uses there are T & Any for warnings, and whose arguments that
+	// aren't of it are UPPER_BOUND_VIOLATED_BASED_ON_JAVA_ANNOTATIONS;
+	// WarnNullable where it is annotated nullable, whose uses are as its
+	// argument is.
+	WarnBound WarnNull
 	// OnlyInput is set on a parameter annotated @kotlin.internal.OnlyInputTypes,
 	// as T of contains(element: T): what a call infers for it must be the
 	// type of one of its inputs.
@@ -237,6 +245,12 @@ type TypeParamSym struct {
 	// intersection type, A & B, a value that is each of its Bounds: see
 	// Intersect. It has no Owner, and erases as a parameter does.
 	Intersection bool
+	// Union is set on the parameter that stands for a union type of rich
+	// errors, A | E1 | E2: a value of the primary type, Bounds[0], which
+	// may be nullable or Nothing, or of one of the error types after it.
+	// It has no Owner, and erases as its primary type does. Its types
+	// aren't nullable: the primary type is (see UnionParts).
+	Union bool
 	// Captured is set on the parameter that stands for K2's captured type
 	// of a receiver's out projection in the result of a lambda's function
 	// type (see check.capturedSubst), bounded by the projection's type.
@@ -265,6 +279,9 @@ func (p *TypeParamSym) args() *Args {
 // NullableBound reports whether a value of type T can be null: true unless
 // one of its bounds is non-null.
 func (p *TypeParamSym) NullableBound() bool {
+	if p.Union {
+		return MayBeNull(p.Bounds[0])
+	}
 	for _, b := range p.Bounds {
 		if !MayBeNull(b) {
 			return false
@@ -276,6 +293,12 @@ func (p *TypeParamSym) NullableBound() bool {
 // ErasureBound returns the bound that T erases to, as with kotlinc: the
 // first that is a class, not an interface, or else the first.
 func (p *TypeParamSym) ErasureBound() Type {
+	if p.Union {
+		if b := p.Bounds[0]; b.K != Nothing && b.K != Null {
+			return b
+		}
+		return AnyType.Nullable()
+	}
 	if len(p.Bounds) > 1 {
 		for _, b := range p.Bounds {
 			if b.K == Any {
@@ -304,6 +327,20 @@ func (p *TypeParamSym) Bound() Type {
 
 // IsIntersection reports whether t is an intersection type, A & B.
 func (t Type) IsIntersection() bool { return t.IsParam() && t.Param().Intersection }
+
+// IsUnion reports whether t is a union type of rich errors, A | E.
+func (t Type) IsUnion() bool { return t.K == TypeParam && t.Param().Union }
+
+// UnionParts returns the primary type of union type t, nullable if t is,
+// and its error types.
+func UnionParts(t Type) (Type, []Type) {
+	bs := t.Param().Bounds
+	prim := bs[0]
+	if t.N || t.P {
+		prim = prim.Nullable()
+	}
+	return prim, bs[1:]
+}
 
 // Approx returns t without an intersection type at its top, for what has
 // none, as a signature or a KType: the component it erases to. The
@@ -354,7 +391,9 @@ func MayBeNull(t Type) bool {
 // AcceptsNull reports whether null can be assigned to type t: a nullable
 // or platform type, but not a type parameter such as T, which might stand
 // for a non-null type.
-func AcceptsNull(t Type) bool { return t.N || t.K == Invalid }
+func AcceptsNull(t Type) bool {
+	return t.N || t.K == Invalid || t.IsUnion() && AcceptsNull(t.Param().Bounds[0])
+}
 
 // Erase returns the type t has on the JVM: a type parameter becomes its
 // first bound, or kotlin.Unit's class for Unit, and type arguments are

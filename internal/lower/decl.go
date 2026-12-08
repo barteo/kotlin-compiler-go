@@ -108,6 +108,7 @@ func (l *lowerer) importDirective(n psi.NodeRef) *syntax.Import {
 			imp.Star = true
 		case psi.KindIMPORT_ALIAS:
 			imp.Alias = ident(child(c, psi.KindIDENTIFIER))
+			l.reserved(child(c, psi.KindIDENTIFIER), false)
 		}
 	}
 	return imp
@@ -177,6 +178,7 @@ func (l *lowerer) fun(n psi.NodeRef) *syntax.FunDecl {
 		case psi.KindIDENTIFIER:
 			seenName = true
 			fd.Name, fd.NameP = ident(c), l.pos(c)
+			l.reserved(c, false)
 		case psi.KindVALUE_PARAMETER_LIST:
 			fd.Params = l.params(c, "function")
 		case psi.KindCOLON:
@@ -285,11 +287,13 @@ func (l *lowerer) prop(n psi.NodeRef, m syntax.Modifiers) *syntax.PropDecl {
 		case psi.KindIDENTIFIER:
 			seenName = true
 			pd.Name, pd.NameP = ident(c), l.pos(c)
+			l.reserved(c, false)
 		case psi.KindCOLON:
 			seenColon = true
 		case psi.KindTYPE_CONSTRAINT_LIST:
 			l.whereClause(c, pd.TypeParams)
 		case psi.KindEQ:
+			pd.EqP = l.pos(c)
 			pd.Init = l.expr(exprAfter(n, psi.KindEQ))
 		case psi.KindPROPERTY_DELEGATE:
 			delegate = c
@@ -298,8 +302,10 @@ func (l *lowerer) prop(n psi.NodeRef, m syntax.Modifiers) *syntax.PropDecl {
 		}
 		if c.NumericKind() == psi.KindPROPERTY_DELEGATE {
 			by := child(c, psi.KindBY_KEYWORD)
-			if m.Contexts != nil {
-				l.fail(by, "delegated property cannot have context parameters")
+			if pd.Contexts != nil {
+				// As kotlinc, reported and dropped; the property is kept.
+				l.errorLater(pd.ContextP, "delegated property cannot have context parameters")
+				pd.Contexts = nil
 			}
 			pd.Field = record(l, &syntax.PropDecl{P: l.pos(by), Name: pd.Name + "$delegate", DelegateOf: pd}, c)
 			pd.Field.Init = l.expr(exprAfter(c, psi.KindBY_KEYWORD))
@@ -426,6 +432,7 @@ func (l *lowerer) accessor(pd *syntax.PropDecl, n psi.NodeRef) {
 func (l *lowerer) typeAlias(n psi.NodeRef, m syntax.Modifiers) *syntax.TypeAliasDecl {
 	d := record(l, &syntax.TypeAliasDecl{Modifiers: m, P: l.pos(child(n, psi.KindTYPE_ALIAS_KEYWORD)),
 		Name: ident(child(n, psi.KindIDENTIFIER))}, n)
+	l.reserved(child(n, psi.KindIDENTIFIER), false)
 	d.TypeParams = l.typeParams(child(n, psi.KindTYPE_PARAMETER_LIST))
 	t := child(n, psi.KindTYPE_REFERENCE)
 	if !t.Valid() {
@@ -473,6 +480,7 @@ func (l *lowerer) class(n psi.NodeRef, m syntax.Modifiers) *syntax.ClassDecl {
 		cd.Fun = true
 	}
 	name := child(n, psi.KindIDENTIFIER)
+	l.reserved(name, false)
 	if m.Companion && !isObject {
 		// The modifier checks report companion on a class (WRONG_MODIFIER_TARGET).
 		cd.Companion = false
@@ -561,6 +569,7 @@ func (l *lowerer) ctorParams(n psi.NodeRef) []*syntax.CtorParam {
 		if !name.Valid() {
 			l.fail(c, "expected a name")
 		}
+		l.reserved(name, false)
 		cp.P, cp.Name, cp.Type, cp.Param.Vararg = l.pos(name), ident(name), l.paramType(c, name), m.Vararg
 		if !cp.IsProp {
 			cp.Param.External, cp.Param.ExternalP = m.External, m.ExternalP
@@ -740,7 +749,7 @@ func (l *lowerer) member(cd *syntax.ClassDecl, n psi.NodeRef) {
 		cd.Members = append(cd.Members, fd)
 	case psi.KindPROPERTY:
 		pd := l.prop(n, m)
-		cd.Members = append(cd.Members, syntax.DelegatedProp(pd, true, cd.Members)...)
+		cd.Members = append(cd.Members, syntax.DelegatedProp(pd, !cd.BlockBody, cd.Members)...)
 	case psi.KindCLASS, psi.KindOBJECT_DECLARATION:
 		syntax.NoContexts(&m, "classes", l)
 		cd.Members = append(cd.Members, l.class(n, m))
@@ -766,7 +775,14 @@ func (l *lowerer) member(cd *syntax.ClassDecl, n psi.NodeRef) {
 				pos = l.pos(c)
 			}
 		}
-		l.unsupported(pos, "companion block", "companion blocks are not supported")
+		blk := &syntax.ClassDecl{BlockBody: true}
+		var end syntax.Pos
+		if body := child(n, psi.KindCLASS_BODY); body.Valid() {
+			l.classBody(blk, body)
+			end = l.pos(child(body, psi.KindRBRACE))
+		}
+		cd.Members = append(cd.Members, record(l, &syntax.CompanionBlock{P: pos, End: end, Members: blk.Members,
+			Dangling: blk.Dangling, DanglingContexts: blk.DanglingContexts}, n))
 	case psi.KindDESTRUCTURING_DECLARATION:
 		cd.Members = append(cd.Members, l.nonLocalDestructuring(n, m))
 	case psi.KindMODIFIER_LIST:

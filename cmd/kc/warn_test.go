@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -228,5 +229,137 @@ fun broken( {
 				t.Errorf("warnings:\ngot  %v\nwant %v\noutput:\n%s", got, tc.want, stderr.String())
 			}
 		})
+	}
+}
+
+// TestWarningsUselessTypeArgs compiles a program with type arguments
+// that kotlinc 2.5 only warns of, which Kotlin 2.6 makes errors
+// (KTLC-390), as kotlinc reports them. kc's parser takes each for a
+// syntax error, and the tree recovered from them has them.
+func TestWarningsUselessTypeArgs(t *testing.T) {
+	if _, err := classpath.FindJDK(); err != nil {
+		t.Skip(err) // the files are checked only with a class path
+	}
+	lib, err := classpath.FindStdlib()
+	if err != nil {
+		t.Skip(err)
+	}
+	dir := t.TempDir()
+	src := filepath.Join(dir, "u.kt")
+	const program = `package p.q
+
+annotation class Anno
+enum class E { X }
+typealias ET = E
+typealias UnitT = Unit
+object O
+typealias OT<T> = O
+typealias G<K> = Array<K>
+class K<TP> {
+    fun interface I {
+        fun foo()
+    }
+}
+
+@p<Int>.q.Anno
+fun annotated() {}
+
+inline fun <reified R> literals() = listOf(R<Any>::class, G<Int, Int>::class)
+
+fun statics() = listOf(
+    E<Int>.X,
+    ET<Int>.entries,
+    E<Int>.values(),
+    K<Int>.I { },
+)
+
+fun objects() = listOf(
+    Unit<Any>,
+    UnitT<Any>,
+    OT<Int>,
+    O<Int>,
+)
+`
+	if err := os.WriteFile(src, []byte(program), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var stderr strings.Builder
+	code, err := compile([]string{"-features", "-cp", lib, "-d", filepath.Join(dir, "out"), src}, &stderr, nil)
+	if code != 1 || err == nil {
+		t.Errorf("exit %d, error %v, want 1 and the syntax errors", code, err)
+	}
+	var got []string
+	for _, line := range strings.Split(stderr.String(), "\n") {
+		if f := strings.Split(line, "\t"); len(f) > 3 && f[3] != "SYNTAX" {
+			got = append(got, f[1]+" "+f[3])
+		}
+	}
+	want := []string{
+		"16:3 TYPE_ARGUMENTS_NOT_ALLOWED_WARNING",
+		"19:45 TYPE_ARGUMENTS_NOT_ALLOWED_WARNING",
+		"19:60 WRONG_NUMBER_OF_TYPE_ARGUMENTS_IN_GET_CLASS_WARNING",
+		"22:6 TYPE_ARGUMENTS_NOT_ALLOWED_WARNING",
+		"23:7 TYPE_ARGUMENTS_NOT_ALLOWED_WARNING",
+		"24:6 TYPE_ARGUMENTS_NOT_ALLOWED_WARNING",
+		"25:6 TYPE_ARGUMENTS_NOT_ALLOWED_WARNING",
+		"29:9 EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS_WARNING",
+		"30:10 EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS_WARNING",
+		"31:7 EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS_WARNING",
+		"32:6 EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS",
+	}
+	if strings.Join(got, ", ") != strings.Join(want, ", ") {
+		t.Errorf("diagnostics:\ngot  %v\nwant %v\noutput:\n%s", got, want, stderr.String())
+	}
+}
+
+// TestRecoveredNames compiles a program with syntax errors whose
+// recovery keeps what kotlinc's raw FIR builder keeps, and checks the
+// names of the diagnostics kc reports there besides the syntax errors:
+// the declaration in a destructuring kotlinc's grammar rejects,
+// var (var x) = p; empty parentheses, a infix (); a return's label
+// without a name, return@ x; and an assignment without its value, x +=.
+func TestRecoveredNames(t *testing.T) {
+	if _, err := classpath.FindJDK(); err != nil {
+		t.Skip(err) // the files are checked only with a class path
+	}
+	dir := t.TempDir()
+	src := filepath.Join(dir, "r.kt")
+	const program = `data class P(val age: Int)
+fun f(p: P) {
+    var (var age) = p
+}
+fun g() {
+    private static final Comparator<B> c = bar();
+}
+fun h(): () -> String = return@ { "x" }
+fun k() {
+    res +=
+}
+`
+	if err := os.WriteFile(src, []byte(program), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var stderr strings.Builder
+	if code, _ := compile([]string{"-features", "-d", filepath.Join(dir, "out"), src}, &stderr, nil); code != 1 {
+		t.Errorf("exit %d, want 1", code)
+	}
+	var got []string
+	for _, line := range strings.Split(stderr.String(), "\n") {
+		if f := strings.Split(line, "\t"); len(f) > 3 && f[3] != "SYNTAX" && f[2] != "dropped" {
+			l, _, _ := strings.Cut(f[1], ":")
+			got = append(got, l+" "+f[3])
+		}
+	}
+	want := []string{
+		"3 VARIABLE_WITH_NO_TYPE_NO_INITIALIZER",
+		"6 UNRESOLVED_REFERENCE", // private
+		"6 UNRESOLVED_REFERENCE", // final
+		"8 REDUNDANT_RETURN",
+		"10 UNRESOLVED_REFERENCE",
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("got  %v\nwant %v\noutput:\n%s", got, want, stderr.String())
 	}
 }

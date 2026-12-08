@@ -59,9 +59,10 @@ type state struct {
 	lostDecls []bool
 	// refs are the other snapshots each file's facts refer to.
 	refs [][]psi.SnapshotID
-	// syms are the symbols of res.symbols as the checker made them, or nil
-	// for one an earlier update found.
-	syms []any
+	// syms are the symbols of res.symbols as the checker made them, or
+	// none for one an earlier update found. They don't keep the symbols
+	// alive (symRef): only the library's can be found again.
+	syms []symRef
 	// base is how many symbols res had when they were last numbered
 	// whole: an incremental update keeps the numbers of the symbols it
 	// keeps, and adds the changed files' new ones, until there are too
@@ -101,7 +102,7 @@ func keyOf(opts Options) optionsKey {
 // newState returns the state of res, an update of snaps whose every error
 // is one file's, and syms its symbols; nil if two snapshots have the same
 // path. The caller sets diags, broken, extra and declared.
-func newState(res *Result, snaps []*psi.Snapshot, syms []any, opts Options) *state {
+func newState(res *Result, snaps []*psi.Snapshot, syms []symRef, opts Options) *state {
 	if res.files == nil {
 		res.setFiles(snaps, make([]fileFacts, len(snaps)))
 	}
@@ -110,7 +111,7 @@ func newState(res *Result, snaps []*psi.Snapshot, syms []any, opts Options) *sta
 	}
 	n := len(snaps)
 	st := &state{key: keyOf(opts), res: res, snaps: snaps, refs: make([][]psi.SnapshotID, n),
-		syms: make([]any, len(res.symbols)), lookups: make([][]lookup, n), decls: make([]declInfo, n), hashes: make([]uint64, n)}
+		syms: make([]symRef, len(res.symbols)), lookups: make([][]lookup, n), decls: make([]declInfo, n), hashes: make([]uint64, n)}
 	copy(st.syms, syms)
 	st.base = len(res.symbols)
 	seen := map[string]bool{}
@@ -559,13 +560,12 @@ func (l *Library) incremental(ctx context.Context, snaps []*psi.Snapshot, opts O
 		builtSyms = b.syms
 	}
 	res = &Result{symbols: syms}
-	next = &state{key: st.key, res: res, snaps: snaps, diags: diags, broken: broken, extra: extra, lost: make([]bool, n), lostDecls: lostDecls, refs: refs, syms: make([]any, len(syms)), base: st.base,
+	next = &state{key: st.key, res: res, snaps: snaps, diags: diags, broken: broken, extra: extra, lost: make([]bool, n), lostDecls: lostDecls, refs: refs, syms: make([]symRef, len(syms)), base: st.base,
 		lookups: make([][]lookup, n), decls: c.decls, hashes: c.hashes, declared: declOnly}
-	// next.syms keeps the pointers of this update's symbols only: an
-	// earlier check's would keep its sources' symbols alive.
-	byPtr := map[any]uint32{}
+	// next.syms keeps the references of this update's symbols only.
+	byPtr := map[symRef]uint32{}
 	for i, p := range st.syms {
-		if p != nil && !dead[i] {
+		if p.valid() && !dead[i] {
 			byPtr[p] = uint32(i + 1)
 		}
 	}
@@ -594,9 +594,9 @@ func (l *Library) incremental(ctx context.Context, snaps []*psi.Snapshot, opts O
 	}
 	ids := make([]uint32, len(built.symbols))
 	for k, s := range built.symbols {
-		p := builtSyms[k]
+		p := refOf(builtSyms[k])
 		var id uint32
-		if p != nil {
+		if p.valid() {
 			id = byPtr[p]
 		}
 		if id == 0 && s.Declaration != nil {
@@ -606,7 +606,7 @@ func (l *Library) incremental(ctx context.Context, snaps []*psi.Snapshot, opts O
 		case id == 0:
 			id = uint32(len(res.symbols) + 1)
 			res.symbols = append(res.symbols, Symbol{})
-			next.syms = append(next.syms, nil)
+			next.syms = append(next.syms, symRef{})
 		case s.Declaration != nil && keptSnap[s.Declaration.Snapshot]:
 			// Declared in a file this update didn't check, which described
 			// it as its own check found it: this check may not have
@@ -697,7 +697,7 @@ func (st *state) compact() {
 		})
 	}
 	var syms []Symbol
-	var ptrs []any
+	var ptrs []symRef
 	for i, used := range ids {
 		if used == 0 {
 			continue

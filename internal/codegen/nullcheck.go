@@ -54,6 +54,20 @@ func (g *gen) checkParam(slot int, t types.Type, name string) {
 	g.requireNonNull("Parameter specified as non-null is null: method " + method + ", parameter " + name)
 }
 
+// paramName is the name of a parameter named name in the exception's
+// message, as kotlinc names it: $destruct$ for a destructured one and
+// $unused$var$ for one named _, of the method of a composable lambda's
+// object (see check's composableSAM).
+func paramName(name string) string {
+	switch {
+	case strings.HasPrefix(name, "<destructured"):
+		return "$destruct$"
+	case strings.HasPrefix(name, "<unused"):
+		return "$unused$var$"
+	}
+	return name
+}
+
 // checkParams checks the receiver and parameters of a function that isn't
 // private.
 func (g *gen) checkParams(ctx []*types.VarSym, recv *types.VarSym, params []*types.VarSym) {
@@ -64,7 +78,7 @@ func (g *gen) checkParams(ctx []*types.VarSym, recv *types.VarSym, params []*typ
 		g.checkParam(g.slot(recv), recv.Type, "<this>")
 	}
 	for _, p := range params {
-		g.checkParam(g.slot(p), p.Type, p.Name)
+		g.checkParam(g.slot(p), p.Type, paramName(p.Name))
 		if checked(p.Type) {
 			g.markNonNull(p)
 		}

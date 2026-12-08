@@ -3,18 +3,15 @@
 # TestWrapContinuationLive allow: - lines are kotlinc's, + lines kc's
 # (see dumpTails in internal/driver/wrapcontinuation_test.go).
 
-# Lines of inlined code: kotlinc numbers an inlined function's lines past
-# the end of the file and maps them back with an SMAP; kc writes no SMAP,
-# and a copy keeps the caller's lines or the function's own.
-+ Sources.token wrap c=Sources m=token f=stdlibCoroutinesBuilders.kt l=94 [this]
-- Sources.token wrap c=Sources m=token f=stdlibCoroutinesBuilders.kt l=203 [this]
-+ StdlibCoroutinesSyncKt.waitFor wrap c=StdlibCoroutinesSyncKt m=waitFor f=stdlibCoroutinesSync.kt l=18 [value cancelled]
-- StdlibCoroutinesSyncKt.waitFor wrap c=StdlibCoroutinesSyncKt m=waitFor f=stdlibCoroutinesSync.kt l=70 [value cancelled]
-+ StdlibCoroutinesTurbineKt.race wrap c=StdlibCoroutinesTurbineKt m=race f=stdlibCoroutinesTurbine.kt l=31 [value timeout]
+# Lines of inlined code, which both number past the end of the file and
+# map back with the class's SMAP: kc passes the line of the copy's call
+# it maps to, and kotlinc, whose tail call rewriting runs after inlining,
+# a line of the SMAP before it.
++ StdlibCoroutinesTurbineKt.race wrap c=StdlibCoroutinesTurbineKt m=race f=stdlibCoroutinesTurbine.kt l=115 [value timeout]
 - StdlibCoroutinesTurbineKt.race wrap c=StdlibCoroutinesTurbineKt m=race f=stdlibCoroutinesTurbine.kt l=114 [value timeout]
-+ StdlibSuspendSharedVarsKt.tail wrap c=StdlibSuspendSharedVarsKt m=tail f=stdlibSuspendSharedVars.kt l=49 []
++ StdlibSuspendSharedVarsKt.tail wrap c=StdlibSuspendSharedVarsKt m=tail f=stdlibSuspendSharedVars.kt l=71 []
 - StdlibSuspendSharedVarsKt.tail wrap c=StdlibSuspendSharedVarsKt m=tail f=stdlibSuspendSharedVars.kt l=69 []
-+ tails/TailsKt.callsInline wrap c=tails.TailsKt m=callsInline f=tails.kt l=75 [a]
++ tails/TailsKt.callsInline wrap c=tails.TailsKt m=callsInline f=tails.kt l=154 [a]
 - tails/TailsKt.callsInline wrap c=tails.TailsKt m=callsInline f=tails.kt l=153 [a]
 
 # An extension function's receiver: kotlinc's LocalVariableTable names it

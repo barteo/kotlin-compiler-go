@@ -1381,23 +1381,26 @@ func TestNewSyntax(t *testing.T) {
 	}
 }
 
-// TestUnsupportedSyntax checks that Kotlin 2.5 syntax kc can't compile is
-// reported as a diagnostic, with no facts.
-func TestUnsupportedSyntax(t *testing.T) {
-	for _, src := range []string{
-		"class A { companion { val x = 1 } }\n",
-	} {
-		s := psi.Parse("a.kt", src)
-		r, err := AnalyzeArena(context.Background(), Config{NoJDK: true}, []*psi.Snapshot{s})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if d := r.Diagnostics(); len(d) == 0 {
-			t.Errorf("%q: no diagnostics", src)
-		}
-		if data := r.Data(); len(data.Facts) != 0 {
-			t.Errorf("%q: facts reported with diagnostics: %d", src, len(data.Facts))
-		}
+// TestDisabledFeatureSyntax checks that the syntax of a Kotlin 2.5
+// feature that is off, a companion block, is reported as kotlinc reports
+// it, an UNSUPPORTED_FEATURE error in the sources, and that the rest of
+// the file is still analyzed.
+func TestDisabledFeatureSyntax(t *testing.T) {
+	src := "class A { companion { val x = 1 } }\n"
+	s := psi.Parse("a.kt", src)
+	r, err := AnalyzeArena(context.Background(), Config{NoJDK: true}, []*psi.Snapshot{s})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, d := range r.Diagnostics() {
+		found = found || d.Name == "UNSUPPORTED_FEATURE" && d.Code == "source_error"
+	}
+	if !found {
+		t.Errorf("%q: no UNSUPPORTED_FEATURE error: %v", src, r.Diagnostics())
+	}
+	if data := r.Data(); len(data.Facts) == 0 {
+		t.Errorf("%q: no facts", src)
 	}
 }
 

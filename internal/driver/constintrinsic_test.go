@@ -63,17 +63,12 @@ func TestIntrinsicConstLive(t *testing.T) {
 			t.Skip("KC_KOTLINC_25 isn't set and kotlinc isn't on PATH")
 		}
 	}
-	env := append(os.Environ(), "JAVA_TOOL_OPTIONS=", "_JAVA_OPTIONS=")
-	cmd := exec.Command(bin, "-version")
-	cmd.Env = env
-	if v, _ := cmd.CombinedOutput(); !strings.Contains(string(v), "kotlinc-jvm 2.5.") {
+	if v, _ := kotlincID(bin); !strings.Contains(v, "kotlinc-jvm 2.5.") {
 		t.Skipf("%s isn't kotlinc 2.5: %s", bin, v)
 	}
 	src := filepath.Join(constsDir, "consts.kt")
 	ref := t.TempDir()
-	cmd = exec.Command(bin, "-nowarn", "-d", ref, src)
-	cmd.Env = env
-	if b, err := cmd.CombinedOutput(); err != nil {
+	if b, err := compileKotlinc(t, bin, nil, "-nowarn", "-d", ref, src); err != nil {
 		t.Fatalf("%s: %v\n%s", bin, err, b)
 	}
 	out := t.TempDir()

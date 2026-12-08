@@ -1,6 +1,7 @@
 // The warnings kotlinc 2.5.0 reports of the super qualifiers below, as
 // TestWarningsSuperQualifier reads them: each line ends with a comment naming
-// the warnings it reports, if any.
+// the warnings it reports, if any. In C, the @Suppress of t7 also drops
+// the warnings of the super qualifiers before it in C, as K2's does.
 interface B<T> {
     fun f() = true
     val p: Int get() = 1
@@ -26,4 +27,29 @@ class C : B<Int>, D<String, Int>, G<Long>() {
     fun test() {
         class LocalClass2 : A(super<B<Int>>.f()) // TYPE_ARGUMENTS_REDUNDANT_IN_SUPER_QUALIFIER
     }
+}
+
+class C10 : B<Int> {
+    fun t1() = super<B<Int>>.f() // TYPE_ARGUMENTS_REDUNDANT_IN_SUPER_QUALIFIER
+    fun t2() = super<B<Int>>.f() // TYPE_ARGUMENTS_REDUNDANT_IN_SUPER_QUALIFIER
+    override fun f() = super<B<Int>>.f() // TYPE_ARGUMENTS_REDUNDANT_IN_SUPER_QUALIFIER
+}
+class C11 : B<Int>, G<Long>() {
+    fun t1() = super<B<Int>>.f() // TYPE_ARGUMENTS_REDUNDANT_IN_SUPER_QUALIFIER
+    override fun h() { super<G<Long>>.h() } // TYPE_ARGUMENTS_REDUNDANT_IN_SUPER_QUALIFIER
+    @Suppress("TYPE_ARGUMENTS_REDUNDANT_IN_SUPER_QUALIFIER")
+    fun t7() = 1
+}
+class C13 : B<Int> {
+    fun t1() = super<B<Int>>.f()
+    fun t7() = @Suppress("TYPE_ARGUMENTS_REDUNDANT_IN_SUPER_QUALIFIER") super<B<Int>>.f()
+}
+class C14 : B<Int> {
+    fun t1() = super<B<Int>>.f() // TYPE_ARGUMENTS_REDUNDANT_IN_SUPER_QUALIFIER
+    class N : B<Int> { @Suppress("TYPE_ARGUMENTS_REDUNDANT_IN_SUPER_QUALIFIER") fun t7() = super<B<Int>>.f() }
+}
+class C15 : B<Int> {
+    @Suppress("TYPE_ARGUMENTS_REDUNDANT_IN_SUPER_QUALIFIER")
+    fun t7() = super<B<Int>>.f()
+    fun t1() = super<B<Int>>.f() // TYPE_ARGUMENTS_REDUNDANT_IN_SUPER_QUALIFIER
 }

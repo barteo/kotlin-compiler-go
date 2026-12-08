@@ -658,7 +658,9 @@ func hasJump(n any) bool {
 // loop counts loop n, while (cond) body or do body while (cond), or a
 // for loop without cond, whose range doesn't read p.
 func (k *invocationCounter) loop(n syntax.Stmt, cond syntax.Expr, body *syntax.Block, do bool, f flowCount) flowCount {
-	if hasJump(body) || hasJump(cond) || cond != nil && isTrue(unchecked(cond)) {
+	// while (true) is a loop as any to kotlinc, whose graph has the
+	// condition's false branch: it may not run (KT-64500).
+	if hasJump(body) || hasJump(cond) || do && cond != nil && isTrue(unchecked(cond)) {
 		k.unsure = true
 		return f
 	}

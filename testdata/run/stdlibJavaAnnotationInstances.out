@@ -1,0 +1,16 @@
+RUNTIME
+interface java.lang.annotation.Retention
+true
+false
+true
+[TYPE, FIELD]
+0
+[METHOD]
+interface java.lang.annotation.Target (Kotlin reflection is not available)
+interface java.lang.annotation.Target
+a bean size []
+true
+true
+true
+true
+true

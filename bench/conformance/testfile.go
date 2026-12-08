@@ -4,8 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
+
+	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 )
 
 // A test is one test file of the Kotlin repository: its directives, and
@@ -221,15 +222,25 @@ func commonSkip(t *test) string {
 		return "TARGET_PLATFORM: " + strings.Join(vs, ", ")
 	}
 	for _, f := range t.values("LANGUAGE") {
-		if !changesNothing(f) {
+		if !changesNothing(f) && !kcToggles(f) {
 			return "LANGUAGE"
 		}
 	}
 	if r := pathSkip(t); r != "" {
 		return r
 	}
-	for _, d := range []string{"API_VERSION", "LANGUAGE_VERSION", "FREE_COMPILER_ARGS", "ASSERTIONS_MODE", "ALLOW_KOTLIN_PACKAGE"} {
-		if t.has(d) {
+	for _, v := range t.values("API_VERSION") {
+		if v == "LATEST" {
+			continue
+		}
+		if _, err := classfile.ParseAPIVersion(v); err != nil {
+			// 1.x and 2.0-2.1, which kotlinc 2.5 no longer supports, and
+			// those later than its language version.
+			return "API_VERSION"
+		}
+	}
+	for _, d := range []string{"LANGUAGE_VERSION", "FREE_COMPILER_ARGS", "ASSERTIONS_MODE", "ALLOW_KOTLIN_PACKAGE"} {
+		if t.has(d) && !(d == "ALLOW_KOTLIN_PACKAGE" && allowsKotlinPackage(t)) {
 			return d
 		}
 	}
@@ -251,9 +262,6 @@ func commonSkip(t *test) string {
 
 // isJava reports whether f is a Java source file.
 func isJava(f *srcFile) bool { return strings.HasSuffix(f.name, ".java") }
-
-// hasJava reports whether t has Java sources.
-func hasJava(t *test) bool { return slices.ContainsFunc(t.files(), isJava) }
 
 func slicesContainsFold(vs []string, s string) bool {
 	for _, v := range vs {

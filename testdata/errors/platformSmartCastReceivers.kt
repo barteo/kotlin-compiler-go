@@ -1,5 +1,5 @@
 // Equality with a value of a platform type, such as a Java static field,
-// smart casts only the other side itself: since Kotlin 2.5
+// smart casts only the other side itself, to the platform type: since Kotlin 2.5
 // (ProhibitNotNullSmartCastsBasedOnFlexibleComponentsInEqualities), not
 // the receivers of its safe calls, as kotlinc 2.5.0 reports.
 import java.io.File

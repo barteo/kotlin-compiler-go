@@ -117,4 +117,10 @@ fun main() {
     println(session.tasks.task.run())
     println(session.newTask().task.run())
     println(graph.sessions.createSession(8).auth.token())
+    more()
+    generics()
+    parentProvides()
+    classPathMembers()
+    dynamicGraphs()
+    origins()
 }

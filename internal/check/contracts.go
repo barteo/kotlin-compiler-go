@@ -429,8 +429,12 @@ func contractImplies(c *syntax.Call) ([]syntax.Implies, bool) {
 	var out []syntax.Implies
 	var conj func(x syntax.Expr) bool
 	conj = func(x syntax.Expr) bool {
-		if b, ok := x.(*syntax.Binary); ok && b.Op == syntax.AND {
-			return conj(b.X) && conj(b.Y)
+		if l, r, ok := conjunction(x); ok {
+			return conj(l) && conj(r)
+		}
+		if alts, ok := disjunctionOf(im, x); ok {
+			out = append(out, syntax.Implies{Returns: im.Returns, Or: alts})
+			return true
 		}
 		one, ok := impliedCondition(im, x)
 		if ok {
@@ -507,8 +511,8 @@ func holdsIn(c *syntax.Call) (syntax.HoldsIn, bool) {
 	h := syntax.HoldsIn{Lambda: l.Name}
 	var conj func(x syntax.Expr) bool
 	conj = func(x syntax.Expr) bool {
-		if b, ok := x.(*syntax.Binary); ok && b.Op == syntax.AND {
-			return conj(b.X) && conj(b.Y)
+		if l, r, ok := conjunction(x); ok {
+			return conj(l) && conj(r)
 		}
 		if b, ok := x.(*syntax.BoolLit); ok && b.Val {
 			return true
@@ -543,6 +547,15 @@ func impliedCondition(im syntax.Implies, cond syntax.Expr) (syntax.Implies, bool
 		p = x.X
 	case *syntax.Is:
 		p, im.Is, im.Not = x.X, x.Ref, x.Not
+	case *syntax.As:
+		p, im.Is = x.X, x.Ref // p as T: p is T, as kotlinc reads it
+	case *syntax.Call:
+		// p.not(), as !p.
+		op, l, _ := boolCall(x)
+		if op != "not" {
+			return im, false
+		}
+		return impliedCondition(im, &syntax.Unary{Op: syntax.NOT, X: l})
 	case *syntax.Ident:
 		p, im.Holds = x, true
 	case *syntax.This:
@@ -581,6 +594,111 @@ func impliedCondition(im syntax.Implies, cond syntax.Expr) (syntax.Implies, bool
 	return im, true
 }
 
+// boolCall returns the operation of x if it is a call of Boolean's and,
+// or or not, which kotlinc's contracts read as &&, || and !: "and" or
+// "or" with its receiver l and argument r, written infix or not, or
+// "not" with its receiver l.
+func boolCall(x *syntax.Call) (op string, l, r syntax.Expr) {
+	m, ok := x.Fun.(*syntax.Member)
+	if !ok || m.Safe || len(x.TypeArgs) > 0 {
+		return "", nil, nil
+	}
+	switch {
+	case (m.Name == "and" || m.Name == "or") && len(x.Args) == 1:
+		if _, isLambda := x.Args[0].(*syntax.Lambda); !isLambda {
+			return m.Name, m.X, x.Args[0]
+		}
+	case m.Name == "not" && len(x.Args) == 0 && !x.Infix:
+		return "not", m.X, nil
+	}
+	return "", nil, nil
+}
+
+// disjunctionOf reads x, a || b or a or b, written with or without
+// parentheses around its operands, as the alternatives of a
+// disjunction, im with its Returns set: each operand is a condition
+// impliedCondition reads, another disjunction, whose alternatives it
+// takes, or a conjunction (see conjunctionOf), (a && b) || c.
+func disjunctionOf(im syntax.Implies, x syntax.Expr) ([]syntax.Implies, bool) {
+	var l, r syntax.Expr
+	switch x := x.(type) {
+	case *syntax.Binary:
+		if x.Op != syntax.OR {
+			return nil, false
+		}
+		l, r = x.X, x.Y
+	case *syntax.Call:
+		op, a, b := boolCall(x)
+		if op != "or" {
+			return nil, false
+		}
+		l, r = a, b
+	default:
+		return nil, false
+	}
+	var out []syntax.Implies
+	for _, y := range []syntax.Expr{l, r} {
+		if alts, ok := disjunctionOf(im, y); ok {
+			out = append(out, alts...)
+			continue
+		}
+		if parts, ok := conjunctionOf(im, y); ok {
+			out = append(out, syntax.Implies{Returns: im.Returns, And: parts})
+			continue
+		}
+		one, ok := impliedCondition(im, y)
+		if !ok {
+			return nil, false
+		}
+		out = append(out, one)
+	}
+	return out, true
+}
+
+// conjunctionOf reads x, a && b or a and b, an alternative of a
+// disjunction, as the parts of a conjunction, im with its Returns set:
+// each operand is a condition impliedCondition reads, another
+// conjunction, whose parts it takes, or a disjunction (see
+// disjunctionOf), (a && (b || c)) || d.
+func conjunctionOf(im syntax.Implies, x syntax.Expr) ([]syntax.Implies, bool) {
+	l, r, ok := conjunction(x)
+	if !ok {
+		return nil, false
+	}
+	var out []syntax.Implies
+	for _, y := range []syntax.Expr{l, r} {
+		if parts, ok := conjunctionOf(im, y); ok {
+			out = append(out, parts...)
+			continue
+		}
+		if alts, ok := disjunctionOf(im, y); ok {
+			out = append(out, syntax.Implies{Returns: im.Returns, Or: alts})
+			continue
+		}
+		one, ok := impliedCondition(im, y)
+		if !ok {
+			return nil, false
+		}
+		out = append(out, one)
+	}
+	return out, true
+}
+
+// conjunction returns the operands of x if it is a && b or a and b.
+func conjunction(x syntax.Expr) (l, r syntax.Expr, ok bool) {
+	switch x := x.(type) {
+	case *syntax.Binary:
+		if x.Op == syntax.AND {
+			return x.X, x.Y, true
+		}
+	case *syntax.Call:
+		if op, l, r := boolCall(x); op == "and" {
+			return l, r, true
+		}
+	}
+	return nil, nil, false
+}
+
 // contractEffects sets the effects of function d's contract on its
 // symbol, once its parameters are declared.
 func (c *Checker) contractEffects(d *syntax.FunDecl, sym *types.FunSym) {
@@ -607,6 +725,26 @@ func (c *Checker) accessorEffects(d *syntax.PropDecl) {
 // accessor, whose this is a receiver if recv: its parameter, by its index
 // in sym, and the type of its is check.
 func (c *Checker) contractEffect(im syntax.Implies, d *syntax.FunDecl, sym *types.FunSym, recv, accessor bool) (types.Effect, bool) {
+	if len(im.Or) > 0 || len(im.And) > 0 {
+		// A disjunction, or a conjunction among its alternatives: all
+		// its conditions must resolve.
+		e := types.Effect{Returns: im.Returns, Param: -2}
+		for _, alt := range im.Or {
+			a, ok := c.contractEffect(alt, d, sym, recv, accessor)
+			if !ok {
+				return e, false
+			}
+			e.Or = append(e.Or, a)
+		}
+		for _, part := range im.And {
+			a, ok := c.contractEffect(part, d, sym, recv, accessor)
+			if !ok {
+				return e, false
+			}
+			e.And = append(e.And, a)
+		}
+		return e, true
+	}
 	e := types.Effect{Returns: im.Returns, Param: -2, Holds: im.Holds, Negated: im.Negated, Null: im.Null, Not: im.Not}
 	if im.Param == "this" {
 		if recv {
@@ -921,9 +1059,75 @@ func (c *Checker) contractDescription(call *syntax.Call, l *syntax.Lambda, o con
 			p = x.Pos()
 		}
 		c.errorf(p, "ERROR_IN_CONTRACT_DESCRIPTION", "error in contract description: not an effect that a contract can declare")
+		if x != nil {
+			// Looked up once the declarations are (see
+			// contractInferenceErrors).
+			c.contractReads = append(c.contractReads, contractRead{x, o})
+		}
 		c.nullNullWarnings(x)
 	}
 	return dropped
+}
+
+// contractRead is a statement of owner o's contract that isn't an effect.
+type contractRead struct {
+	x syntax.Expr
+	o contractOwner
+}
+
+// contractInferenceErrors reports the reads of the contract statements
+// that aren't effects, once the declarations are resolved.
+func (c *Checker) contractInferenceErrors() {
+	for _, r := range c.contractReads {
+		c.implicitTypeReads(r.x, r.o)
+	}
+	c.contractReads = nil
+}
+
+// implicitTypeReads reports, as kotlinc does, the reads in x, a statement
+// of owner o's contract that isn't an effect, of properties declared in
+// source whose type is inferred from their initializers or getters: K2
+// resolves the contract before the bodies those types come from, and the
+// read's type is an error (INFERENCE_ERROR). The contract isn't checked,
+// so only reads of a property of this@owner or of an object named are
+// looked up: this@Result.p, or SampleObject.p, of a val p = run { 10 }.
+func (c *Checker) implicitTypeReads(x syntax.Expr, o contractOwner) {
+	if x == nil || c.pkg == nil {
+		return
+	}
+	recvClass := func(e syntax.Expr) *types.ClassSym {
+		switch e := e.(type) {
+		case *syntax.This:
+			switch {
+			case o.class != "" && (e.Label == o.class || e.Label == "" && !o.recv):
+				return c.lookupClass(o.class)
+			case o.recv && (e.Label == o.name || e.Label == "") && o.fn != nil && o.fn.Sym != nil:
+				return c.classOf(o.fn.Sym.Recv)
+			}
+		case *syntax.Ident:
+			if cls := c.lookupClass(e.Name); cls != nil && cls.Object {
+				return cls
+			}
+		}
+		return nil
+	}
+	syntax.Inspect(x, func(n any) bool {
+		m, ok := n.(*syntax.Member)
+		if !ok {
+			return true
+		}
+		cls := recvClass(m.X)
+		if cls == nil || cls.External {
+			return true
+		}
+		if p := c.memberProp(cls, m.Name); p != nil {
+			if d, ok := p.Decl.(*syntax.PropDecl); ok && d.Type == nil && (d.Init != nil || d.Getter != nil) {
+				c.errorf(syntax.StartPos(m), "INFERENCE_ERROR", "cannot infer the type of '%s' while resolving the contract", m.Name)
+				return false
+			}
+		}
+		return true
+	})
 }
 
 // contextCallsInPlace returns the name of the context parameter x is a
@@ -1029,6 +1233,15 @@ func (o contractOwner) condition(x syntax.Expr) bool {
 		return o.value(x)
 	case *syntax.Is:
 		return o.value(x.X)
+	case *syntax.As:
+		return o.value(x.X) // read as an is check, as by kotlinc
+	case *syntax.Call:
+		switch op, l, r := boolCall(x); op {
+		case "and", "or":
+			return o.condition(l) && o.condition(r)
+		case "not":
+			return o.condition(l)
+		}
 	case *syntax.Unary:
 		return x.Op == syntax.NOT && o.condition(x.X)
 	case *syntax.Binary:
@@ -1084,8 +1297,9 @@ func contractNamesTypeParams(f *types.FunSym) bool {
 	if len(f.TypeParams) == 0 {
 		return false
 	}
-	names := func(es []types.Effect) bool {
-		return slices.ContainsFunc(es, func(e types.Effect) bool { return e.Is != nil && e.Is.HasParams() })
+	var names func(es []types.Effect) bool
+	names = func(es []types.Effect) bool {
+		return slices.ContainsFunc(es, func(e types.Effect) bool { return e.Is != nil && e.Is.HasParams() || names(e.Or) || names(e.And) })
 	}
 	if names(f.Implies) || names(f.CondReturns) {
 		return true
@@ -1122,7 +1336,7 @@ func (c *Checker) iteratorNarrows(s *syntax.For) []narrow {
 		call.P = m.P
 		return c.contractNarrows(call, -1)
 	case s.IterVar != nil:
-		if call, ok := s.IterVar.Init.(*syntax.Call); ok {
+		if call, ok := unchecked(s.IterVar.Init).(*syntax.Call); ok {
 			return c.contractNarrows(call, -1)
 		}
 	}
@@ -1183,16 +1397,35 @@ func getterCall(m *syntax.Member) *syntax.Call {
 // property is, if the setter has a contract: its parameter is the
 // assigned value.
 func setterCall(s *syntax.Assign) *syntax.Call {
-	m, ok := s.Target.(*syntax.Member)
-	if !ok || s.Op != syntax.ASSIGN || m.Safe {
+	if s.Op != syntax.ASSIGN {
 		return nil
 	}
-	f := setterOf(m)
+	var f *types.FunSym
+	switch t := s.Target.(type) {
+	case *syntax.Member:
+		if t.Safe {
+			return nil
+		}
+		f = setterOf(t)
+	case *syntax.Ident:
+		// p = v, of a property of this or a top-level one.
+		switch {
+		case t.Member != nil:
+			if t.Member.Safe {
+				return nil
+			}
+			f = setterOf(t.Member)
+		case t.Sym != nil && (t.Sym.Kind == types.Global || t.Sym.Kind == types.Prop):
+			f = t.Sym.Setter
+		}
+	default:
+		return nil
+	}
 	if !hasContract(f) {
 		return nil
 	}
-	call := &syntax.Call{Fun: m, Sym: f, Args: []syntax.Expr{s.Value}}
-	call.P = m.P
+	call := &syntax.Call{Fun: s.Target, Sym: f, Args: []syntax.Expr{s.Value}}
+	call.P = s.Target.Pos()
 	return call
 }
 
@@ -1284,7 +1517,7 @@ func (c *Checker) condHolds(x *syntax.Call, f *types.FunSym, e types.Effect) boo
 	case e.Null && !e.Not:
 		return at.K == types.Null || at.K == types.Nothing && at.N
 	case e.Is == nil:
-		return !types.MayBeNull(at)
+		return !types.MayBeNull(at) || c.impliedNotNull(arg)
 	}
 	is := callTypeArgs(x, f, *e.Is)
 	if is.HasParams() {
@@ -1312,6 +1545,47 @@ func (c *Checker) condHolds(x *syntax.Call, f *types.FunSym, e types.Effect) boo
 	final := func(t types.Type) bool { return t.K != types.Class || t.C.Final && !t.C.Interface }
 	class := func(t types.Type) bool { return t.K != types.Class || !t.C.Interface }
 	return final(nn) || final(ist) || class(nn) && class(ist)
+}
+
+// impliedNotNull reports whether arg, a condition's argument, counts as
+// not null for a cond implies returnsNotNull() effect as K2 counts it:
+// a call, or a local val it initializes, whose function's
+// returnsNotNull() implies conditions that all hold for its arguments,
+// impliesReturn(returnNotNullImplies(x)) for a returnNotNullImplies(x)
+// whose contract says x is String, of an x that is one.
+func (c *Checker) impliedNotNull(arg syntax.Expr) bool {
+	arg = unchecked(arg)
+	if id, ok := arg.(*syntax.Ident); ok {
+		v := id.Sym
+		if v == nil || v.Kind != types.Local || v.Mutable {
+			return false
+		}
+		d, ok := v.Decl.(*syntax.VarStmt)
+		if !ok || d.Delegate != nil || d.Init == nil {
+			return false
+		}
+		arg = unchecked(d.Init)
+	}
+	x, ok := arg.(*syntax.Call)
+	if !ok || x.Sym == nil || c.impliesDepth > 8 {
+		return false
+	}
+	c.impliesDepth++
+	defer func() { c.impliesDepth-- }()
+	c.push()
+	defer c.pop()
+	c.scope.narrows = append(c.scope.narrows, c.contractNarrows(x, -1)...)
+	found := false
+	for _, e := range x.Sym.Implies {
+		if e.Returns != 2 {
+			continue
+		}
+		if len(e.Or) > 0 || !c.condHolds(x, x.Sym, e) {
+			return false
+		}
+		found = true
+	}
+	return found
 }
 
 // knownNotIs reports whether the value of narrowing key k is known not to

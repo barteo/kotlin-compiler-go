@@ -22,6 +22,7 @@ import (
 	"github.com/barteo/kotlin-compiler-go/internal/codegen"
 	"github.com/barteo/kotlin-compiler-go/internal/javasrc"
 	"github.com/barteo/kotlin-compiler-go/internal/kmeta"
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/lower"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -117,6 +118,29 @@ type Options struct {
 	// MultiPlatform is kotlinc's -Xmulti-platform: the sources may have
 	// expect and actual declarations, which are otherwise errors.
 	MultiPlatform bool
+	// JvmExposeBoxed is kotlinc's -Xjvm-expose-boxed: see
+	// check.Options.
+	JvmExposeBoxed bool
+	// AllowKotlinPackage is kotlinc's -Xallow-kotlin-package: the
+	// program's files may be in the kotlin package, which only the
+	// standard library may otherwise use (KOTLIN_PACKAGE_USAGE).
+	AllowKotlinPackage bool
+	// Features are the language features turned on or off: see
+	// check.Options.
+	Features langfeat.Set
+	// APIVersion is kotlinc's -api-version, checked by
+	// classfile.ParseAPIVersion, or "" for its default: see
+	// check.Library.SetAPIVersion.
+	APIVersion string
+	// JSR305 is kotlinc's -Xjsr305: see check.Library.SetJSR305.
+	JSR305 check.JSR305
+	// JSpecify is kotlinc's -Xjspecify-annotations, check.ParseJSpecify's
+	// level, zero for its default, strict: see check.Library.SetJSpecify.
+	JSpecify check.ReportLevel
+	// NullabilityAnnotations is kotlinc's -Xnullability-annotations, as
+	// check.ParseNullabilityAnnotations reads it: see
+	// check.Library.SetNullabilityAnnotations.
+	NullabilityAnnotations check.NullabilityAnnotations
 	// Libraries, if set, keeps the class path and library for later
 	// compiles of the same configuration, and gives this compile those
 	// of an earlier one: see Libraries.
@@ -187,9 +211,7 @@ func newClassWriter(mkdir func(dir string) error, major uint16) *classWriter {
 				w.nanos.Add(int64(time.Since(start)))
 				w.count.Add(1)
 				if err != nil {
-					w.mu.Lock()
-					w.errs = append(w.errs, err)
-					w.mu.Unlock()
+					w.fail(err)
 				}
 			}
 		})
@@ -197,10 +219,41 @@ func newClassWriter(mkdir func(dir string) error, major uint16) *classWriter {
 	return w
 }
 
-// write queues data to be written to path. It blocks only if the
-// writers are far behind.
-func (w *classWriter) write(path string, data []byte) {
+// write queues the class file data of class name, in internal form, to
+// be written to its file under outDir. It blocks only if the writers are
+// far behind. A name whose file would not be under outDir is an error,
+// and nothing is written for it.
+func (w *classWriter) write(outDir, name string, data []byte) {
+	path, err := classFilePath(outDir, name)
+	if err != nil {
+		w.fail(err)
+		return
+	}
 	w.jobs <- classFile{path, cf.SetMajor(data, w.major)}
+}
+
+// fail records err as an error of the writes, which wait returns.
+func (w *classWriter) fail(err error) {
+	w.mu.Lock()
+	w.errs = append(w.errs, err)
+	w.mu.Unlock()
+}
+
+// classFilePath returns the path of the class file of class name, in
+// internal form (a/b/C), under outDir. The name's segments, separated by
+// '/', must not be empty, "." or "..", and it must have no backslash, a
+// separator on Windows: such a name, of a declaration in backticks or of
+// a method read from the class path, would put the file outside outDir.
+func classFilePath(outDir, name string) (string, error) {
+	ok := !strings.ContainsRune(name, '\\')
+	for seg := range strings.SplitSeq(name, "/") {
+		ok = ok && seg != "" && seg != "." && seg != ".."
+	}
+	rel := filepath.FromSlash(name) + ".class"
+	if !ok || !filepath.IsLocal(rel) {
+		return "", fmt.Errorf("can't write class %q: its name would put its file outside %s", name, outDir)
+	}
+	return filepath.Join(outDir, rel), nil
 }
 
 // wait waits for the queued files to be written and returns the errors
@@ -242,6 +295,10 @@ func newLibrary(cp *classpath.Path, opts Options) *check.Library {
 	lib.Parcelize = opts.Parcelize
 	lib.Compose = opts.Compose
 	lib.OptIns = opts.OptIns
+	lib.SetAPIVersion(opts.APIVersion)
+	lib.SetJSR305(opts.JSR305)
+	lib.SetJSpecify(opts.JSpecify)
+	lib.SetNullabilityAnnotations(opts.NullabilityAnnotations)
 	if opts.KeepHidden {
 		lib.KeepHidden()
 	}
@@ -499,7 +556,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error, h *hooks) 
 	if broken {
 		return checkRecovered(files, errLists, softLists, r.lib, opts, major, diags, warnings)
 	}
-	if opts.Metro && opts.MetroOptions["enabled"] != "false" && slices.ContainsFunc(files, check.UsesMetro) {
+	if opts.Metro && opts.MetroOptions["enabled"] != "false" && slices.ContainsFunc(files, check.MetroFiles(opts.MetroOptions)) {
 		r.lib.MetroOptions = opts.MetroOptions
 		var err error
 		if files, err = planMetro(files, srcs, frontend, r.lib, opts.Jobs); err != nil {
@@ -509,7 +566,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error, h *hooks) 
 	}
 	checkOpts := check.Options{Warnings: !opts.NoWarn,
 		JVMTarget: major, ExtraWarnings: opts.ExtraWarnings, ExperimentalWarnings: opts.ExperimentalWarnings,
-		ExplicitAPI: opts.ExplicitAPI, ExplicitReturnTypes: opts.ExplicitReturnTypes, NotMultiplatform: !opts.MultiPlatform, ReturnValues: opts.ReturnValues}
+		ExplicitAPI: opts.ExplicitAPI, ExplicitReturnTypes: opts.ExplicitReturnTypes, NotMultiplatform: !opts.MultiPlatform, ReturnValues: opts.ReturnValues, JvmExposeBoxed: opts.JvmExposeBoxed, KotlinPackage: !opts.AllowKotlinPackage, Features: opts.Features}
 	var only map[*syntax.File]bool // the files to check and generate, if not all
 	if h != nil {
 		if h.only != nil {
@@ -552,6 +609,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error, h *hooks) 
 		}
 	}
 
+	codegen.HostCompanionStatics(files)
 	emitting := h != nil && h.emit != nil
 	if !emitting {
 		if err := os.MkdirAll(opts.OutDir, 0o755); err != nil {
@@ -595,15 +653,20 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error, h *hooks) 
 	w := newClassWriter(mkdir, major)
 	genOpts := codegen.Options{Stdlib: cp.HasKotlin(), Module: opts.ModuleName,
 		Spilling: cp.Has("kotlin/coroutines/jvm/internal/SpillingKt") && !opts.Debug, Compose: opts.Compose,
-		JVMDefaultCompat: opts.JVMDefaultCompat, JVMTarget: major, Cache: &codegen.Cache{}, Program: codegen.ProgramClasses(files), ClassFile: cp.Load}
+		JVMDefaultCompat: opts.JVMDefaultCompat, JVMTarget: major, Cache: &codegen.Cache{},
+		APIVersion: opts.APIVersion, Program: codegen.ProgramClasses(files), ClassFile: cp.Load,
+		Inlines: codegen.InlineFiles(files), Lambdas: codegen.LambdaNames(files),
+		PreRelease: opts.Features.On(langfeat.CompanionBlocks) || opts.Features.On(langfeat.RichErrors)}
 	if opts.Compose {
 		genOpts.ShouldExecute = hasMethod(cp, "androidx/compose/runtime/Composer", "shouldExecute", "(ZI)Z")
 	}
 	emit := func(i int, name string, data []byte) {
-		if emitting {
-			h.emit(i, name, cf.SetMajor(data, major))
+		if !emitting {
+			w.write(opts.OutDir, name, data)
+		} else if _, err := classFilePath(opts.OutDir, name); err != nil {
+			w.fail(err)
 		} else {
-			w.write(filepath.Join(opts.OutDir, filepath.FromSlash(name)+".class"), data)
+			h.emit(i, name, cf.SetMajor(data, major))
 		}
 	}
 	generate := only // the files to generate, if not all
@@ -1087,8 +1150,11 @@ func reportLost(lost func(string, *syntax.Lost), paths, srcs []string, files []*
 // parser where it is stricter than kotlinc's, which checkRecovered
 // reports unless the checker reports an error on the same line.
 //
-// kc's parser is the faster, and parses every file that compiles; a file
-// it rejects is recovered from psi's tree, which has kotlinc's grammar.
+// kc's parser is the faster, and parses nearly every file that compiles;
+// a file it rejects is lowered from psi's tree, which has kotlinc's
+// grammar: as a whole if kotlinc's parser accepts it and kc lowers all of
+// it, as it does type arguments without a call (Unit<Int>, C<Int>.x,
+// which kc's parser doesn't take), else recovered.
 func parse(frontend, path, src string) (f *syntax.File, errs, soft []*syntax.Error) {
 	if frontend != "psi" {
 		f, perrs := syntax.Parse(path, src)
@@ -1096,8 +1162,13 @@ func parse(frontend, path, src string) (f *syntax.File, errs, soft []*syntax.Err
 			return f, nil, nil
 		}
 		s := psi.Parse(path, src)
-		if len(perrs) == 0 && len(s.Diagnostics()) == 0 {
-			return f, nil, nil // a comparison for kotlinc too
+		if len(s.Diagnostics()) == 0 {
+			if len(perrs) == 0 {
+				return f, nil, nil // a comparison for kotlinc too
+			}
+			if pf := lowerWhole(path, src, s); pf != nil {
+				return pf, nil, nil
+			}
 		}
 		f, lerrs := lowerRecovering(s)
 		errs, soft = syntaxErrors(path, src, s, perrs, lerrs)
@@ -1113,6 +1184,70 @@ func parse(frontend, path, src string) (f *syntax.File, errs, soft []*syntax.Err
 		return rf, errs, soft
 	}
 	return f, nil, nil
+}
+
+// lowerWhole returns the file of psi tree s of source src, which has no
+// syntax errors but which kc's parser rejects, as lower.File lowers it,
+// if what kc's parser rejects is only type arguments without a call,
+// Unit<Int> and C<Int>.x: the source parses with them blanked out, so
+// that kc's parser reports the other errors it finds, which kotlinc
+// reports in later phases. Else, or if it can't lower all of it, nil.
+func lowerWhole(path, src string, s *psi.Snapshot) (f *syntax.File) {
+	masked, ok := blankTypeArgsWithoutCall(s, src)
+	if !ok {
+		return nil
+	}
+	if _, errs := syntax.Parse(path, masked); len(errs) > 0 {
+		return nil
+	}
+	defer func() {
+		if recover() != nil {
+			f = nil
+		}
+	}()
+	f, _, errs := lower.File(s)
+	if len(errs) > 0 {
+		return nil
+	}
+	return f
+}
+
+// blankTypeArgsWithoutCall returns src with the type argument lists of
+// psi tree s's calls without arguments, x<Int>, blanked out, each rune
+// but newlines a space, so that the rest keeps its positions, and
+// whether there were any.
+func blankTypeArgsWithoutCall(s *psi.Snapshot, src string) (string, bool) {
+	var sb strings.Builder
+	end := 0 // of the source written to sb
+	for id := 1; id <= s.NodeCount(); id++ {
+		n := s.Node(psi.NodeID(id))
+		if n.NumericKind() != psi.KindCALL_EXPRESSION || n.ChildKind(psi.KindVALUE_ARGUMENT_LIST).Valid() ||
+			n.ChildKind(psi.KindLAMBDA_ARGUMENT).Valid() {
+			continue
+		}
+		ta := n.ChildKind(psi.KindTYPE_ARGUMENT_LIST)
+		if !ta.Valid() {
+			continue
+		}
+		r := ta.Range()
+		if r.Start < end {
+			continue // in a list blanked out already
+		}
+		sb.WriteString(src[end:r.Start])
+		for _, c := range src[r.Start:r.End] {
+			if c == '\n' {
+				sb.WriteByte('\n')
+			} else {
+				sb.WriteByte(' ')
+			}
+		}
+		end = r.End
+	}
+	if end == 0 {
+		return "", false
+	}
+	sb.WriteString(src[end:])
+	return sb.String(), true
 }
 
 // lowerRecovering returns the file of psi tree s as lower.FileRecovering
@@ -1142,6 +1277,13 @@ func lowerRecovering(s *psi.Snapshot) (f *syntax.File, errs []*syntax.Error) {
 // errors of softLists, kc's parser's where kotlinc's parser reports
 // none, are reported only on lines the checker reports no error on:
 // there, the checker's is kotlinc's error.
+// ownSyntaxErrors are the checker's errors judged by the syntax of the
+// declaration they are on alone, which code recovery left out of the
+// line can't be the reason for: kotlinc reports them on what it keeps.
+var ownSyntaxErrors = map[string]bool{
+	"VARIABLE_WITH_NO_TYPE_NO_INITIALIZER": true, // var (var x) = p
+}
+
 func checkRecovered(files []*syntax.File, errLists, softLists [][]*syntax.Error, lib *check.Library, opts Options, major uint16, diags []error, warnings *[]*syntax.Error) error {
 	syntaxLines := map[string]syntax.ErrorLines{}
 	for i, es := range errLists {
@@ -1152,14 +1294,14 @@ func checkRecovered(files []*syntax.File, errLists, softLists [][]*syntax.Error,
 		syntaxLines[files[i].Path] = syntax.NewErrorLines(files[i], ps)
 	}
 	checked, _ := check.CheckOptions(context.Background(), files, lib, opts.Jobs, nil, check.Options{JVMTarget: major,
-		Warnings: true, Recovered: true, ExtraWarnings: opts.ExtraWarnings, ExperimentalWarnings: opts.ExperimentalWarnings, ReturnValues: opts.ReturnValues})
+		Warnings: true, Recovered: true, ExtraWarnings: opts.ExtraWarnings, ExperimentalWarnings: opts.ExperimentalWarnings, ReturnValues: opts.ReturnValues, KotlinPackage: !opts.AllowKotlinPackage, Features: opts.Features})
 	checkerLines := map[string]map[int]bool{}
 	for _, e := range checked {
 		if e.IsWarning() {
 			*warnings = append(*warnings, e)
 			continue
 		}
-		if !syntaxLines[e.File].Hides(e.Pos) {
+		if !syntaxLines[e.File].Hides(e.Pos) || ownSyntaxErrors[e.Name] {
 			diags = append(diags, e)
 			if checkerLines[e.File] == nil {
 				checkerLines[e.File] = map[int]bool{}

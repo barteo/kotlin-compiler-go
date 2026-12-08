@@ -54,6 +54,14 @@ func (c *Checker) isWarnings(n any, x syntax.Expr, p syntax.Pos, t types.Type, n
 			c.warnf(p, "USELESS_IS_CHECK", "check for instance is always '%v'", !not)
 		}
 	}
+	if ok && isDynamic(f.orig) && certainCastType(t) {
+		// K2's dynamic, Nothing..Any?, is judged by its upper bound, as
+		// a platform type is: x is Any? always holds.
+		if c.subtype(types.AnyType.Nullable(), t) {
+			useless()
+		}
+		return
+	}
 	if ok && f.orig.P && certainCastType(t) {
 		// A platform type is judged by its upper bound, T?, and only as
 		// useless: T! is T? always holds.
@@ -62,7 +70,7 @@ func (c *Checker) isWarnings(n any, x syntax.Expr, p syntax.Pos, t types.Type, n
 		}
 		return
 	}
-	if !ok || !certainCastType(t) || !f.certain() || f.orig.K == types.Nothing {
+	if !ok || !certainCastTarget(t) || !f.certain() || f.orig.K == types.Nothing {
 		return
 	}
 	if f.orig.K == types.Null {
@@ -109,7 +117,7 @@ func (c *Checker) isWarnings(n any, x syntax.Expr, p syntax.Pos, t types.Type, n
 func (c *Checker) castNeverSucceeds(x *syntax.As) {
 	f, ok := c.typeFacts[x]
 	t := x.Target
-	if !ok || !certainCastType(t) || !f.certain() {
+	if !ok || !certainCastTarget(t) || !f.certain() {
 		return
 	}
 	if !c.castImpossible(f.orig, []types.Type{f.orig}, t, x.Safe) {
@@ -214,6 +222,21 @@ func (f typeFacts) certain() bool {
 func platformUpper(t types.Type) types.Type {
 	t.P, t.N = false, true
 	return t
+}
+
+// certainCastTarget reports whether kc knows the target type t of a check
+// or cast as kotlinc does: as certainCastType, but a type argument may be
+// a placeholder's error type, which kotlinc keeps: Foo<_> of x is Foo<_>.
+func certainCastTarget(t types.Type) bool {
+	if t.K != types.Class || t.A == nil || t.IsParam() || t.P || t.C == nil || t.C.Missing {
+		return certainCastType(t)
+	}
+	for i := range t.A.Len() {
+		if a := t.A.Get(i); a.V != types.Star && !isPlaceholder(a.T) && hasInvalid(a.T, 1) {
+			return false
+		}
+	}
+	return true
 }
 
 // certainCastType reports whether kc knows type t as kotlinc does, for

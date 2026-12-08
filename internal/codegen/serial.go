@@ -1,6 +1,8 @@
 package codegen
 
 import (
+	"strings"
+
 	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -110,10 +112,8 @@ func (g *gen) serialCtor(cd *syntax.ClassDecl, sc *syntax.SecondaryCtor) {
 		}
 	}
 	g.code.Local(cf.ALOAD, 0)
-	if sd := serial.Super; sd != nil {
+	if sf, superAll := serial.SuperCtor(); sf != nil {
 		// The superclass's masks, of its properties, which come first.
-		sf := sd.Serial.Ctor.Sym
-		superAll := sd.Serial.All()
 		superMasks := len(sf.Params) - len(superAll) - 1
 		for _, m := range seen[:superMasks] {
 			g.code.Local(cf.ILOAD, m)
@@ -129,7 +129,7 @@ func (g *gen) serialCtor(cd *syntax.ClassDecl, sc *syntax.SecondaryCtor) {
 		if hasValueParam(sf) {
 			d = g.marker(d)
 		}
-		g.code.Invoke(cf.INVOKESPECIAL, sd.Sym.Name, "<init>", d)
+		g.code.Invoke(cf.INVOKESPECIAL, sf.Owner.Name, "<init>", d)
 	} else {
 		super, d := "java/lang/Object", "()V"
 		if s := cls.Super; s != nil {
@@ -210,8 +210,13 @@ func (g *gen) serialCtor(cd *syntax.ClassDecl, sc *syntax.SecondaryCtor) {
 			if m.Sym.Const || m.Sym.StaticField() {
 				continue
 			}
-			if _, read := elems[m]; m.Init == nil && !(m.Lateinit && read) {
-				continue // a lateinit property's is read, as it is required
+			if _, read := elems[m]; m.Init == nil && !read {
+				// Without an initializer, a property that isn't
+				// serialized keeps its default value until an init
+				// block sets it. One that is, lateinit or set by an init
+				// block or a constructor, is required: it is set to
+				// what was read, and an init block may set it again.
+				continue
 			}
 			g.line(m.P)
 			g.prefix = m.Name + "$lambda"
@@ -219,6 +224,17 @@ func (g *gen) serialCtor(cd *syntax.ClassDecl, sc *syntax.SecondaryCtor) {
 		case *syntax.InitBlock:
 			g.prefix = "_init_$lambda"
 			g.block(m.Body, types.UnitType, false)
+		}
+	}
+	// The delegates of delegated interfaces, last, as the plugin's code
+	// sets them: their constructor parameters read the properties' fields,
+	// set above. A delegate that is a val property is its field.
+	for _, st := range cd.Supers {
+		if st.Delegate != nil && strings.HasPrefix(st.Field, "$$delegate_") {
+			g.prefix = "_init_$lambda"
+			g.code.Local(cf.ALOAD, 0)
+			g.exprAs(st.Delegate, st.T)
+			g.code.FieldInsn(cf.PUTFIELD, cls.Name, st.Field, desc(st.T))
 		}
 	}
 	g.line(cd.P)

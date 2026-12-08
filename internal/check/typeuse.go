@@ -53,6 +53,75 @@ func nullKindOf(as []string) nullKind {
 	return nullNone
 }
 
+// javaMutability are the mutability annotations kotlinc reads on Java
+// declarations, by descriptor: true for those that make a Java collection
+// type the read-only collection (READ_ONLY_ANNOTATIONS), false for the
+// mutable one (MUTABLE_ANNOTATIONS). At report level warn they stand as
+// warnReadOnlyDesc and warnMutableDesc (see annotationView).
+var javaMutability = map[string]bool{
+	"Lorg/jetbrains/annotations/ReadOnly;":         true,
+	"Lorg/jetbrains/annotations/Unmodifiable;":     true,
+	"Lorg/jetbrains/annotations/UnmodifiableView;": true,
+	"Lkotlin/annotations/jvm/ReadOnly;":            true,
+	"Lorg/jetbrains/annotations/Mutable;":          false,
+	"Lkotlin/annotations/jvm/Mutable;":             false,
+}
+
+// The descriptors that stand for the mutability annotations of report
+// level warn among a Java declaration's (see annotationView), which no
+// class has.
+const (
+	warnReadOnlyDesc = "L!warn/ReadOnly;"
+	warnMutableDesc  = "L!warn/Mutable;"
+)
+
+// mutabilityOf returns whether the mutability annotations among as make a
+// Java collection type read-only, mutable, or neither: none, or both.
+func mutabilityOf(as []string) (readOnly, mutable bool) {
+	for _, a := range as {
+		if ro, ok := javaMutability[a]; ok {
+			readOnly, mutable = readOnly || ro, mutable || !ro
+		}
+	}
+	return readOnly && !mutable, mutable && !readOnly
+}
+
+// warnMutOf returns the mutability, for warnings, that the annotations
+// among as of report level warn give a Java collection type t.
+func warnMutOf(as []string, t types.Type) types.WarnMut {
+	if !javaCollection(t) || !t.P && !t.F {
+		return types.WarnMutNone
+	}
+	readOnly, mutable := slices.Contains(as, warnReadOnlyDesc), slices.Contains(as, warnMutableDesc)
+	switch {
+	case readOnly && !mutable:
+		return types.WarnReadOnly
+	case mutable && !readOnly:
+		return types.WarnMutable
+	}
+	return types.WarnMutNone
+}
+
+// withMutability returns t, a type of a Java declaration, as the
+// mutability annotations among as make it, as K2 enhances it: a Java
+// collection, which is both the mutable collection and the read-only one,
+// the read-only one alone, List<T>! for @Unmodifiable List<T>, or the
+// mutable one (types.Type.Q). Its nullability is left as it is.
+func withMutability(as []string, t types.Type) types.Type {
+	if !javaCollection(t) || !t.P && !t.F {
+		return t
+	}
+	switch readOnly, mutable := mutabilityOf(as); {
+	case readOnly:
+		t.C, t.F = t.C.ReadOnly, false
+	case mutable && t.P:
+		t.Q = true
+	case mutable:
+		t.F = false
+	}
+	return t
+}
+
 // typeUse enhances the type of a Java declaration, or of a class's
 // supertype, by the nullability type annotations inside it and the
 // defaults of null-marked code.
@@ -65,6 +134,17 @@ type typeUse struct {
 	// topKind is what the declaration's annotations make the top of its
 	// type, which they have already made it (see apply).
 	topKind nullKind
+	// t reads JSR-305's nicknames and defaults among nulls, which make
+	// types as the annotations kotlinc always reads do at report level
+	// strict (see jsr305Kind); nil leaves them out.
+	t *classTable
+	// def is what the defaults of JSR-305's qualifier of report level
+	// strict around the declaration, and on the top of its type, make
+	// the types inside it that no annotation says the nullability of:
+	// @TypeQualifierDefault(TYPE_USE), as Spring's @NonNullApi on a
+	// class, reaches the type arguments and array elements of its
+	// members' types, as in K2.
+	def nullKind
 }
 
 // pathKey returns a map key for a type annotation's path.
@@ -95,7 +175,23 @@ func (u *typeUse) add(path []classfile.PathStep, d string, vararg bool) {
 }
 
 // active reports whether u changes any type.
-func (u *typeUse) active() bool { return u.marked || len(u.nulls) > 0 }
+func (u *typeUse) active() bool { return u.marked || len(u.nulls) > 0 || u.def != nullNone }
+
+// kindAt returns what the annotations at path make the type there, and
+// what they make the types inside it that no annotation of their own says
+// the nullability of: def, unless one of them is a default of JSR-305 of
+// report level strict for TYPE_USE (see jsr305Kind).
+func (u *typeUse) kindAt(path []classfile.PathStep, def nullKind) (nullKind, nullKind) {
+	as := u.nulls[pathKey(path)]
+	if k := nullKindOf(as); k != nullNone || u.t == nil {
+		return k, def
+	}
+	k, d, ok := u.t.jsr305Kind(as)
+	if ok {
+		def = d
+	}
+	return k, def
+}
 
 // apply returns t, the type of a Java declaration read from its signature
 // (or a part of it at path), enhanced by u. The top of a declaration's
@@ -104,6 +200,18 @@ func (u *typeUse) active() bool { return u.marked || len(u.nulls) > 0 }
 // made non-null or nullable there is no longer a platform type, and keeps
 // what they made it.
 func (u *typeUse) apply(t types.Type, path []classfile.PathStep, top bool) types.Type {
+	return u.applyIn(t, path, top, u.def)
+}
+
+// applyIn is apply, with def what the defaults around the type at path
+// make it and the types inside it, where no annotation says (see
+// typeUse.def).
+func (u *typeUse) applyIn(t types.Type, path []classfile.PathStep, top bool, def nullKind) types.Type {
+	kind := nullNone
+	if !top {
+		kind, def = u.kindAt(path, def)
+		t = withMutability(u.nulls[pathKey(path)], t)
+	}
 	if t.K == types.Class && t.A != nil {
 		args := slices.Clone(t.A.List)
 		changed := false
@@ -117,7 +225,7 @@ func (u *typeUse) apply(t types.Type, path []classfile.PathStep, top bool) types
 			} else if a.V != types.Inv {
 				p = append(p, classfile.PathStep{Kind: classfile.PathWildcard})
 			}
-			if n := u.apply(a.T, p, false); n != a.T {
+			if n := u.applyIn(a.T, p, false, def); n != a.T {
 				args[i].T, changed = n, true
 			}
 		}
@@ -131,7 +239,10 @@ func (u *typeUse) apply(t types.Type, path []classfile.PathStep, top bool) types
 		}
 		return t
 	}
-	switch nullKindOf(u.nulls[pathKey(path)]) {
+	if kind == nullNone {
+		kind = def
+	}
+	switch kind {
 	case nullNotNull:
 		if !javaCollection(t) || !t.P {
 			return t.NonNull()
@@ -174,12 +285,26 @@ func nullMarkedType(t types.Type) types.Type {
 // (array is the number of array types around the element, which a vararg
 // parameter's, whose type is the element's, counts), and null-marked code
 // as marked says.
-func (t *classTable) typeUseOf(nulls []classfile.TypeNull, target byte, index int, decl []string, array int, vararg, marked bool) typeUse {
+//
+// The defaults of JSR-305 of report level strict for TYPE_USE among
+// scopes, the nearest that has one, and among the annotations on the top
+// of the type, decl and those of nulls there, give the types inside it
+// that no annotation says the nullability of theirs (typeUse.def).
+func (t *classTable) typeUseOf(nulls []classfile.TypeNull, target byte, index int, decl []string, array int, vararg, marked bool, scopes []jsr305Scope) typeUse {
 	u := typeUse{marked: marked}
+	var top []string
 	for _, n := range nulls {
-		if n.Target == target && n.Index == index && len(n.Path) > 0 {
-			u.add(n.Path, n.Desc, vararg)
+		if n.Target == target && n.Index == index {
+			if len(n.Path) > 0 {
+				u.add(n.Path, n.Desc, vararg)
+			} else {
+				top = append(top, n.Desc)
+			}
 		}
+	}
+	if t.javaTypes && !t.jsr.Default() {
+		u.t = t
+		u.def = t.strictTypeUseDefault(slices.Concat(decl, top), scopes)
 	}
 	if array > 0 {
 		elem := make([]classfile.PathStep, array)
@@ -257,18 +382,16 @@ func (t *classTable) withoutTypeAnnotations(as []string, array int) []string {
 // from info, are in jSpecify's null-marked code by default: the nearest
 // of the class, the classes it is in and its package annotated
 // @NullMarked or @NullUnmarked is @NullMarked.
-func (t *classTable) nullMarkedClass(cls *types.ClassSym, info *classfile.Info) bool {
+func (t *classTable) nullMarkedClass(name string, info *classfile.Info) bool {
 	if info.NullMarked != 0 {
 		return info.NullMarked > 0
 	}
 	if info.Inner != nil && info.Inner.Outer != "" {
-		if o := t.class(info.Inner.Outer); o != nil {
-			if oi, err := t.cp.Load(info.Inner.Outer); err == nil {
-				return t.nullMarkedClass(o, oi)
-			}
+		if oi, err := t.loadJava(info.Inner.Outer); err == nil {
+			return t.nullMarkedClass(info.Inner.Outer, oi)
 		}
 	}
-	return t.nullMarkedPackage(cls.Name)
+	return t.nullMarkedPackage(name)
 }
 
 // nullMarkedPackage reports whether the package of class name is annotated
@@ -282,6 +405,6 @@ func (t *classTable) nullMarkedPackage(name string) bool {
 	if !t.cp.Has(pi) {
 		return false
 	}
-	info, err := t.cp.Load(pi)
+	info, err := t.loadJava(pi)
 	return err == nil && info.NullMarked > 0
 }

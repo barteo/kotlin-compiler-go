@@ -1571,6 +1571,40 @@ func (c *Checker) notNullOf(x syntax.Expr) []narrow {
 // or of a written type that doesn't resolve.
 var errorNotNull = types.Type{K: types.Invalid, D: true}
 
+// dynamicType is the type of Kotlin/JS's dynamic, which kotlinc parses on
+// the JVM too, to report it: an error type as errorNotNull, which E tells
+// apart, that some checks read as K2's flexible Nothing..Any? (see
+// isDynamic).
+var dynamicType = types.Type{K: types.Invalid, D: true, E: true}
+
+// isDynamic reports whether t is the type of a written dynamic.
+func isDynamic(t types.Type) bool { return t.K == types.Invalid && t.D && t.E }
+
+// placeholderType is the error type of a placeholder, _ of (Int) -> _,
+// which is reported (see resolveType): an errorNotNull that K2's checks
+// of what has the type tell apart from others.
+var placeholderType = types.Type{K: types.Invalid, D: true, F: true}
+
+// isPlaceholder reports whether t is placeholderType.
+func isPlaceholder(t types.Type) bool { return t.K == types.Invalid && t.D && t.F }
+
+// dynamicTypeArgs reports call x of f, whose result is of a type
+// parameter that system s, through sub, infers from expected type want
+// alone, where that is dynamic, as of parse(data) returned from a
+// function declared to return dynamic: kotlinc's
+// FirDynamicUnsupportedChecker reports a type argument it infers as
+// dynamic, which only Kotlin/JS has. kc's inference doesn't take an
+// error type as the expected type, so this tells it by the variable
+// having no lower bounds.
+func (c *Checker) dynamicTypeArgs(x *syntax.Call, f *types.FunSym, want types.Type, sub types.Subst, s *system) {
+	if !isDynamic(want) || !f.Ret.IsParam() || f.NoInferRet {
+		return
+	}
+	if tv := s.varOf(sub.Apply(f.Ret)); tv != nil && len(tv.lower) == 0 && len(tv.lits) == 0 {
+		c.errorf(calleePos(x), "UNSUPPORTED", "unsupported [Dynamic type is only supported in Kotlin JS.]")
+	}
+}
+
 // reportedError reports whether t is an error type whose members are
 // reported unresolved, as K2 reports them on a receiver that isn't the
 // error type of a name it couldn't resolve (ErrorNodeDiagnosticCollector-
@@ -1672,23 +1706,54 @@ func (c *Checker) stableMember(p *types.VarSym) bool {
 
 // stableOn is stableMember for p read through a value of type recv: an
 // open val is stable too if recv's class is final and inherits it, as
-// x.p for an x: B, where B doesn't override A's open val p.
+// x.p for an x: B, where B doesn't override A's open val p. So, as in
+// K2, an open or abstract val read through a type parameter's value with
+// a final class among its bounds, as this is T for T : Final?, or an
+// intersection's, as String & C, of which there is no value.
 func (c *Checker) stableOn(p *types.VarSym, recv types.Type) bool {
 	if p.Kind == types.Prop && !p.Mutable && p.Owner != nil && p.Owner.JavaFields[p.Name] == p {
 		return true // a final Java field, as kotlinc has it
 	}
-	if p.Kind != types.Prop || p.Mutable || p.Getter != nil || !p.HasField() || p.Owner == nil || p.Owner.External {
+	if p.Kind != types.Prop || p.Mutable || p.Getter != nil || p.Owner == nil || p.Owner.External {
+		return false
+	}
+	r := recv.NonNull()
+	if r.IsParam() && (p.HasField() || p.Abstract) && finalSmartCastBound(r, 0) {
+		return true
+	}
+	if !p.HasField() {
 		return false
 	}
 	if p.Final || p.Owner.Final && p.Owner.Entries == nil {
 		return true
 	}
-	r := recv.NonNull()
 	if r.K != types.Class || r.C == nil {
 		return false
 	}
 	r.C.Ensure()
 	return r.C.Final && r.C.Entries == nil && !r.C.Interface && r.C.IsSubclassOf(p.Owner) && c.memberProp(r.C, p.Name) == p
+}
+
+// finalSmartCastBound reports whether type parameter or intersection t has a
+// final class among its bounds, other than an enum class, whose entries
+// may override its members.
+func finalSmartCastBound(t types.Type, depth int) bool {
+	if depth > 8 {
+		return false
+	}
+	return slices.ContainsFunc(t.Param().Bounds, func(b types.Type) bool {
+		b = b.NonNull()
+		switch {
+		case b.IsParam():
+			return finalSmartCastBound(b, depth+1)
+		case b.K >= types.Bool && b.K <= types.String:
+			return true
+		case b.K == types.Class && b.C != nil:
+			b.C.Ensure()
+			return b.C.Final && b.C.Entries == nil && !b.C.Interface
+		}
+		return false
+	})
 }
 
 // thisType returns the type of this where the code is, or InvalidType.

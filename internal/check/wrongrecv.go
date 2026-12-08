@@ -226,6 +226,20 @@ func (c *Checker) recvOutOfBounds(s *system, want types.Type) {
 	}
 }
 
+// recvOutOf reports whether a receiver of type rt gives a type parameter
+// of generic extension f a type out of its proper bounds (see
+// recvOutOfBounds): Closeable?'s T of use for a List<Int>.
+func (c *Checker) recvOutOf(f *types.FunSym, rt types.Type, p syntax.Pos) bool {
+	if f.Recv.K == types.Invalid || len(f.TypeParams) == 0 || rt.K == types.Invalid || rt.HasVars() {
+		return false
+	}
+	s := newSystem(c)
+	want := s.fresh(f.TypeParams, nil, p).Apply(f.Recv)
+	s.sub(rt, want)
+	c.recvOutOfBounds(s, want)
+	return slices.ContainsFunc(s.vars, func(tv *tvar) bool { return tv.recvOut })
+}
+
 // recvNullableCapture marks the variables of s that a receiver of type
 // recv, of the class of want, the type of the receiver the candidate
 // takes, gives the capture of an out projection for T? as an invariant

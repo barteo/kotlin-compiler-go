@@ -57,9 +57,11 @@ func throwingMethods(info *classfile.Info) map[string][]string {
 
 // declaredAnnotation returns the retention and targets of an annotation
 // class of the program, from its @Retention and @Target: RUNTIME and the
-// default targets without them.
+// default targets without them. Without Kotlin's @Retention, a
+// @java.lang.annotation.Retention gives the retention, as in kotlinc.
 func declaredAnnotation(m *syntax.Modifiers) (types.Retention, types.Targets) {
 	ret, targets := types.RetentionRuntime, types.DefaultTargets
+	javaRet, kotlinRet := types.NoRetention, false
 	names := func(a *syntax.Annotation) []string {
 		var out []string
 		for _, arg := range a.Args {
@@ -76,14 +78,24 @@ func declaredAnnotation(m *syntax.Modifiers) (types.Retention, types.Targets) {
 		switch {
 		case a.Target != "":
 		case a.Name == "Retention" || a.Name == "kotlin.annotation.Retention":
+			kotlinRet = true
 			for _, n := range names(a) {
 				if r := types.RetentionOf(n); r != types.NoRetention {
 					ret = r
 				}
 			}
+		case a.Name == "java.lang.annotation.Retention":
+			for _, n := range names(a) {
+				if r := types.RetentionOf(n); r != types.NoRetention {
+					javaRet = r
+				}
+			}
 		case a.Name == "Target" || a.Name == "kotlin.annotation.Target":
 			targets = types.KotlinTargets(names(a))
 		}
+	}
+	if !kotlinRet && javaRet != types.NoRetention {
+		ret = javaRet
 	}
 	return ret, targets
 }
@@ -213,6 +225,17 @@ func (c *Checker) annotationClass(d *syntax.ClassDecl) {
 			p = m.P
 		case *syntax.SecondaryCtor:
 			p = m.P
+		case *syntax.CompanionBlock:
+			// Its members, as kotlinc reports them.
+			blockMembers(m, func(bm syntax.Decl) {
+				switch bm := bm.(type) {
+				case *syntax.FunDecl:
+					c.errorf(bm.P, "ANNOTATION_CLASS_MEMBER", "members are prohibited in annotation classes")
+				case *syntax.PropDecl:
+					c.errorf(bm.P, "ANNOTATION_CLASS_MEMBER", "members are prohibited in annotation classes")
+				}
+			})
+			continue
 		}
 		c.errorf(p, "ANNOTATION_CLASS_MEMBER", "members are prohibited in annotation classes")
 	}
@@ -311,17 +334,78 @@ func annotationType(t types.Type, arrays bool) bool {
 // AnnotationDefault values of its class file.
 func (c *Checker) annotationConstruct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, want types.Type, sink *system) types.Type {
 	if cls.Java != nil {
-		c.unsupported(p, "annotation instantiation", "creating instances of Java annotation classes is not supported")
+		c.unsupported(p, "annotation instantiation", "creating instances of the standard library's mapped annotation classes is not supported")
 		c.args(x, nil)
 		return types.InvalidType
 	}
 	params := c.annotationParams(cls)
 	f := &types.FunSym{Name: "<init>", Owner: cls, Params: params, Ret: cls.This(), Resolved: true}
+	return c.annotationResolve(x, cls, f, cls.TypeParams, p, want, sink)
+}
+
+// javaAnnotationConstruct checks an instantiation of a Java annotation
+// interface, J(x), which kotlinc compiles as a Kotlin annotation's: its
+// constructor takes the annotation's methods, the value method first and
+// its array as a vararg, as in FIR, and its omitted arguments are their
+// AnnotationDefault values. Kotlin 2.5 warns of its positional arguments
+// but the value method's (an error from 2.6, KTLC-418).
+func (c *Checker) javaAnnotationConstruct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, want types.Type, sink *system) types.Type {
+	f := c.javaAnnotationCtor(cls)
+	t := c.annotationResolve(x, cls, f, nil, p, want, sink)
+	if x.Sym == f && c.u.ext.kotlin {
+		args := make([]javaArg, 0, len(x.Args))
+		for i, a := range x.Args {
+			args = append(args, javaArg{named: x.Name(i) != "", p: argStartPos(a)})
+		}
+		// A positional argument after a named one is the call's error.
+		for i := range args {
+			if args[i].named {
+				args = args[:i]
+				break
+			}
+		}
+		c.javaPositional(cls, args, func() bool { return true })
+	}
+	return t
+}
+
+// argStartPos returns where argument a starts: that of String::class
+// too, which is the ::'s.
+func argStartPos(a syntax.Expr) syntax.Pos {
+	if l, ok := a.(*syntax.ClassLit); ok {
+		switch {
+		case l.X != nil:
+			return syntax.StartPos(l.X)
+		case l.Ref != nil:
+			return l.Ref.P
+		}
+	}
+	return syntax.StartPos(a)
+}
+
+// javaAnnotationCtor returns the constructor that instantiates Java
+// annotation cls, whose parameters are its methods, with their defaults.
+func (c *Checker) javaAnnotationCtor(cls *types.ClassSym) *types.FunSym {
+	var params []*types.VarSym
+	for _, q := range c.annotationParams(cls) {
+		v := *q
+		_, v.Default = cls.AnnotationDefaults[q.Name]
+		v.Vararg = q.Name == "value" && q.Type.IsArray()
+		params = append(params, &v)
+	}
+	return &types.FunSym{Name: "<init>", Owner: cls, Params: params, Ret: types.ClassType(cls), Resolved: true}
+}
+
+// annotationResolve resolves instantiation x of annotation class cls,
+// whose constructor is f, and reports the omitted arguments of a class
+// path annotation whose defaults kc can't create.
+func (c *Checker) annotationResolve(x *syntax.Call, cls *types.ClassSym, f *types.FunSym, tparams []*types.TypeParamSym, p syntax.Pos, want types.Type, sink *system) types.Type {
+	params := f.Params
 	x.Ctor = cls
 	saved := c.ctorArgs
 	c.ctorArgs = true
 	defer func() { c.ctorArgs = saved }()
-	t := c.resolve(x, []callee{{f: f, tparams: cls.TypeParams}}, want, sink)
+	t := c.resolve(x, []callee{{f: f, tparams: tparams}}, want, sink)
 	if x.Sym == f && cls.External {
 		passed := make([]bool, len(params))
 		for i := range x.Args {
@@ -335,7 +419,11 @@ func (c *Checker) annotationConstruct(x *syntax.Call, cls *types.ClassSym, p syn
 		}
 		for j, q := range params {
 			if !passed[j] && q.Default && !q.Vararg && !completeDefault(cls.AnnotationDefaults[q.Name], q.Type) {
-				c.unsupported(p, "library annotation default", "omitting arguments of a library's annotation class is not supported")
+				if v := cls.AnnotationDefaults[q.Name]; v != nil && v.Tag == 0 {
+					c.unsupported(p, "Java source annotation default", "omitting arguments of an annotation of the program's Java sources is not supported: pass %s", q.Name)
+				} else {
+					c.unsupported(p, "library annotation default", "omitting arguments of a library's annotation class is not supported")
+				}
 				break
 			}
 		}
@@ -348,14 +436,7 @@ func (c *Checker) annotationConstruct(x *syntax.Call, cls *types.ClassSym, p syn
 // an AnnotationDefault: its constructor takes the annotation's methods,
 // the value method's array as a vararg, as in FIR.
 func (c *Checker) javaAnnotationDefault(x *syntax.Call, cls *types.ClassSym, want types.Type, sink *system) types.Type {
-	var params []*types.VarSym
-	for _, q := range c.annotationParams(cls) {
-		v := *q
-		_, v.Default = cls.AnnotationDefaults[q.Name]
-		v.Vararg = q.Name == "value" && q.Type.IsArray()
-		params = append(params, &v)
-	}
-	f := &types.FunSym{Name: "<init>", Owner: cls, Params: params, Ret: types.ClassType(cls), Resolved: true}
+	f := c.javaAnnotationCtor(cls)
 	x.Ctor = cls
 	return c.resolve(x, []callee{{f: f}}, want, sink)
 }
@@ -369,6 +450,9 @@ func completeDefault(v *classfile.ElementValue, t types.Type) bool {
 		return false
 	}
 	switch v.Tag {
+	case 0:
+		// A Java source's default, whose value kc doesn't evaluate.
+		return false
 	case '@':
 		if t.K != types.Class || v.Ann == nil || !t.C.KotlinAnnotation() {
 			return false

@@ -1,7 +1,8 @@
 // A contract's implications through comparisons with its function's
 // result: a safe call, or a Boolean? result, equal to true or false;
 // a when over a Boolean? result; a result that isn't null, or is null,
-// given to another contract function; and a call compared with Unit.
+// given to another contract function; a call compared with Unit; and a
+// disjunction whose alternative is a conjunction.
 @file:OptIn(kotlin.contracts.ExperimentalContracts::class)
 
 import kotlin.contracts.*
@@ -56,6 +57,11 @@ fun myAssert(condition: Boolean) {
 fun myRequireAnd(b1: Boolean, b2: Boolean) {
     contract { returns() implies (b1 && b2) }
     if (!(b1 && b2)) throw IllegalStateException()
+}
+
+fun myRequireOr(b1: Boolean, b2: Boolean) {
+    contract { returns() implies (b1 || b2) }
+    if (!(b1 || b2)) throw IllegalStateException()
 }
 
 fun trueWhenString(x: Any?): Boolean {
@@ -113,6 +119,20 @@ fun returned(s: Any?, t: Any?, n: Any?): String {
     return ""
 }
 
+class NamedOnly(override val name: String) : Named
+
+fun either(t: Any?): String {
+    myRequireOr(t is Box, t is NamedOnly)
+    return t.name
+}
+
+fun namedLike(t: Any?, n: Any?): Boolean {
+    contract { returns(true) implies ((t is Box && n != null) || t is NamedOnly) }
+    return t is Box && n != null || t is NamedOnly
+}
+
+fun eitherAnd(t: Any?, n: Any?): String = if (namedLike(t, n)) t.name else "-"
+
 fun constants(s: Any?): String {
     if (falseWhenString(s) && true) return "-"
     return s.length.toString() + if (trueWhenString(s) || false) s.length else 0
@@ -127,4 +147,6 @@ fun main() {
     println(nonNullResults("abcd"))
     println(returned("xyz", Box("b", 7), 0))
     println(constants("hello"))
+    println(either(Box("box", 1)) + either(NamedOnly("only")))
+    println(eitherAnd(Box("b", 1), 1) + eitherAnd(NamedOnly("o"), null) + eitherAnd(Box("x", 2), null))
 }

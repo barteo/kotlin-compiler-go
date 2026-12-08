@@ -15,3 +15,19 @@ fun t(a: Any, b: String?) {
     a.ifString { a.length }
     runIf(b == null) { b.length } // UNSAFE_CALL
 }
+
+inline fun testCondition(condition: Boolean, block: () -> Unit) {
+    contract { condition holdsIn block }
+    block()
+}
+fun notNothing(a: String?, b: String?) {
+    testCondition(a !is Nothing?) {
+        a.length
+    }
+    if (b !is Nothing?) {
+        b.length
+    }
+    if (b is Nothing?) {
+        b.length // UNSAFE_CALL
+    }
+}

@@ -3,6 +3,7 @@ package check
 import (
 	"slices"
 
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -21,6 +22,9 @@ type argMapping struct {
 	errs  []argErr // the arguments that have no place, in order
 	// missing are the parameters that get no value and need one.
 	missing []*types.VarSym
+	// ctxNamed are the names of the context parameters that named
+	// arguments are passed for, which ExplicitContextArguments allows.
+	ctxNamed []string
 }
 
 // argErr is an argument of a call that has no place among its callee's
@@ -51,6 +55,7 @@ type argErr struct {
 // unless the last argument is empty: the call was cut short, f(a, .
 func mapFIR(f *types.FunSym, x *syntax.Call) argMapping {
 	ps := f.Params
+	npos := positional(f) // a view's context parameters take named ones only
 	m := argMapping{param: make([]int, len(x.Args))}
 	used := make([]bool, len(ps))
 	pi, named := 0, false
@@ -63,7 +68,7 @@ func mapFIR(f *types.FunSym, x *syntax.Call) argMapping {
 		name := x.Name(i)
 		switch {
 		case x.Trailing() && i == len(x.Args)-1:
-			switch last := len(ps) - 1; {
+			switch last := npos - 1; {
 			case last < 0 || used[last]:
 				m.errs = append(m.errs, argErr{i, "TOO_MANY_ARGUMENTS"})
 			case ps[last].Vararg:
@@ -72,7 +77,7 @@ func mapFIR(f *types.FunSym, x *syntax.Call) argMapping {
 				take(i, last)
 			}
 		case name == "" && syntax.IsInvalid(a):
-			if !named && pi < len(ps) {
+			if !named && pi < npos {
 				take(i, pi)
 				if !ps[pi].Vararg {
 					pi++
@@ -82,7 +87,7 @@ func mapFIR(f *types.FunSym, x *syntax.Call) argMapping {
 			switch {
 			case named:
 				m.errs = append(m.errs, argErr{i, "MIXING_NAMED_AND_POSITIONAL_ARGUMENTS"})
-			case pi >= len(ps):
+			case pi >= npos:
 				m.errs = append(m.errs, argErr{i, "TOO_MANY_ARGUMENTS"})
 			default:
 				take(i, pi)
@@ -93,13 +98,20 @@ func mapFIR(f *types.FunSym, x *syntax.Call) argMapping {
 		default:
 			j := paramIndex(ps, name)
 			switch {
+			case j < 0 && contextIndex(f.Contexts, name) >= 0:
+				// An explicit context argument, which needs
+				// ExplicitContextArguments (Kotlin 2.6): as kotlinc,
+				// the argument is reported and passes nothing.
+				m.errs = append(m.errs, argErr{i, "UNSUPPORTED_FEATURE"})
+				m.ctxNamed = append(m.ctxNamed, name)
+				named = true
 			case j < 0:
 				m.errs = append(m.errs, argErr{i, "NAMED_PARAMETER_NOT_FOUND"})
 				named = true
 			case used[j]:
 				m.errs = append(m.errs, argErr{i, "ARGUMENT_PASSED_TWICE"})
 				named = true
-			case j == pi && !named:
+			case j == pi && j < npos && !named:
 				take(i, j)
 				pi++ // in its own position, a vararg's spread array among them
 			default:
@@ -148,6 +160,7 @@ func (c *Checker) mappedArgErrors(x *syntax.Call, name string, cands []callee) b
 			return false // NAME_FOR_AMBIGUOUS_PARAMETER
 		}
 	}
+	f = c.ctxView(f, x)
 	m := mapFIR(f, x)
 	if len(m.errs) == 0 && len(m.missing) == 0 {
 		return false
@@ -163,12 +176,38 @@ func (c *Checker) mappedArgErrors(x *syntax.Call, name string, cands []callee) b
 			c.errorf(p, e.diag, "passing value as a vararg is only allowed inside a parenthesized argument list")
 		case "NAMED_PARAMETER_NOT_FOUND":
 			c.errorf(p, e.diag, "cannot find a parameter with this name: %s", n)
+		case "UNSUPPORTED_FEATURE":
+			c.errorf(p, e.diag, "The feature \"explicit context arguments\" is only available since language version 2.6")
 		case "ARGUMENT_PASSED_TWICE":
 			c.errorf(p, e.diag, "an argument is already passed for this parameter: %s", n)
 		}
 	}
 	for _, p := range m.missing {
-		c.errorf(x.P, "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", p.Name)
+		c.errorf(calleePos(x), "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", p.Name)
+	}
+	if c.u.features.On(langfeat.ExplicitContextArguments) {
+		// The contexts not passed by name are looked for in scope.
+		for _, cp := range f.Contexts {
+			want := cp.Type
+			if want.HasParams() {
+				continue
+			}
+			if _, _, ok, _ := c.contextValue(x.P, func(t types.Type) bool { return c.subtype(t, want) }); !ok {
+				c.errorf(x.Fun.Pos(), "NO_CONTEXT_ARGUMENT", "no context argument for '%s: %s' found", contextName(cp), cp.Type)
+			}
+		}
+	} else if len(m.ctxNamed) == len(m.errs) && len(m.missing) == 0 {
+		// Only explicit context arguments: the call is resolved without
+		// them, so its contexts are looked for in scope.
+		for _, cp := range f.Contexts {
+			if !slices.Contains(m.ctxNamed, cp.Name) {
+				continue
+			}
+			want := cp.Type
+			if _, _, ok, _ := c.contextValue(x.P, func(t types.Type) bool { return c.subtype(t, want) }); !ok {
+				c.errorf(x.Fun.Pos(), "NO_CONTEXT_ARGUMENT", "no context argument for '%s: %s' found", contextName(cp), cp.Type)
+			}
+		}
 	}
 	for i := range x.Args {
 		want := noWant

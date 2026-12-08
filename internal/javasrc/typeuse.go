@@ -1,6 +1,10 @@
 package javasrc
 
-import "github.com/barteo/kotlin-compiler-go/internal/classfile"
+import (
+	"slices"
+
+	"github.com/barteo/kotlin-compiler-go/internal/classfile"
+)
 
 // typeNulls appends to out the nullability annotations of the types
 // inside type t, the type of a field, a method's result or parameter, or
@@ -16,7 +20,7 @@ func (r *resolver) typeNulls(out []classfile.TypeNull, target byte, index int, t
 		return out
 	}
 	at := func(as []*Annotation, path []classfile.PathStep) {
-		for _, d := range r.nullability(as) {
+		for _, d := range r.typeNullDescs(as) {
 			out = append(out, classfile.TypeNull{Target: target, Index: index, Path: path, Desc: d})
 		}
 	}
@@ -94,4 +98,18 @@ func (r *resolver) ownNullMarked(as []*Annotation) int8 {
 		return 1
 	}
 	return 0
+}
+
+// typeNullDescs returns the descriptors of those of the type annotations
+// as that may say a type's nullability: the nullability annotations, and
+// others of classes outside the JDK and Kotlin, which may be nicknames or
+// defaults of JSR-305's type qualifier (classfile.OtherTypeNull).
+func (r *resolver) typeNullDescs(as []*Annotation) []string {
+	out := r.nullability(as)
+	for _, d := range r.withOthers(nil, as) {
+		if classfile.OtherTypeNull(d) && !slices.Contains(out, d) {
+			out = append(out, d)
+		}
+	}
+	return out
 }

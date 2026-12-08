@@ -26,6 +26,33 @@ func strictJavaTypeArg(raw, t types.Type, tparams []*types.TypeParamSym, sub typ
 	return a.T
 }
 
+// markedJavaTypeArg returns t, parameter type raw substituted with sub,
+// the call's explicit type arguments, but non-null where raw is the use
+// of one of tparams, a Java method's type parameter that jSpecify's
+// null-marked code bounds non-null, <E> bar(E e) in a @NullMarked class,
+// whose explicit type argument is nullable: K2 reports the bound
+// violated (UPPER_BOUND_VIOLATED) and holds the argument to the bound,
+// so null for bar<T?>(null) is NULL_FOR_NONNULL_TYPE (see
+// markedBoundOnly).
+func markedJavaTypeArg(raw, t types.Type, tparams []*types.TypeParamSym, sub types.Subst, explicit bool) types.Type {
+	if !explicit || raw.K != types.TypeParam || raw.N || raw.P || !slices.Contains(tparams, raw.Param()) || !raw.Param().JavaMarked {
+		return t
+	}
+	if a, ok := sub[raw.Param()]; !ok || a.V != types.Inv || !a.T.N || a.T.K == types.Invalid {
+		return t
+	}
+	return t.NonNull()
+}
+
+// markedBoundOnly reports whether type argument t is out of bound b of
+// p only by its nullability, where p is a Java method's type parameter
+// that jSpecify's null-marked code bounds non-null: K2 still applies the
+// candidate to the arguments then (see markedJavaTypeArg), where it
+// doesn't for another bound.
+func (c *Checker) markedBoundOnly(p *types.TypeParamSym, t, b types.Type) bool {
+	return p.JavaMarked && t.N && c.subtype(t.NonNull(), b)
+}
+
 // strictJavaTypeParam reports whether raw is the platform use of one of
 // tparams, a Java method's, whose only bound is Object annotated
 // nullable: one strictJavaTypeArg keeps an explicit type argument for as

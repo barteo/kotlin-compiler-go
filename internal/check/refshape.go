@@ -182,6 +182,8 @@ func (c *Checker) refKinds(l *syntax.Lambda) (fun, prop, known bool) {
 		static = static || len(s.Statics[r.Name]) > 0 // a Java class's static method: UUID::randomUUID
 		return true
 	})
+	prop = prop || len(cls.StaticProps[r.Name]) > 0 || len(c.companionVarsOf(cls, r.Name)) > 0
+	static = static || len(c.companionExtsOf(cls, r.Name)) > 0
 	return static || len(c.javaMethods(cls, r.Name)) > 0 || len(c.extCallees(r.Name, cls.This())) > 0, prop, true
 }
 
@@ -321,6 +323,41 @@ func (c *Checker) memberRefShapes(cls *types.ClassSym, name string) []types.Type
 		}
 		out = append(out, t)
 	}
+	// Its companion block's members and companion extensions of the name,
+	// which take no receiver, and shadow its companion object's.
+	companion := c.companionStaticNamed(cls, name)
+	if companion {
+		var vs []*types.VarSym
+		if c.blockStaticSeen(cls, name) {
+			vs = cls.StaticProps[name]
+		}
+		for _, v := range append(slices.Clone(vs), c.companionVarsOf(cls, name)...) {
+			ensureVar(v)
+			if v.Type.K == types.Invalid || v.Type.HasParams() {
+				return nil
+			}
+			t, ok := c.kpropShape(v.Mutable, nil, v.Type)
+			if !ok {
+				return nil
+			}
+			out = append(out, t)
+		}
+		var sfs []*types.FunSym
+		if c.blockStaticSeen(cls, name) {
+			for _, f := range cls.Statics[name] {
+				if f.CompanionBlock {
+					sfs = append(sfs, f)
+				}
+			}
+		}
+		for _, f := range append(sfs, c.companionExtsOf(cls, name)...) {
+			t, ok := c.funShape(f, nil)
+			if !ok {
+				return nil
+			}
+			out = append(out, t)
+		}
+	}
 	// A Java class's static methods of the name, which take no receiver:
 	// JavaClass::bar is (String) -> Int for a static bar(String) as well
 	// as (JavaClass, CharSequence) -> Int for an instance bar.
@@ -337,7 +374,7 @@ func (c *Checker) memberRefShapes(cls *types.ClassSym, name string) []types.Type
 	// C::name also finds, bound to the companion: KotlinClass::baz is
 	// (String) -> Int for a companion's baz(String) as well as
 	// (KotlinClass, CharSequence) -> Int for a member baz.
-	if comp := cls.Companion; comp != nil && !isJavaClass(cls) && p == nil && c.memberProp(comp, name) == nil {
+	if comp := cls.Companion; comp != nil && !isJavaClass(cls) && p == nil && !companion && c.memberProp(comp, name) == nil {
 		for _, f := range c.javaMethods(comp, name) {
 			t, ok := c.funShape(f, nil)
 			if !ok {
@@ -418,10 +455,23 @@ func (c *Checker) funShape(f *types.FunSym, recv *types.Type) (types.Type, bool)
 		}
 		ps = append(ps, q.Type)
 	}
-	if f.Suspend {
-		return c.u.ext.funcs.SuspendType(ps, f.Ret), true
+	return c.refFunType(f, ps, f.Ret), true
+}
+
+// refFunType returns the function type of a reference to f that takes
+// ps and returns ret: a suspend function type for a suspend function's,
+// and, with -compose, a composable function type for a composable's, as
+// kotlinc's KComposableFunctionN is one, which a function type that isn't
+// composable isn't a supertype of: f(::Item) calls the f that takes a
+// composable function type, of two that take one and one that doesn't.
+func (c *Checker) refFunType(f *types.FunSym, ps []types.Type, ret types.Type) types.Type {
+	switch {
+	case f.Suspend:
+		return c.u.ext.funcs.SuspendType(ps, ret)
+	case f.Composable && c.u.compose:
+		return c.u.ext.funcs.ComposableType(ps, ret)
 	}
-	return c.u.ext.funcs.Type(ps, f.Ret), true
+	return c.u.ext.funcs.Type(ps, ret)
 }
 
 // kpropShape returns the type of a reference to a property of type t, of
@@ -469,9 +519,12 @@ func (c *Checker) refFits1(s *system, ft, p types.Type, unit bool) (*system, boo
 	if _, r, ok := funcParts(pt); ok && unit && r.K == types.Unit && !r.N {
 		if ps, _, ok := funcParts(ft); ok {
 			// A function's result fits a parameter whose result is Unit.
-			if ft.Flex().IsSuspendFunc() {
+			switch {
+			case ft.Flex().IsSuspendFunc():
 				ft = c.u.ext.funcs.SuspendType(ps, r)
-			} else {
+			case ft.Flex().IsComposableFunc():
+				ft = c.u.ext.funcs.ComposableType(ps, r)
+			default:
 				ft = c.u.ext.funcs.Type(ps, r)
 			}
 		}
@@ -497,6 +550,12 @@ func (c *Checker) onlyRefFit(s *system, l *syntax.Lambda, p types.Type) *system 
 			}
 		}
 	}
+	return c.onlyShapeFit(s, ts, p)
+}
+
+// onlyShapeFit returns system s with the one of types ts that fits
+// parameter type p, if only one does, or nil.
+func (c *Checker) onlyShapeFit(s *system, ts []types.Type, p types.Type) *system {
 	if len(ts) == 0 || !s.apply(p).HasVars() {
 		return nil
 	}
@@ -510,6 +569,23 @@ func (c *Checker) onlyRefFit(s *system, l *syntax.Lambda, p types.Type) *system 
 		}
 	}
 	return fit
+}
+
+// thisRefFit is onlyRefFit for ::name, in a class without type
+// parameters, that names the class's member functions, bound to this:
+// ::foo of a class A's foo(x: Inv<F<Int?>>) and foo(x: Inv<F<Int>>).
+func (c *Checker) thisRefFit(s *system, l *syntax.Lambda, p types.Type) *system {
+	r := l.Ref
+	if r == nil || r.X != nil || r.Type != nil || r.Bound != nil || c.cls == nil || c.ownCls() == nil || len(c.cls.TypeParams) > 0 {
+		return nil
+	}
+	if _, _, ok := c.scope.lookup(r.Name); ok {
+		return nil
+	}
+	if fs, _ := c.scope.findFuns(r.Name); len(fs) > 0 {
+		return nil // a local function's
+	}
+	return c.onlyShapeFit(s, c.boundRefShapes(c.cls.This(), r.Name), p)
 }
 
 // varargShape returns the type of ::f, a reference to the only function
@@ -564,10 +640,7 @@ func (c *Checker) varargShape(l *syntax.Lambda, n int) (types.Type, bool) {
 	if varargs != 1 {
 		return types.InvalidType, false
 	}
-	if f.Suspend {
-		return c.u.ext.funcs.SuspendType(ps, f.Ret), true
-	}
-	return c.u.ext.funcs.Type(ps, f.Ret), true
+	return c.refFunType(f, ps, f.Ret), true
 }
 
 // refVarargPos returns the parameter that takes the vararg of the
@@ -640,6 +713,9 @@ func (c *Checker) refArgFit(s *system, l *syntax.Lambda, p types.Type) *system {
 		if c.isVar(r.Name) || c.topVar(r.Name) != nil {
 			return nil
 		}
+		if fs, _ := c.scope.findFuns(r.Name); len(fs) == 0 && c.cls != nil && c.ownCls() != nil && c.hasCallable(c.cls, r.Name) && len(c.topFuns(r.Name)) > 0 {
+			return nil // this's members, which refFuns takes after top-level functions (see thisRefFit)
+		}
 		if _, _, ok := c.scope.lookup(r.Name); ok {
 			return nil
 		}
@@ -709,10 +785,7 @@ func (c *Checker) refArgFit(s *system, l *syntax.Lambda, p types.Type) *system {
 	if f.Name == "<init>" {
 		ret = sub.Apply(f.Owner.This())
 	}
-	ft := c.u.ext.funcs.Type(fps, ret)
-	if f.Suspend {
-		ft = c.u.ext.funcs.SuspendType(fps, ret)
-	}
+	ft := c.refFunType(f, fps, ret)
 	if !trial.ok {
 		return nil
 	}

@@ -15,7 +15,14 @@ import (
 // qualifier with type arguments: C<Int>, or C<Int>.Companion.
 func (c *Checker) typedQualifier(x syntax.Expr) *types.ClassSym {
 	if _, ok := c.file.QualifierTypeArgs[x]; ok {
-		return c.classRef(x)
+		if cls := c.classRef(x); cls != nil {
+			return cls
+		}
+		// Unit<Int>, or a typealias to Unit, which classRef leaves out.
+		if id, ok := x.(*syntax.Ident); ok && !c.isVar(id.Name) && (id.Name == "Unit" || c.unitAlias(id.Name)) {
+			return c.u.ext.class("kotlin/Unit")
+		}
+		return nil
 	}
 	if m, ok := x.(*syntax.Member); ok && !m.Safe {
 		if outer := c.typedQualifier(m.X); outer != nil {
@@ -30,6 +37,9 @@ func (c *Checker) typedQualifier(x syntax.Expr) *types.ClassSym {
 // typedMember checks x if its receiver is a class qualifier with type
 // arguments (see typedQualifier), and reports whether it did.
 func (c *Checker) typedMember(x *syntax.Member) (types.Type, bool) {
+	if c.typedStatic(x, nil) {
+		return types.Type{}, false
+	}
 	outer := c.typedQualifier(x.X)
 	if outer == nil {
 		return types.Type{}, false
@@ -56,7 +66,7 @@ func (c *Checker) typedMember(x *syntax.Member) (types.Type, bool) {
 // reported, and left to the call's checks.
 func (c *Checker) typedCall(x *syntax.Call) (types.Type, bool) {
 	fn, ok := x.Fun.(*syntax.Member)
-	if !ok || fn.Paren || fn.Grouped || c.typedQualifier(fn.X) == nil {
+	if !ok || fn.Paren || fn.Grouped || c.typedStatic(fn, x) || c.typedQualifier(fn.X) == nil {
 		return types.Type{}, false
 	}
 	if cls := c.classRef(fn); cls != nil {
@@ -76,4 +86,66 @@ func (c *Checker) typedReceiver(x syntax.Expr) {
 	if m, ok := x.(*syntax.Member); ok {
 		c.expr(m, noWant)
 	}
+}
+
+// typedStatic reports whether x, a member access or the callee of call,
+// is a static member of a class whose qualifier, or an outer class's, is
+// written with type arguments: E<Int>.X, JavaUtils<Int>.foo(),
+// Outer<Int>.Nested.foo(), or the constructor of a SAM interface,
+// K<Int>.I { }. kotlinc resolves it as it does without them, which it
+// warns of until Kotlin 2.6 (TYPE_ARGUMENTS_NOT_ALLOWED_WARNING, on the
+// type arguments of the last part that has them); typedStatics notes them.
+func (c *Checker) typedStatic(x *syntax.Member, call *syntax.Call) bool {
+	if x.Safe || x.Paren || x.Grouped {
+		return false
+	}
+	var at syntax.Pos
+	found := false
+	for q := x.X; !found; {
+		// A.B<Int>.s: the type arguments of a selector before a dot are
+		// those of a name without a call (File.PropTypeArgs).
+		if p, ok := c.file.QualifierTypeArgs[q]; ok {
+			at, found = p, true
+			break
+		}
+		if p, ok := c.file.PropTypeArgs[q]; ok {
+			at, found = p, true
+			break
+		}
+		m, ok := q.(*syntax.Member)
+		if !ok || m.Safe {
+			return false
+		}
+		q = m.X
+	}
+	cls := c.classRef(x.X)
+	if cls == nil || ensured(cls).Object || !c.staticMember(x, cls, call) {
+		return false
+	}
+	if c.typedStatics == nil {
+		c.typedStatics = map[syntax.Pos]bool{}
+	}
+	// A companion block's member's are an error, kotlinc's
+	// TYPE_ARGUMENTS_NOT_ALLOWED, not only a warning.
+	block := c.companionStaticNamed(cls, x.Name)
+	c.typedStatics[at] = c.typedStatics[at] || block
+	return true
+}
+
+// staticMember reports whether x names a static member of class cls, as
+// the callee of call or as a value if call is nil: an enum entry or a
+// Java static field, a Java static method or an enum's values() or
+// valueOf(), or a nested SAM interface, whose constructor is called.
+func (c *Checker) staticMember(x *syntax.Member, cls *types.ClassSym, call *syntax.Call) bool {
+	if c.hasStatic(cls, x.Name) {
+		return true
+	}
+	if call == nil {
+		return false
+	}
+	if len(javaStatics(cls, x.Name)) > 0 {
+		return true
+	}
+	n := c.classRef(x)
+	return n != nil && ensured(n).Interface && c.sam(n) != nil
 }

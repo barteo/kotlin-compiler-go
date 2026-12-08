@@ -1,8 +1,10 @@
 package check
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -56,7 +58,10 @@ type lambdaResult struct {
 	varRet bool
 	types  []types.Type
 	vals   []syntax.Expr // the values of types, nil for a bare return's Unit
-	bare   bool          // a return@label without a value: the result is Unit
+	// checked are the types of the values returned that are checked
+	// against want, which types doesn't hold.
+	checked []types.Type
+	bare    bool // a return@label without a value: the result is Unit
 	// postponed are the values whose type arguments only the lambda's
 	// result can give: return@flatMap emptyList(), with the state where
 	// they are.
@@ -155,6 +160,13 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 		return c.kpropRef(x, want)
 	}
 	proper := !want.HasVars() || c.onlyStubs(want)
+	delete(c.composableRefs, x) // as an earlier check, against another type, found
+	if _, _, ok := funcParts(want); ok && x.Ref != nil && proper && !isComposableFunc(want) {
+		if c.composableRefs == nil {
+			c.composableRefs = map[*syntax.Lambda]int{}
+		}
+		c.composableRefs[x] = refPlain
+	}
 	if x.Ref != nil && proper {
 		if k, ok := c.kfunWant(want); ok {
 			return c.kfunRef(x, want, k)
@@ -170,7 +182,13 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 		// a lambda converts to the fun interface or Java interface it is
 		// expected to be anywhere, not only as an argument: val f: MyFun
 		// = { it.length }, or return { ... } from a fun f(): Runnable.
-		if m, ft := c.samTarget(want.Flex()); m != nil && !m.Composable {
+		m, ft := c.samTarget(want.Flex())
+		if m != nil && m.Composable {
+			// An object, as of one passed as an argument (see
+			// argValue): val l: Labeler = { ... }.
+			return c.composableSAMLambda(x, m, ft, want.Flex().NonNull())
+		}
+		if m != nil {
 			ps, r, _ := funcParts(ft)
 			if _, r, ok := c.checkLambda(x, lambdaWant{params: ps, known: true, recv: ft.E, ctx: ft.Contexts(), suspend: m.Suspend, ret: r, check: true, sam: true}); ok {
 				p := want.Flex().NonNull()
@@ -195,6 +213,20 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 	if x.Anon && !c.anonWant(x, &w) {
 		return types.InvalidType
 	}
+	if c.varTailAnons[x] {
+		// See markVarTailAnon.
+		if ps, r, ok := c.checkLambda(x, w); ok {
+			var b strings.Builder
+			for i, p := range ps {
+				if i > 0 {
+					b.WriteString(", ")
+				}
+				b.WriteString(p.String())
+			}
+			c.errorf(x.P, "RETURN_TYPE_MISMATCH", "return type mismatch: expected '(%s) -> ??? (Unknown lambda return type)', actual '%s'", b.String(), c.lambdaType(x, ps, r))
+		}
+		return types.InvalidType
+	}
 	n := len(c.errs)
 	ps, r, ok := c.checkLambda(x, w)
 	if !ok {
@@ -207,6 +239,15 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 		return c.kpropType(x, ps, r)
 	}
 	t := c.lambdaType(x, ps, r)
+	if x.Ref != nil && c.composableRefs[x] == refComposable && t.K == types.Class && len(ps) <= types.MaxArity {
+		// A composable's, where a function type that isn't composable
+		// is expected: a KComposableFunctionN, which the caller reports
+		// the mismatch of, as kotlinc does.
+		if k := c.u.ext.kfunction(len(ps), kfunComposable); k != nil && !k.Missing {
+			k.Ensure()
+			return types.GenericType(k, t.A.List)
+		}
+	}
 	if x.Anon && x.AnonRet != nil && wantRet.K != types.Invalid && len(c.errs) == n && c.lambdaMismatch(x) != "ARGUMENT_TYPE_MISMATCH" &&
 		!c.subtype(r, wantRet) && c.subtype(c.lambdaType(x, ps, wantRet), want) {
 		// An anonymous function that declares a result type other than
@@ -229,7 +270,9 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 		// Without an expected function type, a reference to a function
 		// is a KFunctionN, a kotlin.reflect object, as with kotlinc:
 		// ::f as T, or val r = ::f. A suspend function's is a
-		// KSuspendFunctionN.
+		// KSuspendFunctionN, and a composable function's a
+		// KComposableFunctionN, which its object implements the
+		// composable function type of (see Lambda.ComposableRef).
 		call := kfunCall(x)
 		if call == nil {
 			call = builtinKFunCall(x)
@@ -239,7 +282,12 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 			if call.Sym != nil && call.Sym.Suspend {
 				name = "kotlin/reflect/KSuspendFunction"
 			}
-			if k := c.u.ext.class(name + strconv.Itoa(len(ps))); k != nil && !k.Missing {
+			k := c.u.ext.class(name + strconv.Itoa(len(ps)))
+			if x.Composable && call.Sym != nil && call.Sym.Composable && hasJVMOwner(call) {
+				k = c.u.ext.kfunction(len(ps), kfunComposable)
+				k.Ensure()
+			}
+			if k != nil && !k.Missing {
 				c.setKFun(x, call)
 				return types.GenericType(k, t.A.List)
 			}
@@ -310,12 +358,18 @@ func functionResult(t types.Type) (types.Type, bool) {
 // funRef makes reference x, of function type t with n parameters, a
 // FunctionReference too, as kotlinc's, which equals the references to the
 // same function, as an AdaptedFunctionReference if it is adapted.
+//
+// A reference of a composable function type is one if it is to a
+// composable function: see syntax.Lambda.ComposableRef.
 func (c *Checker) funRef(x *syntax.Lambda, t types.Type, n int) {
-	if x.Ref != nil && x.KFun == nil && c.u.ext.kotlin && !x.Inline && x.SAM == nil && !x.Composable && t.K == types.Class && n <= types.MaxArity {
-		if call := kfunCall(x); call != nil && hasJVMOwner(call) {
+	if x.Ref != nil && x.KFun == nil && c.u.ext.kotlin && !x.Inline && x.SAM == nil && t.K == types.Class && n <= types.MaxArity {
+		if call := kfunCall(x); call != nil && hasJVMOwner(call) && call.Sym.Composable == x.Composable {
 			c.setKFun(x, call)
 			x.KFunAdapted, x.KFunFlags = refAdaptation(x, call)
 		}
+	}
+	if x.Ref != nil && x.Composable && x.KFun == nil && !x.Inline {
+		c.unsupported(x.P, "compose", "references of composable function types to anything but composable functions are not supported")
 	}
 }
 
@@ -385,11 +439,11 @@ func (c *Checker) lambdaType(x *syntax.Lambda, ps []types.Type, r types.Type) ty
 		return types.InvalidType
 	} else if x.Suspend && x.Ref != nil && n >= types.MaxArity {
 		// Its KSuspendFunctionN, whose invoke takes a continuation too,
-		// can't be called: kotlinc's
-		// K_SUSPEND_FUNCTION_TYPE_OF_DANGEROUSLY_LARGE_ARITY.
-		c.errorf(x.P, "", "references to suspend functions with %d or more parameters are prohibited", types.MaxArity)
-		return types.InvalidType
-	} else if !c.arityOK(x.P, n, "lambdas") {
+		// is a FunctionN its object doesn't implement, as kotlinc's,
+		// whose call throws AbstractMethodError.
+		c.warnf(x.P, "K_SUSPEND_FUNCTION_TYPE_OF_DANGEROUSLY_LARGE_ARITY", "The arity of 'kotlin.reflect.KSuspendFunction%d' is too large, which can lead to runtime crashes. The safest maximum value is %d. See KT-81936 for more details.", n, types.MaxArity-1)
+	}
+	if !c.arityOK(x.P, len(ps), "lambdas") {
 		return types.InvalidType
 	}
 	var t types.Type
@@ -403,6 +457,11 @@ func (c *Checker) lambdaType(x *syntax.Lambda, ps []types.Type, r types.Type) ty
 	case x.Composable:
 		t = c.u.ext.funcs.ComposableType(ps, r)
 		c.composeLambda(x)
+		if x.Marked && x.Inline && (r.K != types.Unit || r.N) {
+			// kotlinc's plugin leaves the groups of the lambda's
+			// replace group unbalanced.
+			c.unsupported(x.P, "compose", "a return from the lambda of an inline composable to an inlined composable lambda that returns a value is not supported: kotlinc's Compose plugin leaves its groups unbalanced")
+		}
 	default:
 		c.useArity(len(ps))
 		t = c.u.ext.funcs.Type(ps, r)
@@ -532,6 +591,16 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 			}
 			x.Ctx = append(x.Ctx, s)
 		}
+		if w.known && !x.Anon && ok && slices.ContainsFunc(params[:w.ctx], isPlaceholder) {
+			// context(_) () -> Unit, whose placeholder K2 keeps as an
+			// error type: a call's lambda can't infer its implicit
+			// parameter, and an initializer's reports the error type.
+			if c.initExpr == syntax.Expr(x) {
+				c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: _")
+			} else {
+				c.errorf(x.P, "CANNOT_INFER_IT_PARAMETER_TYPE", "cannot infer type for lambda parameter. Specify it explicitly.")
+			}
+		}
 		params = params[w.ctx:]
 	}
 	if w.recv && len(params) > 0 && !leading && !anonRecvParam(x, w) && !(c.recvParamLambdas[x] && len(x.Params) == len(params)) {
@@ -607,12 +676,20 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 				// declares as its first parameters only where it may
 				// (see markRecvParam): x of takeLambda1 { x -> "x" } for a
 				// String.() -> String.
-				c.errorf(p.P, c.untypedParamName(x, w.known), "cannot infer a type for this parameter. Please specify it explicitly.")
+				name := c.untypedParamName(x, w.known)
+				c.errorf(p.P, name, "cannot infer a type for this parameter. Please specify it explicitly.")
+				pclaResult := name == "VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE" && c.pclaRun() != nil && c.initExpr != syntax.Expr(x) && resultRootsAt(x, p.Name)
+				if pclaResult && !c.hasErrorAt(x.P, "cannot infer type for lambda parameter") {
+					c.errorf(x.P, "CANNOT_INFER_IT_PARAMETER_TYPE", "cannot infer type for lambda parameter. Specify it explicitly.")
+				}
+				pclaResult = pclaResult && c.returnedLambda == x
 				// Its members are unresolved, as in K2: y.length of
-				// foo { x, y -> y.length } for an (Int) -> Int. Not where
-				// the expected type is still unknown, which K2 may yet
-				// infer from elsewhere.
-				if w.known {
+				// foo { x, y -> y.length } for an (Int) -> Int, and arg.length
+				// of return@build { arg -> arg.length } in a builder's
+				// lambda, which K2 completes as it returns it. Not where
+				// the expected type is still unknown otherwise, which K2
+				// may yet infer from elsewhere.
+				if w.known || pclaResult {
 					t = errorNotNull
 				}
 			}
@@ -628,11 +705,21 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 		x.It = &types.VarSym{Name: "it", Type: params[0], Kind: types.Param}
 		if params[0] == cyclicParamType && ok && len(c.errs) == errs0 {
 			c.errorf(x.P, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer a type for this parameter. Please specify it explicitly.")
+		} else if isPlaceholder(params[0]) && ok {
+			// An expected parameter type of an error type, a placeholder
+			// as foo<Int, (_) -> Unit> { { it } }, which K2 keeps in the
+			// function type: it can't infer it's.
+			c.errorf(x.P, "CANNOT_INFER_VALUE_PARAMETER_TYPE", "cannot infer type for value parameter 'it'. Specify it explicitly.")
 		}
 	case w.known && len(params) > 1:
 		c.errorf(x.P, c.lambdaMismatch(x), "expected %s, but 0 were declared", paramsString(params))
 		x.It = &types.VarSym{Name: "it", Type: types.InvalidType, Kind: types.Param}
 		ok, shape = false, true
+	}
+	if w.known && !x.Anon && ok && len(c.errs) == errs0 && isPlaceholder(w.ret) && c.initExpr != syntax.Expr(x) {
+		// (Int) -> _, whose placeholder K2 keeps as the result's error
+		// type: a call's lambda reports it, an initializer's doesn't.
+		c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: _")
 	}
 	if shape && !x.Anon && c.lambdaMismatch(x) != "ARGUMENT_TYPE_MISMATCH" {
 		// A lambda that doesn't fit the function type expected of it
@@ -653,9 +740,15 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 		// for onEach's action.
 		x.Class = c.anonName()
 	}
+	if !x.Suspend && !x.Inline && x.Ref == nil && x.SerialClass == "" && c.serializableLambda(x) {
+		// A class of its own, named as an object expression's.
+		x.SerialClass = c.anonName()
+	}
 	saved := c.state
 	if x.Class != "" {
 		c.lambdaClass, c.declName = x.Class, ""
+	} else if x.SerialClass != "" {
+		c.lambdaClass, c.declName = x.SerialClass, ""
 	}
 	c.lambdas = append(c.lambdas[:len(c.lambdas):len(c.lambdas)], x)
 	c.scope = &scope{parent: saved.scope, depth: len(c.lambdas)}
@@ -674,6 +767,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 			}
 		}
 	}
+	c.entryParamClash(x)
 	for _, p := range x.AnonCtx {
 		if p.Name != "_" && p.Sym != nil && !c.scope.declare(p.Sym) {
 			c.errorf(p.P, "REDECLARATION", "conflicting declarations: %s", p.Name)
@@ -859,6 +953,20 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 			}
 			if p := resultPos(x); name != "INAPPLICABLE_CANDIDATE" || !slices.ContainsFunc(c.errs, func(e *syntax.Error) bool { return e.Pos == p && e.Name == name }) {
 				c.resultAssignable(x, bt, w.ret, p, name)
+			}
+			if x.Ref == nil && (!x.Anon || x.AnonExpr) && w.ret.K != types.Unit && !c.subtype(types.UnitType, w.ret) {
+				rt, ok := bt, true
+				for _, t := range slices.Concat(lr.types, lr.checked) {
+					var j bool
+					rt, j = c.join(rt, t)
+					ok = ok && j
+				}
+				if ok && rt.K == types.Unit && !rt.N {
+					if c.unitResultLambdas == nil {
+						c.unitResultLambdas = map[*syntax.Lambda]bool{}
+					}
+					c.unitResultLambdas[x] = true
+				}
 			}
 			if len(c.errs) > n && resultMismatch(x) == "ARGUMENT_TYPE_MISMATCH" && c.anonExprBody(x) {
 				// The result of an anonymous function's expression
@@ -1300,6 +1408,7 @@ func (c *Checker) labeledReturn(x *syntax.Jump) bool {
 	}
 	lr := c.lrets[i]
 	x.Lambda = c.lambdas[i]
+	c.anonExprReturn(x.Lambda, x)
 	switch {
 	case lr.want.K == types.Unit:
 		if x.X != nil {
@@ -1331,6 +1440,9 @@ func (c *Checker) labeledReturn(x *syntax.Jump) bool {
 	default:
 		n := len(c.errs)
 		var t types.Type
+		savedReturned := c.returnedLambda
+		c.returnedLambda, _ = x.X.(*syntax.Lambda)
+		defer func() { c.returnedLambda = savedReturned }()
 		if x == lr.nothingTail && lr.want.K == types.Invalid {
 			saved := c.nothingTail
 			c.nothingTail = true
@@ -1342,6 +1454,7 @@ func (c *Checker) labeledReturn(x *syntax.Jump) bool {
 		switch {
 		case lr.check && lr.want.K != types.Invalid:
 			c.assignable(t, lr.want, syntax.StartPos(x.X), "RETURN_TYPE_MISMATCH")
+			lr.checked = append(lr.checked, t)
 		case len(c.errs) > n && simpleExpr(x.X):
 			// As kotlinc postpones its type variables, the value is
 			// checked against the lambda's other results.
@@ -1357,8 +1470,9 @@ func (c *Checker) labeledReturn(x *syntax.Jump) bool {
 
 // inlineJumps says whether a non-local return, break or continue can leave
 // an inlined lambda: not if the function takes it as crossinline, or
-// invokes it in a try, whose finally block kc would have to copy, or is
-// composable, whose groups it would leave open.
+// invokes it in a try, whose finally block kc would have to copy. A return
+// can leave a composable's, whose groups it ends (see Jump.ToMarker), but
+// a break or continue can't, as kotlinc's plugin leaves them open.
 type inlineJumps struct {
 	callee      string
 	crossinline bool
@@ -1392,8 +1506,29 @@ func (c *Checker) leave(from int, x *syntax.Jump) bool {
 			c.errorf(x.P, "BREAK_OR_CONTINUE_JUMPS_ACROSS_FUNCTION_BOUNDARY", "'%s' is not allowed here: '%s' takes the lambda as crossinline", what, j.callee)
 		case j.inTry:
 			c.unsupported(x.P, "non-local jump from a try", "a non-local %s from '%s' isn't supported: kc doesn't copy its finally block", x.Kind, j.callee)
+		case j.composable && x.Kind == syntax.RETURN && from > c.base && c.lambdas[from-1].Inline && !c.lambdas[from-1].Composable:
+			// To a lambda that an inline function that isn't composable
+			// invokes, as forEach's: kotlinc's plugin takes the marker
+			// where its backend can't see it, and fails.
+			c.unsupported(x.P, "compose", "a return from the lambda of an inline composable to the lambda of '%s' is not supported: kotlinc's Compose plugin fails to compile it", c.jumps[c.lambdas[from-1]].callee)
+		case j.composable && x.Kind == syntax.RETURN && from > c.base && c.lambdas[from-1].Inline && c.jumps[c.lambdas[from-1]].callee == "key":
+			// kotlinc's plugin writes a method that the JVM rejects.
+			c.unsupported(x.P, "compose", "a return from the lambda of an inline composable to the lambda of key() is not supported: kotlinc's Compose plugin fails to compile it")
+		case j.composable && x.Kind == syntax.RETURN:
+			// The groups that the composable opened end with the
+			// return, to a marker that what it returns from takes, as
+			// kotlinc's plugin ends them.
+			x.ToMarker = true
+			if from > c.base {
+				c.lambdas[from-1].Marked = true
+			} else if c.fn != nil {
+				c.fn.ComposeMarker = true
+			}
+			continue
 		case j.composable:
-			c.unsupported(x.P, "compose", "non-local jumps from the lambdas of inline composables are not supported yet")
+			// kotlinc's plugin leaves the groups that the composable
+			// opened open.
+			c.unsupported(x.P, "compose", "a non-local %s from the lambda of an inline composable is not supported: kotlinc's Compose plugin leaves its groups open", x.Kind)
 		default:
 			continue
 		}
@@ -1588,6 +1723,12 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 		c.args(x, nil)
 		return ft
 	}
+	if ft.IsUnion() {
+		// A union invoked, as kotlinc has it, is a nullable value of
+		// its primary type invoked.
+		prim, _ := types.UnionParts(ft)
+		ft = prim.Nullable()
+	}
 	if m, ok := x.Fun.(*syntax.Member); ok && x.Operator {
 		// a + b is a.plus(b) for a function plus, not a property's
 		// value invoked.
@@ -1779,6 +1920,9 @@ func inheritedNullability(f *types.FunSym) *types.FunSym {
 				continue
 			}
 			for j := range out.Params {
+				if out.Params[j].Merged {
+					continue
+				}
 				if t, ok := inherit(out.Params[j].Type, g.Params[j].Type); ok {
 					if out == f {
 						cp := *f
@@ -1790,7 +1934,7 @@ func inheritedNullability(f *types.FunSym) *types.FunSym {
 					out.Params[j] = &v
 				}
 			}
-			if t, ok := inherit(out.Ret, g.Ret); ok {
+			if t, ok := inherit(out.Ret, g.Ret); ok && !f.MergedRet {
 				if out == f {
 					cp := *f
 					cp.Params = slices.Clone(f.Params)
@@ -1910,6 +2054,10 @@ func (c *Checker) checkFunInterface(d *syntax.ClassDecl) {
 // in Kotlin, other Kotlin interfaces aren't converted, as mockk's Answer,
 // for which answers { ... } takes the function type overload.
 func (c *Checker) samTarget(p types.Type) (*types.FunSym, types.Type) {
+	if p.IsUnion() {
+		// Sam | E takes a lambda for its primary type.
+		p, _ = types.UnionParts(p)
+	}
 	t := p.NonNull()
 	if t.K != types.Class {
 		return nil, types.InvalidType
@@ -2178,10 +2326,21 @@ func (c *Checker) argValue(arg *syntax.Expr, p types.Type, f *types.FunSym) type
 		return types.InvalidType
 	default:
 		if m, ft := c.samTarget(p); m != nil {
+			if m.Composable && l.Anon {
+				// As with kotlinc, an anonymous function isn't composable.
+				t := c.value(l, noWant)
+				ps, r, _ := funcParts(ft)
+				args := make([]string, 0, len(ps)+1)
+				for _, a := range append(ps, r) {
+					args = append(args, a.String())
+				}
+				c.errorf(l.P, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is %s but ComposableFunction%d<%s> was expected", t, len(ps), strings.Join(args, ", "))
+				return types.InvalidType
+			}
 			if m.Composable {
-				obj := composableSAM(l, m, ft, p)
+				obj := c.composableSAM(l, m, ft, p)
 				if obj == nil {
-					c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions are not supported")
+					c.unsupportedSAM(l)
 					return types.InvalidType
 				}
 				*arg = obj
@@ -2203,19 +2362,34 @@ func (c *Checker) argValue(arg *syntax.Expr, p types.Type, f *types.FunSym) type
 	return c.value(a, p)
 }
 
-// composableSAM returns the object expression that lambda l is, passed
-// for a parameter of fun interface type p, whose method m, of function
+// composableSAM returns the object expression that lambda l is, expected
+// to be of fun interface type p, whose method m, of function
 // type ft, is composable, as kotlinc's plugin compiles it: an object whose
 // composable override of m has the lambda's body,
 //
-//	object : P { @Composable override fun m(params) { body } }
+//	object : P { @Composable override fun m(params): R { body } }
 //
-// or nil if kc doesn't compile it so: if m returns a value, or the body
-// names this or returns from the lambda, which the object would change.
-func composableSAM(l *syntax.Lambda, m *types.FunSym, ft, p types.Type) *syntax.ObjectExpr {
+// where a return from the lambda is one from m, and the lambda's value is
+// m's. In m's body, this is the code around the lambda's (see samThis),
+// or m's receiver, for a method that is an extension, which this@label of
+// the lambda names too, and the names that the body doesn't declare are
+// the code around's, not P's members (see ownCls), as are super's (see
+// superTarget). It returns nil if kc doesn't compile it so: if a
+// parameter declares a type other than m's.
+//
+// A destructured parameter, (a, b), is m's parameter whose components the
+// body declares first (see destructureParams), and one named _ is m's
+// parameter that the body can't name: they are named "<destructuredN>"
+// and "<unusedN>", which codegen names $destruct$ and $unused$var$ in
+// the checks that they aren't null, as kotlinc does.
+func (c *Checker) composableSAM(l *syntax.Lambda, m *types.FunSym, ft, p types.Type) *syntax.ObjectExpr {
+	if l.Ref != nil {
+		return nil // see unsupportedSAM
+	}
 	ps, r, _ := funcParts(ft)
-	if r.K != types.Unit || r.N || ft.E {
-		return nil
+	var recv *types.Type
+	if ft.E {
+		recv, ps = &ps[0], ps[1:]
 	}
 	names := []string{}
 	switch {
@@ -2224,38 +2398,258 @@ func composableSAM(l *syntax.Lambda, m *types.FunSym, ft, p types.Type) *syntax.
 	case len(l.Params) != len(ps):
 		return nil
 	default:
-		for _, lp := range l.Params {
-			if lp.Names != nil {
-				return nil // destructured
+		for i, lp := range l.Params {
+			if lp.Type != nil && lp.Names == nil {
+				// x: T: only m's own type, which the object's method
+				// declares; kotlinc's plugin overrides m with a bridge
+				// to a method of the declared type, when it is a
+				// supertype.
+				if t := c.resolveType(lp.Type); t.K != types.Invalid && !c.sameType(t, ps[i]) {
+					return nil
+				}
 			}
-			names = append(names, lp.Name)
+		}
+		c.destructureParams(l)
+		for _, lp := range l.Params {
+			name := lp.Name
+			if name == "_" && !lp.Quoted {
+				c.temps++
+				name = fmt.Sprintf("<unused%d>", c.temps)
+			}
+			names = append(names, name)
 		}
 	}
 	ok := true
-	syntax.Inspect(l.Body, func(n any) bool {
-		switch n := n.(type) {
-		case *syntax.This:
-			ok = ok && n.Label != "" && n.Label != l.Label
-		case *syntax.Jump:
-			ok = ok && (n.Kind != syntax.RETURN || n.Label != "" && n.Label != l.Label)
-		}
-		return ok
-	})
+	var returns []*syntax.Jump
+	var labeled []*syntax.This
+	// shadowed: in a lambda of the same label; anon: in an anonymous
+	// function, whose returns are its own.
+	var walk func(n any, shadowed, anon bool)
+	walk = func(n any, shadowed, anon bool) {
+		syntax.Inspect(n, func(n any) bool {
+			switch n := n.(type) {
+			case *syntax.Lambda:
+				if n.Anon || !shadowed && n.Label == l.Label && l.Label != "" {
+					walk(n.Body, shadowed || !n.Anon, anon || n.Anon)
+					return false
+				}
+			case *syntax.LocalFun, *syntax.ObjectExpr, *syntax.LocalClass:
+				return false // their returns and this are their own
+			case *syntax.This:
+				if !shadowed && recv != nil && n.Label != "" && n.Label == l.Label {
+					labeled = append(labeled, n)
+				}
+			case *syntax.Jump:
+				switch {
+				case n.Kind != syntax.RETURN:
+				case n.Label == "":
+					ok = ok && anon // an error, which m's would hide
+				case !shadowed && n.Label == l.Label:
+					returns = append(returns, n)
+				}
+			}
+			return ok
+		})
+	}
+	walk(l.Body, false, false)
 	if !ok {
 		return nil
 	}
+	for _, j := range returns {
+		j.Label, j.LabelKind = "", syntax.LabelNone
+	}
+	for _, x := range labeled {
+		x.Label = m.Name // the method's receiver's label
+	}
 	known := func(t types.Type) *syntax.TypeRef { return &syntax.TypeRef{P: l.P, Known: &t} }
-	fd := &syntax.FunDecl{P: l.P, Name: m.Name, Body: l.Body,
+	body := l.Body
+	if (r.K != types.Unit || r.N) && len(body.Stmts) > 0 {
+		// The lambda's value, its last expression, is returned.
+		last := len(body.Stmts) - 1
+		if s, ok := body.Stmts[last].(*syntax.ExprStmt); ok {
+			if _, jump := s.X.(*syntax.Jump); !jump {
+				ret := &syntax.Jump{Kind: syntax.RETURN, X: s.X}
+				ret.P = syntax.StartPos(s.X)
+				body.Stmts[last] = &syntax.ExprStmt{X: ret}
+			}
+		}
+	}
+	fd := &syntax.FunDecl{P: l.P, Name: m.Name, Body: body, Ret: known(r),
 		Annotations: []syntax.Annotation{{P: l.P, Name: "androidx.compose.runtime.Composable"}}}
 	fd.Override = true
+	if recv != nil {
+		fd.Recv = known(*recv)
+	}
 	for i, name := range names {
 		fd.Params = append(fd.Params, &syntax.Param{P: l.P, Name: name, Type: known(ps[i])})
 	}
-	cd := &syntax.ClassDecl{P: l.P, Anonymous: true, HasPrimary: true,
+	cd := &syntax.ClassDecl{P: l.P, Anonymous: true, HasPrimary: true, SAM: true,
 		Supers: []*syntax.SuperType{{Type: known(p.NonNull())}}, Members: []syntax.Decl{fd}}
 	x := &syntax.ObjectExpr{Decl: cd}
 	x.P = l.P
 	return x
+}
+
+// unsupportedSAM reports lambda l, converted to a fun interface whose
+// method is composable, that composableSAM makes no object of: a
+// reference, which kotlinc's plugin compiles to an object that adapts
+// the function, or a lambda that declares a parameter type other than the
+// method's.
+func (c *Checker) unsupportedSAM(l *syntax.Lambda) {
+	if l.Ref != nil {
+		c.unsupported(l.P, "compose", "references converted to fun interfaces with composable functions are not supported")
+		return
+	}
+	c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions that declare parameter types other than the function's are not supported")
+}
+
+// composableSAMLambda checks lambda l, expected to be of fun interface p,
+// whose method m, of function type ft, is composable, where it isn't an
+// argument whose place argValue can take: val l: Labeler = { ... }, or one
+// passed to a generic function. It is composableSAM's object, which it
+// checks and keeps in c.samObjs until placeSAMObjects puts it in l's place
+// in the tree; l's body, now the object's method's, is left empty, so that
+// what reads the tree before then doesn't see it, and its returns from
+// the method, twice. A lambda checked again keeps its object.
+func (c *Checker) composableSAMLambda(l *syntax.Lambda, m *types.FunSym, ft, p types.Type) types.Type {
+	if _, ok := c.samObjs[l]; ok {
+		return l.T
+	}
+	obj := c.composableSAM(l, m, ft, p)
+	if obj == nil {
+		c.unsupportedSAM(l)
+		return types.InvalidType
+	}
+	c.value(obj, p)
+	l.Body = &syntax.Block{P: l.Body.P}
+	if c.samObjs == nil {
+		c.samObjs = map[*syntax.Lambda]*syntax.ObjectExpr{}
+	}
+	c.samObjs[l] = obj
+	l.T = p
+	return p
+}
+
+// samTrial infers the type arguments of fun interface p, whose method is
+// composable, that the variables of system s leave to lambda l, passed
+// for it: P { 1 } for a P<T> gives T Int. It checks a copy of l, as a
+// lambda of the method's function type that s's other lambdas are, with
+// a copy of s, and returns the type of the interface that the copy's
+// variables are fixed to then, which s takes as l's type's lower bound.
+// What the check does is undone, so that l is checked once, as its
+// object's method (see composableSAMLambda); if the type still has
+// variables, the check's errors are kept, as kotlinc reports them.
+func (c *Checker) samTrial(s *system, l *syntax.Lambda, p types.Type, noSAM, varRet, exactRet bool) types.Type {
+	pt := s.apply(p)
+	var vars []*types.TypeParamSym
+	pt.Has(func(u types.Type) bool {
+		if u.K == types.TypeVar && s.isVar(u) {
+			vars = append(vars, u.Param())
+		}
+		return false
+	})
+	// A variable that another such lambda gives too, as T of both(x:
+	// P<T>, y: P<T>) in both({ 1 }, { 2 }), must be the same: in
+	// both({ 1 }, { "" }) kotlinc infers a common supertype of their
+	// results, which its plugin fails to compile.
+	var same types.Type
+	if slices.ContainsFunc(vars, func(v *types.TypeParamSym) bool { return c.samTrialVars[v] }) {
+		t := s.clone()
+		t.fixVarsIn(pt)
+		same = t.apply(pt).Flex().NonNull()
+	}
+	lc := cloneTree(l)
+	trial := s.clone()
+	// The objects and local classes it declares aren't the program's.
+	n, a, checked, classes, anons := len(c.errs), c.ambiguities, c.checked, c.classes, c.file.Anon
+	anon, named, objs := maps.Clone(c.anonCount), maps.Clone(c.file.Named), maps.Clone(c.samObjs)
+	c.checked = maps.Clone(checked)
+	if c.samTrials == nil {
+		c.samTrials = map[*syntax.Lambda]bool{}
+	}
+	c.samTrials[lc] = true
+	c.postponedLambda(trial, lc, p, noSAM, varRet, exactRet)
+	delete(c.samTrials, lc)
+	trial.fixVarsIn(pt)
+	q := trial.apply(pt).Flex().NonNull()
+	errs := slices.Clone(c.errs[n:])
+	c.errs, c.ambiguities, c.checked, c.classes, c.file.Anon = c.errs[:n], a, checked, classes, anons[:len(anons):len(anons)]
+	c.anonCount, c.file.Named, c.samObjs = anon, named, objs
+	if q.HasVars() || !trial.ok {
+		c.errs = append(c.errs, errs...)
+		return pt
+	}
+	if same.K != types.Invalid && !c.sameType(q, same) {
+		return pt
+	}
+	s.sub(q, pt)
+	if c.samTrialVars == nil {
+		c.samTrialVars = map[*types.TypeParamSym]bool{}
+	}
+	for _, v := range vars {
+		c.samTrialVars[v] = true
+	}
+	return q
+}
+
+// placeSAMObjects replaces the lambdas of c.samObjs that tree v, a
+// statement or declaration, holds where an expression may be with their
+// objects (see composableSAMLambda).
+func (c *Checker) placeSAMObjects(v reflect.Value) {
+	if len(c.samObjs) == 0 {
+		return
+	}
+	seen := map[uintptr]bool{}
+	var walk func(v reflect.Value)
+	walk = func(v reflect.Value) {
+		switch v.Kind() {
+		case reflect.Pointer:
+			if v.IsNil() || v.Type().Elem().PkgPath() != posType.PkgPath() || seen[v.Pointer()] {
+				return
+			}
+			seen[v.Pointer()] = true
+			walk(v.Elem())
+		case reflect.Interface:
+			if v.IsNil() {
+				return
+			}
+			if !v.CanInterface() {
+				return // reached through an unexported field
+			}
+			if l, ok := v.Interface().(*syntax.Lambda); ok && v.CanSet() {
+				if obj, ok := c.samObjs[l]; ok && reflect.TypeOf(obj).Implements(v.Type()) {
+					v.Set(reflect.ValueOf(obj))
+					delete(c.samObjs, l)
+					return
+				}
+			}
+			walk(v.Elem())
+		case reflect.Slice:
+			for i := range v.Len() {
+				walk(v.Index(i))
+			}
+		case reflect.Struct:
+			if v.Type().PkgPath() != posType.PkgPath() {
+				return
+			}
+			for i := range v.NumField() {
+				walk(v.Field(i))
+			}
+		}
+	}
+	walk(v)
+}
+
+// unplacedSAMObjects reports the lambdas of c.samObjs that placeSAMObjects
+// found no place of, which kc doesn't compile.
+func (c *Checker) unplacedSAMObjects() {
+	ls := slices.SortedFunc(maps.Keys(c.samObjs), func(a, b *syntax.Lambda) int {
+		return cmp.Or(cmp.Compare(a.P.Line, b.P.Line), cmp.Compare(a.P.Col, b.P.Col))
+	})
+	for _, l := range ls {
+		c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions are not supported here")
+	}
+	clear(c.samObjs)
 }
 
 // lambdaFits reports whether a lambda can be passed for a parameter of
@@ -2281,6 +2675,12 @@ func (c *Checker) lambdaFits(l *syntax.Lambda, p types.Type) bool {
 		return !known || fun || !prop
 	case l.Anon && t.IsSuspendFunc():
 		return false // see anonWant
+	case l.SuspendMod && t.IsFunc() && !t.IsSuspendFunc():
+		// suspend { } is a suspend lambda whatever its expected type, so
+		// it can't be passed for a function type that isn't suspend: of
+		// foo(f: () -> Unit) and foo(f: suspend () -> Unit), foo(suspend
+		// { }) calls the second, as in K2.
+		return false
 	case t.IsFunc():
 		n = t.A.Len() - 1 - t.Contexts() // nor are its contexts
 		if t.E {
@@ -2288,7 +2688,7 @@ func (c *Checker) lambdaFits(l *syntax.Lambda, p types.Type) bool {
 		}
 	default:
 		m, _ := c.samTarget(t)
-		if m == nil {
+		if m == nil || l.SuspendMod && !m.Suspend {
 			return false
 		}
 		n = len(m.Params)
@@ -2359,6 +2759,12 @@ func kcallable(t types.Type) bool {
 }
 
 func (c *Checker) lambdasFit(cd *candidate, x *syntax.Call) bool {
+	if x.CL && x.Operator {
+		// kotlinc resolves the operator of a collection literal in fewer
+		// stages, taking its overloads to agree on their parameter
+		// types: their lambdas don't choose between them.
+		return true
+	}
 	for i, a := range x.Args {
 		if l, ok := a.(*syntax.Lambda); ok {
 			if p := cd.sys.apply(cd.params[i]); !c.lambdaFits(l, p) || !c.lambdaMayBe(cd, l, p) || !c.declaredParamsFit(cd.sys, l, p) {
@@ -2448,6 +2854,16 @@ type pendingLambda struct {
 	// varRet marks one whose result is the callee's type parameter (see
 	// lambdaWant.varRet).
 	varRet bool
+	// exactRet marks one passed for a Java SAM interface whose method's
+	// result is a type argument that is the callee's own type parameter
+	// (see callee.exactSAMResult).
+	exactRet bool
+	// lambdas are the lambdas being checked where the call is, which,
+	// when the lambda is checked with an outer call's system after they
+	// are, it is still nested in: it captures i of fm { i -> St { i } },
+	// which St's lambda, inferred with fm's (see tailWantReady), is
+	// checked after fm's is.
+	lambdas []*syntax.Lambda
 }
 
 // afterOpenLambda reports whether call x, an argument whose inference
@@ -2549,6 +2965,27 @@ func endsInPlainLambda(l *syntax.Lambda) bool {
 	return ok && !f.Anon
 }
 
+// markVarTailAnon notes the anonymous suspend function that lambda l, an
+// argument whose result is a variable of its call, ends with, if any:
+// K2 expects of it the non-suspend function type of a lambda whose
+// result isn't known yet, () -> ???, which it doesn't fit, so it is a
+// RETURN_TYPE_MISMATCH that gives the variable nothing (KT-58055): T of
+// produce { suspend fun() {} } for a produce(arg: () -> T) can't be
+// inferred.
+func (c *Checker) markVarTailAnon(l *syntax.Lambda) {
+	if !endsInLambda(l) {
+		return
+	}
+	f, ok := l.Body.Stmts[len(l.Body.Stmts)-1].(*syntax.ExprStmt).X.(*syntax.Lambda)
+	if !ok || !f.Anon || !slices.ContainsFunc(f.AnonMods, func(m syntax.Mod) bool { return m.Name == "suspend" }) {
+		return
+	}
+	if c.varTailAnons == nil {
+		c.varTailAnons = map[*syntax.Lambda]bool{}
+	}
+	c.varTailAnons[f] = true
+}
+
 // endsInAnonFun reports whether lambda l's result is an anonymous
 // function with a block body: run { fun(): String { return "" } }.
 func endsInAnonFun(l *syntax.Lambda) bool {
@@ -2604,7 +3041,10 @@ func (c *Checker) runLambdas(s *system, readyOnly bool) {
 				shape = u
 			}
 		}
-		if tv := s.unfixedVar(s.apply(pl.p)); tv != nil && slices.ContainsFunc(append(tv.lower[:len(tv.lower):len(tv.lower)], tv.upper...), s.proper) && !ownLambda(s, tv, pl.l) {
+		// Not by Nothing alone, which null's Nothing? gives E of
+		// f(arg: E?, fn: E) in f(null) { "" }: K2 builds the lambda's
+		// function type, E := () -> String.
+		if tv := s.unfixedVar(s.apply(pl.p)); tv != nil && slices.ContainsFunc(append(tv.lower[:len(tv.lower):len(tv.lower)], tv.upper...), func(t types.Type) bool { return s.proper(t) && t.K != types.Nothing }) && !ownLambda(s, tv, pl.l) {
 			// A lambda passed for a variable takes its type once known:
 			// list += { a, b -> } for MutableCollection<in T>'s T.
 			if u, ok := s.refShape(tv, pl.l); ok {
@@ -2645,13 +3085,16 @@ func (c *Checker) runLambdas(s *system, readyOnly bool) {
 		if !readyOnly {
 			c.fixRelated(s, pl)
 		}
-		saved, savedRef := c.scope, c.adaptedRef
+		saved, savedRef, savedLambdas := c.scope, c.adaptedRef, c.lambdas
 		c.scope = pl.scope
+		if n := len(c.lambdas); len(pl.lambdas) > n && slices.Equal(pl.lambdas[:n], c.lambdas) {
+			c.lambdas = pl.lambdas
+		}
 		if _, _, fn := funcParts(pl.p); fn && pl.l.Ref != nil {
 			c.adaptedRef = pl.l // see unitRefVar
 		}
-		c.postponedLambda(s, pl.l, p, pl.noSAM, pl.varRet)
-		c.scope, c.adaptedRef = saved, savedRef
+		c.postponedLambda(s, pl.l, p, pl.noSAM, pl.varRet, pl.exactRet)
+		c.scope, c.adaptedRef, c.lambdas = saved, savedRef, savedLambdas
 		if tv := s.unfixedVar(s.apply(pl.p)); tv != nil && shape.K != types.Invalid && s.unfixedVar(shape) == nil {
 			// The lambda's type is below the variable too, as K2's
 			// argument constraint: K of select(id { B() }, id { C() })
@@ -2676,6 +3119,35 @@ func (c *Checker) lambdasReady(s *system) bool {
 		}
 	}
 	return true
+}
+
+// tailWant is the result r expected of a lambda, with variables of the
+// outer call's system outer, whose last statement is checked with the
+// tail system sink (see checkTail).
+type tailWant struct {
+	sink, outer *system
+	r           types.Type
+}
+
+// tailWantReady reports whether the result expected of the lambda that a
+// call with system sys, of result ret, ends, makes the parameter types of
+// the call's lambdas known, with the outer call's variables still unfixed:
+// as kotlinc's postponed call in the outer system, St { it.length } that
+// fm's lambda ends with, for fm's St<String, B>, takes S from String
+// (KT-63654). The call is then inferred with the outer call's, not on its
+// own as a builder's is.
+func (c *Checker) tailWantReady(sink, sys *system, ret types.Type) bool {
+	tw := c.tailWant
+	if tw.sink == nil || tw.sink != sink || !tw.r.HasVars() || len(sys.lambdas) == 0 || !ret.HasVars() {
+		return false
+	}
+	trial := tw.outer.clone()
+	trial.lambdas = nil
+	trial.merge(sys.clone())
+	if trial.sub(ret, tw.r); !trial.ok {
+		return false
+	}
+	return c.lambdasReady(trial)
 }
 
 // fixRelated fixes, before lambda pl is checked, the variables with
@@ -3230,6 +3702,8 @@ type stubRun struct {
 	// fixes a variable on demand: what the lambda does after it is
 	// checked with that type.
 	demanded bool
+	// fixed are the variables fixed on demand so far.
+	fixed map[*types.TypeParamSym]bool
 	// depth is the number of runs r is nested in.
 	depth int
 	// forks are the system's forks over r's variables alone (see
@@ -3244,7 +3718,11 @@ type stubRun struct {
 	solved *system
 	// failed is where a call failed the shared system, if one did (see
 	// pclaFailedCall).
-	failed    syntax.Pos
+	failed syntax.Pos
+	// opsFailed is where a call on the builder's receiver that no
+	// extension takes failed the shared system for the synthetic calls
+	// after it, if one did (see pclaWrongReceiver).
+	opsFailed syntax.Pos
 	postponed []*system
 	defers    []func(types.Subst)
 	// subs are what the variables of the lambdas in r's whose checks
@@ -3630,6 +4108,10 @@ func (c *Checker) fixedStub(t types.Type) types.Type {
 	}
 	r.cons = append(r.cons, [2]types.Type{val, v}, [2]types.Type{v, val})
 	r.demanded = true
+	if r.fixed == nil {
+		r.fixed = map[*types.TypeParamSym]bool{}
+	}
+	r.fixed[v.Param()] = true
 	switch {
 	case t.P:
 		// A Java member's E!, as MutableList's get(0) in buildList {
@@ -3643,6 +4125,42 @@ func (c *Checker) fixedStub(t types.Type) types.Type {
 		val = val.NonNull() // x!!, or x after x != null, of a T & Any
 	}
 	return val
+}
+
+// unfixedStub reports whether t is a variable that stubInference is
+// inferring and that nothing has fixed on demand yet: as K2 doesn't fix a
+// builder's variable for a destructuring declaration (KT-71772), whose
+// componentN functions such a value doesn't have.
+func (c *Checker) unfixedStub(t types.Type) bool {
+	r := c.stub(t.Flex())
+	return r != nil && !r.fixed[t.Flex().Param()]
+}
+
+// entryParamClash reports, as kotlinc's REDECLARATION, an entry of a
+// parameter of lambda x that destructures its value, { [a, b], a -> },
+// that has the name of another parameter: the entries are declared in the
+// body, where they would shadow it.
+func (c *Checker) entryParamClash(x *syntax.Lambda) {
+	plain := map[string]*syntax.LambdaParam{}
+	for _, p := range x.Params {
+		if p.Names == nil && (p.Name != "_" || p.Quoted) {
+			plain[p.Name] = p
+		}
+	}
+	for _, p := range x.Params {
+		for i, name := range p.Names {
+			quoted := p.Form != nil && i < len(p.Form.Entries) && p.Form.Entries[i].Quoted
+			q := plain[name]
+			if q == nil || name == "_" && !quoted || i >= len(p.NamesP) {
+				continue
+			}
+			for _, at := range []syntax.Pos{p.NamesP[i], q.P} {
+				if !c.hasErrorAt(at, "conflicting declarations") {
+					c.errorf(at, "REDECLARATION", "conflicting declarations: %s", name)
+				}
+			}
+		}
+	}
 }
 
 // demandStubs returns t, a parameter type of a lambda of a call in a
@@ -3775,7 +4293,7 @@ func declaredIn(l *syntax.Lambda) map[string]bool {
 // first; its result then constrains the variables in the result type.
 // With noSAM it isn't converted to a fun interface p is. varRet is set
 // when its result is the callee's type parameter.
-func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noSAM, varRet bool) {
+func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noSAM, varRet, exactRet bool) {
 	pt := s.apply(p)
 	if wantsKProp(l, pt) {
 		// Its type doesn't depend on the parameter's.
@@ -3826,7 +4344,34 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 	if !pt.Flex().IsFunc() && !noSAM {
 		if m, f := c.samTarget(pt); m != nil {
 			sam, ft = m, f
+			if exactRet && m.Ret.IsParam() && f.IsFunc() {
+				// As K2's, the result is the type argument, not the
+				// Java method's flexible T!: tp<String>(::nullable) for
+				// a Kotlin fun <T> tp(p: Producer<T>) is a mismatch.
+				if a, ok := c.memberSubst(pt.NonNull(), m.Owner)[m.Ret.Param()]; ok && a.V == types.Inv {
+					list := slices.Clone(f.A.List)
+					list[len(list)-1].T = a.T
+					ft.A = types.GenericType(f.C, list).A
+				}
+			}
 		}
+	}
+	if sam != nil && sam.Composable && !c.samTrials[l] {
+		// One passed to a generic function is an object too (see
+		// composableSAMLambda), of the interface the call's variables
+		// make it. Those that its body gives, as P { 1 } does T of a
+		// P<T>, a trial check of it infers first (see samTrial).
+		q := s.apply(pt).Flex().NonNull()
+		if q.HasVars() {
+			q = c.samTrial(s, l, p, noSAM, varRet, exactRet)
+		}
+		m, f := c.samTarget(q)
+		if q.HasVars() || m == nil {
+			c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions whose type arguments other arguments give otherwise are not supported")
+			return
+		}
+		l.T = c.composableSAMLambda(l, m, f, q)
+		return
 	}
 	params, ret, ok := funcParts(ft)
 	if !ok {
@@ -3876,20 +4421,38 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 	declared := false
 	for i, d := range c.declaredParams(l, ft, len(params)) {
 		if d.K != types.Invalid && s.apply(params[i]).HasVars() && !c.isNoInferLambda(l) {
+			// The integer literals passed for a variable must fit the
+			// declared type too: not String of bar(1) { x: String -> }.
 			trial := s.clone()
-			if trial.sub(params[i], d); trial.ok {
+			if trial.sub(params[i], d); trial.ok && trial.litsFitUppers() {
 				*s = *trial
-			} else if sam != nil {
-				// A SAM's lambda has no function type to check against
-				// the expected one: MyFunction { x: Int -> } isn't a
-				// MyFunction<in Number, *>.
+			} else {
 				want := s.apply(params[i])
 				if want.K == types.TypeVar {
 					if tv := s.byVar[want.Param()]; tv != nil && len(tv.lower) > 0 {
 						want = s.apply(tv.lower[0])
+					} else if tv != nil && len(tv.lits) > 0 {
+						want = s.litType(tv, nil)
 					}
 				}
-				c.errorf(l.P, "ARGUMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", d, want)
+				switch j := i - (len(params) - len(l.Params)); {
+				case sam != nil:
+					// A SAM's lambda has no function type to check against
+					// the expected one: MyFunction { x: Int -> } isn't a
+					// MyFunction<in Number, *>.
+					c.errorf(l.P, "ARGUMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", d, want)
+				case want.HasVars() || j < 0 || j >= len(l.Params):
+				case c.subtype(d, want):
+					// As where the expected type is known (checkLambda),
+					// a declared type narrower than it is a mismatch of
+					// the whole function type.
+					c.errorf(l.P, c.lambdaMismatch(l), "expected parameter of type %s", want)
+				default:
+					// T of aList.foo { b: B -> } for fun <T>
+					// Iterable<T>.foo(f: (T) -> Unit), which the receiver
+					// gives, as K2 fixes T before it checks the lambda.
+					c.errorf(l.Params[j].P, "EXPECTED_PARAMETER_TYPE_MISMATCH", "expected parameter of type %s", want)
+				}
 			}
 			params[i], declared = d, true
 		}
@@ -3928,8 +4491,18 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 			s.fixVarsIn(q)
 		}
 	}
+	// A parameter that destructures its value doesn't fix a builder's
+	// variable on demand, as K2: { [a, b] -> } of a (T) -> Unit lacks
+	// T's componentN functions (see unfixedStub).
+	destructured := func(i int) bool {
+		return !ft.Flex().E && ft.Flex().Contexts() == 0 && len(params) == len(l.Params) && l.Params[i].Names != nil
+	}
 	for i := range params {
-		params[i] = c.demandStubs(s.final(params[i]))
+		if destructured(i) {
+			params[i] = s.final(params[i])
+		} else {
+			params[i] = c.demandStubs(s.final(params[i]))
+		}
 		// As kotlinc, a parameter declared without a type whose variable
 		// can't be inferred is reported too: x of foo { x -> 43 } for a
 		// foo(block: (T) -> R).
@@ -3950,7 +4523,9 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 			c.uninferredRecv[l] = recvVar
 		}
 	}
-	w := lambdaWant{params: params, known: true, recv: ft.Flex().E, ctx: ft.Flex().Contexts(), suspend: isSuspendFunc(ft), composable: isComposableFunc(ft), ret: noWant, stars: starParams(ft)}
+	// A composable method's lambda is composable: samTrial's.
+	composable := isComposableFunc(ft) || sam != nil && sam.Composable
+	w := lambdaWant{params: params, known: true, recv: ft.Flex().E, ctx: ft.Flex().Contexts(), suspend: isSuspendFunc(ft), composable: composable, ret: noWant, stars: starParams(ft)}
 	if l.Anon && sam == nil && w.recv && l.AnonRecv == nil && !anonRecvParam(l, w) && !s.apply(ft).HasVars() {
 		// Unlike a lambda's, an anonymous function's receiver isn't
 		// implicit: id(fun (x: String) = 10) for an Int.(String) -> Int
@@ -3991,6 +4566,9 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 			// R? takes null too: mapNotNull { foo(it) } for a List<C>
 			// expects a C? of foo's T?.
 			w.ret = w.ret.Nullable()
+		}
+		if !w.ret.Flex().IsFunc() {
+			c.markVarTailAnon(l)
 		}
 	case endsInLambda(l) && r.Flex().IsFunc():
 		// The lambda it returns takes its parameter types from the
@@ -4108,6 +4686,9 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 				// A callable reference it ends with is K2's inapplicable
 				// candidate: runLike { ::callable } for a String.
 				c.assignable(bt, captured(bt, ret, rr), resultPos(l), "INAPPLICABLE_CANDIDATE")
+			} else if lit := c.tailCL(l); lit != nil && c.clMismatch(lit, captured(bt, ret, rr)) {
+				// A collection literal's elements are reported, as the
+				// arguments of its operator of.
 			} else {
 				c.resultAssignable(l, bt, captured(bt, ret, rr), resultPos(l), resultMismatch(l))
 			}
@@ -4227,14 +4808,14 @@ func (c *Checker) checkTail(s *system, l *syntax.Lambda, w lambdaWant, r types.T
 		return bt
 	}
 	tail := newSystem(c)
-	savedBlock, savedSink := c.tailBlock, c.tailSink
-	c.tailBlock, c.tailSink = l.Body, tail
+	savedBlock, savedSink, savedWant := c.tailBlock, c.tailSink, c.tailWant
+	c.tailBlock, c.tailSink, c.tailWant = l.Body, tail, tailWant{tail, s, r}
 	if l.Ref != nil {
 		// A reference's body, the call it makes, is built by checkRef.
 		c.tailBlock = refTail
 	}
 	_, bt, _ := c.checkLambda(l, w)
-	c.tailBlock, c.tailSink = savedBlock, savedSink
+	c.tailBlock, c.tailSink, c.tailWant = savedBlock, savedSink, savedWant
 	if len(tail.vars) == 0 && len(tail.fixups) == 0 {
 		return bt
 	}
@@ -4367,7 +4948,12 @@ func (c *Checker) destructureParams(x *syntax.Lambda) {
 		p.Name = fmt.Sprintf("<destructured%d>", c.temps)
 		id := &syntax.Ident{Name: p.Name}
 		id.P = p.P
-		decls = append(decls, &syntax.Destructure{P: p.P, Names: p.Names, Types: p.Types, Form: p.Form, Init: id})
+		d := &syntax.Destructure{P: p.P, Names: p.Names, NamesP: p.NamesP, Types: p.Types, Annotations: p.EntryAnnotations, Form: p.Form, Init: id}
+		if c.paramDestructs == nil {
+			c.paramDestructs = map[*syntax.Destructure]bool{}
+		}
+		c.paramDestructs[d] = true
+		decls = append(decls, d)
 	}
 	if decls != nil {
 		x.Body.Stmts = append(decls, x.Body.Stmts...)
@@ -4633,6 +5219,33 @@ func (c *Checker) anonModifiers(mods []syntax.Mod) {
 	}
 }
 
+// resultRootsAt reports whether the result of lambda x, its last
+// statement, is its parameter name or a member of it: p of { p -> p } or
+// { p -> p.length }. In a builder's lambda, K2 can't infer such a
+// lambda's type, whose result is its parameter's, either: it reports
+// the lambda's CANNOT_INFER_IT_PARAMETER_TYPE besides the parameter's
+// VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE.
+func resultRootsAt(x *syntax.Lambda, name string) bool {
+	if x.Body == nil || len(x.Body.Stmts) == 0 {
+		return false
+	}
+	st, ok := x.Body.Stmts[len(x.Body.Stmts)-1].(*syntax.ExprStmt)
+	if !ok {
+		return false
+	}
+	e := st.X
+	for {
+		switch y := e.(type) {
+		case *syntax.Member:
+			e = y.X
+		case *syntax.Ident:
+			return y.Name == name
+		default:
+			return false
+		}
+	}
+}
+
 // untypedParamName returns K2's name for a parameter of lambda or
 // anonymous function x that has no type and none is inferred: a lambda
 // passed to a call, or one whose expected type is a function type,
@@ -4744,7 +5357,7 @@ func (c *Checker) funTypeNamedArgs(x *syntax.Call, names []string, nparams int) 
 			if j < len(names) && names[j] != "" {
 				name = names[j]
 			}
-			c.errorf(x.P, "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", name)
+			c.errorf(calleePos(x), "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", name)
 			missing = true
 		}
 	}

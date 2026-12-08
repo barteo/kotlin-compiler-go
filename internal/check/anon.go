@@ -139,6 +139,7 @@ func (c *Checker) localClass(s *syntax.LocalClass) {
 	d := s.Decl
 	c.localAnnotationClass(d)
 	c.localAnnotations(s.Annotations, classSite(d))
+	d.StmtAnnotations = s.Annotations
 	c.localHeaderAnnotations(d)
 	depth := len(c.lambdas)
 	scope := c.scope
@@ -151,6 +152,7 @@ func (c *Checker) localClass(s *syntax.LocalClass) {
 		}
 		c.localClasses[sym] = localClassFrame{frame, depth}
 	})
+	c.recursiveHeaderAnnotations(d)
 	// Its annotations are the statement's: classRules doesn't see them.
 	if a := c.findAnnotation(s.Annotations, "", "JvmRecord", "kotlin/jvm/JvmRecord"); a != nil && recordSuper(d) == nil {
 		c.jvmRecord(d, a)
@@ -317,6 +319,12 @@ func (c *Checker) anonClass(d *syntax.ClassDecl, what, whats string, name func()
 			}
 		}
 	}
+	// The serialization plugin's code, which needs the types.
+	for _, d := range c.classes {
+		c.lookupCls = d.Sym
+		c.serialLocalBodies(d)
+	}
+	c.lookupCls = nil
 	// Their annotations, which checkBodies resolves for the other classes.
 	c.declAnnotations(d, nil)
 	for _, d := range c.classes[1:] {
@@ -339,6 +347,7 @@ func (c *Checker) anonClass(d *syntax.ClassDecl, what, whats string, name func()
 		}
 	}
 	d.Captures = frame.Captures
+	c.serialLocalCaptures(d)
 	c.file.Anon = append(c.file.Anon, d)
 	return sym
 }
@@ -367,6 +376,9 @@ func (c *Checker) localMembers(d *syntax.ClassDecl, what string) bool {
 			continue
 		}
 		switch {
+		case m.Generated && m.Companion || m.Synthetic:
+			// The serialization plugin's companion and $serializer.
+			continue
 		case m.Companion && d.Inner:
 			// A companion of an inner class in it, which the modifier
 			// checks report (NESTED_CLASS_NOT_ALLOWED_IN_LOCAL_ERROR).

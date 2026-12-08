@@ -46,6 +46,8 @@ func TestMissCause(t *testing.T) {
 		{diagTest{stdlibOnly: only, stdlibOnlyPackages: map[string]bool{"kotlin.math": true}}, expected{name: "UNRESOLVED_IMPORT", line: 10, text: "foo", imported: "kotlin.foo"}, causeMissingCheck},
 		{diagTest{mockJDK: true}, expected{name: "UNRESOLVED_IMPORT", line: 10, text: "function", imported: "java.util.function"}, causeEnvironment},
 		{diagTest{}, expected{name: "UNRESOLVED_IMPORT", line: 10, text: "function", imported: "java.util.function"}, causeMissingCheck},
+		{diagTest{mockJDK: true}, expected{name: "UNRESOLVED_REFERENCE", line: 10, text: "parameters"}, causeEnvironment},
+		{diagTest{}, expected{name: "UNRESOLVED_REFERENCE", line: 10, text: "parameters"}, causeMissingCheck},
 	} {
 		if got := tt.dt.missCause(catRejectsInvalid, mark{"a.kt", tt.e}); got != tt.want {
 			t.Errorf("%+v: missCause = %s, want %s", tt.e, got, tt.want)

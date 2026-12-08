@@ -109,6 +109,10 @@ type inlineLambda struct {
 	// groups is the number of replace groups open where its body starts,
 	// which its returns don't end: see composeInlineStart.
 	groups int
+	// marker is the Composer's marker that its body took, if a return
+	// from the lambda of an inline composable returns from it (see
+	// syntax.Lambda.Marked).
+	marker *jumpMarker
 }
 
 type localKey struct {
@@ -119,6 +123,7 @@ type localKey struct {
 // inliner copies one body into the code being generated.
 type inliner struct {
 	g      *gen
+	mapped map[int]int // the body's lines mapped so far: see mapLine
 	c      *cf.Code
 	b      *inline.Body
 	x      *syntax.Call
@@ -285,6 +290,17 @@ func (g *gen) inline(b *inline.Body, x *syntax.Call) {
 		}
 		defer func() { g.reified, g.reifiedTypes, g.serializers = saved, savedTypes, savedSers }()
 	}
+	// The copy's lines are mapped to the function's, for the line of the
+	// outermost call, but for an inline-only function's, as kotlinc's;
+	// a private method the body calls is copied as the body's.
+	savedLine, savedFn := g.libLine, g.libFn
+	defer func() { g.libLine, g.libFn = savedLine, savedFn }()
+	if x != nil {
+		g.libLine, g.libFn = g.callLine(x.Pos()), b.Name
+		if i := x.Sym.Inline; i != nil && i.Private {
+			g.libLine = -1
+		}
+	}
 	in := &inliner{g: g, c: c, b: b, x: x, locals: map[localKey]int{}, refs: map[int]cf.VType{}, reified: g.reified,
 		labels: map[int]*cf.Label{}, pos: map[int]int{},
 		lambdas: map[int]*syntax.Lambda{}, invokes: map[int]*syntax.Lambda{}, skip: map[int]bool{}, typed: map[int]bool{},
@@ -336,10 +352,12 @@ func (g *gen) inline(b *inline.Body, x *syntax.Call) {
 	line := c.LastLine()
 	in.gaps = &tryCtx{loops: len(g.loops)}
 	g.tries = append(g.tries, in.gaps)
+	scope := c.Scope()
 	in.copy()
 	g.tries = g.tries[:len(g.tries)-1]
 	c.Place(in.end)
-	c.Line(line) // after the lines of inlined lambdas, the call's again
+	c.EndScope(scope)
+	c.Line(line) // after the copy's lines and its inlined lambdas', the call's again
 	g.unspill(spilled, ret)
 }
 
@@ -483,13 +501,84 @@ func (in *inliner) place(off int) {
 	}
 }
 
+// debugInfo returns, by the body's offsets, the lines its copy records,
+// and its local variables, which start and end there, if the copy has
+// debug information. Its lines are the body's: see mapLine.
+func (in *inliner) debugInfo() (lines map[int]int, starts, ends map[int][]cf.LocalVar) {
+	g, b := in.g, in.b
+	if g.noLines > 0 || g.libLine < 0 || b.Source == "" {
+		return nil, nil, nil
+	}
+	lines = map[int]int{}
+	for _, e := range b.Lines {
+		lines[e[0]] = e[1]
+	}
+	starts, ends = map[int][]cf.LocalVar{}, map[int][]cf.LocalVar{}
+	for _, v := range b.Vars {
+		// An inline suspend function's $completion isn't in its copy.
+		if in.lambdaSlot(v.Slot) || v.Name == "" || v.Name == "$completion" {
+			continue
+		}
+		starts[v.Start] = append(starts[v.Start], v)
+		ends[v.Start+v.Length] = append(ends[v.Start+v.Length], v)
+	}
+	return lines, starts, ends
+}
+
+// nameLocal names the copy's local of a local variable of the body, as
+// kotlinc's copy names it: with $iv after it, but for the markers of
+// inlined functions.
+func (in *inliner) nameLocal(v cf.LocalVar) {
+	name := v.Name
+	if !strings.HasPrefix(name, "$i$f$") {
+		name += "$iv"
+	}
+	in.c.NameLocal(in.local(v.Slot, kind(v.Desc)), name)
+}
+
+// mapLine returns the class's line for a line of the body, as kotlinc's
+// SourceMapCopier maps it when the copy reaches it: its file's line, by
+// the body's SMAP past the end of its class's file, for the line of the
+// copy's call, the same each time the copy reaches it.
+func (in *inliner) mapLine(l int) int {
+	if l <= 0 {
+		return 0
+	}
+	if out, ok := in.mapped[l]; ok {
+		return out
+	}
+	g, b := in.g, in.b
+	file, src := cf.SMAPFile{Name: b.Source, Path: b.Class}, l
+	if smap := b.SMAP(); smap != nil && l > smap.Lines() {
+		file, src = smap.Resolve(l)
+	}
+	out := g.mapLine(file, src, g.libLine)
+	if in.mapped == nil {
+		in.mapped = map[int]int{}
+	}
+	in.mapped[l] = out
+	return out
+}
+
 // copy copies the body's instructions and exception handlers.
 func (in *inliner) copy() {
 	b, c := in.b, in.c
+	lines, starts, ends := in.debugInfo()
 	for i := range b.Insns {
 		ins := &b.Insns[i]
 		if b.Frames[ins.Off] != nil {
 			in.place(ins.Off)
+		}
+		for _, v := range ends[ins.Off] {
+			if l, ok := in.locals[localKey{v.Slot, kind(v.Desc)}]; ok {
+				c.EndLocal(l)
+			}
+		}
+		for _, v := range starts[ins.Off] {
+			in.nameLocal(v)
+		}
+		if l := in.mapLine(lines[ins.Off]); l > 0 {
+			c.Line(l)
 		}
 		in.pos[ins.Off] = c.Pos()
 		in.gaps.protects = b.Covered(ins.Off)
@@ -868,14 +957,18 @@ func (in *inliner) invoke(i int) {
 			f := fs[k]
 			g.tries = append(g.tries, &tryCtx{loops: len(g.loops), copyFinally: func() { in.copyFinally(f) }})
 		}
+		line := c.LastLine()
 		if owner := in.owners[l]; owner != nil {
 			// A forwarded lambda: the code of that copy's caller.
-			saved, savedNoLines := g.srcInl, g.noLines
-			g.srcInl, g.noLines = owner.outer, owner.noLines
+			saved, savedNoLines, savedLines := g.srcInl, g.noLines, g.lines
+			g.srcInl, g.noLines, g.lines = owner.outer, owner.noLines, owner.lines
 			g.inlineLambda(l)
-			g.srcInl, g.noLines = saved, savedNoLines
+			g.srcInl, g.noLines, g.lines = saved, savedNoLines, savedLines
 		} else {
 			g.inlineLambda(l)
+		}
+		if g.libLine > 0 {
+			c.Line(line) // after the lambda's lines, the body's again
 		}
 		g.tries = g.tries[:n]
 		return
@@ -1014,6 +1107,12 @@ func (g *gen) inlineLambda(l *syntax.Lambda) {
 		g.named(p)
 		c.Local(storeOp(p.Type), g.slot(p))
 	}
+	// The lambda is the caller's code: its calls of inline functions
+	// are mapped for their own lines.
+	fn, savedLine := g.libFn, g.libLine
+	g.libLine = 0
+	defer func() { g.libLine = savedLine }()
+	defer g.lambdaMarker(fn, l)()
 	// The function's values on the stack, as sum in sum += f(x), go to
 	// locals meanwhile: see spillStack.
 	spilled, _ := g.spillStack()
@@ -1071,12 +1170,17 @@ func (g *gen) inlineReturn(x *syntax.Jump) {
 		tmp = c.AllocLocal(desc(ret))
 		c.Local(storeOp(ret), tmp)
 	}
-	g.leaveTries(ctx.tries)
+	if x.ToMarker {
+		defer g.toMarker(ctx.marker)()
+	}
+	ended := g.leaveGrouped(ctx.tries, ctx.groups, false)
 	c.PopTo(ctx.depth)
 	if tmp >= 0 {
 		c.Local(loadOp(ret), tmp)
 	}
-	g.endGroups(ctx.groups)
+	if !ended {
+		g.endGroups(ctx.groups)
+	}
 	g.inlineResult(ctx)
 	c.Jump(cf.GOTO, ctx.end)
 }

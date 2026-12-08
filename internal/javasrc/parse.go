@@ -294,12 +294,17 @@ func (p *parser) compilationUnit() {
 	mods := p.modifiers()
 	if p.isWord("package") {
 		p.next()
-		p.file.Package = p.qualified()
-		p.file.PackageAnnotations = mods.Annotations
-		// As Kotlin's Java parser, a missing ; after the package
-		// declaration is no error: kotlinc's EnumEntryVsStaticAmbiguity4.
-		p.accept(";")
-		mods = p.modifiers()
+		// A package declaration without its name, as kotlinc's
+		// throwableJavaSam has, is recovered from as Kotlin's Java
+		// parser does: the file is in the default package.
+		if !p.isWord("import") {
+			p.file.Package = p.qualified()
+			p.file.PackageAnnotations = mods.Annotations
+			// As Kotlin's Java parser, a missing ; after the package
+			// declaration is no error: kotlinc's EnumEntryVsStaticAmbiguity4.
+			p.accept(";")
+			mods = p.modifiers()
+		}
 	}
 	for p.isWord("import") {
 		p.next()
@@ -721,6 +726,19 @@ func (p *parser) member(c *Class) {
 		return
 	}
 	t := p.typ()
+	if p.is("(") {
+		// A method without a name, void () {}, which IntelliJ's Java PSI
+		// keeps as a constructor too: the class then has no default
+		// constructor (kotlinc's recovery/namelessInJava).
+		if p.skipped == nil {
+			p.skipped = &parseError{p.tok(), "expected an identifier"}
+		}
+		m := &Method{Modifiers: mods, TypeParams: tps, Name: "<init>"}
+		p.params(m)
+		p.methodRest(m)
+		c.Methods = append(c.Methods, m)
+		return
+	}
 	name := p.ident()
 	if p.is("(") {
 		m := &Method{Modifiers: mods, TypeParams: tps, Ret: t, Name: name}

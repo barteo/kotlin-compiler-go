@@ -66,7 +66,7 @@ func writeAnnotations(add adder, as []syntax.Annotation, p placement) bool {
 	count := map[*types.ClassSym]int{}
 	for i := range as {
 		a := &as[i]
-		if a.Class == nil {
+		if a.Class == nil || a.Moved {
 			continue
 		}
 		if !p.places(a, a.Class) {
@@ -373,15 +373,35 @@ func (g *gen) propertyAnnotations(c *cf.Class, getter string, recv *types.Type, 
 }
 
 // annotationClassMeta writes the Java meta-annotations of an annotation
-// class of the program, as kotlinc does: java.lang.annotation.Retention
-// from its retention, Target from its @Target, and Documented for
-// @MustBeDocumented.
+// class of the program, as kotlinc does, after its own: Documented for
+// @MustBeDocumented, java.lang.annotation.Retention from its retention,
+// and Target from its @Target. One the class has itself, as
+// @java.lang.annotation.Retention, kotlinc doesn't write again: a class
+// file with two is one the JVM rejects when it reads them.
 func annotationClassMeta(c *cf.Class, cd *syntax.ClassDecl) {
 	cls := cd.Sym
-	policy := map[types.Retention]string{types.RetentionSource: "SOURCE", types.RetentionBinary: "CLASS", types.RetentionRuntime: "RUNTIME"}[cls.Retention]
-	c.Annotate(cf.Annotation{Type: "Ljava/lang/annotation/Retention;", Values: []cf.ElementPair{{Name: "value",
-		Value: cf.ElementValue{Tag: 'e', Enum: [2]string{"Ljava/lang/annotation/RetentionPolicy;", policy}}}}}, true)
-	if cd.Find("", "Target") != nil {
+	has := func(name string) bool {
+		for i := range cd.Annotations {
+			a := &cd.Annotations[i]
+			k := a.Class
+			if k == nil {
+				k = a.Source
+			}
+			if a.Target == "" && k != nil && k.Name == name {
+				return true
+			}
+		}
+		return false
+	}
+	if has("kotlin/annotation/MustBeDocumented") && !has("java/lang/annotation/Documented") {
+		c.Annotate(cf.Annotation{Type: "Ljava/lang/annotation/Documented;"}, true)
+	}
+	if !has("java/lang/annotation/Retention") {
+		policy := map[types.Retention]string{types.RetentionSource: "SOURCE", types.RetentionBinary: "CLASS", types.RetentionRuntime: "RUNTIME"}[cls.Retention]
+		c.Annotate(cf.Annotation{Type: "Ljava/lang/annotation/Retention;", Values: []cf.ElementPair{{Name: "value",
+			Value: cf.ElementValue{Tag: 'e', Enum: [2]string{"Ljava/lang/annotation/RetentionPolicy;", policy}}}}}, true)
+	}
+	if has("kotlin/annotation/Target") && !has("java/lang/annotation/Target") {
 		var elems []cf.ElementValue
 		add := func(name string) {
 			for _, e := range elems {
@@ -408,9 +428,6 @@ func annotationClassMeta(c *cf.Class, cd *syntax.ClassDecl) {
 		}
 		c.Annotate(cf.Annotation{Type: "Ljava/lang/annotation/Target;", Values: []cf.ElementPair{{Name: "value",
 			Value: cf.ElementValue{Tag: '[', Elems: elems}}}}, true)
-	}
-	if cd.Find("", "MustBeDocumented") != nil {
-		c.Annotate(cf.Annotation{Type: "Ljava/lang/annotation/Documented;"}, true)
 	}
 }
 

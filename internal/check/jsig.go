@@ -142,6 +142,12 @@ func (p *sigParser) typeParams(owner any, annots [][]string, marked bool) []*typ
 		if i < len(annots) {
 			as = annots[i]
 		}
+		if p.t.javaTypes {
+			// T extends @Unmodifiable List<String>: the read-only List.
+			for j, b := range tp.Bounds {
+				tp.Bounds[j] = withMutability(as, b)
+			}
+		}
 		if marked {
 			// Null-marked: T and T extends @NonNull Object are T : Any,
 			// and T extends @Nullable Object is T : Any?, whose uses are
@@ -389,7 +395,13 @@ func (t *classTable) forcedStars(name string, args []types.Arg) {
 	if t.cp == nil {
 		return
 	}
+	// jSpecify's annotations on the bounds force it at report level warn
+	// too, as in K2, though they don't make the bounds' types: only
+	// ignored are they absent.
 	info, err := t.cp.Load(name)
+	if err == nil && t.jspecify == LevelIgnore {
+		info = t.javaView(info)
+	}
 	if err != nil || info.Kotlin != nil || len(info.BoundAnnotations) == 0 || !strings.HasPrefix(info.Sig, "<") {
 		return
 	}
@@ -483,22 +495,28 @@ var covariantMapped = map[string]bool{"java/lang/Iterable": true, "java/util/Ite
 func (t *classTable) classSignature(cls *types.ClassSym, sig string, outer []*types.TypeParamSym, bounds [][]string, nulls []classfile.TypeNull, marked bool) {
 	p := &sigParser{t: t, s: sig, ok: true, scope: outer, marked: marked, boundNulls: nulls}
 	ps := p.typeParams(cls, bounds, marked)
-	var supers []types.Type
+	var supers, warnSupers []types.Type
 	for n := 0; p.ok && p.i < len(p.s); n++ {
 		st := p.refType()
 		if st.K == types.Class {
+			wt := st
 			if t.javaTypes {
 				// The superclass, then the interfaces, as their indexes.
 				index := n - 1
 				if n == 0 {
 					index = 65535
 				}
-				u := t.typeUseOf(nulls, classfile.TargetSupertype, index, nil, 0, false, marked)
+				u := t.typeUseOf(nulls, classfile.TargetSupertype, index, nil, 0, false, marked, nil)
 				if u.active() {
 					st = u.apply(st, nil, false)
 				}
+				wt = st
+				if w := warnSuperUse(nulls, index); w.active() {
+					wt = w.apply(st, nil, false)
+				}
 			}
 			supers = append(supers, st.NonNull())
+			warnSupers = append(warnSupers, wt.NonNull())
 		}
 	}
 	if !p.ok {
@@ -514,7 +532,28 @@ func (t *classTable) classSignature(cls *types.ClassSym, sig string, outer []*ty
 	cls.TypeParams = ps
 	if sig != "" {
 		cls.Supers = supers
+		if !slices.Equal(supers, warnSupers) {
+			cls.WarnSupers = warnSupers
+		}
 	}
+}
+
+// javaNullableDesc is a nullability annotation's that kotlinc always
+// reads, which makes a type nullable.
+const javaNullableDesc = "Lorg/jetbrains/annotations/Nullable;"
+
+// warnSuperUse returns the typeUse that makes nullable the type arguments
+// of a class's supertype with index that Chromium's @Nullable annotates,
+// and jSpecify's at warn, which jspecifyView makes Chromium's: the
+// supertype for warnings (types.ClassSym.WarnSupers).
+func warnSuperUse(nulls []classfile.TypeNull, index int) typeUse {
+	var u typeUse
+	for _, n := range nulls {
+		if n.Target == classfile.TargetSupertype && n.Index == index && len(n.Path) > 0 && n.Desc == chromiumNullable {
+			u.add(n.Path, javaNullableDesc, false)
+		}
+	}
+	return u
 }
 
 // methodSignature fills in a method's type parameters, parameter types

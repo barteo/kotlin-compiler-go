@@ -97,3 +97,14 @@ fun <A> Abs<A>.m(a: A) {}
 open class G2<X> { fun <Y : X> gm(y: Y) {} }
 fun <Y : Number> G2<Number>.gm(y: Y) {}
 fun <Y : String> G2<Number>.gm(y: Y) {} // FINAL_UPPER_BOUND
+val IntArray.size: Int get() = 0 // EXTENSION_SHADOWED_BY_MEMBER
+val String.length: Int get() = 0 // EXTENSION_SHADOWED_BY_MEMBER
+val List<Int>.length: Int get() = 0
+operator fun Int.rem(other: Int): Int = 0 // EXTENSION_SHADOWED_BY_MEMBER
+operator fun Long.plus(other: Byte): Long = 0 // EXTENSION_SHADOWED_BY_MEMBER
+operator fun Char.minus(other: Char): Int = 0 // EXTENSION_SHADOWED_BY_MEMBER
+operator fun Char.plus(other: Char): Int = 0
+operator fun Int.rem(x: Long): Long = 0
+infix fun Int.minus(other: Int): Int = 0
+operator fun Int.minus(other: String): Int = 0
+operator fun Double.unaryMinus(): Double = 0.0 // EXTENSION_SHADOWED_BY_MEMBER

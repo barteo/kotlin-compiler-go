@@ -128,3 +128,10 @@ class PC4 : PB4() {
 
 interface PI { val x: Int }
 class PD2 : PI { public override val x = 1 } // REDUNDANT_VISIBILITY_MODIFIER
+annotation class AnnoI(val i: Int)
+@AnnoI(i = object { // error
+    fun foo() = 1
+    private fun bar() = 2
+    public val baz = 3 // REDUNDANT_VISIBILITY_MODIFIER
+}.foo())
+class InAnnotationArgument

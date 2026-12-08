@@ -87,6 +87,10 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 	case psi.KindREFERENCE_EXPRESSION:
 		return l.ident(n)
 	case psi.KindPARENTHESIZED:
+		if e := next(first(n)); l.recovering && emptyParens(e) {
+			// (): as FIR, an expression of no type.
+			return syntax.Invalid(l.pos(e))
+		}
 		x := l.expr(exprChild(n))
 		syntax.Parenthesized(x)
 		return x
@@ -124,7 +128,7 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 			return u
 		}
 		l.unexpected(op)
-	case psi.KindDOT_QUALIFIED_EXPRESSION, psi.KindSAFE_ACCESS_EXPRESSION:
+	case psi.KindDOT_QUALIFIED_EXPRESSION, psi.KindSAFE_ACCESS_EXPRESSION, psi.KindERROR_SAFE_ACCESS_EXPRESSION:
 		return l.qualified(n)
 	case psi.KindCALL_EXPRESSION:
 		return l.call(n)
@@ -228,6 +232,7 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 	case psi.KindLAMBDA_EXPRESSION:
 		return l.lambda(n)
 	case psi.KindLABELED_EXPRESSION:
+		start := l.pos(n) // the outermost label's, of several
 		n, outer := l.innermostLabel(n)
 		name := l.label(n)
 		x := exprChild(n)
@@ -255,6 +260,9 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 			l.deadLabel(e, outer...)
 		} else {
 			l.deadLabel(e, append(outer, name)...)
+			if _, ok := e.(*syntax.Lambda); !ok {
+				syntax.SetLabelPos(e, start)
+			}
 		}
 		return e
 	case psi.KindANNOTATED_EXPRESSION:
@@ -523,21 +531,33 @@ func (l *lowerer) qualified(n psi.NodeRef) syntax.Expr {
 		l.failAt(l.end(n), "expected a name")
 	}
 	safe := n.NumericKind() == psi.KindSAFE_ACCESS_EXPRESSION
+	errorSafe := n.NumericKind() == psi.KindERROR_SAFE_ACCESS_EXPRESSION
 	x := l.expr(ops[0])
 	sel := ops[1]
+	var dot syntax.Pos
+	for _, k := range []psi.Kind{psi.KindDOT, psi.KindSAFE_ACCESS, psi.KindERROR_SAFE_ACCESS} {
+		if d := child(n, k); d.Valid() {
+			dot = l.pos(d)
+		}
+	}
+	member := func(name psi.NodeRef) *syntax.Member {
+		m := l.memberExpr(x, name, safe)
+		m.Dot, m.ErrorSafe = dot, errorSafe
+		return m
+	}
 	switch sel.NumericKind() {
 	case psi.KindREFERENCE_EXPRESSION:
-		return l.memberExpr(x, sel, safe)
+		return member(sel)
 	case psi.KindCALL_EXPRESSION:
 		callee := exprChild(sel)
 		switch callee.NumericKind() {
 		case psi.KindREFERENCE_EXPRESSION:
 			if l.typeArgsOnly(sel) {
-				return l.propTypeArg(l.memberExpr(x, callee, safe), sel)
+				return l.propTypeArg(member(callee), sel)
 			}
-			return l.callOn(l.memberExpr(x, callee, safe), l.typeArgsOf(sel), sel)
+			return l.callOn(member(callee), l.typeArgsOf(sel), sel)
 		default:
-			if safe || callee.NumericKind() != psi.KindPARENTHESIZED && !l.recovering {
+			if safe || errorSafe || callee.NumericKind() != psi.KindPARENTHESIZED && !l.recovering {
 				break
 			}
 			// r.(f)(args) is (f)(r, args), as are r.if (c) f else g() and
@@ -627,18 +647,19 @@ func lambdaLike(n psi.NodeRef) bool {
 	}
 }
 
-// typeArgsOnly reports whether CALL_EXPRESSION n, in a tree recovered
-// from syntax errors, has type arguments but no arguments, x<Int>, which
-// kotlinc's parser takes as a call too, and FIR as a property access.
-// Not a receiver, C<Int>.Companion, which FIR takes as a qualifier.
+// typeArgsOnly reports whether CALL_EXPRESSION n has type arguments but
+// no arguments, x<Int>, which kotlinc's parser takes as a call too, and
+// FIR as a property access, which kotlinc compiles with a warning or
+// reports (File.PropTypeArgs). Before a safe call, C<Int>?.x, it is such
+// a value too; not before a dot, C<Int>.Companion, which FIR takes as a
+// qualifier (typedQualifier).
 func (l *lowerer) typeArgsOnly(n psi.NodeRef) bool {
-	if !l.recovering || !has(n, psi.KindTYPE_ARGUMENT_LIST) ||
+	if !has(n, psi.KindTYPE_ARGUMENT_LIST) ||
 		has(n, psi.KindVALUE_ARGUMENT_LIST) || has(n, psi.KindLAMBDA_ARGUMENT) {
 		return false
 	}
 	p := n.Parent()
-	switch p.NumericKind() {
-	case psi.KindDOT_QUALIFIED_EXPRESSION, psi.KindSAFE_ACCESS_EXPRESSION:
+	if p.NumericKind() == psi.KindDOT_QUALIFIED_EXPRESSION {
 		if ops := operands(p); len(ops) > 0 && ops[0] == n {
 			return false
 		}
@@ -646,18 +667,19 @@ func (l *lowerer) typeArgsOnly(n psi.NodeRef) bool {
 	return true
 }
 
-// typedQualifier reports whether CALL_EXPRESSION n, in a tree recovered
-// from syntax errors, is a name with type arguments but no arguments
-// before a dot, C<Int>.Companion, which FIR takes as a qualifier with
-// type arguments (File.QualifierTypeArgs).
+// typedQualifier reports whether CALL_EXPRESSION n is a name with type
+// arguments but no arguments before a dot, C<Int>.Companion, which FIR
+// takes as a qualifier with type arguments (File.QualifierTypeArgs).
+// Before a safe call, C<Int>?.x, it is a value, with its type arguments
+// reported (typeArgsOnly).
 func (l *lowerer) typedQualifier(n psi.NodeRef) bool {
-	if !l.recovering || !has(n, psi.KindTYPE_ARGUMENT_LIST) ||
+	if !has(n, psi.KindTYPE_ARGUMENT_LIST) ||
 		has(n, psi.KindVALUE_ARGUMENT_LIST) || has(n, psi.KindLAMBDA_ARGUMENT) {
 		return false
 	}
 	p := n.Parent()
 	switch p.NumericKind() {
-	case psi.KindDOT_QUALIFIED_EXPRESSION, psi.KindSAFE_ACCESS_EXPRESSION:
+	case psi.KindDOT_QUALIFIED_EXPRESSION:
 		ops := operands(p)
 		return len(ops) == 2 && ops[0] == n
 	}
@@ -671,6 +693,10 @@ func (l *lowerer) propTypeArg(x syntax.Expr, n psi.NodeRef) syntax.Expr {
 		l.propTypeArgs = map[syntax.Expr]syntax.Pos{}
 	}
 	l.propTypeArgs[x] = l.pos(child(n, psi.KindTYPE_ARGUMENT_LIST))
+	if l.propTypeArgLists == nil {
+		l.propTypeArgLists = map[syntax.Expr][]*syntax.TypeArg{}
+	}
+	l.propTypeArgLists[x] = l.typeArgsOf(n)
 	return x
 }
 
@@ -730,7 +756,12 @@ func (l *lowerer) callOn(fn syntax.Expr, targs []*syntax.TypeArg, n psi.NodeRef)
 		trailing = true
 	}
 	if !args.Valid() && !trailing {
-		l.failAt(l.end(n), "expected '('")
+		if !exprChild(n).Valid() || exprChild(n).NumericKind() == psi.KindREFERENCE_EXPRESSION || !l.typeArgsOnly(n) {
+			l.failAt(l.end(n), "expected '('")
+		}
+		// (x)<Int>: as FIR, a call of x's invoke with the type
+		// arguments and none else, which doesn't resolve.
+		c.P = l.pos(child(n, psi.KindTYPE_ARGUMENT_LIST))
 	}
 	if trailing {
 		c.PassLast()
@@ -819,6 +850,13 @@ func (l *lowerer) colonColonLeft(n psi.NodeRef) (syntax.Expr, *syntax.TypeRef) {
 	if left.NumericKind() == psi.KindQUEST {
 		x := prev(left)
 		name, last, ok := dottedName(x)
+		if !ok && x.Valid() {
+			if ref, ok := l.typeChain(x, true); ok && hasTypeArgs(ref) {
+				// Unit<Int>?::foo: a nullable type with type arguments.
+				ref.Nullable = true
+				return nil, ref
+			}
+		}
 		if !ok && l.recovering && x.Valid() && n.NumericKind() == psi.KindCALLABLE_REFERENCE_EXPRESSION {
 			// f()?::g, which can't be a type: as kotlinc, a reference
 			// bound to f(), reported.
@@ -995,9 +1033,11 @@ func (l *lowerer) lambda(n psi.NodeRef) *syntax.Lambda {
 			var lp *syntax.LambdaParam
 			if d := child(p, psi.KindDESTRUCTURING_DECLARATION); d.Valid() {
 				lp = &syntax.LambdaParam{P: l.pos(d)}
-				lp.Names, lp.Types, lp.Form = l.destructuringNames(d)
+				lp.Names, lp.Types, lp.EntryAnnotations, lp.Form = l.destructuringEntries(d)
+				lp.NamesP = l.destructPos
 			} else {
 				name := child(p, psi.KindIDENTIFIER)
+				l.reserved(name, true)
 				lp = &syntax.LambdaParam{P: l.pos(name), Name: ident(name)}
 			}
 			if t := child(p, psi.KindTYPE_REFERENCE); t.Valid() {
@@ -1047,22 +1087,18 @@ func (l *lowerer) newlineIn(from, to int) bool {
 	return strings.Contains(l.src[from:to], "\n")
 }
 
-// destructuringNames lowers the entries of a DESTRUCTURING_DECLARATION,
-// with the form of Kotlin 2.5 it is written in (see destructuringEntries).
-func (l *lowerer) destructuringNames(d psi.NodeRef) ([]string, []*syntax.TypeRef, *syntax.DestructForm) {
-	names, types, _, form := l.destructuringEntries(d)
-	return names, types, form
-}
-
 // destructuringEntries lowers the entries of a DESTRUCTURING_DECLARATION
 // with their annotations, (@A a, b): nil where there are none (see
 // syntax.Destructure.Annotations), and the form of Kotlin 2.5 it is
-// written in, nil for (a, b) (see syntax.DestructForm).
+// written in, nil for (a, b) with no name in backticks (see
+// syntax.DestructForm).
 func (l *lowerer) destructuringEntries(d psi.NodeRef) ([]string, []*syntax.TypeRef, [][]syntax.Annotation, *syntax.DestructForm) {
+	l.destructPos = nil
 	var names []string
 	var types []*syntax.TypeRef
 	var annots [][]syntax.Annotation
 	form := &syntax.DestructForm{}
+	quoted := false
 	if lb := child(d, psi.KindLBRACKET); lb.Valid() {
 		form.Bracket = l.pos(lb)
 	}
@@ -1071,18 +1107,23 @@ func (l *lowerer) destructuringEntries(d psi.NodeRef) ([]string, []*syntax.TypeR
 			continue
 		}
 		name := child(e, psi.KindIDENTIFIER)
-		entry := syntax.DestructEntry{P: l.pos(name)}
+		l.reserved(name, true)
+		entry := syntax.DestructEntry{P: l.pos(name), Quoted: strings.HasPrefix(name.Text(), "`")}
+		quoted = quoted || entry.Quoted
+		l.destructPos = append(l.destructPos, l.pos(name))
 		if kw := first(e); kw.NumericKind() == psi.KindVAL_KEYWORD || kw.NumericKind() == psi.KindVAR_KEYWORD {
 			form.Full = true
 			entry.Kw, entry.Var = l.pos(kw), kw.NumericKind() == psi.KindVAR_KEYWORD
 		}
 		if eq := child(e, psi.KindEQ); eq.Valid() {
+			// (val a = p) or, in the short form, (a = p), which needs
+			// kotlinc's experimental EnableNameBasedDestructuringShortForm:
+			// the checker judges it (see syntax.DestructForm.Short).
+			entry.Eq = l.pos(eq)
 			if entry.Kw.Line == 0 {
-				// val (a = p) = e: kotlinc's short form of name-based
-				// destructuring, which is experimental; as kotlinc,
-				// the entry is positional.
-				l.errorLater(l.pos(eq), "the feature \"enable name based destructuring short form\" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '-Xname-based-destructuring=complete', but note that no stability guarantees are provided")
-			} else if r := child(e, psi.KindREFERENCE_EXPRESSION); r.Valid() {
+				form.Short = true
+			}
+			if r := child(e, psi.KindREFERENCE_EXPRESSION); r.Valid() {
 				entry.Prop, entry.PropP = ident(first(r)), l.pos(r)
 			}
 		}
@@ -1110,7 +1151,7 @@ func (l *lowerer) destructuringEntries(d psi.NodeRef) ([]string, []*syntax.TypeR
 		}
 		types = append(types, t)
 	}
-	if !form.Full && form.Bracket.Line == 0 {
+	if !form.Full && !form.Short && form.Bracket.Line == 0 && !quoted {
 		form = nil
 	}
 	if len(names) == 0 {
@@ -1198,6 +1239,7 @@ func (l *lowerer) anonFun(n psi.NodeRef, label string) *syntax.Lambda {
 		m := l.modifiers(child(p, psi.KindMODIFIER_LIST))
 		syntax.NoContexts(&m, "value parameters", l)
 		name := child(p, psi.KindIDENTIFIER)
+		l.reserved(name, true)
 		lp := &syntax.LambdaParam{P: l.pos(name), Name: ident(name), Mods: m.Written, Annotations: m.Annotations}
 		if t := child(p, psi.KindTYPE_REFERENCE); t.Valid() {
 			lp.Type = l.typeRef(t)
@@ -1276,7 +1318,14 @@ func (l *lowerer) when(n psi.NodeRef) syntax.Expr {
 			// A val without an initializer, when (val y: Any), or a
 			// delegated one, when (val y by lazy { 1 }).
 			noInit := !has(pd, psi.KindEQ) && has(pd, psi.KindIDENTIFIER)
-			if m := child(pd, psi.KindMODIFIER_LIST); m.Valid() || has(pd, psi.KindVAR_KEYWORD) || noInit {
+			m := child(pd, psi.KindMODIFIER_LIST)
+			if m.Valid() && len(kids(m)) == 1 && first(m).NumericKind() == psi.KindCONTEXT_PARAMETER_LIST {
+				// when (context(a: A) val x = e): as kotlinc, only the
+				// context parameters are reported.
+				l.errorLater(l.pos(m), "context parameters are unsupported in this position")
+				m = psi.NodeRef{}
+			}
+			if m.Valid() || has(pd, psi.KindVAR_KEYWORD) || noInit {
 				if has(pd, psi.KindTYPE_REFERENCE) && has(pd, psi.KindDOT) || !noInit && !has(pd, psi.KindEQ) {
 					l.fail(pd, "unexpected declaration in 'when' subject")
 				}

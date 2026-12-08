@@ -663,7 +663,11 @@ func (g *gen) suspendMain(fd *syntax.FunDecl) {
 		code.FieldInsn(cf.GETFIELD, name, "args", argsDesc)
 	}
 	// A tail call, as kotlinc's, which has no line.
-	wrapContinuation(code, name, "invoke", filepath.Base(g.file.Path), 0, k)
+	if g.apiBelow("2.5") {
+		code.Local(cf.ALOAD, k)
+	} else {
+		wrapContinuation(code, name, "invoke", filepath.Base(g.file.Path), 0, k)
+	}
 	code.Invoke(cf.INVOKESTATIC, facade.Name, "main", mainDesc)
 	done := cf.NewLabel()
 	code.Op(cf.DUP)
@@ -769,7 +773,7 @@ func (g *gen) debugMetadata(c *cf.Class, sm *stateMachine, method, class string)
 			}
 		}
 	}
-	c.Annotate(cf.Annotation{Type: "Lkotlin/coroutines/jvm/internal/DebugMetadata;", Values: []cf.ElementPair{
+	vals := []cf.ElementPair{
 		{Name: "f", Value: str(filepath.Base(g.file.Path))},
 		{Name: "l", Value: ints(lines)},
 		{Name: "nl", Value: ints(sm.nextLines)},
@@ -778,8 +782,23 @@ func (g *gen) debugMetadata(c *cf.Class, sm *stateMachine, method, class string)
 		{Name: "n", Value: strs(names)},
 		{Name: "m", Value: str(method)},
 		{Name: "c", Value: str(strings.ReplaceAll(class, "/", "."))},
-		{Name: "v", Value: cf.ElementValue{Tag: 'I', Const: int64(2)}},
-	}}, true)
+	}
+	// Version 1, before API 2.3, has no next lines: JvmBackendConfig's
+	// generateDebugMetadataV2.
+	v := int64(2)
+	if g.apiBelow("2.3") {
+		v = 1
+		vals = slices.DeleteFunc(vals, func(p cf.ElementPair) bool { return p.Name == "nl" })
+	}
+	vals = append(vals, cf.ElementPair{Name: "v", Value: cf.ElementValue{Tag: 'I', Const: v}})
+	c.Annotate(cf.Annotation{Type: "Lkotlin/coroutines/jvm/internal/DebugMetadata;", Values: vals}, true)
+}
+
+// apiBelow reports whether the API version (-api-version) is before v,
+// where kotlinc generates some code as older versions did.
+func (g *gen) apiBelow(v string) bool {
+	api := g.shared.opts.APIVersion
+	return api != "" && cf.LaterThan(v, api)
 }
 
 // fieldDesc returns the descriptor of a spill field, by its kind: L$n
@@ -893,7 +912,7 @@ func (g *gen) passContinuation(p *suspendPoint) {
 // does (WrapContinuationForTailCallFunctions, KT-74051).
 func (g *gen) wrapsContinuation() bool {
 	sm := g.sm
-	return sm != nil && sm.cls == "" && !sm.forInline
+	return sm != nil && sm.cls == "" && !sm.forInline && !g.apiBelow("2.5")
 }
 
 // wrapContinuation pushes the continuation in local k as
@@ -909,7 +928,7 @@ func (g *gen) wrapContinuation(k int, p *suspendPoint) {
 	c := g.code
 	line := c.LastLine()
 	if p != nil && p.call != nil && p.call.P.Line > 0 && g.noLines == 0 {
-		line = p.call.P.Line // kotlinc's call's, before its arguments'
+		line = g.lineOf(p.call.P) // kotlinc's call's, before its arguments'
 	}
 	wrapContinuation(c, g.cls.Name, sm.name, filepath.Base(g.file.Path), line, k)
 }
@@ -1005,9 +1024,10 @@ func (g *gen) saveLocals(p *suspendPoint) {
 		}
 		d := c.LocalDesc(slot)
 		name, inScope := c.Named(slot)
-		if name != "" && !inScope || name == "" && c.Retired(slot) {
+		if name != "" && !inScope || name == "" && c.Retired(slot) || strings.HasPrefix(name, "$i$") {
 			// Its value isn't used again: it is zero when the code
-			// resumes.
+			// resumes. So are the markers of inlined code, which
+			// kotlinc doesn't save.
 			p.zero = append(p.zero, savedLocal{slot: slot, desc: d})
 			continue
 		}
@@ -1246,7 +1266,7 @@ func (g *gen) fromObject(t types.Type) {
 // ret returns the value of type t on the stack from the method being
 // generated: a suspend function's as an Object.
 func (g *gen) ret(t types.Type) {
-	if c := g.compose; c != nil && g.lam == nil {
+	if c := g.compose; c != nil && (g.lam == nil || g.lam.fun) {
 		g.endGroups(0)
 		if c.end != nil {
 			// To the end of the restart group: nothing else is on the stack.

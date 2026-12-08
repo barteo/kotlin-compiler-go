@@ -46,9 +46,8 @@ func (c *Checker) localFun(s *syntax.LocalFun) {
 		c.errorf(d.P, "NOT_YET_SUPPORTED_LOCAL_INLINE_FUNCTION", "local inline functions are not yet supported")
 	case c.inInlineFun:
 		c.errorf(d.P, "NOT_YET_SUPPORTED_IN_INLINE", "local functions are not yet supported in inline functions")
-	case c.u.compose && c.composeAnno(d.Annotations, "", "Composable"):
-		c.unsupported(d.P, "compose", "local composable functions are not supported")
 	}
+	c.composeFun(d, nil)
 	if d.External {
 		// A native method of the enclosing class, as kotlinc writes it:
 		// without a body, it captures nothing. An interface can't have
@@ -152,7 +151,7 @@ func (c *Checker) localFun(s *syntax.LocalFun) {
 		// external
 	case d.Body != nil:
 		t := c.block(d.Body, noWant, false)
-		if sym.Ret.K != types.Unit && sym.Ret.K != types.Invalid && t.K != types.Nothing {
+		if sym.Ret.K != types.Unit && (sym.Ret.K != types.Invalid || placeholderRet(d)) && t.K != types.Nothing {
 			c.errorf(closing(d.Body), "NO_RETURN_IN_FUNCTION_WITH_BLOCK_BODY", "missing return statement in function '%s'", d.Name)
 		}
 	case sym.Resolved:
@@ -162,7 +161,7 @@ func (c *Checker) localFun(s *syntax.LocalFun) {
 		rets := []exprRet{}
 		c.exprRets = &rets
 		t := c.safeUnit(d.ExprBody, types.ApproxFlexNothing(c.expr(d.ExprBody, noWant)))
-		defer c.checkExprReturns(rets, t, d.Name)
+		defer c.checkExprReturns(rets, t)
 		if t.K == types.Range {
 			c.errorf(d.ExprBody.Pos(), "", "ranges are only supported in 'for' loops and 'in' checks")
 			t = types.InvalidType
@@ -172,6 +171,9 @@ func (c *Checker) localFun(s *syntax.LocalFun) {
 	}
 	if d.Tailrec {
 		c.tailCalls(d)
+	}
+	if sym.Composable {
+		c.composeFunFlow(d)
 	}
 	c.state = saved
 	c.propagateCaptures()
@@ -352,4 +354,11 @@ func sameReceiver(f, g *types.FunSym) bool {
 		s[p] = types.Arg{T: types.ParamType(f.TypeParams[i])}
 	}
 	return f.Recv == s.Apply(g.Recv)
+}
+
+// placeholderRet reports whether d's return type is written as a
+// placeholder, fun f(): _, which is reported and is an error type, but
+// whose missing return FIR reports all the same.
+func placeholderRet(d *syntax.FunDecl) bool {
+	return d.Ret != nil && d.Ret.Placeholder
 }

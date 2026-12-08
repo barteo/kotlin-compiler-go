@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 )
 
 // languageSettingsSample is a part of LanguageVersionSettings.kt at
@@ -37,6 +39,7 @@ enum class LanguageFeature(
     ExplicitBackingFields(sinceVersion = KOTLIN_2_4, issue = "KT-14663"),
     AllowReturnsResultOfContract(sinceVersion = KOTLIN_2_5, sinceApiVersion = ApiVersion.KOTLIN_2_4, issue = "KT-85948", forcesPreReleaseBinaries = true),
     UnnamedLocalVariables(sinceVersion = KOTLIN_2_5, issue = "KT-74809"),
+    NameBasedDestructuring(sinceVersion = KOTLIN_2_5, "KT-19627"),
     ExplicitContextArguments(sinceVersion = KOTLIN_2_6, issue = "KT-81684"),
     ForbidParenthesizedLhsInAssignments(null, enabledInProgressiveMode = true, issue = "KT-70507", enabledInLatestLVTests = false),
     MultiPlatformProjects(sinceVersion = null, NO_ISSUE_SPECIFIED, enabledInLatestLVTests = false),
@@ -46,8 +49,11 @@ enum class LanguageFeature(
     ContextSensitiveResolutionUsingExpectedType(sinceVersion = null, issue = "KT-16768", enabledInLatestLVTests = true),
     StrictEquals(sinceVersion = null, sinceApiVersion = ApiVersion.KOTLIN_2_5, issue = "KT-83683", testOnly = true),
     RichErrors(sinceVersion = null, "KT-68296", enabledInLatestLVTests = true, testOnly = true),
+    DeprecateNameMismatchInShortDestructuringWithParentheses(sinceVersion = null, issue = "KT-19627", enabledInLatestLVTests = true),
+    EnableNameBasedDestructuringShortForm(sinceVersion = null, issue = "KT-19627", enabledInLatestLVTests = true),
     CompanionBlocks(sinceVersion = null, issue = "KT-11968", forcesPreReleaseBinaries = true),
     CompanionExtensions(sinceVersion = null, issue = "KT-11968", forcesPreReleaseBinaries = true),
+    ContractSyntaxV2(sinceVersion = null, NO_ISSUE_SPECIFIED),
     ;
 
     constructor(
@@ -67,7 +73,7 @@ enum class LanguageVersion(val major: Int, val minor: Int) {
 `
 
 func TestMain(m *testing.M) {
-	on, err := parseLanguageFeatures(languageSettingsSample)
+	on, err := langfeat.ParseSettings(languageSettingsSample)
 	if err != nil {
 		panic(err)
 	}
@@ -86,6 +92,7 @@ func TestParseLanguageFeatures(t *testing.T) {
 		"ForbidParenthesizedLhsInAssignments": false,
 		"CompanionBlocks":                     false,
 		"CompanionExtensions":                 false,
+		"ContractSyntaxV2":                    false, // experimental, and not kc's
 	} {
 		on, ok := defaultOn[f]
 		if !ok || on != want {
@@ -101,11 +108,19 @@ func TestParseLanguageFeatures(t *testing.T) {
 // language feature or a compiler option.
 func TestPathSkip(t *testing.T) {
 	tests := []struct{ root, path, directive, skip string }{
-		{"diagnostics/", "tests/collectionLiterals/basic.kt", "", "LANGUAGE +CollectionLiterals (directory)"},
-		{"diagnostics/", "tests/collectionLiterals/stdlibTypes/list.kt", "", "LANGUAGE +CollectionLiterals (directory)"},
-		{"diagnostics/", "tests/contextSensitiveResolutionUsingExpectedType/enum.kt", "", "LANGUAGE +ContextSensitiveResolutionUsingExpectedType (directory)"},
-		{"diagnostics/", "tests/richErrors/basic.kt", "", "LANGUAGE +RichErrors (directory)"},
-		{"diagnostics/", "tests/strictEquals/enabled/a.kt", "", "LANGUAGE +StrictEquals (directory)"},
+		// kc turns CollectionLiterals on.
+		{"diagnostics/", "tests/collectionLiterals/basic.kt", "", ""},
+		{"diagnostics/", "tests/collectionLiterals/stdlibTypes/list.kt", "", ""},
+		// kc turns ContextSensitiveResolutionUsingExpectedType on.
+		{"diagnostics/", "tests/contextSensitiveResolutionUsingExpectedType/enum.kt", "", ""},
+		// kc turns RichErrors on, and its tests' ALLOW_KOTLIN_PACKAGE
+		// (kotlin.RichError) with it; the directive's other tests are
+		// skipped.
+		{"diagnostics/", "tests/richErrors/basic.kt", "", ""},
+		{"diagnostics/", "tests/richErrors/basic.kt", "// ALLOW_KOTLIN_PACKAGE\n", ""},
+		{"diagnostics/", "tests/other.kt", "// ALLOW_KOTLIN_PACKAGE\n", "ALLOW_KOTLIN_PACKAGE"},
+		// kc turns StrictEquals on.
+		{"diagnostics/", "tests/strictEquals/enabled/a.kt", "", ""},
 		{"diagnostics/", "tests/strictEquals/disabled/a.kt", "// LANGUAGE: -StrictEquals\n", ""},
 		{"diagnostics/", "tests/multiplatform/a.kt", "", "LANGUAGE +MultiPlatformProjects (directory)"},
 		// Features on by default in 2.5 change nothing.
@@ -114,7 +129,7 @@ func TestPathSkip(t *testing.T) {
 		{"diagnostics/", "tests/nestedTypeAliases/a.kt", "", ""},
 		{"diagnostics/", "testsWithStdLib/properties/backingField/a.kt", "", ""},
 		// A LANGUAGE directive is checked first.
-		{"diagnostics/", "tests/collectionLiterals/a.kt", "// LANGUAGE: +ExplicitContextArguments\n", "LANGUAGE"},
+		{"diagnostics/", "tests/strictEquals/enabled/a.kt", "// LANGUAGE: +ContractSyntaxV2\n", "LANGUAGE"},
 		// A directory of the diagnostics tests' isn't the box tests'.
 		{"codegen/box/", "tests/collectionLiterals/a.kt", "", ""},
 		{"codegen/box/", "collectionLiterals/a.kt", "", ""},
@@ -136,6 +151,36 @@ func TestPathSkip(t *testing.T) {
 		test.root = tt.root
 		if got := commonSkip(test); got != tt.skip {
 			t.Errorf("%d: %s%s skips for %q, want %q", i, tt.root, tt.path, got, tt.skip)
+		}
+	}
+}
+
+// The tests that run with -Xallow-kotlin-package: those of the
+// directive that turn on a feature kc sets, and the directory the test
+// infrastructure gives it to.
+func TestAllowsKotlinPackage(t *testing.T) {
+	tests := []struct {
+		path, directive string
+		want            bool
+	}{
+		{"tests/richErrors/basic.kt", "// ALLOW_KOTLIN_PACKAGE\n", true},
+		{"tests/richErrors/basic.kt", "", false},
+		{"tests/other.kt", "// ALLOW_KOTLIN_PACKAGE\n", false},
+		{"tests/withAllowedKotlinPackage/a.kt", "", true},
+	}
+	dir := t.TempDir()
+	for _, tt := range tests {
+		path := filepath.Join(dir, "t.kt")
+		if err := os.WriteFile(path, []byte(tt.directive+"fun f() {}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		test, err := readTest(path, tt.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		test.root = "diagnostics/"
+		if got := allowsKotlinPackage(test); got != tt.want {
+			t.Errorf("%s with %q: %v, want %v", tt.path, tt.directive, got, tt.want)
 		}
 	}
 }

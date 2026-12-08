@@ -114,10 +114,10 @@ arrays/forInUnsignedArray/forInUnsignedArray.kt	pass
 arrays/forInUnsignedArray/forInUnsignedArrayIndices.kt	pass		
 arrays/forInUnsignedArray/forInUnsignedArrayIndicesReversed.kt	pass		
 arrays/forInUnsignedArray/forInUnsignedArrayReversed.kt	pass		
-arrays/forInUnsignedArray/forInUnsignedArrayWithIndex.kt	skip	LANGUAGE	
-arrays/forInUnsignedArray/forInUnsignedArrayWithIndexNoElementVar.kt	skip	LANGUAGE	
-arrays/forInUnsignedArray/forInUnsignedArrayWithIndexNoIndexVar.kt	skip	LANGUAGE	
-arrays/forInUnsignedArray/forInUnsignedArrayWithIndexReversed.kt	skip	LANGUAGE	
+arrays/forInUnsignedArray/forInUnsignedArrayWithIndex.kt	pass		
+arrays/forInUnsignedArray/forInUnsignedArrayWithIndexNoElementVar.kt	pass		
+arrays/forInUnsignedArray/forInUnsignedArrayWithIndexNoIndexVar.kt	pass		
+arrays/forInUnsignedArray/forInUnsignedArrayWithIndexReversed.kt	pass		
 arrays/genericArrayInObjectLiteralConstructor.kt	pass		
 arrays/hashMap.kt	pass		
 arrays/inProjectionAsParameter.kt	pass		
@@ -158,22 +158,22 @@ arrays/kt945.kt	pass
 arrays/kt950.kt	pass		
 arrays/longAsIndex.kt	pass		
 arrays/multiArrayConstructors.kt	pass		
-arrays/multiDecl/MultiDeclFor.kt	skip	LANGUAGE	
-arrays/multiDecl/MultiDeclForComponentExtensions.kt	skip	LANGUAGE	
-arrays/multiDecl/MultiDeclForComponentMemberExtensions.kt	skip	LANGUAGE	
-arrays/multiDecl/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	skip	LANGUAGE	
-arrays/multiDecl/MultiDeclForValCaptured.kt	skip	LANGUAGE	
-arrays/multiDecl/int/MultiDeclForComponentExtensions.kt	skip	LANGUAGE	
-arrays/multiDecl/int/MultiDeclForComponentExtensionsValCaptured.kt	skip	LANGUAGE	
-arrays/multiDecl/int/MultiDeclForComponentMemberExtensions.kt	skip	LANGUAGE	
-arrays/multiDecl/int/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	skip	LANGUAGE	
+arrays/multiDecl/MultiDeclFor.kt	pass		
+arrays/multiDecl/MultiDeclForComponentExtensions.kt	pass		
+arrays/multiDecl/MultiDeclForComponentMemberExtensions.kt	pass		
+arrays/multiDecl/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	pass		
+arrays/multiDecl/MultiDeclForValCaptured.kt	pass		
+arrays/multiDecl/int/MultiDeclForComponentExtensions.kt	pass		
+arrays/multiDecl/int/MultiDeclForComponentExtensionsValCaptured.kt	pass		
+arrays/multiDecl/int/MultiDeclForComponentMemberExtensions.kt	pass		
+arrays/multiDecl/int/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	pass		
 arrays/multiDecl/kt15560.kt	pass		
 arrays/multiDecl/kt15568.kt	pass		
 arrays/multiDecl/kt15575.kt	pass		
-arrays/multiDecl/long/MultiDeclForComponentExtensions.kt	skip	LANGUAGE	
-arrays/multiDecl/long/MultiDeclForComponentExtensionsValCaptured.kt	skip	LANGUAGE	
-arrays/multiDecl/long/MultiDeclForComponentMemberExtensions.kt	skip	LANGUAGE	
-arrays/multiDecl/long/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	skip	LANGUAGE	
+arrays/multiDecl/long/MultiDeclForComponentExtensions.kt	pass		
+arrays/multiDecl/long/MultiDeclForComponentExtensionsValCaptured.kt	pass		
+arrays/multiDecl/long/MultiDeclForComponentMemberExtensions.kt	pass		
+arrays/multiDecl/long/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	pass		
 arrays/nonLocalReturnArrayConstructor.kt	pass		
 arrays/nonNullArray.kt	pass		
 arrays/primitiveArrays.kt	pass		
@@ -716,7 +716,7 @@ callableReference/function/extensionWithNestedFunction.kt	pass
 callableReference/function/extensionWithTypeParam.kt	pass		
 callableReference/function/genericCallableReferenceArguments.kt	pass		
 callableReference/function/genericCallableReferenceArgumentsNonJVM.kt	skip	DONT_TARGET_EXACT_BACKEND: JVM_IR	
-callableReference/function/genericCallableReferenceWithReifiedTypeParam.kt	skip	LANGUAGE	
+callableReference/function/genericCallableReferenceWithReifiedTypeParam.kt	pass		
 callableReference/function/genericCallableReferencesWithNullableTypes.kt	pass		
 callableReference/function/genericCallableReferencesWithOverload.kt	pass		
 callableReference/function/genericMember.kt	pass		
@@ -760,7 +760,7 @@ callableReference/function/overloadedFun.kt	pass
 callableReference/function/overloadedFunVsVal.kt	pass		
 callableReference/function/privateClassMember.kt	pass		
 callableReference/function/referenceToCompanionMember.kt	pass		
-callableReference/function/referenceToStaticOrStaticLike.kt	skip	LANGUAGE	
+callableReference/function/referenceToStaticOrStaticLike.kt	pass		
 callableReference/function/sortListOfStrings.kt	pass		
 callableReference/function/specialCalls.kt	pass		
 callableReference/function/topLevelFromClass.kt	pass		
@@ -811,7 +811,7 @@ callableReference/property/inReceiverOfAnother.kt	pass
 callableReference/property/invokePropertyReference.kt	pass		
 callableReference/property/javaBeanConvention.kt	pass		
 callableReference/property/kClassInstanceIsInitializedFirst.kt	pass		
-callableReference/property/kt12044.kt	skip	LANGUAGE	
+callableReference/property/kt12044.kt	pass		
 callableReference/property/kt12982_protectedPropertyReference.kt	pass		
 callableReference/property/kt14330.kt	pass		
 callableReference/property/kt14330_2.kt	pass		
@@ -1170,17 +1170,17 @@ closures/simplestClosure.kt	pass
 closures/simplestClosureAndBoxing.kt	pass		
 closures/subclosuresWithinInitializers.kt	pass		
 closures/underscoreParameters.kt	pass		
-collectionLiterals/array.kt	skip	LANGUAGE	
-collectionLiterals/companionBlockOf.kt	skip	LANGUAGE	
-collectionLiterals/genericCollection.kt	skip	LANGUAGE	
-collectionLiterals/multipleOfOverloads.kt	skip	LANGUAGE	
-collectionLiterals/nonGenericCollection.kt	skip	LANGUAGE	
-collectionLiterals/primitiveArrays.kt	skip	LANGUAGE	
-collectionLiterals/resolvesToOperator.kt	skip	LANGUAGE	
-collectionLiterals/sequenceOperatorOf.kt	skip	LANGUAGE	
-collectionLiterals/stdlibCollections.kt	skip	LANGUAGE	
-collectionLiterals/stdlibSequence.kt	skip	LANGUAGE	
-collectionLiterals/unsignedArrays.kt	skip	LANGUAGE	
+collectionLiterals/array.kt	pass		
+collectionLiterals/companionBlockOf.kt	pass		
+collectionLiterals/genericCollection.kt	pass		
+collectionLiterals/multipleOfOverloads.kt	pass		
+collectionLiterals/nonGenericCollection.kt	pass		
+collectionLiterals/primitiveArrays.kt	pass		
+collectionLiterals/resolvesToOperator.kt	pass		
+collectionLiterals/sequenceOperatorOf.kt	pass		
+collectionLiterals/stdlibCollections.kt	pass		
+collectionLiterals/stdlibSequence.kt	pass		
+collectionLiterals/unsignedArrays.kt	pass		
 collections/addCollectionStubWithCovariantOverride.kt	pass		
 collections/clashWithInternalMapMethod.kt	pass		
 collections/inSetWithSmartCast.kt	pass		
@@ -1192,77 +1192,77 @@ companion/delegatedPropertyOnCompanion.kt	pass
 companion/genericLambdaOnStringCompanion.kt	pass		
 companion/inlineFunctionCompanionPropertyAccess.kt	pass		
 companion/protectedConstValFromSuperCompanion.kt	pass		
-companionBlocksAndExtensions/abstractClasses.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/basicBlockAndExtension.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/callableReferencesGenericCompanionBlockMembers.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/callableReferences_block.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/callableReferences_extensions.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/companionBlock.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/companionBlockAccessCrossModuleInline.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/companionBlockImplicitInvoke.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/companionExtensionImplicitInvoke.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/companionExtensions.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/companionExtensionsWithContext.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/companionExtensionsWithSeveralContextParameters.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/constProperties.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/crossModuleExtensions.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/ebf.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/generics.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/inheritance.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersBlocksAndEnum.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersBlocksAndEnumTriggeredByBlock.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersBlocksAndObject.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersCompanionObjectInitMigration.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersEnumImplementingInterface.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersEnumImplementingInterfaceWithDefaultMember.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersEnumTriggeredByCompanionBlockMember.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersExtensions.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersInParentInAnotherModule.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersInParentNotInChild.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersInheritance.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersInheritanceMixedWithObject.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersInheritanceMultiLevel.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersInheritanceMultipleSupertypes.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersInheritanceMultipleSupertypesMixedOrder.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersIsInitializedWithStaticInit.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersPropertyAccessFromNestedClass.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersSequenceInParentVersusChild.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersSuperclassSeparateModule.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersTransitiveSuperInterface.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/initializersTriggeredByObject.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/inline_block.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/inline_extensions.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/innerClasses.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/interfaceCompanionBlockAndObject.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/interfaceCompanionBlockBackingField.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/interfaceInlineWithDefaultArgument.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/interfacePrivatePropertiesAccessFromInline.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/interfacePrivatePropertiesFromNestedClass.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/interfaceProperties.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/interfaces.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/kt89921.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/lateinit.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/lateinitIsInitializedFromAnonymousInitializer.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/lateinitIsInitializedFromClassPropertyInitializer.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/lateinitIsInitializedFromNestedClass.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/lateinitIsInitializedFromOwnCompanion.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/lateinitIsInitializedFromTopLevelInitializer.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/membersWithNameOfEnumSpecial.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/multiModule.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/multipleBlocks.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/nestedClasses.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/nestedObjectDoesNotTriggerOuterInitializer.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/propertyDelegation_block.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/propertyDelegation_extensions.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/resolutionPriority.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/staticInitializerSyntheticNameCollision.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/suspend.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/throwingInitializers.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/throwingInitializersCompanionExtensions.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/throwingInitializersMixedCompanions.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/topLevelInitTriggersCompanionBlock.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/typeAlias.kt	skip	LANGUAGE	
-companionBlocksAndExtensions/visibility.kt	skip	LANGUAGE	
+companionBlocksAndExtensions/abstractClasses.kt	pass		
+companionBlocksAndExtensions/basicBlockAndExtension.kt	pass		
+companionBlocksAndExtensions/callableReferencesGenericCompanionBlockMembers.kt	pass		
+companionBlocksAndExtensions/callableReferences_block.kt	pass		
+companionBlocksAndExtensions/callableReferences_extensions.kt	pass		
+companionBlocksAndExtensions/companionBlock.kt	pass		
+companionBlocksAndExtensions/companionBlockAccessCrossModuleInline.kt	pass		
+companionBlocksAndExtensions/companionBlockImplicitInvoke.kt	pass		
+companionBlocksAndExtensions/companionExtensionImplicitInvoke.kt	pass		
+companionBlocksAndExtensions/companionExtensions.kt	pass		
+companionBlocksAndExtensions/companionExtensionsWithContext.kt	pass		
+companionBlocksAndExtensions/companionExtensionsWithSeveralContextParameters.kt	pass		
+companionBlocksAndExtensions/constProperties.kt	pass		
+companionBlocksAndExtensions/crossModuleExtensions.kt	pass		
+companionBlocksAndExtensions/ebf.kt	pass		
+companionBlocksAndExtensions/generics.kt	pass		
+companionBlocksAndExtensions/inheritance.kt	pass		
+companionBlocksAndExtensions/initializersBlocksAndEnum.kt	pass		
+companionBlocksAndExtensions/initializersBlocksAndEnumTriggeredByBlock.kt	pass		
+companionBlocksAndExtensions/initializersBlocksAndObject.kt	pass		
+companionBlocksAndExtensions/initializersCompanionObjectInitMigration.kt	pass		
+companionBlocksAndExtensions/initializersEnumImplementingInterface.kt	pass		
+companionBlocksAndExtensions/initializersEnumImplementingInterfaceWithDefaultMember.kt	pass		
+companionBlocksAndExtensions/initializersEnumTriggeredByCompanionBlockMember.kt	pass		
+companionBlocksAndExtensions/initializersExtensions.kt	pass		
+companionBlocksAndExtensions/initializersInParentInAnotherModule.kt	pass		
+companionBlocksAndExtensions/initializersInParentNotInChild.kt	pass		
+companionBlocksAndExtensions/initializersInheritance.kt	pass		
+companionBlocksAndExtensions/initializersInheritanceMixedWithObject.kt	pass		
+companionBlocksAndExtensions/initializersInheritanceMultiLevel.kt	pass		
+companionBlocksAndExtensions/initializersInheritanceMultipleSupertypes.kt	pass		
+companionBlocksAndExtensions/initializersInheritanceMultipleSupertypesMixedOrder.kt	pass		
+companionBlocksAndExtensions/initializersIsInitializedWithStaticInit.kt	pass		
+companionBlocksAndExtensions/initializersPropertyAccessFromNestedClass.kt	pass		
+companionBlocksAndExtensions/initializersSequenceInParentVersusChild.kt	pass		
+companionBlocksAndExtensions/initializersSuperclassSeparateModule.kt	pass		
+companionBlocksAndExtensions/initializersTransitiveSuperInterface.kt	pass		
+companionBlocksAndExtensions/initializersTriggeredByObject.kt	pass		
+companionBlocksAndExtensions/inline_block.kt	pass		
+companionBlocksAndExtensions/inline_extensions.kt	pass		
+companionBlocksAndExtensions/innerClasses.kt	pass		
+companionBlocksAndExtensions/interfaceCompanionBlockAndObject.kt	pass		
+companionBlocksAndExtensions/interfaceCompanionBlockBackingField.kt	pass		
+companionBlocksAndExtensions/interfaceInlineWithDefaultArgument.kt	pass		
+companionBlocksAndExtensions/interfacePrivatePropertiesAccessFromInline.kt	pass		
+companionBlocksAndExtensions/interfacePrivatePropertiesFromNestedClass.kt	pass		
+companionBlocksAndExtensions/interfaceProperties.kt	pass		
+companionBlocksAndExtensions/interfaces.kt	pass		
+companionBlocksAndExtensions/kt89921.kt	pass		
+companionBlocksAndExtensions/lateinit.kt	pass		
+companionBlocksAndExtensions/lateinitIsInitializedFromAnonymousInitializer.kt	pass		
+companionBlocksAndExtensions/lateinitIsInitializedFromClassPropertyInitializer.kt	pass		
+companionBlocksAndExtensions/lateinitIsInitializedFromNestedClass.kt	pass		
+companionBlocksAndExtensions/lateinitIsInitializedFromOwnCompanion.kt	pass		
+companionBlocksAndExtensions/lateinitIsInitializedFromTopLevelInitializer.kt	pass		
+companionBlocksAndExtensions/membersWithNameOfEnumSpecial.kt	pass		
+companionBlocksAndExtensions/multiModule.kt	pass		
+companionBlocksAndExtensions/multipleBlocks.kt	pass		
+companionBlocksAndExtensions/nestedClasses.kt	pass		
+companionBlocksAndExtensions/nestedObjectDoesNotTriggerOuterInitializer.kt	pass		
+companionBlocksAndExtensions/propertyDelegation_block.kt	pass		
+companionBlocksAndExtensions/propertyDelegation_extensions.kt	pass		
+companionBlocksAndExtensions/resolutionPriority.kt	pass		
+companionBlocksAndExtensions/staticInitializerSyntheticNameCollision.kt	pass		
+companionBlocksAndExtensions/suspend.kt	pass		
+companionBlocksAndExtensions/throwingInitializers.kt	pass		
+companionBlocksAndExtensions/throwingInitializersCompanionExtensions.kt	pass		
+companionBlocksAndExtensions/throwingInitializersMixedCompanions.kt	pass		
+companionBlocksAndExtensions/topLevelInitTriggersCompanionBlock.kt	pass		
+companionBlocksAndExtensions/typeAlias.kt	pass		
+companionBlocksAndExtensions/visibility.kt	pass		
 compatibility/privateCompanionObject.kt	pass		
 compileKotlinAgainstKotlin/adaptedSuspendFunctionReference.kt	pass		
 compileKotlinAgainstKotlin/clashingFakeOverrideSignatures.kt	pass		
@@ -1357,7 +1357,7 @@ constants/foldingBinaryOpsUnsignedConst.kt	pass
 constants/kt9532.kt	pass		
 constants/literalToLongConversion.kt	pass		
 constants/long.kt	pass		
-constants/numberLiteralCoercionToInferredType.kt	skip	Java sources	
+constants/numberLiteralCoercionToInferredType.kt	skip	IGNORE_BACKEND: JVM_IR	
 constants/privateConst.kt	pass		
 contextParameters/ImplicitReceiverWithTheSameContextAndExtension.kt	pass		
 contextParameters/arrayAccessCompositveOperators.kt	pass		
@@ -1397,7 +1397,7 @@ contextParameters/classMemberAndTopLevelExtensionWithContext.kt	pass
 contextParameters/classMemberAndTopLevelWithContext.kt	pass		
 contextParameters/companionObjectInContext.kt	pass		
 contextParameters/compoundAssignmentOperators.kt	pass		
-contextParameters/contextAndNoContextOverloads.kt	skip	LANGUAGE	
+contextParameters/contextAndNoContextOverloads.kt	pass		
 contextParameters/contextFunInSam.kt	pass		
 contextParameters/contextOnInvokeResolve.kt	pass		
 contextParameters/contextParameterToDefaultArgument.kt	pass		
@@ -1415,13 +1415,13 @@ contextParameters/contextualLocalFunWithTypeParam.kt	pass
 contextParameters/contextualLocalFunction.kt	pass		
 contextParameters/contextualLocalWithLocalExtensionAndValue.kt	pass		
 contextParameters/dispatchExtensionAndContextReceiverResolve.kt	pass		
-contextParameters/evaluationOrder.kt	skip	LANGUAGE	
-contextParameters/explicitPassing.kt	skip	LANGUAGE	
+contextParameters/evaluationOrder.kt	pass		
+contextParameters/explicitPassing.kt	pass		
 contextParameters/functionalType.kt	pass		
 contextParameters/genericPropertyWithContextParameters.kt	pass		
 contextParameters/inferGenericPropertyType.kt	pass		
 contextParameters/inlineAnonymousParameter.kt	pass		
-contextParameters/inlineContextParameter.kt	skip	LANGUAGE	
+contextParameters/inlineContextParameter.kt	pass		
 contextParameters/inlineContextualReceiverLambda.kt	pass		
 contextParameters/invokeMultipleContextParametersOfSameType.kt	pass		
 contextParameters/invokeOnTypeWithContext.kt	pass		
@@ -1468,19 +1468,19 @@ contextParameters/withExtensionReceiverInType.kt	skip	IGNORE_BACKEND: JVM_IR
 contracts/constructorArgument.kt	pass		
 contracts/contractForCast.kt	pass		
 contracts/contractOnContextParameter.kt	pass		
-contracts/destructuredVariable.kt	skip	LANGUAGE	
+contracts/destructuredVariable.kt	pass		
 contracts/exactlyOnceNotInline.kt	pass		
 contracts/exception.kt	pass		
 contracts/fieldInConstructorParens.kt	pass		
 contracts/fieldReadInConstructor.kt	pass		
-contracts/forLoop.kt	skip	LANGUAGE	
+contracts/forLoop.kt	pass		
 contracts/functionParameter.kt	pass		
 contracts/isNullString.kt	pass		
 contracts/kt39374.kt	pass		
 contracts/kt45236.kt	pass		
 contracts/kt47168.kt	pass		
 contracts/kt47300.kt	pass		
-contracts/lambdaParameter.kt	skip	LANGUAGE	
+contracts/lambdaParameter.kt	pass		
 contracts/listAppend.kt	pass		
 contracts/nestedLambdaInNonInlineCallExactlyOnce.kt	pass		
 contracts/nonNullSmartCast.kt	pass		
@@ -1541,7 +1541,7 @@ controlStructures/emptyWhile.kt	pass
 controlStructures/factorialTest.kt	pass		
 controlStructures/finallyOnEmptyReturn.kt	pass		
 controlStructures/forArrayList.kt	pass		
-controlStructures/forArrayListMultiDecl.kt	skip	LANGUAGE	
+controlStructures/forArrayListMultiDecl.kt	pass		
 controlStructures/forInArray/forInArraySpecializedToUntil.kt	pass		
 controlStructures/forInArray/forInArrayWithArrayPropertyUpdatedInLoopBody.kt	pass		
 controlStructures/forInArray/forInArrayWithArrayVarUpdatedInLoopBody13.kt	pass		
@@ -1552,70 +1552,70 @@ controlStructures/forInArray/forInInlineClassArrayWithUpcast.kt	pass
 controlStructures/forInArray/forIntArray.kt	pass		
 controlStructures/forInArray/forNullableIntArray.kt	pass		
 controlStructures/forInArray/forPrimitiveIntArray.kt	pass		
-controlStructures/forInArrayWithIndex/forInArrayOfObjectArrayWithIndex.kt	skip	LANGUAGE	
-controlStructures/forInArrayWithIndex/forInArrayOfPrimArrayWithIndex.kt	skip	LANGUAGE	
-controlStructures/forInArrayWithIndex/forInArrayWithIndexBreakAndContinue.kt	skip	LANGUAGE	
-controlStructures/forInArrayWithIndex/forInArrayWithIndexContinuesAsUnmodified.kt	skip	LANGUAGE	
-controlStructures/forInArrayWithIndex/forInArrayWithIndexNameBasedDestructuringShortForm.kt	skip	LANGUAGE	
-controlStructures/forInArrayWithIndex/forInArrayWithIndexNoElementVar.kt	skip	LANGUAGE	
-controlStructures/forInArrayWithIndex/forInArrayWithIndexNoIndexOrElementVar.kt	skip	LANGUAGE	
-controlStructures/forInArrayWithIndex/forInArrayWithIndexNoIndexVar.kt	skip	LANGUAGE	
-controlStructures/forInArrayWithIndex/forInArrayWithIndexNotDestructured.kt	skip	LANGUAGE	
-controlStructures/forInArrayWithIndex/forInArrayWithIndexWithExplicitlyTypedIndexVariable.kt	skip	LANGUAGE	
-controlStructures/forInArrayWithIndex/forInByteArrayWithIndex.kt	skip	LANGUAGE	
-controlStructures/forInArrayWithIndex/forInByteArrayWithIndexWithSmartCast.kt	skip	LANGUAGE	
-controlStructures/forInArrayWithIndex/forInEmptyArrayWithIndex.kt	skip	LANGUAGE	
-controlStructures/forInArrayWithIndex/forInGenericArrayOfIntsWithIndex.kt	skip	LANGUAGE	
-controlStructures/forInArrayWithIndex/forInGenericArrayOfIntsWithIndexWithSmartCast.kt	skip	LANGUAGE	
-controlStructures/forInArrayWithIndex/forInGenericArrayWithIndex.kt	skip	LANGUAGE	
-controlStructures/forInArrayWithIndex/forInIntArrayWithIndex.kt	skip	LANGUAGE	
-controlStructures/forInArrayWithIndex/forInIntArrayWithIndexWithSmartCast.kt	skip	LANGUAGE	
-controlStructures/forInArrayWithIndex/forInObjectArrayWithIndex.kt	skip	LANGUAGE	
-controlStructures/forInArrayWithIndex/forInShortArrayWithIndex.kt	skip	LANGUAGE	
-controlStructures/forInArrayWithIndex/forInShortArrayWithIndexWithSmartCast.kt	skip	LANGUAGE	
+controlStructures/forInArrayWithIndex/forInArrayOfObjectArrayWithIndex.kt	pass		
+controlStructures/forInArrayWithIndex/forInArrayOfPrimArrayWithIndex.kt	pass		
+controlStructures/forInArrayWithIndex/forInArrayWithIndexBreakAndContinue.kt	pass		
+controlStructures/forInArrayWithIndex/forInArrayWithIndexContinuesAsUnmodified.kt	pass		
+controlStructures/forInArrayWithIndex/forInArrayWithIndexNameBasedDestructuringShortForm.kt	pass		
+controlStructures/forInArrayWithIndex/forInArrayWithIndexNoElementVar.kt	pass		
+controlStructures/forInArrayWithIndex/forInArrayWithIndexNoIndexOrElementVar.kt	pass		
+controlStructures/forInArrayWithIndex/forInArrayWithIndexNoIndexVar.kt	pass		
+controlStructures/forInArrayWithIndex/forInArrayWithIndexNotDestructured.kt	pass		
+controlStructures/forInArrayWithIndex/forInArrayWithIndexWithExplicitlyTypedIndexVariable.kt	pass		
+controlStructures/forInArrayWithIndex/forInByteArrayWithIndex.kt	pass		
+controlStructures/forInArrayWithIndex/forInByteArrayWithIndexWithSmartCast.kt	pass		
+controlStructures/forInArrayWithIndex/forInEmptyArrayWithIndex.kt	pass		
+controlStructures/forInArrayWithIndex/forInGenericArrayOfIntsWithIndex.kt	pass		
+controlStructures/forInArrayWithIndex/forInGenericArrayOfIntsWithIndexWithSmartCast.kt	pass		
+controlStructures/forInArrayWithIndex/forInGenericArrayWithIndex.kt	pass		
+controlStructures/forInArrayWithIndex/forInIntArrayWithIndex.kt	pass		
+controlStructures/forInArrayWithIndex/forInIntArrayWithIndexWithSmartCast.kt	pass		
+controlStructures/forInArrayWithIndex/forInObjectArrayWithIndex.kt	pass		
+controlStructures/forInArrayWithIndex/forInShortArrayWithIndex.kt	pass		
+controlStructures/forInArrayWithIndex/forInShortArrayWithIndexWithSmartCast.kt	pass		
 controlStructures/forInCharSequence.kt	pass		
 controlStructures/forInCharSequenceMut.kt	pass		
-controlStructures/forInCharSequenceWithIndex/forInCharSeqWithIndexStops.kt	skip	LANGUAGE	
-controlStructures/forInCharSequenceWithIndex/forInCharSequenceTypeParameterWithIndex.kt	skip	LANGUAGE	
-controlStructures/forInCharSequenceWithIndex/forInCharSequenceWithIndex.kt	skip	LANGUAGE	
-controlStructures/forInCharSequenceWithIndex/forInCharSequenceWithIndexBreakAndContinue.kt	skip	LANGUAGE	
-controlStructures/forInCharSequenceWithIndex/forInCharSequenceWithIndexCheckSideEffects.kt	skip	LANGUAGE	
-controlStructures/forInCharSequenceWithIndex/forInCharSequenceWithIndexNameBasedDestructuringShortForm.kt	skip	LANGUAGE	
-controlStructures/forInCharSequenceWithIndex/forInCharSequenceWithIndexNoElementVarCheckSideEffects.kt	skip	LANGUAGE	
-controlStructures/forInCharSequenceWithIndex/forInCharSequenceWithIndexNoIndexVarCheckSideEffects.kt	skip	LANGUAGE	
-controlStructures/forInCharSequenceWithIndex/forInEmptyStringWithIndex.kt	skip	LANGUAGE	
-controlStructures/forInCharSequenceWithIndex/forInStringWithIndex.kt	skip	LANGUAGE	
-controlStructures/forInCharSequenceWithIndex/forInStringWithIndexNameBasedDestructuringFullForm.kt	skip	LANGUAGE	
-controlStructures/forInCharSequenceWithIndex/forInStringWithIndexNameBasedDestructuringShortForm.kt	skip	LANGUAGE	
-controlStructures/forInCharSequenceWithIndex/forInStringWithIndexNoElementVar.kt	skip	LANGUAGE	
-controlStructures/forInCharSequenceWithIndex/forInStringWithIndexNoIndexOrElementVar.kt	skip	LANGUAGE	
-controlStructures/forInCharSequenceWithIndex/forInStringWithIndexNoIndexVar.kt	skip	LANGUAGE	
-controlStructures/forInCharSequenceWithIndex/forInStringWithIndexNotDestructured.kt	skip	LANGUAGE	
-controlStructures/forInCharSequenceWithIndex/forInStringWithIndexWithExplicitlyTypedIndexVariable.kt	skip	LANGUAGE	
-controlStructures/forInIterableWithIndex/forInEmptyListWithIndex.kt	skip	LANGUAGE	
-controlStructures/forInIterableWithIndex/forInIterableTypeParameterWithIndex.kt	skip	LANGUAGE	
-controlStructures/forInIterableWithIndex/forInIterableWithIndexCheckSideEffects.kt	skip	LANGUAGE	
-controlStructures/forInIterableWithIndex/forInIterableWithIndexNoElementVarCheckSideEffects.kt	skip	LANGUAGE	
-controlStructures/forInIterableWithIndex/forInIterableWithIndexNoIndexVarCheckSideEffects.kt	skip	LANGUAGE	
-controlStructures/forInIterableWithIndex/forInListWithIndex.kt	skip	LANGUAGE	
-controlStructures/forInIterableWithIndex/forInListWithIndexBreak.kt	skip	LANGUAGE	
-controlStructures/forInIterableWithIndex/forInListWithIndexBreakAndContinue.kt	skip	LANGUAGE	
-controlStructures/forInIterableWithIndex/forInListWithIndexContinue.kt	skip	LANGUAGE	
-controlStructures/forInIterableWithIndex/forInListWithIndexNameBasedDestructuringShortForm.kt	skip	LANGUAGE	
-controlStructures/forInIterableWithIndex/forInListWithIndexNoElementVar.kt	skip	LANGUAGE	
-controlStructures/forInIterableWithIndex/forInListWithIndexNoIndexVar.kt	skip	LANGUAGE	
-controlStructures/forInIterableWithIndex/forInListWithIndexWithExplicitlyTypedIndexVariable.kt	skip	LANGUAGE	
-controlStructures/forInSequenceWithIndex/forInEmptySequenceWithIndex.kt	skip	LANGUAGE	
-controlStructures/forInSequenceWithIndex/forInSequenceTypeParameterWithIndex.kt	skip	LANGUAGE	
-controlStructures/forInSequenceWithIndex/forInSequenceWithIndex.kt	skip	LANGUAGE	
-controlStructures/forInSequenceWithIndex/forInSequenceWithIndexBreakAndContinue.kt	skip	LANGUAGE	
-controlStructures/forInSequenceWithIndex/forInSequenceWithIndexCheckSideEffects.kt	skip	LANGUAGE	
-controlStructures/forInSequenceWithIndex/forInSequenceWithIndexNameBasedDestructuringShortForm.kt	skip	LANGUAGE	
-controlStructures/forInSequenceWithIndex/forInSequenceWithIndexNoElementVar.kt	skip	LANGUAGE	
-controlStructures/forInSequenceWithIndex/forInSequenceWithIndexNoElementVarCheckSideEffects.kt	skip	LANGUAGE	
-controlStructures/forInSequenceWithIndex/forInSequenceWithIndexNoIndexVar.kt	skip	LANGUAGE	
-controlStructures/forInSequenceWithIndex/forInSequenceWithIndexNoIndexVarCheckSideEffects.kt	skip	LANGUAGE	
-controlStructures/forInSequenceWithIndex/forInSequenceWithIndexWithExplicitlyTypedIndexVariable.kt	skip	LANGUAGE	
+controlStructures/forInCharSequenceWithIndex/forInCharSeqWithIndexStops.kt	pass		
+controlStructures/forInCharSequenceWithIndex/forInCharSequenceTypeParameterWithIndex.kt	pass		
+controlStructures/forInCharSequenceWithIndex/forInCharSequenceWithIndex.kt	pass		
+controlStructures/forInCharSequenceWithIndex/forInCharSequenceWithIndexBreakAndContinue.kt	pass		
+controlStructures/forInCharSequenceWithIndex/forInCharSequenceWithIndexCheckSideEffects.kt	pass		
+controlStructures/forInCharSequenceWithIndex/forInCharSequenceWithIndexNameBasedDestructuringShortForm.kt	pass		
+controlStructures/forInCharSequenceWithIndex/forInCharSequenceWithIndexNoElementVarCheckSideEffects.kt	pass		
+controlStructures/forInCharSequenceWithIndex/forInCharSequenceWithIndexNoIndexVarCheckSideEffects.kt	pass		
+controlStructures/forInCharSequenceWithIndex/forInEmptyStringWithIndex.kt	pass		
+controlStructures/forInCharSequenceWithIndex/forInStringWithIndex.kt	pass		
+controlStructures/forInCharSequenceWithIndex/forInStringWithIndexNameBasedDestructuringFullForm.kt	pass		
+controlStructures/forInCharSequenceWithIndex/forInStringWithIndexNameBasedDestructuringShortForm.kt	pass		
+controlStructures/forInCharSequenceWithIndex/forInStringWithIndexNoElementVar.kt	pass		
+controlStructures/forInCharSequenceWithIndex/forInStringWithIndexNoIndexOrElementVar.kt	pass		
+controlStructures/forInCharSequenceWithIndex/forInStringWithIndexNoIndexVar.kt	pass		
+controlStructures/forInCharSequenceWithIndex/forInStringWithIndexNotDestructured.kt	pass		
+controlStructures/forInCharSequenceWithIndex/forInStringWithIndexWithExplicitlyTypedIndexVariable.kt	pass		
+controlStructures/forInIterableWithIndex/forInEmptyListWithIndex.kt	pass		
+controlStructures/forInIterableWithIndex/forInIterableTypeParameterWithIndex.kt	pass		
+controlStructures/forInIterableWithIndex/forInIterableWithIndexCheckSideEffects.kt	pass		
+controlStructures/forInIterableWithIndex/forInIterableWithIndexNoElementVarCheckSideEffects.kt	pass		
+controlStructures/forInIterableWithIndex/forInIterableWithIndexNoIndexVarCheckSideEffects.kt	pass		
+controlStructures/forInIterableWithIndex/forInListWithIndex.kt	pass		
+controlStructures/forInIterableWithIndex/forInListWithIndexBreak.kt	pass		
+controlStructures/forInIterableWithIndex/forInListWithIndexBreakAndContinue.kt	pass		
+controlStructures/forInIterableWithIndex/forInListWithIndexContinue.kt	pass		
+controlStructures/forInIterableWithIndex/forInListWithIndexNameBasedDestructuringShortForm.kt	pass		
+controlStructures/forInIterableWithIndex/forInListWithIndexNoElementVar.kt	pass		
+controlStructures/forInIterableWithIndex/forInListWithIndexNoIndexVar.kt	pass		
+controlStructures/forInIterableWithIndex/forInListWithIndexWithExplicitlyTypedIndexVariable.kt	pass		
+controlStructures/forInSequenceWithIndex/forInEmptySequenceWithIndex.kt	pass		
+controlStructures/forInSequenceWithIndex/forInSequenceTypeParameterWithIndex.kt	pass		
+controlStructures/forInSequenceWithIndex/forInSequenceWithIndex.kt	pass		
+controlStructures/forInSequenceWithIndex/forInSequenceWithIndexBreakAndContinue.kt	pass		
+controlStructures/forInSequenceWithIndex/forInSequenceWithIndexCheckSideEffects.kt	pass		
+controlStructures/forInSequenceWithIndex/forInSequenceWithIndexNameBasedDestructuringShortForm.kt	pass		
+controlStructures/forInSequenceWithIndex/forInSequenceWithIndexNoElementVar.kt	pass		
+controlStructures/forInSequenceWithIndex/forInSequenceWithIndexNoElementVarCheckSideEffects.kt	pass		
+controlStructures/forInSequenceWithIndex/forInSequenceWithIndexNoIndexVar.kt	pass		
+controlStructures/forInSequenceWithIndex/forInSequenceWithIndexNoIndexVarCheckSideEffects.kt	pass		
+controlStructures/forInSequenceWithIndex/forInSequenceWithIndexWithExplicitlyTypedIndexVariable.kt	pass		
 controlStructures/forInSmartCastToArray.kt	pass		
 controlStructures/forLoopMemberExtensionAll.kt	pass		
 controlStructures/forLoopMemberExtensionHasNext.kt	pass		
@@ -1829,7 +1829,7 @@ coroutines/featureIntersection/callableReference/lambdaParameterUsed.kt	pass
 coroutines/featureIntersection/callableReference/longArgs.kt	pass		
 coroutines/featureIntersection/defaultExpect.kt	skip	LANGUAGE	
 coroutines/featureIntersection/delegate.kt	pass		
-coroutines/featureIntersection/destructuringInLambdas.kt	skip	LANGUAGE	
+coroutines/featureIntersection/destructuringInLambdas.kt	pass		
 coroutines/featureIntersection/funInterface.kt	pass		
 coroutines/featureIntersection/funInterface/kt47549.kt	pass		
 coroutines/featureIntersection/funInterface/kt47549_1.kt	pass		
@@ -1842,7 +1842,7 @@ coroutines/featureIntersection/overrideInInlineClass.kt	pass
 coroutines/featureIntersection/overrideInInnerClass.kt	pass		
 coroutines/featureIntersection/safeCallOnTwoReceivers.kt	pass		
 coroutines/featureIntersection/safeCallOnTwoReceiversLong.kt	pass		
-coroutines/featureIntersection/suspendDestructuringInLambdas.kt	skip	LANGUAGE	
+coroutines/featureIntersection/suspendDestructuringInLambdas.kt	pass		
 coroutines/featureIntersection/suspendFunctionAsSupertypeIsCheckWithArity.kt	skip	IGNORE_BACKEND: JVM_IR	
 coroutines/featureIntersection/suspendFunctionIsAs.kt	pass		
 coroutines/featureIntersection/suspendInlineSuspendFinally.kt	pass		
@@ -2029,7 +2029,7 @@ coroutines/innerSuspensionCalls.kt	pass
 coroutines/instanceOfContinuation.kt	pass		
 coroutines/intLikeVarSpilling/complicatedMerge.kt	pass		
 coroutines/intLikeVarSpilling/i2bResult.kt	pass		
-coroutines/intLikeVarSpilling/listThrowablePairInOneSlot.kt	skip	LANGUAGE	
+coroutines/intLikeVarSpilling/listThrowablePairInOneSlot.kt	pass		
 coroutines/intLikeVarSpilling/loadFromBooleanArray.kt	pass		
 coroutines/intLikeVarSpilling/loadFromByteArray.kt	pass		
 coroutines/intLikeVarSpilling/noVariableInTable.kt	pass		
@@ -2165,7 +2165,7 @@ coroutines/suspendFunctionAsCoroutine/inline.kt	pass
 coroutines/suspendFunctionAsCoroutine/inlineTwoReceivers.kt	pass		
 coroutines/suspendFunctionAsCoroutine/member.kt	pass		
 coroutines/suspendFunctionAsCoroutine/noinlineTwoReceivers.kt	pass		
-coroutines/suspendFunctionAsCoroutine/operators.kt	skip	LANGUAGE	
+coroutines/suspendFunctionAsCoroutine/operators.kt	pass		
 coroutines/suspendFunctionAsCoroutine/privateFunctions.kt	pass		
 coroutines/suspendFunctionAsCoroutine/privateInFile.kt	pass		
 coroutines/suspendFunctionAsCoroutine/returnNoSuspend.kt	pass		
@@ -2255,7 +2255,7 @@ cycles/cycle.kt	pass
 cycles/cycle_do.kt	pass		
 cycles/cycle_for.kt	pass		
 dataClasses/arrayParams.kt	pass		
-dataClasses/changingVarParam.kt	skip	LANGUAGE	
+dataClasses/changingVarParam.kt	pass		
 dataClasses/components/kt49812.kt	pass		
 dataClasses/components/kt49936.kt	pass		
 dataClasses/copy/constructorWithDefaultParam.kt	pass		
@@ -2377,7 +2377,7 @@ defaultArguments/implementedByFake2.kt	pass
 defaultArguments/implementedByFake3.kt	pass		
 defaultArguments/inheritedFromInterfaceViaAbstractSuperclass.kt	pass		
 defaultArguments/kt36853.kt	pass		
-defaultArguments/kt36853_fibonacci.kt	skip	LANGUAGE	
+defaultArguments/kt36853_fibonacci.kt	pass		
 defaultArguments/kt36853_nestedObject.kt	pass		
 defaultArguments/kt36853a.kt	pass		
 defaultArguments/kt46189.kt	pass		
@@ -2604,11 +2604,11 @@ delegation/withDefaultsMultipleFilesOrder.kt	pass
 destructuringDeclInLambdaParam/extensionComponents.kt	pass		
 destructuringDeclInLambdaParam/generic.kt	pass		
 destructuringDeclInLambdaParam/inline.kt	pass		
-destructuringDeclInLambdaParam/lambdaInLambda.kt	skip	LANGUAGE	
+destructuringDeclInLambdaParam/lambdaInLambda.kt	pass		
 destructuringDeclInLambdaParam/otherParameters.kt	pass		
 destructuringDeclInLambdaParam/simple.kt	pass		
-destructuringDeclInLambdaParam/stdlibUsages.kt	skip	LANGUAGE	
-destructuringDeclInLambdaParam/underscoreNames.kt	skip	LANGUAGE	
+destructuringDeclInLambdaParam/stdlibUsages.kt	pass		
+destructuringDeclInLambdaParam/underscoreNames.kt	pass		
 destructuringDeclInLambdaParam/withIndexed.kt	pass		
 devirtualization/anonymousObject.kt	pass		
 devirtualization/getter_looking_as_box_function.kt	pass		
@@ -2842,7 +2842,7 @@ evaluate/inJavaPackage.kt	pass
 evaluate/intOperations.kt	pass		
 evaluate/intrinsicConst/bitwiseOperations.kt	pass		
 evaluate/intrinsicConst/charConstructor.kt	pass		
-evaluate/intrinsicConst/companions.kt	skip	LANGUAGE	
+evaluate/intrinsicConst/companions.kt	pass		
 evaluate/intrinsicConst/constTrim.kt	pass		
 evaluate/intrinsicConst/enumName.kt	pass		
 evaluate/intrinsicConst/enumNameWithInit.kt	pass		
@@ -2997,9 +2997,9 @@ fakeOverride/function.kt	pass
 fakeOverride/internalFromFriendModule.kt	pass		
 fakeOverride/intersectionInLocal.kt	pass		
 fakeOverride/intersectionOverrideBetweenValAndVar.kt	pass		
-fakeOverride/kt40180.kt	skip	Java sources	
-fakeOverride/kt40180_2.kt	skip	Java sources	
-fakeOverride/kt40180_3.kt	skip	Java sources	
+fakeOverride/kt40180.kt	pass		
+fakeOverride/kt40180_2.kt	pass		
+fakeOverride/kt40180_3.kt	pass		
 fakeOverride/kt49371.kt	pass		
 fakeOverride/methodOfAnyFromInterface.kt	pass		
 fakeOverride/privateFakeOverrides0.kt	pass		
@@ -3038,9 +3038,9 @@ finally/tryLoopTry.kt	pass
 fir/anonymousOverrideWithDefaultInLocalOverridden.kt	pass		
 fir/anonymousOverrideWithDefaultInOverridden.kt	pass		
 fir/classCanNotBeCastedToVoid.kt	pass		
-fir/contextSensitiveResolution/basicExampleWithEnumAndWhens.kt	skip	LANGUAGE	
-fir/contextSensitiveResolution/eitherInTypePosition.kt	skip	LANGUAGE	
-fir/contextSensitiveResolution/otherExpressionKindsPosition.kt	skip	LANGUAGE	
+fir/contextSensitiveResolution/basicExampleWithEnumAndWhens.kt	pass		
+fir/contextSensitiveResolution/eitherInTypePosition.kt	pass		
+fir/contextSensitiveResolution/otherExpressionKindsPosition.kt	pass		
 fir/copyOnObject.kt	pass		
 fir/deserializedOptInDeprecated.kt	pass		
 fir/falsePositiveBoundSmartcast.kt	pass		
@@ -3063,7 +3063,7 @@ fir/sourceBinarySource.kt	pass
 fir/starProjectionLambdaNullReturn.kt	pass		
 fir/suppressedInvisibleReferenceQualifier.kt	pass		
 fir/toLong.kt	pass		
-fir/unnamedLocalVariable.kt	skip	LANGUAGE	
+fir/unnamedLocalVariable.kt	pass		
 fp/addSubDenormalDouble.kt	pass		
 fp/addSubDenormalFloat.kt	pass		
 fp/addSubZeroInfinityDouble.kt	pass		
@@ -3393,9 +3393,9 @@ inference/eagerLambdaAnalysisOnConstructorCall.kt	skip	LANGUAGE
 inference/eagerLambdaAnalysisSamAndLambda.kt	skip	LANGUAGE	
 inference/eagerLambdaAnalysisSuspendAndNotSuspend.kt	skip	LANGUAGE	
 inference/eagerLambdaAnalysisSuspendAndSam.kt	skip	LANGUAGE	
-inference/eagerLambdaAnalysisWithNoExpectedType.kt	skip	LANGUAGE	
+inference/eagerLambdaAnalysisWithNoExpectedType.kt	skip	IGNORE_BACKEND: JVM_IR	
 inference/earlierReifiedFix.kt	pass		
-inference/earlierReifiedFixFlexible.kt	skip	Java sources	
+inference/earlierReifiedFixFlexible.kt	pass		
 inference/earlyReturnInsideCrossinlineLambda.kt	pass		
 inference/ifWithAssignmentAndNothingBranch.kt	pass		
 inference/inferenceWithTypeVariableInsideCapturedType.kt	pass		
@@ -3767,7 +3767,7 @@ inline/loopWithInlinableCondition.kt	pass
 inline/metadataForPublicFunction.kt	pass		
 inline/multiDeclaration.kt	pass		
 inline/multipleInheritanceClash.kt	skip	LANGUAGE	
-inline/nameBasedDestructuring.kt	skip	LANGUAGE	
+inline/nameBasedDestructuring.kt	pass		
 inline/nestedLabelsInlinedClashingAtFunctionsWithClosure.kt	pass		
 inline/noInlineLambda.kt	pass		
 inline/operators.kt	pass		
@@ -4047,7 +4047,7 @@ inlineClasses/conformToComparableAndCallInterfaceMethod.kt	pass
 inlineClasses/conformToComparableAndCallInterfaceMethodGeneric.kt	pass		
 inlineClasses/constructorCallableReference.kt	pass		
 inlineClasses/constructorCallableReferenceGeneric.kt	pass		
-inlineClasses/contextParameterPropertyDeserialization.kt	skip	LANGUAGE	
+inlineClasses/contextParameterPropertyDeserialization.kt	pass		
 inlineClasses/contextsAndAccessors/accessPrivateInlineClassCompanionMethod.kt	pass		
 inlineClasses/contextsAndAccessors/accessPrivateInlineClassCompanionMethod2.kt	pass		
 inlineClasses/contextsAndAccessors/accessPrivateInlineClassCompanionMethod2Generic.kt	pass		
@@ -4408,7 +4408,7 @@ inlineClasses/kt38680b.kt	pass
 inlineClasses/kt38680bGeneric.kt	pass		
 inlineClasses/kt44141.kt	pass		
 inlineClasses/kt44867.kt	pass		
-inlineClasses/kt44978.kt	skip	LANGUAGE	
+inlineClasses/kt44978.kt	pass		
 inlineClasses/kt45084.kt	pass		
 inlineClasses/kt45084Generic.kt	pass		
 inlineClasses/kt45991.kt	pass		
@@ -4889,7 +4889,7 @@ ktype/nonReified_reifiedUpperBound.kt	pass
 labels/controlLabelClashesWithFuncitonName.kt	pass		
 labels/infixCallLabelling.kt	pass		
 labels/labelOnExpression.kt	pass		
-labels/labeledDeclarations.kt	skip	LANGUAGE	
+labels/labeledDeclarations.kt	pass		
 labels/nestedInlineLabels.kt	pass		
 labels/nestedLabelsInlinedClashing.kt	pass		
 labels/nestedLabelsInlinedClashingAtFunctionsWithClosure.kt	skip	IGNORE_BACKEND: JVM_IR	
@@ -5011,12 +5011,12 @@ lower/forLoopsLowering/lists.kt	pass
 lower/forLoopsLowering/listsCME.kt	pass		
 lower/forLoopsLowering/nested.kt	pass		
 lower/forLoopsLowering/progressions.kt	pass		
-lower/forLoopsLowering/reversed.kt	skip	LANGUAGE	
+lower/forLoopsLowering/reversed.kt	pass		
 lower/forLoopsLowering/reversedCharProgression.kt	pass		
 lower/forLoopsLowering/sequences.kt	pass		
 lower/forLoopsLowering/vars.kt	pass		
-lower/forLoopsLowering/withIndex.kt	skip	LANGUAGE	
-lower/forLoopsLowering/withIndexUInt.kt	skip	LANGUAGE	
+lower/forLoopsLowering/withIndex.kt	pass		
+lower/forLoopsLowering/withIndexUInt.kt	pass		
 lower/localDelegatedProperty.kt	pass		
 mangling/internal.kt	pass		
 mangling/internalOverride.kt	pass		
@@ -5029,75 +5029,75 @@ mixedNamedPosition/defaults.kt	pass
 mixedNamedPosition/simple.kt	pass		
 mixedNamedPosition/varargs.kt	pass		
 mixedNamedPosition/varargsEvaluationOrder.kt	pass		
-multiDecl/ComplexInitializer.kt	skip	LANGUAGE	
-multiDecl/SimpleVals.kt	skip	LANGUAGE	
-multiDecl/SimpleValsExtensions.kt	skip	LANGUAGE	
-multiDecl/SimpleVarsExtensions.kt	skip	LANGUAGE	
-multiDecl/UnderscoreNames.kt	skip	LANGUAGE	
-multiDecl/ValCapturedInFunctionLiteral.kt	skip	LANGUAGE	
-multiDecl/ValCapturedInLocalFunction.kt	skip	LANGUAGE	
-multiDecl/ValCapturedInObjectLiteral.kt	skip	LANGUAGE	
-multiDecl/VarCapturedInFunctionLiteral.kt	skip	LANGUAGE	
-multiDecl/VarCapturedInLocalFunction.kt	skip	LANGUAGE	
-multiDecl/VarCapturedInObjectLiteral.kt	skip	LANGUAGE	
-multiDecl/component.kt	skip	LANGUAGE	
-multiDecl/forIterator/MultiDeclFor.kt	skip	LANGUAGE	
-multiDecl/forIterator/MultiDeclForComponentExtensions.kt	skip	LANGUAGE	
-multiDecl/forIterator/MultiDeclForComponentMemberExtensions.kt	skip	LANGUAGE	
-multiDecl/forIterator/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	skip	LANGUAGE	
-multiDecl/forIterator/MultiDeclForValCaptured.kt	skip	LANGUAGE	
-multiDecl/forIterator/longIterator/MultiDeclForComponentExtensions.kt	skip	LANGUAGE	
-multiDecl/forIterator/longIterator/MultiDeclForComponentExtensionsValCaptured.kt	skip	LANGUAGE	
-multiDecl/forIterator/longIterator/MultiDeclForComponentMemberExtensions.kt	skip	LANGUAGE	
-multiDecl/forIterator/longIterator/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	skip	LANGUAGE	
-multiDecl/forRange/MultiDeclFor.kt	skip	LANGUAGE	
-multiDecl/forRange/MultiDeclForComponentExtensions.kt	skip	LANGUAGE	
-multiDecl/forRange/MultiDeclForComponentMemberExtensions.kt	skip	LANGUAGE	
-multiDecl/forRange/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	skip	LANGUAGE	
-multiDecl/forRange/MultiDeclForValCaptured.kt	skip	LANGUAGE	
-multiDecl/forRange/UnderscoreNames.kt	skip	LANGUAGE	
-multiDecl/forRange/UnderscoreNamesDontCallComponent.kt	skip	LANGUAGE	
-multiDecl/forRange/explicitRangeTo/MultiDeclFor.kt	skip	LANGUAGE	
-multiDecl/forRange/explicitRangeTo/MultiDeclForComponentExtensions.kt	skip	LANGUAGE	
-multiDecl/forRange/explicitRangeTo/MultiDeclForComponentMemberExtensions.kt	skip	LANGUAGE	
-multiDecl/forRange/explicitRangeTo/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	skip	LANGUAGE	
-multiDecl/forRange/explicitRangeTo/MultiDeclForValCaptured.kt	skip	LANGUAGE	
-multiDecl/forRange/explicitRangeTo/int/MultiDeclForComponentExtensions.kt	skip	LANGUAGE	
-multiDecl/forRange/explicitRangeTo/int/MultiDeclForComponentExtensionsValCaptured.kt	skip	LANGUAGE	
-multiDecl/forRange/explicitRangeTo/int/MultiDeclForComponentMemberExtensions.kt	skip	LANGUAGE	
-multiDecl/forRange/explicitRangeTo/int/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	skip	LANGUAGE	
-multiDecl/forRange/explicitRangeTo/long/MultiDeclForComponentExtensions.kt	skip	LANGUAGE	
-multiDecl/forRange/explicitRangeTo/long/MultiDeclForComponentExtensionsValCaptured.kt	skip	LANGUAGE	
-multiDecl/forRange/explicitRangeTo/long/MultiDeclForComponentMemberExtensions.kt	skip	LANGUAGE	
-multiDecl/forRange/explicitRangeTo/long/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	skip	LANGUAGE	
-multiDecl/forRange/explicitRangeToWithDot/MultiDeclFor.kt	skip	LANGUAGE	
-multiDecl/forRange/explicitRangeToWithDot/MultiDeclForComponentExtensions.kt	skip	LANGUAGE	
-multiDecl/forRange/explicitRangeToWithDot/MultiDeclForComponentMemberExtensions.kt	skip	LANGUAGE	
-multiDecl/forRange/explicitRangeToWithDot/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	skip	LANGUAGE	
-multiDecl/forRange/explicitRangeToWithDot/MultiDeclForValCaptured.kt	skip	LANGUAGE	
-multiDecl/forRange/explicitRangeToWithDot/int/MultiDeclForComponentExtensions.kt	skip	LANGUAGE	
-multiDecl/forRange/explicitRangeToWithDot/int/MultiDeclForComponentExtensionsValCaptured.kt	skip	LANGUAGE	
-multiDecl/forRange/explicitRangeToWithDot/int/MultiDeclForComponentMemberExtensions.kt	skip	LANGUAGE	
-multiDecl/forRange/explicitRangeToWithDot/int/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	skip	LANGUAGE	
+multiDecl/ComplexInitializer.kt	pass		
+multiDecl/SimpleVals.kt	pass		
+multiDecl/SimpleValsExtensions.kt	pass		
+multiDecl/SimpleVarsExtensions.kt	pass		
+multiDecl/UnderscoreNames.kt	pass		
+multiDecl/ValCapturedInFunctionLiteral.kt	pass		
+multiDecl/ValCapturedInLocalFunction.kt	pass		
+multiDecl/ValCapturedInObjectLiteral.kt	pass		
+multiDecl/VarCapturedInFunctionLiteral.kt	pass		
+multiDecl/VarCapturedInLocalFunction.kt	pass		
+multiDecl/VarCapturedInObjectLiteral.kt	pass		
+multiDecl/component.kt	pass		
+multiDecl/forIterator/MultiDeclFor.kt	pass		
+multiDecl/forIterator/MultiDeclForComponentExtensions.kt	pass		
+multiDecl/forIterator/MultiDeclForComponentMemberExtensions.kt	pass		
+multiDecl/forIterator/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	pass		
+multiDecl/forIterator/MultiDeclForValCaptured.kt	pass		
+multiDecl/forIterator/longIterator/MultiDeclForComponentExtensions.kt	pass		
+multiDecl/forIterator/longIterator/MultiDeclForComponentExtensionsValCaptured.kt	pass		
+multiDecl/forIterator/longIterator/MultiDeclForComponentMemberExtensions.kt	pass		
+multiDecl/forIterator/longIterator/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	pass		
+multiDecl/forRange/MultiDeclFor.kt	pass		
+multiDecl/forRange/MultiDeclForComponentExtensions.kt	pass		
+multiDecl/forRange/MultiDeclForComponentMemberExtensions.kt	pass		
+multiDecl/forRange/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	pass		
+multiDecl/forRange/MultiDeclForValCaptured.kt	pass		
+multiDecl/forRange/UnderscoreNames.kt	pass		
+multiDecl/forRange/UnderscoreNamesDontCallComponent.kt	pass		
+multiDecl/forRange/explicitRangeTo/MultiDeclFor.kt	pass		
+multiDecl/forRange/explicitRangeTo/MultiDeclForComponentExtensions.kt	pass		
+multiDecl/forRange/explicitRangeTo/MultiDeclForComponentMemberExtensions.kt	pass		
+multiDecl/forRange/explicitRangeTo/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	pass		
+multiDecl/forRange/explicitRangeTo/MultiDeclForValCaptured.kt	pass		
+multiDecl/forRange/explicitRangeTo/int/MultiDeclForComponentExtensions.kt	pass		
+multiDecl/forRange/explicitRangeTo/int/MultiDeclForComponentExtensionsValCaptured.kt	pass		
+multiDecl/forRange/explicitRangeTo/int/MultiDeclForComponentMemberExtensions.kt	pass		
+multiDecl/forRange/explicitRangeTo/int/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	pass		
+multiDecl/forRange/explicitRangeTo/long/MultiDeclForComponentExtensions.kt	pass		
+multiDecl/forRange/explicitRangeTo/long/MultiDeclForComponentExtensionsValCaptured.kt	pass		
+multiDecl/forRange/explicitRangeTo/long/MultiDeclForComponentMemberExtensions.kt	pass		
+multiDecl/forRange/explicitRangeTo/long/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	pass		
+multiDecl/forRange/explicitRangeToWithDot/MultiDeclFor.kt	pass		
+multiDecl/forRange/explicitRangeToWithDot/MultiDeclForComponentExtensions.kt	pass		
+multiDecl/forRange/explicitRangeToWithDot/MultiDeclForComponentMemberExtensions.kt	pass		
+multiDecl/forRange/explicitRangeToWithDot/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	pass		
+multiDecl/forRange/explicitRangeToWithDot/MultiDeclForValCaptured.kt	pass		
+multiDecl/forRange/explicitRangeToWithDot/int/MultiDeclForComponentExtensions.kt	pass		
+multiDecl/forRange/explicitRangeToWithDot/int/MultiDeclForComponentExtensionsValCaptured.kt	pass		
+multiDecl/forRange/explicitRangeToWithDot/int/MultiDeclForComponentMemberExtensions.kt	pass		
+multiDecl/forRange/explicitRangeToWithDot/int/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	pass		
 multiDecl/forRange/explicitRangeToWithDot/long/MultiDeclForComponentExtensions.kt	pass		
-multiDecl/forRange/explicitRangeToWithDot/long/MultiDeclForComponentExtensionsValCaptured.kt	skip	LANGUAGE	
-multiDecl/forRange/explicitRangeToWithDot/long/MultiDeclForComponentMemberExtensions.kt	skip	LANGUAGE	
-multiDecl/forRange/explicitRangeToWithDot/long/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	skip	LANGUAGE	
-multiDecl/forRange/int/MultiDeclForComponentExtensions.kt	skip	LANGUAGE	
-multiDecl/forRange/int/MultiDeclForComponentExtensionsValCaptured.kt	skip	LANGUAGE	
-multiDecl/forRange/int/MultiDeclForComponentMemberExtensions.kt	skip	LANGUAGE	
-multiDecl/forRange/int/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	skip	LANGUAGE	
-multiDecl/forRange/long/MultiDeclForComponentExtensions.kt	skip	LANGUAGE	
-multiDecl/forRange/long/MultiDeclForComponentExtensionsValCaptured.kt	skip	LANGUAGE	
-multiDecl/forRange/long/MultiDeclForComponentMemberExtensions.kt	skip	LANGUAGE	
-multiDecl/forRange/long/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	skip	LANGUAGE	
+multiDecl/forRange/explicitRangeToWithDot/long/MultiDeclForComponentExtensionsValCaptured.kt	pass		
+multiDecl/forRange/explicitRangeToWithDot/long/MultiDeclForComponentMemberExtensions.kt	pass		
+multiDecl/forRange/explicitRangeToWithDot/long/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	pass		
+multiDecl/forRange/int/MultiDeclForComponentExtensions.kt	pass		
+multiDecl/forRange/int/MultiDeclForComponentExtensionsValCaptured.kt	pass		
+multiDecl/forRange/int/MultiDeclForComponentMemberExtensions.kt	pass		
+multiDecl/forRange/int/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	pass		
+multiDecl/forRange/long/MultiDeclForComponentExtensions.kt	pass		
+multiDecl/forRange/long/MultiDeclForComponentExtensionsValCaptured.kt	pass		
+multiDecl/forRange/long/MultiDeclForComponentMemberExtensions.kt	pass		
+multiDecl/forRange/long/MultiDeclForComponentMemberExtensionsInExtensionFunction.kt	pass		
 multiDecl/kt9828_hashMap.kt	pass		
 multiDecl/nameBasedDestructuringFullForm.kt	pass		
-multiDecl/nameBasedDestructuringShortForm.kt	skip	LANGUAGE	
-multiDecl/nameBasedDestructuringUnderscoreWithRenaming.kt	skip	LANGUAGE	
+multiDecl/nameBasedDestructuringShortForm.kt	pass		
+multiDecl/nameBasedDestructuringUnderscoreWithRenaming.kt	pass		
 multiDecl/positionalDestructuringFullForm.kt	pass		
 multiDecl/positionalDestructuringShortForm.kt	pass		
-multiDecl/returnInElvis.kt	skip	LANGUAGE	
+multiDecl/returnInElvis.kt	pass		
 multiplatform/k2/actualInnerClassesFirMemberMapping.kt	skip	LANGUAGE	
 multiplatform/k2/aliasSuperTypeInLazy.kt	skip	LANGUAGE	
 multiplatform/k2/annotations/deprecatedAnnotationOnlyOnActual_useInCommon.kt	skip	LANGUAGE	
@@ -5318,17 +5318,17 @@ multiplatform/k2/numericExpectClassAnnotations.kt	skip	TARGET_BACKEND: NATIVE
 multiplatform/k2/privateConstructorWithDefaults.kt	skip	LANGUAGE	
 multiplatform/k2/regularAndDeprecatedOverloads.kt	skip	LANGUAGE	
 multiplatform/k2/starImportOfExpectEnumWithActualTypeAlias.kt	skip	LANGUAGE	
-nameBasedDestructuring/fakeOverridenFunctionReturnsDataClass.kt	skip	LANGUAGE	
+nameBasedDestructuring/fakeOverridenFunctionReturnsDataClass.kt	pass		
 nameBasedDestructuring/fullForm.kt	pass		
 nameBasedDestructuring/fullFormExtraPropType.kt	pass		
 nameBasedDestructuring/fullFormFromSmartCast.kt	pass		
 nameBasedDestructuring/fullFormGenericBounds.kt	pass		
 nameBasedDestructuring/fullFormLoopsAndLambdas.kt	pass		
-nameBasedDestructuring/shortForm.kt	skip	LANGUAGE	
-nameBasedDestructuring/shortFormExtraPropType.kt	skip	LANGUAGE	
-nameBasedDestructuring/shortFormFromSmartCast.kt	skip	LANGUAGE	
-nameBasedDestructuring/shortFormGenericBounds.kt	skip	LANGUAGE	
-nameBasedDestructuring/shortFormLoopsAndLambdas.kt	skip	LANGUAGE	
+nameBasedDestructuring/shortForm.kt	pass		
+nameBasedDestructuring/shortFormExtraPropType.kt	pass		
+nameBasedDestructuring/shortFormFromSmartCast.kt	pass		
+nameBasedDestructuring/shortFormGenericBounds.kt	pass		
+nameBasedDestructuring/shortFormLoopsAndLambdas.kt	pass		
 nameClashes/constructorLocalVar.kt	pass		
 nonLocalReturns/kt9644let.kt	pass		
 nonLocalReturns/localReturnInsideProperty.kt	pass		
@@ -5362,9 +5362,9 @@ objects/anonymousObjectPropertyInitialization.kt	pass
 objects/anonymousObjectReturnsFromTopLevelFun.kt	pass		
 objects/classCallsProtectedInheritedByCompanion.kt	pass		
 objects/classCompanion.kt	pass		
-objects/companionObjectAccess/companionInitOrderWithSuperclassCrossModule.kt	skip	LANGUAGE	
-objects/companionObjectAccess/companionObjectInitOrderWithSuperclass.kt	skip	LANGUAGE	
-objects/companionObjectAccess/companionObjectInitOrderWithSuperinterface.kt	skip	LANGUAGE	
+objects/companionObjectAccess/companionInitOrderWithSuperclassCrossModule.kt	pass		
+objects/companionObjectAccess/companionObjectInitOrderWithSuperclass.kt	pass		
+objects/companionObjectAccess/companionObjectInitOrderWithSuperinterface.kt	pass		
 objects/companionObjectAccess/kt27117.kt	pass		
 objects/companionObjectAccess/kt27117_lv12.kt	pass		
 objects/companionObjectAccess/kt27117_lv13.kt	pass		
@@ -5643,7 +5643,7 @@ primitiveTypes/numberToChar/superCallToClass.kt	pass
 primitiveTypes/numberToChar/superCallToInterface.kt	pass		
 primitiveTypes/numberToChar/superCallToNumber.kt	pass		
 primitiveTypes/rangeTo.kt	pass		
-primitiveTypes/reassignDestructured.kt	skip	LANGUAGE	
+primitiveTypes/reassignDestructured.kt	pass		
 primitiveTypes/smartCastOnNullableDoubleIdentityEquals.kt	pass		
 primitiveTypes/stringEqualsHashCodeToString.kt	pass		
 primitiveTypes/substituteIntForGeneric.kt	pass		
@@ -5663,7 +5663,7 @@ privateConstructors/withDefault.kt	pass
 privateConstructors/withLinkedClasses.kt	pass		
 privateConstructors/withLinkedObjects.kt	pass		
 privateConstructors/withVarargs.kt	pass		
-properties/PrivatePropertyOfComplexGenericFunctionType.kt	skip	LANGUAGE	
+properties/PrivatePropertyOfComplexGenericFunctionType.kt	pass		
 properties/PrivatePropertyOfGenericContravariantFunctionType.kt	pass		
 properties/PrivatePropertyOfGenericCovariantFunctionType.kt	pass		
 properties/accessToPrivateProperty.kt	pass		
@@ -5957,8 +5957,8 @@ ranges/forInCharSequenceLengthDecreasedInLoopBody.kt	pass
 ranges/forInCharSequenceLengthIncreasedInLoopBody.kt	pass		
 ranges/forInCharSequenceWithCustomIterator.kt	pass		
 ranges/forInCharSequenceWithMultipleGetFunctions.kt	pass		
-ranges/forInCustomCharSequence.kt	skip	LANGUAGE	
-ranges/forInCustomIterable.kt	skip	LANGUAGE	
+ranges/forInCustomCharSequence.kt	pass		
+ranges/forInCustomIterable.kt	pass		
 ranges/forInDoubleRangeWithCustomIterator.kt	pass		
 ranges/forInDownTo/forInDownToWithPossibleUnderflow.kt	pass		
 ranges/forInDownTo/forInSumDownToSum.kt	pass		
@@ -5994,21 +5994,21 @@ ranges/forInIndices/kt43159_ArrayUpperBound.kt	skip	IGNORE_BACKEND: JVM_IR
 ranges/forInIndices/kt43159_GenericArray.kt	pass		
 ranges/forInIntRangeToConstWithBreak.kt	pass		
 ranges/forInIntRangeToConstWithContinue.kt	pass		
-ranges/forInProgressionWithIndex/forInDownToWithIndex.kt	skip	LANGUAGE	
-ranges/forInProgressionWithIndex/forInIndicesWithIndex.kt	skip	LANGUAGE	
-ranges/forInProgressionWithIndex/forInRangeToWithIndex.kt	skip	LANGUAGE	
-ranges/forInProgressionWithIndex/forInReversedStepWithIndex.kt	skip	LANGUAGE	
-ranges/forInProgressionWithIndex/forInReversedWithIndex.kt	skip	LANGUAGE	
-ranges/forInProgressionWithIndex/forInStepReversedWithIndex.kt	skip	LANGUAGE	
-ranges/forInProgressionWithIndex/forInStepWithIndex.kt	skip	LANGUAGE	
-ranges/forInProgressionWithIndex/forInUntilWithIndex.kt	skip	LANGUAGE	
-ranges/forInProgressionWithIndex/forInWithIndexBreakAndContinue.kt	skip	LANGUAGE	
-ranges/forInProgressionWithIndex/forInWithIndexNoIndexOrElementVar.kt	skip	LANGUAGE	
-ranges/forInProgressionWithIndex/forInWithIndexNotDestructured.kt	skip	LANGUAGE	
-ranges/forInProgressionWithIndex/forInWithIndexReversed.kt	skip	LANGUAGE	
-ranges/forInProgressionWithIndex/forInWithIndexWithDestructuringInLoop.kt	skip	LANGUAGE	
-ranges/forInProgressionWithIndex/forInWithIndexWithIndex.kt	skip	LANGUAGE	
-ranges/forInProgressionWithIndex/kt42909.kt	skip	LANGUAGE	
+ranges/forInProgressionWithIndex/forInDownToWithIndex.kt	pass		
+ranges/forInProgressionWithIndex/forInIndicesWithIndex.kt	pass		
+ranges/forInProgressionWithIndex/forInRangeToWithIndex.kt	pass		
+ranges/forInProgressionWithIndex/forInReversedStepWithIndex.kt	pass		
+ranges/forInProgressionWithIndex/forInReversedWithIndex.kt	pass		
+ranges/forInProgressionWithIndex/forInStepReversedWithIndex.kt	pass		
+ranges/forInProgressionWithIndex/forInStepWithIndex.kt	pass		
+ranges/forInProgressionWithIndex/forInUntilWithIndex.kt	pass		
+ranges/forInProgressionWithIndex/forInWithIndexBreakAndContinue.kt	pass		
+ranges/forInProgressionWithIndex/forInWithIndexNoIndexOrElementVar.kt	pass		
+ranges/forInProgressionWithIndex/forInWithIndexNotDestructured.kt	pass		
+ranges/forInProgressionWithIndex/forInWithIndexReversed.kt	pass		
+ranges/forInProgressionWithIndex/forInWithIndexWithDestructuringInLoop.kt	pass		
+ranges/forInProgressionWithIndex/forInWithIndexWithIndex.kt	pass		
+ranges/forInProgressionWithIndex/kt42909.kt	pass		
 ranges/forInRangeLiteralWithMixedTypeBounds.kt	pass		
 ranges/forInRangeWithImplicitReceiver.kt	pass		
 ranges/forInReversed/ForInReversedReversedRange.kt	pass		
@@ -6096,7 +6096,7 @@ ranges/literal/simpleRange.kt	pass
 ranges/literal/simpleRangeWithNonConstantEnds.kt	pass		
 ranges/literal/simpleSteppedDownTo.kt	pass		
 ranges/literal/simpleSteppedRange.kt	pass		
-ranges/multiAssignmentIterationOverIntRange.kt	skip	LANGUAGE	
+ranges/multiAssignmentIterationOverIntRange.kt	pass		
 ranges/nullableLoopParameter/progressionExpression.kt	pass		
 ranges/nullableLoopParameter/rangeExpression.kt	pass		
 ranges/nullableLoopParameter/rangeLiteral.kt	pass		
@@ -6678,7 +6678,7 @@ reflection/typeOf/js/multipleModules.kt	skip	TARGET_BACKEND: JS_IR
 reflection/typeOf/js/typeOfCapturedStar.kt	skip	TARGET_BACKEND: JS_IR	
 reflection/typeOf/js/typeOfReifiedUnit.kt	skip	TARGET_BACKEND: JS_IR	
 reflection/typeOf/ktype1_anonymousObject.kt	skip	DONT_TARGET_EXACT_BACKEND: JVM_IR	
-reflection/typeOf/localClass.kt	skip	LANGUAGE	
+reflection/typeOf/localClass.kt	pass		
 reflection/typeOf/manyTypeArguments.kt	pass		
 reflection/typeOf/multiModuleNullCheck.kt	pass		
 reflection/typeOf/multipleLayers.kt	pass		
@@ -6704,7 +6704,7 @@ reflection/typeOf/nonReifiedTypeParameters/upperBoundUsesOuterClassParameter.kt	
 reflection/typeOf/nonReifiedTypeParameters/upperBounds.kt	pass		
 reflection/typeOf/reifiedAsNestedArgument.kt	pass		
 reflection/typeOf/typeAliasedType.kt	pass		
-reflection/typeOf/typeOfCapturedStar.kt	skip	LANGUAGE	
+reflection/typeOf/typeOfCapturedStar.kt	pass		
 reflection/types/innerGenericArguments.kt	pass		
 reflection/types/typeArguments.kt	pass		
 reflection/types/useSiteVariance.kt	pass		
@@ -6717,7 +6717,7 @@ regressions/commonSupertypeContravariant2.kt	pass
 regressions/dataClassInInlineFunctionWithTypeParameters.kt	pass		
 regressions/dataClassInRegularFunctionWithTypeParameters.kt	pass		
 regressions/directInvokeDestructuring.kt	pass		
-regressions/directInvokeNameBasedDestructuring.kt	skip	LANGUAGE	
+regressions/directInvokeNameBasedDestructuring.kt	pass		
 regressions/dontCaptureTypesWithTypeVariables.kt	pass		
 regressions/doubleMerge.kt	pass		
 regressions/floatMerge.kt	pass		
@@ -6765,8 +6765,8 @@ regressions/kt57487.kt	pass
 regressions/kt5786_privateWithDefault.kt	pass		
 regressions/kt5953.kt	pass		
 regressions/kt6153.kt	pass		
-regressions/kt6434.kt	skip	LANGUAGE	
-regressions/kt6434_2.kt	skip	LANGUAGE	
+regressions/kt6434.kt	pass		
+regressions/kt6434_2.kt	pass		
 regressions/kt68727.kt	pass		
 regressions/kt71119.kt	pass		
 regressions/kt7401.kt	pass		
@@ -6873,7 +6873,7 @@ sam/constructors/suspendSamConstructorAdaptation.kt	pass
 sam/funInterfaceExtendsSuspendFunction.kt	pass		
 sam/funInterfaceExtendsSuspendFunction2.kt	pass		
 sam/inProjectedSam.kt	pass		
-sam/kt17765.kt	skip	Java sources	
+sam/kt17765.kt	pass		
 sam/kt51821.kt	pass		
 sam/kt56188.kt	pass		
 sam/kt59858.kt	pass		
@@ -6971,7 +6971,7 @@ smartCasts/kt44942.kt	pass
 smartCasts/kt52432.kt	pass		
 smartCasts/kt72391.kt	pass		
 smartCasts/lambdaArgumentWithoutType.kt	pass		
-smartCasts/multipleSmartCast.kt	skip	LANGUAGE	
+smartCasts/multipleSmartCast.kt	pass		
 smartCasts/negativesmartCastAugmentedAssignment.kt	pass		
 smartCasts/nullSmartCast.kt	pass		
 smartCasts/propertyInitializationAfterSmartCast.kt	pass		
@@ -7020,21 +7020,21 @@ storeStackBeforeInline/primitiveMerge.kt	pass
 storeStackBeforeInline/simple.kt	pass		
 storeStackBeforeInline/unreachableMarker.kt	pass		
 storeStackBeforeInline/withLambda.kt	pass		
-strictEquals/abstractBound.kt	skip	LANGUAGE	
-strictEquals/crossModuleInheritance.kt	skip	LANGUAGE	
-strictEquals/dataClass.kt	skip	LANGUAGE	
-strictEquals/dataObject.kt	skip	LANGUAGE	
-strictEquals/delegated.kt	skip	LANGUAGE	
-strictEquals/directEqualsCall.kt	skip	LANGUAGE	
+strictEquals/abstractBound.kt	pass		
+strictEquals/crossModuleInheritance.kt	pass		
+strictEquals/dataClass.kt	pass		
+strictEquals/dataObject.kt	pass		
+strictEquals/delegated.kt	pass		
+strictEquals/directEqualsCall.kt	pass		
 strictEquals/fullValueClass.kt	skip	LANGUAGE	
-strictEquals/generic.kt	skip	LANGUAGE	
-strictEquals/implicitInvoke.kt	skip	LANGUAGE	
-strictEquals/inheritedExplicit.kt	skip	LANGUAGE	
-strictEquals/inheritedImplicit.kt	skip	LANGUAGE	
-strictEquals/nullableLhs.kt	skip	LANGUAGE	
-strictEquals/referenceEqualityGuard.kt	skip	LANGUAGE	
-strictEquals/simple.kt	skip	LANGUAGE	
-strictEquals/typealiasInBound.kt	skip	LANGUAGE	
+strictEquals/generic.kt	pass		
+strictEquals/implicitInvoke.kt	pass		
+strictEquals/inheritedExplicit.kt	pass		
+strictEquals/inheritedImplicit.kt	pass		
+strictEquals/nullableLhs.kt	pass		
+strictEquals/referenceEqualityGuard.kt	pass		
+strictEquals/simple.kt	pass		
+strictEquals/typealiasInBound.kt	pass		
 stringTrim/stringTrim.kt	pass		
 strings/MultiDollarInterpolation.kt	pass		
 strings/charSequenceGet.kt	pass		
@@ -7431,7 +7431,7 @@ vararg/varargInTailrec.kt	pass
 vararg/varargsAndFunctionLiterals.kt	pass		
 versionOverloads/basicWrappers.kt	pass		
 versionOverloads/callableRefDefault.kt	pass		
-versionOverloads/companions.kt	skip	LANGUAGE	
+versionOverloads/companions.kt	pass		
 versionOverloads/comparableVersionDefaults.kt	pass		
 versionOverloads/contextParameters.kt	pass		
 versionOverloads/contracts.kt	pass		
@@ -7448,7 +7448,7 @@ versionOverloads/genericBoundsAndDefaults.kt	pass
 versionOverloads/genericCallableReferences.kt	pass		
 versionOverloads/genericInnerSecondaryConstructor.kt	pass		
 versionOverloads/genericReturnCombinations.kt	pass		
-versionOverloads/generics.kt	skip	LANGUAGE	
+versionOverloads/generics.kt	pass		
 versionOverloads/handWrittenDeprecated.kt	pass		
 versionOverloads/inlineTrailingLambda.kt	pass		
 versionOverloads/innerSecondaryConstructor.kt	pass		

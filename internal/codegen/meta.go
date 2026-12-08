@@ -64,6 +64,14 @@ func (g *gen) writeMetadata() {
 			}
 			g.annotateMeta(c, h)
 		}
+		if cd.Local {
+			// The serialization plugin's companion and $serializer.
+			for _, m := range cd.Members {
+				if nd, ok := m.(*syntax.ClassDecl); ok && nd.Sym != nil && (nd.Synthetic || nd.Generated) {
+					visit(nd)
+				}
+			}
+		}
 	}
 }
 
@@ -83,6 +91,9 @@ func (g *gen) inlineXI(h kmeta.Header, xi int) kmeta.Header {
 }
 
 func (g *gen) annotateMeta(c *cf.Class, h kmeta.Header) {
+	if g.shared != nil && g.shared.opts.PreRelease {
+		h.XI |= kmeta.XIPreRelease
+	}
 	ints := func(vs []int) cf.ElementValue {
 		ev := cf.ElementValue{Tag: '['}
 		for _, v := range vs {
@@ -205,6 +216,9 @@ func classID(c *types.ClassSym) string {
 		return c.KotlinName
 	case c.Func:
 		return "kotlin/Function" + strconv.Itoa(len(c.TypeParams)-1)
+	case c.Local && !c.Anonymous:
+		// Its JVM name, whose '$'s mark it local, also in a class.
+		return c.Name
 	case c.Outer != nil:
 		// The simple name, which may start with $: Point$$serializer's
 		// is $serializer.
@@ -212,9 +226,14 @@ func classID(c *types.ClassSym) string {
 		if i > 0 && c.Name[i-1] == '$' {
 			i--
 		}
+		if c.Outer.Local && !c.Outer.Anonymous {
+			// In a local class, whose id is its JVM name, kotlinc writes
+			// a $ of the simple name as a dot: L..serializer.
+			return classID(c.Outer) + "." + strings.ReplaceAll(c.Name[i+1:], "$", ".")
+		}
 		return classID(c.Outer) + "." + c.Name[i+1:]
 	}
-	if k, ok := kotlinOfJava[c.Name]; ok {
+	if k, ok := kotlinOfJava[c.Name]; ok && !c.JavaItself {
 		return k
 	}
 	if c.External {
@@ -312,6 +331,12 @@ func (s *metaScope) typ(t types.Type) *kmeta.Type {
 		}
 	case t.K == types.Class:
 		kt.Class = classID(t.C)
+		if n, ok := strings.CutPrefix(kt.Class, "kotlin/reflect/KComposable"); ok {
+			// A reference to a composable function's type, which
+			// Compose's compiler plugin writes as the KFunctionN
+			// annotated @Composable.
+			kt.Class, kt.Composable = "kotlin/reflect/K"+n, true
+		}
 		kt.ExtFunc = t.E && t.C.Func
 		if t.C.Func {
 			kt.Contexts = int(t.X)
@@ -469,6 +494,9 @@ func (s *metaScope) params(ps []*types.VarSym, decls []*syntax.Param) []*kmeta.P
 		if p.Vararg {
 			kp.Vararg = s.typ(types.VarargElem(p.Type))
 		}
+		if b := p.EqualityBound; b != nil && b.K != types.Invalid {
+			kp.EqualityBound = s.typ(*b)
+		}
 		out[i] = kp
 	}
 	return out
@@ -505,6 +533,8 @@ func (g *gen) funMeta(s *metaScope, fd *syntax.FunDecl, owner *types.ClassSym) *
 		Params:     s.params(sym.Params, fd.Params),
 		Ret:        s.typ(sym.Ret),
 		JVM:        kmeta.JVMSig{Name: sym.JVM(), Desc: funDesc(sym)},
+		// kotlinc's serializeVersionRequirementFromRequireKotlin.
+		Requirements: requirements(fd.Annotations),
 	}
 	if fd.Ret != nil {
 		f.Ret.Annotations = typeAnnotationsMeta(fd.Ret.Annotations)
@@ -518,6 +548,9 @@ func (g *gen) funMeta(s *metaScope, fd *syntax.FunDecl, owner *types.ClassSym) *
 	}
 	if sym.Ext {
 		f.Recv = s.typ(sym.Recv)
+	}
+	if k := sym.CompanionRecv; k != nil {
+		f.CompanionRecv = &kmeta.Type{Class: classID(k)}
 	}
 	for _, p := range sym.Contexts {
 		name := p.Name
@@ -554,12 +587,27 @@ func (g *gen) funMeta(s *metaScope, fd *syntax.FunDecl, owner *types.ClassSym) *
 	if sym.Composable {
 		// As kotlinc keeps them, which tells its callers the function is
 		// composable.
+		// With them, its other annotations that kotlinc reads there, in
+		// their order: of @JvmStatic, its callers know the method is
+		// static.
 		f.Flags |= kmeta.FlagAnnotations
-		f.Annotations = append(f.Annotations, "androidx/compose/runtime/Composable")
+		composable := false
 		for _, a := range fd.Annotations {
-			if a.Target == "" && composeAnno(a, "ReadOnlyComposable") {
+			switch {
+			case a.Target != "":
+			case a.Is("JvmStatic"):
+				f.Annotations = append(f.Annotations, "kotlin/jvm/JvmStatic")
+			case a.Is("JvmOverloads"):
+				f.Annotations = append(f.Annotations, "kotlin/jvm/JvmOverloads")
+			case composeAnno(a, "Composable") && !composable:
+				f.Annotations = append(f.Annotations, "androidx/compose/runtime/Composable")
+				composable = true
+			case composeAnno(a, "ReadOnlyComposable"):
 				f.Annotations = append(f.Annotations, "androidx/compose/runtime/ReadOnlyComposable")
 			}
+		}
+		if !composable {
+			f.Annotations = append([]string{"androidx/compose/runtime/Composable"}, f.Annotations...)
 		}
 		if sym.ComposeDefaults && !sym.Abstract {
 			// Abstract ones' callers know it.
@@ -636,7 +684,11 @@ func (g *gen) propMeta(s *metaScope, p *types.VarSym, pd *syntax.PropDecl, cp *s
 	}
 	flags := kmeta.MakeFlags(ann, vis, mod, kmeta.KindDeclaration) | kmeta.PropGetter | kmeta.PropReturnValue(kmeta.ReturnValueStatus(p.ReturnValue))
 	accessor := kmeta.MakeFlags(false, vis, mod, 0)
-	kp := &kmeta.Property{Name: p.Name, TypeParams: tps, Type: s.typ(p.Type), GetterFlags: accessor, SetterFlags: accessor}
+	kp := &kmeta.Property{Name: p.Name, TypeParams: tps, Type: s.typ(p.Type), GetterFlags: accessor, SetterFlags: accessor,
+		Requirements: requirements(as)}
+	if k := p.CompanionRecv; k != nil {
+		kp.CompanionRecv = &kmeta.Type{Class: classID(k)}
+	}
 	if pd != nil && pd.Getter != nil {
 		kp.GetterContract = s.accessorContract(pd.Getter.Sym)
 	}
@@ -841,7 +893,7 @@ func aliasMeta(s *metaScope, d *syntax.TypeAliasDecl) *kmeta.TypeAlias {
 		}
 	}
 	return &kmeta.TypeAlias{Flags: kmeta.MakeFlags(len(as) > 0, visibility(d.Visibility), kmeta.Final, 0), Name: a.Name, TypeParams: tps,
-		Underlying: t, Expanded: t, Annotations: as}
+		Underlying: t, Expanded: t, Annotations: as, Requirements: requirements(d.Annotations)}
 }
 
 // annotationMeta converts an annotation for metadata.
@@ -973,11 +1025,12 @@ func (g *gen) classMeta(cd *syntax.ClassDecl) *kmeta.Class {
 		mod = kmeta.Open
 	}
 	c := &kmeta.Class{
-		Flags:      kmeta.MakeClassFlags(annotated(cd.Annotations, all), visibility(cd.Visibility), mod, kind),
-		Name:       classID(cls),
-		TypeParams: tps,
-		ModuleName: g.module(),
-		Locals:     localsMeta(s, cd.Members),
+		Flags:        kmeta.MakeClassFlags(annotated(cd.AllAnnotations(), all), visibility(cd.Visibility), mod, kind),
+		Name:         classID(cls),
+		TypeParams:   tps,
+		ModuleName:   g.module(),
+		Locals:       localsMeta(s, cd.Members),
+		Requirements: requirements(cd.AllAnnotations()),
 	}
 	switch {
 	case cls.Anonymous:
@@ -985,9 +1038,13 @@ func (g *gen) classMeta(cd *syntax.ClassDecl) *kmeta.Class {
 		c.Flags = kmeta.MakeClassFlags(false, kmeta.Local, mod, kind)
 		c.Name = cls.Name
 	case cls.Local:
-		c.Flags = kmeta.MakeClassFlags(annotated(cd.Annotations, all), kmeta.Local, mod, kind)
+		c.Flags = kmeta.MakeClassFlags(annotated(cd.AllAnnotations(), all), kmeta.Local, mod, kind)
 		c.Name = cls.Name
 	case inEnumEntry(cls):
+		c.Flags = kmeta.MakeClassFlags(annotated(cd.AllAnnotations(), all), kmeta.Local, mod, kind)
+	case cls.Outer != nil && cls.Outer.Local && (cd.Synthetic || cd.Generated):
+		// The serialization plugin's companion and $serializer of a local
+		// class, local too.
 		c.Flags = kmeta.MakeClassFlags(annotated(cd.Annotations, all), kmeta.Local, mod, kind)
 	}
 	if cd.Data {
@@ -1000,7 +1057,7 @@ func (g *gen) classMeta(cd *syntax.ClassDecl) *kmeta.Class {
 		c.Flags |= kmeta.ClassFun
 	}
 	if cls.Interface && !cls.Annotation {
-		// Its bodies are default methods (kotlinc's -jvm-default=all),
+		// Its bodies are default methods (kotlinc's -jvm-default=no-compatibility),
 		// and with -jvm-default=enable or @JvmDefaultWithCompatibility
 		// also in DefaultImpls.
 		c.JVMFlags = kmeta.JVMDefaultMode
@@ -1053,6 +1110,11 @@ func (g *gen) classMeta(cd *syntax.ClassDecl) *kmeta.Class {
 	for _, m := range cd.Members {
 		switch m := m.(type) {
 		case *syntax.FunDecl:
+			if m.SelfStatic && m.Plugin && cls.Local {
+				// A local class's write$Self, which kotlinc's plugin
+				// declares only in its IR, as the synthetic constructor.
+				continue
+			}
 			c.Funcs = append(c.Funcs, g.funMeta(s, m, cls))
 		case *syntax.PropDecl:
 			if m.DelegateOf != nil || m.Sym == nil || m.Plugin {
@@ -1061,6 +1123,24 @@ func (g *gen) classMeta(cd *syntax.ClassDecl) *kmeta.Class {
 			c.Props = append(c.Props, g.propMeta(s, m.Sym, m, nil, cls))
 		case *syntax.TypeAliasDecl:
 			c.Aliases = append(c.Aliases, aliasMeta(s, m))
+		case *syntax.CompanionBlock:
+			// Its members, static, as top-level ones are written.
+			for _, d := range m.Members {
+				switch d := d.(type) {
+				case *syntax.FunDecl:
+					if d.Sym != nil {
+						f := g.funMeta(s, d, nil)
+						f.Flags |= kmeta.FunStatic
+						c.Funcs = append(c.Funcs, f)
+					}
+				case *syntax.PropDecl:
+					if d.DelegateOf == nil && d.Sym != nil {
+						p := g.propMeta(s, d.Sym, d, nil, nil)
+						p.Flags |= kmeta.PropStatic
+						c.Props = append(c.Props, p)
+					}
+				}
+			}
 		}
 	}
 	if cd.Data {
@@ -1166,7 +1246,8 @@ func (g *gen) ctorsMeta(s *metaScope, cd *syntax.ClassDecl) []*kmeta.Constructor
 			decls[i] = &cp.Param
 		}
 		k := &kmeta.Constructor{Flags: kmeta.MakeFlags(annotated(cd.CtorMods.Annotations, all), vis, 0, 0) | kmeta.CtorReturnValue(kmeta.ReturnValueStatus(cls.Ctor.ReturnValue)),
-			Params: s.params(cls.Ctor.Params, decls), JVM: kmeta.JVMSig{Name: "<init>", Desc: ctorDesc(cd)}}
+			Params: s.params(cls.Ctor.Params, decls), JVM: kmeta.JVMSig{Name: "<init>", Desc: ctorDesc(cd)},
+			Requirements: requirements(cd.CtorMods.Annotations)}
 		// A parameter's annotations are its modifiers', placed as
 		// annotateCtor places them.
 		for i, cp := range cd.CtorParams {
@@ -1187,6 +1268,9 @@ func (g *gen) ctorsMeta(s *metaScope, cd *syntax.ClassDecl) []*kmeta.Constructor
 		out = append(out, k)
 	}
 	for _, sc := range cd.Secondaries() {
+		if sc.Serial != nil && cls.Local {
+			continue // as write$Self (classMeta)
+		}
 		f := sc.Sym
 		jvm := kmeta.JVMSig{Name: "<init>", Desc: ctorJVMDesc(f)}
 		if cls.Value {
@@ -1203,9 +1287,10 @@ func (g *gen) ctorsMeta(s *metaScope, cd *syntax.ClassDecl) []*kmeta.Constructor
 			vis = kmeta.Internal // as write$Self is
 		}
 		out = append(out, &kmeta.Constructor{
-			Flags:  kmeta.MakeFlags(annotated(sc.Annotations, all), vis, 0, 0) | kmeta.CtorSecondary | kmeta.CtorReturnValue(kmeta.ReturnValueStatus(f.ReturnValue)),
-			Params: s.params(f.Params, sc.Params),
-			JVM:    jvm,
+			Flags:        kmeta.MakeFlags(annotated(sc.Annotations, all), vis, 0, 0) | kmeta.CtorSecondary | kmeta.CtorReturnValue(kmeta.ReturnValueStatus(f.ReturnValue)),
+			Params:       s.params(f.Params, sc.Params),
+			JVM:          jvm,
+			Requirements: requirements(sc.Annotations),
 		})
 	}
 	return out
@@ -1526,5 +1611,80 @@ func (s *metaScope) effect(e types.Effect) kmeta.Implies {
 	if e.Is != nil {
 		im.Is = s.typ(*e.Is)
 	}
+	for _, alt := range e.Or {
+		im.Or = append(im.Or, s.effect(alt))
+	}
+	for _, part := range e.And {
+		im.And = append(im.And, s.effect(part))
+	}
 	return im
+}
+
+// requirements returns the version requirements that the
+// @kotlin.internal.RequireKotlin annotations among as give a declaration,
+// as kotlinc's serializeVersionRequirementFromRequireKotlin writes them:
+// one whose version isn't major.minor or major.minor.patch is left out.
+func requirements(as []syntax.Annotation) []kmeta.VersionRequirement {
+	var out []kmeta.VersionRequirement
+	for i := range as {
+		a := &as[i]
+		if a.Source == nil || a.Source.Name != "kotlin/internal/RequireKotlin" || a.Target != "" {
+			continue
+		}
+		r := kmeta.VersionRequirement{Level: kmeta.RequireError}
+		ok := false
+		for _, av := range a.Values {
+			if av.Array || len(av.Elems) != 1 {
+				continue
+			}
+			v := elementOf(av.Type, av.Elems[0])
+			switch av.Name {
+			case "version":
+				s, _ := v.Const.(string)
+				r.Major, r.Minor, r.Patch, ok = parseRequiredVersion(s)
+			case "message":
+				r.Message, _ = v.Const.(string)
+			case "level":
+				switch v.Enum[1] {
+				case "WARNING":
+					r.Level = kmeta.RequireWarning
+				case "HIDDEN":
+					r.Level = kmeta.RequireHidden
+				}
+			case "versionKind":
+				switch v.Enum[1] {
+				case "COMPILER_VERSION":
+					r.Kind = kmeta.RequireCompiler
+				case "API_VERSION":
+					r.Kind = kmeta.RequireAPI
+				}
+			case "errorCode":
+				if n, _ := v.Const.(int64); n != -1 {
+					r.ErrorCode = int(n)
+				}
+			}
+		}
+		if ok {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// parseRequiredVersion parses a version of @RequireKotlin,
+// major.minor[.patch] of decimal numbers without leading zeros.
+func parseRequiredVersion(s string) (major, minor, patch int, ok bool) {
+	parts := strings.Split(s, ".")
+	if len(parts) < 2 || len(parts) > 3 {
+		return 0, 0, 0, false
+	}
+	var ns [3]int
+	for i, p := range parts {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 0 || p != strconv.Itoa(n) {
+			return 0, 0, 0, false
+		}
+		ns[i] = n
+	}
+	return ns[0], ns[1], ns[2], true
 }

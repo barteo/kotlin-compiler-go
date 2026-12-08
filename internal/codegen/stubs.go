@@ -23,7 +23,7 @@ type overload struct {
 // as kotlinc writes them: one for each parameter with a default value,
 // without it and the ones after it that have default values.
 func overloadsOf(fd *syntax.FunDecl) []overload {
-	if fd.Find("", "JvmOverloads") == nil {
+	if fd.Find("", "JvmOverloads") == nil || fd.Sym.Composable {
 		return nil
 	}
 	var defaults []int
@@ -92,6 +92,13 @@ func (g *gen) ctorOverloads(m *syntax.Modifiers, ctor *types.FunSym, params []*s
 			access |= cf.AccVarargs
 		}
 		sb.WriteString(")V")
+		// One that takes a value class is private, as the constructor
+		// is, and Java calls its marker constructor, as kotlinc writes it.
+		o := &types.FunSym{Name: "<init>", Owner: ctor.Owner, Params: taken(ctor.Params, mask), Decl: ctor.Decl}
+		if hasValueParam(o) && !ctor.Owner.Sealed && ctorJVMDesc(o) == sb.String() {
+			access = access&^cf.AccPublic | cf.AccPrivate
+			defer g.markerConstructor(o)
+		}
 		g.code = g.cls.NewMethod(access, "<init>", sb.String())
 		if len(params) == len(ctor.Params) {
 			var ps []sigPart
@@ -124,6 +131,18 @@ func (g *gen) ctorOverloads(m *syntax.Modifiers, ctor *types.FunSym, params []*s
 		g.code.Invoke(cf.INVOKESPECIAL, ctor.Owner.Name, "<init>", d)
 		g.code.Op(cf.RETURN)
 		g.check()
+		if ctor.Exposed != nil && len(params) == len(ctor.Params) {
+			// Its boxed form, as kotlinc's, if @JvmExposeBoxed exposes
+			// the constructor.
+			o.Exposed = ctor.Exposed
+			var ps []*syntax.Param
+			for i, p := range params {
+				if !mask.has(i) {
+					ps = append(ps, p)
+				}
+			}
+			g.exposedCtor(o, m, ps, nil)
+		}
 	}
 }
 
@@ -272,8 +291,9 @@ func (g *gen) staticStubs(cd *syntax.ClassDecl) {
 			g.staticStub(fd, comp, funDesc(fd.Sym), varargs(fd.Sym), fd.Sym.Params)
 			for _, o := range overloadsOf(fd) {
 				params := taken(fd.Sym.Params, o.omitted)
-				g.staticStub(fd, comp, o.desc, hasVararg(params) && !fd.Sym.Suspend && !fd.Sym.Composable, params)
+				g.staticStub(fd, comp, o.desc, hasVararg(params) && !fd.Sym.Suspend, params)
 			}
+			g.exposedFunOf(fd, g.stubAccess(), comp)
 		}
 	}
 }
@@ -318,6 +338,12 @@ func (g *gen) propStubs(p *types.VarSym, comp *types.ClassSym) {
 	if p.StaticSetter && !p.SetterPrivate {
 		stub(setAccess, types.SetterJVM(p), "("+desc(types.FieldType(p))+")V", types.FieldType(p))
 	}
+	if p.StaticGetter {
+		g.exposedAccessorOf(p, true, access, comp)
+	}
+	if p.StaticSetter && !p.SetterPrivate {
+		g.exposedAccessorOf(p, false, setAccess, comp)
+	}
 }
 
 // implsClass generates the DefaultImpls class of interface cd, compiled
@@ -336,7 +362,13 @@ func (g *gen) implsClass(cd *syntax.ClassDecl, fds []*syntax.FunDecl) {
 			access = cf.AccPrivate | cf.AccStatic
 		}
 		g.function(fd, access)
-		if hasDefaults(fd.Params) {
+		if fd.Sym.ComposableGetter {
+			composableMark(c.LastMethod(), fd.Sym) // a composable getter's, as kotlinc's
+		}
+		switch {
+		case fd.Sym.ComposeDefaults:
+			g.composeDefaultsStub(fd, true)
+		case hasDefaults(fd.Params) && !fd.Sym.Composable:
 			g.defaults(fd, cls)
 		}
 	}
@@ -348,6 +380,7 @@ func (g *gen) implsClass(cd *syntax.ClassDecl, fds []*syntax.FunDecl) {
 		d := inheritedDesc(cls, fw.Of, f, true)
 		g.code = c.NewMethod(cf.AccPublic|cf.AccStatic, f.JVM(), "("+self+d[1:])
 		g.signInherited(c.LastMethod(), cls, fw.Of, f, d)
+		composableMark(c.LastMethod(), f)
 		g.code.Local(cf.ALOAD, g.code.AllocLocal(self))
 		g.code.Checkcast(fw.Of.Name)
 		g.inheritedArgs(d, fd)
@@ -650,7 +683,14 @@ func (g *gen) defaultImpls(cd *syntax.ClassDecl, iface *cf.Class) *cf.Class {
 			body(m)
 			nown++
 		}
-		if m.decl != nil && hasDefaults(m.decl.Params) {
+		if m.decl != nil && m.decl.Sym.ComposeDefaults && !m.abstract {
+			// The forwarder of the stub that kotlinc's Compose plugin
+			// keeps: see composeDefaultsStub.
+			stub := m
+			stub.desc, stub.fun, stub.params = composeStubDesc(m.decl.Sym), nil, nil
+			body(stub)
+		}
+		if m.decl != nil && hasDefaults(m.decl.Params) && !m.decl.Sym.Composable {
 			// name$default, which calls the interface's.
 			i := strings.IndexByte(m.desc, ')')
 			d := defaultsDesc("("+self+m.desc[1:], types.DefaultBits(m.decl.Sym), objMarker)
@@ -901,12 +941,61 @@ func (g *gen) defaultBridges(cd *syntax.ClassDecl, c *cf.Class) {
 			}
 		}
 	}()
+	bodies := map[*types.ClassSym][]defaultBody{}
+	for _, i := range cls.Interfaces {
+		if i.JVMDefault {
+			bodies[i] = allBodies(i)
+		}
+	}
+	// overridden reports whether another of the class's interfaces than
+	// i has a body that overrides m, which the class inherits instead.
+	overridden := func(i *types.ClassSym, m defaultBody) bool {
+		for _, j := range cls.Interfaces {
+			if j == i {
+				continue
+			}
+			for _, o := range bodies[j] {
+				if o.name == m.name && o.desc == m.desc && o.owner != nil && m.owner != nil && o.owner != m.owner && o.owner.IsSubclassOf(m.owner) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	// superErased adds, for bridge m of descriptor md, a bridge for each
+	// member with a body that m overrides with another descriptor and
+	// that the superclass implements, or has a bridge of: the class's
+	// override replaces it there too, as kotlinc's does.
+	superErased := func(m defaultBody, md string) {
+		if cls.Super == nil || m.owner == nil {
+			return
+		}
+		seen := map[*types.ClassSym]bool{}
+		for k := cls.Super; k != nil; k = k.Super {
+			for _, i := range k.Interfaces {
+				if !i.JVMDefault || seen[i] {
+					continue
+				}
+				seen[i] = true
+				for _, t := range allBodies(i) {
+					if t.name != m.name || t.owner == nil || t.owner == m.owner || !m.owner.IsSubclassOf(t.owner) || len(cf.DescParams(t.desc)) != len(cf.DescParams(md)) {
+						continue
+					}
+					for _, d := range []string{t.desc, inheritedDesc(cls, t.owner, t.fun, true)} {
+						if d != md && d != m.desc && !c.HasMethod(t.name, d) {
+							erased(t.name, d, md)
+						}
+					}
+				}
+			}
+		}
+	}
 	for _, i := range cls.Interfaces {
 		if !i.JVMDefault || cls.Super != nil && cls.Super.IsSubclassOf(i) {
 			continue
 		}
-		for _, m := range allBodies(i) {
-			if c.HasMethod(m.name, m.desc) || superImplements(cls.Super, m) || cls.Super != nil && cls.Super.IsSubclassOf(m.owner) {
+		for _, m := range bodies[i] {
+			if c.HasMethod(m.name, m.desc) || superImplements(cls.Super, m) || cls.Super != nil && cls.Super.IsSubclassOf(m.owner) || overridden(i, m) {
 				continue
 			}
 			if overriddenAs(declared, cls, m) {
@@ -958,12 +1047,71 @@ func (g *gen) defaultBridges(cd *syntax.ClassDecl, c *cf.Class) {
 			if err := code.Err(); err != nil {
 				panic(err)
 			}
+			superErased(m, md)
 			if md == m.desc {
 				continue
 			}
 			erased(m.name, m.desc, md)
 		}
 	}
+}
+
+// superBridge returns, for a call super.f() of class cls's member f that
+// cls inherits from the default method of an interface, f as cls sees it
+// if cls or a superclass has the bridge of it with that descriptor (see
+// defaultBridges), else nil: the bridge with the interface's erased
+// descriptor calls the member virtually, so super.f() must call the
+// other, as kotlinc's does. A class of the program has it with
+// -jvm-default=enable, one of the class path if its class file does.
+func (g *gen) superBridge(cls *types.ClassSym, f *types.FunSym) *types.FunSym {
+	o := f.Owner
+	if cls.Interface || o == nil || !o.Interface || !o.JVMDefault || f.Abstract || f.Static {
+		return nil
+	}
+	md := inheritedDesc(cls, o, f, true)
+	if md == funDesc(f) {
+		return nil
+	}
+	sub := superSubst(cls, o)
+	sf := *f
+	sf.Params = make([]*types.VarSym, len(f.Params))
+	for i, p := range f.Params {
+		q := *p
+		q.Type = sub.Apply(p.Type)
+		sf.Params[i] = &q
+	}
+	sf.Ret = sub.Apply(f.Ret)
+	if funDesc(&sf) != md {
+		return nil
+	}
+	opts := g.shared.opts
+	for k := cls; k != nil; k = k.Super {
+		if opts.Program[k.Name] != nil {
+			if k.Super == nil || !k.Super.IsSubclassOf(o) {
+				if opts.JVMDefaultCompat && inheritedDesc(k, o, f, true) == md {
+					return &sf
+				}
+				return nil
+			}
+			continue
+		}
+		if opts.ClassFile == nil {
+			return nil
+		}
+		info, err := opts.ClassFile(k.Name)
+		if err != nil {
+			return nil
+		}
+		for _, m := range info.Methods {
+			if m.Name == f.JVM() && m.Desc == md {
+				return &sf
+			}
+		}
+		if k.Super == nil || !k.Super.IsSubclassOf(o) {
+			return nil
+		}
+	}
+	return nil
 }
 
 // superImplements reports whether class s or a superclass has a method

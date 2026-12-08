@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -79,6 +80,7 @@ func (c *Checker) stmts(b *syntax.Block, want types.Type, valueUsed bool) types.
 			rec.Stmt(s, valueUsed && last)
 		}
 		st := c.stmt(s, valueUsed && last, want)
+		c.placeSAMObjects(reflect.ValueOf(&b.Stmts[i]).Elem())
 		if branches != nil {
 			c.branchSink = nil
 			if st.HasVars() && sink.owns(st) {
@@ -278,6 +280,15 @@ func (c *Checker) narrowAfter(s syntax.Stmt) {
 			alwaysEvaluated(s.Init, cast, returned)
 			notNull(s.Init)
 		}
+	case *syntax.Destructure:
+		// The componentN() calls' contracts: returns() implies
+		// (this@component1 != null) (AllowContractsOnSomeOperators), of
+		// the value too, which the declaration holds.
+		for i, vs := range append(slices.Clip(s.Stmts), s.Skipped...) {
+			if call, ok := vs.Init.(*syntax.Call); ok && i > 0 {
+				returned(call)
+			}
+		}
 	case *syntax.Assign:
 		// Not of the target, v = f(v), where it would be of v's new value.
 		target, isKey := c.narrowKeyOf(s.Target)
@@ -294,6 +305,11 @@ func (c *Checker) narrowAfter(s syntax.Stmt) {
 		if call := setterCall(s); call != nil {
 			// The setter's contract: returns() implies (value != null).
 			c.scope.narrows = append(c.scope.narrows, c.contractNarrows(call, -1)...)
+		}
+		if idx, ok := s.Target.(*syntax.Index); ok && s.Op == syntax.ASSIGN && idx.Call != nil && !hasSafeCall(idx.X) {
+			// a[i] = v of an operator set: returns() implies
+			// (this@set != null).
+			c.scope.narrows = append(c.scope.narrows, c.contractNarrows(idx.Call, -1)...)
 		}
 	}
 	es, ok := s.(*syntax.ExprStmt)
@@ -424,6 +440,9 @@ func alwaysEvaluated(e syntax.Expr, cast func(*syntax.As), call func(*syntax.Cal
 			for _, a := range e.Args {
 				alwaysEvaluated(a, cast, call)
 			}
+			if e.Call != nil {
+				call(e.Call) // a[i] of an operator get
+			}
 		}
 	case *syntax.Binary:
 		alwaysEvaluated(e.X, cast, call)
@@ -516,7 +535,15 @@ func (c *Checker) stmt(s syntax.Stmt, valueUsed bool, want types.Type) types.Typ
 			s.Var = fmt.Sprintf("<element%d>", c.temps)
 			id := &syntax.Ident{Name: s.Var}
 			id.P = s.P
-			d := &syntax.Destructure{P: s.P, Names: s.Names, Types: s.Types, Annotations: s.Entries, Form: s.Form, Init: id}
+			d := &syntax.Destructure{P: s.P, Names: s.Names, NamesP: s.NamesP, Types: s.Types, Annotations: s.Entries, Form: s.Form, Init: id}
+			if c.loopRanges == nil {
+				c.loopRanges = map[*syntax.Destructure]syntax.Pos{}
+			}
+			c.loopRanges[d] = s.Range.Pos()
+			if c.paramDestructs == nil {
+				c.paramDestructs = map[*syntax.Destructure]bool{}
+			}
+			c.paramDestructs[d] = true // the body may shadow the entries
 			s.Body.Stmts = append([]syntax.Stmt{d}, s.Body.Stmts...)
 		}
 		elem := types.IntType
@@ -736,7 +763,7 @@ func (c *Checker) varStmt(s *syntax.VarStmt) {
 		if c.componentEntry != "" {
 			c.componentMismatch(v, t)
 		} else {
-			c.assignableExpr(v, t, s.Init, mismatchPos(s.Init), "INITIALIZER_TYPE_MISMATCH")
+			c.assignableExpr(v, t, s.Init, initMismatchPos(s.Init, s.EqP), "INITIALIZER_TYPE_MISMATCH")
 		}
 		c.noInferInit(s.Init, n)
 	default:
@@ -781,12 +808,22 @@ func (c *Checker) varStmt(s *syntax.VarStmt) {
 	// follow.
 	if !s.Unnamed {
 		c.scope.shadow(s.Sym)
-		if !c.scope.declare(s.Sym) {
+		if !c.inParamDestructure && c.shadowParamEntry(s.Sym) {
+			// A local of the name of an entry of the lambda's
+			// destructured parameter shadows it.
+		} else if !c.scope.declare(s.Sym) {
 			c.errorf(s.P, "REDECLARATION", "conflicting declarations: %s", s.Name)
 			// And the local it conflicts with, as kotlinc.
 			for _, w := range c.scope.vars {
 				if prev, ok := w.Decl.(*syntax.VarStmt); ok && w.Name == s.Name && !c.hasErrorAt(prev.P, "conflicting declarations") {
 					c.errorf(prev.P, "REDECLARATION", "conflicting declarations: %s", s.Name)
+				}
+			}
+			// As in kotlinc, the name is the later local's: of a
+			// destructuring's entries too, val [a, a] = p.
+			for i, w := range c.scope.vars {
+				if w.Name == s.Name {
+					c.scope.vars[i] = s.Sym
 				}
 			}
 		}
@@ -991,6 +1028,7 @@ func (c *Checker) safeIncDec(u *syntax.Unary, recv syntax.Expr, build func(synta
 // syntax.DestructForm) are checked so too, but for the name-based one,
 // (val a, var b = p) = e, which is val t = e; val a = t.a; var b = t.p.
 func (c *Checker) destructure(s *syntax.Destructure) {
+	c.destructuringForm(s)
 	c.destructForm(s.Names, s.Form)
 	nameBased := s.Form.NameBased()
 	if s.Stmts == nil {
@@ -1002,16 +1040,20 @@ func (c *Checker) destructure(s *syntax.Destructure) {
 			if s.Form != nil && i < len(s.Form.Entries) {
 				e = s.Form.Entries[i]
 			}
-			if name == "_" && (!nameBased || e.Prop == "") {
-				// Nothing to declare: in the name-based form, (val _ =
-				// p) reads p, but (val _) is an error (destructForm).
-				continue
-			}
 			var t *syntax.TypeRef
 			if i < len(s.Types) {
 				t = s.Types[i]
 			}
-			vs := &syntax.VarStmt{P: s.P, Name: name, Mutable: s.Mutable, Type: t}
+			unnamed := s.Form.Unnamed(s.Names, i)
+			if unnamed && (!nameBased || e.Prop == "") {
+				// Nothing to declare: in the name-based form, (val _ =
+				// p) reads p, but (val _) is an error (destructForm).
+				if !nameBased {
+					s.Skipped = append(s.Skipped, c.componentStmt(s, tmp, i, t))
+				}
+				continue
+			}
+			vs := &syntax.VarStmt{P: s.P, Name: name, Mutable: s.Mutable, Type: t, Unnamed: unnamed}
 			if s.Form != nil {
 				vs.P = e.P
 				if s.Form.Full {
@@ -1037,11 +1079,7 @@ func (c *Checker) destructure(s *syntax.Destructure) {
 				m.P = at
 				vs.Init = m
 			} else {
-				m := &syntax.Member{X: id, Name: fmt.Sprintf("component%d", i+1)}
-				m.P = s.P
-				call := &syntax.Call{Fun: m}
-				call.P = s.P
-				vs.Init = call
+				vs.Init = c.componentStmt(s, tmp, i, t).Init
 			}
 			s.Stmts = append(s.Stmts, vs)
 		}
@@ -1058,20 +1096,120 @@ func (c *Checker) destructure(s *syntax.Destructure) {
 			}
 		}
 		if call != nil && vs.Type != nil {
-			c.componentEntry, c.componentAt = component, componentPos(s, vs)
+			c.componentEntry, c.componentAt = component, c.componentPos(s, vs)
 		}
+		n := len(c.errs)
+		if call != nil && i > 0 {
+			c.stubComponent(s, vs, call, component)
+		}
+		param := i > 0 && c.paramDestructs[s]
+		c.inParamDestructure = param
 		c.varStmt(vs)
+		c.inParamDestructure = false
+		if param && vs.Sym != nil {
+			if c.paramEntries == nil {
+				c.paramEntries = map[*types.VarSym]bool{}
+			}
+			c.paramEntries[vs.Sym] = true
+		}
 		c.nameBasedRead, c.componentEntry = nil, ""
+		if call != nil && i > 0 {
+			c.componentMissing(s, vs, component, n)
+		}
 		if call == nil || i == 0 || call.Sym == nil {
 			continue
 		}
-		if call.Sym.Name != component {
-			// t.componentN() invokes the value of a property componentN,
-			// which isn't an operator.
-			c.errorf(vs.P, "NOT_FUNCTION_AS_OPERATOR", "property '%s' cannot be used as operator", component)
-		} else if !call.Sym.Operator {
-			c.errorf(s.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s'", call.Sym.Name)
+		c.componentOperator(s, vs, call, component)
+	}
+	for _, vs := range s.Skipped {
+		call := vs.Init.(*syntax.Call)
+		component := call.Fun.(*syntax.Member).Name
+		n := len(c.errs)
+		if c.stubComponent(s, vs, call, component) {
+			continue
 		}
+		if vs.Type != nil {
+			t := c.resolveType(vs.Type)
+			c.componentEntry, c.componentAt = component, c.componentPos(s, vs)
+			c.componentMismatch(c.value(call, t), t)
+			c.componentEntry = ""
+		} else {
+			c.value(call, noWant)
+		}
+		c.componentMissing(s, vs, component, n)
+		if call.Sym != nil {
+			c.componentOperator(s, vs, call, component)
+		}
+	}
+}
+
+// stubComponent reports, as COMPONENT_FUNCTION_MISSING, the call of
+// componentN that initializes entry vs of s if the value destructured is
+// of a builder's variable that nothing fixed yet, which K2 doesn't fix
+// for it (see unfixedStub), or of an error type, as K2 resolves no
+// componentN on one: val [a, b] = unresolved, at the initializer, and a
+// lambda's destructured parameter whose type isn't inferred, { [a, b] ->
+// }, at the parameter. It makes the entry's value an error. An error type
+// whose members are reported (reportedError) reports the call itself
+// (componentMissing).
+func (c *Checker) stubComponent(s *syntax.Destructure, vs *syntax.VarStmt, call *syntax.Call, component string) bool {
+	if len(s.Stmts) == 0 || s.Stmts[0].Sym == nil {
+		return false
+	}
+	t := s.Stmts[0].Sym.Type
+	pos := c.componentPos(s, vs)
+	switch {
+	case c.unfixedStub(t):
+	case t.K == types.Invalid && !reportedError(t):
+		if c.paramDestructs[s] {
+			pos = s.P
+		}
+	default:
+		return false
+	}
+	c.errorf(pos, "COMPONENT_FUNCTION_MISSING", "destructuring requires operator function '%s()'", component)
+	vs.Init = checked(call, types.InvalidType)
+	return true
+}
+
+// componentStmt returns entry i of destructuring declaration s, of type t,
+// as val _ = tmp.componentN().
+func (c *Checker) componentStmt(s *syntax.Destructure, tmp string, i int, t *syntax.TypeRef) *syntax.VarStmt {
+	id := &syntax.Ident{Name: tmp}
+	id.P = s.P
+	m := &syntax.Member{X: id, Name: fmt.Sprintf("component%d", i+1)}
+	m.P = s.P
+	call := &syntax.Call{Fun: m}
+	call.P = s.P
+	if c.componentCalls == nil {
+		c.componentCalls = map[*syntax.Call]bool{}
+	}
+	c.componentCalls[call] = true
+	vs := &syntax.VarStmt{P: s.P, Name: "_", Type: t, Init: call}
+	if s.Form != nil && i < len(s.Form.Entries) {
+		vs.P = s.Form.Entries[i].P
+	}
+	return vs
+}
+
+// conventionCall reports whether x is the call of an operator function
+// that a convention makes, x[i] or a destructuring declaration's
+// componentN(), but that isn't marked Operator: each reports a function
+// without the modifier itself (index, componentOperator). As for an
+// operator call, such a member gives way to an operator extension.
+func (c *Checker) conventionCall(x *syntax.Call) bool {
+	return c.indexCalls[x] || c.componentCalls[x]
+}
+
+// componentOperator reports a componentN() call of entry vs of s that
+// isn't an operator function's.
+func (c *Checker) componentOperator(s *syntax.Destructure, vs *syntax.VarStmt, call *syntax.Call, component string) {
+	if call.Sym.Name != component {
+		// t.componentN() invokes the value of a property componentN,
+		// which isn't an operator.
+		c.errorf(vs.P, "NOT_FUNCTION_AS_OPERATOR", "property '%s' cannot be used as operator", component)
+	} else if !call.Sym.Operator {
+		c.errorf(s.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s'", call.Sym.Name)
 	}
 }
 
@@ -1083,7 +1221,7 @@ func (c *Checker) destructForm(names []string, f *syntax.DestructForm) {
 		return
 	}
 	for i, e := range f.Entries {
-		if i < len(names) && names[i] == "_" && e.Prop == "" {
+		if i < len(names) && f.Unnamed(names, i) && e.Prop == "" {
 			c.errorf(e.P, "NAME_BASED_DESTRUCTURING_UNDERSCORE_WITHOUT_RENAMING", "underscore in name-based destructuring without renaming is forbidden")
 		}
 	}
@@ -1271,6 +1409,11 @@ func (c *Checker) lvalue1(x syntax.Expr) (types.Type, bool) {
 			// type, which the value must fit too: as in K2, a String
 			// one with Java's setSomething(Object) takes no 1.
 			return t, true
+		case x.Getter != nil && !x.Setter.Ext && x.Setter.Owner != nil && x.X.Type().K == types.Class && x.Getter.Owner != x.Setter.Owner && !sameJavaType(x.Setter, x.Getter):
+			// So a Java override of the getter with a narrower type:
+			// JavaClass2's String getSomething() over JavaClass1's
+			// Object one, whose setSomething(Object) takes no 1 then.
+			return t, true
 		case x.Getter != nil && !x.Setter.Ext && x.Setter.Owner != nil && x.X.Type().K == types.Class:
 			// A Java setter's parameter: a List, where the getter
 			// gives a MutableList.
@@ -1418,7 +1561,22 @@ func (c *Checker) starWrite(target syntax.Expr, vt types.Type) {
 // iterator() method, and returns the element type.
 func (c *Checker) forIterator(s *syntax.For, t types.Type) types.Type {
 	if t.K == types.Invalid {
+		// A range that is an unresolved name, or a call of one, has no
+		// iterator() either, as kotlinc reports: for (j in collection).
+		var name syntax.Expr = s.Range
+		if call, ok := name.(*syntax.Call); ok && !call.Literal {
+			name = call.Fun
+		}
+		if id, ok := name.(*syntax.Ident); ok && c.hasErrorAt(id.P, "unresolved reference: "+id.Name) {
+			c.errorf(syntax.StartPos(s.Range), "ITERATOR_MISSING", "for-loop range must have an 'iterator()' method")
+		}
 		return t
+	}
+	if t.IsUnion() {
+		// As kotlinc, a loop over a union is one over a nullable
+		// value of its primary type.
+		prim, _ := types.UnionParts(t)
+		t = prim.Nullable()
 	}
 	if iter, _ := c.operatorMember(t.NonNull(), "iterator"); iter == nil {
 		if _, vt, ok := c.scope.lookup("iterator"); ok && vt.IsExtFunc() && vt.A.Len() == 2 && c.subtype(t, vt.A.Get(0).T) {
@@ -1632,6 +1790,31 @@ func (c *Checker) thisJavaTarget(x syntax.Expr) syntax.Expr {
 	return x
 }
 
+// staticTarget rewrites an assignment's target x, a name that is no
+// variable or property of this, to C.x if it names a companion block's
+// property of a class the code is in, or a companion extension property
+// in scope, which come before a companion object's.
+func (c *Checker) staticTarget(x syntax.Expr) syntax.Expr {
+	id, ok := x.(*syntax.Ident)
+	if !ok || id.Member != nil {
+		return x
+	}
+	if _, _, _, found := c.lookupVar(id.Name); found {
+		return x
+	}
+	n, nw := len(c.errs), len(c.warns)
+	probe := *id
+	_, ok = c.blockProp(&probe)
+	if !ok {
+		_, ok = c.companionExtProp(&probe)
+	}
+	c.errs, c.warns = c.errs[:n], c.warns[:nw]
+	if ok && probe.Member != nil {
+		return probe.Member
+	}
+	return x
+}
+
 // objectTarget rewrites an assignment's target x, a name that is no
 // variable or property of this, to Obj.x if it names a property of an
 // object in scope, such as a companion's.
@@ -1679,12 +1862,16 @@ func (c *Checker) assign(s *syntax.Assign) {
 			return
 		}
 	}
-	c.rewrite(&s.Target, c.objectTarget(c.thisJavaTarget(c.importTarget(c.recvTarget(s.Target)))))
+	c.rewrite(&s.Target, c.objectTarget(c.staticTarget(c.thisJavaTarget(c.importTarget(c.recvTarget(s.Target))))))
 	n := len(c.errs)
 	var tt types.Type
 	var mutable, notVar bool
 	switch t := s.Target.(type) {
 	case *syntax.Member:
+		if c.namesObject(s.Target) && s.Op != syntax.ASSIGN {
+			tt = c.expr(s.Target, noWant) // p.Obj += v: p.Obj.plusAssign(v)
+			break
+		}
 		if t.Paren && s.Op != syntax.ASSIGN {
 			// (a?.b) += v: the parentheses end the chain, so this is
 			// plusAssign on the value, which may be null.
@@ -1732,6 +1919,13 @@ func (c *Checker) assign(s *syntax.Assign) {
 				ft.N, ft.P = true, true
 			}
 			tt = ft
+		}
+		// x op= v on a val of an error type, where an operator extension
+		// opAssign is in scope (the standard library's plusAssign and
+		// minusAssign): kotlinc resolves it to x.opAssign(v), which takes
+		// the error type, not to an assignment.
+		if !mutable && tt.K == types.Invalid && len(c.errs) == n+1 && c.errs[n].Msg == "val cannot be reassigned" && c.errorAssignOp(s) {
+			c.errs = c.errs[:n]
 		}
 	}
 	var v *types.VarSym // a local var, whose smart casts the assignment changes
@@ -1891,6 +2085,15 @@ func (c *Checker) assign(s *syntax.Assign) {
 // namesObject reports whether x is a name that isn't a variable but an
 // object's, or a class's with a companion object.
 func (c *Checker) namesObject(x syntax.Expr) bool {
+	if m, ok := x.(*syntax.Member); ok && !m.Paren {
+		// p1.p2.Obj, an object named by its package.
+		q := c.qualifiedName(m.X)
+		if q == "" || !c.packageName(q) || c.lookupClass(q) != nil {
+			return false
+		}
+		cls := c.lookupClass(q + "." + m.Name)
+		return cls != nil && objectOf(cls) != nil
+	}
 	id, ok := x.(*syntax.Ident)
 	if !ok {
 		return false
@@ -1907,6 +2110,19 @@ func (c *Checker) namesObject(x syntax.Expr) bool {
 // operator extension that x op= v may call, as Any.plusAssign for an Int.
 func (c *Checker) assignExt(tt types.Type, s *syntax.Assign) bool {
 	return c.extOp(tt, opNames[s.Op], s.Value)
+}
+
+// errorAssignOp reports whether an operator extension named as s's
+// opAssign is in scope, which a receiver of an error type fits as
+// Nothing does: any receiver.
+func (c *Checker) errorAssignOp(s *syntax.Assign) bool {
+	probe := &syntax.Call{Args: []syntax.Expr{s.Value}}
+	for _, cl := range c.extCalleesFor(opNames[s.Op], types.NothingType, probe) {
+		if cl.f.Operator && len(cl.f.Params) == 1 {
+			return true
+		}
+	}
+	return false
 }
 
 // extOp reports whether a value of a built-in type tt has an operator
@@ -2030,7 +2246,7 @@ func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 		}
 		c.incDecIndex--
 	}
-	c.rewrite(&u.X, c.objectTarget(c.thisJavaTarget(c.importTarget(c.recvTarget(u.X)))))
+	c.rewrite(&u.X, c.objectTarget(c.staticTarget(c.thisJavaTarget(c.importTarget(c.recvTarget(u.X))))))
 	t, mutable := c.lvalue(u.X)
 	if f, _ := contextAccessor(u.X, false); !builtinIncDec(t) || f != nil {
 		// Also a property with context parameters', whose accessors
@@ -2082,7 +2298,10 @@ func (c *Checker) isInitialized(x *syntax.Member, r *syntax.CallableRef) types.T
 		id.P = x.P
 		c.value(id, noWant)
 		p = id.Sym
-		if m := id.Member; p == nil && m != nil {
+		if m := id.Member; p == nil && m != nil && staticLateinit(m) != nil {
+			// A companion block's property or a companion extension: C.x.
+			p = staticLateinit(m)
+		} else if m := id.Member; p == nil && m != nil {
 			// A property of a lambda's receiver, ::x in run { }.
 			p, recv = m.Prop, m.X
 		} else if p != nil && p.Kind == types.Prop {
@@ -2098,6 +2317,9 @@ func (c *Checker) isInitialized(x *syntax.Member, r *syntax.CallableRef) types.T
 		m.P = x.P
 		c.member(m)
 		p, recv = m.Prop, m.X
+		if v := staticLateinit(m); p == nil && v != nil {
+			p, recv = v, nil // C::x of a companion block's or companion extension x
+		}
 	}
 	if p == nil || !p.Lateinit || p.Kind != types.Prop && p.Kind != types.Global {
 		c.errorf(x.P, "LATEINIT_INTRINSIC_CALL_ON_NON_LATEINIT", "this declaration can only be called on a reference to a lateinit property")
@@ -2108,6 +2330,9 @@ func (c *Checker) isInitialized(x *syntax.Member, r *syntax.CallableRef) types.T
 	inside := p.Kind == types.Global && p.FieldClass() == c.file.Class()
 	for k := c.cls; k != nil && !inside; k = k.Outer {
 		inside = k == p.Owner
+	}
+	for k := c.staticCls; p.CompanionBlock && k != nil && !inside; k = k.Outer {
+		inside = k == p.Owner // a companion block member's code
 	}
 	if !inside {
 		c.errorf(x.P, "LATEINIT_INTRINSIC_CALL_ON_NON_ACCESSIBLE_PROPERTY", "backing field of 'var %s: %s' is not accessible at this point", p.Name, p.Type)
@@ -2120,6 +2345,15 @@ func (c *Checker) isInitialized(x *syntax.Member, r *syntax.CallableRef) types.T
 	}
 	x.X, x.Prop, x.Builtin = recv, p, types.IsInitialized
 	return types.BoolType
+}
+
+// staticLateinit returns the property that m, a static member access,
+// reads: a companion block's or a companion extension, or nil.
+func staticLateinit(m *syntax.Member) *types.VarSym {
+	if v := m.Field; v != nil && (v.CompanionBlock || v.CompanionRecv != nil) {
+		return v
+	}
+	return nil
 }
 
 // fnDecl returns the declaration of the function being checked.
@@ -2160,6 +2394,30 @@ func exactValue(x syntax.Expr) bool {
 		return ok && d.Ret != nil && d.Ret.Exact
 	}
 	return false
+}
+
+// initMismatchPos returns where an initializer x's type mismatch is
+// reported, after = at eq: as kotlinc, at the = unless x is a name, a
+// call, this, a qualified expression or a callable reference, so on the
+// line of the = for an if, a literal or a lambda on the next one.
+func initMismatchPos(x syntax.Expr, eq syntax.Pos) syntax.Pos {
+	if eq.Line == 0 {
+		return mismatchPos(x)
+	}
+	switch y := x.(type) {
+	case *syntax.Ident, *syntax.Call, *syntax.This:
+	case *syntax.Member:
+		if y.Safe {
+			return eq
+		}
+	case *syntax.Lambda:
+		if y.Ref == nil {
+			return eq
+		}
+	default:
+		return eq
+	}
+	return mismatchPos(x)
 }
 
 // mismatchPos returns where kotlinc reports that x, an initializer, a

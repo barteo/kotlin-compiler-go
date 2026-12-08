@@ -49,6 +49,15 @@ jars' central directories, takes about 5 ms, and runs while the sources
 are parsed. A class file is parsed when the checker first needs the
 class, and then only its supertypes and member signatures.
 
+The class paths of a process share the jars and JDK images they list,
+and the classes read from them (`internal/classpath/store.go`): a
+language server opens a class path per module, and most modules list the
+same jars. A file is keyed by its path, size and modification time, so a
+rebuilt jar is a new file. A file no class path uses is kept for the next
+one that lists it, up to a number of files and for a while
+(`classpath.Retention`, `analysis.SetFileRetention`). Directories of
+classes, which builds change, aren't shared.
+
 **Java** declarations are seen as Kotlin sees them: primitives and boxes
 map to `Int` and `Int?`, reference types are platform types (`String!`),
 wildcards are projections, and `getX()`/`setX(v)` are properties. For a
@@ -161,8 +170,22 @@ into statements that evaluate receivers and indexes once.
 **Multiplatform and contracts.** Code compiles for the JVM only: with
 `-Xmulti-platform`, as with `kotlinc` (without it, the `expect` and
 `actual` modifiers are errors), actual declarations are ordinary ones, and
-expect declarations are only checked against them (`expect.go`). `contract { }` calls are dropped
-(`contracts.go`).
+expect declarations are only checked against them (`expect.go`).
+Contracts (`contracts.go`), those of Kotlin 2.3 included (on property
+accessors, `holdsIn`, `condition implies returns...`, erased type
+checks, some operators), are read from source and metadata, checked,
+and written to metadata, with the conditions `kotlinc`'s
+`ConeEffectExtractor` reads: `a and b`, `a or b`, `a.not()`, and `a as
+T` as `a is T`. The effects of operators' contracts apply at `a + b`, `a
+< b`, `a[i]` and `a[i] = v`, which `kotlinc` reports as
+`CONTRACT_NOT_ALLOWED` (KT-77175) but applies all the same. A
+disjunction a contract implies, `returns() implies (b1 || b2)`,
+smart-casts to what its alternatives have in common (their types'
+common supertype), and is written as `or_argument`s, never mixed with
+`and_argument`s in one expression, as `kotlinc`'s serializer writes
+them. A call whose `returnsNotNull()` implies conditions that hold, or a
+local `val` it initializes, is not null for `cond implies
+returnsNotNull()`.
 
 ## Class files
 
@@ -229,8 +252,10 @@ parts:
   private members are reached through `access$` methods, `@JvmName`,
   `@JvmStatic`, `@JvmOverloads`, `@JvmField`, `@JvmMultifileClass` and
   `external` work as with `kotlinc`, and consts are folded and inlined.
-  Interface bodies are default methods; `-jvm-default=enable` and
-  `disable` add or use `DefaultImpls` instead.
+  Interface bodies are default methods, and with `-jvm-default=enable`,
+  the default as in `kotlinc`, static methods of `DefaultImpls` classes
+  too; `no-compatibility` leaves those out, and `disable` puts the
+  bodies there alone.
 - **Metadata** (`codegen/meta.go`, `kmeta/encode.go`) is written for
   facades, classes and synthetic classes, so `kotlinc` and
   `kotlin-reflect` see `kc`'s classes as Kotlin.
@@ -284,6 +309,35 @@ Copying a body (`codegen/inline.go`):
 An inlined lambda's body is generated at each invoke, with no capture
 boundary; `return@label` jumps to its end, and a plain `return`, `break`
 or `continue` leaves the enclosing function's code.
+
+**Debug information** of inlined code is `kotlinc`'s (`codegen/smap.go`,
+`classfile/smap.go`), so debuggers step into inline functions and stack
+traces name their lines:
+
+- **Lines.** A copy's lines are numbered past the end of the class's
+  source file. The class's SMAP (its `SourceDebugExtension` attribute,
+  and the `@kotlin.jvm.internal.SourceDebugExtension` annotation) maps
+  them back. Its Kotlin stratum gives the function's file and line, and
+  its KotlinDebug stratum the line of the call in the class's file.
+  `classfile.SMAP.Map` allocates ranges as `kotlinc`'s `SourceMapper`
+  does: it reuses the file's last or first range for the same call, and
+  extends the class's last range by up to 10 lines. A library body's
+  lines past its own file's end go through the body's SMAP (`ParseSMAP`).
+  As `kotlinc`'s `SourceMapCopier`, a copy maps each of the body's lines
+  once, when it reaches it. An inline-only function's lines aren't kept.
+  An inlined lambda whose code starts on the line before it first gets
+  a line of `kotlinc`'s `fake.kt`. `TestSMAP` compares the SMAPs with
+  `kotlinc`'s.
+- **Markers.** A copy has a local `$i$f$name` that is 0 for its length,
+  as does an inline function's own method. Each inlined lambda has
+  `$i$a$-fn-Class`, where `Class` is the name `kotlinc` would give the
+  lambda's class (`LambdaNames`: the enclosing function's class and
+  name, the local variable it initializes, and its number there).
+- **Locals.** A copy's locals and parameters are named `name$iv`, with
+  one `$iv` for each copy they are in. A receiver is `$this$fn$iv`, a
+  member's `this` is `this_$iv`, and a library body's locals are named
+  from its `LocalVariableTable`. State machines zero the markers instead
+  of saving them, as `kotlinc`'s do.
 
 **The operand stack is empty** where an inlined body or inlined lambda
 starts, as with `kotlinc` (`codegen/spill.go`): the values on it (a
@@ -345,7 +399,21 @@ With `-compose`, `-serialization`, `-parcelize` and `-metro`, `kc` compiles as `
 - **Compose** (`codegen/compose.go`, `skip.go`, `stability.go`,
   `singletons.go`): `$composer`, `$changed` and `$default` parameters,
   restart groups that skip unchanged arguments, and composable lambdas,
-  with those capturing nothing in `ComposableSingletons`.
+  with those capturing nothing in `ComposableSingletons`. As with
+  `kotlinc`, open members, local composables and value classes' getters
+  get no restart group, references to composables are remembered function
+  references, of a `KComposableFunctionN` where no function type is
+  expected, and composable properties' getters, abstract ones too,
+  take the Composer. An object's `@JvmStatic` composable is a static
+  method whose restart lambda doesn't capture the object, and a value
+  class's composable is a static method whose restart lambda captures
+  the underlying value. A composable annotated `@JvmOverloads` gets no
+  overloads, as with `kotlinc`. A return out of the lambda of an inline
+  composable ends the groups opened since the function or lambda it
+  returns from started, those the inline function opened too, with the
+  Composer's `endToMarker` and the marker its body took, as `kotlinc`'s
+  plugin does. A delegated composable is a composable member whose body
+  calls the delegate's, which restarts as a function does.
 - **kotlinx.serialization** (`check/serialization.go`, `codegen/serial.go`):
   the `$serializer` object, `serializer()`, `write$Self` and the
   deserialization constructor. A generic class's `$serializer` is a class
@@ -369,4 +437,4 @@ With `-compose`, `-serialization`, `-parcelize` and `-metro`, `kc` compiles as `
   one
   that a `@TypeParceler` or `@WriteWith` names a `Parceler` for with it; or
   a class's `Parceler` companion object, which writes the class itself.
-- **Metro** (`check/metro.go`, `metroplan.go`, `metrograph.go`, `metroannot.go`): what a dependency graph returns depends on the resolved types of every binding, so a module that uses Metro is checked twice. `PlanMetro` first resolves the program's signatures and annotations, and the bindings of each `@DependencyGraph`, and writes what Metro adds as Kotlin: a graph's `Impl` class, whose private functions call `@Inject` constructors and `@Provides` members directly and hold scoped values in `kotlin.Lazy`, its companion object, which `createGraph` and `createGraphFactory` calls become, an inner class for each `@GraphExtension` it creates, which uses its parent's bindings and scopes, a contributing class's nested `MetroContributionTo...` interface of `@Binds` functions, and its hint in package `metro.hints`. The files, parsed again, are then checked and compiled with those members added. A graph finds the class path's contributions as Metro's does, by their hints and nested contribution interfaces, so it merges modules compiled by `kotlinc` with Metro and modules compiled by `kc`. `kc` writes no `$MetroFactory` classes, so a graph that `kotlinc` compiles can't use a module that `kc` compiles. Custom annotations, graph type parameters, abstract-class graph factories, `@Provides` extensions, Dagger, Guice and javax interop and the options that change Metro's output are not supported, and say so.
+- **Metro** (`check/metro.go`, `metroplan.go`, `metrograph.go`, `metroannot.go`): what a dependency graph returns depends on the resolved types of every binding, so a module that uses Metro is checked twice. `PlanMetro` first resolves the program's signatures and annotations, and the bindings of each `@DependencyGraph`, and writes what Metro adds as Kotlin: a graph's `Impl` class, whose private functions call `@Inject` constructors and `@Provides` members directly and hold scoped values in `kotlin.Lazy`, its companion object, which `createGraph` and `createGraphFactory` calls become, an inner class for each `@GraphExtension` it creates, which uses its parent's bindings and scopes, a contributing class's nested `MetroContributionTo...` interface of `@Binds` functions, and its hint in package `metro.hints`. The files, parsed again, are then checked and compiled with those members added. A graph finds the class path's contributions as Metro's does, by their hints and nested contribution interfaces, so it merges modules compiled by `kotlinc` with Metro and modules compiled by `kc`. `kc` writes no `$MetroFactory` classes, so a graph that `kotlinc` compiles can't use a module that `kc` compiles. Bindings' types from a graph's generic supertypes, assisted factories, injected members and `@Includes` containers are substituted with the type arguments, as `Checker.memberSubst` gives them. Metro's annotation and wrapper roles are sets of classes, `mRoles`, to which the javax, Jakarta and Dagger interop options and the `custom-*` options add; a custom `Provider` or `Lazy` request becomes an object expression implementing the type's single abstract no-argument member, a lazy one memoized with `kotlin.lazy`. Graph type parameters, Guice interop and the options that change Metro's output are not supported, and say so.

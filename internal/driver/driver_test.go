@@ -20,9 +20,11 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/barteo/kotlin-compiler-go/internal/check"
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/classpath"
 	"github.com/barteo/kotlin-compiler-go/internal/kmeta"
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/psi"
 )
@@ -148,7 +150,8 @@ func runProgram(t *testing.T, java, f, lib string, withLib bool) {
 }
 
 // checkLines checks the line tables of the classes in dir: each method
-// that isn't synthetic has one, and its offsets are in the code.
+// that isn't synthetic has one, its offsets are in the code, and its
+// lines past the end of the file are in the class's SMAP.
 func checkLines(t *testing.T, dir string) {
 	t.Helper()
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
@@ -167,9 +170,15 @@ func checkLines(t *testing.T, dir string) {
 			if m.Code == nil {
 				continue
 			}
+			smap := m.SMAP()
 			for _, l := range m.Lines {
 				if l[0] >= len(m.Code) || l[1] <= 0 {
 					t.Errorf("%s.%s%s: line entry %v", m.Class, m.Name, m.Desc, l)
+				}
+				// A line of inlined code, past the end of the file, is
+				// one the SMAP maps, for the line of a call in the file.
+				if smap != nil && l[1] > smap.Lines() && !smapCovers(smap, l[1]) {
+					t.Errorf("%s.%s%s: line %d isn't in the SMAP", m.Class, m.Name, m.Desc, l[1])
 				}
 			}
 			// Classes copied from the standard library for inlined calls
@@ -187,6 +196,17 @@ func checkLines(t *testing.T, dir string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// smapCovers reports whether a range of inlined code of an SMAP maps a
+// line of the class, for a call within the class's file, if any.
+func smapCovers(s *classfile.SMAP, line int) bool {
+	for _, r := range s.Ranges[1:] {
+		if line >= r.Out && line < r.Out+r.Count {
+			return r.Call <= s.Lines()
+		}
+	}
+	return false
 }
 
 // checkLoopStacks checks that no backward branch in the classes in dir
@@ -285,21 +305,84 @@ func moduleDeps(path string, outs map[string]string, def []string) []string {
 	return dirs
 }
 
-// flagOptions sets the options for kotlinc's flags -jvm-default,
-// -Xdebug, -Xmulti-platform and -opt-in=<marker> among flags.
+// flagOptions sets the options for kotlinc's flags -jvm-default (enable
+// without it, kotlinc's default),
+// -Xdebug, -Xmulti-platform, -Xjvm-expose-boxed, -jvm-target <version>,
+// -api-version <version>, -Xjsr305=<level>, -Xjspecify-annotations=<level>,
+// -Xnullability-annotations=<@fq:level>, -opt-in=<marker>,
+// -Xname-based-destructuring=<mode>, -Xexplicit-context-arguments,
+// -Xcontext-sensitive-resolution and
+// -XXLanguage:<+-feature> among flags.
 func flagOptions(opts *Options, flags []string) {
 	opts.MultiPlatform = slices.Contains(flags, "-Xmulti-platform")
 	opts.NoJVMDefault = slices.Contains(flags, "-jvm-default=disable")
-	opts.JVMDefaultCompat = slices.Contains(flags, "-jvm-default=enable")
+	// kotlinc's default is enable, as kc's.
+	opts.JVMDefaultCompat = !opts.NoJVMDefault && !slices.Contains(flags, "-jvm-default=no-compatibility")
 	opts.Debug = slices.Contains(flags, "-Xdebug")
+	opts.JvmExposeBoxed = slices.Contains(flags, "-Xjvm-expose-boxed")
+	opts.AllowKotlinPackage = slices.Contains(flags, "-Xallow-kotlin-package")
 	if i := slices.Index(flags, "-jvm-target"); i >= 0 && i+1 < len(flags) {
 		opts.JVMTarget = flags[i+1]
+	}
+	if i := slices.Index(flags, "-api-version"); i >= 0 && i+1 < len(flags) {
+		opts.APIVersion = flags[i+1]
+	}
+	var jsr305 []string
+	for _, f := range flags {
+		if v, ok := strings.CutPrefix(f, "-Xjsr305="); ok {
+			jsr305 = append(jsr305, v)
+		}
+	}
+	opts.JSR305, _, _ = check.ParseJSR305(jsr305)
+	var jspecify []string
+	for _, f := range flags {
+		if v, ok := strings.CutPrefix(f, "-Xjspecify-annotations="); ok {
+			jspecify = append(jspecify, v)
+		}
+	}
+	var nullability []string
+	for _, f := range flags {
+		if v, ok := strings.CutPrefix(f, "-Xnullability-annotations="); ok {
+			nullability = append(nullability, v)
+		}
+	}
+	opts.NullabilityAnnotations, _ = check.ParseNullabilityAnnotations(nullability)
+	opts.JSpecify, _ = check.ParseJSpecify(jspecify)
+	if len(jspecify) == 0 {
+		opts.JSpecify = opts.NullabilityAnnotations.JSpecifyLevel()
 	}
 	for _, f := range flags {
 		if m, ok := strings.CutPrefix(f, "-opt-in="); ok {
 			opts.OptIns = append(opts.OptIns, m)
 		}
 	}
+	var lang langfeat.Args
+	for _, f := range flags {
+		if v, ok := strings.CutPrefix(f, "-Xname-based-destructuring="); ok {
+			lang.NameBasedDestructuringMode(v)
+		}
+		if f == "-Xexplicit-context-arguments" {
+			lang.ExplicitContextArgumentsFlag()
+		}
+		if f == "-Xcontext-sensitive-resolution" {
+			lang.ContextSensitiveResolutionFlag()
+		}
+		if f == "-Xcompanion-blocks" {
+			lang.CompanionBlocksFlag()
+		}
+		if f == "-Xcompanion-blocks-and-extensions" {
+			lang.CompanionBlocksAndExtensionsFlag()
+		}
+		if f == "-Xcollection-literals" {
+			lang.CollectionLiteralsFlag()
+		}
+	}
+	for _, f := range flags {
+		if v, ok := strings.CutPrefix(f, "-XXLanguage:"); ok {
+			lang.XXLanguage(v)
+		}
+	}
+	opts.Features = lang.Set()
 }
 
 func sources(t *testing.T, dir string) []string {
@@ -338,7 +421,7 @@ func mainClass(t *testing.T, path string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f, errs := syntax.Parse(path, string(src))
+	f, errs, _ := parse("", path, string(src))
 	if len(errs) > 0 {
 		t.Fatal(errs[0])
 	}
@@ -771,9 +854,7 @@ func TestLibrary(t *testing.T) {
 				cp := strings.Join(append([]string{libOut}, deps[1:]...), string(os.PathListSeparator))
 				args := append(append([]string{"-nowarn", "-cp", cp, "-d", appOut}, appFlags...), app...)
 				// kotlinc's own assertions check the bytecode of kc's inline functions as kotlinc's inliner reads it.
-				cmd := exec.Command(kotlinc, args...)
-				cmd.Env = append(os.Environ(), "JAVA_OPTS=-ea")
-				if out, err := cmd.CombinedOutput(); err != nil {
+				if out, err := compileKotlinc(t, kotlinc, []string{"JAVA_OPTS=-ea"}, args...); err != nil {
 					t.Fatalf("kotlinc: %v\n%s", err, out)
 				}
 				run(t, appOut)
@@ -1199,7 +1280,7 @@ func TestKotlincLibrary(t *testing.T) {
 			libOut, appOut := t.TempDir(), t.TempDir()
 			javas := javaSources(t, filepath.Join(dir, "lib"))
 			args := append(append([]string{"-nowarn", "-module-name", "lib", "-d", libOut}, strings.Fields(flags)...), append(srcs, javas...)...)
-			if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+			if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 				t.Fatalf("kotlinc: %v\n%s", err, out)
 			}
 			if len(javas) > 0 {
@@ -1242,7 +1323,7 @@ func TestKotlincLibrary(t *testing.T) {
 				// with assertions on, as Gradle's Kotlin daemon runs.
 				useOut := t.TempDir()
 				args := append([]string{"-J-ea", "-nowarn", "-cp", strings.Join([]string{lib, appOut}, string(os.PathListSeparator)), "-d", useOut}, useSrcs...)
-				if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+				if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 					t.Fatalf("kotlinc use: %v\n%s", err, out)
 				}
 				got += run("UseKt", append([]string{useOut, appOut}, cp...)...)
@@ -1255,8 +1336,9 @@ func TestKotlincLibrary(t *testing.T) {
 }
 
 // TestSignatures compiles testdata/signatures/ with kotlinc and kc, both
-// with -jvm-default=disable and then both with -jvm-default=enable, whose
+// with -jvm-default=disable, then both with -jvm-default=enable, whose
 // interfaces have DefaultImpls classes beside their default methods, and
+// then both with -jvm-default=no-compatibility, and
 // compares the generic signatures, the Signature attributes, of the
 // classes, fields and methods both builds have.
 func TestSignatures(t *testing.T) {
@@ -1269,7 +1351,7 @@ func TestSignatures(t *testing.T) {
 		t.Skip("kotlinc not found on PATH")
 	}
 	srcs := sources(t, "../../testdata/signatures")
-	for _, mode := range []string{"disable", "enable"} {
+	for _, mode := range []string{"disable", "enable", "no-compatibility"} {
 		t.Run(mode, func(t *testing.T) {
 			opts := Options{Jobs: runtime.NumCPU(), ClassPath: []string{lib},
 				NoJVMDefault: mode == "disable", JVMDefaultCompat: mode == "enable"}
@@ -1281,7 +1363,7 @@ func TestSignatures(t *testing.T) {
 func compareSignatures(t *testing.T, kotlinc string, srcs []string, mode string, opts Options) {
 	kotlincOut, kcOut := t.TempDir(), t.TempDir()
 	args := append([]string{"-nowarn", "-jvm-default=" + mode, "-d", kotlincOut}, srcs...)
-	if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+	if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 		t.Fatalf("kotlinc: %v\n%s", err, out)
 	}
 	opts.OutDir = kcOut
@@ -1351,7 +1433,7 @@ func TestLambdaInvoke(t *testing.T) {
 	}
 	src := "../../testdata/signatures/locals.kt"
 	kotlincOut, kcOut := t.TempDir(), t.TempDir()
-	if out, err := exec.Command(kotlinc, "-nowarn", "-d", kotlincOut, src).CombinedOutput(); err != nil {
+	if out, err := compileKotlinc(t, kotlinc, nil, "-nowarn", "-d", kotlincOut, src); err != nil {
 		t.Fatalf("kotlinc: %v\n%s", err, out)
 	}
 	if err := Compile([]string{src}, Options{Jobs: runtime.NumCPU(), ClassPath: []string{lib}, OutDir: kcOut}); err != nil {
@@ -1390,12 +1472,105 @@ func TestLambdaInvoke(t *testing.T) {
 }
 
 // TestMembers compiles testdata/members/ with kotlinc and kc, both with
-// -jvm-default=disable and then both with -jvm-default=enable, and
-// compares the members of the classes both write: each has the same
-// fields and methods, by name and descriptor, with the same access flags,
-// and each field the same ConstantValue. The methods of lambdas aren't
-// compared.
+// -jvm-default=disable, -jvm-default=enable and -jvm-default=no-compatibility, and
+// compares the members of the classes both write: see compareMembers.
 func TestMembers(t *testing.T) {
+	srcs := sources(t, "../../testdata/members")
+	for _, mode := range []string{"disable", "enable", "no-compatibility"} {
+		t.Run(mode, func(t *testing.T) {
+			compareMembers(t, srcs, []string{"-jvm-default=" + mode},
+				Options{NoJVMDefault: mode == "disable", JVMDefaultCompat: mode == "enable"}, 200)
+		})
+	}
+}
+
+// TestMembersExposeBoxed compiles testdata/exposeboxedflag/ with kotlinc
+// and kc, both with -Xjvm-expose-boxed, and compares the members of the
+// classes both write: see compareMembers.
+func TestMembersExposeBoxed(t *testing.T) {
+	compareMembers(t, sources(t, "../../testdata/exposeboxedflag"), []string{"-Xjvm-expose-boxed"},
+		Options{JVMDefaultCompat: true, JvmExposeBoxed: true}, 40)
+}
+
+// TestExposeBoxedFlag compiles testdata/exposeboxedflag/ with
+// -Xjvm-expose-boxed and checks that kc writes the boxed forms kotlinc's
+// rules (shouldBeExposedByAnnotationOrFlag) give the declarations that
+// can have them, and none for those that can't, which aren't errors.
+func TestExposeBoxedFlag(t *testing.T) {
+	out := t.TempDir()
+	opts := Options{OutDir: out, Jobs: runtime.NumCPU(), JVMDefaultCompat: true, JvmExposeBoxed: true}
+	if lib := stdlib(); lib != "" {
+		opts.ClassPath = []string{lib}
+	} else {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	if err := Compile(sources(t, "../../testdata/exposeboxedflag"), opts); err != nil {
+		t.Fatalf("compile: %v", err)
+	}
+	members := map[string]bool{}
+	files, _ := filepath.Glob(filepath.Join(out, "*.class"))
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		info, err := classfile.Parse(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range info.Methods {
+			members[info.Name+"."+m.Name+m.Desc] = true
+		}
+	}
+	const code, id = "LFbCode;", "LFbId;"
+	for m, want := range map[string]bool{
+		"ExposeboxedflagKt.fbLength(" + code + ")I":                                                   true,
+		"ExposeboxedflagKt.fbExt(" + code + "I)" + code:                                               true,
+		"ExposeboxedflagKt.setFbVar(" + id + ")V":                                                     true,
+		"ExposeboxedflagKt.fbNamed(" + code + ")I":                                                    true,
+		"ExposeboxedflagKt.fbReified(" + code + ")Ljava/lang/String;":                                 true,
+		"ExposeboxedflagKt.fbCreate()" + code:                                                         false, // top-level, returns one alone
+		"ExposeboxedflagKt.getFbTop()" + code:                                                         false,
+		"ExposeboxedflagKt.fbPrivate(" + code + ")I":                                                  false,
+		"ExposeboxedflagKt.fbSynthetic(" + code + ")I":                                                false,
+		"ExposeboxedflagKt.fbSuspend(" + code + "Lkotlin/coroutines/Continuation;)Ljava/lang/Object;": false,
+		"FbHolder.<init>(" + code + id + ")V":                                                         true,
+		"FbHolder.rename(" + code + ")LFbHolder;":                                                     true,
+		"FbHolder.same()" + code:                                                                      true,
+		"FbHolder.getId()" + id:                                                                       true,
+		"FbHolder.setId(" + id + ")V":                                                                 true,
+		"FbHolder.renamedSame()" + code:                                                               false, // @JvmName unmangles it
+		"FbHolder.hidden(" + code + ")I":                                                              false,
+		"FbHolder$Nested.get()" + code:                                                                true,
+		"FbId.plus(" + id + ")" + id:                                                                  true,
+		"FbId.getTwice()I":                                                                            true,
+		"FbOpen.closed(" + code + ")I":                                                                true,
+		"FbOpen.overridable(" + code + ")I":                                                           false,
+		"FbAbstract.concrete(" + code + ")I":                                                          true,
+		"FbAbstract.abs(" + code + ")I":                                                               false,
+		"FbInterface.withBody(" + code + ")I":                                                         false,
+		"FbSealed.<init>(" + code + ")V":                                                              false,
+		"FbSealed$Sub.<init>(" + code + ")V":                                                          true,
+		"FbData.component1()" + code:                                                                  true,
+		"FbData.copy(" + code + "I)LFbData;":                                                          true,
+		"FbPrivateClass.get(" + code + ")I":                                                           false,
+		"FbObject.stat(" + code + ")I":                                                                true,
+		"FbCompanion.compStatic(" + code + ")" + code:                                                 true,
+		"FbEnum.get(" + code + ")I":                                                                   true,
+	} {
+		if members[m] != want {
+			t.Errorf("%s: written %v, want %v", m, members[m], want)
+		}
+	}
+}
+
+// compareMembers compiles srcs with kotlinc, with flags, and kc, with
+// opts, and compares the members of the classes both write: each has
+// the same fields and methods, by name and descriptor, with the same
+// access flags, and each field the same ConstantValue. The methods of
+// lambdas aren't compared. At least min members must be.
+func compareMembers(t *testing.T, srcs, flags []string, opts Options, min int) {
+	t.Helper()
 	lib := stdlib()
 	if lib == "" {
 		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
@@ -1404,7 +1579,6 @@ func TestMembers(t *testing.T) {
 	if err != nil {
 		t.Skip("kotlinc not found on PATH")
 	}
-	srcs := sources(t, "../../testdata/members")
 	methods := func(t *testing.T, dir string) map[string]map[string]uint16 {
 		out := map[string]map[string]uint16{}
 		err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
@@ -1428,7 +1602,8 @@ func TestMembers(t *testing.T) {
 				ms[key] = f.Access
 			}
 			for _, m := range info.Methods {
-				if !strings.Contains(m.Name, "$lambda$") {
+				// And an enum's $values, which kc inlines.
+				if !strings.Contains(m.Name, "$lambda$") && m.Name != "$values" {
 					ms[m.Name+m.Desc] = m.Access
 				}
 			}
@@ -1440,50 +1615,45 @@ func TestMembers(t *testing.T) {
 		}
 		return out
 	}
-	for _, mode := range []string{"disable", "enable"} {
-		t.Run(mode, func(t *testing.T) {
-			kotlincOut, kcOut := t.TempDir(), t.TempDir()
-			args := append([]string{"-nowarn", "-jvm-default=" + mode, "-d", kotlincOut}, srcs...)
-			if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
-				t.Fatalf("kotlinc: %v\n%s", err, out)
+	kotlincOut, kcOut := t.TempDir(), t.TempDir()
+	args := append(append([]string{"-nowarn"}, flags...), "-d", kotlincOut)
+	if out, err := compileKotlinc(t, kotlinc, nil, append(args, srcs...)...); err != nil {
+		t.Fatalf("kotlinc: %v\n%s", err, out)
+	}
+	opts.OutDir, opts.Jobs, opts.ClassPath = kcOut, runtime.NumCPU(), []string{lib}
+	if err := Compile(srcs, opts); err != nil {
+		t.Fatalf("compile: %v", err)
+	}
+	want, got := methods(t, kotlincOut), methods(t, kcOut)
+	compared := 0
+	for _, cls := range slices.Sorted(maps.Keys(want)) {
+		gm, ok := got[cls]
+		if !ok {
+			t.Errorf("%s: only kotlinc writes the class", cls)
+			continue
+		}
+		for _, m := range slices.Sorted(maps.Keys(want[cls])) {
+			compared++
+			switch access, ok := gm[m]; {
+			case !ok:
+				t.Errorf("%s.%s: only kotlinc writes the member", cls, m)
+			case access != want[cls][m]:
+				t.Errorf("%s.%s: access flags %#x, want kotlinc's %#x", cls, m, access, want[cls][m])
 			}
-			opts := Options{OutDir: kcOut, Jobs: runtime.NumCPU(), ClassPath: []string{lib},
-				NoJVMDefault: mode == "disable", JVMDefaultCompat: mode == "enable"}
-			if err := Compile(srcs, opts); err != nil {
-				t.Fatalf("compile: %v", err)
+		}
+		for _, m := range slices.Sorted(maps.Keys(gm)) {
+			if _, ok := want[cls][m]; !ok {
+				t.Errorf("%s.%s: kotlinc writes no such member", cls, m)
 			}
-			want, got := methods(t, kotlincOut), methods(t, kcOut)
-			compared := 0
-			for _, cls := range slices.Sorted(maps.Keys(want)) {
-				gm, ok := got[cls]
-				if !ok {
-					t.Errorf("%s: only kotlinc writes the class", cls)
-					continue
-				}
-				for _, m := range slices.Sorted(maps.Keys(want[cls])) {
-					compared++
-					switch access, ok := gm[m]; {
-					case !ok:
-						t.Errorf("%s.%s: only kotlinc writes the member", cls, m)
-					case access != want[cls][m]:
-						t.Errorf("%s.%s: access flags %#x, want kotlinc's %#x", cls, m, access, want[cls][m])
-					}
-				}
-				for _, m := range slices.Sorted(maps.Keys(gm)) {
-					if _, ok := want[cls][m]; !ok {
-						t.Errorf("%s.%s: kotlinc writes no such member", cls, m)
-					}
-				}
-			}
-			for _, cls := range slices.Sorted(maps.Keys(got)) {
-				if _, ok := want[cls]; !ok {
-					t.Errorf("%s: kotlinc writes no such class", cls)
-				}
-			}
-			if compared < 200 {
-				t.Errorf("compared only %d members", compared)
-			}
-		})
+		}
+	}
+	for _, cls := range slices.Sorted(maps.Keys(got)) {
+		if _, ok := want[cls]; !ok {
+			t.Errorf("%s: kotlinc writes no such class", cls)
+		}
+	}
+	if compared < min {
+		t.Errorf("compared only %d members", compared)
 	}
 }
 
@@ -1535,7 +1705,7 @@ func TestPermittedSubclasses(t *testing.T) {
 		t.Run(target, func(t *testing.T) {
 			kotlincOut, kcOut := t.TempDir(), t.TempDir()
 			args := append([]string{"-nowarn", "-jvm-target", target, "-d", kotlincOut}, srcs...)
-			if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+			if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 				t.Fatalf("kotlinc: %v\n%s", err, out)
 			}
 			if err := Compile(srcs, Options{Jobs: runtime.NumCPU(), ClassPath: []string{lib}, OutDir: kcOut, JVMTarget: target}); err != nil {
@@ -1579,7 +1749,7 @@ func TestInnerClasses(t *testing.T) {
 	srcs := sources(t, "../../testdata/innerclasses")
 	kotlincOut, kcOut := t.TempDir(), t.TempDir()
 	args := append([]string{"-nowarn", "-d", kotlincOut}, srcs...)
-	if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+	if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 		t.Fatalf("kotlinc: %v\n%s", err, out)
 	}
 	if err := Compile(srcs, Options{Jobs: runtime.NumCPU(), ClassPath: []string{lib}, OutDir: kcOut}); err != nil {
@@ -1702,7 +1872,7 @@ func TestParcelize(t *testing.T) {
 		return append([]string{"-nowarn", plugin, "-cp", cp, "-d", out}, srcs...)
 	}
 	args := kotlincArgs(path(javaOut, runtimeJar), libOut, sources(t, filepath.Join(dir, "lib"))...)
-	if out, err := exec.Command(kotlinc, append([]string{"-module-name", "lib"}, args...)...).CombinedOutput(); err != nil {
+	if out, err := compileKotlinc(t, kotlinc, nil, append([]string{"-module-name", "lib"}, args...)...); err != nil {
 		t.Fatalf("kotlinc lib: %v\n%s", err, out)
 	}
 	cp := []string{lib, runtimeJar, javaOut, libOut}
@@ -1710,7 +1880,7 @@ func TestParcelize(t *testing.T) {
 		t.Fatalf("compile program: %v", err)
 	}
 	args = kotlincArgs(path(javaOut, runtimeJar, appOut), useOut, sources(t, filepath.Join(dir, "use"))...)
-	if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+	if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 		t.Fatalf("kotlinc use: %v\n%s", err, out)
 	}
 	run := func(main string, cp ...string) string {
@@ -1904,7 +2074,7 @@ func TestSerialization(t *testing.T) {
 		}
 	}
 	args := kotlincArgs(rt, libOut, append(sources(t, filepath.Join(dir, "lib")), libJava...)...)
-	if out, err := exec.Command(kotlinc, append([]string{"-module-name", "lib"}, args...)...).CombinedOutput(); err != nil {
+	if out, err := compileKotlinc(t, kotlinc, nil, append([]string{"-module-name", "lib"}, args...)...); err != nil {
 		t.Fatalf("kotlinc lib: %v\n%s", err, out)
 	}
 	javac(path(rt, libOut), libOut, libJava)
@@ -1915,7 +2085,7 @@ func TestSerialization(t *testing.T) {
 	}
 	javac(path(rt, lib, libOut, appOut), appOut, appJava)
 	args = kotlincArgs(path(rt, libOut, appOut), useOut, sources(t, filepath.Join(dir, "use"))...)
-	if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+	if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 		t.Fatalf("kotlinc use: %v\n%s", err, out)
 	}
 	run := func(main string, cp ...string) string {
@@ -1936,15 +2106,8 @@ func TestSerialization(t *testing.T) {
 	// Classes that kc doesn't serialize as the plugin does are left to
 	// kotlinc.
 	for name, src := range map[string]string{
-		"generic value": "@JvmInline\nvalue class A<T>(val x: T)",
-		"Date":          "class A(val x: java.util.Date)",
-		"Any":           "class A(val x: Any)",
-		"Date list":     "class A(val x: List<java.util.Date>)",
-		"star array":    "class A(val x: Array<*>)",
-		"kept":          "@KeepGeneratedSerializer\nclass A(val x: Int)",
-		"interface":     "interface A",
-		"local":         "class A(val x: Int)\nfun f() {\n@Serializable class L(val y: Int)\n}",
-		"super module":  "class A(val x: Int) : lib.LibBase()",
+		"local capture": "class A(val x: Int)\nfun f(n: Int) {\n@Serializable class L(val y: Int = n)\n}",
+		"local generic": "class A(val x: Int)\nfun <T> f() {\n@Serializable class L(val y: Int)\n}",
 	} {
 		t.Run("unsupported "+name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "a.kt")
@@ -1953,6 +2116,88 @@ func TestSerialization(t *testing.T) {
 			var se *syntax.Error
 			if !errors.As(err, &se) || se.Feature != "serialization" {
 				t.Errorf("got %v, want a serialization error", err)
+			}
+		})
+	}
+
+	// A superclass annotated @Serializable but compiled without the plugin,
+	// which kotlinc's backend fails on.
+	t.Run("unsupported super without plugin", func(t *testing.T) {
+		dir, noOut := t.TempDir(), t.TempDir()
+		base, file := filepath.Join(dir, "base.kt"), filepath.Join(dir, "a.kt")
+		os.WriteFile(base, []byte("package np\n\n@kotlinx.serialization.Serializable\nopen class N(val n: Int = 1)\n"), 0o644)
+		os.WriteFile(file, []byte("@kotlinx.serialization.Serializable\nclass A(val a: Int = 2) : np.N()\n"), 0o644)
+		if err := Compile([]string{base}, Options{OutDir: noOut, Jobs: 1, ClassPath: cp, ModuleName: "np"}); err != nil {
+			t.Fatalf("compile np: %v", err)
+		}
+		err := Compile([]string{file}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: append(cp, noOut), Serialization: true})
+		var se *syntax.Error
+		if !errors.As(err, &se) || se.Feature != "serialization" {
+			t.Errorf("got %v, want a serialization error", err)
+		}
+	})
+
+	// kotlinc's plugin's errors: a type it has no serializer for, Any or a
+	// star projection's Any?, @Serializable on an interface that isn't
+	// sealed, which is polymorphic without it, a class in an object
+	// expression, a serializable companion of a serializable class,
+	// @MetaSerializable on a nested annotation class, an inner class, and a
+	// property's serializer whose primary constructor the plugin can't call.
+	for name, c := range map[string]struct{ src, want string }{
+		"SERIALIZER_NOT_FOUND Any":                                        {"@Serializable\nclass A(val x: Any)", "4:16: serializer was not found for type 'Any'"},
+		"SERIALIZER_NOT_FOUND Date":                                       {"@Serializable\nclass A(val x: java.util.Date?)", "4:16: serializer was not found for type 'Date?'"},
+		"SERIALIZER_NOT_FOUND Date list":                                  {"@Serializable\nclass A(val x: Map<String, List<java.util.Date>>)", "4:33: serializer was not found for type 'Date'"},
+		"SERIALIZER_NOT_FOUND generic":                                    {"@Serializable\nclass A(val x: java.util.Optional<java.util.Date>)", "4:16: serializer was not found for type 'Optional<Date>'"},
+		"SERIALIZER_NOT_FOUND iface arg":                                  {"@Serializable\nclass A(val x: (Any) -> Unit, val y: Comparable<Any>)", "4:49: serializer was not found for type 'Any'"},
+		"SERIALIZER_NOT_FOUND iface Date":                                 {"@Serializable\nclass A(val x: java.util.function.Supplier<List<java.util.Date>>?)", "4:49: serializer was not found for type 'Date'"},
+		"SERIALIZER_NOT_FOUND class":                                      {"abstract class B\n@Serializable\nclass A(val x: Int, val y: List<B>)", "5:33: serializer was not found for type 'B'"},
+		"SERIALIZER_NOT_FOUND star":                                       {"@Serializable\nclass A(val x: Int, val y: Array<*>, val z: Map<String, List<*>?>)", "4:34: serializer was not found for type 'Any?'"},
+		"SERIALIZER_NOT_FOUND star2":                                      {"@Serializable\nclass A(val x: Int, val y: Array<*>, val z: Map<String, List<*>?>)", "4:62: serializer was not found for type 'Any?'"},
+		"SERIALIZABLE_ANNOTATION_IGNORED":                                 {"@Serializable\ninterface A", "3:1: the @Serializable annotation without arguments can be used only on sealed interfaces"},
+		"ANONYMOUS_OBJECTS_NOT_SUPPORTED":                                 {"val o = object { fun f() { @Serializable class C(val a: Int) } }", "3:28: anonymous objects and classes contained in them are not serializable"},
+		"ANONYMOUS_OBJECTS_NOT_SUPPORTED meta":                            {"@OptIn(ExperimentalSerializationApi::class) @MetaSerializable annotation class M\nval o = object { fun f() { @M class C(val a: Int) } }", "4:28: anonymous objects and classes contained in them are not serializable"},
+		"COMPANION_OBJECT_IS_SERIALIZABLE_INSIDE_SERIALIZABLE_CLASS":      {"@Serializable\nclass A(val x: Int) {\n@Serializable companion object\n}", "5:1: this class is a companion object for a @Serializable class A."},
+		"COMPANION_OBJECT_IS_SERIALIZABLE_INSIDE_SERIALIZABLE_CLASS meta": {"@OptIn(ExperimentalSerializationApi::class) @MetaSerializable annotation class M\n@M\nclass A(val x: Int) {\n@Serializable companion object\n}", "6:1: this class is a companion object for a @Serializable class A."},
+		"META_SERIALIZABLE_NOT_APPLICABLE":                                {"class O {\n@OptIn(ExperimentalSerializationApi::class) @MetaSerializable annotation class M\n}", "4:45: @MetaSerializable annotation can be used only on top-level annotation classes."},
+		"INNER_CLASSES_NOT_SUPPORTED":                                     {"class O {\n@Serializable inner class I(val x: Int)\n}", "4:1: inner serializable classes (with a reference to outer this) are not supported."},
+		"INNER_CLASSES_NOT_SUPPORTED meta":                                {"@OptIn(ExperimentalSerializationApi::class) @MetaSerializable annotation class M\nclass O {\n@M inner class I(val x: Int)\n}", "5:1: inner serializable classes"},
+		"INNER_CLASSES_NOT_SUPPORTED local":                               {"fun f() { class L { @Serializable inner class I(val x: Int) } }", "3:21: inner serializable classes"},
+		"CUSTOM_SERIALIZER_PARAM_ILLEGAL_COUNT":                           {"class StrMapSer<V>(v: KSerializer<V>) : KSerializer<Map<String, V>> {\noverride val descriptor: kotlinx.serialization.descriptors.SerialDescriptor get() = TODO()\noverride fun serialize(encoder: kotlinx.serialization.encoding.Encoder, value: Map<String, V>) {}\noverride fun deserialize(decoder: kotlinx.serialization.encoding.Decoder): Map<String, V> = TODO()\n}\n@Serializable class A(@Serializable(with = StrMapSer::class) val m: Map<String, Int>)", "8:23: custom serializer 'StrMapSer<*>' cannot be used for 'Map<String, V (of class StrMapSer<V>)>' since it has an invalid number of parameters in the primary constructor: expected no parameters or 2, but has 1 parameters"},
+		"CUSTOM_SERIALIZER_PARAM_ILLEGAL_TYPE":                            {"class StrangeSer<T>(v: String) : KSerializer<List<T>> {\noverride val descriptor: kotlinx.serialization.descriptors.SerialDescriptor get() = TODO()\noverride fun serialize(encoder: kotlinx.serialization.encoding.Encoder, value: List<T>) {}\noverride fun deserialize(decoder: kotlinx.serialization.encoding.Decoder): List<T> = TODO()\n}\n@Serializable class A(@Serializable(with = StrangeSer::class) val m: List<Int>)", "8:23: custom serializer 'StrangeSer<*>' cannot be used for 'List<T (of class StrangeSer<T>)>'. The type of parameter 'v' in the serializer's primary constructor must be 'KSerializer'."},
+		"SERIALIZER_NOT_FOUND generic serializer":                         {"class BoxSer<T>(t: KSerializer<T>) : KSerializer<List<T>> {\noverride val descriptor: kotlinx.serialization.descriptors.SerialDescriptor get() = TODO()\noverride fun serialize(encoder: kotlinx.serialization.encoding.Encoder, value: List<T>) {}\noverride fun deserialize(decoder: kotlinx.serialization.encoding.Decoder): List<T> = TODO()\n}\n@Serializable class A(@Serializable(with = BoxSer::class) val m: List<*>)", "8:71: serializer was not found for type 'Any?'"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "a.kt")
+			os.WriteFile(file, []byte("import kotlinx.serialization.*\n\n"+c.src+"\n"), 0o644)
+			err := Compile([]string{file}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: cp, Serialization: true})
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("got %v, want %q", err, c.want)
+			}
+		})
+	}
+
+	// kotlinc's errors for @KeepGeneratedSerializer where it has no use.
+	for name, src := range map[string]string{
+		"KEEP_SERIALIZER_ANNOTATION_USELESS":        "@Serializable\n@KeepGeneratedSerializer\nclass A(val x: Int)",
+		"KEEP_SERIALIZER_ANNOTATION_USELESS no":     "@KeepGeneratedSerializer\nclass A(val x: Int)",
+		"KEEP_SERIALIZER_ANNOTATION_USELESS local":  "class A(val x: Int)\nfun f() {\n@Serializable\n@KeepGeneratedSerializer\nclass L(val x: Int)\n}",
+		"KEEP_SERIALIZER_ANNOTATION_ON_POLYMORPHIC": "@Serializable(with = S::class)\n@KeepGeneratedSerializer\nabstract class A(val x: Int)",
+	} {
+		t.Run(name, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "a.kt")
+			os.WriteFile(file, []byte("import kotlinx.serialization.*\n\n"+
+				"object S : KSerializer<A> {\n"+
+				"override val descriptor get() = TODO()\n"+
+				"override fun serialize(encoder: kotlinx.serialization.encoding.Encoder, value: A) {}\n"+
+				"override fun deserialize(decoder: kotlinx.serialization.encoding.Decoder): A = TODO()\n"+
+				"}\n"+src+"\n"), 0o644)
+			err := Compile([]string{file}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: cp, Serialization: true})
+			want := "only allowed on classes marked with @Serializable(CustomSerializer::class)"
+			if strings.HasSuffix(name, "POLYMORPHIC") {
+				want = "not applicable for abstract or sealed classes and interfaces"
+			}
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("got %v, want %q", err, want)
 			}
 		})
 	}
@@ -2011,7 +2256,7 @@ func TestMetro(t *testing.T) {
 	path := func(elems ...string) string { return strings.Join(elems, string(os.PathListSeparator)) }
 	libOut, midOut, appOut := t.TempDir(), t.TempDir(), t.TempDir()
 	args := append([]string{"-nowarn", "-jvm-target", "17", "-Xplugin=" + plugin, "-module-name", "lib", "-cp", rt, "-d", libOut}, sources(t, filepath.Join(dir, "lib"))...)
-	if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+	if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 		t.Fatalf("kotlinc lib: %v\n%s", err, out)
 	}
 	cp := []string{lib, rt, libOut}
@@ -2050,19 +2295,59 @@ func TestMetro(t *testing.T) {
 		"unscoped graph": {src: "@Inject @SingleIn(AppScope::class) class A\n@DependencyGraph interface G { val a: A }",
 			msg: "[Metro/IncompatiblyScopedBindings]"},
 		"extension with parameters": {src: "@GraphExtension interface E {\n@GraphExtension.Factory interface F { fun create(@Provides s: String): E }\n}\n@DependencyGraph interface G { val e: E }", msg: "takes parameters"},
-		"custom annotations": {src: "@DependencyGraph interface G", feature: true,
-			options: map[string]string{"custom-inject": "a/MyInject"}},
-		"derived bindings": {src: "@DependencyGraph interface G", feature: true, msg: "enable-derived-bindings",
-			options: map[string]string{"enable-derived-bindings": "true"}},
-		"companion blocks": {src: "@DependencyGraph interface G", feature: true, msg: "companion-mode",
+		"guice interop": {src: "@DependencyGraph interface G", feature: true, msg: "enable-guice-runtime-interop",
+			options: map[string]string{"enable-guice-runtime-interop": "true"}},
+		"generic graph":                 {src: "@DependencyGraph interface G<T> { val t: T\n@DependencyGraph.Factory interface F<T> { fun create(@Provides t: T): G<T> } }", feature: true},
+		"generic contributed interface": {src: "@ContributesTo(AppScope::class) interface C<T>\n@DependencyGraph(AppScope::class) interface G", feature: true},
+		"provides in a generic supertype": {src: "interface M<T> { @Provides fun l(x: T): List<T> = listOf(x) }\n@DependencyGraph interface G : M<String> { val l: List<String>\n@Provides fun s(): String = \"\" }",
+			msg: "[Metro/MissingBinding]"},
+		"companion blocks": {src: "@DependencyGraph interface G", feature: true, msg: "companion-mode=companion-block requires -Xcompanion-blocks",
 			options: map[string]string{"companion-mode": "companion-block"}},
-		"no companions": {src: "@DependencyGraph interface G", feature: true, msg: "companion-mode",
-			options: map[string]string{"companion-mode": "NONE"}},
-		"closeable graph":     {src: "@DependencyGraph interface G : CloseableGraph", feature: true, msg: "CloseableGraph"},
-		"dynamic graph":       {src: "@DependencyGraph interface G\nfun g() = createDynamicGraph<G>()", feature: true},
-		"inferred graph type": {src: "@DependencyGraph interface G { companion object : G by createGraph() }", feature: true},
-		"member of its own type": {src: "@Inject class S { @Inject lateinit var s: Lazy<S> }\n@DependencyGraph interface G { val s: S }",
-			feature: true},
+		"dynamic graph type of a parameter": {src: "@DependencyGraph interface G\n@BindingContainer object C\nfun use(g: G) {}\nfun g() = use(createDynamicGraph(C))", feature: true},
+		"dynamic graph of a non-container": {src: "@DependencyGraph interface G\nclass C\nfun g() = createDynamicGraph<G>(C())",
+			msg: "5:33: `createDynamicGraph` only accepts concrete, non-local binding container types as arguments. 'C' is not a binding container."},
+		"member of its own type": {src: "@Inject class S { @Inject lateinit var s: S }\n@DependencyGraph interface G { val s: S }",
+			msg: "[Metro/DependencyCycle]"},
+		"provides in an abstract container": {src: "@BindingContainer interface C { @Provides fun s(): String = \"\" }\n@DependencyGraph(bindingContainers = [C::class]) interface G { val s: String }",
+			msg: "abstract binding containers cannot contain @Provides callables ('C' is an interface)"},
+		"callbacks of a graph that isn't closeable": {src: "@OptIn(ExperimentalMetroApi::class) @DependencyGraph interface G { @OnGraphInit fun i() {} }",
+			msg: "'G' has lifecycle callbacks, so it must implement CloseableGraph or SuspendCloseableGraph."},
+		"callback that returns a value": {src: "@OptIn(ExperimentalMetroApi::class) @DependencyGraph interface G : CloseableGraph { @OnGraphInit fun i(): Int = 1 }",
+			msg: "lifecycle callbacks must return Unit."},
+		"ad-hoc extension factory": {src: "@GraphExtension interface E { val s: String\n@GraphExtension.Factory interface F { fun create(@Provides s: String): E } }\n@DependencyGraph interface G { fun e(@Provides s: String): E }",
+			msg: "ad-hoc graph extension factories are not supported in Metro"},
+		"inject function with two parameters": {src: "class T\n@DependencyGraph interface G { fun inject(t: T, n: Int) }", msg: "inject functions must have exactly one parameter."},
+		"graph function with a parameter":     {src: "class T\n@DependencyGraph interface G { fun t(n: Int): T }", msg: "inject functions must not return anything other than Unit."},
+		"open class with injected members": {src: "open class B { @Inject fun f(s: String) {} }",
+			msg: "non-final class 'B' has declared member injections and must be annotated with @HasMemberInjections."},
+		"interface with injected members": {src: "interface I { @Inject fun f(s: String) {} }",
+			msg: "only regular classes can have member injections but containing class was INTERFACE."},
+		"provides with type parameters": {src: "class Box<T>(val v: T)\n@DependencyGraph interface G { val b: Box<Int>\n@Provides fun i(): Int = 1\n@Provides fun <T> box(t: T): Box<T> = Box(t) }",
+			msg: "6:16: type parameters on `@Provides` and `@Binds` functions need derived bindings, which are disabled."},
+		"ambiguous derived binding": {src: "class Box<T>(val v: T)\n@DependencyGraph interface G { val b: Box<Int>\n@Provides fun i(): Int = 1\n" +
+			"@Provides fun <T> a(t: T): Box<T> = Box(t)\n@Provides fun <T> b(t: T): Box<T> = Box(t) }",
+			options: map[string]string{"enable-derived-bindings": "true"},
+			msg:     "[Metro/AmbiguousDerivedBinding] `Box<Int>` matches the generic providers `G.a` and `G.b`."},
+		// Metro derives no multibindings.
+		"derived into set": {src: "class Box<T>(val v: T)\n@DependencyGraph interface G { val s: Set<Box<Int>>\n@Provides fun i(): Int = 1\n" +
+			"@Provides @IntoSet fun <T> box(t: T): Box<T> = Box(t) }",
+			options: map[string]string{"enable-derived-bindings": "true"},
+			msg:     "6:11: `@Provides` functions with type parameters can't contribute to multibindings."},
+		"derived into set, disabled": {src: "class Box<T>(val v: T)\n@DependencyGraph interface G { val s: Set<Box<Int>>\n@Provides fun i(): Int = 1\n" +
+			"@Provides @IntoSet fun <T> box(t: T): Box<T> = Box(t) }",
+			msg: "6:25: type parameters on `@Provides` and `@Binds` functions need derived bindings, which are disabled."},
+		"derived binds into map": {src: "interface Base<T>\n@Inject class Impl<T> : Base<T>\n@DependencyGraph interface G { val m: Map<String, Base<Int>>\n" +
+			"@Binds @IntoMap @StringKey(\"k\") fun <T> b(x: Impl<T>): Base<T> }",
+			options: map[string]string{"enable-derived-bindings": "true"},
+			msg:     "6:8: `@Binds` functions with type parameters can't contribute to multibindings."},
+		"generic class into set": {src: "interface Svc\n@ContributesIntoSet(AppScope::class) @Inject class Impl<T> : Svc\n@DependencyGraph(AppScope::class) interface G { val s: Set<Svc> }",
+			options: map[string]string{"enable-derived-bindings": "true"},
+			msg:     "4:1: `@ContributesIntoSet` classes with type parameters can't contribute to multibindings."},
+		"generic class into map": {src: "interface Svc\n@ContributesIntoMap(AppScope::class) @StringKey(\"k\") @Inject class Impl<T> : Svc\n@DependencyGraph(AppScope::class) interface G { val s: Map<String, Svc> }",
+			msg: "4:1: `@ContributesIntoMap` classes with type parameters can't contribute to multibindings."},
+		"generic class binding, disabled": {src: "interface Svc<T>\n@ContributesBinding(AppScope::class) @Inject class Real<T> : Svc<T>\n@DependencyGraph(AppScope::class) interface G { val s: Svc<Int> }",
+			msg: "4:57: type parameters on `@ContributesBinding` classes need derived bindings, which are disabled."},
+		"unit accessor": {src: "@DependencyGraph interface G { fun Int.f() }", msg: "graph accessor members must have a return type and cannot be Unit."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "a.kt")
@@ -2074,6 +2359,8 @@ func TestMetro(t *testing.T) {
 				t.Errorf("compiled; want an error")
 			case tc.feature && (!errors.As(err, &se) || se.Feature != "metro"):
 				t.Errorf("got %v, want an unsupported Metro feature", err)
+			case !tc.feature && strings.Contains(err.Error(), "kc can't"):
+				t.Errorf("got %v, want only Metro's error", err)
 			case !strings.Contains(err.Error(), tc.msg):
 				t.Errorf("got %v, want %s", err, tc.msg)
 			}
@@ -2107,6 +2394,24 @@ func TestMetroClassPath(t *testing.T) {
 			app:  "fun main() {\nval g = createGraphFactory<LibGraph.Factory>().create(\"t\")\nprintln(g.service.name() + \" \" + g.tag)\n}",
 			want: "service t\n",
 		},
+		"members of their own type": {
+			// Metro 1.6.0's code fails here, with a NullPointerException.
+			lib:  "class Unused",
+			app:  "@Inject class S {\n@Inject lateinit var self: Lazy<S>\nval n = count++\ncompanion object { var count = 0 }\n}\n@SingleIn(AppScope::class) @Inject class T {\n@Inject lateinit var self: Provider<T>\nlateinit var lz: Lazy<T>\n@Inject fun take(f: Lazy<T>) { lz = f }\n}\n@DependencyGraph(AppScope::class) interface G { val s: S\nval t: T }\nfun main() {\nval g = createGraph<G>()\nval s = g.s\nval t = g.t\nprintln(\"${s.n} ${s.self.value.n} ${s.self.value.self.value.n} ${t.self() === t} ${t.lz.value === t}\")\n}",
+			want: "0 1 2 true true\n",
+		},
+		"members injector of a class of the class path": {
+			// Metro 1.6.0's code fails here, with a ClassCastException, as
+			// it passes the superclass's members' values in another order.
+			lib:  "@HasMemberInjections abstract class View { @Inject lateinit var title: String\nvar width = 0\n@Inject fun measure(@Named(\"w\") w: Int) { width = w } }\nclass Screen : View() { @Inject lateinit var sub: Lazy<String> }",
+			app:  "@DependencyGraph interface G { val screens: MembersInjector<Screen>\n@Provides fun t(): String = \"t\"\n@Provides @Named(\"w\") fun w(): Int = 3 }\nfun main() { val s = Screen(); createGraph<G>().screens.injectMembers(s); println(\"${s.title} ${s.width} ${s.sub.value}\") }",
+			want: "t 3 t\n",
+		},
+		"graph factory class": {
+			lib:  "@DependencyGraph interface LibGraph {\nval tag: String\n@DependencyGraph.Factory abstract class Factory { abstract fun create(@Provides tag: String): LibGraph }\n}",
+			app:  "fun main() { println(createGraphFactory<LibGraph.Factory>().create(\"t\").tag) }",
+			want: "t\n",
+		},
 		"graph extension": {
 			lib:  "abstract class UserScope private constructor()\n@Inject @SingleIn(UserScope::class) class Session { val id = \"session\" }\n@GraphExtension(UserScope::class) interface UserGraph {\nval session: Session\n@ContributesTo(AppScope::class) @GraphExtension.Factory interface Factory { fun createUser(): UserGraph }\n}",
 			app:  "@DependencyGraph(AppScope::class) interface G\nfun main() {\nval u = (createGraph<G>() as UserGraph.Factory).createUser()\nprintln(u.session.id + \" \" + (u.session === u.session))\n}",
@@ -2128,6 +2433,325 @@ func TestMetroClassPath(t *testing.T) {
 			}
 			cp := strings.Join([]string{appOut, libOut, rt, lib}, string(os.PathListSeparator))
 			out, err := exec.Command(java, "-Xverify:all", "-cp", cp, "app.MainKt").CombinedOutput()
+			if err != nil {
+				t.Fatalf("java: %v\n%s", err, out)
+			}
+			if string(out) != tc.want {
+				t.Errorf("got %q, want %q", out, tc.want)
+			}
+		})
+	}
+}
+
+// metroInteropJars returns the jars that testdata/metro-interop.out was
+// generated with: javax.inject 1, jakarta.inject-api 2.0.1 and Dagger
+// 2.57, which kc's output needs, and Metro's interop-javax,
+// interop-jakarta and interop-dagger 1.6.0, which only kotlinc's needs:
+// $KC_METRO_INTEROP_CP, the jars separated by the list separator, or
+// Gradle's cache. It returns nil if any isn't found, and api, the first
+// three, otherwise.
+func metroInteropJars() (all, api []string) {
+	if cp := os.Getenv("KC_METRO_INTEROP_CP"); cp != "" {
+		all = filepath.SplitList(cp)
+	} else {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil, nil
+		}
+		cache := filepath.Join(home, ".gradle/caches/modules-2/files-2.1")
+		for _, jar := range []string{
+			"javax.inject/javax.inject/1/*/javax.inject-1.jar",
+			"jakarta.inject/jakarta.inject-api/2.0.1/*/jakarta.inject-api-2.0.1.jar",
+			"com.google.dagger/dagger/2.57/*/dagger-2.57.jar",
+			"dev.zacsweers.metro/interop-javax/1.6.0/*/interop-javax-1.6.0.jar",
+			"dev.zacsweers.metro/interop-jakarta/1.6.0/*/interop-jakarta-1.6.0.jar",
+			"dev.zacsweers.metro/interop-dagger/1.6.0/*/interop-dagger-1.6.0.jar",
+		} {
+			jars, _ := filepath.Glob(filepath.Join(cache, jar))
+			if len(jars) == 0 {
+				return nil, nil
+			}
+			all = append(all, jars[0])
+		}
+	}
+	for _, jar := range all {
+		base := filepath.Base(jar)
+		if !strings.HasPrefix(base, "interop-") {
+			api = append(api, jar)
+		}
+	}
+	return all, api
+}
+
+const daggerInterop = "interop-include-dagger-annotations"
+
+// anvilJar returns the jar of Anvil's annotations, from KC_ANVIL_JAR or
+// Gradle's cache, or "".
+func anvilJar() string {
+	if jar := os.Getenv("KC_ANVIL_JAR"); jar != "" {
+		return jar
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	jars, _ := filepath.Glob(filepath.Join(home, ".gradle/caches/modules-2/files-2.1/com.squareup.anvil/annotations/2.5.1/*/annotations-2.5.1.jar"))
+	if len(jars) == 0 {
+		return ""
+	}
+	return jars[0]
+}
+
+// TestMetroInterop compiles testdata/metro-interop/app, Dagger components
+// and modules and javax and Jakarta injection, with kc's Metro plugin and
+// its option interop-include-dagger-annotations, against a library,
+// testdata/metro-interop/lib, that kotlinc compiles with Metro's and the
+// same option. It runs the program and compares its output with
+// kotlinc's, testdata/metro-interop.out. kc's output needs none of
+// Metro's interop runtime jars.
+func TestMetroInterop(t *testing.T) {
+	java, err := exec.LookPath("java")
+	if err != nil {
+		t.Skip("java not found on PATH")
+	}
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	kotlinc, err := exec.LookPath("kotlinc")
+	if err != nil {
+		t.Skip("kotlinc not found on PATH")
+	}
+	rt, plugin := metroJars()
+	all, api := metroInteropJars()
+	if rt == "" || plugin == "" || all == nil {
+		t.Skip("Metro 1.6.0, javax.inject, jakarta.inject-api, Dagger or Metro's interop jars not found: set KC_METRO_CP, KC_METRO_PLUGIN and KC_METRO_INTEROP_CP")
+	}
+	const dir = "../../testdata/metro-interop"
+	want, err := os.ReadFile(dir + ".out")
+	if err != nil {
+		t.Fatalf("missing expected output (run testdata/gen_expected.sh): %v", err)
+	}
+	path := func(elems ...string) string { return strings.Join(elems, string(os.PathListSeparator)) }
+	libOut, appOut := t.TempDir(), t.TempDir()
+	args := append([]string{"-nowarn", "-jvm-target", "17", "-Xplugin=" + plugin,
+		"-P", "plugin:dev.zacsweers.metro.compiler:" + daggerInterop + "=true",
+		"-module-name", "lib", "-cp", path(append([]string{rt}, all...)...), "-d", libOut}, sources(t, filepath.Join(dir, "lib"))...)
+	if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
+		t.Fatalf("kotlinc lib: %v\n%s", err, out)
+	}
+	cp := append([]string{lib, rt, libOut}, api...)
+	opts := Options{OutDir: appOut, Jobs: runtime.NumCPU(), ClassPath: cp, ModuleName: "app", Metro: true,
+		MetroOptions: map[string]string{daggerInterop: "true"}, JVMTarget: "17"}
+	if err := Compile(sources(t, filepath.Join(dir, "app")), opts); err != nil {
+		t.Fatalf("compile app: %v", err)
+	}
+	cmd := exec.Command(java, "-Xverify:all", "-cp", path(append([]string{appOut}, cp...)...), "iapp.MainKt")
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("java: %v\n%s", err, stderr.String())
+	}
+	if got := stdout.String(); got != string(want) {
+		t.Errorf("output mismatch\n%s", diff(string(want), got))
+	}
+}
+
+// TestMetroInteropKC compiles programs that use interop with kc's Metro
+// plugin alone, where kotlinc and Metro 1.6.0 don't compare: Metro needs
+// Dagger's generated factories for a Java Dagger module, and miscompiles a
+// scoped javax Provider, with a ClassCastException.
+func TestMetroInteropKC(t *testing.T) {
+	java, err := exec.LookPath("java")
+	if err != nil {
+		t.Skip("java not found on PATH")
+	}
+	lib := stdlib()
+	rt, _ := metroJars()
+	_, api := metroInteropJars()
+	if lib == "" || rt == "" || api == nil {
+		t.Skip("kotlin-stdlib.jar, Metro 1.6.0's runtime, javax.inject, jakarta.inject-api or Dagger not found")
+	}
+	cp := append([]string{lib, rt}, api...)
+	for name, tc := range map[string]struct {
+		java    string // a Java source, jm/JMod.java, which javac compiles
+		app     string
+		options map[string]string
+		want    string // or the error
+		feature bool
+		anvil   bool // needs Anvil's annotations (see anvilJar)
+	}{
+		"java module": {
+			java: "package jm;\nimport dagger.Module; import dagger.Provides; import javax.inject.Inject; import javax.inject.Named;\n" +
+				"@Module public final class JMod {\n@Provides @Named(\"j\") public static String j(Dep d) { return \"java:\" + d.n; }\n" +
+				"public static final class Dep { public final int n; @Inject public Dep(Integer n) { this.n = n; } }\n}",
+			app: "import dagger.*\nimport javax.inject.*\n@Module object Inner { @Provides fun i(): Int = 5 }\n" +
+				"@Module(includes = [Inner::class, jm.JMod::class]) object Outer { @Provides fun l(i: Int): Long = i * 2L }\n" +
+				"@Component(modules = [Outer::class]) interface G { val l: Long\n@Named(\"j\") fun j(): String\nval d: jm.JMod.Dep }\n" +
+				"fun main() { val g = dev.zacsweers.metro.createGraph<G>(); println(\"${g.l} ${g.j()} ${g.d.n}\") }",
+			options: map[string]string{daggerInterop: "true"},
+			want:    "10 java:5 5\n",
+		},
+		"scoped javax provider": {
+			app: "import dev.zacsweers.metro.*\nimport javax.inject.Inject\nimport javax.inject.Named\nimport javax.inject.Singleton\n" +
+				"@Singleton class Db @Inject constructor()\n" +
+				"class Repo @Inject constructor(val db: Db, @Named(\"url\") val url: String, val p: javax.inject.Provider<Db>)\n" +
+				"class Mem { @Inject lateinit var repo: Repo }\n" +
+				"@Singleton @DependencyGraph interface G { val repo: Repo\nval db: javax.inject.Provider<Db>\nfun inject(m: Mem)\n@Provides @Named(\"url\") fun url(): String = \"http://x\" }\n" +
+				"fun main() { val g = createGraph<G>(); val r = g.repo; println(\"${r.url} ${r.db === g.db.get()} ${r.p.get() === r.db}\"); val m = Mem(); g.inject(m); println(m.repo.url) }",
+			options: map[string]string{"interop-include-javax-annotations": "true"},
+			want:    "http://x true true\nhttp://x\n",
+		},
+		"jakarta": {
+			app: "import dev.zacsweers.metro.*\nimport jakarta.inject.Inject\nimport jakarta.inject.Named\nimport jakarta.inject.Provider\nimport jakarta.inject.Singleton\n" +
+				"@Singleton class Db @Inject constructor()\nclass Repo @Inject constructor(val db: Provider<Db>, @Named(\"n\") val n: Int)\n" +
+				"@Singleton @DependencyGraph interface G { val repo: Repo\n@Provides @Named(\"n\") fun n(): Int = 3 }\n" +
+				"fun main() { val r = createGraph<G>().repo; println(\"${r.n} ${r.db.get() === r.db.get()}\") }",
+			options: map[string]string{"interop-include-jakarta-annotations": "true"},
+			want:    "3 true\n",
+		},
+		"custom annotations": {
+			app: "import dev.zacsweers.metro.*\nannotation class MyInject\nannotation class MyQualifier\n" +
+				"interface MyProvider<T> { fun get(): T }\n" +
+				"class A @MyInject constructor(@MyQualifier val s: String, val p: MyProvider<Int>)\n" +
+				"@DependencyGraph interface G { val a: A\n@Provides @MyQualifier fun s(): String = \"q\"\n@Provides fun n(): Int = 2 }\n" +
+				"fun main() { val a = createGraph<G>().a; println(\"${a.s} ${a.p.get()}\") }",
+			options: map[string]string{"custom-inject": "app/MyInject", "custom-qualifier": "app/MyQualifier", "custom-provider": "app/MyProvider"},
+			want:    "q 2\n",
+		},
+		"custom optional binding": {
+			app: "import dev.zacsweers.metro.*\nannotation class MyOptional\n" +
+				"@DependencyGraph interface G {\n@MyOptional val s: String get() = \"none\"\n@MyOptional val n: Long get() = 0L\n@Provides fun str(): String = \"q\" }\n" +
+				"fun main() { val g = createGraph<G>(); println(\"${g.s} ${g.n}\") }",
+			options: map[string]string{"custom-optional-binding": "app/MyOptional"},
+			want:    "q 0\n",
+		},
+		"custom contribution annotations": {
+			app: "import dev.zacsweers.metro.*\nimport kotlin.reflect.KClass\n" +
+				"annotation class MyTo(val scope: KClass<*>)\nannotation class MyBinding(val scope: KClass<*>)\nannotation class MyIntoSet(val scope: KClass<*>)\n" +
+				"abstract class S private constructor()\ninterface Svc { fun s(): String }\n" +
+				"@MyBinding(S::class) class Impl : Svc { override fun s() = \"impl\" }\n@MyIntoSet(S::class) class InSet : Svc { override fun s() = \"set\" }\n" +
+				"@MyTo(S::class) interface Extra { @Provides fun n(): Int = 3 }\n" +
+				"@DependencyGraph(S::class) interface G { val svc: Svc\nval set: Set<Svc>\nval n: Int }\n" +
+				"fun main() { val g = createGraph<G>(); println(\"${g.svc.s()} ${g.set.map { it.s() }} ${g.n}\") }",
+			options: map[string]string{"custom-contributes-to": "app/MyTo", "custom-contributes-binding": "app/MyBinding", "custom-contributes-into-set": "app/MyIntoSet"},
+			want:    "impl [set] 3\n",
+		},
+		"derived bindings": {
+			app: "import dev.zacsweers.metro.*\n" +
+				"interface Repo<T> { fun get(): T }\nclass RepoImpl<T>(val t: T) : Repo<T> { override fun get() = t }\nclass Box<T>(val v: T)\n" +
+				"@SingleIn(AppScope::class) class Counter<T>(val t: T)\nclass Wrap<T> @Inject constructor(val t: T) { var tag = \"inject\" }\n" +
+				"@GraphExtension interface Ext { val b: Box<Long> }\n" +
+				"@SingleIn(AppScope::class) @DependencyGraph(AppScope::class) interface G {\nval r: Repo<String>\nval bs: Box<String>\nval bi: Box<Int>\nval bb: Box<Box<Int>>\n" +
+				"val c1: Counter<String>\nval c2: Counter<String>\nval w: Wrap<Int>\nval ext: Ext\n" +
+				"@Provides fun s(): String = \"s\"\n@Provides fun i(): Int = 3\n@Provides fun l(): Long = 7L\n" +
+				"@Provides fun <T> repoImpl(t: T): RepoImpl<T> = RepoImpl(t)\n@Binds fun <T> bind(impl: RepoImpl<T>): Repo<T>\n" +
+				"@Provides fun <T> box(t: T): Box<T> = Box(t)\n@Provides fun boxInt(): Box<Int> = Box(42)\n@Provides fun <T> bbox(b: Box<T>): Box<Box<T>> = Box(Box(b.v))\n" +
+				"@SingleIn(AppScope::class) @Provides fun <T> counter(t: T): Counter<T> = Counter(t)\n" +
+				"@Provides fun <T : Any> wrap(t: T): Wrap<T> = Wrap(t).also { it.tag = \"derived\" } }\n" +
+				"fun main() { val g = createGraph<G>(); println(\"${g.r.get()} ${g.bs.v} ${g.bi.v} ${g.bb.v.v} ${g.c1 === g.c2} ${g.w.tag} ${g.ext.b.v}\") }",
+			options: map[string]string{"enable-derived-bindings": "true"},
+			want:    "s s 42 42 true derived 7\n",
+		},
+		"derived contributed bindings": {
+			app: "import dev.zacsweers.metro.*\n" +
+				"interface Svc<T> { fun get(): T }\n" +
+				"@ContributesBinding(AppScope::class) @Inject class Real<T>(val t: T) : Svc<T> { override fun get() = t }\n" +
+				"@Named(\"q\") @ContributesBinding(AppScope::class) @Inject class Other<T : CharSequence>(val t: T) : Svc<T> { override fun get() = t }\n" +
+				"@DependencyGraph(AppScope::class) interface G { val i: Svc<Int>\nval s: Svc<String>\n@Named(\"q\") val q: Svc<String>\n" +
+				"@Provides fun n(): Int = 3\n@Provides fun str(): String = \"s\" }\n" +
+				"fun main() { val g = createGraph<G>(); println(\"${g.i.get()} ${g.s.get()} ${g.q.get()} ${g.q is Other<*>}\") }",
+			options: map[string]string{"enable-derived-bindings": "true"},
+			want:    "3 s s true\n",
+		},
+		"no companions": {
+			app: "import dev.zacsweers.metro.*\n" +
+				"@DependencyGraph interface H { val n: Int\n@DependencyGraph.Factory interface F { fun create(@Provides n: Int): H } }\n" +
+				"@DependencyGraph interface A { val n: Int\n@DependencyGraph.Factory abstract class F { abstract fun create(@Provides n: Int): A } }\n" +
+				"@DependencyGraph interface G { val s: String\n@Provides fun s(): String = \"g\"\ncompanion object { val x = 1 } }\n" +
+				"fun use(f: H.F) = f.create(9).n\n" +
+				"fun main() { println(\"${createGraph<G>().s} ${createGraphFactory<H.F>().create(4).n} ${use(createGraphFactory())} ${createGraphFactory<A.F>().create(5).n} \" +\n" +
+				"\"${H::class.java.declaredClasses.map { it.simpleName }.sorted()} ${G.Companion::class.java.declaredMethods.map { it.name }} ${H.F::class.java.declaredClasses.map { it.simpleName }}\") }",
+			options: map[string]string{"companion-mode": "none"},
+			want:    "g 4 9 5 [F, Impl] [getX] [Impl]\n",
+		},
+		"anvil": {
+			app: "import com.squareup.anvil.annotations.*\nimport dagger.*\nimport dagger.multibindings.StringKey\nimport javax.inject.Inject\n" +
+				"abstract class S private constructor()\nabstract class Sub private constructor()\ninterface Svc { fun s(): String }\ninterface Other\n" +
+				"@ContributesBinding(S::class, boundType = Svc::class) class Impl @Inject constructor() : Svc, Other { override fun s() = \"impl\" }\n" +
+				"@ContributesMultibinding(S::class) @StringKey(\"k\") class InMap @Inject constructor() : Svc { override fun s() = \"map\" }\n" +
+				"@ContributesMultibinding(S::class) class A1 @Inject constructor() : Svc { override fun s() = \"a1\" }\n" +
+				"@ContributesMultibinding(S::class) class A2 @Inject constructor() : Svc { override fun s() = \"a2\" }\n" +
+				"@ContributesMultibinding(S::class, replaces = [A2::class]) class A3 @Inject constructor() : Svc { override fun s() = \"a3\" }\n" +
+				"@ContributesTo(S::class) @Module object Extra { @Provides fun n(): Int = 3 }\n" +
+				"@MergeSubcomponent(Sub::class) interface Child { val svc: Svc\n@Subcomponent.Factory interface F { fun create(): Child } }\n" +
+				"@ContributesTo(S::class) interface Parent { fun child(): Child.F\nval n: Int }\n" +
+				"@MergeComponent(S::class, exclude = [A1::class]) interface G { val svc: Svc\nval set: Set<Svc>\nval map: Map<String, Svc> }\n" +
+				"fun main() { val g = dev.zacsweers.metro.createGraph<G>(); val p = g as Parent\n" +
+				"println(\"${g.svc.s()} ${g.set.map { it.s() }} ${g.map.mapValues { it.value.s() }} ${p.child().create().svc.s()} ${p.n}\") }",
+			options: map[string]string{"interop-include-anvil-annotations": "true", daggerInterop: "true", "interop-include-javax-annotations": "true"},
+			want:    "impl [a3] {k=map} impl 3\n",
+			anvil:   true,
+		},
+		"anvil subcomponent contribution": {
+			app: "import com.squareup.anvil.annotations.*\nabstract class S private constructor()\n" +
+				"@ContributesSubcomponent(S::class, parentScope = Unit::class) interface Child\nfun main() {}",
+			options: map[string]string{"interop-include-anvil-annotations": "true"},
+			want:    "kc can't compile Anvil's @ContributesSubcomponent",
+			feature: true,
+			anvil:   true,
+		},
+		"custom origin": {
+			app: "import dev.zacsweers.metro.*\nimport kotlin.reflect.KClass\nannotation class MyOrigin(val value: KClass<*>)\n" +
+				"abstract class S private constructor()\ninterface Svc { fun s(): String }\n" +
+				"@ContributesIntoSet(S::class) @Inject class Impl : Svc { override fun s() = \"impl\" }\n" +
+				"@MyOrigin(Impl::class) @ContributesIntoSet(S::class) @Inject class Gen : Svc { override fun s() = \"gen\" }\n" +
+				"@ContributesIntoSet(S::class) @Inject class Other : Svc { override fun s() = \"other\" }\n" +
+				"@DependencyGraph(S::class, excludes = [Impl::class]) interface G { val set: Set<Svc> }\n" +
+				"fun main() { println(createGraph<G>().set.map { it.s() }) }",
+			options: map[string]string{"custom-origin": "app/MyOrigin"},
+			want:    "[other]\n",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			appDir, appOut := t.TempDir(), t.TempDir()
+			ccp := cp
+			if tc.anvil {
+				jar := anvilJar()
+				if jar == "" {
+					t.Skip("Anvil's annotations 2.5.1 not found in Gradle's cache: set KC_ANVIL_JAR to its jar")
+				}
+				ccp = append(slices.Clone(cp), jar)
+			}
+			if tc.java != "" {
+				javac, err := exec.LookPath("javac")
+				if err != nil {
+					t.Skip("javac not found on PATH")
+				}
+				javaDir, javaOut := t.TempDir(), t.TempDir()
+				src := filepath.Join(javaDir, "jm", "JMod.java")
+				os.MkdirAll(filepath.Dir(src), 0o755)
+				os.WriteFile(src, []byte(tc.java), 0o644)
+				if out, err := exec.Command(javac, "-d", javaOut, "-cp", strings.Join(api, string(os.PathListSeparator)), src).CombinedOutput(); err != nil {
+					t.Fatalf("javac: %v\n%s", err, out)
+				}
+				ccp = append(slices.Clone(cp), javaOut)
+			}
+			appFile := filepath.Join(appDir, "main.kt")
+			os.WriteFile(appFile, []byte("package app\n\n"+tc.app+"\n"), 0o644)
+			opts := Options{OutDir: appOut, Jobs: 1, ClassPath: ccp, ModuleName: "app", Metro: true, MetroOptions: tc.options, JVMTarget: "17"}
+			err := Compile([]string{appFile}, opts)
+			if tc.feature {
+				var se *syntax.Error
+				if !errors.As(err, &se) || se.Feature != "metro" || !strings.Contains(err.Error(), tc.want) {
+					t.Errorf("got %v, want an unsupported Metro feature, %s", err, tc.want)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("compile app: %v", err)
+			}
+			out, err := exec.Command(java, "-Xverify:all", "-cp", strings.Join(append([]string{appOut}, ccp...), string(os.PathListSeparator)), "app.MainKt").CombinedOutput()
 			if err != nil {
 				t.Fatalf("java: %v\n%s", err, out)
 			}
@@ -2306,16 +2930,17 @@ func TestCompose(t *testing.T) {
 		return append([]string{"-nowarn", plugin, "-cp", cp, "-d", out}, srcs...)
 	}
 	args := kotlincArgs(rt, libOut, sources(t, filepath.Join(dir, "lib"))...)
-	if out, err := exec.Command(kotlinc, append([]string{"-module-name", "lib"}, args...)...).CombinedOutput(); err != nil {
+	if out, err := compileKotlinc(t, kotlinc, nil, append([]string{"-module-name", "lib"}, args...)...); err != nil {
 		t.Fatalf("kotlinc lib: %v\n%s", err, out)
 	}
 	cp := append([]string{lib, libOut}, runtimeJars...)
-	opts := Options{OutDir: appOut, Jobs: runtime.NumCPU(), ClassPath: cp, ModuleName: "compose-app", Compose: true}
+	// With kotlinc's -jvm-default=enable.
+	opts := Options{OutDir: appOut, Jobs: runtime.NumCPU(), ClassPath: cp, ModuleName: "compose-app", Compose: true, JVMDefaultCompat: true}
 	if err := Compile(sources(t, filepath.Join(dir, "app")), opts); err != nil {
 		t.Fatalf("compile program: %v", err)
 	}
 	args = kotlincArgs(path(rt, libOut, appOut), useOut, sources(t, filepath.Join(dir, "use"))...)
-	if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+	if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 		t.Fatalf("kotlinc use: %v\n%s", err, out)
 	}
 	cmd := exec.Command(java, "-Xverify:all", "-cp", path(useOut, appOut, libOut, javaOut, rt, lib), "UseKt")
@@ -2335,7 +2960,7 @@ func TestCompose(t *testing.T) {
 		}
 		refOut := t.TempDir()
 		args := kotlincArgs(path(rt, libOut), refOut, sources(t, filepath.Join(dir, "app"))...)
-		if out, err := exec.Command(kotlinc, append([]string{"-module-name", "compose-app"}, args...)...).CombinedOutput(); err != nil {
+		if out, err := compileKotlinc(t, kotlinc, nil, append([]string{"-module-name", "compose-app"}, args...)...); err != nil {
 			t.Fatalf("kotlinc app: %v\n%s", err, out)
 		}
 		classes, _ := filepath.Glob(filepath.Join(refOut, "app", "*.class"))
@@ -2351,7 +2976,7 @@ func TestCompose(t *testing.T) {
 		for _, c := range classes {
 			name := strings.TrimSuffix(filepath.Base(c), ".class")
 			singletons := strings.HasPrefix(name, "ComposableSingletons$")
-			if strings.Contains(name, "$") && !singletons {
+			if strings.Contains(name, "$") && !singletons || strings.Contains(name, "$$inlined$") {
 				continue // kotlinc's copies of inlined lambdas' classes
 			}
 			want := composeShape(t, javap, refOut, "app."+name)
@@ -2395,7 +3020,7 @@ func TestCompose(t *testing.T) {
 		// of a class from its CREATOR field too.
 		args := kotlincArgs(path(rt, parcelRuntime, stubs), refOut, file)
 		args = slices.Insert(args, 2, "-Xplugin="+filepath.Join(filepath.Dir(lib), "parcelize-compiler.jar"))
-		if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+		if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 			t.Fatalf("kotlinc: %v\n%s", err, out)
 		}
 		opts := Options{OutDir: kcOut, Jobs: 1, ClassPath: append([]string{parcelRuntime, stubs}, cp...), Compose: true, Parcelize: true}
@@ -2411,20 +3036,80 @@ func TestCompose(t *testing.T) {
 		}
 	})
 
+	// Composables with bodies in interfaces compiled without JVM default
+	// methods, which kotlinc compiles too, as the reference.
+	t.Run("without JVM default methods", func(t *testing.T) {
+		javap, err := exec.LookPath("javap")
+		if err != nil {
+			t.Skip("javap not found on PATH")
+		}
+		// The program's interfaces and the library's.
+		ndLib, refOut, kcOut := t.TempDir(), t.TempDir(), t.TempDir()
+		args := slices.Insert(kotlincArgs(path(rt, libOut), ndLib, sources(t, filepath.Join(dir, "nodefault", "lib"))...), 0, "-jvm-default=disable")
+		if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+			t.Fatalf("kotlinc lib: %v\n%s", err, out)
+		}
+		srcs := sources(t, filepath.Join(dir, "nodefault", "app"))
+		args = slices.Insert(kotlincArgs(path(rt, libOut, ndLib), refOut, srcs...), 0, "-jvm-default=disable")
+		if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+			t.Fatalf("kotlinc: %v\n%s", err, out)
+		}
+		opts := Options{OutDir: kcOut, Jobs: 1, ClassPath: append(slices.Clip(cp), ndLib), Compose: true, NoJVMDefault: true}
+		if err := Compile(srcs, opts); err != nil {
+			t.Fatalf("compile: %v", err)
+		}
+		run := func(out string) string {
+			cmd := exec.Command(java, "-Xverify:all", "-cp", path(out, ndLib, libOut, javaOut, rt, lib), "NodefaultKt")
+			var stdout, stderr bytes.Buffer
+			cmd.Stdout, cmd.Stderr = &stdout, &stderr
+			if err := cmd.Run(); err != nil {
+				t.Fatalf("java NodefaultKt: %v\n%s", err, stderr.String())
+			}
+			return stdout.String()
+		}
+		if want, got := run(refOut), run(kcOut); got != want {
+			t.Errorf("output mismatch\n%s", diff(want, got))
+		}
+		classes, _ := filepath.Glob(filepath.Join(refOut, "*.class"))
+		for _, c := range classes {
+			name := strings.TrimSuffix(filepath.Base(c), ".class")
+			want := composeShape(t, javap, refOut, name)
+			got := composeShape(t, javap, kcOut, name)
+			if !slices.Equal(want, got) {
+				t.Errorf("%s: kotlinc's\n\t%s\nkc's\n\t%s", name, strings.Join(want, "\n\t"), strings.Join(got, "\n\t"))
+			}
+		}
+	})
+
 	// What kc doesn't compile as the plugin does is left to kotlinc.
 	for name, src := range map[string]string{
 		"wide lambda":      "val f: @Composable (Int, Int, Int, Int, Int, Int, Int, Int, Int, Int) -> Unit = { _, _, _, _, _, _, _, _, _, _ -> }",
-		"reference":        "@Composable fun B() {}\nval f: @Composable () -> Unit = ::B",
-		"suspend type":     "fun f(g: @Composable suspend () -> Unit) {}",
+		"only spread keys": "@Composable fun A(ks: Array<Any>) { androidx.compose.runtime.key(*ks) {} }",
+		"named keys":       "@Composable fun A(ks: Array<Any>) { androidx.compose.runtime.key(keys = ks) {} }",
+		"variable block":   "@Composable fun A(c: @Composable () -> Unit) { androidx.compose.runtime.key(1, block = c) }",
+		"reference block":  "@Composable fun B() {}\n@Composable fun A() { androidx.compose.runtime.key(1, block = ::B) }",
+		// A class that implements a composable function type, which
+		// kotlinc's plugin compiles without the invoke that composable
+		// code calls.
 		"implemented type": "abstract class C : @Composable () -> Unit",
-		"type check":       "fun f(x: Any) = x is @Composable () -> Unit",
-		"non-local return": "@Composable fun A() { lib.Row { return } }",
-		"return from key":  "@Composable fun A() { androidx.compose.runtime.key(1) { return } }",
-		"spread key":       "@Composable fun A(ks: Array<Any>) { androidx.compose.runtime.key(*ks) {} }",
-		"local":            "fun f() { @Composable fun A() {} }",
-		"interface body":   "interface I { @Composable fun A() {} }",
-		"catch":            "@Composable fun A() { try { println() } catch (e: Exception) { lib.Text(\"t\") } }",
-		"finally":          "@Composable fun A() { try { println() } finally { lib.Text(\"t\") } }",
+		// Lambdas converted to fun interfaces whose methods are
+		// composable, as objects of the interface, that declare a
+		// parameter's type a supertype of the method's, which kotlinc's
+		// plugin overrides with a bridge.
+		"supertype SAM param": "fun interface P { @Composable fun p(x: Pair<Int, Int>): Int }\nval p: P = { x: Any -> x.hashCode() }",
+		// References converted to them, which kotlinc's plugin compiles
+		// to objects that adapt the functions.
+		"SAM reference": "fun interface P { @Composable fun p(x: Int): String }\n@Composable fun Q(x: Int) = \"\"\nfun take(p: P) {}\nfun g() = take(::Q)",
+		// And those whose type arguments, inferred from them, other
+		// arguments give otherwise, which kotlinc infers a common
+		// supertype of, that its plugin fails to compile.
+		"inferred SAM pair": "fun interface P<T> { @Composable fun p(): T }\nfun <T> both(x: P<T>, y: P<T>) = x\nval c = both({ 1 }, { \"s\" })",
+		// Jumps that kotlinc's plugin compiles to code that fails, or
+		// fails to compile.
+		"non-local break":        "@Composable fun A() { for (i in 0..2) lib.Row { break } }",
+		"return to forEach":      "@Composable fun A() { listOf(1).forEach f@{ lib.Row { return@f } } }",
+		"return to key":          "@Composable fun A() { androidx.compose.runtime.key(1) k@{ lib.Row { return@k } } }",
+		"return to value lambda": "@Composable fun A() { lib.Measure m@{ lib.Row { return@m 1 }; 2 } }",
 	} {
 		t.Run("unsupported "+name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "a.kt")
@@ -2443,12 +3128,43 @@ func TestCompose(t *testing.T) {
 		src     string
 		compose bool
 		msg     string
+		name    string // kotlinc's name of the error, if it isn't COMPOSABLE_INVOCATION
 	}{
-		"without -compose":        {"fun f() { lib.Text(\"t\") }", false, ""},
-		"lambda without -compose": {"fun f() = lib.drive(listOf()) {}", false, ""},
-		"not composable":          {"fun f() { lib.Text(\"t\") }", true, ""},
-		"plain lambda":            {"@Composable fun A() { val f = { lib.Text(\"t\") } }", true, ""},
-		"try":                     {"@androidx.compose.runtime.Composable fun A() { try { lib.Text(\"t\") } finally {} }", true, "try catch is not supported"},
+		"without -compose":        {"fun f() { lib.Text(\"t\") }", false, "", ""},
+		"lambda without -compose": {"fun f() = lib.drive(listOf()) {}", false, "", ""},
+		"not composable":          {"fun f() { lib.Text(\"t\") }", true, "", ""},
+		"plain lambda":            {"@androidx.compose.runtime.Composable fun A() { val f = { lib.Text(\"t\") } }", true, "", ""},
+		"suspend":                 {"@androidx.compose.runtime.Composable suspend fun A() {}", true, "cannot be annotated as suspend", ""},
+		"backing field":           {"@get:androidx.compose.runtime.Composable val x = 1", true, "not able to have backing fields", ""},
+		"var":                     {"var x: Int @androidx.compose.runtime.Composable get() = 1\n set(v) {}", true, "not able to have backing fields", ""},
+		"override mismatch":       {"interface I { val x: Int @androidx.compose.runtime.Composable get }\nclass C : I { override val x: Int get() = 1 }", true, "conflicting overloads", ""},
+		"try":                     {"@androidx.compose.runtime.Composable fun A() { try { lib.Text(\"t\") } finally {} }", true, "try catch is not supported", ""},
+		"property reference":      {"val x: Int @androidx.compose.runtime.Composable get() = 1\nval r = ::x", true, "property references are not currently supported", ""},
+		"key without keys":        {"@androidx.compose.runtime.Composable fun A() { androidx.compose.runtime.key {} }", true, "key requires at least one argument", ""},
+		"key with only a block":   {"@androidx.compose.runtime.Composable fun A(c: @androidx.compose.runtime.Composable () -> Unit) { androidx.compose.runtime.key(block = c) }", true, "key requires at least one argument", ""},
+		// A reference to a composable is a KComposableFunctionN, which a
+		// function type that isn't composable, or a KFunctionN, isn't.
+		"reference as a function type": {composableB + "val f: (Int) -> Unit = ::B", true, "KComposableFunction1<Int, Unit> but (Int) -> Unit", "INITIALIZER_TYPE_MISMATCH"},
+		"reference as a KFunction":     {composableB + "val f: kotlin.reflect.KFunction1<Int, Unit> = ::B", true, "KComposableFunction1<Int, Unit> but KFunction1<Int, Unit>", "INITIALIZER_TYPE_MISMATCH"},
+		"reference argument":           {composableB + "fun take(f: (Int) -> Unit) {}\nfun g() = take(::B)", true, "KComposableFunction1<Int, Unit> but (Int) -> Unit", "INAPPLICABLE_CANDIDATE"},
+		"KFunction argument":           {composableB + "fun take(f: kotlin.reflect.KFunction1<Int, Unit>) {}\nfun g() = take(::B)", true, "KComposableFunction1<Int, Unit>", "INAPPLICABLE_CANDIDATE"},
+		"returned reference":           {composableB + "fun r(): (Int) -> Unit = ::B", true, "KComposableFunction1<Int, Unit> but (Int) -> Unit", "RETURN_TYPE_MISMATCH"},
+		"bound reference":              {"class H { @androidx.compose.runtime.Composable fun Line(s: String) {} }\nval f: (String) -> Unit = H()::Line", true, "KComposableFunction1<String, Unit>", "INITIALIZER_TYPE_MISMATCH"},
+		"member reference":             {"class H { @androidx.compose.runtime.Composable fun Line(s: String) {} }\nval f: (H, String) -> Unit = H::Line", true, "KComposableFunction2<H, String, Unit>", "INITIALIZER_TYPE_MISMATCH"},
+		"suspend type":                 {"fun f(g: @androidx.compose.runtime.Composable suspend () -> Unit) {}", true, "[suspend, @Composable]", "AMBIGUOUS_FUNCTION_TYPE_KIND"},
+		"type check":                   {"fun f(x: Any) = x is @androidx.compose.runtime.Composable () -> Unit", true, "erased type", "CANNOT_CHECK_FOR_ERASED"},
+		// Generic functions infer composable function types of them,
+		// which the types expected of the calls aren't.
+		"generic reference":          {composableB + "val l: List<(Int) -> Unit> = listOf(::B)", true, "List<@Composable (Int) -> Unit> but List<(Int) -> Unit>", "INITIALIZER_TYPE_MISMATCH"},
+		"generic reference argument": {composableB + "fun <T> id(x: T) = x\nfun take(f: (Int) -> Unit) {}\nfun g() = take(id(::B))", true, "@Composable (Int) -> Unit but (Int) -> Unit", "ARGUMENT_TYPE_MISMATCH"},
+		"inferred function type":     {composableB + "fun <T> takeT(f: (T) -> Unit) {}\nfun g() = takeT(::B)", true, "cannot infer type for type parameter 'T'", ""},
+		"fun interface reference":    {composableB + "fun interface R { fun run(n: Int) }\nfun takeR(r: R) {}\nfun g() = takeR(::B)", true, "inapplicable candidate(s): fun B(n: Int): Unit", "INAPPLICABLE_CANDIDATE"},
+		// The body of a lambda converted to a fun interface whose method
+		// is composable names the code around's members, as kotlinc's,
+		// not the object's that kc compiles it to.
+		"SAM lambda's super":    {samP + "val a: P = { k -> super.toString() }", true, "'super' is not available", "SUPER_NOT_AVAILABLE"},
+		"SAM lambda's toString": {samP + "val b: P = { k -> toString() }", true, "unresolved reference: toString", "UNRESOLVED_REFERENCE"},
+		"SAM lambda's method":   {samP + "val c: P = { k -> p(k) }", true, "unresolved reference: p", "UNRESOLVED_REFERENCE"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "a.kt")
@@ -2463,12 +3179,21 @@ func TestCompose(t *testing.T) {
 				t.Errorf("got %v, want an error", err)
 			case tt.compose && (se.Feature != "" || !strings.Contains(se.Msg, tt.msg)):
 				t.Errorf("got %v, want an error for the call", err)
+			case tt.name != "" && se.Name != tt.name:
+				t.Errorf("got %s, want %s", se.Name, tt.name)
 			case !tt.compose && se.Feature != "compose":
 				t.Errorf("got %v, want a compose error", err)
 			}
 		})
 	}
 }
+
+// composableB declares a composable, B, for TestCompose's errors.
+const composableB = "@androidx.compose.runtime.Composable fun B(n: Int) {}\n"
+
+// samP declares a fun interface whose method is composable, P, for
+// TestCompose's errors.
+const samP = "fun interface P { @androidx.compose.runtime.Composable fun p(x: Int): String }\n"
 
 // composeShape returns the members of a class in dir as javap shows them,
 // that TestCompose compares with kotlinc's: the methods' and fields' names
@@ -2612,6 +3337,125 @@ func TestSuspendShapes(t *testing.T) {
 	}
 }
 
+// TestLocalClassAnnotations checks that the annotations written before a
+// local class are its class file's, as kotlinc writes them: RUNTIME ones
+// visible, BINARY ones invisible, SOURCE ones not at all, and that its
+// metadata's flags say it has annotations.
+func TestLocalClassAnnotations(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	src := "../../testdata/run/stdlibLocalClassAnnotations.kt"
+	skipPSIGrammar(t, src)
+	out := t.TempDir()
+	if err := Compile([]string{src}, Options{OutDir: out, Jobs: 1, ClassPath: []string{lib}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		class              string
+		visible, invisible []string
+	}{
+		{"StdlibLocalClassAnnotationsKt$plain$L", []string{"La/Mark;"}, nil},
+		{"StdlibLocalClassAnnotationsKt$withArgs$L", []string{"La/Named;"}, []string{"La/Binary;"}},
+		{"StdlibLocalClassAnnotationsKt$mixed$P", []string{"La/Mark;", "La/Named;"}, nil},
+		{"StdlibLocalClassAnnotationsKt$none$N", nil, nil},
+		{"Holder$member$InMember", []string{"La/Named;"}, nil},
+		{"Holder$InLambda", []string{"La/Mark;"}, nil},
+	} {
+		data, err := os.ReadFile(filepath.Join(out, "a", tc.class+".class"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		info, err := classfile.Parse(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(info.Visible, tc.visible) || !slices.Equal(info.Invisible, tc.invisible) {
+			t.Errorf("%s: visible %v, invisible %v; want %v, %v", tc.class, info.Visible, info.Invisible, tc.visible, tc.invisible)
+		}
+		c, err := kmeta.ReadClass(info.Kotlin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := len(tc.visible)+len(tc.invisible) > 0
+		if got := c.Flags&kmeta.FlagAnnotations != 0; got != want {
+			t.Errorf("%s: hasAnnotations flag %v, want %v", tc.class, got, want)
+		}
+	}
+}
+
+// TestAnnotationClassMeta compares the annotations of annotation classes
+// of the program, and of a class they annotate, with those kotlinc 2.5.0
+// writes: the Java meta-annotations that come from Kotlin's follow the
+// class's own, as Documented, Retention and Target, without one the
+// class has itself; and a class with only Java's @Retention has that
+// retention, CLASS or SOURCE, where it's used.
+func TestAnnotationClassMeta(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	src := "../../testdata/run/stdlibJavaMetaAnnotations.kt"
+	skipPSIGrammar(t, src)
+	out := t.TempDir()
+	if err := Compile([]string{src}, Options{OutDir: out, Jobs: 1, ClassPath: []string{lib}}); err != nil {
+		t.Fatal(err)
+	}
+	read := func(class string) []byte {
+		data, err := os.ReadFile(filepath.Join(out, class+".class"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	const (
+		kRet, kTarget, kDoc = "Lkotlin/annotation/Retention;", "Lkotlin/annotation/Target;", "Lkotlin/annotation/MustBeDocumented;"
+		jRet, jTarget, jDoc = "Ljava/lang/annotation/Retention;", "Ljava/lang/annotation/Target;", "Ljava/lang/annotation/Documented;"
+	)
+	for _, tc := range []struct {
+		class string
+		want  []string
+	}{
+		{"JRuntime", []string{jRet}},
+		{"JClass", []string{jRet}},
+		{"JSource", []string{jRet}},
+		{"KBinaryJRuntime", []string{kRet, jRet}},
+		{"KRuntimeJSource", []string{kRet, jRet}},
+		{"JTarget", []string{jTarget, jRet}},
+		{"BothTarget", []string{kTarget, jTarget, jRet}},
+		{"QualifiedTarget", []string{kTarget, jRet, jTarget}},
+		{"JDoc", []string{jDoc, jRet}},
+		{"BothDoc", []string{kDoc, jDoc, jRet}},
+		{"QualifiedDoc", []string{kDoc, jDoc, jRet}},
+		{"TargetDoc", []string{kTarget, kDoc, jDoc, jRet, jTarget}},
+		{"Plain", []string{jRet}},
+	} {
+		a, err := classfile.ParseAnnotated(read(tc.class))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, an := range a.Class {
+			if an.Type != "Lkotlin/Metadata;" {
+				got = append(got, an.Type)
+			}
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: annotations %v, want %v", tc.class, got, tc.want)
+		}
+	}
+	info, err := classfile.Parse(read("Use"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	visible := []string{"LJRuntime;", "LKRuntimeJSource;", "LQualifiedTarget;", "LPlain;"}
+	invisible := []string{"LJClass;", "LKBinaryJRuntime;"}
+	if !slices.Equal(info.Visible, visible) || !slices.Equal(info.Invisible, invisible) {
+		t.Errorf("Use: visible %v, invisible %v; want %v, %v", info.Visible, info.Invisible, visible, invisible)
+	}
+}
+
 // coroutinePrograms are the test programs whose coroutine classes
 // TestCoroutineShapes compares with kotlinc's.
 func coroutinePrograms() []string {
@@ -2667,7 +3511,7 @@ func TestCoroutineShapes(t *testing.T) {
 					t.Fatal(err)
 				}
 				args := append(flags, "-nowarn", "-cp", strings.Join(cp, string(os.PathListSeparator)), "-d", ref, f)
-				if out, err := exec.Command(kotlinc, args...).CombinedOutput(); err != nil {
+				if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 					t.Fatalf("kotlinc: %v\n%s", err, out)
 				}
 				want, got := coroutineShapes(t, ref), coroutineShapes(t, kc)
@@ -2772,8 +3616,9 @@ var warningComment = regexp.MustCompile(`// WARNING ([A-Z_]+)$`)
 // jsr305/'s, the stubs of JSR-305's annotations, and then against them
 // compiled by javac, with the "// WARNING NAME" comments of its Kotlin
 // sources giving the warnings of the nullability annotations expected on
-// their lines, and no errors. It also judges WHEN_SUBJECT_CAN_BE_NULL_IN_JAVA,
-// which Java's platform types give a when.
+// their lines, and no errors. It also judges WHEN_SUBJECT_CAN_BE_NULL_IN_JAVA
+// and REDUNDANT_ELSE_IN_WHEN, which Java's platform types, enums and
+// sealed classes give a when.
 func TestJavaNullabilityWarnings(t *testing.T) {
 	lib := stdlib()
 	if lib == "" {
@@ -2804,6 +3649,7 @@ func TestJavaNullabilityWarnings(t *testing.T) {
 			return nil
 		})
 		want := map[string]bool{}
+		errors := false // whether a // ERROR comment expects errors
 		for _, kt := range kts {
 			b, err := os.ReadFile(kt)
 			if err != nil {
@@ -2813,16 +3659,23 @@ func TestJavaNullabilityWarnings(t *testing.T) {
 				if m := warningComment.FindStringSubmatch(line); m != nil {
 					want[fmt.Sprintf("%s:%d:%s", filepath.Base(kt), i+1, m[1])] = true
 				}
+				errors = errors || errorComment.MatchString(line)
 			}
 		}
 		check := func(t *testing.T, srcs, cp []string) {
-			ws, err := CompileWarnings(srcs, Options{OutDir: t.TempDir(), Jobs: 1, JavaTypes: true, ClassPath: cp})
-			if err != nil {
+			opts := Options{OutDir: t.TempDir(), Jobs: 1, JavaTypes: true, ClassPath: cp}
+			// A first line "// kotlinc: <flags>" of the first Kotlin
+			// file, as -Xjsr305's.
+			flagOptions(&opts, kotlincFlags(kts[0]))
+			ws, err := CompileWarnings(srcs, opts)
+			if errors {
+				checkErrors(t, kts, err)
+			} else if err != nil {
 				t.Fatal(err)
 			}
 			got := map[string]bool{}
 			for _, w := range ws {
-				if strings.HasSuffix(w.Name, "_BASED_ON_JAVA_ANNOTATIONS") || strings.HasPrefix(w.Name, "UNNECESSARY_") || w.Name == "WRONG_TYPE_FOR_JAVA_OVERRIDE" || w.Name == "WHEN_SUBJECT_CAN_BE_NULL_IN_JAVA" {
+				if strings.HasSuffix(w.Name, "_BASED_ON_JAVA_ANNOTATIONS") || strings.HasPrefix(w.Name, "UNNECESSARY_") || w.Name == "WRONG_TYPE_FOR_JAVA_OVERRIDE" || w.Name == "WHEN_SUBJECT_CAN_BE_NULL_IN_JAVA" || w.Name == "REDUNDANT_ELSE_IN_WHEN" {
 					got[fmt.Sprintf("%s:%d:%s", filepath.Base(w.File), w.Pos.Line, w.Name)] = true
 				}
 			}
@@ -2853,5 +3706,40 @@ func TestJavaNullabilityWarnings(t *testing.T) {
 				check(t, kts, []string{lib, out})
 			})
 		})
+	}
+}
+
+// TestBuiltinShadowWarnings checks EXTENSION_SHADOWED_BY_MEMBER of the
+// size of Kotlin's collections and maps and the length of
+// CharSequences, which the standard library declares, against the lines kotlinc reports it on.
+func TestBuiltinShadowWarnings(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	src := filepath.Join(t.TempDir(), "s.kt")
+	const program = `val Collection<*>.size: Int get() = 0
+val <K, V> Map<K, V>.size: Int get() = 0
+val <T> MutableList<T>.size: Int get() = 0
+val <T> Iterable<T>.size: Int get() = 0
+val java.util.ArrayList<String>.size: Int get() = 0
+val CharSequence.length: Int get() = 0
+val StringBuilder.length: Int get() = 0
+`
+	if err := os.WriteFile(src, []byte(program), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ws, err := CompileWarnings([]string{src}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []int
+	for _, w := range ws {
+		if w.Name == "EXTENSION_SHADOWED_BY_MEMBER" {
+			got = append(got, w.Pos.Line)
+		}
+	}
+	if want := []int{1, 2, 3, 5, 6, 7}; !slices.Equal(got, want) {
+		t.Errorf("EXTENSION_SHADOWED_BY_MEMBER on lines %v, want %v", got, want)
 	}
 }

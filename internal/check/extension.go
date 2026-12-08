@@ -97,25 +97,47 @@ func extRecvs(d *syntax.FunDecl) []implicitRecv {
 
 // declareExtProp enters an extension property into its package.
 func (c *Checker) declareExtProp(d *syntax.PropDecl) {
+	companionExtInit(d)
 	c.missingExtAccessors(d)
 	d.Sym = &types.VarSym{Name: d.Name, Kind: types.Global, Mutable: d.Mutable, Facade: c.declFacade(d.Visibility), Decl: d}
 	if g := d.Getter; g != nil {
 		g.Sym = &types.FunSym{Name: types.GetterName(d.Name), JVMName: jvmName(&d.Modifiers, "get"), Facade: c.declFacade(d.Visibility), Decl: g, Ext: true, Final: true,
-			Private: privateMethod(&d.Modifiers, nil), Module: c.partSuffix(d.Visibility), Hidden: d.Hidden()}
+			Private: privateMethod(&d.Modifiers, nil), Module: c.partSuffix(d.Visibility), Hidden: d.Hidden() || companionExt(&d.Modifiers, true)}
 		c.pkg.ExtProps[d.Name] = append(c.pkg.ExtProps[d.Name], g.Sym)
 		c.declareExtSetter(d, nil, "")
-		c.composeGetter(d, d.Sym, nil)
+		c.composeGetter(d, d.Sym, nil, false)
 	}
+}
+
+// companionExtInit makes the initializer of companion extension property
+// d (see companionExt), which kotlinc gives a field as a member of the
+// companion, its getter's body, so that it is checked and has its type,
+// without EXTENSION_PROPERTY_WITH_BACKING_FIELD.
+func companionExtInit(d *syntax.PropDecl) {
+	if d.Init == nil || d.Getter != nil || d.Mutable || !companionExt(&d.Modifiers, d.Recv != nil) {
+		return
+	}
+	d.Getter = &syntax.FunDecl{P: d.P, Name: "get", Property: d.Name, Ret: d.Type, ExprBody: d.Init}
+	d.Init = nil
 }
 
 // missingExtAccessors reports extension property d if it isn't abstract
 // and lacks the accessors it needs, which it then gets without bodies, as
 // an abstract one's: its uses resolve, as kotlinc's do.
+//
+// A lateinit one is reported for its lateinit instead, as kotlinc does.
 func (c *Checker) missingExtAccessors(d *syntax.PropDecl) {
+	if d.Lateinit {
+		p := d.PosOf("lateinit", d.P)
+		c.lateinitChecks(p, d.Mutable, d.Init != nil, d.Getter != nil || d.Setter != nil, false, types.InvalidType)
+		c.errorf(p, "INAPPLICABLE_LATEINIT_MODIFIER", "'lateinit' modifier is not allowed on extension properties")
+	}
 	if d.Abstract || d.Init != nil || d.BackingField != nil || d.Getter != nil && (!d.Mutable || d.Setter != nil) {
 		return
 	}
-	c.errorf(d.P, "EXTENSION_PROPERTY_MUST_HAVE_ACCESSORS_OR_BE_ABSTRACT", "extension property must have accessors or be abstract")
+	if !d.Lateinit {
+		c.errorf(d.P, "EXTENSION_PROPERTY_MUST_HAVE_ACCESSORS_OR_BE_ABSTRACT", "extension property must have accessors or be abstract")
+	}
 	if d.Getter == nil {
 		d.Getter = &syntax.FunDecl{P: d.P, Name: "get", Property: d.Name, Ret: d.Type}
 	}
@@ -148,7 +170,7 @@ func (c *Checker) declareExtSetter(d *syntax.PropDecl, cls *types.ClassSym, modu
 	st.Visibility = d.SetterVis
 	st.Sym = &types.FunSym{Name: types.SetterName(d.Name), JVMName: accessorName(&d.Modifiers, "set", d.Name, cls), Owner: cls, Decl: st, Ext: true, Final: cls == nil || isFinal(d.Modifiers, cls),
 		Abstract: d.Abstract && cls != nil, Module: module, Private: privateMethod(&setter, cls), Params: []*types.VarSym{value}, Ret: types.UnitType, Resolved: true,
-		Hidden: d.Hidden()}
+		Hidden: d.Hidden() || companionExt(&d.Modifiers, true)}
 	if cls == nil {
 		st.Sym.Facade = c.declFacade(setter.Visibility)
 		st.Sym.Module = c.partSuffix(setter.Visibility)
@@ -258,6 +280,7 @@ func (c *Checker) declareMemberExtProp(d *syntax.PropDecl, cls *types.ClassSym) 
 	if cls.Interface && d.Getter == nil && d.Setter == nil && d.Init == nil {
 		d.Abstract = true // implicitly, as an interface's other members
 	}
+	companionExtInit(d)
 	c.missingExtAccessors(d)
 	d.Sym = &types.VarSym{Name: d.Name, Kind: types.Prop, Mutable: d.Mutable, Owner: cls, Decl: d, Abstract: d.Abstract}
 	if d.Abstract && d.Getter == nil && d.Init == nil {
@@ -273,14 +296,14 @@ func (c *Checker) declareMemberExtProp(d *syntax.PropDecl, cls *types.ClassSym) 
 		}
 		final := isFinal(d.Modifiers, cls)
 		g.Sym = &types.FunSym{Name: types.GetterName(d.Name), JVMName: accessorName(&d.Modifiers, "get", d.Name, cls), Owner: cls, Decl: g, Ext: true, Final: final,
-			Abstract: d.Abstract, Module: c.internal(&d.Modifiers, cls, ""), Private: privateMethod(&d.Modifiers, cls), Hidden: d.Hidden()}
+			Abstract: d.Abstract, Module: c.internal(&d.Modifiers, cls, ""), Private: privateMethod(&d.Modifiers, cls), Hidden: d.Hidden() || companionExt(&d.Modifiers, true)}
 		if cls.ExtProps == nil {
 			cls.ExtProps = map[string][]*types.FunSym{}
 			c.u.memberExts = true
 		}
 		cls.ExtProps[d.Name] = append(cls.ExtProps[d.Name], g.Sym)
 		c.declareExtSetter(d, cls, g.Sym.Module)
-		c.composeGetter(d, d.Sym, cls)
+		c.composeGetter(d, d.Sym, cls, false)
 		c.jvmStaticExtProp(d, cls)
 	}
 	c.resolveExtProp(d)
@@ -411,7 +434,8 @@ func memberExtMethods(cls *types.ClassSym, name string) []*types.FunSym {
 
 // dropOverridden drops the member extensions that one before them, of a
 // subtype, overrides: they have the same receiver and parameters, and JVM
-// name, which tells apart those for value classes of one underlying type.
+// name, which tells apart those for value classes of one underlying type,
+// the instance method's of a value class's.
 func dropOverridden(fs []*types.FunSym) []*types.FunSym {
 	seen := map[string]bool{}
 	out := fs[:0:0]
@@ -432,7 +456,7 @@ func dropOverridden(fs []*types.FunSym) []*types.FunSym {
 			// comes first, as in a class file's descriptor.
 			d = "(" + r + d[1:]
 		}
-		d = f.JVM() + d
+		d = types.InstanceJVM(f) + d // a value class's, not its static -impl
 		if seen[d] {
 			continue
 		}

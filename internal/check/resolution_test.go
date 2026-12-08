@@ -12,6 +12,7 @@ func TestResolutionCases(t *testing.T) {
 		"testdata/packageargs.kt",
 		"testdata/packageargs_error.kt",
 		"testdata/aliasedlevel.kt",
+		"testdata/lambdaresult_error.kt",
 	} {
 		t.Run(f, func(t *testing.T) {
 			checkReference(t, f, Options{Warnings: true})

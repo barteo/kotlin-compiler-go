@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"reflect"
 	"runtime"
 	"runtime/debug"
 	"slices"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/classpath"
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -78,6 +80,19 @@ type Universe struct {
 	explicitAPI, explicitReturnTypes APIMode
 	// notMultiplatform is Options.NotMultiplatform.
 	notMultiplatform bool
+	// jvmExposeBoxed is Options.JvmExposeBoxed.
+	jvmExposeBoxed bool
+	// kotlinPackage is Options.KotlinPackage.
+	kotlinPackage bool
+	// nonError is kotlin.NonError of rich errors: see nonErrorClass.
+	nonError     *types.ClassSym
+	nonErrorOnce sync.Once
+	// features is Options.Features.
+	features langfeat.Set
+	// eqBounds caches each class's equality bound (see classBound), and
+	// eqBoundDiags holds the errors of each @EqualityBound, found as its
+	// bound is resolved, for the annotation's checks.
+	eqBounds, eqBoundDiags sync.Map
 	// returnValues is Options.ReturnValues. rvOwners are the program's
 	// classes, with their files' checkers, and rvDone the declarations
 	// whose return value statuses returnValueStatuses computed.
@@ -106,6 +121,8 @@ type Universe struct {
 	metro *MetroPlan
 	// parcelSealed is parcelizeSealed's, with parcelize.
 	parcelSealed map[string]bool
+	// metaSerial is metaSerializable's, with serialization.
+	metaSerial map[string]bool
 	// serialInterfaces are the sealed interfaces annotated @Serializable,
 	// with serialization.
 	serialInterfaces map[*syntax.ClassDecl]bool
@@ -147,6 +164,11 @@ type Package struct {
 	// PrivateVars are the files' private top-level properties, which
 	// other files only see to report that they can't.
 	PrivateVars map[string]*types.VarSym
+	// CompanionFuns and CompanionVars are the package's companion
+	// extensions, by name: no plain lookup finds them (see
+	// companionExts).
+	CompanionFuns map[string][]*types.FunSym
+	CompanionVars map[string][]*types.VarSym
 	// ExtProps are the getters of the package's extension properties, by
 	// the properties' names.
 	ExtProps map[string][]*types.FunSym
@@ -199,6 +221,21 @@ type loopCtx struct {
 
 // Checker checks one file. Only one goroutine uses a Checker at a time.
 type Checker struct {
+	// errorSafeErrs are the error types of the union receivers of
+	// error-safe calls, x|.f(), which their results take (see
+	// errorSafeResult).
+	errorSafeErrs map[*syntax.Member][]types.Type
+	// unresolvedBounds are the type parameters whose bounds resolveBounds
+	// hasn't resolved yet, which a union type's component takes for
+	// bounded by an error, as kotlinc does (nonRichError).
+	unresolvedBounds map[*types.TypeParamSym]bool
+	// inBlock is set for resolveFun and resolveProp to declare a
+	// member of a companion block, its owner's static member (see
+	// companion.go), which they take and clear.
+	inBlock bool
+	// impliesDepth bounds impliedNotNull's recursion through nested
+	// calls' contracts.
+	impliesDepth int
 	// dotRecv is the member expression whose receiver is being checked,
 	// for the errors of a type parameter on the left of its dot.
 	dotRecv *syntax.Member
@@ -219,11 +256,26 @@ type Checker struct {
 	// its type is reported (see destructure).
 	componentEntry string
 	componentAt    syntax.Pos
+	// loopRanges are the ranges of the for loops that destructure their
+	// elements, by the destructuring declarations that do it, where
+	// kotlinc reports what is wrong with the components.
+	loopRanges map[*syntax.Destructure]syntax.Pos
+	// paramDestructs are the destructuring declarations of lambdas'
+	// destructured parameters, { (a, b) -> }, and of for loops'
+	// variables, for ((a, b) in xs), and paramEntries the variables they
+	// declare, which the body may shadow as it may a parameter or a
+	// loop's variable; inParamDestructure is set while one is checked.
+	paramDestructs     map[*syntax.Destructure]bool
+	paramEntries       map[*types.VarSym]bool
+	inParamDestructure bool
 	// superCallNoPrimary are the classes without a primary constructor
 	// whose supertype is initialized (reported, and the call dropped):
 	// kotlinc's class still has a primary constructor without
 	// parameters, a candidate of this() in its secondary ones.
 	superCallNoPrimary map[*syntax.ClassDecl]bool
+	// boundRefs are, for the type parameters with a bound that doesn't
+	// resolve, the bounds that do, as Sym.Bounds has their types.
+	boundRefs map[*syntax.TypeParam][]*syntax.TypeRef
 	// errorSupers are the classes with a supertype of the error type,
 	// whose members, as FIR's, may override anything.
 	errorSupers map[*syntax.ClassDecl]bool
@@ -277,8 +329,11 @@ type Checker struct {
 	// only in an inference that ran into the cycle too.
 	inferFrom int64
 	file      *syntax.File
-	pkg       *Package                   // the file's package
-	imports   map[string]*types.ClassSym // explicitly imported classes by name
+	pkg       *Package // the file's package
+	// contractReads are the contract statements that aren't effects,
+	// whose reads are reported once declarations are resolved.
+	contractReads []contractRead
+	imports       map[string]*types.ClassSym // explicitly imported classes by name
 	// aliasImports are the program's explicitly imported typealiases.
 	aliasImports map[string]*types.AliasSym
 	// conflictingImports are the names that two explicit imports of
@@ -335,6 +390,16 @@ type Checker struct {
 	// argAnnotated are the expressions annotated in annotations'
 	// arguments, which the parser recorded (syntax.ParseAnnotatedArg).
 	argAnnotated map[any]bool
+	// argAnnotations are those expressions' annotations, by expression,
+	// which opt in to markers for them (@OptIn).
+	argAnnotations map[any][]syntax.Annotation
+	// argScopes are the annotations of the annotated expressions that
+	// expressions in annotations' arguments are in, by expression: an
+	// annotation's values, which flatten arrays, don't hold those.
+	argScopes map[any][]syntax.Annotation
+	// argObjects are the object expressions in annotations' arguments,
+	// which walkCode doesn't reach, for REDUNDANT_VISIBILITY_MODIFIER.
+	argObjects []*syntax.ObjectExpr
 	// contractSuppress are the ranges of the @Suppress annotations on the
 	// contract { } calls that dropContract removes, and in them.
 	contractSuppress []suppressRange
@@ -379,7 +444,11 @@ type Checker struct {
 	// Results of name lookups that search the class path, which are the
 	// same throughout the file. They spare the shared tables' locks.
 	classCache map[string]classifier
-	starCache  map[string][]classifier // see starClassifiers
+	// skipClassifier, while set, makes the classifier lookup pass over
+	// the classifiers it reports, as to the next scope (see
+	// valueObjectPast).
+	skipClassifier func(classifier) bool
+	starCache      map[string][]classifier // see starClassifiers
 	// starFallback is set where a name that star imports give two
 	// classifiers of isn't ambiguous: see classLitType.
 	starFallback bool
@@ -413,6 +482,43 @@ type Checker struct {
 	// used as values, which K2 types as Unit (see NO_COMPANION_OBJECT)
 	// but no warning judges by that type: System!!.
 	classValues map[syntax.Expr]bool
+	// csrResolved are the simple names context-sensitive resolution
+	// resolved (see csrValue).
+	csrResolved map[*syntax.Ident]bool
+	// csrTypes are the type names of an is or an as that context-
+	// sensitive resolution resolved (see csrType).
+	csrTypes map[*syntax.TypeRef]bool
+	// csrKnown are the types known of the subject of the is or the as
+	// whose type is being resolved, besides its type (see
+	// csrSubjectClass).
+	csrKnown []types.Type
+	// csrCompared is the call compared with a value, a == id(X), whose
+	// expected type, the value's, a simple name among its arguments does
+	// not resolve by (see csrCompared).
+	csrComparedCall syntax.Expr
+	// csrBranches are the types of the branches before the one a simple
+	// name ends, by which it resolves as by its expected type (see
+	// csrBranch).
+	csrBranches map[*syntax.Ident][]types.Type
+	// csrUntargeted are the simple names that end the lambdas of a
+	// branch completed with only the other branches' type, which K2
+	// doesn't resolve by it (see csrBranchTails).
+	csrUntargeted map[*syntax.Ident]bool
+	// csrArgWants are the expected types of the simple names passed to a
+	// call with several candidates that resolve only by them (see
+	// csrPlainCandidates).
+	csrArgWants map[syntax.Expr]types.Type
+	// clPlan is how the collection literal being checked as an argument
+	// resolves (see clPlan), if it is passed for a parameter whose type
+	// has the call's variables.
+	clPlan *clPlan
+	// csrArgTails are the simple names that end the branches of a try,
+	// or of an if or a when passed to a call, whose value K2 checks
+	// against the expected type as a call argument (see csrArgTail).
+	csrArgTails map[*syntax.Ident]bool
+	// csrMismatches are the types of those reported as not fitting it,
+	// whose own type is the error type: for the warnings of a !! on one.
+	csrMismatches map[*syntax.Ident]types.Type
 	// qualifierSafe are the safe calls on a class without a companion
 	// object or a package: see noteQualifierSafe.
 	qualifierSafe map[*syntax.Member]bool
@@ -423,6 +529,15 @@ type Checker struct {
 	// types of a and b before smart casts and then after them, for the
 	// warnings about them (see identityWarnings, enumComparisonWarning).
 	identTypes map[*syntax.Binary][4]types.Type
+	// uselessPropArgs are the positions of the type arguments of names
+	// written with them but without a call that kotlinc only warns of
+	// until Kotlin 2.6 (see uselessPropTypeArgs), by the name.
+	uselessPropArgs map[syntax.Expr]syntax.Pos
+	// typedStatics are the positions of the type arguments of qualifiers
+	// of static members, E<Int>.X, which kotlinc only warns of until
+	// Kotlin 2.6 (see typedStatic), and if true, those of a companion
+	// block's member, an error.
+	typedStatics map[syntax.Pos]bool
 	// branchJoins are, for each if and when that no expected type gave a
 	// type, the join of its branches' types (see noteBranchJoin).
 	branchJoins map[syntax.Expr]types.Type
@@ -532,6 +647,27 @@ type Checker struct {
 	// arguments for a parameter whose type is a type parameter (see
 	// markRecvParam).
 	recvParamLambdas map[*syntax.Lambda]bool
+	// varTailAnons are the anonymous suspend functions that end a lambda
+	// whose result is a call's variable (see markVarTailAnon).
+	varTailAnons map[*syntax.Lambda]bool
+	// composableRefs are the references being checked against function
+	// types that aren't composable, refPlain, and those of them found to
+	// name composables, refComposable: KComposableFunctionNs, as with
+	// kotlinc, which mismatch those types (see composeCall).
+	composableRefs map[*syntax.Lambda]int
+	// samObjs are the objects of lambdas converted to fun interfaces
+	// whose methods are composable where they aren't arguments of
+	// functions that aren't generic, not yet put in their places in the
+	// tree (see composableSAMLambda and placeSAMObjects).
+	samObjs map[*syntax.Lambda]*syntax.ObjectExpr
+	// samTrials are the copies of such lambdas that samTrial checks, as
+	// lambdas, to infer their interfaces' type arguments.
+	samTrials map[*syntax.Lambda]bool
+	// samTrialVars are the variables that samTrial inferred.
+	samTrialVars map[*types.TypeParamSym]bool
+	// unitResultLambdas are the lambdas whose results, Unit, mismatch the
+	// result type expected of them (see unitResultReturn).
+	unitResultLambdas map[*syntax.Lambda]bool
 	// noInferLambdas are the lambdas passed for @NoInfer parameters, whose
 	// declared parameter types don't constrain the call's variables, each
 	// with the start of its call, where a mismatch of its type is reported.
@@ -567,7 +703,10 @@ type Checker struct {
 	// accessors' calls reading or assigning them are (see contextAccess).
 	accessed map[*syntax.Call]string
 	done     map[any]bool // declarations already checked during inference
-	inRef    int          // in callable references, which see properties' own types, not their fields'
+	// funcTypes are the function types resolved, whose parameters'
+	// names checkNames checks.
+	funcTypes []*syntax.TypeRef
+	inRef     int // in callable references, which see properties' own types, not their fields'
 	// jumps says, for each inlined lambda, whether a non-local return,
 	// break or continue can leave it.
 	jumps map[*syntax.Lambda]inlineJumps
@@ -589,6 +728,18 @@ type Checker struct {
 	// resultChecked is the lambda last checked to choose a call's
 	// candidate by its result (see byLambdaResult).
 	resultChecked *syntax.Lambda
+	// numericSub is set while candidates are compared with
+	// EagerLambdaAnalysis, which takes Int as a subtype of Long (see
+	// numericSubtype).
+	numericSub bool
+	// elaArg is the argument of the call being resolved that is being
+	// checked: a call that is one is inferred with the outer call, which
+	// EagerLambdaAnalysis takes into account (see lambdaInputs).
+	elaArg syntax.Expr
+	// delegCall is the last constructor call of a supertype, this(...),
+	// super(...) or an enum entry's, resolved: K2's delegated constructor
+	// call, not a function call, which EagerLambdaAnalysis leaves alone.
+	delegCall *syntax.Call
 	// origSAM is set while candidates compare by the fun interfaces
 	// lambdas convert to, not their function types (see funInterfaceView).
 	origSAM bool
@@ -641,9 +792,21 @@ type Checker struct {
 	// infer the aliases' type arguments: see aliasConstruct.
 	inferAliasArgs map[*syntax.Call]bool
 	tailSink       *system
+	// tailWant is the result expected of the lambda whose body checkTail
+	// checks with the tail system it makes, which still has the outer
+	// call's variables: see tailWantReady.
+	tailWant tailWant
 	// aliasCtors are the calls of typealiases' constructors, with their
 	// aliases: see ownParamArg.
 	aliasCtors map[*syntax.Call]*types.AliasSym
+	// invokeClasses are the calls C() by a class's name that call its
+	// static invoke operator, a companion block's, and invokeAliases
+	// those A() by a typealias's name that call an invoke operator of
+	// the object or companion it expands to: K2 reports the class's and
+	// the alias's deprecations there
+	// (ReportDeprecationsOfClassifiersInImplicitInvokes).
+	invokeClasses map[*syntax.Call]*types.ClassSym
+	invokeAliases map[*syntax.Call]*types.AliasSym
 	// aliasInners are the types of the calls of typealiases'
 	// constructors of inner classes whose expansions fix the outer
 	// class's type arguments: Generic<Int>.Inner of GIntI() for
@@ -712,6 +875,12 @@ type Checker struct {
 	// a[i] = v, whose arguments K2 constrains as an assignment's value:
 	// not as an argument's (see tvar.argUp).
 	indexCalls map[*syntax.Call]bool
+	// componentCalls are the componentN() calls of destructuring
+	// declarations (componentStmt).
+	componentCalls map[*syntax.Call]bool
+	// ctxViews are the views of functions that calls passing context
+	// arguments by name resolve against (see ctxView).
+	ctxViews map[ctxViewKey]*types.FunSym
 	// incDecIndex is set while x[i]++ or ++x[i] checks the get and set of
 	// x[i], whose errors kc names UNRESOLVED_REFERENCE, as K2 does in a
 	// builder's lambda, rather than NO_GET_METHOD (see noIndexMethod).
@@ -726,6 +895,10 @@ type Checker struct {
 	// nothingTail is set while the value of the return that a lambda's
 	// last when gives is checked: see lambdaResult.nothingTail.
 	nothingTail bool
+	// returnedLambda is the lambda that a labeled return gives as a
+	// lambda's value while it is checked, return@build { arg -> }: see
+	// lambdaParams.
+	returnedLambda *syntax.Lambda
 	// bareRef is the type of an is or as being resolved, whose class's type
 	// arguments may be left out, and bareSubject the type checked.
 	bareRef     *syntax.TypeRef
@@ -797,6 +970,15 @@ type Checker struct {
 	// serialFile is what the file's @UseSerializers and
 	// @UseContextualSerialization say, or nil.
 	serialFile *serialFileContext
+	// serialMissing is the type argument the serialization plugin found
+	// no serializer for, while it looked for a property's (noSerializer).
+	serialMissing *serialMissing
+	// localSerialAnnos are the annotations of the file's local classes
+	// annotated @Serializable, those written before them too.
+	localSerialAnnos map[*syntax.ClassDecl][]syntax.Annotation
+	// serialFileRead is set once serialFileAnnotations has read the
+	// file's annotations, and serialFileOK to what it reported.
+	serialFileRead, serialFileOK bool
 
 	// typeAnnots are the annotated types to check (typeannot.go).
 	typeAnnots []typeAnnot
@@ -804,9 +986,12 @@ type Checker struct {
 
 type state struct {
 	// plugin is set in the body of a function that kc writes for a
-	// compiler plugin (FunDecl.Plugin), and in its lambdas: its explicit
+	// compiler plugin (FunDecl.Plugin), in the initializer of such a
+	// property (PropDecl.Plugin), and in their lambdas: its explicit
 	// type arguments needn't be within their bounds, as kotlinc's
-	// plugins, which write IR, don't check them either.
+	// plugins, which write IR, don't check them either, and it may call
+	// another module's internal constructors, as the @PublishedApi ones
+	// that kotlinx.serialization's plugin calls.
 	plugin      bool
 	scope       *scope
 	cls         *types.ClassSym
@@ -845,6 +1030,13 @@ type state struct {
 	// but this isn't: in the arguments of its constructors' this(...) and
 	// super(...) calls.
 	staticCls *types.ClassSym
+	// inStaticMember is set, with staticCls, in the body of a member of
+	// one of staticCls's companion blocks, which has no instance at all.
+	inStaticMember bool
+	// inCompanionExt is set, with inStaticMember, in the body of a
+	// companion extension of staticCls, where its companion object's
+	// members aren't in scope.
+	inCompanionExt bool
 	// annotCls is the class whose own annotations or supertypes'
 	// annotations are checked, as staticCls is its outer class: a nested
 	// class's, whose arguments don't see its outer class's instance
@@ -992,6 +1184,48 @@ func (l *Library) KeepHidden() { l.t.hidden = true }
 // the library loads a class.
 func (l *Library) JavaTypes() { l.t.javaTypes = true }
 
+// SetAPIVersion has the library read its classes at API version v, as
+// kotlinc's -api-version (see classfile.ParseAPIVersion), rather than
+// classfile.DefaultAPIVersion: a declaration whose @SinceKotlin version
+// is later is hidden, and @DeprecatedSinceKotlin's versions are judged
+// against it. Call it before the library loads a class.
+func (l *Library) SetAPIVersion(v string) {
+	if v == classfile.DefaultAPIVersion {
+		v = ""
+	}
+	l.t.api = v
+}
+
+// SetJSR305 has the library read the nullability of Java declarations
+// with kotlinc's -Xjsr305 settings s: the report levels of JSR-305's
+// nicknames and defaults. Call it before the library loads a class.
+func (l *Library) SetJSR305(s JSR305) {
+	if s.Default() {
+		s = JSR305{}
+	}
+	l.t.jsr = s
+}
+
+// SetJSpecify has the library read jSpecify's annotations on Java
+// declarations at report level l, kotlinc's -Xjspecify-annotations (see
+// ParseJSpecify): strict, the default, ignore or warn. Call it before the
+// library loads a class.
+func (l *Library) SetJSpecify(level ReportLevel) {
+	if level == LevelStrict {
+		level = levelUnset
+	}
+	l.t.jspecify = level
+}
+
+// SetNullabilityAnnotations has the library read Java's nullability
+// annotations at the report levels n gives them, kotlinc's
+// -Xnullability-annotations (see ParseNullabilityAnnotations), and the
+// others at their defaults. jSpecify's level is SetJSpecify's. Call it
+// before the library loads a class.
+func (l *Library) SetNullabilityAnnotations(n NullabilityAnnotations) {
+	l.t.annView = annotationView(n)
+}
+
 // Class returns the class of the class path with Kotlin class ID id
 // (a/b/Outer.Inner), as Kotlin sees it: kotlin/String is java/lang/String,
 // kotlin/collections/List java/util/List; nil if there is none. The
@@ -1051,7 +1285,7 @@ func (l *Library) JavaMethods(name string, owner *types.ClassSym) []*types.FunSy
 // mangles them, but for those that are @PublishedApi, which inline
 // functions of other modules call, or renamed by @JvmName.
 func (c *Checker) internal(m *syntax.Modifiers, owner *types.ClassSym, target string) string {
-	if owner == nil || m.Visibility != syntax.Internal || m.Find("", "PublishedApi") != nil || jvmName(m, target) != "" {
+	if owner == nil || m.Visibility != syntax.Internal || m.PublishedAPI() != nil || jvmName(m, target) != "" {
 		return ""
 	}
 	return c.u.module
@@ -1194,6 +1428,18 @@ type Options struct {
 	// as kotlinc's without -Xmulti-platform: the expect and actual
 	// modifiers are errors (NOT_A_MULTIPLATFORM_COMPILATION).
 	NotMultiplatform bool
+	// JvmExposeBoxed is kotlinc's -Xjvm-expose-boxed: every declaration
+	// that @JvmExposeBoxed could expose is exposed, as if its class had
+	// the annotation, and those it can't are left as they are.
+	JvmExposeBoxed bool
+	// KotlinPackage reports a file in the kotlin package or one of its
+	// subpackages, as kotlinc's KOTLIN_PACKAGE_USAGE without
+	// -Xallow-kotlin-package: only the standard library may declare them.
+	KotlinPackage bool
+	// Features are the language features turned on or off by kotlinc's
+	// -XXLanguage and the experimental features' flags; zero is Kotlin
+	// 2.5's defaults.
+	Features langfeat.Set
 	// Probe, if it isn't nil, keeps what is in scope where the check
 	// reaches its identifier, for completion: see Probe.
 	Probe *Probe
@@ -1234,6 +1480,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 	for _, c := range checked {
 		c.checkClashes()
 	}
+	unionSignatures(checked)
 
 	if r, ok := rec.(PhaseRecorder); ok {
 		r.Bodies()
@@ -1306,7 +1553,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		c.shadowedErrors()
 		c.dslErrors()
 		c.versionOverloads()
-		c.exposeBoxed(c.file.Decls, nil, false)
+		c.exposeBoxed(c.file.Decls, nil, false, c.u.jvmExposeBoxed)
 		for _, d := range c.aliases {
 			c.aliasArrayNothing(d)
 		}
@@ -1317,10 +1564,12 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		c.jvmDefaultModeAnnotations()
 		c.typeOfSuspend()
 		c.synchronizedLocks()
+		c.polymorphicSpreads()
 		if !opts.Signatures {
 			c.inferredBoundErrors()
 		}
 		c.returnValueChecks(!opts.Signatures && opts.Warnings)
+		c.checkNames(!opts.Signatures && opts.Warnings)
 		if !opts.Signatures && opts.Warnings {
 			c.localWarnings()
 		}
@@ -1333,6 +1582,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		if opts.Warnings || len(c.errs) > 0 {
 			c.suppressErrors()
 		}
+
 		byPos := func(ds []*syntax.Error) {
 			sort.SliceStable(ds, func(i, j int) bool {
 				a, b := ds[i].Pos, ds[j].Pos
@@ -1343,6 +1593,11 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		byPos(c.warns)
 		errs = append(errs, c.errs...)
 		warns = append(warns, c.warns...)
+	}
+	if opts.Features.On(langfeat.ExplicitContextArguments) {
+		for _, c := range checked {
+			unviewCalls(c.file)
+		}
 	}
 	if !opts.Raw {
 		errs = dropBackendErrors(errs)
@@ -1367,8 +1622,9 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 // backendErrorPrefixes start the messages of the errors that kotlinc's
 // JVM backend reports (JvmBackendErrors): CONFLICTING_JVM_DECLARATIONS,
 // CONFLICTING_INHERITED_JVM_DECLARATIONS, ACCIDENTAL_OVERRIDE,
-// DUPLICATE_CLASS_NAMES and PRIVATE_TYPE_USED_IN_NON_PRIVATE_INLINE_FUNCTION_ERROR.
-var backendErrorPrefixes = []string{"platform declaration clash", "inherited platform declarations clash", "accidental override", "duplicate JVM class name", "private type '"}
+// DUPLICATE_CLASS_NAMES and PRIVATE_TYPE_USED_IN_NON_PRIVATE_INLINE_FUNCTION_ERROR,
+// and the failure on a union type in a signature (unionSignatures).
+var backendErrorPrefixes = []string{"platform declaration clash", "inherited platform declarations clash", "accidental override", "duplicate JVM class name", "private type '", unionSignatureMsg}
 
 // dropBackendErrors returns a module's errors without those of kotlinc's
 // JVM backend if there are others: kotlinc doesn't run its backend on a
@@ -1429,7 +1685,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 		aliasFile: map[*types.AliasSym]*Checker{}, noJVMDefault: lib.NoJVMDefault, jvmDefaultCompat: lib.JVMDefaultCompat, parcelize: lib.Parcelize, serialization: lib.Serialization,
 		compose: lib.Compose, serialInterfaces: map[*syntax.ClassDecl]bool{}, optIns: lib.OptIns, metro: lib.MetroPlan, partial: opts.Signatures,
 		extraWarnings: opts.ExtraWarnings, experimentalWarnings: opts.ExperimentalWarnings,
-		explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, returnValues: opts.ReturnValues, jvmTarget: max(int(opts.JVMTarget), 52), noJVMTarget: opts.NoJVMTarget}
+		explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, jvmExposeBoxed: opts.JvmExposeBoxed, kotlinPackage: opts.KotlinPackage, features: opts.Features, returnValues: opts.ReturnValues, jvmTarget: max(int(opts.JVMTarget), 52), noJVMTarget: opts.NoJVMTarget}
 	u.lookups, _ = rec.(LookupRecorder)
 	if o, ok := rec.(lookupOptOut); ok && !o.RecordsLookups() {
 		u.lookups = nil
@@ -1460,6 +1716,9 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 	dropContracts(checkers)
 	if u.parcelize {
 		u.parcelSealed = parcelizeSealed(checkers)
+	}
+	if u.serialization {
+		u.metaSerial = metaSerializable(checkers)
 	}
 	for _, c := range checkers {
 		c.declare()
@@ -1512,6 +1771,9 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 	}
 	for _, c := range checkers {
 		c.resolveSignatures()
+	}
+	for _, c := range checkers {
+		c.contractInferenceErrors()
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
@@ -1730,6 +1992,9 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 		// As kotlinc, not A?? of a typealias, whose A? is.
 		c.warnf(ref.Redundant, "REDUNDANT_NULLABLE", "redundant '?'")
 	}
+	if ref.Union != nil {
+		return c.resolveUnion(ref)
+	}
 	if ref.And != nil {
 		return c.defNotNull(ref)
 	}
@@ -1768,8 +2033,10 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 		if !c.noBoundChecks {
 			c.arrayNothingRef(ref, t)
 		}
-		if ref.Nullable && a.Resolved && a.Type.N && t.K != types.Invalid {
-			// A? of typealias A = B?, which is nullable already.
+		if ref.Nullable && ref.Quest != (syntax.Pos{}) && a.Resolved && a.Type.N && t.K != types.Invalid {
+			// A? of typealias A = B?, which is nullable already, but
+			// for A?::m, whose left side has no Quest: kotlinc reports
+			// it there as a qualifier, or not at all.
 			c.warnf(ref.Quest, "REDUNDANT_NULLABLE", "redundant '?'")
 		}
 		if t.K == types.Class && isMissingDep(t.C) {
@@ -1828,6 +2095,12 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 			t = types.AnyType
 		default:
 			cls := c.lookupClass(ref.Name)
+			if cls == nil || !c.classVisible(cls) {
+				// Left of x is Left, by x's sealed class.
+				if k := c.csrType(ref); k != nil {
+					cls = k
+				}
+			}
 			if cls == nil {
 				if f, ok := unsupportedTypes[ref.Name]; ok {
 					c.unsupported(ref.P, f, "unresolved or unsupported type: %s", ref.Name)
@@ -1835,6 +2108,7 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 					// Kotlin/JS's dynamic type, which kotlinc parses on
 					// the JVM too, to report it.
 					c.errorf(ref.P, "UNSUPPORTED", "unsupported [dynamic type]")
+					return dynamicType
 				} else if ref.Placeholder && (c.refLHS || c.refLHSOuter) {
 					// Box<_>::p.
 					c.errorf(ref.P, "PLACEHOLDER_PROJECTION_IN_QUALIFIER", "type arguments are inferred only in calls, not in qualifiers")
@@ -1845,6 +2119,9 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 					c.errorf(ref.P, "PLACEHOLDER_PROJECTION_IN_TYPEREF", "type arguments are inferred only in calls, not in type references")
 				} else if !c.enumEntryType(ref) {
 					c.errorf(ref.P, "UNRESOLVED_REFERENCE", "unresolved or unsupported type: %s", ref.Name)
+				}
+				if ref.Placeholder && !c.refLHS && !c.refLHSOuter {
+					return placeholderType
 				}
 				// As in K2, the members of a value of the type are
 				// unresolved: c.isInstance(x) for a c: j.Class<T>.
@@ -1870,6 +2147,9 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 				// members of a value of the type are unresolved.
 				return errorNotNull
 			}
+			if kept := c.keptJavaClass(ref, cls); kept != nil {
+				cls = kept
+			}
 			return c.applyTypeArgs(cls, ref)
 		}
 		if ref.Args != nil {
@@ -1884,6 +2164,10 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 // reservedRef keys Checker.done for a function type whose reserved
 // context parameter is reported: types are resolved more than once.
 type reservedRef struct{ *syntax.TypeRef }
+
+// kindsRef keys Checker.done for a suspend composable function type,
+// reported once.
+type kindsRef struct{ *syntax.TypeRef }
 
 // dupNamesRef keys c.done for a function type whose parameters'
 // names funcTypeNames has checked.
@@ -1925,16 +2209,19 @@ func (c *Checker) resolveFuncType(ref *syntax.TypeRef) types.Type {
 	}
 	ps := make([]types.Type, len(ref.Params))
 	for i, p := range ref.Params {
-		if ps[i] = c.resolveType(p); ps[i].K == types.Invalid {
+		// A placeholder, (_) -> T, is reported and keeps the function
+		// type, its error type as the parameter's, as in FIR.
+		if ps[i] = c.resolveType(p); ps[i].K == types.Invalid && !p.Placeholder {
 			return types.InvalidType
 		}
 	}
 	if !c.done[dupNamesRef{ref}] {
 		c.done[dupNamesRef{ref}] = true
 		c.funcTypeNames(ref)
+		c.funcTypes = append(c.funcTypes, ref)
 	}
 	r := c.resolveType(ref.Ret)
-	if r.K == types.Invalid {
+	if r.K == types.Invalid && !ref.Ret.Placeholder {
 		return types.InvalidType
 	}
 	if ref.Recv != nil {
@@ -1950,7 +2237,7 @@ func (c *Checker) resolveFuncType(ref *syntax.TypeRef) types.Type {
 		// context parameter.
 		ctx := make([]types.Type, len(ref.Contexts))
 		for i, p := range ref.Contexts {
-			if ctx[i] = c.resolveType(p); ctx[i].K == types.Invalid {
+			if ctx[i] = c.resolveType(p); ctx[i].K == types.Invalid && !p.Placeholder {
 				return types.InvalidType
 			}
 			if reservedContext(ctx[i]) && !c.done[reservedRef{ref}] {
@@ -1962,8 +2249,15 @@ func (c *Checker) resolveFuncType(ref *syntax.TypeRef) types.Type {
 	}
 	var t types.Type
 	switch {
-	case ref.Composable && c.u.compose && (ref.Suspend || len(ps) > types.MaxComposableArity):
-		c.unsupported(ref.P, "compose", "composable function types that suspend or have more than %d parameters are not supported", types.MaxComposableArity)
+	case ref.Composable && c.u.compose && ref.Suspend:
+		// As with kotlinc: a function type is of one kind.
+		if !c.done[kindsRef{ref}] {
+			c.done[kindsRef{ref}] = true
+			c.errorf(ref.P, "AMBIGUOUS_FUNCTION_TYPE_KIND", "multiple function type conversions are prohibited for a single type. Detected type conversions: [suspend, @Composable]")
+		}
+		return types.InvalidType
+	case ref.Composable && c.u.compose && len(ps) > types.MaxComposableArity:
+		c.unsupported(ref.P, "compose", "composable function types with more than %d parameters are not supported", types.MaxComposableArity)
 		return types.InvalidType
 	case ref.Composable && c.u.compose:
 		t = c.u.ext.funcs.ComposableType(ps, r)
@@ -2078,7 +2372,9 @@ func (c *Checker) applyTypeArgs(cls *types.ClassSym, ref *syntax.TypeRef) types.
 			continue
 		}
 		args[i].T = c.resolveType(a.Type)
-		if args[i].T.K == types.Invalid && !c.u.partial {
+		// A placeholder, Foo<_>, is reported and keeps the class, as in
+		// FIR.
+		if args[i].T.K == types.Invalid && !c.u.partial && !a.Type.Placeholder {
 			return types.InvalidType
 		}
 		c.projection(a, ps[i], cls)
@@ -2123,6 +2419,7 @@ func (c *Checker) checkBoundsOf(t types.Type, ref *syntax.TypeRef, n int) {
 		if len(ref.Args) == len(t.A.List) || len(ref.Args) == n {
 			p = ref.Args[i].P
 		}
+		held := true
 		for _, b := range ps[i].Bounds {
 			// A bound on a star-projected parameter, C : B in
 			// Constrain<U, *, in T>, says nothing to check against.
@@ -2130,6 +2427,7 @@ func (c *Checker) checkBoundsOf(t types.Type, ref *syntax.TypeRef, n int) {
 				continue
 			}
 			if b = s.Apply(b); !c.subtype(a.T, b) {
+				held = false
 				if alias := c.lookupAlias(ref.Name); alias != nil && ref.Name != "" && c.aliasClass(alias) == t.C {
 					// N<String> for typealias N<T> = Num<T>, as K2 names it,
 					// but not a class deeper in the expansion: TK of
@@ -2140,7 +2438,40 @@ func (c *Checker) checkBoundsOf(t types.Type, ref *syntax.TypeRef, n int) {
 				}
 			}
 		}
+		if held {
+			c.warnBoundViolated(p, ps[i], a.T)
+		}
 	}
+}
+
+// warnBoundViolated warns of type argument t, at p, for Java type
+// parameter tp, whose bound Java annotations kotlinc only warns by make
+// not null (types.TypeParamSym.WarnBound), if t is a Kotlin type null is
+// of: String? or an unbounded T for a T in a @NullMarked class, in
+// jSpecify's warn mode. Its bounds themselves are known to hold.
+func (c *Checker) warnBoundViolated(p syntax.Pos, tp *types.TypeParamSym, t types.Type) {
+	c.warnBoundViolatedAs(p, tp, t, false)
+}
+
+// warnBoundViolatedAs is warnBoundViolated, of an argument of a
+// typealias's expansion that its use doesn't write if expanded:
+// UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_BASED_ON_JAVA_ANNOTATIONS,
+// as kotlinc names it where the argument has no type reference of the
+// use's.
+func (c *Checker) warnBoundViolatedAs(p syntax.Pos, tp *types.TypeParamSym, t types.Type, expanded bool) {
+	if tp.WarnBound != types.WarnNotNull || t.K == types.Invalid || t.P || t.HasVars() || hasInvalid(t, 0) || c.subtype(t, types.AnyType) {
+		return
+	}
+	b := types.AnyType
+	if len(tp.Bounds) > 0 {
+		b = tp.Bounds[0]
+	}
+	name := "UPPER_BOUND_VIOLATED_BASED_ON_JAVA_ANNOTATIONS"
+	if expanded {
+		name = "UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_BASED_ON_JAVA_ANNOTATIONS"
+	}
+	c.warnf(p, name,
+		"type argument is not within its bounds: type parameter '%s' must be subtype of '%s', but actual: '%s'.", tp.Name, b.Platform(), t)
 }
 
 // starOf reports whether t's argument for its class's type parameter p
@@ -2216,6 +2547,13 @@ func (c *Checker) resolveBounds(decls []*syntax.TypeParam) {
 	savedDNN := c.boundDefNotNull
 	c.boundDefNotNull = &dnn
 	refs := map[*syntax.TypeParam][]*syntax.TypeRef{} // the TypeRef of each bound in Bounds
+	if savedUnresolved := c.unresolvedBounds; c.richErrors() {
+		c.unresolvedBounds = map[*types.TypeParamSym]bool{}
+		for _, d := range decls {
+			c.unresolvedBounds[d.Sym] = true
+		}
+		defer func() { c.unresolvedBounds = savedUnresolved }()
+	}
 	for _, d := range decls {
 		d.Sym.Bounds = nil
 		for _, ref := range d.Bounds {
@@ -2227,25 +2565,70 @@ func (c *Checker) resolveBounds(decls []*syntax.TypeParam) {
 				refs[d] = append(refs[d], ref)
 			}
 		}
-		c.checkBoundKinds(d, refs[d])
+		if len(refs[d]) != len(d.Bounds) {
+			if c.boundRefs == nil {
+				c.boundRefs = map[*syntax.TypeParam][]*syntax.TypeRef{}
+			}
+			c.boundRefs[d] = refs[d]
+		}
+		delete(c.unresolvedBounds, d.Sym)
 	}
 	// A parameter can't be bounded by itself, T : T or E : E & Any, or
-	// through others, T : U, U : T. Such a bound is dropped, so that T
-	// has a bound to erase to.
-	var cyclic []*syntax.TypeParam
-	for _, d := range decls {
+	// through others, T : U, U : T, through any of their bounds. kotlinc
+	// reports each bound in the cycle, and nothing else of it. Such a
+	// bound is dropped, so that T has a bound to erase to.
+	reaches := func(from, to *types.TypeParamSym) bool {
 		seen := map[*types.TypeParamSym]bool{}
-		for p := d.Sym; len(p.Bounds) == 1 && p.Bounds[0].IsParam() && !seen[p]; {
+		var walk func(p *types.TypeParamSym) bool
+		walk = func(p *types.TypeParamSym) bool {
+			if p == to {
+				return true
+			}
+			if seen[p] {
+				return false
+			}
 			seen[p] = true
-			if p = p.Bounds[0].Param(); p == d.Sym {
-				cyclic = append(cyclic, d)
-				break
+			for _, b := range p.Bounds {
+				if b.IsParam() && walk(b.Param()) {
+					return true
+				}
+			}
+			return false
+		}
+		return walk(from)
+	}
+	cyclic := map[*syntax.TypeParam][]bool{}
+	for _, d := range decls {
+		for i, b := range d.Sym.Bounds {
+			if b.IsParam() && reaches(b.Param(), d.Sym) {
+				if cyclic[d] == nil {
+					cyclic[d] = make([]bool, len(d.Sym.Bounds))
+				}
+				cyclic[d][i] = true
 			}
 		}
 	}
-	for _, d := range cyclic {
-		c.errorf(d.P, "CYCLIC_GENERIC_UPPER_BOUND", "type parameter %s has cyclic upper bounds", d.Name)
-		d.Sym.Bounds = nil
+	for _, d := range decls {
+		cyc := cyclic[d]
+		if cyc == nil {
+			c.checkBoundKinds(d, refs[d], nil)
+			continue
+		}
+		for i, ref := range refs[d] {
+			if cyc[i] {
+				c.errorf(ref.P, "CYCLIC_GENERIC_UPPER_BOUND", "type parameter %s has cyclic upper bounds", d.Name)
+			}
+		}
+		c.checkBoundKinds(d, refs[d], cyc)
+	}
+	for d, cyc := range cyclic {
+		var kept []types.Type
+		for i, b := range d.Sym.Bounds {
+			if !cyc[i] {
+				kept = append(kept, b)
+			}
+		}
+		d.Sym.Bounds = kept
 	}
 	c.boundDefNotNull = savedDNN
 	for _, x := range dnn {
@@ -2279,13 +2662,17 @@ func (c *Checker) resolveBounds(decls []*syntax.TypeParam) {
 // checkBoundKinds reports what kotlinc reports of a type parameter's
 // several bounds: only one of them can be a class, and a type parameter
 // can't be one of them.
-func (c *Checker) checkBoundKinds(d *syntax.TypeParam, refs []*syntax.TypeRef) {
+//
+// cyclic, if not nil, marks the bounds in a cycle, which are reported as
+// such instead.
+func (c *Checker) checkBoundKinds(d *syntax.TypeParam, refs []*syntax.TypeRef, cyclic []bool) {
 	if len(d.Sym.Bounds) < 2 {
 		return
 	}
 	classes := 0
 	for i, b := range d.Sym.Bounds {
 		switch {
+		case cyclic != nil && cyclic[i]:
 		case b.IsParam():
 			c.errorf(refs[i].P, "BOUNDS_NOT_ALLOWED_IF_BOUNDED_BY_TYPE_PARAMETER", "type parameter cannot have any other bounds if it's bounded by another type parameter")
 		case classUpperBound(b):
@@ -2323,9 +2710,12 @@ func (c *Checker) declare() {
 		prefix = strings.ReplaceAll(c.file.Package, ".", "/") + "/"
 	}
 	for _, d := range c.file.Decls {
+		if c.companionExtDecl(d) {
+			continue
+		}
 		switch d := d.(type) {
 		case *syntax.FunDecl:
-			sym := &types.FunSym{Name: d.Name, JVMName: jvmName(&d.Modifiers, ""), Facade: c.declFacade(d.Visibility), Decl: d, Ext: d.Recv != nil, Hidden: d.Hidden(),
+			sym := &types.FunSym{Name: d.Name, JVMName: jvmName(&d.Modifiers, ""), Facade: c.declFacade(d.Visibility), Decl: d, Ext: d.Recv != nil, Hidden: d.Hidden() || companionExt(&d.Modifiers, d.Recv != nil),
 				Private: privateMethod(&d.Modifiers, nil), Module: c.partSuffix(d.Visibility)}
 			d.Sym = sym
 			c.pkg.Funs[d.Name] = append(c.pkg.Funs[d.Name], sym)
@@ -2421,7 +2811,7 @@ func (c *Checker) declareClass(d *syntax.ClassDecl, name string, outer *types.Cl
 		Interface: d.Interface || d.Annotation, Abstract: d.Abstract || d.Interface || d.Annotation || d.Sealed,
 		Final:  d.Object || d.Enum || !d.Open && !d.Abstract && !d.Interface && !d.Sealed,
 		Object: d.Object, Outer: outer, Nested: map[string]*types.ClassSym{}, Aliases: map[string]*types.AliasSym{}, Sealed: d.Sealed,
-		File: c.file.Class()}
+		File: c.file.Class(), ErrorClass: d.Error && !d.Interface && !d.Annotation && !d.Enum}
 	if d.Annotation {
 		sym.Retention, sym.Targets = declaredAnnotation(&d.Modifiers)
 		sym.TargetsKnown, sym.TargetsRead = true, true
@@ -2755,9 +3145,15 @@ func (c *Checker) resolveSignatures() {
 func (c *Checker) resolveFun(d *syntax.FunDecl, owner *types.ClassSym) {
 	sym := d.Sym
 	if sym == nil {
-		sym = &types.FunSym{Name: d.Name, JVMName: jvmName(&d.Modifiers, ""), Owner: owner, Decl: d, Hidden: d.Hidden(),
+		sym = &types.FunSym{Name: d.Name, JVMName: jvmName(&d.Modifiers, ""), Owner: owner, Decl: d, Hidden: d.Hidden() || companionExt(&d.Modifiers, d.Recv != nil),
 			Module: c.internal(&d.Modifiers, owner, ""), Private: privateMethod(&d.Modifiers, owner)}
 		d.Sym = sym
+	}
+	block := c.inBlock // a companion block's member
+	c.inBlock = false
+	if block {
+		sym.Static, sym.CompanionBlock = true, true
+		sym.Private = d.Visibility == syntax.Private
 	}
 	sym.Throws = c.throws(&d.Modifiers)
 	if d.Plugin {
@@ -2777,16 +3173,26 @@ func (c *Checker) resolveFun(d *syntax.FunDecl, owner *types.ClassSym) {
 	}
 	sym.TypeParams = c.declareTypeParams(d.TypeParams, sym, false)
 	c.tparams = funTypeParams(sym, owner)
+	if block {
+		c.tparams = sym.TypeParams // a static member doesn't see its class's
+	}
 	defer func() { c.tparams = nil }()
 	c.resolveBounds(d.TypeParams)
 	if d.Recv != nil {
 		c.declareRecv(d)
 		sym.NoInferRecv = noInfer(d.Recv)
 	}
+	if d.CompanionRecv != nil {
+		sym.CompanionRecv = c.resolveCompanionRecv(d.CompanionRecv, len(d.RecvAnnotations) > 0)
+	}
 	c.declareContexts(d, sym)
-	c.memberModifiers(d.Modifiers, owner, d.P, "function '"+d.Name+"'")
+	if !block {
+		c.memberModifiers(d.Modifiers, owner, d.P, "function '"+d.Name+"'")
+	}
 	if d.Find("", "JvmStatic") != nil {
 		switch {
+		case block:
+			c.errorf(d.P, "JVM_STATIC_NOT_IN_OBJECT_OR_COMPANION", "only members in named objects and companion objects can be annotated with '@JvmStatic'")
 		case owner == nil || !owner.Object || owner.Anonymous:
 			c.errorf(d.P, "JVM_STATIC_NOT_IN_OBJECT_OR_COMPANION", "only members in named objects and companion objects can be annotated with '@JvmStatic'")
 		case d.External && owner.CompanionOf != nil && owner.CompanionOf.Interface:
@@ -2806,8 +3212,8 @@ func (c *Checker) resolveFun(d *syntax.FunDecl, owner *types.ClassSym) {
 		}
 	}
 	bodyless := d.Body == nil && d.ExprBody == nil
-	sym.Abstract = d.Abstract || owner != nil && owner.Interface && bodyless
-	sym.Final = owner == nil || isFinal(d.Modifiers, owner)
+	sym.Abstract = d.Abstract || !block && owner != nil && owner.Interface && bodyless
+	sym.Final = owner == nil || block || isFinal(d.Modifiers, owner)
 	sym.Operator, sym.Infix = d.Operator, d.Infix
 	// Written bare under import kotlin.internal.*, as kotlinx.coroutines does.
 	sym.LowPriority = d.Find("", "internal.LowPriorityInOverloadResolution") != nil || d.Find("", "LowPriorityInOverloadResolution") != nil
@@ -2817,7 +3223,7 @@ func (c *Checker) resolveFun(d *syntax.FunDecl, owner *types.ClassSym) {
 		sym.External = c.external(d, owner, d.Abstract, d.P) && bodyless
 	case sym.Abstract && !bodyless:
 		c.errorf(d.P, "ABSTRACT_FUNCTION_WITH_BODY", "an abstract function cannot have a body")
-	case !sym.Abstract && bodyless && !d.Expect:
+	case !sym.Abstract && bodyless && (!d.Expect || block):
 		name := "NON_ABSTRACT_FUNCTION_WITH_NO_BODY"
 		if owner == nil {
 			name = "NON_MEMBER_FUNCTION_NO_BODY"
@@ -2833,6 +3239,7 @@ func (c *Checker) resolveFun(d *syntax.FunDecl, owner *types.ClassSym) {
 		sym.Params = append(sym.Params, p.Sym)
 	}
 	c.checkVarargs(d.Params)
+	c.declareEqualityBound(d, owner)
 	c.composeFun(d, owner)
 	if d.Once != nil {
 		sym.Once = make([]bool, len(d.Params))
@@ -2867,7 +3274,9 @@ func (c *Checker) resolveFun(d *syntax.FunDecl, owner *types.ClassSym) {
 		}
 	}
 	c.contractEffects(d, sym)
-	if d.Infix {
+	if d.Infix && (block || d.CompanionRecv != nil) {
+		c.checkInfix(d, nil) // no receiver at all
+	} else if d.Infix {
 		c.checkInfix(d, owner)
 	}
 	switch {
@@ -2880,10 +3289,14 @@ func (c *Checker) resolveFun(d *syntax.FunDecl, owner *types.ClassSym) {
 		sym.Infer = c.lazily(&sym.Resolved, func() { c.inferFun(d) })
 	}
 	if d.Operator {
-		c.checkOperatorDecl(d, owner)
+		c.checkOperatorDecl(d, owner, block || d.CompanionRecv != nil)
 	}
 	if d.Inline {
-		c.inlineFun(d, owner)
+		if block {
+			c.inlineFun(d, nil) // copied as a top-level function's
+		} else {
+			c.inlineFun(d, owner)
+		}
 		c.nothingToInline(d)
 	}
 	c.inlineDecl(d, false)
@@ -2896,6 +3309,7 @@ func (c *Checker) resolveFun(d *syntax.FunDecl, owner *types.ClassSym) {
 			// REIFIED_TYPE_PARAMETER_IN_OVERRIDE: a call through the
 			// overridden function couldn't pass the type.
 			c.errorf(tp.P, "REIFIED_TYPE_PARAMETER_IN_OVERRIDE", "override by a function with reified type parameter")
+		case block:
 		case virtualMember(d.Modifiers, owner):
 			// Reported as a virtual inline member.
 		case owner != nil && !copiedMember(d.Modifiers, owner):
@@ -3073,16 +3487,30 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 			JVMSetter: accessorName(&d.Modifiers, "set", d.Name, owner)}
 		d.Sym = sym
 	}
-	if owner != nil {
+	block := c.inBlock // a companion block's member
+	c.inBlock = false
+	if block {
+		sym.CompanionBlock = true
+	}
+	if d.CompanionRecv != nil {
+		sym.CompanionRecv = c.resolveCompanionRecv(d.CompanionRecv, len(d.RecvAnnotations) > 0)
+	}
+	if owner != nil && !block {
 		c.tparams = owner.TypeParams
 		defer func() { c.tparams = nil }()
 	}
-	c.memberModifiers(d.Modifiers, owner, d.P, "property '"+d.Name+"'")
-	c.inlineProp(d, owner)
+	if !block {
+		c.memberModifiers(d.Modifiers, owner, d.P, "property '"+d.Name+"'")
+	}
+	if block {
+		c.inlineProp(d, nil)
+	} else {
+		c.inlineProp(d, owner)
+	}
 	c.funModifiers(d.Modifiers, d.P, "property")
 	if d.Find("", "JvmStatic") != nil {
 		switch {
-		case owner == nil || !owner.Object || owner.Anonymous:
+		case block || owner == nil || !owner.Object || owner.Anonymous:
 			c.errorf(d.P, "JVM_STATIC_NOT_IN_OBJECT_OR_COMPANION", "only members in named objects and companion objects can be annotated with '@JvmStatic'")
 		case d.Override && owner.CompanionOf == nil:
 			c.errorf(d.P, "OVERRIDE_CANNOT_BE_STATIC", "override member cannot be '@JvmStatic' in an object")
@@ -3090,7 +3518,7 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 			sym.JvmStatic = true
 			sym.StaticGetter, sym.StaticSetter = true, d.Mutable
 		}
-	} else if owner == nil || !owner.Object || owner.Anonymous || d.Override && owner.CompanionOf == nil {
+	} else if owner == nil || block || !owner.Object || owner.Anonymous || d.Override && owner.CompanionOf == nil {
 		// @get:JvmStatic, or @JvmStatic on an accessor.
 		as := []*syntax.Annotation{d.Find("get", "JvmStatic"), d.Find("set", "JvmStatic")}
 		for _, g := range []*syntax.FunDecl{d.Getter, d.Setter} {
@@ -3119,7 +3547,17 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		}
 		c.errorf(p, "CONST_VAL_WITH_GETTER", "const 'val' should not have a getter")
 	}
-	if owner != nil {
+	if block {
+		sym.Const = d.Const && !owner.Local
+		if d.Const && owner.Local {
+			c.errorf(modPos(d.Written, "const", d.P), "CONST_VAL_NOT_TOP_LEVEL_OR_OBJECT", "const 'val' are only allowed on top level, in named objects, or in companion objects")
+		}
+		sym.Private = !sym.Const && d.Visibility == syntax.Private && d.Getter == nil && d.Setter == nil && d.Field == nil
+		sym.JvmField = !sym.Private && d.Find("", "JvmField") != nil && d.Getter == nil && d.Field == nil
+		// Its accessors are static, but for a private one's, which the
+		// field takes the place of.
+		sym.StaticGetter, sym.StaticSetter = true, d.Mutable
+	} else if owner != nil {
 		// kc doesn't support const outside objects, which is an error.
 		sym.Const = d.Const && owner.Object
 		if d.Const && (!owner.Object || owner.Anonymous) {
@@ -3133,8 +3571,8 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		}
 
 	}
-	sym.Abstract = d.Abstract || owner != nil && owner.Interface && d.Init == nil && d.Getter == nil && d.Setter == nil
-	sym.Final = owner == nil || isFinal(d.Modifiers, owner)
+	sym.Abstract = d.Abstract || !block && owner != nil && owner.Interface && d.Init == nil && d.Getter == nil && d.Setter == nil
+	sym.Final = owner == nil || block || isFinal(d.Modifiers, owner)
 	if d.Field == nil {
 		sym.FieldUsed = getterField(d) || usesField(d.Setter)
 		// private set: no setter method, as with kotlinc.
@@ -3154,6 +3592,7 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 	defSetter := d.Mutable && d.Setter == nil && !abstractAccessor(d, true)
 	hasField := !sym.Abstract && (defGetter || defSetter || fieldUsed)
 	ext := d.Getter != nil && d.Getter.External || d.Setter != nil && d.Setter.External
+	iface := owner != nil && owner.Interface && !block // an interface's instance property
 	if ext && !sym.Abstract && (owner == nil || !owner.Interface) {
 		// kotlinc gives the property a field, which its external
 		// accessors don't use: it needn't be initialized.
@@ -3172,7 +3611,7 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		}
 		sym.Lateinit = true
 	}
-	if owner != nil && owner.Interface && d.Visibility == syntax.Private && !d.Abstract && d.Init == nil && d.Getter == nil && d.Field == nil {
+	if iface && d.Visibility == syntax.Private && !d.Abstract && d.Init == nil && d.Getter == nil && d.Field == nil {
 		// Abstract, as it has no value, but no class can implement it.
 		c.errorf(modPos(d.Written, "private", d.P), "PRIVATE_PROPERTY_IN_INTERFACE", "abstract property in an interface cannot be private")
 	}
@@ -3180,20 +3619,36 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 	case d.Abstract && ext:
 		// Reported with the accessors, by externalAccessors.
 	case sym.Abstract && d.Field == nil && (d.Init != nil || d.Getter != nil || d.Setter != nil):
-		name := "ABSTRACT_PROPERTY_WITH_INITIALIZER"
-		if d.Init == nil && d.Getter != nil {
-			name = "ABSTRACT_PROPERTY_WITH_GETTER"
-		} else if d.Init == nil {
-			name = "ABSTRACT_PROPERTY_WITH_SETTER"
+		// Each of the initializer, at its start, and the accessors with
+		// bodies, as kotlinc reports them.
+		msg := "an abstract property cannot have an initializer or accessors"
+		if d.Init != nil {
+			c.errorf(syntax.StartPos(d.Init), "ABSTRACT_PROPERTY_WITH_INITIALIZER", "%s", msg)
 		}
-		c.errorf(d.P, name, "an abstract property cannot have an initializer or accessors")
-	case owner != nil && owner.Interface && d.Init != nil:
+		withBody := func(a *syntax.FunDecl) bool { return a != nil && (a.Body != nil || a.ExprBody != nil) }
+		accessorPos := func(a *syntax.FunDecl) syntax.Pos {
+			if d.Init != nil && a.P.Line != 0 {
+				return a.P // on the accessor's line, past the initializer
+			}
+			return d.P
+		}
+		if withBody(d.Getter) || d.Init == nil && d.Getter != nil {
+			c.errorf(accessorPos(d.Getter), "ABSTRACT_PROPERTY_WITH_GETTER", "%s", msg)
+		}
+		if withBody(d.Setter) || d.Init == nil && d.Getter == nil && d.Setter != nil {
+			c.errorf(accessorPos(d.Setter), "ABSTRACT_PROPERTY_WITH_SETTER", "%s", msg)
+		}
+		if d.SetterVis == syntax.Private && d.Mutable && d.SetterVisP.Line != 0 && d.Visibility != syntax.Private {
+			// Reported too, as by kotlinc: abstract var b: Int = 0; private set.
+			c.errorf(d.SetterVisP, "PRIVATE_SETTER_FOR_ABSTRACT_PROPERTY", "private setters are not allowed for abstract properties")
+		}
+	case iface && d.Init != nil:
 		c.errorf(d.Init.Pos(), "PROPERTY_INITIALIZER_IN_INTERFACE", "property initializers are not allowed in interfaces")
-	case d.Field != nil && owner != nil && owner.Interface:
+	case d.Field != nil && iface:
 		c.errorf(d.P, "DELEGATED_PROPERTY_IN_INTERFACE", "delegated properties are not allowed in interfaces")
 	case d.Field != nil && d.Abstract:
 		c.errorf(d.P, "ABSTRACT_DELEGATED_PROPERTY", "this property cannot be abstract and delegated")
-	case owner != nil && owner.Interface && hasField:
+	case iface && hasField:
 		c.errorf(d.P, "BACKING_FIELD_IN_INTERFACE", "property in an interface cannot have a backing field")
 	case d.Init != nil && !hasField && !fieldUsed:
 		c.errorf(d.Init.Pos(), "PROPERTY_INITIALIZER_NO_BACKING_FIELD", "initializer is not allowed here because this property has no backing field")
@@ -3210,7 +3665,7 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		// reported as such (backingFieldDecl); a class's, if its
 		// constructors don't assign it (definite assignment).
 		switch {
-		case owner == nil || owner.Interface:
+		case owner == nil || owner.Interface || block:
 			c.errorf(d.P, "MUST_BE_INITIALIZED", "property must be initialized or be abstract")
 		case d.Mutable && d.Setter != nil && hasBody(d.Setter):
 			// The constructor's assignment would call the setter.
@@ -3237,7 +3692,12 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		}
 		g.AccessorOf = sym
 		sym.Getter = g.Sym
-		c.composeGetter(d, sym, owner)
+		if block {
+			g.Sym.Static, g.Sym.CompanionBlock, g.Sym.Private = true, true, d.Visibility == syntax.Private
+		}
+		c.composeGetter(d, sym, owner, hasField)
+	} else {
+		c.composeGetter(d, sym, owner, hasField)
 	}
 	if st := d.Setter; st != nil {
 		// Its parameter's type is the property's, once known.
@@ -3260,11 +3720,17 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		st.AccessorOf = sym
 		st.Visibility = d.SetterVis
 		sym.Setter = st.Sym
+		if block {
+			st.Sym.Static, st.Sym.CompanionBlock, st.Sym.Private = true, true, setter.Visibility == syntax.Private
+		}
 	}
 	if g := d.Getter; g != nil && len(d.TypeParams) > 0 {
 		// Those of a property with context parameters, which they use.
 		g.Sym.TypeParams = c.declareTypeParams(d.TypeParams, g.Sym, false)
 		c.tparams = funTypeParams(g.Sym, owner)
+		if block {
+			c.tparams = g.Sym.TypeParams
+		}
 		c.overrideBounds = d.Override
 		c.resolveBounds(d.TypeParams)
 		c.overrideBounds = false
@@ -3276,7 +3742,7 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		// which no read could infer (see unusedPropTypeParams).
 		tps := c.declareTypeParams(d.TypeParams, sym, false)
 		var outer []*types.TypeParamSym
-		if owner != nil {
+		if owner != nil && !block {
 			outer = owner.TypeParams
 		}
 		c.tparams = append(slices.Clip(tps), outer...)
@@ -3448,6 +3914,7 @@ func (c *Checker) resolveClass(d *syntax.ClassDecl) {
 			cls.Methods[m.Name] = append(cls.Methods[m.Name], m.Sym)
 		}
 	}
+	c.resolveCompanionBlocks(d)
 	if d.Data && !d.Object {
 		c.dataMembers(d)
 	}
@@ -3472,10 +3939,14 @@ func (c *Checker) enumMembers(d *syntax.ClassDecl) {
 		cls.Fields[e.Name] = &types.VarSym{Name: e.Name, Type: t, Kind: types.Static, Owner: cls, Resolved: true}
 	}
 	str := &types.VarSym{Name: "value", Type: types.StringType, Kind: types.Param}
-	cls.Statics = map[string][]*types.FunSym{
+	statics := map[string][]*types.FunSym{
 		"valueOf": {{Name: "valueOf", Owner: cls, Static: true, Params: []*types.VarSym{str}, Ret: t, Resolved: true}},
 		"values":  {{Name: "values", Owner: cls, Static: true, Ret: types.ArrayOf(t), Resolved: true}},
 	}
+	for name, fs := range cls.Statics {
+		statics[name] = append(statics[name], fs...) // its companion blocks' functions
+	}
+	cls.Statics = statics
 }
 
 // dataMembers declares the members that a data class gets: componentN for
@@ -3497,9 +3968,9 @@ func (c *Checker) dataMembers(d *syntax.ClassDecl) {
 		name := fmt.Sprintf("component%d", i+1)
 		if len(cls.Methods[name]) == 0 {
 			// With the property's visibility: component2$module for an
-			// internal one.
+			// internal one, @PublishedApi or not, which it isn't.
 			cls.Methods[name] = []*types.FunSym{{Name: name, Owner: cls, Ret: cp.PropSym.Type, Resolved: true, Final: true, Operator: true,
-				Private: privateMethod(&cp.Modifiers, cls), Protected: cp.Visibility == syntax.Protected, Module: c.internal(&cp.Modifiers, cls, "")}}
+				Private: privateMethod(&cp.Modifiers, cls), Protected: cp.Visibility == syntax.Protected, Module: c.internal(&syntax.Modifiers{Visibility: cp.Visibility}, cls, "")}}
 		}
 	}
 	if !declaresCopy(cls, params) && len(params) == len(d.CtorParams) {
@@ -3573,6 +4044,10 @@ func (c *Checker) defNotNull(ref *syntax.TypeRef) types.Type {
 		c.errorf(ref.P, "INCORRECT_LEFT_COMPONENT_OF_INTERSECTION", "intersection types are supported only for definitely non-nullable types: left part must be a type parameter with nullable bounds")
 	}
 	switch {
+	case badLeft && !badRight && !nullable && ref.Left == nil && t.IsParam() && !t.N && !t.D && !t.IsIntersection() && !t.IsUnion():
+		// E & Any of an E bounded by a non-null type: an error, but
+		// still a type, as K2's, whose uses are checked: E.
+		return t.NonNull()
 	case badLeft || badRight || t.K == types.Invalid || and.K == types.Invalid:
 		return types.InvalidType
 	case nullable:
@@ -4062,7 +4537,9 @@ func (c *Checker) inferFun(d *syntax.FunDecl) {
 	}
 	sym.Cyclic = c.u.reentries.Load() > before && sym.Ret.K == types.Invalid
 	c.markPrivateToThis(d, sym.Owner)
-	if d.Operator && d.Ret == nil && !c.hasErrorAt(d.P, "'operator' modifier") {
+	if d.Operator && d.Ret == nil && d.Name == "of" {
+		c.operatorOfReturn(d, sym.Owner, sym.CompanionBlock)
+	} else if d.Operator && d.Ret == nil && !c.hasErrorAt(d.P, "'operator' modifier") {
 		c.operatorReturn(d, sym.Owner)
 	}
 	if d.Property == "" {
@@ -4197,6 +4674,9 @@ func (c *Checker) checkBodies() {
 		}
 	}()
 	c.allAnnotations()
+	if c.u.kotlinPackage && (c.file.Package == "kotlin" || strings.HasPrefix(c.file.Package, "kotlin.")) {
+		c.errorf(c.file.PackageP, "KOTLIN_PACKAGE_USAGE", "only the Kotlin standard library is allowed to use the 'kotlin' package")
+	}
 	done := c.u.ctx.Done()
 	for _, d := range c.file.Decls {
 		if cancelled(done) {
@@ -4211,6 +4691,8 @@ func (c *Checker) checkBodies() {
 		case *syntax.PropDecl:
 			c.checkProp(d, nil)
 		}
+		// Those outside blocks: val l: Labeler = { ... }.
+		c.placeSAMObjects(reflect.ValueOf(d))
 	}
 	c.fileAssignment(c.file.Decls)
 	for _, d := range c.classes {
@@ -4218,7 +4700,9 @@ func (c *Checker) checkBodies() {
 			return
 		}
 		c.checkClass(d)
+		c.placeSAMObjects(reflect.ValueOf(d))
 	}
+	c.unplacedSAMObjects()
 	c.propRefs()
 	c.inlineFileChecks()
 	c.inlinedLambdaAnnotations()
@@ -4367,6 +4851,7 @@ func (c *Checker) checkClass(d *syntax.ClassDecl) {
 				c.errs = c.errs[:n]
 			})
 		}
+		c.equalityBoundOverrides(d)
 		c.classRules(d)
 		c.copyVisibilityWillChange(d)
 		c.copyVisibilityAnnotations(d)
@@ -4391,6 +4876,7 @@ func (c *Checker) checkClass(d *syntax.ClassDecl) {
 			for _, f := range userCtors(d.Sym) {
 				cands = append(cands, callee{f: f})
 			}
+			c.delegCall = e.Call
 			c.resolve(e.Call, cands, noWant, nil)
 			c.lookupCls = nil
 		}
@@ -4428,7 +4914,15 @@ func (c *Checker) checkClass(d *syntax.ClassDecl) {
 				c.block(m.Body, noWant, false)
 			}
 		}
+		c.checkCompanionBlocks(d)
+		c.checkOfOverloads(d)
+		for _, dl := range d.Delegated {
+			if dl.Fun != nil {
+				c.checkFun(dl.Fun, d.Sym) // a composable's: see composableDelegated
+			}
+		}
 		c.classAssignment(d)
+		c.blockAssignment(d)
 		c.initBeforeDecl(d)
 	}
 }
@@ -4440,7 +4934,11 @@ func (c *Checker) checkDefaults(params []*syntax.Param, cls *types.ClassSym, f *
 	s := &scope{}
 	ctor := f.Name == "<init>"
 	c.state = state{scope: s, tparams: funTypeParams(f, cls), defaultsOf: f}
-	if ctor {
+	if f.CompanionBlock {
+		defer c.enterStatic(cls, f.TypeParams)()
+	} else if f.CompanionRecv != nil {
+		defer c.enterCompanionExt(f.CompanionRecv, f.TypeParams)()
+	} else if ctor {
 		// A constructor's default values see the class's nested classes
 		// and companion, but not this.
 		c.staticCls, c.lookupCls = cls, cls
@@ -4956,8 +5454,24 @@ func (c *Checker) checkFun(d *syntax.FunDecl, cls *types.ClassSym) {
 		}
 		s.declare(p)
 	}
+	if b, ok := c.equalsBodyBound(d, cls); ok {
+		// The parameter of an equals with an equality bound is of the
+		// bound in its body.
+		p := sym.Params[0]
+		if t := c.narrowedTo(p.Type, b, false); t != p.Type {
+			s.narrows = append(s.narrows, narrow{sym: p, t: t})
+		}
+		if b.K == types.Class {
+			d.EqualsBound = &b
+		}
+	}
 	c.state = state{scope: s, cls: cls, this: newThis(cls), fn: sym, retType: sym.Ret, retAllowed: true, tparams: funTypeParams(sym, cls),
 		recvs: extRecvs(d), ctxs: funContexts(d), plugin: d.Plugin, inInlineFun: d.Inline || inlineAccessorDecl(d) || c.anon[cls] != nil && c.anon[cls].inInline}
+	if k := blockFunOwner(d); k != nil {
+		defer c.enterStatic(k, sym.TypeParams)()
+	} else if k := companionExtFunOwner(d); k != nil {
+		defer c.enterCompanionExt(k, sym.TypeParams)()
+	}
 	c.inAnon(cls)
 	if sym.Suspend {
 		d.Continuation = c.anonName()
@@ -4979,7 +5493,7 @@ func (c *Checker) checkFun(d *syntax.FunDecl, cls *types.ClassSym) {
 	}
 	if d.Body != nil {
 		t := c.block(d.Body, noWant, false)
-		if sym.Ret.K != types.Unit && sym.Ret.K != types.Invalid && t.K != types.Nothing {
+		if sym.Ret.K != types.Unit && (sym.Ret.K != types.Invalid || placeholderRet(d)) && t.K != types.Nothing {
 			c.errorf(closing(d.Body), "NO_RETURN_IN_FUNCTION_WITH_BLOCK_BODY", "missing return statement in function '%s'", d.Name)
 		}
 		return
@@ -4989,6 +5503,14 @@ func (c *Checker) checkFun(d *syntax.FunDecl, cls *types.ClassSym) {
 		return
 	}
 	if sym.Resolved {
+		if implicitGetter(d) {
+			// var x = 1 get() = ...: of the initializer's type, which
+			// a return needs written all the same.
+			c.retAllowed = false
+			rets := []exprRet{}
+			c.exprRets = &rets
+			defer func() { c.checkExprReturns(rets, sym.Ret) }()
+		}
 		c.assignableExpr(c.checkedValue(d.ExprBody, "RETURN_TYPE_MISMATCH", func() types.Type { return c.returnValue(d.ExprBody, sym.Ret) }), sym.Ret, d.ExprBody, syntax.StartPos(d.ExprBody), "RETURN_TYPE_MISMATCH")
 		return
 	}
@@ -4996,7 +5518,7 @@ func (c *Checker) checkFun(d *syntax.FunDecl, cls *types.ClassSym) {
 	rets := []exprRet{}
 	c.exprRets = &rets
 	t := c.safeUnit(d.ExprBody, types.ApproxFlexNothing(c.expr(d.ExprBody, noWant)))
-	defer func() { c.checkExprReturns(rets, sym.Ret, d.Name) }()
+	defer func() { c.checkExprReturns(rets, sym.Ret) }()
 	if t.K == types.Range {
 		c.errorf(d.ExprBody.Pos(), "", "ranges are only supported in 'for' loops and 'in' checks")
 		t = types.InvalidType
@@ -5016,8 +5538,12 @@ func unitGetter(g *types.FunSym) {
 }
 
 func (c *Checker) checkPropInit(d *syntax.PropDecl, cls *types.ClassSym) {
-	c.state = state{scope: &scope{}, cls: cls, this: newThis(cls), init: cls != nil, declName: d.Name}
-	if cls != nil {
+	c.state = state{scope: &scope{}, cls: cls, this: newThis(cls), init: cls != nil, declName: d.Name, plugin: d.Plugin}
+	if k := blockPropOwner(d); k != nil {
+		defer c.enterStatic(k, nil)()
+	} else if d.CompanionRecv != nil && d.Sym != nil && d.Sym.CompanionRecv != nil {
+		defer c.enterCompanionExt(d.Sym.CompanionRecv, nil)()
+	} else if cls != nil {
 		c.scope = c.initScope(cls)
 		c.tparams = cls.TypeParams
 	}
@@ -5049,7 +5575,7 @@ func (c *Checker) checkPropInit(d *syntax.PropDecl, cls *types.ClassSym) {
 		v := c.value(d.Init, sym.Type)
 		c.initExpr = prev
 		n := len(c.errs)
-		c.assignableExpr(v, sym.Type, d.Init, mismatchPos(d.Init), "INITIALIZER_TYPE_MISMATCH")
+		c.assignableExpr(v, sym.Type, d.Init, initMismatchPos(d.Init, d.EqP), "INITIALIZER_TYPE_MISMATCH")
 		c.noInferInit(d.Init, n)
 		return
 	}
@@ -5392,8 +5918,44 @@ func (c *Checker) assignable(from, to types.Type, p syntax.Pos, name string) {
 			// whatever expects it.
 			name = "NULL_FOR_NONNULL_TYPE"
 		}
-		c.errorf(p, name, "type mismatch: inferred type is %s but %s was expected", from, to)
+		f, t := c.distinctTypes(from, to)
+		c.errorf(p, name, "type mismatch: inferred type is %s but %s was expected", f, t)
 	}
+}
+
+// distinctTypes returns types a and b to print, or where their texts
+// would be the same, their texts with their classes' qualified names, as
+// kotlinc renders java.util.List<Int> and kotlin.collections.List<Int>.
+// The types themselves are kept otherwise: a builder's lambda renders
+// its errors' types again with what its variables are inferred as (see
+// pclaLate).
+func (c *Checker) distinctTypes(a, b types.Type) (any, any) {
+	as, bs := a.String(), b.String()
+	if as != bs {
+		return a, b
+	}
+	return c.qualifiedTypeText(a, as), c.qualifiedTypeText(b, bs)
+}
+
+// qualifiedTypeText returns text s of type t with its class's qualified
+// name for its simple one: the Kotlin one of a class Kotlin code sees as
+// a built-in type, other than the Java class itself (see keptJavaClass).
+func (c *Checker) qualifiedTypeText(t types.Type, s string) string {
+	if t.K != types.Class || t.C == nil || t.C.Anonymous || t.C.Local {
+		return s
+	}
+	name := t.C.KotlinName
+	if name == "" {
+		name = t.C.Name
+		if k, ok := kotlinOfJavaLang[name]; ok && !t.C.JavaItself {
+			name = k
+		}
+	}
+	short := t.C.DisplayName()
+	if !strings.HasPrefix(s, short) {
+		return s
+	}
+	return strings.NewReplacer("/", ".", "$", ".").Replace(name) + s[len(short):]
 }
 
 // assignableExpr checks, as assignable, that expression x of type from

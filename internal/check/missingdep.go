@@ -11,7 +11,8 @@ import (
 // Classes that the class path's Kotlin declarations name but the class
 // path doesn't have, as a library's classes that name those of a module
 // it depends on that isn't on the class path: lib's Base.foo(s: Some),
-// with Some in rootLib.
+// with Some in rootLib, or the supertypes that a Java class file names
+// (MissingJavaSupers).
 //
 // As in K2, such a class is still a type, of a class kc knows nothing
 // about but its name, rather than making the declaration unusable: a
@@ -149,21 +150,17 @@ func args(t types.Type, arrays, other *missingSet) {
 }
 
 // missingSupers returns the missing classes among the supertypes of cls,
-// direct or not.
+// direct or not: those of Kotlin metadata, and those a Java class file
+// names, MissingJavaSupers.
 func missingSupers(cls *types.ClassSym) missingSet {
 	var out missingSet
 	seen := map[*types.ClassSym]bool{}
 	var walk func(c *types.ClassSym)
-	walk = func(c *types.ClassSym) {
-		if c == nil || seen[c] {
-			return
-		}
-		seen[c] = true
-		if isMissingDep(c) {
-			out.add(c)
-			return
-		}
+	supers := func(c *types.ClassSym) {
 		c.Ensure()
+		for _, m := range c.MissingJavaSupers {
+			walk(m)
+		}
 		walk(c.Super)
 		for _, i := range c.Interfaces {
 			walk(i)
@@ -174,16 +171,18 @@ func missingSupers(cls *types.ClassSym) missingSet {
 			}
 		}
 	}
-	cls.Ensure()
-	walk(cls.Super)
-	for _, i := range cls.Interfaces {
-		walk(i)
-	}
-	for _, st := range cls.Supers {
-		if st.K == types.Class {
-			walk(st.C)
+	walk = func(c *types.ClassSym) {
+		if c == nil || seen[c] {
+			return
 		}
+		seen[c] = true
+		if isMissingDep(c) {
+			out.add(c)
+			return
+		}
+		supers(c)
 	}
+	supers(cls)
 	return out
 }
 
@@ -311,6 +310,23 @@ func (c *Checker) missingDependencies() {
 			inferredAnno(p, call.Sym.MissingAnno)
 		}
 	}
+	// samSuper warns at p of a SAM conversion to fun interface t, or of
+	// its SAM constructor, if a supertype of the interface is missing, as
+	// K2 does (an error from Kotlin 2.6, with
+	// ForbidSamConstructorCallsWithMissingDependencySupertype, KT-81075):
+	// the lambda can't implement the missing interface's methods.
+	samReported := map[syntax.Pos]bool{}
+	samSuper := func(p syntax.Pos, t types.Type) {
+		cls := classOf(t.NonNull())
+		if cls == nil || samReported[p] || isMissingDep(cls) {
+			return
+		}
+		if ms := missingSupers(cls); len(ms) > 0 {
+			samReported[p] = true
+			c.warnf(p, "MISSING_DEPENDENCY_SUPERCLASS_WARNING", "cannot access '%s' which is a supertype of '%s'. This may be forbidden soon. Check the module classpath for missing or conflicting dependencies.", missingName(ms[0]), missingName(cls))
+		}
+	}
+	samArgs := map[syntax.Expr]bool{} // the arguments of SAM constructors
 	carriers := annoCarriers{}
 	var decl func(d syntax.Decl)
 	var visit func(n any) bool
@@ -327,6 +343,19 @@ func (c *Checker) missingDependencies() {
 				if m := c.sam(x.T.C); m != nil && m.ParamMissingAnno != "" {
 					inferredAnno(x.Args[0].Pos(), m.ParamMissingAnno)
 				}
+			}
+			if x.SAM {
+				// Sam { } or Sam(f): K2 warns of the SAM constructor
+				// only, not of the conversion of its argument, nor of a
+				// missing supertype of the interface as the owner of a
+				// call.
+				if x.T.K == types.Class && x.Fun != nil {
+					samSuper(x.Fun.Pos(), x.T)
+				}
+				for _, a := range x.Args {
+					samArgs[a] = true
+				}
+				return true
 			}
 			f := x.Sym
 			if x.Ctor != nil && !x.Invoke {
@@ -388,7 +417,22 @@ func (c *Checker) missingDependencies() {
 				access(x.P, x.T, x.Sym.Type, nil, nil)
 				superclass(x.P, ownerClass(x.Sym))
 			}
+		case *syntax.Checked:
+			if x.SAM != nil && !samArgs[x] {
+				p := syntax.StartPos(x.X)
+				if l, ok := x.X.(*syntax.Lambda); ok && l.Ref != nil {
+					p = l.Ref.NameP
+				}
+				samSuper(p, x.T)
+			}
 		case *syntax.Lambda:
+			if x.SAM != nil && !samArgs[x] {
+				p := x.P
+				if x.Ref != nil {
+					p = x.Ref.NameP
+				}
+				samSuper(p, x.T)
+			}
 			var s missingSet
 			if x.Recv != nil {
 				s.top(x.Recv.Type)

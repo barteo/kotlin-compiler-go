@@ -315,3 +315,29 @@ func TestRecoveredParts(t *testing.T) {
 		})
 	}
 }
+
+// TestTypeArgsWithoutCall checks that File lowers type arguments without
+// a call, which kotlinc compiles: a name's, before a safe call too, as a
+// property access (File.PropTypeArgs), and a qualifier's before a dot
+// (File.QualifierTypeArgs).
+func TestTypeArgsWithoutCall(t *testing.T) {
+	src := "fun f() {\n    Unit<Int>\n    Unit<Int>?.toString()\n    a.b<Int>.c\n    C<Int>.Companion\n    g(Unit<Int>)\n}\n"
+	f, _, errs := File(psi.Parse("A.kt", src))
+	if len(errs) > 0 {
+		t.Fatalf("lowering failed: %v", errs[0])
+	}
+	var props, quals []string
+	for _, p := range f.PropTypeArgs {
+		props = append(props, p.String())
+	}
+	for _, p := range f.QualifierTypeArgs {
+		quals = append(quals, p.String())
+	}
+	slices.Sort(props)
+	if want := []string{"2:9", "3:9", "4:8", "6:11"}; !slices.Equal(props, want) {
+		t.Errorf("PropTypeArgs at %v, want %v", props, want)
+	}
+	if want := []string{"5:6"}; !slices.Equal(quals, want) {
+		t.Errorf("QualifierTypeArgs at %v, want %v", quals, want)
+	}
+}

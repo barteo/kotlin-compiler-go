@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -50,6 +51,11 @@ const (
 	// tProperty marks a member property kc lets inline and external
 	// apply to, not knowing whether it has a field.
 	tProperty
+	// The members of companion blocks and the companion extensions.
+	tCompanionMemberFunction
+	tCompanionMemberProperty
+	tCompanionExtFunction
+	tCompanionExtProperty
 )
 
 var tgtNames = []string{
@@ -59,7 +65,8 @@ var tgtNames = []string{
 	"top level function", "local function", "function", "getter", "setter",
 	"value parameter", "property parameter", "local variable",
 	"constructor", "typealias", "enum entry", "object literal", "file",
-	"property",
+	"property", "companion member function", "companion member property",
+	"companion extension function", "companion extension property",
 }
 
 // first returns the name of the first target in t.
@@ -74,7 +81,8 @@ func (t tgt) first() string {
 
 const tVisible = tClassOnly | tObject | tInterface | tEnumClass | tAnnotationClass |
 	tMemberFunction | tTopLevelFunction | tGetter | tSetter | tMemberProperty |
-	tTopLevelProperty | tCtor | tTypealias
+	tTopLevelProperty | tCtor | tTypealias | tCompanionMemberFunction | tCompanionMemberProperty |
+	tCompanionExtFunction | tCompanionExtProperty
 
 // possibleTargets are the declarations each modifier applies to.
 var possibleTargets = map[string]tgt{
@@ -88,22 +96,23 @@ var possibleTargets = map[string]tgt{
 	"private":     tVisible,
 	"public":      tVisible,
 	"internal":    tVisible,
-	"protected":   tVisible &^ (tTopLevelFunction | tTopLevelProperty),
+	"protected":   tVisible &^ (tTopLevelFunction | tTopLevelProperty | tCompanionExtFunction | tCompanionExtProperty),
 	"vararg":      tValueParam | tPropertyParam,
-	"companion":   tObject,
-	"lateinit":    tMemberProperty | tTopLevelProperty | tLocalVariable,
+	"companion":   tObject | tCompanionExtFunction | tCompanionExtProperty,
+	"lateinit":    tMemberProperty | tTopLevelProperty | tLocalVariable | tCompanionMemberProperty | tCompanionExtProperty,
 	"data":        tClassOnly | tLocalClass | tStandaloneObject,
-	"inline":      tFunction | tProperty | tTopLevelProperty | tGetter | tSetter | tClassOnly,
+	"inline":      tFunction | tProperty | tTopLevelProperty | tCompanionExtProperty | tGetter | tSetter | tClassOnly,
 	"noinline":    tValueParam,
 	"crossinline": tValueParam,
 	"tailrec":     tFunction,
 	"operator":    tFunction,
 	"infix":       tFunction,
-	"suspend":     tMemberFunction | tTopLevelFunction | tLocalFunction,
-	"external":    tFunction | tProperty | tTopLevelProperty | tGetter | tSetter | tClass,
+	"suspend":     tMemberFunction | tTopLevelFunction | tLocalFunction | tCompanionMemberFunction | tCompanionExtFunction,
+	"external":    tFunction | tProperty | tTopLevelProperty | tCompanionExtProperty | tGetter | tSetter | tClass,
 	"annotation":  tAnnotationClass,
-	"const":       tMemberProperty | tTopLevelProperty,
+	"const":       tMemberProperty | tTopLevelProperty | tCompanionMemberProperty | tCompanionExtProperty,
 	"value":       tClassOnly,
+	"error":       tClassOnly | tLocalClass | tStandaloneObject,
 }
 
 // allowedParents are the declarations a modifier may be written inside,
@@ -163,6 +172,7 @@ type modScope struct {
 	clsEntry bool // cls is an enum entry's body
 	inAnon   bool // inside an object expression, at any depth
 	local    bool
+	block    bool // in a companion block of cls
 }
 
 type modChecker struct {
@@ -216,6 +226,27 @@ func (m *modChecker) wrongMod(written []syntax.Mod, mod, target string) {
 	}
 }
 
+// companionExt reports the companion modifier of a companion extension,
+// companion fun C.f() (see companionExt), whose feature is off, and, as
+// kotlinc's modifier checker does, outside a class. It returns the
+// modifiers mods then skips.
+func (m *modChecker) companionExt(mods *syntax.Modifiers, recv bool, parent tgt) []string {
+	if !companionExt(mods, recv) || m.c.u.features.On(langfeat.CompanionExtensions) {
+		return nil
+	}
+	for _, w := range mods.Written {
+		if w.Name != "companion" {
+			continue
+		}
+		m.errorf(w.P, "UNSUPPORTED_FEATURE", "%s", experimentalMsg("companion extensions", "-Xcompanion-blocks-and-extensions"))
+		if allowedParents["companion"]&parent == 0 {
+			m.errorf(w.P, "WRONG_MODIFIER_CONTAINING_DECLARATION", "modifier 'companion' is not applicable inside '%s'", parent.first())
+		}
+		break
+	}
+	return []string{"companion"}
+}
+
 type modErr struct {
 	p    syntax.Pos
 	name string
@@ -265,11 +296,26 @@ func (m *modChecker) mods(written []syntax.Mod, targets, parent tgt, isClass boo
 			reported[i] = true
 			continue
 		}
-		if allowed, ok := allowedParents[w.Name]; ok && allowed&parent == 0 {
+		if allowed, ok := allowedParents[w.Name]; ok && allowed&parent == 0 && !m.allowedParent(w.Name, targets, parent) {
 			m.errorf(w.P, "WRONG_MODIFIER_CONTAINING_DECLARATION", "modifier '%s' is not applicable inside '%s'", w.Name, parent.first())
 			reported[i] = true
 		}
 	}
+}
+
+// allowedParent reports whether modifier mod, which allowedParents
+// doesn't allow inside parent, is allowed there on a declaration of
+// targets, as kotlinc's: companion at the top level, on a companion
+// extension where CompanionExtensions is on, and internal in an interface,
+// on a member of its companion block.
+func (m *modChecker) allowedParent(mod string, targets, parent tgt) bool {
+	switch mod {
+	case "companion":
+		return parent&tFile != 0 && m.c.u.features.On(langfeat.CompanionExtensions)
+	case "internal":
+		return parent&tInterface != 0 && targets&(tCompanionMemberFunction|tCompanionMemberProperty) != 0
+	}
+	return false
 }
 
 // hasExpectActual reports whether a declaration is expect or actual,
@@ -284,8 +330,13 @@ func (m *modChecker) decl(d syntax.Decl, s modScope) {
 	switch d := d.(type) {
 	case *syntax.FunDecl:
 		t := tTopLevelFunction | tFunction
-		if member {
+		switch {
+		case s.block:
+			t = tCompanionMemberFunction | tFunction
+		case member:
 			t = tMemberFunction | tFunction
+		case (d.Recv != nil || d.CompanionRecv != nil) && d.Companion:
+			t = tCompanionExtFunction | tFunction
 		}
 		m.fun(d, t, s)
 	case *syntax.PropDecl:
@@ -293,11 +344,17 @@ func (m *modChecker) decl(d syntax.Decl, s modScope) {
 			return
 		}
 		t := tTopLevelProperty
-		if member {
+		switch {
+		case s.block:
+			t = tCompanionMemberProperty | tProperty
+		case member:
 			t = tMemberProperty | tProperty
+		case (d.Recv != nil || d.CompanionRecv != nil) && d.Companion:
+			t = tCompanionExtProperty
 		}
+		m.blockExpect(d.Written, t, s)
 		if !hasExpectActual(&d.Modifiers) {
-			m.mods(d.Written, t, s.parent, false)
+			m.mods(d.Written, t, s.parent, false, m.companionExt(&d.Modifiers, d.Recv != nil, s.parent)...)
 			if d.Mutable {
 				for _, w := range d.Written {
 					if w.Name == "const" {
@@ -305,12 +362,17 @@ func (m *modChecker) decl(d syntax.Decl, s modScope) {
 					}
 				}
 			}
+			var skip []string
+			if s.block {
+				// internal set of an interface's companion block member.
+				skip = []string{"internal"}
+			}
 			for i, am := range d.AccessorMods {
 				t := tGetter
 				if i < len(d.AccessorSets) && d.AccessorSets[i] {
 					t = tSetter
 				}
-				m.mods(am, t, s.parent, false)
+				m.mods(am, t, s.parent, false, skip...)
 			}
 			m.setterVisibility(d)
 			m.getterVisibility(d)
@@ -338,15 +400,35 @@ func (m *modChecker) decl(d syntax.Decl, s modScope) {
 		m.body(d.Body, nil, s, tFunction)
 	case *syntax.ClassDecl:
 		m.class(d, s)
+	case *syntax.CompanionBlock:
+		in := s
+		in.block = true
+		for _, d := range d.Members {
+			m.decl(d, in)
+		}
 	}
 }
 
 func (m *modChecker) fun(d *syntax.FunDecl, t tgt, s modScope) {
+	m.blockExpect(d.Written, t, s)
 	if !hasExpectActual(&d.Modifiers) {
-		m.mods(d.Written, t, s.parent, false)
+		m.mods(d.Written, t, s.parent, false, m.companionExt(&d.Modifiers, d.Recv != nil, s.parent)...)
 	}
 	m.params(d.Params, s)
 	m.body(d.Body, d.ExprBody, s, tFunction)
+}
+
+// blockExpect reports expect written on a member of a companion block,
+// whose targets it doesn't apply to, as kotlinc does (actual it takes).
+func (m *modChecker) blockExpect(ws []syntax.Mod, t tgt, s modScope) {
+	if !s.block {
+		return
+	}
+	for _, w := range ws {
+		if w.Name == "expect" {
+			m.errorf(w.P, "WRONG_MODIFIER_TARGET", "modifier 'expect' is not applicable to '%s'", t.first())
+		}
+	}
 }
 
 func (m *modChecker) params(ps []*syntax.Param, s modScope) {
@@ -383,6 +465,11 @@ func classTargets(cd *syntax.ClassDecl, local bool) tgt {
 
 func (m *modChecker) class(cd *syntax.ClassDecl, s modScope) {
 	local := s.local
+	if local && (cd.Synthetic || cd.Generated) {
+		// The serialization plugin's companion and $serializer of a
+		// local class, which Kotlin's code couldn't declare.
+		return
+	}
 	if local {
 		m.locals[cd] = true
 		m.sealeds = append(m.sealeds, cd)

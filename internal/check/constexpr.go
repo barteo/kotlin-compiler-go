@@ -127,6 +127,9 @@ func (k constRules) nonConstRef(x syntax.Expr) bool {
 		}
 		return x.Sym != nil && k.couldBeConst(x.Sym)
 	case *syntax.Member:
+		if x.Field != nil && x.Field.CompanionBlock {
+			return k.couldBeConst(x.Field) // a companion block's property
+		}
 		return x.Prop != nil && k.couldBeConst(x.Prop)
 	case *syntax.Checked:
 		return k.nonConstRef(x.X)
@@ -904,8 +907,31 @@ func constString(x syntax.Expr, depth int) (string, bool) {
 				return constString(pd.Init, depth+1)
 			}
 		}
+	case *syntax.Call:
+		// blank.trim(), which kotlinc evaluates (constIntrinsics).
+		m, ok := x.Fun.(*syntax.Member)
+		f := x.Sym
+		if !ok || m.X == nil || m.Safe || f == nil || f.Owner != nil || f.Facade == "" || !strings.HasPrefix(f.Facade, "kotlin/text/") || x.Invoke || len(x.Args) != 0 {
+			break
+		}
+		cut, ok := constTrims[f.Name]
+		if !ok {
+			break
+		}
+		if s, ok := constString(uncheck(m.X), depth+1); ok {
+			return cut(s, kotlinWhitespace), true
+		}
 	}
 	return "", false
+}
+
+// constTrims are the standard library's String functions without
+// arguments that trim a constant, which kotlinc evaluates in constant
+// expressions, by name.
+var constTrims = map[string]func(string, func(rune) bool) string{
+	"trim":      strings.TrimFunc,
+	"trimStart": strings.TrimLeftFunc,
+	"trimEnd":   strings.TrimRightFunc,
 }
 
 // constVar reports whether reading v may be a constant: a const val, a

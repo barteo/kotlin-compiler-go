@@ -349,6 +349,34 @@ if (gradle.parent == null) {
         (callPrefixed(task, "getMultiPlatformEnabled") as org.gradle.api.provider.Provider<*>?)?.orNull == true
       }.getOrDefault(false)
       if (multiPlatform) args += "-Xmulti-platform"
+      // Every declaration that @JvmExposeBoxed could expose is, as kotlinc's -Xjvm-expose-boxed.
+      if ("-Xjvm-expose-boxed" in freeArgs) args += "-Xjvm-expose-boxed"
+      // Files in the kotlin package, which only the standard library may otherwise declare.
+      if ("-Xallow-kotlin-package" in freeArgs) args += "-Xallow-kotlin-package"
+      // The report levels of JSR-305's nicknames and defaults, as kotlinc's -Xjsr305, in order:
+      // Spring's -Xjsr305=strict makes its @Nullable and @NonNullApi errors rather than warnings.
+      freeArgs.filter { it.startsWith("-Xjsr305=") }.forEach { args += it }
+      // The report level of jSpecify's annotations, as kotlinc's -Xjspecify-annotations: warn
+      // or ignore for a module that isn't ready for their errors yet; the last one counts.
+      freeArgs.filter { it.startsWith("-Xjspecify-annotations=") }.forEach { args += it }
+      // Language features, as kotlinc's -XXLanguage:+Name and the experimental features' own
+      // flags, in order. kc fails a compile that turns on a feature it can't, and kotlinc then
+      // compiles the module (see KC_STRICT).
+      freeArgs.filter {
+        it.startsWith("-XXLanguage:") || it.startsWith("-Xname-based-destructuring=") || it == "-Xexplicit-context-arguments" || it == "-Xcontext-sensitive-resolution" ||
+          it == "-Xcollection-literals"
+      }.forEach { args += it }
+      // The API version the module may use of the libraries, its apiVersion (a KotlinVersion,
+      // whose getVersion is "2.2"), or an -api-version of its free arguments, which come later.
+      val freeApi = freeArgs.indices.mapNotNull { i ->
+        when {
+          freeArgs[i].startsWith("-api-version=") -> freeArgs[i].substringAfter('=')
+          freeArgs[i] == "-api-version" -> freeArgs.getOrNull(i + 1)
+          else -> null
+        }
+      }.lastOrNull()
+      (freeApi ?: option("getApiVersion")?.let { call(it, "getVersion") as String? })
+        ?.let { args += listOf("-api-version", it) }
       // The JVM version the class files are for, the module's jvmTarget, as kotlinc's -jvm-target:
       // a library's inline functions built for a higher one are errors, as with kotlinc.
       option("getJvmTarget")?.let { call(it, "getTarget") as String }?.let { args += listOf("-jvm-target", it) }

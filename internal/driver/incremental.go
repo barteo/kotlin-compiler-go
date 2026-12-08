@@ -78,10 +78,11 @@ func notIncremental(opts Options, javaPaths []string) string {
 func optionsKey(opts Options) string {
 	var b strings.Builder
 	frontend, _ := frontendOf(opts)
-	fmt.Fprintf(&b, "ic=%d frontend=%s module=%q jvm=%q nojvmdefault=%t compat=%t debug=%t optins=%q extra=%t exp=%t nowarn=%t api=%v %v rv=%v mpp=%t hidden=%t javatypes=%t nojdk=%t\n",
+	fmt.Fprintf(&b, "ic=%d frontend=%s module=%q jvm=%q nojvmdefault=%t compat=%t debug=%t optins=%q extra=%t exp=%t nowarn=%t api=%v %v rv=%v mpp=%t hidden=%t javatypes=%t nojdk=%t boxed=%t kotlinpkg=%t features=%q apiversion=%q jsr305=%q jspecify=%v nullability=%q\n",
 		ic.Version, frontend, opts.ModuleName, opts.JVMTarget, opts.NoJVMDefault, opts.JVMDefaultCompat, opts.Debug, opts.OptIns,
 		opts.ExtraWarnings, opts.ExperimentalWarnings, opts.NoWarn, opts.ExplicitAPI, opts.ExplicitReturnTypes, opts.ReturnValues,
-		opts.MultiPlatform, opts.KeepHidden, opts.JavaTypes, opts.NoJDK)
+		opts.MultiPlatform, opts.KeepHidden, opts.JavaTypes, opts.NoJDK, opts.JvmExposeBoxed, opts.AllowKotlinPackage,
+		opts.Features.Flags(), opts.APIVersion, opts.JSR305.String(), opts.JSpecify, opts.NullabilityAnnotations.String())
 	stamp := func(path string) {
 		fi, err := os.Stat(path)
 		if err != nil {
@@ -661,7 +662,10 @@ func commit(opts Options, next *ic.State, order []string, classes map[string]map
 	}
 	errs := make([]error, len(files))
 	parallel(len(files), max(2, opts.Jobs), func(i int) {
-		path := filepath.Join(opts.OutDir, filepath.FromSlash(files[i].name)+".class")
+		path, err := classFilePath(opts.OutDir, files[i].name)
+		if errs[i] = err; err != nil {
+			return
+		}
 		if errs[i] = mkdir(filepath.Dir(path)); errs[i] == nil {
 			errs[i] = os.WriteFile(path, files[i].data, 0o644)
 		}

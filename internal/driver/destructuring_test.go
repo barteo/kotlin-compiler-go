@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 )
 
@@ -201,7 +202,8 @@ func diagnosticsOf(t *testing.T, src string, opts Options) []string {
 // type of an entry that doesn't rename a property, (val first: Int), at
 // its name, not at its type (17:17), and not the reads of (val first5)
 // without an initializer as unresolved (29:22). The short form's renaming,
-// val (a = first), stays an experimental feature kc doesn't support.
+// val (a = first), is an experimental feature, off by default (see
+// TestShortFormWarnings and testdata/run/stdlibNameBasedShortForm.kt).
 const nameBasedDestructuringErrorsSrc = `data class D(val first: String, val second: Int) {
     fun fn() = 1
 }
@@ -234,7 +236,6 @@ fun f(d: D, n: N, nd: D?, ds: List<D>) {
 }
 `
 
-// nameBasedDestructuringErrors24 are the errors of
 // nameBasedDestructuringErrors are the errors of
 // nameBasedDestructuringErrorsSrc as kotlinc 2.5.0 reports them, but
 // for the two above.
@@ -259,6 +260,36 @@ func TestNameBasedDestructuringErrors(t *testing.T) {
 		t.Run(fe, func(t *testing.T) {
 			opts := Options{Frontend: fe, Jobs: 1, ClassPath: []string{lib}}
 			got := diagnosticsOf(t, nameBasedDestructuringErrorsSrc, opts)
+			if !slices.Equal(got, want) {
+				t.Errorf("got errors\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+			}
+		})
+	}
+}
+
+// TestLambdaDestructuringEntries checks, with both frontends, that the
+// annotations of a lambda's destructured entries are checked as those of
+// local variables, and that a later entry of a name is the one a
+// reference resolves to, as in kotlinc.
+func TestLambdaDestructuringEntries(t *testing.T) {
+	const src = `@Target(AnnotationTarget.VALUE_PARAMETER)
+annotation class Ann
+data class A(val x: Int, val y: String)
+fun foo(block: (A) -> Unit) {}
+fun takeString(s: String) {}
+fun bar() {
+    foo { [a, @Ann b] -> }
+    foo { [c, c] -> takeString(c) }
+}
+`
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	want := []string{"7:15 WRONG_ANNOTATION_TARGET", "8:12 REDECLARATION", "8:15 REDECLARATION"}
+	for _, fe := range []string{"syntax", "psi"} {
+		t.Run(fe, func(t *testing.T) {
+			got := diagnosticsOf(t, src, Options{Frontend: fe, Jobs: 1, ClassPath: []string{lib}})
 			if !slices.Equal(got, want) {
 				t.Errorf("got errors\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 			}
@@ -292,5 +323,77 @@ fun f(e: E) {
 				t.Errorf("got errors\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 			}
 		})
+	}
+}
+
+// shortFormWarningsSrc has destructuring declarations in the short form,
+// val (a, b) = e, whose meaning name-based destructuring would change.
+const shortFormWarningsSrc = `data class D(val first: String, val second: Int) {
+    operator fun component3() = 3
+}
+
+class N(val first: String) {
+    operator fun component1() = first
+}
+
+fun f(d: D, n: N, m: Map.Entry<String, Int>, ds: List<D>) {
+    val (first, second) = d
+    val (second2, first2) = d
+    val (_, s) = d
+    val (a, b, c) = d
+    val (x) = n
+    val (key, value) = m
+    val (value2) = m
+    for ((first, nope) in ds) {}
+    ds.forEach { (f, second) -> }
+    val [p, q] = d
+    println("$first $second $second2 $first2 $s $a $b $c $x $key $value $value2 $p $q")
+}
+`
+
+// TestShortFormWarnings checks the warnings of shortFormWarningsSrc with
+// -Xname-based-destructuring=name-mismatch, at the lines and columns
+// kotlinc 2.5.0 reports them, and that there are none by default.
+func TestShortFormWarnings(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	want := []string{
+		"11:10 DESTRUCTURING_SHORT_FORM_NAME_MISMATCH", "11:19 DESTRUCTURING_SHORT_FORM_NAME_MISMATCH",
+		"12:10 DESTRUCTURING_SHORT_FORM_UNDERSCORE", "12:13 DESTRUCTURING_SHORT_FORM_NAME_MISMATCH",
+		"13:10 DESTRUCTURING_SHORT_FORM_NAME_MISMATCH", "13:13 DESTRUCTURING_SHORT_FORM_NAME_MISMATCH",
+		"13:16 DESTRUCTURING_SHORT_FORM_OF_NON_DATA_CLASS", "14:10 DESTRUCTURING_SHORT_FORM_OF_NON_DATA_CLASS",
+		"16:10 DESTRUCTURING_SHORT_FORM_NAME_MISMATCH", "17:18 DESTRUCTURING_SHORT_FORM_NAME_MISMATCH",
+		"18:19 DESTRUCTURING_SHORT_FORM_NAME_MISMATCH",
+	}
+	path := filepath.Join(t.TempDir(), "test.kt")
+	if err := os.WriteFile(path, []byte(shortFormWarningsSrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var lang langfeat.Args
+	lang.NameBasedDestructuringMode("name-mismatch")
+	for _, features := range []langfeat.Set{lang.Set(), 0} {
+		for _, fe := range []string{"syntax", "psi"} {
+			opts := Options{Frontend: fe, Jobs: 1, ClassPath: []string{lib}, OutDir: t.TempDir(), Features: features}
+			ws, err := CompileWarnings([]string{path}, opts)
+			if err != nil {
+				t.Fatalf("%s: %v", fe, err)
+			}
+			var got []string
+			for _, w := range ws {
+				if strings.HasPrefix(w.Name, "DESTRUCTURING_SHORT_FORM_") {
+					got = append(got, fmt.Sprintf("%d:%d %s", w.Pos.Line, w.Pos.Col, w.Name))
+				}
+			}
+			slices.Sort(got)
+			exp := want
+			if features == 0 {
+				exp = nil
+			}
+			if !slices.Equal(got, exp) {
+				t.Errorf("%s, %v: got warnings\n%s\nwant\n%s", fe, features.Flags(), strings.Join(got, "\n"), strings.Join(exp, "\n"))
+			}
+		}
 	}
 }

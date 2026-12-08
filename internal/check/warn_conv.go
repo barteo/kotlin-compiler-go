@@ -82,7 +82,7 @@ func (c *Checker) conversionWarning(x *syntax.Call) {
 	if t.N || t.P || literalTypeAmbiguous(m.X) || !target(t) {
 		return
 	}
-	c.warnf(syntax.StartPos(x), "REDUNDANT_CALL_OF_CONVERSION_METHOD", "Redundant call of conversion method.")
+	c.warnf(calleePos(x), "REDUNDANT_CALL_OF_CONVERSION_METHOD", "redundant call of conversion method")
 }
 
 // literalTypeAmbiguous reports whether e is an integer literal without a

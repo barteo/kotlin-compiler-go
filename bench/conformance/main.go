@@ -58,6 +58,7 @@ func main() {
 	out := flag.String("o", "", "the Markdown report to write")
 	tsv := flag.String("tsv", "", "the TSV file of results to write")
 	baseline := flag.String("baseline", "", "a TSV file of an earlier run to compare with, read before -tsv is written; the harness fails if a test stopped passing")
+	suiteDir := flag.String("suite", "", "the directory of the tests, relative to compiler/testData: codegen/box (the default in box mode), a directory of codegen/boxJvm, or diagnostics (the default in diagnostics mode)")
 	filter := flag.String("filter", "", "only the tests whose path, relative to the suite, starts with this")
 	list := flag.String("list", "", "only the tests whose paths, relative to the suite, this file lists, one a line (the first field of a TSV line; # starts a comment)")
 	strayErrs := flag.String("errors", "", "diagnostics mode: the TSV file to write kc's errors on lines without an expected diagnostic to (path, category, file:line, message)")
@@ -145,24 +146,29 @@ func main() {
 	}
 	start := time.Now()
 
-	var suite string
 	var skip func(*test) string
 	switch *mode {
 	case "box":
-		suite = filepath.Join(*kotlin, "compiler/testData/codegen/box")
+		if *suiteDir == "" {
+			*suiteDir = "codegen/box"
+		}
 		skip = boxSkip
 	case "diagnostics":
-		suite = filepath.Join(*kotlin, "compiler/testData/diagnostics")
+		if *suiteDir == "" {
+			*suiteDir = "diagnostics"
+		}
 		skip = diagSkip
 	default:
 		log.Fatalf("unknown -mode %s", *mode)
 	}
+	*suiteDir = strings.Trim(filepath.ToSlash(*suiteDir), "/")
+	suite := filepath.Join(*kotlin, "compiler/testData", *suiteDir)
 	on, err := readLanguageFeatures(*kotlin)
 	if err != nil {
 		log.Fatal(err)
 	}
 	defaultOn = on
-	tests, err := findTests(suite, *mode, *filter)
+	tests, err := findTests(suite, *suiteDir+"/", *mode, *filter)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -211,7 +217,7 @@ func main() {
 		}
 		rs = runBox(c, tests)
 		p.close()
-		report = reportBox(rs, *tag, *kotlinc != "")
+		report = reportBox(rs, *tag, *suiteDir, *kotlinc != "")
 	case "diagnostics":
 		c := &diagConfig{kotlin: *kotlin, suite: suite, work: *work, jobs: *jobs, keep: *keep, comp: comp, strayErrs: *strayErrs, marks: *marksOut, strayWarns: *strayWarns}
 		if c.stdlibOnly, c.stdlibOnlyPackages, err = stdlibOnlyNames(*stdlib); err != nil {
@@ -289,13 +295,10 @@ func main() {
 	}
 }
 
-// findTests reads the suite's test files under filter.
-func findTests(suite, mode, filter string) ([]*test, error) {
+// findTests reads the suite's test files under filter. root is the
+// suite's directory relative to compiler/testData, with a slash after it.
+func findTests(suite, root, mode, filter string) ([]*test, error) {
 	var tests []*test
-	root := "codegen/box/"
-	if mode == "diagnostics" {
-		root = "diagnostics/"
-	}
 	err := filepath.WalkDir(suite, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -311,6 +314,9 @@ func findTests(suite, mode, filter string) ([]*test, error) {
 		t, err := readTest(p, rel)
 		if err != nil {
 			return err
+		}
+		if mode == "diagnostics" && !toggledVariant(t) {
+			return nil
 		}
 		t.root = root
 		tests = append(tests, t)
@@ -349,7 +355,7 @@ func must[T any](v T, err error) T {
 }
 
 // reportBox writes the box mode's report.
-func reportBox(rs []*result, tag string, kotlinc bool) string {
+func reportBox(rs []*result, tag, suite string, kotlinc bool) string {
 	var sb strings.Builder
 	cats := byCategory(rs)
 	run := len(rs) - cats[catSkip]
@@ -358,7 +364,7 @@ func reportBox(rs []*result, tag string, kotlinc bool) string {
 		compilerName = "kotlinc (the harness's self-check)"
 	}
 	fmt.Fprintf(&sb, "# Kotlin's box tests on %s\n\n", compilerName)
-	fmt.Fprintf(&sb, "The box tests of JetBrains/kotlin %s (`compiler/testData/codegen/box`), each compiled by %s and run: its `box()` must return `\"OK\"`. `bench/kotlin-tests.sh box` writes this file, and [docs/conformance.md](../../docs/conformance.md) explains it.\n\n", tag, compilerName)
+	fmt.Fprintf(&sb, "The box tests of JetBrains/kotlin %s (`compiler/testData/%s`), each compiled by %s and run: its `box()` must return `\"OK\"`. `bench/kotlin-tests.sh box` writes this file, and [docs/conformance.md](../../docs/conformance.md) explains it.\n\n", tag, suite, compilerName)
 	fmt.Fprintf(&sb, "Of %d test files, %d are skipped and %d run. %d pass (%s).\n\n", len(rs), cats[catSkip], run, cats[catPass], pct(cats[catPass], run))
 	fmt.Fprintf(&sb, "| Result | Tests | Share |\n|:---|---:|---:|\n")
 	order := []string{catPass, catUnsupported, catCheck, catCrash, catKc, catVerify, catLinkage, catException, catWrong, catTimeout}
@@ -367,7 +373,7 @@ func reportBox(rs []*result, tag string, kotlinc bool) string {
 	}
 	fmt.Fprintln(&sb)
 
-	fmt.Fprintf(&sb, "## Skipped\n\nTests for other backends, that kotlinc's JVM backend ignores, or that need what the harness doesn't do: language features off by default, compiler options, Java sources, or modules other than plain dependencies.\n\n")
+	fmt.Fprintf(&sb, "## Skipped\n\nTests for other backends, that kotlinc's JVM backend ignores, or that need what the harness doesn't do: language features off by default, compiler options, or modules other than plain dependencies.\n\n")
 	reportKeys(&sb, rs, catSkip, "Reason", 30, false)
 
 	fmt.Fprintf(&sb, "## By directory\n\n*Bad bytecode* is VerifyError and linkage errors; *wrong* is a wrong result, an exception or a timeout.\n\n")

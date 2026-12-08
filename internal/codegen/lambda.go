@@ -322,7 +322,7 @@ func (g *gen) newLambda(x *syntax.Lambda) {
 		g.suspendLambda(x)
 		return
 	}
-	if g.publicInline || x.KProp != nil || x.KFun != nil || varArity(x) {
+	if g.publicInline || x.KProp != nil || x.KFun != nil || varArity(x) || serialLambda(x) {
 		g.compatSingleton(x)
 		g.lambdaClass(x)
 		return
@@ -336,6 +336,13 @@ func (g *gen) newLambda(x *syntax.Lambda) {
 
 // indyLambda creates a new object for a lambda with an invokedynamic call
 // site, generating its method.
+// serialLambda reports whether lambda x, annotated
+// @JvmSerializableLambda, is an object of a class of its own that extends
+// kotlin.jvm.internal.Lambda, which is Serializable, as kotlinc's.
+func serialLambda(x *syntax.Lambda) bool {
+	return x.SerialClass != "" && x.SAM == nil && x.KFun == nil && x.KProp == nil && !x.Suspend && !x.Composable
+}
+
 func (g *gen) indyLambda(x *syntax.Lambda) {
 	key := g.cls.Name + "." + g.prefix
 	name := g.prefix + "$" + strconv.Itoa(g.shared.count[key])
@@ -418,7 +425,7 @@ func (g *gen) lambdaMethod(x *syntax.Lambda, name string) (method, samDesc, impl
 	// lambdas do; kc's own return null.
 	unit := x.SAM == nil && strings.HasPrefix(x.T.C.Name, types.KotlinFunctionPackage)
 	lc := &lambdaCtx{slots: map[*types.VarSym]int{}, out: out, unit: unit}
-	lg := &gen{file: g.file, cls: g.cls, owner: g.thisClass(), shared: g.shared, prefix: name, lam: lc, noLines: g.noLines,
+	lg := &gen{file: g.file, cls: g.cls, owner: g.thisClass(), shared: g.shared, prefix: name, lam: lc, noLines: g.noLines, lines: g.lines.inLambda(),
 		publicInline: g.publicInline, reifiedUse: g.reifiedUse, // copies of an inline function copy its lambdas
 		lambdaReified: g.reifiedSubst(), inlineSingletons: g.inlineSingletons}
 	access := uint16(cf.AccPrivate | cf.AccStatic | cf.AccFinal | cf.AccSynthetic)
@@ -502,8 +509,11 @@ func (g *gen) lambdaMethod(x *syntax.Lambda, name string) (method, samDesc, impl
 // takes the arguments in an array.
 func (g *gen) lambdaClass(x *syntax.Lambda) {
 	var name string
+	serial := serialLambda(x)
 	if x.KFunClass != "" && !g.declaredInCopy(x) {
 		name = x.KFunClass
+	} else if serial && !g.declaredInCopy(x) {
+		name = x.SerialClass
 	} else if g.lam != nil && g.lam.class {
 		key := g.cls.Name + ".class"
 		g.shared.count[key]++
@@ -550,7 +560,10 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	default:
 		n := x.T.A.Len() - 1
 		if x.Composable {
-			n += 1 + x.T.C.Methods["invoke"][0].Changed // the Composer and the change flags
+			// The Composer and the change flags, of the lambda's
+			// object too, as its function type's (or KComposableFunctionN's)
+			// interface takes them.
+			n += 1 + types.ChangedInts(n+1)
 		}
 		if x.KFun != nil && x.Suspend {
 			n++ // the continuation, which the function doesn't take
@@ -559,6 +572,9 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 		samDesc = "(" + strings.Repeat("Ljava/lang/Object;", n) + ")Ljava/lang/Object;"
 		if varArity(x) {
 			samDesc, super = types.VarArityDesc, "kotlin/jvm/internal/Lambda"
+		}
+		if serial {
+			super = "kotlin/jvm/internal/Lambda"
 		}
 		if x.KFun != nil {
 			// A function reference's KFunction: see kfunInit.
@@ -580,6 +596,9 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	if adapted {
 		access = cf.AccSynthetic
 	}
+	if serial && !g.publicInline {
+		access = 0 // as kotlinc's
+	}
 	c := cf.NewClass(access|cf.AccFinal|cf.AccSuper, name, super)
 	if kprop == nil {
 		c.Interfaces = []string{iface}
@@ -588,11 +607,11 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	// type's signature, as a supertype's (see classSignature), and its
 	// invoke the lambda's own types, which a bridge with the interface
 	// method's calls.
-	plain := x.SAM == nil && kprop == nil && x.KFun == nil && super == "java/lang/Object" && x.T.K == types.Class && x.T.C.Name == iface
+	plain := x.SAM == nil && kprop == nil && x.KFun == nil && (super == "java/lang/Object" || serial && !varArity(x)) && x.T.K == types.Class && x.T.C.Name == iface
 	bridge := ""
 	if plain {
 		var w sigWriter
-		w.WriteString("Ljava/lang/Object;")
+		w.WriteString("L" + super + ";")
 		w.typ(x.T, nil, useSite)
 		if s := w.String(); strings.Contains(s, "<") {
 			c.Signature = s
@@ -653,7 +672,7 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 		code.Invoke(cf.INVOKESPECIAL, "java/lang/Object", "<init>", "()V")
 	case x.KFun != nil:
 		g.kfunInit(code, x, super, bound)
-	case varArity(x):
+	case varArity(x) || serial:
 		code.Iconst(int32(len(in)))
 		code.Invoke(cf.INVOKESPECIAL, super, "<init>", "(I)V")
 	default:
@@ -676,6 +695,11 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	unit := x.SAM == nil && kprop == nil && strings.HasPrefix(iface, types.KotlinFunctionPackage)
 	reified := false
 	g.classMethod(c, x, method, samDesc, in, out, unit, &reified)
+	if serial {
+		// The lambda's annotations, as kotlinc's: @JvmSerializableLambda,
+		// of SOURCE retention, isn't written.
+		writeAnnotations(methodAdder(c.LastMethod()), g.file.Annotated[x], all)
+	}
 	if plain {
 		parts := make([]sigPart, len(in))
 		for i, t := range in {
@@ -687,6 +711,9 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	}
 	if bridge != "" {
 		g.invokeBridge(c, method, bridge, samDesc)
+		if serial {
+			writeAnnotations(methodAdder(c.LastMethod()), g.file.Annotated[x], all)
+		}
 	}
 	if kprop != nil && kprop.Set != nil {
 		set := kprop.Set
@@ -705,8 +732,30 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	if x.KFun != nil {
 		h.XI = kmeta.XILambda // as kotlinc's function references
 	}
-	g.localClass(c, g.cls, g.code.Name(), g.code.Desc(), x.P.Line, g.inlineXI(h, kmeta.XIInlineLambda))
-	if !adapted {
+	if serial {
+		// The lambda's function, which reflect() reads, as kotlinc
+		// writes it: with invoke's signature and its annotations.
+		f := g.lambdaMeta(x)
+		if x.Anon {
+			f.Name = "<no name provided>"
+		}
+		f.JVM = kmeta.JVMSig{Name: method, Desc: samDesc}
+		for i := range g.file.Annotated[x] {
+			if a := &g.file.Annotated[x][i]; a.Class != nil && a.Class.Retention != types.RetentionSource {
+				f.Flags |= kmeta.FlagAnnotations
+				f.AnnotationArgs = append(f.AnnotationArgs, annotationMeta(annotationOf(a)))
+			}
+		}
+		h = kmeta.WriteLambda(f)
+	}
+	h = g.inlineXI(h, kmeta.XIInlineLambda)
+	if serial && g.copiedFromPublicInline(x) {
+		// A copy of the class of a public inline function's lambda,
+		// which kotlinc would use: as public as it.
+		h.XI = kmeta.XIInlineLambda
+	}
+	g.localClass(c, g.cls, g.code.Name(), g.code.Desc(), x.P.Line, h)
+	if !adapted && (!serial || g.publicInline) {
 		// Public, as kotlinc's: a copier that needn't copy the class
 		// creates it where it copies the function.
 		c.InnerClasses[len(c.InnerClasses)-1].Access |= cf.AccPublic
@@ -733,7 +782,7 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	g.code.Op(cf.DUP)
 	g.loadFrame(x)
 	g.code.Invoke(cf.INVOKESPECIAL, name, "<init>", ctor)
-	if !x.Composable {
+	if !x.Composable || x.ComposableRef() {
 		g.code.Checkcast(iface)
 	}
 	wrap()
@@ -838,7 +887,7 @@ func lambdaField(v *types.VarSym) string {
 func (g *gen) classMethod(c *cf.Class, l *syntax.Lambda, method, samDesc string, in []types.Type, out types.Type, unit bool, reified *bool) {
 	name, self := c.Name, "L"+c.Name+";"
 	lc := &lambdaCtx{slots: map[*types.VarSym]int{}, out: out, unit: unit, class: true}
-	lg := &gen{file: g.file, cls: c, owner: g.thisClass(), shared: g.shared, prefix: "invoke$lambda", lam: lc, noLines: g.noLines,
+	lg := &gen{file: g.file, cls: c, owner: g.thisClass(), shared: g.shared, prefix: "invoke$lambda", lam: lc, noLines: g.noLines, lines: g.lines.inLambda(),
 		publicInline: true, reifiedUse: reified, lambdaReified: g.reifiedSubst()}
 	lg.code = c.NewMethod(cf.AccPublic|cf.AccFinal, method, samDesc)
 	lg.retType = l.Ret

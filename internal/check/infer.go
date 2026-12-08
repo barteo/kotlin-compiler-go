@@ -132,6 +132,11 @@ type tvar struct {
 	// call's own type parameters, R <: T of <T : A, R : T>: a variable
 	// with no other constraints can't be inferred, as K2 has it.
 	declUp []types.Type
+	// throwUp is set on a variable of a Java method's Throwable-bounded
+	// type parameter that only a converted fun interface mentions (see
+	// inferThrowableBounds): its declared bound is then a constraint it
+	// is fixed to, as K2's ThrowableUpperBoundAllowingToFixIntoIt.
+	throwUp bool
 	// inflexUp are the upper bounds Foo! that a V! <: Foo gave in a
 	// non-trivial direct incorporation, which the variable's lower
 	// bounds are then constrained by as Foo, as K2's
@@ -233,6 +238,15 @@ type system struct {
 	// an argument of another call leaves those whose parameter types are
 	// still unknown to the outer call.
 	lambdas []pendingLambda
+	// csrAtoms are the simple names passed for a parameter whose type
+	// has variables that resolve only by it, as context-sensitive
+	// resolution finds them, once the system is complete (see
+	// resolveCSRAtoms).
+	csrAtoms []csrAtom
+	// clAtoms are the collection literals passed for a parameter whose
+	// type is a variable, resolved by its bounds once the system is
+	// complete (see resolveCLAtoms).
+	clAtoms []clAtom
 	// openLambdas are, for the system of a call that is an argument of
 	// another, the lambdas without parameter types passed before it to
 	// the other: see afterOpenLambda.
@@ -374,12 +388,12 @@ func (s *system) fresh(ps []*types.TypeParamSym, base types.Subst, pos syntax.Po
 }
 
 func (s *system) clone() *system {
-	if len(s.vars) == 0 && len(s.fixups) == 0 && len(s.errs) == 0 && len(s.lambdas) == 0 {
+	if len(s.vars) == 0 && len(s.fixups) == 0 && len(s.errs) == 0 && len(s.lambdas) == 0 && len(s.csrAtoms) == 0 && len(s.clAtoms) == 0 {
 		return &system{c: s.c, ok: s.ok, call: s.call}
 	}
 	n := &system{c: s.c, byVar: make(map[*types.TypeParamSym]*tvar, len(s.vars)), vals: make(types.Subst, len(s.vals)),
 		fixups: append([]func(*system){}, s.fixups...), errs: append([]inferError{}, s.errs...), ok: s.ok,
-		lambdas: append([]pendingLambda{}, s.lambdas...), forks: slices.Clip(s.forks), wholeForks: s.wholeForks, call: s.call, argOf: s.argOf, pcla: s.pcla}
+		lambdas: append([]pendingLambda{}, s.lambdas...), csrAtoms: slices.Clip(s.csrAtoms), clAtoms: slices.Clip(s.clAtoms), forks: slices.Clip(s.forks), wholeForks: s.wholeForks, call: s.call, argOf: s.argOf, pcla: s.pcla}
 	for _, tv := range s.vars {
 		c := *tv
 		c.lower = append([]types.Type{}, tv.lower...)
@@ -427,6 +441,8 @@ func (s *system) merge(o *system) {
 	s.fixups = append(s.fixups, o.fixups...)
 	s.errs = append(s.errs, o.errs...)
 	s.lambdas = append(s.lambdas, o.lambdas...)
+	s.csrAtoms = append(s.csrAtoms, o.csrAtoms...)
+	s.clAtoms = append(s.clAtoms, o.clAtoms...)
 	s.forks = append(s.forks, o.forks...)
 	s.ok = s.ok && o.ok
 }
@@ -1270,7 +1286,7 @@ func (s *system) fix(tv *tvar) {
 	// them on, as K2 incorporates ILT <: T1 and T1 <: T: T of both(id(1),
 	// id("")) has 1 and "" below.
 	for _, l := range tv.lower {
-		if w := s.unfixedVar(l); w != nil && w != tv && len(w.lits) > 0 && !s.hasProperLower(w) {
+		if w := s.unfixedVar(l); w != nil && w != tv && len(w.lits) > 0 {
 			for _, lit := range w.lits {
 				if !slices.Contains(tv.lits, lit) {
 					tv.lits = append(tv.lits, lit)
@@ -1366,7 +1382,7 @@ func (s *system) fix(tv *tvar) {
 	}
 	val := types.InvalidType
 	captured := false
-	declOnly := len(tv.lower) == 0 && len(tv.lits) == 0 && len(tv.upper) > 0 && !tv.star && !tv.synth && !tv.selectUp &&
+	declOnly := len(tv.lower) == 0 && len(tv.lits) == 0 && len(tv.upper) > 0 && !tv.star && !tv.synth && !tv.selectUp && !tv.throwUp &&
 		!slices.ContainsFunc(tv.upper, func(u types.Type) bool { return !slices.Contains(tv.declUp, u) })
 	if declOnly {
 		// A builder's variable is inferred from its lambda's stubs.
@@ -1406,7 +1422,7 @@ func (s *system) fix(tv *tvar) {
 			val = c.lub(val, s.litType(tv, nil))
 		}
 		if len(lowers) > 1 && len(tv.lits) == 0 {
-			val = s.withinUppers(val, lowers, uppers)
+			val = s.withinUppers(val, lowers, s.withDeclared(tv, uppers))
 			val = s.flexExact(val, lowers, uppers)
 		}
 		if len(lowers) > 1 {
@@ -1908,6 +1924,8 @@ func (c *Checker) lub(a, b types.Type) types.Type {
 // finish completes the system, reports what could not be inferred and
 // writes the results into the tree.
 func (s *system) finish() {
+	s.resolveCLAtoms()
+	s.resolveCSRAtoms()
 	r := s.c.joinRun(s)
 	if r == nil && s.dep != nil && s.ok && s.c.stubs != nil {
 		// K2's postponed call: its variables without a proper constraint
@@ -1923,6 +1941,11 @@ func (s *system) finish() {
 		}
 	} else {
 		s.complete()
+		for len(s.clAtoms) > 0 {
+			// Those of the calls that its lambdas end with.
+			s.resolveCLAtoms()
+			s.complete()
+		}
 	}
 	// A fixup may add errors and fixups of its own, as the one that writes
 	// the results of a builder's lambda does (see pclaSession): they are
@@ -1957,6 +1980,18 @@ func (s *system) final(t types.Type) types.Type {
 	return t
 }
 
+// withDeclared returns uppers and tv's declared bounds without
+// variables that aren't among them.
+func (s *system) withDeclared(tv *tvar, uppers []types.Type) []types.Type {
+	out := uppers
+	for _, b := range tv.v.Bounds {
+		if b = s.apply(b); !b.HasVars() && b.K == types.Class && !slices.ContainsFunc(out, func(u types.Type) bool { return s.c.sameType(u, b) }) {
+			out = append(slices.Clip(out), b)
+		}
+	}
+	return out
+}
+
 // withinUppers returns the least upper bound val of lowers, or, if it is not
 // within uppers, an upper bound that all lowers are within, which stands
 // for kotlinc's more precise common supertype: MyClass<out A & D> of
@@ -1980,6 +2015,14 @@ func (s *system) withinUppers(val types.Type, lowers, uppers []types.Type) types
 	shaped := func(u types.Type) bool {
 		if val.A == nil || val.A.Len() == 0 {
 			return true
+		}
+		if u.K == types.Class && u.C != nil && val.K == types.Class {
+			// Another of the lowers' common supertypes than kc's:
+			// CharSequence of a String and a StringBuilder, which kc's
+			// is Comparable<String & StringBuilder>.
+			if _, ok := c.asSuper(val, u.C); !ok {
+				return true
+			}
 		}
 		if u.K != types.Class || u.C != val.C || u.A == nil || u.A.Len() != val.A.Len() {
 			return false

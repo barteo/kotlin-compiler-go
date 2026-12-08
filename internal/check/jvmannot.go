@@ -73,7 +73,7 @@ func (c *Checker) jvmAnnotation(a *syntax.Annotation, cls *types.ClassSym, site 
 // JVM: it isn't empty, and has none of the characters the class file
 // format reserves.
 func validJvmName(s string) bool {
-	return s != "" && !strings.ContainsAny(s, ".;[/<>")
+	return s != "" && !strings.ContainsAny(s, ".;[/<>\\")
 }
 
 // jvmPackageName checks name, the value of @file:JvmPackageName a.
@@ -221,10 +221,21 @@ func (c *Checker) jvmFieldApplicable(d *syntax.PropDecl, owner *types.ClassSym) 
 		}
 	}
 	inapplicable := func(why string) { c.errorf(a.P, "INAPPLICABLE_JVM_FIELD", "JvmField %s", why) }
+	const ifaceFields = "could be applied only if all interface companion properties are 'public final val' with '@JvmField' annotation"
+	// A companion block's property, a static field of its class, also
+	// in an interface.
+	blk := d.Sym != nil && d.Sym.CompanionBlock
+	if blk && owner != nil && owner.Interface {
+		defer func() {
+			if !c.interfaceCompanionFields(owner) {
+				inapplicable(ifaceFields)
+			}
+		}()
+	}
 	switch {
 	case d.Field != nil:
 		inapplicable("cannot be applied to a delegated property")
-	case d.Abstract || owner != nil && owner.Interface || d.Sym != nil && !d.Sym.HasField():
+	case d.Abstract || owner != nil && owner.Interface && !blk || d.Sym != nil && !d.Sym.HasField():
 		if a.Target != "" {
 			// Without one, it's reported as any annotation of fields is
 			// on a property without one, by annotationTarget.
@@ -242,22 +253,29 @@ func (c *Checker) jvmFieldApplicable(d *syntax.PropDecl, owner *types.ClassSym) 
 		inapplicable("cannot be applied to a property with a custom accessor")
 	case owner != nil && owner.CompanionOf != nil && owner.CompanionOf.Annotation:
 		inapplicable("cannot be applied to a property of a companion object of an annotation class")
-	case owner != nil && owner.CompanionOf != nil && owner.CompanionOf.Interface && !c.interfaceCompanionFields(owner):
-		inapplicable("could be applied only if all interface companion properties are 'public final val' with '@JvmField' annotation")
+	case owner != nil && owner.CompanionOf != nil && owner.CompanionOf.Interface && !c.interfaceCompanionFields(owner.CompanionOf):
+		inapplicable(ifaceFields)
 	case d.Sym != nil && c.valueClassType(d.Sym.Type):
 		inapplicable("cannot be applied to a property of an inline class type")
 	}
 }
 
-// interfaceCompanionFields reports whether every property of companion,
-// an interface's companion object, is a public final val with @JvmField,
-// as kotlinc requires of any of them to be a field.
-func (c *Checker) interfaceCompanionFields(companion *types.ClassSym) bool {
-	cd, ok := companion.Decl.(*syntax.ClassDecl)
-	if !ok {
-		return true
+// interfaceCompanionFields reports whether every property of interface
+// iface's companion object and companion blocks is a public final val
+// with @JvmField, as kotlinc requires of any of them to be a field.
+func (c *Checker) interfaceCompanionFields(iface *types.ClassSym) bool {
+	var members []syntax.Decl
+	if comp := iface.Companion; comp != nil {
+		if cd, ok := comp.Decl.(*syntax.ClassDecl); ok {
+			members = append(members, cd.Members...)
+		}
 	}
-	for _, m := range cd.Members {
+	if id, ok := iface.Decl.(*syntax.ClassDecl); ok {
+		for _, b := range companionBlocks(id) {
+			members = append(members, b.Members...)
+		}
+	}
+	for _, m := range members {
 		if pd, ok := m.(*syntax.PropDecl); ok && (pd.Mutable || pd.Visibility != syntax.Public || pd.Open || pd.Find("", "JvmField") == nil) {
 			return false
 		}
@@ -432,7 +450,11 @@ func fileAnnotation(f *syntax.File, name string) *syntax.Annotation {
 // have it, as Java can't call it; nor can an interface, or an open,
 // abstract, synthetic, suspend or reified function; and a function whose
 // boxed form would clash with it needs a name of its own.
-func (c *Checker) exposeBoxed(ds []syntax.Decl, owner *types.ClassSym, outer bool) {
+//
+// It also records, on their symbols, the declarations @JvmExposeBoxed
+// exposes (see exposure): those it annotates, and those of a class it
+// annotates, if propagated, as all are with -Xjvm-expose-boxed.
+func (c *Checker) exposeBoxed(ds []syntax.Decl, owner *types.ClassSym, outer, propagated bool) {
 	report := func(as []syntax.Annotation, private bool, target string) {
 		if !private {
 			return
@@ -447,16 +469,25 @@ func (c *Checker) exposeBoxed(ds []syntax.Decl, owner *types.ClassSym, outer boo
 		switch d := d.(type) {
 		case *syntax.FunDecl:
 			report(d.Annotations, outer || d.Visibility == syntax.Private, "")
-			if a := d.Find("", "JvmExposeBoxed"); a != nil && d.Sym != nil {
-				f := exposedFun{name: d.Name, owner: owner, mods: &d.Modifiers, ret: d.Sym.Ret, contexts: d.Sym.Contexts,
-					suspend: d.Suspend, reified: slices.ContainsFunc(d.TypeParams, func(tp *syntax.TypeParam) bool { return tp.Reified })}
-				if d.Sym.Ext {
-					f.recv = d.Sym.Recv
-				}
-				for _, p := range d.Sym.Params {
-					f.params = append(f.params, p.Type)
-				}
+			if d.Sym == nil {
+				continue
+			}
+			a := d.Find("", "JvmExposeBoxed")
+			f := exposedFun{name: d.Name, owner: owner, mods: &d.Modifiers, ret: d.Sym.Ret, contexts: d.Sym.Contexts,
+				suspend: d.Suspend, reified: slices.ContainsFunc(d.TypeParams, func(tp *syntax.TypeParam) bool { return tp.Reified })}
+			if d.Sym.Ext {
+				f.recv = d.Sym.Recv
+			}
+			for _, p := range d.Sym.Params {
+				f.params = append(f.params, p.Type)
+			}
+			if a != nil {
 				c.exposeBoxedFun(a, f)
+			}
+			var rename string
+			d.Sym.Exposed, rename = f.exposure(a, propagated, outer || d.Visibility == syntax.Private, d.Sym.JVMName, d.Name)
+			if rename != "" {
+				d.Sym.JVMName = rename
 			}
 		case *syntax.PropDecl:
 			private := outer || d.Visibility == syntax.Private
@@ -473,9 +504,6 @@ func (c *Checker) exposeBoxed(ds []syntax.Decl, owner *types.ClassSym, outer boo
 			}
 			for _, target := range [...]string{"get", "set"} {
 				a := d.Find(target, "JvmExposeBoxed")
-				if a == nil {
-					continue
-				}
 				f := exposedFun{target: target, owner: owner, mods: &d.Modifiers, ret: d.Sym.Type, contexts: d.Sym.Contexts,
 					reified: slices.ContainsFunc(d.TypeParams, func(tp *syntax.TypeParam) bool { return tp.Reified })}
 				if d.Recv != nil && d.Recv.Known != nil {
@@ -484,7 +512,23 @@ func (c *Checker) exposeBoxed(ds []syntax.Decl, owner *types.ClassSym, outer boo
 				if target == "set" {
 					f.params, f.ret = []types.Type{d.Sym.Type}, types.UnitType
 				}
-				c.exposeBoxedFun(a, f)
+				if a != nil {
+					c.exposeBoxedFun(a, f)
+				}
+				switch {
+				case target == "get":
+					var rename string
+					d.Sym.ExposedGetter, rename = f.exposure(a, propagated, private || getter, d.Sym.JVMGetter, types.GetterName(d.Name))
+					if rename != "" {
+						d.Sym.JVMGetter = rename
+					}
+				case d.Mutable:
+					var rename string
+					d.Sym.ExposedSetter, rename = f.exposure(a, propagated, private || d.SetterVis == syntax.Private, d.Sym.JVMSetter, types.SetterName(d.Name))
+					if rename != "" {
+						d.Sym.JVMSetter = rename
+					}
+				}
 			}
 		case *syntax.ClassDecl:
 			private := outer || d.Visibility == syntax.Private
@@ -494,6 +538,10 @@ func (c *Checker) exposeBoxed(ds []syntax.Decl, owner *types.ClassSym, outer boo
 			for _, sc := range d.Secondaries() {
 				report(sc.Annotations, private || sc.Visibility == syntax.Private, "")
 			}
+			classAnn := d.Find("", "JvmExposeBoxed")
+			// The class's declarations are exposed if it has the
+			// annotation, or all are, as with -Xjvm-expose-boxed.
+			implied := classAnn != nil || c.u.jvmExposeBoxed
 			if a := d.CtorMods.Find("", "JvmExposeBoxed"); a != nil && d.Sym != nil {
 				c.uselessExposeBoxed(a, exposedFun{owner: d.Sym, params: varTypes(d.Sym.CtorParams)})
 			}
@@ -502,10 +550,71 @@ func (c *Checker) exposeBoxed(ds []syntax.Decl, owner *types.ClassSym, outer boo
 					c.uselessExposeBoxed(a, exposedFun{owner: d.Sym, params: varTypes(sc.Sym.Params)})
 				}
 			}
-			if a := d.Find("", "JvmExposeBoxed"); a != nil && d.Interface {
-				c.errorf(a.P, "JVM_EXPOSE_BOXED_CANNOT_EXPOSE_OPEN_ABSTRACT", exposeBoxedOpen)
+			if classAnn != nil {
+				if d.Interface {
+					c.errorf(classAnn.P, "JVM_EXPOSE_BOXED_CANNOT_EXPOSE_OPEN_ABSTRACT", exposeBoxedOpen)
+				}
+				classAnn.Moved = true // kotlinc's class files keep it only on members
 			}
-			c.exposeBoxed(d.Members, d.Sym, private)
+			if d.Sym != nil && !d.Interface && !d.Annotation && !d.Object && d.Sym.Ctor != nil && d.Sym.Entries == nil {
+				// The constructors: a value class's has the value class's
+				// type as its result.
+				ctor := func(m *syntax.Modifiers, f *types.FunSym) {
+					e := exposedFun{owner: d.Sym, mods: m, ret: types.UnitType, ctor: true, params: varTypes(f.Params)}
+					if d.Sym.Value {
+						e.ret = d.Sym.This()
+					}
+					f.Exposed, _ = e.exposure(m.Find("", "JvmExposeBoxed"), implied, private || m.Visibility == syntax.Private, "", "<init>")
+				}
+				ctor(&d.CtorMods, d.Sym.Ctor)
+				for _, sc := range d.Secondaries() {
+					if sc.Sym != nil {
+						ctor(&sc.Modifiers, sc.Sym)
+					}
+				}
+			}
+			if implied && d.Sym != nil && d.Sym.Data {
+				// A data class's componentN and copy, which kotlinc
+				// generates before it exposes the class's members.
+				for name, fs := range d.Sym.Methods {
+					if name != "copy" && !strings.HasPrefix(name, "component") {
+						continue
+					}
+					for _, f := range fs {
+						if f.Decl != nil {
+							continue
+						}
+						e := exposedFun{owner: d.Sym, mods: &syntax.Modifiers{}, ret: f.Ret, params: varTypes(f.Params)}
+						f.Exposed, _ = e.exposure(nil, true, private || f.Private, "", f.Name)
+					}
+				}
+			}
+			for _, cp := range d.CtorParams {
+				// The properties of the primary constructor: a value
+				// class's underlying one is an instance method of the box,
+				// exposed only if it is of a value class itself.
+				if !cp.IsProp || cp.PropSym == nil || d.Sym == nil {
+					continue
+				}
+				v := cp.PropSym
+				priv := private || cp.Visibility == syntax.Private
+				for _, target := range [...]string{"get", "set"} {
+					if target == "set" && !cp.Mutable {
+						continue
+					}
+					f := exposedFun{target: target, owner: d.Sym, mods: &cp.Modifiers, ret: v.Type, underlying: d.Sym.Value}
+					if target == "set" {
+						f.params, f.ret = []types.Type{v.Type}, types.UnitType
+					}
+					a := cp.Find(target, "JvmExposeBoxed")
+					if target == "get" {
+						v.ExposedGetter, _ = f.exposure(a, implied, priv, v.JVMGetter, types.GetterName(v.Name))
+					} else {
+						v.ExposedSetter, _ = f.exposure(a, implied, priv, v.JVMSetter, types.SetterName(v.Name))
+					}
+				}
+			}
+			c.exposeBoxed(d.Members, d.Sym, private, implied)
 		}
 	}
 }
@@ -525,6 +634,79 @@ type exposedFun struct {
 	ret      types.Type
 	suspend  bool
 	reified  bool // has a reified type parameter
+	ctor     bool // a constructor
+	// underlying is set on the accessor of a value class's underlying
+	// property, an instance method of the box.
+	underlying bool
+}
+
+// exposure returns how @JvmExposeBoxed exposes f, as kotlinc's
+// shouldBeExposedByAnnotationOrFlag decides, or nil if it doesn't: a is
+// f's annotation, if it has one, and propagated is set if f's class has
+// one. private is set if f is effectively private, jvmName is the name
+// @JvmName gives it, if any, and name its name otherwise. A function
+// whose receivers and parameters aren't value classes is exposed only if
+// it returns one in a class, or is annotated, so that the two can be told
+// apart; and not if it is propagated and @JvmName unmangles it. An
+// exposed function's annotation moves to its boxed form.
+//
+// rename is the name a's jvmName gives f where it has no value classes in
+// its signature at all: kotlinc names f's method so, as @JvmName does.
+func (f *exposedFun) exposure(a *syntax.Annotation, propagated, private bool, jvmName, name string) (e *types.Exposure, rename string) {
+	explicit := a != nil
+	given, _, named := "", syntax.Pos{}, false
+	if explicit {
+		given, _, named = exposedName(a)
+	}
+	if !explicit && !propagated || f.suspend || private || f.mods.Find(f.target, "JvmSynthetic") != nil {
+		return nil, ""
+	}
+	if f.owner != nil && !f.ctor && (overridable(*f.mods, f.owner) || f.owner.Annotation) {
+		return nil, ""
+	}
+	if f.ctor && f.owner.Sealed {
+		return nil, ""
+	}
+	params := f.owner != nil && f.owner.Value && !f.ctor && !f.underlying || inlineClassType(f.recv) ||
+		slices.ContainsFunc(f.params, inlineClassType) ||
+		slices.ContainsFunc(f.contexts, func(p *types.VarSym) bool { return inlineClassType(p.Type) })
+	if !params {
+		if !inlineClassType(f.ret) {
+			if named && given != "" && !f.ctor && jvmName == "" {
+				return nil, given
+			}
+			return nil, ""
+		}
+		if !explicit && jvmName != "" || f.owner == nil && !explicit {
+			return nil, ""
+		}
+	}
+	e = &types.Exposure{Name: name}
+	switch {
+	case f.ctor:
+		e.Name = "<init>"
+	case named && given != "":
+		e.Name = given
+	case jvmName != "":
+		e.Name = jvmName
+	}
+	switch {
+	case named:
+		e.Arg = &given
+	case jvmName != "" || !explicit:
+		e.Arg = &jvmName
+	}
+	if explicit {
+		a.Moved = true
+	}
+	return e, ""
+}
+
+// inlineClassType reports whether t is, to kotlinc's rules for
+// @JvmExposeBoxed, a value class type: whose erasure is one, a type
+// parameter's bound too.
+func inlineClassType(t types.Type) bool {
+	return types.IsValue(types.Erase(t))
 }
 
 // overloadable reports whether f's boxed form can have f's name: some of

@@ -70,12 +70,13 @@ func (g *gen) localFun(lf *syntax.LocalFun) {
 		return
 	}
 	lc := &lambdaCtx{slots: map[*types.VarSym]int{}, fun: true}
-	lg := &gen{file: g.file, cls: g.cls, owner: g.owner, shared: g.shared, prefix: name + "$lambda", lam: lc, noLines: g.noLines,
+	lg := &gen{file: g.file, cls: g.cls, owner: g.owner, shared: g.shared, prefix: name + "$lambda", lam: lc, noLines: g.noLines, lines: g.lines.inLambda(),
 		publicInline: g.publicInline, lambdaReified: g.reifiedSubst()} // copies of an inline function copy its lambdas
 	d := g.localDesc(lf)
 	lf.Desc, lf.This = d, g.thisClass()
 	lg.code = g.cls.NewMethod(access, name, d)
 	g.signLocal(g.cls.LastMethod(), lf, d)
+	composableMark(g.cls.LastMethod(), f)
 	lg.retType = f.Ret
 	for _, p := range f.Contexts {
 		g.setSlot(p, lg.code.AllocLocal(paramDesc(p.Type)))
@@ -89,6 +90,10 @@ func (g *gen) localFun(lf *syntax.LocalFun) {
 	for _, p := range f.Params {
 		g.setSlot(p, lg.code.AllocLocal(paramDesc(p.Type)))
 		lg.named(p)
+	}
+	if f.Composable {
+		// It never restarts, as with kotlinc's plugin: see restartable.
+		lg.compose = lg.composeParams(f, false)
 	}
 	if f.Suspend {
 		k := lg.code.AllocLocal(types.ContinuationDesc)
@@ -109,6 +114,9 @@ func (g *gen) localFun(lf *syntax.LocalFun) {
 		lg.tail = &tailrec{fd: fd, start: cf.NewLabel()}
 		lg.code.Place(lg.tail.start)
 	}
+	if lg.compose != nil {
+		lg.composeStart(fd)
+	}
 	if fd.Body != nil {
 		lg.block(fd.Body, types.UnitType, false)
 		if lg.code.Reachable() {
@@ -122,7 +130,8 @@ func (g *gen) localFun(lf *syntax.LocalFun) {
 	}
 	lg.endSuspend()
 	lg.check()
-	if hasDefaults(fd.Params) {
+	if hasDefaults(fd.Params) && !f.Composable {
+		// A composable function takes the masks itself.
 		g.localDefaults(lf)
 	}
 }
@@ -137,7 +146,7 @@ func (g *gen) localDefaults(lf *syntax.LocalFun) {
 		access |= cf.AccPrivate // interface methods are public or private
 	}
 	lc := &lambdaCtx{slots: map[*types.VarSym]int{}, fun: true}
-	lg := &gen{file: g.file, cls: g.cls, owner: g.owner, shared: g.shared, prefix: lf.Method + "$default$lambda", lam: lc, noLines: g.noLines,
+	lg := &gen{file: g.file, cls: g.cls, owner: g.owner, shared: g.shared, prefix: lf.Method + "$default$lambda", lam: lc, noLines: g.noLines, lines: g.lines.inLambda(),
 		publicInline: g.publicInline, lambdaReified: g.reifiedSubst()} // copies of an inline function copy its lambdas
 	lg.code = g.cls.NewMethod(access, lf.Method+"$default", defaultsDesc(d, types.DefaultBits(f), objMarker))
 	lg.retType = f.Ret

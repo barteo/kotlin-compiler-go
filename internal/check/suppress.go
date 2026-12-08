@@ -2,6 +2,7 @@ package check
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
@@ -27,6 +28,7 @@ func init() {
 		"ABSTRACT_PROPERTY_IN_NON_ABSTRACT_CLASS":           `^abstract property '.*' in non-abstract class `,
 		"ARGUMENT_TYPE_MISMATCH":                            typeMismatch,
 		"ASSIGNMENT_TYPE_MISMATCH":                          typeMismatch,
+		"COMPONENT_FUNCTION_ON_NULLABLE":                    `^operator call '.*' cannot be applied to destructuring of nullable type `,
 		"CONCURRENT_HASH_MAP_CONTAINS_OPERATOR_ERROR":       `^method 'contains' from ConcurrentHashMap may have unexpected semantics`,
 		"CONFLICTING_OVERLOADS":                             `^conflicting overloads: `,
 		"INNER_CLASS_INSIDE_VALUE_CLASS":                    `^value class cannot have inner classes`,
@@ -100,10 +102,12 @@ type suppressRange struct {
 	names    []suppressName
 }
 
-// suppressName is a string that a @Suppress names, and where.
+// suppressName is a string that a @Suppress names, and where. ref
+// marks a name of a constant, whose value resolveSuppressRefs makes name.
 type suppressName struct {
 	name string
 	p    syntax.Pos
+	ref  bool
 }
 
 // errorSuppression is kotlinc's warning about a suppressed error.
@@ -126,13 +130,26 @@ func (c *Checker) suppressErrors() {
 	if len(rs) == 0 {
 		return
 	}
+	c.resolveSuppressRefs(rs)
 	keptW := c.warns[:0]
+	var superArgs []*syntax.Error // TYPE_ARGUMENTS_REDUNDANT_IN_SUPER_QUALIFIER, suppressed
 	for _, w := range c.warns {
 		if !warningSuppressed(w, rs) {
 			keptW = append(keptW, w)
+		} else if w.Name == "TYPE_ARGUMENTS_REDUNDANT_IN_SUPER_QUALIFIER" {
+			superArgs = append(superArgs, w)
 		}
 	}
 	c.warns = keptW
+	for _, s := range superArgs {
+		// As K2, suppressing it at a super qualifier also suppresses it
+		// at those before it in the same class.
+		if d := c.classAt(s.Pos); d != nil {
+			c.warns = slices.DeleteFunc(c.warns, func(w *syntax.Error) bool {
+				return w.Name == s.Name && before(w.Pos, s.Pos) && c.classAt(w.Pos) == d
+			})
+		}
+	}
 	kept := c.errs[:0]
 	for _, e := range c.errs {
 		// An unsupported feature isn't kotlinc's error to suppress.
@@ -193,6 +210,18 @@ func warningSuppressed(w *syntax.Error, rs []suppressRange) bool {
 		}
 	}
 	return false
+}
+
+// classAt returns the innermost of the file's classes whose code holds
+// p, if one does.
+func (c *Checker) classAt(p syntax.Pos) *syntax.ClassDecl {
+	var in *syntax.ClassDecl
+	for _, d := range c.classes {
+		if !before(p, d.P) && !before(d.End, p) && (in == nil || before(in.P, d.P)) {
+			in = d
+		}
+	}
+	return in
 }
 
 func before(a, b syntax.Pos) bool { return a.Line < b.Line || a.Line == b.Line && a.Col < b.Col }
@@ -533,6 +562,11 @@ func suppressStrings(anns []syntax.Annotation) []suppressName {
 			continue
 		}
 		for _, arg := range a.Args {
+			// @Suppress(DIAG) of a const val DIAG = "...".
+			if t, ok := singleToken(arg.Toks); ok && t.Kind == syntax.IDENT {
+				ns = append(ns, suppressName{t.Text, t.Pos, true})
+				continue
+			}
 			// "DEPR" + "ECATION" is a constant too.
 			var cur *suppressName
 			plus := false
@@ -542,7 +576,7 @@ func suppressStrings(anns []syntax.Annotation) []suppressName {
 						if cur != nil && plus {
 							cur.name += lit
 						} else {
-							ns = append(ns, suppressName{lit, t.Pos})
+							ns = append(ns, suppressName{name: lit, p: t.Pos})
 							cur = &ns[len(ns)-1]
 						}
 						plus = false
@@ -557,4 +591,44 @@ func suppressStrings(anns []syntax.Annotation) []suppressName {
 		}
 	}
 	return ns
+}
+
+// singleToken returns the only token of toks but newlines, if it has
+// one.
+func singleToken(toks []syntax.Token) (syntax.Token, bool) {
+	var one syntax.Token
+	n := 0
+	for _, t := range toks {
+		if t.Kind != syntax.NL {
+			one = t
+			n++
+		}
+	}
+	return one, n == 1
+}
+
+// resolveSuppressRefs gives the names of constants that the @Suppress
+// of rs name their values: those of the file's top-level const vals
+// initialized with a String, which kotlinc evaluates. It leaves others
+// naming nothing.
+func (c *Checker) resolveSuppressRefs(rs []suppressRange) {
+	for _, r := range rs {
+		for i := range r.names {
+			if n := &r.names[i]; n.ref {
+				n.name, _ = c.fileConstString(n.name)
+				n.ref = false
+			}
+		}
+	}
+}
+
+// fileConstString returns the value of the file's top-level const val
+// name, if it is initialized with a constant String.
+func (c *Checker) fileConstString(name string) (string, bool) {
+	for _, d := range c.file.Decls {
+		if pd, ok := d.(*syntax.PropDecl); ok && pd.Const && pd.Recv == nil && pd.Name == name && pd.Init != nil {
+			return constString(pd.Init, 0)
+		}
+	}
+	return "", false
 }

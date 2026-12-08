@@ -33,6 +33,14 @@ const XI = 48
 // assertions, refuses to copy an anonymous class without it.
 const XIPublicABI = 128
 
+// XIPreRelease marks a class file of a compilation with a pre-release
+// language feature, which kotlinc's stable releases refuse to read.
+const XIPreRelease = 2
+
+// XINoReflect is the flag kotlinc writes on synthetic classes that
+// kotlin-reflect doesn't see: lambdas' and companion blocks' holders.
+const XINoReflect = 256
+
 // enc appends protobuf fields to b.
 type enc struct{ b []byte }
 
@@ -194,7 +202,62 @@ func encodeD1(b []byte) []string {
 }
 
 // writer encodes messages, with the string table their indices refer to.
-type writer struct{ st *stringTable }
+type writer struct {
+	st *stringTable
+	// reqs are the encoded VersionRequirements of the class's or
+	// package's VersionRequirementTable, which its declarations' version
+	// requirements index, and reqIDs their indices.
+	reqs   [][]byte
+	reqIDs map[string]int
+}
+
+// requirements writes the version requirements rs of a declaration as
+// field 31, indices into the table.
+func (w *writer) requirements(e *enc, rs []VersionRequirement) {
+	for _, r := range rs {
+		var x enc
+		if r.Major < 8 && r.Minor < 16 && r.Patch < 128 {
+			x.int(1, r.Major|r.Minor<<3|r.Patch<<7)
+		} else {
+			x.int(2, r.Major|r.Minor<<8|r.Patch<<16)
+		}
+		if r.Level != RequireError {
+			x.int(3, int(r.Level))
+		}
+		if r.ErrorCode != 0 {
+			x.int(4, r.ErrorCode)
+		}
+		if r.Message != "" {
+			x.int(5, w.st.str(r.Message))
+		}
+		if r.Kind != RequireLanguage {
+			x.int(6, int(r.Kind))
+		}
+		id, ok := w.reqIDs[string(x.b)]
+		if !ok {
+			if w.reqIDs == nil {
+				w.reqIDs = map[string]int{}
+			}
+			id = len(w.reqs)
+			w.reqIDs[string(x.b)] = id
+			w.reqs = append(w.reqs, x.b)
+		}
+		e.int(31, id)
+	}
+}
+
+// requirementTable writes the table of the version requirements written,
+// as field 32, if there are any.
+func (w *writer) requirementTable(e *enc) {
+	if len(w.reqs) == 0 {
+		return
+	}
+	var t enc
+	for _, r := range w.reqs {
+		t.msg(1, r)
+	}
+	e.msg(32, t.b)
+}
 
 func (w *writer) header(k int, msg []byte) Header {
 	stt := w.st.types()
@@ -210,13 +273,13 @@ func (w *writer) header(k int, msg []byte) Header {
 
 // WriteClass encodes a class's metadata (kind 1).
 func WriteClass(c *Class) Header {
-	w := &writer{newStringTable()}
+	w := &writer{st: newStringTable()}
 	return w.header(KindClassFile, w.class(c))
 }
 
 // WritePackage encodes a file facade's metadata (kind 2).
 func WritePackage(p *PackageData) Header {
-	w := &writer{newStringTable()}
+	w := &writer{st: newStringTable()}
 	var e enc
 	for _, f := range p.Funcs {
 		e.msg(3, w.function(f))
@@ -230,6 +293,7 @@ func WritePackage(p *PackageData) Header {
 	if p.ModuleName != "" {
 		e.int(101, w.st.str(p.ModuleName))
 	}
+	w.requirementTable(&e)
 	for _, l := range p.Locals {
 		e.msg(102, w.property(l))
 	}
@@ -261,7 +325,7 @@ const XIInlineLambda = XI | XIPublicABI | 256 | XILocal
 // function, as kotlinc writes it, named <anonymous>, without a JVM
 // signature.
 func WriteLambda(f *Function) Header {
-	w := &writer{newStringTable()}
+	w := &writer{st: newStringTable()}
 	types := make([]*Type, 0, len(f.Params)+1)
 	if f.Recv != nil {
 		types = append(types, f.Recv)
@@ -269,7 +333,10 @@ func WriteLambda(f *Function) Header {
 	for _, p := range f.Params {
 		types = append(types, p.Type)
 	}
-	f.JVM = JVMSig{Name: f.Name, Desc: defaultDesc(types, f.Ret)}
+	if f.JVM.Name == "" {
+		// None, unless given: a serializable lambda's class has invoke's.
+		f.JVM = JVMSig{Name: f.Name, Desc: defaultDesc(types, f.Ret)}
+	}
 	h := w.header(KindSynthetic, w.function(f))
 	h.XI = XILambda
 	return h
@@ -327,6 +394,8 @@ func (w *writer) class(c *Class) []byte {
 	if c.Underlying != nil {
 		e.msg(18, w.typ(c.Underlying))
 	}
+	w.requirements(&e, c.Requirements)
+	w.requirementTable(&e)
 	if c.ModuleName != "" {
 		e.int(101, w.st.str(c.ModuleName))
 	}
@@ -350,6 +419,7 @@ func (w *writer) constructor(k *Constructor) []byte {
 	for _, p := range k.Params {
 		e.msg(2, w.param(p))
 	}
+	w.requirements(&e, k.Requirements)
 	types := make([]*Type, len(k.Params))
 	for i, p := range k.Params {
 		types[i] = p.Type
@@ -391,9 +461,16 @@ func (w *writer) function(f *Function) []byte {
 		x.int(1, w.st.class(a))
 		e.msg(12, x.b)
 	}
+	for _, a := range f.AnnotationArgs {
+		e.msg(12, w.annotation(a))
+	}
 	for _, p := range f.ContextParams {
 		e.msg(13, w.param(p))
 	}
+	if f.CompanionRecv != nil {
+		e.msg(14, w.typ(f.CompanionRecv))
+	}
+	w.requirements(&e, f.Requirements)
 	if c := (Contract{InPlace: f.InPlace, Implies: f.Implies, CondReturns: f.CondReturns, HoldsIn: f.HoldsIn, ResultOf: f.ResultOf, Returned: f.Returned}); !c.empty() {
 		e.msg(32, w.contract(&c))
 	}
@@ -414,7 +491,8 @@ func (w *writer) function(f *Function) []byte {
 	if f.JVM.Name != f.Name {
 		s.int(1, w.st.str(f.JVM.Name))
 	}
-	if d := defaultDesc(types, f.Ret); f.JVM.Desc != d || d == "" {
+	if d := defaultDesc(types, f.Ret); f.JVM.Desc != d || d == "" || f.CompanionRecv != nil {
+		// A companion extension's too, which kotlinc writes.
 		s.int(2, w.st.str(f.JVM.Desc))
 	}
 	if s.b != nil {
@@ -451,6 +529,10 @@ func (w *writer) property(p *Property) []byte {
 	for _, c := range p.ContextParams {
 		e.msg(17, w.param(c))
 	}
+	if p.CompanionRecv != nil {
+		e.msg(18, w.typ(p.CompanionRecv))
+	}
+	w.requirements(&e, p.Requirements)
 	if c := p.GetterContract; c != nil && !c.empty() {
 		e.msg(40, w.contract(c))
 	}
@@ -503,6 +585,7 @@ func (w *writer) typeAlias(a *TypeAlias) []byte {
 	for _, an := range a.Annotations {
 		e.msg(8, w.annotation(an))
 	}
+	w.requirements(&e, a.Requirements)
 	return e.b
 }
 
@@ -557,6 +640,9 @@ func (w *writer) param(p *Param) []byte {
 	e.msg(3, w.typ(p.Type))
 	if p.Vararg != nil {
 		e.msg(4, w.typ(p.Vararg))
+	}
+	if p.EqualityBound != nil {
+		e.msg(9, w.typ(p.EqualityBound))
 	}
 	return e.b
 }
@@ -662,7 +748,34 @@ func (c *Contract) empty() bool {
 // does: see scope.contractOf.
 func (w *writer) contract(ct *Contract) []byte {
 	var c enc
-	cond := func(im Implies) []byte {
+	// cond encodes a condition, a disjunction or a conjunction. As
+	// kotlinc's serializer, which never mixes and_ and or_arguments in
+	// one Expression, a disjunction is its first alternative with the
+	// others as or_arguments, (a || b), but one whose first alternative
+	// is a conjunction has no condition of its own and all of them as
+	// or_arguments, ((a && b) || c); and a conjunction alike, with
+	// and_arguments.
+	var cond func(im Implies) []byte
+	// seq encodes a sequence of alternatives, as field 7, or of parts,
+	// as field 6.
+	seq := func(field int, ims []Implies, nested func(Implies) bool) []byte {
+		var x enc
+		rest := ims
+		if !nested(ims[0]) {
+			x.b, rest = cond(ims[0]), ims[1:]
+		}
+		for _, im := range rest {
+			x.msg(field, cond(im))
+		}
+		return x.b
+	}
+	cond = func(im Implies) []byte {
+		if len(im.Or) > 0 {
+			return seq(7, im.Or, func(alt Implies) bool { return len(alt.And) > 0 })
+		}
+		if len(im.And) > 0 {
+			return seq(6, im.And, func(part Implies) bool { return len(part.Or) > 0 })
+		}
 		var x enc
 		switch {
 		case im.Null:
@@ -675,15 +788,6 @@ func (w *writer) contract(ct *Contract) []byte {
 		x.int(2, im.Param+1)
 		if im.Is != nil {
 			x.msg(4, w.typ(im.Is))
-		}
-		return x.b
-	}
-	// conj encodes a conjunction: the first part, with the others as its
-	// and_arguments.
-	conj := func(ims []Implies) []byte {
-		x := enc{b: cond(ims[0])}
-		for _, im := range ims[1:] {
-			x.msg(6, cond(im))
 		}
 		return x.b
 	}
@@ -720,7 +824,7 @@ func (w *writer) contract(ct *Contract) []byte {
 		var x, eff enc
 		x.int(2, h.Lambda+1)
 		eff.msg(2, x.b)
-		eff.msg(3, conj(h.Conds))
+		eff.msg(3, cond(Implies{And: h.Conds}))
 		eff.int(5, 2) // HOLDSIN_CONDITION
 		c.msg(1, eff.b)
 	}

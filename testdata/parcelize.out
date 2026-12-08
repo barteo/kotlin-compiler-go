@@ -80,6 +80,9 @@ nums: parcelable(p.Nums) serializable(1) int(1) int(3) serializable(2) serializa
 nums nulls: parcelable(p.Nums) serializable(1) int(0) serializable(null)
   read: Nums(1, null, null)
   equal: true, describeContents: 0
+mapped: parcelable(p.Mapped) int(2) int(1) string(a) int(1) string(b) int(2) string(k) int(1) string(v) string(n) int(1) string(null) int(1) int(1) string(c) int(3) serializable(1) serializable(2) serializable(3.5)
+  read: Mapped([a, b], {k=v, n=null}, [c], [1, 2, 3.5])
+  equal: true, describeContents: 0
 raw box: parcelable(p.RawBox) value(Plain(n=1)) int(2) value(Plain(n=2)) value(Plain(n=3))
   read: RawBox(v=Plain(n=1), vs=[Plain(n=2), Plain(n=3)])
   equal: true, describeContents: 0

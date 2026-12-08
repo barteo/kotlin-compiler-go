@@ -33,6 +33,7 @@ func (c *Checker) receiverFor(x *syntax.This) *implicitRecv {
 		return nil
 	}
 	header := c.cls == nil && c.staticCls != nil && c.anon[c.staticCls] != nil
+	sam := c.samThis()
 	for i := len(c.recvs) - 1; i >= 0; i-- {
 		r := &c.recvs[i]
 		switch {
@@ -40,7 +41,7 @@ func (c *Checker) receiverFor(x *syntax.This) *implicitRecv {
 			if r.sym == x.Recv {
 				return r
 			}
-		case x.Label == "" && r.outer && !header:
+		case x.Label == "" && r.outer && !header && !sam:
 			return nil // the object's this
 		case x.Label == "" || x.Label == r.label:
 			return r
@@ -55,6 +56,30 @@ func (c *Checker) receiverFor(x *syntax.This) *implicitRecv {
 		}
 	}
 	return nil
+}
+
+// samThis reports whether the code is that of the object a composable
+// lambda converted to a fun interface is (see composableSAM), whose this
+// is the code around it's.
+func (c *Checker) samThis() bool {
+	if c.cls == nil || !c.cls.Anonymous {
+		return false
+	}
+	d, ok := c.cls.Decl.(*syntax.ClassDecl)
+	return ok && d.SAM
+}
+
+// ownCls returns the class whose members the code names unqualified, as
+// this's: c.cls, but none in the code of the object a composable lambda
+// converted to a fun interface is (see samThis), whose body names the
+// code around's, as the lambda's does: toString() there is the enclosing
+// class's, and a top-level function of the method's name is that
+// function, not the method.
+func (c *Checker) ownCls() *types.ClassSym {
+	if c.samThis() {
+		return nil
+	}
+	return c.cls
 }
 
 // labelReceivers returns the number of receivers that label names, as
@@ -183,6 +208,12 @@ func (c *Checker) thisExpr(x *syntax.This) types.Type {
 		c.errorf(x.P, "UNRESOLVED_LABEL", "unresolved label: %s", x.Label)
 		return types.InvalidType
 	}
+	if x.Label == "" && !x.Class && c.samThis() {
+		// A composable SAM lambda's this, where the code around it has
+		// none.
+		c.errorf(x.P, "NO_THIS", "'this' is not defined in this context")
+		return types.InvalidType
+	}
 	c.captureThis()
 	t := c.cls.This()
 	if n, ok := c.narrowedThis(); ok {
@@ -250,7 +281,7 @@ func recvThis(r *implicitRecv, p syntax.Pos) *syntax.This {
 // It reports false if none has.
 func (c *Checker) recvMember(x *syntax.Ident) (types.Type, bool) {
 	for i := len(c.recvs) - 1; i >= 0; i-- {
-		if c.recvs[i].outer && (c.ownProp(x) || c.headerStaticProp(x.Name)) {
+		if c.recvs[i].outer && (c.ownCls() != nil && c.ownProp(x) || c.headerStaticProp(x.Name)) {
 			return types.InvalidType, false // the object's own
 		}
 		r := &c.recvs[i]
@@ -267,7 +298,7 @@ func (c *Checker) recvMember(x *syntax.Ident) (types.Type, bool) {
 		// So is one whose type is a recursive problem here, y of
 		// private val y = object { val a = y }.
 		if len(c.errs) > n && !(len(c.errs) == n+1 && m.Prop != nil && m.Prop.PrivateToThis && strings.Contains(c.errs[n].Msg, privateToThisMsg)) &&
-			!(m.Prop != nil && allRecursive(c.errs[n:])) {
+			!(m.Prop != nil && allRecursive(c.errs[n:])) && !(m.Getter != nil && allAmbiguous(c.errs[n:])) {
 			c.errs = c.errs[:n]
 			continue
 		}
@@ -276,6 +307,19 @@ func (c *Checker) recvMember(x *syntax.Ident) (types.Type, bool) {
 		return t, true
 	}
 	return types.InvalidType, false
+}
+
+// allAmbiguous reports whether errs are all overload resolution
+// ambiguities: an implicit receiver's extension properties, which take it
+// but none more specifically, are still its, as { TODO() }'s in
+// with({ TODO() }) { p } of (() -> String).p and (() -> Unit).p.
+func allAmbiguous(errs []*syntax.Error) bool {
+	for _, e := range errs {
+		if e.Name != "OVERLOAD_RESOLUTION_AMBIGUITY" {
+			return false
+		}
+	}
+	return true
 }
 
 // allRecursive reports whether errs are all errors of a type checking
@@ -353,7 +397,7 @@ func (c *Checker) recvCall(x *syntax.Call, id *syntax.Ident) bool {
 	var ts []types.Type
 	for i := len(c.recvs) - 1; i >= 0; i-- {
 		r := &c.recvs[i]
-		if r.outer && c.cls != nil && (c.hasFun(c.cls.This(), id.Name, x) || c.ownStaticTakes(id.Name, x)) {
+		if r.outer && c.ownCls() != nil && (c.hasFun(c.cls.This(), id.Name, x) || c.ownStaticTakes(id.Name, x)) {
 			// The object's own, or a static method of its Java
 			// superclass: foo() in an inner class B : A() is A.foo(),
 			// not the outer class's foo(). Unless only its members have
@@ -400,6 +444,9 @@ func (c *Checker) recvCall(x *syntax.Call, id *syntax.Ident) bool {
 				inner = m
 				continue
 			}
+		}
+		if c.extensionsGiveWayToClass(t, id.Name, x) || c.wrongRecvExtsGiveWay(t, id.Name, x) {
+			continue
 		}
 		if !c.extensionsGiveWay(t, id.Name, x) {
 			c.poisonedRecv(r, t, x, id)
@@ -550,6 +597,64 @@ func (c *Checker) extensionsGiveWay(t types.Type, name string, x *syntax.Call) b
 	return len(fs) > 0 && !c.takeTypes(fs, x, c.argTypes(x))
 }
 
+// wrongRecvExtsGiveWay reports whether an implicit receiver of type t,
+// whose only functions that may take call x are generic extensions that
+// can't take it whatever their type arguments (see recvContradicts and
+// recvOutOf),
+// gives way to a top-level function that may take the call: K2 drops a
+// candidate whose receiver doesn't fit its bounds and moves on, so use(f)
+// in with(list) { } is a top-level use(p: Any?), not the standard
+// library's use of a Closeable.
+func (c *Checker) wrongRecvExtsGiveWay(t types.Type, name string, x *syntax.Call) bool {
+	if c.memberFun(t, name, x) || c.hasFunProp(t, name, x) || !c.anyMayTake(c.topFuns(name), x) {
+		return false
+	}
+	found := false
+	for _, cl := range c.extCalleesFor(name, t.Flex(), x) {
+		if !c.mayTake(cl.f, x) {
+			continue
+		}
+		if bad, _ := c.recvContradicts(cl.f, t.Flex(), x.Fun.Pos()); !bad && !c.recvOutOf(cl.f, t.Flex(), x.Fun.Pos()) {
+			return false
+		}
+		found = true
+	}
+	return found
+}
+
+// extensionsGiveWayToClass reports whether a receiver of type t, whose
+// only functions that may take a call are extensions, gives way to the
+// class's members: as K2 moves on from inapplicable candidates, apply(r)
+// in launch { } is the class's apply(result: R), not the standard
+// library's apply on the lambda's CoroutineScope, which takes a block.
+func (c *Checker) extensionsGiveWayToClass(t types.Type, name string, x *syntax.Call) bool {
+	if c.ownCls() == nil || c.memberFun(t, name, x) || c.hasFunProp(t, name, x) || !c.memberFun(c.cls.This(), name, x) {
+		return false
+	}
+	var fs []*types.FunSym
+	for _, cl := range c.extCalleesFor(name, t.Flex(), x) {
+		if !c.mayTake(cl.f, x) {
+			continue
+		}
+		f := cl.f
+		if sub, ok := c.recvTypeArgs(f, t.Flex()); ok && len(sub) > 0 {
+			// Its type parameters as the receiver gives them: apply's
+			// block is a CoroutineScope.() -> Unit there.
+			cp := *f
+			cp.Params = make([]*types.VarSym, len(f.Params))
+			for i, p := range f.Params {
+				v := *p
+				v.Type = sub.Apply(p.Type)
+				cp.Params[i] = &v
+			}
+			f = &cp
+		}
+		fs = append(fs, f)
+	}
+	ts := c.argTypes(x)
+	return len(fs) > 0 && !c.takeTypes(fs, x, ts) && c.membersTake(c.cls.This(), name, x, ts)
+}
+
 // rewriteFun makes m call x's function.
 func (c *Checker) rewriteFun(x *syntax.Call, m syntax.Expr) {
 	c.rewrite(&x.Fun, m)
@@ -568,7 +673,10 @@ func (c *Checker) hasFun(t types.Type, name string, x *syntax.Call) bool {
 		return true
 	}
 	for _, cl := range c.extCalleesFor(name, t.Flex(), x) {
-		if c.mayTake(cl.f, x) {
+		// One whose receiver type doesn't take t isn't, for the extension
+		// property invoked instead: { "" }.f() of a fun (() -> Unit).f()
+		// and a val (() -> String).f: () -> Int.
+		if c.mayTake(cl.f, x) && (cl.f.Recv.K == types.Invalid || c.recvTakes(t.Flex(), cl.f.Recv)) {
 			return true
 		}
 	}
@@ -622,6 +730,12 @@ func (c *Checker) memberFun(t types.Type, name string, x *syntax.Call) bool {
 		}
 		if anyMember[name] && len(x.Args) == map[bool]int{true: 1}[name == "equals"] && (t == types.StringType || t.IsNumeric() || t == types.CharType || t == types.BoolType) {
 			return true // Any's, of a built-in type: "".hashCode()
+		}
+		if t == types.StringType && name == "subSequence" && len(x.Args) == 2 && x.Names == nil {
+			// String's member subSequence(startIndex, endIndex), which the
+			// explicit receiver's call takes too, also without the
+			// standard library's deprecated extension.
+			return true
 		}
 		if cls := c.classOf(t); cls != nil {
 			cls.Ensure()
@@ -793,6 +907,7 @@ func (c *Checker) mayTake(f *types.FunSym, x *syntax.Call) bool {
 		// get<String>(name) isn't a call of a get without type parameters.
 		return false
 	}
+	f = c.ctxView(f, x)
 	amap, ok := mapArgs(f, x)
 	if !ok {
 		return false
@@ -807,6 +922,14 @@ func (c *Checker) mayTake(f *types.FunSym, x *syntax.Call) bool {
 			return false
 		}
 		if p.K == types.Invalid || p.HasParams() || p.HasVars() || isSpread(a) {
+			continue
+		}
+		if lit := c.clArg(a); lit != nil {
+			// A collection literal, as kotlinc resolves it for each
+			// candidate: plusAssign(Set<String>) can't take [1, 2].
+			if !c.clFits(lit, p) {
+				return false
+			}
 			continue
 		}
 		if l, ok := a.(*syntax.IntLit); ok && !l.Unsigned && isUnsigned(p.NonNull()) {
@@ -1082,6 +1205,18 @@ func builtinFun(t types.Type, name string, n int) bool {
 	return t.IsPrimitive() && (name == "equals" && n == 1 || (name == "hashCode" || name == "toString") && n == 0)
 }
 
+// stringExtBuiltin reports whether builtinFun's function name of String
+// is an extension in Kotlin, of kotlin.text, rather than a member: a
+// property of the name in scope, of a function type with a receiver,
+// comes before it.
+func stringExtBuiltin(name string) bool {
+	switch name {
+	case "uppercase", "lowercase", "isEmpty", "toInt", "toCharArray", "substring":
+		return true
+	}
+	return false
+}
+
 // implicitArg passes the implicit receiver to a call of a function value
 // with a receiver that leaves it out: block() for block: A.() -> R, in a
 // lambda whose receiver is an A, is block(this). It passes the context
@@ -1117,12 +1252,17 @@ func (c *Checker) implicitArg(x *syntax.Call, ft types.Type) {
 
 // memberExtFirst reports whether x.f() calls a member of x, or a function
 // f, rather than a property f in scope of function type with a receiver:
-// as in Kotlin, x's members come first, and at the level of a class, its
-// member extensions come before its properties. ktor's DelegatingMutableSet
-// has a convert: To.() -> From property and a Collection<To>.convert()
-// member extension, which elements.convert() calls; clikt calls the
-// transformEach property of an option, the implicit receiver, in an
-// object expression in a class with one too.
+// as in Kotlin, x's members come first, then each level of scope in turn,
+// whose functions come before its properties' invoke. At the level of a
+// class, its member extensions come before its properties; a top-level
+// property of the file's package comes after the package's extensions and
+// those imported by name, but before those of the star and the default
+// imports: val repeat: String.(Int) -> String is invoked by "ab".repeat(3),
+// not kotlin.text's repeat. ktor's DelegatingMutableSet has a convert:
+// To.() -> From property and a Collection<To>.convert() member extension,
+// which elements.convert() calls; clikt calls the transformEach property
+// of an option, the implicit receiver, in an object expression in a class
+// with one too.
 func (c *Checker) memberExtFirst(fn *syntax.Member, x *syntax.Call) bool {
 	rt, ok := c.peekType(fn.X)
 	if lit, isLit := fn.X.(*syntax.IntLit); isLit && !lit.Unsigned {
@@ -1148,7 +1288,13 @@ func (c *Checker) memberExtFirst(fn *syntax.Member, x *syntax.Call) bool {
 	if fn.Name == "equals" {
 		anyArgs = 1
 	}
-	if !types.MayBeNull(rt) && (builtinFun(rt, fn.Name, len(x.Args)) || anyMember[fn.Name] && len(x.Args) == anyArgs) {
+	// Of a written receiver, kotlin.String's members are its own: its JDK
+	// methods, as JDK 11's repeat(int), and kotlin.text's extensions that
+	// builtinFun has come after a property in scope other than the
+	// default imports. With an implicit receiver, which this.f() for f()
+	// is, kotlinc calls kotlin.text's: with("q") { repeat(2) } is "qq".
+	str := rt == types.StringType && fn.Written
+	if !types.MayBeNull(rt) && (builtinFun(rt, fn.Name, len(x.Args)) && !(str && stringExtBuiltin(fn.Name)) || anyMember[fn.Name] && len(x.Args) == anyArgs) {
 		// A built-in member, as String's hashCode(): a local val
 		// hashCode = Z::hashCode doesn't shadow it.
 		return true
@@ -1159,24 +1305,40 @@ func (c *Checker) memberExtFirst(fn *syntax.Member, x *syntax.Call) bool {
 	}
 	if cls != nil && !types.MayBeNull(rt) {
 		cls.Ensure()
-		if slices.ContainsFunc(c.javaMethods(cls, fn.Name), func(f *types.FunSym) bool { return c.mayTake(f, x) }) {
+		ms := c.javaMethods(cls, fn.Name)
+		if str {
+			ms = kotlinStringMembers(ms)
+		}
+		if slices.ContainsFunc(ms, func(f *types.FunSym) bool { return c.mayTake(f, x) }) {
 			return true
 		}
+		// A property of a written receiver whose value can't be invoked
+		// with the arguments gives way, as an inapplicable candidate in
+		// K2: b.style() for a style: B.() -> B in scope and
+		// Notification.Builder's getStyle(), whose Style has no invoke,
+		// is style(b).
 		if p := c.userProp(cls, fn.Name); !cls.External && p != nil {
-			// Unless it is of a function type with a receiver that only
+			// So does one of a function type with a receiver that only
 			// an implicit receiver could pass, which a property of a
-			// written receiver doesn't take (see invokeValue): x.f() is
-			// then the f in scope invoked with x, f(x).
-			return !fn.Written || !c.invokedWithImplicit(p, x)
+			// written receiver doesn't take (see invokeValue).
+			return !fn.Written || !c.invokedWithImplicit(p, x) && c.invokeFits(p, x)
 		}
-		if cls.External && c.hasProp(cls, fn.Name) {
-			return true
+		if cls.External && !str && c.hasProp(cls, fn.Name) {
+			// Not a JDK getter of String's, as isBlank(), which Kotlin's
+			// String doesn't have as a property either.
+			n := len(c.errs)
+			pt, _ := c.propOn(rt, fn.Name)
+			c.errs = c.errs[:n]
+			return c.invokeFitsType(pt, x)
 		}
 	}
 	if c.topExtFuncVar(fn.Name) && c.extPropInvoked(fn, rt, c.classOf(rt.NonNull()), x) {
 		// A top-level val b: Int.() -> Int gives way to an extension
 		// property of the receiver, invoked: 5.b() is val Int.b: () ->
 		// String's, as in K2 (KT-64891).
+		return true
+	}
+	if c.topExtFuncVar(fn.Name) && c.extAtTopVarLevel(fn.Name, rt, x) {
 		return true
 	}
 	if v, vd := c.scope.find(fn.Name); v != nil {
@@ -1193,6 +1355,28 @@ func (c *Checker) memberExtFirst(fn *syntax.Member, x *syntax.Call) bool {
 	}
 	return slices.ContainsFunc(memberExtMethods(c.cls, fn.Name), func(f *types.FunSym) bool {
 		return c.recvFits(rt, f.Recv) && c.recvTakes(rt, f.Recv) && c.mayTake(f, x)
+	})
+}
+
+// extAtTopVarLevel reports whether an extension function name, which
+// x.f() on a receiver of type rt may call, is at the level of scope of
+// the top-level property name or before it, and so comes before its
+// invoke: one imported by name or of the file's package, and for a
+// property of a star or a default import, one of the star imports. The
+// default imports' functions come after a property of any other level.
+func (c *Checker) extAtTopVarLevel(name string, rt types.Type, x *syntax.Call) bool {
+	v := c.topVar1(name)
+	if v == nil {
+		return false
+	}
+	fs := slices.Concat(c.funImports[name], c.userFuns[name], c.funsOf(c.pkg, name))
+	if v != c.userVars[name] && v != c.fileVars[name] && v != c.pkg.Vars[name] && v != c.pkg.PrivateVars[name] {
+		for _, p := range c.userStars {
+			fs = append(fs, c.funsOf(p, name)...)
+		}
+	}
+	return slices.ContainsFunc(fs, func(f *types.FunSym) bool {
+		return f.Ext && c.funVisible(f) && c.recvFits(rt, f.Recv) && c.mayTake(f, x)
 	})
 }
 
@@ -1272,8 +1456,8 @@ func (c *Checker) extFuncVar(name string) (types.Type, bool) {
 			}
 		}
 	}
-	if c.cls != nil {
-		if p := c.userProp(c.cls, name); p != nil {
+	if cls := c.ownCls(); cls != nil {
+		if p := c.userProp(cls, name); p != nil {
 			return prop(p)
 		}
 	}

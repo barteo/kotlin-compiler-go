@@ -2,7 +2,7 @@
 
 ```sh
 bench/kotlin-tests.sh box            # 7,740 box tests, about 20 s after the first clone
-bench/kotlin-tests.sh diagnostics    # 11,558 diagnostics tests, about 45 s
+bench/kotlin-tests.sh diagnostics    # 11,608 diagnostics tests, about 45 s
 ```
 
 The [survey](survey.md) counts the features real code uses, but can't say
@@ -156,7 +156,7 @@ its first module) into `-jvm-default` and `-jvm-target`, removes
 diagnostic markup, and looks for `box()` in the class `kotlinc` puts it
 in. It skips tests for other backends, tests `kotlinc`'s JVM backend
 ignores, and tests that need `LANGUAGE` features, compiler arguments,
-Java sources, or modules with `dependsOn`, and the one test that
+or modules with `dependsOn`, and the one test that
 compiles only against a JDK before 21 (`extensionFunctions/kt475`:
 there `array.last = "5"` assigns the synthetic `val` of JDK 21's
 `ArrayList.getLast()`, which `kotlinc` rejects too). A `LANGUAGE` that
@@ -166,14 +166,35 @@ checkout's `LanguageVersionSettings.kt` (`enum class LanguageFeature`:
 those whose `sinceVersion` is `LATEST_STABLE` or earlier), so
 `+ContextParameters` or `-ForbidParenthesizedLhsInAssignments` changes
 nothing, while a feature still experimental in 2.5 (no `sinceVersion`,
-such as `+CompanionBlocks`), one turned off that is on, or a name that
-isn't a feature skips the test. The test infrastructure also gives
+such as `+ContractSyntaxV2`), one turned off that is on, or a name that
+isn't a feature skips the test. The features `kc` turns on and off as
+`kotlinc` does (`kcFeatures` in `bench/conformance/features.go`: the
+name-based destructuring ones, `ExplicitContextArguments`,
+`ContextSensitiveResolutionUsingExpectedType`, `CompanionBlocks`,
+`CompanionExtensions`, `CollectionLiterals`,
+`CollectionLiteralsBasedAnnotationResolution`, `EagerLambdaAnalysis`,
+`InferThrowableTypeParameterToUpperBound`, `RichErrors` and `StrictEquals`) don't: the harness passes them as
+`-XXLanguage:+Feature` or `-Feature`, to `-kotlinc` too. The test infrastructure also gives
 some directories' tests a feature without a `LANGUAGE` line (its
 `forTestsMatching` blocks, see *Diagnostics tests*); no box test
 directory gets one. `javaDirect/` is skipped (`-Xjava-direct`): those
 are the regression tests of the Java facade over a syntax tree
 (`compiler/java-direct`), whose own test classes run every test with
 `-Xjava-direct`; no directive asks for it.
+
+A test's Java sources are read by `kc` as in the diagnostics tests (see
+*Diagnostics tests*), and those of the last module, which call its
+Kotlin code, are then compiled with `javac` against its classes, into
+the directory `box()` runs from; `javac`'s errors count as linkage
+errors, as they mean that something the Java code calls isn't there.
+`-suite` runs the tests of another directory of `compiler/testData`
+than `codegen/box`, such as `codegen/boxJvm`, whose tests mix Kotlin
+and Java more; `bench/kotlin-tests.sh` checks out
+`codegen/boxJvm/inlineClasses/jvmExposeBoxed` for it. Tests with
+`JVM_EXPOSE_BOXED` are compiled with `-Xjvm-expose-boxed`, and those
+with `API_VERSION`, by both compilers, with `-api-version`; those of an
+API version `kotlinc` 2.5 no longer supports (1.x to 2.1) or of one
+later than its language version are skipped, in both modes.
 
 | Category | What happened |
 |:---|:---|
@@ -262,21 +283,40 @@ Four things differ from the test infrastructure:
   the checker disabled elsewhere, as the test infrastructure has it), and
   skipped where it doesn't (`-Xjava-direct` for `tests/jvm/javaDirect/`,
   see *Box tests*), as are tests with `LANGUAGE` features (but those on
-  by default in Kotlin 2.5) or `IGNORE_FIR_DIAGNOSTICS`. The language
+  by default in Kotlin 2.5, and those `kc` sets with `-XXLanguage`, see
+  *Box tests*) or `IGNORE_FIR_DIAGNOSTICS`. The language
   features include those the infrastructure gives a directory's tests
   without a `LANGUAGE` line, `pathLanguage` in
   `bench/conformance/features.go` (from `BaseDiagnosticConfiguration.kt`'s
-  `forTestsMatching` blocks): `collectionLiterals/` (`+CollectionLiterals`),
-  `contextSensitiveResolutionUsingExpectedType/`
-  (`+ContextSensitiveResolutionUsingExpectedType`), `richErrors/`
-  (`+RichErrors`), `strictEquals/enabled/` (`+StrictEquals`) and
-  `multiplatform/` (`+MultiPlatformProjects`) are experimental in 2.5,
-  so their tests are skipped (*LANGUAGE +Feature (directory)*), while
+  `forTestsMatching` blocks): `multiplatform/` (`+MultiPlatformProjects`)
+  is experimental in 2.5, so its tests are skipped (*LANGUAGE +Feature
+  (directory)*), while `contextSensitiveResolutionUsingExpectedType/`
+  (`+ContextSensitiveResolutionUsingExpectedType`), `collectionLiterals/`
+  (`+CollectionLiterals`), `richErrors/` (`+RichErrors`) and
+  `strictEquals/enabled/` (`+StrictEquals`) run with the feature, which a
+  test's `LANGUAGE` line may turn off again, and
   `crv/`, `crvFull/`, `nestedTypeAliases/` and
   `testsWithStdLib/properties/backingField/` get features on by default. So are `IDE_MODE`
   tests that mark the error form of a diagnostic (such as
   `IMPLICIT_PROPERTY_TYPE_MAKES_BEHAVIOR_ORDER_DEPENDANT_ERROR`), which
   `kotlinc` reports only in the IDE.
+- **Toggled features.** A test with `LANGUAGE_FEATURE_TOGGLED` marks
+  what `kotlinc` reports with the feature on, and its `.disabled.kt`
+  variant what it reports with the feature off. When `kc` sets every
+  toggled feature (`kcFeatures`), the harness runs both, the main file
+  with `-XXLanguage:+Feature` and the variant with `-Feature`. Otherwise
+  it runs the one of Kotlin 2.5's default: the main file when every
+  toggled feature is on by default, the `.disabled.kt` variant when
+  every one is off (or the main file, if it says
+  `LANGUAGE_FEATURE_TOGGLED_IDENTICAL`, the same markup for both), and
+  skips the test when the features are mixed or one isn't a feature.
+- **The JDK.** A test with `JDK_KIND: FULL_JDK_21` runs as one with
+  `FULL_JDK`, since the harness runs on JDK 21; other JDK versions and
+  `MODIFIED_MOCK_JDK` are skipped.
+- **`ALLOW_KOTLIN_PACKAGE`.** A test with the directive is skipped,
+  unless it turns on a feature `kc` toggles (`kcFeatures`): then it
+  runs with `-Xallow-kotlin-package`. These are the `richErrors/`
+  tests, which declare `kotlin.RichError` themselves.
 - **Switched-off backend errors.** A test that switches off
   `CONFLICTING_JVM_DECLARATIONS`, `CONFLICTING_INHERITED_JVM_DECLARATIONS`
   or `ACCIDENTAL_OVERRIDE` with the `DIAGNOSTICS` directive still runs
@@ -298,8 +338,10 @@ declarations, as `kotlinc` does with the test infrastructure's
 `java-sources` directory. There a class is found only in the file its
 name puts it in, `<package's directories>/<Name>.java`: the other classes
 of a file are missing to the Kotlin code (`j+k/differentFilename`,
-`problems/multipleJavaClassesInOneFile`), where given the `.java` files
-themselves, as Gradle passes them, both compilers find them. Like
+`problems/multipleJavaClassesInOneFile`), and `kc` reports
+`MISSING_DEPENDENCY_CLASS` for them as `kotlinc` does, while given the
+`.java` files themselves, as Gradle passes them, both compilers find
+them. Like
 `kotlinc`'s Java parser, `kc` reads past the syntax errors that IntelliJ's
 Java PSI recovers from, leaving out the member, as some tests' malformed
 Java (`public statis void function()`, a parameter of type `?`) needs;
@@ -328,40 +370,62 @@ tests use (`diagnostics/helpers/jsr305_test_annotations`, with
 `third-party/java8-annotations`, whose jSpecify annotations it uses and
 whose JetBrains `@NotNull` and `@Nullable` are type annotations, as its
 markup reads them: `@NotNull String...` makes the elements not null
-(`j+k/jSpecifyWithVarargs.kt`). `kc` has `kotlinc`'s default report
-levels of the annotations and no options to change them, so a test that
-sets one other than the default is skipped: `JSPECIFY_STATE` other than
-`strict`, `JSR305_GLOBAL_REPORT` other than `warn`,
-`JSR305_MIGRATION_REPORT`, `JSR305_SPECIAL_REPORT`,
-`NULLABILITY_ANNOTATIONS` and `ANNOTATIONS_PATH`. So is a test that uses
-`@UnderMigration`, a JSR-305 annotation's own report level, which the
-infrastructure's markup follows but `kotlinc`'s command line doesn't,
-and one that imports Vert.x's or Jakarta's annotations, which the
-infrastructure takes from Maven, not from the checkout.
+(`j+k/jSpecifyWithVarargs.kt`). Both compilers get
+the JSR-305 report levels of `JSR305_GLOBAL_REPORT`,
+`JSR305_MIGRATION_REPORT` and `JSR305_SPECIAL_REPORT` as `-Xjsr305`
+flags (`strict`, `under-migration:warn`, `@MyNonnull:ignore`), and the
+report level of jSpecify's annotations of `JSPECIFY_STATE` as
+`-Xjspecify-annotations` (outside `foreignAnnotationsTests/` too), and
+the report levels of the other annotations of `NULLABILITY_ANNOTATIONS`
+as `-Xnullability-annotations`. A test that sets `ANNOTATIONS_PATH` is
+skipped, as `kc` has no option for it. So is a test that uses
+`@UnderMigration`, a JSR-305 annotation's own report level, with a
+global level other than `warn` and no under-migration level: the
+infrastructure's markup then follows the annotation's own level, but
+`kotlinc`'s command line takes the global level for it. Vert.x's and
+Jakarta's annotations, which the infrastructure takes from Maven, not
+from the checkout, are compiled from stubs with the same targets and
+retention (`bench/conformance/stubs/`).
 
-Some *accepts invalid* tests are out of `kc`'s reach, and stay so.
-`kotlinc` compiles them under the harness too (see the self-check
-below), except for the FIR2IR tests:
+A `RUN_PIPELINE_TILL` before `CODEGEN` makes a test invalid even if it
+marks no error, but not where the test infrastructure of the tag
+doesn't check it, as then it can be stale: `kotlinc` compiles the test.
+At v2.5.0 that is so of every test with `LANGUAGE_FEATURE_TOGGLED`: its
+`.disabled.kt` variant runs without the `PhasedPipelineChecker` and
+copies the main file's directive, and the checker never reports a test
+that passes beyond the phase it names. Later versions check both, and
+moved such tests to `CODEGEN`. These count as invalid only by their
+marks, unless their `DIAGNOSTICS` directive switches an error off; so
+do the tests without the directive that later versions moved to
+`CODEGEN` too (`staleFrontend` in `bench/conformance/diagnostics.go`):
+`j+k/missingTypeOfParameterInFakeOverride_1`, whose frontend accepts
+the missing type of a dependency's dependency, and
+`versionOverloads/valueClassSecondaryConstructor` (KT-87505), which
+`kotlinc` 2.5.0 compiles as `kc` does: a value class's secondary
+constructor gets no version overload, only `constructor-impl` and its
+`$default`. So does
+`callResolution/eagerLambdaAnalysis/propertyContextVsExtensionReceiver`:
+`kotlinc` 2.5.0 compiles it, choosing a context property over an
+extension property of a lambda's receiver. So do
+`callArgumentPosition/shadowedByUnrelatedExtensionCompanionBlocksStarImport`
+(KT-89822) and `jvmRecord/companionBlockMembers` (KT-89457), which
+`kotlinc` 2.5.0 compiles, the record class running as `kc`'s. The
+self-check below puts all 145 such tests the harness runs in the
+category their marks say. `suspendAndSamWithAnonymFun`
+(KT-86325), which crashes `kotlinc` 2.5.0's frontend, is skipped
+(`frontendCrash`). Two `FIR2IR` tests that mark no error count
+as valid too (`backendCrash`):
+`nullableTypes/nullAssertOnTypeWithNullableUpperBound` and
+`safeCallOnTypeWithNullableUpperBound` are valid to the frontend, and
+`kotlinc` 2.5.0's JVM backend crashes on them ("Fake override should
+have at least one overridden descriptor"), which is why they stop at
+`FIR2IR`: no error rejects them. `kc` compiles them, and they run as
+Kotlin says.
+
+Some *accepts invalid* tests are out of `kc`'s reach, and stay so:
 
 - **A directive `kc` doesn't model**: `PROGRESSIVE_MODE`
   (`dataClassInternalConstructorUsageWillBecomeInaccessible`).
-- **The FIR2IR tests that mark no error**:
-  `nullableTypes/nullAssertOnTypeWithNullableUpperBound` and
-  `safeCallOnTypeWithNullableUpperBound` are valid to the frontend, and
-  `kotlinc`'s JVM backend crashes on them, which is why they stop at
-  `FIR2IR`.
-- **A dependency's dependency off the class path**:
-  `j+k/missingTypeOfParameterInFakeOverride_1` marks no error, and
-  `kotlinc` stops it at the frontend only because its backend can't
-  generate the fake override whose parameter type is missing. The
-  harness puts only the modules a module names on its class path, not
-  their dependencies, as the test does, and the frontend accepts it.
-  (Its sibling `_2`, where the missing type keeps a Java method from
-  being implemented, `kc` rejects.)
-
-The other one is `kc`'s own: `regressions/kt334` expects
-`java.lang.Comparable` to be a type of its own, which `kc` takes as
-`kotlin.Comparable` (see [unsupported](unsupported.md)).
 
 ## Checking the harness
 
@@ -386,49 +450,62 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 | Box tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 7,740) | 6,743 | |
-| pass | 6,743 | 100% |
+| run (of 7,740) | 7,056 | |
+| pass | 7,056 | 100% |
 | any other result | 0 | |
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 11,558) | 9,255 | |
-| rejects invalid | 4,808 | 52.0% |
-| accepts valid | 4,439 | 48.0% |
-| rejects valid | 0 | 0.0% |
-| parse/unsupported | 1 | |
-| accepts invalid | 7 | 0.1% |
+| run (of 11,608) | 10,429 | |
+| rejects invalid | 5,551 | 53.2% |
+| accepts valid | 4,875 | 46.7% |
+| rejects valid | 3 | |
+| parse/unsupported | 0 | |
+| accepts invalid | 0 | |
 | crash | 0 | |
 
-`kc` agrees with `kotlinc` on 99.9% of the diagnostics tests it runs,
-and reports 23,832 of the 23,886 expected errors (99.8%) on their lines,
-22,960 of them (96.1%) under the names `kotlinc` gives them (the rest is
-the backlog in
-[diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 4,397 of the 4,462 expected warnings (98.5%), with 23 warnings on
-lines that expect none. It reports 264 errors on lines that expect
-none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
-none of them in tests `kotlinc` compiles.
+`kc` agrees with `kotlinc` on every diagnostics test it runs but three,
+collection literals' that `kotlinc` compiles (see
+[What it doesn't do](unsupported.md)):
+`cfg/contractFromInsideCollectionLiteral`, where a contract's smart cast
+from a literal argument doesn't reach the next argument,
+`stdlibTypes/kt85842`, empty literals in nested lambdas' results, and
+`userTypes/expectedTypeVariableIsLambdaParameter`.
 
-Every box test passes. The tests of the features still experimental in
-Kotlin 2.5 aren't run: those that turn one on with `LANGUAGE`, and
-those of the directories the test infrastructure turns one on for
-(collection literals, 211 tests, context-sensitive resolution, 139,
-strict equality, 59, rich errors and multiplatform projects), as well
-as `tests/jvm/javaDirect/` (16 tests, `-Xjava-direct`). Of the tests
-that are run, 312 count since the harness reads the features on by
-default from `LanguageVersionSettings.kt`: they turn on features of
-Kotlin 2.4 and earlier that the hand-kept lists it had before left out
-(such as `+AllowContractsOnPropertyAccessors`, on since 2.3), or turn
-off experimental ones. `kotlinc` puts all 312 in the category their
-markup says. Most of the failures are among them (see
-[kotlin-2.5-gaps.md](kotlin-2.5-gaps.md)):
+It reports 29,274 of the 29,365 expected errors (99.7%) on their
+lines, 28,255 of them (96.2%) under the names `kotlinc` gives them (the
+rest is the backlog in
+[diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
+and 5,499 of the 5,562 expected warnings (98.9%), with 50 warnings on
+lines that expect none. It reports 440 errors on lines that expect
+none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
+three of them where it rejects a union type in a signature, which
+`kotlinc`'s JVM backend fails on with no error on a line. Three of them
+are in tests `kotlinc` compiles, one in each of the three collection
+literals tests above.
+
+Every box test that runs passes. The tests of the features still
+experimental in Kotlin 2.5 that `kc` can't turn on aren't run: those
+that turn one on with `LANGUAGE`, and those of the directories the test
+infrastructure turns one on for (multiplatform projects), as well
+as `tests/jvm/javaDirect/` (16 tests, `-Xjava-direct`). Those that turn
+on the name-based destructuring features, explicit context arguments,
+context-sensitive resolution, collection literals, rich errors or strict
+equality run with them (`kcFeatures`), as do all 150 diagnostics tests
+of `contextSensitiveResolutionUsingExpectedType/`, 246 of the
+249 of `collectionLiterals/` (the others need a JDK kind or an API
+version the harness doesn't give) and the 11 box tests of
+`collectionLiterals/`. Of the tests that are run, 312 count since the
+harness reads the features on by default from
+`LanguageVersionSettings.kt`: they turn on features of Kotlin 2.4 and
+earlier that the hand-kept lists it had before left out (such as
+`+AllowContractsOnPropertyAccessors`, on since 2.3), or turn off
+experimental ones. `kotlinc` puts all 312 in the category their markup
+says:
 
 - **Rejects valid**: none.
-- **Accepts invalid**: 14 tests, by the errors they expect led by
-  `ARGUMENT_TYPE_MISMATCH` (6) and `UNRESOLVED_REFERENCE` (4).
-- **Parse/unsupported**: a companion block in a test that turns
-  `CompanionBlocks` off (`tests/companionBlocks/implicitInvokeLfDisabled.kt`).
+- **Accepts invalid**: none.
+- **Parse/unsupported**: none.
 
 The committed `.tsv` files serve as a ratchet: a change must make
 `-baseline` report no regressions, and the tests it fixes measure it.
@@ -460,7 +537,9 @@ by cause*), the first of these that applies:
   (`kotlin.math`). The harness reads these names from the standard
   library's file facades' metadata. With no `FULL_JDK`, `kotlinc` has
   the mock JDK, and the error is an `UNRESOLVED_IMPORT` of a package it
-  leaves out (`java.util.function`, `java.util.stream`, `java.time`).
+  leaves out (`java.util.function`, `java.util.stream`, `java.time`), or
+  an `UNRESOLVED_REFERENCE` of a member it leaves out (`parameters`,
+  Java 8's `Method.getParameters()`).
 - *syntax-error*: `kc`'s parser rejected the code, and the error is in
   code that recovery left out. `kc` checks such a file as `psi`, which
   has `kotlinc`'s grammar, parses it, keeping what FIR keeps of the

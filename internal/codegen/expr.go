@@ -339,6 +339,10 @@ func (g *gen) expr(x syntax.Expr) {
 	case *syntax.StringLit:
 		g.stringLit(x)
 	case *syntax.Checked:
+		if x.Delegate != nil {
+			g.loadDelegate(x.Delegate)
+			break
+		}
 		if x.SAM != nil {
 			g.samWrap(x)
 			break
@@ -430,6 +434,7 @@ func (g *gen) ident(x *syntax.Ident) {
 	if f := x.Getter; f != nil {
 		// A property inherited from a Java or Kotlin class.
 		g.loadThis()
+		g.composeArgs(f, nil, nil)
 		g.invokeJava(f, g.thisClass().This())
 		g.coerce(types.JVMRet(f), x.T)
 		return
@@ -631,13 +636,19 @@ func (g *gen) isInstance(t types.Type, cls string) {
 }
 
 // functionArity returns the number of parameters of a function type of
-// the standard library's. As with kotlinc, TypeIntrinsics checks and casts
-// to it, comparing a FunctionBase's arity too.
+// the standard library's, of a composable one's JVM type. As with
+// kotlinc, TypeIntrinsics checks and casts to it, comparing a
+// FunctionBase's arity too.
 func functionArity(t types.Type) (int, bool) {
 	if t.K != types.Class || !t.C.Func || t.C.Suspend || !strings.HasPrefix(t.C.Name, types.KotlinFunctionPackage) {
 		return 0, false
 	}
-	return len(t.C.TypeParams) - 1, true
+	n := len(t.C.TypeParams) - 1
+	if t.C.Composable {
+		// Its JVM type's: with the Composer and the change flags.
+		return n + 1 + types.ChangedInts(n+1), true
+	}
+	return n, true
 }
 
 // as generates x as T and x as? T. A cast to a non-null type throws a
@@ -824,13 +835,13 @@ func (g *gen) global(p *types.VarSym) {
 	case p.Const:
 		g.constProp(p)
 	case p.Lateinit && !p.Private && !p.JvmField:
-		g.code.Invoke(cf.INVOKESTATIC, p.Facade, types.GetterJVM(p), "()"+d) // which checks it
+		g.invokeHost(p.Facade, types.GetterJVM(p), "()"+d, p.InterfaceStatic) // which checks it
 	case g.globalField(p):
 		g.code.FieldInsn(cf.GETSTATIC, p.FieldClass(), p.Name, d)
 		g.lateinit(p)
 	case p.Private:
 		g.shared.access[p] |= 1
-		g.code.Invoke(cf.INVOKESTATIC, p.FieldClass(), privateGetter(p), "()"+d)
+		g.invokeHost(accessorClass(p), privateGetter(p), "()"+d, p.InterfaceStatic)
 		g.lateinit(p)
 	case p.Composable && p.Facade == composablesKt && p.Name == "currentComposer":
 		// An intrinsic: its getter only throws.
@@ -841,7 +852,7 @@ func (g *gen) global(p *types.VarSym) {
 		g.code.Iconst(0)
 		g.code.Invoke(cf.INVOKESTATIC, p.Facade, types.GetterJVM(p), composeGetterDesc(p, "()"+d))
 	default:
-		g.code.Invoke(cf.INVOKESTATIC, p.Facade, types.GetterJVM(p), "()"+d)
+		g.invokeHost(p.Facade, types.GetterJVM(p), "()"+d, p.InterfaceStatic)
 	}
 	g.coerce(ft, p.Type)
 }
@@ -855,7 +866,7 @@ func (g *gen) globalField(p *types.VarSym) bool {
 	if p.Const || p.JvmField {
 		return true
 	}
-	if g.cls.Name != p.FieldClass() || g.publicInline && !p.Private {
+	if !g.inFieldClass(p) || g.publicInline && (!p.Private || p.InterfaceStatic && p.Part != "") {
 		return false
 	}
 	g.forCopies(p, 3)
@@ -1306,11 +1317,13 @@ func (g *gen) member(x *syntax.Member) {
 		// super.p calls the supertype's getter directly.
 		g.superThis(s)
 		if x.Getter != nil {
-			g.invokeSuperBody(s, x.Getter.JVM(), x.Getter.Desc)
+			g.composeArgs(x.Getter, nil, nil)
+			g.invokeSuperBody(s, x.Getter.Owner, x.Getter.JVM(), x.Getter.Desc)
 			g.coerce(types.JVMRet(x.Getter), x.T)
 			return
 		}
-		g.invokeSuperBody(s, types.GetterJVM(x.Prop), "()"+desc(types.GetterType(x.Prop)))
+		g.composeGetterRead(x.Prop)
+		g.invokeSuperBody(s, x.Prop.Owner, types.GetterJVM(x.Prop), composeGetterDesc(x.Prop, "()"+desc(types.GetterType(x.Prop))))
 		g.coerce(types.GetterType(x.Prop), x.T)
 		return
 	}
@@ -1330,6 +1343,16 @@ func (g *gen) member(x *syntax.Member) {
 		if x.EvalX {
 			g.expr(x.X)
 			g.pop(x.X.Type())
+		}
+		if f.Kind == types.Global {
+			// A companion block's property, C.x (see HostCompanionStatics).
+			g.global(f)
+			if x.Cast {
+				g.smartCast(f.Type, x.T) // its explicit backing field's type
+			} else {
+				g.coerce(f.Type, x.T)
+			}
+			return
 		}
 		if f.Constant != nil {
 			g.pushConst(f.Constant, f.Type) // a Java constant, inlined
@@ -1366,11 +1389,11 @@ func (g *gen) member(x *syntax.Member) {
 				g.swapUnder(rt)
 			}
 			g.coerceRecv(rt, f.Recv)
+			g.composeGetterArgs(x, f) // which a copy of a composable getter takes too
 			if b := inlineBody(f, nil); b != nil {
 				g.inline(b, accessorCall(x, f)) // inline-only, of the class path
 				return
 			}
-			g.composeGetterArgs(x, f)
 			g.callMethod(f, f.Owner, f.JVM(), funDesc(f))
 		})
 		return
@@ -1384,9 +1407,7 @@ func (g *gen) member(x *syntax.Member) {
 		}
 		g.safeCall(x, types.JVMRet(f), x.T, func() {
 			g.coerceRecv(rt, f.Recv)
-			if inlineBody(f, nil) == nil {
-				g.composeGetterArgs(x, f)
-			}
+			g.composeGetterArgs(x, f)               // which a copy of a composable getter takes too
 			g.invokeFun(accessorCall(x, f), f, nil) // copied if inline-only
 		})
 		return
@@ -1430,9 +1451,9 @@ func (g *gen) member(x *syntax.Member) {
 		p := x.Prop
 		d := desc(types.FieldType(p))
 		switch {
-		case p.Kind == types.Global && p.Private && g.cls.Name != p.FieldClass():
+		case p.Kind == types.Global && p.Private && !g.inFieldClass(p):
 			g.shared.access[p] |= 1
-			g.code.Invoke(cf.INVOKESTATIC, p.FieldClass(), privateGetter(p), "()"+d)
+			g.invokeHost(accessorClass(p), privateGetter(p), "()"+d, p.InterfaceStatic)
 		case p.Kind == types.Global:
 			g.code.FieldInsn(cf.GETSTATIC, p.FieldClass(), p.Name, d)
 		case p.Private:
@@ -1581,15 +1602,30 @@ func (g *gen) invokeSuper(s *syntax.Super, name, d string) {
 }
 
 // invokeSuperBody calls the body of a property accessor of super s's
-// supertype as invokeSuper does, or, of an interface compiled without JVM
-// default methods, its DefaultImpls class's static method, which takes
-// the receiver first.
-func (g *gen) invokeSuperBody(s *syntax.Super, name, d string) {
-	if s.Cls.HasDefaultImpls() {
-		g.code.Invoke(cf.INVOKESTATIC, s.Cls.Name+"$DefaultImpls", name, "(L"+s.Cls.Name+";"+d[1:])
+// supertype, of owner, as invokeSuper does, or, of an interface compiled
+// without JVM default methods, its DefaultImpls class's static method,
+// which takes the receiver first.
+func (g *gen) invokeSuperBody(s *syntax.Super, owner *types.ClassSym, name, d string) {
+	if impls := superImpls(s, owner); impls != "" {
+		g.code.Invoke(cf.INVOKESTATIC, impls+"$DefaultImpls", name, "(L"+impls+";"+d[1:])
 		return
 	}
 	g.invokeSuper(s, name, d)
+}
+
+// superImpls is the interface whose DefaultImpls class has the body of
+// super s's member of owner, or "": s's own, compiled without JVM default
+// methods, or, as with kotlinc, owner, compiled so, from which s's
+// interface, compiled with them, inherits it and so has no default
+// method to call.
+func superImpls(s *syntax.Super, owner *types.ClassSym) string {
+	switch {
+	case s.Cls.HasDefaultImpls():
+		return s.Cls.Name
+	case s.Cls.Interface && owner != nil && owner != s.Cls && owner.Interface && owner.HasDefaultImpls():
+		return owner.Name
+	}
+	return ""
 }
 
 func (g *gen) args(x *syntax.Call, f *types.FunSym) {
@@ -1622,6 +1658,12 @@ func paramType(f *types.FunSym, j int) types.Type {
 			return t.Nullable() // a Java method's @NonNull Long
 		}
 		return types.Boxed(t)
+	}
+	if f.Desc != "" && types.Unboxed(t) {
+		// A Java method's parameter of a value class type takes the box.
+		if jvm := cf.DescParams(f.Desc); len(jvm) >= len(f.Params) && jvm[len(jvm)-len(f.Params)+j] == "L"+t.C.Name+";" {
+			return types.Boxed(t)
+		}
 	}
 	return t
 }
@@ -1700,8 +1742,18 @@ func (g *gen) valueArgs(x *syntax.Call, f *types.FunSym) argMask {
 	// f(1, 2, b = x, a = y) evaluates 1 and 2 before x.
 	stored := map[int]int{} // argument: local
 	varargs := -1           // the array's local
+	for i, a := range x.Args {
+		if slot, ok := g.preArgs[a]; ok {
+			// Evaluated before an explicit context argument.
+			stored[i] = slot
+			delete(g.preArgs, a)
+		}
+	}
 	if !inOrder(x.ArgMap) {
 		for i, a := range x.Args {
+			if _, ok := stored[i]; ok {
+				continue
+			}
 			p := f.Params[x.ArgMap[i]]
 			if p.Vararg {
 				if varargs < 0 {
@@ -1893,7 +1945,7 @@ func (g *gen) invokeStatic(owner string, f *types.FunSym, mask argMask, iface bo
 	case !mask.any():
 		g.callStatic(f, owner, name, d)
 	default:
-		g.code.Invoke(cf.INVOKESTATIC, owner, name, d)
+		g.invokeHost(owner, name, d, f.InterfaceStatic)
 	}
 }
 
@@ -2062,12 +2114,17 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 	if m, ok := x.Fun.(*syntax.Member); ok {
 		if s, ok := m.X.(*syntax.Super); ok {
 			f := x.Sym
+			if sf := g.superBridge(s.Cls, f); sf != nil {
+				// The superclass's bridge of the interface member, which
+				// its erased one calls virtually.
+				f = sf
+			}
 			g.superThis(s)
 			g.contextArgs(x, f)
 			g.callArgs(x, f)
-			if s.Cls.HasDefaultImpls() && !f.Abstract {
+			if impls := superImpls(s, f.Owner); impls != "" && !f.Abstract {
 				// The body in the interface's DefaultImpls class.
-				g.code.Invoke(cf.INVOKESTATIC, s.Cls.Name+"$DefaultImpls", f.JVM(), "(L"+s.Cls.Name+";"+funDesc(f)[1:])
+				g.code.Invoke(cf.INVOKESTATIC, impls+"$DefaultImpls", f.JVM(), "(L"+impls+";"+funDesc(f)[1:])
 			} else {
 				g.invokeSuper(s, f.JVM(), funDesc(f))
 			}
@@ -2148,14 +2205,15 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 		f := x.Sym
 		m := x.Fun.(*syntax.Member)
 		rt := m.T
-		if !m.Safe {
+		under := m.Safe || x.CtxAt != nil // the receiver is evaluated first
+		if !under {
 			if !f.Static {
 				g.dispatch(m, f.Owner)
 			}
 			g.contextArgs(x, f)
 		}
 		g.safeCall(m, types.JVMRet(f), x.T, func() {
-			if m.Safe {
+			if under {
 				// This goes below the receiver, unboxed if primitive.
 				if !f.Static {
 					g.dispatch(m, f.Owner)
@@ -2182,11 +2240,12 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 		f := x.Sym
 		m := x.Fun.(*syntax.Member)
 		rt := m.T
-		if !m.Safe {
+		under := m.Safe || x.CtxAt != nil // the receiver is evaluated first
+		if !under {
 			g.contextArgs(x, f)
 		}
 		g.safeCall(m, types.JVMRet(f), x.T, func() {
-			if m.Safe {
+			if under {
 				g.contextsUnder(x, f, m.X.Type().NonNull())
 			}
 			g.coerceRecv(rt, f.Recv)
@@ -2255,7 +2314,7 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 			g.builtinMember(x, rt)
 		})
 
-	case x.Ctor != nil && x.Ctor.KotlinAnnotation():
+	case x.Ctor != nil && (x.Ctor.KotlinAnnotation() || javaAnnotationClass(x.Ctor)):
 		g.annotationNew(x)
 
 	case x.Ctor != nil && x.Ctor.Value:
@@ -2302,7 +2361,20 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 			owner = m.Static
 		}
 		g.contextArgs(x, f)
-		g.invokeStatic(owner.Name, f, g.callArgs(x, f), owner.Interface)
+		mask := g.callArgs(x, f)
+		if b := inlineBody(f, mask); b != nil && f.CompanionBlock {
+			// A library's inline companion block function: copied, as a
+			// top-level one is (see invokeFun).
+			if mask.any() {
+				g.pushMask(mask, types.DefaultBits(f))
+			}
+			g.inline(b, x)
+			if f.Suspend {
+				g.inlinedSuspend(x)
+			}
+		} else {
+			g.invokeStatic(owner.Name, f, mask, owner.Interface)
+		}
 		g.coerce(types.JVMRet(f), x.T)
 
 	case x.Sym.Owner != nil && x.Sym.Owner.External:
@@ -2327,6 +2399,14 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 				// an inline member with reified type parameters, copied.
 				g.contextArgs(x, f)
 				g.invokeFun(x, f, g.callArgs(x, f))
+				return
+			}
+			if f.SelfStatic {
+				// The serialization plugin's write$Self of a superclass
+				// from another module: a static method that takes the
+				// instance first.
+				g.callArgs(x, f)
+				g.code.Invoke(cf.INVOKESTATIC, f.Owner.Name, f.Name, "(L"+f.Owner.Name+";"+f.Desc[1:])
 				return
 			}
 			g.boxReceiver(m.T)
@@ -2401,8 +2481,65 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 // contextArgs pushes the context arguments of call x of f, which takes
 // them first.
 func (g *gen) contextArgs(x *syntax.Call, f *types.FunSym) {
+	if x.CtxAt != nil {
+		g.explicitContextArgs(x, f)
+		return
+	}
 	for i, a := range x.Ctx {
 		g.argAs(a, f.Contexts[i].Type)
+	}
+}
+
+// explicitContextArgs pushes the context arguments of call x of f, some
+// of which it passes by name, f(v, c = x) (see syntax.Call.CtxAt): those
+// and the value arguments written before them are evaluated first, in the
+// order written, into locals; valueArgs then takes the value arguments
+// from theirs (preArgs). An argument of a vararg parameter is evaluated
+// with the others, where valueArgs evaluates it, and so are all those of
+// a copy of the program's inline function, whose parameters take them
+// (see inlineBody).
+func (g *gen) explicitContextArgs(x *syntax.Call, f *types.FunSym) {
+	last := -1
+	for _, at := range x.CtxAt {
+		last = max(last, at)
+	}
+	copied := syntax.SourceInline(f) != nil
+	slots := make([]int, len(x.Ctx))
+	vi := 0 // the next value argument
+	for pos := 0; pos <= last; pos++ {
+		if k := slices.Index(x.CtxAt, pos); k >= 0 {
+			t := f.Contexts[k].Type
+			g.argAs(x.Ctx[k], t)
+			slots[k] = g.code.AllocLocal(paramDesc(t))
+			g.code.Local(storeOp(t), slots[k])
+			continue
+		}
+		if vi >= len(x.Args) {
+			continue
+		}
+		i := vi
+		vi++
+		j := x.ArgMap[i]
+		p := f.Params[j]
+		if p.Vararg || copied {
+			continue
+		}
+		if g.preArgs == nil {
+			g.preArgs = map[syntax.Expr]int{}
+		}
+		g.argAs(x.Args[i], paramType(f, j))
+		slot := g.code.AllocLocal(paramDesc(p.Type))
+		g.code.Local(storeOp(p.Type), slot)
+		g.preArgs[x.Args[i]] = slot
+	}
+	for k, a := range x.Ctx {
+		t := f.Contexts[k].Type
+		if x.CtxAt[k] < 0 {
+			g.argAs(a, t)
+			continue
+		}
+		g.code.Local(loadOp(t), slots[k])
+		g.code.Retire(slots[k])
 	}
 }
 
@@ -2832,25 +2969,38 @@ func (g *gen) jump(x *syntax.Jump) {
 		} else if x.X != nil {
 			g.exprAs(x.X, t)
 		}
+		if x.ToMarker && g.code.Reachable() {
+			defer g.toMarker(g.compose.marker)()
+		}
+		ended := false // the composable code's groups
 		if g.hasFinally(0) && g.code.Reachable() {
 			tmp := -1
 			if size(t) > 0 && (x.X != nil || !inLambda) {
 				tmp = g.code.AllocLocal(desc(t))
 				g.code.Local(storeOp(t), tmp)
 			}
-			g.leaveTries(0)
+			ended = g.leaveGrouped(0, 0, !inLambda)
 			if tmp >= 0 {
 				g.code.Local(loadOp(t), tmp)
 				g.code.Retire(tmp)
 			}
 		}
 		if inLambda {
+			if ended {
+				saved := g.compose.groups
+				g.compose.groups = nil
+				defer func() { g.compose.groups = saved }()
+			}
 			g.lambdaFinish()
 			return
 		}
 		if g.valueCtor {
 			g.loadThis() // a value class's constructor returns the value
 			t = g.owner.Underlying.Type
+		}
+		if ended {
+			g.code.Op(returnOp(t))
+			return
 		}
 		g.ret(t)
 	case syntax.BREAK, syntax.CONTINUE:
@@ -2859,12 +3009,14 @@ func (g *gen) jump(x *syntax.Jump) {
 			i--
 		}
 		loop := g.loops[i]
-		g.leaveTries(g.loopTries(i))
+		ended := g.leaveGrouped(g.loopTries(i), loop.groups, false)
 		if g.code.Reachable() && g.code.Depth() < loop.depth {
 			panic("a break or continue leaves an inlined function whose code spilled the stack")
 		}
 		g.code.PopTo(loop.depth) // values an inlined lambda's code left
-		g.endGroups(loop.groups)
+		if !ended {
+			g.endGroups(loop.groups)
+		}
 		if x.Kind == syntax.BREAK {
 			g.code.Jump(cf.GOTO, loop.brk)
 		} else {
