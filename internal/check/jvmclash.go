@@ -54,24 +54,30 @@ func (c *Checker) classMembers(d *syntax.ClassDecl) []jvmMember {
 			out = c.propMembers(out, cp.PropSym, cp.Visibility == syntax.Private, cp.Start(cp.P), cp.Start(cp.P), cp.Start(cp.P))
 		}
 	}
-	for _, m := range d.Members {
-		switch m := m.(type) {
-		case *syntax.FunDecl:
-			if m.Sym != nil && !m.Expect {
-				out = c.funMembers(out, m, cls)
-			}
-		case *syntax.PropDecl:
-			if m.Sym == nil || m.Expect {
-				continue
-			}
-			if m.Recv == nil {
-				pos, gp, sp := propPositions(m)
-				out = c.propMembers(out, m.Sym, m.Visibility == syntax.Private, pos, gp, sp)
-			} else if m.Getter != nil && m.Getter.Sym != nil {
-				out = extPropMembers(out, m)
+	var members func(ms []syntax.Decl)
+	members = func(ms []syntax.Decl) {
+		for _, m := range ms {
+			switch m := m.(type) {
+			case *syntax.FunDecl:
+				if m.Sym != nil && !m.Expect {
+					out = c.funMembers(out, m, cls)
+				}
+			case *syntax.PropDecl:
+				if m.Sym == nil || m.Expect {
+					continue
+				}
+				if m.Recv == nil {
+					pos, gp, sp := propPositions(m)
+					out = c.propMembers(out, m.Sym, m.Visibility == syntax.Private, pos, gp, sp)
+				} else if m.Getter != nil && m.Getter.Sym != nil {
+					out = extPropMembers(out, m)
+				}
+			case *syntax.CompanionBlock:
+				members(m.Members) // statics of the class
 			}
 		}
 	}
+	members(d.Members)
 	for _, dl := range d.Delegated {
 		f := dl.Sym
 		if f == nil {
@@ -532,6 +538,11 @@ func (c *Checker) classClashes(d *syntax.ClassDecl) {
 		return
 	}
 	own := c.classMembers(d)
+	if comp := cls.Companion; comp != nil && len(companionBlocks(d)) > 0 {
+		// The static copies of the companion object's @JvmStatic
+		// members, which clash with its companion blocks' statics.
+		own = append(own, c.jvmStaticCopies(comp)...)
+	}
 	c.sameContainer(own)
 	c.copiedFieldClashes(d)
 	if c.bigArityFuns(cls) {
@@ -995,4 +1006,32 @@ func (c *Checker) mixedOverrideClash(cls *types.ClassSym, m *jvmMember) bool {
 	c.errorf(m.pos, "ACCIDENTAL_OVERRIDE_CLASH_BY_JVM_SIGNATURE", "this function accidentally overrides both '%s' defined in '%s' and %s '%s' defined in '%s' from JVM point of view because of mixed Java/Kotlin hierarchy",
 		plain.Name, plain.Owner.DisplayName(), kind, special.Name, special.Owner.DisplayName())
 	return true
+}
+
+// jvmStaticCopies returns the static methods that companion object comp's
+// @JvmStatic functions and properties add to its outer class.
+func (c *Checker) jvmStaticCopies(comp *types.ClassSym) []jvmMember {
+	cd, ok := comp.Decl.(*syntax.ClassDecl)
+	if !ok {
+		return nil
+	}
+	var out []jvmMember
+	for _, m := range cd.Members {
+		n := len(out)
+		switch m := m.(type) {
+		case *syntax.FunDecl:
+			if m.Sym != nil && m.Find("", "JvmStatic") != nil && m.Visibility != syntax.Private {
+				out = c.funMembers(out, m, comp)
+			}
+		case *syntax.PropDecl:
+			if m.Sym != nil && m.Recv == nil && m.Find("", "JvmStatic") != nil && m.Visibility != syntax.Private {
+				pos, gp, sp := propPositions(m)
+				out = c.propMembers(out, m.Sym, false, pos, gp, sp)
+			}
+		}
+		for i := n; i < len(out); i++ {
+			out[i].static = true
+		}
+	}
+	return out
 }

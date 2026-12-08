@@ -50,6 +50,8 @@ var kcFeatures = map[string]bool{
 	"ContextSensitiveResolutionUsingExpectedType":              true,
 	"EagerLambdaAnalysis":                                      true,
 	"InferThrowableTypeParameterToUpperBound":                  true,
+	"CompanionBlocks":                                          true,
+	"CompanionExtensions":                                      true,
 }
 
 // kcToggles reports whether kc can set the LANGUAGE directive's value f,

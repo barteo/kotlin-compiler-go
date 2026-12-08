@@ -169,7 +169,7 @@ func (m *metroAnalysis) options(opts map[string]string) error {
 			case "NONE":
 				m.plan.noCompanions = true
 			case "COMPANION_BLOCK", "COMPATIBILITY":
-				// kc has no -Xcompanion-blocks, without which Metro refuses them.
+				// Metro's error without -Xcompanion-blocks: kc doesn't generate companion blocks yet.
 				return fmt.Errorf("companion-mode=%s requires -Xcompanion-blocks or -Xcompanion-blocks-and-extensions.", strings.ToLower(strings.ReplaceAll(mode, "_", "-")))
 			default:
 				return fmt.Errorf("Metro option %s=%s is not supported", key, v)

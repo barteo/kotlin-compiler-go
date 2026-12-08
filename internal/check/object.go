@@ -258,6 +258,14 @@ func objectValue(x syntax.Expr, obj *types.ClassSym) types.Type {
 	return t
 }
 
+// implicitObject is objectIdent for an object that is an implicit
+// receiver, Companion in f() for Companion.f(): not written.
+func implicitObject(obj *types.ClassSym, p syntax.Pos) *syntax.Ident {
+	id := objectIdent(obj, p)
+	id.Implicit = true
+	return id
+}
+
 // objectIdent returns an expression for an object used as a value.
 func objectIdent(obj *types.ClassSym, p syntax.Pos) *syntax.Ident {
 	id := &syntax.Ident{Name: obj.DisplayName()}
@@ -270,6 +278,9 @@ func objectIdent(obj *types.ClassSym, p syntax.Pos) *syntax.Ident {
 // receiver: the companions of the classes the code is in, and the
 // objects it is nested in, innermost first.
 func (c *Checker) scopeObjects() []*types.ClassSym {
+	if c.inCompanionExt {
+		return nil // a companion extension's body
+	}
 	var out []*types.ClassSym
 	for _, k := range c.enclosingClasses() {
 		if k != c.cls && k.Object {
@@ -309,7 +320,7 @@ func (c *Checker) objectHasProp(name string) bool {
 // A is Companion.n. It reports false if no such object has one.
 func (c *Checker) objectMember(x *syntax.Ident) (types.Type, bool) {
 	for _, obj := range c.scopeObjects() {
-		m := &syntax.Member{X: objectIdent(obj, x.P), Name: x.Name}
+		m := &syntax.Member{X: implicitObject(obj, x.P), Name: x.Name}
 		m.P = x.P
 		n := len(c.errs)
 		t := c.expr(m, noWant)
@@ -490,7 +501,10 @@ func (c *Checker) hasStatic(cls *types.ClassSym, name string) bool {
 		return false
 	}
 	cls.Ensure()
-	return c.staticFieldOf(cls, name) != nil || name == "entries" && cls.Entries != nil
+	if f := c.staticFieldOf(cls, name); f != nil {
+		return !f.CompanionBlock || c.blockStaticSeen(cls, name)
+	}
+	return name == "entries" && cls.Entries != nil
 }
 
 // staticFieldOf returns a class's static field named name, or nil. A
@@ -545,6 +559,9 @@ func (c *Checker) visibleStaticFields(cls *types.ClassSym, name string) []*types
 // field. One field reached along two paths is one.
 func staticFields(cls *types.ClassSym, name string) []*types.VarSym {
 	cls.Ensure()
+	if ps := cls.StaticProps[name]; len(ps) > 0 {
+		return ps[:1] // a companion block's property
+	}
 	if f := cls.Fields[name]; f != nil {
 		return []*types.VarSym{f}
 	}
@@ -598,11 +615,15 @@ func isJavaClass(cls *types.ClassSym) bool {
 // directly isn't in it, but one a Java superclass inherits is. The first
 // Java superclass's static scope has all those above it.
 func (c *Checker) inheritedStatic(x *syntax.Ident) (types.Type, bool) {
-	for k := c.cls; k != nil; k = k.Outer {
+	k := c.cls
+	if k == nil && c.inCompanionExt {
+		k = c.staticCls // a companion extension's: J.field in companion fun J.f()
+	}
+	for ; k != nil; k = k.Outer {
 		for s := k; s != nil; s = s.Super {
 			java := isJavaClass(s)
 			if fs := c.visibleStaticFields(s, x.Name); len(fs) > 0 {
-				id := &syntax.Ident{Name: s.DisplayName()}
+				id := &syntax.Ident{Name: s.DisplayName(), Implicit: true}
 				id.P = x.P
 				m := &syntax.Member{X: id, Name: x.Name}
 				m.P = x.P
@@ -628,9 +649,12 @@ func (c *Checker) staticInScope(name string) *types.ClassSym {
 	companionHas := func(k *types.ClassSym) bool {
 		return !k.External && k.Companion != nil && len(c.javaMethods(k.Companion, name)) > 0
 	}
-	for k := c.cls; k != nil; k = k.Outer {
-		if !k.External && len(k.Statics[name]) > 0 {
+	for k := c.firstEnclosing(); k != nil; k = c.nextEnclosing(k) {
+		if !k.External && len(k.Statics[name]) > 0 && c.blockStaticSeen(k, name) {
 			return k
+		}
+		if isJavaClass(k) && len(javaStatics(k, name)) > 0 {
+			return k // in a companion extension of Java class k
 		}
 		if companionHas(k) {
 			return nil
@@ -641,6 +665,9 @@ func (c *Checker) staticInScope(name string) *types.ClassSym {
 		for s := k.Super; s != nil; s = s.Super {
 			if s.Ensure(); java == nil && isJavaClass(s) {
 				java = s
+			}
+			if java == nil && hasBlockStatic(s.Statics[name]) && c.blockStaticSeen(s, name) {
+				return s // a Kotlin superclass's companion block member
 			}
 			if s.External && s.KotlinName == "" && len(s.Statics[name]) > 0 {
 				if java != nil {

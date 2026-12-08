@@ -47,9 +47,13 @@ func TestLanguageSkip(t *testing.T) {
 		{"// LANGUAGE: +JvmEnhancedBridges +SkipHiddenObjectsInResolution\n", ""},
 		{"// LANGUAGE: +UnnamedLocalVariables +AllowReturnsResultOfContract\n", ""},
 		{"// LANGUAGE: -UnnamedLocalVariables\n", "LANGUAGE"},
-		// Experimental in 2.5, as CompanionBlocksAndExtensions' halves.
-		{"// LANGUAGE: +CompanionBlocks\n", "LANGUAGE"},
-		{"// LANGUAGE: +CompanionExtensions\n", "LANGUAGE"},
+		// Experimental in 2.5.
+		{"// LANGUAGE: +MultiPlatformProjects\n", "LANGUAGE"},
+		{"// LANGUAGE: -MultiPlatformProjects\n", ""},
+		// Experimental in 2.5, as CompanionBlocksAndExtensions' halves,
+		// but kc turns them on (kcFeatures).
+		{"// LANGUAGE: +CompanionBlocks\n", ""},
+		{"// LANGUAGE: +CompanionBlocks +CompanionExtensions\n", ""},
 		{"// LANGUAGE: -CompanionBlocks\n", ""},
 		// Experimental in 2.5, but kc turns them on (kcFeatures).
 		{"// LANGUAGE: +NameBasedDestructuring +DeprecateNameMismatchInShortDestructuringWithParentheses +EnableNameBasedDestructuringShortForm\n", ""},
@@ -136,11 +140,11 @@ func TestToggledSkip(t *testing.T) {
 		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: ExplicitContextArguments\n", true, ""},
 		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: ExplicitContextArguments\n", true, ""},
 		// Both off: the variant has them as kc does.
-		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: CompanionBlocks\n// LANGUAGE_FEATURE_TOGGLED: CompanionExtensions\n", true, ""},
+		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: CollectionLiterals\n// LANGUAGE_FEATURE_TOGGLED: MultiPlatformProjects\n", true, ""},
 		// One on and one off: neither file.
-		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: UnnamedLocalVariables\n// LANGUAGE_FEATURE_TOGGLED: CompanionBlocks\n", true, "LANGUAGE_FEATURE_TOGGLED"},
-		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: UnnamedLocalVariables\n// LANGUAGE_FEATURE_TOGGLED: CompanionBlocks\n", false, "LANGUAGE_FEATURE_TOGGLED"},
-		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: UnnamedLocalVariables\n// LANGUAGE_FEATURE_TOGGLED: CompanionBlocks\n// LANGUAGE_FEATURE_TOGGLED_IDENTICAL\n", true, ""},
+		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: UnnamedLocalVariables\n// LANGUAGE_FEATURE_TOGGLED: CollectionLiterals\n", true, "LANGUAGE_FEATURE_TOGGLED"},
+		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: UnnamedLocalVariables\n// LANGUAGE_FEATURE_TOGGLED: CollectionLiterals\n", false, "LANGUAGE_FEATURE_TOGGLED"},
+		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: UnnamedLocalVariables\n// LANGUAGE_FEATURE_TOGGLED: CollectionLiterals\n// LANGUAGE_FEATURE_TOGGLED_IDENTICAL\n", true, ""},
 		// Features kc turns on and off: both files, with them on and off.
 		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: EnableNameBasedDestructuringShortForm\n", true, ""},
 		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: EnableNameBasedDestructuringShortForm\n", true, ""},
@@ -188,7 +192,10 @@ func TestLanguageFlags(t *testing.T) {
 		{"diagnostics/tests/a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: EnableNameBasedDestructuringShortForm\n", nil},
 		{"diagnostics/tests/a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: NameBasedDestructuring\n", []string{"-XXLanguage:-NameBasedDestructuring"}},
 		// The default variant of a feature kc can't turn on runs as is.
-		{"diagnostics/tests/a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: CompanionBlocks\n", nil},
+		{"diagnostics/tests/a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: CollectionLiterals\n", nil},
+		// Companion blocks and extensions, which kc turns on and off.
+		{"diagnostics/tests/a.kt", "// LANGUAGE_FEATURE_TOGGLED: CompanionBlocks\n// LANGUAGE_FEATURE_TOGGLED: CompanionExtensions\n", []string{"-XXLanguage:+CompanionBlocks", "-XXLanguage:+CompanionExtensions"}},
+		{"diagnostics/tests/a.kt", "// LANGUAGE: +CompanionBlocks +CompanionExtensions\n// LANGUAGE: -CompanionBlocks -CompanionExtensions\n", nil},
 		// A directory's feature, which the test's LANGUAGE turns off again.
 		{"diagnostics/tests/contextSensitiveResolutionUsingExpectedType/a.kt", "", []string{"-XXLanguage:+ContextSensitiveResolutionUsingExpectedType"}},
 		{"diagnostics/tests/contextSensitiveResolutionUsingExpectedType/a.kt", "// LANGUAGE: -ContextSensitiveResolutionUsingExpectedType\n", nil},

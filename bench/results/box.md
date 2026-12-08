@@ -2,11 +2,11 @@
 
 The box tests of JetBrains/kotlin v2.5.0 (`compiler/testData/codegen/box`), each compiled by kc and run: its `box()` must return `"OK"`. `bench/kotlin-tests.sh box` writes this file, and [docs/conformance.md](../../docs/conformance.md) explains it.
 
-Of 7740 test files, 788 are skipped and 6952 run. 6952 pass (100.0%).
+Of 7740 test files, 709 are skipped and 7031 run. 7031 pass (100.0%).
 
 | Result | Tests | Share |
 |:---|---:|---:|
-| pass | 6952 | 100.0% |
+| pass | 7031 | 100.0% |
 | parse/unsupported | 0 | 0.0% |
 | check error | 0 | 0.0% |
 | crash | 0 | 0.0% |
@@ -23,7 +23,7 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 
 | Reason | Tests | Examples |
 |:---|---:|:---|
-| `LANGUAGE` | 434 | `annotations/instances/multiplatformInstantiation.kt`, `arithmetic/division.kt` |
+| `LANGUAGE` | 355 | `annotations/instances/multiplatformInstantiation.kt`, `arithmetic/division.kt` |
 | `TARGET_BACKEND: WASM` | 121 | `casts/kt73931.kt`, `casts/wasmCastMessages.kt` |
 | `IGNORE_BACKEND: JVM_IR` | 54 | `binaryOp/call.kt`, `binaryOp/callNullable.kt` |
 | `TARGET_BACKEND: JS_IR, JS_IR_ES6` | 37 | `builtins/stringTemplateWithValueOf.kt`, `casts/functions/isFunKSmallJS.kt` |
@@ -46,9 +46,9 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | Directory | Run | Pass | Unsupported | Check error | Crash | Bad bytecode | Wrong |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | ranges | 823 | 823 | 0 | 0 | 0 | 0 | 0 |
-| inlineClasses | 788 | 788 | 0 | 0 | 0 | 0 | 0 |
+| inlineClasses | 789 | 789 | 0 | 0 | 0 | 0 | 0 |
 | coroutines | 515 | 515 | 0 | 0 | 0 | 0 | 0 |
-| callableReference | 311 | 311 | 0 | 0 | 0 | 0 | 0 |
+| callableReference | 312 | 312 | 0 | 0 | 0 | 0 | 0 |
 | controlStructures | 222 | 222 | 0 | 0 | 0 | 0 | 0 |
 | inference | 209 | 209 | 0 | 0 | 0 | 0 | 0 |
 | delegatedProperty | 155 | 155 | 0 | 0 | 0 | 0 | 0 |
@@ -56,7 +56,7 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | inline | 140 | 140 | 0 | 0 | 0 | 0 | 0 |
 | properties | 125 | 125 | 0 | 0 | 0 | 0 | 0 |
 | classes | 121 | 121 | 0 | 0 | 0 | 0 | 0 |
-| objects | 117 | 117 | 0 | 0 | 0 | 0 | 0 |
+| objects | 120 | 120 | 0 | 0 | 0 | 0 | 0 |
 | closures | 108 | 108 | 0 | 0 | 0 | 0 | 0 |
 | functions | 106 | 106 | 0 | 0 | 0 | 0 | 0 |
 | when | 106 | 106 | 0 | 0 | 0 | 0 | 0 |
@@ -67,10 +67,11 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | compileKotlinAgainstKotlin | 79 | 79 | 0 | 0 | 0 | 0 | 0 |
 | regressions | 78 | 78 | 0 | 0 | 0 | 0 | 0 |
 | contextParameters | 74 | 74 | 0 | 0 | 0 | 0 | 0 |
+| companionBlocksAndExtensions | 71 | 71 | 0 | 0 | 0 | 0 | 0 |
 | multiDecl | 69 | 69 | 0 | 0 | 0 | 0 | 0 |
 | casts | 68 | 68 | 0 | 0 | 0 | 0 | 0 |
 | diagnostics | 61 | 61 | 0 | 0 | 0 | 0 | 0 |
-| evaluate | 56 | 56 | 0 | 0 | 0 | 0 | 0 |
+| evaluate | 57 | 57 | 0 | 0 | 0 | 0 | 0 |
 | dataClasses | 54 | 54 | 0 | 0 | 0 | 0 | 0 |
 | reflection | 54 | 54 | 0 | 0 | 0 | 0 | 0 |
 | annotations | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
@@ -79,8 +80,8 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | innerNested | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
 | funInterface | 49 | 49 | 0 | 0 | 0 | 0 | 0 |
 | reified | 47 | 47 | 0 | 0 | 0 | 0 | 0 |
+| versionOverloads | 45 | 45 | 0 | 0 | 0 | 0 | 0 |
 | unsignedTypes | 44 | 44 | 0 | 0 | 0 | 0 | 0 |
-| versionOverloads | 43 | 43 | 0 | 0 | 0 | 0 | 0 |
 | boxingOptimization | 41 | 41 | 0 | 0 | 0 | 0 | 0 |
 | ir | 41 | 41 | 0 | 0 | 0 | 0 | 0 |
 | localClasses | 41 | 41 | 0 | 0 | 0 | 0 | 0 |

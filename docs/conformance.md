@@ -166,14 +166,14 @@ checkout's `LanguageVersionSettings.kt` (`enum class LanguageFeature`:
 those whose `sinceVersion` is `LATEST_STABLE` or earlier), so
 `+ContextParameters` or `-ForbidParenthesizedLhsInAssignments` changes
 nothing, while a feature still experimental in 2.5 (no `sinceVersion`,
-such as `+CompanionBlocks`), one turned off that is on, or a name that
+such as `+CollectionLiterals`), one turned off that is on, or a name that
 isn't a feature skips the test. The features `kc` turns on and off as
 `kotlinc` does (`kcFeatures` in `bench/conformance/features.go`: the
-name-based destructuring ones, `ExplicitContextArguments` and
-`ContextSensitiveResolutionUsingExpectedType`, `EagerLambdaAnalysis` and
-`InferThrowableTypeParameterToUpperBound`) don't:
-the harness passes them as `-XXLanguage:+Feature` or `-Feature`, to
-`-kotlinc` too. The test infrastructure also gives
+name-based destructuring ones, `ExplicitContextArguments`,
+`ContextSensitiveResolutionUsingExpectedType`, `CompanionBlocks`,
+`CompanionExtensions`, `EagerLambdaAnalysis` and
+`InferThrowableTypeParameterToUpperBound`) don't: the harness passes them as
+`-XXLanguage:+Feature` or `-Feature`, to `-kotlinc` too. The test infrastructure also gives
 some directories' tests a feature without a `LANGUAGE` line (its
 `forTestsMatching` blocks, see *Diagnostics tests*); no box test
 directory gets one. `javaDirect/` is skipped (`-Xjava-direct`): those
@@ -440,22 +440,27 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 | Box tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 7,740) | 6,952 | |
-| pass | 6,952 | 100% |
+| run (of 7,740) | 7,031 | |
+| pass | 7,031 | 100% |
 | any other result | 0 | |
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 11,608) | 10,010 | |
-| rejects invalid | 5,226 | 52.2% |
-| accepts valid | 4,775 | 47.7% |
-| rejects valid | 5 | |
+| run (of 11,608) | 10,095 | |
+| rejects invalid | 5,285 | 52.4% |
+| accepts valid | 4,798 | 47.5% |
+| rejects valid | 6 | |
 | parse/unsupported | 0 | |
-| accepts invalid | 4 | |
+| accepts invalid | 6 | |
 | crash | 0 | |
 
-`kc` agrees with `kotlinc` on every diagnostics test it runs but nine.
-One is
+`kc` agrees with `kotlinc` on every diagnostics test it runs but twelve.
+Three come with companion blocks and `@Deprecated(level = HIDDEN)`
+companions: kc compiles `jvmRecord/companionBlockMembers` and
+`callArgumentPosition/shadowedByUnrelatedExtensionCompanionBlocksStarImport`,
+which `kotlinc` rejects without a marked error, and reports a hidden
+companion as deprecated in `kt82456/deprecatedHidden`, which `kotlinc`
+compiles. One is
 `contextSensitiveResolutionUsingExpectedType/callArgumentPosition/kt85842`,
 where `kc`'s inference gives a lambda in a `when` branch the expected
 type of the other branch, so context-sensitive resolution resolves a
@@ -476,15 +481,15 @@ name `kotlinc` leaves unresolved (see
   argument's priority among generic candidates, and a property and
   `invoke` against an extension function on a lambda's receiver.
 
-It reports 26,568 of the 26,618 expected errors (99.8%) on their
-lines, 25,705 of them (96.6%) under the names `kotlinc` gives them (the
+It reports 26,998 of the 27,104 expected errors (99.6%) on their
+lines, 26,067 of them (96.2%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 5,331 of the 5,382 expected warnings (99.1%), with 39 warnings on
-lines that expect none. It reports 274 errors on lines that expect
+and 5,371 of the 5,430 expected warnings (98.9%), with 48 warnings on
+lines that expect none. It reports 301 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)).
-Seven of them are in the five `EagerLambdaAnalysis` tests that
-`kotlinc` compiles.
+Nine of them are in tests `kotlinc` compiles: seven in the five
+`EagerLambdaAnalysis` tests, two in `kt82456/deprecatedHidden`.
 
 Every box test that runs passes. The tests of the features still
 experimental in Kotlin 2.5 that `kc` can't turn on aren't run: those

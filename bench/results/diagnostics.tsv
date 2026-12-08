@@ -532,7 +532,7 @@ tests/annotations/DanglingWithBrackets.kt	rejects invalid	on an expected line
 tests/annotations/Deprecated.kt	accepts valid		
 tests/annotations/DeprecatedInJavaDoc.kt	accepts valid		
 tests/annotations/DeprecatedWithArguments.kt	skip	JDK_KIND	
-tests/annotations/DeprecationOnAny.kt	skip	LANGUAGE	
+tests/annotations/DeprecationOnAny.kt	accepts valid		
 tests/annotations/InheritingAnnotationClass.kt	rejects invalid	on an expected line	
 tests/annotations/JavaAnnotationConstructors.kt	accepts valid		
 tests/annotations/JvmSerializableLambdaAnnotation.kt	rejects invalid	on an expected line	
@@ -1126,7 +1126,7 @@ tests/callableReference/callableReferenceInWhenExpression.kt	accepts valid
 tests/callableReference/callableReferenceWithMostSpecificGenericTypeParameter.kt	accepts valid		
 tests/callableReference/callableReferencesToCompanionMembers.kt	accepts valid		
 tests/callableReference/classVsPackage.kt	accepts valid		
-tests/callableReference/companionBlockInInnerClass.kt	skip	LANGUAGE	
+tests/callableReference/companionBlockInInnerClass.kt	rejects invalid	on an expected line	
 tests/callableReference/compatibilityResolveWithVarargAndOperatorCall.kt	accepts valid		
 tests/callableReference/constraintFromLHSWithCorrectDirection.kt	rejects invalid	on an expected line	
 tests/callableReference/constraintFromLHSWithCorrectDirectionError.kt	rejects invalid	on an expected line	
@@ -1213,30 +1213,30 @@ tests/callableReference/generic/nestedCallWithOverload.kt	rejects invalid	on an 
 tests/callableReference/generic/resolutionGenericCallableWithNullableTypes.kt	rejects invalid	on an expected line	
 tests/callableReference/generic/resolutionWithGenericCallable.kt	rejects invalid	on an expected line	
 tests/callableReference/generic/specialCalls.kt	accepts valid		
-tests/callableReference/generic/staticsAndCompanionMembers/companionBlockMembers.kt	skip	LANGUAGE	
-tests/callableReference/generic/staticsAndCompanionMembers/companionExtensions.kt	skip	LANGUAGE	
+tests/callableReference/generic/staticsAndCompanionMembers/companionBlockMembers.kt	rejects invalid	on an expected line	
+tests/callableReference/generic/staticsAndCompanionMembers/companionExtensions.kt	rejects invalid	on an expected line	
 tests/callableReference/generic/staticsAndCompanionMembers/companionObjectExtensions.disabled.kt	rejects invalid	on an expected line	
 tests/callableReference/generic/staticsAndCompanionMembers/companionObjectExtensions.kt	skip	LANGUAGE_FEATURE_TOGGLED	
-tests/callableReference/generic/staticsAndCompanionMembers/companionObjectExtensions_warning.kt	skip	LANGUAGE	
+tests/callableReference/generic/staticsAndCompanionMembers/companionObjectExtensions_warning.kt	rejects invalid	on an expected line	
 tests/callableReference/generic/staticsAndCompanionMembers/companionObjectMembers.disabled.kt	rejects invalid	on an expected line	
-tests/callableReference/generic/staticsAndCompanionMembers/companionObjectMembers.kt	skip	LANGUAGE_FEATURE_TOGGLED	
+tests/callableReference/generic/staticsAndCompanionMembers/companionObjectMembers.kt	rejects invalid	on an expected line	
 tests/callableReference/generic/staticsAndCompanionMembers/enumStatics.disabled.kt	rejects invalid	on an expected line	
 tests/callableReference/generic/staticsAndCompanionMembers/enumStatics.kt	skip	LANGUAGE_FEATURE_TOGGLED	
 tests/callableReference/generic/staticsAndCompanionMembers/javaStatics.disabled.kt	rejects invalid	on an expected line	
-tests/callableReference/generic/staticsAndCompanionMembers/javaStatics.kt	skip	LANGUAGE_FEATURE_TOGGLED	
+tests/callableReference/generic/staticsAndCompanionMembers/javaStatics.kt	rejects invalid	on an expected line	
 tests/callableReference/generic/staticsAndCompanionMembers/nestedConstructors.disabled.kt	rejects invalid	on an expected line	
 tests/callableReference/generic/staticsAndCompanionMembers/nestedConstructors.kt	skip	LANGUAGE_FEATURE_TOGGLED	
 tests/callableReference/generic/staticsAndCompanionMembers/nestedTypeAliasConstructors_warning.disabled.kt	rejects invalid	on an expected line	
-tests/callableReference/generic/staticsAndCompanionMembers/nestedTypeAliasConstructors_warning.kt	skip	LANGUAGE_FEATURE_TOGGLED	
+tests/callableReference/generic/staticsAndCompanionMembers/nestedTypeAliasConstructors_warning.kt	rejects invalid	on an expected line	
 tests/callableReference/generic/staticsAndCompanionMembers/samConstructor.disabled.kt	rejects invalid	on an expected line	
-tests/callableReference/generic/staticsAndCompanionMembers/samConstructor.kt	skip	LANGUAGE_FEATURE_TOGGLED	
+tests/callableReference/generic/staticsAndCompanionMembers/samConstructor.kt	rejects invalid	on an expected line	
 tests/callableReference/generic/typeAliasToInnerConstructors.kt	skip	LANGUAGE	
 tests/callableReference/generic/withExpectedGenericJavaFunction.kt	accepts valid		
 tests/callableReference/genericCallWithReferenceAgainstVararg.kt	accepts valid		
 tests/callableReference/genericCallWithReferenceAgainstVarargAndKFunction.kt	accepts valid		
 tests/callableReference/genericTypealiasInLhs.kt	skip	LANGUAGE	
 tests/callableReference/innerClassThroughNullableSubObject.disabled.kt	rejects invalid	on an expected line	
-tests/callableReference/innerClassThroughNullableSubObject.kt	skip	LANGUAGE_FEATURE_TOGGLED	
+tests/callableReference/innerClassThroughNullableSubObject.kt	rejects invalid	on an expected line	
 tests/callableReference/kt15439_completeCall.kt	accepts valid		
 tests/callableReference/kt25433.kt	accepts valid		
 tests/callableReference/kt31981.kt	accepts valid		
@@ -1259,17 +1259,17 @@ tests/callableReference/nestedConstructorInObject.kt	skip	LANGUAGE_FEATURE_TOGGL
 tests/callableReference/noAmbiguityWhenAllReferencesAreInapplicable.kt	accepts valid		
 tests/callableReference/noCompatibilityResolveWithProressiveModeForNI.kt	accepts valid		
 tests/callableReference/noExceptionOnRedCodeWithArrayLikeCall.kt	rejects invalid	on an expected line	
-tests/callableReference/nullableMarkAndStatics/companionBlockMembers.kt	skip	LANGUAGE	
-tests/callableReference/nullableMarkAndStatics/companionExtensions.kt	skip	LANGUAGE	
+tests/callableReference/nullableMarkAndStatics/companionBlockMembers.kt	rejects invalid	on an expected line	
+tests/callableReference/nullableMarkAndStatics/companionExtensions.kt	rejects invalid	on an expected line	
 tests/callableReference/nullableMarkAndStatics/companionObjectExtensions.disabled.kt	accepts valid		
 tests/callableReference/nullableMarkAndStatics/companionObjectExtensions.kt	skip	LANGUAGE_FEATURE_TOGGLED	
-tests/callableReference/nullableMarkAndStatics/companionObjectExtensions_warning.kt	skip	LANGUAGE	
+tests/callableReference/nullableMarkAndStatics/companionObjectExtensions_warning.kt	accepts valid		
 tests/callableReference/nullableMarkAndStatics/companionObjectMembers.kt	accepts valid		
 tests/callableReference/nullableMarkAndStatics/enumStatics.disabled.kt	accepts valid		
 tests/callableReference/nullableMarkAndStatics/enumStatics.kt	skip	LANGUAGE_FEATURE_TOGGLED	
 tests/callableReference/nullableMarkAndStatics/javaStatics.kt	accepts valid		
 tests/callableReference/nullableMarkAndStatics/typeArgsAndNullable.disabled.kt	rejects invalid	on an expected line	
-tests/callableReference/nullableMarkAndStatics/typeArgsAndNullable.kt	skip	LANGUAGE_FEATURE_TOGGLED	
+tests/callableReference/nullableMarkAndStatics/typeArgsAndNullable.kt	rejects invalid	on an expected line	
 tests/callableReference/nullableMarkedObject.kt	rejects invalid	on an expected line	
 tests/callableReference/overloadResolutionWithDefaults.kt	accepts valid		
 tests/callableReference/packageInLhs.kt	rejects invalid	on an expected line	
@@ -1655,7 +1655,7 @@ tests/collectionLiterals/collectionLiteralsDisabled/kt34515.kt	skip	LANGUAGE +Co
 tests/collectionLiterals/collectionLiteralsDisabled/noCollectionLiterals.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/collectionLiteralsDisabled/outerTypeVariableInExpectedType.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/collectionLiteralsDisabled/resolveToFunctionFromBuiltIns.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/stdlibOperatorsOf.kt	skip	LANGUAGE	
+tests/collectionLiterals/collectionLiteralsDisabled/stdlibOperatorsOf.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/collectionLiteralsWithCsrInAnnotations.disabled.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/collectionLiteralsWithCsrInAnnotations.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/deprecatedCompanionObject.kt	skip	LANGUAGE +CollectionLiterals (directory)	
@@ -1673,7 +1673,7 @@ tests/collectionLiterals/javaInterop/inheritedStaticOfs.kt	skip	LANGUAGE +Collec
 tests/collectionLiterals/javaInterop/jetbrainsNullability.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/javaInterop/mixedParameters.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/javaInterop/multipleOfsAllCorrect.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/javaInterop/notInheritedStaticOfs.kt	skip	LANGUAGE	
+tests/collectionLiterals/javaInterop/notInheritedStaticOfs.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/javaInterop/oneVarargGeneric.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/javaInterop/oneVarargNonGeneric.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/javaInterop/oneVarargOverloadAndNotMatchingNonVararg.kt	skip	LANGUAGE +CollectionLiterals (directory)	
@@ -1703,7 +1703,7 @@ tests/collectionLiterals/missingDependencyClassInArrayOfInAnnotation.kt	skip	LAN
 tests/collectionLiterals/multipleOverloads/augmentedAssignment.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/multipleOverloads/callableReferenceAndCollectionLiteral.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/multipleOverloads/callableReferenceInCL.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	skip	LANGUAGE	
+tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/multipleOverloads/extensionVsDispatch.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/multipleOverloads/genericMatrixOverloads.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/multipleOverloads/lambdaForNonFunctional.kt	skip	LANGUAGE +CollectionLiterals (directory)	
@@ -1737,7 +1737,7 @@ tests/collectionLiterals/ofOverloads/nonVarargNonOperatorOfInCompanion.kt	skip	L
 tests/collectionLiterals/ofOverloads/varargNonOperatorOfWithMoreNarrowTypeAsExtension.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/ofOverloads/varargNonOperatorOfWithMoreNarrowTypeInCompanion.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/operatorOfChecks/classWithTheSameNameAsReturn.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/companionExtension.kt	skip	LANGUAGE	
+tests/collectionLiterals/operatorOfChecks/companionExtension.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/operatorOfChecks/contexts.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/operatorOfChecks/contractsOnOfs.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/operatorOfChecks/defaultValuesForParameters.kt	skip	LANGUAGE +CollectionLiterals (directory)	
@@ -1748,10 +1748,10 @@ tests/collectionLiterals/operatorOfChecks/extensions.kt	skip	LANGUAGE +Collectio
 tests/collectionLiterals/operatorOfChecks/extraParametersInVarargOverload.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/operatorOfChecks/flexibleReturnType.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/operatorOfChecks/flexibleTypeArgumentInReturnType.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/inCompanionBlock/companionBlockAndCompanionObject.kt	skip	LANGUAGE	
-tests/collectionLiterals/operatorOfChecks/inCompanionBlock/companionBlockAndCompanionObjectHidden.kt	skip	LANGUAGE	
-tests/collectionLiterals/operatorOfChecks/inCompanionBlock/simpleFail.kt	skip	LANGUAGE	
-tests/collectionLiterals/operatorOfChecks/inCompanionBlock/simpleOk.kt	skip	LANGUAGE	
+tests/collectionLiterals/operatorOfChecks/inCompanionBlock/companionBlockAndCompanionObject.kt	skip	LANGUAGE +CollectionLiterals (directory)	
+tests/collectionLiterals/operatorOfChecks/inCompanionBlock/companionBlockAndCompanionObjectHidden.kt	skip	LANGUAGE +CollectionLiterals (directory)	
+tests/collectionLiterals/operatorOfChecks/inCompanionBlock/simpleFail.kt	skip	LANGUAGE +CollectionLiterals (directory)	
+tests/collectionLiterals/operatorOfChecks/inCompanionBlock/simpleOk.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/operatorOfChecks/inconsistentFunctionalParameterTypes.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/operatorOfChecks/inconsistentParameterTypes.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/operatorOfChecks/inconsistentReturnTypes.kt	skip	LANGUAGE +CollectionLiterals (directory)	
@@ -1794,7 +1794,7 @@ tests/collectionLiterals/stdlibTypes/nullableExpectedTypes.kt	skip	LANGUAGE +Col
 tests/collectionLiterals/stdlibTypes/plus.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/stdlibTypes/primitiveArraysOperatorOf.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/stdlibTypes/propertyDelegation.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/sequenceOperatorOf.kt	skip	LANGUAGE	
+tests/collectionLiterals/stdlibTypes/sequenceOperatorOf.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/stdlibTypes/setOperatorOf.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/stdlibTypes/simpleFallback.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/stdlibTypes/trickyCases/assertEqualsLikeWithPair.kt	skip	LANGUAGE +CollectionLiterals (directory)	
@@ -1816,11 +1816,11 @@ tests/collectionLiterals/unsignedArrayAsSpreadInAnnotation.disabled.kt	skip	LANG
 tests/collectionLiterals/unsignedArrayAsSpreadInAnnotation.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/userTypes/capturedExpectedTypes.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/userTypes/collectionLiteralsWithNestedExpressionsInside.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/companionBlockOfs/ambiguity.kt	skip	LANGUAGE	
-tests/collectionLiterals/userTypes/companionBlockOfs/inExplicitBackingField.kt	skip	LANGUAGE	
-tests/collectionLiterals/userTypes/companionBlockOfs/internal.kt	skip	LANGUAGE	
-tests/collectionLiterals/userTypes/companionBlockOfs/kt84559.kt	skip	LANGUAGE	
-tests/collectionLiterals/userTypes/companionBlockOfs/simple.kt	skip	LANGUAGE	
+tests/collectionLiterals/userTypes/companionBlockOfs/ambiguity.kt	skip	LANGUAGE +CollectionLiterals (directory)	
+tests/collectionLiterals/userTypes/companionBlockOfs/inExplicitBackingField.kt	skip	LANGUAGE +CollectionLiterals (directory)	
+tests/collectionLiterals/userTypes/companionBlockOfs/internal.kt	skip	LANGUAGE +CollectionLiterals (directory)	
+tests/collectionLiterals/userTypes/companionBlockOfs/kt84559.kt	skip	LANGUAGE +CollectionLiterals (directory)	
+tests/collectionLiterals/userTypes/companionBlockOfs/simple.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/userTypes/declaredUpperBounds.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/userTypes/deprecatedOfs.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/userTypes/differentFunctionalTypes.kt	skip	LANGUAGE +CollectionLiterals (directory)	
@@ -1844,7 +1844,7 @@ tests/collectionLiterals/userTypes/nullableExpectedTypes.kt	skip	LANGUAGE +Colle
 tests/collectionLiterals/userTypes/plusOperator.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/userTypes/potentialEagerLambdaAnalysis.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/userTypes/privateOf.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/samType.kt	skip	LANGUAGE	
+tests/collectionLiterals/userTypes/samType.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/userTypes/selectAndWhen.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/userTypes/testsWithId.kt	skip	LANGUAGE +CollectionLiterals (directory)	
 tests/collectionLiterals/userTypes/typealiasAsOperatorOfReturnType.kt	skip	LANGUAGE +CollectionLiterals (directory)	
@@ -1860,76 +1860,76 @@ tests/collectionLiterals/withPcla/withVariableWithDUB.kt	skip	LANGUAGE +Collecti
 tests/commonObjectWithBackingField.kt	skip	LANGUAGE	
 tests/companion.kt	accepts valid		
 tests/companionAccessInEnum.kt	accepts valid		
-tests/companionBlocks/allowBackingFields.kt	skip	LANGUAGE	
-tests/companionBlocks/binaryPoisoningBefore2_5.kt	skip	LANGUAGE	
-tests/companionBlocks/binaryPoisoningDisabledFrom2_5.kt	skip	LANGUAGE	
-tests/companionBlocks/callableReferences.kt	skip	LANGUAGE	
-tests/companionBlocks/callingDeserializedCompanionMemberWithoutLf.kt	skip	LANGUAGE	
-tests/companionBlocks/cfg.kt	skip	LANGUAGE	
-tests/companionBlocks/companionBlockMemberModifiers.kt	skip	LANGUAGE	
-tests/companionBlocks/companionBlockMembersFromSuperTypes.kt	skip	LANGUAGE	
-tests/companionBlocks/companionBlockWithContextParameterAndExtensionReceiver.kt	skip	LANGUAGE	
+tests/companionBlocks/allowBackingFields.kt	accepts valid		
+tests/companionBlocks/binaryPoisoningBefore2_5.kt	skip	LANGUAGE_VERSION	
+tests/companionBlocks/binaryPoisoningDisabledFrom2_5.kt	rejects invalid	elsewhere	
+tests/companionBlocks/callableReferences.kt	rejects invalid	on an expected line	
+tests/companionBlocks/callingDeserializedCompanionMemberWithoutLf.kt	rejects invalid	elsewhere	
+tests/companionBlocks/cfg.kt	rejects invalid	on an expected line	
+tests/companionBlocks/companionBlockMemberModifiers.kt	rejects invalid	on an expected line	
+tests/companionBlocks/companionBlockMembersFromSuperTypes.kt	rejects invalid	on an expected line	
+tests/companionBlocks/companionBlockWithContextParameterAndExtensionReceiver.kt	rejects invalid	on an expected line	
 tests/companionBlocks/companionBlockWithoutLf.kt	rejects invalid	on an expected line	
-tests/companionBlocks/companionBlocksInDifferentClassifiers.kt	skip	LANGUAGE	
-tests/companionBlocks/companionPropertyConflicting.kt	skip	LANGUAGE	
-tests/companionBlocks/conflictingDeclarations.kt	skip	LANGUAGE	
-tests/companionBlocks/constUsage.kt	skip	LANGUAGE	
-tests/companionBlocks/contextSensitiveResolution.kt	skip	LANGUAGE	
-tests/companionBlocks/danglingModifierInsideCompanionBlock.kt	skip	LANGUAGE	
-tests/companionBlocks/ebf.kt	skip	LANGUAGE	
-tests/companionBlocks/enumInitilization.kt	skip	LANGUAGE	
+tests/companionBlocks/companionBlocksInDifferentClassifiers.kt	rejects invalid	on an expected line	
+tests/companionBlocks/companionPropertyConflicting.kt	rejects invalid	on an expected line	
+tests/companionBlocks/conflictingDeclarations.kt	rejects invalid	on an expected line	
+tests/companionBlocks/constUsage.kt	accepts valid		
+tests/companionBlocks/contextSensitiveResolution.kt	accepts valid		
+tests/companionBlocks/danglingModifierInsideCompanionBlock.kt	rejects invalid	on an expected line	
+tests/companionBlocks/ebf.kt	rejects invalid	on an expected line	
+tests/companionBlocks/enumInitilization.kt	rejects invalid	on an expected line	
 tests/companionBlocks/expectActualCompanionBlockInvalid.kt	skip	LANGUAGE	
 tests/companionBlocks/expectActualCompanionBlockValid.kt	skip	LANGUAGE	
 tests/companionBlocks/extensionInCompanionBlock.kt	rejects invalid	on an expected line	
-tests/companionBlocks/illegalCompanionBlockMembers.kt	skip	LANGUAGE	
+tests/companionBlocks/illegalCompanionBlockMembers.kt	rejects invalid	on an expected line	
 tests/companionBlocks/implicitInvokeLfDisabled.kt	rejects invalid	on an expected line	
-tests/companionBlocks/implicitInvokeLfEnabled.kt	skip	LANGUAGE	
-tests/companionBlocks/infix.kt	skip	LANGUAGE	
-tests/companionBlocks/inheritanceChainWithFakeOverride.kt	skip	LANGUAGE	
-tests/companionBlocks/innerClassCompanionBlock.kt	skip	LANGUAGE	
-tests/companionBlocks/interfaces.kt	skip	LANGUAGE	
+tests/companionBlocks/implicitInvokeLfEnabled.kt	accepts valid		
+tests/companionBlocks/infix.kt	rejects invalid	on an expected line	
+tests/companionBlocks/inheritanceChainWithFakeOverride.kt	rejects invalid	on an expected line	
+tests/companionBlocks/innerClassCompanionBlock.kt	accepts valid		
+tests/companionBlocks/interfaces.kt	rejects invalid	on an expected line	
 tests/companionBlocks/kmpInterfaceProperties.kt	skip	LANGUAGE	
-tests/companionBlocks/localCompanionWithConst.kt	skip	LANGUAGE	
-tests/companionBlocks/methodOfAnyInInterface.kt	skip	LANGUAGE	
-tests/companionBlocks/nestedCompanionBlocks.kt	skip	LANGUAGE	
+tests/companionBlocks/localCompanionWithConst.kt	rejects invalid	on an expected line	
+tests/companionBlocks/methodOfAnyInInterface.kt	accepts valid		
+tests/companionBlocks/nestedCompanionBlocks.kt	rejects invalid	on an expected line	
 tests/companionBlocks/noExtensionsInCompanionBlocks.kt	skip	LANGUAGE	
 tests/companionBlocks/operators.kt	skip	LANGUAGE	
-tests/companionBlocks/primaryConstructorParameterAccess.kt	skip	LANGUAGE	
-tests/companionBlocks/prioritizeCompanionBlockOverCompanionObject.kt	skip	LANGUAGE	
-tests/companionBlocks/protectedAccess.kt	skip	LANGUAGE	
-tests/companionBlocks/resolutionToCompanionBlockMember.kt	skip	LANGUAGE	
-tests/companionBlocks/resolveToCompanionBlocksExtensionsLfDisabled.kt	skip	LANGUAGE	
-tests/companionBlocks/scopeInsideCompanionBlock.kt	skip	LANGUAGE	
-tests/companionBlocks/valueClassCompanionBlockMembers.kt	skip	LANGUAGE	
-tests/companionExtensions/allowBackingFields.kt	skip	LANGUAGE	
-tests/companionExtensions/annotationsOnCompanionExtensionReceiver.kt	skip	LANGUAGE	
-tests/companionExtensions/bareTypesInCompanionExtensions.kt	skip	LANGUAGE	
-tests/companionExtensions/callableReferences.kt	skip	LANGUAGE	
-tests/companionExtensions/callingDeserializedCompanionExtensionWithoutLf.kt	skip	LANGUAGE	
-tests/companionExtensions/companionExtensionAccessInClassWithoutStatics.kt	skip	LANGUAGE	
-tests/companionExtensions/companionExtensionModifiers.kt	skip	LANGUAGE	
-tests/companionExtensions/companionExtensionOnObjectAlias.kt	skip	LANGUAGE	
-tests/companionExtensions/companionExtensionShadowedByMember.kt	skip	LANGUAGE	
-tests/companionExtensions/companionExtensionWinsOverCompanionObjectMember.kt	skip	LANGUAGE	
-tests/companionExtensions/companionExtensionsOnEnums.kt	skip	LANGUAGE	
-tests/companionExtensions/companionExtensionsOnJava.kt	skip	LANGUAGE	
+tests/companionBlocks/primaryConstructorParameterAccess.kt	rejects invalid	on an expected line	
+tests/companionBlocks/prioritizeCompanionBlockOverCompanionObject.kt	accepts valid		
+tests/companionBlocks/protectedAccess.kt	accepts valid		
+tests/companionBlocks/resolutionToCompanionBlockMember.kt	rejects invalid	on an expected line	
+tests/companionBlocks/resolveToCompanionBlocksExtensionsLfDisabled.kt	accepts valid		
+tests/companionBlocks/scopeInsideCompanionBlock.kt	rejects invalid	on an expected line	
+tests/companionBlocks/valueClassCompanionBlockMembers.kt	rejects invalid	on an expected line	
+tests/companionExtensions/allowBackingFields.kt	accepts valid		
+tests/companionExtensions/annotationsOnCompanionExtensionReceiver.kt	rejects invalid	on an expected line	
+tests/companionExtensions/bareTypesInCompanionExtensions.kt	rejects invalid	on an expected line	
+tests/companionExtensions/callableReferences.kt	rejects invalid	on an expected line	
+tests/companionExtensions/callingDeserializedCompanionExtensionWithoutLf.kt	rejects invalid	elsewhere	
+tests/companionExtensions/companionExtensionAccessInClassWithoutStatics.kt	accepts valid		
+tests/companionExtensions/companionExtensionModifiers.kt	rejects invalid	on an expected line	
+tests/companionExtensions/companionExtensionOnObjectAlias.kt	rejects invalid	on an expected line	
+tests/companionExtensions/companionExtensionShadowedByMember.kt	accepts valid		
+tests/companionExtensions/companionExtensionWinsOverCompanionObjectMember.kt	rejects invalid	on an expected line	
+tests/companionExtensions/companionExtensionsOnEnums.kt	accepts valid		
+tests/companionExtensions/companionExtensionsOnJava.kt	accepts valid		
 tests/companionExtensions/companionExtensionsWithoutLf.kt	rejects invalid	on an expected line	
-tests/companionExtensions/conflictingDeclarations.kt	skip	LANGUAGE	
-tests/companionExtensions/constUsage.kt	skip	LANGUAGE	
-tests/companionExtensions/contextSensitiveResolution.kt	skip	LANGUAGE	
-tests/companionExtensions/ebf.kt	skip	LANGUAGE	
+tests/companionExtensions/conflictingDeclarations.kt	accepts valid		
+tests/companionExtensions/constUsage.kt	accepts valid		
+tests/companionExtensions/contextSensitiveResolution.kt	accepts valid		
+tests/companionExtensions/ebf.kt	rejects invalid	on an expected line	
 tests/companionExtensions/expectActualCompanionExtensionInvalid.kt	skip	LANGUAGE	
 tests/companionExtensions/expectActualCompanionExtensionValid.kt	skip	LANGUAGE	
-tests/companionExtensions/fieldAccessInCompanionExtension.kt	skip	LANGUAGE	
-tests/companionExtensions/illegalCompanionExtensions.kt	skip	LANGUAGE	
+tests/companionExtensions/fieldAccessInCompanionExtension.kt	accepts valid		
+tests/companionExtensions/illegalCompanionExtensions.kt	rejects invalid	on an expected line	
 tests/companionExtensions/implicitInvokeLfDisabled.kt	rejects invalid	on an expected line	
-tests/companionExtensions/implicitInvokeLfEnabled.kt	skip	LANGUAGE	
-tests/companionExtensions/infix.kt	skip	LANGUAGE	
-tests/companionExtensions/multiModuleExtensionsDisabledInLeaf.kt	skip	LANGUAGE	
+tests/companionExtensions/implicitInvokeLfEnabled.kt	accepts valid		
+tests/companionExtensions/infix.kt	rejects invalid	on an expected line	
+tests/companionExtensions/multiModuleExtensionsDisabledInLeaf.kt	rejects invalid	elsewhere	
 tests/companionExtensions/operators.kt	skip	LANGUAGE	
-tests/companionExtensions/resolutionToCompanionExtension.kt	skip	LANGUAGE	
-tests/companionExtensions/resolutionToCompanionExtensionOnObject.kt	skip	LANGUAGE	
-tests/companionExtensions/scopeInCompanionExtensions.kt	skip	LANGUAGE	
+tests/companionExtensions/resolutionToCompanionExtension.kt	rejects invalid	on an expected line	
+tests/companionExtensions/resolutionToCompanionExtensionOnObject.kt	rejects invalid	on an expected line	
+tests/companionExtensions/scopeInCompanionExtensions.kt	rejects invalid	on an expected line	
 tests/companionObjectCall.kt	accepts valid		
 tests/companionObjectInEnumAccess.kt	rejects invalid	on an expected line	
 tests/companionObjectWithFactoryMethodInsideLocalClassOfGenericFunction.kt	rejects invalid	on an expected line	
@@ -2261,8 +2261,8 @@ tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/pcla.kt	r
 tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/regularArg.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/regularArgEnum.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/shadowedByUnrelatedExtension.kt	rejects invalid	on an expected line	
-tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/shadowedByUnrelatedExtensionCompanionBlocks.kt	skip	LANGUAGE	
-tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/shadowedByUnrelatedExtensionCompanionBlocksStarImport.kt	skip	LANGUAGE	
+tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/shadowedByUnrelatedExtensionCompanionBlocks.kt	rejects invalid	on an expected line	
+tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/shadowedByUnrelatedExtensionCompanionBlocksStarImport.kt	accepts invalid	(no error marked)	
 tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/simple.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/simpleDisabledFeature.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/simpleGeneric.kt	rejects invalid	on an expected line	
@@ -2307,7 +2307,7 @@ tests/contextSensitiveResolutionUsingExpectedType/ideHint/forTypes/simpleViaExpl
 tests/contextSensitiveResolutionUsingExpectedType/ideHint/forTypes/simpleViaImportNoHintForUnrelatedClass.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/ideHint/forTypes/simpleViaImportNonIDE.kt	accepts valid		
 tests/contextSensitiveResolutionUsingExpectedType/ideHint/forTypes/simpleViaStarImport.kt	accepts valid		
-tests/contextSensitiveResolutionUsingExpectedType/importedCompanionBlockExtension.kt	skip	LANGUAGE	
+tests/contextSensitiveResolutionUsingExpectedType/importedCompanionBlockExtension.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/nestedInheritors/equality.kt	skip	LANGUAGE	
 tests/contextSensitiveResolutionUsingExpectedType/nestedInheritors/guard.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/nestedInheritors/inWhen.kt	rejects invalid	on an expected line	
@@ -3240,7 +3240,7 @@ tests/deprecated/hiddenPropertyAccessors.kt	rejects invalid	on an expected line
 tests/deprecated/hiddenPropertyAccessors2.kt	accepts valid		
 tests/deprecated/importJavaSamInterface.kt	accepts valid		
 tests/deprecated/imports.kt	accepts valid		
-tests/deprecated/insideDeprecatedClass.kt	skip	LANGUAGE	
+tests/deprecated/insideDeprecatedClass.kt	accepts valid		
 tests/deprecated/iteratorUsage.kt	accepts valid		
 tests/deprecated/javaDeprecated.kt	rejects invalid	on an expected line	
 tests/deprecated/javaDeprecatedHidden.kt	rejects invalid	on an expected line	
@@ -3248,13 +3248,13 @@ tests/deprecated/javaDeprecatedInheritance.kt	accepts valid
 tests/deprecated/javaDeprecatedOnStaticMethod.kt	accepts valid		
 tests/deprecated/javaDocDeprecated.kt	accepts valid		
 tests/deprecated/kt82456/companionBlocksDisabled.kt	rejects invalid	on an expected line	
-tests/deprecated/kt82456/deprecatedError.kt	skip	LANGUAGE	
-tests/deprecated/kt82456/deprecatedHidden.kt	skip	LANGUAGE	
-tests/deprecated/kt82456/deprecatedHiddenNoOtherCandidate.kt	skip	LANGUAGE	
-tests/deprecated/kt82456/deprecatedWarning.kt	skip	LANGUAGE	
-tests/deprecated/kt82456/interface.kt	skip	LANGUAGE	
-tests/deprecated/kt82456/nested.kt	skip	LANGUAGE	
-tests/deprecated/kt82456/typealias.kt	skip	LANGUAGE	
+tests/deprecated/kt82456/deprecatedError.kt	rejects invalid	on an expected line	
+tests/deprecated/kt82456/deprecatedHidden.kt	rejects valid	'_' is deprecated with level HIDDEN	deprecatedHidden.kt:57: 'Outer.CompanionObject2.Companion' is deprecated with level HIDDEN
+tests/deprecated/kt82456/deprecatedHiddenNoOtherCandidate.kt	rejects invalid	on an expected line	
+tests/deprecated/kt82456/deprecatedWarning.kt	accepts valid		
+tests/deprecated/kt82456/interface.kt	rejects invalid	on an expected line	
+tests/deprecated/kt82456/nested.kt	rejects invalid	on an expected line	
+tests/deprecated/kt82456/typealias.kt	rejects invalid	on an expected line	
 tests/deprecated/kt82555/callableReferencesWithDeprecatedCompanion.kt	rejects invalid	on an expected line	
 tests/deprecated/kt82555/chooseCloserNestedChainWithDeprecatedCompanion.kt	rejects invalid	on an expected line	
 tests/deprecated/kt82555/chooseCloserQualifierWithDeprecatedCompanionForCallableReferenceLHS.kt	rejects invalid	on an expected line	
@@ -5655,7 +5655,7 @@ tests/inlineClasses/jvmExposeBoxed/method.kt	accepts valid
 tests/inlineClasses/jvmExposeBoxed/missingOptIn.kt	rejects invalid	on an expected line	
 tests/inlineClasses/jvmExposeBoxed/private.kt	rejects invalid	on an expected line	
 tests/inlineClasses/jvmExposeBoxed/sealedConstructor.kt	rejects invalid	on an expected line	
-tests/inlineClasses/jvmExposeBoxed/simple.kt	skip	LANGUAGE	
+tests/inlineClasses/jvmExposeBoxed/simple.kt	rejects invalid	on an expected line	
 tests/inlineClasses/kt51366.kt	rejects invalid	on an expected line	
 tests/inlineClasses/lateinitInlineClassesOff.kt	rejects invalid	on an expected line	
 tests/inlineClasses/missingDependencyInSupertype.kt	rejects invalid	on an expected line	
@@ -6224,8 +6224,8 @@ tests/jvm/classpath/classFromJdkInLibrary.kt	rejects invalid	on an expected line
 tests/jvm/classpath/dependencyOnItself.kt	accepts valid		
 tests/jvm/classpath/prohibitNestedClassesByDollarName.kt	rejects invalid	on an expected line	
 tests/jvm/classpath/sameLibraryTwiceInClasspath.kt	accepts valid		
-tests/jvm/companionBlocksAndExtensions/accidentalOverride.kt	skip	LANGUAGE	
-tests/jvm/companionBlocksAndExtensions/conflictsStatic.kt	skip	LANGUAGE	
+tests/jvm/companionBlocksAndExtensions/accidentalOverride.kt	rejects invalid	on an expected line	
+tests/jvm/companionBlocksAndExtensions/conflictsStatic.kt	rejects invalid	on an expected line	
 tests/jvm/contextParameters/extensionAndContextParameters.kt	rejects invalid	on an expected line	
 tests/jvm/contextParameters/intersectionContextValueJava.kt	rejects invalid	on an expected line	
 tests/jvm/contextParameters/intersectionExtensionValueContext.kt	rejects invalid	on an expected line	
@@ -9626,7 +9626,7 @@ tests/testsWithExplicitReturnTypes/noErrorsForMemebersInsideInternalDeclaration.
 tests/testsWithExplicitReturnTypes/publishedApi.kt	rejects invalid	on an expected line	
 tests/testsWithExplicitReturnTypes/toplevel.kt	rejects invalid	on an expected line	
 tests/testsWithJava17/fullValueClasses/javaRecord.kt	skip	LANGUAGE	
-tests/testsWithJava17/jvmRecord/companionBlockMembers.kt	skip	LANGUAGE	
+tests/testsWithJava17/jvmRecord/companionBlockMembers.kt	accepts invalid	(no error marked)	
 tests/testsWithJava17/jvmRecord/diagnostics.kt	skip	API_VERSION	
 tests/testsWithJava17/jvmRecord/explicitSuperConstructorCall.kt	rejects invalid	on an expected line	
 tests/testsWithJava17/jvmRecord/irrelevantFields.kt	skip	API_VERSION	

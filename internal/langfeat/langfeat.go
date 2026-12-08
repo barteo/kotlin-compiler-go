@@ -6,6 +6,7 @@ package langfeat
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -45,6 +46,12 @@ const (
 	// interface mentions, as E of ThrowableComputable<T, E>, whose method
 	// only throws E, is inferred to its bound (experimental).
 	InferThrowableTypeParameterToUpperBound
+	// CompanionBlocks: companion { ... } in a class declares its static
+	// members, C.f() (experimental).
+	CompanionBlocks
+	// CompanionExtensions: companion fun C.f() declares a static
+	// extension of C, called as C.f() (experimental).
+	CompanionExtensions
 	numFeatures
 )
 
@@ -57,6 +64,8 @@ var names = [numFeatures]string{
 	ContextSensitiveResolutionUsingExpectedType:              "ContextSensitiveResolutionUsingExpectedType",
 	EagerLambdaAnalysis:                                      "EagerLambdaAnalysis",
 	InferThrowableTypeParameterToUpperBound:                  "InferThrowableTypeParameterToUpperBound",
+	CompanionBlocks:                                          "CompanionBlocks",
+	CompanionExtensions:                                      "CompanionExtensions",
 }
 
 // String is kotlinc's name of the feature.
@@ -144,6 +153,23 @@ func (a *Args) ContextSensitiveResolutionFlag() {
 	a.set = a.set.With(ContextSensitiveResolutionUsingExpectedType, true)
 }
 
+// CompanionBlocksFlag takes kotlinc's -Xcompanion-blocks.
+func (a *Args) CompanionBlocksFlag() {
+	a.set = a.set.With(CompanionBlocks, true)
+}
+
+// CompanionBlocksAndExtensionsFlag takes kotlinc's
+// -Xcompanion-blocks-and-extensions.
+func (a *Args) CompanionBlocksAndExtensionsFlag() {
+	a.set = a.set.With(CompanionBlocks, true).With(CompanionExtensions, true)
+}
+
+// preRelease are the features that, turned on with -XXLanguage, make
+// kotlinc 2.5 write pre-release binaries (LanguageFeature's
+// forcesPreReleaseBinaries before its forcesPreReleaseBinariesBefore
+// version): it warns of them.
+var preRelease = map[string]bool{"CompanionExtensions": true}
+
 // Set applies the -XXLanguage values and returns the features' state.
 // kotlinc warns of a value without + or - and of an unknown feature, and
 // ignores them; it warns that any other is an unsafe internal argument.
@@ -151,7 +177,7 @@ func (a *Args) ContextSensitiveResolutionFlag() {
 // its default, is an error: kc would compile the program by other rules.
 func (a *Args) Set() Set {
 	s := a.set
-	var unsafe []string
+	var unsafe, forced []string
 	for _, v := range a.manual {
 		arg := "-XXLanguage:" + v
 		if v == "" || (v[0] != '+' && v[0] != '-') {
@@ -167,12 +193,18 @@ func (a *Args) Set() Set {
 		unsafe = append(unsafe, arg)
 		if f, ok := Supported(name); ok {
 			s = s.With(f, on)
+			if on && preRelease[name] && !slices.Contains(forced, name) {
+				forced = append(forced, name)
+			}
 		} else if on != def {
 			a.Errors = append(a.Errors, fmt.Sprintf("%s: kc doesn't support turning the language feature %s %s", arg, name, onOff(on)))
 		}
 	}
 	if len(unsafe) > 0 {
 		a.Warnings = append(a.Warnings, "ATTENTION!\nThis build uses unsafe internal compiler arguments:\n\n"+strings.Join(unsafe, "\n")+"\n\nThis mode is not recommended for production use,\nas no stability/compatibility guarantees are given on\ncompiler or generated code. Use it at your own risk!\n")
+	}
+	if len(forced) > 0 {
+		a.Warnings = append(a.Warnings, "following manually enabled features will force generation of pre-release binaries: "+strings.Join(forced, ", "))
 	}
 	a.manual = nil
 	a.set = s

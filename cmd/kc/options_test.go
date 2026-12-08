@@ -46,7 +46,10 @@ func TestOptionFlags(t *testing.T) {
 		{[]string{"-nowarn", "-XXLanguage:+ContextParameters"}, 0, ""}, // on already
 		{[]string{"-XXLanguage:NameBasedDestructuring"}, 0, "kc: warning: incorrect internal argument syntax, missing modificator: -XXLanguage:NameBasedDestructuring"},
 		{[]string{"-XXLanguage:+NoSuchFeature"}, 0, "kc: warning: unknown language feature 'NoSuchFeature' in passed internal argument '-XXLanguage:+NoSuchFeature'"},
-		{[]string{"-XXLanguage:+CompanionBlocks"}, 2, "kc: error: -XXLanguage:+CompanionBlocks: kc doesn't support turning the language feature CompanionBlocks on"},
+		{[]string{"-Xcompanion-blocks"}, 0, ""},
+		{[]string{"-Xcompanion-blocks-and-extensions"}, 0, ""},
+		{[]string{"-XXLanguage:+CompanionExtensions"}, 0, "kc: warning: following manually enabled features will force generation of pre-release binaries: CompanionExtensions"},
+		{[]string{"-XXLanguage:+MultiPlatformProjects"}, 2, "kc: error: -XXLanguage:+MultiPlatformProjects: kc doesn't support turning the language feature MultiPlatformProjects on"},
 		{[]string{"-XXLanguage:-ContextParameters"}, 2, "kc: error: -XXLanguage:-ContextParameters: kc doesn't support turning the language feature ContextParameters off"},
 	} {
 		var stderr strings.Builder

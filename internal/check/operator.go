@@ -53,7 +53,7 @@ var operatorArity = map[string]int{
 
 // checkOperatorDecl checks a function declared operator: its name must be
 // one of an operator, and it must take the operator's parameters.
-func (c *Checker) checkOperatorDecl(d *syntax.FunDecl, owner *types.ClassSym) {
+func (c *Checker) checkOperatorDecl(d *syntax.FunDecl, owner *types.ClassSym, static bool) {
 	n, ok := operatorArity[d.Name]
 	if !ok {
 		if k, err := strconv.Atoi(strings.TrimPrefix(d.Name, "component")); err == nil && k > 0 && strings.HasPrefix(d.Name, "component") {
@@ -71,7 +71,9 @@ func (c *Checker) checkOperatorDecl(d *syntax.FunDecl, owner *types.ClassSym) {
 	case d.Name == "mod" || d.Name == "modAssign":
 		// % calls rem, and %= remAssign: mod is an operator no longer.
 		c.errorf(d.P, "INAPPLICABLE_OPERATOR_MODIFIER", "'operator' modifier is inapplicable on this function: illegal function name")
-	case owner == nil && d.Recv == nil:
+	case static && d.Name != "invoke", owner == nil && d.Recv == nil && !static:
+		// A companion block's member or a companion extension has no
+		// receiver at all: only invoke, C(), is an operator of it.
 		c.errorf(d.P, "INAPPLICABLE_OPERATOR_MODIFIER", "'operator' modifier is inapplicable on this function: must be a member or an extension function")
 	case n >= 0 && len(d.Params) != n && !((d.Name == "inc" || d.Name == "dec") && defaultsOnly(d.Params)):
 		c.errorf(d.P, "INAPPLICABLE_OPERATOR_MODIFIER", "'operator' modifier is inapplicable on this function: must have %s", countParams(n))
