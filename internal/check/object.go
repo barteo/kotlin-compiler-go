@@ -228,6 +228,74 @@ func (c *Checker) valueObjectPast(name string) *types.ClassSym {
 	return c.valueObjectOf(c.findClassifier(name))
 }
 
+// ctorClassPast returns the class that a simple name denotes as the
+// callee of call x when the classifier it names first has no candidate
+// that may take x (see ctorUnusable), as K2 looks further for one that
+// does: class Outer { class C private constructor() { @Deprecated(level
+// = HIDDEN) companion object { operator fun invoke() } } } calls a
+// top-level class C (KT-82456). It returns nil if no classifier in scope
+// has one.
+func (c *Checker) ctorClassPast(name string, x *syntax.Call) classifier {
+	saved := c.skipClassifier
+	c.skipClassifier = func(k classifier) bool { return k.alias == nil && c.ctorUnusable(k.cls, x) }
+	defer func() { c.skipClassifier = saved }()
+	k := c.findClassifier(name)
+	if k.alias == nil && c.ctorUnusable(k.cls, x) {
+		return classifier{}
+	}
+	return k
+}
+
+// ctorUnusable reports whether a call x of the program's class cls by
+// its name has no candidate it may take: cls is an object deprecated with
+// level HIDDEN, or a class whose constructors it can't see or that don't
+// take x, without an invoke operator that may, of its companion block,
+// or of a companion object that isn't hidden.
+func (c *Checker) ctorUnusable(cls *types.ClassSym, x *syntax.Call) bool {
+	if cls == nil || cls.External || cls.Local {
+		return false
+	}
+	cls.Ensure()
+	if cls.Object {
+		return c.hiddenObject(cls)
+	}
+	if !constructible(cls) || cls.Interface || cls.Abstract || cls.Entries != nil || cls.Array || len(userCtors(cls)) == 0 {
+		return false
+	}
+	if c.ctorsTake(cls, x) {
+		return false
+	}
+	if !c.hiddenObject(cls) && c.staticInvokes(cls, x) {
+		return false
+	}
+	if comp := cls.Companion; comp != nil && !c.hiddenObject(cls) && !c.hiddenObject(comp) && c.companionInvokes(comp, x) {
+		return false
+	}
+	return true
+}
+
+// recordInvokeAlias records that call x by typealias a's name, if any,
+// calls an invoke operator (see invokeAliases).
+func (c *Checker) recordInvokeAlias(x *syntax.Call, a *types.AliasSym) {
+	if a == nil {
+		return
+	}
+	if c.invokeAliases == nil {
+		c.invokeAliases = map[*syntax.Call]*types.AliasSym{}
+	}
+	c.invokeAliases[x] = a
+}
+
+// hiddenAlias reports whether a is the program's typealias deprecated
+// with level HIDDEN.
+func hiddenAlias(a *types.AliasSym) bool {
+	if a == nil {
+		return false
+	}
+	d, ok := a.Decl.(*syntax.TypeAliasDecl)
+	return ok && deprecation(d.Annotations).level == "HIDDEN"
+}
+
 // memberPropOf reports whether object obj has a member property named
 // name: the program's, or a getter or field of a class path's.
 func (c *Checker) memberPropOf(obj *types.ClassSym, name string) bool {

@@ -550,6 +550,12 @@ func (c *Checker) onlyRefFit(s *system, l *syntax.Lambda, p types.Type) *system 
 			}
 		}
 	}
+	return c.onlyShapeFit(s, ts, p)
+}
+
+// onlyShapeFit returns system s with the one of types ts that fits
+// parameter type p, if only one does, or nil.
+func (c *Checker) onlyShapeFit(s *system, ts []types.Type, p types.Type) *system {
 	if len(ts) == 0 || !s.apply(p).HasVars() {
 		return nil
 	}
@@ -563,6 +569,23 @@ func (c *Checker) onlyRefFit(s *system, l *syntax.Lambda, p types.Type) *system 
 		}
 	}
 	return fit
+}
+
+// thisRefFit is onlyRefFit for ::name, in a class without type
+// parameters, that names the class's member functions, bound to this:
+// ::foo of a class A's foo(x: Inv<F<Int?>>) and foo(x: Inv<F<Int>>).
+func (c *Checker) thisRefFit(s *system, l *syntax.Lambda, p types.Type) *system {
+	r := l.Ref
+	if r == nil || r.X != nil || r.Type != nil || r.Bound != nil || c.cls == nil || c.ownCls() == nil || len(c.cls.TypeParams) > 0 {
+		return nil
+	}
+	if _, _, ok := c.scope.lookup(r.Name); ok {
+		return nil
+	}
+	if fs, _ := c.scope.findFuns(r.Name); len(fs) > 0 {
+		return nil // a local function's
+	}
+	return c.onlyShapeFit(s, c.boundRefShapes(c.cls.This(), r.Name), p)
 }
 
 // varargShape returns the type of ::f, a reference to the only function
@@ -689,6 +712,9 @@ func (c *Checker) refArgFit(s *system, l *syntax.Lambda, p types.Type) *system {
 	} else if r.X == nil && r.Type == nil {
 		if c.isVar(r.Name) || c.topVar(r.Name) != nil {
 			return nil
+		}
+		if fs, _ := c.scope.findFuns(r.Name); len(fs) == 0 && c.cls != nil && c.ownCls() != nil && c.hasCallable(c.cls, r.Name) && len(c.topFuns(r.Name)) > 0 {
+			return nil // this's members, which refFuns takes after top-level functions (see thisRefFit)
 		}
 		if _, _, ok := c.scope.lookup(r.Name); ok {
 			return nil

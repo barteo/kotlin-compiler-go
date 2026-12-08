@@ -612,6 +612,32 @@ func (c *Checker) fileAssignment(decls []syntax.Decl) {
 	}
 }
 
+// blockAssignment checks that the properties of class d's companion
+// blocks aren't read before their initializers run, in order, in the
+// class's static initializer: after the arguments of an enum's entries,
+// which run first. A property of a block may read a const val of it
+// declared later, but a const val may not.
+func (c *Checker) blockAssignment(d *syntax.ClassDecl) {
+	var decls []syntax.Decl
+	for _, b := range companionBlocks(d) {
+		blockMembers(b, func(m syntax.Decl) { decls = append(decls, m) })
+	}
+	a := c.newAssignment(nil)
+	a.trackInits(decls)
+	if len(a.inited) == 0 {
+		return
+	}
+	s := newDAState()
+	for _, e := range d.Entries {
+		if e.Call != nil {
+			for _, arg := range e.Call.Args {
+				a.expr(arg, s)
+			}
+		}
+	}
+	a.inits(decls, s)
+}
+
 // trackInits tracks the properties among decls whose initializer or
 // delegate sets their field: they are assigned once it has run.
 func (a *assignment) trackInits(decls []syntax.Decl) {
@@ -1038,6 +1064,9 @@ func (a *assignment) expr(x syntax.Expr, s *daState) {
 			a.companion(x.P)
 		}
 		a.entry(x.Field, x.P)
+		if x.Field != nil && x.Field.CompanionBlock {
+			a.read(x.Field, x.P, s) // a companion block's property, by blockAssignment
+		}
 		if x.Static != nil || x.Object != nil {
 			break
 		}

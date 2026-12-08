@@ -255,6 +255,8 @@ func (c *Checker) elaRefs(x *syntax.Call, cd *candidate) *system {
 					sys = trial
 				} else if trial := c.refArgFit(sys, l, p); trial != nil {
 					sys = trial
+				} else if trial := c.thisRefFit(sys, l, p); trial != nil {
+					sys = trial
 				}
 			}
 		}
@@ -365,12 +367,24 @@ func (c *Checker) markArgInline(x *syntax.Call, cl *callee, k int, l *syntax.Lam
 func (c *Checker) elaFit(l *syntax.Lambda, bt types.Type, match []*candidate, rs []types.Type, res *elaResult) ([]*candidate, bool) {
 	lit := resultLit(l)
 	post := resultPostponed(l)
+	through := c.postponedThrough(l, bt)
 	recheck := false
 	var fit []*candidate
 	var fitRs []types.Type
 	for k, cd := range match {
 		r := rs[k]
 		switch {
+		case through != nil && r.K == types.Unit && !r.N && len(match) > 1:
+			// The lambda that ends the call that ends l, postponed with
+			// the call's result, takes a Unit expected of l's as its own,
+			// as K2 checks it eagerly among other candidates, which it
+			// doesn't coerce: { 1 } of a { run { { 1 } } } for
+			// a(block: () -> Unit) and a(block: Sam).
+			c.errorf(through.P, "RETURN_TYPE_MISMATCH", "return type mismatch: expected 'Unit', actual '%s'", bt)
+			if res.coerced == nil {
+				res.coerced = map[*candidate]bool{}
+			}
+			res.coerced[cd] = true
 		case r.K == types.Unit && !r.N:
 			if post != nil || !c.subtype(bt, types.UnitType) {
 				if res.coerced == nil {
@@ -441,6 +455,57 @@ func (c *Checker) elaNested(l *syntax.Lambda, match []*candidate, rs []types.Typ
 	return fit
 }
 
+// postponedThrough returns the lambda that ends the only argument, a
+// lambda, of the call that ends lambda l, if the call's value, l's result
+// of type bt, is that lambda's: { 1 } of { run { { 1 } } }, which K2
+// postpones with run's R until l's expected result is known.
+func (c *Checker) postponedThrough(l *syntax.Lambda, bt types.Type) *syntax.Lambda {
+	if !bt.Flex().NonNull().IsFunc() || len(l.Body.Stmts) == 0 {
+		return nil
+	}
+	es, ok := l.Body.Stmts[len(l.Body.Stmts)-1].(*syntax.ExprStmt)
+	if !ok {
+		return nil
+	}
+	call, ok := es.X.(*syntax.Call)
+	if !ok || len(call.Args) != 1 {
+		return nil
+	}
+	inner, ok := call.Args[0].(*syntax.Lambda)
+	if !ok || inner.Ref != nil || len(inner.Params) > 0 {
+		return nil
+	}
+	// Of a function whose result is its lambda's, a type parameter: run.
+	id, ok := call.Fun.(*syntax.Ident)
+	if !ok {
+		return nil
+	}
+	fs, _ := c.scope.findFuns(id.Name)
+	if len(fs) == 0 {
+		fs = c.topFuns(id.Name)
+	}
+	if len(fs) == 0 && c.u.ext.kotlin {
+		fs = c.kotlinFuns(id.Name, false)
+	}
+	if len(fs) == 0 || slices.ContainsFunc(fs, func(f *types.FunSym) bool {
+		if f.Ext || len(f.Params) != 1 || !f.Ret.IsParam() || !slices.Contains(f.TypeParams, f.Ret.Param()) {
+			return true
+		}
+		_, r, ok := funcParts(f.Params[0].Type)
+		return !ok || !r.IsParam() || r.Param() != f.Ret.Param()
+	}) {
+		return nil
+	}
+	post := resultPostponed(inner)
+	if post == nil || post.Ref != nil {
+		return nil
+	}
+	if ps, _, ok := funcParts(bt); !ok || len(ps) != len(post.Params) {
+		return nil
+	}
+	return post
+}
+
 // resultPostponed returns the result of lambda l if it is a lambda or a
 // callable reference, which K2 resolves only once the type expected of
 // it is known, or nil.
@@ -456,4 +521,116 @@ func resultPostponed(l *syntax.Lambda) *syntax.Lambda {
 	// A callable reference is parsed as a lambda (see Lambda.Ref).
 	r, _ := es.X.(*syntax.Lambda)
 	return r
+}
+
+// elaCtorOrFuns checks call x of a name that both class cls's constructor
+// and functions fs may take, neither more specific by its parameters, as
+// EagerLambdaAnalysis resolves them, as one level of scope's candidates
+// together: by the results of the call's lambdas, which those that coerce
+// them to Unit give way to, and ambiguous where both are left, as
+// SecondaryConstructor { TODO() } of a constructor(block: () -> Unit) and
+// a fun SecondaryConstructor(block: () -> String). Only plain lambdas
+// without parameters, for function types of classes and functions
+// without type parameters. It reports whether it checked the call.
+func (c *Checker) elaCtorOrFuns(x *syntax.Call, cls *types.ClassSym, fs []*types.FunSym, p syntax.Pos, want types.Type, sink *system) (types.Type, bool) {
+	if cls == nil || cls.External || len(cls.TypeParams) > 0 || !constructible(cls) || cls.Object || cls.Interface || cls.Entries != nil || !c.eagerLambdaAnalysis() || !hasLambda(x.Args) || x.Names != nil {
+		return types.InvalidType, false
+	}
+	var ctor *types.FunSym
+	for _, k := range c.visibleCtors(cls) {
+		if c.mayTake(k, x) {
+			if ctor != nil {
+				return types.InvalidType, false
+			}
+			ctor = k
+		}
+	}
+	var fit []*types.FunSym
+	for _, f := range fs {
+		if c.mayTake(f, x) {
+			fit = append(fit, f)
+		}
+	}
+	if ctor == nil || len(fit) == 0 {
+		return types.InvalidType, false
+	}
+	cands := append([]*types.FunSym{ctor}, fit...)
+	for _, f := range cands {
+		if len(f.TypeParams) > 0 || anyContract(f) {
+			return types.InvalidType, false
+		}
+		if f != ctor && (c.paramsMoreSpecific(ctor, f) || c.paramsMoreSpecific(f, ctor)) {
+			return types.InvalidType, false
+		}
+	}
+	// The result each candidate expects of each lambda, and whether it
+	// fits or is coerced to Unit.
+	left := slices.Repeat([]bool{true}, len(cands))
+	coerced := make([]bool, len(cands))
+	for i, a := range x.Args {
+		l, ok := a.(*syntax.Lambda)
+		if !ok {
+			continue
+		}
+		if l.Ref != nil || len(l.Params) > 0 || resultPostponed(l) != nil || resultLit(l) != nil {
+			return types.InvalidType, false
+		}
+		var rs []types.Type
+		for _, f := range cands {
+			amap, ok := mapArgs(f, x)
+			if !ok {
+				return types.InvalidType, false
+			}
+			q := mappedParam(f, amap, i)
+			ps, r, ok := funcParts(q.Type)
+			if !ok || len(ps) > 0 || r.HasParams() || q.Type.Flex().IsSuspendFunc() {
+				return types.InvalidType, false
+			}
+			rs = append(rs, r)
+		}
+		n := len(c.errs)
+		_, bt, _ := c.checkLambda(l, lambdaWant{known: true, ret: noWant})
+		c.errs = c.errs[:n] // checked again with the candidate chosen
+		delete(c.checked, l)
+		if bt.K == types.Invalid {
+			return types.InvalidType, false
+		}
+		for k, r := range rs {
+			switch {
+			case r.K == types.Unit && !r.N:
+				if !c.subtype(bt, types.UnitType) {
+					coerced[k] = true
+				}
+			case !c.subtype(bt, r):
+				left[k] = false
+			}
+		}
+	}
+	var plain, all []int
+	for k := range cands {
+		if left[k] {
+			all = append(all, k)
+			if !coerced[k] {
+				plain = append(plain, k)
+			}
+		}
+	}
+	if len(plain) > 0 {
+		all = plain
+	}
+	switch {
+	case len(all) == 0:
+		return types.InvalidType, false
+	case len(all) > 1:
+		c.errorf(p, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s is a constructor and a function that take the lambdas", cls.Name)
+		c.args(x, nil)
+		return types.InvalidType, true
+	case all[0] == 0:
+		return c.construct(x, cls, p, want, sink), true
+	}
+	var chosen []*types.FunSym
+	for _, k := range all {
+		chosen = append(chosen, cands[k])
+	}
+	return c.resolve(x, methodCallees(chosen, nil), want, sink), true
 }

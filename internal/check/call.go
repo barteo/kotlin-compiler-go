@@ -130,6 +130,70 @@ func (c *Checker) ownParamArg(cl *callee, x *syntax.Call, i int) bool {
 	return at.K == types.TypeParam && slices.Contains(a.TypeParams, at.Param())
 }
 
+// postponedSpread reports whether call x, with EagerLambdaAnalysis, spreads
+// a call of generic functions that only take lambdas for a vararg of their
+// type parameter, which K2 leaves postponed, for a vararg of a function type
+// in each of candidates cands: every one then takes it, and none is more
+// specific than another, as for spread(*arrayOf({ "" })) of spread(vararg
+// blocks: () -> Unit) and spread(vararg blocks: () -> String).
+func (c *Checker) postponedSpread(x *syntax.Call, cands []callee) bool {
+	if len(cands) < 2 || !c.eagerLambdaAnalysis() {
+		return false
+	}
+	for i, a := range x.Args {
+		sp, ok := a.(*syntax.Spread)
+		if !ok {
+			continue
+		}
+		inner, ok := sp.X.(*syntax.Call)
+		if !ok || len(inner.Args) == 0 || len(inner.TypeArgs) > 0 || inner.Names != nil {
+			continue
+		}
+		id, ok := inner.Fun.(*syntax.Ident)
+		if !ok || slices.ContainsFunc(inner.Args, func(e syntax.Expr) bool { l, ok := e.(*syntax.Lambda); return !ok || l.Ref != nil }) {
+			continue
+		}
+		fs, _ := c.scope.findFuns(id.Name)
+		if len(fs) == 0 {
+			fs = c.topFuns(id.Name)
+		}
+		if len(fs) == 0 && c.u.ext.kotlin {
+			fs = c.kotlinFuns(id.Name, false)
+		}
+		if f := arrayFuns[id.Name]; len(fs) == 0 && f != nil {
+			fs = []*types.FunSym{f} // arrayOf, built in
+		}
+		if len(fs) == 0 || slices.ContainsFunc(fs, func(f *types.FunSym) bool {
+			return len(f.Params) != 1 || !f.Params[0].Vararg || !types.VarargElem(f.Params[0].Type).IsParam() || !slices.Contains(f.TypeParams, types.VarargElem(f.Params[0].Type).Param())
+		}) {
+			continue
+		}
+		takes := 0
+		for _, cl := range cands {
+			amap, ok := mapArgs(cl.f, x)
+			if !ok || cl.f.Hidden {
+				continue
+			}
+			if q := mappedParam(cl.f, amap, i); !q.Vararg || !types.VarargElem(q.Type).Flex().IsFunc() {
+				return false
+			}
+			takes++
+		}
+		return takes > 1
+	}
+	return false
+}
+
+// mappedParam returns the parameter of f that argument i takes, by the map
+// mapArgs returned, nil where each argument takes the parameter in its
+// place.
+func mappedParam(f *types.FunSym, amap []int, i int) *types.VarSym {
+	if amap == nil {
+		return f.Params[i]
+	}
+	return f.Params[amap[i]]
+}
+
 // isCallArg reports whether argument x is a call, spread or not.
 func isCallArg(x syntax.Expr) bool {
 	switch y := x.(type) {
@@ -1113,6 +1177,11 @@ func (c *Checker) resolve(x *syntax.Call, cands []callee, want types.Type, sink 
 			}
 		}
 	}
+	if c.postponedSpread(x, cands) {
+		c.errorf(calleePos(x), "OVERLOAD_RESOLUTION_AMBIGUITY", "ambiguous call: %d candidates for '%s' take a spread array of lambdas", len(cands), cands[0].f.Name)
+		c.args(x, nil)
+		return types.InvalidType
+	}
 	n := len(c.errs)
 	t := c.resolve1(x, cands, want, sink)
 	if len(refs) > 0 {
@@ -1627,6 +1696,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		ela := elaResult{}
 		elaOn := c.eagerLambdaAnalysis()
 		if elaOn {
+			match = fewestJavaSAMValues(match, x.Args)
 			ela = c.eagerLambdas(x, match, sink != nil || c.elaArg == syntax.Expr(x))
 			match = elaPrefer(ela)
 		}
@@ -4341,6 +4411,37 @@ func fewestKotlinJavaSAM[C any](cs []C, args []syntax.Expr, cl func(C) *callee) 
 		return cs
 	}
 	return slices.DeleteFunc(slices.Clone(cs), func(c C) bool { return cl(c).kotlinJavaSAMArgs(args) != 0 })
+}
+
+// javaSAMValues returns the number of a call's arguments other than
+// lambdas that candidate cd, a Kotlin function, converts to Java
+// interfaces: b of a () -> Unit for foo(runnable: Runnable).
+func (cd *candidate) javaSAMValues(args []syntax.Expr) int {
+	if o := cd.f.Owner; o != nil && o.External && o.KotlinName == "" && o.Java == nil {
+		return 0
+	}
+	n := 0
+	for i, a := range args {
+		if _, lambda := a.(*syntax.Lambda); lambda || cd.sams[i] == nil {
+			continue
+		}
+		if pt := cd.argType(i, args).Flex().NonNull(); pt.K == types.Class && !pt.IsFunc() && pt.C.Interface && pt.C.External && pt.C.KotlinName == "" && pt.C.Java == nil {
+			n++
+		}
+	}
+	return n
+}
+
+// fewestJavaSAMValues returns the candidates among cs that convert no
+// value to a Java interface (see javaSAMValues), if any does: with
+// EagerLambdaAnalysis, foo(b) of a b: () -> Unit is the generic
+// foo(action: () -> T), not foo(runnable: Runnable) or foo(s: Supplier<T>).
+func fewestJavaSAMValues(cs []*candidate, args []syntax.Expr) []*candidate {
+	none := slices.DeleteFunc(slices.Clone(cs), func(cd *candidate) bool { return cd.javaSAMValues(args) != 0 })
+	if len(none) == 0 || len(none) == len(cs) {
+		return cs
+	}
+	return none
 }
 
 // origSAMMaximal returns the most specific of candidates cs, all as

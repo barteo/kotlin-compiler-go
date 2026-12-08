@@ -96,6 +96,8 @@ func (c *Checker) notMultiplatform(d syntax.Decl) {
 		m = &d.Modifiers
 	case *syntax.ClassDecl:
 		m, members = &d.Modifiers, d.Members
+	case *syntax.CompanionBlock:
+		members = d.Members
 	}
 	if m != nil {
 		for _, w := range m.Written {

@@ -494,9 +494,11 @@ func classSubst(t types.Type) types.Subst {
 	for i, p := range ps {
 		if t.A != nil && i < t.A.Len() {
 			s[p] = t.A.Get(i)
-			if a := s[p]; a.V != types.Inv && a.V == p.Var {
+			if a := s[p]; a.V == types.Out && a.V == p.Var {
 				// A projection the parameter's own variance makes
 				// redundant, as out T of a Holder<out T>, is no capture.
+				// Not in T of a Holder<in T>, whose @UnsafeVariance T a
+				// value reads as Any?.
 				s[p] = types.Arg{T: a.T}
 			} else if a.V == types.Star && p.Var == types.Out && !p.Bound().HasParams() {
 				// So is a star for an out T: Out<*> is Out<out Any?>.

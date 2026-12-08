@@ -499,6 +499,10 @@ type Checker struct {
 	// name ends, by which it resolves as by its expected type (see
 	// csrBranch).
 	csrBranches map[*syntax.Ident][]types.Type
+	// csrUntargeted are the simple names that end the lambdas of a
+	// branch completed with only the other branches' type, which K2
+	// doesn't resolve by it (see csrBranchTails).
+	csrUntargeted map[*syntax.Ident]bool
 	// csrArgWants are the expected types of the simple names passed to a
 	// call with several candidates that resolve only by them (see
 	// csrPlainCandidates).
@@ -794,6 +798,14 @@ type Checker struct {
 	// aliasCtors are the calls of typealiases' constructors, with their
 	// aliases: see ownParamArg.
 	aliasCtors map[*syntax.Call]*types.AliasSym
+	// invokeClasses are the calls C() by a class's name that call its
+	// static invoke operator, a companion block's, and invokeAliases
+	// those A() by a typealias's name that call an invoke operator of
+	// the object or companion it expands to: K2 reports the class's and
+	// the alias's deprecations there
+	// (ReportDeprecationsOfClassifiersInImplicitInvokes).
+	invokeClasses map[*syntax.Call]*types.ClassSym
+	invokeAliases map[*syntax.Call]*types.AliasSym
 	// aliasInners are the types of the calls of typealiases'
 	// constructors of inner classes whose expansions fix the outer
 	// class's type arguments: Generic<Int>.Inner of GIntI() for
@@ -3178,7 +3190,7 @@ func (c *Checker) resolveFun(d *syntax.FunDecl, owner *types.ClassSym) {
 		sym.External = c.external(d, owner, d.Abstract, d.P) && bodyless
 	case sym.Abstract && !bodyless:
 		c.errorf(d.P, "ABSTRACT_FUNCTION_WITH_BODY", "an abstract function cannot have a body")
-	case !sym.Abstract && bodyless && !d.Expect:
+	case !sym.Abstract && bodyless && (!d.Expect || block):
 		name := "NON_ABSTRACT_FUNCTION_WITH_NO_BODY"
 		if owner == nil {
 			name = "NON_MEMBER_FUNCTION_NO_BODY"
@@ -4877,6 +4889,7 @@ func (c *Checker) checkClass(d *syntax.ClassDecl) {
 			}
 		}
 		c.classAssignment(d)
+		c.blockAssignment(d)
 		c.initBeforeDecl(d)
 	}
 }

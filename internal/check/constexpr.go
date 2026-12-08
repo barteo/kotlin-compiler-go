@@ -127,6 +127,9 @@ func (k constRules) nonConstRef(x syntax.Expr) bool {
 		}
 		return x.Sym != nil && k.couldBeConst(x.Sym)
 	case *syntax.Member:
+		if x.Field != nil && x.Field.CompanionBlock {
+			return k.couldBeConst(x.Field) // a companion block's property
+		}
 		return x.Prop != nil && k.couldBeConst(x.Prop)
 	case *syntax.Checked:
 		return k.nonConstRef(x.X)

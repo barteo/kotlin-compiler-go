@@ -4458,6 +4458,9 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			return c.resolve(x, methodCallees(fs, nil), want, sink)
 		}
 		if fs := c.visible(c.topFunsFor(name, x), x); len(fs) > 0 {
+			if t, ok := c.elaCtorOrFuns(x, c.findClass(name), fs, fn.P, want, sink); ok {
+				return t
+			}
 			if cls := c.findClass(name); c.ctorBeatsFuns(cls, fs, x) {
 				return c.construct(x, cls, fn.P, want, sink)
 			} else if c.starCtorTiesFuns(name, cls, fs, x) {
@@ -4534,6 +4537,14 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 		if alt := c.packageClassTaking(name, cls, x); alt != nil {
 			cls = alt
 		}
+		if alias == nil && c.ctorUnusable(cls, x) {
+			if k := c.ctorClassPast(name, x); k != (classifier{}) {
+				alias, cls = k.alias, k.cls
+				if alias != nil {
+					cls = c.aliasClass(alias)
+				}
+			}
+		}
 		if name == "Array" && cls != nil && cls != types.ArrayClass && !cls.External && !c.ctorsTake(cls, x) {
 			cls = types.ArrayClass // kotlin.Array(n) { }, past a class Array of the program's
 		}
@@ -4565,9 +4576,10 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			c.recordAlias(x, a)
 			return c.aliasConstruct(x, a, cls, fn.P, want, sink)
 		}
-		if cls != nil && cls.Object && len(fs) == 0 && c.hasFun(types.ClassType(cls), "invoke", x) {
+		if cls != nil && cls.Object && len(fs) == 0 && !c.hiddenObject(cls) && !hiddenAlias(alias) && c.hasFun(types.ClassType(cls), "invoke", x) {
 			// An object with an invoke operator: Colors() is
 			// Colors.invoke().
+			c.recordInvokeAlias(x, alias)
 			x.Fun = objectIdent(cls, fn.P)
 			return c.invokeValue(x, types.ClassType(cls), want, sink)
 		}
@@ -4967,7 +4979,7 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 				return c.safeInvoke(x, fn, want, sink)
 			}
 		}
-		if nullExts == nil && !fn.Safe && c.extPropInvoked(fn, rt, cls, x) {
+		if nullExts == nil && !fn.Safe && (c.extPropInvoked(fn, rt, cls, x) || c.extPropMisinvoked(fn, rt, cls, x)) {
 			// An extension property of function type, called: x.f(y).
 			fn.X = checked(fn.X, rt)
 			fn.T = c.member(fn)
@@ -5120,6 +5132,19 @@ func (c *Checker) extPropInvokedType(fn *syntax.Member, rt types.Type, cls *type
 		return pt, c.invokableWith(pt.NonNull(), x)
 	}
 	return pt, ok && c.invokableWith(pt, x)
+}
+
+// extPropMisinvoked reports whether call x of fn, x.f(args) on a receiver
+// of type rt, invokes an extension property's value of function type that
+// doesn't take the arguments, with no function f of the receiver to call
+// instead: kotlinc reports the arguments' errors, as for { 8 }.p("") of a
+// val (() -> Int).p: (Int) -> String.
+func (c *Checker) extPropMisinvoked(fn *syntax.Member, rt types.Type, cls *types.ClassSym, x *syntax.Call) bool {
+	pt, ok := c.extPropInvokedType(fn, rt, cls, x)
+	if ok || pt.K == types.Invalid || !pt.Flex().IsFunc() || c.extCallees(fn.Name, rt) != nil {
+		return false
+	}
+	return !(cls != nil && c.hasProp(cls, fn.Name) || c.hasFun(rt, fn.Name, x))
 }
 
 // propertyCalled reports call x of fn, on a receiver of type rt, that no
@@ -6327,7 +6352,21 @@ func (c *Checker) completeBranches(pending []pendingBranch, result, want types.T
 		if p.scope != nil {
 			c.scope = p.scope
 		}
+		var untargeted []*syntax.Ident
+		if want.K == types.Invalid && target.K != types.Invalid && c.csrOn() {
+			// See csrBranchTails.
+			untargeted = csrBranchTails(p.body)
+			for _, id := range untargeted {
+				if c.csrUntargeted == nil {
+					c.csrUntargeted = map[*syntax.Ident]bool{}
+				}
+				c.csrUntargeted[id] = true
+			}
+		}
 		c.runLambdas(p.sys, false)
+		for _, id := range untargeted {
+			delete(c.csrUntargeted, id)
+		}
 		c.scope = saved
 		p.sys.finish()
 		if forced && slices.Contains(p.free.joined, p.sys) {

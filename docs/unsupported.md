@@ -432,14 +432,10 @@ own tests.
   `companion` and on the uses of its members, which are still declared,
   and a companion extension is left out of resolution. The checks differ
   from `kotlinc`'s in these shapes:
-  - A companion block member's modifiers (`abstract`, `open`, `override`,
-    `expect`), `@JvmField` in an interface's block and a context
-    parameter's extension members aren't reported.
+  - A companion block member's modifiers `abstract`, `open` and
+    `override` aren't reported.
   - Type arguments on a companion extension's receiver at a call
     (`C<String>.f()`) aren't reported.
-  - A nested class whose companion object is deprecated with level
-    `HIDDEN` and whose constructors aren't visible doesn't give way to a
-    class of the same name outside.
 
   Strict equality (`-XXLanguage:+StrictEquals`) is checked and compiled
   as `kotlinc` 2.5 does: `@EqualityBound(X::class)` on the parameter of
@@ -496,10 +492,6 @@ own tests.
 
   Context-sensitive resolution differs from `kotlinc`'s in these
   shapes (the conformance tests' gaps are listed in `bench/results/`):
-  - A name in a lambda that is an argument of a call in a `when` branch
-    gets the expected type of the other branches through `kc`'s
-    inference, `id(id { Y })` (KT-85842); `kotlinc` leaves it
-    unresolved.
   - A name that a public declaration needing a context argument and
     another file's private declaration both declare reports
     `NO_CONTEXT_ARGUMENT` in `kc`, where `kotlinc` resolves it by the
@@ -516,9 +508,6 @@ own tests.
     the call; `kotlinc` tries `listOfSets = listOfSets + setOf(A)`
     then, and reports `VAL_REASSIGNMENT` and
     `ASSIGNMENT_TYPE_MISMATCH`.
-  - The subject of an `is` whose type is a captured `in` projection,
-    `arg.a` of an `arg: Inv<in Sealed>`, resolves names by `Sealed`;
-    `kotlinc` approximates its type to `Any?` and resolves none.
 
   Explicit context arguments are evaluated in the order written, except
   that in a call of an inline function of the program being compiled
@@ -1014,17 +1003,13 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   the most specific candidate is chosen, and the mark is ignored. A
   lambda or callable reference that is a lambda's result counts only by
   the candidates' function types, and a nested lambda is checked next.
-  Some of K2's cases are left out:
-  - A callable reference argument isn't resolved before the candidates'
-    variables are fixed (`complexFixationOrder*`).
-  - A lambda inside another argument (`spread(*arrayOf({ "" }))`) is
-    checked before the call is resolved.
-  - A constructor and a function of the same name aren't overloads of
-    one another.
-  - The receivers of a lambda's property calls and of `invoke` are left
-    out (`propertyWithLambdaInExtension*`).
-  - An error K2 reports from a candidate the analysis dropped is left out
-    (`nestedLambda`).
+  A class's constructor and the functions of its name are chosen
+  together by the lambdas' results only where neither has type
+  parameters and the lambdas have no parameters; otherwise a constructor
+  more specific by its parameters wins, else the functions. A lambda
+  inside another argument is postponed, as K2 does, only in a spread
+  call of a function like `arrayOf`, `spread(*arrayOf({ "" }))`, which
+  is then ambiguous between candidates taking different function types.
   `@HidesMembers` is read only on the
   program's functions; the standard library's `forEach` hides only
   members that just Java's collection interfaces declare.

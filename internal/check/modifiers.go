@@ -352,6 +352,7 @@ func (m *modChecker) decl(d syntax.Decl, s modScope) {
 		case (d.Recv != nil || d.CompanionRecv != nil) && d.Companion:
 			t = tCompanionExtProperty
 		}
+		m.blockExpect(d.Written, t, s)
 		if !hasExpectActual(&d.Modifiers) {
 			m.mods(d.Written, t, s.parent, false, m.companionExt(&d.Modifiers, d.Recv != nil, s.parent)...)
 			if d.Mutable {
@@ -361,12 +362,17 @@ func (m *modChecker) decl(d syntax.Decl, s modScope) {
 					}
 				}
 			}
+			var skip []string
+			if s.block {
+				// internal set of an interface's companion block member.
+				skip = []string{"internal"}
+			}
 			for i, am := range d.AccessorMods {
 				t := tGetter
 				if i < len(d.AccessorSets) && d.AccessorSets[i] {
 					t = tSetter
 				}
-				m.mods(am, t, s.parent, false)
+				m.mods(am, t, s.parent, false, skip...)
 			}
 			m.setterVisibility(d)
 			m.getterVisibility(d)
@@ -404,11 +410,25 @@ func (m *modChecker) decl(d syntax.Decl, s modScope) {
 }
 
 func (m *modChecker) fun(d *syntax.FunDecl, t tgt, s modScope) {
+	m.blockExpect(d.Written, t, s)
 	if !hasExpectActual(&d.Modifiers) {
 		m.mods(d.Written, t, s.parent, false, m.companionExt(&d.Modifiers, d.Recv != nil, s.parent)...)
 	}
 	m.params(d.Params, s)
 	m.body(d.Body, d.ExprBody, s, tFunction)
+}
+
+// blockExpect reports expect written on a member of a companion block,
+// whose targets it doesn't apply to, as kotlinc does (actual it takes).
+func (m *modChecker) blockExpect(ws []syntax.Mod, t tgt, s modScope) {
+	if !s.block {
+		return
+	}
+	for _, w := range ws {
+		if w.Name == "expect" {
+			m.errorf(w.P, "WRONG_MODIFIER_TARGET", "modifier 'expect' is not applicable to '%s'", t.first())
+		}
+	}
 }
 
 func (m *modChecker) params(ps []*syntax.Param, s modScope) {

@@ -2414,6 +2414,9 @@ func (c *Checker) extProp(x *syntax.Member, rt types.Type) (types.Type, bool) {
 			if !c.recvFits(rt, s.Apply(g.Recv)) {
 				continue // nor is its type inferred, which may be in progress
 			}
+			if !c.recvTakes(rt, s.Apply(g.Recv)) {
+				continue // { 8 }.p of (() -> String).p: none applicable
+			}
 			ensureFun(g)
 			seen := g.Owner != nil || !g.Private || c.canSee(syntax.Private, nil, g.Facade)
 			if best == nil || seen && !bestSeen || seen == bestSeen && c.subtype(s.Apply(g.Recv), bestSub.Apply(best.Recv)) {
@@ -2466,6 +2469,7 @@ func (c *Checker) extProp(x *syntax.Member, rt types.Type) (types.Type, bool) {
 		}
 	}
 	recvs(true)
+	amb := false
 	for _, mi := range c.memberImportsOf(x.Name) {
 		if mi.owner.Object && best == nil {
 			fits(memberExtProps(mi.owner, mi.name))
@@ -2484,9 +2488,11 @@ func (c *Checker) extProp(x *syntax.Member, rt types.Type) (types.Type, bool) {
 				}
 			}
 		}
+		amb = c.ambiguousExtProp(x, rt, best, c.userExtProps[x.Name])
 	}
 	if best == nil {
 		fits(c.pkg.ExtProps[x.Name])
+		amb = c.ambiguousExtProp(x, rt, best, c.pkg.ExtProps[x.Name])
 	}
 	for _, p := range c.userStars {
 		if best == nil {
@@ -2509,6 +2515,9 @@ func (c *Checker) extProp(x *syntax.Member, rt types.Type) (types.Type, bool) {
 		th := recvThis(dispatchRecv, x.P)
 		c.value(th, noWant)
 		x.DispatchThis = th
+	}
+	if amb {
+		return types.InvalidType, true // nor does a lambda's result infer a type
 	}
 	if len(best.TypeParams) == 0 {
 		if rt.HasVars() {
@@ -2537,6 +2546,26 @@ func (c *Checker) extProp(x *syntax.Member, rt types.Type) (types.Type, bool) {
 	}
 	c.notePlatformArgs(x, best.TypeParams, vars, sys)
 	return sys.final(vars.Apply(best.Ret)), true
+}
+
+// ambiguousExtProp reports x.name as ambiguous where best, which gs's
+// extension properties without type parameters took for a receiver of
+// type rt, is no more specific than another of them that takes it too:
+// { TODO() }.p of (() -> String).p and (() -> Unit).p.
+func (c *Checker) ambiguousExtProp(x *syntax.Member, rt types.Type, best *types.FunSym, gs []*types.FunSym) bool {
+	if best == nil || len(best.TypeParams) > 0 || best.Recv.IsParam() || rt.HasVars() {
+		return false
+	}
+	for _, g := range gs {
+		if g == best || deprecatedHidden(g) || len(g.TypeParams) > 0 || g.Recv.IsParam() {
+			continue
+		}
+		if c.recvFits(rt, g.Recv) && c.recvTakes(rt, g.Recv) && !c.subtype(best.Recv, g.Recv) {
+			c.errorf(x.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s", x.Name)
+			return true
+		}
+	}
+	return false
 }
 
 // lookupClass resolves a simple or qualified class name.
@@ -4070,6 +4099,10 @@ func (c *Checker) staticInvokes(cls *types.ClassSym, x *syntax.Call) bool {
 // staticInvoke checks call x of class cls, at p, as the call of its
 // static invoke operator, C.invoke(x).
 func (c *Checker) staticInvoke(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, want types.Type, sink *system) types.Type {
+	if c.invokeClasses == nil {
+		c.invokeClasses = map[*syntax.Call]*types.ClassSym{}
+	}
+	c.invokeClasses[x] = cls
 	return c.staticInvoke1(x, cls, "invoke", p, want, sink)
 }
 
@@ -4255,6 +4288,13 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 	if cls.Array {
 		return c.arrayConstruct(x, cls, want, sink)
 	}
+	if cls.Object && c.hiddenObject(cls) {
+		// An object deprecated with level HIDDEN, which resolution
+		// skips, as K2's: it can't be invoked.
+		c.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference: %s", cls.DisplayName())
+		c.args(x, nil)
+		return types.InvalidType
+	}
 	if cls.Object && c.companionInvokes(cls, x) {
 		// An object's invoke operator: E.f() for an object f with
 		// operator fun invoke() is E.f.invoke().
@@ -4368,10 +4408,29 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 	if !cls.External {
 		c.checkClassVisible(cls, p)
 		ctors := c.visibleCtors(cls)
-		if c.staticInvokes(cls, x) && !c.ctorsTakeArgs(ctors, x) {
+		if cls.Interface {
+			// An interface has no constructor: I() calls its companion's
+			// invoke operator.
+			ctors = nil
+		}
+		// The invoke operators of a class, a typealias or a companion
+		// deprecated with level HIDDEN are no candidates (KT-82456): the
+		// call is of the constructors, which may be invisible.
+		alias := c.aliasCtors[x]
+		hidden := c.hiddenObject(cls) || hiddenAlias(alias)
+		if !hidden && c.staticInvokes(cls, x) && !c.ctorsTakeArgs(ctors, x) {
+			c.recordInvokeAlias(x, alias)
 			return c.staticInvoke(x, cls, p, want, sink)
 		}
-		if comp := cls.Companion; comp != nil && c.companionInvokes(comp, x) && !c.ctorsTakeArgs(ctors, x) {
+		if comp := cls.Companion; cls.Interface && comp != nil && !hidden && c.hiddenObject(comp) {
+			// An interface whose companion is hidden: its name is no
+			// value, as K2's, and has no constructor.
+			c.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference: %s", simpleName(cls))
+			c.args(x, nil)
+			return types.InvalidType
+		}
+		if comp := cls.Companion; comp != nil && !hidden && !c.hiddenObject(comp) && c.companionInvokes(comp, x) && !c.ctorsTakeArgs(ctors, x) {
+			c.recordInvokeAlias(x, alias)
 			// The companion's invoke operator, as kotlinc calls it when
 			// no constructor it sees takes the arguments: A(x) is
 			// A.Companion.invoke(x), a member or an extension, also for
