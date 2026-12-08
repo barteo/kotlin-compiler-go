@@ -464,6 +464,9 @@ type Checker struct {
 	// annotArgs is set while an annotation's argument is checked (see
 	// arrayLiteralOutsideAnnotation).
 	annotArgs int
+	// nestedAnnots counts the annotations being checked as arguments
+	// of others: Bar(...) of @Baz(Bar(...)).
+	nestedAnnots int
 	// accessorBodies is set, while a property's annotations are checked,
 	// for its getter and setter if declared with bodies (see repeatRank).
 	accessorBodies [2]bool
