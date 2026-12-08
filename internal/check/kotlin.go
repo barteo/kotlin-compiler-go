@@ -223,6 +223,8 @@ type kpkg struct {
 	// typeAliases are the other typealiases, which stand for types that
 	// aren't a class with the alias's own type parameters; nil if none.
 	typeAliases map[string]*types.AliasSym
+	// companionVars are the companion extension properties, by name.
+	companionVars map[string][]*types.VarSym
 }
 
 type kpart struct {
@@ -2333,6 +2335,12 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 			cls.ExtMethods[f.Name] = append(cls.ExtMethods[f.Name], sym)
 			continue
 		}
+		if f.IsStatic() {
+			// A companion block's function: a static method of the class.
+			sym.Static, sym.CompanionBlock, sym.Final = true, true, true
+			cls.Statics[f.Name] = append(cls.Statics[f.Name], sym)
+			continue
+		}
 		cls.Methods[f.Name] = append(cls.Methods[f.Name], sym)
 	}
 	instanceFields := map[string]bool{}
@@ -2342,6 +2350,12 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 		}
 	}
 	for _, p := range kc.Props {
+		if p.IsStatic() {
+			if visibleOutside(p.Flags.Visibility(), friend) {
+				t.staticProp(cls, info, p, scope)
+			}
+			continue
+		}
 		if p.Flags.Visibility() == kmeta.Internal && !friend && p.Flags.MemberKind() != 1 && p.Recv == nil {
 			invisible("prop "+p.Name, p.Flags)
 		}
@@ -2848,6 +2862,9 @@ const (
 	allFuns funKind = iota
 	extFuns
 	nonExtFuns
+	// companionFuns are the companion extensions, companion fun C.f(),
+	// which the other kinds leave out: no plain lookup finds them.
+	companionFuns
 )
 
 // kindKey keys kpkg.kinds.
@@ -2915,7 +2932,7 @@ func (t *classTable) pkgFunsWhereIn(r *pkgRef, name string, internal bool, kind 
 	}
 	var fs []*types.FunSym
 	for _, e := range t.pkgEntries(p, name, internal) {
-		if kind == extFuns && e.f.Recv == nil || kind == nonExtFuns && e.f.Recv != nil {
+		if kind == extFuns && e.f.Recv == nil || kind == nonExtFuns && e.f.Recv != nil || (kind == companionFuns) != (e.f.CompanionRecv != nil) {
 			continue
 		}
 		if fits != nil && e.f.Recv != nil {
@@ -2989,6 +3006,11 @@ func (t *classTable) pkgFun(pkg, name string, e *kfunEntry) *types.FunSym {
 	f, part := e.f, e.part
 	sym := t.kfun(f, nil, nil, part.methods)
 	sym.Facade, sym.Pkg = part.facade, part.pkg
+	if f.CompanionRecv != nil {
+		if rt, ok := t.ktype(f.CompanionRecv, tscope{}); ok && rt.K == types.Class {
+			sym.CompanionRecv = rt.C
+		}
+	}
 	inlineIn(part.class, sym)
 	sym.LowPriority = part.low[e.key]
 	t.annotate(sym, part.annots[e.key])
@@ -3195,55 +3217,20 @@ func (t *classTable) pkgVarIn(r *pkgRef, name string) *types.VarSym {
 			continue
 		}
 		for _, pr := range decls {
-			if pr.Recv != nil || !public(pr.Flags.Visibility(), part.friend) || len(pr.TypeParams) > 0 || pr.Contexts > len(pr.ContextParams) {
-				continue
-			}
-			typ, ok := t.ktype(pr.Type, tscope{})
-			ctx, cok := t.kparams(pr.ContextParams, tscope{}, true)
-			if !ok || !cok {
+			if pr.Recv != nil || pr.CompanionRecv != nil || !public(pr.Flags.Visibility(), part.friend) || len(pr.TypeParams) > 0 || pr.Contexts > len(pr.ContextParams) {
 				continue
 			}
 			prev := v
-			v = &types.VarSym{Name: pr.Name, Type: typ, Kind: types.Global, Mutable: pr.IsVar(), Facade: part.facade, Pkg: part.pkg,
-				Resolved: true, Const: pr.IsConst(), Contexts: ctx, ReturnValue: types.ReturnValue(pr.ReturnValue()),
-				InlineGetter: pr.GetterFlags>>8&1 != 0, InlineSetter: pr.IsVar() && pr.SetterFlags>>8&1 != 0}
-			if prev != nil && !sameContexts(prev.Contexts, ctx) {
+			if v = t.pkgVarOf(pkg, name, part, pr); v == nil {
+				v = prev
+				continue
+			}
+			if prev != nil && !sameContexts(prev.Contexts, v.Contexts) {
 				// One with other context parameters.
 				addAlt(prev, v)
 				if first == nil {
 					first = prev
 				}
-			}
-			if v.Const {
-				v.Constant = t.facadeConstant(part.facade, pr.Name)
-			}
-			if pr.Synthetic != nil {
-				if m := part.annots[pr.Synthetic.Name+pr.Synthetic.Desc]; m != nil {
-					v.Annotations = m.Annotations
-					if d, _ := t.memberDeprecation(m); d != nil && !d.Java {
-						v.Deprecated = classFileDeprecation(d)
-					}
-				}
-			}
-			v.Deprecated = t.requirementDeprecation(v.Deprecated, pr.Requirements)
-			if (pkg == "kotlin.coroutines" || pkg == "kotlin/coroutines") && name == "coroutineContext" {
-				v.Suspend = true // an intrinsic: its getter only throws
-			}
-			if pr.GetterContract != nil || pr.SetterContract != nil {
-				get, set := &types.FunSym{Name: name}, &types.FunSym{Name: name}
-				t.accessorContracts(pr, get, set, false, tscope{})
-				v.Contracts = [2]*types.FunSym{get, set}
-			}
-			switch {
-			case pr.Getter != nil:
-				v.JVMGetter = pr.Getter.Name
-				// A composable getter takes a Composer and an int.
-				v.Composable = strings.HasPrefix(pr.Getter.Desc, "("+types.ComposerDesc+"I)")
-				if pr.Setter != nil {
-					v.JVMSetter = pr.Setter.Name
-				}
-			case !v.Const && pr.Field != nil:
-				v.JvmField = true // only a public field
 			}
 		}
 	}
@@ -3252,6 +3239,125 @@ func (t *classTable) pkgVarIn(r *pkgRef, name string) *types.VarSym {
 	}
 	p.vars[name] = v
 	return v
+}
+
+// pkgCompanionVars returns the public companion extension properties of
+// a package with a name.
+func (t *classTable) pkgCompanionVars(pkg, name string) []*types.VarSym {
+	r := t.pkgRef(pkg)
+	t = r.table(t)
+	p := t.read(r.k)
+	if p == nil || !p.names[name] {
+		return nil
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if vs, ok := p.companionVars[name]; ok {
+		return vs
+	}
+	var vs []*types.VarSym
+	for _, part := range p.parts {
+		decls, err := part.meta.Properties(name)
+		if err != nil {
+			continue
+		}
+		for _, pr := range decls {
+			if pr.CompanionRecv == nil || !public(pr.Flags.Visibility(), part.friend) || len(pr.TypeParams) > 0 || pr.Contexts > len(pr.ContextParams) {
+				continue
+			}
+			rt, ok := t.ktype(pr.CompanionRecv, tscope{})
+			if !ok || rt.K != types.Class {
+				continue
+			}
+			if v := t.pkgVarOf(pkg, name, part, pr); v != nil {
+				v.CompanionRecv = rt.C
+				vs = append(vs, v)
+			}
+		}
+	}
+	if p.companionVars == nil {
+		p.companionVars = map[string][]*types.VarSym{}
+	}
+	p.companionVars[name] = vs
+	return vs
+}
+
+// pkgVarOf converts top-level property pr of part of package pkg, named
+// name, or returns nil if kc doesn't support its types.
+func (t *classTable) pkgVarOf(pkg, name string, part *kpart, pr *kmeta.Property) *types.VarSym {
+	typ, ok := t.ktype(pr.Type, tscope{})
+	ctx, cok := t.kparams(pr.ContextParams, tscope{}, true)
+	if !ok || !cok {
+		return nil
+	}
+	v := &types.VarSym{Name: pr.Name, Type: typ, Kind: types.Global, Mutable: pr.IsVar(), Facade: part.facade, Pkg: part.pkg,
+		Resolved: true, Const: pr.IsConst(), Contexts: ctx, ReturnValue: types.ReturnValue(pr.ReturnValue()),
+		InlineGetter: pr.GetterFlags>>8&1 != 0, InlineSetter: pr.IsVar() && pr.SetterFlags>>8&1 != 0}
+	if v.Const {
+		v.Constant = t.facadeConstant(part.facade, pr.Name)
+	}
+	if pr.Synthetic != nil {
+		if m := part.annots[pr.Synthetic.Name+pr.Synthetic.Desc]; m != nil {
+			v.Annotations = m.Annotations
+			if d, _ := t.memberDeprecation(m); d != nil && !d.Java {
+				v.Deprecated = classFileDeprecation(d)
+			}
+		}
+	}
+	v.Deprecated = t.requirementDeprecation(v.Deprecated, pr.Requirements)
+	if (pkg == "kotlin.coroutines" || pkg == "kotlin/coroutines") && name == "coroutineContext" {
+		v.Suspend = true // an intrinsic: its getter only throws
+	}
+	if pr.GetterContract != nil || pr.SetterContract != nil {
+		get, set := &types.FunSym{Name: name}, &types.FunSym{Name: name}
+		t.accessorContracts(pr, get, set, false, tscope{})
+		v.Contracts = [2]*types.FunSym{get, set}
+	}
+	switch {
+	case pr.Getter != nil:
+		v.JVMGetter = pr.Getter.Name
+		// A composable getter takes a Composer and an int.
+		v.Composable = strings.HasPrefix(pr.Getter.Desc, "("+types.ComposerDesc+"I)")
+		if pr.Setter != nil {
+			v.JVMSetter = pr.Setter.Name
+		}
+	case !v.Const && pr.Field != nil:
+		v.JvmField = true // only a public field
+	}
+	return v
+}
+
+// staticProp adds companion block property p of class cls, which info
+// is, to its static properties: as the program's are once code
+// generation hosts them (see codegen.HostCompanionStatics), a top-level
+// property whose facade is the class, read with its static accessors,
+// which are an interface's own static methods.
+func (t *classTable) staticProp(cls *types.ClassSym, info *classfile.Info, p *kmeta.Property, scope tscope) {
+	typ, ok := t.ktype(p.Type, scope)
+	if !ok || len(p.TypeParams) > 0 || p.Contexts > 0 {
+		return
+	}
+	v := &types.VarSym{Name: p.Name, Type: typ, Kind: types.Global, Owner: cls, CompanionBlock: true, Facade: cls.Name,
+		InterfaceStatic: cls.Interface, Mutable: p.IsVar(), Const: p.IsConst(), Lateinit: p.Flags&kmeta.PropLateinit != 0,
+		Resolved: true, ReturnValue: types.ReturnValue(p.ReturnValue()),
+		InlineGetter: p.GetterFlags>>8&1 != 0, InlineSetter: p.IsVar() && p.SetterFlags>>8&1 != 0}
+	if p.Getter != nil {
+		v.JVMGetter = p.Getter.Name
+	}
+	if p.Setter != nil {
+		v.JVMSetter = p.Setter.Name
+	}
+	if v.Const {
+		for _, fd := range info.Fields {
+			if fd.Name == p.Name {
+				v.Constant = fieldConstant(fd)
+			}
+		}
+	}
+	if cls.StaticProps == nil {
+		cls.StaticProps = map[string][]*types.VarSym{}
+	}
+	cls.StaticProps[p.Name] = append(cls.StaticProps[p.Name], v)
 }
 
 // typesOK reports whether kc supports the types of a function's

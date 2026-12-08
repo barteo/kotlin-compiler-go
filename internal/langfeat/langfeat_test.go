@@ -70,8 +70,10 @@ func TestArgsErrors(t *testing.T) {
 		{"NameBasedDestructuring", 1, 0},
 		{"", 1, 0},
 		{"+Unknown", 1, 0},
-		{"+CompanionBlocks", 1, 1},
-		{"-CompanionBlocks", 1, 0}, // off already
+		{"+CompanionBlocks", 1, 0},
+		{"+CompanionExtensions", 2, 0}, // and pre-release binaries
+		{"-CompanionBlocks", 1, 0},     // off already
+		{"+MultiPlatformProjects", 1, 1},
 		{"-ContextParameters", 1, 1},
 	} {
 		var a Args

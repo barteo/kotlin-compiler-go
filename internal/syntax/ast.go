@@ -100,6 +100,9 @@ type File struct {
 	// Arities is set by the checker: bit n is set if the file uses
 	// function types with n parameters.
 	Arities uint32
+	// CompanionStatics is set by the checker on a file that declares
+	// companion blocks or companion extensions.
+	CompanionStatics bool
 	// Anon are the classes of the file's object expressions, which the
 	// checker adds.
 	Anon []*ClassDecl
@@ -690,6 +693,10 @@ type FunDecl struct {
 	Name       string
 	TypeParams []*TypeParam
 	Recv       *TypeRef // an extension function's receiver type, or nil
+	// CompanionRecv is set by the checker on a companion extension, in
+	// place of Recv: companion fun C.f() is a function of the file,
+	// called as C.f(), that takes no receiver.
+	CompanionRecv *TypeRef
 	// RecvAnnotations are the annotations on the receiver type with the
 	// use-site target receiver: fun @receiver:A T.f().
 	RecvAnnotations []Annotation
@@ -781,10 +788,13 @@ type PropDecl struct {
 	Mutable    bool
 	TypeParams []*TypeParam // only on an extension property: val <T> List<T>.x
 	Recv       *TypeRef     // an extension property's receiver type, or nil
-	Type       *TypeRef
-	Init       Expr       // nil for an abstract property, or one with a getter
-	Getter     *FunDecl   // get() = ..., or nil
-	SetterVis  Visibility // private set, ...
+	// CompanionRecv is set by the checker on a companion extension
+	// property, in place of Recv, as FunDecl's.
+	CompanionRecv *TypeRef
+	Type          *TypeRef
+	Init          Expr       // nil for an abstract property, or one with a getter
+	Getter        *FunDecl   // get() = ..., or nil
+	SetterVis     Visibility // private set, ...
 	// SetterVisP is the position of the setter's visibility modifier, if
 	// it has one.
 	SetterVisP Pos
@@ -864,6 +874,10 @@ type ClassDecl struct {
 	// parameters.
 	Dangling         []Annotation
 	DanglingContexts []*Param
+	// BlockBody is set on the transient declaration the parsers read a
+	// companion block's members into (CompanionBlock): its delegated
+	// properties have no dispatch receiver.
+	BlockBody bool
 	// Generated is set on a declaration a compiler plugin of kc's
 	// declares, which the opt-in and deprecation checks skip.
 	Generated  bool
@@ -1157,6 +1171,25 @@ type InitBlock struct {
 	Annotations []Annotation // which are errors
 }
 
+// CompanionBlock is a companion block in a class's body, companion { val
+// x = 1; fun f() = x }: its members, Kotlin 2.5's experimental
+// CompanionBlocks, are the class's static members, C.f(). It is one of the
+// class's Members, in their order, which is that of the static
+// initializers; its own Members are what the parser reads in a class
+// body, including the declarations the checker reports there (classes,
+// constructors, initializers, blocks).
+type CompanionBlock struct {
+	P   Pos // of the companion keyword
+	End Pos // of the closing brace
+	// Members are the block's declarations, in order.
+	Members []Decl
+	// Dangling and DanglingContexts are the annotations and context
+	// parameters of modifier lists in the block's body without a
+	// declaration, as ClassDecl's.
+	Dangling         []Annotation
+	DanglingContexts []*Param
+}
+
 // SecondaryCtor is a secondary constructor: constructor(x: Int) : this(x, 0)
 // { ... }.
 type SecondaryCtor struct {
@@ -1176,12 +1209,13 @@ type SecondaryCtor struct {
 	Serial *Serial
 }
 
-func (*FunDecl) declNode()       {}
-func (*TypeAliasDecl) declNode() {}
-func (*PropDecl) declNode()      {}
-func (*ClassDecl) declNode()     {}
-func (*InitBlock) declNode()     {}
-func (*SecondaryCtor) declNode() {}
+func (*FunDecl) declNode()        {}
+func (*TypeAliasDecl) declNode()  {}
+func (*PropDecl) declNode()       {}
+func (*ClassDecl) declNode()      {}
+func (*InitBlock) declNode()      {}
+func (*SecondaryCtor) declNode()  {}
+func (*CompanionBlock) declNode() {}
 
 // Statements.
 
@@ -1553,6 +1587,10 @@ type Ident struct {
 	// Grouped is set on an identifier written in parentheses: (a)() calls
 	// invoke on the value of a, not a function a.
 	Grouped bool
+	// Implicit is set on a class qualifier, or an object, the checker
+	// supplies for an unqualified use of a static member or of an
+	// object's, x() for C.x() or Companion.x(): no name is written there.
+	Implicit bool
 	// Getter is set for a property inherited from a Java or Kotlin class,
 	// read through this: message in a subclass of Exception.
 	Getter *types.FunSym

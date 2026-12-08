@@ -366,6 +366,12 @@ func flagOptions(opts *Options, flags []string) {
 		if f == "-Xcontext-sensitive-resolution" {
 			lang.ContextSensitiveResolutionFlag()
 		}
+		if f == "-Xcompanion-blocks" {
+			lang.CompanionBlocksFlag()
+		}
+		if f == "-Xcompanion-blocks-and-extensions" {
+			lang.CompanionBlocksAndExtensionsFlag()
+		}
 	}
 	for _, f := range flags {
 		if v, ok := strings.CutPrefix(f, "-XXLanguage:"); ok {

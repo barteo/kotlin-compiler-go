@@ -182,6 +182,8 @@ func (c *Checker) refKinds(l *syntax.Lambda) (fun, prop, known bool) {
 		static = static || len(s.Statics[r.Name]) > 0 // a Java class's static method: UUID::randomUUID
 		return true
 	})
+	prop = prop || len(cls.StaticProps[r.Name]) > 0 || len(c.companionVarsOf(cls, r.Name)) > 0
+	static = static || len(c.companionExtsOf(cls, r.Name)) > 0
 	return static || len(c.javaMethods(cls, r.Name)) > 0 || len(c.extCallees(r.Name, cls.This())) > 0, prop, true
 }
 
@@ -321,6 +323,41 @@ func (c *Checker) memberRefShapes(cls *types.ClassSym, name string) []types.Type
 		}
 		out = append(out, t)
 	}
+	// Its companion block's members and companion extensions of the name,
+	// which take no receiver, and shadow its companion object's.
+	companion := c.companionStaticNamed(cls, name)
+	if companion {
+		var vs []*types.VarSym
+		if c.blockStaticSeen(cls, name) {
+			vs = cls.StaticProps[name]
+		}
+		for _, v := range append(slices.Clone(vs), c.companionVarsOf(cls, name)...) {
+			ensureVar(v)
+			if v.Type.K == types.Invalid || v.Type.HasParams() {
+				return nil
+			}
+			t, ok := c.kpropShape(v.Mutable, nil, v.Type)
+			if !ok {
+				return nil
+			}
+			out = append(out, t)
+		}
+		var sfs []*types.FunSym
+		if c.blockStaticSeen(cls, name) {
+			for _, f := range cls.Statics[name] {
+				if f.CompanionBlock {
+					sfs = append(sfs, f)
+				}
+			}
+		}
+		for _, f := range append(sfs, c.companionExtsOf(cls, name)...) {
+			t, ok := c.funShape(f, nil)
+			if !ok {
+				return nil
+			}
+			out = append(out, t)
+		}
+	}
 	// A Java class's static methods of the name, which take no receiver:
 	// JavaClass::bar is (String) -> Int for a static bar(String) as well
 	// as (JavaClass, CharSequence) -> Int for an instance bar.
@@ -337,7 +374,7 @@ func (c *Checker) memberRefShapes(cls *types.ClassSym, name string) []types.Type
 	// C::name also finds, bound to the companion: KotlinClass::baz is
 	// (String) -> Int for a companion's baz(String) as well as
 	// (KotlinClass, CharSequence) -> Int for a member baz.
-	if comp := cls.Companion; comp != nil && !isJavaClass(cls) && p == nil && c.memberProp(comp, name) == nil {
+	if comp := cls.Companion; comp != nil && !isJavaClass(cls) && p == nil && !companion && c.memberProp(comp, name) == nil {
 		for _, f := range c.javaMethods(comp, name) {
 			t, ok := c.funShape(f, nil)
 			if !ok {

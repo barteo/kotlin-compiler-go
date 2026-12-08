@@ -49,7 +49,11 @@ func (c *Checker) uselessPropArgWarnings() {
 	for _, p := range c.uselessPropArgs {
 		c.warnf(p, "EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS_WARNING", "object access cannot have explicit type arguments"+ktlc390)
 	}
-	for p := range c.typedStatics {
+	for p, block := range c.typedStatics {
+		if block {
+			c.errorf(p, "TYPE_ARGUMENTS_NOT_ALLOWED", "type arguments are not allowed when static member is accessed")
+			continue
+		}
 		c.warnf(p, "TYPE_ARGUMENTS_NOT_ALLOWED_WARNING", "type arguments are not allowed when static member is accessed"+ktlc390)
 	}
 }

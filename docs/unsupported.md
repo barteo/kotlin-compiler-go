@@ -389,13 +389,31 @@ own tests.
   - collection literals (CollectionLiterals, 211 diagnostics tests);
   - strict equality (StrictEquals, `@EqualityBound`, 59);
   - rich errors (RichErrors, 15);
-  - multiplatform projects (MultiPlatformProjects, 370);
-  - companion blocks and companion extensions (CompanionBlocks,
-    CompanionExtensions), which `kc` reports as `kotlinc` 2.5 does
-    without the flags: `UNSUPPORTED_FEATURE` on the `companion`
-    modifier, plus `COMPANION_BLOCK_MEMBER_EXTENSION` and
-    `WRONG_MODIFIER_CONTAINING_DECLARATION` where `kotlinc` reports
-    them. A companion extension is left out of resolution.
+  - multiplatform projects (MultiPlatformProjects, 370).
+
+  Companion blocks and companion extensions (`-Xcompanion-blocks`,
+  `-Xcompanion-blocks-and-extensions`, or `-XXLanguage:+CompanionBlocks`
+  and `+CompanionExtensions`) are checked as `kotlinc` 2.5 checks them:
+  a block's members are statics of its class, and a companion extension
+  is a static its receiver class's name calls. `kc` compiles them as
+  `kotlinc` does: static methods and fields of the class, an interface's
+  fields in its `I$$PrivateFieldsN` classes, initialized in source order
+  with the companion object's, and a companion extension a static of its
+  file facade without a receiver parameter, with their metadata, which it
+  reads from libraries too. It marks the classes of a program that turns
+  either feature on pre-release, as `kotlinc` does. Without the flags, `kc`
+  reports them as `kotlinc` 2.5 does: `UNSUPPORTED_FEATURE` on a block's
+  `companion` and on the uses of its members, which are still declared,
+  and a companion extension is left out of resolution. The checks differ
+  from `kotlinc`'s in these shapes:
+  - A companion block member's modifiers (`abstract`, `open`, `override`,
+    `expect`), `@JvmField` in an interface's block and a context
+    parameter's extension members aren't reported.
+  - Type arguments on a companion extension's receiver at a call
+    (`C<String>.f()`) aren't reported.
+  - A nested class whose companion object is deprecated with level
+    `HIDDEN` and whose constructors aren't visible doesn't give way to a
+    class of the same name outside.
 
   Context-sensitive resolution differs from `kotlinc`'s in these
   shapes (the conformance tests' gaps are listed in `bench/results/`):
@@ -746,7 +764,7 @@ a `NoSuchMethodError`.
 
 Graphs, graph extensions and contributed interfaces may have generic supertypes, whose accessors, inject functions and extension factories `kc` reads with the supertype's type arguments, and so may assisted factories, classes with injected members and `@Includes` binding containers. As in Metro, `@Provides` and `@Binds` declared in a generic supertype of a graph bind nothing, so requests of their types are `[Metro/MissingBinding]`s.
 
-The options `interop-include-javax-annotations`, `interop-include-jakarta-annotations`, `interop-include-dagger-annotations` (with `enable-dagger-runtime-interop`) and `interop-include-anvil-annotations` make the annotations and types that they name in Metro play their Metro roles: javax and Jakarta `@Inject`, `@Qualifier`, `@Scope` and `Provider`; and Dagger's `@Component` and `@Subcomponent` with their factories, `@Module` with `includes`, `@Provides`, `@Binds`, `@BindsInstance`, `dagger.Lazy`, assisted injection, multibindings, `@MapKey` and `@BindsOptionalOf`, whose `java.util.Optional` is empty where the graph has no binding; and Anvil's `@ContributesTo`, `@ContributesBinding` with `boundType`, `@ContributesMultibinding`, into a map where the class has a map key, `@MergeComponent` with `exclude`, and `@MergeSubcomponent`. So do the `custom-*` options, which name annotations and types by class ID (`pkg/Outer.Inner`), separated by colons, for every role. With `enable-derived-bindings`, `@Provides` and `@Binds` functions with type parameters, and classes with type parameters annotated `@ContributesBinding`, bind each type they return that a request matches, before injected classes do; where several match, the most specific does, else `kc` reports Metro's `[Metro/AmbiguousDerivedBinding]`; without it, `kc` reports their type parameters, as Metro does. As in Metro, such functions can't also be `@IntoSet`, `@ElementsIntoSet` or `@IntoMap`, nor can classes with type parameters be `@ContributesIntoSet` or `@ContributesIntoMap`: Metro derives no multibindings, and `kc` reports Metro's errors for them. With `companion-mode=none` graphs get no companion objects, and their factories an object `Impl` nested in them, as in Metro; `companion-block` and `compatibility` need `-Xcompanion-blocks`, which `kc` doesn't have, so `kc` reports Metro's error for them. `kc` implements a custom `Provider` or `Lazy` type in its graph's code, so its output needs none of Metro's `interop-*` runtime jars, and it calls the constructors and `@Provides` functions of class-path Dagger declarations, Java ones included, where Metro requires the factories that Dagger's processor generates.
+The options `interop-include-javax-annotations`, `interop-include-jakarta-annotations`, `interop-include-dagger-annotations` (with `enable-dagger-runtime-interop`) and `interop-include-anvil-annotations` make the annotations and types that they name in Metro play their Metro roles: javax and Jakarta `@Inject`, `@Qualifier`, `@Scope` and `Provider`; and Dagger's `@Component` and `@Subcomponent` with their factories, `@Module` with `includes`, `@Provides`, `@Binds`, `@BindsInstance`, `dagger.Lazy`, assisted injection, multibindings, `@MapKey` and `@BindsOptionalOf`, whose `java.util.Optional` is empty where the graph has no binding; and Anvil's `@ContributesTo`, `@ContributesBinding` with `boundType`, `@ContributesMultibinding`, into a map where the class has a map key, `@MergeComponent` with `exclude`, and `@MergeSubcomponent`. So do the `custom-*` options, which name annotations and types by class ID (`pkg/Outer.Inner`), separated by colons, for every role. With `enable-derived-bindings`, `@Provides` and `@Binds` functions with type parameters, and classes with type parameters annotated `@ContributesBinding`, bind each type they return that a request matches, before injected classes do; where several match, the most specific does, else `kc` reports Metro's `[Metro/AmbiguousDerivedBinding]`; without it, `kc` reports their type parameters, as Metro does. As in Metro, such functions can't also be `@IntoSet`, `@ElementsIntoSet` or `@IntoMap`, nor can classes with type parameters be `@ContributesIntoSet` or `@ContributesIntoMap`: Metro derives no multibindings, and `kc` reports Metro's errors for them. With `companion-mode=none` graphs get no companion objects, and their factories an object `Impl` nested in them, as in Metro; `companion-block` and `compatibility` need code generation for companion blocks, which `kc` doesn't have yet, so `kc` reports Metro's error for them. `kc` implements a custom `Provider` or `Lazy` type in its graph's code, so its output needs none of Metro's `interop-*` runtime jars, and it calls the constructors and `@Provides` functions of class-path Dagger declarations, Java ones included, where Metro requires the factories that Dagger's processor generates.
 
 Metro 1.6.0's own code fails at run time on member injection that requests the member's own class: with a `NullPointerException` through `Lazy` or `Provider`, and with a `StackOverflowError` directly. `kc`'s code works for the former, and reports the latter as a `[Metro/DependencyCycle]`. Metro's `MembersInjector` of a class of the class path whose superclass has injected members fails with a `ClassCastException`; `kc`'s works.
 

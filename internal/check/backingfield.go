@@ -391,6 +391,21 @@ func (c *Checker) identField(sym *types.VarSym, t types.Type, cast bool, p synta
 	return t, cast
 }
 
+// staticFieldRead returns the type of x, a read of companion block
+// property or companion extension property v, C.v: its explicit backing
+// field's where that is visible.
+func (c *Checker) staticFieldRead(x *syntax.Member, v *types.VarSym) types.Type {
+	if v.FieldT == nil || x.P.Line == 0 || c.inRef > 0 || !c.fieldVisible(v, x.P) {
+		return v.Type
+	}
+	ft := *v.FieldT
+	if ft.K == types.Invalid {
+		return v.Type
+	}
+	x.Cast = needsCast(v.Type, ft)
+	return ft
+}
+
 // memberField gives a read of a property, x of type t on a receiver of
 // type rt, its backing field's type where that is visible.
 func (c *Checker) memberField(x *syntax.Member, rt, t types.Type) types.Type {

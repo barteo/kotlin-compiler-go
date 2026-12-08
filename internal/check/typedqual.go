@@ -125,7 +125,10 @@ func (c *Checker) typedStatic(x *syntax.Member, call *syntax.Call) bool {
 	if c.typedStatics == nil {
 		c.typedStatics = map[syntax.Pos]bool{}
 	}
-	c.typedStatics[at] = true
+	// A companion block's member's are an error, kotlinc's
+	// TYPE_ARGUMENTS_NOT_ALLOWED, not only a warning.
+	block := c.companionStaticNamed(cls, x.Name)
+	c.typedStatics[at] = c.typedStatics[at] || block
 	return true
 }
 

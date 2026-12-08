@@ -835,13 +835,13 @@ func (g *gen) global(p *types.VarSym) {
 	case p.Const:
 		g.constProp(p)
 	case p.Lateinit && !p.Private && !p.JvmField:
-		g.code.Invoke(cf.INVOKESTATIC, p.Facade, types.GetterJVM(p), "()"+d) // which checks it
+		g.invokeHost(p.Facade, types.GetterJVM(p), "()"+d, p.InterfaceStatic) // which checks it
 	case g.globalField(p):
 		g.code.FieldInsn(cf.GETSTATIC, p.FieldClass(), p.Name, d)
 		g.lateinit(p)
 	case p.Private:
 		g.shared.access[p] |= 1
-		g.code.Invoke(cf.INVOKESTATIC, p.FieldClass(), privateGetter(p), "()"+d)
+		g.invokeHost(accessorClass(p), privateGetter(p), "()"+d, p.InterfaceStatic)
 		g.lateinit(p)
 	case p.Composable && p.Facade == composablesKt && p.Name == "currentComposer":
 		// An intrinsic: its getter only throws.
@@ -852,7 +852,7 @@ func (g *gen) global(p *types.VarSym) {
 		g.code.Iconst(0)
 		g.code.Invoke(cf.INVOKESTATIC, p.Facade, types.GetterJVM(p), composeGetterDesc(p, "()"+d))
 	default:
-		g.code.Invoke(cf.INVOKESTATIC, p.Facade, types.GetterJVM(p), "()"+d)
+		g.invokeHost(p.Facade, types.GetterJVM(p), "()"+d, p.InterfaceStatic)
 	}
 	g.coerce(ft, p.Type)
 }
@@ -866,7 +866,7 @@ func (g *gen) globalField(p *types.VarSym) bool {
 	if p.Const || p.JvmField {
 		return true
 	}
-	if g.cls.Name != p.FieldClass() || g.publicInline && !p.Private {
+	if !g.inFieldClass(p) || g.publicInline && (!p.Private || p.InterfaceStatic && p.Part != "") {
 		return false
 	}
 	g.forCopies(p, 3)
@@ -1344,6 +1344,16 @@ func (g *gen) member(x *syntax.Member) {
 			g.expr(x.X)
 			g.pop(x.X.Type())
 		}
+		if f.Kind == types.Global {
+			// A companion block's property, C.x (see HostCompanionStatics).
+			g.global(f)
+			if x.Cast {
+				g.smartCast(f.Type, x.T) // its explicit backing field's type
+			} else {
+				g.coerce(f.Type, x.T)
+			}
+			return
+		}
 		if f.Constant != nil {
 			g.pushConst(f.Constant, f.Type) // a Java constant, inlined
 		} else if !g.enumEntryThis(x.Static, f.Name) {
@@ -1441,9 +1451,9 @@ func (g *gen) member(x *syntax.Member) {
 		p := x.Prop
 		d := desc(types.FieldType(p))
 		switch {
-		case p.Kind == types.Global && p.Private && g.cls.Name != p.FieldClass():
+		case p.Kind == types.Global && p.Private && !g.inFieldClass(p):
 			g.shared.access[p] |= 1
-			g.code.Invoke(cf.INVOKESTATIC, p.FieldClass(), privateGetter(p), "()"+d)
+			g.invokeHost(accessorClass(p), privateGetter(p), "()"+d, p.InterfaceStatic)
 		case p.Kind == types.Global:
 			g.code.FieldInsn(cf.GETSTATIC, p.FieldClass(), p.Name, d)
 		case p.Private:
@@ -1935,7 +1945,7 @@ func (g *gen) invokeStatic(owner string, f *types.FunSym, mask argMask, iface bo
 	case !mask.any():
 		g.callStatic(f, owner, name, d)
 	default:
-		g.code.Invoke(cf.INVOKESTATIC, owner, name, d)
+		g.invokeHost(owner, name, d, f.InterfaceStatic)
 	}
 }
 
@@ -2351,7 +2361,20 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 			owner = m.Static
 		}
 		g.contextArgs(x, f)
-		g.invokeStatic(owner.Name, f, g.callArgs(x, f), owner.Interface)
+		mask := g.callArgs(x, f)
+		if b := inlineBody(f, mask); b != nil && f.CompanionBlock {
+			// A library's inline companion block function: copied, as a
+			// top-level one is (see invokeFun).
+			if mask.any() {
+				g.pushMask(mask, types.DefaultBits(f))
+			}
+			g.inline(b, x)
+			if f.Suspend {
+				g.inlinedSuspend(x)
+			}
+		} else {
+			g.invokeStatic(owner.Name, f, mask, owner.Interface)
+		}
 		g.coerce(types.JVMRet(f), x.T)
 
 	case x.Sym.Owner != nil && x.Sym.Owner.External:

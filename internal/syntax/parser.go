@@ -2254,6 +2254,23 @@ func (p *parser) supertypes(cd *ClassDecl) {
 
 // member parses a class member.
 func (p *parser) member(cd *ClassDecl) {
+	if t := p.tok(); t.Kind == IDENT && t.Text == "companion" && p.peekAfterNL(p.i+1) == LBRACE {
+		// A companion block, as kotlinc's parser: companion written first
+		// and followed by a brace.
+		p.next()
+		p.skipNL()
+		p.expect(LBRACE)
+		body := &ClassDecl{BlockBody: true}
+		p.skipSemis()
+		for !p.at(RBRACE) && !p.at(EOF) {
+			p.decl(func() { p.member(body) })
+			p.skipSemis()
+		}
+		end := p.expect(RBRACE).Pos
+		cd.Members = append(cd.Members, &CompanionBlock{P: t.Pos, End: end, Members: body.Members,
+			Dangling: body.Dangling, DanglingContexts: body.DanglingContexts})
+		return
+	}
 	m := p.modifiers()
 	ParamOnly(m, p)
 	kw := p.tok().Kind
@@ -2269,7 +2286,7 @@ func (p *parser) member(cd *ClassDecl) {
 		cd.Members = append(cd.Members, fd)
 	case VAL, VAR:
 		pd := p.parseProp(m)
-		cd.Members = append(cd.Members, DelegatedProp(pd, true, cd.Members)...)
+		cd.Members = append(cd.Members, DelegatedProp(pd, !cd.BlockBody, cd.Members)...)
 	case CLASS, INTERFACE, OBJECT:
 		NoContexts(&m, "classes", p)
 		cd.Members = append(cd.Members, p.parseClass(m))

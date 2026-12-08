@@ -1771,6 +1771,31 @@ func (c *Checker) thisJavaTarget(x syntax.Expr) syntax.Expr {
 	return x
 }
 
+// staticTarget rewrites an assignment's target x, a name that is no
+// variable or property of this, to C.x if it names a companion block's
+// property of a class the code is in, or a companion extension property
+// in scope, which come before a companion object's.
+func (c *Checker) staticTarget(x syntax.Expr) syntax.Expr {
+	id, ok := x.(*syntax.Ident)
+	if !ok || id.Member != nil {
+		return x
+	}
+	if _, _, _, found := c.lookupVar(id.Name); found {
+		return x
+	}
+	n, nw := len(c.errs), len(c.warns)
+	probe := *id
+	_, ok = c.blockProp(&probe)
+	if !ok {
+		_, ok = c.companionExtProp(&probe)
+	}
+	c.errs, c.warns = c.errs[:n], c.warns[:nw]
+	if ok && probe.Member != nil {
+		return probe.Member
+	}
+	return x
+}
+
 // objectTarget rewrites an assignment's target x, a name that is no
 // variable or property of this, to Obj.x if it names a property of an
 // object in scope, such as a companion's.
@@ -1818,7 +1843,7 @@ func (c *Checker) assign(s *syntax.Assign) {
 			return
 		}
 	}
-	c.rewrite(&s.Target, c.objectTarget(c.thisJavaTarget(c.importTarget(c.recvTarget(s.Target)))))
+	c.rewrite(&s.Target, c.objectTarget(c.staticTarget(c.thisJavaTarget(c.importTarget(c.recvTarget(s.Target))))))
 	n := len(c.errs)
 	var tt types.Type
 	var mutable, notVar bool
@@ -2189,7 +2214,7 @@ func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 		}
 		c.incDecIndex--
 	}
-	c.rewrite(&u.X, c.objectTarget(c.thisJavaTarget(c.importTarget(c.recvTarget(u.X)))))
+	c.rewrite(&u.X, c.objectTarget(c.staticTarget(c.thisJavaTarget(c.importTarget(c.recvTarget(u.X))))))
 	t, mutable := c.lvalue(u.X)
 	if f, _ := contextAccessor(u.X, false); !builtinIncDec(t) || f != nil {
 		// Also a property with context parameters', whose accessors
@@ -2241,7 +2266,10 @@ func (c *Checker) isInitialized(x *syntax.Member, r *syntax.CallableRef) types.T
 		id.P = x.P
 		c.value(id, noWant)
 		p = id.Sym
-		if m := id.Member; p == nil && m != nil {
+		if m := id.Member; p == nil && m != nil && staticLateinit(m) != nil {
+			// A companion block's property or a companion extension: C.x.
+			p = staticLateinit(m)
+		} else if m := id.Member; p == nil && m != nil {
 			// A property of a lambda's receiver, ::x in run { }.
 			p, recv = m.Prop, m.X
 		} else if p != nil && p.Kind == types.Prop {
@@ -2257,6 +2285,9 @@ func (c *Checker) isInitialized(x *syntax.Member, r *syntax.CallableRef) types.T
 		m.P = x.P
 		c.member(m)
 		p, recv = m.Prop, m.X
+		if v := staticLateinit(m); p == nil && v != nil {
+			p, recv = v, nil // C::x of a companion block's or companion extension x
+		}
 	}
 	if p == nil || !p.Lateinit || p.Kind != types.Prop && p.Kind != types.Global {
 		c.errorf(x.P, "LATEINIT_INTRINSIC_CALL_ON_NON_LATEINIT", "this declaration can only be called on a reference to a lateinit property")
@@ -2267,6 +2298,9 @@ func (c *Checker) isInitialized(x *syntax.Member, r *syntax.CallableRef) types.T
 	inside := p.Kind == types.Global && p.FieldClass() == c.file.Class()
 	for k := c.cls; k != nil && !inside; k = k.Outer {
 		inside = k == p.Owner
+	}
+	for k := c.staticCls; p.CompanionBlock && k != nil && !inside; k = k.Outer {
+		inside = k == p.Owner // a companion block member's code
 	}
 	if !inside {
 		c.errorf(x.P, "LATEINIT_INTRINSIC_CALL_ON_NON_ACCESSIBLE_PROPERTY", "backing field of 'var %s: %s' is not accessible at this point", p.Name, p.Type)
@@ -2279,6 +2313,15 @@ func (c *Checker) isInitialized(x *syntax.Member, r *syntax.CallableRef) types.T
 	}
 	x.X, x.Prop, x.Builtin = recv, p, types.IsInitialized
 	return types.BoolType
+}
+
+// staticLateinit returns the property that m, a static member access,
+// reads: a companion block's or a companion extension, or nil.
+func staticLateinit(m *syntax.Member) *types.VarSym {
+	if v := m.Field; v != nil && (v.CompanionBlock || v.CompanionRecv != nil) {
+		return v
+	}
+	return nil
 }
 
 // fnDecl returns the declaration of the function being checked.

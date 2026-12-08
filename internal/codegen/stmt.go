@@ -793,6 +793,9 @@ func (g *gen) lvalue(x syntax.Expr) lvalue {
 	case *syntax.Index:
 		return g.indexLvalue(x)
 	case *syntax.Ident:
+		if x.Sym == nil && x.Member != nil {
+			return g.lvalue(x.Member) // an implicit receiver's, or a static one
+		}
 		sym := x.Sym
 		t := sym.Type
 		switch sym.Kind {
@@ -857,6 +860,9 @@ func (g *gen) lvalue(x syntax.Expr) lvalue {
 			return g.propLvalue(sym, x.T, g.loadThis, g.thisClass(), true)
 		}
 	case *syntax.Member:
+		if f := x.Field; f != nil && f.Kind == types.Global {
+			return g.globalLvalue(f) // a companion block's property, C.x
+		}
 		if f := x.Field; f != nil {
 			// A static field: a Java one, or a @JvmField of an object
 			// of the class path.
@@ -1051,7 +1057,7 @@ func (g *gen) globalLvalue(p *types.VarSym) lvalue {
 			load: func() { g.global(p) },
 			store: func() {
 				g.toField(p, ft)
-				g.code.Invoke(cf.INVOKESTATIC, p.Facade, p.Setter.JVM(), "("+d+")V")
+				g.invokeHost(p.Facade, p.Setter.JVM(), "("+d+")V", p.InterfaceStatic)
 			}}
 	}
 	if g.globalField(p) {
@@ -1070,13 +1076,13 @@ func (g *gen) globalLvalue(p *types.VarSym) lvalue {
 		// The private accessor is in the class of the field: a multi-file
 		// class's part.
 		g.shared.access[p] |= 2
-		set, owner = privateSetter(p), p.FieldClass()
+		set, owner = privateSetter(p), accessorClass(p)
 	}
 	return lvalue{t: p.Type, prepare: func() {}, reread: true,
 		load: func() { g.global(p) },
 		store: func() {
 			g.toField(p, ft)
-			g.code.Invoke(cf.INVOKESTATIC, owner, set, "("+d+")V")
+			g.invokeHost(owner, set, "("+d+")V", p.InterfaceStatic)
 		}}
 }
 

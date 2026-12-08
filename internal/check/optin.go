@@ -877,7 +877,7 @@ func (w *optWalker) qualifierDeprecation(q syntax.Expr, cls *types.ClassSym) {
 			}
 			name, p, next = x.Name, x.P, x.X
 		case *syntax.Ident:
-			if x.Sym != nil {
+			if x.Sym != nil || x.Implicit {
 				return
 			}
 			name, p = x.Name, x.P
@@ -2310,7 +2310,7 @@ func (w *optWalker) ident(n *syntax.Ident) {
 		w.memberAccess(n.Member, write)
 		w.hiddenOff = false
 	}
-	if n.Object != nil {
+	if n.Object != nil && !n.Implicit {
 		w.object(n.Object, n.P)
 		w.aliasObject(n.Name, n.Object, n.P)
 	}
@@ -2414,7 +2414,7 @@ func (w *optWalker) member(n *syntax.Member) {
 	if n.Object != nil {
 		w.object(n.Object, n.P)
 	}
-	if n.Static != nil && n.X != nil {
+	if id, ok := n.X.(*syntax.Ident); n.Static != nil && n.X != nil && !(ok && id.Implicit) {
 		// The class of a static member: JavaClass.f().
 		w.require(n.X.Pos(), w.o.classMarkers(n.Static))
 		w.deprecatedUse(n.X.Pos(), n.Static.DisplayName(), classDepr(n.Static))

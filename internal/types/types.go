@@ -477,6 +477,21 @@ type VarSym struct {
 	// the accessor's own annotation, @get:JvmStatic or @JvmStatic set,
 	// that one alone.
 	StaticGetter, StaticSetter bool
+	// CompanionBlock is set on a property declared in a companion block
+	// of its Owner, a static member of it (ClassSym.StaticProps): its
+	// field and accessors are static members of Owner's class. Code
+	// generation makes it a top-level property of that class (Global, in
+	// Facade, with no Owner): see codegen.HostCompanionStatics.
+	CompanionBlock bool
+	// InterfaceStatic is set, for code generation, on an interface's
+	// companion block property: its accessors are static methods of the
+	// interface, and its field, if it has one, a package-private one of a
+	// class beside it, Part, as kotlinc writes them.
+	InterfaceStatic bool
+	// CompanionRecv is set on a companion extension property, companion
+	// val C.p: a top-level property read as C.p, of no receiver on the
+	// JVM, in C's static scope.
+	CompanionRecv *ClassSym
 	// Bridges are the JVM names and descriptors, getX()I, of the getters
 	// of overridden properties whose erasure or name differs from this
 	// property's getter's.
@@ -538,6 +553,9 @@ func (c *ClassSym) KotlinAnnotation() bool {
 // interface's @JvmField ones. A property whose outer class has a property
 // of the same name has an instance field in the companion.
 func (v *VarSym) StaticField() bool {
+	if v.CompanionBlock {
+		return !v.Const
+	}
 	o := v.Owner
 	if v.Kind != Prop || o == nil || !o.Object || o.Anonymous || o.External || v.Const {
 		return false
@@ -550,7 +568,11 @@ func (v *VarSym) StaticField() bool {
 		return true
 	}
 	// Where the outer class has a field of the name, kotlinc renames that;
-	// kc leaves the companion's field in the companion instead.
+	// kc leaves the companion's field in the companion instead. A
+	// companion block's property has one there too.
+	if len(outer.StaticProps[v.Name]) > 0 {
+		return false
+	}
 	for _, p := range outer.Props {
 		if p.Name == v.Name {
 			return false
@@ -565,6 +587,9 @@ func (v *VarSym) StaticField() bool {
 // companion holds the fields of its properties itself, but for its consts'
 // and its @JvmField ones'.
 func (v *VarSym) ConstOwner() *ClassSym {
+	if v.CompanionBlock {
+		return v.Owner
+	}
 	c := v.Owner.CompanionOf
 	if c == nil || (c.Interface || c.Annotation) && !v.Const && !v.JvmField {
 		return v.Owner
@@ -675,6 +700,18 @@ type FunSym struct {
 	Operator bool // can be called by an operator, as get by x[i]: Java methods and Kotlin operator funs
 	Infix    bool // can be called as an infix operator: a to b
 	Ext      bool // an extension function, called on a receiver of type Recv
+	// CompanionBlock is set on a function declared in a companion block
+	// of its Owner (in ClassSym.Statics, with Static): a static method of
+	// Owner's class. Code generation makes it a top-level function of
+	// that class (Facade, with no Owner): see codegen.HostCompanionStatics.
+	CompanionBlock bool
+	// InterfaceStatic is set, for code generation, on an interface's
+	// companion block function: a static method of the interface.
+	InterfaceStatic bool
+	// CompanionRecv is set on a companion extension function, companion
+	// fun C.f() (or one of a companion extension property's accessors): a
+	// top-level function called as C.f(), of no receiver on the JVM.
+	CompanionRecv *ClassSym
 	// MissingAnno is set on a function of the class path whose result
 	// type has a type annotation of a class the class path doesn't have,
 	// and ParamMissingAnno on one with such a parameter type: the
@@ -1164,6 +1201,10 @@ type ClassSym struct {
 	InternalCtors []*FunSym
 	Statics       map[string][]*FunSym
 	Fields        map[string]*VarSym // static fields
+	// StaticProps are the properties declared in the class's companion
+	// blocks, by name (VarSym.CompanionBlock); a name may have properties
+	// that differ in their context parameters.
+	StaticProps map[string][]*VarSym
 
 	// Objects and nested classes. Object is set on object declarations
 	// and companion objects, whose one instance is in a static field: see

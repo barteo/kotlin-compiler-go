@@ -3,6 +3,7 @@ package check
 import (
 	"strings"
 
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -53,6 +54,7 @@ type staticLHS struct {
 	ref      *syntax.TypeRef // the left side written with type arguments or a ?, or nil
 	callee   *syntax.CallableRef
 	typeOnly bool // Obj?::f of fun Obj?.f(): the type, whose arity alone is checked
+	blocks   bool // CompanionBlocks is on
 }
 
 // staticRefLHS returns the left side of reference r if it names a
@@ -81,7 +83,7 @@ func (c *Checker) staticRefLHS(r *syntax.CallableRef) (staticLHS, bool) {
 	if cls == nil || ensured(cls).Inner {
 		return staticLHS{}, false
 	}
-	st := staticLHS{name: name, cls: cls, alias: c.lookupAlias(name), ref: ref, callee: r}
+	st := staticLHS{name: name, cls: cls, alias: c.lookupAlias(name), ref: ref, callee: r, blocks: c.u.features.On(langfeat.CompanionBlocks)}
 	if ref != nil {
 		st.args, st.nullMark = ref.Args != nil, ref.Nullable
 	}
@@ -163,6 +165,11 @@ func (c *Checker) javaStaticOnly(cls *types.ClassSym, name string) bool {
 // above): not an object's name without type arguments, ?, or a
 // typealias of a nullable type, nor a class's without type parameters.
 func (st staticLHS) typeLike() bool {
+	if st.blocks {
+		// With CompanionBlocks, only type arguments or a ? make it
+		// a type: G::f of generic class G is its static-like member.
+		return st.args || st.nullMark
+	}
 	if st.args || st.nullMark || st.alias != nil && st.alias.Type.N {
 		return true
 	}
@@ -194,7 +201,7 @@ func (c *Checker) checkStaticLHS(st staticLHS) bool {
 	if st.args && c.classLitType(st.ref, true).K == types.Invalid {
 		return false // NG<*>::Nested, with its errors
 	}
-	if st.nullMark && !st.typeOnly {
+	if (st.nullMark || st.blocks && st.args) && !st.typeOnly {
 		what := "callable reference to static"
 		if st.kind == staticObject || st.kind == staticCompanion {
 			what = "bound callable reference"
