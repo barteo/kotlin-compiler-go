@@ -1377,6 +1377,11 @@ func (t *classTable) kparams(ps []*kmeta.Param, scope tscope, ok bool) ([]*types
 		// its default value: its type is then Invalid.
 		ok = ok && (pok || def && p.Vararg == nil)
 		syms[i] = &types.VarSym{Name: p.Name, Type: pt, Kind: types.Param, Vararg: p.Vararg != nil, Default: def, NoInfer: kNoInfer(kt)}
+		if p.EqualityBound != nil {
+			if b, ok := t.ktype(p.EqualityBound, scope); ok {
+				syms[i].EqualityBound = &b
+			}
+		}
 	}
 	return syms, ok
 }
@@ -2291,6 +2296,7 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 			sym.Hidden = true
 		}
 		inlineIn(cls.Name, sym)
+		sym.Synthesized = f.Flags.MemberKind() == kmeta.KindSynthesized
 		if cls.Value && f.Flags.MemberKind() != 3 /* synthesized: equals, hashCode */ {
 			// A value class's member is a static method of the class,
 			// which takes the value first; an inline one is copied, as

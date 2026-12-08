@@ -494,6 +494,9 @@ func (s *metaScope) params(ps []*types.VarSym, decls []*syntax.Param) []*kmeta.P
 		if p.Vararg {
 			kp.Vararg = s.typ(types.VarargElem(p.Type))
 		}
+		if b := p.EqualityBound; b != nil && b.K != types.Invalid {
+			kp.EqualityBound = s.typ(*b)
+		}
 		out[i] = kp
 	}
 	return out

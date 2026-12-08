@@ -52,6 +52,11 @@ const (
 	// CompanionExtensions: companion fun C.f() declares a static
 	// extension of C, called as C.f() (experimental).
 	CompanionExtensions
+	// StrictEquals: @EqualityBound(X::class) on the parameter of equals
+	// bounds the values it can equal: its body sees the parameter as an X,
+	// a == b true makes b an X, and comparisons outside the bounds are
+	// warned of (experimental, test-only in kotlinc 2.5).
+	StrictEquals
 	numFeatures
 )
 
@@ -66,6 +71,7 @@ var names = [numFeatures]string{
 	InferThrowableTypeParameterToUpperBound:                  "InferThrowableTypeParameterToUpperBound",
 	CompanionBlocks:                                          "CompanionBlocks",
 	CompanionExtensions:                                      "CompanionExtensions",
+	StrictEquals:                                             "StrictEquals",
 }
 
 // String is kotlinc's name of the feature.

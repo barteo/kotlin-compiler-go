@@ -52,6 +52,7 @@ var kcFeatures = map[string]bool{
 	"InferThrowableTypeParameterToUpperBound":                  true,
 	"CompanionBlocks":                                          true,
 	"CompanionExtensions":                                      true,
+	"StrictEquals":                                             true,
 }
 
 // kcToggles reports whether kc can set the LANGUAGE directive's value f,

@@ -283,6 +283,11 @@ const (
 
 type VarSym struct {
 	Name string
+	// EqualityBound is, for the parameter of an equals with
+	// @EqualityBound(X::class) under StrictEquals, X's type with its type
+	// arguments star-projected (Invalid if it doesn't resolve); nil
+	// without the annotation.
+	EqualityBound *Type
 	// ReturnValue is a property's return value status, as kotlinc's
 	// return value checker judges a read of it.
 	ReturnValue ReturnValue
@@ -767,6 +772,9 @@ type FunSym struct {
 	MergedRet   bool
 	Unsupported bool // kc can't call it: see Why
 	Hidden      bool // @Deprecated(level = HIDDEN): compiled, but not a candidate for calls
+	// Synthesized is set on a class path Kotlin class's member that
+	// kotlinc generated, as a data class's equals.
+	Synthesized bool
 	// KotlinNames is set on a Java method that overrides functions of
 	// Kotlin: calls name its parameters as theirs (see
 	// check.kotlinOverrideNames), not as a Java method's, which they can't.

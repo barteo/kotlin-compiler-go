@@ -111,7 +111,8 @@ func TestPathSkip(t *testing.T) {
 		// kc turns ContextSensitiveResolutionUsingExpectedType on.
 		{"diagnostics/", "tests/contextSensitiveResolutionUsingExpectedType/enum.kt", "", ""},
 		{"diagnostics/", "tests/richErrors/basic.kt", "", "LANGUAGE +RichErrors (directory)"},
-		{"diagnostics/", "tests/strictEquals/enabled/a.kt", "", "LANGUAGE +StrictEquals (directory)"},
+		// kc turns StrictEquals on.
+		{"diagnostics/", "tests/strictEquals/enabled/a.kt", "", ""},
 		{"diagnostics/", "tests/strictEquals/disabled/a.kt", "// LANGUAGE: -StrictEquals\n", ""},
 		{"diagnostics/", "tests/multiplatform/a.kt", "", "LANGUAGE +MultiPlatformProjects (directory)"},
 		// Features on by default in 2.5 change nothing.
@@ -120,7 +121,7 @@ func TestPathSkip(t *testing.T) {
 		{"diagnostics/", "tests/nestedTypeAliases/a.kt", "", ""},
 		{"diagnostics/", "testsWithStdLib/properties/backingField/a.kt", "", ""},
 		// A LANGUAGE directive is checked first.
-		{"diagnostics/", "tests/collectionLiterals/a.kt", "// LANGUAGE: +StrictEquals\n", "LANGUAGE"},
+		{"diagnostics/", "tests/strictEquals/enabled/a.kt", "// LANGUAGE: +CollectionLiterals\n", "LANGUAGE"},
 		// A directory of the diagnostics tests' isn't the box tests'.
 		{"codegen/box/", "tests/collectionLiterals/a.kt", "", ""},
 		{"codegen/box/", "collectionLiterals/a.kt", "", ""},

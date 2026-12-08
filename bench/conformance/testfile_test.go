@@ -130,12 +130,12 @@ func TestToggledSkip(t *testing.T) {
 		skip            string // and why it skips it
 	}{
 		{"a.kt", "", true, ""},
-		// UnnamedLocalVariables is on in 2.5, StrictEquals off.
+		// UnnamedLocalVariables is on in 2.5, CollectionLiterals off.
 		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: UnnamedLocalVariables\n", true, ""},
 		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: UnnamedLocalVariables\n", false, "LANGUAGE_FEATURE_TOGGLED"},
-		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: StrictEquals\n", true, "LANGUAGE_FEATURE_TOGGLED"},
-		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: StrictEquals\n", true, ""},
-		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: StrictEquals\n// LANGUAGE_FEATURE_TOGGLED_IDENTICAL\n", true, ""},
+		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: CollectionLiterals\n", true, "LANGUAGE_FEATURE_TOGGLED"},
+		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: CollectionLiterals\n", true, ""},
+		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: CollectionLiterals\n// LANGUAGE_FEATURE_TOGGLED_IDENTICAL\n", true, ""},
 		// ExplicitContextArguments is off, but kc turns it on.
 		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: ExplicitContextArguments\n", true, ""},
 		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: ExplicitContextArguments\n", true, ""},
