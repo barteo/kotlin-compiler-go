@@ -412,6 +412,40 @@ type clArgRes struct {
 	sys *system
 }
 
+// clFlowProbe checks the calls among the elements of collection literal
+// x, an argument checked after the call's other arguments (see
+// clCandidates), and of the literals nested in it, in order, for what
+// they tell the data flow: a contract's smart cast reaches the arguments
+// after the literal, y of f([checkList(y)], y.size), as kotlinc's data
+// flow follows the code's order. Their diagnostics are taken back: the
+// literal is checked again once its class is known. Calls with lambdas,
+// which may run later, aren't.
+func (c *Checker) clFlowProbe(x *syntax.Call) {
+	n, nw := len(c.errs), len(c.warns)
+	savedSink := c.sink
+	c.sink = nil
+	var walk func(l *syntax.Call)
+	walk = func(l *syntax.Call) {
+		for _, a := range l.Args {
+			e, ok := a.(*syntax.Call)
+			switch {
+			case !ok || hasLambda(e.Args):
+			case e.CL || e.Literal:
+				walk(e)
+			default:
+				c.value(e, noWant)
+			}
+		}
+	}
+	walk(x)
+	c.sink = savedSink
+	c.errs = c.errs[:n]
+	for _, w := range c.warns[nw:] {
+		delete(c.warned, warnKey{w.Pos, w.Name, w.Msg})
+	}
+	c.warns = c.warns[:nw]
+}
+
 // clDeferred reports whether a collection literal passed for parameter
 // type p waits for the bounds of its variable.
 func clDeferred(p types.Type) bool { return p.K == types.TypeVar }
@@ -593,15 +627,52 @@ func (c *Checker) clOuterFailed(x *syntax.Call, cs []*candidate, args []int) {
 // List, then those its bounds give several, which are ambiguous. Each
 // literal's call is checked without an expected type, and constrains the
 // parameter's type by its own.
-func (s *system) resolveCLAtoms() {
+func (s *system) resolveCLAtoms() { s.resolveCLAtomsIf(nil) }
+
+// resolveCLAtomsBeforeLambdas resolves the collection literals of s whose
+// class is known, by their parameter's type or its variable's bounds,
+// and whose variable the parameter types of a lambda pending in s
+// mention, before the lambda runs, as kotlinc analyzes a ready literal's
+// postponed atom before a lambda whose input types it constrains: the T
+// of foo([""]) { x -> x.impl() }, for foo(x: T, y: (T) -> Unit) and an
+// expected MyList<CharSequence>, is the literal's MyList<String> (KT-80500).
+func (s *system) resolveCLAtomsBeforeLambdas() {
+	if len(s.clAtoms) == 0 || len(s.lambdas) == 0 {
+		return
+	}
+	var inputs []types.Type
+	for _, pl := range s.lambdas {
+		inputs = append(inputs, s.c.inputs(s, pl)...)
+	}
+	s.resolveCLAtomsIf(func(a clAtom, rank int) bool {
+		tv := s.unfixedVar(s.apply(a.p).NonNull())
+		if rank > 2 || tv == nil {
+			return false
+		}
+		return slices.ContainsFunc(inputs, func(in types.Type) bool {
+			return s.apply(in).Has(func(u types.Type) bool { return s.unfixedVar(u.NonNull()) == tv })
+		})
+	})
+}
+
+// resolveCLAtomsIf resolves the collection literals of s that ok accepts,
+// by how ready they are (see clState), or all of them if ok is nil.
+func (s *system) resolveCLAtomsIf(ok func(a clAtom, rank int) bool) {
 	c := s.c
 	for len(s.clAtoms) > 0 {
 		var plan clPlan
 		at, rank := -1, 0
 		for i, a := range s.clAtoms {
-			if p, r := s.clState(a); at < 0 || r < rank {
+			p, r := s.clState(a)
+			if ok != nil && !ok(a, r) {
+				continue
+			}
+			if at < 0 || r < rank {
 				plan, at, rank = p, i, r
 			}
+		}
+		if at < 0 {
+			return
 		}
 		a := s.clAtoms[at]
 		s.clAtoms = slices.Delete(slices.Clone(s.clAtoms), at, at+1)

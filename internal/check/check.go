@@ -795,6 +795,10 @@ type Checker struct {
 	// checks with the tail system it makes, which still has the outer
 	// call's variables: see tailWantReady.
 	tailWant tailWant
+	// boundTail is the lambda that ends a lambda whose result type is
+	// only expected as a bound or a hint: its own result is then only a
+	// bound too (see lambdaWant.boundRet).
+	boundTail *syntax.Lambda
 	// aliasCtors are the calls of typealiases' constructors, with their
 	// aliases: see ownParamArg.
 	aliasCtors map[*syntax.Call]*types.AliasSym

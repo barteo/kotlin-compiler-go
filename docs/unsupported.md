@@ -405,17 +405,8 @@ own tests.
   `CollectionLiteralsBasedAnnotationResolution` alone, literals in
   annotation arguments are resolved by their expected type and others are
   `UNSUPPORTED_FEATURE`. Neither marks the classes pre-release. The checks
-  differ from `kotlinc`'s in these shapes:
-  - A contract's smart cast inside a literal argument doesn't reach the
-    call's later arguments, `f([checkList(y)], y.size)`.
-  - An empty literal in the result of a lambda nested in another,
-    `id(id { [] })` for a `() -> Set<Int>`, isn't inferred.
-  - A type variable that both a literal and a lambda's parameter take,
-    `foo([""]) { x -> x.impl() }` for a `MyList<CharSequence>`, is fixed
-    to the expected type, `MyList<CharSequence>`, rather than to the
-    literal's `MyList<String>`, before the lambda is checked.
-  - A `when`'s literal branch takes its class from the branches before
-    it, not all of them.
+  differ from `kotlinc`'s in one shape: a `when`'s literal branch takes
+  its class from the branches before it, not all of them.
 
   Companion blocks and companion extensions (`-Xcompanion-blocks`,
   `-Xcompanion-blocks-and-extensions`, or `-XXLanguage:+CompanionBlocks`

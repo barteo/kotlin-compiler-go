@@ -38,12 +38,19 @@ type lambdaWant struct {
 	// varRet is set when ret is a call's type variable, fixed already:
 	// R of run<Any> { ... }. As K2 constrains the variable with a bare
 	// return's Unit, rather than check it, one is fine then.
-	varRet  bool
-	recover bool // checking after an error: unknown parameters are not reported
-	prop    bool // a callable reference must name a property: see kpropRef
-	prop1   bool // with prop: the expected type is a KProperty1, which has a receiver
-	kprop   bool // a callable reference to a property may be a KProperty object
-	sam     bool // the lambda is converted to a fun interface or a Java interface
+	varRet bool
+	// boundRet is set when ret is the result of the function-typed upper
+	// bound of the call's type variable the lambda is passed for: T of
+	// id { ... } for an expected () -> Set<*>. As K2's lambda has a result
+	// variable of its own then, which its results constrain together, a
+	// value that can't be inferred against ret alone is inferred with the
+	// other results: [] of id(l@{ if (b) return@l []; [1] }) is a Set<Int>.
+	boundRet bool
+	recover  bool // checking after an error: unknown parameters are not reported
+	prop     bool // a callable reference must name a property: see kpropRef
+	prop1    bool // with prop: the expected type is a KProperty1, which has a receiver
+	kprop    bool // a callable reference to a property may be a KProperty object
+	sam      bool // the lambda is converted to a fun interface or a Java interface
 	// stars are the parameters whose type is a star projection, which
 	// any declared type takes, as the captured type's Nothing below it.
 	stars []bool
@@ -56,8 +63,11 @@ type lambdaResult struct {
 	check bool       // the values must have type want
 	// varRet: a bare return is fine if Unit is a want (see lambdaWant).
 	varRet bool
-	types  []types.Type
-	vals   []syntax.Expr // the values of types, nil for a bare return's Unit
+	// boundRet: want is only the bound of a result variable (see
+	// lambdaWant).
+	boundRet bool
+	types    []types.Type
+	vals     []syntax.Expr // the values of types, nil for a bare return's Unit
 	// checked are the types of the values returned that are checked
 	// against want, which types doesn't hold.
 	checked []types.Type
@@ -201,6 +211,7 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 	w := lambdaWant{ret: noWant, kprop: c.u.ext.kotlin}
 	if ps, r, ok := funcParts(want); ok && proper {
 		w = lambdaWant{params: ps, known: true, recv: want.Flex().E, ctx: want.Flex().Contexts(), suspend: isSuspendFunc(want), composable: isComposableFunc(want), ret: r, check: true, stars: starParams(want)}
+		w.boundRet = c.boundTail == x
 	} else if r, ok := functionResult(want); ok && proper && x.Ref == nil {
 		// kotlin.Function<R> gives a lambda its result type alone, as
 		// in K2: val f: Function<Int> = { "" } is a RETURN_TYPE_MISMATCH.
@@ -811,7 +822,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 		// unused.
 		w.ret = types.UnitType
 	}
-	lr := &lambdaResult{label: x.Label, want: w.ret, check: w.check, varRet: w.varRet, nothingTail: whenTailReturn(x)}
+	lr := &lambdaResult{label: x.Label, want: w.ret, check: w.check, varRet: w.varRet, boundRet: w.boundRet, nothingTail: whenTailReturn(x)}
 	c.lrets = append(c.lrets[:len(c.lrets):len(c.lrets)], lr)
 	unit := w.ret.K == types.Unit
 	x.UnitCoerced = unit && !w.ret.N && x.Ref == nil && !x.Anon && !platUnit
@@ -835,7 +846,13 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 	} else if w.ret.K == types.Invalid && len(c.stubs) == 0 && endsInCall(x.Body) && leftBare(x) {
 		bt = c.bareTail(x.Body)
 	} else {
+		savedBound := c.boundTail
+		c.boundTail = nil
+		if l, ok := tailExpr(x.Body).(*syntax.Lambda); ok && w.ret.K != types.Invalid && (w.boundRet || !w.check) {
+			c.boundTail = l
+		}
 		bt = c.lambdaBody(x.Body, w.ret)
+		c.boundTail = savedBound
 	}
 	if len(lr.postponed) > 0 {
 		want := bt
@@ -863,7 +880,13 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 				lr.vals = append(lr.vals, p.x)
 				continue
 			}
-			lr.types = append(lr.types, c.value(p.x, want))
+			t := c.value(p.x, want)
+			if lr.check && lr.want.K != types.Invalid {
+				c.assignable(t, lr.want, syntax.StartPos(p.x), "RETURN_TYPE_MISMATCH")
+				lr.checked = append(lr.checked, t)
+				continue
+			}
+			lr.types = append(lr.types, t)
 			lr.vals = append(lr.vals, p.x)
 		}
 	}
@@ -1452,6 +1475,11 @@ func (c *Checker) labeledReturn(x *syntax.Jump) bool {
 			t = c.value(x.X, lr.want)
 		}
 		switch {
+		case lr.check && lr.boundRet && lr.want.K != types.Invalid && len(c.errs) > n && simpleExpr(x.X):
+			// Inferred with the lambda's other results, then checked
+			// against want (see boundRet).
+			c.errs = c.errs[:n]
+			lr.postponed = append(lr.postponed, postponedRet{x.X, c.state})
 		case lr.check && lr.want.K != types.Invalid:
 			c.assignable(t, lr.want, syntax.StartPos(x.X), "RETURN_TYPE_MISMATCH")
 			lr.checked = append(lr.checked, t)
@@ -3018,6 +3046,7 @@ func (c *Checker) lambdaResultOpen(s *system, pl pendingLambda) bool {
 // those whose parameter types are not known yet.
 func (c *Checker) runLambdas(s *system, readyOnly bool) {
 	var rest []pendingLambda
+	s.resolveCLAtomsBeforeLambdas()
 	if !readyOnly {
 		c.readyFirst(s)
 	}
@@ -4546,6 +4575,7 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 	switch {
 	case !r.HasVars():
 		w.ret, w.check, w.varRet = r, true, varRet || ret.K == types.TypeVar
+		w.boundRet = p.K == types.TypeVar
 	case r.K == types.TypeVar:
 		// R? that the expected type makes Unit is Unit?, whose result
 		// isn't coerced to Unit: foo { if (c) Unit else null }.

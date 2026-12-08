@@ -682,6 +682,9 @@ func (c *Checker) args(x *syntax.Call, cl *callee) []types.Type {
 		if i > 0 && len(was) > 0 {
 			c.resetUnstable(c.watchedVars(innerLambdas(x.Args[i-1])...), was)
 		}
+		if i > 0 {
+			c.argReturnNarrows(x.Args[i-1]) // y of f(checkList(y), y.size)
+		}
 		want := noWant
 		var f *types.FunSym
 		if cl != nil {
@@ -1562,6 +1565,10 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			// lose their smart casts, though they are checked after it:
 			// x of f(g { x = null }, x).
 			c.resetUnstable(c.watchedVars(innerLambdas(x.Args[i-1])...), was)
+			// What the calls of the argument before it imply once they
+			// return holds for it, as for the statements after them: y of
+			// f(checkList(y), y.size).
+			c.argReturnNarrows(x.Args[i-1])
 		}
 		if _, ok := a.(*syntax.Lambda); ok {
 			lambdas = append(lambdas, i)
@@ -1592,6 +1599,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			// bounds (see clAtom).
 			clArgs = append(clArgs, i)
 			ts[i] = types.InvalidType
+			if i < len(x.Args)-1 {
+				c.clFlowProbe(a.(*syntax.Call))
+			}
 			continue
 		}
 		if _, ok := c.csrAtomArg(a); ok {
