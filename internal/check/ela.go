@@ -367,12 +367,24 @@ func (c *Checker) markArgInline(x *syntax.Call, cl *callee, k int, l *syntax.Lam
 func (c *Checker) elaFit(l *syntax.Lambda, bt types.Type, match []*candidate, rs []types.Type, res *elaResult) ([]*candidate, bool) {
 	lit := resultLit(l)
 	post := resultPostponed(l)
+	through := c.postponedThrough(l, bt)
 	recheck := false
 	var fit []*candidate
 	var fitRs []types.Type
 	for k, cd := range match {
 		r := rs[k]
 		switch {
+		case through != nil && r.K == types.Unit && !r.N && len(match) > 1:
+			// The lambda that ends the call that ends l, postponed with
+			// the call's result, takes a Unit expected of l's as its own,
+			// as K2 checks it eagerly among other candidates, which it
+			// doesn't coerce: { 1 } of a { run { { 1 } } } for
+			// a(block: () -> Unit) and a(block: Sam).
+			c.errorf(through.P, "RETURN_TYPE_MISMATCH", "return type mismatch: expected 'Unit', actual '%s'", bt)
+			if res.coerced == nil {
+				res.coerced = map[*candidate]bool{}
+			}
+			res.coerced[cd] = true
 		case r.K == types.Unit && !r.N:
 			if post != nil || !c.subtype(bt, types.UnitType) {
 				if res.coerced == nil {
@@ -441,6 +453,57 @@ func (c *Checker) elaNested(l *syntax.Lambda, match []*candidate, rs []types.Typ
 		return match[:1]
 	}
 	return fit
+}
+
+// postponedThrough returns the lambda that ends the only argument, a
+// lambda, of the call that ends lambda l, if the call's value, l's result
+// of type bt, is that lambda's: { 1 } of { run { { 1 } } }, which K2
+// postpones with run's R until l's expected result is known.
+func (c *Checker) postponedThrough(l *syntax.Lambda, bt types.Type) *syntax.Lambda {
+	if !bt.Flex().NonNull().IsFunc() || len(l.Body.Stmts) == 0 {
+		return nil
+	}
+	es, ok := l.Body.Stmts[len(l.Body.Stmts)-1].(*syntax.ExprStmt)
+	if !ok {
+		return nil
+	}
+	call, ok := es.X.(*syntax.Call)
+	if !ok || len(call.Args) != 1 {
+		return nil
+	}
+	inner, ok := call.Args[0].(*syntax.Lambda)
+	if !ok || inner.Ref != nil || len(inner.Params) > 0 {
+		return nil
+	}
+	// Of a function whose result is its lambda's, a type parameter: run.
+	id, ok := call.Fun.(*syntax.Ident)
+	if !ok {
+		return nil
+	}
+	fs, _ := c.scope.findFuns(id.Name)
+	if len(fs) == 0 {
+		fs = c.topFuns(id.Name)
+	}
+	if len(fs) == 0 && c.u.ext.kotlin {
+		fs = c.kotlinFuns(id.Name, false)
+	}
+	if len(fs) == 0 || slices.ContainsFunc(fs, func(f *types.FunSym) bool {
+		if f.Ext || len(f.Params) != 1 || !f.Ret.IsParam() || !slices.Contains(f.TypeParams, f.Ret.Param()) {
+			return true
+		}
+		_, r, ok := funcParts(f.Params[0].Type)
+		return !ok || !r.IsParam() || r.Param() != f.Ret.Param()
+	}) {
+		return nil
+	}
+	post := resultPostponed(inner)
+	if post == nil || post.Ref != nil {
+		return nil
+	}
+	if ps, _, ok := funcParts(bt); !ok || len(ps) != len(post.Params) {
+		return nil
+	}
+	return post
 }
 
 // resultPostponed returns the result of lambda l if it is a lambda or a

@@ -86,3 +86,19 @@ fun testTogether() {
     spread(*arrayOf({ "" })) // ERROR ambiguous call
     Made { TODO() } // ERROR overload resolution ambiguity
 }
+
+fun interface StringSam {
+    fun get(): String
+}
+
+fun nest(block: () -> Unit) = 1
+fun nest(block: StringSam) = "2"
+
+// The lambda that ends run's, postponed with run's R, is checked against
+// the Unit nest(() -> Unit) expects, without coercing it, as the lambda
+// is checked among other candidates.
+fun testNested() {
+    val r: Int = nest {
+        run { { 1 } } // ERROR return type mismatch
+    }
+}
