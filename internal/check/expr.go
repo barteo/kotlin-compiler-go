@@ -342,7 +342,7 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 				c.errorf(x.P, "EXPRESSION_EXPECTED_PACKAGE_FOUND", "expression expected, but a package name found")
 			} else if c.invisibleThisProp(x) || c.invisibleStarStatic(x) {
 				return types.InvalidType
-			} else if !c.unseenTop(x.P, x.Name, false) && !c.wrongMemberExt(x.P, x.Name, false) && !c.wrongReceiverProp(x.P, x.Name, true) {
+			} else if !c.unseenTop(x.P, x.Name, false) && !c.wrongMemberExt(x.P, x.Name, false) && !(c.staticScope() && c.companionWrongRecv(x.P, x.Name, false)) && !c.wrongReceiverProp(x.P, x.Name, true) {
 				c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 			}
 			return types.InvalidType
@@ -552,6 +552,12 @@ func (c *Checker) receiverProp(x *syntax.Ident) (types.Type, bool) {
 	} else if t, ok := c.thisMember(x); ok {
 		return t, true
 	} else if t, ok := c.thisExtProp(x); ok {
+		return t, true
+	}
+	if t, ok := c.blockProp(x); ok {
+		return t, true
+	}
+	if t, ok := c.companionExtProp(x); ok {
 		return t, true
 	}
 	if !c.objectHasProp(x.Name) {
@@ -3737,8 +3743,11 @@ func (c *Checker) member1(x *syntax.Member) types.Type {
 		}
 		return v.Type
 	}
-	if cls := c.classRef(x.X); cls != nil && (objectOf(cls) == nil || c.hasStatic(cls, x.Name)) {
+	if cls := c.classRef(x.X); cls != nil && (objectOf(cls) == nil || c.hasStatic(cls, x.Name) || len(c.companionVarsOf(cls, x.Name)) > 0) {
 		return c.staticField(x, cls)
+	}
+	if k := c.builtinQualifier(x.X); k != nil && len(c.companionVarsOf(k, x.Name)) > 0 {
+		return c.staticField(x, k) // String.p, of companion val String.p
 	}
 	if obj := c.aliasCompanion(x.X); obj != nil && c.hasStatic(obj, x.Name) {
 		return c.staticField(x, obj) // S.CASE_INSENSITIVE_ORDER, through typealias S = String
@@ -3988,6 +3997,9 @@ func (c *Checker) memberOn(x *syntax.Member, xt types.Type) types.Type {
 					c.noArgsCall = x
 				}
 				return t
+			}
+			if k := c.classRef(x.X); k != nil && !k.Object && c.companionWrongRecv(x.P, x.Name, false) {
+				return types.InvalidType // D.p on D's companion, for a companion extension of C
 			}
 			if c.wrongReceiverProp(x.P, x.Name, false) {
 				return c.wrongRecvRet
@@ -4311,12 +4323,17 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			if cls := c.staticInScope(name); cls != nil {
 				// A static method of a class the code is in: valueOf in an
 				// enum.
-				id := &syntax.Ident{Name: cls.DisplayName()}
+				id := &syntax.Ident{Name: cls.DisplayName(), Implicit: true}
 				id.P = fn.P
 				m := &syntax.Member{X: id, Name: name}
 				m.P = fn.P
 				x.Fun = m
 				return c.staticCall(x, m, cls, want, sink)
+			}
+			if cls := c.companionExtInScope(name, true); cls != nil {
+				// A companion extension of a class the code is in, which
+				// comes before its companion object's members.
+				return c.staticInvoke1(x, cls, name, fn.P, want, sink)
 			}
 			if obj := c.objectMethods(name, x); obj != nil && (c.objectTaking(name, x) != nil || !c.importTakes(name, x)) {
 				if cls := c.findClass(name); cls != nil && cls.Outer == obj && c.ctorsTake(cls, x) {
@@ -4328,7 +4345,7 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 					return c.construct(x, cls, fn.P, want, sink)
 				}
 				// A method of an object in scope: f() is Companion.f().
-				m := &syntax.Member{X: objectIdent(obj, fn.P), Name: name}
+				m := &syntax.Member{X: implicitObject(obj, fn.P), Name: name}
 				m.P = fn.P
 				x.Fun = m
 				return c.call(x, want, sink)
@@ -4337,7 +4354,7 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 				// An extension of an object in scope, the companion of a
 				// superclass too: foo() is A.Companion.foo(), for a
 				// fun A.Companion.foo().
-				m := &syntax.Member{X: objectIdent(obj, fn.P), Name: name}
+				m := &syntax.Member{X: implicitObject(obj, fn.P), Name: name}
 				m.P = fn.P
 				x.Fun = m
 				return c.call(x, want, sink)
@@ -4353,9 +4370,17 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			}
 		}
 		if c.cls == nil && c.staticCls != nil {
+			if cls := c.staticInScope(name); cls != nil {
+				// A static method of the class, in a companion block
+				// member's body or a this(...) call's arguments.
+				return c.staticInvoke1(x, cls, name, fn.P, want, sink)
+			}
+			if cls := c.companionExtInScope(name, true); cls != nil {
+				return c.staticInvoke1(x, cls, name, fn.P, want, sink)
+			}
 			// A companion's method in a this(...) call's arguments.
 			if obj := c.objectMethods(name, x); obj != nil {
-				m := &syntax.Member{X: objectIdent(obj, fn.P), Name: name}
+				m := &syntax.Member{X: implicitObject(obj, fn.P), Name: name}
 				m.P = fn.P
 				x.Fun = m
 				return c.call(x, want, sink)
@@ -4596,7 +4621,7 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			if c.namedRecvCall(x, fn) {
 				return c.call(x, want, sink)
 			}
-			if c.wrongMemberExt(fn.P, name, true) {
+			if c.wrongMemberExt(fn.P, name, true) || c.staticScope() && c.companionWrongRecv(fn.P, name, true) {
 				c.args(x, nil)
 				return types.InvalidType
 			}
@@ -4670,7 +4695,10 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			c.args(x, nil)
 			return types.InvalidType
 		}
-		if cls := c.classRef(fn.X); cls != nil && (objectOf(cls) == nil || len(javaStatics(cls, fn.Name)) > 0) {
+		if k := c.builtinQualifier(fn.X); k != nil && len(c.companionExtsOf(k, fn.Name)) > 0 {
+			return c.staticCall(x, fn, k, want, sink) // String.f(), of companion fun String.f()
+		}
+		if cls := c.classRef(fn.X); cls != nil && (objectOf(cls) == nil || len(javaStatics(cls, fn.Name)) > 0 && c.blockStaticSeen(cls, fn.Name) || len(c.companionExtsOf(cls, fn.Name)) > 0 || len(c.companionVarsOf(cls, fn.Name)) > 0) {
 			return c.staticCall(x, fn, cls, want, sink)
 		}
 		c.rootObject(fn.X)
@@ -7184,6 +7212,9 @@ func starsBounded(t types.Type) types.Type {
 // function if call is set: its instance doesn't exist yet, kotlinc's
 // INSTANCE_ACCESS_BEFORE_SUPER_CALL, as a of class A(n: Int = a).
 func (c *Checker) headerInstance(name string, call bool) bool {
+	if c.inStaticMember {
+		return false // a companion block member's, which has no instance
+	}
 	cls := c.headerCls()
 	if cls == nil || cls.Object || cls.Interface {
 		return false

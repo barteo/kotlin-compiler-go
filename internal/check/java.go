@@ -1,6 +1,7 @@
 package check
 
 import (
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"regexp"
 	"slices"
 	"strings"
@@ -1447,6 +1448,8 @@ func (c *Checker) resolveImports() {
 				}
 				found = true
 			}
+			companions := len(user.CompanionFuns[simple]) > 0 || len(user.CompanionVars[simple]) > 0
+			found = found || companions // companion extensions, which companionImports finds
 			if found && !classifier {
 				if cls := ext.class(name); cls != nil {
 					// A friend module's class next to the program's
@@ -1457,7 +1460,7 @@ func (c *Checker) resolveImports() {
 				}
 			}
 			if found {
-				if c.importsOnlyHidden(user, simple) {
+				if !companions && c.importsOnlyHidden(user, simple) {
 					c.errorf(imp.P, "INVISIBLE_REFERENCE", "cannot access '%s': it is private in file", simple)
 				}
 				continue
@@ -4023,6 +4026,46 @@ outer:
 	return out
 }
 
+// staticInvokes reports whether a static invoke operator of class cls
+// may take x's arguments: a companion block's, or a Java class's static
+// invoke method, which K2 calls when no constructor takes them, before
+// the companion object's. With companion blocks off, it calls neither.
+func (c *Checker) staticInvokes(cls *types.ClassSym, x *syntax.Call) bool {
+	if !c.u.features.On(langfeat.CompanionBlocks) {
+		return false
+	}
+	var ms []*types.FunSym
+	for _, f := range javaStatics(cls, "invoke") {
+		if f.CompanionBlock && f.Operator || isJavaClass(f.Owner) {
+			ms = append(ms, f)
+		}
+	}
+	for _, f := range c.companionExtsOf(cls, "invoke") {
+		if f.Operator {
+			ms = append(ms, f)
+		}
+	}
+	return c.anyMayTake(ms, x)
+}
+
+// staticInvoke checks call x of class cls, at p, as the call of its
+// static invoke operator, C.invoke(x).
+func (c *Checker) staticInvoke(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, want types.Type, sink *system) types.Type {
+	return c.staticInvoke1(x, cls, "invoke", p, want, sink)
+}
+
+// staticInvoke1 checks call x, at p, as the call of class cls's static
+// function name, C.name(x): a static method, a companion block's member
+// or a companion extension.
+func (c *Checker) staticInvoke1(x *syntax.Call, cls *types.ClassSym, name string, p syntax.Pos, want types.Type, sink *system) types.Type {
+	id := &syntax.Ident{Name: cls.DisplayName(), Implicit: true}
+	id.P = p
+	m := &syntax.Member{X: id, Name: name}
+	m.P = p
+	x.Fun = m
+	return c.staticCall(x, m, cls, want, sink)
+}
+
 // companionInvokes reports whether an invoke operator of object comp, a
 // companion or another, a member or an extension, may take x's arguments.
 func (c *Checker) companionInvokes(comp *types.ClassSym, x *syntax.Call) bool {
@@ -4272,7 +4315,7 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 			outer, ot = c.implicitOuter(cls.Outer, p)
 		}
 		if outer == nil {
-			if !qualified && c.cls == nil && c.staticCls != nil && c.staticCls.IsSubclassOf(cls.Outer) {
+			if !qualified && c.cls == nil && c.staticCls != nil && !c.inStaticMember && c.staticCls.IsSubclassOf(cls.Outer) {
 				// Inner() in the outer class's header, before its instance.
 				c.errorf(p, "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "cannot access '<this>' before the instance has been initialized")
 			} else if !qualified && c.outerInaccessible(cls.Outer) {
@@ -4303,6 +4346,9 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 	if !cls.External {
 		c.checkClassVisible(cls, p)
 		ctors := c.visibleCtors(cls)
+		if c.staticInvokes(cls, x) && !c.ctorsTakeArgs(ctors, x) {
+			return c.staticInvoke(x, cls, p, want, sink)
+		}
 		if comp := cls.Companion; comp != nil && c.companionInvokes(comp, x) && !c.ctorsTakeArgs(ctors, x) {
 			// The companion's invoke operator, as kotlinc calls it when
 			// no constructor it sees takes the arguments: A(x) is
@@ -4418,6 +4464,9 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		for _, f := range prot {
 			cands = append(cands, callee{f: f, tparams: append(own[:len(own):len(own)], f.TypeParams...), recv: c.outerSubst})
 		}
+	}
+	if c.staticInvokes(cls, x) && !c.ctorsTakeArgs(ctors, x) {
+		return c.staticInvoke(x, cls, p, want, sink) // J(s), of a Java static invoke(String)
 	}
 	if comp := cls.Companion; comp != nil && c.companionInvokes(comp, x) && !c.ctorsTakeArgs(ctors, x) {
 		// A library's companion invoke operator: TypeVariableName("T").
@@ -4578,7 +4627,12 @@ func (c *Checker) staticCall(x *syntax.Call, fn *syntax.Member, cls *types.Class
 		return types.InvalidType
 	}
 	ms := javaStatics(cls, fn.Name)
-	if len(ms) == 0 && c.hasStatic(cls, fn.Name) {
+	if exts := c.companionExtsOf(cls, fn.Name); len(exts) > 0 && (len(ms) == 0 || !c.blockStaticSeen(cls, fn.Name)) {
+		// A companion extension of the class, which only its companion
+		// block's members come before.
+		return c.resolve(x, methodCallees(exts, nil), want, sink)
+	}
+	if len(ms) == 0 && (c.hasStatic(cls, fn.Name) || len(c.companionVarsOf(cls, fn.Name)) > 0) {
 		// A static field's value, invoked: E.ENTRY(x) with an invoke
 		// operator.
 		fn.Static, fn.T = nil, types.Type{}
@@ -4590,13 +4644,19 @@ func (c *Checker) staticCall(x *syntax.Call, fn *syntax.Member, cls *types.Class
 		} else if hiddenMethod(cls, fn.Name, true) && !c.file.SuppressInvisible {
 			// One of a Java source class the code can't see.
 			c.errorf(fn.P, "INVISIBLE_REFERENCE", "cannot access '%s': it is invisible in '%s'", fn.Name, cls.DisplayName())
+		} else if c.companionWrongRecv(fn.P, fn.Name, true) {
+			// D.f(), for a companion extension of C.
+		} else if c.u.features.On(langfeat.CompanionExtensions) && !cls.External && c.wrongReceiver(fn.P, fn.Name, false) {
+			// C.f(), for an extension of C's instances.
 		} else {
 			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 		}
 		c.args(x, nil)
 		return types.InvalidType
 	}
-	return c.resolve(x, methodCallees(ms, nil), want, sink)
+	t := c.resolve(x, methodCallees(ms, nil), want, sink)
+	c.blockFeatureUse(fn.P, x.Sym, nil)
+	return t
 }
 
 // javaCall checks a method call on a Java object.
@@ -4678,6 +4738,12 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 			c.errorf(fn.P, "INVISIBLE_REFERENCE", "cannot access '%s': it is invisible in '%s'", fn.Name, cls.DisplayName())
 		} else if !c.unseenMember(fn.P, cls, "fun", fn.Name) {
 			if c.propertyCalled(x, fn, rt, false) {
+				return types.InvalidType
+			}
+			if k := c.classRef(fn.X); k != nil && !k.Object && c.companionWrongRecv(fn.P, fn.Name, true) {
+				// D.f() on D's companion object, for a companion
+				// extension of another class.
+				c.args(x, nil)
 				return types.InvalidType
 			}
 			if c.wrongReceiver(fn.P, fn.Name, false) {
@@ -4895,6 +4961,14 @@ func (c *Checker) staticField(x *syntax.Member, cls *types.ClassSym) types.Type 
 	if x.Name == "entries" && cls.Entries != nil && c.u.ext.kotlin && (f == nil || !cls.External || cls.FromKotlin) {
 		return c.enumEntries(x, cls)
 	}
+	if vs := c.companionVarsOf(cls, x.Name); len(vs) > 0 && (f == nil || !f.CompanionBlock) {
+		// A companion extension property of the class, which only its
+		// companion block's properties come before.
+		v := vs[0]
+		ensureVar(v)
+		x.Field = v
+		return v.Type
+	}
 	if f == nil {
 		if fs := staticFields(cls, x.Name); len(fs) > 0 && !c.file.SuppressInvisible {
 			// One the code can't see, as kotlinc reports it.
@@ -4905,7 +4979,9 @@ func (c *Checker) staticField(x *syntax.Member, cls *types.ClassSym) types.Type 
 			c.errorf(x.P, "INVISIBLE_REFERENCE", "cannot access '%s': it is invisible in '%s'", x.Name, cls.DisplayName())
 			return types.InvalidType
 		}
-		c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
+		if !c.companionWrongRecv(x.P, x.Name, false) {
+			c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
+		}
 		return types.InvalidType
 	}
 	if fs := c.visibleStaticFields(cls, x.Name); len(fs) > 1 {
@@ -4915,6 +4991,7 @@ func (c *Checker) staticField(x *syntax.Member, cls *types.ClassSym) types.Type 
 		c.errorf(x.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s", x.Name)
 	}
 	x.Field = f
+	c.blockFeatureUse(x.P, nil, f)
 	if c.stable(f) {
 		// A final field of the program's Java sources, smart cast as in
 		// K2 (see stable).

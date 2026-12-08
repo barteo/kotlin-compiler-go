@@ -15,18 +15,103 @@ tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:13	EXTE
 tests/backingField/TopLevelPropertyInitialization.kt	rejects invalid	TopLevelPropertyInitialization.kt:86	MUST_BE_INITIALIZED	property must be initialized or be abstract
 tests/backingField/TopLevelPropertyInitialization.kt	rejects invalid	TopLevelPropertyInitialization.kt:87	VAL_REASSIGNMENT	val cannot be reassigned
 tests/callableReference/adapted/adaptationByExpectTypeOutsideCall.kt	rejects invalid	adaptationByExpectTypeOutsideCall.kt:27	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is CharSequence but String was expected
+tests/callableReference/companionBlockInInnerClass.kt	rejects invalid	companionBlockInInnerClass.kt:19	UNRESOLVED_REFERENCE	unresolved reference: foo
+tests/callableReference/companionBlockInInnerClass.kt	rejects invalid	companionBlockInInnerClass.kt:20	WRONG_NUMBER_OF_TYPE_ARGUMENTS	one type argument expected for class Test
+tests/callableReference/companionBlockInInnerClass.kt	rejects invalid	companionBlockInInnerClass.kt:23	WRONG_NUMBER_OF_TYPE_ARGUMENTS	one type argument expected for class Test.GInner
 tests/callableReference/function/innerConstructorFromExtension.kt	rejects invalid	innerConstructorFromExtension.kt:12	UNRESOLVED_REFERENCE	unresolved reference: Inner
 tests/callableReference/function/noAmbiguityMemberVsTopLevel.kt	rejects invalid	noAmbiguityMemberVsTopLevel.kt:27	INAPPLICABLE_CANDIDATE	type mismatch: inferred type is Unit but String was expected
+tests/callableReference/generic/staticsAndCompanionMembers/companionBlockMembers.kt	rejects invalid	companionBlockMembers.kt:23	UNRESOLVED_REFERENCE	unresolved reference: foo
+tests/callableReference/generic/staticsAndCompanionMembers/companionBlockMembers.kt	rejects invalid	companionBlockMembers.kt:24	UNRESOLVED_REFERENCE	unresolved reference: foo
+tests/callableReference/generic/staticsAndCompanionMembers/companionBlockMembers.kt	rejects invalid	companionBlockMembers.kt:25	UNRESOLVED_REFERENCE	unresolved reference: foo
+tests/callableReference/generic/staticsAndCompanionMembers/companionBlockMembers.kt	rejects invalid	companionBlockMembers.kt:26	UNRESOLVED_REFERENCE	unresolved reference: foo
+tests/callableReference/generic/staticsAndCompanionMembers/companionBlockMembers.kt	rejects invalid	companionBlockMembers.kt:27	UNRESOLVED_REFERENCE	unresolved reference: foo
+tests/callableReference/generic/staticsAndCompanionMembers/companionExtensions.kt	rejects invalid	companionExtensions.kt:17	UNRESOLVED_REFERENCE	unresolved reference: foo
+tests/callableReference/generic/staticsAndCompanionMembers/companionExtensions.kt	rejects invalid	companionExtensions.kt:18	UNRESOLVED_REFERENCE	unresolved reference: bar
+tests/callableReference/generic/staticsAndCompanionMembers/companionExtensions.kt	rejects invalid	companionExtensions.kt:19	UNRESOLVED_REFERENCE	unresolved reference: foo
+tests/callableReference/generic/staticsAndCompanionMembers/companionExtensions.kt	rejects invalid	companionExtensions.kt:20	UNRESOLVED_REFERENCE	unresolved reference: bar
+tests/callableReference/generic/staticsAndCompanionMembers/companionExtensions.kt	rejects invalid	companionExtensions.kt:21	UNRESOLVED_REFERENCE	unresolved reference: foo
+tests/callableReference/generic/staticsAndCompanionMembers/companionObjectExtensions_warning.kt	rejects invalid	companionObjectExtensions_warning.kt:17	WRONG_NUMBER_OF_TYPE_ARGUMENTS	one type argument expected for 'class G<A> : Any'.
+tests/callableReference/generic/staticsAndCompanionMembers/companionObjectExtensions_warning.kt	rejects invalid	companionObjectExtensions_warning.kt:18	WRONG_NUMBER_OF_TYPE_ARGUMENTS	one type argument expected for 'typealias GtoG<B> = G<B>'.
+tests/callableReference/generic/staticsAndCompanionMembers/companionObjectExtensions_warning.kt	rejects invalid	companionObjectExtensions_warning.kt:20	WRONG_NUMBER_OF_TYPE_ARGUMENTS	one type argument expected for 'typealias GtoNG<C> = NG'.
+tests/callableReference/generic/staticsAndCompanionMembers/companionObjectMembers.kt	rejects invalid	companionObjectMembers.kt:26	WRONG_NUMBER_OF_TYPE_ARGUMENTS	one type argument expected for 'class G<A> : Any'.
+tests/callableReference/generic/staticsAndCompanionMembers/companionObjectMembers.kt	rejects invalid	companionObjectMembers.kt:27	WRONG_NUMBER_OF_TYPE_ARGUMENTS	one type argument expected for 'typealias GtoG<B> = G<B>'.
+tests/callableReference/generic/staticsAndCompanionMembers/companionObjectMembers.kt	rejects invalid	companionObjectMembers.kt:29	WRONG_NUMBER_OF_TYPE_ARGUMENTS	one type argument expected for 'typealias GtoNG<C> = NG'.
+tests/callableReference/generic/staticsAndCompanionMembers/javaStatics.kt	rejects invalid	test/Test.kt:9	WRONG_NUMBER_OF_TYPE_ARGUMENTS	one type argument expected for 'class G<A> : Any'.
+tests/callableReference/generic/staticsAndCompanionMembers/javaStatics.kt	rejects invalid	test/Test.kt:10	WRONG_NUMBER_OF_TYPE_ARGUMENTS	one type argument expected for 'typealias GtoG<B> = G<B>'.
+tests/callableReference/generic/staticsAndCompanionMembers/javaStatics.kt	rejects invalid	test/Test.kt:12	WRONG_NUMBER_OF_TYPE_ARGUMENTS	one type argument expected for 'typealias GtoNG<C> = NG'.
 tests/callableReference/generic/staticsAndCompanionMembers/nestedTypeAliasConstructors_warning.disabled.kt	rejects invalid	nestedTypeAliasConstructors_warning.disabled.kt:29	UNRESOLVED_REFERENCE	unresolved reference: Nested
 tests/callableReference/generic/staticsAndCompanionMembers/nestedTypeAliasConstructors_warning.disabled.kt	rejects invalid	nestedTypeAliasConstructors_warning.disabled.kt:32	UNRESOLVED_REFERENCE	unresolved reference: Nested
 tests/callableReference/generic/staticsAndCompanionMembers/nestedTypeAliasConstructors_warning.disabled.kt	rejects invalid	nestedTypeAliasConstructors_warning.disabled.kt:33	UNRESOLVED_REFERENCE	unresolved reference: Nested
+tests/callableReference/generic/staticsAndCompanionMembers/nestedTypeAliasConstructors_warning.kt	rejects invalid	nestedTypeAliasConstructors_warning.kt:25	WRONG_NUMBER_OF_TYPE_ARGUMENTS	one type argument expected for 'class G<A> : Any'.
+tests/callableReference/generic/staticsAndCompanionMembers/nestedTypeAliasConstructors_warning.kt	rejects invalid	nestedTypeAliasConstructors_warning.kt:26	UNRESOLVED_REFERENCE	unresolved reference: Nested
+tests/callableReference/generic/staticsAndCompanionMembers/nestedTypeAliasConstructors_warning.kt	rejects invalid	nestedTypeAliasConstructors_warning.kt:28	UNRESOLVED_REFERENCE	unresolved reference: Nested
+tests/callableReference/generic/staticsAndCompanionMembers/nestedTypeAliasConstructors_warning.kt	rejects invalid	nestedTypeAliasConstructors_warning.kt:29	UNRESOLVED_REFERENCE	unresolved reference: Nested
 tests/callableReference/generic/staticsAndCompanionMembers/samConstructor.disabled.kt	rejects invalid	main.kt:12	INTERFACE_AS_FUNCTION	cannot create an instance of an interface: K.I
+tests/callableReference/generic/staticsAndCompanionMembers/samConstructor.kt	rejects invalid	main.kt:9	WRONG_NUMBER_OF_TYPE_ARGUMENTS	one type argument expected for 'class K<T> : Any'.
+tests/callableReference/innerClassThroughNullableSubObject.kt	rejects invalid	innerClassThroughNullableSubObject.kt:37	WRONG_NUMBER_OF_TYPE_ARGUMENTS	one type argument expected for 'typealias I<K> = G'.
+tests/callableReference/nullableMarkAndStatics/companionBlockMembers.kt	rejects invalid	companionBlockMembers.kt:16	UNRESOLVED_REFERENCE	unresolved reference: foo
+tests/callableReference/nullableMarkAndStatics/companionExtensions.kt	rejects invalid	companionExtensions.kt:12	UNRESOLVED_REFERENCE	unresolved reference: foo
+tests/callableReference/nullableMarkAndStatics/typeArgsAndNullable.kt	rejects invalid	typeArgsAndNullable.kt:31	WRONG_NUMBER_OF_TYPE_ARGUMENTS	one type argument expected for 'typealias TAtoNC<B> = C<B>?'.
+tests/callableReference/nullableMarkAndStatics/typeArgsAndNullable.kt	rejects invalid	typeArgsAndNullable.kt:41	WRONG_NUMBER_OF_TYPE_ARGUMENTS	one type argument expected for 'typealias TAtoNC<B> = C<B>?'.
+tests/callableReference/nullableMarkAndStatics/typeArgsAndNullable.kt	rejects invalid	typeArgsAndNullable.kt:51	WRONG_NUMBER_OF_TYPE_ARGUMENTS	one type argument expected for 'typealias TAtoNC<B> = C<B>?'.
 tests/callableReference/resolve/moreSpecificAmbiguousExtensions.kt	rejects invalid	moreSpecificAmbiguousExtensions.kt:19	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'extFun' take (IB)
 tests/callableReference/resolve/withExtFun.kt	rejects invalid	withExtFun.kt:23	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Unit but String was expected
 tests/cast/bare/ErrorsInSubstitution.kt	rejects invalid	ErrorsInSubstitution.kt:8	NO_TYPE_ARGUMENTS_ON_RHS	one type argument expected for G; use G<*> if you don't want to pass type arguments
 tests/cfa/reassignOfNonMemberProperty_lateInitialization.kt	rejects invalid	reassignOfNonMemberProperty_lateInitialization.kt:35	VAL_REASSIGNMENT	val cannot be reassigned
 tests/cfg/flowFromTwoInplaceLambdas.kt	rejects invalid	flowFromTwoInplaceLambdas.kt:89	UNRESOLVED_REFERENCE	unresolved reference: length
-tests/companionBlocks/companionBlockWithoutLf.kt	rejects invalid	companionBlockWithoutLf.kt:17	UNSUPPORTED_FEATURE	The feature "companion blocks" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '-Xcompanion-blocks-and-extensions', but note that no stability guarantees are provided.
+tests/companionBlocks/binaryPoisoningDisabledFrom2_5.kt	rejects invalid	m1.kt:2	UNSUPPORTED_FEATURE	The feature "companion blocks" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '-Xcompanion-blocks', but note that no stability guarantees are provided.
+tests/companionBlocks/callableReferences.kt	rejects invalid	callableReferences.kt:29	NONE_APPLICABLE	type mismatch: C::foo needs a receiver of type C, but () -> Unit was expected
+tests/companionBlocks/callableReferences.kt	rejects invalid	callableReferences.kt:30	NONE_APPLICABLE	type mismatch: C::bar needs a receiver of type C, but (String) -> String was expected
+tests/companionBlocks/callableReferences.kt	rejects invalid	callableReferences.kt:31	NONE_APPLICABLE	type mismatch: C::baz needs a receiver of type C, but (String) -> Unit was expected
+tests/companionBlocks/callableReferences.kt	rejects invalid	callableReferences.kt:33	NONE_APPLICABLE	type mismatch: C::readonly needs a receiver of type C, but () -> Int was expected
+tests/companionBlocks/callableReferences.kt	rejects invalid	callableReferences.kt:34	NONE_APPLICABLE	type mismatch: C::mutable needs a receiver of type C, but () -> Int was expected
+tests/companionBlocks/callableReferences.kt	rejects invalid	callableReferences.kt:35	UNRESOLVED_REFERENCE	unresolved reference: readonly
+tests/companionBlocks/callableReferences.kt	rejects invalid	callableReferences.kt:36	UNRESOLVED_REFERENCE	unresolved reference: mutable
+tests/companionBlocks/callableReferences.kt	rejects invalid	callableReferences.kt:37	UNRESOLVED_REFERENCE	unresolved reference: mutable
+tests/companionBlocks/callingDeserializedCompanionMemberWithoutLf.kt	rejects invalid	m1.kt:2	UNSUPPORTED_FEATURE	The feature "companion blocks" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '-Xcompanion-blocks', but note that no stability guarantees are provided.
+tests/companionBlocks/callingDeserializedCompanionMemberWithoutLf.kt	rejects invalid	m1.kt:18	UNSUPPORTED_FEATURE	The feature "companion blocks" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '-Xcompanion-blocks', but note that no stability guarantees are provided.
+tests/companionBlocks/companionBlockMemberModifiers.kt	rejects invalid	companionBlockMemberModifiers.kt:86	WRONG_MODIFIER_CONTAINING_DECLARATION	modifier 'internal' is not applicable inside 'interface'
+tests/companionBlocks/companionBlockMemberModifiers.kt	rejects invalid	companionBlockMemberModifiers.kt:100	DECLARATION_CANT_BE_INLINED	'inline' modifier is not allowed on virtual members: only private or final members can be inlined
+tests/companionBlocks/companionBlockWithContextParameterAndExtensionReceiver.kt	rejects invalid	companionBlockWithContextParameterAndExtensionReceiver.kt:13	COMPANION_BLOCK_MEMBER_EXTENSION	extension members are not allowed in companion blocks
+tests/companionBlocks/companionBlockWithContextParameterAndExtensionReceiver.kt	rejects invalid	companionBlockWithContextParameterAndExtensionReceiver.kt:18	COMPANION_BLOCK_MEMBER_EXTENSION	extension members are not allowed in companion blocks
+tests/companionBlocks/companionBlocksInDifferentClassifiers.kt	rejects invalid	companionBlocksInDifferentClassifiers.kt:0	ANNOTATION_CLASS_MEMBER	members are prohibited in annotation classes
+tests/companionBlocks/companionBlocksInDifferentClassifiers.kt	rejects invalid	companionBlocksInDifferentClassifiers.kt:74	UNRESOLVED_REFERENCE	unresolved reference: foo
+tests/companionBlocks/ebf.kt	rejects invalid	ebf.kt:10	UNRESOLVED_REFERENCE	unresolved reference: add
+tests/companionBlocks/ebf.kt	rejects invalid	ebf.kt:16	UNRESOLVED_REFERENCE	unresolved reference: add
+tests/companionBlocks/ebf.kt	rejects invalid	ebf.kt:21	UNRESOLVED_REFERENCE	unresolved reference: add
+tests/companionBlocks/enumInitilization.kt	rejects invalid	enumInitilization.kt:11	UNRESOLVED_REFERENCE	unresolved reference: companionBlockFunction
+tests/companionBlocks/interfaces.kt	rejects invalid	interfaces.kt:8	DELEGATE_SPECIAL_FUNCTION_MISSING	unresolved reference: x$delegate
+tests/companionBlocks/resolutionToCompanionBlockMember.kt	rejects invalid	C.kt:54	UNRESOLVED_REFERENCE	unresolved reference: myStaticInEnum
+tests/companionBlocks/resolutionToCompanionBlockMember.kt	rejects invalid	other.kt:18	UNRESOLVED_REFERENCE	unresolved reference: fooTa1
+tests/companionBlocks/resolutionToCompanionBlockMember.kt	rejects invalid	other.kt:19	UNRESOLVED_REFERENCE	unresolved reference: barTa1
+tests/companionBlocks/resolutionToCompanionBlockMember.kt	rejects invalid	other.kt:20	UNRESOLVED_REFERENCE	unresolved reference: bazTa1
+tests/companionBlocks/resolutionToCompanionBlockMember.kt	rejects invalid	other.kt:22	UNRESOLVED_REFERENCE	unresolved reference: fooTa2
+tests/companionBlocks/resolutionToCompanionBlockMember.kt	rejects invalid	other.kt:23	UNRESOLVED_REFERENCE	unresolved reference: barTa2
+tests/companionBlocks/resolutionToCompanionBlockMember.kt	rejects invalid	other.kt:24	UNRESOLVED_REFERENCE	unresolved reference: bazTa2
+tests/companionBlocks/valueClassCompanionBlockMembers.kt	rejects invalid	valueClassCompanionBlockMembers.kt:24	DELEGATE_SPECIAL_FUNCTION_MISSING	unresolved reference: a5$delegate
+tests/companionExtensions/callableReferences.kt	rejects invalid	callableReferences.kt:26	NONE_APPLICABLE	type mismatch: C::foo needs a receiver of type C, but () -> Unit was expected
+tests/companionExtensions/callableReferences.kt	rejects invalid	callableReferences.kt:27	NONE_APPLICABLE	type mismatch: C::bar needs a receiver of type C, but (String) -> String was expected
+tests/companionExtensions/callableReferences.kt	rejects invalid	callableReferences.kt:28	NONE_APPLICABLE	type mismatch: C::baz needs a receiver of type C, but (String) -> Unit was expected
+tests/companionExtensions/callableReferences.kt	rejects invalid	callableReferences.kt:30	NONE_APPLICABLE	type mismatch: C::readonly needs a receiver of type C, but () -> Int was expected
+tests/companionExtensions/callableReferences.kt	rejects invalid	callableReferences.kt:31	NONE_APPLICABLE	type mismatch: C::mutable needs a receiver of type C, but () -> Int was expected
+tests/companionExtensions/callableReferences.kt	rejects invalid	callableReferences.kt:32	UNRESOLVED_REFERENCE	unresolved reference: readonly
+tests/companionExtensions/callableReferences.kt	rejects invalid	callableReferences.kt:33	UNRESOLVED_REFERENCE	unresolved reference: mutable
+tests/companionExtensions/callableReferences.kt	rejects invalid	callableReferences.kt:34	UNRESOLVED_REFERENCE	unresolved reference: mutable
+tests/companionExtensions/callingDeserializedCompanionExtensionWithoutLf.kt	rejects invalid	m1.kt:1	UNSUPPORTED_FEATURE	The feature "companion extensions" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '-Xcompanion-blocks-and-extensions', but note that no stability guarantees are provided.
+tests/companionExtensions/callingDeserializedCompanionExtensionWithoutLf.kt	rejects invalid	m1.kt:1	WRONG_MODIFIER_CONTAINING_DECLARATION	modifier 'companion' is not applicable inside 'file'
+tests/companionExtensions/callingDeserializedCompanionExtensionWithoutLf.kt	rejects invalid	m1.kt:2	UNSUPPORTED_FEATURE	The feature "companion extensions" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '-Xcompanion-blocks-and-extensions', but note that no stability guarantees are provided.
+tests/companionExtensions/callingDeserializedCompanionExtensionWithoutLf.kt	rejects invalid	m1.kt:2	WRONG_MODIFIER_CONTAINING_DECLARATION	modifier 'companion' is not applicable inside 'file'
+tests/companionExtensions/ebf.kt	rejects invalid	a.kt:6	UNRESOLVED_REFERENCE	unresolved reference: add
+tests/companionExtensions/ebf.kt	rejects invalid	a.kt:12	UNRESOLVED_REFERENCE	unresolved reference: add
+tests/companionExtensions/ebf.kt	rejects invalid	a.kt:17	UNRESOLVED_REFERENCE	unresolved reference: add
+tests/companionExtensions/ebf.kt	rejects invalid	a.kt:25	UNRESOLVED_REFERENCE	unresolved reference: add
+tests/companionExtensions/ebf.kt	rejects invalid	a.kt:29	UNRESOLVED_REFERENCE	unresolved reference: add
+tests/companionExtensions/multiModuleExtensionsDisabledInLeaf.kt	rejects invalid	m1.kt:3	UNSUPPORTED_FEATURE	The feature "companion extensions" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '-Xcompanion-blocks-and-extensions', but note that no stability guarantees are provided.
+tests/companionExtensions/multiModuleExtensionsDisabledInLeaf.kt	rejects invalid	m1.kt:3	WRONG_MODIFIER_CONTAINING_DECLARATION	modifier 'companion' is not applicable inside 'file'
+tests/companionExtensions/multiModuleExtensionsDisabledInLeaf.kt	rejects invalid	m1.kt:4	UNSUPPORTED_FEATURE	The feature "companion extensions" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '-Xcompanion-blocks-and-extensions', but note that no stability guarantees are provided.
+tests/companionExtensions/multiModuleExtensionsDisabledInLeaf.kt	rejects invalid	m1.kt:4	WRONG_MODIFIER_CONTAINING_DECLARATION	modifier 'companion' is not applicable inside 'file'
+tests/companionExtensions/multiModuleExtensionsDisabledInLeaf.kt	rejects invalid	m1.kt:5	UNSUPPORTED_FEATURE	The feature "companion extensions" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '-Xcompanion-blocks-and-extensions', but note that no stability guarantees are provided.
+tests/companionExtensions/multiModuleExtensionsDisabledInLeaf.kt	rejects invalid	m1.kt:5	WRONG_MODIFIER_CONTAINING_DECLARATION	modifier 'companion' is not applicable inside 'file'
 tests/constantEvaluator/constant/unresolvedReference.kt	rejects invalid	unresolvedReference.kt:8	ANNOTATION_ARGUMENT_MUST_BE_CONST	annotation argument must be a compile-time constant
 tests/contextParameters/callableReferenceCompatibility.kt	rejects invalid	test.kt:23	OVERLOAD_RESOLUTION_AMBIGUITY	overload resolution ambiguity for ::bar: specify the expected function type
 tests/contextParameters/callableReferenceCompatibility.kt	rejects invalid	test.kt:25	OVERLOAD_RESOLUTION_AMBIGUITY	overload resolution ambiguity for ::baz: specify the expected function type
@@ -38,6 +123,7 @@ tests/contextParameters/operators/invokeOnTypeWithContext.kt	rejects invalid	inv
 tests/contextParameters/specificity/implicitInvokeCall.kt	rejects invalid	implicitInvokeCall.kt:56	NO_CONTEXT_ARGUMENT	no context argument for 'a: A' found
 tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/inapplicableCandidate.kt	rejects invalid	main.kt:7	NO_CONTEXT_ARGUMENT	no context argument for '_: Context<Int>' found
 tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/pcla.kt	rejects invalid	pcla.kt:17	UNRESOLVED_REFERENCE	unresolved reference: X
+tests/contextSensitiveResolutionUsingExpectedType/importedCompanionBlockExtension.kt	rejects invalid	importedCompanionBlockExtension.kt:7	UNRESOLVED_IMPORT	unresolved import: test.MyColor.EXT_COLOR_FROM_COMPANION
 tests/contextSensitiveResolutionUsingExpectedType/nestedInheritors/property.kt	rejects invalid	property.kt:19	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Any but MyClass was expected
 tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/inapplicableCandidate.kt	rejects invalid	main.kt:5	NO_CONTEXT_ARGUMENT	no context argument for '_: Context<Int>' found
 tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/lambdasReturnStatements.kt	rejects invalid	lambdasReturnStatements.kt:52	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
@@ -63,6 +149,8 @@ tests/delegatedProperty/provideDelegate/noOperatorModifierOnProvideDelegate.kt	r
 tests/delegatedProperty/provideDelegate/noOperatorModifierOnProvideDelegate.kt	rejects invalid	noOperatorModifierOnProvideDelegate.kt:15	OPERATOR_MODIFIER_REQUIRED	'operator' modifier is required on 'provideDelegate'
 tests/delegatedProperty/provideDelegate/noOperatorModifierOnProvideDelegate.kt	rejects invalid	noOperatorModifierOnProvideDelegate.kt:17	OPERATOR_MODIFIER_REQUIRED	'operator' modifier is required on 'provideDelegate'
 tests/delegation/covariantOverrides/kt13952.kt	rejects invalid	kt13952.kt:17	RETURN_TYPE_MISMATCH_ON_OVERRIDE	return type of 'foo' is not a subtype of the return type of the overridden member 'foo' defined in 'IB'
+tests/deprecated/kt82456/deprecatedHidden.kt	rejects valid	deprecatedHidden.kt:57	DEPRECATION_ERROR	'Outer.CompanionObject2.Companion' is deprecated with level HIDDEN
+tests/deprecated/kt82456/deprecatedHidden.kt	rejects valid	deprecatedHidden.kt:59	DEPRECATION_ERROR	'Outer.CompanionObjectExtension2.Companion' is deprecated with level HIDDEN
 tests/destructuring/nameBasedDestructuringIllegalSyntaxShortForm.kt	rejects invalid	nameBasedDestructuringIllegalSyntaxShortForm.kt:99	WRONG_MODIFIER_TARGET	modifier 'lateinit' is not applicable to 'local variable'
 tests/destructuring/nameBasedDestructuringIllegalSyntaxShortForm.kt	rejects invalid	nameBasedDestructuringIllegalSyntaxShortForm.kt:99	WRONG_MODIFIER_TARGET	modifier 'lateinit' is not applicable to 'local variable'
 tests/dynamicTypes/withInvisibleSynthesized.kt	rejects invalid	k.kt:6	UNRESOLVED_REFERENCE	unresolved reference: sam
@@ -166,6 +254,11 @@ tests/j+k/typeFromJavaGenericFunWithoutWrtHack.kt	rejects invalid	Test.kt:18	ARG
 tests/j+k/typeFromJavaGenericWithoutWrtHack.kt	rejects invalid	Test.kt:34	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is JavaBox<out String?>! but JavaBox<out String> was expected
 tests/j+k/typeFromJavaGenericWithoutWrtHack.kt	rejects invalid	Test.kt:35	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is String? but Any was expected
 tests/javac/qualifiedExpression/PackageVsClass2.kt	rejects invalid	b.kt:3	MISSING_DEPENDENCY_CLASS	cannot access class 'test.a$b'. Check your module classpath for missing or conflicting dependencies
+tests/jvm/companionBlocksAndExtensions/accidentalOverride.kt	rejects invalid	accidentalOverride.kt:33	ACCIDENTAL_OVERRIDE	accidental override: the following declarations have the same JVM signature (memberFoo(Ljava/util/List;)V)
+tests/jvm/companionBlocksAndExtensions/accidentalOverride.kt	rejects invalid	accidentalOverride.kt:35	ACCIDENTAL_OVERRIDE	accidental override: the following declarations have the same JVM signature (memberBaz(Ljava/util/List;)V)
+tests/jvm/companionBlocksAndExtensions/accidentalOverride.kt	rejects invalid	accidentalOverride.kt:37	ACCIDENTAL_OVERRIDE	accidental override: the following declarations have the same JVM signature (memberBaz2(Ljava/util/List;)V)
+tests/jvm/companionBlocksAndExtensions/conflictsStatic.kt	rejects invalid	conflictsStatic.kt:8	CONFLICTING_JVM_DECLARATIONS	platform declaration clash: the following declarations have the same JVM signature (getA()Ljava/lang/String;)
+tests/jvm/companionBlocksAndExtensions/conflictsStatic.kt	rejects invalid	conflictsStatic.kt:10	CONFLICTING_JVM_DECLARATIONS	platform declaration clash: the following declarations have the same JVM signature (foo(Ljava/lang/String;)Ljava/lang/String;)
 tests/kt56723.kt	rejects invalid	kt56723.kt:81	DELEGATE_SPECIAL_FUNCTION_MISSING	unresolved reference: getValue
 tests/kt56723.kt	rejects invalid	kt56723.kt:81	DELEGATE_SPECIAL_FUNCTION_MISSING	unresolved reference: setValue
 tests/lambdaInCallInAnnotation.kt	rejects invalid	lambdaInCallInAnnotation.kt:7	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<() -> <error>> but String was expected

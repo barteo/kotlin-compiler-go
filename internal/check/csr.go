@@ -184,6 +184,9 @@ func (c *Checker) csrBranchValue(x *syntax.Ident, want types.Type, lows []types.
 // csrValueIn is csrValue against class cls.
 func (c *Checker) csrValueIn(x *syntax.Ident, cls *types.ClassSym) (types.Type, bool) {
 	for _, k := range c.csrChain(cls, false) {
+		if k != cls && c.csrStaticShadowed(x.Name, k) {
+			continue
+		}
 		if t, ok := c.csrMember(x, k); ok {
 			if c.csrResolved == nil {
 				c.csrResolved = map[*syntax.Ident]bool{}
@@ -199,8 +202,8 @@ func (c *Checker) csrValueIn(x *syntax.Ident, cls *types.ClassSym) (types.Type, 
 func (c *Checker) csrMember(x *syntax.Ident, k *types.ClassSym) (types.Type, bool) {
 	n, nw := len(c.errs), len(c.warns)
 	rollback := func() { c.errs, c.warns = c.errs[:n], c.warns[:nw] }
-	if len(c.visibleStaticFields(k, x.Name)) > 0 || k.Entries != nil && k.Fields[x.Name] != nil {
-		id := &syntax.Ident{Name: k.DisplayName()}
+	if len(c.visibleStaticFields(k, x.Name)) > 0 || k.Entries != nil && k.Fields[x.Name] != nil || len(c.companionVarsOf(k, x.Name)) > 0 {
+		id := &syntax.Ident{Name: k.DisplayName(), Implicit: true}
 		id.P = x.P
 		m := &syntax.Member{X: id, Name: x.Name}
 		m.P = x.P
@@ -231,7 +234,7 @@ func (c *Checker) csrMember(x *syntax.Ident, k *types.ClassSym) (types.Type, boo
 		comp = k // an object's own members: MAX_VALUE of Int's companion
 	}
 	if comp != nil {
-		m := &syntax.Member{X: objectIdent(comp, x.P), Name: x.Name}
+		m := &syntax.Member{X: implicitObject(comp, x.P), Name: x.Name}
 		m.P = x.P
 		t := c.expr(m, noWant)
 		if g := m.Getter; g != nil && g.Recv.K != types.Invalid {
@@ -809,4 +812,24 @@ func (c *Checker) csrSubjectClass(subject types.Type) *types.ClassSym {
 		return cls[0]
 	}
 	return c.mostSpecificClass(cls)
+}
+
+// csrStaticShadowed reports whether a static property named name of
+// class k, a companion block's or a companion extension, which context-
+// sensitive resolution finds in a supertype of the expected type's class,
+// gives way to an extension property of the name, of any receiver, that
+// the file sees: kotlinc's bar is unresolved then (KT-89822).
+func (c *Checker) csrStaticShadowed(name string, k *types.ClassSym) bool {
+	if len(k.StaticProps[name]) == 0 && len(c.companionVarsOf(k, name)) == 0 {
+		return false
+	}
+	if len(c.userExtProps[name]) > 0 || len(c.pkg.ExtProps[name]) > 0 {
+		return true
+	}
+	for _, p := range c.userStars {
+		if len(p.ExtProps[name]) > 0 {
+			return true
+		}
+	}
+	return false
 }

@@ -542,6 +542,12 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		}
 	}
 
+	for _, f := range files {
+		if f.CompanionStatics {
+			// Until codegen has them: never a class file without them.
+			return fmt.Errorf("kc: %s: companion blocks and companion extensions are not supported by kc's code generator yet", f.Path)
+		}
+	}
 	if err := os.MkdirAll(opts.OutDir, 0o755); err != nil {
 		return err
 	}

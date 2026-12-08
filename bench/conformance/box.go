@@ -62,6 +62,11 @@ func boxSkip(t *test) string {
 	if len(t.modules) > 1 && t.anyOf("IGNORE_BACKEND_K2_MULTI_MODULE", "JVM", "JVM_IR", "ANY") {
 		return "IGNORE_BACKEND_K2_MULTI_MODULE: JVM_IR"
 	}
+	for _, f := range languageFlags(t) {
+		if boxPending[f] {
+			return "LANGUAGE"
+		}
+	}
 	if boxFile(t) == nil {
 		return "no box()"
 	}
@@ -69,6 +74,14 @@ func boxSkip(t *test) string {
 		return "needs a JDK before 21"
 	}
 	return ""
+}
+
+// boxPending are the features kc's checker has and its back end doesn't
+// yet: the box mode skips the tests that turn them on, as it does those
+// of the features kc can't turn on.
+var boxPending = map[string]bool{
+	"-XXLanguage:+CompanionBlocks":     true,
+	"-XXLanguage:+CompanionExtensions": true,
 }
 
 // beforeJDK21 are the box tests that compile only against a JDK before

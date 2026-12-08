@@ -155,6 +155,11 @@ type Package struct {
 	// PrivateVars are the files' private top-level properties, which
 	// other files only see to report that they can't.
 	PrivateVars map[string]*types.VarSym
+	// CompanionFuns and CompanionVars are the package's companion
+	// extensions, by name: no plain lookup finds them (see
+	// companionExts).
+	CompanionFuns map[string][]*types.FunSym
+	CompanionVars map[string][]*types.VarSym
 	// ExtProps are the getters of the package's extension properties, by
 	// the properties' names.
 	ExtProps map[string][]*types.FunSym
@@ -207,6 +212,10 @@ type loopCtx struct {
 
 // Checker checks one file. Only one goroutine uses a Checker at a time.
 type Checker struct {
+	// inBlock is set for resolveFun and resolveProp to declare a
+	// member of a companion block, its owner's static member (see
+	// companion.go), which they take and clear.
+	inBlock bool
 	// impliesDepth bounds impliedNotNull's recursion through nested
 	// calls' contracts.
 	impliesDepth int
@@ -967,6 +976,13 @@ type state struct {
 	// but this isn't: in the arguments of its constructors' this(...) and
 	// super(...) calls.
 	staticCls *types.ClassSym
+	// inStaticMember is set, with staticCls, in the body of a member of
+	// one of staticCls's companion blocks, which has no instance at all.
+	inStaticMember bool
+	// inCompanionExt is set, with inStaticMember, in the body of a
+	// companion extension of staticCls, where its companion object's
+	// members aren't in scope.
+	inCompanionExt bool
 	// annotCls is the class whose own annotations or supertypes'
 	// annotations are checked, as staticCls is its outer class: a nested
 	// class's, whose arguments don't see its outer class's instance
@@ -2591,6 +2607,9 @@ func (c *Checker) declare() {
 		prefix = strings.ReplaceAll(c.file.Package, ".", "/") + "/"
 	}
 	for _, d := range c.file.Decls {
+		if c.companionExtDecl(d) {
+			continue
+		}
 		switch d := d.(type) {
 		case *syntax.FunDecl:
 			sym := &types.FunSym{Name: d.Name, JVMName: jvmName(&d.Modifiers, ""), Facade: c.declFacade(d.Visibility), Decl: d, Ext: d.Recv != nil, Hidden: d.Hidden() || companionExt(&d.Modifiers, d.Recv != nil),
@@ -3027,6 +3046,12 @@ func (c *Checker) resolveFun(d *syntax.FunDecl, owner *types.ClassSym) {
 			Module: c.internal(&d.Modifiers, owner, ""), Private: privateMethod(&d.Modifiers, owner)}
 		d.Sym = sym
 	}
+	block := c.inBlock // a companion block's member
+	c.inBlock = false
+	if block {
+		sym.Static, sym.CompanionBlock = true, true
+		sym.Private = d.Visibility == syntax.Private
+	}
 	sym.Throws = c.throws(&d.Modifiers)
 	if d.Plugin {
 		// A plugin's types, as serialization's KSerializer<C<T>> of a
@@ -3045,16 +3070,26 @@ func (c *Checker) resolveFun(d *syntax.FunDecl, owner *types.ClassSym) {
 	}
 	sym.TypeParams = c.declareTypeParams(d.TypeParams, sym, false)
 	c.tparams = funTypeParams(sym, owner)
+	if block {
+		c.tparams = sym.TypeParams // a static member doesn't see its class's
+	}
 	defer func() { c.tparams = nil }()
 	c.resolveBounds(d.TypeParams)
 	if d.Recv != nil {
 		c.declareRecv(d)
 		sym.NoInferRecv = noInfer(d.Recv)
 	}
+	if d.CompanionRecv != nil {
+		sym.CompanionRecv = c.resolveCompanionRecv(d.CompanionRecv, len(d.RecvAnnotations) > 0)
+	}
 	c.declareContexts(d, sym)
-	c.memberModifiers(d.Modifiers, owner, d.P, "function '"+d.Name+"'")
+	if !block {
+		c.memberModifiers(d.Modifiers, owner, d.P, "function '"+d.Name+"'")
+	}
 	if d.Find("", "JvmStatic") != nil {
 		switch {
+		case block:
+			c.errorf(d.P, "JVM_STATIC_NOT_IN_OBJECT_OR_COMPANION", "only members in named objects and companion objects can be annotated with '@JvmStatic'")
 		case owner == nil || !owner.Object || owner.Anonymous:
 			c.errorf(d.P, "JVM_STATIC_NOT_IN_OBJECT_OR_COMPANION", "only members in named objects and companion objects can be annotated with '@JvmStatic'")
 		case d.External && owner.CompanionOf != nil && owner.CompanionOf.Interface:
@@ -3074,8 +3109,8 @@ func (c *Checker) resolveFun(d *syntax.FunDecl, owner *types.ClassSym) {
 		}
 	}
 	bodyless := d.Body == nil && d.ExprBody == nil
-	sym.Abstract = d.Abstract || owner != nil && owner.Interface && bodyless
-	sym.Final = owner == nil || isFinal(d.Modifiers, owner)
+	sym.Abstract = d.Abstract || !block && owner != nil && owner.Interface && bodyless
+	sym.Final = owner == nil || block || isFinal(d.Modifiers, owner)
 	sym.Operator, sym.Infix = d.Operator, d.Infix
 	// Written bare under import kotlin.internal.*, as kotlinx.coroutines does.
 	sym.LowPriority = d.Find("", "internal.LowPriorityInOverloadResolution") != nil || d.Find("", "LowPriorityInOverloadResolution") != nil
@@ -3135,7 +3170,9 @@ func (c *Checker) resolveFun(d *syntax.FunDecl, owner *types.ClassSym) {
 		}
 	}
 	c.contractEffects(d, sym)
-	if d.Infix {
+	if d.Infix && (block || d.CompanionRecv != nil) {
+		c.checkInfix(d, nil) // no receiver at all
+	} else if d.Infix {
 		c.checkInfix(d, owner)
 	}
 	switch {
@@ -3148,7 +3185,7 @@ func (c *Checker) resolveFun(d *syntax.FunDecl, owner *types.ClassSym) {
 		sym.Infer = c.lazily(&sym.Resolved, func() { c.inferFun(d) })
 	}
 	if d.Operator {
-		c.checkOperatorDecl(d, owner)
+		c.checkOperatorDecl(d, owner, block || d.CompanionRecv != nil)
 	}
 	if d.Inline {
 		c.inlineFun(d, owner)
@@ -3164,6 +3201,7 @@ func (c *Checker) resolveFun(d *syntax.FunDecl, owner *types.ClassSym) {
 			// REIFIED_TYPE_PARAMETER_IN_OVERRIDE: a call through the
 			// overridden function couldn't pass the type.
 			c.errorf(tp.P, "REIFIED_TYPE_PARAMETER_IN_OVERRIDE", "override by a function with reified type parameter")
+		case block:
 		case virtualMember(d.Modifiers, owner):
 			// Reported as a virtual inline member.
 		case owner != nil && !copiedMember(d.Modifiers, owner):
@@ -3341,16 +3379,26 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 			JVMSetter: accessorName(&d.Modifiers, "set", d.Name, owner)}
 		d.Sym = sym
 	}
-	if owner != nil {
+	block := c.inBlock // a companion block's member
+	c.inBlock = false
+	if block {
+		sym.CompanionBlock = true
+	}
+	if d.CompanionRecv != nil {
+		sym.CompanionRecv = c.resolveCompanionRecv(d.CompanionRecv, len(d.RecvAnnotations) > 0)
+	}
+	if owner != nil && !block {
 		c.tparams = owner.TypeParams
 		defer func() { c.tparams = nil }()
 	}
-	c.memberModifiers(d.Modifiers, owner, d.P, "property '"+d.Name+"'")
+	if !block {
+		c.memberModifiers(d.Modifiers, owner, d.P, "property '"+d.Name+"'")
+	}
 	c.inlineProp(d, owner)
 	c.funModifiers(d.Modifiers, d.P, "property")
 	if d.Find("", "JvmStatic") != nil {
 		switch {
-		case owner == nil || !owner.Object || owner.Anonymous:
+		case block || owner == nil || !owner.Object || owner.Anonymous:
 			c.errorf(d.P, "JVM_STATIC_NOT_IN_OBJECT_OR_COMPANION", "only members in named objects and companion objects can be annotated with '@JvmStatic'")
 		case d.Override && owner.CompanionOf == nil:
 			c.errorf(d.P, "OVERRIDE_CANNOT_BE_STATIC", "override member cannot be '@JvmStatic' in an object")
@@ -3358,7 +3406,7 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 			sym.JvmStatic = true
 			sym.StaticGetter, sym.StaticSetter = true, d.Mutable
 		}
-	} else if owner == nil || !owner.Object || owner.Anonymous || d.Override && owner.CompanionOf == nil {
+	} else if owner == nil || block || !owner.Object || owner.Anonymous || d.Override && owner.CompanionOf == nil {
 		// @get:JvmStatic, or @JvmStatic on an accessor.
 		as := []*syntax.Annotation{d.Find("get", "JvmStatic"), d.Find("set", "JvmStatic")}
 		for _, g := range []*syntax.FunDecl{d.Getter, d.Setter} {
@@ -3387,7 +3435,17 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		}
 		c.errorf(p, "CONST_VAL_WITH_GETTER", "const 'val' should not have a getter")
 	}
-	if owner != nil {
+	if block {
+		sym.Const = d.Const && !owner.Local
+		if d.Const && owner.Local {
+			c.errorf(modPos(d.Written, "const", d.P), "CONST_VAL_NOT_TOP_LEVEL_OR_OBJECT", "const 'val' are only allowed on top level, in named objects, or in companion objects")
+		}
+		sym.Private = !sym.Const && d.Visibility == syntax.Private && d.Getter == nil && d.Setter == nil && d.Field == nil
+		sym.JvmField = !sym.Private && d.Find("", "JvmField") != nil && d.Getter == nil && d.Field == nil
+		// Its accessors are static, but for a private one's, which the
+		// field takes the place of.
+		sym.StaticGetter, sym.StaticSetter = true, d.Mutable
+	} else if owner != nil {
 		// kc doesn't support const outside objects, which is an error.
 		sym.Const = d.Const && owner.Object
 		if d.Const && (!owner.Object || owner.Anonymous) {
@@ -3401,8 +3459,8 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		}
 
 	}
-	sym.Abstract = d.Abstract || owner != nil && owner.Interface && d.Init == nil && d.Getter == nil && d.Setter == nil
-	sym.Final = owner == nil || isFinal(d.Modifiers, owner)
+	sym.Abstract = d.Abstract || !block && owner != nil && owner.Interface && d.Init == nil && d.Getter == nil && d.Setter == nil
+	sym.Final = owner == nil || block || isFinal(d.Modifiers, owner)
 	if d.Field == nil {
 		sym.FieldUsed = getterField(d) || usesField(d.Setter)
 		// private set: no setter method, as with kotlinc.
@@ -3422,6 +3480,7 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 	defSetter := d.Mutable && d.Setter == nil && !abstractAccessor(d, true)
 	hasField := !sym.Abstract && (defGetter || defSetter || fieldUsed)
 	ext := d.Getter != nil && d.Getter.External || d.Setter != nil && d.Setter.External
+	iface := owner != nil && owner.Interface && !block // an interface's instance property
 	if ext && !sym.Abstract && (owner == nil || !owner.Interface) {
 		// kotlinc gives the property a field, which its external
 		// accessors don't use: it needn't be initialized.
@@ -3440,7 +3499,7 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		}
 		sym.Lateinit = true
 	}
-	if owner != nil && owner.Interface && d.Visibility == syntax.Private && !d.Abstract && d.Init == nil && d.Getter == nil && d.Field == nil {
+	if iface && d.Visibility == syntax.Private && !d.Abstract && d.Init == nil && d.Getter == nil && d.Field == nil {
 		// Abstract, as it has no value, but no class can implement it.
 		c.errorf(modPos(d.Written, "private", d.P), "PRIVATE_PROPERTY_IN_INTERFACE", "abstract property in an interface cannot be private")
 	}
@@ -3471,13 +3530,13 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 			// Reported too, as by kotlinc: abstract var b: Int = 0; private set.
 			c.errorf(d.SetterVisP, "PRIVATE_SETTER_FOR_ABSTRACT_PROPERTY", "private setters are not allowed for abstract properties")
 		}
-	case owner != nil && owner.Interface && d.Init != nil:
+	case iface && d.Init != nil:
 		c.errorf(d.Init.Pos(), "PROPERTY_INITIALIZER_IN_INTERFACE", "property initializers are not allowed in interfaces")
-	case d.Field != nil && owner != nil && owner.Interface:
+	case d.Field != nil && iface:
 		c.errorf(d.P, "DELEGATED_PROPERTY_IN_INTERFACE", "delegated properties are not allowed in interfaces")
 	case d.Field != nil && d.Abstract:
 		c.errorf(d.P, "ABSTRACT_DELEGATED_PROPERTY", "this property cannot be abstract and delegated")
-	case owner != nil && owner.Interface && hasField:
+	case iface && hasField:
 		c.errorf(d.P, "BACKING_FIELD_IN_INTERFACE", "property in an interface cannot have a backing field")
 	case d.Init != nil && !hasField && !fieldUsed:
 		c.errorf(d.Init.Pos(), "PROPERTY_INITIALIZER_NO_BACKING_FIELD", "initializer is not allowed here because this property has no backing field")
@@ -3494,7 +3553,7 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		// reported as such (backingFieldDecl); a class's, if its
 		// constructors don't assign it (definite assignment).
 		switch {
-		case owner == nil || owner.Interface:
+		case owner == nil || owner.Interface || block:
 			c.errorf(d.P, "MUST_BE_INITIALIZED", "property must be initialized or be abstract")
 		case d.Mutable && d.Setter != nil && hasBody(d.Setter):
 			// The constructor's assignment would call the setter.
@@ -3521,6 +3580,9 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		}
 		g.AccessorOf = sym
 		sym.Getter = g.Sym
+		if block {
+			g.Sym.Static, g.Sym.CompanionBlock, g.Sym.Private = true, true, d.Visibility == syntax.Private
+		}
 		c.composeGetter(d, sym, owner, hasField)
 	} else {
 		c.composeGetter(d, sym, owner, hasField)
@@ -3546,11 +3608,17 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		st.AccessorOf = sym
 		st.Visibility = d.SetterVis
 		sym.Setter = st.Sym
+		if block {
+			st.Sym.Static, st.Sym.CompanionBlock, st.Sym.Private = true, true, setter.Visibility == syntax.Private
+		}
 	}
 	if g := d.Getter; g != nil && len(d.TypeParams) > 0 {
 		// Those of a property with context parameters, which they use.
 		g.Sym.TypeParams = c.declareTypeParams(d.TypeParams, g.Sym, false)
 		c.tparams = funTypeParams(g.Sym, owner)
+		if block {
+			c.tparams = g.Sym.TypeParams
+		}
 		c.overrideBounds = d.Override
 		c.resolveBounds(d.TypeParams)
 		c.overrideBounds = false
@@ -3562,7 +3630,7 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		// which no read could infer (see unusedPropTypeParams).
 		tps := c.declareTypeParams(d.TypeParams, sym, false)
 		var outer []*types.TypeParamSym
-		if owner != nil {
+		if owner != nil && !block {
 			outer = owner.TypeParams
 		}
 		c.tparams = append(slices.Clip(tps), outer...)
@@ -3734,6 +3802,7 @@ func (c *Checker) resolveClass(d *syntax.ClassDecl) {
 			cls.Methods[m.Name] = append(cls.Methods[m.Name], m.Sym)
 		}
 	}
+	c.resolveCompanionBlocks(d)
 	if d.Data && !d.Object {
 		c.dataMembers(d)
 	}
@@ -4718,6 +4787,7 @@ func (c *Checker) checkClass(d *syntax.ClassDecl) {
 				c.block(m.Body, noWant, false)
 			}
 		}
+		c.checkCompanionBlocks(d)
 		for _, dl := range d.Delegated {
 			if dl.Fun != nil {
 				c.checkFun(dl.Fun, d.Sym) // a composable's: see composableDelegated
@@ -4735,7 +4805,11 @@ func (c *Checker) checkDefaults(params []*syntax.Param, cls *types.ClassSym, f *
 	s := &scope{}
 	ctor := f.Name == "<init>"
 	c.state = state{scope: s, tparams: funTypeParams(f, cls), defaultsOf: f}
-	if ctor {
+	if f.CompanionBlock {
+		defer c.enterStatic(cls, f.TypeParams)()
+	} else if f.CompanionRecv != nil {
+		defer c.enterCompanionExt(f.CompanionRecv, f.TypeParams)()
+	} else if ctor {
 		// A constructor's default values see the class's nested classes
 		// and companion, but not this.
 		c.staticCls, c.lookupCls = cls, cls
@@ -5253,6 +5327,11 @@ func (c *Checker) checkFun(d *syntax.FunDecl, cls *types.ClassSym) {
 	}
 	c.state = state{scope: s, cls: cls, this: newThis(cls), fn: sym, retType: sym.Ret, retAllowed: true, tparams: funTypeParams(sym, cls),
 		recvs: extRecvs(d), ctxs: funContexts(d), plugin: d.Plugin, inInlineFun: d.Inline || inlineAccessorDecl(d) || c.anon[cls] != nil && c.anon[cls].inInline}
+	if k := blockFunOwner(d); k != nil {
+		defer c.enterStatic(k, sym.TypeParams)()
+	} else if k := companionExtFunOwner(d); k != nil {
+		defer c.enterCompanionExt(k, sym.TypeParams)()
+	}
 	c.inAnon(cls)
 	if sym.Suspend {
 		d.Continuation = c.anonName()
@@ -5320,7 +5399,11 @@ func unitGetter(g *types.FunSym) {
 
 func (c *Checker) checkPropInit(d *syntax.PropDecl, cls *types.ClassSym) {
 	c.state = state{scope: &scope{}, cls: cls, this: newThis(cls), init: cls != nil, declName: d.Name, plugin: d.Plugin}
-	if cls != nil {
+	if k := blockPropOwner(d); k != nil {
+		defer c.enterStatic(k, nil)()
+	} else if d.CompanionRecv != nil && d.Sym != nil && d.Sym.CompanionRecv != nil {
+		defer c.enterCompanionExt(d.Sym.CompanionRecv, nil)()
+	} else if cls != nil {
 		c.scope = c.initScope(cls)
 		c.tparams = cls.TypeParams
 	}
