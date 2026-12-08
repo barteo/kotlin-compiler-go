@@ -318,6 +318,10 @@ type Options struct {
 	// Lambdas are the names kotlinc would give the program's lambdas'
 	// classes (see LambdaNames), which name the markers of inlined ones.
 	Lambdas map[*syntax.Lambda]string
+	// PreRelease is set when the program turns on a language feature
+	// that makes kotlinc mark its class files as pre-release ones (xi
+	// flag 2), which a stable compiler refuses to read: companion blocks.
+	PreRelease bool
 }
 
 // ProgramClasses returns the named classes the files declare, nested
@@ -429,7 +433,7 @@ func (g *gen) privateAccessors() {
 	}
 	owner := func(p *types.VarSym) string {
 		if p.Kind == types.Global {
-			return p.FieldClass()
+			return accessorClass(p)
 		}
 		return p.Owner.Name
 	}
@@ -452,7 +456,10 @@ func (g *gen) privateAccessors() {
 			// An object's field is static too, as kotlinc writes it.
 			self, get, put = "L"+p.Owner.Name+";", cf.GETFIELD, cf.PUTFIELD
 		}
-		const acc = cf.AccPublic | cf.AccStatic | cf.AccFinal | cf.AccSynthetic
+		acc := uint16(cf.AccPublic | cf.AccStatic | cf.AccFinal | cf.AccSynthetic)
+		if c.Access&cf.AccInterface != 0 {
+			acc &^= cf.AccFinal // an interface's methods can't be final
+		}
 		if g.shared.access[p]&1 != 0 {
 			code := c.NewMethod(acc, privateGetter(p), "("+self+")"+d)
 			if self != "" {
@@ -519,6 +526,8 @@ func (g *gen) privateAccessors() {
 			code.InvokeSpecialInterface(m.super, m.name, m.desc)
 		case m.super != "":
 			code.Invoke(cf.INVOKESPECIAL, m.super, m.name, m.desc)
+		case inIface && m.static:
+			code.InvokeStaticInterface(m.class, m.name, m.desc) // a companion block's
 		default:
 			code.Invoke(op, m.class, m.name, m.desc)
 		}
@@ -905,86 +914,7 @@ func (g *gen) facade() *cf.Class {
 			g.propertyAnnotations(c, ad.Name, nil, ad.Annotations, all, annotationsAccess(ad.Visibility), false)
 		}
 	}
-	// The fields that the static initializer assigns: all but those
-	// of the consts kc computes, which are their ConstantValue.
-	var inits []*syntax.PropDecl
-	for _, p := range props {
-		var recv *types.Type
-		if p.Getter != nil && p.Getter.Sym.Ext {
-			recv = &p.Getter.Sym.Recv
-		}
-		g.propAnnotations(c, p, recv)
-		// As with kotlinc, a property's field is private, with a getter
-		// and a setter, but for a const's and a @JvmField property's,
-		// which are public, and a private property's, which has no
-		// accessors. A property whose accessors are custom and don't
-		// use field has none.
-		sym := p.Sym
-		ft := types.FieldType(sym)
-		d := desc(ft)
-		if p.Recv == nil && sym.HasField() {
-			acc := uint16(cf.AccPrivate | cf.AccStatic)
-			switch {
-			case (sym.Const || sym.JvmField) && p.Visibility != syntax.Private:
-				acc = cf.AccPublic | cf.AccStatic
-			case sym.Lateinit && !sym.Private:
-				acc = lateinitAccess(p) | cf.AccStatic
-			}
-			if !p.Mutable {
-				acc |= cf.AccFinal
-			}
-			if v := uint16(0); sym.Const {
-				if v = constPool(c, sym); v != 0 {
-					c.AddConstField(acc, p.Name, d, v)
-					g.fieldAnnotations(c.LastField(), p.Annotations, sym.Type, placement{site: "field", dflt: onField})
-					continue
-				}
-			}
-			c.AddField(acc|fieldModifiers(p.Annotations), p.Name, d)
-			if p.DelegateOf == nil { // as kotlinc, a delegate's field has none
-				g.signField(c.LastField(), ft, p.Type, d, p.Mutable, p.Annotations, nil)
-			}
-			g.fieldAnnotations(c.LastField(), p.Annotations, sym.Type, placement{site: "field", dflt: onField})
-			if p.Init != nil {
-				inits = append(inits, p)
-			}
-		}
-		if p.DelegateOf != nil || sym.Const || sym.JvmField || sym.Private {
-			continue
-		}
-		if p.Getter != nil {
-			// A custom getter is a static method.
-			g.accessorAnnotations(g.function(p.Getter, cf.AccPublic|cf.AccStatic|cf.AccFinal|accessorSynthetic(p.Annotations, "get")), p, "get")
-		} else {
-			g.code = c.NewMethod(cf.AccPublic|cf.AccStatic|cf.AccFinal|accessorSynthetic(p.Annotations, "get"), types.GetterJVM(sym), "()"+d)
-			g.signAccessor(c.LastMethod(), ft, p.Type, "()"+d, p.Annotations, nil)
-			g.defaultAccessorAnnotations(c.LastMethod(), p.Annotations, "get", sym.Type)
-			g.code.Line(p.P.Line)
-			g.code.FieldInsn(cf.GETSTATIC, c.Name, p.Name, d)
-			g.lateinit(sym)
-			g.code.Op(returnOpOf(d)) // a Nothing field's, a Void, too
-			g.check()
-		}
-		g.exposedAccessor(sym, true, cf.AccPublic|cf.AccStatic|cf.AccFinal)
-		if p.Mutable && !sym.SetterPrivate {
-			g.exposedAccessor(sym, false, cf.AccPublic|cf.AccStatic|cf.AccFinal)
-		}
-		if p.Setter != nil {
-			g.accessorAnnotations(g.function(p.Setter, cf.AccPublic|cf.AccStatic|cf.AccFinal|accessorSynthetic(p.Annotations, "set")), p, "set")
-		} else if p.Mutable && !sym.SetterPrivate {
-			g.code = c.NewMethod(cf.AccPublic|cf.AccStatic|cf.AccFinal|accessorSynthetic(p.Annotations, "set"), types.SetterJVM(sym), "("+d+")V")
-			g.signAccessor(c.LastMethod(), ft, p.Type, "("+d+")V", p.Annotations, nil)
-			g.defaultAccessorAnnotations(c.LastMethod(), p.Annotations, "set", sym.Type)
-			g.code.Line(p.P.Line)
-			slot := g.code.AllocLocal(d)
-			g.code.NameLocal(slot, "<set-?>")
-			g.checkParam(slot, ft, "<set-?>")
-			g.code.Local(loadOp(ft), slot)
-			g.code.FieldInsn(cf.PUTSTATIC, c.Name, p.Name, d)
-			g.code.Op(cf.RETURN)
-			g.check()
-		}
-	}
+	inits := g.topProps(c, props, cf.AccPublic|cf.AccStatic|cf.AccFinal, nil)
 	if len(inits) > 0 || len(g.file.KProps) > 0 {
 		g.code = c.NewMethod(cf.AccStatic, "<clinit>", "()V")
 		g.prefix = "_clinit_$lambda"
@@ -1003,16 +933,7 @@ func (g *gen) facade() *cf.Class {
 		g.check()
 	}
 	for _, fd := range funs {
-		g.function(fd, cf.AccPublic|cf.AccStatic|cf.AccFinal)
-		g.exposedFun(fd, cf.AccPublic|cf.AccStatic|cf.AccFinal)
-		if fd.Inline && fd.Sym.Suspend && !fd.Sym.Private {
-			g.forInline(fd, cf.AccPrivate|cf.AccStatic|cf.AccFinal)
-		}
-		if hasDefaults(fd.Params) && !fd.Sym.Composable {
-			g.defaults(fd, nil)
-			g.overloads(fd, nil, cf.AccPublic|cf.AccStatic|cf.AccFinal)
-		}
-		g.versionOverloads(fd, nil, cf.AccPublic|cf.AccStatic|cf.AccFinal)
+		g.topFun(fd, cf.AccPublic|cf.AccStatic|cf.AccFinal)
 		if fd.Entry != "" {
 			g.suspendMain(fd)
 		} else if fd.Name == "main" && fd.Recv == nil && len(fd.Params) == 0 && fd.Sym.Ret.K == types.Unit && !fd.Sym.Suspend {
@@ -1025,6 +946,119 @@ func (g *gen) facade() *cf.Class {
 		}
 	}
 	return c
+}
+
+// topProps adds top-level properties props to class c, a file facade or
+// the class of companion blocks (see HostCompanionStatics), and returns
+// those whose fields its static initializer assigns: all but those of
+// the consts kc computes, which are their ConstantValue. Their accessors'
+// access is methods; fields, if not nil, returns the class that holds a
+// property's field, if not c: an interface's I$$PrivateFieldsN, whose
+// fields are package-private.
+func (g *gen) topProps(c *cf.Class, props []*syntax.PropDecl, methods uint16, fields func(*types.VarSym) *cf.Class) []*syntax.PropDecl {
+	var inits []*syntax.PropDecl
+	for _, p := range props {
+		var recv *types.Type
+		if p.Getter != nil && p.Getter.Sym.Ext {
+			recv = &p.Getter.Sym.Recv
+		}
+		g.propAnnotations(c, p, recv)
+		// As with kotlinc, a property's field is private, with a getter
+		// and a setter, but for a const's and a @JvmField property's,
+		// which are public, and a private property's, which has no
+		// accessors. A property whose accessors are custom and don't
+		// use field has none.
+		sym := p.Sym
+		ft := types.FieldType(sym)
+		d := desc(ft)
+		if p.Recv == nil && sym.HasField() {
+			fc := c
+			if fields != nil && !sym.Const {
+				fc = fields(sym)
+			}
+			acc := uint16(cf.AccPrivate | cf.AccStatic)
+			if fc != c {
+				acc = cf.AccStatic // package-private, for the interface
+			}
+			switch {
+			case (sym.Const || sym.JvmField) && p.Visibility != syntax.Private:
+				acc = cf.AccPublic | cf.AccStatic
+			case sym.Lateinit && !sym.Private:
+				acc = lateinitAccess(p) | cf.AccStatic
+			}
+			if !p.Mutable {
+				acc |= cf.AccFinal
+			}
+			if v := uint16(0); sym.Const {
+				if v = constPool(c, sym); v != 0 {
+					c.AddConstField(acc, p.Name, d, v)
+					g.fieldAnnotations(c.LastField(), p.Annotations, sym.Type, placement{site: "field", dflt: onField})
+					continue
+				}
+			}
+			fc.AddField(acc|fieldModifiers(p.Annotations), p.Name, d)
+			if p.DelegateOf == nil { // as kotlinc, a delegate's field has none
+				g.signField(fc.LastField(), ft, p.Type, d, p.Mutable, p.Annotations, nil)
+			}
+			g.fieldAnnotations(fc.LastField(), p.Annotations, sym.Type, placement{site: "field", dflt: onField})
+			if p.Init != nil {
+				inits = append(inits, p)
+			}
+		}
+		if p.DelegateOf != nil || sym.Const || sym.JvmField || sym.Private {
+			continue
+		}
+		if p.Getter != nil {
+			// A custom getter is a static method.
+			g.accessorAnnotations(g.function(p.Getter, methods|accessorSynthetic(p.Annotations, "get")), p, "get")
+		} else {
+			g.code = c.NewMethod(methods|accessorSynthetic(p.Annotations, "get"), types.GetterJVM(sym), "()"+d)
+			g.signAccessor(c.LastMethod(), ft, p.Type, "()"+d, p.Annotations, nil)
+			g.defaultAccessorAnnotations(c.LastMethod(), p.Annotations, "get", sym.Type)
+			g.code.Line(p.P.Line)
+			g.code.FieldInsn(cf.GETSTATIC, sym.FieldClass(), p.Name, d)
+			g.lateinit(sym)
+			g.code.Op(returnOpOf(d)) // a Nothing field's, a Void, too
+			g.check()
+		}
+		g.exposedAccessor(sym, true, methods)
+		if p.Mutable && !sym.SetterPrivate {
+			g.exposedAccessor(sym, false, methods)
+		}
+		if p.Setter != nil {
+			g.accessorAnnotations(g.function(p.Setter, methods|accessorSynthetic(p.Annotations, "set")), p, "set")
+		} else if p.Mutable && !sym.SetterPrivate {
+			g.code = c.NewMethod(methods|accessorSynthetic(p.Annotations, "set"), types.SetterJVM(sym), "("+d+")V")
+			g.signAccessor(c.LastMethod(), ft, p.Type, "("+d+")V", p.Annotations, nil)
+			g.defaultAccessorAnnotations(c.LastMethod(), p.Annotations, "set", sym.Type)
+			g.code.Line(p.P.Line)
+			slot := g.code.AllocLocal(d)
+			g.code.NameLocal(slot, "<set-?>")
+			g.checkParam(slot, ft, "<set-?>")
+			g.code.Local(loadOp(ft), slot)
+			g.code.FieldInsn(cf.PUTSTATIC, sym.FieldClass(), p.Name, d)
+			g.code.Op(cf.RETURN)
+			g.check()
+		}
+	}
+	return inits
+}
+
+// topFun adds top-level function fd, of a file facade or of the class of
+// companion blocks, to the class being generated, with access acc, and
+// its variants: those of inline suspend functions, of omitted arguments
+// and of version overloads.
+func (g *gen) topFun(fd *syntax.FunDecl, acc uint16) {
+	g.function(fd, acc)
+	g.exposedFun(fd, acc)
+	if fd.Inline && fd.Sym.Suspend && !fd.Sym.Private {
+		g.forInline(fd, cf.AccPrivate|acc&^cf.AccPublic)
+	}
+	if hasDefaults(fd.Params) && !fd.Sym.Composable {
+		g.defaults(fd, nil)
+		g.overloads(fd, nil, acc)
+	}
+	g.versionOverloads(fd, nil, acc)
 }
 
 // declPos returns the position of a symbol's declaration: a property, a
@@ -1801,6 +1835,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 			}
 		}
 	}
+	g.blockMembers(cd, c)
 	if cls.HasDefaultImpls() || len(cd.Forwarders) > 0 {
 		g.implsClass(cd, bodies)
 	}
@@ -2938,7 +2973,8 @@ func (g *gen) staticInit(cd *syntax.ClassDecl) {
 			consts = append(consts, pd)
 		}
 	}
-	if obj == nil && cls.Entries == nil && len(cd.KProps) == 0 && len(consts) == 0 && !cd.Parcelize && g.shared.stableInits[cd] == nil {
+	bs := blocks(cd)
+	if obj == nil && cls.Entries == nil && len(cd.KProps) == 0 && len(consts) == 0 && !cd.Parcelize && g.shared.stableInits[cd] == nil && len(bs) == 0 {
 		return
 	}
 	g.code = g.cls.NewMethod(cf.AccStatic, "<clinit>", "()V")
@@ -3009,59 +3045,67 @@ func (g *gen) staticInit(cd *syntax.ClassDecl) {
 			g.code.FieldInsn(cf.PUTSTATIC, cls.Name, "$ENTRIES", "Lkotlin/enums/EnumEntries;")
 		}
 	}
-	switch {
-	case obj == nil:
-	case interfaceCompanion(cls):
-		// An interface's companion creates itself, in a field the
-		// interface's static initializer reads, as kotlinc's: the
-		// interface can't call its private constructor.
-		d := "L" + cls.Name + ";"
-		g.cls.AddField(cf.AccStatic|cf.AccFinal|cf.AccSynthetic, "$$INSTANCE", d)
-		g.code.New(cls.Name)
-		g.code.Op(cf.DUP)
-		g.code.Invoke(cf.INVOKESPECIAL, cls.Name, "<init>", "()V")
-		g.code.FieldInsn(cf.PUTSTATIC, cls.Name, "$$INSTANCE", d)
-		if !initsInOuter(cd) {
-			g.staticInits(cd)
-		}
-	case interfaceCompanion(obj):
-		owner, name := obj.ObjectField()
-		d := "L" + obj.Name + ";"
-		g.cls.AddField(cf.AccPublic|cf.AccStatic|cf.AccFinal, name, d)
-		nullability(g.cls.LastField().Annotate, types.ClassType(obj))
-		g.code.FieldInsn(cf.GETSTATIC, obj.Name, "$$INSTANCE", d)
-		g.code.FieldInsn(cf.PUTSTATIC, owner, name, d)
-		if ccd := companionDecl(cd); initsInOuter(ccd) {
-			g.staticInits(ccd)
-		}
-	default:
-		owner, name := obj.ObjectField()
-		d := "L" + obj.Name + ";"
-		access := uint16(cf.AccPublic)
+	companion := func() {
 		switch {
-		case privateCompanion(obj):
-			access = cf.AccPrivate
-		case obj.CompanionOf != nil && obj.CompanionOf.Local:
-			// The serialization plugin's companion of a local class, in
-			// a field of the package, as kotlinc's.
-			access = 0
+		case obj == nil:
+		case interfaceCompanion(cls):
+			// An interface's companion creates itself, in a field the
+			// interface's static initializer reads, as kotlinc's: the
+			// interface can't call its private constructor.
+			d := "L" + cls.Name + ";"
+			g.cls.AddField(cf.AccStatic|cf.AccFinal|cf.AccSynthetic, "$$INSTANCE", d)
+			g.code.New(cls.Name)
+			g.code.Op(cf.DUP)
+			g.code.Invoke(cf.INVOKESPECIAL, cls.Name, "<init>", "()V")
+			g.code.FieldInsn(cf.PUTSTATIC, cls.Name, "$$INSTANCE", d)
+			if !initsInOuter(cd) {
+				g.staticInits(cd)
+			}
+		case interfaceCompanion(obj):
+			owner, name := obj.ObjectField()
+			d := "L" + obj.Name + ";"
+			g.cls.AddField(cf.AccPublic|cf.AccStatic|cf.AccFinal, name, d)
+			nullability(g.cls.LastField().Annotate, types.ClassType(obj))
+			g.code.FieldInsn(cf.GETSTATIC, obj.Name, "$$INSTANCE", d)
+			g.code.FieldInsn(cf.PUTSTATIC, owner, name, d)
+			if ccd := companionDecl(cd); initsInOuter(ccd) {
+				g.staticInits(ccd)
+			}
+		default:
+			owner, name := obj.ObjectField()
+			d := "L" + obj.Name + ";"
+			access := uint16(cf.AccPublic)
+			switch {
+			case privateCompanion(obj):
+				access = cf.AccPrivate
+			case obj.CompanionOf != nil && obj.CompanionOf.Local:
+				// The serialization plugin's companion of a local class, in
+				// a field of the package, as kotlinc's.
+				access = 0
+			}
+			g.cls.AddField(access|cf.AccStatic|cf.AccFinal, name, d)
+			nullability(g.cls.LastField().Annotate, types.ClassType(obj))
+			g.code.New(obj.Name)
+			g.code.Op(cf.DUP)
+			if obj == cls {
+				g.code.Invoke(cf.INVOKESPECIAL, obj.Name, "<init>", "()V")
+			} else {
+				g.code.Op(cf.ACONST_NULL) // the companion's marker constructor
+				g.code.Invoke(cf.INVOKESPECIAL, obj.Name, "<init>", "(Lkotlin/jvm/internal/DefaultConstructorMarker;)V")
+			}
+			g.code.FieldInsn(cf.PUTSTATIC, owner, name, d)
+			if obj == cls {
+				g.staticInits(cd)
+			} else if ccd := companionDecl(cd); ccd != nil {
+				g.staticInits(ccd)
+			}
 		}
-		g.cls.AddField(access|cf.AccStatic|cf.AccFinal, name, d)
-		nullability(g.cls.LastField().Annotate, types.ClassType(obj))
-		g.code.New(obj.Name)
-		g.code.Op(cf.DUP)
-		if obj == cls {
-			g.code.Invoke(cf.INVOKESPECIAL, obj.Name, "<init>", "()V")
-		} else {
-			g.code.Op(cf.ACONST_NULL) // the companion's marker constructor
-			g.code.Invoke(cf.INVOKESPECIAL, obj.Name, "<init>", "(Lkotlin/jvm/internal/DefaultConstructorMarker;)V")
-		}
-		g.code.FieldInsn(cf.PUTSTATIC, owner, name, d)
-		if obj == cls {
-			g.staticInits(cd)
-		} else if ccd := companionDecl(cd); ccd != nil {
-			g.staticInits(ccd)
-		}
+	}
+	if len(bs) > 0 && obj != cls {
+		// Companion blocks' initializers, and the companion's, in order.
+		g.blockInits(cd, obj, companion)
+	} else {
+		companion()
 	}
 	if cd.Parcelize {
 		// The parcelize plugin's Parcelable.Creator, last, as kotlinc's.
@@ -3624,7 +3668,19 @@ func (g *gen) callStatic(f *types.FunSym, facade, name, d string) {
 	case g.publicInline:
 		g.shared.methods[privateMethod{class: facade, name: name, desc: d, static: true}] = true // for copies
 	}
-	g.code.Invoke(cf.INVOKESTATIC, facade, name, d)
+	g.invokeHost(facade, name, d, f.InterfaceStatic)
+}
+
+// invokeHost calls static method name of class owner, a file facade or
+// a class of the program: an interface's companion block functions and
+// accessors are static methods of the interface, which invokestatic
+// names by an InterfaceMethodref.
+func (g *gen) invokeHost(owner, name, d string, iface bool) {
+	if cd := g.shared.opts.Program[owner]; iface || cd != nil && cd.Sym != nil && cd.Sym.Interface {
+		g.code.InvokeStaticInterface(owner, name, d)
+		return
+	}
+	g.code.Invoke(cf.INVOKESTATIC, owner, name, d)
 }
 
 // invokeVirtual calls a method of the program on a receiver of class cls,
@@ -3720,18 +3776,18 @@ func (g *gen) backingField(p *types.VarSym, load bool) {
 	ft := types.FieldType(p)
 	d := desc(ft)
 	switch {
-	case p.Kind == types.Global && g.cls.Name != p.FieldClass():
+	case p.Kind == types.Global && !g.inFieldClass(p):
 		// In an object expression of the accessor: the field is private
 		// to the file's class, whose access$getX$p and access$setX$p it
 		// uses, as kotlinc does.
 		if load {
 			g.shared.access[p] |= 1
-			g.code.Invoke(cf.INVOKESTATIC, p.FieldClass(), privateGetter(p), "()"+d)
+			g.invokeHost(accessorClass(p), privateGetter(p), "()"+d, p.InterfaceStatic)
 			break
 		}
 		g.shared.access[p] |= 2
 		g.toField(p, ft)
-		g.code.Invoke(cf.INVOKESTATIC, p.FieldClass(), privateSetter(p), "("+d+")V")
+		g.invokeHost(accessorClass(p), privateSetter(p), "("+d+")V", p.InterfaceStatic)
 		return
 	case p.Kind == types.Global && load:
 		g.code.FieldInsn(cf.GETSTATIC, p.FieldClass(), p.Name, d)

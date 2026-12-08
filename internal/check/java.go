@@ -1525,6 +1525,10 @@ func (c *Checker) resolveImports() {
 		if cls != nil || ta != nil || len(fs) > 0 || v != nil || len(gs) > 0 {
 			continue
 		}
+		if ext.kotlin && c.u.features.On(langfeat.CompanionExtensions) &&
+			(len(ext.pkgFunsWhere(pkg, simple, false, companionFuns, nil)) > 0 || len(ext.pkgCompanionVars(pkg, simple)) > 0) {
+			continue // a library's companion extensions, which companionLibImports finds
+		}
 		// A.b imports a member of a class or an object, or a nested class.
 		if owner := c.importOwner(pkg); owner != nil {
 			// As kotlinc, the classes the path goes through are
@@ -1573,7 +1577,7 @@ func (c *Checker) resolveImports() {
 		if pkg == "kotlin" && builtinFuns[simple] && alias == simple {
 			continue // import kotlin.arrayOfNulls: built in, imported by default
 		}
-		if a := c.lookupAlias(pkg); a != nil && !imp.Star && strings.Contains(pkg, ".") {
+		if a := c.lookupAlias(pkg); a != nil && !imp.Star && (strings.Contains(pkg, ".") || !c.u.isPackage(pkg)) {
 			if c.aliasClass(a) != nil {
 				c.checkAliasVisible(a, imp.P)
 			}
@@ -4270,6 +4274,9 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		c.args(x, nil)
 		return types.InvalidType
 	}
+	if cls.Entries != nil && !x.FromRef && c.staticInvokes(cls, x) {
+		return c.staticInvoke(x, cls, p, want, sink) // E(x), of a companion block's invoke: no constructor is callable
+	}
 	if cls.Entries != nil && !cls.External {
 		if !c.inside(cls) {
 			// As K2, its constructors are private: only that, of ::E.
@@ -4967,7 +4974,7 @@ func (c *Checker) staticField(x *syntax.Member, cls *types.ClassSym) types.Type 
 		v := vs[0]
 		ensureVar(v)
 		x.Field = v
-		return v.Type
+		return c.staticFieldRead(x, v)
 	}
 	if f == nil {
 		if fs := staticFields(cls, x.Name); len(fs) > 0 && !c.file.SuppressInvisible {
@@ -4992,6 +4999,12 @@ func (c *Checker) staticField(x *syntax.Member, cls *types.ClassSym) types.Type 
 	}
 	x.Field = f
 	c.blockFeatureUse(x.P, nil, f)
+	if f.CompanionBlock {
+		ensureVar(f) // its type, if omitted
+		if f.FieldT != nil {
+			return c.staticFieldRead(x, f)
+		}
+	}
 	if c.stable(f) {
 		// A final field of the program's Java sources, smart cast as in
 		// K2 (see stable).

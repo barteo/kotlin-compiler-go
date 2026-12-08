@@ -502,7 +502,8 @@ type Checker struct {
 	uselessPropArgs map[syntax.Expr]syntax.Pos
 	// typedStatics are the positions of the type arguments of qualifiers
 	// of static members, E<Int>.X, which kotlinc only warns of until
-	// Kotlin 2.6 (see typedStatic).
+	// Kotlin 2.6 (see typedStatic), and if true, those of a companion
+	// block's member, an error.
 	typedStatics map[syntax.Pos]bool
 	// branchJoins are, for each if and when that no expected type gave a
 	// type, the join of its branches' types (see noteBranchJoin).
@@ -3188,7 +3189,11 @@ func (c *Checker) resolveFun(d *syntax.FunDecl, owner *types.ClassSym) {
 		c.checkOperatorDecl(d, owner, block || d.CompanionRecv != nil)
 	}
 	if d.Inline {
-		c.inlineFun(d, owner)
+		if block {
+			c.inlineFun(d, nil) // copied as a top-level function's
+		} else {
+			c.inlineFun(d, owner)
+		}
 		c.nothingToInline(d)
 	}
 	c.inlineDecl(d, false)
@@ -3394,7 +3399,11 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 	if !block {
 		c.memberModifiers(d.Modifiers, owner, d.P, "property '"+d.Name+"'")
 	}
-	c.inlineProp(d, owner)
+	if block {
+		c.inlineProp(d, nil)
+	} else {
+		c.inlineProp(d, owner)
+	}
 	c.funModifiers(d.Modifiers, d.P, "property")
 	if d.Find("", "JvmStatic") != nil {
 		switch {
@@ -3827,10 +3836,14 @@ func (c *Checker) enumMembers(d *syntax.ClassDecl) {
 		cls.Fields[e.Name] = &types.VarSym{Name: e.Name, Type: t, Kind: types.Static, Owner: cls, Resolved: true}
 	}
 	str := &types.VarSym{Name: "value", Type: types.StringType, Kind: types.Param}
-	cls.Statics = map[string][]*types.FunSym{
+	statics := map[string][]*types.FunSym{
 		"valueOf": {{Name: "valueOf", Owner: cls, Static: true, Params: []*types.VarSym{str}, Ret: t, Resolved: true}},
 		"values":  {{Name: "values", Owner: cls, Static: true, Ret: types.ArrayOf(t), Resolved: true}},
 	}
+	for name, fs := range cls.Statics {
+		statics[name] = append(statics[name], fs...) // its companion blocks' functions
+	}
+	cls.Statics = statics
 }
 
 // dataMembers declares the members that a data class gets: componentN for

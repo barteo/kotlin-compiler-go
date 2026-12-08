@@ -479,8 +479,15 @@ type VarSym struct {
 	StaticGetter, StaticSetter bool
 	// CompanionBlock is set on a property declared in a companion block
 	// of its Owner, a static member of it (ClassSym.StaticProps): its
-	// field and accessors are static members of Owner's class.
+	// field and accessors are static members of Owner's class. Code
+	// generation makes it a top-level property of that class (Global, in
+	// Facade, with no Owner): see codegen.HostCompanionStatics.
 	CompanionBlock bool
+	// InterfaceStatic is set, for code generation, on an interface's
+	// companion block property: its accessors are static methods of the
+	// interface, and its field, if it has one, a package-private one of a
+	// class beside it, Part, as kotlinc writes them.
+	InterfaceStatic bool
 	// CompanionRecv is set on a companion extension property, companion
 	// val C.p: a top-level property read as C.p, of no receiver on the
 	// JVM, in C's static scope.
@@ -561,7 +568,11 @@ func (v *VarSym) StaticField() bool {
 		return true
 	}
 	// Where the outer class has a field of the name, kotlinc renames that;
-	// kc leaves the companion's field in the companion instead.
+	// kc leaves the companion's field in the companion instead. A
+	// companion block's property has one there too.
+	if len(outer.StaticProps[v.Name]) > 0 {
+		return false
+	}
 	for _, p := range outer.Props {
 		if p.Name == v.Name {
 			return false
@@ -691,8 +702,12 @@ type FunSym struct {
 	Ext      bool // an extension function, called on a receiver of type Recv
 	// CompanionBlock is set on a function declared in a companion block
 	// of its Owner (in ClassSym.Statics, with Static): a static method of
-	// Owner's class.
+	// Owner's class. Code generation makes it a top-level function of
+	// that class (Facade, with no Owner): see codegen.HostCompanionStatics.
 	CompanionBlock bool
+	// InterfaceStatic is set, for code generation, on an interface's
+	// companion block function: a static method of the interface.
+	InterfaceStatic bool
 	// CompanionRecv is set on a companion extension function, companion
 	// fun C.f() (or one of a companion extension property's accessors): a
 	// top-level function called as C.f(), of no receiver on the JVM.

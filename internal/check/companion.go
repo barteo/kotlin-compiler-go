@@ -106,7 +106,12 @@ func (c *Checker) resolveBlockMember(cls *types.ClassSym, m syntax.Decl) {
 		c.inBlock = true
 		c.resolveProp(m, cls)
 		if m.DelegateOf != nil {
-			return // a delegate's field, which no code names
+			// A delegate's field, which only the property's accessors name.
+			if cls.StaticProps == nil {
+				cls.StaticProps = map[string][]*types.VarSym{}
+			}
+			cls.StaticProps[m.Name] = append(cls.StaticProps[m.Name], m.Sym)
+			return
 		}
 		if prev := cls.StaticProps[m.Name]; len(prev) > 0 && !altProp(prev[0], m) {
 			c.errorf(m.P, "REDECLARATION", "conflicting declarations: %s", m.Name)
@@ -167,6 +172,9 @@ func (c *Checker) checkCompanionBlocks(d *syntax.ClassDecl) {
 				}
 			case *syntax.PropDecl:
 				if m.Sym != nil {
+					// Its type, which code generation needs if
+					// nothing used it: val x get() = 1.
+					ensureVar(m.Sym)
 					c.checkProp(m, d.Sym)
 				}
 			}
@@ -217,6 +225,18 @@ func hasBlockStatic(fs []*types.FunSym) bool {
 		}
 	}
 	return false
+}
+
+// companionStaticNamed reports whether class cls has a companion block
+// member named name, or a companion extension, which C::name refers to,
+// as C.name finds them.
+func (c *Checker) companionStaticNamed(cls *types.ClassSym, name string) bool {
+	if cls == nil {
+		return false
+	}
+	cls.Ensure()
+	return hasBlockStatic(cls.Statics[name]) && c.blockStaticSeen(cls, name) || len(cls.StaticProps[name]) > 0 && c.blockStaticSeen(cls, name) ||
+		len(c.companionExtsOf(cls, name)) > 0 || len(c.companionVarsOf(cls, name)) > 0
 }
 
 // blockStaticSeen reports whether the companion block members of class
@@ -301,6 +321,7 @@ func (c *Checker) companionExtDecl(d syntax.Decl) bool {
 			return false
 		}
 		d.CompanionRecv, d.Recv = d.Recv, nil
+		staticDelegate(d)
 		sym := &types.VarSym{Name: d.Name, Kind: types.Global, Mutable: d.Mutable, Facade: c.file.Class(), Decl: d,
 			Const: d.Const, JvmField: d.Find("", "JvmField") != nil,
 			JVMGetter: jvmName(&d.Modifiers, "get"), JVMSetter: jvmName(&d.Modifiers, "set")}
@@ -377,6 +398,9 @@ func (c *Checker) companionExts(name string) []*types.FunSym {
 			}
 		}
 	})
+	c.companionLibImports(name, func(pkg, n string) {
+		out = append(out, c.u.ext.pkgFunsWhere(pkg, n, false, companionFuns, nil)...)
+	})
 	return out
 }
 
@@ -390,7 +414,39 @@ func (c *Checker) companionVars(name string) []*types.VarSym {
 			}
 		}
 	})
+	c.companionLibImports(name, func(pkg, n string) {
+		out = append(out, c.u.ext.pkgCompanionVars(pkg, n)...)
+	})
 	return out
+}
+
+// companionLibImports calls fn with each package of the class path whose
+// companion extensions named n the file sees as name, as companionImports.
+func (c *Checker) companionLibImports(name string, fn func(pkg, n string)) {
+	if !c.u.features.On(langfeat.CompanionExtensions) || !c.u.ext.kotlin {
+		return
+	}
+	seen := map[string]bool{}
+	visit := func(pkg, n string) {
+		if !seen[pkg+"."+n] {
+			seen[pkg+"."+n] = true
+			fn(pkg, n)
+		}
+	}
+	visit(c.pkg.Name, name)
+	for _, im := range c.file.Imports {
+		if im.Star {
+			visit(im.Path, name)
+			continue
+		}
+		i := strings.LastIndexByte(im.Path, '.')
+		if i < 0 {
+			continue
+		}
+		if cmp.Or(im.Alias, im.Path[i+1:]) == name {
+			visit(im.Path[:i], im.Path[i+1:])
+		}
+	}
 }
 
 // companionImports calls fn with each package whose companion extensions
@@ -439,7 +495,7 @@ func (c *Checker) companionExtsOf(cls *types.ClassSym, name string) []*types.Fun
 		return nil // an error, whose extensions no call finds
 	}
 	for _, f := range c.companionExts(name) {
-		if c.companionRecvOf(f.Decl) == cls {
+		if f.CompanionRecv == cls {
 			out = append(out, f)
 		}
 	}
@@ -453,7 +509,7 @@ func (c *Checker) companionVarsOf(cls *types.ClassSym, name string) []*types.Var
 		return nil
 	}
 	for _, v := range c.companionVars(name) {
-		if c.companionRecvOf(v.Decl) == cls {
+		if v.CompanionRecv == cls {
 			out = append(out, v)
 		}
 	}
@@ -576,4 +632,26 @@ func (c *Checker) builtinQualifier(x syntax.Expr) *types.ClassSym {
 	t := c.resolveType(&syntax.TypeRef{P: id.P, Name: id.Name})
 	c.errs = c.errs[:n]
 	return c.jvmClass(t)
+}
+
+// staticDelegate makes the accessors of delegated companion extension
+// property d, which the parser wrote for an extension property, pass the
+// delegate null for thisRef, as a top-level property's: d has no receiver.
+func staticDelegate(d *syntax.PropDecl) {
+	if d.Field == nil || d.Ref == nil {
+		return
+	}
+	d.Ref.Ext = false
+	for _, a := range []*syntax.FunDecl{d.Getter, d.Setter} {
+		if a == nil {
+			continue
+		}
+		if call, ok := a.ExprBody.(*syntax.Call); ok && len(call.Args) > 0 {
+			if t, ok := call.Args[0].(*syntax.This); ok {
+				n := &syntax.NullLit{}
+				n.P = t.P
+				call.Args[0] = n
+			}
+		}
+	}
 }

@@ -172,10 +172,7 @@ isn't a feature skips the test. The features `kc` turns on and off as
 name-based destructuring ones, `ExplicitContextArguments`,
 `ContextSensitiveResolutionUsingExpectedType`, `CompanionBlocks` and
 `CompanionExtensions`) don't: the harness passes them as
-`-XXLanguage:+Feature` or `-Feature`, to `-kotlinc` too. But a box test
-that turns on `CompanionBlocks` or `CompanionExtensions` is skipped
-(`boxPending` in `bench/conformance/box.go`), as `kc` checks them but
-doesn't generate their code yet. The test infrastructure also gives
+`-XXLanguage:+Feature` or `-Feature`, to `-kotlinc` too. The test infrastructure also gives
 some directories' tests a feature without a `LANGUAGE` line (its
 `forTestsMatching` blocks, see *Diagnostics tests*); no box test
 directory gets one. `javaDirect/` is skipped (`-Xjava-direct`): those

@@ -542,12 +542,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		}
 	}
 
-	for _, f := range files {
-		if f.CompanionStatics {
-			// Until codegen has them: never a class file without them.
-			return fmt.Errorf("kc: %s: companion blocks and companion extensions are not supported by kc's code generator yet", f.Path)
-		}
-	}
+	codegen.HostCompanionStatics(files)
 	if err := os.MkdirAll(opts.OutDir, 0o755); err != nil {
 		return err
 	}
@@ -589,7 +584,8 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		Spilling: cp.Has("kotlin/coroutines/jvm/internal/SpillingKt") && !opts.Debug, Compose: opts.Compose,
 		JVMDefaultCompat: opts.JVMDefaultCompat, JVMTarget: major, Cache: &codegen.Cache{},
 		APIVersion: opts.APIVersion, Program: codegen.ProgramClasses(files), ClassFile: cp.Load,
-		Inlines: codegen.InlineFiles(files), Lambdas: codegen.LambdaNames(files)}
+		Inlines: codegen.InlineFiles(files), Lambdas: codegen.LambdaNames(files),
+		PreRelease: opts.Features.On(langfeat.CompanionBlocks)}
 	if opts.Compose {
 		genOpts.ShouldExecute = hasMethod(cp, "androidx/compose/runtime/Composer", "shouldExecute", "(ZI)Z")
 	}

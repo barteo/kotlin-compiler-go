@@ -395,16 +395,17 @@ own tests.
   `-Xcompanion-blocks-and-extensions`, or `-XXLanguage:+CompanionBlocks`
   and `+CompanionExtensions`) are checked as `kotlinc` 2.5 checks them:
   a block's members are statics of its class, and a companion extension
-  is a static its receiver class's name calls. `kc` can't generate code
-  for them yet, so a program that declares one fails the compile after
-  its checks (`not supported by kc's code generator yet`), and the
-  harness skips the box tests that turn them on. Without the flags, `kc`
+  is a static its receiver class's name calls. `kc` compiles them as
+  `kotlinc` does: static methods and fields of the class, an interface's
+  fields in its `I$$PrivateFieldsN` classes, initialized in source order
+  with the companion object's, and a companion extension a static of its
+  file facade without a receiver parameter, with their metadata, which it
+  reads from libraries too. It marks the classes of a program that turns
+  either feature on pre-release, as `kotlinc` does. Without the flags, `kc`
   reports them as `kotlinc` 2.5 does: `UNSUPPORTED_FEATURE` on a block's
   `companion` and on the uses of its members, which are still declared,
   and a companion extension is left out of resolution. The checks differ
   from `kotlinc`'s in these shapes:
-  - Callable references to a block's members and companion extensions
-    (`C::f`) aren't resolved.
   - A companion block member's modifiers (`abstract`, `open`, `override`,
     `expect`), `@JvmField` in an interface's block and a context
     parameter's extension members aren't reported.

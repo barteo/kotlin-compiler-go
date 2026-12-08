@@ -185,8 +185,8 @@ Arguments can be files or directories. Flags:
 | `-Xname-based-destructuring` | the name-based destructuring of Kotlin 2.5, as in `kotlinc`: `only-syntax` (the default: `[a, b]` and `(val a, val b)`), `name-mismatch` (also warns of a short form `(a, b)` whose names would change its meaning) or `complete` (the short form `(a, b)` reads the properties `a` and `b`, experimental) |
 | `-Xexplicit-context-arguments` | pass context arguments by name, `f(ctx = c)`, as in `kotlinc` (experimental) |
 | `-Xcontext-sensitive-resolution` | resolve a name by its expected type, as in `kotlinc`: `RED` for `Color.RED` in `val c: Color = RED`, and `is Left` for a nested class of the subject's sealed class (experimental) |
-| `-Xcompanion-blocks` | check companion blocks, `companion { … }` members that are statics of their class, as in `kotlinc` (experimental; no code generation yet) |
-| `-Xcompanion-blocks-and-extensions` | companion blocks and companion extensions, `companion fun C.f()`, as in `kotlinc` (experimental; no code generation yet) |
+| `-Xcompanion-blocks` | companion blocks, `companion { … }` members that are statics of their class, as in `kotlinc` (experimental) |
+| `-Xcompanion-blocks-and-extensions` | companion blocks and companion extensions, `companion fun C.f()`, as in `kotlinc` (experimental) |
 | `-XXLanguage:+Feature` | turn a language feature on, or off with `-Feature`, as in `kotlinc`: those of the flags above; a feature as it is by default changes nothing, and any other fails the compile |
 | `-j` | parallel workers (default: all CPUs) |
 | `-version` | print `kc`'s version and exit |
