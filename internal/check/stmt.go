@@ -1855,6 +1855,10 @@ func (c *Checker) assign(s *syntax.Assign) {
 	var mutable, notVar bool
 	switch t := s.Target.(type) {
 	case *syntax.Member:
+		if c.namesObject(s.Target) && s.Op != syntax.ASSIGN {
+			tt = c.expr(s.Target, noWant) // p.Obj += v: p.Obj.plusAssign(v)
+			break
+		}
 		if t.Paren && s.Op != syntax.ASSIGN {
 			// (a?.b) += v: the parentheses end the chain, so this is
 			// plusAssign on the value, which may be null.
@@ -2068,6 +2072,15 @@ func (c *Checker) assign(s *syntax.Assign) {
 // namesObject reports whether x is a name that isn't a variable but an
 // object's, or a class's with a companion object.
 func (c *Checker) namesObject(x syntax.Expr) bool {
+	if m, ok := x.(*syntax.Member); ok && !m.Paren {
+		// p1.p2.Obj, an object named by its package.
+		q := c.qualifiedName(m.X)
+		if q == "" || !c.packageName(q) || c.lookupClass(q) != nil {
+			return false
+		}
+		cls := c.lookupClass(q + "." + m.Name)
+		return cls != nil && objectOf(cls) != nil
+	}
 	id, ok := x.(*syntax.Ident)
 	if !ok {
 		return false

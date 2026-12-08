@@ -52,6 +52,9 @@ var kcFeatures = map[string]bool{
 	"InferThrowableTypeParameterToUpperBound":                  true,
 	"CompanionBlocks":                                          true,
 	"CompanionExtensions":                                      true,
+	"CollectionLiterals":                                       true,
+	"CollectionLiteralsBasedAnnotationResolution":              true,
+	"StrictEquals":                                             true,
 	"RichErrors":                                               true,
 }
 

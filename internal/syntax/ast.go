@@ -731,6 +731,10 @@ type FunDecl struct {
 	// are, before those in its body. Entry is set on suspend fun main():
 	// the class of the lambda that the JVM entry point runs it with.
 	Continuation, Entry string
+	// EqualsBound is set by the checker on an equals whose parameter has
+	// an equality bound, under StrictEquals: the class its code first
+	// checks the argument is an instance of.
+	EqualsBound *types.Type
 	// Once names the parameters that the function's contract, which the
 	// checker drops, says it calls exactly once.
 	Once map[string]bool
@@ -1946,6 +1950,11 @@ type Call struct {
 	SAM      bool // Runnable { ... }: the value is the lambda argument
 	Infix    bool // a f b, which is a.f(b)
 	Literal  bool // [a, b], a collection literal, which is arrayOf(a, b)
+	// CL is set by the checker on a collection literal it resolves as
+	// one (CollectionLiterals), in place of Literal: Fun is the call it
+	// makes, the expected type's C.of or a stdlib factory, kotlin.
+	// collections.listOf, which it builds again each time it checks it.
+	CL bool
 	// TrailingNL is set on a call whose trailing lambda is on a line
 	// after the call's: f()\n{ }.
 	TrailingNL bool

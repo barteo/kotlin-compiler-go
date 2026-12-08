@@ -32,7 +32,7 @@ func (c *Checker) parenthesizedPackage(x *syntax.Member) {
 				// A qualifier's, which no check of a value reaches.
 				c.annotatedExpr(e)
 			}
-			if id, ok := e.(*syntax.Ident); ok && c.hasAnnotations(id) && c.lookupClass(id.Name) == nil {
+			if id, ok := e.(*syntax.Ident); ok && c.hasAnnotations(id) && c.lookupClass(id.Name) == nil && c.packageName(id.Name) {
 				// (@A kotlin).annotation: an annotated expression,
 				// which a package name can't be.
 				c.unresolvedOnce(id.P, id.Name)

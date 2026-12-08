@@ -53,6 +53,7 @@ enum class LanguageFeature(
     EnableNameBasedDestructuringShortForm(sinceVersion = null, issue = "KT-19627", enabledInLatestLVTests = true),
     CompanionBlocks(sinceVersion = null, issue = "KT-11968", forcesPreReleaseBinaries = true),
     CompanionExtensions(sinceVersion = null, issue = "KT-11968", forcesPreReleaseBinaries = true),
+    ContractSyntaxV2(sinceVersion = null, NO_ISSUE_SPECIFIED),
     ;
 
     constructor(
@@ -91,6 +92,7 @@ func TestParseLanguageFeatures(t *testing.T) {
 		"ForbidParenthesizedLhsInAssignments": false,
 		"CompanionBlocks":                     false,
 		"CompanionExtensions":                 false,
+		"ContractSyntaxV2":                    false, // experimental, and not kc's
 	} {
 		on, ok := defaultOn[f]
 		if !ok || on != want {
@@ -106,8 +108,9 @@ func TestParseLanguageFeatures(t *testing.T) {
 // language feature or a compiler option.
 func TestPathSkip(t *testing.T) {
 	tests := []struct{ root, path, directive, skip string }{
-		{"diagnostics/", "tests/collectionLiterals/basic.kt", "", "LANGUAGE +CollectionLiterals (directory)"},
-		{"diagnostics/", "tests/collectionLiterals/stdlibTypes/list.kt", "", "LANGUAGE +CollectionLiterals (directory)"},
+		// kc turns CollectionLiterals on.
+		{"diagnostics/", "tests/collectionLiterals/basic.kt", "", ""},
+		{"diagnostics/", "tests/collectionLiterals/stdlibTypes/list.kt", "", ""},
 		// kc turns ContextSensitiveResolutionUsingExpectedType on.
 		{"diagnostics/", "tests/contextSensitiveResolutionUsingExpectedType/enum.kt", "", ""},
 		// kc turns RichErrors on, and its tests' ALLOW_KOTLIN_PACKAGE
@@ -116,7 +119,8 @@ func TestPathSkip(t *testing.T) {
 		{"diagnostics/", "tests/richErrors/basic.kt", "", ""},
 		{"diagnostics/", "tests/richErrors/basic.kt", "// ALLOW_KOTLIN_PACKAGE\n", ""},
 		{"diagnostics/", "tests/other.kt", "// ALLOW_KOTLIN_PACKAGE\n", "ALLOW_KOTLIN_PACKAGE"},
-		{"diagnostics/", "tests/strictEquals/enabled/a.kt", "", "LANGUAGE +StrictEquals (directory)"},
+		// kc turns StrictEquals on.
+		{"diagnostics/", "tests/strictEquals/enabled/a.kt", "", ""},
 		{"diagnostics/", "tests/strictEquals/disabled/a.kt", "// LANGUAGE: -StrictEquals\n", ""},
 		{"diagnostics/", "tests/multiplatform/a.kt", "", "LANGUAGE +MultiPlatformProjects (directory)"},
 		// Features on by default in 2.5 change nothing.
@@ -125,7 +129,7 @@ func TestPathSkip(t *testing.T) {
 		{"diagnostics/", "tests/nestedTypeAliases/a.kt", "", ""},
 		{"diagnostics/", "testsWithStdLib/properties/backingField/a.kt", "", ""},
 		// A LANGUAGE directive is checked first.
-		{"diagnostics/", "tests/collectionLiterals/a.kt", "// LANGUAGE: +StrictEquals\n", "LANGUAGE"},
+		{"diagnostics/", "tests/strictEquals/enabled/a.kt", "// LANGUAGE: +ContractSyntaxV2\n", "LANGUAGE"},
 		// A directory of the diagnostics tests' isn't the box tests'.
 		{"codegen/box/", "tests/collectionLiterals/a.kt", "", ""},
 		{"codegen/box/", "collectionLiterals/a.kt", "", ""},

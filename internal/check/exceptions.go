@@ -143,6 +143,9 @@ func (c *Checker) tryExpr(x *syntax.Try, want types.Type, valueUsed bool) types.
 			c.scope.declare(cb.Sym)
 		}
 		ends = append(ends, c.watchExit(nil))
+		if lit := c.clBranch(cb.Body); lit != nil && pending != nil && c.clBranch(x.Body) == nil {
+			c.clTryPlan(lit, want, pendingType(*pending, x.Body, ts[0]))
+		}
 		bt := block(cb.Body)
 		ts, bodies = append(ts, bt), append(bodies, cb.Body)
 		c.pop()

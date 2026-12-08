@@ -89,6 +89,10 @@ type Universe struct {
 	nonErrorOnce sync.Once
 	// features is Options.Features.
 	features langfeat.Set
+	// eqBounds caches each class's equality bound (see classBound), and
+	// eqBoundDiags holds the errors of each @EqualityBound, found as its
+	// bound is resolved, for the annotation's checks.
+	eqBounds, eqBoundDiags sync.Map
 	// returnValues is Options.ReturnValues. rvOwners are the program's
 	// classes, with their files' checkers, and rvDone the declarations
 	// whose return value statuses returnValueStatuses computed.
@@ -503,6 +507,10 @@ type Checker struct {
 	// call with several candidates that resolve only by them (see
 	// csrPlainCandidates).
 	csrArgWants map[syntax.Expr]types.Type
+	// clPlan is how the collection literal being checked as an argument
+	// resolves (see clPlan), if it is passed for a parameter whose type
+	// has the call's variables.
+	clPlan *clPlan
 	// csrArgTails are the simple names that end the branches of a try,
 	// or of an if or a when passed to a call, whose value K2 checks
 	// against the expected type as a call argument (see csrArgTail).
@@ -3198,6 +3206,7 @@ func (c *Checker) resolveFun(d *syntax.FunDecl, owner *types.ClassSym) {
 		sym.Params = append(sym.Params, p.Sym)
 	}
 	c.checkVarargs(d.Params)
+	c.declareEqualityBound(d, owner)
 	c.composeFun(d, owner)
 	if d.Once != nil {
 		sym.Once = make([]bool, len(d.Params))
@@ -4495,7 +4504,9 @@ func (c *Checker) inferFun(d *syntax.FunDecl) {
 	}
 	sym.Cyclic = c.u.reentries.Load() > before && sym.Ret.K == types.Invalid
 	c.markPrivateToThis(d, sym.Owner)
-	if d.Operator && d.Ret == nil && !c.hasErrorAt(d.P, "'operator' modifier") {
+	if d.Operator && d.Ret == nil && d.Name == "of" {
+		c.operatorOfReturn(d, sym.Owner, sym.CompanionBlock)
+	} else if d.Operator && d.Ret == nil && !c.hasErrorAt(d.P, "'operator' modifier") {
 		c.operatorReturn(d, sym.Owner)
 	}
 	if d.Property == "" {
@@ -4807,6 +4818,7 @@ func (c *Checker) checkClass(d *syntax.ClassDecl) {
 				c.errs = c.errs[:n]
 			})
 		}
+		c.equalityBoundOverrides(d)
 		c.classRules(d)
 		c.copyVisibilityWillChange(d)
 		c.copyVisibilityAnnotations(d)
@@ -4870,6 +4882,7 @@ func (c *Checker) checkClass(d *syntax.ClassDecl) {
 			}
 		}
 		c.checkCompanionBlocks(d)
+		c.checkOfOverloads(d)
 		for _, dl := range d.Delegated {
 			if dl.Fun != nil {
 				c.checkFun(dl.Fun, d.Sym) // a composable's: see composableDelegated
@@ -5407,6 +5420,17 @@ func (c *Checker) checkFun(d *syntax.FunDecl, cls *types.ClassSym) {
 			p = d.Params[i].Sym // a setter's, of the type written (setterParamType)
 		}
 		s.declare(p)
+	}
+	if b, ok := c.equalsBodyBound(d, cls); ok {
+		// The parameter of an equals with an equality bound is of the
+		// bound in its body.
+		p := sym.Params[0]
+		if t := c.narrowedTo(p.Type, b, false); t != p.Type {
+			s.narrows = append(s.narrows, narrow{sym: p, t: t})
+		}
+		if b.K == types.Class {
+			d.EqualsBound = &b
+		}
 	}
 	c.state = state{scope: s, cls: cls, this: newThis(cls), fn: sym, retType: sym.Ret, retAllowed: true, tparams: funTypeParams(sym, cls),
 		recvs: extRecvs(d), ctxs: funContexts(d), plugin: d.Plugin, inInlineFun: d.Inline || inlineAccessorDecl(d) || c.anon[cls] != nil && c.anon[cls].inInline}

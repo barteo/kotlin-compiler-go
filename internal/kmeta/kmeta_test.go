@@ -880,3 +880,24 @@ func TestVersionRequirements(t *testing.T) {
 		t.Errorf("member's requirements: %+v", got.Funcs)
 	}
 }
+
+// TestEqualityBound checks that the equality bound of a parameter
+// (StrictEquals: ValueParameter.equality_bound_type) decodes as it was
+// written.
+func TestEqualityBound(t *testing.T) {
+	bound := &Type{Class: "p/Box", Args: []Arg{{Proj: Star}}}
+	f := &Function{Flags: MakeFlags(false, Public, Final, 0), Name: "f",
+		Params: []*Param{{Name: "other", Type: &Type{Class: "kotlin/Any", Nullable: true}, EqualityBound: bound}}, Ret: &Type{Class: "kotlin/Boolean"}}
+	h := WritePackage(&PackageData{Funcs: []*Function{f}})
+	p, err := ReadPackage(&classfile.KotlinMeta{K: h.K, MV: h.MV, XI: h.XI, D1: mutf8(h.D1), D2: h.D2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs, err := p.Functions("f")
+	if err != nil || len(fs) != 1 || len(fs[0].Params) != 1 {
+		t.Fatalf("functions: %v, %+v", err, fs)
+	}
+	if got := fs[0].Params[0].EqualityBound; got == nil || got.Class != bound.Class || !reflect.DeepEqual(got.Args, bound.Args) {
+		t.Errorf("equality bound decoded as %+v, want %+v", got, bound)
+	}
+}

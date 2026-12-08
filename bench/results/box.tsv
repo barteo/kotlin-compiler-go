@@ -1170,17 +1170,17 @@ closures/simplestClosure.kt	pass
 closures/simplestClosureAndBoxing.kt	pass		
 closures/subclosuresWithinInitializers.kt	pass		
 closures/underscoreParameters.kt	pass		
-collectionLiterals/array.kt	skip	LANGUAGE	
-collectionLiterals/companionBlockOf.kt	skip	LANGUAGE	
-collectionLiterals/genericCollection.kt	skip	LANGUAGE	
-collectionLiterals/multipleOfOverloads.kt	skip	LANGUAGE	
-collectionLiterals/nonGenericCollection.kt	skip	LANGUAGE	
-collectionLiterals/primitiveArrays.kt	skip	LANGUAGE	
-collectionLiterals/resolvesToOperator.kt	skip	LANGUAGE	
-collectionLiterals/sequenceOperatorOf.kt	skip	LANGUAGE	
-collectionLiterals/stdlibCollections.kt	skip	LANGUAGE	
-collectionLiterals/stdlibSequence.kt	skip	LANGUAGE	
-collectionLiterals/unsignedArrays.kt	skip	LANGUAGE	
+collectionLiterals/array.kt	pass		
+collectionLiterals/companionBlockOf.kt	pass		
+collectionLiterals/genericCollection.kt	pass		
+collectionLiterals/multipleOfOverloads.kt	pass		
+collectionLiterals/nonGenericCollection.kt	pass		
+collectionLiterals/primitiveArrays.kt	pass		
+collectionLiterals/resolvesToOperator.kt	pass		
+collectionLiterals/sequenceOperatorOf.kt	pass		
+collectionLiterals/stdlibCollections.kt	pass		
+collectionLiterals/stdlibSequence.kt	pass		
+collectionLiterals/unsignedArrays.kt	pass		
 collections/addCollectionStubWithCovariantOverride.kt	pass		
 collections/clashWithInternalMapMethod.kt	pass		
 collections/inSetWithSmartCast.kt	pass		
@@ -7020,21 +7020,21 @@ storeStackBeforeInline/primitiveMerge.kt	pass
 storeStackBeforeInline/simple.kt	pass		
 storeStackBeforeInline/unreachableMarker.kt	pass		
 storeStackBeforeInline/withLambda.kt	pass		
-strictEquals/abstractBound.kt	skip	LANGUAGE	
-strictEquals/crossModuleInheritance.kt	skip	LANGUAGE	
-strictEquals/dataClass.kt	skip	LANGUAGE	
-strictEquals/dataObject.kt	skip	LANGUAGE	
-strictEquals/delegated.kt	skip	LANGUAGE	
-strictEquals/directEqualsCall.kt	skip	LANGUAGE	
+strictEquals/abstractBound.kt	pass		
+strictEquals/crossModuleInheritance.kt	pass		
+strictEquals/dataClass.kt	pass		
+strictEquals/dataObject.kt	pass		
+strictEquals/delegated.kt	pass		
+strictEquals/directEqualsCall.kt	pass		
 strictEquals/fullValueClass.kt	skip	LANGUAGE	
-strictEquals/generic.kt	skip	LANGUAGE	
-strictEquals/implicitInvoke.kt	skip	LANGUAGE	
-strictEquals/inheritedExplicit.kt	skip	LANGUAGE	
-strictEquals/inheritedImplicit.kt	skip	LANGUAGE	
-strictEquals/nullableLhs.kt	skip	LANGUAGE	
-strictEquals/referenceEqualityGuard.kt	skip	LANGUAGE	
-strictEquals/simple.kt	skip	LANGUAGE	
-strictEquals/typealiasInBound.kt	skip	LANGUAGE	
+strictEquals/generic.kt	pass		
+strictEquals/implicitInvoke.kt	pass		
+strictEquals/inheritedExplicit.kt	pass		
+strictEquals/inheritedImplicit.kt	pass		
+strictEquals/nullableLhs.kt	pass		
+strictEquals/referenceEqualityGuard.kt	pass		
+strictEquals/simple.kt	pass		
+strictEquals/typealiasInBound.kt	pass		
 stringTrim/stringTrim.kt	pass		
 strings/MultiDollarInterpolation.kt	pass		
 strings/charSequenceGet.kt	pass		

@@ -189,6 +189,10 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 		// ValueRecorder.
 		vrec, _ := c.u.rec.(ValueRecorder)
 		quiet := source && !cls.Annotation
+		if quiet && cls.Name == "kotlin/EqualityBound" && c.strictEqualsOn() {
+			// Its bound, X::class, is checked: kotlinc resolves it.
+			quiet = false
+		}
 		// The classes @OptIn names are kept for the opt-in pass, which
 		// warns of those that aren't markers.
 		optIn := quiet && cls.Name == "kotlin/OptIn"
@@ -512,6 +516,11 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 		}
 		for _, arg := range byParam[j] {
 			elems := arg.elems
+			for _, e := range elems {
+				if !c.legacyNestedLiterals(e, t) {
+					ok = false
+				}
+			}
 			if v.Vararg && arg.name == "" && arg.array && val.Array {
 				// [a, b] in a vararg's place is one element, an array:
 				// @A([""]) of vararg s: String, unlike @A(*[""]).
@@ -635,7 +644,7 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 			for _, from := range nonConstSpreads {
 				c.errorf(syntax.StartPos(from), "NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "only 'const val' can be used in constant expressions")
 			}
-			if ok && arg.array && targs != nil && !v.Vararg && val.Array {
+			if ok && arg.array && targs != nil && !v.Vararg && val.Array && !c.clAnnotationResolution() {
 				ok = c.literalAnnotations(cls, targs, v.Type, elems, arg.pos)
 			}
 		}
@@ -690,7 +699,8 @@ func arrayFactoryType(x syntax.Expr) types.Type {
 // type want, Array<B<T>>, written with type arguments targs: as in
 // kotlinc (KT-82964), each nested annotation's type arguments are
 // inferred from its own arguments, without the expected type, B<T> with
-// cls's T substituted. Only class literals, KClass<T>, are inferred
+// cls's T substituted (unless literals in annotations are resolved as
+// collection literals, by their expected type). Only class literals, KClass<T>, are inferred
 // from; B() with nothing to infer its T from doesn't fit.
 func (c *Checker) literalAnnotations(cls *types.ClassSym, targs []*syntax.TypeArg, want types.Type, elems []syntax.Expr, pos syntax.Pos) bool {
 	if !slices.ContainsFunc(cls.TypeParams, func(tp *types.TypeParamSym) bool { return mentionsParam(want, tp) }) {
@@ -817,7 +827,7 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 		t.C.Ensure()
 		if t.C.Retention != types.NoRetention {
 			call, ok := x.(*syntax.Call)
-			if !ok {
+			if !ok || c.localFunShadows(call) {
 				c.errorf(x.Pos(), "ANNOTATION_ARGUMENT_MUST_BE_CONST", nonConstArgMsg)
 				return syntax.AnnotationElem{}, false
 			}
@@ -1490,6 +1500,40 @@ func callLikeArg(x syntax.Expr) bool {
 			if p.X != nil {
 				return true
 			}
+		}
+	}
+	return false
+}
+
+// localFunShadows reports whether call, a nested annotation's in an
+// annotation's argument, calls a local function of the annotation's name
+// that may take its arguments, which isn't constant: Foo() for a local
+// fun Foo(). An array literal is a List where collection literals or the
+// annotation resolution based on them are on, else an array.
+func (c *Checker) localFunShadows(call *syntax.Call) bool {
+	id, ok := call.Fun.(*syntax.Ident)
+	if !ok {
+		return false
+	}
+	fs, _ := c.scope.findFuns(id.Name)
+	clBased := c.clAnnotationResolution()
+	for _, f := range fs {
+		ensureFun(f)
+		if len(f.Params) != len(call.Args) || len(call.Names) > 0 {
+			continue
+		}
+		fits := true
+		for i, a := range call.Args {
+			p := f.Params[i].Type
+			if lit, isLit := a.(*syntax.Call); isLit && (lit.Literal || lit.CL) {
+				k := c.clClass(p.NonNull())
+				fits = fits && (p.IsArray() || clBased && k != nil && c.clDeclaresOf(k))
+				continue
+			}
+			fits = fits && c.mayTake(f, call)
+		}
+		if fits {
+			return true
 		}
 	}
 	return false

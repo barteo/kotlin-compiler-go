@@ -924,6 +924,14 @@ func (c *Checker) mayTake(f *types.FunSym, x *syntax.Call) bool {
 		if p.K == types.Invalid || p.HasParams() || p.HasVars() || isSpread(a) {
 			continue
 		}
+		if lit := c.clArg(a); lit != nil {
+			// A collection literal, as kotlinc resolves it for each
+			// candidate: plusAssign(Set<String>) can't take [1, 2].
+			if !c.clFits(lit, p) {
+				return false
+			}
+			continue
+		}
 		if l, ok := a.(*syntax.IntLit); ok && !l.Unsigned && isUnsigned(p.NonNull()) {
 			// 0xff000000 isn't a ULong: Compose's Color(Long), not the
 			// constructor Color(ULong).

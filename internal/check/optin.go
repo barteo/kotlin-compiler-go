@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -554,6 +555,10 @@ func (o *optPass) optsIn(scope [][]syntax.Annotation, m *optMarker, inherit bool
 		if name == m.qual {
 			return true
 		}
+	}
+	if m.qual == "kotlin.ExperimentalCollectionLiteralsApi" && o.u.features.On(langfeat.CollectionLiterals) {
+		// As kotlinc, collection literals on opt in to their API.
+		return true
 	}
 	for _, as := range scope {
 		for i := range as {
@@ -1816,6 +1821,13 @@ func (w *optWalker) call(n *syntax.Call) {
 		w.require(p, w.o.aliasMarkers(a, 0))
 		if d, ok := a.Decl.(*syntax.TypeAliasDecl); ok {
 			w.deprecatedUse(p, a.Name, notHidden(deprecation(d.Annotations)))
+		}
+	}
+	if m, ok := n.Fun.(*syntax.Member); ok && n.CL {
+		// A collection literal resolved through a companion object,
+		// whose deprecation kotlinc reports at the literal.
+		if id, ok := m.X.(*syntax.Ident); ok && id.Implicit && id.Object != nil {
+			w.object(id.Object, n.P)
 		}
 	}
 	if n.Ctor != nil {

@@ -1368,6 +1368,9 @@ func (g *gen) functionBody(fd *syntax.FunDecl) {
 		g.code.Local(cf.ISTORE, k)
 		g.code.NameLocal(k, "$i$f$"+g.code.Name())
 	}
+	if fd.EqualsBound != nil {
+		g.equalsPrologue(fd)
+	}
 	saved := g.tail // of a function this one is local to
 	defer func() { g.tail = saved }()
 	g.tail = nil
@@ -1397,6 +1400,30 @@ func (g *gen) functionBody(fd *syntax.FunDecl) {
 	g.endSuspend()
 	g.check()
 	g.restartMethods()
+}
+
+// equalsPrologue starts the code of equals fd, whose parameter has an
+// equality bound, as kotlinc's (ClassMemberGenerator's
+// buildEqualityBoundPrologue): true for the same instance, but in a
+// value class, and false for an argument that isn't of the bound.
+func (g *gen) equalsPrologue(fd *syntax.FunDecl) {
+	other := g.slot(fd.Sym.Params[0])
+	if g.owner == nil || !g.owner.Value {
+		next := cf.NewLabel()
+		g.code.Local(cf.ALOAD, 0)
+		g.code.Local(cf.ALOAD, other)
+		g.code.Jump(cf.IF_ACMPNE, next)
+		g.code.Iconst(1)
+		g.code.Op(cf.IRETURN)
+		g.code.Place(next)
+	}
+	ok := cf.NewLabel()
+	g.code.Local(cf.ALOAD, other)
+	g.code.InstanceOf(className(desc(fd.EqualsBound.NonNull())))
+	g.code.Jump(cf.IFNE, ok)
+	g.code.Iconst(0)
+	g.code.Op(cf.IRETURN)
+	g.code.Place(ok)
 }
 
 // The access flags of an annotation class's and a value class's class
