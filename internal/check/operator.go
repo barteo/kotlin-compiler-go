@@ -54,6 +54,10 @@ var operatorArity = map[string]int{
 // checkOperatorDecl checks a function declared operator: its name must be
 // one of an operator, and it must take the operator's parameters.
 func (c *Checker) checkOperatorDecl(d *syntax.FunDecl, owner *types.ClassSym, static bool) {
+	if d.Name == "of" {
+		c.checkOperatorOf(d, owner, static)
+		return
+	}
 	n, ok := operatorArity[d.Name]
 	if !ok {
 		if k, err := strconv.Atoi(strings.TrimPrefix(d.Name, "component")); err == nil && k > 0 && strings.HasPrefix(d.Name, "component") {

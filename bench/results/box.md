@@ -1,12 +1,12 @@
 # Kotlin's box tests on kc
 
-The box tests of JetBrains/kotlin v2.5.0 (`compiler/testData/codegen/box`), each compiled by kc and run: its `box()` must return `"OK"`. `bench/kotlin-tests.sh box` writes this file, and [docs/conformance.md](../../docs/conformance.md) explains it.
+The box tests of JetBrains/kotlin v2.5.0-RC2 (`compiler/testData/codegen/box`), each compiled by kc and run: its `box()` must return `"OK"`. `bench/kotlin-tests.sh box` writes this file, and [docs/conformance.md](../../docs/conformance.md) explains it.
 
-Of 7740 test files, 709 are skipped and 7031 run. 7031 pass (100.0%).
+Of 7740 test files, 698 are skipped and 7042 run. 7042 pass (100.0%).
 
 | Result | Tests | Share |
 |:---|---:|---:|
-| pass | 7031 | 100.0% |
+| pass | 7042 | 100.0% |
 | parse/unsupported | 0 | 0.0% |
 | check error | 0 | 0.0% |
 | crash | 0 | 0.0% |
@@ -23,7 +23,7 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 
 | Reason | Tests | Examples |
 |:---|---:|:---|
-| `LANGUAGE` | 355 | `annotations/instances/multiplatformInstantiation.kt`, `arithmetic/division.kt` |
+| `LANGUAGE` | 344 | `annotations/instances/multiplatformInstantiation.kt`, `arithmetic/division.kt` |
 | `TARGET_BACKEND: WASM` | 121 | `casts/kt73931.kt`, `casts/wasmCastMessages.kt` |
 | `IGNORE_BACKEND: JVM_IR` | 54 | `binaryOp/call.kt`, `binaryOp/callNullable.kt` |
 | `TARGET_BACKEND: JS_IR, JS_IR_ES6` | 37 | `builtins/stringTemplateWithValueOf.kt`, `casts/functions/isFunKSmallJS.kt` |
@@ -135,6 +135,7 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | elvis | 12 | 12 | 0 | 0 | 0 | 0 | 0 |
 | lower | 12 | 12 | 0 | 0 | 0 | 0 | 0 |
 | privateConstructors | 12 | 12 | 0 | 0 | 0 | 0 | 0 |
+| collectionLiterals | 11 | 11 | 0 | 0 | 0 | 0 | 0 |
 | inlineArgsInPlace | 11 | 11 | 0 | 0 | 0 | 0 | 0 |
 | lateinit | 11 | 11 | 0 | 0 | 0 | 0 | 0 |
 | nameBasedDestructuring | 11 | 11 | 0 | 0 | 0 | 0 | 0 |

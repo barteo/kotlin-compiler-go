@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -554,6 +555,10 @@ func (o *optPass) optsIn(scope [][]syntax.Annotation, m *optMarker, inherit bool
 		if name == m.qual {
 			return true
 		}
+	}
+	if m.qual == "kotlin.ExperimentalCollectionLiteralsApi" && o.u.features.On(langfeat.CollectionLiterals) {
+		// As kotlinc, collection literals on opt in to their API.
+		return true
 	}
 	for _, as := range scope {
 		for i := range as {

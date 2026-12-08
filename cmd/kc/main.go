@@ -1,6 +1,6 @@
 // Command kc compiles a subset of Kotlin to JVM class files.
 //
-//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-Xjvm-expose-boxed] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-Xcontext-sensitive-resolution] [-Xcompanion-blocks] [-Xcompanion-blocks-and-extensions] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] [-cpuprofile file] [-blockprofile file] [-features] files-or-dirs...
+//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-Xjvm-expose-boxed] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-Xcontext-sensitive-resolution] [-Xcompanion-blocks] [-Xcompanion-blocks-and-extensions] [-Xcollection-literals] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] [-cpuprofile file] [-blockprofile file] [-features] files-or-dirs...
 //	kc -serve [-libraries N]
 //	kc -version
 //
@@ -206,6 +206,12 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	flags.BoolFunc("Xcompanion-blocks-and-extensions", "companion blocks and companion extensions, companion fun C.f() called C.f(), as kotlinc's -Xcompanion-blocks-and-extensions", func(v string) error {
 		if v != "false" {
 			langArgs.CompanionBlocksAndExtensionsFlag()
+		}
+		return nil
+	})
+	flags.BoolFunc("Xcollection-literals", "collection literals, [a, b] calling the expected type's operator of or listOf, as kotlinc's -Xcollection-literals", func(v string) error {
+		if v != "false" {
+			langArgs.CollectionLiteralsFlag()
 		}
 		return nil
 	})

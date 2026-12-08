@@ -1933,6 +1933,11 @@ type Call struct {
 	SAM      bool // Runnable { ... }: the value is the lambda argument
 	Infix    bool // a f b, which is a.f(b)
 	Literal  bool // [a, b], a collection literal, which is arrayOf(a, b)
+	// CL is set by the checker on a collection literal it resolves as
+	// one (CollectionLiterals), in place of Literal: Fun is the call it
+	// makes, the expected type's C.of or a stdlib factory, kotlin.
+	// collections.listOf, which it builds again each time it checks it.
+	CL bool
 	// TrailingNL is set on a call whose trailing lambda is on a line
 	// after the call's: f()\n{ }.
 	TrailingNL bool

@@ -372,6 +372,9 @@ func flagOptions(opts *Options, flags []string) {
 		if f == "-Xcompanion-blocks-and-extensions" {
 			lang.CompanionBlocksAndExtensionsFlag()
 		}
+		if f == "-Xcollection-literals" {
+			lang.CollectionLiteralsFlag()
+		}
 	}
 	for _, f := range flags {
 		if v, ok := strings.CutPrefix(f, "-XXLanguage:"); ok {

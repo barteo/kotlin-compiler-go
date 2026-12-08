@@ -820,7 +820,7 @@ tests/annotations/requireKotlin.kt	skip	ALLOW_KOTLIN_PACKAGE
 tests/annotations/runtimeAnnotationOnIndyLambda.kt	rejects invalid	on an expected line	
 tests/annotations/runtimeAnnotationOnIndyLambdaDisabled.kt	skip	LANGUAGE	
 tests/annotations/sameNameAsCompilerRequiredButWithTypeArguments.kt	rejects invalid	on an expected line	
-tests/annotations/suppressInAnnotation.kt	skip	LANGUAGE	
+tests/annotations/suppressInAnnotation.kt	rejects valid	unresolved reference: _	suppressInAnnotation.kt:31: unresolved reference: A_LOT
 tests/annotations/typeAnnotations.kt	rejects invalid	on an expected line	
 tests/annotations/typeArgumentsInAnnotation.kt	accepts valid		
 tests/annotations/typeParameterAnnotations.kt	accepts valid		
@@ -1608,255 +1608,255 @@ tests/classpathSubstitution/cyclicSupertype2.kt	rejects invalid	on an expected l
 tests/classpathSubstitution/cyclicSupertypeBetweenModules.kt	rejects invalid	on an expected line	
 tests/classpathSubstitution/localClasspathSubstitution.kt	accepts valid		
 tests/collectionLiteralInLambdaReturningAnnotation.kt	skip	LANGUAGE	
-tests/collectionLiterals/cfg/clArgumentInfluencesOverload.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/cfg/collectionLiteralsAndSmartcasts.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/cfg/contractFromInsideCollectionLiteral.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/cfg/enumCLInEnumInitializer.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/cfg/nonCLArgumentInfluencesOverloadForCL.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/cfg/nonLocalReturns.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/cfg/varIsMutatedInLambdaInCL.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/cfg/varIsMutatedInLambdaInCL_2.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/cfg/varIsMutatedInLambdaInCL_3.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/cfg/withAugmentedAssignment.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/cfg/withLambda.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/cfg/withLambdaWithOuterCall.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/cfg/withOuterCall.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/cfg/withSyntheticCall.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralAsLoopBody.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralAsReceiver.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/argumentsOfAnnotation.disabled.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/argumentsOfAnnotation.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/argumentsOfAnnotationWithKClass.disabled.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/argumentsOfAnnotationWithKClass.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/arrayLiteralInNestedAnnotationCall.disabled.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/arrayLiteralInNestedAnnotationCall.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/arrayLiteralsInCallsReturningAnnotations.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/basicCollectionLiterals.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/breakingChangeWithNestedAnnotations.disabled.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/breakingChangeWithNestedAnnotations.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/clBasedAnnotationResolveEnabled.kt	skip	LANGUAGE	
-tests/collectionLiterals/collectionLiteralsDisabled/collectionLiteralsAsPrimitiveArrays.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/collectionLiteralsOutsideOfAnnotations.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/collectionLiteralsWithVarargs.disabled.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/collectionLiteralsWithVarargs.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/defaultValuesInAnnotation.disabled.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/defaultValuesInAnnotation.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/defaultValuesWithConstantsInAnnotation.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/inAnnotations.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/inArgumentPositions.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/inAssignments.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/inFreePositions.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/inInterfaceDelegations.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/inPropertyDelegations.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/inReceiverPositions.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/inReturns.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/inWhenConditions.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/kt34515.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/noCollectionLiterals.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/outerTypeVariableInExpectedType.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/resolveToFunctionFromBuiltIns.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsDisabled/stdlibOperatorsOf.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsWithCsrInAnnotations.disabled.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/collectionLiteralsWithCsrInAnnotations.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/deprecatedCompanionObject.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/emptyArrayAsSpreadInAnnotation.disabled.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/emptyArrayAsSpreadInAnnotation.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/experimentalMarker.kt	skip	LANGUAGE	
-tests/collectionLiterals/experimentalMarkerWasExperimental.kt	skip	LANGUAGE	
-tests/collectionLiterals/fallbackIsImpossibleMessages.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/fallbackWithoutStdlib.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/formerArrayLiterals/inAnnotationCallsOutsideOfAnnotations.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/formerArrayLiterals/inAnnotations.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/formerArrayLiterals/inNestedAnnotations.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/formerArrayLiterals/inVarargsInAnnotations.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/javaInterop/inheritedStaticOfs.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/javaInterop/jetbrainsNullability.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/javaInterop/mixedParameters.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/javaInterop/multipleOfsAllCorrect.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/javaInterop/notInheritedStaticOfs.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/javaInterop/oneVarargGeneric.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/javaInterop/oneVarargNonGeneric.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/javaInterop/oneVarargOverloadAndNotMatchingNonVararg.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/javaInterop/suspendness.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/javaInterop/twoVarargOverloads.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/javaInterop/visibilities.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/javaInterop/visibilitiesInClass.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/kt81777/clAmbiguityWithLambdasInside.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/kt81777/enabledNestedCL.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/kt81777/inAnnotationDefaults.disabled.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/kt81777/inAnnotationDefaults.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/kt81777/inAnnotations.disabled.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/kt81777/inAnnotations.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/kt81777/withDisabledCL.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/kt81777/withEnabledCL.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/kt82684.disabled.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/kt82684.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/kt82684withArrayOf.disabled.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/kt82684withArrayOf.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/kt82964.disabled.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/kt82964.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/kt84559.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/kt84559WithFallback.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/kt85842NoStdlib.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/kt89533.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/missingDependencyClassInArrayOfInAnnotation.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/multipleOverloads/augmentedAssignment.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/multipleOverloads/callableReferenceAndCollectionLiteral.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/multipleOverloads/callableReferenceInCL.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/multipleOverloads/extensionVsDispatch.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/multipleOverloads/genericMatrixOverloads.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/multipleOverloads/lambdaForNonFunctional.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/multipleOverloads/lambdaInCL.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/multipleOverloads/nestedStdlibOverloads.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/multipleOverloads/nonEmptyList.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/multipleOverloads/overloadsByDifferentCollections.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/multipleOverloads/overloadsByDifferentCollectionsAndTypeParameter.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/multipleOverloads/overloadsByTypeParameter.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/multipleOverloads/overloadsByTypeParameterWithElementTypeArgument.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/multipleOverloads/overloadsWithDifferentParameterNames.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/multipleOverloads/overloadsWithPrimitiveArrays.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/multipleOverloads/overloadsWithStdlibSet.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/multipleOverloads/sequenceVsAny.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/multipleOverloads/sequenceVsIterable.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/multipleOverloads/vsNonCollectionOverload.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/nestedCollectionLiterals/acceptSetSet.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/nestedCollectionLiterals/listOfListsOutVariance.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/nestedCollectionLiterals/listsOfLists.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/nestedCollectionLiterals/matrix.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/nestedCollectionLiterals/withFallbacks.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/noOperatorOf/incorrectReturnTypeInVarargOverload.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/noOperatorOf/noCompanionObject.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/noOperatorOf/noOf.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/noOperatorOf/noOperator.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/noOperatorOf/noVarargOverload.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/ofOverloads/nonOperatorOfWithSameSignature.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/ofOverloads/nonOperatorOfWithUnrelatedType.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/ofOverloads/nonVarargNonOperatorOfInCompanion.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/ofOverloads/varargNonOperatorOfWithMoreNarrowTypeAsExtension.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/ofOverloads/varargNonOperatorOfWithMoreNarrowTypeInCompanion.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/classWithTheSameNameAsReturn.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/companionExtension.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/contexts.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/contractsOnOfs.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/defaultValuesForParameters.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/deprecatedOfs.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/errorParameterTypes.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/errorReturnTypes.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/extensions.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/extraParametersInVarargOverload.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/flexibleReturnType.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/flexibleTypeArgumentInReturnType.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/inCompanionBlock/companionBlockAndCompanionObject.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/inCompanionBlock/companionBlockAndCompanionObjectHidden.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/inCompanionBlock/simpleFail.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/inCompanionBlock/simpleOk.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/inconsistentFunctionalParameterTypes.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/inconsistentParameterTypes.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/inconsistentReturnTypes.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/infixOperatorOf.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/inlineMismatches.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/intersectionReturnType.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/irrelevantReturnType.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/localTypeApproximation.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/nonCompanionMember.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/nullableReturnType.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/reifiednessMismatches.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/suspendMismatches.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/tailrecMismatches.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/topLevel.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/typeParameterMismatches.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/typealiasInReturnType.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/visibilityMismatches.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorOfChecks/wrongNumberOfVarargOverloads.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/operatorRenamedOnImport.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/primitiveArrayAsSpreadInAnnotation.disabled.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/primitiveArrayAsSpreadInAnnotation.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/acceptSet.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/arrayOperatorOf.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/capturedCollection.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/collectionLiteralsAsGenericVarargArgument.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/collectionLiteralsAsVarargArgument.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/contains.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/fallbackInWhen.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/filterTo.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/flatMap.disabled.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/flatMap.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/flexibleExpectedTypes.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/incorrectCollections.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/kt85842.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/kt88976.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/listOperatorOf.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/mutableListOperatorOf.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/mutableSetOperatorOf.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/nullableExpectedTypes.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/plus.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/primitiveArraysOperatorOf.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/propertyDelegation.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/sequenceOperatorOf.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/setOperatorOf.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/simpleFallback.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/trickyCases/assertEqualsLikeWithPair.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/trickyCases/directAndIndirectLowerBound.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/trickyCases/expectedIsOutputOfLambda.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/trickyCases/flexibleCollection.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/trickyCases/indirectLowerBound.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/trickyCases/indirectUpperBound.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/trickyCases/nestedCallWithCLMustResolveFully.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/trickyCases/orderOfFixationMatters.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/trickyCases/secondUnrelatedLowerBound.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/trickyCases/twoLowerBounds.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/trickyCases/twoUpperBounds.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/trickyCases/upperAndLower.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/withElvis.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/stdlibTypes/withTry.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/testsWithEqualityOperator.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/unsignedArrayAsSpreadInAnnotation.disabled.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/unsignedArrayAsSpreadInAnnotation.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/capturedExpectedTypes.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/collectionLiteralsWithNestedExpressionsInside.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/companionBlockOfs/ambiguity.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/companionBlockOfs/inExplicitBackingField.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/companionBlockOfs/internal.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/companionBlockOfs/kt84559.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/companionBlockOfs/simple.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/declaredUpperBounds.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/deprecatedOfs.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/differentFunctionalTypes.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/dnnExpectedTypes.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/expectedTypeVariableIsLambdaParameter.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/flexibleExpectedTypes.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/genericCollection.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/genericCollectionAssignments.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/genericCollectionWithNonGenericElementType.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/genericCollectionWithNonGenericElementTypeAssignments.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/inDefaultValues.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/inReturnPositions.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/interfaceDelegationByCollectionLiteral.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/intersectionExpectedTypes.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/noExplicitReturnTypeRecursion.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/nonGenericCollection.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/nonGenericCollectionAssignments.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/nonGenericCollectionWithGenericElementType.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/nonGenericCollectionWithGenericElementTypeAssignments.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/nullableExpectedTypes.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/plusOperator.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/potentialEagerLambdaAnalysis.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/privateOf.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/samType.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/selectAndWhen.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/testsWithId.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/userTypes/typealiasAsOperatorOfReturnType.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/withPcla/add.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/withPcla/addAll.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/withPcla/annotationInPcla.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/withPcla/buildBoxWithSomeCollection.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/withPcla/getOrPut.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/withPcla/kt86618.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/withPcla/withVariable.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/withPcla/withVariableSemiFixation.kt	skip	LANGUAGE +CollectionLiterals (directory)	
-tests/collectionLiterals/withPcla/withVariableWithDUB.kt	skip	LANGUAGE +CollectionLiterals (directory)	
+tests/collectionLiterals/cfg/clArgumentInfluencesOverload.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/cfg/collectionLiteralsAndSmartcasts.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/cfg/contractFromInsideCollectionLiteral.kt	rejects valid	unresolved reference: _	contractFromInsideCollectionLiteral.kt:20: unresolved reference: size
+tests/collectionLiterals/cfg/enumCLInEnumInitializer.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/cfg/nonCLArgumentInfluencesOverloadForCL.kt	parse/unsupported	parse error: expected expression, found '_'	nonCLArgumentInfluencesOverloadForCL.kt:12: expected expression, found ']'
+tests/collectionLiterals/cfg/nonLocalReturns.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/cfg/varIsMutatedInLambdaInCL.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/cfg/varIsMutatedInLambdaInCL_2.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/cfg/varIsMutatedInLambdaInCL_3.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/cfg/withAugmentedAssignment.kt	accepts valid		
+tests/collectionLiterals/cfg/withLambda.kt	accepts valid		
+tests/collectionLiterals/cfg/withLambdaWithOuterCall.kt	accepts valid		
+tests/collectionLiterals/cfg/withOuterCall.kt	accepts valid		
+tests/collectionLiterals/cfg/withSyntheticCall.kt	accepts valid		
+tests/collectionLiterals/collectionLiteralAsLoopBody.kt	accepts valid		
+tests/collectionLiterals/collectionLiteralAsReceiver.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/argumentsOfAnnotation.disabled.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/argumentsOfAnnotation.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/argumentsOfAnnotationWithKClass.disabled.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/argumentsOfAnnotationWithKClass.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/arrayLiteralInNestedAnnotationCall.disabled.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/arrayLiteralInNestedAnnotationCall.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/arrayLiteralsInCallsReturningAnnotations.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/basicCollectionLiterals.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/breakingChangeWithNestedAnnotations.disabled.kt	accepts invalid	ANNOTATION_ARGUMENT_MUST_BE_CONST	b.kt:10: ANNOTATION_ARGUMENT_MUST_BE_CONST
+tests/collectionLiterals/collectionLiteralsDisabled/breakingChangeWithNestedAnnotations.kt	accepts invalid	ANNOTATION_ARGUMENT_MUST_BE_CONST	a.kt:10: ANNOTATION_ARGUMENT_MUST_BE_CONST
+tests/collectionLiterals/collectionLiteralsDisabled/clBasedAnnotationResolveEnabled.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/collectionLiteralsAsPrimitiveArrays.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/collectionLiteralsOutsideOfAnnotations.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/collectionLiteralsWithVarargs.disabled.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/collectionLiteralsWithVarargs.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/defaultValuesInAnnotation.disabled.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/defaultValuesInAnnotation.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/defaultValuesWithConstantsInAnnotation.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/inAnnotations.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/inArgumentPositions.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/inAssignments.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/inFreePositions.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/inInterfaceDelegations.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/inPropertyDelegations.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/inReceiverPositions.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/inReturns.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/inWhenConditions.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/kt34515.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/noCollectionLiterals.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsDisabled/outerTypeVariableInExpectedType.kt	rejects invalid	elsewhere	
+tests/collectionLiterals/collectionLiteralsDisabled/resolveToFunctionFromBuiltIns.kt	rejects invalid	elsewhere	
+tests/collectionLiterals/collectionLiteralsDisabled/stdlibOperatorsOf.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/collectionLiteralsWithCsrInAnnotations.disabled.kt	accepts invalid	ARGUMENT_TYPE_MISMATCH; UNRESOLVED_REFERENCE	collectionLiteralsWithCsrInAnnotations.disabled.kt:29: ARGUMENT_TYPE_MISMATCH
+tests/collectionLiterals/collectionLiteralsWithCsrInAnnotations.kt	accepts valid		
+tests/collectionLiterals/deprecatedCompanionObject.kt	accepts invalid	DEPRECATION_ERROR	deprecatedCompanionObject.kt:20: DEPRECATION_ERROR
+tests/collectionLiterals/emptyArrayAsSpreadInAnnotation.disabled.kt	accepts invalid	ARGUMENT_TYPE_MISMATCH	emptyArrayAsSpreadInAnnotation.disabled.kt:11: ARGUMENT_TYPE_MISMATCH
+tests/collectionLiterals/emptyArrayAsSpreadInAnnotation.kt	accepts valid		
+tests/collectionLiterals/experimentalMarker.kt	rejects invalid	elsewhere	
+tests/collectionLiterals/experimentalMarkerWasExperimental.kt	skip	API_VERSION	
+tests/collectionLiterals/fallbackIsImpossibleMessages.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/fallbackWithoutStdlib.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/formerArrayLiterals/inAnnotationCallsOutsideOfAnnotations.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/formerArrayLiterals/inAnnotations.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/formerArrayLiterals/inNestedAnnotations.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/formerArrayLiterals/inVarargsInAnnotations.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/javaInterop/inheritedStaticOfs.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/javaInterop/jetbrainsNullability.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/javaInterop/mixedParameters.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/javaInterop/multipleOfsAllCorrect.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/javaInterop/notInheritedStaticOfs.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/javaInterop/oneVarargGeneric.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/javaInterop/oneVarargNonGeneric.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/javaInterop/oneVarargOverloadAndNotMatchingNonVararg.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/javaInterop/suspendness.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/javaInterop/twoVarargOverloads.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/javaInterop/visibilities.kt	skip	JDK_KIND	
+tests/collectionLiterals/javaInterop/visibilitiesInClass.kt	skip	JDK_KIND	
+tests/collectionLiterals/kt81777/clAmbiguityWithLambdasInside.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/kt81777/enabledNestedCL.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/kt81777/inAnnotationDefaults.disabled.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/kt81777/inAnnotationDefaults.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/kt81777/inAnnotations.disabled.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/kt81777/inAnnotations.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/kt81777/withDisabledCL.kt	rejects invalid	elsewhere	
+tests/collectionLiterals/kt81777/withEnabledCL.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/kt82684.disabled.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/kt82684.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/kt82684withArrayOf.disabled.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/kt82684withArrayOf.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/kt82964.disabled.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/kt82964.kt	rejects valid	argument type mismatch: actual type is _ but _ was expected	kt82964.kt:12: argument type mismatch: actual type is Array<Bar<T>> but Array<Bar<Int>> was expected
+tests/collectionLiterals/kt84559.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/kt84559WithFallback.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/kt85842NoStdlib.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/kt89533.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/missingDependencyClassInArrayOfInAnnotation.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/multipleOverloads/augmentedAssignment.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/multipleOverloads/callableReferenceAndCollectionLiteral.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/multipleOverloads/callableReferenceInCL.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/multipleOverloads/extensionVsDispatch.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/multipleOverloads/genericMatrixOverloads.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/multipleOverloads/lambdaForNonFunctional.kt	accepts valid		
+tests/collectionLiterals/multipleOverloads/lambdaInCL.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/multipleOverloads/nestedStdlibOverloads.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/multipleOverloads/nonEmptyList.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/multipleOverloads/overloadsByDifferentCollections.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/multipleOverloads/overloadsByDifferentCollectionsAndTypeParameter.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/multipleOverloads/overloadsByTypeParameter.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/multipleOverloads/overloadsByTypeParameterWithElementTypeArgument.kt	rejects valid	unresolved reference: _	overloadsByTypeParameterWithElementTypeArgument.kt:14: unresolved reference: kotlin
+tests/collectionLiterals/multipleOverloads/overloadsWithDifferentParameterNames.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/multipleOverloads/overloadsWithPrimitiveArrays.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/multipleOverloads/overloadsWithStdlibSet.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/multipleOverloads/sequenceVsAny.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/multipleOverloads/sequenceVsIterable.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/multipleOverloads/vsNonCollectionOverload.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/nestedCollectionLiterals/acceptSetSet.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/nestedCollectionLiterals/genericMatrix.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/nestedCollectionLiterals/listOfListsOutVariance.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/nestedCollectionLiterals/listsOfLists.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/nestedCollectionLiterals/matrix.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/nestedCollectionLiterals/withFallbacks.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/noOperatorOf/incorrectReturnTypeInVarargOverload.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/noOperatorOf/noCompanionObject.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/noOperatorOf/noOf.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/noOperatorOf/noOperator.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/noOperatorOf/noVarargOverload.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/ofOverloads/nonOperatorOfWithSameSignature.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/ofOverloads/nonOperatorOfWithUnrelatedType.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/ofOverloads/nonVarargNonOperatorOfInCompanion.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/ofOverloads/varargNonOperatorOfWithMoreNarrowTypeAsExtension.kt	accepts valid		
+tests/collectionLiterals/ofOverloads/varargNonOperatorOfWithMoreNarrowTypeInCompanion.kt	accepts valid		
+tests/collectionLiterals/operatorOfChecks/classWithTheSameNameAsReturn.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorOfChecks/companionExtension.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorOfChecks/contexts.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorOfChecks/contractsOnOfs.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorOfChecks/defaultValuesForParameters.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorOfChecks/deprecatedOfs.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorOfChecks/errorParameterTypes.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorOfChecks/errorReturnTypes.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorOfChecks/extensions.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorOfChecks/extraParametersInVarargOverload.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorOfChecks/flexibleReturnType.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorOfChecks/flexibleTypeArgumentInReturnType.kt	accepts valid		
+tests/collectionLiterals/operatorOfChecks/inCompanionBlock/companionBlockAndCompanionObject.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorOfChecks/inCompanionBlock/companionBlockAndCompanionObjectHidden.kt	accepts valid		
+tests/collectionLiterals/operatorOfChecks/inCompanionBlock/simpleFail.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorOfChecks/inCompanionBlock/simpleOk.kt	accepts valid		
+tests/collectionLiterals/operatorOfChecks/inconsistentFunctionalParameterTypes.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorOfChecks/inconsistentParameterTypes.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorOfChecks/inconsistentReturnTypes.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorOfChecks/infixOperatorOf.kt	accepts valid		
+tests/collectionLiterals/operatorOfChecks/inlineMismatches.kt	accepts valid		
+tests/collectionLiterals/operatorOfChecks/intersectionReturnType.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorOfChecks/irrelevantReturnType.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorOfChecks/localTypeApproximation.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorOfChecks/nonCompanionMember.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorOfChecks/nullableReturnType.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorOfChecks/reifiednessMismatches.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorOfChecks/suspendMismatches.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorOfChecks/tailrecMismatches.kt	accepts valid		
+tests/collectionLiterals/operatorOfChecks/topLevel.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorOfChecks/typeParameterMismatches.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorOfChecks/typealiasInReturnType.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorOfChecks/visibilityMismatches.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorOfChecks/wrongNumberOfVarargOverloads.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/operatorRenamedOnImport.kt	accepts valid		
+tests/collectionLiterals/primitiveArrayAsSpreadInAnnotation.disabled.kt	accepts invalid	ARGUMENT_TYPE_MISMATCH	primitiveArrayAsSpreadInAnnotation.disabled.kt:11: ARGUMENT_TYPE_MISMATCH
+tests/collectionLiterals/primitiveArrayAsSpreadInAnnotation.kt	accepts valid		
+tests/collectionLiterals/stdlibTypes/acceptSet.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/stdlibTypes/arrayOperatorOf.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/stdlibTypes/capturedCollection.kt	accepts valid		
+tests/collectionLiterals/stdlibTypes/collectionLiteralsAsGenericVarargArgument.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/stdlibTypes/collectionLiteralsAsVarargArgument.kt	accepts valid		
+tests/collectionLiterals/stdlibTypes/contains.kt	rejects valid	type inference failed. The value of the type parameter '_' must be mentioned in input types (argument types, receiver type, or expected type). Try to specify it explicitly.	contains.kt:10: type inference failed. The value of the type parameter 'T' must be mentioned in input types (argument types, receiver type, or expected type). Try to specify it explicitly.
+tests/collectionLiterals/stdlibTypes/fallbackInWhen.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/stdlibTypes/filterTo.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/stdlibTypes/flatMap.disabled.kt	rejects valid	cannot infer type for type parameter '_'. Specify it explicitly.	flatMap.disabled.kt:31: cannot infer type for type parameter 'T'. Specify it explicitly.
+tests/collectionLiterals/stdlibTypes/flatMap.kt	rejects invalid	elsewhere	
+tests/collectionLiterals/stdlibTypes/flexibleExpectedTypes.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/stdlibTypes/incorrectCollections.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/stdlibTypes/kt85842.kt	rejects valid	cannot infer type for type parameter '_'. Specify it explicitly.	kt85842.kt:17: cannot infer type for type parameter 'T'. Specify it explicitly.
+tests/collectionLiterals/stdlibTypes/kt88976.kt	accepts valid		
+tests/collectionLiterals/stdlibTypes/listOperatorOf.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/stdlibTypes/mutableListOperatorOf.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/stdlibTypes/mutableSetOperatorOf.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/stdlibTypes/nullableExpectedTypes.kt	accepts valid		
+tests/collectionLiterals/stdlibTypes/plus.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/stdlibTypes/primitiveArraysOperatorOf.kt	accepts valid		
+tests/collectionLiterals/stdlibTypes/propertyDelegation.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/stdlibTypes/sequenceOperatorOf.kt	rejects invalid	elsewhere	
+tests/collectionLiterals/stdlibTypes/setOperatorOf.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/stdlibTypes/simpleFallback.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/stdlibTypes/trickyCases/assertEqualsLikeWithPair.kt	accepts valid		
+tests/collectionLiterals/stdlibTypes/trickyCases/directAndIndirectLowerBound.kt	accepts invalid	AMBIGUOUS_COLLECTION_LITERAL	directAndIndirectLowerBound.kt:20: AMBIGUOUS_COLLECTION_LITERAL
+tests/collectionLiterals/stdlibTypes/trickyCases/expectedIsOutputOfLambda.kt	accepts valid		
+tests/collectionLiterals/stdlibTypes/trickyCases/flexibleCollection.kt	rejects valid	collection literal cannot be resolved: no operator '_' in '_', and '_' is not its subtype	p/main.kt:8: collection literal cannot be resolved: no operator 'of' in 'MutableCollection<String!>!', and 'List' is not its subtype
+tests/collectionLiterals/stdlibTypes/trickyCases/indirectLowerBound.kt	accepts valid		
+tests/collectionLiterals/stdlibTypes/trickyCases/indirectUpperBound.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/stdlibTypes/trickyCases/nestedCallWithCLMustResolveFully.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/stdlibTypes/trickyCases/orderOfFixationMatters.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/stdlibTypes/trickyCases/secondUnrelatedLowerBound.kt	rejects valid	cannot infer type for type parameter '_'. Specify it explicitly.	secondUnrelatedLowerBound.kt:10: cannot infer type for type parameter 'T'. Specify it explicitly.
+tests/collectionLiterals/stdlibTypes/trickyCases/twoLowerBounds.kt	accepts invalid	AMBIGUOUS_COLLECTION_LITERAL; CANNOT_INFER_PARAMETER_TYPE	twoLowerBounds.kt:11: AMBIGUOUS_COLLECTION_LITERAL
+tests/collectionLiterals/stdlibTypes/trickyCases/twoUpperBounds.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/stdlibTypes/trickyCases/upperAndLower.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/stdlibTypes/withElvis.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/stdlibTypes/withTry.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/testsWithEqualityOperator.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/unsignedArrayAsSpreadInAnnotation.disabled.kt	accepts invalid	ARGUMENT_TYPE_MISMATCH	unsignedArrayAsSpreadInAnnotation.disabled.kt:12: ARGUMENT_TYPE_MISMATCH
+tests/collectionLiterals/unsignedArrayAsSpreadInAnnotation.kt	accepts valid		
+tests/collectionLiterals/userTypes/capturedExpectedTypes.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/collectionLiteralsWithNestedExpressionsInside.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/companionBlockOfs/ambiguity.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/companionBlockOfs/inExplicitBackingField.kt	accepts valid		
+tests/collectionLiterals/userTypes/companionBlockOfs/internal.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/companionBlockOfs/kt84559.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/companionBlockOfs/simple.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/declaredUpperBounds.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/deprecatedOfs.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/differentFunctionalTypes.kt	accepts invalid	ARGUMENT_TYPE_MISMATCH	differentFunctionalTypes.kt:20: ARGUMENT_TYPE_MISMATCH
+tests/collectionLiterals/userTypes/dnnExpectedTypes.kt	rejects valid	unresolved reference: _	dnnExpectedTypes.kt:16: unresolved reference: kotlin
+tests/collectionLiterals/userTypes/expectedTypeVariableIsLambdaParameter.kt	rejects valid	unresolved reference: _	expectedTypeVariableIsLambdaParameter.kt:16: unresolved reference: kotlin
+tests/collectionLiterals/userTypes/flexibleExpectedTypes.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/genericCollection.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/genericCollectionAssignments.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/genericCollectionWithNonGenericElementType.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/genericCollectionWithNonGenericElementTypeAssignments.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/inDefaultValues.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/inReturnPositions.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/interfaceDelegationByCollectionLiteral.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/intersectionExpectedTypes.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/noExplicitReturnTypeRecursion.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/nonGenericCollection.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/nonGenericCollectionAssignments.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/nonGenericCollectionWithGenericElementType.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/nonGenericCollectionWithGenericElementTypeAssignments.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/nullableExpectedTypes.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/plusOperator.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/potentialEagerLambdaAnalysis.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/privateOf.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/samType.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/selectAndWhen.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/testsWithId.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/userTypes/typealiasAsOperatorOfReturnType.kt	accepts valid		
+tests/collectionLiterals/withPcla/add.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/withPcla/addAll.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/withPcla/annotationInPcla.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/withPcla/buildBoxWithSomeCollection.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/withPcla/getOrPut.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/withPcla/kt86618.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/withPcla/withVariable.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/withPcla/withVariableSemiFixation.kt	accepts valid		
+tests/collectionLiterals/withPcla/withVariableWithDUB.kt	rejects invalid	on an expected line	
 tests/commonObjectWithBackingField.kt	skip	LANGUAGE	
 tests/companion.kt	accepts valid		
 tests/companionAccessInEnum.kt	accepts valid		
@@ -1892,8 +1892,8 @@ tests/companionBlocks/kmpInterfaceProperties.kt	skip	LANGUAGE
 tests/companionBlocks/localCompanionWithConst.kt	rejects invalid	on an expected line	
 tests/companionBlocks/methodOfAnyInInterface.kt	accepts valid		
 tests/companionBlocks/nestedCompanionBlocks.kt	rejects invalid	on an expected line	
-tests/companionBlocks/noExtensionsInCompanionBlocks.kt	skip	LANGUAGE	
-tests/companionBlocks/operators.kt	skip	LANGUAGE	
+tests/companionBlocks/noExtensionsInCompanionBlocks.kt	rejects invalid	on an expected line	
+tests/companionBlocks/operators.kt	rejects invalid	on an expected line	
 tests/companionBlocks/primaryConstructorParameterAccess.kt	rejects invalid	on an expected line	
 tests/companionBlocks/prioritizeCompanionBlockOverCompanionObject.kt	accepts valid		
 tests/companionBlocks/protectedAccess.kt	accepts valid		
@@ -1926,7 +1926,7 @@ tests/companionExtensions/implicitInvokeLfDisabled.kt	rejects invalid	on an expe
 tests/companionExtensions/implicitInvokeLfEnabled.kt	accepts valid		
 tests/companionExtensions/infix.kt	rejects invalid	on an expected line	
 tests/companionExtensions/multiModuleExtensionsDisabledInLeaf.kt	rejects invalid	elsewhere	
-tests/companionExtensions/operators.kt	skip	LANGUAGE	
+tests/companionExtensions/operators.kt	rejects invalid	on an expected line	
 tests/companionExtensions/resolutionToCompanionExtension.kt	rejects invalid	on an expected line	
 tests/companionExtensions/resolutionToCompanionExtensionOnObject.kt	rejects invalid	on an expected line	
 tests/companionExtensions/scopeInCompanionExtensions.kt	rejects invalid	on an expected line	
@@ -2218,11 +2218,11 @@ tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiteral
 tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/kt81558gradlePropertyLike.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/kt83304mutableCollectionOperators.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/multipleOverloadsSameNameInBoth.kt	rejects invalid	on an expected line	
-tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/nestedInCollectionLiteral.kt	skip	LANGUAGE	
-tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/representativeClassCaptured.kt	skip	LANGUAGE	
-tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/representativeClassFlexibleAndLiteral.kt	skip	LANGUAGE	
-tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/representativeClassIntersection.kt	skip	LANGUAGE	
-tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/representativeClassTypeParameter.kt	skip	LANGUAGE	
+tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/nestedInCollectionLiteral.kt	rejects invalid	on an expected line	
+tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/representativeClassCaptured.kt	rejects invalid	on an expected line	
+tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/representativeClassFlexibleAndLiteral.kt	rejects invalid	on an expected line	
+tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/representativeClassIntersection.kt	rejects invalid	on an expected line	
+tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/representativeClassTypeParameter.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/singleCandidateStillReportsUnresolved.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/typeVariableExpectedType.kt	accepts valid		
 tests/contextSensitiveResolutionUsingExpectedType/ambiguity/companion.kt	rejects invalid	on an expected line	
@@ -7362,8 +7362,8 @@ tests/operatorsOverloading/kt45503_1.kt	accepts valid
 tests/operatorsOverloading/kt45503_2.kt	accepts valid		
 tests/operatorsOverloading/kt45503_3.kt	accepts valid		
 tests/operatorsOverloading/missingCompareToTypeMismatchOnInapplicableOperatorFun.kt	rejects invalid	on an expected line	
-tests/operatorsOverloading/operatorAliasedWithTheSameName.kt	skip	LANGUAGE	
-tests/operatorsOverloading/operatorCalledByOtherOperatorSyntax.kt	skip	LANGUAGE	
+tests/operatorsOverloading/operatorAliasedWithTheSameName.kt	rejects valid	variable expected	file2.kt:12: variable expected
+tests/operatorsOverloading/operatorCalledByOtherOperatorSyntax.kt	rejects invalid	on an expected line	
 tests/operatorsOverloading/plusAssignOnArray.kt	rejects invalid	on an expected line	
 tests/operatorsOverloading/plusAssignOnLocal.kt	rejects invalid	on an expected line	
 tests/operatorsOverloading/plusAssignOnProperty.kt	rejects invalid	on an expected line	
@@ -10369,9 +10369,9 @@ testsWithStdLib/annotations/annotationParameters/valueArrayWithDefault.kt	accept
 testsWithStdLib/annotations/annotationTargetResolvedAmbiguously.kt	rejects invalid	on an expected line	
 testsWithStdLib/annotations/annotationUseSites.kt	accepts valid		
 testsWithStdLib/annotations/annotationWithVarargParameter/javaAnnotationWithVarargArgument.disabled.kt	rejects invalid	on an expected line	
-testsWithStdLib/annotations/annotationWithVarargParameter/javaAnnotationWithVarargArgument.kt	skip	LANGUAGE_FEATURE_TOGGLED	
+testsWithStdLib/annotations/annotationWithVarargParameter/javaAnnotationWithVarargArgument.kt	rejects invalid	on an expected line	
 testsWithStdLib/annotations/annotationWithVarargParameter/kotlinAnnotationWithVarargArgument.disabled.kt	rejects invalid	on an expected line	
-testsWithStdLib/annotations/annotationWithVarargParameter/kotlinAnnotationWithVarargArgument.kt	skip	LANGUAGE_FEATURE_TOGGLED	
+testsWithStdLib/annotations/annotationWithVarargParameter/kotlinAnnotationWithVarargArgument.kt	rejects invalid	on an expected line	
 testsWithStdLib/annotations/annotationsTargetingLateinitAccessors.kt	accepts valid		
 testsWithStdLib/annotations/annotationsTargetingNonExistentAccessor.kt	accepts valid		
 testsWithStdLib/annotations/combinationOfAllNotAllAndDefaultTarget.kt	accepts valid		

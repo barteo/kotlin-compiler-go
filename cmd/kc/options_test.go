@@ -48,6 +48,7 @@ func TestOptionFlags(t *testing.T) {
 		{[]string{"-XXLanguage:+NoSuchFeature"}, 0, "kc: warning: unknown language feature 'NoSuchFeature' in passed internal argument '-XXLanguage:+NoSuchFeature'"},
 		{[]string{"-Xcompanion-blocks"}, 0, ""},
 		{[]string{"-Xcompanion-blocks-and-extensions"}, 0, ""},
+		{[]string{"-Xcollection-literals"}, 0, ""},
 		{[]string{"-XXLanguage:+CompanionExtensions"}, 0, "kc: warning: following manually enabled features will force generation of pre-release binaries: CompanionExtensions"},
 		{[]string{"-XXLanguage:+MultiPlatformProjects"}, 2, "kc: error: -XXLanguage:+MultiPlatformProjects: kc doesn't support turning the language feature MultiPlatformProjects on"},
 		{[]string{"-XXLanguage:-ContextParameters"}, 2, "kc: error: -XXLanguage:-ContextParameters: kc doesn't support turning the language feature ContextParameters off"},

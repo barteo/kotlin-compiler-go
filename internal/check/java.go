@@ -4634,6 +4634,12 @@ func (c *Checker) staticCall(x *syntax.Call, fn *syntax.Member, cls *types.Class
 		return types.InvalidType
 	}
 	ms := javaStatics(cls, fn.Name)
+	if cls.Java != nil && !c.namesJavaItself(fn.X, cls.Java) {
+		// A built-in collection type, List, has none of its Java class's
+		// static methods: List.of() is unresolved, java.util.List.of()
+		// isn't.
+		ms = slices.DeleteFunc(ms, func(f *types.FunSym) bool { return !f.CompanionBlock })
+	}
 	if exts := c.companionExtsOf(cls, fn.Name); len(exts) > 0 && (len(ms) == 0 || !c.blockStaticSeen(cls, fn.Name)) {
 		// A companion extension of the class, which only its companion
 		// block's members come before.
@@ -4664,6 +4670,32 @@ func (c *Checker) staticCall(x *syntax.Call, fn *syntax.Member, cls *types.Class
 	t := c.resolve(x, methodCallees(ms, nil), want, sink)
 	c.blockFeatureUse(fn.P, x.Sym, nil)
 	return t
+}
+
+// namesJavaItself reports whether qualifier x names java, the Java class
+// of a built-in collection type, by its Java name: java.util.List, or
+// List imported from java.util.
+func (c *Checker) namesJavaItself(x syntax.Expr, java *types.ClassSym) bool {
+	name := strings.ReplaceAll(java.Name, "/", ".")
+	switch x := x.(type) {
+	case *syntax.Member:
+		return c.qualifiedName(x) == name
+	case *syntax.Ident:
+		pkg, simple := name[:strings.LastIndexByte(name, '.')], name[strings.LastIndexByte(name, '.')+1:]
+		for _, imp := range c.file.Imports {
+			switch {
+			case imp.Star:
+				if imp.Path == pkg && x.Name == simple {
+					return true
+				}
+			case imp.Path == name:
+				if imp.Alias == x.Name || imp.Alias == "" && x.Name == simple {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // javaCall checks a method call on a Java object.
@@ -4704,6 +4736,11 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 		}
 		c.namedRecv[x] = namedRecv{cls, rt}
 		ms = c.kotlinOverrideNames(cls, rt, ms)
+	}
+	if x.CL {
+		// A collection literal calls an operator of of the companion,
+		// which has one: the others are no candidates.
+		ms = slices.DeleteFunc(slices.Clone(ms), func(f *types.FunSym) bool { return !f.Operator })
 	}
 	if x.Operator || c.conventionCall(x) {
 		if x.Operator {

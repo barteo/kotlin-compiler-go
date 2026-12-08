@@ -429,6 +429,9 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 	case *syntax.Member:
 		return c.member(x)
 	case *syntax.Call:
+		if (x.Literal || x.CL) && c.clOn() && !c.annotDefault && c.annotArgs == 0 {
+			return c.collectionLiteral(x, want, sink)
+		}
 		c.arrayLiteralOutsideAnnotation(x)
 		if w := want.Flex().NonNull(); x.Literal && w.K == types.Class && w.C.Array && w.C.Elem.IsPrimitive() {
 			// [1, 2] where an IntArray is expected: intArrayOf(1, 2).
@@ -4661,7 +4664,13 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 				return c.resolve(x, methodCallees(fs, nil), want, sink)
 			}
 		} else if fs := c.libraryPackageFuns(fn); len(fs) > 0 && !c.ctorsTakeOnly(c.classRef(fn), fs, x) {
-			return c.resolve(x, methodCallees(fs, nil), want, sink) // kotlin.runCatching { }
+			t := c.resolve(x, methodCallees(fs, nil), want, sink) // kotlin.runCatching { }
+			if x.Sym != nil {
+				// kotlin.collections.mutableListOf(), a constructor, as
+				// mutableListOf() is.
+				x.Builtin = x.Sym.Builtin
+			}
+			return t
 		} else if c.kotlinIntrinsic(fn) {
 			// kotlin.arrayOf(x), which arrayCall checks by its simple name.
 			id := &syntax.Ident{Name: fn.Name}

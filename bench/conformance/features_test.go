@@ -106,8 +106,9 @@ func TestParseLanguageFeatures(t *testing.T) {
 // language feature or a compiler option.
 func TestPathSkip(t *testing.T) {
 	tests := []struct{ root, path, directive, skip string }{
-		{"diagnostics/", "tests/collectionLiterals/basic.kt", "", "LANGUAGE +CollectionLiterals (directory)"},
-		{"diagnostics/", "tests/collectionLiterals/stdlibTypes/list.kt", "", "LANGUAGE +CollectionLiterals (directory)"},
+		// kc turns CollectionLiterals on.
+		{"diagnostics/", "tests/collectionLiterals/basic.kt", "", ""},
+		{"diagnostics/", "tests/collectionLiterals/stdlibTypes/list.kt", "", ""},
 		// kc turns ContextSensitiveResolutionUsingExpectedType on.
 		{"diagnostics/", "tests/contextSensitiveResolutionUsingExpectedType/enum.kt", "", ""},
 		{"diagnostics/", "tests/richErrors/basic.kt", "", "LANGUAGE +RichErrors (directory)"},
