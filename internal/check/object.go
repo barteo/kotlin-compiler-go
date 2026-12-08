@@ -589,7 +589,11 @@ func (c *Checker) staticFieldOf(cls *types.ClassSym, name string) *types.VarSym 
 	}
 	if outer := c.u.ext.class(cls.Name[:i]); outer != nil {
 		if outer.Ensure(); outer.Companion == cls {
-			return c.visibleJavaField(outer, name)
+			// Not a companion block's property, a static of the outer
+			// class too, but not the companion object's.
+			if f := c.visibleJavaField(outer, name); f != nil && !f.CompanionBlock {
+				return f
+			}
 		}
 	}
 	return nil

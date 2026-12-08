@@ -427,10 +427,17 @@ own tests.
   with the companion object's, and a companion extension a static of its
   file facade without a receiver parameter, with their metadata, which it
   reads from libraries too. It marks the classes of a program that turns
-  either feature on pre-release, as `kotlinc` does. Without the flags, `kc`
-  reports them as `kotlinc` 2.5 does: `UNSUPPORTED_FEATURE` on a block's
-  `companion` and on the uses of its members, which are still declared,
-  and a companion extension is left out of resolution. The checks differ
+  on companion extensions pre-release, as `kotlinc` 2.5 does (companion
+  blocks alone no longer do), and reports `PRE_RELEASE_CLASS` where a
+  program that doesn't turn on a feature that does, companion extensions or
+  rich errors, names such a class of the class path as a type, an
+  annotation, a class literal, a reference or a constructor call (not as
+  the qualifier of a member, where `kotlinc` reports it too). Without the
+  flags, `kc` reports them as `kotlinc` 2.5 does: `UNSUPPORTED_FEATURE` on
+  a block's `companion` and on the uses of its members, which are still
+  declared, also those of a library's class, whose companion object's
+  member of the name comes first, and a companion extension is left out
+  of resolution. The checks differ
   from `kotlinc`'s in these shapes:
   - A companion block member's modifiers `abstract`, `open` and
     `override` aren't reported.
