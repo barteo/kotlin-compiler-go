@@ -23,6 +23,9 @@ type elaLambda struct {
 	bt   types.Type
 	errs []*syntax.Error
 	lit  bool // its result is an integer literal, of the type expected
+	// lits are its results if they are all collection literals, which
+	// stay postponed (see clOnlyResults).
+	lits []*syntax.Call
 	// inline is set if it was checked as inlined, as every candidate
 	// inlines it.
 	inline bool
@@ -126,12 +129,16 @@ func (c *Checker) elaLambdaStep(x *syntax.Call, i int, l *syntax.Lambda, res *el
 	// K2 reports its suspend calls by the candidate chosen, and one that
 	// doesn't has it checked again (see elaSettle).
 	susp := slices.ContainsFunc(fts, isSuspendFunc)
+	var lits []*syntax.Call
+	if c.clOn() {
+		lits = clOnlyResults(l) // before checking it changes them
+	}
 	n := len(c.errs)
 	_, bt, _ := c.checkLambda(l, lambdaWant{params: params, known: true, recv: ft0.Flex().E, ctx: ft0.Flex().Contexts(),
 		suspend: susp, composable: isComposableFunc(ft0), sam: !match[0].params[i].NonNull().IsFunc(), ret: noWant})
 	errs := slices.Clone(c.errs[n:])
 	c.errs = c.errs[:n]
-	el := elaLambda{l: l, i: i, bt: bt, errs: errs, inline: inl, suspend: susp}
+	el := elaLambda{l: l, i: i, bt: bt, errs: errs, inline: inl, suspend: susp, lits: lits}
 	if bt.K == types.Invalid && resultPostponed(l) == nil {
 		// Its body can't be checked: nothing to choose by, and it isn't
 		// checked again.
@@ -148,7 +155,7 @@ func (c *Checker) elaLambdaStep(x *syntax.Call, i int, l *syntax.Lambda, res *el
 		_, r, _ := funcParts(fts[k])
 		tries[k], rs[k] = try, try.sys.apply(r)
 	}
-	fit, recheck := c.elaFit(l, bt, tries, rs, res)
+	fit, recheck := c.elaFit(l, bt, tries, rs, res, lits != nil)
 	el.lit = recheck
 	res.lambdas = append(res.lambdas, el)
 	return fit, true
@@ -279,7 +286,15 @@ func trialSub(sys *system, a, b types.Type) bool {
 func (c *Checker) elaSettle(x *syntax.Call, res elaResult, best *candidate) {
 	for _, el := range res.lambdas {
 		if best == nil {
-			c.errs = append(c.errs, el.errs...)
+			// As K2, the lambda keeps its eager analysis: its errors, but
+			// those of its results that stay postponed, the literals of
+			// flatMap { [] }, which aren't inferred.
+			for _, e := range el.errs {
+				if !slices.ContainsFunc(el.lits, func(lit *syntax.Call) bool { return e.Pos == lit.P }) {
+					c.errs = append(c.errs, e)
+				}
+			}
+			c.checked[el.l] = el.bt
 			continue
 		}
 		if el.bt.K == types.Invalid || el.lit {
@@ -364,7 +379,7 @@ func (c *Checker) markArgInline(x *syntax.Call, cl *callee, k int, l *syntax.Lam
 // is to be checked again against the candidate chosen: a result that is
 // an integer literal, of the type expected, or a lambda or callable
 // reference. Those whose result is Unit fit, but coerce one that isn't.
-func (c *Checker) elaFit(l *syntax.Lambda, bt types.Type, match []*candidate, rs []types.Type, res *elaResult) ([]*candidate, bool) {
+func (c *Checker) elaFit(l *syntax.Lambda, bt types.Type, match []*candidate, rs []types.Type, res *elaResult, clOnly bool) ([]*candidate, bool) {
 	lit := resultLit(l)
 	post := resultPostponed(l)
 	through := c.postponedThrough(l, bt)
@@ -401,6 +416,11 @@ func (c *Checker) elaFit(l *syntax.Lambda, bt types.Type, match []*candidate, rs
 			if r.K != types.TypeVar && !r.NonNull().IsFunc() {
 				continue
 			}
+		case clOnly:
+			// Its results are all collection literals, [it] of
+			// flatMap { [it] }, which K2 leaves postponed: they fit
+			// whatever result type.
+			recheck = true
 		case lit != nil && !r.HasVars() && fitsLit(lit, r):
 			// An integer literal is of the type expected, if it fits:
 			// { 1 } for a () -> Long.
@@ -448,7 +468,7 @@ func (c *Checker) elaNested(l *syntax.Lambda, match []*candidate, rs []types.Typ
 	if bt.K == types.Invalid && resultPostponed(l) == nil {
 		return match
 	}
-	fit, _ := c.elaFit(l, bt, match, inner, res)
+	fit, _ := c.elaFit(l, bt, match, inner, res, false)
 	if len(fit) == 0 {
 		return match[:1]
 	}

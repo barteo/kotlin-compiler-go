@@ -1006,3 +1006,66 @@ func refAmbiguity(x *syntax.Call, e *syntax.Error) bool {
 func (c *Checker) clAnnotationResolution() bool {
 	return c.u.features.On(langfeat.CollectionLiterals) || c.u.features.On(langfeat.CollectionLiteralsBasedAnnotationResolution)
 }
+
+// clOnlyResults reports whether every value lambda l results in, its last
+// expression and those of its returns, through the branches of an if or a
+// when, is a collection literal, [it] or return@l []. K2 leaves such
+// literals postponed while it chooses a candidate by the lambda's result
+// type: none has a type to choose by then. It returns the literals, or
+// nil if l has another result.
+func clOnlyResults(l *syntax.Lambda) []*syntax.Call {
+	var lits []*syntax.Call
+	var leaf func(e syntax.Expr) bool
+	block := func(b *syntax.Block) bool {
+		if b == nil || len(b.Stmts) == 0 {
+			return false
+		}
+		es, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt)
+		return ok && leaf(es.X)
+	}
+	leaf = func(e syntax.Expr) bool {
+		switch e := e.(type) {
+		case *syntax.Call:
+			if e.Literal || e.CL {
+				lits = append(lits, e)
+				return true
+			}
+		case *syntax.If:
+			return e.Else != nil && block(e.Then) && block(e.Else)
+		case *syntax.When:
+			if len(e.Branches) == 0 || !e.Branches[len(e.Branches)-1].Else {
+				return false
+			}
+			for _, b := range e.Branches {
+				if !block(b.Body) {
+					return false
+				}
+			}
+			return true
+		case *syntax.Jump:
+			return true // a value of the returns below, or none
+		}
+		return false
+	}
+	if !block(l.Body) {
+		return nil
+	}
+	ok := true
+	syntax.Inspect(l.Body, func(n any) bool {
+		switch n := n.(type) {
+		case *syntax.LocalFun, *syntax.LocalClass, *syntax.ObjectExpr:
+			return false
+		case *syntax.Lambda:
+			return n.Label != l.Label
+		case *syntax.Jump:
+			if n.Kind == syntax.RETURN && n.Label == l.Label && (n.X == nil || !leaf(n.X)) {
+				ok = false
+			}
+		}
+		return ok
+	})
+	if !ok {
+		return nil
+	}
+	return lits
+}

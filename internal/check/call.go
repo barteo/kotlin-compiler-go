@@ -4955,6 +4955,9 @@ func approxCaptures(t types.Type) types.Type {
 func (c *Checker) ambiguousLambdas(x *syntax.Call) {
 	for _, a := range x.Args {
 		if l, ok := a.(*syntax.Lambda); ok && l.Ref == nil && !l.Anon && l.T.K == types.Invalid && l != c.resultChecked {
+			if _, done := c.checked[l]; done {
+				continue // checked eagerly (see elaSettle)
+			}
 			c.lambda(l, noWant)
 		}
 	}
