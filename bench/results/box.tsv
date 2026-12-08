@@ -1170,17 +1170,17 @@ closures/simplestClosure.kt	pass
 closures/simplestClosureAndBoxing.kt	pass		
 closures/subclosuresWithinInitializers.kt	pass		
 closures/underscoreParameters.kt	pass		
-collectionLiterals/array.kt	skip	LANGUAGE	
-collectionLiterals/companionBlockOf.kt	skip	LANGUAGE	
-collectionLiterals/genericCollection.kt	skip	LANGUAGE	
-collectionLiterals/multipleOfOverloads.kt	skip	LANGUAGE	
-collectionLiterals/nonGenericCollection.kt	skip	LANGUAGE	
-collectionLiterals/primitiveArrays.kt	skip	LANGUAGE	
-collectionLiterals/resolvesToOperator.kt	skip	LANGUAGE	
-collectionLiterals/sequenceOperatorOf.kt	skip	LANGUAGE	
-collectionLiterals/stdlibCollections.kt	skip	LANGUAGE	
-collectionLiterals/stdlibSequence.kt	skip	LANGUAGE	
-collectionLiterals/unsignedArrays.kt	skip	LANGUAGE	
+collectionLiterals/array.kt	pass		
+collectionLiterals/companionBlockOf.kt	pass		
+collectionLiterals/genericCollection.kt	pass		
+collectionLiterals/multipleOfOverloads.kt	pass		
+collectionLiterals/nonGenericCollection.kt	pass		
+collectionLiterals/primitiveArrays.kt	pass		
+collectionLiterals/resolvesToOperator.kt	pass		
+collectionLiterals/sequenceOperatorOf.kt	pass		
+collectionLiterals/stdlibCollections.kt	pass		
+collectionLiterals/stdlibSequence.kt	pass		
+collectionLiterals/unsignedArrays.kt	pass		
 collections/addCollectionStubWithCovariantOverride.kt	pass		
 collections/clashWithInternalMapMethod.kt	pass		
 collections/inSetWithSmartCast.kt	pass		

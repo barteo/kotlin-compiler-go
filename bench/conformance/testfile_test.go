@@ -15,7 +15,7 @@ func TestLanguageSkip(t *testing.T) {
 		{"// LANGUAGE: +ContextParameters +ExplicitContextArguments\n", ""},
 		{"// LANGUAGE: +ContextSensitiveResolutionUsingExpectedType\n", ""},
 		{"// LANGUAGE: +EagerLambdaAnalysis, +InferThrowableTypeParameterToUpperBound\n", ""},
-		{"// LANGUAGE: +ContextParameters +ExplicitContextArguments +CollectionLiterals\n", "LANGUAGE"},
+		{"// LANGUAGE: +ContextParameters +ExplicitContextArguments +ContractSyntaxV2\n", "LANGUAGE"},
 		{"// LANGUAGE: -ContextParameters\n", "LANGUAGE"},
 		{"// LANGUAGE: +NestedTypeAliases\n", ""},
 		{"// LANGUAGE: +NestedTypeAliases +LocalTypeAliases\n", "LANGUAGE"},
@@ -42,7 +42,7 @@ func TestLanguageSkip(t *testing.T) {
 		{"// LANGUAGE: +ProhibitExtendingAnnotationClasses\n", ""},
 		{"// LANGUAGE: -ProhibitExtendingAnnotationClasses\n", "LANGUAGE"},
 		{"// LANGUAGE: +ContextParameters +ForbidExposingLessVisibleTypesInInline\n", ""},
-		{"// LANGUAGE: +ForbidExposingLessVisibleTypesInInline +CollectionLiterals\n", "LANGUAGE"},
+		{"// LANGUAGE: +ForbidExposingLessVisibleTypesInInline +ContractSyntaxV2\n", "LANGUAGE"},
 		// Kotlin 2.4's and 2.5's features are on by default.
 		{"// LANGUAGE: +JvmEnhancedBridges +SkipHiddenObjectsInResolution\n", ""},
 		{"// LANGUAGE: +UnnamedLocalVariables +AllowReturnsResultOfContract\n", ""},
@@ -58,7 +58,7 @@ func TestLanguageSkip(t *testing.T) {
 		// Experimental in 2.5, but kc turns them on (kcFeatures).
 		{"// LANGUAGE: +NameBasedDestructuring +DeprecateNameMismatchInShortDestructuringWithParentheses +EnableNameBasedDestructuringShortForm\n", ""},
 		{"// LANGUAGE: -NameBasedDestructuring\n", ""},
-		{"// LANGUAGE: +EnableNameBasedDestructuringShortForm +CollectionLiterals\n", "LANGUAGE"},
+		{"// LANGUAGE: +EnableNameBasedDestructuringShortForm +ContractSyntaxV2\n", "LANGUAGE"},
 		// No such feature.
 		{"// LANGUAGE: +CompanionBlocksAndExtensions\n", "LANGUAGE"},
 		{"// LANGUAGE: ContextParameters\n", "LANGUAGE"},
@@ -130,21 +130,21 @@ func TestToggledSkip(t *testing.T) {
 		skip            string // and why it skips it
 	}{
 		{"a.kt", "", true, ""},
-		// UnnamedLocalVariables is on in 2.5, CollectionLiterals off.
+		// UnnamedLocalVariables is on in 2.5, ContractSyntaxV2 off.
 		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: UnnamedLocalVariables\n", true, ""},
 		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: UnnamedLocalVariables\n", false, "LANGUAGE_FEATURE_TOGGLED"},
-		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: CollectionLiterals\n", true, "LANGUAGE_FEATURE_TOGGLED"},
-		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: CollectionLiterals\n", true, ""},
-		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: CollectionLiterals\n// LANGUAGE_FEATURE_TOGGLED_IDENTICAL\n", true, ""},
+		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: ContractSyntaxV2\n", true, "LANGUAGE_FEATURE_TOGGLED"},
+		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: ContractSyntaxV2\n", true, ""},
+		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: ContractSyntaxV2\n// LANGUAGE_FEATURE_TOGGLED_IDENTICAL\n", true, ""},
 		// ExplicitContextArguments is off, but kc turns it on.
 		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: ExplicitContextArguments\n", true, ""},
 		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: ExplicitContextArguments\n", true, ""},
 		// Both off: the variant has them as kc does.
-		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: CollectionLiterals\n// LANGUAGE_FEATURE_TOGGLED: MultiPlatformProjects\n", true, ""},
+		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: ContractSyntaxV2\n// LANGUAGE_FEATURE_TOGGLED: MultiPlatformProjects\n", true, ""},
 		// One on and one off: neither file.
-		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: UnnamedLocalVariables\n// LANGUAGE_FEATURE_TOGGLED: CollectionLiterals\n", true, "LANGUAGE_FEATURE_TOGGLED"},
-		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: UnnamedLocalVariables\n// LANGUAGE_FEATURE_TOGGLED: CollectionLiterals\n", false, "LANGUAGE_FEATURE_TOGGLED"},
-		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: UnnamedLocalVariables\n// LANGUAGE_FEATURE_TOGGLED: CollectionLiterals\n// LANGUAGE_FEATURE_TOGGLED_IDENTICAL\n", true, ""},
+		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: UnnamedLocalVariables\n// LANGUAGE_FEATURE_TOGGLED: ContractSyntaxV2\n", true, "LANGUAGE_FEATURE_TOGGLED"},
+		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: UnnamedLocalVariables\n// LANGUAGE_FEATURE_TOGGLED: ContractSyntaxV2\n", false, "LANGUAGE_FEATURE_TOGGLED"},
+		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: UnnamedLocalVariables\n// LANGUAGE_FEATURE_TOGGLED: ContractSyntaxV2\n// LANGUAGE_FEATURE_TOGGLED_IDENTICAL\n", true, ""},
 		// Features kc turns on and off: both files, with them on and off.
 		{"a.kt", "// LANGUAGE_FEATURE_TOGGLED: EnableNameBasedDestructuringShortForm\n", true, ""},
 		{"a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: EnableNameBasedDestructuringShortForm\n", true, ""},
@@ -192,7 +192,7 @@ func TestLanguageFlags(t *testing.T) {
 		{"diagnostics/tests/a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: EnableNameBasedDestructuringShortForm\n", nil},
 		{"diagnostics/tests/a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: NameBasedDestructuring\n", []string{"-XXLanguage:-NameBasedDestructuring"}},
 		// The default variant of a feature kc can't turn on runs as is.
-		{"diagnostics/tests/a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: CollectionLiterals\n", nil},
+		{"diagnostics/tests/a.disabled.kt", "// LANGUAGE_FEATURE_TOGGLED: ContractSyntaxV2\n", nil},
 		// Companion blocks and extensions, which kc turns on and off.
 		{"diagnostics/tests/a.kt", "// LANGUAGE_FEATURE_TOGGLED: CompanionBlocks\n// LANGUAGE_FEATURE_TOGGLED: CompanionExtensions\n", []string{"-XXLanguage:+CompanionBlocks", "-XXLanguage:+CompanionExtensions"}},
 		{"diagnostics/tests/a.kt", "// LANGUAGE: +CompanionBlocks +CompanionExtensions\n// LANGUAGE: -CompanionBlocks -CompanionExtensions\n", nil},

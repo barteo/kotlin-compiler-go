@@ -503,6 +503,10 @@ type Checker struct {
 	// call with several candidates that resolve only by them (see
 	// csrPlainCandidates).
 	csrArgWants map[syntax.Expr]types.Type
+	// clPlan is how the collection literal being checked as an argument
+	// resolves (see clPlan), if it is passed for a parameter whose type
+	// has the call's variables.
+	clPlan *clPlan
 	// csrArgTails are the simple names that end the branches of a try,
 	// or of an if or a when passed to a call, whose value K2 checks
 	// against the expected type as a call argument (see csrArgTail).
@@ -4488,7 +4492,9 @@ func (c *Checker) inferFun(d *syntax.FunDecl) {
 	}
 	sym.Cyclic = c.u.reentries.Load() > before && sym.Ret.K == types.Invalid
 	c.markPrivateToThis(d, sym.Owner)
-	if d.Operator && d.Ret == nil && !c.hasErrorAt(d.P, "'operator' modifier") {
+	if d.Operator && d.Ret == nil && d.Name == "of" {
+		c.operatorOfReturn(d, sym.Owner, sym.CompanionBlock)
+	} else if d.Operator && d.Ret == nil && !c.hasErrorAt(d.P, "'operator' modifier") {
 		c.operatorReturn(d, sym.Owner)
 	}
 	if d.Property == "" {
@@ -4864,6 +4870,7 @@ func (c *Checker) checkClass(d *syntax.ClassDecl) {
 			}
 		}
 		c.checkCompanionBlocks(d)
+		c.checkOfOverloads(d)
 		for _, dl := range d.Delegated {
 			if dl.Fun != nil {
 				c.checkFun(dl.Fun, d.Sym) // a composable's: see composableDelegated

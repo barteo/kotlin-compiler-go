@@ -52,6 +52,14 @@ const (
 	// CompanionExtensions: companion fun C.f() declares a static
 	// extension of C, called as C.f() (experimental).
 	CompanionExtensions
+	// CollectionLiterals: [a, b] is an expression, a call of the operator
+	// of of its expected type's class, or of a stdlib factory, listOf(a,
+	// b) when there is none (experimental).
+	CollectionLiterals
+	// CollectionLiteralsBasedAnnotationResolution: [a, b] in an
+	// annotation's arguments resolves as a collection literal does, its
+	// stdlib factory before an operator of (experimental).
+	CollectionLiteralsBasedAnnotationResolution
 	// StrictEquals: @EqualityBound(X::class) on the parameter of equals
 	// bounds the values it can equal: its body sees the parameter as an X,
 	// a == b true makes b an X, and comparisons outside the bounds are
@@ -75,6 +83,8 @@ var names = [numFeatures]string{
 	InferThrowableTypeParameterToUpperBound:                  "InferThrowableTypeParameterToUpperBound",
 	CompanionBlocks:                                          "CompanionBlocks",
 	CompanionExtensions:                                      "CompanionExtensions",
+	CollectionLiterals:                                       "CollectionLiterals",
+	CollectionLiteralsBasedAnnotationResolution:              "CollectionLiteralsBasedAnnotationResolution",
 	StrictEquals:                                             "StrictEquals",
 	RichErrors:                                               "RichErrors",
 }
@@ -173,6 +183,11 @@ func (a *Args) CompanionBlocksFlag() {
 // -Xcompanion-blocks-and-extensions.
 func (a *Args) CompanionBlocksAndExtensionsFlag() {
 	a.set = a.set.With(CompanionBlocks, true).With(CompanionExtensions, true)
+}
+
+// CollectionLiteralsFlag takes kotlinc's -Xcollection-literals.
+func (a *Args) CollectionLiteralsFlag() {
+	a.set = a.set.With(CollectionLiterals, true)
 }
 
 // preRelease are the features that, turned on with -XXLanguage, make

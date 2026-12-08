@@ -3525,7 +3525,7 @@ func (p *parser) parsePrimary() Expr {
 		}
 		if t.Kind == RETURN {
 			switch p.tok().Kind {
-			case NL, SEMI, RBRACE, RPAREN, COMMA, ELSE, EOF:
+			case NL, SEMI, RBRACE, RPAREN, RBRACK, COMMA, ELSE, EOF:
 			default:
 				j.X = p.parseExpr()
 			}

@@ -380,15 +380,42 @@ own tests.
   explicit context arguments (`-Xexplicit-context-arguments`, or
   `-XXLanguage:+ExplicitContextArguments`) and context-sensitive
   resolution by the expected type (`-Xcontext-sensitive-resolution`, or
-  `-XXLanguage:+ContextSensitiveResolutionUsingExpectedType`) and
-  strict equality (`-XXLanguage:+StrictEquals`). A `-XXLanguage` that sets a
+  `-XXLanguage:+ContextSensitiveResolutionUsingExpectedType`),
+  strict equality (`-XXLanguage:+StrictEquals`) and collection literals
+  (`-Xcollection-literals`, or `-XXLanguage:+CollectionLiterals` with
+  `+CollectionLiteralsBasedAnnotationResolution`). A `-XXLanguage` that sets a
   feature as it is by default changes nothing; one that turns on any
   other experimental feature, or turns off one that is on, fails the
   compile (`language feature X is not supported`), so the Gradle
   integration hands the module to `kotlinc`. The features `kc` can't
   turn on, whose conformance tests the harness skips:
-  - collection literals (CollectionLiterals, 211 diagnostics tests);
   - multiplatform projects (MultiPlatformProjects, 370).
+
+  Collection literals are checked and compiled as `kotlinc` 2.5 does:
+  `[a, b]` calls the `operator fun of` of its expected type's class, in
+  its companion object or companion block (a Java class's static `of`
+  too), or the standard library's `listOf`, `setOf`, `arrayOf`,
+  `intArrayOf` and the like, by its qualified name; without an expected
+  type, `listOf`. A literal passed to a generic or overloaded call takes
+  its class from the parameter's type, or its type variable's bounds,
+  after the other arguments, and makes a candidate it can't be passed to
+  inapplicable; one in an `if`, `when`, elvis or `try` takes it from the
+  other branches. `operator fun of` and its overloads are checked as
+  `kotlinc` checks them. With
+  `CollectionLiteralsBasedAnnotationResolution` alone, literals in
+  annotation arguments are resolved by their expected type and others are
+  `UNSUPPORTED_FEATURE`. Neither marks the classes pre-release. The checks
+  differ from `kotlinc`'s in these shapes:
+  - A contract's smart cast inside a literal argument doesn't reach the
+    call's later arguments, `f([checkList(y)], y.size)`.
+  - An empty literal in the result of a lambda nested in another,
+    `id(id { [] })` for a `() -> Set<Int>`, isn't inferred.
+  - A type variable that both a literal and a lambda's parameter take,
+    `foo([""]) { x -> x.impl() }` for a `MyList<CharSequence>`, is fixed
+    to the expected type, `MyList<CharSequence>`, rather than to the
+    literal's `MyList<String>`, before the lambda is checked.
+  - A `when`'s literal branch takes its class from the branches before
+    it, not all of them.
 
   Companion blocks and companion extensions (`-Xcompanion-blocks`,
   `-Xcompanion-blocks-and-extensions`, or `-XXLanguage:+CompanionBlocks`

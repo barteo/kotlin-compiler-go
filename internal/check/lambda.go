@@ -2759,6 +2759,12 @@ func kcallable(t types.Type) bool {
 }
 
 func (c *Checker) lambdasFit(cd *candidate, x *syntax.Call) bool {
+	if x.CL && x.Operator {
+		// kotlinc resolves the operator of a collection literal in fewer
+		// stages, taking its overloads to agree on their parameter
+		// types: their lambdas don't choose between them.
+		return true
+	}
 	for i, a := range x.Args {
 		if l, ok := a.(*syntax.Lambda); ok {
 			if p := cd.sys.apply(cd.params[i]); !c.lambdaFits(l, p) || !c.lambdaMayBe(cd, l, p) || !c.declaredParamsFit(cd.sys, l, p) {
@@ -4680,6 +4686,9 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 				// A callable reference it ends with is K2's inapplicable
 				// candidate: runLike { ::callable } for a String.
 				c.assignable(bt, captured(bt, ret, rr), resultPos(l), "INAPPLICABLE_CANDIDATE")
+			} else if lit := c.tailCL(l); lit != nil && c.clMismatch(lit, captured(bt, ret, rr)) {
+				// A collection literal's elements are reported, as the
+				// arguments of its operator of.
 			} else {
 				c.resultAssignable(l, bt, captured(bt, ret, rr), resultPos(l), resultMismatch(l))
 			}

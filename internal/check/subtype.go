@@ -864,7 +864,15 @@ func (c *Checker) joinArgs(a, b types.Type, depth int) types.Type {
 				args[i] = types.Arg{V: types.Star}
 			}
 		case x.V != types.Star && y.V != types.Star && x.V != types.In && y.V != types.In && (depth < 1 || covariant && depth < 3):
-			t := c.commonSuper(x.T.NonNull(), y.T.NonNull(), depth+1)
+			var t types.Type
+			if xn, yn := x.T.NonNull(), y.T.NonNull(); covariant && isBuiltin(xn) && isBuiltin(yn) && xn.K != types.Range && yn.K != types.Range && xn != yn {
+				// Two built-in value types, as a covariant parameter's
+				// arguments, join as at the top: Set<Comparable<*> &
+				// Serializable> of Set<Int> and Set<String>.
+				t = c.builtinJoin(xn, yn)
+			} else {
+				t = c.commonSuper(xn, yn, depth+1)
+			}
 			switch {
 			case x.T.NonNull().K == types.Nothing:
 				// Pair<String, Nothing?> and Pair<String, String> give

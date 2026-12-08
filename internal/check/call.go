@@ -593,6 +593,16 @@ type candidate struct {
 	// parameter once the arguments' constraints are in the system: K2's
 	// NO_CONTEXT_ARGUMENT, of CheckContextArguments after CheckArguments.
 	noCtx bool
+	// cl are the types and systems of the collection literals passed for
+	// parameters whose types are not variables, by argument, as checked
+	// for this candidate (see clCandidates), and clFailed is set when one
+	// of them resolves to nothing or is wrong. base is sys before
+	// constrain, and longLits constrain's, for checking the candidate
+	// again with a literal checked again (see clRecheck).
+	cl       map[int]clArgRes
+	clFailed bool
+	base     *system
+	longLits bool
 }
 
 // args checks call arguments against the parameter types of cl (nil: no
@@ -1470,7 +1480,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	plain := !single && !anyGeneric(byArity)
 	ts := make([]types.Type, len(x.Args))
 	var partials []*system
-	var lambdas, atoms []int
+	var lambdas, atoms, clArgs []int
 	was := c.argLambdaNarrows(x)
 	if len(was) > 0 {
 		defer c.endUnstable(was)
@@ -1505,6 +1515,14 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			// persistentMarkers = remember { { ... } }, whose lambda has
 			// the parameter's receiver.
 			ts[i] = c.value(a, p)
+			continue
+		}
+		if c.clArg(a) != nil {
+			// A collection literal, which resolves by each candidate's
+			// parameter type (see clCandidates), or by its variable's
+			// bounds (see clAtom).
+			clArgs = append(clArgs, i)
+			ts[i] = types.InvalidType
 			continue
 		}
 		if _, ok := c.csrAtomArg(a); ok {
@@ -1556,6 +1574,10 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		ts[i] = c.value(a, noWant)
 	}
 
+	probed := len(clArgs) > 0 && !single
+	if len(clArgs) > 0 {
+		c.clCandidates(x, cs, clArgs, probed)
+	}
 	if len(atoms) > 0 && !single {
 		var ok bool
 		if cs, ok = c.csrCandidates(x, cs, ts, &atoms); !ok {
@@ -1571,7 +1593,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		c.noFittingContext(x, best, noCtx)
 	} else {
 		for i, t := range ts {
-			if _, lambda := x.Args[i].(*syntax.Lambda); t.K == types.Invalid && !lambda && !slices.Contains(atoms, i) {
+			if _, lambda := x.Args[i].(*syntax.Lambda); t.K == types.Invalid && !lambda && !slices.Contains(atoms, i) && !slices.Contains(clArgs, i) {
 				return types.InvalidType
 			}
 		}
@@ -1706,6 +1728,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		if best == nil && len(match) == 0 {
 			if best = c.failedBest(cs, x, ts, partials); best != nil {
 				// Its errors, as a single candidate's.
+				if probed {
+					c.clRecheck(best, x)
+				}
 				best.isolate = !delegateCall(x)
 				c.constrain(best, x, ts, partials, false)
 				c.noFittingContext(x, best, noCtx)
@@ -1719,6 +1744,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 					names[i] = "lambda"
 				}
 			}
+			c.clOuterFailed(x, cs, clArgs)
 			if len(match) == 0 {
 				c.errorf(x.P, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes (%s)", len(cs), name, strings.Join(names, ", "))
 			} else if c.finishCSRPartials(partials) {
@@ -1734,6 +1760,18 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			}
 			return types.InvalidType
 		}
+	}
+	if probed && best.base != nil && len(best.cl) > 0 {
+		// The chosen candidate's literals, checked again as its own,
+		// with their errors (see clCandidates).
+		c.clRecheck(best, x)
+		best.sys, best.pre, best.failedArgs = best.base.clone(), nil, nil
+		mark := c.markStubCons()
+		c.constrain(best, x, ts, partials, best.longLits)
+		best.stubCons = c.takeStubCons(mark)
+	}
+	for i, r := range best.cl {
+		ts[i] = r.t
 	}
 	c.restoreStubCons(best.stubCons)
 	for i, a := range x.Args {
@@ -1777,6 +1815,11 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	params := best.params
 	for _, i := range atoms {
 		sys.csrAtoms = append(sys.csrAtoms, csrAtom{x.Args[i].(*syntax.Ident), params[i], syntax.Expr(x) == c.csrComparedCall})
+	}
+	for _, i := range clArgs {
+		if clDeferred(params[i]) {
+			sys.clAtoms = append(sys.clAtoms, clAtom{x.Args[i].(*syntax.Call), params[i], c.state})
+		}
 	}
 	for _, i := range lambdas {
 		l := x.Args[i].(*syntax.Lambda)
@@ -1951,6 +1994,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			want := captured(a.Type(), params[i], pt)
 			if w, ok := secondCapture(a.Type(), params[i], want, capts); ok {
 				c.errorf(syntax.StartPos(a), "ARGUMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", a.Type(), w)
+				continue
+			}
+			if lit := c.clArg(a); lit != nil && c.clMismatch(lit, want) {
 				continue
 			}
 			n := len(c.errs)
@@ -3654,6 +3700,9 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 	for _, p := range partials {
 		cd.sys.merge(p.clone())
 	}
+	for _, r := range cd.cl {
+		cd.sys.merge(r.sys.clone())
+	}
 	switch {
 	case cd.f.Name == "<init>" && cd.f.Owner != nil:
 		cd.sys.markInvRet(cd.sub.Apply(cd.f.Owner.This()))
@@ -3679,6 +3728,9 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 	}
 	for i, t := range ts {
 		p := cd.params[i]
+		if r, ok := cd.cl[i]; ok {
+			t = r.t
+		}
 		if cd.param(i).NoInfer && p.HasVars() {
 			// A @NoInfer parameter's argument adds no constraint, an
 			// integer literal's neither: it is checked against the type
@@ -4004,7 +4056,11 @@ func (c *Checker) applicable(cs []*candidate, x *syntax.Call, ts []types.Type, p
 	var out []*candidate
 	for _, cd := range cs {
 		// Each attempt starts from a fresh copy of the candidate.
-		try := &candidate{callee: cd.callee, sub: cd.sub, params: cd.params, sys: cd.sys.clone(), sams: cd.sams, susps: cd.susps}
+		if cd.clFailed {
+			continue
+		}
+		try := &candidate{callee: cd.callee, sub: cd.sub, params: cd.params, sys: cd.sys.clone(), sams: cd.sams, susps: cd.susps,
+			cl: cd.cl, base: cd.sys, longLits: longLits}
 		mark := c.markStubCons()
 		c.constrain(try, x, ts, partials, longLits)
 		// What a candidate records doesn't count for the others: B<T>'s
