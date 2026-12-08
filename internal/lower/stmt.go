@@ -210,7 +210,8 @@ func (l *lowerer) stmtModifiers(n psi.NodeRef) (as []syntax.Annotation, m syntax
 // operand, where a statement's leading annotations end up in psi.
 var leftOperandKinds = map[psi.Kind]bool{
 	psi.KindBINARY_EXPRESSION: true, psi.KindBINARY_WITH_TYPE: true, psi.KindIS_EXPRESSION: true,
-	psi.KindDOT_QUALIFIED_EXPRESSION: true, psi.KindSAFE_ACCESS_EXPRESSION: true, psi.KindCALL_EXPRESSION: true,
+	psi.KindDOT_QUALIFIED_EXPRESSION: true, psi.KindSAFE_ACCESS_EXPRESSION: true,
+	psi.KindERROR_SAFE_ACCESS_EXPRESSION: true, psi.KindCALL_EXPRESSION: true,
 	psi.KindARRAY_ACCESS_EXPRESSION: true, psi.KindPOSTFIX_EXPRESSION: true,
 	psi.KindCALLABLE_REFERENCE_EXPRESSION: true, psi.KindCLASS_LITERAL_EXPRESSION: true,
 }

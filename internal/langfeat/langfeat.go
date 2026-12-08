@@ -60,6 +60,10 @@ const (
 	// annotation's arguments resolves as a collection literal does, its
 	// stdlib factory before an operator of (experimental).
 	CollectionLiteralsBasedAnnotationResolution
+	// RichErrors: error classes and objects, error class E, the union
+	// types of a value and errors, String | E, and the error-safe call,
+	// x|.f() (experimental, test-only: no flag but -XXLanguage).
+	RichErrors
 	numFeatures
 )
 
@@ -76,6 +80,7 @@ var names = [numFeatures]string{
 	CompanionExtensions:                                      "CompanionExtensions",
 	CollectionLiterals:                                       "CollectionLiterals",
 	CollectionLiteralsBasedAnnotationResolution:              "CollectionLiteralsBasedAnnotationResolution",
+	RichErrors: "RichErrors",
 }
 
 // String is kotlinc's name of the feature.
@@ -183,7 +188,7 @@ func (a *Args) CollectionLiteralsFlag() {
 // kotlinc 2.5 write pre-release binaries (LanguageFeature's
 // forcesPreReleaseBinaries before its forcesPreReleaseBinariesBefore
 // version): it warns of them.
-var preRelease = map[string]bool{"CompanionExtensions": true}
+var preRelease = map[string]bool{"CompanionExtensions": true, "RichErrors": true}
 
 // Set applies the -XXLanguage values and returns the features' state.
 // kotlinc warns of a value without + or - and of an unknown feature, and

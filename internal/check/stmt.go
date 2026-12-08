@@ -1559,6 +1559,12 @@ func (c *Checker) forIterator(s *syntax.For, t types.Type) types.Type {
 		}
 		return t
 	}
+	if t.IsUnion() {
+		// As kotlinc, a loop over a union is one over a nullable
+		// value of its primary type.
+		prim, _ := types.UnionParts(t)
+		t = prim.Nullable()
+	}
 	if iter, _ := c.operatorMember(t.NonNull(), "iterator"); iter == nil {
 		if _, vt, ok := c.scope.lookup("iterator"); ok && vt.IsExtFunc() && vt.A.Len() == 2 && c.subtype(t, vt.A.Get(0).T) {
 			// A local iterator of a function type with a receiver, as

@@ -111,7 +111,12 @@ func TestPathSkip(t *testing.T) {
 		{"diagnostics/", "tests/collectionLiterals/stdlibTypes/list.kt", "", ""},
 		// kc turns ContextSensitiveResolutionUsingExpectedType on.
 		{"diagnostics/", "tests/contextSensitiveResolutionUsingExpectedType/enum.kt", "", ""},
-		{"diagnostics/", "tests/richErrors/basic.kt", "", "LANGUAGE +RichErrors (directory)"},
+		// kc turns RichErrors on, and its tests' ALLOW_KOTLIN_PACKAGE
+		// (kotlin.RichError) with it; the directive's other tests are
+		// skipped.
+		{"diagnostics/", "tests/richErrors/basic.kt", "", ""},
+		{"diagnostics/", "tests/richErrors/basic.kt", "// ALLOW_KOTLIN_PACKAGE\n", ""},
+		{"diagnostics/", "tests/other.kt", "// ALLOW_KOTLIN_PACKAGE\n", "ALLOW_KOTLIN_PACKAGE"},
 		{"diagnostics/", "tests/strictEquals/enabled/a.kt", "", "LANGUAGE +StrictEquals (directory)"},
 		{"diagnostics/", "tests/strictEquals/disabled/a.kt", "// LANGUAGE: -StrictEquals\n", ""},
 		{"diagnostics/", "tests/multiplatform/a.kt", "", "LANGUAGE +MultiPlatformProjects (directory)"},
@@ -143,6 +148,36 @@ func TestPathSkip(t *testing.T) {
 		test.root = tt.root
 		if got := commonSkip(test); got != tt.skip {
 			t.Errorf("%d: %s%s skips for %q, want %q", i, tt.root, tt.path, got, tt.skip)
+		}
+	}
+}
+
+// The tests that run with -Xallow-kotlin-package: those of the
+// directive that turn on a feature kc sets, and the directory the test
+// infrastructure gives it to.
+func TestAllowsKotlinPackage(t *testing.T) {
+	tests := []struct {
+		path, directive string
+		want            bool
+	}{
+		{"tests/richErrors/basic.kt", "// ALLOW_KOTLIN_PACKAGE\n", true},
+		{"tests/richErrors/basic.kt", "", false},
+		{"tests/other.kt", "// ALLOW_KOTLIN_PACKAGE\n", false},
+		{"tests/withAllowedKotlinPackage/a.kt", "", true},
+	}
+	dir := t.TempDir()
+	for _, tt := range tests {
+		path := filepath.Join(dir, "t.kt")
+		if err := os.WriteFile(path, []byte(tt.directive+"fun f() {}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		test, err := readTest(path, tt.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		test.root = "diagnostics/"
+		if got := allowsKotlinPackage(test); got != tt.want {
+			t.Errorf("%s with %q: %v, want %v", tt.path, tt.directive, got, tt.want)
 		}
 	}
 }

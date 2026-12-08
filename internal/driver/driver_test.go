@@ -320,6 +320,7 @@ func flagOptions(opts *Options, flags []string) {
 	opts.JVMDefaultCompat = !opts.NoJVMDefault && !slices.Contains(flags, "-jvm-default=no-compatibility")
 	opts.Debug = slices.Contains(flags, "-Xdebug")
 	opts.JvmExposeBoxed = slices.Contains(flags, "-Xjvm-expose-boxed")
+	opts.AllowKotlinPackage = slices.Contains(flags, "-Xallow-kotlin-package")
 	if i := slices.Index(flags, "-jvm-target"); i >= 0 && i+1 < len(flags) {
 		opts.JVMTarget = flags[i+1]
 	}

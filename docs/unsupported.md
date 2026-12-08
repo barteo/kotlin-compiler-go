@@ -390,7 +390,6 @@ own tests.
   integration hands the module to `kotlinc`. The features `kc` can't
   turn on, whose conformance tests the harness skips:
   - strict equality (StrictEquals, `@EqualityBound`, 59);
-  - rich errors (RichErrors, 15);
   - multiplatform projects (MultiPlatformProjects, 370).
 
   Collection literals are checked and compiled as `kotlinc` 2.5 does:
@@ -442,6 +441,30 @@ own tests.
   - A nested class whose companion object is deprecated with level
     `HIDDEN` and whose constructors aren't visible doesn't give way to a
     class of the same name outside.
+
+  Rich errors (`-XXLanguage:+RichErrors`; `kotlinc` 2.5 marks the
+  feature test-only, has no `-X` flag for it, and takes the
+  `-XXLanguage` only with `-Dkotlinc.test.allow.testonly.language.features=true`)
+  are checked as `kotlinc` 2.5 checks them: `error class` and
+  `error object` extend `kotlin.RichError`, union types `T | E1 | E2`
+  (with `kotlin.NonError`) resolve, flatten and subtype as kotlinc's,
+  and `|.` calls a member of a union's non-error type. Like `kotlinc`'s
+  conformance tests, a program must declare `kotlin.RichError` itself
+  (`-Xallow-kotlin-package`), as the standard library doesn't yet. An
+  error class or object compiles as a class that extends it, marked
+  pre-release. `kotlinc`'s JVM backend fails on a union type in a
+  declaration's signature (it can't write it in metadata), and `kc`
+  rejects one too, with an error of its own if there are no others.
+  Without the flag, `kc` reports `UNSUPPORTED_FEATURE` where `kotlinc`
+  does: on the `error` modifier, a union type and `|.`. The checks differ
+  from `kotlinc`'s in these shapes:
+  - `UNSAFE_CALL` and the related errors on a union-typed receiver have
+    the messages of a nullable receiver, not `kotlinc`'s union wording.
+  - A misplaced `error` in an expression (`val x = error object {}`)
+    reports only the syntax error, without `kotlinc`'s
+    `UNRESOLVED_REFERENCE` (`errorModifierApplicability`).
+  - `forbiddenNonErrorUsage`, the one conformance test that needs
+    multiplatform modules (`dependsOn`), isn't run.
 
   Context-sensitive resolution differs from `kotlinc`'s in these
   shapes (the conformance tests' gaps are listed in `bench/results/`):

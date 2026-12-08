@@ -1899,11 +1899,26 @@ func (c *Checker) findClassifier1(name string) classifier {
 			return classifier{alias: a}
 		}
 	}
+	// The program's own classes in a default-imported package, as
+	// kotlin.RichError of a program compiled with -Xallow-kotlin-package.
+	for _, pkg := range defaultPackages {
+		if p := c.u.Pkgs[pkg]; p != nil && p != c.pkg && !c.renamedAway(p.Name, name) {
+			if cls, ok := p.Classes[name]; ok && visible(classifier{cls: cls}) {
+				return classifier{cls: cls}
+			}
+			if a, ok := p.Aliases[name]; ok && visible(classifier{alias: a}) {
+				return classifier{alias: a}
+			}
+		}
+	}
 	if cls := c.extClass(name); cls != nil && visible(classifier{cls: cls}) {
 		return classifier{cls: cls}
 	}
 	if a := c.extAlias(name); a != nil {
 		return classifier{alias: a}
+	}
+	if name == "NonError" && c.richErrors() && !c.renamedAway("kotlin", name) {
+		return classifier{cls: c.nonErrorClass()}
 	}
 	return hidden
 }

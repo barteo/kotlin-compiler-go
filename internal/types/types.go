@@ -203,6 +203,10 @@ func (t Type) String() string {
 		s = t.RangeElem().String() + "Progression"
 	case TypeParam, TypeVar:
 		s = t.Param().Name
+		if t.Param().Union && (t.N || t.P) {
+			// The primary type is nullable: String? | E.
+			return unionString(t.Param().Bounds[0].Nullable(), t.Param().Bounds[1:])
+		}
 		if t.N && t.Param().Intersection {
 			s = "(" + s + ")"
 		}
@@ -217,6 +221,22 @@ func (t Type) String() string {
 		s += "?"
 	}
 	return s
+}
+
+// UnionString renders the union type of primary type prim and errors errs
+// as kotlinc does: String? | E1 | E2, (() -> Unit)? | E.
+func UnionString(prim Type, errs []Type) string { return unionString(prim, errs) }
+
+func unionString(prim Type, errs []Type) string {
+	parts := make([]string, 0, 1+len(errs))
+	for _, t := range append([]Type{prim}, errs...) {
+		s := t.String()
+		if t.IsFunc() && t.N && !t.P {
+			s = "(" + strings.TrimSuffix(s, "?") + ")?"
+		}
+		parts = append(parts, s)
+	}
+	return strings.Join(parts, " | ")
 }
 
 // Wider returns the result type of arithmetic on two numeric types: the
@@ -1164,6 +1184,9 @@ type ClassSym struct {
 	Unseen  map[string]bool
 	Final   bool // can't be subclassed
 	Private bool // not public
+	// ErrorClass is set on an error class or object of rich errors,
+	// error class E, which extends kotlin.RichError.
+	ErrorClass bool
 	// PackagePrivate is set, with Private, on a Java class of package
 	// visibility, which only code in its package sees, as its
 	// package-private members.
