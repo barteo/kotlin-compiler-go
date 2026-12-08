@@ -141,6 +141,8 @@ const (
 	AND         // &&
 	OR          // ||
 	AMP         // &, in T & Any
+	BAR         // |, in a union type, String | E
+	ERROR_DOT   // |., an error-safe call
 	NOT         // !
 	NOT_IN      // !in
 	NOT_IS      // !is
@@ -171,7 +173,7 @@ var kindNames = [...]string{
 	ARROW: "->", RANGE: "..", RANGE_LT: "..<", PLUS: "+", MINUS: "-", STAR: "*", SLASH: "/",
 	PERCENT: "%", INC: "++", DEC: "--", ASSIGN: "=", PLUS_EQ: "+=", MINUS_EQ: "-=", STAR_EQ: "*=",
 	SLASH_EQ: "/=", PERCENT_EQ: "%=", EQ: "==", NE: "!=", LT: "<", GT: ">", LE: "<=", GE: ">=",
-	AND: "&&", OR: "||", AMP: "&", NOT: "!", NOT_IN: "!in", NOT_IS: "!is", AS_SAFE: "as?",
+	AND: "&&", OR: "||", AMP: "&", BAR: "|", ERROR_DOT: "|.", NOT: "!", NOT_IN: "!in", NOT_IS: "!is", AS_SAFE: "as?",
 	EQ_EQ_EQ: "===", NOT_EQ_EQ: "!==", COLON_COLON: "::", AT: "@", LABEL: "label", UNTIL: "until", DOWN_TO: "downTo", STEP: "step",
 }
 

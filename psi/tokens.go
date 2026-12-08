@@ -147,13 +147,13 @@ var (
 	operationTokens = newSet(KindAS_KEYWORD, KindAS_SAFE, KindIS_KEYWORD, KindIN_KEYWORD, KindDOT,
 		KindPLUSPLUS, KindMINUSMINUS, KindEXCLEXCL, KindMUL, KindPLUS, KindMINUS, KindEXCL, KindDIV, KindPERC,
 		KindLT, KindGT, KindLTEQ, KindGTEQ, KindEQEQEQ, kExclEqEqEq, KindEQEQ, KindEXCLEQ, KindANDAND,
-		KindOROR, KindSAFE_ACCESS, KindELVIS, KindRANGE, KindRANGE_UNTIL, KindEQ, KindMULTEQ, KindDIVEQ,
+		KindOROR, KindSAFE_ACCESS, KindERROR_SAFE_ACCESS, KindELVIS, KindRANGE, KindRANGE_UNTIL, KindEQ, KindMULTEQ, KindDIVEQ,
 		KindPERCEQ, KindPLUSEQ, KindMINUSEQ, KindNOT_IN, KindNOT_IS, KindIDENTIFIER)
 
 	augmentedAssignments  = newSet(KindPLUSEQ, KindMINUSEQ, KindMULTEQ, KindPERCEQ, KindDIVEQ)
 	allAssignments        = newSet(KindEQ, KindPLUSEQ, KindMINUSEQ, KindMULTEQ, KindPERCEQ, KindDIVEQ)
 	incrementAndDecrement = newSet(KindPLUSPLUS, KindMINUSMINUS)
-	qualifiedAccess       = newSet(KindDOT_QUALIFIED_EXPRESSION, KindSAFE_ACCESS_EXPRESSION)
+	qualifiedAccess       = newSet(KindDOT_QUALIFIED_EXPRESSION, KindSAFE_ACCESS_EXPRESSION, KindERROR_SAFE_ACCESS_EXPRESSION)
 )
 
 // isKeywordToken reports whether k is a KtKeywordToken, and isSoftKeyword

@@ -128,7 +128,7 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 			return u
 		}
 		l.unexpected(op)
-	case psi.KindDOT_QUALIFIED_EXPRESSION, psi.KindSAFE_ACCESS_EXPRESSION:
+	case psi.KindDOT_QUALIFIED_EXPRESSION, psi.KindSAFE_ACCESS_EXPRESSION, psi.KindERROR_SAFE_ACCESS_EXPRESSION:
 		return l.qualified(n)
 	case psi.KindCALL_EXPRESSION:
 		return l.call(n)
@@ -531,17 +531,18 @@ func (l *lowerer) qualified(n psi.NodeRef) syntax.Expr {
 		l.failAt(l.end(n), "expected a name")
 	}
 	safe := n.NumericKind() == psi.KindSAFE_ACCESS_EXPRESSION
+	errorSafe := n.NumericKind() == psi.KindERROR_SAFE_ACCESS_EXPRESSION
 	x := l.expr(ops[0])
 	sel := ops[1]
 	var dot syntax.Pos
-	for _, k := range []psi.Kind{psi.KindDOT, psi.KindSAFE_ACCESS} {
+	for _, k := range []psi.Kind{psi.KindDOT, psi.KindSAFE_ACCESS, psi.KindERROR_SAFE_ACCESS} {
 		if d := child(n, k); d.Valid() {
 			dot = l.pos(d)
 		}
 	}
 	member := func(name psi.NodeRef) *syntax.Member {
 		m := l.memberExpr(x, name, safe)
-		m.Dot = dot
+		m.Dot, m.ErrorSafe = dot, errorSafe
 		return m
 	}
 	switch sel.NumericKind() {
@@ -556,7 +557,7 @@ func (l *lowerer) qualified(n psi.NodeRef) syntax.Expr {
 			}
 			return l.callOn(member(callee), l.typeArgsOf(sel), sel)
 		default:
-			if safe || callee.NumericKind() != psi.KindPARENTHESIZED && !l.recovering {
+			if safe || errorSafe || callee.NumericKind() != psi.KindPARENTHESIZED && !l.recovering {
 				break
 			}
 			// r.(f)(args) is (f)(r, args), as are r.if (c) f else g() and

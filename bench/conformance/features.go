@@ -53,6 +53,7 @@ var kcFeatures = map[string]bool{
 	"CompanionBlocks":                                          true,
 	"CompanionExtensions":                                      true,
 	"StrictEquals":                                             true,
+	"RichErrors":                                               true,
 }
 
 // kcToggles reports whether kc can set the LANGUAGE directive's value f,
@@ -162,4 +163,16 @@ func pathSkip(t *test) string {
 		}
 	}
 	return ""
+}
+
+// allowsKotlinPackage reports whether t runs with -Xallow-kotlin-package:
+// its ALLOW_KOTLIN_PACKAGE directive lets its files declare the kotlin
+// package, as the rich errors tests' kotlin.RichError. The directive's
+// other tests are skipped (commonSkip): only those that also turn on a
+// feature kc sets (languageFlags) run. The test infrastructure gives the
+// directive to the tests of withAllowedKotlinPackage/ too
+// (BaseDiagnosticConfiguration.kt's forTestsMatching).
+func allowsKotlinPackage(t *test) bool {
+	return t.has("ALLOW_KOTLIN_PACKAGE") && len(languageFlags(t)) > 0 ||
+		strings.HasPrefix(t.testDataPath(), "diagnostics/tests/withAllowedKotlinPackage/")
 }

@@ -457,6 +457,9 @@ func (c *Checker) reifiedTypes(pos syntax.Pos, f *types.FunSym, sub types.Subst,
 		switch {
 		case tp.Reified && len(written) == len(f.TypeParams) && written[i].Type != nil && written[i].Type.And != nil:
 			c.errorf(written[i].P, "DEFINITELY_NON_NULLABLE_AS_REIFIED", "cannot use definitely-non-nullable type as a reified type argument")
+		case tp.Reified && (t.IsUnion() || t.K == types.Class && t.C == c.u.nonError && t.C != nil):
+			// A union type, String | E, or NonError has no class.
+			c.errorf(pos, "REIFIED_TYPE_FORBIDDEN_SUBSTITUTION", "cannot use '%s' as reified type parameter", t)
 		case tp.Reified && t.IsParam() && !t.Param().Reified && c.reifiedDeprecated(pos, tp.Name, t):
 		case tp.Reified && c.reifiedIntersection(pos, tp.Name, t):
 		case tp.Reified && t.IsParam() && !t.Param().Reified:

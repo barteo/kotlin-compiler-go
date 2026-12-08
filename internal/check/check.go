@@ -82,6 +82,11 @@ type Universe struct {
 	notMultiplatform bool
 	// jvmExposeBoxed is Options.JvmExposeBoxed.
 	jvmExposeBoxed bool
+	// kotlinPackage is Options.KotlinPackage.
+	kotlinPackage bool
+	// nonError is kotlin.NonError of rich errors: see nonErrorClass.
+	nonError     *types.ClassSym
+	nonErrorOnce sync.Once
 	// features is Options.Features.
 	features langfeat.Set
 	// eqBounds caches each class's equality bound (see classBound), and
@@ -216,6 +221,14 @@ type loopCtx struct {
 
 // Checker checks one file. Only one goroutine uses a Checker at a time.
 type Checker struct {
+	// errorSafeErrs are the error types of the union receivers of
+	// error-safe calls, x|.f(), which their results take (see
+	// errorSafeResult).
+	errorSafeErrs map[*syntax.Member][]types.Type
+	// unresolvedBounds are the type parameters whose bounds resolveBounds
+	// hasn't resolved yet, which a union type's component takes for
+	// bounded by an error, as kotlinc does (nonRichError).
+	unresolvedBounds map[*types.TypeParamSym]bool
 	// inBlock is set for resolveFun and resolveProp to declare a
 	// member of a companion block, its owner's static member (see
 	// companion.go), which they take and clear.
@@ -1390,6 +1403,10 @@ type Options struct {
 	// that @JvmExposeBoxed could expose is exposed, as if its class had
 	// the annotation, and those it can't are left as they are.
 	JvmExposeBoxed bool
+	// KotlinPackage reports a file in the kotlin package or one of its
+	// subpackages, as kotlinc's KOTLIN_PACKAGE_USAGE without
+	// -Xallow-kotlin-package: only the standard library may declare them.
+	KotlinPackage bool
 	// Features are the language features turned on or off by kotlinc's
 	// -XXLanguage and the experimental features' flags; zero is Kotlin
 	// 2.5's defaults.
@@ -1429,6 +1446,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 	for _, c := range checked {
 		c.checkClashes()
 	}
+	unionSignatures(checked)
 
 	if r, ok := rec.(PhaseRecorder); ok {
 		r.Bodies()
@@ -1564,8 +1582,9 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 // backendErrorPrefixes start the messages of the errors that kotlinc's
 // JVM backend reports (JvmBackendErrors): CONFLICTING_JVM_DECLARATIONS,
 // CONFLICTING_INHERITED_JVM_DECLARATIONS, ACCIDENTAL_OVERRIDE,
-// DUPLICATE_CLASS_NAMES and PRIVATE_TYPE_USED_IN_NON_PRIVATE_INLINE_FUNCTION_ERROR.
-var backendErrorPrefixes = []string{"platform declaration clash", "inherited platform declarations clash", "accidental override", "duplicate JVM class name", "private type '"}
+// DUPLICATE_CLASS_NAMES and PRIVATE_TYPE_USED_IN_NON_PRIVATE_INLINE_FUNCTION_ERROR,
+// and the failure on a union type in a signature (unionSignatures).
+var backendErrorPrefixes = []string{"platform declaration clash", "inherited platform declarations clash", "accidental override", "duplicate JVM class name", "private type '", unionSignatureMsg}
 
 // dropBackendErrors returns a module's errors without those of kotlinc's
 // JVM backend if there are others: kotlinc doesn't run its backend on a
@@ -1626,7 +1645,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 		aliasFile: map[*types.AliasSym]*Checker{}, noJVMDefault: lib.NoJVMDefault, jvmDefaultCompat: lib.JVMDefaultCompat, parcelize: lib.Parcelize, serialization: lib.Serialization,
 		compose: lib.Compose, serialInterfaces: map[*syntax.ClassDecl]bool{}, optIns: lib.OptIns, metro: lib.MetroPlan, partial: opts.Signatures,
 		extraWarnings: opts.ExtraWarnings, experimentalWarnings: opts.ExperimentalWarnings,
-		explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, jvmExposeBoxed: opts.JvmExposeBoxed, features: opts.Features, returnValues: opts.ReturnValues, jvmTarget: max(int(opts.JVMTarget), 52), noJVMTarget: opts.NoJVMTarget}
+		explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, jvmExposeBoxed: opts.JvmExposeBoxed, kotlinPackage: opts.KotlinPackage, features: opts.Features, returnValues: opts.ReturnValues, jvmTarget: max(int(opts.JVMTarget), 52), noJVMTarget: opts.NoJVMTarget}
 	u.lookups, _ = rec.(LookupRecorder)
 	if o, ok := rec.(lookupOptOut); ok && !o.RecordsLookups() {
 		u.lookups = nil
@@ -1923,6 +1942,9 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 	if ref.Redundant != (syntax.Pos{}) && a == nil {
 		// As kotlinc, not A?? of a typealias, whose A? is.
 		c.warnf(ref.Redundant, "REDUNDANT_NULLABLE", "redundant '?'")
+	}
+	if ref.Union != nil {
+		return c.resolveUnion(ref)
 	}
 	if ref.And != nil {
 		return c.defNotNull(ref)
@@ -2476,6 +2498,13 @@ func (c *Checker) resolveBounds(decls []*syntax.TypeParam) {
 	savedDNN := c.boundDefNotNull
 	c.boundDefNotNull = &dnn
 	refs := map[*syntax.TypeParam][]*syntax.TypeRef{} // the TypeRef of each bound in Bounds
+	if savedUnresolved := c.unresolvedBounds; c.richErrors() {
+		c.unresolvedBounds = map[*types.TypeParamSym]bool{}
+		for _, d := range decls {
+			c.unresolvedBounds[d.Sym] = true
+		}
+		defer func() { c.unresolvedBounds = savedUnresolved }()
+	}
 	for _, d := range decls {
 		d.Sym.Bounds = nil
 		for _, ref := range d.Bounds {
@@ -2493,6 +2522,7 @@ func (c *Checker) resolveBounds(decls []*syntax.TypeParam) {
 			}
 			c.boundRefs[d] = refs[d]
 		}
+		delete(c.unresolvedBounds, d.Sym)
 	}
 	// A parameter can't be bounded by itself, T : T or E : E & Any, or
 	// through others, T : U, U : T, through any of their bounds. kotlinc
@@ -2732,7 +2762,7 @@ func (c *Checker) declareClass(d *syntax.ClassDecl, name string, outer *types.Cl
 		Interface: d.Interface || d.Annotation, Abstract: d.Abstract || d.Interface || d.Annotation || d.Sealed,
 		Final:  d.Object || d.Enum || !d.Open && !d.Abstract && !d.Interface && !d.Sealed,
 		Object: d.Object, Outer: outer, Nested: map[string]*types.ClassSym{}, Aliases: map[string]*types.AliasSym{}, Sealed: d.Sealed,
-		File: c.file.Class()}
+		File: c.file.Class(), ErrorClass: d.Error && !d.Interface && !d.Annotation && !d.Enum}
 	if d.Annotation {
 		sym.Retention, sym.Targets = declaredAnnotation(&d.Modifiers)
 		sym.TargetsKnown, sym.TargetsRead = true, true
@@ -3965,6 +3995,10 @@ func (c *Checker) defNotNull(ref *syntax.TypeRef) types.Type {
 		c.errorf(ref.P, "INCORRECT_LEFT_COMPONENT_OF_INTERSECTION", "intersection types are supported only for definitely non-nullable types: left part must be a type parameter with nullable bounds")
 	}
 	switch {
+	case badLeft && !badRight && !nullable && ref.Left == nil && t.IsParam() && !t.N && !t.D && !t.IsIntersection() && !t.IsUnion():
+		// E & Any of an E bounded by a non-null type: an error, but
+		// still a type, as K2's, whose uses are checked: E.
+		return t.NonNull()
 	case badLeft || badRight || t.K == types.Invalid || and.K == types.Invalid:
 		return types.InvalidType
 	case nullable:
@@ -4589,6 +4623,9 @@ func (c *Checker) checkBodies() {
 		}
 	}()
 	c.allAnnotations()
+	if c.u.kotlinPackage && (c.file.Package == "kotlin" || strings.HasPrefix(c.file.Package, "kotlin.")) {
+		c.errorf(c.file.PackageP, "KOTLIN_PACKAGE_USAGE", "only the Kotlin standard library is allowed to use the 'kotlin' package")
+	}
 	done := c.u.ctx.Done()
 	for _, d := range c.file.Decls {
 		if cancelled(done) {

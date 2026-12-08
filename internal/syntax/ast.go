@@ -247,6 +247,12 @@ type TypeRef struct {
 	// parentheses, (T & Any) & Any, which kotlinc rejects.
 	And  *TypeRef
 	Left *TypeRef
+	// Union are the components of a union type, A | E1 | E2 (rich
+	// errors), which has no Name: the first may be a value's type, the
+	// others are errors. A component in parentheses may be a union too,
+	// (E1 | E2)?, and Nullable is set on a union in parentheses followed
+	// by ?.
+	Union []*TypeRef
 	// Annotations are the type's annotations as written, @A T, which
 	// the checker checks but writes nowhere.
 	Annotations []Annotation
@@ -345,6 +351,7 @@ type Modifiers struct {
 	Tailrec                         bool // only on functions
 	Lateinit                        bool // only on properties
 	Inner                           bool // only on classes
+	Error                           bool // only on classes and objects: an error class (rich errors)
 	// External is set on an external function or accessor, a native
 	// method without a body, and on the declarations it is an error on.
 	External  bool
@@ -456,6 +463,8 @@ func (m *Modifiers) modifier(name string) (flag *bool, pos *Pos) {
 		return &m.Tailrec, nil
 	case "inner":
 		return &m.Inner, nil
+	case "error":
+		return &m.Error, nil
 	case "external":
 		return &m.External, &m.ExternalP
 	}
@@ -1852,11 +1861,15 @@ type Checked struct {
 
 type Member struct {
 	exprBase
-	X       Expr
-	Name    string
-	Safe    bool
-	Prop    *types.VarSym
-	Builtin types.Builtin
+	X    Expr
+	Name string
+	Safe bool
+	// ErrorSafe is set on an error-safe access, x|.f (rich errors): on
+	// a receiver of a union type, f is of its value's type, and the
+	// access's type is f's with the union's errors.
+	ErrorSafe bool
+	Prop      *types.VarSym
+	Builtin   types.Builtin
 	// Written is set by the parser on x.f and x?.f as written, outside
 	// parentheses: a property of an explicit receiver, x.f() for an f:
 	// B.() -> Unit, isn't invoked with an implicit B, as (x.f)() is. The

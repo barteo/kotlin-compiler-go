@@ -25,7 +25,7 @@ var (
 	kpLbraceRbraceTypeRefFirstSet           = orSet(newSet(KindLBRACE, KindRBRACE), kpTypeRefFirst)
 	kpColonCommaLbraceRbraceTypeRefFirstSet = orSet(newSet(KindCOLON, KindCOMMA, KindLBRACE, KindRBRACE),
 		kpTypeRefFirst)
-	kpReceiverTypeTerminators = newSet(KindDOT, KindSAFE_ACCESS)
+	kpReceiverTypeTerminators = newSet(KindDOT, KindSAFE_ACCESS, KindERROR_SAFE_ACCESS)
 	kpValueParameterFirst     = orSet(
 		newSet(KindIDENTIFIER, KindLBRACKET, KindVAL_KEYWORD, KindVAR_KEYWORD),
 		modifierKeywords.minus(newSet(KindFUN_KEYWORD)))
@@ -115,7 +115,7 @@ func (p *kotlinParsing) initPatterns() {
 			}
 			if topLevel && p.at(KindIDENTIFIER) {
 				la := p.lookahead(1)
-				return la != KindLT && la != KindDOT && la != KindSAFE_ACCESS && la != KindQUEST && la != KindOR
+				return la != KindLT && la != KindDOT && la != KindSAFE_ACCESS && la != KindQUEST && la != KindERROR_SAFE_ACCESS && la != KindOR
 			}
 			return false
 		},
