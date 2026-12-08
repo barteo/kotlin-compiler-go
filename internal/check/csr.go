@@ -113,17 +113,81 @@ func (c *Checker) csrValue(x *syntax.Ident, want types.Type) (types.Type, bool) 
 	if !c.csrOn() {
 		return types.InvalidType, false
 	}
-	if lows, ok := c.csrBranches[x]; ok {
-		return c.csrBranchValue(x, want, lows)
-	}
-	if want.K == types.Invalid {
+	var t types.Type
+	var ok bool
+	if lows, found := c.csrBranches[x]; found {
+		t, ok = c.csrBranchValue(x, want, lows)
+	} else if cls := c.csrClass(want); want.K != types.Invalid && cls != nil {
+		t, ok = c.csrValueIn(x, cls)
+	} else {
 		return types.InvalidType, false
 	}
-	cls := c.csrClass(want)
-	if cls == nil {
-		return types.InvalidType, false
+	if ok && c.csrArgTails[x] && t.K != types.Invalid && want.K != types.Invalid && !want.HasVars() && !c.subtype(t, want) {
+		// See csrArgTail.
+		c.errorf(x.P, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is '%s', but '%s' was expected", t, want)
+		if c.csrMismatches == nil {
+			c.csrMismatches = map[*syntax.Ident]types.Type{}
+		}
+		c.csrMismatches[x] = t
+		return types.InvalidType, true
 	}
-	return c.csrValueIn(x, cls)
+	return t, ok
+}
+
+// csrArgTail notes the simple names that end x's branches, through
+// nested ones and a lambda's result, and x itself if it is one and self
+// is set, as values that K2 checks against their expected type as
+// arguments of its synthetic call of the construct: stringProp of
+// receive<MyClass>(if (b) MyClass() else stringProp) is
+// ARGUMENT_TYPE_MISMATCH where it is, and the if isn't reported (see
+// csrValue). A try passes its expected type so wherever it is (tryExpr),
+// an if, a when or a lambda only inside a call's system, as an argument
+// (call) or the operand of a !!, K2's checkNotNull(x).
+func (c *Checker) csrArgTail(x syntax.Expr, self, ifs bool) {
+	if !c.csrOn() {
+		return
+	}
+	var tails func(x syntax.Expr, self bool)
+	block := func(b *syntax.Block) {
+		if b == nil || len(b.Stmts) == 0 {
+			return
+		}
+		if es, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt); ok {
+			tails(es.X, true)
+		}
+	}
+	tails = func(x syntax.Expr, self bool) {
+		switch x := x.(type) {
+		case *syntax.Ident:
+			if self && !x.Grouped {
+				if c.csrArgTails == nil {
+					c.csrArgTails = map[*syntax.Ident]bool{}
+				}
+				c.csrArgTails[x] = true
+			}
+		case *syntax.Lambda:
+			if ifs {
+				block(x.Body) // receive<MyClass> { stringProp }
+			}
+		case *syntax.Try:
+			block(x.Body)
+			for _, cb := range x.Catches {
+				block(cb.Body)
+			}
+		case *syntax.If:
+			if ifs {
+				block(x.Then)
+				block(x.Else)
+			}
+		case *syntax.When:
+			if ifs {
+				for _, b := range x.Branches {
+					block(b.Body)
+				}
+			}
+		}
+	}
+	tails(x, self)
 }
 
 // csrBranch notes the types of an if's or a when's branches before body,
@@ -286,8 +350,8 @@ func (c *Checker) csrExtClash(name string, k, comp *types.ClassSym) bool {
 // csrType resolves the type name of an is or an as that resolves to
 // nothing, ref, a simple name, as a class nested in the subject's class,
 // if that is sealed, or in a sealed class the subject's class is nested in
-// and inherits from: Left of when (e) { is Left -> } for an e: Either. It
-// returns nil if there is none.
+// and inherits from, that inherits from it: Left of when (e) { is Left ->
+// } for an e: Either. It returns nil if there is none.
 func (c *Checker) csrType(ref *syntax.TypeRef) *types.ClassSym {
 	if !c.csrOn() || ref != c.bareRef || strings.Contains(ref.Name, ".") {
 		return nil
@@ -297,7 +361,9 @@ func (c *Checker) csrType(ref *syntax.TypeRef) *types.ClassSym {
 		return nil
 	}
 	for _, k := range c.csrChain(cls, true) {
-		if nested := c.nestedOf(k, ref.Name); nested != nil {
+		// Only the sealed class's inheritors, not its other nested
+		// classes, as K2 resolves the name among them.
+		if nested := c.nestedOf(k, ref.Name); nested != nil && c.isSubclass(types.ClassType(nested), k) {
 			if c.csrTypes == nil {
 				c.csrTypes = map[*syntax.TypeRef]bool{}
 			}
@@ -812,6 +878,21 @@ func (c *Checker) csrSubjectClass(subject types.Type) *types.ClassSym {
 		return cls[0]
 	}
 	return c.mostSpecificClass(cls)
+}
+
+// finishCSRPartials completes on their own the systems of partials, the
+// generic calls passed to an overloaded call, if any of them waits for a
+// simple name's expected type (see resolveCSRAtoms), and reports whether
+// it did: their names resolve then to nothing, and their variables are
+// not inferred.
+func (c *Checker) finishCSRPartials(partials []*system) bool {
+	if !slices.ContainsFunc(partials, func(s *system) bool { return len(s.csrAtoms) > 0 }) {
+		return false
+	}
+	for _, s := range partials {
+		s.finish()
+	}
+	return true
 }
 
 // csrStaticShadowed reports whether a static property named name of

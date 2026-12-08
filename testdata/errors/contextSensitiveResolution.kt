@@ -7,6 +7,7 @@ sealed class Shape {
     class Square(val side: Int) : Shape()
     companion object {
         val unit: Shape = Square(1)
+        val label: String = ""
         fun make(): Shape = Circle
     }
 }
@@ -20,6 +21,9 @@ val GREEN: Any = Shade.DARK
 fun color(c: Color) = c
 fun pick(c: Color) = c
 fun pick(s: Shade) = s
+fun <T> id(t: T): T = t
+fun <T> receive(t: T) {}
+fun <T> run1(b: () -> T): T = b()
 
 fun test(c: Color, s: Shape) {
     val a: Color = RED
@@ -39,4 +43,13 @@ fun test(c: Color, s: Shape) {
         else -> 1
     }
     val g = if (c == BLUE) Shape.Circle else unit
+}
+
+fun branches(b: Boolean) {
+    receive<Shape>(if (b) Circle else label) // ERROR argument type mismatch
+    val x: Shape = try { Circle } catch (e: Exception) { label } // ERROR argument type mismatch
+    run1<Shape> { label } // ERROR argument type mismatch
+    val y: Shape = if (b) Circle else label // ERROR type mismatch: inferred type is Any
+    pick(id(DARK)) // ERROR cannot infer type
+    pick(id(RED)) // ERROR unresolved reference
 }

@@ -481,12 +481,12 @@ name `kotlinc` leaves unresolved (see
   argument's priority among generic candidates, and a property and
   `invoke` against an extension function on a lambda's receiver.
 
-It reports 26,998 of the 27,104 expected errors (99.6%) on their
-lines, 26,067 of them (96.2%) under the names `kotlinc` gives them (the
+It reports 27,010 of the 27,104 expected errors (99.7%) on their
+lines, 26,132 of them (96.4%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
 and 5,371 of the 5,430 expected warnings (98.9%), with 48 warnings on
-lines that expect none. It reports 301 errors on lines that expect
+lines that expect none. It reports 285 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)).
 Nine of them are in tests `kotlinc` compiles: seven in the five
 `EagerLambdaAnalysis` tests, two in `kt82456/deprecatedHidden`.

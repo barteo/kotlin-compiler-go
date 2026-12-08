@@ -486,6 +486,13 @@ type Checker struct {
 	// call with several candidates that resolve only by them (see
 	// csrPlainCandidates).
 	csrArgWants map[syntax.Expr]types.Type
+	// csrArgTails are the simple names that end the branches of a try,
+	// or of an if or a when passed to a call, whose value K2 checks
+	// against the expected type as a call argument (see csrArgTail).
+	csrArgTails map[*syntax.Ident]bool
+	// csrMismatches are the types of those reported as not fitting it,
+	// whose own type is the error type: for the warnings of a !! on one.
+	csrMismatches map[*syntax.Ident]types.Type
 	// qualifierSafe are the safe calls on a class without a companion
 	// object or a package: see noteQualifierSafe.
 	qualifierSafe map[*syntax.Member]bool

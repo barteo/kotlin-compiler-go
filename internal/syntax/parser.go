@@ -3620,7 +3620,7 @@ func (p *parser) parseLambda() *Lambda {
 			var lp *LambdaParam
 			if p.at(LPAREN) || p.at(LBRACK) {
 				lp = &LambdaParam{P: p.tok().Pos}
-				lp.Names, lp.Types, lp.Form = p.destructuringNames()
+				lp.Names, lp.Types, lp.EntryAnnotations, lp.Form = p.destructuringEntries(true)
 				lp.NamesP = p.destructPos
 			} else {
 				name := p.ident()
@@ -3740,14 +3740,6 @@ func (p *parser) destructuredParam() bool {
 		}
 	}
 	return false
-}
-
-// destructuringNames parses the names of a lambda's destructured
-// parameter, (a, _, c: C), their types, nil where omitted, and the form
-// of Kotlin 2.5 it is written in (see destructuringEntries).
-func (p *parser) destructuringNames() ([]string, []*TypeRef, *DestructForm) {
-	names, types, _, form := p.destructuringEntries(true)
-	return names, types, form
 }
 
 // destructuringEntries parses the names of a destructuring declaration,

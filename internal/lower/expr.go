@@ -1032,7 +1032,7 @@ func (l *lowerer) lambda(n psi.NodeRef) *syntax.Lambda {
 			var lp *syntax.LambdaParam
 			if d := child(p, psi.KindDESTRUCTURING_DECLARATION); d.Valid() {
 				lp = &syntax.LambdaParam{P: l.pos(d)}
-				lp.Names, lp.Types, lp.Form = l.destructuringNames(d)
+				lp.Names, lp.Types, lp.EntryAnnotations, lp.Form = l.destructuringEntries(d)
 				lp.NamesP = l.destructPos
 			} else {
 				name := child(p, psi.KindIDENTIFIER)
@@ -1084,13 +1084,6 @@ func (l *lowerer) afterToken(t psi.NodeRef) syntax.Pos {
 // from and to, which hold only whitespace and comments.
 func (l *lowerer) newlineIn(from, to int) bool {
 	return strings.Contains(l.src[from:to], "\n")
-}
-
-// destructuringNames lowers the entries of a DESTRUCTURING_DECLARATION,
-// with the form of Kotlin 2.5 it is written in (see destructuringEntries).
-func (l *lowerer) destructuringNames(d psi.NodeRef) ([]string, []*syntax.TypeRef, *syntax.DestructForm) {
-	names, types, _, form := l.destructuringEntries(d)
-	return names, types, form
 }
 
 // destructuringEntries lowers the entries of a DESTRUCTURING_DECLARATION

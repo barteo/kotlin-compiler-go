@@ -73,16 +73,11 @@ tests/contextParameters/specificity/implicitInvokeCall.kt	rejects invalid	implic
 tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/inapplicableCandidate.kt	rejects invalid	main.kt:7	NO_CONTEXT_ARGUMENT	no context argument for '_: Context<Int>' found
 tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/pcla.kt	rejects invalid	pcla.kt:17	UNRESOLVED_REFERENCE	unresolved reference: X
 tests/contextSensitiveResolutionUsingExpectedType/importedCompanionBlockExtension.kt	rejects invalid	importedCompanionBlockExtension.kt:7	UNRESOLVED_IMPORT	unresolved import: test.MyColor.EXT_COLOR_FROM_COMPANION
-tests/contextSensitiveResolutionUsingExpectedType/nestedInheritors/property.kt	rejects invalid	property.kt:19	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Any but MyClass was expected
 tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/inapplicableCandidate.kt	rejects invalid	main.kt:5	NO_CONTEXT_ARGUMENT	no context argument for '_: Context<Int>' found
 tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/lambdasReturnStatements.kt	rejects invalid	lambdasReturnStatements.kt:52	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/lambdasReturnStatements.kt	rejects invalid	lambdasReturnStatements.kt:54	UNRESOLVED_REFERENCE	unresolved reference: Y
 tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/lambdasReturnStatementsWithResolvedQualifiers.kt	rejects invalid	lambdasReturnStatementsWithResolvedQualifiers.kt:53	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/lambdasReturnStatementsWithResolvedQualifiers.kt	rejects invalid	lambdasReturnStatementsWithResolvedQualifiers.kt:55	UNRESOLVED_REFERENCE	unresolved reference: Y
-tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/tryCatchStatements.kt	rejects invalid	tryCatchStatements.kt:24	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Any but MyClass was expected
-tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/tryCatchStatements.kt	rejects invalid	tryCatchStatements.kt:42	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Any but MyClass was expected
-tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/tryCatchStatements.kt	rejects invalid	tryCatchStatements.kt:60	RETURN_TYPE_MISMATCH	type mismatch: inferred type is Any but MyClass was expected
-tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/whenIfLastStatement.kt	rejects invalid	whenIfLastStatement.kt:39	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Any but MyClass was expected
 tests/contextSensitiveResolutionUsingExpectedType/typePosition/typeParametersComplex.kt	rejects invalid	typeParametersComplex.kt:15	CANNOT_CHECK_FOR_ERASED	cannot check for instance of erased type: SealedGeneric.SGOption2<CharSequence>
 tests/contextSensitiveResolutionUsingExpectedType/typePosition/typeParametersComplex.kt	rejects invalid	typeParametersComplex.kt:18	CANNOT_CHECK_FOR_ERASED	cannot check for instance of erased type: SealedGeneric.SGOption2<in CharSequence>
 tests/controlFlowAnalysis/assignmentInLocalsInConstructor.kt	rejects invalid	assignmentInLocalsInConstructor.kt:47	VAL_REASSIGNMENT	val cannot be reassigned
@@ -115,17 +110,6 @@ tests/expresssions/genericDescriptor.kt	rejects invalid	test.kt:20	UNRESOLVED_RE
 tests/expresssions/genericDescriptor.kt	rejects invalid	test.kt:21	UNRESOLVED_REFERENCE	unresolved reference: name
 tests/expresssions/invoke/threeReceiversCorrect.kt	rejects invalid	threeReceiversCorrect.kt:19	UNRESOLVED_REFERENCE	unresolved reference: foo
 tests/extensions/ExtensionFunctions.kt	rejects invalid	a.kt:8	INFIX_MODIFIER_REQUIRED	'infix' modifier is required on 'plus'
-tests/functionLiterals/destructuringInLambdas/underscore.kt	rejects invalid	underscore.kt:44	UNDERSCORE_USAGE_WITHOUT_BACKTICKS	names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)
-tests/functionLiterals/destructuringInLambdas/underscore.kt	rejects invalid	underscore.kt:48	UNDERSCORE_USAGE_WITHOUT_BACKTICKS	names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)
-tests/functionLiterals/destructuringInLambdas/underscore.kt	rejects invalid	underscore.kt:52	UNDERSCORE_USAGE_WITHOUT_BACKTICKS	names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)
-tests/functionLiterals/destructuringInLambdas/underscore.kt	rejects invalid	underscore.kt:52	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<Int> but CheckTypeInv<String> was expected
-tests/functionLiterals/destructuringInLambdas/underscoreOld.kt	rejects invalid	underscoreOld.kt:44	UNDERSCORE_USAGE_WITHOUT_BACKTICKS	names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)
-tests/functionLiterals/destructuringInLambdas/underscoreOld.kt	rejects invalid	underscoreOld.kt:48	UNDERSCORE_USAGE_WITHOUT_BACKTICKS	names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)
-tests/functionLiterals/destructuringInLambdas/underscoreOld.kt	rejects invalid	underscoreOld.kt:52	UNDERSCORE_USAGE_WITHOUT_BACKTICKS	names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)
-tests/functionLiterals/destructuringInLambdas/underscoreOld.kt	rejects invalid	underscoreOld.kt:52	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<Int> but CheckTypeInv<String> was expected
-tests/functionLiterals/underscopeParameters.kt	rejects invalid	underscopeParameters.kt:37	UNDERSCORE_USAGE_WITHOUT_BACKTICKS	names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)
-tests/functionLiterals/underscopeParameters.kt	rejects invalid	underscopeParameters.kt:41	UNDERSCORE_USAGE_WITHOUT_BACKTICKS	names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)
-tests/functionLiterals/underscopeParameters.kt	rejects invalid	underscopeParameters.kt:45	UNDERSCORE_USAGE_WITHOUT_BACKTICKS	names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)
 tests/generics/innerClasses/implicitArguments/fromCompanionObject_after.kt	rejects invalid	fromCompanionObject_after.kt:20	UNRESOLVED_REFERENCE	unresolved reference: Inner
 tests/generics/innerClasses/innerClassGenericBounds.kt	rejects invalid	kt35566.kt:9	ASSIGNMENT_TYPE_MISMATCH	type mismatch: inferred type is M but L? was expected
 tests/generics/innerClasses/simpleOutUseSite.kt	rejects invalid	simpleOutUseSite.kt:32	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Outer.Inner<out String> but Outer.Inner<out Nothing> was expected

@@ -87,7 +87,13 @@ func (c *Checker) localWarnings() {
 			// As for ?:, a receiver of type Nothing too.
 			// And one not null by Java annotations kotlinc only warns
 			// by.
-			if t := n.X.Type(); (definitelyNonNull(t) || t.K == types.Nothing && !t.N) && !c.maybeNull[n] && !lambdaLike(n.X) && !c.classValues[n.X] || c.warnOfExpr(n.X) == types.WarnNotNull {
+			t, maybeNull := n.X.Type(), c.maybeNull[n]
+			if id, ok := n.X.(*syntax.Ident); ok && t.K == types.Invalid {
+				if mt, ok := c.csrMismatches[id]; ok {
+					t, maybeNull = mt, false // stringProp!! for a MyEnum
+				}
+			}
+			if (definitelyNonNull(t) || t.K == types.Nothing && !t.N) && !maybeNull && !lambdaLike(n.X) && !c.classValues[n.X] || c.warnOfExpr(n.X) == types.WarnNotNull {
 				c.warnf(n.P, "UNNECESSARY_NOT_NULL_ASSERTION", "unnecessary non-null assertion (!!) on a non-null receiver of type '%s'", t)
 			}
 		case *syntax.Member:
