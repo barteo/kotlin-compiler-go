@@ -4,7 +4,8 @@
 // to an extension property invoked; a value SAM-converted to a Java
 // interface loses to a generic function type; a reference to this's
 // members, not a top-level function's, constrains a lambda's input type;
-// and String's members are an implicit receiver's.
+// String's members are an implicit receiver's; and a lambda's result
+// chooses between a class's constructor and a function of its name.
 import java.util.function.Supplier
 import kotlin.reflect.KFunction0
 
@@ -48,6 +49,13 @@ class A {
     }
 }
 
+class Made {
+    constructor(block: () -> Unit)
+    override fun toString() = "Made"
+}
+
+fun Made(block: () -> String): String = "function"
+
 fun <T, R> myWith(receiver: T, f: T.() -> R): R = receiver.f()
 fun <T> myWith(receiver: T, f: T.() -> Unit): Unit = receiver.f()
 
@@ -63,4 +71,7 @@ fun main() {
     println(foo(f))
     println(A().main(7))
     println(myWith("abc") { subSequence(0, 2) }.length)
+    val m: Made = Made { Unit }
+    val s: String = Made { "" }
+    println("$m $s")
 }

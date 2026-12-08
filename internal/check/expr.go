@@ -4408,6 +4408,9 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			return c.resolve(x, methodCallees(fs, nil), want, sink)
 		}
 		if fs := c.visible(c.topFunsFor(name, x), x); len(fs) > 0 {
+			if t, ok := c.elaCtorOrFuns(x, c.findClass(name), fs, fn.P, want, sink); ok {
+				return t
+			}
 			if cls := c.findClass(name); c.ctorBeatsFuns(cls, fs, x) {
 				return c.construct(x, cls, fn.P, want, sink)
 			} else if c.starCtorTiesFuns(name, cls, fs, x) {

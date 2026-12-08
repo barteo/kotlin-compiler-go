@@ -130,6 +130,70 @@ func (c *Checker) ownParamArg(cl *callee, x *syntax.Call, i int) bool {
 	return at.K == types.TypeParam && slices.Contains(a.TypeParams, at.Param())
 }
 
+// postponedSpread reports whether call x, with EagerLambdaAnalysis, spreads
+// a call of generic functions that only take lambdas for a vararg of their
+// type parameter, which K2 leaves postponed, for a vararg of a function type
+// in each of candidates cands: every one then takes it, and none is more
+// specific than another, as for spread(*arrayOf({ "" })) of spread(vararg
+// blocks: () -> Unit) and spread(vararg blocks: () -> String).
+func (c *Checker) postponedSpread(x *syntax.Call, cands []callee) bool {
+	if len(cands) < 2 || !c.eagerLambdaAnalysis() {
+		return false
+	}
+	for i, a := range x.Args {
+		sp, ok := a.(*syntax.Spread)
+		if !ok {
+			continue
+		}
+		inner, ok := sp.X.(*syntax.Call)
+		if !ok || len(inner.Args) == 0 || len(inner.TypeArgs) > 0 || inner.Names != nil {
+			continue
+		}
+		id, ok := inner.Fun.(*syntax.Ident)
+		if !ok || slices.ContainsFunc(inner.Args, func(e syntax.Expr) bool { l, ok := e.(*syntax.Lambda); return !ok || l.Ref != nil }) {
+			continue
+		}
+		fs, _ := c.scope.findFuns(id.Name)
+		if len(fs) == 0 {
+			fs = c.topFuns(id.Name)
+		}
+		if len(fs) == 0 && c.u.ext.kotlin {
+			fs = c.kotlinFuns(id.Name, false)
+		}
+		if f := arrayFuns[id.Name]; len(fs) == 0 && f != nil {
+			fs = []*types.FunSym{f} // arrayOf, built in
+		}
+		if len(fs) == 0 || slices.ContainsFunc(fs, func(f *types.FunSym) bool {
+			return len(f.Params) != 1 || !f.Params[0].Vararg || !types.VarargElem(f.Params[0].Type).IsParam() || !slices.Contains(f.TypeParams, types.VarargElem(f.Params[0].Type).Param())
+		}) {
+			continue
+		}
+		takes := 0
+		for _, cl := range cands {
+			amap, ok := mapArgs(cl.f, x)
+			if !ok || cl.f.Hidden {
+				continue
+			}
+			if q := mappedParam(cl.f, amap, i); !q.Vararg || !types.VarargElem(q.Type).Flex().IsFunc() {
+				return false
+			}
+			takes++
+		}
+		return takes > 1
+	}
+	return false
+}
+
+// mappedParam returns the parameter of f that argument i takes, by the map
+// mapArgs returned, nil where each argument takes the parameter in its
+// place.
+func mappedParam(f *types.FunSym, amap []int, i int) *types.VarSym {
+	if amap == nil {
+		return f.Params[i]
+	}
+	return f.Params[amap[i]]
+}
+
 // isCallArg reports whether argument x is a call, spread or not.
 func isCallArg(x syntax.Expr) bool {
 	switch y := x.(type) {
@@ -1102,6 +1166,11 @@ func (c *Checker) resolve(x *syntax.Call, cands []callee, want types.Type, sink 
 				fit = append(fit, cl)
 			}
 		}
+	}
+	if c.postponedSpread(x, cands) {
+		c.errorf(calleePos(x), "OVERLOAD_RESOLUTION_AMBIGUITY", "ambiguous call: %d candidates for '%s' take a spread array of lambdas", len(cands), cands[0].f.Name)
+		c.args(x, nil)
+		return types.InvalidType
 	}
 	n := len(c.errs)
 	t := c.resolve1(x, cands, want, sink)

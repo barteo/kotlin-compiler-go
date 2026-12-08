@@ -68,3 +68,21 @@ fun testRecvProps() {
     { TODO() }.recvProp // ERROR overload resolution ambiguity
     { 8 }.withInvoke("") // ERROR type mismatch
 }
+
+@JvmName("spreadUnit")
+fun spread(vararg blocks: () -> Unit) = 1
+fun spread(vararg blocks: () -> String) = "s"
+
+class Made {
+    constructor(block: () -> Unit)
+}
+
+fun Made(block: () -> String): String = "function"
+
+// A spread array of lambdas that arrayOf's postponed T leaves to each
+// candidate, and a class's constructor and a function of its name that
+// both take a lambda's result, are ambiguous.
+fun testTogether() {
+    spread(*arrayOf({ "" })) // ERROR ambiguous call
+    Made { TODO() } // ERROR overload resolution ambiguity
+}
