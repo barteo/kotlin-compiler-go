@@ -54,6 +54,7 @@ var kcFeatures = map[string]bool{
 	"CompanionExtensions":                                      true,
 	"CollectionLiterals":                                       true,
 	"CollectionLiteralsBasedAnnotationResolution":              true,
+	"StrictEquals":                                             true,
 	"RichErrors":                                               true,
 }
 

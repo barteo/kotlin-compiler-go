@@ -641,6 +641,9 @@ func (w *writer) param(p *Param) []byte {
 	if p.Vararg != nil {
 		e.msg(4, w.typ(p.Vararg))
 	}
+	if p.EqualityBound != nil {
+		e.msg(9, w.typ(p.EqualityBound))
+	}
 	return e.b
 }
 

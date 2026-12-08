@@ -166,14 +166,14 @@ checkout's `LanguageVersionSettings.kt` (`enum class LanguageFeature`:
 those whose `sinceVersion` is `LATEST_STABLE` or earlier), so
 `+ContextParameters` or `-ForbidParenthesizedLhsInAssignments` changes
 nothing, while a feature still experimental in 2.5 (no `sinceVersion`,
-such as `+StrictEquals`), one turned off that is on, or a name that
+such as `+ContractSyntaxV2`), one turned off that is on, or a name that
 isn't a feature skips the test. The features `kc` turns on and off as
 `kotlinc` does (`kcFeatures` in `bench/conformance/features.go`: the
 name-based destructuring ones, `ExplicitContextArguments`,
 `ContextSensitiveResolutionUsingExpectedType`, `CompanionBlocks`,
 `CompanionExtensions`, `CollectionLiterals`,
 `CollectionLiteralsBasedAnnotationResolution`, `EagerLambdaAnalysis`,
-`InferThrowableTypeParameterToUpperBound` and `RichErrors`) don't: the harness passes them as
+`InferThrowableTypeParameterToUpperBound`, `RichErrors` and `StrictEquals`) don't: the harness passes them as
 `-XXLanguage:+Feature` or `-Feature`, to `-kotlinc` too. The test infrastructure also gives
 some directories' tests a feature without a `LANGUAGE` line (its
 `forTestsMatching` blocks, see *Diagnostics tests*); no box test
@@ -288,13 +288,13 @@ Four things differ from the test infrastructure:
   features include those the infrastructure gives a directory's tests
   without a `LANGUAGE` line, `pathLanguage` in
   `bench/conformance/features.go` (from `BaseDiagnosticConfiguration.kt`'s
-  `forTestsMatching` blocks): `strictEquals/enabled/` (`+StrictEquals`)
-  and `multiplatform/` (`+MultiPlatformProjects`) are experimental in 2.5,
-  so their tests are skipped (*LANGUAGE +Feature (directory)*), while
-  `contextSensitiveResolutionUsingExpectedType/`
+  `forTestsMatching` blocks): `multiplatform/` (`+MultiPlatformProjects`)
+  is experimental in 2.5, so its tests are skipped (*LANGUAGE +Feature
+  (directory)*), while `contextSensitiveResolutionUsingExpectedType/`
   (`+ContextSensitiveResolutionUsingExpectedType`), `collectionLiterals/`
-  (`+CollectionLiterals`) and `richErrors/` (`+RichErrors`) run with the
-  feature, which a test's `LANGUAGE` line may turn off again, and
+  (`+CollectionLiterals`), `richErrors/` (`+RichErrors`) and
+  `strictEquals/enabled/` (`+StrictEquals`) run with the feature, which a
+  test's `LANGUAGE` line may turn off again, and
   `crv/`, `crvFull/`, `nestedTypeAliases/` and
   `testsWithStdLib/properties/backingField/` get features on by default. So are `IDE_MODE`
   tests that mark the error form of a diagnostic (such as
@@ -445,15 +445,15 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 | Box tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 7,740) | 7,042 | |
-| pass | 7,042 | 100% |
+| run (of 7,740) | 7,056 | |
+| pass | 7,056 | 100% |
 | any other result | 0 | |
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 11,608) | 10,369 | |
-| rejects invalid | 5,514 | 53.2% |
-| accepts valid | 4,840 | 46.7% |
+| run (of 11,608) | 10,430 | |
+| rejects invalid | 5,548 | 53.2% |
+| accepts valid | 4,867 | 46.7% |
 | rejects valid | 9 | |
 | parse/unsupported | 0 | |
 | accepts invalid | 6 | |
@@ -491,11 +491,11 @@ from a literal argument doesn't reach the next argument,
   argument's priority among generic candidates, and a property and
   `invoke` against an extension function on a lambda's receiver.
 
-It reports 29,100 of the 29,251 expected errors (99.5%) on their
-lines, 28,065 of them (95.9%) under the names `kotlinc` gives them (the
+It reports 29,211 of the 29,365 expected errors (99.5%) on their
+lines, 28,169 of them (95.9%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 5,408 of the 5,474 expected warnings (98.8%), with 51 warnings on
+and 5,496 of the 5,562 expected warnings (98.8%), with 51 warnings on
 lines that expect none. It reports 459 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
 three of them where it rejects a union type in a signature, which
@@ -507,17 +507,16 @@ in each of the three collection literals tests above.
 Every box test that runs passes. The tests of the features still
 experimental in Kotlin 2.5 that `kc` can't turn on aren't run: those
 that turn one on with `LANGUAGE`, and those of the directories the test
-infrastructure turns one on for (strict equality, 59 tests, and
-multiplatform projects), as well
+infrastructure turns one on for (multiplatform projects), as well
 as `tests/jvm/javaDirect/` (16 tests, `-Xjava-direct`). Those that turn
 on the name-based destructuring features, explicit context arguments,
-context-sensitive resolution or collection literals run with them
-(`kcFeatures`), as do 148 of the 150 diagnostics tests of
-`contextSensitiveResolutionUsingExpectedType/` (the others also need
-another experimental feature), 246 of the 249 of `collectionLiterals/`
-(the others need a JDK kind or an API version the harness doesn't give)
-and the 11 box tests of `collectionLiterals/`. Of the tests that are
-run, 312 count since the harness reads the features on by default from
+context-sensitive resolution, collection literals, rich errors or strict
+equality run with them (`kcFeatures`), as do all 150 diagnostics tests
+of `contextSensitiveResolutionUsingExpectedType/`, 246 of the
+249 of `collectionLiterals/` (the others need a JDK kind or an API
+version the harness doesn't give) and the 11 box tests of
+`collectionLiterals/`. Of the tests that are run, 312 count since the
+harness reads the features on by default from
 `LanguageVersionSettings.kt`: they turn on features of Kotlin 2.4 and
 earlier that the hand-kept lists it had before left out (such as
 `+AllowContractsOnPropertyAccessors`, on since 2.3), or turn off

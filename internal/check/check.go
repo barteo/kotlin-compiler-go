@@ -89,6 +89,10 @@ type Universe struct {
 	nonErrorOnce sync.Once
 	// features is Options.Features.
 	features langfeat.Set
+	// eqBounds caches each class's equality bound (see classBound), and
+	// eqBoundDiags holds the errors of each @EqualityBound, found as its
+	// bound is resolved, for the annotation's checks.
+	eqBounds, eqBoundDiags sync.Map
 	// returnValues is Options.ReturnValues. rvOwners are the program's
 	// classes, with their files' checkers, and rvDone the declarations
 	// whose return value statuses returnValueStatuses computed.
@@ -3190,6 +3194,7 @@ func (c *Checker) resolveFun(d *syntax.FunDecl, owner *types.ClassSym) {
 		sym.Params = append(sym.Params, p.Sym)
 	}
 	c.checkVarargs(d.Params)
+	c.declareEqualityBound(d, owner)
 	c.composeFun(d, owner)
 	if d.Once != nil {
 		sym.Once = make([]bool, len(d.Params))
@@ -4801,6 +4806,7 @@ func (c *Checker) checkClass(d *syntax.ClassDecl) {
 				c.errs = c.errs[:n]
 			})
 		}
+		c.equalityBoundOverrides(d)
 		c.classRules(d)
 		c.copyVisibilityWillChange(d)
 		c.copyVisibilityAnnotations(d)
@@ -5401,6 +5407,17 @@ func (c *Checker) checkFun(d *syntax.FunDecl, cls *types.ClassSym) {
 			p = d.Params[i].Sym // a setter's, of the type written (setterParamType)
 		}
 		s.declare(p)
+	}
+	if b, ok := c.equalsBodyBound(d, cls); ok {
+		// The parameter of an equals with an equality bound is of the
+		// bound in its body.
+		p := sym.Params[0]
+		if t := c.narrowedTo(p.Type, b, false); t != p.Type {
+			s.narrows = append(s.narrows, narrow{sym: p, t: t})
+		}
+		if b.K == types.Class {
+			d.EqualsBound = &b
+		}
 	}
 	c.state = state{scope: s, cls: cls, this: newThis(cls), fn: sym, retType: sym.Ret, retAllowed: true, tparams: funTypeParams(sym, cls),
 		recvs: extRecvs(d), ctxs: funContexts(d), plugin: d.Plugin, inInlineFun: d.Inline || inlineAccessorDecl(d) || c.anon[cls] != nil && c.anon[cls].inInline}

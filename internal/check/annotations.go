@@ -189,6 +189,10 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 		// ValueRecorder.
 		vrec, _ := c.u.rec.(ValueRecorder)
 		quiet := source && !cls.Annotation
+		if quiet && cls.Name == "kotlin/EqualityBound" && c.strictEqualsOn() {
+			// Its bound, X::class, is checked: kotlinc resolves it.
+			quiet = false
+		}
 		// The classes @OptIn names are kept for the opt-in pass, which
 		// warns of those that aren't markers.
 		optIn := quiet && cls.Name == "kotlin/OptIn"

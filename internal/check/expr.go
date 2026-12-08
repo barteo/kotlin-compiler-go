@@ -1381,7 +1381,11 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 		}
 		yt := c.csrCompared(x.Y, yWant)
 		c.csrAmbiguity(x.Y, xt)
+		ne, nw := len(c.errs), len(c.warns)
 		x.OpType = c.castEquality(x, xt, yt)
+		if x.OpType.K != types.Invalid && len(c.errs) == ne && len(c.warns) == nw {
+			c.equalityBoundWarnings(x)
+		}
 		c.noteIdentTypes(x, xt, yt)
 		if len(c.pclaRuns) > 0 {
 			c.pclaFailedEquality(x)
@@ -2303,6 +2307,15 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 					whenFalse = append(whenFalse[:len(whenFalse):len(whenFalse)], same...)
 				}
 			}
+			// With StrictEquals, a == b true makes b of the equality bound
+			// of a's type.
+			if bound := c.equalityBoundNarrows(x); len(bound) > 0 {
+				if x.Op == syntax.EQ {
+					whenTrue = append(whenTrue[:len(whenTrue):len(whenTrue)], bound...)
+				} else {
+					whenFalse = append(whenFalse[:len(whenFalse):len(whenFalse)], bound...)
+				}
+			}
 			// f(x) == Unit: f returned, whichever way the comparison
 			// goes, so its contract's returns() implies holds; as did
 			// the operator get of a[i] == 0.
@@ -2409,7 +2422,12 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 		// A contract's returns(true) implies (p != null), and false.
 		// A Boolean returned is not null either: returnsNotNull()'s, and
 		// returns()'s holds where it returned anything.
-		return c.condContractNarrows(x)
+		whenTrue, whenFalse = c.condContractNarrows(x)
+		if n := c.equalsCallNarrows(x); len(n) > 0 {
+			// a.equals(b) true: b is of the equality bound of a's equals.
+			whenTrue = append(whenTrue[:len(whenTrue):len(whenTrue)], n...)
+		}
+		return whenTrue, whenFalse
 	case *syntax.NotNull:
 		if call, ok := x.X.(*syntax.Call); ok {
 			// if (f(v)!!): what f's Boolean? result says, as f(v)'s.
@@ -6758,6 +6776,10 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 					n := len(c.errs)
 					cond.OpType = c.equality(cond.X.Pos(), syntax.EQ, st, ct)
 					incompatibleCond(c.errs[n:])
+					if cond.OpType.K != types.Invalid && len(c.errs) == n && c.strictEqualsOn() {
+						// subject == condition, by the equality bounds.
+						c.boundWarnings(syntax.StartPos(cond.X), st, ct, st, ct)
+					}
 					if dt, ok := declaredOf(x.Subject); ok && cond.OpType.K == types.Invalid {
 						// A smart-cast subject, compared with a value its
 						// declared type may be equal to: as kotlinc, only

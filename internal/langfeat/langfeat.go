@@ -60,6 +60,11 @@ const (
 	// annotation's arguments resolves as a collection literal does, its
 	// stdlib factory before an operator of (experimental).
 	CollectionLiteralsBasedAnnotationResolution
+	// StrictEquals: @EqualityBound(X::class) on the parameter of equals
+	// bounds the values it can equal: its body sees the parameter as an X,
+	// a == b true makes b an X, and comparisons outside the bounds are
+	// warned of (experimental, test-only in kotlinc 2.5).
+	StrictEquals
 	// RichErrors: error classes and objects, error class E, the union
 	// types of a value and errors, String | E, and the error-safe call,
 	// x|.f() (experimental, test-only: no flag but -XXLanguage).
@@ -80,7 +85,8 @@ var names = [numFeatures]string{
 	CompanionExtensions:                                      "CompanionExtensions",
 	CollectionLiterals:                                       "CollectionLiterals",
 	CollectionLiteralsBasedAnnotationResolution:              "CollectionLiteralsBasedAnnotationResolution",
-	RichErrors: "RichErrors",
+	StrictEquals:                                             "StrictEquals",
+	RichErrors:                                               "RichErrors",
 }
 
 // String is kotlinc's name of the feature.

@@ -2308,7 +2308,7 @@ tests/contextSensitiveResolutionUsingExpectedType/ideHint/forTypes/simpleViaImpo
 tests/contextSensitiveResolutionUsingExpectedType/ideHint/forTypes/simpleViaImportNonIDE.kt	accepts valid		
 tests/contextSensitiveResolutionUsingExpectedType/ideHint/forTypes/simpleViaStarImport.kt	accepts valid		
 tests/contextSensitiveResolutionUsingExpectedType/importedCompanionBlockExtension.kt	rejects invalid	on an expected line	
-tests/contextSensitiveResolutionUsingExpectedType/nestedInheritors/equality.kt	skip	LANGUAGE	
+tests/contextSensitiveResolutionUsingExpectedType/nestedInheritors/equality.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/nestedInheritors/guard.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/nestedInheritors/inWhen.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/nestedInheritors/negatedIs.kt	accepts valid		
@@ -2321,7 +2321,7 @@ tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/elv
 tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/elvisOperatorEnum.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/equalityOperator.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/equalityOperatorOnBoundedEnumTypeParameter.kt	rejects invalid	on an expected line	
-tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/equalityOperatorOnBoundedSealedTypeParameter.kt	skip	LANGUAGE	
+tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/equalityOperatorOnBoundedSealedTypeParameter.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/explicitReturnTypes.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/extensions.kt	rejects invalid	on an expected line	
 tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/functionalTypes.kt	rejects invalid	on an expected line	
@@ -9349,73 +9349,73 @@ tests/strictEquals/disabled/aliasedEqualityBound.kt	rejects invalid	on an expect
 tests/strictEquals/disabled/apiVersionLess25.kt	rejects invalid	on an expected line	
 tests/strictEquals/disabled/disabledFeature.kt	rejects invalid	on an expected line	
 tests/strictEquals/enabled/actualTypeAliasToEqualityBound.kt	skip	LANGUAGE	
-tests/strictEquals/enabled/aliasedEqualityBound.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/attributeThroughMultipleFiles.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/bodyOfEquals/inheritedBound_fail.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/bodyOfEquals/inheritedBound_ok.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/bodyOfEquals/invoke.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/bodyOfEquals/simple_fail.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/bodyOfEquals/simple_ok.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/dataClasses.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/dataObjects.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/declarationSiteChecks/ambiguousArgument.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/declarationSiteChecks/enumEntryInArgument.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/declarationSiteChecks/enumWithSuperInterfaceWithEB.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/declarationSiteChecks/inheritanceMismatch.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/declarationSiteChecks/inheritanceMismatchMultimodule.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/declarationSiteChecks/inheritanceMismatchWithSeveralOverridden.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/declarationSiteChecks/interfaceDelegation_fail.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/declarationSiteChecks/intersectionTypeThroughJava.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/declarationSiteChecks/kt69986_like.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/declarationSiteChecks/localClasses.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/declarationSiteChecks/mismatchWithRealImplementation.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/declarationSiteChecks/notSupertype.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/declarationSiteChecks/phasesAmbiguity.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/declarationSiteChecks/typeArgumentsInEqualityBound.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/declarationSiteChecks/typeParameterInEqualityBound.kt	skip	LANGUAGE +StrictEquals (directory)	
+tests/strictEquals/enabled/aliasedEqualityBound.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/attributeThroughMultipleFiles.kt	accepts valid		
+tests/strictEquals/enabled/bodyOfEquals/inheritedBound_fail.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/bodyOfEquals/inheritedBound_ok.kt	accepts valid		
+tests/strictEquals/enabled/bodyOfEquals/invoke.kt	accepts valid		
+tests/strictEquals/enabled/bodyOfEquals/simple_fail.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/bodyOfEquals/simple_ok.kt	accepts valid		
+tests/strictEquals/enabled/dataClasses.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/dataObjects.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/declarationSiteChecks/ambiguousArgument.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/declarationSiteChecks/enumEntryInArgument.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/declarationSiteChecks/enumWithSuperInterfaceWithEB.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/declarationSiteChecks/inheritanceMismatch.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/declarationSiteChecks/inheritanceMismatchMultimodule.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/declarationSiteChecks/inheritanceMismatchWithSeveralOverridden.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/declarationSiteChecks/interfaceDelegation_fail.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/declarationSiteChecks/intersectionTypeThroughJava.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/declarationSiteChecks/kt69986_like.kt	accepts valid		
+tests/strictEquals/enabled/declarationSiteChecks/localClasses.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/declarationSiteChecks/mismatchWithRealImplementation.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/declarationSiteChecks/notSupertype.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/declarationSiteChecks/phasesAmbiguity.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/declarationSiteChecks/typeArgumentsInEqualityBound.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/declarationSiteChecks/typeParameterInEqualityBound.kt	rejects invalid	on an expected line	
 tests/strictEquals/enabled/fullValueClasses.kt	skip	LANGUAGE	
-tests/strictEquals/enabled/fullyQualifiedArgumentInEqualityBound.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/generic.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/inheritedBoundsFromIntersections.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/inheritedWithSubstitution_ok.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/inlineValueClasses.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/interfaceDelegation_ok.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/kjk.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/kjk_multimodule.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/local.kt	skip	LANGUAGE +StrictEquals (directory)	
+tests/strictEquals/enabled/fullyQualifiedArgumentInEqualityBound.kt	accepts valid		
+tests/strictEquals/enabled/generic.kt	accepts valid		
+tests/strictEquals/enabled/inheritedBoundsFromIntersections.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/inheritedWithSubstitution_ok.kt	accepts valid		
+tests/strictEquals/enabled/inlineValueClasses.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/interfaceDelegation_ok.kt	accepts valid		
+tests/strictEquals/enabled/kjk.kt	accepts valid		
+tests/strictEquals/enabled/kjk_multimodule.kt	accepts valid		
+tests/strictEquals/enabled/local.kt	accepts valid		
 tests/strictEquals/enabled/mpp/actualTypealiasMatches.kt	skip	LANGUAGE	
 tests/strictEquals/enabled/mpp/actualTypealiasMismatches.kt	skip	LANGUAGE	
 tests/strictEquals/enabled/mpp/dataClassActualization.kt	skip	LANGUAGE	
 tests/strictEquals/enabled/mpp/matches.kt	skip	LANGUAGE	
 tests/strictEquals/enabled/mpp/mismatches.kt	skip	LANGUAGE	
 tests/strictEquals/enabled/mpp/notSupertype.kt	skip	LANGUAGE	
-tests/strictEquals/enabled/simple.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/smartcasts/directEqualsCallSmartcast_fail.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/smartcasts/directEqualsCallSmartcast_ok.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/smartcasts/flexibleLhsSmartcast_fail.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/smartcasts/flexibleLhsSmartcast_ok.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/smartcasts/inheritedBound.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/smartcasts/intersectionSmartcasts_ok.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/smartcasts/nullableLhsSmartcast_fail.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/smartcasts/nullableLhsSmartcast_ok.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/smartcasts/objects_fail.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/smartcasts/smartcast_fail.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/smartcasts/smartcast_ok.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/smartcasts/typeParameterInLhs_fail.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/smartcasts/typeParameterInLhs_ok.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/threeModules.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/twoModules_fail.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/twoModules_ok.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/typealiasInArgument.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/unresolved.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/useSiteChecks/generic.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/useSiteChecks/intersections.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/useSiteChecks/messages.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/useSiteChecks/nullable.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/useSiteChecks/simple.kt	skip	LANGUAGE +StrictEquals (directory)	
-tests/strictEquals/enabled/useSiteChecks/typeParameter.kt	skip	LANGUAGE +StrictEquals (directory)	
+tests/strictEquals/enabled/simple.kt	accepts valid		
+tests/strictEquals/enabled/smartcasts/directEqualsCallSmartcast_fail.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/smartcasts/directEqualsCallSmartcast_ok.kt	accepts valid		
+tests/strictEquals/enabled/smartcasts/flexibleLhsSmartcast_fail.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/smartcasts/flexibleLhsSmartcast_ok.kt	accepts valid		
+tests/strictEquals/enabled/smartcasts/inheritedBound.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/smartcasts/intersectionSmartcasts_ok.kt	accepts valid		
+tests/strictEquals/enabled/smartcasts/nullableLhsSmartcast_fail.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/smartcasts/nullableLhsSmartcast_ok.kt	accepts valid		
+tests/strictEquals/enabled/smartcasts/objects_fail.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/smartcasts/smartcast_fail.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/smartcasts/smartcast_ok.kt	accepts valid		
+tests/strictEquals/enabled/smartcasts/typeParameterInLhs_fail.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/smartcasts/typeParameterInLhs_ok.kt	accepts valid		
+tests/strictEquals/enabled/threeModules.kt	accepts valid		
+tests/strictEquals/enabled/twoModules_fail.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/twoModules_ok.kt	accepts valid		
+tests/strictEquals/enabled/typealiasInArgument.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/unresolved.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/useSiteChecks/generic.kt	accepts valid		
+tests/strictEquals/enabled/useSiteChecks/intersections.kt	accepts valid		
+tests/strictEquals/enabled/useSiteChecks/messages.kt	accepts valid		
+tests/strictEquals/enabled/useSiteChecks/nullable.kt	accepts valid		
+tests/strictEquals/enabled/useSiteChecks/simple.kt	accepts valid		
+tests/strictEquals/enabled/useSiteChecks/typeParameter.kt	accepts valid		
 tests/strictEquals/enabled/valueObjects.kt	skip	LANGUAGE	
-tests/strictEquals/enabled/wrongElementsAnnotated.kt	skip	LANGUAGE +StrictEquals (directory)	
+tests/strictEquals/enabled/wrongElementsAnnotated.kt	rejects invalid	on an expected line	
 tests/strictEquals/forStructuralClasses/abstractValueClasses.kt	skip	LANGUAGE	
 tests/strictEquals/forStructuralClasses/annotationClasses.kt	skip	LANGUAGE	
 tests/strictEquals/forStructuralClasses/dataClasses.kt	skip	LANGUAGE	
