@@ -8462,22 +8462,22 @@ tests/returnInExpressionBodies/returnInNestedCall.kt	rejects invalid	on an expec
 tests/returnTypeMismatchOnCallableReferenceInReturnOfLambda.kt	rejects invalid	on an expected line	
 tests/returnTypeMismatchOnComplexAnonymousFunctionInReturnOfLambda.kt	rejects invalid	on an expected line	
 tests/returnTypeMismatchOnLambdaInReturnOfLambda.kt	rejects invalid	on an expected line	
-tests/richErrors/diagnostics/classExtendsRichError.kt	skip	LANGUAGE +RichErrors (directory)	
-tests/richErrors/diagnostics/errorClassSuperTypesAndTypeParameters.kt	skip	LANGUAGE +RichErrors (directory)	
-tests/richErrors/diagnostics/errorModifierApplicability.kt	skip	LANGUAGE +RichErrors (directory)	
+tests/richErrors/diagnostics/classExtendsRichError.kt	rejects invalid	on an expected line	
+tests/richErrors/diagnostics/errorClassSuperTypesAndTypeParameters.kt	rejects invalid	on an expected line	
+tests/richErrors/diagnostics/errorModifierApplicability.kt	rejects invalid	on an expected line	
 tests/richErrors/diagnostics/forbiddenNonErrorUsage.kt	skip	LANGUAGE	
-tests/richErrors/diagnostics/onlyOneTypeParameterBoundedByRichError.kt	skip	LANGUAGE +RichErrors (directory)	
-tests/richErrors/diagnostics/reifiedTypeArgument.kt	skip	LANGUAGE +RichErrors (directory)	
-tests/richErrors/diagnostics/unionTypeInSupertype.kt	skip	LANGUAGE +RichErrors (directory)	
-tests/richErrors/errorSafeCallResolution.kt	skip	LANGUAGE +RichErrors (directory)	
-tests/richErrors/nonErrorSubtyping.kt	skip	LANGUAGE +RichErrors (directory)	
-tests/richErrors/richErrorSupertypes.kt	skip	LANGUAGE +RichErrors (directory)	
-tests/richErrors/samConversionToUnionType.kt	skip	LANGUAGE +RichErrors (directory)	
-tests/richErrors/typealiasToRichError.kt	skip	LANGUAGE +RichErrors (directory)	
-tests/richErrors/unionTypeSmoke.kt	skip	LANGUAGE +RichErrors (directory)	
-tests/richErrors/unionTypeSubtyping.kt	skip	LANGUAGE +RichErrors (directory)	
-tests/richErrors/unionTypesWithTypeParameters.kt	skip	LANGUAGE +RichErrors (directory)	
-tests/richErrors/unsafeCallOnUnion.kt	skip	LANGUAGE +RichErrors (directory)	
+tests/richErrors/diagnostics/onlyOneTypeParameterBoundedByRichError.kt	rejects invalid	on an expected line	
+tests/richErrors/diagnostics/reifiedTypeArgument.kt	rejects invalid	on an expected line	
+tests/richErrors/diagnostics/unionTypeInSupertype.kt	rejects invalid	on an expected line	
+tests/richErrors/errorSafeCallResolution.kt	rejects invalid	elsewhere	
+tests/richErrors/nonErrorSubtyping.kt	rejects invalid	on an expected line	
+tests/richErrors/richErrorSupertypes.kt	accepts valid		
+tests/richErrors/samConversionToUnionType.kt	rejects invalid	elsewhere	
+tests/richErrors/typealiasToRichError.kt	rejects invalid	elsewhere	
+tests/richErrors/unionTypeSmoke.kt	rejects invalid	on an expected line	
+tests/richErrors/unionTypeSubtyping.kt	rejects invalid	on an expected line	
+tests/richErrors/unionTypesWithTypeParameters.kt	rejects invalid	on an expected line	
+tests/richErrors/unsafeCallOnUnion.kt	rejects invalid	on an expected line	
 tests/richErrorsDisabled.kt	skip	ALLOW_KOTLIN_PACKAGE	
 tests/safeCall.kt	rejects invalid	on an expected line	
 tests/safeCalls/safeCallOnFlexibleTypeAlias.kt	accepts valid		

@@ -42,7 +42,7 @@ var (
 		// MUL,
 		KindPLUS, KindMINUS, KindEXCL, KindDIV, KindPERC, KindLTEQ,
 		// TODO GTEQ,   foo<bar, baz>=x
-		KindEQEQEQ, kExclEqEqEq, KindEQEQ, KindEXCLEQ, KindANDAND, KindOROR, KindSAFE_ACCESS, KindELVIS,
+		KindEQEQEQ, kExclEqEqEq, KindEQEQ, KindEXCLEQ, KindANDAND, KindOROR, KindSAFE_ACCESS, KindERROR_SAFE_ACCESS, KindELVIS,
 		KindSEMICOLON, KindRANGE, KindRANGE_UNTIL, KindEQ, KindMULTEQ, KindDIVEQ, KindPERCEQ, KindPLUSEQ, KindMINUSEQ, KindNOT_IN, KindNOT_IS,
 		KindCOLONCOLON,
 		KindCOLON,
@@ -97,7 +97,7 @@ var (
 	epAtomicRecoverySet = orSet(epExpressionFollow, newSet(KindLONG_TEMPLATE_ENTRY_END))
 
 	epAllowNewlineOperations = newSet(
-		KindDOT, KindSAFE_ACCESS,
+		KindDOT, KindSAFE_ACCESS, KindERROR_SAFE_ACCESS,
 		KindCOLON, KindAS_KEYWORD, KindAS_SAFE,
 		KindELVIS,
 		// Can't allow `is` and `!is` because of when entry conditions: IS_KEYWORD, NOT_IS,
@@ -182,7 +182,7 @@ var tokenToBinaryPrecedenceMapWithSoftIdentifiers = func() map[Kind]binaryOperat
 
 // KtTokenSets.POSTFIX_OPERATIONS and PREFIX_OPERATIONS.
 var (
-	epPostfixOperations = newSet(KindPLUSPLUS, KindMINUSMINUS, KindEXCLEXCL, KindDOT, KindSAFE_ACCESS)
+	epPostfixOperations = newSet(KindPLUSPLUS, KindMINUSMINUS, KindEXCLEXCL, KindDOT, KindSAFE_ACCESS, KindERROR_SAFE_ACCESS)
 	epPrefixOperations  = newSet(KindMINUS, KindPLUS, KindMINUSMINUS, KindPLUSPLUS, KindEXCL)
 )
 
@@ -417,12 +417,14 @@ func (e *exprParsing) parsePostfixExpression() {
 			expression.Done(KindARRAY_ACCESS_EXPRESSION)
 		} else if e.parseCallSuffix() {
 			expression.Done(KindCALL_EXPRESSION)
-		} else if e.at(KindDOT) || e.at(KindSAFE_ACCESS) {
+		} else if e.at(KindDOT) || e.at(KindSAFE_ACCESS) || e.at(KindERROR_SAFE_ACCESS) {
 			expressionType := KindSAFE_ACCESS_EXPRESSION
 			if e.at(KindDOT) {
 				expressionType = KindDOT_QUALIFIED_EXPRESSION
+			} else if e.at(KindERROR_SAFE_ACCESS) {
+				expressionType = KindERROR_SAFE_ACCESS_EXPRESSION
 			}
-			e.advance() // DOT or SAFE_ACCESS
+			e.advance() // DOT, SAFE_ACCESS or ERROR_SAFE_ACCESS
 
 			if !firstExpressionParsed {
 				expression.Drop()

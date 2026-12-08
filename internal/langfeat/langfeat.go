@@ -52,6 +52,10 @@ const (
 	// CompanionExtensions: companion fun C.f() declares a static
 	// extension of C, called as C.f() (experimental).
 	CompanionExtensions
+	// RichErrors: error classes and objects, error class E, the union
+	// types of a value and errors, String | E, and the error-safe call,
+	// x|.f() (experimental, test-only: no flag but -XXLanguage).
+	RichErrors
 	numFeatures
 )
 
@@ -66,6 +70,7 @@ var names = [numFeatures]string{
 	InferThrowableTypeParameterToUpperBound:                  "InferThrowableTypeParameterToUpperBound",
 	CompanionBlocks:                                          "CompanionBlocks",
 	CompanionExtensions:                                      "CompanionExtensions",
+	RichErrors:                                               "RichErrors",
 }
 
 // String is kotlinc's name of the feature.
@@ -168,7 +173,7 @@ func (a *Args) CompanionBlocksAndExtensionsFlag() {
 // kotlinc 2.5 write pre-release binaries (LanguageFeature's
 // forcesPreReleaseBinaries before its forcesPreReleaseBinariesBefore
 // version): it warns of them.
-var preRelease = map[string]bool{"CompanionExtensions": true}
+var preRelease = map[string]bool{"CompanionExtensions": true, "RichErrors": true}
 
 // Set applies the -XXLanguage values and returns the features' state.
 // kotlinc warns of a value without + or - and of an unknown feature, and
