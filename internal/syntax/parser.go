@@ -52,6 +52,12 @@ type parser struct {
 	// can't be an intersection, T & Any, as kotlinc's grammar doesn't let
 	// the type of as and is be (parseTypeRefWithoutIntersections).
 	noIntersection bool
+	// noUnion is set for the type parseType parses next, which can't be a
+	// union, A | E: a union's component, the right side of an
+	// intersection and a receiver type, as kotlinc's grammar has them
+	// (parseTypeRefWithoutIntersectionsOrUnions). noIntersection implies
+	// it.
+	noUnion bool
 	// anonFuns numbers the file's anonymous functions, whose labels are
 	// fun$1, fun$2, ...
 	anonFuns int
@@ -614,6 +620,7 @@ func (p *parser) anonFun(label string) *Lambda {
 		p.toks[j].Kind = SEMI
 		func() {
 			defer func() { p.toks[j].Kind = kind }()
+			p.noUnion = true
 			l.AnonRecv = p.parseType()
 		}()
 		if p.at(SAFE_DOT) {
@@ -958,7 +965,27 @@ func (p *parser) parseTypeWithoutIntersection() *TypeRef {
 	return p.parseType()
 }
 
+// parseType parses a type, which may be a union of a value's type and
+// errors, A | E1 | E2, whose components it parses with parseType1.
 func (p *parser) parseType() *TypeRef {
+	noUnion := p.noUnion || p.noIntersection
+	p.noUnion = false
+	t := p.parseType1(noUnion)
+	if noUnion || !p.at(BAR) {
+		return t
+	}
+	u := &TypeRef{P: t.P, Union: []*TypeRef{t}}
+	for p.at(BAR) {
+		p.next()
+		p.noUnion = true
+		u.Union = append(u.Union, p.parseType())
+	}
+	return u
+}
+
+// parseType1 parses a type that isn't a union at its outer level, but
+// for that of its annotations' type unless noUnion is set.
+func (p *parser) parseType1(noUnion bool) *TypeRef {
 	noIntersection := p.noIntersection
 	p.noIntersection = false
 	unsafe, composable, noInfer, exact := false, false, false, false
@@ -984,6 +1011,7 @@ func (p *parser) parseType() *TypeRef {
 	}
 	if as != nil {
 		p.noIntersection = noIntersection
+		p.noUnion = noUnion
 		t := p.parseType()
 		t.Annotations = append(as, t.Annotations...)
 		t.UnsafeVariance = t.UnsafeVariance || unsafe
@@ -1075,6 +1103,7 @@ func (p *parser) parseType() *TypeRef {
 		// A definitely non-nullable type, T & Any, which the checker
 		// checks.
 		p.next()
+		p.noUnion = true
 		ref.And = p.parseType()
 	}
 	if p.at(SAFE_DOT) && p.toks[p.i+1].Kind == LPAREN {
@@ -1338,7 +1367,7 @@ func (p *parser) typeArgsAhead() bool {
 					}
 				}
 			}
-		case IDENT, DOT, COMMA, QUEST, STAR, IN, LPAREN, RPAREN, ARROW, COLON, AMP, NL:
+		case IDENT, DOT, COMMA, QUEST, STAR, IN, LPAREN, RPAREN, ARROW, COLON, AMP, BAR, NL:
 		default:
 			return false
 		}
@@ -1592,6 +1621,7 @@ func (p *parser) receiver(fun bool) (*TypeRef, []Annotation) {
 	kind := p.toks[dot].Kind
 	p.toks[dot].Kind = SEMI
 	defer func() { p.toks[dot].Kind = kind }() // also when parseType fails
+	p.noUnion = true
 	ref := p.parseType()
 	if p.i != dot {
 		p.unexpected("'.' before the name")
@@ -1625,6 +1655,10 @@ func (p *parser) receiverDot(fun bool) int {
 			continue
 		case depth > 0:
 			continue
+		case fun && (k == LBRACE || k == ASSIGN):
+			// The body of fun f<T>() {}, whose parameters didn't follow a
+			// name.
+			return -1
 		case fun && k == LPAREN:
 		case !fun && (k == COLON || k == ASSIGN || k == NL || k == SEMI || k == RBRACE ||
 			k == IDENT && j > p.i && p.toks[j-1].Kind == IDENT):
@@ -3053,7 +3087,7 @@ func (p *parser) parsePostfix() Expr {
 			return x
 		case NL:
 			switch k := p.peekPastNL(); {
-			case k == DOT || k == SAFE_DOT:
+			case k == DOT || k == SAFE_DOT || k == ERROR_DOT:
 			case k == LBRACE && !p.noTrailing && trailableAfterNL(x):
 				// As with kotlinc, a lambda on the next line after a
 				// call's arguments is a trailing lambda: Kotlin has no
@@ -3064,7 +3098,7 @@ func (p *parser) parsePostfix() Expr {
 			}
 			p.skipNL()
 			continue
-		case DOT, SAFE_DOT:
+		case DOT, SAFE_DOT, ERROR_DOT:
 			op := p.next()
 			p.skipNL()
 			if op.Kind == DOT && p.at(LPAREN) {
@@ -3085,7 +3119,7 @@ func (p *parser) parsePostfix() Expr {
 				continue
 			}
 			name := p.underscoreRef(p.ident())
-			m := &Member{X: x, Name: name.Text, Safe: op.Kind == SAFE_DOT, Written: true, Dot: op.Pos}
+			m := &Member{X: x, Name: name.Text, Safe: op.Kind == SAFE_DOT, ErrorSafe: op.Kind == ERROR_DOT, Written: true, Dot: op.Pos}
 			m.P = name.Pos
 			x = m
 		case LBRACK:

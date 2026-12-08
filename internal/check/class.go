@@ -43,6 +43,9 @@ func (c *Checker) resolveSupertypes() {
 		cls.Annotations = c.classAnnotations(cd.Annotations)
 		cls.RestrictsSuspension = slices.ContainsFunc(cls.Annotations, func(a *types.ClassSym) bool { return a.Name == "kotlin/coroutines/RestrictsSuspension" })
 		cls.Supers = []types.Type{}
+		if cd.Error {
+			c.errorClassDecl(cd)
+		}
 		seen := map[*types.ClassSym]bool{}
 		classSeen := false
 		for _, st := range cd.Supers {
@@ -100,6 +103,13 @@ func (c *Checker) resolveSupertypes() {
 				}
 			}
 		}
+		if cls.Super == nil && cls.ErrorClass {
+			// An error class extends kotlin.RichError.
+			if re := c.richErrorClass(); re != nil {
+				cls.Super = re
+				cls.Supers = append([]types.Type{types.ClassType(re)}, cls.Supers...)
+			}
+		}
 		if cls.Super == nil && c.jvmRecordClass(cd) {
 			// A record extends java.lang.Record, as kotlinc has it.
 			if rec := c.u.ext.class("java/lang/Record"); rec != nil {
@@ -122,6 +132,7 @@ func (c *Checker) resolveSupertypes() {
 // Any and annotation classes too) came before it in the list.
 func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map[*types.ClassSym]bool, classSeen *bool) types.Type {
 	t := c.resolveType(st.Type)
+	c.richErrorSuper(cd, st, t)
 	if cd.Interface && st.Call != nil {
 		// As in K2, besides what is wrong with the supertype itself.
 		c.errorf(st.Type.P, "SUPERTYPE_INITIALIZED_IN_INTERFACE", "an interface cannot initialize a supertype")

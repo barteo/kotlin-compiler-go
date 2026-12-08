@@ -171,8 +171,8 @@ isn't a feature skips the test. The features `kc` turns on and off as
 `kotlinc` does (`kcFeatures` in `bench/conformance/features.go`: the
 name-based destructuring ones, `ExplicitContextArguments`,
 `ContextSensitiveResolutionUsingExpectedType`, `CompanionBlocks`,
-`CompanionExtensions`, `EagerLambdaAnalysis` and
-`InferThrowableTypeParameterToUpperBound`) don't: the harness passes them as
+`CompanionExtensions`, `EagerLambdaAnalysis`,
+`InferThrowableTypeParameterToUpperBound` and `RichErrors`) don't: the harness passes them as
 `-XXLanguage:+Feature` or `-Feature`, to `-kotlinc` too. The test infrastructure also gives
 some directories' tests a feature without a `LANGUAGE` line (its
 `forTestsMatching` blocks, see *Diagnostics tests*); no box test
@@ -288,11 +288,12 @@ Four things differ from the test infrastructure:
   without a `LANGUAGE` line, `pathLanguage` in
   `bench/conformance/features.go` (from `BaseDiagnosticConfiguration.kt`'s
   `forTestsMatching` blocks): `collectionLiterals/` (`+CollectionLiterals`),
-  `richErrors/` (`+RichErrors`), `strictEquals/enabled/` (`+StrictEquals`)
+  `strictEquals/enabled/` (`+StrictEquals`)
   and `multiplatform/` (`+MultiPlatformProjects`) are experimental in 2.5,
   so their tests are skipped (*LANGUAGE +Feature (directory)*), while
   `contextSensitiveResolutionUsingExpectedType/`
-  (`+ContextSensitiveResolutionUsingExpectedType`) runs with the
+  (`+ContextSensitiveResolutionUsingExpectedType`) and `richErrors/`
+  (`+RichErrors`) run with the
   feature, which a test's `LANGUAGE` line may turn off again, and
   `crv/`, `crvFull/`, `nestedTypeAliases/` and
   `testsWithStdLib/properties/backingField/` get features on by default. So are `IDE_MODE`
@@ -312,6 +313,10 @@ Four things differ from the test infrastructure:
 - **The JDK.** A test with `JDK_KIND: FULL_JDK_21` runs as one with
   `FULL_JDK`, since the harness runs on JDK 21; other JDK versions and
   `MODIFIED_MOCK_JDK` are skipped.
+- **`ALLOW_KOTLIN_PACKAGE`.** A test with the directive is skipped,
+  unless it turns on a feature `kc` toggles (`kcFeatures`): then it
+  runs with `-Xallow-kotlin-package`. These are the `richErrors/`
+  tests, which declare `kotlin.RichError` themselves.
 - **Switched-off backend errors.** A test that switches off
   `CONFLICTING_JVM_DECLARATIONS`, `CONFLICTING_INHERITED_JVM_DECLARATIONS`
   or `ACCIDENTAL_OVERRIDE` with the `DIAGNOSTICS` directive still runs
@@ -451,9 +456,9 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 11,608) | 10,094 | |
-| rejects invalid | 5,288 | 52.4% |
-| accepts valid | 4,806 | 47.6% |
+| run (of 11,608) | 10,109 | |
+| rejects invalid | 5,302 | 52.4% |
+| accepts valid | 4,807 | 47.6% |
 | rejects valid | 0 | |
 | parse/unsupported | 0 | |
 | accepts invalid | 0 | |
@@ -461,20 +466,22 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 `kc` agrees with `kotlinc` on every diagnostics test it runs.
 
-It reports 27,072 of the 27,104 expected errors (99.9%) on their
-lines, 26,216 of them (96.7%) under the names `kotlinc` gives them (the
+It reports 27,256 of the 27,288 expected errors (99.9%) on their
+lines, 26,399 of them (96.7%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 5,374 of the 5,430 expected warnings (99.0%), with 47 warnings on
-lines that expect none. It reports 266 errors on lines that expect
+and 5,383 of the 5,439 expected warnings (99.0%), with 47 warnings on
+lines that expect none. It reports 269 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
-all in tests `kotlinc` rejects too.
+all in tests `kotlinc` rejects too, three of them where it rejects a
+union type in a signature, which `kotlinc`'s JVM backend fails on with
+no error on a line.
 
 Every box test that runs passes. The tests of the features still
 experimental in Kotlin 2.5 that `kc` can't turn on aren't run: those
 that turn one on with `LANGUAGE`, and those of the directories the test
 infrastructure turns one on for (collection literals, 230 tests,
-strict equality, 59, rich errors and multiplatform projects), as well
+strict equality, 59, and multiplatform projects), as well
 as `tests/jvm/javaDirect/` (16 tests, `-Xjava-direct`). Those that turn
 on the name-based destructuring features, explicit context arguments or
 context-sensitive resolution run with them (`kcFeatures`), as do 140
