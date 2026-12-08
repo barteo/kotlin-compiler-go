@@ -72,7 +72,7 @@ print(" | ".join(f"{k} {statistics.median(v):,.1f} ms" for k, v in t.items()))'
 {
 	echo "# Where kotlinc's time goes: $n files"
 	echo
-	echo "- $(java -version 2>&1 | grep -v JAVA_TOOL | head -1), $(kotlinc -version 2>&1 | grep -v JAVA_TOOL | tail -1)"
+	echo "- $(java -version 2>&1 | grep -v '^Picked up' | head -1), $(kotlinc -version 2>&1 | grep -v '^Picked up' | tail -1)"
 	echo "- kotlinc warm, profiled: ${warm_plain#warm median: }$backend (profiling slows kotlinc down;"
 	echo "  bench/run.sh measures it without, and the phase times below include it)"
 	echo "- kc -j 1: $(kc_phases 1)"
