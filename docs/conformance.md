@@ -458,31 +458,23 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 |:---|---:|---:|
 | run (of 11,608) | 10,429 | |
 | rejects invalid | 5,551 | 53.2% |
-| accepts valid | 4,875 | 46.7% |
-| rejects valid | 3 | |
+| accepts valid | 4,878 | 46.8% |
+| rejects valid | 0 | |
 | parse/unsupported | 0 | |
 | accepts invalid | 0 | |
 | crash | 0 | |
 
-`kc` agrees with `kotlinc` on every diagnostics test it runs but three,
-collection literals' that `kotlinc` compiles (see
-[What it doesn't do](unsupported.md)):
-`cfg/contractFromInsideCollectionLiteral`, where a contract's smart cast
-from a literal argument doesn't reach the next argument,
-`stdlibTypes/kt85842`, empty literals in nested lambdas' results, and
-`userTypes/expectedTypeVariableIsLambdaParameter`.
+`kc` agrees with `kotlinc` on every diagnostics test it runs.
 
-It reports 29,274 of the 29,365 expected errors (99.7%) on their
-lines, 28,255 of them (96.2%) under the names `kotlinc` gives them (the
+It reports 29,323 of the 29,365 expected errors (99.9%) on their
+lines, 28,337 of them (96.5%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
 and 5,499 of the 5,562 expected warnings (98.9%), with 50 warnings on
-lines that expect none. It reports 440 errors on lines that expect
+lines that expect none. It reports 415 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
 three of them where it rejects a union type in a signature, which
-`kotlinc`'s JVM backend fails on with no error on a line. Three of them
-are in tests `kotlinc` compiles, one in each of the three collection
-literals tests above.
+`kotlinc`'s JVM backend fails on with no error on a line.
 
 Every box test that runs passes. The tests of the features still
 experimental in Kotlin 2.5 that `kc` can't turn on aren't run: those
