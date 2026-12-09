@@ -1,353 +1,139 @@
 {
   "results": [
     {
-      "command": "/tmp/kc-coroutines-time/kc -j 1 -nowarn -module-name kotlinx-coroutines-core -jvm-default=enable -Xmulti-platform -opt-in=kotlin.ExperimentalMultiplatform -opt-in=kotlin.experimental.ExperimentalTypeInference -opt-in=kotlinx.coroutines.DelicateCoroutinesApi -opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi -opt-in=kotlinx.coroutines.ObsoleteCoroutinesApi -opt-in=kotlinx.coroutines.InternalCoroutinesApi -opt-in=kotlinx.coroutines.FlowPreview -cp /opt/kotlin-2.5.0-RC2/kotlinc/lib/kotlin-stdlib.jar:/tmp/kc-coroutines-deps/atomicfu-jvm-0.32.1.jar:/tmp/kc-coroutines-deps/annotations-4.1.1.4.jar:/tmp/kc-coroutines-deps/animal-sniffer-annotations-1.24.jar -d /tmp/kc-coroutines-time/out-kc /tmp/kc-coroutines-time/src/common/src /tmp/kc-coroutines-time/src/concurrent/src /tmp/kc-coroutines-time/src/jvm/src",
+      "command": "/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/kc -j 1 -nowarn -module-name kotlinx-coroutines-core -jvm-default=enable -Xmulti-platform -opt-in=kotlin.ExperimentalMultiplatform -opt-in=kotlin.experimental.ExperimentalTypeInference -opt-in=kotlinx.coroutines.DelicateCoroutinesApi -opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi -opt-in=kotlinx.coroutines.ObsoleteCoroutinesApi -opt-in=kotlinx.coroutines.InternalCoroutinesApi -opt-in=kotlinx.coroutines.FlowPreview -cp /opt/kotlinc/lib/kotlin-stdlib.jar:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-deps/atomicfu-jvm-0.32.1.jar:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-deps/annotations-4.1.1.4.jar:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-deps/animal-sniffer-annotations-1.24.jar -d /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/out-kc /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/concurrent/src /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src",
       "name": "kc -j 1",
       "measurements": [
         {
           "time_wall_clock": {
-            "value": 0.649256593,
+            "value": 0.6519123560000001,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 1.100733,
+            "value": 1.440048,
             "unit": "second"
           },
           "time_user": {
-            "value": 0.801775,
+            "value": 0.754512,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.298958,
+            "value": 0.6855359999999999,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 153829376.0,
+            "value": 173621248.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 0.700889383,
+            "value": 0.6749809330000001,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 1.174575,
+            "value": 1.498513,
             "unit": "second"
           },
           "time_user": {
-            "value": 0.825523,
+            "value": 0.739035,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.349052,
+            "value": 0.759478,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 151666688.0,
+            "value": 170147840.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 0.641080019,
+            "value": 0.672991062,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 1.1873719999999999,
+            "value": 1.510815,
             "unit": "second"
           },
           "time_user": {
-            "value": 0.79072,
+            "value": 0.7462059999999999,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.396652,
+            "value": 0.764609,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 158744576.0,
+            "value": 163201024.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 0.6381706100000001,
+            "value": 0.6977585380000001,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 1.182579,
+            "value": 1.577939,
             "unit": "second"
           },
           "time_user": {
-            "value": 0.81655,
+            "value": 0.719464,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.366029,
+            "value": 0.858475,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 158285824.0,
+            "value": 170344448.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 0.6381007310000001,
+            "value": 0.7787022570000001,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 1.1620149999999998,
+            "value": 1.857548,
             "unit": "second"
           },
           "time_user": {
-            "value": 0.8117709999999999,
+            "value": 0.790044,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.350244,
+            "value": 1.067504,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 157171712.0,
+            "value": 166412288.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 0.7008058380000001,
+            "value": 0.7526464890000001,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 1.3211909999999998,
+            "value": 1.770079,
             "unit": "second"
           },
           "time_user": {
-            "value": 0.8365079999999999,
+            "value": 0.7309599999999999,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.484683,
-            "unit": "second"
-          },
-          "memory_peak_resident": {
-            "value": 157761536.0,
-            "unit": "byte"
-          },
-          "exit_code": 0
-        },
-        {
-          "time_wall_clock": {
-            "value": 0.7304112580000001,
-            "unit": "second"
-          },
-          "time_cpu": {
-            "value": 1.451153,
-            "unit": "second"
-          },
-          "time_user": {
-            "value": 0.901199,
-            "unit": "second"
-          },
-          "time_system": {
-            "value": 0.5499539999999999,
-            "unit": "second"
-          },
-          "memory_peak_resident": {
-            "value": 153698304.0,
-            "unit": "byte"
-          },
-          "exit_code": 0
-        },
-        {
-          "time_wall_clock": {
-            "value": 0.684349997,
-            "unit": "second"
-          },
-          "time_cpu": {
-            "value": 1.385705,
-            "unit": "second"
-          },
-          "time_user": {
-            "value": 0.882139,
-            "unit": "second"
-          },
-          "time_system": {
-            "value": 0.503566,
-            "unit": "second"
-          },
-          "memory_peak_resident": {
-            "value": 159662080.0,
-            "unit": "byte"
-          },
-          "exit_code": 0
-        },
-        {
-          "time_wall_clock": {
-            "value": 0.769492261,
-            "unit": "second"
-          },
-          "time_cpu": {
-            "value": 1.5636729999999999,
-            "unit": "second"
-          },
-          "time_user": {
-            "value": 0.9059539999999999,
-            "unit": "second"
-          },
-          "time_system": {
-            "value": 0.6577189999999999,
-            "unit": "second"
-          },
-          "memory_peak_resident": {
-            "value": 166084608.0,
-            "unit": "byte"
-          },
-          "exit_code": 0
-        },
-        {
-          "time_wall_clock": {
-            "value": 0.791124625,
-            "unit": "second"
-          },
-          "time_cpu": {
-            "value": 1.610218,
-            "unit": "second"
-          },
-          "time_user": {
-            "value": 0.8718349999999999,
-            "unit": "second"
-          },
-          "time_system": {
-            "value": 0.738383,
-            "unit": "second"
-          },
-          "memory_peak_resident": {
-            "value": 158154752.0,
-            "unit": "byte"
-          },
-          "exit_code": 0
-        }
-      ],
-      "summary": {
-        "memory_peak_resident": {
-          "unit": "byte",
-          "count": 10,
-          "mean": 157505945.6,
-          "stddev": 3987410.687318866,
-          "median": 157958144.0,
-          "min": 151666688.0,
-          "max": 166084608.0
-        },
-        "time_cpu": {
-          "unit": "second",
-          "count": 10,
-          "mean": 1.3139214,
-          "stddev": 0.18117322139396502,
-          "median": 1.2542814999999998,
-          "min": 1.100733,
-          "max": 1.610218
-        },
-        "time_system": {
-          "unit": "second",
-          "count": 10,
-          "mean": 0.469524,
-          "stddev": 0.14507304014798122,
-          "median": 0.4406675,
-          "min": 0.298958,
-          "max": 0.738383
-        },
-        "time_user": {
-          "unit": "second",
-          "count": 10,
-          "mean": 0.8443974000000001,
-          "stddev": 0.04235991888881122,
-          "median": 0.8310154999999999,
-          "min": 0.79072,
-          "max": 0.9059539999999999
-        },
-        "time_wall_clock": {
-          "unit": "second",
-          "count": 10,
-          "mean": 0.6943681315,
-          "stddev": 0.05546545497657858,
-          "median": 0.6925779175,
-          "min": 0.6381007310000001,
-          "max": 0.791124625
-        }
-      }
-    },
-    {
-      "command": "/tmp/kc-coroutines-time/kc -j 4 -nowarn -module-name kotlinx-coroutines-core -jvm-default=enable -Xmulti-platform -opt-in=kotlin.ExperimentalMultiplatform -opt-in=kotlin.experimental.ExperimentalTypeInference -opt-in=kotlinx.coroutines.DelicateCoroutinesApi -opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi -opt-in=kotlinx.coroutines.ObsoleteCoroutinesApi -opt-in=kotlinx.coroutines.InternalCoroutinesApi -opt-in=kotlinx.coroutines.FlowPreview -cp /opt/kotlin-2.5.0-RC2/kotlinc/lib/kotlin-stdlib.jar:/tmp/kc-coroutines-deps/atomicfu-jvm-0.32.1.jar:/tmp/kc-coroutines-deps/annotations-4.1.1.4.jar:/tmp/kc-coroutines-deps/animal-sniffer-annotations-1.24.jar -d /tmp/kc-coroutines-time/out-kc /tmp/kc-coroutines-time/src/common/src /tmp/kc-coroutines-time/src/concurrent/src /tmp/kc-coroutines-time/src/jvm/src",
-      "name": "kc -j 4",
-      "measurements": [
-        {
-          "time_wall_clock": {
-            "value": 0.5702450290000001,
-            "unit": "second"
-          },
-          "time_cpu": {
-            "value": 1.6434929999999999,
-            "unit": "second"
-          },
-          "time_user": {
-            "value": 0.8872519999999999,
-            "unit": "second"
-          },
-          "time_system": {
-            "value": 0.7562409999999999,
-            "unit": "second"
-          },
-          "memory_peak_resident": {
-            "value": 170409984.0,
-            "unit": "byte"
-          },
-          "exit_code": 0
-        },
-        {
-          "time_wall_clock": {
-            "value": 0.6312557900000001,
-            "unit": "second"
-          },
-          "time_cpu": {
-            "value": 1.666029,
-            "unit": "second"
-          },
-          "time_user": {
-            "value": 0.8924599999999999,
-            "unit": "second"
-          },
-          "time_system": {
-            "value": 0.773569,
-            "unit": "second"
-          },
-          "memory_peak_resident": {
-            "value": 177487872.0,
-            "unit": "byte"
-          },
-          "exit_code": 0
-        },
-        {
-          "time_wall_clock": {
-            "value": 0.600858707,
-            "unit": "second"
-          },
-          "time_cpu": {
-            "value": 1.706759,
-            "unit": "second"
-          },
-          "time_user": {
-            "value": 0.9659439999999999,
-            "unit": "second"
-          },
-          "time_system": {
-            "value": 0.740815,
+            "value": 1.039119,
             "unit": "second"
           },
           "memory_peak_resident": {
@@ -358,161 +144,92 @@
         },
         {
           "time_wall_clock": {
-            "value": 0.612284234,
+            "value": 0.758086706,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 1.7288839999999999,
+            "value": 1.758078,
             "unit": "second"
           },
           "time_user": {
-            "value": 0.9100539999999999,
+            "value": 0.7524919999999999,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.81883,
+            "value": 1.005586,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 171589632.0,
+            "value": 163856384.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 0.685859777,
+            "value": 0.6647267480000001,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 1.820009,
+            "value": 1.522641,
             "unit": "second"
           },
           "time_user": {
-            "value": 1.008229,
+            "value": 0.769219,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.81178,
+            "value": 0.7534219999999999,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 169099264.0,
+            "value": 186204160.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 0.675287119,
+            "value": 0.750683666,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 1.917446,
+            "value": 1.8266459999999998,
             "unit": "second"
           },
           "time_user": {
-            "value": 1.014087,
+            "value": 0.7468039999999999,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.9033589999999999,
+            "value": 1.079842,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 173162496.0,
+            "value": 186400768.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 0.6677287500000001,
+            "value": 0.8016766620000001,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 1.9119769999999998,
+            "value": 1.881967,
             "unit": "second"
           },
           "time_user": {
-            "value": 1.020598,
+            "value": 0.7853479999999999,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.8913789999999999,
+            "value": 1.096619,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 171327488.0,
-            "unit": "byte"
-          },
-          "exit_code": 0
-        },
-        {
-          "time_wall_clock": {
-            "value": 0.784923055,
-            "unit": "second"
-          },
-          "time_cpu": {
-            "value": 2.192647,
-            "unit": "second"
-          },
-          "time_user": {
-            "value": 1.118512,
-            "unit": "second"
-          },
-          "time_system": {
-            "value": 1.074135,
-            "unit": "second"
-          },
-          "memory_peak_resident": {
-            "value": 168378368.0,
-            "unit": "byte"
-          },
-          "exit_code": 0
-        },
-        {
-          "time_wall_clock": {
-            "value": 0.681538941,
-            "unit": "second"
-          },
-          "time_cpu": {
-            "value": 1.949909,
-            "unit": "second"
-          },
-          "time_user": {
-            "value": 0.994817,
-            "unit": "second"
-          },
-          "time_system": {
-            "value": 0.9550919999999999,
-            "unit": "second"
-          },
-          "memory_peak_resident": {
-            "value": 165691392.0,
-            "unit": "byte"
-          },
-          "exit_code": 0
-        },
-        {
-          "time_wall_clock": {
-            "value": 0.64869177,
-            "unit": "second"
-          },
-          "time_cpu": {
-            "value": 1.885698,
-            "unit": "second"
-          },
-          "time_user": {
-            "value": 1.045903,
-            "unit": "second"
-          },
-          "time_system": {
-            "value": 0.839795,
-            "unit": "second"
-          },
-          "memory_peak_resident": {
-            "value": 161890304.0,
+            "value": 165756928.0,
             "unit": "byte"
           },
           "exit_code": 0
@@ -522,119 +239,402 @@
         "memory_peak_resident": {
           "unit": "byte",
           "count": 10,
-          "mean": 169708748.8,
-          "stddev": 4232817.313139922,
-          "median": 169754624.0,
-          "min": 161890304.0,
-          "max": 177487872.0
+          "mean": 171399577.6,
+          "stddev": 8458204.450568285,
+          "median": 169099264.0,
+          "min": 163201024.0,
+          "max": 186400768.0
         },
         "time_cpu": {
           "unit": "second",
           "count": 10,
-          "mean": 1.8422850999999998,
-          "stddev": 0.16634470109013594,
-          "median": 1.8528535000000002,
-          "min": 1.6434929999999999,
-          "max": 2.192647
+          "mean": 1.6644274,
+          "stddev": 0.16994139925489346,
+          "median": 1.6680085,
+          "min": 1.440048,
+          "max": 1.881967
         },
         "time_system": {
           "unit": "second",
           "count": 10,
-          "mean": 0.8564995,
-          "stddev": 0.10247389239351544,
-          "median": 0.8293124999999999,
-          "min": 0.740815,
-          "max": 1.074135
+          "mean": 0.9110189999999999,
+          "stddev": 0.1618056036860968,
+          "median": 0.9320305,
+          "min": 0.6855359999999999,
+          "max": 1.096619
         },
         "time_user": {
           "unit": "second",
           "count": 10,
-          "mean": 0.9857855999999998,
-          "stddev": 0.07331518422264247,
-          "median": 1.001523,
-          "min": 0.8872519999999999,
-          "max": 1.118512
+          "mean": 0.7534083999999999,
+          "stddev": 0.02254028067556687,
+          "median": 0.7496479999999999,
+          "min": 0.719464,
+          "max": 0.790044
         },
         "time_wall_clock": {
           "unit": "second",
           "count": 10,
-          "mean": 0.6558673172,
-          "stddev": 0.059297376731558306,
-          "median": 0.65821026,
-          "min": 0.5702450290000001,
-          "max": 0.784923055
+          "mean": 0.7204165417,
+          "stddev": 0.053743706328273175,
+          "median": 0.724221102,
+          "min": 0.6519123560000001,
+          "max": 0.8016766620000001
         }
       }
     },
     {
-      "command": "kotlinc -nowarn -Xmulti-platform -Xexpect-actual-classes -Xfragments=common,concurrent,jvm -Xfragment-refines=concurrent:common,jvm:concurrent -Xfragment-sources=common:/tmp/kc-coroutines-time/src/common/src/AbstractCoroutine.kt,common:/tmp/kc-coroutines-time/src/common/src/Annotations.kt,common:/tmp/kc-coroutines-time/src/common/src/Await.kt,common:/tmp/kc-coroutines-time/src/common/src/Builders.common.kt,common:/tmp/kc-coroutines-time/src/common/src/CancellableContinuation.kt,common:/tmp/kc-coroutines-time/src/common/src/CancellableContinuationImpl.kt,common:/tmp/kc-coroutines-time/src/common/src/CloseableCoroutineDispatcher.kt,common:/tmp/kc-coroutines-time/src/common/src/CompletableDeferred.kt,common:/tmp/kc-coroutines-time/src/common/src/CompletableJob.kt,common:/tmp/kc-coroutines-time/src/common/src/CompletionHandler.common.kt,common:/tmp/kc-coroutines-time/src/common/src/CompletionState.kt,common:/tmp/kc-coroutines-time/src/common/src/CoroutineContext.common.kt,common:/tmp/kc-coroutines-time/src/common/src/CoroutineDispatcher.kt,common:/tmp/kc-coroutines-time/src/common/src/CoroutineExceptionHandler.kt,common:/tmp/kc-coroutines-time/src/common/src/CoroutineName.kt,common:/tmp/kc-coroutines-time/src/common/src/CoroutineScope.kt,common:/tmp/kc-coroutines-time/src/common/src/CoroutineStart.kt,common:/tmp/kc-coroutines-time/src/common/src/Debug.common.kt,common:/tmp/kc-coroutines-time/src/common/src/Deferred.kt,common:/tmp/kc-coroutines-time/src/common/src/Delay.kt,common:/tmp/kc-coroutines-time/src/common/src/Dispatchers.common.kt,common:/tmp/kc-coroutines-time/src/common/src/EventLoop.common.kt,common:/tmp/kc-coroutines-time/src/common/src/Exceptions.common.kt,common:/tmp/kc-coroutines-time/src/common/src/Guidance.kt,common:/tmp/kc-coroutines-time/src/common/src/Job.kt,common:/tmp/kc-coroutines-time/src/common/src/JobSupport.kt,common:/tmp/kc-coroutines-time/src/common/src/MainCoroutineDispatcher.kt,common:/tmp/kc-coroutines-time/src/common/src/NonCancellable.kt,common:/tmp/kc-coroutines-time/src/common/src/Runnable.common.kt,common:/tmp/kc-coroutines-time/src/common/src/SchedulerTask.common.kt,common:/tmp/kc-coroutines-time/src/common/src/Supervisor.kt,common:/tmp/kc-coroutines-time/src/common/src/Timeout.kt,common:/tmp/kc-coroutines-time/src/common/src/Unconfined.kt,common:/tmp/kc-coroutines-time/src/common/src/Waiter.kt,common:/tmp/kc-coroutines-time/src/common/src/Yield.kt,common:/tmp/kc-coroutines-time/src/common/src/channels/Broadcast.kt,common:/tmp/kc-coroutines-time/src/common/src/channels/BroadcastChannel.kt,common:/tmp/kc-coroutines-time/src/common/src/channels/BufferOverflow.kt,common:/tmp/kc-coroutines-time/src/common/src/channels/BufferedChannel.kt,common:/tmp/kc-coroutines-time/src/common/src/channels/Channel.kt,common:/tmp/kc-coroutines-time/src/common/src/channels/ChannelCoroutine.kt,common:/tmp/kc-coroutines-time/src/common/src/channels/Channels.common.kt,common:/tmp/kc-coroutines-time/src/common/src/channels/ConflatedBufferedChannel.kt,common:/tmp/kc-coroutines-time/src/common/src/channels/Deprecated.kt,common:/tmp/kc-coroutines-time/src/common/src/channels/Produce.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/Builders.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/Channels.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/Flow.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/FlowCollector.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/Migration.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/SharedFlow.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/SharingStarted.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/StateFlow.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/internal/AbstractSharedFlow.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/internal/ChannelFlow.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/internal/Combine.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/internal/FlowCoroutine.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/internal/FlowExceptions.common.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/internal/Merge.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/internal/NopCollector.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/internal/NullSurrogate.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/internal/SafeCollector.common.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/internal/SendingCollector.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/operators/Context.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/operators/Delay.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/operators/Distinct.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/operators/Emitters.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/operators/Errors.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/operators/Limit.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/operators/Lint.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/operators/Merge.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/operators/Share.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/operators/Transform.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/operators/Zip.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/terminal/Collect.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/terminal/Collection.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/terminal/Count.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/terminal/Logic.kt,common:/tmp/kc-coroutines-time/src/common/src/flow/terminal/Reduce.kt,common:/tmp/kc-coroutines-time/src/common/src/internal/Concurrent.common.kt,common:/tmp/kc-coroutines-time/src/common/src/internal/ConcurrentLinkedList.kt,common:/tmp/kc-coroutines-time/src/common/src/internal/CoroutineExceptionHandlerImpl.common.kt,common:/tmp/kc-coroutines-time/src/common/src/internal/DispatchedContinuation.kt,common:/tmp/kc-coroutines-time/src/common/src/internal/DispatchedTask.kt,common:/tmp/kc-coroutines-time/src/common/src/internal/InlineList.kt,common:/tmp/kc-coroutines-time/src/common/src/internal/InternalAnnotations.common.kt,common:/tmp/kc-coroutines-time/src/common/src/internal/LimitedDispatcher.kt,common:/tmp/kc-coroutines-time/src/common/src/internal/LocalAtomics.common.kt,common:/tmp/kc-coroutines-time/src/common/src/internal/LockFreeLinkedList.common.kt,common:/tmp/kc-coroutines-time/src/common/src/internal/LockFreeTaskQueue.kt,common:/tmp/kc-coroutines-time/src/common/src/internal/MainDispatcherFactory.kt,common:/tmp/kc-coroutines-time/src/common/src/internal/NamedDispatcher.kt,common:/tmp/kc-coroutines-time/src/common/src/internal/OnUndeliveredElement.kt,common:/tmp/kc-coroutines-time/src/common/src/internal/ProbesSupport.common.kt,common:/tmp/kc-coroutines-time/src/common/src/internal/Scopes.kt,common:/tmp/kc-coroutines-time/src/common/src/internal/StackTraceRecovery.common.kt,common:/tmp/kc-coroutines-time/src/common/src/internal/Symbol.kt,common:/tmp/kc-coroutines-time/src/common/src/internal/Synchronized.common.kt,common:/tmp/kc-coroutines-time/src/common/src/internal/SystemProps.common.kt,common:/tmp/kc-coroutines-time/src/common/src/internal/ThreadContext.common.kt,common:/tmp/kc-coroutines-time/src/common/src/internal/ThreadLocal.common.kt,common:/tmp/kc-coroutines-time/src/common/src/internal/ThreadSafeHeap.kt,common:/tmp/kc-coroutines-time/src/common/src/intrinsics/Cancellable.kt,common:/tmp/kc-coroutines-time/src/common/src/intrinsics/Undispatched.kt,common:/tmp/kc-coroutines-time/src/common/src/selects/OnTimeout.kt,common:/tmp/kc-coroutines-time/src/common/src/selects/Select.kt,common:/tmp/kc-coroutines-time/src/common/src/selects/SelectOld.kt,common:/tmp/kc-coroutines-time/src/common/src/selects/SelectUnbiased.kt,common:/tmp/kc-coroutines-time/src/common/src/selects/WhileSelect.kt,common:/tmp/kc-coroutines-time/src/common/src/sync/Mutex.kt,common:/tmp/kc-coroutines-time/src/common/src/sync/Semaphore.kt,concurrent:/tmp/kc-coroutines-time/src/concurrent/src/Builders.concurrent.kt,concurrent:/tmp/kc-coroutines-time/src/concurrent/src/Dispatchers.kt,concurrent:/tmp/kc-coroutines-time/src/concurrent/src/MultithreadedDispatchers.common.kt,concurrent:/tmp/kc-coroutines-time/src/concurrent/src/channels/Channels.kt,concurrent:/tmp/kc-coroutines-time/src/concurrent/src/internal/LockFreeLinkedList.kt,concurrent:/tmp/kc-coroutines-time/src/concurrent/src/internal/OnDemandAllocatingPool.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/AbstractTimeSource.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/Builders.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/CoroutineContext.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/Debug.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/DebugStrings.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/DefaultExecutor.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/Dispatchers.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/EventLoop.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/Exceptions.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/Executors.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/Future.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/GuidanceJvm.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/Interruptible.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/Runnable.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/SchedulerTask.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/ThreadContextElement.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/ThreadPoolDispatcher.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/channels/Actor.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/channels/TickerChannels.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/debug/CoroutineDebugging.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/debug/internal/AgentInstallationType.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/debug/internal/AgentPremain.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/debug/internal/ConcurrentWeakMap.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/debug/internal/DebugCoroutineInfo.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/debug/internal/DebugCoroutineInfoImpl.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/debug/internal/DebugProbes.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/debug/internal/DebugProbesImpl.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/debug/internal/DebuggerInfo.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/debug/internal/StackTraceFrame.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/flow/internal/FlowExceptions.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/flow/internal/SafeCollector.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/future/Future.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/internal/Concurrent.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/internal/CoroutineExceptionHandlerImpl.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/internal/ExceptionsConstructor.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/internal/FastServiceLoader.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/internal/InternalAnnotations.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/internal/LocalAtomics.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/internal/MainDispatchers.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/internal/ProbesSupport.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/internal/ResizableAtomicArray.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/internal/StackTraceRecovery.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/internal/Synchronized.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/internal/SystemProps.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/internal/ThreadContext.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/internal/ThreadLocal.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/scheduling/CoroutineScheduler.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/scheduling/Dispatcher.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/scheduling/Tasks.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/scheduling/WorkQueue.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/stream/Stream.kt,jvm:/tmp/kc-coroutines-time/src/jvm/src/time/Time.kt -progressive -Xexplicit-api=strict -Xdont-warn-on-error-suppression -Xno-param-assertions -Xno-call-assertions -Xno-receiver-assertions -jvm-target 1.8 -cp /opt/kotlin-2.5.0-RC2/kotlinc/lib/kotlin-stdlib.jar:/tmp/kc-coroutines-deps/atomicfu-jvm-0.32.1.jar:/tmp/kc-coroutines-deps/annotations-4.1.1.4.jar:/tmp/kc-coroutines-deps/animal-sniffer-annotations-1.24.jar -module-name kotlinx-coroutines-core -jvm-default=enable -Xmulti-platform -opt-in=kotlin.ExperimentalMultiplatform -opt-in=kotlin.experimental.ExperimentalTypeInference -opt-in=kotlinx.coroutines.DelicateCoroutinesApi -opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi -opt-in=kotlinx.coroutines.ObsoleteCoroutinesApi -opt-in=kotlinx.coroutines.InternalCoroutinesApi -opt-in=kotlinx.coroutines.FlowPreview -d /tmp/kc-coroutines-time/out-kotlinc /tmp/kc-coroutines-time/src/common/src/AbstractCoroutine.kt /tmp/kc-coroutines-time/src/common/src/Annotations.kt /tmp/kc-coroutines-time/src/common/src/Await.kt /tmp/kc-coroutines-time/src/common/src/Builders.common.kt /tmp/kc-coroutines-time/src/common/src/CancellableContinuation.kt /tmp/kc-coroutines-time/src/common/src/CancellableContinuationImpl.kt /tmp/kc-coroutines-time/src/common/src/CloseableCoroutineDispatcher.kt /tmp/kc-coroutines-time/src/common/src/CompletableDeferred.kt /tmp/kc-coroutines-time/src/common/src/CompletableJob.kt /tmp/kc-coroutines-time/src/common/src/CompletionHandler.common.kt /tmp/kc-coroutines-time/src/common/src/CompletionState.kt /tmp/kc-coroutines-time/src/common/src/CoroutineContext.common.kt /tmp/kc-coroutines-time/src/common/src/CoroutineDispatcher.kt /tmp/kc-coroutines-time/src/common/src/CoroutineExceptionHandler.kt /tmp/kc-coroutines-time/src/common/src/CoroutineName.kt /tmp/kc-coroutines-time/src/common/src/CoroutineScope.kt /tmp/kc-coroutines-time/src/common/src/CoroutineStart.kt /tmp/kc-coroutines-time/src/common/src/Debug.common.kt /tmp/kc-coroutines-time/src/common/src/Deferred.kt /tmp/kc-coroutines-time/src/common/src/Delay.kt /tmp/kc-coroutines-time/src/common/src/Dispatchers.common.kt /tmp/kc-coroutines-time/src/common/src/EventLoop.common.kt /tmp/kc-coroutines-time/src/common/src/Exceptions.common.kt /tmp/kc-coroutines-time/src/common/src/Guidance.kt /tmp/kc-coroutines-time/src/common/src/Job.kt /tmp/kc-coroutines-time/src/common/src/JobSupport.kt /tmp/kc-coroutines-time/src/common/src/MainCoroutineDispatcher.kt /tmp/kc-coroutines-time/src/common/src/NonCancellable.kt /tmp/kc-coroutines-time/src/common/src/Runnable.common.kt /tmp/kc-coroutines-time/src/common/src/SchedulerTask.common.kt /tmp/kc-coroutines-time/src/common/src/Supervisor.kt /tmp/kc-coroutines-time/src/common/src/Timeout.kt /tmp/kc-coroutines-time/src/common/src/Unconfined.kt /tmp/kc-coroutines-time/src/common/src/Waiter.kt /tmp/kc-coroutines-time/src/common/src/Yield.kt /tmp/kc-coroutines-time/src/common/src/channels/Broadcast.kt /tmp/kc-coroutines-time/src/common/src/channels/BroadcastChannel.kt /tmp/kc-coroutines-time/src/common/src/channels/BufferOverflow.kt /tmp/kc-coroutines-time/src/common/src/channels/BufferedChannel.kt /tmp/kc-coroutines-time/src/common/src/channels/Channel.kt /tmp/kc-coroutines-time/src/common/src/channels/ChannelCoroutine.kt /tmp/kc-coroutines-time/src/common/src/channels/Channels.common.kt /tmp/kc-coroutines-time/src/common/src/channels/ConflatedBufferedChannel.kt /tmp/kc-coroutines-time/src/common/src/channels/Deprecated.kt /tmp/kc-coroutines-time/src/common/src/channels/Produce.kt /tmp/kc-coroutines-time/src/common/src/flow/Builders.kt /tmp/kc-coroutines-time/src/common/src/flow/Channels.kt /tmp/kc-coroutines-time/src/common/src/flow/Flow.kt /tmp/kc-coroutines-time/src/common/src/flow/FlowCollector.kt /tmp/kc-coroutines-time/src/common/src/flow/Migration.kt /tmp/kc-coroutines-time/src/common/src/flow/SharedFlow.kt /tmp/kc-coroutines-time/src/common/src/flow/SharingStarted.kt /tmp/kc-coroutines-time/src/common/src/flow/StateFlow.kt /tmp/kc-coroutines-time/src/common/src/flow/internal/AbstractSharedFlow.kt /tmp/kc-coroutines-time/src/common/src/flow/internal/ChannelFlow.kt /tmp/kc-coroutines-time/src/common/src/flow/internal/Combine.kt /tmp/kc-coroutines-time/src/common/src/flow/internal/FlowCoroutine.kt /tmp/kc-coroutines-time/src/common/src/flow/internal/FlowExceptions.common.kt /tmp/kc-coroutines-time/src/common/src/flow/internal/Merge.kt /tmp/kc-coroutines-time/src/common/src/flow/internal/NopCollector.kt /tmp/kc-coroutines-time/src/common/src/flow/internal/NullSurrogate.kt /tmp/kc-coroutines-time/src/common/src/flow/internal/SafeCollector.common.kt /tmp/kc-coroutines-time/src/common/src/flow/internal/SendingCollector.kt /tmp/kc-coroutines-time/src/common/src/flow/operators/Context.kt /tmp/kc-coroutines-time/src/common/src/flow/operators/Delay.kt /tmp/kc-coroutines-time/src/common/src/flow/operators/Distinct.kt /tmp/kc-coroutines-time/src/common/src/flow/operators/Emitters.kt /tmp/kc-coroutines-time/src/common/src/flow/operators/Errors.kt /tmp/kc-coroutines-time/src/common/src/flow/operators/Limit.kt /tmp/kc-coroutines-time/src/common/src/flow/operators/Lint.kt /tmp/kc-coroutines-time/src/common/src/flow/operators/Merge.kt /tmp/kc-coroutines-time/src/common/src/flow/operators/Share.kt /tmp/kc-coroutines-time/src/common/src/flow/operators/Transform.kt /tmp/kc-coroutines-time/src/common/src/flow/operators/Zip.kt /tmp/kc-coroutines-time/src/common/src/flow/terminal/Collect.kt /tmp/kc-coroutines-time/src/common/src/flow/terminal/Collection.kt /tmp/kc-coroutines-time/src/common/src/flow/terminal/Count.kt /tmp/kc-coroutines-time/src/common/src/flow/terminal/Logic.kt /tmp/kc-coroutines-time/src/common/src/flow/terminal/Reduce.kt /tmp/kc-coroutines-time/src/common/src/internal/Concurrent.common.kt /tmp/kc-coroutines-time/src/common/src/internal/ConcurrentLinkedList.kt /tmp/kc-coroutines-time/src/common/src/internal/CoroutineExceptionHandlerImpl.common.kt /tmp/kc-coroutines-time/src/common/src/internal/DispatchedContinuation.kt /tmp/kc-coroutines-time/src/common/src/internal/DispatchedTask.kt /tmp/kc-coroutines-time/src/common/src/internal/InlineList.kt /tmp/kc-coroutines-time/src/common/src/internal/InternalAnnotations.common.kt /tmp/kc-coroutines-time/src/common/src/internal/LimitedDispatcher.kt /tmp/kc-coroutines-time/src/common/src/internal/LocalAtomics.common.kt /tmp/kc-coroutines-time/src/common/src/internal/LockFreeLinkedList.common.kt /tmp/kc-coroutines-time/src/common/src/internal/LockFreeTaskQueue.kt /tmp/kc-coroutines-time/src/common/src/internal/MainDispatcherFactory.kt /tmp/kc-coroutines-time/src/common/src/internal/NamedDispatcher.kt /tmp/kc-coroutines-time/src/common/src/internal/OnUndeliveredElement.kt /tmp/kc-coroutines-time/src/common/src/internal/ProbesSupport.common.kt /tmp/kc-coroutines-time/src/common/src/internal/Scopes.kt /tmp/kc-coroutines-time/src/common/src/internal/StackTraceRecovery.common.kt /tmp/kc-coroutines-time/src/common/src/internal/Symbol.kt /tmp/kc-coroutines-time/src/common/src/internal/Synchronized.common.kt /tmp/kc-coroutines-time/src/common/src/internal/SystemProps.common.kt /tmp/kc-coroutines-time/src/common/src/internal/ThreadContext.common.kt /tmp/kc-coroutines-time/src/common/src/internal/ThreadLocal.common.kt /tmp/kc-coroutines-time/src/common/src/internal/ThreadSafeHeap.kt /tmp/kc-coroutines-time/src/common/src/intrinsics/Cancellable.kt /tmp/kc-coroutines-time/src/common/src/intrinsics/Undispatched.kt /tmp/kc-coroutines-time/src/common/src/selects/OnTimeout.kt /tmp/kc-coroutines-time/src/common/src/selects/Select.kt /tmp/kc-coroutines-time/src/common/src/selects/SelectOld.kt /tmp/kc-coroutines-time/src/common/src/selects/SelectUnbiased.kt /tmp/kc-coroutines-time/src/common/src/selects/WhileSelect.kt /tmp/kc-coroutines-time/src/common/src/sync/Mutex.kt /tmp/kc-coroutines-time/src/common/src/sync/Semaphore.kt /tmp/kc-coroutines-time/src/concurrent/src/Builders.concurrent.kt /tmp/kc-coroutines-time/src/concurrent/src/Dispatchers.kt /tmp/kc-coroutines-time/src/concurrent/src/MultithreadedDispatchers.common.kt /tmp/kc-coroutines-time/src/concurrent/src/channels/Channels.kt /tmp/kc-coroutines-time/src/concurrent/src/internal/LockFreeLinkedList.kt /tmp/kc-coroutines-time/src/concurrent/src/internal/OnDemandAllocatingPool.kt /tmp/kc-coroutines-time/src/jvm/src/AbstractTimeSource.kt /tmp/kc-coroutines-time/src/jvm/src/Builders.kt /tmp/kc-coroutines-time/src/jvm/src/CoroutineContext.kt /tmp/kc-coroutines-time/src/jvm/src/Debug.kt /tmp/kc-coroutines-time/src/jvm/src/DebugStrings.kt /tmp/kc-coroutines-time/src/jvm/src/DefaultExecutor.kt /tmp/kc-coroutines-time/src/jvm/src/Dispatchers.kt /tmp/kc-coroutines-time/src/jvm/src/EventLoop.kt /tmp/kc-coroutines-time/src/jvm/src/Exceptions.kt /tmp/kc-coroutines-time/src/jvm/src/Executors.kt /tmp/kc-coroutines-time/src/jvm/src/Future.kt /tmp/kc-coroutines-time/src/jvm/src/GuidanceJvm.kt /tmp/kc-coroutines-time/src/jvm/src/Interruptible.kt /tmp/kc-coroutines-time/src/jvm/src/Runnable.kt /tmp/kc-coroutines-time/src/jvm/src/SchedulerTask.kt /tmp/kc-coroutines-time/src/jvm/src/ThreadContextElement.kt /tmp/kc-coroutines-time/src/jvm/src/ThreadPoolDispatcher.kt /tmp/kc-coroutines-time/src/jvm/src/channels/Actor.kt /tmp/kc-coroutines-time/src/jvm/src/channels/TickerChannels.kt /tmp/kc-coroutines-time/src/jvm/src/debug/CoroutineDebugging.kt /tmp/kc-coroutines-time/src/jvm/src/debug/internal/AgentInstallationType.kt /tmp/kc-coroutines-time/src/jvm/src/debug/internal/AgentPremain.kt /tmp/kc-coroutines-time/src/jvm/src/debug/internal/ConcurrentWeakMap.kt /tmp/kc-coroutines-time/src/jvm/src/debug/internal/DebugCoroutineInfo.kt /tmp/kc-coroutines-time/src/jvm/src/debug/internal/DebugCoroutineInfoImpl.kt /tmp/kc-coroutines-time/src/jvm/src/debug/internal/DebugProbes.kt /tmp/kc-coroutines-time/src/jvm/src/debug/internal/DebugProbesImpl.kt /tmp/kc-coroutines-time/src/jvm/src/debug/internal/DebuggerInfo.kt /tmp/kc-coroutines-time/src/jvm/src/debug/internal/StackTraceFrame.kt /tmp/kc-coroutines-time/src/jvm/src/flow/internal/FlowExceptions.kt /tmp/kc-coroutines-time/src/jvm/src/flow/internal/SafeCollector.kt /tmp/kc-coroutines-time/src/jvm/src/future/Future.kt /tmp/kc-coroutines-time/src/jvm/src/internal/Concurrent.kt /tmp/kc-coroutines-time/src/jvm/src/internal/CoroutineExceptionHandlerImpl.kt /tmp/kc-coroutines-time/src/jvm/src/internal/ExceptionsConstructor.kt /tmp/kc-coroutines-time/src/jvm/src/internal/FastServiceLoader.kt /tmp/kc-coroutines-time/src/jvm/src/internal/InternalAnnotations.kt /tmp/kc-coroutines-time/src/jvm/src/internal/LocalAtomics.kt /tmp/kc-coroutines-time/src/jvm/src/internal/MainDispatchers.kt /tmp/kc-coroutines-time/src/jvm/src/internal/ProbesSupport.kt /tmp/kc-coroutines-time/src/jvm/src/internal/ResizableAtomicArray.kt /tmp/kc-coroutines-time/src/jvm/src/internal/StackTraceRecovery.kt /tmp/kc-coroutines-time/src/jvm/src/internal/Synchronized.kt /tmp/kc-coroutines-time/src/jvm/src/internal/SystemProps.kt /tmp/kc-coroutines-time/src/jvm/src/internal/ThreadContext.kt /tmp/kc-coroutines-time/src/jvm/src/internal/ThreadLocal.kt /tmp/kc-coroutines-time/src/jvm/src/scheduling/CoroutineScheduler.kt /tmp/kc-coroutines-time/src/jvm/src/scheduling/Dispatcher.kt /tmp/kc-coroutines-time/src/jvm/src/scheduling/Tasks.kt /tmp/kc-coroutines-time/src/jvm/src/scheduling/WorkQueue.kt /tmp/kc-coroutines-time/src/jvm/src/stream/Stream.kt /tmp/kc-coroutines-time/src/jvm/src/time/Time.kt",
+      "command": "/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/kc -j 4 -nowarn -module-name kotlinx-coroutines-core -jvm-default=enable -Xmulti-platform -opt-in=kotlin.ExperimentalMultiplatform -opt-in=kotlin.experimental.ExperimentalTypeInference -opt-in=kotlinx.coroutines.DelicateCoroutinesApi -opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi -opt-in=kotlinx.coroutines.ObsoleteCoroutinesApi -opt-in=kotlinx.coroutines.InternalCoroutinesApi -opt-in=kotlinx.coroutines.FlowPreview -cp /opt/kotlinc/lib/kotlin-stdlib.jar:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-deps/atomicfu-jvm-0.32.1.jar:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-deps/annotations-4.1.1.4.jar:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-deps/animal-sniffer-annotations-1.24.jar -d /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/out-kc /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/concurrent/src /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src",
+      "name": "kc -j 4",
+      "measurements": [
+        {
+          "time_wall_clock": {
+            "value": 0.591567717,
+            "unit": "second"
+          },
+          "time_cpu": {
+            "value": 1.750702,
+            "unit": "second"
+          },
+          "time_user": {
+            "value": 0.7354609999999999,
+            "unit": "second"
+          },
+          "time_system": {
+            "value": 1.015241,
+            "unit": "second"
+          },
+          "memory_peak_resident": {
+            "value": 187711488.0,
+            "unit": "byte"
+          },
+          "exit_code": 0
+        },
+        {
+          "time_wall_clock": {
+            "value": 0.612592608,
+            "unit": "second"
+          },
+          "time_cpu": {
+            "value": 1.871845,
+            "unit": "second"
+          },
+          "time_user": {
+            "value": 0.798713,
+            "unit": "second"
+          },
+          "time_system": {
+            "value": 1.073132,
+            "unit": "second"
+          },
+          "memory_peak_resident": {
+            "value": 189480960.0,
+            "unit": "byte"
+          },
+          "exit_code": 0
+        },
+        {
+          "time_wall_clock": {
+            "value": 0.596270615,
+            "unit": "second"
+          },
+          "time_cpu": {
+            "value": 1.750651,
+            "unit": "second"
+          },
+          "time_user": {
+            "value": 0.862539,
+            "unit": "second"
+          },
+          "time_system": {
+            "value": 0.888112,
+            "unit": "second"
+          },
+          "memory_peak_resident": {
+            "value": 199114752.0,
+            "unit": "byte"
+          },
+          "exit_code": 0
+        },
+        {
+          "time_wall_clock": {
+            "value": 0.621862584,
+            "unit": "second"
+          },
+          "time_cpu": {
+            "value": 1.7953610000000002,
+            "unit": "second"
+          },
+          "time_user": {
+            "value": 0.719078,
+            "unit": "second"
+          },
+          "time_system": {
+            "value": 1.076283,
+            "unit": "second"
+          },
+          "memory_peak_resident": {
+            "value": 190660608.0,
+            "unit": "byte"
+          },
+          "exit_code": 0
+        },
+        {
+          "time_wall_clock": {
+            "value": 0.5950339680000001,
+            "unit": "second"
+          },
+          "time_cpu": {
+            "value": 1.6794889999999998,
+            "unit": "second"
+          },
+          "time_user": {
+            "value": 0.746964,
+            "unit": "second"
+          },
+          "time_system": {
+            "value": 0.9325249999999999,
+            "unit": "second"
+          },
+          "memory_peak_resident": {
+            "value": 186597376.0,
+            "unit": "byte"
+          },
+          "exit_code": 0
+        },
+        {
+          "time_wall_clock": {
+            "value": 0.49754549400000003,
+            "unit": "second"
+          },
+          "time_cpu": {
+            "value": 1.4828919999999999,
+            "unit": "second"
+          },
+          "time_user": {
+            "value": 0.7437079999999999,
+            "unit": "second"
+          },
+          "time_system": {
+            "value": 0.739184,
+            "unit": "second"
+          },
+          "memory_peak_resident": {
+            "value": 186728448.0,
+            "unit": "byte"
+          },
+          "exit_code": 0
+        },
+        {
+          "time_wall_clock": {
+            "value": 0.500575161,
+            "unit": "second"
+          },
+          "time_cpu": {
+            "value": 1.4853429999999999,
+            "unit": "second"
+          },
+          "time_user": {
+            "value": 0.753034,
+            "unit": "second"
+          },
+          "time_system": {
+            "value": 0.732309,
+            "unit": "second"
+          },
+          "memory_peak_resident": {
+            "value": 188170240.0,
+            "unit": "byte"
+          },
+          "exit_code": 0
+        },
+        {
+          "time_wall_clock": {
+            "value": 0.47639915600000005,
+            "unit": "second"
+          },
+          "time_cpu": {
+            "value": 1.409074,
+            "unit": "second"
+          },
+          "time_user": {
+            "value": 0.6777799999999999,
+            "unit": "second"
+          },
+          "time_system": {
+            "value": 0.731294,
+            "unit": "second"
+          },
+          "memory_peak_resident": {
+            "value": 187252736.0,
+            "unit": "byte"
+          },
+          "exit_code": 0
+        },
+        {
+          "time_wall_clock": {
+            "value": 0.514313852,
+            "unit": "second"
+          },
+          "time_cpu": {
+            "value": 1.454717,
+            "unit": "second"
+          },
+          "time_user": {
+            "value": 0.765392,
+            "unit": "second"
+          },
+          "time_system": {
+            "value": 0.689325,
+            "unit": "second"
+          },
+          "memory_peak_resident": {
+            "value": 178798592.0,
+            "unit": "byte"
+          },
+          "exit_code": 0
+        },
+        {
+          "time_wall_clock": {
+            "value": 0.49888356600000006,
+            "unit": "second"
+          },
+          "time_cpu": {
+            "value": 1.438526,
+            "unit": "second"
+          },
+          "time_user": {
+            "value": 0.7361759999999999,
+            "unit": "second"
+          },
+          "time_system": {
+            "value": 0.7023499999999999,
+            "unit": "second"
+          },
+          "memory_peak_resident": {
+            "value": 184303616.0,
+            "unit": "byte"
+          },
+          "exit_code": 0
+        }
+      ],
+      "summary": {
+        "memory_peak_resident": {
+          "unit": "byte",
+          "count": 10,
+          "mean": 187881881.6,
+          "stddev": 5112666.804212003,
+          "median": 187482112.0,
+          "min": 178798592.0,
+          "max": 199114752.0
+        },
+        "time_cpu": {
+          "unit": "second",
+          "count": 10,
+          "mean": 1.61186,
+          "stddev": 0.17412594344515891,
+          "median": 1.5824159999999998,
+          "min": 1.409074,
+          "max": 1.871845
+        },
+        "time_system": {
+          "unit": "second",
+          "count": 10,
+          "mean": 0.8579755,
+          "stddev": 0.1576785540474671,
+          "median": 0.8136479999999999,
+          "min": 0.689325,
+          "max": 1.076283
+        },
+        "time_user": {
+          "unit": "second",
+          "count": 10,
+          "mean": 0.7538845000000001,
+          "stddev": 0.04916683485677448,
+          "median": 0.745336,
+          "min": 0.6777799999999999,
+          "max": 0.862539
+        },
+        "time_wall_clock": {
+          "unit": "second",
+          "count": 10,
+          "mean": 0.5505044721000001,
+          "stddev": 0.057226828351592644,
+          "median": 0.5529407845000001,
+          "min": 0.47639915600000005,
+          "max": 0.621862584
+        }
+      }
+    },
+    {
+      "command": "kotlinc -nowarn -Xmulti-platform -Xexpect-actual-classes -Xfragments=common,concurrent,jvm -Xfragment-refines=concurrent:common,jvm:concurrent -Xfragment-sources=common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/AbstractCoroutine.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Annotations.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Await.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Builders.common.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/CancellableContinuation.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/CancellableContinuationImpl.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/CloseableCoroutineDispatcher.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/CompletableDeferred.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/CompletableJob.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/CompletionHandler.common.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/CompletionState.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/CoroutineContext.common.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/CoroutineDispatcher.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/CoroutineExceptionHandler.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/CoroutineName.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/CoroutineScope.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/CoroutineStart.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Debug.common.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Deferred.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Delay.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Dispatchers.common.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/EventLoop.common.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Exceptions.common.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Guidance.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Job.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/JobSupport.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/MainCoroutineDispatcher.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/NonCancellable.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Runnable.common.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/SchedulerTask.common.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Supervisor.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Timeout.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Unconfined.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Waiter.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Yield.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/channels/Broadcast.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/channels/BroadcastChannel.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/channels/BufferOverflow.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/channels/BufferedChannel.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/channels/Channel.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/channels/ChannelCoroutine.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/channels/Channels.common.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/channels/ConflatedBufferedChannel.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/channels/Deprecated.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/channels/Produce.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/Builders.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/Channels.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/Flow.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/FlowCollector.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/Migration.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/SharedFlow.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/SharingStarted.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/StateFlow.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/internal/AbstractSharedFlow.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/internal/ChannelFlow.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/internal/Combine.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/internal/FlowCoroutine.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/internal/FlowExceptions.common.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/internal/Merge.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/internal/NopCollector.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/internal/NullSurrogate.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/internal/SafeCollector.common.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/internal/SendingCollector.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/operators/Context.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/operators/Delay.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/operators/Distinct.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/operators/Emitters.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/operators/Errors.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/operators/Limit.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/operators/Lint.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/operators/Merge.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/operators/Share.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/operators/Transform.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/operators/Zip.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/terminal/Collect.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/terminal/Collection.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/terminal/Count.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/terminal/Logic.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/terminal/Reduce.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/Concurrent.common.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/ConcurrentLinkedList.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/CoroutineExceptionHandlerImpl.common.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/DispatchedContinuation.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/DispatchedTask.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/InlineList.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/InternalAnnotations.common.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/LimitedDispatcher.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/LocalAtomics.common.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/LockFreeLinkedList.common.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/LockFreeTaskQueue.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/MainDispatcherFactory.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/NamedDispatcher.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/OnUndeliveredElement.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/ProbesSupport.common.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/Scopes.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/StackTraceRecovery.common.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/Symbol.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/Synchronized.common.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/SystemProps.common.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/ThreadContext.common.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/ThreadLocal.common.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/ThreadSafeHeap.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/intrinsics/Cancellable.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/intrinsics/Undispatched.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/selects/OnTimeout.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/selects/Select.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/selects/SelectOld.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/selects/SelectUnbiased.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/selects/WhileSelect.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/sync/Mutex.kt,common:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/sync/Semaphore.kt,concurrent:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/concurrent/src/Builders.concurrent.kt,concurrent:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/concurrent/src/Dispatchers.kt,concurrent:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/concurrent/src/MultithreadedDispatchers.common.kt,concurrent:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/concurrent/src/channels/Channels.kt,concurrent:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/concurrent/src/internal/LockFreeLinkedList.kt,concurrent:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/concurrent/src/internal/OnDemandAllocatingPool.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/AbstractTimeSource.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/Builders.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/CoroutineContext.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/Debug.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/DebugStrings.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/DefaultExecutor.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/Dispatchers.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/EventLoop.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/Exceptions.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/Executors.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/Future.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/GuidanceJvm.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/Interruptible.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/Runnable.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/SchedulerTask.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/ThreadContextElement.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/ThreadPoolDispatcher.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/channels/Actor.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/channels/TickerChannels.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/debug/CoroutineDebugging.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/debug/internal/AgentInstallationType.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/debug/internal/AgentPremain.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/debug/internal/ConcurrentWeakMap.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/debug/internal/DebugCoroutineInfo.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/debug/internal/DebugCoroutineInfoImpl.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/debug/internal/DebugProbes.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/debug/internal/DebugProbesImpl.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/debug/internal/DebuggerInfo.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/debug/internal/StackTraceFrame.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/flow/internal/FlowExceptions.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/flow/internal/SafeCollector.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/future/Future.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/Concurrent.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/CoroutineExceptionHandlerImpl.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/ExceptionsConstructor.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/FastServiceLoader.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/InternalAnnotations.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/LocalAtomics.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/MainDispatchers.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/ProbesSupport.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/ResizableAtomicArray.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/StackTraceRecovery.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/Synchronized.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/SystemProps.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/ThreadContext.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/ThreadLocal.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/scheduling/CoroutineScheduler.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/scheduling/Dispatcher.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/scheduling/Tasks.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/scheduling/WorkQueue.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/stream/Stream.kt,jvm:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/time/Time.kt -progressive -Xexplicit-api=strict -Xdont-warn-on-error-suppression -Xno-param-assertions -Xno-call-assertions -Xno-receiver-assertions -jvm-target 1.8 -cp /opt/kotlinc/lib/kotlin-stdlib.jar:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-deps/atomicfu-jvm-0.32.1.jar:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-deps/annotations-4.1.1.4.jar:/tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-deps/animal-sniffer-annotations-1.24.jar -module-name kotlinx-coroutines-core -jvm-default=enable -Xmulti-platform -opt-in=kotlin.ExperimentalMultiplatform -opt-in=kotlin.experimental.ExperimentalTypeInference -opt-in=kotlinx.coroutines.DelicateCoroutinesApi -opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi -opt-in=kotlinx.coroutines.ObsoleteCoroutinesApi -opt-in=kotlinx.coroutines.InternalCoroutinesApi -opt-in=kotlinx.coroutines.FlowPreview -d /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/out-kotlinc /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/AbstractCoroutine.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Annotations.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Await.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Builders.common.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/CancellableContinuation.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/CancellableContinuationImpl.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/CloseableCoroutineDispatcher.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/CompletableDeferred.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/CompletableJob.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/CompletionHandler.common.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/CompletionState.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/CoroutineContext.common.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/CoroutineDispatcher.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/CoroutineExceptionHandler.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/CoroutineName.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/CoroutineScope.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/CoroutineStart.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Debug.common.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Deferred.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Delay.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Dispatchers.common.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/EventLoop.common.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Exceptions.common.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Guidance.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Job.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/JobSupport.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/MainCoroutineDispatcher.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/NonCancellable.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Runnable.common.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/SchedulerTask.common.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Supervisor.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Timeout.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Unconfined.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Waiter.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/Yield.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/channels/Broadcast.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/channels/BroadcastChannel.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/channels/BufferOverflow.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/channels/BufferedChannel.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/channels/Channel.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/channels/ChannelCoroutine.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/channels/Channels.common.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/channels/ConflatedBufferedChannel.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/channels/Deprecated.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/channels/Produce.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/Builders.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/Channels.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/Flow.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/FlowCollector.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/Migration.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/SharedFlow.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/SharingStarted.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/StateFlow.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/internal/AbstractSharedFlow.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/internal/ChannelFlow.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/internal/Combine.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/internal/FlowCoroutine.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/internal/FlowExceptions.common.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/internal/Merge.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/internal/NopCollector.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/internal/NullSurrogate.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/internal/SafeCollector.common.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/internal/SendingCollector.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/operators/Context.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/operators/Delay.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/operators/Distinct.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/operators/Emitters.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/operators/Errors.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/operators/Limit.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/operators/Lint.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/operators/Merge.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/operators/Share.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/operators/Transform.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/operators/Zip.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/terminal/Collect.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/terminal/Collection.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/terminal/Count.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/terminal/Logic.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/flow/terminal/Reduce.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/Concurrent.common.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/ConcurrentLinkedList.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/CoroutineExceptionHandlerImpl.common.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/DispatchedContinuation.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/DispatchedTask.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/InlineList.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/InternalAnnotations.common.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/LimitedDispatcher.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/LocalAtomics.common.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/LockFreeLinkedList.common.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/LockFreeTaskQueue.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/MainDispatcherFactory.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/NamedDispatcher.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/OnUndeliveredElement.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/ProbesSupport.common.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/Scopes.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/StackTraceRecovery.common.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/Symbol.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/Synchronized.common.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/SystemProps.common.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/ThreadContext.common.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/ThreadLocal.common.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/internal/ThreadSafeHeap.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/intrinsics/Cancellable.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/intrinsics/Undispatched.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/selects/OnTimeout.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/selects/Select.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/selects/SelectOld.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/selects/SelectUnbiased.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/selects/WhileSelect.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/sync/Mutex.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/common/src/sync/Semaphore.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/concurrent/src/Builders.concurrent.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/concurrent/src/Dispatchers.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/concurrent/src/MultithreadedDispatchers.common.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/concurrent/src/channels/Channels.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/concurrent/src/internal/LockFreeLinkedList.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/concurrent/src/internal/OnDemandAllocatingPool.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/AbstractTimeSource.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/Builders.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/CoroutineContext.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/Debug.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/DebugStrings.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/DefaultExecutor.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/Dispatchers.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/EventLoop.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/Exceptions.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/Executors.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/Future.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/GuidanceJvm.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/Interruptible.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/Runnable.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/SchedulerTask.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/ThreadContextElement.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/ThreadPoolDispatcher.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/channels/Actor.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/channels/TickerChannels.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/debug/CoroutineDebugging.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/debug/internal/AgentInstallationType.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/debug/internal/AgentPremain.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/debug/internal/ConcurrentWeakMap.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/debug/internal/DebugCoroutineInfo.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/debug/internal/DebugCoroutineInfoImpl.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/debug/internal/DebugProbes.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/debug/internal/DebugProbesImpl.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/debug/internal/DebuggerInfo.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/debug/internal/StackTraceFrame.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/flow/internal/FlowExceptions.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/flow/internal/SafeCollector.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/future/Future.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/Concurrent.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/CoroutineExceptionHandlerImpl.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/ExceptionsConstructor.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/FastServiceLoader.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/InternalAnnotations.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/LocalAtomics.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/MainDispatchers.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/ProbesSupport.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/ResizableAtomicArray.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/StackTraceRecovery.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/Synchronized.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/SystemProps.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/ThreadContext.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/internal/ThreadLocal.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/scheduling/CoroutineScheduler.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/scheduling/Dispatcher.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/scheduling/Tasks.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/scheduling/WorkQueue.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/stream/Stream.kt /tmp/claude-0/s/005047884396/scratchpad/bench/kc-coroutines-time/src/jvm/src/time/Time.kt",
       "name": "kotlinc (cold JVM)",
       "measurements": [
         {
           "time_wall_clock": {
-            "value": 27.338380198,
+            "value": 20.383554547,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 86.631134,
+            "value": 63.27035600000001,
             "unit": "second"
           },
           "time_user": {
-            "value": 84.643894,
+            "value": 61.818814,
             "unit": "second"
           },
           "time_system": {
-            "value": 1.98724,
+            "value": 1.4515419999999999,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 1100189696.0,
+            "value": 1103921152.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 27.199971043,
+            "value": 20.77225018,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 86.750476,
+            "value": 65.412398,
             "unit": "second"
           },
           "time_user": {
-            "value": 85.087862,
+            "value": 64.007825,
             "unit": "second"
           },
           "time_system": {
-            "value": 1.662614,
+            "value": 1.404573,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 1140588544.0,
+            "value": 1103769600.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 27.328059922,
+            "value": 20.229610033,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 87.902557,
+            "value": 63.793388,
             "unit": "second"
           },
           "time_user": {
-            "value": 85.999673,
+            "value": 62.343851,
             "unit": "second"
           },
           "time_system": {
-            "value": 1.9028839999999998,
+            "value": 1.4495369999999999,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 1144713216.0,
+            "value": 1231544320.0,
             "unit": "byte"
           },
           "exit_code": 0
@@ -644,47 +644,47 @@
         "memory_peak_resident": {
           "unit": "byte",
           "count": 3,
-          "mean": 1128497152.0,
-          "stddev": 24601570.654550657,
-          "median": 1140588544.0,
-          "min": 1100189696.0,
-          "max": 1144713216.0
+          "mean": 1146411690.6666667,
+          "stddev": 73727058.63458288,
+          "median": 1103921152.0,
+          "min": 1103769600.0,
+          "max": 1231544320.0
         },
         "time_cpu": {
           "unit": "second",
           "count": 3,
-          "mean": 87.09472233333334,
-          "stddev": 0.7021454726353586,
-          "median": 86.750476,
-          "min": 86.631134,
-          "max": 87.902557
+          "mean": 64.15871399999999,
+          "stddev": 1.116773610517364,
+          "median": 63.793388,
+          "min": 63.27035600000001,
+          "max": 65.412398
         },
         "time_system": {
           "unit": "second",
           "count": 3,
-          "mean": 1.8509126666666667,
-          "stddev": 0.1684377469136099,
-          "median": 1.9028839999999998,
-          "min": 1.662614,
-          "max": 1.98724
+          "mean": 1.4352173333333333,
+          "stddev": 0.026557699078296058,
+          "median": 1.4495369999999999,
+          "min": 1.404573,
+          "max": 1.4515419999999999
         },
         "time_user": {
           "unit": "second",
           "count": 3,
-          "mean": 85.24380966666668,
-          "stddev": 0.6912119286183741,
-          "median": 85.087862,
-          "min": 84.643894,
-          "max": 85.999673
+          "mean": 62.72349666666667,
+          "stddev": 1.1428212518562673,
+          "median": 62.343851,
+          "min": 61.818814,
+          "max": 64.007825
         },
         "time_wall_clock": {
           "unit": "second",
           "count": 3,
-          "mean": 27.288803721000004,
-          "stddev": 0.0771042186567486,
-          "median": 27.328059922,
-          "min": 27.199971043,
-          "max": 27.338380198
+          "mean": 20.461804920000002,
+          "stddev": 0.27965500699974044,
+          "median": 20.383554547,
+          "min": 20.229610033,
+          "max": 20.77225018
         }
       }
     }
