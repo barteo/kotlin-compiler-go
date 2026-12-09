@@ -2338,6 +2338,11 @@ func (w *optWalker) ident(n *syntax.Ident) {
 		}
 		w.memberAccess(n.Member, write)
 		w.hiddenOff = false
+		if id, ok := n.Member.X.(*syntax.Ident); ok && n.CSR && id.Implicit && id.Object != nil {
+			// x of val b: C = x, of C's companion, whose deprecation
+			// kotlinc reports at the name.
+			w.object(id.Object, n.P)
+		}
 	}
 	if n.Object != nil && !n.Implicit {
 		w.object(n.Object, n.P)

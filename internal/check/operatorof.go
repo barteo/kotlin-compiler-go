@@ -1,6 +1,9 @@
 package check
 
 import (
+	"fmt"
+	"strings"
+
 	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -185,7 +188,13 @@ func (c *Checker) checkOfOverload(main *ofOverload, o ofOverload) {
 		return
 	}
 	mret, oret := ensuredRet(main.f), ensuredRet(o.f)
-	if mret.K != types.Invalid && oret.K != types.Invalid && !c.sameType(sub.Apply(oret), mret) {
+	differ := mret.K != types.Invalid && oret.K != types.Invalid && !c.sameType(sub.Apply(oret), mret)
+	if hasErrorType(mret) || hasErrorType(oret) {
+		// As kotlinc, a type that doesn't resolve is only the type
+		// written alike: Unresolved isn't ErrorInMain, nor Unresolved2.
+		differ = main.d.Ret == nil || o.d.Ret == nil || typeRefText(main.d.Ret) != typeRefText(o.d.Ret)
+	}
+	if differ {
 		p := o.d.NameP
 		if o.d.Ret != nil {
 			p = o.d.Ret.P
@@ -195,8 +204,14 @@ func (c *Checker) checkOfOverload(main *ofOverload, o ofOverload) {
 		}
 		c.errorf(p, "INCONSISTENT_RETURN_TYPES_IN_OF_OVERLOADS", "return types of operator 'of' overloads must be '%s'", mret)
 	}
-	if main.d.Visibility != o.d.Visibility {
-		c.errorf(ofPos(o.d), "INCONSISTENT_VISIBILITY_IN_OF_OVERLOADS", "operator 'of' overloads must have the same visibility")
+	if memberVisibility(main.f) != memberVisibility(o.f) {
+		// An override's without a modifier is the overridden one's.
+		// kotlinc reports the modifier, or the name without one.
+		p := ofPos(o.d)
+		if !o.d.Explicit && o.d.NameP.Line > 0 {
+			p = o.d.NameP
+		}
+		c.errorf(p, "INCONSISTENT_VISIBILITY_IN_OF_OVERLOADS", "operator 'of' overloads must have the same visibility")
 	}
 	if main.f.Suspend != o.f.Suspend {
 		c.errorf(ofPos(o.d), "INCONSISTENT_SUSPEND_IN_OF_OVERLOADS", "operator 'of' overloads must all be suspend or not")
@@ -233,4 +248,40 @@ func (c *Checker) ofTypeParamSubst(f, g *types.FunSym) (types.Subst, bool) {
 		}
 	}
 	return sub, true
+}
+
+// hasErrorType reports whether t, or a type in it, didn't resolve.
+func hasErrorType(t types.Type) bool {
+	return t.K == types.Invalid || t.Has(func(u types.Type) bool { return u.K == types.Invalid })
+}
+
+// typeRefText returns type r as written, without positions.
+func typeRefText(r *syntax.TypeRef) string {
+	if r == nil {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString(r.Name)
+	if r.Ret != nil {
+		b.WriteString("(")
+		for _, p := range r.Params {
+			b.WriteString(typeRefText(p) + ",")
+		}
+		b.WriteString(")->" + typeRefText(r.Ret))
+	}
+	if len(r.Args) > 0 {
+		b.WriteString("<")
+		for _, a := range r.Args {
+			if a.Type == nil {
+				b.WriteString("*,")
+				continue
+			}
+			fmt.Fprintf(&b, "%d %s,", a.Variance, typeRefText(a.Type))
+		}
+		b.WriteString(">")
+	}
+	if r.Nullable {
+		b.WriteString("?")
+	}
+	return b.String()
 }

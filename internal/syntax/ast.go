@@ -1614,6 +1614,9 @@ type Ident struct {
 	// smart cast of this, or of an object in scope (a companion): the
 	// identifier is that member access.
 	Member *Member
+	// CSR is set when context-sensitive resolution resolved the identifier
+	// to Member, a member of the expected type's companion object.
+	CSR bool
 	// Object is set when the identifier names an object, or a class's
 	// companion object, used as a value.
 	Object *types.ClassSym

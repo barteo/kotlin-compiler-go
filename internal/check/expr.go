@@ -4439,6 +4439,14 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 				x.Fun = m
 				return c.call(x, want, sink)
 			}
+			// Or an extension of it, the implicit receiver there: run { }
+			// of an enum entry's arguments is Companion.run { }.
+			if obj := c.objectExtension(name, x); obj != nil {
+				m := &syntax.Member{X: implicitObject(obj, fn.P), Name: name}
+				m.P = fn.P
+				x.Fun = m
+				return c.call(x, want, sink)
+			}
 		}
 		if mi, ok := c.callableImport(name); ok && !(!c.memberImportTakes(name, x) && c.ctorTakes(name, x)) {
 			// An imported static method or method of an object: f() is C.f().

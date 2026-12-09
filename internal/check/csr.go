@@ -355,7 +355,7 @@ func (c *Checker) csrMember(x *syntax.Ident, k *types.ClassSym) (types.Type, boo
 			}
 		}
 		if len(c.errs) == n && t.K != types.Invalid {
-			x.Member = m
+			x.Member, x.CSR = m, true
 			return t, true
 		}
 		rollback()
