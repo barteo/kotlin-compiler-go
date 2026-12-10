@@ -800,6 +800,15 @@ type Checker struct {
 	// infer the aliases' type arguments: see aliasConstruct.
 	inferAliasArgs map[*syntax.Call]bool
 	tailSink       *system
+	// refBody is the call a callable reference with an expected function
+	// type makes, and refRet the result that type expects: see
+	// byRefResult.
+	refBody *syntax.Call
+	refRet  types.Type
+	refSys  *system // the system refRet's variables are of, or nil
+	// refNoneFit is set when no candidate of refBody has a result that
+	// fits refRet: K2's NONE_APPLICABLE of the reference.
+	refNoneFit bool
 	// tailWant is the result expected of the lambda whose body checkTail
 	// checks with the tail system it makes, which still has the outer
 	// call's variables: see tailWantReady.
@@ -4954,8 +4963,12 @@ func (c *Checker) checkDefaults(params []*syntax.Param, cls *types.ClassSym, f *
 			c.annotDefault = false
 			// As K2, past a mismatch of the type too, but for a bare
 			// callable reference's: Int = [{}] and Int = s(), not Array<String> = ::skip.
-			mismatch := len(c.errs) > before && !isRef(p.Default) && !slices.ContainsFunc(c.errs[before:], func(e *syntax.Error) bool { return e.Name != "INITIALIZER_TYPE_MISMATCH" })
-			if ctor && cls != nil && cls.Annotation && (len(c.errs) == before || mismatch) && c.nonConst(p.Default) != nil {
+			// So is a literal that doesn't resolve: Int = [].
+			mismatch := len(c.errs) > before && !isRef(p.Default) && !slices.ContainsFunc(c.errs[before:], func(e *syntax.Error) bool {
+				return e.Name != "INITIALIZER_TYPE_MISMATCH" && e.Name != "UNRESOLVED_COLLECTION_LITERAL"
+			})
+			unresolved := slices.ContainsFunc(c.errs[before:], func(e *syntax.Error) bool { return e.Name == "UNRESOLVED_COLLECTION_LITERAL" })
+			if ctor && cls != nil && cls.Annotation && (len(c.errs) == before || mismatch) && (unresolved || c.nonConst(p.Default) != nil) {
 				c.errorf(p.Default.Pos(), "ANNOTATION_PARAMETER_DEFAULT_VALUE_MUST_BE_CONSTANT", "default value of annotation parameter must be a compile-time constant")
 			}
 			c.uninitParams = outerUninit

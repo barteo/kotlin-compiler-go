@@ -1653,7 +1653,7 @@ tests/collectionLiterals/collectionLiteralsDisabled/inReturns.kt	rejects invalid
 tests/collectionLiterals/collectionLiteralsDisabled/inWhenConditions.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/collectionLiteralsDisabled/kt34515.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/collectionLiteralsDisabled/noCollectionLiterals.kt	rejects invalid	on an expected line	
-tests/collectionLiterals/collectionLiteralsDisabled/outerTypeVariableInExpectedType.kt	rejects invalid	elsewhere	
+tests/collectionLiterals/collectionLiteralsDisabled/outerTypeVariableInExpectedType.kt	skip	kotlinc crashes	
 tests/collectionLiterals/collectionLiteralsDisabled/resolveToFunctionFromBuiltIns.kt	rejects invalid	elsewhere	
 tests/collectionLiterals/collectionLiteralsDisabled/stdlibOperatorsOf.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/collectionLiteralsWithCsrInAnnotations.disabled.kt	rejects invalid	on an expected line	
@@ -1687,7 +1687,7 @@ tests/collectionLiterals/kt81777/inAnnotationDefaults.disabled.kt	rejects invali
 tests/collectionLiterals/kt81777/inAnnotationDefaults.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/kt81777/inAnnotations.disabled.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/kt81777/inAnnotations.kt	rejects invalid	on an expected line	
-tests/collectionLiterals/kt81777/withDisabledCL.kt	rejects invalid	elsewhere	
+tests/collectionLiterals/kt81777/withDisabledCL.kt	skip	kotlinc crashes	
 tests/collectionLiterals/kt81777/withEnabledCL.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/kt82684.disabled.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/kt82684.kt	rejects invalid	on an expected line	
@@ -6471,7 +6471,7 @@ tests/labels/multipleLabels.kt	rejects invalid	on an expected line
 tests/labels/qualifiedThisInExtensionProperty.kt	accepts valid		
 tests/labels/unknownLabel.kt	rejects invalid	on an expected line	
 tests/lambdaArgInScopeFunction.kt	rejects invalid	on an expected line	
-tests/lambdaInCallInAnnotation.kt	rejects invalid	elsewhere	
+tests/lambdaInCallInAnnotation.kt	skip	kotlinc crashes	
 tests/lambdaInLhsOfTypeOperatorCall.kt	accepts valid		
 tests/lambdaPropertyTypeInference.kt	rejects invalid	on an expected line	
 tests/lateinit/NoInapplicableLateinitModifierForPropertyWithUnnresolvedType.kt	rejects invalid	on an expected line	

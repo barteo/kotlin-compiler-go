@@ -54,6 +54,12 @@ type lambdaWant struct {
 	// stars are the parameters whose type is a star projection, which
 	// any declared type takes, as the captured type's Nothing below it.
 	stars []bool
+	// retSys and retHint are, for a callable reference whose expected
+	// result still has the call's variables, the call's system and that
+	// result: the reference's overloads are chosen by it (see
+	// byRefResult).
+	retSys  *system
+	retHint types.Type
 }
 
 // lambdaResult collects the values a lambda's labeled returns give.
@@ -4421,7 +4427,19 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 				want = u
 			}
 		}
+		n := len(c.errs)
 		lt := c.lambda(l, want)
+		if pt.K != types.TypeVar || l.Ref == nil {
+		} else if u := s.upperHint(pt); u.Flex().IsFunc() && !u.HasVars() &&
+			slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool { return e.Name == "OVERLOAD_RESOLUTION_AMBIGUITY" }) {
+			// A reference to overloads that is ambiguous alone is
+			// resolved by the variable's function-typed upper bound, as
+			// K2 resolves it by its expected type: X.d of Z::d in
+			// listOf(Z::d) for a List<() -> Int>, of X.d(): Int and
+			// Y.d(): Long.
+			c.errs = c.errs[:n]
+			lt = c.lambda(l, u)
+		}
 		l.T = lt
 		if tv := s.unfixedVar(pt); tv != nil && want.K == types.Invalid && l.Arrow && !l.Anon && l.Ref == nil &&
 			slices.ContainsFunc(l.Params, func(p *syntax.LambdaParam) bool { return p.Type == nil }) {
@@ -4622,6 +4640,9 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 		} else if ft, ok := c.refOverloadHint(s, l, r); ok {
 			w.ret = ft
 		}
+	}
+	if l.Ref != nil && w.ret.K == types.Invalid && r.HasVars() && r.K != types.TypeVar {
+		w.retSys, w.retHint = s, r
 	}
 	if l.Anon {
 		// An anonymous function's result is its declared type, or Unit

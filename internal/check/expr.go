@@ -439,6 +439,21 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 			return c.collectionLiteral(x, want, sink)
 		}
 		c.arrayLiteralOutsideAnnotation(x)
+		if w := want.Flex().NonNull(); x.Literal && c.annotDefault && c.clAnnotationResolution() &&
+			w.K != types.Invalid && w.K != types.TypeVar && !w.IsArray() && !(w.K == types.Class && types.IsUnsignedArray(w.C)) {
+			// [] as the default value of an annotation's parameter that
+			// isn't an array, val x: Int = []: resolved by its expected
+			// type, the literal resolves to nothing. Its elements are
+			// left unanalyzed, as kotlinc reports nothing of them.
+			n := len(c.errs)
+			for _, a := range x.Args {
+				c.value(a, noWant)
+			}
+			c.errs = c.errs[:n]
+			c.errorf(x.P, "UNRESOLVED_COLLECTION_LITERAL", "collection literal cannot be resolved: no operator 'of' in '%s', and 'List' is not its subtype", want)
+			x.T = want
+			return want
+		}
 		if w := want.Flex().NonNull(); x.Literal && w.K == types.Class && w.C.Array && w.C.Elem.IsPrimitive() {
 			// [1, 2] where an IntArray is expected: intArrayOf(1, 2).
 			name := strings.TrimPrefix(w.C.KotlinName, "kotlin/")
@@ -448,7 +463,16 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 			name := strings.TrimPrefix(w.C.Name, "kotlin/")
 			x.Fun.(*syntax.Ident).Name = strings.ToLower(name[:2]) + name[2:] + "Of"
 		}
-		t := c.call(x, want, sink)
+		var t types.Type
+		if id, ok := x.Fun.(*syntax.Ident); ok && x.Literal && arrayFuns[id.Name] != nil {
+			// The literal calls the standard library's factory, as by
+			// its qualified name in kotlinc's array literal resolution:
+			// a declaration of the program named arrayOf doesn't take
+			// its place.
+			t = c.arrayCall(x, arrayFuns[id.Name], want, sink)
+		} else {
+			t = c.call(x, want, sink)
+		}
 		c.arrayNothingExpr(x, t)
 		return t
 	case *syntax.Index:
@@ -1368,9 +1392,18 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 			// own, as equals' argument: s == if (c) 10 else "20".
 			yWant = noWant
 		}
-		if c.clArg(x.Y) != nil {
+		if c.clArg(x.Y) != nil || c.clArg(x.X) != nil {
 			// So is a collection literal, as listOf's: list == ["!"].
+			// Nor does one on the left give its type to the right side:
+			// listOf() of [1, 2] == listOf() can't infer its T.
 			yWant = noWant
+		}
+		if call, ok := x.Y.(*syntax.Call); ok && !call.Literal && !call.CL {
+			// And a call, as equals' argument, an Any?, whose type the
+			// left side's doesn't infer: list == listOf() can't infer
+			// its T, which child == child.transform() infers from its
+			// bound for <T : Base> Base.transform(): T.
+			yWant = types.AnyType.Nullable()
 		}
 		if signedIntLit(x.Y) && !c.plugin {
 			// An integer literal compared is an Int, as on the left: x ==
