@@ -2913,7 +2913,7 @@ func (g *gen) when(x *syntax.When, t types.Type, value bool) {
 						g.castErased(subj.Type, lt)
 					}
 				}
-				g.equals(load, lt, c.X, c.OpType, syntax.EQ, target, jumpIf)
+				g.equals(load, true, lt, c.X, c.OpType, syntax.EQ, target, jumpIf)
 			default:
 				g.cond(c.X, target, jumpIf)
 			}

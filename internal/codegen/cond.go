@@ -57,7 +57,8 @@ func (g *gen) cond(x syntax.Expr, l *cf.Label, jumpIf bool) {
 			if g.safeEquals(x, l, jumpIf) {
 				return
 			}
-			g.equals(func() { g.expr(x.X) }, x.X.Type(), x.Y, x.OpType, x.Op, l, jumpIf)
+			_, null := x.X.(*syntax.NullLit)
+			g.equals(func() { g.expr(x.X) }, null, x.X.Type(), x.Y, x.OpType, x.Op, l, jumpIf)
 			return
 		case syntax.LT, syntax.GT, syntax.LE, syntax.GE:
 			g.compare(x, l, jumpIf)
@@ -194,8 +195,9 @@ func (g *gen) compare(x *syntax.Binary, l *cf.Label, jumpIf bool) {
 // equals compares a value pushed by left (of type lt) with right, with op
 // (==, !=, === or !==) and the comparison type chosen by the checker, and
 // jumps to l if (left op right) == jumpIf. === compares references by
-// identity, and primitives by value.
-func (g *gen) equals(left func(), lt types.Type, right syntax.Expr, opType types.Type, op syntax.Kind, l *cf.Label, jumpIf bool) {
+// identity, and primitives by value. pure tells that left has no effects
+// that comparing with null may skip: the null literal's, or a load's.
+func (g *gen) equals(left func(), pure bool, lt types.Type, right syntax.Expr, opType types.Type, op syntax.Kind, l *cf.Label, jumpIf bool) {
 	eq := op == syntax.EQ || op == syntax.EQ_EQ_EQ
 	wantEqual := eq == jumpIf // jump when the operands are equal
 	rt := right.Type()
@@ -214,6 +216,12 @@ func (g *gen) equals(left func(), lt types.Type, right syntax.Expr, opType types
 				g.pop(rt)
 			}
 		} else {
+			if !pure {
+				// A call whose result is Nothing?, which may have
+				// effects: foo(null) == foo(null) runs both.
+				left()
+				g.pop(lt)
+			}
 			g.expr(right)
 			other = rt
 		}
