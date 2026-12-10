@@ -873,7 +873,31 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			tail = newSystem(c)
 			c.tailBlock, c.tailSink = x.Body, tail
 		}
+		savedBody, savedRet, savedSys := c.refBody, c.refRet, c.refSys
+		c.refBody, c.refRet, c.refSys = nil, types.InvalidType, nil
+		if call, isCall := x.Body.Stmts[0].(*syntax.ExprStmt).X.(*syntax.Call); isCall && expected {
+			switch {
+			case w.ret.K != types.Invalid && !w.ret.HasVars():
+				c.refBody, c.refRet = call, w.ret
+			case w.ret.K == types.Invalid && w.retSys != nil:
+				c.refBody, c.refRet, c.refSys = call, w.retHint, w.retSys
+			}
+		}
+		savedNone := c.refNoneFit
+		c.refNoneFit = false
 		ps, rt, ok := c.checkLambda1(x, w)
+		if c.refNoneFit {
+			// None of the functions the reference names gives the result
+			// its expected type wants: K2's NONE_APPLICABLE, not the
+			// ambiguity of the call it makes.
+			for _, e := range c.errs[n:] {
+				if e.Name == "OVERLOAD_RESOLUTION_AMBIGUITY" && e.Pos == c.refBody.P {
+					e.Name = "NONE_APPLICABLE"
+					e.Msg = fmt.Sprintf("none of the candidates for %s fits the type expected of it", refString(r))
+				}
+			}
+		}
+		c.refBody, c.refRet, c.refSys, c.refNoneFit = savedBody, savedRet, savedSys, savedNone
 		if ok && len(c.errs) == n && samConvertedArg(x) {
 			c.errorf(p, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s takes a fun interface, which a callable reference's parameter isn't converted to", refString(r))
 		}

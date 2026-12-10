@@ -800,6 +800,15 @@ type Checker struct {
 	// infer the aliases' type arguments: see aliasConstruct.
 	inferAliasArgs map[*syntax.Call]bool
 	tailSink       *system
+	// refBody is the call a callable reference with an expected function
+	// type makes, and refRet the result that type expects: see
+	// byRefResult.
+	refBody *syntax.Call
+	refRet  types.Type
+	refSys  *system // the system refRet's variables are of, or nil
+	// refNoneFit is set when no candidate of refBody has a result that
+	// fits refRet: K2's NONE_APPLICABLE of the reference.
+	refNoneFit bool
 	// tailWant is the result expected of the lambda whose body checkTail
 	// checks with the tail system it makes, which still has the outer
 	// call's variables: see tailWantReady.
