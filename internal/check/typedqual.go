@@ -1,6 +1,8 @@
 package check
 
 import (
+	"strings"
+
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -37,6 +39,9 @@ func (c *Checker) typedQualifier(x syntax.Expr) *types.ClassSym {
 // typedMember checks x if its receiver is a class qualifier with type
 // arguments (see typedQualifier), and reports whether it did.
 func (c *Checker) typedMember(x *syntax.Member) (types.Type, bool) {
+	if c.typedPackage(x.X) {
+		return types.InvalidType, true
+	}
 	if c.typedStatic(x, nil) {
 		return types.Type{}, false
 	}
@@ -66,6 +71,10 @@ func (c *Checker) typedMember(x *syntax.Member) (types.Type, bool) {
 // reported, and left to the call's checks.
 func (c *Checker) typedCall(x *syntax.Call) (types.Type, bool) {
 	fn, ok := x.Fun.(*syntax.Member)
+	if ok && c.typedPackage(fn.X) {
+		c.args(x, nil)
+		return types.InvalidType, true
+	}
 	if !ok || fn.Paren || fn.Grouped || c.typedStatic(fn, x) || c.typedQualifier(fn.X) == nil {
 		return types.Type{}, false
 	}
@@ -163,4 +172,36 @@ func (c *Checker) staticMember(x *syntax.Member, cls *types.ClassSym, call *synt
 	}
 	n := c.classRef(x)
 	return n != nil && ensured(n).Interface && c.sam(n) != nil
+}
+
+// typedPackage reports, as K2 does, a package name written with type
+// arguments in qualifier x, kotlin<Int>.annotation: no package resolves
+// with them, so the name is unresolved. It reports whether it did.
+func (c *Checker) typedPackage(x syntax.Expr) bool {
+	for q := x; ; {
+		_, typed := c.file.QualifierTypeArgs[q]
+		if _, ok := c.file.PropTypeArgs[q]; ok {
+			typed = true
+		}
+		if typed {
+			name := c.qualifiedName(q)
+			if name == "" || !c.packageName(name) || c.classRef(q) != nil || c.lookupAlias(name) != nil {
+				return false
+			}
+			if id, ok := q.(*syntax.Ident); ok && c.isVar(id.Name) {
+				return false
+			}
+			p := q.Pos()
+			if m, ok := q.(*syntax.Member); ok {
+				p = m.P
+			}
+			c.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name[strings.LastIndex(name, ".")+1:])
+			return true
+		}
+		m, ok := q.(*syntax.Member)
+		if !ok || m.Safe || m.Paren || m.Grouped {
+			return false
+		}
+		q = m.X
+	}
 }

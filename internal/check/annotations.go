@@ -1341,6 +1341,10 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 						c.jvmFieldApplicable(pd, cls)
 					}
 				}
+				// A block's modifier lists that no declaration follows,
+				// as the class body's.
+				c.annotations(m.Dangling, cls, annotSite{kind: siteUnchecked})
+				c.danglingContexts(m.DanglingContexts, cls)
 			case *syntax.InitBlock:
 				c.annotations(m.Annotations, cls, initSite)
 			case *syntax.SecondaryCtor:

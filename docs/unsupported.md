@@ -26,11 +26,12 @@ own tests.
     parser doesn't take type arguments without a call (`Unit<Int>`,
     `C<Int>.x`, `C<Int>?.x`); a file it rejects only for those is
     compiled from the tree of `kotlinc`'s grammar instead, as is
-    `(x)<Int>`, a call of `x`'s `invoke` that doesn't resolve. Of a
-    callable reference's, `Unit<Int>::foo`, whose selector `kotlinc`
-    reports unresolved, `kc` reports `WRONG_NUMBER_OF_TYPE_ARGUMENTS`,
-    as it takes the left side for a type. An annotation's package
-    qualifier with type arguments, `@p<Int>.q.A`, is a syntax error.
+    `(x)<Int>`, a call of `x`'s `invoke` that doesn't resolve, and a
+    package name with type arguments, `kotlin<Int>.annotation`, which
+    is unresolved, as in `kotlinc`. In an annotation's argument that
+    parser has no such fallback: there, `@A(kotlin<Int>.x.Y)` is a
+    syntax error, as is an annotation's package qualifier with type
+    arguments, `@p<Int>.q.A`.
   - Of the diagnostics that are a `_WARNING` until a language version
     makes them an `_ERROR`, `kc` reports `IMPOSSIBLE_IS_CHECK_WARNING`,
     `IMPOSSIBLE_IS_CHECK_RELYING_ON_NULL_WARNING`,
