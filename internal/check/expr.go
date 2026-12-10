@@ -6375,6 +6375,11 @@ func (c *Checker) completeBranches(pending []pendingBranch, result, want types.T
 		jumpTarget := false
 		if target.K == types.Invalid && (jumps && result.K == types.Nothing || result.K == types.Null) && len(p.sys.lambdas) == 0 {
 			target, jumpTarget = result, true
+			if target.K == types.Nothing && p.t.N {
+				// A nullable branch joins a jump as Nothing?: M of
+				// if (b) make() else TODO(), for fun <M> make(): M?.
+				target = types.NullType
+			}
 		}
 		forced := false
 		if target.K != types.Invalid && !target.HasVars() && (valueUsed || p.open) {

@@ -4811,14 +4811,15 @@ func (c *Checker) infixExtOnly(name string, rt types.Type) bool {
 // parameter with, or the invalid type: the parameters after t's receiver
 // that l declares with a type that resolves without errors.
 func (c *Checker) declaredParams(l *syntax.Lambda, t types.Type, n int) []types.Type {
-	if l.Ref != nil || !l.Arrow {
+	if l.Ref != nil || !l.Arrow && !l.Anon {
 		return nil
 	}
 	t = t.Flex().NonNull()
 	if !t.IsFunc() {
 		return nil
 	}
-	off := t.Contexts()
+	ctxs := t.Contexts()
+	off := ctxs
 	if t.E {
 		off++
 	}
@@ -4829,17 +4830,30 @@ func (c *Checker) declaredParams(l *syntax.Lambda, t types.Type, n int) []types.
 	for i := range ds {
 		ds[i] = types.InvalidType
 	}
-	for j, lp := range l.Params {
-		if lp.Type == nil {
-			continue
+	declare := func(i int, ref *syntax.TypeRef) {
+		if ref == nil {
+			return
 		}
 		errs := len(c.errs)
-		d := c.resolveType(lp.Type)
+		d := c.resolveType(ref)
 		if len(c.errs) > errs {
 			c.errs = c.errs[:errs]
-			continue
+			return
 		}
-		ds[off+j] = d
+		ds[i] = d
+	}
+	for j, lp := range l.Params {
+		declare(off+j, lp.Type)
+	}
+	// An anonymous function's receiver and context parameters, fun
+	// Int.() {}, are declared too.
+	if t.E {
+		declare(ctxs, l.AnonRecv)
+	}
+	if len(l.AnonCtx) == ctxs {
+		for i, p := range l.AnonCtx {
+			declare(i, p.Type)
+		}
 	}
 	return ds
 }

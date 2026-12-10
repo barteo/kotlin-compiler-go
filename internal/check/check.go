@@ -5463,8 +5463,13 @@ func (c *Checker) checkFun(d *syntax.FunDecl, cls *types.ClassSym) {
 	sym := d.Sym
 	s := &scope{}
 	if p := d.AccessorOf; p != nil && p.HasField() && !noField(p, d) {
-		// An accessor's field is its property's backing field.
-		s.declare(&types.VarSym{Name: "field", Kind: types.BackingField, Type: p.Type, Mutable: p.Mutable, Prop: p, Resolved: true})
+		// An accessor's field is its property's backing field, of the
+		// type an explicit one, reported, is written with.
+		t := p.Type
+		if p.FieldT != nil {
+			t = *p.FieldT
+		}
+		s.declare(&types.VarSym{Name: "field", Kind: types.BackingField, Type: t, Mutable: p.Mutable, Prop: p, Resolved: true})
 	}
 	declareNamedContexts(s, d)
 	for i, p := range sym.Params {
