@@ -405,17 +405,19 @@ own tests.
   its class from the parameter's type, or its type variable's bounds,
   after the other arguments, and makes a candidate it can't be passed to
   inapplicable; one in an `if`, `when`, elvis or `try` takes it from the
-  other branches. `operator fun of` and its overloads are checked as
+  other branches, and doesn't tell the candidates of a call the `if` or
+  `when` is an argument of apart, as `kotlinc`'s postponed literal:
+  `[1] + if (c) [2] else [3]` is ambiguous. `operator fun of` and its overloads are checked as
   `kotlinc` checks them. With
   `CollectionLiteralsBasedAnnotationResolution` alone, literals in
   annotation arguments are resolved by their expected type and others are
   `UNSUPPORTED_FEATURE`. Neither marks the classes pre-release. The checks
   differ from `kotlinc`'s in these shapes, which need the whole call
   tree's constraint system, where `kc` infers nested calls on their own:
-  - An `if` or `when` whose branches are literals, passed to an
-    overloaded call or operator, isn't resolved for each candidate:
-    `[1] + if (c) [2] else [3]` picks one `plus`, where `kotlinc`
-    reports `OVERLOAD_RESOLUTION_AMBIGUITY`.
+  - A branch of such an `if` or `when` with statements before its
+    literal, `if (c) { val q = 1; [q] } else [3]` passed to overloads,
+    is a `List` that no candidate takes (`NONE_APPLICABLE`), where
+    `kotlinc` reports `OVERLOAD_RESOLUTION_AMBIGUITY`.
   - The result of a lambda passed to a generic call doesn't take its
     class from the enclosing call's other arguments: no
     `AMBIGUOUS_COLLECTION_LITERAL` for `run { [] }` among a generic

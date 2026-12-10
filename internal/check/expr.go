@@ -6069,7 +6069,9 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 	// if or a when that is a branch (see clDeep).
 	clOK := want.K == types.Invalid && sink == nil && x.Else != nil
 	thenDeep, elseDeep := clOK && c.clDeep(x.Then), clOK && c.clDeep(x.Else)
-	deferThen := thenDeep && !elseDeep
+	// Of two literals, one that nothing infers the elements of, as [[]],
+	// is checked second: if (c) [[]] else [[1]] is a List<List<Int>>.
+	deferThen := thenDeep && (!elseDeep || c.clVacant(x.Then) && !c.clVacant(x.Else))
 	thenT := types.NothingType
 	var thenExit *branchExit
 	if deferThen {

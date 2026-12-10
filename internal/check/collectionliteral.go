@@ -1190,3 +1190,122 @@ func clOnlyResults(l *syntax.Lambda) []*syntax.Call {
 	}
 	return lits
 }
+
+// clBranchArg reports whether argument a of a call is an if or a when
+// whose branches are collection literals, at any depth (see clDeep).
+func (c *Checker) clBranchArg(a syntax.Expr) bool {
+	if !c.clOn() || c.annotDefault || c.annotArgs > 0 {
+		return false
+	}
+	switch x := a.(type) {
+	case *syntax.If:
+		return x.Else != nil && (c.clDeep(x.Then) || c.clDeep(x.Else))
+	case *syntax.When:
+		return branchValue(x) && slices.ContainsFunc(x.Branches, func(br *syntax.WhenBranch) bool { return c.clDeep(br.Body) })
+	}
+	return false
+}
+
+// clBranchProbe checks argument a of a call of several candidates, an if
+// or a when that clBranchArg holds of, for the data flow, and returns the
+// join of its branches' types but its literals': as kotlinc's synthetic
+// call's postponed literals, they don't make a candidate inapplicable,
+// but its other branches do, f(Set<Int>) of f(if (c) [1] else s), not
+// f(String). Its diagnostics are taken back: it is checked again for the
+// candidate chosen (see clBranchArgFor), or without an expected type
+// (see clBranchFallback).
+func (c *Checker) clBranchProbe(a syntax.Expr) types.Type {
+	n, nw := len(c.errs), len(c.warns)
+	savedSink := c.sink
+	c.sink = nil
+	c.value(a, noWant)
+	c.sink = savedSink
+	c.errs = c.errs[:n]
+	for _, w := range c.warns[nw:] {
+		delete(c.warned, warnKey{w.Pos, w.Name, w.Msg})
+	}
+	c.warns = c.warns[:nw]
+	return c.clOtherBranches(a)
+}
+
+// clOtherBranches returns the join of the types of the branches of if or
+// when e, checked, but those that are collection literals, at any depth:
+// Nothing if all are.
+func (c *Checker) clOtherBranches(e syntax.Expr) types.Type {
+	var bodies []*syntax.Block
+	switch x := e.(type) {
+	case *syntax.If:
+		bodies = []*syntax.Block{x.Then, x.Else}
+	case *syntax.When:
+		for _, br := range x.Branches {
+			bodies = append(bodies, br.Body)
+		}
+	}
+	t := types.NothingType
+	for _, b := range bodies {
+		bt := types.NothingType
+		switch {
+		case c.clBranch(b) != nil:
+		case len(b.Stmts) == 1 && c.clDeep(b):
+			bt = c.clOtherBranches(b.Stmts[0].(*syntax.ExprStmt).X)
+		case b.T.K != types.Invalid:
+			bt = b.T
+		default:
+			return types.InvalidType
+		}
+		j, ok := c.joinBranches(t, bt, noWant, e.Pos())
+		if !ok {
+			return types.InvalidType
+		}
+		t = j
+	}
+	return t
+}
+
+// clBranchArgFor checks argument a, which clBranchArg holds of, again for
+// the candidate chosen, whose parameter for it is p, in system sys: its
+// literals resolve by p.
+func (c *Checker) clBranchArgFor(a syntax.Expr, sys *system, p types.Type) types.Type {
+	if !p.HasVars() {
+		return c.value(a, p)
+	}
+	inner := newSystem(c)
+	c.branchSink, c.branchArg = inner, true
+	t := c.value(a, noWant)
+	c.branchSink, c.branchArg = nil, false
+	inner.fixups = append(inner.fixups, func(s *system) { a.SetType(s.final(t)) })
+	sys.merge(inner)
+	sys.sub(t, p)
+	return t
+}
+
+// clBranchFallback checks the arguments of call x, x.Args[i] for i in
+// args, which clBranchArg holds of, without an expected type, as kotlinc
+// once no candidate, or several, take them, and reports whether a
+// literal's call couldn't be inferred.
+func (c *Checker) clBranchFallback(x *syntax.Call, args []int) bool {
+	uninferred := false
+	for _, i := range args {
+		n := len(c.errs)
+		c.value(x.Args[i], noWant)
+		uninferred = uninferred || slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool { return e.Name == "CANNOT_INFER_PARAMETER_TYPE" })
+	}
+	return uninferred
+}
+
+// clVacant reports whether branch b of an if or when is a collection
+// literal whose elements, if any, are such literals too, as [] and [[]]:
+// one that nothing in it infers the elements of.
+func (c *Checker) clVacant(b *syntax.Block) bool {
+	lit := c.clBranch(b)
+	return lit != nil && clVacantLit(lit)
+}
+
+func clVacantLit(x *syntax.Call) bool {
+	for _, a := range x.Args {
+		if e, ok := a.(*syntax.Call); !ok || !(e.Literal || e.CL) || !clVacantLit(e) {
+			return false
+		}
+	}
+	return true
+}

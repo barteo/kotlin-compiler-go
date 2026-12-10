@@ -77,6 +77,25 @@ fun test() {
     val y = if (cond()) (if (cond()) [] else setOf(1)) else setOf(2)
 }
 `, []string{"14:AMBIGUOUS_COLLECTION_LITERAL", "18:AMBIGUOUS_COLLECTION_LITERAL"}},
+		{"an if's literals passed to overloads", `
+fun f(a: Set<Int>): Int = 1
+fun f(a: String): String = ""
+fun k(a: Set<Int>): Int = 1
+fun k(a: Collection<Int>): String = ""
+fun t(c: Boolean, s: Set<Int>) {
+    f(if (c) [1] else [2])
+    f(if (c) [] else [])
+    f(if (c) [1] else s)
+    f(if (c) [1] else 1)
+    f(if (c) "" else [])
+    val y: Int = k(if (c) [1] else [2])
+    f(when { c -> [1]; else -> if (c) [] else [3] })
+    [setOf(1)] + if (c) [[]] else [[4, 5, 6]]
+    [1] + if (c) [] else []
+}
+`, []string{"10:NONE_APPLICABLE", "11:UNRESOLVED_COLLECTION_LITERAL", "13:OVERLOAD_RESOLUTION_AMBIGUITY", "14:OVERLOAD_RESOLUTION_AMBIGUITY",
+			"15:CANNOT_INFER_PARAMETER_TYPE", "15:CANNOT_INFER_PARAMETER_TYPE", "7:OVERLOAD_RESOLUTION_AMBIGUITY",
+			"8:CANNOT_INFER_PARAMETER_TYPE", "8:CANNOT_INFER_PARAMETER_TYPE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, cl); strings.Join(got, " ") != strings.Join(tc.want, " ") {
