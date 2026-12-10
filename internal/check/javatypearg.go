@@ -65,12 +65,13 @@ func strictJavaTypeParam(raw types.Type, tparams []*types.TypeParamSym) bool {
 // flexSamTypeArgs returns param, the interface type that the SAM
 // constructor of a Java interface cls takes, as its explicit type
 // arguments give it, with those that K2 makes flexible platform types:
-// a non-null argument of a parameter whose bound is a platform type, as
+// an argument, nullable or not, of a parameter whose bound is a platform type, as
 // a Java type parameter's Object is (see CreateFreshTypeVariable-
 // SubstitutorStage). So Supplier<String> { nullableString() } converts
 // the lambda to a () -> String!, which takes the String?, while the call
-// is still a Supplier<String>.
-func flexSamTypeArgs(cls *types.ClassSym, param types.Type) types.Type {
+// is still a Supplier<String>. declared tells whether the lambda converted
+// declares its parameters' types.
+func flexSamTypeArgs(cls *types.ClassSym, param types.Type, declared bool) types.Type {
 	if param.K != types.Class || param.C != cls || param.A == nil || param.A.Len() != len(cls.TypeParams) ||
 		!(cls.External || cls.Source) || cls.KotlinName != "" || cls.Java != nil || cls.FromKotlin {
 		return param
@@ -78,13 +79,18 @@ func flexSamTypeArgs(cls *types.ClassSym, param types.Type) types.Type {
 	var args []types.Arg
 	for i, p := range cls.TypeParams {
 		a := param.A.Get(i)
-		if p.JavaNotNull || p.JavaNullableBound || a.V != types.Inv || a.T.P || a.T.K == types.Invalid || types.MayBeNull(a.T) {
+		// J<String?>'s String!, as for J<String>, where the lambda declares
+		// its parameters' types: K2 takes J<String?> { x: String -> x },
+		// but types the x of J<String?> { x -> x } a String?. Not a type
+		// parameter's.
+		nullable := declared && a.T.N && a.T.K != types.Null && a.T.K != types.Nothing && a.T.K != types.TypeParam && a.T.K != types.TypeVar
+		if p.JavaNotNull || p.JavaNullableBound || a.V != types.Inv || a.T.P || a.T.K == types.Invalid || types.MayBeNull(a.T) && !nullable {
 			continue
 		}
 		if args == nil {
 			args = slices.Clone(param.A.List)
 		}
-		args[i].T = a.T.Platform()
+		args[i].T = a.T.NonNull().Platform()
 	}
 	if args == nil {
 		return param

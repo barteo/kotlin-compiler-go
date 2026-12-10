@@ -61,7 +61,8 @@ func main() {
 	suiteDir := flag.String("suite", "", "the directory of the tests, relative to compiler/testData: codegen/box (the default in box mode), a directory of codegen/boxJvm, or diagnostics (the default in diagnostics mode)")
 	filter := flag.String("filter", "", "only the tests whose path, relative to the suite, starts with this")
 	list := flag.String("list", "", "only the tests whose paths, relative to the suite, this file lists, one a line (the first field of a TSV line; # starts a comment)")
-	strayErrs := flag.String("errors", "", "diagnostics mode: the TSV file to write kc's errors on lines without an expected diagnostic to (path, category, file:line, message)")
+	strayErrs := flag.String("errors", "", "diagnostics mode: the TSV file to write kc's errors on lines without an expected diagnostic to (path, category, file:line, name, message)")
+	strayBase := flag.String("errors-baseline", "", "diagnostics mode: an -errors file of an earlier run to compare with, read before -errors is written; with -baseline, the harness fails if kc reports an error on a line without an expected diagnostic that it didn't")
 	marksOut := flag.String("marks", "", "diagnostics mode: the TSV file to write each expected diagnostic to, with whether kc reported an error on its line, or for a warning that warning (path, category, file:line, name, severity, hit or miss, and a missed diagnostic's cause)")
 	missedOut := flag.String("missed", "", "diagnostics mode: the TSV file to write the expected errors kc didn't report on their lines to (path, file:line, name, cause)")
 	missedBase := flag.String("missed-baseline", "", "diagnostics mode: a -missed file of an earlier run to compare with, read before -missed is written; with -baseline, the harness fails if an expected error kc reported on its line is missed")
@@ -134,6 +135,16 @@ func main() {
 			log.Fatal(err)
 		}
 	}
+	var strayData []byte
+	if *strayBase != "" {
+		if *baseline == "" {
+			log.Fatal("-errors-baseline needs -baseline")
+		}
+		var err error
+		if strayData, err = os.ReadFile(*strayBase); err != nil {
+			log.Fatal(err)
+		}
+	}
 	var missedWarnsData []byte
 	if *missedWarnsBase != "" {
 		if *baseline == "" {
@@ -193,7 +204,7 @@ func main() {
 
 	var rs []*result
 	var report string
-	var missed, misnamed, missedWarns []string // diagnostics mode: missedLines, misnamedLines, missedWarningLines
+	var missed, misnamed, missedWarns, stray []string // diagnostics mode: missedLines, misnamedLines, missedWarningLines, strayLines
 	good := func(cat string) bool { return cat == catPass }
 	switch *mode {
 	case "box":
@@ -233,7 +244,7 @@ func main() {
 		if rs, report, err = runDiagnostics(c, tests, *tag); err != nil {
 			log.Fatal(err)
 		}
-		missed, misnamed, missedWarns = c.missed, c.misnamed, c.missedWarns
+		missed, misnamed, missedWarns, stray = c.missed, c.misnamed, c.missedWarns, c.stray
 		good = func(cat string) bool { return cat == catRejectsInvalid || cat == catAcceptsValid }
 	}
 	elapsed := time.Since(start).Round(time.Second)
@@ -282,6 +293,11 @@ func main() {
 	}
 	if *misnamedBase != "" {
 		if err := compareMissed("named errors", *misnamedBase, misnamedData, baselineCategories(baselineData), rs, misnamed); err != nil {
+			failed = append(failed, err)
+		}
+	}
+	if *strayBase != "" {
+		if err := compareStray(*strayBase, strayData, baselineCategories(baselineData), rs, stray); err != nil {
 			failed = append(failed, err)
 		}
 	}

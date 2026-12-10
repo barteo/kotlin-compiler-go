@@ -803,7 +803,7 @@ func SourceInline(f *types.FunSym) *FunDecl {
 	if !ok || !d.Inline || d.Body == nil && d.ExprBody == nil || d.Inlinable == nil {
 		return nil
 	}
-	if f.Owner != nil && !f.Final && !(f.Owner.Interface && d.Visibility == Private) {
+	if f.Owner != nil && !f.Final && !(f.Owner.Interface && d.Visibility == Private) && !(f.Owner.Final && d.Override && !d.Open && !d.Abstract) {
 		return nil
 	}
 	return d

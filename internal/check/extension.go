@@ -132,6 +132,15 @@ func (c *Checker) missingExtAccessors(d *syntax.PropDecl) {
 		c.lateinitChecks(p, d.Mutable, d.Init != nil, d.Getter != nil || d.Setter != nil, false, types.InvalidType)
 		c.errorf(p, "INAPPLICABLE_LATEINIT_MODIFIER", "'lateinit' modifier is not allowed on extension properties")
 	}
+	if d.Init != nil && d.Getter == nil && !d.Abstract && d.BackingField == nil {
+		// EXTENSION_PROPERTY_WITH_BACKING_FIELD (see resolveExtProp), but
+		// still a property, with the initializer's type: val R.x = "".
+		d.Getter = &syntax.FunDecl{P: d.P, Name: "get", Property: d.Name}
+		if d.Mutable && d.Setter == nil {
+			d.Setter = &syntax.FunDecl{P: d.P, Name: "set", Property: d.Name, Params: []*syntax.Param{{P: d.P, Name: "value"}}}
+		}
+		return
+	}
 	if d.Abstract || d.Init != nil || d.BackingField != nil || d.Getter != nil && (!d.Mutable || d.Setter != nil) {
 		return
 	}
@@ -257,7 +266,7 @@ func (c *Checker) resolveExtProp(d *syntax.PropDecl) {
 			d.Setter.Sym.Params[0].Type = sym.Type
 			c.setterParamType(d)
 		}
-	case g.ExprBody == nil:
+	case g.ExprBody == nil && d.Init == nil:
 		c.errorf(d.P, "PROPERTY_WITH_NO_TYPE_NO_INITIALIZER", "this property must have a type, be initialized, or have a getter with an expression body")
 		sym.Type, sym.Resolved = types.InvalidType, true
 		gs.Ret, gs.Resolved = types.InvalidType, true

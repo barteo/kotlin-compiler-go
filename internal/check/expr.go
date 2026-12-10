@@ -431,6 +431,11 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 			c.operator = x
 			defer func() { c.operator = saved }()
 		}
+		if sink != nil && binaryOpName(x.Op) != "" && x.Op != syntax.LT && x.Op != syntax.GT && x.Op != syntax.LE && x.Op != syntax.GE {
+			saved := c.opSink
+			c.opSink.x, c.opSink.s = x, sink
+			defer func() { c.opSink = saved }()
+		}
 		return c.binary(x, want, allowRange)
 	case *syntax.Member:
 		return c.member(x)
@@ -6375,6 +6380,11 @@ func (c *Checker) completeBranches(pending []pendingBranch, result, want types.T
 		jumpTarget := false
 		if target.K == types.Invalid && (jumps && result.K == types.Nothing || result.K == types.Null) && len(p.sys.lambdas) == 0 {
 			target, jumpTarget = result, true
+			if target.K == types.Nothing && p.t.N {
+				// A nullable branch joins a jump as Nothing?: M of
+				// if (b) make() else TODO(), for fun <M> make(): M?.
+				target = types.NullType
+			}
 		}
 		forced := false
 		if target.K != types.Invalid && !target.HasVars() && (valueUsed || p.open) {

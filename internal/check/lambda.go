@@ -1515,6 +1515,11 @@ type inlineJumps struct {
 	composable  bool
 	inMonitor   bool // the callee invokes it holding a monitor
 	critical    bool // the callee is synchronized or withLock
+	// frontOnly is set on a lambda that kotlinc's frontend takes for
+	// inlined, passed for a parameter of an inline function that isn't
+	// noinline, which kc's backend doesn't inline: the function uses the
+	// parameter other than by invoking it.
+	frontOnly bool
 }
 
 // leave checks a jump that leaves the lambdas c.lambdas[from:]: only

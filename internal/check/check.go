@@ -137,6 +137,9 @@ type Universe struct {
 	// aliasFile is the checker of the file that declares each typealias,
 	// which resolves its right side in the file's scope.
 	aliasFile map[*types.AliasSym]*Checker
+	// classFile is the path of the file that declares each class, for
+	// findCycles.
+	classFile map[*types.ClassSym]string
 	// aliasStack is the typealiases being resolved, innermost last: an
 	// alias that expands to itself is a cycle of all those after it.
 	aliasStack []*types.AliasSym
@@ -221,6 +224,11 @@ type loopCtx struct {
 
 // Checker checks one file. Only one goroutine uses a Checker at a time.
 type Checker struct {
+	// frontSuspends are the suspend calls in lambdas that kotlinc's
+	// frontend takes for inlined and kc's backend doesn't inline (see
+	// inlineJumps.frontOnly), which the code around them can suspend:
+	// kc can't compile them (see frontInlineSuspends).
+	frontSuspends []syntax.Pos
 	// errorSafeErrs are the error types of the union receivers of
 	// error-safe calls, x|.f(), which their results take (see
 	// errorSafeResult).
@@ -370,7 +378,8 @@ type Checker struct {
 	renamed map[string]bool
 	cyclic  []*syntax.ClassDecl // classes that inherit from themselves
 	// cyclicAt are, for a class of cyclic whose cycle goes through the
-	// class path, the supertypes that lead back to it.
+	// class path, Java sources or other files, the supertypes it is
+	// reported on (see findCycles).
 	cyclicAt map[*syntax.ClassDecl][]syntax.Pos
 	// delegatedClasses are the classes, not interfaces, that supertypes
 	// delegate to (DELEGATION_NOT_TO_INTERFACE), which aren't supertypes
@@ -746,6 +755,13 @@ type Checker struct {
 	// lambdas convert to, not their function types (see funInterfaceView).
 	origSAM bool
 	sink    *system // set while checking an argument whose inference joins its call's
+	// opSink is the sink of an arithmetic operator's call to an operator
+	// function, as an argument of another call: T of id(z + newA()), for
+	// operator fun <T> Z.plus(a: A<T>): A<T> (see binaryOp).
+	opSink struct {
+		x *syntax.Binary
+		s *system
+	}
 	// noBoundChecks is set while class bounds are resolved, before
 	// all of them are known.
 	noBoundChecks bool
@@ -1599,6 +1615,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		errs = append(errs, c.errs...)
 		warns = append(warns, c.warns...)
 	}
+	errs = frontInlineSuspends(checked, errs)
 	if opts.Features.On(langfeat.ExplicitContextArguments) {
 		for _, c := range checked {
 			unviewCalls(c.file)
@@ -1763,6 +1780,14 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 		c.unresolvedAnnotationTargets()
 	}
 	for _, c := range checkers {
+		for _, cd := range c.classes {
+			if c.u.classFile == nil {
+				c.u.classFile = map[*types.ClassSym]string{}
+			}
+			c.u.classFile[cd.Sym] = c.file.Path
+		}
+	}
+	for _, c := range checkers {
 		c.findCycles()
 	}
 	for _, c := range checkers {
@@ -1812,6 +1837,24 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 		return nil, nil, err
 	}
 	return u, checkers, nil
+}
+
+// frontInlineSuspends adds to errs, the program's errors, the suspend
+// calls of the checked files that only kotlinc's frontend takes for made
+// where the code can suspend (see inlineJumps.frontOnly), as features kc
+// doesn't support, if the program has no other error: one that has is
+// rejected all the same, as kotlinc rejects it.
+func frontInlineSuspends(checked []*Checker, errs []*syntax.Error) []*syntax.Error {
+	if len(errs) > 0 {
+		return errs
+	}
+	for _, c := range checked {
+		for _, p := range c.frontSuspends {
+			errs = append(errs, &syntax.Error{File: c.file.Path, Pos: p, Feature: "suspend call in non-inlined lambda",
+				Msg: "suspension functions can't be called here: kc doesn't inline the lambda into the inline function, which uses its parameter other than by invoking it"})
+		}
+	}
+	return errs
 }
 
 // onlyCheckers returns the checkers of the files to check: all of them,
@@ -3426,7 +3469,9 @@ func copiedMember(m syntax.Modifiers, owner *types.ClassSym) bool {
 	if owner.Interface {
 		return m.Visibility == syntax.Private
 	}
-	return isFinal(m, owner)
+	// An override not marked final in a final class can't be overridden
+	// either, so calls of it are inlined, as virtualMember says.
+	return isFinal(m, owner) || m.Override && !m.Open && !m.Abstract && owner.Final
 }
 
 // isFinal reports whether a member with these modifiers can't be
@@ -4499,6 +4544,17 @@ func ensureFun(f *types.FunSym) {
 	}
 }
 
+// peekFun is ensureFun for a scan of the functions a reference may name,
+// which doesn't re-enter one whose return type is being inferred: its
+// type is unknown to the scan, and only the reference resolving to it is
+// a recursive problem, as kotlinc's fold(0, ::foo) in foo's own body,
+// which another foo fits, isn't.
+func peekFun(f *types.FunSym) {
+	if !f.InProgress {
+		ensureFun(f)
+	}
+}
+
 func ensureVar(v *types.VarSym) {
 	if !v.Resolved && v.Infer != nil {
 		v.Infer()
@@ -5449,8 +5505,13 @@ func (c *Checker) checkFun(d *syntax.FunDecl, cls *types.ClassSym) {
 	sym := d.Sym
 	s := &scope{}
 	if p := d.AccessorOf; p != nil && p.HasField() && !noField(p, d) {
-		// An accessor's field is its property's backing field.
-		s.declare(&types.VarSym{Name: "field", Kind: types.BackingField, Type: p.Type, Mutable: p.Mutable, Prop: p, Resolved: true})
+		// An accessor's field is its property's backing field, of the
+		// type an explicit one, reported, is written with.
+		t := p.Type
+		if p.FieldT != nil {
+			t = *p.FieldT
+		}
+		s.declare(&types.VarSym{Name: "field", Kind: types.BackingField, Type: t, Mutable: p.Mutable, Prop: p, Resolved: true})
 	}
 	declareNamedContexts(s, d)
 	for i, p := range sym.Params {

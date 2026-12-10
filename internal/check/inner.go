@@ -104,6 +104,19 @@ func (c *Checker) outerRecv(label string) *implicitRecv {
 	return nil
 }
 
+// inCycle reports whether cls or a class it is nested in inherits from
+// itself.
+func (c *Checker) inCycle(cls *types.ClassSym) bool {
+	for ; cls != nil; cls = cls.Outer {
+		for _, cd := range c.cyclic {
+			if cd.Sym == cls {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // superOuter finds the outer instance of x, cls's call of its
 // superclass's constructor, if the superclass is an inner class: the
 // innermost implicit receiver that is an instance of its outer class, as
@@ -115,6 +128,13 @@ func (c *Checker) superOuter(cls *types.ClassSym, x *syntax.Call) bool {
 		return true
 	}
 	outer, _ := c.implicitOuter(sc.Outer, x.P)
+	if outer == nil && c.inCycle(cls) {
+		// The outer class's cycle was broken (checkSupers), and with it
+		// the receiver kotlinc finds: class K : J() { class Q : Nested() }
+		// for J extends K with inner class Nested.
+		c.args(x, nil)
+		return false
+	}
 	if outer == nil {
 		if c.outerInaccessible(sc.Outer) {
 			c.errorf(x.P, "INACCESSIBLE_OUTER_CLASS_RECEIVER", "outer class '%s' of non-inner class cannot be used as receiver", sc.Outer.DisplayName())

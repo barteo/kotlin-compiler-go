@@ -21,20 +21,25 @@ import (
 // withLock is between the two: a suspension point there would hold the
 // monitor or lock.
 func (c *Checker) suspendScope() (l *syntax.Lambda, ok, critical bool) {
-	l, ok, critical, _ = c.suspendScope1()
+	l, ok, critical, _, _ = c.suspendScope1()
 	return l, ok, critical
 }
 
 // suspendScope1 is suspendScope that also reports whether a library
 // inline function other than synchronized invokes an inlined lambda
-// between the two holding a monitor, which kotlinc's backend finds.
-func (c *Checker) suspendScope1() (l *syntax.Lambda, ok, critical, monitor bool) {
+// between the two holding a monitor, which kotlinc's backend finds, and
+// whether a lambda that only kotlinc's frontend takes for inlined (see
+// inlineJumps.frontOnly) is between them.
+func (c *Checker) suspendScope1() (l *syntax.Lambda, ok, critical, monitor, front bool) {
 	for i := len(c.lambdas) - 1; i >= c.base; i-- {
 		l := c.lambdas[i]
 		j := c.jumps[l]
 		switch {
 		case l.Suspend:
-			return l, true, critical, monitor
+			return l, true, critical, monitor, front
+		case j.frontOnly && l.Ref == nil:
+			front = true
+			continue
 		case l.Inline && !j.crossinline && l.Ref == nil:
 			// Not a reference's, whose function a suspend one isn't
 			// for a function type that isn't suspend: go1(x::id) in a
@@ -43,9 +48,9 @@ func (c *Checker) suspendScope1() (l *syntax.Lambda, ok, critical, monitor bool)
 			monitor = monitor || j.inMonitor && !j.critical
 			continue
 		}
-		return l, false, critical, monitor
+		return l, false, critical, monitor, front
 	}
-	return nil, c.fn != nil && c.fn.Suspend, critical, monitor
+	return nil, c.fn != nil && c.fn.Suspend, critical, monitor, front
 }
 
 // inCoroutine reports whether a suspend function or a suspend lambda
@@ -73,8 +78,10 @@ func (c *Checker) suspendUse(p syntax.Pos, f *types.FunSym, prop bool) {
 	if f == nil || !f.Suspend {
 		return
 	}
-	l, ok, critical, monitor := c.suspendScope1()
+	l, ok, critical, monitor, front := c.suspendScope1()
 	switch {
+	case ok && front:
+		c.frontSuspends = append(c.frontSuspends, p)
 	case !ok && l == nil && c.defaultsOf != nil && c.defaultsOf.Suspend:
 		// In a default value of a suspend function, or a lambda inlined
 		// there, as K2's FirSuspendCallChecker.

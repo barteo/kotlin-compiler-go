@@ -812,6 +812,11 @@ func (s Subst) applyArgA(a Arg, pos, v Variance, mode substMode) (Arg, bool) {
 				// approximated, which makes the argument out: T of
 				// B<*, *> for B<R, T : B<List<R>, T>> is B<out List<*>, *>.
 				return r, pos == Out
+			case a.V == Out && r.V == Inv && a.T.P && a.T.K == TypeParam && r.T.N && !r.T.P && r.T.K != Null && r.T.K != Nothing:
+				// A Java method's JavaBox<? extends T> for a T of X?:
+				// K2's T is (T & Any..T?) there, which X? makes X!, so
+				// the result is a JavaBox<out X!>.
+				return Arg{V: Out, T: r.T.Platform()}, false
 			case r.V == Inv:
 				return Arg{V: a.V, T: withFlags(r.T, a.T)}, r.V == Out || r.V == In
 			case pos == In && r.V == Out && a.V != In:

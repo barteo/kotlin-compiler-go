@@ -85,6 +85,11 @@ key and detail. Flags after the mode go to the harness:
   `bench/kotlin-tests.sh diagnostics` writes it to
   [bench/results/diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv),
   the backlog of misnamed errors.
+- `-errors-baseline bench/results/diagnostics-stray.tsv` (diagnostics,
+  with `-baseline`) compares a run's errors on lines where the markup
+  expects no diagnostic with that `-errors` file's, by the test, the file
+  and line and the error's name, and fails if `kc` reports one it didn't.
+  Tests that weren't type-checked in either run are left out.
 - `-kotlinc kotlinc -sample 100` runs a random sample with `kotlinc`
   instead of `kc` (see [Checking the harness](#checking-the-harness)).
 - `-serve=false` starts a `kc` process for each module, instead of
@@ -514,7 +519,8 @@ CI's *Conformance* job (`.github/workflows/pr-checks.yml`) runs both
 suites against them on every pull request and push to `main`, and fails
 if a test that passes there stopped passing, or, for the diagnostics
 tests, if an expected error or warning `kc` reported on its line is now
-missed. The job's summary has each suite's counts. A test that started
+missed, or `kc` reports an error on a line where the markup expects none
+that it didn't. The job's summary has each suite's counts. A test that started
 passing, or an error or warning newly reported, is a warning: running `bench/kotlin-tests.sh
 box` or `diagnostics` writes the new baselines to commit with the change.
 

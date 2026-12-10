@@ -115,6 +115,7 @@ func (c *Checker) siblings(lambdas []*syntax.Lambda) {
 func (c *Checker) markInline(l *syntax.Lambda, f *types.FunSym, b *inline.Body, i int) {
 	l.Inline = inlinable(f, b, i)
 	if !l.Inline {
+		c.markFrontInline(l, inlineParam(f, i), i >= 0 && i < len(f.Inline.Crossinline) && f.Inline.Crossinline[i])
 		return
 	}
 	j := c.jumps[l]

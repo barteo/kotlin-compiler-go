@@ -643,7 +643,13 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		}
 		f := staticForm(ps)
 		name, _ := c.typeName(r.X)
-		if nested.Outer != nil && (r.X == nil || c.lookupClass(name+"."+r.Name) == nil) {
+		own := strings.NewReplacer("/", ".", "$", ".").Replace(nested.Name)
+		if (r.X == nil || c.lookupClass(name+"."+r.Name) == nil) && !strings.HasSuffix(own, "."+r.Name) && own != r.Name {
+			// The expansion of a nested typealias through another,
+			// GtoNG<Nothing>::Nested for typealias GtoNG<C> = NG and NG's
+			// typealias Nested = TopLevel: the class's own name.
+			f.body = func() syntax.Expr { return call(qualifiedExpr(own, p), ps, 0) }
+		} else if nested.Outer != nil && (r.X == nil || c.lookupClass(name+"."+r.Name) == nil) {
 			// Through a typealias, Alias::Nested, or G<*>::Nested: the
 			// class's own name, which a.b.Alias.Nested(...) isn't.
 			outer := strings.NewReplacer("/", ".", "$", ".").Replace(nested.Outer.Name)
@@ -1223,7 +1229,7 @@ func (c *Checker) refVarargOf(r *syntax.CallableRef, recvType types.Type, static
 		fs = []*types.FunSym{f} // ::arrayOf, built in
 	}
 	for _, f := range fs {
-		ensureFun(f)
+		peekFun(f)
 		i := slices.IndexFunc(f.Params, func(q *types.VarSym) bool { return q.Vararg })
 		if i < 0 {
 			continue
@@ -1962,6 +1968,12 @@ func (c *Checker) refNested(outer, name string) *types.ClassSym {
 	if cls == nil {
 		if o := c.lookupClass(outer); o != nil && c.lookupAlias(outer) != nil {
 			cls = c.nestedOf(o, name)
+			if o.Ensure(); cls == nil && o.Aliases[name] != nil {
+				// A nested typealias through one of the outer class:
+				// GtoG::Nested, for typealias GtoG<B> = G<B> and G's
+				// typealias Nested = Other.
+				cls = c.aliasClass(o.Aliases[name])
+			}
 		}
 	}
 	if cls == nil || ensured(cls).Object || cls.Inner {
