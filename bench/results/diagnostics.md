@@ -197,7 +197,7 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 
 | Error | Count |
 |:---|---:|
-| `UNRESOLVED_REFERENCE` | 57 |
+| `UNRESOLVED_REFERENCE` | 51 |
 | `CANNOT_INFER_PARAMETER_TYPE` | 49 |
 | `ARGUMENT_TYPE_MISMATCH` | 38 |
 | `OVERLOAD_RESOLUTION_AMBIGUITY` | 14 |
@@ -215,19 +215,19 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | `SYNTAX` | 4 |
 | `USAGE_IS_NOT_INLINABLE` | 4 |
 | `DELEGATE_SPECIAL_FUNCTION_MISSING` | 3 |
-| `INTERFACE_AS_FUNCTION` | 3 |
 | `NO_CONTEXT_ARGUMENT` | 3 |
 | `NO_ELSE_IN_WHEN` | 3 |
 | `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` | 3 |
 | `UNSAFE_CALL` | 3 |
 | `VAL_REASSIGNMENT` | 3 |
-| `there'_'B.Bn'` | 3 |
 | `CANNOT_CHECK_FOR_ERASED` | 2 |
 | `CONFLICTING_JVM_DECLARATIONS` | 2 |
 | `INNER_CLASS_CONSTRUCTOR_NO_RECEIVER` | 2 |
+| `INTERFACE_AS_FUNCTION` | 2 |
 | `INVISIBLE_REFERENCE` | 2 |
 | `MULTIPLE_VARARG_PARAMETERS` | 2 |
-| *52 more* | |
+| `NON_LOCAL_SUSPENSION_POINT` | 2 |
+| *49 more* | |
 
 ## Unsupported features
 

@@ -43,13 +43,6 @@ tests/collectionLiterals/formerArrayLiterals/inVarargsInAnnotations.kt	rejects i
 tests/collectionLiterals/formerArrayLiterals/inVarargsInAnnotations.kt	rejects invalid	inVarargsInAnnotations.kt:68	ARGUMENT_TYPE_MISMATCH	argument type mismatch: actual type is Array<Array<String>> but Array<String> was expected
 tests/collectionLiterals/formerArrayLiterals/inVarargsInAnnotations.kt	rejects invalid	inVarargsInAnnotations.kt:69	ARGUMENT_TYPE_MISMATCH	argument type mismatch: actual type is Array<Array<String>> but Array<String> was expected
 tests/collectionLiterals/formerArrayLiterals/inVarargsInAnnotations.kt	rejects invalid	inVarargsInAnnotations.kt:69	ARGUMENT_TYPE_MISMATCH	argument type mismatch: actual type is Array<Array<String>> but Array<String> was expected
-tests/collectionLiterals/javaInterop/suspendness.kt	rejects invalid	helpers/coroutines/CoroutineHelpers.kt:8	UNRESOLVED_REFERENCE	unresolved reference: startCoroutine
-tests/collectionLiterals/javaInterop/suspendness.kt	rejects invalid	helpers/coroutines/CoroutineHelpers.kt:8	INTERFACE_AS_FUNCTION	cannot create an instance of Continuation
-tests/collectionLiterals/javaInterop/suspendness.kt	rejects invalid	helpers/coroutines/CoroutineHelpers.kt:9	UNRESOLVED_REFERENCE	unresolved reference: it
-tests/collectionLiterals/javaInterop/suspendness.kt	rejects invalid	helpers/coroutines/CoroutineHelpers.kt:11	UNRESOLVED_REFERENCE	unresolved reference: getOrThrow
-tests/collectionLiterals/javaInterop/suspendness.kt	rejects invalid	helpers/coroutines/CoroutineHelpers.kt:17	UNRESOLVED_REFERENCE	unresolved reference: getOrThrow
-tests/collectionLiterals/javaInterop/suspendness.kt	rejects invalid	helpers/coroutines/CoroutineHelpers.kt:31	UNRESOLVED_REFERENCE	unresolved reference: getOrThrow
-tests/collectionLiterals/javaInterop/suspendness.kt	rejects invalid	helpers/coroutines/CoroutineHelpers.kt:38	UNRESOLVED_REFERENCE	unresolved reference: getOrThrow
 tests/collectionLiterals/multipleOverloads/callableReferenceAndCollectionLiteral.kt	rejects invalid	callableReferenceAndCollectionLiteral.kt:13	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'myForEach' take (<error>, lambda)
 tests/collectionLiterals/multipleOverloads/callableReferenceInCL.kt	rejects invalid	callableReferenceInCL.kt:49	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'f3' take (<error>)
 tests/collectionLiterals/multipleOverloads/callableReferenceInCL.kt	rejects invalid	callableReferenceInCL.kt:49	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
@@ -112,10 +105,6 @@ tests/contextSensitiveResolutionUsingExpectedType/typePosition/typeParametersCom
 tests/contextSensitiveResolutionUsingExpectedType/typePosition/typeParametersComplex.kt	rejects invalid	typeParametersComplex.kt:18	CANNOT_CHECK_FOR_ERASED	cannot check for instance of erased type: SealedGeneric.SGOption2<in CharSequence>
 tests/controlFlowAnalysis/assignmentInLocalsInConstructor.kt	rejects invalid	assignmentInLocalsInConstructor.kt:47	VAL_REASSIGNMENT	val cannot be reassigned
 tests/controlStructures/kt10717.kt	rejects invalid	kt10717.kt:24	IMPLICIT_NOTHING_RETURN_TYPE	return type 'Nothing' needs to be specified explicitly
-tests/cyclicHierarchy/javaJavaCycle.kt	rejects invalid	main.kt:2	-	there's a cycle in the inheritance hierarchy of 'A'
-tests/cyclicHierarchy/javaJavaCycle.kt	rejects invalid	main.kt:3	-	there's a cycle in the inheritance hierarchy of 'B.B2'
-tests/cyclicHierarchy/javaJavaCycle.kt	rejects invalid	main.kt:4	-	there's a cycle in the inheritance hierarchy of 'B.B2'
-tests/cyclicHierarchy/javaJavaCycle.kt	rejects invalid	main.kt:5	-	there's a cycle in the inheritance hierarchy of 'B.B3'
 tests/cyclicHierarchy/kotlinJavaKotlinCycle.kt	rejects invalid	I.kt:2	CYCLIC_INHERITANCE_HIERARCHY	there's a cycle in the inheritance hierarchy for this type
 tests/defaultArguments/inheritedDefaultValueWithIntersectionOverride.kt	rejects invalid	inheritedDefaultValueWithIntersectionOverride.kt:13	-	functional parameters with inherited default values are not yet supported in inline functions
 tests/delegatedProperty/provideDelegate/noOperatorModifierOnProvideDelegate.kt	rejects invalid	noOperatorModifierOnProvideDelegate.kt:15	RETURN_TYPE_MISMATCH	type mismatch: inferred type is Int but String was expected
@@ -217,8 +206,6 @@ tests/j+k/orderOfSupertypesAndFakeOverrides_2.kt	rejects invalid	main.kt:9	ARGUM
 tests/j+k/outerTypeParameterRecoveredThroughIntermediateClass.kt	rejects invalid	test.kt:5	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Any! but Int was expected
 tests/j+k/properties/unitVsVoid.kt	rejects invalid	main.kt:7	NULL_FOR_NONNULL_TYPE	type mismatch: inferred type is Nothing? but Unit was expected
 tests/j+k/properties/unitVsVoid.kt	rejects invalid	main.kt:9	NULL_FOR_NONNULL_TYPE	type mismatch: inferred type is Nothing? but Unit was expected
-tests/j+k/recursiveRawUpperBound2.kt	rejects invalid	main.kt:2	-	the upper bounds of the type parameters of 'XYZ' are a cycle
-tests/j+k/recursiveRawUpperBound3.kt	rejects invalid	main.kt:2	-	the upper bounds of the type parameters of 'XYZ' are a cycle
 tests/j+k/typeFromJavaGenericFunWithoutWrtHack.kt	rejects invalid	Test.kt:15	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is String? but String was expected
 tests/j+k/typeFromJavaGenericFunWithoutWrtHack.kt	rejects invalid	Test.kt:18	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is String? but String was expected
 tests/j+k/typeFromJavaGenericWithoutWrtHack.kt	rejects invalid	Test.kt:34	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is JavaBox<out String?>! but JavaBox<out String> was expected

@@ -206,6 +206,7 @@ jobs:
             -missed-warnings-baseline bench/results/diagnostics-missed-warnings.tsv \
             -missed-warnings "$RUNNER_TEMP/diagnostics-missed-warnings.tsv" \
             -misnamed-baseline bench/results/diagnostics-misnamed.tsv -misnamed "$RUNNER_TEMP/diagnostics-misnamed.tsv" \
+            -errors-baseline bench/results/diagnostics-stray.tsv -errors "$RUNNER_TEMP/diagnostics-stray.tsv" \
             -o "$RUNNER_TEMP/diagnostics.md" -tsv "$RUNNER_TEMP/diagnostics.tsv" 2>&1 | tee "$RUNNER_TEMP/diagnostics.log"
 
       - name: Summary
@@ -217,7 +218,7 @@ jobs:
             {
               echo "### $mode"
               echo '```'
-              grep -E '^[0-9]+ tests in |^  [a-z/ ]+ +[0-9]+$|^baseline |^missed (errors|warnings|named errors) |^  (regression|fixed|newly missed): ' "$log" || true
+              grep -E '^[0-9]+ tests in |^  [a-z/ ]+ +[0-9]+$|^baseline |^missed (errors|warnings|named errors) |^errors kotlinc doesn't report |^  (regression|fixed|newly missed|new): ' "$log" || true
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
             fixed=$(grep -c '^  fixed: ' "$log" || true)
