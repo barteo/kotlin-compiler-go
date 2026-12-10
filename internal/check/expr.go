@@ -448,7 +448,16 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 			name := strings.TrimPrefix(w.C.Name, "kotlin/")
 			x.Fun.(*syntax.Ident).Name = strings.ToLower(name[:2]) + name[2:] + "Of"
 		}
-		t := c.call(x, want, sink)
+		var t types.Type
+		if id, ok := x.Fun.(*syntax.Ident); ok && x.Literal && arrayFuns[id.Name] != nil {
+			// The literal calls the standard library's factory, as by
+			// its qualified name in kotlinc's array literal resolution:
+			// a declaration of the program named arrayOf doesn't take
+			// its place.
+			t = c.arrayCall(x, arrayFuns[id.Name], want, sink)
+		} else {
+			t = c.call(x, want, sink)
+		}
 		c.arrayNothingExpr(x, t)
 		return t
 	case *syntax.Index:
