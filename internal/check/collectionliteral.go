@@ -956,6 +956,55 @@ func (c *Checker) clBranch(b *syntax.Block) *syntax.Call {
 	return nil
 }
 
+// clDeep reports whether branch b of an if or when is a collection
+// literal, or an if or a when whose branches are, at any depth: one
+// whose literals take their class from the other branches, which it
+// is checked after.
+func (c *Checker) clDeep(b *syntax.Block) bool {
+	if c.clBranch(b) != nil {
+		return true
+	}
+	if b == nil || len(b.Stmts) != 1 || !c.clOn() {
+		return false
+	}
+	es, ok := b.Stmts[0].(*syntax.ExprStmt)
+	if !ok {
+		return false
+	}
+	switch x := es.X.(type) {
+	case *syntax.If:
+		return x.Else != nil && (c.clDeep(x.Then) || c.clDeep(x.Else))
+	case *syntax.When:
+		for _, br := range x.Branches {
+			if c.clDeep(br.Body) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// clBranchFor prepares the check of branch b, which clDeep holds of, of
+// an if or a when without an expected type, whose other branches, and
+// those of the ifs and whens it is a branch of, have types ts: a
+// literal's class comes from them, and a nested if's or when's literals
+// take it from them too.
+func (c *Checker) clBranchFor(b *syntax.Block, ts []types.Type) {
+	if lit := c.clBranch(b); lit != nil {
+		c.clBranchPlan(lit, ts...)
+		return
+	}
+	c.clOuter = ts
+}
+
+// takeCLOuter returns and clears clOuter, for the if or when it was set
+// for.
+func (c *Checker) takeCLOuter() []types.Type {
+	ts := c.clOuter
+	c.clOuter = nil
+	return ts
+}
+
 // clBranchPlan sets how collection literal x, a branch of an if, a when
 // or an elvis without an expected type, resolves: as kotlinc's argument
 // of the branches' synthetic select call, whose variable the other

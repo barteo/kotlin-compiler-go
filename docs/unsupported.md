@@ -412,18 +412,14 @@ own tests.
   `UNSUPPORTED_FEATURE`. Neither marks the classes pre-release. The checks
   differ from `kotlinc`'s in these shapes, which need the whole call
   tree's constraint system, where `kc` infers nested calls on their own:
-  - A `when`'s literal branch takes its class from the branches before
-    it, not all of them.
   - An `if` or `when` whose branches are literals, passed to an
     overloaded call or operator, isn't resolved for each candidate:
     `[1] + if (c) [2] else [3]` picks one `plus`, where `kotlinc`
     reports `OVERLOAD_RESOLUTION_AMBIGUITY`.
-  - A literal in a nested `if` or `when`, or the result of a lambda
-    passed to a generic call, doesn't take its class from the enclosing
-    call's other arguments or branches: no `AMBIGUOUS_COLLECTION_LITERAL`
-    for the `[]` of a `when` in a branch of another `when` whose other
-    branch is a `MutableSet`, or for `run { [] }` among a generic call's
-    arguments, nor `UNRESOLVED_COLLECTION_LITERAL` for
+  - The result of a lambda passed to a generic call doesn't take its
+    class from the enclosing call's other arguments: no
+    `AMBIGUOUS_COLLECTION_LITERAL` for `run { [] }` among a generic
+    call's arguments, nor `UNRESOLVED_COLLECTION_LITERAL` for
     `expectGeneric(run { ["!"] })`.
   - A callable reference in a literal, passed to overloads whose
     parameter is a type variable bounded by a function type or a fun

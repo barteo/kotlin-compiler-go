@@ -523,6 +523,11 @@ type Checker struct {
 	// resolves (see clPlan), if it is passed for a parameter whose type
 	// has the call's variables.
 	clPlan *clPlan
+	// clOuter are the types of the other branches of the if or when
+	// whose branch the if or when being checked is, and of those it is a
+	// branch of, which its collection literal branches take their class
+	// from too (see clBranchFor).
+	clOuter []types.Type
 	// csrArgTails are the simple names that end the branches of a try,
 	// or of an if or a when passed to a call, whose value K2 checks
 	// against the expected type as a call argument (see csrArgTail).

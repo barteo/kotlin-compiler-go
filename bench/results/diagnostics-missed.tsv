@@ -7,7 +7,6 @@ tests/collectionLiterals/stdlibTypes/plus.kt	plus.kt:61	OVERLOAD_RESOLUTION_AMBI
 tests/collectionLiterals/stdlibTypes/plus.kt	plus.kt:62	OVERLOAD_RESOLUTION_AMBIGUITY	missing-check
 tests/collectionLiterals/stdlibTypes/plus.kt	plus.kt:63	CANNOT_INFER_PARAMETER_TYPE	missing-check
 tests/collectionLiterals/stdlibTypes/plus.kt	plus.kt:63	CANNOT_INFER_PARAMETER_TYPE	missing-check
-tests/collectionLiterals/stdlibTypes/trickyCases/directAndIndirectLowerBound.kt	directAndIndirectLowerBound.kt:39	AMBIGUOUS_COLLECTION_LITERAL	missing-check
 tests/collectionLiterals/stdlibTypes/trickyCases/directAndIndirectLowerBound.kt	directAndIndirectLowerBound.kt:63	AMBIGUOUS_COLLECTION_LITERAL	missing-check
 tests/collectionLiterals/testsWithEqualityOperator.kt	testsWithEqualityOperator.kt:50	CANNOT_INFER_PARAMETER_TYPE	nearby
 tests/collectionLiterals/testsWithEqualityOperator.kt	testsWithEqualityOperator.kt:50	CONDITION_TYPE_MISMATCH	nearby

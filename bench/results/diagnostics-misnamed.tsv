@@ -221,7 +221,6 @@ tests/collectionLiterals/stdlibTypes/plus.kt	plus.kt:61	OVERLOAD_RESOLUTION_AMBI
 tests/collectionLiterals/stdlibTypes/plus.kt	plus.kt:62	OVERLOAD_RESOLUTION_AMBIGUITY	missed
 tests/collectionLiterals/stdlibTypes/plus.kt	plus.kt:63	CANNOT_INFER_PARAMETER_TYPE	missed
 tests/collectionLiterals/stdlibTypes/plus.kt	plus.kt:63	CANNOT_INFER_PARAMETER_TYPE	missed
-tests/collectionLiterals/stdlibTypes/trickyCases/directAndIndirectLowerBound.kt	directAndIndirectLowerBound.kt:39	AMBIGUOUS_COLLECTION_LITERAL	missed
 tests/collectionLiterals/stdlibTypes/trickyCases/directAndIndirectLowerBound.kt	directAndIndirectLowerBound.kt:63	AMBIGUOUS_COLLECTION_LITERAL	missed
 tests/collectionLiterals/stdlibTypes/trickyCases/nestedCallWithCLMustResolveFully.kt	nestedCallWithCLMustResolveFully.kt:15	AMBIGUOUS_COLLECTION_LITERAL	OVERLOAD_RESOLUTION_AMBIGUITY
 tests/collectionLiterals/testsWithEqualityOperator.kt	testsWithEqualityOperator.kt:50	CANNOT_INFER_PARAMETER_TYPE	missed

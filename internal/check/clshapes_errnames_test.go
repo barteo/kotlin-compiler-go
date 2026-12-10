@@ -9,7 +9,8 @@ import (
 
 // TestCollectionLiteralShapeErrorNames checks, as kotlinc 2.5.0 reports
 // them, the errors of collection literals whose class comes from what
-// is around them: a builder's variable's declared bound.
+// is around them: a builder's variable's declared bound, and the other
+// branches of the ifs and whens they are branches of, at any depth.
 func TestCollectionLiteralShapeErrorNames(t *testing.T) {
 	cl := Options{Features: langfeat.Set(0).With(langfeat.CollectionLiterals, true)}
 	for _, tc := range []struct {
@@ -40,6 +41,42 @@ fun test() {
 			"11:CANNOT_INFER_PARAMETER_TYPE", "11:UNRESOLVED_COLLECTION_LITERAL",
 			"18:ARGUMENT_TYPE_MISMATCH", "9:ARGUMENT_TYPE_MISMATCH",
 		}},
+		{"a when's literal branch before the others", `
+fun cond(): Boolean = true
+fun test() {
+    val a = when {
+        cond() -> []
+        else -> mutableSetOf<Int>()
+    }
+    val b = when {
+        cond() -> []
+        cond() -> setOf<Int>()
+        else -> mutableSetOf<Int>()
+    }
+    val c: MutableSet<Int> = a
+}
+`, []string{"9:AMBIGUOUS_COLLECTION_LITERAL"}},
+		{"nested ifs and whens of literals", `
+fun cond(): Boolean = true
+fun test() {
+    when {
+        cond() -> setOf<Int>()
+        else -> when {
+            cond() -> setOf<String>()
+            else -> []
+        }
+    }
+    when {
+        cond() -> when {
+            cond() -> setOf<Int>()
+            else -> []
+        }
+        else -> mutableSetOf<Int>()
+    }
+    val x = if (cond()) (if (cond()) [] else setOf(1)) else mutableSetOf(2)
+    val y = if (cond()) (if (cond()) [] else setOf(1)) else setOf(2)
+}
+`, []string{"14:AMBIGUOUS_COLLECTION_LITERAL", "18:AMBIGUOUS_COLLECTION_LITERAL"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, cl); strings.Join(got, " ") != strings.Join(tc.want, " ") {
