@@ -19,6 +19,7 @@ import (
 
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/classpath"
+	"github.com/barteo/kotlin-compiler-go/internal/cmap"
 	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -145,6 +146,11 @@ type Universe struct {
 	rec Recorder
 	// lookups is rec if it records lookups (see lookups.go).
 	lookups LookupRecorder
+	// bodies is set once the bodies are checked: then the program's
+	// classes, other than local ones, and their members don't change,
+	// and overriddenMemo keeps what overridden finds for them.
+	bodies         bool
+	overriddenMemo cmap.Map[memberOf, []*types.FunSym]
 
 	// typeAnnots holds the annotated *syntax.TypeRefs noted, and
 	// typeAnnotsDone those checked, for typeannot.go.
@@ -1493,6 +1499,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 	if jobs < 1 {
 		jobs = 1
 	}
+	u.bodies = true // before the workers start, which read it
 	var wg sync.WaitGroup
 	work := make(chan *Checker)
 	// A panic in a worker is re-raised here, on the caller's goroutine,

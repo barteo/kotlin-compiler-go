@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unicode"
 
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
@@ -1406,7 +1407,24 @@ type ClassSym struct {
 	samOnce sync.Once
 	sam     *FunSym
 	lists   argsTable // the interned lists whose table is the class's: see MakeArgs
+
+	// supersFinal is set once the class's Super and Interfaces won't
+	// change: see SupersFinal. order is then the order Supertypes visits
+	// the class and its supertypes in, once a call has visited them all
+	// and found each final.
+	supersFinal atomic.Bool
+	order       atomic.Pointer[[]*ClassSym]
 }
+
+// SupersFinal records that c's Super and Interfaces won't change any more,
+// which lets Supertypes keep the order it visits c's supertypes in. A
+// class that load fills in needs none: its supertypes are final once it
+// is loaded.
+func (c *ClassSym) SupersFinal() { c.supersFinal.Store(true) }
+
+// final reports whether c's Super and Interfaces won't change, after
+// c.Ensure().
+func (c *ClassSym) final() bool { return c.load != nil || c.supersFinal.Load() }
 
 // SAM returns the single abstract method of a Java interface, which
 // lambdas can implement, computing it with find on first use.
@@ -1472,11 +1490,22 @@ func (c *ClassSym) ObjectField() (owner, name string) {
 // Supertypes calls fn on c and then on each of its supertypes, superclasses
 // before interfaces, until fn returns false.
 func (c *ClassSym) Supertypes(fn func(*ClassSym) bool) {
+	if order := c.order.Load(); order != nil {
+		for _, s := range *order {
+			if !fn(s) {
+				return
+			}
+		}
+		return
+	}
 	// Most classes have a few supertypes: the queue doubles as the
 	// set of those seen, searched linearly, until a map pays off.
 	var buf [16]*ClassSym
 	queue := append(buf[:0], c)
 	var seen map[*ClassSym]bool
+	// The classes visited, while all are final; their number when not.
+	var vbuf [16]*ClassSym
+	visited, final := vbuf[:0], true
 	for i := 0; i < len(queue); i++ {
 		s := queue[i]
 		if seen != nil {
@@ -1493,6 +1522,9 @@ func (c *ClassSym) Supertypes(fn func(*ClassSym) bool) {
 			}
 		}
 		s.Ensure()
+		if final = final && s.final(); final {
+			visited = append(visited, s)
+		}
 		if !fn(s) {
 			return
 		}
@@ -1500,6 +1532,11 @@ func (c *ClassSym) Supertypes(fn func(*ClassSym) bool) {
 			queue = append(queue, s.Super)
 		}
 		queue = append(queue, s.Interfaces...)
+	}
+	// All visited, and none will change: later calls walk this order.
+	if final {
+		order := slices.Clone(visited)
+		c.order.Store(&order)
 	}
 }
 
