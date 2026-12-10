@@ -750,6 +750,13 @@ type Checker struct {
 	// lambdas convert to, not their function types (see funInterfaceView).
 	origSAM bool
 	sink    *system // set while checking an argument whose inference joins its call's
+	// opSink is the sink of an arithmetic operator's call to an operator
+	// function, as an argument of another call: T of id(z + newA()), for
+	// operator fun <T> Z.plus(a: A<T>): A<T> (see binaryOp).
+	opSink struct {
+		x *syntax.Binary
+		s *system
+	}
 	// noBoundChecks is set while class bounds are resolved, before
 	// all of them are known.
 	noBoundChecks bool
@@ -4510,6 +4517,17 @@ func ensuredRet(f *types.FunSym) types.Type {
 func ensureFun(f *types.FunSym) {
 	if !f.Resolved && f.Infer != nil {
 		f.Infer()
+	}
+}
+
+// peekFun is ensureFun for a scan of the functions a reference may name,
+// which doesn't re-enter one whose return type is being inferred: its
+// type is unknown to the scan, and only the reference resolving to it is
+// a recursive problem, as kotlinc's fold(0, ::foo) in foo's own body,
+// which another foo fits, isn't.
+func peekFun(f *types.FunSym) {
+	if !f.InProgress {
+		ensureFun(f)
 	}
 }
 

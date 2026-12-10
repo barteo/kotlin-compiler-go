@@ -431,6 +431,11 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 			c.operator = x
 			defer func() { c.operator = saved }()
 		}
+		if sink != nil && binaryOpName(x.Op) != "" && x.Op != syntax.LT && x.Op != syntax.GT && x.Op != syntax.LE && x.Op != syntax.GE {
+			saved := c.opSink
+			c.opSink.x, c.opSink.s = x, sink
+			defer func() { c.opSink = saved }()
+		}
 		return c.binary(x, want, allowRange)
 	case *syntax.Member:
 		return c.member(x)

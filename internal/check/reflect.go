@@ -1229,7 +1229,7 @@ func (c *Checker) refVarargOf(r *syntax.CallableRef, recvType types.Type, static
 		fs = []*types.FunSym{f} // ::arrayOf, built in
 	}
 	for _, f := range fs {
-		ensureFun(f)
+		peekFun(f)
 		i := slices.IndexFunc(f.Params, func(q *types.VarSym) bool { return q.Vararg })
 		if i < 0 {
 			continue

@@ -202,6 +202,13 @@ func isCallArg(x syntax.Expr) bool {
 	case *syntax.NotNull:
 		// As K2's checkNotNull call: id(emptyList()!!) for a List<Int>.
 		x = y.X
+	case *syntax.Binary:
+		// An arithmetic operator's call of an operator function: see
+		// opSink.
+		switch y.Op {
+		case syntax.PLUS, syntax.MINUS, syntax.STAR, syntax.SLASH, syntax.PERCENT:
+			return true
+		}
 	}
 	_, ok := x.(*syntax.Call)
 	return ok

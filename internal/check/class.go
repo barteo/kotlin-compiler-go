@@ -1111,7 +1111,7 @@ func (c *Checker) sameParams(rt types.Type, f, g *types.FunSym) bool {
 			// arguments' erasures to star projections. A raw A's
 			// foo(Map<String, List<T>>) takes a Map<Any?, Any?>, not a
 			// Map<Any?, Any>.
-			if !c.subtype(rawLower(raw), other) || !c.subtype(other, rawUpper(raw)) {
+			if !c.rawMatches(raw, other) {
 				return false
 			}
 			continue
@@ -1128,6 +1128,37 @@ func (c *Checker) sameParams(rt types.Type, f, g *types.FunSym) bool {
 		return false
 	}
 	return c.sameBounds(fs, gs, f, g)
+}
+
+// rawMatches reports whether type other, of an overriding function's
+// parameter, matches raw, which has raw types, of the overridden one's:
+// each raw type takes the types between its bounds (see rawLower and
+// rawUpper), and the classes around them are compared by their type
+// arguments, a Java array's Array<(out) T>! as Array<T> or Array<out T>:
+// bar(d: Array<Array<List<*>>>) overrides bar(List<Double[]>[][] d) of a
+// raw type.
+func (c *Checker) rawMatches(raw, other types.Type) bool {
+	bounds := func() bool { return c.subtype(rawLower(raw), other) && c.subtype(other, rawUpper(raw)) }
+	if isRaw(raw) || !hasRaw(raw) || raw.K != types.Class || other.K != types.Class || raw.C != other.C ||
+		raw.A == nil || other.A == nil || raw.A.Len() != other.A.Len() {
+		return bounds()
+	}
+	if !raw.P && raw.N != other.N {
+		return false
+	}
+	for i, ra := range raw.A.List {
+		oa := other.A.Get(i)
+		switch {
+		case ra.V == oa.V:
+		case raw.P && raw.C == types.ArrayClass && ra.V == types.Out && oa.V == types.Inv:
+		default:
+			return false
+		}
+		if ra.V != types.Star && !c.rawMatches(ra.T, oa.T) {
+			return false
+		}
+	}
+	return true
 }
 
 // isRaw reports whether t is a raw type: a generic class without type
@@ -2092,7 +2123,7 @@ invisible:
 				if !g.Abstract || g.Static || s.Java != nil && g.Platform || numberJavaName(s, g) {
 					continue
 				}
-				if !c.implemented(cls, this, g) && !(s.Java != nil && concreteInSuper(cls, g.Owner, g.JVM()+types.FunDesc(g))) && !numberImplemented(cls, s, g) && !c.javaImplements(cls, g) &&
+				if !c.implemented(cls, this, g) && !(s.Java != nil && concreteInSuper(cls, g.Owner, g.JVM()+types.FunDesc(g))) && !numberImplemented(cls, s, g) && !c.javaImplements(cls, g) && !javaOverridden(cls, g) &&
 					!(s.External && s.KotlinName == "" && s.Java == nil && kotlinAccessorImplements(cls, s, g)) {
 					if s.Name == charSequence && name == "charAt" {
 						name = "get"
@@ -2338,6 +2369,42 @@ func (c *Checker) javaImplements(cls *types.ClassSym, g *types.FunSym) bool {
 		}
 	}
 	return false
+}
+
+// javaOverridden reports whether abstract method g of a Java class is
+// overridden in a Java subtype of it that cls inherits, by its JVM name
+// and parameters' erasures, whatever it returns: B's String foo(Object x,
+// List y) overrides A's <E extends CharSequence> E foo(T x, List<? extends
+// T> y) for interface B extends A, a raw A. That method is checked
+// instead, as its class's.
+func javaOverridden(cls *types.ClassSym, g *types.FunSym) bool {
+	if g.Owner == nil || !javaClass(g.Owner) {
+		return false
+	}
+	params := func(f *types.FunSym) string {
+		d := jvmDesc(f)
+		if i := strings.IndexByte(d, ')'); i >= 0 {
+			return f.JVM() + d[:i+1]
+		}
+		return ""
+	}
+	sig := params(g)
+	if sig == "" {
+		return false
+	}
+	found := false
+	cls.Supertypes(func(s *types.ClassSym) bool {
+		if s == g.Owner || !javaClass(s) || !s.IsSubclassOf(g.Owner) {
+			return true
+		}
+		for _, f := range s.Methods[g.Name] {
+			if f.Owner == s && !f.Static && f != g && params(f) == sig {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
 }
 
 // implemented reports whether cls has a method that implements g: one
