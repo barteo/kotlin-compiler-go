@@ -459,15 +459,15 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 | Box tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 7,740) | 7,056 | |
-| pass | 7,056 | 100% |
+| run (of 7,740) | 7,058 | |
+| pass | 7,058 | 100% |
 | any other result | 0 | |
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 11,608) | 10,429 | |
-| rejects invalid | 5,551 | 53.2% |
-| accepts valid | 4,878 | 46.8% |
+| run (of 11,608) | 10,496 | |
+| rejects invalid | 5,595 | 53.3% |
+| accepts valid | 4,901 | 46.7% |
 | rejects valid | 0 | |
 | parse/unsupported | 0 | |
 | accepts invalid | 0 | |
@@ -475,12 +475,12 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 `kc` agrees with `kotlinc` on every diagnostics test it runs.
 
-It reports 29,323 of the 29,365 expected errors (99.9%) on their
-lines, 28,337 of them (96.5%) under the names `kotlinc` gives them (the
+It reports 29,621 of the 29,660 expected errors (99.9%) on their
+lines, 28,648 of them (96.6%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 5,499 of the 5,562 expected warnings (98.9%), with 50 warnings on
-lines that expect none. It reports 415 errors on lines that expect
+and 5,572 of the 5,634 expected warnings (98.9%), with 51 warnings on
+lines that expect none. It reports 320 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
 three of them where it rejects a union type in a signature, which
 `kotlinc`'s JVM backend fails on with no error on a line.
@@ -493,9 +493,9 @@ as `tests/jvm/javaDirect/` (16 tests, `-Xjava-direct`). Those that turn
 on the name-based destructuring features, explicit context arguments,
 context-sensitive resolution, collection literals, rich errors or strict
 equality run with them (`kcFeatures`), as do all 150 diagnostics tests
-of `contextSensitiveResolutionUsingExpectedType/`, 246 of the
+of `contextSensitiveResolutionUsingExpectedType/`, 244 of the
 249 of `collectionLiterals/` (the others need a JDK kind or an API
-version the harness doesn't give) and the 11 box tests of
+version the harness doesn't give, or crash `kotlinc`) and the 11 box tests of
 `collectionLiterals/`. Of the tests that are run, 312 count since the
 harness reads the features on by default from
 `LanguageVersionSettings.kt`: they turn on features of Kotlin 2.4 and
