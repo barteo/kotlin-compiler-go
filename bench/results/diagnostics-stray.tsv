@@ -22,8 +22,6 @@ tests/callResolution/eagerLambdaAnalysis/samAndLambda.kt	rejects invalid	samAndL
 tests/callableReference/adapted/adaptationByExpectTypeOutsideCall.kt	rejects invalid	adaptationByExpectTypeOutsideCall.kt:27	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is CharSequence but String was expected
 tests/callableReference/function/innerConstructorFromExtension.kt	rejects invalid	innerConstructorFromExtension.kt:12	UNRESOLVED_REFERENCE	unresolved reference: Inner
 tests/callableReference/function/noAmbiguityMemberVsTopLevel.kt	rejects invalid	noAmbiguityMemberVsTopLevel.kt:27	INAPPLICABLE_CANDIDATE	type mismatch: inferred type is Unit but String was expected
-tests/callableReference/generic/staticsAndCompanionMembers/samConstructor.disabled.kt	rejects invalid	main.kt:12	INTERFACE_AS_FUNCTION	cannot create an instance of an interface: K.I
-tests/callableReference/generic/staticsAndCompanionMembers/samConstructor.kt	rejects invalid	main.kt:9	INTERFACE_AS_FUNCTION	cannot create an instance of an interface: K.I
 tests/callableReference/resolve/moreSpecificAmbiguousExtensions.kt	rejects invalid	moreSpecificAmbiguousExtensions.kt:19	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'extFun' take (IB)
 tests/callableReference/resolve/withExtFun.kt	rejects invalid	withExtFun.kt:23	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Unit but String was expected
 tests/cast/bare/ErrorsInSubstitution.kt	rejects invalid	ErrorsInSubstitution.kt:8	NO_TYPE_ARGUMENTS_ON_RHS	one type argument expected for G; use G<*> if you don't want to pass type arguments
@@ -57,8 +55,6 @@ tests/collectionLiterals/stdlibTypes/trickyCases/upperAndLower.kt	rejects invali
 tests/collectionLiterals/stdlibTypes/withElvis.kt	rejects invalid	withElvis.kt:80	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/stdlibTypes/withElvis.kt	rejects invalid	withElvis.kt:80	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/stdlibTypes/withTry.kt	rejects invalid	withTry.kt:40	UNRESOLVED_COLLECTION_LITERAL	collection literal cannot be resolved: no operator 'of' in 'MutableCollection<*>', and 'List' is not its subtype
-tests/collectionLiterals/testsWithEqualityOperator.kt	rejects invalid	testsWithEqualityOperator.kt:52	ARGUMENT_TYPE_MISMATCH	argument type mismatch: actual type is List<Int> but List<Int> was expected
-tests/collectionLiterals/testsWithEqualityOperator.kt	rejects invalid	testsWithEqualityOperator.kt:52	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is String but Int was expected
 tests/collectionLiterals/userTypes/intersectionExpectedTypes.kt	rejects invalid	intersectionExpectedTypes.kt:52	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is A but B? was expected
 tests/collectionLiterals/withPcla/getOrPut.kt	rejects invalid	getOrPut.kt:29	UNRESOLVED_REFERENCE	unresolved reference: add
 tests/collectionLiterals/withPcla/withVariable.kt	rejects invalid	withVariable.kt:122	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
