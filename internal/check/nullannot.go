@@ -146,7 +146,7 @@ func fqOfDesc(d string) string {
 	if len(d) < 3 || d[0] != 'L' {
 		return ""
 	}
-	return strings.NewReplacer("/", ".", "$", ".").Replace(d[1 : len(d)-1])
+	return internalToDotted.Replace(d[1 : len(d)-1])
 }
 
 // viewRepl is what stands for an annotation in the view of a Java class

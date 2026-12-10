@@ -259,5 +259,5 @@ func (c *Checker) builtinCompanionLHS(r *syntax.CallableRef) syntax.Expr {
 // javaQualifier returns the expression that names Java class cls as a
 // qualifier, by its own name, which an alias of it isn't: a.b.C.Nested.
 func javaQualifier(cls *types.ClassSym, p syntax.Pos) syntax.Expr {
-	return qualifiedExpr(strings.NewReplacer("/", ".", "$", ".").Replace(cls.Name), p)
+	return qualifiedExpr(internalToDotted.Replace(cls.Name), p)
 }

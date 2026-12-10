@@ -64,6 +64,12 @@ type parser struct {
 	// suppressInvisible is set once an annotation suppresses
 	// INVISIBLE_MEMBER or INVISIBLE_REFERENCE (see File.SuppressInvisible).
 	suppressInvisible bool
+	// introducedAt is set once an annotation is @IntroducedAt (see
+	// File.NoIntroducedAt).
+	introducedAt bool
+	// locals is set once a local function, a local class or an object
+	// expression is parsed (see File.NoLocals).
+	locals bool
 	// typeAnnotation is set while parseType reads a type's annotations,
 	// whose arguments may follow a space, as kotlinc has it (see
 	// annotation).
@@ -108,6 +114,8 @@ func Parse(path, src string) (f *File, errs []*Error) {
 	f = p.parseFile()
 	f.Errors = p.later
 	f.SuppressInvisible = p.suppressInvisible
+	f.NoIntroducedAt = !p.introducedAt
+	f.NoLocals = !p.locals
 	f.SuppressShadowed = p.suppressShadowed
 	f.SuppressDSL = p.suppressDSL
 	f.Annotated = p.annotated
@@ -132,6 +140,8 @@ func ParseAll(path, src string) (*File, []*Error) {
 	f := p.parseFile()
 	f.Errors = p.later
 	f.SuppressInvisible = p.suppressInvisible
+	f.NoIntroducedAt = !p.introducedAt
+	f.NoLocals = !p.locals
 	f.SuppressShadowed = p.suppressShadowed
 	f.SuppressDSL = p.suppressDSL
 	f.Annotated = p.annotated
@@ -706,6 +716,7 @@ func (p *parser) anonFunAt(i int) bool {
 // local objects or enum classes, nor local interfaces, which the checker
 // reports.
 func (p *parser) localClass(m Modifiers) *LocalClass {
+	p.locals = true
 	NoContexts(&m, "classes", p)
 	t := p.tok()
 	switch {
@@ -752,6 +763,7 @@ func (p *parser) localFun(m Modifiers) *LocalFun {
 	fd := p.parseFun()
 	fd.Modifiers = m
 	CheckLocalFun(fd, p)
+	p.locals = true
 	return &LocalFun{Decl: fd}
 }
 
@@ -2151,6 +2163,7 @@ func (p *parser) objectExpr() *ObjectExpr {
 		}
 		cd.End = p.expect(RBRACE).Pos
 	}
+	p.locals = true
 	x := &ObjectExpr{Decl: cd}
 	x.P = kw.Pos
 	return x
@@ -2422,6 +2435,7 @@ func (p *parser) annotation() Annotation {
 		a.Args = p.annotationArgs(p.i+1, end)
 		p.i = end + 1
 	}
+	p.introducedAt = p.introducedAt || a.Is("IntroducedAt")
 	inv, sh, dsl := Suppressions(&a)
 	p.suppressInvisible = p.suppressInvisible || inv
 	p.suppressShadowed = p.suppressShadowed || sh
@@ -3729,6 +3743,8 @@ func (p *parser) stringLit(t Token) Expr {
 			}
 			s.Parts = append(s.Parts, TmplPart{X: x})
 		}()
+		p.locals = p.locals || sub.locals
+		p.introducedAt = p.introducedAt || sub.introducedAt
 	}
 	return s
 }

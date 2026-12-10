@@ -208,6 +208,9 @@ func returnValueStatuses(checkers []*Checker) {
 				u.rvOwners[d.Sym] = &rvClass{c, d}
 			}
 		}
+		if c.file.NoLocals {
+			continue // nothing for the walk to find
+		}
 		walkCode(c.file.Decls, func(n any) bool {
 			var d *syntax.ClassDecl
 			switch n := n.(type) {

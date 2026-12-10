@@ -506,6 +506,7 @@ func (l *lowerer) annotation(n psi.NodeRef) syntax.Annotation {
 	l.suppressInvisible = l.suppressInvisible || inv
 	l.suppressShadowed = l.suppressShadowed || sh
 	l.suppressDSL = l.suppressDSL || dsl
+	l.introducedAt = l.introducedAt || a.Is("IntroducedAt")
 	return a
 }
 

@@ -64,6 +64,13 @@ type File struct {
 	// top-level functions, as ktor's calls kotlinx.coroutines's
 	// recoverStackTrace.
 	SuppressInvisible bool
+	// NoIntroducedAt is set on a file that Parse found no @IntroducedAt
+	// annotation in, which the checks of version overloads then skip.
+	NoIntroducedAt bool
+	// NoLocals is set on a file that Parse found no local function, local
+	// class or object expression in, which the walks that look for them
+	// then skip. The checker clears it when it puts objects in the tree.
+	NoLocals bool
 	// SuppressShadowed is set on a file with an annotation that
 	// suppresses RECEIVER_SHADOWED_BY_CONTEXT_PARAMETER, an error kotlinc
 	// lets code suppress: the checker doesn't report it in the file.

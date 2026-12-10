@@ -130,7 +130,7 @@ type Universe struct {
 	// typeUses holds the classifier, *types.ClassSym or *types.AliasSym,
 	// that each resolved *syntax.TypeRef names, and optIns are
 	// Library.OptIns, for the checks of optin.go.
-	typeUses sync.Map
+	typeUses cmap.Map[*syntax.TypeRef, any]
 	optIns   []string
 	// module ends the JVM names of internal members: $ and the module's
 	// name.
@@ -1565,8 +1565,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		c.classPathChecks()
 		c.jvmDefaultModeAnnotations()
 		c.typeOfSuspend()
-		c.synchronizedLocks()
-		c.polymorphicSpreads()
+		c.callArgErrors()
 		if !opts.Signatures {
 			c.inferredBoundErrors()
 		}
@@ -5954,7 +5953,7 @@ func (c *Checker) qualifiedTypeText(t types.Type, s string) string {
 	if !strings.HasPrefix(s, short) {
 		return s
 	}
-	return strings.NewReplacer("/", ".", "$", ".").Replace(name) + s[len(short):]
+	return internalToDotted.Replace(name) + s[len(short):]
 }
 
 // assignableExpr checks, as assignable, that expression x of type from

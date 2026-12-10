@@ -637,7 +637,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		if nested.Outer != nil && (r.X == nil || c.lookupClass(name+"."+r.Name) == nil) {
 			// Through a typealias, Alias::Nested, or G<*>::Nested: the
 			// class's own name, which a.b.Alias.Nested(...) isn't.
-			outer := strings.NewReplacer("/", ".", "$", ".").Replace(nested.Outer.Name)
+			outer := internalToDotted.Replace(nested.Outer.Name)
 			f.body = func() syntax.Expr {
 				var x syntax.Expr
 				for i, n := range strings.Split(outer, ".") {

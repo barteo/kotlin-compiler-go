@@ -30,6 +30,9 @@ type versionSite struct {
 // versionOverloads checks the version overloads of the file's
 // declarations.
 func (c *Checker) versionOverloads() {
+	if c.file.NoIntroducedAt {
+		return // no parameter has @IntroducedAt
+	}
 	c.versionDecls(c.file.Decls, nil, false)
 }
 

@@ -2635,6 +2635,7 @@ func (c *Checker) placeSAMObjects(v reflect.Value) {
 	if len(c.samObjs) == 0 {
 		return
 	}
+	c.file.NoLocals = false // the objects are object expressions
 	seen := map[uintptr]bool{}
 	var walk func(v reflect.Value)
 	walk = func(v reflect.Value) {
