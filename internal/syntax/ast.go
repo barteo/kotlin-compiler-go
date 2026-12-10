@@ -64,6 +64,13 @@ type File struct {
 	// top-level functions, as ktor's calls kotlinx.coroutines's
 	// recoverStackTrace.
 	SuppressInvisible bool
+	// NoIntroducedAt is set on a file that Parse found no @IntroducedAt
+	// annotation in, which the checks of version overloads then skip.
+	NoIntroducedAt bool
+	// NoLocals is set on a file that Parse found no local function, local
+	// class or object expression in, which the walks that look for them
+	// then skip. The checker clears it when it puts objects in the tree.
+	NoLocals bool
 	// SuppressShadowed is set on a file with an annotation that
 	// suppresses RECEIVER_SHADOWED_BY_CONTEXT_PARAMETER, an error kotlinc
 	// lets code suppress: the checker doesn't report it in the file.
@@ -625,7 +632,20 @@ type AnnotationArg struct {
 // qualified in kotlin or kotlin.jvm: Is("JvmName") matches @JvmName and
 // @kotlin.jvm.JvmName.
 func (a *Annotation) Is(name string) bool {
-	return a.Name == name || a.Name == "kotlin."+name || a.Name == "kotlin.jvm."+name
+	return a.Name == name || len(a.Name) > len(name) && qualifiedIs(a.Name, name)
+}
+
+// qualifiedIs reports whether n is kotlin.name or kotlin.jvm.name.
+func qualifiedIs(n, name string) bool {
+	n, ok := strings.CutPrefix(n, "kotlin.")
+	if !ok {
+		return false
+	}
+	if n == name {
+		return true
+	}
+	n, ok = strings.CutPrefix(n, "jvm.")
+	return ok && n == name
 }
 
 // Arg returns the argument named name, or else the i-th argument if it

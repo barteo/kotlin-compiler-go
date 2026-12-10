@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/barteo/kotlin-compiler-go/internal/cmap"
 	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -82,7 +83,7 @@ type Universe struct {
 	// typeUses holds the classifier, *types.ClassSym or *types.AliasSym,
 	// that each resolved *syntax.TypeRef names, and optIns are
 	// Library.OptIns, for the checks of optin.go.
-	typeUses sync.Map
+	typeUses cmap.Map[*syntax.TypeRef, any]
 	optIns   []string
 	// aliasFile is the checker of the file that declares each typealias,
 	// which resolves its right side in the file's scope.
@@ -98,6 +99,11 @@ type Universe struct {
 	rec Recorder
 	// lookups is rec if it records lookups (see lookups.go).
 	lookups LookupRecorder
+	// bodies is set once the bodies are checked: then the program's
+	// classes, other than local ones, and their members don't change,
+	// and overriddenMemo keeps what overridden finds for them.
+	bodies         bool
+	overriddenMemo cmap.Map[memberOf, []*types.FunSym]
 	// typeAnnots holds the annotated *syntax.TypeRefs noted, and
 	// typeAnnotsDone those checked, for typeannot.go.
 	typeAnnots, typeAnnotsDone sync.Map

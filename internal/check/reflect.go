@@ -643,7 +643,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		}
 		f := staticForm(ps)
 		name, _ := c.typeName(r.X)
-		own := strings.NewReplacer("/", ".", "$", ".").Replace(nested.Name)
+		own := internalToDotted.Replace(nested.Name)
 		if (r.X == nil || c.lookupClass(name+"."+r.Name) == nil) && !strings.HasSuffix(own, "."+r.Name) && own != r.Name {
 			// The expansion of a nested typealias through another,
 			// GtoNG<Nothing>::Nested for typealias GtoNG<C> = NG and NG's
@@ -652,7 +652,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		} else if nested.Outer != nil && (r.X == nil || c.lookupClass(name+"."+r.Name) == nil) {
 			// Through a typealias, Alias::Nested, or G<*>::Nested: the
 			// class's own name, which a.b.Alias.Nested(...) isn't.
-			outer := strings.NewReplacer("/", ".", "$", ".").Replace(nested.Outer.Name)
+			outer := internalToDotted.Replace(nested.Outer.Name)
 			f.body = func() syntax.Expr {
 				var x syntax.Expr
 				for i, n := range strings.Split(outer, ".") {

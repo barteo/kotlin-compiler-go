@@ -531,6 +531,10 @@ func (c *Checker) checkSupers() {
 			cd.SuperCall = nil
 		}
 	}
+	// With the cycles broken, the classes' supertypes are final.
+	for _, cd := range c.classes {
+		cd.Sym.SupersFinal()
+	}
 	for _, cd := range c.classes {
 		c.tparams, c.lookupCls = cd.Sym.TypeParams, cd.Sym
 		c.checkConsistentSupers(cd)
@@ -1304,8 +1308,32 @@ func methodsNamed(s *types.ClassSym, f *types.FunSym) []*types.FunSym {
 }
 
 // overridden returns the methods of cls's supertypes that f, a method of
-// cls, overrides.
+// cls, overrides. The caller must not change the list.
 func (c *Checker) overridden(cls *types.ClassSym, f *types.FunSym) []*types.FunSym {
+	// Asked again and again for the same members while bodies are
+	// checked, when neither a local class's members, which are still
+	// being declared, nor lookups to record are involved.
+	u := c.u
+	if !u.bodies || u.late != nil || u.lookups != nil || u.probe != nil || cls.Local || cls.Anonymous ||
+		f.Owner != nil && (f.Owner.Local || f.Owner.Anonymous) {
+		return c.overridden1(cls, f)
+	}
+	k := memberOf{cls, f}
+	if out, ok := u.overriddenMemo.Load(k); ok {
+		return out
+	}
+	out := slices.Clip(c.overridden1(cls, f))
+	u.overriddenMemo.Store(k, out)
+	return out
+}
+
+// memberOf is a member, as a member of a class: see overridden.
+type memberOf struct {
+	cls *types.ClassSym
+	f   *types.FunSym
+}
+
+func (c *Checker) overridden1(cls *types.ClassSym, f *types.FunSym) []*types.FunSym {
 	this := cls.This()
 	var out []*types.FunSym
 	// Kotlin sees only Any's members of Object: an interface's clone()

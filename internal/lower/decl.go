@@ -861,6 +861,7 @@ func (l *lowerer) localClass(n psi.NodeRef, m syntax.Modifiers) *syntax.LocalCla
 	}
 	cd := l.class(n, m)
 	cd.Local = true
+	l.locals = true
 	return &syntax.LocalClass{Decl: cd}
 }
 
@@ -870,6 +871,7 @@ func (l *lowerer) localFun(n psi.NodeRef, m syntax.Modifiers) *syntax.LocalFun {
 	fd := l.fun(n)
 	fd.Modifiers = m
 	syntax.CheckLocalFun(fd, l)
+	l.locals = true
 	return &syntax.LocalFun{Decl: fd}
 }
 
@@ -903,6 +905,7 @@ func (l *lowerer) objectExpr(n psi.NodeRef) *syntax.ObjectExpr {
 		}
 		cd.End = l.pos(child(body, psi.KindRBRACE))
 	}
+	l.locals = true
 	x := &syntax.ObjectExpr{Decl: cd}
 	x.P = cd.P
 	return record(l, x, n)

@@ -401,6 +401,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 	if jobs < 1 {
 		jobs = 1
 	}
+	u.bodies = true // before the workers start, which read it
 	var wg sync.WaitGroup
 	work := make(chan *Checker)
 	// A panic in a worker is re-raised here, on the caller's goroutine,
@@ -466,8 +467,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		c.classPathChecks()
 		c.jvmDefaultModeAnnotations()
 		c.typeOfSuspend()
-		c.synchronizedLocks()
-		c.polymorphicSpreads()
+		c.callArgErrors()
 		if !opts.Signatures {
 			c.inferredBoundErrors()
 		}

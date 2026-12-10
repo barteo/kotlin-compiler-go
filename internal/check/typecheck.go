@@ -881,8 +881,12 @@ func isInterface(t types.Type) bool {
 // used as type to: whether a smart cast changes its class, beyond making
 // it non-null.
 func needsCast(from, to types.Type) bool {
-	d1, ok1 := types.Desc(from.Nullable())
-	d2, ok2 := types.Desc(to.Nullable())
+	from, to = from.Nullable(), to.Nullable()
+	if from == to {
+		return false // the same descriptor
+	}
+	d1, ok1 := types.Desc(from)
+	d2, ok2 := types.Desc(to)
 	return ok1 && ok2 && d1 != d2 && to.K != types.Nothing && to.K != types.Null
 }
 

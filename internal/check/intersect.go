@@ -80,7 +80,7 @@ func (c *Checker) internIntersection(comps []types.Type) types.Type {
 	k := interKey{comps[0], tail}
 	cache := c.u.cache(comps...)
 	if v, ok := cache.inters.Load(k); ok {
-		return v.(types.Type)
+		return v
 	}
 	names := make([]string, len(comps))
 	for i, t := range comps {
@@ -88,7 +88,7 @@ func (c *Checker) internIntersection(comps []types.Type) types.Type {
 	}
 	p := &types.TypeParamSym{Name: strings.Join(names, " & "), Bounds: comps, Intersection: true}
 	v, _ := cache.inters.LoadOrStore(k, types.ParamType(p))
-	return v.(types.Type)
+	return v
 }
 
 // intersectable reports whether t can be a component of an intersection

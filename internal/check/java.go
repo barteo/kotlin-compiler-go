@@ -12,6 +12,7 @@ import (
 
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/classpath"
+	"github.com/barteo/kotlin-compiler-go/internal/cmap"
 	"github.com/barteo/kotlin-compiler-go/internal/kmeta"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -182,10 +183,11 @@ func (t *classTable) sourceClass(name string) *types.ClassSym {
 // caches hold results that checking asks for again and again: supertypes
 // with their type arguments, and the methods of a class by name.
 type caches struct {
-	supers     sync.Map // superKey -> superResult
-	subclasses sync.Map // classPair -> bool, see isSubclass
-	inters     sync.Map // interKey -> types.Type, see intersect
-	methods    sync.Map // methodsKey -> []*types.FunSym
+	supers     cmap.Map[superKey, superResult]
+	subclasses cmap.Map[classPair, bool]      // see isSubclass
+	inters     cmap.Map[interKey, types.Type] // see intersect
+	unions     cmap.Map[unionKey, types.Type] // see internUnion
+	methods    cmap.Map[methodsKey, []*types.FunSym]
 }
 
 type classPair struct{ cls, target *types.ClassSym }
@@ -3163,7 +3165,7 @@ func (c *Checker) javaMethods(cls *types.ClassSym, name string) []*types.FunSym 
 		cache = &c.u.local
 	}
 	if ms, ok := cache.methods.Load(k); ok {
-		return ms.([]*types.FunSym)
+		return ms
 	}
 	ms := javaMethods(cls, name)
 	if len(ms) == 0 && (cls.Interface || cls.Array) && anyMember[name] {

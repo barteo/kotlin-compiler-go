@@ -180,8 +180,13 @@ type state struct {
 // assigned local, Top for the others, without trailing Tops. Local 0 is
 // UninitializedThis before a constructor calls its super constructor.
 func (c *Code) frameLocals(assigned bitset, uninitThis bool) []vtype {
-	var out []vtype
-	n := 0
+	return c.appendFrameLocals(nil, assigned, uninitThis)
+}
+
+// appendFrameLocals appends what frameLocals returns to out, and returns
+// the extended slice.
+func (c *Code) appendFrameLocals(out []vtype, assigned bitset, uninitThis bool) []vtype {
+	n := len(out)
 	for s := 0; s < len(c.locals); {
 		t := c.locals[s]
 		if uninitThis && (s == 0 || slices.Contains(c.thisCopies, s)) {
@@ -220,17 +225,34 @@ type frame struct {
 // labels share an offset, the last one placed has the state merged from
 // all of them.
 func (c *Code) frameList() []frame {
-	var out []frame
-	jumped := false
-	for i, l := range c.placed {
-		jumped = jumped || l.jumped
-		if i+1 < len(c.placed) && c.placed[i+1].pos == l.pos {
-			continue
+	framed := func(yield func(l *Label) bool) {
+		jumped := false
+		for i, l := range c.placed {
+			jumped = jumped || l.jumped
+			if i+1 < len(c.placed) && c.placed[i+1].pos == l.pos {
+				continue
+			}
+			if jumped && !yield(l) {
+				return
+			}
+			jumped = false
 		}
-		if jumped {
-			out = append(out, frame{l.pos, c.frameLocals(l.frame.assigned, l.frame.uninitThis), l.frame.stack})
-		}
-		jumped = false
+	}
+	n := 0
+	for range framed {
+		n++
+	}
+	if n == 0 {
+		return nil
+	}
+	// The frames' locals share one array: a frame has at most a type per
+	// local.
+	out := make([]frame, 0, n)
+	locals := make([]vtype, 0, n*len(c.locals))
+	for l := range framed {
+		start := len(locals)
+		locals = c.appendFrameLocals(locals, l.frame.assigned, l.frame.uninitThis)
+		out = append(out, frame{l.pos, locals[start:len(locals):len(locals)], l.frame.stack})
 	}
 	return out
 }

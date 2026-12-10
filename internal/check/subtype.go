@@ -289,7 +289,6 @@ func (c *Checker) asSuper(t types.Type, target *types.ClassSym) (types.Type, boo
 	k := superKey{t, target}
 	cache := c.u.cache(t, types.ClassType(target))
 	if r, ok := cache.supers.Load(k); ok {
-		r := r.(superResult)
 		return r.t, r.ok
 	}
 	st, ok := c.asSuper1(t, target, 0)
@@ -402,7 +401,7 @@ func (c *Checker) classIsSubclass(cls, target *types.ClassSym, depth int) bool {
 	k := classPair{cls, target}
 	cache := c.u.cache(types.ClassType(cls), types.ClassType(target))
 	if r, ok := cache.subclasses.Load(k); ok {
-		return r.(bool)
+		return r
 	}
 	cls.Ensure()
 	ok := false

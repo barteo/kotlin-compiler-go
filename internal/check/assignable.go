@@ -58,7 +58,7 @@ func (c *Checker) qualifiedTypeText(t types.Type, s string) string {
 	if !strings.HasPrefix(s, short) {
 		return s
 	}
-	return strings.NewReplacer("/", ".", "$", ".").Replace(name) + s[len(short):]
+	return internalToDotted.Replace(name) + s[len(short):]
 }
 
 // assignableExpr checks, as assignable, that expression x of type from

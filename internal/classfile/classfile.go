@@ -933,12 +933,9 @@ func (c *Class) appendInnerClasses(b []byte) []byte {
 				add(e.Outer)
 			}
 		}
-		strs := make([]string, 0, len(c.utf8))
+		// In any order: the names reached don't depend on it, and they
+		// are sorted below.
 		for s := range c.utf8 {
-			strs = append(strs, s)
-		}
-		slices.Sort(strs)
-		for _, s := range strs {
 			if of(c.classOf, c.utf8[s]) != 0 && !strings.HasPrefix(s, "[") {
 				add(s)
 			}

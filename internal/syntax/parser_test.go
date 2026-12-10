@@ -1340,3 +1340,30 @@ func TestSuspendModifierForms(t *testing.T) {
 		}
 	}
 }
+
+// TestFileFlags checks NoLocals and NoIntroducedAt, which let checker
+// passes skip files: they must be false whenever the file has a local
+// declaration or an @IntroducedAt annotation, string templates included.
+func TestFileFlags(t *testing.T) {
+	for _, tt := range []struct {
+		src                    string
+		noLocals, noIntroduced bool
+	}{
+		{"fun f() = 1", true, true},
+		{"fun f() { fun g() {} }", false, true},
+		{"fun f() { class C }", false, true},
+		{"val x = object {}", false, true},
+		{"val s = \"${object {}}\"", false, true},
+		{"val s = \"${{ fun g() {} }}\"", false, true},
+		{"fun f(@IntroducedAt(\"2\") x: Int = 1) {}", true, false},
+		{"val s = \"${{ @IntroducedAt(\"2\") val y = 1 }}\"", true, false},
+	} {
+		f, errs := Parse("t.kt", tt.src)
+		if len(errs) > 0 {
+			t.Fatalf("%s: %v", tt.src, errs[0])
+		}
+		if f.NoLocals != tt.noLocals || f.NoIntroducedAt != tt.noIntroduced {
+			t.Errorf("%s: NoLocals %v NoIntroducedAt %v, want %v %v", tt.src, f.NoLocals, f.NoIntroducedAt, tt.noLocals, tt.noIntroduced)
+		}
+	}
+}

@@ -54,6 +54,7 @@ func optInErrors(checkers, checked []*Checker, jobs int) {
 	}
 	o := &optPass{u: checkers[0].u, annClasses: map[string][]*types.ClassSym{}, aliases: map[string][]*types.AliasSym{},
 		markers: map[*types.ClassSym]*optMarker{}, descs: map[string]*optMarker{}, extClasses: map[*types.ClassSym][]*optMarker{},
+		classes:  map[*types.ClassSym][]*optMarker{},
 		extProps: map[*types.FunSym]*types.VarSym{}}
 	for _, c := range checkers {
 		o.collect(c.file.Decls)
@@ -163,6 +164,8 @@ type optPass struct {
 	markers    map[*types.ClassSym]*optMarker
 	descs      map[string]*optMarker
 	extClasses map[*types.ClassSym][]*optMarker
+	// classes caches classMarkers.
+	classes map[*types.ClassSym][]*optMarker
 	// extProps are the program's extension properties, by their
 	// getters' and setters' symbols, whose deprecations are theirs.
 	extProps map[*types.FunSym]*types.VarSym
@@ -217,7 +220,7 @@ func (o *optPass) collect(decls []syntax.Decl) {
 
 // qualName returns the dotted qualified name of a class: a.b.Outer.Inner.
 func qualName(cls *types.ClassSym) string {
-	return strings.NewReplacer("/", ".", "$", ".").Replace(cls.Name)
+	return internalToDotted.Replace(cls.Name)
 }
 
 // nameMatches reports whether name, as written, simple or qualified,
@@ -407,6 +410,19 @@ func classLitNames(a *syntax.Annotation) []string {
 // classMarkers returns the markers of a class: its own, and
 // those of the classes it is nested in.
 func (o *optPass) classMarkers(cls *types.ClassSym) []*optMarker {
+	if cls == nil {
+		return nil
+	}
+	o.mu.Lock()
+	ms, ok := o.classes[cls]
+	o.mu.Unlock()
+	if ok {
+		return ms
+	}
+	return cacheOnce(&o.mu, o.classes, cls, slices.Clip(o.classMarkers1(cls)))
+}
+
+func (o *optPass) classMarkers1(cls *types.ClassSym) []*optMarker {
 	var out []*optMarker
 	for depth := 0; cls != nil && depth < 32; depth++ {
 		if (cls.Name == "kotlin/RichError" || cls.Name == "kotlin/NonError") && !o.u.features.On(langfeat.RichErrors) {
@@ -1743,16 +1759,26 @@ func (w *optWalker) prop(d *syntax.PropDecl, owner *types.ClassSym) {
 }
 
 // node walks code.
+// lookupAnns returns the annotations of node n in m. An empty map, as
+// most files' maps of annotations in annotation arguments are, isn't
+// searched: a lookup by an interface key checks the key even then.
+func lookupAnns(m map[any][]syntax.Annotation, n any) []syntax.Annotation {
+	if len(m) == 0 {
+		return nil
+	}
+	return m[n]
+}
+
 func (w *optWalker) node(n any) {
 	syntax.Inspect(n, w.visit)
 }
 
 func (w *optWalker) visit(n any) bool {
-	as := w.c.file.Annotated[n]
+	as := lookupAnns(w.c.file.Annotated, n)
 	if len(as) == 0 {
-		as = w.c.argAnnotations[n] // in an annotation's argument
+		as = lookupAnns(w.c.argAnnotations, n) // in an annotation's argument
 	}
-	if scope := w.c.argScopes[n]; len(scope) > 0 && len(as) == 0 && w.entered != n {
+	if scope := lookupAnns(w.c.argScopes, n); len(scope) > 0 && len(as) == 0 && w.entered != n {
 		// In an annotated expression of an annotation's argument,
 		// reached through the annotation's values.
 		w.push(scope)
@@ -1839,11 +1865,11 @@ func (w *optWalker) visit(n any) bool {
 		if n.Ref == nil && n.X != nil && !n.Bound && n.Class.K == types.Class {
 			// A class named as an expression, RequiresOptIn::class, in
 			// the scope of its annotations: (@OptIn(M::class) C)::class.
-			as := w.c.file.Annotated[n.X]
+			as := lookupAnns(w.c.file.Annotated, n.X)
 			if len(as) == 0 {
-				as = w.c.argAnnotations[n.X]
+				as = lookupAnns(w.c.argAnnotations, n.X)
 			}
-			w.push(append(slices.Clip(w.c.argScopes[n.X]), as...))
+			w.push(append(slices.Clip(lookupAnns(w.c.argScopes, n.X)), as...))
 			w.require(n.X.Pos(), w.o.classMarkers(n.Class.C))
 			w.pop()
 			w.classUse(n.X.Pos(), n.Class.C)
