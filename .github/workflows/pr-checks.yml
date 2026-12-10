@@ -218,7 +218,7 @@ jobs:
             {
               echo "### $mode"
               echo '```'
-              grep -E '^[0-9]+ tests in |^  [a-z/ ]+ +[0-9]+$|^baseline |^missed (errors|warnings|named errors) |^errors kotlinc doesn't report |^  (regression|fixed|newly missed|new): ' "$log" || true
+              grep -E '^[0-9]+ tests in |^  [a-z/ ]+ +[0-9]+$|^baseline |^missed (errors|warnings|named errors) |^errors kotlinc doesn.t report |^  (regression|fixed|newly missed|new): ' "$log" || true
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
             fixed=$(grep -c '^  fixed: ' "$log" || true)
@@ -233,6 +233,10 @@ jobs:
             warned=$(sed -n 's/^missed warnings .*: [0-9]* newly missed, \([0-9]*\) newly reported$/\1/p' "$log")
             if [ "${warned:-0}" -gt 0 ]; then
               echo "::warning::$mode: kc now reports $warned more expected warnings; update the baseline with bench/kotlin-tests.sh $mode"
+            fi
+            gone=$(sed -n 's/^errors kotlinc doesn.t report .*: [0-9]* new, \([0-9]*\) gone$/\1/p' "$log")
+            if [ "${gone:-0}" -gt 0 ]; then
+              echo "::warning::$mode: kc no longer reports $gone errors kotlinc doesn't; update the baseline with bench/kotlin-tests.sh $mode"
             fi
             if [ "$fixed" -gt 0 ]; then
               echo "::warning::$mode: $fixed tests now pass; update the baseline with bench/kotlin-tests.sh $mode"
