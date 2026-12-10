@@ -625,7 +625,20 @@ type AnnotationArg struct {
 // qualified in kotlin or kotlin.jvm: Is("JvmName") matches @JvmName and
 // @kotlin.jvm.JvmName.
 func (a *Annotation) Is(name string) bool {
-	return a.Name == name || a.Name == "kotlin."+name || a.Name == "kotlin.jvm."+name
+	return a.Name == name || len(a.Name) > len(name) && qualifiedIs(a.Name, name)
+}
+
+// qualifiedIs reports whether n is kotlin.name or kotlin.jvm.name.
+func qualifiedIs(n, name string) bool {
+	n, ok := strings.CutPrefix(n, "kotlin.")
+	if !ok {
+		return false
+	}
+	if n == name {
+		return true
+	}
+	n, ok = strings.CutPrefix(n, "jvm.")
+	return ok && n == name
 }
 
 // Arg returns the argument named name, or else the i-th argument if it

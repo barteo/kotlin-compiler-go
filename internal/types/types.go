@@ -1458,9 +1458,11 @@ func (c *ClassSym) This() Type {
 	if len(c.TypeParams) == 0 {
 		return ClassType(c)
 	}
-	args := make([]Arg, len(c.TypeParams))
-	for i, p := range c.TypeParams {
-		args[i] = Arg{T: ParamType(p)}
+	// MakeArgs copies the list, so a small one stays on the stack.
+	var buf [4]Arg
+	args := buf[:0]
+	for _, p := range c.TypeParams {
+		args = append(args, Arg{T: ParamType(p)})
 	}
 	return GenericType(c, args)
 }

@@ -39,6 +39,10 @@ import (
 var version = "dev"
 
 func main() {
+	// No sampling of allocations unless -memprofile asks for it: linking
+	// runtime/pprof turns it on, and each sample walks the checker's deep
+	// stacks, ≈2% of a compile's instructions.
+	runtime.MemProfileRate = 0
 	if len(os.Args) == 2 && (os.Args[1] == "-version" || os.Args[1] == "--version") {
 		printVersion(os.Stdout)
 		return

@@ -332,6 +332,9 @@ func newSystem(c *Checker) *system {
 // fresh adds a variable for each type parameter in ps and returns base
 // extended with the substitution of parameters by variables.
 func (s *system) fresh(ps []*types.TypeParamSym, base types.Subst, pos syntax.Pos) types.Subst {
+	if len(ps) == 0 {
+		return base // nothing to add; no caller changes the substitution
+	}
 	sub := make(types.Subst, len(base)+len(ps))
 	for p, a := range base {
 		sub[p] = a
@@ -391,13 +394,35 @@ func (s *system) clone() *system {
 	if len(s.vars) == 0 && len(s.fixups) == 0 && len(s.errs) == 0 && len(s.lambdas) == 0 && len(s.csrAtoms) == 0 && len(s.clAtoms) == 0 {
 		return &system{c: s.c, ok: s.ok, call: s.call}
 	}
-	n := &system{c: s.c, byVar: make(map[*types.TypeParamSym]*tvar, len(s.vars)), vals: make(types.Subst, len(s.vals)),
+	// Every write to vals and byVar makes them first if they are nil.
+	n := &system{c: s.c,
 		fixups: append([]func(*system){}, s.fixups...), errs: append([]inferError{}, s.errs...), ok: s.ok,
 		lambdas: append([]pendingLambda{}, s.lambdas...), csrAtoms: slices.Clip(s.csrAtoms), clAtoms: slices.Clip(s.clAtoms), forks: slices.Clip(s.forks), wholeForks: s.wholeForks, call: s.call, argOf: s.argOf, pcla: s.pcla}
+	if len(s.vars) > 0 {
+		n.byVar = make(map[*types.TypeParamSym]*tvar, len(s.vars))
+		n.vars = make([]*tvar, 0, len(s.vars))
+	}
+	if len(s.vals) > 0 {
+		n.vals = make(types.Subst, len(s.vals))
+	}
+	// The copies of the variables in one block, and of each one's lower
+	// and upper bounds in another, whose parts are capped so that an
+	// append to one doesn't write into the next.
+	block := make([]tvar, len(s.vars))
+	nb := 0
 	for _, tv := range s.vars {
-		c := *tv
-		c.lower = append([]types.Type{}, tv.lower...)
-		c.upper = append([]types.Type{}, tv.upper...)
+		nb += len(tv.lower) + len(tv.upper)
+	}
+	bounds := make([]types.Type, 0, nb)
+	for i, tv := range s.vars {
+		block[i] = *tv
+		c := &block[i]
+		start := len(bounds)
+		bounds = append(bounds, tv.lower...)
+		c.lower = bounds[start:len(bounds):len(bounds)]
+		start = len(bounds)
+		bounds = append(bounds, tv.upper...)
+		c.upper = bounds[start:len(bounds):len(bounds)]
 		c.wantUp = slices.Clip(tv.wantUp)
 		c.tailLow = slices.Clip(tv.tailLow)
 		c.typeArgUp = slices.Clip(tv.typeArgUp)
@@ -414,8 +439,8 @@ func (s *system) clone() *system {
 		c.args = slices.Clip(tv.args)
 		c.argsIn = slices.Clip(tv.argsIn)
 		c.interLow = slices.Clip(tv.interLow)
-		n.vars = append(n.vars, &c)
-		n.byVar[c.v] = &c
+		n.vars = append(n.vars, c)
+		n.byVar[c.v] = c
 	}
 	for k, v := range s.vals {
 		n.vals[k] = v
