@@ -197,8 +197,8 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 
 | Error | Count |
 |:---|---:|
-| `UNRESOLVED_REFERENCE` | 51 |
 | `CANNOT_INFER_PARAMETER_TYPE` | 49 |
+| `UNRESOLVED_REFERENCE` | 49 |
 | `ARGUMENT_TYPE_MISMATCH` | 38 |
 | `OVERLOAD_RESOLUTION_AMBIGUITY` | 14 |
 | `INITIALIZER_TYPE_MISMATCH` | 10 |
@@ -210,10 +210,8 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 5 |
 | `ABSTRACT_MEMBER_NOT_IMPLEMENTED` | 4 |
 | `ANNOTATION_ARGUMENT_MUST_BE_CONST` | 4 |
-| `BREAK_OR_CONTINUE_JUMPS_ACROSS_FUNCTION_BOUNDARY` | 4 |
 | `EXTENDING_AN_ANNOTATION_CLASS_ERROR` | 4 |
 | `SYNTAX` | 4 |
-| `USAGE_IS_NOT_INLINABLE` | 4 |
 | `DELEGATE_SPECIAL_FUNCTION_MISSING` | 3 |
 | `NO_CONTEXT_ARGUMENT` | 3 |
 | `NO_ELSE_IN_WHEN` | 3 |
@@ -227,7 +225,9 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | `INVISIBLE_REFERENCE` | 2 |
 | `MULTIPLE_VARARG_PARAMETERS` | 2 |
 | `NON_LOCAL_SUSPENSION_POINT` | 2 |
-| *49 more* | |
+| `NOTHING_TO_OVERRIDE` | 2 |
+| `NOT_FUNCTION_AS_OPERATOR` | 2 |
+| *45 more* | |
 
 ## Unsupported features
 

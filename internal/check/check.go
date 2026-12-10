@@ -3426,7 +3426,9 @@ func copiedMember(m syntax.Modifiers, owner *types.ClassSym) bool {
 	if owner.Interface {
 		return m.Visibility == syntax.Private
 	}
-	return isFinal(m, owner)
+	// An override not marked final in a final class can't be overridden
+	// either, so calls of it are inlined, as virtualMember says.
+	return isFinal(m, owner) || m.Override && !m.Open && !m.Abstract && owner.Final
 }
 
 // isFinal reports whether a member with these modifiers can't be

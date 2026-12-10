@@ -185,15 +185,6 @@ tests/inference/pcla/stubTypes/stubTypeReceiverRestriction.kt	rejects invalid	st
 tests/inference/pcla/stubTypes/stubTypeReceiverRestriction.kt	rejects invalid	stubTypeReceiverRestriction.kt:71	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R'. Specify it explicitly.
 tests/inference/substitutions/hideFlexibleLocalTypeInPublicPosition.kt	rejects invalid	main.kt:13	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type I?
 tests/inference/upperBounds/typeParameterAsUpperBound.kt	rejects invalid	typeParameterAsUpperBound.kt:6	BOUNDS_NOT_ALLOWED_IF_BOUNDED_BY_TYPE_PARAMETER	type parameter cannot have any other bounds if it's bounded by another type parameter
-tests/inline/binaryExpressions/assignment.kt	rejects invalid	assignment.kt:7	USAGE_IS_NOT_INLINABLE	illegal usage of inline-parameter 'p' in 'modAssign': add 'noinline' modifier to the parameter declaration
-tests/inline/binaryExpressions/assignment.kt	rejects invalid	assignment.kt:19	USAGE_IS_NOT_INLINABLE	illegal usage of inline-parameter 'ext' in 'modAssign': add 'noinline' modifier to the parameter declaration
-tests/inline/binaryExpressions/contains.kt	rejects invalid	contains.kt:5	USAGE_IS_NOT_INLINABLE	illegal usage of inline-parameter 'p' in 'contains': add 'noinline' modifier to the parameter declaration
-tests/inline/binaryExpressions/rangeTo.kt	rejects invalid	rangeTo.kt:5	USAGE_IS_NOT_INLINABLE	illegal usage of inline-parameter 'p' in 'rangeTo': add 'noinline' modifier to the parameter declaration
-tests/inline/nonLocalBreakContinue/withOverrideByInline.kt	rejects invalid	withOverrideByInline.kt:19	BREAK_OR_CONTINUE_JUMPS_ACROSS_FUNCTION_BOUNDARY	'continue' crosses a function boundary
-tests/inline/nonLocalBreakContinue/withOverrideByInline.kt	rejects invalid	withOverrideByInline.kt:20	BREAK_OR_CONTINUE_JUMPS_ACROSS_FUNCTION_BOUNDARY	'break' crosses a function boundary
-tests/inline/nonLocalBreakContinue/withOverrideByInline.kt	rejects invalid	withOverrideByInline.kt:23	BREAK_OR_CONTINUE_JUMPS_ACROSS_FUNCTION_BOUNDARY	'continue' crosses a function boundary
-tests/inline/nonLocalBreakContinue/withOverrideByInline.kt	rejects invalid	withOverrideByInline.kt:24	BREAK_OR_CONTINUE_JUMPS_ACROSS_FUNCTION_BOUNDARY	'break' crosses a function boundary
-tests/inline/superCallDepecation.kt	rejects invalid	main.kt:103	SUPER_CALL_FROM_PUBLIC_INLINE	accessing super members from public-API inline function is prohibited
 tests/inner/innerConstructorsFromQualifiersWithIrrelevantCandidate.kt	rejects invalid	Outer.kt:22	INNER_CLASS_CONSTRUCTOR_NO_RECEIVER	constructor of inner class Outer.Inner can be called only with receiver of containing class
 tests/innerClasses/inCallableReferenceLHS/withInvokeCall.kt	rejects invalid	withInvokeCall.kt:10	SYNTAX	expected expression, found ')'
 tests/integerLiterals/IltAsExtensionReceiver.kt	rejects invalid	IltAsExtensionReceiver.kt:18	UNRESOLVED_REFERENCE_WRONG_RECEIVER	unresolved reference: foo, which needs a receiver of type Long
@@ -292,14 +283,10 @@ testsWithStdLib/coroutines/inference/plusAssignWithLambda2.kt	rejects invalid	pl
 testsWithStdLib/coroutines/inlineCrossinline/inlineOrdinaryOfOrdinary.kt	rejects invalid	inlineOrdinaryOfOrdinary.kt:36	NON_LOCAL_SUSPENSION_POINT	suspension functions can only be called within coroutine body
 testsWithStdLib/coroutines/inlineCrossinline/inlineSuspendOfOrdinary.kt	rejects invalid	inlineSuspendOfOrdinary.kt:33	NON_LOCAL_SUSPENSION_POINT	suspension functions can only be called within coroutine body
 testsWithStdLib/factoryPattern/overloadByLambdaReturnType_enabled.kt	rejects invalid	main.kt:48	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'foo' take (lambda)
-testsWithStdLib/factoryPattern/returnFromInlineLambda.kt	rejects invalid	main.kt:17	RETURN_NOT_ALLOWED	'return' is not allowed here
-testsWithStdLib/factoryPattern/returnFromInlineLambda.kt	rejects invalid	main.kt:19	RETURN_NOT_ALLOWED	'return' is not allowed here
 testsWithStdLib/j+k/KJKComplexHierarchyWithNested.kt	rejects invalid	K1.kt:4	UNRESOLVED_REFERENCE	unresolved reference: nestedI
 testsWithStdLib/j+k/KJKComplexHierarchyWithNested.kt	rejects invalid	K1.kt:8	UNRESOLVED_REFERENCE	unresolved reference: nested
 testsWithStdLib/problems/KJKComplexHierarchyNestedLoop.kt	rejects invalid	K1.kt:2	INNER_CLASS_CONSTRUCTOR_NO_RECEIVER	constructor of inner class J1.Nested can be called only with receiver of containing class
 testsWithStdLib/problems/stringConstructors.kt	rejects invalid	stringConstructors.kt:4	OVERLOAD_RESOLUTION_AMBIGUITY	overload resolution ambiguity for ::String: specify the expected function type
-testsWithStdLib/properties/backingField/explicitBackingFieldsInInlineWithVisibilityFromOverriddenFun.kt	rejects invalid	explicitBackingFieldsInInlineWithVisibilityFromOverriddenFun.kt:16	UNRESOLVED_REFERENCE	unresolved reference: inc
-testsWithStdLib/properties/backingField/explicitBackingFieldsInInlineWithVisibilityFromOverriddenFun.kt	rejects invalid	explicitBackingFieldsInInlineWithVisibilityFromOverriddenFun.kt:17	UNRESOLVED_REFERENCE	unresolved reference: inc
 testsWithStdLib/properties/backingField/lateinitBackingFields.kt	rejects invalid	lateinitBackingFields.kt:6	ASSIGNMENT_TYPE_MISMATCH	type mismatch: inferred type is String but Int was expected
 testsWithStdLib/properties/backingField/lateinitBackingFields.kt	rejects invalid	lateinitBackingFields.kt:35	ASSIGNMENT_TYPE_MISMATCH	type mismatch: inferred type is String but Number was expected
 testsWithStdLib/regression/ea65206.kt	rejects invalid	ea65206.kt:7	UNRESOLVED_REFERENCE	unresolved reference: x

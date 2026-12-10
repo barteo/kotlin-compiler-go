@@ -2744,11 +2744,20 @@ func (c *Checker) byLambdaResult(x *syntax.Call, match []*candidate) *candidate 
 		} else if !slices.Equal(ps, params) {
 			return nil
 		}
+		if d := syntax.SourceInline(cd.f); d != nil {
+			i := cd.paramIndex(li)
+			inl = inl && i >= 0 && i < len(d.Inlinable) && d.Inlinable[i]
+			continue
+		}
 		b, err := inlineBody(cd.f, cd.omitted(len(x.Args)) > 0)
 		inl = inl && err == nil && b != nil && inlinable(cd.f, b, cd.paramIndex(li))
 	}
 	if inl {
 		for _, cd := range match {
+			if d := syntax.SourceInline(cd.f); d != nil {
+				c.markSourceInline(l, cd.f, d, cd.paramIndex(li))
+				continue
+			}
 			b, _ := inlineBody(cd.f, cd.omitted(len(x.Args)) > 0)
 			c.markInline(l, cd.f, b, cd.paramIndex(li))
 		}
