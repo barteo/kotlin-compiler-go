@@ -197,7 +197,7 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 
 | Error | Count |
 |:---|---:|
-| `CANNOT_INFER_PARAMETER_TYPE` | 44 |
+| `CANNOT_INFER_PARAMETER_TYPE` | 42 |
 | `UNRESOLVED_REFERENCE` | 33 |
 | `ARGUMENT_TYPE_MISMATCH` | 32 |
 | `OVERLOAD_RESOLUTION_AMBIGUITY` | 14 |
