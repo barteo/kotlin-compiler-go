@@ -237,6 +237,12 @@ func (a *Args) Set() Set {
 	return s
 }
 
+// PreRelease reports whether a compilation with the features s writes
+// pre-release binaries, and so may read them: kotlinc 2.5 does with the
+// features of preRelease on, companion extensions and rich errors, but no
+// longer with companion blocks alone (forcesPreReleaseBinariesBefore 2.5).
+func (s Set) PreRelease() bool { return s.On(CompanionExtensions) || s.On(RichErrors) }
+
 func onOff(on bool) string {
 	if on {
 		return "on"

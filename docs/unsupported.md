@@ -405,17 +405,8 @@ own tests.
   `CollectionLiteralsBasedAnnotationResolution` alone, literals in
   annotation arguments are resolved by their expected type and others are
   `UNSUPPORTED_FEATURE`. Neither marks the classes pre-release. The checks
-  differ from `kotlinc`'s in these shapes:
-  - A contract's smart cast inside a literal argument doesn't reach the
-    call's later arguments, `f([checkList(y)], y.size)`.
-  - An empty literal in the result of a lambda nested in another,
-    `id(id { [] })` for a `() -> Set<Int>`, isn't inferred.
-  - A type variable that both a literal and a lambda's parameter take,
-    `foo([""]) { x -> x.impl() }` for a `MyList<CharSequence>`, is fixed
-    to the expected type, `MyList<CharSequence>`, rather than to the
-    literal's `MyList<String>`, before the lambda is checked.
-  - A `when`'s literal branch takes its class from the branches before
-    it, not all of them.
+  differ from `kotlinc`'s in one shape: a `when`'s literal branch takes
+  its class from the branches before it, not all of them.
 
   Companion blocks and companion extensions (`-Xcompanion-blocks`,
   `-Xcompanion-blocks-and-extensions`, or `-XXLanguage:+CompanionBlocks`
@@ -427,10 +418,17 @@ own tests.
   with the companion object's, and a companion extension a static of its
   file facade without a receiver parameter, with their metadata, which it
   reads from libraries too. It marks the classes of a program that turns
-  either feature on pre-release, as `kotlinc` does. Without the flags, `kc`
-  reports them as `kotlinc` 2.5 does: `UNSUPPORTED_FEATURE` on a block's
-  `companion` and on the uses of its members, which are still declared,
-  and a companion extension is left out of resolution. The checks differ
+  on companion extensions pre-release, as `kotlinc` 2.5 does (companion
+  blocks alone no longer do), and reports `PRE_RELEASE_CLASS` where a
+  program that doesn't turn on a feature that does, companion extensions or
+  rich errors, names such a class of the class path as a type, an
+  annotation, a class literal, a reference or a constructor call (not as
+  the qualifier of a member, where `kotlinc` reports it too). Without the
+  flags, `kc` reports them as `kotlinc` 2.5 does: `UNSUPPORTED_FEATURE` on
+  a block's `companion` and on the uses of its members, which are still
+  declared, also those of a library's class, whose companion object's
+  member of the name comes first, and a companion extension is left out
+  of resolution. The checks differ
   from `kotlinc`'s in these shapes:
   - A companion block member's modifiers `abstract`, `open` and
     `override` aren't reported.
@@ -550,8 +548,10 @@ own tests.
   after one that a call's lambda assigns (`foo(x.length, run { x = ""
   }, x.length)`), or after a lambda that may run later, the cast is
   unstable, as in K2: a use that needs it is `SMARTCAST_IMPOSSIBLE`, not
-  an error of the declared type. After the call, the var has its
-  declared type.
+  an error of the declared type. So is a smart cast made in those later
+  arguments, `y` of `bar(Z.of({ y = null }), y!!, y)`, even of a lambda
+  run in place: K2 analyzes it with the outer call. After the call, the
+  var has its declared type.
 - Two classes of one name on the class path, from different modules,
   are one class, the first, as in K2. A type in the other module's class
   files with another number of type arguments is a type of neither, so

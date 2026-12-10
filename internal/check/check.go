@@ -464,6 +464,9 @@ type Checker struct {
 	// annotArgs is set while an annotation's argument is checked (see
 	// arrayLiteralOutsideAnnotation).
 	annotArgs int
+	// nestedAnnots counts the annotations being checked as arguments
+	// of others: Bar(...) of @Baz(Bar(...)).
+	nestedAnnots int
 	// accessorBodies is set, while a property's annotations are checked,
 	// for its getter and setter if declared with bodies (see repeatRank).
 	accessorBodies [2]bool
@@ -795,6 +798,10 @@ type Checker struct {
 	// checks with the tail system it makes, which still has the outer
 	// call's variables: see tailWantReady.
 	tailWant tailWant
+	// boundTail is the lambda that ends a lambda whose result type is
+	// only expected as a bound or a hint: its own result is then only a
+	// bound too (see lambdaWant.boundRet).
+	boundTail *syntax.Lambda
 	// aliasCtors are the calls of typealiases' constructors, with their
 	// aliases: see ownParamArg.
 	aliasCtors map[*syntax.Call]*types.AliasSym
@@ -915,6 +922,12 @@ type Checker struct {
 	varSites      map[*types.VarSym]varSite
 	concurrent    map[varFrame]bool
 	nestedAssigns map[*types.VarSym][]types.Type
+	// argAssigned counts, for each var, the calls being checked one of
+	// whose arguments before the current one has a lambda in a call that
+	// assigns it: K2 analyzes such a lambda with the call, after the
+	// arguments, so the var's smart casts in them are unstable, y of
+	// bar(Z.of({ y = null }), y!!, y).
+	argAssigned map[*types.VarSym]int
 	// aliasVars holds the local vars last given, in their own function,
 	// the value of another (see alias): a closure's assignment ends the
 	// alias where the closure runs, but not for kotlinc's smart casts of

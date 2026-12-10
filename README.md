@@ -5,7 +5,7 @@ it compiles 10x faster or more than `kotlinc` in a warm Gradle daemon, and
 uses a seventh to a tenth of the memory. The libraries it builds pass their own test
 suites ([Survey of real code](docs/survey.md)). It passes all 7,045
 `kotlinc` box tests that it runs, and agrees with `kotlinc` on every
-diagnostics test it runs but twelve ([Conformance](docs/conformance.md)).
+diagnostics test it runs ([Conformance](docs/conformance.md)).
 
 It is a prototype: it compiles most of Kotlin but not all of it, and it
 checks less than `kotlinc` does ([What it doesn't do](#what-it-doesnt-do)).
@@ -46,7 +46,7 @@ How each number is measured, and the full tables with CPU time, are in
   error, the errors that type checking finds, and only a few of those
   checkers' errors (opt-in and deprecation, for example), which is why it
   reports only 99.9% of the errors the diagnostics tests expect on their
-  lines, 96.9% under `kotlinc`'s names. Of the
+  lines, 96.5% under `kotlinc`'s names. Of the
   warnings, it reports more than 170 kinds, such as deprecations, opt-ins,
   useless and unchecked casts, unreachable code and unnecessary safe
   calls: 99.0% of those the diagnostics tests expect.

@@ -175,7 +175,7 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 			args = append(args, "-jvm-default="+mode)
 		}
 		args = append(args, explicitAPIFlags(t, m)...)
-		args = append(args, languageFlags(t)...)
+		args = append(args, languageFlags(t, m)...)
 		if allowsKotlinPackage(t) {
 			args = append(args, "-Xallow-kotlin-package")
 		}

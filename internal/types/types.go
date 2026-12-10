@@ -1170,6 +1170,10 @@ type ClassSym struct {
 	// FromKotlin is set on a class of the class path that Kotlin
 	// compiled, read from its metadata.
 	FromKotlin bool
+	// PreRelease is set on a class of the class path whose metadata marks
+	// it as compiled with a pre-release language feature, which a
+	// compilation without one can't use (PRE_RELEASE_CLASS).
+	PreRelease bool
 	// ArityOf is set on a stand-in for the class path's class of its
 	// name, ArityOf, in a type of another module's class file that gives
 	// that name another number of type arguments: a class of neither's

@@ -461,6 +461,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 		}
 		if err == nil {
 			cls.FromKotlin = true
+			cls.PreRelease = info.Kotlin.XI&kmeta.XIPreRelease != 0
 			t.loadKotlin(cls, info, kc)
 			return
 		}

@@ -808,7 +808,7 @@ func (w *optWalker) typeRef(ref *syntax.TypeRef) {
 		w.annotationAsType(r.P, k, !w.inClassLit)
 		switch k := k.(type) {
 		case *types.ClassSym:
-			w.kotlinActual(r.P, k)
+			w.classUse(r.P, k)
 			w.deprecatedUse(r.P, k.DisplayName(), classDepr(k))
 		case *types.AliasSym:
 			if d, ok := k.Decl.(*syntax.TypeAliasDecl); ok {
@@ -827,10 +827,15 @@ func (w *optWalker) typeRef(ref *syntax.TypeRef) {
 	})
 }
 
-// kotlinActual reports a use of kotlin-annotations-jvm's KotlinActual,
-// for Java sources, in Kotlin, where kotlinc says it has no effect: as an
-// annotation, a type, a class literal, a constructor call or a reference.
-func (w *optWalker) kotlinActual(p syntax.Pos, cls *types.ClassSym) {
+// classUse checks a use of class cls at p: as an annotation, a type, a
+// class literal, a constructor call or a reference. A class of the class
+// path compiled with a pre-release language feature can't be used by a
+// compilation without one (PRE_RELEASE_CLASS), and kotlin-annotations-jvm's
+// KotlinActual, for Java sources, has no effect in Kotlin.
+func (w *optWalker) classUse(p syntax.Pos, cls *types.ClassSym) {
+	if cls != nil && cls.PreRelease && !w.c.u.features.PreRelease() {
+		w.errorf(p, "PRE_RELEASE_CLASS", "%s is compiled by a pre-release version of Kotlin and cannot be loaded by this version of the compiler", cls.DisplayName())
+	}
 	if cls != nil && cls.Name == "kotlin/annotations/jvm/KotlinActual" {
 		w.errorf(p, "KOTLIN_ACTUAL_ANNOTATION_HAS_NO_EFFECT_IN_KOTLIN", "'@KotlinActual' has no effect in Kotlin: it is meant for Java sources")
 	}
@@ -998,7 +1003,7 @@ func (w *optWalker) annotationErrors(as []syntax.Annotation) {
 		a := &as[i]
 		cls := w.o.annClass(a)
 		if cls != nil {
-			w.kotlinActual(annotationNamePos(a), cls)
+			w.classUse(annotationNamePos(a), cls)
 			// A deprecated annotation class, used as an annotation, or
 			// one of a later API version (API_NOT_AVAILABLE).
 			if d := classDepr(cls); d.since != "" {
@@ -1728,7 +1733,7 @@ func (w *optWalker) visit(n any) bool {
 			w.push(append(slices.Clip(w.c.argScopes[n.X]), as...))
 			w.require(n.X.Pos(), w.o.classMarkers(n.Class.C))
 			w.pop()
-			w.kotlinActual(n.X.Pos(), n.Class.C)
+			w.classUse(n.X.Pos(), n.Class.C)
 			w.annotationAsType(n.X.Pos(), n.Class.C, false)
 			w.classLitDeprecation(n)
 			if _, ok := n.X.(*syntax.Member); ok {
@@ -1740,7 +1745,7 @@ func (w *optWalker) visit(n any) bool {
 	case *syntax.Lambda:
 		if r := n.Ref; r != nil && r.X == nil && r.Type == nil {
 			if cls := w.c.lookupClass(r.Name); cls != nil && isAnnotationClass(cls) {
-				w.kotlinActual(n.Pos(), cls) // ::KotlinActual
+				w.classUse(n.Pos(), cls) // ::KotlinActual
 			}
 		}
 		if n.Ref != nil && n.Body != nil {
@@ -1831,7 +1836,7 @@ func (w *optWalker) call(n *syntax.Call) {
 		}
 	}
 	if n.Ctor != nil {
-		w.kotlinActual(n.Pos(), n.Ctor)
+		w.classUse(n.Pos(), n.Ctor)
 		w.require(p, w.o.classMarkers(n.Ctor))
 		level := classDepr(n.Ctor).or(w.localClassDepr(n.Ctor))
 		var alias *types.AliasSym
@@ -2333,6 +2338,11 @@ func (w *optWalker) ident(n *syntax.Ident) {
 		}
 		w.memberAccess(n.Member, write)
 		w.hiddenOff = false
+		if id, ok := n.Member.X.(*syntax.Ident); ok && n.CSR && id.Implicit && id.Object != nil {
+			// x of val b: C = x, of C's companion, whose deprecation
+			// kotlinc reports at the name.
+			w.object(id.Object, n.P)
+		}
 	}
 	if n.Object != nil && !n.Implicit {
 		w.object(n.Object, n.P)

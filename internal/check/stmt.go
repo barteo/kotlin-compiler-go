@@ -247,6 +247,17 @@ func (c *Checker) returnNarrows(call *syntax.Call) []narrow {
 	return out
 }
 
+// argReturnNarrows applies the smart casts that the calls argument a
+// always evaluates imply once they return (see returnNarrows), to the
+// arguments after it.
+func (c *Checker) argReturnNarrows(a syntax.Expr) {
+	alwaysEvaluated(a, func(*syntax.As) {}, func(call *syntax.Call) {
+		if call.Sym != nil || call.Builtin != 0 {
+			c.scope.narrows = append(c.scope.narrows, c.returnNarrows(call)...)
+		}
+	})
+}
+
 // narrowAfter applies smart casts that hold after a statement such as
 // `if (x == null) return` or `x as T`.
 func (c *Checker) narrowAfter(s syntax.Stmt) {
