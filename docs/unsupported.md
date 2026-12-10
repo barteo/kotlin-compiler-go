@@ -401,7 +401,8 @@ own tests.
   its companion object or companion block (a Java class's static `of`
   too), or the standard library's `listOf`, `setOf`, `arrayOf`,
   `intArrayOf` and the like, by its qualified name; without an expected
-  type, `listOf`. A literal passed to a generic or overloaded call takes
+  type, or where `Unit` is expected (`return [1]` in a function that
+  returns `Unit`), `listOf`. A literal passed to a generic or overloaded call takes
   its class from the parameter's type, or its type variable's bounds,
   after the other arguments, and makes a candidate it can't be passed to
   inapplicable; one in an `if`, `when`, elvis or `try` takes it from the

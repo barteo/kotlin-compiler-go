@@ -2050,14 +2050,15 @@ func (c *Checker) assign(s *syntax.Assign) {
 		// x += v may call x.plusAssign(v), also on a val or a var whose
 		// setter the code can't see, and on a built-in type with an
 		// extension plusAssign, as Any.plusAssign for an Int.
+		var dropped *syntax.Error
 		if !mutable && len(c.errs) == n+1 && (c.errs[n].Msg == "val cannot be reassigned" || strings.HasPrefix(c.errs[n].Msg, invisibleSetterMsg)) {
-			c.errs = c.errs[:n]
+			dropped, c.errs = c.errs[n], c.errs[:n]
 		}
 		want := tt // what x = x.plus(v) assigns to: a local's declared type
 		if v != nil {
 			want = v.Type
 		}
-		if !c.compoundOp(s, tt, want, mutable, recv, rt) && v != nil {
+		if !c.compoundOp(s, tt, want, mutable, recv, rt, dropped) && v != nil {
 			c.reset([]*types.VarSym{v})
 		}
 		return

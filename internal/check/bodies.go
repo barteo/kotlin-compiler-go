@@ -308,8 +308,29 @@ func (c *Checker) checkDefaults(params []*syntax.Param, cls *types.ClassSym, f *
 			// As K2, past a mismatch of the type too, but for a bare
 			// callable reference's: Int = [{}] and Int = s(), not Array<String> = ::skip.
 			// So is a literal that doesn't resolve: Int = [].
+			// And, with CollectionLiteralsBasedAnnotationResolution, past
+			// the errors of a literal's elements that leave its call
+			// resolved: an element of a primitive array, which
+			// intArrayOf takes or not, IntArray = [{}], and a reference
+			// no function takes, [::skip] (not Array<String> = [{}],
+			// whose arrayOf<T> doesn't resolve).
+			elemErr := func(e *syntax.Error) bool {
+				lit, ok := p.Default.(*syntax.Call)
+				if !ok || !lit.Literal || !c.clAnnotationResolution() {
+					return false
+				}
+				for _, a := range lit.Args {
+					if isRefAt(a, e.Pos) && e.Name == "INAPPLICABLE_CANDIDATE" {
+						return true
+					}
+					if e.Pos == a.Pos() && e.Name == "ARGUMENT_TYPE_MISMATCH" && p.Sym.Type.IsArray() && p.Sym.Type.C != types.ArrayClass {
+						return true
+					}
+				}
+				return false
+			}
 			mismatch := len(c.errs) > before && !isRef(p.Default) && !slices.ContainsFunc(c.errs[before:], func(e *syntax.Error) bool {
-				return e.Name != "INITIALIZER_TYPE_MISMATCH" && e.Name != "UNRESOLVED_COLLECTION_LITERAL"
+				return e.Name != "INITIALIZER_TYPE_MISMATCH" && e.Name != "UNRESOLVED_COLLECTION_LITERAL" && !elemErr(e)
 			})
 			// Not of a literal inside an array literal, [[]] for an
 			// Array<String>, which kotlinc doesn't report as not

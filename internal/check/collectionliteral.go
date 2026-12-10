@@ -392,6 +392,13 @@ func (c *Checker) collectionLiteral1(x *syntax.Call, want types.Type, sink *syst
 			return c.call(x, callWant, sink)
 		}
 	}
+	if w.K == types.Unit && !w.N {
+		// A Unit expected, as by return [1] in a function that returns
+		// Unit: K2 resolves the literal as with no expected type, to
+		// listOf, and the List doesn't fit.
+		x.Fun = clCallee("kotlin.collections.listOf", x.P)
+		return c.call(x, noWant, sink)
+	}
 	if !(plan != nil && plan.tv) && !c.clListOfNothing(w) && !(flex.P && c.clListOfNothing(flex)) {
 		c.errorf(x.P, "UNRESOLVED_COLLECTION_LITERAL", "collection literal cannot be resolved: no operator 'of' in '%s', and 'List' is not its subtype", w)
 		return c.clUnresolved(x)
