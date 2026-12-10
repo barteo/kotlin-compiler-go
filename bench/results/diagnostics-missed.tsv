@@ -40,4 +40,5 @@ tests/problems/invalidCode.kt	c.kt:5	UNRESOLVED_IMPORT	environment
 tests/renderingOfTypesWithSameName.kt	renderingOfTypesWithSameName.kt:20	ARGUMENT_TYPE_MISMATCH	missing-check
 tests/strictEquals/enabled/declarationSiteChecks/ambiguousArgument.kt	r/test.kt:11	NONE_APPLICABLE	missing-check
 tests/strictEquals/enabled/declarationSiteChecks/ambiguousArgument.kt	r/test.kt:7	NONE_APPLICABLE	missing-check
+testsWithStdLib/assignmentWithWrongLhs.kt	assignmentWithWrongLhs.kt:12	ASSIGNMENT_TYPE_MISMATCH	missing-check
 testsWithStdLib/kt9078.kt	kt9078.kt:7	UNRESOLVED_REFERENCE	environment

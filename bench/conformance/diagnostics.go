@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -72,6 +73,13 @@ func diagSkip(t *test) string {
 	}
 	if t.has("JDK_KIND") && !t.fullJDK() {
 		return "JDK_KIND"
+	}
+	for _, f := range t.files() {
+		if path.Base(f.name) == "module-info.java" {
+			// A Java module's annotations, as jSpecify's @NullMarked on
+			// the module, which kc doesn't read.
+			return "Java modules (module-info.java)"
+		}
 	}
 	if t.has("IDE_MODE") && t.marks("IMPLICIT_PROPERTY_TYPE_MAKES_BEHAVIOR_ORDER_DEPENDANT_ERROR") {
 		// Checked as the IDE does, which reports the command line's
@@ -949,7 +957,8 @@ func (c *diagConfig) pipelineUnchecked(t *test) bool {
 // EagerLambdaAnalysis, a call that context-sensitive resolution resolves
 // past an extension that a star import brings in (KT-89822), and a
 // @JvmRecord class with a companion block, whose statics are no fields of
-// the record (KT-89457).
+// the record (KT-89457), and a stdlib interface declared again from
+// source with -Xallow-kotlin-package (KT-82772).
 var staleFrontend = map[string]bool{
 	"tests/callResolution/eagerLambdaAnalysis/propertyContextVsExtensionReceiver.kt":                                                  true,
 	"tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/boundsFromShallowDependencies.kt":              true,
@@ -959,6 +968,7 @@ var staleFrontend = map[string]bool{
 	"tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/shadowedByUnrelatedExtensionCompanionBlocksStarImport.kt": true,
 	"tests/j+k/missingTypeOfParameterInFakeOverride_1.kt":                                                                             true,
 	"tests/testsWithJava17/jvmRecord/companionBlockMembers.kt":                                                                        true,
+	"testsWithStdLib/j+k/mutableMapFromSources.kt":                                                                                    true,
 	"testsWithStdLib/versionOverloads/valueClassSecondaryConstructor.kt":                                                              true,
 }
 

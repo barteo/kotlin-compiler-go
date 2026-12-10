@@ -141,6 +141,17 @@ func writtenMod(d *syntax.ClassDecl, name string) bool {
 	return false
 }
 
+// jvmInlineNotValue reports @JvmInline on d, a class, interface or
+// object that isn't a value class, as kotlinc's
+// FirJvmInlineApplicabilityChecker does (JVM_INLINE_WITHOUT_VALUE_CLASS).
+func (c *Checker) jvmInlineNotValue(d *syntax.ClassDecl) {
+	for _, a := range d.Annotations {
+		if a.Target == "" && a.Is("JvmInline") && !a.Implicit {
+			c.errorf(a.P, "JVM_INLINE_WITHOUT_VALUE_CLASS", "'@JvmInline' annotation is applicable only to value classes")
+		}
+	}
+}
+
 // inlineValue reports whether d is written inline value class, Kotlin
 // 2.5's form (ExplicitInlineValueClassesSyntax) of a @JvmInline value
 // class, which needs no @JvmInline and isn't deprecated.

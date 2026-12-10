@@ -24,6 +24,8 @@ foreignAnnotationsTests/tests/jsr305/nullabilityWarnings/fromPlatformTypes/kt682
 foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/overrideConflicts.kt	main.kt:17	TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS	missing-check
 foreignAnnotationsTests/tests/jsr305NullabilityWarnings/migration/overrideConflicts.kt	main.kt:8	RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS	missing-check
 tests/FunctionCalleeExpressions.kt	FunctionCalleeExpressions.kt:85	UNNECESSARY_SAFE_CALL	syntax-error
+tests/LValueAssignment.kt	LValueAssignment.kt:51	USELESS_CAST	missing-check
+tests/LValueAssignment.kt	LValueAssignment.kt:52	USELESS_IS_CHECK	missing-check
 tests/TraitOverrideObjectMethods.kt	TraitOverrideObjectMethods.kt:6	REDUNDANT_VISIBILITY_MODIFIER	missing-check
 tests/annotations/suppressInAnnotation.kt	suppressInAnnotation.kt:41	DEPRECATION	missing-check
 tests/annotations/suppressInAnnotation.kt	suppressInAnnotation.kt:42	DEPRECATION	missing-check

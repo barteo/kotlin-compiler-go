@@ -29,6 +29,10 @@ var compilerRequiredEnumParams = map[string][2]string{
 // (FirExpressionsResolveTransformer's
 // reportAmbiguouslyResolvedCompilerRequiredArguments).
 func (c *Checker) ambiguousRequiredArgs(cls *types.ClassSym, params []*types.VarSym, byParam [][]annotArg) {
+	if cls.Name == "kotlin/NumericClass" {
+		c.ambiguousRequiredClassArgs(params, byParam)
+		return
+	}
 	p, ok := compilerRequiredEnumParams[cls.Name]
 	if !ok {
 		return
@@ -129,4 +133,57 @@ func (c *Checker) ambiguousRequiredArg(x syntax.Expr, enum *types.ClassSym) {
 		cands = append(cands, "val "+name+": "+getter.Ret.String())
 	}
 	c.errorf(pos, "AMBIGUOUS_ANNOTATION_ARGUMENT", "resolution of the annotation argument is ambiguous between the following candidates: %s; use a fully qualified name as argument", strings.Join(cands, ", "))
+}
+
+// ambiguousRequiredClassArgs reports the class literals of
+// kotlin.NumericClass's actualizations, a compiler-required parameter of
+// classes, that name another class than kotlinc takes for them before it
+// resolves types (AMBIGUOUS_ANNOTATION_ARGUMENT): it looks a simple name
+// up in the file's imports, its package and the default imports, not in
+// the classes the annotation is in nor their supertypes, and a qualified
+// name a.b.X as top-level class X of package a.b (AbstractFirSpecific-
+// AnnotationResolveTransformer's resolveQualifierFromImports).
+func (c *Checker) ambiguousRequiredClassArgs(params []*types.VarSym, byParam [][]annotArg) {
+	j := slices.IndexFunc(params, func(v *types.VarSym) bool { return v.Name == "actualizations" })
+	if j < 0 {
+		return
+	}
+	for _, arg := range byParam[j] {
+		var leaves []syntax.Expr
+		for _, e := range arg.elems {
+			leaves = flattenAnnotArg(e, leaves, 0)
+		}
+		for _, x := range leaves {
+			cl, ok := x.(*syntax.ClassLit)
+			if !ok || cl.Bound || cl.Ref != nil || cl.Class.C == nil {
+				continue
+			}
+			var guess *types.ClassSym
+			switch r := cl.X.(type) {
+			case *syntax.Ident:
+				k := c.findClassifier1(r.Name)
+				guess = k.cls
+				if k.alias != nil {
+					guess = c.aliasClass(k.alias)
+				}
+			case *syntax.Member:
+				if pkg := c.qualifiedName(r.X); pkg != "" {
+					guess = c.userClass(pkg, r.Name)
+					if guess == nil {
+						guess = c.u.ext.class(strings.ReplaceAll(pkg, ".", "/") + "/" + r.Name)
+					}
+				}
+			default:
+				continue
+			}
+			if guess == cl.Class.C {
+				continue
+			}
+			cands := "class " + cl.Class.C.DisplayName()
+			if guess != nil {
+				cands = "class " + guess.DisplayName() + ", " + cands
+			}
+			c.errorf(syntax.StartPos(cl.X), "AMBIGUOUS_ANNOTATION_ARGUMENT", "resolution of the annotation argument is ambiguous between the following candidates: %s; use a fully qualified name as argument", cands)
+		}
+	}
 }

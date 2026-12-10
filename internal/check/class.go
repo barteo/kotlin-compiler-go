@@ -1500,6 +1500,12 @@ func (c *Checker) checkInheritance(d *syntax.ClassDecl) {
 		}
 		f := fd.Sym
 		over := c.overridden(cls, f)
+		if cls.Name == "kotlin/Any" {
+			// The program's own kotlin.Any (-Xallow-kotlin-package),
+			// the root of Kotlin's classes, overrides nothing, not
+			// java.lang.Object's methods.
+			over = nil
+		}
 		// The descriptors below need the return types, which an object
 		// expression's members can see before they are inferred.
 		ensureFun(f)

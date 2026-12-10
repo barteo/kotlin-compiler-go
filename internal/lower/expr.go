@@ -573,9 +573,21 @@ func (l *lowerer) qualified(n psi.NodeRef) syntax.Expr {
 	}
 	if l.recovering && sel.NumericKind() != psi.KindERROR_ELEMENT && sel.NumericKind() != psi.KindCALL_EXPRESSION && !sel.IsLeaf() {
 		// a."b", a.{ }, a.if (c) b: as FIR, an error, and the selector's
-		// value.
+		// value. Of a.(b), not b in parentheses: the expression a.(b)
+		// isn't, as the target of an assignment
+		// (WRAPPED_LHS_IN_ASSIGNMENT_ERROR).
 		l.errorLater(l.pos(sel), "the expression cannot be a selector (occur after a dot)")
-		return l.expr(sel)
+		v := l.expr(sel)
+		if b, ok := v.(interface{ ClearInParens() }); ok {
+			b.ClearInParens()
+		}
+		switch v := v.(type) {
+		case *syntax.Ident:
+			v.Grouped = false
+		case *syntax.Member:
+			v.Grouped = false
+		}
+		return v
 	}
 	l.fail(sel, "expected a name")
 	return nil
