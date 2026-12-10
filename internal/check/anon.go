@@ -552,7 +552,7 @@ func keepsAnon(m *syntax.Modifiers, cls *types.ClassSym) bool {
 // function that undoes it, once the getter's type is inferred.
 func getterKeepsAnon(d *syntax.PropDecl, cls *types.ClassSym) func() {
 	g := d.Getter
-	if d.Field == nil || g.Visibility != syntax.Public || !keepsAnon(&d.Modifiers, cls) || keepsAnon(&g.Modifiers, cls) {
+	if g.Visibility != syntax.Public || !keepsAnon(&d.Modifiers, cls) || keepsAnon(&g.Modifiers, cls) {
 		return func() {}
 	}
 	g.Visibility = d.Visibility

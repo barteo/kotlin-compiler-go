@@ -85,6 +85,11 @@ key and detail. Flags after the mode go to the harness:
   `bench/kotlin-tests.sh diagnostics` writes it to
   [bench/results/diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv),
   the backlog of misnamed errors.
+- `-errors-baseline bench/results/diagnostics-stray.tsv` (diagnostics,
+  with `-baseline`) compares a run's errors on lines where the markup
+  expects no diagnostic with that `-errors` file's, by the test, the file
+  and line and the error's name, and fails if `kc` reports one it didn't.
+  Tests that weren't type-checked in either run are left out.
 - `-kotlinc kotlinc -sample 100` runs a random sample with `kotlinc`
   instead of `kc` (see [Checking the harness](#checking-the-harness)).
 - `-serve=false` starts a `kc` process for each module, instead of
@@ -415,9 +420,14 @@ extension property of a lambda's receiver. So do
 (KT-89822) and `jvmRecord/companionBlockMembers` (KT-89457), which
 `kotlinc` 2.5.0 compiles, the record class running as `kc`'s. The
 self-check below puts all 145 such tests the harness runs in the
-category their marks say. `suspendAndSamWithAnonymFun`
-(KT-86325), which crashes `kotlinc` 2.5.0's frontend, is skipped
-(`frontendCrash`). Two `FIR2IR` tests that mark no error count
+category their marks say. The four that mark no error and have a
+`.fail` file, in which the test infrastructure records the exception
+`kotlinc`'s frontend throws on them, are skipped (`hasMarkup`):
+`suspendAndSamWithAnonymFun` (KT-86325), `withDisabledCL` and
+`outerTypeVariableInExpectedType` (KT-81777), a lambda in an array
+literal with collection literals off, and `lambdaInCallInAnnotation`.
+`kotlinc` 2.5.0 crashes on them, so they say neither that it accepts the
+code nor that it rejects it. Two `FIR2IR` tests that mark no error count
 as valid too (`backendCrash`):
 `nullableTypes/nullAssertOnTypeWithNullableUpperBound` and
 `safeCallOnTypeWithNullableUpperBound` are valid to the frontend, and
@@ -454,15 +464,15 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 | Box tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 7,740) | 7,056 | |
-| pass | 7,056 | 100% |
+| run (of 7,740) | 7,058 | |
+| pass | 7,058 | 100% |
 | any other result | 0 | |
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 11,608) | 10,429 | |
-| rejects invalid | 5,551 | 53.2% |
-| accepts valid | 4,878 | 46.8% |
+| run (of 11,608) | 10,496 | |
+| rejects invalid | 5,595 | 53.3% |
+| accepts valid | 4,901 | 46.7% |
 | rejects valid | 0 | |
 | parse/unsupported | 0 | |
 | accepts invalid | 0 | |
@@ -470,12 +480,12 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 `kc` agrees with `kotlinc` on every diagnostics test it runs.
 
-It reports 29,323 of the 29,365 expected errors (99.9%) on their
-lines, 28,337 of them (96.5%) under the names `kotlinc` gives them (the
+It reports 29,621 of the 29,660 expected errors (99.9%) on their
+lines, 28,648 of them (96.6%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 5,499 of the 5,562 expected warnings (98.9%), with 50 warnings on
-lines that expect none. It reports 415 errors on lines that expect
+and 5,572 of the 5,634 expected warnings (98.9%), with 51 warnings on
+lines that expect none. It reports 320 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
 three of them where it rejects a union type in a signature, which
 `kotlinc`'s JVM backend fails on with no error on a line.
@@ -488,9 +498,9 @@ as `tests/jvm/javaDirect/` (16 tests, `-Xjava-direct`). Those that turn
 on the name-based destructuring features, explicit context arguments,
 context-sensitive resolution, collection literals, rich errors or strict
 equality run with them (`kcFeatures`), as do all 150 diagnostics tests
-of `contextSensitiveResolutionUsingExpectedType/`, 246 of the
+of `contextSensitiveResolutionUsingExpectedType/`, 244 of the
 249 of `collectionLiterals/` (the others need a JDK kind or an API
-version the harness doesn't give) and the 11 box tests of
+version the harness doesn't give, or crash `kotlinc`) and the 11 box tests of
 `collectionLiterals/`. Of the tests that are run, 312 count since the
 harness reads the features on by default from
 `LanguageVersionSettings.kt`: they turn on features of Kotlin 2.4 and
@@ -509,7 +519,8 @@ CI's *Conformance* job (`.github/workflows/pr-checks.yml`) runs both
 suites against them on every pull request and push to `main`, and fails
 if a test that passes there stopped passing, or, for the diagnostics
 tests, if an expected error or warning `kc` reported on its line is now
-missed. The job's summary has each suite's counts. A test that started
+missed, or `kc` reports an error on a line where the markup expects none
+that it didn't. The job's summary has each suite's counts. A test that started
 passing, or an error or warning newly reported, is a warning: running `bench/kotlin-tests.sh
 box` or `diagnostics` writes the new baselines to commit with the change.
 

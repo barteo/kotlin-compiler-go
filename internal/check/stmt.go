@@ -1910,6 +1910,12 @@ func (c *Checker) assign(s *syntax.Assign) {
 	default:
 		if s.Op == syntax.ASSIGN {
 			tt, mutable = c.lvalue(s.Target) // reports it
+			if tt.K == types.Invalid && len(c.errs) == n+1 && c.errs[n].Name == "VARIABLE_EXPECTED" {
+				// As K2, which resolves the target all the same, the
+				// value is checked against its type: run { print() } = 1
+				// assigns an Int to a Unit.
+				tt = c.expr(s.Target, noWant)
+			}
 			break
 		}
 		// x += v on a value that isn't a variable calls x.plusAssign(v):
@@ -2282,6 +2288,15 @@ func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 	if rt := c.targetCast(u.X, t); nullableOperand(rt) && c.opExtension(rt, opNames[u.Op]) {
 		// An operator extension of a nullable receiver: Int?.inc().
 		return result(c.incDecOp(u, t, keep))
+	}
+	if nn := t.NonNull(); t.K != types.Invalid && !t.P && t.N && (nn.IsNumeric() || nn == types.CharType) {
+		// ++x of an Int?: K2 calls Int's inc() unsafely, and assigns its
+		// Int to x, which is then smart cast to it.
+		c.errorf(u.P, "UNSAFE_CALL", "operator '%s' cannot be applied to %s", u.Op, t)
+		if id, ok := u.X.(*syntax.Ident); ok && id.Sym != nil && mutable && id.Sym.Kind == types.Local {
+			c.assignedVar(id.Sym, nn, false)
+		}
+		return types.InvalidType
 	}
 	if t.K != types.Invalid && !t.Flex().IsNumeric() && t.Flex() != types.CharType {
 		c.errorf(u.P, "UNRESOLVED_REFERENCE", "operator '%s' cannot be applied to %s", u.Op, t)

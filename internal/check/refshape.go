@@ -87,7 +87,7 @@ func (c *Checker) builtinRefShapes(rt types.Type, name string) []types.Type {
 	}
 	var out []types.Type
 	for _, f := range calleeFuns(c.extCallees(name, rt)) {
-		ensureFun(f)
+		peekFun(f)
 		if f.Recv.HasParams() || !c.subtype(rt, f.Recv) {
 			return nil
 		}
@@ -243,7 +243,7 @@ func (c *Checker) ctorRefShapes(name string, adapted bool) []types.Type {
 	}
 	var out []types.Type
 	for _, f := range userCtors(cls) {
-		ensureFun(f)
+		peekFun(f)
 		if f.Hidden || f.Unsupported || len(f.Contexts) > 0 {
 			return nil
 		}
@@ -303,7 +303,7 @@ func (c *Checker) memberRefShapes(cls *types.ClassSym, name string) []types.Type
 		// Its extensions, which a member would shadow: B::test for
 		// fun B.test(), not fun A.test().
 		for _, f := range calleeFuns(c.extCallees(name, recv)) {
-			ensureFun(f)
+			peekFun(f)
 			if f.Recv.HasParams() || !c.subtype(recv, f.Recv) {
 				return nil
 			}
@@ -441,7 +441,7 @@ func (c *Checker) refsFit(cd *candidate, x *syntax.Call) bool {
 // funShape returns the function type of a reference to f, a function
 // without type parameters or a vararg, that takes recv first, if any.
 func (c *Checker) funShape(f *types.FunSym, recv *types.Type) (types.Type, bool) {
-	ensureFun(f)
+	peekFun(f)
 	if f.Ext || len(f.TypeParams) > 0 || f.Ret.K == types.Invalid || f.Ret.HasParams() || len(f.Contexts) > 0 || f.Hidden || f.Unsupported {
 		return types.InvalidType, false
 	}
@@ -613,7 +613,7 @@ func (c *Checker) varargShape(l *syntax.Lambda, n int) (types.Type, bool) {
 		return types.InvalidType, false
 	}
 	f := fs[0]
-	ensureFun(f)
+	peekFun(f)
 	if f.Ext || len(f.TypeParams) > 0 || f.Ret.K == types.Invalid || f.Ret.HasParams() || len(f.Contexts) > 0 || f.Hidden || f.Unsupported || n < len(f.Params)-1 {
 		return types.InvalidType, false
 	}
@@ -671,7 +671,7 @@ func (c *Checker) refVararg(r *syntax.CallableRef) (int, int, bool) {
 	if len(fs) != 1 {
 		return 0, 0, false
 	}
-	ensureFun(fs[0])
+	peekFun(fs[0])
 	if fs[0].Ext {
 		return 0, 0, false
 	}
@@ -732,7 +732,7 @@ func (c *Checker) refArgFit(s *system, l *syntax.Lambda, p types.Type) *system {
 	}
 	var f *types.FunSym
 	for _, g := range c.refFuns(r, recv, nil, false) {
-		ensureFun(g)
+		peekFun(g)
 		n := len(g.Params)
 		if unbound {
 			n++

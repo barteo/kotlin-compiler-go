@@ -20,6 +20,7 @@ const (
 	rdNoNothing                      // no explicit lower Nothing
 	rdEquality                       // a proper equality: the same type above and below
 	rdLower                          // a proper lower constraint other than Nothing
+	rdSelfBound                      // a declared upper bound that is a self type, E : Enum<E>
 )
 
 // readiness returns tv's readiness for fixation as K2 orders it: a
@@ -95,6 +96,18 @@ func (s *system) readiness(tv *tvar) int {
 	}
 	if lower {
 		r |= rdLower
+	}
+	// K2's READY_FOR_FIXATION_DECLARED_UPPER_BOUND_WITH_SELF_TYPES: a
+	// variable bounded by a self type is fixed, to its captured star,
+	// before others that nothing constrains either. In
+	// funA(createA(), defaultB()), with fun <E2 : Enum<E2>> defaultB():
+	// B<E2> and fun <R> funA(a: A<R>, b: B<R>), E2 is fixed first and
+	// then gives R and createA's E1.
+	self := func(w types.Type) bool {
+		return (w.K == types.TypeVar || w.K == types.TypeParam) && (w.Param() == tv.v || tv.v.Origin != nil && w.Param() == tv.v.Origin)
+	}
+	if r&rdProper == 0 && slices.ContainsFunc(tv.v.Bounds, func(b types.Type) bool { return b.K == types.Class && b.A != nil && b.Has(self) }) {
+		r |= rdSelfBound
 	}
 	return r
 }

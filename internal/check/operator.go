@@ -330,8 +330,21 @@ func (c *Checker) binaryOp(x *syntax.Binary, xt types.Type, want types.Type) typ
 		}
 		return types.BoolType
 	}
+	var sink *system
+	if c.opSink.x == x {
+		sink = c.opSink.s
+		c.sink, c.opSink.x = sink, nil
+	}
+	n := 0
+	if sink != nil {
+		n = len(sink.vars)
+	}
 	call, t := c.opCall(x.P, recv, opNames[x.Op], []syntax.Expr{x.Y}, want)
 	x.Call = call
+	if sink != nil && len(sink.vars) > n {
+		// Its type is the call's, once the outer call is inferred.
+		sink.fixups = append(sink.fixups, func(s *system) { x.SetType(s.final(t)) })
+	}
 	return t
 }
 

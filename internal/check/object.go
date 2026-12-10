@@ -70,6 +70,8 @@ func (c *Checker) nestedClassifier(name string) classifier {
 		if found == (classifier{}) && k.Companion != nil && !k.Companion.External && k.Companion != c.supersOf {
 			if n := k.Companion.Nested[name]; n != nil {
 				found = classifier{cls: n}
+			} else if a := k.Companion.Aliases[name]; a != nil {
+				found = classifier{alias: a}
 			}
 		}
 		if found != (classifier{}) && (c.skipClassifier == nil || !c.skipClassifier(found)) {

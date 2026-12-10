@@ -202,6 +202,13 @@ func isCallArg(x syntax.Expr) bool {
 	case *syntax.NotNull:
 		// As K2's checkNotNull call: id(emptyList()!!) for a List<Int>.
 		x = y.X
+	case *syntax.Binary:
+		// An arithmetic operator's call of an operator function: see
+		// opSink.
+		switch y.Op {
+		case syntax.PLUS, syntax.MINUS, syntax.STAR, syntax.SLASH, syntax.PERCENT:
+			return true
+		}
 	}
 	_, ok := x.(*syntax.Call)
 	return ok
@@ -1529,7 +1536,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 					cd.params[j] = markedJavaTypeArg(cl.argType(j, x.Args), cd.params[j], cl.tparams, cd.sub, cd.explicit)
 				}
 				if x.SAM && cd.explicit && x.Ctor == nil {
-					cd.params[j] = flexSamTypeArgs(cl.f.Owner, cd.params[j])
+					cd.params[j] = flexSamTypeArgs(cl.f.Owner, cd.params[j], declaresParamTypes(x.Args[j]))
 				}
 				cd.params[j] = c.nullableUnitResult(cl.argType(j, x.Args), cd.params[j], cd.sub)
 				if l, ok := x.Args[j].(*syntax.Lambda); ok && leftBare(l) {
@@ -1804,6 +1811,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		}
 		if best == nil && len(match) > 1 {
 			best = c.byRefShape(x, match)
+		}
+		if best == nil && len(match) > 1 && x == c.refBody {
+			best = c.byRefResult(match)
 		}
 		if best == nil && len(match) > 1 && !elaOn {
 			best = c.byLambdaResult(x, match)
@@ -2139,6 +2149,16 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		// doesn't infer R.
 		sink = nil
 	}
+	if sink != nil && x.CL && len(sys.lambdas) > 0 && want.K != types.Invalid && !want.HasVars() && ret.HasVars() {
+		// A collection literal's call, checked for a candidate's
+		// parameter of a type without variables (see clArgFor): its
+		// elements' references are resolved by that type, Z::d of
+		// f2([Z::d]) for f2(List<() -> Int>).
+		trial := sys.clone()
+		if trial.sub(ret, want); trial.ok {
+			sys = trial
+		}
+	}
 	if sink != nil {
 		if c.afterOpenLambda(sink, x) && c.nestedInputs(sys) {
 			// A lambda of the call this one is an argument of, written
@@ -2397,6 +2417,61 @@ func (c *Checker) notPropRefs(x *syntax.Call, match []*candidate) []*candidate {
 		return match
 	}
 	return keep
+}
+
+// byRefResult chooses, among the candidates of the call a callable
+// reference with an expected function type makes, the only one whose
+// result fits the type's, nil if none or several do: as in K2, which
+// resolves a reference by its expected type, Z::d for a () -> Int is X.d
+// of X.d(): Int and Y.d(): Long, Z being both an X and a Y.
+func (c *Checker) byRefResult(match []*candidate) *candidate {
+	i := c.byRefResultOf(len(match), func(i int) (*callee, types.Subst, bool) {
+		return &match[i].callee, match[i].sub, len(match[i].sys.vars) == 0
+	})
+	if i < 0 {
+		return nil
+	}
+	return match[i]
+}
+
+// byRefResultOf is byRefResult of n candidates, each the callee, the
+// substitution of its type parameters, and whether it has none to infer
+// that cand returns, by index: the index of the one chosen, or -1.
+func (c *Checker) byRefResultOf(n int, cand func(i int) (*callee, types.Subst, bool)) int {
+	best, fit := -1, 0
+	defer func() { c.refNoneFit = fit == 0 }()
+	for i := range n {
+		cl, sub, fixed := cand(i)
+		if cl.f.Name == "<init>" || !fixed {
+			fit = -1
+			return -1
+		}
+		ensureFun(cl.f)
+		if !c.refResultFits(sub.Apply(cl.recv.Apply(cl.f.Ret))) {
+			continue
+		}
+		fit++
+		best = i
+	}
+	if fit != 1 {
+		return -1
+	}
+	return best
+}
+
+// refResultFits reports whether t, the result of a candidate of the call
+// a callable reference makes, fits the result its expected type wants
+// (see byRefResult): with the variables of the system it has, if they
+// may be what makes it fit.
+func (c *Checker) refResultFits(t types.Type) bool {
+	if c.refSys == nil {
+		return c.refRet.K == types.Unit || c.subtype(t, c.refRet)
+	}
+	n := len(c.errs)
+	defer func() { c.errs = c.errs[:n] }()
+	trial := c.refSys.clone()
+	trial.sub(t, c.refRet)
+	return trial.ok && trial.withinBounds()
 }
 
 // byRefShape chooses among candidates the only one whose parameters take
@@ -2676,11 +2751,20 @@ func (c *Checker) byLambdaResult(x *syntax.Call, match []*candidate) *candidate 
 		} else if !slices.Equal(ps, params) {
 			return nil
 		}
+		if d := syntax.SourceInline(cd.f); d != nil {
+			i := cd.paramIndex(li)
+			inl = inl && i >= 0 && i < len(d.Inlinable) && d.Inlinable[i]
+			continue
+		}
 		b, err := inlineBody(cd.f, cd.omitted(len(x.Args)) > 0)
 		inl = inl && err == nil && b != nil && inlinable(cd.f, b, cd.paramIndex(li))
 	}
 	if inl {
 		for _, cd := range match {
+			if d := syntax.SourceInline(cd.f); d != nil {
+				c.markSourceInline(l, cd.f, d, cd.paramIndex(li))
+				continue
+			}
 			b, _ := inlineBody(cd.f, cd.omitted(len(x.Args)) > 0)
 			c.markInline(l, cd.f, b, cd.paramIndex(li))
 		}
@@ -3388,6 +3472,11 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 						maximal = append(maximal, cl)
 					}
 				}
+			}
+		}
+		if len(maximal) != 1 && len(match) > 1 && x == c.refBody {
+			if i := c.byRefResultOf(len(match), func(i int) (*callee, types.Subst, bool) { return match[i], nil, len(match[i].tparams) == 0 }); i >= 0 {
+				maximal = []*callee{match[i]}
 			}
 		}
 		if len(maximal) != 1 && len(match) > 1 {
@@ -4729,14 +4818,15 @@ func (c *Checker) infixExtOnly(name string, rt types.Type) bool {
 // parameter with, or the invalid type: the parameters after t's receiver
 // that l declares with a type that resolves without errors.
 func (c *Checker) declaredParams(l *syntax.Lambda, t types.Type, n int) []types.Type {
-	if l.Ref != nil || !l.Arrow {
+	if l.Ref != nil || !l.Arrow && !l.Anon {
 		return nil
 	}
 	t = t.Flex().NonNull()
 	if !t.IsFunc() {
 		return nil
 	}
-	off := t.Contexts()
+	ctxs := t.Contexts()
+	off := ctxs
 	if t.E {
 		off++
 	}
@@ -4747,17 +4837,30 @@ func (c *Checker) declaredParams(l *syntax.Lambda, t types.Type, n int) []types.
 	for i := range ds {
 		ds[i] = types.InvalidType
 	}
-	for j, lp := range l.Params {
-		if lp.Type == nil {
-			continue
+	declare := func(i int, ref *syntax.TypeRef) {
+		if ref == nil {
+			return
 		}
 		errs := len(c.errs)
-		d := c.resolveType(lp.Type)
+		d := c.resolveType(ref)
 		if len(c.errs) > errs {
 			c.errs = c.errs[:errs]
-			continue
+			return
 		}
-		ds[off+j] = d
+		ds[i] = d
+	}
+	for j, lp := range l.Params {
+		declare(off+j, lp.Type)
+	}
+	// An anonymous function's receiver and context parameters, fun
+	// Int.() {}, are declared too.
+	if t.E {
+		declare(ctxs, l.AnonRecv)
+	}
+	if len(l.AnonCtx) == ctxs {
+		for i, p := range l.AnonCtx {
+			declare(i, p.Type)
+		}
 	}
 	return ds
 }
@@ -5249,4 +5352,19 @@ func (c *Checker) errorArgAmbiguous(x *syntax.Call, cands []callee) bool {
 // hasErrorArg reports whether call x has an argument of an error type.
 func hasErrorArg(x *syntax.Call) bool {
 	return slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { return a != nil && unchecked(a).Type().K == types.Invalid })
+}
+
+// declaresParamTypes reports whether a is a lambda that declares the
+// types of its parameters, at least one.
+func declaresParamTypes(a syntax.Expr) bool {
+	l, ok := a.(*syntax.Lambda)
+	if !ok || len(l.Params) == 0 {
+		return false
+	}
+	for _, p := range l.Params {
+		if p.Type == nil {
+			return false
+		}
+	}
+	return true
 }

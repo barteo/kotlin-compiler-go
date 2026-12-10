@@ -22,6 +22,10 @@ type test struct {
 	// line, which apply to all modules.
 	global  map[string][]string
 	modules []*module
+	// fails is whether the test has a .fail file beside it, in which the
+	// test infrastructure records the exception kotlinc's frontend throws
+	// on it.
+	fails bool
 }
 
 type module struct {
@@ -58,6 +62,9 @@ func readTest(abs, rel string) (*test, error) {
 		return nil, err
 	}
 	t := &test{path: rel, directives: map[string][]string{}, global: map[string][]string{}}
+	if _, err := os.Stat(strings.TrimSuffix(abs, ".kt") + ".fail"); err == nil {
+		t.fails = true
+	}
 	var mod *module
 	var file *srcFile
 	var sb strings.Builder

@@ -320,6 +320,16 @@ func (ev evaluator) of(e syntax.Expr, depth int) (any, bool) {
 		if v, ok := literalCallLong(e); ok {
 			return v, true
 		}
+		if w := unsignedWidth(e.Type()); w != 0 && ev.full && e.Ctor != nil && len(e.Args) == 1 {
+			// UInt(1): an unsigned type's constructor of a constant
+			// of its signed type, as kotlinc evaluates it.
+			if v, ok := ev.of(e.Args[0], depth+1); ok {
+				if n, ok := v.(int64); ok {
+					return unsignedBits(uint64(n), w), true
+				}
+			}
+			return nil, false
+		}
 		var v any
 		ok, done := false, true
 		switch e.Builtin {

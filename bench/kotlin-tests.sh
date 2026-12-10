@@ -56,7 +56,8 @@ go build -o "$TMPDIR/kc-conformance-harness" ./bench/conformance
 # misses, which -missed-baseline and -missed-warnings-baseline compare a
 # later run with, the expected errors it doesn't report under their names,
 # which -misnamed-baseline compares one with, and the errors kc reports on
-# lines where the markup expects none.
+# lines where the markup expects none, which -errors-baseline compares one
+# with.
 missed=
 missed_warnings=
 misnamed=

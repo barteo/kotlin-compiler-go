@@ -410,14 +410,35 @@ own tests.
   `CollectionLiteralsBasedAnnotationResolution` alone, literals in
   annotation arguments are resolved by their expected type and others are
   `UNSUPPORTED_FEATURE`. Neither marks the classes pre-release. The checks
-  differ from `kotlinc`'s in one shape: a `when`'s literal branch takes
-  its class from the branches before it, not all of them.
+  differ from `kotlinc`'s in these shapes, which need the whole call
+  tree's constraint system, where `kc` infers nested calls on their own:
+  - A `when`'s literal branch takes its class from the branches before
+    it, not all of them.
+  - An `if` or `when` whose branches are literals, passed to an
+    overloaded call or operator, isn't resolved for each candidate:
+    `[1] + if (c) [2] else [3]` picks one `plus`, where `kotlinc`
+    reports `OVERLOAD_RESOLUTION_AMBIGUITY`.
+  - A literal in a nested `if` or `when`, or the result of a lambda
+    passed to a generic call, doesn't take its class from the enclosing
+    call's other arguments or branches: no `AMBIGUOUS_COLLECTION_LITERAL`
+    for the `[]` of a `when` in a branch of another `when` whose other
+    branch is a `MutableSet`, or for `run { [] }` among a generic call's
+    arguments, nor `UNRESOLVED_COLLECTION_LITERAL` for
+    `expectGeneric(run { ["!"] })`.
+  - A callable reference in a literal, passed to overloads whose
+    parameter is a type variable bounded by a function type or a fun
+    interface, isn't resolved by that bound.
+  - A builder's variable with a declared upper bound
+    (`withPcla/withVariableWithDUB.kt`) doesn't bound the literals
+    passed for it.
 
   Companion blocks and companion extensions (`-Xcompanion-blocks`,
   `-Xcompanion-blocks-and-extensions`, or `-XXLanguage:+CompanionBlocks`
   and `+CompanionExtensions`) are checked as `kotlinc` 2.5 checks them:
   a block's members are statics of its class, and a companion extension
-  is a static its receiver class's name calls. `kc` compiles them as
+  is a static its receiver class's name calls, whose reference `C::f`
+  takes no type arguments or `?` on `C` or its outer classes. `kc`
+  compiles them as
   `kotlinc` does: static methods and fields of the class, an interface's
   fields in its `I$$PrivateFieldsN` classes, initialized in source order
   with the companion object's, and a companion extension a static of its
@@ -687,6 +708,12 @@ Java classes directly for the rest. Also:
   than `-jvm-target` (default 1.8), such as one `kotlinc` compiled for
   JVM 9 and later with `StringConcatFactory` string templates, is an
   error, as with `kotlinc` (`INLINE_FROM_HIGHER_PLATFORM`).
+- The program's inline function inlines the lambdas of a parameter that
+  its body only invokes, or passes on to another inline function. A
+  lambda for a parameter that it uses otherwise, as `c.invoke()`, is a
+  function object. A call of a suspend function in such a lambda, which
+  `kotlinc` inlines into a suspend function or lambda, is reported as
+  not supported.
 
 ## Coroutines
 

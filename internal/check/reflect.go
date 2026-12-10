@@ -451,6 +451,15 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			c.bindRef(r, c.value(obj, noWant))
 			r.BoundExpr = obj
 			recv = func() syntax.Expr { return ident(r.Bound.Name) }
+		case staticBlock:
+			// C::f of a companion block's member or a companion
+			// extension, which takes no receiver: the class needs no
+			// type arguments.
+			args := make([]types.Arg, len(st.cls.TypeParams))
+			for i := range args {
+				args[i] = types.Arg{V: types.Star}
+			}
+			recvType, static = types.GenericType(st.cls, args), st.cls
 		default:
 			// E::valueOf, J::staticMethod.
 			recvType = c.classLitType(&syntax.TypeRef{P: st.namePos(), Name: st.name}, true).NonNull()
@@ -634,7 +643,13 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		}
 		f := staticForm(ps)
 		name, _ := c.typeName(r.X)
-		if nested.Outer != nil && (r.X == nil || c.lookupClass(name+"."+r.Name) == nil) {
+		own := internalToDotted.Replace(nested.Name)
+		if (r.X == nil || c.lookupClass(name+"."+r.Name) == nil) && !strings.HasSuffix(own, "."+r.Name) && own != r.Name {
+			// The expansion of a nested typealias through another,
+			// GtoNG<Nothing>::Nested for typealias GtoNG<C> = NG and NG's
+			// typealias Nested = TopLevel: the class's own name.
+			f.body = func() syntax.Expr { return call(qualifiedExpr(own, p), ps, 0) }
+		} else if nested.Outer != nil && (r.X == nil || c.lookupClass(name+"."+r.Name) == nil) {
 			// Through a typealias, Alias::Nested, or G<*>::Nested: the
 			// class's own name, which a.b.Alias.Nested(...) isn't.
 			outer := internalToDotted.Replace(nested.Outer.Name)
@@ -864,7 +879,31 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			tail = newSystem(c)
 			c.tailBlock, c.tailSink = x.Body, tail
 		}
+		savedBody, savedRet, savedSys := c.refBody, c.refRet, c.refSys
+		c.refBody, c.refRet, c.refSys = nil, types.InvalidType, nil
+		if call, isCall := x.Body.Stmts[0].(*syntax.ExprStmt).X.(*syntax.Call); isCall && expected {
+			switch {
+			case w.ret.K != types.Invalid && !w.ret.HasVars():
+				c.refBody, c.refRet = call, w.ret
+			case w.ret.K == types.Invalid && w.retSys != nil:
+				c.refBody, c.refRet, c.refSys = call, w.retHint, w.retSys
+			}
+		}
+		savedNone := c.refNoneFit
+		c.refNoneFit = false
 		ps, rt, ok := c.checkLambda1(x, w)
+		if c.refNoneFit {
+			// None of the functions the reference names gives the result
+			// its expected type wants: K2's NONE_APPLICABLE, not the
+			// ambiguity of the call it makes.
+			for _, e := range c.errs[n:] {
+				if e.Name == "OVERLOAD_RESOLUTION_AMBIGUITY" && e.Pos == c.refBody.P {
+					e.Name = "NONE_APPLICABLE"
+					e.Msg = fmt.Sprintf("none of the candidates for %s fits the type expected of it", refString(r))
+				}
+			}
+		}
+		c.refBody, c.refRet, c.refSys, c.refNoneFit = savedBody, savedRet, savedSys, savedNone
 		if ok && len(c.errs) == n && samConvertedArg(x) {
 			c.errorf(p, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s takes a fun interface, which a callable reference's parameter isn't converted to", refString(r))
 		}
@@ -1190,7 +1229,7 @@ func (c *Checker) refVarargOf(r *syntax.CallableRef, recvType types.Type, static
 		fs = []*types.FunSym{f} // ::arrayOf, built in
 	}
 	for _, f := range fs {
-		ensureFun(f)
+		peekFun(f)
 		i := slices.IndexFunc(f.Params, func(q *types.VarSym) bool { return q.Vararg })
 		if i < 0 {
 			continue
@@ -1929,6 +1968,12 @@ func (c *Checker) refNested(outer, name string) *types.ClassSym {
 	if cls == nil {
 		if o := c.lookupClass(outer); o != nil && c.lookupAlias(outer) != nil {
 			cls = c.nestedOf(o, name)
+			if o.Ensure(); cls == nil && o.Aliases[name] != nil {
+				// A nested typealias through one of the outer class:
+				// GtoG::Nested, for typealias GtoG<B> = G<B> and G's
+				// typealias Nested = Other.
+				cls = c.aliasClass(o.Aliases[name])
+			}
 		}
 	}
 	if cls == nil || ensured(cls).Object || cls.Inner {

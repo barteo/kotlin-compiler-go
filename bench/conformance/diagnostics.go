@@ -89,21 +89,31 @@ func diagSkip(t *test) string {
 	if r := foreignSkip(t); r != "" {
 		return r
 	}
-	if frontendCrash[t.path] {
+	if t.fails && !t.hasMarkup() {
 		return "kotlinc crashes"
 	}
 	return ""
 }
 
-// frontendCrash are the tests that stop at FRONTEND by their
-// RUN_PIPELINE_TILL but mark no error, because kotlinc's frontend crashes
-// on them (the test has a .fail file): they say neither that kotlinc
-// accepts the code nor that it rejects it. kotlinc 2.5.0 throws
-// "anonymous function ... not analyzed" for an anonymous function a
-// lambda returns, for overloads that EagerLambdaAnalysis chooses between
-// (KT-86325).
-var frontendCrash = map[string]bool{
-	"tests/callResolution/eagerLambdaAnalysis/suspendAndSamWithAnonymFun.kt": true,
+// hasMarkup reports whether any of t's files marks a diagnostic. A test
+// with a .fail file (t.fails) that marks none stops at FRONTEND by its
+// RUN_PIPELINE_TILL because kotlinc's frontend crashes on it: it says
+// neither that kotlinc accepts the code nor that it rejects it. kotlinc
+// 2.5.0 throws "anonymous function ... not analyzed" for an anonymous
+// function a lambda returns, for overloads that EagerLambdaAnalysis
+// chooses between (KT-86325), and for a lambda in an array literal with
+// collection literals off (KT-81777), and "flow ... not initialized" for
+// a lambda in a call in an annotation. A .fail test that marks errors is
+// run: its marks are those kotlinc reports before it crashes.
+func (t *test) hasMarkup() bool {
+	for _, m := range t.modules {
+		for _, f := range m.files {
+			if strings.Contains(f.text, "<!") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // isDisabledVariant reports whether t is the .disabled.kt variant of a
@@ -296,6 +306,9 @@ type diagConfig struct {
 	// misnamed are the expected errors kc didn't report under their
 	// names on their lines, as misnamed-errors TSV lines (misnamedLines).
 	misnamed []string
+	// stray are kc's errors on lines without an expected diagnostic,
+	// by strayLineKey (strayLines).
+	stray []string
 	// stdlibOnly and stdlibOnlyPackages are the standard library's
 	// top-level names and packages that the minimal one doesn't have
 	// (stdlibOnlyNames).
@@ -458,6 +471,70 @@ const missedHeader = "path\tfile:line\tname\tcause"
 // returns an error if an error is missed that wasn't. what is "errors",
 // or "warnings" for the files of missed warnings.
 func compareMissed(what, path string, data []byte, cats map[string]string, rs []*result, missed []string) error {
+	worse, better := compareLines(strings.Split(string(data), "\n")[1:], cats, rs, missed)
+	fmt.Printf("missed %s %s: %d newly missed, %d newly reported\n", what, path, len(worse), better)
+	for _, s := range worse {
+		fmt.Println("  newly missed:", s)
+	}
+	if len(worse) > 0 {
+		return fmt.Errorf("%d expected %s are no longer reported on their lines (see %s)", len(worse), what, path)
+	}
+	return nil
+}
+
+// compareStray prints kc's errors on lines without an expected
+// diagnostic that the baseline, a file -errors wrote, read from path,
+// doesn't have, and how many of its errors are gone. Tests whose marks
+// weren't checked in both runs are left out, as by compareMissed. It
+// returns an error if there is a new one.
+func compareStray(path string, data []byte, cats map[string]string, rs []*result, stray []string) error {
+	var old []string
+	for _, line := range strings.Split(string(data), "\n") {
+		if k := strayLineKey(line); k != "" {
+			old = append(old, k)
+		}
+	}
+	worse, better := compareLines(old, cats, rs, stray)
+	fmt.Printf("errors kotlinc doesn't report %s: %d new, %d gone\n", path, len(worse), better)
+	for _, s := range worse {
+		fmt.Println("  new:", s)
+	}
+	if len(worse) > 0 {
+		return fmt.Errorf("%d errors on lines kotlinc reports none on are new (see %s)", len(worse), path)
+	}
+	return nil
+}
+
+// strayLineKey returns the key compareStray compares a line of an -errors
+// file by: its test's path, file:line and the error's name.
+func strayLineKey(line string) string {
+	f := strings.SplitN(line, "\t", 5)
+	if len(f) < 4 {
+		return ""
+	}
+	return f[0] + "\t" + f[2] + "\t" + f[3]
+}
+
+// strayLines returns kc's errors on lines without an expected diagnostic,
+// by strayLineKey.
+func strayLines(rs []*result, dts []*diagTest) []string {
+	var lines []string
+	for i, dt := range dts {
+		if dt == nil {
+			continue
+		}
+		for _, d := range dt.stray() {
+			lines = append(lines, strayLineKey(strayLine(rs[i], d)))
+		}
+	}
+	return lines
+}
+
+// compareLines compares a run's lines, each a key whose first column
+// is the test's path, with a baseline's: worse are those of the run
+// that are more often than in the baseline, better counts those fewer
+// often, both only of tests checked in both runs (marksChecked).
+func compareLines(baseline []string, cats map[string]string, rs []*result, lines []string) (worse []string, better int) {
 	key := func(line string) (string, string) {
 		f := strings.SplitN(line, "\t", 4)
 		if len(f) < 3 {
@@ -466,13 +543,13 @@ func compareMissed(what, path string, data []byte, cats map[string]string, rs []
 		return f[0], f[0] + "\t" + f[1] + "\t" + f[2]
 	}
 	old := map[string]int{}
-	for _, line := range strings.Split(string(data), "\n")[1:] {
+	for _, line := range baseline {
 		if _, k := key(line); k != "" {
 			old[k]++
 		}
 	}
 	now := map[string]int{}
-	for _, line := range missed {
+	for _, line := range lines {
 		_, k := key(line)
 		now[k]++
 	}
@@ -482,8 +559,6 @@ func compareMissed(what, path string, data []byte, cats map[string]string, rs []
 			checked[r.path] = true
 		}
 	}
-	var worse []string
-	better := 0
 	for k, n := range now {
 		p, _ := key(k)
 		if checked[p] && n > old[k] {
@@ -497,14 +572,7 @@ func compareMissed(what, path string, data []byte, cats map[string]string, rs []
 		}
 	}
 	slices.Sort(worse)
-	fmt.Printf("missed %s %s: %d newly missed, %d newly reported\n", what, path, len(worse), better)
-	for _, s := range worse {
-		fmt.Println("  newly missed:", s)
-	}
-	if len(worse) > 0 {
-		return fmt.Errorf("%d expected %s are no longer reported on their lines (see %s)", len(worse), what, path)
-	}
-	return nil
+	return worse, better
 }
 
 // mark is an expected diagnostic of a test, in a file.
@@ -631,6 +699,7 @@ func runDiagnostics(c *diagConfig, tests []*test, tag string) ([]*result, string
 	}
 	c.missed = missedLines(results, dts)
 	c.misnamed = misnamedLines(results, dts)
+	c.stray = strayLines(results, dts)
 	c.missedWarns = missedWarningLines(c.sev, results, dts)
 	return results, reportDiagnostics(c, results, dts, tag), nil
 }
@@ -676,21 +745,38 @@ func writeStray(name string, rs []*result, dts []*diagTest) error {
 			continue
 		}
 		for _, d := range dt.stray() {
-			msg := strings.NewReplacer("\t", " ", "\n", " ").Replace(d.msg)
-			name := d.name
-			if name == "" {
-				name = "-"
-			}
-			fmt.Fprintf(&sb, "%s\t%s\t%s:%d\t%s\t%s\n", rs[i].path, rs[i].category, d.file, d.line, name, msg)
+			sb.WriteString(strayLine(rs[i], d))
+			sb.WriteByte('\n')
 		}
 	}
 	return os.WriteFile(name, []byte(sb.String()), 0o644)
 }
 
+// strayLine returns the line of an -errors file of d, an error of r's
+// test on a line without an expected diagnostic: the test's path, its
+// category, file:line, the error's name (- if kc doesn't name it) and its
+// message.
+func strayLine(r *result, d diag) string {
+	msg := strings.NewReplacer("\t", " ", "\n", " ").Replace(d.msg)
+	name := d.name
+	if name == "" {
+		name = "-"
+	}
+	return fmt.Sprintf("%s\t%s\t%s:%d\t%s\t%s", r.path, r.category, d.file, d.line, name, msg)
+}
+
 // stray returns kc's errors on lines without an expected diagnostic.
+// Not kc's unnamed errors in a test that kotlinc's backend rejects
+// (FIR2IR or LOWERINGS) without an error its frontend reports: those
+// stand for that failure, as the Java cycles kotlinc's backend overflows
+// its stack on, which has no line of its own.
 func (dt *diagTest) stray() []diag {
+	backend := (dt.pipeline == "FIR2IR" || dt.pipeline == "LOWERINGS") && len(dt.errors) == 0
 	var ds []diag
 	for _, d := range dt.kc {
+		if backend && d.name == "" {
+			continue
+		}
 		if !slices.ContainsFunc(dt.marks, func(m mark) bool { return m.file == d.file && m.line == d.line }) && !dt.switchedOff(d) {
 			ds = append(ds, d)
 		}
@@ -1434,9 +1520,11 @@ var withStdlibDirs = []string{"testsWithStdLib/", "tests/unsignedTypes/", "tests
 
 // withStdlib reports whether the test compiles against the standard
 // library, not the minimal one: it has WITH_STDLIB, or WITH_REFLECT, which
-// gives kotlinc both, or is in one of withStdlibDirs.
+// gives kotlinc both, or WITH_COROUTINES, whose helpers kotlinc compiles
+// without errors with the standard library's startCoroutine and
+// Result.getOrThrow, or is in one of withStdlibDirs.
 func withStdlib(t *test) bool {
-	if t.has("WITH_STDLIB") || t.has("WITH_REFLECT") {
+	if t.has("WITH_STDLIB") || t.has("WITH_REFLECT") || t.has("WITH_COROUTINES") {
 		return true
 	}
 	for _, d := range withStdlibDirs {

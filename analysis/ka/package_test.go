@@ -1,6 +1,9 @@
 package ka
 
 import (
+	"encoding/binary"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -103,5 +106,58 @@ k: java/util/HashMap<kotlin/String, kotlin/Int> (as kotlin/collections/HashMap<k
 `
 	if got := sb.String(); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// TestPackageBuiltinsOtherPackage checks that a package's built-in classes
+// leave out the classes its .kotlin_builtins file lists from other
+// packages: kotlin-stdlib 2.0's files each list kotlin/Cloneable, whose ID
+// is shorter than kotlin/coroutines/. A class's supertype with a default
+// alias is looked up as a class-path alias in the star imports' packages,
+// which models kotlin.coroutines.
+func TestPackageBuiltinsOtherPackage(t *testing.T) {
+	cfg := withJDK(t)
+	// kotlin/coroutines/coroutines.kotlin_builtins as kotlin-stdlib 2.0
+	// has it, ahead of the stdlib's own: a binary version, then the
+	// string table (field 1), the qualified names (2), the package (3)
+	// and the class kotlin/Cloneable (4).
+	field := func(f int, b []byte) []byte {
+		out := binary.AppendUvarint(nil, uint64(f<<3|2))
+		return append(binary.AppendUvarint(out, uint64(len(b))), b...)
+	}
+	varint := func(f, v int) []byte {
+		return binary.AppendUvarint(binary.AppendUvarint(nil, uint64(f<<3)), uint64(v))
+	}
+	data := []byte{0, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 7}
+	data = append(data, field(1, slices.Concat(field(1, []byte("kotlin")), field(1, []byte("Cloneable"))))...)
+	kotlin := varint(2, 0)                                               // package kotlin
+	cloneable := slices.Concat(varint(1, 0), varint(2, 1), varint(3, 0)) // class kotlin/Cloneable
+	data = append(data, field(2, slices.Concat(field(1, kotlin), field(1, cloneable)))...)
+	data = append(data, field(3, nil)...)
+	data = append(data, field(4, varint(3, 1))...)
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "kotlin", "coroutines"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "kotlin", "coroutines", "coroutines.kotlin_builtins"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg.ClassPath = append([]string{dir}, cfg.ClassPath...)
+	m := updateWith(t, cfg, "package p\nimport kotlin.coroutines.*\nclass E : IllegalStateException()")
+	defer m.Close()
+	if got := libType(m.Files[0].Decls[0].Supertypes[0]); got != "java/lang/IllegalStateException (as kotlin/IllegalStateException)" {
+		t.Errorf("supertype: %s", got)
+	}
+	for _, pkg := range []string{"kotlin.coroutines", "kotlin.annotation", "kotlin.internal", "kotlin.ranges"} {
+		p := m.Package(pkg)
+		if p == nil {
+			t.Errorf("%s: nil", pkg)
+			continue
+		}
+		for _, id := range p.Classes {
+			if !strings.HasPrefix(id, strings.ReplaceAll(pkg, ".", "/")+"/") {
+				t.Errorf("%s: class %s", pkg, id)
+			}
+		}
 	}
 }

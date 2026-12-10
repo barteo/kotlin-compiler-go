@@ -206,6 +206,7 @@ jobs:
             -missed-warnings-baseline bench/results/diagnostics-missed-warnings.tsv \
             -missed-warnings "$RUNNER_TEMP/diagnostics-missed-warnings.tsv" \
             -misnamed-baseline bench/results/diagnostics-misnamed.tsv -misnamed "$RUNNER_TEMP/diagnostics-misnamed.tsv" \
+            -errors-baseline bench/results/diagnostics-stray.tsv -errors "$RUNNER_TEMP/diagnostics-stray.tsv" \
             -o "$RUNNER_TEMP/diagnostics.md" -tsv "$RUNNER_TEMP/diagnostics.tsv" 2>&1 | tee "$RUNNER_TEMP/diagnostics.log"
 
       - name: Summary
@@ -217,7 +218,7 @@ jobs:
             {
               echo "### $mode"
               echo '```'
-              grep -E '^[0-9]+ tests in |^  [a-z/ ]+ +[0-9]+$|^baseline |^missed (errors|warnings|named errors) |^  (regression|fixed|newly missed): ' "$log" || true
+              grep -E '^[0-9]+ tests in |^  [a-z/ ]+ +[0-9]+$|^baseline |^missed (errors|warnings|named errors) |^errors kotlinc doesn.t report |^  (regression|fixed|newly missed|new): ' "$log" || true
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
             fixed=$(grep -c '^  fixed: ' "$log" || true)
@@ -232,6 +233,10 @@ jobs:
             warned=$(sed -n 's/^missed warnings .*: [0-9]* newly missed, \([0-9]*\) newly reported$/\1/p' "$log")
             if [ "${warned:-0}" -gt 0 ]; then
               echo "::warning::$mode: kc now reports $warned more expected warnings; update the baseline with bench/kotlin-tests.sh $mode"
+            fi
+            gone=$(sed -n 's/^errors kotlinc doesn.t report .*: [0-9]* new, \([0-9]*\) gone$/\1/p' "$log")
+            if [ "${gone:-0}" -gt 0 ]; then
+              echo "::warning::$mode: kc no longer reports $gone errors kotlinc doesn't; update the baseline with bench/kotlin-tests.sh $mode"
             fi
             if [ "$fixed" -gt 0 ]; then
               echo "::warning::$mode: $fixed tests now pass; update the baseline with bench/kotlin-tests.sh $mode"
