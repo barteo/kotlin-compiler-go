@@ -313,10 +313,14 @@ Four things differ from the test infrastructure:
 - **The JDK.** A test with `JDK_KIND: FULL_JDK_21` runs as one with
   `FULL_JDK`, since the harness runs on JDK 21; other JDK versions and
   `MODIFIED_MOCK_JDK` are skipped.
-- **`ALLOW_KOTLIN_PACKAGE`.** A test with the directive is skipped,
-  unless it turns on a feature `kc` toggles (`kcFeatures`): then it
-  runs with `-Xallow-kotlin-package`. These are the `richErrors/`
-  tests, which declare `kotlin.RichError` themselves.
+- **`ALLOW_KOTLIN_PACKAGE`.** A test with the directive runs with
+  `-Xallow-kotlin-package`, as do those of `withAllowedKotlinPackage/`:
+  they declare classes of the `kotlin` package themselves, as the
+  `richErrors/` tests do `kotlin.RichError`, or annotations that
+  `kotlinc` knows by their names, as `@kotlin.test.Test`.
+- **Java modules.** A test with a `module-info.java` is skipped: `kc`
+  doesn't read a module's annotations, as jSpecify's `@NullMarked` on
+  one (`java11Tests/jspecify/moduleAnnotations/`).
 - **Switched-off backend errors.** A test that switches off
   `CONFLICTING_JVM_DECLARATIONS`, `CONFLICTING_INHERITED_JVM_DECLARATIONS`
   or `ACCIDENTAL_OVERRIDE` with the `DIAGNOSTICS` directive still runs

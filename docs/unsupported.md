@@ -381,9 +381,14 @@ own tests.
   `-XXLanguage:+ExplicitContextArguments`) and context-sensitive
   resolution by the expected type (`-Xcontext-sensitive-resolution`, or
   `-XXLanguage:+ContextSensitiveResolutionUsingExpectedType`),
-  strict equality (`-XXLanguage:+StrictEquals`) and collection literals
+  strict equality (`-XXLanguage:+StrictEquals`), collection literals
   (`-Xcollection-literals`, or `-XXLanguage:+CollectionLiterals` with
-  `+CollectionLiteralsBasedAnnotationResolution`). A `-XXLanguage` that sets a
+  `+CollectionLiteralsBasedAnnotationResolution`) and the error for
+  wrapped assignment targets
+  (`-XXLanguage:+ForbidParenthesizedLhsInAssignments`): `(x) = v`,
+  `l@ x = v`, `@A x = v` and `(x)++` report
+  `WRAPPED_LHS_IN_ASSIGNMENT_ERROR` in place of the warning, and
+  `(x) += v` is only `x.plusAssign(v)`, as in `kotlinc`. A `-XXLanguage` that sets a
   feature as it is by default changes nothing; one that turns on any
   other experimental feature, or turns off one that is on, fails the
   compile (`language feature X is not supported`), so the Gradle

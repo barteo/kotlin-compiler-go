@@ -1800,6 +1800,14 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 		return types.InvalidType
 	}
 	if types.MayBeNull(ft) && !ft.P {
+		if c.opExtension(ft, "invoke", x.Args...) {
+			// An invoke extension of the nullable function type,
+			// (() -> Unit)?.invoke(), as f.invoke().
+			m := &syntax.Member{X: checked(x.Fun, ft), Name: "invoke"}
+			m.P = x.Fun.Pos()
+			x.Fun, x.Operator = m, true
+			return c.call(x, want, sink)
+		}
 		c.errorf(x.Fun.Pos(), "UNSAFE_IMPLICIT_INVOKE_CALL", "reference has a nullable type '%s', use explicit '?.invoke()' to make a function-like call instead", ft)
 		c.args(x, nil)
 		return types.InvalidType

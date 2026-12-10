@@ -113,12 +113,11 @@ func TestPathSkip(t *testing.T) {
 		{"diagnostics/", "tests/collectionLiterals/stdlibTypes/list.kt", "", ""},
 		// kc turns ContextSensitiveResolutionUsingExpectedType on.
 		{"diagnostics/", "tests/contextSensitiveResolutionUsingExpectedType/enum.kt", "", ""},
-		// kc turns RichErrors on, and its tests' ALLOW_KOTLIN_PACKAGE
-		// (kotlin.RichError) with it; the directive's other tests are
-		// skipped.
+		// The ALLOW_KOTLIN_PACKAGE directive gives -Xallow-kotlin-package,
+		// as the rich errors tests' kotlin.RichError needs.
 		{"diagnostics/", "tests/richErrors/basic.kt", "", ""},
 		{"diagnostics/", "tests/richErrors/basic.kt", "// ALLOW_KOTLIN_PACKAGE\n", ""},
-		{"diagnostics/", "tests/other.kt", "// ALLOW_KOTLIN_PACKAGE\n", "ALLOW_KOTLIN_PACKAGE"},
+		{"diagnostics/", "tests/other.kt", "// ALLOW_KOTLIN_PACKAGE\n", ""},
 		// kc turns StrictEquals on.
 		{"diagnostics/", "tests/strictEquals/enabled/a.kt", "", ""},
 		{"diagnostics/", "tests/strictEquals/disabled/a.kt", "// LANGUAGE: -StrictEquals\n", ""},
@@ -156,8 +155,7 @@ func TestPathSkip(t *testing.T) {
 }
 
 // The tests that run with -Xallow-kotlin-package: those of the
-// directive that turn on a feature kc sets, and the directory the test
-// infrastructure gives it to.
+// directive, and the directory the test infrastructure gives it to.
 func TestAllowsKotlinPackage(t *testing.T) {
 	tests := []struct {
 		path, directive string
@@ -165,7 +163,7 @@ func TestAllowsKotlinPackage(t *testing.T) {
 	}{
 		{"tests/richErrors/basic.kt", "// ALLOW_KOTLIN_PACKAGE\n", true},
 		{"tests/richErrors/basic.kt", "", false},
-		{"tests/other.kt", "// ALLOW_KOTLIN_PACKAGE\n", false},
+		{"tests/other.kt", "// ALLOW_KOTLIN_PACKAGE\n", true},
 		{"tests/withAllowedKotlinPackage/a.kt", "", true},
 	}
 	dir := t.TempDir()

@@ -92,13 +92,42 @@ func (c *Checker) checkOperatorDecl(d *syntax.FunDecl, owner *types.ClassSym, st
 		c.errorf(d.P, "INAPPLICABLE_OPERATOR_MODIFIER", "'operator' modifier is inapplicable on this function: should not have varargs or parameters with default values")
 	case d.Name == "equals" && d.Recv != nil:
 		c.errorf(d.P, "INAPPLICABLE_OPERATOR_MODIFIER", "'operator' modifier is inapplicable on this function: must be a member function")
-	case d.Name == "equals" && d.Params[0].Sym != nil && d.Params[0].Sym.Type != types.AnyType.Nullable():
+	case d.Name == "equals" && d.Params[0].Sym != nil && d.Params[0].Sym.Type != types.AnyType.Nullable() && !programAny(d.Params[0].Sym.Type):
 		c.errorf(d.P, "INAPPLICABLE_OPERATOR_MODIFIER", "'operator' modifier is inapplicable on this function: must override ''equals()'' in Any")
 	case (d.Name == "getValue" || d.Name == "setValue" || d.Name == "provideDelegate") && !c.takesKProperty(d.Params[1]):
 		c.errorf(d.P, "INAPPLICABLE_OPERATOR_MODIFIER", "'operator' modifier is inapplicable on this function: second parameter must be of type KProperty<*> or its supertype")
 	case d.Sym.Resolved:
 		c.operatorReturn(d, owner)
 	}
+}
+
+// suspendTest reports suspend function d annotated with kotlin.test's
+// @Test, as written: the class or kotlin.test.Test, a typealias on the
+// JVM, before it is expanded, as kotlinc's FirSuspendLimitationsChecker
+// does (UNSUPPORTED_SUSPEND_TEST).
+func (c *Checker) suspendTest(d *syntax.FunDecl) {
+	for i := range d.Annotations {
+		a := &d.Annotations[i]
+		if a.Target != "" {
+			continue
+		}
+		if al := c.lookupAlias(a.Name); al != nil {
+			if al.Outer != nil || al.Pkg != "kotlin.test" || al.Name != "Test" {
+				continue
+			}
+		} else if cls := c.lookupClass(a.Name); cls == nil || cls.Name != "kotlin/test/Test" {
+			continue
+		}
+		c.errorf(modPos(d.Written, "suspend", d.P), "UNSUPPORTED_SUSPEND_TEST", "'suspend' functions annotated with '@kotlin.test.Test' are unsupported.")
+		return
+	}
+}
+
+// programAny reports whether t is kotlin.Any?, where the program declares
+// kotlin.Any itself (-Xallow-kotlin-package), whose equals is the one
+// all others override.
+func programAny(t types.Type) bool {
+	return t.K == types.Class && t.N && t.C != nil && t.C.Name == "kotlin/Any"
 }
 
 // operatorReturn checks the return type of operator function d, a member

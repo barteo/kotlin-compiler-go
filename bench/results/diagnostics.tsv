@@ -1,54 +1,54 @@
 path	category	key	detail
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/NullUnmarkedAndNullMarkedConflictA.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/NullUnmarkedAndNullMarkedConflictB.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/NullUnmarkedVsModuleNullMarked.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/basic.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/composeWithClassDefaultAnnotation.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/composeWithPackageDefaultAnnotation.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/dependentModulesNoNullMarked.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/dependentModulesNullMarked.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/dontPropagateModuleAnnotationToAnotherModuleWithSamePackage.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/dotNamedModule.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/inheritanceAcrossModules.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/nestedClasses.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/overrideAtDeclarationLevel.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/severalModulesDifferentPackages.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/NullUnmarkedAndNullMarkedConflictA.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/NullUnmarkedAndNullMarkedConflictB.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/NullUnmarkedVsModuleNullMarked.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/basic.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/composeWithClassDefaultAnnotation.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/composeWithPackageDefaultAnnotation.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/dependentModulesNoNullMarked.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/dependentModulesNullMarked.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/dontPropagateModuleAnnotationToAnotherModuleWithSamePackage.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/dotNamedModule.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/inheritanceAcrossModules.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/nestedClasses.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/overrideAtDeclarationLevel.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/severalModulesDifferentPackages.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/basic.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/composeWithClassDefaultAnnotation.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/composeWithPackageDefaultAnnotation.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/dependentModulesNoNullMarked.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/dependentModulesNullMarked.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/dontPropagateModuleAnnotationToAnotherModuleWithSamePackage.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/dotNamedModule.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/inheritanceAcrossModules.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/nestedClasses.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/overrideAtDeclarationLevel.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/severalModulesDifferentPackages.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/basic.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/composeWithClassDefaultAnnotation.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/composeWithPackageDefaultAnnotation.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/dependentModulesNoNullMarked.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/dependentModulesNullMarked.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/dontPropagateModuleAnnotationToAnotherModuleWithSamePackage.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/dotNamedModule.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/inheritanceAcrossModules.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/nestedClasses.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/overrideAtDeclarationLevel.kt	skip	ALLOW_KOTLIN_PACKAGE	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/severalModulesDifferentPackages.kt	skip	ALLOW_KOTLIN_PACKAGE	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/NullUnmarkedAndNullMarkedConflictA.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/NullUnmarkedAndNullMarkedConflictB.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/NullUnmarkedVsModuleNullMarked.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/basic.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/composeWithClassDefaultAnnotation.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/composeWithPackageDefaultAnnotation.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/dependentModulesNoNullMarked.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/dependentModulesNullMarked.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/dontPropagateModuleAnnotationToAnotherModuleWithSamePackage.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/dotNamedModule.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/inheritanceAcrossModules.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/nestedClasses.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/overrideAtDeclarationLevel.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/severalModulesDifferentPackages.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/NullUnmarkedAndNullMarkedConflictA.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/NullUnmarkedAndNullMarkedConflictB.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/NullUnmarkedVsModuleNullMarked.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/basic.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/composeWithClassDefaultAnnotation.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/composeWithPackageDefaultAnnotation.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/dependentModulesNoNullMarked.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/dependentModulesNullMarked.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/dontPropagateModuleAnnotationToAnotherModuleWithSamePackage.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/dotNamedModule.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/inheritanceAcrossModules.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/nestedClasses.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/overrideAtDeclarationLevel.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/severalModulesDifferentPackages.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/basic.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/composeWithClassDefaultAnnotation.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/composeWithPackageDefaultAnnotation.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/dependentModulesNoNullMarked.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/dependentModulesNullMarked.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/dontPropagateModuleAnnotationToAnotherModuleWithSamePackage.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/dotNamedModule.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/inheritanceAcrossModules.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/nestedClasses.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/overrideAtDeclarationLevel.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/severalModulesDifferentPackages.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/basic.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/composeWithClassDefaultAnnotation.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/composeWithPackageDefaultAnnotation.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/dependentModulesNoNullMarked.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/dependentModulesNullMarked.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/dontPropagateModuleAnnotationToAnotherModuleWithSamePackage.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/dotNamedModule.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/inheritanceAcrossModules.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/nestedClasses.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/overrideAtDeclarationLevel.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/severalModulesDifferentPackages.kt	skip	Java modules (module-info.java)	
 foreignAnnotationsTests/java8Tests/checkerFramework.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/chromium/chromiumApi.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/chromium/default.kt	accepts valid		
@@ -400,7 +400,7 @@ tests/IsExpressions.kt	rejects invalid	on an expected line
 tests/KT-65044.kt	rejects invalid	on an expected line	
 tests/KotlinActualAnnotationHasNoEffectInKotlin.kt	rejects invalid	on an expected line	
 tests/Kt60343.kt	rejects invalid	on an expected line	
-tests/LValueAssignment.kt	skip	LANGUAGE	
+tests/LValueAssignment.kt	rejects invalid	on an expected line	
 tests/LiteralAsResult.kt	accepts valid		
 tests/LocalClassAndShortSubpackageNames.kt	rejects invalid	on an expected line	
 tests/MultilineStringTemplates.kt	rejects invalid	on an expected line	
@@ -587,7 +587,7 @@ tests/annotations/arrayLiteralFalseNegativeInsideLambda.kt	rejects invalid	on an
 tests/annotations/arrayLiteralInAnnotationCompanion.kt	rejects invalid	on an expected line	
 tests/annotations/atAnnotationResolve.kt	rejects invalid	on an expected line	
 tests/annotations/backingFieldWithAnnotatedType.kt	accepts valid		
-tests/annotations/blockLevelOnTheSameLineWarning.kt	skip	LANGUAGE	
+tests/annotations/blockLevelOnTheSameLineWarning.kt	rejects invalid	on an expected line	
 tests/annotations/classAnnotationsInLocalClass.kt	rejects invalid	on an expected line	
 tests/annotations/companionAnnotations.kt	rejects invalid	on an expected line	
 tests/annotations/companionObjectUnderRequiresOptIn.kt	rejects invalid	on an expected line	
@@ -603,7 +603,7 @@ tests/annotations/compilerRequiredArguments/enumClassTypeAliased.kt	accepts vali
 tests/annotations/compilerRequiredArguments/enumEntryAliasedToAnotherEntry.kt	accepts valid		
 tests/annotations/compilerRequiredArguments/mixedVarargTargets.kt	rejects invalid	on an expected line	
 tests/annotations/compilerRequiredArguments/namedAndPositionalArguments.kt	rejects invalid	on an expected line	
-tests/annotations/compilerRequiredArguments/nonLiteralCompilerRequiredStringArguments.kt	skip	ALLOW_KOTLIN_PACKAGE	
+tests/annotations/compilerRequiredArguments/nonLiteralCompilerRequiredStringArguments.kt	rejects invalid	on an expected line	
 tests/annotations/compilerRequiredArguments/requiredAnnotationWithFakeOverrideAsImportedArgument.kt	rejects invalid	on an expected line	
 tests/annotations/compilerRequiredArguments/requiredAnnotationWithImportedArgument.kt	accepts valid		
 tests/annotations/compilerRequiredArguments/requiredAnnotationWithImportedExplicitJavaArgument.kt	accepts valid		
@@ -711,7 +711,7 @@ tests/annotations/onMultiDeclaration.kt	accepts valid
 tests/annotations/optInInAnnotation.kt	accepts valid		
 tests/annotations/options/annotationAsArg.kt	accepts valid		
 tests/annotations/options/annotationAsArgComplex.kt	accepts valid		
-tests/annotations/options/assignment.kt	skip	LANGUAGE	
+tests/annotations/options/assignment.kt	rejects invalid	on an expected line	
 tests/annotations/options/documented.kt	accepts valid		
 tests/annotations/options/forParam.kt	rejects invalid	on an expected line	
 tests/annotations/options/functionExpression.kt	accepts valid		
@@ -816,7 +816,7 @@ tests/annotations/repeatable/nestedClassContainer.kt	rejects invalid	on an expec
 tests/annotations/repeatable/onExpressionWithAlias.kt	skip	LANGUAGE	
 tests/annotations/repeatable/onExpressionWithAliasWithCorrectMultiplatformCheck.kt	rejects invalid	on an expected line	
 tests/annotations/replaceWithIncorrectImports.kt	rejects invalid	on an expected line	
-tests/annotations/requireKotlin.kt	skip	ALLOW_KOTLIN_PACKAGE	
+tests/annotations/requireKotlin.kt	rejects invalid	on an expected line	
 tests/annotations/runtimeAnnotationOnIndyLambda.kt	rejects invalid	on an expected line	
 tests/annotations/runtimeAnnotationOnIndyLambdaDisabled.kt	skip	LANGUAGE	
 tests/annotations/sameNameAsCompilerRequiredButWithTypeArguments.kt	rejects invalid	on an expected line	
@@ -863,8 +863,8 @@ tests/annotations/wrongAnnotationTarget.kt	rejects invalid	on an expected line
 tests/annotations/wrongAnnotationTargetAnnotationOrder.kt	accepts valid		
 tests/annotations/wrongAnnotationTargetAnnotationOrderProperSyntax.kt	accepts valid		
 tests/annotations/wrongDslMarkerTargets.kt	accepts valid		
-tests/annotationsSameLineSuggestion.kt	skip	LANGUAGE	
-tests/annotationsSameLineSuggestion_Vanilla.kt	skip	LANGUAGE	
+tests/annotationsSameLineSuggestion.kt	rejects invalid	on an expected line	
+tests/annotationsSameLineSuggestion_Vanilla.kt	rejects invalid	on an expected line	
 tests/argumentTypeMismatchVsTooManyArgs.kt	rejects invalid	on an expected line	
 tests/arguments/ambiguityOnJavaOverride.kt	rejects invalid	on an expected line	
 tests/arguments/argParamTypeMismatch.kt	rejects invalid	on an expected line	
@@ -1942,7 +1942,7 @@ tests/compilerCrashInRedCode.kt	rejects invalid	on an expected line
 tests/compilerCrashInTypeParameterBoundsChecker.kt	accepts valid		
 tests/compilerCrashParameterType.kt	rejects invalid	on an expected line	
 tests/compilerRequiredAnnotationAsTypealias.kt	accepts valid		
-tests/compilerRequiredAnnotationGetClassResolutionDifference.kt	skip	ALLOW_KOTLIN_PACKAGE	
+tests/compilerRequiredAnnotationGetClassResolutionDifference.kt	rejects invalid	on an expected line	
 tests/confirmObsoleteAssignmentCanBeReplacedWithOperator.kt	accepts valid		
 tests/confirmObsoleteTypealiasExpansionInconsistencies.kt	accepts valid		
 tests/conflictingOverloadsPrivateFunctions.kt	rejects invalid	on an expected line	
@@ -3221,14 +3221,14 @@ tests/deprecated/deprecatedHidden.kt	rejects invalid	on an expected line
 tests/deprecated/deprecatedHiddenOnCallableReferenceArgument.kt	accepts valid		
 tests/deprecated/deprecatedInheritance.kt	rejects invalid	on an expected line	
 tests/deprecated/deprecatedPropertyInheritance.kt	rejects invalid	on an expected line	
-tests/deprecated/deprecatedSinceKotlin/checkValuesAreParseableAsVersion.kt	skip	ALLOW_KOTLIN_PACKAGE	
-tests/deprecated/deprecatedSinceKotlin/deprecatedSinceKotlinDeclaration.kt	skip	ALLOW_KOTLIN_PACKAGE	
-tests/deprecated/deprecatedSinceKotlin/deprecatedSinceKotlinHiddenOnReferenceArgument.kt	skip	ALLOW_KOTLIN_PACKAGE	
+tests/deprecated/deprecatedSinceKotlin/checkValuesAreParseableAsVersion.kt	rejects invalid	on an expected line	
+tests/deprecated/deprecatedSinceKotlin/deprecatedSinceKotlinDeclaration.kt	rejects invalid	on an expected line	
+tests/deprecated/deprecatedSinceKotlin/deprecatedSinceKotlinHiddenOnReferenceArgument.kt	accepts valid		
 tests/deprecated/deprecatedSinceKotlin/deprecatedSinceKotlinOutsideKotlinPackage.kt	rejects invalid	on an expected line	
-tests/deprecated/deprecatedSinceKotlin/deprecatedSinceKotlinWithoutArguments.kt	skip	ALLOW_KOTLIN_PACKAGE	
+tests/deprecated/deprecatedSinceKotlin/deprecatedSinceKotlinWithoutArguments.kt	rejects invalid	on an expected line	
 tests/deprecated/deprecatedSinceKotlin/error.kt	skip	API_VERSION	
 tests/deprecated/deprecatedSinceKotlin/hidden.kt	skip	API_VERSION	
-tests/deprecated/deprecatedSinceKotlin/messageFromDeprecatedAnnotation.kt	skip	ALLOW_KOTLIN_PACKAGE	
+tests/deprecated/deprecatedSinceKotlin/messageFromDeprecatedAnnotation.kt	accepts valid		
 tests/deprecated/deprecatedSinceKotlin/warning.kt	skip	API_VERSION	
 tests/deprecated/deprecationWithComplexMessage.kt	accepts valid		
 tests/deprecated/duplicatedOverrideDeprecationOnProperty.kt	accepts valid		
@@ -3607,7 +3607,7 @@ tests/evaluate/divisionByZero.kt	rejects invalid	on an expected line
 tests/evaluate/float.kt	accepts valid		
 tests/evaluate/floatLiteralOutOfRange.kt	accepts valid		
 tests/evaluate/infixFunOverBuiltinMemberInConst.kt	rejects invalid	on an expected line	
-tests/evaluate/inlineClasses/constructorOfUnsignedType.kt	skip	ALLOW_KOTLIN_PACKAGE	
+tests/evaluate/inlineClasses/constructorOfUnsignedType.kt	rejects invalid	on an expected line	
 tests/evaluate/intOverflow.kt	accepts valid		
 tests/evaluate/intOverflowWithJavaProperties.kt	accepts valid		
 tests/evaluate/integer.kt	rejects invalid	on an expected line	
@@ -3808,7 +3808,7 @@ tests/expresssions/operators/plusAssign.kt	rejects invalid	on an expected line
 tests/expresssions/outerMemberAccesses.kt	accepts valid		
 tests/expresssions/outerObject.kt	accepts valid		
 tests/expresssions/overriddenJavaGetter.kt	accepts valid		
-tests/expresssions/parenthesizedSafeCallsAndOperators.kt	skip	LANGUAGE	
+tests/expresssions/parenthesizedSafeCallsAndOperators.kt	rejects invalid	on an expected line	
 tests/expresssions/plusWithAssignSmartCast.kt	accepts valid		
 tests/expresssions/privateObjectLiteral.kt	rejects invalid	on an expected line	
 tests/expresssions/privateVisibility.kt	rejects invalid	on an expected line	
@@ -6341,9 +6341,9 @@ tests/jvm/duplicateJvmSignature/traitImpl/traitFunctionOverriddenByPropertyInTra
 tests/jvm/duplicateJvmSignature/traitImpl/traitPropertyOverriddenByFunctionInTrait.kt	rejects invalid	on an expected line	
 tests/jvm/duplicateJvmSignature/traitImpl/twoTraits.kt	rejects invalid	on an expected line	
 tests/jvm/duplicateJvmSignature/valueClasses/changingNullabilityOfOrdinaryClassIsBinaryCompatibleChange.kt	rejects invalid	on an expected line	
-tests/jvm/duplicateJvmSignature/valueClasses/constructorsJvmSignaturesClash.kt	skip	ALLOW_KOTLIN_PACKAGE	
+tests/jvm/duplicateJvmSignature/valueClasses/constructorsJvmSignaturesClash.kt	rejects invalid	on an expected line	
 tests/jvm/duplicateJvmSignature/valueClasses/constructorsJvmSignaturesClashInlineClass.kt	rejects invalid	on an expected line	
-tests/jvm/duplicateJvmSignature/valueClasses/functionsJvmSignaturesClash.kt	skip	ALLOW_KOTLIN_PACKAGE	
+tests/jvm/duplicateJvmSignature/valueClasses/functionsJvmSignaturesClash.kt	rejects invalid	on an expected line	
 tests/jvm/duplicateJvmSignature/valueClasses/functionsJvmSignaturesClashInlineClass.kt	rejects invalid	on an expected line	
 tests/jvm/duplicateJvmSignature/vararg.kt	rejects invalid	on an expected line	
 tests/jvm/exposedPrivate/anonymousObjectSupertype.kt	accepts valid		
@@ -6405,7 +6405,7 @@ tests/jvm/modules/unnamedDependsOnNamed_allModulePath.kt	skip	JDK_KIND
 tests/jvm/modules/unnamedDoesNotReadNotAdded.kt	skip	JDK_KIND	
 tests/jvm/multifileClasses/jvmSynthetic.kt	rejects invalid	on an expected line	
 tests/jvm/multipleBigArityFunsImplemented.kt	rejects invalid	on an expected line	
-tests/jvm/noWarningInLV1_5.kt	skip	ALLOW_KOTLIN_PACKAGE	
+tests/jvm/noWarningInLV1_5.kt	accepts valid		
 tests/jvm/nothingToOverrideWithRawParameter.kt	skip	IGNORE_FIR_DIAGNOSTICS	
 tests/jvm/rawTypes/simple.kt	accepts valid		
 tests/jvm/sealed/sealedClassesAndInterfaces.kt	accepts valid		
@@ -6415,7 +6415,7 @@ tests/jvm/suspensionPointInMonitor.kt	rejects invalid	on an expected line
 tests/jvm/typeOf/nonReifiedTypeParameterWithRecursiveBound.kt	skip	LANGUAGE	
 tests/jvm/typeOf/nonReifiedTypeParameterWithRecursiveBoundEnabled.kt	accepts valid		
 tests/jvm/typeOf/suspendType.kt	rejects invalid	on an expected line	
-tests/jvm/valueClasses/cloneable.kt	skip	ALLOW_KOTLIN_PACKAGE	
+tests/jvm/valueClasses/cloneable.kt	skip	IGNORE_FIR_DIAGNOSTICS	
 tests/jvmNameInvalidCharacters.kt	rejects invalid	on an expected line	
 tests/k2IrParentIssue.kt	accepts valid		
 tests/kt11167.kt	skip	JDK_KIND	
@@ -6466,7 +6466,7 @@ tests/labels/kt591.kt	accepts valid
 tests/labels/labelReferencesInsideObjectExpressions.kt	accepts valid		
 tests/labels/labelToOuterLambda.kt	accepts valid		
 tests/labels/labeledFunctionLiteral.kt	accepts valid		
-tests/labels/labelsMustBeNamed.kt	skip	LANGUAGE	
+tests/labels/labelsMustBeNamed.kt	rejects invalid	on an expected line	
 tests/labels/multipleLabels.kt	rejects invalid	on an expected line	
 tests/labels/qualifiedThisInExtensionProperty.kt	accepts valid		
 tests/labels/unknownLabel.kt	rejects invalid	on an expected line	
@@ -6629,7 +6629,7 @@ tests/multimodule/SupertypesWithInaccessibleTypeArguments.kt	accepts valid
 tests/multimodule/accessibleTypeAliasIfItsRhsIsInDependencies.kt	accepts valid		
 tests/multimodule/dependencyModule.kt	rejects invalid	on an expected line	
 tests/multimodule/dependsOnModule.kt	skip	LANGUAGE	
-tests/multimodule/duplicateClass/collectionMethodStub.kt	skip	ALLOW_KOTLIN_PACKAGE	
+tests/multimodule/duplicateClass/collectionMethodStub.kt	accepts valid		
 tests/multimodule/duplicateClass/differentGenericArguments.kt	accepts valid		
 tests/multimodule/duplicateClass/differentGenericArgumentsReversed.kt	rejects invalid	on an expected line	
 tests/multimodule/duplicateClass/duplicateClass.kt	accepts valid		
@@ -7230,7 +7230,7 @@ tests/nullabilityAndSmartCasts/AssertNotNull.kt	rejects invalid	on an expected l
 tests/nullabilityAndSmartCasts/InfixCallNullability.kt	rejects invalid	on an expected line	
 tests/nullabilityAndSmartCasts/NullableNothingIsExactlyNull.kt	accepts valid		
 tests/nullabilityAndSmartCasts/PreferExtensionsOnNullableReceiver.kt	accepts valid		
-tests/nullabilityAndSmartCasts/QualifiedExpressionNullability.kt	skip	LANGUAGE	
+tests/nullabilityAndSmartCasts/QualifiedExpressionNullability.kt	rejects invalid	on an expected line	
 tests/nullabilityAndSmartCasts/ReceiverNullability.kt	rejects invalid	on an expected line	
 tests/nullabilityAndSmartCasts/SenselessNullInWhen.kt	accepts valid		
 tests/nullabilityAndSmartCasts/augmentedAssignment.kt	rejects invalid	on an expected line	
@@ -7281,7 +7281,7 @@ tests/nullableTypes/redundantNullable.kt	accepts valid
 tests/nullableTypes/redundantNullableInSupertype.kt	rejects invalid	on an expected line	
 tests/nullableTypes/safeAccessOnUnit.kt	accepts valid		
 tests/nullableTypes/safeCallOnTypeWithNullableUpperBound.kt	accepts valid		
-tests/nullableTypes/safeCallOperators.kt	skip	LANGUAGE	
+tests/nullableTypes/safeCallOperators.kt	rejects invalid	on an expected line	
 tests/nullableTypes/safeCallWithInvoke.kt	rejects invalid	on an expected line	
 tests/nullableTypes/takingNullabilityFromExplicitTypeArgmentsInsteadOfUsingFlexibleTypes.kt	rejects invalid	on an expected line	
 tests/nullableTypes/unsafeAssignmentOfNullToJavaNotNullable.kt	rejects invalid	on an expected line	
@@ -7468,7 +7468,7 @@ tests/override/MultipleDefaultParametersInSupertypesWithOverloads.kt	accepts val
 tests/override/MultipleDefaultsAndNamesInSupertypes.kt	rejects invalid	on an expected line	
 tests/override/MultipleDefaultsAndSubstitutionOverrides.kt	rejects invalid	on an expected line	
 tests/override/MultipleDefaultsInSupertypesNoExplicitOverride.kt	rejects invalid	on an expected line	
-tests/override/NoInapplicableOperatorModifierOnAnyEquals.kt	skip	ALLOW_KOTLIN_PACKAGE	
+tests/override/NoInapplicableOperatorModifierOnAnyEquals.kt	accepts valid		
 tests/override/NoOverrideAndWeakenedVisibilityOnOneLine.kt	rejects invalid	on an expected line	
 tests/override/NonGenerics.kt	rejects invalid	on an expected line	
 tests/override/ObjectDelegationManyImpl.kt	rejects invalid	on an expected line	
@@ -7582,10 +7582,10 @@ tests/overrides/supertypeGenericsComplex.kt	rejects invalid	on an expected line
 tests/overrides/suspendMismatchOnOverride.kt	rejects invalid	on an expected line	
 tests/overrides/three.kt	accepts valid		
 tests/packageWithModifiers.kt	rejects invalid	on an expected line	
-tests/parenthesesWithAssignmentOrSet.kt	skip	LANGUAGE	
-tests/parenthesesWithAssignmentOrSetValCornerCases.kt	skip	LANGUAGE	
-tests/parenthesesWithAssignmentOrSetVarCornerCases.kt	skip	LANGUAGE	
-tests/parenthesesWithIncrements.kt	skip	LANGUAGE	
+tests/parenthesesWithAssignmentOrSet.kt	rejects invalid	on an expected line	
+tests/parenthesesWithAssignmentOrSetValCornerCases.kt	rejects invalid	on an expected line	
+tests/parenthesesWithAssignmentOrSetVarCornerCases.kt	rejects invalid	on an expected line	
+tests/parenthesesWithIncrements.kt	rejects invalid	on an expected line	
 tests/parenthesesWithIndexedAssignmentOrSetValCornerCases.kt	rejects invalid	on an expected line	
 tests/parenthesesWithIndexedAssignmentOrSetVarCornerCases.kt	rejects invalid	on an expected line	
 tests/parenthesizedPackageQualifier.kt	rejects invalid	on an expected line	
@@ -7996,7 +7996,7 @@ tests/recursiveCallOnWhenWithSealedClass.kt	accepts valid
 tests/recursiveTypeAlias.kt	rejects invalid	on an expected line	
 tests/recursiveTypealiasWithProjection.kt	rejects invalid	on an expected line	
 tests/redeclarations/ClassRedeclarationInDifferentFiles.kt	rejects invalid	on an expected line	
-tests/redeclarations/ClassifierRedeclaresLibPackage.kt	skip	ALLOW_KOTLIN_PACKAGE	
+tests/redeclarations/ClassifierRedeclaresLibPackage.kt	accepts valid		
 tests/redeclarations/ConflictingExtensionProperties.kt	rejects invalid	on an expected line	
 tests/redeclarations/DuplicateParameterNamesInFunctionType.kt	rejects invalid	on an expected line	
 tests/redeclarations/EnumName.kt	rejects invalid	on an expected line	
@@ -8010,7 +8010,7 @@ tests/redeclarations/PackageRedeclaredByClassInAnotherModule.kt	accepts valid
 tests/redeclarations/PackageRedeclaredByClassInFriendModule.kt	accepts valid		
 tests/redeclarations/PackageRedeclaredByJavaClass.kt	accepts valid		
 tests/redeclarations/PackageRedeclaredByNestedClass.kt	rejects invalid	on an expected line	
-tests/redeclarations/PackageRedeclaresLibClass.kt	skip	ALLOW_KOTLIN_PACKAGE	
+tests/redeclarations/PackageRedeclaresLibClass.kt	accepts valid		
 tests/redeclarations/ParentPackageRedeclaredByClass.kt	rejects invalid	on an expected line	
 tests/redeclarations/PropertyAndFunInClass.kt	accepts valid		
 tests/redeclarations/PropertyAndInnerClass.kt	rejects invalid	on an expected line	
@@ -8133,7 +8133,7 @@ tests/regressions/kt13685.kt	rejects invalid	on an expected line
 tests/regressions/kt13954.kt	accepts valid		
 tests/regressions/kt14740.kt	accepts valid		
 tests/regressions/kt1489_1728.kt	rejects invalid	on an expected line	
-tests/regressions/kt1550.kt	skip	LANGUAGE	
+tests/regressions/kt1550.kt	rejects invalid	on an expected line	
 tests/regressions/kt16086.kt	accepts valid		
 tests/regressions/kt16086_2.kt	accepts valid		
 tests/regressions/kt1639-JFrame.kt	accepts valid		
@@ -8478,7 +8478,7 @@ tests/richErrors/unionTypeSmoke.kt	rejects invalid	on an expected line
 tests/richErrors/unionTypeSubtyping.kt	rejects invalid	on an expected line	
 tests/richErrors/unionTypesWithTypeParameters.kt	rejects invalid	on an expected line	
 tests/richErrors/unsafeCallOnUnion.kt	rejects invalid	on an expected line	
-tests/richErrorsDisabled.kt	skip	ALLOW_KOTLIN_PACKAGE	
+tests/richErrorsDisabled.kt	rejects invalid	on an expected line	
 tests/safeCall.kt	rejects invalid	on an expected line	
 tests/safeCalls/safeCallOnFlexibleTypeAlias.kt	accepts valid		
 tests/safeCalls/safeCallWithSmartCast.kt	rejects invalid	on an expected line	
@@ -9322,8 +9322,8 @@ tests/smartCasts/varnotnull/varIntNull.kt	rejects invalid	on an expected line
 tests/smartCasts/varnotnull/varNotChangedInLoop.kt	accepts valid		
 tests/smartCasts/varnotnull/varNull.kt	rejects invalid	on an expected line	
 tests/smartCasts/varnotnull/whileTrue.kt	accepts valid		
-tests/smartCasts/varnotnull/whileTrueWithBracketSet.kt	skip	LANGUAGE	
-tests/smartCasts/varnotnull/whileTrueWithBrackets.kt	skip	LANGUAGE	
+tests/smartCasts/varnotnull/whileTrueWithBracketSet.kt	rejects invalid	on an expected line	
+tests/smartCasts/varnotnull/whileTrueWithBrackets.kt	rejects invalid	on an expected line	
 tests/smartCasts/varnotnull/whileWithBreak.kt	rejects invalid	on an expected line	
 tests/smartCasts/whenExprNonNull.kt	accepts valid		
 tests/smartCasts/whenIfExprNonNull.kt	accepts valid		
@@ -9480,7 +9480,7 @@ tests/suppress/manyWarnings/onProperty.kt	accepts valid
 tests/suppress/manyWarnings/onPropertyAccessor.kt	accepts valid		
 tests/suppress/multipleWarnings.kt	accepts valid		
 tests/suppress/oneWarning/onBlockStatement.kt	accepts valid		
-tests/suppress/oneWarning/onBlockStatementSameLine.kt	skip	LANGUAGE	
+tests/suppress/oneWarning/onBlockStatementSameLine.kt	rejects invalid	on an expected line	
 tests/suppress/oneWarning/onClass.kt	accepts valid		
 tests/suppress/oneWarning/onClassObject.kt	accepts valid		
 tests/suppress/oneWarning/onExpression.kt	accepts valid		
@@ -9948,8 +9948,8 @@ tests/unitConversion/unitConversionWithKotlinSam.kt	skip	LANGUAGE
 tests/unitConversion/unitConversionWithSuspend.kt	skip	LANGUAGE	
 tests/unitTypeFromOtherModule.kt	accepts valid		
 tests/unitTypeSubstituteOverrideInNestedClassFromOtherModule.kt	accepts valid		
-tests/unnamedArgsInJavaAnnotations.disabled.kt	skip	ALLOW_KOTLIN_PACKAGE	
-tests/unnamedArgsInJavaAnnotations.kt	skip	ALLOW_KOTLIN_PACKAGE	
+tests/unnamedArgsInJavaAnnotations.disabled.kt	accepts valid		
+tests/unnamedArgsInJavaAnnotations.kt	skip	LANGUAGE_FEATURE_TOGGLED	
 tests/unnamedLocalVariables/unnamedLocalVariableVsNamedUnderscore.kt	rejects invalid	on an expected line	
 tests/unnamedLocalVariables/unnamedLocalVariableVsNamedUnderscore_Disabled.kt	skip	LANGUAGE	
 tests/unnamedLocalVariables/unnamedLocalVariableWithUnderscoreJavaField.kt	skip	JDK_KIND	
@@ -9997,26 +9997,26 @@ tests/unusedVariableOnRegularDelegatedProperty.kt	accepts valid
 tests/upcastThatCancelsSmartcast.kt	accepts valid		
 tests/upperBoundViolatedImplicitTypeArgumentsWithBuilders.kt	rejects invalid	on an expected line	
 tests/upperBoundsViolatedInLhsOfGetClass.kt	accepts valid		
-tests/valueClasses/basicValueClassDeclaration.kt	skip	ALLOW_KOTLIN_PACKAGE	
-tests/valueClasses/delegatedPropertyInValueClass.kt	skip	ALLOW_KOTLIN_PACKAGE	
-tests/valueClasses/functionsJvmSignaturesConflictOnInheritance.kt	skip	ALLOW_KOTLIN_PACKAGE	
-tests/valueClasses/identityComparisonWithValueClasses.kt	skip	ALLOW_KOTLIN_PACKAGE	
-tests/valueClasses/jvmInlineApplicability.kt	skip	ALLOW_KOTLIN_PACKAGE	
+tests/valueClasses/basicValueClassDeclaration.kt	rejects invalid	on an expected line	
+tests/valueClasses/delegatedPropertyInValueClass.kt	rejects invalid	on an expected line	
+tests/valueClasses/functionsJvmSignaturesConflictOnInheritance.kt	accepts valid		
+tests/valueClasses/identityComparisonWithValueClasses.kt	rejects invalid	on an expected line	
+tests/valueClasses/jvmInlineApplicability.kt	rejects invalid	on an expected line	
 tests/valueClasses/kt57527.kt	rejects invalid	on an expected line	
-tests/valueClasses/lateinitValueClasses.kt	skip	ALLOW_KOTLIN_PACKAGE	
-tests/valueClasses/presenceOfInitializerBlockInsideValueClass.kt	skip	ALLOW_KOTLIN_PACKAGE	
-tests/valueClasses/presenceOfPublicPrimaryConstructorForValueClass.kt	skip	ALLOW_KOTLIN_PACKAGE	
-tests/valueClasses/propertiesWithBackingFieldsInsideValueClass.kt	skip	ALLOW_KOTLIN_PACKAGE	
-tests/valueClasses/recursiveValueClasses.kt	skip	ALLOW_KOTLIN_PACKAGE	
+tests/valueClasses/lateinitValueClasses.kt	rejects invalid	on an expected line	
+tests/valueClasses/presenceOfInitializerBlockInsideValueClass.kt	accepts valid		
+tests/valueClasses/presenceOfPublicPrimaryConstructorForValueClass.kt	accepts valid		
+tests/valueClasses/propertiesWithBackingFieldsInsideValueClass.kt	rejects invalid	on an expected line	
+tests/valueClasses/recursiveValueClasses.kt	rejects invalid	on an expected line	
 tests/valueClasses/unsignedLiteralsWithoutArtifactOnClasspath.kt	rejects invalid	on an expected line	
-tests/valueClasses/valueClassCanOnlyImplementInterfaces.kt	skip	ALLOW_KOTLIN_PACKAGE	
-tests/valueClasses/valueClassCannotImplementInterfaceByDelegation.kt	skip	ALLOW_KOTLIN_PACKAGE	
-tests/valueClasses/valueClassConstructorParameterWithDefaultValue.kt	skip	ALLOW_KOTLIN_PACKAGE	
-tests/valueClasses/valueClassDeclarationCheck.kt	skip	ALLOW_KOTLIN_PACKAGE	
-tests/valueClasses/valueClassImplementsCollection.kt	skip	ALLOW_KOTLIN_PACKAGE	
-tests/valueClasses/valueClassWithForbiddenUnderlyingType.kt	skip	ALLOW_KOTLIN_PACKAGE	
-tests/valueClasses/valueClassesInsideAnnotations.kt	skip	ALLOW_KOTLIN_PACKAGE	
-tests/valueClasses/varargsOnParametersOfValueClassType.kt	skip	ALLOW_KOTLIN_PACKAGE	
+tests/valueClasses/valueClassCanOnlyImplementInterfaces.kt	rejects invalid	on an expected line	
+tests/valueClasses/valueClassCannotImplementInterfaceByDelegation.kt	rejects invalid	on an expected line	
+tests/valueClasses/valueClassConstructorParameterWithDefaultValue.kt	accepts valid		
+tests/valueClasses/valueClassDeclarationCheck.kt	rejects invalid	on an expected line	
+tests/valueClasses/valueClassImplementsCollection.kt	accepts valid		
+tests/valueClasses/valueClassWithForbiddenUnderlyingType.kt	rejects invalid	on an expected line	
+tests/valueClasses/valueClassesInsideAnnotations.kt	rejects invalid	on an expected line	
+tests/valueClasses/varargsOnParametersOfValueClassType.kt	rejects invalid	on an expected line	
 tests/valueParameterWithoutExplicitType.kt	rejects invalid	on an expected line	
 tests/varOverriddenByValThroughIntersection.kt	rejects invalid	on an expected line	
 tests/varargInPrimaryConstructor.kt	accepts valid		
@@ -10319,7 +10319,7 @@ testsWithStdLib/CallCompanionProtectedNonStaticGeneric.disabled.kt	accepts valid
 testsWithStdLib/CallCompanionProtectedNonStaticGeneric.kt	skip	LANGUAGE_FEATURE_TOGGLED	
 testsWithStdLib/CallToMainRedeclaredInMultiFile.kt	rejects invalid	on an expected line	
 testsWithStdLib/ClassIdDiagnosticRendering.kt	skip	LANGUAGE	
-testsWithStdLib/InaccessibleInternalClass.kt	skip	ALLOW_KOTLIN_PACKAGE	
+testsWithStdLib/InaccessibleInternalClass.kt	rejects invalid	on an expected line	
 testsWithStdLib/KillerTest.kt	accepts valid		
 testsWithStdLib/KillerTestSimplified2.kt	accepts valid		
 testsWithStdLib/PropertyDelegateWithPrivateSet.kt	rejects invalid	on an expected line	
@@ -10412,7 +10412,7 @@ testsWithStdLib/annotations/jvmOverloads/jvmOverloadsOnMangledFunctions.kt	accep
 testsWithStdLib/annotations/jvmOverloads/jvmOverloadsOnPrivate.kt	rejects invalid	on an expected line	
 testsWithStdLib/annotations/jvmPackageName/incorrectJvmPackageName.kt	rejects invalid	on an expected line	
 testsWithStdLib/annotations/jvmRecordWithoutJdk15.kt	skip	API_VERSION	
-testsWithStdLib/annotations/jvmSpecialFunctions/apiVersionIsAtLeastHasConstArguments.kt	skip	ALLOW_KOTLIN_PACKAGE	
+testsWithStdLib/annotations/jvmSpecialFunctions/apiVersionIsAtLeastHasConstArguments.kt	accepts valid		
 testsWithStdLib/annotations/jvmStatic/constOrJvmFieldProperty.kt	rejects invalid	on an expected line	
 testsWithStdLib/annotations/jvmStatic/constructorProperty.kt	rejects invalid	on an expected line	
 testsWithStdLib/annotations/jvmStatic/constructors.kt	rejects invalid	on an expected line	
@@ -10477,7 +10477,7 @@ testsWithStdLib/arrayInLocal.kt	accepts valid
 testsWithStdLib/assert/cast.kt	accepts valid		
 testsWithStdLib/assert/safeCall.kt	accepts valid		
 testsWithStdLib/assignedInSynchronized.kt	accepts valid		
-testsWithStdLib/assignmentWithWrongLhs.kt	skip	LANGUAGE	
+testsWithStdLib/assignmentWithWrongLhs.kt	rejects invalid	on an expected line	
 testsWithStdLib/backingField.kt	accepts valid		
 testsWithStdLib/buildLazyValueForMap.kt	accepts valid		
 testsWithStdLib/builtins/arraysAreCloneable.kt	accepts valid		
@@ -10911,7 +10911,7 @@ testsWithStdLib/coroutines/suspendLambda.kt	accepts valid
 testsWithStdLib/coroutines/suspendLambdaTypeMismatch.kt	rejects invalid	on an expected line	
 testsWithStdLib/coroutines/suspendNotImplemented.kt	rejects invalid	on an expected line	
 testsWithStdLib/coroutines/suspendOverridability.kt	rejects invalid	on an expected line	
-testsWithStdLib/coroutines/suspendTest.kt	skip	ALLOW_KOTLIN_PACKAGE	
+testsWithStdLib/coroutines/suspendTest.kt	rejects invalid	on an expected line	
 testsWithStdLib/coroutines/suspensionPointInMonitorNewInf.kt	rejects invalid	on an expected line	
 testsWithStdLib/coroutines/suspesionInDefaultValue.kt	rejects invalid	on an expected line	
 testsWithStdLib/coroutines/synchronizedOnSuspend.kt	skip	LANGUAGE	
@@ -11012,15 +11012,15 @@ testsWithStdLib/experimental/wasExperimental.kt	skip	API_VERSION
 testsWithStdLib/experimental/wasExperimentalCombined.kt	skip	API_VERSION	
 testsWithStdLib/experimental/wrongTargetsWithoutExplicitTarget.kt	rejects invalid	on an expected line	
 testsWithStdLib/factoryFunctionOverloads.kt	accepts valid		
-testsWithStdLib/factoryPattern/independentResolutionInLambda.kt	skip	ALLOW_KOTLIN_PACKAGE	
-testsWithStdLib/factoryPattern/multipleOverloads_1.kt	skip	ALLOW_KOTLIN_PACKAGE	
-testsWithStdLib/factoryPattern/multipleOverloads_2.kt	skip	ALLOW_KOTLIN_PACKAGE	
-testsWithStdLib/factoryPattern/multipleOverloads_3.kt	skip	ALLOW_KOTLIN_PACKAGE	
-testsWithStdLib/factoryPattern/overloadByLambdaReturnType_enabled.kt	skip	ALLOW_KOTLIN_PACKAGE	
+testsWithStdLib/factoryPattern/independentResolutionInLambda.kt	accepts valid		
+testsWithStdLib/factoryPattern/multipleOverloads_1.kt	accepts valid		
+testsWithStdLib/factoryPattern/multipleOverloads_2.kt	accepts valid		
+testsWithStdLib/factoryPattern/multipleOverloads_3.kt	accepts valid		
+testsWithStdLib/factoryPattern/overloadByLambdaReturnType_enabled.kt	rejects invalid	on an expected line	
 testsWithStdLib/factoryPattern/overloadByLambdaReturnType_enabled_no_annotation.kt	rejects invalid	on an expected line	
 testsWithStdLib/factoryPattern/referenceWithTheSameNameAsContainingProperty.kt	accepts valid		
-testsWithStdLib/factoryPattern/resolutionInOldInference.kt	skip	ALLOW_KOTLIN_PACKAGE	
-testsWithStdLib/factoryPattern/returnFromInlineLambda.kt	skip	ALLOW_KOTLIN_PACKAGE	
+testsWithStdLib/factoryPattern/resolutionInOldInference.kt	accepts valid		
+testsWithStdLib/factoryPattern/returnFromInlineLambda.kt	rejects invalid	on an expected line	
 testsWithStdLib/fillInStackTrace.kt	accepts valid		
 testsWithStdLib/flatMapWithReverseOrder.kt	accepts valid		
 testsWithStdLib/flatMapWithReverseOrderLegacy.kt	skip	LANGUAGE	
@@ -11226,7 +11226,7 @@ testsWithStdLib/j+k/genericGetterForSyntheticProperty.kt	rejects invalid	on an e
 testsWithStdLib/j+k/importJavaMapped.kt	accepts valid		
 testsWithStdLib/j+k/kt39076.kt	accepts valid		
 testsWithStdLib/j+k/mapMerge.kt	accepts valid		
-testsWithStdLib/j+k/mutableMapFromSources.kt	skip	ALLOW_KOTLIN_PACKAGE	
+testsWithStdLib/j+k/mutableMapFromSources.kt	accepts valid		
 testsWithStdLib/j+k/outerInnerClasses.kt	accepts valid		
 testsWithStdLib/j+k/recursiveTypeParameterInJava.kt	rejects invalid	on an expected line	
 testsWithStdLib/j+k/serializableString.kt	accepts valid		
@@ -11260,7 +11260,7 @@ testsWithStdLib/labelClashes.kt	rejects invalid	on an expected line
 testsWithStdLib/lateinit/isInitialized.kt	rejects invalid	on an expected line	
 testsWithStdLib/lateinit/isInitializedWithStaticJava.kt	rejects invalid	on an expected line	
 testsWithStdLib/listAssignmentInWhen.kt	rejects invalid	on an expected line	
-testsWithStdLib/listPlusAssign.kt	skip	LANGUAGE	
+testsWithStdLib/listPlusAssign.kt	rejects invalid	on an expected line	
 testsWithStdLib/lowPriorityInResolution.kt	accepts valid		
 testsWithStdLib/mapList.kt	accepts valid		
 testsWithStdLib/multiModule/Basic.kt	accepts valid		
@@ -11298,15 +11298,15 @@ testsWithStdLib/pcla/inferenceFromLambdaReturnStatement.kt	accepts valid
 testsWithStdLib/pcla/inferenceFromLambdaReturnType.kt	accepts valid		
 testsWithStdLib/pcla/issue/kt76171.kt	accepts valid		
 testsWithStdLib/pcla/k2StubTypeLeak.kt	accepts valid		
-testsWithStdLib/pcla/resolveUsualCallWithBuilderInference.kt	skip	ALLOW_KOTLIN_PACKAGE	
-testsWithStdLib/pcla/resolveUsualCallWithBuilderInferenceWithRestrictions.kt	skip	ALLOW_KOTLIN_PACKAGE	
+testsWithStdLib/pcla/resolveUsualCallWithBuilderInference.kt	accepts valid		
+testsWithStdLib/pcla/resolveUsualCallWithBuilderInferenceWithRestrictions.kt	accepts valid		
 testsWithStdLib/pcla/typeVariableShouldNotBeFixed.kt	rejects invalid	on an expected line	
-testsWithStdLib/pcla/unsafeAssignment.kt	skip	LANGUAGE	
+testsWithStdLib/pcla/unsafeAssignment.kt	rejects invalid	on an expected line	
 testsWithStdLib/pcla/unsafeAssignmentExtra.kt	rejects invalid	on an expected line	
 testsWithStdLib/pcla/unsafeAssignment_noReport.kt	skip	LANGUAGE	
 testsWithStdLib/pcla/upperBoundViolation.kt	rejects invalid	on an expected line	
 testsWithStdLib/pcla/upperBoundViolation_noReporting.kt	skip	LANGUAGE	
-testsWithStdLib/pcla/useInferenceInformationFromExtension.kt	skip	ALLOW_KOTLIN_PACKAGE	
+testsWithStdLib/pcla/useInferenceInformationFromExtension.kt	accepts valid		
 testsWithStdLib/plusAssignNullable.kt	accepts valid		
 testsWithStdLib/problems.kt	rejects invalid	on an expected line	
 testsWithStdLib/problems/AbstractToolConfig.kt	accepts valid		

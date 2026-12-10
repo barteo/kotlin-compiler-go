@@ -4033,8 +4033,12 @@ func (p *parser) parseWhen() Expr {
 
 // Parenthesized marks x, a safe call a?.b or a?.f() or an index of one,
 // a?.b[i], as written in parentheses (see exprBase.Paren), and an
-// identifier or a member access, which a call then invokes.
+// identifier or a member access, which a call then invokes. Any
+// expression is marked as written in parentheses (exprBase.InParens).
 func Parenthesized(x Expr) {
+	if b, ok := x.(interface{ base() *exprBase }); ok {
+		b.base().InParens = true
+	}
 	switch x := x.(type) {
 	case *Ident:
 		x.Grouped = true

@@ -785,6 +785,12 @@ type Checker struct {
 	// assignTarget is the member an assignment's target is while it is
 	// checked, whose getter isn't called (see protectedGetter).
 	assignTarget *syntax.Member
+	// writtenTargets are the targets of assignments, x = v and x += v,
+	// and of x++ and x--, as written, by the statement, where the checker
+	// rewrites them, as a receiver's property a to this.a: the
+	// parentheses, labels and annotations around them are those of the
+	// targets written (see wrappedTarget).
+	writtenTargets map[any]syntax.Expr
 	// branchArg is set with branchSink for an if or a when that is a
 	// call's argument, whose lambda branches are then the call's
 	// postponed arguments (see branch). lambdaSink is set while the
@@ -1557,6 +1563,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		if !opts.Signatures {
 			c.inferredBoundErrors()
 		}
+		c.wrappedLHSErrors()
 		c.returnValueChecks(!opts.Signatures && opts.Warnings)
 		c.checkNames(!opts.Signatures && opts.Warnings)
 		if !opts.Signatures && opts.Warnings {
@@ -2784,6 +2791,8 @@ func (c *Checker) declareClass(d *syntax.ClassDecl, name string, outer *types.Cl
 	}
 	if d.Value {
 		c.valueClass(d)
+	} else if d.JvmInline {
+		c.jvmInlineNotValue(d)
 	}
 	sym := new(types.ClassSym)
 	*sym = types.ClassSym{Name: name, Methods: map[string][]*types.FunSym{}, Decl: d, Annotation: d.Annotation,
@@ -3270,6 +3279,9 @@ func (c *Checker) resolveFun(d *syntax.FunDecl, owner *types.ClassSym) {
 	}
 	if d.Operator {
 		c.checkOperatorDecl(d, owner, block || d.CompanionRecv != nil)
+	}
+	if d.Suspend {
+		c.suspendTest(d)
 	}
 	if d.Inline {
 		if block {

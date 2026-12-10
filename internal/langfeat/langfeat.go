@@ -69,6 +69,7 @@ const (
 	// types of a value and errors, String | E, and the error-safe call,
 	// x|.f() (experimental, test-only: no flag but -XXLanguage).
 	RichErrors
+	ForbidParenthesizedLhsInAssignments
 	numFeatures
 )
 
@@ -87,6 +88,7 @@ var names = [numFeatures]string{
 	CollectionLiteralsBasedAnnotationResolution:              "CollectionLiteralsBasedAnnotationResolution",
 	StrictEquals:                                             "StrictEquals",
 	RichErrors:                                               "RichErrors",
+	ForbidParenthesizedLhsInAssignments:                      "ForbidParenthesizedLhsInAssignments",
 }
 
 // String is kotlinc's name of the feature.

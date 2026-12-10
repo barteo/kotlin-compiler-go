@@ -2,7 +2,9 @@ package check
 
 import (
 	"slices"
+	"strings"
 
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -59,22 +61,12 @@ func (c *Checker) localWarnings() {
 		if s, ok := n.(*syntax.StringLit); ok && c.u.extraWarnings {
 			c.redundantTemplate(s)
 		}
+		if !c.u.features.On(langfeat.ForbidParenthesizedLhsInAssignments) {
+			if at, x, ok := c.wrappedTarget(n); ok && !c.errorOnLine(syntax.StartPos(x).Line) {
+				c.warnf(at, "WRAPPED_LHS_IN_ASSIGNMENT_WARNING", "Wrapping the left-hand side of assignments in parentheses, labels or annotations is not allowed. This will become an error in a future release. See: https://youtrack.jetbrains.com/issue/KT-70507")
+			}
+		}
 		switch n := n.(type) {
-		case *syntax.Assign:
-			// @A x = v, the annotation on its line, is x's.
-			var at syntax.Pos
-			if as := c.file.Annotated[n]; len(as) > 0 && as[0].P.Line == n.P.Line {
-				at = as[0].P
-			}
-			// Not (l) += v, a call l.plusAssign(v), which assigns
-			// nothing, as (c?.a[0]) += v of a nullable value.
-			if _, call := soleStmt(n.Stmts).(*syntax.ExprStmt); n.Op == syntax.ASSIGN || !call {
-				c.wrappedLHS(n.Target, at)
-			}
-		case *syntax.Unary:
-			if n.Op == syntax.INC || n.Op == syntax.DEC {
-				c.wrappedLHS(n.X, syntax.Pos{})
-			}
 		case *syntax.NotNull:
 			if l, ok := unchecked(n.X).(*syntax.Lambda); ok {
 				switch {
@@ -226,14 +218,40 @@ func (c *Checker) noteMaybeNull(n syntax.Expr, t types.Type) {
 	c.maybeNull[n] = true
 }
 
-// wrappedLHS warns of the target x of an assignment, x = v, x += v or
-// x++, written in parentheses or with annotations, (x) = v or @A x = v,
-// which Kotlin will forbid (WRAPPED_LHS_IN_ASSIGNMENT_WARNING, KT-70507),
-// as kotlinc's FirParenthesizedLhsVariableAssignmentChecker and
-// FirParenthesizedLhsSetOperatorChecker do. annotated is where an
-// annotation of the statement, @A x = v, starts, if it has one. A label,
-// l@ x = v, wraps it too, from the label on.
-func (c *Checker) wrappedLHS(x syntax.Expr, annotated syntax.Pos) {
+// wrappedTarget reports whether n is an assignment, x = v or x += v, or
+// an x++ or x--, whose target x is written in parentheses or with
+// annotations, (x) = v or @A x = v, which Kotlin forbids with
+// ForbidParenthesizedLhsInAssignments and warns of before
+// (WRAPPED_LHS_IN_ASSIGNMENT_WARNING, KT-70507), as kotlinc's
+// FirParenthesizedLhsVariableAssignmentChecker and
+// FirParenthesizedLhsSetOperatorChecker do, and where to report it. A
+// label, l@ x = v, wraps it too, from the label on; an annotation of the
+// statement on its line, @A x = v, from the annotation on. Not (l) += v,
+// a call l.plusAssign(v), which assigns nothing, as (c?.a[0]) += v of a
+// nullable value. It returns the target too.
+func (c *Checker) wrappedTarget(n any) (syntax.Pos, syntax.Expr, bool) {
+	var x syntax.Expr
+	var annotated syntax.Pos
+	switch n := n.(type) {
+	case *syntax.Assign:
+		if as := c.file.Annotated[n]; len(as) > 0 && as[0].P.Line == n.P.Line {
+			annotated = as[0].P
+		}
+		if n.Op != syntax.ASSIGN && callsAssignOp(n.Stmts) {
+			return syntax.Pos{}, nil, false
+		}
+		x = n.Target
+	case *syntax.Unary:
+		if n.Op != syntax.INC && n.Op != syntax.DEC {
+			return syntax.Pos{}, nil, false
+		}
+		x = n.X
+	default:
+		return syntax.Pos{}, nil, false
+	}
+	if w, ok := c.writtenTargets[n]; ok {
+		x = w
+	}
 	x = unchecked(x)
 	at, wrapped := syntax.StartPos(x), annotated.Line > 0
 	if wrapped {
@@ -245,7 +263,7 @@ func (c *Checker) wrappedLHS(x syntax.Expr, annotated syntax.Pos) {
 		}
 		wrapped = true
 	}
-	wrapped = wrapped || c.hasAnnotations(x)
+	wrapped = wrapped || c.hasAnnotations(x) || syntax.InParens(x)
 	switch x := x.(type) {
 	case *syntax.Ident:
 		wrapped = wrapped || x.Grouped
@@ -254,9 +272,63 @@ func (c *Checker) wrappedLHS(x syntax.Expr, annotated syntax.Pos) {
 	case *syntax.Index:
 		wrapped = wrapped || x.Paren
 	}
-	if wrapped && !c.errorOnLine(syntax.StartPos(x).Line) {
-		c.warnf(at, "WRAPPED_LHS_IN_ASSIGNMENT_WARNING", "Wrapping the left-hand side of assignments in parentheses, labels or annotations is not allowed. This will become an error in a future release. See: https://youtrack.jetbrains.com/issue/KT-70507")
+	return at, x, wrapped
+}
+
+// callsAssignOp reports whether stmts, a compound assignment's as the
+// checker rewrites it, call an assignment operator, x.plusAssign(v), or
+// x.get(i).plusAssign(v) after the temporaries of an element's receiver
+// and indices, rather than assign x = x.plus(v) or x.set(i, ...).
+func callsAssignOp(stmts []syntax.Stmt) bool {
+	if len(stmts) == 0 {
+		return false
 	}
+	s, ok := stmts[len(stmts)-1].(*syntax.ExprStmt)
+	if !ok {
+		return false
+	}
+	if len(stmts) == 1 {
+		return true // x.plusAssign(v); x = x.plus(v) is an assignment
+	}
+	call, ok := unchecked(s.X).(*syntax.Call)
+	if !ok {
+		return false
+	}
+	m, ok := call.Fun.(*syntax.Member)
+	return ok && strings.HasSuffix(m.Name, "Assign")
+}
+
+// noteWrittenTarget records x, the target of n, an assignment or an
+// increment, as written (see writtenTargets), before the checker rewrites
+// it; the first time only, as a lambda's body may be checked again.
+func (c *Checker) noteWrittenTarget(n any, x syntax.Expr) {
+	if _, ok := c.writtenTargets[n]; ok {
+		return
+	}
+	if c.writtenTargets == nil {
+		c.writtenTargets = map[any]syntax.Expr{}
+	}
+	c.writtenTargets[n] = x
+}
+
+// wrappedLHSErrors reports the assignments, x = v, and the increments
+// whose targets are wrapped (wrappedTarget) with
+// ForbidParenthesizedLhsInAssignments (WRAPPED_LHS_IN_ASSIGNMENT_ERROR),
+// whatever other errors their lines have. Not x += v, which then only
+// calls x.plusAssign(v), as in K2.
+func (c *Checker) wrappedLHSErrors() {
+	if !c.u.features.On(langfeat.ForbidParenthesizedLhsInAssignments) {
+		return
+	}
+	walkCode(c.file.Decls, func(n any) bool {
+		if a, ok := n.(*syntax.Assign); ok && a.Op != syntax.ASSIGN {
+			return true // x.plusAssign(v) alone (see assign)
+		}
+		if at, _, ok := c.wrappedTarget(n); ok {
+			c.errorf(at, "WRAPPED_LHS_IN_ASSIGNMENT_ERROR", "Wrapping the left-hand side of assignments in parentheses, labels or annotations is not allowed.")
+		}
+		return true
+	})
 }
 
 // soleStmt returns the statement of stmts if it has only one, or nil.
@@ -880,6 +952,10 @@ func (c *Checker) sameLineAnnotations(b *syntax.Block) {
 			if _, index := unchecked(st.Target).(*syntax.Index); st.Op == syntax.ASSIGN && !index {
 				// Not y += 1, nor a[i] = v, a call of set, of which
 				// kotlinc reports the wrapped left-hand side alone.
+				n, op = st, st.P
+			} else if st.Op != syntax.ASSIGN && c.u.features.On(langfeat.ForbidParenthesizedLhsInAssignments) {
+				// Where Kotlin forbids wrapped targets, @A y += 1 is a
+				// call of plusAssign on the annotated y (see assign).
 				n, op = st, st.P
 			}
 		}

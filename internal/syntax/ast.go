@@ -3,6 +3,7 @@ package syntax
 import (
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -679,15 +680,36 @@ func (m *Modifiers) PublishedAPI() *Annotation {
 	return m.Find("property", "PublishedApi")
 }
 
-// Hidden reports whether the declaration is @Deprecated(level = HIDDEN):
-// it is compiled, but invisible to callers.
+// Hidden reports whether the declaration is @Deprecated(level = HIDDEN),
+// or @Deprecated with a @DeprecatedSinceKotlin(hiddenSince = v) whose v
+// the default API version reaches: it is compiled, but invisible to
+// callers.
 func (m *Modifiers) Hidden() bool {
 	a := m.Find("", "Deprecated")
 	if a == nil {
 		return false
 	}
 	arg := a.Arg(2, "level")
-	return arg != nil && len(arg.Toks) > 0 && arg.Toks[len(arg.Toks)-1].Text == "HIDDEN"
+	if arg != nil && len(arg.Toks) > 0 && arg.Toks[len(arg.Toks)-1].Text == "HIDDEN" {
+		return true
+	}
+	since := m.Find("", "DeprecatedSinceKotlin")
+	if since == nil {
+		return false
+	}
+	reached := func(i int, name string) (set, ok bool) {
+		arg := since.Arg(i, name)
+		if arg == nil || len(arg.Toks) != 1 || arg.Toks[0].Kind != STRING {
+			return false, false
+		}
+		v := strings.Trim(arg.Toks[0].Text, `"`)
+		return true, !classfile.LaterThan(v, classfile.DefaultAPIVersion)
+	}
+	if set, ok := reached(0, "warningSince"); set && !ok {
+		return false
+	}
+	_, ok := reached(2, "hiddenSince")
+	return ok
 }
 
 type FunDecl struct {
@@ -1562,7 +1584,27 @@ type exprBase struct {
 	// l@ x = 1, which kotlinc reports on an assignment's target
 	// (WRAPPED_LHS_IN_ASSIGNMENT_WARNING); zero if there is none.
 	LabelP Pos
+	// InParens is set on any expression written in parentheses, (x),
+	// which kotlinc reports on an assignment's target too. See
+	// Parenthesized and InParens.
+	InParens bool
 }
+
+// InParens reports whether x is written in parentheses (see
+// exprBase.InParens).
+func InParens(x Expr) bool {
+	if p, ok := x.(interface{ inParens() bool }); ok {
+		return p.inParens()
+	}
+	return false
+}
+
+func (e *exprBase) inParens() bool  { return e.InParens }
+func (e *exprBase) base() *exprBase { return e }
+
+// ClearInParens marks the expression as not written in parentheses, as
+// the selector of a.(b) in a tree recovered from a syntax error.
+func (e *exprBase) ClearInParens() { e.InParens = false }
 
 // SetLabelPos records that x is written after a label at p that has no
 // effect, l@ x (see exprBase.LabelP).

@@ -1,12 +1,12 @@
 # Kotlin's box tests on kc
 
-The box tests of JetBrains/kotlin v2.5.0-RC2 (`compiler/testData/codegen/box`), each compiled by kc and run: its `box()` must return `"OK"`. `bench/kotlin-tests.sh box` writes this file, and [docs/conformance.md](../../docs/conformance.md) explains it.
+The box tests of JetBrains/kotlin v2.5.0 (`compiler/testData/codegen/box`), each compiled by kc and run: its `box()` must return `"OK"`. `bench/kotlin-tests.sh box` writes this file, and [docs/conformance.md](../../docs/conformance.md) explains it.
 
-Of 7740 test files, 684 are skipped and 7056 run. 7056 pass (100.0%).
+Of 7740 test files, 682 are skipped and 7058 run. 7058 pass (100.0%).
 
 | Result | Tests | Share |
 |:---|---:|---:|
-| pass | 7056 | 100.0% |
+| pass | 7058 | 100.0% |
 | parse/unsupported | 0 | 0.0% |
 | check error | 0 | 0.0% |
 | crash | 0 | 0.0% |
@@ -34,7 +34,6 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | `API_VERSION` | 10 | `delegatedProperty/beforeDeclarationContainerOptimization.kt`, `volatile/volatileBool.kt` |
 | `-Xjava-direct` | 6 | `javaDirect/inheritedInnerClassFromExplicitlyImportedNestedSupertype.kt`, `javaDirect/inheritedNestedClassFromKotlinSupertype.kt` |
 | `LAMBDAS: CLASS` | 4 | `functions/functionNtoString.kt`, `functions/functionNtoStringGeneric.kt` |
-| `ALLOW_KOTLIN_PACKAGE` | 2 | `annotations/intrinsicConstEvaluationInSources.kt`, `package/packageLocalClassNotImportedWithDefaultImport.kt` |
 | `ASSERTIONS_MODE` | 2 | `assert/alwaysDisable.kt`, `assert/alwaysEnable.kt` |
 | `TARGET_BACKEND: WASM_JS` | 1 | `casts/wasmCastMessagesWasmJs.kt` |
 | `needs a JDK before 21` | 1 | `extensionFunctions/kt475.kt` |
@@ -74,7 +73,7 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | evaluate | 57 | 57 | 0 | 0 | 0 | 0 | 0 |
 | dataClasses | 54 | 54 | 0 | 0 | 0 | 0 | 0 |
 | reflection | 54 | 54 | 0 | 0 | 0 | 0 | 0 |
-| annotations | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
+| annotations | 53 | 53 | 0 | 0 | 0 | 0 | 0 |
 | extensionFunctions | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
 | inlineEvaluationOrder | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
 | innerNested | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
@@ -135,12 +134,12 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | constants | 12 | 12 | 0 | 0 | 0 | 0 | 0 |
 | elvis | 12 | 12 | 0 | 0 | 0 | 0 | 0 |
 | lower | 12 | 12 | 0 | 0 | 0 | 0 | 0 |
+| package | 12 | 12 | 0 | 0 | 0 | 0 | 0 |
 | privateConstructors | 12 | 12 | 0 | 0 | 0 | 0 | 0 |
 | collectionLiterals | 11 | 11 | 0 | 0 | 0 | 0 | 0 |
 | inlineArgsInPlace | 11 | 11 | 0 | 0 | 0 | 0 | 0 |
 | lateinit | 11 | 11 | 0 | 0 | 0 | 0 | 0 |
 | nameBasedDestructuring | 11 | 11 | 0 | 0 | 0 | 0 | 0 |
-| package | 11 | 11 | 0 | 0 | 0 | 0 | 0 |
 | arithmetic | 10 | 10 | 0 | 0 | 0 | 0 | 0 |
 | localClass | 10 | 10 | 0 | 0 | 0 | 0 | 0 |
 | destructuringDeclInLambdaParam | 9 | 9 | 0 | 0 | 0 | 0 | 0 |
