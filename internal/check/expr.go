@@ -459,6 +459,20 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 			x.T = want
 			return want
 		}
+		if w := want.Flex().NonNull(); x.Literal && c.annotDefault && c.clAnnotationResolution() && w.IsArray() && clBadNestedLiteral(x, w) {
+			// [[]] as the default value of an Array<String>: resolved by
+			// the expected type, the elements are checked by its
+			// element type, and the inner [] resolves to nothing.
+			et := types.VarargElem(w)
+			for _, a := range x.Args {
+				t := c.value(a, et)
+				if !isArrayLiteral(a) {
+					c.assignable(t, et, a.Pos(), "ARGUMENT_TYPE_MISMATCH")
+				}
+			}
+			x.T = want
+			return want
+		}
 		if w := want.Flex().NonNull(); x.Literal && w.K == types.Class && w.C.Array && w.C.Elem.IsPrimitive() {
 			// [1, 2] where an IntArray is expected: intArrayOf(1, 2).
 			name := strings.TrimPrefix(w.C.KotlinName, "kotlin/")

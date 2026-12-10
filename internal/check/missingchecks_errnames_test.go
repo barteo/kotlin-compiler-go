@@ -50,6 +50,25 @@ annotation class A5(val x: Array<String> = ["a"])
 			"5:ANNOTATION_PARAMETER_DEFAULT_VALUE_MUST_BE_CONSTANT", "5:UNRESOLVED_COLLECTION_LITERAL",
 			"6:ANNOTATION_PARAMETER_DEFAULT_VALUE_MUST_BE_CONSTANT", "6:UNRESOLVED_COLLECTION_LITERAL",
 		}},
+		{"annotation literals of elements that aren't arrays", `
+annotation class IntAnno(vararg val args: Int)
+@Repeatable
+annotation class SAnno(vararg val args: Array<String>)
+annotation class D1(vararg val args: String = [[]])
+annotation class D2(val arg: Array<String> = [[]])
+annotation class D3(val arg: Array<String> = [])
+@IntAnno([1, 2])
+@SAnno([1], ["a"], [])
+@SAnno([[]])
+@SAnno(*[[[]]])
+fun f() = Unit
+`, annot, []string{
+			"10:ANNOTATION_ARGUMENT_MUST_BE_CONST", "10:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "10:UNRESOLVED_COLLECTION_LITERAL",
+			"11:ANNOTATION_ARGUMENT_MUST_BE_CONST", "11:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "11:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "11:UNRESOLVED_COLLECTION_LITERAL",
+			"4:INVALID_TYPE_OF_ANNOTATION_MEMBER", "5:UNRESOLVED_COLLECTION_LITERAL", "6:UNRESOLVED_COLLECTION_LITERAL",
+			"8:ANNOTATION_ARGUMENT_MUST_BE_CONST", "8:UNRESOLVED_COLLECTION_LITERAL",
+			"9:ARGUMENT_TYPE_MISMATCH",
+		}},
 		{"values assigned to expressions that aren't variables", `
 fun foo(): Int = 1
 fun test() {
