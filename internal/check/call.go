@@ -1529,7 +1529,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 					cd.params[j] = markedJavaTypeArg(cl.argType(j, x.Args), cd.params[j], cl.tparams, cd.sub, cd.explicit)
 				}
 				if x.SAM && cd.explicit && x.Ctor == nil {
-					cd.params[j] = flexSamTypeArgs(cl.f.Owner, cd.params[j])
+					cd.params[j] = flexSamTypeArgs(cl.f.Owner, cd.params[j], declaresParamTypes(x.Args[j]))
 				}
 				cd.params[j] = c.nullableUnitResult(cl.argType(j, x.Args), cd.params[j], cd.sub)
 				if l, ok := x.Args[j].(*syntax.Lambda); ok && leftBare(l) {
@@ -5331,4 +5331,19 @@ func (c *Checker) errorArgAmbiguous(x *syntax.Call, cands []callee) bool {
 // hasErrorArg reports whether call x has an argument of an error type.
 func hasErrorArg(x *syntax.Call) bool {
 	return slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { return a != nil && unchecked(a).Type().K == types.Invalid })
+}
+
+// declaresParamTypes reports whether a is a lambda that declares the
+// types of its parameters, at least one.
+func declaresParamTypes(a syntax.Expr) bool {
+	l, ok := a.(*syntax.Lambda)
+	if !ok || len(l.Params) == 0 {
+		return false
+	}
+	for _, p := range l.Params {
+		if p.Type == nil {
+			return false
+		}
+	}
+	return true
 }

@@ -25,7 +25,7 @@ fun arith(a: Int?): Int = a + 1 // ERROR operator '+' cannot be applied to Int? 
 fun incNullable(a: Int?) {
     var x = a
     x++ // ERROR operator '++' cannot be applied to Int?
-    x += 1 // ERROR operator '+=' cannot be applied to Int? and Int
+    x += 1 // x++ narrowed x to Int
     var s: String? = "a"
     s -= "b" // ERROR operator '-=' cannot be applied to String? and String
 }

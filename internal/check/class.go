@@ -390,21 +390,61 @@ func (c *Checker) findCycles() {
 			c.cyclicKeep = map[*syntax.ClassDecl][]types.Type{}
 		}
 		c.cyclicKeep[cd] = keep
-		if !c.u.shadowing {
-			continue
-		}
-		// A cycle through the class path is reported on the supertypes
-		// that lead back, as kotlinc does, before checkSupers breaks it.
-		if c.cyclicAt == nil {
-			c.cyclicAt = map[*syntax.ClassDecl][]syntax.Pos{}
-		}
+		// The supertypes that lead back, or whose outer classes do:
+		// interface T : J.Nested, for J that inherits T.
+		var at []syntax.Pos
 		for _, st := range cd.Supers {
-			if st.Type != nil && st.T.K == types.Class && st.T.C != nil &&
-				(st.T.C == cd.Sym || inherits(st.T.C, cd.Sym, walk, map[*types.ClassSym]bool{})) {
-				c.cyclicAt[cd] = append(c.cyclicAt[cd], st.Type.P)
+			if st.Type == nil || st.T.K != types.Class {
+				continue
+			}
+			for k := st.T.C; k != nil; k = outerClass(k) {
+				if k == cd.Sym || inherits(k, cd.Sym, walk, map[*types.ClassSym]bool{}) {
+					at = append(at, st.Type.P)
+					break
+				}
 			}
 		}
+		if c.u.shadowing {
+			// A cycle through the class path is reported on the supertypes
+			// that lead back, as kotlinc does, before checkSupers breaks it.
+			c.setCyclicAt(cd, at)
+			continue
+		}
+		// kotlinc resolves the supertypes of each file in turn, in the
+		// order of their paths, and reports a cycle only on the classes of
+		// the file that closes it, the last of its classes' files:
+		//
+		//	open class A : B()   // a.kt: no error
+		//	open class B : A()   // b.kt: CYCLIC_INHERITANCE_HIERARCHY
+		path := c.file.Path
+		for k, p := range c.u.classFile {
+			if p > path && k != cd.Sym && inherits(cd.Sym, k, walk, map[*types.ClassSym]bool{}) &&
+				inherits(k, cd.Sym, walk, map[*types.ClassSym]bool{}) {
+				c.setCyclicAt(cd, nil)
+				break
+			}
+		}
+		if _, ok := c.cyclicAt[cd]; ok {
+			continue
+		}
+		// One through Java sources is reported on the supertypes that lead
+		// back, as kotlinc does.
+		kotlinOnly := func(*types.ClassSym) bool { return false }
+		if !inherits(cd.Sym, cd.Sym, kotlinOnly, map[*types.ClassSym]bool{}) {
+			c.setCyclicAt(cd, at)
+		}
 	}
+}
+
+// setCyclicAt sets the positions where class cd's cycle is reported.
+func (c *Checker) setCyclicAt(cd *syntax.ClassDecl, at []syntax.Pos) {
+	if c.cyclicAt == nil {
+		c.cyclicAt = map[*syntax.ClassDecl][]syntax.Pos{}
+	}
+	if at == nil {
+		at = []syntax.Pos{}
+	}
+	c.cyclicAt[cd] = at
 }
 
 // cyclicSuper drops the errors of supertype st of class cd that a cycle
@@ -466,8 +506,8 @@ func (c *Checker) cyclicAlias(cd *syntax.ClassDecl, walk func(*types.ClassSym) b
 // arguments.
 func (c *Checker) checkSupers() {
 	for _, cd := range c.cyclic {
-		at := c.cyclicAt[cd]
-		if len(at) == 0 {
+		at, ok := c.cyclicAt[cd]
+		if !ok {
 			at = []syntax.Pos{cd.P}
 		}
 		for _, p := range at {

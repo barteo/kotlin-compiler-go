@@ -5294,7 +5294,28 @@ func (c *Checker) javaProperty1(x *syntax.Member, rt types.Type, all bool) (type
 	if annotElem && x.Getter.Name == x.Name {
 		return c.kclassOfJava(sub.Apply(x.Getter.Ret)), true // a Class element is a KClass
 	}
-	return sub.Apply(x.Getter.Ret), true
+	return notRaw(sub).Apply(x.Getter.Ret), true
+}
+
+// notRaw returns sub, a raw type's members' substitution among them,
+// with its parameters still their erasures but the members' other
+// generic types as declared, as K2 types a raw type's synthetic
+// properties: generic.foo is the List<String> of getFoo(), whose call
+// is a raw List.
+func notRaw(sub types.Subst) types.Subst {
+	raw := false
+	for _, a := range sub {
+		raw = raw || a.Raw
+	}
+	if !raw {
+		return sub
+	}
+	out := make(types.Subst, len(sub))
+	for p, a := range sub {
+		a.Raw = false
+		out[p] = a
+	}
+	return out
 }
 
 // javaDeclTargets are the targets kotlinc gives a Java annotation class

@@ -2289,6 +2289,15 @@ func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 		// An operator extension of a nullable receiver: Int?.inc().
 		return result(c.incDecOp(u, t, keep))
 	}
+	if nn := t.NonNull(); t.K != types.Invalid && !t.P && t.N && (nn.IsNumeric() || nn == types.CharType) {
+		// ++x of an Int?: K2 calls Int's inc() unsafely, and assigns its
+		// Int to x, which is then smart cast to it.
+		c.errorf(u.P, "UNSAFE_CALL", "operator '%s' cannot be applied to %s", u.Op, t)
+		if id, ok := u.X.(*syntax.Ident); ok && id.Sym != nil && mutable && id.Sym.Kind == types.Local {
+			c.assignedVar(id.Sym, nn, false)
+		}
+		return types.InvalidType
+	}
 	if t.K != types.Invalid && !t.Flex().IsNumeric() && t.Flex() != types.CharType {
 		c.errorf(u.P, "UNRESOLVED_REFERENCE", "operator '%s' cannot be applied to %s", u.Op, t)
 		return types.InvalidType

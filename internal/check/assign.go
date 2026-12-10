@@ -781,8 +781,10 @@ func (a *assignment) assign(v *types.VarSym, p syntax.Pos, s *daState) {
 		a.c.errorf(p, "VAL_REASSIGNMENT", "val cannot be reassigned")
 	case !v.Mutable && a.lambdas > a.depth[v] && v.Kind == types.Prop:
 		a.c.errorf(p, "CAPTURED_MEMBER_VAL_INITIALIZATION", "initialization of captured member values is prohibited because of possible reassignments")
+		return // as kotlinc, it doesn't count for the assignments after
 	case !v.Mutable && a.lambdas > a.depth[v]:
 		a.c.errorf(p, "CAPTURED_VAL_INITIALIZATION", "captured values cannot be initialized because of possible reassignments")
+		return
 	case !v.Mutable && v.Kind == types.Prop && a.notInlined():
 		// The lambda's contract says it runs once, but in its own
 		// method, which can't assign the class's final field.

@@ -137,6 +137,9 @@ type Universe struct {
 	// aliasFile is the checker of the file that declares each typealias,
 	// which resolves its right side in the file's scope.
 	aliasFile map[*types.AliasSym]*Checker
+	// classFile is the path of the file that declares each class, for
+	// findCycles.
+	classFile map[*types.ClassSym]string
 	// aliasStack is the typealiases being resolved, innermost last: an
 	// alias that expands to itself is a cycle of all those after it.
 	aliasStack []*types.AliasSym
@@ -370,7 +373,8 @@ type Checker struct {
 	renamed map[string]bool
 	cyclic  []*syntax.ClassDecl // classes that inherit from themselves
 	// cyclicAt are, for a class of cyclic whose cycle goes through the
-	// class path, the supertypes that lead back to it.
+	// class path, Java sources or other files, the supertypes it is
+	// reported on (see findCycles).
 	cyclicAt map[*syntax.ClassDecl][]syntax.Pos
 	// delegatedClasses are the classes, not interfaces, that supertypes
 	// delegate to (DELEGATION_NOT_TO_INTERFACE), which aren't supertypes
@@ -1761,6 +1765,14 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 	for _, c := range checkers {
 		c.resolveAnnotationTargets()
 		c.unresolvedAnnotationTargets()
+	}
+	for _, c := range checkers {
+		for _, cd := range c.classes {
+			if c.u.classFile == nil {
+				c.u.classFile = map[*types.ClassSym]string{}
+			}
+			c.u.classFile[cd.Sym] = c.file.Path
+		}
 	}
 	for _, c := range checkers {
 		c.findCycles()
