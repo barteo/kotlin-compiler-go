@@ -16,8 +16,6 @@ import (
 // body-checking phase, except for Java classes, which are loaded on demand.
 type Universe struct {
 	Pkgs map[string]*Package // by dotted name; "" is the default package
-	// probe is Options.Probe.
-	probe *Probe
 	// only is Options.Only, and late is set for the parallel phase of a
 	// check of only some files (lazily).
 	only map[*syntax.File]bool
@@ -47,35 +45,13 @@ type Universe struct {
 	// of the class path, which it takes the place of: see
 	// classTable.shadow.
 	shadowing bool
-	// partial is Options.Signatures: a class type with an argument that
-	// doesn't resolve keeps its class, Map<String, Unresolved>, as FIR
-	// has it, rather than being an error type as a whole.
-	partial bool
-	// jvmTarget is Options.JVMTarget, set to 52 if it was 0.
-	jvmTarget int
-	// noJVMTarget is Options.NoJVMTarget.
-	noJVMTarget bool
-	// extraWarnings is Options.ExtraWarnings and experimentalWarnings
-	// Options.ExperimentalWarnings.
-	extraWarnings, experimentalWarnings bool
 	// optInValues maps each @OptIn, a *syntax.Annotation, to its checked
 	// arguments, a []syntax.AnnotationValue, which class files don't
 	// keep, for the opt-in pass. The files' checks store them in parallel.
 	optInValues sync.Map
-	// explicitAPI is Options.ExplicitAPI and explicitReturnTypes
-	// Options.ExplicitReturnTypes.
-	explicitAPI, explicitReturnTypes APIMode
-	// notMultiplatform is Options.NotMultiplatform.
-	notMultiplatform bool
-	// jvmExposeBoxed is Options.JvmExposeBoxed.
-	jvmExposeBoxed bool
-	// kotlinPackage is Options.KotlinPackage.
-	kotlinPackage bool
 	// nonError is kotlin.NonError of rich errors: see nonErrorClass.
 	nonError     *types.ClassSym
 	nonErrorOnce sync.Once
-	// features is Options.Features.
-	features langfeat.Set
 	// eqBounds caches each class's equality bound (see classBound), and
 	// eqBoundDiags holds the errors of each @EqualityBound, found as its
 	// bound is resolved, for the annotation's checks.
@@ -92,20 +68,10 @@ type Universe struct {
 	// rvContracts are the returnsResultOf and returnsParameter effects of
 	// the contracts of the functions with these bodies.
 	rvContracts map[*syntax.Block]*rvContract
-	// ambiguous are Options.Ambiguous.
-	ambiguous map[any]bool
 	// noReflection is set if kotlin-reflect isn't on the class path,
 	// whose ReflectionFactoryImpl the standard library's reflection uses
 	// if it is.
 	noReflection bool
-	// noJVMDefault is Library.NoJVMDefault, and jvmDefaultCompat
-	// Library.JVMDefaultCompat.
-	noJVMDefault, jvmDefaultCompat bool
-	// parcelize is Library.Parcelize, and serialization
-	// Library.Serialization, and compose Library.Compose.
-	parcelize, serialization, compose bool
-	// metro is Library.MetroPlan.
-	metro *MetroPlan
 	// parcelSealed is parcelizeSealed's, with parcelize.
 	parcelSealed map[string]bool
 	// metaSerial is metaSerializable's, with serialization.
@@ -118,9 +84,6 @@ type Universe struct {
 	// Library.OptIns, for the checks of optin.go.
 	typeUses sync.Map
 	optIns   []string
-	// module ends the JVM names of internal members: $ and the module's
-	// name.
-	module string
 	// aliasFile is the checker of the file that declares each typealias,
 	// which resolves its right side in the file's scope.
 	aliasFile map[*types.AliasSym]*Checker
@@ -135,14 +98,56 @@ type Universe struct {
 	rec Recorder
 	// lookups is rec if it records lookups (see lookups.go).
 	lookups LookupRecorder
-
 	// typeAnnots holds the annotated *syntax.TypeRefs noted, and
 	// typeAnnotsDone those checked, for typeannot.go.
 	typeAnnots, typeAnnotsDone sync.Map
-
 	// conflicted holds the declarations that conflicts reported as
 	// conflicting overloads, whose JVM signature clashes then aren't.
 	conflicted map[any]bool
+
+	config // the options of the compilation
+}
+
+// config holds the options of a compilation, copied from Options and
+// Library, which don't change once checking begins.
+type config struct {
+	// probe is Options.Probe.
+	probe *Probe
+	// partial is Options.Signatures: a class type with an argument that
+	// doesn't resolve keeps its class, Map<String, Unresolved>, as FIR
+	// has it, rather than being an error type as a whole.
+	partial bool
+	// jvmTarget is Options.JVMTarget, set to 52 if it was 0.
+	jvmTarget int
+	// noJVMTarget is Options.NoJVMTarget.
+	noJVMTarget bool
+	// extraWarnings is Options.ExtraWarnings and experimentalWarnings
+	// Options.ExperimentalWarnings.
+	extraWarnings, experimentalWarnings bool
+	// explicitAPI is Options.ExplicitAPI and explicitReturnTypes
+	// Options.ExplicitReturnTypes.
+	explicitAPI, explicitReturnTypes APIMode
+	// notMultiplatform is Options.NotMultiplatform.
+	notMultiplatform bool
+	// jvmExposeBoxed is Options.JvmExposeBoxed.
+	jvmExposeBoxed bool
+	// kotlinPackage is Options.KotlinPackage.
+	kotlinPackage bool
+	// features is Options.Features.
+	features langfeat.Set
+	// ambiguous are Options.Ambiguous.
+	ambiguous map[any]bool
+	// noJVMDefault is Library.NoJVMDefault, and jvmDefaultCompat
+	// Library.JVMDefaultCompat.
+	noJVMDefault, jvmDefaultCompat bool
+	// parcelize is Library.Parcelize, and serialization
+	// Library.Serialization, and compose Library.Compose.
+	parcelize, serialization, compose bool
+	// metro is Library.MetroPlan.
+	metro *MetroPlan
+	// module ends the JVM names of internal members: $ and the module's
+	// name.
+	module string
 }
 
 // Package holds the top-level declarations of one package of the program.

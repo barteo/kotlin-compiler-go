@@ -20,11 +20,13 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 		w.t = lib.t.private()
 		lib = &w
 	}
-	u := &Universe{ctx: ctx, rec: rec, Pkgs: map[string]*Package{}, prefixes: map[string]bool{}, ext: lib.t, module: types.ModuleSuffix(lib.Module),
-		aliasFile: map[*types.AliasSym]*Checker{}, noJVMDefault: lib.NoJVMDefault, jvmDefaultCompat: lib.JVMDefaultCompat, parcelize: lib.Parcelize, serialization: lib.Serialization,
-		compose: lib.Compose, serialInterfaces: map[*syntax.ClassDecl]bool{}, optIns: lib.OptIns, metro: lib.MetroPlan, partial: opts.Signatures,
-		extraWarnings: opts.ExtraWarnings, experimentalWarnings: opts.ExperimentalWarnings,
-		explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, jvmExposeBoxed: opts.JvmExposeBoxed, kotlinPackage: opts.KotlinPackage, features: opts.Features, returnValues: opts.ReturnValues, jvmTarget: max(int(opts.JVMTarget), 52), noJVMTarget: opts.NoJVMTarget}
+	u := &Universe{ctx: ctx, rec: rec, Pkgs: map[string]*Package{}, prefixes: map[string]bool{}, ext: lib.t,
+		aliasFile: map[*types.AliasSym]*Checker{}, serialInterfaces: map[*syntax.ClassDecl]bool{}, optIns: lib.OptIns, returnValues: opts.ReturnValues,
+		config: config{module: types.ModuleSuffix(lib.Module), noJVMDefault: lib.NoJVMDefault, jvmDefaultCompat: lib.JVMDefaultCompat,
+			parcelize: lib.Parcelize, serialization: lib.Serialization, compose: lib.Compose, metro: lib.MetroPlan, partial: opts.Signatures,
+			extraWarnings: opts.ExtraWarnings, experimentalWarnings: opts.ExperimentalWarnings,
+			explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, jvmExposeBoxed: opts.JvmExposeBoxed,
+			kotlinPackage: opts.KotlinPackage, features: opts.Features, jvmTarget: max(int(opts.JVMTarget), 52), noJVMTarget: opts.NoJVMTarget}}
 	u.lookups, _ = rec.(LookupRecorder)
 	if o, ok := rec.(lookupOptOut); ok && !o.RecordsLookups() {
 		u.lookups = nil
@@ -38,11 +40,12 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 	u.noReflection = u.ext.class("kotlin/reflect/jvm/internal/ReflectionFactoryImpl") == nil
 	checkers := make([]*Checker, len(files))
 	for i, f := range files {
-		checkers[i] = &Checker{u: u, file: f, done: map[any]bool{}, checked: map[*syntax.Lambda]types.Type{},
-			jumps:    map[*syntax.Lambda]inlineJumps{},
-			varSites: map[*types.VarSym]varSite{}, concurrent: map[varFrame]bool{}, nestedAssigns: map[*types.VarSym][]types.Type{}, frameAssigns: map[varFrame][]types.Type{}, assignsMemo: map[any][]string{},
-			classCache: map[string]classifier{}, starCache: map[string][]classifier{}, funCache: map[funKey][]*types.FunSym{},
-			levelCache: map[levelKey][][]*types.FunSym{}}
+		checkers[i] = &Checker{u: u, file: f, done: map[any]bool{},
+			lambdaNotes: lambdaNotes{checked: map[*syntax.Lambda]types.Type{}, jumps: map[*syntax.Lambda]inlineJumps{}},
+			flowVars: flowVars{varSites: map[*types.VarSym]varSite{}, concurrent: map[varFrame]bool{}, nestedAssigns: map[*types.VarSym][]types.Type{},
+				frameAssigns: map[varFrame][]types.Type{}, assignsMemo: map[any][]string{}},
+			lookupCaches: lookupCaches{classCache: map[string]classifier{}, starCache: map[string][]classifier{}, funCache: map[funKey][]*types.FunSym{},
+				levelCache: map[levelKey][][]*types.FunSym{}}}
 	}
 	unaliasAnnotations(files)
 	inheritDefaults(files)
