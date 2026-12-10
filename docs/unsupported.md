@@ -451,11 +451,8 @@ own tests.
   declared, also those of a library's class, whose companion object's
   member of the name comes first, and a companion extension is left out
   of resolution. The checks differ
-  from `kotlinc`'s in these shapes:
-  - A companion block member's modifiers `abstract`, `open` and
-    `override` aren't reported.
-  - Type arguments on a companion extension's receiver at a call
-    (`C<String>.f()`) aren't reported.
+  from `kotlinc`'s in this shape: a companion block member's modifiers
+  `abstract`, `open` and `override` aren't reported.
 
   Strict equality (`-XXLanguage:+StrictEquals`) is checked and compiled
   as `kotlinc` 2.5 does: `@EqualityBound(X::class)` on the parameter of
