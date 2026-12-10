@@ -65,6 +65,39 @@ func TestCompanionErrorNames(t *testing.T) {
 		// has no invoke operator for a call by its name. Where its
 		// constructors can't be called, a class of the name further out
 		// is, else the constructor is invisible.
+		// A companion block's member and a companion extension take no
+		// receiver: type arguments or a ? on the left side of a
+		// reference to one are an error, an outer class's too.
+		{"block member references with type arguments", `
+class G<A> {
+    companion { fun foo() { } }
+    inner class Inner {
+        companion { fun bar() { } }
+    }
+    fun test() {
+        Inner::bar
+        G<Int>.Inner::bar
+    }
+}
+class NG
+companion fun NG.ext() { }
+typealias TAtoNG = NG?
+fun test() {
+    G::foo
+    G<*>::foo
+    G?::foo
+    NG::ext
+    NG?::ext
+    TAtoNG::ext
+    G<Int, Int>::foo
+}
+`, []string{
+			"17:INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_ERROR",
+			"18:WRONG_NUMBER_OF_TYPE_ARGUMENTS", // G?::foo: the type G misses its argument
+			"20:INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_ERROR",
+			"22:WRONG_NUMBER_OF_TYPE_ARGUMENTS",
+			"9:INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_ERROR",
+		}},
 		{"hidden invoke gives way", `
 class C2
 

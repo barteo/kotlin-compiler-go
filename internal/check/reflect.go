@@ -451,6 +451,15 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			c.bindRef(r, c.value(obj, noWant))
 			r.BoundExpr = obj
 			recv = func() syntax.Expr { return ident(r.Bound.Name) }
+		case staticBlock:
+			// C::f of a companion block's member or a companion
+			// extension, which takes no receiver: the class needs no
+			// type arguments.
+			args := make([]types.Arg, len(st.cls.TypeParams))
+			for i := range args {
+				args[i] = types.Arg{V: types.Star}
+			}
+			recvType, static = types.GenericType(st.cls, args), st.cls
 		default:
 			// E::valueOf, J::staticMethod.
 			recvType = c.classLitType(&syntax.TypeRef{P: st.namePos(), Name: st.name}, true).NonNull()
