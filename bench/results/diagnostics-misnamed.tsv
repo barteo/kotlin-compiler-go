@@ -244,9 +244,6 @@ tests/collectionLiterals/userTypes/testsWithId.kt	testsWithId.kt:49	NULL_FOR_NON
 tests/collectionLiterals/withPcla/withVariable.kt	withVariable.kt:115	CANNOT_INFER_PARAMETER_TYPE	missed
 tests/collectionLiterals/withPcla/withVariable.kt	withVariable.kt:115	CANNOT_INFER_PARAMETER_TYPE	missed
 tests/collectionLiterals/withPcla/withVariable.kt	withVariable.kt:115	CANNOT_INFER_PARAMETER_TYPE	missed
-tests/collectionLiterals/withPcla/withVariableWithDUB.kt	withVariableWithDUB.kt:25	UNRESOLVED_COLLECTION_LITERAL	ASSIGNMENT_TYPE_MISMATCH
-tests/collectionLiterals/withPcla/withVariableWithDUB.kt	withVariableWithDUB.kt:29	UNRESOLVED_COLLECTION_LITERAL	ARGUMENT_TYPE_MISMATCH,ASSIGNMENT_TYPE_MISMATCH
-tests/collectionLiterals/withPcla/withVariableWithDUB.kt	withVariableWithDUB.kt:39	ARGUMENT_TYPE_MISMATCH	missed
 tests/companionBlocks/callableReferences.kt	callableReferences.kt:23	INAPPLICABLE_CANDIDATE	FUNCTION_EXPECTED
 tests/companionBlocks/callableReferences.kt	callableReferences.kt:24	INAPPLICABLE_CANDIDATE	FUNCTION_EXPECTED
 tests/companionBlocks/callableReferences.kt	callableReferences.kt:25	INAPPLICABLE_CANDIDATE	UNRESOLVED_REFERENCE

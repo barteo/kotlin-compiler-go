@@ -178,8 +178,21 @@ func (c *Checker) collectionLiteral(x *syntax.Call, want types.Type, sink *syste
 			c.clPlan, planned = plan, true
 		}
 	}
+	var stub *clPlan
+	if !planned {
+		if stub = c.clStubPlan(x, want); stub != nil {
+			c.clPlan, planned = stub, true
+		}
+	}
 	n := len(c.errs)
 	t := c.collectionLiteral1(x, want, sink)
+	if w := stub; w != nil && w.cls != nil && w.want.K != types.TypeVar && t.K != types.Invalid &&
+		!c.subtype(t, w.want) && c.clElementMismatches(x, w.want, n) {
+		// Its elements that don't fit the builder variable's bound:
+		// x = ["!"] for a Z : Set<Int>.
+		x.T = w.want
+		return w.want
+	}
 	if !planned && sink == nil && t.K != types.Invalid && want.K != types.Invalid && !want.HasVars() &&
 		!c.subtype(t, want) && c.clElementMismatches(x, want, n) {
 		x.T = want
@@ -368,6 +381,65 @@ func (c *Checker) collectionLiteral1(x *syntax.Call, want types.Type, sink *syst
 	}
 	x.Fun = clCallee("kotlin.collections.listOf", x.P)
 	return c.call(x, callWant, sink)
+}
+
+// clStubPlan returns the plan of collection literal x where want, a
+// variable a builder's lambda infers (see stubInference), is expected,
+// as kotlinc resolves a literal by a PCLA variable: by the classes its
+// constraints so far and its declared bounds give, x = [] of a
+// Box<Z>.x for Z : Set<Int> calls setOf. The literal's call then
+// constrains the variable as other calls do. It returns nil if want
+// isn't such a variable.
+func (c *Checker) clStubPlan(x *syntax.Call, want types.Type) *clPlan {
+	w := want.NonNull()
+	r := c.stub(w)
+	if r == nil {
+		return nil
+	}
+	saved := c.stubs
+	c.stubs = nil
+	trial, _ := r.buildShared(saved)
+	c.stubs = saved
+	tv := trial.byVar[w.Param()]
+	if tv == nil {
+		return nil
+	}
+	plan := &clPlan{x: x, by: want, want: want, tv: true}
+	// The literal's call is checked against the variable's declared
+	// bound, where it has one without variables, as the bound gives the
+	// call's own variables their types in kotlinc's shared system:
+	// x = ["!"] reports "!" for a Z : Set<Int>.
+	var bound types.Type
+	for _, b := range tv.v.Bounds {
+		b = trial.apply(b)
+		if b.Has(func(u types.Type) bool { return u.K == types.TypeVar }) || b.K == types.Any {
+			continue
+		}
+		if bound.K != types.Invalid {
+			bound = types.InvalidType
+			break
+		}
+		bound = b
+	}
+	switch classes := c.clAtomClasses(trial, tv); len(classes) {
+	case 1:
+		plan.cls = classes[0]
+		if bound.K != types.Invalid && want.K == types.TypeVar && !want.N {
+			plan.want = bound
+		}
+	case 0:
+		if list := c.clListType(); list.K != types.Invalid {
+			lon := types.GenericType(list.C, []types.Arg{{T: types.NothingType}})
+			if bound.K != types.Invalid && !c.subtype(lon, bound) {
+				plan.unresolved = true
+			} else if trial.sub(lon, w); !trial.ok {
+				plan.unresolved = true
+			}
+		}
+	default:
+		plan.ambiguous, plan.classes = true, classes
+	}
+	return plan
 }
 
 // clUnresolved checks the elements of collection literal x, which

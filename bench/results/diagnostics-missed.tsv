@@ -15,7 +15,6 @@ tests/collectionLiterals/userTypes/intersectionExpectedTypes.kt	intersectionExpe
 tests/collectionLiterals/withPcla/withVariable.kt	withVariable.kt:115	CANNOT_INFER_PARAMETER_TYPE	missing-check
 tests/collectionLiterals/withPcla/withVariable.kt	withVariable.kt:115	CANNOT_INFER_PARAMETER_TYPE	missing-check
 tests/collectionLiterals/withPcla/withVariable.kt	withVariable.kt:115	CANNOT_INFER_PARAMETER_TYPE	missing-check
-tests/collectionLiterals/withPcla/withVariableWithDUB.kt	withVariableWithDUB.kt:39	ARGUMENT_TYPE_MISMATCH	missing-check
 tests/companionBlocks/danglingModifierInsideCompanionBlock.kt	danglingModifierInsideCompanionBlock.kt:19	UNRESOLVED_REFERENCE	syntax-error
 tests/contextParameters/specificity/generics.kt	generics.kt:93	ARGUMENT_TYPE_MISMATCH	missing-check
 tests/dynamicTypes/withInvisibleSynthesized.kt	k.kt:9	ARGUMENT_PASSED_TWICE	nearby

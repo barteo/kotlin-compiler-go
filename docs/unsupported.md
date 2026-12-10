@@ -428,9 +428,6 @@ own tests.
   - A callable reference in a literal, passed to overloads whose
     parameter is a type variable bounded by a function type or a fun
     interface, isn't resolved by that bound.
-  - A builder's variable with a declared upper bound
-    (`withPcla/withVariableWithDUB.kt`) doesn't bound the literals
-    passed for it.
 
   Companion blocks and companion extensions (`-Xcompanion-blocks`,
   `-Xcompanion-blocks-and-extensions`, or `-XXLanguage:+CompanionBlocks`
