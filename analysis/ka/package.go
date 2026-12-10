@@ -83,7 +83,9 @@ func (l *library) pkg(pkg string) *Package {
 		if data, err := l.cp.Resource(dir + "/" + pkg[strings.LastIndexByte(pkg, '.')+1:] + ".kotlin_builtins"); err == nil {
 			if bs, err := kmeta.ReadBuiltins(data); err == nil {
 				for _, c := range bs.Classes {
-					if !strings.Contains(c.Name[len(dir)+1:], ".") {
+					// A file lists classes of other packages too: each
+					// lists kotlin/Cloneable.
+					if rest, ok := strings.CutPrefix(c.Name, dir+"/"); ok && !strings.ContainsAny(rest, "./") {
 						p.Classes = append(p.Classes, c.Name)
 					}
 				}
