@@ -415,9 +415,14 @@ extension property of a lambda's receiver. So do
 (KT-89822) and `jvmRecord/companionBlockMembers` (KT-89457), which
 `kotlinc` 2.5.0 compiles, the record class running as `kc`'s. The
 self-check below puts all 145 such tests the harness runs in the
-category their marks say. `suspendAndSamWithAnonymFun`
-(KT-86325), which crashes `kotlinc` 2.5.0's frontend, is skipped
-(`frontendCrash`). Two `FIR2IR` tests that mark no error count
+category their marks say. The four that mark no error and have a
+`.fail` file, in which the test infrastructure records the exception
+`kotlinc`'s frontend throws on them, are skipped (`hasMarkup`):
+`suspendAndSamWithAnonymFun` (KT-86325), `withDisabledCL` and
+`outerTypeVariableInExpectedType` (KT-81777), a lambda in an array
+literal with collection literals off, and `lambdaInCallInAnnotation`.
+`kotlinc` 2.5.0 crashes on them, so they say neither that it accepts the
+code nor that it rejects it. Two `FIR2IR` tests that mark no error count
 as valid too (`backendCrash`):
 `nullableTypes/nullAssertOnTypeWithNullableUpperBound` and
 `safeCallOnTypeWithNullableUpperBound` are valid to the frontend, and

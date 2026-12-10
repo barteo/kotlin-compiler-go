@@ -89,21 +89,31 @@ func diagSkip(t *test) string {
 	if r := foreignSkip(t); r != "" {
 		return r
 	}
-	if frontendCrash[t.path] {
+	if t.fails && !t.hasMarkup() {
 		return "kotlinc crashes"
 	}
 	return ""
 }
 
-// frontendCrash are the tests that stop at FRONTEND by their
-// RUN_PIPELINE_TILL but mark no error, because kotlinc's frontend crashes
-// on them (the test has a .fail file): they say neither that kotlinc
-// accepts the code nor that it rejects it. kotlinc 2.5.0 throws
-// "anonymous function ... not analyzed" for an anonymous function a
-// lambda returns, for overloads that EagerLambdaAnalysis chooses between
-// (KT-86325).
-var frontendCrash = map[string]bool{
-	"tests/callResolution/eagerLambdaAnalysis/suspendAndSamWithAnonymFun.kt": true,
+// hasMarkup reports whether any of t's files marks a diagnostic. A test
+// with a .fail file (t.fails) that marks none stops at FRONTEND by its
+// RUN_PIPELINE_TILL because kotlinc's frontend crashes on it: it says
+// neither that kotlinc accepts the code nor that it rejects it. kotlinc
+// 2.5.0 throws "anonymous function ... not analyzed" for an anonymous
+// function a lambda returns, for overloads that EagerLambdaAnalysis
+// chooses between (KT-86325), and for a lambda in an array literal with
+// collection literals off (KT-81777), and "flow ... not initialized" for
+// a lambda in a call in an annotation. A .fail test that marks errors is
+// run: its marks are those kotlinc reports before it crashes.
+func (t *test) hasMarkup() bool {
+	for _, m := range t.modules {
+		for _, f := range m.files {
+			if strings.Contains(f.text, "<!") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // isDisabledVariant reports whether t is the .disabled.kt variant of a
