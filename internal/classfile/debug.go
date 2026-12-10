@@ -196,10 +196,16 @@ func (c *Code) appendVars(vars []byte) ([]byte, int) {
 	if c.hasThis && n > 0 && !slices.ContainsFunc(vs, func(v localVar) bool { return v.slot == 0 }) {
 		vs = append([]localVar{{start: 0, end: n, slot: 0, name: "this"}}, vs...)
 	}
+	thisDesc := "" // "L" + c.class + ";", built once if needed
 	for _, v := range vs {
-		desc := "L" + c.class + ";"
+		var desc string
 		if v.slot < len(c.descs) && c.descs[v.slot] != "" {
 			desc = c.descs[v.slot]
+		} else {
+			if thisDesc == "" {
+				thisDesc = "L" + c.class + ";"
+			}
+			desc = thisDesc
 		}
 		end := v.end
 		if end < 0 || end > n {
