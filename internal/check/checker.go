@@ -779,6 +779,11 @@ type checking struct {
 	// resolves (see clPlan), if it is passed for a parameter whose type
 	// has the call's variables.
 	clPlan *clPlan
+	// clOuter are the types of the other branches of the if or when
+	// whose branch the if or when being checked is, and of those it is a
+	// branch of, which its collection literal branches take their class
+	// from too (see clBranchFor).
+	clOuter []types.Type
 	// providing is the provideDelegate call of a delegate whose type is
 	// inferred with its operators, while it is checked: its type
 	// arguments' bounds are only warned of, as K2 does
@@ -885,6 +890,10 @@ type checking struct {
 	// checks with the tail system it makes, which still has the outer
 	// call's variables: see tailWantReady.
 	tailWant tailWant
+	// lambdasSunk is set while the lambdas of a call that is an argument
+	// of another run, before its system is merged into the other's: a
+	// collection literal they end with may wait for it (see clTailPlan).
+	lambdasSunk bool
 	// boundTail is the lambda that ends a lambda whose result type is
 	// only expected as a bound or a hint: its own result is then only a
 	// bound too (see lambdaWant.boundRet).

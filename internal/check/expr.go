@@ -459,6 +459,20 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 			x.T = want
 			return want
 		}
+		if w := want.Flex().NonNull(); x.Literal && c.annotDefault && c.clAnnotationResolution() && w.IsArray() && clBadNestedLiteral(x, w) {
+			// [[]] as the default value of an Array<String>: resolved by
+			// the expected type, the elements are checked by its
+			// element type, and the inner [] resolves to nothing.
+			et := types.VarargElem(w)
+			for _, a := range x.Args {
+				t := c.value(a, et)
+				if !isArrayLiteral(a) {
+					c.assignable(t, et, a.Pos(), "ARGUMENT_TYPE_MISMATCH")
+				}
+			}
+			x.T = want
+			return want
+		}
 		if w := want.Flex().NonNull(); x.Literal && w.K == types.Class && w.C.Array && w.C.Elem.IsPrimitive() {
 			// [1, 2] where an IntArray is expected: intArrayOf(1, 2).
 			name := strings.TrimPrefix(w.C.KotlinName, "kotlin/")
@@ -6007,6 +6021,14 @@ func deprecatedConversion(from types.Type, b types.Builtin) string {
 	return ""
 }
 
+// deferredBranch is a branch of a when checked after the others (see
+// clDeep): its index among the branches' types, that of its exit, and
+// the smart casts its conditions and the branches before give.
+type deferredBranch struct {
+	at, exit int
+	narrows  []narrow
+}
+
 // bareEmpty reports whether b is an empty branch without braces.
 func bareEmpty(b *syntax.Block) bool {
 	return len(b.Stmts) == 0 && b.End == (syntax.Pos{})
@@ -6014,6 +6036,7 @@ func bareEmpty(b *syntax.Block) bool {
 
 func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Type {
 	sink := c.takeBranchSink()
+	outer := c.takeCLOuter()
 	defer c.sinkLambdas(sink != nil && c.branchArg)()
 	c.value(x.Cond, types.BoolType)
 	c.wantBool(x.Cond)
@@ -6041,9 +6064,14 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 	defer func() { c.merge(vars, exits) }()
 	var pending []pendingBranch
 	// A collection literal without an expected type takes its class from
-	// the other branch's type, which is checked first.
-	thenCL, elseCL := c.clBranch(x.Then), c.clBranch(x.Else)
-	deferThen := want.K == types.Invalid && sink == nil && thenCL != nil && x.Else != nil && elseCL == nil
+	// the other branch's type, which is checked first, and from those of
+	// the ifs and whens this one is a branch of: so do the literals of an
+	// if or a when that is a branch (see clDeep).
+	clOK := want.K == types.Invalid && sink == nil && x.Else != nil
+	thenDeep, elseDeep := clOK && c.clDeep(x.Then), clOK && c.clDeep(x.Else)
+	// Of two literals, one that nothing infers the elements of, as [[]],
+	// is checked second: if (c) [[]] else [[1]] is a List<List<Int>>.
+	deferThen := thenDeep && (!elseDeep || c.clVacant(x.Then) && !c.clVacant(x.Else))
 	thenT := types.NothingType
 	var thenExit *branchExit
 	if deferThen {
@@ -6052,7 +6080,11 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 		c.push()
 		c.scope.narrows = whenTrue
 		exits = append(exits, c.watchExit(vars))
+		if thenDeep {
+			c.clBranchFor(x.Then, outer)
+		}
 		thenT = c.ifBranch(x.Then, want, valueUsed, sink == nil, &pending)
+		c.clOuter = nil
 		c.pop()
 	}
 	if x.Else == nil {
@@ -6074,10 +6106,15 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 	c.scope.narrows = whenFalse
 	exits = append(exits, c.watchExit(vars))
 	done := c.csrBranch(x.Else, valueUsed, thenT)
-	if want.K == types.Invalid && sink == nil && elseCL != nil && thenCL == nil {
-		c.clBranchPlan(elseCL, pendingType(pending, x.Then, thenT))
+	if elseDeep {
+		ts := outer
+		if !thenDeep {
+			ts = append([]types.Type{pendingType(pending, x.Then, thenT)}, outer...)
+		}
+		c.clBranchFor(x.Else, ts)
 	}
 	elseT := c.ifBranch(x.Else, lambdaBranchWant(x.Else, thenT, want, valueUsed), valueUsed, sink == nil, &pending)
+	c.clOuter = nil
 	done()
 	c.pop()
 	if deferThen {
@@ -6085,8 +6122,9 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 		c.scope.narrows = whenTrue
 		thenExit = c.watchExit(vars)
 		exits[0] = thenExit
-		c.clBranchPlan(thenCL, pendingType(pending, x.Else, elseT))
+		c.clBranchFor(x.Then, append([]types.Type{pendingType(pending, x.Else, elseT)}, outer...))
 		thenT = c.ifBranch(x.Then, want, valueUsed, sink == nil, &pending)
+		c.clOuter = nil
 		c.pop()
 	}
 	if len(c.pclaRuns) > 0 && (valueUsed || c.pclaLambdaTail(x)) {
@@ -6640,6 +6678,7 @@ const noWhenBranchThrower = "kotlin/internal/ThrowNoWhenBranchMatchedExceptionKt
 
 func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) types.Type {
 	sink := c.takeBranchSink()
+	outer := c.takeCLOuter()
 	defer c.sinkLambdas(sink != nil && c.branchArg)()
 	var pending []pendingBranch
 	softFail := false
@@ -6712,6 +6751,38 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 	var bts []types.Type            // the branches' types
 	var bodies []*syntax.Block      // and their bodies, as far as bts
 	anyJump := false                // a branch that isn't pending jumps
+	var deep []deferredBranch       // the branches checked after the others (see clDeep)
+	// join adds the type of a branch, bt, to the when's result. It
+	// reports false if the branches' types are incompatible.
+	join := func(body *syntax.Block, bt types.Type) bool {
+		if !valueUsed {
+			unused = c.unusedJoin(unused, body)
+		}
+		if valueUsed && !softFail {
+			if x.Soft {
+				if t, ok := c.join(result, bt); ok {
+					result = t
+				} else {
+					softFail = true // a statement, unless exhaustive
+				}
+				return true
+			}
+			if seed && bt.K == types.Invalid {
+				// Not Nothing, which joinBranch would leave the error type
+				// for: an error type is the first branch's.
+				result, seed = bt, false
+				return true
+			}
+			seed = false
+			t, ok := c.joinBranches(result, bt, want, x.P)
+			if !ok {
+				c.errorf(body.P, "", "type mismatch: 'when' branches have incompatible types %s and %s", result, bt)
+				return false
+			}
+			result = t
+		}
+		return true
+	}
 	for i, br := range x.Branches {
 		if br.Else && br.Guard == nil { // else if guard -> can be anywhere
 			if i != len(x.Branches)-1 {
@@ -6994,20 +7065,27 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 			}
 			whenTrue = append(whenTrue, t...)
 		}
+		if want.K == types.Invalid && sink == nil && c.clDeep(br.Body) {
+			// A collection literal, or an if or a when of them, takes
+			// its class from the other branches, as in ifExpr: it is
+			// checked after them.
+			deep = append(deep, deferredBranch{at: len(bts), exit: len(exits), narrows: append(slices.Clone(c.scope.narrows), whenTrue...)})
+			exits = append(exits, nil)
+			bts = append(bts, types.NothingType)
+			bodies = append(bodies, br.Body)
+			c.pop()
+			allJump = false
+			if x.Subject != nil && nullFirst && !br.Else {
+				_, null := br.Conds[0].X.(*syntax.NullLit)
+				nullFirst = !(single && null && br.Guard == nil) && !matchesNull(br.Conds)
+			}
+			continue
+		}
 		c.push()
 		c.scope.narrows = whenTrue
 		exits = append(exits, c.watchExit(vars))
 		npending := len(pending)
 		done := c.csrBranch(br.Body, valueUsed, bts...)
-		if lit := c.clBranch(br.Body); lit != nil && want.K == types.Invalid && sink == nil {
-			// A collection literal takes its class from the branches
-			// before it (kotlinc's from all of them, see ifExpr).
-			ts := make([]types.Type, len(bts))
-			for i, t := range bts {
-				ts[i] = pendingType(pending, bodies[i], t)
-			}
-			c.clBranchPlan(lit, ts...)
-		}
 		bt := c.ifBranch(br.Body, lambdaBranchWant(br.Body, funcBranch, want, valueUsed), valueUsed, sink == nil, &pending)
 		done()
 		funcBranch = firstFuncBranch(funcBranch, bt)
@@ -7036,31 +7114,31 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 				nullFirst = !matchesNull(br.Conds)
 			}
 		}
-		if !valueUsed {
-			unused = c.unusedJoin(unused, br.Body)
+		if !join(br.Body, bt) {
+			return types.InvalidType
 		}
-		if valueUsed && !softFail {
-			if x.Soft {
-				if t, ok := c.join(result, bt); ok {
-					result = t
-				} else {
-					softFail = true // a statement, unless exhaustive
-				}
-				continue
+	}
+	for _, d := range deep {
+		// The deferred branches, by the types of the others and of the
+		// ifs and whens this one is a branch of.
+		var ts []types.Type
+		for i, t := range bts {
+			if !slices.ContainsFunc(deep, func(e deferredBranch) bool { return e.at == i }) {
+				ts = append(ts, pendingType(pending, bodies[i], t))
 			}
-			if seed && bt.K == types.Invalid {
-				// Not Nothing, which joinBranch would leave the error type
-				// for: an error type is the first branch's.
-				result, seed = bt, false
-				continue
-			}
-			seed = false
-			t, ok := c.joinBranches(result, bt, want, x.P)
-			if !ok {
-				c.errorf(br.Body.P, "", "type mismatch: 'when' branches have incompatible types %s and %s", result, bt)
-				return types.InvalidType
-			}
-			result = t
+		}
+		ts = append(ts, outer...)
+		body := bodies[d.at]
+		c.push()
+		c.scope.narrows = d.narrows
+		exits[d.exit] = c.watchExit(vars)
+		c.clBranchFor(body, ts)
+		bt := c.ifBranch(body, lambdaBranchWant(body, funcBranch, want, valueUsed), valueUsed, true, &pending)
+		c.clOuter = nil
+		c.pop()
+		bts[d.at] = bt
+		if !join(body, bt) {
+			return types.InvalidType
 		}
 	}
 	if len(c.pclaRuns) > 0 && (valueUsed || c.pclaLambdaTail(x)) {

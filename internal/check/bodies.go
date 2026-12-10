@@ -311,7 +311,13 @@ func (c *Checker) checkDefaults(params []*syntax.Param, cls *types.ClassSym, f *
 			mismatch := len(c.errs) > before && !isRef(p.Default) && !slices.ContainsFunc(c.errs[before:], func(e *syntax.Error) bool {
 				return e.Name != "INITIALIZER_TYPE_MISMATCH" && e.Name != "UNRESOLVED_COLLECTION_LITERAL"
 			})
-			unresolved := slices.ContainsFunc(c.errs[before:], func(e *syntax.Error) bool { return e.Name == "UNRESOLVED_COLLECTION_LITERAL" })
+			// Not of a literal inside an array literal, [[]] for an
+			// Array<String>, which kotlinc doesn't report as not
+			// constant, but inside an annotation's call, Bar([[]]).
+			lit := isArrayLiteral(p.Default)
+			unresolved := slices.ContainsFunc(c.errs[before:], func(e *syntax.Error) bool {
+				return e.Name == "UNRESOLVED_COLLECTION_LITERAL" && (!lit || e.Pos == p.Default.Pos())
+			})
 			if ctor && cls != nil && cls.Annotation && (len(c.errs) == before || mismatch) && (unresolved || c.nonConst(p.Default) != nil) {
 				c.errorf(p.Default.Pos(), "ANNOTATION_PARAMETER_DEFAULT_VALUE_MUST_BE_CONSTANT", "default value of annotation parameter must be a compile-time constant")
 			}

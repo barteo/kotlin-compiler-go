@@ -1406,7 +1406,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	// A generic call passed to one of several plain candidates, as
 	// listOf() in this(name, listOf()), is inferred with the candidate it
 	// fits: with the generic path, below.
-	if targs == nil && !anyGeneric(byArity) && (len(byArity) == 1 || !hasLambda(x.Args) && !hasCall(x.Args)) {
+	if targs == nil && !anyGeneric(byArity) && (len(byArity) == 1 || !hasLambda(x.Args) && !hasCall(x.Args) && !slices.ContainsFunc(x.Args, c.clBranchArg)) {
 		return c.resolvePlain(x, byArity, want)
 	}
 	if targs != nil {
@@ -1562,7 +1562,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	plain := !single && !anyGeneric(byArity)
 	ts := make([]types.Type, len(x.Args))
 	var partials []*system
-	var lambdas, atoms, clArgs []int
+	var lambdas, atoms, clArgs, clBranches []int
 	was := c.argLambdaNarrows(x)
 	if len(was) > 0 {
 		defer c.endUnstable(was)
@@ -1644,6 +1644,15 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			if len(inner.vars) > 0 || len(inner.fixups) > 0 {
 				partials = append(partials, inner)
 			}
+			continue
+		}
+		if !single && c.clBranchArg(a) {
+			// An if or a when whose branches are collection literals:
+			// as K2's synthetic call, whose literals are postponed, they
+			// don't make a candidate inapplicable, but its other
+			// branches do (see clBranchProbe).
+			ts[i] = c.clBranchProbe(a)
+			clBranches = append(clBranches, i)
 			continue
 		}
 		if branchValue(a) && !plain {
@@ -1827,6 +1836,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				if probed {
 					c.clRecheck(best, x)
 				}
+				// An if's literals, as kotlinc's, without an expected type.
+				c.clBranchFallback(x, clBranches)
+				clBranches = nil
 				best.isolate = !delegateCall(x)
 				c.constrain(best, x, ts, partials, false)
 				c.noFittingContext(x, best, noCtx)
@@ -1840,9 +1852,21 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 					names[i] = "lambda"
 				}
 			}
+			for _, i := range clBranches {
+				names[i] = "if"
+				if _, ok := x.Args[i].(*syntax.When); ok {
+					names[i] = "when"
+				}
+			}
 			c.clOuterFailed(x, cs, clArgs)
+			uninferred := c.clBranchFallback(x, clBranches)
 			if len(match) == 0 {
 				c.errorf(x.P, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes (%s)", len(cs), name, strings.Join(names, ", "))
+			} else if uninferred {
+				// As kotlinc, which doesn't report the ambiguity of
+				// candidates that an if's literals, which nothing
+				// infers, are all that is left to tell apart:
+				// f(if (c) [] else []) of f(Set<Int>) and f(String).
 			} else if c.finishCSRPartials(partials) {
 				// The candidates agree but for a simple name in a
 				// generic argument call, foo(id(X)) of foo(MyEnum1) and
@@ -1868,6 +1892,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	}
 	for i, r := range best.cl {
 		ts[i] = r.t
+	}
+	for _, i := range clBranches {
+		ts[i] = c.clBranchArgFor(x.Args[i], best.sys, best.params[i])
 	}
 	c.restoreStubCons(best.stubCons)
 	for i, a := range x.Args {
@@ -2167,9 +2194,12 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				sys.lambdas[i].deferred = true
 			}
 		} else {
+			savedSunk := c.lambdasSunk
+			c.lambdasSunk = true
 			c.runLambdas(sys, true)
+			c.lambdasSunk = savedSunk
 		}
-		if sys.unfixed() || len(partials) > 0 || len(sys.lambdas) > 0 {
+		if sys.unfixed() || len(partials) > 0 || len(sys.lambdas) > 0 || len(sys.clAtoms) > 0 {
 			sys.fixups = append(sys.fixups, func(s *system) {
 				// A safe call whose result is inferred as Unit here is an
 				// argument: the Unit object or null.
@@ -2208,7 +2238,10 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				sys = trial
 			}
 		}
+		savedSunk := c.lambdasSunk
+		c.lambdasSunk = false
 		c.runLambdas(sys, false)
+		c.lambdasSunk = savedSunk
 	}
 	// A builder's variable that stubInference infers counts as known: as
 	// in Kotlin, o.p = materialize() for a p of the builder's type

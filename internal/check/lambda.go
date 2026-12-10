@@ -3176,6 +3176,9 @@ func (c *Checker) lambdasReady(s *system) bool {
 type tailWant struct {
 	sink, outer *system
 	r           types.Type
+	// sunk is set when outer is to be merged into the system of the call
+	// that its call is an argument of (see Checker.lambdasSunk).
+	sunk bool
 }
 
 // tailWantReady reports whether the result expected of the lambda that a
@@ -4874,17 +4877,19 @@ func (c *Checker) checkTail(s *system, l *syntax.Lambda, w lambdaWant, r types.T
 	}
 	tail := newSystem(c)
 	savedBlock, savedSink, savedWant := c.tailBlock, c.tailSink, c.tailWant
-	c.tailBlock, c.tailSink, c.tailWant = l.Body, tail, tailWant{tail, s, r}
+	savedSunk := c.lambdasSunk
+	c.tailBlock, c.tailSink, c.tailWant = l.Body, tail, tailWant{tail, s, r, savedSunk}
+	c.lambdasSunk = false
 	if l.Ref != nil {
 		// A reference's body, the call it makes, is built by checkRef.
 		c.tailBlock = refTail
 	}
 	_, bt, _ := c.checkLambda(l, w)
-	c.tailBlock, c.tailSink, c.tailWant = savedBlock, savedSink, savedWant
-	if len(tail.vars) == 0 && len(tail.fixups) == 0 {
+	c.tailBlock, c.tailSink, c.tailWant, c.lambdasSunk = savedBlock, savedSink, savedWant, savedSunk
+	if len(tail.vars) == 0 && len(tail.fixups) == 0 && len(tail.clAtoms) == 0 {
 		return bt
 	}
-	if len(tail.lambdas) == 0 && tail.selfInferable(bt) {
+	if len(tail.lambdas) == 0 && len(tail.clAtoms) == 0 && tail.selfInferable(bt) {
 		tail.finish()
 		return tail.final(bt)
 	}

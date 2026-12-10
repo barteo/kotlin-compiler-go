@@ -521,7 +521,18 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 					ok = false
 				}
 			}
-			if v.Vararg && arg.name == "" && arg.array && val.Array {
+			if v.Vararg && arg.name == "" && arg.array && val.Array && c.clAnnotationResolution() {
+				// [a, b] in a vararg's place is one element, resolved
+				// by the element's type as collection literals are:
+				// @A([1]) of vararg x: Int doesn't resolve, @A([""])
+				// of vararg x: Array<String> is an Array<String>.
+				fn := &syntax.Ident{Name: "arrayOf"}
+				fn.P = arg.pos
+				lit := &syntax.Call{Fun: fn, Args: elems, Literal: true}
+				lit.P = arg.pos
+				arg.elems, arg.array = []syntax.Expr{lit}, false
+				elems = arg.elems
+			} else if v.Vararg && arg.name == "" && arg.array && val.Array {
 				// [a, b] in a vararg's place is one element, an array:
 				// @A([""]) of vararg s: String, unlike @A(*[""]).
 				c.errorf(arg.pos, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is %s but %s was expected", types.ArrayOf(elem), elem)
@@ -945,6 +956,16 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 		c.unresolvedAnnotationLiteral(x.Pos(), t)
 		return syntax.AnnotationElem{}, false
 	}
+	if lit, ok := x.(*syntax.Call); ok && lit.Literal && t.IsArray() && c.clAnnotationResolution() && !slices.ContainsFunc(lit.Args, isSpread) {
+		// [a, b] for an element that is an array, of an Array<String>
+		// vararg or of an Array<Array<String>>: its elements are
+		// checked by the array's element type, as kotlinc resolves the
+		// literal by it, and it isn't constant if one isn't: [[]] for
+		// an Array<String>, whose [] doesn't resolve.
+		if !c.clArrayElemsOK(lit, types.VarargElem(t)) {
+			return syntax.AnnotationElem{}, false
+		}
+	}
 	if t.K == types.Class && !t.C.Array {
 		t.C.Ensure()
 		if t.C.Retention != types.NoRetention {
@@ -1049,6 +1070,28 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 		}
 	}
 	return syntax.AnnotationElem{X: x}, len(c.errs) == before
+}
+
+// clArrayElemsOK checks the elements of lit, an annotation's array
+// literal of element type et, each as an annotation's element, and
+// reports lit as not constant where one isn't. It reports whether there
+// were no errors, for annotationElem to check lit as a whole then.
+func (c *Checker) clArrayElemsOK(lit *syntax.Call, et types.Type) bool {
+	before := len(c.errs)
+	nonConst := false
+	for _, e := range lit.Args {
+		n := len(c.errs)
+		c.annotationElem(e, et)
+		for _, err := range c.errs[n:] {
+			if err.Msg == nonConstArgMsg || nonConstArgNames[err.Name] {
+				nonConst = true
+			}
+		}
+	}
+	if nonConst {
+		c.errorf(lit.Pos(), "NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "only 'const val' can be used in constant expressions")
+	}
+	return len(c.errs) == before
 }
 
 // nonConstArgMsg is the error of an annotation's argument that isn't a
@@ -1658,6 +1701,22 @@ func (c *Checker) localFunShadows(call *syntax.Call) bool {
 		}
 		if fits {
 			return true
+		}
+	}
+	return false
+}
+
+// clBadNestedLiteral reports whether array literal x, of array type t,
+// has a literal among its elements, at any depth, for an element type
+// that isn't an array: [[]] for an Array<String>, which collection
+// literals resolve to nothing.
+func clBadNestedLiteral(x *syntax.Call, t types.Type) bool {
+	et := types.VarargElem(t)
+	for _, a := range x.Args {
+		if lit, ok := a.(*syntax.Call); ok && lit.Literal {
+			if !et.IsArray() || clBadNestedLiteral(lit, et) {
+				return true
+			}
 		}
 	}
 	return false

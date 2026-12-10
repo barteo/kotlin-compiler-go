@@ -405,32 +405,28 @@ own tests.
   its class from the parameter's type, or its type variable's bounds,
   after the other arguments, and makes a candidate it can't be passed to
   inapplicable; one in an `if`, `when`, elvis or `try` takes it from the
-  other branches. `operator fun of` and its overloads are checked as
-  `kotlinc` checks them. With
+  other branches; one that ends a lambda passed to a generic call takes
+  it from the call that call is an argument of,
+  `select(run { [] }, setOf<Int>())`. As `kotlinc`'s postponed literals,
+  those of an `if` or `when` passed to an overloaded call don't tell its
+  candidates apart: `[1] + if (c) [2] else [3]` is ambiguous.
+  `operator fun of` and its overloads are checked as `kotlinc` checks
+  them. With
   `CollectionLiteralsBasedAnnotationResolution` alone, literals in
   annotation arguments are resolved by their expected type and others are
   `UNSUPPORTED_FEATURE`. Neither marks the classes pre-release. The checks
   differ from `kotlinc`'s in these shapes, which need the whole call
   tree's constraint system, where `kc` infers nested calls on their own:
-  - A `when`'s literal branch takes its class from the branches before
-    it, not all of them.
-  - An `if` or `when` whose branches are literals, passed to an
-    overloaded call or operator, isn't resolved for each candidate:
-    `[1] + if (c) [2] else [3]` picks one `plus`, where `kotlinc`
-    reports `OVERLOAD_RESOLUTION_AMBIGUITY`.
-  - A literal in a nested `if` or `when`, or the result of a lambda
-    passed to a generic call, doesn't take its class from the enclosing
-    call's other arguments or branches: no `AMBIGUOUS_COLLECTION_LITERAL`
-    for the `[]` of a `when` in a branch of another `when` whose other
-    branch is a `MutableSet`, or for `run { [] }` among a generic call's
-    arguments, nor `UNRESOLVED_COLLECTION_LITERAL` for
-    `expectGeneric(run { ["!"] })`.
-  - A callable reference in a literal, passed to overloads whose
-    parameter is a type variable bounded by a function type or a fun
-    interface, isn't resolved by that bound.
-  - A builder's variable with a declared upper bound
-    (`withPcla/withVariableWithDUB.kt`) doesn't bound the literals
-    passed for it.
+  - A branch of such an `if` or `when` with statements before its
+    literal, `if (c) { val q = 1; [q] } else [3]` passed to overloads,
+    is a `List` that no candidate takes (`NONE_APPLICABLE`), where
+    `kotlinc` reports `OVERLOAD_RESOLUTION_AMBIGUITY`.
+  - A callable reference in a literal whose element is a fun interface,
+    passed to overloads of different `of`s, isn't resolved against each:
+    a generic one, `ab([::materializeNumber])` for `A.Sam` and `B.Sam`,
+    is ambiguous, and one whose closest declaration fits neither but an
+    outer one does isn't found. One for a type variable bounded by a
+    fun interface isn't resolved by that bound.
 
   Companion blocks and companion extensions (`-Xcompanion-blocks`,
   `-Xcompanion-blocks-and-extensions`, or `-XXLanguage:+CompanionBlocks`
