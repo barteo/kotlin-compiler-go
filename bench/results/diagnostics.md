@@ -219,7 +219,6 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | `INTERFACE_AS_FUNCTION` | 2 |
 | `INVISIBLE_REFERENCE` | 2 |
 | `MULTIPLE_VARARG_PARAMETERS` | 2 |
-| `NON_LOCAL_SUSPENSION_POINT` | 2 |
 | `NOT_FUNCTION_AS_OPERATOR` | 2 |
 | `NO_VALUE_FOR_PARAMETER` | 2 |
 | `NULL_FOR_NONNULL_TYPE` | 2 |
@@ -227,7 +226,8 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | `SMARTCAST_IMPOSSIBLE` | 2 |
 | `WRONG_MODIFIER_TARGET` | 2 |
 | `ABSTRACT_CLASS_MEMBER_NOT_IMPLEMENTED` | 1 |
-| *42 more* | |
+| `AMBIGUOUS_COLLECTION_LITERAL` | 1 |
+| *41 more* | |
 
 ## Unsupported features
 

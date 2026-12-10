@@ -224,6 +224,11 @@ type loopCtx struct {
 
 // Checker checks one file. Only one goroutine uses a Checker at a time.
 type Checker struct {
+	// frontSuspends are the suspend calls in lambdas that kotlinc's
+	// frontend takes for inlined and kc's backend doesn't inline (see
+	// inlineJumps.frontOnly), which the code around them can suspend:
+	// kc can't compile them (see frontInlineSuspends).
+	frontSuspends []syntax.Pos
 	// errorSafeErrs are the error types of the union receivers of
 	// error-safe calls, x|.f(), which their results take (see
 	// errorSafeResult).
@@ -1610,6 +1615,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		errs = append(errs, c.errs...)
 		warns = append(warns, c.warns...)
 	}
+	errs = frontInlineSuspends(checked, errs)
 	if opts.Features.On(langfeat.ExplicitContextArguments) {
 		for _, c := range checked {
 			unviewCalls(c.file)
@@ -1831,6 +1837,24 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 		return nil, nil, err
 	}
 	return u, checkers, nil
+}
+
+// frontInlineSuspends adds to errs, the program's errors, the suspend
+// calls of the checked files that only kotlinc's frontend takes for made
+// where the code can suspend (see inlineJumps.frontOnly), as features kc
+// doesn't support, if the program has no other error: one that has is
+// rejected all the same, as kotlinc rejects it.
+func frontInlineSuspends(checked []*Checker, errs []*syntax.Error) []*syntax.Error {
+	if len(errs) > 0 {
+		return errs
+	}
+	for _, c := range checked {
+		for _, p := range c.frontSuspends {
+			errs = append(errs, &syntax.Error{File: c.file.Path, Pos: p, Feature: "suspend call in non-inlined lambda",
+				Msg: "suspension functions can't be called here: kc doesn't inline the lambda into the inline function, which uses its parameter other than by invoking it"})
+		}
+	}
+	return errs
 }
 
 // onlyCheckers returns the checkers of the files to check: all of them,
