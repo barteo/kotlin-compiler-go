@@ -1,6 +1,6 @@
 // Command kc compiles a subset of Kotlin to JVM class files.
 //
-//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-Xjvm-expose-boxed] [-Xallow-kotlin-package] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-Xcontext-sensitive-resolution] [-Xcompanion-blocks] [-Xcompanion-blocks-and-extensions] [-Xcollection-literals] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] [-cpuprofile file] [-blockprofile file] [-features] files-or-dirs...
+//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-Xjvm-expose-boxed] [-Xallow-kotlin-package] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-Xcontext-sensitive-resolution] [-Xcompanion-blocks] [-Xcompanion-blocks-and-extensions] [-Xcollection-literals] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] [-cpuprofile file] [-memprofile file] [-blockprofile file] [-features] files-or-dirs...
 //	kc -serve [-libraries N]
 //	kc -version
 //
@@ -123,6 +123,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	jobs := flags.Int("j", runtime.NumCPU(), "number of parallel workers")
 	timing := flags.Bool("time", false, "print per-phase timings to stderr")
 	cpuProfile := flags.String("cpuprofile", "", "write a CPU profile of the compile to this file, for go tool pprof")
+	memProfile := flags.String("memprofile", "", "write a profile of the allocations to this file at the end of the compile, for go tool pprof; on kc -serve it counts those of the earlier compiles too")
 	blockProfile := flags.String("blockprofile", "", "write a profile of where goroutines waited during the compile to this file, for go tool pprof")
 	features := flags.Bool("features", false, "print diagnostics as path, line:col, severity (error or warning), the diagnostic's name if known, unsupported feature and message, separated by tabs")
 	werror := flags.Bool("Werror", false, "fail the compile if there are warnings, as kotlinc's -Werror")
@@ -358,6 +359,21 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 			return 1, nil
 		}
 		defer pprof.StopCPUProfile()
+	}
+	if *memProfile != "" {
+		// A sample per 4 KB allocated, rather than per 512 KB: a compile
+		// allocates too little for the default to show where.
+		rate := runtime.MemProfileRate
+		runtime.MemProfileRate = 4096
+		defer func() {
+			// Written at the rate it was sampled at, which pprof
+			// scales the samples by.
+			if f, err := os.Create(*memProfile); err == nil {
+				pprof.Lookup("allocs").WriteTo(f, 0)
+				f.Close()
+			}
+			runtime.MemProfileRate = rate
+		}()
 	}
 	if *blockProfile != "" {
 		runtime.SetBlockProfileRate(1)
