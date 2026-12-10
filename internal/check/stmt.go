@@ -1910,6 +1910,12 @@ func (c *Checker) assign(s *syntax.Assign) {
 	default:
 		if s.Op == syntax.ASSIGN {
 			tt, mutable = c.lvalue(s.Target) // reports it
+			if tt.K == types.Invalid && len(c.errs) == n+1 && c.errs[n].Name == "VARIABLE_EXPECTED" {
+				// As K2, which resolves the target all the same, the
+				// value is checked against its type: run { print() } = 1
+				// assigns an Int to a Unit.
+				tt = c.expr(s.Target, noWant)
+			}
 			break
 		}
 		// x += v on a value that isn't a variable calls x.plusAssign(v):

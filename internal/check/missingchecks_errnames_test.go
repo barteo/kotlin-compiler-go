@@ -1,0 +1,86 @@
+package check
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
+)
+
+// TestMissingCheckErrorNames checks, as kotlinc 2.5.0 reports them, the
+// errors of a call compared with ==, which the other side's type doesn't
+// infer, of a collection literal that is the default value of an
+// annotation's parameter that isn't an array, of a value assigned to an
+// expression that isn't a variable, which is checked against its type,
+// and of a class's call of an operator imported as its companion's invoke.
+func TestMissingCheckErrorNames(t *testing.T) {
+	cl := Options{Features: langfeat.Set(0).With(langfeat.CollectionLiterals, true)}
+	annot := Options{Features: langfeat.Set(0).With(langfeat.CollectionLiteralsBasedAnnotationResolution, true)}
+	for _, tc := range []struct {
+		name, src string
+		opts      Options
+		want      []string
+	}{
+		{"a call compared", `
+fun test(l: List<Int>, s: Set<String>?) {
+    val b = l == listOf()
+    val c = l == emptyList()
+    val d = s == null
+    val e = s == emptySet()
+    val f = l == listOf(1)
+}
+`, Options{}, []string{"3:CANNOT_INFER_PARAMETER_TYPE", "4:CANNOT_INFER_PARAMETER_TYPE", "6:CANNOT_INFER_PARAMETER_TYPE"}},
+		{"a call compared with a collection literal", `
+fun test(l: List<Int>) {
+    val a = [1, 2, 3] == listOf()
+    val b = l == listOf()
+    val c = [1, 2] == [1]
+}
+`, cl, []string{"3:CANNOT_INFER_PARAMETER_TYPE", "4:CANNOT_INFER_PARAMETER_TYPE"}},
+		{"annotation defaults that aren't arrays", `
+import kotlin.reflect.KClass
+enum class E { ENTRY }
+annotation class A1(val x: Int = [])
+annotation class A2(val x: E = [])
+annotation class A3(val x: KClass<Int> = [1])
+annotation class A4(val x: IntArray = [])
+annotation class A5(val x: Array<String> = ["a"])
+`, annot, []string{
+			"4:ANNOTATION_PARAMETER_DEFAULT_VALUE_MUST_BE_CONSTANT", "4:UNRESOLVED_COLLECTION_LITERAL",
+			"5:ANNOTATION_PARAMETER_DEFAULT_VALUE_MUST_BE_CONSTANT", "5:UNRESOLVED_COLLECTION_LITERAL",
+			"6:ANNOTATION_PARAMETER_DEFAULT_VALUE_MUST_BE_CONSTANT", "6:UNRESOLVED_COLLECTION_LITERAL",
+		}},
+		{"values assigned to expressions that aren't variables", `
+fun foo(): Int = 1
+fun test() {
+    foo() = 1
+    foo().toString() = 1
+    run {
+        print("")
+    } = 1
+}
+`, Options{}, []string{"4:VARIABLE_EXPECTED", "5:ASSIGNMENT_TYPE_MISMATCH", "5:VARIABLE_EXPECTED", "6:VARIABLE_EXPECTED", "8:ASSIGNMENT_TYPE_MISMATCH"}},
+		{"an operator imported as a companion's invoke", `
+package p
+
+import p.times as invoke
+
+class B {
+    companion object
+}
+
+operator fun B.Companion.times(other: B): B = B()
+
+fun test() {
+    p.B(B())
+    B(B())
+}
+`, Options{}, []string{"13:OPERATOR_MODIFIER_REQUIRED", "14:OPERATOR_MODIFIER_REQUIRED"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
+				t.Errorf("got  %v\nwant %v", got, tc.want)
+			}
+		})
+	}
+}

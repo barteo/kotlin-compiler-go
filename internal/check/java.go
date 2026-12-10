@@ -4119,6 +4119,17 @@ func (c *Checker) staticInvoke1(x *syntax.Call, cls *types.ClassSym, name string
 	return c.staticCall(x, m, cls, want, sink)
 }
 
+// companionInvoke checks call x of a class's name at p, whose Fun is its
+// companion's invoke, as an operator call: an operator imported under
+// the name invoke isn't one, as f1.B(b) for import f1.times as invoke.
+func (c *Checker) companionInvoke(x *syntax.Call, p syntax.Pos, want types.Type, sink *system) types.Type {
+	t := c.call(x, want, sink)
+	if x.Sym != nil && renamedOperator(x.Sym, "invoke") {
+		c.errorf(p, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on 'invoke': operator '%s' is imported as 'invoke'", x.Sym.Name)
+	}
+	return t
+}
+
 // companionInvokes reports whether an invoke operator of object comp, a
 // companion or another, a member or an extension, may take x's arguments.
 func (c *Checker) companionInvokes(comp *types.ClassSym, x *syntax.Call) bool {
@@ -4439,7 +4450,7 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 			m := &syntax.Member{X: objectIdent(comp, p), Name: "invoke"}
 			m.P = p
 			x.Fun = m
-			return c.call(x, want, sink)
+			return c.companionInvoke(x, p, want, sink)
 		}
 		if cls.Sealed && !cls.Interface && !c.inside(cls) && (c.cls == nil || !c.cls.IsSubclassOf(cls)) {
 			// As K2, whose sealed classes' constructors are protected
@@ -4555,7 +4566,7 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		m := &syntax.Member{X: objectIdent(comp, p), Name: "invoke"}
 		m.P = p
 		x.Fun = m
-		return c.call(x, want, sink)
+		return c.companionInvoke(x, p, want, sink)
 	}
 	if len(cands) == 0 && c.javaSealedCtorCall(cls, p) {
 		c.args(x, nil)
