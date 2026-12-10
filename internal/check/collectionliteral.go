@@ -155,6 +155,10 @@ type clPlan struct {
 	// want is the type expected of the call of the class's operator of,
 	// if any: a try's, which bounds its blocks' variable (see clTryPlan).
 	want types.Type
+	// postpone is set for a literal a lambda ends with whose result's
+	// variable has no class yet, but will have the bounds of the call
+	// that the lambda's call is an argument of (see clTailPlan).
+	postpone bool
 }
 
 // clArg returns argument a as a collection literal, if it is one that
@@ -174,7 +178,14 @@ func (c *Checker) clArg(a syntax.Expr) *syntax.Call {
 func (c *Checker) collectionLiteral(x *syntax.Call, want types.Type, sink *system) types.Type {
 	planned := c.clPlan != nil && c.clPlan.x == x
 	if !planned && want.K == types.Invalid && sink != nil {
-		if plan := c.clTailPlan(x, sink); plan != nil {
+		if plan := c.clTailPlan(x, sink); plan != nil && plan.postpone {
+			// As kotlinc's postponed atom, which the lambda's result
+			// type, and the call's, wait for: resolved with the outer
+			// call's system (see resolveCLAtoms).
+			sink.clAtoms = append(sink.clAtoms, clAtom{x, plan.by, c.state})
+			x.T = plan.by
+			return plan.by
+		} else if plan != nil {
 			c.clPlan, planned = plan, true
 		}
 	}
@@ -225,6 +236,12 @@ func (c *Checker) clTailPlan(x *syntax.Call, sink *system) *clPlan {
 	plan := &clPlan{x: x, by: r, tv: true}
 	switch classes := c.clAtomClasses(tw.outer, tv); len(classes) {
 	case 0:
+		if tw.sunk && !r.N {
+			// The call the lambda's call is an argument of may give r
+			// its class: R of run in select(run { [] }, setOf<Int>()).
+			plan.postpone = true
+			return plan
+		}
 		return nil
 	case 1:
 		plan.cls = classes[0]

@@ -1,7 +1,5 @@
 path	file:line	name	cause
 foreignAnnotationsTests/java8Tests/jsr305/overrideWithTypeUseInClasspathWithArray.kt	main.kt:3	UNSAFE_CALL	missing-check
-tests/collectionLiterals/fallbackIsImpossibleMessages.kt	fallbackIsImpossibleMessages.kt:17	UNRESOLVED_COLLECTION_LITERAL	missing-check
-tests/collectionLiterals/stdlibTypes/trickyCases/directAndIndirectLowerBound.kt	directAndIndirectLowerBound.kt:63	AMBIGUOUS_COLLECTION_LITERAL	missing-check
 tests/collectionLiterals/testsWithEqualityOperator.kt	testsWithEqualityOperator.kt:50	CANNOT_INFER_PARAMETER_TYPE	nearby
 tests/collectionLiterals/testsWithEqualityOperator.kt	testsWithEqualityOperator.kt:50	CONDITION_TYPE_MISMATCH	nearby
 tests/collectionLiterals/userTypes/intersectionExpectedTypes.kt	intersectionExpectedTypes.kt:55	CANNOT_INFER_PARAMETER_TYPE	nearby

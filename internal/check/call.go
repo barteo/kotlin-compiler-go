@@ -2194,9 +2194,12 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				sys.lambdas[i].deferred = true
 			}
 		} else {
+			savedSunk := c.lambdasSunk
+			c.lambdasSunk = true
 			c.runLambdas(sys, true)
+			c.lambdasSunk = savedSunk
 		}
-		if sys.unfixed() || len(partials) > 0 || len(sys.lambdas) > 0 {
+		if sys.unfixed() || len(partials) > 0 || len(sys.lambdas) > 0 || len(sys.clAtoms) > 0 {
 			sys.fixups = append(sys.fixups, func(s *system) {
 				// A safe call whose result is inferred as Unit here is an
 				// argument: the Unit object or null.
@@ -2235,7 +2238,10 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				sys = trial
 			}
 		}
+		savedSunk := c.lambdasSunk
+		c.lambdasSunk = false
 		c.runLambdas(sys, false)
+		c.lambdasSunk = savedSunk
 	}
 	// A builder's variable that stubInference infers counts as known: as
 	// in Kotlin, o.p = materialize() for a p of the builder's type

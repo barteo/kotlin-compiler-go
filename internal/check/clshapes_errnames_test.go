@@ -96,6 +96,22 @@ fun t(c: Boolean, s: Set<Int>) {
 `, []string{"10:NONE_APPLICABLE", "11:UNRESOLVED_COLLECTION_LITERAL", "13:OVERLOAD_RESOLUTION_AMBIGUITY", "14:OVERLOAD_RESOLUTION_AMBIGUITY",
 			"15:CANNOT_INFER_PARAMETER_TYPE", "15:CANNOT_INFER_PARAMETER_TYPE", "7:OVERLOAD_RESOLUTION_AMBIGUITY",
 			"8:CANNOT_INFER_PARAMETER_TYPE", "8:CANNOT_INFER_PARAMETER_TYPE"}},
+		{"a lambda's literal among a generic call's arguments", `
+fun <T> id(t: T): T = t
+fun <X> select(vararg x: X): X = x[0]
+class Generic<T>
+fun <D> expectGeneric(d: Generic<D>) = Unit
+fun test() {
+    expectGeneric(run {
+        ["!"]
+    })
+    val s: Set<Int> = select(run { [1] }, setOf<Int>())
+    select(id(select(run { [] }, mutableSetOf<Int>())), setOf<Int>())
+    val m: MutableSet<Int> = select(run { val q = 1; [q] }, mutableSetOf<Int>())
+    val d: Generic<String> = run { ["!"] }
+}
+`, []string{"11:AMBIGUOUS_COLLECTION_LITERAL", "13:UNRESOLVED_COLLECTION_LITERAL", "7:CANNOT_INFER_PARAMETER_TYPE",
+			"7:CANNOT_INFER_PARAMETER_TYPE", "8:UNRESOLVED_COLLECTION_LITERAL"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, cl); strings.Join(got, " ") != strings.Join(tc.want, " ") {

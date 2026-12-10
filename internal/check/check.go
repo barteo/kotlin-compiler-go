@@ -834,6 +834,10 @@ type Checker struct {
 	// checks with the tail system it makes, which still has the outer
 	// call's variables: see tailWantReady.
 	tailWant tailWant
+	// lambdasSunk is set while the lambdas of a call that is an argument
+	// of another run, before its system is merged into the other's: a
+	// collection literal they end with may wait for it (see clTailPlan).
+	lambdasSunk bool
 	// boundTail is the lambda that ends a lambda whose result type is
 	// only expected as a bound or a hint: its own result is then only a
 	// bound too (see lambdaWant.boundRet).

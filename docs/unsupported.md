@@ -405,10 +405,13 @@ own tests.
   its class from the parameter's type, or its type variable's bounds,
   after the other arguments, and makes a candidate it can't be passed to
   inapplicable; one in an `if`, `when`, elvis or `try` takes it from the
-  other branches, and doesn't tell the candidates of a call the `if` or
-  `when` is an argument of apart, as `kotlinc`'s postponed literal:
-  `[1] + if (c) [2] else [3]` is ambiguous. `operator fun of` and its overloads are checked as
-  `kotlinc` checks them. With
+  other branches; one that ends a lambda passed to a generic call takes
+  it from the call that call is an argument of,
+  `select(run { [] }, setOf<Int>())`. As `kotlinc`'s postponed literals,
+  those of an `if` or `when` passed to an overloaded call don't tell its
+  candidates apart: `[1] + if (c) [2] else [3]` is ambiguous.
+  `operator fun of` and its overloads are checked as `kotlinc` checks
+  them. With
   `CollectionLiteralsBasedAnnotationResolution` alone, literals in
   annotation arguments are resolved by their expected type and others are
   `UNSUPPORTED_FEATURE`. Neither marks the classes pre-release. The checks
@@ -418,11 +421,6 @@ own tests.
     literal, `if (c) { val q = 1; [q] } else [3]` passed to overloads,
     is a `List` that no candidate takes (`NONE_APPLICABLE`), where
     `kotlinc` reports `OVERLOAD_RESOLUTION_AMBIGUITY`.
-  - The result of a lambda passed to a generic call doesn't take its
-    class from the enclosing call's other arguments: no
-    `AMBIGUOUS_COLLECTION_LITERAL` for `run { [] }` among a generic
-    call's arguments, nor `UNRESOLVED_COLLECTION_LITERAL` for
-    `expectGeneric(run { ["!"] })`.
   - A callable reference in a literal, passed to overloads whose
     parameter is a type variable bounded by a function type or a fun
     interface, isn't resolved by that bound.
