@@ -112,6 +112,23 @@ fun test() {
 }
 `, []string{"11:AMBIGUOUS_COLLECTION_LITERAL", "13:UNRESOLVED_COLLECTION_LITERAL", "7:CANNOT_INFER_PARAMETER_TYPE",
 			"7:CANNOT_INFER_PARAMETER_TYPE", "8:UNRESOLVED_COLLECTION_LITERAL"}},
+		{"a reference in a literal for a variable bounded by a function type", `
+interface X
+interface Y
+object Z : X, Y
+fun X.d(): Int = 0
+fun Y.d(): Long = 0
+fun X.e(): Int = 0
+fun Y.e(): String = ""
+fun <T : () -> Int> g(x: List<T>) { }
+fun <T : () -> Int> f(x: List<T>) { }
+@JvmName("fs") fun <T : () -> String> f(x: List<T>) { }
+fun test() {
+    g([Z::d])
+    f([Z::d])
+    f([Z::e])
+}
+`, []string{"15:CANNOT_INFER_PARAMETER_TYPE", "15:OVERLOAD_RESOLUTION_AMBIGUITY", "15:OVERLOAD_RESOLUTION_AMBIGUITY"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, cl); strings.Join(got, " ") != strings.Join(tc.want, " ") {

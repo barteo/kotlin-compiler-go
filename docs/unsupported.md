@@ -421,9 +421,12 @@ own tests.
     literal, `if (c) { val q = 1; [q] } else [3]` passed to overloads,
     is a `List` that no candidate takes (`NONE_APPLICABLE`), where
     `kotlinc` reports `OVERLOAD_RESOLUTION_AMBIGUITY`.
-  - A callable reference in a literal, passed to overloads whose
-    parameter is a type variable bounded by a function type or a fun
-    interface, isn't resolved by that bound.
+  - A callable reference in a literal whose element is a fun interface,
+    passed to overloads of different `of`s, isn't resolved against each:
+    a generic one, `ab([::materializeNumber])` for `A.Sam` and `B.Sam`,
+    is ambiguous, and one whose closest declaration fits neither but an
+    outer one does isn't found. One for a type variable bounded by a
+    fun interface isn't resolved by that bound.
 
   Companion blocks and companion extensions (`-Xcompanion-blocks`,
   `-Xcompanion-blocks-and-extensions`, or `-XXLanguage:+CompanionBlocks`

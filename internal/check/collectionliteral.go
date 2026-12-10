@@ -544,6 +544,24 @@ func clDeferred(p types.Type) bool { return p.K == types.TypeVar }
 // own, which the candidate's takes over: by p's class, without an
 // expected type, if p has variables.
 func (c *Checker) clArgFor(x *syntax.Call, p types.Type) clArgRes {
+	q := c.clRefBounds(x, p)
+	if q.K == types.Invalid {
+		return c.clArgFor1(x, p)
+	}
+	n, nw := len(c.errs), len(c.warns)
+	r := c.clArgFor1(x, p)
+	if !slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool { return refAmbiguity(x, e) }) {
+		return r
+	}
+	c.errs = c.errs[:n]
+	for _, w := range c.warns[nw:] {
+		delete(c.warned, warnKey{w.Pos, w.Name, w.Msg})
+	}
+	c.warns = c.warns[:nw]
+	return c.clArgFor1(x, q)
+}
+
+func (c *Checker) clArgFor1(x *syntax.Call, p types.Type) clArgRes {
 	inner := newSystem(c)
 	c.sink = inner
 	if !p.HasVars() {
@@ -1325,4 +1343,35 @@ func clVacantLit(x *syntax.Call) bool {
 		}
 	}
 	return true
+}
+
+// clRefBounds returns p, the parameter type of a candidate collection
+// literal x is passed for, with its variables replaced by their declared
+// bounds, if x has callable references and those bounds are function
+// types without variables, or else the invalid type: as kotlinc resolves
+// the references by those bounds, Z::d of f([Z::d]) for
+// <T : () -> Int> f(x: List<T>), X.d, not Y.d. clArgFor checks x for
+// it if a reference is ambiguous without.
+func (c *Checker) clRefBounds(x *syntax.Call, p types.Type) types.Type {
+	if !p.HasVars() || !slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { l, ok := a.(*syntax.Lambda); return ok && l.Ref != nil }) {
+		return types.InvalidType
+	}
+	sub := types.Subst{}
+	ok := true
+	p.Has(func(u types.Type) bool {
+		if u.K != types.TypeVar {
+			return false
+		}
+		bs := u.Param().Bounds
+		if len(bs) != 1 || bs[0].HasVars() || bs[0].HasParams() || !bs[0].Flex().IsFunc() {
+			ok = false
+			return true
+		}
+		sub[u.Param()] = types.Arg{T: bs[0]}
+		return false
+	})
+	if !ok {
+		return types.InvalidType
+	}
+	return sub.Apply(p)
 }
