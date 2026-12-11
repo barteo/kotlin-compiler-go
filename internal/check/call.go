@@ -1765,6 +1765,11 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		}
 		single = len(cs) == 1
 	}
+	if !single && len(clArgs) == 0 && len(atoms) == 0 {
+		if cd := errorArgNonVararg(x, cs, ts); cd != nil {
+			cs, single = []*candidate{cd}, true
+		}
+	}
 	var best *candidate
 	if single {
 		best = cs[0]
@@ -5589,6 +5594,56 @@ func (c *Checker) errorArgAmbiguous(x *syntax.Call, cands []callee) bool {
 		}
 	}
 	return n > 1
+}
+
+// errorArgNonVararg returns, of candidates cs of call x, ts its
+// arguments' types, one of which is an error type, the one that takes
+// none of the arguments as a vararg's elements, where each of the others
+// takes some, for the same types: K2, for which the error type fits
+// them all, finds it the most specific, and infers its type parameters,
+// which the error type doesn't fix: listOf(T), not listOf(vararg T), of
+// listOf(unresolved), which is CANNOT_INFER_PARAMETER_TYPE for T.
+func errorArgNonVararg(x *syntax.Call, cs []*candidate, ts []types.Type) *candidate {
+	if !slices.ContainsFunc(ts, func(t types.Type) bool { return t.K == types.Invalid }) {
+		return nil
+	}
+	for _, a := range x.Args {
+		if _, lambda := a.(*syntax.Lambda); lambda || isSpread(a) {
+			return nil
+		}
+	}
+	varargs := func(cd *candidate) bool {
+		for j := range x.Args {
+			if cd.param(j).Vararg {
+				return true
+			}
+		}
+		return false
+	}
+	var best *candidate
+	for _, cd := range cs {
+		if !varargs(cd) {
+			if best != nil {
+				return nil
+			}
+			best = cd
+		}
+	}
+	if best == nil || len(best.tparams) == 0 {
+		return nil
+	}
+	for _, cd := range cs {
+		if cd == best {
+			continue
+		}
+		for j := range x.Args {
+			a, b := best.argType(j, x.Args), cd.argType(j, x.Args)
+			if !(a.IsParam() && b.IsParam() || a == b) {
+				return nil
+			}
+		}
+	}
+	return best
 }
 
 // hasErrorArg reports whether call x has an argument of an error type.

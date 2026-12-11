@@ -94,6 +94,21 @@ val b = g(c, 1, 2)
 val d = g(1)
 val e = h(c)
 `, []string{"5:UNRESOLVED_REFERENCE", "6:UNRESOLVED_REFERENCE", "7:NONE_APPLICABLE", "7:NO_VALUE_FOR_PARAMETER", "8:NO_VALUE_FOR_PARAMETER", "8:UNRESOLVED_REFERENCE"}},
+		// A generic call that only an unresolved receiver or argument
+		// would infer: K2 reports the type parameters it can't infer,
+		// all of them for the receiver, on a receiver as written or
+		// infix, and of listOf(T) and listOf(vararg T), the first, the
+		// most specific.
+		{"calls on unresolved receivers and arguments", `
+class Foo
+fun <A, B> A.ext(b: B) = b
+fun t(foo: Foo) {
+    zz.ext(1)
+    foo.bar() to foo
+    val d = listOf(foo.bar())
+    val e = setOf(zz)
+}
+`, []string{"5:CANNOT_INFER_PARAMETER_TYPE", "5:CANNOT_INFER_PARAMETER_TYPE", "5:UNRESOLVED_REFERENCE", "6:CANNOT_INFER_PARAMETER_TYPE", "6:CANNOT_INFER_PARAMETER_TYPE", "6:UNRESOLVED_REFERENCE", "7:CANNOT_INFER_PARAMETER_TYPE", "7:UNRESOLVED_REFERENCE", "8:CANNOT_INFER_PARAMETER_TYPE", "8:UNRESOLVED_REFERENCE"}},
 		// A member that isn't found on a receiver of an intersection
 		// type: K2 counts the default imports' extensions of that name
 		// as candidates that don't take the receiver, NONE_APPLICABLE,
