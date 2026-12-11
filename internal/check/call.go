@@ -687,9 +687,34 @@ func (c *Checker) args(x *syntax.Call, cl *callee) []types.Type {
 	}
 	var assigned []*types.VarSym
 	defer func() { c.unmarkArgAssigned(assigned) }()
+	var after []narrow
+	var afterAssigns []nestedAssign
+	argScope := c.scope
+	flush := func() {
+		if len(after) > 0 && c.scope == argScope {
+			c.scope.narrows = append(c.scope.narrows, after...)
+		}
+		for _, a := range afterAssigns {
+			c.nestedAssigns[a.v] = append(c.nestedAssigns[a.v], a.ts...)
+		}
+		after, afterAssigns = nil, nil
+	}
 	for i := range x.Args {
+		if _, ok := x.Args[i].(*syntax.Lambda); ok {
+			// The lambdas before it, which K2 analyzes before it too, and
+			// whose vars' smart casts are unstable in it, as they may run
+			// in either order: p of run2({ p = null }, { p.length }).
+			flush()
+			if len(was) > 0 {
+				for _, a := range x.Args[:i] {
+					if _, ok := a.(*syntax.Lambda); ok {
+						c.resetUnstable(c.watchedVars(innerLambdas(a)...), was)
+					}
+				}
+			}
+		}
 		if i > 0 && len(was) > 0 {
-			c.resetUnstable(c.watchedVars(innerLambdas(x.Args[i-1])...), was)
+			c.resetUnstable(c.argLambdaVars(x.Args[i-1]), was)
 		}
 		if i > 0 {
 			c.argReturnNarrows(x.Args[i-1]) // y of f(checkList(y), y.size)
@@ -718,14 +743,45 @@ func (c *Checker) args(x *syntax.Call, cl *callee) []types.Type {
 		}
 		savedArg := c.elaArg
 		c.elaArg = x.Args[i]
+		sc, n := c.scope, len(c.scope.narrows)
+		var lens map[*types.VarSym]int
+		if l, ok := x.Args[i].(*syntax.Lambda); ok && i < len(x.Args)-1 {
+			lens = map[*types.VarSym]int{}
+			for _, v := range c.watchedVars(l.Body) {
+				lens[v] = len(c.nestedAssigns[v])
+			}
+		}
 		ts[i] = c.argValue(&x.Args[i], want, f)
 		c.elaArg = savedArg
 		if holds != nil {
 			c.pop()
 		}
+		if _, ok := x.Args[i].(*syntax.Lambda); ok && i < len(x.Args)-1 && c.scope == sc && len(sc.narrows) > n {
+			// What a lambda argument's assignments leave of the smart
+			// casts holds after the call, which K2 analyzes the lambda at
+			// the end of, not for the arguments after it: x of
+			// foo(x.length, { x = "" }, x.length) is still a String.
+			after = append(after, sc.narrows[n:]...)
+			sc.narrows = sc.narrows[:n:n]
+		}
+		for v, k := range lens {
+			// And its assignments, which varStable sees, only after it.
+			if as := c.nestedAssigns[v]; len(as) > k {
+				afterAssigns = append(afterAssigns, nestedAssign{v, slices.Clone(as[k:])})
+				c.nestedAssigns[v] = as[:k:k]
+			}
+		}
 		c.argWant = saved
 	}
+	flush()
 	return ts
+}
+
+// nestedAssign is the types a lambda argument assigns to var v, which
+// args holds back until the arguments after it are checked.
+type nestedAssign struct {
+	v  *types.VarSym
+	ts []types.Type
 }
 
 // plainArgs reports whether call x's arguments are constrained by their
@@ -1586,13 +1642,18 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	}
 	savedArg := c.elaArg
 	defer func() { c.elaArg = savedArg }()
-	var assigned []*types.VarSym
+	var assigned, lambdaVars []*types.VarSym
 	for i, a := range x.Args {
 		if i > 0 {
 			// The vars that the lambdas of the arguments before it assign
 			// lose their smart casts, though they are checked after it:
-			// x of f(g { x = null }, x).
-			c.resetUnstable(c.watchedVars(innerLambdas(x.Args[i-1])...), was)
+			// x of f(g { x = null }, x). Not yet those of a lambda that is
+			// an argument, which K2 analyzes after the arguments: x of
+			// foo(x.length, { x = "" }, x.length) is still a String.
+			c.resetUnstable(c.argLambdaVars(x.Args[i-1]), was)
+			if _, ok := x.Args[i-1].(*syntax.Lambda); ok {
+				lambdaVars = append(lambdaVars, c.watchedVars(innerLambdas(x.Args[i-1])...)...)
+			}
 			// What the calls of the argument before it imply once they
 			// return holds for it, as for the statements after them: y of
 			// f(checkList(y), y.size).
@@ -1690,6 +1751,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		}
 		ts[i] = c.value(a, noWant)
 	}
+	c.resetUnstable(lambdaVars, was)
 
 	c.unmarkArgAssigned(assigned)
 	probed := len(clArgs) > 0 && !single
@@ -1841,6 +1903,11 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		}
 		if best == nil && len(match) > 1 && x == c.refBody {
 			best = c.byRefResult(match)
+		}
+		if best == nil && len(match) > 1 && x == c.refBody {
+			if i := c.byRefWritten(len(match), func(i int) *callee { return &match[i].callee }); i >= 0 {
+				best = match[i]
+			}
 		}
 		if best == nil && len(match) > 1 && !elaOn {
 			best = c.byLambdaResult(x, match)
@@ -2477,6 +2544,26 @@ func (c *Checker) notPropRefs(x *syntax.Call, match []*candidate) []*candidate {
 	return keep
 }
 
+// byRefWritten returns the index of the only one of n candidates of
+// refBody whose receiver takes the type of the unbound reference that
+// makes it, or -1: only those are its candidates, as in K2, IA::extFun
+// fun IA.extFun(x: IB), not fun IB.extFun(x: IA), for an IB.(IB) -> Unit.
+func (c *Checker) byRefWritten(n int, cand func(int) *callee) int {
+	if c.refWritten.K == types.Invalid {
+		return -1
+	}
+	found := -1
+	for i := range n {
+		if r := cand(i).f.Recv; r.K == types.Invalid || r.HasParams() || c.subtype(c.refWritten, r) {
+			if found >= 0 {
+				return -1
+			}
+			found = i
+		}
+	}
+	return found
+}
+
 // byRefResult chooses, among the candidates of the call a callable
 // reference with an expected function type makes, the only one whose
 // result fits the type's, nil if none or several do: as in K2, which
@@ -2530,6 +2617,34 @@ func (c *Checker) refResultFits(t types.Type) bool {
 	trial := c.refSys.clone()
 	trial.sub(t, c.refRet)
 	return trial.ok && trial.withinBounds()
+}
+
+// refResultMisses reports whether x is the call a callable reference
+// with an expected function type makes (see byRefResult) and none of fs
+// that may take its arguments, members of a receiver of type recv if it
+// is valid, has a result that fits the type's: a function with type
+// parameters may.
+func (c *Checker) refResultMisses(fs []*types.FunSym, recv types.Type, x *syntax.Call) bool {
+	if x != c.refBody || c.refRet.K == types.Invalid {
+		return false
+	}
+	for _, f := range fs {
+		if !c.anyMayTake([]*types.FunSym{f}, x) {
+			continue
+		}
+		if len(f.TypeParams) > 0 {
+			return false
+		}
+		ensureFun(f)
+		ret := f.Ret
+		if recv.K != types.Invalid && f.Owner != nil {
+			ret = c.memberSubst(recv, f.Owner).Apply(ret)
+		}
+		if ret.HasParams() || c.refResultFits(ret) {
+			return false
+		}
+	}
+	return true
 }
 
 // byRefShape chooses among candidates the only one whose parameters take
@@ -2887,6 +3002,17 @@ func (c *Checker) byLambdaResult(x *syntax.Call, match []*candidate) *candidate 
 		if c.mostSpecific(cd, fit, x.Args) {
 			maximal = append(maximal, cd)
 		}
+	}
+	if len(maximal) != 1 {
+		// As K2, of the candidates the lambda's result fits, none more
+		// specific, the one not marked: foo { c } for a C : A, B is
+		// foo(() -> B), not @OverloadResolutionByLambdaReturnType's
+		// foo(() -> A).
+		from := maximal
+		if len(from) == 0 {
+			from = fit
+		}
+		maximal = slices.DeleteFunc(slices.Clone(from), func(cd *candidate) bool { return markedByLambdaResult(cd.f) })
 	}
 	if len(maximal) != 1 {
 		return nil
@@ -3538,6 +3664,11 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 				maximal = []*callee{match[i]}
 			}
 		}
+		if len(maximal) != 1 && len(match) > 1 && x == c.refBody {
+			if i := c.byRefWritten(len(match), func(i int) *callee { return match[i] }); i >= 0 {
+				maximal = []*callee{match[i]}
+			}
+		}
 		if len(maximal) != 1 && len(match) > 1 {
 			// Those that convert fewer values to fun interfaces: foo(f) for
 			// f: () -> Unit is foo(f: () -> Unit), not foo(r: KRunnable).
@@ -3640,6 +3771,17 @@ func (c *Checker) argLambdaNarrows(x *syntax.Call) map[*types.VarSym]types.Type 
 		}
 	}
 	return was
+}
+
+// argLambdaVars returns the vars that the lambdas nested in a call of
+// argument a assign, whose smart casts the later arguments lose. Not
+// those of a lambda that is a itself, which K2 analyzes after the
+// arguments: x of foo(x.length, { x = "" }, x.length) is still a String.
+func (c *Checker) argLambdaVars(a syntax.Expr) []*types.VarSym {
+	if _, ok := a.(*syntax.Lambda); ok {
+		return nil
+	}
+	return c.watchedVars(innerLambdas(a)...)
 }
 
 // markArgAssigned marks the vars that the lambdas nested in a call of

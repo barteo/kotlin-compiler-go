@@ -454,6 +454,22 @@ func (c *Checker) objectMethods(name string, x *syntax.Call) *types.ClassSym {
 	return first
 }
 
+// objectInner returns the innermost object in scope with an inner class
+// named name, its own or a superclass's, and no class of the name in
+// scope otherwise, or nil: Inner<Char>() in a class whose companion is
+// an Outer<String> is Companion.Inner<Char>().
+func (c *Checker) objectInner(name string) *types.ClassSym {
+	if c.findClass(name) != nil {
+		return nil
+	}
+	for _, obj := range c.scopeObjects() {
+		if n, _ := c.innerNamed(obj, name); n != nil {
+			return obj
+		}
+	}
+	return nil
+}
+
 // objectExtension returns the innermost object in scope with an
 // extension function named name that may take x's arguments, or nil.
 // An object whose own methods may take them comes first.

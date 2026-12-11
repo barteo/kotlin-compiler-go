@@ -4505,6 +4505,14 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 					if ts := c.argTypes(x); !c.takeTypes(ms, x, ts) && c.takeTypes(fs, x, ts) {
 						return c.resolve(x, methodCallees(fs, nil), want, sink)
 					}
+					// So do members whose results don't fit the expected
+					// type of a callable reference that makes the call, as
+					// K2 resolves the reference by it: expectString(::foo)
+					// in a class with a fun foo(), for a top-level fun
+					// foo(): String.
+					if c.refResultMisses(ms, c.cls.This(), x) && !c.refResultMisses(fs, types.InvalidType, x) {
+						return c.resolve(x, methodCallees(fs, nil), want, sink)
+					}
 				}
 				c.captureThis()
 				return c.resolve(x, c.memberCallees(ms, c.cls.This()), want, sink)
@@ -4566,6 +4574,14 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 				// An extension of an object in scope, the companion of a
 				// superclass too: foo() is A.Companion.foo(), for a
 				// fun A.Companion.foo().
+				m := &syntax.Member{X: implicitObject(obj, fn.P), Name: name}
+				m.P = fn.P
+				x.Fun = m
+				return c.call(x, want, sink)
+			}
+			if obj := c.objectInner(name); obj != nil && !c.thisMethods(name) {
+				// An inner class's constructor of an object in scope:
+				// Inner() is Companion.Inner().
 				m := &syntax.Member{X: implicitObject(obj, fn.P), Name: name}
 				m.P = fn.P
 				x.Fun = m
@@ -4913,7 +4929,7 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			c.aliasCtors[x] = a // for its deprecation
 			return types.StringType
 		}
-		if cls := c.classRef(fn); cls != nil {
+		if cls := c.classRef(fn); cls != nil && !c.companionFunBeatsInner(cls, fn) {
 			if name := c.qualifiedName(fn); name != "" {
 				if a := c.lookupAlias(name); a != nil {
 					c.recordAlias(x, a)
@@ -4944,7 +4960,7 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			c.superSafeCall(fn)
 			return c.superCall(x, fn, s, want, sink)
 		}
-		if _, ok := c.extFuncVar(fn.Name); ok && fn.Safe && !c.memberExtFirst(fn, x) {
+		if _, ok := c.extFuncVar(fn.Name, fn.X); ok && fn.Safe && !c.memberExtFirst(fn, x) {
 			// x?.f() calls a function value with a receiver if x isn't
 			// null: x?.let { r -> f(r) }, which evaluates the arguments
 			// only then. ktor's reinterpret?.block(subject).
@@ -4965,7 +4981,7 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			x.Fun, x.Args, x.Names = let, []syntax.Expr{lam}, nil
 			return c.call(x, want, sink)
 		}
-		ft, ok := c.extFuncVar(fn.Name)
+		ft, ok := c.extFuncVar(fn.Name, fn.X)
 		if p := c.orderDependent; p != nil && p.Owner != nil {
 			c.warnf(fn.P, "IMPLICIT_PROPERTY_TYPE_MAKES_BEHAVIOR_ORDER_DEPENDANT",
 				"the resolution result depends on the declaration order. This can lead to false-positive errors in the IDE. Specify the type of '%s' defined in '%s' explicitly", p.Name, p.Owner.DisplayName())
@@ -5400,6 +5416,20 @@ func (c *Checker) uninvokable(v *types.VarSym, name string) bool {
 	}
 	ensureVar(v)
 	return !c.invokable(v.Type) && other
+}
+
+// companionFunBeatsInner reports whether Outer.Inner(...), of an inner
+// class qualified by its outer class, which no outer instance can
+// construct, is a call of a function of Outer's companion of the name, as
+// in K2: Outer.Inner("") for a companion's fun Inner(x: String).
+func (c *Checker) companionFunBeatsInner(cls *types.ClassSym, fn *syntax.Member) bool {
+	if !cls.Inner || cls.Outer == nil || cls.Outer.Companion == nil {
+		return false
+	}
+	if k := c.classRef(fn.X); k != cls.Outer {
+		return false
+	}
+	return len(c.javaMethods(cls.Outer.Companion, fn.Name)) > 0
 }
 
 // ctorsTakeOnly reports whether a class's constructors may take call x and

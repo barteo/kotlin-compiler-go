@@ -13,10 +13,6 @@ tests/backingField/TopLevelPropertyInitialization.kt	rejects invalid	TopLevelPro
 tests/callResolution/eagerLambdaAnalysis/multipleLambdaArgumentsAndSam.kt	rejects invalid	multipleLambdaArgumentsAndSam.kt:21	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'foo' take (T, lambda)
 tests/callResolution/eagerLambdaAnalysis/samAndLambda.kt	rejects invalid	samAndLambda.kt:130	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'c' take (lambda)
 tests/callableReference/adapted/adaptationByExpectTypeOutsideCall.kt	rejects invalid	adaptationByExpectTypeOutsideCall.kt:27	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is CharSequence but String was expected
-tests/callableReference/function/innerConstructorFromExtension.kt	rejects invalid	innerConstructorFromExtension.kt:12	UNRESOLVED_REFERENCE	unresolved reference: Inner
-tests/callableReference/function/noAmbiguityMemberVsTopLevel.kt	rejects invalid	noAmbiguityMemberVsTopLevel.kt:27	INAPPLICABLE_CANDIDATE	type mismatch: inferred type is Unit but String was expected
-tests/callableReference/resolve/moreSpecificAmbiguousExtensions.kt	rejects invalid	moreSpecificAmbiguousExtensions.kt:19	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'extFun' take (IB)
-tests/callableReference/resolve/withExtFun.kt	rejects invalid	withExtFun.kt:23	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Unit but String was expected
 tests/cast/bare/ErrorsInSubstitution.kt	rejects invalid	ErrorsInSubstitution.kt:8	NO_TYPE_ARGUMENTS_ON_RHS	one type argument expected for G; use G<*> if you don't want to pass type arguments
 tests/cfg/flowFromTwoInplaceLambdas.kt	rejects invalid	flowFromTwoInplaceLambdas.kt:89	UNRESOLVED_REFERENCE	unresolved reference: length
 tests/collectionLiterals/cfg/clArgumentInfluencesOverload.kt	rejects invalid	clArgumentInfluencesOverload.kt:14	NONE_APPLICABLE	none of the 2 candidates for 'foo' takes (<error>, Any)
@@ -74,13 +70,10 @@ tests/delegation/covariantOverrides/kt13952.kt	rejects invalid	kt13952.kt:17	RET
 tests/destructuring/nameBasedDestructuringIllegalSyntaxShortForm.kt	rejects invalid	nameBasedDestructuringIllegalSyntaxShortForm.kt:99	WRONG_MODIFIER_TARGET	modifier 'lateinit' is not applicable to 'local variable'
 tests/destructuring/nameBasedDestructuringIllegalSyntaxShortForm.kt	rejects invalid	nameBasedDestructuringIllegalSyntaxShortForm.kt:99	WRONG_MODIFIER_TARGET	modifier 'lateinit' is not applicable to 'local variable'
 tests/dynamicTypes/withInvisibleSynthesized.kt	rejects invalid	k.kt:6	UNRESOLVED_REFERENCE	unresolved reference: sam
-tests/enum/entries/entriesPropertyImportPrioritized.kt	rejects invalid	entriesPropertyImportPrioritized.kt:4	UNRESOLVED_IMPORT	unresolved import: MyEnum.entries
 tests/exceptions/keywordsInsteadOfIdentifiers.kt	rejects invalid	keywordsInsteadOfIdentifiers.kt:7	UNRESOLVED_REFERENCE	unresolved reference: foo
 tests/exhaustiveness/negative/exhaustiveWithNegativeMutableVar.kt	rejects invalid	exhaustiveWithNegativeMutableVar.kt:42	NO_ELSE_IN_WHEN	'when' expression must be exhaustive, add necessary 'else' branch
 tests/expressionsInQaSelectorsCornerCases.kt	rejects invalid	expressionsInQaSelectorsCornerCases.kt:14	UNRESOLVED_REFERENCE	unresolved reference: invoke
 tests/expressionsInQaSelectorsCornerCases.kt	rejects invalid	expressionsInQaSelectorsCornerCases.kt:19	UNRESOLVED_REFERENCE	unresolved reference: invoke
-tests/expresssions/invoke/threeReceiversCorrect.kt	rejects invalid	threeReceiversCorrect.kt:19	UNRESOLVED_REFERENCE	unresolved reference: foo
-tests/generics/innerClasses/implicitArguments/fromCompanionObject_after.kt	rejects invalid	fromCompanionObject_after.kt:20	UNRESOLVED_REFERENCE	unresolved reference: Inner
 tests/generics/innerClasses/innerClassGenericBounds.kt	rejects invalid	kt35566.kt:9	ASSIGNMENT_TYPE_MISMATCH	type mismatch: inferred type is M but L? was expected
 tests/generics/innerClasses/simpleOutUseSite.kt	rejects invalid	simpleOutUseSite.kt:32	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Outer.Inner<out String> but Outer.Inner<out Nothing> was expected
 tests/generics/innerClasses/simpleOutUseSite.kt	rejects invalid	simpleOutUseSite.kt:33	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Outer.Inner<out String> but Outer.Inner<out Nothing> was expected
@@ -102,7 +95,6 @@ tests/inference/nestedIfWithExpectedType.kt	rejects invalid	nestedIfWithExpected
 tests/inference/nestedIfWithExpectedType.kt	rejects invalid	nestedIfWithExpectedType.kt:30	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/inference/pcla/issues/kt59426.kt	rejects invalid	kt59426.kt:12	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Buildee<DifferentType> but Buildee<TargetType> was expected
 tests/inference/substitutions/hideFlexibleLocalTypeInPublicPosition.kt	rejects invalid	main.kt:13	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type I?
-tests/inner/innerConstructorsFromQualifiersWithIrrelevantCandidate.kt	rejects invalid	Outer.kt:22	INNER_CLASS_CONSTRUCTOR_NO_RECEIVER	constructor of inner class Outer.Inner can be called only with receiver of containing class
 tests/innerClasses/inCallableReferenceLHS/withInvokeCall.kt	rejects invalid	withInvokeCall.kt:10	SYNTAX	expected expression, found ')'
 tests/intersectedVisibilitiesAccessorDifferences_Useful1.kt	rejects invalid	intersectedVisibilitiesAccessorDifferences_Useful1.kt:21	VAR_IMPLEMENTED_BY_INHERITED_VAL_ERROR	object overrides 'var' property 'x' of C with inherited 'val' property 'x' of I
 tests/invalidAnnotation.kt	rejects invalid	invalidAnnotation.kt:8	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'X' is not abstract and does not implement abstract member 'close'
@@ -112,8 +104,6 @@ tests/j+k/orderOfSupertypesAndFakeOverrides_2.kt	rejects invalid	main.kt:9	ARGUM
 tests/j+k/properties/unitVsVoid.kt	rejects invalid	main.kt:7	NULL_FOR_NONNULL_TYPE	type mismatch: inferred type is Nothing? but Unit was expected
 tests/j+k/properties/unitVsVoid.kt	rejects invalid	main.kt:9	NULL_FOR_NONNULL_TYPE	type mismatch: inferred type is Nothing? but Unit was expected
 tests/javac/qualifiedExpression/PackageVsClass2.kt	rejects invalid	b.kt:3	MISSING_DEPENDENCY_CLASS	cannot access class 'test.a$b'. Check your module classpath for missing or conflicting dependencies
-tests/kt56723.kt	rejects invalid	kt56723.kt:81	DELEGATE_SPECIAL_FUNCTION_MISSING	unresolved reference: getValue
-tests/kt56723.kt	rejects invalid	kt56723.kt:81	DELEGATE_SPECIAL_FUNCTION_MISSING	unresolved reference: setValue
 tests/nestedTypeAliases/innerRHSInGeneric.kt	rejects invalid	innerRHSInGeneric.kt:62	UNRESOLVED_REFERENCE	unresolved reference: InnerGenericTA2
 tests/nestedTypeAliases/innerRHSInGeneric.kt	rejects invalid	innerRHSInGeneric.kt:63	UNRESOLVED_REFERENCE	unresolved reference: InnerGenericTA2
 tests/operatorsOverloading/implicitInvokeOnPropertyInItsInitializer.kt	rejects invalid	implicitInvokeOnPropertyInItsInitializer.kt:15	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Int but String was expected
@@ -126,8 +116,6 @@ tests/regressions/kt30245.kt	rejects invalid	kt30245.kt:115	INITIALIZER_TYPE_MIS
 tests/regressions/kt30245.kt	rejects invalid	kt30245.kt:116	ARGUMENT_TYPE_MISMATCH	expected 1 parameter of type Int, but 0 were declared
 tests/regressions/kt30245.kt	rejects invalid	kt30245.kt:116	NO_THIS	'this' is not defined in this context
 tests/resolve/dslMarker/dslMarkerWithTypealiasRecursion.kt	rejects invalid	dslMarkerWithTypealiasRecursion.kt:15	UNRESOLVED_REFERENCE	unresolved reference: body
-tests/resolve/dslMarker/threeImplicitReceivers2.kt	rejects invalid	threeImplicitReceivers2.kt:58	UNRESOLVED_REFERENCE	unresolved reference: x
-tests/resolve/invoke/invokeOnVariableWithExtensionFunctionType.kt	rejects invalid	1.kt:14	UNRESOLVED_REFERENCE	unresolved reference: foo
 tests/resolve/lambdaAgainstTypeVariableWithConstraintAfter.kt	rejects invalid	lambdaAgainstTypeVariableWithConstraintAfter.kt:82	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is () -> String but String was expected
 tests/resolve/lambdaAgainstTypeVariableWithConstraintAfter.kt	rejects invalid	lambdaAgainstTypeVariableWithConstraintAfter.kt:122	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is () -> String but CharSequence was expected
 tests/resolve/operatorAndInfixResolve.kt	rejects invalid	operatorAndInfixResolve.kt:32	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is String but Int was expected
@@ -139,7 +127,6 @@ tests/richErrors/samConversionToUnionType.kt	rejects invalid	test.kt:7	-	the JVM
 tests/richErrors/typealiasToRichError.kt	rejects invalid	test.kt:5	-	the JVM back end can't write a union type in the signature of function 'test'
 tests/scopes/kotlinAccessorsLikeFunctionsThrowJavaClass.kt	rejects invalid	A.kt:2	CONFLICTING_JVM_DECLARATIONS	platform declaration clash: the following declarations have the same JVM signature (getScope()Ljava/lang/String;)
 tests/scopes/kotlinAccessorsLikeFunctionsThrowJavaClass.kt	rejects invalid	A.kt:7	CONFLICTING_JVM_DECLARATIONS	platform declaration clash: the following declarations have the same JVM signature (getScope()Ljava/lang/String;)
-tests/scopes/protectedVisibility/kt7971.kt	rejects invalid	module2/main.kt:13	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<Int!> but CheckTypeInv<String> was expected
 tests/sealed/NeverEnum.kt	rejects invalid	NeverEnum.kt:6	FINAL_SUPERTYPE	this type is final, so it cannot be inherited from
 tests/smartCasts/variables/reassignedInRhs.kt	rejects invalid	reassignedInRhs.kt:33	UNRESOLVED_REFERENCE	unresolved reference: x
 tests/suppress/complexSuppress.kt	rejects invalid	complexSuppress.kt:6	UNRESOLVED_REFERENCE	unresolved reference: undefined
@@ -159,15 +146,11 @@ tests/when/exhaustive/exhaustiveWithComplementaryLowersFromNegativeCheck.kt	reje
 testsWithStdLib/annotations/annotationApplicability/jvmName.kt	rejects invalid	jvmName.kt:107	ABSTRACT_CLASS_MEMBER_NOT_IMPLEMENTED	class 'D' is not abstract and does not implement abstract member 'privateAbstractFun'
 testsWithStdLib/annotations/annotationTargetResolvedAmbiguously.kt	rejects invalid	annotationTargetResolvedAmbiguously.kt:43	WRONG_ANNOTATION_TARGET	this annotation is not applicable to target 'type usage'
 testsWithStdLib/annotations/throws.kt	rejects invalid	main4.kt:15	OVERLOAD_RESOLUTION_AMBIGUITY	overload resolution ambiguity: Throws is a classifier of more than one import
-testsWithStdLib/callableReferences/fromBasicDiagnosticTests/moreSpecificAmbiguousExtensions.kt	rejects invalid	moreSpecificAmbiguousExtensions.kt:17	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'extFun' take (IB)
 testsWithStdLib/coroutines/inference/plusAssignWithLambda2.kt	rejects invalid	plusAssignWithLambda2.kt:19	ASSIGN_OPERATOR_AMBIGUITY	assignment operators ambiguity: 'plusAssign' and 'plus' both apply
 testsWithStdLib/coroutines/inference/plusAssignWithLambda2.kt	rejects invalid	plusAssignWithLambda2.kt:19	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 testsWithStdLib/coroutines/inference/plusAssignWithLambda2.kt	rejects invalid	plusAssignWithLambda2.kt:19	CANNOT_INFER_VALUE_PARAMETER_TYPE	the parameters of an anonymous function need types
-testsWithStdLib/factoryPattern/overloadByLambdaReturnType_enabled.kt	rejects invalid	main.kt:48	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'foo' take (lambda)
 testsWithStdLib/j+k/KJKComplexHierarchyWithNested.kt	rejects invalid	K1.kt:4	UNRESOLVED_REFERENCE	unresolved reference: nestedI
 testsWithStdLib/j+k/KJKComplexHierarchyWithNested.kt	rejects invalid	K1.kt:8	UNRESOLVED_REFERENCE	unresolved reference: nested
-testsWithStdLib/problems/stringConstructors.kt	rejects invalid	stringConstructors.kt:4	OVERLOAD_RESOLUTION_AMBIGUITY	overload resolution ambiguity for ::String: specify the expected function type
 testsWithStdLib/regression/ea65206.kt	rejects invalid	ea65206.kt:7	UNRESOLVED_REFERENCE	unresolved reference: x
 testsWithStdLib/resolve/hidesMembers2.kt	rejects invalid	hidesMembers2.kt:20	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<B> but CheckTypeInv<A> was expected
 testsWithStdLib/resolve/hidesMembers2.kt	rejects invalid	hidesMembers2.kt:23	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<B> but CheckTypeInv<A> was expected
-testsWithStdLib/smartcasts/lambdaInCallArgs.kt	rejects invalid	lambdaInCallArgs.kt:36	SMARTCAST_IMPOSSIBLE	smart cast to 'String' is impossible, because 'x' is a local variable that is mutated in a capturing closure

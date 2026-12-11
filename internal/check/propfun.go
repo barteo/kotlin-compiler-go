@@ -425,7 +425,12 @@ func (c *Checker) checkPropInit(d *syntax.PropDecl, cls *types.ClassSym) {
 		t = c.provideDelegate(d, p, t, provided, inferred)
 	}
 	c.ambiguousAnon(d, cls, t)
-	if sym.Type = t; d.DelegateOf != nil && !keepsAnon(&d.Modifiers, cls) {
+	if _, obj := d.Init.(*syntax.ObjectExpr); obj && d.DelegateOf != nil {
+		// by object { operator fun getValue(...) }: its field, private,
+		// has the object's own type, whose operators the accessors call,
+		// as kotlinc's.
+		sym.Type = t
+	} else if sym.Type = t; d.DelegateOf != nil && !keepsAnon(&d.Modifiers, cls) {
 		sym.Type = approxTop(c.approxIntersections(t))
 	} else if !keepsAnon(&d.Modifiers, cls) {
 		sym.Type = approx(c.approxIntersections(t))

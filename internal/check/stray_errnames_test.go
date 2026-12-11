@@ -87,6 +87,116 @@ interface I : Object
 class B
 fun g(a: A, i: I, b: B) { a.notify(); i.wait(); b.notify() }
 `, []string{"6:INTERFACE_WITH_SUPERCLASS", "8:UNRESOLVED_REFERENCE"}},
+		{"explicit receiver invoking an implicit receiver's extension property", `
+class A
+class B
+class C
+val A.foo: B.() -> Unit get() = {}
+class D {
+    val B.bar: C.() -> Unit get() = {}
+}
+fun test(a: A, b: B, c: C, d: D) {
+    with(a) { b.foo() }
+    with(d) { with(b) { c.bar() } }
+    with(d) { with(b) { with(c) { bar() } } }
+    with(b) { a.foo() }
+}
+`, []string{"13:NO_VALUE_FOR_PARAMETER"}},
+		{"import of an enum's entries", `
+import MyEnum.entries
+enum class MyEnum { A }
+val entries = "local str"
+fun test() {
+    val l: List<MyEnum> = entries
+    val s: String = entries
+}
+`, []string{"7:INITIALIZER_TYPE_MISMATCH"}},
+		{"callable reference whose member's result misses the expected type", `
+fun expectString(f: () -> String) {}
+fun foo(): String = ""
+class A {
+    fun foo(): Int = 0
+    fun test() { expectString(::foo) }
+}
+fun A.bar(): String = ""
+class B { fun bar(): Int = 0 }
+fun B.bar(): String = ""
+val r: (B) -> String = B::bar
+val s: (B) -> Int = B::bar
+`, nil},
+		{"inner class constructors of implicit receivers and companions", `
+open class Outer<E> { inner class Inner<F> }
+class A {
+    companion object : Outer<String>()
+    fun foo() { val y: Outer<String>.Inner<Char> = Inner<Char>() }
+}
+class B { inner class Inner }
+fun B.main() { val r = ::Inner }
+fun Int.main() { ::Inner }
+class C {
+    inner class Inner
+    companion object { fun Inner(x: String) {} }
+}
+fun foo() {
+    C.Inner("")
+    C.Inner()
+}
+`, []string{"16:NO_VALUE_FOR_PARAMETER", "9:UNRESOLVED_REFERENCE"}},
+		{"references of String's constructor and the written receiver's extension", `
+interface IA
+interface IB : IA
+fun IA.extFun(x: IB) {}
+fun IB.extFun(x: IA) {}
+val sRef = ::String
+val s: String = sRef()
+val e: IB.(IB) -> Unit = IA::extFun
+val f: IB.(IB) -> Unit = IB::extFun
+`, []string{"9:OVERLOAD_RESOLUTION_AMBIGUITY"}},
+		{"smart cast in the arguments after a lambda argument that assigns the var", `
+fun foo(x: Int, y: Any?, z: Int) {}
+fun bar(x: Int, y: Any?, z: Int) {}
+fun bar(x: Int, y: Any?, z: Long) {}
+fun <T> gen(x: Int, y: Any?, z: T) {}
+fun t1(x0: String?) { var x = x0; if (x != null) foo(x.length, { x = null }, x.length) }
+fun t2(x0: String?) { var x = x0; if (x != null) bar(x.length, { x = null }, x.length) }
+fun t3(x0: String?) { var x = x0; if (x != null) gen(x.length, { x = null }, x.length) }
+fun t4(x0: String?) { var x = x0; if (x != null) foo(x.length, run { x = null }, x.length) }
+`, []string{"9:SMARTCAST_IMPOSSIBLE"}},
+		{"property delegated to an object expression with operators", `
+import kotlin.reflect.KProperty
+class Holder {
+    var delegated by object {
+        operator fun getValue(thisRef: Any?, desc: KProperty<*>) = "test"
+        operator fun setValue(thisRef: Any?, desc: KProperty<*>, value: String) {}
+    }
+}
+val top by object { operator fun getValue(thisRef: Any?, desc: KProperty<*>): Int = 4 }
+`, nil},
+		{"lambda result fitting a marked and an unmarked overload", `
+@file:OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+interface A
+interface B
+interface C : A, B
+@OverloadResolutionByLambdaReturnType
+fun foo(f: () -> A): Int = 1
+fun foo(f: () -> B): String = "s"
+@OverloadResolutionByLambdaReturnType
+fun bar(f: () -> A): Int = 1
+@OverloadResolutionByLambdaReturnType
+fun bar(f: () -> B): String = "s"
+fun test(c: C) {
+    val x: String = foo { c }
+    bar { c }
+}
+`, []string{"15:OVERLOAD_RESOLUTION_AMBIGUITY"}},
+		{"protected member of the dispatch receiver in an extension of its superclass", `
+open class K<S>(val tag: S) { protected fun kb(): S = tag }
+class KSub : K<String>("sub") {
+    fun K<Int>.use(): String = kb()
+    fun K<Int>.kb(x: Int): Int = x
+    fun K<Int>.use2(): String = kb()
+}
+`, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := strings.Join(checkErrorNames(t, tc.src), " ")

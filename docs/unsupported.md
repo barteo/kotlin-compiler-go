@@ -574,7 +574,11 @@ own tests.
   an error of the declared type. So is a smart cast made in those later
   arguments, `y` of `bar(Z.of({ y = null }), y!!, y)`, even of a lambda
   run in place: K2 analyzes it with the outer call. After the call, the
-  var has its declared type.
+  var has its declared type. A lambda that is itself an argument is
+  analyzed after the call's other arguments, as in K2, so what it
+  assigns leaves the smart casts of the arguments after it as they are
+  (`foo(x.length, { x = "" }, x.length)`), but not those of the lambdas
+  after it, which may run before it.
 - Two classes of one name on the class path, from different modules,
   are one class, the first, as in K2. A type in the other module's class
   files with another number of type arguments is a type of neither, so
@@ -1034,7 +1038,8 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `@OverloadResolutionByLambdaReturnType`, as in K2, but between
   library functions' whether or not they are: `kc` reads the mark from
   class files only to choose the one candidate that isn't marked when
-  the lambda's result fits none. As in K2 without EagerLambdaAnalysis
+  the lambda's result fits none, or fits several, none more specific
+  (`foo { c }` for a `C : A, B` is the unmarked `foo(() -> B)`). As in K2 without EagerLambdaAnalysis
   (off in 2.5), the lambda is checked once, against the first
   candidate's function type, so a first one returning `Unit` coerces
   its result, and the variables of its input types stay fixed in the
