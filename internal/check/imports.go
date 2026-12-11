@@ -121,6 +121,9 @@ func (c *Checker) inheritedPrivate(cls *types.ClassSym, name string) *types.VarS
 // importedStatic reports whether an imported member is a static field,
 // such as an enum entry, or static methods of its class.
 func (c *Checker) importedStatic(mi memberImport) bool {
+	if mi.name == "entries" && mi.owner.Entries != nil && c.u.ext.kotlin {
+		return true // an enum's entries, import E.entries, as staticField reads it
+	}
 	return c.staticFieldOf(mi.owner, mi.name) != nil || len(javaStatics(mi.owner, mi.name)) > 0
 }
 

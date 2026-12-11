@@ -4964,6 +4964,12 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 		if !fit || c.refsMissAll(cands, x) && !c.refsMissAll(exts, x) {
 			return c.resolve(x, exts, want, sink)
 		}
+		if c.refResultMisses(ms, rt, x) && !c.refResultMisses(calleeFuns(exts), rt, x) {
+			// Members whose results don't fit the expected type of a
+			// callable reference that makes the call: B::foo for a
+			// (B) -> String is fun B.foo(): String, not a member fun foo().
+			return c.resolve(x, exts, want, sink)
+		}
 		if !x.Operator && hasLambda(x.Args) || len(c.stubs) > 0 {
 			// The arguments' types, without the lambdas, decide: a
 			// LazyListScope's items(list) { } is the extension's, not

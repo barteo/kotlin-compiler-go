@@ -87,6 +87,43 @@ interface I : Object
 class B
 fun g(a: A, i: I, b: B) { a.notify(); i.wait(); b.notify() }
 `, []string{"6:INTERFACE_WITH_SUPERCLASS", "8:UNRESOLVED_REFERENCE"}},
+		{"explicit receiver invoking an implicit receiver's extension property", `
+class A
+class B
+class C
+val A.foo: B.() -> Unit get() = {}
+class D {
+    val B.bar: C.() -> Unit get() = {}
+}
+fun test(a: A, b: B, c: C, d: D) {
+    with(a) { b.foo() }
+    with(d) { with(b) { c.bar() } }
+    with(d) { with(b) { with(c) { bar() } } }
+    with(b) { a.foo() }
+}
+`, []string{"13:NO_VALUE_FOR_PARAMETER"}},
+		{"import of an enum's entries", `
+import MyEnum.entries
+enum class MyEnum { A }
+val entries = "local str"
+fun test() {
+    val l: List<MyEnum> = entries
+    val s: String = entries
+}
+`, []string{"7:INITIALIZER_TYPE_MISMATCH"}},
+		{"callable reference whose member's result misses the expected type", `
+fun expectString(f: () -> String) {}
+fun foo(): String = ""
+class A {
+    fun foo(): Int = 0
+    fun test() { expectString(::foo) }
+}
+fun A.bar(): String = ""
+class B { fun bar(): Int = 0 }
+fun B.bar(): String = ""
+val r: (B) -> String = B::bar
+val s: (B) -> Int = B::bar
+`, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := strings.Join(checkErrorNames(t, tc.src), " ")

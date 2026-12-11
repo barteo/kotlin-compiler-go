@@ -4505,6 +4505,14 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 					if ts := c.argTypes(x); !c.takeTypes(ms, x, ts) && c.takeTypes(fs, x, ts) {
 						return c.resolve(x, methodCallees(fs, nil), want, sink)
 					}
+					// So do members whose results don't fit the expected
+					// type of a callable reference that makes the call, as
+					// K2 resolves the reference by it: expectString(::foo)
+					// in a class with a fun foo(), for a top-level fun
+					// foo(): String.
+					if c.refResultMisses(ms, c.cls.This(), x) && !c.refResultMisses(fs, types.InvalidType, x) {
+						return c.resolve(x, methodCallees(fs, nil), want, sink)
+					}
 				}
 				c.captureThis()
 				return c.resolve(x, c.memberCallees(ms, c.cls.This()), want, sink)
@@ -4944,7 +4952,7 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			c.superSafeCall(fn)
 			return c.superCall(x, fn, s, want, sink)
 		}
-		if _, ok := c.extFuncVar(fn.Name); ok && fn.Safe && !c.memberExtFirst(fn, x) {
+		if _, ok := c.extFuncVar(fn.Name, fn.X); ok && fn.Safe && !c.memberExtFirst(fn, x) {
 			// x?.f() calls a function value with a receiver if x isn't
 			// null: x?.let { r -> f(r) }, which evaluates the arguments
 			// only then. ktor's reinterpret?.block(subject).
@@ -4965,7 +4973,7 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			x.Fun, x.Args, x.Names = let, []syntax.Expr{lam}, nil
 			return c.call(x, want, sink)
 		}
-		ft, ok := c.extFuncVar(fn.Name)
+		ft, ok := c.extFuncVar(fn.Name, fn.X)
 		if p := c.orderDependent; p != nil && p.Owner != nil {
 			c.warnf(fn.P, "IMPLICIT_PROPERTY_TYPE_MAKES_BEHAVIOR_ORDER_DEPENDANT",
 				"the resolution result depends on the declaration order. This can lead to false-positive errors in the IDE. Specify the type of '%s' defined in '%s' explicitly", p.Name, p.Owner.DisplayName())

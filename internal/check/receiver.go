@@ -1413,6 +1413,48 @@ func simpleExpr(e syntax.Expr) bool {
 	return false
 }
 
+// implicitExtFuncProp returns the type of the program's extension
+// property name of an implicit receiver, the innermost first, if its value
+// is of a function type with a receiver: b.foo() in with(a) { } invokes
+// a.foo with b for a val A.foo: B.() -> Unit, as in K2, which takes the
+// property's receiver from the implicit ones and b as the invoke's.
+func (c *Checker) implicitExtFuncProp(name string) (types.Type, bool) {
+	vals := c.implicitVals()
+	gs := append(append([]*types.FunSym(nil), c.userExtProps[name]...), c.pkg.ExtProps[name]...)
+	for _, p := range c.userStars {
+		gs = append(gs, p.ExtProps[name]...)
+	}
+	for _, v := range vals {
+		if cls := c.classOf(v.t); cls != nil && !cls.External {
+			gs = append(gs, memberExtProps(cls, name)...)
+		}
+	}
+	if len(gs) == 0 {
+		return types.InvalidType, false
+	}
+	for _, g := range gs {
+		if g.InProgress && !g.Resolved {
+			// Its type is being inferred: in val String.bar's getter,
+			// Foo::bar is no invoke of this.bar.
+			return types.InvalidType, false
+		}
+	}
+	for _, v := range vals {
+		t := v.t
+		if v.sym != nil {
+			t = c.scope.narrowed(v.sym)
+		}
+		probe := &syntax.Member{Name: name}
+		n := len(c.errs)
+		pt, ok := c.extProp(probe, t)
+		c.errs = c.errs[:n]
+		if ok {
+			return pt, pt.Flex().IsExtFunc()
+		}
+	}
+	return types.InvalidType, false
+}
+
 // extFuncVar returns the type of a local or a property of the enclosing
 // class with a name, if it is a function type with a receiver: x.f() calls
 // it with x as the receiver. In an object expression, the classes around
@@ -1425,7 +1467,7 @@ func simpleExpr(e syntax.Expr) bool {
 // declared after the call, the property would be invoked if its type
 // allowed. Its inference is otherwise run, in which a cycle is reported
 // at its references, as K2 does.
-func (c *Checker) extFuncVar(name string) (types.Type, bool) {
+func (c *Checker) extFuncVar(name string, recv syntax.Expr) (types.Type, bool) {
 	c.orderDependent = nil
 	if _, t, ok := c.scope.lookup(name); ok {
 		return t, t.Flex().IsExtFunc()
@@ -1462,6 +1504,13 @@ func (c *Checker) extFuncVar(name string) (types.Type, bool) {
 			if p := c.userProp(cls, name); p != nil {
 				return prop(p)
 			}
+		}
+	}
+	if this, ok := recv.(*syntax.This); !ok || !this.Implicit && !this.Class {
+		// Written: an implicit receiver's this is the property's own
+		// receiver, which the invoke's comes from too.
+		if t, ok := c.implicitExtFuncProp(name); ok {
+			return t, true
 		}
 	}
 	if cls := c.ownCls(); cls != nil {

@@ -2532,6 +2532,34 @@ func (c *Checker) refResultFits(t types.Type) bool {
 	return trial.ok && trial.withinBounds()
 }
 
+// refResultMisses reports whether x is the call a callable reference
+// with an expected function type makes (see byRefResult) and none of fs
+// that may take its arguments, members of a receiver of type recv if it
+// is valid, has a result that fits the type's: a function with type
+// parameters may.
+func (c *Checker) refResultMisses(fs []*types.FunSym, recv types.Type, x *syntax.Call) bool {
+	if x != c.refBody || c.refRet.K == types.Invalid {
+		return false
+	}
+	for _, f := range fs {
+		if !c.anyMayTake([]*types.FunSym{f}, x) {
+			continue
+		}
+		if len(f.TypeParams) > 0 {
+			return false
+		}
+		ensureFun(f)
+		ret := f.Ret
+		if recv.K != types.Invalid && f.Owner != nil {
+			ret = c.memberSubst(recv, f.Owner).Apply(ret)
+		}
+		if ret.HasParams() || c.refResultFits(ret) {
+			return false
+		}
+	}
+	return true
+}
+
 // byRefShape chooses among candidates the only one whose parameters take
 // the types of the arguments that are callable references, one of the
 // types each may have (see refShapes), nil if none or several do:
