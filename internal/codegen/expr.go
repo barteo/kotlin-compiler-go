@@ -1946,6 +1946,9 @@ func (g *gen) call(x *syntax.Call) {
 		g.coerce(x.Value.Type(), x.T)
 		return
 	}
+	if g.valueEqualsCall(x) {
+		return
+	}
 	if len(g.shared.serializers) > 0 && isSerializerCall(x) {
 		if v := g.paramSerializer(x.Reified[0]); v != nil {
 			g.expr(v)

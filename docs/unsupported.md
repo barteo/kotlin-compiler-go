@@ -1217,8 +1217,10 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 - In a string template or `+` chain, `toString()` called on an implicit
   `this` is concatenated as the `String` it returns; `kotlinc`
   concatenates `this`.
-- A value class's inherited members are called on the box, and `==`
-  boxes both values and calls `equals` rather than `equals-impl0`.
+- A value class's inherited members are called on the box.
+- `==` of references, and data classes' `equals`, call
+  `java.util.Objects.equals`, where `kotlinc` calls
+  `Intrinsics.areEqual`.
 - The boxed form of a companion's `@JvmStatic` member that
   `@JvmExposeBoxed` exposes, in the outer class, calls the companion's
   mangled method and boxes its result, where `kotlinc`'s calls the

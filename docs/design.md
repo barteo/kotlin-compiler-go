@@ -247,7 +247,11 @@ parts:
   interfaces, type arguments and nullable types where `null` must stay
   apart; `types.Unboxed` decides. Members are static `-impl` methods, and
   functions taking value classes get `kotlinc`'s mangled names
-  (`take-ggICe2c`).
+  (`take-ggICe2c`). `==` and `equals` with a value of a value class on
+  the left call its `equals-impl0` (both values unboxed, of the class) or
+  `equals-impl` (the other boxed), as `kotlinc`'s `specializeEqualsCall`
+  makes them, null-checking a nullable side first; unsigned numbers
+  compare as numbers (`codegen/cond.go`, `valueEquals`).
 - **ABI details.** Internal names end with the module name
   (`emit$kotlinpoet`), `META-INF/<module>.kotlin_module` lists facades,
   private members are reached through `access$` methods, `@JvmName`,

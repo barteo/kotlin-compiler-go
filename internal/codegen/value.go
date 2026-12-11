@@ -322,9 +322,23 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 	})
 	g.valueMethod(cf.AccPublic|cf.AccStatic|cf.AccFinal, "equals-impl0", "("+ud+ud+")Z", func() {
 		g.signImpl(cls, "("+ud+ud+")Z", nil, types.BoolType, false, true)
-		yes := cf.NewLabel()
 		g.code.Local(loadOp(u.Type), 0)
 		g.code.Local(loadOp(u.Type), size(u.Type))
+		if declared["equals(Ljava/lang/Object;)Z"] {
+			// The class's own equals, as kotlinc's: on the other boxed.
+			g.code.Invoke(cf.INVOKESTATIC, cls.Name, "box-impl", "("+ud+")"+self)
+			g.code.Invoke(cf.INVOKESTATIC, cls.Name, "equals-impl", "("+ud+"Ljava/lang/Object;)Z")
+			g.code.Op(cf.IRETURN)
+			return
+		}
+		if types.Unboxed(u.Type) && !u.Type.N {
+			// Values of a value class, which may have its own equals.
+			uud := desc(u.Type.C.Underlying.Type)
+			g.code.Invoke(cf.INVOKESTATIC, u.Type.C.Name, "equals-impl0", "("+uud+uud+")Z")
+			g.code.Op(cf.IRETURN)
+			return
+		}
+		yes := cf.NewLabel()
 		g.jumpIfEqual(u.Type, yes)
 		g.code.Iconst(0)
 		g.code.Op(cf.IRETURN)

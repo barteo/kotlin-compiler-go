@@ -231,6 +231,16 @@ func (g *gen) dataMembers(cd *syntax.ClassDecl) {
 		g.code.Local(cf.ASTORE, other)
 		for _, p := range props {
 			next := cf.NewLabel()
+			if ft := types.FieldType(p); specializedEquals(ft, ft) {
+				// A value class's, as kotlinc's != of the values.
+				g.valueEquals(func() { field(0, p) }, true, ft, func(t types.Type) {
+					field(other, p)
+					g.coerce(ft, t)
+				}, ft, true, next)
+				returnBool(0)
+				g.code.Place(next)
+				continue
+			}
 			field(0, p)
 			field(other, p)
 			g.jumpIfEqual(types.FieldType(p), next)
@@ -246,6 +256,14 @@ func (g *gen) dataMembers(cd *syntax.ClassDecl) {
 // classes do, and jumps to label if they are equal: floating-point values
 // with compare, references with equals.
 func (g *gen) jumpIfEqual(t types.Type, label *cf.Label) {
+	if types.Unboxed(t) && !t.N && !unsignedClass(t) {
+		// Values of a value class, by its equals-impl0, as kotlinc's
+		// specializeEqualsCall compares them.
+		ud := desc(t.C.Underlying.Type)
+		g.code.Invoke(cf.INVOKESTATIC, t.C.Name, "equals-impl0", "("+ud+ud+")Z")
+		g.code.Jump(cf.IFNE, label)
+		return
+	}
 	t = types.Repr(t) // a value class's underlying values
 	switch {
 	case t.IsIntLike():
