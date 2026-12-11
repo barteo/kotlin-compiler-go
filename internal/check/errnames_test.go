@@ -170,6 +170,30 @@ fun test(mc2: MyClass2) {
     val (c) = mc2
 }
 `, []string{"10:CONFLICTING_OVERLOADS", "12:COMPONENT_FUNCTION_MISSING", "12:COMPONENT_FUNCTION_MISSING", "13:COMPONENT_FUNCTION_MISSING", "14:COMPONENT_FUNCTION_MISSING", "9:CONFLICTING_OVERLOADS"}},
+		// A return that can't leave the function it names, from a local
+		// function or an object: as K2, its value is checked against
+		// the function's return type, the inferred one too.
+		{"returns that aren't allowed", `
+interface ClassData
+fun f(): String {
+    val o = object { init { if (true) return 0 } }
+    fun g() { return@f }
+    fun h() { return@f "" }
+    return ""
+}
+fun g() = object : ClassData {
+    init { if (true) return 0 }
+}
+fun <T> run(f: () -> T) = f()
+fun h() = run {
+    fun k() { return@h }
+    1
+}
+fun n() = run {
+    fun k() { return@n 1 }
+    1
+}
+`, []string{"10:RETURN_NOT_ALLOWED", "10:RETURN_TYPE_MISMATCH", "14:RETURN_NOT_ALLOWED", "14:RETURN_TYPE_MISMATCH", "18:RETURN_NOT_ALLOWED", "4:RETURN_NOT_ALLOWED", "4:RETURN_TYPE_MISMATCH", "5:RETURN_NOT_ALLOWED", "5:RETURN_TYPE_MISMATCH", "6:RETURN_NOT_ALLOWED"}},
 		// A generic call that only an unresolved receiver or argument
 		// would infer: K2 reports the type parameters it can't infer,
 		// all of them for the receiver, on a receiver as written or

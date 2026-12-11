@@ -7540,6 +7540,7 @@ func (c *Checker) jump(x *syntax.Jump) {
 		switch {
 		case c.fn == nil:
 			c.errorf(x.P, "RETURN_NOT_ALLOWED", "'return' is not allowed here")
+			c.notAllowedReturn(x)
 		case !c.leave(c.base, x):
 			c.leftReturnValue(x)
 		case !c.retAllowed && c.exprBodyReturn(x):
@@ -7591,6 +7592,9 @@ func (c *Checker) jump(x *syntax.Jump) {
 // kotlinc does: return 2 in a lambda of fun f(): String.
 func (c *Checker) leftReturnValue(x *syntax.Jump) {
 	switch {
+	case !c.fn.Resolved && x.Target != nil && x.Target.Sym == c.fn && c.notAllowedReturn(x):
+		// Its type is inferred from its body: the value is checked
+		// against it once it is.
 	case !c.fn.Resolved:
 		// Its type is inferred from its body: return needs it declared.
 		if x.X != nil {

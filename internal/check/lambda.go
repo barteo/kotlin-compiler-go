@@ -1420,6 +1420,65 @@ func resultPos(x *syntax.Lambda) syntax.Pos {
 	return x.P
 }
 
+// notAllowedReturn checks the value of return x, which can't leave the
+// function it names, x.Target, from a local function or an object in it,
+// against that function's return type, as K2 does besides
+// RETURN_NOT_ALLOWED: return@f of a local function in an f(): String is
+// a mismatch. It reports whether it checked it.
+func (c *Checker) notAllowedReturn(x *syntax.Jump) bool {
+	d := x.Target
+	if d == nil || d.Sym == nil {
+		return false
+	}
+	var rt types.Type
+	switch {
+	case (d.Ret != nil || d.ExprBody != nil) && d.Sym.Resolved:
+		rt = d.Sym.Ret
+	case d.Ret == nil && d.Body != nil:
+		rt = types.UnitType
+	case d.Ret == nil && d.ExprBody != nil && d.Sym.InProgress:
+		// Its type is being inferred: the value is checked against
+		// it once it is, return@h of a local function in h() = run {
+		// ...; 1 } against Int.
+		r := notAllowedRet{t: types.UnitType, p: x.P}
+		if x.X != nil {
+			r.t, r.p = c.value(x.X, noWant), syntax.StartPos(x.X)
+		}
+		if c.notAllowedRets == nil {
+			c.notAllowedRets = map[*syntax.FunDecl][]notAllowedRet{}
+		}
+		c.notAllowedRets[d] = append(c.notAllowedRets[d], r)
+		return true
+	default:
+		return false
+	}
+	if x.X != nil {
+		c.assignable(c.value(x.X, rt), rt, syntax.StartPos(x.X), "RETURN_TYPE_MISMATCH")
+	} else if rt.K != types.Unit && rt.K != types.Invalid {
+		c.errorf(x.P, "RETURN_TYPE_MISMATCH", "this function must return a value of type %s", rt)
+	}
+	return true
+}
+
+// notAllowedRet is the value of a return that can't leave the function
+// it names, of type t at p: see notAllowedReturn.
+type notAllowedRet struct {
+	t types.Type
+	p syntax.Pos
+}
+
+// checkNotAllowedRets checks the values of returns that can't leave d,
+// whose type has been inferred, against it.
+func (c *Checker) checkNotAllowedRets(d *syntax.FunDecl) {
+	rt := d.Sym.Ret
+	for _, r := range c.notAllowedRets[d] {
+		if r.t.K != types.Invalid && rt.K != types.Invalid && !c.subtype(r.t, rt) {
+			c.errorf(r.p, "RETURN_TYPE_MISMATCH", "return type mismatch: expected '%s', actual '%s'", rt, r.t)
+		}
+	}
+	delete(c.notAllowedRets, d)
+}
+
 // labeledReturn checks return@label. It reports false if the label names
 // the enclosing function, so that this is a plain return. A return from an
 // outer lambda or the function can leave only inlined lambdas.
@@ -1448,6 +1507,9 @@ func (c *Checker) labeledReturn(x *syntax.Jump) bool {
 		// A function or lambda outside the one being checked, which
 		// return@outer from a local function or an object can't leave.
 		c.errorf(x.P, "RETURN_NOT_ALLOWED", "'return@%s' is not allowed here", x.Label)
+		if c.notAllowedReturn(x) {
+			return true
+		}
 		return fail()
 	case i < 0 && x.LabelKind == syntax.LabelNotFun:
 		c.errorf(x.P, "NOT_A_FUNCTION_LABEL", "target label does not denote a function: %s", x.Label)
