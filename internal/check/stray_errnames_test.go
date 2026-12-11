@@ -152,6 +152,16 @@ val s: String = sRef()
 val e: IB.(IB) -> Unit = IA::extFun
 val f: IB.(IB) -> Unit = IB::extFun
 `, []string{"9:OVERLOAD_RESOLUTION_AMBIGUITY"}},
+		{"smart cast in the arguments after a lambda argument that assigns the var", `
+fun foo(x: Int, y: Any?, z: Int) {}
+fun bar(x: Int, y: Any?, z: Int) {}
+fun bar(x: Int, y: Any?, z: Long) {}
+fun <T> gen(x: Int, y: Any?, z: T) {}
+fun t1(x0: String?) { var x = x0; if (x != null) foo(x.length, { x = null }, x.length) }
+fun t2(x0: String?) { var x = x0; if (x != null) bar(x.length, { x = null }, x.length) }
+fun t3(x0: String?) { var x = x0; if (x != null) gen(x.length, { x = null }, x.length) }
+fun t4(x0: String?) { var x = x0; if (x != null) foo(x.length, run { x = null }, x.length) }
+`, []string{"9:SMARTCAST_IMPOSSIBLE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := strings.Join(checkErrorNames(t, tc.src), " ")
