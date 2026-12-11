@@ -339,6 +339,12 @@ func (lx *lexer) next() {
 			lx.errorf(p, "unterminated backtick identifier")
 		}
 		lx.advance(1)
+		if lx.peekByte(0) == '@' && name != "" && !lx.afterAt(p) {
+			// A label in backticks: `yield`@ p, `a b`@ for (...).
+			lx.advance(1)
+			lx.toks = append(lx.toks, Token{Kind: LABEL, Pos: p, Text: name, Quoted: true})
+			return
+		}
 		lx.toks = append(lx.toks, Token{Kind: IDENT, Pos: p, Text: name, Quoted: true})
 		return
 	case isDigit(c) || c == '.' && isDigit(lx.peekByte(1)):

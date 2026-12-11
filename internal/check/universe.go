@@ -50,6 +50,11 @@ type Universe struct {
 	// arguments, a []syntax.AnnotationValue, which class files don't
 	// keep, for the opt-in pass. The files' checks store them in parallel.
 	optInValues sync.Map
+	// sourceValues maps each of the program's annotations with SOURCE
+	// retention, a *syntax.Annotation, to its checked values, which
+	// class files don't keep but whose expressions the opt-in pass
+	// checks as code, as their deprecations.
+	sourceValues sync.Map
 	// nonError is kotlin.NonError of rich errors: see nonErrorClass.
 	nonError     *types.ClassSym
 	nonErrorOnce sync.Once

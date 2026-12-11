@@ -404,6 +404,13 @@ func (l *lowerer) typeParams(n psi.NodeRef) []*syntax.TypeParam {
 			continue
 		}
 		name := child(c, psi.KindIDENTIFIER)
+		if !name.Valid() {
+			// <break>, a keyword for its name, which the recovering
+			// lowering keeps as FIR does, with a name no code can use.
+			tp := record(l, &syntax.TypeParam{P: l.pos(c), Name: "<no name provided>"}, c)
+			ps = append(ps, tp)
+			continue
+		}
 		tp := record(l, &syntax.TypeParam{P: l.pos(name), Name: ident(name)}, c)
 		if s := name.Text(); s != "" && strings.Trim(s, "_") == "" {
 			l.errorLater(l.pos(name), "names _, __, ___, ... are reserved in Kotlin")
@@ -497,9 +504,6 @@ func (l *lowerer) annotation(n psi.NodeRef) syntax.Annotation {
 		}
 	}
 	if args := child(n, psi.KindVALUE_ARGUMENT_LIST); args.Valid() {
-		if pv := args.PreviousSibling(); pv.Valid() && pv.IsTrivia() && !onType(n) {
-			l.fail(args, "unexpected '('")
-		}
 		a.Args = l.annotationArgs(args)
 	}
 	inv, sh, dsl := syntax.Suppressions(&a)
@@ -508,17 +512,6 @@ func (l *lowerer) annotation(n psi.NodeRef) syntax.Annotation {
 	l.suppressDSL = l.suppressDSL || dsl
 	l.introducedAt = l.introducedAt || a.Is("IntroducedAt")
 	return a
-}
-
-// onType reports whether annotation entry n is on a type, where kotlinc
-// takes arguments after a space: @A () @B () -> Unit is @A() on @B () ->
-// Unit.
-func onType(n psi.NodeRef) bool {
-	m := n.Parent()
-	if m.NumericKind() == psi.KindANNOTATION { // @[A B]
-		m = m.Parent()
-	}
-	return m.NumericKind() == psi.KindMODIFIER_LIST && m.Parent().NumericKind() == psi.KindTYPE_REFERENCE
 }
 
 // segments returns the REFERENCE_EXPRESSIONs of a USER_TYPE's names, in

@@ -853,6 +853,12 @@ func (w *optWalker) deprecatedPropUse(p syntax.Pos, name string, d depr) {
 
 // warnf reports a warning once at a line, as errorf does an error.
 func (w *optWalker) warnf(p syntax.Pos, name, format string, args ...any) {
+	if w.suppressed(name) {
+		// By an annotated expression's @Suppress in an annotation's
+		// argument, which has no range of code to suppress in: before
+		// another warning of the line is reported in its place.
+		return
+	}
 	msg := fmt.Sprintf(format, args...)
 	k := optErrKey{w.c.file.Path, p.Line, name + "\x00" + msg}
 	if w.seen[k] {
@@ -1224,7 +1230,11 @@ func (w *optWalker) annotationArgs(a *syntax.Annotation, depth int) {
 	if depth > 16 {
 		return
 	}
-	for _, v := range a.Values {
+	values := a.Values
+	if stored, ok := w.o.u.sourceValues.Load(a); ok && values == nil {
+		values = stored.([]syntax.AnnotationValue)
+	}
+	for _, v := range values {
 		for _, e := range v.Elems {
 			switch {
 			case e.X != nil:

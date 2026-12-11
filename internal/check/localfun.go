@@ -176,6 +176,17 @@ func (c *Checker) localFun(s *syntax.LocalFun) {
 		c.composeFunFlow(d)
 	}
 	c.state = saved
+	if a := d.Find("", "JvmExposeBoxed"); a != nil {
+		// Which can't expose it, and may be useless besides.
+		e := exposedFun{ret: sym.Ret, contexts: sym.Contexts}
+		for _, p := range sym.Params {
+			e.params = append(e.params, p.Type)
+		}
+		if sym.Ext {
+			e.recv = sym.Recv
+		}
+		c.uselessExposeBoxed(a, e)
+	}
 	c.propagateCaptures()
 }
 

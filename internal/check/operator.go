@@ -685,6 +685,7 @@ func (c *Checker) compoundOp(s *syntax.Assign, tt, want types.Type, mutable bool
 	switch {
 	case fits:
 		c.errorf(s.P, "ASSIGN_OPERATOR_AMBIGUITY", "assignment operators ambiguity: '%s' and '%s' both apply", assignName, opName)
+		s.Ambiguous = true
 		c.unresolvedArg(s.Value)
 		return false
 	case hasAssign:

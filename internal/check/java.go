@@ -1813,7 +1813,11 @@ type classifier struct {
 // file's package, star imports, then the default imports.
 func (c *Checker) findClassifier(name string) classifier {
 	if c.scope != nil {
-		if k := c.scope.findClass(name); k != nil {
+		var skip func(*types.ClassSym) bool
+		if c.skipClassifier != nil {
+			skip = func(k *types.ClassSym) bool { return c.skipClassifier(classifier{cls: k}) }
+		}
+		if k := c.scope.findClassPast(name, skip); k != nil {
 			return classifier{cls: k} // a local class
 		}
 	}

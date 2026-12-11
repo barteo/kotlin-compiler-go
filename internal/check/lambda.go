@@ -576,6 +576,11 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 		c.unsupported(x.P, "compose", "composable lambdas need -compose")
 	}
 	ok := true
+	if anonParamRecv(x, w) {
+		// Its receiver is the expected first parameter, past its own
+		// context parameters, if it declares any.
+		w.recv, w.ctx = true, len(x.AnonCtx)
+	}
 	params := w.params
 	// Context parameters checked before keep their locals too.
 	ctx := x.Ctx
@@ -639,7 +644,8 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 			// fun String.() {} for an Int.() -> Unit: as a parameter's
 			// type, the receiver's may be a supertype of the expected one.
 			if rt := c.resolveType(x.AnonRecv); rt.K != types.Invalid && params[0].K != types.Invalid && !c.subtype(params[0], rt) {
-				c.errorf(x.AnonRecv.P, "INITIALIZER_TYPE_MISMATCH", "expected receiver of type %s", params[0])
+				c.errorf(x.AnonRecv.P, c.lambdaMismatch(x), "expected receiver of type %s", params[0])
+				x.Recv.Type = rt // the body's this is still the declared one
 				ok = false
 			}
 		}
@@ -5227,10 +5233,10 @@ func (c *Checker) anonWant(x *syntax.Lambda, w *lambdaWant) bool {
 			ps = append(ps, c.resolveType(p.Type))
 		}
 		*w = lambdaWant{params: ps, known: true, recv: x.AnonRecv != nil, ctx: len(x.AnonCtx), ret: noWant}
-	} else if x.AnonRecv != nil != w.recv && !anonRecvParam(x, *w) {
-		c.errorf(x.P, "INITIALIZER_TYPE_MISMATCH", "the anonymous function's receiver doesn't match the expected function type")
+	} else if x.AnonRecv != nil != w.recv && !anonRecvParam(x, *w) && !anonParamRecv(x, *w) {
+		c.errorf(x.P, c.lambdaMismatch(x), "the anonymous function's receiver doesn't match the expected function type")
 		return false
-	} else if len(x.AnonCtx) != w.ctx && !c.leadingContexts(x, *w) {
+	} else if len(x.AnonCtx) != w.ctx && !c.leadingContexts(x, *w) && !anonParamRecv(x, *w) {
 		c.errorf(x.P, c.lambdaMismatch(x), "the anonymous function's context parameters don't match the expected function type")
 		return false
 	}
@@ -5281,6 +5287,16 @@ func (c *Checker) leadingContexts(x *syntax.Lambda, w lambdaWant) bool {
 // fun(s) = s.length for a String.() -> Int.
 func anonRecvParam(x *syntax.Lambda, w lambdaWant) bool {
 	return x.Anon && w.recv && x.AnonRecv == nil && len(x.Params) == len(w.params)
+}
+
+// anonParamRecv reports whether anonymous function x, with a receiver,
+// takes the first parameter of the function type w expects, which has
+// none, as its receiver, as in K2: fun Int.(): Int = this for an
+// (Int) -> Int; or, declaring no context parameters, the first context
+// parameter: fun String.() {} for a context(String) () -> Unit.
+func anonParamRecv(x *syntax.Lambda, w lambdaWant) bool {
+	return x.Anon && x.AnonRecv != nil && w.known && !w.recv && (len(x.AnonCtx) == w.ctx || len(x.AnonCtx) == 0) &&
+		len(w.params) == len(x.AnonCtx)+len(x.Params)+1
 }
 
 // tailBelowReturns constrains bt, the type of the call a lambda ends with,
