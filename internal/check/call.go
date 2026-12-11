@@ -1880,6 +1880,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				c.ambiguities++
 				c.pclaAmbiguous(ts)
 				c.ambiguousLambdas(x)
+				// As K2's error type of an ambiguity, whose members are
+				// reported unresolved (see reportedError).
+				return errorNotNull
 			}
 			return types.InvalidType
 		}
@@ -2008,6 +2011,10 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				want = captured(view, recvParam, want)
 			}
 			n := len(c.errs)
+			if errorArgRecv(best.ext, f.Recv, f) {
+				c.errorf(x.Fun.Pos(), "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "candidate '%s' is inapplicable because of a receiver type mismatch. Actual receiver type is '%s'.", f.Name, best.ext)
+				return
+			}
 			if c.recvOutReported(x, best, s) {
 				return
 			}
@@ -3561,6 +3568,7 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 				c.ambiguities++
 				c.pclaAmbiguous(ts)
 				c.ambiguousLambdas(x)
+				return errorNotNull // see resolve1
 			}
 			return types.InvalidType
 		}
@@ -3831,6 +3839,9 @@ func (c *Checker) recvFails(cd *candidate, x *syntax.Call) bool {
 	if cd.ext.K == types.Invalid {
 		return false
 	}
+	if errorArgRecv(cd.ext, cd.f.Recv, cd.f) {
+		return true
+	}
 	s := cd.sys.clone()
 	s.sub(c.platformRecv(x, cd.ext), cd.sub.ApplyIn(cd.f.Recv))
 	return !s.ok
@@ -3841,7 +3852,7 @@ func (c *Checker) plainApplicable(cs []callee, args []syntax.Expr, ts []types.Ty
 	converts := map[*callee]bool{}
 	for k := range cs {
 		cl := &cs[k]
-		ok := cl.ext.K == types.Invalid || c.subtype(cl.ext, cl.f.Recv)
+		ok := (cl.ext.K == types.Invalid || c.subtype(cl.ext, cl.f.Recv)) && !errorArgRecv(cl.ext, cl.f.Recv, cl.f)
 		for i, t := range ts {
 			if !ok {
 				break
@@ -3956,6 +3967,9 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 		if !cd.f.NoInferRecv || !want.HasVars() {
 			// A @NoInfer receiver adds no constraint either.
 			cd.sys.sub(recv, want)
+			if errorArgRecv(cd.ext, cd.f.Recv, cd.f) {
+				cd.sys.ok = false // see errorArgRecv
+			}
 			c.exactRecvArgs(cd, recv, want)
 			c.recvOutOfBounds(cd.sys, want)
 			recvNullableCapture(cd.sys, recv, want)

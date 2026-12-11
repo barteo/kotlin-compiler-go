@@ -3350,6 +3350,9 @@ func (c *Checker) callReceiver(fn *syntax.Member, call *syntax.Call, want types.
 	t := c.fixedStub(c.declaredIfNull(fn.X, vt))
 	if t.K == types.Invalid {
 		if (reportedError(t) || fn.Written && c.recursiveRecv(nerrs, fn.X)) && !anyMember[fn.Name] { // K2 finds Any's members
+			if call != nil && reportedError(t) && len(c.errorRecvExts(fn.Name, call, t)) > 0 {
+				return t, nil, false // see errorRecvExt
+			}
 			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 			return types.InvalidType, nil, false
 		}
@@ -4907,6 +4910,13 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 		}
 		if !ok {
 			unsafeOperatorName(x, fn.Name, c.errs[nerr:])
+			if rt.K == types.Invalid {
+				// Whatever the receiver's own errors, as an ambiguity's
+				// (callReceiver leaves the call to errorRecvExt).
+				if t, ok := c.errorRecvExt(x, fn, rt, want, sink); ok {
+					return t
+				}
+			}
 			if rt.K == types.Invalid && len(c.errs) == nerr {
 				c.errorRecvCall(x, fn)
 			}
