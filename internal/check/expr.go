@@ -1419,11 +1419,13 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 			// listOf() of [1, 2] == listOf() can't infer its T.
 			yWant = noWant
 		}
-		if call, ok := x.Y.(*syntax.Call); ok && !call.Literal && !call.CL {
+		if call, ok := x.Y.(*syntax.Call); ok && !call.Literal && !call.CL && !c.plugin {
 			// And a call, as equals' argument, an Any?, whose type the
 			// left side's doesn't infer: list == listOf() can't infer
 			// its T, which child == child.transform() infers from its
-			// bound for <T : Base> Base.transform(): T.
+			// bound for <T : Base> Base.transform(): T. Not in a
+			// plugin's code, which compares a property with its default
+			// value, of the property's type: emptyMap() for a Map.
 			yWant = types.AnyType.Nullable()
 		}
 		if signedIntLit(x.Y) && !c.plugin {
