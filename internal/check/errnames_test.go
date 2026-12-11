@@ -150,6 +150,26 @@ fun foo(i: Int) {
     i(1, 1)
 }
 `, []string{"5:NONE_APPLICABLE"}},
+		// A destructuring declaration whose componentN doesn't resolve
+		// to an operator call that infers: K2's COMPONENT_FUNCTION_MISSING,
+		// of another receiver, with a type parameter only its result
+		// would infer, or of conflicting overloads that aren't operators.
+		{"component functions that don't resolve", `
+class MyClass
+class SomeClass
+class X
+class MyClass2
+operator fun SomeClass.component1() {}
+operator fun SomeClass.component2() {}
+operator fun <T> X.component1(): T = TODO()
+fun MyClass2.component1() = 1.2
+fun MyClass2.component1() = 1.3
+fun test(mc2: MyClass2) {
+    val (o3, o4) = MyClass()
+    val (y) = X()
+    val (c) = mc2
+}
+`, []string{"10:CONFLICTING_OVERLOADS", "12:COMPONENT_FUNCTION_MISSING", "12:COMPONENT_FUNCTION_MISSING", "13:COMPONENT_FUNCTION_MISSING", "14:COMPONENT_FUNCTION_MISSING", "9:CONFLICTING_OVERLOADS"}},
 		// A generic call that only an unresolved receiver or argument
 		// would infer: K2 reports the type parameters it can't infer,
 		// all of them for the receiver, on a receiver as written or

@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
@@ -47,6 +48,31 @@ func (c *Checker) componentMissing(s *syntax.Destructure, vs *syntax.VarStmt, co
 	if v := s.Stmts[0].Sym; v != nil {
 		t = v.Type
 	}
+	call, _ := vs.Init.(*syntax.Call)
+	var at syntax.Pos
+	if call != nil {
+		at = calleePos(call)
+	}
+	missing := false
+	for _, e := range c.errs[n:] {
+		switch {
+		case e.Name == "UNRESOLVED_REFERENCE_WRONG_RECEIVER" && strings.HasPrefix(e.Msg, "unresolved reference: "+component+","),
+			e.Name == "NONE_APPLICABLE" && strings.Contains(e.Msg, " candidates for '"+component+"'"),
+			e.Name == "OVERLOAD_RESOLUTION_AMBIGUITY" && strings.HasSuffix(e.Msg, " candidates for '"+component+"' take ()") && t.K != types.Invalid && !c.operatorNamed(t, component),
+			e.Name == "CANNOT_INFER_PARAMETER_TYPE" && (e.Pos == at || call != nil && e.Pos == call.P):
+			// As K2, for which a componentN that doesn't resolve to a
+			// call of an operator it infers is missing: of another
+			// receiver, or that aren't operators, or whose type
+			// parameter only the result could infer.
+			if missing {
+				e.Name = ""
+				continue
+			}
+			missing = true
+			e.Name, e.Msg = "UNRESOLVED_REFERENCE", "unresolved reference: "+component
+		}
+	}
+	c.errs = append(c.errs[:n], slices.DeleteFunc(slices.Clone(c.errs[n:]), func(e *syntax.Error) bool { return e.Name == "" })...)
 	for _, e := range c.errs[n:] {
 		if e.Name == "UNSAFE_CALL" && strings.HasPrefix(e.Msg, "only safe (?.) or non-null asserted (!!.) calls are allowed") {
 			// componentN of a nullable value, which only a safe call
@@ -72,4 +98,13 @@ func (c *Checker) componentMissing(s *syntax.Destructure, vs *syntax.VarStmt, co
 			e.Msg = fmt.Sprintf("destructuring requires operator function '%s()'", component)
 		}
 	}
+}
+
+// operatorNamed reports whether a member or an extension named name that
+// a value of type t may call is an operator.
+func (c *Checker) operatorNamed(t types.Type, name string) bool {
+	if cls := c.classOf(t); cls != nil && slices.ContainsFunc(c.javaMethods(cls, name), func(f *types.FunSym) bool { return f.Operator }) {
+		return true
+	}
+	return slices.ContainsFunc(c.extCalleesFor(name, t, nil), func(cl callee) bool { return cl.f.Operator })
 }
