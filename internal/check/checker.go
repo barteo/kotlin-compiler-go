@@ -485,6 +485,10 @@ type pclaState struct {
 	// type is the call's variable (see postponedLambda).
 	frozenStubs map[*syntax.Lambda][]*types.TypeParamSym
 	frozenSyms  map[*types.VarSym]bool
+	// fixedRecvs are the explicit receivers of calls whose type was a
+	// builder's variable that the call fixed on demand (see
+	// pclaWrongReceiver).
+	fixedRecvs map[syntax.Expr]bool
 	// uninferred are the local variables whose type has a type argument
 	// that their initializer's call couldn't infer (see uninferredArg),
 	// and uninferredRecv the lambdas whose receiver's type is a type

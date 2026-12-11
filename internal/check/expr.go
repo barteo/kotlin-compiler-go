@@ -3432,6 +3432,12 @@ func (c *Checker) callReceiver(fn *syntax.Member, call *syntax.Call, want types.
 	c.dotRecv = nil
 	vt = c.smartStub(fn.X, vt)
 	t := c.recvStub(fn.X, c.declaredIfNull(fn.X, vt))
+	if c.pclaRun() != nil && c.hasStub(vt) && !c.hasStub(t) {
+		if c.fixedRecvs == nil {
+			c.fixedRecvs = map[syntax.Expr]bool{}
+		}
+		c.fixedRecvs[fn.X] = true
+	}
 	if t.K == types.Invalid {
 		if (reportedError(t) || fn.Written && c.recursiveRecv(nerrs, fn.X)) && !anyMember[fn.Name] { // K2 finds Any's members
 			if call != nil && reportedError(t) && len(c.errorRecvExts(fn.Name, call, t)) > 0 {
