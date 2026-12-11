@@ -11,7 +11,6 @@ import com.google.devtools.ksp.processing.KSPJvmConfig
 import com.google.devtools.ksp.symbol.KSFile
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.util.ModificationTracker
 import com.intellij.openapi.vfs.StandardFileSystems
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
@@ -23,7 +22,6 @@ import org.jetbrains.kotlin.incremental.components.Position
 import org.jetbrains.kotlin.incremental.components.ScopeKind
 import org.jetbrains.kotlin.analysis.api.types.KaFlexibleType
 import org.jetbrains.kotlin.analysis.api.annotations.KaAnnotationValue
-import org.jetbrains.kotlin.analysis.api.platform.modification.KotlinModificationTrackerFactory
 import org.jetbrains.kotlin.analysis.api.projectStructure.KaModule
 import org.jetbrains.kotlin.analysis.api.session.KaSessionProvider
 import org.jetbrains.kotlin.analysis.api.symbols.KaCallableSymbol
@@ -248,16 +246,6 @@ private class KcSession(kspConfig: KSPConfig, @Suppress("UNUSED_PARAMETER") disp
         KcOps.close(handle)
         KcEnvironments.release(environment)
     }
-}
-
-/**
- * Trackers that never change: KSP's KotlinAlwaysAccessibleLifetimeTokens
- * (type projections it builds, synthetic annotations) watch the source
- * tracker. kc's own lifetime token ends with the round instead.
- */
-internal object KcModificationTrackers : KotlinModificationTrackerFactory {
-    override fun createProjectWideSourceModificationTracker(): ModificationTracker = ModificationTracker.NEVER_CHANGED
-    override fun createProjectWideLibraryModificationTracker(): ModificationTracker = ModificationTracker.NEVER_CHANGED
 }
 
 /** The FIR-only facts, as kc has them. */

@@ -101,7 +101,8 @@ fun component(
 }
 
 // kc-aa's dependencies: what jvm/kc-aa/build.sh compiles it against and jvm/detekt runs it
-// with, but for KSP's, which only its KSP backend uses, on a class path of its own (kc-ksp).
+// with. KSP's aren't among them: kc-aa has nothing of KSP's, and the KSP backend is a jar of its
+// own (kc-aa-ksp.jar), on KSP's class path only (kc-ksp).
 // kotlin-analysis-api-surface brings the IntelliJ API jar it is compiled against, which has
 // copies of kotlin-compiler's IntelliJ classes: kc-aa runs on either, whichever a build puts
 // first. fastutil is the whole of the library, of which kotlin-compiler bundles a part: that

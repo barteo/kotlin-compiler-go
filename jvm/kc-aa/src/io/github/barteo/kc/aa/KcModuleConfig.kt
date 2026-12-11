@@ -10,9 +10,9 @@ import org.jetbrains.kotlin.platform.jvm.JvmPlatforms
 import java.io.File
 
 /**
- * The module kc analyzes, whoever asks: KSP's configuration
- * ([KcBackend]) or a linter's ([KcStandalone]). Nothing here is KSP's, so
- * that a client without KSP on its class path can use kc-aa.
+ * The module kc analyzes, whoever asks: KSP's configuration (KcBackend,
+ * in kc-aa-ksp.jar) or a linter's ([KcStandalone]). Nothing in kc-aa is
+ * KSP's, so that a client without KSP on its class path can use it.
  */
 class KcModuleConfig(
     val moduleName: String,

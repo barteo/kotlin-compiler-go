@@ -59,7 +59,7 @@ for b in ${BACKENDS:-stock kc}; do
 			kotlinc -cp "$deps" -d "$out/bench-kc.jar" -jvm-target 17 -nowarn "$here/KspBench.kt"
 		# The processors come first: kotlin-compiler bundles an older Guava.
 		cmd=(env LD_PRELOAD="$java_home/lib/libjsig.so" java $jvmopts -Dksp.backend=kc -Dkc.lib="$out/libkc.so" -Didea.home.path="$out"
-			-cp "$out/bench-kc.jar:$procs:$out/kc-aa.jar:$deps")
+			-cp "$out/bench-kc.jar:$procs:$out/kc-aa.jar:$out/kc-aa-ksp.jar:$deps")
 		;;
 	*) echo "run.sh: unknown backend $b" >&2; exit 2 ;;
 	esac

@@ -115,9 +115,10 @@ the kc release's (`<kotlin>-<n>`, such as `2.5.0-1`):
   `org.jetbrains.kotlin:kotlin-analysis-api-surface` and `kotlin-analysis-api-platform-interface`
   2.5.0, and `org.jetbrains.kotlin:kotlin-compiler:2.5.0` (compile), plus `kotlin-stdlib` and
   `kotlin-reflect` 2.5.0, `kotlinx-coroutines-core-jvm` 1.8.0, `org.jetbrains:annotations` 23.0.0,
-  `caffeine` 2.9.3 and `it.unimi.dsi:fastutil` (runtime; "The class path" below says why). KSP's
-  jars aren't among them: only the KSP backend uses them, and it runs on a class path of its own
-  (`kc-ksp`). kc-aa.jar bundles its extras: the classes of JetBrains' implementation that kc-aa and
+  `caffeine` 2.9.3 and `it.unimi.dsi:fastutil` (runtime; "The class path" below says why). kc-aa
+  has nothing of KSP's and is compiled without KSP's jars: the KSP backend (`KcBackend`, `KcRun`) is
+  `kc-aa-ksp.jar`, built from `jvm/kc-aa/ksp` against kc-aa.jar and the KSP fork, which only KSP on
+  kc's class path (`kc-ksp`) has, and which isn't published. kc-aa.jar bundles its extras: the classes of JetBrains' implementation that kc-aa and
   its clients use and that no other JetBrains artifact has (light-classes-base, the references,
   such as `KtSimpleNameReference`, that detekt resolves names through, and the impl-base classes
   KSP constructs, such as `KaAnnotationImpl`), as JetBrains compiled them: `jvm/ksp/build.sh` copies
