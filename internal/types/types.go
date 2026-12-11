@@ -1414,6 +1414,24 @@ type ClassSym struct {
 	// and found each final.
 	supersFinal atomic.Bool
 	order       atomic.Pointer[[]*ClassSym]
+	// desc is the class's descriptor, with the name it is of: code
+	// generation renames local and anonymous classes.
+	desc atomic.Pointer[classDesc]
+}
+
+// classDesc is a class's descriptor, LName;, and the name it has.
+type classDesc struct{ name, desc string }
+
+// descriptor returns the class's descriptor. It is the same string each
+// time while the class keeps its name: a class file's constant pool
+// finds a string it has seen by where the string is.
+func (c *ClassSym) descriptor() string {
+	if d := c.desc.Load(); d != nil && d.name == c.Name {
+		return d.desc
+	}
+	d := &classDesc{c.Name, "L" + c.Name + ";"}
+	c.desc.Store(d)
+	return d.desc
 }
 
 // SupersFinal records that c's Super and Interfaces won't change any more,
@@ -1843,7 +1861,7 @@ func Desc(t Type) (string, bool) {
 		if t.C.Array {
 			return arrayDesc(t)
 		}
-		return "L" + t.C.Name + ";", true
+		return t.C.descriptor(), true
 	}
 	return "", false
 }

@@ -6,14 +6,15 @@ package classfile
 import (
 	"encoding/binary"
 	"fmt"
+	"hash/maphash"
 	"math"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"unicode/utf16"
 	"unicode/utf8"
+	"unsafe"
 )
 
 const (
@@ -116,21 +117,21 @@ type poolKey struct {
 // found by a string.
 type Pool struct {
 	buf   []byte
-	count uint16            // next free index
-	utf8  map[string]uint16 // most entries need only a string key
-	// The Class and String constants of each Utf8 constant, by its index,
-	// or 0.
-	classOf, stringOf []uint16
-	nat               map[uint32]uint16  // NameAndType: name<<16 | desc
-	refs              map[uint64]uint16  // Fieldref, Methodref, InterfaceMethodref: tag<<32 | class<<16 | nat
-	index             map[poolKey]uint16 // the other constants
-	bootstrap         [][]uint16         // each a method handle and its arguments
-	bsmIndex          map[string]uint16
+	count uint16 // next free index
+	// utf8 are the Utf8 constants, in the order of their indexes.
+	utf8 []utf8Const
+	// t finds the Utf8, NameAndType and member reference constants: see
+	// poolTab. It is nil before the first constant and once Bytes has
+	// written the pool.
+	t *poolTab
+	// invalid are the strings of the Utf8 constants that aren't valid
+	// UTF-8, by index: read, which reads the others from the pool's
+	// bytes, can't.
+	invalid   map[uint16]string
+	index     map[poolKey]uint16 // the other constants
+	bootstrap [][]uint16         // each a method handle and its arguments
+	bsmIndex  map[string]uint16
 }
-
-// poolHint is the number of Utf8 constants of the last class written, the
-// size its successor's maps start at, so that they rarely grow.
-var poolHint atomic.Int32
 
 // reserve makes room for a constant of slots slots and returns its index.
 func (p *Pool) reserve(slots uint16) uint16 {
@@ -246,15 +247,50 @@ func appendModifiedUTF8(out []byte, s string) []byte {
 	return out
 }
 
-func (p *Pool) Utf8(s string) uint16 {
-	if i, ok := p.utf8[s]; ok {
-		return i
+func (p *Pool) Utf8(s string) uint16 { return p.utf8[p.utf8Const(s)].i }
+
+// utf8Const returns the position in p.utf8 of the Utf8 constant of s,
+// which it adds if the pool doesn't have it.
+func (p *Pool) utf8Const(s string) int {
+	t := p.t
+	if t == nil {
+		t = p.tab()
+	}
+	// The same string as one asked for before, most often.
+	data := unsafe.StringData(s)
+	last := &t.last[uint64(uintptr(unsafe.Pointer(data)))*0x9E3779B97F4A7C15>>(64-lastBits)]
+	if last.p == data && int(last.size) == len(s) && data != nil {
+		return int(last.n) - 1
+	}
+	h := uint32(maphash.String(poolSeed, s))
+	mask := uint32(len(t.utf8) - 1)
+	for i := h & mask; ; i = (i + 1) & mask {
+		v := t.utf8[i]
+		if v == 0 {
+			break
+		}
+		if n := int(v&0xFFFF) - 1; v>>16 == h>>16 && p.utf8[n].hash == h && p.utf8[n].s == s {
+			*last = lastSlot{data, uint32(len(s)), uint32(n + 1)}
+			return n
+		}
 	}
 	// Encode directly into the destination pool, avoiding a temporary
 	// byte slice for every newly encountered string.
+	plain, nests := scanUtf8(s)
 	start := len(p.buf)
 	p.buf = append(p.buf, tagUtf8, 0, 0)
-	p.buf = appendModifiedUTF8(p.buf, s)
+	if plain {
+		p.buf = append(p.buf, s...)
+	} else {
+		p.buf = appendModifiedUTF8(p.buf, s)
+		if !utf8.ValidString(s) {
+			// Its bytes in the pool read as another string.
+			if p.invalid == nil {
+				p.invalid = map[uint16]string{}
+			}
+			p.invalid[p.count] = s
+		}
+	}
 	size := len(p.buf) - start - 3
 	if size > math.MaxUint16 {
 		p.buf = p.buf[:start]
@@ -267,61 +303,55 @@ func (p *Pool) Utf8(s string) uint16 {
 		p.buf = p.buf[:start]
 		panic("constant pool overflow")
 	}
-	if p.utf8 == nil {
-		p.utf8 = make(map[string]uint16, max(16, poolHint.Load()))
-	}
-	i := p.count
+	n := len(p.utf8)
+	p.utf8 = append(p.utf8, utf8Const{s: s, hash: h, i: p.count, nests: nests})
 	p.count++
-	p.utf8[s] = i
+	if 2*len(p.utf8) > len(t.utf8) {
+		t.growUtf8(p.utf8)
+	} else {
+		t.putUtf8(h, n)
+	}
+	*last = lastSlot{data, uint32(len(s)), uint32(n + 1)}
 	p.buf[start+1], p.buf[start+2] = byte(size>>8), byte(size)
-	return i
-}
-
-// of returns the constant that of holds for Utf8 constant u, or 0.
-func of(of []uint16, u uint16) uint16 {
-	if int(u) < len(of) {
-		return of[u]
-	}
-	return 0
-}
-
-// setOf records i as the constant of Utf8 constant u in *of.
-func setOf(of *[]uint16, u, i uint16) {
-	if int(u) >= len(*of) {
-		*of = append(*of, make([]uint16, int(u)+1-len(*of)+len(*of)/2)...)
-	}
-	(*of)[u] = i
+	return n
 }
 
 func (p *Pool) Class(name string) uint16 {
-	n := p.Utf8(name)
-	if i := of(p.classOf, n); i != 0 {
+	n := p.utf8Const(name)
+	if i := p.utf8[n].class; i != 0 {
 		return i
 	}
-	i := p.reserve(1)
-	p.buf = append(p.buf, tagClass, byte(n>>8), byte(n))
-	setOf(&p.classOf, n, i)
+	i, u := p.reserve(1), p.utf8[n].i
+	p.buf = append(p.buf, tagClass, byte(u>>8), byte(u))
+	p.utf8[n].class = i
 	return i
 }
 
 func (p *Pool) String(s string) uint16 {
-	n := p.Utf8(s)
-	if i := of(p.stringOf, n); i != 0 {
+	n := p.utf8Const(s)
+	if i := p.utf8[n].str; i != 0 {
 		return i
 	}
-	i := p.reserve(1)
-	p.buf = append(p.buf, tagString, byte(n>>8), byte(n))
-	setOf(&p.stringOf, n, i)
+	i, u := p.reserve(1), p.utf8[n].i
+	p.buf = append(p.buf, tagString, byte(u>>8), byte(u))
+	p.utf8[n].str = i
 	return i
 }
 
-func (p *Pool) Int(v int32) uint16 {
-	return p.add(poolKey{tag: tagInteger, n: uint64(uint32(v))}, u4([]byte{tagInteger}, uint32(v)), 1)
-}
+func (p *Pool) Int(v int32) uint16 { return p.word(tagInteger, uint32(v)) }
 
-func (p *Pool) Float(v float32) uint16 {
-	bits := math.Float32bits(v)
-	return p.add(poolKey{tag: tagFloat, n: uint64(bits)}, u4([]byte{tagFloat}, bits), 1)
+func (p *Pool) Float(v float32) uint16 { return p.word(tagFloat, math.Float32bits(v)) }
+
+// word returns the Integer or Float constant of tag with the bits v.
+func (p *Pool) word(tag byte, v uint32) uint16 {
+	t, k := p.tab(), uint64(tag)<<32|uint64(v)
+	if i := t.ints.get(k); i != 0 {
+		return i
+	}
+	i := p.reserve(1)
+	p.buf = u4(append(p.buf, tag), v)
+	t.ints.put(k, i)
+	return i
 }
 
 func (p *Pool) Long(v int64) uint16 {
@@ -337,16 +367,14 @@ func (p *Pool) Double(v float64) uint16 {
 
 func (p *Pool) NameAndType(name, desc string) uint16 {
 	n, d := p.Utf8(name), p.Utf8(desc)
-	k := uint32(n)<<16 | uint32(d)
-	if i, ok := p.nat[k]; ok {
+	k := uint64(n)<<16 | uint64(d)
+	t := p.tab()
+	if i := t.nat.get(k); i != 0 {
 		return i
-	}
-	if p.nat == nil {
-		p.nat = make(map[uint32]uint16, max(8, poolHint.Load()/4))
 	}
 	i := p.reserve(1)
 	p.buf = append(p.buf, tagNameAndType, byte(n>>8), byte(n), byte(d>>8), byte(d))
-	p.nat[k] = i
+	t.nat.put(k, i)
 	return i
 }
 
@@ -355,15 +383,13 @@ func (p *Pool) NameAndType(name, desc string) uint16 {
 func (p *Pool) ref(tag byte, owner, name, desc string) uint16 {
 	c, nt := p.Class(owner), p.NameAndType(name, desc)
 	k := uint64(tag)<<32 | uint64(c)<<16 | uint64(nt)
-	if i, ok := p.refs[k]; ok {
+	t := p.tab()
+	if i := t.refs.get(k); i != 0 {
 		return i
-	}
-	if p.refs == nil {
-		p.refs = make(map[uint64]uint16, max(8, poolHint.Load()/4))
 	}
 	i := p.reserve(1)
 	p.buf = append(p.buf, tag, byte(c>>8), byte(c), byte(nt>>8), byte(nt))
-	p.refs[k] = i
+	t.refs.put(k, i)
 	return i
 }
 
@@ -731,7 +757,6 @@ var bodies sync.Pool
 
 // Bytes serializes the class.
 func (c *Class) Bytes() []byte {
-	defer func() { poolHint.Store(int32(len(c.utf8))) }()
 	this, super := c.Class(c.Name), c.Class(c.Super)
 	ifaces := make([]uint16, len(c.Interfaces))
 	for i, name := range c.Interfaces {
@@ -885,6 +910,7 @@ func (c *Class) Bytes() []byte {
 	out = u2(out, majorVersion)
 	out = u2(out, c.count)
 	out = append(out, c.buf...)
+	c.release(out[len(out)-len(c.buf):])
 	out = u2(out, c.Access)
 	out = u2(out, this)
 	out = u2(out, super)
@@ -935,11 +961,15 @@ func (c *Class) appendInnerClasses(b []byte) []byte {
 		}
 		// In any order: the names reached don't depend on it, and they
 		// are sorted below.
-		for s := range c.utf8 {
-			if of(c.classOf, c.utf8[s]) != 0 && !strings.HasPrefix(s, "[") {
-				add(s)
+		for i := range c.utf8 {
+			u := &c.utf8[i]
+			if !u.nests {
+				continue
 			}
-			descriptorNames(s, add)
+			if u.class != 0 && !strings.HasPrefix(u.s, "[") {
+				add(u.s)
+			}
+			descriptorNames(u.s, add)
 		}
 		slices.SortFunc(named, func(a, b InnerClassEntry) int { return strings.Compare(a.Inner, b.Inner) })
 		entries = append(entries, named...)

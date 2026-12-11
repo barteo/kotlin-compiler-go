@@ -180,6 +180,70 @@ referenced.
 **Memory.** Lower in garbage per compile. The handles add a few hundred
 kilobytes that last as long as their symbols.
 
+**Status.** Implemented in `internal/classfile` without a handle type
+([The constant pool](design.md#the-constant-pool)), for 18 ms of code
+generation per compile, where the estimate was 25–30 ms. The class files
+of kotlinx-coroutines-core are byte for byte what they were, at `-j 1`
+and `-j 4`.
+
+What is in:
+
+- One set of tables finds a pool's constants, and each class gets it
+  from the last, emptied: no map is made per class.
+- A string the pool was asked for before is found by its address,
+  without hashing it: 113,620 of the 222,781 lookups of a compile. A
+  class's descriptor is made once and kept on its symbol (`ClassSym`),
+  so it is one of them.
+- A constant is marked, when it is added, if it can name a nested class
+  at all (it has a `$`, or `>.`). `InnerClasses` reads only those.
+- A written pool keeps no tables, only its bytes in the class file.
+
+What is not, and why:
+
+- Code generation still names classes, members and descriptors by
+  strings, all through it. The string serves as the handle
+  where it is one string. A handle type would also spare the hash of
+  the lookups that aren't (38,534 per compile, about 2 ms), but not the
+  rest of the pool's time: 70,627 new constants per compile, each
+  hashed once, copied and entered in a table.
+- Method descriptors and accessor names are still concatenated for each
+  use (`MethodDesc` 1.8 ms per compile, `GetterName` 1.8 ms, most of it
+  while checking), and the assembler still reads a descriptor for a
+  call's effect on the stack (2 ms).
+- `InnerClasses` is still collected when the class is written, in the
+  1.8 ms it takes now.
+
+Measured on a server at `-j 1`, 150 compiles by each binary in turn:
+
+| Per compile | Before | After |
+|:---|---:|---:|
+| Code generation | 152.0 ms | 134.5 ms |
+| Check | 246.6 ms | 244.9 ms |
+| Wall | 426 ms | 407 ms |
+| CPU | 642.9 ms | 606.1 ms |
+
+A second run of 100 compiles gave 149.1 ms and 130.7 ms of code
+generation, 415 ms and 395 ms of wall time. The CPU falls by more than
+the wall time because the collector, on other cores, has less to do. By
+the profile, per compile: `Pool.Utf8` 16.1 ms to 12.1 ms,
+`appendInnerClasses` 8.2 ms to 1.8 ms, `Pool.ref` 7.9 ms to 5.3 ms,
+`Pool.Class` 4.8 ms to 1.8 ms, `types.Desc` 5.9 ms to 2.9 ms.
+
+The Gradle benchmark shows it within its spread. Two sessions of 10
+timed rounds for each binary gave a compile task of 470 ms and 480 ms
+before, 468 ms and 464 ms after, of which the round trip to `kc -serve`
+was 402 ms and 404 ms before, 389 ms and 381 ms after, against
+`kotlinc`'s 5,000 ms: 10.5x before and 10.7x after.
+
+Peak memory is lower: the medians of 40 one-shot compiles were
+164.7 MB before and 153.5 MB after in one run, 161.0 MB and 155.0 MB in
+another. The tables that are kept between classes take about 12 KB, and
+a quarter of a megabyte at most with their buffers, for each class that
+is being generated at a time. A process that compiles again and again
+keeps no more than it did: over 200 compiles of `TestRetained`'s
+sources its heap, after three collections, grew by 100 KB before and
+after.
+
 ### 4. Check each file in one traversal
 
 **Evidence.**
@@ -234,7 +298,7 @@ than today's 162 MB.
    step that passes 10x. `bench/coroutines-time.sh` has yet to be run
    with it, for [Benchmark](benchmark.md)'s table.
 2. Changes 3 and 5, which stay inside `classfile`, `codegen` and
-   `types`.
+   `types`. Change 3 is done as far as it pays: see its status.
 3. Changes 2 and 4, which touch most of `internal/check`.
 
 Each step is done when:

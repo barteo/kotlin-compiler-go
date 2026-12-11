@@ -209,6 +209,39 @@ same pass that emits code:
   sound because slots aren't reused. A `try` used as a value first spills
   the stack to locals, as inlined code does (see Inlining).
 
+### The constant pool
+
+Code generation asks a class's pool (`classfile.Pool`) for constants by
+their strings, 222,781 times in a compile of kotlinx-coroutines-core for
+70,627 constants in 903 class files. Constants are numbered in the order
+they are first asked for, so the lookups decide nothing about the
+output, only how long it takes:
+
+- The tables that find a constant are kept and used again
+  (`poolTab`, from a `sync.Pool`): one from a string's hash to its Utf8
+  constant, and three from numbers, for Integer and Float, NameAndType,
+  and member references. A pool has them from its first constant until
+  `Bytes` writes the class, and the next class gets them emptied. They
+  start small and a class with many constants grows them; a table that
+  grew large is dropped for a small one, so that an average class
+  doesn't clear it.
+- Half of the lookups are for a string that was asked for before as
+  the same string, not only an equal one: a symbol's name, a literal of
+  the compiler's, a class's descriptor, which `types.Desc` makes once
+  per class (`ClassSym.descriptor`). A small cache by a string's address
+  and length finds those without hashing or comparing the string. It
+  holds the address, so the string stays where it is.
+- A string that is ASCII without NUL is its own modified UTF-8 and is
+  copied to the pool. One scan of the string, eight bytes at a time,
+  finds that, and whether it has a `$` or `>.`: only such a constant can
+  name a nested class, so only those are read for the `InnerClasses`
+  attribute.
+- A written pool is its bytes in the class file. A multifile facade
+  reads a part's `ConstantValue` constants from them, and a class that
+  gets more constants after `Bytes` reads its tables back from them
+  (the strings that aren't valid UTF-8, which the bytes don't give
+  back, are kept aside).
+
 ### Writing
 
 Code generation hands each class to a few writer goroutines
