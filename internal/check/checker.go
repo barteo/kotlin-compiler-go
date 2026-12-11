@@ -489,6 +489,10 @@ type pclaState struct {
 	// builder's variable that the call fixed on demand (see
 	// pclaWrongReceiver).
 	fixedRecvs map[syntax.Expr]bool
+	// pclaRefSubs are the type arguments of the references whose
+	// function's type parameters are variables of a builder's shared
+	// system (see pclaRefVars).
+	pclaRefSubs map[*syntax.CallableRef]types.Subst
 	// uninferred are the local variables whose type has a type argument
 	// that their initializer's call couldn't infer (see uninferredArg),
 	// and uninferredRecv the lambdas whose receiver's type is a type

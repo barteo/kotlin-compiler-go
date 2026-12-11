@@ -1071,6 +1071,51 @@ func (c *Checker) unknownRecvCall(x *syntax.Call, id *syntax.Ident) bool {
 	return true
 }
 
+// pclaRefVars gives the type parameters of generic function f, which
+// reference r without an expected type names and whose receiver of type
+// recvType doesn't give them, variables at p of the shared system of the
+// builder's lambda being checked, as K2 does: the calls of the reference
+// after infer them, as callable(TypeArgument) of val callable =
+// owner::memberFunction for a fun <A> memberFunction(arg: A), and the
+// lambda's commit reports one that nothing infers (see pclaPostpone).
+// It reports false outside a builder's lambda.
+func (c *Checker) pclaRefVars(p syntax.Pos, r *syntax.CallableRef, f *types.FunSym, recvType types.Type, bound bool) bool {
+	run := c.pclaRun()
+	if run == nil {
+		return false
+	}
+	if bound {
+		recvType = r.Bound.Type
+	}
+	s := newSystem(c)
+	var sub types.Subst
+	if f.Name == "<init>" {
+		// An inner class's constructor: its class's own type parameters,
+		// InnerKlass's C of owner::InnerKlass.
+		if f.Owner == nil || !f.Owner.Inner {
+			return false
+		}
+		own := f.Owner.TypeParams[:len(f.Owner.TypeParams)-outerParams(f.Owner)]
+		sub = s.fresh(own, nil, p)
+	} else {
+		sub = s.fresh(f.TypeParams, c.memberSubst(recvType, f.Owner), p)
+		if f.Ext && f.Recv.K != types.Invalid && recvType.K != types.Invalid {
+			s.sub(recvType, sub.Apply(f.Recv))
+		}
+	}
+	if !s.ok {
+		return false
+	}
+	s.fixups = append(s.fixups, func(*system) {})
+	run.join(s)
+	c.pclaPostpone(s)
+	if c.pclaRefSubs == nil {
+		c.pclaRefSubs = map[*syntax.CallableRef]types.Subst{}
+	}
+	c.pclaRefSubs[r] = sub
+	return true
+}
+
 // elvisHint gives the variables of params, the parameter types of a
 // lambda of the call with system s, that nothing bounds the type that the
 // right side of the elvis the call is on the left of gives its result:
